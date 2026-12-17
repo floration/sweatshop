@@ -913,8 +913,9 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
         shotStage = 9; shotT0 = t;
       } else if (shotStage == 9 && t - shotT0 > 0.3) {
         V3 fw = angForward(P[0].yaw, 0);
-        P[1].pos = P[1].prevPos = P[0].pos + fw * 80; P[1].yaw = P[0].yaw + 1.5708f;
-        P[1].vel = fw * 120 + V3{0, 0, 200};
+        // facing away: the topple throws it back toward us, so it lands in view
+        P[1].pos = P[1].prevPos = P[0].pos + fw * 300; P[1].yaw = P[0].yaw + 0.5f;
+        P[1].vel = V3{0, 0, 40};
         killPlayer(1, 0, AT_RAIL);
         shotStage = 11; shotT0 = t;
       } else if (shotStage == 11 && t - shotT0 > 1.6) { gGrabOut = &shotPx; shotStage = 10; }

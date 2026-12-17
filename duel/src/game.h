@@ -1212,7 +1212,7 @@ static void drawPlayerModel(const Player& p, V3 pos0, float t) {
       if (len(v) > 700 * RAG_THROW) v = norm(v) * (700 * RAG_THROW);
       float cy = cosf(p.yaw), sy = sinf(p.yaw);
       a.rd.fresh = true;
-      a.rd.v0 = {(cy * v.x + sy * v.y) / gMdlW, (-sy * v.x + cy * v.y) / gMdlW, v.z};
+      a.rd.v0 = {cy * v.x + sy * v.y, -sy * v.x + cy * v.y, v.z};  // the ragdoll runs in world units (model.h)
     }
     a.rd.dt = dt;
     a.wasDead = dead;

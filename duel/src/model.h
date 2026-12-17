@@ -175,6 +175,7 @@ struct Ragdoll {
   V3 v0 = {0, 0, 0};           // model-space velocity at death (already x RAG_THROW)
   std::vector<V3> x, xp;       // particles (model space)
   std::vector<float> rest;     // per constraint
+  std::vector<float> bend;     // per joint: closest the two bone centres may get
 };
 static int gRagPull = 8;       // F1 CHARACTER: RAGDOLL STIFFNESS, how hard the body holds the pose it died in (0 = limp)
 
@@ -377,20 +378,37 @@ static bool (*gRagCollide)(V3 a, V3 b, V3& hit, V3& n) = nullptr;static V3 drawM
     float x = cy * dx + sy * dy, y = -sy * dx + cy * dy, z = (w.z - feet.z) / squash;
     return V3{(x - gMdlOff.x) / WIDE, (y + gMdlOff.y) / WIDE, (z - gMdlOff.z) / TALL};
   };
-  // ---- ragdoll: simulate the rig's particles, blend them with the death clip's pose, then refit every bone ----
-  if (rd && gRig.nCentres) {
+  // ---- ragdoll: simulate the rig's particles, then refit every bone ----
+  // The simulation runs in the DRAWN shape's space (the model scaled by WIDE / WIDE / TALL, before the yaw and the
+  // offset), so the body keeps its real proportions whichever way it lies: simulating in raw model space and
+  // scaling afterwards stretched every limb that ended up horizontal. Each bone's fitted rotation is then carried
+  // back into model space (M' = S^-1 (R S M + dc - R qc)), and the normals get their own matrix (R S^-1 M).
+  static std::vector<float> NM;  // per bone: normal matrix while a ragdoll
+  bool ragOn = rd && gRig.nCentres;
+  const float SC[3] = {WIDE, WIDE, TALL};
+  if (ragOn) {
     const RagRig& g = gRig;
     size_t np = g.bindPt.size();
     auto xf = [&](int b, V3 p) {
       const float* a = &M[(size_t)b * 12];
       return V3{a[0] * p.x + a[1] * p.y + a[2] * p.z + a[3], a[4] * p.x + a[5] * p.y + a[6] * p.z + a[7], a[8] * p.x + a[9] * p.y + a[10] * p.z + a[11]};
     };
+    auto toS = [&](V3 p) { return V3{p.x * WIDE, p.y * WIDE, p.z * TALL}; };
+    // scaled space <-> world (a ragdoll is never squashed)
+    auto placeS = [&](V3 p) {
+      float x = p.x + gMdlOff.x, y = p.y - gMdlOff.y, z = p.z + gMdlOff.z;
+      return V3{feet.x + cy * x - sy * y, feet.y + sy * x + cy * y, feet.z + z};
+    };
+    auto unplaceS = [&](V3 w) {
+      float dx = w.x - feet.x, dy = w.y - feet.y;
+      return V3{cy * dx + sy * dy - gMdlOff.x, -sy * dx + cy * dy + gMdlOff.y, w.z - feet.z - gMdlOff.z};
+    };
     static std::vector<V3> an, dp;
     an.resize(np); dp.resize(np);
-    for (uint32_t b = 0; b < m.nb; b++) if (g.active[b] >= 0) an[g.active[b]] = xf((int)b, g.bindPt[g.active[b]]);
+    for (uint32_t b = 0; b < m.nb; b++) if (g.active[b] >= 0) an[g.active[b]] = toS(xf((int)b, g.bindPt[g.active[b]]));
     for (size_t j = 0; j < g.jointBones.size(); j++) {
       size_t pi = g.nCentres + j;
-      an[pi] = (xf(g.jointBones[j].first, g.bindPt[pi]) + xf(g.jointBones[j].second, g.bindPt[pi])) * 0.5f;
+      an[pi] = toS((xf(g.jointBones[j].first, g.bindPt[pi]) + xf(g.jointBones[j].second, g.bindPt[pi])) * 0.5f);
     }
     if (rd->fresh || rd->x.size() != np) {
       rd->fresh = false;
@@ -402,13 +420,18 @@ static bool (*gRagCollide)(V3 a, V3 b, V3& hit, V3& n) = nullptr;static V3 drawM
       uint32_t seed = (uint32_t)(rd->v0.x * 13 + rd->v0.y * 7 + rd->v0.z * 3) ^ 0x9e3779b9u;
       auto rnd = [&]() { seed = seed * 1664525u + 1013904223u; return ((seed >> 8) & 0xffff) / 65535.0f - 0.5f; };
       for (size_t i = 0; i < np; i++) {
-        float up = clampf(an[i].z / 56.0f, 0, 1.3f);
+        float up = clampf(an[i].z / (56.0f * TALL), 0, 1.3f);
         V3 v = rd->v0 + hd * (170 * RAG_THROW * up) + V3{rnd(), rnd(), rnd()} * 90;
         rd->xp[i] = an[i] - v * (1.0f / 240);
       }
       rd->acc = 0;
       rd->rest.resize(g.cons.size());
       for (size_t c = 0; c < g.cons.size(); c++) rd->rest[c] = len(an[g.cons[c].first] - an[g.cons[c].second]);
+      // joint limits (cheap): the centres of two bones meeting at a joint may not come closer than 80% of how far
+      // apart they were at death, so no limb folds flat onto its neighbour
+      rd->bend.resize(g.jointBones.size());
+      for (size_t j = 0; j < g.jointBones.size(); j++)
+        rd->bend[j] = 0.8f * len(an[g.active[g.jointBones[j].first]] - an[g.active[g.jointBones[j].second]]);
     }
     std::vector<V3>& x = rd->x; std::vector<V3>& xp = rd->xp;
     // fixed 240 Hz steps (Verlet needs a steady step), as many as the frame time covers
@@ -427,7 +450,7 @@ static bool (*gRagCollide)(V3 a, V3 b, V3& hit, V3& n) = nullptr;static V3 drawM
         xp[i] = x[i];
         x[i] = x[i] + v + V3{0, 0, -800 * h * h};
       }
-      for (int it = 0; it < 6; it++)
+      for (int it = 0; it < 10; it++) {
         for (size_t c = 0; c < g.cons.size(); c++) {
           V3& a = x[g.cons[c].first]; V3& b = x[g.cons[c].second];
           V3 d = b - a;
@@ -436,6 +459,15 @@ static bool (*gRagCollide)(V3 a, V3 b, V3& hit, V3& n) = nullptr;static V3 drawM
           V3 corr = d * ((l - rd->rest[c]) / l * 0.5f);
           a = a + corr; b = b - corr;
         }
+        for (size_t j = 0; j < g.jointBones.size(); j++) {
+          V3& a = x[g.active[g.jointBones[j].first]]; V3& b = x[g.active[g.jointBones[j].second]];
+          V3 d = b - a;
+          float l = len(d);
+          if (l < 1e-5f || l >= rd->bend[j]) continue;
+          V3 corr = d * ((l - rd->bend[j]) / l * 0.5f);
+          a = a + corr; b = b - corr;
+        }
+      }
       // muscle tone: a pull toward the shape it died in, turned to however the body lies now (best-fit rotation of
       // the whole pose), so it keeps limbs from folding but never holds the body up
       if (pull > 0) {
@@ -458,16 +490,31 @@ static bool (*gRagCollide)(V3 a, V3 b, V3& hit, V3& n) = nullptr;static V3 drawM
       if (gRagCollide)
         for (size_t i = 0; i < np; i++) {
           V3 hit, n;
-          if (!gRagCollide(placeV(xp[i]), placeV(x[i]), hit, n)) continue;
+          if (!gRagCollide(placeS(xp[i]), placeS(x[i]), hit, n)) continue;
           V3 moved = x[i] - xp[i];
-          x[i] = unplace(hit + n * 0.25f);
+          x[i] = unplaceS(hit + n * 0.25f);
           V3 nm = norm(V3{dot(nf, n), dot(nr, n), n.z});
           V3 vt = moved - nm * dot(moved, nm);
           xp[i] = x[i] - vt * 0.35f;  // friction: keep a little of the sliding
         }
     }
     for (size_t i = 0; i < np; i++) dp[i] = x[i];  // drawn: the simulation alone
-    // per active bone: best rotation taking its frozen-pose points onto the simulated ones
+    // the whole body's best-fit rotation: used for bones with too few points to say how they turned, and mixed a
+    // little into every bone's fit so a limb's twist (which its points along one line can't tell) follows the body
+    float Rb[9];
+    {
+      V3 qa = {0, 0, 0}, da = {0, 0, 0};
+      for (size_t i = 0; i < np; i++) { qa = qa + an[i]; da = da + dp[i]; }
+      qa = qa * (1.0f / np); da = da * (1.0f / np);
+      float A[9] = {};
+      for (size_t i = 0; i < np; i++) {
+        V3 q = an[i] - qa, d = dp[i] - da;
+        float qq[3] = {q.x, q.y, q.z}, dd[3] = {d.x, d.y, d.z};
+        for (int r = 0; r < 3; r++) for (int c = 0; c < 3; c++) A[r * 3 + c] += dd[r] * qq[c];
+      }
+      ragRotation(A, Rb);
+    }
+    // per active bone: best rotation taking its death-pose points onto the simulated ones
     static std::vector<float> G;  // per bone: 9 rotation + qc(3) + dc(3)
     G.assign((size_t)m.nb * 15, 0.0f);
     for (uint32_t b = 0; b < m.nb; b++) {
@@ -476,25 +523,38 @@ static bool (*gRagCollide)(V3 a, V3 b, V3& hit, V3& n) = nullptr;static V3 drawM
       V3 qc = {0, 0, 0}, dc = {0, 0, 0};
       for (int i : P) { qc = qc + an[i]; dc = dc + dp[i]; }
       qc = qc * (1.0f / P.size()); dc = dc * (1.0f / P.size());
-      float A[9] = {};
+      float A[9] = {}, spread = 0;
       for (int i : P) {
         V3 q = an[i] - qc, d = dp[i] - dc;
+        spread += dot(q, q);
         float qq[3] = {q.x, q.y, q.z}, dd[3] = {d.x, d.y, d.z};
         for (int r = 0; r < 3; r++) for (int c = 0; c < 3; c++) A[r * 3 + c] += dd[r] * qq[c];
       }
       float* o = &G[(size_t)b * 15];
-      if (P.size() < 2) { o[0] = o[4] = o[8] = 1; } else ragRotation(A, o);
+      if (P.size() < 2 || spread < 1e-3f) memcpy(o, Rb, sizeof Rb);
+      else {
+        for (int k = 0; k < 9; k++) A[k] += Rb[k] * spread * 0.1f;
+        ragRotation(A, o);
+      }
       o[9] = qc.x; o[10] = qc.y; o[11] = qc.z; o[12] = dc.x; o[13] = dc.y; o[14] = dc.z;
     }
+    // back into model space: M' = S^-1 (R (S M) - R qc + dc); normals: R S^-1 M
+    NM.assign((size_t)m.nb * 9, 0.0f);
     for (uint32_t b = 0; b < m.nb; b++) {
       const float* o = &G[(size_t)g.owner[b] * 15];
       float* a = &M[(size_t)b * 12];
+      float sa[12];
+      for (int r = 0; r < 3; r++) for (int c = 0; c < 4; c++) sa[r * 4 + c] = a[r * 4 + c] * SC[r];  // S M
       float n[12];
       for (int r = 0; r < 3; r++) {
-        for (int c = 0; c < 3; c++) n[r * 4 + c] = o[r * 3] * a[c] + o[r * 3 + 1] * a[4 + c] + o[r * 3 + 2] * a[8 + c];
-        float t0 = a[3] - o[9], t1 = a[7] - o[10], t2 = a[11] - o[11];
-        n[r * 4 + 3] = o[r * 3] * t0 + o[r * 3 + 1] * t1 + o[r * 3 + 2] * t2 + o[12 + r];
+        for (int c = 0; c < 3; c++) n[r * 4 + c] = (o[r * 3] * sa[c] + o[r * 3 + 1] * sa[4 + c] + o[r * 3 + 2] * sa[8 + c]) / SC[r];
+        float t0 = sa[3] - o[9], t1 = sa[7] - o[10], t2 = sa[11] - o[11];
+        n[r * 4 + 3] = (o[r * 3] * t0 + o[r * 3 + 1] * t1 + o[r * 3 + 2] * t2 + o[12 + r]) / SC[r];
       }
+      float* nm = &NM[(size_t)b * 9];
+      for (int r = 0; r < 3; r++)
+        for (int c = 0; c < 3; c++)
+          nm[r * 3 + c] = o[r * 3] * a[c] / SC[0] + o[r * 3 + 1] * a[4 + c] / SC[1] + o[r * 3 + 2] * a[8 + c] / SC[2];
       memcpy(a, n, sizeof n);
     }
   }
@@ -508,12 +568,19 @@ static bool (*gRagCollide)(V3 a, V3 b, V3& hit, V3& n) = nullptr;static V3 drawM
       px += wt * (a[0] * p[0] + a[1] * p[1] + a[2] * p[2] + a[3]);
       py += wt * (a[4] * p[0] + a[5] * p[1] + a[6] * p[2] + a[7]);
       pz += wt * (a[8] * p[0] + a[9] * p[1] + a[10] * p[2] + a[11]);
-      nx += wt * (a[0] * nn[0] + a[1] * nn[1] + a[2] * nn[2]);
-      ny += wt * (a[4] * nn[0] + a[5] * nn[1] + a[6] * nn[2]);
-      nz += wt * (a[8] * nn[0] + a[9] * nn[1] + a[10] * nn[2]);
+      if (ragOn) {
+        const float* q = &NM[(size_t)m.bi[i * 4 + k] * 9];
+        nx += wt * (q[0] * nn[0] + q[1] * nn[1] + q[2] * nn[2]);
+        ny += wt * (q[3] * nn[0] + q[4] * nn[1] + q[5] * nn[2]);
+        nz += wt * (q[6] * nn[0] + q[7] * nn[1] + q[8] * nn[2]);
+      } else {
+        nx += wt * (a[0] * nn[0] + a[1] * nn[1] + a[2] * nn[2]);
+        ny += wt * (a[4] * nn[0] + a[5] * nn[1] + a[6] * nn[2]);
+        nz += wt * (a[8] * nn[0] + a[9] * nn[1] + a[10] * nn[2]);
+      }
     }
     m.sp[i] = place(px, py, pz);
-    nx /= WIDE; ny /= WIDE; nz /= TALL;
+    if (!ragOn) { nx /= WIDE; ny /= WIDE; nz /= TALL; }
     m.sn[i] = norm(V3{cy * nx - sy * ny, sy * nx + cy * ny, nz});
   }
   float c[4] = {tint[0], tint[1], tint[2], matcap ? -(float)matcap : rim};  // negative alpha = matcap layer

@@ -175,6 +175,12 @@ PLAYER MODEL
   particles toward the shape the body died in, turned to however it now lies (best-fit rotation of the whole
   pose), so it never props the body up. Each bone is refitted to its simulated points (best-fit rotation by
   polar decomposition), and fingers, toes and other small bones follow the body they're weighted with most.
+  The whole simulation runs in the drawn shape's space (the model's 125% width and height already applied), so
+  a body lying down keeps its proportions; the fitted bones are mapped back into model space with matching
+  normals. Simple joint limits stop two bones meeting at a joint from folding closer than 80% of their death-pose
+  spacing (10 constraint passes). A limb's twist, which its points on one line can't pin down, is steered by the
+  whole body's rotation, and bones with too few points turn with the body. Thrown with 4x the death velocity
+  and topple (RAG_THROW in model.h).
   Both go into the exe as resources; the game decodes the JPEG with Windows' WIC, builds mipmaps, and skins the
   mesh on the CPU each frame.
   Players are shaded with matcaps: enemies red, friendlies (you) orange. A matcap is a picture of a lit sphere;
