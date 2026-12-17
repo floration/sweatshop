@@ -344,8 +344,8 @@ static void loadCard(Ui& u) {
     char b[64]; snprintf(b, sizeof b, "%s CLEAR", LEVEL_NAME[G.resLevel]);
     // goochie: no "<next> READY" / "LOADING" line: that row holds the trophy and its name now; the bonus is a row of the list
     const float s = c / 11, P = floorf(16 * s);   // every gap grows with the text size (laid out for 11 px)
-    float medH = floorf(tmax(2 * c + 8 * s, 58 * s)), mX = floorf(36 * s), tX = floorf(76 * s);   // goochie: a bigger trophy
-    float bw = tmin(W - 20, tmax(tmax(330 * s, Ui::width(b, 2) + 40 * s), Ui::width("PLATINUM", 2) + Ui::width("CLICK TO GO ON") + tX + 2 * P)), bh = 2 * c + lh * (G.resLevel == 0 ? 4 : 3) + medH + floorf(58 * s);
+    float medH = floorf(tmax(2 * c + 8 * s, 48 * s)), mX = floorf(30 * s), tX = floorf(64 * s);   // goochie: a bigger trophy
+    float bw = tmin(W - 20, tmax(tmax(330 * s, Ui::width(b, 2) + 40 * s), Ui::width("PLATINUM", 2) + Ui::width("CLICK TO GO ON") + tX + 2 * P)), bh = 2 * c + lh * (G.resLevel == 0 ? 4 : 3) + medH + floorf(72 * s);
     float x = floorf((W - bw) * .5f), y = floorf(H * .5f - bh * .45f);
     u.shadowBox(x, y, bw, bh, C(.01f, 0, .04f, .86f * a), a);   // the same yellow drop shadow as every box, no outline
     float yy = y + floorf(12 * s);
@@ -363,7 +363,7 @@ static void loadCard(Ui& u) {
             u.shadowOv = -1; u.text(lx, yy + floorf(hop), one, fade(WHITE, a), 2); u.shadowOv = 0;   // the letter, with its normal black shadow
             lx += Ui::width(one, 2); }
         u.shadowOv = -1; }
-    yy += 2 * c + floorf(12 * s);
+    yy += 2 * c + floorf(26 * s);   // goochie: more breathing room under the title
     u.textf(x + P, yy, fade(AQUA, a), 1, 0, "JELLIES"); u.textf(x + bw - P, yy, fade(G.resShown >= G.resTotal && G.resTotal > 0 ? C(.8f, .95f, 1) : WHITE, a), 1, 2, "%d / %d", G.resShown, G.resTotal); yy += lh;
     if (G.resLevel == 0) { u.textf(x + P, yy, fade(GOLD, a * .85f), 1, 0, "TREASURE"); u.textf(x + bw - P, yy, fade(WHITE, a), 1, 2, "%d / %d", G.resCoins, G.chestTotal()); yy += lh; }
     static const Col MCOL[5] = { { .7f, .7f, .75f, 1 }, { .95f, .6f, .3f, 1 }, { .85f, .9f, 1, 1 }, { 1, .85f, .3f, 1 }, { .8f, .96f, 1, 1 } };
@@ -383,7 +383,7 @@ static void loadCard(Ui& u) {
     yy += lh + floorf(6 * s);
     float my = yy + medH * .5f;
     if (shown) {   // the trophy row: a spinning trophy and the medal's name, and once you can go on, the prompt on the right
-        if (G.resMedal > 0) { float pop = 1 + .5f * clampf(1 - mt * 4, 0, 1); trophy3D(u, x + mX, my - 1 * s, floorf(19 * s * pop), G.resMedal, a * k, g_clock); if (G.resMedal == 4) confetti(u, x + mX, my, mt, a); }
+        if (G.resMedal > 0) { float pop = 1 + .5f * clampf(1 - mt * 4, 0, 1); trophy3D(u, x + mX, my - 1 * s, floorf(15 * s * pop), G.resMedal, a * k, g_clock); if (G.resMedal == 4) confetti(u, x + mX, my, mt, a); }
         u.textf(G.resMedal > 0 ? x + tX : x + P, floorf(my - c), fade(MCOL[G.resMedal], a * k), 2, 0, "%s", MEDAL_NAME[G.resMedal]);
     }
     float lk = clampf(t / G.readyAt(), 0, 1); int segs = 20, on = (int)(lk * segs);   // the loading bar, in blocks: full when you can go on
