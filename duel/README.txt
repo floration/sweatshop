@@ -214,7 +214,10 @@ BUILD
   multiples of it, hard-edged (that test is switched off now: Dalmation asks Windows not to smooth small sizes,
   which fooled it into hard-edged text). Each glyph is drawn 4x bigger (less for huge text) and averaged down,
   so edges are smooth at every size. Characters Dalmation lacks (brackets, colon, hyphen...) come from Windows'
-  Impact, slanted, through the same smoothing. -shot also saves shots\duel_textzoom.png, a 4x zoom of HUD text. Each text size is rasterised by GDI at its real pixel size the first time it's used
+  Impact, slanted, through the same smoothing. Each glyph's drop shadow is baked the same way: the 4x glyph is
+  extruded down-right into one solid shape and averaged down, so the shadow's slanted sides are smooth too (it
+  used to be the glyph stamped at every whole-pixel step, which gave them stair steps). The game is DPI-aware,
+  so Windows display scaling never stretches the frame. -shot also saves shots\duel_textzoom.png, a 4x zoom of HUD text. Each text size is rasterised by GDI at its real pixel size the first time it's used
   (no scaling) and drawn one texel per pixel. Text is always white, with a solid black shadow extruded straight down
   and to the right from every letter, the same everywhere on screen (2 pixels x the UI scale by default, stamped
   at every pixel so it's one continuous shape). All shadows of a UI layer go down before all its

@@ -27,7 +27,11 @@ static const uint8_t FONT57[95][5] = {
 // one glyph of one size: its atlas rectangle, where that rectangle sits relative to the pen (x) and the top of the
 // capitals (y), and how far the pen moves on
 struct Glyph { int ax, ay, w, h, ox, oy, adv; };
-struct FontSize { int cap; Glyph g[95]; Glyph h[95]; };  // g: solid font, h: hollow font (w = 0 where missing)
+// g: the font; h: the hollow cut when there is one, otherwise each glyph's baked drop shadow (w = 0 where missing)
+struct FontSize { int cap; int shL = 0; Glyph g[95]; Glyph h[95]; };
+static int gTextShadow = 1;  // F1 debug TEXT SHADOW: shadow length down-right, in pixels x the UI scale
+// the shadow length in pixels for text of capital height cap (TEXT SHADOW x the UI scale for that size)
+static int shadowLen(int cap) { return gTextShadow * std::max(1, (int)lroundf(cap / 6.0f)); }
 static std::vector<FontSize*> g_sizes;
 
 // GDI state, kept for rasterising new sizes
@@ -132,6 +136,7 @@ static void fallbackGlyph(FontSize& fs, int c) {
 
 static void buildSize(FontSize& fs) {
   memset(fs.g, 0, sizeof fs.g);
+  memset(fs.h, 0, sizeof fs.h);
   int tracking = std::max(1, (int)lroundf(fs.cap * 0.1f));
   HFONT f = 0, f2 = 0;
   if (g_ttfOK) {
@@ -155,6 +160,7 @@ static void buildSize(FontSize& fs) {
   }
   HGDIOBJ of = SelectObject(g_fdc, f);
   const int pad = 4;
+  fs.shL = g_ttf2OK ? 0 : shadowLen(fs.cap);
   // Smooth edges: unless it's a pixel font (or the hollow-cut path), each glyph is drawn SS times bigger and
   // averaged down SSxSS -> 1, so the antialiasing doesn't depend on GDI (many fonts tell GDI not to smooth at
   // small sizes). SS shrinks for big text so the big glyph still fits the scratch bitmap.
@@ -262,6 +268,44 @@ static void buildSize(FontSize& fs) {
     }
     for (int y = 0; y < g.h; y++)
       for (int x = 0; x < g.w; x++) g_fontPix[(size_t)(g.ay + y) * FONT_W + g.ax + x] = cov(x0 + x, y0 + y);
+    // its drop shadow, baked as one smooth shape: the big (SS x) glyph still in the scratch bitmap is extruded
+    // down-right (each pixel = the most covered pixel up-left of it along the diagonal, out to the shadow length),
+    // then averaged down like the glyph. Stamping the glyph at every whole-pixel step instead gave the slanted
+    // sides hard stair steps.
+    int L = fs.shL;
+    if (L > 0) {
+      int Lh = L * ss, hx0 = x0 * ss, hy0 = y0 * ss, hw = g.w * ss, hh = g.h * ss;
+      int SW = hw + Lh, SH = hh + Lh;
+      static std::vector<uint8_t> sh;
+      sh.assign((size_t)SW * SH, 0);
+      for (int y = 0; y < SH; y++)
+        for (int x = 0; x < SW; x++) {
+          uint8_t mx = 0;
+          for (int k = 0; k <= Lh; k++) {
+            int sx = x - k, sy = y - k;
+            if (sx < 0 || sy < 0) break;
+            if (sx >= hw || sy >= hh) continue;
+            int X = hx0 + sx, Y = hy0 + sy;
+            if (X >= FDIB || Y >= FDIB) continue;
+            uint8_t v = dibAt(X, Y);
+            if (v > mx) { mx = v; if (mx == 255) break; }
+          }
+          sh[(size_t)y * SW + x] = mx;
+        }
+      Glyph& sg = fs.h[c];
+      sg.w = g.w + L; sg.h = g.h + L; sg.ox = g.ox; sg.oy = g.oy; sg.adv = g.adv;
+      if (!atlasAlloc(sg.w, sg.h, sg.ax, sg.ay)) { sg.w = sg.h = 0; continue; }
+      for (int y = 0; y < sg.h; y++)
+        for (int x = 0; x < sg.w; x++) {
+          int s = 0;
+          for (int j = 0; j < ss; j++)
+            for (int i = 0; i < ss; i++) {
+              int X = x * ss + i, Y = y * ss + j;
+              if (X < SW && Y < SH) s += sh[(size_t)Y * SW + X];
+            }
+          g_fontPix[(size_t)(sg.ay + y) * FONT_W + sg.ax + x] = (uint8_t)(s / (ss * ss));
+        }
+    }
   }
   if (fh) DeleteObject(fh);
   if (fsys) DeleteObject(fsys);
@@ -458,7 +502,6 @@ static void text1(float x, float y, float sc, const char* s, float r, float g, f
     px += fs.g[ch - 32].adv;
   }
 }
-static int gTextShadow = 1;  // F1 debug TEXT SHADOW: shadow length down-right, in pixels x the UI scale
 static float gTextGlow = 0.0f;  // glow strength (0 = none; goochie had it removed)
 // text, back to front: a soft glow, a hard shadow down and to the right, then the text itself.
 // align 0 left, 1 centre, 2 right
@@ -490,14 +533,22 @@ static void text(float x, float y, float sc, const char* s, float r, float g, fl
   {
     float c4[4] = {0, 0, 0, a}; V3 n = {0, 0, 1};
     FontSize& fs = fontSize(fontCap(sc));
-    int steps = std::min(120, (int)(gTextShadow * o));
+    int steps = std::min(120, shadowLen(fs.cap));
     std::vector<Vtx>& gUi = gUiShadow;
     int px = (int)floorf(x + 0.5f), py = (int)floorf(y + 0.5f);
     for (const char* q = s; *q; q++) {
       unsigned ch = (unsigned char)*q;
       if (ch < 32 || ch >= 127) continue;
       const Glyph& gl = fs.g[ch - 32];
-      if (gl.w > 0) {
+      const Glyph& sg = fs.h[ch - 32];
+      if (steps > 0 && fs.shL == steps && sg.w > 0) {
+        // the baked smooth shadow: one quad
+        float x0 = (float)(px + sg.ox), y0 = (float)(py + sg.oy), x1 = x0 + sg.w, y1 = y0 + sg.h;
+        float u0 = (float)sg.ax / FONT_W, v0 = (float)sg.ay / FONT_H;
+        float u1 = (float)(sg.ax + sg.w) / FONT_W, v1 = (float)(sg.ay + sg.h) / FONT_H;
+        pv(gUi, {x0, y0, 0}, n, c4, u0, v0); pv(gUi, {x1, y0, 0}, n, c4, u1, v0); pv(gUi, {x1, y1, 0}, n, c4, u1, v1);
+        pv(gUi, {x0, y0, 0}, n, c4, u0, v0); pv(gUi, {x1, y1, 0}, n, c4, u1, v1); pv(gUi, {x0, y1, 0}, n, c4, u0, v1);
+      } else if (gl.w > 0) {
         float gx = (float)(px + gl.ox), gy = (float)(py + gl.oy);
         float u0 = (float)gl.ax / FONT_W, v0 = (float)gl.ay / FONT_H;
         float u1 = (float)(gl.ax + gl.w) / FONT_W, v1 = (float)(gl.ay + gl.h) / FONT_H;

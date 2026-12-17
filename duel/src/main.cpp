@@ -499,7 +499,7 @@ static void dbgToggle(int i, int dir = 1) {
     case DBG_WDEPTH: gWorldDepth = !gWorldDepth; break;
     case DBG_DFOG: gDistFog = std::max(0, std::min(100, gDistFog + 5 * dir)); break;
     case DBG_VFOG: gVolFog = std::max(0, std::min(100, gVolFog + 5 * dir)); break;
-    case DBG_TSHADOW: gTextShadow = std::max(0, std::min(20, gTextShadow + dir)); break;
+    case DBG_TSHADOW: gTextShadow = std::max(0, std::min(20, gTextShadow + dir)); atlasReset(); gFontDirty = true; break;
   }
   sndSwitch();
   saveCfg();
@@ -831,6 +831,14 @@ static void shotSetup() {
 int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
   if (cmd && !strncmp(cmd, "-selftest ", 10)) return selfTest(cmd + 10);
   if (cmd && !strncmp(cmd, "-shot ", 6)) gShot = cmd + 6;
+  // draw at the screen's real pixels: without this, Windows display scaling (125%, 150%...) stretches the whole
+  // frame as a bitmap and the text goes soft and blocky
+  {
+    HMODULE u32 = GetModuleHandleA("user32.dll");
+    typedef BOOL(WINAPI * SetCtx)(HANDLE);
+    SetCtx setCtx = u32 ? (SetCtx)GetProcAddress(u32, "SetProcessDpiAwarenessContext") : nullptr;
+    if (!setCtx || !setCtx((HANDLE)-4)) SetProcessDPIAware();  // -4 = per-monitor v2
+  }
   timeBeginPeriod(1);
   SetProcessDPIAware();
   WSADATA wsa; WSAStartup(MAKEWORD(2, 2), &wsa);
