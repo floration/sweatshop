@@ -365,7 +365,7 @@ static void loadCard(Ui& u) {
     // goochie: the trophy's left edge (its handle) lines up with where the rows above start, and its name sits right after it
     float medH = floorf(tmax(2 * c + 8 * s, 48 * s)), mX = P + floorf(22 * s), tX = floorf(68 * s);   // goochie: trophy snug up to its name   // goochie: a bigger trophy
     float bw = tmin(W - 20, tmax(tmax(330 * s, Ui::width(b, 2) + 40 * s), Ui::width("PLATINUM", 2) + Ui::width("CLICK TO GO ON") + tX + 2 * P)), bh = 2 * c + lh * (G.resChests ? 4 : 3) + medH + floorf(72 * s);
-    float x = floorf((W - bw) * .5f), y = floorf(H * .5f - bh * .45f);
+    float x = floorf((W - bw) * .5f), y = floorf((H - bh) * .5f);   // goochie: dead centre
     // goochie: no drop shadow here; a thin white 90s zigzag runs round the box instead, slowly crawling
     u.rect(x, y, bw, bh, C(.01f, 0, .04f, .86f * a));
     {   const float zA = floorf(tmax(2.0f, 4 * s)), zP = 2 * zA, th = tmax(1.0f, floorf(1.5f * s)), g = 4 + zA;   // tooth height, tooth width, line, gap off the box
