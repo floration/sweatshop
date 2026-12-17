@@ -1,10 +1,12 @@
 // editor.h - the scene maker. A top-down map of the current floor (with its traced floor-plan image), a floor picker, tools to
 // draw rooms and place doors, windows, boxes, lights, cameras and the spawn; select / move / rotate / rename / describe any
 // object through a property list; undo; a live 320x240 preview through the PS1 pipeline; background baking on a worker
-// thread; export of the whole scene as text (clipboard + a .txt) to paste into Discord; and the room window: a separate
-// window that orbits the selected room in real time and lists what is in it.
+// thread; export of what changed since the scene was opened (or the whole scene) as text to paste into Discord; and the room
+// window: a separate window that orbits the selected room in real time and lists what is in it.
 #pragma once
 #include "game.h"
+#include <set>
+#include <tuple>
 #include <wincodec.h>
 #include <commdlg.h>
 #include <memory>
@@ -63,7 +65,7 @@ struct Editor {
     ~Editor() { if (worker.joinable()) worker.join(); }
     Scene& S() { return E->sc; }
     void say(const std::string& s) { status = s; statusT = 4; LOG("%s", s.c_str()); }
-    void opened() { stamp = fileStamp(S().path); needFit = true; floor = tclamp(S().spawnFloor, 0, (int)S().floors.size() - 1); sel = Sel(); zoneEdit = false; dirty = false; undo.clear(); redo.clear(); drawPts.clear(); tool = TOOL_SELECT; editField = -1; roomShown = -1; }
+    void opened() { baseText = S().text(); stamp = fileStamp(S().path); needFit = true; floor = tclamp(S().spawnFloor, 0, (int)S().floors.size() - 1); sel = Sel(); zoneEdit = false; dirty = false; undo.clear(); redo.clear(); drawPts.clear(); tool = TOOL_SELECT; editField = -1; roomShown = -1; }
     std::string sceneDir() const { return E->sc.path.substr(0, E->sc.path.find_last_of("/\\") + 1); }
     PlanImg* plan() {
         const Floor& f = S().floors[floor]; if (f.plan.empty()) return 0; auto it = plans.find(f.plan); if (it != plans.end()) return it->second.w ? &it->second : 0;
@@ -91,17 +93,70 @@ struct Editor {
     }
     bool save() { Scene& s = S(); for (auto& c : s.cams) s.snapCam(c); if (!s.save(s.path)) { say("could not save " + s.path); return false; } stamp = fileStamp(s.path); dirty = false; diskWarned = false; say("saved " + s.path); return true; }
     std::string shareText() const { return "```\n" + E->sc.text() + "```\n"; }
-    void exportShare() {
-        std::string t = E->sc.text(); std::string p = E->sc.path; size_t dot = p.find_last_of('.'); p = (dot == std::string::npos ? p : p.substr(0, dot)) + "_share.txt";
-        FILE* f = fopen(p.c_str(), "wb"); if (f) { fwrite(t.data(), 1, t.size(), f); fclose(f); }
-        bool ok = clipboardSet(t); say(std::string(ok ? "copied the scene to the clipboard" : "clipboard unavailable") + " and saved " + p + " - paste or drop it in Discord");
+    // ---- sharing: only what changed since the scene was opened (a "changes" list), or the whole scene with shift ----
+    // A record is one line, or a whole room block (room line, corner line, end). Its key is the kind plus the name
+    // (or the lattice point for paint, or just the kind for one-off lines like fog/ambient/spawn).
+    std::string baseText;   // the scene as it was when opened (launch, F5, ctrl+O)
+    struct Rec { std::string kind, key, body; };
+    static std::vector<Rec> records(const std::string& text) {
+        std::vector<Rec> out; std::vector<std::string> ls; { std::string c; for (char ch : text) { if (ch == '\r') continue; if (ch == '\n') { ls.push_back(c); c.clear(); } else c += ch; } if (!c.empty()) ls.push_back(c); }
+        for (size_t i = 0; i < ls.size(); i++) {
+            std::string l = ls[i]; size_t s = l.find_first_not_of(" \t"); if (s == std::string::npos || l[s] == '#') continue;
+            Rec r; r.body = l; std::vector<Tok> t = tokenize(l); r.kind = t.empty() ? "" : t[0].s;
+            if (r.kind == "room") { while (i + 1 < ls.size()) { r.body += "\n" + ls[++i]; std::vector<Tok> u = tokenize(ls[i]); if (!u.empty() && u[0].s == "end") break; } }
+            if ((r.kind == "paint" || r.kind == "paints") && t.size() >= 4) r.key = r.kind + " " + t[1].s + " " + t[2].s + " " + t[3].s;
+            else if (t.size() >= 2 && (r.kind == "level" || r.kind == "room" || r.kind == "door" || r.kind == "window" || r.kind == "box" || r.kind == "light" || r.kind == "camera" || r.kind == "enemy")) r.key = r.kind + " " + t[1].s;
+            else r.key = r.kind;
+            out.push_back(r);
+        }
+        return out;
+    }
+    static std::string marked(char m, const std::string& body) { std::string o; size_t a = 0; while (a <= body.size()) { size_t b = body.find('\n', a); if (b == std::string::npos) b = body.size(); o += m; o += ' '; o += body.substr(a, b - a); o += '\n'; a = b + 1; } return o; }
+    static std::string makeDiff(const std::string& base, const std::string& cur, int* count = 0) {
+        std::vector<Rec> A = records(base), B = records(cur); std::map<std::string, std::string> ak, bk; for (auto& r : A) ak[r.key] = r.body; for (auto& r : B) bk[r.key] = r.body;
+        // renames: a deleted and a new record of the same kind that match apart from the name (levels pair up in order)
+        auto noName = [](const Rec& r) { std::vector<Tok> t = tokenize(r.body.substr(0, r.body.find('\n'))); std::string s; for (size_t i = 2; i < t.size(); i++) s += t[i].s + " "; return s + r.body.substr(r.body.find('\n') == std::string::npos ? r.body.size() : r.body.find('\n')); };
+        std::map<std::string, std::string> renamedFrom; std::set<std::string> usedOld;   // new key -> old key
+        for (auto& r : B) { if (ak.count(r.key) || r.key == r.kind || r.kind == "paints" || r.kind == "paint") continue;
+            for (auto& q : A) { if (q.kind != r.kind || bk.count(q.key) || usedOld.count(q.key)) continue; if (q.kind == "level" || noName(q) == noName(r)) { renamedFrom[r.key] = q.key; usedOld.insert(q.key); break; } } }
+        std::string o; int n = 0;
+        for (auto& r : B) { auto rn = renamedFrom.find(r.key); if (rn != renamedFrom.end()) { const std::string& ob = ak[rn->second]; o += "= " + ob.substr(0, ob.find('\n')) + "\n" + marked('~', r.body); n++; continue; }
+            auto it = ak.find(r.key); if (it == ak.end()) { o += marked('+', r.body); n++; } else if (it->second != r.body) { o += marked('~', r.body); n++; } }
+        for (auto& r : A) if (!bk.count(r.key) && !usedOld.count(r.key)) { o += r.kind == "paints" || r.kind == "paint" ? "- " + r.key + "\n" : marked('-', r.body); n++; }
+        if (count) *count = n; return o;
+    }
+    // applies a changes list to a scene text: ~ replaces the record with the same key, + adds after the last of its kind, - removes
+    static std::string applyDiff(const std::string& base, const std::string& diff) {
+        std::vector<Rec> R = records(base); std::vector<std::pair<char, std::string>> ent; std::vector<std::string> ls; { std::string c; for (char ch : diff) { if (ch == '\r') continue; if (ch == '\n') { ls.push_back(c); c.clear(); } else c += ch; } if (!c.empty()) ls.push_back(c); }
+        for (auto& l : ls) { if (l.size() < 2 || (l[0] != '+' && l[0] != '-' && l[0] != '~' && l[0] != '=') || l[1] != ' ') continue; std::string body = l.substr(2);
+            std::vector<Tok> t = tokenize(body); bool cont = ent.size() && ent.back().first == l[0] && (t.empty() || isNum(t[0]) || t[0].s == "end") && ent.back().second.compare(0, 5, "room ") == 0 && ent.back().second.find("\nend") == std::string::npos;
+            if (cont) ent.back().second += "\n" + body; else ent.push_back({ l[0], body }); }
+        std::string renameKey;   // "= <old key>": the next ~ replaces that record (a rename keeps its place)
+        for (auto& e : ent) { if (e.first == '=') { renameKey = records(e.second).empty() ? "" : records(e.second)[0].key; continue; }
+            std::vector<Rec> one = records(e.second); if (one.empty()) continue; const Rec& r = one[0]; std::string find = (e.first == '~' && !renameKey.empty()) ? renameKey : r.key; renameKey.clear();
+            int at = -1, lastKind = -1; for (size_t i = 0; i < R.size(); i++) { if (R[i].key == find) at = (int)i; if (R[i].kind == r.kind) lastKind = (int)i; }
+            if (e.first == '-') { if (at >= 0) R.erase(R.begin() + at); }
+            else if (at >= 0) R[at] = r; else R.insert(lastKind >= 0 ? R.begin() + lastKind + 1 : R.end(), r); }
+        std::string o; for (auto& r : R) o += r.body + "\n"; return o;
+    }
+    void exportShare(bool whole = false) {
+        std::string t = E->sc.text(); std::string p = E->sc.path; size_t dot = p.find_last_of('.'); std::string stem = dot == std::string::npos ? p : p.substr(0, dot);
+        std::string out; int n = 0;
+        if (whole || baseText.empty()) { out = t; p = stem + "_share.txt"; }
+        else { std::string d = makeDiff(baseText, t, &n); if (!n) { say("nothing changed since the scene was opened (shift+click copies the whole scene)"); return; }
+            std::string fn = E->sc.path.substr(E->sc.path.find_last_of("/\\") + 1);
+            out = "re changes to " + fn + " since it was opened (" + std::to_string(n) + "): ~ changed, + new, - deleted\n" + d; p = stem + "_changes.txt"; }
+        FILE* f = fopen(p.c_str(), "wb"); if (f) { fwrite(out.data(), 1, out.size(), f); fclose(f); }
+        bool ok = clipboardSet(out); char sz[64]; snprintf(sz, sizeof sz, " (%d chars)", (int)out.size());
+        say(std::string(ok ? (whole ? "copied the whole scene" : "copied " + std::to_string(n) + " change(s)") : "clipboard unavailable") + sz + ", saved " + p + (out.size() > 1900 ? " - too long for one message, drop the file in Discord" : " - paste it in Discord"));
     }
     void pasteScene() {
         std::string t = clipboardGet(); size_t a = t.find("```"); if (a != std::string::npos) { size_t nl = t.find('\n', a); size_t b = t.find("```", nl == std::string::npos ? a + 3 : nl); t = t.substr(nl == std::string::npos ? a + 3 : nl + 1, b == std::string::npos ? std::string::npos : b - (nl + 1)); }
+        if (t.compare(0, 11, "re changes ") == 0) { snapshot(); restore(applyDiff(S().text(), t)); say("changes pasted from the clipboard (ctrl+Z to undo)"); return; }
         if (t.find("room") == std::string::npos && t.find("level") == std::string::npos) { say("the clipboard does not hold a scene"); return; }
         snapshot(); restore(t); needFit = true; say("scene pasted from the clipboard (ctrl+Z to undo)");
     }
-    void reload() { Scene n; n.path = S().path; if (!n.load(S().path)) { say("reload failed: " + n.err); return; } E->sc = n; E->rebuild(); E->loadBgs(); stamp = fileStamp(n.path); floor = tclamp(floor, 0, (int)n.floors.size() - 1); if (!valid(sel)) sel = Sel(); dirty = false; diskWarned = false; plans.clear(); say("reloaded " + n.path); }
+    void reload() { Scene n; n.path = S().path; if (!n.load(S().path)) { say("reload failed: " + n.err); return; } E->sc = n; E->rebuild(); E->loadBgs(); baseText = E->sc.text(); stamp = fileStamp(n.path); floor = tclamp(floor, 0, (int)n.floors.size() - 1); if (!valid(sel)) sel = Sel(); dirty = false; diskWarned = false; plans.clear(); say("reloaded " + n.path); }
     void startBake(bool all, bool onlySel) {
         if (baking) { say("already baking"); return; } if (dirty) save(); Scene& s = S(); bakeList.clear(); if (meshDirty) { E->rebuild(); meshDirty = false; }
         for (int i = 0; i < (int)s.cams.size(); i++) { if (onlySel && !(sel.t == T_CAM && sel.i == i)) continue; if (all || onlySel || !E->fresh(i)) bakeList.push_back(i); }
@@ -589,7 +644,7 @@ struct Editor {
         }
         if (ctrl && hit('Z')) { if (undo.empty()) say("nothing to undo"); else { redo.push_back(s.text()); std::string t = undo.back(); undo.pop_back(); restore(t); say("undo"); } return; }
         if (ctrl && hit('Y')) { if (redo.empty()) say("nothing to redo"); else { undo.push_back(s.text()); std::string t = redo.back(); redo.pop_back(); restore(t); say("redo"); } return; }
-        if (ctrl && hit('C')) { exportShare(); return; }
+        if (ctrl && hit('C')) { exportShare(key(VK_SHIFT)); return; }
         if (ctrl && hit('V')) { pasteScene(); return; }
         if (ctrl && hit('D')) { duplicateSel(); return; }
         if (ctrl && hit('S')) { save(); return; }
@@ -810,9 +865,9 @@ struct Editor {
         } else { cv.fill(px0, 8, psx::SW * pv, pvH, RGBc(12, 12, 14)); cv.text(px0 + 10, 20, "no camera on this floor - 7 Camera tool or C", RGBc(200, 200, 200)); }
         int y = 14 + pvH;
         // actions
-        { const char* L[] = { "Room view", "Copy for Discord", "Paste", "Save", "Bake", "Play" }; int bx = px0; for (int i = 0; i < 6; i++) { int bw = Canvas::textW(L[i]) + 14; if (bx + bw > px0 + pw) { bx = px0; y += 21; }
+        { const char* L[] = { "Room view", "Copy changes", "Paste", "Save", "Bake", "Play" }; int bx = px0; for (int i = 0; i < 6; i++) { int bw = Canvas::textW(L[i]) + 14; if (bx + bw > px0 + pw) { bx = px0; y += 21; }
             bool on = i == 0 && roomWin; if (button(cv, bx, y, bw, L[i], on)) { g_in.lbHit = false; if (editField >= 0) commitEdit();
-                if (i == 0) { roomWin = !roomWin; if (!roomWin) roomWinClosedByUser = true; } if (i == 1) exportShare(); if (i == 2) pasteScene(); if (i == 3) save(); if (i == 4) startBake(key(VK_SHIFT), false); if (i == 5) { if (dirty) save(); wantPlay = true; playFromMouse = false; } }
+                if (i == 0) { roomWin = !roomWin; if (!roomWin) roomWinClosedByUser = true; } if (i == 1) exportShare(key(VK_SHIFT)); if (i == 2) pasteScene(); if (i == 3) save(); if (i == 4) startBake(key(VK_SHIFT), false); if (i == 5) { if (dirty) save(); wantPlay = true; playFromMouse = false; } }
             bx += bw + 4; } y += 26; }
         // properties
         if (valid(sel)) snprintf(b, sizeof b, "%s: %s", TYPE_NAMES[sel.t], nameOf(sel).c_str()); else snprintf(b, sizeof b, "floor %s  (nothing selected)", s.floors[floor].name.c_str());
@@ -837,7 +892,7 @@ struct Editor {
         if (editField >= 0) { cv.text(px0, y + 2, "Enter sets it, Tab next field, Esc cancels", RGBc(255, 210, 90)); }
         // help
         const char* help[] = { "1-9, 0 tools (0 paint)  click select  drag move  Del delete  ctrl+D copy", "Q/E rotate 15 (shift 1)  arrows nudge  F2 rename  R room view",
-            "ctrl+Z undo  ctrl+Y redo  ctrl+C copy scene for Discord", "cam: Z zone  X clear  [ ] fov  PgUp/Dn height  Home/End aim",
+            "ctrl+Z undo  ctrl+Y redo  ctrl+C copy changes (shift: whole scene)", "cam: Z zone  X clear  [ ] fov  PgUp/Dn height  Home/End aim",
             "ctrl+N new floor  ctrl+PgUp/Dn floor  ctrl+I plan  ctrl+T tidy walls", "B bake  shift+B all  space live/baked  W walk mask  F fit",
             "Enter play  shift+Enter from mouse  ctrl+S save  F5 reload" };
         for (int i = 0; i < 7; i++) cv.text(px0, helpTop + i * TXT_LH, help[i], RGBc(130, 136, 150));

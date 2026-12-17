@@ -1,0 +1,21 @@
+~ room "corridor" f 0 h 3 floor wood 0.52 0.37 0.25 wall plaster 0.66 0.64 0.56 ceil ceiling 0.7 0.7 0.66 desc "East corridor"
+~   10.1 2  22 2  22 4.2  10.3 4.2 
+~ end
+~ box "crate" f 0 21.4 3.65 0.7 0.7 0.7 crate 0.62 0.48 0.3 yaw 0 y 0
+= light "office lamp" f 0 16.5 1.1 -3 1 0.7 0.4 2.5 0.45 desc "Desk lamp left on"
+~ light "desk lamp" f 0 16.5 1.1 -3 1 0.7 0.4 2.5 0.45 desc "Desk lamp left on"
++ paints 19 0 10 7e 78 7e
++ paints 18 0 11 7e 5a 43 5a 7e
++ paints 18 0 12 78 43 26 43 78
++ paints 18 0 13 7e 5a 43 5a 7e
++ paints 19 0 14 7e 78 7e
++ paints 20 1 10 7e
++ paints 19 1 11 6b 5a 6b
++ paints 18 1 12 7e 5a 43 5a 7e
++ paints 19 1 13 6b 5a 6b
++ paints 20 1 14 7e
++ paints 20 2 11 7e
++ paints 19 2 12 7e 78 7e
++ paints 20 2 13 7e
++ enemy "zombie 2" f 0 15 3 57 hp 5
+- window "office window" f 0 22 -4 22 -2 sill 1 top 2.3 depth 0.3

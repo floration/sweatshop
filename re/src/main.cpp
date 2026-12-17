@@ -174,6 +174,14 @@ static void runShots() {
         if (hc < (int)g_E.bgs.size()) g_E.bgs[hc] = bg; startPlay(0, P(6.2f, 5.0f), -PI / 2 - .35f); g_G.zs.clear(); g_G.cam = hc; g_G.camLocked = true; g_G.update(1 / 30.0f); g_G.render(cv); writePng("test_results/paint_flashlight.png", cv.px.data(), cv.w, cv.h, 2);
         std::string t1 = sc.text(); Scene c3; c3.parse(t1); LOG("paint: round trip %s (%d points)", c3.paint == sc.paint ? "identical" : "DIFFERENT", (int)c3.paint.size()); }
       g_Ed.restore(before); g_Ed.undo.clear(); g_Ed.select(Sel()); g_Ed.tool = TOOL_SELECT; g_E.loadBgs(); }
+    // sharing: only the changes since opening; applying them to the opened scene gives back the edited one
+    { std::string base = sc.text(); Scene& s = sc;
+      for (auto& b : s.boxes) if (b.name == "crate") b.c.x += .5f; for (auto& l : s.lights) if (l.name == "office lamp") l.name = "desk lamp";
+      for (size_t i = 0; i < s.openings.size(); i++) if (s.openings[i].name == "office window") { s.openings.erase(s.openings.begin() + i); break; }
+      Enemy z; z.name = "zombie 2"; z.p = P(15, 3); z.yaw = 1; s.enemies.push_back(z); s.rooms[1].pts[0].x -= .2f; s.brush(V(5, 0, 3), V(0, 1, 0), .6f, V(.3f, .3f, .3f), 1);
+      std::string cur = s.text(); int n = 0; std::string d = Editor::makeDiff(base, cur, &n); Scene back; back.parse(Editor::applyDiff(base, "re changes\n" + d));
+      LOG("share: %d changes, %d chars (whole scene %d chars), applied back: %s", n, (int)d.size(), (int)cur.size(), back.text() == cur ? "identical" : "DIFFERENT");
+      FILE* f = fopen("test_results/share_changes.txt", "wb"); if (f) { fwrite(d.data(), 1, d.size(), f); fclose(f); } s.parse(base); s.rehash(); }
     LOG("shots done");
 }
 

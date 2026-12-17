@@ -213,6 +213,8 @@ struct Scene {
                 cams.push_back(c);
             }
             else if (k == "paint") { if (t.size() >= 7) { int r = atoi(t[4].s.c_str()), g = atoi(t[5].s.c_str()), b = atoi(t[6].s.c_str()); paint[pkey(atoi(t[1].s.c_str()), atoi(t[2].s.c_str()), atoi(t[3].s.c_str()))] = (u32)(tclamp(r, 0, 255) | tclamp(g, 0, 255) << 8 | tclamp(b, 0, 255) << 16); } }
+            else if (k == "paints") { if (t.size() >= 5) { int i0 = atoi(t[1].s.c_str()), j = atoi(t[2].s.c_str()), kk = atoi(t[3].s.c_str());
+                for (size_t n = 4; n < t.size(); n++) { const std::string& h = t[n].s; u32 v = (u32)strtoul(h.c_str(), 0, 16); u32 c = h.size() <= 2 ? (v | v << 8 | v << 16) : ((v >> 16 & 255) | (v >> 8 & 255) << 8 | (v & 255) << 16); if (h != "-") paint[pkey(i0 + (int)n - 4, j, kk)] = c; } } }
             else if (k == "enemy") { static const std::map<std::string, int> A_EN = { {"f",1},{"desc",1},{"hp",1},{"kind",1} }; Args a(t, A_EN); Enemy e; e.name = a.words.empty() ? "zombie" : a.words[0]; e.floor = (int)a.f("f", 0);
                 e.p = P(a.n(0), a.n(1)); e.yaw = a.n(2) * PI / 180; e.hp = tclamp((int)a.f("hp", 5), 1, 99); e.kind = a.s("kind", "zombie"); e.desc = a.s("desc"); enemies.push_back(e); }
             else if (k == "spawn") { Args a(t, A_SPAWN); spawn = P(a.n(0), a.n(1)); spawnYaw = a.n(2) * PI / 180; spawnFloor = (int)a.f("f", 0); }
@@ -241,7 +243,7 @@ struct Scene {
         o += "# light <name> f <floor> x y z r g b radius power [desc]   (y above the floor)\n";
         o += "# camera <name> f <floor> x y z  lookx looky lookz  fov [desc] zone x z x z ...\n";
         o += "# enemy <name> f <floor> x z facing hp <shots> [desc]   a zombie; facing in degrees, 0 = north\n";
-        o += "# paint i j k r g b   vertex paint at lattice node (i j k) x 0.25 m; 128 = unchanged, 255 = twice as bright\n";
+        o += "# paints i j k c c ...   vertex paint along a row of 25 cm lattice nodes from (i j k); hex rrggbb or gray gg, 80 = unchanged, ff = twice as bright\n";
         o += "# walls <thickness>   the gap kept between neighbouring rooms, the same everywhere\n";
         o += "# Materials: plaster panel tile checker wood carpet concrete brick crate metal ceiling door\n\n";
         L("name %s\n", name.c_str()); L("fog %s %s %s %s %s\n", f2(fogNear, x1), f2(fogFar, x2), f2(fogCol.x, x3), f2(fogCol.y, x4), f2(fogCol.z, x5));
@@ -269,8 +271,12 @@ struct Scene {
             if (!c.desc.empty()) L(" desc %s", quote(c.desc).c_str()); if (!c.zone.empty()) { o += " zone"; for (auto& p : c.zone) L(" %s %s", f2(p.x, x1), f2(p.z, x2)); } o += "\n"; }
         L("\nspawn %s %s %s f %d\n", f2(spawn.x, x1), f2(spawn.z, x2), f2(roundf(spawnYaw * 180 / PI), x3), spawnFloor);
         if (!enemies.empty()) o += "\n";
-        if (!paint.empty()) o += "\n# vertex paint: lattice node (25 cm steps) and colour, 128 = unchanged\n";
-        for (auto& pp : paint) { int i, j, k; punkey(pp.first, i, j, k); L("paint %d %d %d %u %u %u\n", i, j, k, pp.second & 255, pp.second >> 8 & 255, pp.second >> 16 & 255); }
+        if (!paint.empty()) o += "\n# vertex paint: paints i j k c c c ... = colours of lattice nodes (25 cm steps) i, i+1, ... at height j, row k; hex, gray as 2 digits, 80 = unchanged\n";
+        { std::map<std::tuple<int, int, int>, u32> rows; for (auto& pp : paint) { int i, j, k; punkey(pp.first, i, j, k); rows[std::make_tuple(j, k, i)] = pp.second; }
+          int pj = 0, pk = 0, pi = 0, run = 0; for (auto& r : rows) { int j = std::get<0>(r.first), k = std::get<1>(r.first), i = std::get<2>(r.first); u32 c = r.second;
+              if (!run || j != pj || k != pk || i != pi + 1 || run >= 16) { if (run) o += "\n"; L("paints %d %d %d", i, j, k); run = 0; }
+              if ((c & 255) == (c >> 8 & 255) && (c & 255) == (c >> 16 & 255)) L(" %02x", c & 255); else L(" %02x%02x%02x", c & 255, c >> 8 & 255, c >> 16 & 255); pj = j; pk = k; pi = i; run++; }
+          if (run) o += "\n"; }
         for (auto& e : enemies) { L("enemy %s f %d %s %s %s hp %d", quote(e.name).c_str(), e.floor, f2(e.p.x, x1), f2(e.p.z, x2), f2(roundf(e.yaw * 180 / PI), x3), e.hp); if (e.kind != "zombie") L(" kind %s", e.kind.c_str()); if (!e.desc.empty()) L(" desc %s", quote(e.desc).c_str()); o += "\n"; }
         return o;
     }

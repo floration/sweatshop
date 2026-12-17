@@ -1,15 +1,15 @@
 font: Determination (h 16, cap 3-11)
 world mesh: 7768 polygons, 27 textures
 scene scenes\sample.scn: 2 floors, 5 rooms, 7 doors/windows, 169 faces, 7 cameras, 6 lights
-round trip: identical (5331 chars)
+round trip: identical (5370 chars)
 round trip values: boxes and rooms preserved
-baked hallA in 93 ms
-baked hallB in 78 ms
-baked corrW in 79 ms
-baked corrE in 109 ms
+baked hallA in 78 ms
+baked hallB in 79 ms
+baked corrW in 93 ms
+baked corrE in 110 ms
 baked office in 109 ms
-baked store in 78 ms
-baked archive in 110 ms
+baked store in 63 ms
+baked archive in 125 ms
 walk: frame 132 camera -> hallB at 4.49 6.66
 walk: ended at 2.94 1.70 after 2 camera(s)
 door hall: went through, floor 0 -> 0, now at 10.90 0.00 3.10, camera corrE
@@ -47,4 +47,5 @@ paint: darkest mesh vertex 133/384, 136 darkened floor vertices
 paint: 254 painted lattice points, 62 dabs, background now stale
 paint: round trip identical (254 points)
 world mesh: 7768 polygons, 27 textures
+share: 18 changes, 841 chars (whole scene 5801 chars), applied back: identical
 shots done

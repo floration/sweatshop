@@ -8,7 +8,7 @@
 # light <name> f <floor> x y z r g b radius power [desc]   (y above the floor)
 # camera <name> f <floor> x y z  lookx looky lookz  fov [desc] zone x z x z ...
 # enemy <name> f <floor> x z facing hp <shots> [desc]   a zombie; facing in degrees, 0 = north
-# paint i j k r g b   vertex paint at lattice node (i j k) x 0.25 m; 128 = unchanged, 255 = twice as bright
+# paints i j k c c ...   vertex paint along a row of 25 cm lattice nodes from (i j k); hex rrggbb or gray gg, 80 = unchanged, ff = twice as bright
 # walls <thickness>   the gap kept between neighbouring rooms, the same everywhere
 # Materials: plaster panel tile checker wood carpet concrete brick crate metal ceiling door
 
