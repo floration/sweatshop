@@ -282,7 +282,8 @@ static void layoutColumns() {
       if (sz.cx > need) need = sz.cx;
     }
     if (c.items.empty()) { GetTextExtentPoint32W(dc, L"(empty)", 7, &sz); if (sz.cx > need) need = sz.cx; }
-    c.x = x; c.w = std::min(std::max(need + 8, 40), c.maxW);
+    (void)need;
+    c.x = x; c.w = c.maxW;   // fixed width, set by dragging the column's right edge (or in its settings)
     x += c.w + 1 + margin();
   }
   SelectObject(dc, o); ReleaseDC(nullptr, dc);
@@ -295,6 +296,15 @@ static void clampScroll(Column& c) {
   if (c.scroll < 0) c.scroll = 0;
 }
 static void clampAll() { for (auto& c : g_cols) clampScroll(c); }
+
+// column whose (invisible) right edge is under the pointer, give or take 4px, or -1
+static int g_dragCol = -1, g_dragOff = 0;
+static int edgeAt(int x, int y) {
+  if (y < margin() - 2 || y >= GetSystemMetrics(SM_CYSCREEN) - margin()) return -1;
+  for (int i = 0; i < (int)g_cols.size(); i++)
+    if (abs(x - (g_cols[i].x + g_cols[i].w)) <= 4) return i;
+  return -1;
+}
 
 // returns the column under x (or -1); item gets -2 for the title, -1 for nothing, else the row
 static int hitTest(int x, int y, int* item) {
@@ -345,7 +355,6 @@ static void redraw() {
     }
     DrawTextW(dc, c.title.c_str(), (int)c.title.size(), &tr, DT);
     RECT ul = {c.x, m + titleH(), c.x + c.w, m + titleH() + 1}; FillRect(dc, &ul, white);
-    RECT bl = {c.x + c.w, m, c.x + c.w + 1, h - m}; FillRect(dc, &bl, white);
     // items, clipped below the title so scrolled rows slide under it
     IntersectClipRect(dc, c.x - 4, top, c.x + c.w, h);
     for (int i = 0; i < (int)c.items.size(); i++) {
@@ -668,7 +677,7 @@ static LRESULT CALLBACK colProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
     SendMessageW(g_ccList, LB_SETHORIZONTALEXTENT, 1200, 0);
     mkCtl(h, L"BUTTON", L"Add...", BS_PUSHBUTTON | WS_TABSTOP, COL_W - 100, 62, 88, 24, IDC_ADD);
     mkCtl(h, L"BUTTON", L"Remove", BS_PUSHBUTTON | WS_TABSTOP, COL_W - 100, 92, 88, 24, IDC_REMOVE);
-    mkCtl(h, L"STATIC", L"Max width (px):", 0, 12, 207, 96, 16, 0);
+    mkCtl(h, L"STATIC", L"Width (px):", 0, 12, 207, 96, 16, 0);
     g_ccWidth = mkCtl(h, L"EDIT", std::to_wstring(c.maxW).c_str(), ES_NUMBER | WS_TABSTOP, 110, 204, 60, 20, IDC_WIDTH, WS_EX_CLIENTEDGE);
     mkCtl(h, L"BUTTON", L"OK", BS_DEFPUSHBUTTON | WS_TABSTOP, COL_W - 184, COL_H - 36, 80, 24, IDC_OK);
     mkCtl(h, L"BUTTON", L"Cancel", BS_PUSHBUTTON | WS_TABSTOP, COL_W - 92, COL_H - 36, 80, 24, IDC_CANCEL);
@@ -1000,13 +1009,39 @@ static LRESULT CALLBACK wndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
   case WM_SHOWDESK: showDesktop(); return 0;
   case WM_RENAMEDONE: endRename(true); return 0;
   case WM_LBUTTONUP: {
+    if (g_dragCol >= 0) { ReleaseCapture(); return 0; }   // ends the resize (WM_CAPTURECHANGED saves)
     int b = hitButton(GET_X_LPARAM(lp), GET_Y_LPARAM(lp));
     if (b == 1) DestroyWindow(h);
     else if (b == 2) openOptions();
     return 0;
   }
   // goochie: no hover effects at all (g_hover* stay -1/0, so redraw never draws one)
+  // Column resize: the invisible right edge of each column shows a resize cursor and can be dragged.
+  case WM_SETCURSOR:
+    if (LOWORD(lp) == HTCLIENT) {
+      POINT p; GetCursorPos(&p); ScreenToClient(h, &p);
+      if (g_dragCol >= 0 || edgeAt(p.x, p.y) >= 0) { SetCursor(LoadCursor(nullptr, IDC_SIZEWE)); return TRUE; }
+    }
+    break;
+  case WM_MOUSEMOVE:
+    if (g_dragCol >= 0 && g_dragCol < (int)g_cols.size()) {
+      int nw = std::max(40, std::min(4000, GET_X_LPARAM(lp) - g_dragOff - g_cols[g_dragCol].x));
+      if (nw != g_cols[g_dragCol].maxW) { g_cols[g_dragCol].maxW = nw; redraw(); }
+    }
+    return 0;
+  case WM_CAPTURECHANGED:
+    if (g_dragCol >= 0) { g_dragCol = -1; saveSettings(); }
+    return 0;
   case WM_LBUTTONDOWN: {
+    int ex = edgeAt(GET_X_LPARAM(lp), GET_Y_LPARAM(lp));
+    if (ex >= 0) {
+      g_dragCol = ex; g_dragOff = GET_X_LPARAM(lp) - (g_cols[ex].x + g_cols[ex].w);
+      SetCapture(h);
+      return 0;
+    }
+  }
+  // fall through: an ordinary click
+  {
     // double-click detection done by hand: a never-activated layered window can miss WM_LBUTTONDBLCLK
     static DWORD lastT; static POINT lastP; static int lastC = -1, lastI = -1;
     int x = GET_X_LPARAM(lp), y = GET_Y_LPARAM(lp);

@@ -9,8 +9,9 @@ While ggdesk runs, the normal desktop icons are hidden; they come back when you 
 Columns
   Each column has a title (underlined) and lists everything in one or more folders, merged together.
   Folders come first and end in "\". Shortcuts show without ".lnk"/".url". Hidden/system files are skipped.
-  A column is as wide as its longest name, up to its max width; longer names are cut off with "...".
-  A 1px vertical line marks each column's right edge. Lists update by themselves when files change.
+  Each column has a set width; longer names are cut off with "...". The right edge isn't drawn, but hovering
+  it shows a resize cursor: drag it to make the column wider or narrower (saved straight away).
+  Lists update by themselves when files change.
   The first run gives one column, "Desktop", showing your Desktop + the Public Desktop.
 
 Run ggdesk_prebuilt.exe. Only one copy runs at a time.
@@ -26,7 +27,7 @@ Controls
   Double-click title    rename the column in place (Enter keeps, Esc cancels)
   Right-click item      the normal Windows file menu (Open with, Send to, Copy, Delete, Properties...);
                         hold Shift for the extended one
-  Right-click title     Rename, Settings... (title, which folders it merges, max width), Delete column,
+  Right-click title     Rename, Settings... (title, which folders it merges, width), Delete column,
                         New column
   Right-click elsewhere New column, Refresh, Options..., Quit ggdesk
   Mouse wheel           scroll the column under the pointer
