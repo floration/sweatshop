@@ -1155,7 +1155,38 @@ static bool ragCollide(V3 a, V3 b, V3& hit, V3& n) {
   hit = t.end; n = t.n;
   return true;
 }
+// a short trail from the player's feet: where the feet have been over the last FT_LIFE seconds, drawn as one
+// jointed ribbon (the same gap-free strip as the rocket trails), thin and clear at the old end, in the
+// player's colour at the feet
+static const int FT_MAX = 40;
+static const float FT_LIFE = 0.25f;
+struct FootTrail { V3 p[FT_MAX]; float t[FT_MAX]; int n; float lastT; };
+static FootTrail gFoot[2];
+static void footTrail(const Player& p, V3 pos0, float t) {
+  FootTrail& ft = gFoot[&p == &P[0] ? 0 : 1];
+  V3 feet = pos0 + V3{0, 0, PMIN.z + 1.5f};
+  if (!p.alive || t < ft.lastT || (ft.n && len(feet - ft.p[ft.n - 1]) > 120)) ft.n = 0;  // dead / respawned / teleported
+  ft.lastT = t;
+  if (!p.alive) return;
+  int k = 0;
+  while (k < ft.n && t - ft.t[k] > FT_LIFE) k++;
+  if (k) { for (int i = k; i < ft.n; i++) { ft.p[i - k] = ft.p[i]; ft.t[i - k] = ft.t[i]; } ft.n -= k; }
+  if ((ft.n == 0 || len(feet - ft.p[ft.n - 1]) > 2) && (ft.n == 0 || t - ft.t[ft.n - 1] > 1.0f / 90)) {
+    if (ft.n == FT_MAX) { for (int i = 1; i < ft.n; i++) { ft.p[i - 1] = ft.p[i]; ft.t[i - 1] = ft.t[i]; } ft.n--; }
+    ft.p[ft.n] = feet; ft.t[ft.n] = t; ft.n++;
+  }
+  V3 pts[FT_MAX + 1];
+  int n = 0;
+  for (int i = 0; i < ft.n; i++) pts[n++] = ft.p[i];
+  if (n && len(feet - pts[n - 1]) > 0.5f) pts[n++] = feet;  // always reaches the feet this frame
+  if (n < 2) return;
+  float c0[4] = {p.col[0], p.col[1], p.col[2], 0}, c1[4] = {p.col[0], p.col[1], p.col[2], 0.7f};
+  float w0[4] = {1, 1, 1, 0}, w1[4] = {1, 1, 1, 0.5f};
+  ribbon(gFx, pts, n, 0.5f, 4.0f, c0, c1, true);
+  ribbon(gFx, pts, n, 0.2f, 1.2f, w0, w1, true);  // a bright core
+}
 static void drawPlayerModel(const Player& p, V3 pos0, float t) {
+  footTrail(p, pos0, t);
   if (gModel.ok) {
     // pick and cross-fade clips from what the player is doing: idle / 4-way run (blended by move direction,
     // played faster or slower with speed) / jump while airborne / death once killed (the corpse stays until respawn,

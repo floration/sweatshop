@@ -1031,8 +1031,8 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
     if (gThird) {
       // third person (F1 debug): the camera orbits the character. The mouse turns it around a pivot at chest
       // height (you still aim where it looks); a box trace pulls it in front of walls.
-      V3 pivot = rp + V3{0, 0, 16};
-      V3 want = pivot - f * 110 + u * 12;
+      V3 pivot = rp + V3{0, 0, 16 * PSCALE};
+      V3 want = pivot - f * (110 * PSCALE) + u * (12 * PSCALE);
       Tr t = trace(pivot, want, V3{-6, -6, -6}, V3{6, 6, 6}, 0, false);
       eye = t.end;
     }

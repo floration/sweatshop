@@ -36,6 +36,9 @@ MOVEMENT (F4 or the menu switches VQ3 / CPM, as in DeFRaG)
     Running into a ramp turns your speed into up speed of (speed x sin x cos of the slope); past 180 the ground
     lets go and you carry on up the ramp. Sliding up a ramp keeps your horizontal speed (Warfork's "preserve
     speed when sliding up ramps"). A normal 320 run stays on most ramps; a dash or strafe-jump speed launches.
+  FOOT TRAIL: every player leaves a short glowing trail from their feet in their colour (the last 0.25 s of
+    where the feet were, drawn as one jointed ribbon like the rocket trails, so it never breaks or doubles up;
+    thin and clear at the old end, a white core at the feet). Cut on death, respawn and teleport.
   Players are 1.25x Quake 3 size (PSCALE in world.h): a 37.5 x 37.5 x 70 box with the eye 32.5 above the
   origin, and the hit capsule and drawn model scaled to match. Speeds, jump, step height, weapons and the map
   are unchanged. The F1 CHARACTER knobs are in Quake 3 size and get scaled by the same 1.25.
