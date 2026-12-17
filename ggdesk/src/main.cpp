@@ -600,10 +600,26 @@ static LRESULT CALLBACK wndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
     return 0;
   }
   case WM_MOUSELEAVE: if (g_hover != -1 || g_hoverBtn) { g_hover = -1; g_hoverBtn = 0; redraw(); } return 0;
-  case WM_LBUTTONDBLCLK: {
-    if (hitButton(GET_X_LPARAM(lp), GET_Y_LPARAM(lp))) return 0;
-    int i = hitItem(GET_Y_LPARAM(lp));
-    if (i >= 0) ShellExecuteW(nullptr, L"open", g_items[i].path.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+  case WM_LBUTTONDOWN: {
+    // double-click detection done by hand: a never-activated layered window can miss WM_LBUTTONDBLCLK
+    static DWORD lastT; static POINT lastP; static int lastI = -1;
+    int x = GET_X_LPARAM(lp), y = GET_Y_LPARAM(lp);
+    if (hitButton(x, y)) { lastI = -1; return 0; }
+    int i = hitItem(y);
+    DWORD t = GetMessageTime();
+    bool dbl = i >= 0 && i == lastI && t - lastT <= GetDoubleClickTime() &&
+               abs(x - lastP.x) <= GetSystemMetrics(SM_CXDOUBLECLK) && abs(y - lastP.y) <= GetSystemMetrics(SM_CYDOUBLECLK);
+    if (dbl) {
+      lastI = -1;
+      // ggdesk never takes focus, so hand the right to come to the front over to whatever it opens
+      AllowSetForegroundWindow(ASFW_ANY);
+      SHELLEXECUTEINFOW se = {sizeof se};
+      se.fMask = SEE_MASK_ASYNCOK; se.hwnd = h; se.lpVerb = nullptr; se.lpFile = g_items[i].path.c_str(); se.nShow = SW_SHOWNORMAL;
+      if (!ShellExecuteExW(&se)) {
+        // no default verb (no app associated): show Windows' "open with" picker
+        se.lpVerb = L"openas"; ShellExecuteExW(&se);
+      }
+    } else { lastI = i; lastT = t; lastP = {x, y}; }
     return 0;
   }
   case WM_RBUTTONUP: {
@@ -650,7 +666,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int) {
   g_iconBig = makeIcon(32); g_iconSmall = makeIcon(16);
 
   WNDCLASSEXW wc = {sizeof wc};
-  wc.style = CS_DBLCLKS; wc.lpfnWndProc = wndProc; wc.hInstance = inst;
+  wc.style = 0; wc.lpfnWndProc = wndProc; wc.hInstance = inst;
   wc.hCursor = LoadCursor(nullptr, IDC_ARROW); wc.lpszClassName = L"ggdesk";
   wc.hIcon = g_iconBig; wc.hIconSm = g_iconSmall;
   RegisterClassExW(&wc);
