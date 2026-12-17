@@ -112,7 +112,8 @@ CONTROLS
   1 2 3           pick a weapon; Q swaps to the last one; mouse wheel cycles
   TAB             scores
   ESC             menu (physics, sensitivity, FOV, volume, fullscreen, host / join); just the title and
-                  the items, no game / controls explanation text
+                  the items, no game / controls explanation text. In both menus the hovered / selected
+                  item has no background bar; its text turns maroon (all other text stays white).
   F1              debug menu (mouse is freed while it's open; click or Up/Down + Enter):
                     BOT - add / remove the practice bot and pick its skill: OFF / DUMMY (moves, never
                                shoots) / FIGHTER (shoots back). Also on F2. (Moved here from the ESC menu.)

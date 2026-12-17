@@ -428,9 +428,11 @@ static void drawMenu() {
   for (int i = 0; i < MI_COUNT; i++) {
     char lab[96]; menuLabel(i, lab, sizeof lab);
     bool sel = i == gSel;
-    if (sel) uiRect(cx - 170 * u, y - gItemH * 0.4f, 340 * u, gItemH * 1.8f, 1.0f, 0.55f, 0.2f, 0.18f);
+    // the hovered / selected item: no background, maroon text (goochie)
     gItemY[i] = y;
-    text(cx, y, sc, lab, sel ? 1.0f : 0.75f, sel ? 0.8f : 0.75f, sel ? 0.4f : 0.75f, 1, 1);
+    gTextTint = sel ? MAROON : nullptr;
+    text(cx, y, sc, lab, 1, 1, 1, 1, 1);
+    gTextTint = nullptr;
     y += gItemH * 1.8f;
   }
   y += 2 * u;
@@ -571,9 +573,10 @@ static void drawDbg() {
     }
     char lab[64]; dbgLabel(i, lab, sizeof lab);
     bool sel = i == gDbgSel;
-    if (sel) uiRect(px + 2 * u, iy - gDbgH * 0.4f * hk, w - 4 * u, gDbgH * 1.8f * hk, 1.0f, 0.55f, 0.2f, 0.18f);
     gDbgY[i] = iy; gDbgXa[i] = px; gDbgXb[i] = px + w;
-    text(px + 6 * u, iy, sc, lab, sel ? 1.0f : 0.75f, sel ? 0.8f : 0.75f, sel ? 0.4f : 0.75f, 1, 0);
+    gTextTint = sel ? MAROON : nullptr;  // hovered / selected: no background, maroon text (goochie)
+    text(px + 6 * u, iy, sc, lab, 1, 1, 1, 1, 0);
+    gTextTint = nullptr;
     iy += gDbgH * 1.8f * hk;
   }
 }

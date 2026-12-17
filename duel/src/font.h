@@ -518,6 +518,8 @@ static void text1(float x, float y, float sc, const char* s, float r, float g, f
 static float gTextGlow = 0.0f;  // glow strength (0 = none; goochie had it removed)
 // text, back to front: a soft glow, a hard shadow down and to the right, then the text itself.
 // align 0 left, 1 centre, 2 right
+static const float* gTextTint = nullptr;  // set: the fill colour for text() calls instead of white
+static const float MAROON[3] = {0.502f, 0.0f, 0.0f};  // #800000, hovered menu items
 static void text(float x, float y, float sc, const char* s, float r, float g, float b, float a = 1, int align = 0) {
   if (align) x -= textW(s, sc) * (align == 1 ? 0.5f : 1.0f);
   x = floorf(x); y = floorf(y);
@@ -534,10 +536,12 @@ static void text(float x, float y, float sc, const char* s, float r, float g, fl
         text1(cx + dx, cy + dy, sc, s, gr, gg, gb, a * ring[1] * gTextGlow);
       }
   }
-  // text is never coloured (goochie): the solid cut's filled silhouette in white, the hollow cut in black on top
+  // text is never coloured (goochie): the solid cut's filled silhouette in white, the hollow cut in black on top.
+  // The one exception is gTextTint (menu hover: maroon), which replaces the white while it's set.
   (void)r; (void)g; (void)b; (void)o;
+  const float fr = gTextTint ? gTextTint[0] : 1, fg = gTextTint ? gTextTint[1] : 1, fb = gTextTint ? gTextTint[2] : 1;
   if (g_ttf2OK) {
-    text1(x, y, sc, s, 1, 1, 1, a);
+    text1(x, y, sc, s, fr, fg, fb, a);
     text1(x, y, sc, s, 0, 0, 0, a, true);
     return;
   }
@@ -574,6 +578,6 @@ static void text(float x, float y, float sc, const char* s, float r, float g, fl
       px += gl.adv;
     }
   }
-  text1(x, y, sc, s, 1, 1, 1, a);
+  text1(x, y, sc, s, fr, fg, fb, a);
 }
 static float capH(float sc) { return (float)fontCap(sc); }
