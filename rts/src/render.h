@@ -59,7 +59,7 @@ static std::vector<int> g_sel;
 static inline bool isSelected(int id) { for (int s : g_sel) if (s == id) return true; return false; }
 
 struct DrawItem { float key; int kind, a, b; };
-enum { DI_BLOCK, DI_UNIT, DI_FLAG, DI_CORPSE };
+enum { DI_BLOCK, DI_UNIT, DI_FLAG, DI_CORPSE, DI_DECAL };
 
 // a block stands on the lowest corner of its cell, so it never floats over a slope
 static float cellBaseH(int cx, int cy) {
@@ -172,14 +172,21 @@ static void drawWorld() {
   if (maxx > MW - 1) maxx = MW - 1;
   if (maxy > MH - 1) maxy = MH - 1;
   float z = g_zoom;
-  // ground: the smooth lit heightfield, a quad per quarter tile with a colour at every corner; open water shimmers
+  // ground: the smooth lit heightfield, a quad per quarter tile with a colour at every corner; open water shimmers.
+  // The quads are sorted back to front here but drawn further down, interleaved with the standing things (boxes,
+  // soldiers), so a hill in front of a crate or a man covers it and one behind doesn't.
+  static std::vector<int> order;
+  static std::vector<float> PX, PY, PH; static std::vector<u32> PC;
+  static std::vector<float> okey;  // depth of each quad in `order`
+  int cols = 0;
+  float tu, tv; whiteUV(tu, tv);
+  order.clear(); okey.clear();
   {
-    float u, v; whiteUV(u, v);
+    float u = tu, v = tv; (void)u; (void)v;
     int i0 = minx * TG, i1 = (maxx + 1) * TG, j0 = miny * TG, j1 = (maxy + 1) * TG;
     if (i1 > TVW - 1) i1 = TVW - 1;
     if (j1 > TVH - 1) j1 = TVH - 1;
-    int cols = i1 - i0 + 1, rows = j1 - j0 + 1;
-    static std::vector<float> PX, PY, PH; static std::vector<u32> PC;
+    cols = i1 - i0 + 1; int rows = j1 - j0 + 1;
     PX.resize((size_t)cols * rows); PY.resize((size_t)cols * rows); PC.resize((size_t)cols * rows); PH.resize((size_t)cols * rows);
     auto vert = [&](int i, int j, int slot) {
       int k = j * TVW + i;
@@ -195,10 +202,11 @@ static void drawWorld() {
     for (int j = j0; j <= j1; j++)
       for (int i = i0; i <= i1; i++) vert(i, j, (j - j0) * cols + (i - i0));
     // back to front (bucketed by depth, whichever way the camera faces), so a hill in front covers what's behind it
-    static std::vector<int> qs, bucket, order;
-    qs.clear();
-    float gx = (g_yc + g_ys) / TG, gy = (g_yc - g_ys) / TG;  // depth per vertex step
+    static std::vector<int> qs, bucket;
+    static std::vector<float> qk;
+    qs.clear(); qk.clear();
     float dmin = 1e9f, dmax = -1e9f;
+    const float hv = 0.5f / TG;
     for (int qj = 0; qj < rows - 1; qj++)
       for (int qi = 0; qi < cols - 1; qi++) {
         int a = qj * cols + qi, b = a + 1, d = a + cols, c = d + 1;
@@ -206,84 +214,45 @@ static void drawWorld() {
         float mny = fminf(fminf(PY[a], PY[b]), fminf(PY[c], PY[d])), mxy = fmaxf(fmaxf(PY[a], PY[b]), fmaxf(PY[c], PY[d]));
         if (mxx < 0 || mnx > VW || mxy < 0 || mny > VIEW_H) continue;
         qs.push_back(a);
-        float dd = qi * gx + qj * gy;
+        float dd = depthOf((i0 + qi) / (float)TG + hv, (j0 + qj) / (float)TG + hv);  // the quad's middle, same measure as the props
+        qk.push_back(dd);
         dmin = fminf(dmin, dd); dmax = fmaxf(dmax, dd);
       }
     if (!qs.empty()) {
-      int nb = (int)((dmax - dmin) * 8) + 2;
-      bucket.assign(nb + 1, 0); order.resize(qs.size());
-      auto bin = [&](int a) { int qi = a % cols, qj = a / cols; return (int)((qi * gx + qj * gy - dmin) * 8); };
-      for (int a : qs) bucket[bin(a) + 1]++;
+      const float BPU = 16;  // sort bins per depth unit
+      int nb = (int)((dmax - dmin) * BPU) + 2;
+      bucket.assign(nb + 1, 0); order.resize(qs.size()); okey.resize(qs.size());
+      auto bin = [&](size_t q) { return (int)((qk[q] - dmin) * BPU); };
+      for (size_t q = 0; q < qs.size(); q++) bucket[bin(q) + 1]++;
       for (int k = 0; k < nb; k++) bucket[k + 1] += bucket[k];
-      for (int a : qs) order[bucket[bin(a)]++] = a;
-      for (int a : order) {
-        int b = a + 1, d = a + cols, c = d + 1;
-        // split along the diagonal whose ends are closest in height, so cliff edges run straight instead of zigzagging
-        if (fabsf(PH[a] - PH[c]) <= fabsf(PH[b] - PH[d])) {
-          pushV(PX[a], PY[a], u, v, PC[a], 1); pushV(PX[b], PY[b], u, v, PC[b], 1); pushV(PX[c], PY[c], u, v, PC[c], 1);
-          pushV(PX[a], PY[a], u, v, PC[a], 1); pushV(PX[c], PY[c], u, v, PC[c], 1); pushV(PX[d], PY[d], u, v, PC[d], 1);
-        } else {
-          pushV(PX[a], PY[a], u, v, PC[a], 1); pushV(PX[b], PY[b], u, v, PC[b], 1); pushV(PX[d], PY[d], u, v, PC[d], 1);
-          pushV(PX[b], PY[b], u, v, PC[b], 1); pushV(PX[c], PY[c], u, v, PC[c], 1); pushV(PX[d], PY[d], u, v, PC[d], 1);
-        }
-      }
+      for (size_t q = 0; q < qs.size(); q++) { int p = bucket[bin(q)]++; order[p] = qs[q]; okey[p] = qk[q]; }
     }
   }
-  // debug: blocked / costly / crowded cells
-  if (g_debug) {
-    for (int cy = miny; cy <= maxy; cy++)
-      for (int cx = minx; cx <= maxx; cx++) {
-        if (!passable(cx, cy)) groundDiamond((float)cx, (float)cy, 1, 1, rgba(220, 40, 40, 70));
-        else if (steepCell(cx, cy)) groundDiamond((float)cx, (float)cy, 1, 1, rgba(255, 140, 30, 80));
-        else if (cellCost(cx, cy) > 1.05f) groundDiamond((float)cx, (float)cy, 1, 1, rgba(240, 200, 40, (int)(25 * cellCost(cx, cy))));
-        if (g_penalty[cidx(cx, cy)] > 0) groundDiamond(cx + 0.3f, cy + 0.3f, 0.4f, 0.4f, rgba(200, 80, 255, 120));
-      }
-  }
-  // decals
-  for (auto& d : g_decals) {
-    float sx, sy; w2g(d.x, d.y, 0, sx, sy);
-    if (sx < -40 || sx > VW + 40 || sy < -40 || sy > VIEW_H + 40) continue;
-    spriteWH(g_blood[d.v], sx - 13 * z, sy - 6 * z, 26 * z, 13 * z, rgba(255, 255, 255, (int)(fminf(1, d.life / 5) * 200)));
-  }
-  // shadows, selection rings
-  for (int i = 0; i < (int)U.size(); i++) {
-    Unit& u = U[i];
-    if (!u.alive || !isMobile(u)) continue;
-    float sx, sy; w2g(u.x, u.y, 0, sx, sy);
-    if (sx < -40 || sx > VW + 40 || sy < -60 || sy > VIEW_H + 40) continue;
-    float r = urad(u);
-    spriteWH(g_disc, sx - 45 * r * z, sy - 22.6f * r * z, 90 * r * z, 45.2f * r * z, rgba(0, 0, 0, 90));
-    if (isSelected(i) && !u.falling) isoRing(u.x, u.y, r + 0.08f, u.team == 0 ? rgba(90, 255, 110) : rgba(255, 80, 70));
-  }
-  for (int id : g_sel) {
-    Unit& b = U[id];
-    if (b.alive && UT[b.type].building) {
-      float w = (float)UT[b.type].bw;
-      diamondOutline(b.bx - 0.1f, b.by - 0.1f, w + 0.2f, w + 0.2f, b.team == 0 ? rgba(90, 255, 110) : rgba(255, 80, 70));
-      if (b.team == 0 && b.hasRally) {
-        float rx, ry, bx, by; w2g(b.rallyX, b.rallyY, 0, rx, ry); w2g(b.x, b.y, 0, bx, by);
-        line(bx, by, rx, ry, 1, rgba(90, 255, 110, 120));
-        line(rx, ry, rx, ry - 12 * z, 1, rgba(200, 200, 200));
-        tri(rx, ry - 12 * z, rx + 7 * z, ry - 10 * z, rx, ry - 7 * z, rgba(90, 255, 110));
-      }
+  auto drawQuad = [&](int a) {
+    int b = a + 1, d = a + cols, c = d + 1;
+    float u = tu, v = tv;
+    // split along the diagonal whose ends are closest in height, so cliff edges run straight instead of zigzagging
+    if (fabsf(PH[a] - PH[c]) <= fabsf(PH[b] - PH[d])) {
+      pushV(PX[a], PY[a], u, v, PC[a], 1); pushV(PX[b], PY[b], u, v, PC[b], 1); pushV(PX[c], PY[c], u, v, PC[c], 1);
+      pushV(PX[a], PY[a], u, v, PC[a], 1); pushV(PX[c], PY[c], u, v, PC[c], 1); pushV(PX[d], PY[d], u, v, PC[d], 1);
+    } else {
+      pushV(PX[a], PY[a], u, v, PC[a], 1); pushV(PX[b], PY[b], u, v, PC[b], 1); pushV(PX[d], PY[d], u, v, PC[d], 1);
+      pushV(PX[b], PY[b], u, v, PC[b], 1); pushV(PX[c], PY[c], u, v, PC[c], 1); pushV(PX[d], PY[d], u, v, PC[d], 1);
     }
-  }
-  for (auto& m : g_markers) {
-    float k = m.t / 0.6f;
-    isoRing(m.x, m.y, 0.6f * (1 - k) + 0.1f, withAlpha(m.col, 1 - k));
-  }
-  // standing things, painter-sorted
+  };
+  // standing things, painter-sorted together with the ground quads
   static std::vector<DrawItem> items;
   items.clear();
+  float reach = 0.5f * (fabsf(g_yc + g_ys) + fabsf(g_yc - g_ys));  // centre-to-front-corner depth of a 1x1 cell
   for (int cy = miny; cy <= maxy; cy++)
     for (int cx = minx; cx <= maxx; cx++) {
       const Cell& c = M.c[cidx(cx, cy)];
       if (c.block == B_NONE || c.block == B_BOULDER) continue;  // boulders are crags in the heightfield
       float sx, sy; w2s((float)cx, (float)cy, cellBaseH(cx, cy), sx, sy);
       if (sx + 32 * z < 0 || sx - 32 * z > VW || sy - 140 * z > VIEW_H || sy + 32 * z < 0) continue;
-      items.push_back({depthOf(cx + 0.5f, cy + 0.5f), DI_BLOCK, cx, cy});
+      // after all the ground of its own cell (its front corner), before anything further forward
+      items.push_back({depthOf(cx + 0.5f, cy + 0.5f) + reach + 0.01f, DI_BLOCK, cx, cy});
     }
-  float reach = 0.5f * (fabsf(g_yc + g_ys) + fabsf(g_yc - g_ys));  // centre-to-front-corner depth of a 1x1 cell
   for (int i = 0; i < (int)U.size(); i++) {
     Unit& u = U[i];
     if (!u.alive) continue;
@@ -294,18 +263,44 @@ static void drawWorld() {
     }
     float sx, sy; w2g(u.x, u.y, 0, sx, sy);
     if (sx < -40 || sx > VW + 40 || sy < -10 || sy > VIEW_H + 50) continue;
-    items.push_back({depthOf(u.x, u.y), DI_UNIT, i, 0});
+    // a man stands on the ground just round his feet: draw him after it (his shadow too), but before ground further forward
+    float k = u.falling ? depthOf(u.x, u.y) + 0.5f : depthOf(u.x, u.y) + 0.45f;
+    items.push_back({k, DI_UNIT, i, 0});
   }
   for (int i = 0; i < (int)g_corpses.size(); i++) {
     const Corpse& c = g_corpses[i];
     float sx, sy; w2g(c.x, c.y, 0, sx, sy);
     if (sx < -60 || sx > VW + 60 || sy < -20 || sy > VIEW_H + 60) continue;
-    items.push_back({depthOf(c.x, c.y) - 0.05f, DI_CORPSE, i, 0});
+    items.push_back({depthOf(c.x, c.y) + 0.4f, DI_CORPSE, i, 0});
+  }
+  for (int i = 0; i < (int)g_decals.size(); i++) {
+    auto& d = g_decals[i];
+    float sx, sy; w2g(d.x, d.y, 0, sx, sy);
+    if (sx < -40 || sx > VW + 40 || sy < -40 || sy > VIEW_H + 40) continue;
+    items.push_back({depthOf(d.x, d.y) + 0.35f, DI_DECAL, i, 0});
   }
   std::sort(items.begin(), items.end(), [](const DrawItem& a, const DrawItem& b) { return a.key < b.key; });
-  for (auto& it : items) {
-    if (it.kind == DI_UNIT) drawUnitSprite(it.a);
-    else if (it.kind == DI_CORPSE) drawCorpse(it.a);
+  size_t qn = 0;
+  for (size_t ii = 0; ii <= items.size(); ii++) {
+    // all the ground behind this item first
+    float lim = ii < items.size() ? items[ii].key : 1e30f;
+    while (qn < order.size() && okey[qn] <= lim) drawQuad(order[qn++]);
+    if (ii == items.size()) break;
+    auto& it = items[ii];
+    if (it.kind == DI_UNIT) {
+      Unit& u = U[it.a];
+      if (!u.falling) {
+        float sx, sy; w2g(u.x, u.y, 0, sx, sy);
+        float r = urad(u);
+        spriteWH(g_disc, sx - 45 * r * z, sy - 22.6f * r * z, 90 * r * z, 45.2f * r * z, rgba(0, 0, 0, 90));
+        if (isSelected(it.a)) isoRing(u.x, u.y, r + 0.08f, u.team == 0 ? rgba(90, 255, 110) : rgba(255, 80, 70));
+      }
+      drawUnitSprite(it.a);
+    } else if (it.kind == DI_DECAL) {
+      auto& d = g_decals[it.a];
+      float sx, sy; w2g(d.x, d.y, 0, sx, sy);
+      spriteWH(g_blood[d.v], sx - 13 * z, sy - 6 * z, 26 * z, 13 * z, rgba(255, 255, 255, (int)(fminf(1, d.life / 5) * 200)));
+    } else if (it.kind == DI_CORPSE) drawCorpse(it.a);
     else if (it.kind == DI_FLAG) drawFlag(it.a);
     else {
       const Cell& c = M.c[cidx(it.a, it.b)];
@@ -330,6 +325,33 @@ static void drawWorld() {
         drawBox(x + 0.04f, y + 0.04f, x + 0.96f, y + 0.96f, h0, h0 + top, rgba(160 + (hs >> 8 & 15), 148, 124));
       }
     }
+  }
+  // debug: blocked / costly / crowded cells
+  if (g_debug) {
+    for (int cy = miny; cy <= maxy; cy++)
+      for (int cx = minx; cx <= maxx; cx++) {
+        if (!passable(cx, cy)) groundDiamond((float)cx, (float)cy, 1, 1, rgba(220, 40, 40, 70));
+        else if (steepCell(cx, cy)) groundDiamond((float)cx, (float)cy, 1, 1, rgba(255, 140, 30, 80));
+        else if (cellCost(cx, cy) > 1.05f) groundDiamond((float)cx, (float)cy, 1, 1, rgba(240, 200, 40, (int)(25 * cellCost(cx, cy))));
+        if (g_penalty[cidx(cx, cy)] > 0) groundDiamond(cx + 0.3f, cy + 0.3f, 0.4f, 0.4f, rgba(200, 80, 255, 120));
+      }
+  }
+  for (int id : g_sel) {
+    Unit& b = U[id];
+    if (b.alive && UT[b.type].building) {
+      float w = (float)UT[b.type].bw;
+      diamondOutline(b.bx - 0.1f, b.by - 0.1f, w + 0.2f, w + 0.2f, b.team == 0 ? rgba(90, 255, 110) : rgba(255, 80, 70));
+      if (b.team == 0 && b.hasRally) {
+        float rx, ry, bx, by; w2g(b.rallyX, b.rallyY, 0, rx, ry); w2g(b.x, b.y, 0, bx, by);
+        line(bx, by, rx, ry, 1, rgba(90, 255, 110, 120));
+        line(rx, ry, rx, ry - 12 * z, 1, rgba(200, 200, 200));
+        tri(rx, ry - 12 * z, rx + 7 * z, ry - 10 * z, rx, ry - 7 * z, rgba(90, 255, 110));
+      }
+    }
+  }
+  for (auto& m : g_markers) {
+    float k = m.t / 0.6f;
+    isoRing(m.x, m.y, 0.6f * (1 - k) + 0.1f, withAlpha(m.col, 1 - k));
   }
   // shots, sparks
   for (auto& p : g_proj) {
