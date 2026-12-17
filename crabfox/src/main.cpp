@@ -345,7 +345,7 @@ static void loadCard(Ui& u) {
     // goochie: no "<next> READY" / "LOADING" line: that row holds the trophy and its name now; the bonus is a row of the list
     const float s = c / 11, P = floorf(16 * s);   // every gap grows with the text size (laid out for 11 px)
     float medH = floorf(tmax(2 * c + 8 * s, 58 * s)), mX = floorf(36 * s), tX = floorf(76 * s);   // goochie: a bigger trophy
-    float bw = tmin(W - 20, tmax(tmax(330 * s, Ui::width(b, 2) + 40 * s), Ui::width("PLATINUM", 2) + Ui::width("CLICK TO GO ON") + tX + 2 * P)), bh = 2 * c + lh * (G.resLevel == 0 ? 3 : 2) + medH + floorf(58 * s);
+    float bw = tmin(W - 20, tmax(tmax(330 * s, Ui::width(b, 2) + 40 * s), Ui::width("PLATINUM", 2) + Ui::width("CLICK TO GO ON") + tX + 2 * P)), bh = 2 * c + lh * (G.resLevel == 0 ? 4 : 3) + medH + floorf(58 * s);
     float x = floorf((W - bw) * .5f), y = floorf(H * .5f - bh * .45f);
     u.shadowBox(x, y, bw, bh, C(.01f, 0, .04f, .86f * a), a);   // the same yellow drop shadow as every box, no outline
     float yy = y + floorf(12 * s);
@@ -371,6 +371,15 @@ static void loadCard(Ui& u) {
     if (shown && G.resBonus > 0) {   // the medal's bonus pops into the list, in white
         float pop = floorf(-6 * s * clampf(1 - mt * 5, 0, 1));
         u.textf(x + P, yy + pop, fade(MCOL[G.resMedal], a * k), 1, 0, "%s BONUS", MEDAL_NAME[G.resMedal]); u.textf(x + bw - P, yy + pop, fade(WHITE, a * k), 1, 2, "+%lld", G.resBonus); }
+    yy += lh;
+    {   // goochie: the total score, counted up alongside the jellies, then bumped by the medal's bonus when it lands
+        long long base = G.score - G.resBonus, v;
+        float cu = clampf((t - .9f) / tmax(.6f, G.countDur()), 0, 1); cu = 1 - (1 - cu) * (1 - cu);
+        if (!shown) v = (long long)(base * cu);
+        else v = base + (long long)(G.resBonus * clampf(mt / .5f, 0, 1));
+        float bump = shown && G.resBonus > 0 ? clampf(1 - mt * 2.5f, 0, 1) : 0;
+        u.textf(x + P, yy, fade(SAND, a), 1, 0, "SCORE");
+        u.textf(x + bw - P, yy - floorf(4 * s * bump), fade(bump > 0 ? GOLD : WHITE, a), 1, 2, "%lld", v); }
     yy += lh + floorf(6 * s);
     float my = yy + medH * .5f;
     if (shown) {   // the trophy row: a spinning trophy and the medal's name, and once you can go on, the prompt on the right
@@ -477,6 +486,8 @@ static void commBox(Ui& u) {
 }
 static void hud(float cxI, float cyI) {
     Ui u = { &F.ui, (int)UI_W, (int)UI_H }; float W = UI_W, H = UI_H; const float c = (float)g_pf.cap, lh = (float)g_pf.lh;   // everything is spaced off the font's own size
+    // goochie: while the scoreboard is out, nothing else of the HUD: just the card (it carries the score now)
+    if (G.phase == PH_LOAD) { loadCard(u); return; }
     if (G.alive) enemyMarks(u);
     // score and multiplier
     u.text(8, 7, "SCORE", fade(SAND, .8f)); u.textf(8, 7 + lh, WHITE, 2, 0, "%lld", G.score);
