@@ -426,9 +426,14 @@ static void menuInput() {
 
 static void drawMenu() {
   float u = maxf(1, floorf(gScrH / 360));
-  // the main menu (before a match) sits on solid dark grey; the in-match ESC menu dims the game behind it
-  if (!gInMatch) uiRect(0, 0, gScrW, gScrH, 0.13f, 0.13f, 0.13f, 1);
-  else uiRect(0, 0, gScrW, gScrH, 0.02f, 0.02f, 0.03f, 0.72f);
+  // the main menu (before a match): white, with the left and right thirds of the screen black (goochie); the
+  // in-match ESC menu dims the game behind it
+  if (!gInMatch) {
+    float t3 = floorf(gScrW / 3);
+    uiRect(0, 0, gScrW, gScrH, 1, 1, 1, 1);
+    uiRect(0, 0, t3, gScrH, 0, 0, 0, 1);
+    uiRect(gScrW - t3, 0, t3, gScrH, 0, 0, 0, 1);
+  } else uiRect(0, 0, gScrW, gScrH, 0.02f, 0.02f, 0.03f, 0.72f);
   float cx = gScrW * 0.5f;
   float y = gScrH * 0.06f;
   text(cx, y, 5 * u, "DUEL", 1.0f, 0.55f, 0.2f, 1, 1);
