@@ -15,8 +15,10 @@ F11           fullscreen (alt+enter too)
 F12           screenshot next to the exe
 
 WORLD MAP
+(The world's name slides in, in yellow, when you reach a world: THE OPEN SEA round the first levels, then each
+island. The water between islands and the sky aren't worlds, so nothing shows there.)
 Click on the title (or enter / space) to open the world map: low-poly 3D islands in a rippling sea, seen
-from above, smooth shaded (normals from the ground's slope, colours blended by height and depth). You start in the open sea (HOME WATERS), where the Coral Deep and the Pillar Straits are, with
+from above, smooth shaded (normals from the ground's slope, colours blended by height and depth). You start in THE OPEN SEA world (HOME WATERS), where the Coral Deep and the Pillar Straits are, with
 a side branch to Kelp Drift. Then come Jungle Island (palms, a smoking volcano with a glowing lava crater in
 the middle, a straw hut on the beach, a painted tiki totem between two torches, and a secret level up in the
 volcano's crater, VOLCANO CORE, reached from Monkey Temple), Desert Island (dunes, a red mesa, cacti, a large

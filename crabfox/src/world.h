@@ -10,6 +10,8 @@
 // after the snow (goochie): a big city island, then a cloud island, then a space island
 enum Biome { B_SEA, B_JUNGLE, B_DESERT, B_SNOW, B_CITY, B_CLOUD, B_SPACE, B_N };
 static const char* BIOME_NAME[B_N] = { "THE OPEN SEA", "JUNGLE ISLAND", "DESERT ISLAND", "SNOW ISLAND", "BIG CITY ISLAND", "CLOUD ISLAND", "SPACE ISLAND" };
+static const Col WORLD_NAME_COL = { 1, .86f, .22f, 1 };   // goochie: all world names are yellow
+static const float OPEN_SEA_END = 76;   // the open sea world: the first few levels, before the jungle island's shore
 static const Col BIOME_COL[B_N] = { { .45f, .85f, 1, 1 }, { .45f, 1, .45f, 1 }, { 1, .78f, .4f, 1 }, { .8f, .92f, 1, 1 }, { 1, .85f, .35f, 1 }, { 1, .8f, .95f, 1 }, { .7f, .6f, 1, 1 } };
 // a node's level: LV_START (where you begin, no level), LV_FILE (made in the editor, levels\<file>.lvl), or a built-in
 enum { LV_START = -2, LV_FILE = -1, LV_DEEP = 0, LV_STRAITS = 1 };
@@ -699,7 +701,10 @@ struct Overworld {
         // the camera rises with the crab when it's high up (space island), so it isn't right in your face
         float hy = flying() ? pathY(w, from, at, trU, t) : surfH(w, crab.x, crab.z, t);
         cam.focus = damp(cam.focus, V(crab.x, tmax(0.0f, hy - 8) * .9f, crab.z - 4), route.size() > 1 ? 8.0f : 3.5f, dt);
-        int isl = islandAt(w, crab.x, crab.z); if (isl != lastIsl) { lastIsl = isl; bannerT = 0; } bannerT += dt;
+        // goochie: only real worlds get a banner: an island, or THE OPEN SEA round the first few levels (before the jungle).
+        // The water between islands and the sky aren't worlds: -3 shows nothing
+        int isl = islandAt(w, crab.x, crab.z); if (isl < 0) isl = crab.x < OPEN_SEA_END ? -1 : -3;
+        if (isl != lastIsl) { lastIsl = isl; bannerT = 0; } bannerT += dt;
     }
     void draw(FrameDesc& F, int hover) {
         MapDraw md; md.prog = &prog; md.hover = hover; md.sel = moving() ? -1 : at; drawWorld(F, w, cam, t, md);
@@ -738,8 +743,8 @@ static void mapScreen(Ui& u, const Overworld& ow, int hover) {
     }
     // the island banner, sliding in as you arrive
     int isl = ow.lastIsl; float a = clampf(ow.bannerT * 3, 0, 1) * clampf((4.5f - ow.bannerT) * 1.5f, 0, 1);
-    if (a > 0) { bool sky = isl < 0 && ow.crab.x > SEA_END;   // past the end of the sea you're flying through the sky
-        const char* nm = isl >= 0 ? BIOME_NAME[ow.w.isl[isl].biome] : sky ? "THE SKY" : BIOME_NAME[B_SEA]; Col bc = isl >= 0 ? BIOME_COL[ow.w.isl[isl].biome] : sky ? Col{ .9f, .95f, 1, 1 } : BIOME_COL[B_SEA];
+    if (a > 0 && isl >= -1) {
+        const char* nm = isl >= 0 ? BIOME_NAME[ow.w.isl[isl].biome] : BIOME_NAME[B_SEA]; Col bc = WORLD_NAME_COL;   // goochie: every world name in yellow
         int tk = Ui::width(nm, 2) < W * .7f ? 2 : 1; float y = floorf(H * .08f - (1 - a) * 30); u.textf(W * .5f, y, fade(bc, a), tk, 1, "%s", nm); }
     // the bottom panel: the node you're on
     const WNode& n = ow.w.nodes[ow.at]; int st = nodeState(ow.w, ow.prog, ow.at);

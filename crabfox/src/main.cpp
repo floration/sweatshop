@@ -653,7 +653,7 @@ static int bestList(int page, int* out) {
     int n = BIOME_FOE_N[page]; for (int i = 0; i < n; i++) out[i] = BIOME_FOES[page][i]; return n;
 }
 static const char* bestPageName(int p) { return p == 7 ? "BOSSES" : BIOME_NAME[p]; }
-static Col bestPageCol(int p) { return p == 7 ? C(1, .4f, .35f) : BIOME_COL[p]; }
+static Col bestPageCol(int p) { return p == 7 ? C(1, .4f, .35f) : WORLD_NAME_COL; }   // world names are yellow (goochie)
 static const char* bestBlurb(int t) {
     switch (t) {
     case E_DART: return "A gull-winged drone. Flies in lines and Vs, throws fans of shots, then peels off to dive at you.";
