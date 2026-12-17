@@ -390,19 +390,20 @@ static void loadCard(Ui& u) {
     if (lk >= 1 && G.boxEnd <= 0 && fmodf(g_clock, 1.0f) < .7f) u.textf(x + bw - P, floorf(my - c * .5f), fade(WHITE, a), 1, 2, "CLICK TO GO ON");
     yy += medH + floorf(6 * s);
     const Col Y1 = C(1, .86f, .22f, a), Y2 = C(1, .72f, .12f, a);   // goochie: yellow segments
-    // goochie: wigglier: the segments ripple up and down in a travelling wave, and the newest lit one bounces harder
+    // goochie: each segment squiggles on its own (the bar's line stays put): a little wave runs along every segment, each at its
+    // own pace and phase, so they wriggle like worms; the newest lit one wriggles harder. The bar's two ends are rounded off.
     float sw = (bw - 2 * P) / segs, bh0 = floorf(6 * s);
-    // goochie: the bar's two ends rounded off: the first segment's left and the last one's right are half circles
-    auto seg = [&](float sx, float sy, float w, float h, Col col, bool capL, bool capR) {
-        float r = floorf(h * .5f), l0 = capL ? r : 0, r0 = capR ? r : 0;
-        u.rect(sx + l0, sy, w - l0 - r0, h, col);
-        for (float px = 0; px < r; px += 1) { float d = r - px - .5f, in = floorf(r - sqrtf(tmax(0.0f, r * r - d * d)));
-            if (capL) u.rect(sx + px, sy + in, 1, h - 2 * in, col);
-            if (capR) u.rect(sx + w - 1 - px, sy + in, 1, h - 2 * in, col); } };
-    for (int i = 0; i < segs; i++) { bool lit = i < on; float wv = sinf(g_clock * 7 - i * .7f), amp = (lit ? 3.5f : 1.5f) * s;
+    auto seg = [&](int i, float sx, float sy, float w, float h, Col col, bool capL, bool capR, float amp) {
+        float r = floorf(h * .5f), sp = 8 + (i * 37 % 7), ph = i * 2.3f, fq = 6.2832f * (1.2f + (i % 3) * .35f) / tmax(1.0f, w);
+        for (float px = 0; px < w; px += 1) {
+            float in = 0;
+            if (capL && px < r) { float d = r - px - .5f; in = floorf(r - sqrtf(tmax(0.0f, r * r - d * d))); }
+            if (capR && px > w - 1 - r) { float d = r - (w - 1 - px) - .5f; in = floorf(r - sqrtf(tmax(0.0f, r * r - d * d))); }
+            float dy = floorf(sinf(g_clock * sp + ph + px * fq) * amp);
+            u.rect(sx + px, sy + dy + in, 1, h - 2 * in, col); } };
+    for (int i = 0; i < segs; i++) { bool lit = i < on; float amp = (lit ? 2.2f : .8f) * s;
         if (lit && i == on - 1 && lk < 1) amp *= 1.8f;
-        float dy = floorf(wv * amp), dh = lit ? floorf((.5f + .5f * sinf(g_clock * 9 - i * 1.1f)) * 2 * s) : 0;
-        seg(floorf(x + P + i * sw), floorf(yy + dy - dh * .5f), floorf(sw - 2), bh0 + dh, lit ? (i & 1 ? Y2 : Y1) : C(1, 1, 1, .08f * a), i == 0, i == segs - 1); }
+        seg(i, floorf(x + P + i * sw), floorf(yy), floorf(sw - 2), bh0, lit ? (i & 1 ? Y2 : Y1) : C(1, 1, 1, .08f * a), i == 0, i == segs - 1, amp); }
 }
 // ---- comms portraits: 22x22 cells of 2 px, mouth flaps while the line types out
 static float g_portS = 2;   // one portrait cell in UI pixels
