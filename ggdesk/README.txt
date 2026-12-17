@@ -15,6 +15,10 @@ Columns
   Each column has a set width; longer names are cut off with "...". The right edge isn't drawn, but hovering
   it shows a resize cursor: drag it to make the column wider or narrower (saved straight away).
   Lists update by themselves when files change.
+  Colour rules (column Settings...): "File if [size larger than | older than] [number] [KB/MB/GB | minutes/
+  hours/days]" + Colour... then Add rule. Matching files get their name in that colour; with several rules the
+  last match in the list wins. Clicking a rule loads it into the row so you can tweak it into a new one; Remove
+  rule deletes it. Folders are never coloured. "Older than" uses the last-modified time.
   The first run gives one column, "Desktop", showing your Desktop + the Public Desktop.
 
 Run ggdesk_prebuilt.exe. Only one copy runs at a time.
@@ -30,7 +34,7 @@ Controls
   Double-click title    rename the column in place (Enter keeps, Esc cancels)
   Right-click item      the normal Windows file menu (Open with, Send to, Copy, Delete, Properties...);
                         hold Shift for the extended one
-  Right-click title     Rename, Settings... (title, which folders it merges, width), Delete column,
+  Right-click title     Rename, Settings... (title, which folders it merges, width, colour rules), Delete column,
                         New column
   Right-click elsewhere New column, Refresh, Options..., Quit ggdesk
   Mouse wheel           scroll the column under the pointer

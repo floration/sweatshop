@@ -29,10 +29,24 @@ static const uint8_t FONT_TTF[] = {
 static const wchar_t* RUNKEY = L"Software\\Microsoft\\Windows\\CurrentVersion\\Run";
 static const wchar_t* CFGKEY = L"Software\\ggdesk";
 
-struct Item { std::wstring name, path, ext; bool dir; };   // ext: first 3 letters of the extension, upper case
+struct Item {
+  std::wstring name, path, ext;   // ext: first 3 letters of the extension, upper case
+  bool dir;
+  uint64_t size = 0, mtime = 0;   // bytes, last-write FILETIME
+};
+// colour rule: "file if size larger than / older than <value unit>, colour it"
+struct Rule {
+  int type = 0;      // 0 size larger than, 1 older than
+  double value = 1;
+  int unit = 1;      // size: 0 KB 1 MB 2 GB; age: 0 minutes 1 hours 2 days
+  COLORREF color = RGB(255, 80, 80);
+};
+static const wchar_t* SIZE_UNITS[3] = {L"KB", L"MB", L"GB"};
+static const wchar_t* AGE_UNITS[3] = {L"minutes", L"hours", L"days"};
 struct Column {
   std::wstring title;
   std::vector<std::wstring> folders;   // contents of all of these, merged
+  std::vector<Rule> rules;             // last matching rule wins
   int maxW = 320;                      // column width limit in px; longer names end in "..."
   std::vector<Item> items;
   int scroll = 0;
@@ -90,6 +104,8 @@ static void scanColumn(Column& c) {
       if (n == L"." || n == L"..") continue;
       if (fd.dwFileAttributes & (FILE_ATTRIBUTE_HIDDEN | FILE_ATTRIBUTE_SYSTEM)) continue;
       Item it; it.path = d + L"\\" + n; it.dir = (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) != 0;
+      it.size = (uint64_t)fd.nFileSizeHigh << 32 | fd.nFileSizeLow;
+      it.mtime = (uint64_t)fd.ftLastWriteTime.dwHighDateTime << 32 | fd.ftLastWriteTime.dwLowDateTime;
       if (!it.dir) {
         size_t dot = n.rfind(L'.');
         if (dot != std::wstring::npos && dot > 0 && dot + 1 < n.size())
@@ -107,6 +123,51 @@ static void scanColumn(Column& c) {
   });
 }
 static void scanAll() { for (auto& c : g_cols) scanColumn(c); }
+
+static uint64_t nowFT() { FILETIME f; GetSystemTimeAsFileTime(&f); return (uint64_t)f.dwHighDateTime << 32 | f.dwLowDateTime; }
+static bool ruleMatches(const Rule& r, const Item& it, uint64_t now) {
+  if (it.dir) return false;   // files only
+  if (r.type == 0) {
+    double lim = r.value * (r.unit == 0 ? 1024.0 : r.unit == 1 ? 1048576.0 : 1073741824.0);
+    return (double)it.size > lim;
+  }
+  double secs = r.value * (r.unit == 0 ? 60.0 : r.unit == 1 ? 3600.0 : 86400.0);
+  return now > it.mtime && (double)(now - it.mtime) / 1e7 > secs;
+}
+static bool ruleColor(const Column& c, const Item& it, uint64_t now, COLORREF* out) {
+  bool hit = false;
+  for (auto& r : c.rules) if (ruleMatches(r, it, now)) { *out = r.color; hit = true; }
+  return hit;
+}
+static std::wstring ruleText(const Rule& r) {
+  wchar_t b[96];
+  swprintf(b, 96, L"%s %g %s", r.type == 0 ? L"Size larger than" : L"Older than", r.value,
+           (r.type == 0 ? SIZE_UNITS : AGE_UNITS)[std::max(0, std::min(2, r.unit))]);
+  return b;
+}
+// saved as "type:value:unit:colour" joined with ';'
+static std::wstring rulesToStr(const std::vector<Rule>& rs) {
+  std::wstring s;
+  for (auto& r : rs) {
+    wchar_t b[64]; swprintf(b, 64, L"%d:%g:%d:%u", r.type, r.value, r.unit, (unsigned)r.color);
+    if (!s.empty()) s += L";";
+    s += b;
+  }
+  return s;
+}
+static std::vector<Rule> rulesFromStr(const std::wstring& s) {
+  std::vector<Rule> rs; size_t p = 0;
+  while (p < s.size()) {
+    size_t q = s.find(L';', p); if (q == std::wstring::npos) q = s.size();
+    Rule r; int t = 0, u = 0; double v = 0; unsigned col = 0;
+    if (swscanf(s.substr(p, q - p).c_str(), L"%d:%lf:%d:%u", &t, &v, &u, &col) == 4 && v >= 0) {
+      r.type = t ? 1 : 0; r.value = v; r.unit = std::max(0, std::min(2, u)); r.color = col & 0xFFFFFF;
+      rs.push_back(r);
+    }
+    p = q + 1;
+  }
+  return rs;
+}
 
 // one change notification per distinct folder; any of them firing rescans everything
 static void watchStart() {
@@ -219,6 +280,7 @@ static void loadSettings() {
         if (q > p) c.folders.push_back(f.substr(p, q - p));
         p = q + 1;
       }
+      swprintf(nm, 48, L"Column%uRules", i); c.rules = rulesFromStr(regStr(k, nm));
       if (c.maxW < 40 || c.maxW > 4000) c.maxW = 320;
       g_cols.push_back(c);
     }
@@ -244,6 +306,7 @@ static void saveSettings() {
     swprintf(nm, 48, L"Column%uTitle", (unsigned)i); regSetStr(k, nm, g_cols[i].title);
     swprintf(nm, 48, L"Column%uWidth", (unsigned)i); regSetDw(k, nm, (DWORD)g_cols[i].maxW);
     swprintf(nm, 48, L"Column%uFolders", (unsigned)i); regSetStr(k, nm, f);
+    swprintf(nm, 48, L"Column%uRules", (unsigned)i); regSetStr(k, nm, rulesToStr(g_cols[i].rules));
   }
   RegCloseKey(k);
 }
@@ -368,6 +431,9 @@ static void redraw() {
   // extension boxes are drawn in a second pass (solid fill, no shadow): box rect, clip rect, letters
   struct ExtBox { RECT box, clip; const std::wstring* s; };
   std::vector<ExtBox> exts;
+  // names coloured by a column rule: a per-pixel palette index (0 = the normal text colour)
+  std::vector<uint8_t> colIdx; std::vector<COLORREF> pal(1, g_set.text);
+  uint64_t now = nowFT();
   for (int ci = 0; ci < (int)g_cols.size(); ci++) {
     Column& c = g_cols[ci];
     int textR = c.x + c.w - 4;   // names stop short of the boundary line
@@ -404,6 +470,19 @@ static void redraw() {
       }
       RECT r = {c.x + bs + 5, y + 3, textR, y + lh};
       DrawTextW(dc, t.c_str(), (int)t.size(), &r, DT);
+      COLORREF rc_;
+      if (!c.rules.empty() && ruleColor(c, c.items[i], now, &rc_) && rc_ != g_set.text) {
+        size_t pi = 0;
+        for (size_t q = 1; q < pal.size(); q++) if (pal[q] == rc_) pi = q;
+        if (!pi && pal.size() < 255) { pal.push_back(rc_); pi = pal.size() - 1; }
+        if (pi) {
+          if (colIdx.empty()) colIdx.assign((size_t)w * h, 0);
+          int x0 = std::max(0, c.x + bs + 4), x1 = std::min(w, textR + 2);
+          int y0 = std::max(std::max(0, top), y), y1 = std::min(h, y + lh);
+          for (int yy = y0; yy < y1; yy++)
+            if (x1 > x0) memset(&colIdx[(size_t)yy * w + x0], (int)pi, (size_t)(x1 - x0));
+        }
+      }
     }
     if (c.items.empty()) {
       const wchar_t* msg = c.folders.empty() ? L"(no folders)" : L"(empty)";
@@ -473,7 +552,9 @@ static void redraw() {
       int k = inHi ? (255 - sh) * b / 255 : 0;
       int ur = hr * k / 255, ug = hg * k / 255, ub = hb * k / 255;
       int a = c + (255 - c) * ua / 255;
-      int r = (tr_ * c + (255 - c) * ur) / 255, g = (tg * c + (255 - c) * ug) / 255, bl = (tb * c + (255 - c) * ub) / 255;
+      int cr = tr_, cg = tg, cb = tb;
+      if (!colIdx.empty() && colIdx[i]) { COLORREF q = pal[colIdx[i]]; cr = GetRValue(q); cg = GetGValue(q); cb = GetBValue(q); }
+      int r = (cr * c + (255 - c) * ur) / 255, g = (cg * c + (255 - c) * ug) / 255, bl = (cb * c + (255 - c) * ub) / 255;
       px[i] = (uint32_t)a << 24 | (uint32_t)r << 16 | (uint32_t)g << 8 | (uint32_t)bl;
     }
   POINT dst = {rc.left, rc.top}, src = {0, 0}; SIZE sz = {w, h};
@@ -769,9 +850,20 @@ static HWND openDialog(const wchar_t* cls, const wchar_t* title, int cw, int ch)
 }
 
 // ---- column settings window: title, which folders it merges, max width ----
-enum { IDC_TITLE = 201, IDC_FOLDERS, IDC_ADD, IDC_REMOVE, IDC_WIDTH, IDC_OK, IDC_CANCEL };
-static HWND g_ccTitle, g_ccList, g_ccWidth;
-static const int COL_W = 420, COL_H = 280;
+enum { IDC_TITLE = 201, IDC_FOLDERS, IDC_ADD, IDC_REMOVE, IDC_WIDTH, IDC_OK, IDC_CANCEL,
+       IDC_RULES, IDC_RADD, IDC_RDEL, IDC_RTYPE, IDC_RVAL, IDC_RUNIT, IDC_RCOL };
+static HWND g_ccTitle, g_ccList, g_ccWidth, g_ccRules, g_ccRType, g_ccRVal, g_ccRUnit;
+static std::vector<Rule> g_ccRuleList;      // the rules being edited
+static COLORREF g_ccRColor = RGB(255, 80, 80);
+static const int COL_W = 460, COL_H = 430;
+static const RECT RULE_SWATCH = {406, 357, 436, 377};
+static void ccFillUnits(int type, int sel) {
+  SendMessageW(g_ccRUnit, CB_RESETCONTENT, 0, 0);
+  for (int i = 0; i < 3; i++) SendMessageW(g_ccRUnit, CB_ADDSTRING, 0, (LPARAM)(type == 0 ? SIZE_UNITS : AGE_UNITS)[i]);
+  SendMessageW(g_ccRUnit, CB_SETCURSEL, sel, 0);
+}
+static bool pickColor(HWND owner, COLORREF& c);
+static void drawSwatch(HDC dc, RECT r, COLORREF c);
 
 static LRESULT CALLBACK colProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
   switch (msg) {
@@ -788,6 +880,23 @@ static LRESULT CALLBACK colProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
     mkCtl(h, L"BUTTON", L"Remove", BS_PUSHBUTTON | WS_TABSTOP, COL_W - 100, 92, 88, 24, IDC_REMOVE);
     mkCtl(h, L"STATIC", L"Width (px):", 0, 12, 207, 96, 16, 0);
     g_ccWidth = mkCtl(h, L"EDIT", std::to_wstring(c.maxW).c_str(), ES_NUMBER | WS_TABSTOP, 110, 204, 60, 20, IDC_WIDTH, WS_EX_CLIENTEDGE);
+    // colour rules: a list, plus one row to build a new rule: File if [type] [value] [unit] [colour]
+    mkCtl(h, L"STATIC", L"Colour rules (files only, the last match wins):", 0, 12, 238, 320, 16, 0);
+    g_ccRuleList = c.rules;
+    g_ccRules = mkCtl(h, L"LISTBOX", L"", WS_VSCROLL | LBS_NOINTEGRALHEIGHT | LBS_NOTIFY | LBS_OWNERDRAWFIXED | LBS_HASSTRINGS | WS_TABSTOP,
+                      12, 256, COL_W - 120, 90, IDC_RULES, WS_EX_CLIENTEDGE);
+    for (auto& r : g_ccRuleList) SendMessageW(g_ccRules, LB_ADDSTRING, 0, (LPARAM)ruleText(r).c_str());
+    mkCtl(h, L"BUTTON", L"Add rule", BS_PUSHBUTTON | WS_TABSTOP, COL_W - 100, 256, 88, 24, IDC_RADD);
+    mkCtl(h, L"BUTTON", L"Remove rule", BS_PUSHBUTTON | WS_TABSTOP, COL_W - 100, 286, 88, 24, IDC_RDEL);
+    mkCtl(h, L"STATIC", L"File if", 0, 12, 359, 40, 16, 0);
+    g_ccRType = mkCtl(h, L"COMBOBOX", L"", CBS_DROPDOWNLIST | WS_TABSTOP, 54, 356, 128, 200, IDC_RTYPE);
+    SendMessageW(g_ccRType, CB_ADDSTRING, 0, (LPARAM)L"size larger than");
+    SendMessageW(g_ccRType, CB_ADDSTRING, 0, (LPARAM)L"older than");
+    SendMessageW(g_ccRType, CB_SETCURSEL, 0, 0);
+    g_ccRVal = mkCtl(h, L"EDIT", L"10", ES_AUTOHSCROLL | WS_TABSTOP, 188, 356, 54, 20, IDC_RVAL, WS_EX_CLIENTEDGE);
+    g_ccRUnit = mkCtl(h, L"COMBOBOX", L"", CBS_DROPDOWNLIST | WS_TABSTOP, 248, 356, 76, 200, IDC_RUNIT);
+    ccFillUnits(0, 1);
+    mkCtl(h, L"BUTTON", L"Colour...", BS_PUSHBUTTON | WS_TABSTOP, 330, 355, 70, 24, IDC_RCOL);
     mkCtl(h, L"BUTTON", L"OK", BS_DEFPUSHBUTTON | WS_TABSTOP, COL_W - 184, COL_H - 36, 80, 24, IDC_OK);
     mkCtl(h, L"BUTTON", L"Cancel", BS_PUSHBUTTON | WS_TABSTOP, COL_W - 92, COL_H - 36, 80, 24, IDC_CANCEL);
     return 0;
@@ -809,6 +918,36 @@ static LRESULT CALLBACK colProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
     } else if (id == IDC_REMOVE) {
       int i = (int)SendMessageW(g_ccList, LB_GETCURSEL, 0, 0);
       if (i >= 0) SendMessageW(g_ccList, LB_DELETESTRING, i, 0);
+    } else if (id == IDC_RTYPE && HIWORD(wp) == CBN_SELCHANGE) {
+      int t = (int)SendMessageW(g_ccRType, CB_GETCURSEL, 0, 0);
+      ccFillUnits(t, t == 0 ? 1 : 2);   // MB for sizes, days for ages
+    } else if (id == IDC_RCOL) {
+      if (pickColor(h, g_ccRColor)) { RECT s = RULE_SWATCH; InvalidateRect(h, &s, FALSE); }
+    } else if (id == IDC_RADD) {
+      wchar_t vb[32] = {0}; GetWindowTextW(g_ccRVal, vb, 32);
+      Rule r;
+      r.type = (int)SendMessageW(g_ccRType, CB_GETCURSEL, 0, 0) == 1 ? 1 : 0;
+      r.value = _wtof(vb); if (r.value < 0) r.value = 0;
+      r.unit = std::max(0, (int)SendMessageW(g_ccRUnit, CB_GETCURSEL, 0, 0));
+      r.color = g_ccRColor;
+      g_ccRuleList.push_back(r);
+      SendMessageW(g_ccRules, LB_ADDSTRING, 0, (LPARAM)ruleText(r).c_str());
+    } else if (id == IDC_RDEL) {
+      int i = (int)SendMessageW(g_ccRules, LB_GETCURSEL, 0, 0);
+      if (i >= 0 && i < (int)g_ccRuleList.size()) {
+        g_ccRuleList.erase(g_ccRuleList.begin() + i);
+        SendMessageW(g_ccRules, LB_DELETESTRING, i, 0);
+      }
+    } else if (id == IDC_RULES && HIWORD(wp) == LBN_SELCHANGE) {
+      // picking a rule loads it into the row below, handy for making a similar one
+      int i = (int)SendMessageW(g_ccRules, LB_GETCURSEL, 0, 0);
+      if (i >= 0 && i < (int)g_ccRuleList.size()) {
+        const Rule& r = g_ccRuleList[i];
+        SendMessageW(g_ccRType, CB_SETCURSEL, r.type, 0);
+        ccFillUnits(r.type, r.unit);
+        wchar_t vb[32]; swprintf(vb, 32, L"%g", r.value); SetWindowTextW(g_ccRVal, vb);
+        g_ccRColor = r.color; RECT s = RULE_SWATCH; InvalidateRect(h, &s, FALSE);
+      }
     } else if (id == IDC_OK || id == IDOK) {
       if (g_editCol >= 0 && g_editCol < (int)g_cols.size()) {
         Column& c = g_cols[g_editCol];
@@ -824,6 +963,7 @@ static LRESULT CALLBACK colProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
         }
         wchar_t wb[16] = {0}; GetWindowTextW(g_ccWidth, wb, 16);
         int v = _wtoi(wb); if (v >= 40 && v <= 4000) c.maxW = v;
+        c.rules = g_ccRuleList;
         c.scroll = 0;
         columnsChanged();
       }
@@ -832,6 +972,38 @@ static LRESULT CALLBACK colProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
     return 0;
   }
   case WM_CTLCOLORSTATIC: SetBkColor((HDC)wp, GetSysColor(COLOR_BTNFACE)); return (LRESULT)GetSysColorBrush(COLOR_BTNFACE);
+  case WM_MEASUREITEM: {
+    MEASUREITEMSTRUCT* mi = (MEASUREITEMSTRUCT*)lp;
+    if (mi->CtlID == IDC_RULES) { mi->itemHeight = 18; return TRUE; }
+    break;
+  }
+  case WM_DRAWITEM: {
+    // each rule: a colour swatch, then its text
+    DRAWITEMSTRUCT* di = (DRAWITEMSTRUCT*)lp;
+    if (di->CtlID != IDC_RULES) break;
+    bool sel = (di->itemState & ODS_SELECTED) != 0;
+    FillRect(di->hDC, &di->rcItem, GetSysColorBrush(sel ? COLOR_HIGHLIGHT : COLOR_WINDOW));
+    if (di->itemID < g_ccRuleList.size()) {
+      const Rule& r = g_ccRuleList[di->itemID];
+      RECT sw = {di->rcItem.left + 3, di->rcItem.top + 3, di->rcItem.left + 27, di->rcItem.bottom - 3};
+      drawSwatch(di->hDC, sw, r.color);
+      HGDIOBJ o = SelectObject(di->hDC, g_uiFont);
+      SetBkMode(di->hDC, TRANSPARENT);
+      SetTextColor(di->hDC, GetSysColor(sel ? COLOR_HIGHLIGHTTEXT : COLOR_WINDOWTEXT));
+      RECT tr = di->rcItem; tr.left += 33;
+      std::wstring t = ruleText(r);
+      DrawTextW(di->hDC, t.c_str(), (int)t.size(), &tr, DT_SINGLELINE | DT_VCENTER | DT_NOPREFIX);
+      SelectObject(di->hDC, o);
+    }
+    if (di->itemState & ODS_FOCUS) DrawFocusRect(di->hDC, &di->rcItem);
+    return TRUE;
+  }
+  case WM_PAINT: {
+    PAINTSTRUCT ps; HDC dc = BeginPaint(h, &ps);
+    drawSwatch(dc, RULE_SWATCH, g_ccRColor);
+    EndPaint(h, &ps);
+    return 0;
+  }
   case WM_DESTROY: g_colWnd = nullptr; g_editCol = -1; return 0;
   }
   return DefWindowProcW(h, msg, wp, lp);
@@ -1121,6 +1293,16 @@ static LRESULT CALLBACK wndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
     break;
   case WM_TIMER:
     if (watchFired()) refresh();
+    else {
+      // "older than" rules change colour as time passes: redraw once a minute when there are any
+      static int ticks;
+      if (++ticks >= 120) {
+        ticks = 0;
+        bool age = false;
+        for (auto& c : g_cols) for (auto& r : c.rules) if (r.type == 1) age = true;
+        if (age) redraw();
+      }
+    }
     hideIcons();
     if (!IsWindowVisible(h) || IsIconic(h)) ShowWindow(h, SW_SHOWNOACTIVATE);
     SetWindowPos(h, HWND_BOTTOM, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
