@@ -836,8 +836,22 @@ static void mapScreen(Ui& u, const Overworld& ow, int hover) {
     const WNode& n = ow.w.nodes[ow.at]; int st = nodeState(ow.w, ow.prog, ow.at);
     const float nlh = (float)g_pfNpc.lh;
     float bw = floorf(tmin(W * .6f, tmax(480.0f, (float)Ui::width(n.name) + 220))), bh = floorf(lh + nlh * (n.lv == LV_START ? 1 : 2) + 22), x = floorf((W - bw) * .5f), y = floorf(H - bh - 14);
-    u.shadowBox(x, y, bw, bh, C(.03f, .03f, .03f, .86f));   // goochie: near-black with no tint, a yellow drop shadow
-    if (!ow.moving()) {
+    // goochie: hidden while you walk. Stop on a node and it pops up from below the screen, overshoots, and lands with a
+    // cartoon squash-and-stretch wobble; start walking and it drops straight back down, fast
+    static bool up = false; static float tt = 0, lastClk = 0; float dt = clampf(ow.t - lastClk, 0, .1f); lastClk = ow.t;
+    bool want = !ow.moving(); if (want != up) { up = want; tt = 0; } else tt += dt;
+    float off, sx = 1, sy = 1;
+    if (up) { const float D = .2f; float f = clampf(tt / D, 0, 1), c1 = 2.2f, c3 = c1 + 1;
+        float e = 1 + c3 * powf(f - 1, 3) + c1 * powf(f - 1, 2);   // ease out with an overshoot (it jumps a little above its spot)
+        off = (1 - e) * (bh + 40);
+        float st = tt - D * .75f; if (st > 0) { float sq = sinf(st * 30) * expf(-st * 10) * .16f; sx = 1 + sq; sy = 1 - sq; }   // squish on landing
+        else { float k = clampf(tt / (D * .75f), 0, 1); sx = 1 - .1f * k; sy = 1 + .12f * k; } }   // stretched tall as it flies up
+    else { const float D = .12f; float f = clampf(tt / D, 0, 1); off = f * f * (bh + 40); sx = 1 - .06f * f; sy = 1 + .1f * f;
+        if (f >= 1) { u.pf = &g_pf; goto afterPanel; } }
+    y = floorf(y + off);
+    { float nbw = floorf(bw * sx), nbh = floorf(bh * sy), bx = floorf(x + (bw - nbw) * .5f), by = floorf(y + bh - nbh);   // squished about its bottom middle
+      u.shadowBox(bx, by, nbw, nbh, C(.03f, .03f, .03f, .86f)); }   // goochie: near-black with no tint, a yellow drop shadow
+    {
         u.boil = 1; u.boilFrame = (int)(g_clock * 8); u.textf(x + 14, y + 10, st == 2 && n.lv != LV_START ? ORANGE : WHITE, 1, 0, "%s", n.name); u.boil = 0;
         if (st == 2 && n.lv != LV_START) u.textf(x + bw - 14, y + 10, C(.35f, 1, .45f), 1, 2, "CLEAR");   // goochie: in green
         // goochie: no "built-in: ..." kind line and no "fly in" tip; just what you've collected there (your best run)
@@ -858,7 +872,8 @@ static void mapScreen(Ui& u, const Overworld& ow, int hover) {
             if (n.boss) u.textf(x + bw - 14, ly, CORAL, 1, 2, "BOSS");
         } else u.textf(x + 14, ly, fade(AQUA, .8f), 1, 0, "walk on to a level");
         u.pf = &g_pf;
-    } else u.textf(x + bw * .5f, y + 10 + lh * .5f, fade(SAND, .7f), 1, 1, ". . .");
+    }
+afterPanel:
     u.pf = &g_pfEd; u.shadowOv = 1; u.textf(12, 12, fade(SAND, .85f), 1, 0, "WASD / ARROWS  walk      CLICK  go to a node      TAB  level editor      ESC  title"); u.shadowOv = -1; u.pf = &g_pf;
     int nc = 0, nt = 0; for (size_t k = 0; k < ow.w.nodes.size(); k++) if (ow.w.nodes[k].lv != LV_START) { nt++; if (k < ow.prog.cleared.size() && ow.prog.cleared[k]) nc++; }
     u.textf(W - 12, 10, ORANGE, 1, 2, "%d / %d", nc, nt);
