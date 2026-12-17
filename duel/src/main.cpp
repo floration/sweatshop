@@ -680,6 +680,11 @@ static void drawViewModel(V3 eye, V3 f, V3 r, V3 u) {
   // no first-person gun model (goochie had it removed; players still hold theirs in the world and in third
   // person); only the muzzle flash where its muzzle was
   V3 mz = p.weapon == 0 ? o + f * 15 + u * 0.6f : p.weapon == 1 ? o + f * 13 : o + f * 12;
+  // laser / rail flash where their beams start on screen; this pass draws with an 85 deg fov
+  if (p.weapon == 0) {
+    float ty = tanf(85 * PI / 360.0f) * 0.75f;
+    mz = fpShotOrigin(eye, f, r, u, ty * (gScrW / gScrH), ty);
+  }
   if (p.flashT > 0 && !(p.weapon == 0 && p.cdMax[0] < 0.1f)) {
     sprite(gVmFx, mz, 6 + frand() * 3, wc[0], wc[1], wc[2], 1.2f);
     sprite(gVmFx, mz, 2.5f, 1, 1, 1, 1);
@@ -915,6 +920,8 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
 
     // ---- build the frame
     gW.clear(); gFx.clear(); gVm.clear(); gVmFx.clear(); gUi.clear(); gSk.clear();
+    gFpView = !gThird;
+    gFpTy = tanf(gFov * PI / 360.0f) * 0.75f; gFpTx = gFpTy * (gScrW / gScrH);  // as viewProj
     if (!gHaveMap) drawArena();
     drawItems(gTime);
     for (auto& pad : gPads) {
@@ -940,7 +947,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
       V3 pe = i == 0 ? aimEye : oppPos + V3{0, 0, VIEWH};
       V3 pf = angForward(p.yaw, p.pitch);
       Tr t = traceLine(pe, pe + pf * LASER_RANGE, i, true);
-      V3 start = i == 0 && !gThird ? aimEye + f * 18 + r * 6 - u * 7 : pe + pf * 18 + angRight(p.yaw) * 6 - V3{0, 0, 7};
+      V3 start = i == 0 && !gThird ? fpShotOrigin(aimEye, f, r, u) : pe + pf * 18 + angRight(p.yaw) * 6 - V3{0, 0, 7};
       laserBeam(gFx, start, t.end);
       if (i == 1) {
         V3 d = pe - eye; float dist = len(d);

@@ -451,9 +451,23 @@ static void spawnProj(int owner, int kind, V3 pos, V3 vel, uint16_t id, bool aut
   Proj pr = {kind, owner, id, pos, pos, vel, kind == PJ_GRENADE ? 2.5f : 8.0f, auth, true, false};
   gProj.push_back(pr);
 }
+// first person (set by the renderer each frame): the view's tan(half fov) on x and y, so a first-person shot can
+// start from a fixed spot on screen
+static bool gFpView = false;
+static float gFpTx = 1, gFpTy = 1;
+// where the local player's hitscan beams start in first person: low on screen, between the armour counter and the
+// weapon list (screen fractions from the left / from the top), 16 units in front of the eye
+static const float FP_SHOT_SX = 0.205f, FP_SHOT_SY = 0.93f;
+static V3 fpShotOrigin(V3 eye, V3 f, V3 r, V3 u, float tx, float ty) {
+  const float D = 16;
+  float nx = FP_SHOT_SX * 2 - 1, ny = 1 - FP_SHOT_SY * 2;
+  return eye + f * D + r * (nx * D * tx) + u * (ny * D * ty);
+}
+static V3 fpShotOrigin(V3 eye, V3 f, V3 r, V3 u) { return fpShotOrigin(eye, f, r, u, gFpTx, gFpTy); }
 // where a player's shots visibly come from (the gun, a little right of and below the eye)
 static V3 muzzleOf(const Player& p) {
   V3 f = angForward(p.yaw, p.pitch), r = angRight(p.yaw), u = cross(r, f);
+  if (gFpView && &p == &P[0]) return fpShotOrigin(eyePos(p), f, r, u);
   return eyePos(p) + f * 18 + r * 6 - u * 7;
 }
 struct EvProj { uint8_t kind; uint16_t id; float pos[3], vel[3]; };
@@ -1115,13 +1129,13 @@ static void projTrail(const V3* pts, int n, int kind, float fade) {
   if (kind == PJ_ROCKET) {
     float smoke0[4] = {0.35f, 0.32f, 0.3f, 0}, smoke1[4] = {0.5f, 0.45f, 0.4f, 0.55f * fade};
     float fire0[4] = {1.0f, 0.4f, 0.1f, 0}, fire1[4] = {1.0f, 0.75f, 0.35f, 1.1f * fade};
-    ribbon(gFx, pts, n, 7 + (1 - fade) * 4, 2.5f, smoke0, smoke1);
-    ribbon(gFx, pts, n, 1.2f, 1.4f, fire0, fire1);
+    ribbon(gFx, pts, n, 7 + (1 - fade) * 4, 2.5f, smoke0, smoke1, true);
+    ribbon(gFx, pts, n, 1.2f, 1.4f, fire0, fire1, true);
   } else {
     float smoke0[4] = {0.3f, 0.3f, 0.28f, 0}, smoke1[4] = {0.45f, 0.42f, 0.38f, 0.45f * fade};
     float glow0[4] = {1.0f, 0.4f, 0.1f, 0}, glow1[4] = {1.0f, 0.5f, 0.15f, 0.6f * fade};
-    ribbon(gFx, pts, n, 4 + (1 - fade) * 3, 1.5f, smoke0, smoke1);
-    ribbon(gFx, pts, n, 0.6f, 0.8f, glow0, glow1);
+    ribbon(gFx, pts, n, 4 + (1 - fade) * 3, 1.5f, smoke0, smoke1, true);
+    ribbon(gFx, pts, n, 0.6f, 0.8f, glow0, glow1, true);
   }
 }
 static void drawProjs(float alpha) {
@@ -1139,20 +1153,24 @@ static void drawProjs(float alpha) {
     V3 f = norm(pr.vel);
     if (len(f) < 0.5f) f = {1, 0, 0};
     V3 r = norm(cross(f, fabsf(f.z) < 0.9f ? V3{0, 0, 1} : V3{1, 0, 0})), u = cross(r, f);
+    // fade in with distance from the camera so a shot you just fired doesn't cover your view; the solid bodies
+    // can't fade, so they only appear once it's mostly faded in
+    float fade = camFade(p);
+    bool body = fade > 0.5f;
     if (pr.kind == PJ_ROCKET) {
       float c[4] = {0.5f, 0.5f, 0.45f, 1};
-      oboxM(gW, p - f * 6, f, r, u, 8, 2.2f, 2.2f, c, MAT_PLAIN);
-      sprite(gFx, p - f * 15, 10 + frand() * 3, 1.0f, 0.6f, 0.2f, 1.0f);
-      sprite(gFx, p - f * 15, 30, 1.0f, 0.45f, 0.1f, 0.35f);
+      if (body) oboxM(gW, p - f * 6, f, r, u, 8, 2.2f, 2.2f, c, MAT_PLAIN);
+      sprite(gFx, p - f * 15, 10 + frand() * 3, 1.0f, 0.6f, 0.2f, 1.0f * fade);
+      sprite(gFx, p - f * 15, 30, 1.0f, 0.45f, 0.1f, 0.35f * fade);
     } else if (pr.kind == PJ_GRENADE) {
       float c[4] = {0.2f, 0.35f, 0.15f, 1};
       float a = gTime * 10;
-      oboxM(gW, p, norm(f * cosf(a) + u * sinf(a)), r, norm(u * cosf(a) - f * sinf(a)), 3.5f, 3.5f, 3.5f, c, MAT_PLAIN);
-      sprite(gFx, p, 9, 1.0f, 0.4f, 0.1f, 0.5f + 0.5f * (sinf(gTime * 20) > 0));
+      if (body) oboxM(gW, p, norm(f * cosf(a) + u * sinf(a)), r, norm(u * cosf(a) - f * sinf(a)), 3.5f, 3.5f, 3.5f, c, MAT_PLAIN);
+      sprite(gFx, p, 9, 1.0f, 0.4f, 0.1f, (0.5f + 0.5f * (sinf(gTime * 20) > 0)) * fade);
     } else {
-      sprite(gFx, p, 9, 0.6f, 0.5f, 1.0f, 1.2f);
-      sprite(gFx, p, 4, 1, 1, 1, 1.0f);
-      beam(gFx, p - f * 20, p, 2.5f, 0.4f, 0.3f, 1.0f, 0.7f);
+      sprite(gFx, p, 9, 0.6f, 0.5f, 1.0f, 1.2f * fade);
+      sprite(gFx, p, 4, 1, 1, 1, 1.0f * fade);
+      beam(gFx, p - f * 20, p, 2.5f, 0.4f, 0.3f, 1.0f, 0.7f * fade);
     }
   }
 }

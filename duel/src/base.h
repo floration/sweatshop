@@ -110,7 +110,15 @@ static void sprite(std::vector<Vtx>& v, V3 p, float s, float r, float g, float b
 // one continuous camera-facing ribbon through n points: every joint is shared by the segments either side of it
 // (its side vector is set from both neighbours), so there are no gaps or doubled-up overlaps along the line.
 // Half width and colour run from w0/c0 at p[0] to w1/c1 at p[n-1].
-static void ribbon(std::vector<Vtx>& v, const V3* p, int n, float w0, float w1, const float* c0, const float* c1) {
+// how visible an effect is at p: fades to nothing right in front of the camera, so a projectile you just fired
+// doesn't cover your view (full strength from ~110 units)
+static float camFade(V3 p) {
+  float k = (len(p - gCamPos) - 12) / 100;
+  k = k < 0 ? 0 : k > 1 ? 1 : k;
+  return k * k * (3 - 2 * k);
+}
+static void ribbon(std::vector<Vtx>& v, const V3* p, int n, float w0, float w1, const float* c0, const float* c1,
+                   bool nearFade = false) {
   if (n < 2) return;
   V3 nrm = -gCamF;
   V3 prevL = {0, 0, 0}, prevR = {0, 0, 0}; float prevC[4] = {0, 0, 0, 0};
@@ -125,6 +133,7 @@ static void ribbon(std::vector<Vtx>& v, const V3* p, int n, float w0, float w1, 
     float w = w0 + (w1 - w0) * t;
     float c[4];
     for (int k = 0; k < 4; k++) c[k] = c0[k] + (c1[k] - c0[k]) * t;
+    if (nearFade) c[3] *= camFade(p[i]);
     V3 L = p[i] - side * w, R = p[i] + side * w;
     if (i > 0) {
       pv(v, prevL, nrm, prevC, 0.5f, 0); pv(v, L, nrm, c, 0.5f, 0); pv(v, R, nrm, c, 0.5f, 1);
