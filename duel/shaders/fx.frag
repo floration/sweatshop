@@ -9,6 +9,15 @@ layout(location = 3) in vec2 vUV;
 layout(location = 0) out vec4 o;
 #include "fog.glsl"
 void main() {
+  if (vC.a <= -9.0) {
+    // a player's blob shadow (game.h playerShadow), marked a = -10 - darkness: a dark disc with a soft rim. Premultiplied blend
+    // (vk.h): colour 0, alpha = coverage, so it darkens the floor under it. Fog thins it out with distance.
+    float r = length(vUV * 2.0 - 1.0);
+    float cov = 1.0 - smoothstep(0.75, 1.0, r);
+    float k = pc.misc.x * length(vP - pc.cam.xyz);
+    o = vec4(0.0, 0.0, 0.0, clamp(-vC.a - 10.0, 0.0, 1.0) * cov * exp(-k * k));
+    return;
+  }
   float d = length(vUV * 2.0 - 1.0);
   float f = clamp(1.0 - d, 0.0, 1.0);
   f = f * f * (3.0 - 2.0 * f);

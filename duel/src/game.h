@@ -1186,6 +1186,26 @@ static void footTrail(FootTrail& ft, const Player& p, V3 feet, float t) {
   ribbon(gFx, pts, n, 0.4f, 3.0f, c0, c1, true);
   ribbon(gFx, pts, n, 0.15f, 0.9f, w0, w1, true);  // a bright core
 }
+// a round blob shadow on the floor straight under a living player: smallest and faintest high up, growing to full
+// size and getting darker as they come down to it (drawn in the effects pass, which can darken: fx.frag / vk.h)
+static void playerShadow(const Player& p, V3 pos0) {
+  if (!p.alive) return;
+  const float MAXH = gHitH * 4;                       // height (feet to floor) where it's at its smallest / faintest
+  const float RMAX = gHitR * 1.1f, RMIN = RMAX * 0.4f;  // its size: on the ground .. MAXH up and higher
+  const float DMAX = 0.6f, DMIN = 0.15f;               // how dark
+  V3 feet = pos0 + V3{0, 0, PMIN.z + 1};
+  Tr t = traceLine(feet, feet - V3{0, 0, MAXH * 3}, -1, false);
+  if (t.frac >= 1 || t.n.z < 0.5f) return;            // no floor under them (or only a wall / steep slope)
+  float h = maxf(0, feet.z - 1 - t.end.z);
+  float k = clampf(1 - h / MAXH, 0, 1);                // 1 on the ground, 0 at MAXH and above
+  float r = RMIN + (RMAX - RMIN) * k, dark = DMIN + (DMAX - DMIN) * k;
+  V3 n = t.n, a = norm(cross(n, fabsf(n.x) < 0.9f ? V3{1, 0, 0} : V3{0, 1, 0})), b = cross(n, a);
+  V3 c = t.end + n * 0.6f;
+  float col[4] = {0, 0, 0, -10 - dark};  // fx.frag: a <= -9 marks a shadow, -10 - a = darkness
+  V3 A = a * r, B = b * r;
+  pv(gFx, c - A - B, n, col, 0, 0); pv(gFx, c + A - B, n, col, 1, 0); pv(gFx, c + A + B, n, col, 1, 1);
+  pv(gFx, c - A - B, n, col, 0, 0); pv(gFx, c + A + B, n, col, 1, 1); pv(gFx, c - A + B, n, col, 0, 1);
+}
 static void drawPlayerModel(const Player& p, V3 pos0, float t) {
   FootTrail* ft = gFoot[&p == &P[0] ? 0 : 1];
   if (!gModel.ok || !gHeelOK) {  // no model: one trail from the middle of the feet

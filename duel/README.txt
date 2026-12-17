@@ -11,6 +11,11 @@ the lightning bolt and its sparks / glow, the rail, shotgun tracers and sparks, 
 rocket and grenade fire trails and glows, explosions (flash, sparks, light), muzzle flashes and the glowing tip
 of the gun players hold. Smoke stays grey; the HUD's weapon colours are unchanged.
 
+SHADOWS: every living player has a round blob shadow on the floor straight under them (traced down; none over a
+wall or steep slope or with no floor within 12 player heights). It grows from 40% to full size (1.1x the hitbox
+radius) and from 15% to 60% dark as they come down from 4 player heights to the ground. It's drawn in the
+effects pass, which is now premultiplied (vk.h blend 3): glows still add, the shadow darkens.
+
 HUD: the score at the top is just "your frags : theirs" (no names); under it the match clock, shown as the seconds
 left as one number (10 minutes = 600) counting down by 1 every second and holding at 0. There's no
 top-left status line, frag feed or FPS / UPS readout (the bot mode and physics show in the menu and F1 panel).

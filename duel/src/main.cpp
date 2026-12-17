@@ -1141,6 +1141,8 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
     else if (P[1].kind == PK_REMOTE) oppPos = P[1].netPos + P[1].netVel * minf((float)(gNow - P[1].netT), 0.1f);
     if (P[1].kind != PK_NONE && (P[1].alive || gModel.ok)) drawPlayerModel(P[1], oppPos, gTime);  // dead: corpse
     if (gThird && (me.alive || gModel.ok)) drawPlayerModel(me, rp, gTime);
+    if (P[1].kind != PK_NONE) playerShadow(P[1], oppPos);
+    playerShadow(me, rp);  // yours too, in first person as well (see where you'll land)
     drawProjs(alpha);
     drawFx(alpha);
     // lightning beams

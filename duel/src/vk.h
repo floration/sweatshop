@@ -249,8 +249,12 @@ static VkPipeline makePipeline(VkShaderModule vs, VkShaderModule fsm, bool depth
   VkPipelineColorBlendAttachmentState ba = {};
   ba.colorWriteMask = 0xF;
   ba.blendEnable = blend ? VK_TRUE : VK_FALSE;
-  if (blend == 1) {
-    ba.srcColorBlendFactor = VK_BLEND_FACTOR_ONE; ba.dstColorBlendFactor = VK_BLEND_FACTOR_ONE; ba.colorBlendOp = VK_BLEND_OP_ADD;
+  if (blend == 1 || blend == 3) {
+    // 3: premultiplied (dst x (1 - src alpha) + src): alpha 0 is purely additive like 1, alpha > 0 darkens what's
+    // behind (the effects pass: glows add, player blob shadows darken)
+    ba.srcColorBlendFactor = VK_BLEND_FACTOR_ONE;
+    ba.dstColorBlendFactor = blend == 3 ? VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA : VK_BLEND_FACTOR_ONE;
+    ba.colorBlendOp = VK_BLEND_OP_ADD;
     ba.srcAlphaBlendFactor = VK_BLEND_FACTOR_ZERO; ba.dstAlphaBlendFactor = VK_BLEND_FACTOR_ONE; ba.alphaBlendOp = VK_BLEND_OP_ADD;
   } else {
     ba.srcColorBlendFactor = VK_BLEND_FACTOR_SRC_ALPHA; ba.dstColorBlendFactor = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA; ba.colorBlendOp = VK_BLEND_OP_ADD;
@@ -370,7 +374,7 @@ static void rendererInit(HINSTANCE hi, HWND hwnd) {
   VkShaderModule sf = shaderModule(spv_skin_frag, sizeof spv_skin_frag);
   VkShaderModule uv = shaderModule(spv_ui_vert, sizeof spv_ui_vert), uf = shaderModule(spv_ui_frag, sizeof spv_ui_frag);
   R.world = makePipeline(wv, wf, true, true, 0);
-  R.fx = makePipeline(wv, ff, true, false, 1);
+  R.fx = makePipeline(wv, ff, true, false, 3);
   R.ui = makePipeline(uv, uf, false, false, 2);
   R.skin = makePipeline(wv, sf, true, true, 0);
   vkDestroyShaderModule(R.dev, sf, 0);
