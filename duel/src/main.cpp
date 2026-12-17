@@ -760,13 +760,11 @@ static void drawViewModel(V3 eye, V3 f, V3 r, V3 u) {
   V3 o = eye + f * (16 - p.kickT * 3) + r * (7 + bx) - u * (8 + by + drop - p.kickT * 0.8f);
   const float* wc = WD[p.weapon].col;
   // no first-person gun model (goochie had it removed; players still hold theirs in the world and in third
-  // person); only the muzzle flash where its muzzle was
-  V3 mz = p.weapon == 0 ? o + f * 15 + u * 0.6f : p.weapon == 1 ? o + f * 13 : o + f * 12;
-  // laser / rail flash where their beams start on screen; this pass draws with an 85 deg fov
-  if (p.weapon == 0) {
-    float ty = tanf(85 * PI / 360.0f) * 0.75f;
-    mz = fpShotOrigin(eye, f, r, u, ty * (gScrW / gScrH), ty);
-  }
+  // person); only the muzzle flash. Every gun's flash sits where the LG beam starts on screen (this pass draws
+  // with an 85 deg fov)
+  (void)o; (void)wc;
+  float ty = tanf(85 * PI / 360.0f) * 0.75f;
+  V3 mz = fpShotOrigin(eye, f, r, u, ty * (gScrW / gScrH), ty);
   if (p.flashT > 0 && !(p.weapon == 0 && p.cdMax[0] < 0.1f)) {
     sprite(gVmFx, mz, 6 + frand() * 3, wc[0], wc[1], wc[2], 1.2f);
     sprite(gVmFx, mz, 2.5f, 1, 1, 1, 1);
