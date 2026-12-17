@@ -344,9 +344,10 @@ static void loadCard(Ui& u) {
     if (a <= 0) return;
     char b[64]; snprintf(b, sizeof b, "%s CLEAR", LEVEL_NAME[G.resLevel]);
     // goochie: no "<next> READY" / "LOADING" line: that row holds the trophy and its name now; the bonus is a row of the list
-    const float s = c / 11, P = floorf(26 * s);   // every gap grows with the text size (laid out for 11 px); goochie: roomier sides
-    float medH = floorf(tmax(2 * c + 8 * s, 48 * s)), mX = floorf(50 * s), tX = floorf(72 * s);   // goochie: trophy snug up to its name   // goochie: a bigger trophy
-    float bw = tmin(W - 20, tmax(tmax(330 * s, Ui::width(b, 2) + 2 * P + 20 * s), Ui::width("PLATINUM", 2) + Ui::width("CLICK TO GO ON") + tX + 2 * P)), bh = 2 * c + lh * (G.resLevel == 0 ? 4 : 3) + medH + floorf(72 * s);
+    const float s = c / 11, P = floorf(16 * s);   // every gap grows with the text size (laid out for 11 px)
+    // goochie: the trophy's left edge (its handle) lines up with where the rows above start, and its name sits right after it
+    float medH = floorf(tmax(2 * c + 8 * s, 48 * s)), mX = P + floorf(25 * s), tX = floorf(62 * s);   // goochie: trophy snug up to its name   // goochie: a bigger trophy
+    float bw = tmin(W - 20, tmax(tmax(330 * s, Ui::width(b, 2) + 40 * s), Ui::width("PLATINUM", 2) + Ui::width("CLICK TO GO ON") + tX + 2 * P)), bh = 2 * c + lh * (G.resLevel == 0 ? 4 : 3) + medH + floorf(72 * s);
     float x = floorf((W - bw) * .5f), y = floorf(H * .5f - bh * .45f);
     // goochie: no drop shadow here; a thin white 90s zigzag runs round the box instead, slowly crawling
     u.rect(x, y, bw, bh, C(.01f, 0, .04f, .86f * a));
