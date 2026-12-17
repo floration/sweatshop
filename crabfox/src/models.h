@@ -152,12 +152,14 @@ static void drawCrab(std::vector<Vtx>& o, std::vector<Vtx>& g, const Xf& x, cons
         box(o, x, V(s * .25f + .03f, .73f, -.68f), V(.025f, .025f, .01f), V(1, 1, 1), M_EMIT);
         // arms and claws
         float open = s < 0 ? P.clawL : P.clawR;
-        float punch = sinf(clampf(open, 0, 1) * PI);   // out and back over one shot: the claws pump in turn while you fire
-        vec3 pc = V(-s * .06f, .02f, -.42f) * punch, pe = pc * .55f;   // the claw thrusts forward (a little inward), the elbow follows
+        // goochie: a hard recoil. The claw slams back and kicks up the instant it fires, then eases forward again before the next
+        // shot, so the two claws hammer in turn while you hold fire
+        float kick = powf(clampf(open, 0, 1), .6f);
+        vec3 pc = V(s * .10f, .20f, .75f) * kick, pe = pc * .6f;   // back toward the shell, up and a little outward; the elbow buckles with it
         limb(o, x, V(s * .78f, .0f, -.32f), V(s * 1.24f, .06f, -.78f) + pe, .10f, .09f, claw, cm);
         limb(o, x, V(s * 1.24f, .06f, -.78f) + pe, V(s * 1.18f, .12f, -1.18f) + pc, .11f, .10f, claw, cm);
         ellip(o, x, V(s * 1.18f, .14f, -1.38f) + pc, V(.30f, .25f, .36f), 12, 8, claw, H(V(1, .9f, .82f)), cm);
-        spike(o, x, V(s * 1.18f, .24f, -1.56f) + pc, V(s * 1.15f, .20f, -2.10f) + pc, .11f, 8, claw, cm);   // the fixed finger
+        spike(o, x, V(s * 1.18f, .24f, -1.56f) + pc, V(s * 1.15f, .20f + kick * .22f, -2.10f) + pc, .11f, 8, claw, cm);   // the fixed finger, tipping up with the kick
         spike(o, x, V(s * 1.20f, .04f, -1.56f) + pc, V(s * 1.19f, .04f - open * .28f, -1.98f) + pc, .09f, 8, dark, cm);   // the moving one
         // three dangling legs a side, kicking, and streaming back against the way you move like they're dragged through water
         for (int k = 0; k < 3; k++) { float ph = P.t * 7 + k * 1.3f + (s > 0 ? 1.0f : 0.0f), sw = sinf(ph) * .10f * P.legs; float z = -.05f + k * .26f;
