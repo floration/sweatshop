@@ -107,6 +107,32 @@ static void sprite(std::vector<Vtx>& v, V3 p, float s, float r, float g, float b
   pv(v, p - R - U, n, c, 0, 0); pv(v, p + R - U, n, c, 1, 0); pv(v, p + R + U, n, c, 1, 1);
   pv(v, p - R - U, n, c, 0, 0); pv(v, p + R + U, n, c, 1, 1); pv(v, p - R + U, n, c, 0, 1);
 }
+// one continuous camera-facing ribbon through n points: every joint is shared by the segments either side of it
+// (its side vector is set from both neighbours), so there are no gaps or doubled-up overlaps along the line.
+// Half width and colour run from w0/c0 at p[0] to w1/c1 at p[n-1].
+static void ribbon(std::vector<Vtx>& v, const V3* p, int n, float w0, float w1, const float* c0, const float* c1) {
+  if (n < 2) return;
+  V3 nrm = -gCamF;
+  V3 prevL = {0, 0, 0}, prevR = {0, 0, 0}; float prevC[4] = {0, 0, 0, 0};
+  V3 lastSide = gCamU;
+  for (int i = 0; i < n; i++) {
+    V3 tng = p[i < n - 1 ? i + 1 : i] - p[i > 0 ? i - 1 : i];
+    V3 side = cross(tng, gCamPos - p[i]);
+    if (len(side) < 1e-4f) side = lastSide; else side = norm(side);
+    if (dot(side, lastSide) < 0 && i > 0) side = side * -1.0f;  // keep the strip from twisting
+    lastSide = side;
+    float t = (float)i / (n - 1);
+    float w = w0 + (w1 - w0) * t;
+    float c[4];
+    for (int k = 0; k < 4; k++) c[k] = c0[k] + (c1[k] - c0[k]) * t;
+    V3 L = p[i] - side * w, R = p[i] + side * w;
+    if (i > 0) {
+      pv(v, prevL, nrm, prevC, 0.5f, 0); pv(v, L, nrm, c, 0.5f, 0); pv(v, R, nrm, c, 0.5f, 1);
+      pv(v, prevL, nrm, prevC, 0.5f, 0); pv(v, R, nrm, c, 0.5f, 1); pv(v, prevR, nrm, prevC, 0.5f, 1);
+    }
+    prevL = L; prevR = R; memcpy(prevC, c, sizeof c);
+  }
+}
 // glowing line from a to b, w = half width
 static void beam(std::vector<Vtx>& v, V3 a, V3 b, float w, float r, float g, float bl, float al) {
   float c[4] = {r, g, bl, al};

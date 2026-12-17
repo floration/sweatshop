@@ -54,8 +54,18 @@ static Player P[2];
 static float gTime = 0;
 static double gNow = 0;  // real time in seconds
 
-struct Proj { int kind; int owner; uint16_t id; V3 pos, prev, vel; float life; bool auth, on, rest; };
+// hist: where the projectile has been (oldest first), for its trail ribbon
+static const int PHIST = 28;
+struct Proj { int kind; int owner; uint16_t id; V3 pos, prev, vel; float life; bool auth, on, rest; V3 hist[PHIST]; int nh; };
 static std::vector<Proj> gProj;
+// a dead projectile's trail, left hanging to fade out
+struct TrailRibbon { std::vector<V3> pts; int kind; float life, max; };
+static std::vector<TrailRibbon> gTrailRibbons;
+static void projHist(Proj& pr) {
+  if (pr.nh > 0 && len(pr.pos - pr.hist[pr.nh - 1]) < 10) return;
+  if (pr.nh == PHIST) { memmove(pr.hist, pr.hist + 1, sizeof(V3) * (PHIST - 1)); pr.nh--; }
+  pr.hist[pr.nh++] = pr.pos;
+}
 static uint16_t gProjId = 1;
 
 enum { PT_SPARK, PT_SMOKE, PT_FLASH, PT_GIB, PT_DOT };
@@ -578,7 +588,11 @@ static void projTick(float dt) {
     pr.prev = pr.pos;
     pr.life -= dt;
     if (pr.life <= 0) { explodeProj(pr, -1); continue; }
-    if (pr.rest) continue;
+    if (pr.rest) {
+      // a grenade sitting still: its trail shrinks away from the tail
+      if (pr.nh > 0) { memmove(pr.hist, pr.hist + 1, sizeof(V3) * (PHIST - 1)); pr.nh--; }
+      continue;
+    }
     if (pr.kind == PJ_GRENADE) pr.vel.z -= GRAV * dt;
     V3 np = pr.pos + pr.vel * dt;
     Tr t = traceLine(pr.pos, np, pr.owner, true);
@@ -591,12 +605,27 @@ static void projTick(float dt) {
       if (t.n.z > 0.7f && len(pr.vel) < 40) { pr.vel = {0, 0, 0}; pr.rest = true; }
       if (before > 80) sndBounce(pr.pos);
     } else { pr.pos = t.end; explodeProj(pr, -1); }
-    if (pr.on && pr.kind == PJ_ROCKET && frand() < 0.7f)
-      part(PT_SMOKE, pr.pos - norm(pr.vel) * 10, V3{frand2(), frand2(), frand2()} * 10 + V3{0, 0, 10}, 0.7f, 7, 0.3f, 0.28f, 0.26f);
+    projHist(pr);
   }
   size_t k = 0;
-  for (size_t i = 0; i < gProj.size(); i++) if (gProj[i].on) gProj[k++] = gProj[i];
+  for (size_t i = 0; i < gProj.size(); i++) {
+    Proj& pr = gProj[i];
+    if (pr.on) { gProj[k++] = pr; continue; }
+    // leave its trail behind to fade (rockets and grenades)
+    if (pr.kind != PJ_PLASMA && pr.nh >= 1) {
+      TrailRibbon tr; tr.kind = pr.kind; tr.max = tr.life = pr.kind == PJ_ROCKET ? 0.6f : 0.4f;
+      tr.pts.assign(pr.hist, pr.hist + pr.nh);
+      tr.pts.push_back(pr.pos);
+      gTrailRibbons.push_back(tr);
+    }
+  }
   gProj.resize(k);
+  size_t j = 0;
+  for (size_t i = 0; i < gTrailRibbons.size(); i++) {
+    gTrailRibbons[i].life -= dt;
+    if (gTrailRibbons[i].life > 0) { if (j != i) gTrailRibbons[j] = std::move(gTrailRibbons[i]); j++; }
+  }
+  gTrailRibbons.resize(j);
 }
 
 // ---- items --------------------------------------------------------------------------------------------------------
@@ -694,7 +723,7 @@ static void respawn(int i) {
 }
 
 static void resetMatch() {
-  gProj.clear(); gParts.clear(); gTrails.clear();
+  gProj.clear(); gParts.clear(); gTrails.clear(); gTrailRibbons.clear();
   buildItems();
   for (int i = 0; i < 2; i++) { P[i].frags = P[i].deaths = 0; P[i].dmgDealt = P[i].dmgTaken = 0; P[i].shots = P[i].hits = 0; }
   respawn(0);
@@ -1079,9 +1108,34 @@ static void drawItems(float t) {
   }
 }
 
+// a rocket / grenade trail: one jointed ribbon from the oldest recorded point (thin, faded) to the projectile
+// (fade = 1 while it flies, then down to 0 once it's gone)
+static void projTrail(const V3* pts, int n, int kind, float fade) {
+  if (n < 2) return;
+  if (kind == PJ_ROCKET) {
+    float smoke0[4] = {0.35f, 0.32f, 0.3f, 0}, smoke1[4] = {0.5f, 0.45f, 0.4f, 0.55f * fade};
+    float fire0[4] = {1.0f, 0.4f, 0.1f, 0}, fire1[4] = {1.0f, 0.75f, 0.35f, 1.1f * fade};
+    ribbon(gFx, pts, n, 7 + (1 - fade) * 4, 2.5f, smoke0, smoke1);
+    ribbon(gFx, pts, n, 1.2f, 1.4f, fire0, fire1);
+  } else {
+    float smoke0[4] = {0.3f, 0.3f, 0.28f, 0}, smoke1[4] = {0.45f, 0.42f, 0.38f, 0.45f * fade};
+    float glow0[4] = {1.0f, 0.4f, 0.1f, 0}, glow1[4] = {1.0f, 0.5f, 0.15f, 0.6f * fade};
+    ribbon(gFx, pts, n, 4 + (1 - fade) * 3, 1.5f, smoke0, smoke1);
+    ribbon(gFx, pts, n, 0.6f, 0.8f, glow0, glow1);
+  }
+}
 static void drawProjs(float alpha) {
+  for (auto& t : gTrailRibbons) projTrail(t.pts.data(), (int)t.pts.size(), t.kind, t.life / t.max);
   for (auto& pr : gProj) {
     V3 p = lerp3(pr.prev, pr.pos, alpha);
+    if (pr.kind != PJ_PLASMA && pr.nh > 0) {
+      V3 pts[PHIST + 1];
+      memcpy(pts, pr.hist, sizeof(V3) * pr.nh);
+      pts[pr.nh] = p;
+      int n = pr.nh + 1;
+      if (len(p - pr.hist[pr.nh - 1]) < 0.5f) n--;  // don't end on a zero-length piece
+      projTrail(pts, n, pr.kind, 1);
+    }
     V3 f = norm(pr.vel);
     if (len(f) < 0.5f) f = {1, 0, 0};
     V3 r = norm(cross(f, fabsf(f.z) < 0.9f ? V3{0, 0, 1} : V3{1, 0, 0})), u = cross(r, f);
@@ -1134,14 +1188,16 @@ static void laserBeam(std::vector<Vtx>& v, V3 a, V3 b) {
   V3 r = norm(cross(d, V3{0, 0, 1}));
   if (len(r) < 0.5f) r = {1, 0, 0};
   V3 u = norm(cross(r, d));
-  V3 prev = a;
+  // the whole bolt is one jointed ribbon (glow + white core), so the kinks never open gaps
+  static std::vector<V3> pts;
+  pts.assign(1, a);
   for (int i = 1; i <= n; i++) {
     float t = (float)i / n;
     float amp = i == n ? 0 : 5.0f * sinf(t * PI);
-    V3 cur = a + d * t + r * (frand2() * amp) + u * (frand2() * amp);
-    beam(v, prev, cur, 2.2f, 0.4f, 0.75f, 1.0f, 1.0f);
-    beam(v, prev, cur, 0.7f, 1, 1, 1, 1.0f);
-    prev = cur;
+    pts.push_back(a + d * t + r * (frand2() * amp) + u * (frand2() * amp));
   }
+  float glow[4] = {0.4f, 0.75f, 1.0f, 1.0f}, core[4] = {1, 1, 1, 1};
+  ribbon(v, pts.data(), (int)pts.size(), 2.2f, 2.2f, glow, glow);
+  ribbon(v, pts.data(), (int)pts.size(), 0.7f, 0.7f, core, core);
   sprite(v, b, 14 + frand() * 6, 0.5f, 0.8f, 1.0f, 0.8f);
 }
