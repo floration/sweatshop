@@ -504,7 +504,7 @@ static void commBox(Ui& u) {
     // the same shadow depth as every box
     // goochie: the scoreboard's white zigzag round it now, instead of the coloured drop shadow
     u.rect(x, y, bw, bh, C(.03f, .03f, .03f, .86f * a));   // goochie: near-black, no tint at all
-    u.zigzag(x, y, bw, bh, k * .75f, (float)g_clock, C(1, 1, 1, .95f * a));
+    u.zigzag(x, y, bw, bh, k * .75f, (float)g_clock, edge);   // goochie: in the speaker's colour
     // the portrait: no shadow any more (goochie)
     float px = x + 6 * k, py = y + 6 * k; u.rect(px, py, PS, PS, C(.09f, .09f, .09f, a));
     int full = (int)strlen(l.t), typed = tmin(full, (int)(G.commT * Game::TYPE_CPS)); bool talking = typed < full && ((int)(G.commT * 11) & 1);

@@ -872,7 +872,7 @@ static void mapScreen(Ui& u, const Overworld& ow, int hover) {
     y = floorf(y + off);
     { float nbw = floorf(bw * sx), nbh = floorf(bh * sy), bx = floorf(x + (bw - nbw) * .5f), by = floorf(y + bh - nbh);   // squished about its bottom middle
       u.rect(bx, by, nbw, nbh, C(.03f, .03f, .03f, .86f));   // goochie: near-black with no tint
-      u.zigzag(bx, by, nbw, nbh, 1.5f, ow.t, C(1, 1, 1, .95f)); }   // goochie: the scoreboard's zigzag instead of the yellow drop shadow
+      u.zigzag(bx, by, nbw, nbh, 1.5f, ow.t, ORANGE); }   // goochie: the scoreboard's zigzag instead of the yellow drop shadow
     {
         const float lx = x + PX; float ly = y + PY - floorf(c * .25f);   // Bigdex's caps draw a little below y; lift to match the bottom gap
         u.boil = 1; u.boilFrame = (int)(g_clock * 8); u.textf(lx, ly, clr ? ORANGE : WHITE, 1, 0, "%s", n.name); u.boil = 0;
