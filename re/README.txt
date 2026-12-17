@@ -83,6 +83,12 @@ TEST MODE (30 fps, like the original hardware games)
   gunshot, then shambles over and bites (25 damage, 4 bites kill). Aiming turns you toward the nearest
   zombie you can see; 5 handgun hits put it down. Condition (FINE/CAUTION/DANGER) is top right; when you
   die, Enter starts again from the spawn.
+  FIRST PERSON: press Q within 5 m of a zombie you can see. The screen fades to black while a camera at
+  your eyes, looking at that zombie, is baked on the spot (same quality as the editor's bake, ~0.1 s on a
+  worker thread), then fades in to first person: mouse (or arrows) moves a crosshair, click / ctrl / F
+  fires through it (head = double damage, red crosshair over the head). The zombie keeps coming and can
+  still bite. When it drops, the view fades back out to the room camera by itself; Q leaves early.
+  Away from zombies Q still toggles the flashlight.
   C  camera-relative controls (direction held through cuts)   T  hard cut / fade between cameras
   [ ]  lock and cycle cameras  L  automatic cameras again      H  help overlay   F12  screenshot
   Renderer toggles: 1 affine/perspective UVs  2 GTE integer snapping  3 dither  4 15/24-bit framebuffer

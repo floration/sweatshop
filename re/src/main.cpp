@@ -127,6 +127,19 @@ static void runShots() {
         LOG("zombie: bit you after %.1f s, you at %d hp", f / 30.0f, g_G.hp);
         for (f = 0; f < 900 && g_G.deadT < 0; f++) step(1); step(80); LOG("zombie: you %s after %d bites", g_G.deadT >= 0 ? "died" : "LIVED", g_G.bites); shotPng("you_died");
         g_in.hit[VK_RETURN] = true; step(1); LOG("zombie: Enter restarts: hp %d, zombie hp %d", g_G.hp, g_G.zs[0].hp);
+        // first person: Q 3.5 m from the zombie -> fade out, bake, fade in, shoot it through the crosshair, fade back
+        { memset(g_in.down, 0, sizeof g_in.down); startPlay(sc.spawnFloor, P(3.0f, 3.0f), PI / 2); g_G.zs.resize(1); auto& Zf = g_G.zs[0]; Zf.pos = g_G.pos + V(3.5f, 0, .4f); Zf.yaw = -PI / 2; Zf.st = Z_IDLE; Zf.hp = 5; Zf.aware = false;
+          step(2); g_in.hit['Q'] = true; step(1); LOG("fp: Q -> phase %d (target %d)", g_G.fpPhase, g_G.fpTarget);
+          step(5); shotPng("fp_fadeout");
+          int w = 0; while (g_G.fpPhase < 3 && w < 2000) { step(1); Sleep(5); w++; } LOG("fp: baked the first-person view in %.0f ms", g_G.fpBakeMs);
+          step(4); shotPng("fp_fadein"); step(10);
+          auto aimAt = [&](float h) { float sx, sy, sz; vec3 p = Zf.pos + V(0, h, 0); if (g_G.E->fpG.project(p, sx, sy, sz)) { g_in.mx = (int)sx; g_in.my = (int)sy; } };
+          aimAt(1.1f); step(1); shotPng("fp_aim"); int shots = 0, hits0 = g_G.shotsHit;
+          for (; shots < 12 && Zf.st != Z_DEAD; shots++) { aimAt(shots == 2 ? 1.62f : 1.1f); g_in.lbHit = true; step(1); g_in.lbHit = false; if (shots == 0) { step(2); shotPng("fp_shot"); step(10); } else step(12); }
+          LOG("fp: zombie %s after %d shots (%d hit, one aimed at the head), you at %d hp", Zf.st == Z_DEAD ? "down" : "STILL UP", shots, g_G.shotsHit - hits0, g_G.hp);
+          step(20); shotPng("fp_kill"); int f2 = 0; while (g_G.fpPhase && f2 < 300) { step(1); f2++; }
+          LOG("fp: back to the room camera %.1f s after the kill (phase %d, camera %s)", (f2 + 20) / 30.0f, g_G.fpPhase, sc.cams.empty() ? "-" : sc.cams[g_G.cam].name.c_str()); step(2); shotPng("fp_back");
+          startPlay(sc.spawnFloor, P(3.0f, 3.0f), PI / 2); g_G.zs.clear(); step(1); g_in.hit['Q'] = true; step(1); LOG("fp: Q with no zombie near: phase %d, flashlight %s", g_G.fpPhase, g_G.torch ? "on" : "off"); }
     }
     // editor, with a room selected and the room window
     g_Ed.E = &g_E; g_Ed.opened(); g_in.mx = 300; g_in.my = 300; g_Ed.frame(cv, 1280, 900, 1 / 60.0f); g_Ed.select({ T_ROOM, 0 }); g_Ed.frame(cv, 1280, 900, 1 / 60.0f); writePng("test_results/editor.png", cv.px.data(), cv.w, cv.h, 1);
@@ -250,7 +263,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR, int) {
         } else {
             // the game runs at 30 frames a second, like the original hardware games did
             acc += dt; if (acc < 1 / 30.0 - .002) { Sleep(1); goto pump; } acc = tmin(acc - 1 / 30.0, 1 / 30.0);
-            if (hit(VK_ESCAPE)) { if (g_quitOnEsc) { g_running = false; break; } g_mode = 0; g_Ed.floor = g_G.floor; g_Ed.say("back in the editor"); }
+            if (hit(VK_ESCAPE)) { g_G.fpStop(); if (g_quitOnEsc) { g_running = false; break; } g_mode = 0; g_Ed.floor = g_G.floor; g_Ed.say("back in the editor"); }
             else { g_G.update(1 / 30.0f); g_G.render(g_cv); }
             if (hit(VK_F12)) { CreateDirectoryA("test_results", 0); char fn[128]; snprintf(fn, sizeof fn, "test_results/shot_%u.png", (unsigned)GetTickCount()); writePng(fn, g_cv.px.data(), g_cv.w, g_cv.h, 3); g_G.say("screenshot saved"); }
         }

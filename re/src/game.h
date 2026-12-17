@@ -71,13 +71,15 @@ struct Engine {
         for (size_t k = 0; k < best.size() && L.n < 3; k++) { const Light& l = sc.lights[best[k].i]; L.dir[L.n] = norm(l.p - c); L.col[L.n] = l.col * (powf(tmin(best[k].a, 3.0f), .6f) * .9f); L.n++; }
         return L;
     }
-    psx::Gte camGte(int ci) const { psx::Gte g; if (ci >= 0 && ci < (int)sc.cams.size()) g.setCamera(sc.cams[ci].pos, sc.cams[ci].tgt, sc.cams[ci].fov); else g.setCamera(V(0, 2, 5), V(0, 1, 0), 50); return g; }
+    // the first-person view (camera index FP_CAM): a camera made on the spot, with a background baked on the spot
+    static const int FP_CAM = -2; psx::Gte fpG; Background fpBg; int fpFloor = 0; vec3 fpPos;
+    psx::Gte camGte(int ci) const { if (ci == FP_CAM) return fpG; psx::Gte g; if (ci >= 0 && ci < (int)sc.cams.size()) g.setCamera(sc.cams[ci].pos, sc.cams[ci].tgt, sc.cams[ci].fov); else g.setCamera(V(0, 2, 5), V(0, 1, 0), 50); return g; }
 
     void frame(int ci, bool realtime, bool withActor, const Key& pose, vec3 pos, float yaw, float breath, const std::vector<Spark>* sparks, float flash, float fade, vec3 muzzle) {
         using namespace psx; gpu.beginFrame(); ot.clear(); Gte g = camGte(ci);
-        bool useBg = !realtime && fresh(ci); int cf = ci >= 0 && ci < (int)sc.cams.size() ? sc.cams[ci].floor : -1;
+        bool fp = ci == FP_CAM; bool useBg = !realtime && (fp ? fpBg.ok : fresh(ci)); int cf = fp ? fpFloor : ci >= 0 && ci < (int)sc.cams.size() ? sc.cams[ci].floor : -1;
         if (fl.on) computeFlash(cf);
-        if (useBg) { gpu.loadBackground(bgs[ci].c555.data(), bgs[ci].c888.data()); gpu.bgMask = bgs[ci].depth.data(); if (fl.on) flashPass(g); }
+        if (useBg) { const Background& bg = fp ? fpBg : bgs[ci]; gpu.loadBackground(bg.c555.data(), bg.c888.data()); gpu.bgMask = bg.depth.data(); if (fl.on) flashPass(g); }
         else { gpu.clearDraw(0); gpu.bgMask = 0; LightRig fr = rigAt(V(0, 0, 0)); wm.draw(ot, g, fr, -1, cf, fl.on ? &flashCols : 0); }
         if (withActor) {
             LightRig L = rigAt(pos + V(0, 1.1f, 0));
@@ -155,7 +157,69 @@ struct Game {
     struct Zombie { std::string name; int floor = 0; vec3 pos; float yaw = 0; int hp = 5; int st = Z_IDLE; float stT = 0, seed = 0, cool = 0, blendT = 1, poolR = 0; bool aware = false, bit = false; Key from; };
     std::vector<Zombie> zs; int hp = 100; float hurtT = 0, deadT = -1, dmgFlash = 0, aimTurnT = 0, aimYaw = 0; vec3 knock = { 0, 0, 0 }; bool wasAim = false; int shotsHit = 0, bites = 0;
 
-    void start(int f, P2 p, float y) { floor = f; pos = V(p.x, E->sc.elev(f), p.z); yaw = y; t = animT = 0; anim = lastAnim = A_IDLE; blendT = 1; sparks.clear(); flash = 0; doorPhase = 0; cam = pickCamera(-1); fadeT = 0; lastPose = E->chr.anims.sample(A_IDLE, 0);
+    // ---- first-person shooting: Q close to a zombie. 1 fade out (the view is baked meanwhile on a worker thread),
+    // 2 black until the bake is done, 3 fade in, 4 shooting with a screen-space crosshair, 5 fade out after the kill, 6 fade back in
+    int fpPhase = 0, fpTarget = -1; float fpT = 0, fpKillT = -1, chX = 160, chY = 120, fpRecoil = 0, fpHitT = 0, fpBakeMs = 0; int lastMx = -1, lastMy = -1; bool fpHead = false;
+    std::thread fpThread; std::atomic<bool> fpDone{ false }; Background fpRes; static constexpr float FP_FADE = .35f, FP_RANGE = 5.0f;
+    ~Game() { fpStop(); }
+    void fpStop() { if (fpThread.joinable()) fpThread.join(); fpPhase = 0; }
+    vec3 eye() const { return pos + V(0, 1.55f, 0); }
+    // the closest standing zombie on this floor within reach that you can see
+    int fpCandidate() const {
+        const Scene& sc = E->sc; int best = -1; float bd = FP_RANGE;
+        for (size_t i = 0; i < zs.size(); i++) { const Zombie& z = zs[i]; if (z.floor != floor || z.st == Z_DEAD) continue; vec3 d = z.pos - pos; d.y = 0; float dl = len(d); if (dl >= bd) continue;
+            vec3 o = eye(), tc = z.pos + V(0, 1.3f, 0) - o; float tl = len(tc); if (tl > .3f && sc.bvh.occluded(o, tc * (1 / tl), tl - .35f)) continue; bd = dl; best = (int)i; }
+        return best;
+    }
+    void enterFp(int zi) {
+        fpStop(); const Zombie& z = zs[zi]; fpTarget = zi; fpPhase = 1; fpT = 0; fpKillT = -1; fpRecoil = fpHitT = 0;
+        vec3 d = z.pos - pos; yaw = atan2f(d.x, -d.z); anim = lastAnim = A_AIM; blendT = 1;
+        Cam c; c.name = "_fp"; c.floor = floor; c.fov = 62; c.pos = eye(); c.tgt = z.pos + V(0, 1.25f, 0);
+        E->fpG.setCamera(c.pos, c.tgt, c.fov); E->fpFloor = floor; E->fpPos = c.pos; E->fpBg = Background();
+        chX = psx::SW * .5f; chY = psx::SH * .5f; lastMx = g_in.mx; lastMy = g_in.my; fpDone = false;
+        fpThread = std::thread([this, c]() { DWORD t0 = GetTickCount(); fpRes = bakeCamera(E->sc, c, 0, false); fpBakeMs = (float)(GetTickCount() - t0); fpDone = true; });
+    }
+    // the ray through the crosshair; returns the zombie it meets before any wall (t = distance, head = above the shoulders)
+    int fpPick(float& tHit, bool& head) const {
+        const Scene& sc = E->sc; vec3 o = E->fpG.camPos, d = camRay(E->fpG, chX + .5f, chY + .5f); float tw = 100; sc.bvh.hit(o, d, tw); int best = -1; tHit = tw; head = false;
+        for (size_t i = 0; i < zs.size(); i++) { const Zombie& z = zs[i]; if (z.floor != floor || z.st == Z_DEAD) continue;
+            float ox = o.x - z.pos.x, oz = o.z - z.pos.z, a = d.x * d.x + d.z * d.z, b = 2 * (ox * d.x + oz * d.z), cc = ox * ox + oz * oz - .3f * .3f, disc = b * b - 4 * a * cc; if (a < 1e-8f || disc < 0) continue;
+            float s = sqrtf(disc), t0 = (-b - s) / (2 * a), t1 = (-b + s) / (2 * a);
+            for (float t : { t0, t1 }) { if (t <= .05f || t >= tHit) continue; float y = o.y + d.y * t - z.pos.y; if (y < .05f || y > 1.8f) continue; tHit = t; best = (int)i; head = y > 1.48f; break; } }
+        return best;
+    }
+    void fpShoot() {
+        fireCool = .38f; flash = 1; fpRecoil = 1; for (auto& z : zs) if (z.floor == floor && len(z.pos - pos) < 14) z.aware = true;
+        float t; bool head; int zi = fpPick(t, head); vec3 o = E->fpG.camPos, d = camRay(E->fpG, chX + .5f, chY + .5f); if (zi < 0) return;
+        Zombie& z = zs[zi]; z.hp -= head ? 2 : 1; z.aware = true; shotsHit++; fpHitT = .25f; fpHead = head; vec3 hp3 = o + d * t;
+        for (int i = 0; i < (head ? 26 : 16); i++) { Spark s; s.kind = 1; s.p = hp3; s.v = d * rnd(.4f, 2.4f) + V(rnd(-.8f, .8f), rnd(-.2f, 1.6f), rnd(-.8f, .8f)); s.life = rnd(.3f, .8f); sparks.push_back(s); }
+        if (z.hp <= 0) { z.hp = 0; zSet(z, Z_DEAD); say(z.name + (head ? " - headshot" : " is down")); } else { zSet(z, Z_HURT); if (head) say("headshot"); }
+    }
+    void updateFp(float dt) {
+        fpT += dt; if (fireCool > 0) fireCool -= dt; fpRecoil = tmax(0.0f, fpRecoil - dt * 6); fpHitT = tmax(0.0f, fpHitT - dt);
+        for (auto& s : sparks) { s.p += s.v * dt; s.v.y -= 9.8f * dt; s.life -= dt; } sparks.erase(std::remove_if(sparks.begin(), sparks.end(), [](const Spark& s) { return s.life <= 0; }), sparks.end());
+        if (hurtT > 0) hurtT -= dt;
+        switch (fpPhase) {
+        case 1: fadeT = fpT / FP_FADE; if (fpT >= FP_FADE) { fpPhase = 2; fpT = 0; } return;
+        case 2: fadeT = 1; if (fpDone) { fpThread.join(); E->fpBg = std::move(fpRes); fpRes = Background(); fpPhase = 3; fpT = 0; } return;
+        case 3: fadeT = 1 - fpT / FP_FADE; if (fpT >= FP_FADE) { fpPhase = 4; fpT = 0; fadeT = 0; } break;
+        case 5: fadeT = fpT / FP_FADE; updateZombies(dt);
+            if (fpT >= FP_FADE) { fpPhase = 6; fpT = 0; anim = lastAnim = A_IDLE; animT = 0; blendT = 1; lastPose = E->chr.anims.sample(A_IDLE, 0); cam = pickCamera(cam); } return;
+        case 6: fadeT = 1 - fpT / FP_FADE; if (fpT >= FP_FADE) { fpPhase = 0; fadeT = 0; } updateZombies(dt); return;
+        }
+        // phases 3 and 4: aim with the mouse (or arrows), shoot with click / ctrl / F / space
+        if (g_in.mx != lastMx || g_in.my != lastMy) { chX = (float)g_in.mx; chY = (float)g_in.my; lastMx = g_in.mx; lastMy = g_in.my; }
+        float ax = (key(VK_RIGHT) || key('D') ? 1.0f : 0) - (key(VK_LEFT) || key('A') ? 1.0f : 0), ay = (key(VK_DOWN) || key('S') ? 1.0f : 0) - (key(VK_UP) || key('W') ? 1.0f : 0);
+        chX = clampf(chX + ax * 170 * dt, 2, psx::SW - 3.0f); chY = clampf(chY + ay * 170 * dt, 2, psx::SH - 3.0f);
+        bool fire = g_in.lbHit || g_in.lb || key(VK_CONTROL) || hit('F') || key(VK_SPACE);
+        if (fpPhase == 4 && fire && fireCool <= 0 && hurtT <= 0) fpShoot();
+        updateZombies(dt);
+        bool targetDown = fpTarget < 0 || fpTarget >= (int)zs.size() || zs[fpTarget].st == Z_DEAD;
+        if (targetDown) { if (fpKillT < 0) fpKillT = 0; else fpKillT += dt; }
+        if ((targetDown && fpKillT > 1.1f) || hit('Q')) { fpPhase = 5; fpT = 0; }
+    }
+
+    void start(int f, P2 p, float y) { fpStop(); floor = f; pos = V(p.x, E->sc.elev(f), p.z); yaw = y; t = animT = 0; anim = lastAnim = A_IDLE; blendT = 1; sparks.clear(); flash = 0; doorPhase = 0; cam = pickCamera(-1); fadeT = 0; lastPose = E->chr.anims.sample(A_IDLE, 0);
         hp = 100; hurtT = 0; deadT = -1; dmgFlash = 0; aimTurnT = 0; wasAim = false; shotsHit = bites = 0; zs.clear();
         for (size_t i = 0; i < E->sc.enemies.size(); i++) { const Enemy& e = E->sc.enemies[i]; Zombie z; z.name = e.name; z.floor = e.floor; z.pos = V(e.p.x, E->sc.elev(e.floor), e.p.z); z.yaw = e.yaw; z.hp = e.hp; z.seed = hashf((int)i, 7, 3) * 6.28f; z.stT = z.seed; z.from = zPose(z); zs.push_back(z); } }
     Key zPose(const Zombie& z) const { Key k = zombiePose(z.st, z.stT, z.seed); return z.blendT < 1 ? Anims::blend(z.from, k, z.blendT) : k; }
@@ -246,6 +310,8 @@ struct Game {
             fadeT = doorPhase == 1 ? doorT / .3f : doorPhase == 3 ? 1 - doorT / .3f : 0; return;
         }
         dmgFlash = tmax(0.0f, dmgFlash - dt * 2.5f);
+        if (fpPhase && deadT >= 0) { fpStop(); fadeT = 1; anim = lastAnim = A_IDLE; cam = pickCamera(cam); }   // bitten to death in first person: back to the room to fall
+        if (fpPhase) { updateFp(dt); return; }
         if (deadT >= 0) {   // dead: fall, the zombies lose interest, Enter (after a moment) starts over at the spawn
             deadT += dt; blendT = tmin(1.0f, blendT + dt * 6); updateZombies(dt);
             for (auto& s : sparks) { s.p += s.v * dt; s.v.y -= 9.8f * dt; s.life -= dt; } sparks.erase(std::remove_if(sparks.begin(), sparks.end(), [](const Spark& s) { return s.life <= 0; }), sparks.end());
@@ -273,7 +339,7 @@ struct Game {
         if (hit('T')) { transition = !transition; say(transition ? "fade between cameras" : "hard cuts"); }
         if (hit(VK_OEM_4) || hit(VK_OEM_6)) { int n = (int)sc.cams.size(); if (n) { for (int k = 0; k < n; k++) { cam = (cam + (hit(VK_OEM_6) ? 1 : n - 1)) % n; if (sc.cams[cam].floor == floor) break; } camLocked = true; say("camera locked ([ ] to cycle, L to unlock)"); } }
         if (hit('L')) { camLocked = false; say("automatic cameras"); }
-        if (hit('Q')) { torch = !torch; say(torch ? "flashlight on" : "flashlight off"); }
+        if (hit('Q')) { int zi = fpCandidate(); if (zi >= 0) { enterFp(zi); return; } torch = !torch; say(torch ? "flashlight on" : "flashlight off"); }   // Q near a zombie: first person
 
         bool run = key(VK_SHIFT) || key('X'); bool aim = key(VK_SPACE) || key('Z') || g_in.rb; bool fire = (key(VK_CONTROL) || hit('F') || g_in.lb) && aim;   // right mouse aims too; left click fires (hold to keep firing)
         float fwdIn = (key(VK_UP) || key('W') ? 1.0f : 0) - (key(VK_DOWN) || key('S') ? 1.0f : 0), turnIn = (key(VK_RIGHT) || key('D') ? 1.0f : 0) - (key(VK_LEFT) || key('A') ? 1.0f : 0);
@@ -327,9 +393,43 @@ struct Game {
         return blendT < 1 ? Anims::blend(lastPose, k, blendT) : k; }
     vec3 muzzle() const { mat3 R[B_COUNT]; vec3 Pp[B_COUNT]; E->chr.skeleton(currentPose(), pos, yaw, R, Pp); return Pp[B_GUN] + mvec(R[B_GUN], V(0, .015f, -.21f)); }
 
+    void renderFp(Canvas& cv) {
+        using namespace psx; const Gte& g = E->fpG;
+        if (fpPhase == 2) { cv.resize(SW, SH); cv.fill(0, 0, SW, SH, RGBc(0, 0, 0)); return; }   // still baking
+        for (auto& z : zs) if (z.floor == floor) { if (z.poolR > .02f) E->pools.push_back({ z.pos - fwdOf(z.yaw) * .45f, z.poolR, z.seed }); E->extras.push_back({ zPose(z), z.pos, z.yaw }); }
+        vec3 aimD = camRay(g, chX + .5f, chY + .5f); vec3 r = V(g.camR.m[0][0], g.camR.m[0][1], g.camR.m[0][2]), dn = V(g.camR.m[1][0], g.camR.m[1][1], g.camR.m[1][2]);
+        vec3 muz = g.camPos + aimD * .6f + r * .14f + dn * .16f;
+        if (torch) { E->fl.on = true; E->fl.pos = g.camPos + r * .12f + dn * .12f; E->fl.dir = aimD; }   // the beam follows the crosshair
+        E->frame(Engine::FP_CAM, realtime, false, Key(), pos, yaw, 0, &sparks, flash, 0, muz);   // the fade goes on last, over the gun and crosshair too
+        cv.resize(SW, SH); E->gpu.display(cv.px.data());
+        // the gun seen from behind in both hands, bottom right, leaning toward the crosshair and kicking up on each shot
+        int ky = (int)(-fpRecoil * 12) + (int)(sinf(t * 1.7f) * 1.5f); int gx = (int)(SW * .66f + (chX - SW / 2) * .18f), gy = SH - 50 + ky + (int)((chY - SH / 2) * .12f);
+        u32 dark = RGBc(22, 22, 26), mid = RGBc(48, 48, 54), hi = RGBc(86, 86, 96), skin = RGBc(118, 84, 64), skinD = RGBc(80, 56, 42), sleeve = RGBc(40, 46, 58);
+        for (int row = 0; row < 16; row++) { int w = 8 + row * 10 / 16; cv.fill(gx - w / 2, gy - 16 + row, w, 1, row < 2 ? hi : mid); }   // slide top, narrowing toward the muzzle
+        cv.fill(gx - 1, gy - 19, 3, 3, dark);                                                                                     // front sight
+        cv.fill(gx - 10, gy, 20, 15, mid); cv.fill(gx - 10, gy, 20, 2, hi); cv.fill(gx - 9, gy - 3, 6, 3, dark); cv.fill(gx + 3, gy - 3, 6, 3, dark);   // slide back, rear sight
+        cv.fill(gx - 8, gy + 15, 16, 50, dark); cv.fill(gx - 3, gy + 15, 2, 50, mid);                                             // grip
+        cv.fill(gx - 23, gy + 16, 17, 34, skin); cv.fill(gx + 6, gy + 16, 17, 34, skin); cv.fill(gx - 23, gy + 16, 17, 3, skinD); cv.fill(gx + 6, gy + 16, 17, 3, skinD);   // hands
+        cv.fill(gx - 7, gy + 11, 6, 9, skin); cv.fill(gx + 1, gy + 11, 6, 9, skin); cv.fill(gx - 7, gy + 11, 6, 2, skinD); cv.fill(gx + 1, gy + 11, 6, 2, skinD);       // thumbs
+        for (int k = 0; k < 4; k++) { cv.fill(gx - 23, gy + 22 + k * 7, 17, 1, skinD); cv.fill(gx + 6, gy + 22 + k * 7, 17, 1, skinD); }                              // fingers
+        cv.fill(gx - 26, gy + 46, 52, 30, sleeve); cv.fill(gx - 26, gy + 46, 52, 2, RGBc(60, 68, 84));                          // cuffs
+        if (flash > .3f) { int fx = gx, fy = gy - 24, R = 15; for (int yy = -R; yy <= R; yy++) for (int xx = -R; xx <= R; xx++) {   // a soft round flash with a few spikes
+            float d = sqrtf((float)(xx * xx + yy * yy * 2)) / R; float spike = fabsf(sinf(atan2f((float)yy, (float)xx) * 3 + t * 40)) * .35f; float a = clampf(1 - d + spike * (1 - d * .5f), 0, 1); if (a <= 0) continue;
+            cv.pblend(fx + xx, fy + yy, RGBc(255, 200 + (int)(55 * a), 90 + (int)(140 * a)), (int)(a * a * flash * 255)); } }
+        // crosshair: red over a zombie, an X when a shot lands
+        float th; bool hd; int over = fpPick(th, hd); u32 cc = over >= 0 ? (hd ? RGBc(255, 60, 40) : RGBc(255, 150, 60)) : RGBc(230, 230, 230); int x = (int)chX, y = (int)chY, gap = 3 + (int)(fpRecoil * 4);
+        cv.fill(x - gap - 5, y, 5, 1, cc); cv.fill(x + gap + 1, y, 5, 1, cc); cv.fill(x, y - gap - 5, 1, 5, cc); cv.fill(x, y + gap + 1, 1, 5, cc); cv.fill(x, y, 1, 1, cc);
+        if (fpHitT > 0) { u32 hc = fpHead ? RGBc(255, 60, 40) : RGBc(255, 255, 255); for (int k = 3; k < 7; k++) { cv.fill(x - k, y - k, 1, 1, hc); cv.fill(x + k, y - k, 1, 1, hc); cv.fill(x - k, y + k, 1, 1, hc); cv.fill(x + k, y + k, 1, 1, hc); } }
+        if (dmgFlash > 0) cv.blend(0, 0, SW, SH, RGBc(170, 0, 0), (int)(dmgFlash * 110));
+        { const char* cond = hp > 66 ? "FINE" : hp > 33 ? "CAUTION" : "DANGER"; u32 c2 = hp > 66 ? RGBc(90, 230, 110) : hp > 33 ? RGBc(240, 200, 60) : RGBc(240, 60, 50); cv.text(SW - Canvas::textW(cond) - 6, 5, cond, c2); }
+        if (fpPhase == 3 || (fpPhase == 4 && fpT < 2.5f)) cv.text(5, 5, "aim: mouse  fire: click  Q: back", RGBc(200, 200, 200));
+        if (noteT > 0) { int w = Canvas::textW(note.c_str()); cv.blend(SW / 2 - w / 2 - 4, SH - 22, w + 8, 16, 0, 160); cv.text(SW / 2 - w / 2, SH - 18, note.c_str(), RGBc(255, 255, 255)); }
+        if (fadeT > 0) cv.blend(0, 0, SW, SH, RGBc(0, 0, 0), (int)(clampf(fadeT, 0, 1) * 255));
+    }
     void render(Canvas& cv) {
         using namespace psx;
         if (doorPhase == 2) { E->doorScene(doorT / 2.2f, doorStairs, doorHingeRight, doorPull); cv.resize(SW, SH); E->gpu.display(cv.px.data()); return; }
+        if (fpPhase >= 2 && fpPhase <= 5) { renderFp(cv); return; }
         for (auto& z : zs) if (z.floor == floor) { if (z.poolR > .02f) E->pools.push_back({ z.pos - fwdOf(z.yaw) * .45f, z.poolR, z.seed }); E->extras.push_back({ zPose(z), z.pos, z.yaw }); }
         if (torch && (deadT < 0 || deadT < .6f)) { vec3 f = fwdOf(yaw); vec3 r = V(-f.z, 0, f.x); E->fl.on = true; E->fl.pos = pos + V(0, 1.3f, 0) + f * .3f + r * .1f;
             float tilt = anim == A_AIM ? .08f : .2f; E->fl.dir = norm(f * cosf(tilt) + V(0, -sinf(tilt), 0)); }
@@ -353,7 +453,7 @@ struct Game {
             L("7 gouraud", S.gouraud); L("8 fog", S.fog); L("9 textures", S.textures); L("0 coarse verts", S.coarseVerts); L("P poly limits  N step anim", S.limits);
             L("R real-time room  V vram  M mask  K zones", realtime);
             snprintf(b, sizeof b, "%s  T %s  [ ] cams  H hide", camRel ? "C cam-relative" : "C tank controls", transition ? "fade" : "cut"); L(b, false);
-            L("arrows move, shift run, space / right mouse aim (locks on), click or ctrl fire", false); L("walk into a door (or E) to go through  Q flashlight", torch); L("Esc: back to the editor", false);
+            L("arrows move, shift run, space / right mouse aim (locks on), click or ctrl fire", false); L("door: walk in / E   Q: first person near a zombie, else flashlight", torch); L("Esc: back to the editor", false);
         } else { snprintf(b, sizeof b, "%s  %s  H: help", E->sc.floors[tclamp(floor, 0, (int)E->sc.floors.size() - 1)].name.c_str(), E->sc.cams.empty() ? "-" : E->sc.cams[cam].name.c_str()); cv.text(5, 5, b, RGBc(220, 220, 220)); }
         if (dmgFlash > 0) cv.blend(0, 0, SW, SH, RGBc(170, 0, 0), (int)(dmgFlash * 110));
         { const char* cond = hp > 66 ? "FINE" : hp > 33 ? "CAUTION" : hp > 0 ? "DANGER" : ""; u32 cc = hp > 66 ? RGBc(90, 230, 110) : hp > 33 ? RGBc(240, 200, 60) : RGBc(240, 60, 50);
