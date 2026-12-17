@@ -750,7 +750,7 @@ static void drawViewModel(V3 eye, V3 f, V3 r, V3 u) {
   float bx = sinf(p.bob) * 0.7f * p.bobAmt, by = fabsf(cosf(p.bob)) * 0.6f * p.bobAmt;
   float drop = p.switchT > 0 ? p.switchT / 0.15f * 6 : 0;
   V3 o = eye + f * (16 - p.kickT * 3) + r * (7 + bx) - u * (8 + by + drop - p.kickT * 0.8f);
-  const float* wc = WD[p.weapon].col;
+  const float* wc = p.col;  // the muzzle flash in the team colour
   // no first-person gun model (goochie had it removed; players still hold theirs in the world and in third
   // person); only the muzzle flash. Every gun's flash sits where the LG beam starts on screen (this pass draws
   // with an 85 deg fov)
@@ -1152,7 +1152,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
       V3 pf = angForward(p.yaw, p.pitch);
       Tr t = traceLine(pe, pe + pf * LASER_RANGE, i, true);
       V3 start = i == 0 && !gThird ? fpShotOrigin(aimEye, f, r, u) : pe + pf * 18 + angRight(p.yaw) * 6 - V3{0, 0, 7};
-      laserBeam(gFx, start, t.end);
+      laserBeam(gFx, start, t.end, p.col);
       if (i == 1) {
         V3 d = pe - eye; float dist = len(d);
         g_hum[1].gain = 1.0f / (1.0f + dist / 500.0f);

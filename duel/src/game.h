@@ -64,7 +64,7 @@ static const int PHIST = 28;
 struct Proj { int kind; int owner; uint16_t id; V3 pos, prev, vel; float life; bool auth, on, rest; V3 hist[PHIST]; int nh; };
 static std::vector<Proj> gProj;
 // a dead projectile's trail, left hanging to fade out
-struct TrailRibbon { std::vector<V3> pts; int kind; float life, max; };
+struct TrailRibbon { std::vector<V3> pts; int kind; float life, max; int owner = 0; };
 static std::vector<TrailRibbon> gTrailRibbons;
 static void projHist(Proj& pr) {
   if (pr.nh > 0 && len(pr.pos - pr.hist[pr.nh - 1]) < 10) return;
@@ -147,13 +147,13 @@ static void explosionFx(V3 p, float scale, float r, float g, float b) {
   part(PT_FLASH, p, {0, 0, 0}, 0.18f, 40 * scale, 1, 1, 0.9f);
   for (int i = 0; i < 26 * scale; i++) {
     V3 d = norm(V3{frand2(), frand2(), frand2() + 0.3f});
-    part(PT_SPARK, p, d * (250 + frand() * 450) * scale, 0.3f + frand() * 0.5f, 2.2f, r, g * 0.9f, b * 0.6f);
+    part(PT_SPARK, p, d * (250 + frand() * 450) * scale, 0.3f + frand() * 0.5f, 2.2f, r, g, b);
   }
   for (int i = 0; i < 8 * scale; i++) {
     V3 d = {frand2(), frand2(), frand2()};
     part(PT_SMOKE, p + d * 12, d * 40 + V3{0, 0, 30}, 0.9f + frand() * 0.6f, 18 * scale, 0.35f, 0.3f, 0.28f);
   }
-  flashLight(p, 380 * scale, r * 2.2f, g * 1.6f, b * 1.2f, 0.4f);
+  flashLight(p, 380 * scale, r * 1.8f, g * 1.8f, b * 1.8f, 0.4f);
 }
 // a death: just the sound now (goochie had the red blood cubes and blood sparks removed; the body itself gibs,
 // model.h gibStart)
@@ -633,14 +633,15 @@ static void shotgunPellets(int owner, V3 eye, V3 f, uint32_t seed, bool auth) {
   SRng s = {seed | 1};
   int total = 0, target = -1;
   V3 mz = muzzleOf(P[owner]);
+  const float* tc = P[owner].col;  // every weapon effect is in the shooter's team colour
   for (int k = 0; k < PELLETS; k++) {
     float a = s.next() * PELLET_SPREAD, b = s.next() * PELLET_SPREAD;
     V3 d = norm(f + r * a + u * b);
     Tr t = traceLine(eye, eye + d * 8192, owner, true);
-    Trail tr = {mz, t.end, 0.12f, 0.12f, 0.6f, {1.0f, 0.85f, 0.5f}};
+    Trail tr = {mz, t.end, 0.12f, 0.12f, 0.6f, {tc[0], tc[1], tc[2]}};
     gTrails.push_back(tr);
-    if (t.ent >= 0) { total += PELLET_DMG; target = t.ent; sparks(t.end, -d, 3, 0.9f, 0.1f, 0.1f, 150); }
-    else sparks(t.end, t.n, 3, 1.0f, 0.8f, 0.4f, 200);
+    if (t.ent >= 0) { total += PELLET_DMG; target = t.ent; }
+    sparks(t.end, t.ent >= 0 ? -d : t.n, 3, tc[0], tc[1], tc[2], t.ent >= 0 ? 150 : 200);
   }
   if (auth && target >= 0) { damage(target, owner, total, f, AT_SHOTGUN); P[owner].hits++; }
 }
@@ -654,9 +655,9 @@ static void fireWeapon(int i, int w, int a) {
   if (w == 0 && a == 0) {
     Tr t = traceLine(eye, eye + f * LASER_RANGE, i, true);
     p.laserEnd = t.end;
-    if (t.ent >= 0) { damage(t.ent, i, LASER_DMG, f, AT_LASER); sparks(t.end, -f, 2, 1.0f, 0.2f, 0.2f, 120); p.hits++; p.shots++; }
-    else { p.shots++; if (t.ent == -2) sparks(t.end, t.n, 2, 0.5f, 0.85f, 1.0f, 160); }
-    flashLight(t.end, 120, 0.3f, 0.6f, 1.0f, 0.06f);
+    if (t.ent >= 0) { damage(t.ent, i, LASER_DMG, f, AT_LASER); sparks(t.end, -f, 2, p.col[0], p.col[1], p.col[2], 120); p.hits++; p.shots++; }
+    else { p.shots++; if (t.ent == -2) sparks(t.end, t.n, 2, p.col[0], p.col[1], p.col[2], 160); }
+    flashLight(t.end, 120, p.col[0], p.col[1], p.col[2], 0.06f);
     return;
   }
   p.kickT = 1;
@@ -673,7 +674,7 @@ static void fireWeapon(int i, int w, int a) {
     uint32_t seed = rndu();
     shotgunPellets(i, eye, f, seed, true);
     sndShotgun(eye);
-    flashLight(muzzleOf(p), 200, 1.0f, 0.8f, 0.5f, 0.08f, false);  // muzzle flash: not an impact, full size
+    flashLight(muzzleOf(p), 200, p.col[0], p.col[1], p.col[2], 0.08f, false);  // muzzle flash: not an impact, full size
     if (net) { EvShot e; memcpy(e.o, &eye, 12); memcpy(e.d, &f, 12); e.seed = seed; netEvent(EV_SHOT, &e, sizeof e); }
     return;
   }
@@ -737,13 +738,14 @@ static void explodeProj(Proj& pr, int direct) {
     radiusDamage(pr.pos, pr.owner, sd, rad, direct, at);
     if (pr.owner == 0 && netLive()) { EvExplode e; e.id = pr.id; memcpy(e.pos, &pr.pos, 12); netEvent(EV_EXPLODE, &e, sizeof e); }
   }
+  const float* tc = P[pr.owner].col;
   if (pr.kind == PJ_PLASMA) {
-    part(PT_FLASH, pr.pos, {0, 0, 0}, 0.2f, 22, 0.5f, 0.4f, 1.0f);
-    sparks(pr.pos, -norm(pr.vel), 6, 0.6f, 0.5f, 1.0f, 200);
-    flashLight(pr.pos, 110, 0.5f, 0.4f, 1.2f, 0.12f);
+    part(PT_FLASH, pr.pos, {0, 0, 0}, 0.2f, 22, tc[0], tc[1], tc[2]);
+    sparks(pr.pos, -norm(pr.vel), 6, tc[0], tc[1], tc[2], 200);
+    flashLight(pr.pos, 110, tc[0], tc[1], tc[2], 0.12f);
     sndPlasmaHit(pr.pos);
   } else {
-    explosionFx(pr.pos, pr.kind == PJ_GRENADE ? 1.1f : 1.0f, 1.0f, 0.55f, 0.2f);
+    explosionFx(pr.pos, pr.kind == PJ_GRENADE ? 1.1f : 1.0f, tc[0], tc[1], tc[2]);
     sndBoom(pr.pos);
   }
 }
@@ -778,7 +780,7 @@ static void projTick(float dt) {
     if (pr.on) { gProj[k++] = pr; continue; }
     // leave its trail behind to fade (rockets and grenades)
     if (pr.kind != PJ_PLASMA && pr.nh >= 1) {
-      TrailRibbon tr; tr.kind = pr.kind; tr.max = tr.life = pr.kind == PJ_ROCKET ? 0.6f : 0.4f;
+      TrailRibbon tr; tr.kind = pr.kind; tr.owner = pr.owner; tr.max = tr.life = pr.kind == PJ_ROCKET ? 0.6f : 0.4f;
       tr.pts.assign(pr.hist, pr.hist + pr.nh);
       tr.pts.push_back(pr.pos);
       gTrailRibbons.push_back(tr);
@@ -1263,7 +1265,7 @@ static void drawPlayerModel(const Player& p, V3 pos0, float t) {
     V3 hand = drawModel(at + V3{0, 0, PMIN.z}, yaw, a.ps, p.col, 0.9f, p.ducked ? 0.72f : 1.0f, mc, nullptr);
     if (gHeelOK) for (int f = 0; f < 2; f++) footTrail(ft[f], p, gHeel[f], t);
     V3 af = angForward(p.yaw, p.pitch), r = angRight(p.yaw), up = cross(r, af);
-    const float* wc = WD[p.weapon].col;
+    const float* wc = p.col;  // the gun's glowing tip in the team colour
     float gc[4] = {0.25f, 0.25f, 0.28f, 1}, gl[4] = {wc[0], wc[1], wc[2], 1};
     V3 gp = hand + af * 9;
     oboxM(gW, gp, af, r, up, 11, 2.2f, 2.6f, gc, MAT_PLAIN);
@@ -1289,7 +1291,7 @@ static void drawPlayerModel(const Player& p, V3 pos0, float t) {
   float eye[4] = {1, 1, 1, 1};
   oboxM(gW, pos + u * 33 + af * 9, af, r, cross(r, af), 0.6f, 5, 1.5f, eye, MAT_EMIT);
   // gun
-  const float* wc = WD[p.weapon].col;
+  const float* wc = p.col;
   float gc[4] = {0.25f, 0.25f, 0.28f, 1};
   float gl[4] = {wc[0], wc[1], wc[2], 1};
   V3 gp = pos + u * 18 + r * 10 + af * 14;
@@ -1343,32 +1345,35 @@ static void drawItems(float t) {
 
 // a rocket / grenade trail: one jointed ribbon, thick at the projectile and tapering to a point at the oldest
 // recorded point (fade = 1 while it flies, then down to 0 once it's gone; a fading trail thins out as it goes)
-static void projTrail(const V3* pts, int n, int kind, float fade) {
+static void projTrail(const V3* pts, int n, int kind, float fade, const float* tc) {
   if (n < 2) return;
   float k = 0.4f + 0.6f * fade;
+  // the fire / glow in the shooter's team colour (tc), brightened toward white at the projectile
+  float hi[3] = {tc[0] * 0.6f + 0.4f, tc[1] * 0.6f + 0.4f, tc[2] * 0.6f + 0.4f};
   if (kind == PJ_ROCKET) {
     float smoke0[4] = {0.35f, 0.32f, 0.3f, 0}, smoke1[4] = {0.5f, 0.45f, 0.4f, 0.55f * fade};
-    float fire0[4] = {1.0f, 0.4f, 0.1f, 0}, fire1[4] = {1.0f, 0.75f, 0.35f, 1.1f * fade};
+    float fire0[4] = {tc[0], tc[1], tc[2], 0}, fire1[4] = {hi[0], hi[1], hi[2], 1.1f * fade};
     ribbon(gFx, pts, n, 0.3f, 9 * k, smoke0, smoke1, true);
     ribbon(gFx, pts, n, 0.1f, 2.8f * k, fire0, fire1, true);
   } else {
     float smoke0[4] = {0.3f, 0.3f, 0.28f, 0}, smoke1[4] = {0.45f, 0.42f, 0.38f, 0.45f * fade};
-    float glow0[4] = {1.0f, 0.4f, 0.1f, 0}, glow1[4] = {1.0f, 0.5f, 0.15f, 0.6f * fade};
+    float glow0[4] = {tc[0], tc[1], tc[2], 0}, glow1[4] = {tc[0], tc[1], tc[2], 0.6f * fade};
     ribbon(gFx, pts, n, 0.2f, 6 * k, smoke0, smoke1, true);
     ribbon(gFx, pts, n, 0.1f, 1.6f * k, glow0, glow1, true);
   }
 }
 static void drawProjs(float alpha) {
-  for (auto& t : gTrailRibbons) projTrail(t.pts.data(), (int)t.pts.size(), t.kind, t.life / t.max);
+  for (auto& t : gTrailRibbons) projTrail(t.pts.data(), (int)t.pts.size(), t.kind, t.life / t.max, P[t.owner].col);
   for (auto& pr : gProj) {
     V3 p = lerp3(pr.prev, pr.pos, alpha);
+    const float* tc = P[pr.owner].col;
     if (pr.kind != PJ_PLASMA && pr.nh > 0) {
       V3 pts[PHIST + 1];
       memcpy(pts, pr.hist, sizeof(V3) * pr.nh);
       pts[pr.nh] = p;
       int n = pr.nh + 1;
       if (len(p - pr.hist[pr.nh - 1]) < 0.5f) n--;  // don't end on a zero-length piece
-      projTrail(pts, n, pr.kind, 1);
+      projTrail(pts, n, pr.kind, 1, tc);
     }
     V3 f = norm(pr.vel);
     if (len(f) < 0.5f) f = {1, 0, 0};
@@ -1380,17 +1385,17 @@ static void drawProjs(float alpha) {
     if (pr.kind == PJ_ROCKET) {
       float c[4] = {0.5f, 0.5f, 0.45f, 1};
       if (body) oboxM(gW, p - f * 6, f, r, u, 8, 2.2f, 2.2f, c, MAT_PLAIN);
-      sprite(gFx, p - f * 15, 10 + frand() * 3, 1.0f, 0.6f, 0.2f, 1.0f * fade);
-      sprite(gFx, p - f * 15, 30, 1.0f, 0.45f, 0.1f, 0.35f * fade);
+      sprite(gFx, p - f * 15, 10 + frand() * 3, tc[0] * 0.7f + 0.3f, tc[1] * 0.7f + 0.3f, tc[2] * 0.7f + 0.3f, 1.0f * fade);
+      sprite(gFx, p - f * 15, 30, tc[0], tc[1], tc[2], 0.35f * fade);
     } else if (pr.kind == PJ_GRENADE) {
       float c[4] = {0.2f, 0.35f, 0.15f, 1};
       float a = gTime * 10;
       if (body) oboxM(gW, p, norm(f * cosf(a) + u * sinf(a)), r, norm(u * cosf(a) - f * sinf(a)), 3.5f, 3.5f, 3.5f, c, MAT_PLAIN);
-      sprite(gFx, p, 9, 1.0f, 0.4f, 0.1f, (0.5f + 0.5f * (sinf(gTime * 20) > 0)) * fade);
+      sprite(gFx, p, 9, tc[0], tc[1], tc[2], (0.5f + 0.5f * (sinf(gTime * 20) > 0)) * fade);
     } else {
-      sprite(gFx, p, 9, 0.6f, 0.5f, 1.0f, 1.2f * fade);
+      sprite(gFx, p, 9, tc[0], tc[1], tc[2], 1.2f * fade);
       sprite(gFx, p, 4, 1, 1, 1, 1.0f * fade);
-      beam(gFx, p - f * 20, p, 2.5f, 0.4f, 0.3f, 1.0f, 0.7f * fade);
+      beam(gFx, p - f * 20, p, 2.5f, tc[0], tc[1], tc[2], 0.7f * fade);
     }
   }
 }
@@ -1428,7 +1433,7 @@ static void drawFx(float alpha) {
 }
 
 // crackling lightning from a to b
-static void laserBeam(std::vector<Vtx>& v, V3 a, V3 b) {
+static void laserBeam(std::vector<Vtx>& v, V3 a, V3 b, const float* tc) {
   V3 d = b - a;
   float L = len(d);
   int n = (int)(L / 40) + 2;
@@ -1443,9 +1448,9 @@ static void laserBeam(std::vector<Vtx>& v, V3 a, V3 b) {
     float amp = i == n ? 0 : 5.0f * sinf(t * PI);
     pts.push_back(a + d * t + r * (frand2() * amp) + u * (frand2() * amp));
   }
-  // solid (opaque), not additive: the blue bolt with a white core drawn over it
-  float glow[4] = {0.4f, 0.75f, 1.0f, 1.0f}, core[4] = {1, 1, 1, 1};
+  // solid (opaque), not additive: the bolt in the shooter's team colour with a white core drawn over it
+  float glow[4] = {tc[0], tc[1], tc[2], 1.0f}, core[4] = {1, 1, 1, 1};
   ribbonSolid(pts.data(), (int)pts.size(), 2.2f, glow);
   ribbonSolid(pts.data(), (int)pts.size(), 0.7f, core, 0.6f);
-  sprite(v, b, 14 + frand() * 6, 0.5f, 0.8f, 1.0f, 0.8f);
+  sprite(v, b, 14 + frand() * 6, tc[0], tc[1], tc[2], 0.8f);
 }
