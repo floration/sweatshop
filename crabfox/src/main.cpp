@@ -8,6 +8,7 @@
 #include <mmsystem.h>
 #include "game.h"
 #include "ui.h"
+#include "gif.h"
 
 static FILE* g_log; static HWND g_wnd; static bool g_quiet;
 void logf_(const char* fmt, ...) { char b[2048]; va_list a; va_start(a, fmt); vsnprintf(b, sizeof b, fmt, a); va_end(a); if (g_log) { fprintf(g_log, "%s\n", b); fflush(g_log); } }
@@ -1252,6 +1253,27 @@ static void runShots() {
                     F.clear(); setupFrame(G.time); G.draw(F); hud(320, 180); shot(LN[s]); }
             }
             while (G.phase == PH_LOAD) G.update(1 / 60.0f, demoInput(f++ / 60.0f)); LOG("  box left at %.2f s total", f / 60.0f);
+        }
+        // goochie: a video of the scoreboard transition, made only when a video.req file sits next to the exe (it's removed
+        // afterwards): a moment of play, the level ending, the box counting up, the medal, a click, the launch away, the next level
+        { char req[MAX_PATH]; snprintf(req, sizeof req, "%svideo.req", g_dir);
+          if (GetFileAttributesA(req) != INVALID_FILE_ATTRIBUTES) {
+            GifClip clip; std::vector<unsigned short> fb; int sub = 0, fr = 0;
+            auto rec = [&]() { if (fr++ % 3) return; F.clear(); setupFrame(G.time); G.draw(F); hud(320, 180); R.grab = &fb; R.draw(F); R.grab = nullptr;
+                clip.w = R.grabW; clip.h = R.grabH; clip.add(fb, 5); (void)sub; };   // every third 60 Hz step: 20 fps, a third the size (fits Discord's 8 MB)
+            Game::autoGo = false; startGame(); G.testJump(0); G.invuln = 99; int f = 0;
+            for (int k = 0; k < 60 * 2; k++) { G.update(1 / 60.0f, demoInput(f++ / 60.0f)); rec(); }
+            G.pickTotal = 68; G.pickGot = 61; G.endLevel();
+            while (G.phase != PH_LOAD && f < 60 * 20) { G.update(1 / 60.0f, demoInput(f++ / 60.0f)); rec(); }
+            float clickAt = G.readyAt() + 1.2f;
+            while (G.phase == PH_LOAD && G.phT < clickAt && f < 60 * 40) { G.update(1 / 60.0f, demoInput(f++ / 60.0f)); rec(); }
+            G.boxGo = true; Game::autoGo = true;
+            while (G.phase == PH_LOAD && f < 60 * 50) { G.update(1 / 60.0f, demoInput(f++ / 60.0f)); rec(); }
+            for (int k = 0; k < 60; k++) { G.update(1 / 60.0f, demoInput(f++ / 60.0f)); rec(); }
+            char out[MAX_PATH]; snprintf(out, sizeof out, "%stest_results\\scoreboard_transition.gif", g_dir);
+            long sz = clip.write(out); DeleteFileA(req);
+            LOG("video: %zu frames %dx%d, %.1f s, %.2f MB -> %s", clip.frames.size(), clip.w, clip.h, clip.frames.size() / 20.0f, sz / 1048576.0, out);
+            G.invuln = 0; }
         }
         toTitle(); g_rng = 0x1234567u;
     }
