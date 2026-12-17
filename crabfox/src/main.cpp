@@ -381,7 +381,12 @@ static void loadCard(Ui& u) {
     if (lk >= 1 && G.boxEnd <= 0 && fmodf(g_clock, 1.0f) < .7f) u.textf(x + bw - P, floorf(my - c * .5f), fade(WHITE, a), 1, 2, "CLICK TO GO ON");
     yy += medH + floorf(6 * s);
     const Col Y1 = C(1, .86f, .22f, a), Y2 = C(1, .72f, .12f, a);   // goochie: yellow segments
-    float sw = (bw - 2 * P) / segs; for (int i = 0; i < segs; i++) u.rect(x + P + i * sw, yy, sw - 2, floorf(6 * s), i < on ? (i & 1 ? Y2 : Y1) : C(1, 1, 1, .08f * a));
+    // goochie: wigglier: the segments ripple up and down in a travelling wave, and the newest lit one bounces harder
+    float sw = (bw - 2 * P) / segs, bh0 = floorf(6 * s);
+    for (int i = 0; i < segs; i++) { bool lit = i < on; float wv = sinf(g_clock * 7 - i * .7f), amp = (lit ? 3.5f : 1.5f) * s;
+        if (lit && i == on - 1 && lk < 1) amp *= 1.8f;
+        float dy = floorf(wv * amp), dh = lit ? floorf((.5f + .5f * sinf(g_clock * 9 - i * 1.1f)) * 2 * s) : 0;
+        u.rect(x + P + i * sw, yy + dy - dh * .5f, sw - 2, bh0 + dh, lit ? (i & 1 ? Y2 : Y1) : C(1, 1, 1, .08f * a)); }
 }
 // ---- comms portraits: 22x22 cells of 2 px, mouth flaps while the line types out
 static float g_portS = 2;   // one portrait cell in UI pixels
