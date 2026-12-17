@@ -8,7 +8,7 @@
 
 static const float CAM_BACK = 5.4f, CAM_UP = 1.55f, CAM_FOLLOW_X = .6f, CAM_FOLLOW_Y = .72f;
 static const float PX = 8.5f, PY0 = -4.2f, PY1 = 5.2f, SEA_Y = -9.0f;
-static const float HIT_R = .30f;   // the crab's soft centre: only this counts against bullets
+static const float HIT_RX = .74f, HIT_RY = .38f;   // the crab's hitbox against bullets: an ellipse over most of the shell (not the legs or claws)
 static const int MAX_HP = 6;
 static const float ROLL_T = .5f, ROLL_CD = .35f;   // ROLL_CD: the least gap between two rolls
 // goochie: rolls come out of a segmented charge bar (more uses later). Each roll spends a segment; they refill slowly, one at a time.
@@ -1041,7 +1041,10 @@ struct Game {
             if (b.fade > 0) { b.fade += dt / BULLET_FADE_T; if (b.fade >= 1) { bu[i] = bu.back(); bu.pop_back(); } else i++; continue; }
             if (b.popT > 0) { b.popT -= dt; if (b.popT <= 0) { spark(b.p, V(1, 1, 1), 3, 4); bu[i] = bu.back(); bu.pop_back(); } else i++; continue; }   // popped: harmless while it blinks
             if (prev.z < 0 && b.p.z >= 0 && alive) { float f = -prev.z / (b.p.z - prev.z); vec3 x = prev + (b.p - prev) * f; float dx = x.x - pp.x, dy = x.y - pp.y, d = sqrtf(dx * dx + dy * dy);
-                if (d < HIT_R + b.r * .55f) { if (vulnerable() && !hurt) { hurt = true; kill = true; } }
+                // goochie: the hitbox is an ellipse over most of the shell (it was a small .3 circle in the middle), turned with the crab's roll
+                float ra = -(rollA + curBarrel), cr = cosf(ra), sr = sinf(ra), lx = dx * cr - dy * sr, ly = dx * sr + dy * cr;
+                float br = b.r * .8f, ex = lx / (HIT_RX + br), ey = ly / (HIT_RY + br);
+                if (ex * ex + ey * ey < 1) { if (vulnerable() && !hurt) { hurt = true; kill = true; } }
                 else if (d < 1.7f && !b.grazed) { b.grazed = true; grazes++; score += 10 * mult; if (grazes % 25 == 0) chatter(L_GRAZE, NL(L_GRAZE), .7f); spark(x, V(.8f, .9f, 1), 2, 3); if (grazeSnd <= 0) { snd(S_GRAZE, .2f, x.x / 10); grazeSnd = .04f; } } }
             if (kill || b.p.z > .3f || b.age > 14 || fabsf(b.p.x) > 90 || fabsf(b.p.y) > 70) b.fade = .001f;   // dissolve rather than pop
             i++;
@@ -1208,8 +1211,7 @@ struct Game {
                         vec3 off = V((k - 2.5f) * .16f, .1f, 0); taper(g, cc + off, cc + off + V(0, -dsh * 1.5f, 4 + dsh * 70), .14f, .02f, rainbow(k / 6.0f), .8f, cam); }
                 } }
         for (const LostLeg& L : lostLegs) { Xf x = xfRot(xfAt(L.p), L.axis, L.ang); x = xfRot(x, V(0, 1, 0), L.side < 0 ? PI : 0.0f); drawLooseLeg(o, x); }
-            float danger = 0; for (const Bullet& b : bu) if (b.p.z > -10 && b.fade == 0) { danger = 1; break; }
-            if (danger > 0) sprite(g, pp + V(0, .5f, .05f), .16f, G_SOFT, V(1, .3f, .6f), .9f);   // your soft spot: only that counts against bullets
+            // goochie: no more pink soft-spot dot: the whole shell is the hitbox now
         }
         for (const Bullet& b : bu) {   // a matcap sphere, a soft halo in its shot colour, and a short streak behind it
             float vis = (1 - b.fade) * (1 - smoothstepf(0, 2.5f, b.p.z)); if (vis <= .01f) continue;   // dying ones dissolve, and everything fades as it passes you

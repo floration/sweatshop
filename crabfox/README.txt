@@ -182,8 +182,8 @@ the sea's in with the originals as you go, and the editor's ENEMY GROUP can pick
   BIG PUFFDAR  the Coral Deep's boss, once every jelly of the level has shown up: double spirals,
             walls of bullets with one gap, flower rings, wide aimed fans. If it gets past you it
             comes back 80 s later. Popping it mends 2 shell, clears every bullet and ends the level.
-Only the crab's soft centre counts against bullets (the pink dot that shows when bullets are
-close). A bullet that crosses your plane within about 1.7 units of it without hitting is a
+The crab's shell is its hitbox against bullets (an ellipse over most of the shell; legs and
+claws don't count). A bullet that crosses your plane within about 1.7 units of it without hitting is a
 graze: +10 points. F1 opens the debug settings (the game holds still): "impact rings" (off by default) draws
 rings on your plane where bullets about to arrive will cross it. Saved in crabfox.cfg.
 "skip to next level" ends the current level on the spot (results, loading box, next level), for testing.
