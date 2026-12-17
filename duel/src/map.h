@@ -4,7 +4,7 @@
 #pragma once
 
 static bool gWorldDepth = true;    // F1 debug menu: draw the map as its z-buffer (depth as grey)
-static int gDistFog = 55;          // F1 debug menu: distance fog thickness, 0-100
+static int gDistFog = 0;           // F1 debug menu: distance fog thickness, 0-100 (goochie's default: off)
 static int gVolFog = 35;           // F1 debug menu: volumetric fog amount, 0-100
 static bool mapLoad(bool gpu = true) {
   const uint8_t* d; size_t n;

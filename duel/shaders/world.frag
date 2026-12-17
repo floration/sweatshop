@@ -45,5 +45,5 @@ void main() {
     float att = clamp(1.0 - dd / max(pc.lpos.w, 1.0), 0.0, 1.0);
     col += c * pc.lcol.rgb * att * att * (0.35 + 0.65 * max(dot(n, dl / dd), 0.0));
   }
-  o = vec4(applyFog(col, vP), 1.0);
+  o = vec4(applyModelFog(col, vP), 1.0);
 }

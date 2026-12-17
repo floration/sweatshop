@@ -17,12 +17,7 @@ void main() {
   // z-buffer view (F1 WORLD DEPTH): every map surface, sky included, shows its view depth (the distance along the
   // camera's forward axis) as grey, inverted: black up close rising to white far away, with the contrast pushed
   if (fogDepthView()) {
-    vec3 Fw = normalize(vec3(pc.vp[0][3], pc.vp[1][3], pc.vp[2][3]));
-    float z = max(dot(vP - pc.cam.xyz, Fw), 0.0);
-    float v = 1.0 - exp(-z / 700.0);
-    v = clamp((v - 0.45) * 1.6 + 0.45, 0.0, 1.0);
-    v = v * v * (3.0 - 2.0 * v);
-    o = vec4(applyFog(mix(depthNearCol(), depthFarCol(), v), vP), 1.0);  // recoloured: near colour -> far colour
+    o = vec4(applyFog(depthColour(vP), vP), 1.0);  // recoloured: near colour -> far colour (fog.glsl)
     return;
   }
   float mode = floor(vC.w / 256.0 + 0.001);

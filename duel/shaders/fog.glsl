@@ -26,6 +26,23 @@ bool fogDepthView() { return (floatBitsToUint(pc.lcol.w) >> 31) != 0u; }
 vec3 depthNearCol() { return unpackCol(pc.misc.w); }
 vec3 depthFarCol() { return unpackCol(pc.lcol.w); }
 
+// the z-buffer view's ramp: 0 up close .. 1 far away (view depth, high contrast)
+float depthRamp(vec3 P) {
+  vec3 Fw = normalize(vec3(pc.vp[0][3], pc.vp[1][3], pc.vp[2][3]));
+  float z = max(dot(P - pc.cam.xyz, Fw), 0.0);
+  float v = 1.0 - exp(-z / 700.0);
+  v = clamp((v - 0.45) * 1.6 + 0.45, 0.0, 1.0);
+  return v * v * (3.0 - 2.0 * v);
+}
+vec3 depthColour(vec3 P) { return mix(depthNearCol(), depthFarCol(), depthRamp(P)); }
+// models (players, items, the gun): in the z-buffer view they fade into the depth colour at their distance just
+// like the walls behind them, so the ramp acts as fog on them too; then the regular fog
+vec3 applyFog(vec3 col, vec3 P);
+vec3 applyModelFog(vec3 col, vec3 P) {
+  if (fogDepthView()) col = mix(col, depthColour(P), depthRamp(P));
+  return applyFog(col, P);
+}
+
 vec3 applyFog(vec3 col, vec3 P) {
   vec3 fc = unpackCol(pc.misc.y);
   vec3 vc = unpackCol(pc.misc.z);

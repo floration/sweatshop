@@ -55,15 +55,18 @@ CONTROLS
                     MATCAP   - matcap shading on players (off = the plain texture with a rim glow)
                     WORLD DEPTH - the map is drawn as its z-buffer: view depth as high-contrast grey, black
                                close up rising to white far away (on by default; off = the map's textures
-                               and lightmaps). Players, items and effects are drawn normally either way.
-                    DISTANCE FOG - thickness of the distance fog, 0-100 (default 55)
+                               and lightmaps). Players, items and glows fade into the same ramp at their
+                               distance, so it works as fog on them too.
+                    DISTANCE FOG - thickness of the distance fog, 0-100 (default 0, off)
                     VOLUME FOG - amount of drifting volumetric haze, 0-100 (default 35); rocket and rail
                                flashes light it up. Sliders: Left/Right, mouse wheel, or click left/right half.
                     COLOUR GRADING (a post pass on the 3D frame; the HUD is never graded):
                       EXPOSURE (+-2 stops), CONTRAST and SATURATION (percent), TEMPERATURE (cool/warm),
                       TINT (green/magenta), SHADOWS / MIDTONES / HIGHLIGHTS (lift / gamma / gain),
                       SHADOW HUE + HIGHLIGHT HUE + SPLIT TONE (split toning), VIGNETTE,
-                      RESET GRADING puts them all back to neutral. Everything is saved in duel.cfg.
+                      Defaults (goochie's look): contrast 120, temperature +50, shadows +30, midtones +10,
+                      highlights -50, shadow hue 20, highlight hue 40, split tone 40, the rest neutral.
+                      RESET GRADING puts them back to those. Everything is saved in duel.cfg.
                     COLOURS (second panel, right edge; hue / saturation / brightness each, with a swatch):
                       DISTANCE FOG (also the background), VOLUME FOG, and DEPTH NEAR / DEPTH FAR: the
                       z-buffer view is drawn as a blend from the near colour to the far one (default

@@ -33,7 +33,7 @@ void main() {
     vec2 muv = r.xy / max(m, 1e-4) + 0.5;
     muv.y = 1.0 - muv.y;  // GL's v runs up the image, ours runs down
     // matcap.frag: the colour is the matcap texel (no diffuse or lights); the fog still swallows it at range
-    o = vec4(applyFog(texture(tex, vec3(muv, -vC.a)).rgb, vP), 1.0);
+    o = vec4(applyModelFog(texture(tex, vec3(muv, -vC.a)).rgb, vP), 1.0);
     return;
   } else {
     vec3 L = normalize(vec3(0.35, 0.25, 0.9));
@@ -44,5 +44,5 @@ void main() {
     float rim = pow(1.0 - max(dot(n, V), 0.0), 2.5);
     col += vC.rgb * vC.a * rim;
   }
-  o = vec4(applyFog(col, vP), 1.0);
+  o = vec4(applyModelFog(col, vP), 1.0);
 }

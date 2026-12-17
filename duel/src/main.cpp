@@ -25,16 +25,16 @@ static bool gThird = false;  // F1 debug menu: third person orbit camera
 struct GradeKnob { const char* key; const char* label; int mn, mx, step, def, v; };
 static GradeKnob gGrade[] = {
   {"g_expo", "EXPOSURE", -100, 100, 5, 0, 0},           // +-2 stops
-  {"g_contrast", "CONTRAST", 0, 200, 5, 100, 100},      // percent
+  {"g_contrast", "CONTRAST", 0, 200, 5, 120, 120},      // percent
   {"g_sat", "SATURATION", 0, 200, 5, 100, 100},         // percent
-  {"g_temp", "TEMPERATURE", -100, 100, 5, 0, 0},        // cool .. warm
+  {"g_temp", "TEMPERATURE", -100, 100, 5, 50, 50},      // cool .. warm
   {"g_tint", "TINT", -100, 100, 5, 0, 0},               // green .. magenta
-  {"g_lift", "SHADOWS", -100, 100, 5, 0, 0},            // lift
-  {"g_gamma", "MIDTONES", -100, 100, 5, 0, 0},          // gamma
-  {"g_gain", "HIGHLIGHTS", -100, 100, 5, 0, 0},         // gain
-  {"g_shue", "SHADOW HUE", 0, 350, 10, 200, 200},       // split-tone colours (degrees)
-  {"g_hhue", "HIGHLIGHT HUE", 0, 350, 10, 30, 30},
-  {"g_split", "SPLIT TONE", 0, 100, 5, 0, 0},
+  {"g_lift", "SHADOWS", -100, 100, 5, 30, 30},          // lift
+  {"g_gamma", "MIDTONES", -100, 100, 5, 10, 10},        // gamma
+  {"g_gain", "HIGHLIGHTS", -100, 100, 5, -50, -50},     // gain
+  {"g_shue", "SHADOW HUE", 0, 350, 10, 20, 20},         // split-tone colours (degrees)
+  {"g_hhue", "HIGHLIGHT HUE", 0, 350, 10, 40, 40},
+  {"g_split", "SPLIT TONE", 0, 100, 5, 40, 40},
   {"g_vig", "VIGNETTE", 0, 100, 5, 0, 0},
 };
 static const int NGRADE = (int)(sizeof gGrade / sizeof gGrade[0]);
@@ -369,7 +369,7 @@ static void drawMenu() {
 // ---- F1 debug menu ------------------------------------------------------------------------------------------------
 // A small panel top-left. While it's open the mouse is free: click an item, or Up/Down + Enter/Left/Right. F1 closes.
 // Sliders (fog, grading) step with Left/Right, the mouse wheel over them, or a click on their left/right half.
-// The grading block ends with RESET GRADING (Enter / click puts every grading knob back to neutral).
+// The grading block ends with RESET GRADING (Enter / click puts every grading knob back to its default).
 // A second panel to the right holds the colours (hue / saturation / brightness per colour, RESET COLOURS last).
 enum { DBG_HITBOX, DBG_MATCAP, DBG_WDEPTH, DBG_DFOG, DBG_VFOG, DBG_THIRD, DBG_GRADE0 };
 static const int DBG_GRESET = DBG_GRADE0 + NGRADE, DBG_COL0 = DBG_GRESET + 1, DBG_CRESET = DBG_COL0 + NCOLK,
@@ -731,7 +731,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
   WSADATA wsa; WSAStartup(MAKEWORD(2, 2), &wsa);
   loadCfg();
   g_master = gVol / 100.0f;
-  if (gShot) { g_master = 0; gSilent = true; gFullscreen = false; gBotMode = 1; gMatcap = true; gDbgHitbox = false; gThird = true; gWorldDepth = true; gDistFog = 55; gVolFog = 35; for (auto& gk : gGrade) gk.v = gk.def; for (auto& gk : gColK) gk.v = gk.def; }
+  if (gShot) { g_master = 0; gSilent = true; gFullscreen = false; gBotMode = 1; gMatcap = true; gDbgHitbox = false; gThird = true; gWorldDepth = true; gDistFog = 0; gVolFog = 35; for (auto& gk : gGrade) gk.v = gk.def; for (auto& gk : gColK) gk.v = gk.def; }
   fontInit();
   WNDCLASSA wc = {};
   wc.style = CS_OWNDC; wc.lpfnWndProc = wndProc; wc.hInstance = hi; wc.hCursor = LoadCursor(0, IDC_ARROW);
