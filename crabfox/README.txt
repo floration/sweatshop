@@ -20,7 +20,8 @@ island. The water between islands and the sky aren't worlds, so nothing shows th
 Click on the title (or enter / space) to open the world map: low-poly 3D islands in a rippling sea, seen
 from above, smooth shaded (normals from the ground's slope, colours blended by height and depth). You start in THE OPEN SEA world (HOME WATERS), where the Coral Deep and the Pillar Straits are, with
 a side branch to Kelp Drift. Then come Jungle Island (palms, a smoking volcano with a glowing lava crater in
-the middle, a straw hut on the beach, a painted tiki totem between two torches, and a secret level up in the
+the middle, a straw hut on the beach, a painted tiki totem between two torches, a mossy stepped
+temple with torches by its shrine door, and a secret level up in the
 volcano's crater, VOLCANO CORE, reached from Monkey Temple), Desert Island (dunes, a red mesa, cacti, a large
 and a small pyramid, a skeleton lying next to a treasure chest, vultures circling overhead), Snow Island (a
 peak and snowy pines), Big City Island (skyscrapers with lit windows round a stepped tower with a blinking

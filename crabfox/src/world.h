@@ -76,6 +76,7 @@ static vec3 pathPt(const World& w, int a, int b, float t);
 static vec3 islSpot(const WIsland& I, float deg, float u) { float a = deg * PI / 180, rr = I.r * islEdge(I, a) * u; float x = I.x + cosf(a) * rr, z = I.z + sinf(a) * rr; return V(x, islH(I, x, z), z); }
 // grass on the jungle island: not the sand, not the volcano's rock (goochie: palms on the grassy bits)
 static const float TIKI_DEG = 155, TIKI_U = .52f;   // where the jungle's tiki totem stands
+static const float TEMPLE_DEG = -42, TEMPLE_U = .55f;   // goochie: and its stepped temple
 static bool islGrassy(const WIsland& I, float x, float z) { return islH(I, x, z) > 1.15f && islU(I, x, z) > .4f; }
 // the jungle palms to start with: a ring along the grass's edge leaning out to sea, and groves inland, kept off the nodes,
 // the paths, the volcano and the hut, and not crowding each other. Afterwards they're the map's own, moved in the editor
@@ -83,9 +84,10 @@ static void genPalms(World& w) {
     w.palms.clear();
     for (const WIsland& I : w.isl) {
         if (I.biome != B_JUNGLE) continue;
-        vec3 hut = islSpot(I, 25, .86f), tiki = islSpot(I, TIKI_DEG, TIKI_U);
+        vec3 hut = islSpot(I, 25, .86f), tiki = islSpot(I, TIKI_DEG, TIKI_U), temple = islSpot(I, TEMPLE_DEG, TEMPLE_U);
         auto ok = [&](float px, float pz) {
             if (!islGrassy(I, px, pz)) return false;
+            if ((temple.x - px) * (temple.x - px) + (temple.z - pz) * (temple.z - pz) < 100) return false;
             if ((hut.x - px) * (hut.x - px) + (hut.z - pz) * (hut.z - pz) < 49) return false;
             if ((tiki.x - px) * (tiki.x - px) + (tiki.z - pz) * (tiki.z - pz) < 42) return false;
             for (const WNode& n : w.nodes) if ((n.x - px) * (n.x - px) + (n.z - pz) * (n.z - pz) < 6.5f * 6.5f) return false;
@@ -103,7 +105,7 @@ static void genPalms(World& w) {
 // ---- the world as it ships: the sea with the two levels there are, then the islands, filled with placeholder nodes
 static World defaultWorld() {
     World w;
-    w.isl.push_back({ B_JUNGLE, 122, -12, 36, 11 });
+    w.isl.push_back({ B_JUNGLE, 122, -12, 48, 11 });   // goochie: bigger
     w.isl.push_back({ B_DESERT, 240, 12, 38, 23 });
     w.isl.push_back({ B_SNOW, 358, -14, 40, 37 });
     w.isl.push_back({ B_CITY, 474, 8, 38, 41 });
@@ -115,12 +117,12 @@ static World defaultWorld() {
         { "CORAL DEEP", 24, -12, LV_DEEP, false, "" },            // 1
         { "PILLAR STRAITS", 54, 4, LV_STRAITS, false, "" },       // 2
         { "KELP DRIFT", 38, -36, LV_FILE, false, "sea_kelp" },    // 3  a side branch out in the sea
-        { "PALM BEACH", 96, -2, LV_FILE, false, "jungle_1" },     // 4
-        { "VINE CANOPY", 114, -26, LV_FILE, false, "jungle_2" },  // 5
-        { "MANGO FALLS", 112, 10, LV_FILE, false, "jungle_3" },   // 6
-        { "MONKEY TEMPLE", 134, -6, LV_FILE, false, "jungle_4" }, // 7
-        { "HIDDEN GROTTO", 126, -40, LV_FILE, false, "jungle_secret" },   // 8  a dead end, for the brave
-        { "CANOPY KING", 150, -14, LV_FILE, true, "jungle_boss" },        // 9
+        { "PALM BEACH", 88, 1, LV_FILE, false, "jungle_1" },      // 4  (goochie: spread out over the bigger island)
+        { "VINE CANOPY", 112, -32, LV_FILE, false, "jungle_2" },  // 5
+        { "MANGO FALLS", 108, 18, LV_FILE, false, "jungle_3" },   // 6
+        { "MONKEY TEMPLE", 140, -4, LV_FILE, false, "jungle_4" }, // 7
+        { "HIDDEN GROTTO", 124, -52, LV_FILE, false, "jungle_secret" },   // 8  a dead end, for the brave
+        { "CANOPY KING", 160, -16, LV_FILE, true, "jungle_boss" },        // 9
         { "DUNE SHORE", 212, 18, LV_FILE, false, "desert_1" },    // 10
         { "CACTUS RUN", 230, -4, LV_FILE, false, "desert_2" },    // 11
         { "OASIS", 228, 36, LV_FILE, false, "desert_3" },         // 12
@@ -458,6 +460,31 @@ static void drawWorld(FrameDesc& F, const World& w, const MapCam& cam, float t, 
               for (int k = 0; k < 2; k++) { float fl = .7f + .3f * sinf(t * 9 + k * 2); vec3 tp = b + V((k ? 1.9f : -1.9f) * S, 0, 1.3f * S);   // two torches either side, flickering
                   P.cone(tp, .14f * S, .12f * S, 2.6f * S, 5, V(.4f, .25f, .12f)); P.cone(tp + V(0, 2.6f * S, 0), .3f * S, 0, .7f * fl * S, 5, V(1, .6f, .15f), t * 3, V(-1, 0, 0));
                   sprite(g, cam.W(tp + V(0, 3.0f * S, 0)), (1.3f + .3f * fl) * S, G_SOFT, V(1, .55f, .15f), .7f); }
+            }
+            // goochie: an old stepped temple in the jungle: four mossy stone tiers, a stair up the front (facing you), a shrine
+            // on top with a dark doorway and a carved roof, torches burning either side of the door, and vines down its sides
+            { vec3 b = islSpot(I, TEMPLE_DEG, TEMPLE_U) + V(0, -.6f, 0); keep.push_back(V(b.x, b.z, 10)); const float S = 1.25f;
+              auto box = [&](vec3 c, vec3 h, vec3 col) { vec3 p[8]; for (int i = 0; i < 8; i++) p[i] = c + V(i & 1 ? h.x : -h.x, i & 2 ? h.y : -h.y, i & 4 ? h.z : -h.z);
+                  P.quad4(p[0], p[1], p[3], p[2], col, V(0, 0, -1)); P.quad4(p[4], p[5], p[7], p[6], col, V(0, 0, 1)); P.quad4(p[2], p[3], p[7], p[6], col, V(0, 1, 0)); P.quad4(p[0], p[2], p[6], p[4], col, V(-1, 0, 0)); P.quad4(p[1], p[3], p[7], p[5], col, V(1, 0, 0)); };
+              static const vec3 ST[2] = { { .62f, .60f, .52f }, { .54f, .54f, .46f } }; const vec3 MOSS = V(.30f, .50f, .24f);
+              const int NT = 4; float y = 0;
+              for (int k = 0; k < NT; k++) { float hw = (4.6f - k * 1.0f) * S, th = 1.25f * S;
+                  box(b + V(0, y + th * .5f, 0), V(hw, th * .5f, hw), ST[k & 1]);
+                  box(b + V(0, y + th + .02f, 0), V(hw - .05f, .06f, hw - .05f), mix(ST[k & 1], MOSS, .55f));   // moss on each ledge
+                  y += th; }
+              float sw = 1.1f * S;   // the stair: blocks stepping up the front face
+              for (int k = 0; k < NT * 3; k++) { float sy = (k + .5f) * 1.25f * S / 3, sz = (4.6f * S) - k * (1.0f * S / 3) + .25f * S;
+                  box(b + V(0, sy, sz - .3f * S), V(sw, 1.25f * S / 6, .35f * S), k & 1 ? V(.70f, .68f, .60f) : V(.64f, .62f, .55f)); }
+              vec3 top = b + V(0, y, 0);   // the shrine
+              box(top + V(0, 1.1f * S, 0), V(1.35f * S, 1.1f * S, 1.35f * S), V(.58f, .56f, .48f));
+              box(top + V(0, .85f * S, 1.37f * S), V(.45f * S, .8f * S, .04f * S), V(.06f, .05f, .04f));   // the doorway
+              box(top + V(0, 2.35f * S, 0), V(1.6f * S, .18f * S, 1.6f * S), V(.48f, .47f, .40f));
+              P.cone0(top + V(0, 2.5f * S, 0), 1.9f * S, .5f * S, 1.3f * S, 4, V(.52f, .50f, .43f), PI / 4, MOSS);   // the carved roof
+              for (int e = -1; e <= 1; e += 2) { float fl = .7f + .3f * sinf(t * 8 + e * 1.3f); vec3 tp = top + V(e * .95f * S, 0, 1.55f * S);
+                  P.cone(tp, .1f * S, .08f * S, 1.4f * S, 5, V(.4f, .25f, .12f)); P.cone(tp + V(0, 1.4f * S, 0), .22f * S, 0, .55f * fl * S, 5, V(1, .6f, .15f), t * 3, V(-1, 0, 0));
+                  sprite(g, cam.W(tp + V(0, 1.75f * S, 0)), (1.0f + .25f * fl) * S, G_SOFT, V(1, .55f, .15f), .7f); }
+              for (int v = 0; v < 6; v++) { float vx = (v < 3 ? -1.0f : 1.0f) * (4.6f * S + .03f), vz = ((v % 3) - 1) * 2.2f * S, vt = (3.2f + (v % 2) * 1.2f) * S;   // vines hanging down the sides
+                  box(b + V(vx, y - vt * .5f, vz), V(.06f * S, vt * .5f, .16f * S), V(.20f, .42f, .16f)); }
             }
         } else if (I.biome == B_DESERT) {
             vec3 big = spot(-62, .55f), small = spot(-40, .82f); keep.push_back(V(big.x, big.z, 11)); keep.push_back(V(small.x, small.z, 6));
