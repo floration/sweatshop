@@ -11,6 +11,16 @@ if not exist assets mkdir assets
 if not exist assets\determination.ttf if exist ..\mindfuck-sp\assets\determination.ttf copy /y ..\mindfuck-sp\assets\determination.ttf assets\determination.ttf >nul
 if exist assets\determination.ttf if not exist src\font_determination.inc powershell -NoProfile -Command "$b=[IO.File]::ReadAllBytes('assets\determination.ttf'); $s=New-Object Text.StringBuilder; for($i=0;$i -lt $b.Length;$i++){ [void]$s.Append($b[$i]).Append(','); if($i %% 32 -eq 31){ [void]$s.Append([char]10) } }; [IO.File]::WriteAllText('src\font_determination.inc', $s.ToString())"
 if not exist src\font_determination.inc echo 0, > src\font_determination.inc
+rem The character came as a split zip (uploads\Idle.zip.001-003) holding a Mixamo FBX. It is unpacked into obj\idle
+rem (not committed); tools\export_model.py, run in Blender, turned it into the committed assets\heraklios.mdl/.jpg:
+rem   blender -b -P tools\export_model.py -- obj\idle\Idle.fbx assets\heraklios 1024 single
+if not exist obj mkdir obj
+if exist assets\idle rmdir /s /q assets\idle
+if exist uploads\Idle.zip.003 if not exist obj\idle\ (
+  copy /b uploads\Idle.zip.001+uploads\Idle.zip.002+uploads\Idle.zip.003 obj\idle.zip >nul
+  powershell -NoProfile -Command "Expand-Archive -Force 'obj\idle.zip' 'obj\idle'"
+)
+if not exist assets\heraklios.mdl (echo BUILD FAILED: assets\heraklios.mdl missing & exit /b 1)
 set "GLSLC="
 if defined VULKAN_SDK if exist "%VULKAN_SDK%\Bin\glslc.exe" set "GLSLC=%VULKAN_SDK%\Bin\glslc.exe"
 if not defined GLSLC for /d %%d in ("C:\VulkanSDK\*") do if exist "%%d\Bin\glslc.exe" set "GLSLC=%%d\Bin\glslc.exe"
@@ -37,13 +47,18 @@ where cl >nul 2>nul || goto gcc
 :msvc
 echo Building with Visual C++
 if not exist obj mkdir obj
-cl /nologo /std:c++17 /O2 /MT /EHsc /W3 /wd4244 /wd4305 /wd4267 /wd4996 /D_CRT_SECURE_NO_WARNINGS /Ivkheaders /Foobj\ /Feduel.exe src\main.cpp /link /SUBSYSTEM:WINDOWS user32.lib gdi32.lib winmm.lib ws2_32.lib
+rc /nologo /fo obj\duel.res src\duel.rc || goto rcfail
+cl /nologo /std:c++17 /O2 /MT /EHsc /W3 /wd4244 /wd4305 /wd4267 /wd4996 /D_CRT_SECURE_NO_WARNINGS /Ivkheaders /Foobj\ /Feduel.exe src\main.cpp obj\duel.res /link /SUBSYSTEM:WINDOWS user32.lib gdi32.lib winmm.lib ws2_32.lib ole32.lib windowscodecs.lib
 goto done
 :gcc
 where g++ >nul 2>nul || goto none
 echo Building with g++
-g++ -std=c++17 -O2 -static -mwindows -Ivkheaders -o duel.exe src/main.cpp -lws2_32 -lwinmm -lgdi32 -luser32
+windres src/duel.rc -O coff -o obj/duel_res.o || goto rcfail
+g++ -std=c++17 -O2 -static -mwindows -Ivkheaders -o duel.exe src/main.cpp obj/duel_res.o -lws2_32 -lwinmm -lgdi32 -luser32 -lole32 -lwindowscodecs
 goto done
+:rcfail
+echo BUILD FAILED: could not compile the resources
+exit /b 1
 :shaderfail
 echo BUILD FAILED: shader did not compile
 exit /b 1

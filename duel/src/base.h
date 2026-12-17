@@ -64,6 +64,7 @@ static M4 viewProj(V3 eye, V3 f, V3 r, V3 u, float fovX, float aspect, float zn,
 // ---- vertex lists -------------------------------------------------------------------------------------------------
 struct Vtx { float p[3]; float n[3]; float c[4]; float uv[2]; };
 static std::vector<Vtx> gW, gFx, gVm, gVmFx, gUi;  // world, glow, view model, view model glow, 2D
+static std::vector<Vtx> gSk;                         // textured characters (uv into the model texture)
 static V3 gCamPos, gCamR, gCamU, gCamF;
 
 enum { MAT_PLAIN = 0, MAT_TILE = 1, MAT_EMIT = 2, MAT_SKIN = 3 };

@@ -50,6 +50,13 @@ ONLINE
   the host must forward UDP 27960. Each side moves its own player, the shooter judges hits, and the hit is
   sent to the victim. Settings are saved to duel.cfg next to the exe.
 
+PLAYER MODEL
+  The players are a Mixamo character (uploads\Idle.zip.001-003, an FBX with a 181-frame idle). In Blender,
+  tools\export_model.py turns it into assets\heraklios.mdl (vertices in game units, 4 bone weights each, a 3x4
+  skin matrix per bone per frame, the right hand's path for the gun) and assets\heraklios.jpg (the diffuse map).
+  Both go into the exe as resources; the game decodes the JPEG with Windows' WIC, builds mipmaps, and skins the
+  mesh on the CPU each frame. A rim glow in each player's colour (green you, red them) keeps them readable.
+
 BUILD
   build.bat finds Visual Studio (or its Build Tools) with vswhere, falling back to g++, and builds duel.exe,
   then copies it to duel_prebuilt.exe. If the Vulkan SDK's glslc is installed the shaders in shaders\ are

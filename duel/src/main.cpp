@@ -4,6 +4,7 @@
 #include "base.h"
 #include "font.h"
 #include "vk.h"
+#include "model.h"
 #include "audio.h"
 #include "world.h"
 #include "game.h"
@@ -472,6 +473,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR, int) {
   RAWINPUTDEVICE rid = {0x01, 0x02, 0, gHwnd};
   RegisterRawInputDevices(&rid, 1, sizeof rid);
   rendererInit(hi, gHwnd);
+  modelInit();
   if (gFullscreen) setFullscreen(true);
   audioInit();
   for (auto& h : g_hum) h.gain = 1;
@@ -568,7 +570,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR, int) {
     g_lisPos = eye; g_lisRight = r;
 
     // ---- build the frame
-    gW.clear(); gFx.clear(); gVm.clear(); gVmFx.clear(); gUi.clear();
+    gW.clear(); gFx.clear(); gVm.clear(); gVmFx.clear(); gUi.clear(); gSk.clear();
     drawArena();
     drawItems(gTime);
     for (auto& pad : gPads) {

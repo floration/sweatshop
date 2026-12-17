@@ -16,6 +16,9 @@ static const uint32_t spv_world_frag[] =
 static const uint32_t spv_fx_frag[] =
 #include "spv/fx.frag.inc"
 ;
+static const uint32_t spv_skin_frag[] =
+#include "spv/skin.frag.inc"
+;
 static const uint32_t spv_ui_vert[] =
 #include "spv/ui.vert.inc"
 ;
@@ -64,11 +67,12 @@ struct Renderer {
   VkFormat fmt;
   VkPresentModeKHR presentMode = VK_PRESENT_MODE_FIFO_KHR;
   VkPipelineLayout pl;
-  VkPipeline world, fx, ui;
+  VkPipeline world, fx, ui, skin;
   VkDescriptorSetLayout dsl;
   VkDescriptorPool dpool;
-  VkDescriptorSet fontSet;
-  VkSampler nearest;
+  VkDescriptorSet fontSet, skinSet = 0;
+  VkSampler nearest, linear;
+  VkImage skinTex = 0; VkDeviceMemory skinMem; VkImageView skinView;
   VkCommandPool pool;
   VkSwapchainKHR sc = 0;
   VkExtent2D ext = {0, 0};
@@ -303,9 +307,12 @@ static void rendererInit(HINSTANCE hi, HWND hwnd) {
   VkDescriptorSetLayoutCreateInfo dli = {VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO};
   dli.bindingCount = 1; dli.pBindings = &lb;
   VKC(vkCreateDescriptorSetLayout(R.dev, &dli, 0, &R.dsl));
-  VkDescriptorPoolSize ps = {VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1};
+  smi.magFilter = smi.minFilter = VK_FILTER_LINEAR; smi.mipmapMode = VK_SAMPLER_MIPMAP_MODE_LINEAR; smi.maxLod = 16;
+  smi.anisotropyEnable = VK_FALSE;
+  VKC(vkCreateSampler(R.dev, &smi, 0, &R.linear));
+  VkDescriptorPoolSize ps = {VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 2};
   VkDescriptorPoolCreateInfo dpi = {VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO};
-  dpi.maxSets = 1; dpi.poolSizeCount = 1; dpi.pPoolSizes = &ps;
+  dpi.maxSets = 2; dpi.poolSizeCount = 1; dpi.pPoolSizes = &ps;
   VKC(vkCreateDescriptorPool(R.dev, &dpi, 0, &R.dpool));
   VkDescriptorSetAllocateInfo dai = {VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO};
   dai.descriptorPool = R.dpool; dai.descriptorSetCount = 1; dai.pSetLayouts = &R.dsl;
@@ -318,10 +325,13 @@ static void rendererInit(HINSTANCE hi, HWND hwnd) {
   VKC(vkCreatePipelineLayout(R.dev, &pli, 0, &R.pl));
   VkShaderModule wv = shaderModule(spv_world_vert, sizeof spv_world_vert), wf = shaderModule(spv_world_frag, sizeof spv_world_frag);
   VkShaderModule ff = shaderModule(spv_fx_frag, sizeof spv_fx_frag);
+  VkShaderModule sf = shaderModule(spv_skin_frag, sizeof spv_skin_frag);
   VkShaderModule uv = shaderModule(spv_ui_vert, sizeof spv_ui_vert), uf = shaderModule(spv_ui_frag, sizeof spv_ui_frag);
   R.world = makePipeline(wv, wf, true, true, 0);
   R.fx = makePipeline(wv, ff, true, false, 1);
   R.ui = makePipeline(uv, uf, false, false, 2);
+  R.skin = makePipeline(wv, sf, true, true, 0);
+  vkDestroyShaderModule(R.dev, sf, 0);
   vkDestroyShaderModule(R.dev, wv, 0); vkDestroyShaderModule(R.dev, wf, 0); vkDestroyShaderModule(R.dev, ff, 0);
   vkDestroyShaderModule(R.dev, uv, 0); vkDestroyShaderModule(R.dev, uf, 0);
 
@@ -370,6 +380,67 @@ static void rendererInit(HINSTANCE hi, HWND hwnd) {
   createSwapchain();
 }
 
+// the character texture, RGBA8 with its whole mip chain (level 0 first)
+static void rendererSkinTexture(uint32_t w, uint32_t h, const std::vector<std::vector<uint8_t>>& levels) {
+  uint32_t nl = (uint32_t)levels.size();
+  VkImageCreateInfo ic = {VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO};
+  ic.imageType = VK_IMAGE_TYPE_2D; ic.format = VK_FORMAT_R8G8B8A8_UNORM; ic.extent = {w, h, 1}; ic.mipLevels = nl;
+  ic.arrayLayers = 1; ic.samples = VK_SAMPLE_COUNT_1_BIT; ic.tiling = VK_IMAGE_TILING_OPTIMAL;
+  ic.usage = VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
+  VKC(vkCreateImage(R.dev, &ic, 0, &R.skinTex));
+  VkMemoryRequirements mr; vkGetImageMemoryRequirements(R.dev, R.skinTex, &mr);
+  VkMemoryAllocateInfo ai = {VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO};
+  ai.allocationSize = mr.size; ai.memoryTypeIndex = memType(mr.memoryTypeBits, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
+  VKC(vkAllocateMemory(R.dev, &ai, 0, &R.skinMem));
+  VKC(vkBindImageMemory(R.dev, R.skinTex, R.skinMem, 0));
+  VkImageViewCreateInfo vi = {VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO};
+  vi.image = R.skinTex; vi.viewType = VK_IMAGE_VIEW_TYPE_2D; vi.format = VK_FORMAT_R8G8B8A8_UNORM;
+  vi.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, nl, 0, 1};
+  VKC(vkCreateImageView(R.dev, &vi, 0, &R.skinView));
+  size_t total = 0;
+  for (auto& l : levels) total += l.size();
+  VkBuffer sb; VkDeviceMemory sm; void* smap;
+  makeBuffer(total, VK_BUFFER_USAGE_TRANSFER_SRC_BIT, sb, sm, &smap);
+  std::vector<VkBufferImageCopy> regions(nl);
+  size_t off = 0;
+  for (uint32_t i = 0; i < nl; i++) {
+    memcpy((uint8_t*)smap + off, levels[i].data(), levels[i].size());
+    VkBufferImageCopy& bc = regions[i];
+    bc = {};
+    bc.bufferOffset = off;
+    bc.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, i, 0, 1};
+    bc.imageExtent = {w >> i ? w >> i : 1, h >> i ? h >> i : 1, 1};
+    off += levels[i].size();
+  }
+  VkCommandBuffer cb = R.fr[0].cb;
+  VkCommandBufferBeginInfo bi = {VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};
+  bi.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
+  vkBeginCommandBuffer(cb, &bi);
+  VkImageMemoryBarrier b = {VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER};
+  b.oldLayout = VK_IMAGE_LAYOUT_UNDEFINED; b.newLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+  b.srcAccessMask = 0; b.dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+  b.srcQueueFamilyIndex = b.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED; b.image = R.skinTex;
+  b.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, nl, 0, 1};
+  vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, 0, 0, 0, 1, &b);
+  vkCmdCopyBufferToImage(cb, sb, R.skinTex, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, nl, regions.data());
+  b.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL; b.newLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+  b.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT; b.dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
+  vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, 0, 0, 0, 0, 0, 1, &b);
+  vkEndCommandBuffer(cb);
+  VkSubmitInfo si = {VK_STRUCTURE_TYPE_SUBMIT_INFO};
+  si.commandBufferCount = 1; si.pCommandBuffers = &cb;
+  VKC(vkQueueSubmit(R.q, 1, &si, 0));
+  vkQueueWaitIdle(R.q);
+  VkDescriptorSetAllocateInfo dai = {VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO};
+  dai.descriptorPool = R.dpool; dai.descriptorSetCount = 1; dai.pSetLayouts = &R.dsl;
+  VKC(vkAllocateDescriptorSets(R.dev, &dai, &R.skinSet));
+  VkDescriptorImageInfo ii = {R.linear, R.skinView, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
+  VkWriteDescriptorSet wd = {VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
+  wd.dstSet = R.skinSet; wd.dstBinding = 0; wd.descriptorCount = 1;
+  wd.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER; wd.pImageInfo = &ii;
+  vkUpdateDescriptorSets(R.dev, 1, &wd, 0, 0);
+}
+
 // world = camera push constants for the scene, vm = the same for the view model (narrower fov)
 static void renderFrame(const PushC& world, const PushC& vm) {
   if (R.dirty || !R.sc) { if (!createSwapchain()) return; }
@@ -381,9 +452,9 @@ static void renderFrame(const PushC& world, const PushC& vm) {
   if (r != VK_SUCCESS && r != VK_SUBOPTIMAL_KHR) return;
   vkResetFences(R.dev, 1, &f.fence);
 
-  std::vector<Vtx>* lists[5] = {&gW, &gFx, &gVm, &gVmFx, &gUi};
-  uint32_t first[5], count[5], at = 0;
-  for (int i = 0; i < 5; i++) {
+  std::vector<Vtx>* lists[6] = {&gW, &gFx, &gVm, &gVmFx, &gUi, &gSk};
+  uint32_t first[6], count[6], at = 0;
+  for (int i = 0; i < 6; i++) {
     uint32_t n = (uint32_t)lists[i]->size();
     if (at + n > MAXV) n = (MAXV - at) / 3 * 3;
     first[i] = at; count[i] = n;
@@ -425,6 +496,12 @@ static void renderFrame(const PushC& world, const PushC& vm) {
   vkCmdPushConstants(cb, R.pl, PS, 0, sizeof(PushC), &world);
   vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, R.world);
   if (count[0]) vkCmdDraw(cb, count[0], 1, first[0], 0);
+  if (count[5] && R.skinSet) {
+    vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, R.skin);
+    vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, R.pl, 0, 1, &R.skinSet, 0, 0);
+    vkCmdDraw(cb, count[5], 1, first[5], 0);
+    vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, R.pl, 0, 1, &R.fontSet, 0, 0);
+  }
   vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, R.fx);
   if (count[1]) vkCmdDraw(cb, count[1], 1, first[1], 0);
   if (count[2] || count[3]) {

@@ -803,6 +803,16 @@ static void fxTick(float dt) {
 
 // ---- drawing ------------------------------------------------------------------------------------------------------
 static void drawPlayerModel(const Player& p, V3 pos0, float t) {
+  if (gModel.ok) {
+    V3 hand = drawModel(pos0 + V3{0, 0, PMIN.z}, p.yaw, t + (&p == &P[1] ? 0.7f : 0.0f), p.col, 0.9f, p.ducked ? 0.72f : 1.0f);
+    V3 af = angForward(p.yaw, p.pitch), r = angRight(p.yaw), up = cross(r, af);
+    const float* wc = WD[p.weapon].col;
+    float gc[4] = {0.25f, 0.25f, 0.28f, 1}, gl[4] = {wc[0], wc[1], wc[2], 1};
+    V3 gp = hand + af * 9;
+    oboxM(gW, gp, af, r, up, 11, 2.2f, 2.6f, gc, MAT_PLAIN);
+    oboxM(gW, gp + af * 6, af, r, up, 2.5f, 2.8f, 2.8f, gl, MAT_EMIT);
+    return;
+  }
   V3 pos = pos0 - V3{0, 0, p.ducked ? 14.0f : 0.0f};
   float yaw = p.yaw;
   V3 f = {cosf(yaw), sinf(yaw), 0}, r = angRight(yaw), u = {0, 0, 1};
