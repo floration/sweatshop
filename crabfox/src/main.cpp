@@ -295,7 +295,7 @@ static void trophy3D(Ui& u, float cx, float cy, float r, int m, float a, float t
     const bool gm = m == 3 && sizeof MATCAP_GOLD >= 256 * 256 * 3;
     auto cap = [&](float nx, float ny) -> vec3 { int ix = clampi((int)((nx * .48f + .5f) * 256), 0, 255), iy = clampi((int)((ny * .48f + .5f) * 256), 0, 255);
         const u8* p = MATCAP_GOLD + ((size_t)iy * 256 + ix) * 3; return V(p[0] / 255.0f, p[1] / 255.0f, p[2] / 255.0f); };
-    const float PITCH = .52f, ROLL = -.52f;   // ~30 degrees each; rolled so it leans right, toward the medal name
+    const float PITCH = .52f, ROLL = .52f;   // ~30 degrees each
     const float cP = cosf(PITCH), sP = sinf(PITCH), cR = cosf(ROLL), sR = sinf(ROLL), cS = cosf(spin), sS = sinf(spin);
     // object space: y up the axis, in units of r. view space: x right, y up, z toward you. view = Rz(roll) Rx(pitch) Ry(spin) obj
     auto toObj = [&](vec3 v) { vec3 q = V(v.x * cR + v.y * sR, -v.x * sR + v.y * cR, v.z);   // Rz(-roll)
@@ -345,7 +345,7 @@ static void loadCard(Ui& u) {
     char b[64]; snprintf(b, sizeof b, "%s CLEAR", LEVEL_NAME[G.resLevel]);
     // goochie: no "<next> READY" / "LOADING" line: that row holds the trophy and its name now; the bonus is a row of the list
     const float s = c / 11, P = floorf(16 * s);   // every gap grows with the text size (laid out for 11 px)
-    float medH = floorf(tmax(2 * c + 8 * s, 48 * s)), mX = floorf(30 * s), tX = floorf(64 * s);   // goochie: a bigger trophy
+    float medH = floorf(tmax(2 * c + 8 * s, 48 * s)), mX = floorf(40 * s), tX = floorf(62 * s);   // goochie: trophy snug up to its name   // goochie: a bigger trophy
     float bw = tmin(W - 20, tmax(tmax(330 * s, Ui::width(b, 2) + 40 * s), Ui::width("PLATINUM", 2) + Ui::width("CLICK TO GO ON") + tX + 2 * P)), bh = 2 * c + lh * (G.resLevel == 0 ? 4 : 3) + medH + floorf(72 * s);
     float x = floorf((W - bw) * .5f), y = floorf(H * .5f - bh * .45f);
     // goochie: no drop shadow here; a thin white 90s zigzag runs round the box instead, slowly crawling
