@@ -25,32 +25,32 @@ static bool gThird = false;  // F1 debug menu: third person orbit camera
 struct GradeKnob { const char* key; const char* label; int mn, mx, step, def, v; };
 static GradeKnob gGrade[] = {
   {"g_expo", "EXPOSURE", -100, 100, 5, 0, 0},           // +-2 stops
-  {"g_contrast", "CONTRAST", 0, 200, 5, 120, 120},      // percent
+  {"g_contrast", "CONTRAST", 0, 200, 5, 125, 125},      // percent
   {"g_sat", "SATURATION", 0, 200, 5, 100, 100},         // percent
-  {"g_temp", "TEMPERATURE", -100, 100, 5, 50, 50},      // cool .. warm
+  {"g_temp", "TEMPERATURE", -100, 100, 5, 0, 0},        // cool .. warm
   {"g_tint", "TINT", -100, 100, 5, 0, 0},               // green .. magenta
-  {"g_lift", "SHADOWS", -100, 100, 5, 30, 30},          // lift
-  {"g_gamma", "MIDTONES", -100, 100, 5, 10, 10},        // gamma
-  {"g_gain", "HIGHLIGHTS", -100, 100, 5, -50, -50},     // gain
-  {"g_shue", "SHADOW HUE", 0, 350, 10, 20, 20},         // split-tone colours (degrees)
-  {"g_hhue", "HIGHLIGHT HUE", 0, 350, 10, 40, 40},
-  {"g_split", "SPLIT TONE", 0, 100, 5, 40, 40},
+  {"g_lift", "SHADOWS", -100, 100, 5, 0, 0},            // lift
+  {"g_gamma", "MIDTONES", -100, 100, 5, 0, 0},          // gamma
+  {"g_gain", "HIGHLIGHTS", -100, 100, 5, 0, 0},         // gain
+  {"g_shue", "SHADOW HUE", 0, 350, 10, 0, 0},           // split-tone colours (degrees)
+  {"g_hhue", "HIGHLIGHT HUE", 0, 350, 10, 0, 0},
+  {"g_split", "SPLIT TONE", 0, 100, 5, 0, 0},
   {"g_vig", "VIGNETTE", 0, 100, 5, 0, 0},
   // STYLIZE (after the grade): all off by default
-  {"g_poster", "POSTERIZE", 0, 32, 1, 0, 0},            // brightness bands, hue kept (0 off, 2+ = bands)
+  {"g_poster", "POSTERIZE", 0, 32, 1, 4, 4},            // brightness bands, hue kept (0 off, 2+ = bands)
   {"g_quant", "QUANTIZE BITS", 0, 6, 1, 0, 0},          // bits per channel (0 off; 1 = 8 colours, 2 = 64 ...)
-  {"g_dither", "DITHER", 0, 100, 5, 0, 0},              // ordered 8x8 Bayer dither into the steps above
-  {"g_dtype", "DITHER TYPE", 0, 10, 1, 0, 0},           // pattern (named in the menu, see DITHER_NAMES)
+  {"g_dither", "DITHER", 0, 100, 5, 35, 35},            // ordered dither into the steps above
+  {"g_dtype", "DITHER TYPE", 0, 10, 1, 2, 2},           // pattern (named in the menu, see DITHER_NAMES): Bayer 2x2
   {"g_dpix", "DITHER PIXEL", 1, 8, 1, 1, 1},            // dither block size in screen pixels
   {"g_half", "HALFTONE", 0, 100, 5, 0, 0},              // RGB dot screens at 15/75/45 degrees, mixed in
-  {"g_hsize", "HALFTONE DOT", 2, 32, 1, 6, 6},          // dot cell size in pixels
+  {"g_hsize", "HALFTONE DOT", 2, 32, 1, 2, 2},          // dot cell size in pixels
   // WORLD OUTLINES (from the world's depth buffer; off by default)
-  {"g_outline", "OUTLINES", 0, 100, 5, 0, 0},           // strength of the black lines
+  {"g_outline", "OUTLINES", 0, 100, 5, 40, 40},         // strength of the black lines
   {"g_owidth", "OUTLINE WIDTH", 1, 6, 1, 1, 1},         // pixels
-  {"g_osens", "OUTLINE DETAIL", 0, 100, 5, 50, 50},     // higher catches shallower creases and smaller steps
-  {"g_odist", "OUTLINE DISTANCE", 5, 80, 5, 40, 40},    // fades out by this many hundred units
+  {"g_osens", "OUTLINE DETAIL", 0, 100, 5, 55, 55},     // higher catches shallower creases and smaller steps
+  {"g_odist", "OUTLINE DISTANCE", 5, 80, 5, 80, 80},    // fades out by this many hundred units
   {"w_flat", "FLAT COLOURS", 0, 1, 1, 1, 1},             // map drawn in the flat FLOOR / WALLS / CEILING colours
-  {"w_ao2", "AMBIENT OCCLUSION", 0, 100, 5, 100, 100},  // how much the baked soft AO lightmap darkens corners
+  {"w_ao2", "AMBIENT OCCLUSION", 0, 100, 5, 25, 25},    // how much the baked soft AO lightmap darkens corners
 };
 static const char* DITHER_NAMES[] = {"BAYER 8X8", "BAYER 4X4", "BAYER 2X2", "CLUSTER DOT", "LINES", "DIAGONAL",
                                      "CROSSHATCH", "IGN NOISE", "R2 BLUE NOISE", "WHITE NOISE", "ANIMATED NOISE"};
@@ -73,9 +73,9 @@ static GradeKnob gColK[] = {
   {"c_near_h", "HUE", 0, 350, 10, 0, 0},     {"c_near_s", "SATURATION", 0, 100, 5, 0, 0}, {"c_near_v", "BRIGHTNESS", 0, 100, 5, 0, 0},
   {"c_far_h", "HUE", 0, 350, 10, 0, 0},      {"c_far_s", "SATURATION", 0, 100, 5, 0, 0},  {"c_far_v", "BRIGHTNESS", 0, 100, 5, 100, 100},
   // the map's flat colours (FLAT COLOURS on): floors, walls (and slopes), ceilings
-  {"c_floor_h", "HUE", 0, 350, 10, 20, 20},  {"c_floor_s", "SATURATION", 0, 100, 5, 30, 30}, {"c_floor_v", "BRIGHTNESS", 0, 100, 5, 55, 55},
-  {"c_wall_h", "HUE", 0, 350, 10, 200, 200}, {"c_wall_s", "SATURATION", 0, 100, 5, 10, 10},  {"c_wall_v", "BRIGHTNESS", 0, 100, 5, 80, 80},
-  {"c_ceil_h", "HUE", 0, 350, 10, 230, 230}, {"c_ceil_s", "SATURATION", 0, 100, 5, 25, 25},  {"c_ceil_v", "BRIGHTNESS", 0, 100, 5, 40, 40},
+  {"c_floor_h", "HUE", 0, 350, 10, 20, 20},  {"c_floor_s", "SATURATION", 0, 100, 5, 0, 0}, {"c_floor_v", "BRIGHTNESS", 0, 100, 5, 25, 25},
+  {"c_wall_h", "HUE", 0, 350, 10, 200, 200}, {"c_wall_s", "SATURATION", 0, 100, 5, 5, 5},  {"c_wall_v", "BRIGHTNESS", 0, 100, 5, 65, 65},
+  {"c_ceil_h", "HUE", 0, 350, 10, 230, 230}, {"c_ceil_s", "SATURATION", 0, 100, 5, 0, 0},  {"c_ceil_v", "BRIGHTNESS", 0, 100, 5, 30, 30},
 };
 static const int NCOLK = (int)(sizeof gColK / sizeof gColK[0]);
 enum { COL_DFOG, COL_VFOG, COL_NEAR, COL_FAR, COL_FLOOR, COL_WALL, COL_CEIL };
@@ -831,7 +831,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
   WSADATA wsa; WSAStartup(MAKEWORD(2, 2), &wsa);
   loadCfg();
   g_master = gVol / 100.0f;
-  if (gShot) { g_master = 0; gSilent = true; gFullscreen = false; gBotMode = 1; gMatcap = true; gDbgHitbox = false; gThird = true; gWorldDepth = true; gDistFog = 0; gVolFog = 35; for (auto& gk : gGrade) gk.v = gk.def; for (auto& gk : gColK) gk.v = gk.def; for (auto& gk : gCharK) gk.v = gk.def; }
+  if (gShot) { g_master = 0; gSilent = true; gFullscreen = false; gBotMode = 1; gMatcap = true; gDbgHitbox = false; gThird = true; gWorldDepth = false; gDistFog = 0; gVolFog = 0; for (auto& gk : gGrade) gk.v = gk.def; for (auto& gk : gColK) gk.v = gk.def; for (auto& gk : gCharK) gk.v = gk.def; }
   fontInit();
   WNDCLASSA wc = {};
   wc.style = CS_OWNDC; wc.lpfnWndProc = wndProc; wc.hInstance = hi; wc.hCursor = LoadCursor(0, IDC_ARROW);

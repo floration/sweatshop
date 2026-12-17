@@ -5,7 +5,7 @@
 
 static bool gWorldDepth = false;   // F1 debug menu: draw the map as its z-buffer (depth as grey); off so the concrete shows
 static int gDistFog = 0;           // F1 debug menu: distance fog thickness, 0-100 (goochie's default: off)
-static int gVolFog = 35;           // F1 debug menu: volumetric fog amount, 0-100
+static int gVolFog = 0;            // F1 debug menu: volumetric fog amount, 0-100 (goochie's default: off)
 // flat colours (F1 WORLD): every vertex of the map mesh remembers its surface class (0 floor, 1 wall,
 // 2 ceiling, 255 additive), so the mesh can be recoloured live. The only shading is the ambient occlusion lightmap
 // (see mapBuildMesh); no light is baked.

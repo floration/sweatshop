@@ -432,7 +432,7 @@ static void text1(float x, float y, float sc, const char* s, float r, float g, f
     px += fs.g[ch - 32].adv;
   }
 }
-static int gTextShadow = 2;  // F1 debug TEXT SHADOW: shadow length down-right, in pixels x the UI scale
+static int gTextShadow = 1;  // F1 debug TEXT SHADOW: shadow length down-right, in pixels x the UI scale
 static float gTextGlow = 0.0f;  // glow strength (0 = none; goochie had it removed)
 // text, back to front: a soft glow, a hard shadow down and to the right, then the text itself.
 // align 0 left, 1 centre, 2 right

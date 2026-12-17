@@ -96,19 +96,21 @@ CONTROLS
                                players bumping into each other still use the 30x30x56 box
                     MATCAP   - matcap shading on players (off = the plain texture with a rim glow)
                     WORLD DEPTH - the map is drawn as its z-buffer: view depth as high-contrast grey, black
-                               close up rising to white far away (on by default; off = the map's textures
+                               close up rising to white far away (off by default; off = the map's textures
                                and lightmaps). Players, items and glows fade into the same ramp at their
                                distance, so it works as fog on them too.
                     DISTANCE FOG - thickness of the distance fog, 0-100 (default 0, off)
-                    VOLUME FOG - amount of drifting volumetric haze, 0-100 (default 35); rocket and rail
+                    VOLUME FOG - amount of drifting volumetric haze, 0-100 (default 0); rocket and rail
                                flashes light it up. Sliders: Left/Right, mouse wheel, or click left/right half.
                     COLOUR GRADING (a post pass on the 3D frame; the HUD is never graded):
                       EXPOSURE (+-2 stops), CONTRAST and SATURATION (percent), TEMPERATURE (cool/warm),
                       TINT (green/magenta), SHADOWS / MIDTONES / HIGHLIGHTS (lift / gamma / gain),
                       SHADOW HUE + HIGHLIGHT HUE + SPLIT TONE (split toning), VIGNETTE,
-                      Defaults (goochie's look): contrast 120, temperature +50, shadows +30, midtones +10,
-                      highlights -50, shadow hue 20, highlight hue 40, split tone 40, the rest neutral.
-                    STYLIZE (after the grade, all off by default):
+                      Defaults (goochie's look): contrast 125, the rest neutral. Goochie's default look also
+                      has posterize 4, dither 35 (Bayer 2x2, 1 px), halftone dot 2, outlines 40 (width 1,
+                      detail 55, distance 80), ambient occlusion 25, text shadow 1, no fog, and grey flat
+                      colours: floor 20/0/25, walls 200/5/65, ceiling 230/0/30 (hue/sat/brightness).
+                    STYLIZE (after the grade):
                       POSTERIZE - brightness in N bands, hue kept (0/1 off).
                       QUANTIZE BITS - each colour channel snapped to 2^bits levels (1 = 8 colours, 2 = 64).
                       DITHER - dithers into those steps; on its own it dithers to 4 levels per channel.
