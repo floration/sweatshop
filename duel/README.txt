@@ -51,9 +51,16 @@ ONLINE
   sent to the victim. Settings are saved to duel.cfg next to the exe.
 
 PLAYER MODEL
-  The players are a Mixamo character (uploads\Idle.zip.001-003, an FBX with a 181-frame idle). In Blender,
-  tools\export_model.py turns it into assets\heraklios.mdl (vertices in game units, 4 bone weights each, a 3x4
-  skin matrix per bone per frame, the right hand's path for the gun) and assets\heraklios.jpg (the diffuse map).
+  The players are a Mixamo character (uploads\Idle.zip.001-003, an FBX with a 181-frame idle) plus the clips
+  in uploads\ (Run_Forward/Backward/Left/Right, Jump, Death). In Blender, tools\export_model.py turns them into
+  assets\heraklios.mdl (vertices in game units, 4 bone weights each, per clip a 3x4 skin matrix per bone per
+  frame and the right hand's path for the gun) and assets\heraklios.jpg (the diffuse map):
+    blender -b -P tools\export_model.py -- obj\idle\Idle.fbx assets\heraklios 1024 single
+      run_f=uploads\Run_Forward.fbx run_b=uploads\Run_Backward.fbx run_l=uploads\Run_Left.fbx
+      run_r=uploads\Run_Right.fbx !jump=uploads\Jump.fbx !death=uploads\Death.fbx
+  In game the clips cross-fade: idle, a 4-way run blended by which way the player is actually moving (sped up
+  or slowed with speed, all four sharing one stride phase), the jump pose while airborne, and on death the
+  corpse plays the fall and stays until respawn.
   Both go into the exe as resources; the game decodes the JPEG with Windows' WIC, builds mipmaps, and skins the
   mesh on the CPU each frame. A rim glow in each player's colour (green you, red them) keeps them readable.
 

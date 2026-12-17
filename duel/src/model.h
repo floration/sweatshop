@@ -6,18 +6,25 @@
 #include <wincodec.h>
 #undef small
 
+struct Clip {
+  char name[16];
+  uint32_t nf; float fps; bool loop;
+  std::vector<float> mats;   // nf * nb * 12
+  std::vector<float> hands;  // nf * 12: right hand pose in model space
+};
 struct Model {
   bool ok = false;
-  uint32_t nv = 0, ni = 0, nb = 0, nf = 0;
-  float fps = 30;
+  uint32_t nv = 0, ni = 0, nb = 0;
   std::vector<float> pos, nrm, uv, w;  // 3, 3, 2, 4 per vertex
   std::vector<uint8_t> bi;             // 4 per vertex
   std::vector<uint32_t> idx;
-  std::vector<float> mats;   // nf * nb * 12
-  std::vector<float> hands;  // nf * 12: right hand pose in model space
+  std::vector<Clip> clips;
   std::vector<V3> sp, sn;    // skinned scratch
 };
 static Model gModel;
+enum { AN_IDLE, AN_RUNF, AN_RUNB, AN_RUNL, AN_RUNR, AN_JUMP, AN_DEATH, AN_N };
+static const char* AN_NAME[AN_N] = {"idle", "run_f", "run_b", "run_l", "run_r", "jump", "death"};
+static int gClipOf[AN_N];  // -1 when the file lacks that clip
 
 static bool loadResource(int id, const uint8_t*& data, size_t& size) {
   HRSRC r = FindResourceA(0, MAKEINTRESOURCEA(id), MAKEINTRESOURCEA(10));
@@ -58,11 +65,13 @@ static void modelInit() {
   if (!loadResource(101, d, n) || n < 28 || memcmp(d, "DMDL", 4)) return;
   Model& m = gModel;
   uint32_t hdr[5]; memcpy(hdr, d + 4, 20);
-  m.nv = hdr[1]; m.ni = hdr[2]; m.nb = hdr[3]; m.nf = hdr[4];
-  memcpy(&m.fps, d + 24, 4);
-  size_t need = 28 + (size_t)m.nv * 52 + (size_t)m.ni * 4 + (size_t)m.nf * m.nb * 48 + (size_t)m.nf * 48;
-  if (n < need || !m.nf || !m.nb) return;
+  if (hdr[0] != 2) return;
+  m.nv = hdr[1]; m.ni = hdr[2]; m.nb = hdr[3];
+  uint32_t nclips = hdr[4];
+  size_t need = 28 + (size_t)m.nv * 52 + (size_t)m.ni * 4;
+  if (n < need || !nclips || !m.nb) return;
   const uint8_t* p = d + 28;
+  const uint8_t* end = d + n;
   m.pos.resize(m.nv * 3); m.nrm.resize(m.nv * 3); m.uv.resize(m.nv * 2); m.w.resize(m.nv * 4); m.bi.resize(m.nv * 4);
   for (uint32_t i = 0; i < m.nv; i++) {
     float f[8]; memcpy(f, p, 32); p += 32;
@@ -73,8 +82,23 @@ static void modelInit() {
   }
   m.idx.resize(m.ni); memcpy(m.idx.data(), p, m.ni * 4); p += m.ni * 4;
   for (auto& x : m.idx) if (x >= m.nv) x = 0;
-  m.mats.resize((size_t)m.nf * m.nb * 12); memcpy(m.mats.data(), p, m.mats.size() * 4); p += m.mats.size() * 4;
-  m.hands.resize((size_t)m.nf * 12); memcpy(m.hands.data(), p, m.hands.size() * 4);
+  for (uint32_t c = 0; c < nclips; c++) {
+    if (end - p < 28) return;
+    Clip cl;
+    memcpy(cl.name, p, 16); cl.name[15] = 0; p += 16;
+    uint32_t lp; memcpy(&cl.nf, p, 4); memcpy(&cl.fps, p + 4, 4); memcpy(&lp, p + 8, 4); p += 12;
+    cl.loop = lp != 0;
+    size_t bytes = (size_t)cl.nf * m.nb * 48 + (size_t)cl.nf * 48;
+    if (!cl.nf || (size_t)(end - p) < bytes) return;
+    cl.mats.resize((size_t)cl.nf * m.nb * 12); memcpy(cl.mats.data(), p, cl.mats.size() * 4); p += cl.mats.size() * 4;
+    cl.hands.resize((size_t)cl.nf * 12); memcpy(cl.hands.data(), p, cl.hands.size() * 4); p += cl.hands.size() * 4;
+    m.clips.push_back(std::move(cl));
+  }
+  for (int a = 0; a < AN_N; a++) {
+    gClipOf[a] = -1;
+    for (size_t c = 0; c < m.clips.size(); c++) if (!strcmp(m.clips[c].name, AN_NAME[a])) gClipOf[a] = (int)c;
+  }
+  if (gClipOf[AN_IDLE] < 0) gClipOf[AN_IDLE] = 0;
   m.sp.resize(m.nv); m.sn.resize(m.nv);
   // texture with a box-filtered mip chain
   uint32_t w, h; std::vector<uint8_t> px;
@@ -101,25 +125,48 @@ static void modelInit() {
   m.ok = true;
 }
 
-// the blended 3x4 matrix of bone b at animation time t (seconds, looping)
-static void boneAt(const std::vector<float>& src, uint32_t stride, uint32_t b, float t, float out[12]) {
+// A pose: per-clip time (seconds) and blend weight. Looping clips wrap (their last frame repeats the first),
+// one-shot clips hold their last frame.
+struct Pose { float t[AN_N]; float w[AN_N]; };
+
+// add weight * (clip c's bone matrices at time t) into M (nb*12) and H (hand, 12)
+static void accumClip(int c, float t, float wt, float* M, float* H) {
   const Model& m = gModel;
-  float fr = fmodf(t * m.fps, (float)(m.nf - 1));
-  if (fr < 0) fr += m.nf - 1;
-  uint32_t f0 = (uint32_t)fr, f1 = f0 + 1 < m.nf ? f0 + 1 : 0;
-  float k = fr - f0;
-  const float* a = &src[((size_t)f0 * stride + b) * 12];
-  const float* c = &src[((size_t)f1 * stride + b) * 12];
-  for (int i = 0; i < 12; i++) out[i] = a[i] + (c[i] - a[i]) * k;
+  const Clip& cl = m.clips[c];
+  float fr = t * cl.fps, k;
+  uint32_t f0, f1;
+  if (cl.nf < 2) { f0 = f1 = 0; k = 0; }
+  else if (cl.loop) {
+    float len = (float)(cl.nf - 1);
+    fr = fmodf(fr, len);
+    if (fr < 0) fr += len;
+    f0 = (uint32_t)fr; if (f0 >= cl.nf - 1) f0 = cl.nf - 2;
+    f1 = f0 + 1; k = fr - f0;
+  } else {
+    fr = fr < 0 ? 0 : (fr > cl.nf - 1 ? (float)(cl.nf - 1) : fr);
+    f0 = (uint32_t)fr; if (f0 >= cl.nf - 1) f0 = cl.nf - 2;
+    f1 = f0 + 1; k = fr - f0;
+  }
+  float wa = wt * (1 - k), wb = wt * k;
+  const float* a = &cl.mats[(size_t)f0 * m.nb * 12];
+  const float* b = &cl.mats[(size_t)f1 * m.nb * 12];
+  for (uint32_t i = 0; i < m.nb * 12; i++) M[i] += wa * a[i] + wb * b[i];
+  for (int i = 0; i < 12; i++) H[i] += wa * cl.hands[f0 * 12 + i] + wb * cl.hands[f1 * 12 + i];
 }
 
 // skin the model for one player and append it to gSk. feet = floor point under the player, yaw = facing.
 // tint/rim: rim glow colour and strength. squash scales height (crouching). Returns the right hand position.
-static V3 drawModel(V3 feet, float yaw, float t, const float* tint, float rim, float squash) {
+static V3 drawModel(V3 feet, float yaw, const Pose& ps, const float* tint, float rim, float squash) {
   Model& m = gModel;
   static std::vector<float> M;
-  M.resize(m.nb * 12);
-  for (uint32_t b = 0; b < m.nb; b++) boneAt(m.mats, m.nb, b, t, &M[b * 12]);
+  M.assign(m.nb * 12, 0.0f);
+  float H[12] = {};
+  float tw = 0;
+  for (int a = 0; a < AN_N; a++) if (gClipOf[a] >= 0 && ps.w[a] > 0.001f) tw += ps.w[a];
+  if (tw <= 0) accumClip(gClipOf[AN_IDLE], ps.t[AN_IDLE], 1, M.data(), H);
+  else
+    for (int a = 0; a < AN_N; a++)
+      if (gClipOf[a] >= 0 && ps.w[a] > 0.001f) accumClip(gClipOf[a], ps.t[a], ps.w[a] / tw, M.data(), H);
   float cy = cosf(yaw), sy = sinf(yaw);
   auto place = [&](float x, float y, float z) { return V3{feet.x + cy * x - sy * y, feet.y + sy * x + cy * y, feet.z + z * squash}; };
   for (uint32_t i = 0; i < m.nv; i++) {
@@ -150,7 +197,5 @@ static V3 drawModel(V3 feet, float yaw, float t, const float* tint, float rim, f
     memcpy(o.c, c, 16);
     o.uv[0] = m.uv[v * 2]; o.uv[1] = m.uv[v * 2 + 1];
   }
-  float H[12];
-  boneAt(m.hands, 1, 0, t, H);
   return place(H[3], H[7], H[11]);
 }

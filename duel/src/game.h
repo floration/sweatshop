@@ -804,7 +804,55 @@ static void fxTick(float dt) {
 // ---- drawing ------------------------------------------------------------------------------------------------------
 static void drawPlayerModel(const Player& p, V3 pos0, float t) {
   if (gModel.ok) {
-    V3 hand = drawModel(pos0 + V3{0, 0, PMIN.z}, p.yaw, t + (&p == &P[1] ? 0.7f : 0.0f), p.col, 0.9f, p.ducked ? 0.72f : 1.0f);
+    // pick and cross-fade clips from what the player is doing: idle / 4-way run (blended by move direction,
+    // played faster or slower with speed) / jump while airborne / death once killed (the corpse stays until respawn)
+    struct AnimSt { Pose ps; float lastT, airT, deadT, deadYaw, runRate; bool init, wasDead; V3 deadPos; };
+    static AnimSt st[2];
+    AnimSt& a = st[&p == &P[0] ? 0 : 1];
+    if (!a.init) { a = {}; a.init = true; a.lastT = t; a.ps.w[AN_IDLE] = 1; }
+    float dt = t - a.lastT;
+    if (dt < 0 || dt > 0.1f) dt = dt < 0 ? 0 : 0.1f;
+    a.lastT = t;
+    float target[AN_N] = {};
+    bool dead = !p.alive;
+    if (dead && !a.wasDead) { a.deadT = 0; a.deadPos = pos0; a.deadYaw = p.yaw; for (float& w : a.ps.w) w *= 0.5f; }
+    a.wasDead = dead;
+    V3 hv = {p.vel.x, p.vel.y, 0};
+    float hs = len(hv);
+    if (dead) {
+      a.deadT += dt;
+      a.ps.t[AN_DEATH] = a.deadT;
+      target[AN_DEATH] = 1;
+    } else if (!p.onGround) {
+      a.airT += dt;
+      a.ps.t[AN_JUMP] = minf(8.0f / 60 + a.airT, 22.0f / 60);  // skip the wind-up, hold the tuck
+      target[AN_JUMP] = 1;
+    } else {
+      a.airT = 0;
+      float run = clampf((hs - 30) / 250, 0, 1);
+      V3 fw = angForward(p.yaw, 0), rt = angRight(p.yaw);
+      float lf = hs > 1 ? dot(hv, fw) / hs : 1, lr = hs > 1 ? dot(hv, rt) / hs : 0;
+      float wf = maxf(lf, 0), wb = maxf(-lf, 0), wr = maxf(lr, 0), wl = maxf(-lr, 0), s = wf + wb + wr + wl;
+      if (s < 1e-3f) { wf = 1; s = 1; }
+      target[AN_RUNF] = run * wf / s; target[AN_RUNB] = run * wb / s;
+      target[AN_RUNR] = run * wr / s; target[AN_RUNL] = run * wl / s;
+      target[AN_IDLE] = 1 - run;
+      a.runRate = clampf(hs / 320, 0.7f, 1.8f);
+    }
+    // the run clips share one phase so the feet stay in step while the direction blend shifts
+    float rp = a.ps.t[AN_RUNF] + dt * a.runRate;
+    a.ps.t[AN_RUNF] = a.ps.t[AN_RUNB] = a.ps.t[AN_RUNL] = a.ps.t[AN_RUNR] = rp;
+    a.ps.t[AN_IDLE] += dt;
+    if (!dead && p.onGround) a.ps.t[AN_JUMP] = 0;
+    float k = minf(dt * (dead ? 14.0f : 10.0f), 1);
+    for (int i = 0; i < AN_N; i++) {
+      if (gClipOf[i] < 0) target[AN_IDLE] += target[i];  // missing clip -> idle
+      a.ps.w[i] += ((gClipOf[i] < 0 ? 0 : target[i]) - a.ps.w[i]) * k;
+    }
+    V3 at = dead ? a.deadPos : pos0;
+    float yaw = dead ? a.deadYaw : p.yaw;
+    V3 hand = drawModel(at + V3{0, 0, PMIN.z}, yaw, a.ps, p.col, dead ? 0.3f : 0.9f, !dead && p.ducked ? 0.72f : 1.0f);
+    if (dead) return;
     V3 af = angForward(p.yaw, p.pitch), r = angRight(p.yaw), up = cross(r, af);
     const float* wc = WD[p.weapon].col;
     float gc[4] = {0.25f, 0.25f, 0.28f, 1}, gl[4] = {wc[0], wc[1], wc[2], 1};

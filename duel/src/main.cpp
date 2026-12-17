@@ -583,7 +583,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR, int) {
     V3 oppPos = P[1].pos;
     if (P[1].kind == PK_BOT) oppPos = lerp3(P[1].prevPos, P[1].pos, alpha);
     else if (P[1].kind == PK_REMOTE) oppPos = P[1].netPos + P[1].netVel * minf((float)(gNow - P[1].netT), 0.1f);
-    if (P[1].kind != PK_NONE && P[1].alive) drawPlayerModel(P[1], oppPos, gTime);
+    if (P[1].kind != PK_NONE && (P[1].alive || gModel.ok)) drawPlayerModel(P[1], oppPos, gTime);  // dead: corpse
     drawProjs(alpha);
     drawFx(alpha);
     // lightning beams

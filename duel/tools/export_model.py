@@ -1,14 +1,15 @@
 # Converts a Mixamo FBX (skinned mesh + one animation) into duel's model format:
 #   <out>.mdl  header, vertices (game units, x forward, z up), triangle indices, per-frame skin matrices, right-hand poses
 #   <out>.jpg  texture atlas: each material's diffuse map side by side
-# Run: blender -b -P tools/export_model.py -- in.fbx out_basename [atlas_cell_px]
+# Run: blender -b -P tools/export_model.py -- in.fbx out_basename [atlas_cell_px] [single] [name=anim.fbx ...]
+#   a clip name starting with ! plays once instead of looping (e.g. !death=Death.fbx)
 import bpy, sys, struct, math
 from mathutils import Matrix, Vector
 import numpy as np
 
 argv = sys.argv[sys.argv.index("--") + 1:]
 src, out = argv[0], argv[1]
-CELL = int(argv[2]) if len(argv) > 2 else 1024
+CELL = next((int(a) for a in argv[2:] if a.isdigit()), 1024)
 SCALE = 32.0  # Quake units per metre: a 1.87 m model stands 60 units tall
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -68,41 +69,59 @@ for tri in me.loop_triangles:
         index.append(k)
 print("verts", len(verts), "tris", len(index) // 3)
 
-# animation
-act = arm.animation_data.action if arm.animation_data else None
-f0, f1 = (int(act.frame_range[0]), int(act.frame_range[1])) if act else (1, 1)
-A = arm.matrix_world.copy()
-Ai = A.inverted()
+# animations: the model file's own clip, then any extra Mixamo FBXs (same rig) given as name=path arguments
+A_main = arm.matrix_world.copy()
+Ai = A_main.inverted()
 bind_inv = [arm.data.bones[n].matrix_local.inverted() for n in bones]
-hand = arm.pose.bones.get("mixamorig:RightHand")
-frames, hands = [], []
-for f in range(f0, f1 + 1):
-    scene.frame_set(f)
-    fm = []
-    for i, n in enumerate(bones):
-        S = C @ A @ arm.pose.bones[n].matrix @ bind_inv[i] @ Ai @ Ci
-        fm.append(S)
-    frames.append(fm)
-    hands.append(C @ A @ hand.matrix if hand else Matrix.Identity(4))
 fps = scene.render.fps / scene.render.fps_base
-print("frames", len(frames), "fps", fps)
+
+def sample(ao):
+    act = ao.animation_data.action if ao.animation_data else None
+    f0, f1 = (int(act.frame_range[0]), int(act.frame_range[1])) if act else (1, 1)
+    A = ao.matrix_world.copy()
+    hand = ao.pose.bones.get("mixamorig:RightHand")
+    frames, hands = [], []
+    for f in range(f0, f1 + 1):
+        scene.frame_set(f)
+        frames.append([C @ A @ ao.pose.bones[n].matrix @ bind_inv[i] @ Ai @ Ci for i, n in enumerate(bones)])
+        hands.append(C @ A @ hand.matrix if hand else Matrix.Identity(4))
+    return frames, hands
+
+clips = [("idle", True) + sample(arm)]
+extra = [a for a in argv[2:] if "=" in a]
+for spec in extra:
+    name, path = spec.split("=", 1)
+    loop = not name.startswith("!")
+    name = name.lstrip("!")
+    before = set(bpy.data.objects)
+    bpy.ops.import_scene.fbx(filepath=path)
+    new = [o for o in bpy.data.objects if o not in before]
+    ao = next(o for o in new if o.type == 'ARMATURE')
+    clips.append((name, loop) + sample(ao))
+    for o in new:
+        bpy.data.objects.remove(o, do_unlink=True)
+for c in clips:
+    print("clip", c[0], "loop", c[1], "frames", len(c[2]))
 
 def m34(m):
     return [m[r][c] for r in range(3) for c in range(4)]
 
 with open(out + ".mdl", "wb") as fo:
     fo.write(b"DMDL")
-    fo.write(struct.pack("<IIIIIf", 1, len(verts), len(index), len(bones), len(frames), fps))
+    fo.write(struct.pack("<IIIIIf", 2, len(verts), len(index), len(bones), len(clips), fps))
     for p, n, uv, ws in verts:
         fo.write(struct.pack("<8f", p.x, p.y, p.z, n.x, n.y, n.z, uv[0], uv[1]))
         fo.write(struct.pack("<4B", *[b for _, b in ws]))
         fo.write(struct.pack("<4f", *[w for w, _ in ws]))
     fo.write(struct.pack("<%dI" % len(index), *index))
-    for fm in frames:
-        for S in fm:
-            fo.write(struct.pack("<12f", *m34(S)))
-    for H in hands:
-        fo.write(struct.pack("<12f", *m34(H)))
+    for name, loop, frames, hands in clips:
+        fo.write(name.encode()[:15].ljust(16, b"\0"))
+        fo.write(struct.pack("<IfI", len(frames), fps, 1 if loop else 0))
+        for fm in frames:
+            for S in fm:
+                fo.write(struct.pack("<12f", *m34(S)))
+        for H in hands:
+            fo.write(struct.pack("<12f", *m34(H)))
 
 # texture atlas from each material's base colour image
 cells = []
