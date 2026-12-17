@@ -755,8 +755,7 @@ static void mapScreen(Ui& u, const Overworld& ow, int hover) {
         u.boil = 1; u.boilFrame = (int)(g_clock * 8); u.textf(x + 14, y + 10, st == 2 && n.lv != LV_START ? GOLD : WHITE, 1, 0, "%s", n.name); u.boil = 0;
         if (st == 2 && n.lv != LV_START) u.textf(x + bw - 14, y + 10, GOLD, 1, 2, "CLEAR");
         u.pf = &g_pfNpc; u.textf(x + 14, y + 10 + lh, fade(SAND, .85f), 1, 0, "%s%s", lvKindName(n), n.boss ? "   -   BOSS" : "");
-        if (n.lv != LV_START && fmodf(g_clock, 1.0f) < .7f) u.textf(x + 14, y + 10 + lh + nlh, AQUA, 1, 0, "ENTER / CLICK  fly in");
-        else if (n.lv == LV_START) u.textf(x + 14, y + 10 + lh + nlh, fade(AQUA, .8f), 1, 0, "walk on to a level");
+        if (n.lv == LV_START)   // goochie: no "fly in" tip on level nodes (SPACE / ENTER / E / click still fly in) u.textf(x + 14, y + 10 + lh + nlh, fade(AQUA, .8f), 1, 0, "walk on to a level");
         u.pf = &g_pf;
     } else u.textf(x + bw * .5f, y + 10 + lh * .5f, fade(SAND, .7f), 1, 1, ". . .");
     u.pf = &g_pfEd; u.shadowOv = 1; u.textf(12, 12, fade(SAND, .85f), 1, 0, "WASD / ARROWS  walk      CLICK  go to a node      TAB  level editor      ESC  title"); u.shadowOv = -1; u.pf = &g_pf;
