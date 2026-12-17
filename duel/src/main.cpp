@@ -640,7 +640,8 @@ static void drawViewModel(V3 eye, V3 f, V3 r, V3 u) {
   float drop = p.switchT > 0 ? p.switchT / 0.15f * 6 : 0;
   V3 o = eye + f * (16 - p.kickT * 3) + r * (7 + bx) - u * (8 + by + drop - p.kickT * 0.8f);
   const float* wc = WD[p.weapon].col;
-  // no gun model any more (goochie had the weapon models removed); only the muzzle flash where its muzzle was
+  // no first-person gun model (goochie had it removed; players still hold theirs in the world and in third
+  // person); only the muzzle flash where its muzzle was
   V3 mz = p.weapon == 0 ? o + f * 15 + u * 0.6f : p.weapon == 1 ? o + f * 13 : o + f * 12;
   if (p.flashT > 0 && !(p.weapon == 0 && p.cdMax[0] < 0.1f)) {
     sprite(gVmFx, mz, 6 + frand() * 3, wc[0], wc[1], wc[2], 1.2f);

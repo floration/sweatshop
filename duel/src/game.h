@@ -992,8 +992,14 @@ static void drawPlayerModel(const Player& p, V3 pos0, float t) {
     float yaw = dead ? a.deadYaw : p.yaw;
     // matcap: the local player is the friendly (purple), the other one the enemy (green)
     int mc = gMatcap ? (&p == &P[0] ? 2 : 1) : 0;
-    // (no weapon model in the hand: goochie had them removed)
-    drawModel(at + V3{0, 0, PMIN.z}, yaw, a.ps, p.col, dead ? 0.3f : 0.9f, !dead && p.ducked ? 0.72f : 1.0f, mc);
+    V3 hand = drawModel(at + V3{0, 0, PMIN.z}, yaw, a.ps, p.col, dead ? 0.3f : 0.9f, !dead && p.ducked ? 0.72f : 1.0f, mc);
+    if (dead) return;
+    V3 af = angForward(p.yaw, p.pitch), r = angRight(p.yaw), up = cross(r, af);
+    const float* wc = WD[p.weapon].col;
+    float gc[4] = {0.25f, 0.25f, 0.28f, 1}, gl[4] = {wc[0], wc[1], wc[2], 1};
+    V3 gp = hand + af * 9;
+    oboxM(gW, gp, af, r, up, 11, 2.2f, 2.6f, gc, MAT_PLAIN);
+    oboxM(gW, gp + af * 6, af, r, up, 2.5f, 2.8f, 2.8f, gl, MAT_EMIT);
     return;
   }
   V3 pos = pos0 - V3{0, 0, p.ducked ? 14.0f : 0.0f};
@@ -1014,6 +1020,13 @@ static void drawPlayerModel(const Player& p, V3 pos0, float t) {
   oboxM(gW, pos + u * 32 + af * 2, af, r, cross(r, af), 7, 7, 7, c, MAT_SKIN);
   float eye[4] = {1, 1, 1, 1};
   oboxM(gW, pos + u * 33 + af * 9, af, r, cross(r, af), 0.6f, 5, 1.5f, eye, MAT_EMIT);
+  // gun
+  const float* wc = WD[p.weapon].col;
+  float gc[4] = {0.25f, 0.25f, 0.28f, 1};
+  float gl[4] = {wc[0], wc[1], wc[2], 1};
+  V3 gp = pos + u * 18 + r * 10 + af * 14;
+  oboxM(gW, gp, af, r, cross(r, af), 14, 3, 3, gc, MAT_PLAIN);
+  oboxM(gW, gp + af * 6, af, r, cross(r, af), 3, 3.5f, 3.5f, gl, MAT_EMIT);
 }
 
 static void drawItems(float t) {
