@@ -145,17 +145,21 @@ static void modelInit() {
     levels.push_back(o);
     w = nw; h = nh;
   }
-  // matcaps ride along as layers 1 (enemy, green) and 2 (friendly, purple) of the skin texture array, resampled to
-  // the diffuse map's size. Without a green matcap of its own the purple one is recoloured (r,g,b) -> (g,b,r).
+  // matcaps ride along as layers 1 (enemy, red) and 2 (friendly, orange) of the skin texture array, resampled to
+  // the diffuse map's size. Without an orange matcap of its own the red one is recoloured: green pulled halfway
+  // up toward red turns its reds into oranges.
   std::vector<uint8_t> mcF, mcE;
   uint32_t mw = 0, mh = 0, ew = 0, eh = 0;
   std::vector<uint8_t> raw;
   if (loadResource(105, d, n) && decodeImage(d, n, mw, mh, raw)) mcF = resampleRGBA(raw, mw, mh, w0, h0);
   if (loadResource(106, d, n) && decodeImage(d, n, ew, eh, raw)) mcE = resampleRGBA(raw, ew, eh, w0, h0);
-  if (mcF.empty()) mcF.assign((size_t)w0 * h0 * 4, 128);
-  if (mcE.empty()) {
-    mcE = mcF;
-    for (size_t i = 0; i < mcE.size(); i += 4) { uint8_t r = mcF[i], g = mcF[i + 1], b = mcF[i + 2]; mcE[i] = g; mcE[i + 1] = b; mcE[i + 2] = r; }
+  if (mcE.empty()) mcE.assign((size_t)w0 * h0 * 4, 128);
+  if (mcF.empty()) {
+    mcF = mcE;
+    for (size_t i = 0; i < mcF.size(); i += 4) {
+      int r = mcE[i], g = mcE[i + 1];
+      if (r > g) mcF[i + 1] = (uint8_t)(g + (r - g) * 50 / 100);
+    }
   }
   // mips for the two matcap layers, then interleave per level: diffuse, enemy, friendly
   auto mipChain = [](std::vector<uint8_t> px, uint32_t w, uint32_t h) {
@@ -217,7 +221,7 @@ static void accumClip(int c, float t, float wt, float* M, float* H) {
 
 // skin the model for one player and append it to gSk. feet = floor point under the player, yaw = facing.
 // tint/rim: rim glow colour and strength. squash scales height (crouching). Returns the right hand position.
-// matcap = 0: diffuse + rim; 1 = enemy matcap (green), 2 = friendly matcap (purple).
+// matcap = 0: diffuse + rim; 1 = enemy matcap (red), 2 = friendly matcap (orange).
 static V3 drawModel(V3 feet, float yaw, const Pose& ps, const float* tint, float rim, float squash, int matcap = 0) {
   Model& m = gModel;
   static std::vector<float> M;

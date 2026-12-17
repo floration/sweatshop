@@ -26,13 +26,19 @@ if not exist assets\heraklios.mdl (echo BUILD FAILED: assets\heraklios.mdl missi
 rem The map is Aerowalk (uploads\hub3aeroq3.pk3), converted in Blender into the committed assets\aerowalk.bsm/_tex.jpg:
 rem   blender -b -P tools\export_map.py -- uploads\hub3aeroq3.pk3 assets\aerowalk
 if not exist assets\aerowalk.bsm (echo BUILD FAILED: assets\aerowalk.bsm missing & exit /b 1)
-rem Player matcaps (both came in as uploads\image.png, purple first, then green; the green one is copied once here)
-if not exist assets\matcap_green.png if exist uploads\image.png copy /y uploads\image.png assets\matcap_green.png >nul
+rem Player matcaps: red on enemies (uploads\image.png, copied once), orange on friendlies. The orange one arrived
+rem under the same name and was overwritten, so it is picked up from uploads\matcap_orange.png or uploads\orange.png
+rem when re-sent; until then src\matcap_orange.rc stays empty and the game recolours the red one to orange.
+if not exist assets\matcap_red.png if exist uploads\image.png copy /y uploads\image.png assets\matcap_red.png >nul
+if not exist assets\matcap_orange.png if exist uploads\matcap_orange.png copy /y uploads\matcap_orange.png assets\matcap_orange.png >nul
+if not exist assets\matcap_orange.png if exist uploads\orange.png copy /y uploads\orange.png assets\matcap_orange.png >nul
+if exist assets\matcap_orange.png (echo 105 RCDATA "assets\\matcap_orange.png"> src\matcap_orange.rc) else (type nul > src\matcap_orange.rc)
+if not exist assets\matcap_red.png (echo BUILD FAILED: assets\matcap_red.png missing & exit /b 1)
+rem (the purple / green player matcaps were replaced by orange / red)
+for %%x in (purple green) do if exist assets\matcap_%%x.png del /q assets\matcap_%%x.png
 rem (the world matcaps were dropped for the z-buffer view; the old PNGs are no longer built in)
 if exist assets\matcap_world.png del /q assets\matcap_world.png
 if exist assets\matcap_world2.png del /q assets\matcap_world2.png
-if not exist assets\matcap_purple.png (echo BUILD FAILED: assets\matcap_purple.png missing & exit /b 1)
-if not exist assets\matcap_green.png (echo BUILD FAILED: assets\matcap_green.png missing & exit /b 1)
 set "GLSLC="
 if defined VULKAN_SDK if exist "%VULKAN_SDK%\Bin\glslc.exe" set "GLSLC=%VULKAN_SDK%\Bin\glslc.exe"
 if not defined GLSLC for /d %%d in ("C:\VulkanSDK\*") do if exist "%%d\Bin\glslc.exe" set "GLSLC=%%d\Bin\glslc.exe"

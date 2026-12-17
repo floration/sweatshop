@@ -90,10 +90,12 @@ PLAYER MODEL
   corpse plays the fall and stays until respawn.
   Both go into the exe as resources; the game decodes the JPEG with Windows' WIC, builds mipmaps, and skins the
   mesh on the CPU each frame.
-  Players are shaded with matcaps: enemies green, friendlies (you) purple. A matcap is a picture of a lit sphere;
+  Players are shaded with matcaps: enemies red, friendlies (you) orange. A matcap is a picture of a lit sphere;
   the shading is hughsk's matcap.frag / matcap.glsl (github.com/hughsk/matcap): the eye ray reflected off the
-  normal in view space picks the spot on the sphere, and that texel is the colour (no texture or lights on top). assets\matcap_purple.png (resource 105) is the friendly one, assets\matcap_green.png
-  (resource 106) the enemy one.
+  normal in view space picks the spot on the sphere, and that texel is the colour (no texture or lights on top).
+  assets\matcap_red.png (resource 106) is the enemy one. The friendly one is assets\matcap_orange.png (resource
+  105), taken from uploads\matcap_orange.png or uploads\orange.png; until that exists the game recolours the red
+  matcap to orange.
   The matcaps share one texture array with the diffuse map (layers 0 diffuse, 1 enemy, 2 friendly).
 
 BUILD
