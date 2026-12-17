@@ -406,6 +406,10 @@ static void hud(float cxI, float cyI) {
       for (int k = 0; k < ROLL_SEGS; k++) {
           float gx = floorf(rx + k * 22 * s), f = clampf(G.rollCharge - k, 0, 1); bool full = f >= 1;
           int lvl = (int)(18 * f + .5f);   // rows filled from the bottom
+          { const int sd = Ui::shadowPx(); float sa = full ? 1.0f : f > 0 ? .6f : .3f;   // goochie: the same stepped drop shadow as the crab icon
+            for (int step = sd; step >= 1; step--) { Col sc = C(0, 0, 0, sa * (step == sd ? .8f : .45f));
+                for (int r = 0; r < 18; r++) { int x0 = -1, x1 = -1; for (int x = 0; x < 18; x++) if (bubbleInside(x, r)) { if (x0 < 0) x0 = x; x1 = x; }
+                    if (x0 >= 0) u.rect(gx + x0 * s + step, gy + r * s + step, (x1 - x0 + 1) * s, s, sc); } } }
           for (int r = 0; r < 18; r++) for (int x = 0; x < 18; x++) { if (!bubbleInside(x, r)) continue;
               float lx = x - 5.6f, ly = r - 5.6f, nd = clampf(sqrtf(lx * lx + ly * ly) / 11.5f, 0, 1);
               Col c = C(.78f + (.08f - .78f) * nd, .97f + (.42f - .97f) * nd, 1 + (.78f - 1) * nd, 1);
