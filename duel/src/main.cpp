@@ -536,14 +536,66 @@ static void drawViewModel(V3 eye, V3 f, V3 r, V3 u) {
   if (p.laserOn) sprite(gVmFx, mz, 3 + frand() * 2, 0.5f, 0.85f, 1, 1.2f);
 }
 
+// ---- -shot: render a couple of frames in a hidden window and save them as PNGs ----------------------------------------
+static const char* gShot = nullptr;  // base path, e.g. shots\duel -> shots\duel_third.png, shots\duel_first.png
+static bool savePng(const char* path, const std::vector<uint8_t>& rgba, uint32_t w, uint32_t h) {
+  CoInitializeEx(0, COINIT_MULTITHREADED);
+  IWICImagingFactory* f = 0;
+  if (FAILED(CoCreateInstance(CLSID_WICImagingFactory, 0, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&f)))) return false;
+  wchar_t wp[MAX_PATH]; MultiByteToWideChar(CP_ACP, 0, path, -1, wp, MAX_PATH);
+  IWICStream* st = 0; IWICBitmapEncoder* enc = 0; IWICBitmapFrameEncode* fr = 0;
+  bool ok = false;
+  if (SUCCEEDED(f->CreateStream(&st)) && SUCCEEDED(st->InitializeFromFilename(wp, GENERIC_WRITE)) &&
+      SUCCEEDED(f->CreateEncoder(GUID_ContainerFormatPng, 0, &enc)) && SUCCEEDED(enc->Initialize(st, WICBitmapEncoderNoCache)) &&
+      SUCCEEDED(enc->CreateNewFrame(&fr, 0)) && SUCCEEDED(fr->Initialize(0)) && SUCCEEDED(fr->SetSize(w, h))) {
+    WICPixelFormatGUID pf = GUID_WICPixelFormat32bppRGBA;
+    fr->SetPixelFormat(&pf);
+    if (pf == GUID_WICPixelFormat32bppRGBA) {
+      ok = SUCCEEDED(fr->WritePixels(h, w * 4, (UINT)rgba.size(), (BYTE*)rgba.data()));
+    } else {  // the encoder asked for BGRA
+      std::vector<uint8_t> b = rgba;
+      for (size_t i = 0; i < b.size(); i += 4) std::swap(b[i], b[i + 2]);
+      ok = SUCCEEDED(fr->WritePixels(h, w * 4, (UINT)b.size(), b.data()));
+    }
+    ok = ok && SUCCEEDED(fr->Commit()) && SUCCEEDED(enc->Commit());
+  }
+  if (fr) fr->Release();
+  if (enc) enc->Release();
+  if (st) st->Release();
+  f->Release();
+  return ok;
+}
+// put the bot (standing still) a few steps in front of you, and you facing it
+static void shotSetup() {
+  P[0].alive = true; P[1].alive = true;
+  for (int k = 0; k < 16; k++) {
+    float yaw = P[0].yaw + k * (PI / 8);
+    for (float d = 240; d >= 140; d -= 20) {
+      V3 at = P[0].pos + angForward(yaw, 0) * d;
+      if (boxInSolid(at, PMIN, PMAX)) continue;
+      Tr los = traceLine(eyePos(P[0]), at + V3{0, 0, VIEWH}, 0, false);
+      if (los.frac < 1) continue;
+      Tr down = trace(at, at - V3{0, 0, 200}, PMIN, PMAX, 1, false);
+      if (down.frac >= 1) continue;
+      P[1].pos = P[1].prevPos = down.end;
+      P[1].vel = {};
+      P[0].yaw = yaw; P[0].pitch = -0.08f;
+      P[1].yaw = yaw + PI - 0.5f;
+      return;
+    }
+  }
+}
+
 // ---- main ---------------------------------------------------------------------------------------------------------
 int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
   if (cmd && !strncmp(cmd, "-selftest ", 10)) return selfTest(cmd + 10);
+  if (cmd && !strncmp(cmd, "-shot ", 6)) gShot = cmd + 6;
   timeBeginPeriod(1);
   SetProcessDPIAware();
   WSADATA wsa; WSAStartup(MAKEWORD(2, 2), &wsa);
   loadCfg();
   g_master = gVol / 100.0f;
+  if (gShot) { g_master = 0; gSilent = true; gFullscreen = false; gBotMode = 1; gMatcap = true; gDbgHitbox = false; gThird = true; }
   fontInit();
   WNDCLASSA wc = {};
   wc.style = CS_OWNDC; wc.lpfnWndProc = wndProc; wc.hInstance = hi; wc.hCursor = LoadCursor(0, IDC_ARROW);
@@ -551,9 +603,10 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
   RegisterClassA(&wc);
   int sw = GetSystemMetrics(SM_CXSCREEN), sh = GetSystemMetrics(SM_CYSCREEN);
   int ww = sw * 3 / 4, wh = sh * 3 / 4;
+  if (gShot) { ww = 1280; wh = 720; }
   RECT rc = {0, 0, ww, wh};
   AdjustWindowRect(&rc, WS_OVERLAPPEDWINDOW, FALSE);
-  gHwnd = CreateWindowA("duel", "DUEL", WS_OVERLAPPEDWINDOW | WS_VISIBLE, (sw - (rc.right - rc.left)) / 2, (sh - (rc.bottom - rc.top)) / 2,
+  gHwnd = CreateWindowA("duel", "DUEL", WS_OVERLAPPEDWINDOW | (gShot ? 0 : WS_VISIBLE), (sw - (rc.right - rc.left)) / 2, (sh - (rc.bottom - rc.top)) / 2,
                         rc.right - rc.left, rc.bottom - rc.top, 0, 0, hi, 0);
   RAWINPUTDEVICE rid = {0x01, 0x02, 0, gHwnd};
   RegisterRawInputDevices(&rid, 1, sizeof rid);
@@ -567,6 +620,10 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
   setColors();
   P[0].kind = PK_LOCAL;
   startPractice();
+  if (gShot) { gMenu = false; shotSetup(); }
+  int shotStage = 0;
+  double shotT0 = 0;
+  std::vector<uint8_t> shotPx;
 
   LARGE_INTEGER qf, q0; QueryPerformanceFrequency(&qf); QueryPerformanceCounter(&q0);
   auto now = [&]() { LARGE_INTEGER q; QueryPerformanceCounter(&q); return (double)(q.QuadPart - q0.QuadPart) / qf.QuadPart; };
@@ -586,6 +643,24 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
     gScrW = (float)maxf(1, (float)cr.right); gScrH = (float)maxf(1, (float)cr.bottom);
 
     netPoll();
+    if (gShot) {
+      gActive = false;  // never take the mouse or read keys
+      gMenu = false;
+      if (shotStage == 0) { shotT0 = t; shotStage = 1; }
+      // after a moment to settle (animations, item bob), grab third person, then first person
+      if (shotStage == 1 && t - shotT0 > 1.5) { gGrabOut = &shotPx; shotStage = 2; }
+      else if (shotStage == 2 && !gGrabOut) {
+        char p[MAX_PATH]; snprintf(p, sizeof p, "%s_third.png", gShot);
+        savePng(p, shotPx, gGrabW, gGrabH);
+        gThird = false; shotStage = 3; shotT0 = t;
+      } else if (shotStage == 3 && t - shotT0 > 0.5) { gGrabOut = &shotPx; shotStage = 4; }
+      else if (shotStage == 4 && !gGrabOut) {
+        char p[MAX_PATH]; snprintf(p, sizeof p, "%s_first.png", gShot);
+        savePng(p, shotPx, gGrabW, gGrabH);
+        break;
+      }
+      if (t - shotT0 > 10) break;  // something went wrong: don't hang the build
+    }
     // ---- input
     if (gKeyHit[VK_ESCAPE] && !gMenu) { gMenu = true; gSel = MI_RESUME; gKeyHit[VK_ESCAPE] = false; }
     if (gKeyHit[VK_F11]) { setFullscreen(!gFullscreen); saveCfg(); }
@@ -634,7 +709,11 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
       for (int i = 0; i < 2; i++) P[i].prevPos = P[i].pos;
       remoteTick();
       simPlayer(0, TICK);
-      if (P[1].kind == PK_BOT) { botThink(TICK); simPlayer(1, TICK); }
+      if (P[1].kind == PK_BOT) {
+        if (gShot) P[1].cmd = {0, 0, false, false, false};  // -shot: the bot stands still for the picture
+        else botThink(TICK);
+        simPlayer(1, TICK);
+      }
       projTick(TICK);
       fxTick(TICK);
       if (gHitAccum) { sndHit(gHitAccum); gHitAccum = 0; }

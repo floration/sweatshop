@@ -44,7 +44,7 @@ static const uint32_t spv_ui_frag[] =
   X(vkCmdEndRendering) X(vkCmdBindPipeline) X(vkCmdBindVertexBuffers) X(vkCmdSetViewport) X(vkCmdSetScissor) \
   X(vkCmdPushConstants) X(vkCmdDraw) X(vkQueueSubmit) X(vkQueuePresentKHR) X(vkDeviceWaitIdle) X(vkQueueWaitIdle) \
   X(vkCreateBuffer) X(vkGetBufferMemoryRequirements) X(vkAllocateMemory) X(vkBindBufferMemory) X(vkMapMemory) \
-  X(vkCmdPipelineBarrier) X(vkCmdCopyBufferToImage) X(vkCreateSampler) X(vkCreateDescriptorSetLayout) \
+  X(vkCmdPipelineBarrier) X(vkCmdCopyBufferToImage) X(vkCmdCopyImageToBuffer) X(vkCreateSampler) X(vkCreateDescriptorSetLayout) \
   X(vkCreateDescriptorPool) X(vkAllocateDescriptorSets) X(vkUpdateDescriptorSets) X(vkCmdBindDescriptorSets) \
   X(vkCmdClearAttachments) X(vkCmdBindIndexBuffer) X(vkCmdDrawIndexed)
 
@@ -160,7 +160,8 @@ static bool createSwapchain() {
   VkSwapchainCreateInfoKHR ci = {VK_STRUCTURE_TYPE_SWAPCHAIN_CREATE_INFO_KHR};
   ci.surface = R.surf; ci.minImageCount = n; ci.imageFormat = R.fmt;
   ci.imageColorSpace = VK_COLOR_SPACE_SRGB_NONLINEAR_KHR; ci.imageExtent = e; ci.imageArrayLayers = 1;
-  ci.imageUsage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT; ci.imageSharingMode = VK_SHARING_MODE_EXCLUSIVE;
+  ci.imageUsage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | (caps.supportedUsageFlags & VK_IMAGE_USAGE_TRANSFER_SRC_BIT);  // copy-out for -shot
+  ci.imageSharingMode = VK_SHARING_MODE_EXCLUSIVE;
   ci.preTransform = caps.currentTransform; ci.compositeAlpha = ca; ci.presentMode = R.presentMode;
   ci.clipped = VK_TRUE; ci.oldSwapchain = R.sc;
   VkSwapchainKHR ns;
@@ -469,6 +470,9 @@ static void rendererMapMesh(const Vtx* v, uint32_t nv, const uint32_t* idx, uint
   R.mapOpaque = nOpaque; R.mapAdd = nAdd;
 }
 
+// -shot: when set, the next frame is copied into *gGrabOut as RGBA (then it's cleared)
+static std::vector<uint8_t>* gGrabOut = nullptr;
+static uint32_t gGrabW = 0, gGrabH = 0;
 // world = camera push constants for the scene, vm = the same for the view model (narrower fov)
 static void renderFrame(const PushC& world, const PushC& vm) {
   if (R.dirty || !R.sc) { if (!createSwapchain()) return; }
@@ -568,8 +572,22 @@ static void renderFrame(const PushC& world, const PushC& vm) {
   vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, R.ui);
   if (count[4]) vkCmdDraw(cb, count[4], 1, first[4], 0);
   vkCmdEndRendering(cb);
-  imgBarrier(cb, dst, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_PRESENT_SRC_KHR,
-             VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT, 0, VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT);
+  // -shot: copy the finished frame into a host buffer (read back after the submit below)
+  static VkBuffer grabB = 0; static VkDeviceMemory grabM = 0; static void* grabP = 0;
+  bool grab = gGrabOut != nullptr;
+  if (grab) {
+    if (!grabB) makeBuffer((VkDeviceSize)R.ext.width * R.ext.height * 4, VK_BUFFER_USAGE_TRANSFER_DST_BIT, grabB, grabM, &grabP);
+    imgBarrier(cb, dst, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+               VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT, VK_ACCESS_TRANSFER_READ_BIT, VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT);
+    VkBufferImageCopy bc = {};
+    bc.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1}; bc.imageExtent = {R.ext.width, R.ext.height, 1};
+    vkCmdCopyImageToBuffer(cb, dst, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, grabB, 1, &bc);
+    imgBarrier(cb, dst, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_IMAGE_LAYOUT_PRESENT_SRC_KHR,
+               VK_ACCESS_TRANSFER_READ_BIT, 0, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT);
+  } else {
+    imgBarrier(cb, dst, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_PRESENT_SRC_KHR,
+               VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT, 0, VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT);
+  }
   vkEndCommandBuffer(cb);
 
   VkPipelineStageFlags ws = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
@@ -578,6 +596,17 @@ static void renderFrame(const PushC& world, const PushC& vm) {
   si.commandBufferCount = 1; si.pCommandBuffers = &cb;
   si.signalSemaphoreCount = 1; si.pSignalSemaphores = &R.done[idx];
   VKC(vkQueueSubmit(R.q, 1, &si, f.fence));
+  if (grab) {
+    vkQueueWaitIdle(R.q);
+    gGrabW = R.ext.width; gGrabH = R.ext.height;
+    gGrabOut->resize((size_t)gGrabW * gGrabH * 4);
+    const uint8_t* s = (const uint8_t*)grabP;
+    bool bgr = R.fmt == VK_FORMAT_B8G8R8A8_UNORM || R.fmt == VK_FORMAT_B8G8R8A8_SRGB;
+    for (size_t i = 0; i < gGrabOut->size(); i += 4) {
+      (*gGrabOut)[i] = s[i + (bgr ? 2 : 0)]; (*gGrabOut)[i + 1] = s[i + 1]; (*gGrabOut)[i + 2] = s[i + (bgr ? 0 : 2)]; (*gGrabOut)[i + 3] = 255;
+    }
+    gGrabOut = nullptr;
+  }
   VkPresentInfoKHR pi = {VK_STRUCTURE_TYPE_PRESENT_INFO_KHR};
   pi.waitSemaphoreCount = 1; pi.pWaitSemaphores = &R.done[idx];
   pi.swapchainCount = 1; pi.pSwapchains = &R.sc; pi.pImageIndices = &idx;

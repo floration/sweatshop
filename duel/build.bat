@@ -81,5 +81,10 @@ rem Headless check of the map collision, movement and bot routes (no window); th
 if exist obj\selftest.txt del /q obj\selftest.txt
 start "" /wait duel.exe -selftest obj\selftest.txt
 if exist obj\selftest.txt (type obj\selftest.txt) else (echo selftest did not run)
+rem Screenshots: a hidden window renders two frames (third and first person) to shots\duel_*.png; not fatal.
+if not exist shots mkdir shots
+del /q shots\duel_third.png shots\duel_first.png >nul 2>nul
+start "" /wait duel.exe -shot shots\duel
+if exist shots\duel_third.png (echo screenshots saved to shots\) else (echo screenshots were not saved)
 echo BUILD OK
 exit /b 0

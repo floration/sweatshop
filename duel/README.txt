@@ -92,3 +92,5 @@ BUILD
   No external libraries: Win32 for the window, input, sound (waveOut) and sockets.
   After building, build.bat runs "duel.exe -selftest obj\selftest.txt" (headless, no window) and prints it:
   spawns clear and landing, run speed, the jump pad, every teleporter, bot routes, and a 60 s bot roam.
+  Then "duel.exe -shot shots\duel" renders two frames in a hidden 1280x720 window (the bot standing still, you in
+  third person, then first person) and saves shots\duel_third.png and shots\duel_first.png.
