@@ -198,8 +198,8 @@ BUILD
   then copies it to duel_prebuilt.exe. If the Vulkan SDK's glslc is installed the shaders in shaders\ are
   recompiled to SPIR-V in src\spv first; otherwise the committed ones are used. Needs a Vulkan 1.3 GPU driver.
   No external libraries: Win32 for the window, input, sound (waveOut) and sockets.
-  Text is the Goma Octagon font (uploads\gomarice_goma_octagon.ttf -> assets\goma_octagon.ttf, baked in as
-  src\font_goma.inc). If the font is a pixel font, its native grid size is detected and text uses whole
+  Text is the Dalmation font (uploads\Dalmation-FREE.otf -> assets\dalmation.otf, baked in as
+  src\font_dalmation.inc). If the font is a pixel font, its native grid size is detected and text uses whole
   multiples of it, hard-edged. Each text size is rasterised by GDI at its real pixel size the first time it's used
   (no scaling) and drawn one texel per pixel. Text is always white, with a solid black shadow extruded straight down
   and to the right from every letter, the same everywhere on screen (2 pixels x the UI scale by default, stamped
