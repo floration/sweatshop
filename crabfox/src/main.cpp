@@ -866,22 +866,16 @@ static void bestiaryScreen(float cx, float cy, bool click, float dt) {
     // the facts
     float ix = W - 24 - 400, iy = 120, iw = 400;
     u.pf = &g_pfNpc; const float nlh = (float)g_pfNpc.lh; u.pf = &g_pf;
-    auto wrap = [&](const char* t, std::vector<std::string>& lines) { std::string cur, word;
-        auto flush = [&]() { if (word.empty()) return; std::string tryS = cur.empty() ? word : cur + " " + word; if (Ui::width(tryS.c_str(), 1, &g_pfNpc) > iw - 24 && !cur.empty()) { lines.push_back(cur); cur = word; } else cur = tryS; word.clear(); };
-        for (const char* p = t; *p; p++) { if (*p == ' ') flush(); else word += *p; } flush(); if (!cur.empty()) lines.push_back(cur); };
-    std::vector<std::string> lines, how; wrap(bestBlurb(type), lines);
-    { char hb[96]; snprintf(hb, sizeof hb, "%s%s.", I.entry == EN_TOP ? "Drops in from the sky" : I.entry == EN_SEA ? "Rises up from below" : I.entry == EN_LEFT ? "Blows in from the side" : I.entry == EN_FAR ? "Comes from far ahead" : "Comes in any way", I.evade ? ", weaves about" : ""); wrap(hb, how); }
+    // goochie: no description paragraph, just the stats, the attack and the group size
     int nk = Ui::width(I.name, 2) <= iw - 10 ? 2 : 1;
-    float ph = nk * c + 16 + 3 * nlh + 12 + (lines.size() + how.size()) * nlh + 18;
+    float ph = nk * c + 16 + 3 * nlh + 18;
     u.rect(ix - 8, iy - 8, iw + 16, ph, C(0, 0, 0, .45f)); u.rect(ix - 8, iy - 8, iw + 16, 3, pcol);
     u.textf(ix + 6, iy + 4, WHITE, nk, 0, "%s", I.name); float y = iy + 4 + nk * c + 14;
     u.pf = &g_pfNpc;   // the facts in the smaller comms font
     auto fact = [&](float x, const char* k, Col vc, const char* v) { u.text(x, y, k, fade(SAND, .75f)); u.text(x + Ui::width(k, 1, &g_pfNpc) + 10, y, v, vc); };
     char sb[48]; snprintf(sb, sizeof sb, "%d", (int)I.hp); fact(ix + 6, "SHELL", WHITE, sb); snprintf(sb, sizeof sb, "%d", I.score); fact(ix + iw * .5f, "POINTS", GOLD, sb); y += nlh;
     fact(ix + 6, "ATTACK", C(I.shot.x, I.shot.y, I.shot.z), bestAttack(I.base)); y += nlh;
-    if (I.nr > 1) snprintf(sb, sizeof sb, "%d to %d at a time", I.n0, I.n0 + I.nr - 1); else snprintf(sb, sizeof sb, "alone"); fact(ix + 6, "GROUP", WHITE, sb); y += nlh + 12;
-    for (size_t i = 0; i < lines.size(); i++) u.text(ix + 6, y + i * nlh, lines[i].c_str(), fade(WHITE, .92f)); y += lines.size() * nlh;
-    for (size_t i = 0; i < how.size(); i++) u.text(ix + 6, y + i * nlh, how[i].c_str(), fade(SAND, .7f));
+    if (I.nr > 1) snprintf(sb, sizeof sb, "%d to %d at a time", I.n0, I.n0 + I.nr - 1); else snprintf(sb, sizeof sb, "alone"); fact(ix + 6, "GROUP", WHITE, sb);
     u.pf = &g_pf;
     // the preview buttons, under the creature
     { float sx, sy; project(BEST_HOME + V(0, -3.4f, 0), sx, sy); const char* MN[3] = { "IDLE", "ATTACK", "DEATH" }; float bw = (float)Ui::width("2 ATTACK") + 30, bh = floorf(c + 18), gap = 10, x0 = floorf(sx - (3 * bw + 2 * gap) * .5f), by = floorf(sy + 40);
