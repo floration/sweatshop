@@ -840,29 +840,32 @@ static void bestiaryScreen(float cx, float cy, bool click, float dt) {
     Ui u = { &F.ui, (int)UI_W, (int)UI_H }; float W = UI_W, H = UI_H; const float c = (float)g_pf.cap, lh = (float)g_pf.lh;
     auto in = [&](float x, float y, float w, float h) { return cx >= x && cx < x + w && cy >= y && cy < y + h; };
     bool clicked = false;   // only one thing takes a click
-    auto button = [&](float x, float y, float w, float h, const char* label, bool on, Col col) {
-        bool hv = in(x, y, w, h); u.rect(x, y, w, h, on ? C(col.r * .35f, col.g * .35f, col.b * .35f, .9f) : C(0, 0, 0, hv ? .6f : .45f));
-        u.rect(x, y + h - 3, w, 3, on ? col : hv ? fade(col, .8f) : fade(col, .35f));
-        u.textf(x + w * .5f, floorf(y + (h - (float)u.pf->cap) * .5f), on ? WHITE : hv ? col : fade(SAND, .85f), 1, 1, "%s", label);
+    // goochie: the selected one gets a full yellow background (dark text on it); no line under the < > arrows
+    const Col SELY = C(1, .86f, .22f), SELT = C(.08f, .06f, .02f);
+    auto button = [&](float x, float y, float w, float h, const char* label, bool on, Col col, bool line = true) {
+        bool hv = in(x, y, w, h); u.rect(x, y, w, h, on ? SELY : C(0, 0, 0, hv ? .6f : .45f));
+        if (line && !on) u.rect(x, y + h - 3, w, 3, hv ? fade(col, .8f) : fade(col, .35f));
+        u.shadowOv = on ? 0 : -1; u.textf(x + w * .5f, floorf(y + (h - (float)u.pf->cap) * .5f), on ? SELT : hv ? col : fade(SAND, .85f), 1, 1, "%s", label); u.shadowOv = -1;
         if (hv && click && !clicked) { clicked = true; return true; } return false; };
     // the title and the island tabs
     u.textf(24 + 2, 22 + 2, C(.35f, .05f, .15f, .9f), 1, 0, "BESTIARY"); u.textf(24, 22, CORAL, 1, 0, "BESTIARY");
     Col pcol = bestPageCol(b.page); float hx = W * .5f, hy = 14, aw = 46;
     float nw = (float)tmax(Ui::width(bestPageName(b.page), 2), 300);
-    if (button(hx - nw * .5f - aw - 10, hy, aw, 2 * c, "<", false, pcol)) { b.page = (b.page + BEST_PAGES - 1) % BEST_PAGES; b.sel = 0; bestReset(); A.play(S_UI, .25f); }
-    if (button(hx + nw * .5f + 10, hy, aw, 2 * c, ">", false, pcol)) { b.page = (b.page + 1) % BEST_PAGES; b.sel = 0; bestReset(); A.play(S_UI, .25f); }
+    if (button(hx - nw * .5f - aw - 10, hy, aw, 2 * c, "<", false, pcol, false)) { b.page = (b.page + BEST_PAGES - 1) % BEST_PAGES; b.sel = 0; bestReset(); A.play(S_UI, .25f); }
+    if (button(hx + nw * .5f + 10, hy, aw, 2 * c, ">", false, pcol, false)) { b.page = (b.page + 1) % BEST_PAGES; b.sel = 0; bestReset(); A.play(S_UI, .25f); }
     u.textf(hx, hy, pcol, 2, 1, "%s", bestPageName(b.page));
     for (int p = 0; p < BEST_PAGES; p++) { float dx = hx + (p - (BEST_PAGES - 1) * .5f) * 18; u.rect(dx - 4, hy + 2 * c + 10, 8, 8, p == b.page ? pcol : C(1, 1, 1, .25f)); }
     n = bestList(b.page, L); b.sel = clampi(b.sel, 0, n - 1);
     // goochie: the list, the facts and the animation picker all in the spoken-text font (Bakso Sapi), easier to read
     u.pf = &g_pfNpc; const float nlh = (float)g_pfNpc.lh, nc = (float)g_pfNpc.cap;
     // the list
-    float lx = 24, ly = 120, lw = 330, rh = floorf(nlh + 10);
+    float lx = 24, ly = 120, lw = 240, rh = floorf(nlh + 10);
+    for (int i = 0; i < n; i++) lw = tmax(lw, (float)Ui::width(ETI[L[i]].name, 1, &g_pfNpc) + 30);
     u.rect(lx - 8, ly - 8, lw + 16, n * rh + 16, C(0, 0, 0, .4f));
     for (int i = 0; i < n; i++) { float y = ly + i * rh; bool on = i == b.sel, hv = in(lx, y, lw, rh);
-        if (on) { u.rect(lx, y, lw, rh - 2, C(pcol.r * .3f, pcol.g * .3f, pcol.b * .3f, .9f)); u.rect(lx, y, 4, rh - 2, pcol); }
+        if (on) u.rect(lx, y, lw, rh - 2, SELY);
         else if (hv) u.rect(lx, y, lw, rh - 2, C(1, 1, 1, .08f));
-        u.textf(lx + 14, floorf(y + (rh - 2 - nc) * .5f), on ? WHITE : hv ? pcol : fade(SAND, .85f), 1, 0, "%s", ETI[L[i]].name);
+        u.shadowOv = on ? 0 : -1; u.textf(lx + 14, floorf(y + (rh - 2 - nc) * .5f), on ? SELT : hv ? pcol : fade(SAND, .85f), 1, 0, "%s", ETI[L[i]].name); u.shadowOv = -1;
         if (hv && click && !clicked) { clicked = true; if (i != b.sel) { b.sel = i; bestReset(); A.play(S_UI, .2f); } } }
     type = L[b.sel]; const ETInfo& I = ETI[type];
     // the facts: no description paragraph, just the stats, the attack and the group size
