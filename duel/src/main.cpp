@@ -714,13 +714,13 @@ static void drawHud(bool scores) {
     if (k > 0) uiRect(x + 3 * u, y0 + sh - 3 * u, (sw - 6 * u) * (1 - k), u, 1, 1, 1, 0.8f);
     else uiRect(x + 3 * u, y0 + sh - 3 * u, sw - 6 * u, u, WD[w].col[0], WD[w].col[1], WD[w].col[2], 0.5f);
   }
-  // score and clock (goochie: no names, no top-left status / frag feed, no FPS / UPS). The clock is the match
-  // length in tenths of a second, counting down by 1 every 100 ms (10 minutes = 6000), and holds at 0.
+  // score and clock (goochie: no names, no top-left status / frag feed, no FPS / UPS). The clock is the seconds
+  // left in the match as one number, counting down by 1 every second (10 minutes = 600), and holds at 0.
   char sc[64];
   snprintf(sc, sizeof sc, "%d  :  %d", P[0].frags, P[1].frags);
   text(W / 2, 8 * u, 2 * u, sc, 1, 1, 1, 1, 1);
-  int tenths = MATCH_SECONDS * 10 - (int)floorf(gTime * 10);
-  char tm[16]; snprintf(tm, sizeof tm, "%d", tenths > 0 ? tenths : 0);
+  int secs = MATCH_SECONDS - (int)floorf(gTime);
+  char tm[16]; snprintf(tm, sizeof tm, "%d", secs > 0 ? secs : 0);
   text(W / 2, 8 * u + capH(2 * u) + 5 * u, small, tm, 0.7f, 0.7f, 0.7f, 1, 1);
   if (gMsgT > 0) text(W / 2, H * 0.3f, 2 * u, gMsg, 1, 0.85f, 0.4f, minf(gMsgT, 1.0f), 1);
   if (!me.alive) text(W / 2, H * 0.62f, 2 * u, me.respawnT > 0 ? "..." : "CLICK TO RESPAWN", 1, 1, 1, 1, 1);

@@ -56,7 +56,7 @@ struct Player {
 };
 static Player P[2];
 static float gTime = 0;
-static const int MATCH_SECONDS = 600;  // the HUD clock counts down from this x 10 (tenths of a second)
+static const int MATCH_SECONDS = 600;  // the HUD clock counts down from this, 1 per second
 static double gNow = 0;  // real time in seconds
 
 // hist: where the projectile has been (oldest first), for its trail ribbon
