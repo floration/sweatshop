@@ -24,9 +24,10 @@ if not exist assets\heraklios.mdl (echo BUILD FAILED: assets\heraklios.mdl missi
 rem The map is Aerowalk (uploads\hub3aeroq3.pk3), converted in Blender into the committed assets\aerowalk.bsm/_tex.jpg:
 rem   blender -b -P tools\export_map.py -- uploads\hub3aeroq3.pk3 assets\aerowalk
 if not exist assets\aerowalk.bsm (echo BUILD FAILED: assets\aerowalk.bsm missing & exit /b 1)
-rem Player matcaps: the purple one came in as uploads\image.png
-if not exist assets\matcap_purple.png if exist uploads\image.png copy /y uploads\image.png assets\matcap_purple.png >nul
+rem Player matcaps (both came in as uploads\image.png, purple first, then green; the green one is copied once here)
+if not exist assets\matcap_green.png if exist uploads\image.png copy /y uploads\image.png assets\matcap_green.png >nul
 if not exist assets\matcap_purple.png (echo BUILD FAILED: assets\matcap_purple.png missing & exit /b 1)
+if not exist assets\matcap_green.png (echo BUILD FAILED: assets\matcap_green.png missing & exit /b 1)
 set "GLSLC="
 if defined VULKAN_SDK if exist "%VULKAN_SDK%\Bin\glslc.exe" set "GLSLC=%VULKAN_SDK%\Bin\glslc.exe"
 if not defined GLSLC for /d %%d in ("C:\VulkanSDK\*") do if exist "%%d\Bin\glslc.exe" set "GLSLC=%%d\Bin\glslc.exe"
