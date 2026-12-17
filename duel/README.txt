@@ -113,14 +113,18 @@ CONTROLS
   TAB             scores
   (start)         the game opens on the MAIN MENU (currant red, with the left and right thirds of the screen
                   black), with no match running:
-                  PRACTICE, HOST GAME or JOIN starts one (until then ESC doesn't close the menu and nothing
-                  is simulated). In a match ESC brings the same menu back over the dimmed game, with RESUME.
+                  JOIN or HOST starts one, or PRACTICE in the F1 panel (until then ESC doesn't close the
+                  menu and nothing is simulated). In a match ESC brings the same menu back over the dimmed
+                  game, with RESUME.
   OPTIONS         a page of the menu holding PHYSICS, SENSITIVITY, FOV, VOLUME and FULLSCREEN; BACK or ESC
                   returns to the main list
-  ESC             menu (practice, host / join, options, quit); just the title and
+  ESC             menu (join, host, options, quit); just the title and
                   the items, no game / controls explanation text. In both menus the hovered / selected
                   item has no background bar; its text turns crimson (all other text stays white).
-  F1              debug menu (mouse is freed while it's open; click or Up/Down + Enter):
+  F1              debug menu (mouse is freed while it's open; click or Up/Down + Enter). It also opens over
+                  the main menu; ESC closes it there.
+                    PRACTICE - start a practice match (RESTART PRACTICE in one; leaves an online game).
+                               Moved here from the ESC menu. Starting it closes the panel.
                     BOT - add / remove the practice bot and pick its skill: OFF / DUMMY (moves, never
                                shoots) / FIGHTER (shoots back). Also on F2. (Moved here from the ESC menu.)
                     HITBOXES - the opponent's hit capsule (what shots and splash test) as a yellow wireframe;

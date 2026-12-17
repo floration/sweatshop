@@ -335,14 +335,15 @@ enum { MI_RESUME, MI_PRACTICE, MI_JOIN, MI_HOST, MI_OPTIONS, MI_QUIT,
        MI_PHYS, MI_SENS, MI_FOV, MI_VOL, MI_FULL, MI_BACK, MI_COUNT, MI_BOT };
 static bool gOptions = false;
 static const char* BOT_NAMES[] = {"OFF", "DUMMY", "FIGHTER"};  // dummy moves but never shoots, fighter shoots back
-static int gSel = 1;  // (MI_PRACTICE: the title menu has no RESUME)
+static int gSel = 2;  // (MI_JOIN: the title menu has no RESUME, and PRACTICE lives on F1)
 static float gItemY[MI_COUNT], gItemH = 0;
 // false until a match is started from the main menu (goochie: don't load straight into a match). Until then the
 // menu can't be closed, the simulation doesn't run and the menu sits on a solid dark grey background.
 static bool gInMatch = false;
 static bool menuItemShown(int i) {
   if (gOptions) return i >= MI_PHYS && i <= MI_BACK;
-  return i <= MI_QUIT && (gInMatch || i != MI_RESUME);
+  // PRACTICE isn't listed any more (goochie moved it to the F1 debug menu)
+  return i <= MI_QUIT && i != MI_PRACTICE && (gInMatch || i != MI_RESUME);
 }
 
 static void menuLabel(int i, char* out, int n) {
@@ -407,7 +408,7 @@ static void menuActivate(int i) {
 static void menuInput() {
   if (gKeyHit[VK_UP]) { do gSel = (gSel + MI_COUNT - 1) % MI_COUNT; while (!menuItemShown(gSel)); sndSwitch(); }
   if (gKeyHit[VK_DOWN]) { do gSel = (gSel + 1) % MI_COUNT; while (!menuItemShown(gSel)); sndSwitch(); }
-  if (!menuItemShown(gSel)) gSel = gOptions ? MI_PHYS : MI_PRACTICE;
+  if (!menuItemShown(gSel)) gSel = gOptions ? MI_PHYS : MI_JOIN;
   if (gKeyHit[VK_LEFT]) menuAdjust(gSel, -1);
   if (gKeyHit[VK_RIGHT]) menuAdjust(gSel, 1);
   if (gWheel) { menuAdjust(gSel, gWheel > 0 ? 1 : -1); }
@@ -474,7 +475,8 @@ static void drawMenu() {
 // Sliders (fog, grading) step with Left/Right, the mouse wheel over them, or a click on their left/right half.
 // The grading block ends with RESET GRADING (Enter / click puts every grading knob back to its default).
 // A second panel to the right holds the colours (hue / saturation / brightness per colour, RESET COLOURS last).
-enum { DBG_BOT, DBG_HITBOX, DBG_MATCAP, DBG_WDEPTH, DBG_DFOG, DBG_VFOG, DBG_THIRD, DBG_TSHADOW, DBG_GRADE0 };
+// DBG_PRACTICE starts (or restarts) a practice match: goochie moved it here from the ESC menu
+enum { DBG_PRACTICE, DBG_BOT, DBG_HITBOX, DBG_MATCAP, DBG_WDEPTH, DBG_DFOG, DBG_VFOG, DBG_THIRD, DBG_TSHADOW, DBG_GRADE0 };
 static const int DBG_GRESET = DBG_GRADE0 + NGRADE, DBG_COL0 = DBG_GRESET + 1, DBG_CRESET = DBG_COL0 + NCOLK,
                  DBG_CH0 = DBG_CRESET + 1, DBG_CHRESET = DBG_CH0 + NCHARK, DBG_COUNT = DBG_CHRESET + 1;
 static int gDbgSel = 0;
@@ -496,6 +498,9 @@ static void dbgLabel(int i, char* out, size_t n) {
     case DBG_GRESET: snprintf(out, n, "RESET GRADING"); break;
     case DBG_CRESET: snprintf(out, n, "RESET COLOURS"); break;
     case DBG_CHRESET: snprintf(out, n, "RESET CHARACTER"); break;
+    case DBG_PRACTICE:
+      snprintf(out, n, !gInMatch ? "PRACTICE" : gNetMode == NM_OFF ? "RESTART PRACTICE" : "LEAVE ONLINE (PRACTICE)");
+      break;
     case DBG_BOT: snprintf(out, n, "BOT  < %s >", BOT_NAMES[gBotMode]); break;
     case DBG_HITBOX: snprintf(out, n, "HITBOXES  < %s >", gDbgHitbox ? "ON" : "OFF"); break;
     case DBG_MATCAP: snprintf(out, n, "MATCAP  < %s >", gMatcap ? "ON" : "OFF"); break;
@@ -517,6 +522,11 @@ static void dbgToggle(int i, int dir = 1) {
       gk->v = std::max(gk->mn, std::min(gk->mx, gk->v + gk->step * dir));
   }
   switch (i) {
+    case DBG_PRACTICE:
+      // start practice and drop straight into it: the menu and this panel close
+      startPractice(); gInMatch = true; closeMenu(); gDbgOpen = false;
+      sndSwitch();
+      return;
     case DBG_BOT: menuAdjust(MI_BOT, dir); return;  // join / remove the bot and pick its skill (saves the cfg)
     case DBG_GRESET: for (auto& gk : gGrade) gk.v = gk.def; break;
     case DBG_CRESET: for (auto& gk : gColK) gk.v = gk.def; break;
@@ -535,8 +545,8 @@ static void dbgToggle(int i, int dir = 1) {
 static void dbgInput() {
   if (gKeyHit[VK_UP]) gDbgSel = (gDbgSel + DBG_COUNT - 1) % DBG_COUNT;
   if (gKeyHit[VK_DOWN]) gDbgSel = (gDbgSel + 1) % DBG_COUNT;
-  if (gKeyHit[VK_LEFT]) dbgToggle(gDbgSel, -1);
-  if (gKeyHit[VK_RIGHT]) dbgToggle(gDbgSel, 1);
+  if (gKeyHit[VK_LEFT] && gDbgSel != DBG_PRACTICE) dbgToggle(gDbgSel, -1);
+  if (gKeyHit[VK_RIGHT] && gDbgSel != DBG_PRACTICE) dbgToggle(gDbgSel, 1);
   if (gKeyHit[VK_RETURN] && !dbgSlider(gDbgSel)) dbgToggle(gDbgSel);
   for (int i = 0; i < DBG_COUNT; i++)
     if (gMouseX >= gDbgXa[i] && gMouseX < gDbgXb[i] && gMouseY >= gDbgY[i] - gDbgH * 0.3f && gMouseY < gDbgY[i] + gDbgH * 1.0f) {
@@ -1065,7 +1075,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
         savePng(p, shotPx, gGrabW, gGrabH);
         // last: the main menu as the game opens on it (no match yet)
         for (auto& gk : gGrade) gk.v = gk.def;
-        gInMatch = false; gMenu = true; gSel = MI_PRACTICE;
+        gInMatch = false; gMenu = true; gSel = MI_JOIN;
         shotStage = 20; shotT0 = t;
       } else if (shotStage == 20 && t - shotT0 > 0.2) { gGrabOut = &shotPx; shotStage = 21; }
       else if (shotStage == 21 && !gGrabOut) {
@@ -1077,15 +1087,25 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
       else if (shotStage == 23 && !gGrabOut) {
         char p[MAX_PATH]; snprintf(p, sizeof p, "%s_options.png", gShot);
         savePng(p, shotPx, gGrabW, gGrabH);
+        gOptions = false; gDbgOpen = true; gDbgSel = DBG_PRACTICE;
+        shotStage = 24; shotT0 = t;
+      } else if (shotStage == 24 && t - shotT0 > 0.2) { gGrabOut = &shotPx; shotStage = 25; }
+      else if (shotStage == 25 && !gGrabOut) {
+        char p[MAX_PATH]; snprintf(p, sizeof p, "%s_menu_f1.png", gShot);
+        savePng(p, shotPx, gGrabW, gGrabH);
         break;
       }
       if (t - shotT0 > 10) break;  // something went wrong: don't hang the build
     }
     // ---- input
-    if (gKeyHit[VK_ESCAPE] && !gMenu) { gMenu = true; gOptions = false; gSel = MI_RESUME; gKeyHit[VK_ESCAPE] = false; }
+    if (gKeyHit[VK_ESCAPE] && !gMenu) { gMenu = true; gOptions = false; gDbgOpen = false; gSel = MI_RESUME; gKeyHit[VK_ESCAPE] = false; }
     if (gKeyHit[VK_F11]) { setFullscreen(!gFullscreen); saveCfg(); }
-    if (gKeyHit[VK_F1] && !gMenu) { gDbgOpen = !gDbgOpen; sndSwitch(); }
-    if (gMenu) menuInput();
+    // F1 works over the menu as well (its PRACTICE row is how a practice match starts from the title)
+    if (gKeyHit[VK_F1]) { gDbgOpen = !gDbgOpen; sndSwitch(); }
+    if (gMenu && gDbgOpen) {
+      dbgInput();
+      if (gKeyHit[VK_ESCAPE]) { gDbgOpen = false; sndSwitch(); }
+    } else if (gMenu) menuInput();
     else {
       if (gDbgOpen) dbgInput();
       if (gLmbHit && !gCaptured) gSwallow = true;
@@ -1233,8 +1253,10 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
     vp.misc[0] = 0; vp.lcol[3] = 0;  // no fog on the gun
 
     // text is queued and laid down per layer (textFlush): every shadow of the layer first, then all its letters
-    if (gMenu) { drawMenu(); textFlush(); }
-    else {
+    if (gMenu) {
+      drawMenu(); textFlush();
+      if (gDbgOpen) { drawDbg(); textFlush(); }
+    } else {
       drawHud(gKeys[VK_TAB]);
       textFlush();
       if (gDbgOpen) { drawDbg(); textFlush(); }
