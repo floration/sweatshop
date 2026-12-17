@@ -1151,33 +1151,32 @@ struct Game {
         if (mystic) {   // goochie: the title's dreamy night sea: drifting spirit lights that rise and sway with soft halos and
                         // little trails, bioluminescent motes everywhere, glowing blooms on the sand, a pale moon glow from above
             static const vec3 SPC[4] = { { .35f, 1, .85f }, { .55f, .7f, 1 }, { .85f, .55f, 1 }, { 1, .75f, .95f } };
-            for (int i = 0; i < 70; i++) {   // spirit lights
-                float h = hashf(i, 1, 71), sp = .35f + hashf(i, 2, 71) * .5f, f = fmodf(time * sp * .12f + h, 1.0f);
-                float x = (hashf(i, 3, 71) - .5f) * 70, z = cam.z - 12 - hashf(i, 4, 71) * 110;
-                vec3 p = V(x + sinf(time * .6f + i) * 2.5f, SEA_Y + f * 34, z + cosf(time * .4f + i * 1.3f) * 2);
-                float a = smooth(0, .15f, f) * (1 - smooth(.75f, 1, f)) * (.75f + .25f * sinf(time * 3 + i * 2.1f)); vec3 c = SPC[i & 3];
-                sprite(g, p, .32f, G_SOFT, V(1, 1, 1), a); sprite(g, p, 1.1f, G_SOFT, c, .8f * a); sprite(g, p, 3.2f, G_SOFT, c, .22f * a);
-                for (int k = 1; k <= 4; k++) sprite(g, p - V(sinf(time * .6f + i - k * .15f) * .4f * k, k * .55f, 0), .5f - k * .08f, G_SOFT, c, a * (.5f - k * .1f)); }
-            for (int i = 0; i < 260; i++) {   // tiny glittering motes
-                float x = (hashf(i, 5, 72) - .5f) * 60, y = SEA_Y + .5f + hashf(i, 6, 72) * 26, z = cam.z - 4 - hashf(i, 7, 72) * 90;
-                float tw = .5f + .5f * sinf(time * (1.2f + hashf(i, 8, 72) * 2.5f) + i); if (tw < .35f) continue;
-                sprite(g, V(x + sinf(time * .3f + i) * .8f, y + sinf(time * .5f + i * .7f) * .6f, z), .1f + .08f * tw, G_SOFT, SPC[(i >> 1) & 3] * 1.2f, tw); }
-            for (int i = 0; i < 40; i++) {   // glowing blooms dotted over the sea bed, pulsing slowly
-                float x = (hashf(i, 9, 73) - .5f) * 80, z = fmodf(hashf(i, 10, 73) * 140 + scroll, 140.0f) - 140 + cam.z - 6; vec3 c = SPC[(i + 1) & 3];
-                float pu = .6f + .4f * sinf(time * 1.3f + i * 1.7f); vec3 p = V(x, SEA_Y + .3f, z);
-                sprite(g, p, .6f, G_SOFT, V(1, 1, 1), .7f * pu); sprite(g, p, 2.2f, G_SOFT, c, .55f * pu); sprite(g, p + V(0, .1f, 0), 6, G_SOFT, c, .12f * pu); }
+            // goochie: every particle is the water's own colour, a little brighter, small, rising like bubbles, and kept out
+            // to the sides (off the middle of the screen where the title and its text sit)
+            vec3 wc = F.fogCol * 2.2f + V(.10f, .14f, .22f);
+            auto side = [&](float h, float w) { float s = h < .5f ? -1.0f : 1.0f; return s * (w * .28f + fabsf(h - .5f) * 2 * w * .72f); };   // |x| from w*.28 out to w
+            for (int i = 0; i < 90; i++) {   // glowing bubbles rising from the sea bed, wobbling
+                float sp = .6f + hashf(i, 2, 71) * .8f, f = fmodf(time * sp * .09f + hashf(i, 1, 71), 1.0f);
+                float z = cam.z - 10 - hashf(i, 4, 71) * 100, x = side(hashf(i, 3, 71), 22 + (cam.z - z) * .55f);
+                vec3 p = V(x + sinf(time * 2.2f + i) * .35f, SEA_Y + f * 32, z);
+                float a = smooth(0, .1f, f) * (1 - smooth(.8f, 1, f)), r = .12f + hashf(i, 5, 71) * .16f;
+                sprite(g, p, r, G_RING, wc * 1.3f, .7f * a); sprite(g, p, r * 2.5f, G_SOFT, wc, .35f * a); }
+            for (int i = 0; i < 200; i++) {   // tiny specks drifting up
+                float f = fmodf(time * (.03f + hashf(i, 8, 72) * .04f) + hashf(i, 6, 72), 1.0f), z = cam.z - 4 - hashf(i, 7, 72) * 90;
+                float x = side(hashf(i, 5, 72), 18 + (cam.z - z) * .5f), tw = .55f + .45f * sinf(time * (1.2f + hashf(i, 8, 72) * 2.5f) + i);
+                sprite(g, V(x + sinf(time * .3f + i) * .6f, SEA_Y + .5f + f * 26, z), .06f + .04f * tw, G_SOFT, wc * 1.2f, tw * (1 - smooth(.85f, 1, f))); }
             sprite(g, V(0, SEA_Y + 120, cam.z - 260), 90, G_SOFT, V(.5f, .55f, 1), .35f);   // the moon's glow through the water
             // goochie: vibey: big bioluminescent jellies drifting through, slowly pulsing, haloed in colour
             for (int i = 0; i < 7; i++) {
-                float f = fmodf(time * .03f + i / 7.0f, 1.0f), sd = (i & 1) ? 1.0f : -1.0f, x = sd * (14 + hashf(i, 1, 74) * 26);
-                vec3 p = V(x + sinf(time * .25f + i) * 3, SEA_Y + 8 + hashf(i, 2, 74) * 16 + sinf(time * .7f + i * 2) * 1.5f, cam.z - 130 + f * 90);
+                float f = fmodf(time * .03f + i / 7.0f, 1.0f), sd = (i & 1) ? 1.0f : -1.0f, jz = cam.z - 130 + f * 90, x = sd * ((cam.z - jz) * .75f + 8 + hashf(i, 1, 74) * 10);   // out at the screen's sides
+                vec3 p = V(x + sinf(time * .25f + i) * 3, SEA_Y + 8 + hashf(i, 2, 74) * 16 + sinf(time * .7f + i * 2) * 1.5f, jz);
                 float a = smooth(0, .15f, f) * (1 - smooth(.85f, 1, f)), pu = .7f + .3f * sinf(time * 1.6f + i * 1.3f); vec3 c = SPC[(i + 2) & 3];
                 drawPickJelly(o, g, p, time * .6f + i, 1.5f + hashf(i, 3, 74) * .8f, i * 1.7f);
-                sprite(g, p, 7, G_SOFT, c, .30f * a * pu); sprite(g, p, 16, G_SOFT, c, .10f * a * pu); }
+                (void)c; sprite(g, p, 5, G_SOFT, wc, .30f * a * pu); sprite(g, p, 11, G_SOFT, wc, .10f * a * pu); }
             // coloured lights drifting round the crab, so it's lit by the glow
             for (int k = 0; k < 3; k++) { float an = time * .5f + k * 2.094f; vec3 c = SPC[k];
                 vec3 lp = pp + V(cosf(an) * 4.5f, 1.5f + sinf(time * .8f + k) * 1.5f, sinf(an) * 3.0f - 1);
-                jLight(F, lp, 9, c * (.55f + .2f * sinf(time * 1.3f + k))); sprite(g, lp, .35f, G_SOFT, V(1, 1, 1), .8f); sprite(g, lp, 1.6f, G_SOFT, c, .6f); }
+                jLight(F, lp, 9, c * (.55f + .2f * sinf(time * 1.3f + k))); sprite(g, lp, .15f, G_SOFT, wc * 1.4f, .8f); sprite(g, lp, .7f, G_SOFT, wc, .45f); }
         }
         for (const vec3& s : streaks) {   // speed streaks in the air, rising bubbles under water
             if (uw < .99f) beam(g, s, s + V(0, 0, 7), .05f, V(.8f, .85f, 1), .22f * (1 - uw), cam);
@@ -1193,7 +1192,7 @@ struct Game {
         if (alive) {
             bool blink = invuln > 0 && fmodf(invuln, .14f) < .06f && phase != PH_LOAD && phase != PH_IN && phase != PH_OUT;   // safe in the box and the fades, but no blinking there
             if (!blink) { CrabPose P; P.t = time; P.clawL = clawOpen[0]; P.clawR = clawOpen[1]; P.wing = 1; P.legs = 1; P.hurt = hurtT > .3f ? 1.0f : 0.0f; P.drag = legDrag; P.legMask = legMask; P.wings = loop >= 1 || forceWings || islandWings; size_t n0 = o.size(); Xf cx = crabDrawXf(); drawCrab(o, g, cx, P, cam);
-                float chg = launchCharge(), dsh = launchDash();
+                float chg = mystic ? .75f : launchCharge(), dsh = mystic ? 0.0f : launchDash();   // goochie: the title crab wears the launch's rainbow outline
                 if (chg > 0) {   // the launch: a rainbow glow outline. A copy of the crab, swollen about its middle, then pushed straight
                     // back from the camera (scaling about the eye keeps it on the same pixels) so only its rim shows round the crab
                     size_t n1 = o.size(); vec3 cc = cx.o; float grow = 1 + .10f * chg + .03f * sinf(time * 22) * chg, back = 1.5f;
