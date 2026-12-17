@@ -394,17 +394,19 @@ static void loadCard(Ui& u) {
     // goochie: each segment squiggles on its own (the bar's line stays put): a little wave runs along every segment, each at its
     // own pace and phase, so they wriggle like worms; the newest lit one wriggles harder. The bar's two ends are rounded off.
     float sw = (bw - 2 * P) / segs, bh0 = floorf(6 * s);
-    auto seg = [&](int i, float sx, float sy, float w, float h, Col col, bool capL, bool capR, float amp) {
-        float r = floorf(h * .5f), sp = 8 + (i * 37 % 7), ph = i * 2.3f, fq = 6.2832f * (1.2f + (i % 3) * .35f) / tmax(1.0f, w);
+    // goochie ("more like a rope"): one gentle wave running along the whole bar, about a twist per segment, so the ends of
+    // touching segments sit at the same height and it still reads as a line
+    const float x0b = x + P, kq = 6.2832f / tmax(1.0f, sw), ampR = 1.3f * s;
+    auto seg = [&](float sx, float sy, float w, float h, Col col, bool capL, bool capR) {
+        float r = floorf(h * .5f);
         for (float px = 0; px < w; px += 1) {
             float in = 0;
             if (capL && px < r) { float d = r - px - .5f; in = floorf(r - sqrtf(tmax(0.0f, r * r - d * d))); }
             if (capR && px > w - 1 - r) { float d = r - (w - 1 - px) - .5f; in = floorf(r - sqrtf(tmax(0.0f, r * r - d * d))); }
-            float dy = floorf(sinf(g_clock * sp + ph + px * fq) * amp);
+            float gx = sx + px - x0b, dy = floorf(sinf(g_clock * 6 - gx * kq) * ampR + .5f);
             u.rect(sx + px, sy + dy + in, 1, h - 2 * in, col); } };
-    for (int i = 0; i < segs; i++) { bool lit = i < on; float amp = (lit ? 2.2f : .8f) * s;
-        if (lit && i == on - 1 && lk < 1) amp *= 1.8f;
-        seg(i, floorf(x + P + i * sw), floorf(yy), floorf(sw - 2), bh0, lit ? (i & 1 ? Y2 : Y1) : C(1, 1, 1, .08f * a), i == 0, i == segs - 1, amp); }
+    for (int i = 0; i < segs; i++) { bool lit = i < on;
+        seg(floorf(x + P + i * sw), floorf(yy), floorf(sw - 2), bh0, lit ? (i & 1 ? Y2 : Y1) : C(1, 1, 1, .08f * a), i == 0, i == segs - 1); }
 }
 // ---- comms portraits: 22x22 cells of 2 px, mouth flaps while the line types out
 static float g_portS = 2;   // one portrait cell in UI pixels
