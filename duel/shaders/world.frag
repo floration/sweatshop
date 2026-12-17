@@ -1,4 +1,5 @@
 #version 450
+#extension GL_GOOGLE_include_directive : require
 // Lit surfaces. uv.x picks the material: 0 plain, 1 tiled panels (uv.y = tile size), 2 emissive, 3 bright skin.
 layout(push_constant) uniform PC { mat4 vp; vec4 cam; vec4 misc; vec4 lpos; vec4 lcol; } pc;
 layout(location = 0) in vec3 vP;
@@ -7,6 +8,7 @@ layout(location = 2) in vec4 vC;
 layout(location = 3) in vec2 vUV;
 layout(location = 0) out vec4 o;
 
+#include "fog.glsl"
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 
 void main() {
@@ -43,8 +45,5 @@ void main() {
     float att = clamp(1.0 - dd / max(pc.lpos.w, 1.0), 0.0, 1.0);
     col += c * pc.lcol.rgb * att * att * (0.35 + 0.65 * max(dot(n, dl / dd), 0.0));
   }
-  float d = length(vP - pc.cam.xyz);
-  float fog = 1.0 - exp(-d * pc.misc.x);
-  col = mix(col, pc.misc.yzw, fog);
-  o = vec4(col, 1.0);
+  o = vec4(applyFog(col, vP), 1.0);
 }

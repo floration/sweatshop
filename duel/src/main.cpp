@@ -45,6 +45,8 @@ static void loadCfg() {
     else if (!strcmp(k, "matcap")) gMatcap = atoi(v) != 0;
     else if (!strcmp(k, "third")) gThird = atoi(v) != 0;
     else if (!strcmp(k, "wdepth")) gWorldDepth = atoi(v) != 0;
+    else if (!strcmp(k, "dfog")) gDistFog = std::max(0, std::min(100, atoi(v)));
+    else if (!strcmp(k, "vfog")) gVolFog = std::max(0, std::min(100, atoi(v)));
   }
   fclose(f);
 }
@@ -52,8 +54,8 @@ static void saveCfg() {
   char p[MAX_PATH]; cfgPath(p, MAX_PATH);
   FILE* f = fopen(p, "w");
   if (!f) return;
-  fprintf(f, "sens %.2f\nfov %.0f\nvol %d\nip %s\nbot %d\nfs %d\nphys %d\ncgaz %d\nhitbox %d\nmatcap %d\nthird %d\nwdepth %d\n", gSens, gFov, gVol, gIP, gBotMode, gFullscreen ? 1 : 0,
-          gPhys, gCgaz ? 1 : 0, gDbgHitbox ? 1 : 0, gMatcap ? 1 : 0, gThird ? 1 : 0, gWorldDepth ? 1 : 0);
+  fprintf(f, "sens %.2f\nfov %.0f\nvol %d\nip %s\nbot %d\nfs %d\nphys %d\ncgaz %d\nhitbox %d\nmatcap %d\nthird %d\nwdepth %d\ndfog %d\nvfog %d\n", gSens, gFov, gVol, gIP, gBotMode, gFullscreen ? 1 : 0,
+          gPhys, gCgaz ? 1 : 0, gDbgHitbox ? 1 : 0, gMatcap ? 1 : 0, gThird ? 1 : 0, gWorldDepth ? 1 : 0, gDistFog, gVolFog);
   fclose(f);
 }
 
@@ -293,7 +295,8 @@ static void drawMenu() {
 
 // ---- F1 debug menu ------------------------------------------------------------------------------------------------
 // A small panel top-left. While it's open the mouse is free: click an item, or Up/Down + Enter/Left/Right. F1 closes.
-enum { DBG_HITBOX, DBG_MATCAP, DBG_WDEPTH, DBG_THIRD, DBG_COUNT };
+// The fog sliders step by 5: Left/Right, the mouse wheel over them, or a click on their left/right half.
+enum { DBG_HITBOX, DBG_MATCAP, DBG_WDEPTH, DBG_DFOG, DBG_VFOG, DBG_THIRD, DBG_COUNT };
 static int gDbgSel = 0;
 static float gDbgY[DBG_COUNT], gDbgX0 = 0, gDbgX1 = 0, gDbgH = 0;
 static void dbgLabel(int i, char* out, size_t n) {
@@ -302,14 +305,20 @@ static void dbgLabel(int i, char* out, size_t n) {
     case DBG_MATCAP: snprintf(out, n, "MATCAP  < %s >", gMatcap ? "ON" : "OFF"); break;
     case DBG_WDEPTH: snprintf(out, n, "WORLD DEPTH  < %s >", gWorldDepth ? "ON" : "OFF"); break;
     case DBG_THIRD: snprintf(out, n, "THIRD PERSON  < %s >", gThird ? "ON" : "OFF"); break;
+    case DBG_DFOG: snprintf(out, n, "DISTANCE FOG  < %d >", gDistFog); break;
+    case DBG_VFOG: snprintf(out, n, "VOLUME FOG  < %d >", gVolFog); break;
   }
 }
-static void dbgToggle(int i) {
+static bool dbgSlider(int i) { return i == DBG_DFOG || i == DBG_VFOG; }
+// dir: -1 / +1 (a toggle flips either way)
+static void dbgToggle(int i, int dir = 1) {
   switch (i) {
     case DBG_HITBOX: gDbgHitbox = !gDbgHitbox; break;
     case DBG_MATCAP: gMatcap = !gMatcap; break;
     case DBG_THIRD: gThird = !gThird; break;
     case DBG_WDEPTH: gWorldDepth = !gWorldDepth; break;
+    case DBG_DFOG: gDistFog = std::max(0, std::min(100, gDistFog + 5 * dir)); break;
+    case DBG_VFOG: gVolFog = std::max(0, std::min(100, gVolFog + 5 * dir)); break;
   }
   sndSwitch();
   saveCfg();
@@ -317,16 +326,19 @@ static void dbgToggle(int i) {
 static void dbgInput() {
   if (gKeyHit[VK_UP]) gDbgSel = (gDbgSel + DBG_COUNT - 1) % DBG_COUNT;
   if (gKeyHit[VK_DOWN]) gDbgSel = (gDbgSel + 1) % DBG_COUNT;
-  if (gKeyHit[VK_RETURN] || gKeyHit[VK_LEFT] || gKeyHit[VK_RIGHT]) dbgToggle(gDbgSel);
+  if (gKeyHit[VK_LEFT]) dbgToggle(gDbgSel, -1);
+  if (gKeyHit[VK_RIGHT]) dbgToggle(gDbgSel, 1);
+  if (gKeyHit[VK_RETURN] && !dbgSlider(gDbgSel)) dbgToggle(gDbgSel);
   for (int i = 0; i < DBG_COUNT; i++)
     if (gMouseX >= gDbgX0 && gMouseX < gDbgX1 && gMouseY >= gDbgY[i] - gDbgH * 0.4f && gMouseY < gDbgY[i] + gDbgH * 1.4f) {
       gDbgSel = i;
-      if (gLmbHit) { dbgToggle(i); gSwallow = true; }
+      if (gLmbHit) { dbgToggle(i, dbgSlider(i) && gMouseX < (gDbgX0 + gDbgX1) * 0.5f ? -1 : 1); gSwallow = true; }
+      if (gWheel && dbgSlider(i)) dbgToggle(i, gWheel > 0 ? 1 : -1);
     }
 }
 static void drawDbg() {
   float u = maxf(1, floorf(gScrH / 360));
-  float x = 8 * u, y = 8 * u, w = 150 * u;
+  float x = 8 * u, y = 8 * u, w = 170 * u;
   float sc = u;
   gDbgH = capH(sc);
   float h = 14 * u + DBG_COUNT * gDbgH * 1.8f + 12 * u;
@@ -685,7 +697,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
       if (gKeyHit['3']) setWeapon(0, 2);
       static int lastW = 1;
       if (gKeyHit['Q']) setWeapon(0, lastW);
-      if (gWheel) setWeapon(0, (P[0].weapon + (gWheel > 0 ? 2 : 1)) % 3);
+      if (gWheel && !gDbgOpen) setWeapon(0, (P[0].weapon + (gWheel > 0 ? 2 : 1)) % 3);
       static int curW = 0;
       if (P[0].weapon != curW) { lastW = curW; curW = P[0].weapon; }
     }
@@ -796,17 +808,19 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
     M4 m = viewProj(eye, f, r, u, gFov, aspect, 2.0f, 8000.0f);
     memcpy(wp.vp, m.m, 64);
     wp.cam[0] = eye.x; wp.cam[1] = eye.y; wp.cam[2] = eye.z; wp.cam[3] = gTime;
-    wp.misc[0] = 0.00022f; wp.misc[1] = 0.07f; wp.misc[2] = 0.065f; wp.misc[3] = 0.08f;
+    // fog (shaders/fog.glsl): misc.x distance fog density, misc.yzw its colour (and the clear colour)
+    wp.misc[0] = gDistFog * 0.000022f; wp.misc[1] = 0.72f; wp.misc[2] = 0.74f; wp.misc[3] = 0.78f;
     if (gLight.t > 0) {
       float k = gLight.t / gLight.dur;
       wp.lpos[0] = gLight.p.x; wp.lpos[1] = gLight.p.y; wp.lpos[2] = gLight.p.z; wp.lpos[3] = gLight.r;
       wp.lcol[0] = gLight.c[0] * k; wp.lcol[1] = gLight.c[1] * k; wp.lcol[2] = gLight.c[2] * k;
     }
-    wp.lcol[3] = gWorldDepth ? 1.0f : 0.0f;  // bsp.frag: draw the map as its z-buffer
+    // lcol.w: bit 0 = draw the map as its z-buffer, plus 2 * volumetric fog percent
+    wp.lcol[3] = (gWorldDepth ? 1.0f : 0.0f) + 2.0f * (float)gVolFog;
     vp = wp;
     M4 vm = viewProj(eye, f, r, u, 85, aspect, 1.0f, 200.0f);
     memcpy(vp.vp, vm.m, 64);
-    vp.misc[0] = 0;
+    vp.misc[0] = 0; vp.lcol[3] = 0;  // no fog on the gun
 
     if (gMenu) drawMenu();
     else {

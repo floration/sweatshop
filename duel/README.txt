@@ -53,9 +53,12 @@ CONTROLS
   F1              debug menu (mouse is freed while it's open; click or Up/Down + Enter):
                     HITBOXES - the opponent's real hitbox (what shots and movement test) as a yellow wireframe
                     MATCAP   - matcap shading on players (off = the plain texture with a rim glow)
-                    WORLD DEPTH - the map is drawn as its z-buffer: view depth as grey, white close up fading
-                               to black far away (on by default; off = the map's textures and lightmaps).
-                               Players, items and effects are drawn normally either way.
+                    WORLD DEPTH - the map is drawn as its z-buffer: view depth as high-contrast grey, black
+                               close up rising to white far away (on by default; off = the map's textures
+                               and lightmaps). Players, items and effects are drawn normally either way.
+                    DISTANCE FOG - thickness of the distance fog, 0-100 (default 55)
+                    VOLUME FOG - amount of drifting volumetric haze, 0-100 (default 35); rocket and rail
+                               flashes light it up. Sliders: Left/Right, mouse wheel, or click left/right half.
                     THIRD PERSON - the camera sits behind your character and the mouse orbits it around
                                them (you still aim and shoot where it looks; it pulls in front of walls)
   F2              bot: off / dummy (runs and strafes, never shoots) / fighter
@@ -93,8 +96,9 @@ BUILD
   then copies it to duel_prebuilt.exe. If the Vulkan SDK's glslc is installed the shaders in shaders\ are
   recompiled to SPIR-V in src\spv first; otherwise the committed ones are used. Needs a Vulkan 1.3 GPU driver.
   No external libraries: Win32 for the window, input, sound (waveOut) and sockets.
-  Text is the Commando font (uploads\commando.ttf -> assets\commando.ttf, baked in as src\font_commando.inc),
-  rasterised antialiased by GDI at startup; characters it lacks fall back to a built-in 5x7 font.
+  Text is the Aerobus Dotty font (uploads\aerobusdotty.ttf -> assets\aerobusdotty.ttf, baked in as
+  src\font_aerobus.inc), rasterised antialiased by GDI at startup and drawn with a soft glow; characters it lacks
+  fall back to a built-in 5x7 font. Fog lives in shaders\fog.glsl (shared by the world, map and skin shaders).
   After building, build.bat runs "duel.exe -selftest obj\selftest.txt" (headless, no window) and prints it:
   spawns clear and landing, run speed, the jump pad, every teleporter, bot routes, and a 60 s bot roam.
   Then "duel.exe -shot shots\duel" renders two frames in a hidden 1280x720 window (the bot standing still, you in

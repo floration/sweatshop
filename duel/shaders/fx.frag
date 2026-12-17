@@ -10,5 +10,7 @@ void main() {
   float d = length(vUV * 2.0 - 1.0);
   float f = clamp(1.0 - d, 0.0, 1.0);
   f = f * f * (3.0 - 2.0 * f);
-  o = vec4(vC.rgb * vC.a * f, 0.0);
+  // the distance fog dims glows too (same squared falloff as fog.glsl)
+  float k = pc.misc.x * length(vP - pc.cam.xyz);
+  o = vec4(vC.rgb * vC.a * f * exp(-k * k), 0.0);
 }

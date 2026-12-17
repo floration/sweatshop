@@ -1,0 +1,52 @@
+// Shared fog (included by bsp/world/skin.frag; needs the PC push block and vP).
+//   pc.misc.x   = distance fog density (squared exponential: thick, with a clear zone up close)
+//   pc.misc.yzw = fog colour (also the clear colour)
+//   pc.lcol.w   = world-depth flag (bit 0) + 2 * volumetric fog amount in percent
+// Volumetric fog: a short ray march from the camera to the surface through drifting 3D value noise, so patches of
+// haze hang in the air and move; a rocket/rail flash (pc.lpos/lcol) lights the fog around it.
+
+float fogHash(vec3 p) {
+  p = fract(p * 0.3183099 + 0.1);
+  p *= 17.0;
+  return fract(p.x * p.y * p.z * (p.x + p.y + p.z));
+}
+float fogNoise(vec3 x) {
+  vec3 i = floor(x), f = fract(x);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(mix(fogHash(i), fogHash(i + vec3(1, 0, 0)), f.x), mix(fogHash(i + vec3(0, 1, 0)), fogHash(i + vec3(1, 1, 0)), f.x), f.y),
+             mix(mix(fogHash(i + vec3(0, 0, 1)), fogHash(i + vec3(1, 0, 1)), f.x), mix(fogHash(i + vec3(0, 1, 1)), fogHash(i + vec3(1, 1, 1)), f.x), f.y), f.z);
+}
+bool fogDepthView() { return pc.lcol.w - 2.0 * floor(pc.lcol.w * 0.5 + 0.001) > 0.5; }
+
+vec3 applyFog(vec3 col, vec3 P) {
+  vec3 fc = pc.misc.yzw;
+  vec3 D = P - pc.cam.xyz;
+  float d = length(D);
+  float k = pc.misc.x * d;
+  col = mix(col, fc, 1.0 - exp(-k * k));
+  float vol = floor(pc.lcol.w * 0.5 + 0.001) / 100.0;
+  if (vol > 0.0) {
+    const int N = 12;
+    float L = min(d, 1600.0);
+    float st = L / float(N);
+    float j = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+    vec3 dir = D / max(d, 1e-3);
+    vec3 wind = vec3(18.0, 7.0, 2.5) * pc.cam.w;
+    float T = 1.0;
+    vec3 S = vec3(0.0);
+    for (int i = 0; i < N; i++) {
+      vec3 p = pc.cam.xyz + dir * ((float(i) + j) * st);
+      vec3 q = (p + wind) * 0.0055;
+      float n = fogNoise(q) * 0.65 + fogNoise(q * 2.3 + vec3(7.1, 3.7, 1.3)) * 0.35;
+      float den = vol * 0.0035 * smoothstep(0.32, 0.8, n);
+      vec3 dl = pc.lpos.xyz - p;
+      float att = clamp(1.0 - length(dl) / max(pc.lpos.w, 1.0), 0.0, 1.0);
+      vec3 sc = fc * 1.08 + pc.lcol.rgb * att * att * 2.5;
+      float a = 1.0 - exp(-den * st);
+      S += T * a * sc;
+      T *= 1.0 - a;
+    }
+    col = col * T + S;
+  }
+  return col;
+}

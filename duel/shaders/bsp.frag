@@ -1,4 +1,5 @@
 #version 450
+#extension GL_GOOGLE_include_directive : require
 // Quake 3 map surfaces. Everything samples one texture array (surface textures, then the lightmaps).
 //   vUV  = texture coords      vC.xy = lightmap coords      vC.z = texture layer
 //   vC.w = mode * 256 + lightmap layer
@@ -11,13 +12,17 @@ layout(location = 1) in vec3 vN;
 layout(location = 2) in vec4 vC;
 layout(location = 3) in vec2 vUV;
 layout(location = 0) out vec4 o;
+#include "fog.glsl"
 void main() {
-  // z-buffer view (F1 WORLD DEPTH, pc.lcol.w = 1): every map surface, sky included, shows its view depth (the
-  // distance along the camera's forward axis) as grey, white close up fading to black far away
-  if (pc.lcol.w > 0.5) {
+  // z-buffer view (F1 WORLD DEPTH): every map surface, sky included, shows its view depth (the distance along the
+  // camera's forward axis) as grey, inverted: black up close rising to white far away, with the contrast pushed
+  if (fogDepthView()) {
     vec3 Fw = normalize(vec3(pc.vp[0][3], pc.vp[1][3], pc.vp[2][3]));
     float z = max(dot(vP - pc.cam.xyz, Fw), 0.0);
-    o = vec4(vec3(exp(-z / 650.0)), 1.0);
+    float v = 1.0 - exp(-z / 700.0);
+    v = clamp((v - 0.45) * 1.6 + 0.45, 0.0, 1.0);
+    v = v * v * (3.0 - 2.0 * v);
+    o = vec4(applyFog(vec3(v), vP), 1.0);
     return;
   }
   float mode = floor(vC.w / 256.0 + 0.001);
@@ -52,7 +57,5 @@ void main() {
     float lam = (mode > 0.5 && mode < 1.5) ? 0.8 : max(dot(n, dl / dd), 0.0);
     col += base * pc.lcol.rgb * att * att * (0.25 + 0.75 * lam) * 1.6;
   }
-  float d = length(vP - pc.cam.xyz);
-  col = mix(col, pc.misc.yzw, 1.0 - exp(-d * pc.misc.x));
-  o = vec4(col, 1.0);
+  o = vec4(applyFog(col, vP), 1.0);
 }
