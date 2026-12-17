@@ -399,14 +399,22 @@ static void hud(float cxI, float cyI) {
     float ry = H - 10 - c;
     { float s = iconPx(); float rowW = (ROLL_SEGS - 1) * 22 * s + 18 * s, rx = floorf(W - 8 - rowW);
       u.text(floorf(W - 8 - Ui::width("ROLL")), labY, "ROLL", fade(SAND, .8f));
-      // goochie: bubbles instead of gems. A full bubble is a bright ring with a shine; the one refilling fills up from the bottom; spent ones are faint rings
+      // goochie: bubbles instead of gems, and no border: each is a solid, shiny, opaque ball, lit from the top left (pale there,
+      // deep blue round the far side), with a bright shine and a soft bounce light. The one refilling fills from the bottom;
+      // spent ones are a faint ghost of the ball
       float gy = floorf(labY - 6 - 18 * s);
       for (int k = 0; k < ROLL_SEGS; k++) {
           float gx = floorf(rx + k * 22 * s), f = clampf(G.rollCharge - k, 0, 1); bool full = f >= 1;
           int lvl = (int)(18 * f + .5f);   // rows filled from the bottom
-          for (int r = 18 - lvl; r < 18; r++) for (int x = 0; x < 18; x++) if (bubbleInside(x, r)) u.rect(gx + x * s, gy + r * s, s, s, full ? C(.4f, .9f, 1, .35f) : C(.4f, .9f, 1, .22f));
-          pixIcon(u, gx, gy, s, roundIcon(1), 18, full ? AQUA : f > 0 ? fade(AQUA, .65f) : fade(AQUA, .3f));
-          if (full) for (int r = 0; r < 18; r++) for (int x = 0; x < 18; x++) if (bubbleShine(x, r)) u.rect(gx + x * s, gy + r * s, s, s, C(1, 1, 1, .95f));
+          for (int r = 0; r < 18; r++) for (int x = 0; x < 18; x++) { if (!bubbleInside(x, r)) continue;
+              float lx = x - 5.6f, ly = r - 5.6f, nd = clampf(sqrtf(lx * lx + ly * ly) / 11.5f, 0, 1);
+              Col c = C(.78f + (.08f - .78f) * nd, .97f + (.42f - .97f) * nd, 1 + (.78f - 1) * nd, 1);
+              bool filled = r >= 18 - lvl;
+              if (filled) u.rect(gx + x * s, gy + r * s, s, s, full ? c : C(c.r, c.g, c.b, .8f));
+              else u.rect(gx + x * s, gy + r * s, s, s, C(c.r, c.g, c.b, .16f)); }
+          if (full) { for (int r = 0; r < 18; r++) for (int x = 0; x < 18; x++) if (bubbleShine(x, r)) u.rect(gx + x * s, gy + r * s, s, s, C(1, 1, 1, .95f));
+              u.rect(gx + 4.5f * s, gy + 4.5f * s, 2 * s, 2 * s, C(1, 1, 1, .9f));   // the hot spot
+              u.rect(gx + 11 * s, gy + 12 * s, 2 * s, 1 * s, C(.75f, 1, 1, .45f)); }   // bounce light low on the far side
       } }
     // the stage bar (goochie): a dot where each level starts and one at the end, the crab travelling along it
     // goochie: chunkier and nicer: a pixel capsule track with a dark outline and hard shadow, a shine on the travelled part,
