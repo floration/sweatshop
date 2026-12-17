@@ -554,11 +554,11 @@ static void killPlayer(int ti, int attacker, int at) {
     snprintf(buf, sizeof buf, "%s blew %s up", pname(ti), ti == 0 ? "yourself" : "itself");
   } else {
     P[attacker].frags++;
-    snprintf(buf, sizeof buf, "%s fragged %s (%s)", pname(attacker), ti == 0 ? "you" : pname(ti), AT_NAME[at]);
+    snprintf(buf, sizeof buf, "%s mogged %s (%s)", pname(attacker), ti == 0 ? "you" : pname(ti), AT_NAME[at]);
   }
   feed(buf);
-  if (ti == 0) centerMsg(attacker == 0 ? "YOU KILLED YOURSELF" : "YOU WERE FRAGGED");
-  else if (attacker == 0) { centerMsg("YOU FRAGGED THEM"); sndFrag(); }
+  if (ti == 0) centerMsg(attacker == 0 ? "YOU KILLED YOURSELF" : "YOU WERE MOGGED");
+  else if (attacker == 0) { centerMsg("YOU MOGGED THEM"); sndFrag(); }
   if (ti == 0 && netLive()) netSendDied(attacker == 0, at);
 }
 

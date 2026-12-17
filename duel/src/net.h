@@ -175,7 +175,7 @@ static void handleEvent(uint8_t type, const uint8_t* d, int len) {
       EvDied e; memcpy(&e, d, sizeof e);
       r.deaths++;
       char buf[96];
-      if (!e.bySelf) { P[0].frags++; snprintf(buf, sizeof buf, "YOU fragged ENEMY (%s)", AT_NAME[e.at % 6]); centerMsg("YOU FRAGGED THEM"); sndFrag(); }
+      if (!e.bySelf) { P[0].frags++; snprintf(buf, sizeof buf, "YOU mogged ENEMY (%s)", AT_NAME[e.at % 6]); centerMsg("YOU MOGGED THEM"); sndFrag(); }
       else { r.frags--; snprintf(buf, sizeof buf, "ENEMY blew itself up"); }
       feed(buf);
       gibFx(r.pos, r.vel);
