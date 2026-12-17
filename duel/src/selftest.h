@@ -198,6 +198,52 @@ static int selfTest(const char* path) {
     check(ok == 1, "M2 next to a wall in the air walljumps (once)");
     (void)tried;
   }
+  // Warfork ramp sliding: hit a walkable ramp fast going up it -> the ground lets go and it slides up the ramp;
+  // at a normal run up the same ramp it stays on the ground
+  {
+    int ramps = 0, slid = 0, walked = 0;
+    float bestRise = 0, bestZ = 0;
+    int slopeFaces = 0;
+    for (size_t bi = 0; bi < gBrushes.size() && ramps < 40; bi++) {
+      const Brush& b = gBrushes[bi];
+      const Plane* top = nullptr;
+      for (uint32_t k = 0; k < b.nOrig; k++) {
+        const Plane& pl = gPlanes[b.p0 + k];
+        if (pl.n.z >= 0.7f && pl.n.z < 0.98f) top = &pl;
+      }
+      if (!top) continue;
+      slopeFaces++;
+      // the bottom third of the ramp, along its fall line, through the brush's middle
+      V3 c = (b.mn + b.mx) * 0.5f;
+      V3 dn = norm(V3{top->n.x, top->n.y, 0});  // downhill
+      float ext = 0.5f * (fabsf(dn.x) * (b.mx.x - b.mn.x) + fabsf(dn.y) * (b.mx.y - b.mn.y));
+      V3 q = c + dn * (ext * 0.4f);
+      q.z = b.mx.z + 80;
+      Tr g = trace(q, q - V3{0, 0, 400}, PMIN, PMAX, 0, true);
+      if (g.ent == -1 || g.frac <= 0 || dot(g.n, top->n) < 0.99f) continue;
+      V3 up = norm(V3{-g.n.x, -g.n.y, 0});
+      float yaw = atan2f(up.y, up.x);
+      auto run = [&](float speed, float& rise, bool& left) {
+        resetPlayer(p);
+        p.pos = p.prevPos = g.end; p.yaw = yaw;
+        p.cmd = {}; p.cmd.fwd = 1;
+        p.vel = up * speed; p.onGround = true;
+        float z0 = p.pos.z; left = false;
+        for (int s = 0; s < 40; s++) { pmove(0, TICK); if (!p.onGround && p.vel.z > 0) left = true; }
+        rise = p.pos.z - z0;
+      };
+      float r1, r2; bool l1, l2;
+      run(320, r1, l1);
+      run(700, r2, l2);
+      ramps++;
+      if (!l1) walked++;
+      if (l2 && r2 > r1) { slid++; if (r2 - r1 > bestRise) { bestRise = r2 - r1; bestZ = g.n.z; } }
+    }
+    fprintf(f, "      walkable sloped brush faces: %d\n", slopeFaces);
+    fprintf(f, "      ramps tried: %d, stay on the ground running up at 320: %d, slide up at 700: %d (best: %.0f units higher, slope normal z %.2f)\n",
+            ramps, walked, slid, bestRise, bestZ);
+    check(ramps == 0 || slid > 0, "hitting a ramp fast slides you up it (Warfork ramp sliding)");
+  }
   // jump pad: stand on it and see where it throws you
   for (auto& pad : gPads) {
     resetPlayer(p);

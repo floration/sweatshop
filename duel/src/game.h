@@ -185,6 +185,18 @@ static V3 clipVel(V3 v, V3 n, float ob) {
   b = b < 0 ? b * ob : b / ob;
   return v - n * b;
 }
+static V3 gSlideN;  // the last plane slideMove hit (Warfork's ramp check looks at it)
+// Warfork PM_StepSlideMove "preserve speed when sliding up ramps": after a move that ran along a walkable
+// slope (the last plane hit, or the ramp it was walking on), the horizontal speed it had going in is put back,
+// keeping the new direction and the vertical speed. Not when it turned (hit a wall), so walls still cost speed.
+static void wfKeepRampSpeed(Player& p, float hs0, V3 dir0) {
+  if (hs0 < 1e-3f) return;
+  V3 n = gSlideN;
+  if (n.z < 0.7f || n.z >= 0.999f) return;
+  float h1 = sqrtf(p.vel.x * p.vel.x + p.vel.y * p.vel.y);
+  if (h1 < 1e-3f || h1 >= hs0 || (p.vel.x * dir0.x + p.vel.y * dir0.y) / h1 < 0.98f) return;
+  p.vel.x *= hs0 / h1; p.vel.y *= hs0 / h1;
+}
 static bool slideMove(int i, float dt) {
   Player& p = P[i];
   V3 planes[5]; int np = 0;
@@ -196,6 +208,7 @@ static bool slideMove(int i, float dt) {
     p.pos = t.end;
     if (t.ent == -1) break;
     clipped = true;
+    gSlideN = t.n;
     tl -= tl * t.frac;
     if (np >= 5) { p.vel = {0, 0, 0}; return true; }
     // Quake 3: hitting a plane we already hit this move (a non-axial plane nudged us back) -> push out along it
@@ -250,10 +263,14 @@ static void stepSlideMove(int i, float dt) {
   float rise = p.pos.z - sp.z;
   if (rise > 2) p.stepSmooth -= rise;
 }
+static const float WF_RAMPZ = 180;
 static void groundCheck(int i) {
   Player& p = P[i];
   Tr t = trace(p.pos, p.pos - V3{0, 0, 0.25f}, PMIN, pmaxs(p), i, true);
   bool was = p.onGround;
+  // Warfork ramp sliding (PM_CategorizePosition, "!!ZOID changed from 100 to 180 (ramp accel)"): going up faster
+  // than 180 ups there's no ground at all, so hitting a ramp fast launches you up it with no friction
+  if (p.vel.z > WF_RAMPZ) { t.ent = -1; t.n = {0, 0, 1}; }
   if (t.ent == -1 || t.n.z < 0.7f) p.onGround = false;
   else if (p.vel.z > 0 && dot(p.vel, t.n) > 10) p.onGround = false;
   else p.onGround = true;
@@ -417,8 +434,8 @@ static void pmove(int i, float dt) {
       }
     }
     if (p.ducked) wishspeed = minf(wishspeed, MAXSPD * DUCKSCALE);
-    // PM_WalkMove: the move keys push along the floor's plane, and the velocity is laid onto that plane keeping
-    // its speed, so slopes are run up and down instead of rammed (no more sticking where a slope meets a floor)
+    // PM_WalkMove: the move keys push along the floor's plane, and the velocity is laid onto that plane, so
+    // slopes are run up and down instead of rammed (no more sticking where a slope meets a floor)
     V3 gn = p.groundN;
     V3 gf = clipVel(f, gn, 1.001f), gr = clipVel(r, gn, 1.001f);
     gf = len(gf) > 1e-4f ? norm(gf) : f; gr = len(gr) > 1e-4f ? norm(gr) : r;
@@ -429,7 +446,22 @@ static void pmove(int i, float dt) {
     p.vel = clipVel(p.vel, gn, 1.001f);
     if (len(p.vel) > 1e-3f) p.vel = norm(p.vel) * sp2;
     if (gn.z > 0.999f) p.vel.z = 0;
+    gSlideN = {0, 0, 0};
     if (p.vel.x != 0 || p.vel.y != 0) stepSlideMove(i, dt);
+    // Warfork ramp sliding: in Warfork running into a ramp clips your horizontal speed against it, leaving an
+    // upward speed of hspeed x sin x cos of the slope (= this in-plane velocity's up speed x cos), and then puts
+    // the horizontal speed back ("preserve speed when sliding up ramps"). When that up speed tops 180 the ground
+    // lets go (WF_RAMPZ in groundCheck) and you slide on up the ramp with no friction: so hit a ramp fast (dash,
+    // strafe jumps) and it launches you up it. Below 180 you just keep running up it as before.
+    if (gn.z <= 0.999f && p.vel.z > 0 && sp2 > 1) {
+      float zwf = p.vel.z * gn.z;
+      bool wall = len(gSlideN) > 0.5f && gSlideN.z < 0.7f;
+      if (!wall && zwf > WF_RAMPZ) {
+        float sp = len(p.vel), h1 = sqrtf(p.vel.x * p.vel.x + p.vel.y * p.vel.y);
+        if (h1 > 1e-3f) { p.vel.x *= sp / h1; p.vel.y *= sp / h1; }
+        p.vel.z = zwf;
+      }
+    }
   } else {
     if (cpm) {
       float acc = AIRACCEL, ws = wishspeed;
@@ -440,7 +472,11 @@ static void pmove(int i, float dt) {
     } else accelerate(p, wishdir, wishspeed, AIRACCEL, dt);
     // gravity is averaged over the frame (PM_SlideMove's endVelocity)
     p.vel.z -= GRAV * dt * 0.5f;
+    float hs0 = sqrtf(p.vel.x * p.vel.x + p.vel.y * p.vel.y);
+    V3 dir0 = hs0 > 1e-3f ? V3{p.vel.x / hs0, p.vel.y / hs0, 0} : V3{0, 0, 0};
+    gSlideN = {0, 0, 0};
     stepSlideMove(i, dt);
+    wfKeepRampSpeed(p, hs0, dir0);  // sliding up a ramp in the air keeps its horizontal speed too
     p.vel.z -= GRAV * dt * 0.5f;
   }
   groundCheck(i);
