@@ -74,7 +74,10 @@ static void projHist(Proj& pr) {
 static uint16_t gProjId = 1;
 
 enum { PT_SPARK, PT_SMOKE, PT_FLASH, PT_GIB, PT_DOT, PT_BLOOD, PT_BLOODS };  // BLOOD: hitscan stream, BLOODS: splash
-struct Part { int kind; V3 p, v, prev; float life, max, size; float c[3]; };
+// hist / nh / ht: blood drops remember where they were (newest first, every BLOOD_TRAIL_DT) for their trails
+static const int BLOOD_TRAIL_N = 7;
+static const float BLOOD_TRAIL_DT = 0.016f;
+struct Part { int kind; V3 p, v, prev; float life, max, size; float c[3]; V3 hist[BLOOD_TRAIL_N]; int nh; float ht; };
 static std::vector<Part> gParts;
 struct Trail { V3 a, b; float life, max, w; float c[3]; bool solid = false; };  // solid: opaque (the rail)
 static std::vector<Trail> gTrails;
@@ -126,7 +129,7 @@ static bool playerCapsule(int i, V3& a, V3& b, float& r) {
 // ---- effects ------------------------------------------------------------------------------------------------------
 static void part(int kind, V3 p, V3 v, float life, float size, float r, float g, float b) {
   if (gParts.size() > 6000) return;
-  Part x = {kind, p, v, p, life, life, size, {r, g, b}};
+  Part x = {kind, p, v, p, life, life, size, {r, g, b}, {}, 0, 0};
   gParts.push_back(x);
 }
 // impact lights (explosions, rail / laser / plasma hits) are drawn at DL_IMPACT of their radius (goochie: much smaller)
@@ -160,7 +163,7 @@ static void bloodStream(V3 p, V3 dir, int count) {
   for (int i = 0; i < count; i++) {
     float spread = 0.04f + frand() * 0.1f;
     V3 d = norm(dir + r * (frand2() * spread) + u * (frand2() * spread));
-    bloodPart(PT_BLOOD, p + dir * (frand() * 6), d * (250 + frand() * 750), 0.4f + frand() * 0.45f, 0.25f, 1.6f);
+    bloodPart(PT_BLOOD, p + dir * (frand() * 6), d * (250 + frand() * 750), 0.3f + frand() * 0.3f, 0.25f, 1.6f);
   }
 }
 // a projectile hit (direct or splash) bursts a splash out of the body, mostly the way the blast pushed it, and
@@ -169,7 +172,7 @@ static void bloodSplash(V3 p, V3 dir, int count) {
   dir = norm(dir);
   for (int i = 0; i < count; i++) {
     V3 d = norm(V3{frand2(), frand2(), frand2()} + dir * 0.7f + V3{0, 0, 0.35f});
-    bloodPart(PT_BLOODS, p + d * (2 + frand() * 8), d * (90 + frand() * 380), 0.5f + frand() * 0.5f, 0.5f, 2.4f);
+    bloodPart(PT_BLOODS, p + d * (2 + frand() * 8), d * (90 + frand() * 380), 0.35f + frand() * 0.3f, 0.5f, 2.4f);
   }
 }
 // one splat as a camera-facing quad, rotated by rot, stretched by `stretch` along screen direction `along` (if set)
@@ -216,7 +219,7 @@ static void gibFx(V3 p, V3 v) {
     V3 d = norm(V3{frand2(), frand2(), frand2()});
     V3 at = p + V3{frand2() * 10, frand2() * 10, -20 + frand() * 55} + d * (frand() * 6);
     float sp = 140 + frand() * 520;
-    bloodPart(PT_BLOODS, at, d * sp + carry + V3{0, 0, 60}, 0.6f + frand() * 0.7f, 0.45f, 2.4f);
+    bloodPart(PT_BLOODS, at, d * sp + carry + V3{0, 0, 60}, 0.4f + frand() * 0.4f, 0.45f, 2.4f);
   }
 }
 static void railFx(V3 a, V3 b, const float* c) {
@@ -1204,6 +1207,14 @@ static void fxTick(float dt) {
         // drops fly under gravity and stop dead where they hit the world
         q.v.z -= (q.kind == PT_BLOOD ? 380 : 620) * dt;
         q.v = q.v * (1 - (q.kind == PT_BLOOD ? 1.2f : 2.2f) * dt);
+        // trail history (kept going after it sticks, so the trail pulls in behind it)
+        q.ht -= dt;
+        if (q.ht <= 0) {
+          q.ht = BLOOD_TRAIL_DT;
+          for (int h = BLOOD_TRAIL_N - 1; h > 0; h--) q.hist[h] = q.hist[h - 1];
+          q.hist[0] = q.p;
+          if (q.nh < BLOOD_TRAIL_N) q.nh++;
+        }
         if (len(q.v) < 1) break;
         V3 np = q.p + q.v * dt;
         Tr t = traceLine(q.p, np, -1, false);
@@ -1520,13 +1531,32 @@ static void drawFx(float alpha) {
       case PT_SMOKE: sprite(gFx, p, q.size, q.c[0], q.c[1], q.c[2], k * 0.5f); break;
       case PT_FLASH: sprite(gFx, p, q.size * (1.4f - k * 0.6f), q.c[0], q.c[1], q.c[2], k * 1.6f); break;
       case PT_DOT: sprite(gFx, p, q.size * (1 + (1 - k) * 2), q.c[0], q.c[1], q.c[2], k * 0.9f); break;
-      // blood keeps the random on-screen angle it was born with (goochie: no spinning) and shrinks as it fades
-      case PT_BLOOD:  // stream: shrinks away
-        bloodQuad(p, q, q.size * sqrtf(k), q.c[2] * 6.283f, gCamR, 1, 0, 0);
-        break;
-      case PT_BLOODS: {  // splash: shrinks while it burns away in screen blocks over the back 70% of its life
-        float dis = clampf((0.7f - k) / 0.7f, 0, 1);
-        bloodQuad(p, q, q.size * (1 - 0.75f * dis), q.c[2] * 6.283f, gCamR, 1, gGibCellPx, dis);
+      // blood (goochie): keeps the random on-screen angle it was born with (no spinning), no dissolve; full size,
+      // then after a short delay it shrinks out fast (its last BLOOD_SHRINK seconds). A tapered solid trail in
+      // the same red runs back through where it has been.
+      case PT_BLOOD: case PT_BLOODS: {
+        const float BLOOD_SHRINK = 0.14f;
+        float sk = clampf(q.life / BLOOD_SHRINK, 0, 1);
+        sk = sk * sk * (3 - 2 * sk);
+        float half = q.size * sk;
+        if (half <= 0.02f) break;
+        if (q.nh >= 1) {
+          V3 pts[BLOOD_TRAIL_N + 1];
+          int n = 0;
+          pts[n++] = p;
+          // at most ~5 drop sizes long: cut the last point short where the length runs out
+          float left = q.size * 5;
+          for (int h = 0; h < q.nh && left > 0; h++) {
+            V3 d = q.hist[h] - pts[n - 1];
+            float L = len(d);
+            if (L <= 0.05f) continue;
+            if (L > left) { V3 e = pts[n - 1] + d * (left / L); pts[n++] = e; break; }
+            pts[n++] = q.hist[h]; left -= L;
+          }
+          float col[4] = {q.c[0], q.c[2], -1, -6.0f}, tip[4] = {q.c[0], q.c[2], -1, -6.0f};
+          if (n >= 2) ribbon(gFx, pts, n, half * 0.4f, 0, col, tip);
+        }
+        bloodQuad(p, q, half, q.c[2] * 6.283f, gCamR, 1, 0, 0);
         break;
       }
       case PT_GIB: {

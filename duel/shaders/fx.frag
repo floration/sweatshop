@@ -23,7 +23,8 @@ void main() {
     // atlas in layer 3 of the skin texture array (uv = atlas uv), drawn solid (premultiplied, covers what's behind).
     // r = shade, g = seed, b = screen block size in px (0 = no block dissolve). The splash drops burn away in whole
     // screen-pixel blocks with a hot edge, the same as the gibs (skin.frag).
-    vec4 t = texture(tex, vec3(vUV, 3.0));
+    // b < 0: a drop's trail (a tapered ribbon), solid in the splats' own red, no texture
+    vec4 t = vC.b < -0.5 ? vec4(0.92, 0.05, 0.09, 1.0) : texture(tex, vec3(vUV, 3.0));
     float cov = smoothstep(0.3, 0.6, t.a);
     if (cov <= 0.0) discard;
     float dis = clamp(-vC.a - 6.0, 0.0, 1.0);
