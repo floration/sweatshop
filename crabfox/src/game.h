@@ -1076,6 +1076,7 @@ struct Game {
         for (size_t i = 0; i < pops.size();) { pops[i].life -= dt; pops[i].age += dt; if (!pops[i].arc) pops[i].p.y += dt * 1.5f; if (pops[i].life <= 0) { pops[i] = pops.back(); pops.pop_back(); continue; } i++; }
     }
     void update(float dt, const Input& in) {
+        if (mystic) { en.clear(); bu.clear(); picks.clear(); chests.clear(); }   // goochie: the title has no one but the crab
         flowK = damp(flowK, phase == PH_LOAD ? .3f : 1.0f, 2.5f, dt);   // the loading box drifts by slowly (goochie)
         time += dt; diff = 1 + time / 45; scroll += speed * flowK * dt; eshotSnd -= dt; grazeSnd -= dt; hitSnd -= dt; bannerT -= dt; noteT -= dt; flash = tmax(0.0f, flash - dt * 2);
         multT -= dt; if (multT <= 0) mult = 1;
@@ -1137,13 +1138,14 @@ struct Game {
             else { if (p.type == 0) drawStack(o, p.p, p.h, p.seed); else if (p.type == 1) drawBuoy(o, g, p.p, time, p.seed); else drawArch(o, p.p, p.seed); }
         }
         for (const Chest& c : chests) {
+            if (mystic) break;
             float lid = c.state == 0 ? 0.0f : smooth(0, 1, c.openT / .3f) + (c.state == 1 ? sinf(tmin(c.openT, .6f) * 18) * .12f * (1 - tmin(c.openT / .6f, 1.0f)) : 0);
             if (c.state > 1) lid = 1;
             drawChest(o, g, c.p, CHEST_S, lid, c.flash > 0, time + (c.seed & 255) * .1f, c.state == 0);
             if (c.state == 1 || c.state == 2) drawCoin(o, g, c.coinP, CHEST_S * .62f, time * 5.5f);
         }
         for (const Pillar& q : pils) if (q.p.z > -RUN_Z - 30) drawPillar(o, g, q.p, q.r, q.seed, q.brk, q.flash, q.hp / q.maxhp, time, cam);
-        for (const Pick& k : picks) { float s = k.state == 1 ? 1 - .6f * smooth(0, 1, k.flyT / .35f) : 1.0f; drawPickJelly(o, g, k.p + V(0, k.state == 0 ? sinf(k.t * 2 + k.ph) * .3f : 0, 0), time, s * .85f, k.ph); }
+        for (const Pick& k : picks) { if (mystic) break; float s = k.state == 1 ? 1 - .6f * smooth(0, 1, k.flyT / .35f) : 1.0f; drawPickJelly(o, g, k.p + V(0, k.state == 0 ? sinf(k.t * 2 + k.ph) * .3f : 0, 0), time, s * .85f, k.ph); }
         if (uw > .01f) for (const Shaft& s : shafts) {   // god rays: long soft beams slanting down from the surface, breathing slowly
             float br = s.a * uw * (1 - .65f * dark) * (.7f + .3f * sinf(time * .8f + s.p.x * .1f));
             beam(g, s.p, V(s.p.x + s.slant, SEA_Y, s.p.z + s.slant * .3f), s.w, mystic ? V(.55f, .6f, 1) : V(.55f, .9f, 1), mystic ? br * 1.4f : br, cam, G_SHAFT);
@@ -1167,7 +1169,7 @@ struct Game {
                 sprite(g, V(x + sinf(time * .3f + i) * .6f, SEA_Y + .5f + f * 26, z), .06f + .04f * tw, G_SOFT, wc * 1.2f, tw * (1 - smooth(.85f, 1, f))); }
             sprite(g, V(0, SEA_Y + 120, cam.z - 260), 90, G_SOFT, V(.5f, .55f, 1), .35f);   // the moon's glow through the water
             // goochie: vibey: big bioluminescent jellies drifting through, slowly pulsing, haloed in colour
-            for (int i = 0; i < 7; i++) {
+            for (int i = 0; i < 0; i++) {   // goochie: no jellies on the title (only the crab)
                 float f = fmodf(time * .03f + i / 7.0f, 1.0f), sd = (i & 1) ? 1.0f : -1.0f, jz = cam.z - 130 + f * 90, x = sd * ((cam.z - jz) * .75f + 8 + hashf(i, 1, 74) * 10);   // out at the screen's sides
                 vec3 p = V(x + sinf(time * .25f + i) * 3, SEA_Y + 8 + hashf(i, 2, 74) * 16 + sinf(time * .7f + i * 2) * 1.5f, jz);
                 float a = smooth(0, .15f, f) * (1 - smooth(.85f, 1, f)), pu = .7f + .3f * sinf(time * 1.6f + i * 1.3f); vec3 c = SPC[(i + 2) & 3];
@@ -1183,7 +1185,7 @@ struct Game {
             if (uw > .01f) sprite(g, s + V(sinf(time * 3 + s.x) * .3f, fmodf(time * 2.5f + s.x * 7.3f, 6.0f), 0), .13f + fmodf(s.x * 13.7f, .12f), G_RING, V(.75f, .95f, 1), .55f * uw);
         }
         for (const Enemy& e : en) {
-            if (!e.alive) continue; if (e.state == ES_ENTER && e.t < e.enterDelay) continue;
+            if (!e.alive || mystic) continue; if (e.state == ES_ENTER && e.t < e.enterDelay) continue;
             float fl = e.flash > 0 ? 1.0f : 0.0f; if (e.state == ES_WIND && fmodf(e.t, .12f) < .06f) fl = .7f;
             Xf x = xfLook(e.p, e.face, ETI[e.type].scale);
             drawFoe(o, e.type, x, time, e.idx, fl, e.hp < e.maxhp * .4f ? 1.0f : 0.0f);
