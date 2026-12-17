@@ -29,7 +29,7 @@ static const uint8_t FONT_TTF[] = {
 static const wchar_t* RUNKEY = L"Software\\Microsoft\\Windows\\CurrentVersion\\Run";
 static const wchar_t* CFGKEY = L"Software\\ggdesk";
 
-struct Item { std::wstring name, path; bool dir; };
+struct Item { std::wstring name, path, ext; bool dir; };   // ext: first 3 letters of the extension, upper case
 struct Column {
   std::wstring title;
   std::vector<std::wstring> folders;   // contents of all of these, merged
@@ -49,7 +49,8 @@ static Settings g_set;
 
 static HINSTANCE g_inst;
 static HWND g_wnd, g_opts, g_colWnd, g_renameEdit;
-static HFONT g_font, g_uiFont;
+static HFONT g_font, g_uiFont, g_extFont;   // g_extFont: small monospace for the extension boxes
+static int g_boxSide = 16;                   // extension box size, follows the font size
 static HICON g_iconBig, g_iconSmall;
 static int g_lineH = 22;
 static std::vector<Column> g_cols;
@@ -85,6 +86,11 @@ static void scanColumn(Column& c) {
       if (n == L"." || n == L"..") continue;
       if (fd.dwFileAttributes & (FILE_ATTRIBUTE_HIDDEN | FILE_ATTRIBUTE_SYSTEM)) continue;
       Item it; it.path = d + L"\\" + n; it.dir = (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) != 0;
+      if (!it.dir) {
+        size_t dot = n.rfind(L'.');
+        if (dot != std::wstring::npos && dot > 0 && dot + 1 < n.size())
+          for (size_t q = dot + 1; q < n.size() && it.ext.size() < 3; q++) it.ext += (wchar_t)towupper(n[q]);
+      }
       if (!it.dir && (endsWithI(n, L".lnk") || endsWithI(n, L".url"))) n.resize(n.size() - 4);
       it.name = n + (it.dir ? L"\\" : L"");
       c.items.push_back(it);
@@ -366,11 +372,21 @@ static void redraw() {
       bool isSel = g_selCol == ci && c.items[i].path == g_selPath;
       if (isHov || isSel) {
         SIZE sz = {}; GetTextExtentPoint32W(dc, t.c_str(), (int)t.size(), &sz);
-        RECT r = {c.x - 3, std::max(y, top), std::min<int>(c.x + sz.cx + 4, c.x + c.w - 1), y + lh};
+        RECT r = {c.x - 3, std::max(y, top), std::min<int>(c.x + g_boxSide + 5 + sz.cx + 4, c.x + c.w - 1), y + lh};
         if (isHov) hov = r;
         if (isSel) sel = r;
       }
-      RECT r = {c.x, y + 3, textR, y + lh};
+      // extension box on the left (empty for folders and files without one), then the name
+      int bs = g_boxSide, by = y + (lh - bs) / 2;
+      RECT box = {c.x, by, c.x + bs, by + bs};
+      FrameRect(dc, &box, white);
+      if (!c.items[i].ext.empty()) {
+        HGDIOBJ of2 = SelectObject(dc, g_extFont);
+        RECT in = {box.left + 1, box.top + 1, box.right - 1, box.bottom - 1};
+        DrawTextW(dc, c.items[i].ext.c_str(), (int)c.items[i].ext.size(), &in, DT_SINGLELINE | DT_NOPREFIX | DT_CENTER | DT_VCENTER);
+        SelectObject(dc, of2);
+      }
+      RECT r = {c.x + bs + 5, y + 3, textR, y + lh};
       DrawTextW(dc, t.c_str(), (int)t.size(), &r, DT);
     }
     if (c.items.empty()) {
@@ -440,6 +456,19 @@ static void applySettings() {
   TEXTMETRICW tm = {}; GetTextMetricsW(dc, &tm);
   SelectObject(dc, o); ReleaseDC(nullptr, dc);
   g_lineH = (tm.tmHeight > 0 ? tm.tmHeight : g_set.size) + 6;
+  // extension box: a square as tall as the text, with the biggest monospace size whose "WWW" fits inside it
+  g_boxSide = std::max(10, g_lineH - 6);
+  if (g_extFont) DeleteObject(g_extFont);
+  g_extFont = nullptr;
+  for (int px = g_boxSide; px >= 5; px--) {
+    HFONT f = CreateFontW(-px, 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET, OUT_TT_PRECIS, CLIP_DEFAULT_PRECIS,
+                          g_set.aa ? ANTIALIASED_QUALITY : NONANTIALIASED_QUALITY, FIXED_PITCH | FF_MODERN, L"Consolas");
+    HDC d2 = GetDC(nullptr); HGDIOBJ o2 = SelectObject(d2, f);
+    SIZE sz = {}; GetTextExtentPoint32W(d2, L"WWW", 3, &sz);
+    SelectObject(d2, o2); ReleaseDC(nullptr, d2);
+    if (sz.cx <= g_boxSide - 4 || px == 5) { g_extFont = f; break; }
+    DeleteObject(f);
+  }
   clampAll();
   applyTaskbar();
   redraw();
