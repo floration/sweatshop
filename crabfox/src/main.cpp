@@ -525,9 +525,8 @@ static void titleScreen(int hover) {
     int tk = tmax(1, tmin(5, tmin((int)(W * .85f / tmax(1, Ui::width("CRABFOX"))), (int)(H * .2f / c))));
     u.textf(W * .5f + 2, y + 2, C(.35f, .05f, .15f, .9f), tk, 1, "CRABFOX"); u.textf(W * .5f, y, CORAL, tk, 1, "CRABFOX");
     float sy = y + tk * c + 12; u.textf(W * .5f, sy, C(1, .86f, .22f), 1, 1, "I ain't give a flyin' crab");   // goochie: in yellow
-    int ck = (2 * c <= H * .08f && Ui::width("CLICK TO FLY", 2) < W * .6f) ? 2 : 1;
-    if (fmodf(g_clock, 1.0f) < .65f) u.textf(W * .5f, floorf(sy + lh + H * .05f), WHITE, ck, 1, "CLICK TO FLY");
-    u.pf = &g_pfNpc; u.textf(W * .5f, floorf(sy + lh + H * .05f + ck * c + 10), fade(SAND, .7f), 1, 1, "to the world map"); u.pf = &g_pf;
+    int ck = (2 * c <= H * .08f && Ui::width("CLICK TO CRAB", 2) < W * .6f) ? 2 : 1;
+    if (fmodf(g_clock, 1.0f) < .65f) u.textf(W * .5f, floorf(sy + lh + H * .05f), WHITE, ck, 1, "CLICK TO CRAB");   // goochie
     // goochie: no controls tips on the title any more
     if (G.best > 0) u.textf(W - 10, 10, GOLD, 1, 2, "BEST  %lld", G.best);   // top right: the dev links have the bottom right
     drawTiles(u, hover);
