@@ -241,7 +241,7 @@ struct Scene {
 
     // backgrounds go stale when geometry, lighting or bake settings change (names and descriptions don't count)
     void rehash() {
-        std::string s; char b[256];
+        std::string s = "geo2|"; char b[256];   // bump when build() changes, so old bakes go stale
         for (auto& f : floors) { snprintf(b, sizeof b, "L%.2f|", f.elev); s += b; }
         for (auto& r : rooms) { snprintf(b, sizeof b, "R%d %.2f %d %d %d %.2f %.2f %.2f %.2f %.2f %.2f %.2f %.2f %.2f|", r.floor, r.h, r.fmat, r.wmat, r.cmat, r.fcol.x, r.fcol.y, r.fcol.z, r.wcol.x, r.wcol.y, r.wcol.z, r.ccol.x, r.ccol.y, r.ccol.z); s += b; for (auto& p : r.pts) { snprintf(b, sizeof b, "%.2f %.2f ", p.x, p.z); s += b; } }
         for (auto& o : openings) { snprintf(b, sizeof b, "O%d %d %d %.2f %.2f %.2f %.2f %.2f %.2f %.2f|", o.floor, o.door, o.type, o.a.x, o.a.z, o.b.x, o.b.z, o.lo, o.hi, o.depth); s += b; }
@@ -261,12 +261,12 @@ struct Scene {
     int doorByName(const std::string& n) const { for (size_t i = 0; i < openings.size(); i++) if (openings[i].door && openings[i].name == n) return (int)i; return -1; }
 
     // where a door's passage lies: centre-line offsets of the walls it cuts (filled in by build)
-    std::vector<float> doorMn, doorMx; std::vector<int> doorRoom;
+    std::vector<float> doorMn, doorMx; std::vector<int> doorRoom, doorRoomA, doorRoomB;   // A: the room whose wall is at doorMn, B: at doorMx
 
     void build() {
         faces.clear(); solid.clear(); walkPolys.clear(); blockPolys.clear(); walkFloor.clear(); blockFloor.clear();
         struct Cut { float t0, t1, lo, hi; bool door; };
-        doorMn.assign(openings.size(), 1e9f); doorMx.assign(openings.size(), -1e9f); doorRoom.assign(openings.size(), -1);
+        doorMn.assign(openings.size(), 1e9f); doorMx.assign(openings.size(), -1e9f); doorRoom.assign(openings.size(), -1); doorRoomA.assign(openings.size(), -1); doorRoomB.assign(openings.size(), -1);
         for (size_t ri = 0; ri < rooms.size(); ri++) {
             Room& r = rooms[ri]; if (r.pts.size() < 3) continue; bool ccw = polyArea(r.pts) > 0; float E = elev(r.floor);
             for (size_t i = 0; i < r.pts.size(); i++) {
@@ -278,7 +278,7 @@ struct Scene {
                     if (fabsf(cross2(d, od)) > .03f) continue; float off = cross2(d, sub2(o.a, a)); if (fabsf(off) > o.depth * .5f + 1e-3f) continue;
                     float t0 = dot2(sub2(o.a, a), d), t1 = dot2(sub2(o.b, a), d); if (t0 > t1) std::swap(t0, t1); t0 = tmax(t0, 0.0f); t1 = tmin(t1, L); if (t1 - t0 < .01f) continue;
                     cuts.push_back({ t0, t1, o.lo, tmin(o.hi, r.h), o.door && o.type == DOOR_OPEN });
-                    P2 on = P(-od.z, od.x); float eo = dot2(sub2(a, o.a), on); doorMn[oi] = tmin(doorMn[oi], eo); doorMx[oi] = tmax(doorMx[oi], eo); if (doorRoom[oi] < 0) doorRoom[oi] = (int)ri;
+                    P2 on = P(-od.z, od.x); float eo = dot2(sub2(a, o.a), on); if (eo < doorMn[oi]) { doorMn[oi] = eo; doorRoomA[oi] = (int)ri; } if (eo > doorMx[oi]) { doorMx[oi] = eo; doorRoomB[oi] = (int)ri; } if (doorRoom[oi] < 0) doorRoom[oi] = (int)ri;
                 }
                 std::vector<float> bp = { 0, L }; for (auto& c : cuts) { bp.push_back(c.t0); bp.push_back(c.t1); } std::sort(bp.begin(), bp.end());
                 for (size_t k = 0; k + 1 < bp.size(); k++) {
@@ -307,21 +307,27 @@ struct Scene {
             if (o.door) { std::vector<P2> pr = { add2(o.a, mul2(on, mn - .02f)), add2(o.b, mul2(on, mn - .02f)), add2(o.b, mul2(on, mx + .02f)), add2(o.a, mul2(on, mx + .02f)) }; walkPolys.push_back(pr); walkFloor.push_back(fl); }
             if (o.door && o.type == DOOR_TRANSITION) {
                 float mid = (mn + mx) * .5f; P2 p0 = add2(o.a, mul2(on, mid)), p1 = add2(o.b, mul2(on, mid)); float hi = o.hi;
+                int rA = doorRoomA[oi] >= 0 ? doorRoomA[oi] : doorRoom[oi], rB = doorRoomB[oi] >= 0 ? doorRoomB[oi] : doorRoom[oi];
                 for (int s = 0; s < 2; s++) { vec3 n = s ? V(-on.x, 0, -on.z) : V(on.x, 0, on.z); P2 q0 = add2(p0, mul2(on, s ? -.025f : .025f)), q1 = add2(p1, mul2(on, s ? -.025f : .025f)); P2 st = s ? q1 : q0, dirv = s ? P(-od.x, -od.z) : od;
-                    addQuad(V(q0.x, E, q0.z), V(q1.x, E, q1.z), V(q1.x, E + hi, q1.z), V(q0.x, E + hi, q0.z), n, K_DOOR, M_DOOR, V(.46f, .30f, .19f), doorRoom[oi], fl, V(st.x, E, st.z), V(dirv.x, 0, dirv.z), V(0, 1, 0)); }
+                    addQuad(V(q0.x, E, q0.z), V(q1.x, E, q1.z), V(q1.x, E + hi, q1.z), V(q0.x, E + hi, q0.z), n, K_DOOR, M_DOOR, V(.46f, .30f, .19f), s ? rA : rB, fl, V(st.x, E, st.z), V(dirv.x, 0, dirv.z), V(0, 1, 0)); }
                 solid.push_back({ p0, p1, fl });
             }
             if (mx - mn < .02f) continue;
-            P2 e[2] = { o.a, o.b };
-            for (int s = 0; s < 2; s++) {
-                P2 p0 = add2(e[s], mul2(on, mn)), p1 = add2(e[s], mul2(on, mx)); vec3 n = s == 0 ? V(od.x, 0, od.z) : V(-od.x, 0, -od.z);
-                addQuad(V(p0.x, E + o.lo, p0.z), V(p1.x, E + o.lo, p1.z), V(p1.x, E + o.hi, p1.z), V(p0.x, E + o.hi, p0.z), n, K_WALL, r.wmat, r.wcol, doorRoom[oi], fl, V(p0.x, E, p0.z), V(on.x, 0, on.z), V(0, 1, 0));
-                if (o.door) solid.push_back({ p0, p1, fl });
+            // the passage through the wall gap: each half (wall face to the midline, where the door leaf sits) is finished like the room it opens onto
+            float mid = (mn + mx) * .5f; P2 e[2] = { o.a, o.b };
+            for (int half = 0; half < 2; half++) {
+                int rid = half ? (doorRoomB[oi] >= 0 ? doorRoomB[oi] : doorRoom[oi]) : (doorRoomA[oi] >= 0 ? doorRoomA[oi] : doorRoom[oi]); const Room& rr = rooms[rid];
+                float h0 = half ? mid : mn, h1 = half ? mx : mid;
+                for (int s = 0; s < 2; s++) {
+                    P2 p0 = add2(e[s], mul2(on, h0)), p1 = add2(e[s], mul2(on, h1)); vec3 n = s == 0 ? V(od.x, 0, od.z) : V(-od.x, 0, -od.z);
+                    addQuad(V(p0.x, E + o.lo, p0.z), V(p1.x, E + o.lo, p1.z), V(p1.x, E + o.hi, p1.z), V(p0.x, E + o.hi, p0.z), n, K_WALL, rr.wmat, rr.wcol, rid, fl, V(p0.x, E, p0.z), V(on.x, 0, on.z), V(0, 1, 0));
+                    if (o.door) solid.push_back({ p0, p1, fl });
+                }
+                P2 c0 = add2(o.a, mul2(on, h0)), c1 = add2(o.b, mul2(on, h0)), c2 = add2(o.b, mul2(on, h1)), c3 = add2(o.a, mul2(on, h1));
+                addQuad(V(c0.x, E + o.hi, c0.z), V(c1.x, E + o.hi, c1.z), V(c2.x, E + o.hi, c2.z), V(c3.x, E + o.hi, c3.z), V(0, -1, 0), K_WALL, rr.wmat, rr.wcol, rid, fl, V(c0.x, E, c0.z), V(od.x, 0, od.z), V(on.x, 0, on.z));
+                addQuad(V(c0.x, E + o.lo, c0.z), V(c1.x, E + o.lo, c1.z), V(c2.x, E + o.lo, c2.z), V(c3.x, E + o.lo, c3.z), V(0, 1, 0), o.door ? K_FLOOR : K_WALL, o.door ? rr.fmat : rr.wmat, o.door ? rr.fcol : rr.wcol, rid, fl, V(0, E, 0), V(1, 0, 0), V(0, 0, 1));
+                if (o.door) { faces.back().su = faces.back().sv = 1e3f; }
             }
-            P2 c0 = add2(o.a, mul2(on, mn)), c1 = add2(o.b, mul2(on, mn)), c2 = add2(o.b, mul2(on, mx)), c3 = add2(o.a, mul2(on, mx));
-            addQuad(V(c0.x, E + o.hi, c0.z), V(c1.x, E + o.hi, c1.z), V(c2.x, E + o.hi, c2.z), V(c3.x, E + o.hi, c3.z), V(0, -1, 0), K_WALL, r.wmat, r.wcol, doorRoom[oi], fl, V(c0.x, E, c0.z), V(od.x, 0, od.z), V(on.x, 0, on.z));
-            addQuad(V(c0.x, E + o.lo, c0.z), V(c1.x, E + o.lo, c1.z), V(c2.x, E + o.lo, c2.z), V(c3.x, E + o.lo, c3.z), V(0, 1, 0), o.door ? K_FLOOR : K_WALL, o.door ? r.fmat : r.wmat, o.door ? r.fcol : r.wcol, doorRoom[oi], fl, V(0, E, 0), V(1, 0, 0), V(0, 0, 1));
-            if (o.door) { faces.back().su = faces.back().sv = 1e3f; }
         }
         for (auto& b : boxes) {
             float c = cosf(b.yaw * PI / 180), s = sinf(b.yaw * PI / 180); P2 ax = P(c, s), az = P(-s, c); float E = elev(b.floor); int rm = roomAt(b.floor, b.c);
