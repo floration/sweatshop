@@ -351,7 +351,7 @@ static void menuLabel(int i, char* out, int n) {
     case MI_PRACTICE:
       snprintf(out, n, !gInMatch ? "PRACTICE" : gNetMode == NM_OFF ? "RESTART PRACTICE" : "LEAVE ONLINE GAME (PRACTICE)");
       break;
-    case MI_HOST: snprintf(out, n, gNetMode == NM_HOST ? "HOSTING ON PORT %d" : "HOST GAME (UDP %d)", NET_PORT); break;
+    case MI_HOST: snprintf(out, n, gNetMode == NM_HOST ? "HOSTING ON PORT %d" : "HOST ON UDP %d", NET_PORT); break;
     case MI_JOIN: snprintf(out, n, "JOIN  %s%s", gIP, (gSel == MI_JOIN && fmodf((float)gNow, 1.0f) < 0.5f) ? "_" : " "); break;
     case MI_PHYS: snprintf(out, n, "PHYSICS  < %s >", gPhys ? "CPM" : "VQ3"); break;
     case MI_SENS: snprintf(out, n, "SENSITIVITY  < %.1f >", gSens); break;
