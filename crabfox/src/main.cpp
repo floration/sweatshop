@@ -414,10 +414,11 @@ static void commBox(Ui& u) {
     float bh = tmax(PS + 12 * k, ty + (nl - 1) * lh + g_pfNpc.cap + 7 * k), x = floorf((W - bw) * .5f), y = 6 * k; float a = clampf(G.commT * 6, 0, 1); y -= (1 - a) * 10 * k;
     vec3 wc = WHO_COL[l.who]; Col edge = C(wc.x, wc.y, wc.z, a);
     // goochie ("this was proper"): no border line, a thick hard shadow offset down-right in the speaker's colour, no blur
-    const float sd = Ui::boxShadowPx(); u.rect(x + bw, y + sd, sd, bh, edge);   // the same shadow depth as every box u.rect(x + sd, y + bh, bw - sd, sd, edge);
-    u.rect(x, y, bw, bh, C(.02f, .02f, .07f, .84f * a));
+    // the same shadow depth as every box
+    const float sd = Ui::boxShadowPx(); u.rect(x + bw, y + sd, sd, bh, edge); u.rect(x + sd, y + bh, bw - sd, sd, edge);
+    u.rect(x, y, bw, bh, C(.03f, .03f, .03f, .86f * a));   // goochie: near-black, no tint at all
     // the portrait like the box: no outline, the same thick hard shadow down-right in the speaker's colour (goochie)
-    float px = x + 6 * k, py = y + 6 * k; u.rect(px + PS, py + sd, sd, PS, edge); u.rect(px + sd, py + PS, PS - sd, sd, edge); u.rect(px, py, PS, PS, C(.05f, .08f, .16f, a));
+    float px = x + 6 * k, py = y + 6 * k; u.rect(px + PS, py + sd, sd, PS, edge); u.rect(px + sd, py + PS, PS - sd, sd, edge); u.rect(px, py, PS, PS, C(.09f, .09f, .09f, a));
     int full = (int)strlen(l.t), typed = tmin(full, (int)(G.commT * Game::TYPE_CPS)); bool talking = typed < full && ((int)(G.commT * 11) & 1);
     g_portS = 2 * k; portrait(u, px, py, l.who, talking, g_clock);
     for (float sy = py; sy < py + PS; sy += 2 * k) u.rect(px, sy, PS, k, C(0, 0, 0, .18f * a));   // scanlines on the video feed

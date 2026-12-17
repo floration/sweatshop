@@ -759,7 +759,7 @@ static void mapScreen(Ui& u, const Overworld& ow, int hover) {
     const WNode& n = ow.w.nodes[ow.at]; int st = nodeState(ow.w, ow.prog, ow.at);
     const float nlh = (float)g_pfNpc.lh;
     float bw = floorf(tmin(W * .6f, tmax(480.0f, (float)Ui::width(n.name) + 220))), bh = floorf(lh + nlh + 20), x = floorf((W - bw) * .5f), y = floorf(H - bh - 14);
-    u.shadowBox(x, y, bw, bh, C(.02f, .02f, .07f, .84f));   // goochie: a yellow drop shadow, not orange
+    u.shadowBox(x, y, bw, bh, C(.03f, .03f, .03f, .86f));   // goochie: near-black with no tint, a yellow drop shadow
     if (!ow.moving()) {
         u.boil = 1; u.boilFrame = (int)(g_clock * 8); u.textf(x + 14, y + 10, st == 2 && n.lv != LV_START ? GOLD : WHITE, 1, 0, "%s", n.name); u.boil = 0;
         if (st == 2 && n.lv != LV_START) u.textf(x + bw - 14, y + 10, C(.35f, 1, .45f), 1, 2, "CLEAR");   // goochie: in green
