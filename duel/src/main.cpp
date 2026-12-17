@@ -861,6 +861,16 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
   RegisterRawInputDevices(&rid, 1, sizeof rid);
   rendererInit(hi, gHwnd);
   modelInit();
+  if (gShot) {  // what the ragdoll rig found, for checking
+    char p[MAX_PATH]; snprintf(p, sizeof p, "%s_rig.txt", gShot);
+    if (FILE* f = fopen(p, "w")) {
+      fprintf(f, "bodies %d, joints %d, axis particles %d, legs %d, arms %d, head %s, torso points %d\n", gRig.nCentres,
+              (int)gRig.jointBones.size(), (int)gRig.extraBone.size(), gRig.nLegs, gRig.nArms, gRig.neck >= 0 ? "yes" : "no",
+              (int)gRig.torso.size());
+      fprintf(f, "forward (%.0f %.0f %.0f), side (%.0f %.0f %.0f)\n", gRig.F.x, gRig.F.y, gRig.F.z, gRig.S.x, gRig.S.y, gRig.S.z);
+      fclose(f);
+    }
+  }
   if (gFullscreen) setFullscreen(true);
   audioInit();
   for (auto& h : g_hum) h.gain = 1;
@@ -951,10 +961,31 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
         P[1].vel = V3{0, 0, 40};
         killPlayer(1, 0, AT_RAIL);
         shotStage = 11; shotT0 = t;
-      } else if (shotStage == 11 && t - shotT0 > 1.6) { gGrabOut = &shotPx; shotStage = 10; }
+      } else if (shotStage == 11 && t - shotT0 > 1.4) {
+        // look at the corpse (its heels, the last model drawn) and come a bit closer, then grab
+        if (gHeelOK) {
+          V3 c = (gHeel[0] + gHeel[1]) * 0.5f + V3{0, 0, 10};
+          V3 d = c - eyePos(P[0]);
+          float L = len(d);
+          if (L > 1) {
+            P[0].yaw = atan2f(d.y, d.x);
+            P[0].pitch = asinf(clampf(d.z / L, -1, 1));
+          }
+        }
+        shotStage = 90; shotT0 = t;
+      } else if (shotStage == 90 && t - shotT0 > 0.15) { gGrabOut = &shotPx; shotStage = 10; }
       else if (shotStage == 10 && !gGrabOut) {
         char p[MAX_PATH]; snprintf(p, sizeof p, "%s_ragdoll.png", gShot);
         savePng(p, shotPx, gGrabW, gGrabH);
+        {  // and the middle of it at 2x, to see the corpse's limbs
+          uint32_t cw = gGrabW / 2, ch = gGrabH / 2, ox = gGrabW / 4, oy = gGrabH / 4;
+          std::vector<uint8_t> zp((size_t)cw * 2 * ch * 2 * 4);
+          for (uint32_t y = 0; y < ch * 2; y++)
+            for (uint32_t x = 0; x < cw * 2; x++)
+              memcpy(&zp[((size_t)y * cw * 2 + x) * 4], &shotPx[((size_t)(oy + y / 2) * gGrabW + ox + x / 2) * 4], 4);
+          snprintf(p, sizeof p, "%s_ragzoom.png", gShot);
+          savePng(p, zp, cw * 2, ch * 2);
+        }
         // the STYLIZE post effects: 2-bit colour with a 2px ordered dither, then a halftone over posterized bands
         gGrade[GR_QUANT].v = 2; gGrade[GR_DITHER].v = 100; gGrade[GR_DPIX].v = 2;
         shotStage = 12; shotT0 = t;

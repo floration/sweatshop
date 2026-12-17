@@ -185,6 +185,15 @@ PLAYER MODEL
   particles toward the shape the body died in, turned to however it now lies (best-fit rotation of the whole
   pose), so it never props the body up. Each bone is refitted to its simulated points (best-fit rotation by
   polar decomposition), and fingers, toes and other small bones follow the body they're weighted with most.
+  SKELETON + JOINT LIMITS: joints only sit on a proper skeleton tree (the maximum spanning tree of how much skin
+  each pair of bones shares, so a thigh hangs off the hips only, not the spine too). From that tree the legs,
+  arms and head are found, and each thigh / shin / upper arm / forearm gets an extra particle along its hinge
+  axis so its twist is simulated. Limits, solved inside the constraint passes against the torso's current frame:
+  knees and elbows are one-way hinges (straight to 150 degrees, only the natural way, forearm / shin twist
+  locked to the upper bone), hips keep the thigh in an 85 degree cone pointing down and a bit forward, shoulders
+  stop the upper arm swinging in through the chest, thigh (35 deg) and upper-arm (90 deg) twist is limited, and
+  the head stays within 50 degrees of the torso's up. -shot writes shots\duel_rig.txt (what the rig found) and
+  shots\duel_ragzoom.png (a 2x look at a fresh corpse).
   Hands and feet are locked: they get no body of their own and ride rigidly on the forearm / shin (found from
   the T-pose bind: bones centred in the bottom tenth of the model, or out past 78% of the arm span).
   The whole simulation runs in the drawn shape's space (the model's 125% width and height already applied), so

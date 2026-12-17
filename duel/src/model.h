@@ -106,6 +106,24 @@ struct RagRig {
   std::vector<std::pair<int, int>> jointBones;  // per joint particle (index - nCentres): the two bones it joins
   int nCentres = 0;
   std::vector<std::pair<int, int>> cons; // distance constraints (particle pairs)
+  // proper joint limits (see ragLimits): limbs found from the joint graph, each an upper bone (thigh / upper arm)
+  // and a lower one (shin / forearm). Each limb bone gets an extra "axis" particle sticking out along its hinge
+  // axis, so its twist is simulated (a bone's points on one line can't say how it's turned) and the knee / elbow
+  // can be a real one-way hinge.
+  struct Limb {
+    int p0, p1, uc, lc, ua, la;   // shoulder/hip joint, elbow/knee joint, centres, axis particles
+    bool leg;
+    float sgn;                     // which way round the hinge bends (from the bind pose)
+    float outSide;                 // +1 / -1: which side of the body
+    std::vector<int> up, lo;       // particles that turn with the whole limb (not p0) / with the lower bone (not p1)
+  };
+  std::vector<Limb> limbs;
+  std::vector<int> extraBone;            // per axis particle (index - nCentres - joints): its bone
+  std::vector<int> torso;                // particles that define the torso's frame
+  int neck = -1;                         // the head's joint particle
+  std::vector<int> head;                 // the head's other particles
+  V3 F = {1, 0, 0}, S = {0, 1, 0};       // model-space forward and the sideways (T-pose arm) axis
+  int nLegs = 0, nArms = 0;
 };
 static RagRig gRig;
 static void ragBuild() {
@@ -142,15 +160,15 @@ static void ragBuild() {
   // shin like the fingers and toes do. Found by where they sit in the T-pose bind: feet are the bones centred in
   // the bottom tenth of the model, hands the ones out past 78% of the arm span.
   std::vector<bool> locked(nb, false);
+  V3 lo = {1e9f, 1e9f, 1e9f}, hi = {-1e9f, -1e9f, -1e9f};
+  for (uint32_t i = 0; i < m.nv; i++) {
+    V3 p = {m.pos[i * 3], m.pos[i * 3 + 1], m.pos[i * 3 + 2]};
+    lo = {minf(lo.x, p.x), minf(lo.y, p.y), minf(lo.z, p.z)}; hi = {maxf(hi.x, p.x), maxf(hi.y, p.y), maxf(hi.z, p.z)};
+  }
+  bool sx = (hi.x - lo.x) > (hi.y - lo.y);
+  float mid = sx ? 0.5f * (lo.x + hi.x) : 0.5f * (lo.y + hi.y), half = sx ? 0.5f * (hi.x - lo.x) : 0.5f * (hi.y - lo.y);
+  float H = hi.z - lo.z;
   {
-    V3 lo = {1e9f, 1e9f, 1e9f}, hi = {-1e9f, -1e9f, -1e9f};
-    for (uint32_t i = 0; i < m.nv; i++) {
-      V3 p = {m.pos[i * 3], m.pos[i * 3 + 1], m.pos[i * 3 + 2]};
-      lo = {minf(lo.x, p.x), minf(lo.y, p.y), minf(lo.z, p.z)}; hi = {maxf(hi.x, p.x), maxf(hi.y, p.y), maxf(hi.z, p.z)};
-    }
-    bool sx = (hi.x - lo.x) > (hi.y - lo.y);
-    float mid = sx ? 0.5f * (lo.x + hi.x) : 0.5f * (lo.y + hi.y), half = sx ? 0.5f * (hi.x - lo.x) : 0.5f * (hi.y - lo.y);
-    float H = hi.z - lo.z;
     for (int b = 0; b < nb; b++) {
       if (ws[b] <= 0) continue;
       V3 c = cs[b] * (1.0f / ws[b]);
@@ -161,10 +179,33 @@ static void ragBuild() {
   for (int b = 0; b < nb; b++)
     if (ws[b] >= minW && !locked[b]) { r.active[b] = r.nCentres++; r.owner[b] = b; r.bindPt.push_back(cs[b] * (1.0f / ws[b])); r.pts[b].push_back(r.active[b]); }
   if (!r.nCentres) return;
+  // the skeleton: bones sharing skin with several others would get a joint with each (a web: a thigh tied to the
+  // spine as well as the hips), so only a tree is kept: the maximum spanning tree of how much skin each pair
+  // shares, grown from the heaviest bone (Prim). A joint particle sits only on each tree edge.
+  std::vector<int> par(nb, -2);  // -2 not in the tree, -1 root
+  {
+    int root = -1;
+    for (int b = 0; b < nb; b++) if (r.active[b] >= 0 && (root < 0 || ws[b] > ws[root])) root = b;
+    par[root] = -1;
+    for (;;) {
+      float best = 0; int ba = -1, bb = -1;
+      for (int a = 0; a < nb; a++) {
+        if (par[a] == -2 || r.active[a] < 0) continue;
+        for (int b = 0; b < nb; b++) {
+          if (par[b] != -2 || r.active[b] < 0) continue;
+          float s = shared[(size_t)(a < b ? a : b) * nb + (a < b ? b : a)];
+          if (s > best) { best = s; ba = a; bb = b; }
+        }
+      }
+      if (bb < 0 || best < 2.0f) break;
+      par[bb] = ba;
+    }
+  }
   for (int a = 0; a < nb; a++)
     for (int b = a + 1; b < nb; b++) {
       float s = shared[(size_t)a * nb + b];
       if (s < 2.0f || r.active[a] < 0 || r.active[b] < 0) continue;
+      if (par[a] != b && par[b] != a) continue;  // not a skeleton edge
       int pi = (int)r.bindPt.size();
       r.bindPt.push_back(sj[(size_t)a * nb + b] * (1.0f / s));
       r.jointBones.push_back({a, b});
@@ -188,6 +229,77 @@ static void ragBuild() {
   int heavy = 0;
   for (int b = 0; b < nb; b++) if (ws[b] > ws[heavy]) heavy = b;
   for (int b = 0; b < nb; b++) if (r.owner[b] < 0) r.owner[b] = heavy;
+  // ---- limbs, head and torso, read off the joint graph ----
+  // axes: sideways = the T-pose arm span; forward = the way the feet point (the sole reaches further forward of
+  // the ankle than behind it)
+  {
+    V3 Sx = sx ? V3{1, 0, 0} : V3{0, 1, 0}, Fx = sx ? V3{0, 1, 0} : V3{1, 0, 0};
+    float footF = 0, ankF = 0; int nf = 0, na = 0;
+    for (uint32_t i = 0; i < m.nv; i++) {
+      V3 p = {m.pos[i * 3], m.pos[i * 3 + 1], m.pos[i * 3 + 2]};
+      float z = p.z - lo.z;
+      if (z < 0.06f * H) { footF += dot(p, Fx); nf++; }
+      else if (z < 0.11f * H) { ankF += dot(p, Fx); na++; }
+    }
+    r.S = Sx;
+    r.F = (nf && na && footF / nf < ankF / na) ? Fx * -1.0f : Fx;
+  }
+  const V3 Z = {0, 0, 1};
+  std::vector<std::vector<std::pair<int, int>>> adj(nb);  // bone -> (joint particle, other bone)
+  for (size_t j = 0; j < r.jointBones.size(); j++) {
+    int a = r.jointBones[j].first, b = r.jointBones[j].second, pi = r.nCentres + (int)j;
+    adj[a].push_back({pi, b}); adj[b].push_back({pi, a});
+  }
+  auto cen = [&](int b) { return r.bindPt[r.active[b]]; };
+  auto sideOf = [&](V3 p) { return dot(p, r.S) - mid; };
+  int headB = -1;
+  for (int b = 0; b < nb; b++) {
+    if (r.active[b] < 0 || adj[b].size() != 1) continue;
+    V3 c = cen(b);
+    if (c.z - lo.z > 0.75f * H && fabsf(sideOf(c)) < 0.3f * half && (headB < 0 || c.z > cen(headB).z)) headB = b;
+  }
+  std::vector<bool> inLimb(nb, false);
+  int jointCount = (int)r.jointBones.size();
+  auto addAxis = [&](int b, V3 axis) {
+    int pi = (int)r.bindPt.size();
+    r.bindPt.push_back(cen(b) + axis * (0.05f * H));
+    r.extraBone.push_back(b);
+    r.pts[b].push_back(pi);
+    return pi;
+  };
+  for (int L = 0; L < nb; L++) {
+    if (L == headB || r.active[L] < 0 || adj[L].size() != 1) continue;
+    int U = adj[L][0].second, p1 = adj[L][0].first;
+    if (adj[U].size() != 2) continue;
+    int p0 = adj[U][0].second == L ? adj[U][1].first : adj[U][0].first;
+    V3 cl = cen(L), cu = cen(U);
+    bool leg = cl.z - lo.z < 0.45f * H;
+    if (!leg && fabsf(sideOf(cl)) < 0.35f * half) continue;  // not an arm (a weapon or hair bone)
+    RagRig::Limb lb;
+    lb.p0 = p0; lb.p1 = p1; lb.uc = r.active[U]; lb.lc = r.active[L]; lb.leg = leg;
+    lb.outSide = sideOf(cl) >= 0 ? 1.0f : -1.0f;
+    // hinge axes: knees turn about the sideways axis, elbows (T-pose arms) about the vertical
+    V3 ax = leg ? r.S : Z;
+    lb.ua = addAxis(U, ax); lb.la = addAxis(L, ax);
+    // the bend direction: knees fold the shin backward, elbows bring the forearm forward
+    V3 u = norm(r.bindPt[p1] - r.bindPt[p0]);
+    V3 want = leg ? r.F * -1.0f : r.F;
+    lb.sgn = dot(cross(u, want), ax) >= 0 ? 1.0f : -1.0f;
+    for (int q : r.pts[U]) if (q != p0) lb.up.push_back(q);
+    for (int q : r.pts[L]) if (q != p1) { lb.lo.push_back(q); lb.up.push_back(q); }
+    inLimb[U] = inLimb[L] = true;
+    r.limbs.push_back(lb);
+    if (leg) r.nLegs++; else r.nArms++;
+  }
+  if (headB >= 0) {
+    r.neck = adj[headB][0].first;
+    for (int q : r.pts[headB]) if (q != r.neck) r.head.push_back(q);
+  }
+  for (int b = 0; b < nb; b++) if (r.active[b] >= 0 && !inLimb[b] && b != headB) r.torso.push_back(r.active[b]);
+  for (int j = 0; j < jointCount; j++) {
+    int a = r.jointBones[j].first, b = r.jointBones[j].second;
+    if (!inLimb[a] && !inLimb[b] && a != headB && b != headB) r.torso.push_back(r.nCentres + j);
+  }
   for (int b = 0; b < nb; b++)
     for (size_t i = 0; i < r.pts[b].size(); i++)
       for (size_t j = i + 1; j < r.pts[b].size(); j++) r.cons.push_back({r.pts[b][i], r.pts[b][j]});
@@ -237,6 +349,114 @@ static void ragRotation(const float A[9], float R[9]) {
                 2 * (x * y + w * z), 1 - 2 * (x * x + z * z), 2 * (y * z - w * x),
                 2 * (x * z - w * y), 2 * (y * z + w * x), 1 - 2 * (x * x + y * y)};
   memcpy(R, M, sizeof M);
+}
+
+// ---- joint limits ----
+// p turned about the unit axis k through c by angle a (Rodrigues)
+static V3 ragRot(V3 p, V3 c, V3 k, float a) {
+  V3 v = p - c;
+  float cs = cosf(a), sn = sinf(a);
+  return c + v * cs + cross(k, v) * sn + k * (dot(k, v) * (1 - cs));
+}
+static void ragTurn(std::vector<V3>& x, const std::vector<int>& idx, V3 c, V3 k, float a) {
+  for (int i : idx) x[i] = ragRot(x[i], c, k, a);
+}
+// the smallest turn taking unit u onto unit v, applied to idx about c (amount 0..1 of it)
+static void ragAlign(std::vector<V3>& x, const std::vector<int>& idx, V3 c, V3 u, V3 v, float amount) {
+  V3 k = cross(u, v);
+  float s = len(k);
+  if (s < 1e-5f) return;
+  ragTurn(x, idx, c, k * (1 / s), atan2f(s, dot(u, v)) * amount);
+}
+// keep unit d within half-angle maxA of unit axis c: returns the turn (axis, angle) needed, angle 0 when inside
+static float ragCone(V3 d, V3 c, float maxA, V3& k) {
+  float a = acosf(clampf(dot(d, c), -1, 1));
+  if (a <= maxA) return 0;
+  V3 kk = cross(d, c);
+  float s = len(kk);
+  if (s < 1e-5f) { kk = fabsf(c.z) < 0.9f ? cross(c, V3{0, 0, 1}) : cross(c, V3{1, 0, 0}); s = len(kk); }
+  k = kk * (1 / s);
+  return a - maxA;
+}
+// The limits, on the simulated particles x (fr = the torso's turn from its death pose: R * forward / side / up):
+//  - knees and elbows are one-way hinges: the lower bone stays in the hinge plane, its twist locked to the upper
+//    bone's, bending only the natural way, from straight (a hair past) to 150 degrees
+//  - hips: the thigh stays in a cone pointing down and a bit forward (no kicking up behind or through the belly)
+//  - shoulders: the upper arm can't swing in through the chest
+//  - thigh / upper-arm twist about their own length is limited against the torso
+//  - the head stays within 50 degrees of the torso's up
+static void ragLimits(const RagRig& g, std::vector<V3>& x, V3 Fn, V3 Sn, V3 Un) {
+  const float D = 3.14159265f / 180;
+  for (const auto& lb : g.limbs) {
+    V3 P0 = x[lb.p0], P1 = x[lb.p1];
+    V3 u = P1 - P0;
+    if (len(u) < 1e-4f) continue;
+    u = norm(u);
+    // hip / shoulder cone
+    V3 cax = lb.leg ? norm(Un * -1.0f + Fn * 0.45f) : norm(Sn * lb.outSide + Fn * 0.4f);
+    float maxA = lb.leg ? 85 * D : 115 * D;
+    V3 k;
+    float a = ragCone(u, cax, maxA, k);
+    if (a > 0) { ragTurn(x, lb.up, P0, k, a); P1 = x[lb.p1]; u = norm(P1 - P0); }
+    // upper-bone twist about its length, against the torso (knees face forward-ish, elbows anywhere but in)
+    {
+      V3 ua = x[lb.ua] - x[lb.uc];
+      ua = ua - u * dot(ua, u);
+      V3 ref = lb.leg ? Sn : Un;
+      ref = ref - u * dot(ref, u);
+      if (len(ua) > 1e-4f && len(ref) > 0.3f) {
+        ua = norm(ua); ref = norm(ref);
+        float tw = atan2f(dot(cross(ua, ref), u), dot(ua, ref));
+        float lim = (lb.leg ? 35 : 90) * D;
+        if (tw > lim) ragTurn(x, lb.up, P0, u, tw - lim);
+        else if (tw < -lim) ragTurn(x, lb.up, P0, u, tw + lim);
+      }
+    }
+    // the hinge: axis = the upper bone's axis particle direction, made square to the upper bone
+    P1 = x[lb.p1];
+    u = norm(P1 - x[lb.p0]);
+    V3 ax = x[lb.ua] - x[lb.uc];
+    ax = ax - u * dot(ax, u);
+    if (len(ax) < 1e-4f) continue;
+    ax = norm(ax);
+    V3 v = x[lb.lc] - P1;
+    if (len(v) < 1e-4f) continue;
+    v = norm(v);
+    // signed bend about the axis (positive = the natural way), clamped
+    V3 vp = v - ax * dot(v, ax);
+    if (len(vp) < 1e-4f) vp = u;
+    vp = norm(vp);
+    float th = atan2f(dot(cross(u, vp), ax), dot(u, vp)) * lb.sgn;
+    float thC = clampf(th, -3 * D, 150 * D);
+    // where the lower bone should point: u turned about the axis by the clamped bend, in the hinge plane
+    V3 want = ragRot(P1 + u, P1, ax, thC * lb.sgn) - P1;
+    ragAlign(x, lb.lo, P1, v, norm(want), 1.0f);
+    // its twist: the lower axis particle lined up with the hinge axis
+    V3 w = norm(want);
+    V3 la = x[lb.la] - x[lb.lc];
+    la = la - w * dot(la, w);
+    if (len(la) > 1e-4f) {
+      la = norm(la);
+      V3 axw = ax - w * dot(ax, w);
+      if (len(axw) > 1e-4f) {
+        axw = norm(axw);
+        float tw = atan2f(dot(cross(la, axw), w), dot(la, axw));
+        ragTurn(x, lb.lo, P1, w, tw);
+      }
+    }
+  }
+  // the neck
+  if (g.neck >= 0 && !g.head.empty()) {
+    V3 hc = {0, 0, 0};
+    for (int i : g.head) hc = hc + x[i];
+    hc = hc * (1.0f / g.head.size());
+    V3 d = hc - x[g.neck];
+    if (len(d) > 1e-4f) {
+      V3 k;
+      float a = ragCone(norm(d), Un, 50 * D, k);
+      if (a > 0) ragTurn(x, g.head, x[g.neck], k, a);
+    }
+  }
 }
 
 // the heels, for the foot trails: per foot, the bind-pose vertices of the back quarter of the sole region. Their
@@ -488,6 +708,10 @@ static bool (*gRagCollide)(V3 a, V3 b, V3& hit, V3& n) = nullptr;static V3 drawM
       size_t pi = g.nCentres + j;
       an[pi] = toS((xf(g.jointBones[j].first, g.bindPt[pi]) + xf(g.jointBones[j].second, g.bindPt[pi])) * 0.5f);
     }
+    for (size_t e = 0; e < g.extraBone.size(); e++) {
+      size_t pi = g.nCentres + g.jointBones.size() + e;
+      an[pi] = toS(xf(g.extraBone[e], g.bindPt[pi]));
+    }
     if (rd->fresh || rd->x.size() != np) {
       rd->fresh = false;
       rd->x = an; rd->xp.resize(np);
@@ -520,13 +744,34 @@ static bool (*gRagCollide)(V3 a, V3 b, V3& hit, V3& n) = nullptr;static V3 drawM
     V3 meanA = {0, 0, 0};
     for (auto& p : an) meanA = meanA + p;
     meanA = meanA * (1.0f / np);
+    // the torso's death-pose centre, for its frame each step
+    V3 tA = {0, 0, 0};
+    for (int i : g.torso) tA = tA + an[i];
+    if (!g.torso.empty()) tA = tA * (1.0f / g.torso.size());
     for (int s = 0; s < SUB; s++) {
       for (size_t i = 0; i < np; i++) {
         V3 v = (x[i] - xp[i]) * 0.995f;
         xp[i] = x[i];
         x[i] = x[i] + v + V3{0, 0, -800 * h * h};
       }
+      // the torso's frame now: its best-fit turn from the death pose applied to forward / side / up
+      V3 Fn = g.F, Sn = g.S, Un = {0, 0, 1};
+      if (g.torso.size() >= 3) {
+        V3 tX = {0, 0, 0};
+        for (int i : g.torso) tX = tX + x[i];
+        tX = tX * (1.0f / g.torso.size());
+        float A[9] = {}, R[9];
+        for (int i : g.torso) {
+          V3 q = an[i] - tA, d = x[i] - tX;
+          float qq[3] = {q.x, q.y, q.z}, dd[3] = {d.x, d.y, d.z};
+          for (int r = 0; r < 3; r++) for (int c = 0; c < 3; c++) A[r * 3 + c] += dd[r] * qq[c];
+        }
+        ragRotation(A, R);
+        auto mul = [&](V3 v) { return V3{R[0] * v.x + R[1] * v.y + R[2] * v.z, R[3] * v.x + R[4] * v.y + R[5] * v.z, R[6] * v.x + R[7] * v.y + R[8] * v.z}; };
+        Fn = mul(Fn); Sn = mul(Sn); Un = mul(Un);
+      }
       for (int it = 0; it < 10; it++) {
+        if (it % 2 == 1) ragLimits(g, x, Fn, Sn, Un);
         for (size_t c = 0; c < g.cons.size(); c++) {
           V3& a = x[g.cons[c].first]; V3& b = x[g.cons[c].second];
           V3 d = b - a;
@@ -544,6 +789,7 @@ static bool (*gRagCollide)(V3 a, V3 b, V3& hit, V3& n) = nullptr;static V3 drawM
           a = a + corr; b = b - corr;
         }
       }
+      ragLimits(g, x, Fn, Sn, Un);  // the limits get the last word each step
       // muscle tone: a pull toward the shape it died in, turned to however the body lies now (best-fit rotation of
       // the whole pose), so it keeps limbs from folding but never holds the body up
       if (pull > 0) {
