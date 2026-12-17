@@ -368,7 +368,7 @@ static void loadCard(Ui& u) {
     float x = floorf((W - bw) * .5f), y = floorf((H - bh) * .5f);   // goochie: dead centre
     // goochie: no drop shadow here; a thin white 90s zigzag runs round the box instead, slowly crawling
     u.rect(x, y, bw, bh, C(.01f, 0, .04f, .86f * a));
-    {   const float zA = floorf(tmax(2.0f, 4 * s)), zP = 2 * zA, th = tmax(1.0f, floorf(1.5f * s)), g = 4 + zA;   // tooth height, tooth width, line, gap off the box
+    {   const float zA = floorf(tmax(2.0f, 4 * s)), zP = 2 * zA, th = tmax(3.0f, floorf(3.5f * s)), g = 0;   // tooth height, tooth width, line, gap off the box (goochie: thicker, right on the box's edge)
         const float L = bw + 2 * g, Hh = bh + 2 * g, x0 = x - g, y0 = y - g, crawl = fmodf(g_clock * 10, 2 * zP);
         const Col zc = C(1, 1, 1, .95f * a);
         auto tri = [&](float d) { float q = fmodf(d + crawl, 2 * zP) / zP; return (q < 1 ? q : 2 - q) * zA; };   // 0..zA..0
