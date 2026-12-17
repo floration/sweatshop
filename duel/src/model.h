@@ -324,7 +324,7 @@ static void ragBuild() {
 
 // One body's ragdoll state (kept by the caller while the player is dead).
 // how hard a body is thrown on death: the velocity it had and the topple kick, x this (goochie: 4x)
-static const float RAG_THROW = 4;
+static const float RAG_THROW = 1;  // (no extra throw any more: goochie)
 struct Ragdoll {
   bool fresh = true;           // set on death: start from the current pose
   float dt = 0;                // seconds since the last draw
@@ -747,15 +747,8 @@ static bool (*gRagCollide)(V3 a, V3 b, V3& hit, V3& n) = nullptr;static V3 drawM
     if (rd->fresh || rd->x.size() != np) {
       rd->fresh = false;
       rd->x = an; rd->xp.resize(np);
-      // topple: the higher a point, the harder it's thrown along the hit (backwards when there was no push); no
-      // random per-point jiggle
-      V3 hd = {rd->v0.x, rd->v0.y, 0};
-      hd = len(hd) > 20 ? norm(hd) : V3{-1, 0, 0};
-      for (size_t i = 0; i < np; i++) {
-        float up = clampf(an[i].z / (56.0f * TALL), 0, 1.3f);
-        V3 v = rd->v0 + hd * (170 * RAG_THROW * up);
-        rd->xp[i] = an[i] - v * (1.0f / 240);
-      }
+      // every point starts with the body's own velocity at death: no extra topple kick or jiggle (it just drops)
+      for (size_t i = 0; i < np; i++) rd->xp[i] = an[i] - rd->v0 * (1.0f / 240);
       rd->acc = 0;
       rd->rest.resize(g.cons.size());
       for (size_t c = 0; c < g.cons.size(); c++) rd->rest[c] = len(an[g.cons[c].first] - an[g.cons[c].second]);

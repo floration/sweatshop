@@ -192,8 +192,7 @@ PLAYER MODEL
   blended vertices gets a joint particle where they meet (21 bodies, 59 points for this model). Each body's
   points are held rigid by distance constraints and shared joint particles act as ball joints, solved
   position-based (Verlet at a fixed 240 Hz, 6 constraint passes), with gravity, the body's velocity at death
-  (knockback included, plus a topple: higher points are thrown harder along the hit, or backwards, with no
-  random jiggle) and swept collision against the map (friction on contact). FULLY RAGDOLL: the pose is frozen
+  (the hit's normal knockback included, nothing extra: no death throw, topple kick or jiggle) and swept collision against the map (friction on contact). FULLY RAGDOLL: the pose is frozen
   the instant the player dies, so no animation clip touches the body (or its hands and fingers) after that, and
   the muscle tone below is off by default. An optional "muscle tone" (RAGDOLL STIFFNESS) pulls the
   particles toward the shape the body died in, turned to however it now lies (best-fit rotation of the whole
@@ -214,8 +213,8 @@ PLAYER MODEL
   a body lying down keeps its proportions; the fitted bones are mapped back into model space with matching
   normals. Simple joint limits stop two bones meeting at a joint from folding closer than 80% of their death-pose
   spacing (10 constraint passes). A limb's twist, which its points on one line can't pin down, is steered by the
-  whole body's rotation, and bones with too few points turn with the body. Thrown with 4x the death velocity
-  and topple (RAG_THROW in model.h).
+  whole body's rotation, and bones with too few points turn with the body. (The old 4x death throw and topple kick
+  are gone: a corpse only carries the velocity the player really had.)
   Both go into the exe as resources; the game decodes the JPEG with Windows' WIC, builds mipmaps, and skins the
   mesh on the CPU each frame.
   Players are shaded with matcaps: enemies the shiny green one (assets\matcap_green.png, hue-rotatable with

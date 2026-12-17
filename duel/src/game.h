@@ -1209,9 +1209,9 @@ static void drawPlayerModel(const Player& p, V3 pos0, float t) {
     if (dead && !a.wasDead) {
       a.deadT = 0; a.deadPos = pos0; a.deadYaw = p.yaw;  // the pose at this moment is frozen; the ragdoll takes over
       // the ragdoll starts from this pose, moving the way the body was flying (in the model's frame)
-      // thrown with 4x the body's velocity at death (goochie), capped at 4x the old 700
-      V3 v = p.vel * RAG_THROW;
-      if (len(v) > 700 * RAG_THROW) v = norm(v) * (700 * RAG_THROW);
+      // just the velocity the body really had (its own movement plus the hit's normal knockback): no extra death
+      // throw (goochie had the old 4x boost and topple kick removed)
+      V3 v = p.vel;
       float cy = cosf(p.yaw), sy = sinf(p.yaw);
       a.rd.fresh = true;
       a.rd.v0 = {cy * v.x + sy * v.y, -sy * v.x + cy * v.y, v.z};  // the ragdoll runs in world units (model.h)
