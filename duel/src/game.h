@@ -455,9 +455,9 @@ static void spawnProj(int owner, int kind, V3 pos, V3 vel, uint16_t id, bool aut
 // start from a fixed spot on screen
 static bool gFpView = false;
 static float gFpTx = 1, gFpTy = 1;
-// where the local player's hitscan beams start in first person: low on screen, between the armour counter and the
-// weapon list (screen fractions from the left / from the top), 16 units in front of the eye
-static const float FP_SHOT_SX = 0.205f, FP_SHOT_SY = 0.93f;
+// where the local player's hitscan beams start in first person: low on screen, between the weapon list and the
+// ammo counter on the right (screen fractions from the left / from the top), 16 units in front of the eye
+static const float FP_SHOT_SX = 0.81f, FP_SHOT_SY = 0.93f;
 static V3 fpShotOrigin(V3 eye, V3 f, V3 r, V3 u, float tx, float ty) {
   const float D = 16;
   float nx = FP_SHOT_SX * 2 - 1, ny = 1 - FP_SHOT_SY * 2;
