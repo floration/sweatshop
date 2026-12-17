@@ -72,8 +72,8 @@ MOVEMENT (F4 or the menu switches VQ3 / CPM, as in DeFRaG)
   rammed), a slide that hits the same plane twice is nudged off it (Q3 PM_SlideMove), and every map brush gets
   bevel planes at load (axial + vertical-edge, as q3map2 would add) so sharp brush corners don't turn into
   invisible spikes that snag you where a diagonal wall meets a straight one.
-  The strafe HUD (CGaz style) under the crosshair shows where to aim with the keys you hold: dim green = gaining
-  speed, bright green = the optimal angle zone. Toggle it in the menu.
+  (The CGaz-style strafe HUD under the crosshair has been removed, along with its menu toggle.)
+  The rail leaves a spiral of small glowing dots around its beam (smaller than before).
 
 Rules are Quake 3's: 125 health on spawn, health and armour over 100 tick down, armour soaks 2/3 of a hit,
 your own splash hurts you for half but knocks you back fully (rocket jumps).

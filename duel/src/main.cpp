@@ -328,7 +328,7 @@ static void onDisconnected(const char* why) {
 }
 
 // ---- menu ---------------------------------------------------------------------------------------------------------
-enum { MI_RESUME, MI_PRACTICE, MI_HOST, MI_JOIN, MI_BOT, MI_PHYS, MI_CGAZ, MI_SENS, MI_FOV, MI_VOL, MI_FULL, MI_QUIT, MI_COUNT };
+enum { MI_RESUME, MI_PRACTICE, MI_HOST, MI_JOIN, MI_BOT, MI_PHYS, MI_SENS, MI_FOV, MI_VOL, MI_FULL, MI_QUIT, MI_COUNT };
 static int gSel = 0;
 static float gItemY[MI_COUNT], gItemH = 0;
 
@@ -341,7 +341,6 @@ static void menuLabel(int i, char* out, int n) {
     case MI_JOIN: snprintf(out, n, "JOIN  %s%s", gIP, (gSel == MI_JOIN && fmodf((float)gNow, 1.0f) < 0.5f) ? "_" : " "); break;
     case MI_BOT: snprintf(out, n, "BOT  < %s >", botName[gBotMode]); break;
     case MI_PHYS: snprintf(out, n, "PHYSICS  < %s >", gPhys ? "CPM" : "VQ3"); break;
-    case MI_CGAZ: snprintf(out, n, "STRAFE HUD  < %s >", gCgaz ? "ON" : "OFF"); break;
     case MI_SENS: snprintf(out, n, "SENSITIVITY  < %.1f >", gSens); break;
     case MI_FOV: snprintf(out, n, "FOV  < %.0f >", gFov); break;
     case MI_VOL: snprintf(out, n, "VOLUME  < %d >", gVol); break;
@@ -360,7 +359,6 @@ static void menuAdjust(int i, int d) {
       }
       break;
     case MI_PHYS: gPhys ^= 1; break;
-    case MI_CGAZ: gCgaz = !gCgaz; break;
     case MI_SENS: gSens = clampf(roundf((gSens + d * 0.1f) * 10) / 10, 0.1f, 30); break;
     case MI_FOV: gFov = clampf(gFov + d * 5, 60, 140); break;
     case MI_VOL: gVol = (int)clampf((float)(gVol + d * 5), 0, 100); g_master = gVol / 100.0f; break;
@@ -410,7 +408,7 @@ static void menuInput() {
   for (int i = 0; i < MI_COUNT; i++) if (gMouseY >= gItemY[i] - gItemH * 0.4f && gMouseY < gItemY[i] + gItemH * 1.4f) hover = i;
   if (hover >= 0 && moved) gSel = hover;
   if (gLmbHit && hover >= 0) {
-    if (hover >= MI_BOT && hover <= MI_FULL && hover != MI_PHYS && hover != MI_CGAZ) menuAdjust(hover, gMouseX < gScrW * 0.5f - gScrW * 0.08f ? -1 : 1);
+    if (hover >= MI_BOT && hover <= MI_FULL && hover != MI_PHYS) menuAdjust(hover, gMouseX < gScrW * 0.5f - gScrW * 0.08f ? -1 : 1);
     else menuActivate(hover);
   }
   if (gKeyHit[VK_RETURN]) menuActivate(gSel);
@@ -673,7 +671,7 @@ static void drawHud(bool scores) {
   float u = maxf(1, floorf(gScrH / 360));
   float W = gScrW, H = gScrH;
   const Player& me = P[0];
-  if (gCgaz) drawCgaz(u);
+  (void)gCgaz;  // the strafe HUD (CGaz) is gone (goochie); drawCgaz is kept but never drawn
   // hurt vignette
   if (gHurtT > 0) {
     float a = minf(gHurtT, 1.0f) * 0.45f, e = 30 * u;

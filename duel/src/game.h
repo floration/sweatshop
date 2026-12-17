@@ -174,7 +174,7 @@ static void railFx(V3 a, V3 b, const float* c) {
   for (int i = 0; i < n; i++) {
     float s = i * 10.0f, ang = s * 0.06f;
     V3 off = r * cosf(ang) + u * sinf(ang);
-    part(PT_DOT, a + f * s + off * 4, off * 12, 0.8f + frand() * 0.3f, 2.2f, c[0] * 0.6f + 0.4f, c[1] * 0.6f + 0.4f, c[2] * 0.6f + 0.4f);
+    part(PT_DOT, a + f * s + off * 2.5f, off * 8, 0.8f + frand() * 0.3f, 0.9f, c[0] * 0.6f + 0.4f, c[1] * 0.6f + 0.4f, c[2] * 0.6f + 0.4f);
   }
   sparks(b, -f, 10, c[0], c[1], c[2], 300);
   flashLight(b, 160, c[0], c[1], c[2], 0.25f);
