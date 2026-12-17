@@ -1,7 +1,7 @@
 #version 450
 #extension GL_GOOGLE_include_directive : require
-// Textured character. Layer 0 of the array is the diffuse map, layers 1-2 are matcaps (1 enemy green, 2 friendly
-// purple). vC.a >= 0: diffuse lit like the world plus a rim glow in the player's colour (vC.rgb, strength vC.a).
+// Textured character. Layer 0 of the array is the diffuse map, layers 1-2 are matcaps (1 enemy shiny green, 2
+// friendly orange). vC.a >= 0: diffuse lit like the world plus a rim glow in the player's colour (vC.rgb, strength vC.a).
 // vC.a < 0: matcap layer -vC.a, exactly as hughsk/matcap's matcap.frag + matcap.glsl (the colour is the texel).
 layout(push_constant) uniform PC { mat4 vp; vec4 cam; vec4 misc; vec4 lpos; vec4 lcol; } pc;
 layout(set = 0, binding = 0) uniform sampler2DArray tex;
@@ -33,7 +33,12 @@ void main() {
     vec2 muv = r.xy / max(m, 1e-4) + 0.5;
     muv.y = 1.0 - muv.y;  // GL's v runs up the image, ours runs down
     // matcap.frag: the colour is the matcap texel (no diffuse or lights); the fog still swallows it at range
-    o = vec4(applyModelFog(texture(tex, vec3(muv, -vC.a)).rgb, vP), 1.0);
+    // vC.r: hue rotation in turns (the enemy's ENEMY HUE knob), turned around the grey axis
+    vec3 mc = texture(tex, vec3(muv, -vC.a)).rgb;
+    float th = vC.r * 6.2831853;
+    vec3 k = vec3(0.57735027);
+    mc = mc * cos(th) + cross(k, mc) * sin(th) + k * dot(k, mc) * (1.0 - cos(th));
+    o = vec4(applyModelFog(clamp(mc, 0.0, 1.0), vP), 1.0);
     return;
   } else {
     vec3 L = normalize(vec3(0.35, 0.25, 0.9));

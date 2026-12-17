@@ -98,7 +98,10 @@ static GradeKnob gCharK[] = {
   {"h_tall", "HITBOX HEIGHT", 8, 128, 2, 56, 56},
   {"h_up", "HITBOX UP", -40, 40, 1, 0, 0},
   {"rd_stiff", "RAGDOLL STIFFNESS", 0, 100, 1, 8, 8},  // how hard a corpse holds the pose it died in (0 = limp)
+  {"e_hue", "ENEMY HUE", 0, 350, 10, 0, 0},             // hue-rotates the enemy's shiny green matcap and colour
 };
+// the enemy's colour (rail, trails, name): the green of its matcap, turned by ENEMY HUE
+static const float ENEMY_BASE[3] = {0.66f, 1.0f, 0.0f};
 static const int NCHARK = (int)(sizeof gCharK / sizeof gCharK[0]);
 static void charUpdate() {
   // the knobs are in Quake 3 player size; everything they set is scaled up with the player (PSCALE)
@@ -106,6 +109,8 @@ static void charUpdate() {
   gMdlW = gCharK[3].v / 100.0f * PSCALE; gMdlH = gCharK[4].v / 100.0f * PSCALE;
   gHitR = gCharK[5].v * PSCALE; gHitH = gCharK[6].v * PSCALE; gHitZ = gCharK[7].v * PSCALE;
   gRagPull = gCharK[8].v;
+  gEnemyHue = gCharK[9].v;
+  hueRotate(ENEMY_BASE, (float)gEnemyHue, P[1].col);
   // flat world colours: the map mesh is rewritten only when a setting actually changed
   static int last[11];
   static bool done = false;
@@ -290,7 +295,7 @@ static LRESULT CALLBACK wndProc(HWND h, UINT m, WPARAM w, LPARAM l) {
 // ---- modes --------------------------------------------------------------------------------------------------------
 static void setColors() {
   P[0].col[0] = 0.25f; P[0].col[1] = 1.0f; P[0].col[2] = 0.35f;
-  P[1].col[0] = 1.0f; P[1].col[1] = 0.22f; P[1].col[2] = 0.18f;
+  hueRotate(ENEMY_BASE, (float)gEnemyHue, P[1].col);
 }
 static void startPractice() {
   netClose();
@@ -531,7 +536,7 @@ static void drawDbg() {
   const int nHeadR = NCOLK / 3 + 1, nRowR = DBG_COUNT - DBG_COL0;
   {
     float need = nRowR * rowR + nHeadR * headR, room = gScrH - 16 * u - 26 * u;
-    if (need > room) { float k = maxf(room / need, 1.3f / 1.8f); rowR *= k; headR *= k; }
+    if (need > room) { float k = maxf(room / need, 1.15f / 1.8f); rowR *= k; headR *= k; }
   }
   float h2 = 14 * u + nRowR * rowR + nHeadR * headR + 12 * u;
   uiRect(x, y, w, h, 0.02f, 0.02f, 0.03f, 0.8f);

@@ -1253,7 +1253,7 @@ static void drawPlayerModel(const Player& p, V3 pos0, float t) {
     }
     V3 at = dead ? a.deadPos : pos0;
     float yaw = dead ? a.deadYaw : p.yaw;
-    // matcap: the local player is the friendly (purple), the other one the enemy (green)
+    // matcap: the local player is the friendly (orange), the other one the enemy (shiny green, ENEMY HUE)
     int mc = gMatcap ? (&p == &P[0] ? 2 : 1) : 0;
     V3 hand = drawModel(at + V3{0, 0, PMIN.z}, yaw, a.ps, p.col, dead ? 0.3f : 0.9f, !dead && p.ducked ? 0.72f : 1.0f, mc, dead ? &a.rd : nullptr);
     if (gHeelOK) for (int f = 0; f < 2; f++) footTrail(ft[f], p, gHeel[f], t);

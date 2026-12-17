@@ -147,6 +147,8 @@ CONTROLS
                       size and lift the hit capsule (radius 14, height 56).
                       RAGDOLL STIFFNESS - how hard a corpse holds the pose it died in, whichever way
                       it's lying (default 8; 0 = completely limp).
+                      ENEMY HUE - turns the hue of the enemy's shiny green matcap (and its rail / trail / name
+                      colour) by this many degrees (default 0 = green).
                       RESET CHARACTER puts them back. All saved in duel.cfg.
                     THIRD PERSON - the camera sits behind your character and the mouse orbits it around
                                them (you still aim and shoot where it looks; it pulls in front of walls)
@@ -191,7 +193,8 @@ PLAYER MODEL
   and topple (RAG_THROW in model.h).
   Both go into the exe as resources; the game decodes the JPEG with Windows' WIC, builds mipmaps, and skins the
   mesh on the CPU each frame.
-  Players are shaded with matcaps: enemies red, friendlies (you) orange. A matcap is a picture of a lit sphere;
+  Players are shaded with matcaps: enemies the shiny green one (assets\matcap_green.png, hue-rotatable with
+  ENEMY HUE), friendlies (you) orange. A matcap is a picture of a lit sphere;
   the shading is hughsk's matcap.frag / matcap.glsl (github.com/hughsk/matcap): the eye ray reflected off the
   normal in view space picks the spot on the sphere, and that texel is the colour (no texture or lights on top).
   assets\matcap_red.png (resource 106) is the enemy one. The friendly one is assets\matcap_orange.png (resource

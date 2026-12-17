@@ -4,7 +4,9 @@
 // The map: goochie's acidwdm2_converted.map ("unbalanced by acid"), baked in as text and built into brushes and a
 // concrete mesh at startup (map.h). (Aerowalk, 103/104, is no longer built in.)
 107 RCDATA "assets\\acidwdm2.map"
-// Player matcaps: 106 enemy (red); 105 friendly (orange) comes from matcap_orange.rc, which build.bat writes
-// (empty while there is no assets\matcap_orange.png: the game then recolours the red one to orange)
-106 RCDATA "assets\\matcap_red.png"
+// Player matcaps: 106 enemy (the shiny green one, hue-rotatable in game); 105 friendly (orange) comes from
+// matcap_orange.rc, which build.bat writes (empty while there is no assets\matcap_orange.png: the game then
+// recolours the red one, 108, to orange)
+106 RCDATA "assets\\matcap_green.png"
+108 RCDATA "assets\\matcap_red.png"
 #include "matcap_orange.rc"

@@ -83,6 +83,14 @@ static std::vector<uint8_t> resampleRGBA(const std::vector<uint8_t>& s, uint32_t
 }
 
 static bool gMatcap = true;  // F1 debug menu: matcap shading on players (else diffuse + rim glow)
+static int gEnemyHue = 0;    // F1 debug menu ENEMY HUE: degrees the enemy's matcap and colour are hue-rotated
+// rotate a colour's hue by deg degrees (around the grey axis, same as shaders/skin.frag)
+static void hueRotate(const float* in, float deg, float* out) {
+  float th = deg * 3.14159265f / 180.0f, cs = cosf(th), sn = sinf(th), k = 0.57735027f;
+  float d = k * (in[0] + in[1] + in[2]);
+  float cr[3] = {k * (in[2] - in[1]), k * (in[0] - in[2]), k * (in[1] - in[0])};  // k x in
+  for (int i = 0; i < 3; i++) out[i] = clampf(in[i] * cs + cr[i] * sn + k * d * (1 - cs), 0, 1);
+}
 
 // ---- ragdoll rig --------------------------------------------------------------------------------------------------
 // The .mdl holds only skin matrices (no hierarchy), so the rig is read off the mesh's skin weights: each bone that
@@ -328,9 +336,12 @@ static void modelInit() {
   if (loadResource(106, d, n) && decodeImage(d, n, ew, eh, raw)) mcE = resampleRGBA(raw, ew, eh, w0, h0);
   if (mcE.empty()) mcE.assign((size_t)w0 * h0 * 4, 128);
   if (mcF.empty()) {
-    mcF = mcE;
+    std::vector<uint8_t> red;
+    if (loadResource(108, d, n) && decodeImage(d, n, ew, eh, raw)) red = resampleRGBA(raw, ew, eh, w0, h0);
+    if (red.empty()) red = mcE;
+    mcF = red;
     for (size_t i = 0; i < mcF.size(); i += 4) {
-      int r = mcE[i], g = mcE[i + 1];
+      int r = red[i], g = red[i + 1];
       if (r > g) mcF[i + 1] = (uint8_t)(g + (r - g) * 50 / 100);
     }
   }
@@ -634,6 +645,7 @@ static bool (*gRagCollide)(V3 a, V3 b, V3& hit, V3& n) = nullptr;static V3 drawM
     gHeel[f] = s * (1.0f / gHeelV[f].size());
   }
   float c[4] = {tint[0], tint[1], tint[2], matcap ? -(float)matcap : rim};  // negative alpha = matcap layer
+  if (matcap) { c[0] = matcap == 1 ? gEnemyHue / 360.0f : 0; c[1] = c[2] = 0; }  // matcap: r = hue turn
   size_t base = gSk.size();
   gSk.resize(base + m.ni);
   for (uint32_t j = 0; j < m.ni; j++) {

@@ -37,8 +37,9 @@ if not exist assets\matcap_orange.png if exist uploads\matcap_orange.png copy /y
 if not exist assets\matcap_orange.png if exist uploads\orange.png copy /y uploads\orange.png assets\matcap_orange.png >nul
 if exist assets\matcap_orange.png (echo 105 RCDATA "assets\\matcap_orange.png"> src\matcap_orange.rc) else (type nul > src\matcap_orange.rc)
 if not exist assets\matcap_red.png (echo BUILD FAILED: assets\matcap_red.png missing & exit /b 1)
-rem (the purple / green player matcaps were replaced by orange / red)
-for %%x in (purple green) do if exist assets\matcap_%%x.png del /q assets\matcap_%%x.png
+rem The enemy matcap is the shiny green one again (assets\matcap_green.png, restored from git history).
+if not exist assets\matcap_green.png (echo BUILD FAILED: assets\matcap_green.png missing & exit /b 1)
+if exist assets\matcap_purple.png del /q assets\matcap_purple.png
 rem (the world matcaps were dropped for the z-buffer view; the old PNGs are no longer built in)
 if exist assets\matcap_world.png del /q assets\matcap_world.png
 if exist assets\matcap_world2.png del /q assets\matcap_world2.png
