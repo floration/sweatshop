@@ -41,7 +41,17 @@ static const RagLine RAG_LINES[9] = {
     {RB_FARM_L, RP_ELB_L, RP_WRI_L, RB_UARM_L},  {RB_FARM_R, RP_ELB_R, RP_WRI_R, RB_UARM_R},
     {RB_THIGH_L, RP_HIP_L, RP_KNE_L, RB_LOWER},  {RB_THIGH_R, RP_HIP_R, RP_KNE_R, RB_LOWER},
     {RB_SHIN_L, RP_KNE_L, RP_ANK_L, RB_THIGH_L}, {RB_SHIN_R, RP_KNE_R, RP_ANK_R, RB_THIGH_R}};
-static const float RAG_RADIUS[RP_N] = {5, 5, 4, 4.5f, 3.5f, 3.5f, 2.5f, 2.5f, 2, 2, 4, 4, 3, 3, 2.5f, 2.5f};
+// the bones' thickness: what touches the map is a box of this half-size (world units) on every joint and on the
+// middle of every limb / the head, so a shin or a forearm lies on the floor along its length
+static const float RAG_RADIUS[RP_N] = {6, 6, 4, 4.5f, 4, 4, 3, 3, 2.5f, 2.5f, 4.5f, 4.5f, 3.5f, 3.5f, 3, 3};
+struct RagCol { int a, b; float r; };  // a == b: a joint, else the middle of the a-b bone
+static const int RAG_NCOL = RP_N + 9;
+static RagCol RAG_COLS[RAG_NCOL];
+static void ragColsInit() {
+  static const float mid[9] = {5.5f, 3.5f, 3.5f, 3, 3, 5, 5, 3.5f, 3.5f};  // head, upper arms, forearms, thighs, shins
+  for (int i = 0; i < RP_N; i++) RAG_COLS[i] = {i, i, RAG_RADIUS[i]};
+  for (int i = 0; i < 9; i++) RAG_COLS[RP_N + i] = {RAG_LINES[i].a, RAG_LINES[i].b, mid[i]};
+}
 
 struct RagRig {
   bool ok = false;
@@ -152,6 +162,7 @@ static void ragBuild() {
     }
     r.bodyOf[gSkel[i].skin] = body >= 0 ? body : RB_UPPER;
   }
+  ragColsInit();
   r.ok = true;
 }
 
@@ -174,6 +185,12 @@ struct Ragdoll {
   // bent in at death (its bend direction kept in the upper bone's frame)
   float coneMax[6];
   V3 hingeFront[4];
+  // contacts kept from the last step (a plane per collider, shape space): the constraint passes keep everything on
+  // the right side of them, so the sticks can't shove a limb back into the floor and have it pop out again
+  bool con[RAG_NCOL];
+  V3 cp[RAG_NCOL], cn[RAG_NCOL];
+  float age = 0, still = 0;   // seconds simulated, seconds barely moving
+  bool asleep = false;        // settled: stop simulating (it just lies there)
 };
 
 // each body's rotation from the bind pose to positions p (bindS = the bind positions in the same space)
@@ -308,21 +325,45 @@ static bool ragApply(Ragdoll* rd, std::vector<float>& M, std::vector<float>& NM,
     for (const RagLine& l : RAG_LINES) rd->sticks.push_back({l.a, l.b});
     for (auto& s : rd->sticks) rd->rest.push_back(len(rd->d[s.first] - rd->d[s.second]));
     rd->acc = 0;
+    for (int c = 0; c < RAG_NCOL; c++) rd->con[c] = false;
+    rd->age = rd->still = 0; rd->asleep = false;
   }
   V3* x = rd->x; V3* xp = rd->xp;
   const float h = 1.0f / 240;
   rd->acc = minf(rd->acc + clampf(rd->dt, 0, 0.05f), 0.05f);
+  if (rd->asleep) rd->acc = 0;
   float damp = 0.995f - gRagPull / 100.0f * 0.05f;
   V3 nf = {cy, sy, 0}, nr = {-sy, cy, 0};  // world -> model rotation rows
   M3 R[RB_N];
+  auto colPos = [&](const V3* p, int c) {
+    const RagCol& k = RAG_COLS[c];
+    return k.a == k.b ? p[k.a] : (p[k.a] + p[k.b]) * 0.5f;
+  };
+  auto pushCol = [&](int c, V3 corr) {  // move a collider: a joint itself, or both ends of a bone
+    const RagCol& k = RAG_COLS[c];
+    x[k.a] = x[k.a] + corr;
+    if (k.b != k.a) x[k.b] = x[k.b] + corr;
+  };
+  auto onPlanes = [&]() {  // keep every collider on the outside of its contact plane
+    for (int c = 0; c < RAG_NCOL; c++) {
+      if (!rd->con[c]) continue;
+      float dd = dot(colPos(x, c) - rd->cp[c], rd->cn[c]);
+      if (dd < 0) pushCol(c, rd->cn[c] * -dd);
+    }
+  };
+  const float VMAX = 2500 * h;  // no particle moves faster than 2500 ups (nothing can fling it apart)
   while (rd->acc >= h) {
     rd->acc -= h;
+    rd->age += h;
     for (int i = 0; i < RP_N; i++) {
       V3 v = (x[i] - xp[i]) * damp;
+      float vl = len(v);
+      if (vl > VMAX) v = v * (VMAX / vl);
       xp[i] = x[i];
       x[i] = x[i] + v + V3{0, 0, -800 * h * h};
     }
     ragFrames(x, bindS, R);
+    onPlanes();
     for (int it = 0; it < 8; it++) {
       for (size_t c = 0; c < rd->sticks.size(); c++) {
         V3& a = x[rd->sticks[c].first]; V3& b = x[rd->sticks[c].second];
@@ -333,21 +374,46 @@ static bool ragApply(Ragdoll* rd, std::vector<float>& M, std::vector<float>& NM,
         a = a + corr; b = b - corr;
       }
       ragLimits(x, bindS, R, rd);
+      onPlanes();
     }
+    // the map: every collider (joints, then bone middles) swept from where it was to where it is now with its
+    // thickness; a hit leaves it touching the surface (never pushed further out) and becomes its contact plane.
+    // One not hitting anything but resting just above a floor keeps that floor as its plane.
+    V3 nAcc[RP_N];
+    for (int i = 0; i < RP_N; i++) nAcc[i] = V3{0, 0, 0};
     if (gRagCollide)
-      for (int i = 0; i < RP_N; i++) {
+      for (int c = 0; c < RAG_NCOL; c++) {
+        const RagCol& k = RAG_COLS[c];
+        V3 m1 = colPos(x, c);
+        V3 w0 = placeS(colPos(xp, c)), w1 = placeS(m1);
         V3 hit, n;
-        V3 w0 = placeS(xp[i]), w1 = placeS(x[i]);
-        if (!gRagCollide(w0, w1, hit, n)) {
-          // resting within the radius of a surface below: probe straight down
-          if (!gRagCollide(w1, w1 - V3{0, 0, RAG_RADIUS[i]}, hit, n)) continue;
-        }
-        V3 moved = x[i] - xp[i];
-        x[i] = unplaceS(hit + n * RAG_RADIUS[i]);
+        bool got = gRagCollide(w0, w1, k.r, hit, n);
+        if (!got) got = gRagCollide(w1, w1 - V3{0, 0, 1.0f}, k.r, hit, n);
+        rd->con[c] = got;
+        if (!got) continue;
         V3 nm = norm(V3{dot(nf, n), dot(nr, n), n.z});
-        V3 vt = moved - nm * dot(moved, nm);
-        xp[i] = x[i] - vt * 0.35f;  // friction: keep a little of the sliding
+        rd->cp[c] = unplaceS(hit); rd->cn[c] = nm;
+        float dd = dot(m1 - rd->cp[c], nm);
+        if (dd < 0) pushCol(c, nm * -dd);
+        nAcc[k.a] = nAcc[k.a] + nm;
+        if (k.b != k.a) nAcc[k.b] = nAcc[k.b] + nm;
       }
+    // touching something: no bounce off it (the velocity into or out of it is dropped) and friction on the slide
+    float maxMove = 0;
+    for (int i = 0; i < RP_N; i++) {
+      V3 v = x[i] - xp[i];
+      if (dot(nAcc[i], nAcc[i]) > 1e-6f) {
+        V3 n = norm(nAcc[i]);
+        float vn = dot(v, n);
+        V3 vt = v - n * vn;
+        v = vt * 0.8f + n * (vn > 0 ? vn * 0.2f : 0.0f);
+        xp[i] = x[i] - v;
+      }
+      maxMove = maxf(maxMove, len(v));
+    }
+    // settled (everything slower than ~5 ups for half a second, after the first second): it stops for good
+    rd->still = maxMove < 0.02f ? rd->still + h : 0;
+    if (rd->age > 1 && rd->still > 0.5f) { rd->asleep = true; rd->acc = 0; break; }
   }
   // the bodies now, and each skin bone carried along by its body's turn since death
   ragFrames(x, bindS, R);

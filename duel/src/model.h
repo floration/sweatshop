@@ -93,7 +93,7 @@ static void hueRotate(const float* in, float deg, float* out) {
 }
 
 // world collision for ragdoll particles (set by game.h, which has the map): segment a->b, returns the stop point
-static bool (*gRagCollide)(V3 a, V3 b, V3& hit, V3& n) = nullptr;
+static bool (*gRagCollide)(V3 a, V3 b, float r, V3& hit, V3& n) = nullptr;
 #include "ragdoll.h"
 
 // the heels, for the foot trails: per foot, the bind-pose vertices of the back quarter of the sole region. Their

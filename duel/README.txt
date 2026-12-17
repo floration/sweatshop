@@ -196,8 +196,13 @@ PLAYER MODEL
   The torso halves get their turn by best-fit rotation of their 4 particles; a limb or the head by turning its
   parent's frame the shortest way onto its new direction, so limbs never twist on their own. Verlet at a fixed
   240 Hz with 8 passes, gravity, the body's own velocity at death (the hit's normal knockback included; no extra
-  throw, topple or jiggle), and swept collision against the map with a radius per particle (5 at the torso down
-  to 2 at the wrists) and some friction. Everything runs in the drawn shape's space (the 125% width applied), so
+  throw, topple or jiggle), and swept collision against the map with thickness: a box on every joint (6 units
+  at the torso down to 2.5 at the wrists) and on the middle of every limb and the head (5.5 head, 5 thighs, 3-3.5
+  arms / shins), so bones lie on the floor along their length. A hit leaves the bone touching the surface (never
+  popped out past it) and becomes a contact plane that the constraint passes respect too, so sticks can't push a
+  limb back into the floor; touching kills the bounce (velocity into / out of the surface dropped) and adds
+  friction. Speeds are capped at 2500 ups, and once everything has barely moved for half a second (after the
+  first second) the corpse goes to sleep and stops simulating. Everything runs in the drawn shape's space (the 125% width applied), so
   a body keeps its proportions lying down. -shot writes shots\duel_rig.txt (the joints and which bones ride on
   which body) and shots\duel_ragdoll.png / duel_ragzoom.png (a fresh corpse up close).
   (goochie tried a UE5-skeleton soldier, uploads\duel_skel.fbx via tools\export_ue5.py into assets\duel_skel.*,

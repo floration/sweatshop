@@ -1145,14 +1145,14 @@ static void fxTick(float dt) {
 }
 
 // ---- drawing ------------------------------------------------------------------------------------------------------
-// ragdoll particles against the map: a small box swept along the step; one that starts inside a surface is lifted
-// onto it from just above
-static bool ragCollide(V3 a, V3 b, V3& hit, V3& n) {
-  const V3 mn = {-2, -2, -2}, mx = {2, 2, 2};
+// ragdoll collision against the map: a box of half-size r (the bone's thickness there) swept along the step; it
+// stops touching the surface, never pushed out past it. One that starts inside is lifted out from just above.
+static bool ragCollide(V3 a, V3 b, float r, V3& hit, V3& n) {
+  const V3 mn = {-r, -r, -r}, mx = {r, r, r};
   Tr t = trace(a, b, mn, mx, -1, false);
   if (t.frac >= 1) return false;
   if (t.frac <= 0) {
-    Tr u = trace(b + V3{0, 0, 20}, b, mn, mx, -1, false);
+    Tr u = trace(b + V3{0, 0, r + 4}, b, mn, mx, -1, false);
     if (u.frac <= 0 || u.frac >= 1) return false;
     hit = u.end; n = u.n; return true;
   }
