@@ -758,18 +758,20 @@ static void mapScreen(Ui& u, const Overworld& ow, int hover) {
     // the bottom panel: the node you're on
     const WNode& n = ow.w.nodes[ow.at]; int st = nodeState(ow.w, ow.prog, ow.at);
     const float nlh = (float)g_pfNpc.lh;
-    float bw = floorf(tmin(W * .6f, tmax(480.0f, (float)Ui::width(n.name) + 220))), bh = floorf(lh + nlh * 2 + 20), x = floorf((W - bw) * .5f), y = floorf(H - bh - 14);
+    float bw = floorf(tmin(W * .6f, tmax(480.0f, (float)Ui::width(n.name) + 220))), bh = floorf(lh + nlh + 20), x = floorf((W - bw) * .5f), y = floorf(H - bh - 14);
     u.shadowBox(x, y, bw, bh, C(.02f, .02f, .07f, .84f));   // goochie: a yellow drop shadow, not orange
     if (!ow.moving()) {
         u.boil = 1; u.boilFrame = (int)(g_clock * 8); u.textf(x + 14, y + 10, st == 2 && n.lv != LV_START ? GOLD : WHITE, 1, 0, "%s", n.name); u.boil = 0;
         if (st == 2 && n.lv != LV_START) u.textf(x + bw - 14, y + 10, C(.35f, 1, .45f), 1, 2, "CLEAR");   // goochie: in green
-        u.pf = &g_pfNpc; u.textf(x + 14, y + 10 + lh, fade(SAND, .85f), 1, 0, "%s%s", lvKindName(n), n.boss ? "   -   BOSS" : "");
-        if (n.lv != LV_START) {   // goochie: what you've collected there, your best run
-            const NodeStat* ns = ow.at < (int)ow.prog.stat.size() && ow.prog.stat[ow.at].jel >= 0 ? &ow.prog.stat[ow.at] : nullptr; float ly = y + 10 + lh + nlh;
+        // goochie: no "built-in: ..." kind line and no "fly in" tip; just what you've collected there (your best run)
+        u.pf = &g_pfNpc; float ly = y + 10 + lh;
+        if (n.lv != LV_START) {
+            const NodeStat* ns = ow.at < (int)ow.prog.stat.size() && ow.prog.stat[ow.at].jel >= 0 ? &ow.prog.stat[ow.at] : nullptr;
             if (ns) { u.textf(x + 14, ly, AQUA, 1, 0, "JELLIES %d / %d", ns->jel, ns->jelT);
                       if (ns->chestT > 0) u.textf(x + bw - 14, ly, GOLD, 1, 2, "TREASURE %d / %d", ns->chest, ns->chestT); }
-            else u.textf(x + 14, ly, fade(SAND, .55f), 1, 0, "JELLIES  - / -"); }
-        else   // goochie: no "fly in" tip on level nodes (SPACE / ENTER / E / click still fly in) u.textf(x + 14, y + 10 + lh + nlh, fade(AQUA, .8f), 1, 0, "walk on to a level");
+            else u.textf(x + 14, ly, fade(SAND, .55f), 1, 0, "JELLIES  - / -");
+            if (n.boss && !(ns && ns->chestT > 0)) u.textf(x + bw - 14, ly, CORAL, 1, 2, "BOSS");
+        } else u.textf(x + 14, ly, fade(AQUA, .8f), 1, 0, "walk on to a level");
         u.pf = &g_pf;
     } else u.textf(x + bw * .5f, y + 10 + lh * .5f, fade(SAND, .7f), 1, 1, ". . .");
     u.pf = &g_pfEd; u.shadowOv = 1; u.textf(12, 12, fade(SAND, .85f), 1, 0, "WASD / ARROWS  walk      CLICK  go to a node      TAB  level editor      ESC  title"); u.shadowOv = -1; u.pf = &g_pf;
