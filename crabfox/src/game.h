@@ -29,6 +29,7 @@ enum ET { E_DART, E_SPIN, E_JELLY, E_LANCE, E_HEAVY,
     E_ANGLER, E_MANTIS, E_TOUCAN, E_SNAPPER, E_TUMBLE, E_SCARAB, E_PENGUIN, E_ICICLE,
     E_COPTER, E_BOOMBOX, E_PUFFBALL, E_KITE, E_UFO, E_COMET,
     E_MONKEY,                                  // goochie: monkeys in the jungle
+    E_FLYMONKEY,                               // goochie: flying monkeys in the cloud world
     E_NT };
 enum Entry { EN_FAR, EN_LEFT, EN_RIGHT, EN_TOP, EN_SEA, EN_NT };
 // how a kind shoots: an aimed fan, a spiral, a ring you can fly through, a straight burst, the boss, or not at all (it rams you)
@@ -85,7 +86,8 @@ static const ETInfo ETI[E_NT] = {
     { "KITE RAYS", 2.3f, 6, 160, { .60f, .80f, 1.0f }, { .45f, .55f, .95f }, 1.45f, FB_FAN, .8f, 1.2f, 4, 2, -1, true },   // gliding manta kites
     { "UFO SAUCERS", 2.4f, 10, 230, { .50f, 1.0f, .50f }, { .75f, .78f, .85f }, 1.45f, FB_SPIRAL, 1, 1, 3, 2, -1, true },   // tractor beams and ray spirals
     { "COMET MOTHS", 2.0f, 5, 150, { .60f, .80f, 1.0f }, { .85f, .90f, 1.0f }, 1.40f, FB_BURST, .4f, 1.4f, 4, 2, EN_FAR, false },   // fast, trailing stardust
-    { "COCONUT MONKEYS", 2.1f, 6, 150, { .85f, .60f, .30f }, { .55f, .35f, .20f }, 1.45f, FB_FAN, .8f, 1.15f, 4, 3, EN_TOP, true } };   // swing down from the canopy, pelting coconuts
+    { "COCONUT MONKEYS", 2.1f, 6, 150, { .85f, .60f, .30f }, { .55f, .35f, .20f }, 1.45f, FB_FAN, .8f, 1.15f, 4, 3, EN_TOP, true },   // swing down from the canopy, pelting coconuts
+    { "FLYING MONKEYS", 2.3f, 7, 170, { .95f, .95f, 1.0f }, { .48f, .50f, .62f }, 1.45f, FB_BURST, .5f, 1.3f, 4, 3, EN_TOP, true } };   // swoop out of the clouds, lobbing cloud-puffs
 // a level's enemy kind (the boss isn't one you can pick), its name, and stepping through them in the editor
 static int fixKind(int a) { a = a < 0 ? 0 : a >= E_NT ? E_NT - 1 : a; return a == E_HEAVY ? E_DART : a; }
 static const char* enemyKindName(int a) { return ETI[fixKind(a)].name; }
@@ -215,6 +217,7 @@ static void drawFoe(std::vector<Vtx>& o, int type, const Xf& x, float time, int 
     case E_UFO: drawUfo(o, x, time + idx, fl); break;
     case E_COMET: drawComet(o, x, time + idx, fl); break;
     case E_MONKEY: drawMonkey(o, x, time + idx * 1.3f, fl); break;
+    case E_FLYMONKEY: drawFlyMonkey(o, x, time + idx * 1.1f, fl); break;
     default: drawHeavy(o, x, time, fl, rage); break;
     }
 }

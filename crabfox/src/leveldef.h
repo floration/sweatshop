@@ -17,11 +17,11 @@ static const char* TRACK_NAME[EV_TRACKS] = { "ENEMIES", "JELLYFISH", "TREASURE",
 // the enemy kinds is game.h's ET (enemyKindName / stepKind). Each island's own creatures, easiest first (by the world's biome order:
 // sea, jungle, desert, snow, city, cloud, space)
 static const int FOES_N = 7;   // the most any island has; BIOME_FOE_N says how many each really has
-static const int BIOME_FOE_N[7] = { 6, 7, 6, 6, 6, 6, 6 };
+static const int BIOME_FOE_N[7] = { 6, 7, 6, 6, 6, 7, 6 };
 static const int BIOME_FOES[7][FOES_N] = {
     { E_PIRANHA, E_URCHIN, E_MANTIS, E_EEL, E_HERMIT, E_ANGLER }, { E_FROG, E_MONKEY, E_WASP, E_TOUCAN, E_TOAD, E_SNAPPER, E_BEETLE },
     { E_SCORP, E_LOCUST, E_TUMBLE, E_CACTUS, E_VULTURE, E_SCARAB }, { E_FOX, E_BAT, E_PENGUIN, E_SPIDER, E_ICICLE, E_YETI },
-    { E_RAT, E_PIGEON, E_COPTER, E_LIGHT, E_BOOMBOX, E_TAXI }, { E_SPRITE, E_MOTH, E_PUFFBALL, E_KITE, E_CROW, E_HARPY },
+    { E_RAT, E_PIGEON, E_COPTER, E_LIGHT, E_BOOMBOX, E_TAXI }, { E_SPRITE, E_FLYMONKEY, E_MOTH, E_PUFFBALL, E_KITE, E_CROW, E_HARPY },
     { E_MITE, E_COMET, E_DRONE, E_UFO, E_NEBULA, E_ROCKCRAB } };
 static const char* FORM_KIND[8] = { "LINE", "V", "ARC", "GRID", "RING", "COLUMN", "DIAMOND", "WAVE" };
 static const char* ENTRY_KIND[5] = { "FROM FAR", "FROM LEFT", "FROM RIGHT", "FROM ABOVE", "FROM THE SEA" };

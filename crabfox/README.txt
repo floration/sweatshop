@@ -156,7 +156,9 @@ the sea's in with the originals as you go, and the editor's ENEMY GROUP can pick
   desert      tumbleweeds (bounce in on the wind, ram you), golden scarabs (temple guardians, walls)
   ice         penguin bombers (belly-flop dives), icicle wraiths (walls of falling ice)
   big city    news copters (searchlight, bursts), boomboxes (the bass drops in rings)
-  clouds      puffballs (swell up and burst into rings), kite rays (gliding manta kites, fans)
+  clouds      puffballs (swell up and burst into rings), kite rays (gliding manta kites, fans),
+              flying monkeys (feathered wings, red vests and fezzes; swoop out of the clouds in gangs
+              of 4-6, weave about and throw aimed bursts of cloud-puffs; waves in MIST GATE)
   space       comet moths (fast, stardust tails, bursts), UFO saucers (ray spirals)
   big city    sewer rats (scurry about, come up from below), pigeon bandits (dive-bomb from above),
               traffic lights (a warning, then a beam of shots), taxis (tough, ram you fast)

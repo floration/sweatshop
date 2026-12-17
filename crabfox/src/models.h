@@ -535,6 +535,30 @@ static void drawMonkey(std::vector<Vtx>& o, const Xf& x, float t, float fl) {   
     limb(o, x, V(.5f, .2f, 0), hand, .1f, .1f, b); ellip(o, x, hand + V(0, .15f, 0), V(.28f, .28f, .28f), 8, 5, nut, nut * .7f);
     vec3 p = V(0, -.6f, -.45f); for (int k = 1; k <= 6; k++) { float a = k * .9f; vec3 q = V(sinf(a + t) * .35f * (k / 6.0f), -.6f + sinf(a) * .5f + k * .05f, -.45f - cosf(a * .7f) * .35f - k * .12f); limb(o, x, p, q, .06f, .06f, b); p = q; }
 }
+static void drawFlyMonkey(std::vector<Vtx>& o, const Xf& x, float t, float fl) {   // goochie: a flying monkey for the cloud world: blue-grey fur, big feathered wings, a little red vest and fez, a cloud-puff to throw
+    FOE_H; vec3 b = H(V(.48f, .50f, .62f)), d = H(V(.32f, .34f, .45f)), face = H(V(.90f, .78f, .70f)), vest = H(V(.85f, .18f, .20f)), wf = H(V(.92f, .92f, .98f)), wf2 = H(V(.70f, .74f, .88f)), gold = H(V(1, .8f, .3f));
+    float f = sinf(t * 6) * .6f, bob = sinf(t * 6 + .8f) * .08f; Xf y = xfMove(x, V(0, bob, 0));
+    ellip(o, y, V(0, -.2f, 0), V(.55f, .7f, .5f), 10, 6, b, d);
+    ellip(o, y, V(0, -.15f, .12f), V(.58f, .55f, .45f), 10, 5, vest, vest * .7f);   // the vest
+    ellip(o, y, V(0, -.35f, .4f), V(.3f, .4f, .15f), 8, 4, face, face);   // the belly
+    ellip(o, y, V(0, .7f, .2f), V(.5f, .46f, .46f), 10, 6, b, d);
+    ellip(o, y, V(0, .63f, .52f), V(.38f, .32f, .2f), 8, 5, face, face);
+    ellip(o, y, V(0, .5f, .67f), V(.22f, .13f, .1f), 6, 4, face, face);
+    box(o, y, V(0, .44f, .74f), V(.13f, .022f, .02f), V(.25f, .08f, .06f));
+    ellip(o, y, V(0, 1.12f, .15f), V(.22f, .2f, .22f), 8, 4, vest, vest * .8f); limb(o, y, V(0, 1.3f, .15f), V(.25f, 1.35f, -.1f + sinf(t * 3) * .1f), .02f, .02f, gold);   // a fez with a tassel
+    for (int s = -1; s <= 1; s += 2) { ellip(o, y, V(s * .52f, .74f, .15f), V(.18f, .21f, .07f), 8, 4, b, face);
+        ellip(o, y, V(s * .16f, .74f, .69f), V(.09f, .1f, .05f), 6, 4, V(1, 1, 1), V(1, 1, 1), M_EMIT); ellip(o, y, V(s * .16f, .74f, .73f), V(.045f, .055f, .03f), 5, 3, V(.6f, .05f, .05f), V(.6f, .05f, .05f), M_EMIT);
+        // the wings: two feathered spans flapping from the shoulder blades
+        vec3 r0 = y(V(s * .25f, .35f, -.35f)), r1 = y(V(s * .25f, -.3f, -.4f)), el = y(V(s * 1.5f, .7f + f * .8f, -.55f)), tp = y(V(s * 2.7f, .55f + f * 1.7f, -.7f)), lo = y(V(s * 1.9f, -.35f + f, -.75f));
+        wing2(o, r0, el, r1, wf); wing2(o, r1, el, lo, wf2); wing2(o, el, tp, lo, wf);
+        for (int j = 0; j < 4; j++) spike(o, y, V(s * (1.9f + j * .22f), -.2f + f * (1.1f + j * .15f), -.75f), V(s * (2.1f + j * .25f), -.75f + f * (1.1f + j * .15f), -.85f), .1f, 3, wf2);
+        limb(o, y, V(s * .35f, -.8f, 0), V(s * .5f, -1.3f, .2f + sinf(t * 3 + s) * .15f), .09f, .09f, b); }
+    // one arm raised with a cloud-puff to throw, the other reaching forward
+    float wind = .5f + .5f * sinf(t * 4); vec3 hand = V(.85f, .55f + wind * .5f, -.1f - wind * .3f);
+    limb(o, y, V(.45f, .15f, .1f), hand, .09f, .09f, b); ellip(o, y, hand + V(0, .18f, 0), V(.3f, .26f, .3f), 8, 5, V(.98f, .98f, 1), V(.8f, .85f, .95f));
+    limb(o, y, V(-.45f, .15f, .1f), V(-.6f, .1f, .75f), .09f, .09f, b);
+    vec3 p = V(0, -.6f, -.4f); for (int k = 1; k <= 6; k++) { float a = k * .9f; vec3 q = V(sinf(a + t) * .3f * (k / 6.0f), -.65f - k * .1f + sinf(a) * .3f, -.4f - k * .14f); limb(o, y, p, q, .05f, .05f, b); p = q; }
+}
 // ---- the second batch
 static void drawAngler(std::vector<Vtx>& o, const Xf& x, float t, float fl) {   // a deep-sea anglerfish: huge jaw, needle teeth, a glowing lure on a rod
     FOE_H; vec3 b = H(V(.25f, .22f, .32f)), d = H(V(.15f, .13f, .2f)), tooth = H(V(.95f, .95f, .85f));

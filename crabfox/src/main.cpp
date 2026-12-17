@@ -702,6 +702,7 @@ static const char* bestBlurb(int t) {
     case E_UFO: return "A chrome saucer with a little green pilot under the dome. Ray spirals.";
     case E_COMET: return "Pale wings, an icy head, a long tail of stardust. Very fast.";
     case E_MONKEY: return "Swings down from the canopy on a vine, pelting you with coconuts.";
+    case E_FLYMONKEY: return "Feathered wings, a red vest and a fez. Swoops out of the clouds lobbing cloud-puffs.";
     default: return "";
     }
 }
@@ -957,7 +958,7 @@ static void runShots() {
         {   // the bestiary: a creature idling, attacking and dying, on a few pages
             struct BS { int page, sel, mode; float at; const char* name; };
             static const BS S[] = { { 1, 1, 0, 1.0f, "0b1_bestiary_idle" }, { 1, 1, 1, 1.6f, "0b2_bestiary_attack" }, { 1, 1, 2, .55f, "0b3_bestiary_death" },
-                                    { 6, 3, 1, 1.5f, "0b4_bestiary_ufo" }, { 2, 5, 1, 1.5f, "0b5_bestiary_wall" }, { 7, 0, 1, 1.4f, "0b6_bestiary_boss" } };
+                                    { 6, 3, 1, 1.5f, "0b4_bestiary_ufo" }, { 2, 5, 1, 1.5f, "0b5_bestiary_wall" }, { 7, 0, 1, 1.4f, "0b6_bestiary_boss" }, { 5, 1, 0, 2.2f, "0b7_bestiary_flymonkey" }, { 5, 1, 1, 1.3f, "0b8_bestiary_flymonkey_attack" } };
             for (const BS& s : S) { g_state = ST_BEST; g_best.page = s.page; g_best.sel = s.sel; g_best.mode = s.mode; bestReset(); int L[16]; int n = bestList(s.page, L);
                 int f = (int)(s.at * 60); for (int k = 0; k < f; k++) { F.clear(); setupFrame(G.time); F.cam = V(0, 0, 0); bestiary3D(L[s.sel], 1 / 60.0f); }
                 F.clear(); setupFrame(G.time); F.cam = V(0, 0, 0); bestiaryScreen(-1, -1, false, 0); bestiary3D(L[s.sel], 1 / 60.0f); shot(s.name);
