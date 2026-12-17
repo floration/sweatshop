@@ -182,6 +182,11 @@ TEST TILES on the title screen (click one, or press 1 2 3 4): CORAL DEEP and PIL
 in that level with the intro skipped; TRANSITION starts you at the moment Big Puffdar pops, so you
 see the fade out, the loading box and the results card, then land in the Pillar Straits. LEVEL EDITOR
 opens the editor.
+BESTIARY (tile 5, or B): a page for every island plus the bosses (A / D or the arrows), its creatures in
+a list (W / S, wheel or click), and the picked one on a pedestal in 3D with its facts (shell, points,
+attack, group size, how it comes in). 1 IDLE turns it round, 2 ATTACK winds up and fires its real
+pattern (fans, spirals, rings, bursts, walls) or rams you, 3 DEATH flashes, spins and bursts apart.
+SPACE cycles the three. ESC back to the title.
 MUSIC: both tracks are original and were made in REAPER (through usbTypeF's claude_bridge.lua) with the
 sampled instruments in usbTypeF's library ("I:\AI LAB\Studio\lib", ReaSamplOmatic5000 track templates).
 The sessions are "I:\AI LAB\Studio\bridge\Crabfox_Coral_Deep.rpp" and "Crabfox_Sunset_Sea.rpp".

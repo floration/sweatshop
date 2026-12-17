@@ -165,6 +165,59 @@ struct TLight { vec3 p, col; float r, life, max; };
 struct Input { float mx, my; bool fire, roll; vec3 aim; };
 #include "leveldef.h"   // levels made in the editor: keyframes on a timeline
 #include "jungle.h"   // goochie: concept looks for the jungle island's levels
+// any creature's model by its kind (the game, and the bestiary's preview). idx staggers their animations; rage: Big Puffdar's anger
+static void drawFoe(std::vector<Vtx>& o, int type, const Xf& x, float time, int idx, float fl, float rage) {
+    switch (type) {
+    case E_DART: drawDart(o, x, time + idx, fl); break;
+    case E_SPIN: drawSpinner(o, x, time + idx, fl); break;
+    case E_JELLY: drawJelly(o, x, time + idx * .7f, fl); break;
+    case E_LANCE: drawLancer(o, x, time + idx, fl); break;
+    case E_PIRANHA: drawPiranha(o, x, time + idx, fl); break;
+    case E_URCHIN: drawUrchin(o, x, time + idx, fl); break;
+    case E_EEL: drawEel(o, x, time + idx, fl); break;
+    case E_HERMIT: drawHermit(o, x, time + idx, fl); break;
+    case E_FROG: drawFrog(o, x, time + idx, fl); break;
+    case E_WASP: drawWasp(o, x, time + idx, fl); break;
+    case E_BEETLE: drawBeetle(o, x, time + idx, fl); break;
+    case E_TOAD: drawToad(o, x, time + idx, fl); break;
+    case E_SCORP: drawScorpion(o, x, time + idx, fl); break;
+    case E_LOCUST: drawLocust(o, x, time + idx * .37f, fl); break;
+    case E_VULTURE: drawVulture(o, x, time + idx, fl); break;
+    case E_CACTUS: drawCactus(o, x, time + idx, fl); break;
+    case E_BAT: drawBat(o, x, time + idx * .6f, fl); break;
+    case E_YETI: drawYeti(o, x, time + idx, fl); break;
+    case E_SPIDER: drawSpider(o, x, time + idx, fl); break;
+    case E_FOX: drawFox(o, x, time + idx, fl); break;
+    case E_RAT: drawRat(o, x, time + idx, fl); break;
+    case E_PIGEON: drawPigeon(o, x, time + idx, fl); break;
+    case E_LIGHT: drawTrafficLight(o, x, time + idx * .8f, fl); break;
+    case E_TAXI: drawTaxi(o, x, time + idx, fl); break;
+    case E_SPRITE: drawSprite(o, x, time + idx, fl); break;
+    case E_MOTH: drawMoth(o, x, time + idx, fl); break;
+    case E_CROW: drawCrow(o, x, time + idx, fl); break;
+    case E_HARPY: drawHarpy(o, x, time + idx, fl); break;
+    case E_MITE: drawMite(o, x, time + idx * .37f, fl); break;
+    case E_DRONE: drawDrone(o, x, time + idx, fl); break;
+    case E_NEBULA: drawNebula(o, x, time + idx * .7f, fl); break;
+    case E_ROCKCRAB: drawRockCrab(o, x, time + idx, fl); break;
+    case E_ANGLER: drawAngler(o, x, time + idx, fl); break;
+    case E_MANTIS: drawMantis(o, x, time + idx, fl); break;
+    case E_TOUCAN: drawToucan(o, x, time + idx, fl); break;
+    case E_SNAPPER: drawSnapper(o, x, time + idx, fl); break;
+    case E_TUMBLE: drawTumbleweed(o, x, time + idx * .7f, fl); break;
+    case E_SCARAB: drawScarab(o, x, time + idx, fl); break;
+    case E_PENGUIN: drawPenguin(o, x, time + idx, fl); break;
+    case E_ICICLE: drawIcicle(o, x, time + idx, fl); break;
+    case E_COPTER: drawCopter(o, x, time + idx, fl); break;
+    case E_BOOMBOX: drawBoombox(o, x, time + idx, fl); break;
+    case E_PUFFBALL: drawPuffball(o, x, time + idx, fl); break;
+    case E_KITE: drawKite(o, x, time + idx, fl); break;
+    case E_UFO: drawUfo(o, x, time + idx, fl); break;
+    case E_COMET: drawComet(o, x, time + idx, fl); break;
+    case E_MONKEY: drawMonkey(o, x, time + idx * 1.3f, fl); break;
+    default: drawHeavy(o, x, time, fl, rage); break;
+    }
+}
 
 // ---- comms: the squad talks to you over the radio, portrait in a box at the top
 enum Who { W_BARN, W_SHRIMP, W_OCTA, W_YOU, W_PUFFDAR, W_N };
@@ -1063,56 +1116,7 @@ struct Game {
             if (!e.alive) continue; if (e.state == ES_ENTER && e.t < e.enterDelay) continue;
             float fl = e.flash > 0 ? 1.0f : 0.0f; if (e.state == ES_WIND && fmodf(e.t, .12f) < .06f) fl = .7f;
             Xf x = xfLook(e.p, e.face, ETI[e.type].scale);
-            switch (e.type) {
-            case E_DART: drawDart(o, x, time + e.idx, fl); break;
-            case E_SPIN: drawSpinner(o, x, time + e.idx, fl); break;
-            case E_JELLY: drawJelly(o, x, time + e.idx * .7f, fl); break;
-            case E_LANCE: drawLancer(o, x, time + e.idx, fl); break;
-            case E_PIRANHA: drawPiranha(o, x, time + e.idx, fl); break;
-            case E_URCHIN: drawUrchin(o, x, time + e.idx, fl); break;
-            case E_EEL: drawEel(o, x, time + e.idx, fl); break;
-            case E_HERMIT: drawHermit(o, x, time + e.idx, fl); break;
-            case E_FROG: drawFrog(o, x, time + e.idx, fl); break;
-            case E_WASP: drawWasp(o, x, time + e.idx, fl); break;
-            case E_BEETLE: drawBeetle(o, x, time + e.idx, fl); break;
-            case E_TOAD: drawToad(o, x, time + e.idx, fl); break;
-            case E_SCORP: drawScorpion(o, x, time + e.idx, fl); break;
-            case E_LOCUST: drawLocust(o, x, time + e.idx * .37f, fl); break;
-            case E_VULTURE: drawVulture(o, x, time + e.idx, fl); break;
-            case E_CACTUS: drawCactus(o, x, time + e.idx, fl); break;
-            case E_BAT: drawBat(o, x, time + e.idx * .6f, fl); break;
-            case E_YETI: drawYeti(o, x, time + e.idx, fl); break;
-            case E_SPIDER: drawSpider(o, x, time + e.idx, fl); break;
-            case E_FOX: drawFox(o, x, time + e.idx, fl); break;
-            case E_RAT: drawRat(o, x, time + e.idx, fl); break;
-            case E_PIGEON: drawPigeon(o, x, time + e.idx, fl); break;
-            case E_LIGHT: drawTrafficLight(o, x, time + e.idx * .8f, fl); break;
-            case E_TAXI: drawTaxi(o, x, time + e.idx, fl); break;
-            case E_SPRITE: drawSprite(o, x, time + e.idx, fl); break;
-            case E_MOTH: drawMoth(o, x, time + e.idx, fl); break;
-            case E_CROW: drawCrow(o, x, time + e.idx, fl); break;
-            case E_HARPY: drawHarpy(o, x, time + e.idx, fl); break;
-            case E_MITE: drawMite(o, x, time + e.idx * .37f, fl); break;
-            case E_DRONE: drawDrone(o, x, time + e.idx, fl); break;
-            case E_NEBULA: drawNebula(o, x, time + e.idx * .7f, fl); break;
-            case E_ROCKCRAB: drawRockCrab(o, x, time + e.idx, fl); break;
-            case E_ANGLER: drawAngler(o, x, time + e.idx, fl); break;
-            case E_MANTIS: drawMantis(o, x, time + e.idx, fl); break;
-            case E_TOUCAN: drawToucan(o, x, time + e.idx, fl); break;
-            case E_SNAPPER: drawSnapper(o, x, time + e.idx, fl); break;
-            case E_TUMBLE: drawTumbleweed(o, x, time + e.idx * .7f, fl); break;
-            case E_SCARAB: drawScarab(o, x, time + e.idx, fl); break;
-            case E_PENGUIN: drawPenguin(o, x, time + e.idx, fl); break;
-            case E_ICICLE: drawIcicle(o, x, time + e.idx, fl); break;
-            case E_COPTER: drawCopter(o, x, time + e.idx, fl); break;
-            case E_BOOMBOX: drawBoombox(o, x, time + e.idx, fl); break;
-            case E_PUFFBALL: drawPuffball(o, x, time + e.idx, fl); break;
-            case E_KITE: drawKite(o, x, time + e.idx, fl); break;
-            case E_UFO: drawUfo(o, x, time + e.idx, fl); break;
-            case E_COMET: drawComet(o, x, time + e.idx, fl); break;
-            case E_MONKEY: drawMonkey(o, x, time + e.idx * 1.3f, fl); break;
-            default: drawHeavy(o, x, time, fl, e.hp < e.maxhp * .4f ? 1.0f : 0.0f); break;
-            }
+            drawFoe(o, e.type, x, time, e.idx, fl, e.hp < e.maxhp * .4f ? 1.0f : 0.0f);
             if (e.state == ES_WIND || e.state == ES_DIVE) sprite(g, e.p, e.r * 1.2f, G_RING, V(1, .2f, .2f), .5f + .5f * sinf(time * 30));
         }
         if (alive) {

@@ -62,7 +62,7 @@ static void setFullscreen(bool on) {
 static void clip(bool on) { if (on && g_focus) { RECT r; GetClientRect(g_wnd, &r); MapWindowPoints(g_wnd, 0, (POINT*)&r, 2); ClipCursor(&r); } else ClipCursor(0); }
 
 // ------------------------------------------------------------------ the rest of the program
-enum State { ST_TITLE, ST_PLAY, ST_PAUSE, ST_OVER, ST_MAP, ST_EDIT };
+enum State { ST_TITLE, ST_PLAY, ST_PAUSE, ST_OVER, ST_MAP, ST_EDIT, ST_BEST };
 // where a run came from, so it goes back there: the title's test tiles, a node on the world map, or the editor's test fly
 enum Origin { OR_TITLE, OR_MAP, OR_EDIT }; static Origin g_origin = OR_TITLE;
 static Renderer R; static Game G; static Audio A; static FrameDesc F; static State g_state = ST_TITLE; static float g_clock, g_overT; static bool g_newBest;
@@ -460,7 +460,7 @@ static void hud(float cxI, float cyI) {
 }
 // the title's test tiles (goochie): square buttons that drop you straight into a level, or into the transition at the moment
 // Big Puffdar pops. Also keys 1 2 3.
-static const int TILES = 4; static const char* TILE_NAME[TILES] = { "CORAL DEEP", "PILLARS", "TRANSITION", "LEVEL EDITOR" };
+static const int TILES = 5; static const char* TILE_NAME[TILES] = { "CORAL DEEP", "PILLARS", "TRANSITION", "LEVEL EDITOR", "BESTIARY" };
 static void tileRect(int i, float& x, float& y, float& s) {
     // a column down the bottom right, each name to the left of its tile, clear of the controls box (bottom left) at any text size
     float W = UI_W, H = UI_H; s = floorf(tmax(H * .09f, g_pf.cap * 1.5f)); float gap = floorf(s * .18f);
@@ -489,6 +489,10 @@ static void drawTiles(Ui& u, int hover) {
             static const float K[6][3] = { { 3, 4, 0 }, { 9, 4, 0 }, { 6, 7, 1 }, { 12, 7, 1 }, { 4, 10, 2 }, { 10, 13, 3 } }; static const Col KC[4] = { { 1, .45f, .35f, 1 }, { .4f, .95f, 1, 1 }, { 1, .82f, .25f, 1 }, { .7f, .65f, .95f, 1 } };
             for (auto& q : K) px(q[0], q[1], 2, 2, KC[(int)q[2]]);
             px(7.5f, 3, .7f, 13, C(1, .3f, .3f));
+        } else if (i == 4) {   // the bestiary: an open book, a little crab drawn on its page
+            px(0, 0, 16, 16, C(.10f, .06f, .14f)); px(1, 3, 14, 11, C(.45f, .22f, .16f)); px(2, 3, 5.5f, 10, C(.96f, .90f, .74f)); px(8.5f, 3, 5.5f, 10, C(.92f, .86f, .70f)); px(7.6f, 3, .8f, 10.5f, C(.35f, .16f, .12f));
+            px(3, 6, 3.5f, 2, C(1, .4f, .35f)); px(2.5f, 4.5f, 1, 1.2f, C(1, .4f, .35f)); px(6, 4.5f, 1, 1.2f, C(1, .4f, .35f)); px(3, 8.2f, .6f, 1, C(1, .4f, .35f)); px(5.9f, 8.2f, .6f, 1, C(1, .4f, .35f));
+            for (int k = 0; k < 4; k++) px(9.5f, 5 + k * 2, 3.5f - (k & 1), .6f, C(.45f, .38f, .3f));
         } else {   // the loading box: black, stars, a neon grid
             px(0, 0, 16, 16, C(.01f, 0, .03f));
             static const float S[7][2] = { {2,2}, {7,1}, {12,3}, {4,5}, {14,6}, {9,4}, {1,8} }; for (auto& q : S) px(q[0], q[1], .7f, .7f, C(1, 1, 1));
@@ -638,6 +642,196 @@ static Input botInput(float t, float& cx, float& cy) {
     float sx = UI_W * .5f, sy = UI_H * .5f; project(G.cam + in.aim * 50, sx, sy); cx = sx; cy = sy;
     return in;
 }
+// ------------------------------------------------------------------ the bestiary (goochie): a page per island, its creatures
+// in a list, and the picked one turning in 3D: idle, its attack, and its death, on a loop
+static const int BEST_PAGES = 8;
+static int bestList(int page, int* out) {
+    if (page == 0) { static const int S[] = { E_DART, E_SPIN, E_JELLY, E_LANCE, E_PIRANHA, E_URCHIN, E_MANTIS, E_EEL, E_HERMIT, E_ANGLER }; for (int i = 0; i < 10; i++) out[i] = S[i]; return 10; }
+    if (page == 7) { out[0] = E_HEAVY; return 1; }
+    int n = BIOME_FOE_N[page]; for (int i = 0; i < n; i++) out[i] = BIOME_FOES[page][i]; return n;
+}
+static const char* bestPageName(int p) { return p == 7 ? "BOSSES" : BIOME_NAME[p]; }
+static Col bestPageCol(int p) { return p == 7 ? C(1, .4f, .35f) : BIOME_COL[p]; }
+static const char* bestBlurb(int t) {
+    switch (t) {
+    case E_DART: return "A gull-winged drone. Flies in lines and Vs, throws fans of shots, then peels off to dive at you.";
+    case E_SPIN: return "A spinning saw disc with a violet eye. Sprays spirals while it turns.";
+    case E_JELLY: return "A drifting jellyfish, dome tipped toward you. Stings in rings.";
+    case E_LANCE: return "A needle fish, all point. Lines up and lances straight through.";
+    case E_HEAVY: return "Guardian of the Coral Deep: a great armoured pufferfish. Throws everything, angrier when hurt.";
+    case E_PIRANHA: return "All teeth, chomping. Comes in schools.";
+    case E_URCHIN: return "A ball of needles, slowly turning. Spits them in spirals.";
+    case E_EEL: return "A long wriggling eel, crackling with charge.";
+    case E_HERMIT: return "A crab in a heavy spiral shell. Slow, and very tough.";
+    case E_FROG: return "A poison dart frog: bright, spotted, throat puffing. Spits poison fans.";
+    case E_WASP: return "A giant wasp, stinger and all. Fast, and stings early.";
+    case E_BEETLE: return "Armoured and thorny. Curls up and rolls at you.";
+    case E_TOAD: return "A fat toad with a toadstool growing on its back. Puffs out spore rings.";
+    case E_SCORP: return "Claws out, the sting curled over its back.";
+    case E_LOCUST: return "A small hopper, wings a blur. Never alone: a whole swarm.";
+    case E_VULTURE: return "Big dark wings, a bald pink head. Circles high, then drops on you.";
+    case E_CACTUS: return "A walking cactus, needles everywhere. Shoots them in spirals.";
+    case E_BAT: return "A frost bat: leathery wings, an ice-blue glare. Bursts of ice shards.";
+    case E_YETI: return "A yeti curled up in a rolling snowball. Bowls into you.";
+    case E_SPIDER: return "A crystal spider: a glassy body, ice shards on its back.";
+    case E_FOX: return "An arctic fox mid-bound, big bushy tail. Quick and dodgy.";
+    case E_RAT: return "A sewer rat: whiskers, buck teeth, a long pink tail. Scurries up from below.";
+    case E_PIGEON: return "A pigeon in a bandit's mask. Dive-bombs from above.";
+    case E_LIGHT: return "A traffic light come alive: red, amber, green, then a beam of shots.";
+    case E_TAXI: return "A yellow cab, headlights on. Honk honk: it rams you.";
+    case E_SPRITE: return "A wisp of wind with a face, swirling. Little magic shooters.";
+    case E_MOTH: return "A fuzzy sky moth, eye spots on its wings. Shakes off rings of dust.";
+    case E_CROW: return "A storm crow, sparks crackling off its feathers.";
+    case E_HARPY: return "Half bird: feathered wings, talons, a wild crest. Swoops at you.";
+    case E_MITE: return "A tiny star mite: spiky, glowing, lots of legs. Comes in swarms.";
+    case E_DRONE: return "A floating crystal with an eye, shards orbiting it. Fires laser shards.";
+    case E_NEBULA: return "A cosmic jellyfish: a glowing dome with stars inside, trailing light.";
+    case E_ROCKCRAB: return "An asteroid with claws: a cratered shell, glowing cracks.";
+    case E_ANGLER: return "A huge jaw, needle teeth and a glowing lure. Throws a wall of light with one gap.";
+    case E_MANTIS: return "Rainbow plates, club arms cocked. Jinks about, then punches straight through you.";
+    case E_TOUCAN: return "That huge rainbow beak. Spits fans of seeds from the canopy.";
+    case E_SNAPPER: return "A man-eating flower pod. Rises from below and sprays pollen spirals.";
+    case E_TUMBLE: return "A tumbleweed bouncing in on the wind, a pair of beady eyes inside.";
+    case E_SCARAB: return "A golden temple guardian holding up a sun disc. Throws walls.";
+    case E_PENGUIN: return "A penguin in flying goggles. Belly-flop dive bombs.";
+    case E_ICICLE: return "A frozen crown of icicles and a cold face. Walls of falling ice.";
+    case E_COPTER: return "A news chopper: spinning rotor, a searchlight sweeping for you.";
+    case E_BOOMBOX: return "A boombox on little wings, speakers thumping. The bass drops in rings.";
+    case E_PUFFBALL: return "Swells up, cheeks puffed, and bursts into rings.";
+    case E_KITE: return "A manta made of kite cloth, a ribbon tail streaming.";
+    case E_UFO: return "A chrome saucer with a little green pilot under the dome. Ray spirals.";
+    case E_COMET: return "Pale wings, an icy head, a long tail of stardust. Very fast.";
+    case E_MONKEY: return "Swings down from the canopy on a vine, pelting you with coconuts.";
+    default: return "";
+    }
+}
+static const char* bestAttack(int base) {
+    switch (base) { case FB_FAN: return "fans"; case FB_SPIRAL: return "spirals"; case FB_RING: return "rings"; case FB_BURST: return "aimed bursts";
+    case FB_BOSS: return "everything"; case FB_NONE: return "rams you"; case FB_WALL: return "walls, one gap"; default: return "-"; }
+}
+struct BestShot { vec3 p, v; float delay, age; };
+struct BestPart { vec3 p, v, col; float life, max, size; bool chunk; };
+static struct Bestiary { int page = 0, sel = 0, mode = 0; float t = 0; std::vector<BestShot> shots; std::vector<BestPart> parts; bool fired = false, burst = false; float lastCt = 0; } g_best;
+static void bestReset() { g_best.t = 0; g_best.shots.clear(); g_best.parts.clear(); g_best.fired = g_best.burst = false; g_best.lastCt = 0; }
+static void toBestiary() { g_state = ST_BEST; bestReset(); }
+static const vec3 BEST_HOME = { -.2f, .5f, -10 };
+// the 3D side: the creature on a glowing pedestal in the starry void, doing its thing
+static void bestiary3D(int type, float dt) {
+    Bestiary& b = g_best; b.t += dt; const ETInfo& I = ETI[type];
+    F.cam = V(0, 0, 0); F.scroll = 0; F.uw = 0; F.dark = 0; F.vd = 1; F.cloudy = 0; F.fogCol = V(.004f, 0, .018f); F.fogD = 400; F.amb = .55f; F.flash = 0; F.hurt = 0; F.fade = 1;
+    std::vector<Vtx>& o = F.dyn; std::vector<Vtx>& g = F.glow; const vec3 home = BEST_HOME, cam = V(0, 0, 0);
+    float s = I.scale * tmin(1.5f, 2.2f / I.r), tm = g_clock;
+    { Light l; l.pos = home + V(4, 5, 5); l.radius = 22; l.col = V(1, .95f, .9f) * .8f; F.lights.push_back(l); Light r; r.pos = home + V(-5, 1, -3); r.radius = 16; r.col = V(.4f, .5f, 1) * .9f; F.lights.push_back(r); }
+    vec3 pc = home + V(0, -3.4f, 0); ellip(o, xfAt(pc), V(0, 0, 0), V(3.4f, .25f, 3.4f), 16, 4, V(.12f, .10f, .22f), V(.06f, .05f, .12f));   // the pedestal
+    for (int k = 0; k < 32; k++) { float a0 = k * 2 * PI / 32, a1 = (k + 1) * 2 * PI / 32; beam(g, pc + V(cosf(a0) * 3.4f, .26f, sinf(a0) * 3.4f), pc + V(cosf(a1) * 3.4f, .26f, sinf(a1) * 3.4f), .07f, V(.3f, .95f, 1), .8f, cam); }
+    vec3 pos = home + V(0, sinf(tm * 1.7f) * .2f, 0), face = V(0, 0, 1); float fl = 0, sc = s; bool show = true;
+    if (b.mode == 0) { float yaw = b.t * .8f; face = V(sinf(yaw), 0, cosf(yaw)); }
+    else if (b.mode == 1) {   // the attack: wind up (blinking, the red ring), fire its pattern, and dive if it's a rammer
+        const float T = 3.2f; float ct = fmodf(b.t, T); if (ct < b.lastCt) b.fired = false; b.lastCt = ct;
+        face = norm(V(sinf(b.t * .5f) * .15f, 0, 1));
+        if (ct < .9f) { if (fmodf(ct, .12f) < .06f) fl = .7f; sprite(g, pos, I.r * 1.2f * s / I.scale, G_RING, V(1, .2f, .2f), .5f + .5f * sinf(tm * 30)); }
+        if (I.base == FB_NONE) { float d = smooth(.9f, 1.4f, ct) - smooth(1.9f, 2.9f, ct); pos = pos + V(0, -d * 1.2f, d * 7.5f); if (d > .05f) sprite(g, pos, I.r * 1.2f * s / I.scale, G_RING, V(1, .2f, .2f), .7f); }
+        else pos = pos + V(0, 0, -.4f * smooth(.9f, 1.0f, ct) * (1 - smooth(1.0f, 1.5f, ct)));
+        if (ct >= .9f && !b.fired) { b.fired = true; vec3 o0 = pos + V(0, 0, 1);
+            auto shot = [&](vec3 p, vec3 v, float d) { b.shots.push_back({ p, v, d, 0 }); };
+            auto fan = [&](float d) { for (int i = -3; i <= 3; i++) { float a = i * .2f; shot(o0, V(sinf(a) * 5.5f, -.5f + fabsf((float)i) * .25f, cosf(a) * 5.5f), d); } };
+            auto ring = [&](float d, float off) { for (int i = 0; i < 18; i++) { float a = i * 2 * PI / 18 + off; shot(o0, V(cosf(a) * 5, sinf(a) * 5, 2.5f), d); } };
+            switch (I.base) {
+            case FB_FAN: fan(0); fan(.25f); break;
+            case FB_SPIRAL: for (int k = 0; k < 30; k++) { float a = k * .5f; shot(o0, V(cosf(a) * 4.5f, sinf(a) * 4.5f, 3), k * .035f); } break;
+            case FB_RING: ring(0, 0); ring(.35f, PI / 18); break;
+            case FB_BURST: for (int v = 0; v < 3; v++) for (int k = 0; k < 4; k++) { vec3 tg = V((k - 1.5f) * .35f, .2f + (k & 1) * .3f, 0); shot(o0, norm(tg - o0) * 12, v * .14f); } break;
+            case FB_WALL: for (float x = -6.4f; x <= 6.41f; x += 1.6f) for (float y = -3.3f; y <= 4.31f; y += 1.52f) { if (fabsf(x) < 1.7f && fabsf(y - .5f) < 1.7f) continue; shot(V(x, y, o0.z - 2), V(0, 0, 4), fabsf(x) * .02f); } break;
+            case FB_BOSS: ring(0, 0); fan(.3f); ring(.6f, PI / 18); break;
+            default: break;
+            } }
+    } else {   // the death: a white flash, a shudder and a spin, then it bursts into sparks and chunks; back after a beat
+        const float T = 2.8f; float ct = fmodf(b.t, T); if (ct < b.lastCt) b.burst = false; b.lastCt = ct;
+        if (ct < .3f) { fl = 1; sc = s * (1 - smooth(.12f, .3f, ct) * .6f); float sp = ct * 30; face = V(sinf(sp), 0, cosf(sp)); pos = pos + V(sinf(tm * 70) * .15f, 0, 0); }
+        else if (ct < 2.0f) show = false;
+        else { sc = s * smooth(2.0f, 2.6f, ct); }
+        if (ct >= .3f && !b.burst) { b.burst = true;
+            for (int k = 0; k < 40; k++) { vec3 d = norm(V(rnd(-1, 1), rnd(-1, 1), rnd(-1, 1))); b.parts.push_back({ pos, d * rnd(3, 12), mix(I.shot, V(1, 1, .8f), rnd(0, .5f)), 0, 0, rnd(.25f, .7f), false }); b.parts.back().life = b.parts.back().max = rnd(.5f, 1.2f); }
+            for (int k = 0; k < 14; k++) { vec3 d = norm(V(rnd(-1, 1), rnd(-.2f, 1), rnd(-1, 1))); b.parts.push_back({ pos, d * rnd(3, 8), I.body, 0, 0, rnd(.25f, .55f) * s / 1.45f, true }); b.parts.back().life = b.parts.back().max = rnd(.9f, 1.5f); }
+            b.parts.push_back({ pos, V(0, 0, 0), V(1, .85f, .55f), .35f, .35f, 9, false }); }
+    }
+    if (show && sc > .01f) drawFoe(o, type, xfLook(pos, face, sc), tm, 0, fl, b.mode == 2 ? 1.0f : 0.0f);
+    for (size_t i = 0; i < b.shots.size();) { BestShot& q = b.shots[i]; q.age += dt; float live = q.age - q.delay;
+        if (live > 0) q.p = q.p + q.v * dt;
+        if (live > 2.4f || q.p.z > -.6f) { b.shots.erase(b.shots.begin() + i); continue; }
+        if (live > 0) { sphere(o, q.p, .3f, mix(I.shot, V(1, 1, 1), .25f), M_CAP1); sprite(g, q.p, .95f, G_SOFT, I.shot, .55f); }
+        i++; }
+    for (size_t i = 0; i < b.parts.size();) { BestPart& q = b.parts[i]; q.life -= dt; if (q.life <= 0) { b.parts.erase(b.parts.begin() + i); continue; }
+        q.p = q.p + q.v * dt; q.v = q.v * (1 - tmin(1.0f, 1.6f * dt)); q.v.y -= (q.chunk ? 14 : 4) * dt; float k = q.life / q.max;
+        if (q.chunk) box(o, xfRot(xfAt(q.p), norm(V(1, .7f, .3f)), q.life * 9 + i), V(0, 0, 0), V(q.size, q.size, q.size), q.col);
+        else sprite(g, q.p, q.size * (q.max > .34f && q.max < .36f ? 1 : k), G_SOFT, q.col, k);
+        i++; }
+}
+// the flat side: the island tabs, the list, the facts, the preview buttons. Immediate mode: draws and takes clicks in one pass
+static void bestiaryScreen(float cx, float cy, bool click, float dt) {
+    Bestiary& b = g_best; int L[16]; int n = bestList(b.page, L); b.sel = clampi(b.sel, 0, n - 1); int type = L[b.sel];
+    if (g_hit['A'] || g_hit[VK_LEFT]) { b.page = (b.page + BEST_PAGES - 1) % BEST_PAGES; b.sel = 0; bestReset(); A.play(S_UI, .25f); }
+    if (g_hit['D'] || g_hit[VK_RIGHT]) { b.page = (b.page + 1) % BEST_PAGES; b.sel = 0; bestReset(); A.play(S_UI, .25f); }
+    n = bestList(b.page, L);
+    if (g_hit['W'] || g_hit[VK_UP] || g_wheel > 0) { b.sel = (b.sel + n - 1) % n; bestReset(); A.play(S_UI, .2f); }
+    if (g_hit['S'] || g_hit[VK_DOWN] || g_wheel < 0) { b.sel = (b.sel + 1) % n; bestReset(); A.play(S_UI, .2f); }
+    for (int m = 0; m < 3; m++) if (g_hit['1' + m]) { b.mode = m; bestReset(); A.play(S_UI, .25f); }
+    if (g_hit[VK_SPACE] || g_hit[VK_TAB]) { b.mode = (b.mode + 1) % 3; bestReset(); A.play(S_UI, .25f); }
+    Ui u = { &F.ui, (int)UI_W, (int)UI_H }; float W = UI_W, H = UI_H; const float c = (float)g_pf.cap, lh = (float)g_pf.lh;
+    auto in = [&](float x, float y, float w, float h) { return cx >= x && cx < x + w && cy >= y && cy < y + h; };
+    bool clicked = false;   // only one thing takes a click
+    auto button = [&](float x, float y, float w, float h, const char* label, bool on, Col col) {
+        bool hv = in(x, y, w, h); u.rect(x, y, w, h, on ? C(col.r * .35f, col.g * .35f, col.b * .35f, .9f) : C(0, 0, 0, hv ? .6f : .45f));
+        u.rect(x, y + h - 3, w, 3, on ? col : hv ? fade(col, .8f) : fade(col, .35f));
+        u.textf(x + w * .5f, floorf(y + (h - c) * .5f), on ? WHITE : hv ? col : fade(SAND, .85f), 1, 1, "%s", label);
+        if (hv && click && !clicked) { clicked = true; return true; } return false; };
+    // the title and the island tabs
+    u.textf(24 + 2, 22 + 2, C(.35f, .05f, .15f, .9f), 1, 0, "BESTIARY"); u.textf(24, 22, CORAL, 1, 0, "BESTIARY");
+    Col pcol = bestPageCol(b.page); float hx = W * .5f, hy = 14, aw = 46;
+    float nw = (float)tmax(Ui::width(bestPageName(b.page), 2), 300);
+    if (button(hx - nw * .5f - aw - 10, hy, aw, 2 * c, "<", false, pcol)) { b.page = (b.page + BEST_PAGES - 1) % BEST_PAGES; b.sel = 0; bestReset(); A.play(S_UI, .25f); }
+    if (button(hx + nw * .5f + 10, hy, aw, 2 * c, ">", false, pcol)) { b.page = (b.page + 1) % BEST_PAGES; b.sel = 0; bestReset(); A.play(S_UI, .25f); }
+    u.textf(hx, hy, pcol, 2, 1, "%s", bestPageName(b.page));
+    for (int p = 0; p < BEST_PAGES; p++) { float dx = hx + (p - (BEST_PAGES - 1) * .5f) * 18; u.rect(dx - 4, hy + 2 * c + 10, 8, 8, p == b.page ? pcol : C(1, 1, 1, .25f)); }
+    n = bestList(b.page, L); b.sel = clampi(b.sel, 0, n - 1);
+    // the list
+    float lx = 24, ly = 120, lw = 340, rh = floorf(lh + 8);
+    u.rect(lx - 8, ly - 8, lw + 16, n * rh + 16, C(0, 0, 0, .4f));
+    for (int i = 0; i < n; i++) { float y = ly + i * rh; bool on = i == b.sel, hv = in(lx, y, lw, rh);
+        if (on) { u.rect(lx, y, lw, rh - 2, C(pcol.r * .3f, pcol.g * .3f, pcol.b * .3f, .9f)); u.rect(lx, y, 4, rh - 2, pcol); }
+        else if (hv) u.rect(lx, y, lw, rh - 2, C(1, 1, 1, .08f));
+        u.textf(lx + 14, floorf(y + (rh - 2 - c) * .5f), on ? WHITE : hv ? pcol : fade(SAND, .85f), 1, 0, "%s", ETI[L[i]].name);
+        if (hv && click && !clicked) { clicked = true; if (i != b.sel) { b.sel = i; bestReset(); A.play(S_UI, .2f); } } }
+    type = L[b.sel]; const ETInfo& I = ETI[type];
+    // the facts
+    float ix = W - 24 - 400, iy = 120, iw = 400;
+    u.pf = &g_pfNpc; const float nlh = (float)g_pfNpc.lh; u.pf = &g_pf;
+    auto wrap = [&](const char* t, std::vector<std::string>& lines) { std::string cur, word;
+        auto flush = [&]() { if (word.empty()) return; std::string tryS = cur.empty() ? word : cur + " " + word; if (Ui::width(tryS.c_str(), 1, &g_pfNpc) > iw - 24 && !cur.empty()) { lines.push_back(cur); cur = word; } else cur = tryS; word.clear(); };
+        for (const char* p = t; *p; p++) { if (*p == ' ') flush(); else word += *p; } flush(); if (!cur.empty()) lines.push_back(cur); };
+    std::vector<std::string> lines, how; wrap(bestBlurb(type), lines);
+    { char hb[96]; snprintf(hb, sizeof hb, "%s%s.", I.entry == EN_TOP ? "Drops in from the sky" : I.entry == EN_SEA ? "Rises up from below" : I.entry == EN_LEFT ? "Blows in from the side" : I.entry == EN_FAR ? "Comes from far ahead" : "Comes in any way", I.evade ? ", weaves about" : ""); wrap(hb, how); }
+    int nk = Ui::width(I.name, 2) <= iw - 10 ? 2 : 1;
+    float ph = nk * c + 16 + 3 * nlh + 12 + (lines.size() + how.size()) * nlh + 18;
+    u.rect(ix - 8, iy - 8, iw + 16, ph, C(0, 0, 0, .45f)); u.rect(ix - 8, iy - 8, iw + 16, 3, pcol);
+    u.textf(ix + 6, iy + 4, WHITE, nk, 0, "%s", I.name); float y = iy + 4 + nk * c + 14;
+    u.pf = &g_pfNpc;   // the facts in the smaller comms font
+    auto fact = [&](float x, const char* k, Col vc, const char* v) { u.text(x, y, k, fade(SAND, .75f)); u.text(x + Ui::width(k, 1, &g_pfNpc) + 10, y, v, vc); };
+    char sb[48]; snprintf(sb, sizeof sb, "%d", (int)I.hp); fact(ix + 6, "SHELL", WHITE, sb); snprintf(sb, sizeof sb, "%d", I.score); fact(ix + iw * .5f, "POINTS", GOLD, sb); y += nlh;
+    fact(ix + 6, "ATTACK", C(I.shot.x, I.shot.y, I.shot.z), bestAttack(I.base)); y += nlh;
+    if (I.nr > 1) snprintf(sb, sizeof sb, "%d to %d at a time", I.n0, I.n0 + I.nr - 1); else snprintf(sb, sizeof sb, "alone"); fact(ix + 6, "GROUP", WHITE, sb); y += nlh + 12;
+    for (size_t i = 0; i < lines.size(); i++) u.text(ix + 6, y + i * nlh, lines[i].c_str(), fade(WHITE, .92f)); y += lines.size() * nlh;
+    for (size_t i = 0; i < how.size(); i++) u.text(ix + 6, y + i * nlh, how[i].c_str(), fade(SAND, .7f));
+    u.pf = &g_pf;
+    // the preview buttons, under the creature
+    { float sx, sy; project(BEST_HOME + V(0, -3.4f, 0), sx, sy); const char* MN[3] = { "IDLE", "ATTACK", "DEATH" }; float bw = (float)Ui::width("2 ATTACK") + 30, bh = floorf(c + 18), gap = 10, x0 = floorf(sx - (3 * bw + 2 * gap) * .5f), by = floorf(sy + 40);
+      for (int m = 0; m < 3; m++) { char lab[32]; snprintf(lab, sizeof lab, "%d %s", m + 1, MN[m]); if (button(x0 + m * (bw + gap), by, bw, bh, lab, b.mode == m, pcol)) { b.mode = m; bestReset(); A.play(S_UI, .25f); } } }
+    // the death's points popping up
+    if (b.mode == 2) { float ct = fmodf(b.t, 2.8f); if (ct > .3f && ct < 1.5f) { float sx, sy; if (project(BEST_HOME + V(0, 1.5f + (ct - .3f) * 1.5f, 0), sx, sy)) u.textf(sx, sy, fade(GOLD, clampf((1.5f - ct) * 2, 0, 1)), 1, 1, "+%d", I.score); } }
+    u.textf(W - 24, 22, fade(SAND, .7f), 1, 2, "%d / %d", b.sel + 1, n);
+    u.pf = &g_pfNpc; u.textf(W * .5f, H - 10 - (float)g_pfNpc.lh, fade(SAND, .8f), 1, 1, "A D  islands      W S  creatures      1 2 3  idle / attack / death      ESC  back"); u.pf = &g_pf;
+    (void)dt;
+}
 // check the baked music: both loops decode, and the loop seam is smooth. Writes the 6 s around each seam
 // (end of the loop running into its start) to test_results\seam_*.wav so it can be listened to.
 static void musicPreview() {
@@ -760,6 +954,16 @@ static void runShots() {
                 char nm[64]; snprintf(nm, sizeof nm, "0j%d_jungle_%s", c, JUNGLE_LOOK_SLUG[c]); shot(nm);
                 LOG("jungle concept %d (%s): %zu mesh verts, %zu glow verts", c, JUNGLE_LOOK_NAME[c], F.dyn.size(), F.glow.size()); }
             G.look = 0; G.god = false; }
+        {   // the bestiary: a creature idling, attacking and dying, on a few pages
+            struct BS { int page, sel, mode; float at; const char* name; };
+            static const BS S[] = { { 1, 1, 0, 1.0f, "0b1_bestiary_idle" }, { 1, 1, 1, 1.6f, "0b2_bestiary_attack" }, { 1, 1, 2, .55f, "0b3_bestiary_death" },
+                                    { 6, 3, 1, 1.5f, "0b4_bestiary_ufo" }, { 2, 5, 1, 1.5f, "0b5_bestiary_wall" }, { 7, 0, 1, 1.4f, "0b6_bestiary_boss" } };
+            for (const BS& s : S) { g_state = ST_BEST; g_best.page = s.page; g_best.sel = s.sel; g_best.mode = s.mode; bestReset(); int L[16]; int n = bestList(s.page, L);
+                int f = (int)(s.at * 60); for (int k = 0; k < f; k++) { F.clear(); setupFrame(G.time); F.cam = V(0, 0, 0); bestiary3D(L[s.sel], 1 / 60.0f); }
+                F.clear(); setupFrame(G.time); F.cam = V(0, 0, 0); bestiaryScreen(-1, -1, false, 0); bestiary3D(L[s.sel], 1 / 60.0f); shot(s.name);
+                LOG("bestiary %s: page %s, %d creatures, %s, %zu shots, %zu bits", s.name, bestPageName(s.page), n, ETI[L[s.sel]].name, g_best.shots.size(), g_best.parts.size()); }
+            int total = 0; for (int p = 0; p < BEST_PAGES; p++) { int L[16]; total += bestList(p, L); } LOG("bestiary: %d pages, %d creatures", BEST_PAGES, total);
+            g_state = ST_TITLE; }
         {   // a platinum run with lots of jellies: the count speeds up, the trophy pops, and the box waits for all of it
             Game::autoGo = false; startGame(); G.testJump(0); G.pickTotal = 220; G.pickGot = 220; G.endLevel();
             int f = 0; for (; f < 60 * 30 && G.phase != PH_LOAD; f++) G.update(1 / 60.0f, demoInput(f / 60.0f));
@@ -913,12 +1117,19 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
         switch (g_state) {
         case ST_TITLE:
             { int hov = tileAt(cxI, cyI); A.musicK = .55f; G.update(dt, demoInput(g_clock)); G.draw(F); titleScreen(hov);
-            int pick = g_hit['1'] ? 0 : g_hit['2'] ? 1 : g_hit['3'] ? 2 : g_hit['4'] || g_hit[VK_TAB] ? 3 : (g_mbHit[0] && hov >= 0) ? hov : -1;
+            int pick = g_hit['1'] ? 0 : g_hit['2'] ? 1 : g_hit['3'] ? 2 : g_hit['4'] || g_hit[VK_TAB] ? 3 : g_hit['5'] || g_hit['B'] ? 4 : (g_mbHit[0] && hov >= 0) ? hov : -1;
             if (pick == 3) { toEditor(OR_TITLE); A.play(S_UI, .3f); }
+            else if (pick == 4) { toBestiary(); A.play(S_UI, .3f); }
             else if (pick >= 0) { startGame(); G.testJump(pick); A.play(S_UI, .3f); }
             else if (g_mbHit[0] || g_hit[VK_RETURN] || g_hit[VK_SPACE]) { toMap(); A.play(S_UI, .3f); } }
             if (g_hit[VK_ESCAPE] && g_state == ST_TITLE) g_quit = true;
             break;
+        case ST_BEST: {
+            A.musicK = .45f; F.cam = V(0, 0, 0);
+            bestiaryScreen(cxI, cyI, g_mbHit[0], dt);
+            int L[16]; bestList(g_best.page, L); bestiary3D(L[g_best.sel], dt);
+            if (g_hit[VK_ESCAPE]) { toTitle(); A.play(S_UI, .3f); }
+        } break;
         case ST_MAP: {
             A.musicK = .5f; F.cam = V(0, 0, 0);
             int hov = g_ow.moving() ? -1 : g_ow.pick(cxI, cyI);
