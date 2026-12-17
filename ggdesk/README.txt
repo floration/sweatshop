@@ -2,7 +2,7 @@ ggdesk
 ======
 A borderless, see-through layer that fills the whole primary screen (it goes under the taskbar too), always
 sits behind every other window, and lists everything on your desktop in one white column (goochie's MS Sans Serif,
-12px, no anti-aliasing, 1px 1px black shadow so it reads on any wallpaper). Your wallpaper shows through.
+16px, no anti-aliasing, 1px 1px black shadow so it reads on any wallpaper). Your wallpaper shows through.
 While ggdesk runs, the normal desktop icons are hidden; they come back when you quit it from its menu.
 (If ggdesk is killed from Task Manager the icons stay hidden: run it again and quit it properly.)
 Folders come first and end in "\". Shortcuts show without ".lnk"/".url". Hidden/system files are skipped.

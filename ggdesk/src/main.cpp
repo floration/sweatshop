@@ -28,7 +28,7 @@ struct Item { std::wstring name, path; bool dir; };
 
 static HWND g_wnd;
 static HFONT g_font;
-static const int FONT_PX = 12;      // goochie's MS Sans Serif, 12px, no anti-aliasing, 1px 1px black shadow
+static const int FONT_PX = 16;      // goochie's MS Sans Serif, 16px, no anti-aliasing, 1px 1px black shadow
 static std::vector<Item> g_items;
 static int g_scroll = 0, g_hover = -1;
 static std::wstring g_dirs[2];
