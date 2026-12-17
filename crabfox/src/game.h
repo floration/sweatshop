@@ -9,7 +9,9 @@
 static const float CAM_BACK = 5.4f, CAM_UP = 1.55f, CAM_FOLLOW_X = .6f, CAM_FOLLOW_Y = .72f;
 static const float PX = 8.5f, PY0 = -4.2f, PY1 = 5.2f, SEA_Y = -9.0f;
 static const float HIT_RX = .74f, HIT_RY = .38f;   // the crab's hitbox against bullets: an ellipse over most of the shell (not the legs or claws)
-static const int MAX_HP = 6, START_HP = 3;   // goochie: you start a run with 3 shells; heals can take you up to 6
+// goochie: 3 shells max for now; upgrades bought later raise it (so it's a variable, not a constant)
+static int MAX_HP = 3;
+#define START_HP MAX_HP
 static const float ROLL_T = .5f, ROLL_CD = .35f;   // ROLL_CD: the least gap between two rolls
 // goochie: rolls come out of a segmented charge bar (more uses later). Each roll spends a segment; they refill slowly, one at a time.
 static const int ROLL_SEGS = 3; static const float ROLL_REGEN = 7.0f;   // seconds per segment

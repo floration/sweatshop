@@ -233,7 +233,7 @@ Shoot one 3 times to pop it open: a gold coin spins up out of it and flies to yo
 New enemies get a rectangular bracket that snaps in round them. When a bracket starts spinning and
 blinking, that enemy is about to fire (red: it's winding up to dive at you).
 Chained kills build a multiplier up to x8. Wipe out a whole formation for a bonus.
-You have 6 shell, one per leg: every hit knocks a random leg off (it tumbles away, leaving a stump),
+You have 3 shell (upgrades will raise that later), two legs each: every hit knocks two random legs off (they tumble away, leaving stumps),
 and mended shell grows legs back. The crab has no wings at first; it grows its glassy beating wings
 from the second time round (level 3 on). F1 "crab wings" shows them early. It gets harder the longer you last. Best score is kept in crabfox.sav.
 

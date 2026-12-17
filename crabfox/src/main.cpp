@@ -1175,7 +1175,7 @@ static void runShots() {
         Game::autoGo = false; for (int k = 0; k < 60 * 9; k++) G.update(1 / 60.0f, demoInput(k / 60.0f)); F.clear(); setupFrame(G.time); G.draw(F); hud(320, 180); shot("00v_test_box"); Game::autoGo = true;
         LOG("  4 s on: phase %d, level %d", G.phase, G.level);
         startGame(); G.testJump(0); G.invuln = 0; for (int k = 0; k < 60; k++) G.update(1 / 60.0f, demoInput(k / 60.0f));
-        G.hp = 3; for (int k = 0; k < 14; k++) G.update(1 / 60.0f, demoInput(1 + k / 60.0f)); F.clear(); setupFrame(G.time); G.draw(F); hud(320, 180); shot("00w_legs_falling");
+        G.hp = 1; for (int k = 0; k < 14; k++) G.update(1 / 60.0f, demoInput(1 + k / 60.0f)); F.clear(); setupFrame(G.time); G.draw(F); hud(320, 180); shot("00w_legs_falling");
         LOG("legs: hp %d, mask %02x, %d falling", G.hp, G.legMask, (int)G.lostLegs.size());
         for (int k = 0; k < 120; k++) G.update(1 / 60.0f, demoInput(2 + k / 60.0f)); F.clear(); setupFrame(G.time); G.draw(F); hud(320, 180); shot("00x_legs_three_left");
         {   // each island's creatures lined up (goochie's lists)
