@@ -383,10 +383,17 @@ static void loadCard(Ui& u) {
     const Col Y1 = C(1, .86f, .22f, a), Y2 = C(1, .72f, .12f, a);   // goochie: yellow segments
     // goochie: wigglier: the segments ripple up and down in a travelling wave, and the newest lit one bounces harder
     float sw = (bw - 2 * P) / segs, bh0 = floorf(6 * s);
+    // goochie: the bar's two ends rounded off: the first segment's left and the last one's right are half circles
+    auto seg = [&](float sx, float sy, float w, float h, Col col, bool capL, bool capR) {
+        float r = floorf(h * .5f), l0 = capL ? r : 0, r0 = capR ? r : 0;
+        u.rect(sx + l0, sy, w - l0 - r0, h, col);
+        for (float px = 0; px < r; px += 1) { float d = r - px - .5f, in = floorf(r - sqrtf(tmax(0.0f, r * r - d * d)));
+            if (capL) u.rect(sx + px, sy + in, 1, h - 2 * in, col);
+            if (capR) u.rect(sx + w - 1 - px, sy + in, 1, h - 2 * in, col); } };
     for (int i = 0; i < segs; i++) { bool lit = i < on; float wv = sinf(g_clock * 7 - i * .7f), amp = (lit ? 3.5f : 1.5f) * s;
         if (lit && i == on - 1 && lk < 1) amp *= 1.8f;
         float dy = floorf(wv * amp), dh = lit ? floorf((.5f + .5f * sinf(g_clock * 9 - i * 1.1f)) * 2 * s) : 0;
-        u.rect(x + P + i * sw, yy + dy - dh * .5f, sw - 2, bh0 + dh, lit ? (i & 1 ? Y2 : Y1) : C(1, 1, 1, .08f * a)); }
+        seg(floorf(x + P + i * sw), floorf(yy + dy - dh * .5f), floorf(sw - 2), bh0 + dh, lit ? (i & 1 ? Y2 : Y1) : C(1, 1, 1, .08f * a), i == 0, i == segs - 1); }
 }
 // ---- comms portraits: 22x22 cells of 2 px, mouth flaps while the line types out
 static float g_portS = 2;   // one portrait cell in UI pixels
