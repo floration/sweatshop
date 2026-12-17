@@ -1110,7 +1110,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
     // ---- camera
     Player& me = P[0];
     V3 rp = lerp3(me.prevPos, me.pos, alpha);
-    V3 eye = rp + V3{0, 0, me.alive ? me.viewH + me.stepSmooth - me.landDip + fabsf(sinf(me.bob)) * 1.2f * me.bobAmt : -8.0f};
+    V3 eye = rp + V3{0, 0, me.alive ? me.viewH + me.stepSmooth - me.landDip : -8.0f};  // no run bob (goochie)
     V3 f = angForward(me.yaw, me.pitch), r = angRight(me.yaw), u = cross(r, f);
     V3 aimEye = eye;  // where the player's shots and beam come from
     if (gThird) {
