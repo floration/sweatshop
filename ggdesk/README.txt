@@ -8,8 +8,8 @@ While ggdesk runs, the normal desktop icons are hidden; they come back when you 
 
 Columns
   Each column has a title (underlined) and lists everything in one or more folders, merged together.
-  Every row starts with a square box (as tall as the text) holding the first 3 letters of the file's
-  extension in small monospace, centred (EXE, PNG, LNK...); folders and extensionless files get an empty box.
+  Every row starts with the first 3 letters of the file's extension in small monospace, centred in a
+  fixed-width slot (EXE, PNG, LNK...) so the names line up; folders and extensionless files leave it blank.
   Folders come first and end in "\". Shortcuts show without ".lnk"/".url". Hidden/system files are skipped.
   Each column has a set width; longer names are cut off with "...". The right edge isn't drawn, but hovering
   it shows a resize cursor: drag it to make the column wider or narrower (saved straight away).
@@ -44,6 +44,7 @@ you can add folders.
 Options (changes apply live; everything is saved in HKCU\Software\ggdesk)
   Font            the built-in MS Sans Serif or any installed font
   Size (px)       pick from the list or type a number
+  Extension (px)  size of the 3-letter extension labels; Auto fits them to the row
   Anti-aliasing   smooth (greyscale) text on/off
   Show taskbar icon   gives ggdesk a taskbar button (and an Alt+Tab entry)
   Start at boot   adds/removes a HKCU\...\Run entry pointing at the exe wherever it currently is

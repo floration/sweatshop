@@ -42,6 +42,7 @@ struct Column {
 // settings, kept in HKCU\Software\ggdesk. face "" = the built-in MS Sans Serif
 struct Settings {
   std::wstring face; int size = 16; bool aa = false, taskbar = false;
+  int extSize = 0;   // extension label size in px, 0 = auto (fits the row)
   COLORREF text = RGB(255, 255, 255), hi = RGB(0, 0, 0);   // text colour, hover highlight colour
 };
 static const int HI_ALPHA = 120;   // how solid the hover highlight is (0-255)
@@ -188,6 +189,8 @@ static void loadSettings() {
   g_set.size = (int)regDw(k, L"Size", 16);
   if (g_set.size < 6 || g_set.size > 200) g_set.size = 16;
   g_set.aa = regDw(k, L"Antialias", 0) != 0;
+  g_set.extSize = (int)regDw(k, L"ExtSize", 0);
+  if (g_set.extSize < 0 || g_set.extSize > 200) g_set.extSize = 0;
   g_set.taskbar = regDw(k, L"TaskbarIcon", 0) != 0;
   g_set.text = regDw(k, L"TextColor", RGB(255, 255, 255)) & 0xFFFFFF;
   g_set.hi = regDw(k, L"HighlightColor", RGB(0, 0, 0)) & 0xFFFFFF;
@@ -219,6 +222,7 @@ static void saveSettings() {
   regSetStr(k, L"Face", g_set.face);
   regSetDw(k, L"Size", (DWORD)g_set.size);
   regSetDw(k, L"Antialias", g_set.aa);
+  regSetDw(k, L"ExtSize", (DWORD)g_set.extSize);
   regSetDw(k, L"TaskbarIcon", g_set.taskbar);
   regSetDw(k, L"TextColor", g_set.text);
   regSetDw(k, L"HighlightColor", g_set.hi);
@@ -376,10 +380,9 @@ static void redraw() {
         if (isHov) hov = r;
         if (isSel) sel = r;
       }
-      // extension box on the left (empty for folders and files without one), then the name
-      int bs = g_boxSide, by = y + (lh - bs) / 2;
-      RECT box = {c.x, by, c.x + bs, by + bs};
-      FrameRect(dc, &box, white);
+      // extension (no frame) in a fixed-width slot on the left, so names line up, then the name
+      int bs = g_boxSide;
+      RECT box = {c.x, y, c.x + bs, y + lh};
       if (!c.items[i].ext.empty()) {
         HGDIOBJ of2 = SelectObject(dc, g_extFont);
         RECT in = {box.left + 1, box.top + 1, box.right - 1, box.bottom - 1};
@@ -456,19 +459,32 @@ static void applySettings() {
   TEXTMETRICW tm = {}; GetTextMetricsW(dc, &tm);
   SelectObject(dc, o); ReleaseDC(nullptr, dc);
   g_lineH = (tm.tmHeight > 0 ? tm.tmHeight : g_set.size) + 6;
-  // extension box: a square as tall as the text, with the biggest monospace size whose "WWW" fits inside it
-  g_boxSide = std::max(10, g_lineH - 6);
+  // extension slot: as wide as the text is tall. Auto size = the biggest monospace whose "WWW" fits in it;
+  // a set size is used as is and the slot widens to fit it.
+  int side = std::max(10, g_lineH - 6);
   if (g_extFont) DeleteObject(g_extFont);
   g_extFont = nullptr;
-  for (int px = g_boxSide; px >= 5; px--) {
-    HFONT f = CreateFontW(-px, 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET, OUT_TT_PRECIS, CLIP_DEFAULT_PRECIS,
-                          g_set.aa ? ANTIALIASED_QUALITY : NONANTIALIASED_QUALITY, FIXED_PITCH | FF_MODERN, L"Consolas");
+  auto mkExt = [](int px) {
+    return CreateFontW(-px, 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET, OUT_TT_PRECIS, CLIP_DEFAULT_PRECIS,
+                       g_set.aa ? ANTIALIASED_QUALITY : NONANTIALIASED_QUALITY, FIXED_PITCH | FF_MODERN, L"Consolas");
+  };
+  auto wwwWidth = [](HFONT f) {
     HDC d2 = GetDC(nullptr); HGDIOBJ o2 = SelectObject(d2, f);
     SIZE sz = {}; GetTextExtentPoint32W(d2, L"WWW", 3, &sz);
     SelectObject(d2, o2); ReleaseDC(nullptr, d2);
-    if (sz.cx <= g_boxSide - 4 || px == 5) { g_extFont = f; break; }
-    DeleteObject(f);
+    return (int)sz.cx;
+  };
+  if (g_set.extSize > 0) {
+    g_extFont = mkExt(g_set.extSize);
+    side = std::max(side, wwwWidth(g_extFont) + 4);
+  } else {
+    for (int px = side; px >= 5; px--) {
+      HFONT f = mkExt(px);
+      if (wwwWidth(f) <= side - 4 || px == 5) { g_extFont = f; break; }
+      DeleteObject(f);
+    }
   }
+  g_boxSide = side;
   clampAll();
   applyTaskbar();
   redraw();
@@ -765,8 +781,8 @@ static void openColumnSettings(int ci) {
 }
 
 // ---- options window ----
-enum { ID_FONT = 101, ID_SIZE, ID_AA, ID_TASKBAR, ID_BOOT, ID_OK, ID_TEXTCOL, ID_HICOL };
-static HWND g_cFont, g_cSize, g_cAA, g_cTaskbar, g_cBoot;
+enum { ID_FONT = 101, ID_SIZE, ID_AA, ID_TASKBAR, ID_BOOT, ID_OK, ID_TEXTCOL, ID_HICOL, ID_EXTSIZE };
+static HWND g_cFont, g_cSize, g_cAA, g_cTaskbar, g_cBoot, g_cExt;
 static const int OPT_W = 380, OPT_H = 370;
 static const RECT PREVIEW = {12, 214, OPT_W - 12, OPT_H - 48};
 static const RECT SWATCH_TEXT = {130, 155, 160, 175}, SWATCH_HI = {326, 155, 356, 175};
@@ -808,6 +824,10 @@ static void optsFill() {
   SendMessageW(g_cSize, CB_RESETCONTENT, 0, 0);
   for (int s : SIZES) SendMessageW(g_cSize, CB_ADDSTRING, 0, (LPARAM)std::to_wstring(s).c_str());
   SetWindowTextW(g_cSize, std::to_wstring(g_set.size).c_str());
+  SendMessageW(g_cExt, CB_RESETCONTENT, 0, 0);
+  SendMessageW(g_cExt, CB_ADDSTRING, 0, (LPARAM)L"Auto");
+  for (int s : SIZES) SendMessageW(g_cExt, CB_ADDSTRING, 0, (LPARAM)std::to_wstring(s).c_str());
+  SetWindowTextW(g_cExt, g_set.extSize > 0 ? std::to_wstring(g_set.extSize).c_str() : L"Auto");
   Button_SetCheck(g_cAA, g_set.aa ? BST_CHECKED : BST_UNCHECKED);
   Button_SetCheck(g_cTaskbar, g_set.taskbar ? BST_CHECKED : BST_UNCHECKED);
   Button_SetCheck(g_cBoot, autostartOn() ? BST_CHECKED : BST_UNCHECKED);
@@ -825,6 +845,8 @@ static LRESULT CALLBACK optsProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
     g_cFont = mkCtl(h, L"COMBOBOX", L"", CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP, 80, 12, OPT_W - 92, 320, ID_FONT);
     mkCtl(h, L"STATIC", L"Size (px):", 0, 12, 47, 66, 16, 0);
     g_cSize = mkCtl(h, L"COMBOBOX", L"", CBS_DROPDOWN | WS_VSCROLL | WS_TABSTOP, 80, 44, 80, 260, ID_SIZE);
+    mkCtl(h, L"STATIC", L"Extension (px):", 0, 186, 47, 90, 16, 0);
+    g_cExt = mkCtl(h, L"COMBOBOX", L"", CBS_DROPDOWN | WS_VSCROLL | WS_TABSTOP, 278, 44, 80, 260, ID_EXTSIZE);
     g_cAA = mkCtl(h, L"BUTTON", L"Anti-aliasing", BS_AUTOCHECKBOX | WS_TABSTOP, 12, 78, 300, 20, ID_AA);
     g_cTaskbar = mkCtl(h, L"BUTTON", L"Show taskbar icon", BS_AUTOCHECKBOX | WS_TABSTOP, 12, 102, 300, 20, ID_TASKBAR);
     g_cBoot = mkCtl(h, L"BUTTON", L"Start at boot", BS_AUTOCHECKBOX | WS_TABSTOP, 12, 126, 300, 20, ID_BOOT);
@@ -846,6 +868,15 @@ static LRESULT CALLBACK optsProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
         g_set.face = f;
       }
       optsChanged();
+    } else if (id == ID_EXTSIZE && (code == CBN_SELCHANGE || code == CBN_EDITCHANGE)) {
+      // "Auto" (or anything that isn't a number) = fit the row
+      wchar_t buf[16] = {0};
+      int i = (int)SendMessageW(g_cExt, CB_GETCURSEL, 0, 0);
+      if (code == CBN_SELCHANGE && i >= 0) SendMessageW(g_cExt, CB_GETLBTEXT, i, (LPARAM)buf);
+      else GetWindowTextW(g_cExt, buf, 16);
+      int v = _wtoi(buf);
+      if (v < 4 || v > 200) v = 0;
+      if (v != g_set.extSize) { g_set.extSize = v; optsChanged(); }
     } else if (id == ID_SIZE && (code == CBN_SELCHANGE || code == CBN_EDITCHANGE)) {
       wchar_t buf[16] = {0};
       int i = (int)SendMessageW(g_cSize, CB_GETCURSEL, 0, 0);
