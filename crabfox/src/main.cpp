@@ -426,7 +426,8 @@ static void loadCard(Ui& u) {
     // touching segments sit at the same height and it still reads as a line
     // goochie: the joins sit at a different height every moment (two waves whose lengths don't match the segments), and it's
     // chunky: drawn in ps-wide pixel columns that step up and down by whole ps
-    const float ps = tmax(2.0f, floorf(1.5f * s)), x0b = x + P, k1 = 6.2832f / tmax(1.0f, sw * 1.37f), k2 = 6.2832f / tmax(1.0f, sw * 2.9f), ampR = tmax(ps * 1.2f, 1.8f * s);
+    // goochie: double the resolution: the pixel blocks are half the size, the wave as big as before
+    const float ps0 = tmax(2.0f, floorf(1.5f * s)), ps = tmax(1.0f, floorf(ps0 * .5f)), x0b = x + P, k1 = 6.2832f / tmax(1.0f, sw * 1.37f), k2 = 6.2832f / tmax(1.0f, sw * 2.9f), ampR = tmax(ps0 * 1.2f, 1.8f * s);
     auto seg = [&](float sx, float sy, float w, float h, Col col, bool capL, bool capR) {
         float r = floorf(h * .5f);
         for (float px = 0; px < w; px += ps) {
