@@ -348,7 +348,14 @@ static void loadCard(Ui& u) {
     float medH = floorf(tmax(2 * c + 8 * s, 48 * s)), mX = floorf(30 * s), tX = floorf(64 * s);   // goochie: a bigger trophy
     float bw = tmin(W - 20, tmax(tmax(330 * s, Ui::width(b, 2) + 40 * s), Ui::width("PLATINUM", 2) + Ui::width("CLICK TO GO ON") + tX + 2 * P)), bh = 2 * c + lh * (G.resLevel == 0 ? 4 : 3) + medH + floorf(72 * s);
     float x = floorf((W - bw) * .5f), y = floorf(H * .5f - bh * .45f);
-    u.shadowBox(x, y, bw, bh, C(.01f, 0, .04f, .86f * a), a);   // the same yellow drop shadow as every box, no outline
+    // goochie: no drop shadow here; a thin white 90s zigzag runs round the box instead, slowly crawling
+    u.rect(x, y, bw, bh, C(.01f, 0, .04f, .86f * a));
+    {   const float zA = floorf(tmax(2.0f, 4 * s)), zP = 2 * zA, th = tmax(1.0f, floorf(1.5f * s)), g = 4 + zA;   // tooth height, tooth width, line, gap off the box
+        const float L = bw + 2 * g, Hh = bh + 2 * g, x0 = x - g, y0 = y - g, crawl = fmodf(g_clock * 10, 2 * zP);
+        const Col zc = C(1, 1, 1, .95f * a);
+        auto tri = [&](float d) { float q = fmodf(d + crawl, 2 * zP) / zP; return (q < 1 ? q : 2 - q) * zA; };   // 0..zA..0
+        for (float d = 0; d < L; d += 1) { float o = floorf(tri(d)); u.rect(x0 + d, y0 - o, 1, th, zc); u.rect(x0 + L - 1 - d, y0 + Hh - th + o, 1, th, zc); }
+        for (float d = 0; d < Hh; d += 1) { float o = floorf(tri(d + L)); u.rect(x0 + L - th + o, y0 + d, th, 1, zc); u.rect(x0 - o, y0 + Hh - 1 - d, th, 1, zc); } }
     float yy = y + floorf(12 * s);
     {   // the title, its letters hopping in turn: odd and even ones alternate
         float tw = (float)Ui::width(b, 2), lx = floorf(W * .5f - tw * .5f); char one[2] = { 0, 0 };
