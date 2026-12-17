@@ -6,7 +6,7 @@
 static const char* JUNGLE_LOOK_NAME[7] = { "", "PALM BEACH LAGOON", "VINE RIVER GORGE", "ABOVE THE CANOPY", "TEMPLE RUINS", "LAVA FLOW", "FIREFLY SWAMP" };
 static const char* JUNGLE_LOOK_SLUG[7] = { "", "lagoon", "river", "canopy", "temple", "lava", "swamp" };
 static const char* JUNGLE_LOOK_SUB[7] = { "",
-    "skim the surf past leaning palms and stilt huts",
+    "skim the sand past oasis pools, starfish and palms",
     "a green river under giant trees, vines and sun shafts",
     "over the treetops at dawn, giants in the mist",
     "stepped pyramids, broken columns, stone heads and torches",
@@ -99,12 +99,38 @@ static void drawJungleLook(FrameDesc& F, int look, float scroll, float time, vec
     std::vector<Vtx>& o = F.dyn; std::vector<Vtx>& g = F.glow; JLook L = { scroll, time, cam };
     const float SY = SEA_Y;
     switch (look) {
-    case 1: {   // PALM BEACH LAGOON: the sunset sea down the middle, sand and palms each side, jungle hills behind
-        sheet(o, SY, -1100, cam.z + 5, 1400, M_OCEAN);
-        auto hf = [&](float x, float m) { float ax = fabsf(x); return SY - 1.2f + smooth(20, 30, ax) * 2.6f + smooth(36, 75, ax) * (4 + 7 * cnNoise(m * .02f, ax * .03f + (x < 0 ? 7 : 0))); };
-        auto cf = [&](float x, float m, float y) { float ax = fabsf(x); (void)m; (void)y; return ax < 25 ? V(.82f, .74f, .54f) : ax < 38 ? V(.97f, .87f, .63f) : mix(V(.34f, .62f, .26f), V(.22f, .48f, .2f), smooth(45, 90, ax)); };
-        const float XL[] = { -170, -110, -80, -60, -46, -38, -32, -28, -25, -22, -19 }, XR[] = { 19, 22, 25, 28, 32, 38, 46, 60, 80, 110, 170 };
-        jGround(o, L, XL, 11, hf, cf); jGround(o, L, XR, 11, hf, cf);
+    case 1: {   // PALM BEACH LAGOON (goochie: sand, not sea): a rippled sand floor down the middle, oasis-style clear turquoise
+                // pools in it, starfish, shells, sand dollars and coconuts lying about; palms, stilt huts and jungle hills each side
+        auto pool = [&](float x, float m) { return smooth(.58f, .72f, cnNoise(x * .055f + 11, m * .028f)) * (1 - smooth(22, 30, fabsf(x))); };   // 0 sand .. 1 a pool
+        auto hf = [&](float x, float m) { float ax = fabsf(x); return SY - .3f + .18f * sinf(m * .9f + sinf(x * .15f) * 1.5f) - pool(x, m) * .9f
+            + smooth(26, 36, ax) * 1.6f + smooth(36, 75, ax) * (4 + 7 * cnNoise(m * .02f, ax * .03f + (x < 0 ? 7 : 0))); };
+        auto cf = [&](float x, float m, float y) { (void)y; float ax = fabsf(x), rip = .5f + .5f * sinf(m * .9f + sinf(x * .15f) * 1.5f), pk = pool(x, m);
+            vec3 sand = mix(V(.86f, .76f, .55f), V(.97f, .88f, .66f), rip * .7f + cnNoise(x * .2f, m * .2f) * .3f);
+            vec3 c = mix(sand, mix(V(.45f, .86f, .80f), V(.12f, .62f, .70f), smooth(.4f, 1, pk)), smooth(.05f, .35f, pk));   // pale shallows into clear turquoise
+            return ax < 36 ? c : mix(V(.34f, .62f, .26f), V(.22f, .48f, .2f), smooth(45, 90, ax)); };
+        const float XS[] = { -170, -110, -80, -60, -46, -38, -32, -28, -24, -21, -18, -15, -12, -9, -6, -3, 0, 3, 6, 9, 12, 15, 18, 21, 24, 28, 32, 38, 46, 60, 80, 110, 170 };
+        jGround(o, L, XS, 33, hf, cf);
+        jEach(L, 3, [&](int k, float z) { for (int j = 0; j < 3; j++) {   // beach things lying on the sand
+            float x = (jr(k, j, 20) - .5f) * 50, m = z - scroll, kind = jr(k, j, 21); if (jr(k, j, 22) < .45f) continue;
+            float pk = pool(x, m); vec3 p = V(x, hf(x, m) + .02f, z + (jr(k, j, 23) - .5f) * 2.5f); float rot = jr(k, j, 24) * 6.28f;
+            if (pk > .3f) { if (kind < .3f) sprite(g, p + V(0, .15f, 0), .6f, G_SOFT, V(.9f, 1, 1), .35f + .25f * sinf(time * 4 + k + j)); continue; }   // glints on the pools
+            if (kind < .34f) {   // a starfish: five tapering arms, a puffy middle
+                vec3 sc = kind < .12f ? V(1, .45f, .25f) : kind < .24f ? V(.95f, .30f, .40f) : V(1, .70f, .25f); float r = 1.3f + jr(k, j, 25) * .8f;
+                ellip(o, xfAt(p + V(0, .1f, 0)), V(0, 0, 0), V(r * .32f, .12f, r * .32f), 7, 3, sc, sc * .7f);
+                for (int a = 0; a < 5; a++) { float aa = rot + a * 2 * PI / 5; limb(o, JI, p + V(0, .1f, 0), p + V(cosf(aa) * r, .04f, sinf(aa) * r), .17f * r, .05f, sc); }
+            } else if (kind < .52f) {   // a scallop shell: a fan of ribs
+                vec3 shc = jr(k, j, 26) < .5f ? V(1, .86f, .78f) : V(.98f, .72f, .62f);
+                for (int r2 = -3; r2 <= 3; r2++) { float aa = rot + r2 * .22f; limb(o, JI, p, p + V(cosf(aa) * 1.4f, .2f - fabsf((float)r2) * .04f, sinf(aa) * 1.4f), .1f, .18f, shc * (r2 & 1 ? 1.0f : .88f)); }
+            } else if (kind < .64f) {   // a sand dollar
+                ellip(o, xfAt(p + V(0, .04f, 0)), V(0, 0, 0), V(.6f, .05f, .6f), 10, 2, V(.93f, .9f, .82f), V(.8f, .76f, .66f));
+                for (int a = 0; a < 5; a++) { float aa = rot + a * 2 * PI / 5; box(o, JI, p + V(cosf(aa) * .28f, .09f, sinf(aa) * .28f), V(.05f, .01f, .05f), V(.7f, .64f, .52f)); }
+            } else if (kind < .76f) {   // a fallen coconut, maybe split open
+                sphere(o, p + V(0, .45f, 0), .5f, V(.38f, .25f, .13f), M_LIT); if (jr(k, j, 27) < .4f) sphere(o, p + V(.55f, .3f, .2f), .38f, V(.97f, .95f, .9f), M_LIT);
+            } else if (kind < .88f) {   // pebbles
+                for (int q = 0; q < 3; q++) ellip(o, xfAt(p + V(cosf(rot + q * 2) * .6f, .12f, sinf(rot + q * 2) * .6f)), V(0, 0, 0), V(.32f, .16f, .26f), 6, 3, V(.62f, .6f, .56f), V(.45f, .43f, .4f));
+            } else {   // a spiral sea shell
+                for (int q = 0; q < 4; q++) ellip(o, xfAt(p + V(cosf(rot) * q * .2f, .18f + q * .07f, sinf(rot) * q * .2f)), V(0, 0, 0), V(.34f - q * .07f, .2f - q * .03f, .34f - q * .07f), 7, 3, V(1, .8f, .62f) * (q & 1 ? .9f : 1.0f), V(.85f, .6f, .45f));
+            } } });
         jEach(L, 12, [&](int k, float z) { for (int sd = -1; sd <= 1; sd += 2) { if (jr(k, sd, 1) < .25f) continue; float x = sd * (27 + jr(k, sd, 2) * 9); x += 0;
             jPalm(o, V(x, hf(x, z - scroll) - .3f, z + jr(k, sd, 3) * 5), 14 + jr(k, sd, 4) * 6, .3f + jr(k, sd, 5) * .2f, (sd > 0 ? PI : 0) + (jr(k, sd, 6) - .5f) * .8f, time, (u32)(k * 7 + sd + 50)); } });
         jEach(L, 20, [&](int k, float z) { for (int sd = -1; sd <= 1; sd += 2) { float x = sd * (55 + jr(k, sd, 7) * 40); jTree(o, V(x, hf(x, z - scroll) - .5f, z), 22 + jr(k, sd, 8) * 10, 1.2f, V(0, 0, 0), (u32)(k * 3 + sd + 9), V(.20f, .46f, .20f)); } });
