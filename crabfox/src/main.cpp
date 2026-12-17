@@ -558,7 +558,7 @@ static void titleScreen(int hover) {
     Ui u = { &F.ui, (int)UI_W, (int)UI_H }; float W = UI_W, H = UI_H; float y = floorf(H * .15f); const float c = (float)g_pf.cap, lh = (float)g_pf.lh;
     u.rect(0, 0, W, H, C(0, 0, 0, .18f));
     // everything sized off the font so it fits at any text size: the title as big as fits in the width and a fifth of the height
-    const char* TITLE = "MADCRAB64";   // goochie
+    const char* TITLE = "CRABMOG64";   // goochie
     int tk = tmax(1, tmin(5, tmin((int)(W * .85f / tmax(1, Ui::width(TITLE))), (int)(H * .2f / c))));
     u.textf(W * .5f + 2, y + 2, C(.35f, .05f, .15f, .9f), tk, 1, "%s", TITLE); u.textf(W * .5f, y, CORAL, tk, 1, "%s", TITLE);
     float sy = y + tk * c + 12; u.textf(W * .5f, sy, C(1, .86f, .22f), 1, 1, "I ain't give a flyin' crab");   // goochie: in yellow
