@@ -1,10 +1,10 @@
 ggdesk
 ======
 A borderless, see-through layer that fills the whole primary screen (it goes under the taskbar too), always
-sits behind every other window, and lists everything on your desktop in one white column (goochie's MS Sans Serif,
-16px, no anti-aliasing, 1px 1px black shadow so it reads on any wallpaper). Your wallpaper shows through.
-While ggdesk runs, the normal desktop icons are hidden; they come back when you quit it from its menu.
-(If ggdesk is killed from Task Manager the icons stay hidden: run it again and quit it properly.)
+sits behind every other window, and lists everything on your desktop in one white column with a 1px 1px black
+shadow so it reads on any wallpaper. Default text: goochie's MS Sans Serif, 16px, no anti-aliasing.
+While ggdesk runs, the normal desktop icons are hidden; they come back when you close it.
+(If ggdesk is killed from Task Manager the icons stay hidden: run it again and close it properly.)
 Folders come first and end in "\". Shortcuts show without ".lnk"/".url". Hidden/system files are skipped.
 It merges your own Desktop and the Public Desktop, and updates by itself when files are added or removed.
 
@@ -13,14 +13,21 @@ Run ggdesk_prebuilt.exe. Only one copy runs at a time.
 Controls
   Mouse wheel     scroll the list if it's longer than the screen
   Double-click    open the item
-  Right-click     menu: Refresh, Open Desktop folder, Start with Windows (toggle), Quit ggdesk
+  Cog             (top right, next to the X) opens Options
   White X         (top right corner) closes ggdesk
+  Right-click     menu: Refresh, Open Desktop folder, Options..., Quit ggdesk
   Win+D           taken over while ggdesk runs: minimizes every app window so you land on ggdesk instead of
                   Explorer's desktop; press again to bring them back
 
-It has no taskbar button and doesn't show in Alt+Tab. Quit it with the X or the right-click menu.
+Options (changes apply live and are saved in HKCU\Software\ggdesk)
+  Font            the built-in MS Sans Serif or any installed font
+  Size (px)       pick from the list or type a number
+  Anti-aliasing   smooth (greyscale) text on/off
+  Show taskbar icon   gives ggdesk a taskbar button (and an Alt+Tab entry)
+  Start at boot   adds/removes a HKCU\...\Run entry pointing at the exe wherever it currently is
+  Preview         shows the font as it will look
+
 Windows running as administrator can't be minimized by Win+D unless ggdesk is also run as administrator.
-"Start with Windows" adds/removes a HKCU\...\Run entry pointing at the exe wherever it currently is.
 
 Build
   build.bat  - uses Visual Studio / Build Tools (found via vswhere), falls back to g++.
