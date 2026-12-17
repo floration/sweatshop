@@ -3,6 +3,8 @@
 // textures, then the baked lightmaps). Also builds the practice bot's walking graph over the map.
 #pragma once
 
+static int gMapMatcapLayer = -1;   // texture-array layer of the world matcap, -1 if none
+static bool gWorldMatcap = true;   // F1 debug menu: matcap shading on the map
 static bool mapLoad(bool gpu = true) {
   const uint8_t* d; size_t n;
   if (!loadResource(103, d, n) || n < 40 || memcmp(d, "DBSP", 4)) return false;
@@ -60,6 +62,16 @@ static bool mapLoad(bool gpu = true) {
   // textures: one tall JPEG, cut into layers, each with its own box-filtered mip chain
   uint32_t w, h; std::vector<uint8_t> px;
   if (!loadResource(104, d, n) || !decodeImage(d, n, w, h, px) || w != 256 || h != 256 * nLayers) return false;
+  // the world matcap rides along as one extra layer at the end (resampled to 256x256)
+  {
+    const uint8_t* md; size_t mn; uint32_t mw, mh; std::vector<uint8_t> mpx;
+    if (loadResource(107, md, mn) && decodeImage(md, mn, mw, mh, mpx)) {
+      std::vector<uint8_t> m = resampleRGBA(mpx, mw, mh, 256, 256);
+      px.insert(px.end(), m.begin(), m.end());
+      gMapMatcapLayer = (int)nLayers;
+      nLayers++;
+    }
+  }
   std::vector<std::vector<uint8_t>> levels;
   levels.push_back(px);
   uint32_t lw = w;

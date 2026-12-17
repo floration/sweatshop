@@ -22,6 +22,22 @@ void main() {
     vec3 a = texture(tex, vec3(st * 2.0 + t * 0.01, vC.z)).rgb;
     vec3 b = texture(tex, vec3(st * 3.0 + t * 0.02, vC.z + 1.0)).rgb;
     col = a + b;
+  } else if (pc.lcol.w > 0.5 && mode < 1.5 || mode > 3.5 && pc.lcol.w > 0.5) {
+    // world matcap (hughsk/matcap's matcap.frag): reflect the eye ray off the normal in view space, the texel is the
+    // colour. Lit and vertex-lit surfaces and light fixtures; sky and fullbright effects keep their own look.
+    vec3 n = (mode > 0.5 && mode < 1.5) ? vec3(0.0, 0.0, 1.0) : normalize(vN);
+    vec3 Rt = normalize(vec3(pc.vp[0][0], pc.vp[1][0], pc.vp[2][0]));
+    vec3 Up = -normalize(vec3(pc.vp[0][1], pc.vp[1][1], pc.vp[2][1]));
+    vec3 Fw = normalize(vec3(pc.vp[0][3], pc.vp[1][3], pc.vp[2][3]));
+    vec3 V = normalize(vP - pc.cam.xyz);
+    vec3 eye = vec3(dot(V, Rt), dot(V, Up), -dot(V, Fw));
+    vec3 nv = normalize(vec3(dot(n, Rt), dot(n, Up), -dot(n, Fw)));
+    vec3 r = reflect(eye, nv);
+    float m = 2.8284271247461903 * sqrt(r.z + 1.0);
+    vec2 muv = r.xy / max(m, 1e-4) + 0.5;
+    muv.y = 1.0 - muv.y;
+    o = vec4(texture(tex, vec3(muv, pc.lcol.w - 1.0)).rgb, 1.0);
+    return;
   } else {
     vec2 uv = vUV;
     if (mode > 1.5 && mode < 2.5) uv += 0.03 * sin(uv.yx * 6.2832 + t * 1.3);
