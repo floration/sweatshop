@@ -241,8 +241,8 @@ static void drawJungleLook(FrameDesc& F, int look, float scroll, float time, vec
             for (int v = 0; v < 3; v++) jVine(o, b + V(sd * -1.0f + (v - 1) * 2.5f, 14, (v - 1) * 1.5f), 6 + v * 2, time, (u32)(k + v), V(.30f, .36f, .28f)); } });
         jEach(L, 9, [&](int k, float z) { for (int sd = -1; sd <= 1; sd += 2) { if (jr(k, sd, 7) < .3f) continue; float x = sd * (12 + jr(k, sd, 8) * 16), h = 1.5f + jr(k, sd, 9) * 5, r = 1.2f + jr(k, sd, 10) * 2;   // glowing mushrooms
             vec3 b = V(x, SY, z), cc = jr(k, sd, 11) < .5f ? V(.3f, 1, .9f) : V(1, .4f, .95f);
-            limb(o, JI, b, b + V(0, h, 0), r * .22f, r * .22f, V(.75f, .75f, .7f)); ellip(o, xfAt(b + V(0, h, 0)), V(0, 0, 0), V(r, r * .6f, r), 10, 6, cc, cc * .5f, M_EMIT, true);
-            sprite(g, b + V(0, h + r * .2f, 0), r * 2.6f, G_SOFT, cc, .4f); if (z > -80 && z < 10) jLight(F, b + V(0, h, 0), 14, cc * 1.2f); } });
+            limb(o, JI, b, b + V(0, h, 0), r * .22f, r * .22f, V(.75f, .75f, .7f)); ellip(o, xfAt(b + V(0, h, 0)), V(0, 0, 0), V(r, r * .6f, r), 10, 6, cc * .78f, cc * .4f, M_EMIT, true);   // goochie: toned down, they glowed too hard
+            sprite(g, b + V(0, h + r * .2f, 0), r * 1.9f, G_SOFT, cc, .16f); if (z > -80 && z < 10) jLight(F, b + V(0, h, 0), 11, cc * .55f); } });
         for (int i = 0; i < 380; i++) { float x = (jr(i, 0, 12) - .5f) * 80, z = -3 - jr(i, 1, 12) * 180, y = SY + 1 + jr(i, 2, 12) * 14;   // fireflies
             float bl = .5f + .5f * sinf(time * (1.5f + jr(i, 3, 12) * 2) + i * 1.7f); if (bl < .3f) continue;
             sprite(g, V(x + sinf(time * .7f + i) * 1.2f, y + sinf(time * 1.1f + i * .3f) * .8f, z), .18f + .1f * bl, G_SOFT, V(.85f, 1, .35f), bl); sprite(g, V(x + sinf(time * .7f + i) * 1.2f, y + sinf(time * 1.1f + i * .3f) * .8f, z), .7f, G_SOFT, V(.6f, 1, .3f), .12f * bl); }
