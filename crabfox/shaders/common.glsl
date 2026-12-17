@@ -128,6 +128,9 @@ vec3 cloudSky(vec3 d) {
         vec3 cl = mix(vec3(0.82, 0.83, 0.93), vec3(1.0, 1.0, 1.0), smoothstep(0.5, 0.85, n));
         c = mix(c, cl, m * (L == 0 ? 0.85 : 0.6));
     }
+    // goochie: storm (camF.w): heavy grey rain clouds, darker underneath
+    float st = v.camF.w;
+    if (st > 0.001) c = mix(c, c * mix(vec3(0.42, 0.45, 0.50), vec3(0.62, 0.65, 0.70), smoothstep(-0.1, 0.5, d.y)), st);
     return c;
 }
 vec3 skyCol(vec3 d) {

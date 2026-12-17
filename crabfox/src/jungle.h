@@ -8,19 +8,19 @@ static const char* JUNGLE_LOOK_SLUG[7] = { "", "lagoon", "river", "canopy", "tem
 static const char* JUNGLE_LOOK_SUB[7] = { "",
     "skim the sand past oasis pools, starfish and palms",
     "a green river under giant trees, vines and sun shafts",
-    "over the treetops at dawn, giants in the mist",
-    "stepped pyramids, broken columns, stone heads and torches",
+    "over the treetops at sunset, giants in the mist",
+    "stepped pyramids, stone heads and torches in the pouring rain",
     "down the volcano on a river of lava, smoke and embers",
     "night in the mangroves: glowing mushrooms and fireflies" };
 
 // the fog and sky for a look
 static void jungleLookSky(FrameDesc& F, int look) {
-    F.uw = 0; F.dark = 0; F.vd = 0; F.cloudy = 0; F.cloudTint = 0;
+    F.uw = 0; F.dark = 0; F.vd = 0; F.cloudy = 0; F.cloudTint = 0; F.storm = 0;
     switch (look) {
     case 1: F.fogCol = V(1.0f, .66f, .48f); F.skyTop = V(.22f, .30f, .62f); F.fogD = 340; F.amb = .46f; break;
     case 2: F.fogCol = V(.42f, .62f, .40f); F.skyTop = V(.50f, .74f, .55f); F.fogD = 170; F.amb = .44f; F.cloudy = .35f; break;
-    case 3: F.fogCol = V(.86f, .90f, .88f); F.skyTop = V(.55f, .72f, .95f); F.fogD = 300; F.amb = .48f; F.cloudy = .75f; break;
-    case 4: F.fogCol = V(1.0f, .72f, .42f); F.skyTop = V(.32f, .30f, .58f); F.fogD = 270; F.amb = .42f; break;
+    case 3: F.fogCol = V(1.0f, .72f, .42f); F.skyTop = V(.32f, .30f, .58f); F.fogD = 300; F.amb = .44f; break;   // goochie: the temple's old sunset, over the treetops
+    case 4: F.fogCol = V(.46f, .50f, .53f); F.skyTop = V(.28f, .31f, .36f); F.fogD = 190; F.amb = .34f; F.cloudy = .9f; F.storm = 1; break;   // goochie: grey, cloudy and raining
     case 5: F.fogCol = V(.46f, .15f, .09f); F.skyTop = V(.12f, .04f, .07f); F.fogD = 210; F.amb = .30f; break;
     case 6: F.fogCol = V(.08f, .20f, .28f); F.skyTop = V(.02f, .03f, .10f); F.fogD = 160; F.amb = .24f; F.vd = .72f; F.cloudTint = 1; break;
     default: break;
@@ -163,7 +163,7 @@ static void drawJungleLook(FrameDesc& F, int look, float scroll, float time, vec
         jEach(L, 38, [&](int k, float z) { float sd = (k & 1) ? 1.0f : -1.0f, x = sd * (16 + jr(k, 0, 7) * 45); vec3 b = V(x, SY - 8, z);   // an emergent giant: bare trunk, an umbrella crown high above
             limb(o, JI, b, b + V(0, 22, 0), 1.1f, 1.1f, V(.6f, .56f, .5f)); for (int i = 0; i < 4; i++) { float a = i * 1.57f + k; limb(o, JI, b + V(0, 19, 0), b + V(cosf(a) * 6, 24, sinf(a) * 5), .35f, .35f, V(.55f, .5f, .45f)); }
             ellip(o, xfAt(b + V(0, 25, 0)), V(0, 0, 0), V(10, 2.6f, 8), 10, 5, V(.24f, .5f, .22f), V(.14f, .32f, .14f)); });
-        jEach(L, 16, [&](int k, float z) { for (int j = 0; j < 3; j++) { float x = (jr(k, j, 8) - .5f) * 140; sprite(g, V(x, SY - 1 + jr(k, j, 9) * 2, z), 9 + jr(k, j, 10) * 8, G_SOFT, V(1, 1, 1), .14f); } });   // mist lying on the leaves
+        jEach(L, 16, [&](int k, float z) { for (int j = 0; j < 3; j++) { float x = (jr(k, j, 8) - .5f) * 140; sprite(g, V(x, SY - 1 + jr(k, j, 9) * 2, z), 9 + jr(k, j, 10) * 8, G_SOFT, V(1, .78f, .6f), .14f); } });   // mist lying on the leaves, warm in the sunset
         for (int i = 0; i < 5; i++) { float x = -160 + i * 80 + (i & 1) * 20; spike(o, JI, V(x, SY - 12, -400), V(x + 8, SY + 50 + (i % 3) * 18, -405), 55, 10, V(.30f, .42f, .42f), M_LIT, false); }   // blue mountains far away
         break; }
     case 4: {   // TEMPLE RUINS: a stone causeway through the grass, stepped pyramids, columns, stone heads, torches
@@ -191,6 +191,17 @@ static void drawJungleLook(FrameDesc& F, int look, float scroll, float time, vec
             float fl = .85f + .15f * sinf(time * 13 + k + sd); sprite(g, b + V(0, 5, 0), 1.3f * fl, G_SOFT, V(1, .5f, .12f), .85f); sprite(g, b + V(0, 4.8f, 0), .6f, G_SOFT, V(1, .95f, .6f), .9f);
             if (z > -90 && z < 10) jLight(F, b + V(0, 5, 0), 16, V(1, .55f, .2f) * 1.4f); } });
         jEach(L, 18, [&](int k, float z) { for (int sd = -1; sd <= 1; sd += 2) { float x = sd * (75 + jr(k, sd, 9) * 40); jTree(o, V(x, hf(x, z - scroll), z), 24 + jr(k, sd, 10) * 10, 1.3f, V(0, 0, 0), (u32)(k + sd), V(.20f, .42f, .18f)); } });
+        // goochie: rain. Slanted streaks falling all round you (they live in camera space, so they never run out), splashes
+        // ringing out on the causeway, and now and then a flicker of lightning far off in the clouds
+        for (int i = 0; i < 520; i++) { float fx = jr(i, 0, 40), fz = jr(i, 1, 40), sp = 34 + jr(i, 2, 40) * 16;
+            float y = SY + 30 - fmodf(time * sp + jr(i, 3, 40) * 30, 30.0f);
+            vec3 p = V(cam.x + (fx - .5f) * 70, y, cam.z - 9 - fz * 110);
+            float near_ = smooth(9, 22, cam.z - p.z);   // the closest drops fade so they don't slash across the screen
+            beam(g, p, p + V(-.3f, -2.0f, .4f), .06f, V(.78f, .85f, .95f), .65f * (.25f + .75f * near_), cam); }
+        for (int i = 0; i < 40; i++) { float f = fmodf(time * 2.2f + jr(i, 0, 41), 1.0f); vec3 p = V((jr(i, 1, 41) - .5f) * 22, SY + .06f, -4 - jr(i, 2, 41) * 60);
+            sprite(g, p, .3f + f * 1.1f, G_RING, V(.8f, .88f, 1), .5f * (1 - f)); }
+        { float ph = fmodf(time, 7.3f); if (ph < .35f) { float a = (ph < .08f || (ph > .16f && ph < .24f)) ? 1.0f : .3f;
+            sprite(g, V(-40, SY + 70, -360), 140, G_SOFT, V(.75f, .8f, 1), .35f * a); } }
         break; }
     case 5: {   // LAVA FLOW: a river of lava down black rock, smoking vents, charred trees, the volcano erupting ahead
         auto lf = [&](float x, float m) { (void)x; (void)m; return SY - .25f; };
