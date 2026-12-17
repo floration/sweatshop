@@ -239,7 +239,11 @@ BUILD
   Impact, slanted, through the same smoothing. Each glyph's drop shadow is baked the same way: the 4x glyph is
   extruded down-right into one solid shape and averaged down, so the shadow's slanted sides are smooth too (it
   used to be the glyph stamped at every whole-pixel step, which gave them stair steps). The game is DPI-aware,
-  so Windows display scaling never stretches the frame. -shot also saves shots\duel_textzoom.png, a 4x zoom of HUD text. Each text size is rasterised by GDI at its real pixel size the first time it's used
+  so Windows display scaling never stretches the frame. The glyph atlas is 4096x4096 so every size a 4K UI
+  uses fits at once: at 2048x1024 a high-res screen filled it, and a new size (the item pickup message) wiped
+  and rebuilt it every frame, garbling text and dropping to ~10 fps. If it ever does fill, it starts over once
+  and drops that frame's already-queued text instead of drawing it garbled. -shot writes shots\duel_font.txt
+  (sizes, rows used, resets) with a pickup message on screen. -shot also saves shots\duel_textzoom.png, a 4x zoom of HUD text. Each text size is rasterised by GDI at its real pixel size the first time it's used
   (no scaling) and drawn one texel per pixel. Text is always white, with a solid black shadow extruded straight down
   and to the right from every letter, the same everywhere on screen (2 pixels x the UI scale by default, stamped
   at every pixel so it's one continuous shape). All shadows of a UI layer go down before all its

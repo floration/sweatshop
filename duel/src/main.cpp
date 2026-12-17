@@ -912,10 +912,20 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
         char p[MAX_PATH]; snprintf(p, sizeof p, "%s_third.png", gShot);
         savePng(p, shotPx, gGrabW, gGrabH);
         gThird = false; shotStage = 3; shotT0 = t;
-      } else if (shotStage == 3 && t - shotT0 > 0.5) { gGrabOut = &shotPx; shotStage = 4; }
+      } else if (shotStage == 3 && t - shotT0 > 0.5) {
+        snprintf(gPick, sizeof gPick, "mega health"); gPickT = 2.0f;  // a pickup message on screen (it once broke the font)
+        gGrabOut = &shotPx; shotStage = 4;
+      }
       else if (shotStage == 4 && !gGrabOut) {
         char p[MAX_PATH]; snprintf(p, sizeof p, "%s_first.png", gShot);
         savePng(p, shotPx, gGrabW, gGrabH);
+        {  // the font atlas: how full, and whether it ever had to start over (that made text garble and stall)
+          snprintf(p, sizeof p, "%s_font.txt", gShot);
+          if (FILE* f = fopen(p, "w")) {
+            fprintf(f, "sizes %d, atlas rows used %d of %u, resets %d\n", (int)g_sizes.size(), g_shY + g_shH, FONT_H, g_atlasResets);
+            fclose(f);
+          }
+        }
         {  // the bot in the middle of the view, 4x, to judge the player model and its animation
           uint32_t cw = 160, ch = 180, ox = gGrabW / 2 - cw / 2, oy = gGrabH / 2 - 60 - ch / 2 + 30;
           std::vector<uint8_t> zp((size_t)cw * 4 * ch * 4 * 4);

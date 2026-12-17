@@ -7,7 +7,9 @@
 // from a built-in 5x7 font at a whole-number scale.
 #pragma once
 
-static const uint32_t FONT_W = 2048, FONT_H = 1024;
+// the glyph atlas: big enough that every text size a 4K screen uses fits at once (at 1024 rows a high-res UI
+// filled it, and the reset-every-frame that followed garbled text and dropped the game to 10 fps)
+static const uint32_t FONT_W = 4096, FONT_H = 4096;
 static std::vector<uint8_t> g_fontPix;
 static bool gFontDirty = false;
 
@@ -45,15 +47,18 @@ static const int FDIB = 256;
 // atlas shelf packing
 static int g_shX = 1, g_shY = 1, g_shH = 0;
 
+static bool g_atlasFull = false;  // a glyph didn't fit (fontSize then starts the atlas over)
 static bool atlasAlloc(int w, int h, int& x, int& y) {
   if (g_shX + w + 1 > (int)FONT_W) { g_shX = 1; g_shY += g_shH + 1; g_shH = 0; }
-  if (g_shY + h + 1 > (int)FONT_H) return false;
+  if (g_shY + h + 1 > (int)FONT_H) { g_atlasFull = true; return false; }
   x = g_shX; y = g_shY;
   g_shX += w + 1;
   if (h > g_shH) g_shH = h;
   return true;
 }
+static int g_atlasResets = 0;
 static void atlasReset() {
+  g_atlasResets++;
   for (auto* s : g_sizes) delete s;
   g_sizes.clear();
   std::fill(g_fontPix.begin(), g_fontPix.end(), (uint8_t)0);
@@ -107,16 +112,25 @@ static void fontDetectPixelGrid() {
 }
 
 static void buildSize(FontSize& fs);
+static std::vector<Vtx> gUiShadow, gUiFace;  // queued text (see textFlush)
 static FontSize& fontSize(int cap) {
   if (cap < 4) cap = 4;
   if (cap > 120) cap = 120;
   for (auto* s : g_sizes) if (s->cap == cap) return *s;
-  // no room left for a new size: start the atlas over (only ever after many different sizes)
-  if (g_shY + g_shH + cap * 6 > (int)FONT_H) atlasReset();
   FontSize* s = new FontSize();
   s->cap = cap;
-  g_sizes.push_back(s);
+  g_atlasFull = false;
   buildSize(*s);
+  if (g_atlasFull) {
+    // no room left: start the atlas over with just this size (the others rebuild as they're used). Text already
+    // queued this frame points into the wiped atlas, so that queue is dropped (one frame without it) rather than
+    // drawn as garbage. With the 4096x4096 atlas this should never come up in play.
+    atlasReset();
+    gUiShadow.clear(); gUiFace.clear();
+    g_atlasFull = false;
+    buildSize(*s);
+  }
+  g_sizes.push_back(s);
   gFontDirty = true;
   return *s;
 }
@@ -476,7 +490,6 @@ static float textW(const char* s, float sc) {
 }
 // text is queued here and moved into gUi by textFlush(), all shadows before all letters, so no line's shadow
 // lands on another line's letters
-static std::vector<Vtx> gUiShadow, gUiFace;
 static void textFlush() {
   gUi.insert(gUi.end(), gUiShadow.begin(), gUiShadow.end());
   gUi.insert(gUi.end(), gUiFace.begin(), gUiFace.end());
