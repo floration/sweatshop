@@ -1,13 +1,345 @@
-// The arena map: Aerowalk (a Quake 3 duel map), converted from its .bsp by tools/export_map.py and baked into the exe
-// as two resources: the geometry/collision/entity file and a JPEG strip of 256x256 texture layers (surface
-// textures, then the baked lightmaps). Also builds the practice bot's walking graph over the map.
+// The arena map: goochie's Quake 3 .map (resource 107), parsed and built at startup by mapLoadText. The older
+// Aerowalk .bsm path (resources 103/104 from tools/export_map.py) is kept below but no longer built in. Also builds
+// the practice bot's walking graph over the map.
 #pragma once
 
-static bool gWorldDepth = true;    // F1 debug menu: draw the map as its z-buffer (depth as grey)
+static bool gWorldDepth = false;   // F1 debug menu: draw the map as its z-buffer (depth as grey); off so the concrete shows
 static int gDistFog = 0;           // F1 debug menu: distance fog thickness, 0-100 (goochie's default: off)
 static int gVolFog = 35;           // F1 debug menu: volumetric fog amount, 0-100
+// texture layers with box-filtered mip chains, uploaded as the map's texture array
+static void mapUploadLayers(uint32_t w, uint32_t nLayers, std::vector<uint8_t> px) {
+  std::vector<std::vector<uint8_t>> levels;
+  levels.push_back(std::move(px));
+  uint32_t lw = w;
+  while (lw > 1) {
+    uint32_t nw = lw / 2;
+    const std::vector<uint8_t>& s = levels.back();
+    std::vector<uint8_t> o((size_t)nw * nw * 4 * nLayers);
+    for (uint32_t l = 0; l < nLayers; l++) {
+      const uint8_t* sl = &s[(size_t)l * lw * lw * 4];
+      uint8_t* ol = &o[(size_t)l * nw * nw * 4];
+      for (uint32_t y = 0; y < nw; y++)
+        for (uint32_t x = 0; x < nw; x++)
+          for (int c = 0; c < 4; c++) {
+            int sum = sl[((2 * y) * lw + 2 * x) * 4 + c] + sl[((2 * y) * lw + 2 * x + 1) * 4 + c] +
+                      sl[((2 * y + 1) * lw + 2 * x) * 4 + c] + sl[((2 * y + 1) * lw + 2 * x + 1) * 4 + c];
+            ol[(y * nw + x) * 4 + c] = (uint8_t)((sum + 2) / 4);
+          }
+    }
+    levels.push_back(std::move(o));
+    lw = nw;
+  }
+  rendererMapTexture(w, w, nLayers, levels);
+}
+
+// ---- seamless concrete (made here, no image file) -------------------------------------------------------------------
+// Periodic value noise: the lattice wraps every `per` cells, so the whole texture tiles with no seam.
+static float cnHash(int x, int y, int s) {
+  uint32_t h = (uint32_t)x * 374761393u + (uint32_t)y * 668265263u + (uint32_t)s * 2246822519u;
+  h = (h ^ (h >> 13)) * 1274126177u;
+  return ((h ^ (h >> 16)) & 0xffff) / 65535.0f;
+}
+static float cnNoise(float x, float y, int per, int s) {
+  int x0 = (int)floorf(x), y0 = (int)floorf(y);
+  float fx = x - x0, fy = y - y0;
+  fx = fx * fx * (3 - 2 * fx); fy = fy * fy * (3 - 2 * fy);
+  auto g = [&](int a, int b) { return cnHash(((a % per) + per) % per, ((b % per) + per) % per, s); };
+  float a = g(x0, y0), b = g(x0 + 1, y0), c = g(x0, y0 + 1), d = g(x0 + 1, y0 + 1);
+  return (a + (b - a) * fx) + ((c + (d - c) * fx) - (a + (b - a) * fx)) * fy;
+}
+// layer 0: concrete; layer 1: the teleporter shimmer
+static std::vector<uint8_t> concreteLayers(uint32_t W) {
+  std::vector<uint8_t> px((size_t)W * W * 4 * 2);
+  std::vector<float> v((size_t)W * W);
+  for (uint32_t y = 0; y < W; y++)
+    for (uint32_t x = 0; x < W; x++) {
+      float u = (float)x / W, w = (float)y / W;
+      float f = 0, amp = 0.5f;
+      for (int o = 0, per = 4; o < 7; o++, per *= 2, amp *= 0.55f) f += amp * cnNoise(u * per, w * per, per, o);
+      float blot = cnNoise(u * 3, w * 3, 3, 11);                       // large, soft water stains
+      float grit = cnHash(x, y, 7);                                     // per-texel aggregate speckle
+      float c = 0.50f + (f - 0.5f) * 0.32f - (blot - 0.5f) * 0.10f + (grit - 0.5f) * 0.07f;
+      v[(size_t)y * W + x] = c;
+    }
+  // air pockets: small dark pits with a faint lit rim, wrapped across the edges
+  for (int k = 0; k < (int)(W * W / 900); k++) {
+    float cx = cnHash(k, 1, 21) * W, cy = cnHash(k, 2, 21) * W, r = 0.8f + cnHash(k, 3, 21) * cnHash(k, 4, 21) * 3.2f;
+    for (int dy = -5; dy <= 5; dy++)
+      for (int dx = -5; dx <= 5; dx++) {
+        float dd = sqrtf((float)(dx * dx + dy * dy)) / r;
+        if (dd > 1.4f) continue;
+        int px_ = (((int)cx + dx) % (int)W + W) % W, py = (((int)cy + dy) % (int)W + W) % W;
+        float& c = v[(size_t)py * W + px_];
+        if (dd < 1) c -= 0.22f * (1 - dd * dd);
+        else c += 0.03f * (1.4f - dd) / 0.4f * (dy < 0 ? 1 : -0.5f);
+      }
+  }
+  for (size_t i = 0; i < (size_t)W * W; i++) {
+    float c = v[i] < 0 ? 0 : v[i] > 1 ? 1 : v[i];
+    px[i * 4 + 0] = (uint8_t)(c * 255 * 1.00f);
+    px[i * 4 + 1] = (uint8_t)(c * 255 * 0.98f);
+    px[i * 4 + 2] = (uint8_t)(c * 255 * 0.95f);
+    px[i * 4 + 3] = 255;
+  }
+  uint8_t* t = &px[(size_t)W * W * 4];
+  for (uint32_t y = 0; y < W; y++)
+    for (uint32_t x = 0; x < W; x++) {
+      float u = (float)x / W, w = (float)y / W;
+      float f = 0.6f * cnNoise(u * 4, w * 4, 4, 31) + 0.4f * cnNoise(u * 16, w * 16, 16, 32);
+      size_t i = ((size_t)y * W + x) * 4;
+      t[i + 0] = (uint8_t)(10 + f * 30); t[i + 1] = (uint8_t)(40 + f * 70); t[i + 2] = (uint8_t)(60 + f * 70); t[i + 3] = 255;
+    }
+  return px;
+}
+
+// ---- the arena from a Quake 3 .map (brushes as plane triples), read at startup -------------------------------------
+// goochie's map (uploads/acidwdm2_converted.map, "unbalanced by acid") is baked in as text and turned into collision
+// brushes, a mesh with world-aligned concrete UVs and vertex lighting (ambient occlusion), items, spawns and teleporters.
+struct MapFace { V3 n; float d; bool draw; };
+struct MapBrush { std::vector<MapFace> f; };
+struct MapEnt { std::vector<std::pair<std::string, std::string>> kv; std::vector<MapBrush> b;
+  std::string get(const char* k) const { for (auto& p : kv) if (p.first == k) return p.second; return ""; } };
+static V3 vmin(V3 a, V3 b) { return {minf(a.x, b.x), minf(a.y, b.y), minf(a.z, b.z)}; }
+static V3 vmax(V3 a, V3 b) { return {maxf(a.x, b.x), maxf(a.y, b.y), maxf(a.z, b.z)}; }
+static V3 vecOf(const std::string& s) { V3 v = {0, 0, 0}; sscanf(s.c_str(), "%f %f %f", &v.x, &v.y, &v.z); return v; }
+// keep the part of a convex polygon behind the plane (dot(n,p) <= d)
+static void clipPoly(std::vector<V3>& poly, V3 n, float d) {
+  std::vector<V3> out;
+  size_t m = poly.size();
+  for (size_t i = 0; i < m; i++) {
+    V3 a = poly[i], b = poly[(i + 1) % m];
+    float da = dot(n, a) - d, db = dot(n, b) - d;
+    if (da <= 0) out.push_back(a);
+    if ((da < 0 && db > 0) || (da > 0 && db < 0)) out.push_back(a + (b - a) * (da / (da - db)));
+  }
+  poly.swap(out);
+}
+static std::vector<V3> brushFacePoly(const MapBrush& b, size_t i) {
+  V3 n = b.f[i].n;
+  V3 up = fabsf(n.z) < 0.9f ? V3{0, 0, 1} : V3{1, 0, 0};
+  V3 r = norm(cross(up, n)); up = cross(n, r);
+  V3 c = n * b.f[i].d;
+  const float S = 65536;
+  std::vector<V3> poly = {c - r * S - up * S, c + r * S - up * S, c + r * S + up * S, c - r * S + up * S};
+  for (size_t j = 0; j < b.f.size() && poly.size() >= 3; j++) {
+    if (j == i) continue;
+    if (dot(b.f[j].n, n) > 0.9999f && fabsf(b.f[j].d - b.f[i].d) < 0.01f) { if (j < i) poly.clear(); continue; }
+    clipPoly(poly, b.f[j].n, b.f[j].d + 0.01f);
+  }
+  return poly;
+}
+static bool parseMapText(const char* src, size_t srcLen, std::vector<MapEnt>& ents) {
+  std::string all(src, srcLen);
+  size_t pos = 0;
+  int depth = 0;
+  while (pos < all.size()) {
+    size_t e = all.find('\n', pos);
+    if (e == std::string::npos) e = all.size();
+    std::string ln = all.substr(pos, e - pos);
+    pos = e + 1;
+    size_t a = ln.find_first_not_of(" \t\r");
+    if (a == std::string::npos) continue;
+    ln = ln.substr(a);
+    if (ln.compare(0, 2, "//") == 0) continue;
+    if (ln[0] == '{') {
+      depth++;
+      if (depth == 1) ents.emplace_back();
+      else if (depth == 2 && !ents.empty()) ents.back().b.emplace_back();
+    } else if (ln[0] == '}') {
+      depth--;
+    } else if (ln[0] == '"' && depth == 1 && !ents.empty()) {
+      size_t k1 = ln.find('"', 1), v0 = ln.find('"', k1 + 1), v1 = ln.find('"', v0 + 1);
+      if (k1 == std::string::npos || v0 == std::string::npos || v1 == std::string::npos) continue;
+      ents.back().kv.push_back({ln.substr(1, k1 - 1), ln.substr(v0 + 1, v1 - v0 - 1)});
+    } else if (ln[0] == '(' && depth == 2 && !ents.empty() && !ents.back().b.empty()) {
+      float q[9]; char tex[256] = {0};
+      if (sscanf(ln.c_str(), "( %f %f %f ) ( %f %f %f ) ( %f %f %f ) %255s", &q[0], &q[1], &q[2], &q[3], &q[4], &q[5], &q[6], &q[7], &q[8], tex) < 10) continue;
+      V3 p0 = {q[0], q[1], q[2]}, p1 = {q[3], q[4], q[5]}, p2 = {q[6], q[7], q[8]};
+      V3 n = cross(p2 - p0, p1 - p0);
+      float l = len(n);
+      if (l < 1e-6f) continue;
+      n = n * (1.0f / l);
+      std::string t = tex;
+      for (auto& ch : t) ch = (char)tolower(ch);
+      bool hidden = t.find("discard") != std::string::npos || t.find("trigger") != std::string::npos || t.find("clip") != std::string::npos ||
+                    t.find("nodraw") != std::string::npos || t.find("caulk") != std::string::npos || t.find("skip") != std::string::npos ||
+                    t.find("hint") != std::string::npos;
+      ents.back().b.back().f.push_back({n, dot(n, p0), !hidden});
+    }
+  }
+  return !ents.empty();
+}
+static bool mapLoadText(const uint8_t* d, size_t n, bool gpu) {
+  std::vector<MapEnt> ents;
+  if (!parseMapText((const char*)d, n, ents)) return false;
+  gPlanes.clear(); gBrushes.clear(); gSpawns.clear(); gMapItems.clear(); gPads.clear(); gTeles.clear();
+  struct Face { std::vector<V3> p; V3 n; bool add; };
+  std::vector<Face> faces;
+  V3 lo = {1e9f, 1e9f, 1e9f}, hi = {-1e9f, -1e9f, -1e9f};
+  std::vector<std::pair<std::string, std::pair<V3, V3>>> triggers;  // target, bounds
+  for (auto& e : ents) {
+    std::string cl = e.get("classname");
+    bool trig = cl.compare(0, 8, "trigger_") == 0;
+    // a func_plat rests lowered by its height, which here puts it under the floor: left out
+    bool solid = cl == "worldspawn" || (cl.compare(0, 5, "func_") == 0 && cl != "func_plat");
+    for (auto& b : e.b) {
+      V3 bmn = {1e9f, 1e9f, 1e9f}, bmx = {-1e9f, -1e9f, -1e9f};
+      bool any = false;
+      for (size_t i = 0; i < b.f.size(); i++) {
+        std::vector<V3> poly = brushFacePoly(b, i);
+        if (poly.size() < 3) continue;
+        any = true;
+        for (auto& p : poly) { bmn = vmin(bmn, p); bmx = vmax(bmx, p); }
+        if (solid && b.f[i].draw) faces.push_back({poly, b.f[i].n, false});
+        if (trig && cl == "trigger_teleport") faces.push_back({poly, b.f[i].n, true});
+      }
+      if (!any) continue;
+      if (solid) {
+        Brush br = {(uint32_t)gPlanes.size(), (uint32_t)b.f.size(), 3u, bmn, bmx};
+        for (auto& f : b.f) gPlanes.push_back({f.n, f.d});
+        gBrushes.push_back(br);
+        lo = vmin(lo, bmn); hi = vmax(hi, bmx);
+      }
+      if (trig) triggers.push_back({cl + "|" + e.get("target"), {bmn, bmx}});
+    }
+  }
+  if (gBrushes.empty()) return false;
+  gMapMn = lo - V3{64, 64, 64}; gMapMx = hi + V3{64, 64, 64};
+  gridBuild();
+  // entities
+  struct ItemName { const char* n; int t; };
+  static const ItemName IT[] = {
+      {"item_health", 0}, {"item_health_medium", 0}, {"item_health_large", 0}, {"item_health_mega", 1}, {"item_health_small", 7},
+      {"item_armor_body", 2}, {"item_armor_ra", 2}, {"item_armor_combat", 3}, {"item_armor_ya", 3}, {"item_armor_jacket", 8},
+      {"item_armor_ga", 8}, {"item_armor_shard", 9},
+      {"weapon_railgun", 4}, {"weapon_lightning", 4}, {"weapon_electrobolt", 4}, {"weapon_lasergun", 4}, {"ammo_slugs", 4},
+      {"ammo_lightning", 4}, {"ammo_electrobolt", 4}, {"ammo_lasergun", 4},
+      {"weapon_rocketlauncher", 5}, {"weapon_grenadelauncher", 5}, {"ammo_rockets", 5}, {"ammo_grenades", 5},
+      {"ammo_rocketlauncher", 5}, {"ammo_grenadelauncher", 5},
+      {"weapon_shotgun", 6}, {"weapon_plasmagun", 6}, {"weapon_riotgun", 6}, {"ammo_shells", 6}, {"ammo_cells", 6},
+      {"ammo_plasmagun", 6}, {"ammo_riotgun", 6}};
+  for (auto& e : ents) {
+    std::string cl = e.get("classname");
+    if (cl == "info_player_deathmatch" || cl == "info_player_start") {
+      V3 o = vecOf(e.get("origin"));
+      // settle the spawn onto the floor below it
+      Tr t = trace(o + V3{0, 0, 16}, o - V3{0, 0, 128}, PMIN, PMAX, -1, false);
+      if (t.frac < 1 && t.frac > 0) o = t.end + V3{0, 0, 1};
+      gSpawns.push_back({o, (float)atof(e.get("angle").c_str()) * 3.14159265f / 180});
+    }
+    for (auto& it : IT) if (cl == it.n) { gMapItems.push_back({it.t, vecOf(e.get("origin"))}); break; }
+  }
+  for (auto& tg : triggers) {
+    size_t bar = tg.first.find('|');
+    if (tg.first.compare(0, bar, "trigger_teleport") != 0) continue;
+    std::string target = tg.first.substr(bar + 1);
+    for (auto& e : ents)
+      if (e.get("targetname") == target) {
+        V3 dst = vecOf(e.get("origin"));
+        Tr t = trace(dst + V3{0, 0, 16}, dst - V3{0, 0, 128}, PMIN, PMAX, -1, false);
+        if (t.frac < 1 && t.frac > 0) dst = t.end + V3{0, 0, 1};
+        gTeles.push_back({tg.second.first, tg.second.second, dst, (float)atof(e.get("angle").c_str()) * 3.14159265f / 180});
+        break;
+      }
+  }
+  if (gSpawns.empty()) return false;
+  if (gpu) {
+    // mesh: each face is cut into cells of up to CELL units so the baked lighting has points to live on
+    const float CELL = 48, TEX = 1.0f / 256;  // one concrete tile per 256 units
+    std::vector<Vtx> verts; std::vector<uint32_t> idx, add;
+    static const V3 AO_DIR[12] = {{0.0f, 0.0f, 1.0f}, {0.6f, 0.0f, 0.8f}, {-0.6f, 0.0f, 0.8f}, {0.0f, 0.6f, 0.8f}, {0.0f, -0.6f, 0.8f},
+                                  {0.9f, 0.3f, 0.3f}, {-0.9f, -0.3f, 0.3f}, {0.3f, -0.9f, 0.3f}, {-0.3f, 0.9f, 0.3f},
+                                  {0.7f, 0.7f, 0.15f}, {-0.7f, 0.7f, 0.15f}, {0.7f, -0.7f, 0.15f}};
+    const V3 KEY = norm(V3{0.45f, 0.3f, 0.85f});
+    std::unordered_map<uint64_t, float> lcache;
+    auto light = [&](V3 p, V3 n) -> float {
+      uint64_t key = ((uint64_t)(uint16_t)(int)lroundf(p.x * 2) << 48) ^ ((uint64_t)(uint16_t)(int)lroundf(p.y * 2) << 32) ^
+                     ((uint64_t)(uint16_t)(int)lroundf(p.z * 2) << 16) ^ (uint64_t)(((int)lroundf(n.x * 15 + 15) * 31 + (int)lroundf(n.y * 15 + 15)) * 31 + (int)lroundf(n.z * 15 + 15));
+      auto hit = lcache.find(key);
+      if (hit != lcache.end()) return hit->second;
+      V3 t1 = norm(cross(fabsf(n.z) < 0.9f ? V3{0, 0, 1} : V3{1, 0, 0}, n)), t2 = cross(n, t1);
+      V3 s = p + n * 1.5f;
+      float open = 0;
+      for (auto& d : AO_DIR) {
+        V3 w = t1 * d.x + t2 * d.y + n * d.z;
+        Tr t = traceLine(s, s + w * 112, -1, false);
+        open += t.frac;
+      }
+      float ao = open / 12;
+      float k = 0.62f + 0.30f * dot(n, KEY) + 0.08f * n.z;
+      float r = k * (0.25f + 0.85f * ao * ao);
+      lcache[key] = r;
+      return r;
+    };
+    for (auto& f : faces) {
+      V3 n = f.n;
+      int ax = fabsf(n.x) > fabsf(n.y) ? (fabsf(n.x) > fabsf(n.z) ? 0 : 2) : (fabsf(n.y) > fabsf(n.z) ? 1 : 2);
+      auto uvOf = [&](V3 p) -> std::pair<float, float> {
+        if (ax == 0) return {p.y * TEX, -p.z * TEX};
+        if (ax == 1) return {p.x * TEX, -p.z * TEX};
+        return {p.x * TEX, p.y * TEX};
+      };
+      auto emit = [&](const std::vector<V3>& poly) {
+        uint32_t base = (uint32_t)verts.size();
+        for (auto& p : poly) {
+          Vtx v = {};
+          v.p[0] = p.x; v.p[1] = p.y; v.p[2] = p.z;
+          auto uv = uvOf(p);
+          v.uv[0] = uv.first; v.uv[1] = uv.second;
+          if (f.add) {
+            v.n[0] = v.n[1] = v.n[2] = 1;
+            v.c[2] = 1; v.c[3] = 2 * 256;
+            v.uv[0] *= 2; v.uv[1] *= 2;
+          } else {
+            float l = light(p, n);
+            v.n[0] = l; v.n[1] = l * 0.98f; v.n[2] = l * 0.95f;
+            v.c[2] = 0; v.c[3] = 1 * 256;
+          }
+          verts.push_back(v);
+        }
+        for (uint32_t i = 2; i < poly.size(); i++) {
+          auto& L = f.add ? add : idx;
+          L.push_back(base); L.push_back(base + i - 1); L.push_back(base + i);
+        }
+      };
+      if (f.add) { emit(f.p); continue; }
+      // cell grid on the face's two in-plane world axes
+      int a0 = ax == 0 ? 1 : 0, a1 = ax == 2 ? 1 : 2;
+      auto comp = [](V3 v, int a) { return a == 0 ? v.x : a == 1 ? v.y : v.z; };
+      auto axis = [](int a) { return a == 0 ? V3{1, 0, 0} : a == 1 ? V3{0, 1, 0} : V3{0, 0, 1}; };
+      float u0 = 1e9f, u1 = -1e9f, w0 = 1e9f, w1 = -1e9f;
+      for (auto& p : f.p) { u0 = minf(u0, comp(p, a0)); u1 = maxf(u1, comp(p, a0)); w0 = minf(w0, comp(p, a1)); w1 = maxf(w1, comp(p, a1)); }
+      int cu0 = (int)floorf(u0 / CELL), cu1 = (int)ceilf(u1 / CELL), cw0 = (int)floorf(w0 / CELL), cw1 = (int)ceilf(w1 / CELL);
+      for (int i = cu0; i < cu1; i++) {
+        std::vector<V3> strip = f.p;
+        clipPoly(strip, axis(a0), (i + 1) * CELL);
+        clipPoly(strip, axis(a0) * -1, -i * CELL);
+        if (strip.size() < 3) continue;
+        for (int j = cw0; j < cw1; j++) {
+          std::vector<V3> cell = strip;
+          clipPoly(cell, axis(a1), (j + 1) * CELL);
+          clipPoly(cell, axis(a1) * -1, -j * CELL);
+          if (cell.size() >= 3) emit(cell);
+        }
+      }
+    }
+    uint32_t nOpaque = (uint32_t)idx.size();
+    idx.insert(idx.end(), add.begin(), add.end());
+    mapUploadLayers(512, 2, concreteLayers(512));
+    rendererMapMesh(verts.data(), (uint32_t)verts.size(), idx.data(), nOpaque, (uint32_t)add.size());
+  }
+  gSolids.clear(); gDeco.clear(); gNav.clear();
+  gHaveMap = true;
+  for (auto& it : gMapItems) {
+    Tr t = traceLine(it.p, it.p - V3{0, 0, 256}, -1, false);
+    if (t.ent != -1) it.p = t.end;
+  }
+  return true;
+}
+
 static bool mapLoad(bool gpu = true) {
   const uint8_t* d; size_t n;
+  if (loadResource(107, d, n) && n > 16) return mapLoadText(d, n, gpu);
   if (!loadResource(103, d, n) || n < 40 || memcmp(d, "DBSP", 4)) return false;
   const uint8_t* p = d + 4;
   const uint8_t* end = d + n;

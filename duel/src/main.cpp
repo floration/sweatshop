@@ -129,7 +129,7 @@ static void loadCfg() {
     else if (!strcmp(k, "hitbox")) gDbgHitbox = atoi(v) != 0;
     else if (!strcmp(k, "matcap")) gMatcap = atoi(v) != 0;
     else if (!strcmp(k, "third")) gThird = atoi(v) != 0;
-    else if (!strcmp(k, "wdepth")) gWorldDepth = atoi(v) != 0;
+    else if (!strcmp(k, "wdepth2")) gWorldDepth = atoi(v) != 0;
     else if (!strcmp(k, "dfog")) gDistFog = std::max(0, std::min(100, atoi(v)));
     else if (!strcmp(k, "vfog")) gVolFog = std::max(0, std::min(100, atoi(v)));
     else if (!strcmp(k, "tshadow")) gTextShadow = std::max(0, std::min(50, atoi(v)));
@@ -145,7 +145,7 @@ static void saveCfg() {
   char p[MAX_PATH]; cfgPath(p, MAX_PATH);
   FILE* f = fopen(p, "w");
   if (!f) return;
-  fprintf(f, "sens %.2f\nfov %.0f\nvol %d\nip %s\nbot %d\nfs %d\nphys %d\ncgaz %d\nhitbox %d\nmatcap %d\nthird %d\nwdepth %d\ndfog %d\nvfog %d\n", gSens, gFov, gVol, gIP, gBotMode, gFullscreen ? 1 : 0,
+  fprintf(f, "sens %.2f\nfov %.0f\nvol %d\nip %s\nbot %d\nfs %d\nphys %d\ncgaz %d\nhitbox %d\nmatcap %d\nthird %d\nwdepth2 %d\ndfog %d\nvfog %d\n", gSens, gFov, gVol, gIP, gBotMode, gFullscreen ? 1 : 0,
           gPhys, gCgaz ? 1 : 0, gDbgHitbox ? 1 : 0, gMatcap ? 1 : 0, gThird ? 1 : 0, gWorldDepth ? 1 : 0, gDistFog, gVolFog);
   for (auto& gk : gGrade) fprintf(f, "%s %d\n", gk.key, gk.v);
   for (auto& gk : gColK) fprintf(f, "%s %d\n", gk.key, gk.v);

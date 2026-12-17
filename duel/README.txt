@@ -25,22 +25,23 @@ MOVEMENT (F4 or the menu switches VQ3 / CPM, as in DeFRaG)
 Rules are Quake 3's: 125 health on spawn, health and armour over 100 tick down, armour soaks 2/3 of a hit,
 your own splash hurts you for half but knocks you back fully (rocket jumps).
 
-THE MAP: AEROWALK (Preacher's Aerowalk, Hubster's Q3 remix, from uploads\hub3aeroq3.pk3)
-  The real .bsp, converted: its geometry and baked lightmaps, its brushes for collision (traced exactly like
-  Quake 3's CM_TraceThroughBrush, so player clip, stairs and edges behave as in Q3), its spawn points, items,
-  jump pad (Q3's AimAtTarget launch) and its five teleporters (out at the destination, 400 ups, facing its way).
-  Q3 items map onto this game's: weapons and their ammo give ammo for the matching slot (rail/lightning -> 1,
-  rocket/grenade -> 2, shotgun/plasma -> 3), plus mega, red/yellow/green armour, +25 and +5 health.
-  The pk3 ships only the map's own textures; the stock Quake 3 ones it uses (stone blocks, rusty metal, the
-  lights and so on) aren't in it, so those are procedural stand-ins in a similar style.
-  Converting (Blender, which reads the TGA/JPG textures):
-    blender -b -P tools\export_map.py -- uploads\hub3aeroq3.pk3 assets\aerowalk
-  writes assets\aerowalk.bsm (geometry, brushes, entities) and assets\aerowalk_tex.jpg (256x256 texture layers,
-  lightmaps last), both baked into the exe. The old box test room is still in the code as a fallback.
+THE MAP: "UNBALANCED BY ACID" (goochie's uploads\acidwdm2_converted.map)
+  The .map source itself (Quake 3 brush format) is baked into the exe as text (assets\acidwdm2.map, copied by
+  build.bat) and built at startup, no external tools: every brush's planes for collision (traced exactly like
+  Quake 3's CM_TraceThroughBrush), its faces clipped into polygons for the mesh (editor/discard, trigger and
+  clip faces aren't drawn), its spawns, items and two teleporters (the trigger boxes shimmer faintly).
+  Everything is one seamless concrete texture, generated in code (tiling noise, stains, grit and small air
+  pits; one tile per 256 units, projected on the world axes so it runs on across neighbouring brushes). The
+  faces are cut into 48-unit cells and lit per corner with baked ambient occlusion (12 short rays) and a soft
+  key light, so corners and undersides darken.
+  Warsow items map onto this game's: electrobolt/rail -> slot 1, rocket/grenade -> 2, riotgun/plasma -> 3,
+  plus mega, red/yellow/green armour, shards, +25 and +5 health. The func_plat lift rests lowered under the floor,
+  so it's left out. (Aerowalk and tools\export_map.py are no longer built in; the box test room is still the
+  fallback.)
   The practice bot finds its way with a walking graph built at load: standing spots on a 32-unit grid, links
   for walking, stepping and dropping, plus stairs and running jumps tried out with the real player movement,
-  and the pad and teleporters as one-way links. It can't get up to the red armour balcony (that takes a jump
-  from above it doesn't attempt), but goes everywhere else.
+  and the teleporters as one-way links. It can't route to the red armour or the lowest spawn (those take jumps
+  it doesn't attempt), but goes everywhere else.
 
 CONTROLS
   WASD            move (strafe-jumping works; hold SPACE to keep hopping)

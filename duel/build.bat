@@ -23,9 +23,11 @@ if exist uploads\Idle.zip.003 if not exist obj\idle\ (
   powershell -NoProfile -Command "Expand-Archive -Force 'obj\idle.zip' 'obj\idle'"
 )
 if not exist assets\heraklios.mdl (echo BUILD FAILED: assets\heraklios.mdl missing & exit /b 1)
-rem The map is Aerowalk (uploads\hub3aeroq3.pk3), converted in Blender into the committed assets\aerowalk.bsm/_tex.jpg:
-rem   blender -b -P tools\export_map.py -- uploads\hub3aeroq3.pk3 assets\aerowalk
-if not exist assets\aerowalk.bsm (echo BUILD FAILED: assets\aerowalk.bsm missing & exit /b 1)
+rem The map is goochie's uploads\acidwdm2_converted.map, copied to assets\acidwdm2.map and baked in as text; the game
+rem builds its brushes, concrete mesh and lighting at startup. (The old Aerowalk conversion, tools\export_map.py and
+rem assets\aerowalk.*, is no longer built in.)
+if exist uploads\acidwdm2_converted.map copy /y uploads\acidwdm2_converted.map assets\acidwdm2.map >nul
+if not exist assets\acidwdm2.map (echo BUILD FAILED: assets\acidwdm2.map missing & exit /b 1)
 rem Player matcaps: red on enemies (uploads\image.png, copied once), orange on friendlies. The orange one arrived
 rem under the same name and was overwritten, so it is picked up from uploads\matcap_orange.png or uploads\orange.png
 rem when re-sent; until then src\matcap_orange.rc stays empty and the game recolours the red one to orange.
