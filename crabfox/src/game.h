@@ -138,7 +138,8 @@ struct Debris { vec3 p, v, axis, col; float ang, spin, life, size; };
 struct Beam { vec3 a, b, col; float life, max, w; bool bolt = false; int shape = 1; };   // shape: G_BEAM (glow) or G_SOLIDBEAM   // bolt: a bit of lightning (no glow blobs at the ends)
 // goochie: M2's zap: a thick yellow beam wrapped in lightning that blasts bullets away. Its energy never refills on its own:
 // every kill tops it up
-static const float ZAP_COST = .07f, ZAP_KILL = .12f, ZAP_CD = .11f;
+static const float ZAP_COST = .02f,   // goochie: ~2/7 of what it was, so it drains slower
+ ZAP_KILL = .12f, ZAP_CD = .11f;
 static const vec3 ZAP_COL = { 1.0f, .88f, .22f };
 struct Prop { int type; vec3 p; float h; u32 seed; bool uw; bool chest = false; };   // chest: a treasure chest sits on top (no coral cap)
 // a treasure chest on a reef top. state 0 shut, 1 open with the coin rising and spinning, 2 the coin flying to you, 3 done
