@@ -448,12 +448,13 @@ static std::vector<Underline> gUnderlines;
 static void hoverUnderline(float x0, float y, float sc, const char* s) {
   float cap = capH(sc);
   float th = maxf(1, roundf(cap / 10));
-  float sh = roundf(maxf(1, (float)shadowLen((int)cap) * 0.5f));
+  float sh = (float)shadowLen((int)cap);  // the letters' shadow length
   gUnderlines.push_back({x0, roundf(y + cap + maxf(2, cap * 0.18f)), textW(s, sc), th, gTextShadow > 0 ? sh : 0});
 }
 static void underlineFlush() {
   for (auto& l : gUnderlines) {
-    if (l.sh > 0) uiRect(l.x + l.sh, l.y + l.sh, l.w, l.th, 0, 0, 0, 1);
+    // a solid extrusion down-right, one pixel step at a time, so it joins the line with no gap (goochie)
+    for (int k = 1; k <= (int)l.sh; k++) uiRect(l.x + k, l.y + k, l.w, l.th, 0, 0, 0, 1);
     uiRect(l.x, l.y, l.w, l.th, 1, 1, 1, 1);
   }
   gUnderlines.clear();
