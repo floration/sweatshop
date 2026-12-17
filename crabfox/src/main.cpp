@@ -368,12 +368,7 @@ static void loadCard(Ui& u) {
     float x = floorf((W - bw) * .5f), y = floorf((H - bh) * .5f);   // goochie: dead centre
     // goochie: no drop shadow here; a thin white 90s zigzag runs round the box instead, slowly crawling
     u.rect(x, y, bw, bh, C(.01f, 0, .04f, .86f * a));
-    {   const float zA = floorf(tmax(2.0f, 4 * s)), zP = 2 * zA, th = tmax(3.0f, floorf(3.5f * s)), g = 0;   // tooth height, tooth width, line, gap off the box (goochie: thicker, right on the box's edge)
-        const float L = bw + 2 * g, Hh = bh + 2 * g, x0 = x - g, y0 = y - g, crawl = fmodf(g_clock * 10, 2 * zP);
-        const Col zc = C(1, 1, 1, .95f * a);
-        auto tri = [&](float d) { float q = fmodf(d + crawl, 2 * zP) / zP; return (q < 1 ? q : 2 - q) * zA; };   // 0..zA..0
-        for (float d = 0; d < L; d += 1) { float o = floorf(tri(d)); u.rect(x0 + d, y0 - o, 1, th, zc); u.rect(x0 + L - 1 - d, y0 + Hh - th + o, 1, th, zc); }
-        for (float d = 0; d < Hh; d += 1) { float o = floorf(tri(d + L)); u.rect(x0 + L - th + o, y0 + d, th, 1, zc); u.rect(x0 - o, y0 + Hh - 1 - d, th, 1, zc); } }
+    u.zigzag(x, y, bw, bh, s, (float)g_clock, C(1, 1, 1, .95f * a));   // goochie: thicker, right on the box's edge
     float yy = y + floorf(12 * s);
     {   // the title, its letters hopping in turn: odd and even ones alternate
         float tw = (float)Ui::width(b, 2), lx = floorf(W * .5f - tw * .5f); char one[2] = { 0, 0 };
@@ -506,10 +501,11 @@ static void commBox(Ui& u) {
     vec3 wc = WHO_COL[l.who]; Col edge = C(wc.x, wc.y, wc.z, a);
     // goochie ("this was proper"): no border line, a thick hard shadow offset down-right in the speaker's colour, no blur
     // the same shadow depth as every box
-    const float sd = Ui::boxShadowPx(); u.rect(x + bw, y + sd, sd, bh, edge); u.rect(x + sd, y + bh, bw - sd, sd, edge);
+    // goochie: the scoreboard's white zigzag round it now, instead of the coloured drop shadow
     u.rect(x, y, bw, bh, C(.03f, .03f, .03f, .86f * a));   // goochie: near-black, no tint at all
-    // the portrait like the box: no outline, the same thick hard shadow down-right in the speaker's colour (goochie)
-    float px = x + 6 * k, py = y + 6 * k; u.rect(px + PS, py + sd, sd, PS, edge); u.rect(px + sd, py + PS, PS - sd, sd, edge); u.rect(px, py, PS, PS, C(.09f, .09f, .09f, a));
+    u.zigzag(x, y, bw, bh, k * .5f, (float)g_clock, C(1, 1, 1, .95f * a));
+    // the portrait: no shadow any more (goochie)
+    float px = x + 6 * k, py = y + 6 * k; u.rect(px, py, PS, PS, C(.09f, .09f, .09f, a));
     int full = (int)strlen(l.t), typed = tmin(full, (int)(G.commT * Game::TYPE_CPS)); bool talking = typed < full && ((int)(G.commT * 11) & 1);
     g_portS = 2 * k; portrait(u, px, py, l.who, talking, g_clock);
     for (float sy = py; sy < py + PS; sy += 2 * k) u.rect(px, sy, PS, k, C(0, 0, 0, .18f * a));   // scanlines on the video feed

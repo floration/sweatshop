@@ -851,7 +851,8 @@ static void mapScreen(Ui& u, const Overworld& ow, int hover) {
         if (f >= 1) { u.pf = &g_pf; goto afterPanel; } }
     y = floorf(y + off);
     { float nbw = floorf(bw * sx), nbh = floorf(bh * sy), bx = floorf(x + (bw - nbw) * .5f), by = floorf(y + bh - nbh);   // squished about its bottom middle
-      u.shadowBox(bx, by, nbw, nbh, C(.03f, .03f, .03f, .86f)); }   // goochie: near-black with no tint, a yellow drop shadow
+      u.rect(bx, by, nbw, nbh, C(.03f, .03f, .03f, .86f));   // goochie: near-black with no tint
+      u.zigzag(bx, by, nbw, nbh, 1, ow.t, C(1, 1, 1, .95f)); }   // goochie: the scoreboard's zigzag instead of the yellow drop shadow
     {
         u.boil = 1; u.boilFrame = (int)(g_clock * 8); u.textf(x + PXp, y + PYp, st == 2 && n.lv != LV_START ? ORANGE : WHITE, 1, 0, "%s", n.name); u.boil = 0;
         if (n.boss && n.lv != LV_START) u.textf(x + bw - PXp, y + PYp, CORAL, 1, 2, "BOSS");
