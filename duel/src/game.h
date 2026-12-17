@@ -155,13 +155,10 @@ static void explosionFx(V3 p, float scale, float r, float g, float b) {
   }
   flashLight(p, 380 * scale, r * 2.2f, g * 1.6f, b * 1.2f, 0.4f);
 }
+// a death: just the sound now (goochie had the red blood cubes and blood sparks removed; the body itself gibs,
+// model.h gibStart)
 static void gibFx(V3 p, V3 v) {
-  for (int i = 0; i < 14; i++) {
-    V3 d = {frand2(), frand2(), frand2() * 0.5f + 0.7f};
-    part(PT_GIB, p + V3{frand2() * 10, frand2() * 10, frand2() * 20}, v * 0.5f + d * (200 + frand() * 250), 3 + frand() * 2,
-         2.5f + frand() * 4, 0.55f + frand() * 0.2f, 0.05f, 0.05f);
-  }
-  for (int i = 0; i < 20; i++) part(PT_SPARK, p, V3{frand2(), frand2(), frand()} * 300, 0.5f, 2.5f, 0.8f, 0.05f, 0.05f);
+  (void)v;
   sndGib(p);
 }
 static void railFx(V3 a, V3 b, const float* c) {
