@@ -439,11 +439,11 @@ static void menuInput() {
 
 static void drawMenu() {
   float u = maxf(1, floorf(gScrH / 360));
-  // the main menu (before a match): cherry #DE3163, with the left and right thirds of the screen black
+  // the main menu (before a match): currant #670C07, with the left and right thirds of the screen black
   // (goochie); the in-match ESC menu dims the game behind it
   if (!gInMatch) {
     float t3 = floorf(gScrW / 3);
-    uiRect(0, 0, gScrW, gScrH, 0.871f, 0.192f, 0.388f, 1);
+    uiRect(0, 0, gScrW, gScrH, 0.404f, 0.047f, 0.027f, 1);
     uiRect(0, 0, t3, gScrH, 0, 0, 0, 1);
     uiRect(gScrW - t3, 0, t3, gScrH, 0, 0, 0, 1);
   } else uiRect(0, 0, gScrW, gScrH, 0.02f, 0.02f, 0.03f, 0.72f);
