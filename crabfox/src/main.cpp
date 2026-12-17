@@ -277,6 +277,41 @@ static void confetti(Ui& u, float cx, float cy, float dt, float a) {
     }
     if (dt < .45f) { float rr = 10 + dt * 260, al = a * (1 - dt / .45f); for (int k = 0; k < 48; k++) { float an = k * 6.2832f / 48; u.rect(floorf(cx + cosf(an) * rr), floorf(cy + sinf(an) * rr * .8f), 2, 2, C(.8f, 1, 1, al)); } }
 }
+// goochie: a shiny spinning 3D trophy, drawn pixel by pixel as a lathed cup (rim, round bowl, stem, stepped base), lit
+// from the top left with a hot specular streak, engraved bands that turn with it, and two handles swinging round the
+// sides (the far one passes behind the cup). m: the medal (1 bronze .. 4 platinum). (cx, cy): the bowl's middle, r its radius
+static void trophy3D(Ui& u, float cx, float cy, float r, int m, float a, float t) {
+    static const vec3 MB[5] = { { .55f, .55f, .6f }, { .86f, .50f, .24f }, { .80f, .84f, .92f }, { 1, .76f, .18f }, { .78f, .92f, 1 } };
+    vec3 base = MB[clampi(m, 0, 4)]; float spin = t * 1.8f;
+    auto R = [&](float y) -> float {   // the profile: radius (in r) at height y (in r, down is +)
+        if (y < -1.0f) return 0; if (y < -.92f) return 1.08f;   // the lip
+        if (y < .45f) { float q = (y + .45f) / .92f; return y < -.45f ? 1.0f : sqrtf(tmax(0.0f, 1 - q * q)) * .9f + .1f; }
+        if (y < .85f) return (fabsf(y - .65f) < .07f) ? .22f : .13f;   // the stem, with a knot
+        if (y < 1.0f) return .5f; if (y < 1.2f) return .68f; return 0; };
+    auto px = [&](float x, float y, Col c) { u.rect(floorf(x), floorf(y), 1, 1, c); };
+    auto handle = [&](float ang, bool front) {
+        float sa = sinf(ang), ca = cosf(ang); if ((ca >= 0) != front) return;
+        float hx = cx + sa * r * 1.22f, hy = cy - r * .35f, rx = fabsf(sa) * r * .40f + 1, ry = r * .40f;
+        vec3 c = base * (front ? .95f : .55f);
+        for (int k = 0; k < 40; k++) { float th = k * 6.2832f / 40; float ex = hx + cosf(th) * rx, ey = hy + sinf(th) * ry; float l = .7f + .3f * -sinf(th);
+            Col cc = C(c.x * l, c.y * l, c.z * l, a); u.rect(floorf(ex), floorf(ey), 2, 2, cc); } };
+    handle(spin, false); handle(spin + PI, false);
+    for (float y = -1.0f * r; y <= 1.2f * r; y += 1) {
+        float hw = R(y / r) * r; if (hw < .5f) continue;
+        for (float x = -hw; x <= hw; x += 1) {
+            float uu = clampf(x / hw, -1, 1), nz = sqrtf(tmax(0.0f, 1 - uu * uu));
+            float dif = clampf(-uu * .55f + nz * .75f + (y < 0 ? .15f : 0), 0, 1);
+            float spec = powf(clampf(1 - fabsf(uu + .45f) * 3.2f, 0, 1), 2) * .9f;   // the hot streak
+            float th = asinf(uu) + spin; float band = fabsf(sinf(th * 3)); float eng = (y > -.7f * r && y < .1f * r && band < .12f) ? .35f : 0;   // turning engraved bands on the bowl
+            vec3 c = base * (.30f + .80f * dif) * (1 - eng) + V(1, 1, 1) * spec;
+            if (fabsf(y + r) < 1.5f) c = c * 1.25f + V(.2f, .2f, .2f);   // the bright rim
+            px(cx + x, cy + y, C(clampf(c.x, 0, 1), clampf(c.y, 0, 1), clampf(c.z, 0, 1), a)); } }
+    handle(spin, true); handle(spin + PI, true);
+    for (int i = 0; i < 4; i++) {   // twinkles
+        float ph = t * 2.2f + i * 1.7f, k = .5f + .5f * sinf(ph); if (k < .4f) continue; float ang = i * 2.4f + 1, d = r * (1.7f + .25f * (i & 1));
+        float sx = floorf(cx + cosf(ang) * d), sy = floorf(cy + sinf(ang) * d * .8f), l = floorf(1 + k * 3);
+        u.rect(sx - l, sy, l * 2 + 1, 1, C(1, 1, .9f, a * k)); u.rect(sx, sy - l, 1, l * 2 + 1, C(1, 1, .9f, a * k)); }
+}
 // the loading box: the last level's results (jellies counted up, then the medal), and a loading bar for the next
 static void loadCard(Ui& u) {
     if (G.phase != PH_LOAD) return;
@@ -284,35 +319,36 @@ static void loadCard(Ui& u) {
     float a = clampf((t - .35f) * 3, 0, 1) * clampf((BL - .25f - t) * 3, 0, 1); if (G.goAt >= 0) a *= clampf(1 - (t - G.goAt) * 5, 0, 1);   // clicked away: gone at once, the crab's launch is the show
     if (a <= 0) return;
     char b[64]; snprintf(b, sizeof b, "%s CLEAR", LEVEL_NAME[G.resLevel]);
-    char rdy[64]; snprintf(rdy, sizeof rdy, "%s READY", LEVEL_NAME[G.level]);
-    const float s = c / 11, P = floorf(16 * s);   // every gap and the medal grow with the text size (laid out for 11 px)
-    float medH = floorf(tmin(66 * s, H * .16f)), mX = floorf(40 * s), tX = floorf(70 * s);
-    float bw = tmin(W - 20, tmax(tmax(330 * s, Ui::width(b, 2) + 40 * s), Ui::width(rdy) + Ui::width("CLICK TO GO ON") + 3 * P)), bh = 2 * c + lh * 4 + medH + floorf(24 * s) + 6 * s;
+    // goochie: no "<next> READY" / "LOADING" line: that row holds the trophy and its name now; the bonus is a row of the list
+    const float s = c / 11, P = floorf(16 * s);   // every gap grows with the text size (laid out for 11 px)
+    float medH = floorf(tmax(2 * c + 8 * s, 46 * s)), mX = floorf(30 * s), tX = floorf(62 * s);
+    float bw = tmin(W - 20, tmax(tmax(330 * s, Ui::width(b, 2) + 40 * s), Ui::width("PLATINUM", 2) + Ui::width("CLICK TO GO ON") + tX + 2 * P)), bh = 2 * c + lh * (G.resLevel == 0 ? 3 : 2) + medH + floorf(58 * s);
     float x = floorf((W - bw) * .5f), y = floorf(H * .5f - bh * .45f);
-    Col edge = C(1, .3f, .85f, a), edge2 = C(.2f, 1, 1, a);
-    u.rect(x, y, bw, bh, C(.01f, 0, .04f, .86f * a)); u.rect(x, y, bw, 1, edge); u.rect(x, y + bh - 1, bw, 1, edge); u.rect(x, y, 1, bh, edge2); u.rect(x + bw - 1, y, 1, bh, edge2);
-    float yy = y + floorf(10 * s);
-    u.textf(W * .5f, yy, fade(WHITE, a), 2, 1, "%s", b); yy += 2 * c + floorf(12 * s);
+    u.shadowBox(x, y, bw, bh, C(.01f, 0, .04f, .86f * a), a);   // the same yellow drop shadow as every box, no outline
+    float yy = y + floorf(12 * s);
+    {   // the title, its letters hopping in turn: odd and even ones alternate
+        float tw = (float)Ui::width(b, 2), lx = floorf(W * .5f - tw * .5f); char one[2] = { 0, 0 };
+        for (int i = 0; b[i]; i++) { one[0] = b[i]; float hop = -fabsf(sinf(g_clock * 5 + (i & 1) * PI * .5f)) * 4 * s;
+            u.text(lx, yy + floorf(hop), one, fade(WHITE, a), 2); lx += Ui::width(one, 2); } }
+    yy += 2 * c + floorf(12 * s);
     u.textf(x + P, yy, fade(AQUA, a), 1, 0, "JELLIES"); u.textf(x + bw - P, yy, fade(G.resShown >= G.resTotal && G.resTotal > 0 ? C(.8f, .95f, 1) : WHITE, a), 1, 2, "%d / %d", G.resShown, G.resTotal); yy += lh;
-    if (G.resLevel == 0) { u.textf(x + P, yy, fade(GOLD, a * .85f), 1, 0, "TREASURE"); u.textf(x + bw - P, yy, fade(WHITE, a), 1, 2, "%d / %d", G.resCoins, G.chestTotal()); }
+    if (G.resLevel == 0) { u.textf(x + P, yy, fade(GOLD, a * .85f), 1, 0, "TREASURE"); u.textf(x + bw - P, yy, fade(WHITE, a), 1, 2, "%d / %d", G.resCoins, G.chestTotal()); yy += lh; }
+    static const Col MCOL[5] = { { .7f, .7f, .75f, 1 }, { .95f, .6f, .3f, 1 }, { .85f, .9f, 1, 1 }, { 1, .85f, .3f, 1 }, { .8f, .96f, 1, 1 } };
+    bool shown = t >= G.medalAt(); float mt = t - G.medalAt(), k = clampf(mt * 5, 0, 1);
+    if (shown && G.resBonus > 0) {   // the medal's bonus pops into the list, in white
+        float pop = floorf(-6 * s * clampf(1 - mt * 5, 0, 1));
+        u.textf(x + P, yy + pop, fade(MCOL[G.resMedal], a * k), 1, 0, "%s BONUS", MEDAL_NAME[G.resMedal]); u.textf(x + bw - P, yy + pop, fade(WHITE, a * k), 1, 2, "+%lld", G.resBonus); }
     yy += lh + floorf(6 * s);
-    if (t >= G.medalAt()) {
-        float k = clampf((t - G.medalAt()) * 5, 0, 1), r = floorf(13 * s * (1.6f - .6f * k));
-        float mt = t - G.medalAt(), my = yy + medH * .4f;
-        if (G.resMedal == 4) { float pop = 1 + .5f * clampf(1 - mt * 4, 0, 1); trophy(u, x + mX, my, floorf(12 * s * pop), a * k, g_clock); confetti(u, x + mX, my, mt, a); }
-        else if (G.resMedal > 0) medal(u, x + mX, my + 4 * s, r, G.resMedal, a * k);
-        static const Col MCOL[5] = { { .7f, .7f, .75f, 1 }, { .95f, .6f, .3f, 1 }, { .85f, .9f, 1, 1 }, { 1, .85f, .3f, 1 }, { .8f, .96f, 1, 1 } };
-        float ty = floorf(my - c - (G.resBonus > 0 ? lh * .5f : 0));   // the name (and the bonus under it) centred on the medal
-        u.textf(G.resMedal > 0 ? x + tX : W * .5f, ty, fade(MCOL[G.resMedal], a * k), 2, G.resMedal > 0 ? 0 : 1, "%s", MEDAL_NAME[G.resMedal]);
-        if (G.resBonus > 0) u.textf(x + tX, ty + 2 * c + floorf(5 * s), fade(SAND, a * k), 1, 0, "+%lld", G.resBonus);
+    float my = yy + medH * .5f;
+    if (shown) {   // the trophy row: a spinning trophy and the medal's name, and once you can go on, the prompt on the right
+        if (G.resMedal > 0) { float pop = 1 + .5f * clampf(1 - mt * 4, 0, 1); trophy3D(u, x + mX, my - 3 * s, floorf(12 * s * pop), G.resMedal, a * k, g_clock); if (G.resMedal == 4) confetti(u, x + mX, my, mt, a); }
+        u.textf(G.resMedal > 0 ? x + tX : x + P, floorf(my - c), fade(MCOL[G.resMedal], a * k), 2, 0, "%s", MEDAL_NAME[G.resMedal]);
     }
-    yy += medH;
-    float k = clampf(t / G.readyAt(), 0, 1); int segs = 20, on = (int)(k * segs);   // the loading bar, in blocks: full when you can go on
-    if (k < 1) u.textf(x + P, yy, fade(SAND, a * .9f), 1, 0, "LOADING  %s", LEVEL_NAME[G.level]);
-    else { u.textf(x + P, yy, fade(SAND, a * .9f), 1, 0, "%s", rdy);
-        if (G.boxEnd <= 0 && fmodf(g_clock, 1.0f) < .7f) u.textf(x + bw - P, yy, fade(WHITE, a), 1, 2, "CLICK TO GO ON"); }
-    yy += lh;
-    float sw = (bw - 2 * P) / segs; for (int i = 0; i < segs; i++) u.rect(x + P + i * sw, yy, sw - 2, floorf(6 * s), i < on ? (i & 1 ? edge : edge2) : C(1, 1, 1, .08f * a));
+    float lk = clampf(t / G.readyAt(), 0, 1); int segs = 20, on = (int)(lk * segs);   // the loading bar, in blocks: full when you can go on
+    if (lk >= 1 && G.boxEnd <= 0 && fmodf(g_clock, 1.0f) < .7f) u.textf(x + bw - P, floorf(my - c * .5f), fade(WHITE, a), 1, 2, "CLICK TO GO ON");
+    yy += medH + floorf(6 * s);
+    const Col Y1 = C(1, .86f, .22f, a), Y2 = C(1, .72f, .12f, a);   // goochie: yellow segments
+    float sw = (bw - 2 * P) / segs; for (int i = 0; i < segs; i++) u.rect(x + P + i * sw, yy, sw - 2, floorf(6 * s), i < on ? (i & 1 ? Y2 : Y1) : C(1, 1, 1, .08f * a));
 }
 // ---- comms portraits: 22x22 cells of 2 px, mouth flaps while the line types out
 static float g_portS = 2;   // one portrait cell in UI pixels
@@ -378,7 +414,7 @@ static void commBox(Ui& u) {
     float bh = tmax(PS + 12 * k, ty + (nl - 1) * lh + g_pfNpc.cap + 7 * k), x = floorf((W - bw) * .5f), y = 6 * k; float a = clampf(G.commT * 6, 0, 1); y -= (1 - a) * 10 * k;
     vec3 wc = WHO_COL[l.who]; Col edge = C(wc.x, wc.y, wc.z, a);
     // goochie ("this was proper"): no border line, a thick hard shadow offset down-right in the speaker's colour, no blur
-    const float sd = 3 * k; u.rect(x + bw, y + sd, sd, bh, edge); u.rect(x + sd, y + bh, bw - sd, sd, edge);
+    const float sd = Ui::boxShadowPx(); u.rect(x + bw, y + sd, sd, bh, edge);   // the same shadow depth as every box u.rect(x + sd, y + bh, bw - sd, sd, edge);
     u.rect(x, y, bw, bh, C(.02f, .02f, .07f, .84f * a));
     // the portrait like the box: no outline, the same thick hard shadow down-right in the speaker's colour (goochie)
     float px = x + 6 * k, py = y + 6 * k; u.rect(px + PS, py + sd, sd, PS, edge); u.rect(px + sd, py + PS, PS - sd, sd, edge); u.rect(px, py, PS, PS, C(.05f, .08f, .16f, a));

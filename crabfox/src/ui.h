@@ -95,6 +95,13 @@ struct Ui {
     void ring(float cx, float cy, float r, float w, Col c, int n = 24, float a0 = 0, float a1 = 2 * PI) {
         for (int i = 0; i < n; i++) { float t0 = a0 + (a1 - a0) * i / n, t1 = a0 + (a1 - a0) * (i + 1) / n; float c0 = cosf(t0), s0 = sinf(t0), c1 = cosf(t1), s1 = sinf(t1);
             quad(cx + c0 * (r - w), cy + s0 * (r - w), cx + c0 * r, cy + s0 * r, cx + c1 * r, cy + s1 * r, cx + c1 * (r - w), cy + s1 * (r - w), c); } }
+    // goochie: every panel box the same way: a dark fill with a solid yellow drop shadow down-right, the same depth everywhere
+    static float boxShadowPx() { return floorf(g_pf.cap * .12f + 1); }
+    void shadowBox(float x, float y, float w, float h, Col bg, float a = 1) {
+        const float sd = boxShadowPx(); const Col Y = { 1, .86f, .22f, .9f * a };
+        rect(x + w, y + sd, sd, h, Y); rect(x + sd, y + h, w - sd, sd, Y);
+        rect(x, y, w, h, bg);
+    }
     static int width(const char* s, int k = 1, const PixFont* f = &g_pf) { if (f->ok) { int w = 0; for (const char* p = s; *p; p++) { int ch = (u8)*p - 32; if (ch >= 0 && ch <= 94) w += f->adv[ch]; } return w * k; } return (int)strlen(s) * 6 * k - k; }
     // the drop shadow's depth in UI pixels: thick enough to read on the 720p layer (goochie), about a tenth of the capitals
     static int shadowPx() { return tmax(1, (int)(g_pf.cap / 10.0f + .5f)); }
