@@ -430,9 +430,9 @@ static void text(float x, float y, float sc, const char* s, float r, float g, fl
     text1(x, y, sc, s, 0, 0, 0, a, true);
     return;
   }
-  // a long, solid black shadow behind every letter, extruded toward one vanishing point at the centre of the screen
-  // (like the letters are blocks receding into the screen): each glyph is stamped along the line from itself to
-  // the centre, in whole-pixel steps short enough that the stamps join into one continuous shape. Its length is a
+  // a long, solid black shadow behind every letter, cast away from one vanishing point at the centre of the screen
+  // (as if lit from the centre): each glyph is stamped along the line from the centre through itself, outward,
+  // in whole-pixel steps short enough that the stamps join into one continuous shape. Its length is a
   // share of the glyph's distance from the centre, so text near the middle gets a short shadow, the corners long ones.
   {
     float c4[4] = {0, 0, 0, a}; V3 n = {0, 0, 1};
@@ -448,7 +448,7 @@ static void text(float x, float y, float sc, const char* s, float r, float g, fl
       const Glyph& gl = fs.g[ch - 32];
       if (gl.w > 0) {
         float gx = (float)(px + gl.ox), gy = (float)(py + gl.oy);
-        float dx = vx - (gx + gl.w * 0.5f), dy = vy - (gy + gl.h * 0.5f);
+        float dx = (gx + gl.w * 0.5f) - vx, dy = (gy + gl.h * 0.5f) - vy;  // outward, away from the centre
         float L = sqrtf(dx * dx + dy * dy) * VPK;
         int steps = std::min(60, (int)ceilf(L / step));
         float u0 = (float)gl.ax / FONT_W, v0 = (float)gl.ay / FONT_H;

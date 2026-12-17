@@ -121,7 +121,7 @@ BUILD
   src\font_goma.inc). If the font is a pixel font, its native grid size is detected and text uses whole
   multiples of it, hard-edged. Each text size is rasterised by GDI at its real pixel size the first time it's used
   (no scaling) and drawn one texel per pixel. Text is always white, with a long solid black shadow extruded from
-  every letter toward one vanishing point at the centre of the screen (8% of the letter's distance from it, in
+  every letter away from one vanishing point at the centre of the screen (8% of the letter's distance from it, in
   steps under the stroke width so it's one continuous shape). All shadows of a UI layer go down before all its
   letters (textFlush), so shadows never cover other text;
   characters it lacks fall back to a built-in 5x7 font at a whole-number scale. Fog lives in shaders\fog.glsl (shared by the world, map and skin shaders).
