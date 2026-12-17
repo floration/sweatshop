@@ -5,7 +5,10 @@ Raw Win32 + Vulkan 1.3 in C++, no libraries. Run crabfox_prebuilt.exe to play wi
 CONTROLS
 WASD          fly
 mouse         aim the crosshair (the claws fire where it points)
-left click    claw laser, hold for auto fire. Hitscan: it hits the instant you shoot
+left click    claw laser, hold for auto fire. Hitscan: it hits the instant you shoot. It can't touch bullets
+right click   ZAP: a thick yellow beam wrapped in lightning, 3x the laser's damage, and it blasts every
+              bullet along it (red ones too, and a key shot's whole group). It drains the ZAP bar (over
+              the roll bubbles), which never refills on its own: each kill tops it up by about 1/8
 space/shift   barrel roll: a quick dodge, nothing can hit you while you spin. Each roll spends one of
               3 bubbles (bottom left); they refill one at a time, 7 s each
 E / right click   next comms line      ENTER   skip the intro briefing
@@ -130,8 +133,8 @@ Enemies arrive in groups and formations (line, V, arc, grid, rotating ring, colu
 wave). They come in from far ahead, from the sides, from the sky, or rise out of the sea.
 They hold station a fixed distance ahead of you and throw bullet patterns, then peel off one by
 one (they flash and a red ring locks on) and dive at you. Shoot them on the dive for double points.
-Red shots can't be popped. But every group of shots (a fan, a ring, a wall, a spiral, a burst)
-has one random key shot in it, red too but glowing: laser it and the whole group pops (+5 each),
+Only the ZAP (right click) pops shots. Every group of shots (a fan, a ring, a wall, a spiral, a burst)
+has one random key shot in it, red too but glowing: zap it and the whole group pops (+5 each),
 blinking white for a moment (harmless) before it's gone. Jellies fire whole rings: fly through
 the middle of one as it reaches you for a RING BONUS (300 x chain), or pop its key shot to clear it. Notices like FORMATION CLEAR show
 on the left under the chain; waves arrive unannounced.

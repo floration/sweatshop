@@ -135,7 +135,11 @@ static inline int clampi(int v, int a, int b) { return v < a ? a : v > b ? b : v
 static inline float smoothstepf(float a, float b, float x) { float t = clampf((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); }
 struct Particle { vec3 p, v, col; float life, max, size, drag, grav, a; int shape; };
 struct Debris { vec3 p, v, axis, col; float ang, spin, life, size; };
-struct Beam { vec3 a, b, col; float life, max, w; };
+struct Beam { vec3 a, b, col; float life, max, w; bool bolt = false; int shape = 1; };   // shape: G_BEAM (glow) or G_SOLIDBEAM   // bolt: a bit of lightning (no glow blobs at the ends)
+// goochie: M2's zap: a thick yellow beam wrapped in lightning that blasts bullets away. Its energy never refills on its own:
+// every kill tops it up
+static const float ZAP_COST = .07f, ZAP_KILL = .12f, ZAP_CD = .11f;
+static const vec3 ZAP_COL = { 1.0f, .88f, .22f };
 struct Prop { int type; vec3 p; float h; u32 seed; bool uw; bool chest = false; };   // chest: a treasure chest sits on top (no coral cap)
 // a treasure chest on a reef top. state 0 shut, 1 open with the coin rising and spinning, 2 the coin flying to you, 3 done
 struct Chest { vec3 p, coinP, coinFrom; float hp = 3, openT = 0, flyT = 0, flash = 0; int state = 0; u32 seed = 0; };
@@ -169,7 +173,7 @@ struct Pillar { vec3 p; float r, hp, maxhp, flash; bool brk, hit; u32 seed; };
 struct Row { float d; u8 kind[SLOTS]; bool jelly, fin; int jslot; float jy; };   // kind 0 open, 1 stone, 2 breakable
 struct Popup { vec3 p; char txt[24]; float life; vec3 col; bool arc = false; float age = 0, vx = 0, sx = -1e9f, sy = 0; };   // arc: thrown in an arch on screen until it falls off (enemy kill points)
 struct TLight { vec3 p, col; float r, life, max; };
-struct Input { float mx, my; bool fire, roll; vec3 aim; };
+struct Input { float mx, my; bool fire, roll; vec3 aim; bool fire2 = false; };   // fire2: M2, the zap beam
 #include "leveldef.h"   // levels made in the editor: keyframes on a timeline
 #include "jungle.h"   // goochie: concept looks for the jungle island's levels
 // any creature's model by its kind (the game, and the bestiary's preview). idx staggers their animations; rage: Big Puffdar's anger
@@ -279,7 +283,7 @@ struct Game {
     int legMask = 63; std::vector<LostLeg> lostLegs; float bubbleAcc = 0, flowK = 1;
     bool islandWings = false;   // flying a cloud island level: the crab keeps the wings it grew for the trip up (goochie)
     bool forceWings = false;   // the crab grows its wings from the second time round (level 3 on); the debug menu can show them early
-    vec3 pp, pv, legDrag = V(0, 0, .22f); float rollCharge = (float)ROLL_SEGS; float rollA, pitchA, yawA, rollT, rollCd, rollDir, invuln, hurtT, fireCd, clawOpen[2]; int hp, claw; bool alive; float deadT;
+    vec3 pp, pv, legDrag = V(0, 0, .22f); float rollCharge = (float)ROLL_SEGS; float zap = 1, zapCd = 0, zapFlash = 0; float rollA, pitchA, yawA, rollT, rollCd, rollDir, invuln, hurtT, fireCd, clawOpen[2]; int hp, claw; bool alive; float deadT;
     vec3 cam, aim; float shake, flash; int aimHit;
     int look = 0;   // goochie: 1..6 draws one of the jungle concepts (jungle.h) instead of the sea
     float time, scroll, speed, diff;
@@ -569,7 +573,7 @@ struct Game {
     }
 
     void reset() {
-        mystic = false; pp = V(0, -1, 0); pv = V(0, 0, 0); rollA = pitchA = yawA = 0; rollT = 0; rollCd = 0; rollDir = 1; rollCharge = (float)ROLL_SEGS; invuln = 1.5f; hurtT = 0; fireCd = 0; clawOpen[0] = clawOpen[1] = 0; hp = MAX_HP; claw = 0; alive = true; deadT = 0; legMask = 63; lostLegs.clear();
+        mystic = false; pp = V(0, -1, 0); pv = V(0, 0, 0); rollA = pitchA = yawA = 0; rollT = 0; rollCd = 0; rollDir = 1; rollCharge = (float)ROLL_SEGS; zap = 1; zapCd = 0; zapFlash = 0; invuln = 1.5f; hurtT = 0; fireCd = 0; clawOpen[0] = clawOpen[1] = 0; hp = MAX_HP; claw = 0; alive = true; deadT = 0; legMask = 63; lostLegs.clear();
         aim = V(0, 0, -1); shake = flash = 0; aimHit = -1; time = 0; scroll = 0; speed = 46; diff = 1; flowK = 1;
         en.clear(); gr.clear(); bu.clear(); pa.clear(); de.clear(); be.clear(); pops.clear(); tl.clear(); streaks.clear();
         spawnT = 2.0f; nextHeavy = 85; streakAcc = 0; eshotSnd = grazeSnd = hitSnd = 0; wave = 0;
@@ -666,7 +670,7 @@ struct Game {
         cam = V(pp.x * CAM_FOLLOW_X + rnd(-1, 1) * s * .35f, pp.y * CAM_FOLLOW_Y + CAM_UP + rnd(-1, 1) * s * .35f, CAM_BACK);
     }
     void updatePlayer(float dt, const Input& in) {
-        rollCd -= dt; invuln -= dt; hurtT -= dt; fireCd -= dt; for (int i = 0; i < 2; i++) clawOpen[i] = tmax(0.0f, clawOpen[i] - dt * 7);
+        rollCd -= dt; invuln -= dt; hurtT -= dt; fireCd -= dt; zapCd -= dt; zapFlash = tmax(0.0f, zapFlash - dt); for (int i = 0; i < 2; i++) clawOpen[i] = tmax(0.0f, clawOpen[i] - dt * 7);
         if (!alive) { deadT += dt; return; }
         vec3 want = V(in.mx, in.my, 0) * 15.0f;
         rollCharge = tmin((float)ROLL_SEGS, rollCharge + dt / ROLL_REGEN);
@@ -740,6 +744,7 @@ struct Game {
         float bt = tmin(tmin(t, tc), tmin(tj, tp));   // whatever the beam meets first takes it
         if (bt >= 1e9f) { aimHit = aimChest = aimPick = aimPil = -1; }
         else { if (t != bt) aimHit = -1; if (tc != bt) aimChest = -1; if (tj != bt) aimPick = -1; if (tp != bt) aimPil = -1; t = bt; }
+        if (alive && in.fire2 && zapCd <= 0 && zap >= ZAP_COST) zapFire(in, bt < 1e9f ? t : 300);
         if (!alive || !in.fire || fireCd > 0) return;
         fireCd = .085f; claw ^= 1; clawOpen[claw] = 1;
         vec3 tip = crabDrawXf()(crabClawTip(claw)), end = bt < 1e9f ? cam + in.aim * t : cam + in.aim * 300;
@@ -750,14 +755,37 @@ struct Game {
         TLight L; L.p = tip; L.col = LASER_COL * 2.5f; L.r = 7; L.life = L.max = .06f; tl.push_back(L);
         snd(S_LASER, .16f, tip.x / 12, rnd(.95f, 1.05f));
         if (aimHit >= 0) damageEnemy(aimHit, 1, end);
-        // the beam pops a glowing key shot along it, and with it its whole group (plain red ones shrug it off):
-        // they blink white for a moment, harmless, then they're gone
-        float tEnd = bt < 1e9f ? t : 300; int popped = 0; int hitVol[8]; int nv = 0;
-        for (Bullet& q : bu) { if (q.hard || q.fade > 0 || q.popT > 0) continue; vec3 oc = q.p - cam; float tt = dot(oc, in.aim); if (tt < 0 || tt > tEnd) continue;
-            if (len(oc - in.aim * tt) < q.r + .35f) { q.popT = POP_BLINK_T; spark(q.p, V(1, 1, 1), 8, 7); score += 5 * mult; popped++; if (q.key && q.vol >= 0 && nv < 8) hitVol[nv++] = q.vol; } }   // only the key takes its group with it
+        // goochie: the M1 laser no longer touches bullets: that's the zap's job now
+    }
+    // M2: the zap. A thick yellow beam to whatever the aim meets, wrapped in crackling lightning; it hits harder than the
+    // laser and blasts every bullet along it (red ones too), plus a key shot's whole group
+    void zapFire(const Input& in, float tEnd) {
+        zap -= ZAP_COST; zapCd = ZAP_CD; claw ^= 1; clawOpen[claw] = 1;
+        vec3 tip = crabDrawXf()(crabClawTip(claw)), end = cam + in.aim * tEnd;
+        if (aimChest >= 0) hitChest(aimChest, end);
+        if (aimPick >= 0) collectPick(aimPick);
+        if (aimPil >= 0) hitPillar(aimPil, end);
+        Beam b; b.a = tip; b.b = end; b.col = V(1, .72f, .04f); b.life = b.max = .14f; b.w = 1.1f; be.push_back(b);   // the glow round it
+        Beam c = b; c.col = V(1, .84f, .12f); c.w = .62f; c.shape = G_SOLIDBEAM; be.push_back(c);   // the solid yellow beam
+        vec3 d = end - tip; float L = len(d); d = d * (1 / tmax(L, .001f));
+        vec3 u = cross(d, V(0, 1, 0)); u = len(u) < .01f ? V(1, 0, 0) : norm(u); vec3 v = cross(u, d);
+        int N = clampi((int)(L / 2.2f), 6, 40);
+        for (int s = 0; s < 3; s++) {   // three strands of lightning twisting round it
+            float a = rnd(0, 6.28f); vec3 prev = tip;
+            for (int i = 1; i <= N; i++) { a += rnd(-1.6f, 1.6f); float f = i / (float)N, r = (i == N ? .4f : rnd(1.0f, 2.2f)) * (.4f + .6f * tmin(1.0f, f * 6));
+                vec3 p = tip + d * (L * f) + (u * cosf(a) + v * sinf(a)) * r;
+                Beam z; z.a = prev; z.b = p; z.col = s == 0 ? V(.55f, .75f, 1) : V(1, .9f, .3f); z.life = z.max = rnd(.1f, .14f); z.w = .15f; z.bolt = true; z.shape = G_SOLIDBEAM; be.push_back(z); prev = p; } }
+        TLight Lt; Lt.p = tip; Lt.col = ZAP_COL * 3.5f; Lt.r = 11; Lt.life = Lt.max = .1f; tl.push_back(Lt);
+        TLight Le = Lt; Le.p = end; Le.r = 9; tl.push_back(Le);
+        spark(end, ZAP_COL, 4, 8);
+        snd(S_LASER, .3f, tip.x / 12, rnd(.5f, .58f));
+        if (aimHit >= 0) damageEnemy(aimHit, 3, end);
+        int popped = 0; int hitVol[8]; int nv = 0;
+        for (Bullet& q : bu) { if (q.fade > 0 || q.popT > 0) continue; vec3 oc = q.p - cam; float tt = dot(oc, in.aim); if (tt < 0 || tt > tEnd) continue;
+            if (len(oc - in.aim * tt) < q.r + 1.1f) { q.popT = POP_BLINK_T; spark(q.p, ZAP_COL, 6, 7); score += 5 * mult; popped++; if (q.key && q.vol >= 0 && nv < 8) hitVol[nv++] = q.vol; } }
         for (Bullet& q : bu) { if (q.fade > 0 || q.popT > 0 || q.vol < 0) continue; bool in_ = false; for (int i = 0; i < nv; i++) in_ |= q.vol == hitVol[i]; if (!in_) continue;
             q.popT = POP_BLINK_T; score += 5 * mult; popped++; }
-        if (popped) { bulletsPopped += popped; snd(S_GRAZE, .25f, 0, 1.6f); }
+        if (popped) { bulletsPopped += popped; snd(S_GRAZE, .3f, 0, 1.6f); }
     }
 
     // ---------------------------------------------------------------- effects
@@ -786,6 +814,7 @@ struct Game {
         explode(e.p, e.type == E_HEAVY, ETI[e.type].body);
         if (!byPlayer) { g.escaped++; return; }
         g.killed++; kills++;
+        if (zap < 1) zapFlash = .35f; zap = tmin(1.0f, zap + ZAP_KILL);   // goochie: kills charge the zap
         int oldMult = mult; mult = multT > 0 ? tmin(mult + 1, 8) : tmax(mult, 1); multT = 2.5f; if (mult == 8 && oldMult < 8) chatter(L_CHAIN, NL(L_CHAIN), .8f);
         bool diving = e.state == ES_DIVE || e.state == ES_WIND; long long pts = (long long)ETI[e.type].score * mult * (diving ? 2 : 1); score += pts;
         popup(e.p + V(0, e.r, 0), diving ? V(1, .5f, .9f) : V(1, .95f, .6f), diving ? "%lld x2" : "%lld", pts);
@@ -1238,7 +1267,8 @@ struct Game {
             if (b.fade > 0) continue;
             if (impactRings && b.p.z < 0 && b.v.z > 0) { float tc = -b.p.z / b.v.z; if (tc < .9f) { vec3 x = b.p + b.v * tc; float dx = x.x - pp.x, dy = x.y - pp.y; if (dx * dx + dy * dy < 36) sprite(g, V(x.x, x.y, 0), .5f, G_RING, b.col, (1 - tc / .9f) * .55f); } }
         }
-        for (const Beam& b : be) { float k = b.life / b.max; beam(g, b.a, b.b, b.w * (.6f + .4f * k), b.col, k, cam); sprite(g, b.a, .35f * k + .1f, G_SOFT, b.col, k); sprite(g, b.b, .6f * k, G_SOFT, b.col, k); }
+        for (const Beam& b : be) { float k = b.life / b.max; beam(g, b.a, b.b, b.w * (.6f + .4f * k), b.col, b.shape == G_SOLIDBEAM ? tmin(1.0f, k * 1.6f) : k, cam, b.shape); if (b.bolt) continue;
+            sprite(g, b.a, (.35f * k + .1f) * (b.w > .3f ? 3.0f : 1.0f), G_SOFT, b.col, k); sprite(g, b.b, .6f * k * (b.w > .3f ? 3.0f : 1.0f), G_SOFT, b.col, k); }
         for (const Particle& q : pa) { float k = q.life / q.max; sprite(g, q.p, q.size * (.4f + .6f * k), q.shape, q.col, q.a * k); }
         for (const Debris& d : de) { Xf x = xfRot(xfAt(d.p), d.axis, d.ang); box(o, x, V(0, 0, 0), V(d.size, d.size * .7f, d.size), d.col); }
         for (const TLight& L : tl) { Light l; l.pos = L.p; l.radius = L.r; l.col = L.col * (L.life / L.max); F.lights.push_back(l); }

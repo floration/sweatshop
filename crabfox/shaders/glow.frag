@@ -21,6 +21,9 @@ void main() {
     } else if (shape == 5) {   // bullet trail: solid colour, soft edges, fading out toward the tail (uv.x 1)
         float k = 1.0 - uv.x; float al = a * k * k * smoothstep(1.0, 0.55, abs(uv.y));
         res = vec4(cc * al, al);
+    } else if (shape == 6) {   // goochie: a solid beam (the zap and its lightning): paints its colour, soft edges, a bright middle
+        float x = abs(uv.y); float al = a * smoothstep(1.0, 0.45, x);
+        res = vec4(mix(cc, vec3(1.0, 1.0, 0.92), exp(-x*x*14.0) * 0.55) * al, al);
     } else {   // enemy bullet: white hot core, coloured body, dark rim so it reads against the sun
         if (r > 1.0) discard;
         float rim = smoothstep(0.78, 0.86, r);
