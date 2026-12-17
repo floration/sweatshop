@@ -164,6 +164,7 @@ struct Popup { vec3 p; char txt[24]; float life; vec3 col; bool arc = false; flo
 struct TLight { vec3 p, col; float r, life, max; };
 struct Input { float mx, my; bool fire, roll; vec3 aim; };
 #include "leveldef.h"   // levels made in the editor: keyframes on a timeline
+#include "jungle.h"   // goochie: concept looks for the jungle island's levels
 
 // ---- comms: the squad talks to you over the radio, portrait in a box at the top
 enum Who { W_BARN, W_SHRIMP, W_OCTA, W_YOU, W_PUFFDAR, W_N };
@@ -219,6 +220,7 @@ struct Game {
     bool forceWings = false;   // the crab grows its wings from the second time round (level 3 on); the debug menu can show them early
     vec3 pp, pv, legDrag = V(0, 0, .22f); float rollCharge = (float)ROLL_SEGS; float rollA, pitchA, yawA, rollT, rollCd, rollDir, invuln, hurtT, fireCd, clawOpen[2]; int hp, claw; bool alive; float deadT;
     vec3 cam, aim; float shake, flash; int aimHit;
+    int look = 0;   // goochie: 1..6 draws one of the jungle concepts (jungle.h) instead of the sea
     float time, scroll, speed, diff;
     std::vector<Enemy> en; std::vector<Group> gr; std::vector<Bullet> bu; std::vector<Particle> pa; std::vector<Debris> de; std::vector<Beam> be;
     std::vector<Prop> props; std::vector<Popup> pops; std::vector<TLight> tl; std::vector<vec3> streaks; std::vector<Shaft> shafts;
@@ -996,7 +998,8 @@ struct Game {
     void draw(FrameDesc& F) {
         F.cam = cam; F.scroll = scroll; F.uw = uw;
         std::vector<Vtx>& o = F.dyn; std::vector<Vtx>& g = F.glow;
-        if (vd > .5f) {   // the loading box: a black floor ruled with a neon grid that rushes at you
+        if (look) drawJungleLook(F, look, scroll, time, cam);   // a jungle concept instead of the sea
+        else if (vd > .5f) {   // the loading box: a black floor ruled with a neon grid that rushes at you
             sheet(o, SEA_Y - .03f, -1100, cam.z + 5, 1400, M_EMIT);   // (sheet's vertices are black: an unlit black floor)
             const float GS = 8; float off = fmodf(scroll, GS);
             const vec3 TEAL = V(.1f, .95f, .85f), NAVY = V(.12f, .22f, .75f);   // goochie: a glowing teal grid and a navy horizon glow
@@ -1027,6 +1030,7 @@ struct Game {
             if (uw > .01f) sheet(o, surfY() + (1 - uw) * (1 - uw) * 600, z0, z1, x, M_SURF);   // the underside of the surface, floating away as you rise
         }
         for (const Prop& p : props) {
+            if (look) break;
             if (p.type >= 3) {   // loading-box wireframes
                 static const vec3 NEON[4] = { { .2f, 1, 1 }, { 1, .25f, .9f }, { .55f, 1, .3f }, { 1, .85f, .3f } };
                 vec3 col = NEON[p.seed % 4]; int kind = (int)((p.seed >> 3) % 6); float sp = .3f + hashf(p.seed, 1, 1) * .6f;

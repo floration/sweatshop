@@ -228,3 +228,5 @@ Delete those .inc files to re-bake after changing a PNG.
 If obj\autotest exists, build.bat also runs "crabfox.exe --shots": the game plays itself through the
 Coral Deep, the loading box, the whole Pillar Straits run and back into level 3, and saves pictures and a
 log into test_results\ (including the pillar-row layout check: every row has a way through).
+It also renders six concepts for the jungle island's levels, drawn in the game (src\jungle.h, test_results\0j*):
+palm beach lagoon, vine river gorge, above the canopy, temple ruins, lava flow and firefly swamp.

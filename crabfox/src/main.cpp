@@ -747,6 +747,19 @@ static void runShots() {
                 G.bu.clear(); F.clear(); setupFrame(G.time); G.draw(F); hud(320, 180); shot(NM[b]);
                 int alive = 0; for (const Enemy& e : G.en) if (e.alive) alive++; std::string nm; for (int k = 0; k < nf; k++) { if (k) nm += ", "; nm += ETI[BIOME_FOES[b][k]].name; } LOG("foes %d: %d of %d up (%s)", b, alive, nf, nm.c_str()); }
             G.god = false; }
+        {   // goochie: six concepts for what the jungle island's levels could look like, each with some of its creatures
+            static const int LT[6][3] = { { E_TOUCAN, E_FROG, E_MONKEY }, { E_WASP, E_SNAPPER, E_MONKEY }, { E_TOUCAN, E_WASP, E_TOUCAN },
+                                          { E_MONKEY, E_BEETLE, E_TOAD }, { E_BEETLE, E_WASP, E_TOAD }, { E_FROG, E_SNAPPER, E_TOAD } };
+            for (int c = 1; c <= 6; c++) { startGame(); G.testJump(0); G.god = true; G.en.clear(); G.gr.clear(); G.bu.clear(); G.nextHeavy = 1e9f; G.look = c;
+                for (int k = 0; k < 3; k++) G.addGroup(LT[c - 1][k], k == 1 ? 3 : 2, F_LINE, EN_FAR, V(-9.0f + k * 9, k == 1 ? 3.0f : .5f, -26.0f - k * 4), 99, false);
+                for (int k = 0; k < 60 * 3; k++) { G.spawnT = 99; G.update(1 / 60.0f, demoInput(k / 60.0f)); }
+                G.uw = 0; G.dark = 0; G.picks.clear(); G.chests.clear(); G.bu.clear(); G.pa.clear(); G.bannerT = 0;
+                F.clear(); setupFrame(G.time); jungleLookSky(F, c); G.draw(F); hud(320, 180);
+                { Ui u = { &F.ui, (int)UI_W, (int)UI_H }; const float lh = (float)g_pf.lh;
+                  u.textf(UI_W * .5f, 150, GOLD, 2, 1, "%s", JUNGLE_LOOK_NAME[c]); u.textf(UI_W * .5f, 150 + lh * 2 + 4, WHITE, 1, 1, "%s", JUNGLE_LOOK_SUB[c]); }
+                char nm[64]; snprintf(nm, sizeof nm, "0j%d_jungle_%s", c, JUNGLE_LOOK_SLUG[c]); shot(nm);
+                LOG("jungle concept %d (%s): %zu mesh verts, %zu glow verts", c, JUNGLE_LOOK_NAME[c], F.dyn.size(), F.glow.size()); }
+            G.look = 0; G.god = false; }
         {   // a platinum run with lots of jellies: the count speeds up, the trophy pops, and the box waits for all of it
             Game::autoGo = false; startGame(); G.testJump(0); G.pickTotal = 220; G.pickGot = 220; G.endLevel();
             int f = 0; for (; f < 60 * 30 && G.phase != PH_LOAD; f++) G.update(1 / 60.0f, demoInput(f / 60.0f));
