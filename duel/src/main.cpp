@@ -592,6 +592,14 @@ static void drawHitboxes() {
   for (int i = gThird ? 0 : 1; i < 2; i++) {  // your own capsule too when the camera is outside it
     V3 a, b; float r;
     if (!playerCapsule(i, a, b, r)) continue;
+    // where the foot trails start (the heels): a small cross each
+    for (int f = 0; f < 2; f++) {
+      const FootTrail& ft = gFoot[i][f];
+      if (!ft.n) continue;
+      V3 h = ft.p[ft.n - 1];
+      float hc[4] = {0.2f, 1.0f, 1.0f, 1};
+      wireLine(h - V3{3, 0, 0}, h + V3{3, 0, 0}, hc); wireLine(h - V3{0, 3, 0}, h + V3{0, 3, 0}, hc); wireLine(h - V3{0, 0, 3}, h + V3{0, 0, 3}, hc);
+    }
     for (int k = 0; k < N; k++) {
       float a0 = k * 6.2831853f / N, a1 = (k + 1) * 6.2831853f / N;
       V3 d0 = {cosf(a0) * r, sinf(a0) * r, 0}, d1 = {cosf(a1) * r, sinf(a1) * r, 0};

@@ -211,6 +211,52 @@ static void ragRotation(const float A[9], float R[9]) {
   memcpy(R, M, sizeof M);
 }
 
+// the heels, for the foot trails: per foot, the bind-pose vertices of the back quarter of the sole region. Their
+// skinned average (drawModel -> gHeel) sits inside the heel. Read off the mesh: the sideways axis is the one the
+// T-pose arms span widest, each foot is the low vertices on one side, and the heel is the end of the foot nearer
+// the ankle (the toes stick out away from it).
+static std::vector<uint32_t> gHeelV[2];
+static V3 gHeel[2];
+static bool gHeelOK = false;
+static void heelFind() {
+  Model& m = gModel;
+  gHeelV[0].clear(); gHeelV[1].clear(); gHeelOK = false;
+  if (!m.nv) return;
+  auto P = [&](uint32_t i) { return V3{m.pos[i * 3], m.pos[i * 3 + 1], m.pos[i * 3 + 2]}; };
+  V3 lo = P(0), hi = P(0);
+  for (uint32_t i = 1; i < m.nv; i++) { V3 p = P(i); lo = {minf(lo.x, p.x), minf(lo.y, p.y), minf(lo.z, p.z)}; hi = {maxf(hi.x, p.x), maxf(hi.y, p.y), maxf(hi.z, p.z)}; }
+  float H = hi.z - lo.z;
+  if (H <= 0) return;
+  int side = (hi.x - lo.x) > (hi.y - lo.y) ? 0 : 1, fwd = 1 - side;
+  auto C = [](V3 p, int a) { return a == 0 ? p.x : p.y; };
+  float mid = 0.5f * (C(lo, side) + C(hi, side));
+  for (int f = 0; f < 2; f++) {
+    std::vector<uint32_t> foot;
+    V3 ank = {0, 0, 0}; int na = 0;
+    for (uint32_t i = 0; i < m.nv; i++) {
+      V3 p = P(i);
+      if ((C(p, side) > mid) != (f == 1)) continue;
+      float z = p.z - lo.z;
+      if (z < 0.06f * H) foot.push_back(i);
+      else if (z < 0.11f * H) { ank = ank + p; na++; }
+    }
+    if (foot.empty() || !na) return;
+    ank = ank * (1.0f / na);
+    float f0 = 1e9f, f1 = -1e9f;
+    for (uint32_t i : foot) { float c = C(P(i), fwd); f0 = minf(f0, c); f1 = maxf(f1, c); }
+    // the heel end: whichever end of the foot the ankle is closer to
+    bool heelLow = fabsf(C(ank, fwd) - f0) < fabsf(C(ank, fwd) - f1);
+    float L = f1 - f0;
+    for (uint32_t i : foot) {
+      V3 p = P(i);
+      float c = C(p, fwd);
+      bool back = heelLow ? c < f0 + 0.3f * L : c > f1 - 0.3f * L;
+      if (back && p.z - lo.z < 0.045f * H) gHeelV[f].push_back(i);
+    }
+    if (gHeelV[f].empty()) return;
+  }
+  gHeelOK = true;
+}
 static void modelInit() {
   const uint8_t* d; size_t n;
   if (!loadResource(101, d, n) || n < 28 || memcmp(d, "DMDL", 4)) return;
@@ -316,6 +362,7 @@ static void modelInit() {
   rendererSkinTexture(w0, h0, 3, levels);
   m.ok = true;
   ragBuild();
+  heelFind();
 }
 
 // A pose: per-clip time (seconds) and blend weight. Looping clips wrap (their last frame repeats the first),
@@ -582,6 +629,11 @@ static bool (*gRagCollide)(V3 a, V3 b, V3& hit, V3& n) = nullptr;static V3 drawM
     m.sp[i] = place(px, py, pz);
     if (!ragOn) { nx /= WIDE; ny /= WIDE; nz /= TALL; }
     m.sn[i] = norm(V3{cy * nx - sy * ny, sy * nx + cy * ny, nz});
+  }
+  for (int f = 0; f < 2 && gHeelOK; f++) {
+    V3 s = {0, 0, 0};
+    for (uint32_t v : gHeelV[f]) s = s + m.sp[v];
+    gHeel[f] = s * (1.0f / gHeelV[f].size());
   }
   float c[4] = {tint[0], tint[1], tint[2], matcap ? -(float)matcap : rim};  // negative alpha = matcap layer
   size_t base = gSk.size();

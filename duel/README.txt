@@ -38,9 +38,11 @@ MOVEMENT (F4 or the menu switches VQ3 / CPM, as in DeFRaG)
     speed when sliding up ramps"). A normal 320 run stays on most ramps; a dash or strafe-jump speed launches.
   ROCKET / GRENADE TRAILS: one jointed ribbon each, thickest right behind the projectile and tapering to a
     point at the far end; once the projectile's gone the trail fades and thins out.
-  FOOT TRAIL: every player leaves a short glowing trail from their feet in their colour (the last 0.25 s of
-    where the feet were, drawn as one jointed ribbon like the rocket trails, so it never breaks or doubles up;
-    thin and clear at the old end, a white core at the feet). Cut on death, respawn and teleport.
+  FOOT TRAIL: every player leaves a short glowing trail from each foot in their colour, starting inside the
+    heel (the heels are found on the model's mesh at load and follow the animation). Each is the last 0.25 s
+    of where that heel was, drawn as one jointed ribbon like the rocket trails, so it never breaks or doubles
+    up; thin and clear at the old end, a white core at the heel. Cut on death, respawn and teleport. F1
+    HITBOXES marks the heel points with small cyan crosses.
   Players are 1.25x Quake 3 size (PSCALE in world.h): a 37.5 x 37.5 x 70 box with the eye 32.5 above the
   origin, and the hit capsule and drawn model scaled to match. Speeds, jump, step height, weapons and the map
   are unchanged. The F1 CHARACTER knobs are in Quake 3 size and get scaled by the same 1.25.

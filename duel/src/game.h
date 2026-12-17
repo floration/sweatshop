@@ -1158,16 +1158,14 @@ static bool ragCollide(V3 a, V3 b, V3& hit, V3& n) {
   hit = t.end; n = t.n;
   return true;
 }
-// a short trail from the player's feet: where the feet have been over the last FT_LIFE seconds, drawn as one
-// jointed ribbon (the same gap-free strip as the rocket trails), thin and clear at the old end, in the
-// player's colour at the feet
+// a short trail from each foot, starting inside the heel (the skinned heel points, model.h gHeel): where that
+// heel has been over the last FT_LIFE seconds, drawn as one jointed ribbon (the same gap-free strip as the rocket
+// trails), thin and clear at the old end, in the player's colour at the heel
 static const int FT_MAX = 40;
 static const float FT_LIFE = 0.25f;
 struct FootTrail { V3 p[FT_MAX]; float t[FT_MAX]; int n; float lastT; };
-static FootTrail gFoot[2];
-static void footTrail(const Player& p, V3 pos0, float t) {
-  FootTrail& ft = gFoot[&p == &P[0] ? 0 : 1];
-  V3 feet = pos0 + V3{0, 0, PMIN.z + 1.5f};
+static FootTrail gFoot[2][2];  // [player][foot]
+static void footTrail(FootTrail& ft, const Player& p, V3 feet, float t) {
   if (!p.alive || t < ft.lastT || (ft.n && len(feet - ft.p[ft.n - 1]) > 120)) ft.n = 0;  // dead / respawned / teleported
   ft.lastT = t;
   if (!p.alive) return;
@@ -1185,11 +1183,15 @@ static void footTrail(const Player& p, V3 pos0, float t) {
   if (n < 2) return;
   float c0[4] = {p.col[0], p.col[1], p.col[2], 0}, c1[4] = {p.col[0], p.col[1], p.col[2], 0.7f};
   float w0[4] = {1, 1, 1, 0}, w1[4] = {1, 1, 1, 0.5f};
-  ribbon(gFx, pts, n, 0.5f, 4.0f, c0, c1, true);
-  ribbon(gFx, pts, n, 0.2f, 1.2f, w0, w1, true);  // a bright core
+  ribbon(gFx, pts, n, 0.4f, 3.0f, c0, c1, true);
+  ribbon(gFx, pts, n, 0.15f, 0.9f, w0, w1, true);  // a bright core
 }
 static void drawPlayerModel(const Player& p, V3 pos0, float t) {
-  footTrail(p, pos0, t);
+  FootTrail* ft = gFoot[&p == &P[0] ? 0 : 1];
+  if (!gModel.ok || !gHeelOK) {  // no model: one trail from the middle of the feet
+    footTrail(ft[0], p, pos0 + V3{0, 0, PMIN.z + 1.5f}, t);
+    ft[1].n = 0;
+  }
   if (gModel.ok) {
     // pick and cross-fade clips from what the player is doing: idle / 4-way run (blended by move direction,
     // played faster or slower with speed) / jump while airborne / death once killed (the corpse stays until respawn,
@@ -1254,6 +1256,7 @@ static void drawPlayerModel(const Player& p, V3 pos0, float t) {
     // matcap: the local player is the friendly (purple), the other one the enemy (green)
     int mc = gMatcap ? (&p == &P[0] ? 2 : 1) : 0;
     V3 hand = drawModel(at + V3{0, 0, PMIN.z}, yaw, a.ps, p.col, dead ? 0.3f : 0.9f, !dead && p.ducked ? 0.72f : 1.0f, mc, dead ? &a.rd : nullptr);
+    if (gHeelOK) for (int f = 0; f < 2; f++) footTrail(ft[f], p, gHeel[f], t);
     if (dead) return;
     V3 af = angForward(p.yaw, p.pitch), r = angRight(p.yaw), up = cross(r, af);
     const float* wc = WD[p.weapon].col;
