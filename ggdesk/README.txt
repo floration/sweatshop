@@ -15,8 +15,8 @@ Columns
 
 Run ggdesk_prebuilt.exe. Only one copy runs at a time.
 
-Clicking ggdesk makes it the active window (it still stays behind everything). Hover highlights only show
-while it's active; clicks work either way, so the first click on it already selects/opens.
+Clicking ggdesk makes it the active window (it still stays behind everything). There are no hover effects;
+clicks work whether it's active or not, so the first click on it already selects/opens.
 
 Controls
   Click item            select it (selection stays visible, dimmer when ggdesk isn't active)
@@ -43,7 +43,7 @@ Options (changes apply live; everything is saved in HKCU\Software\ggdesk)
   Show taskbar icon   gives ggdesk a taskbar button (and an Alt+Tab entry)
   Start at boot   adds/removes a HKCU\...\Run entry pointing at the exe wherever it currently is
   Text colour     colour of the text, lines, the X and the cog (default white; the shadow stays black)
-  Highlight colour   colour of the hover bar (default black, drawn see-through)
+  Highlight colour   colour of the selection bar (default black, drawn see-through)
   Preview         shows the font and colours as they will look
 
 Windows running as administrator can't be minimized by Win+D unless ggdesk is also run as administrator.

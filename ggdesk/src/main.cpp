@@ -957,18 +957,7 @@ static LRESULT CALLBACK wndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
     else if (b == 2) openOptions();
     return 0;
   }
-  case WM_MOUSEMOVE: {
-    int x = GET_X_LPARAM(lp), y = GET_Y_LPARAM(lp);
-    int hb = hitButton(x, y), it = -1;
-    int ci = hb ? -1 : hitTest(x, y, &it);
-    if (ci < 0) it = -1;
-    if (hb != g_hoverBtn || ci != g_hoverCol || it != g_hoverItem) { g_hoverBtn = hb; g_hoverCol = ci; g_hoverItem = it; redraw(); }
-    TRACKMOUSEEVENT t = {sizeof t, TME_LEAVE, h, 0}; TrackMouseEvent(&t);
-    return 0;
-  }
-  case WM_MOUSELEAVE:
-    if (g_hoverItem != -1 || g_hoverBtn) { g_hoverCol = g_hoverItem = -1; g_hoverBtn = 0; redraw(); }
-    return 0;
+  // goochie: no hover effects at all (g_hover* stay -1/0, so redraw never draws one)
   case WM_LBUTTONDOWN: {
     // double-click detection done by hand: a never-activated layered window can miss WM_LBUTTONDBLCLK
     static DWORD lastT; static POINT lastP; static int lastC = -1, lastI = -1;
