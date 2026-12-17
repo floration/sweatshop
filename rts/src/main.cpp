@@ -269,14 +269,28 @@ static int runShots() {
       }
       // out of range: he closes in, then shoots
       {
-        Unit& t = U[tgt]; t.x = hx + 14; t.y = hy - 0.5f; t.hp = t.maxHp;
+        Unit& t = U[tgt]; t.x = hx + 20; t.y = hy - 0.5f; t.hp = t.maxHp;
         float hpa = t.hp;
         heroAttack(tgt);
-        int f = 0;
+        int f = 0, fired0 = g_shotsFired;
         for (; f < 600 && U[tgt].alive && U[tgt].hp >= hpa; f++) simTick(1 / 60.0f);
         float d = hypotf(U[G.hero].x - U[tgt].x, U[G.hero].y - U[tgt].y);
-        fprintf(log, "hero: M1 on enemy 14 away, first hit after %.2f s at distance %.1f\n", f / 60.0f, d);
+        fprintf(log, "hero: M1 on enemy 20 away, first hit after %.2f s (%d shots) at distance %.1f\n", f / 60.0f, g_shotsFired - fired0, d);
         heroStop();
+      }
+      // accuracy by distance: sure hits out to half range, down to 50% at full range
+      {
+        Unit& t = U[tgt]; Unit& h4 = U[G.hero];
+        fprintf(log, "hero accuracy (range %.0f):", HERO_RANGE);
+        const float ds[4] = {4, 7, 10.5f, 14};
+        for (int k = 0; k < 4; k++) {
+          t.x = h4.x + ds[k] + urad(t) + urad(h4); t.y = h4.y;
+          int hits = 0;
+          for (int n = 0; n < 400; n++) { t.hp = t.maxHp; t.alive = true; h4.atkTgt = tgt; float hb = t.hp; fireHit(G.hero); if (t.hp < hb) hits++; }
+          fprintf(log, "  %.1f -> %d%% (expect %d%%)", ds[k], hits / 4, (int)(hitChance(ds[k], HERO_RANGE) * 100 + 0.5f));
+        }
+        fprintf(log, "\n");
+        t.hp = t.maxHp; g_tracers.clear(); g_parts.clear();
       }
       // a grenade into a cluster
       {

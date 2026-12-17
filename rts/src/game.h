@@ -5,11 +5,11 @@
 
 struct UType { const char* name; float hp, speed, range, sight, dmg, cd, radius; int cost; float buildTime; bool melee, building; int bw; };
 static const UType UT[UT_COUNT] = {
-    {"Trooper", 60, 2.4f, 4.5f, 7.5f, 9, 0.9f, 0.18f, 50, 5.0f, false, false, 0},
-    {"Bruiser", 150, 2.4f, 2.6f, 6.5f, 20, 1.2f, 0.22f, 75, 7.0f, false, false, 0},
-    {"Runner", 42, 2.4f, 3.2f, 8.5f, 6, 0.55f, 0.16f, 40, 4.0f, false, false, 0},
+    {"Trooper", 60, 2.4f, 7.0f, 10.0f, 9, 0.9f, 0.18f, 50, 5.0f, false, false, 0},
+    {"Bruiser", 150, 2.4f, 4.0f, 8.0f, 20, 1.2f, 0.22f, 75, 7.0f, false, false, 0},
+    {"Runner", 42, 2.4f, 5.0f, 10.0f, 6, 0.55f, 0.16f, 40, 4.0f, false, false, 0},
     {"Barracks", 1600, 0, 0, 8, 0, 0, 1.0f, 0, 0, false, true, 2},
-    {"Fortress", 2600, 0, 6.5f, 9, 14, 1.3f, 1.5f, 0, 0, false, true, 3},
+    {"Fortress", 2600, 0, 9.0f, 11, 14, 1.3f, 1.5f, 0, 0, false, true, 3},
 };
 static const char* UT_KEYS = "QWE";
 
@@ -506,7 +506,13 @@ static void damage(int id, float dmg, int byTeam, int attacker) {
 // ---- attacks, Dota style: wind up (the attack point), the shot itself (hitscan: it lands the instant it fires),
 // wind down (backswing), then the cooldown before the next one can start. Moving during the wind-up cancels the
 // shot; moving during the wind-down just cuts the animation short.
-static const float HERO_HP = 200, HERO_DMG = 20, HERO_RANGE = 8;
+static const float HERO_HP = 200, HERO_DMG = 20, HERO_RANGE = 14;
+// accuracy: a sure hit out to half the range, then falling off in a straight line to 50% at full range
+static float hitChance(float d, float range) {
+  if (range <= 0 || d <= range * 0.5f) return 1.0f;
+  return fmaxf(0.5f, 1.0f - 0.5f * (d - range * 0.5f) / (range * 0.5f));
+}
+static int g_shotsFired = 0, g_shotsHit = 0;  // for the test
 struct AtkTimes { float wind, back, cd, dmg, range; };
 static AtkTimes atkTimes(const Unit& u) {
   const UType& T = UT[u.type];
@@ -542,9 +548,23 @@ static void fireHit(int id) {
   }
   float hx = t.x, hy = t.y, hz = t.prone ? 0.12f : 0.32f;
   if (UT[t.type].building) { float w = (float)UT[t.type].bw; hx = fmaxf((float)t.bx, fminf(u.x, t.bx + w)); hy = fmaxf((float)t.by, fminf(u.y, t.by + w)); hz = 0.8f; }
-  g_tracers.push_back({fx, fy, z, hx + (rndf() - 0.5f) * 0.1f, hy + (rndf() - 0.5f) * 0.1f, hz, 0, u.team});
-  for (int k = 0; k < 3; k++) g_parts.push_back({hx, hy, hz, (rndf() - 0.5f) * 2, (rndf() - 0.5f) * 2, 1 + rndf(), 0.2f, 0.2f, UT[t.type].building ? rgba(200, 190, 170) : rgba(170, 30, 30)});
-  damage(tid, at.dmg, u.team, id);
+  float dist = edgeDist(u.x, u.y, t) - urad(u);
+  bool hit = UT[t.type].building || rndf() < hitChance(dist, at.range);
+  g_shotsFired++;
+  if (hit) {
+    g_shotsHit++;
+    g_tracers.push_back({fx, fy, z, hx + (rndf() - 0.5f) * 0.1f, hy + (rndf() - 0.5f) * 0.1f, hz, 0, u.team});
+    for (int k = 0; k < 3; k++) g_parts.push_back({hx, hy, hz, (rndf() - 0.5f) * 2, (rndf() - 0.5f) * 2, 1 + rndf(), 0.2f, 0.2f, UT[t.type].building ? rgba(200, 190, 170) : rgba(170, 30, 30)});
+    damage(tid, at.dmg, u.team, id);
+  } else {
+    // a miss: the round goes past, close to him, and kicks up dirt behind
+    float dx = hx - fx, dy = hy - fy, l = fmaxf(0.01f, hypotf(dx, dy));
+    float side = (rndf() < 0.5f ? -1.0f : 1.0f) * (0.35f + rndf() * 0.35f), over = 0.6f + rndf() * 1.5f;
+    float mx = hx + (-dy / l) * side + dx / l * over, my = hy + (dx / l) * side + dy / l * over;
+    float mz = 0.05f;
+    g_tracers.push_back({fx, fy, z, mx, my, mz, 0, u.team});
+    for (int k = 0; k < 3; k++) g_parts.push_back({mx, my, mz, (rndf() - 0.5f) * 1.5f, (rndf() - 0.5f) * 1.5f, 1.2f + rndf(), 0.25f, 0.25f, rgba(150, 130, 100)});
+  }
   if (u.hero) sfx(2200, 380, 0.09f, 0.2f, W_NOISE);
   else if (u.type == UT_RUNNER) sfxAt(u.x, u.y, 1400, 500, 0.06f, 0.14f, W_NOISE);
   else if (u.type == UT_BRUISER) sfxAt(u.x, u.y, 700, 120, 0.16f, 0.26f, W_NOISE);

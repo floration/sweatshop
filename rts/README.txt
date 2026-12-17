@@ -24,10 +24,15 @@ seconds; lose the barracks and it's over.
 YOUR SOLDIER
   Left click is the action button. On open ground it runs there (hold it
   to keep steering). On an enemy it attacks, Dota style: he runs until
-  it's in range (8), stops, turns to it, winds up (0.25 s), fires, winds
+  it's in range (14), stops, turns to it, winds up (0.25 s), fires, winds
   down (0.25 s) and waits out the cooldown, then goes again until it dies
   or you give another order (one shot every 0.7 s, 20 damage). Shots are
   hitscan: the damage lands the instant he fires, shown as a thin tracer.
+  ACCURACY: every shot inside half the range is a sure hit; past that the
+  chance drops in a straight line to 50% at full range (75% at 3/4). A
+  miss zips past the target and kicks up dirt behind it. Buildings are
+  always hit. Enemies follow the same rule with their own ranges
+  (troopers 7, runners 5, bruisers 4, fortress 9).
   Moving during the wind-up cancels the shot; moving during the wind-down
   just cuts it short. Every soldier fights the same way (troopers 0.3 s
   wind-up, bruisers a slow 0.45 s, runners a quick 0.15 s).
