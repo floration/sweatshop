@@ -77,7 +77,13 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR, int) {
     for (int i = 1; i < argc; i++) { std::wstring a = argv[i]; std::string s(a.begin(), a.end()); if (s == "--shots") shots = true; else if (s == "--play") play = true; else scenePath = s; }
     if (shots) { CreateDirectoryA("test_results", 0); g_log = fopen("test_results/log.txt", "w"); } else g_log = fopen("re_log.txt", "w");
     CoInitializeEx(0, COINIT_APARTMENTTHREADED); loadPixFont(12); g_E.init();
-    if (!g_E.sc.load(scenePath)) { if (shots) { LOG("cannot load %s", scenePath.c_str()); return 1; } fatal("Could not open the scene %s", scenePath.c_str()); }
+    if (!g_E.sc.load(scenePath) && scenePath == "scenes\\sample.scn") {   // run from a lone exe: write the built-in sample next to it
+        static const u8 SAMPLE[] = {
+#include "sample_scn.inc"
+        };
+        CreateDirectoryA("scenes", 0); FILE* f = fopen("scenes\\sample.scn", "wb"); if (f) { fwrite(SAMPLE, 1, sizeof SAMPLE, f); fclose(f); } g_E.sc.load(scenePath);
+    }
+    if (g_E.sc.rooms.empty() && !g_E.sc.load(scenePath)) { if (shots) { LOG("cannot load %s", scenePath.c_str()); return 1; } fatal("Could not open the scene %s", scenePath.c_str()); }
     g_E.rebuild(); g_E.loadBgs(); g_G.E = &g_E; g_Ed.E = &g_E;
     if (shots) { runShots(); if (g_log) fclose(g_log); return 0; }
 
@@ -86,6 +92,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR, int) {
     AdjustWindowRect(&wr, WS_OVERLAPPEDWINDOW, FALSE); int ww = wr.right - wr.left, wh = wr.bottom - wr.top;
     g_hwnd = CreateWindowA("re_wnd", "re - PS1 scene maker", WS_OVERLAPPEDWINDOW | WS_VISIBLE, (sw - ww) / 2, tmax(0, (shh - wh) / 2 - 20), ww, wh, 0, 0, hi, 0);
     DragAcceptFiles(g_hwnd, TRUE); g_P.init(g_hwnd, hi); g_Ed.opened();
+    { bool stale = false; for (int i = 0; i < (int)g_E.sc.cams.size(); i++) if (!g_E.fresh(i)) stale = true; if (stale) g_Ed.startBake(false, false); }   // first run: bake what is missing
     if (play) { g_quitOnEsc = true; startPlay(g_E.sc.spawn, g_E.sc.spawnYaw); }
     LARGE_INTEGER fq, t0, t1; QueryPerformanceFrequency(&fq); QueryPerformanceCounter(&t0); double acc = 0;
     while (g_running) {

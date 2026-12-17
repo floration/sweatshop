@@ -1,8 +1,8 @@
 font: Determination (h 16, cap 3-11)
 world mesh: 6074 polygons, 22 textures
 scene scenes\sample.scn: 4 rooms, 122 faces, 6 cameras, 6 lights
-baked hallA in 140 ms
-baked hallB in 125 ms
+baked hallA in 125 ms
+baked hallB in 109 ms
 baked corrW in 94 ms
 baked corrE in 94 ms
 baked office in 62 ms
