@@ -110,8 +110,9 @@ BUILD
   then copies it to duel_prebuilt.exe. If the Vulkan SDK's glslc is installed the shaders in shaders\ are
   recompiled to SPIR-V in src\spv first; otherwise the committed ones are used. Needs a Vulkan 1.3 GPU driver.
   No external libraries: Win32 for the window, input, sound (waveOut) and sockets.
-  Text is the New Drop Era font (uploads\NEW_DROP_ERA.ttf -> assets\newdropera.ttf, baked in as
-  src\font_newdropera.inc). Each text size is rasterised by GDI at its real pixel size the first time it's used
+  Text is the Megalomania font (uploads\Megalomania.ttf -> assets\megalomania.ttf, baked in as
+  src\font_megalomania.inc). If the font is a pixel font, its native grid size is detected and text uses whole
+  multiples of it, hard-edged. Each text size is rasterised by GDI at its real pixel size the first time it's used
   (no scaling) and drawn one texel per pixel, with a hard black shadow down-right and a soft glow behind both;
   characters it lacks fall back to a built-in 5x7 font at a whole-number scale. Fog lives in shaders\fog.glsl (shared by the world, map and skin shaders).
   After building, build.bat runs "duel.exe -selftest obj\selftest.txt" (headless, no window) and prints it:

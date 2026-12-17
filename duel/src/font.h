@@ -1,4 +1,4 @@
-// Text font: New Drop Era (src/font_newdropera.inc, from assets/newdropera.ttf) baked into the exe.
+// Text font: Megalomania (src/font_megalomania.inc, from assets/megalomania.ttf) baked into the exe.
 // Every text size is rasterised by GDI at its real pixel size (no scaling): the first time a size is asked for, its
 // glyphs are drawn into a free strip of the atlas texture (gFontDirty makes the renderer re-upload it), and text is
 // drawn 1:1 on whole pixels. A size is named by its capital-letter height in pixels, round(6 * sc), so layouts
@@ -12,7 +12,7 @@ static std::vector<uint8_t> g_fontPix;
 static bool gFontDirty = false;
 
 static const uint8_t FONT_TTF[] = {
-#include "font_newdropera.inc"
+#include "font_megalomania.inc"
 };
 static const uint8_t FONT57[95][5] = {
 {0,0,0,0,0},{0,0,0x5F,0,0},{0,7,0,7,0},{0x14,0x7F,0x14,0x7F,0x14},{0x24,0x2A,0x7F,0x2A,0x12},{0x23,0x13,0x08,0x64,0x62},{0x36,0x49,0x56,0x20,0x50},{0,0x08,0x07,0x03,0},{0,0x1C,0x22,0x41,0},{0,0x41,0x22,0x1C,0},{0x2A,0x1C,0x7F,0x1C,0x2A},{8,8,0x3E,8,8},{0,0x80,0x70,0x30,0},{8,8,8,8,8},{0,0,0x60,0x60,0},{0x20,0x10,8,4,2},
@@ -62,6 +62,44 @@ static uint8_t dibAt(int x, int y) {
   return (uint8_t)a;
 }
 
+// Pixel fonts (blocky TTFs drawn on a pixel grid) only look right at their native size and whole multiples of it,
+// without antialiasing. fontDetectPixelGrid tries em sizes 5..40 and looks for one where antialiased rendering
+// leaves (almost) no partly-covered pixels: that is the native size. g_pixEm > 0 then makes every text size render
+// at the nearest whole multiple of it, unantialiased.
+static int g_pixEm = 0, g_pixCap = 0;
+static void fontDetectPixelGrid() {
+  const wchar_t* probe = L"HOWMAEX8ae";
+  int bestEm = 0, bestCap = 0; float bestGrey = 1;
+  for (int em = 5; em <= 40; em++) {
+    HFONT f = CreateFontW(-em, 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET, OUT_TT_PRECIS, CLIP_DEFAULT_PRECIS, ANTIALIASED_QUALITY,
+                          DEFAULT_PITCH | FF_DONTCARE, g_face);
+    if (!f) continue;
+    HGDIOBJ of = SelectObject(g_fdc, f);
+    memset(g_fbits, 0, FDIB * FDIB * 4);
+    TextOutW(g_fdc, 4, 4, probe, (int)wcslen(probe)); GdiFlush();
+    int lit = 0, grey = 0, top = -1, bot = -1;
+    for (int y = 0; y < FDIB; y++)
+      for (int x = 0; x < FDIB; x++) {
+        uint8_t a = dibAt(x, y);
+        if (!a) continue;
+        lit++;
+        if (a < 230) grey++;
+      }
+    // capital height at this size, from 'H' alone
+    memset(g_fbits, 0, FDIB * FDIB * 4);
+    wchar_t wc = L'H';
+    TextOutW(g_fdc, 4, 4, &wc, 1); GdiFlush();
+    for (int y = 0; y < FDIB; y++)
+      for (int x = 0; x < FDIB; x++) if (dibAt(x, y) > 128) { if (top < 0) top = y; bot = y; break; }
+    SelectObject(g_fdc, of);
+    DeleteObject(f);
+    if (lit < 20 || top < 0) continue;
+    float g = (float)grey / lit;
+    if (g < bestGrey - 0.005f) { bestGrey = g; bestEm = em; bestCap = bot - top + 1; }
+  }
+  if (bestEm && bestGrey < 0.04f) { g_pixEm = bestEm; g_pixCap = bestCap; }
+}
+
 static void buildSize(FontSize& fs);
 static FontSize& fontSize(int cap) {
   if (cap < 4) cap = 4;
@@ -96,7 +134,14 @@ static void buildSize(FontSize& fs) {
   HFONT f = 0;
   if (g_ttfOK) {
     int em = std::max(4, (int)lroundf(fs.cap / g_capRatio));
-    f = CreateFontW(-em, 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET, OUT_TT_PRECIS, CLIP_DEFAULT_PRECIS, ANTIALIASED_QUALITY,
+    DWORD quality = ANTIALIASED_QUALITY;
+    if (g_pixEm) {
+      // pixel font: the nearest whole multiple of its native size, hard-edged
+      int k = std::max(1, (int)lroundf((float)fs.cap / g_pixCap));
+      em = g_pixEm * k;
+      quality = NONANTIALIASED_QUALITY;
+    }
+    f = CreateFontW(-em, 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET, OUT_TT_PRECIS, CLIP_DEFAULT_PRECIS, quality,
                     DEFAULT_PITCH | FF_DONTCARE, g_face);
   }
   if (!f) {
@@ -189,6 +234,7 @@ static void fontInit() {
   }
   SelectObject(g_fdc, of);
   DeleteObject(f);
+  if (g_ttfOK) fontDetectPixelGrid();
 }
 
 // ---- 2D drawing (pixels, y down) ----------------------------------------------------------------------------------
