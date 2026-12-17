@@ -1,4 +1,4 @@
-// Text font: Geometrica (src/font_geometrica.inc, from assets/geometrica.otf) baked into the exe.
+// Text font: New Drop Era (src/font_newdropera.inc, from assets/newdropera.ttf) baked into the exe.
 // Every text size is rasterised by GDI at its real pixel size (no scaling): the first time a size is asked for, its
 // glyphs are drawn into a free strip of the atlas texture (gFontDirty makes the renderer re-upload it), and text is
 // drawn 1:1 on whole pixels. A size is named by its capital-letter height in pixels, round(6 * sc), so layouts
@@ -12,7 +12,7 @@ static std::vector<uint8_t> g_fontPix;
 static bool gFontDirty = false;
 
 static const uint8_t FONT_TTF[] = {
-#include "font_geometrica.inc"
+#include "font_newdropera.inc"
 };
 static const uint8_t FONT57[95][5] = {
 {0,0,0,0,0},{0,0,0x5F,0,0},{0,7,0,7,0},{0x14,0x7F,0x14,0x7F,0x14},{0x24,0x2A,0x7F,0x2A,0x12},{0x23,0x13,0x08,0x64,0x62},{0x36,0x49,0x56,0x20,0x50},{0,0x08,0x07,0x03,0},{0,0x1C,0x22,0x41,0},{0,0x41,0x22,0x1C,0},{0x2A,0x1C,0x7F,0x1C,0x2A},{8,8,0x3E,8,8},{0,0x80,0x70,0x30,0},{8,8,8,8,8},{0,0,0x60,0x60,0},{0x20,0x10,8,4,2},
