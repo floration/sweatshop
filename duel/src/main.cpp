@@ -548,8 +548,7 @@ static void drawDbg() {
   // a section heading: rule, title, and an optional colour swatch at the right
   float hk = 1;  // the left panel's close-up factor while drawing it
   auto heading = [&](float px, const char* t, const float* sw) {
-    iy += gDbgH * 0.6f * hk;
-    uiRect(px + 6 * u, iy - gDbgH * 0.5f, w - 12 * u, 1.0f * u, 1.0f, 0.55f, 0.2f, 0.5f);
+    iy += gDbgH * 0.6f * hk;  // the gap stays; no separator rule (goochie)
     text(px + 6 * u, iy + gDbgH * 0.1f, sc, t, 1.0f, 0.55f, 0.2f, 0.9f, 0);
     if (sw) {
       uiRect(px + w - 30 * u, iy - gDbgH * 0.15f, 24 * u, gDbgH * 1.4f, 0.8f, 0.8f, 0.8f, 1);
