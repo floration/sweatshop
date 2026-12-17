@@ -4,7 +4,9 @@ A 1v1 arena shooter in the Quake 3 mould. Three weapons, each with two attacks. 
 on Shift for now; mouse 2 is dash / walljump) spend the same ammo and wait on the same refire timer, so a rail
 shot also locks the laser for 1.5 s.
 
-Every weapon effect is in the shooter's team colour (you green, the enemy its matcap green turned by ENEMY HUE):
+Both sides wear the same shiny matcap (assets\matcap_green.png): the enemy green (turned by ENEMY HUE), you /
+friendlies turned to bright orange (hue -50 degrees, about 1, 0.55, 0.05), which is also your team colour.
+Every weapon effect is in the shooter's team colour (you orange, the enemy its matcap green turned by ENEMY HUE):
 the lightning bolt and its sparks / glow, the rail, shotgun tracers and sparks, plasma bolts and their bursts,
 rocket and grenade fire trails and glows, explosions (flash, sparks, light), muzzle flashes and the glowing tip
 of the gun players hold. Smoke stays grey; the HUD's weapon colours are unchanged.

@@ -294,7 +294,7 @@ static LRESULT CALLBACK wndProc(HWND h, UINT m, WPARAM w, LPARAM l) {
 
 // ---- modes --------------------------------------------------------------------------------------------------------
 static void setColors() {
-  P[0].col[0] = 0.25f; P[0].col[1] = 1.0f; P[0].col[2] = 0.35f;
+  hueRotate(ENEMY_BASE, (float)FRIEND_HUE, P[0].col);  // you: the shiny matcap's green turned bright orange
   hueRotate(ENEMY_BASE, (float)gEnemyHue, P[1].col);
 }
 static void startPractice() {

@@ -84,6 +84,8 @@ static std::vector<uint8_t> resampleRGBA(const std::vector<uint8_t>& s, uint32_t
 
 static bool gMatcap = true;  // F1 debug menu: matcap shading on players (else diffuse + rim glow)
 static int gEnemyHue = 0;    // F1 debug menu ENEMY HUE: degrees the enemy's matcap and colour are hue-rotated
+// you / friendlies wear the enemy's shiny matcap too, turned to bright orange (green 0.66,1,0 -> about 1,0.55,0.05)
+static const int FRIEND_HUE = 310;
 // rotate a colour's hue by deg degrees (around the grey axis, same as shaders/skin.frag)
 static void hueRotate(const float* in, float deg, float* out) {
   float th = deg * 3.14159265f / 180.0f, cs = cosf(th), sn = sinf(th), k = 0.57735027f;
@@ -373,8 +375,10 @@ static V3 drawModel(V3 feet, float yaw, const Pose& ps, const float* tint, float
     for (uint32_t v : gHeelV[f]) s = s + m.sp[v];
     gHeel[f] = s * (1.0f / gHeelV[f].size());
   }
-  float c[4] = {tint[0], tint[1], tint[2], matcap ? -(float)matcap : rim};  // negative alpha = matcap layer
-  if (matcap) { c[0] = matcap == 1 ? gEnemyHue / 360.0f : 0; c[1] = c[2] = 0; }  // matcap: r = hue turn
+  // negative alpha = matcap layer: both sides use the shiny one (layer 1), the enemy turned by ENEMY HUE, the
+  // friendly side (matcap 2) turned to bright orange
+  float c[4] = {tint[0], tint[1], tint[2], matcap ? -1.0f : rim};
+  if (matcap) { c[0] = (matcap == 1 ? gEnemyHue : FRIEND_HUE) / 360.0f; c[1] = c[2] = 0; }  // matcap: r = hue turn
   size_t base = gSk.size();
   gSk.resize(base + m.ni);
   for (uint32_t j = 0; j < m.ni; j++) {
