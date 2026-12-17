@@ -116,6 +116,13 @@ static void runShots() {
       LOG("door slide: %s -> %.2f %.2f .. %.2f %.2f depth %.2f", ok1 ? "ok" : "FAILED", t.a.x, t.a.z, t.b.x, t.b.z, t.depth);
       t = o; bool ok2 = g_Ed.fitOpening(t, P(10.5f, 3.f), P(11.5f, 3.f), len2d(sub2(o.b, o.a))); LOG("door hop: %s -> %.2f %.2f .. %.2f %.2f depth %.2f", ok2 ? "ok" : "FAILED", t.a.x, t.a.z, t.b.x, t.b.z, t.depth);
       g_Ed.restore(before); g_Ed.undo.clear(); }
+    // edge drag: grab storage's east wall with the mouse and pull it 1.5 m east
+    { std::string before = sc.text(); g_Ed.floor = 0; g_Ed.select(Sel()); g_Ed.tool = TOOL_SELECT; g_in.lb = false; g_Ed.needFit = true; g_Ed.frame(cv, 1280, 900, 1 / 60.0f);
+      auto at = [&](float x, float z) { g_in.mx = (int)lroundf(g_Ed.sx(x)); g_in.my = (int)lroundf(g_Ed.sy(z)); };
+      at(5.0f, 9.15f); g_Ed.frame(cv, 1280, 900, 1 / 60.0f); g_in.lb = g_in.lbHit = true; g_Ed.frame(cv, 1280, 900, 1 / 60.0f); g_in.lbHit = false;      for (int k = 1; k <= 6; k++) { at(5.0f + 1.5f * k / 6, 9.15f); g_Ed.frame(cv, 1280, 900, 1 / 60.0f); } writePng("test_results/editor_edge.png", cv.px.data(), cv.w, cv.h, 1);
+      g_in.lb = false; g_Ed.frame(cv, 1280, 900, 1 / 60.0f); int st = -1; for (size_t i = 0; i < sc.rooms.size(); i++) if (sc.rooms[i].name == "storage") st = (int)i;
+      std::string pts; if (st >= 0) for (auto& p : sc.rooms[st].pts) { char b[48]; snprintf(b, sizeof b, " (%.2f %.2f)", p.x, p.z); pts += b; } LOG("edge drag: storage corners now%s", pts.c_str());
+      g_Ed.restore(before); g_Ed.undo.clear(); g_Ed.select(Sel()); }
     LOG("shots done");
 }
 

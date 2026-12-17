@@ -23,7 +23,9 @@ EDITOR
            Enter or right click to close. Door/Window: click a wall, or drag along it for the width; between
            two rooms it sits in the gap and cuts both walls. Shift keeps a tool after placing.
   Select: click an object, drag to move it (a room carries its doors, boxes, lights, cameras along).
-     Drag a room's white corner dots to reshape it, a door's end squares to resize it, a camera's ring to aim.
+     Drag any room's edge (it lights up yellow under the mouse) to push that wall in or out: the walls either
+     side stretch, doors on it come along, and it snaps one wall gap from a facing neighbour or flush with a
+     parallel wall (alt = free). Drag a room's white corner dots to reshape it, a door's end squares to resize it, a camera's ring to aim.
      Q / E rotate 15 degrees (shift: 1)   arrows nudge 5 cm (shift: 50 cm)   Del delete   ctrl+D duplicate
      F2 rename   click a field to type (Enter sets, Tab next, Esc cancels)   blue < > fields: click to cycle
   Wall gap: neighbouring rooms always keep the same gap (= wall thickness, 0.3 m by default; "wall gap" in the

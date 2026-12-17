@@ -49,6 +49,7 @@ struct Editor {
     std::thread worker; std::atomic<int> bakeDone{ 0 }; std::atomic<bool> baking{ false }; std::atomic<int> bakeCur{ -1 }; int bakeTotal = 0, seenDone = 0; BakeProgress prog; std::unique_ptr<Scene> snap; std::vector<int> bakeList;
     int W = 640, H = 400, mapW = 300, pv = 1; P2 hover = { 0, 0 }; bool hoverIn = false, inMap = false; std::vector<u32> prev; int prevCam = -1;
     // dragging: 1 move the selection (and, for a room, what is in it), 3 move one point, 9 pan
+    int edgeIdx = -1; P2 edgeN = { 0, 0 }; std::vector<int> edgeDoors; int hovEdge = -1;   // drag 4: one room edge, pushed along its outward normal
     int drag = 0; P2 dragStart; bool dragMoved = false, dragSnap = false; struct Ref { float* x; float* z; float ox, oz; }; std::vector<Ref> grp; std::vector<int> grpBoxes;
     std::vector<P2> drawPts; bool doorDrag = false; P2 doorA;
     std::vector<Field> fields; int editField = -1; std::string editBuf; Sel editSel; bool editAll = false;
@@ -133,6 +134,10 @@ struct Editor {
         if (s.spawnFloor == floor && len2d(sub2(s.spawn, m)) < t) return { T_SPAWN, 0 };
         { int bd = -1; float bdd = 1e9f; for (size_t i = 0; i < s.openings.size(); i++) { if (s.openings[i].floor != floor) continue; float d = segDist(m, s.openings[i].a, s.openings[i].b); if (d < tmax(t * 1.6f, s.openings[i].depth * .5f + .05f) && d < bdd) { bdd = d; bd = (int)i; } } if (bd >= 0) return { T_DOOR, bd }; }
         int bb = -1; float ba = 1e9f; for (size_t i = 0; i < s.boxes.size(); i++) if (s.boxes[i].floor == floor && pointInPoly(boxCorners(s.boxes[i]), m) && s.boxes[i].w * s.boxes[i].d < ba) { ba = s.boxes[i].w * s.boxes[i].d; bb = (int)i; } if (bb >= 0) return { T_BOX, bb };
+        // a room's edge (away from its corners): grabbing it drags that wall in or out
+        { float be = t; int er = -1, ei = -1; for (size_t ri = 0; ri < s.rooms.size(); ri++) { auto& p = s.rooms[ri].pts; if (s.rooms[ri].floor != floor) continue; for (size_t i = 0; i < p.size(); i++) { P2 a = p[i], b = p[(i + 1) % p.size()];
+                if (len2d(sub2(m, a)) < t * 1.2f || len2d(sub2(m, b)) < t * 1.2f) continue; float d = segDist(m, a, b); if (d < be) { be = d; er = (int)ri; ei = (int)i; } } }
+            if (er >= 0) { if (vert) *vert = 1000 + ei; return { T_ROOM, er }; } }
         int br = -1; ba = 1e9f; for (size_t i = 0; i < s.rooms.size(); i++) if (s.rooms[i].floor == floor && pointInPoly(s.rooms[i].pts, m) && fabsf(polyArea(s.rooms[i].pts)) < ba) { ba = fabsf(polyArea(s.rooms[i].pts)); br = (int)i; } if (br >= 0) return { T_ROOM, br };
         return Sel();
     }
@@ -140,7 +145,14 @@ struct Editor {
     void collect(Sel s, int vert) {
         Scene& c = S(); grp.clear(); grpBoxes.clear(); auto add = [&](float& x, float& z) { grp.push_back({ &x, &z, x, z }); };
         switch (s.t) {
-        case T_ROOM: { Room& r = c.rooms[s.i]; if (vert >= 0) { add(r.pts[vert].x, r.pts[vert].z); return; } for (auto& p : r.pts) add(p.x, p.z);
+        case T_ROOM: { Room& r = c.rooms[s.i];
+            if (vert >= 1000) {   // one edge: its two corners, plus the doors and windows standing on it
+                int i = vert - 1000, j = (i + 1) % (int)r.pts.size(); edgeIdx = i; P2 a = r.pts[i], b = r.pts[j]; P2 d = sub2(b, a); float L = len2d(d); d = mul2(d, 1 / tmax(L, 1e-5f));
+                P2 inw = polyArea(r.pts) > 0 ? P(-d.z, d.x) : P(d.z, -d.x); edgeN = P(-inw.x, -inw.z); add(r.pts[i].x, r.pts[i].z); add(r.pts[j].x, r.pts[j].z); edgeDoors.clear();
+                for (size_t k = 0; k < c.openings.size(); k++) { Opening& o = c.openings[k]; if (o.floor != r.floor) continue; P2 od = sub2(o.b, o.a); float ol = len2d(od); if (ol < .01f || fabsf(cross2(mul2(od, 1 / ol), d)) > .05f) continue;
+                    if (segDist(mul2(add2(o.a, o.b), .5f), a, b) < o.depth * .5f + .05f) { add(o.a.x, o.a.z); add(o.b.x, o.b.z); edgeDoors.push_back((int)k); } }
+                return; }
+            if (vert >= 0) { add(r.pts[vert].x, r.pts[vert].z); return; } for (auto& p : r.pts) add(p.x, p.z);
             for (size_t i = 0; i < c.boxes.size(); i++) if (c.boxes[i].floor == r.floor && pointInPoly(r.pts, c.boxes[i].c)) { add(c.boxes[i].c.x, c.boxes[i].c.z); grpBoxes.push_back((int)i); }
             for (auto& l : c.lights) if (l.floor == r.floor && pointInPoly(r.pts, P(l.p.x, l.p.z))) add(l.p.x, l.p.z);
             for (auto& k : c.cams) if (k.floor == r.floor && pointInPoly(r.pts, P(k.pos.x, k.pos.z))) { add(k.pos.x, k.pos.z); add(k.tgt.x, k.tgt.z); for (auto& z : k.zone) add(z.x, z.z); }
@@ -475,7 +487,7 @@ struct Editor {
 
     void mapInput() {
         Scene& s = S(); int mx = g_in.mx, my = g_in.my; P2 m = w(mx, my); bool shift = key(VK_SHIFT);
-        hover = m; hoverIn = s.walk(floor, m.x, m.z); int vert = -1; hov = (tool == TOOL_SELECT && !drag) ? pick(m, &vert) : Sel();
+        hover = m; hoverIn = s.walk(floor, m.x, m.z); int vert = -1; hov = (tool == TOOL_SELECT && !drag) ? pick(m, &vert) : Sel(); if (!drag) hovEdge = (valid(hov) && hov.t == T_ROOM && vert >= 1000) ? vert - 1000 : -1;
         Cam* c = sel.t == T_CAM && valid(sel) ? &s.cams[sel.i] : 0;
         if (g_in.wheel && inMap) { if (key(VK_CONTROL) && c) { snapshot(); c->fov = clampf(c->fov - g_in.wheel * 2.0f, 15, 100); changed(); } else { P2 before = m; zoom = clampf(zoom * (g_in.wheel > 0 ? 1.2f : 1 / 1.2f), 4, 300); P2 after = w(mx, my); panX += before.x - after.x; panZ += before.z - after.z; } }
         if (g_in.rbHit && inMap) { if (zoneEdit) { zoneEdit = false; say("zone finished"); } else if (!drawPts.empty()) { if (drawPts.size() >= 3) finishRoom(); else drawPts.clear(); } else if (tool != TOOL_SELECT) tool = TOOL_SELECT; }
@@ -484,14 +496,31 @@ struct Editor {
         if (g_in.lbHit && inMap) {
             if (zoneEdit && c) { c->zone.push_back(P(roundf(m.x * 20) / 20, roundf(m.z * 20) / 20)); changed(); }
             else if (tool == TOOL_SELECT) {
-                int v = -1; Sel p = pick(m, &v); if (p != sel) { select(p); v = -1; }
-                if (valid(sel)) { snapshot(); collect(sel, (sel.t == T_CAM) ? (v == 0 ? 0 : -1) : v); drag = (v >= 0 || sel.t == T_CAM) ? (v >= 0 ? 3 : 1) : 1; dragSnap = v >= 0; dragStart = m; dragMoved = false; }
+                int v = -1; Sel p = pick(m, &v); if (p != sel) { select(p); if (v < 1000) v = -1; }
+                if (valid(sel)) { snapshot(); collect(sel, (sel.t == T_CAM) ? (v == 0 ? 0 : -1) : v); drag = v >= 1000 ? 4 : (v >= 0 || sel.t == T_CAM) ? (v >= 0 ? 3 : 1) : 1; dragSnap = v >= 0; dragStart = m; dragMoved = false; }
             }
             else if (tool == TOOL_ROOM) { P2 p = snapRoomPt(m, -1); if (drawPts.size() >= 3 && len2d(sub2(p, drawPts[0])) < 8 / zoom) finishRoom(); else drawPts.push_back(p); }
             else if (tool == TOOL_DOOR || tool == TOOL_WINDOW) { doorDrag = true; doorA = m; }
             else { placeAt(tool, m); if (!shift) tool = TOOL_SELECT; }
         }
         if (doorDrag && !g_in.lb) { doorDrag = false; placeOpening(doorA, m, tool == TOOL_DOOR); if (!shift) tool = TOOL_SELECT; }
+        if (drag == 4 && g_in.lb && sel.t == T_ROOM && valid(sel) && grp.size() >= 2) {   // a room edge: slides along its normal, the neighbouring edges stretch
+            P2 d = sub2(m, dragStart); if (!dragMoved && len2d(d) * zoom < 3) d = P(0, 0); else dragMoved = true;
+            if (dragMoved) {
+                float sft = dot2(d, edgeN);
+                if (!key(VK_MENU)) { sft = roundf(sft * 20) / 20;
+                    // settle one wall thickness from a facing neighbour wall, or flush with a parallel one
+                    float W_ = s.wallT, t = tmax(12 / zoom, .12f), best = t, snapS = sft; P2 oa = P(grp[0].ox, grp[0].oz), ob = P(grp[1].ox, grp[1].oz);
+                    for (auto& e : edgesOf(floor, sel.i)) { float dn = dot2(edgeN, e.n); if (fabsf(dn) < .95f) continue;
+                        float s0 = dot2(sub2(oa, e.a), e.d), s1 = dot2(sub2(ob, e.a), e.d); if (tmax(s0, s1) < -W_ || tmin(s0, s1) > e.L + W_) continue;
+                        float o0 = dot2(sub2(oa, e.a), e.n); float sNeed = ((dn < 0 ? W_ : 0) - o0) / dn; if (fabsf(sNeed - sft) < best) { best = fabsf(sNeed - sft); snapS = sNeed; } }
+                    sft = snapS; }
+                P2 v = mul2(edgeN, sft); for (auto& r : grp) { *r.x = r.ox + v.x; *r.z = r.oz + v.z; }
+            }
+        }
+        if (drag == 4 && !g_in.lb) { drag = 0;
+            if (dragMoved) { for (int k : edgeDoors) { if (k >= (int)s.openings.size()) continue; Opening& o = s.openings[k]; Opening t = o; if (fitOpening(t, o.a, o.b, len2d(sub2(o.b, o.a)))) { o.a = t.a; o.b = t.b; o.depth = t.depth; } } geom(); }
+            else if (!undo.empty()) undo.pop_back(); grp.clear(); }
         if ((drag == 1 || drag == 3) && g_in.lb) {
             P2 d = sub2(m, dragStart); if (!dragMoved && len2d(d) * zoom < 3) d = P(0, 0); else dragMoved = true;
             if (dragMoved) {
@@ -543,6 +572,9 @@ struct Editor {
             if (S_) { cv.fill((int)a.x - 3, (int)a.z - 3, 7, 7, RGBc(255, 255, 255)); cv.fill((int)bb.x - 3, (int)bb.z - 3, 7, 7, RGBc(255, 255, 255)); if (o.door) { cv.text((int)a.x + 5, (int)a.z + 3, "A", RGBc(255, 255, 255)); cv.text((int)bb.x + 5, (int)bb.z + 3, "B", RGBc(255, 255, 255)); } }
             if (!o.link.empty() && (S_ || Hh || zoom > 25)) { snprintf(b, sizeof b, "> %s", o.link.c_str()); cv.text((int)((a.x + bb.x) / 2) + 6, (int)((a.z + bb.z) / 2) + 4, b, col); } }
         if (sel.t == T_ROOM && valid(sel) && s.rooms[sel.i].floor == floor) for (auto& p : s.rooms[sel.i].pts) { P2 q = scr(p); cv.fill((int)q.x - 3, (int)q.z - 3, 7, 7, RGBc(255, 255, 255)); cv.frame((int)q.x - 3, (int)q.z - 3, 7, 7, RGBc(20, 20, 20)); }
+        { int er = -1, ei = -1; if (drag == 4 && sel.t == T_ROOM) { er = sel.i; ei = edgeIdx; } else if (!drag && hov.t == T_ROOM && hovEdge >= 0 && inMap) { er = hov.i; ei = hovEdge; }
+          if (er >= 0 && er < (int)s.rooms.size() && ei >= 0 && ei < (int)s.rooms[er].pts.size()) { auto& p = s.rooms[er].pts; dline(cv, scr(p[ei]), scr(p[(ei + 1) % p.size()]), RGBc(255, 230, 90), 3);
+              if (drag == 4) { char lb[64]; P2 a = p[ei], b = p[(ei + 1) % p.size()]; snprintf(lb, sizeof lb, "%.2f m wall", len2d(sub2(b, a))); P2 q = scr(mul2(add2(a, b), .5f)); cv.text((int)q.x + 8, (int)q.z + 8, lb, RGBc(255, 230, 90)); } } }
         for (auto& r : s.rooms) { if (r.floor != floor || r.pts.empty()) continue; P2 c = scr(centroid(r.pts)); if (zoom > 12) cv.text((int)c.x - Canvas::textW(r.name.c_str()) / 2, (int)c.z - 16, r.name.c_str(), RGBc(170, 185, 210)); }
         for (size_t i = 0; i < s.lights.size(); i++) { auto& l = s.lights[i]; if (l.floor != floor) continue; P2 p = scr(P(l.p.x, l.p.z)); int x = (int)p.x, y = (int)p.z; u32 c = rgbf(V(tmin(1.0f, l.col.x), tmin(1.0f, l.col.y), tmin(1.0f, l.col.z))); bool S_ = sel.t == T_LIGHT && sel.i == (int)i;
             if (S_) cv.circle(x, y, (int)(l.radius * zoom), c, false); cv.circle(x, y, 4, S_ ? RGBc(255, 255, 255) : c, true); if (hov.t == T_LIGHT && hov.i == (int)i) cv.circle(x, y, 7, RGBc(255, 255, 160), false); }

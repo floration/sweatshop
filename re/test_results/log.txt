@@ -2,13 +2,13 @@ font: Determination (h 16, cap 3-11)
 world mesh: 7768 polygons, 27 textures
 scene scenes\sample.scn: 2 floors, 5 rooms, 7 doors/windows, 169 faces, 7 cameras, 7 lights
 round trip: identical (4961 chars)
-baked hallA in 125 ms
-baked hallB in 109 ms
-baked corrW in 141 ms
-baked corrE in 125 ms
-baked office in 140 ms
+baked hallA in 109 ms
+baked hallB in 110 ms
+baked corrW in 140 ms
+baked corrE in 141 ms
+baked office in 125 ms
 baked store in 94 ms
-baked archive in 141 ms
+baked archive in 156 ms
 walk: frame 132 camera -> hallB at 4.49 6.66
 walk: ended at 2.94 1.70 after 2 camera(s)
 door hall: went through, floor 0 -> 0, now at 10.90 0.00 3.10, camera corrE
@@ -26,5 +26,7 @@ new room room (corners adjusted to the 0.3 m wall gap) - name it and add doors w
 gap: new room corners (5.30 7.30) (9.00 7.30) (9.00 11.10) (5.30 11.00) (storage ends at x 5, hall at z 7; wall gap 0.30)
 door slide: ok -> 17.50 1.85 .. 18.70 1.85 depth 0.60
 door hop: ok -> 10.15 3.60 .. 10.15 2.40 depth 0.60
+world mesh: 7794 polygons, 27 textures
+edge drag: storage corners now (0.00 7.30) (6.50 7.30) (6.50 11.00) (0.00 11.00)
 world mesh: 7794 polygons, 27 textures
 shots done
