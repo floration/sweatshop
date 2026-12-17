@@ -145,8 +145,8 @@ CONTROLS
                       model (defaults forward -2, right -4: the fit for this model), MODEL WIDTH % /
                       HEIGHT % scale it (visual only; width 125% by default), HITBOX RADIUS / HEIGHT / UP
                       size and lift the hit capsule (radius 14, height 56).
-                      RAGDOLL STIFFNESS - how hard a corpse holds the pose it died in, whichever way
-                      it's lying (default 0 = fully ragdoll, completely limp).
+                      RAGDOLL STIFFNESS - extra damping on a corpse's swinging limbs (default 0 = none,
+                      fully limp).
                       ENEMY HUE - turns the hue of the enemy's shiny green matcap (and its rail / trail / name
                       colour) by this many degrees (default 0 = green).
                       RESET CHARACTER puts them back. All saved in duel.cfg.
@@ -164,22 +164,12 @@ ONLINE
   sent to the victim. Settings are saved to duel.cfg next to the exe.
 
 PLAYER MODEL
-  The players are goochie's hooded soldier on the UE5 skeleton (uploads\duel_skel.fbx). It has no game clips
-  of its own, so tools\export_ue5.py (run in Blender by build.bat whenever assets\duel_skel.mdl is missing or
-  from an older exporter) retargets the Mixamo clips below onto it by bone name: both rigs are posed in a
-  T-pose (the FBX's "T-Pose" action, the Mixamo bind), each mapped UE5 bone takes the same world-space turn its
-  Mixamo bone makes from there (52 bones: spine, neck, head, clavicles, arms, hands, all fingers, legs, feet,
-  toes), and twist / metacarpal / face bones keep their T-pose offset from their parent. The gun stays turned
-  like the Mixamo hand it was set up on. Output: assets\duel_skel.mdl (format v3), .jpg and .log (what it
-  found). v3 adds the ragdoll bodies by name: pelvis, belly (spine_02-03), chest (spine_04-05 + clavicles),
-  head (neck + head), upper arms, forearms (+ hand + fingers), thighs, shins (+ foot + toes), with the
-  skeleton's own parent for each, so the ragdoll no longer guesses its skeleton from the skin weights. The FBX
-  doesn't carry its diffuse textures, so the non-matcap look is plain grey. (src\model_res.rc, written by
-  build.bat, falls back to the old Mixamo Heraklios below when there's no duel_skel.mdl.)
-  Before that the players were a Mixamo character (uploads\Idle.zip.001-003, an FBX with a 181-frame idle) plus the clips
-  in uploads\ (Run_Forward/Backward/Left/Right, Jump, Death). In Blender, tools\export_model.py turns them into
-  assets\heraklios.mdl (vertices in game units, 4 bone weights each, per clip a 3x4 skin matrix per bone per
-  frame and the right hand's path for the gun) and assets\heraklios.jpg (the diffuse map):
+  The players are a Mixamo character, Heraklios (uploads\Idle.zip.001-003, an FBX with a 181-frame idle), plus
+  the clips in uploads\ (Run_Forward/Backward/Left/Right, Jump, Death). In Blender, tools\export_model.py turns
+  them into assets\heraklios.mdl (format v4: vertices in game units, 4 bone weights each, per clip a 3x4 skin
+  matrix per bone per frame, the right hand's path for the gun, and the skeleton: every bone's name, parent and
+  bind-pose joint position, for the ragdoll) and assets\heraklios.jpg (the diffuse map). build.bat re-runs the
+  export (via obj\, copied over only on success) whenever assets\heraklios.log doesn't say "exporter v4":
     blender -b -P tools\export_model.py -- obj\idle\Idle.fbx assets\heraklios 1024 single
       run_f=uploads\Run_Forward.fbx run_b=uploads\Run_Backward.fbx run_l=uploads\Run_Left.fbx
       run_r=uploads\Run_Right.fbx !jump=uploads\Jump.fbx !death=uploads\Death.fbx
@@ -187,34 +177,27 @@ PLAYER MODEL
   or slowed with speed, all four sharing one stride phase), the jump pose while airborne, and on death the
   body goes fully ragdoll from whatever pose it was in (the Death clip is no longer played) and stays until
   respawn.
-  RAGDOLL: the .mdl has no bone hierarchy, so the rig is read off the skin weights at load: every bone that
-  owns enough of the mesh gets a particle at its weighted centre, and each pair of such bones that share
-  blended vertices gets a joint particle where they meet (21 bodies, 59 points for this model). Each body's
-  points are held rigid by distance constraints and shared joint particles act as ball joints, solved
-  position-based (Verlet at a fixed 240 Hz, 6 constraint passes), with gravity, the body's velocity at death
-  (the hit's normal knockback included, nothing extra: no death throw, topple kick or jiggle) and swept collision against the map (friction on contact). FULLY RAGDOLL: the pose is frozen
-  the instant the player dies, so no animation clip touches the body (or its hands and fingers) after that, and
-  the muscle tone below is off by default. An optional "muscle tone" (RAGDOLL STIFFNESS) pulls the
-  particles toward the shape the body died in, turned to however it now lies (best-fit rotation of the whole
-  pose), so it never props the body up. Each bone is refitted to its simulated points (best-fit rotation by
-  polar decomposition), and fingers, toes and other small bones follow the body they're weighted with most.
-  SKELETON + JOINT LIMITS: joints only sit on a proper skeleton tree (the maximum spanning tree of how much skin
-  each pair of bones shares, so a thigh hangs off the hips only, not the spine too). From that tree the legs,
-  arms and head are found, and each thigh / shin / upper arm / forearm gets an extra particle along its hinge
-  axis so its twist is simulated. Limits, solved inside the constraint passes against the torso's current frame:
-  knees and elbows are one-way hinges (straight to 150 degrees, only the natural way, forearm / shin twist
-  locked to the upper bone), hips keep the thigh in an 85 degree cone pointing down and a bit forward, shoulders
-  stop the upper arm swinging in through the chest, thigh (35 deg) and upper-arm (90 deg) twist is limited, and
-  the head stays within 50 degrees of the torso's up. -shot writes shots\duel_rig.txt (what the rig found) and
-  shots\duel_ragzoom.png (a 2x look at a fresh corpse).
-  Hands and feet are locked: they get no body of their own and ride rigidly on the forearm / shin (found from
-  the T-pose bind: bones centred in the bottom tenth of the model, or out past 78% of the arm span).
-  The whole simulation runs in the drawn shape's space (the model's 125% width and height already applied), so
-  a body lying down keeps its proportions; the fitted bones are mapped back into model space with matching
-  normals. Simple joint limits stop two bones meeting at a joint from folding closer than 80% of their death-pose
-  spacing (10 constraint passes). A limb's twist, which its points on one line can't pin down, is steered by the
-  whole body's rotation, and bones with too few points turn with the body. (The old 4x death throw and topple kick
-  are gone: a corpse only carries the velocity the player really had.)
+  RAGDOLL (src\ragdoll.h, rewritten from scratch on the real skeleton): 16 particles sit on the actual joints,
+  found by bone name: pelvis (Hips), mid spine (Spine1), neck, top of the head, shoulders, elbows, wrists, hips,
+  knees, ankles. They form 11 bodies: two rigid torso halves (pelvis / mid spine / both hips, and mid spine /
+  neck / both shoulders, sharing the mid spine as a ball joint), the head, upper arms, forearms, thighs and
+  shins. Every skin bone rides on one body, by walking up its bone names: hands and all fingers are frozen onto
+  the forearm, feet and toes onto the shin, in exactly the pose they died in (no physics of their own). The pose
+  is frozen the instant the player dies; no animation touches the body after that.
+  Joint limits, solved with the stick constraints in every pass and measured in the parent body's current
+  frame: the spine bends at most 40 degrees, the neck 45, the upper arm stays within 100 degrees of straight out
+  (never in through the chest), the thigh within 80 degrees of down-and-a-bit-forward, and elbows and knees are
+  one-way hinges (0-150 degrees, in the plane they were bent in at death, or forward / backward when they died
+  straight). Every limit starts at least as wide as the death pose needs, so nothing snaps on the first frame.
+  The torso halves get their turn by best-fit rotation of their 4 particles; a limb or the head by turning its
+  parent's frame the shortest way onto its new direction, so limbs never twist on their own. Verlet at a fixed
+  240 Hz with 8 passes, gravity, the body's own velocity at death (the hit's normal knockback included; no extra
+  throw, topple or jiggle), and swept collision against the map with a radius per particle (5 at the torso down
+  to 2 at the wrists) and some friction. Everything runs in the drawn shape's space (the 125% width applied), so
+  a body keeps its proportions lying down. -shot writes shots\duel_rig.txt (the joints and which bones ride on
+  which body) and shots\duel_ragdoll.png / duel_ragzoom.png (a fresh corpse up close).
+  (goochie tried a UE5-skeleton soldier, uploads\duel_skel.fbx via tools\export_ue5.py into assets\duel_skel.*,
+  then went back to Heraklios; those files are kept but not built in.)
   Both go into the exe as resources; the game decodes the JPEG with Windows' WIC, builds mipmaps, and skins the
   mesh on the CPU each frame.
   Players are shaded with matcaps: enemies the shiny green one (assets\matcap_green.png, hue-rotatable with

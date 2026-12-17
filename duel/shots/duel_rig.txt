@@ -1,2 +1,28 @@
-bodies 12, joints 11, axis particles 8, legs 2, arms 2, head yes, torso points 5
-forward (1 0 0), side (0 1 0)
+skeleton bones 65, joint particles found 16 of 16, ragdoll ok
+  pelvis     Hips           (-0.1 -0.0 31.7)
+  spine      Spine1         (-0.2 -0.0 38.2)
+  neck       Neck           (-0.3 -0.1 46.7)
+  headtop    HeadTop_End    (2.8 -0.1 57.2)
+  shoulder L LeftArm        (-0.3 6.3 45.8)
+  shoulder R RightArm       (-0.8 -6.0 45.8)
+  elbow L    LeftForeArm    (-0.3 12.9 45.8)
+  elbow R    RightForeArm   (-0.8 -12.8 45.8)
+  wrist L    LeftHand       (-0.3 19.9 45.8)
+  wrist R    RightHand      (-0.8 -19.9 45.8)
+  hip L      LeftUpLeg      (-0.0 3.2 30.0)
+  hip R      RightUpLeg     (-0.0 -3.2 30.0)
+  knee L     LeftLeg        (-0.3 3.2 17.7)
+  knee R     RightLeg       (-0.3 -3.2 17.7)
+  ankle L    LeftFoot       (-0.9 3.2 4.1)
+  ankle R    RightFoot      (-0.9 -3.2 4.1)
+  lower torso : Hips Spine
+  upper torso : Spine1 Spine2 RightShoulder LeftShoulder
+  head        : Neck Head
+  upper arm L : LeftArm
+  upper arm R : RightArm
+  forearm L   : LeftForeArm LeftHand LeftHandThumb1 LeftHandThumb2 LeftHandThumb3 LeftHandThumb4 LeftHandIndex1 LeftHandIndex2 LeftHandIndex3 LeftHandMiddle1 LeftHandMiddle2 LeftHandMiddle3 LeftHandRing1 LeftHandRing2 LeftHandRing3 LeftHandPinky1 LeftHandPinky2 LeftHandPinky3
+  forearm R   : RightForeArm RightHand RightHandPinky1 RightHandPinky2 RightHandPinky3 RightHandIndex1 RightHandIndex2 RightHandIndex3 RightHandRing1 RightHandRing2 RightHandRing3 RightHandMiddle1 RightHandMiddle2 RightHandMiddle3 RightHandThumb1 RightHandThumb2 RightHandThumb3
+  thigh L     : LeftUpLeg
+  thigh R     : RightUpLeg
+  shin L      : LeftLeg LeftFoot LeftToeBase
+  shin R      : RightLeg RightFoot RightToeBase

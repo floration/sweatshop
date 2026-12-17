@@ -864,10 +864,20 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
   if (gShot) {  // what the ragdoll rig found, for checking
     char p[MAX_PATH]; snprintf(p, sizeof p, "%s_rig.txt", gShot);
     if (FILE* f = fopen(p, "w")) {
-      fprintf(f, "bodies %d, joints %d, axis particles %d, legs %d, arms %d, head %s, torso points %d\n", gRig.nCentres,
-              (int)gRig.jointBones.size(), (int)gRig.extraBone.size(), gRig.nLegs, gRig.nArms, gRig.neck >= 0 ? "yes" : "no",
-              (int)gRig.torso.size());
-      fprintf(f, "forward (%.0f %.0f %.0f), side (%.0f %.0f %.0f)\n", gRig.F.x, gRig.F.y, gRig.F.z, gRig.S.x, gRig.S.y, gRig.S.z);
+      fprintf(f, "skeleton bones %d, joint particles found %d of %d, ragdoll %s\n", (int)gSkel.size(), gRig.found, (int)RP_N,
+              gRig.ok ? "ok" : "OFF");
+      static const char* PN[RP_N] = {"pelvis", "spine", "neck", "headtop", "shoulder L", "shoulder R", "elbow L", "elbow R",
+                                     "wrist L", "wrist R", "hip L", "hip R", "knee L", "knee R", "ankle L", "ankle R"};
+      for (int i = 0; i < RP_N && gRig.ok; i++)
+        fprintf(f, "  %-10s %-14s (%.1f %.1f %.1f)\n", PN[i], gSkel[gRig.ptBone[i]].name, gRig.bind[i].x, gRig.bind[i].y, gRig.bind[i].z);
+      static const char* BN[RB_N] = {"lower torso", "upper torso", "head", "upper arm L", "upper arm R", "forearm L",
+                                     "forearm R", "thigh L", "thigh R", "shin L", "shin R"};
+      for (int b = 0; b < RB_N && gRig.ok; b++) {
+        fprintf(f, "  %-12s:", BN[b]);
+        for (size_t i = 0; i < gSkel.size(); i++)
+          if (gSkel[i].skin >= 0 && gRig.bodyOf[gSkel[i].skin] == b) fprintf(f, " %s", gSkel[i].name);
+        fprintf(f, "\n");
+      }
       fclose(f);
     }
   }
@@ -975,15 +985,17 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
         shotStage = 9; shotT0 = t;
       } else if (shotStage == 9 && t - shotT0 > 0.3) {
         V3 fw = angForward(P[0].yaw, 0);
-        // facing away: the topple throws it back toward us, so it lands in view
-        P[1].pos = P[1].prevPos = P[0].pos + fw * 300; P[1].yaw = P[0].yaw + 0.5f;
-        P[1].vel = V3{0, 0, 40};
+        // close by, turned three-quarters to us, knocked back away from us like a rail hit would
+        P[1].pos = P[1].prevPos = P[0].pos + fw * 120; P[1].yaw = P[0].yaw + 2.4f;
+        P[1].vel = fw * 180 + V3{0, 0, 120};
         killPlayer(1, 0, AT_RAIL);
         shotStage = 11; shotT0 = t;
       } else if (shotStage == 11 && t - shotT0 > 1.4) {
-        // look at the corpse (its heels, the last model drawn) and come a bit closer, then grab
-        if (gHeelOK) {
-          V3 c = (gHeel[0] + gHeel[1]) * 0.5f + V3{0, 0, 10};
+        // step up to ~80 units from the corpse (its waist) and look at it, then grab
+        {
+          V3 c = gRagFocus;
+          V3 hd = c - P[0].pos; hd.z = 0;
+          if (len(hd) > 80) { V3 np = c - norm(hd) * 80; np.z = P[0].pos.z; P[0].pos = P[0].prevPos = np; P[0].vel = {0, 0, 0}; }
           V3 d = c - eyePos(P[0]);
           float L = len(d);
           if (L > 1) {

@@ -23,27 +23,25 @@ if exist uploads\Idle.zip.003 if not exist obj\idle\ (
   copy /b uploads\Idle.zip.001+uploads\Idle.zip.002+uploads\Idle.zip.003 obj\idle.zip >nul
   powershell -NoProfile -Command "Expand-Archive -Force 'obj\idle.zip' 'obj\idle'"
 )
-if not exist assets\heraklios.mdl (echo BUILD FAILED: assets\heraklios.mdl missing & exit /b 1)
-rem The UE5-skeleton character (goochie's uploads\duel_skel.fbx) replaces Heraklios: tools\export_ue5.py, run in
-rem Blender, turns it into the committed assets\duel_skel.mdl/.jpg, with the Mixamo clips retargeted onto it. It only
-rem runs when that .mdl is missing (delete it to redo the conversion). src\model_res.rc points the exe at whichever
-rem model exists.
+rem Heraklios is re-exported (into obj\, then copied over on success) whenever assets\heraklios.log doesn't say
+rem "exporter v4": v4 adds the bone skeleton (names, parents, joint positions) the ragdoll is built from.
 set "BLENDER=C:\Program Files\Blender Foundation\Blender 5.3\blender.exe"
-if exist assets\duel_skel.mdl if exist "%BLENDER%" if exist uploads\duel_skel.fbx (
-  findstr /c:"exporter v2" assets\duel_skel.log >nul 2>&1 || del /q assets\duel_skel.mdl
+findstr /c:"exporter v4" assets\heraklios.log >nul 2>&1
+if errorlevel 1 if exist "%BLENDER%" if exist obj\idle\Idle.fbx (
+  echo Re-exporting Heraklios with its skeleton in Blender
+  if exist obj\heraklios_new.mdl del /q obj\heraklios_new.mdl
+  "%BLENDER%" -b -P tools\export_model.py -- obj\idle\Idle.fbx obj\heraklios_new 1024 single run_f=uploads\Run_Forward.fbx run_b=uploads\Run_Backward.fbx run_l=uploads\Run_Left.fbx run_r=uploads\Run_Right.fbx !jump=uploads\Jump.fbx !death=uploads\Death.fbx >obj\blender_heraklios.log 2>&1
+  if exist obj\heraklios_new.log (
+    copy /y obj\heraklios_new.mdl assets\heraklios.mdl >nul
+    copy /y obj\heraklios_new.jpg assets\heraklios.jpg >nul
+    copy /y obj\heraklios_new.log assets\heraklios.log >nul
+  ) else (echo Blender export failed, see obj\blender_heraklios.log)
 )
-if exist uploads\duel_skel.fbx if not exist assets\duel_skel.mdl if exist "%BLENDER%" if exist obj\idle\Idle.fbx (
-  echo Converting the UE5 character in Blender
-  "%BLENDER%" -b -P tools\export_ue5.py -- uploads\duel_skel.fbx assets\duel_skel obj\idle\Idle.fbx run_f=uploads\Run_Forward.fbx run_b=uploads\Run_Backward.fbx run_l=uploads\Run_Left.fbx run_r=uploads\Run_Right.fbx !jump=uploads\Jump.fbx !death=uploads\Death.fbx >obj\blender_ue5.log 2>&1
-  if not exist assets\duel_skel.mdl (echo Blender conversion failed, see obj\blender_ue5.log)
-)
-if exist assets\duel_skel.mdl (
-  > src\model_res.rc echo 101 RCDATA "assets\\duel_skel.mdl"
-  >> src\model_res.rc echo 102 RCDATA "assets\\duel_skel.jpg"
-) else (
-  > src\model_res.rc echo 101 RCDATA "assets\\heraklios.mdl"
-  >> src\model_res.rc echo 102 RCDATA "assets\\heraklios.jpg"
-)
+if not exist assets\heraklios.mdl (echo BUILD FAILED: assets\heraklios.mdl missing & exit /b 1)
+rem The player model is Heraklios (goochie went back to it from the UE5 skeleton test, uploads\duel_skel.fbx;
+rem tools\export_ue5.py and assets\duel_skel.* are kept but not built in)
+> src\model_res.rc echo 101 RCDATA "assets\\heraklios.mdl"
+>> src\model_res.rc echo 102 RCDATA "assets\\heraklios.jpg"
 rem The map is goochie's uploads\acidwdm2_converted.map, copied to assets\acidwdm2.map and baked in as text; the game
 rem builds its brushes, concrete mesh and lighting at startup. (The old Aerowalk conversion, tools\export_map.py and
 rem assets\aerowalk.*, is no longer built in.)

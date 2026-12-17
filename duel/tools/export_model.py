@@ -108,7 +108,7 @@ def m34(m):
 
 with open(out + ".mdl", "wb") as fo:
     fo.write(b"DMDL")
-    fo.write(struct.pack("<IIIIIf", 2, len(verts), len(index), len(bones), len(clips), fps))
+    fo.write(struct.pack("<IIIIIf", 4, len(verts), len(index), len(bones), len(clips), fps))
     for p, n, uv, ws in verts:
         fo.write(struct.pack("<8f", p.x, p.y, p.z, n.x, n.y, n.z, uv[0], uv[1]))
         fo.write(struct.pack("<4B", *[b for _, b in ws]))
@@ -122,6 +122,19 @@ with open(out + ".mdl", "wb") as fo:
                 fo.write(struct.pack("<12f", *m34(S)))
         for H in hands:
             fo.write(struct.pack("<12f", *m34(H)))
+    # v4: the skeleton, for the ragdoll: every armature bone's name (prefix like "mixamorig:" dropped), parent,
+    # skin bone index (-1 when it skins nothing) and bind-pose head / tail in game units
+    allb = list(arm.data.bones)
+    aidx = {b.name: i for i, b in enumerate(allb)}
+    fo.write(b"SKEL")
+    fo.write(struct.pack("<I", len(allb)))
+    for b in allb:
+        h = C @ (A_main @ b.head_local)
+        t = C @ (A_main @ b.tail_local)
+        fo.write(b.name.split(":")[-1].encode()[:31].ljust(32, b"\0"))
+        fo.write(struct.pack("<ii6f", aidx[b.parent.name] if b.parent else -1, bidx.get(b.name, -1), h.x, h.y, h.z, t.x, t.y, t.z))
+open(out + ".log", "w").write("exporter v4\nskin bones %d, skeleton bones %d\n" % (len(bones), len(arm.data.bones)) +
+                              "\n".join(b.name for b in arm.data.bones))
 
 # texture atlas from each material's base colour image
 cells = []
