@@ -166,6 +166,17 @@ the sea's in with the originals as you go, and the editor's ENEMY GROUP can pick
               (lightning feather bursts), harpies (drop from above and dive)
   space       star mites (big swarms), crystal drones (laser shard bursts), nebula jellies
               (energy pulse rings), asteroid crabs (rocks with claws, very tough)
+  BULLET SHAPES (goochie: fewer creatures sharing the same pattern; bullet-hell style shapes):
+    FAN, SPIRAL, RING, BURST, WALL as before, plus
+    FLOWER  petals of nested shots that open out (hermit crabs, snapper pods, sky moths)
+    STAR    a five-pointed star that grows as it flies (sea urchins, cactus crawlers)
+    BLADE   a flat sweeping bar, flat then upright, go over/under or sidestep (toucans, traffic lights, kite rays)
+    SURGE   a cloud of shots that hangs, then rushes at you (spore toads, penguin bombers, asteroid crabs)
+    ORBIT   two rings curling opposite ways into a lattice (crystal spiders, wind sprites, nebula jellies)
+    CROSS   a spinning four-armed sprinkler (crystal drones, news copters)
+    TWIN    two spirals turning against each other (scorpions, UFO saucers)
+    HELIX   a double corkscrew aimed right at you (eels, storm crows)
+  The bestiary's ATTACK preview shows each one.
   BIG PUFFDAR  the Coral Deep's boss, once every jelly of the level has shown up: double spirals,
             walls of bullets with one gap, flower rings, wide aimed fans. If it gets past you it
             comes back 80 s later. Popping it mends 2 shell, clears every bullet and ends the level.

@@ -660,17 +660,17 @@ static const char* bestBlurb(int t) {
     case E_LANCE: return "A needle fish, all point. Lines up and lances straight through.";
     case E_HEAVY: return "Guardian of the Coral Deep: a great armoured pufferfish. Throws everything, angrier when hurt.";
     case E_PIRANHA: return "All teeth, chomping. Comes in schools.";
-    case E_URCHIN: return "A ball of needles, slowly turning. Spits them in spirals.";
+    case E_URCHIN: return "A ball of needles, slowly turning. Spits them out in a growing star.";
     case E_EEL: return "A long wriggling eel, crackling with charge.";
     case E_HERMIT: return "A crab in a heavy spiral shell. Slow, and very tough.";
     case E_FROG: return "A poison dart frog: bright, spotted, throat puffing. Spits poison fans.";
     case E_WASP: return "A giant wasp, stinger and all. Fast, and stings early.";
     case E_BEETLE: return "Armoured and thorny. Curls up and rolls at you.";
-    case E_TOAD: return "A fat toad with a toadstool growing on its back. Puffs out spore rings.";
+    case E_TOAD: return "A fat toad with a toadstool on its back. Puffs out spores that hang, then rush at you.";
     case E_SCORP: return "Claws out, the sting curled over its back.";
     case E_LOCUST: return "A small hopper, wings a blur. Never alone: a whole swarm.";
     case E_VULTURE: return "Big dark wings, a bald pink head. Circles high, then drops on you.";
-    case E_CACTUS: return "A walking cactus, needles everywhere. Shoots them in spirals.";
+    case E_CACTUS: return "A walking cactus, needles everywhere. Shoots them in a star.";
     case E_BAT: return "A frost bat: leathery wings, an ice-blue glare. Bursts of ice shards.";
     case E_YETI: return "A yeti curled up in a rolling snowball. Bowls into you.";
     case E_SPIDER: return "A crystal spider: a glassy body, ice shards on its back.";
@@ -680,17 +680,17 @@ static const char* bestBlurb(int t) {
     case E_LIGHT: return "A traffic light come alive: red, amber, green, then a beam of shots.";
     case E_TAXI: return "A yellow cab, headlights on. Honk honk: it rams you.";
     case E_SPRITE: return "A wisp of wind with a face, swirling. Little magic shooters.";
-    case E_MOTH: return "A fuzzy sky moth, eye spots on its wings. Shakes off rings of dust.";
+    case E_MOTH: return "A fuzzy sky moth, eye spots on its wings. Shakes off blooms of dust.";
     case E_CROW: return "A storm crow, sparks crackling off its feathers.";
     case E_HARPY: return "Half bird: feathered wings, talons, a wild crest. Swoops at you.";
     case E_MITE: return "A tiny star mite: spiky, glowing, lots of legs. Comes in swarms.";
-    case E_DRONE: return "A floating crystal with an eye, shards orbiting it. Fires laser shards.";
+    case E_DRONE: return "A floating crystal with an eye, shards orbiting it. Sprays a spinning cross.";
     case E_NEBULA: return "A cosmic jellyfish: a glowing dome with stars inside, trailing light.";
     case E_ROCKCRAB: return "An asteroid with claws: a cratered shell, glowing cracks.";
     case E_ANGLER: return "A huge jaw, needle teeth and a glowing lure. Throws a wall of light with one gap.";
     case E_MANTIS: return "Rainbow plates, club arms cocked. Jinks about, then punches straight through you.";
     case E_TOUCAN: return "That huge rainbow beak. Spits fans of seeds from the canopy.";
-    case E_SNAPPER: return "A man-eating flower pod. Rises from below and sprays pollen spirals.";
+    case E_SNAPPER: return "A man-eating flower pod. Rises from below and blooms pollen flowers.";
     case E_TUMBLE: return "A tumbleweed bouncing in on the wind, a pair of beady eyes inside.";
     case E_SCARAB: return "A golden temple guardian holding up a sun disc. Throws walls.";
     case E_PENGUIN: return "A penguin in flying goggles. Belly-flop dive bombs.";
@@ -708,9 +708,11 @@ static const char* bestBlurb(int t) {
 }
 static const char* bestAttack(int base) {
     switch (base) { case FB_FAN: return "fans"; case FB_SPIRAL: return "spirals"; case FB_RING: return "rings"; case FB_BURST: return "aimed bursts";
-    case FB_BOSS: return "everything"; case FB_NONE: return "rams you"; case FB_WALL: return "walls, one gap"; default: return "-"; }
+    case FB_BOSS: return "everything"; case FB_NONE: return "rams you"; case FB_WALL: return "walls, one gap";
+    case FB_FLOWER: return "flower blooms"; case FB_STAR: return "growing stars"; case FB_BLADE: return "sweeping blades"; case FB_SURGE: return "hang, then rush";
+    case FB_ORBIT: return "curling lattice"; case FB_CROSS: return "spinning cross"; case FB_TWIN: return "twin spirals"; case FB_HELIX: return "corkscrews"; default: return "-"; }
 }
-struct BestShot { vec3 p, v; float delay, age; };
+struct BestShot { vec3 p, v; float delay, age, curl = 0, accel = 0; };
 struct BestPart { vec3 p, v, col; float life, max, size; bool chunk; };
 static struct Bestiary { int page = 0, sel = 0, mode = 0; float t = 0; std::vector<BestShot> shots; std::vector<BestPart> parts; bool fired = false, burst = false; float lastCt = 0; } g_best;
 static void bestReset() { g_best.t = 0; g_best.shots.clear(); g_best.parts.clear(); g_best.fired = g_best.burst = false; g_best.lastCt = 0; }
@@ -734,7 +736,8 @@ static void bestiary3D(int type, float dt) {
         if (I.base == FB_NONE) { float d = smooth(.9f, 1.4f, ct) - smooth(1.9f, 2.9f, ct); pos = pos + V(0, -d * 1.2f, d * 7.5f); if (d > .05f) sprite(g, pos, I.r * 1.2f * s / I.scale, G_RING, V(1, .2f, .2f), .7f); }
         else pos = pos + V(0, 0, -.4f * smooth(.9f, 1.0f, ct) * (1 - smooth(1.0f, 1.5f, ct)));
         if (ct >= .9f && !b.fired) { b.fired = true; vec3 o0 = pos + V(0, 0, 1);
-            auto shot = [&](vec3 p, vec3 v, float d) { b.shots.push_back({ p, v, d, 0 }); };
+            auto shot = [&](vec3 p, vec3 v, float d, float curl = 0, float accel = 0) { b.shots.push_back({ p, v, d, 0, curl, accel }); };
+            auto rad = [&](float a, float r, float z) { return V(cosf(a) * r, sinf(a) * r, z); };
             auto fan = [&](float d) { for (int i = -3; i <= 3; i++) { float a = i * .2f; shot(o0, V(sinf(a) * 5.5f, -.5f + fabsf((float)i) * .25f, cosf(a) * 5.5f), d); } };
             auto ring = [&](float d, float off) { for (int i = 0; i < 18; i++) { float a = i * 2 * PI / 18 + off; shot(o0, V(cosf(a) * 5, sinf(a) * 5, 2.5f), d); } };
             switch (I.base) {
@@ -744,6 +747,14 @@ static void bestiary3D(int type, float dt) {
             case FB_BURST: for (int v = 0; v < 3; v++) for (int k = 0; k < 4; k++) { vec3 tg = V((k - 1.5f) * .35f, .2f + (k & 1) * .3f, 0); shot(o0, norm(tg - o0) * 12, v * .14f); } break;
             case FB_WALL: for (float x = -6.4f; x <= 6.41f; x += 1.6f) for (float y = -3.3f; y <= 4.31f; y += 1.52f) { if (fabsf(x) < 1.7f && fabsf(y - .5f) < 1.7f) continue; shot(V(x, y, o0.z - 2), V(0, 0, 4), fabsf(x) * .02f); } break;
             case FB_BOSS: ring(0, 0); fan(.3f); ring(.6f, PI / 18); break;
+            case FB_FLOWER: for (int v = 0; v < 2; v++) for (int k = 0; k < 5; k++) { float a = k * 2 * PI / 5 + v * PI / 5; shot(o0, rad(a, 5.5f, 2.5f), v * .6f); shot(o0, rad(a - .2f, 4.4f, 2.5f), v * .6f); shot(o0, rad(a + .2f, 4.4f, 2.5f), v * .6f); shot(o0, rad(a, 2.6f, 2.5f), v * .6f); } break;
+            case FB_STAR: for (int v = 0; v < 2; v++) for (int k = 0; k < 30; k++) { float a = k * 2 * PI / 30, pk = fabsf(cosf(a * 2.5f)), f = .4f + .6f * pk * pk * pk; shot(o0, rad(a + v * .6f, 5.6f * f, 2.5f), v * .6f); } break;
+            case FB_BLADE: for (int k = 0; k < 19; k++) { float x = (k - 9) * .7f; shot(o0, V(x, 0, 3), 0); shot(o0, V(0, x, 3), .7f); } break;
+            case FB_SURGE: for (int k = 0; k < 16; k++) shot(o0, norm(V(rnd(-.7f, .7f), rnd(-.55f, .55f), 1)) * 1.0f, 0, 0, 9); break;
+            case FB_ORBIT: for (int k = 0; k < 14; k++) { float a = k * 2 * PI / 14; shot(o0, rad(a, 4, 2.5f), 0, 1.3f); shot(o0, rad(a + PI / 14, 4, 2.5f), 0, -1.3f); } break;
+            case FB_CROSS: for (int k = 0; k < 24; k++) for (int j = 0; j < 4; j++) shot(o0, rad(k * .16f + j * PI * .5f, 4.5f, 3), k * .07f); break;
+            case FB_TWIN: for (int k = 0; k < 18; k++) for (int j = 0; j < 2; j++) { shot(o0, rad(k * .38f + j * PI, 4.5f, 3), k * .09f); shot(o0, rad(-k * .38f + j * PI, 4.5f, 3), k * .09f); } break;
+            case FB_HELIX: for (int k = 0; k < 30; k++) for (int j = 0; j < 2; j++) shot(o0, rad(k * .75f + j * PI, .7f, 6), k * .04f); break;
             default: break;
             } }
     } else {   // the death: a white flash, a shudder and a spin, then it bursts into sparks and chunks; back after a beat
@@ -758,7 +769,9 @@ static void bestiary3D(int type, float dt) {
     }
     if (show && sc > .01f) drawFoe(o, type, xfLook(pos, face, sc), tm, 0, fl, b.mode == 2 ? 1.0f : 0.0f);
     for (size_t i = 0; i < b.shots.size();) { BestShot& q = b.shots[i]; q.age += dt; float live = q.age - q.delay;
-        if (live > 0) q.p = q.p + q.v * dt;
+        if (live > 0) { if (q.curl != 0) { float a = q.curl * dt, c = cosf(a), s = sinf(a), x = q.v.x * c - q.v.y * s, y = q.v.x * s + q.v.y * c; q.v.x = x; q.v.y = y; }
+            if (q.accel != 0 && live > .5f) { float s0 = len(q.v), ns = tmin(s0 + q.accel * dt, 10.0f); q.v = q.v * (ns / tmax(s0, 1e-4f)); }
+            q.p = q.p + q.v * dt; }
         if (live > 2.4f || q.p.z > -.6f) { b.shots.erase(b.shots.begin() + i); continue; }
         if (live > 0) { sphere(o, q.p, .3f, mix(I.shot, V(1, 1, 1), .25f), M_CAP1); sprite(g, q.p, .95f, G_SOFT, I.shot, .55f); }
         i++; }
@@ -941,6 +954,18 @@ static void runShots() {
                 for (int k = 0; k < 60 * 4; k++) { G.spawnT = 99; G.update(1 / 60.0f, demoInput(k / 60.0f)); }
                 G.bu.clear(); F.clear(); setupFrame(G.time); G.draw(F); hud(320, 180); shot(NM[b]);
                 int alive = 0; for (const Enemy& e : G.en) if (e.alive) alive++; std::string nm; for (int k = 0; k < nf; k++) { if (k) nm += ", "; nm += ETI[BIOME_FOES[b][k]].name; } LOG("foes %d: %d of %d up (%s)", b, alive, nf, nm.c_str()); }
+            G.god = false; }
+        {   // goochie: the new bullet shapes, one creature each, firing in a real level (it's made tough so it stays up)
+            struct PS { int type; float at; const char* name; };
+            static const PS P[] = { { E_SNAPPER, 1.6f, "0p1_pattern_flower" }, { E_URCHIN, 1.5f, "0p2_pattern_star" }, { E_TOUCAN, 1.3f, "0p3_pattern_blade" }, { E_TOAD, 1.9f, "0p4_pattern_surge" },
+                                    { E_SPIDER, 1.8f, "0p5_pattern_orbit" }, { E_DRONE, 2.2f, "0p6_pattern_cross" }, { E_UFO, 2.2f, "0p7_pattern_twin" }, { E_EEL, 1.6f, "0p8_pattern_helix" } };
+            auto calm = [](float t) { Input in = demoInput(t); in.fire = false; in.roll = false; return in; };
+            for (const PS& s : P) { startGame(); G.testJump(0); G.god = true; G.en.clear(); G.gr.clear(); G.bu.clear(); G.nextHeavy = 1e9f;
+                G.addGroup(s.type, 1, F_LINE, EN_FAR, V(0, 2, -30), 99, false);
+                for (int k = 0; k < 60 * 2; k++) { G.spawnT = 99; for (Enemy& e : G.en) { e.hp = 9999; e.fireCd = 1; e.patT = 0; } G.update(1 / 60.0f, calm(k / 60.0f)); }
+                for (Enemy& e : G.en) { e.fireCd = 0; e.patT = 0; e.burstCd = 0; }
+                int fr = (int)(s.at * 60); for (int k = 0; k < fr; k++) { G.spawnT = 99; for (Enemy& e : G.en) e.hp = 9999; G.update(1 / 60.0f, calm(2 + k / 60.0f)); }
+                F.clear(); setupFrame(G.time); G.draw(F); hud(320, 180); shot(s.name); LOG("pattern %s: %s, %zu shots up", s.name, ETI[s.type].name, G.bu.size()); }
             G.god = false; }
         {   // goochie: six concepts for what the jungle island's levels could look like, each with some of its creatures
             static const int LT[6][3] = { { E_TOUCAN, E_FROG, E_MONKEY }, { E_WASP, E_SNAPPER, E_MONKEY }, { E_TOUCAN, E_WASP, E_TOUCAN },

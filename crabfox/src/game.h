@@ -34,7 +34,12 @@ enum ET { E_DART, E_SPIN, E_JELLY, E_LANCE, E_HEAVY,
 enum Entry { EN_FAR, EN_LEFT, EN_RIGHT, EN_TOP, EN_SEA, EN_NT };
 // how a kind shoots: an aimed fan, a spiral, a ring you can fly through, a straight burst, the boss, or not at all (it rams you)
 // FB_WALL: a whole sheet of shots with one gap where you were (the big slow ones)
-enum { FB_FAN, FB_SPIRAL, FB_RING, FB_BURST, FB_BOSS, FB_NONE, FB_WALL };
+// goochie: more shapes, bullet-hell style (blooms, stars, sweeping blades, sprinklers, corkscrews, shots that hang then rush):
+// FB_FLOWER: petals of nested shots blooming outward     FB_STAR: a five-pointed star that grows as it flies
+// FB_BLADE: a flat sweeping arc you go over or under      FB_SURGE: a cloud of shots that hangs, then rushes at you
+// FB_ORBIT: two rings curling opposite ways, a lattice    FB_CROSS: a rotating sprinkler, four streams
+// FB_TWIN: two spirals turning against each other         FB_HELIX: a double corkscrew aimed right at you
+enum { FB_FAN, FB_SPIRAL, FB_RING, FB_BURST, FB_BOSS, FB_NONE, FB_WALL, FB_FLOWER, FB_STAR, FB_BLADE, FB_SURGE, FB_ORBIT, FB_CROSS, FB_TWIN, FB_HELIX };
 // dive: how soon after arriving it peels off to dive (x the usual hold), spd: how fast it dives, n0 + up to nr-1 more in a group,
 // entry: the way it always comes in (-1: whatever the level says), evade: weaves side to side while it holds station
 struct ETInfo { const char* name; float r; float hp; int score; vec3 shot; vec3 body; float scale; int base; float dive, spd; int n0, nr, entry; bool evade; };
@@ -45,46 +50,46 @@ static const ETInfo ETI[E_NT] = {
     { "LANCERS",  2.1f, 5,   150, { 1.0f, .92f, .20f }, { 1.0f, .82f, .18f }, 1.45f, FB_BURST,  1, 1, 4, 3, -1, false },
     { "BIG PUFFDAR", 6.2f, 150, 3000, { 1.0f, .55f, .15f }, { .88f, .52f, .20f }, 1.35f, FB_BOSS, 1, 1, 1, 1, -1, false },
     { "PIRANHAS", 1.9f, 3,   80,  { 1.0f, .35f, .25f }, { .70f, .40f, .45f }, 1.40f, FB_NONE,  .25f, 1.3f, 6, 3, -1, false },   // charge straight at you
-    { "SEA URCHINS", 2.3f, 9, 160, { .85f, .35f, 1.0f }, { .32f, .18f, .42f }, 1.40f, FB_SPIRAL, 1, .8f, 3, 2, EN_SEA, false },   // needles every way
-    { "EELS",     2.0f, 6,   150, { .55f, 1.0f, 1.0f }, { .22f, .45f, .35f }, 1.40f, FB_BURST,  1, 1.1f, 4, 2, -1, false },   // electric bolts
-    { "HERMIT CRABS", 2.4f, 22, 300, { 1.0f, .60f, .30f }, { .90f, .72f, .52f }, 1.45f, FB_FAN, 1.4f, .8f, 3, 2, -1, false },   // a heavy shell: slow, tough
+    { "SEA URCHINS", 2.3f, 9, 160, { .85f, .35f, 1.0f }, { .32f, .18f, .42f }, 1.40f, FB_STAR, 1, .8f, 3, 2, EN_SEA, false },   // needles every way, in a star
+    { "EELS",     2.0f, 6,   150, { .55f, 1.0f, 1.0f }, { .22f, .45f, .35f }, 1.40f, FB_HELIX,  1, 1.1f, 4, 2, -1, false },   // electric corkscrews
+    { "HERMIT CRABS", 2.4f, 22, 300, { 1.0f, .60f, .30f }, { .90f, .72f, .52f }, 1.45f, FB_FLOWER, 1.4f, .8f, 3, 2, -1, false },   // a heavy shell: slow, tough, blooms of shots
     { "POISON FROGS", 1.9f, 5, 120, { .50f, 1.0f, .30f }, { .15f, .80f, .35f }, 1.40f, FB_FAN,  1, 1, 5, 2, -1, false },   // poison spit
     { "GIANT WASPS", 2.0f, 4, 130, { 1.0f, .85f, .20f }, { 1.0f, .78f, .12f }, 1.40f, FB_BURST, .5f, 1.3f, 4, 3, -1, false },   // fast, stings early
     { "THORN BEETLES", 2.3f, 20, 250, { .80f, .50f, 1.0f }, { .30f, .24f, .40f }, 1.45f, FB_NONE, .8f, 1.05f, 3, 2, -1, false },   // armoured, rolls at you
-    { "SPORE TOADS", 2.3f, 10, 200, { .90f, .60f, 1.0f }, { .80f, .35f, .28f }, 1.40f, FB_RING, 1, 1, 3, 2, -1, false },   // poison spore clouds
-    { "SCORPIONS", 2.1f, 6,   120, { 1.0f, .55f, .20f }, { .78f, .52f, .26f }, 1.40f, FB_FAN,   1, 1, 4, 2, -1, false },   // claws and a sting
+    { "SPORE TOADS", 2.3f, 10, 200, { .90f, .60f, 1.0f }, { .80f, .35f, .28f }, 1.40f, FB_SURGE, 1, 1, 3, 2, -1, false },   // poison spore clouds: hang, then rush
+    { "SCORPIONS", 2.1f, 6,   120, { 1.0f, .55f, .20f }, { .78f, .52f, .26f }, 1.40f, FB_TWIN,  1, 1, 4, 2, -1, false },   // claws and a sting, twin spirals
     { "LOCUSTS",  1.6f, 2,   60,  { .80f, 1.0f, .30f }, { .58f, .64f, .24f }, 1.25f, FB_NONE,  .4f, 1.2f, 8, 4, -1, false },   // a swarm
     { "VULTURES", 2.4f, 7,   180, { 1.0f, .40f, .30f }, { .30f, .22f, .20f }, 1.45f, FB_FAN,  .3f, 1.35f, 3, 2, EN_TOP, false },   // drop out of the sky
-    { "CACTUS CRAWLERS", 2.2f, 10, 180, { .60f, 1.0f, .40f }, { .30f, .60f, .30f }, 1.40f, FB_SPIRAL, 1, .9f, 3, 2, -1, false },   // shoots its needles
+    { "CACTUS CRAWLERS", 2.2f, 10, 180, { .60f, 1.0f, .40f }, { .30f, .60f, .30f }, 1.40f, FB_STAR, 1, .9f, 3, 2, -1, false },   // shoots its needles in a star
     { "FROST BATS", 2.0f, 4, 120, { .60f, .90f, 1.0f }, { .35f, .38f, .58f }, 1.40f, FB_BURST, .7f, 1.1f, 5, 2, -1, false },   // ice shards
     { "SNOWBALL YETIS", 2.5f, 24, 300, { .80f, .95f, 1.0f }, { .92f, .95f, 1.0f }, 1.45f, FB_NONE, .9f, 1.0f, 2, 2, -1, false },   // rolls up and charges
-    { "CRYSTAL SPIDERS", 2.2f, 8, 180, { .50f, .90f, 1.0f }, { .55f, .85f, 1.0f }, 1.40f, FB_RING, 1, 1, 3, 2, -1, false },   // freezing webs
+    { "CRYSTAL SPIDERS", 2.2f, 8, 180, { .50f, .90f, 1.0f }, { .55f, .85f, 1.0f }, 1.40f, FB_ORBIT, 1, 1, 3, 2, -1, false },   // freezing webs: a curling lattice
     { "ARCTIC FOXES", 2.0f, 5, 150, { 1.0f, .70f, .40f }, { .95f, .95f, 1.0f }, 1.40f, FB_FAN, .6f, 1.25f, 4, 2, -1, true },   // quick, dodgy
     { "SEWER RATS", 1.9f, 4, 100, { 1.0f, .55f, .30f }, { .50f, .45f, .42f }, 1.40f, FB_FAN, .7f, 1.2f, 5, 3, EN_SEA, true },   // scurry about, then bite
     { "PIGEON BANDITS", 2.1f, 5, 140, { 1.0f, .85f, .40f }, { .55f, .58f, .68f }, 1.40f, FB_FAN, .3f, 1.35f, 4, 2, EN_TOP, false },   // dive-bomb from above
-    { "TRAFFIC LIGHTS", 2.3f, 12, 220, { 1.0f, .25f, .20f }, { .22f, .24f, .20f }, 1.45f, FB_BURST, 1.2f, .8f, 2, 2, -1, false },   // a warning, then a beam of shots
+    { "TRAFFIC LIGHTS", 2.3f, 12, 220, { 1.0f, .25f, .20f }, { .22f, .24f, .20f }, 1.45f, FB_BLADE, 1.2f, .8f, 2, 2, -1, false },   // a warning, then a sweeping bar of shots
     { "TAXIS", 2.6f, 20, 280, { 1.0f, .85f, .20f }, { 1.0f, .80f, .12f }, 1.45f, FB_NONE, .7f, 1.35f, 2, 2, EN_FAR, false },   // honk honk: ram you
-    { "WIND SPRITES", 1.8f, 4, 110, { .70f, 1.0f, .90f }, { .75f, 1.0f, .95f }, 1.35f, FB_FAN, 1, 1, 5, 3, -1, true },   // little magic shooters
-    { "SKY MOTHS", 2.2f, 7, 160, { 1.0f, .90f, .60f }, { .90f, .82f, .62f }, 1.40f, FB_RING, 1, 1, 3, 2, -1, false },   // dust rings
-    { "STORM CROWS", 2.1f, 6, 160, { .80f, .80f, 1.0f }, { .16f, .16f, .24f }, 1.40f, FB_BURST, .8f, 1.15f, 4, 2, -1, false },   // lightning feathers
+    { "WIND SPRITES", 1.8f, 4, 110, { .70f, 1.0f, .90f }, { .75f, 1.0f, .95f }, 1.35f, FB_ORBIT, 1, 1, 5, 3, -1, true },   // little magic swirls
+    { "SKY MOTHS", 2.2f, 7, 160, { 1.0f, .90f, .60f }, { .90f, .82f, .62f }, 1.40f, FB_FLOWER, 1, 1, 3, 2, -1, false },   // dust blooms
+    { "STORM CROWS", 2.1f, 6, 160, { .80f, .80f, 1.0f }, { .16f, .16f, .24f }, 1.40f, FB_HELIX, .8f, 1.15f, 4, 2, -1, false },   // lightning corkscrews
     { "HARPIES", 2.4f, 9, 220, { 1.0f, .50f, .70f }, { .85f, .55f, .70f }, 1.45f, FB_FAN, .35f, 1.4f, 3, 2, EN_TOP, false },   // dives at you
     { "STAR MITES", 1.5f, 2, 60, { .90f, .60f, 1.0f }, { .70f, .40f, .95f }, 1.20f, FB_NONE, .4f, 1.25f, 9, 4, -1, true },   // a swarm
-    { "CRYSTAL DRONES", 2.1f, 8, 180, { .60f, 1.0f, .90f }, { .55f, 1.0f, .85f }, 1.40f, FB_BURST, 1, 1, 3, 2, -1, false },   // laser shards
-    { "NEBULA JELLIES", 2.5f, 10, 220, { 1.0f, .50f, .95f }, { .65f, .40f, 1.0f }, 1.45f, FB_RING, 1, 1, 3, 2, -1, false },   // energy pulses
-    { "ASTEROID CRABS", 2.5f, 24, 320, { 1.0f, .55f, .25f }, { .50f, .46f, .44f }, 1.45f, FB_FAN, 1.3f, .85f, 2, 2, EN_FAR, false },   // a rock with claws
+    { "CRYSTAL DRONES", 2.1f, 8, 180, { .60f, 1.0f, .90f }, { .55f, 1.0f, .85f }, 1.40f, FB_CROSS, 1, 1, 3, 2, -1, false },   // laser shards, a spinning cross
+    { "NEBULA JELLIES", 2.5f, 10, 220, { 1.0f, .50f, .95f }, { .65f, .40f, 1.0f }, 1.45f, FB_ORBIT, 1, 1, 3, 2, -1, false },   // energy pulses, curling
+    { "ASTEROID CRABS", 2.5f, 24, 320, { 1.0f, .55f, .25f }, { .50f, .46f, .44f }, 1.45f, FB_SURGE, 1.3f, .85f, 2, 2, EN_FAR, false },   // a rock with claws, gravel that hangs then rushes
     { "ANGLERFISH", 2.4f, 14, 260, { 1.0f, .95f, .50f }, { .25f, .22f, .32f }, 1.45f, FB_WALL, 1.3f, .9f, 2, 2, -1, false },   // a lure in the dark, then a wall of light
     { "MANTIS SHRIMP", 2.0f, 7, 180, { 1.0f, .50f, .80f }, { .30f, .85f, .60f }, 1.40f, FB_NONE, .3f, 1.5f, 4, 2, -1, true },   // jinks about, then punches through you
-    { "TOUCANS", 2.1f, 5, 130, { 1.0f, .60f, .10f }, { .08f, .08f, .10f }, 1.40f, FB_FAN, .6f, 1.2f, 4, 2, EN_TOP, false },   // seed spitters from the canopy
-    { "SNAPPER PODS", 2.3f, 10, 200, { .90f, .40f, 1.0f }, { .85f, .20f, .30f }, 1.45f, FB_SPIRAL, 1, .9f, 3, 2, EN_SEA, false },   // man-eating flowers, pollen spirals
+    { "TOUCANS", 2.1f, 5, 130, { 1.0f, .60f, .10f }, { .08f, .08f, .10f }, 1.40f, FB_BLADE, .6f, 1.2f, 4, 2, EN_TOP, false },   // seed sweeps from the canopy
+    { "SNAPPER PODS", 2.3f, 10, 200, { .90f, .40f, 1.0f }, { .85f, .20f, .30f }, 1.45f, FB_FLOWER, 1, .9f, 3, 2, EN_SEA, false },   // man-eating flowers, pollen blooms
     { "TUMBLEWEEDS", 2.0f, 3, 70, { .90f, .80f, .50f }, { .70f, .58f, .38f }, 1.30f, FB_NONE, .5f, 1.25f, 6, 4, EN_LEFT, true },   // bounce in on the wind
     { "GOLDEN SCARABS", 2.4f, 16, 280, { 1.0f, .85f, .30f }, { 1.0f, .75f, .20f }, 1.45f, FB_WALL, 1.2f, .9f, 2, 2, -1, false },   // temple guardians
-    { "PENGUIN BOMBERS", 2.0f, 5, 140, { .60f, .85f, 1.0f }, { .10f, .10f, .15f }, 1.40f, FB_FAN, .35f, 1.4f, 4, 2, EN_TOP, false },   // belly-flop dive bombers
+    { "PENGUIN BOMBERS", 2.0f, 5, 140, { .60f, .85f, 1.0f }, { .10f, .10f, .15f }, 1.40f, FB_SURGE, .35f, 1.4f, 4, 2, EN_TOP, false },   // belly-flop dive bombers: snowballs hang, then drop on you
     { "ICICLE WRAITHS", 2.3f, 12, 240, { .70f, .95f, 1.0f }, { .75f, .92f, 1.0f }, 1.45f, FB_WALL, 1.2f, .9f, 2, 2, -1, true },   // walls of falling ice
-    { "NEWS COPTERS", 2.3f, 9, 200, { 1.0f, .90f, .50f }, { .90f, .25f, .20f }, 1.45f, FB_BURST, 1, 1, 3, 2, -1, true },   // searchlight, then a burst
+    { "NEWS COPTERS", 2.3f, 9, 200, { 1.0f, .90f, .50f }, { .90f, .25f, .20f }, 1.45f, FB_CROSS, 1, 1, 3, 2, -1, true },   // searchlight, then the rotor sprays
     { "BOOMBOXES", 2.3f, 11, 220, { 1.0f, .40f, .90f }, { .20f, .20f, .25f }, 1.45f, FB_RING, 1, .9f, 3, 2, -1, false },   // the bass drops in rings
     { "PUFFBALLS", 2.3f, 6, 150, { 1.0f, .80f, .95f }, { 1.0f, .80f, .90f }, 1.40f, FB_RING, .6f, 1.1f, 3, 2, -1, false },   // swell up and burst into rings
-    { "KITE RAYS", 2.3f, 6, 160, { .60f, .80f, 1.0f }, { .45f, .55f, .95f }, 1.45f, FB_FAN, .8f, 1.2f, 4, 2, -1, true },   // gliding manta kites
-    { "UFO SAUCERS", 2.4f, 10, 230, { .50f, 1.0f, .50f }, { .75f, .78f, .85f }, 1.45f, FB_SPIRAL, 1, 1, 3, 2, -1, true },   // tractor beams and ray spirals
+    { "KITE RAYS", 2.3f, 6, 160, { .60f, .80f, 1.0f }, { .45f, .55f, .95f }, 1.45f, FB_BLADE, .8f, 1.2f, 4, 2, -1, true },   // gliding manta kites, sweeping wings
+    { "UFO SAUCERS", 2.4f, 10, 230, { .50f, 1.0f, .50f }, { .75f, .78f, .85f }, 1.45f, FB_TWIN, 1, 1, 3, 2, -1, true },   // tractor beams and twin ray spirals
     { "COMET MOTHS", 2.0f, 5, 150, { .60f, .80f, 1.0f }, { .85f, .90f, 1.0f }, 1.40f, FB_BURST, .4f, 1.4f, 4, 2, EN_FAR, false },   // fast, trailing stardust
     { "COCONUT MONKEYS", 2.1f, 6, 150, { .85f, .60f, .30f }, { .55f, .35f, .20f }, 1.45f, FB_FAN, .8f, 1.15f, 4, 3, EN_TOP, true },   // swing down from the canopy, pelting coconuts
     { "FLYING MONKEYS", 2.3f, 7, 170, { .95f, .95f, 1.0f }, { .48f, .50f, .62f }, 1.45f, FB_BURST, .5f, 1.3f, 4, 3, EN_TOP, true } };   // swoop out of the clouds, lobbing cloud-puffs
@@ -926,7 +931,8 @@ struct Game {
         if (!alive || e.state != ES_HOLD) return 99;
         float rate = tmin(1 + (diff - 1) * .12f, 2.0f), wait = tmax(0.0f, .5f - e.t);
         switch (ETI[e.type].base) {
-        case FB_FAN: case FB_RING: case FB_WALL: return wait + tmax(0.0f, e.fireCd) / rate;
+        case FB_FAN: case FB_RING: case FB_WALL: case FB_FLOWER: case FB_STAR: case FB_BLADE: case FB_SURGE: case FB_ORBIT: return wait + tmax(0.0f, e.fireCd) / rate;
+        case FB_CROSS: case FB_TWIN: case FB_HELIX: { if (wait > 0) return wait; float CY = ETI[e.type].base == FB_HELIX ? 3.2f : 3.6f, ON = ETI[e.type].base == FB_HELIX ? 1.8f : 2.4f, cyc = fmodf(e.patT, CY); return cyc < ON ? 99 : CY - cyc; }
         case FB_BURST: return e.burst > 0 ? 99 : wait + tmax(0.0f, e.fireCd) / rate;   // only the warning before, not the whole burst
         case FB_SPIRAL: { if (wait > 0) return wait; float cyc = fmodf(e.patT, 3.6f); return cyc < 2.4f ? 99 : 3.6f - cyc; }
         default: return 99;   // Big Puffdar never stops
@@ -952,6 +958,36 @@ struct Game {
             if (e.burst > 0) { e.burstCd -= dt; if (e.burstCd <= 0) { streamE = &e; shoot(e.p, e.lock, 21 * sp, col, .32f); streamE = nullptr; e.burstCd = .075f; e.burst--; enemyShotSound(e.p); if (e.burst == 0) e.fireCd = 2.0f; } }
             break;
         case FB_WALL: if (e.fireCd <= 0) { wall(e.p.z + 3, 10 * sp, col); e.fireCd = rnd(4.2f, 5.2f); enemyShotSound(e.p); } break;
+        case FB_FLOWER: if (e.fireCd <= 0) {   // petals: a fast tip, two slower sides, a slow heart, so each petal opens out as it flies
+            int pet = diff > 2.5f ? 6 : 5; vec3 ax = norm(mix(V(0, 0, 1), aimD, .5f)); float ph = rnd(0, 6.28f); beginVolley();
+            for (int k = 0; k < pet; k++) for (int j = 0; j < 4; j++) { float a = ph + k * 2 * PI / pet + (j == 1 ? -.16f : j == 2 ? .16f : 0);
+                shoot(e.p, coneDir(ax, a, j == 3 ? .09f : j == 0 ? .2f : .16f), (j == 0 ? 11.5f : j == 3 ? 8.0f : 9.8f) * sp, col, .40f); }
+            endVolley(); e.fireCd = 2.6f; enemyShotSound(e.p); } break;
+        case FB_STAR: if (e.fireCd <= 0) {   // a ring whose shots fly wider and faster at five points: a star that grows
+            int n = diff > 2.5f ? 40 : 30; vec3 ax = norm(mix(V(0, 0, 1), aimD, .5f)); float ph = rnd(0, 6.28f); beginVolley();
+            for (int k = 0; k < n; k++) { float a = k * 2 * PI / n, pk = fabsf(cosf(a * 2.5f)), f = .5f + .5f * pk * pk * pk; shoot(e.p, coneDir(ax, ph + a, .08f + .16f * f), 10.5f * sp * (.75f + .25f * f), col, .38f); }
+            endVolley(); e.fireCd = 2.8f; enemyShotSound(e.p); } break;
+        case FB_BLADE: if (e.fireCd <= 0) {   // a flat sweeping bar of shots: flat ones you go over or under, upright ones you sidestep
+            vec3 hs = norm(cross(aimD, V(0, 1, 0))), side = (e.burst & 1) ? norm(cross(hs, aimD)) : hs; int n = 19; beginVolley();
+            for (int k = 0; k < n; k++) { float a = (k - (n - 1) * .5f) * .07f; shoot(e.p, norm(aimD * cosf(a) + side * sinf(a)), 12 * sp, col, .38f); }
+            endVolley(); e.burst++; e.fireCd = 2.2f; enemyShotSound(e.p); } break;
+        case FB_SURGE: if (e.fireCd <= 0) {   // a loose cloud that drifts out slowly, hangs, then rushes at you
+            int n = diff > 2.5f ? 16 : 12; beginVolley();
+            for (int k = 0; k < n; k++) shoot(e.p, coneDir(aimD, rnd(0, 6.28f), rnd(.04f, .3f)), 2.2f, col, .44f, 0, 9 * sp, 20 * sp);
+            endVolley(); e.fireCd = 2.6f; enemyShotSound(e.p); } break;
+        case FB_ORBIT: if (e.fireCd <= 0) {   // two rings curling opposite ways: they cross into a lattice
+            int n = tmin(8 + (int)(diff * 1.5f), 16); vec3 ax = norm(mix(V(0, 0, 1), aimD, .5f)); float ph = rnd(0, 6.28f);
+            ring(e.p, ax, n, .2f, ph, 9.5f * sp, col, .40f, 1.1f); ring(e.p, ax, n, .2f, ph + PI / n, 9.5f * sp, col, .40f, -1.1f); e.fireCd = 2.8f; enemyShotSound(e.p); } break;
+        case FB_CROSS: case FB_TWIN: case FB_HELIX: {   // streams over a couple of seconds: a spinning sprinkler, twin counter-spirals, a corkscrew at you
+            int b = ETI[e.type].base; float CY = b == FB_HELIX ? 3.2f : 3.6f, ON = b == FB_HELIX ? 1.8f : 2.4f, cyc = fmodf(e.patT, CY);
+            if (cyc < ON) { e.burstCd -= dt * rate; if (e.burstCd <= 0) {
+                vec3 ax = norm(mix(V(0, 0, 1), aimD, b == FB_HELIX ? 1.0f : .7f)); int cn = (int)(e.patT / CY); float step = b == FB_CROSS ? .1f : b == FB_TWIN ? .13f : .06f;
+                if (cn != e.volCyc) { e.volCyc = cn; startStream(e, (int)(ON / step) * (b == FB_HELIX ? 2 : 4)); }
+                streamE = &e;
+                if (b == FB_CROSS) { e.phase += .14f; for (int k = 0; k < 4; k++) shoot(e.p, coneDir(ax, e.phase + k * PI * .5f, .17f), 11 * sp, col, .38f); }
+                else if (b == FB_TWIN) { e.phase += .38f; e.phase2 -= .38f; for (int k = 0; k < 2; k++) { shoot(e.p, coneDir(ax, e.phase + k * PI, .14f), 11 * sp, col, .38f); shoot(e.p, coneDir(ax, e.phase2 + k * PI, .14f), 11 * sp, col, .38f); } }
+                else { e.phase += .75f; for (int k = 0; k < 2; k++) shoot(e.p, coneDir(ax, e.phase + k * PI, .07f), 15 * sp, col, .34f); }
+                streamE = nullptr; e.burstCd = step; enemyShotSound(e.p); } } } break;
         case FB_BOSS: {
             const float PL = 4.4f; if (e.patT >= PL) { e.patT -= PL; pt0 -= PL; e.pat = (e.pat + 1) % 4; e.volCyc = -1; }
             bool rage = e.hp < e.maxhp * .4f;
