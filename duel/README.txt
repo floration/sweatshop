@@ -108,8 +108,9 @@ BUILD
   recompiled to SPIR-V in src\spv first; otherwise the committed ones are used. Needs a Vulkan 1.3 GPU driver.
   No external libraries: Win32 for the window, input, sound (waveOut) and sockets.
   Text is the Aerobus Dotty font (uploads\aerobusdotty.ttf -> assets\aerobusdotty.ttf, baked in as
-  src\font_aerobus.inc), rasterised antialiased by GDI at startup and drawn with a soft glow; characters it lacks
-  fall back to a built-in 5x7 font. Fog lives in shaders\fog.glsl (shared by the world, map and skin shaders).
+  src\font_aerobus.inc). Each text size is rasterised by GDI at its real pixel size the first time it's used
+  (no scaling) and drawn one texel per pixel, with a soft glow; characters it lacks fall back to a built-in 5x7
+  font at a whole-number scale. Fog lives in shaders\fog.glsl (shared by the world, map and skin shaders).
   After building, build.bat runs "duel.exe -selftest obj\selftest.txt" (headless, no window) and prints it:
   spawns clear and landing, run speed, the jump pad, every teleporter, bot routes, and a 60 s bot roam.
   Then "duel.exe -shot shots\duel" renders two frames in a hidden 1280x720 window (the bot standing still, you in

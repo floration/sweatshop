@@ -1,15 +1,15 @@
-// Text font: Aerobus Dotty (src/font_aerobus.inc, from assets/aerobusdotty.ttf) baked into the exe, rasterised by GDI
-// with antialiasing at 24px into an atlas texture (linear sampling). Layout works in "units": capitals are 6 units
-// tall, so g_fontK atlas pixels make one unit. text() puts a soft glow in the text's colour behind every string.
-// A 5x7 built-in font stands in if the TTF can't be loaded.
+// Text font: Aerobus Dotty (src/font_aerobus.inc, from assets/aerobusdotty.ttf) baked into the exe.
+// Every text size is rasterised by GDI at its real pixel size (no scaling): the first time a size is asked for, its
+// glyphs are drawn into a free strip of the atlas texture (gFontDirty makes the renderer re-upload it), and text is
+// drawn 1:1 on whole pixels. A size is named by its capital-letter height in pixels, round(6 * sc), so layouts
+// written in "units" (sc pixels per unit, capitals 6 units tall) keep working. text() puts a soft glow in the
+// text's colour behind every string. Characters the font lacks (and everything, if the TTF can't be loaded) come
+// from a built-in 5x7 font at a whole-number scale.
 #pragma once
 
-static const uint32_t FONT_W = 512, FONT_H = 192;  // 16 x 6 cells of 32x32
-static const int FCELL = 32;
+static const uint32_t FONT_W = 2048, FONT_H = 1024;
 static std::vector<uint8_t> g_fontPix;
-static float g_fontAdv[128];  // in units
-static float g_fontCapTop = 1, g_fontCapBot = 7;  // in units
-static float g_fontK = 1;     // atlas pixels per unit
+static bool gFontDirty = false;
 
 static const uint8_t FONT_TTF[] = {
 #include "font_aerobus.inc"
@@ -22,98 +22,173 @@ static const uint8_t FONT57[95][5] = {
 {0,3,7,8,0},{0x20,0x54,0x54,0x78,0x40},{0x7F,0x28,0x44,0x44,0x38},{0x38,0x44,0x44,0x44,0x28},{0x38,0x44,0x44,0x28,0x7F},{0x38,0x54,0x54,0x54,0x18},{0,8,0x7E,9,2},{0x18,0xA4,0xA4,0x9C,0x78},{0x7F,8,4,4,0x78},{0,0x44,0x7D,0x40,0},{0x20,0x40,0x40,0x3D,0},{0x7F,0x10,0x28,0x44,0},{0,0x41,0x7F,0x40,0},{0x7C,4,0x78,4,0x78},{0x7C,8,4,4,0x78},{0x38,0x44,0x44,0x44,0x38},
 {0xFC,0x18,0x24,0x24,0x18},{0x18,0x24,0x24,0x18,0xFC},{0x7C,8,4,4,8},{0x48,0x54,0x54,0x54,0x24},{4,4,0x3F,0x44,0x24},{0x3C,0x40,0x40,0x20,0x7C},{0x1C,0x20,0x40,0x20,0x1C},{0x3C,0x40,0x30,0x40,0x3C},{0x44,0x28,0x10,0x28,0x44},{0x4C,0x90,0x90,0x90,0x7C},{0x44,0x64,0x54,0x4C,0x44},{0,8,0x36,0x41,0},{0,0,0x77,0,0},{0,0x41,0x36,8,0},{2,1,2,4,2} };
 
-static void fontFallback() {
-  for (int c = 0; c < 95; c++) {
-    int cx = (c % 16) * FCELL, cy = (c / 16) * FCELL;
-    for (int i = 0; i < 5; i++) for (int j = 0; j < 8; j++) if (FONT57[c][i] >> j & 1) g_fontPix[(cy + j) * FONT_W + cx + i] = 255;
-    g_fontAdv[c + 32] = 6;
+// one glyph of one size: its atlas rectangle, where that rectangle sits relative to the pen (x) and the top of the
+// capitals (y), and how far the pen moves on
+struct Glyph { int ax, ay, w, h, ox, oy, adv; };
+struct FontSize { int cap; Glyph g[95]; };
+static std::vector<FontSize*> g_sizes;
+
+// GDI state, kept for rasterising new sizes
+static wchar_t g_face[64] = {0};
+static bool g_ttfOK = false;
+static float g_capRatio = 0.7f;  // capital height / em height, measured once
+static HDC g_fdc = 0;
+static HBITMAP g_fbm = 0;
+static void* g_fbits = 0;
+static const int FDIB = 256;
+// atlas shelf packing
+static int g_shX = 1, g_shY = 1, g_shH = 0;
+
+static bool atlasAlloc(int w, int h, int& x, int& y) {
+  if (g_shX + w + 1 > (int)FONT_W) { g_shX = 1; g_shY += g_shH + 1; g_shH = 0; }
+  if (g_shY + h + 1 > (int)FONT_H) return false;
+  x = g_shX; y = g_shY;
+  g_shX += w + 1;
+  if (h > g_shH) g_shH = h;
+  return true;
+}
+static void atlasReset() {
+  for (auto* s : g_sizes) delete s;
+  g_sizes.clear();
+  std::fill(g_fontPix.begin(), g_fontPix.end(), (uint8_t)0);
+  g_shX = 1; g_shY = 1; g_shH = 0;
+}
+
+static uint8_t dibAt(int x, int y) {
+  uint32_t v = ((const uint32_t*)g_fbits)[y * FDIB + x];
+  int a = (int)(v & 0xff);
+  if ((int)(v >> 8 & 0xff) > a) a = v >> 8 & 0xff;
+  if ((int)(v >> 16 & 0xff) > a) a = v >> 16 & 0xff;
+  return (uint8_t)a;
+}
+
+static void buildSize(FontSize& fs);
+static FontSize& fontSize(int cap) {
+  if (cap < 4) cap = 4;
+  if (cap > 120) cap = 120;
+  for (auto* s : g_sizes) if (s->cap == cap) return *s;
+  // no room left for a new size: start the atlas over (only ever after many different sizes)
+  if (g_shY + g_shH + cap * 3 > (int)FONT_H) atlasReset();
+  FontSize* s = new FontSize();
+  s->cap = cap;
+  g_sizes.push_back(s);
+  buildSize(*s);
+  gFontDirty = true;
+  return *s;
+}
+
+// a 5x7 stand-in glyph at a whole-number scale, capitals as tall as the real font's
+static void fallbackGlyph(FontSize& fs, int c) {
+  int k = std::max(1, (int)lroundf(fs.cap / 7.0f));
+  Glyph& g = fs.g[c];
+  g.w = 5 * k; g.h = 8 * k; g.ox = 0; g.oy = fs.cap - 7 * k; g.adv = 6 * k;
+  if (!atlasAlloc(g.w, g.h, g.ax, g.ay)) { g.w = g.h = 0; return; }
+  for (int i = 0; i < 5; i++)
+    for (int j = 0; j < 8; j++)
+      if (FONT57[c][i] >> j & 1)
+        for (int y = 0; y < k; y++)
+          for (int x = 0; x < k; x++) g_fontPix[(size_t)(g.ay + j * k + y) * FONT_W + g.ax + i * k + x] = 255;
+}
+
+static void buildSize(FontSize& fs) {
+  memset(fs.g, 0, sizeof fs.g);
+  int tracking = std::max(1, (int)lroundf(fs.cap * 0.1f));
+  HFONT f = 0;
+  if (g_ttfOK) {
+    int em = std::max(4, (int)lroundf(fs.cap / g_capRatio));
+    f = CreateFontW(-em, 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET, OUT_TT_PRECIS, CLIP_DEFAULT_PRECIS, ANTIALIASED_QUALITY,
+                    DEFAULT_PITCH | FF_DONTCARE, g_face);
   }
-  g_fontCapTop = 0; g_fontCapBot = 6; g_fontK = 1;
+  if (!f) {
+    for (int c = 0; c < 95; c++) { if (c) fallbackGlyph(fs, c); else fs.g[0].adv = 6 * std::max(1, (int)lroundf(fs.cap / 7.0f)); }
+    return;
+  }
+  HGDIOBJ of = SelectObject(g_fdc, f);
+  const int pad = 4;
+  // where the capitals start, from 'H'
+  int capTop = -1;
+  {
+    memset(g_fbits, 0, FDIB * FDIB * 4);
+    wchar_t wc = L'H';
+    TextOutW(g_fdc, pad, pad, &wc, 1); GdiFlush();
+    for (int y = 0; y < FDIB && capTop < 0; y++)
+      for (int x = 0; x < FDIB; x++) if (dibAt(x, y) > 96) { capTop = y; break; }
+    if (capTop < 0) capTop = pad;
+  }
+  for (int c = 0; c < 95; c++) {
+    wchar_t wc = (wchar_t)(c + 32);
+    Glyph& g = fs.g[c];
+    SIZE sz = {}; GetTextExtentPoint32W(g_fdc, &wc, 1, &sz);
+    if (c == 0) { g.adv = sz.cx + tracking; continue; }
+    WORD gi = 0;
+    if (GetGlyphIndicesW(g_fdc, &wc, 1, &gi, GGI_MARK_NONEXISTING_GLYPHS) != GDI_ERROR && gi == 0xFFFF) { fallbackGlyph(fs, c); continue; }
+    memset(g_fbits, 0, FDIB * FDIB * 4);
+    TextOutW(g_fdc, pad, pad, &wc, 1); GdiFlush();
+    int x0 = FDIB, y0 = FDIB, x1 = -1, y1 = -1, lit = 0;
+    for (int y = 0; y < FDIB; y++)
+      for (int x = 0; x < FDIB; x++) {
+        uint8_t a = dibAt(x, y);
+        if (!a) continue;
+        if (a > 96) lit++;
+        if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+      }
+    // a (nearly) blank glyph isn't really there
+    int need = std::max(2, fs.cap * fs.cap / 40);
+    if (x1 < 0 || lit < need / 4 || (wc == L':' && lit < need)) { fallbackGlyph(fs, c); continue; }
+    g.w = x1 - x0 + 1; g.h = y1 - y0 + 1;
+    g.ox = x0 - pad; g.oy = y0 - capTop;
+    g.adv = std::max((int)sz.cx, x1 - pad + 1) + tracking;
+    if (!atlasAlloc(g.w, g.h, g.ax, g.ay)) { g.w = g.h = 0; continue; }
+    for (int y = 0; y < g.h; y++)
+      for (int x = 0; x < g.w; x++) g_fontPix[(size_t)(g.ay + y) * FONT_W + g.ax + x] = dibAt(x0 + x, y0 + y);
+  }
+  SelectObject(g_fdc, of);
+  DeleteObject(f);
 }
 
 static void fontInit() {
-  g_fontPix.assign(FONT_W * FONT_H, 0);
-  for (auto& a : g_fontAdv) a = 6;
+  g_fontPix.assign((size_t)FONT_W * FONT_H, 0);
   const uint8_t* d = FONT_TTF; size_t N = sizeof FONT_TTF;
-  if (N < 12) { fontFallback(); return; }
+  if (N < 12) return;
   auto be16 = [&](size_t o) { return o + 2 <= N ? (uint32_t)(d[o] << 8 | d[o + 1]) : 0u; };
   auto be32 = [&](size_t o) { return be16(o) << 16 | be16(o + 2); };
-  wchar_t face[64] = {0}; uint32_t nt = be16(4);
+  uint32_t nt = be16(4);
   for (uint32_t i = 0; i < nt; i++) {
     size_t r = 12 + 16 * i; if (r + 16 > N || memcmp(d + r, "name", 4)) continue;
     size_t t = be32(r + 8); uint32_t cnt = be16(t + 2), so = be16(t + 4); int best = 0;
     for (uint32_t k = 0; k < cnt; k++) {
       size_t e = t + 6 + 12 * k; uint32_t plat = be16(e), nid = be16(e + 6), ln = be16(e + 8), of = be16(e + 10);
       if (nid != 1) continue; size_t s = t + so + of; if (s + ln > N) continue;
-      if (plat == 3 || plat == 0) { int m = 0; for (uint32_t q = 0; q + 1 < ln && m < 63; q += 2) face[m++] = (wchar_t)be16(s + q); face[m] = 0; best = 2; }
-      else if (plat == 1 && best < 1) { int m = 0; for (uint32_t q = 0; q < ln && m < 63; q++) face[m++] = d[s + q]; face[m] = 0; best = 1; }
+      if (plat == 3 || plat == 0) { int m = 0; for (uint32_t q = 0; q + 1 < ln && m < 63; q += 2) g_face[m++] = (wchar_t)be16(s + q); g_face[m] = 0; best = 2; }
+      else if (plat == 1 && best < 1) { int m = 0; for (uint32_t q = 0; q < ln && m < 63; q++) g_face[m++] = d[s + q]; g_face[m] = 0; best = 1; }
     }
   }
+  g_fdc = CreateCompatibleDC(0);
+  BITMAPINFO bi = {}; bi.bmiHeader.biSize = sizeof bi.bmiHeader; bi.bmiHeader.biWidth = FDIB; bi.bmiHeader.biHeight = -FDIB;
+  bi.bmiHeader.biPlanes = 1; bi.bmiHeader.biBitCount = 32;
+  g_fbm = CreateDIBSection(g_fdc, &bi, DIB_RGB_COLORS, &g_fbits, 0, 0);
+  if (!g_fbm || !g_fbits) return;
+  SelectObject(g_fdc, g_fbm);
+  SetTextColor(g_fdc, RGB(255, 255, 255)); SetBkColor(g_fdc, RGB(0, 0, 0)); SetBkMode(g_fdc, OPAQUE);
   DWORD nf = 0;
-  if (!face[0] || !AddFontMemResourceEx((void*)FONT_TTF, (DWORD)N, 0, &nf)) { fontFallback(); return; }
-  HFONT f = CreateFontW(-24, 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET, OUT_TT_PRECIS, CLIP_DEFAULT_PRECIS, ANTIALIASED_QUALITY, DEFAULT_PITCH | FF_DONTCARE, face);
-  if (!f) { fontFallback(); return; }
-  HDC dc = CreateCompatibleDC(0);
-  BITMAPINFO bi = {}; bi.bmiHeader.biSize = sizeof bi.bmiHeader; bi.bmiHeader.biWidth = 64; bi.bmiHeader.biHeight = -64;
-  bi.bmiHeader.biPlanes = 1; bi.bmiHeader.biBitCount = 32; void* bits = 0;
-  HBITMAP bm = CreateDIBSection(dc, &bi, DIB_RGB_COLORS, &bits, 0, 0);
-  if (!bm || !bits) { DeleteDC(dc); DeleteObject(f); fontFallback(); return; }
-  HGDIOBJ ob = SelectObject(dc, bm), of_ = SelectObject(dc, f);
-  SetTextColor(dc, RGB(255, 255, 255)); SetBkColor(dc, RGB(0, 0, 0)); SetBkMode(dc, OPAQUE);
-  wchar_t got[64] = {0}; GetTextFaceW(dc, 64, got);
-  if (_wcsicmp(got, face) != 0) { SelectObject(dc, of_); SelectObject(dc, ob); DeleteObject(bm); DeleteObject(f); DeleteDC(dc); fontFallback(); return; }
-  int top = 99, bot = 0;
-  float advPx[128] = {};
-  bool missing[95] = {};
-  for (int c = 0; c < 95; c++) {
-    memset(bits, 0, 64 * 64 * 4);
-    wchar_t wc = (wchar_t)(c + 32);
-    WORD gi = 0;
-    if (c && GetGlyphIndicesW(dc, &wc, 1, &gi, GGI_MARK_NONEXISTING_GLYPHS) != GDI_ERROR && gi == 0xFFFF) { missing[c] = true; continue; }
-    TextOutW(dc, 1, 1, &wc, 1); GdiFlush();  // 1px margin so linear sampling doesn't bleed between cells
-    SIZE sz = {}; GetTextExtentPoint32W(dc, &wc, 1, &sz);
-    int adv = sz.cx, right = 0;
-    const uint32_t* px = (const uint32_t*)bits;
-    int cx = (c % 16) * FCELL, cy = (c / 16) * FCELL;
-    int lit = 0;
-    for (int y = 0; y < FCELL - 1; y++)
-      for (int x = 0; x < FCELL - 1; x++) {
-        uint32_t v = px[y * 64 + x];
-        int a = (int)(v & 0xff); if ((int)(v >> 8 & 0xff) > a) a = v >> 8 & 0xff; if ((int)(v >> 16 & 0xff) > a) a = v >> 16 & 0xff;
-        if (a > 96) lit++;
-      }
-    // a glyph that's (nearly) blank isn't really there: Vasca's ':' is one of those
-    if (c && (lit < 6 || (wc == L':' && lit < 24))) { missing[c] = true; continue; }
-    for (int y = 0; y < FCELL - 1; y++)
-      for (int x = 0; x < FCELL - 1; x++) {
-        uint32_t v = px[y * 64 + x];
-        int a = (int)(v & 0xff); if ((int)(v >> 8 & 0xff) > a) a = v >> 8 & 0xff; if ((int)(v >> 16 & 0xff) > a) a = v >> 16 & 0xff;
-        if (!a) continue;
-        g_fontPix[(cy + y) * FONT_W + cx + x] = (uint8_t)a;
-        if (x > right) right = x;
-        if (c == 'H' - 32 && a > 96) { if (y < top) top = y; if (y > bot) bot = y; }
-      }
-    if (right && adv < right) adv = right;
-    if (adv > FCELL - 1) adv = FCELL - 1;
-    advPx[c + 32] = (float)adv;
+  if (!g_face[0] || !AddFontMemResourceEx((void*)FONT_TTF, (DWORD)N, 0, &nf)) return;
+  // measure the capital height at a 100px em, and make sure GDI really gave us this face
+  HFONT f = CreateFontW(-100, 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET, OUT_TT_PRECIS, CLIP_DEFAULT_PRECIS, ANTIALIASED_QUALITY,
+                        DEFAULT_PITCH | FF_DONTCARE, g_face);
+  if (!f) return;
+  HGDIOBJ of = SelectObject(g_fdc, f);
+  wchar_t got[64] = {0}; GetTextFaceW(g_fdc, 64, got);
+  if (_wcsicmp(got, g_face) == 0) {
+    memset(g_fbits, 0, FDIB * FDIB * 4);
+    wchar_t wc = L'H';
+    TextOutW(g_fdc, 4, 4, &wc, 1); GdiFlush();
+    int top = -1, bot = -1;
+    for (int y = 0; y < FDIB; y++)
+      for (int x = 0; x < FDIB; x++) if (dibAt(x, y) > 128) { if (top < 0) top = y; bot = y; break; }
+    if (top >= 0 && bot > top) { g_capRatio = (bot - top + 1) / 100.0f; g_ttfOK = true; }
   }
-  if (top >= bot) { top = 4; bot = 20; }
-  g_fontK = (bot - top + 1) / 6.0f;  // capitals come out 6 units tall (Vasca runs wide; the old font was 7)
-  g_fontCapTop = top / g_fontK; g_fontCapBot = g_fontCapTop + 5;
-  for (int c = 32; c < 127; c++) g_fontAdv[c] = advPx[c] / g_fontK + 0.5f;  // a little extra tracking
-  // characters Vasca doesn't have (':' among them) come from the built-in 5x7 font, scaled up to match
-  for (int c = 1; c < 95; c++) {
-    if (!missing[c]) continue;
-    int cx = (c % 16) * FCELL, cy = (c / 16) * FCELL;
-    float k = g_fontK * 6.0f / 7.0f;
-    for (int i = 0; i < 5; i++)
-      for (int j = 0; j < 8; j++)
-        if (FONT57[c][i] >> j & 1)
-          for (int y = (int)(top + j * k); y < (int)(top + (j + 1) * k) && y < FCELL - 1; y++)
-            for (int x = (int)(1 + i * k); x < (int)(1 + (i + 1) * k) && x < FCELL - 1; x++) g_fontPix[(cy + y) * FONT_W + cx + x] = 255;
-    g_fontAdv[c + 32] = 6 * 6.0f / 7.0f + 0.5f;
-  }
-  SelectObject(dc, of_); SelectObject(dc, ob); DeleteObject(bm); DeleteObject(f); DeleteDC(dc);
+  SelectObject(g_fdc, of);
+  DeleteObject(f);
 }
 
 // ---- 2D drawing (pixels, y down) ----------------------------------------------------------------------------------
@@ -123,28 +198,31 @@ static void uiRect(float x, float y, float w, float h, float r, float g, float b
   pv(gUi, {x, y, 0}, n, c, -1, -1); pv(gUi, {x + w, y, 0}, n, c, -1, -1); pv(gUi, {x + w, y + h, 0}, n, c, -1, -1);
   pv(gUi, {x, y, 0}, n, c, -1, -1); pv(gUi, {x + w, y + h, 0}, n, c, -1, -1); pv(gUi, {x, y + h, 0}, n, c, -1, -1);
 }
+// the pixel size (capital height) that a layout scale sc asks for
+static int fontCap(float sc) { return std::max(4, (int)lroundf(6 * sc)); }
 static float textW(const char* s, float sc) {
-  float w = 0;
-  for (; *s; s++) { unsigned ch = (unsigned char)*s; if (ch >= 32 && ch < 127) w += g_fontAdv[ch] * sc; }
-  return w;
+  FontSize& fs = fontSize(fontCap(sc));
+  int w = 0;
+  for (; *s; s++) { unsigned ch = (unsigned char)*s; if (ch >= 32 && ch < 127) w += fs.g[ch - 32].adv; }
+  return (float)w;
 }
-// y is the top of the capital letters
+// y is the top of the capital letters; glyphs land on whole pixels, one texel per pixel
 static void text1(float x, float y, float sc, const char* s, float r, float g, float b, float a) {
   float c[4] = {r, g, b, a}; V3 n = {0, 0, 1};
-  y -= g_fontCapTop * sc;
-  const float G = (float)FCELL;
+  FontSize& fs = fontSize(fontCap(sc));
+  int px = (int)floorf(x + 0.5f), py = (int)floorf(y + 0.5f);
   for (; *s; s++) {
     unsigned ch = (unsigned char)*s;
     if (ch < 32 || ch >= 127) continue;
-    int i = ch - 32;
-    if (ch != ' ') {
-      float u0 = (float)((i % 16) * FCELL) / FONT_W, v0 = (float)((i / 16) * FCELL) / FONT_H;
-      float u1 = u0 + G / FONT_W, v1 = v0 + G / FONT_H;
-      float w = G / g_fontK * sc;
-      pv(gUi, {x, y, 0}, n, c, u0, v0); pv(gUi, {x + w, y, 0}, n, c, u1, v0); pv(gUi, {x + w, y + w, 0}, n, c, u1, v1);
-      pv(gUi, {x, y, 0}, n, c, u0, v0); pv(gUi, {x + w, y + w, 0}, n, c, u1, v1); pv(gUi, {x, y + w, 0}, n, c, u0, v1);
+    const Glyph& gl = fs.g[ch - 32];
+    if (gl.w > 0) {
+      float x0 = (float)(px + gl.ox), y0 = (float)(py + gl.oy), x1 = x0 + gl.w, y1 = y0 + gl.h;
+      float u0 = (float)gl.ax / FONT_W, v0 = (float)gl.ay / FONT_H;
+      float u1 = (float)(gl.ax + gl.w) / FONT_W, v1 = (float)(gl.ay + gl.h) / FONT_H;
+      pv(gUi, {x0, y0, 0}, n, c, u0, v0); pv(gUi, {x1, y0, 0}, n, c, u1, v0); pv(gUi, {x1, y1, 0}, n, c, u1, v1);
+      pv(gUi, {x0, y0, 0}, n, c, u0, v0); pv(gUi, {x1, y1, 0}, n, c, u1, v1); pv(gUi, {x0, y1, 0}, n, c, u0, v1);
     }
-    x += g_fontAdv[ch] * sc;
+    px += gl.adv;
   }
 }
 static float gTextGlow = 1.0f;  // glow strength (0 = none)
@@ -152,17 +230,19 @@ static float gTextGlow = 1.0f;  // glow strength (0 = none)
 static void text(float x, float y, float sc, const char* s, float r, float g, float b, float a = 1, int align = 0) {
   if (align) x -= textW(s, sc) * (align == 1 ? 0.5f : 1.0f);
   x = floorf(x); y = floorf(y);
-  text1(x + sc, y + sc, sc, s, 0, 0, 0, a * 0.7f);
+  float o = maxf(1, floorf(sc + 0.5f));  // whole-pixel offsets keep every copy sharp
+  text1(x + o, y + o, sc, s, 0, 0, 0, a * 0.7f);
   if (gTextGlow > 0) {
-    // two rings of faint copies in a brightened text colour: a soft halo that fades out about 3 units from the glyphs
+    // rings of faint copies in a brightened text colour: a soft halo around the glyphs
     float gr = minf(1, r * 0.6f + 0.4f), gg = minf(1, g * 0.6f + 0.4f), gb = minf(1, b * 0.6f + 0.4f);
-    static const float RING[3][2] = {{1.0f, 0.10f}, {2.0f, 0.06f}, {3.2f, 0.03f}};
+    static const float RING[3][2] = {{1.0f, 0.10f}, {2.0f, 0.06f}, {3.0f, 0.03f}};
     for (auto& ring : RING)
       for (int k = 0; k < 8; k++) {
         float ang = k * 0.7853982f + ring[0] * 0.4f;
-        text1(x + cosf(ang) * ring[0] * sc, y + sinf(ang) * ring[0] * sc, sc, s, gr, gg, gb, a * ring[1] * gTextGlow);
+        float dx = floorf(cosf(ang) * ring[0] * o + 0.5f), dy = floorf(sinf(ang) * ring[0] * o + 0.5f);
+        text1(x + dx, y + dy, sc, s, gr, gg, gb, a * ring[1] * gTextGlow);
       }
   }
   text1(x, y, sc, s, r, g, b, a);
 }
-static float capH(float sc) { return (g_fontCapBot - g_fontCapTop + 1) * sc; }
+static float capH(float sc) { return (float)fontCap(sc); }

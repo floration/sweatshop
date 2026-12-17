@@ -406,7 +406,8 @@ static void rendererInit(HINSTANCE hi, HWND hwnd) {
   VKC(vkQueueSubmit(R.q, 1, &si, 0));
   vkQueueWaitIdle(R.q);
 
-  VkDescriptorImageInfo fii = {R.linear, R.fontView, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
+  // glyphs are drawn one texel per pixel, so nearest sampling keeps them exactly as GDI rasterised them
+  VkDescriptorImageInfo fii = {R.nearest, R.fontView, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
   VkWriteDescriptorSet w = {VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
   w.dstSet = R.fontSet; w.dstBinding = 0; w.descriptorCount = 1;
   w.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER; w.pImageInfo = &fii;
@@ -502,8 +503,40 @@ static uint32_t gGrabW = 0, gGrabH = 0;
 static float gClearCol[3] = {0.72f, 0.74f, 0.78f};
 // colour grading constants for post.frag (see there); the defaults leave the image untouched
 static float gPost[32] = {1, 1, 1, 0,  1, 1, 1, 0,  1, 1, 0, 0,  0.5f, 0.5f, 0.5f, 0,  0.5f, 0.5f, 0.5f, 0};
+// the font atlas again, after font.h rasterised a new text size into it (waits for the GPU; only happens when a
+// size is first used)
+static void fontReupload() {
+  static VkBuffer sb = 0; static VkDeviceMemory sm; static void* smap; static VkCommandBuffer ucb;
+  if (!sb) {
+    makeBuffer((VkDeviceSize)FONT_W * FONT_H, VK_BUFFER_USAGE_TRANSFER_SRC_BIT, sb, sm, &smap);
+    VkCommandBufferAllocateInfo cai = {VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO};
+    cai.commandPool = R.pool; cai.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY; cai.commandBufferCount = 1;
+    VKC(vkAllocateCommandBuffers(R.dev, &cai, &ucb));
+  }
+  vkDeviceWaitIdle(R.dev);
+  memcpy(smap, g_fontPix.data(), (size_t)FONT_W * FONT_H);
+  vkResetCommandBuffer(ucb, 0);
+  VkCommandBufferBeginInfo bi = {VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};
+  bi.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
+  vkBeginCommandBuffer(ucb, &bi);
+  imgBarrier(ucb, R.font, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+             VK_ACCESS_SHADER_READ_BIT, VK_ACCESS_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT);
+  VkBufferImageCopy bc = {};
+  bc.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1}; bc.imageExtent = {FONT_W, FONT_H, 1};
+  vkCmdCopyBufferToImage(ucb, sb, R.font, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &bc);
+  imgBarrier(ucb, R.font, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+             VK_ACCESS_TRANSFER_WRITE_BIT, VK_ACCESS_SHADER_READ_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT);
+  vkEndCommandBuffer(ucb);
+  VkSubmitInfo si = {VK_STRUCTURE_TYPE_SUBMIT_INFO};
+  si.commandBufferCount = 1; si.pCommandBuffers = &ucb;
+  VKC(vkQueueSubmit(R.q, 1, &si, 0));
+  vkQueueWaitIdle(R.q);
+  gFontDirty = false;
+}
+
 // world = camera push constants for the scene, vm = the same for the view model (narrower fov)
 static void renderFrame(const PushC& world, const PushC& vm) {
+  if (gFontDirty) fontReupload();
   if (R.dirty || !R.sc) { if (!createSwapchain()) return; }
   auto& f = R.fr[R.fi];
   vkWaitForFences(R.dev, 1, &f.fence, VK_TRUE, UINT64_MAX);
