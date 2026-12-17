@@ -403,15 +403,19 @@ static void loadCard(Ui& u) {
     float sw = (bw - 2 * P) / segs, bh0 = floorf(6 * s);
     // goochie ("more like a rope"): one gentle wave running along the whole bar, about a twist per segment, so the ends of
     // touching segments sit at the same height and it still reads as a line
-    const float x0b = x + P, kq = 6.2832f / tmax(1.0f, sw), ampR = 1.3f * s;
+    // goochie: the joins sit at a different height every moment (two waves whose lengths don't match the segments), and it's
+    // chunky: drawn in ps-wide pixel columns that step up and down by whole ps
+    const float ps = tmax(2.0f, floorf(1.5f * s)), x0b = x + P, k1 = 6.2832f / tmax(1.0f, sw * 1.37f), k2 = 6.2832f / tmax(1.0f, sw * 2.9f), ampR = tmax(ps * 1.2f, 1.8f * s);
     auto seg = [&](float sx, float sy, float w, float h, Col col, bool capL, bool capR) {
         float r = floorf(h * .5f);
-        for (float px = 0; px < w; px += 1) {
-            float in = 0;
-            if (capL && px < r) { float d = r - px - .5f; in = floorf(r - sqrtf(tmax(0.0f, r * r - d * d))); }
-            if (capR && px > w - 1 - r) { float d = r - (w - 1 - px) - .5f; in = floorf(r - sqrtf(tmax(0.0f, r * r - d * d))); }
-            float gx = sx + px - x0b, dy = floorf(sinf(g_clock * 6 - gx * kq) * ampR + .5f);
-            u.rect(sx + px, sy + dy + in, 1, h - 2 * in, col); } };
+        for (float px = 0; px < w; px += ps) {
+            float cw = tmin(ps, w - px), mid = px + cw * .5f, in = 0;
+            if (capL && mid < r) { float d = r - mid; in = r - sqrtf(tmax(0.0f, r * r - d * d)); }
+            if (capR && mid > w - r) { float d = r - (w - mid); in = r - sqrtf(tmax(0.0f, r * r - d * d)); }
+            in = floorf(in / ps + .5f) * ps;
+            float gx = sx + mid - x0b, wv = sinf(g_clock * 5.3f - gx * k1) * .65f + sinf(g_clock * -3.1f - gx * k2 + 1.7f) * .35f;
+            float dy = floorf(wv * ampR / ps + .5f) * ps;
+            if (h - 2 * in > 0) u.rect(sx + px, sy + dy + in, cw, h - 2 * in, col); } };
     for (int i = 0; i < segs; i++) { bool lit = i < on;
         seg(floorf(x + P + i * sw), floorf(yy), floorf(sw - 2), bh0, lit ? (i & 1 ? Y2 : Y1) : C(1, 1, 1, .08f * a), i == 0, i == segs - 1); }
 }
