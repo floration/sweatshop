@@ -39,6 +39,7 @@ struct Player {
   float knockT, jumpTime, viewH;
   // Warfork dash / walljump state (gs_pmove.c): cooldown timers in seconds and the pm_flags bits
   float dashT, wjT;
+  V3 groundN;  // the floor's normal while on the ground (slopes)
   bool dashing, wjing, wjCount, specialHeld;
   int health, armor, ammo[3], weapon;
   float cd[3], cdMax[3], switchT, decayT, respawnT, flashT, kickT, stepSmooth, landDip;
@@ -197,6 +198,12 @@ static bool slideMove(int i, float dt) {
     clipped = true;
     tl -= tl * t.frac;
     if (np >= 5) { p.vel = {0, 0, 0}; return true; }
+    // Quake 3: hitting a plane we already hit this move (a non-axial plane nudged us back) -> push out along it
+    // a little instead of burning a bump on it
+    bool same = false;
+    for (int a = 0; a < np; a++)
+      if (dot(t.n, planes[a]) > 0.99f) { p.vel = p.vel + t.n; same = true; break; }
+    if (same) continue;
     planes[np++] = t.n;
     for (int a = 0; a < np; a++) {
       if (dot(p.vel, planes[a]) >= 0.1f) continue;
@@ -250,6 +257,7 @@ static void groundCheck(int i) {
   if (t.ent == -1 || t.n.z < 0.7f) p.onGround = false;
   else if (p.vel.z > 0 && dot(p.vel, t.n) > 10) p.onGround = false;
   else p.onGround = true;
+  p.groundN = p.onGround ? t.n : V3{0, 0, 1};
   if (p.onGround && !was) {
     float vz = -p.vel.z;
     if (vz > 200) { p.landDip = minf(vz / 60.0f, 12.0f); sndLand(p.pos, minf(vz / 500.0f, 1.5f)); }
@@ -409,9 +417,19 @@ static void pmove(int i, float dt) {
       }
     }
     if (p.ducked) wishspeed = minf(wishspeed, MAXSPD * DUCKSCALE);
-    accelerate(p, wishdir, wishspeed, cpm ? CPM_ACCEL : GROUNDACCEL, dt);
-    p.vel.z = 0;
-    stepSlideMove(i, dt);
+    // PM_WalkMove: the move keys push along the floor's plane, and the velocity is laid onto that plane keeping
+    // its speed, so slopes are run up and down instead of rammed (no more sticking where a slope meets a floor)
+    V3 gn = p.groundN;
+    V3 gf = clipVel(f, gn, 1.001f), gr = clipVel(r, gn, 1.001f);
+    gf = len(gf) > 1e-4f ? norm(gf) : f; gr = len(gr) > 1e-4f ? norm(gr) : r;
+    V3 gw = gf * fm + gr * sm;
+    V3 gwd = len(gw) > 1e-3f ? norm(gw) : V3{0, 0, 0};
+    accelerate(p, gwd, wishspeed, cpm ? CPM_ACCEL : GROUNDACCEL, dt);
+    float sp2 = len(p.vel);
+    p.vel = clipVel(p.vel, gn, 1.001f);
+    if (len(p.vel) > 1e-3f) p.vel = norm(p.vel) * sp2;
+    if (gn.z > 0.999f) p.vel.z = 0;
+    if (p.vel.x != 0 || p.vel.y != 0) stepSlideMove(i, dt);
   } else {
     if (cpm) {
       float acc = AIRACCEL, ws = wishspeed;
@@ -426,7 +444,7 @@ static void pmove(int i, float dt) {
     p.vel.z -= GRAV * dt * 0.5f;
   }
   groundCheck(i);
-  if (p.onGround && p.vel.z < 0) p.vel.z = 0;
+  if (p.onGround && p.vel.z < 0 && p.groundN.z > 0.999f) p.vel.z = 0;  // on slopes it runs along the plane
   // touching ground clears the dash / walljump bits (the dash flag lives at least 50 ms)
   if (p.onGround) {
     if (p.dashT < WF_DASH_CD - 0.05f) p.dashing = false;

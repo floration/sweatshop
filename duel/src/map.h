@@ -209,8 +209,10 @@ static bool mapLoadText(const uint8_t* d, size_t n, bool gpu) {
     for (auto& b : e.b) {
       V3 bmn = {1e9f, 1e9f, 1e9f}, bmx = {-1e9f, -1e9f, -1e9f};
       bool any = false;
+      std::vector<std::vector<V3>> polys(b.f.size());
       for (size_t i = 0; i < b.f.size(); i++) {
         std::vector<V3> poly = brushFacePoly(b, i);
+        polys[i] = poly;
         if (poly.size() < 3) continue;
         any = true;
         for (auto& p : poly) { bmn = vmin(bmn, p); bmx = vmax(bmx, p); }
@@ -219,8 +221,42 @@ static bool mapLoadText(const uint8_t* d, size_t n, bool gpu) {
       }
       if (!any) continue;
       if (solid) {
-        Brush br = {(uint32_t)gPlanes.size(), (uint32_t)b.f.size(), 3u, bmn, bmx};
+        Brush br = {(uint32_t)gPlanes.size(), 0, 3u, bmn, bmx, (uint32_t)b.f.size()};
         for (auto& f : b.f) gPlanes.push_back({f.n, f.d});
+        // bevels (what q3map2 adds when compiling a BSP): extra planes that just touch the brush, so pushing the
+        // planes out by the player's size doesn't turn sharp corners into long invisible spikes. Without them
+        // the spike of a diagonal brush's acute corner pokes out of the wall it meets: you snag in the corner.
+        auto have = [&](V3 n) {
+          for (uint32_t k = br.p0; k < gPlanes.size(); k++) if (dot(gPlanes[k].n, n) > 0.9999f) return true;
+          return false;
+        };
+        auto support = [&](V3 n) {
+          float d = -1e30f;
+          for (auto& pl : polys) for (auto& v : pl) d = maxf(d, dot(v, n));
+          return d;
+        };
+        // axial bevels: the brush's bounding box
+        for (int a = 0; a < 3; a++)
+          for (int sg = -1; sg <= 1; sg += 2) {
+            V3 n = {0, 0, 0}; setComp(n, a, (float)sg);
+            if (!have(n)) gPlanes.push_back({n, support(n)});
+          }
+        // vertical-edge bevels: where two steep faces meet, a plane halfway between them (rounds the corner
+        // for the player's upright cylinder)
+        auto shares = [&](size_t i, size_t j) {
+          int c = 0;
+          for (auto& u : polys[i]) for (auto& v : polys[j]) if (len(u - v) < 0.1f) { c++; break; }
+          return c >= 2;
+        };
+        for (size_t i = 0; i < b.f.size(); i++)
+          for (size_t j = i + 1; j < b.f.size(); j++) {
+            V3 ni = b.f[i].n, nj = b.f[j].n;
+            if (fabsf(ni.z) > 0.3f || fabsf(nj.z) > 0.3f || dot(ni, nj) > 0.99f || dot(ni, nj) < -0.99f) continue;
+            if (polys[i].size() < 3 || polys[j].size() < 3 || !shares(i, j)) continue;
+            V3 n = norm(ni + nj);
+            if (!have(n)) gPlanes.push_back({n, support(n)});
+          }
+        br.np = (uint32_t)gPlanes.size() - br.p0;
         gBrushes.push_back(br);
         lo = vmin(lo, bmn); hi = vmax(hi, bmx);
       }

@@ -105,7 +105,8 @@ static void buildArena() {
 // is the box's centre swept through the brush pushed out by the box's extent along each plane (CM_TraceThroughBrush).
 // mask bit 0: blocks players (solid + playerclip), bit 1: blocks shots (solid only).
 struct Plane { V3 n; float d; };
-struct Brush { uint32_t p0, np, mask; V3 mn, mx; };
+struct Brush { uint32_t p0, np, mask; V3 mn, mx; uint32_t nOrig; };  // nOrig: planes from the .map, the rest are bevels
+static bool gBevels = true;  // selftest switches this off to show what the bevels fix
 static std::vector<Plane> gPlanes;
 static std::vector<Brush> gBrushes;
 static bool gHaveMap = false;
@@ -145,7 +146,8 @@ static void traceBrush(const Brush& b, V3 s, V3 e, V3 mn, V3 mx, float& frac, V3
   int clip = -1;
   bool getout = false, startout = false;
   bool cyl = cylShape(mn, mx);
-  for (uint32_t k = 0; k < b.np; k++) {
+  uint32_t npl = gBevels || !b.nOrig ? b.np : b.nOrig;
+  for (uint32_t k = 0; k < npl; k++) {
     const Plane& p = gPlanes[b.p0 + k];
     float od;
     if (cyl) od = -mx.x * sqrtf(p.n.x * p.n.x + p.n.y * p.n.y) + (p.n.z < 0 ? mx.z : mn.z) * p.n.z;

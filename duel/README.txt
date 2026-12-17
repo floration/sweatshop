@@ -31,6 +31,10 @@ MOVEMENT (F4 or the menu switches VQ3 / CPM, as in DeFRaG)
       M2 before the next.
     (Warfork's up speeds are 174 / 330 x 850/800 to make up for its 850 gravity; at duel's 800 the raw values
     give the same heights.)
+  Walking follows the floor's plane like Quake 3's PM_WalkMove (slopes keep your speed instead of being
+  rammed), a slide that hits the same plane twice is nudged off it (Q3 PM_SlideMove), and every map brush gets
+  bevel planes at load (axial + vertical-edge, as q3map2 would add) so sharp brush corners don't turn into
+  invisible spikes that snag you where a diagonal wall meets a straight one.
   The strafe HUD (CGaz style) under the crosshair shows where to aim with the keys you hold: dim green = gaining
   speed, bright green = the optimal angle zone. Toggle it in the menu.
 

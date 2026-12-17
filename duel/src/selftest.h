@@ -55,6 +55,102 @@ static int selfTest(const char* path) {
     fprintf(f, "      run speed after 1 s: %.0f ups\n", hs);
     check(hs > 300 || hs < 1, "running reaches 320 ups (or ran straight into a wall)");
   }
+  // wall sliding: from in front of both ends of every diagonal wall, walk / run / fly along it into the corner it
+  // makes and count the runs stopped dead while a slide was still open (most left are sloped ceilings you bump
+  // your head on). Done once without the brush bevels and once with.
+  {
+    int pinned[2] = {0, 0}, runs = 0;
+    // start points: in front of the bottom corners of every steep diagonal brush face (|n.x| and |n.y| both
+    // well off zero), 30 units out, so each run ends in whatever corner that wall makes with its neighbour
+    struct Start { V3 p, n; };
+    std::vector<Start> gStarts;
+    for (auto& b : gBrushes) {
+      for (uint32_t k = 0; k < b.nOrig; k++) {
+        const Plane& pl = gPlanes[b.p0 + k];
+        if (fabsf(pl.n.z) > 0.1f || fabsf(pl.n.x) < 0.25f || fabsf(pl.n.y) < 0.25f) continue;
+        V3 nh = norm(V3{pl.n.x, pl.n.y, 0}), tg = {-nh.y, nh.x, 0};
+        // the face's horizontal extent along tg inside the brush box, at its middle
+        V3 c = (b.mn + b.mx) * 0.5f;
+        c = c + nh * (pl.d - dot(c, pl.n));  // onto the plane
+        float half = 0.5f * (fabsf(tg.x) * (b.mx.x - b.mn.x) + fabsf(tg.y) * (b.mx.y - b.mn.y));
+        for (int e = -1; e <= 1; e += 2) {
+          V3 q = c + tg * (e * maxf(0, half - 40)) + nh * 30;
+          // down onto whatever floor is in front of the wall
+          for (float z = b.mx.z - 40; z > b.mn.z - 40; z -= 64) {
+            V3 a = {q.x, q.y, z};
+            if (boxInSolid(a, PMIN, PMAX)) continue;
+            Tr t = trace(a, a - V3{0, 0, 300}, PMIN, PMAX, -1, false);
+            if (t.ent == -1 || t.n.z < 0.7f) continue;
+            gStarts.push_back({t.end + V3{0, 0, 1}, nh});
+          }
+        }
+      }
+    }
+    fprintf(f, "      diagonal wall corner starts: %zu\n", gStarts.size());
+    for (int pass = 0; pass < 2; pass++) {
+      gBevels = pass == 1;
+      runs = 0;
+      for (size_t si = 0; si < gStarts.size(); si++) {
+        for (int dk = 0; dk < 6; dk++) {
+          // dk: direction along the wall (bit 0) x walk / run at 450 / airborne at 450 (dk / 2)
+          int mode = dk / 2;
+          resetPlayer(p);
+          p.pos = p.prevPos = gStarts[si].p;
+          if (boxInSolid(p.pos, PMIN, PMAX)) continue;
+          p.cmd = {};
+          for (int k = 0; k < 10; k++) pmove(0, TICK);
+          if (!p.onGround) continue;
+          V3 n = gStarts[si].n, tg = {-n.y, n.x, 0};
+          if (dk & 1) tg = tg * -1;
+          V3 want = norm(tg - n * 0.25f);
+          p.yaw = atan2f(want.y, want.x);
+          if (mode >= 1) { p.vel = tg * 450; p.vel.z = mode == 2 ? 200.0f : 0.0f; if (mode == 2) p.onGround = false; }
+          runs++;
+          p.cmd.fwd = 1;
+          float slow = 0, moving = 0;
+          bool pin = false;
+          V3 wv = {cosf(p.yaw), sinf(p.yaw), 0};
+          for (int k = 0; k < 250 && !pin; k++) {
+            V3 pv = {p.vel.x, p.vel.y, 0};
+            float ph = len(pv);
+            pmove(0, TICK);
+            float hs = len(V3{p.vel.x, p.vel.y, 0});
+            if (hs > 100) moving += TICK;
+            slow = p.onGround && hs < 10 && moving > 0.2f ? slow + TICK : 0;
+            if (slow > 0.3f) pin = true;
+            // a fast slide stopped dead in one frame
+            if (ph > 200 && hs < ph * 0.3f) { pin = true; wv = pv * (1 / ph); }
+          }
+          if (!pin) continue;
+          // a real dead end, or a snag? collect the walls touching us; it's a snag when sliding along one of
+          // them would still go the way we were heading without walking into any of the others
+          std::vector<V3> ns;
+          for (int a = 0; a < 24; a++) {
+            float ang = a * 6.2831853f / 24;
+            Tr t = trace(p.pos, p.pos + V3{cosf(ang), sinf(ang), 0} * 3, PMIN, pmaxs(p), 0, false);
+            if (t.ent == -1 || fabsf(t.n.z) > 0.7f) continue;
+            bool dup = false;
+            for (auto& q : ns) if (dot(q, t.n) > 0.98f) dup = true;
+            if (!dup) ns.push_back(t.n);
+          }
+          bool snag = ns.empty();
+          for (auto& n : ns) {
+            V3 s = wv - n * dot(wv, n); s.z = 0;
+            if (len(s) < 0.4f) continue;  // pushing nearly straight into a wall stops you in Quake too
+            s = norm(s);
+            bool ok = true;
+            for (auto& m : ns) if (dot(s, m) < -0.02f) ok = false;
+            if (ok) snag = true;
+          }
+          if (!snag) continue;
+          pinned[pass]++;
+        }
+      }
+    }
+    gBevels = true;
+    fprintf(f, "      runs along diagonal walls into their corners: %d, stopped with a way still open: %d without bevels, %d with\n", runs, pinned[0], pinned[1]);
+    check(pinned[1] <= pinned[0], "brush bevels don't add snags");
+  }
   // Warfork dash: one tap of M2 on the ground throws you forward at dash speed and a little up
   {
     resetPlayer(p);
