@@ -1443,7 +1443,8 @@ static void drawFx(float alpha) {
       float s = sqrtf(k);
       V3 ab[2] = {t.a, t.b};
       float cc[4] = {t.c[0], t.c[1], t.c[2], 1}, wc[4] = {1, 1, 1, 1};
-      ribbonSolid(ab, 2, t.w * 1.2f * s, cc);
+      ribbonSolid(ab, 2, (t.w * 1.2f + 0.8f) * s, wc);  // white outline behind it
+      ribbonSolid(ab, 2, t.w * 1.2f * s, cc, 0.3f);
       ribbonSolid(ab, 2, t.w * 0.4f * s, wc, 0.6f);
       continue;
     }
@@ -1469,8 +1470,10 @@ static void laserBeam(std::vector<Vtx>& v, V3 a, V3 b, const float* tc) {
     pts.push_back(a + d * t + r * (frand2() * amp) + u * (frand2() * amp));
   }
   // solid (opaque), not additive: the bolt in the shooter's team colour with a white core drawn over it
+  // a white outline: a wider white strip behind the coloured one
   float glow[4] = {tc[0], tc[1], tc[2], 1.0f}, core[4] = {1, 1, 1, 1};
-  ribbonSolid(pts.data(), (int)pts.size(), 2.2f, glow);
+  ribbonSolid(pts.data(), (int)pts.size(), 3.0f, core);
+  ribbonSolid(pts.data(), (int)pts.size(), 2.2f, glow, 0.3f);
   ribbonSolid(pts.data(), (int)pts.size(), 0.7f, core, 0.6f);
   sprite(v, b, 14 + frand() * 6, tc[0], tc[1], tc[2], 0.8f);
 }

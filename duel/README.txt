@@ -9,7 +9,8 @@ friendlies turned to bright orange (hue -50 degrees, about 1, 0.55, 0.05), which
 Every weapon effect is in the shooter's team colour (you orange, the enemy its matcap green turned by ENEMY HUE):
 the lightning bolt and its sparks / glow, the rail, shotgun tracers and sparks, plasma bolts and their bursts,
 rocket and grenade fire trails and glows, explosions (flash, sparks, light), muzzle flashes and the glowing tip
-of the gun players hold. Smoke stays grey; the HUD's weapon colours are unchanged.
+of the gun players hold. Smoke stays grey; the HUD's weapon colours are unchanged. The lightning bolt and the
+rail are solid strips with a white outline (a wider white strip behind the coloured one) and a white core.
 
 SHADOWS: every living player has a round blob shadow on the floor straight under them (traced down; none over a
 wall or steep slope or with no floor within 12 player heights). It grows from 40% to full size (1.1x the hitbox
