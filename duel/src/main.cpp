@@ -716,7 +716,7 @@ static void drawHud(bool scores) {
   // score and clock (goochie: no names, no top-left status / frag feed, no FPS / UPS). The clock is the seconds
   // left in the match as one number, counting down by 1 every second (10 minutes = 600), and holds at 0.
   char sc[64];
-  snprintf(sc, sizeof sc, "%d  :  %d", P[0].frags, P[1].frags);
+  snprintf(sc, sizeof sc, "%d  -  %d", P[0].frags, P[1].frags);
   text(W / 2, 8 * u, 2 * u, sc, 1, 1, 1, 1, 1);
   int secs = MATCH_SECONDS - (int)floorf(gTime);
   char tm[16]; snprintf(tm, sizeof tm, "%d", secs > 0 ? secs : 0);
