@@ -639,32 +639,9 @@ static void drawViewModel(V3 eye, V3 f, V3 r, V3 u) {
   float bx = sinf(p.bob) * 0.7f * p.bobAmt, by = fabsf(cosf(p.bob)) * 0.6f * p.bobAmt;
   float drop = p.switchT > 0 ? p.switchT / 0.15f * 6 : 0;
   V3 o = eye + f * (16 - p.kickT * 3) + r * (7 + bx) - u * (8 + by + drop - p.kickT * 0.8f);
-  float grey[4] = {0.32f, 0.33f, 0.36f, 1}, dark[4] = {0.16f, 0.16f, 0.18f, 1};
   const float* wc = WD[p.weapon].col;
-  float glow[4] = {wc[0], wc[1], wc[2], 1};
-  V3 mz;
-  if (p.weapon == 0) {
-    oboxM(gVm, o, f, r, u, 7, 2.2f, 2.8f, grey, MAT_PLAIN);
-    oboxM(gVm, o + f * 9 + u * 0.6f, f, r, u, 6, 1.0f, 1.0f, dark, MAT_PLAIN);
-    for (int k = 0; k < 3; k++) oboxM(gVm, o + f * (4.0f + k * 3.5f) + u * 0.6f, f, r, u, 0.6f, 1.6f, 1.6f, glow, MAT_EMIT);
-    oboxM(gVm, o - f * 2 - u * 3.5f, f, r, u, 1.5f, 1.2f, 2.5f, dark, MAT_PLAIN);
-    mz = o + f * 15 + u * 0.6f;
-  } else if (p.weapon == 1) {
-    float ol[4] = {0.34f, 0.36f, 0.26f, 1};
-    oboxM(gVm, o + f * 2, f, r, u, 10, 3.6f, 3.6f, ol, MAT_PLAIN);
-    oboxM(gVm, o + f * 12, f, r, u, 0.6f, 3.9f, 3.9f, glow, MAT_EMIT);
-    oboxM(gVm, o - f * 1 - u * 4.5f, f, r, u, 1.5f, 1.2f, 2.5f, dark, MAT_PLAIN);
-    oboxM(gVm, o + f * 4 + u * 4.0f, f, r, u, 3, 0.8f, 0.8f, dark, MAT_PLAIN);
-    mz = o + f * 13;
-  } else {
-    float pu[4] = {0.30f, 0.24f, 0.36f, 1};
-    oboxM(gVm, o, f, r, u, 7, 3.2f, 2.6f, pu, MAT_PLAIN);
-    oboxM(gVm, o + f * 8 + r * 1.2f, f, r, u, 4, 0.9f, 0.9f, dark, MAT_PLAIN);
-    oboxM(gVm, o + f * 8 - r * 1.2f, f, r, u, 4, 0.9f, 0.9f, dark, MAT_PLAIN);
-    oboxM(gVm, o + u * 2.7f, f, r, u, 4, 1.5f, 0.3f, glow, MAT_EMIT);
-    oboxM(gVm, o - f * 2 - u * 3.5f, f, r, u, 1.5f, 1.2f, 2.5f, dark, MAT_PLAIN);
-    mz = o + f * 12;
-  }
+  // no gun model any more (goochie had the weapon models removed); only the muzzle flash where its muzzle was
+  V3 mz = p.weapon == 0 ? o + f * 15 + u * 0.6f : p.weapon == 1 ? o + f * 13 : o + f * 12;
   if (p.flashT > 0 && !(p.weapon == 0 && p.cdMax[0] < 0.1f)) {
     sprite(gVmFx, mz, 6 + frand() * 3, wc[0], wc[1], wc[2], 1.2f);
     sprite(gVmFx, mz, 2.5f, 1, 1, 1, 1);
