@@ -112,8 +112,8 @@ CONTROLS
   1 2 3           pick a weapon; Q swaps to the last one; mouse wheel cycles
   TAB             scores
   (start)         the game opens on the MAIN MENU (currant red, with the left and right thirds of the screen
-                  black), with no match running. Between the title and the list sits a white fleur-de-lis
-                  (goochie's fleur.svg, from SVG Repo; its path is parsed and filled in
+                  black), with no match running. Between the title and the list sits a white pair of crossed
+                  swords (goochie's swords-svgrepo-com.svg; its path is parsed and filled in
                   src/eye.h) with the title's solid down-right shadow. The item list is at the bottom:
                   JOIN or HOST starts one, or PRACTICE in the F1 panel (until then ESC doesn't close the
                   menu and nothing is simulated). In a match ESC brings the same menu back over the dimmed

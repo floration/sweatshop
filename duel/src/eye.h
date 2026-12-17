@@ -3,19 +3,37 @@
 // extruded shadow the same as the text's, and drawn as two quads queued with the text (see textFlush).
 #pragma once
 
-// (now goochie's uploads/fleur.svg, a fleur-de-lis from SVG Repo, 512-unit view box; it replaced the bleeding eye,
-// then the crossed swords)
+// (now goochie's uploads/swords-svgrepo-com.svg, crossed swords from SVG Repo; it replaced the bleeding eye, the
+// first crossed swords and the fleur-de-lis). Its four paths sit in a group with transform
+// translate(0,511) scale(0.1,-0.1): EYE_TX / EYE_TY below apply that. The drawn bounds are measured from the polygons.
 static const char* EYE_PATH =
-  "M256 24c-31.466 48-62.932 96-62.932 160 0 56.794 37.144 113.568 45.514 148h34.836c8.37-34.432 45.514-91.206 "
-  "45.514-148 0-64-31.466-112-62.932-160zM98.637 206c-47.2 0-78.664 32-78.664 80 0 32 22.115 63.526 62.93 64-15.732-16 "
-  ".002-64 31.468-64 31.89 0 56.58 21.916 69.253 46h33.828c-13.744-47.52-49.108-126-118.813-126zm314.726 0c-69.705 0-"
-  "105.07 78.48-118.814 126h33.827c12.673-24.084 37.362-46 69.252-46 31.465 0 47.2 48 31.466 64 40.816-.474 62.93-32 "
-  "62.93-64 0-48-31.464-80-78.663-80zM153.076 350c-38.705 0-54.44 16-54.44 48 0 16 15.734 48 47.2 48 35.4 0 61.948-27 "
-  "73.01-54h-35.682c-4.657 3.57-11.5 6-21.596 6-15.733 0-31.464-32-8.492-48zm37.694 0c.017.064.03.127.048.19-13.29 "
-  "2.16-12.694 23.343 1.793 23.79v.02H319.39l-.003-.02c14.486-.447 15.083-21.63 1.792-23.79.017-.063.03-.126.048-.19H"
-  "190.77zm168.154 0c22.972 16 7.24 48-8.492 48-10.096 0-16.94-2.43-21.596-6h-35.682c11.062 27 37.61 54 73.01 54 "
-  "31.466 0 47.2-32 47.2-48 0-32-15.735-48-54.44-48zm-118.656 42c-15.733 16-15.734 48-31.467 64l31.468-16c0 16 0 32 "
-  "15.732 48 15.733-16 15.732-32 15.732-48l31.467 16c-15.734-16-15.735-48-31.468-64h-31.464z";
+  "M9336.9,4935.4c-208.7-106.5-366.3-342.9-366.3-551.6c0-44.7-121.4-176.8-585.7-641.1l-585.7-585.7l-372.7,372.7"
+  "c-308.8,308.8-372.7,383.4-372.7,432.4c0,187.4-225.8,308.8-402.6,219.4c-213-110.8-172.5-438.8,59.7-502.7"
+  "c57.5-14.9,155.5-98,374.8-319.5l298.2-298.2l-176.8-176.8l-174.6-174.7v-285.4v-285.4l283.3,14.9l281.2,14.9"
+  "l170.4,168.3l170.4,170.4l336.5-336.5c183.2-183.2,334.4-349.3,334.4-366.3c0-57.5,83.1-168.3,151.2-204.5"
+  "c78.8-40.5,204.5-31.9,283.3,19.2c74.5,49,125.7,174.7,108.6,264.1c-19.2,108.6-129.9,217.2-234.3,234.3"
+  "c-76.7,10.6-127.8,53.2-475,398.3l-387.6,385.5l590,590c519.7,519.7,600.6,592.1,658.1,592.1"
+  "c251.3,0,543.1,264.1,592.1,536.7c19.2,110.7-17.1,232.2-93.7,304.6c-55.4,51.1-85.2,63.9-198.1,70.3"
+  "C9488.1,5001.4,9454.1,4992.9,9336.9,4935.4z M7647.9,2664.9c-34.1-200.2-27.7-191.7-193.8-219.4"
+  "c-83.1-12.8-153.4-21.3-155.5-19.2c-8.5,8.5,46.9,293.9,57.5,306.7c10.6,8.5,300.3,68.2,308.8,61.8"
+  "C7669.2,2792.7,7660.7,2735.2,7647.9,2664.9z"
+  "M244.5,4914.1c-38.3-21.3-85.2-66-106.5-98c-55.4-85.2-49-270.5,10.6-391.9c98-204.5,342.9-383.4,526.1-383.4"
+  "c83.1,0,100.1-14.9,677.3-592.1l590-590l-368.5-368.5c-285.4-285.4-379.1-366.3-421.7-366.3"
+  "c-76.7,0-193.8-83.1-238.5-170.4c-66-129.9-10.6-285.4,123.5-349.3c151.2-72.4,304.6-12.8,372.7,142.7"
+  "c25.6,57.5,147,196,338.6,387.6l300.3,298.2l166.1-166.1l164-164h291.8h289.7l-10.6,272.6l-10.6,270.5"
+  "l-168.3,170.4l-168.3,170.4l347.2,347.2c189.6,189.6,362.1,345,381.3,345c59.6,0,164,106.5,187.4,191.7"
+  "c49,178.9-78.8,340.8-272.6,340.8c-80.9,0-106.5-10.6-176.8-83.1c-63.9-63.9-83.1-100.1-83.1-153.3"
+  "c0-66-38.3-110.7-394-466.4l-394-394L1614,3697.9c-581.5,581.5-581.5,581.5-594.2,688"
+  "C972.9,4769.2,517.2,5080.2,244.5,4914.1z M2502.2,2696.9l119.3-25.5l23.4-119.3c12.8-66,29.8-136.3,34.1-155.5"
+  "c6.4-23.4,0-38.3-19.2-38.3c-68.2,0-283.3,51.1-296.1,70.3c-6.4,12.8-19.2,66-27.7,119.3c-6.4,53.2-17,115-23.4,136.3"
+  "C2299.8,2728.8,2331.8,2731,2502.2,2696.9z"
+  "M5839.7,1516.9L4955.8,633L4106,1480.7l-847.7,845.6l10.7-270.5l10.6-272.6h-291.8h-289.7l851.9-851.9L4402,79.3"
+  "L2568.2-1756.7L734.4-3594.7L564-3871.6C385.1-4163.4,189.2-4534,165.7-4632c-6.4-32-4.3-61.8,6.4-70.3"
+  "c59.6-36.2,647.5,264.1,1024.5,523.9c147,100.1,749.7,692.2,3130.9,3075.5l2949.9,2949.8l-279-12.8l-281.1-14.9"
+  "l12.8,291.8c4.3,159.7,6.4,289.7,2.1,289.7C6727.8,2400.8,6325.3,2002.5,5839.7,1516.9z"
+  "M5556.4-534.1l-270.5-270.5L6983.4-2500C8813-4323.1,8700.1-4223,9256-4542.5c232.1-134.2,453.7-234.3,513.3-234.3"
+  "c76.7,0,10.6,183.2-217.3,592.1c-276.9,498.4-238.5,455.8-2027.6,2247C6604.3-1015.4,5846.1-261.5,5839.7-261.5"
+  "S5705.5-382.9,5556.4-534.1z";
 
 struct EyePt { float x, y; };
 // the path as closed polygons (curves flattened), in SVG units
@@ -72,11 +90,27 @@ static std::vector<std::vector<EyePt>> eyePolys() {
     // a command letter may repeat implicitly while numbers follow
     if (!isNum()) continue;
   }
+  // the group transform: translate(0,511) scale(0.1,-0.1) (the flip reverses winding; even-odd doesn't care)
+  for (auto& p : polys)
+    for (auto& q : p) { q.x = q.x * 0.1f; q.y = 511 - q.y * 0.1f; }
   return polys;
 }
 
-// the drawn part of the path (the SVG's 32 x 32 view box has margins)
-static const float EYE_X0 = 18, EYE_Y0 = 22, EYE_X1 = 494, EYE_Y1 = 506;
+// the drawn part of the path: its bounding box, measured once
+static float EYE_X0 = 0, EYE_Y0 = 0, EYE_X1 = 1, EYE_Y1 = 1;
+static const std::vector<std::vector<EyePt>>& eyeShape() {
+  static std::vector<std::vector<EyePt>> polys;
+  if (polys.empty()) {
+    polys = eyePolys();
+    EYE_X0 = EYE_Y0 = 1e9f; EYE_X1 = EYE_Y1 = -1e9f;
+    for (auto& p : polys)
+      for (auto& q : p) {
+        EYE_X0 = std::min(EYE_X0, q.x); EYE_X1 = std::max(EYE_X1, q.x);
+        EYE_Y0 = std::min(EYE_Y0, q.y); EYE_Y1 = std::max(EYE_Y1, q.y);
+      }
+  }
+  return polys;
+}
 
 struct EyeSprite { int w = 0, h = 0, sh = 0, ax = -1, ay = -1, sx = -1, sy = -1, resets = -1; float scale = 0; };
 static EyeSprite gEye;
@@ -84,7 +118,7 @@ static EyeSprite gEye;
 // rasterise at `scale` pixels per SVG unit into the atlas (the eye and its shadow), unless already there
 static bool eyeBuild(float scale, int sh) {
   if (gEye.scale == scale && gEye.sh == sh && gEye.resets == g_atlasResets && gEye.ax >= 0) return true;
-  static std::vector<std::vector<EyePt>> polys = eyePolys();
+  const auto& polys = eyeShape();
   int w = (int)ceilf((EYE_X1 - EYE_X0) * scale) + 2, h = (int)ceilf((EYE_Y1 - EYE_Y0) * scale) + 2;
   std::vector<float> cov((size_t)w * h, 0.0f);
   const int SS = 4;
@@ -147,6 +181,7 @@ static void eyeQuad(float x, float y, int ax, int ay, int w, int h, const float*
 
 // draws the eye centred on (cx, cy), fitting a maxW x maxH box; sh = shadow length in pixels
 static void drawEye(float cx, float cy, float maxW, float maxH, int sh) {
+  eyeShape();  // (measures the bounds)
   float scale = std::min(maxW / (EYE_X1 - EYE_X0), maxH / (EYE_Y1 - EYE_Y0));
   // snap to whole 4-pixel steps of width: fewer rebuilds while a window is resized
   float wu = EYE_X1 - EYE_X0;
