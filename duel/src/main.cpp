@@ -699,19 +699,21 @@ static void drawHud(bool scores) {
   hudNumber(W - 14 * u, by, big, me.ammo[me.weapon], wd.col[0], wd.col[1], wd.col[2], 2);
   text(W - 14 * u, by - 10 * u, small, wd.name, 0.8f, 0.8f, 0.8f, 1, 2);  // the current weapon's name (no binds)
   // weapon bar: ammo and the shared refire timer of each gun
+  // goochie: every gun in one cherry colour (#DE3163); the selected gun's line on top is crimson (#DC143C)
+  const float CHERRY[3] = {0.871f, 0.192f, 0.388f}, CRIMSON[3] = {0.863f, 0.078f, 0.235f};
   float sw = 96 * u, sh = 22 * u, gap = 4 * u, x0 = W / 2 - (sw * 3 + gap * 2) / 2, y0 = H - sh - 8 * u;
   for (int w = 0; w < 3; w++) {
     float x = x0 + w * (sw + gap);
     bool cur = w == me.weapon;
     uiRect(x, y0, sw, sh, 0, 0, 0, cur ? 0.6f : 0.35f);
-    if (cur) { uiRect(x, y0 - u, sw, u, WD[w].col[0], WD[w].col[1], WD[w].col[2], 1); }
+    if (cur) { uiRect(x, y0 - u, sw, u, CRIMSON[0], CRIMSON[1], CRIMSON[2], 1); }
     char s[48]; snprintf(s, sizeof s, "%d %s", w + 1, WD[w].name);
     text(x + 3 * u, y0 + 3 * u, small, s, cur ? 1.0f : 0.6f, cur ? 1.0f : 0.6f, cur ? 1.0f : 0.6f);
     snprintf(s, sizeof s, "%d", me.ammo[w]);
-    text(x + sw - 3 * u, y0 + 11 * u, small, s, WD[w].col[0], WD[w].col[1], WD[w].col[2], 1, 2);
+    text(x + sw - 3 * u, y0 + 11 * u, small, s, CHERRY[0], CHERRY[1], CHERRY[2], 1, 2);
     float k = me.cd[w] > 0 && me.cdMax[w] > 0 ? clampf(me.cd[w] / me.cdMax[w], 0, 1) : 0;
     if (k > 0) uiRect(x + 3 * u, y0 + sh - 3 * u, (sw - 6 * u) * (1 - k), u, 1, 1, 1, 0.8f);
-    else uiRect(x + 3 * u, y0 + sh - 3 * u, sw - 6 * u, u, WD[w].col[0], WD[w].col[1], WD[w].col[2], 0.5f);
+    else uiRect(x + 3 * u, y0 + sh - 3 * u, sw - 6 * u, u, CHERRY[0], CHERRY[1], CHERRY[2], 0.5f);
   }
   // score and clock (goochie: no names, no top-left status / frag feed, no FPS / UPS). The clock is the seconds
   // left in the match as one number, counting down by 1 every second (10 minutes = 600), and holds at 0.
