@@ -69,6 +69,13 @@ CONTROLS
                       SHADOW HUE + HIGHLIGHT HUE + SPLIT TONE (split toning), VIGNETTE,
                       Defaults (goochie's look): contrast 120, temperature +50, shadows +30, midtones +10,
                       highlights -50, shadow hue 20, highlight hue 40, split tone 40, the rest neutral.
+                    STYLIZE (after the grade, all off by default):
+                      POSTERIZE - brightness in N bands, hue kept (0/1 off).
+                      QUANTIZE BITS - each colour channel snapped to 2^bits levels (1 = 8 colours, 2 = 64).
+                      DITHER - 8x8 ordered (Bayer) dither into those steps; on its own it dithers to 4
+                        levels per channel. DITHER PIXEL - the dither's block size in screen pixels.
+                      HALFTONE - print-style dot screens, one per channel at 15/75/45 degrees, dot area =
+                        the channel's value, mixed in by the amount. HALFTONE DOT - the dot cell in pixels.
                       RESET GRADING puts them back to those. Everything is saved in duel.cfg.
                     COLOURS (second panel, right edge; hue / saturation / brightness each, with a swatch):
                       DISTANCE FOG (also the background), VOLUME FOG, and DEPTH NEAR / DEPTH FAR: the

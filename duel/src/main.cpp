@@ -36,9 +36,17 @@ static GradeKnob gGrade[] = {
   {"g_hhue", "HIGHLIGHT HUE", 0, 350, 10, 40, 40},
   {"g_split", "SPLIT TONE", 0, 100, 5, 40, 40},
   {"g_vig", "VIGNETTE", 0, 100, 5, 0, 0},
+  // STYLIZE (after the grade): all off by default
+  {"g_poster", "POSTERIZE", 0, 32, 1, 0, 0},            // brightness bands, hue kept (0 off, 2+ = bands)
+  {"g_quant", "QUANTIZE BITS", 0, 6, 1, 0, 0},          // bits per channel (0 off; 1 = 8 colours, 2 = 64 ...)
+  {"g_dither", "DITHER", 0, 100, 5, 0, 0},              // ordered 8x8 Bayer dither into the steps above
+  {"g_dpix", "DITHER PIXEL", 1, 8, 1, 1, 1},            // dither block size in screen pixels
+  {"g_half", "HALFTONE", 0, 100, 5, 0, 0},              // RGB dot screens at 15/75/45 degrees, mixed in
+  {"g_hsize", "HALFTONE DOT", 2, 32, 1, 6, 6},          // dot cell size in pixels
 };
 static const int NGRADE = (int)(sizeof gGrade / sizeof gGrade[0]);
-enum { GR_EXPO, GR_CONTRAST, GR_SAT, GR_TEMP, GR_TINT, GR_LIFT, GR_GAMMA, GR_GAIN, GR_SHUE, GR_HHUE, GR_SPLIT, GR_VIG };
+enum { GR_EXPO, GR_CONTRAST, GR_SAT, GR_TEMP, GR_TINT, GR_LIFT, GR_GAMMA, GR_GAIN, GR_SHUE, GR_HHUE, GR_SPLIT, GR_VIG,
+       GR_POSTER, GR_QUANT, GR_DITHER, GR_DPIX, GR_HALF, GR_HSIZE };
 static void hueRGB(float deg, float* o) {
   for (int i = 0; i < 3; i++) {
     float k = fmodf(deg / 60.0f + (i == 0 ? 5 : i == 1 ? 3 : 1), 6.0f);
@@ -108,6 +116,12 @@ static void gradeUpdate() {
   gPost[10] = g(GR_SPLIT);
   hueRGB((float)gGrade[GR_SHUE].v, gPost + 12);
   hueRGB((float)gGrade[GR_HHUE].v, gPost + 16);
+  gPost[20] = (float)gGrade[GR_POSTER].v;
+  gPost[21] = gGrade[GR_QUANT].v ? (float)((1 << gGrade[GR_QUANT].v) - 1) : 0.0f;
+  gPost[22] = g(GR_DITHER);
+  gPost[23] = (float)gGrade[GR_DPIX].v;
+  gPost[24] = g(GR_HALF);
+  gPost[25] = (float)gGrade[GR_HSIZE].v;
 }
 
 static void cfgPath(char* out, int n) {
@@ -468,7 +482,7 @@ static void drawDbg() {
   float x = 8 * u, y = 8 * u, w = 170 * u;
   float sc = u;
   gDbgH = capH(sc);
-  float h = 14 * u + DBG_COL0 * gDbgH * 1.8f + gDbgH * 2.5f + 12 * u;
+  float h = 14 * u + DBG_COL0 * gDbgH * 1.8f + 2 * gDbgH * 2.5f + 12 * u;
   // the colour panel sits at the right edge so the middle of the view stays clear while recolouring
   float x2 = gScrW - w - 8 * u;
   float h2 = 14 * u + (NCOLK + 1 + NCHARK + 1) * gDbgH * 1.8f + 5 * gDbgH * 2.5f + 12 * u;
@@ -494,6 +508,7 @@ static void drawDbg() {
     float px = i >= DBG_COL0 ? x2 : x;
     if (i == DBG_COL0) iy = y + 16 * u;
     if (i == DBG_GRADE0) heading(px, "COLOUR GRADING", nullptr);
+    if (i == DBG_GRADE0 + GR_POSTER) heading(px, "STYLIZE", nullptr);
     if (i == DBG_CH0) heading(px, "CHARACTER", nullptr);
     if (i >= DBG_COL0 && i < DBG_CRESET && (i - DBG_COL0) % 3 == 0) {
       int c = (i - DBG_COL0) / 3;
@@ -853,7 +868,22 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
       } else if (shotStage == 11 && t - shotT0 > 1.6) { gGrabOut = &shotPx; shotStage = 10; }
       else if (shotStage == 10 && !gGrabOut) {
         char p[MAX_PATH]; snprintf(p, sizeof p, "%s_ragdoll.png", gShot);
-        savePng(p, shotPx, gGrabW, gGrabH);        break;
+        savePng(p, shotPx, gGrabW, gGrabH);
+        // the STYLIZE post effects: 2-bit colour with a 2px ordered dither, then a halftone over posterized bands
+        gGrade[GR_QUANT].v = 2; gGrade[GR_DITHER].v = 100; gGrade[GR_DPIX].v = 2;
+        shotStage = 12; shotT0 = t;
+      } else if (shotStage == 12 && t - shotT0 > 0.2) { gGrabOut = &shotPx; shotStage = 13; }
+      else if (shotStage == 13 && !gGrabOut) {
+        char p[MAX_PATH]; snprintf(p, sizeof p, "%s_dither.png", gShot);
+        savePng(p, shotPx, gGrabW, gGrabH);
+        gGrade[GR_QUANT].v = 0; gGrade[GR_DITHER].v = 0; gGrade[GR_DPIX].v = 1;
+        gGrade[GR_POSTER].v = 5; gGrade[GR_HALF].v = 100; gGrade[GR_HSIZE].v = 6;
+        shotStage = 14; shotT0 = t;
+      } else if (shotStage == 14 && t - shotT0 > 0.2) { gGrabOut = &shotPx; shotStage = 15; }
+      else if (shotStage == 15 && !gGrabOut) {
+        char p[MAX_PATH]; snprintf(p, sizeof p, "%s_halftone.png", gShot);
+        savePng(p, shotPx, gGrabW, gGrabH);
+        break;
       }
       if (t - shotT0 > 10) break;  // something went wrong: don't hang the build
     }
