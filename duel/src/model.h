@@ -174,8 +174,7 @@ struct Ragdoll {
   std::vector<V3> x, xp;       // particles (model space)
   std::vector<float> rest;     // per constraint
 };
-static int gRagBlend = 60;     // F1 CHARACTER: how much of the drawn corpse is the ragdoll (0 = only the death clip)
-static int gRagPull = 25;      // F1 CHARACTER: how hard the ragdoll is steered toward the death clip's pose
+static int gRagPull = 8;       // F1 CHARACTER: RAGDOLL STIFFNESS, how hard the body holds the pose it died in (0 = limp)
 
 // rotation part of a 3x3 (row-major) via quaternion iteration (Mueller et al., "A Robust Method to Extract the
 // Rotational Part of Deformations"), warm-started from identity
@@ -394,7 +393,17 @@ static bool (*gRagCollide)(V3 a, V3 b, V3& hit, V3& n) = nullptr;static V3 drawM
     if (rd->fresh || rd->x.size() != np) {
       rd->fresh = false;
       rd->x = an; rd->xp.resize(np);
-      for (size_t i = 0; i < np; i++) rd->xp[i] = an[i] - rd->v0 * (1.0f / 240);
+      // topple: the higher a point, the harder it's thrown along the hit (backwards when there was no push), plus a
+      // little per-point jitter so the limbs don't all fold the same way
+      V3 hd = {rd->v0.x, rd->v0.y, 0};
+      hd = len(hd) > 20 ? norm(hd) : V3{-1, 0, 0};
+      uint32_t seed = (uint32_t)(rd->v0.x * 13 + rd->v0.y * 7 + rd->v0.z * 3) ^ 0x9e3779b9u;
+      auto rnd = [&]() { seed = seed * 1664525u + 1013904223u; return ((seed >> 8) & 0xffff) / 65535.0f - 0.5f; };
+      for (size_t i = 0; i < np; i++) {
+        float up = clampf(an[i].z / 56.0f, 0, 1.3f);
+        V3 v = rd->v0 + hd * (170 * up) + V3{rnd(), rnd(), rnd()} * 90;
+        rd->xp[i] = an[i] - v * (1.0f / 240);
+      }
       rd->acc = 0;
       rd->rest.resize(g.cons.size());
       for (size_t c = 0; c < g.cons.size(); c++) rd->rest[c] = len(an[g.cons[c].first] - an[g.cons[c].second]);
@@ -425,11 +434,25 @@ static bool (*gRagCollide)(V3 a, V3 b, V3& hit, V3& n) = nullptr;static V3 drawM
           V3 corr = d * ((l - rd->rest[c]) / l * 0.5f);
           a = a + corr; b = b - corr;
         }
-      // steer toward the death clip's shape (moved along with the body, so it shapes but doesn't hold it up)
-      V3 meanX = {0, 0, 0};
-      for (auto& p : x) meanX = meanX + p;
-      V3 drift = meanX * (1.0f / np) - meanA;
-      for (size_t i = 0; i < np; i++) x[i] = x[i] + (an[i] + drift - x[i]) * pull;
+      // muscle tone: a pull toward the shape it died in, turned to however the body lies now (best-fit rotation of
+      // the whole pose), so it keeps limbs from folding but never holds the body up
+      if (pull > 0) {
+        V3 meanX = {0, 0, 0};
+        for (auto& p : x) meanX = meanX + p;
+        meanX = meanX * (1.0f / np);
+        float A[9] = {}, Rg[9];
+        for (size_t i = 0; i < np; i++) {
+          V3 q = an[i] - meanA, d = x[i] - meanX;
+          float qq[3] = {q.x, q.y, q.z}, dd[3] = {d.x, d.y, d.z};
+          for (int r = 0; r < 3; r++) for (int c = 0; c < 3; c++) A[r * 3 + c] += dd[r] * qq[c];
+        }
+        ragRotation(A, Rg);
+        for (size_t i = 0; i < np; i++) {
+          V3 q = an[i] - meanA;
+          V3 t = meanX + V3{Rg[0] * q.x + Rg[1] * q.y + Rg[2] * q.z, Rg[3] * q.x + Rg[4] * q.y + Rg[5] * q.z, Rg[6] * q.x + Rg[7] * q.y + Rg[8] * q.z};
+          x[i] = x[i] + (t - x[i]) * pull;
+        }
+      }
       if (gRagCollide)
         for (size_t i = 0; i < np; i++) {
           V3 hit, n;
@@ -441,11 +464,8 @@ static bool (*gRagCollide)(V3 a, V3 b, V3& hit, V3& n) = nullptr;static V3 drawM
           xp[i] = x[i] - vt * 0.35f;  // friction: keep a little of the sliding
         }
     }
-    float bl = gRagBlend / 100.0f;
-    V3 meanX = {0, 0, 0};
-    for (auto& p : x) meanX = meanX + p;
-    V3 drift = meanX * (1.0f / np) - meanA;    for (size_t i = 0; i < np; i++) dp[i] = (an[i] + drift) * (1 - bl) + x[i] * bl;
-    // per active bone: best rotation taking its animated points onto the blended ones
+    for (size_t i = 0; i < np; i++) dp[i] = x[i];  // drawn: the simulation alone
+    // per active bone: best rotation taking its frozen-pose points onto the simulated ones
     static std::vector<float> G;  // per bone: 9 rotation + qc(3) + dc(3)
     G.assign((size_t)m.nb * 15, 0.0f);
     for (uint32_t b = 0; b < m.nb; b++) {

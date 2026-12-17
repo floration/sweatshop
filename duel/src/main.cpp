@@ -90,15 +90,14 @@ static GradeKnob gCharK[] = {
   {"h_rad", "HITBOX RADIUS", 2, 48, 1, 14, 14},
   {"h_tall", "HITBOX HEIGHT", 8, 128, 2, 56, 56},
   {"h_up", "HITBOX UP", -40, 40, 1, 0, 0},
-  {"rd_blend", "RAGDOLL BLEND %", 0, 100, 5, 60, 60},  // corpse: 0 = death clip only, 100 = all ragdoll
-  {"rd_pull", "RAGDOLL POSE PULL %", 0, 100, 5, 25, 25},  // how hard the ragdoll is steered to the clip's pose
+  {"rd_stiff", "RAGDOLL STIFFNESS", 0, 100, 1, 8, 8},  // how hard a corpse holds the pose it died in (0 = limp)
 };
 static const int NCHARK = (int)(sizeof gCharK / sizeof gCharK[0]);
 static void charUpdate() {
   gMdlOff = {(float)gCharK[0].v, (float)gCharK[1].v, (float)gCharK[2].v};
   gMdlW = gCharK[3].v / 100.0f; gMdlH = gCharK[4].v / 100.0f;
   gHitR = (float)gCharK[5].v; gHitH = (float)gCharK[6].v; gHitZ = (float)gCharK[7].v;
-  gRagBlend = gCharK[8].v; gRagPull = gCharK[9].v;
+  gRagPull = gCharK[8].v;
 }
 // a colour as 8-bit RGB in the raw bits of a float (see shaders/fog.glsl), plus optional high bits
 static float packCol(const float* c, uint32_t hi = 0) {

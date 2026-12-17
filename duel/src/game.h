@@ -1020,7 +1020,7 @@ static void drawPlayerModel(const Player& p, V3 pos0, float t) {
     float target[AN_N] = {};
     bool dead = !p.alive;
     if (dead && !a.wasDead) {
-      a.deadT = 0; a.deadPos = pos0; a.deadYaw = p.yaw; for (float& w : a.ps.w) w *= 0.5f;
+      a.deadT = 0; a.deadPos = pos0; a.deadYaw = p.yaw;  // the pose at this moment is frozen; the ragdoll takes over
       // the ragdoll starts from this pose, moving the way the body was flying (in the model's frame)
       V3 v = p.vel;
       if (len(v) > 700) v = norm(v) * 700;
@@ -1033,9 +1033,8 @@ static void drawPlayerModel(const Player& p, V3 pos0, float t) {
     V3 hv = {p.vel.x, p.vel.y, 0};
     float hs = len(hv);
     if (dead) {
+      // no death clip: the last living pose is held as the ragdoll's rest shape (see drawModel)
       a.deadT += dt;
-      a.ps.t[AN_DEATH] = a.deadT;
-      target[AN_DEATH] = 1;
     } else if (!p.onGround) {
       a.airT += dt;
       a.ps.t[AN_JUMP] = minf(8.0f / 60 + a.airT * 0.125f, 22.0f / 60);  // skip the wind-up, play at 1/8 speed, hold the tuck
@@ -1052,21 +1051,23 @@ static void drawPlayerModel(const Player& p, V3 pos0, float t) {
       target[AN_IDLE] = 1 - run;
       a.runRate = clampf(hs / 320, 0.7f, 1.8f);
     }
-    // the run clips share one phase so the feet stay in step while the direction blend shifts
-    float rp = a.ps.t[AN_RUNF] + dt * a.runRate;
-    a.ps.t[AN_RUNF] = a.ps.t[AN_RUNB] = a.ps.t[AN_RUNL] = a.ps.t[AN_RUNR] = rp;
-    a.ps.t[AN_IDLE] += dt;
-    if (!dead && p.onGround) a.ps.t[AN_JUMP] = 0;
-    float k = minf(dt * (dead ? 24.0f : 20.0f), 1);
-    for (int i = 0; i < AN_N; i++) {
-      if (gClipOf[i] < 0) target[AN_IDLE] += target[i];  // missing clip -> idle
-      a.ps.w[i] += ((gClipOf[i] < 0 ? 0 : target[i]) - a.ps.w[i]) * k;
+    if (!dead) {
+      // the run clips share one phase so the feet stay in step while the direction blend shifts
+      float rp = a.ps.t[AN_RUNF] + dt * a.runRate;
+      a.ps.t[AN_RUNF] = a.ps.t[AN_RUNB] = a.ps.t[AN_RUNL] = a.ps.t[AN_RUNR] = rp;
+      a.ps.t[AN_IDLE] += dt;
+      if (p.onGround) a.ps.t[AN_JUMP] = 0;
+      float k = minf(dt * 20.0f, 1);
+      for (int i = 0; i < AN_N; i++) {
+        if (gClipOf[i] < 0) target[AN_IDLE] += target[i];  // missing clip -> idle
+        a.ps.w[i] += ((gClipOf[i] < 0 ? 0 : target[i]) - a.ps.w[i]) * k;
+      }
     }
     V3 at = dead ? a.deadPos : pos0;
     float yaw = dead ? a.deadYaw : p.yaw;
     // matcap: the local player is the friendly (purple), the other one the enemy (green)
     int mc = gMatcap ? (&p == &P[0] ? 2 : 1) : 0;
-    V3 hand = drawModel(at + V3{0, 0, PMIN.z}, yaw, a.ps, p.col, dead ? 0.3f : 0.9f, !dead && p.ducked ? 0.72f : 1.0f, mc, dead && gRagBlend > 0 ? &a.rd : nullptr);
+    V3 hand = drawModel(at + V3{0, 0, PMIN.z}, yaw, a.ps, p.col, dead ? 0.3f : 0.9f, !dead && p.ducked ? 0.72f : 1.0f, mc, dead ? &a.rd : nullptr);
     if (dead) return;
     V3 af = angForward(p.yaw, p.pitch), r = angRight(p.yaw), up = cross(r, af);
     const float* wc = WD[p.weapon].col;
