@@ -489,8 +489,8 @@ static void hud(float cxI, float cyI) {
     if (!G.intro && G.phase != PH_LOAD) {
         const Col YEL = C(1, .86f, .22f);   // goochie: the collect counts in yellow
         u.text(floorf(W - 8 - Ui::width("COLLECT")), ry2, "COLLECT", fade(SAND, .8f)); ry2 += lh;
-        if ((G.level == 0 || G.script) && G.chestTotal() > 0) { iconCount(u, W - 8, ry2, true, YEL, G.coins, G.chestTotal()); ry2 += lh; }
-        iconCount(u, W - 8, ry2, false, YEL, G.pickGot, G.pickTotal);
+        iconCount(u, W - 8, ry2, false, YEL, G.pickGot, G.pickTotal); ry2 += lh;   // goochie: jellies first, then treasure
+        if ((G.level == 0 || G.script) && G.chestTotal() > 0) iconCount(u, W - 8, ry2, true, YEL, G.coins, G.chestTotal());
     }
     // roll
     // a row of long gems, one per roll: full ones bright, the one refilling fills from the left, spent ones are dark sockets

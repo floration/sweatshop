@@ -780,11 +780,12 @@ static void mapScreen(Ui& u, const Overworld& ow, int hover) {
             if (cK != ow.at || g_clock - cT > 1.5f) { nodeTotals(ow.w, ow.at, cJ, cC); cK = ow.at; cT = g_clock; }
             const NodeStat* ns = ow.at < (int)ow.prog.stat.size() && ow.prog.stat[ow.at].jel >= 0 ? &ow.prog.stat[ow.at] : nullptr;
             int jGot = ns ? ns->jel : 0, jTot = cJ >= 0 ? cJ : ns ? ns->jelT : -1, cGot = ns ? ns->chest : 0, cTot = cC;
-            const float vx = x + 14 + (float)Ui::width("TREASURE", 1, &g_pfNpc) + 18;
-            u.textf(x + 14, ly, AQUA, 1, 0, "JELLIES");
+            // goochie: the HUD's jelly and chest icons instead of the words
+            const float is = tmax(1.0f, floorf(nlh * .95f / 17)), cap = (float)g_pfNpc.cap, vx = x + 14 + 18 * is + 12;
+            palIcon(u, x + 14, floorf(ly + (cap - 17 * is) * .5f), is, JELLY_PIX, 17, true);
             if (jTot == 0) u.textf(vx, ly, AQUA, 1, 0, "N/A"); else if (jTot < 0) u.textf(vx, ly, AQUA, 1, 0, "%d / ?", jGot); else u.textf(vx, ly, AQUA, 1, 0, "%d / %d", jGot, jTot);
             ly += nlh;
-            u.textf(x + 14, ly, GOLD, 1, 0, "TREASURE");
+            palIcon(u, x + 14, floorf(ly + (cap - 13 * is) * .5f), is, CHEST_PIX, 13, false);
             if (cTot == 0) u.textf(vx, ly, GOLD, 1, 0, "N/A"); else u.textf(vx, ly, GOLD, 1, 0, "%d / %d", cGot, cTot);
             if (n.boss) u.textf(x + bw - 14, ly, CORAL, 1, 2, "BOSS");
         } else u.textf(x + 14, ly, fade(AQUA, .8f), 1, 0, "walk on to a level");
