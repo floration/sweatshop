@@ -288,48 +288,49 @@ static void trophy3D(Ui& u, float cx, float cy, float r, int m, float a, float t
         if (y < .45f) { float q = (y + .45f) / .92f; return y < -.45f ? 1.0f : sqrtf(tmax(0.0f, 1 - q * q)) * .9f + .1f; }
         if (y < .85f) return (fabsf(y - .65f) < .07f) ? .22f : .13f;   // the stem, with a knot
         if (y < 1.0f) return .5f; if (y < 1.2f) return .68f; return 0; };
-    // goochie: seen from above at a slant, so the slices are ellipses and you look down into the bowl
-    const float SP = .58f, CP = .815f;   // sin / cos of the ~35 degree tilt
+    // goochie: a real 3D solid now, ray-marched per pixel, so it can be tipped any way: it spins on its own axis, and that axis
+    // is pitched toward you and rolled to the side by ~30 degrees each (you look down into the bowl, the cup leaning over)
     auto cl = [&](vec3 c) { return C(clampf(c.x, 0, 1), clampf(c.y, 0, 1), clampf(c.z, 0, 1), a); };
     // goochie: the gold trophy uses the treasure coins' gold matcap (sampled by the view-space normal: x right, y down)
     const bool gm = m == 3 && sizeof MATCAP_GOLD >= 256 * 256 * 3;
     auto cap = [&](float nx, float ny) -> vec3 { int ix = clampi((int)((nx * .48f + .5f) * 256), 0, 255), iy = clampi((int)((ny * .48f + .5f) * 256), 0, 255);
         const u8* p = MATCAP_GOLD + ((size_t)iy * 256 + ix) * 3; return V(p[0] / 255.0f, p[1] / 255.0f, p[2] / 255.0f); };
-    auto handle = [&](float ang, bool front) {   // a loop in the plane of the axis and its own radial direction
-        float sa = sinf(ang), ca = cosf(ang); if ((ca >= 0) != front) return;
-        vec3 c = base * (front ? .95f : .5f);
-        for (int k = 0; k < 56; k++) { float th = k * 6.2832f / 56; float rr = r * (1.22f + cosf(th) * .40f), yy = -r * .35f + sinf(th) * r * .40f;
-            float X = sa * rr, Z = ca * rr; float l = .7f + .3f * -sinf(th);
-            vec3 hc = gm ? cap(sa * cosf(th) * .85f, sinf(th) * .8f) * (front ? 1.0f : .55f) : c * l;
-            u.rect(floorf(cx + X), floorf(cy + yy * CP + Z * SP), 2, 2, cl(hc)); } };
-    handle(spin, false); handle(spin + PI, false);
-    // the lathed body, slice by slice from the base up: each slice is a filled ellipse (its top face, flat lit),
-    // and its front edge carries the side shading; the slices above cover the rest
-    const float step = .5f;
-    for (float y = 1.2f * r; y >= -1.0f * r; y -= step) {
-        float hw = R(y / r) * r; if (hw < .5f) continue; float sy = cy + y * CP, ey = hw * SP;
-        float hwUp = R((y - step) / r) * r; bool topFace = hwUp < hw - .25f;   // the slice above is narrower: this one's top shows
-        for (float x = -hw; x <= hw; x += 1) {
-            float uu = clampf(x / hw, -1, 1), nz = sqrtf(tmax(0.0f, 1 - uu * uu)), fy = nz * ey;
-            float dif = clampf(-uu * .55f + nz * .75f + (y < 0 ? .15f : 0), 0, 1);
-            float spec = powf(clampf(1 - fabsf(uu + .45f) * 3.2f, 0, 1), 2) * .9f;   // the hot streak
-            float th = asinf(uu) + spin; float band = fabsf(sinf(th * 3)); float eng = (y > -.7f * r && y < .1f * r && band < .12f) ? .35f : 0;   // turning engraved bands on the bowl
-            vec3 side = base * (.30f + .80f * dif) * (1 - eng) + V(1, 1, 1) * spec;
-            if (gm) side = cap(uu, nz * SP) * (1 - eng);
-            if (topFace) u.rect(floorf(cx + x), floorf(sy - fy), 1, floorf(2 * fy) + 1, cl(gm ? cap(uu * .3f, -CP * .9f) : base * (1.05f - .25f * uu) + V(.12f, .12f, .12f)));
-            u.rect(floorf(cx + x), floorf(sy + fy - 1), 1, 2 + floorf(step * CP + 1), cl(side)); } }
-    {   // looking into the bowl: the inside wall, lit on the far side, and a bright rim round it
-        float sy = cy - .96f * r * CP, rin = r * .97f, ein = rin * SP;
-        for (float x = -rin; x <= rin; x += 1) { float uu = x / rin, nz = sqrtf(tmax(0.0f, 1 - uu * uu));
-            for (float v = -nz * ein; v <= nz * ein; v += 1) { float vv = v / tmax(1.0f, ein); float l = .22f + .55f * clampf(.5f - vv * .6f + uu * .25f, 0, 1);
-                float sp = powf(clampf(1 - (fabsf(uu - .35f) + fabsf(vv + .45f)) * 2.2f, 0, 1), 2) * .8f;
-                vec3 ic = gm ? cap(-uu * .8f, clampf(-vv * .6f + .15f, -1, 1)) * .8f : base * l + V(1, 1, 1) * sp;
-                u.rect(floorf(cx + x), floorf(sy + v), 1, 1, cl(ic)); } }
-        float ro = r * 1.08f;
-        for (int k = 0; k < 120; k++) { float th = k * 6.2832f / 120, ex = cosf(th), ez = sinf(th); float l = .9f + .35f * ez - .2f * ex;
-            vec3 rc = gm ? cap(ex * .7f, -.75f + ez * .3f) * 1.1f : base * l + V(.2f, .2f, .2f);
-            u.rect(floorf(cx + ex * ro), floorf(sy + ez * ro * SP), 2, 2, cl(rc)); } }
-    handle(spin, true); handle(spin + PI, true);
+    const float PITCH = .52f, ROLL = .52f;   // ~30 degrees each
+    const float cP = cosf(PITCH), sP = sinf(PITCH), cR = cosf(ROLL), sR = sinf(ROLL), cS = cosf(spin), sS = sinf(spin);
+    // object space: y up the axis, in units of r. view space: x right, y up, z toward you. view = Rz(roll) Rx(pitch) Ry(spin) obj
+    auto toObj = [&](vec3 v) { vec3 q = V(v.x * cR + v.y * sR, -v.x * sR + v.y * cR, v.z);   // Rz(-roll)
+        q = V(q.x, q.y * cP + q.z * sP, -q.y * sP + q.z * cP);                                    // Rx(-pitch)
+        return V(q.x * cS - q.z * sS, q.y, q.x * sS + q.z * cS); };                               // Ry(-spin)
+    auto toView = [&](vec3 o) { vec3 q = V(o.x * cS + o.z * sS, o.y, -o.x * sS + o.z * cS);      // Ry(spin)
+        q = V(q.x, q.y * cP - q.z * sP, q.y * sP + q.z * cP);                                     // Rx(pitch)
+        return V(q.x * cR - q.y * sR, q.x * sR + q.y * cR, q.z); };                               // Rz(roll)
+    // the shape as a field (< 0 inside): the lathed cup minus its hollow, plus two ring handles
+    auto field = [&](vec3 p) -> float {
+        float yd = -p.y, rho = sqrtf(p.x * p.x + p.z * p.z), Rv = R(yd);
+        float lath = Rv > 0 ? rho - Rv : rho + tmin(fabsf(yd + 1.0f), fabsf(yd - 1.2f)) + .02f;
+        float cav = tmax(rho - .9f * tmax(R(yd), .001f), yd - .25f);   // the inside of the bowl, open at the top
+        float body = tmax(lath, -cav), f = body;
+        for (int sg = -1; sg <= 1; sg += 2) { float qx = p.x - sg * 1.22f, qy = p.y - .35f, qz = p.z;
+            float ring = sqrtf(qx * qx + qy * qy) - .40f; f = tmin(f, sqrtf(ring * ring + qz * qz) - .085f); }
+        return f; };
+    const float BR = 1.8f;   // everything fits inside this sphere
+    const vec3 LD = norm(V(-.5f, .6f, .65f)), HV = norm(LD + V(0, 0, 1));
+    for (float py = -BR * r; py <= BR * r; py += 1) for (float px = -BR * r; px <= BR * r; px += 1) {
+        float X = px / r, Y = -py / r, d2 = X * X + Y * Y; if (d2 >= BR * BR) continue;
+        float zt = sqrtf(BR * BR - d2), z = zt; bool hit = false; vec3 p = V(0, 0, 0);
+        for (int it = 0; it < 90 && z > -zt; it++) { p = toObj(V(X, Y, z)); float f = field(p);
+            if (f < .004f) { hit = true; break; } z -= clampf(f * .7f, .006f, .08f); }
+        if (!hit) continue;
+        const float e = .015f;
+        vec3 g = V(field(p + V(e, 0, 0)) - field(p - V(e, 0, 0)), field(p + V(0, e, 0)) - field(p - V(0, e, 0)), field(p + V(0, 0, e)) - field(p - V(0, 0, e)));
+        vec3 n = norm(toView(norm(g)));
+        float rho = sqrtf(p.x * p.x + p.z * p.z), yd = -p.y; bool outer = rho > .8f * R(yd);
+        float th = atan2f(p.z, p.x); float eng = (outer && yd > -.7f && yd < .1f && fabsf(sinf(th * 3)) < .12f) ? .35f : 0;   // engraved bands, turning with it
+        vec3 col;
+        if (gm) col = cap(n.x, -n.y) * (1 - eng) * (outer ? 1.0f : .8f);
+        else { float dif = tmax(0.0f, dot(n, LD)), sp = powf(tmax(0.0f, dot(n, HV)), 40) * .9f;
+            col = base * (.28f + .85f * dif) * (1 - eng) * (outer ? 1.0f : .8f) + V(1, 1, 1) * sp; }
+        u.rect(floorf(cx + px), floorf(cy + py), 1, 1, cl(col)); }
     for (int i = 0; i < 4; i++) {   // twinkles
         float ph = t * 2.2f + i * 1.7f, k = .5f + .5f * sinf(ph); if (k < .4f) continue; float ang = i * 2.4f + 1, d = r * (1.7f + .25f * (i & 1));
         float sx = floorf(cx + cosf(ang) * d), sy = floorf(cy + sinf(ang) * d * .8f), l = floorf(1 + k * 3);
