@@ -1207,8 +1207,9 @@ static void drawPlayerModel(const Player& p, V3 pos0, float t) {
     if (dead && !a.wasDead) {
       a.deadT = 0; a.deadPos = pos0; a.deadYaw = p.yaw;  // the pose at this moment is frozen; the ragdoll takes over
       // the ragdoll starts from this pose, moving the way the body was flying (in the model's frame)
-      V3 v = p.vel;
-      if (len(v) > 700) v = norm(v) * 700;
+      // thrown with 4x the body's velocity at death (goochie), capped at 4x the old 700
+      V3 v = p.vel * RAG_THROW;
+      if (len(v) > 700 * RAG_THROW) v = norm(v) * (700 * RAG_THROW);
       float cy = cosf(p.yaw), sy = sinf(p.yaw);
       a.rd.fresh = true;
       a.rd.v0 = {(cy * v.x + sy * v.y) / gMdlW, (-sy * v.x + cy * v.y) / gMdlW, v.z};

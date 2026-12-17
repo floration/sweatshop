@@ -166,11 +166,13 @@ static void ragBuild() {
 }
 
 // One body's ragdoll state (kept by the caller while the player is dead).
+// how hard a body is thrown on death: the velocity it had and the topple kick, x this (goochie: 4x)
+static const float RAG_THROW = 4;
 struct Ragdoll {
   bool fresh = true;           // set on death: start from the current pose
   float dt = 0;                // seconds since the last draw
   float acc = 0;               // time not yet simulated
-  V3 v0 = {0, 0, 0};           // model-space velocity at death
+  V3 v0 = {0, 0, 0};           // model-space velocity at death (already x RAG_THROW)
   std::vector<V3> x, xp;       // particles (model space)
   std::vector<float> rest;     // per constraint
 };
@@ -401,7 +403,7 @@ static bool (*gRagCollide)(V3 a, V3 b, V3& hit, V3& n) = nullptr;static V3 drawM
       auto rnd = [&]() { seed = seed * 1664525u + 1013904223u; return ((seed >> 8) & 0xffff) / 65535.0f - 0.5f; };
       for (size_t i = 0; i < np; i++) {
         float up = clampf(an[i].z / 56.0f, 0, 1.3f);
-        V3 v = rd->v0 + hd * (170 * up) + V3{rnd(), rnd(), rnd()} * 90;
+        V3 v = rd->v0 + hd * (170 * RAG_THROW * up) + V3{rnd(), rnd(), rnd()} * 90;
         rd->xp[i] = an[i] - v * (1.0f / 240);
       }
       rd->acc = 0;
