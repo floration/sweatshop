@@ -1,0 +1,285 @@
+// ggdesk: a borderless blue backdrop that fills the whole primary screen (under the taskbar too), stays behind
+// every other window, and lists everything on the desktop in one white column.
+// Raw Win32 + GDI, no libraries. Text is goochie's Determination font, baked into the exe.
+#ifndef UNICODE
+#define UNICODE
+#endif
+#ifndef _UNICODE
+#define _UNICODE
+#endif
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#include <windowsx.h>
+#include <shlobj.h>
+#include <shellapi.h>
+#include <string>
+#include <vector>
+#include <algorithm>
+#include <stdint.h>
+
+static const uint8_t FONT_TTF[] = {
+#include "font_determination.inc"
+};
+
+static const COLORREF BG = RGB(0, 0, 170);
+static const COLORREF FG = RGB(255, 255, 255);
+static const COLORREF HI = RGB(0, 0, 110);
+static const int MENU_QUIT = 1, MENU_REFRESH = 2, MENU_AUTOSTART = 3, MENU_OPENFOLDER = 4;
+static const wchar_t* RUNKEY = L"Software\\Microsoft\\Windows\\CurrentVersion\\Run";
+
+struct Item { std::wstring name, path; bool dir; };
+
+static HWND g_wnd;
+static HFONT g_font;
+static int g_scale = 4;             // Determination is an 8px pixel font: drawn at whole multiples of 8
+static std::vector<Item> g_items;
+static int g_scroll = 0, g_hover = -1;
+static std::wstring g_dirs[2];
+static HANDLE g_watch[2] = {INVALID_HANDLE_VALUE, INVALID_HANDLE_VALUE};
+
+static std::wstring knownFolder(REFKNOWNFOLDERID id) {
+  PWSTR p = nullptr; std::wstring s;
+  if (SUCCEEDED(SHGetKnownFolderPath(id, 0, nullptr, &p)) && p) s = p;
+  if (p) CoTaskMemFree(p);
+  return s;
+}
+
+static bool endsWithI(const std::wstring& s, const wchar_t* suf) {
+  size_t n = wcslen(suf);
+  return s.size() > n && _wcsicmp(s.c_str() + s.size() - n, suf) == 0;
+}
+
+static void scan() {
+  g_items.clear();
+  for (auto& d : g_dirs) {
+    if (d.empty()) continue;
+    WIN32_FIND_DATAW fd; HANDLE h = FindFirstFileW((d + L"\\*").c_str(), &fd);
+    if (h == INVALID_HANDLE_VALUE) continue;
+    do {
+      std::wstring n = fd.cFileName;
+      if (n == L"." || n == L"..") continue;
+      if (fd.dwFileAttributes & (FILE_ATTRIBUTE_HIDDEN | FILE_ATTRIBUTE_SYSTEM)) continue;
+      Item it; it.path = d + L"\\" + n; it.dir = (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) != 0;
+      if (!it.dir && (endsWithI(n, L".lnk") || endsWithI(n, L".url"))) n.resize(n.size() - 4);
+      it.name = n;
+      g_items.push_back(it);
+    } while (FindNextFileW(h, &fd));
+    FindClose(h);
+  }
+  std::sort(g_items.begin(), g_items.end(), [](const Item& a, const Item& b) {
+    if (a.dir != b.dir) return a.dir;
+    return _wcsicmp(a.name.c_str(), b.name.c_str()) < 0;
+  });
+}
+
+static void watchStart() {
+  for (int i = 0; i < 2; i++) {
+    if (g_watch[i] != INVALID_HANDLE_VALUE) FindCloseChangeNotification(g_watch[i]);
+    g_watch[i] = INVALID_HANDLE_VALUE;
+    if (!g_dirs[i].empty())
+      g_watch[i] = FindFirstChangeNotificationW(g_dirs[i].c_str(), FALSE,
+        FILE_NOTIFY_CHANGE_FILE_NAME | FILE_NOTIFY_CHANGE_DIR_NAME | FILE_NOTIFY_CHANGE_ATTRIBUTES);
+  }
+}
+
+static bool watchFired() {
+  bool f = false;
+  for (int i = 0; i < 2; i++)
+    if (g_watch[i] != INVALID_HANDLE_VALUE && WaitForSingleObject(g_watch[i], 0) == WAIT_OBJECT_0) {
+      f = true; FindNextChangeNotification(g_watch[i]);
+    }
+  return f;
+}
+
+static int lineH() { return 8 * g_scale + 2 * g_scale; }
+static int margin() { return 6 * g_scale; }
+
+static std::wstring ttfFamily() {
+  const uint8_t* d = FONT_TTF; size_t N = sizeof FONT_TTF;
+  if (N < 12) return L"";
+  auto be16 = [&](size_t o) { return o + 2 <= N ? (uint32_t)(d[o] << 8 | d[o + 1]) : 0u; };
+  auto be32 = [&](size_t o) { return be16(o) << 16 | be16(o + 2); };
+  std::wstring face; uint32_t nt = be16(4);
+  for (uint32_t i = 0; i < nt; i++) {
+    size_t r = 12 + 16 * i; if (r + 16 > N || memcmp(d + r, "name", 4)) continue;
+    size_t t = be32(r + 8); uint32_t cnt = be16(t + 2), so = be16(t + 4);
+    for (uint32_t k = 0; k < cnt; k++) {
+      size_t e = t + 6 + 12 * k; uint32_t plat = be16(e), nid = be16(e + 6), ln = be16(e + 8), of = be16(e + 10);
+      if (nid != 1) continue; size_t s = t + so + of; if (s + ln > N) continue;
+      if (plat == 3 || plat == 0) { face.clear(); for (uint32_t q = 0; q + 1 < ln; q += 2) face += (wchar_t)be16(s + q); return face; }
+    }
+  }
+  return face;
+}
+
+static std::wstring g_face;
+
+static HFONT makeFont() {
+  const wchar_t* face = g_face.empty() ? L"Consolas" : g_face.c_str();
+  return CreateFontW(-8 * g_scale, 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET, OUT_TT_PRECIS, CLIP_DEFAULT_PRECIS,
+                     NONANTIALIASED_QUALITY, DEFAULT_PITCH | FF_DONTCARE, face);
+}
+
+static void layout() {
+  int w = GetSystemMetrics(SM_CXSCREEN), h = GetSystemMetrics(SM_CYSCREEN);
+  g_scale = h >= 2000 ? 6 : h >= 1400 ? 5 : h >= 1000 ? 4 : 3;
+  if (g_font) DeleteObject(g_font);
+  g_font = makeFont();
+  SetWindowPos(g_wnd, HWND_BOTTOM, 0, 0, w, h, SWP_NOACTIVATE | SWP_SHOWWINDOW);
+}
+
+static int contentH() { return margin() * 2 + (int)g_items.size() * lineH(); }
+
+static void clampScroll() {
+  RECT rc; GetClientRect(g_wnd, &rc);
+  int mx = contentH() - (rc.bottom - rc.top);
+  if (g_scroll > mx) g_scroll = mx;
+  if (g_scroll < 0) g_scroll = 0;
+}
+
+static int hitItem(int y) {
+  int i = (y + g_scroll - margin()) / lineH();
+  if (y + g_scroll - margin() < 0 || i < 0 || i >= (int)g_items.size()) return -1;
+  return i;
+}
+
+static void paint(HDC out) {
+  RECT rc; GetClientRect(g_wnd, &rc);
+  int w = rc.right, h = rc.bottom;
+  HDC dc = CreateCompatibleDC(out);
+  HBITMAP bm = CreateCompatibleBitmap(out, w, h);
+  HGDIOBJ ob = SelectObject(dc, bm), of = SelectObject(dc, g_font);
+  HBRUSH bg = CreateSolidBrush(BG); FillRect(dc, &rc, bg); DeleteObject(bg);
+  SetBkMode(dc, TRANSPARENT); SetTextColor(dc, FG);
+  int lh = lineH(), m = margin();
+  for (int i = 0; i < (int)g_items.size(); i++) {
+    int y = m + i * lh - g_scroll;
+    if (y + lh < 0) continue;
+    if (y > h) break;
+    std::wstring s = g_items[i].name;
+    if (g_items[i].dir) s += L"\\";
+    SIZE sz = {}; GetTextExtentPoint32W(dc, s.c_str(), (int)s.size(), &sz);
+    if (i == g_hover) {
+      RECT r = {m - g_scale * 2, y, m + sz.cx + g_scale * 2, y + lh};
+      HBRUSH hb = CreateSolidBrush(HI); FillRect(dc, &r, hb); DeleteObject(hb);
+    }
+    TextOutW(dc, m, y + g_scale, s.c_str(), (int)s.size());
+  }
+  if (g_items.empty()) TextOutW(dc, m, m + g_scale, L"(desktop is empty)", 18);
+  BitBlt(out, 0, 0, w, h, dc, 0, 0, SRCCOPY);
+  SelectObject(dc, of); SelectObject(dc, ob); DeleteObject(bm); DeleteDC(dc);
+}
+
+static std::wstring exePath() {
+  wchar_t b[MAX_PATH * 2] = {0}; GetModuleFileNameW(nullptr, b, MAX_PATH * 2); return b;
+}
+
+static bool autostartOn() {
+  HKEY k; if (RegOpenKeyExW(HKEY_CURRENT_USER, RUNKEY, 0, KEY_READ, &k) != ERROR_SUCCESS) return false;
+  bool on = RegQueryValueExW(k, L"ggdesk", nullptr, nullptr, nullptr, nullptr) == ERROR_SUCCESS;
+  RegCloseKey(k); return on;
+}
+
+static void autostartSet(bool on) {
+  HKEY k; if (RegOpenKeyExW(HKEY_CURRENT_USER, RUNKEY, 0, KEY_SET_VALUE, &k) != ERROR_SUCCESS) return;
+  if (on) {
+    std::wstring v = L"\"" + exePath() + L"\"";
+    RegSetValueExW(k, L"ggdesk", 0, REG_SZ, (const BYTE*)v.c_str(), (DWORD)((v.size() + 1) * sizeof(wchar_t)));
+  } else RegDeleteValueW(k, L"ggdesk");
+  RegCloseKey(k);
+}
+
+static void refresh() { scan(); clampScroll(); g_hover = -1; InvalidateRect(g_wnd, nullptr, FALSE); }
+
+static LRESULT CALLBACK wndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
+  switch (msg) {
+  case WM_WINDOWPOSCHANGING: {
+    // never let anything (clicks, alt-tab, the shell) lift it above another window
+    WINDOWPOS* p = (WINDOWPOS*)lp;
+    p->hwndInsertAfter = HWND_BOTTOM; p->flags &= ~SWP_NOZORDER;
+    return 0;
+  }
+  case WM_MOUSEACTIVATE: return MA_NOACTIVATE;
+  case WM_ERASEBKGND: return 1;
+  case WM_PAINT: { PAINTSTRUCT ps; HDC dc = BeginPaint(h, &ps); paint(dc); EndPaint(h, &ps); return 0; }
+  case WM_TIMER:
+    if (watchFired()) refresh();
+    if (!IsWindowVisible(h) || IsIconic(h)) ShowWindow(h, SW_SHOWNOACTIVATE);
+    SetWindowPos(h, HWND_BOTTOM, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+    return 0;
+  case WM_DISPLAYCHANGE: case WM_DPICHANGED: case WM_SETTINGCHANGE:
+    layout(); clampScroll(); InvalidateRect(h, nullptr, FALSE); return 0;
+  case WM_MOUSEWHEEL:
+    g_scroll -= GET_WHEEL_DELTA_WPARAM(wp) / WHEEL_DELTA * lineH() * 3;
+    clampScroll(); InvalidateRect(h, nullptr, FALSE); return 0;
+  case WM_MOUSEMOVE: {
+    int hv = hitItem(GET_Y_LPARAM(lp));
+    if (hv != g_hover) { g_hover = hv; InvalidateRect(h, nullptr, FALSE); }
+    TRACKMOUSEEVENT t = {sizeof t, TME_LEAVE, h, 0}; TrackMouseEvent(&t);
+    return 0;
+  }
+  case WM_MOUSELEAVE: if (g_hover != -1) { g_hover = -1; InvalidateRect(h, nullptr, FALSE); } return 0;
+  case WM_LBUTTONDBLCLK: {
+    int i = hitItem(GET_Y_LPARAM(lp));
+    if (i >= 0) ShellExecuteW(nullptr, L"open", g_items[i].path.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+    return 0;
+  }
+  case WM_RBUTTONUP: {
+    HMENU m = CreatePopupMenu();
+    AppendMenuW(m, MF_STRING, MENU_REFRESH, L"Refresh");
+    AppendMenuW(m, MF_STRING, MENU_OPENFOLDER, L"Open Desktop folder");
+    AppendMenuW(m, MF_STRING | (autostartOn() ? MF_CHECKED : 0), MENU_AUTOSTART, L"Start with Windows");
+    AppendMenuW(m, MF_SEPARATOR, 0, nullptr);
+    AppendMenuW(m, MF_STRING, MENU_QUIT, L"Quit ggdesk");
+    POINT pt; GetCursorPos(&pt);
+    SetForegroundWindow(h);
+    int c = TrackPopupMenu(m, TPM_RETURNCMD | TPM_RIGHTBUTTON, pt.x, pt.y, 0, h, nullptr);
+    DestroyMenu(m);
+    if (c == MENU_QUIT) DestroyWindow(h);
+    else if (c == MENU_REFRESH) refresh();
+    else if (c == MENU_AUTOSTART) autostartSet(!autostartOn());
+    else if (c == MENU_OPENFOLDER && !g_dirs[0].empty()) ShellExecuteW(nullptr, L"open", g_dirs[0].c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+    return 0;
+  }
+  case WM_CLOSE: return 0;  // always open: only the right-click menu quits it
+  case WM_DESTROY: PostQuitMessage(0); return 0;
+  }
+  return DefWindowProcW(h, msg, wp, lp);
+}
+
+int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int) {
+  HANDLE mtx = CreateMutexW(nullptr, TRUE, L"ggdesk_single_instance");
+  if (GetLastError() == ERROR_ALREADY_EXISTS) return 0;
+  SetProcessDPIAware();
+  CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
+
+  if (sizeof FONT_TTF > 12) {
+    DWORD nf = 0;
+    if (AddFontMemResourceEx((void*)FONT_TTF, (DWORD)sizeof FONT_TTF, 0, &nf)) g_face = ttfFamily();
+  }
+  g_dirs[0] = knownFolder(FOLDERID_Desktop);
+  g_dirs[1] = knownFolder(FOLDERID_PublicDesktop);
+  if (g_dirs[1] == g_dirs[0]) g_dirs[1].clear();
+
+  WNDCLASSEXW wc = {sizeof wc};
+  wc.style = CS_DBLCLKS; wc.lpfnWndProc = wndProc; wc.hInstance = inst;
+  wc.hCursor = LoadCursor(nullptr, IDC_ARROW); wc.lpszClassName = L"ggdesk";
+  wc.hIcon = LoadIcon(nullptr, IDI_APPLICATION);
+  RegisterClassExW(&wc);
+  // popup (no title bar) + tool window (no taskbar button, not in alt-tab) + never takes focus
+  g_wnd = CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, L"ggdesk", L"ggdesk", WS_POPUP,
+                          0, 0, GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN), nullptr, nullptr, inst, nullptr);
+  if (!g_wnd) return 1;
+  scan(); watchStart();
+  layout();
+  ShowWindow(g_wnd, SW_SHOWNOACTIVATE);
+  SetTimer(g_wnd, 1, 500, nullptr);
+
+  MSG msg;
+  while (GetMessageW(&msg, nullptr, 0, 0) > 0) { TranslateMessage(&msg); DispatchMessageW(&msg); }
+  for (auto w : g_watch) if (w != INVALID_HANDLE_VALUE) FindCloseChangeNotification(w);
+  if (g_font) DeleteObject(g_font);
+  CoUninitialize();
+  if (mtx) { ReleaseMutex(mtx); CloseHandle(mtx); }
+  return 0;
+}
