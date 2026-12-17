@@ -6,11 +6,11 @@ cd /d "%~dp0"
 rem The vendored Vulkan headers come from a sibling project the first time (they are committed afterwards).
 if not exist vkheaders\vulkan\vulkan_core.h if exist ..\murk\vkheaders xcopy /e /i /q /y ..\murk\vkheaders vkheaders >nul
 if not exist vkheaders\vulkan\vulkan_core.h (echo BUILD FAILED: vkheaders missing & exit /b 1)
-rem The text font (Vasca, from uploads\Vasca.ttf) is baked into the exe as the byte list src\font_vasca.inc
+rem The text font (Commando, from uploads\commando.ttf) is baked into the exe as the byte list src\font_commando.inc
 if not exist assets mkdir assets
-if not exist assets\vasca.ttf if exist uploads\Vasca.ttf copy /y uploads\Vasca.ttf assets\vasca.ttf >nul
-if exist assets\vasca.ttf if not exist src\font_vasca.inc powershell -NoProfile -Command "$b=[IO.File]::ReadAllBytes('assets\vasca.ttf'); $s=New-Object Text.StringBuilder; for($i=0;$i -lt $b.Length;$i++){ [void]$s.Append($b[$i]).Append(','); if($i %% 32 -eq 31){ [void]$s.Append([char]10) } }; [IO.File]::WriteAllText('src\font_vasca.inc', $s.ToString())"
-if not exist src\font_vasca.inc echo 0, > src\font_vasca.inc
+if not exist assets\commando.ttf if exist uploads\commando.ttf copy /y uploads\commando.ttf assets\commando.ttf >nul
+if exist assets\commando.ttf if not exist src\font_commando.inc powershell -NoProfile -Command "$b=[IO.File]::ReadAllBytes('assets\commando.ttf'); $s=New-Object Text.StringBuilder; for($i=0;$i -lt $b.Length;$i++){ [void]$s.Append($b[$i]).Append(','); if($i %% 32 -eq 31){ [void]$s.Append([char]10) } }; [IO.File]::WriteAllText('src\font_commando.inc', $s.ToString())"
+if not exist src\font_commando.inc echo 0, > src\font_commando.inc
 rem The character came as a split zip (uploads\Idle.zip.001-003) holding a Mixamo FBX. It is unpacked into obj\idle
 rem (not committed); tools\export_model.py, run in Blender, turned it into the committed assets\heraklios.mdl/.jpg:
 rem   blender -b -P tools\export_model.py -- obj\idle\Idle.fbx assets\heraklios 1024 single

@@ -1,4 +1,4 @@
-// Text font: Vasca (src/font_vasca.inc, from assets/vasca.ttf) baked into the exe, rasterised by GDI with
+// Text font: Commando (src/font_commando.inc, from assets/commando.ttf) baked into the exe, rasterised by GDI with
 // antialiasing at 26px into an atlas texture (linear sampling). Layout works in "units": the old pixel-font grid,
 // where a capital letter is 7 units tall, so g_fontK atlas pixels make one unit.
 // A 5x7 built-in font stands in if the TTF can't be loaded.
@@ -12,7 +12,7 @@ static float g_fontCapTop = 1, g_fontCapBot = 7;  // in units
 static float g_fontK = 1;     // atlas pixels per unit
 
 static const uint8_t FONT_TTF[] = {
-#include "font_vasca.inc"
+#include "font_commando.inc"
 };
 static const uint8_t FONT57[95][5] = {
 {0,0,0,0,0},{0,0,0x5F,0,0},{0,7,0,7,0},{0x14,0x7F,0x14,0x7F,0x14},{0x24,0x2A,0x7F,0x2A,0x12},{0x23,0x13,0x08,0x64,0x62},{0x36,0x49,0x56,0x20,0x50},{0,0x08,0x07,0x03,0},{0,0x1C,0x22,0x41,0},{0,0x41,0x22,0x1C,0},{0x2A,0x1C,0x7F,0x1C,0x2A},{8,8,0x3E,8,8},{0,0x80,0x70,0x30,0},{8,8,8,8,8},{0,0,0x60,0x60,0},{0x20,0x10,8,4,2},
