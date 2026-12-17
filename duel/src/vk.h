@@ -315,6 +315,9 @@ static void rendererInit(HINSTANCE hi, HWND hwnd) {
   VKC(vkCreateDescriptorSetLayout(R.dev, &dli, 0, &R.dsl));
   smi.magFilter = smi.minFilter = VK_FILTER_LINEAR; smi.mipmapMode = VK_SAMPLER_MIPMAP_MODE_LINEAR; smi.maxLod = 16;
   smi.anisotropyEnable = VK_FALSE;
+  // repeat, not clamp: Q3 surfaces tile their textures (st well outside 0..1); clamping smeared the edge texels
+  // across whole faces. Lightmap lookups clamp themselves in bsp.frag.
+  smi.addressModeU = smi.addressModeV = smi.addressModeW = VK_SAMPLER_ADDRESS_MODE_REPEAT;
   VKC(vkCreateSampler(R.dev, &smi, 0, &R.linear));
   VkDescriptorPoolSize ps = {VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 3};
   VkDescriptorPoolCreateInfo dpi = {VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO};

@@ -660,6 +660,11 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
       else if (shotStage == 4 && !gGrabOut) {
         char p[MAX_PATH]; snprintf(p, sizeof p, "%s_first.png", gShot);
         savePng(p, shotPx, gGrabW, gGrabH);
+        gWorldMatcap = false; shotStage = 5; shotT0 = t;  // and once more with the map's own textures
+      } else if (shotStage == 5 && t - shotT0 > 0.3) { gGrabOut = &shotPx; shotStage = 6; }
+      else if (shotStage == 6 && !gGrabOut) {
+        char p[MAX_PATH]; snprintf(p, sizeof p, "%s_textured.png", gShot);
+        savePng(p, shotPx, gGrabW, gGrabH);
         break;
       }
       if (t - shotT0 > 10) break;  // something went wrong: don't hang the build
