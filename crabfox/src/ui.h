@@ -83,7 +83,8 @@ static void loadFonts(int cap = 11) {
 struct Col { float r, g, b, a; };
 static inline Col C(float r, float g, float b, float a = 1) { Col c = { r, g, b, a }; return c; }
 static inline Col fade(Col c, float a) { c.a *= a; return c; }
-static const Col WHITE = { 1, 1, 1, 1 }, SAND = { 1.0f, .88f, .62f, 1 }, CORAL = { 1.0f, .42f, .30f, 1 }, AQUA = { .40f, .95f, 1.0f, 1 }, PINK = { 1.0f, .40f, .80f, 1 }, GOLD = { 1.0f, .82f, .25f, 1 };
+static const Col WHITE = { 1, 1, 1, 1 }, SAND = { 1.0f, .88f, .62f, 1 }, CORAL = { 1.0f, .42f, .30f, 1 }, AQUA = { .40f, .95f, 1.0f, 1 }, PINK = { 1.0f, .40f, .80f, 1 }, GOLD = { 1.0f, .82f, .25f, 1 },
+                 ORANGE = { 1.0f, .55f, .15f, 1 };   // goochie: text that was yellow is orange now; GOLD stays only for treasure and the gold medal
 
 struct Ui {
     std::vector<UiV>* v; int W, H; const PixFont* pf = &g_pf;   // the font text() draws with

@@ -10,7 +10,7 @@
 // after the snow (goochie): a big city island, then a cloud island, then a space island
 enum Biome { B_SEA, B_JUNGLE, B_DESERT, B_SNOW, B_CITY, B_CLOUD, B_SPACE, B_N };
 static const char* BIOME_NAME[B_N] = { "THE OPEN SEA", "JUNGLE ISLAND", "DESERT ISLAND", "SNOW ISLAND", "BIG CITY ISLAND", "CLOUD ISLAND", "SPACE ISLAND" };
-static const Col WORLD_NAME_COL = { 1, .86f, .22f, 1 };   // goochie: all world names are yellow
+static const Col WORLD_NAME_COL = { 1, .55f, .15f, 1 };   // goochie: all world names are orange
 static const float OPEN_SEA_END = 76;   // the open sea world: the first few levels, before the jungle island's shore
 static const Col BIOME_COL[B_N] = { { .45f, .85f, 1, 1 }, { .45f, 1, .45f, 1 }, { 1, .78f, .4f, 1 }, { .8f, .92f, 1, 1 }, { 1, .85f, .35f, 1 }, { 1, .8f, .95f, 1 }, { .7f, .6f, 1, 1 } };
 // a node's level: LV_START (where you begin, no level), LV_FILE (made in the editor, levels\<file>.lvl), or a built-in
@@ -770,7 +770,7 @@ static void mapScreen(Ui& u, const Overworld& ow, int hover) {
     float bw = floorf(tmin(W * .6f, tmax(480.0f, (float)Ui::width(n.name) + 220))), bh = floorf(lh + nlh * (n.lv == LV_START ? 1 : 2) + 22), x = floorf((W - bw) * .5f), y = floorf(H - bh - 14);
     u.shadowBox(x, y, bw, bh, C(.03f, .03f, .03f, .86f));   // goochie: near-black with no tint, a yellow drop shadow
     if (!ow.moving()) {
-        u.boil = 1; u.boilFrame = (int)(g_clock * 8); u.textf(x + 14, y + 10, st == 2 && n.lv != LV_START ? GOLD : WHITE, 1, 0, "%s", n.name); u.boil = 0;
+        u.boil = 1; u.boilFrame = (int)(g_clock * 8); u.textf(x + 14, y + 10, st == 2 && n.lv != LV_START ? ORANGE : WHITE, 1, 0, "%s", n.name); u.boil = 0;
         if (st == 2 && n.lv != LV_START) u.textf(x + bw - 14, y + 10, C(.35f, 1, .45f), 1, 2, "CLEAR");   // goochie: in green
         // goochie: no "built-in: ..." kind line and no "fly in" tip; just what you've collected there (your best run)
         u.pf = &g_pfNpc; float ly = y + 10 + lh;
@@ -793,6 +793,6 @@ static void mapScreen(Ui& u, const Overworld& ow, int hover) {
     } else u.textf(x + bw * .5f, y + 10 + lh * .5f, fade(SAND, .7f), 1, 1, ". . .");
     u.pf = &g_pfEd; u.shadowOv = 1; u.textf(12, 12, fade(SAND, .85f), 1, 0, "WASD / ARROWS  walk      CLICK  go to a node      TAB  level editor      ESC  title"); u.shadowOv = -1; u.pf = &g_pf;
     int nc = 0, nt = 0; for (size_t k = 0; k < ow.w.nodes.size(); k++) if (ow.w.nodes[k].lv != LV_START) { nt++; if (k < ow.prog.cleared.size() && ow.prog.cleared[k]) nc++; }
-    u.textf(W - 12, 10, GOLD, 1, 2, "%d / %d", nc, nt);
+    u.textf(W - 12, 10, ORANGE, 1, 2, "%d / %d", nc, nt);
     if (ow.newlyOpened >= 0 && ow.openT < 3) { float aa = clampf((3 - ow.openT) * 2, 0, 1); u.textf(W * .5f, floorf(H * .16f), fade(C(1, .9f, .5f), aa), 1, 1, "A NEW PATH OPENS"); }
 }

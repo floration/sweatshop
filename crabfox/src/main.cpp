@@ -496,7 +496,7 @@ static void hud(float cxI, float cyI) {
     // score and multiplier
     u.text(8, 7, "SCORE", fade(SAND, .8f)); u.textf(8, 7 + lh, WHITE, 2, 0, "%lld", G.score);
     float my = 7 + lh + 2 * c + 8;
-    if (G.mult > 1) { u.textf(8, my, GOLD, 1, 0, "x%d CHAIN", G.mult); u.rect(8, my + c + 3, 60, 2, C(0, 0, 0, .5f)); u.rect(8, my + c + 3, 60 * clampf(G.multT / 2.5f, 0, 1), 2, GOLD); }
+    if (G.mult > 1) { u.textf(8, my, ORANGE, 1, 0, "x%d CHAIN", G.mult); u.rect(8, my + c + 3, 60, 2, C(0, 0, 0, .5f)); u.rect(8, my + c + 3, 60 * clampf(G.multT / 2.5f, 0, 1), 2, ORANGE); }
     if (G.noteT > 0 && G.note[0] && G.alive) {   // notices ("FORMATION CLEAR") sit under the chain, the same size as it
         float a = clampf(G.noteT * 2, 0, 1), ny = my + c + 10; u.textf(8, ny, C(G.noteCol.x, G.noteCol.y, G.noteCol.z, a), 1, 0, "%s", G.note);
         if (G.noteSub[0]) u.textf(8, ny + lh, fade(WHITE, a * .85f), 1, 0, "%s", G.noteSub); }
@@ -514,9 +514,9 @@ static void hud(float cxI, float cyI) {
     u.text(8, labY, "SHELL", fade(SAND, .8f));
     float ry2 = 7;   // the treasure and jelly counts take the top right corner, under a COLLECT label (goochie)
     if (!G.intro && G.phase != PH_LOAD) {
-        const Col YEL = C(1, .86f, .22f);   // goochie: the collect counts in yellow
+        const Col YEL = C(1, .86f, .22f);   // goochie: treasure stays yellow, the jelly count is orange
         u.text(floorf(W - 8 - Ui::width("COLLECT")), ry2, "COLLECT", fade(SAND, .8f)); ry2 += lh;
-        iconCount(u, W - 8, ry2, false, YEL, G.pickGot, G.pickTotal); ry2 += lh;   // goochie: jellies first, then treasure
+        iconCount(u, W - 8, ry2, false, ORANGE, G.pickGot, G.pickTotal); ry2 += lh;   // goochie: jellies first, then treasure
         if ((G.level == 0 || G.script) && G.chestTotal() > 0) iconCount(u, W - 8, ry2, true, YEL, G.coins, G.chestTotal());
     }
     // roll
@@ -622,11 +622,11 @@ static void titleScreen(int hover) {
     const char* TITLE = "CRABMOG64";   // goochie
     int tk = tmax(1, tmin(5, tmin((int)(W * .85f / tmax(1, Ui::width(TITLE))), (int)(H * .2f / c))));
     u.textf(W * .5f + 2, y + 2, C(.35f, .05f, .15f, .9f), tk, 1, "%s", TITLE); u.textf(W * .5f, y, CORAL, tk, 1, "%s", TITLE);
-    float sy = y + tk * c + 12; u.textf(W * .5f, sy, C(1, .86f, .22f), 1, 1, "I ain't give a flyin' crab");   // goochie: in yellow
+    float sy = y + tk * c + 12; u.textf(W * .5f, sy, ORANGE, 1, 1, "I ain't give a flyin' crab");   // goochie: in orange
     int ck = (2 * c <= H * .08f && Ui::width("CLICK TO CRAB", 2) < W * .6f) ? 2 : 1;
     if (fmodf(g_clock, 1.0f) < .65f) u.textf(W * .5f, floorf(sy + lh + H * .05f), WHITE, ck, 1, "CLICK TO CRAB");   // goochie
     // goochie: no controls tips on the title any more
-    if (G.best > 0) u.textf(W - 10, 10, GOLD, 1, 2, "BEST  %lld", G.best);   // top right: the dev links have the bottom right
+    if (G.best > 0) u.textf(W - 10, 10, ORANGE, 1, 2, "BEST  %lld", G.best);   // top right: the dev links have the bottom right
     drawTiles(u, hover);
 }
 static void overScreen() {
@@ -635,7 +635,7 @@ static void overScreen() {
     int tk = Ui::width("SHELL CRACKED", 4) > W - 20 ? 3 : 4;
     u.textf(W * .5f, y, fade(CORAL, a), tk, 1, "SHELL CRACKED"); y += tk * c + 14;
     u.textf(W * .5f, y, fade(WHITE, a), 2, 1, "%lld", G.score); y += 2 * c + 10;
-    if (g_newBest) u.textf(W * .5f, y, fade(GOLD, a), 1, 1, "NEW BEST!"); else u.textf(W * .5f, y, fade(GOLD, a * .8f), 1, 1, "best %lld", G.best); y += lh;
+    if (g_newBest) u.textf(W * .5f, y, fade(ORANGE, a), 1, 1, "NEW BEST!"); else u.textf(W * .5f, y, fade(ORANGE, a * .8f), 1, 1, "best %lld", G.best); y += lh;
     u.textf(W * .5f, y, fade(SAND, a * .85f), 1, 1, "%d down   %d grazes   %d m   wave %d", G.kills, G.grazes, (int)(G.scroll * .5f), G.wave); y += lh * 2;
     if (g_overT > 2.2f && fmodf(g_clock, 1.0f) < .65f) u.textf(W * .5f, y, fade(WHITE, a), 1, 1, "click to fly again     esc for the %s", g_origin == OR_MAP ? "map" : g_origin == OR_EDIT ? "editor" : "title");
 }
@@ -934,7 +934,7 @@ static void bestiaryScreen(float cx, float cy, bool click, float dt) {
     u.rect(ix - 8, iy - 8, iw + 16, ph, C(0, 0, 0, .45f)); u.rect(ix - 8, iy - 8, iw + 16, 3, pcol);
     u.textf(ix + 6, iy + 4, WHITE, 1, 0, "%s", I.name); float y = iy + 4 + nlh + 6;
     auto fact = [&](float x, const char* k, Col vc, const char* v) { u.text(x, y, k, fade(SAND, .75f)); u.text(x + Ui::width(k, 1, &g_pfNpc) + 10, y, v, vc); };
-    char sb[48]; snprintf(sb, sizeof sb, "%d", (int)I.hp); fact(ix + 6, "HEALTH", WHITE, sb); snprintf(sb, sizeof sb, "%d", I.score); fact(ix + iw * .5f, "POINTS", GOLD, sb); y += nlh;
+    char sb[48]; snprintf(sb, sizeof sb, "%d", (int)I.hp); fact(ix + 6, "HEALTH", WHITE, sb); snprintf(sb, sizeof sb, "%d", I.score); fact(ix + iw * .5f, "POINTS", ORANGE, sb); y += nlh;
     fact(ix + 6, "ATTACK", C(I.shot.x, I.shot.y, I.shot.z), bestAttack(I.base)); y += nlh;
     if (I.nr > 1) snprintf(sb, sizeof sb, "%d to %d at a time", I.n0, I.n0 + I.nr - 1); else snprintf(sb, sizeof sb, "alone"); fact(ix + 6, "GROUP", WHITE, sb);
     // goochie: the animation picker in a vertical list under the stats
@@ -942,7 +942,7 @@ static void bestiaryScreen(float cx, float cy, bool click, float dt) {
       for (int m = 0; m < 3; m++) { char lab[32]; snprintf(lab, sizeof lab, "%d  %s", m + 1, MN[m]); if (button(bx, by + m * (bh + gap), bw, bh, lab, b.mode == m, pcol)) { b.mode = m; bestReset(); A.play(S_UI, .25f); } } }
     u.pf = &g_pf;
     // the death's points popping up
-    if (b.mode == 2) { float ct = fmodf(b.t, 2.8f); if (ct > .3f && ct < 1.5f) { float sx, sy; if (project(BEST_HOME + V(0, 1.5f + (ct - .3f) * 1.5f, 0), sx, sy)) u.textf(sx, sy, fade(GOLD, clampf((1.5f - ct) * 2, 0, 1)), 1, 1, "+%d", I.score); } }
+    if (b.mode == 2) { float ct = fmodf(b.t, 2.8f); if (ct > .3f && ct < 1.5f) { float sx, sy; if (project(BEST_HOME + V(0, 1.5f + (ct - .3f) * 1.5f, 0), sx, sy)) u.textf(sx, sy, fade(ORANGE, clampf((1.5f - ct) * 2, 0, 1)), 1, 1, "+%d", I.score); } }
     u.textf(W - 24, 22, fade(SAND, .7f), 1, 2, "%d / %d", b.sel + 1, n);
     u.pf = &g_pfNpc; u.textf(W * .5f, H - 10 - (float)g_pfNpc.lh, fade(SAND, .8f), 1, 1, "A D  islands      W S  creatures      1 2 3  idle / attack / death      ESC  back"); u.pf = &g_pf;
     (void)dt;
@@ -1077,7 +1077,7 @@ static void runShots() {
                 G.uw = 0; G.dark = 0; G.picks.clear(); G.chests.clear(); G.bu.clear(); G.pa.clear(); G.bannerT = 0;
                 F.clear(); setupFrame(G.time); jungleLookSky(F, c); G.draw(F); hud(320, 180);
                 { Ui u = { &F.ui, (int)UI_W, (int)UI_H }; const float lh = (float)g_pf.lh;
-                  u.textf(UI_W * .5f, 150, GOLD, 2, 1, "%s", JUNGLE_LOOK_NAME[c]); u.textf(UI_W * .5f, 150 + lh * 2 + 4, WHITE, 1, 1, "%s", JUNGLE_LOOK_SUB[c]); }
+                  u.textf(UI_W * .5f, 150, ORANGE, 2, 1, "%s", JUNGLE_LOOK_NAME[c]); u.textf(UI_W * .5f, 150 + lh * 2 + 4, WHITE, 1, 1, "%s", JUNGLE_LOOK_SUB[c]); }
                 char nm[64]; snprintf(nm, sizeof nm, "0j%d_jungle_%s", c, JUNGLE_LOOK_SLUG[c]); shot(nm);
                 LOG("jungle concept %d (%s): %zu mesh verts, %zu glow verts", c, JUNGLE_LOOK_NAME[c], F.dyn.size(), F.glow.size()); }
             G.look = 0; G.god = false; }

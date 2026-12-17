@@ -131,7 +131,7 @@ struct Editor {
         case EV_PILLARS: for (int k = 0; k < SLOTS; k++) { int kind = pillarSlot(e.a, k); if (!kind) continue; float x = px_(Game::slotX(k)); u->rect(x - s * 1.2f, py_(9), s * 2.4f, py_(-6) - py_(9), kind == 2 ? C(.85f, .55f, .3f, .7f * a) : C(.45f, .48f, .6f, .75f * a));
                 if (kind == 2) for (int j = 0; j < 5; j++) u->line(x - s * .8f, py_(8 - j * 3), x + s * .7f, py_(6.5f - j * 3), 1.5f, C(.3f, .15f, .05f, a)); } break;
         case EV_TALK: { float x = pvX + 10, y = pvY + 10; u->rect(x, y, pvW * .62f, capE() * 2 + 14, C(0, 0, 0, .6f * a)); txt(x + 6, y + 5, CV(WHO_COL[clampi(e.a, 0, W_N - 1)], a), 0, "%s", WHO_NAME[clampi(e.a, 0, W_N - 1)]); txt(x + 6, y + 9 + capE(), C(1, 1, 1, a), 0, "%s", e.text); } break;
-        case EV_BANNER: txt(pvCx, pvY + pvH * .22f, C(1, .85f, .4f, a), 1, "%s", e.text); break;
+        case EV_BANNER: txt(pvCx, pvY + pvH * .22f, fade(ORANGE, a), 1, "%s", e.text); break;
         default: txt(pvCx, pvCy - capE(), C(1, 1, 1, a), 1, "THE END"); break;
         }
     }
@@ -140,11 +140,11 @@ struct Editor {
         // top bar: which level, its name, theme, length, save, play
         float y = 52;
         if (button(12, y, 30, 26, "<")) openNode(cycleNode(-1));
-        { const char* nm = node >= 0 ? w->nodes[node].name : "(no level)"; float bw = 230; u->rect(46, y, bw, 26, C(.3f, .3f, .45f)); u->rect(47, y + 1, bw - 2, 24, C(.06f, .06f, .12f, .95f)); txt(46 + bw / 2, y + floorf((26 - cE) / 2), GOLD, 1, "%s", nm); }
+        { const char* nm = node >= 0 ? w->nodes[node].name : "(no level)"; float bw = 230; u->rect(46, y, bw, 26, C(.3f, .3f, .45f)); u->rect(47, y + 1, bw - 2, 24, C(.06f, .06f, .12f, .95f)); txt(46 + bw / 2, y + floorf((26 - cE) / 2), ORANGE, 1, "%s", nm); }
         if (button(280, y, 30, 26, ">")) openNode(cycleNode(1));
         if (!editable()) {
             float bx = W * .5f - 260, by = H * .3f; panel(bx, by, 520, 150);
-            if (node >= 0) { const WNode& n = w->nodes[node]; txt(bx + 260, by + 18, GOLD, 1, "%s", n.name); txt(bx + 260, by + 18 + cE * 2, WHITE, 1, "%s", n.lv == LV_START ? "this is where you start: there's no level here" : "a built-in level: the game lays this one out itself");
+            if (node >= 0) { const WNode& n = w->nodes[node]; txt(bx + 260, by + 18, ORANGE, 1, "%s", n.name); txt(bx + 260, by + 18 + cE * 2, WHITE, 1, "%s", n.lv == LV_START ? "this is where you start: there's no level here" : "a built-in level: the game lays this one out itself");
                 if (n.lv >= 0 && button(bx + 100, by + 100, 320, 30, "MAKE IT A TIMELINE LEVEL")) { WNode& m = w->nodes[node]; int th = m.lv; m.lv = LV_FILE; char f[32]; snprintf(f, sizeof f, "%s", m.name); for (char* p = f; *p; p++) *p = (*p >= 'A' && *p <= 'Z') ? (char)(*p - 'A' + 'a') : (*p >= 'a' && *p <= 'z') || (*p >= '0' && *p <= '9') ? *p : '_'; snprintf(m.file, sizeof m.file, "%s", f); mmark();
                     int k = node; node = -1; openNode(k); lv.theme = th; mark(); say("now a timeline level: levels\\%s.lvl", f); } }
             else txt(bx + 260, by + 40, WHITE, 1, "no levels yet: add a node on the WORLD MAP tab");
@@ -291,7 +291,7 @@ struct Editor {
         drawWorld(F, *w, mc, t, md);
         // names over every node, island labels as handles
         for (size_t k = 0; k < w->nodes.size(); k++) { const WNode& n = w->nodes[k]; float sx, sy; if (!project(mc.W(V(n.x, surfH(*w, n.x, n.z, t) + 3.5f, n.z)), sx, sy)) continue; if (sx < -50 || sx > W + 50) continue;
-            Col c = (int)k == mSel ? WHITE : n.lv == LV_START ? AQUA : n.lv >= 0 ? C(.5f, 1, .65f) : (n.file[0] && lvExists(n.file)) ? GOLD : C(.85f, .75f, .95f); txt(sx, sy - cE, c, 1, "%s%s", n.name, (int)k == w->start ? "  (START)" : ""); }
+            Col c = (int)k == mSel ? WHITE : n.lv == LV_START ? AQUA : n.lv >= 0 ? C(.5f, 1, .65f) : (n.file[0] && lvExists(n.file)) ? ORANGE : C(.85f, .75f, .95f); txt(sx, sy - cE, c, 1, "%s%s", n.name, (int)k == w->start ? "  (START)" : ""); }
         for (size_t k = 0; k < w->isl.size(); k++) { const WIsland& I = w->isl[k]; float sx, sy; if (!project(mc.W(V(I.x, islProfile(I, 0, 0) + 4, I.z)), sx, sy)) continue; float hw = Ui::width(BIOME_NAME[I.biome], 1, &g_pfEd) * .5f + 8;
             u->rect(sx - hw, sy - 12, hw * 2, 24, (int)k == mIsl ? C(.3f, .9f, .7f, .85f) : C(0, 0, 0, .5f)); txt(sx, sy - cE * .5f, (int)k == mIsl ? WHITE : BIOME_COL[I.biome], 1, "%s", BIOME_NAME[I.biome]); }
         // the toolbar
@@ -310,7 +310,7 @@ struct Editor {
         float rx = W - 300, ry = 92, fw = 272, fx = rx + 10; float yy = ry + 10;
         if (mSel >= 0 && mSel < (int)w->nodes.size()) {
             WNode& n = w->nodes[mSel]; panel(rx, ry - 6, 292, 330); int r;
-            txt(fx, yy, GOLD, 0, "NODE"); yy += cE + 12;
+            txt(fx, yy, ORANGE, 0, "NODE"); yy += cE + 12;
             field(fx, yy, fw, "NAME", n.name, 3); yy += 28;
             static const char* LVK[4] = { "START", "TIMELINE LEVEL", "CORAL DEEP", "PILLAR STRAITS" };
             if ((r = stepper(fx, yy, fw, "LEVEL", LVK[n.lv + 2]))) { mmark(); n.lv = (n.lv + 2 + r + 4) % 4 - 2; if (n.lv == LV_START) w->start = mSel; if (n.lv == LV_FILE && !n.file[0]) snprintf(n.file, sizeof n.file, "level_%d", mSel); } yy += 28;

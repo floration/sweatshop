@@ -440,7 +440,7 @@ struct Game {
         vd = 0; uw = 1; dark = level == 1 ? 1.0f : 0.0f; startLevel(); phase = PH_IN; phT = 0;
         props.clear(); for (float z = -420; z < 0; z += 16) spawnProp(z); archAcc = 500;
         shafts.clear(); for (float z = -400; z < 0; z += 22) spawnShaft(z);
-        say(script ? script->name : LEVEL_NAME[level], level == 0 ? V(.45f, .9f, 1) : V(1, .7f, .4f), oceanQuote()); bannerT = 3.2f; snd(S_START, .4f);
+        say(script ? script->name : LEVEL_NAME[level], level == 0 ? V(.45f, .9f, 1) : V(1, .55f, .15f), oceanQuote()); bannerT = 3.2f; snd(S_START, .4f);
         if (script) {} else if (level == 1) commNow(L_PILLARS, NL(L_PILLARS), true); else commNow(L_DEEP2, NL(L_DEEP2), true);
         chatterCd = 6; boxEnd = 0; goAt = -1;
         invuln = 1.5f;
@@ -878,7 +878,7 @@ struct Game {
         case EV_CHEST: spawnChest(-420, e.x); break;
         case EV_PILLARS: { Row r; memset(&r, 0, sizeof r); for (int k = 0; k < SLOTS; k++) r.kind[k] = (u8)tmin(2, pillarSlot(e.a, k)); spawnRow(r); } break;
         case EV_TALK: { Line l = { clampi(e.a, 0, W_N - 1), e.text }; comm(l); } break;
-        case EV_BANNER: say(e.text, V(1, .85f, .4f), ""); bannerT = 3; break;
+        case EV_BANNER: say(e.text, V(1, .55f, .15f), ""); bannerT = 3; break;
         case EV_END: endLevel(); break;
         }
     }
