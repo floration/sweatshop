@@ -162,7 +162,7 @@ static void gibFx(V3 p, V3 v) {
   sndGib(p);
 }
 static void railFx(V3 a, V3 b, const float* c) {
-  Trail t = {a, b, 0.9f, 0.9f, 2.5f, {c[0], c[1], c[2]}, true};
+  Trail t = {a, b, 0.9f, 0.9f, 2.5f, {c[0], c[1], c[2]}, false};  // see-through glow (additive), no outlines
   gTrails.push_back(t);
   V3 d = b - a;
   float L = len(d);
@@ -1471,10 +1471,10 @@ static void laserBeam(std::vector<Vtx>& v, V3 a, V3 b, const float* tc) {
     pts.push_back(a + d * t + r * (frand2() * amp) + u * (frand2() * amp));
   }
   // solid (opaque), not additive: the bolt in the shooter's team colour with a white core drawn over it
-  // a white outline: a wider white strip behind the coloured one
-  float glow[4] = {tc[0], tc[1], tc[2], 1.0f}, core[4] = {1, 1, 1, 1};
-  ribbonSolid(pts.data(), (int)pts.size(), 3.0f, core);
-  ribbonSolid(pts.data(), (int)pts.size(), 2.2f, glow, 0.3f);
-  ribbonSolid(pts.data(), (int)pts.size(), 0.7f, core, 0.6f);
+  // see-through: additive glow ribbons in the effects pass (no depth written, so no outlines), a wide team-coloured
+  // glow and a thin white-hot core
+  float glow[4] = {tc[0], tc[1], tc[2], 1.3f}, core[4] = {1, 1, 1, 1.0f};
+  ribbon(v, pts.data(), (int)pts.size(), 4.0f, 4.0f, glow, glow, true);
+  ribbon(v, pts.data(), (int)pts.size(), 1.0f, 1.0f, core, core, true);
   sprite(v, b, 14 + frand() * 6, tc[0], tc[1], tc[2], 0.8f);
 }
