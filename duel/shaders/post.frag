@@ -77,7 +77,11 @@ vec3 halftone(vec3 c, vec2 fc, float size) {
 }
 
 void main() {
-  vec3 c = texture(scene, vUV).rgb;
+  vec4 sc = texture(scene, vUV);
+  vec3 c = sc.rgb;
+  // scene alpha 0 = a player model (skin.frag): graded like everything else, but never dithered, posterized,
+  // quantized or halftoned (goochie). Nearest sampling, so the mask is exact per pixel.
+  bool model = sc.a < 0.5;
   c *= pc.p0.x;                                   // exposure
   c *= pc.p1.rgb;                                 // temperature / tint
   c = c * pc.p2.y + pc.p1.w * (1.0 - c);          // gain (highlights) and lift (shadows)
@@ -107,6 +111,7 @@ void main() {
     float fade = 1.0 - smoothstep(pc.p7.w * 0.6, pc.p7.w, zc);
     c = mix(c, vec3(0.0), max(eSil, eCrease) * fade * pc.p7.x);
   }
+  if (model) { o = vec4(c, 1.0); return; }
   // halftone, mixed in by its amount
   if (pc.p6.x > 0.001) c = mix(c, halftone(c, fc, max(pc.p6.y, 2.0)), pc.p6.x);
   // ordered dither offset (in steps of whichever quantizer runs), in blocks of the dither pixel size

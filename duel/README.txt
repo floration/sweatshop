@@ -142,6 +142,9 @@ CONTROLS
                         NOISE (re-rolled 30 times a second). (Error diffusion like Floyd-Steinberg needs each
                         pixel to wait on its neighbours, so it isn't one of them.)
                       DITHER PIXEL - the dither's block size in screen pixels.
+                      Player models (and their gibs) are never dithered, posterized, quantized or halftoned:
+                      skin.frag writes scene alpha 0 and post.frag skips STYLIZE there (they're still graded
+                      and outlined).
                       HALFTONE - print-style dot screens, one per channel at 15/75/45 degrees, dot area =
                         the channel's value, mixed in by the amount. HALFTONE DOT - the dot cell in pixels.
                     WORLD OUTLINES (off by default), black ink lines read from the world's depth buffer
