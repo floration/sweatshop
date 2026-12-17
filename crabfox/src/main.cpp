@@ -62,7 +62,7 @@ static void setFullscreen(bool on) {
 static void clip(bool on) { if (on && g_focus) { RECT r; GetClientRect(g_wnd, &r); MapWindowPoints(g_wnd, 0, (POINT*)&r, 2); ClipCursor(&r); } else ClipCursor(0); }
 
 // ------------------------------------------------------------------ the rest of the program
-enum State { ST_TITLE, ST_PLAY, ST_PAUSE, ST_OVER, ST_MAP, ST_EDIT, ST_BEST };
+enum State { ST_TITLE, ST_PLAY, ST_PAUSE, ST_OVER, ST_MAP, ST_EDIT, ST_BEST, ST_LSEL };
 // where a run came from, so it goes back there: the title's test tiles, a node on the world map, or the editor's test fly
 enum Origin { OR_TITLE, OR_MAP, OR_EDIT }; static Origin g_origin = OR_TITLE;
 static Renderer R; static Game G; static Audio A; static FrameDesc F; static State g_state = ST_TITLE; static float g_clock, g_overT; static bool g_newBest;
@@ -632,7 +632,7 @@ static void hud(float cxI, float cyI) {
 }
 // the title's test tiles (goochie): square buttons that drop you straight into a level, or into the transition at the moment
 // Big Puffdar pops. Also keys 1 2 3.
-static const int TILES = 5; static const char* TILE_NAME[TILES] = { "CORAL DEEP", "PILLARS", "TRANSITION", "LEVEL EDITOR", "BESTIARY" };
+static const int TILES = 6; static const char* TILE_NAME[TILES] = { "CORAL DEEP", "PILLARS", "TRANSITION", "LEVEL EDITOR", "BESTIARY", "LEVEL SELECT" };
 // goochie: the dev links are small text only, no icons. A right-aligned column of comms-font lines in the bottom right.
 // tileRect gives each line's hit box: x, y its top left, w its width, h its height
 static void tileRect(int i, float& x, float& y, float& w, float& h) {
@@ -856,6 +856,66 @@ struct BestPart { vec3 p, v, col; float life, max, size; bool chunk; };
 static struct Bestiary { int page = 0, sel = 0, mode = 0; float t = 0; std::vector<BestShot> shots; std::vector<BestPart> parts; bool fired = false, burst = false; float lastCt = 0; } g_best;
 static void bestReset() { g_best.t = 0; g_best.shots.clear(); g_best.parts.clear(); g_best.fired = g_best.burst = false; g_best.lastCt = 0; }
 static void toBestiary() { g_state = ST_BEST; bestReset(); }
+// ---- goochie: quick level select (a title submenu): every level on the map in one screen, a column per island.
+// Click or enter plays it (a normal map run: it counts as cleared, and you land back on the map after)
+static int g_lsCol = 0, g_lsRow = 0;
+struct LsCol { int biome; std::vector<int> nodes; };
+static std::vector<LsCol> lsColumns() {
+    std::vector<LsCol> cols;
+    for (int b = B_SEA; b < B_N; b++) { LsCol c; c.biome = b;
+        for (size_t k = 0; k < g_ow.w.nodes.size(); k++) { const WNode& n = g_ow.w.nodes[k]; if (n.lv == LV_START) continue;
+            int isl = islandAt(g_ow.w, n.x, n.z), nb = isl >= 0 ? g_ow.w.isl[isl].biome : B_SEA; if (nb == b) c.nodes.push_back((int)k); }
+        if (!c.nodes.empty()) cols.push_back(c); }
+    return cols;
+}
+// layout: columns as wide as their longest name, wrapping onto a second band if they don't fit across
+// each column as wide as its own names; columns packed left to right into bands that fit the width, each band as tall as its
+// longest column. The island names are in the comms font too so the whole map fits on one screen
+static const float LS_TOP = 92, LS_GAP = 18;
+static float lsColW(const LsCol& c) { float cw = (float)Ui::width(BIOME_NAME[c.biome], 1, &g_pfNpc) + 12; for (int k : c.nodes) cw = tmax(cw, (float)Ui::width(g_ow.w.nodes[k].name, 1, &g_pfNpc) + 20); return floorf(cw); }
+static void lsRect(const std::vector<LsCol>& cols, int ci, int ri, float& x, float& y, float& w, float& h, float* hx = nullptr, float* hy = nullptr) {
+    float W = UI_W; const float rh = (float)g_pfNpc.lh + 2, hh = (float)g_pfNpc.lh + 8;
+    int bandOf[16] = {}, nb = 0; float bandW[16] = {}, bandH[16] = {};
+    for (int i = 0; i < (int)cols.size() && i < 16; i++) { float cw = lsColW(cols[i]);
+        if (bandW[nb] > 0 && bandW[nb] + LS_GAP + cw > W - 40) nb++;
+        bandW[nb] += (bandW[nb] > 0 ? LS_GAP : 0) + cw; bandH[nb] = tmax(bandH[nb], hh + cols[i].nodes.size() * rh + 16); bandOf[i] = nb; }
+    int b = bandOf[ci]; float bx = floorf((W - bandW[b]) * .5f), by = LS_TOP; for (int k = 0; k < b; k++) by += bandH[k];
+    for (int i = 0; i < ci; i++) if (bandOf[i] == b) bx += lsColW(cols[i]) + LS_GAP;
+    x = bx; w = lsColW(cols[ci]); h = rh; if (hx) *hx = x; if (hy) *hy = by; y = by + hh + ri * rh;
+}
+static void toLevelSelect() { g_state = ST_LSEL; }
+static void levelSelectScreen(float cx, float cy, bool click) {
+    Ui u = { &F.ui, (int)UI_W, (int)UI_H }; float W = UI_W, H = UI_H; const float lh = (float)g_pf.lh;
+    std::vector<LsCol> cols = lsColumns(); if (cols.empty()) { toTitle(); return; }
+    u.rect(0, 0, W, H, C(0, 0, 0, .55f));
+    u.textf(W * .5f, floorf((LS_TOP - lh) * .5f), ORANGE, 1, 1, "LEVEL SELECT");
+    // keys: up/down in a column, left/right across
+    g_lsCol = clampi(g_lsCol, 0, (int)cols.size() - 1);
+    if (g_hit[VK_LEFT] || g_hit['A']) g_lsCol = (g_lsCol + (int)cols.size() - 1) % (int)cols.size();
+    if (g_hit[VK_RIGHT] || g_hit['D']) g_lsCol = (g_lsCol + 1) % (int)cols.size();
+    int n = (int)cols[g_lsCol].nodes.size(); g_lsRow = clampi(g_lsRow, 0, n - 1);
+    if (g_hit[VK_UP] || g_hit['W']) g_lsRow = (g_lsRow + n - 1) % n;
+    if (g_hit[VK_DOWN] || g_hit['S']) g_lsRow = (g_lsRow + 1) % n;
+    int hovC = -1, hovR = -1;
+    for (int ci = 0; ci < (int)cols.size(); ci++) for (int ri = 0; ri < (int)cols[ci].nodes.size(); ri++) { float x, y, w, h; lsRect(cols, ci, ri, x, y, w, h);
+        if (cx >= x && cx < x + w && cy >= y && cy < y + h) { hovC = ci; hovR = ri; } }
+    static float lastCx = -1, lastCy = -1; if ((cx != lastCx || cy != lastCy) && hovC >= 0) { g_lsCol = hovC; g_lsRow = hovR; } lastCx = cx; lastCy = cy;
+    const Col SELY = C(1, .86f, .22f), SELT = C(.08f, .06f, .02f);
+    for (int ci = 0; ci < (int)cols.size(); ci++) {
+        float x, y, w, h, hx, hy; lsRect(cols, ci, 0, x, y, w, h, &hx, &hy);
+        u.pf = &g_pfNpc;
+        u.textf(hx + 4, hy, WORLD_NAME_COL, 1, 0, "%s", BIOME_NAME[cols[ci].biome]);   // world names are orange (goochie)
+        u.rect(hx + 4, hy + g_pfNpc.lh + 1, w - 8, 2, fade(WORLD_NAME_COL, .5f));
+        for (int ri = 0; ri < (int)cols[ci].nodes.size(); ri++) { lsRect(cols, ci, ri, x, y, w, h); const WNode& nd = g_ow.w.nodes[cols[ci].nodes[ri]];
+            int k = cols[ci].nodes[ri]; bool sel = ci == g_lsCol && ri == g_lsRow, clr = k < (int)g_ow.prog.cleared.size() && g_ow.prog.cleared[k];
+            if (sel) { u.rect(x, y, w, h, SELY); u.shadowOv = 0; }
+            Col tc = sel ? SELT : nd.boss ? CORAL : clr ? C(.35f, 1, .45f) : WHITE;
+            u.textf(x + 8, y + 3, tc, 1, 0, "%s", nd.name); u.shadowOv = -1; }
+        u.pf = &g_pf; }
+    u.pf = &g_pfNpc; u.textf(W * .5f, H - 14 - g_pfNpc.lh, fade(SAND, .8f), 1, 1, "ENTER PLAYS    ESC BACK"); u.pf = &g_pf;
+    bool go = g_hit[VK_RETURN] || g_hit[VK_SPACE] || (click && hovC >= 0);
+    if (go) { int k = cols[g_lsCol].nodes[g_lsRow]; A.play(S_UI, .3f); playNode(k); }
+}
 static const vec3 BEST_HOME = { -.2f, .5f, -10 };
 // the 3D side: the creature on a glowing pedestal in the starry void, doing its thing
 static void bestiary3D(int type, float dt) {
@@ -999,6 +1059,9 @@ static void runShots() {
     LOG("hud font ok: %d", g_pf.ok ? 1 : 0); Game::autoGo = true;   // the self-test clicks through the results cards itself
     musicPreview();
     toTitle(); for (int i = 0; i < 120; i++) { G.update(1 / 60.0f, demoInput(i / 60.0f)); } F.clear(); setupFrame(G.time); G.draw(F); titleScreen(1); shot("00_title");
+    {   // goochie: the quick level select, with the jungle's temple picked
+        toLevelSelect(); g_lsCol = 1; g_lsRow = 3; F.clear(); setupFrame(G.time); G.draw(F); levelSelectScreen(-1, -1, false); shot("00b_level_select");
+        std::vector<LsCol> cols = lsColumns(); LOG("level select: %zu columns", cols.size()); toTitle(); }
     {   // the world map and the editor, on the map as it ships (nothing read from or written to the player's files)
         g_ow.w = defaultWorld(); g_ow.prog.cleared.assign(g_ow.w.nodes.size(), 0); g_ow.prog.cleared[1] = g_ow.prog.cleared[2] = 1; g_ow.at = 2; g_ow.place();
         auto mapShot = [&](const char* name, int hov, int frames = 90) { toMap(); for (int k = 0; k < frames; k++) g_ow.update(1 / 60.0f); F.clear(); setupFrame(G.time); F.cam = V(0, 0, 0); g_ow.draw(F, hov); Ui u = { &F.ui, (int)UI_W, (int)UI_H }; mapScreen(u, g_ow, hov); shot(name); };
@@ -1291,13 +1354,19 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
         switch (g_state) {
         case ST_TITLE:
             { int hov = tileAt(cxI, cyI); A.musicK = .55f; G.update(dt, demoInput(g_clock)); G.draw(F); titleScreen(hov);
-            int pick = g_hit['1'] ? 0 : g_hit['2'] ? 1 : g_hit['3'] ? 2 : g_hit['4'] || g_hit[VK_TAB] ? 3 : g_hit['5'] || g_hit['B'] ? 4 : (g_mbHit[0] && hov >= 0) ? hov : -1;
-            if (pick == 3) { toEditor(OR_TITLE); A.play(S_UI, .3f); }
+            int pick = g_hit['1'] ? 0 : g_hit['2'] ? 1 : g_hit['3'] ? 2 : g_hit['4'] || g_hit[VK_TAB] ? 3 : g_hit['5'] || g_hit['B'] ? 4 : g_hit['6'] || g_hit['L'] ? 5 : (g_mbHit[0] && hov >= 0) ? hov : -1;
+            if (pick == 5) { toLevelSelect(); A.play(S_UI, .3f); }
+            else if (pick == 3) { toEditor(OR_TITLE); A.play(S_UI, .3f); }
             else if (pick == 4) { toBestiary(); A.play(S_UI, .3f); }
             else if (pick >= 0) { startGame(); G.testJump(pick); A.play(S_UI, .3f); }
             else if (g_mbHit[0] || g_hit[VK_RETURN] || g_hit[VK_SPACE]) { toMap(); A.play(S_UI, .3f); } }
             if (g_hit[VK_ESCAPE] && g_state == ST_TITLE) g_quit = true;
             break;
+        case ST_LSEL: {
+            A.musicK = .55f; G.update(dt, demoInput(g_clock)); G.draw(F);
+            if (g_hit[VK_ESCAPE]) { toTitle(); A.play(S_UI, .3f); g_hit[VK_ESCAPE] = false; break; }
+            levelSelectScreen(cxI, cyI, g_mbHit[0]);
+        } break;
         case ST_BEST: {
             A.musicK = .45f; F.cam = V(0, 0, 0);
             bestiaryScreen(cxI, cyI, g_mbHit[0], dt);

@@ -198,6 +198,9 @@ DEV LINKS, small text in the title's bottom right (click one, or press 1 2 3 4 5
 in that level with the intro skipped; TRANSITION starts you at the moment Big Puffdar pops, so you
 see the fade out, the loading box and the results card, then land in the Pillar Straits. LEVEL EDITOR
 opens the editor.
+LEVEL SELECT (dev link 6, or L): every level on the map on one screen, a column per island (green: cleared,
+coral: boss). Arrows / WASD or the mouse pick, enter or click plays it as a normal map run (it counts as
+cleared and you land on the map after), esc goes back to the title.
 BESTIARY (dev link 5, or B): a page for every island plus the bosses (A / D or the arrows), its creatures in
 a list (W / S, wheel or click), and the picked one on a pedestal in 3D with its facts (health, points,
 attack, group size). 1 IDLE turns it round, 2 ATTACK winds up and fires its real
