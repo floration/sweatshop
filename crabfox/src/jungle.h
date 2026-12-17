@@ -15,14 +15,14 @@ static const char* JUNGLE_LOOK_SUB[7] = { "",
 
 // the fog and sky for a look
 static void jungleLookSky(FrameDesc& F, int look) {
-    F.uw = 0; F.dark = 0; F.vd = 0; F.cloudy = 0;
+    F.uw = 0; F.dark = 0; F.vd = 0; F.cloudy = 0; F.cloudTint = 0;
     switch (look) {
     case 1: F.fogCol = V(1.0f, .66f, .48f); F.skyTop = V(.22f, .30f, .62f); F.fogD = 340; F.amb = .46f; break;
     case 2: F.fogCol = V(.42f, .62f, .40f); F.skyTop = V(.50f, .74f, .55f); F.fogD = 170; F.amb = .44f; F.cloudy = .35f; break;
     case 3: F.fogCol = V(.86f, .90f, .88f); F.skyTop = V(.55f, .72f, .95f); F.fogD = 300; F.amb = .48f; F.cloudy = .75f; break;
     case 4: F.fogCol = V(1.0f, .72f, .42f); F.skyTop = V(.32f, .30f, .58f); F.fogD = 270; F.amb = .42f; break;
     case 5: F.fogCol = V(.46f, .15f, .09f); F.skyTop = V(.12f, .04f, .07f); F.fogD = 210; F.amb = .30f; break;
-    case 6: F.fogCol = V(.08f, .20f, .28f); F.skyTop = V(.02f, .03f, .10f); F.fogD = 160; F.amb = .24f; F.vd = .72f; break;
+    case 6: F.fogCol = V(.08f, .20f, .28f); F.skyTop = V(.02f, .03f, .10f); F.fogD = 160; F.amb = .24f; F.vd = .72f; F.cloudTint = 1; break;
     default: break;
     }
 }
@@ -217,7 +217,8 @@ static void drawJungleLook(FrameDesc& F, int look, float scroll, float time, vec
         break; }
     case 6: {   // FIREFLY SWAMP: black water, lily pads and lotus, mangroves on arched roots, glowing mushrooms, fireflies, the moon
         auto wf = [&](float x, float m) { return SY + .05f * sinf(x * .4f + m * .3f + time * .8f); };
-        auto wc = [&](float x, float m, float y) { (void)y; return mix(V(.03f, .08f, .08f), V(.06f, .14f, .12f), cnNoise(x * .06f, m * .06f)); };
+        auto wc = [&](float x, float m, float y) { (void)y; float n = cnNoise(x * .06f, m * .06f), n2 = .5f + .5f * sinf(x * .11f + m * .045f + n * 5);   // goochie: purple and blue water, in swirling bands
+            return mix(mix(V(.16f, .06f, .30f), V(.30f, .12f, .48f), n), mix(V(.06f, .14f, .48f), V(.12f, .30f, .72f), n), smooth(.3f, .7f, n2)); };
         float XS[17]; for (int i = 0; i < 17; i++) { float s = i / 8.0f - 1; XS[i] = (s < 0 ? -1 : 1) * s * s * 170; } jGround(o, L, XS, 17, wf, wc);
         jEach(L, 4, [&](int k, float z) { for (int j = 0; j < 4; j++) { float x = (jr(k, j, 1) - .5f) * 70; if (fabsf(x) < 4 && jr(k, j, 2) < .7f) continue; if (jr(k, j, 3) < .45f) continue;
             ellip(o, xfAt(V(x, SY + .05f, z)), V(0, 0, 0), V(1.3f, .06f, 1.1f), 9, 2, V(.16f, .42f, .16f), V(.1f, .3f, .1f));
@@ -225,7 +226,7 @@ static void drawJungleLook(FrameDesc& F, int look, float scroll, float time, vec
         jEach(L, 15, [&](int k, float z) { for (int sd = -1; sd <= 1; sd += 2) { float x = sd * (19 + jr(k, sd, 5) * 26); vec3 b = V(x, SY, z + jr(k, sd, 6) * 6); vec3 bark = V(.22f, .18f, .15f);   // a mangrove
             limb(o, JI, b + V(0, 3, 0), b + V(sd * -1.0f, 15, 0), .6f, .6f, bark);
             for (int r = 0; r < 7; r++) { float a = r * .9f + k; vec3 d = V(cosf(a), 0, sinf(a)), mid = b + d * 2.6f + V(0, 4.2f, 0); limb(o, JI, b + d * 4.8f - V(0, .5f, 0), mid, .14f, .14f, bark); limb(o, JI, mid, b + V(0, 3.2f, 0), .16f, .16f, bark); }
-            for (int c = 0; c < 4; c++) { float a = c * 1.6f + k; ellip(o, xfAt(b + V(sd * -1.0f + cosf(a) * 3.5f, 15.5f + (c & 1), sinf(a) * 3)), V(0, 0, 0), V(4.5f, 2.2f, 4), 8, 4, V(.10f, .24f, .14f), V(.05f, .14f, .09f)); }
+            for (int c = 0; c < 4; c++) { float a = c * 1.6f + k; ellip(o, xfAt(b + V(sd * -1.0f + cosf(a) * 3.5f, 15.5f + (c & 1), sinf(a) * 3)), V(0, 0, 0), V(4.5f, 2.2f, 4), 8, 4, c & 1 ? V(.14f, .62f, .58f) : V(.20f, .74f, .66f), V(.06f, .32f, .32f)); }   // goochie: teal treetops
             for (int v = 0; v < 3; v++) jVine(o, b + V(sd * -1.0f + (v - 1) * 2.5f, 14, (v - 1) * 1.5f), 6 + v * 2, time, (u32)(k + v), V(.30f, .36f, .28f)); } });
         jEach(L, 9, [&](int k, float z) { for (int sd = -1; sd <= 1; sd += 2) { if (jr(k, sd, 7) < .3f) continue; float x = sd * (12 + jr(k, sd, 8) * 16), h = 1.5f + jr(k, sd, 9) * 5, r = 1.2f + jr(k, sd, 10) * 2;   // glowing mushrooms
             vec3 b = V(x, SY, z), cc = jr(k, sd, 11) < .5f ? V(.3f, 1, .9f) : V(1, .4f, .95f);

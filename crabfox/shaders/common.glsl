@@ -72,6 +72,7 @@ vec3 sunsetSky(vec3 d) {
         float n = vnoise(q * vec2(1.0, 7.0), 7) * 0.65 + vnoise(q * vec2(2.7, 15.0), 8) * 0.35;
         float m = smoothstep(0.55, 0.78, n) * smoothstep(0.0, 0.08, h) * (1.0 - smoothstep(0.35, 0.7, h));
         vec3 cl = mix(vec3(0.55, 0.22, 0.42), vec3(1.0, 0.55, 0.45), pow(max(a, 0.0), 6.0));
+        cl = mix(cl, mix(vec3(0.72, 0.62, 0.95), vec3(0.88, 0.80, 1.0), pow(max(a, 0.0), 6.0)), v.skyTop.w);   // goochie: light purple clouds (skyTop.w, the hidden grotto)
         c = mix(c, cl, m * 0.75);
     }
     return c;
