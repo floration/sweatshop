@@ -836,7 +836,7 @@ static void mapScreen(Ui& u, const Overworld& ow, int hover) {
     const WNode& n = ow.w.nodes[ow.at]; int st = nodeState(ow.w, ow.prog, ow.at);
     const float nlh = (float)g_pfNpc.lh;
     const float PXp = 26, PYp = 20;   // goochie: roomier padding inside the box
-    float bw = floorf(tmin(W * .6f, tmax(480.0f, (float)Ui::width(n.name) + 240))), bh = floorf(lh + nlh * (n.lv == LV_START ? 1 : 2) + 2 * PYp + 6), x = floorf((W - bw) * .5f), y = floorf(H - bh - 20);
+    float bw = floorf(tmin(W * .6f, tmax(480.0f, (float)Ui::width(n.name) + 240))), bh = floorf(lh + (n.lv == LV_START ? nlh : lh * 2) + 2 * PYp + 6), x = floorf((W - bw) * .5f), y = floorf(H - bh - 20);
     // goochie: hidden while you walk. Stop on a node and it pops up from below the screen, overshoots, and lands with a
     // cartoon squash-and-stretch wobble; start walking and it drops straight back down, fast
     static bool up = false; static float tt = 0, lastClk = 0; float dt = clampf(ow.t - lastClk, 0, .1f); lastClk = ow.t;
@@ -856,7 +856,7 @@ static void mapScreen(Ui& u, const Overworld& ow, int hover) {
         u.boil = 1; u.boilFrame = (int)(g_clock * 8); u.textf(x + PXp, y + PYp, st == 2 && n.lv != LV_START ? ORANGE : WHITE, 1, 0, "%s", n.name); u.boil = 0;
         if (n.boss && n.lv != LV_START) u.textf(x + bw - PXp, y + PYp, CORAL, 1, 2, "BOSS");
         // goochie: no "built-in: ..." kind line and no "fly in" tip; just what you've collected there (your best run)
-        u.pf = &g_pfNpc; float ly = y + PYp + lh + 6;
+        u.pf = n.lv == LV_START ? &g_pfNpc : &g_pf; float ly = y + PYp + lh + 6;   // goochie: the stats in the display font, like the name
         // goochie: jellies and treasure as a little list, both always shown: 0 / total before you've been, N/A when the level has none
         if (n.lv != LV_START) {
             static int cK = -1; static float cT = -10; static int cJ = -1, cC = 0;
@@ -864,10 +864,10 @@ static void mapScreen(Ui& u, const Overworld& ow, int hover) {
             const NodeStat* ns = ow.at < (int)ow.prog.stat.size() && ow.prog.stat[ow.at].jel >= 0 ? &ow.prog.stat[ow.at] : nullptr;
             int jGot = ns ? ns->jel : 0, jTot = cJ >= 0 ? cJ : ns ? ns->jelT : -1, cGot = ns ? ns->chest : 0, cTot = cC;
             // goochie: the HUD's jelly and chest icons instead of the words
-            const float is = tmax(1.0f, floorf(nlh * .95f / 17)), cap = (float)g_pfNpc.cap, vx = x + PXp + 18 * is + 12;
+            const float is = tmax(1.0f, floorf(c * 1.15f / 17)), cap = c, vx = x + PXp + 18 * is + 12;
             palIcon(u, x + PXp, floorf(ly + (cap - 17 * is) * .5f), is, JELLY_PIX, 17, true);
             if (jTot == 0) u.textf(vx, ly, AQUA, 1, 0, "N/A"); else if (jTot < 0) u.textf(vx, ly, AQUA, 1, 0, "%d / ?", jGot); else u.textf(vx, ly, AQUA, 1, 0, "%d / %d", jGot, jTot);
-            ly += nlh;
+            ly += lh;
             palIcon(u, x + PXp, floorf(ly + (cap - 13 * is) * .5f), is, CHEST_PIX, 13, false);
             if (cTot == 0) u.textf(vx, ly, GOLD, 1, 0, "N/A"); else u.textf(vx, ly, GOLD, 1, 0, "%d / %d", cGot, cTot);
         } else u.textf(x + PXp, ly, fade(AQUA, .8f), 1, 0, "walk on to a level");
