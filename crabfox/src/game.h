@@ -287,6 +287,7 @@ struct Game {
     std::vector<Prop> props; std::vector<Popup> pops; std::vector<TLight> tl; std::vector<vec3> streaks; std::vector<Shaft> shafts;
     std::vector<Chest> chests; float chestAt[CHESTS_PER_LEVEL] = {}, chestDist = 0; int chestNext = 0, coins = 0, aimChest = -1;
     bool impactRings = false;   // debug (F1): rings on the player's plane where incoming bullets will cross it
+    bool mystic = false;   // goochie: the title screen's demo: a dreamy night-time sea, glowing (set after reset by toTitle)
     int level = 0; float uw = 1, shaftAcc = 0, dark = 0;   // both levels are under water (uw 1); level 1, the Pillar Straits, is deeper and darker (dark 1)
     int loop = 0, phase = PH_PLAY; float phT = 0, vd = 0, fadeK = 1;   // loop: times round both levels. vd 1 in the loading box
     std::vector<Pick> picks; int pickGot = 0, pickTotal = 0, pickSpawned = 0, aimPick = -1; float pickDist = 0;
@@ -566,7 +567,7 @@ struct Game {
     }
 
     void reset() {
-        pp = V(0, -1, 0); pv = V(0, 0, 0); rollA = pitchA = yawA = 0; rollT = 0; rollCd = 0; rollDir = 1; rollCharge = (float)ROLL_SEGS; invuln = 1.5f; hurtT = 0; fireCd = 0; clawOpen[0] = clawOpen[1] = 0; hp = MAX_HP; claw = 0; alive = true; deadT = 0; legMask = 63; lostLegs.clear();
+        mystic = false; pp = V(0, -1, 0); pv = V(0, 0, 0); rollA = pitchA = yawA = 0; rollT = 0; rollCd = 0; rollDir = 1; rollCharge = (float)ROLL_SEGS; invuln = 1.5f; hurtT = 0; fireCd = 0; clawOpen[0] = clawOpen[1] = 0; hp = MAX_HP; claw = 0; alive = true; deadT = 0; legMask = 63; lostLegs.clear();
         aim = V(0, 0, -1); shake = flash = 0; aimHit = -1; time = 0; scroll = 0; speed = 46; diff = 1;
         en.clear(); gr.clear(); bu.clear(); pa.clear(); de.clear(); be.clear(); pops.clear(); tl.clear(); streaks.clear();
         spawnT = 2.0f; nextHeavy = 85; streakAcc = 0; eshotSnd = grazeSnd = hitSnd = 0; wave = 0;
@@ -1145,7 +1146,27 @@ struct Game {
         for (const Pick& k : picks) { float s = k.state == 1 ? 1 - .6f * smooth(0, 1, k.flyT / .35f) : 1.0f; drawPickJelly(o, g, k.p + V(0, k.state == 0 ? sinf(k.t * 2 + k.ph) * .3f : 0, 0), time, s * .85f, k.ph); }
         if (uw > .01f) for (const Shaft& s : shafts) {   // god rays: long soft beams slanting down from the surface, breathing slowly
             float br = s.a * uw * (1 - .65f * dark) * (.7f + .3f * sinf(time * .8f + s.p.x * .1f));
-            beam(g, s.p, V(s.p.x + s.slant, SEA_Y, s.p.z + s.slant * .3f), s.w, V(.55f, .9f, 1), br, cam, G_SHAFT);
+            beam(g, s.p, V(s.p.x + s.slant, SEA_Y, s.p.z + s.slant * .3f), s.w, mystic ? V(.55f, .6f, 1) : V(.55f, .9f, 1), mystic ? br * 1.4f : br, cam, G_SHAFT);
+        }
+        if (mystic) {   // goochie: the title's dreamy night sea: drifting spirit lights that rise and sway with soft halos and
+                        // little trails, bioluminescent motes everywhere, glowing blooms on the sand, a pale moon glow from above
+            static const vec3 SPC[4] = { { .35f, 1, .85f }, { .55f, .7f, 1 }, { .85f, .55f, 1 }, { 1, .75f, .95f } };
+            for (int i = 0; i < 70; i++) {   // spirit lights
+                float h = hashf(i, 1, 71), sp = .35f + hashf(i, 2, 71) * .5f, f = fmodf(time * sp * .12f + h, 1.0f);
+                float x = (hashf(i, 3, 71) - .5f) * 70, z = cam.z - 12 - hashf(i, 4, 71) * 110;
+                vec3 p = V(x + sinf(time * .6f + i) * 2.5f, SEA_Y + f * 34, z + cosf(time * .4f + i * 1.3f) * 2);
+                float a = smooth(0, .15f, f) * (1 - smooth(.75f, 1, f)) * (.75f + .25f * sinf(time * 3 + i * 2.1f)); vec3 c = SPC[i & 3];
+                sprite(g, p, .32f, G_SOFT, V(1, 1, 1), a); sprite(g, p, 1.1f, G_SOFT, c, .8f * a); sprite(g, p, 3.2f, G_SOFT, c, .22f * a);
+                for (int k = 1; k <= 4; k++) sprite(g, p - V(sinf(time * .6f + i - k * .15f) * .4f * k, k * .55f, 0), .5f - k * .08f, G_SOFT, c, a * (.5f - k * .1f)); }
+            for (int i = 0; i < 260; i++) {   // tiny glittering motes
+                float x = (hashf(i, 5, 72) - .5f) * 60, y = SEA_Y + .5f + hashf(i, 6, 72) * 26, z = cam.z - 4 - hashf(i, 7, 72) * 90;
+                float tw = .5f + .5f * sinf(time * (1.2f + hashf(i, 8, 72) * 2.5f) + i); if (tw < .35f) continue;
+                sprite(g, V(x + sinf(time * .3f + i) * .8f, y + sinf(time * .5f + i * .7f) * .6f, z), .1f + .08f * tw, G_SOFT, SPC[(i >> 1) & 3] * 1.2f, tw); }
+            for (int i = 0; i < 40; i++) {   // glowing blooms dotted over the sea bed, pulsing slowly
+                float x = (hashf(i, 9, 73) - .5f) * 80, z = fmodf(hashf(i, 10, 73) * 140 + scroll, 140.0f) - 140 + cam.z - 6; vec3 c = SPC[(i + 1) & 3];
+                float pu = .6f + .4f * sinf(time * 1.3f + i * 1.7f); vec3 p = V(x, SEA_Y + .3f, z);
+                sprite(g, p, .6f, G_SOFT, V(1, 1, 1), .7f * pu); sprite(g, p, 2.2f, G_SOFT, c, .55f * pu); sprite(g, p + V(0, .1f, 0), 6, G_SOFT, c, .12f * pu); }
+            sprite(g, V(0, SEA_Y + 120, cam.z - 260), 90, G_SOFT, V(.5f, .55f, 1), .35f);   // the moon's glow through the water
         }
         for (const vec3& s : streaks) {   // speed streaks in the air, rising bubbles under water
             if (uw < .99f) beam(g, s, s + V(0, 0, 7), .05f, V(.8f, .85f, 1), .22f * (1 - uw), cam);

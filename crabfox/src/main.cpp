@@ -77,6 +77,7 @@ static void setupFrame(float t) {
     float u = G.uw, vd = G.vd;   // level 1 is under water: blue fog that closes in. The loading box: black, with stars
     // the canyon (dark): navy water
     F.fogCol = mix(mix(mix(V(1.0f, .50f, .42f), V(.05f, .30f, .46f), u), V(.06f, .11f, .36f), G.dark), V(.004f, 0, .018f), vd); F.skyTop = V(.10f, .06f, .30f); F.fogD = (330 - 175 * u - 45 * G.dark) * (1 - vd) + 260 * vd; F.amb = .38f + .06f * u - .12f * G.dark; F.uw = u * (1 - vd); F.vd = vd; F.dark = G.dark * (1 - vd); F.cloudy = 0;
+    if (G.mystic) { F.fogCol = V(.03f, .05f, .20f); F.skyTop = V(.04f, .02f, .16f); F.fogD = 120; F.amb = .16f; F.dark = 0; F.cloudy = 1; }   // cloudy under water = night in the shaders   // goochie: the title's night sea
     F.flash = G.flash; F.hurt = tmax(0.0f, G.hurtT) * 1.3f; F.fade = G.fadeK;
 }
 static vec3 cursorAim(float cx, float cy) {   // cx, cy in UI (720p) pixels
@@ -624,7 +625,7 @@ static void debugMenu(const bool* hitK, bool click) {
     u.textf(W * .5f, y + 4, fade(SAND, .6f), 1, 1, "enter toggles   left/right changes   F1 closes");
 }
 static void startGame() { beginRun(); g_origin = OR_TITLE; G.startIntro(); }
-static void toTitle() { resetDemo(); g_state = ST_TITLE; g_origin = OR_TITLE; }
+static void toTitle() { resetDemo(); G.mystic = true; g_state = ST_TITLE; g_origin = OR_TITLE; }
 static Input demoInput(float t) { Input in; float tx = sinf(t * .5f) * 3.5f, ty = -2.2f + sinf(t * .73f + 1) * 1.2f; in.mx = clampf((tx - G.pp.x) * .5f, -1, 1); in.my = clampf((ty - G.pp.y) * .5f, -1, 1); in.fire = false; in.roll = fmodf(t, 7.0f) < .02f; in.aim = norm(V(sinf(t * .4f) * .2f, .05f, -1)); return in; }
 
 // ------------------------------------------------------------------ the test run: plays itself (can't die) and saves pictures into test_results

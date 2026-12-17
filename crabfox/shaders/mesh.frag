@@ -47,13 +47,16 @@ vec3 seabed(float d) {   // sand ripples with caustics crawling over them
     vec3 col = mix(vec3(0.22, 0.26, 0.26), vec3(0.42, 0.44, 0.36), rip * (0.6 + 0.4*vnoise(q*0.05, 9)));
     col = mix(col, col * vec3(0.55, 0.65, 1.25), darkAmt());   // navy sand in the canyon
     col += mix(vec3(0.35, 0.80, 0.90), vec3(0.35, 0.50, 1.0), darkAmt()) * caustic(q, v.cam.w) * 0.6 * (1.0 - 0.6 * darkAmt());
+    col = mix(col, col * vec3(0.22, 0.26, 0.55) + vec3(0.25, 0.35, 0.9) * caustic(q, v.cam.w) * 0.25, nightAmt());   // night: moonlit indigo sand, faint violet caustics
     return col * (1.0 - 0.5 * darkAmt());
 }
 vec3 surface(vec3 dir, float d) {   // the underside of the waves: bright, rippling
     vec2 q = vec2(wp.x, wp.z - v.misc.x);
     float c = caustic(q * 0.7, v.cam.w * 1.3);
     float w = sin(q.x*0.21 + v.cam.w*1.2) * sin(q.y*0.17 - v.cam.w*0.9);
-    return (vec3(0.30, 0.72, 0.85) * (0.75 + 0.25*w) + vec3(0.7, 0.95, 1.0) * c * 0.6) * (1.0 - 0.55 * darkAmt());
+    vec3 s = vec3(0.30, 0.72, 0.85) * (0.75 + 0.25*w) + vec3(0.7, 0.95, 1.0) * c * 0.6;
+    s = mix(s, vec3(0.08, 0.10, 0.34) * (0.8 + 0.2*w) + vec3(0.45, 0.5, 1.0) * c * 0.35, nightAmt());   // night: the waves' underside deep blue, a pale shimmer
+    return s * (1.0 - 0.55 * darkAmt());
 }
 
 void main() {

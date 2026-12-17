@@ -23,6 +23,7 @@ float vnoise(vec2 p, int sd) {
 vec3 sunDir() { return normalize(vec3(0.0, 0.055, -1.0)); }
 
 float uwAmt() { return v.misc.y; }
+float nightAmt() { return v.sun.x * v.misc.y; }   // goochie: the title's dreamy night sea (cloudy x under water: unused otherwise)
 float darkAmt() { return v.misc.w; }   // 1 in the pillar level: the same water, deeper and darker   // 1 in level 1 (under water), 0 above, in between while surfacing
 
 // a moving net of light lines, like sunlight focused by waves onto the sea bed
@@ -52,6 +53,7 @@ vec3 waterCol(vec3 d) {
     float r = vnoise(vec2(a*7.0 + t*0.12, t*0.15), 3)*0.6 + vnoise(vec2(a*19.0 - t*0.22, 3.0 + t*0.1), 4)*0.4;
     r = smoothstep(0.45, 0.9, r) * smoothstep(-0.35, 0.45, h);
     c += mix(vec3(0.40, 0.80, 0.85), vec3(0.35, 0.45, 0.95), darkAmt()) * r * 0.32 * (1.0 - 0.6 * darkAmt());
+    c = mix(c, mix(v.fogCol.rgb, vec3(0.10, 0.12, 0.42), smoothstep(0.02, 0.8, h)) + vec3(0.30, 0.30, 0.85) * r * 0.25, nightAmt());   // night: indigo deepening up to a moonlit violet
     return c * (1.0 - 0.58 * darkAmt());   // the pillar level: deeper, darker water
 }
 
@@ -132,7 +134,7 @@ vec3 skyCol(vec3 d) {
     if (u >= 0.999) s = waterCol(d);
     else if (u <= 0.001) s = sunsetSky(d);
     else s = mix(sunsetSky(d), waterCol(d), u);
-    if (cy > 0.001) s = mix(s, cloudSky(d), cy);
+    if (cy > 0.001) s = mix(s, cloudSky(d), cy * (1.0 - u));   // (under water, cloudy means the title's night instead)
     return vd <= 0.001 ? s : mix(s, starSky(d), vd);
 }
 vec3 haze(vec3 d) {
