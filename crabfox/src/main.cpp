@@ -1258,10 +1258,26 @@ static void runShots() {
         // afterwards): a moment of play, the level ending, the box counting up, the medal, a click, the launch away, the next level
         { char req[MAX_PATH]; snprintf(req, sizeof req, "%svideo.req", g_dir);
           if (GetFileAttributesA(req) != INVALID_FILE_ATTRIBUTES) {
-            GifClip clip; std::vector<unsigned short> fb; int sub = 0, fr = 0;
-            auto rec = [&]() { if (fr++ % 3) return; F.clear(); setupFrame(G.time); G.draw(F); hud(320, 180); R.grab = &fb; R.draw(F); R.grab = nullptr;
-                clip.w = R.grabW; clip.h = R.grabH; clip.add(fb, 5); (void)sub; };   // every third 60 Hz step: 20 fps, a third the size (fits Discord's 8 MB)
+            GifClip clip; std::vector<unsigned short> fb; int fr = 0;
+            // every third 60 Hz step: 20 fps, a third the size (fits Discord's 8 MB). g_clock is stepped here too: the UI's
+            // animations (hops, rainbows, the zigzag crawl, the trophy spin) run on it and it doesn't tick in --shots
+            auto grabNow = [&]() { R.grab = &fb; R.draw(F); R.grab = nullptr; clip.w = R.grabW; clip.h = R.grabH; clip.add(fb, 5); };
+            auto rec = [&]() { g_clock += 1 / 60.0f; if (fr++ % 3) return; F.clear(); setupFrame(G.time); G.draw(F); hud(320, 180); grabNow(); };
+            auto save = [&](const char* name) { char out[MAX_PATH]; snprintf(out, sizeof out, "%stest_results\\%s.gif", g_dir, name); long sz = clip.write(out);
+                LOG("video: %zu frames %dx%d, %.1f s, %.2f MB -> %s", clip.frames.size(), clip.w, clip.h, clip.frames.size() / 20.0f, sz / 1048576.0, out); clip = GifClip(); fr = 0; };
+            {   // clip 1: the level select (walk to a node, its box pops up), then a fight with the laser and the zap
+                for (int k = 3; k <= 8; k++) g_ow.prog.cleared[k] = 1; g_ow.at = 7; g_ow.place(); toMap();
+                auto mapRec = [&]() { g_clock += 1 / 60.0f; g_ow.update(1 / 60.0f); if (fr++ % 3) return; F.clear(); setupFrame(G.time); F.cam = V(0, 0, 0); g_ow.draw(F, -1);
+                    Ui u = { &F.ui, (int)UI_W, (int)UI_H }; mapScreen(u, g_ow, -1); grabNow(); };
+                for (int k = 0; k < 60; k++) mapRec();
+                g_ow.routeTo(9); for (int k = 0; k < 60 * 6 && g_ow.moving(); k++) mapRec();
+                for (int k = 0; k < 90; k++) mapRec();
+                Game::autoGo = true; startGame(); G.testJump(0); G.invuln = 99; int f = 0;
+                for (; f < 60 * 6; f++) G.update(1 / 60.0f, demoInput(f / 60.0f));   // skip the title card, into the thick of it
+                for (int k = 0; k < 60 * 6; k++) { Input in = demoInput(f / 60.0f); if (k > 140 && k < 230) { in.fire2 = true; G.zap = tmax(G.zap, .5f); } G.update(1 / 60.0f, in); f++; rec(); }
+                save("level_select_and_combat"); }
             Game::autoGo = false; startGame(); G.testJump(0); G.invuln = 99; int f = 0;
+            for (; f < 60 * 8; f++) G.update(1 / 60.0f, demoInput(f / 60.0f));
             for (int k = 0; k < 60 * 2; k++) { G.update(1 / 60.0f, demoInput(f++ / 60.0f)); rec(); }
             G.pickTotal = 68; G.pickGot = 61; G.endLevel();
             while (G.phase != PH_LOAD && f < 60 * 20) { G.update(1 / 60.0f, demoInput(f++ / 60.0f)); rec(); }
@@ -1269,10 +1285,8 @@ static void runShots() {
             while (G.phase == PH_LOAD && G.phT < clickAt && f < 60 * 40) { G.update(1 / 60.0f, demoInput(f++ / 60.0f)); rec(); }
             G.boxGo = true; Game::autoGo = true;
             while (G.phase == PH_LOAD && f < 60 * 50) { G.update(1 / 60.0f, demoInput(f++ / 60.0f)); rec(); }
-            for (int k = 0; k < 60; k++) { G.update(1 / 60.0f, demoInput(f++ / 60.0f)); rec(); }
-            char out[MAX_PATH]; snprintf(out, sizeof out, "%stest_results\\scoreboard_transition.gif", g_dir);
-            long sz = clip.write(out); DeleteFileA(req);
-            LOG("video: %zu frames %dx%d, %.1f s, %.2f MB -> %s", clip.frames.size(), clip.w, clip.h, clip.frames.size() / 20.0f, sz / 1048576.0, out);
+            for (int k = 0; k < 40; k++) { G.update(1 / 60.0f, demoInput(f++ / 60.0f)); rec(); }
+            save("scoreboard_transition"); DeleteFileA(req);
             G.invuln = 0; }
         }
         toTitle(); g_rng = 0x1234567u;

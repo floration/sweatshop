@@ -253,8 +253,9 @@ drawn into the 360-line picture before the RDP pass, so it gets the same 16-bit 
 world (goochie's call: the old crisp version drew it after the VI). The sea and the water's surface are grids, so
 the per-vertex fog has vertices to work with. Screenshots from --shots are window-sized.
 Put an empty video.req file next to the exe and the next --shots run also records
-test_results\scoreboard_transition.gif: the level ending into the scoreboard, the count, the medal, the
-launch away (426x240, 20 fps, sized to fit Discord). The file is removed once the video is written.
+test_results\level_select_and_combat.gif (walking the map, a level's box popping up, a fight with the laser
+and the zap) and test_results\scoreboard_transition.gif (the level ending into the scoreboard, the count, the
+medal, the launch away), each 426x240 at 20 fps, sized to fit Discord. The file is removed once the video is written.
 Everything is smooth shaded. The crab and the enemy bullets use matcaps: assets\matcap_crab.png
 and assets\matcap_red.png (goochie's red-magenta ball) are baked into src\matcap_*.inc (256x256 RGB)
 on the first build.
