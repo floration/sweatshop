@@ -6,13 +6,13 @@
 // (now goochie's uploads/knight-svgrepo-com.svg, a chess knight from SVG Repo, drawn twice back to back: the file's
 // knight faces right, a mirrored copy faces left, their backs a small gap apart; see eyePolys. It replaced the
 // bleeding eye, two sets of crossed swords and a fleur-de-lis.)
+// (now goochie's uploads/eclipse-svgrepo-com.svg, a crescent eclipse, drawn once: EYE_MIRROR off)
 static const char* EYE_PATH =
-  "M210.952,116c14.912,0,27.037-12.088,27.037-27s-10.945-25.013-26.964-30.666c-11.333-4-18.018-10.823-23.009-19.412"
-  "C183.025,30.333,172.025,17,157.525,17c-5.832,0-19.798,0-19.798,0V0c-107,40.03-72.369,184-72.369,184h21.369v14h-6.369"
-  "c-4.418,0-8.631,3.582-8.631,8v1c0,3.289,2.302,6.111,5.14,7.341c-8.77,15.05-1.419,29.775,0.761,33.659h-5.271"
-  "c-4.418,0-8.631,3.582-8.631,8v18c0,4.418,4,8,8,8v16h132v-16.069c4-0.493,7-3.853,7-7.931v-18c0-4.418-2.951-8-7.369-8h-4.27"
-  "c2.181-3.884,8.902-18.609,0.13-33.659c2.838-1.23,4.508-4.052,4.508-7.341v-1c0-4.418-2.951-8-7.369-8h-7.631v-14h24.132"
-  "c-16.501-54-66.334-83-66.334-83h40.182C191.146,109.889,200.351,116,210.952,116z";
+  "M281.278,401.973c-93.772,0-169.796-76.03-169.796-169.82c0-93.779,76.023-169.808,169.796-169.808"
+  "c84.951,0,155.143,62.455,167.648,143.896C439.515,90.79,343.027,0,225.158,0C101.066,0,0.467,100.598,0.467,224.703"
+  "c0,124.092,100.599,224.691,224.691,224.691c96.768,0,179.01-61.281,210.643-147.062"
+  "C409.073,361.056,350.01,401.973,281.278,401.973z";
+static const bool EYE_MIRROR = false;  // true: the shape twice, back to back (the knights)
 static const float EYE_GAP = 10;  // SVG units between the two knights' backs
 
 struct EyePt { float x, y; };
@@ -72,6 +72,7 @@ static std::vector<std::vector<EyePt>> eyePolys() {
   }
   // two knights back to back: the original (facing right) with its back edge just right of x = 0, and a mirrored copy
   // (facing left) just left of it (mirroring reverses winding; even-odd doesn't care)
+  if (!EYE_MIRROR) return polys;
   float minX = 1e9f;
   for (auto& p : polys)
     for (auto& q : p) minX = std::min(minX, q.x);
@@ -152,8 +153,15 @@ static bool eyeBuild(float scale, int sh) {
   // the shadow: the eye pushed 1..sh pixels down-right, merged (a solid extrusion, like the letters')
   for (int y = 0; y < shh; y++)
     for (int x = 0; x < sw; x++) {
+      // swept in quarter-pixel steps with bilinear samples, so thin tips leave a smooth wedge instead of streaks
       float v = 0;
-      for (int k = 1; k <= sh; k++) v = std::max(v, px(x - k, y - k));
+      for (int q = 2; q <= sh * 4; q++) {
+        float t = q * 0.25f, fx = x - t, fy = y - t;
+        int ix = (int)floorf(fx), iy = (int)floorf(fy);
+        float ax = fx - ix, ay = fy - iy;
+        float s = (px(ix, iy) * (1 - ax) + px(ix + 1, iy) * ax) * (1 - ay) + (px(ix, iy + 1) * (1 - ax) + px(ix + 1, iy + 1) * ax) * ay;
+        v = std::max(v, s);
+      }
       g_fontPix[(size_t)(sy + y) * FONT_W + sx + x] = (uint8_t)lroundf(v * 255);
     }
   gFontDirty = true;
