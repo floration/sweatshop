@@ -46,7 +46,7 @@ After a level, the results card's click takes you back to the map. Dying: click 
 Progress is kept in crabfox_map.sav next to the exe.
 
 LEVEL EDITOR
-Open it with TAB on the title or the map (or the LEVEL EDITOR test tile, key 4). Two tabs, TAB switches.
+Open it with TAB on the title or the map (or the LEVEL EDITOR dev link, key 4). Two tabs, TAB switches.
 LEVEL tab: the level of one map pad (< > at the top left picks which). Along the bottom is a timeline
 with a lane for each kind of thing: ENEMIES (groups and Big Puffdar), JELLYFISH, TREASURE, PILLARS,
 TALK (squad lines and banners) and END. Each keyframe is a diamond at the second it happens.
@@ -193,11 +193,11 @@ up and down), so it matches the game's low base res without looking chunky.
 the comms font follows it). "base size" (left/right) steps the game's base resolution by whole pixel
 scales of the window (e.g. 1080 tall: 360x3, 270x4, 540x2): smaller base = chunkier pixels and a
 bigger UI. Both are saved in crabfox.cfg (text_px, base_lines).
-TEST TILES on the title screen (click one, or press 1 2 3 4): CORAL DEEP and PILLARS start you straight
+DEV LINKS, small text in the title's bottom right (click one, or press 1 2 3 4 5): CORAL DEEP and PILLARS start you straight
 in that level with the intro skipped; TRANSITION starts you at the moment Big Puffdar pops, so you
 see the fade out, the loading box and the results card, then land in the Pillar Straits. LEVEL EDITOR
 opens the editor.
-BESTIARY (tile 5, or B): a page for every island plus the bosses (A / D or the arrows), its creatures in
+BESTIARY (dev link 5, or B): a page for every island plus the bosses (A / D or the arrows), its creatures in
 a list (W / S, wheel or click), and the picked one on a pedestal in 3D with its facts (shell, points,
 attack, group size, how it comes in). 1 IDLE turns it round, 2 ATTACK winds up and fires its real
 pattern (fans, spirals, rings, bursts, walls) or rams you, 3 DEATH flashes, spins and bursts apart.

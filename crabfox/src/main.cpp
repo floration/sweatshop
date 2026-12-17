@@ -471,47 +471,20 @@ static void hud(float cxI, float cyI) {
 // the title's test tiles (goochie): square buttons that drop you straight into a level, or into the transition at the moment
 // Big Puffdar pops. Also keys 1 2 3.
 static const int TILES = 5; static const char* TILE_NAME[TILES] = { "CORAL DEEP", "PILLARS", "TRANSITION", "LEVEL EDITOR", "BESTIARY" };
-static void tileRect(int i, float& x, float& y, float& s) {
-    // a column down the bottom right, each name to the left of its tile, clear of the controls box (bottom left) at any text size
-    float W = UI_W, H = UI_H; s = floorf(tmax(H * .09f, g_pf.cap * 1.5f)); float gap = floorf(s * .18f);
-    x = floorf(W - 12 - s); y = floorf(H - 12 - (TILES - i) * (s + gap) + gap);
+// goochie: the dev links are small text only, no icons. A right-aligned column of comms-font lines in the bottom right.
+// tileRect gives each line's hit box: x, y its top left, w its width, h its height
+static void tileRect(int i, float& x, float& y, float& w, float& h) {
+    float W = UI_W, H = UI_H; h = (float)g_pfNpc.lh + 2; char b[64]; snprintf(b, sizeof b, "%d  %s", i + 1, TILE_NAME[i]);
+    w = (float)Ui::width(b, 1, &g_pfNpc) + 8; x = floorf(W - 10 - w); y = floorf(H - 10 - (TILES - i) * h);
 }
-static int tileAt(float cx, float cy) { for (int i = 0; i < TILES; i++) { float x, y, s; tileRect(i, x, y, s); if (cx >= x && cx < x + s && cy >= y && cy < y + s) return i; } return -1; }
+static int tileAt(float cx, float cy) { for (int i = 0; i < TILES; i++) { float x, y, w, h; tileRect(i, x, y, w, h); if (cx >= x && cx < x + w && cy >= y && cy < y + h) return i; } return -1; }
 static void drawTiles(Ui& u, int hover) {
-    const float lh = (float)g_pf.lh;
+    u.pf = &g_pfNpc;
     for (int i = 0; i < TILES; i++) {
-        float x, y, s; tileRect(i, x, y, s); float p = s / 16;   // the icon is drawn on a 16x16 grid
-        auto px = [&](float gx, float gy, float gw, float gh, Col col) { u.rect(x + floorf(gx * p), y + floorf(gy * p), ceilf(gw * p), ceilf(gh * p), col); };
-        Col edge = hover == i ? C(1, .9f, .5f) : C(.6f, .5f, 1, .8f);
-        u.rect(x - 2, y - 2, s + 4, s + 4, edge);
-        if (i == 0) {   // the Coral Deep: blue water, sand, pink coral, a jelly
-            px(0, 0, 16, 16, C(.10f, .36f, .52f)); px(0, 12, 16, 4, C(.62f, .54f, .38f));
-            px(3, 7, 1, 5, C(1, .4f, .6f)); px(2, 8, 1, 2, C(1, .4f, .6f)); px(4, 6, 1, 3, C(1, .4f, .6f)); px(5, 9, 1, 3, C(.9f, .5f, .3f));
-            px(10, 3, 4, 2, C(.5f, .95f, 1)); px(9, 4, 6, 2, C(.5f, .95f, 1)); px(11, 5, 2, 1, C(1, .85f, .3f));
-            for (int k = 0; k < 3; k++) px(9.5f + k * 2, 6, .7f, 2 + (k & 1), C(.5f, .95f, 1, .8f));
-        } else if (i == 1) {   // the Pillar Straits: dark water, three rock pillars, a gap
-            px(0, 0, 16, 16, C(.04f, .14f, .22f)); px(0, 14, 16, 2, C(.30f, .27f, .22f));
-            for (int k = 0; k < 3; k++) { float bx = k == 2 ? 12 : 1.5f + k * 4.5f; for (int j = 0; j < 4; j++) px(bx + (j & 1) * .4f, j * 3.6f, 3, 3.2f, j & 1 ? C(.30f, .34f, .40f) : C(.24f, .28f, .34f)); }
-            px(9.5f, 7, 1, 1, C(.5f, .95f, 1));
-        } else if (i == 3) {   // the editor: a dark panel with a timeline of coloured keyframes and a red playhead
-            px(0, 0, 16, 16, C(.05f, .05f, .12f)); px(0, 0, 16, 2, C(.95f, .5f, .35f));
-            for (int k = 0; k < 4; k++) px(1, 4 + k * 3, 14, 2, k & 1 ? C(.10f, .10f, .18f) : C(.14f, .14f, .24f));
-            static const float K[6][3] = { { 3, 4, 0 }, { 9, 4, 0 }, { 6, 7, 1 }, { 12, 7, 1 }, { 4, 10, 2 }, { 10, 13, 3 } }; static const Col KC[4] = { { 1, .45f, .35f, 1 }, { .4f, .95f, 1, 1 }, { 1, .82f, .25f, 1 }, { .7f, .65f, .95f, 1 } };
-            for (auto& q : K) px(q[0], q[1], 2, 2, KC[(int)q[2]]);
-            px(7.5f, 3, .7f, 13, C(1, .3f, .3f));
-        } else if (i == 4) {   // the bestiary: an open book, a little crab drawn on its page
-            px(0, 0, 16, 16, C(.10f, .06f, .14f)); px(1, 3, 14, 11, C(.45f, .22f, .16f)); px(2, 3, 5.5f, 10, C(.96f, .90f, .74f)); px(8.5f, 3, 5.5f, 10, C(.92f, .86f, .70f)); px(7.6f, 3, .8f, 10.5f, C(.35f, .16f, .12f));
-            px(3, 6, 3.5f, 2, C(1, .4f, .35f)); px(2.5f, 4.5f, 1, 1.2f, C(1, .4f, .35f)); px(6, 4.5f, 1, 1.2f, C(1, .4f, .35f)); px(3, 8.2f, .6f, 1, C(1, .4f, .35f)); px(5.9f, 8.2f, .6f, 1, C(1, .4f, .35f));
-            for (int k = 0; k < 4; k++) px(9.5f, 5 + k * 2, 3.5f - (k & 1), .6f, C(.45f, .38f, .3f));
-        } else {   // the loading box: black, stars, a neon grid
-            px(0, 0, 16, 16, C(.01f, 0, .03f));
-            static const float S[7][2] = { {2,2}, {7,1}, {12,3}, {4,5}, {14,6}, {9,4}, {1,8} }; for (auto& q : S) px(q[0], q[1], .7f, .7f, C(1, 1, 1));
-            px(0, 9, 16, .6f, C(1, .3f, .9f));
-            for (int k = 0; k < 4; k++) px(0, 10.5f + k * k * .55f, 16, .5f, C(.3f, .9f, 1, .8f));
-            for (int k = -3; k <= 3; k++) for (int j = 0; j < 6; j++) px(8 + k * (1 + j * .55f), 9.5f + j, .5f, 1, C(.3f, .9f, 1, .8f));
-        }
-        u.textf(x - floorf(s * .2f), floorf(y + (s - g_pf.cap) * .5f), hover == i ? C(1, .9f, .5f) : SAND, 1, 2, "%d  %s", i + 1, TILE_NAME[i]); (void)lh;
+        float x, y, w, h; tileRect(i, x, y, w, h);
+        u.textf(x + w - 4, y + 1, hover == i ? C(1, .9f, .5f) : fade(SAND, .75f), 1, 2, "%d  %s", i + 1, TILE_NAME[i]);
     }
+    u.pf = &g_pf;
 }
 static void titleScreen(int hover) {
     Ui u = { &F.ui, (int)UI_W, (int)UI_H }; float W = UI_W, H = UI_H; float y = floorf(H * .15f); const float c = (float)g_pf.cap, lh = (float)g_pf.lh;
@@ -519,18 +492,12 @@ static void titleScreen(int hover) {
     // everything sized off the font so it fits at any text size: the title as big as fits in the width and a fifth of the height
     int tk = tmax(1, tmin(5, tmin((int)(W * .85f / tmax(1, Ui::width("CRABFOX"))), (int)(H * .2f / c))));
     u.textf(W * .5f + 2, y + 2, C(.35f, .05f, .15f, .9f), tk, 1, "CRABFOX"); u.textf(W * .5f, y, CORAL, tk, 1, "CRABFOX");
-    float sy = y + tk * c + 12; u.textf(W * .5f, sy, SAND, 1, 1, "an endless flight over the sunset sea");
+    float sy = y + tk * c + 12; u.textf(W * .5f, sy, SAND, 1, 1, "I ain't give a flyin' crab");
     int ck = (2 * c <= H * .08f && Ui::width("CLICK TO FLY", 2) < W * .6f) ? 2 : 1;
     if (fmodf(g_clock, 1.0f) < .65f) u.textf(W * .5f, floorf(sy + lh + H * .05f), WHITE, ck, 1, "CLICK TO FLY");
     u.pf = &g_pfNpc; u.textf(W * .5f, floorf(sy + lh + H * .05f + ck * c + 10), fade(SAND, .7f), 1, 1, "to the world map"); u.pf = &g_pf;
-    const char* L[5] = { "WASD  fly", "MOUSE  aim the claws", "LEFT CLICK  laser (hold)", "SPACE  barrel roll, can't be hit", "ESC  pause    F11  fullscreen" };
-    u.pf = &g_pfNpc;   // the controls in the smaller comms font, so they leave room for the test tiles
-    float nlh = (float)g_pfNpc.lh; int pw = 0; for (int i = 0; i < 5; i++) pw = tmax(pw, Ui::width(L[i], 1, &g_pfNpc)); float ph = 5 * nlh + 8;
-    u.rect(4, H - 4 - ph, pw + 12.0f, ph, C(0, 0, 0, .35f));
-    for (int i = 0; i < 5; i++) u.text(10, H - ph + 2 + i * nlh, L[i], fade(SAND, .9f));
-    u.pf = &g_pf;
-    if (G.best > 0) u.textf(W - 10, 10, GOLD, 1, 2, "BEST  %lld", G.best);   // top right: the test tiles have the bottom right
-    { float tx, ty, ts; tileRect(0, tx, ty, ts); u.textf(tx + ts, ty - lh - 4, fade(SAND, .7f), 1, 2, "test a level"); }
+    // goochie: no controls tips on the title any more
+    if (G.best > 0) u.textf(W - 10, 10, GOLD, 1, 2, "BEST  %lld", G.best);   // top right: the dev links have the bottom right
     drawTiles(u, hover);
 }
 static void overScreen() {
