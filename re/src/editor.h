@@ -31,8 +31,12 @@ static std::string clipboardGet() {
 
 static const u32 CAMCOL[8] = { 0xff40d0ff, 0xff60ff70, 0xffff8050, 0xff40a0ff, 0xffff60e0, 0xff50ffff, 0xffa0a0ff, 0xff80ffc0 };
 enum { T_NONE, T_ROOM, T_DOOR, T_BOX, T_LIGHT, T_CAM, T_SPAWN, T_ENEMY };
-enum { TOOL_SELECT, TOOL_ROOM, TOOL_DOOR, TOOL_WINDOW, TOOL_BOX, TOOL_LIGHT, TOOL_CAM, TOOL_SPAWN, TOOL_ENEMY, TOOL_COUNT };
-static const char* TOOL_NAMES[TOOL_COUNT] = { "Select", "Room", "Door", "Window", "Box", "Light", "Camera", "Spawn", "Zombie" };
+enum { TOOL_SELECT, TOOL_ROOM, TOOL_DOOR, TOOL_WINDOW, TOOL_BOX, TOOL_LIGHT, TOOL_CAM, TOOL_SPAWN, TOOL_ENEMY, TOOL_PAINT, TOOL_COUNT };
+static const char* TOOL_NAMES[TOOL_COUNT] = { "Select", "Room", "Door", "Window", "Box", "Light", "Camera", "Spawn", "Zombie", "Paint" };
+struct PaintPreset { const char* name; float r, g, b; };
+static const PaintPreset PAINT_PRESETS[] = { { "grime", .5f, .46f, .4f }, { "soot", .2f, .19f, .18f }, { "blood", .6f, .07f, .06f }, { "moss", .55f, .68f, .4f }, { "rust", .8f, .48f, .3f },
+    { "damp", .62f, .68f, .75f }, { "warm glow", 1.7f, 1.35f, .9f }, { "cold glow", .9f, 1.15f, 1.6f }, { "clean (erase)", 1, 1, 1 } };
+static const int PAINT_NPRESET = 9;
 static const char* TYPE_NAMES[] = { "floor", "room", "door", "box", "light", "camera", "spawn", "zombie" };
 
 struct Sel { int t = T_NONE, i = -1; bool operator==(const Sel& o) const { return t == o.t && i == o.i; } bool operator!=(const Sel& o) const { return !(*this == o); } };
@@ -342,6 +346,16 @@ struct Editor {
         auto col3 = [](vec3& x) { return [&x](const std::string& s) { float v[3]; if (nums(s, v, 3)) x = V(clampf(v[0], 0, 4), clampf(v[1], 0, 4), clampf(v[2], 0, 4)); }; };
         auto matC = [](int& m) { return [&m](int d) { m = (m + d + M_COUNT) % M_COUNT; }; };
         int sf = valid(sel) ? sel.t : T_NONE; int i = sel.i;
+        if (tool == TOOL_PAINT) {   // the brush instead of the selection
+            C("preset", PAINT_PRESETS[paintPreset].name, [this](int d) { paintPreset = (paintPreset + d + PAINT_NPRESET) % PAINT_NPRESET; const PaintPreset& p = PAINT_PRESETS[paintPreset]; paintCol = V(p.r, p.g, p.b); }, false);
+            F("colour (1 = as is)", fs3(paintCol), [this](const std::string& s) { float v[3]; if (nums(s, v, 3)) paintCol = V(clampf(v[0], 0, 2), clampf(v[1], 0, 2), clampf(v[2], 0, 2)); });
+            F("radius (m)", fs(paintR), [this](const std::string& s) { float v; if (nums(s, &v, 1)) paintR = clampf(v, .15f, 4); });
+            F("strength", fs(paintAmt), [this](const std::string& s) { float v; if (nums(s, &v, 1)) paintAmt = clampf(v, .02f, 1); });
+            R("painted", std::to_string(c.paint.size()) + " lattice points (25 cm)");
+            C("clear", "click: wipe this floor's paint", [this](int) { clearFloorPaint(); }, false);
+            R("how", "drag in the camera view (any surface) or on the map (floors, tops); shift = clean, alt = pick colour, [ ] size");
+            return;
+        }
         auto floorF = [&](int& fl, std::function<void(float)> moveY) { Field f; f.label = "floor"; f.val = c.floors[tclamp(fl, 0, (int)c.floors.size() - 1)].name; f.geo = true;
             f.cycle = [this, &fl, moveY](int d) { Scene& s = S(); int n = (fl + d + (int)s.floors.size()) % (int)s.floors.size(); float dy = s.elev(n) - s.elev(fl); fl = n; if (moveY) moveY(dy); floor = n; }; fields.push_back(f); };
         if (sf == T_NONE) {
@@ -423,6 +437,34 @@ struct Editor {
     }
     void textClip(Canvas& cv, int x, int y, const std::string& s, int wmax, u32 c) { std::string t = s; if (Canvas::textW(t.c_str()) > wmax) { while (!t.empty() && Canvas::textW((t + "...").c_str()) > wmax) t.pop_back(); t += "..."; } cv.text(x, y, t.c_str(), c); }
     void dline(Canvas& cv, P2 a, P2 b, u32 c, int thick = 1, int alpha = 255) { for (int k = 0; k < thick; k++) for (int j = 0; j < thick; j++) cv.line((int)a.x + k - thick / 2, (int)a.z + j - thick / 2, (int)b.x + k - thick / 2, (int)b.z + j - thick / 2, c, alpha); }
+
+    // ---- vertex paint (tool 0): a soft brush on the scene's paint lattice; the mesh's vertex colours follow at once,
+    // the baked backgrounds go stale until rebaked ----
+    vec3 paintCol = V(.5f, .46f, .4f); float paintR = .6f, paintAmt = .5f, edDt = 1 / 60.0f; int paintPreset = 0; bool painting = false, paintDirty = false, paintMapHover = false;
+    bool paintPvHover = false; vec3 paintHitP, paintHitN; int paintDabs = 0;
+    // the floor (or a box top) under a map position: a ray straight down from just under the ceiling
+    bool floorHit(P2 m, vec3& p, vec3& n) const {
+        const Scene& s = E->sc; int r = s.roomAt(floor, m); if (r < 0) return false; float e = s.elev(floor); vec3 o = V(m.x, e + s.rooms[r].h - .03f, m.z); float t = 60; int ti = s.bvh.hit(o, V(0, -1, 0), t);
+        if (ti < 0) return false; p = o + V(0, -t, 0); n = s.faces[s.bvh.tris[ti].face].nrm; if (n.y < 0) n = n * -1.0f; return true;
+    }
+    void dabAt(vec3 p, vec3 n) {
+        Scene& s = S(); if (key(VK_MENU)) { if (g_in.lbHit || g_rin.lbHit) { paintCol = s.paintAt(p); paintPreset = 0; say("picked colour " + fs3(paintCol)); } return; }
+        if (!painting) { snapshot(); painting = true; paintDirty = false; }
+        int ch = s.brush(p, n, paintR, key(VK_SHIFT) ? V(1, 1, 1) : paintCol, clampf(paintAmt * edDt * 9, .01f, 1)); paintDabs++;
+        if (ch) { E->wm.repaint(s, p, paintR); paintDirty = true; }
+    }
+    void endPaint() { if (!painting) return; painting = false; if (paintDirty) { S().rehash(); changed(); say("painted - B rebakes the backgrounds with it"); } else if (!undo.empty()) undo.pop_back(); paintDirty = false; }
+    void clearFloorPaint() {
+        Scene& s = S(); float e0 = s.elev(floor) - .3f, e1 = s.elev(floor) + 3; for (auto& r : s.rooms) if (r.floor == floor) e1 = tmax(e1, s.elev(floor) + r.h + .3f);
+        snapshot(); int n = 0; for (auto it = s.paint.begin(); it != s.paint.end();) { int i, j, k; Scene::punkey(it->first, i, j, k); float y = j * Scene::PCELL; if (y >= e0 && y <= e1) { it = s.paint.erase(it); n++; } else ++it; }
+        E->wm.repaint(s); s.rehash(); changed(); say("wiped " + std::to_string(n) + " painted points on " + s.floors[floor].name);
+    }
+    // the brush outline on a surface, seen through a camera
+    void brushRing(Canvas& cv, const psx::Gte& g, vec3 p, vec3 n, int ox, int oy, int sc_) {
+        vec3 t = fabsf(n.y) < .9f ? norm(cross(n, V(0, 1, 0))) : V(1, 0, 0), b = cross(n, t); float lx = 0, ly = 0; bool lok = false;
+        for (int i = 0; i <= 32; i++) { float a = i * 2 * PI / 32; vec3 q = p + n * .02f + (t * cosf(a) + b * sinf(a)) * paintR; float x, y, z; bool ok = g.project(q, x, y, z);
+            if (ok && lok) cv.line(ox + (int)(lx * sc_), oy + (int)(ly * sc_), ox + (int)(x * sc_), oy + (int)(y * sc_), key(VK_SHIFT) ? RGBc(200, 220, 255) : RGBc(255, 230, 90)); lx = x; ly = y; lok = ok; }
+    }
 
     // ---- the side view: a small elevation of the focused room inside the map, where things are raised and lowered ----
     bool sideOn = true; int sideAxis = 0; int sx0 = 0, sy0 = 0, sw_ = 0, sh_ = 0; float sk = 30, sHC = 0, sBase = 0;
@@ -522,7 +564,8 @@ struct Editor {
     }
 
     void frame(Canvas& cv, int cw, int ch, float dt) {
-        W = tmax(800, cw); H = tmax(500, ch); pv = (W >= 1150 && H >= 720) ? 2 : 1; mapW = W - (psx::SW * pv + 16); cv.resize(W, H); Scene& s = S(); statusT -= dt; floor = tclamp(floor, 0, (int)s.floors.size() - 1);
+        W = tmax(800, cw); H = tmax(500, ch); pv = (W >= 1150 && H >= 720) ? 2 : 1; mapW = W - (psx::SW * pv + 16); cv.resize(W, H); Scene& s = S(); statusT -= dt; edDt = tclamp(dt, .001f, .1f);
+        if (painting && !g_in.lb && !g_rin.lb) endPaint(); if (tool != TOOL_PAINT) { paintMapHover = paintPvHover = false; } floor = tclamp(floor, 0, (int)s.floors.size() - 1);
         if (needFit) fit(); if (!valid(sel)) sel = Sel();
         pollT -= dt; if (pollT <= 0) { pollT = 1; u64 st = fileStamp(s.path); if (st && st != stamp) { if (!dirty) reload(); else if (!diskWarned) { diskWarned = true; say("the scene file changed on disk - F5 loads it (your unsaved edits would be lost)"); } } }
         if (seenDone < bakeDone) { seenDone = bakeDone; E->loadBgs(); if (!baking && seenDone >= bakeTotal) say("baked " + std::to_string(bakeTotal) + " background(s) into " + bakeDir(s)); }
@@ -555,7 +598,8 @@ struct Editor {
         if (ctrl && hit('N')) { newFloor(); return; }
         if (ctrl && hit('T')) { tidyWalls(); return; }
         if (ctrl && (hit(VK_PRIOR) || hit(VK_NEXT))) { floor = tclamp(floor + (hit(VK_PRIOR) ? 1 : -1), 0, (int)s.floors.size() - 1); sel = Sel(); needFit = false; say("floor " + s.floors[floor].name); return; }
-        for (int t = 0; t < TOOL_COUNT; t++) if (hit('1' + t) && !ctrl) { tool = t; drawPts.clear(); zoneEdit = false; say(std::string(TOOL_NAMES[t]) + " tool"); }
+        if (tool == TOOL_PAINT) { if (hit(VK_OEM_4)) paintR = tmax(.15f, roundf(paintR / 1.25f * 100) / 100); if (hit(VK_OEM_6)) paintR = tmin(4.0f, roundf(paintR * 1.25f * 100) / 100); }
+        for (int t = 0; t < TOOL_COUNT; t++) if (hit(t == 9 ? '0' : '1' + t) && !ctrl) { tool = t; drawPts.clear(); zoneEdit = false; say(std::string(TOOL_NAMES[t]) + " tool"); }
         if (hit(VK_ESCAPE)) { if (!drawPts.empty()) drawPts.clear(); else if (zoneEdit) zoneEdit = false; else if (floorMenu) floorMenu = false; else if (tool != TOOL_SELECT) tool = TOOL_SELECT; else sel = Sel(); }
         if (tool == TOOL_ROOM && !drawPts.empty()) { if (hit(VK_RETURN)) finishRoom(); if (hit(VK_BACK)) drawPts.pop_back(); return; }
         if (hit(VK_F2) && valid(sel)) { buildFields(); beginEdit(0); }
@@ -604,6 +648,7 @@ struct Editor {
         if (g_in.rbHit && inMap) { if (zoneEdit) { zoneEdit = false; say("zone finished"); } else if (!drawPts.empty()) { if (drawPts.size() >= 3) finishRoom(); else drawPts.clear(); } else if (tool != TOOL_SELECT) tool = TOOL_SELECT; }
         else if ((g_in.rb || g_in.mb) && !zoneEdit) { if (drag == 9) { panX -= (mx - lmx) / zoom; panZ -= (my - lmy) / zoom; } else if (inMap && drag == 0) drag = 9; }
         else if (drag == 9) drag = 0;
+        if (tool == TOOL_PAINT) { paintMapHover = false; vec3 p, n; if (inMap && floorHit(m, p, n)) { paintMapHover = true; if (g_in.lb) dabAt(p, n); } return; }
         if (g_in.lbHit && inMap) {
             if (zoneEdit && c) { c->zone.push_back(P(roundf(m.x * 20) / 20, roundf(m.z * 20) / 20)); changed(); }
             else if (tool == TOOL_SELECT) {
@@ -689,6 +734,12 @@ struct Editor {
         for (auto& r : s.rooms) { if (r.floor != floor || r.pts.empty()) continue; P2 c = scr(centroid(r.pts)); if (zoom > 12) cv.text((int)c.x - Canvas::textW(r.name.c_str()) / 2, (int)c.z - 16, r.name.c_str(), RGBc(170, 185, 210)); }
         for (size_t i = 0; i < s.lights.size(); i++) { auto& l = s.lights[i]; if (l.floor != floor) continue; P2 p = scr(P(l.p.x, l.p.z)); int x = (int)p.x, y = (int)p.z; u32 c = rgbf(V(tmin(1.0f, l.col.x), tmin(1.0f, l.col.y), tmin(1.0f, l.col.z))); bool S_ = sel.t == T_LIGHT && sel.i == (int)i;
             if (S_) cv.circle(x, y, (int)(l.radius * zoom), c, false); cv.circle(x, y, 4, S_ ? RGBc(255, 255, 255) : c, true); if (hov.t == T_LIGHT && hov.i == (int)i) cv.circle(x, y, 7, RGBc(255, 255, 160), false); }
+        if (tool == TOOL_PAINT) {   // painted lattice points on this floor, and the brush
+            float e0 = s.elev(floor) - .3f, e1 = s.elev(floor) + 3.2f; for (auto& r : s.rooms) if (r.floor == floor) e1 = tmax(e1, s.elev(floor) + r.h + .3f); int ds = tmax(2, (int)(Scene::PCELL * zoom * .6f));
+            for (auto& pp : s.paint) { int i, j, k; Scene::punkey(pp.first, i, j, k); float y = j * Scene::PCELL; if (y < e0 || y > e1) continue; P2 q = scr(P(i * Scene::PCELL, k * Scene::PCELL)); u32 c = pp.second;
+                cv.blend((int)q.x - ds / 2, (int)q.z - ds / 2, ds, ds, RGBc(tmin(255, (int)(c & 255) * 3 / 2), tmin(255, (int)(c >> 8 & 255) * 3 / 2), tmin(255, (int)(c >> 16 & 255) * 3 / 2)), 120); }
+            if (paintMapHover) { P2 q = scr(hover); cv.circle((int)q.x, (int)q.z, (int)(paintR * zoom), key(VK_SHIFT) ? RGBc(200, 220, 255) : RGBc(255, 230, 90), false); }
+        }
         for (size_t i = 0; i < s.enemies.size(); i++) { const Enemy& z = s.enemies[i]; if (z.floor != floor) continue; P2 p = scr(z.p); int x = (int)p.x, y = (int)p.z; vec3 f = fwdOf(z.yaw); bool S_ = sel.t == T_ENEMY && sel.i == (int)i, H_ = hov.t == T_ENEMY && hov.i == (int)i;
             u32 c = S_ ? RGBc(255, 255, 255) : H_ ? RGBc(255, 200, 160) : RGBc(230, 60, 50); int r = tmax(4, (int)(.25f * zoom)); cv.circle(x, y, r, RGBc(110, 20, 16), true); cv.circle(x, y, r, c, false);
             cv.line(x, y, x + (int)(f.x * (r + 8)), y + (int)(f.z * (r + 8)), c); cv.text(x + r + 3, y - 4, z.name.c_str(), c); }
@@ -743,11 +794,19 @@ struct Editor {
         if (pc >= 0) {
             bool fr = E->fresh(pc); float e = s.elev(floor); vec3 ap = hoverIn ? V(hover.x, e, hover.z) : (s.spawnFloor == floor ? V(s.spawn.x, e, s.spawn.z) : V(-999, e, -999)); float ay = atan2f(s.cams[pc].pos.x - ap.x, -(s.cams[pc].pos.z - ap.z));
             for (size_t i = 0; i < s.enemies.size(); i++) if (s.enemies[i].floor == floor) E->extras.push_back({ zombiePose(Z_IDLE, 0, i * 1.7f), V(s.enemies[i].p.x, e, s.enemies[i].p.z), s.enemies[i].yaw });
-            Key k = E->chr.anims.sample(A_IDLE, 0); E->frame(pc, live || !fr, ap.x > -900, k, ap, ay, 0, 0, 0, 0, ap); prev.resize(psx::SW * psx::SH); E->gpu.display(prev.data());
+            bool pm = tool == TOOL_PAINT; E->wm.showPaint = pm;
+            Key k = E->chr.anims.sample(A_IDLE, 0); E->frame(pc, live || !fr || pm, ap.x > -900 && !pm, k, ap, ay, 0, 0, 0, 0, ap); prev.resize(psx::SW * psx::SH); E->gpu.display(prev.data()); E->wm.showPaint = false;
             for (int y = 0; y < pvH; y++) for (int x = 0; x < psx::SW * pv; x++) cv.pset(px0 + x, 8 + y, prev[(y / pv) * psx::SW + x / pv]);
             cv.frame(px0 - 1, 7, psx::SW * pv + 2, pvH + 2, CAMCOL[pc % 8]);
+            if (pm) {   // painting straight onto what the camera sees
+                paintPvHover = false; int mx = g_in.mx, my = g_in.my;
+                if (mx >= px0 && mx < px0 + psx::SW * pv && my >= 8 && my < 8 + pvH) { psx::Gte g = E->camGte(pc); vec3 d = camRay(g, (mx - px0 + .5f) / pv, (my - 8 + .5f) / pv); float t = 200; int ti = s.bvh.hit(s.cams[pc].pos, d, t);
+                    if (ti >= 0) { vec3 p = s.cams[pc].pos + d * t, n = s.faces[s.bvh.tris[ti].face].nrm; if (dot(n, d) > 0) n = n * -1.0f; paintPvHover = true; paintHitP = p; paintHitN = n;
+                        cv.clip(px0, 8, psx::SW * pv, pvH); brushRing(cv, g, p, n, px0, 8, pv); cv.noclip(); if (g_in.lb) dabAt(p, n); } }
+                snprintf(b, sizeof b, "%s  PAINT VIEW (unlit)  brush %.2f m", s.cams[pc].name.c_str(), paintR); cv.blend(px0, 8, Canvas::textW(b) + 8, 15, 0, 150); cv.text(px0 + 4, 11, b, RGBc(255, 230, 90));
+            } else {
             const char* tag = (live || !fr) ? (fr ? "LIVE POLYGONS" : (pc < (int)E->bgs.size() && E->bgs[pc].ok ? "STALE - B to rebake" : "NOT BAKED - B to bake")) : "BAKED BACKGROUND"; snprintf(b, sizeof b, "%s  %s", s.cams[pc].name.c_str(), tag);
-            cv.blend(px0, 8, Canvas::textW(b) + 8, 15, 0, 150); cv.text(px0 + 4, 11, b, fr && !live ? RGBc(140, 255, 140) : RGBc(255, 170, 90));
+            cv.blend(px0, 8, Canvas::textW(b) + 8, 15, 0, 150); cv.text(px0 + 4, 11, b, fr && !live ? RGBc(140, 255, 140) : RGBc(255, 170, 90)); }
         } else { cv.fill(px0, 8, psx::SW * pv, pvH, RGBc(12, 12, 14)); cv.text(px0 + 10, 20, "no camera on this floor - 7 Camera tool or C", RGBc(200, 200, 200)); }
         int y = 14 + pvH;
         // actions
@@ -777,7 +836,7 @@ struct Editor {
         if (g_in.lbHit && editField >= 0 && g_in.mx >= mapW) commitEdit();
         if (editField >= 0) { cv.text(px0, y + 2, "Enter sets it, Tab next field, Esc cancels", RGBc(255, 210, 90)); }
         // help
-        const char* help[] = { "1-9 tools  click select  drag move  Del delete  ctrl+D copy", "Q/E rotate 15 (shift 1)  arrows nudge  F2 rename  R room view",
+        const char* help[] = { "1-9, 0 tools (0 paint)  click select  drag move  Del delete  ctrl+D copy", "Q/E rotate 15 (shift 1)  arrows nudge  F2 rename  R room view",
             "ctrl+Z undo  ctrl+Y redo  ctrl+C copy scene for Discord", "cam: Z zone  X clear  [ ] fov  PgUp/Dn height  Home/End aim",
             "ctrl+N new floor  ctrl+PgUp/Dn floor  ctrl+I plan  ctrl+T tidy walls", "B bake  shift+B all  space live/baked  W walk mask  F fit",
             "Enter play  shift+Enter from mouse  ctrl+S save  F5 reload" };
@@ -797,7 +856,7 @@ struct Editor {
         if (g_rin.wheel) orbDist = clampf(orbDist * (g_rin.wheel > 0 ? 1 / 1.15f : 1.15f), .3f, 4); if (orbDist <= 0) orbDist = 1; g_rin.wheel = 0;
         float dist = (rad * 1.7f + 2.5f) * orbDist; vec3 tgt = V(c.x, e + r.h * .35f, c.z); vec3 eye = tgt + V(sinf(orbYaw) * cosf(orbPitch), sinf(orbPitch), -cosf(orbYaw) * cosf(orbPitch)) * dist;
         using namespace psx; Engine& en = *E; en.gpu.beginFrame(); en.ot.clear(); en.gpu.clearDraw(RGBc(14, 14, 18)); en.gpu.bgMask = 0; Gte g; g.setCamera(eye, tgt, 50);
-        LightRig L = en.rigAt(tgt); L.fogNear = 1e6f; L.fogFar = 2e6f; bool fog = S_fog(); en.wm.draw(en.ot, g, L, roomShown, r.floor);
+        LightRig L = en.rigAt(tgt); L.fogNear = 1e6f; L.fogFar = 2e6f; bool fog = S_fog(); en.wm.showPaint = tool == TOOL_PAINT; en.wm.draw(en.ot, g, L, roomShown, r.floor); en.wm.showPaint = false;
         P2 fp = s.nearestWalkable(r.floor, c); if (pointInPoly(r.pts, fp)) { Key k = en.chr.anims.sample(A_IDLE, 0); LightRig cl = en.rigAt(V(fp.x, e + 1.1f, fp.z)); cl.fogNear = 1e6f; cl.fogFar = 2e6f; en.chr.shadow(en.ot, g, V(fp.x, e, fp.z), .85f); en.chr.draw(en.ot, g, cl, k, V(fp.x, e, fp.z), atan2f(eye.x - fp.x, -(eye.z - fp.z)), 0); }
         for (auto& l : s.lights) if (l.floor == r.floor && pointInPoly(r.pts, P(l.p.x, l.p.z))) en.chr.glowAt(en.ot, g, l.p, .18f, 1);
         en.ot.draw(en.gpu); (void)fog; rbuf.resize(SW * SH); en.gpu.display(rbuf.data());

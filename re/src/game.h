@@ -21,6 +21,39 @@ struct Pool { vec3 p; float r; float seed; };          // a blood pool on the fl
 struct Engine {
     Scene sc; psx::Gpu gpu; psx::TexMgr tm; WorldMesh wm; Character chr, zom; psx::OT ot; std::vector<Background> bgs; int doorTex = 0, frameTex = 0;
     std::vector<ActorInst> extras; std::vector<Pool> pools;   // filled before frame(), cleared by it
+    // the flashlight: a spot light carried by the player. Set before frame() (which turns it off again).
+    // It lights the world mesh's vertices (gouraud, with a shadow ray per vertex); over a baked background those
+    // lit polygons are added on top (textured, additive, depth-tested against the background's depth), so the
+    // pre-rendered picture lights up where the beam falls.
+    struct Flashlight { bool on = false; vec3 pos, dir; vec3 col = { 1.0f, .92f, .76f }; float range = 13, inner = .94f, outer = .80f, power = 2.4f; } fl;
+    std::vector<vec3> flashCols; int flashLit = 0;
+    vec3 flashAt(vec3 p, vec3 n) const {
+        vec3 L = fl.pos - p; float d = len(L); if (d > fl.range || d < 1e-3f) return V(0, 0, 0); L = L * (1 / d); float lam = dot(n, L); if (lam <= 0) return V(0, 0, 0);
+        float sp = smooth(fl.outer, fl.inner, -dot(L, fl.dir)); if (sp <= 0) return V(0, 0, 0); float w = 1 - (d / fl.range) * (d / fl.range); float att = w * w * fl.power / (1 + d * d * .10f);
+        if (sc.bvh.occluded(p + n * .03f, L, d - .08f)) return V(0, 0, 0); return fl.col * (lam * sp * att);
+    }
+    void computeFlash(int floor) {
+        const auto& P = wm.polys; flashCols.assign(P.size() * 4, V(0, 0, 0)); flashLit = 0;
+        for (size_t pi = 0; pi < P.size(); pi++) { const RPoly& r = P[pi]; if (floor >= 0 && r.floor != floor) continue; vec3 c = (r.p[0] + r.p[r.n - 1]) * .5f; vec3 d = c - fl.pos; float dl = len(d);
+            if (dl > fl.range + .8f || (dl > 1.2f && dot(d, fl.dir) < dl * (fl.outer - .25f))) continue; bool any = false;
+            for (int i = 0; i < r.n; i++) { vec3 v = flashAt(r.p[i], r.nrm); flashCols[pi * 4 + i] = v; if (v.x + v.y + v.z > .01f) any = true; } if (r.n == 3) flashCols[pi * 4 + 3] = flashCols[pi * 4 + 2]; flashLit += any; }
+    }
+    // the additive pass over a baked background
+    void flashPass(const psx::Gte& g0) {
+        using namespace psx; Gte g = g0; g.setObject(mident(), V(0, 0, 0)); const auto& P = wm.polys;
+        for (size_t pi = 0; pi < P.size(); pi++) { const RPoly& rp = P[pi]; const vec3* fc = &flashCols[pi * 4]; float tot = 0; for (int i = 0; i < 4; i++) tot += fc[i].x + fc[i].y + fc[i].z; if (tot < .01f) continue;
+            if (dot(rp.nrm, g.camPos - rp.p[0]) <= 0) continue; Prim p; p.n = (u8)rp.n; bool ok = true; float zs = 0;
+            for (int i = 0; i < rp.n && ok; i++) { if (!g.rtp(rp.p[i], p.v[i])) { ok = false; break; } zs += p.v[i].z; int s = S.gouraud ? i : 0;
+                p.v[i].r = (u8)tmin(255, (int)(fc[s].x * rp.pc[s][0])); p.v[i].g = (u8)tmin(255, (int)(fc[s].y * rp.pc[s][1])); p.v[i].b = (u8)tmin(255, (int)(fc[s].z * rp.pc[s][2])); p.v[i].u = rp.u[i]; p.v[i].v = rp.v[i]; }
+            if (!ok) continue; p.flags = PF_GOUR | PF_3D | PF_SEMI | PF_ALLSEMI | PF_MASKPX; p.semi = 1; applyTex(p, wm.tex[rp.tex], true); p.maskZ = 0;
+            int z = (int)(zs / rp.n); if (rp.kind == K_FLOOR && S.otSort) z = 65535; ot.add(z, p); }
+    }
+    // the beam on a figure: one more directional light in its rig
+    void flashRig(psx::LightRig& L, vec3 c) const {
+        if (!fl.on) return; vec3 d = fl.pos - c; float dl = len(d); if (dl > fl.range || dl < .05f) return; vec3 ld = d * (1 / dl); float sp = smooth(fl.outer - .05f, fl.inner, -dot(ld, fl.dir)); if (sp <= 0) return;
+        if (sc.bvh.occluded(c, ld, dl - .1f)) return; float w = 1 - (dl / fl.range) * (dl / fl.range); vec3 col = fl.col * (sp * w * w * fl.power * 1.3f / (1 + dl * dl * .10f));
+        int k = L.n < 3 ? L.n++ : 2; L.dir[k] = ld; L.col[k] = col;
+    }
     void init() { gpu.init(); }
     void rebuild() {
         tm.reset(&gpu); std::fill(gpu.vram.begin(), gpu.vram.end(), 0); chr.build(tm); zom.buildZombie(tm); wm.build(sc, tm);
@@ -42,9 +75,10 @@ struct Engine {
 
     void frame(int ci, bool realtime, bool withActor, const Key& pose, vec3 pos, float yaw, float breath, const std::vector<Spark>* sparks, float flash, float fade, vec3 muzzle) {
         using namespace psx; gpu.beginFrame(); ot.clear(); Gte g = camGte(ci);
-        bool useBg = !realtime && fresh(ci);
-        if (useBg) { gpu.loadBackground(bgs[ci].c555.data(), bgs[ci].c888.data()); gpu.bgMask = bgs[ci].depth.data(); }
-        else { gpu.clearDraw(0); gpu.bgMask = 0; LightRig fl = rigAt(V(0, 0, 0)); wm.draw(ot, g, fl, -1, ci >= 0 && ci < (int)sc.cams.size() ? sc.cams[ci].floor : -1); }
+        bool useBg = !realtime && fresh(ci); int cf = ci >= 0 && ci < (int)sc.cams.size() ? sc.cams[ci].floor : -1;
+        if (fl.on) computeFlash(cf);
+        if (useBg) { gpu.loadBackground(bgs[ci].c555.data(), bgs[ci].c888.data()); gpu.bgMask = bgs[ci].depth.data(); if (fl.on) flashPass(g); }
+        else { gpu.clearDraw(0); gpu.bgMask = 0; LightRig fr = rigAt(V(0, 0, 0)); wm.draw(ot, g, fr, -1, cf, fl.on ? &flashCols : 0); }
         if (withActor) {
             LightRig L = rigAt(pos + V(0, 1.1f, 0));
             if (flash > 0 && L.n > 0) { int k = L.n < 3 ? L.n++ : 2; L.dir[k] = norm(muzzle - (pos + V(0, 1.1f, 0))); L.col[k] = V(1.6f, 1.3f, .8f) * flash; }
@@ -52,10 +86,11 @@ struct Engine {
             if (flash > 0) chr.glowAt(ot, g, muzzle, .45f * flash + .1f, 1);
         }
         for (auto& pl : pools) pool(g, pl);
-        for (auto& a : extras) { LightRig L = rigAt(a.pos + V(0, 1.1f, 0)); if (flash > 0 && L.n > 0 && len(muzzle - a.pos) < 6) { int k = L.n < 3 ? L.n++ : 2; L.dir[k] = norm(muzzle - (a.pos + V(0, 1.1f, 0))); L.col[k] = V(1.6f, 1.3f, .8f) * flash; }
+        if (fl.on) chr.glowAt(ot, g, fl.pos, .16f, 1);
+        for (auto& a : extras) { LightRig L = rigAt(a.pos + V(0, 1.1f, 0)); flashRig(L, a.pos + V(0, 1.1f, 0)); if (flash > 0 && L.n > 0 && len(muzzle - a.pos) < 6) { int k = L.n < 3 ? L.n++ : 2; L.dir[k] = norm(muzzle - (a.pos + V(0, 1.1f, 0))); L.col[k] = V(1.6f, 1.3f, .8f) * flash; }
             chr.shadow(ot, g, a.pos, .85f); zom.draw(ot, g, L, a.pose, a.pos, a.yaw, 0); }
         if (sparks) for (auto& s : *sparks) { if (s.kind == 1) blood(g, s.p, .035f + .02f * s.life); else chr.glowAt(ot, g, s.p, .05f + .05f * s.life, 1); }
-        ot.draw(gpu); overlays(flash, fade); extras.clear(); pools.clear();
+        ot.draw(gpu); overlays(flash, fade); extras.clear(); pools.clear(); fl.on = false;
     }
     // a blood droplet: a small flat dark-red square facing the camera
     void blood(const psx::Gte& g, vec3 w, float size) {
@@ -111,6 +146,7 @@ struct Engine {
 struct Game {
     Engine* E = 0; int cam = 0, floor = 0; bool camLocked = false; float fadeT = 0; int transition = 0;
     vec3 pos = { 0, 0, 0 }; float yaw = 0, t = 0, animT = 0, flash = 0, fireCool = 0, pushT = 0; int anim = A_IDLE, lastAnim = A_IDLE; float blendT = 1; Key lastPose;
+    bool torch = true;   // the flashlight (Q)
     bool realtime = false, showVram = false, showMask = false, showZones = false, camRel = false, help = false, holding = false; vec3 holdF, holdR;
     // door transition: phase 1 fade out, 2 door scene, 3 fade in at the destination
     int doorPhase = 0, doorIdx = -1; float doorT = 0; vec3 doorDest; float doorYaw = 0; int doorFloor = 0; bool doorStairs = false, doorHingeRight = false, doorPull = false;
@@ -237,6 +273,7 @@ struct Game {
         if (hit('T')) { transition = !transition; say(transition ? "fade between cameras" : "hard cuts"); }
         if (hit(VK_OEM_4) || hit(VK_OEM_6)) { int n = (int)sc.cams.size(); if (n) { for (int k = 0; k < n; k++) { cam = (cam + (hit(VK_OEM_6) ? 1 : n - 1)) % n; if (sc.cams[cam].floor == floor) break; } camLocked = true; say("camera locked ([ ] to cycle, L to unlock)"); } }
         if (hit('L')) { camLocked = false; say("automatic cameras"); }
+        if (hit('Q')) { torch = !torch; say(torch ? "flashlight on" : "flashlight off"); }
 
         bool run = key(VK_SHIFT) || key('X'); bool aim = key(VK_SPACE) || key('Z'); bool fire = (key(VK_CONTROL) || hit('F')) && aim;
         float fwdIn = (key(VK_UP) || key('W') ? 1.0f : 0) - (key(VK_DOWN) || key('S') ? 1.0f : 0), turnIn = (key(VK_RIGHT) || key('D') ? 1.0f : 0) - (key(VK_LEFT) || key('A') ? 1.0f : 0);
@@ -294,6 +331,8 @@ struct Game {
         using namespace psx;
         if (doorPhase == 2) { E->doorScene(doorT / 2.2f, doorStairs, doorHingeRight, doorPull); cv.resize(SW, SH); E->gpu.display(cv.px.data()); return; }
         for (auto& z : zs) if (z.floor == floor) { if (z.poolR > .02f) E->pools.push_back({ z.pos - fwdOf(z.yaw) * .45f, z.poolR, z.seed }); E->extras.push_back({ zPose(z), z.pos, z.yaw }); }
+        if (torch && (deadT < 0 || deadT < .6f)) { vec3 f = fwdOf(yaw); vec3 r = V(-f.z, 0, f.x); E->fl.on = true; E->fl.pos = pos + V(0, 1.3f, 0) + f * .3f + r * .1f;
+            float tilt = anim == A_AIM ? .08f : .2f; E->fl.dir = norm(f * cosf(tilt) + V(0, -sinf(tilt), 0)); }
         float deathFade = deadT >= 0 ? clampf((deadT - 1.2f) / 1.5f, 0, .4f) : 0;
         Key k = currentPose(); E->frame(cam, realtime, true, k, pos, yaw, deadT >= 0 ? 0 : sinf(t * 2.1f), &sparks, flash, tmax(fadeT, deathFade), muzzle());
         if (showVram) { cv.resize(VW, VH); for (int y = 0; y < VH; y++) for (int x = 0; x < VW; x++) cv.px[y * VW + x] = from555(E->gpu.vram[y * VW + x]); cv.text(6, 6, "VRAM 1024x512: framebuffers left, character page x640, room textures x704, CLUTs bottom rows", RGBc(255, 255, 120)); return; }
@@ -314,7 +353,7 @@ struct Game {
             L("7 gouraud", S.gouraud); L("8 fog", S.fog); L("9 textures", S.textures); L("0 coarse verts", S.coarseVerts); L("P poly limits  N step anim", S.limits);
             L("R real-time room  V vram  M mask  K zones", realtime);
             snprintf(b, sizeof b, "%s  T %s  [ ] cams  H hide", camRel ? "C cam-relative" : "C tank controls", transition ? "fade" : "cut"); L(b, false);
-            L("arrows move, shift run, space aim (locks on), ctrl fire", false); L("walk into a door (or E) to go through", false); L("Esc: back to the editor", false);
+            L("arrows move, shift run, space aim (locks on), ctrl fire", false); L("walk into a door (or E) to go through  Q flashlight", torch); L("Esc: back to the editor", false);
         } else { snprintf(b, sizeof b, "%s  %s  H: help", E->sc.floors[tclamp(floor, 0, (int)E->sc.floors.size() - 1)].name.c_str(), E->sc.cams.empty() ? "-" : E->sc.cams[cam].name.c_str()); cv.text(5, 5, b, RGBc(220, 220, 220)); }
         if (dmgFlash > 0) cv.blend(0, 0, SW, SH, RGBc(170, 0, 0), (int)(dmgFlash * 110));
         { const char* cond = hp > 66 ? "FINE" : hp > 33 ? "CAUTION" : hp > 0 ? "DANGER" : ""; u32 cc = hp > 66 ? RGBc(90, 230, 110) : hp > 33 ? RGBc(240, 200, 60) : RGBc(240, 60, 50);

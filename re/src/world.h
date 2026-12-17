@@ -4,10 +4,11 @@
 #pragma once
 #include "bake.h"
 
-struct RPoly { int n = 4, kind = K_WALL, tex = 0, room = -1, floor = 0; vec3 p[4]; vec3 nrm; u8 col[4][3]; u8 u[4], v[4]; };   // quads in PS1 Z order (0 1 / 2 3)
+// quads in PS1 Z order (0 1 / 2 3). col: baked light per vertex; pc: vertex paint per vertex (128 = 1.0)
+struct RPoly { int n = 4, kind = K_WALL, tex = 0, room = -1, floor = 0; vec3 p[4]; vec3 nrm; u8 col[4][3]; u8 pc[4][3]; u8 u[4], v[4]; };
 
 struct WorldMesh {
-    std::vector<RPoly> polys; std::vector<psx::Tex> tex; std::vector<int> texKey;
+    std::vector<RPoly> polys; std::vector<psx::Tex> tex; std::vector<int> texKey; bool showPaint = false;   // showPaint: unlit, paint only (the editor's paint view)
     static float period(int mat) { switch (mat) { case M_TILE: case M_CEIL: return .6f; case M_CHECKER: return .8f; case M_WOOD: return .84f; case M_BRICK: return .44f; default: return 1.0f; } }
     static bool stretch(int mat) { return mat == M_CRATE || mat == M_METAL || mat == M_DOOR; }
 
@@ -69,18 +70,26 @@ struct WorldMesh {
         float mu = 1e9f, mv = 1e9f; for (int i = 0; i < r.n; i++) { mu = tmin(mu, u[i]); mv = tmin(mv, v[i]); } mu = floorf(mu / 32) * 32; mv = floorf(mv / 32) * 32;
         for (int i = 0; i < r.n; i++) { r.u[i] = (u8)tclamp((int)(u[i] - mu), 0, 255); r.v[i] = (u8)tclamp((int)(v[i] - mv), 0, 255); }
         if (r.n == 3) { r.u[3] = r.u[2]; r.v[3] = r.v[2]; memcpy(r.col[3], r.col[2], 3); }
+        paintPoly(sc, r);
     }
+    static void paintPoly(const Scene& sc, RPoly& r) { for (int i = 0; i < 4; i++) { vec3 c = sc.paintAt(r.p[i < r.n ? i : r.n - 1]); r.pc[i][0] = (u8)tclamp((int)lroundf(c.x * 128), 0, 255); r.pc[i][1] = (u8)tclamp((int)lroundf(c.y * 128), 0, 255); r.pc[i][2] = (u8)tclamp((int)lroundf(c.z * 128), 0, 255); } }
+    // vertex paint changed: refresh the painted colours (only near c when r > 0); the baked lighting stays
+    void repaint(const Scene& sc, vec3 c = V(0, 0, 0), float r = -1) { for (RPoly& p : polys) { if (r > 0 && len(p.p[0] - c) > r + 1.0f) continue; paintPoly(sc, p); } }
 
     // GeometryRenderer, static part: transform, cull, fog, sort into the OT
-    void draw(psx::OT& ot, const psx::Gte& g0, const psx::LightRig& L, int onlyRoom = -1, int onlyFloor = -1) const {
+    // flash: optional extra light per poly vertex (polys.size() * 4, linear 1.0 = 128), added to the baked light (the flashlight)
+    void draw(psx::OT& ot, const psx::Gte& g0, const psx::LightRig& L, int onlyRoom = -1, int onlyFloor = -1, const std::vector<vec3>* flash = 0) const {
         using namespace psx; Gte g = g0; g.setObject(mident(), V(0, 0, 0));
-        for (const RPoly& rp : polys) {
+        for (size_t pi = 0; pi < polys.size(); pi++) { const RPoly& rp = polys[pi];
             if (onlyFloor >= 0 && rp.floor != onlyFloor) continue; if (onlyRoom >= 0 && rp.room != onlyRoom) continue;
             if (dot(rp.nrm, g.camPos - rp.p[0]) <= 0) continue;
             Prim p; p.n = (u8)rp.n; bool ok = true; float zs = 0; int offL = 0, offR = 0, offT = 0, offB = 0;
             for (int i = 0; i < rp.n && ok; i++) { if (!g.rtp(rp.p[i], p.v[i])) ok = false; zs += p.v[i].z; offL += p.v[i].x < 0; offR += p.v[i].x >= SW; offT += p.v[i].y < 0; offB += p.v[i].y >= SH; }
             if (!ok || offL == rp.n || offR == rp.n || offT == rp.n || offB == rp.n) continue;
-            for (int i = 0; i < rp.n; i++) { int s = S.gouraud ? i : 0; p.v[i].r = rp.col[s][0]; p.v[i].g = rp.col[s][1]; p.v[i].b = rp.col[s][2]; p.v[i].u = rp.u[i]; p.v[i].v = rp.v[i]; fogVert(L, p.v[i]); }
+            for (int i = 0; i < rp.n; i++) { int s = S.gouraud ? i : 0; vec3 fl = flash ? (*flash)[pi * 4 + s] * 128.0f : V(0, 0, 0);
+                vec3 bc = showPaint ? V(100, 100, 100) : V(rp.col[s][0], rp.col[s][1], rp.col[s][2]);
+                p.v[i].r = (u8)tmin(255, (int)((bc.x + fl.x) * rp.pc[s][0]) >> 7); p.v[i].g = (u8)tmin(255, (int)((bc.y + fl.y) * rp.pc[s][1]) >> 7); p.v[i].b = (u8)tmin(255, (int)((bc.z + fl.z) * rp.pc[s][2]) >> 7);
+                p.v[i].u = rp.u[i]; p.v[i].v = rp.v[i]; fogVert(L, p.v[i]); }
             p.flags = PF_GOUR | PF_3D; applyTex(p, tex[rp.tex], true);
             if (!S.textures) { p.flags &= ~PF_TEX; for (int i = 0; i < rp.n; i++) { p.v[i].r = (u8)tmin(255, p.v[i].r * 3 / 4); p.v[i].g = (u8)tmin(255, p.v[i].g * 3 / 4); p.v[i].b = (u8)tmin(255, p.v[i].b * 3 / 4); } }
             int z = (int)(zs / rp.n); if (rp.kind == K_FLOOR && S.otSort) z = 65535;   // floors go to the far end of the OT, as games did

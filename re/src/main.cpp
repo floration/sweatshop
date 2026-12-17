@@ -101,6 +101,13 @@ static void runShots() {
         LOG("door %s: %s, floor %d -> %d, now at %.2f %.2f %.2f, camera %s", tag, shot ? "went through" : "DID NOT OPEN", f0, g_G.floor, g_G.pos.x, g_G.pos.y, g_G.pos.z, sc.cams.empty() ? "-" : sc.cams[g_G.cam].name.c_str());
     };
     doorTest("hall", 0, P(9.2f, 3.1f), PI / 2); doorTest("stairs", 0, P(21.2f, 3.0f), PI / 2);
+    // flashlight: the same spot with it on and off, over the baked background and in real time
+    { memset(g_in.down, 0, sizeof g_in.down); memset(g_in.hit, 0, sizeof g_in.hit); startPlay(0, P(6.2f, 5.0f), -PI / 2 - .35f); g_G.zs.clear(); g_G.camLocked = false; g_G.update(1 / 30.0f);
+      g_G.torch = false; g_G.render(cv); writePng("test_results/flashlight_off.png", cv.px.data(), cv.w, cv.h, 2);
+      g_G.torch = true; LARGE_INTEGER q0, q1, qf; QueryPerformanceFrequency(&qf); QueryPerformanceCounter(&q0); g_G.render(cv); QueryPerformanceCounter(&q1); writePng("test_results/flashlight_on.png", cv.px.data(), cv.w, cv.h, 2);
+      LOG("flashlight: %d lit polygons, frame %.1f ms", g_E.flashLit, (q1.QuadPart - q0.QuadPart) * 1000.0 / qf.QuadPart);
+      g_G.realtime = true; g_G.render(cv); writePng("test_results/flashlight_realtime.png", cv.px.data(), cv.w, cv.h, 2); g_G.realtime = false;
+      startPlay(0, P(12.0f, 3.0f), PI / 2); g_G.zs.clear(); g_G.update(1 / 30.0f); g_G.render(cv); writePng("test_results/flashlight_corridor.png", cv.px.data(), cv.w, cv.h, 2); }
     // zombie: it notices you at the spawn and shambles over; aim (locks on) and shoot it down
     if (!sc.enemies.empty()) {
         auto step = [&](int n) { for (int k = 0; k < n; k++) { g_G.update(1 / 30.0f); memset(g_in.hit, 0, sizeof g_in.hit); } };
@@ -153,6 +160,20 @@ static void runShots() {
         int y0 = g_in.my; for (int k = 1; k <= 5; k++) { g_in.my = y0 - (int)lroundf(g_Ed.sk * k / 5); g_Ed.frame(cv, 1280, 900, 1 / 60.0f); } writePng("test_results/editor_side.png", cv.px.data(), cv.w, cv.h, 1);
         g_in.lb = false; g_Ed.frame(cv, 1280, 900, 1 / 60.0f); LOG("side view: crate big raised from 0 to %.2f m", sc.boxes[bi].y); }
       g_Ed.restore(before); g_Ed.undo.clear(); g_Ed.select(Sel()); }
+    // vertex paint: grime on the hall floor and blood on a wall, brushed through the hallA camera view; then the bake and the flashlight show it
+    { std::string before = sc.text(); int hc = -1; for (size_t i = 0; i < sc.cams.size(); i++) if (sc.cams[i].name == "hallA") hc = (int)i;
+      if (hc >= 0) { g_Ed.floor = 0; g_Ed.select({ T_CAM, hc }); g_Ed.tool = TOOL_PAINT; g_in.lb = false; g_Ed.frame(cv, 1280, 900, 1 / 60.0f); int px0 = g_Ed.mapW + 8, pv = g_Ed.pv;
+        auto stroke = [&](int preset, float r, float x0, float y0, float x1, float y1) { g_Ed.paintPreset = preset; const PaintPreset& p = PAINT_PRESETS[preset]; g_Ed.paintCol = V(p.r, p.g, p.b); g_Ed.paintR = r; g_Ed.paintAmt = 1;
+            for (int k = 0; k <= 30; k++) { float f = k / 30.0f; g_in.mx = px0 + (int)((x0 + (x1 - x0) * f) * pv); g_in.my = 8 + (int)((y0 + (y1 - y0) * f) * pv); g_in.lb = true; g_in.lbHit = k == 0; g_Ed.frame(cv, 1280, 900, 1 / 60.0f); }
+            g_in.lb = false; g_in.lbHit = false; g_Ed.frame(cv, 1280, 900, 1 / 60.0f); };
+        stroke(1, .8f, 120, 200, 230, 215); stroke(2, .45f, 245, 105, 275, 135);
+        g_in.mx = px0 + 270 * pv; g_in.my = 8 + 120 * pv; g_Ed.frame(cv, 1280, 900, 1 / 60.0f); writePng("test_results/editor_paint.png", cv.px.data(), cv.w, cv.h, 1);
+        { int mn = 999, nf = 0; for (auto& rp : g_E.wm.polys) for (int i = 0; i < rp.n; i++) { int v = rp.pc[i][0] + rp.pc[i][1] + rp.pc[i][2]; if (v < mn) mn = v; if (rp.kind == K_FLOOR && v < 300) nf++; } LOG("paint: darkest mesh vertex %d/384, %d darkened floor vertices", mn, nf); }
+        LOG("paint: %d painted lattice points, %d dabs, background now %s", (int)sc.paint.size(), g_Ed.paintDabs, g_E.fresh(hc) ? "fresh (WRONG)" : "stale");
+        g_Ed.tool = TOOL_SELECT; Background bg = bakeCamera(sc, sc.cams[hc]); std::vector<u32> px(bg.c555.size()); for (size_t i = 0; i < px.size(); i++) px[i] = psx::from555(bg.c555[i]); writePng("test_results/paint_bake.png", px.data(), psx::SW, psx::SH, 2);
+        if (hc < (int)g_E.bgs.size()) g_E.bgs[hc] = bg; startPlay(0, P(6.2f, 5.0f), -PI / 2 - .35f); g_G.zs.clear(); g_G.cam = hc; g_G.camLocked = true; g_G.update(1 / 30.0f); g_G.render(cv); writePng("test_results/paint_flashlight.png", cv.px.data(), cv.w, cv.h, 2);
+        std::string t1 = sc.text(); Scene c3; c3.parse(t1); LOG("paint: round trip %s (%d points)", c3.paint == sc.paint ? "identical" : "DIFFERENT", (int)c3.paint.size()); }
+      g_Ed.restore(before); g_Ed.undo.clear(); g_Ed.select(Sel()); g_Ed.tool = TOOL_SELECT; g_E.loadBgs(); }
     LOG("shots done");
 }
 

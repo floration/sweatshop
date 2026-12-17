@@ -30,7 +30,9 @@ struct Settings {
 };
 static Settings S;
 
-enum { PF_TEX = 1, PF_GOUR = 2, PF_SEMI = 4, PF_RAW = 8, PF_3D = 16 };
+// PF_ALLSEMI: blend every texel (not only STP ones). PF_MASKPX: per-pixel test against the background depth with a
+// small bias, so a polygon can lie exactly on the surface the background shows (the flashlight pass) and still be hidden behind other things.
+enum { PF_TEX = 1, PF_GOUR = 2, PF_SEMI = 4, PF_RAW = 8, PF_3D = 16, PF_ALLSEMI = 32, PF_MASKPX = 64 };
 enum { T4 = 0, T8 = 1, T15 = 2 };
 
 static inline u16 rgb555(int r, int g, int b) { u16 c = (u16)(tclamp(r, 0, 255) >> 3 | (tclamp(g, 0, 255) >> 3) << 5 | (tclamp(b, 0, 255) >> 3) << 10); return c ? c : 0x0421; }   // 0 is "transparent", keep black opaque
@@ -89,8 +91,9 @@ struct Gpu {
         float ex[3], ey[3], ec[3]; bool tl[3];
         for (int i = 0; i < 3; i++) { const Vert& a = *v[(i + 1) % 3]; const Vert& b = *v[(i + 2) % 3]; float dx = b.x - a.x, dy = b.y - a.y; ex[i] = -dy; ey[i] = dx; ec[i] = dy * a.x - dx * a.y; tl[i] = dy < 0 || (dy == 0 && dx > 0); }
         float inv = 1.0f / area; bool tex = (p.flags & PF_TEX) && S.textures, gour = (p.flags & PF_GOUR) != 0, raw = (p.flags & PF_RAW) != 0, semi = (p.flags & PF_SEMI) != 0, is3d = (p.flags & PF_3D) != 0;
-        bool persp = tex && !S.affine && is3d; bool needZ = is3d && (!S.otSort || (S.maskMode == 2 && bgMask && p.maskZ != 0xffff) || persp);
-        bool mask = bgMask && S.maskMode && p.maskZ != 0xffff; bool dith = S.dither && !raw;
+        bool maskPx = (p.flags & PF_MASKPX) && bgMask, allSemi = (p.flags & PF_ALLSEMI) != 0;
+        bool persp = tex && !S.affine && is3d; bool needZ = is3d && (!S.otSort || (S.maskMode == 2 && bgMask && p.maskZ != 0xffff) || persp || maskPx);
+        bool mask = bgMask && (S.maskMode || maskPx) && p.maskZ != 0xffff; bool dith = S.dither && !raw;
         float iz[3]; for (int i = 0; i < 3; i++) iz[i] = 1.0f / tmax(v[i]->z, 1.0f);
         for (int py = y0; py <= y1; py++) {
             float sy = py + .5f;
@@ -100,8 +103,8 @@ struct Gpu {
                 if (!in) continue;
                 float b0 = w[0] * inv, b1 = w[1] * inv, b2 = w[2] * inv; int idx = py * SW + px;
                 float z = 0, pz = 0; if (needZ || persp) { pz = b0 * iz[0] + b1 * iz[1] + b2 * iz[2]; z = 1.0f / pz; }
-                if (mask) { float zt = S.maskMode == 2 && is3d ? z : (float)p.maskZ; if ((float)bgMask[idx] <= zt) continue; }
-                if (!S.otSort && is3d && z >= zb[idx]) continue;
+                if (mask) { float zt = maskPx ? z - (50 + z * .04f) : S.maskMode == 2 && is3d ? z : (float)p.maskZ; if ((float)bgMask[idx] <= zt) continue; }
+                if (!S.otSort && is3d && !allSemi && z >= zb[idx]) continue;
                 int r, g, b;
                 if (gour) { r = (int)(b0 * v[0]->r + b1 * v[1]->r + b2 * v[2]->r); g = (int)(b0 * v[0]->g + b1 * v[1]->g + b2 * v[2]->g); b = (int)(b0 * v[0]->b + b1 * v[1]->b + b2 * v[2]->b); }
                 else { r = v[0]->r; g = v[0]->g; b = v[0]->b; }
@@ -114,9 +117,9 @@ struct Gpu {
                     stp = (t & 0x8000) != 0; int tr = (t & 31) << 3, tg = (t >> 5 & 31) << 3, tb = (t >> 10 & 31) << 3;
                     if (raw) { r = tr; g = tg; b = tb; } else { r = tr * r >> 7; g = tg * g >> 7; b = tb * b >> 7; }   // 128 is 1.0, so the colour can brighten up to 2x
                 } else stp = true;
-                if (dith) { int d = DITHER[py & 3][px & 3]; r += d; g += d; b += d; }
+                if (dith && !allSemi) { int d = DITHER[py & 3][px & 3]; r += d; g += d; b += d; }
                 r = tclamp(r, 0, 255); g = tclamp(g, 0, 255); b = tclamp(b, 0, 255);
-                bool blend = semi && stp;
+                bool blend = semi && (stp || allSemi);
                 if (!hiMode) {
                     u16& dst = vram[((drawY + py) & 511) * VW + px]; if (checkMask && (dst & 0x8000)) continue;
                     int R = r >> 3, G = g >> 3, Bc = b >> 3;

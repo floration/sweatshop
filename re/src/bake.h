@@ -73,7 +73,7 @@ static Background bakeCamera(const Scene& sc, const Cam& cam, BakeProgress* prog
                     float sx = x + (i + .5f) / S, sy = y + (j + .5f) / S; vec3 d = camRay(g, sx, sy); float t = 200; int ti = sc.bvh.hit(cam.pos, d, t);
                     if (ti < 0) continue;
                     const Face& f = sc.faces[sc.bvh.tris[ti].face]; vec3 p = cam.pos + d * t; vec3 n = f.nrm; if (dot(n, d) > 0) n = -n;
-                    vec3 a = albedo(f, p); vec3 E = irradiance(sc, p, n, sc.bake.ao, 3, seed);
+                    vec3 a = albedo(f, p) * sc.paintAt(p); vec3 E = irradiance(sc, p, n, sc.bake.ao, 3, seed);
                     vec3 c = V(s2l(a.x), s2l(a.y), s2l(a.z)) * E * sc.bake.exposure; acc += c;
                     if (i == S / 2 && j == S / 2 && f.kind != K_FLOOR) bg.depth[y * W + x] = (u16)tmin(65534.0f, dot(d * t, fwd) * 1000.0f);
                 }

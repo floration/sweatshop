@@ -18,7 +18,12 @@ WORKFLOW
      scene text back in from the clipboard.
 
 EDITOR
-  Tools (toolbar or keys): 1 Select  2 Room  3 Door  4 Window  5 Box  6 Light  7 Camera  8 Spawn  9 Zombie
+  Tools (toolbar or keys): 1 Select  2 Room  3 Door  4 Window  5 Box  6 Light  7 Camera  8 Spawn  9 Zombie  0 Paint
+  VERTEX PAINT (0): the camera view switches to an unlit paint view. Drag on any surface in it (or on the map
+  for floors and tops) to paint; shift+drag cleans back to plain, alt+click picks up a colour, [ ] brush size.
+  The panel has presets (grime, soot, blood, moss, rust, damp, warm/cold glow), colour (1 1 1 = unchanged,
+  up to 2 = brighter), radius, strength and "wipe this floor". Paint lives on a 25 cm lattice in the scene
+  file, tints the real-time mesh's vertex colours at once, and goes into the backgrounds on the next bake (B).
   Zombies are red circles on the map (the line shows which way they face): drag to move, Q/E to turn,
   "shots to kill" in the panel. They show up idle in the camera preview but aren't baked into backgrounds.
      Room: click the corners (snaps to 10 cm and to existing corners, alt = free), click the first corner,
@@ -59,6 +64,11 @@ EDITOR
 TEST MODE (30 fps, like the original hardware games)
   arrows / WASD  tank controls    shift  run    space  aim    ctrl or F (while aiming)  fire
   walk into a closed door or press E / Enter facing it to go through
+  Q  flashlight on/off. The sample scene is night now (moonlight through the windows, a dying tube, a desk
+  lamp). The flashlight is a spot light from your chest: it lights the world mesh's vertices (with a shadow
+  ray each), and over a pre-rendered background those lit, textured polygons are added on top, depth-tested
+  against the background's depth so pillars and crates still hide what is behind them. Zombies in the beam
+  get lit too. In real-time mode (R) the same light goes straight into the vertex colours.
   Zombies: one waits behind the hall counter. It wakes when it sees you, when you get close, or at a
   gunshot, then shambles over and bites (25 damage, 4 bites kill). Aiming turns you toward the nearest
   zombie you can see; 5 handgun hits put it down. Condition (FINE/CAUTION/DANGER) is top right; when you
@@ -73,7 +83,7 @@ TEST MODE (30 fps, like the original hardware games)
 
 SCENE FILE
   Plain text, written by the editor and safe to edit by hand (it hot-reloads). The comment block at the top
-  of every saved scene lists the line formats: level, room, door, window, box, light, camera, spawn, enemy.
+  of every saved scene lists the line formats: level, room, door, window, box, light, camera, spawn, enemy, paint.
   Every object has a name and an optional desc "...".
 
 BUILD

@@ -135,6 +135,27 @@ struct Scene {
     std::vector<Face> faces; std::vector<Seg> solid; std::vector<std::vector<P2>> walkPolys, blockPolys; std::vector<int> walkFloor, blockFloor; BVH bvh; std::vector<WalkGrid> grids; u32 geoHash = 0;
     float minX = 0, minZ = 0, maxX = 10, maxZ = 10; std::string err;
 
+    // ---- vertex paint: colour multipliers on a 25 cm lattice (128 = 1.0, up to 2x), sampled trilinearly wherever a
+    // surface is shaded (the baked background, the real-time mesh's vertices, the flashlight pass). Unpainted = 1.0.
+    static constexpr float PCELL = .25f;
+    std::map<long long, u32> paint;
+    static long long pkey(int i, int j, int k) { return ((long long)(i + (1 << 20)) << 42) | ((long long)(j + (1 << 20)) << 21) | (long long)(k + (1 << 20)); }
+    static void punkey(long long key, int& i, int& j, int& k) { i = (int)((key >> 42) & 0x1fffff) - (1 << 20); j = (int)((key >> 21) & 0x1fffff) - (1 << 20); k = (int)(key & 0x1fffff) - (1 << 20); }
+    vec3 paintNode(int i, int j, int k) const { auto it = paint.find(pkey(i, j, k)); if (it == paint.end()) return V(1, 1, 1); u32 c = it->second; return V((c & 255) / 128.0f, (c >> 8 & 255) / 128.0f, (c >> 16 & 255) / 128.0f); }
+    vec3 paintAt(vec3 p) const {
+        if (paint.empty()) return V(1, 1, 1); float fx = p.x / PCELL, fy = p.y / PCELL, fz = p.z / PCELL; int i = (int)floorf(fx), j = (int)floorf(fy), k = (int)floorf(fz); float ax = fx - i, ay = fy - j, az = fz - k; vec3 s = V(0, 0, 0);
+        for (int c = 0; c < 8; c++) { int di = c & 1, dj = c >> 1 & 1, dk = c >> 2 & 1; float w = (di ? ax : 1 - ax) * (dj ? ay : 1 - ay) * (dk ? az : 1 - az); if (w > 0) s += paintNode(i + di, j + dj, k + dk) * w; } return s;
+    }
+    // one dab of the brush at c on a surface facing n: nodes within r (on the front side) move toward col by amt (with falloff)
+    int brush(vec3 c, vec3 n, float r, vec3 col, float amt) {
+        int changed = 0; int i0 = (int)floorf((c.x - r) / PCELL), i1 = (int)ceilf((c.x + r) / PCELL), j0 = (int)floorf((c.y - r) / PCELL), j1 = (int)ceilf((c.y + r) / PCELL), k0 = (int)floorf((c.z - r) / PCELL), k1 = (int)ceilf((c.z + r) / PCELL);
+        for (int i = i0; i <= i1; i++) for (int j = j0; j <= j1; j++) for (int k = k0; k <= k1; k++) {
+            vec3 q = V(i * PCELL, j * PCELL, k * PCELL); vec3 d = q - c; float dl = len(d); if (dl > r || dot(d, n) < -PCELL * .55f) continue; float w = 1 - (dl / r) * (dl / r); w *= w * amt;
+            vec3 v = mix(paintNode(i, j, k), col, clampf(w, 0, 1)); int R = tclamp((int)lroundf(v.x * 128), 0, 255), G = tclamp((int)lroundf(v.y * 128), 0, 255), B = tclamp((int)lroundf(v.z * 128), 0, 255);
+            long long key = pkey(i, j, k); if (abs(R - 128) <= 1 && abs(G - 128) <= 1 && abs(B - 128) <= 1) { changed += (int)paint.erase(key); continue; }
+            u32 nc = (u32)(R | G << 8 | B << 16); auto it = paint.find(key); if (it == paint.end() || it->second != nc) { paint[key] = nc; changed++; } }
+        return changed;
+    }
     float elev(int f) const { return f >= 0 && f < (int)floors.size() ? floors[f].elev : 0; }
     bool walk(int f, float x, float z) const { return f >= 0 && f < (int)grids.size() && grids[f].ok(x, z); }
 
@@ -191,6 +212,7 @@ struct Scene {
                 auto it = a.kv.find("zone"); if (it != a.kv.end()) for (size_t i = 0; i + 1 < it->second.size(); i += 2) c.zone.push_back(P((float)atof(it->second[i].s.c_str()), (float)atof(it->second[i + 1].s.c_str())));
                 cams.push_back(c);
             }
+            else if (k == "paint") { if (t.size() >= 7) { int r = atoi(t[4].s.c_str()), g = atoi(t[5].s.c_str()), b = atoi(t[6].s.c_str()); paint[pkey(atoi(t[1].s.c_str()), atoi(t[2].s.c_str()), atoi(t[3].s.c_str()))] = (u32)(tclamp(r, 0, 255) | tclamp(g, 0, 255) << 8 | tclamp(b, 0, 255) << 16); } }
             else if (k == "enemy") { static const std::map<std::string, int> A_EN = { {"f",1},{"desc",1},{"hp",1},{"kind",1} }; Args a(t, A_EN); Enemy e; e.name = a.words.empty() ? "zombie" : a.words[0]; e.floor = (int)a.f("f", 0);
                 e.p = P(a.n(0), a.n(1)); e.yaw = a.n(2) * PI / 180; e.hp = tclamp((int)a.f("hp", 5), 1, 99); e.kind = a.s("kind", "zombie"); e.desc = a.s("desc"); enemies.push_back(e); }
             else if (k == "spawn") { Args a(t, A_SPAWN); spawn = P(a.n(0), a.n(1)); spawnYaw = a.n(2) * PI / 180; spawnFloor = (int)a.f("f", 0); }
@@ -219,6 +241,7 @@ struct Scene {
         o += "# light <name> f <floor> x y z r g b radius power [desc]   (y above the floor)\n";
         o += "# camera <name> f <floor> x y z  lookx looky lookz  fov [desc] zone x z x z ...\n";
         o += "# enemy <name> f <floor> x z facing hp <shots> [desc]   a zombie; facing in degrees, 0 = north\n";
+        o += "# paint i j k r g b   vertex paint at lattice node (i j k) x 0.25 m; 128 = unchanged, 255 = twice as bright\n";
         o += "# walls <thickness>   the gap kept between neighbouring rooms, the same everywhere\n";
         o += "# Materials: plaster panel tile checker wood carpet concrete brick crate metal ceiling door\n\n";
         L("name %s\n", name.c_str()); L("fog %s %s %s %s %s\n", f2(fogNear, x1), f2(fogFar, x2), f2(fogCol.x, x3), f2(fogCol.y, x4), f2(fogCol.z, x5));
@@ -246,6 +269,8 @@ struct Scene {
             if (!c.desc.empty()) L(" desc %s", quote(c.desc).c_str()); if (!c.zone.empty()) { o += " zone"; for (auto& p : c.zone) L(" %s %s", f2(p.x, x1), f2(p.z, x2)); } o += "\n"; }
         L("\nspawn %s %s %s f %d\n", f2(spawn.x, x1), f2(spawn.z, x2), f2(roundf(spawnYaw * 180 / PI), x3), spawnFloor);
         if (!enemies.empty()) o += "\n";
+        if (!paint.empty()) o += "\n# vertex paint: lattice node (25 cm steps) and colour, 128 = unchanged\n";
+        for (auto& pp : paint) { int i, j, k; punkey(pp.first, i, j, k); L("paint %d %d %d %u %u %u\n", i, j, k, pp.second & 255, pp.second >> 8 & 255, pp.second >> 16 & 255); }
         for (auto& e : enemies) { L("enemy %s f %d %s %s %s hp %d", quote(e.name).c_str(), e.floor, f2(e.p.x, x1), f2(e.p.z, x2), f2(roundf(e.yaw * 180 / PI), x3), e.hp); if (e.kind != "zombie") L(" kind %s", e.kind.c_str()); if (!e.desc.empty()) L(" desc %s", quote(e.desc).c_str()); o += "\n"; }
         return o;
     }
@@ -259,6 +284,7 @@ struct Scene {
         for (auto& o : openings) { snprintf(b, sizeof b, "O%d %d %d %.2f %.2f %.2f %.2f %.2f %.2f %.2f|", o.floor, o.door, o.type, o.a.x, o.a.z, o.b.x, o.b.z, o.lo, o.hi, o.depth); s += b; }
         for (auto& x : boxes) { snprintf(b, sizeof b, "B%d %.2f %.2f %.2f %.2f %.2f %.2f %.2f %d %.2f %.2f %.2f|", x.floor, x.c.x, x.c.z, x.w, x.d, x.h, x.yaw, x.y, x.mat, x.col.x, x.col.y, x.col.z); s += b; }
         for (auto& l : lights) { snprintf(b, sizeof b, "%.2f %.2f %.2f %.2f %.2f %.2f %.2f %.2f|", l.p.x, l.p.y, l.p.z, l.col.x, l.col.y, l.col.z, l.radius, l.power); s += b; }
+        for (auto& pp : paint) { snprintf(b, sizeof b, "P%lld %u|", pp.first, pp.second); s += b; }
         snprintf(b, sizeof b, "amb %.3f %.3f %.3f", ambient.x, ambient.y, ambient.z); s += b; geoHash = fnv(s.data(), s.size());
     }
     u32 camHash(const Cam& c) const { int v[8] = { (int)lroundf(c.pos.x * 100), (int)lroundf(c.pos.y * 100), (int)lroundf(c.pos.z * 100), (int)lroundf(c.tgt.x * 100), (int)lroundf(c.tgt.y * 100), (int)lroundf(c.tgt.z * 100), (int)lroundf(c.fov * 10), bake.ss * 1000 + (int)(bake.mdec * 100) }; return fnv(v, sizeof v, geoHash); }
