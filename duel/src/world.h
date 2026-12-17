@@ -11,8 +11,11 @@ struct Spawn { V3 p; float yaw; };
 static std::vector<Spawn> gSpawns;
 static std::vector<V3> gNav;  // places the bot wanders between
 
-static const V3 PMIN = {-15, -15, -24}, PMAX = {15, 15, 32};
-static const float VIEWH = 26;
+// players are Quake 3 size x PSCALE (goochie: 1.25x): collision box, eye height, hit capsule and drawn model all
+// grow; speeds, jumps, step height, weapons and the map stay Quake 3's
+static const float PSCALE = 1.25f;
+static const V3 PMIN = {-15 * PSCALE, -15 * PSCALE, -24 * PSCALE}, PMAX = {15 * PSCALE, 15 * PSCALE, 32 * PSCALE};
+static const float VIEWH = 26 * PSCALE;
 
 static void solid(V3 mn, V3 mx, float r, float g, float b, float tile = 64, float mat = MAT_TILE) {
   Box x = {mn, mx, {r, g, b, 1}, mat, tile};

@@ -101,8 +101,8 @@ static void feed(const char* s) {
 }
 static const char* pname(int i) { return i == 0 ? "YOU" : P[1].kind == PK_BOT ? "BOT" : "ENEMY"; }
 
-static const V3 PMAX_DUCK = {15, 15, 16};
-static const float VIEWH_DUCK = 12;
+static const V3 PMAX_DUCK = {15 * PSCALE, 15 * PSCALE, 16 * PSCALE};
+static const float VIEWH_DUCK = 12 * PSCALE;
 static V3 pmaxs(const Player& p) { return p.ducked ? PMAX_DUCK : PMAX; }
 static V3 eyePos(const Player& p) { return p.pos + V3{0, 0, p.ducked ? VIEWH_DUCK : VIEWH}; }
 static bool playerBox(int i, V3& mn, V3& mx) {

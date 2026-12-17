@@ -101,9 +101,10 @@ static GradeKnob gCharK[] = {
 };
 static const int NCHARK = (int)(sizeof gCharK / sizeof gCharK[0]);
 static void charUpdate() {
-  gMdlOff = {(float)gCharK[0].v, (float)gCharK[1].v, (float)gCharK[2].v};
-  gMdlW = gCharK[3].v / 100.0f; gMdlH = gCharK[4].v / 100.0f;
-  gHitR = (float)gCharK[5].v; gHitH = (float)gCharK[6].v; gHitZ = (float)gCharK[7].v;
+  // the knobs are in Quake 3 player size; everything they set is scaled up with the player (PSCALE)
+  gMdlOff = V3{(float)gCharK[0].v, (float)gCharK[1].v, (float)gCharK[2].v} * PSCALE;
+  gMdlW = gCharK[3].v / 100.0f * PSCALE; gMdlH = gCharK[4].v / 100.0f * PSCALE;
+  gHitR = gCharK[5].v * PSCALE; gHitH = gCharK[6].v * PSCALE; gHitZ = gCharK[7].v * PSCALE;
   gRagPull = gCharK[8].v;
   // flat world colours: the map mesh is rewritten only when a setting actually changed
   static int last[11];

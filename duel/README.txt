@@ -31,6 +31,9 @@ MOVEMENT (F4 or the menu switches VQ3 / CPM, as in DeFRaG)
       M2 before the next.
     (Warfork's up speeds are 174 / 330 x 850/800 to make up for its 850 gravity; at duel's 800 the raw values
     give the same heights.)
+  Players are 1.25x Quake 3 size (PSCALE in world.h): a 37.5 x 37.5 x 70 box with the eye 32.5 above the
+  origin, and the hit capsule and drawn model scaled to match. Speeds, jump, step height, weapons and the map
+  are unchanged. The F1 CHARACTER knobs are in Quake 3 size and get scaled by the same 1.25.
   Walking follows the floor's plane like Quake 3's PM_WalkMove (slopes keep your speed instead of being
   rammed), a slide that hits the same plane twice is nudged off it (Q3 PM_SlideMove), and every map brush gets
   bevel planes at load (axial + vertical-edge, as q3map2 would add) so sharp brush corners don't turn into
