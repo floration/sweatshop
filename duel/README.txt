@@ -119,8 +119,8 @@ CONTROLS
                       z-buffer view is drawn as a blend from the near colour to the far one, default
                       black -> white), and FLOOR / WALLS / CEILING for the flat world. RESET COLOURS puts
                       them back.
-                    TEXT SHADOW - length of the HUD text's black shadow, as % of each letter's distance
-                               from the screen centre (0 = none, default 8, up to 50)
+                    TEXT SHADOW - length of the HUD text's black shadow, down and to the right, in
+                               pixels x the UI scale (0 = none, default 2, up to 20)
                     CHARACTER (right panel, under the colours) - MODEL FORWARD / RIGHT / UP shift the drawn
                       model (defaults forward -2, right -4: the fit for this model), MODEL WIDTH % /
                       HEIGHT % scale it (visual only; width 125% by default), HITBOX RADIUS / HEIGHT / UP
@@ -181,9 +181,9 @@ BUILD
   Text is the Goma Octagon font (uploads\gomarice_goma_octagon.ttf -> assets\goma_octagon.ttf, baked in as
   src\font_goma.inc). If the font is a pixel font, its native grid size is detected and text uses whole
   multiples of it, hard-edged. Each text size is rasterised by GDI at its real pixel size the first time it's used
-  (no scaling) and drawn one texel per pixel. Text is always white, with a long solid black shadow extruded from
-  every letter away from one vanishing point at the centre of the screen (8% of the letter's distance from it, in
-  steps under the stroke width so it's one continuous shape). All shadows of a UI layer go down before all its
+  (no scaling) and drawn one texel per pixel. Text is always white, with a solid black shadow extruded straight down
+  and to the right from every letter, the same everywhere on screen (2 pixels x the UI scale by default, stamped
+  at every pixel so it's one continuous shape). All shadows of a UI layer go down before all its
   letters (textFlush), so shadows never cover other text;
   characters it lacks fall back to a built-in 5x7 font at a whole-number scale. Fog lives in shaders\fog.glsl (shared by the world, map and skin shaders).
   After building, build.bat runs "duel.exe -selftest obj\selftest.txt" (headless, no window) and prints it:

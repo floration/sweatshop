@@ -182,7 +182,7 @@ static void loadCfg() {
     else if (!strcmp(k, "wdepth2")) gWorldDepth = atoi(v) != 0;
     else if (!strcmp(k, "dfog")) gDistFog = std::max(0, std::min(100, atoi(v)));
     else if (!strcmp(k, "vfog")) gVolFog = std::max(0, std::min(100, atoi(v)));
-    else if (!strcmp(k, "tshadow")) gTextShadow = std::max(0, std::min(50, atoi(v)));
+    else if (!strcmp(k, "tshadow2")) gTextShadow = std::max(0, std::min(20, atoi(v)));
     else {
       for (auto& gk : gGrade) if (!strcmp(k, gk.key)) gk.v = std::max(gk.mn, std::min(gk.mx, atoi(v)));
       for (auto& gk : gColK) if (!strcmp(k, gk.key)) gk.v = std::max(gk.mn, std::min(gk.mx, atoi(v)));
@@ -200,7 +200,7 @@ static void saveCfg() {
   for (auto& gk : gGrade) fprintf(f, "%s %d\n", gk.key, gk.v);
   for (auto& gk : gColK) fprintf(f, "%s %d\n", gk.key, gk.v);
   for (auto& gk : gCharK) fprintf(f, "%s %d\n", gk.key, gk.v);
-  fprintf(f, "tshadow %d\n", gTextShadow);
+  fprintf(f, "tshadow2 %d\n", gTextShadow);
   fclose(f);
 }
 
@@ -494,7 +494,7 @@ static void dbgToggle(int i, int dir = 1) {
     case DBG_WDEPTH: gWorldDepth = !gWorldDepth; break;
     case DBG_DFOG: gDistFog = std::max(0, std::min(100, gDistFog + 5 * dir)); break;
     case DBG_VFOG: gVolFog = std::max(0, std::min(100, gVolFog + 5 * dir)); break;
-    case DBG_TSHADOW: gTextShadow = std::max(0, std::min(50, gTextShadow + dir)); break;
+    case DBG_TSHADOW: gTextShadow = std::max(0, std::min(20, gTextShadow + dir)); break;
   }
   sndSwitch();
   saveCfg();

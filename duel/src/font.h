@@ -404,7 +404,7 @@ static void text1(float x, float y, float sc, const char* s, float r, float g, f
     px += fs.g[ch - 32].adv;
   }
 }
-static int gTextShadow = 8;  // F1 debug TEXT SHADOW: shadow length, % of each letter's distance from screen centre
+static int gTextShadow = 2;  // F1 debug TEXT SHADOW: shadow length down-right, in pixels x the UI scale
 static float gTextGlow = 0.0f;  // glow strength (0 = none; goochie had it removed)
 // text, back to front: a soft glow, a hard shadow down and to the right, then the text itself.
 // align 0 left, 1 centre, 2 right
@@ -431,16 +431,12 @@ static void text(float x, float y, float sc, const char* s, float r, float g, fl
     text1(x, y, sc, s, 0, 0, 0, a, true);
     return;
   }
-  // a long, solid black shadow behind every letter, cast away from one vanishing point at the centre of the screen
-  // (as if lit from the centre): each glyph is stamped along the line from the centre through itself, outward,
-  // in whole-pixel steps short enough that the stamps join into one continuous shape. Its length is a
-  // share of the glyph's distance from the centre, so text near the middle gets a short shadow, the corners long ones.
+  // a solid black shadow behind every letter, straight down and to the right everywhere: the glyph stamped at
+  // every whole-pixel diagonal step out to TEXT SHADOW x the UI scale (o), so the stamps join into one shape
   {
     float c4[4] = {0, 0, 0, a}; V3 n = {0, 0, 1};
     FontSize& fs = fontSize(fontCap(sc));
-    const float VPK = gTextShadow / 100.0f;
-    float vx = gScrW * 0.5f, vy = gScrH * 0.5f;
-    float step = maxf(1, floorf(fs.cap / 10.0f));  // under the letters' stroke width, so the stamps join up
+    int steps = std::min(120, (int)(gTextShadow * o));
     std::vector<Vtx>& gUi = gUiShadow;
     int px = (int)floorf(x + 0.5f), py = (int)floorf(y + 0.5f);
     for (const char* q = s; *q; q++) {
@@ -449,16 +445,10 @@ static void text(float x, float y, float sc, const char* s, float r, float g, fl
       const Glyph& gl = fs.g[ch - 32];
       if (gl.w > 0) {
         float gx = (float)(px + gl.ox), gy = (float)(py + gl.oy);
-        float dx = (gx + gl.w * 0.5f) - vx, dy = (gy + gl.h * 0.5f) - vy;  // outward, away from the centre
-        float L = sqrtf(dx * dx + dy * dy) * VPK;
-        int steps = std::min(120, (int)ceilf(L / step));
-        if (steps < 1) steps = 0;
         float u0 = (float)gl.ax / FONT_W, v0 = (float)gl.ay / FONT_H;
         float u1 = (float)(gl.ax + gl.w) / FONT_W, v1 = (float)(gl.ay + gl.h) / FONT_H;
-        float il = L > 1e-3f ? 1.0f / sqrtf(dx * dx + dy * dy) : 0;
         for (int k = steps; k >= 1; k--) {
-          float t = minf(L, k * step);
-          float x0 = gx + floorf(dx * il * t + 0.5f), y0 = gy + floorf(dy * il * t + 0.5f), x1 = x0 + gl.w, y1 = y0 + gl.h;
+          float x0 = gx + k, y0 = gy + k, x1 = x0 + gl.w, y1 = y0 + gl.h;
           pv(gUi, {x0, y0, 0}, n, c4, u0, v0); pv(gUi, {x1, y0, 0}, n, c4, u1, v0); pv(gUi, {x1, y1, 0}, n, c4, u1, v1);
           pv(gUi, {x0, y0, 0}, n, c4, u0, v0); pv(gUi, {x1, y1, 0}, n, c4, u1, v1); pv(gUi, {x0, y1, 0}, n, c4, u0, v1);
         }
