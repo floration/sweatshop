@@ -18,12 +18,18 @@ void main() {
   float att = clamp(1.0 - dd / max(pc.lpos.w, 1.0), 0.0, 1.0);
   vec3 col;
   if (vC.a < 0.0) {
-    // view basis per fragment (z up world): right = forward x up, up = right x forward
-    vec3 F = -V;
-    vec3 Rt = cross(F, vec3(0.0, 0.0, 1.0));
-    Rt = length(Rt) < 1e-4 ? vec3(1.0, 0.0, 0.0) : normalize(Rt);
-    vec3 Up = cross(Rt, F);
-    vec2 muv = vec2(dot(n, Rt), -dot(n, Up)) * 0.49 + 0.5;
+    // hughsk/matcap (matcap.glsl): reflect the eye ray off the normal, both in view space (x right, y up, z toward
+    // the viewer), and map the reflection onto the sphere picture. The camera basis comes out of the view-projection
+    // matrix rows (see viewProj): row 0 ~ right, row 1 ~ -up, row 3 = forward.
+    vec3 Rt = normalize(vec3(pc.vp[0][0], pc.vp[1][0], pc.vp[2][0]));
+    vec3 Up = -normalize(vec3(pc.vp[0][1], pc.vp[1][1], pc.vp[2][1]));
+    vec3 Fw = normalize(vec3(pc.vp[0][3], pc.vp[1][3], pc.vp[2][3]));
+    vec3 eye = vec3(dot(-V, Rt), dot(-V, Up), -dot(-V, Fw));
+    vec3 nv = normalize(vec3(dot(n, Rt), dot(n, Up), -dot(n, Fw)));
+    vec3 r = reflect(eye, nv);
+    float m = 2.8284271247461903 * sqrt(r.z + 1.0);
+    vec2 muv = r.xy / max(m, 1e-4) + 0.5;
+    muv.y = 1.0 - muv.y;  // GL's v runs up the image, ours runs down
     vec3 mc = texture(tex, vec3(muv, -vC.a)).rgb;
     float luma = dot(base, vec3(0.299, 0.587, 0.114));
     col = mc * (0.6 + 0.6 * luma);
