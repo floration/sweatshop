@@ -305,7 +305,7 @@ struct Game {
         if ((targetDown && fpKillT > 1.1f) || hit('Q')) { fpPhase = 5; fpT = 0; showNotes = false; }
     }
 
-    void start(int f, P2 p, float y) { fpStop(); E->taken.clear(); inventory.clear(); notes.clear(); showNotes = false; fpTurning = false; floor = f; pos = V(p.x, E->sc.elev(f), p.z); yaw = y; t = animT = 0; anim = lastAnim = A_IDLE; blendT = 1; sparks.clear(); flash = 0; doorPhase = 0; cam = pickCamera(-1); fadeT = 0; lastPose = E->chr.anims.sample(A_IDLE, 0);
+    void start(int f, P2 p, float y) { fpStop(); noteT = 0; E->taken.clear(); inventory.clear(); notes.clear(); showNotes = false; fpTurning = false; floor = f; pos = V(p.x, E->sc.elev(f), p.z); yaw = y; t = animT = 0; anim = lastAnim = A_IDLE; blendT = 1; sparks.clear(); flash = 0; doorPhase = 0; cam = pickCamera(-1); fadeT = 0; lastPose = E->chr.anims.sample(A_IDLE, 0);
         hp = 100; hurtT = 0; deadT = -1; dmgFlash = 0; aimTurnT = 0; wasAim = false; shotsHit = bites = 0; zs.clear();
         for (size_t i = 0; i < E->sc.enemies.size(); i++) { const Enemy& e = E->sc.enemies[i]; Zombie z; z.name = e.name; z.floor = e.floor; z.pos = V(e.p.x, E->sc.elev(e.floor), e.p.z); z.yaw = e.yaw; z.hp = e.hp; z.seed = hashf((int)i, 7, 3) * 6.28f; z.stT = z.seed; z.from = zPose(z); zs.push_back(z); } }
     Key zPose(const Zombie& z) const { Key k = zombiePose(z.st, z.stT, z.seed); return z.blendT < 1 ? Anims::blend(z.from, k, z.blendT) : k; }
@@ -516,7 +516,7 @@ struct Game {
         }
         if (fpHitT > 0) { u32 hc = fpHead ? RGBc(255, 60, 40) : RGBc(255, 255, 255); for (int k = 3; k < 7; k++) { cv.fill(x - k, y - k, 1, 1, hc); cv.fill(x + k, y - k, 1, 1, hc); cv.fill(x - k, y + k, 1, 1, hc); cv.fill(x + k, y + k, 1, 1, hc); } }
         if (dmgFlash > 0) cv.blend(0, 0, SW, SH, RGBc(170, 0, 0), (int)(dmgFlash * 110));
-        { const char* cond = hp > 66 ? "FINE" : hp > 33 ? "CAUTION" : "DANGER"; u32 c2 = hp > 66 ? RGBc(90, 230, 110) : hp > 33 ? RGBc(240, 200, 60) : RGBc(240, 60, 50); cv.text(SW - Canvas::textW(cond) - 6, 5, cond, c2); }
+        if (!showNotes) drawHealth(cv);
         if (!showNotes && (fpPhase == 3 || (fpPhase == 4 && fpT < 3.0f))) { cv.text(5, 5, "click: look   hold right: gun", RGBc(200, 200, 200)); cv.text(5, 5 + TXT_LH, "A/D turn  W/S look up/down  Tab notes  Q back", RGBc(200, 200, 200)); }
         drawOverlays(cv);
         if (fadeT > 0) cv.blend(0, 0, SW, SH, RGBc(0, 0, 0), (int)(clampf(fadeT, 0, 1) * 255));
@@ -551,10 +551,40 @@ struct Game {
             L("arrows move, shift run, space / right mouse aim (locks on), click or ctrl fire", false); L("door: walk in / E   Q first person   G flashlight   Tab notes", torch); L("Esc: back to the editor", false);
         } else { snprintf(b, sizeof b, "%s  %s  H: help", E->sc.floors[tclamp(floor, 0, (int)E->sc.floors.size() - 1)].name.c_str(), E->sc.cams.empty() ? "-" : E->sc.cams[cam].name.c_str()); cv.text(5, 5, b, RGBc(220, 220, 220)); }
         if (dmgFlash > 0) cv.blend(0, 0, SW, SH, RGBc(170, 0, 0), (int)(dmgFlash * 110));
-        { const char* cond = hp > 66 ? "FINE" : hp > 33 ? "CAUTION" : hp > 0 ? "DANGER" : ""; u32 cc = hp > 66 ? RGBc(90, 230, 110) : hp > 33 ? RGBc(240, 200, 60) : RGBc(240, 60, 50);
-          if (*cond && !help) cv.text(SW - Canvas::textW(cond) - 6, 5, cond, cc); }
+        if (!help) drawHealth(cv);
         if (deadT > 1.5f) { const char* a = "YOU DIED"; cv.text(SW / 2 - Canvas::textW(a) / 2, SH / 2 - 14, a, RGBc(200, 30, 24)); if (deadT > 2.0f) { const char* b2 = "Enter: try again   Esc: editor"; cv.text(SW / 2 - Canvas::textW(b2) / 2, SH / 2 + 4, b2, RGBc(190, 190, 190)); } }
         drawOverlays(cv);
+    }
+    // condition (STABLE / INJURED / CRITICAL) with a sweeping ECG trace under it: faster and more ragged the worse it gets, flat when dead
+    static float ecgWave(float p) {   // one heartbeat, p in [0,1): P wave, QRS spike, T wave
+        auto gs = [](float x, float c, float w) { float d = (x - c) / w; return expf(-d * d); };
+        return .16f * gs(p, .1f, .04f) - .18f * gs(p, .2f, .018f) + 1.0f * gs(p, .24f, .022f) - .35f * gs(p, .285f, .02f) + .3f * gs(p, .48f, .055f);
+    }
+    void drawHealth(Canvas& cv) {
+        using namespace psx;
+        int lvl = hp > 66 ? 0 : hp > 33 ? 1 : 2; bool dead = hp <= 0;
+        const char* cond = dead ? "" : lvl == 0 ? "STABLE" : lvl == 1 ? "INJURED" : "CRITICAL";
+        int cr = lvl == 0 ? 80 : lvl == 1 ? 255 : 250, cg = lvl == 0 ? 235 : lvl == 1 ? 140 : 50, cb = lvl == 0 ? 110 : lvl == 1 ? 30 : 40; if (dead) { cr = 200; cg = 40; cb = 30; }
+        const int W = 64, H = 22, x0 = SW - W - 6, y0 = 7 + TXT_LH;
+        if (*cond) cv.text(SW - Canvas::textW(cond) - 6, 5, cond, RGBc(cr, cg, cb));
+        cv.blend(x0 - 1, y0 - 1, W + 2, H + 2, 0, 150);
+        for (int gx = 0; gx < W; gx += 8) for (int gy = 0; gy < H; gy += 2) cv.pblend(x0 + gx, y0 + gy, RGBc(cr, cg, cb), 30);   // faint grid
+        float bpm = lvl == 0 ? 68.0f : lvl == 1 ? 98.0f : 138.0f, speed = 34;   // pixels per second
+        float now = GetTickCount() / 1000.0f, sweep = fmodf(now * speed, (float)W);
+        auto val = [&](float tm) -> float { if (dead) return 0; float ph = tm * bpm / 60; float beat = floorf(ph), p = ph - beat;
+            if (lvl == 2) { float hsh = fmodf(sinf(beat * 12.9898f) * 43758.5453f, 1.0f); hsh = fabsf(hsh); p = p * (.8f + .4f * hsh); return ecgWave(p) * (.6f + .5f * hsh) + .06f * sinf(tm * 41); }
+            return ecgWave(p) * (lvl == 1 ? .85f : 1.0f); };
+        int py = -1;
+        for (int i = 0; i < W; i++) {
+            float age = fmodf(sweep - i + W, (float)W);   // pixels since this column was drawn
+            if (age > W - 7) { py = -1; continue; }       // the erase gap ahead of the pen
+            float v = 0; for (int k = 0; k < 4; k++) { float s = val(now - (age + k * .25f) / speed); if (fabsf(s) > fabsf(v)) v = s; }   // keep the peak inside the column
+            int y = y0 + H - 5 - (int)lroundf(v * (H - 7)); y = tclamp(y, y0, y0 + H - 1);
+            float br = 1 - age / W * .75f; u32 c = RGBc((int)(cr * br), (int)(cg * br), (int)(cb * br));
+            if (py >= 0) cv.line(x0 + i - 1, py, x0 + i, y, c); else cv.fill(x0 + i, y, 1, 1, c);
+            if (age < 1.5f) cv.fill(x0 + i, y - 1, 2, 2, RGBc(255, 255, 255));
+            py = y;
+        }
     }
     // the spoken line (word-wrapped across the bottom), the item banner and the notebook (Tab)
     static std::vector<std::string> wrapText(const std::string& s, int wmax) {
