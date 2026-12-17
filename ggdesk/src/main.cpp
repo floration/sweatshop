@@ -18,7 +18,7 @@
 #include <stdint.h>
 
 static const uint8_t FONT_TTF[] = {
-#include "font_determination.inc"
+#include "font_mssans.inc"
 };
 
 static const int MENU_QUIT = 1, MENU_REFRESH = 2, MENU_AUTOSTART = 3, MENU_OPENFOLDER = 4;
@@ -28,7 +28,7 @@ struct Item { std::wstring name, path; bool dir; };
 
 static HWND g_wnd;
 static HFONT g_font;
-static int g_scale = 4;             // Determination is an 8px pixel font: drawn at whole multiples of 8
+static const int FONT_PX = 12;      // goochie's MS Sans Serif, 12px, no anti-aliasing, 1px 1px black shadow
 static std::vector<Item> g_items;
 static int g_scroll = 0, g_hover = -1;
 static std::wstring g_dirs[2];
@@ -88,8 +88,8 @@ static bool watchFired() {
   return f;
 }
 
-static int lineH() { return 8 * g_scale + 2 * g_scale; }
-static int margin() { return 6 * g_scale; }
+static int lineH() { return FONT_PX + 6; }
+static int margin() { return 10; }
 
 static std::wstring ttfFamily() {
   const uint8_t* d = FONT_TTF; size_t N = sizeof FONT_TTF;
@@ -112,14 +112,13 @@ static std::wstring ttfFamily() {
 static std::wstring g_face;
 
 static HFONT makeFont() {
-  const wchar_t* face = g_face.empty() ? L"Consolas" : g_face.c_str();
-  return CreateFontW(-8 * g_scale, 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET, OUT_TT_PRECIS, CLIP_DEFAULT_PRECIS,
+  const wchar_t* face = g_face.empty() ? L"MS Sans Serif" : g_face.c_str();
+  return CreateFontW(-FONT_PX, 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET, OUT_TT_PRECIS, CLIP_DEFAULT_PRECIS,
                      NONANTIALIASED_QUALITY, DEFAULT_PITCH | FF_DONTCARE, face);
 }
 
 static void layout() {
   int w = GetSystemMetrics(SM_CXSCREEN), h = GetSystemMetrics(SM_CYSCREEN);
-  g_scale = h >= 2000 ? 6 : h >= 1400 ? 5 : h >= 1000 ? 4 : 3;
   if (g_font) DeleteObject(g_font);
   g_font = makeFont();
   SetWindowPos(g_wnd, HWND_BOTTOM, 0, 0, w, h, SWP_NOACTIVATE | SWP_SHOWWINDOW);
@@ -155,7 +154,7 @@ static void redraw() {
   if (!bm || !bits) { if (bm) DeleteObject(bm); DeleteDC(dc); ReleaseDC(nullptr, scr); return; }
   HGDIOBJ ob = SelectObject(dc, bm), of = SelectObject(dc, g_font);
   SetBkMode(dc, TRANSPARENT); SetTextColor(dc, RGB(255, 255, 255));
-  int lh = lineH(), m = margin(), s = g_scale;
+  int lh = lineH(), m = margin(), s = 1;
   RECT hov = {0, 0, 0, 0};
   for (int i = 0; i < (int)g_items.size(); i++) {
     int y = m + i * lh - g_scroll;
@@ -165,11 +164,11 @@ static void redraw() {
     if (g_items[i].dir) t += L"\\";
     if (i == g_hover) {
       SIZE sz = {}; GetTextExtentPoint32W(dc, t.c_str(), (int)t.size(), &sz);
-      hov = {m - s * 2, y, m + sz.cx + s * 3, y + lh};
+      hov = {m - 3, y, m + sz.cx + 4, y + lh};
     }
-    TextOutW(dc, m, y + s, t.c_str(), (int)t.size());
+    TextOutW(dc, m, y + 2, t.c_str(), (int)t.size());
   }
-  if (g_items.empty()) TextOutW(dc, m, m + s, L"(desktop is empty)", 18);
+  if (g_items.empty()) TextOutW(dc, m, m + 2, L"(desktop is empty)", 18);
   GdiFlush();
   uint32_t* px = (uint32_t*)bits;
   std::vector<uint8_t> mask((size_t)w * h);

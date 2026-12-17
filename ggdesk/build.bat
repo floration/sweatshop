@@ -2,11 +2,13 @@
 rem Builds ggdesk.exe with whatever C++ compiler this PC has. Visual Studio (or its Build Tools) first, then g++.
 setlocal
 cd /d "%~dp0"
-rem The text font (goochie's Determination) is baked into the exe as the byte list src\font_determination.inc
+rem The text font (goochie's MS Sans Serif, from uploads\) is baked into the exe as the byte list src\font_mssans.inc
 if not exist assets mkdir assets
-if not exist assets\determination.ttf if exist ..\mindfuck-sp\assets\determination.ttf copy /y ..\mindfuck-sp\assets\determination.ttf assets\determination.ttf >nul
-if exist assets\determination.ttf if not exist src\font_determination.inc powershell -NoProfile -Command "$b=[IO.File]::ReadAllBytes('assets\determination.ttf'); $s=New-Object Text.StringBuilder; for($i=0;$i -lt $b.Length;$i++){ [void]$s.Append($b[$i]).Append(','); if($i %% 32 -eq 31){ [void]$s.Append([char]10) } }; [IO.File]::WriteAllText('src\font_determination.inc', $s.ToString())"
-if not exist src\font_determination.inc echo 0, > src\font_determination.inc
+if exist assets\determination.ttf del /q assets\determination.ttf
+if exist src\font_determination.inc del /q src\font_determination.inc
+if not exist assets\ms_sans_serif.ttf if exist uploads\MS_Sans_Serif.ttf copy /y uploads\MS_Sans_Serif.ttf assets\ms_sans_serif.ttf >nul
+if exist assets\ms_sans_serif.ttf if not exist src\font_mssans.inc powershell -NoProfile -Command "$b=[IO.File]::ReadAllBytes('assets\ms_sans_serif.ttf'); $s=New-Object Text.StringBuilder; for($i=0;$i -lt $b.Length;$i++){ [void]$s.Append($b[$i]).Append(','); if($i %% 32 -eq 31){ [void]$s.Append([char]10) } }; [IO.File]::WriteAllText('src\font_mssans.inc', $s.ToString())"
+if not exist src\font_mssans.inc echo 0, > src\font_mssans.inc
 where cl >nul 2>nul && goto msvc
 set "VSI=%ProgramFiles(x86)%\Microsoft Visual Studio\Installer"
 if not exist "%VSI%\vswhere.exe" goto gcc
