@@ -103,7 +103,7 @@ def proc(name):
             c = c * (0.45 + 0.55 * grate[..., None])
         return c
     if "largerblock" in name:
-        e, v = blocks(128, 64, 3, 11)
+        e, v = blocks(64, 32, 2, 11)  # 128x64 read far too big on Aerowalk's floors (256 units per repeat)
         g = (0.62 + 0.18 * v + 0.25 * (n1 - 0.5) + 0.12 * (n2 - 0.5)) * np.where(e < 2.5, 0.45, 1.0)
         return tint(g, (0.47, 0.43, 0.38)) * (0.55 if "dim" in name else 1.0) * 1.3
     if "xstepborder" in name:
