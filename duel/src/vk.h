@@ -500,11 +500,16 @@ static void rendererSkinTexture(uint32_t w, uint32_t h, uint32_t layers, const s
 static void rendererMapTexture(uint32_t w, uint32_t h, uint32_t layers, const std::vector<std::vector<uint8_t>>& levels) {
   R.mapSet = uploadTexture(w, h, layers, true, levels, R.mapTex, R.mapMem, R.mapView);
 }
+// the map's vertex buffer stays mapped (host visible) so flat colours can be rewritten in place
+static Vtx* gMapVtxMapped = nullptr;
+static Vtx* rendererMapVerts() { return gMapVtxMapped; }
+static void rendererWaitIdle() { if (R.dev) vkDeviceWaitIdle(R.dev); }
 // the map's static geometry: indices [0, nOpaque) are solid, the next nAdd are additive (beams)
 static void rendererMapMesh(const Vtx* v, uint32_t nv, const uint32_t* idx, uint32_t nOpaque, uint32_t nAdd) {
   void* p;
   makeBuffer(sizeof(Vtx) * nv, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT, R.mapVb, R.mapVm, &p);
   memcpy(p, v, sizeof(Vtx) * nv);
+  gMapVtxMapped = (Vtx*)p;
   makeBuffer(4 * (size_t)(nOpaque + nAdd) + 4, VK_BUFFER_USAGE_INDEX_BUFFER_BIT, R.mapIb, R.mapIm, &p);
   memcpy(p, idx, 4 * (size_t)(nOpaque + nAdd));
   R.mapOpaque = nOpaque; R.mapAdd = nAdd;

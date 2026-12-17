@@ -4,7 +4,8 @@
 //   vUV  = texture coords      vC.xy = lightmap coords      vC.z = texture layer
 //   vC.w = mode * 256 + lightmap layer
 // modes: 0 lightmapped, 1 vertex lit (colour rides in vN), 2 fullbright (teleporter wobble, beams),
-//        3 sky (two scrolling cloud layers), 4 lightmapped light fixture (adds its own glow)
+//        3 sky (two scrolling cloud layers), 4 lightmapped light fixture (adds its own glow),
+//        5 flat colour (F1 FLAT WORLD: untextured, vN = colour * baked light)
 layout(push_constant) uniform PC { mat4 vp; vec4 cam; vec4 misc; vec4 lpos; vec4 lcol; } pc;
 layout(set = 0, binding = 0) uniform sampler2DArray tex;
 layout(location = 0) in vec3 vP;
@@ -36,14 +37,16 @@ void main() {
     vec3 base = texture(tex, vec3(uv, vC.z)).rgb;
     vec3 light;
     vec3 n = vec3(0.0, 0.0, 1.0);
-    if (mode > 0.5 && mode < 1.5) light = vN;
+    bool flatCol = mode > 4.5;  // flat colour: no texture, the vertex carries colour * light
+    if (flatCol) { base = vec3(1.0); light = vN; mode = 1.0; }
+    else if (mode > 0.5 && mode < 1.5) light = vN;
     else if (mode > 1.5 && mode < 2.5) light = vec3(1.0);
     else {
       vec2 lu = clamp(vC.xy, vec2(1.0 / 512.0), vec2(1.0 - 1.0 / 512.0));
       light = texture(tex, vec3(lu, lml)).rgb * 2.8;
       n = normalize(vN);
     }
-    col = base * (light + 0.08);
+    col = flatCol ? light : base * (light + 0.08);
     if (mode > 3.5) col += base * 0.7;
     // rocket / rail flashes
     vec3 dl = pc.lpos.xyz - vP;

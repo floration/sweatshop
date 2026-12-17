@@ -49,12 +49,15 @@ static GradeKnob gGrade[] = {
   {"g_owidth", "OUTLINE WIDTH", 1, 6, 1, 1, 1},         // pixels
   {"g_osens", "OUTLINE DETAIL", 0, 100, 5, 50, 50},     // higher catches shallower creases and smaller steps
   {"g_odist", "OUTLINE DISTANCE", 5, 80, 5, 40, 40},    // fades out by this many hundred units
+  {"w_flat", "FLAT COLOURS", 0, 1, 1, 1, 1},             // map drawn in the flat FLOOR / WALLS / CEILING colours
+  {"w_shade", "WORLD SHADING", 0, 100, 5, 100, 100},    // how much baked light + AO shades the flat colours
 };
 static const char* DITHER_NAMES[] = {"BAYER 8X8", "BAYER 4X4", "BAYER 2X2", "CLUSTER DOT", "LINES", "DIAGONAL",
                                      "CROSSHATCH", "IGN NOISE", "R2 BLUE NOISE", "WHITE NOISE", "ANIMATED NOISE"};
 static const int NGRADE = (int)(sizeof gGrade / sizeof gGrade[0]);
 enum { GR_EXPO, GR_CONTRAST, GR_SAT, GR_TEMP, GR_TINT, GR_LIFT, GR_GAMMA, GR_GAIN, GR_SHUE, GR_HHUE, GR_SPLIT, GR_VIG,
-       GR_POSTER, GR_QUANT, GR_DITHER, GR_DTYPE, GR_DPIX, GR_HALF, GR_HSIZE, GR_OUTLINE, GR_OWIDTH, GR_OSENS, GR_ODIST };
+       GR_POSTER, GR_QUANT, GR_DITHER, GR_DTYPE, GR_DPIX, GR_HALF, GR_HSIZE, GR_OUTLINE, GR_OWIDTH, GR_OSENS, GR_ODIST,
+       GR_FLAT, GR_SHADE };
 static void hueRGB(float deg, float* o) {
   for (int i = 0; i < 3; i++) {
     float k = fmodf(deg / 60.0f + (i == 0 ? 5 : i == 1 ? 3 : 1), 6.0f);
@@ -69,10 +72,14 @@ static GradeKnob gColK[] = {
   {"c_vfog_h", "HUE", 0, 350, 10, 220, 220}, {"c_vfog_s", "SATURATION", 0, 100, 5, 8, 8}, {"c_vfog_v", "BRIGHTNESS", 0, 100, 5, 78, 78},
   {"c_near_h", "HUE", 0, 350, 10, 0, 0},     {"c_near_s", "SATURATION", 0, 100, 5, 0, 0}, {"c_near_v", "BRIGHTNESS", 0, 100, 5, 0, 0},
   {"c_far_h", "HUE", 0, 350, 10, 0, 0},      {"c_far_s", "SATURATION", 0, 100, 5, 0, 0},  {"c_far_v", "BRIGHTNESS", 0, 100, 5, 100, 100},
+  // the map's flat colours (FLAT COLOURS on): floors, walls (and slopes), ceilings
+  {"c_floor_h", "HUE", 0, 350, 10, 20, 20},  {"c_floor_s", "SATURATION", 0, 100, 5, 30, 30}, {"c_floor_v", "BRIGHTNESS", 0, 100, 5, 55, 55},
+  {"c_wall_h", "HUE", 0, 350, 10, 200, 200}, {"c_wall_s", "SATURATION", 0, 100, 5, 10, 10},  {"c_wall_v", "BRIGHTNESS", 0, 100, 5, 80, 80},
+  {"c_ceil_h", "HUE", 0, 350, 10, 230, 230}, {"c_ceil_s", "SATURATION", 0, 100, 5, 25, 25},  {"c_ceil_v", "BRIGHTNESS", 0, 100, 5, 40, 40},
 };
 static const int NCOLK = (int)(sizeof gColK / sizeof gColK[0]);
-enum { COL_DFOG, COL_VFOG, COL_NEAR, COL_FAR };
-static const char* COL_NAMES[4] = {"DISTANCE FOG", "VOLUME FOG", "DEPTH NEAR", "DEPTH FAR"};
+enum { COL_DFOG, COL_VFOG, COL_NEAR, COL_FAR, COL_FLOOR, COL_WALL, COL_CEIL };
+static const char* COL_NAMES[7] = {"DISTANCE FOG", "VOLUME FOG", "DEPTH NEAR", "DEPTH FAR", "FLOOR", "WALLS", "CEILING"};
 static void hueRGB(float deg, float* o);
 static void colRGB(int c, float* o) {
   float h[3]; hueRGB((float)gColK[c * 3].v, h);
@@ -98,6 +105,18 @@ static void charUpdate() {
   gMdlW = gCharK[3].v / 100.0f; gMdlH = gCharK[4].v / 100.0f;
   gHitR = (float)gCharK[5].v; gHitH = (float)gCharK[6].v; gHitZ = (float)gCharK[7].v;
   gRagPull = gCharK[8].v;
+  // flat world colours: the map mesh is rewritten only when a setting actually changed
+  static int last[11];
+  static bool done = false;
+  int now[11] = {gGrade[GR_FLAT].v, gGrade[GR_SHADE].v};
+  for (int k = 0; k < 9; k++) now[2 + k] = gColK[COL_FLOOR * 3 + k].v;
+  if (gHaveMap && rendererMapVerts() && (!done || memcmp(now, last, sizeof now))) {
+    done = true;
+    memcpy(last, now, sizeof now);
+    float cols[3][3];
+    for (int c = 0; c < 3; c++) colRGB(COL_FLOOR + c, cols[c]);
+    mapRecolour(now[0] != 0, cols, now[1] / 100.0f);
+  }
 }
 // a colour as 8-bit RGB in the raw bits of a float (see shaders/fog.glsl), plus optional high bits
 static float packCol(const float* c, uint32_t hi = 0) {
@@ -437,6 +456,7 @@ static GradeKnob* dbgKnob(int i) {
 static void dbgLabel(int i, char* out, size_t n) {
   if (const GradeKnob* gk = dbgKnob(i)) {
     if (gk == &gGrade[GR_DTYPE]) { snprintf(out, n, "%s  < %s >", gk->label, DITHER_NAMES[gk->v]); return; }
+    if (gk == &gGrade[GR_FLAT]) { snprintf(out, n, "%s  < %s >", gk->label, gk->v ? "ON" : "OFF"); return; }
     if (gk->mn < 0) snprintf(out, n, "%s  < %+d >", gk->label, gk->v); else snprintf(out, n, "%s  < %d >", gk->label, gk->v);
     return;
   }
@@ -499,13 +519,20 @@ static void drawDbg() {
   // the left list is long: when it wouldn't fit the window, its rows close up (down to 1.3 text heights apart)
   float rowL = gDbgH * 1.8f, headL = gDbgH * 2.5f;
   {
-    float need = DBG_COL0 * rowL + 3 * headL, room = gScrH - 16 * u - 26 * u;
+    float need = DBG_COL0 * rowL + 4 * headL, room = gScrH - 16 * u - 26 * u;
     if (need > room) { float k = maxf(room / need, 1.3f / 1.8f); rowL *= k; headL *= k; }
   }
-  float h = 14 * u + DBG_COL0 * rowL + 3 * headL + 12 * u;
-  // the colour panel sits at the right edge so the middle of the view stays clear while recolouring
+  float h = 14 * u + DBG_COL0 * rowL + 4 * headL + 12 * u;
+  // the colour panel sits at the right edge so the middle of the view stays clear while recolouring; it closes up
+  // the same way
   float x2 = gScrW - w - 8 * u;
-  float h2 = 14 * u + (NCOLK + 1 + NCHARK + 1) * gDbgH * 1.8f + 5 * gDbgH * 2.5f + 12 * u;
+  float rowR = gDbgH * 1.8f, headR = gDbgH * 2.5f;
+  const int nHeadR = NCOLK / 3 + 1, nRowR = DBG_COUNT - DBG_COL0;
+  {
+    float need = nRowR * rowR + nHeadR * headR, room = gScrH - 16 * u - 26 * u;
+    if (need > room) { float k = maxf(room / need, 1.3f / 1.8f); rowR *= k; headR *= k; }
+  }
+  float h2 = 14 * u + nRowR * rowR + nHeadR * headR + 12 * u;
   uiRect(x, y, w, h, 0.02f, 0.02f, 0.03f, 0.8f);
   uiRect(x, y, w, 1.5f * u, 1.0f, 0.55f, 0.2f, 1);
   text(x + 6 * u, y + 5 * u, u, "DEBUG  (F1)", 1.0f, 0.55f, 0.2f, 1, 0);
@@ -527,11 +554,12 @@ static void drawDbg() {
   };
   for (int i = 0; i < DBG_COUNT; i++) {
     float px = i >= DBG_COL0 ? x2 : x;
-    hk = i < DBG_COL0 ? rowL / (gDbgH * 1.8f) : 1;
+    hk = i < DBG_COL0 ? rowL / (gDbgH * 1.8f) : rowR / (gDbgH * 1.8f);
     if (i == DBG_COL0) iy = y + 16 * u;
     if (i == DBG_GRADE0) heading(px, "COLOUR GRADING", nullptr);
     if (i == DBG_GRADE0 + GR_POSTER) heading(px, "STYLIZE", nullptr);
     if (i == DBG_GRADE0 + GR_OUTLINE) heading(px, "WORLD OUTLINES", nullptr);
+    if (i == DBG_GRADE0 + GR_FLAT) heading(px, "FLAT WORLD", nullptr);
     if (i == DBG_CH0) heading(px, "CHARACTER", nullptr);
     if (i >= DBG_COL0 && i < DBG_CRESET && (i - DBG_COL0) % 3 == 0) {
       int c = (i - DBG_COL0) / 3;
@@ -867,7 +895,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
         gWorldDepth = true; gDbgOpen = true; gDbgSel = DBG_COL0 + COL_FAR * 3;
         gGrade[GR_VIG].v = 50;
         int sample[12] = {30, 35, 85,  20, 50, 95,  230, 85, 18,  30, 70, 100};
-        for (int k = 0; k < NCOLK; k++) gColK[k].v = sample[k];
+        for (int k = 0; k < 12; k++) gColK[k].v = sample[k];
         gDbgHitbox = true;  // show the hit capsule in this shot
         shotStage = 7; shotT0 = t;
       } else if (shotStage == 7 && t - shotT0 > 0.3) { gGrabOut = &shotPx; shotStage = 8; }

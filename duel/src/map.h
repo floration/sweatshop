@@ -6,6 +6,30 @@
 static bool gWorldDepth = false;   // F1 debug menu: draw the map as its z-buffer (depth as grey); off so the concrete shows
 static int gDistFog = 0;           // F1 debug menu: distance fog thickness, 0-100 (goochie's default: off)
 static int gVolFog = 35;           // F1 debug menu: volumetric fog amount, 0-100
+// flat colours (F1 FLAT WORLD): every vertex of the map mesh remembers its baked light (-1 on additive faces) and
+// its surface class (0 floor, 1 wall, 2 ceiling, 255 additive), so the mesh can be recoloured live
+static std::vector<float> gMapVLight;
+static std::vector<uint8_t> gMapVClass;
+// flat on: mode 5 (no texture, colour * light in the vertex); off: back to textured concrete. shade 0..1 mixes
+// the baked light in (0 = pure flat colour)
+static void mapRecolour(bool flat, const float cols[3][3], float shade) {
+  Vtx* v = rendererMapVerts();
+  if (!v || gMapVLight.empty()) return;
+  rendererWaitIdle();
+  for (size_t i = 0; i < gMapVLight.size(); i++) {
+    if (gMapVClass[i] == 255) continue;
+    float l = gMapVLight[i];
+    if (flat) {
+      float k = 1 + (l - 1) * shade;
+      const float* c = cols[gMapVClass[i]];
+      v[i].n[0] = c[0] * k; v[i].n[1] = c[1] * k; v[i].n[2] = c[2] * k;
+      v[i].c[3] = 5 * 256;
+    } else {
+      v[i].n[0] = l; v[i].n[1] = l * 0.98f; v[i].n[2] = l * 0.95f;
+      v[i].c[3] = 1 * 256;
+    }
+  }
+}
 // texture layers with box-filtered mip chains, uploaded as the map's texture array
 static void mapUploadLayers(uint32_t w, uint32_t nLayers, std::vector<uint8_t> px) {
   std::vector<std::vector<uint8_t>> levels;
@@ -247,6 +271,7 @@ static bool mapLoadText(const uint8_t* d, size_t n, bool gpu) {
     // mesh: each face is cut into cells of up to CELL units so the baked lighting has points to live on
     const float CELL = 48, TEX = 1.0f / 256;  // one concrete tile per 256 units
     std::vector<Vtx> verts; std::vector<uint32_t> idx, add;
+    gMapVLight.clear(); gMapVClass.clear();
     static const V3 AO_DIR[12] = {{0.0f, 0.0f, 1.0f}, {0.6f, 0.0f, 0.8f}, {-0.6f, 0.0f, 0.8f}, {0.0f, 0.6f, 0.8f}, {0.0f, -0.6f, 0.8f},
                                   {0.9f, 0.3f, 0.3f}, {-0.9f, -0.3f, 0.3f}, {0.3f, -0.9f, 0.3f}, {-0.3f, 0.9f, 0.3f},
                                   {0.7f, 0.7f, 0.15f}, {-0.7f, 0.7f, 0.15f}, {0.7f, -0.7f, 0.15f}};
@@ -295,6 +320,8 @@ static bool mapLoadText(const uint8_t* d, size_t n, bool gpu) {
             v.n[0] = l; v.n[1] = l * 0.98f; v.n[2] = l * 0.95f;
             v.c[2] = 0; v.c[3] = 1 * 256;
           }
+          gMapVLight.push_back(f.add ? -1.0f : light(p, n));
+          gMapVClass.push_back(f.add ? 255 : n.z > 0.7f ? 0 : n.z < -0.7f ? 2 : 1);
           verts.push_back(v);
         }
         for (uint32_t i = 2; i < poly.size(); i++) {

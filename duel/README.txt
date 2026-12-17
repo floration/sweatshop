@@ -33,7 +33,8 @@ THE MAP: "UNBALANCED BY ACID" (goochie's uploads\acidwdm2_converted.map)
   Everything is one seamless concrete texture, generated in code (tiling noise, stains, grit and small air
   pits; one tile per 256 units, projected on the world axes so it runs on across neighbouring brushes). The
   faces are cut into 48-unit cells and lit per corner with baked ambient occlusion (12 short rays) and a soft
-  key light, so corners and undersides darken.
+  key light, so corners and undersides darken. By default the texture is swapped for flat floor / wall /
+  ceiling colours you pick in the F1 menu (FLAT WORLD), still shaded by that baked light.
   Warsow items map onto this game's: electrobolt/rail -> slot 1, rocket/grenade -> 2, riotgun/plasma -> 3,
   plus mega, red/yellow/green armour, shards, +25 and +5 health. The func_plat lift rests lowered under the floor,
   so it's left out. (Aerowalk and tools\export_map.py are no longer built in; the box test room is still the
@@ -88,11 +89,16 @@ CONTROLS
                       OUTLINES - strength. OUTLINE WIDTH - pixels. OUTLINE DETAIL - higher picks up
                       shallower creases and smaller steps. OUTLINE DISTANCE - lines fade out by this many
                       hundred units. They're drawn before STYLIZE, so dithering and halftone apply to them.
-                      RESET GRADING puts them back to those. Everything is saved in duel.cfg.
+                    FLAT WORLD: FLAT COLOURS (on by default) draws the map untextured in three flat colours,
+                      FLOOR / WALLS / CEILING (set in the COLOURS panel; slopes count as walls). WORLD
+                      SHADING - how much of the baked light and corner darkening shades them (0 = pure flat
+                      colour, 100 = full). Off brings the concrete texture back.
+                      RESET GRADING puts all of these back to defaults. Everything is saved in duel.cfg.
                     COLOURS (second panel, right edge; hue / saturation / brightness each, with a swatch):
-                      DISTANCE FOG (also the background), VOLUME FOG, and DEPTH NEAR / DEPTH FAR: the
-                      z-buffer view is drawn as a blend from the near colour to the far one (default
-                      black -> white). RESET COLOURS puts them back.
+                      DISTANCE FOG (also the background), VOLUME FOG, DEPTH NEAR / DEPTH FAR (the
+                      z-buffer view is drawn as a blend from the near colour to the far one, default
+                      black -> white), and FLOOR / WALLS / CEILING for the flat world. RESET COLOURS puts
+                      them back.
                     TEXT SHADOW - length of the HUD text's black shadow, as % of each letter's distance
                                from the screen centre (0 = none, default 8, up to 50)
                     CHARACTER (right panel, under the colours) - MODEL FORWARD / RIGHT / UP shift the drawn
