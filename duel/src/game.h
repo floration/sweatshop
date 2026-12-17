@@ -1,0 +1,872 @@
+// The duel itself: Quake 3 style player movement, three two-mode weapons that share ammo and refire, projectiles,
+// splash damage and knockback, items, gibs and sparks, and the practice bot.
+#pragma once
+
+// ---- network hooks (net.h) ----------------------------------------------------------------------------------------
+enum { EV_PROJ = 1, EV_EXPLODE, EV_RAIL, EV_SHOT, EV_DMG, EV_DIED, EV_ITEM, EV_SND };
+static bool netLive();
+static void netEvent(int type, const void* d, int len);
+
+// ---- definitions --------------------------------------------------------------------------------------------------
+static const float GRAV = 800, MAXSPD = 320, GROUNDACCEL = 10, AIRACCEL = 1, FRICTION = 6, STOPSPD = 100, JUMPV = 270, STEPH = 18;
+static const float TICK = 1.0f / 125.0f;
+
+enum { AT_LASER, AT_RAIL, AT_ROCKET, AT_GRENADE, AT_PLASMA, AT_SHOTGUN };
+static const char* AT_NAME[] = {"LASER", "RAIL", "ROCKET", "GRENADE", "PLASMA", "SHOTGUN"};
+struct WeapDef { const char* name; const char* a1; const char* a2; int maxAmmo, startAmmo, pickup; int cost[2]; float refire[2]; float col[3]; };
+static const WeapDef WD[3] = {
+  {"LASER/RAIL", "LASER", "RAIL", 200, 100, 60, {1, 10}, {0.05f, 1.5f}, {0.45f, 0.9f, 1.0f}},
+  {"ROCKET/NADE", "ROCKET", "GRENADE", 50, 20, 10, {1, 1}, {0.8f, 0.8f}, {1.0f, 0.55f, 0.2f}},
+  {"PLASMA/SHOT", "PLASMA", "SHOTGUN", 200, 100, 60, {1, 10}, {0.1f, 1.0f}, {0.75f, 0.45f, 1.0f}},
+};
+static const float LASER_RANGE = 768;
+static const int LASER_DMG = 7, RAIL_DMG = 100, PELLETS = 11, PELLET_DMG = 10;
+static const float PELLET_SPREAD = 0.085f;
+
+struct Cmd { float fwd, side; bool jump, a1, a2; };
+enum { PK_NONE, PK_LOCAL, PK_BOT, PK_REMOTE };
+struct Player {
+  int kind;
+  bool alive;
+  V3 pos, vel, prevPos;
+  float yaw, pitch;
+  bool onGround;
+  int health, armor, ammo[3], weapon;
+  float cd[3], cdMax[3], switchT, decayT, respawnT, flashT, kickT, stepSmooth, landDip;
+  bool laserOn;
+  V3 laserEnd;
+  int frags, deaths;
+  Cmd cmd;
+  float col[3];
+  double netT;
+  V3 netPos, netVel;
+  float bob, bobAmt;
+  float dmgDealt, dmgTaken;
+  int shots, hits;
+};
+static Player P[2];
+static float gTime = 0;
+static double gNow = 0;  // real time in seconds
+
+struct Proj { int kind; int owner; uint16_t id; V3 pos, prev, vel; float life; bool auth, on, rest; };
+static std::vector<Proj> gProj;
+static uint16_t gProjId = 1;
+
+enum { PT_SPARK, PT_SMOKE, PT_FLASH, PT_GIB, PT_DOT };
+struct Part { int kind; V3 p, v, prev; float life, max, size; float c[3]; };
+static std::vector<Part> gParts;
+struct Trail { V3 a, b; float life, max, w; float c[3]; };
+static std::vector<Trail> gTrails;
+struct DLight { V3 p; float r; float c[3]; float t, dur; };
+static DLight gLight = {{0, 0, 0}, 0, {0, 0, 0}, 0, 1};
+
+enum { IT_HEALTH, IT_MEGA, IT_RA, IT_YA, IT_AMMO0, IT_AMMO1, IT_AMMO2 };
+struct Item { int type; V3 pos; bool up; float respawnT; };
+static std::vector<Item> gItems;
+
+// HUD feedback
+static float gHitT = 0, gHurtT = 0, gMsgT = 0;
+static int gHitAccum = 0;
+static char gMsg[96] = "";
+struct Feed { char s[96]; float t; };
+static std::vector<Feed> gFeed;
+static int gBotMode = 1;  // 0 off, 1 dummy, 2 fighter
+
+static void centerMsg(const char* s) { snprintf(gMsg, sizeof gMsg, "%s", s); gMsgT = 2.0f; }
+static void feed(const char* s) {
+  Feed f; snprintf(f.s, sizeof f.s, "%s", s); f.t = 5.0f;
+  gFeed.push_back(f);
+  if (gFeed.size() > 5) gFeed.erase(gFeed.begin());
+}
+static const char* pname(int i) { return i == 0 ? "YOU" : P[1].kind == PK_BOT ? "BOT" : "ENEMY"; }
+
+static V3 eyePos(const Player& p) { return p.pos + V3{0, 0, VIEWH}; }
+static bool playerBox(int i, V3& mn, V3& mx) {
+  const Player& p = P[i];
+  if (p.kind == PK_NONE || !p.alive) return false;
+  mn = p.pos + PMIN; mx = p.pos + PMAX;
+  return true;
+}
+
+// ---- effects ------------------------------------------------------------------------------------------------------
+static void part(int kind, V3 p, V3 v, float life, float size, float r, float g, float b) {
+  if (gParts.size() > 6000) return;
+  Part x = {kind, p, v, p, life, life, size, {r, g, b}};
+  gParts.push_back(x);
+}
+static void flashLight(V3 p, float r, float cr, float cg, float cb, float dur) {
+  if (gLight.t > 0 && gLight.r > r * 1.2f) return;
+  gLight = {p, r, {cr, cg, cb}, dur, dur};
+}
+static void sparks(V3 p, V3 n, int count, float r, float g, float b, float speed) {
+  for (int i = 0; i < count; i++) {
+    V3 d = norm(n * 0.8f + V3{frand2(), frand2(), frand2()});
+    part(PT_SPARK, p, d * (speed * (0.3f + frand())), 0.25f + frand() * 0.35f, 1.6f, r, g, b);
+  }
+}
+static void explosionFx(V3 p, float scale, float r, float g, float b) {
+  part(PT_FLASH, p, {0, 0, 0}, 0.35f, 70 * scale, r, g, b);
+  part(PT_FLASH, p, {0, 0, 0}, 0.18f, 40 * scale, 1, 1, 0.9f);
+  for (int i = 0; i < 26 * scale; i++) {
+    V3 d = norm(V3{frand2(), frand2(), frand2() + 0.3f});
+    part(PT_SPARK, p, d * (250 + frand() * 450) * scale, 0.3f + frand() * 0.5f, 2.2f, r, g * 0.9f, b * 0.6f);
+  }
+  for (int i = 0; i < 8 * scale; i++) {
+    V3 d = {frand2(), frand2(), frand2()};
+    part(PT_SMOKE, p + d * 12, d * 40 + V3{0, 0, 30}, 0.9f + frand() * 0.6f, 18 * scale, 0.35f, 0.3f, 0.28f);
+  }
+  flashLight(p, 380 * scale, r * 2.2f, g * 1.6f, b * 1.2f, 0.4f);
+}
+static void gibFx(V3 p, V3 v) {
+  for (int i = 0; i < 14; i++) {
+    V3 d = {frand2(), frand2(), frand2() * 0.5f + 0.7f};
+    part(PT_GIB, p + V3{frand2() * 10, frand2() * 10, frand2() * 20}, v * 0.5f + d * (200 + frand() * 250), 3 + frand() * 2,
+         2.5f + frand() * 4, 0.55f + frand() * 0.2f, 0.05f, 0.05f);
+  }
+  for (int i = 0; i < 20; i++) part(PT_SPARK, p, V3{frand2(), frand2(), frand()} * 300, 0.5f, 2.5f, 0.8f, 0.05f, 0.05f);
+  sndGib(p);
+}
+static void railFx(V3 a, V3 b, const float* c) {
+  Trail t = {a, b, 0.9f, 0.9f, 2.5f, {c[0], c[1], c[2]}};
+  gTrails.push_back(t);
+  V3 d = b - a;
+  float L = len(d);
+  if (L < 1) return;
+  V3 f = d * (1 / L);
+  V3 r = norm(cross(f, fabsf(f.z) < 0.9f ? V3{0, 0, 1} : V3{1, 0, 0})), u = cross(r, f);
+  int n = (int)(L / 10);
+  if (n > 600) n = 600;
+  for (int i = 0; i < n; i++) {
+    float s = i * 10.0f, ang = s * 0.06f;
+    V3 off = r * cosf(ang) + u * sinf(ang);
+    part(PT_DOT, a + f * s + off * 4, off * 12, 0.8f + frand() * 0.3f, 2.2f, c[0] * 0.6f + 0.4f, c[1] * 0.6f + 0.4f, c[2] * 0.6f + 0.4f);
+  }
+  sparks(b, -f, 10, c[0], c[1], c[2], 300);
+  flashLight(b, 160, c[0], c[1], c[2], 0.25f);
+}
+
+// ---- movement (Quake 3 pmove, simplified to boxes) ----------------------------------------------------------------
+static V3 clipVel(V3 v, V3 n, float ob) {
+  float b = dot(v, n);
+  b = b < 0 ? b * ob : b / ob;
+  return v - n * b;
+}
+static bool slideMove(int i, float dt) {
+  Player& p = P[i];
+  V3 planes[5]; int np = 0;
+  float tl = dt;
+  bool clipped = false;
+  for (int bump = 0; bump < 4; bump++) {
+    V3 end = p.pos + p.vel * tl;
+    Tr t = trace(p.pos, end, PMIN, PMAX, i, true);
+    p.pos = t.end;
+    if (t.ent == -1) break;
+    clipped = true;
+    tl -= tl * t.frac;
+    if (np >= 5) { p.vel = {0, 0, 0}; return true; }
+    planes[np++] = t.n;
+    for (int a = 0; a < np; a++) {
+      if (dot(p.vel, planes[a]) >= 0.1f) continue;
+      V3 cv = clipVel(p.vel, planes[a], 1.001f);
+      bool dead = false;
+      for (int b = 0; b < np; b++) {
+        if (b == a || dot(cv, planes[b]) >= 0.1f) continue;
+        cv = clipVel(cv, planes[b], 1.001f);
+        if (dot(cv, planes[a]) >= 0) continue;
+        V3 dir = norm(cross(planes[a], planes[b]));
+        cv = dir * dot(dir, p.vel);
+        for (int c = 0; c < np; c++) {
+          if (c == a || c == b) continue;
+          if (dot(cv, planes[c]) < 0.1f) { dead = true; break; }
+        }
+        if (dead) break;
+      }
+      p.vel = dead ? V3{0, 0, 0} : cv;
+      break;
+    }
+    if (len(p.vel) < 0.001f) break;
+  }
+  return clipped;
+}
+static void stepSlideMove(int i, float dt) {
+  Player& p = P[i];
+  V3 sp = p.pos, sv = p.vel;
+  if (!slideMove(i, dt)) return;
+  Tr down = trace(sp, sp - V3{0, 0, STEPH}, PMIN, PMAX, i, true);
+  if (sv.z > 0 && (down.ent == -1 || down.n.z < 0.7f)) return;
+  V3 dp = p.pos, dv = p.vel;
+  Tr up = trace(sp, sp + V3{0, 0, STEPH}, PMIN, PMAX, i, true);
+  float sh = up.end.z - sp.z;
+  if (sh < 1) return;
+  p.pos = up.end; p.vel = sv;
+  slideMove(i, dt);
+  Tr pd = trace(p.pos, p.pos - V3{0, 0, sh}, PMIN, PMAX, i, true);
+  p.pos = pd.end;
+  if (pd.ent != -1) p.vel = clipVel(p.vel, pd.n, 1.001f);
+  float d1 = (dp.x - sp.x) * (dp.x - sp.x) + (dp.y - sp.y) * (dp.y - sp.y);
+  float d2 = (p.pos.x - sp.x) * (p.pos.x - sp.x) + (p.pos.y - sp.y) * (p.pos.y - sp.y);
+  if (d1 >= d2 - 0.01f) { p.pos = dp; p.vel = dv; return; }
+  float rise = p.pos.z - sp.z;
+  if (rise > 2) p.stepSmooth -= rise;
+}
+static void groundCheck(int i) {
+  Player& p = P[i];
+  Tr t = trace(p.pos, p.pos - V3{0, 0, 0.25f}, PMIN, PMAX, i, true);
+  bool was = p.onGround;
+  if (t.ent == -1 || t.n.z < 0.7f) p.onGround = false;
+  else if (p.vel.z > 0 && dot(p.vel, t.n) > 10) p.onGround = false;
+  else p.onGround = true;
+  if (p.onGround && !was) {
+    float vz = -p.vel.z;
+    if (vz > 200) { p.landDip = minf(vz / 60.0f, 12.0f); sndLand(p.pos, minf(vz / 500.0f, 1.5f)); }
+  }
+}
+static void accelerate(Player& p, V3 wishdir, float wishspeed, float accel, float dt) {
+  float cur = dot(p.vel, wishdir), add = wishspeed - cur;
+  if (add <= 0) return;
+  float a = accel * dt * wishspeed;
+  if (a > add) a = add;
+  p.vel += wishdir * a;
+}
+static void pmove(int i, float dt) {
+  Player& p = P[i];
+  groundCheck(i);
+  V3 f = {cosf(p.yaw), sinf(p.yaw), 0}, r = angRight(p.yaw);
+  V3 wish = f * p.cmd.fwd + r * p.cmd.side;
+  float wl = len(wish);
+  V3 wishdir = wl > 0.001f ? wish * (1 / wl) : V3{0, 0, 0};
+  float wishspeed = MAXSPD * minf(wl, 1.0f);
+  if (p.onGround && p.cmd.jump) {
+    p.vel.z = JUMPV;
+    p.onGround = false;
+    sndJump(p.pos);
+    if (i == 0 && netLive()) { uint8_t s = 0; netEvent(EV_SND, &s, 1); }
+  }
+  if (p.onGround) {
+    float sp = sqrtf(p.vel.x * p.vel.x + p.vel.y * p.vel.y);
+    if (sp < 1) { p.vel.x = p.vel.y = 0; }
+    else {
+      float ctrl = sp < STOPSPD ? STOPSPD : sp, drop = ctrl * FRICTION * dt, ns = maxf(0, sp - drop) / sp;
+      p.vel.x *= ns; p.vel.y *= ns;
+    }
+    accelerate(p, wishdir, wishspeed, GROUNDACCEL, dt);
+    p.vel.z = 0;
+    stepSlideMove(i, dt);
+  } else {
+    accelerate(p, wishdir, wishspeed, AIRACCEL, dt);
+    p.vel.z -= GRAV * dt * 0.5f;
+    stepSlideMove(i, dt);
+    p.vel.z -= GRAV * dt * 0.5f;
+  }
+  groundCheck(i);
+  if (p.onGround && p.vel.z < 0) p.vel.z = 0;
+  // jump pads
+  for (auto& pad : gPads) {
+    float feet = p.pos.z + PMIN.z;
+    if (p.pos.x > pad.mn.x && p.pos.x < pad.mx.x && p.pos.y > pad.mn.y && p.pos.y < pad.mx.y && feet < pad.mx.z + 2 && p.vel.z < pad.vel.z * 0.5f) {
+      p.vel = pad.vel;
+      p.onGround = false;
+      sndPad(p.pos);
+      if (i == 0 && netLive()) { uint8_t s = 1; netEvent(EV_SND, &s, 1); }
+    }
+  }
+  float hs = sqrtf(p.vel.x * p.vel.x + p.vel.y * p.vel.y);
+  p.bobAmt += ((p.onGround ? minf(hs / 320.0f, 1.0f) : 0) - p.bobAmt) * minf(dt * 10, 1);
+  p.bob += dt * hs * 0.035f;
+}
+
+// ---- damage -------------------------------------------------------------------------------------------------------
+static void netSendDamage(int dmg, V3 dir, int at);
+static void netSendDied(bool bySelf, int at);
+
+static void killPlayer(int ti, int attacker, int at) {
+  Player& t = P[ti];
+  t.alive = false;
+  t.deaths++;
+  t.respawnT = ti == 0 ? 1.6f : 2.0f;
+  t.laserOn = false;
+  gibFx(t.pos, t.vel);
+  sndDeath(t.pos);
+  char buf[96];
+  if (attacker == ti || attacker < 0) {
+    t.frags--;
+    snprintf(buf, sizeof buf, "%s blew %s up", pname(ti), ti == 0 ? "yourself" : "itself");
+  } else {
+    P[attacker].frags++;
+    snprintf(buf, sizeof buf, "%s fragged %s (%s)", pname(attacker), ti == 0 ? "you" : pname(ti), AT_NAME[at]);
+  }
+  feed(buf);
+  if (ti == 0) centerMsg(attacker == 0 ? "YOU KILLED YOURSELF" : "YOU WERE FRAGGED");
+  else if (attacker == 0) { centerMsg("YOU FRAGGED THEM"); sndFrag(); }
+  if (ti == 0 && netLive()) netSendDied(attacker == 0, at);
+}
+
+// a player this machine simulates takes damage (Quake 3 rules: knockback from the full hit, half damage to yourself,
+// armour soaks two thirds)
+static void applyDamage(int ti, int attacker, int dmg, V3 dir, int at) {
+  Player& t = P[ti];
+  if (!t.alive || dmg <= 0) return;
+  float knock = minf((float)dmg, 200.0f);
+  t.vel += dir * (knock * 5.0f);
+  if (dir.z * knock > 2) t.onGround = false;
+  if (attacker == ti) dmg = dmg / 2;
+  if (dmg < 1) dmg = 1;
+  int save = (int)ceilf(dmg * 0.66f);
+  if (save > t.armor) save = t.armor;
+  t.armor -= save;
+  dmg -= save;
+  t.health -= dmg;
+  t.dmgTaken += dmg + save;
+  if (ti == 0) gHurtT = minf(1.0f, gHurtT + 0.25f + dmg / 100.0f);
+  sndPain(t.pos);
+  if (t.health <= 0) killPlayer(ti, attacker, at);
+}
+static void damage(int ti, int attacker, int dmg, V3 dir, int at) {
+  Player& t = P[ti];
+  if (!t.alive || dmg <= 0) return;
+  if (attacker != ti) {
+    P[attacker].dmgDealt += dmg;
+    if (attacker == 0) { gHitAccum += dmg; gHitT = 0.18f; }
+  }
+  if (t.kind == PK_REMOTE) netSendDamage(dmg, dir, at);
+  else applyDamage(ti, attacker, dmg, dir, at);
+}
+static bool canSee(V3 a, V3 b) { return traceLine(a, b, -1, false).ent == -1; }
+static void radiusDamage(V3 o, int attacker, float dmg, float rad, int ignore, int at) {
+  for (int i = 0; i < 2; i++) {
+    if (i == ignore) continue;
+    V3 mn, mx;
+    if (!playerBox(i, mn, mx)) continue;
+    V3 v = {0, 0, 0};
+    for (int k = 0; k < 3; k++) {
+      float c = comp(o, k);
+      if (c < comp(mn, k)) setComp(v, k, comp(mn, k) - c);
+      else if (c > comp(mx, k)) setComp(v, k, c - comp(mx, k));
+    }
+    float dist = len(v);
+    if (dist >= rad) continue;
+    V3 ctr = (mn + mx) * 0.5f;
+    if (!canSee(o, ctr) && !canSee(o, P[i].pos + V3{0, 0, 28})) continue;
+    int pts = (int)(dmg * (1 - dist / rad));
+    if (pts <= 0) continue;
+    V3 dir = ctr - o;
+    dir.z += 24;
+    damage(i, attacker, pts, norm(dir), at);
+  }
+}
+
+// ---- weapons ------------------------------------------------------------------------------------------------------
+enum { PJ_ROCKET, PJ_GRENADE, PJ_PLASMA };
+static void spawnProj(int owner, int kind, V3 pos, V3 vel, uint16_t id, bool auth) {
+  Proj pr = {kind, owner, id, pos, pos, vel, kind == PJ_GRENADE ? 2.5f : 8.0f, auth, true, false};
+  gProj.push_back(pr);
+}
+// where a player's shots visibly come from (the gun, a little right of and below the eye)
+static V3 muzzleOf(const Player& p) {
+  V3 f = angForward(p.yaw, p.pitch), r = angRight(p.yaw), u = cross(r, f);
+  return eyePos(p) + f * 18 + r * 6 - u * 7;
+}
+struct EvProj { uint8_t kind; uint16_t id; float pos[3], vel[3]; };
+struct EvExplode { uint16_t id; float pos[3]; };
+struct EvRail { float a[3], b[3]; };
+struct EvShot { float o[3], d[3]; uint32_t seed; };
+
+static void shotgunPellets(int owner, V3 eye, V3 f, uint32_t seed, bool auth) {
+  V3 r = norm(cross(f, V3{0, 0, 1}));
+  if (len(r) < 0.5f) r = {0, -1, 0};
+  V3 u = cross(r, f);
+  SRng s = {seed | 1};
+  int total = 0, target = -1;
+  V3 mz = muzzleOf(P[owner]);
+  for (int k = 0; k < PELLETS; k++) {
+    float a = s.next() * PELLET_SPREAD, b = s.next() * PELLET_SPREAD;
+    V3 d = norm(f + r * a + u * b);
+    Tr t = traceLine(eye, eye + d * 8192, owner, true);
+    Trail tr = {mz, t.end, 0.12f, 0.12f, 0.6f, {1.0f, 0.85f, 0.5f}};
+    gTrails.push_back(tr);
+    if (t.ent >= 0) { total += PELLET_DMG; target = t.ent; sparks(t.end, -d, 3, 0.9f, 0.1f, 0.1f, 150); }
+    else sparks(t.end, t.n, 3, 1.0f, 0.8f, 0.4f, 200);
+  }
+  if (auth && target >= 0) { damage(target, owner, total, f, AT_SHOTGUN); P[owner].hits++; }
+}
+
+static void fireWeapon(int i, int w, int a) {
+  Player& p = P[i];
+  V3 eye = eyePos(p), f = angForward(p.yaw, p.pitch);
+  bool net = i == 0 && netLive();
+  p.flashT = 0.06f;
+  if (!(w == 0 && a == 0)) p.shots++;
+  if (w == 0 && a == 0) {
+    Tr t = traceLine(eye, eye + f * LASER_RANGE, i, true);
+    p.laserEnd = t.end;
+    if (t.ent >= 0) { damage(t.ent, i, LASER_DMG, f, AT_LASER); sparks(t.end, -f, 2, 1.0f, 0.2f, 0.2f, 120); p.hits++; p.shots++; }
+    else { p.shots++; if (t.ent == -2) sparks(t.end, t.n, 2, 0.5f, 0.85f, 1.0f, 160); }
+    flashLight(t.end, 120, 0.3f, 0.6f, 1.0f, 0.06f);
+    return;
+  }
+  p.kickT = 1;
+  if (w == 0 && a == 1) {
+    Tr t = traceLine(eye, eye + f * 8192, i, true);
+    V3 mz = muzzleOf(p);
+    railFx(mz, t.end, p.col);
+    sndRail(eye);
+    if (t.ent >= 0) { damage(t.ent, i, RAIL_DMG, f, AT_RAIL); p.hits++; }
+    if (net) { EvRail e; memcpy(e.a, &mz, 12); memcpy(e.b, &t.end, 12); netEvent(EV_RAIL, &e, sizeof e); }
+    return;
+  }
+  if (w == 2 && a == 1) {
+    uint32_t seed = rndu();
+    shotgunPellets(i, eye, f, seed, true);
+    sndShotgun(eye);
+    flashLight(muzzleOf(p), 200, 1.0f, 0.8f, 0.5f, 0.08f);
+    if (net) { EvShot e; memcpy(e.o, &eye, 12); memcpy(e.d, &f, 12); e.seed = seed; netEvent(EV_SHOT, &e, sizeof e); }
+    return;
+  }
+  int kind = w == 1 ? (a == 0 ? PJ_ROCKET : PJ_GRENADE) : PJ_PLASMA;
+  V3 dir = f;
+  float speed = kind == PJ_ROCKET ? 900.0f : kind == PJ_GRENADE ? 700.0f : 2000.0f;
+  if (kind == PJ_GRENADE) { dir.z += 0.2f; dir = norm(dir); }
+  // start a little ahead of the eye, but never inside a wall
+  Tr t = traceLine(eye, eye + f * 10, -1, false);
+  V3 start = t.end;
+  uint16_t id = gProjId++;
+  spawnProj(i, kind, start, dir * speed, id, true);
+  if (kind == PJ_ROCKET) sndRocket(eye); else if (kind == PJ_GRENADE) sndGrenade(eye); else sndPlasma(eye);
+  if (net) {
+    EvProj e; e.kind = (uint8_t)kind; e.id = id; memcpy(e.pos, &start, 12); V3 v = dir * speed; memcpy(e.vel, &v, 12);
+    netEvent(EV_PROJ, &e, sizeof e);
+  }
+}
+
+static void setWeapon(int i, int w) {
+  Player& p = P[i];
+  if (w < 0 || w > 2 || w == p.weapon) return;
+  p.weapon = w;
+  p.switchT = 0.15f;
+  if (i == 0) sndSwitch();
+}
+
+// both attacks of a weapon spend the same ammo and wait on the same refire timer
+static void weaponTick(int i, float dt) {
+  Player& p = P[i];
+  for (int w = 0; w < 3; w++) if (p.cd[w] > 0) p.cd[w] -= dt;
+  if (p.switchT > 0) p.switchT -= dt;
+  if (p.flashT > 0) p.flashT -= dt;
+  p.kickT = maxf(0, p.kickT - dt * 4);
+  p.laserOn = false;
+  if (!p.alive) return;
+  int w = p.weapon;
+  int a = p.cmd.a1 ? 0 : p.cmd.a2 ? 1 : -1;
+  if (a < 0) return;
+  const WeapDef& d = WD[w];
+  if (p.ammo[w] < d.cost[a]) {
+    if (i == 0 && p.cd[w] <= 0) { sndDry(); p.cd[w] = 0.4f; }
+    return;
+  }
+  if (w == 0 && a == 0) p.laserOn = true;
+  if (p.switchT > 0 || p.cd[w] > 0) return;
+  p.ammo[w] -= d.cost[a];
+  p.cd[w] = maxf(p.cd[w], 0.0f) + d.refire[a];
+  p.cdMax[w] = p.cd[w];
+  fireWeapon(i, w, a);
+}
+
+// ---- projectiles --------------------------------------------------------------------------------------------------
+static void explodeProj(Proj& pr, int direct) {
+  pr.on = false;
+  int at = pr.kind == PJ_ROCKET ? AT_ROCKET : pr.kind == PJ_GRENADE ? AT_GRENADE : AT_PLASMA;
+  if (pr.auth) {
+    float dd = pr.kind == PJ_PLASMA ? 20.0f : 100.0f, sd = pr.kind == PJ_PLASMA ? 15.0f : 100.0f;
+    float rad = pr.kind == PJ_ROCKET ? 120.0f : pr.kind == PJ_GRENADE ? 150.0f : 20.0f;
+    if (direct >= 0) { damage(direct, pr.owner, (int)dd, norm(pr.vel), at); P[pr.owner].hits++; }
+    radiusDamage(pr.pos, pr.owner, sd, rad, direct, at);
+    if (pr.owner == 0 && netLive()) { EvExplode e; e.id = pr.id; memcpy(e.pos, &pr.pos, 12); netEvent(EV_EXPLODE, &e, sizeof e); }
+  }
+  if (pr.kind == PJ_PLASMA) {
+    part(PT_FLASH, pr.pos, {0, 0, 0}, 0.2f, 22, 0.5f, 0.4f, 1.0f);
+    sparks(pr.pos, -norm(pr.vel), 6, 0.6f, 0.5f, 1.0f, 200);
+    flashLight(pr.pos, 110, 0.5f, 0.4f, 1.2f, 0.12f);
+    sndPlasmaHit(pr.pos);
+  } else {
+    explosionFx(pr.pos, pr.kind == PJ_GRENADE ? 1.1f : 1.0f, 1.0f, 0.55f, 0.2f);
+    sndBoom(pr.pos);
+  }
+}
+static void projTick(float dt) {
+  for (auto& pr : gProj) {
+    if (!pr.on) continue;
+    pr.prev = pr.pos;
+    pr.life -= dt;
+    if (pr.life <= 0) { explodeProj(pr, -1); continue; }
+    if (pr.rest) continue;
+    if (pr.kind == PJ_GRENADE) pr.vel.z -= GRAV * dt;
+    V3 np = pr.pos + pr.vel * dt;
+    Tr t = traceLine(pr.pos, np, pr.owner, true);
+    if (t.ent == -1) pr.pos = np;
+    else if (t.ent >= 0) { pr.pos = t.end; explodeProj(pr, t.ent); }
+    else if (pr.kind == PJ_GRENADE) {
+      pr.pos = t.end;
+      float before = len(pr.vel);
+      pr.vel = (pr.vel - t.n * (2 * dot(pr.vel, t.n))) * 0.65f;
+      if (t.n.z > 0.7f && len(pr.vel) < 40) { pr.vel = {0, 0, 0}; pr.rest = true; }
+      if (before > 80) sndBounce(pr.pos);
+    } else { pr.pos = t.end; explodeProj(pr, -1); }
+    if (pr.on && pr.kind == PJ_ROCKET && frand() < 0.7f)
+      part(PT_SMOKE, pr.pos - norm(pr.vel) * 10, V3{frand2(), frand2(), frand2()} * 10 + V3{0, 0, 10}, 0.7f, 7, 0.3f, 0.28f, 0.26f);
+  }
+  size_t k = 0;
+  for (size_t i = 0; i < gProj.size(); i++) if (gProj[i].on) gProj[k++] = gProj[i];
+  gProj.resize(k);
+}
+
+// ---- items --------------------------------------------------------------------------------------------------------
+static void buildItems() {
+  gItems.clear();
+  struct { int t; V3 p; } L[] = {
+    {IT_MEGA, {0, 0, 64}}, {IT_RA, {-960, 0, 240}}, {IT_YA, {960, 0, 240}},
+    {IT_HEALTH, {-400, 672, 160}}, {IT_HEALTH, {400, 672, 160}}, {IT_HEALTH, {-400, -672, 160}}, {IT_HEALTH, {400, -672, 160}},
+    {IT_AMMO0, {0, 672, 160}}, {IT_AMMO1, {0, -672, 160}}, {IT_AMMO2, {-272, 0, 96}}, {IT_AMMO2, {272, 0, 96}},
+    {IT_AMMO1, {-900, 480, 0}}, {IT_AMMO0, {900, -480, 0}},
+  };
+  for (auto& l : L) gItems.push_back({l.t, l.p, true, 0});
+}
+static const char* itemName(int t) {
+  static const char* n[] = {"+25 HEALTH", "MEGA HEALTH", "RED ARMOR", "YELLOW ARMOR", "LASER/RAIL AMMO", "ROCKET AMMO", "PLASMA/SHOTGUN AMMO"};
+  return n[t];
+}
+static float itemRespawn(int t) { return t == IT_HEALTH || t == IT_MEGA ? 35.0f : t == IT_RA || t == IT_YA ? 25.0f : 40.0f; }
+static float gPickT = 0; static char gPick[48] = "";
+static void takeItem(int idx, int who) {
+  Item& it = gItems[idx];
+  it.up = false;
+  it.respawnT = itemRespawn(it.type);
+  int k = it.type == IT_MEGA ? 2 : it.type == IT_RA || it.type == IT_YA ? 1 : it.type == IT_HEALTH ? 0 : 3;
+  sndPickup(it.pos, k);
+  part(PT_FLASH, it.pos + V3{0, 0, 16}, {0, 0, 0}, 0.25f, 30, 1, 1, 1);
+}
+static void itemTick(int i) {
+  Player& p = P[i];
+  if (!p.alive) return;
+  for (size_t k = 0; k < gItems.size(); k++) {
+    Item& it = gItems[k];
+    if (!it.up) continue;
+    if (fabsf(p.pos.x - it.pos.x) > 31 || fabsf(p.pos.y - it.pos.y) > 31) continue;
+    if (p.pos.z + PMIN.z > it.pos.z + 40 || p.pos.z + PMAX.z < it.pos.z) continue;
+    bool took = false;
+    switch (it.type) {
+      case IT_HEALTH: if (p.health < 100) { p.health = (int)minf(100, p.health + 25); took = true; } break;
+      case IT_MEGA: if (p.health < 200) { p.health = (int)minf(200, p.health + 100); took = true; } break;
+      case IT_RA: if (p.armor < 200) { p.armor = (int)minf(200, p.armor + 100); took = true; } break;
+      case IT_YA: if (p.armor < 200) { p.armor = (int)minf(200, p.armor + 50); took = true; } break;
+      default: {
+        int w = it.type - IT_AMMO0;
+        if (p.ammo[w] < WD[w].maxAmmo) { p.ammo[w] = (int)minf((float)WD[w].maxAmmo, (float)(p.ammo[w] + WD[w].pickup)); took = true; }
+      }
+    }
+    if (!took) continue;
+    takeItem((int)k, i);
+    if (i == 0) {
+      snprintf(gPick, sizeof gPick, "%s", itemName(it.type)); gPickT = 2.0f;
+      if (netLive()) { uint8_t id = (uint8_t)k; netEvent(EV_ITEM, &id, 1); }
+    }
+  }
+}
+
+// ---- spawning -----------------------------------------------------------------------------------------------------
+static void resetPlayer(Player& p) {
+  p.alive = true;
+  p.vel = {0, 0, 0};
+  p.pitch = 0;
+  p.health = 125; p.armor = 0;
+  for (int w = 0; w < 3; w++) { p.ammo[w] = WD[w].startAmmo; p.cd[w] = 0; }
+  p.switchT = 0; p.decayT = 0; p.flashT = 0; p.kickT = 0; p.stepSmooth = 0; p.landDip = 0;
+  p.laserOn = false; p.onGround = false;
+}
+static void respawn(int i) {
+  Player& p = P[i];
+  int o = 1 - i;
+  bool other = P[o].kind != PK_NONE && P[o].alive;
+  // the two spawns farthest from the opponent, pick one of them
+  int best[2] = {0, 1}; float bd[2] = {-1, -1};
+  for (int s = 0; s < (int)gSpawns.size(); s++) {
+    float d = other ? len(gSpawns[s].p - P[o].pos) : frand() * 1000;
+    if (d > bd[0]) { bd[1] = bd[0]; best[1] = best[0]; bd[0] = d; best[0] = s; }
+    else if (d > bd[1]) { bd[1] = d; best[1] = s; }
+  }
+  const Spawn& sp = gSpawns[best[frand() < 0.5f ? 0 : 1]];
+  resetPlayer(p);
+  p.pos = p.prevPos = sp.p;
+  p.yaw = sp.yaw;
+  sndSpawn(p.pos);
+  for (int k = 0; k < 16; k++) part(PT_SPARK, p.pos + V3{frand2() * 16, frand2() * 16, -20}, {0, 0, 150 + frand() * 200}, 0.6f, 1.8f, p.col[0], p.col[1], p.col[2]);
+}
+
+static void resetMatch() {
+  gProj.clear(); gParts.clear(); gTrails.clear();
+  buildItems();
+  for (int i = 0; i < 2; i++) { P[i].frags = P[i].deaths = 0; P[i].dmgDealt = P[i].dmgTaken = 0; P[i].shots = P[i].hits = 0; }
+  respawn(0);
+  if (P[1].kind == PK_BOT) respawn(1);
+  gTime = 0;
+}
+
+// ---- the practice bot ---------------------------------------------------------------------------------------------
+struct BotBrain { V3 goal; bool hasGoal; float stuckT, strafeT, strafeDir, reactT, jumpT, aimErrY, aimErrP, errT; int prefW, prefA; float chooseT; };
+static BotBrain gBot;
+
+static float angDiff(float a, float b) { float d = a - b; while (d > PI) d -= 2 * PI; while (d < -PI) d += 2 * PI; return d; }
+
+static void botThink(float dt) {
+  Player& b = P[1];
+  Player& e = P[0];
+  b.cmd = {0, 0, false, false, false};
+  if (!b.alive) return;
+  BotBrain& B = gBot;
+  V3 flat = {b.pos.x, b.pos.y, 0};
+  if (!B.hasGoal || len(V3{B.goal.x, B.goal.y, 0} - flat) < 64 || B.stuckT > 0.8f) {
+    B.goal = gNav[rndu() % gNav.size()];
+    B.hasGoal = true;
+    if (B.stuckT > 0.8f) b.cmd.jump = true;
+    B.stuckT = 0;
+  }
+  float hs = sqrtf(b.vel.x * b.vel.x + b.vel.y * b.vel.y);
+  B.stuckT = hs < 60 ? B.stuckT + dt : maxf(0, B.stuckT - dt);
+  V3 to = B.goal - b.pos; to.z = 0;
+  V3 dir = norm(to);
+  V3 beye = eyePos(b), target = e.pos + V3{0, 0, 10};
+  bool see = e.alive && e.kind != PK_NONE && canSee(beye, target);
+  float dist = len(e.pos - b.pos);
+  if (see && dist < 1100) {
+    B.strafeT -= dt;
+    if (B.strafeT <= 0) { B.strafeT = 0.35f + frand() * 0.7f; B.strafeDir = frand() < 0.5f ? -1.0f : 1.0f; }
+    V3 te = norm(V3{e.pos.x - b.pos.x, e.pos.y - b.pos.y, 0});
+    V3 perp = {-te.y, te.x, 0};
+    float keep = dist > 600 ? 0.6f : dist < 250 ? -0.5f : 0.0f;
+    dir = norm(perp * B.strafeDir + te * keep + dir * 0.35f);
+  }
+  B.jumpT -= dt;
+  if (B.jumpT <= 0) { B.jumpT = 0.6f + frand() * 1.8f; if (frand() < 0.5f) b.cmd.jump = true; }
+  // aim: at the enemy when visible, else where we're going
+  float wantYaw = atan2f(dir.y, dir.x), wantPitch = 0;
+  if (see) {
+    int w = B.prefW, a = B.prefA;
+    float speed = w == 1 ? (a == 0 ? 900.0f : 700.0f) : (w == 2 && a == 0) ? 2000.0f : 0.0f;
+    V3 aimAt = target;
+    if (speed > 0) {
+      float tt = dist / speed;
+      aimAt = target + V3{e.vel.x, e.vel.y, 0} * tt;
+      if (w == 1 && a == 0) aimAt.z = e.pos.z - 18;
+    }
+    V3 d = aimAt - beye;
+    wantYaw = atan2f(d.y, d.x);
+    wantPitch = atan2f(d.z, sqrtf(d.x * d.x + d.y * d.y));
+    B.errT -= dt;
+    if (B.errT <= 0) { B.errT = 0.25f; B.aimErrY = frand2() * 0.06f; B.aimErrP = frand2() * 0.04f; }
+    wantYaw += B.aimErrY; wantPitch += B.aimErrP;
+  }
+  float turn = (see ? 7.0f : 5.0f) * dt;
+  float dy = angDiff(wantYaw, b.yaw), dp = wantPitch - b.pitch;
+  b.yaw += clampf(dy, -turn, turn);
+  b.pitch += clampf(dp, -turn, turn);
+  b.cmd.fwd = dot(dir, V3{cosf(b.yaw), sinf(b.yaw), 0});
+  b.cmd.side = dot(dir, angRight(b.yaw));
+  // weapon choice and firing
+  B.chooseT -= dt;
+  if (B.chooseT <= 0) {
+    B.chooseT = 1.2f;
+    if (dist > 750 && b.ammo[0] >= 10) { B.prefW = 0; B.prefA = 1; }
+    else if (dist > 260 && b.ammo[1] > 0) { B.prefW = 1; B.prefA = frand() < 0.8f ? 0 : 1; }
+    else if (dist < 700 && b.ammo[0] > 0 && frand() < 0.4f) { B.prefW = 0; B.prefA = 0; }
+    else { B.prefW = 2; B.prefA = dist < 200 && b.ammo[2] >= 10 ? 1 : 0; }
+  }
+  if (b.weapon != B.prefW && b.cd[b.weapon] <= 0) setWeapon(1, B.prefW);
+  if (gBotMode == 2 && see) {
+    B.reactT -= dt;
+    if (B.reactT <= 0 && fabsf(dy) < 0.12f && fabsf(dp) < 0.12f && b.weapon == B.prefW) {
+      if (B.prefA == 0) b.cmd.a1 = true; else b.cmd.a2 = true;
+    }
+  } else B.reactT = 0.45f;
+}
+
+// ---- tick ---------------------------------------------------------------------------------------------------------
+static void simPlayer(int i, float dt) {
+  Player& p = P[i];
+  if (!p.alive) {
+    p.respawnT -= dt;
+    p.laserOn = false;
+    if (p.respawnT <= 0 && (i == 1 || p.cmd.a1 || p.cmd.jump || p.respawnT < -3)) respawn(i);
+    return;
+  }
+  pmove(i, dt);
+  itemTick(i);
+  p.decayT += dt;
+  if (p.decayT >= 1) {
+    p.decayT -= 1;
+    if (p.health > 100) p.health--;
+    if (p.armor > 100) p.armor--;
+  }
+  weaponTick(i, dt);
+  if (p.pos.z < -500) killPlayer(i, i, AT_ROCKET);
+}
+
+static void fxTick(float dt) {
+  for (auto& q : gParts) {
+    q.prev = q.p;
+    q.life -= dt;
+    switch (q.kind) {
+      case PT_SPARK: q.v.z -= 500 * dt; q.v = q.v * (1 - 1.5f * dt); q.p += q.v * dt; break;
+      case PT_SMOKE: q.v = q.v * (1 - 2 * dt); q.p += q.v * dt; q.size += 14 * dt; break;
+      case PT_DOT: q.v = q.v * (1 - 3 * dt); q.p += q.v * dt; break;
+      case PT_GIB: {
+        q.v.z -= GRAV * dt;
+        V3 np = q.p + q.v * dt;
+        Tr t = traceLine(q.p, np, -1, false);
+        if (t.ent == -2) { q.p = t.end; q.v = (q.v - t.n * (2 * dot(q.v, t.n))) * 0.45f; }
+        else q.p = np;
+        if (frand() < 0.15f && len(q.v) > 50) part(PT_SPARK, q.p, {0, 0, 0}, 0.4f, 1.5f, 0.5f, 0.02f, 0.02f);
+        break;
+      }
+      default: break;
+    }
+  }
+  size_t k = 0;
+  for (size_t i = 0; i < gParts.size(); i++) if (gParts[i].life > 0) gParts[k++] = gParts[i];
+  gParts.resize(k);
+  k = 0;
+  for (size_t i = 0; i < gTrails.size(); i++) { gTrails[i].life -= dt; if (gTrails[i].life > 0) gTrails[k++] = gTrails[i]; }
+  gTrails.resize(k);
+  if (gLight.t > 0) gLight.t -= dt;
+  for (auto& it : gItems) if (!it.up) { it.respawnT -= dt; if (it.respawnT <= 0) { it.up = true; part(PT_FLASH, it.pos + V3{0, 0, 16}, {0, 0, 0}, 0.4f, 40, 1, 1, 1); } }
+}
+
+// ---- drawing ------------------------------------------------------------------------------------------------------
+static void drawPlayerModel(const Player& p, V3 pos, float t) {
+  float yaw = p.yaw;
+  V3 f = {cosf(yaw), sinf(yaw), 0}, r = angRight(yaw), u = {0, 0, 1};
+  float c[4] = {p.col[0], p.col[1], p.col[2], 1};
+  float dark[4] = {p.col[0] * 0.35f, p.col[1] * 0.35f, p.col[2] * 0.35f, 1};
+  float hs = sqrtf(p.vel.x * p.vel.x + p.vel.y * p.vel.y);
+  float sw = p.onGround ? sinf(t * 12) * minf(hs / 320, 1) * 0.6f : 0.3f;
+  // legs swing
+  for (int s = -1; s <= 1; s += 2) {
+    V3 hip = pos + r * (6.0f * s) + u * -4;
+    V3 leg = norm(u * -1 + f * (sw * s));
+    oboxM(gW, hip + leg * 10, r, cross(leg, r), leg, 4, 4, 10, dark, MAT_SKIN);
+  }
+  oboxM(gW, pos + u * 12, f, r, u, 7, 11, 14, c, MAT_SKIN);
+  V3 af = angForward(p.yaw, p.pitch);
+  oboxM(gW, pos + u * 32 + af * 2, af, r, cross(r, af), 7, 7, 7, c, MAT_SKIN);
+  float eye[4] = {1, 1, 1, 1};
+  oboxM(gW, pos + u * 33 + af * 9, af, r, cross(r, af), 0.6f, 5, 1.5f, eye, MAT_EMIT);
+  // gun
+  const float* wc = WD[p.weapon].col;
+  float gc[4] = {0.25f, 0.25f, 0.28f, 1};
+  float gl[4] = {wc[0], wc[1], wc[2], 1};
+  V3 gp = pos + u * 18 + r * 10 + af * 14;
+  oboxM(gW, gp, af, r, cross(r, af), 14, 3, 3, gc, MAT_PLAIN);
+  oboxM(gW, gp + af * 6, af, r, cross(r, af), 3, 3.5f, 3.5f, gl, MAT_EMIT);
+}
+
+static void drawItems(float t) {
+  for (auto& it : gItems) {
+    if (!it.up) continue;
+    V3 c = it.pos + V3{0, 0, 22 + sinf(t * 2 + it.pos.x) * 4};
+    float a = t * 1.5f;
+    V3 ax = {cosf(a), sinf(a), 0}, ay = {-sinf(a), cosf(a), 0}, az = {0, 0, 1};
+    float col[4] = {1, 1, 1, 1};
+    float s = 8;
+    float glow[3] = {1, 1, 1};
+    switch (it.type) {
+      case IT_HEALTH: col[0] = 1; col[1] = 0.85f; col[2] = 0.3f; glow[0] = 1; glow[1] = 0.8f; glow[2] = 0.3f; break;
+      case IT_MEGA: col[0] = 0.25f; col[1] = 0.45f; col[2] = 1; s = 13; glow[0] = 0.3f; glow[1] = 0.5f; glow[2] = 1; break;
+      case IT_RA: col[0] = 1; col[1] = 0.15f; col[2] = 0.1f; s = 12; glow[0] = 1; glow[1] = 0.2f; glow[2] = 0.1f; break;
+      case IT_YA: col[0] = 1; col[1] = 0.85f; col[2] = 0.1f; s = 11; glow[0] = 1; glow[1] = 0.8f; glow[2] = 0.1f; break;
+      default: { const float* w = WD[it.type - IT_AMMO0].col; col[0] = w[0]; col[1] = w[1]; col[2] = w[2]; s = 6; glow[0] = w[0]; glow[1] = w[1]; glow[2] = w[2]; }
+    }
+    if (it.type == IT_HEALTH) {
+      oboxM(gW, c, ax, ay, az, 8, 2.5f, 2.5f, col, MAT_EMIT);
+      oboxM(gW, c, ax, ay, az, 2.5f, 2.5f, 8, col, MAT_EMIT);
+    } else if (it.type == IT_RA || it.type == IT_YA) {
+      oboxM(gW, c, ax, ay, az, s, 4, s, col, MAT_SKIN);
+      float d[4] = {col[0] * 0.4f, col[1] * 0.4f, col[2] * 0.4f, 1};
+      oboxM(gW, c + V3{0, 0, s}, ax, ay, az, s * 0.6f, 4.5f, 2, d, MAT_SKIN);
+    } else if (it.type == IT_MEGA) {
+      V3 bx = norm(ax + az), bz = norm(az - ax);
+      oboxM(gW, c, bx, ay, bz, s * 0.7f, s * 0.7f, s * 0.7f, col, MAT_EMIT);
+    } else {
+      float d[4] = {0.3f, 0.3f, 0.32f, 1};
+      oboxM(gW, c, ax, ay, az, 8, 6, 6, d, MAT_PLAIN);
+      oboxM(gW, c + V3{0, 0, 6.5f}, ax, ay, az, 5, 4, 1, col, MAT_EMIT);
+    }
+    sprite(gFx, c, s * 3.5f, glow[0], glow[1], glow[2], 0.35f);
+    float base[4] = {glow[0] * 0.5f, glow[1] * 0.5f, glow[2] * 0.5f, 1};
+    boxM(gW, it.pos + V3{-14, -14, 0}, it.pos + V3{14, 14, 1.5f}, base, MAT_EMIT, 0);
+  }
+}
+
+static void drawProjs(float alpha) {
+  for (auto& pr : gProj) {
+    V3 p = lerp3(pr.prev, pr.pos, alpha);
+    V3 f = norm(pr.vel);
+    if (len(f) < 0.5f) f = {1, 0, 0};
+    V3 r = norm(cross(f, fabsf(f.z) < 0.9f ? V3{0, 0, 1} : V3{1, 0, 0})), u = cross(r, f);
+    if (pr.kind == PJ_ROCKET) {
+      float c[4] = {0.5f, 0.5f, 0.45f, 1};
+      oboxM(gW, p - f * 6, f, r, u, 8, 2.2f, 2.2f, c, MAT_PLAIN);
+      sprite(gFx, p - f * 15, 10 + frand() * 3, 1.0f, 0.6f, 0.2f, 1.0f);
+      sprite(gFx, p - f * 15, 30, 1.0f, 0.45f, 0.1f, 0.35f);
+    } else if (pr.kind == PJ_GRENADE) {
+      float c[4] = {0.2f, 0.35f, 0.15f, 1};
+      float a = gTime * 10;
+      oboxM(gW, p, norm(f * cosf(a) + u * sinf(a)), r, norm(u * cosf(a) - f * sinf(a)), 3.5f, 3.5f, 3.5f, c, MAT_PLAIN);
+      sprite(gFx, p, 9, 1.0f, 0.4f, 0.1f, 0.5f + 0.5f * (sinf(gTime * 20) > 0));
+    } else {
+      sprite(gFx, p, 9, 0.6f, 0.5f, 1.0f, 1.2f);
+      sprite(gFx, p, 4, 1, 1, 1, 1.0f);
+      beam(gFx, p - f * 20, p, 2.5f, 0.4f, 0.3f, 1.0f, 0.7f);
+    }
+  }
+}
+
+static void drawFx(float alpha) {
+  for (auto& q : gParts) {
+    float k = q.life / q.max;
+    V3 p = lerp3(q.prev, q.p, alpha);
+    switch (q.kind) {
+      case PT_SPARK: beam(gFx, p - q.v * 0.012f, p, q.size * 0.5f, q.c[0], q.c[1], q.c[2], k * 1.5f); break;
+      case PT_SMOKE: sprite(gFx, p, q.size, q.c[0], q.c[1], q.c[2], k * 0.5f); break;
+      case PT_FLASH: sprite(gFx, p, q.size * (1.4f - k * 0.6f), q.c[0], q.c[1], q.c[2], k * 1.6f); break;
+      case PT_DOT: sprite(gFx, p, q.size * (1 + (1 - k) * 2), q.c[0], q.c[1], q.c[2], k * 0.9f); break;
+      case PT_GIB: {
+        float c[4] = {q.c[0], q.c[1], q.c[2], 1};
+        boxM(gW, p - V3{q.size, q.size, q.size}, p + V3{q.size, q.size, q.size}, c, MAT_SKIN);
+        break;
+      }
+    }
+  }
+  for (auto& t : gTrails) {
+    float k = t.life / t.max;
+    beam(gFx, t.a, t.b, t.w * (1 + (1 - k) * 2), t.c[0], t.c[1], t.c[2], k * 1.4f);
+    beam(gFx, t.a, t.b, t.w * 0.35f, 1, 1, 1, k * 1.2f);
+  }
+}
+
+// crackling lightning from a to b
+static void laserBeam(std::vector<Vtx>& v, V3 a, V3 b) {
+  V3 d = b - a;
+  float L = len(d);
+  int n = (int)(L / 40) + 2;
+  V3 r = norm(cross(d, V3{0, 0, 1}));
+  if (len(r) < 0.5f) r = {1, 0, 0};
+  V3 u = norm(cross(r, d));
+  V3 prev = a;
+  for (int i = 1; i <= n; i++) {
+    float t = (float)i / n;
+    float amp = i == n ? 0 : 5.0f * sinf(t * PI);
+    V3 cur = a + d * t + r * (frand2() * amp) + u * (frand2() * amp);
+    beam(v, prev, cur, 2.2f, 0.4f, 0.75f, 1.0f, 1.0f);
+    beam(v, prev, cur, 0.7f, 1, 1, 1, 1.0f);
+    prev = cur;
+  }
+  sprite(v, b, 14 + frand() * 6, 0.5f, 0.8f, 1.0f, 0.8f);
+}

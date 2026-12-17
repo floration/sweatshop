@@ -1,0 +1,118 @@
+// Common includes, vector math, random numbers and the per-frame vertex lists everything draws into.
+#pragma once
+#define WIN32_LEAN_AND_MEAN
+#define NOMINMAX
+#include <winsock2.h>
+#include <ws2tcpip.h>
+#include <windows.h>
+#include <mmsystem.h>
+#include <stdint.h>
+#include <math.h>
+#include <string.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <vector>
+#include <string>
+
+static const float PI = 3.14159265f;
+
+struct V3 { float x, y, z; };
+static inline V3 v3(float x, float y, float z) { return {x, y, z}; }
+static inline V3 operator+(V3 a, V3 b) { return {a.x + b.x, a.y + b.y, a.z + b.z}; }
+static inline V3 operator-(V3 a, V3 b) { return {a.x - b.x, a.y - b.y, a.z - b.z}; }
+static inline V3 operator-(V3 a) { return {-a.x, -a.y, -a.z}; }
+static inline V3 operator*(V3 a, float s) { return {a.x * s, a.y * s, a.z * s}; }
+static inline V3 operator*(float s, V3 a) { return {a.x * s, a.y * s, a.z * s}; }
+static inline V3& operator+=(V3& a, V3 b) { a.x += b.x; a.y += b.y; a.z += b.z; return a; }
+static inline V3& operator-=(V3& a, V3 b) { a.x -= b.x; a.y -= b.y; a.z -= b.z; return a; }
+static inline float dot(V3 a, V3 b) { return a.x * b.x + a.y * b.y + a.z * b.z; }
+static inline V3 cross(V3 a, V3 b) { return {a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x}; }
+static inline float len(V3 a) { return sqrtf(dot(a, a)); }
+static inline V3 norm(V3 a) { float l = len(a); return l > 1e-8f ? a * (1.0f / l) : V3{0, 0, 0}; }
+static inline V3 lerp3(V3 a, V3 b, float t) { return a + (b - a) * t; }
+static inline float clampf(float v, float a, float b) { return v < a ? a : v > b ? b : v; }
+static inline float minf(float a, float b) { return a < b ? a : b; }
+static inline float maxf(float a, float b) { return a > b ? a : b; }
+static inline float comp(V3 v, int i) { return i == 0 ? v.x : i == 1 ? v.y : v.z; }
+static inline void setComp(V3& v, int i, float f) { if (i == 0) v.x = f; else if (i == 1) v.y = f; else v.z = f; }
+
+static uint32_t g_rng = 0x9E3779B9u;
+static inline uint32_t rndu() { g_rng ^= g_rng << 13; g_rng ^= g_rng >> 17; g_rng ^= g_rng << 5; return g_rng; }
+static inline float frand() { return (rndu() >> 8) * (1.0f / 16777216.0f); }
+static inline float frand2() { return frand() * 2 - 1; }
+// a seeded generator for things both sides of a network game must agree on (shotgun pellets)
+struct SRng { uint32_t s; float next() { s ^= s << 13; s ^= s >> 17; s ^= s << 5; return (s >> 8) * (1.0f / 16777216.0f) * 2 - 1; } };
+
+// angles in radians, pitch positive = up, yaw counter-clockwise from +x (z is up)
+static inline V3 angForward(float yaw, float pitch) { return {cosf(pitch) * cosf(yaw), cosf(pitch) * sinf(yaw), sinf(pitch)}; }
+static inline V3 angRight(float yaw) { return {sinf(yaw), -cosf(yaw), 0}; }
+
+struct M4 { float m[16]; };
+// Vulkan clip space (y down, depth 0..1) from a camera basis. fovX is the horizontal fov a 4:3 screen would get.
+static M4 viewProj(V3 eye, V3 f, V3 r, V3 u, float fovX, float aspect, float zn, float zf) {
+  float ty = tanf(fovX * PI / 360.0f) * 0.75f, tx = ty * aspect;
+  float px = 1 / tx, py = 1 / ty, A = zf / (zf - zn), B = -zf * zn / (zf - zn);
+  float rows[4][4] = {{px * r.x, px * r.y, px * r.z, -px * dot(r, eye)},
+                      {-py * u.x, -py * u.y, -py * u.z, py * dot(u, eye)},
+                      {A * f.x, A * f.y, A * f.z, -A * dot(f, eye) + B},
+                      {f.x, f.y, f.z, -dot(f, eye)}};
+  M4 M;
+  for (int c = 0; c < 4; c++) for (int r_ = 0; r_ < 4; r_++) M.m[c * 4 + r_] = rows[r_][c];
+  return M;
+}
+
+// ---- vertex lists -------------------------------------------------------------------------------------------------
+struct Vtx { float p[3]; float n[3]; float c[4]; float uv[2]; };
+static std::vector<Vtx> gW, gFx, gVm, gVmFx, gUi;  // world, glow, view model, view model glow, 2D
+static V3 gCamPos, gCamR, gCamU, gCamF;
+
+enum { MAT_PLAIN = 0, MAT_TILE = 1, MAT_EMIT = 2, MAT_SKIN = 3 };
+
+static inline void pv(std::vector<Vtx>& v, V3 p, V3 n, const float* c, float u, float w) {
+  Vtx x = {{p.x, p.y, p.z}, {n.x, n.y, n.z}, {c[0], c[1], c[2], c[3]}, {u, w}};
+  v.push_back(x);
+}
+// a quad a-b-c-d with one material for every corner (world pipeline)
+static void quadM(std::vector<Vtx>& v, V3 a, V3 b, V3 c, V3 d, V3 n, const float* col, float mat, float tile) {
+  pv(v, a, n, col, mat, tile); pv(v, b, n, col, mat, tile); pv(v, c, n, col, mat, tile);
+  pv(v, a, n, col, mat, tile); pv(v, c, n, col, mat, tile); pv(v, d, n, col, mat, tile);
+}
+static void boxM(std::vector<Vtx>& v, V3 mn, V3 mx, const float* col, float mat, float tile = 64) {
+  V3 p[8];
+  for (int i = 0; i < 8; i++) p[i] = {i & 1 ? mx.x : mn.x, i & 2 ? mx.y : mn.y, i & 4 ? mx.z : mn.z};
+  quadM(v, p[0], p[2], p[6], p[4], {-1, 0, 0}, col, mat, tile);
+  quadM(v, p[1], p[5], p[7], p[3], {1, 0, 0}, col, mat, tile);
+  quadM(v, p[0], p[4], p[5], p[1], {0, -1, 0}, col, mat, tile);
+  quadM(v, p[2], p[3], p[7], p[6], {0, 1, 0}, col, mat, tile);
+  quadM(v, p[0], p[1], p[3], p[2], {0, 0, -1}, col, mat, tile);
+  quadM(v, p[4], p[6], p[7], p[5], {0, 0, 1}, col, mat, tile);
+}
+// box along arbitrary unit axes ax, ay, az around c with half sizes
+static void oboxM(std::vector<Vtx>& v, V3 c, V3 ax, V3 ay, V3 az, float hx, float hy, float hz, const float* col, float mat) {
+  V3 p[8];
+  for (int i = 0; i < 8; i++) p[i] = c + ax * (i & 1 ? hx : -hx) + ay * (i & 2 ? hy : -hy) + az * (i & 4 ? hz : -hz);
+  quadM(v, p[0], p[2], p[6], p[4], -ax, col, mat, 0);
+  quadM(v, p[1], p[5], p[7], p[3], ax, col, mat, 0);
+  quadM(v, p[0], p[4], p[5], p[1], -ay, col, mat, 0);
+  quadM(v, p[2], p[3], p[7], p[6], ay, col, mat, 0);
+  quadM(v, p[0], p[1], p[3], p[2], -az, col, mat, 0);
+  quadM(v, p[4], p[6], p[7], p[5], az, col, mat, 0);
+}
+// glow sprite facing the camera
+static void sprite(std::vector<Vtx>& v, V3 p, float s, float r, float g, float b, float a) {
+  float c[4] = {r, g, b, a};
+  V3 R = gCamR * s, U = gCamU * s, n = -gCamF;
+  pv(v, p - R - U, n, c, 0, 0); pv(v, p + R - U, n, c, 1, 0); pv(v, p + R + U, n, c, 1, 1);
+  pv(v, p - R - U, n, c, 0, 0); pv(v, p + R + U, n, c, 1, 1); pv(v, p - R + U, n, c, 0, 1);
+}
+// glowing line from a to b, w = half width
+static void beam(std::vector<Vtx>& v, V3 a, V3 b, float w, float r, float g, float bl, float al) {
+  float c[4] = {r, g, bl, al};
+  V3 d = b - a;
+  V3 side = norm(cross(d, gCamPos - (a + b) * 0.5f));
+  if (len(side) < 0.5f) side = gCamU;
+  side = side * w;
+  V3 n = -gCamF;
+  pv(v, a - side, n, c, 0.5f, 0); pv(v, b - side, n, c, 0.5f, 0); pv(v, b + side, n, c, 0.5f, 1);
+  pv(v, a - side, n, c, 0.5f, 0); pv(v, b + side, n, c, 0.5f, 1); pv(v, a + side, n, c, 0.5f, 1);
+}

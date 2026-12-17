@@ -1,0 +1,5 @@
+duel.exe
+duel_old*.exe
+obj/
+*.cfg
+uploads/

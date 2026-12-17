@@ -1,0 +1,14 @@
+#version 450
+// Additive glow: falls off from the quad's middle (uv 0.5,0.5). Beams use u = 0.5 so they only fade across their width.
+layout(push_constant) uniform PC { mat4 vp; vec4 cam; vec4 misc; vec4 lpos; vec4 lcol; } pc;
+layout(location = 0) in vec3 vP;
+layout(location = 1) in vec3 vN;
+layout(location = 2) in vec4 vC;
+layout(location = 3) in vec2 vUV;
+layout(location = 0) out vec4 o;
+void main() {
+  float d = length(vUV * 2.0 - 1.0);
+  float f = clamp(1.0 - d, 0.0, 1.0);
+  f = f * f * (3.0 - 2.0 * f);
+  o = vec4(vC.rgb * vC.a * f, 0.0);
+}
