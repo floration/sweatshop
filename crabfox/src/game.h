@@ -761,7 +761,7 @@ struct Game {
     // away down the lane; everything it passes is gone: every bullet, every enemy (big bosses just take a heavy blow)
     void startWave() {
         zap = 0; waveOn = true; waveZ = pp.z - 1; waveT = 0; for (Enemy& e : en) e.waved = false;
-        flash = tmax(flash, .9f); shake = tmin(1.6f, shake + 1.0f); invuln = tmax(invuln, .6f);
+        flash = tmax(flash, .6f); shake = tmin(1.6f, shake + 1.0f); invuln = tmax(invuln, .6f);
         snd(S_BIGBOOM, .9f, 0, .8f); snd(S_CLEAR, .6f, 0, 1.3f);
         notice("FLASH WAVE", V(1, .95f, .5f), "everything goes");
         TLight L; L.p = pp; L.col = V(1, .95f, .7f) * 5; L.r = 90; L.life = L.max = .6f; tl.push_back(L);
@@ -1289,12 +1289,17 @@ struct Game {
         }
         if (waveOn) {   // goochie: the flash wave: a shimmering wall of light with rings round its heart, rushing away down the lane
             float a = clampf(1 - (-waveZ - 140) / 200, 0, 1) * tmin(1.0f, waveT * 8); vec3 c0 = V(pp.x * .5f, pp.y, waveZ);
-            sprite(g, c0, 46, G_SOFT, V(1, .95f, .8f), .45f * a);
-            sprite(g, c0, 34, G_RING, V(1, .95f, .55f), a); sprite(g, c0, 46, G_RING, V(.65f, .85f, 1), a * .8f); sprite(g, c0, 60, G_RING, V(.8f, .7f, 1), a * .5f);
+            float ra = a * clampf(1 - waveT * 3.5f, 0, 1);   // goochie: the circles fade out fast so you can see again
+            sprite(g, c0, 46, G_SOFT, V(1, .95f, .8f), .45f * ra);
+            sprite(g, c0, 34, G_RING, V(1, .95f, .55f), ra); sprite(g, c0, 46, G_RING, V(.65f, .85f, 1), ra * .8f); sprite(g, c0, 60, G_RING, V(.8f, .7f, 1), ra * .5f);
+            // goochie: rainbow, like the scoreboard's title: the hue rolls through the bands as they go
+            auto rainbow = [](float h) { h = h - floorf(h); float r = clampf(fabsf(h * 6 - 3) - 1, 0, 1), gg = clampf(2 - fabsf(h * 6 - 2), 0, 1), b = clampf(2 - fabsf(h * 6 - 4), 0, 1); return V(r, gg, b); };
+            float hw = 40 + (cam.z - waveZ) * 1.25f;   // reaching right out past both edges of the screen, however far off it is
             for (int k = 0; k < 22; k++) { float y = pp.y - 16 + k * 1.5f + sinf(time * 9 + k * 1.7f) * .4f, w = .5f + .3f * sinf(time * 13 + k);
-                beam(g, V(-60, y, waveZ + sinf(k * 2.3f) * 1.5f), V(60, y, waveZ + sinf(k * 1.1f) * 1.5f), w, k & 1 ? V(.7f, .88f, 1) : V(1, .95f, .65f), a * .55f, cam); }
+                vec3 col = rainbow(k / 22.0f + time * .9f);
+                beam(g, V(cam.x - hw, y, waveZ + sinf(k * 2.3f) * 1.5f), V(cam.x + hw, y, waveZ + sinf(k * 1.1f) * 1.5f), w, col, a * .55f, cam); }
             for (int k = 0; k < 14; k++) { float x = -48 + k * 7.4f + sinf(time * 7 + k) * 1.2f;
-                beam(g, V(x, pp.y - 18, waveZ), V(x + sinf(time * 11 + k * 3) * 2, pp.y + 18, waveZ), .35f, V(.85f, .95f, 1), a * .4f, cam); } }
+                beam(g, V(x, pp.y - 18, waveZ), V(x + sinf(time * 11 + k * 3) * 2, pp.y + 18, waveZ), .35f, mix(V(.85f, .95f, 1), rainbow(k / 14.0f - time * .7f), .5f), a * .4f * clampf(1 - waveT * 2, .3f, 1), cam); } }
         for (const Beam& b : be) { float k = b.life / b.max; beam(g, b.a, b.b, b.w * (.6f + .4f * k), b.col, b.shape == G_SOLIDBEAM ? tmin(1.0f, k * 1.6f) : k, cam, b.shape); if (b.bolt) continue;
             sprite(g, b.a, (.35f * k + .1f) * (b.w > .3f ? 3.0f : 1.0f), G_SOFT, b.col, k); sprite(g, b.b, .6f * k * (b.w > .3f ? 3.0f : 1.0f), G_SOFT, b.col, k); }
         for (const Particle& q : pa) { float k = q.life / q.max; sprite(g, q.p, q.size * (.4f + .6f * k), q.shape, q.col, q.a * k); }
