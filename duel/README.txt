@@ -51,6 +51,8 @@ CONTROLS
   1 2 3           pick a weapon; Q swaps to the last one; mouse wheel cycles
   TAB             scores
   ESC             menu (sensitivity, FOV, volume, bot, fullscreen, host / join)
+  F1              debug menu (mouse is freed while it's open; click or Up/Down + Enter):
+                    HITBOXES - the opponent's real hitbox (what shots and movement test) as a yellow wireframe
   F2              bot: off / dummy (runs and strafes, never shoots) / fighter
   F3              reset the match (practice)
   F11, Alt+Enter  borderless fullscreen

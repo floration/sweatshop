@@ -18,6 +18,8 @@ static int gVol = 70;
 static char gIP[64] = "127.0.0.1";
 static bool gFullscreen = false;
 static bool gCgaz = true;
+static bool gDbgHitbox = false;  // F1 debug menu: draw player hitboxes as wireframe
+static bool gDbgOpen = false;
 
 static void cfgPath(char* out, int n) {
   GetModuleFileNameA(0, out, n);
@@ -38,6 +40,7 @@ static void loadCfg() {
     else if (!strcmp(k, "fs")) gFullscreen = atoi(v) != 0;
     else if (!strcmp(k, "phys")) gPhys = atoi(v) == 1 ? 1 : 0;
     else if (!strcmp(k, "cgaz")) gCgaz = atoi(v) != 0;
+    else if (!strcmp(k, "hitbox")) gDbgHitbox = atoi(v) != 0;
   }
   fclose(f);
 }
@@ -45,8 +48,8 @@ static void saveCfg() {
   char p[MAX_PATH]; cfgPath(p, MAX_PATH);
   FILE* f = fopen(p, "w");
   if (!f) return;
-  fprintf(f, "sens %.2f\nfov %.0f\nvol %d\nip %s\nbot %d\nfs %d\nphys %d\ncgaz %d\n", gSens, gFov, gVol, gIP, gBotMode, gFullscreen ? 1 : 0,
-          gPhys, gCgaz ? 1 : 0);
+  fprintf(f, "sens %.2f\nfov %.0f\nvol %d\nip %s\nbot %d\nfs %d\nphys %d\ncgaz %d\nhitbox %d\n", gSens, gFov, gVol, gIP, gBotMode, gFullscreen ? 1 : 0,
+          gPhys, gCgaz ? 1 : 0, gDbgHitbox ? 1 : 0);
   fclose(f);
 }
 
@@ -281,7 +284,79 @@ static void drawMenu() {
   if (gNetStatus[0]) { text(cx, y, u, gNetStatus, 1, 0.9f, 0.5f, 1, 1); y += 12 * u; }
   if (gNetMode == NM_HOST && gLocalIPs[0]) { char b[200]; snprintf(b, sizeof b, "Your addresses: %s", gLocalIPs); text(cx, y, u, b, 0.7f, 0.9f, 1, 1, 1); y += 12 * u; }
   text(cx, gScrH - 24 * u, u, "WASD move   SPACE jump (hold to hop)   C / CTRL crouch   M1 / M2 attacks   1 2 3, Q, wheel: weapons", 0.6f, 0.6f, 0.6f, 1, 1);
-  text(cx, gScrH - 13 * u, u, "TAB scores   ESC menu   F2 bot   F3 reset   F4 VQ3/CPM   F11 fullscreen", 0.6f, 0.6f, 0.6f, 1, 1);
+  text(cx, gScrH - 13 * u, u, "TAB scores   ESC menu   F1 debug   F2 bot   F3 reset   F4 VQ3/CPM   F11 fullscreen", 0.6f, 0.6f, 0.6f, 1, 1);
+}
+
+// ---- F1 debug menu ------------------------------------------------------------------------------------------------
+// A small panel top-left. While it's open the mouse is free: click an item, or Up/Down + Enter/Left/Right. F1 closes.
+enum { DBG_HITBOX, DBG_COUNT };
+static int gDbgSel = 0;
+static float gDbgY[DBG_COUNT], gDbgX0 = 0, gDbgX1 = 0, gDbgH = 0;
+static void dbgLabel(int i, char* out, size_t n) {
+  switch (i) {
+    case DBG_HITBOX: snprintf(out, n, "HITBOXES  < %s >", gDbgHitbox ? "ON" : "OFF"); break;
+  }
+}
+static void dbgToggle(int i) {
+  switch (i) {
+    case DBG_HITBOX: gDbgHitbox = !gDbgHitbox; break;
+  }
+  sndSwitch();
+  saveCfg();
+}
+static void dbgInput() {
+  if (gKeyHit[VK_UP]) gDbgSel = (gDbgSel + DBG_COUNT - 1) % DBG_COUNT;
+  if (gKeyHit[VK_DOWN]) gDbgSel = (gDbgSel + 1) % DBG_COUNT;
+  if (gKeyHit[VK_RETURN] || gKeyHit[VK_LEFT] || gKeyHit[VK_RIGHT]) dbgToggle(gDbgSel);
+  for (int i = 0; i < DBG_COUNT; i++)
+    if (gMouseX >= gDbgX0 && gMouseX < gDbgX1 && gMouseY >= gDbgY[i] - gDbgH * 0.4f && gMouseY < gDbgY[i] + gDbgH * 1.4f) {
+      gDbgSel = i;
+      if (gLmbHit) { dbgToggle(i); gSwallow = true; }
+    }
+}
+static void drawDbg() {
+  float u = maxf(1, floorf(gScrH / 360));
+  float x = 8 * u, y = 8 * u, w = 150 * u;
+  float sc = u;
+  gDbgH = capH(sc);
+  float h = 14 * u + DBG_COUNT * gDbgH * 1.8f + 12 * u;
+  uiRect(x, y, w, h, 0.02f, 0.02f, 0.03f, 0.8f);
+  uiRect(x, y, w, 1.5f * u, 1.0f, 0.55f, 0.2f, 1);
+  text(x + 6 * u, y + 5 * u, u, "DEBUG  (F1)", 1.0f, 0.55f, 0.2f, 1, 0);
+  float iy = y + 16 * u;
+  gDbgX0 = x; gDbgX1 = x + w;
+  for (int i = 0; i < DBG_COUNT; i++) {
+    char lab[64]; dbgLabel(i, lab, sizeof lab);
+    bool sel = i == gDbgSel;
+    if (sel) uiRect(x + 2 * u, iy - gDbgH * 0.4f, w - 4 * u, gDbgH * 1.8f, 1.0f, 0.55f, 0.2f, 0.18f);
+    gDbgY[i] = iy;
+    text(x + 6 * u, iy, sc, lab, sel ? 1.0f : 0.75f, sel ? 0.8f : 0.75f, sel ? 0.4f : 0.75f, 1, 0);
+    iy += gDbgH * 1.8f;
+  }
+}
+// one wireframe box: its 12 edges as thin camera-facing strips of about constant on-screen width
+static void wireBox(V3 mn, V3 mx, float r, float g, float b) {
+  V3 c[8];
+  for (int i = 0; i < 8; i++) c[i] = {i & 1 ? mx.x : mn.x, i & 2 ? mx.y : mn.y, i & 4 ? mx.z : mn.z};
+  static const int E[12][2] = {{0, 1}, {2, 3}, {4, 5}, {6, 7}, {0, 2}, {1, 3}, {4, 6}, {5, 7}, {0, 4}, {1, 5}, {2, 6}, {3, 7}};
+  float col[4] = {r, g, b, 1};
+  for (auto& e : E) {
+    V3 a = c[e[0]], bb = c[e[1]];
+    V3 mid = (a + bb) * 0.5f;
+    float w = maxf(0.25f, len(mid - gCamPos) * 0.0016f);
+    V3 side = cross(bb - a, gCamPos - mid);
+    if (len(side) < 1e-4f) side = gCamU; else side = norm(side);
+    side = side * w;
+    quadM(gW, a - side, bb - side, bb + side, a + side, -gCamF, col, MAT_EMIT, 0);
+  }
+}
+// the boxes shots and movement actually test against (players' current simulated positions)
+static void drawHitboxes() {
+  for (int i = 1; i < 2; i++) {
+    V3 mn, mx;
+    if (!playerBox(i, mn, mx)) continue;
+    wireBox(mn, mx, 1.0f, 0.9f, 0.1f);
+  }
 }
 
 // ---- HUD ----------------------------------------------------------------------------------------------------------
@@ -507,8 +582,10 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
     // ---- input
     if (gKeyHit[VK_ESCAPE] && !gMenu) { gMenu = true; gSel = MI_RESUME; gKeyHit[VK_ESCAPE] = false; }
     if (gKeyHit[VK_F11]) { setFullscreen(!gFullscreen); saveCfg(); }
+    if (gKeyHit[VK_F1] && !gMenu) { gDbgOpen = !gDbgOpen; sndSwitch(); }
     if (gMenu) menuInput();
     else {
+      if (gDbgOpen) dbgInput();
       if (gLmbHit && !gCaptured) gSwallow = true;
       if (gKeyHit[VK_F2]) { menuAdjust(MI_BOT, 1); centerMsg(gBotMode == 0 ? "BOT OFF" : gBotMode == 1 ? "BOT: DUMMY" : "BOT: FIGHTER"); }
       if (gKeyHit[VK_F3] && !gConnected) { resetMatch(); centerMsg("MATCH RESET"); }
@@ -522,7 +599,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
       static int curW = 0;
       if (P[0].weapon != curW) { lastW = curW; curW = P[0].weapon; }
     }
-    setCapture(!gMenu && gActive);
+    setCapture(!gMenu && !gDbgOpen && gActive);
     if (gCaptured && P[0].alive) {
       float k = gSens * 0.022f * PI / 180.0f;
       P[0].yaw -= gMouseDX * k;
@@ -537,8 +614,8 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
       c.side = (gKeys['D'] ? 1.0f : 0.0f) - (gKeys['A'] ? 1.0f : 0.0f);
       c.jump = gKeys[VK_SPACE];
       c.crouch = gKeys['C'] || gKeys[VK_CONTROL];
-      c.a1 = gLmb && !gSwallow;
-      c.a2 = gRmb;
+      c.a1 = gLmb && !gSwallow && !gDbgOpen;
+      c.a2 = gRmb && !gDbgOpen;
     }
     P[0].cmd = c;
 
@@ -607,6 +684,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
         g_hum[1].pan = dist > 1 ? clampf(dot(d * (1 / dist), r), -1, 1) * 0.8f : 0;
       } else { g_hum[0].gain = 1; g_hum[0].pan = 0; }
     }
+    if (gDbgHitbox) drawHitboxes();
     if (!gMenu) drawViewModel(eye, f, r, u);
 
     float aspect = gScrW / gScrH;
@@ -626,7 +704,10 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
     vp.misc[0] = 0;
 
     if (gMenu) drawMenu();
-    else drawHud(gKeys[VK_TAB]);
+    else {
+      drawHud(gKeys[VK_TAB]);
+      if (gDbgOpen) drawDbg();
+    }
     renderFrame(wp, vp);
 
     memset(gKeyHit, 0, sizeof gKeyHit);
