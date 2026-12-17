@@ -316,8 +316,9 @@ struct Ragdoll {
   std::vector<V3> x, xp;       // particles (model space)
   std::vector<float> rest;     // per constraint
   std::vector<float> bend;     // per joint: closest the two bone centres may get
+  std::vector<float> M0;       // the skin matrices frozen at death (no animation after it)
 };
-static int gRagPull = 8;       // F1 CHARACTER: RAGDOLL STIFFNESS, how hard the body holds the pose it died in (0 = limp)
+static int gRagPull = 0;      // F1 CHARACTER: RAGDOLL STIFFNESS, how hard the body holds the pose it died in (0 = limp)
 
 // rotation part of a 3x3 (row-major) via quaternion iteration (Mueller et al., "A Robust Method to Extract the
 // Rotational Part of Deformations"), warm-started from identity
@@ -658,10 +659,17 @@ static bool (*gRagCollide)(V3 a, V3 b, V3& hit, V3& n) = nullptr;static V3 drawM
   float H[12] = {};
   float tw = 0;
   for (int a = 0; a < AN_N; a++) if (gClipOf[a] >= 0 && ps.w[a] > 0.001f) tw += ps.w[a];
-  if (tw <= 0) accumClip(gClipOf[AN_IDLE], ps.t[AN_IDLE], 1, M.data(), H);
-  else
-    for (int a = 0; a < AN_N; a++)
-      if (gClipOf[a] >= 0 && ps.w[a] > 0.001f) accumClip(gClipOf[a], ps.t[a], ps.w[a] / tw, M.data(), H);
+  if (rd && !rd->fresh && rd->M0.size() == M.size()) {
+    // a ragdoll: the pose is frozen the instant it died; no clip touches it after that (fingers, hands and the
+    // bones' shapes would otherwise keep animating under the physics)
+    M = rd->M0;
+  } else {
+    if (tw <= 0) accumClip(gClipOf[AN_IDLE], ps.t[AN_IDLE], 1, M.data(), H);
+    else
+      for (int a = 0; a < AN_N; a++)
+        if (gClipOf[a] >= 0 && ps.w[a] > 0.001f) accumClip(gClipOf[a], ps.t[a], ps.w[a] / tw, M.data(), H);
+    if (rd) rd->M0 = M;
+  }
   float cy = cosf(yaw), sy = sinf(yaw);
   // F1 debug CHARACTER knobs: width (both horizontal axes, 125% by default) and height scale, then an offset in the
   // model's frame (forward, right, up). Visual only. Normals get the inverse scale.

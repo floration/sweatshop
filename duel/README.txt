@@ -146,7 +146,7 @@ CONTROLS
                       HEIGHT % scale it (visual only; width 125% by default), HITBOX RADIUS / HEIGHT / UP
                       size and lift the hit capsule (radius 14, height 56).
                       RAGDOLL STIFFNESS - how hard a corpse holds the pose it died in, whichever way
-                      it's lying (default 8; 0 = completely limp).
+                      it's lying (default 0 = fully ragdoll, completely limp).
                       ENEMY HUE - turns the hue of the enemy's shiny green matcap (and its rail / trail / name
                       colour) by this many degrees (default 0 = green).
                       RESET CHARACTER puts them back. All saved in duel.cfg.
@@ -181,7 +181,9 @@ PLAYER MODEL
   points are held rigid by distance constraints and shared joint particles act as ball joints, solved
   position-based (Verlet at a fixed 240 Hz, 6 constraint passes), with gravity, the body's velocity at death
   (knockback included, plus a topple: higher points are thrown harder along the hit, or backwards, with no
-  random jiggle) and swept collision against the map (friction on contact). A light "muscle tone" pulls the
+  random jiggle) and swept collision against the map (friction on contact). FULLY RAGDOLL: the pose is frozen
+  the instant the player dies, so no animation clip touches the body (or its hands and fingers) after that, and
+  the muscle tone below is off by default. An optional "muscle tone" (RAGDOLL STIFFNESS) pulls the
   particles toward the shape the body died in, turned to however it now lies (best-fit rotation of the whole
   pose), so it never props the body up. Each bone is refitted to its simulated points (best-fit rotation by
   polar decomposition), and fingers, toes and other small bones follow the body they're weighted with most.

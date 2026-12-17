@@ -97,7 +97,7 @@ static GradeKnob gCharK[] = {
   {"h_rad", "HITBOX RADIUS", 2, 48, 1, 14, 14},
   {"h_tall", "HITBOX HEIGHT", 8, 128, 2, 56, 56},
   {"h_up", "HITBOX UP", -40, 40, 1, 0, 0},
-  {"rd_stiff", "RAGDOLL STIFFNESS", 0, 100, 1, 8, 8},  // how hard a corpse holds the pose it died in (0 = limp)
+  {"rd_stiff2", "RAGDOLL STIFFNESS", 0, 100, 1, 0, 0},  // how hard a corpse holds the pose it died in (0 = fully limp)
   {"e_hue", "ENEMY HUE", 0, 350, 10, 0, 0},             // hue-rotates the enemy's shiny green matcap and colour
 };
 // the enemy's colour (rail, trails, name): the green of its matcap, turned by ENEMY HUE
