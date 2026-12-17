@@ -232,8 +232,8 @@ BUILD
   then copies it to duel_prebuilt.exe. If the Vulkan SDK's glslc is installed the shaders in shaders\ are
   recompiled to SPIR-V in src\spv first; otherwise the committed ones are used. Needs a Vulkan 1.3 GPU driver.
   No external libraries: Win32 for the window, input, sound (waveOut) and sockets.
-  Text is goochie's pggene font (uploads\pggene__.ttf -> assets\pggene.ttf, baked in as
-  src\font_pggene.inc). Pixel-font grid detection is switched off (it once mistook a smooth font for a pixel
+  Text is goochie's Glamorous font (uploads\GLAMOROUS.otf -> assets\glamorous.otf, baked in as
+  src\font_glamorous.inc). Pixel-font grid detection is switched off (it once mistook a smooth font for a pixel
   one). Each glyph is drawn 4x bigger (less for huge text) and averaged down,
   so edges are smooth at every size. Characters the font lacks (brackets, colon, hyphen...) come from Windows'
   Impact, slanted, through the same smoothing. Each glyph's drop shadow is baked the same way: the 4x glyph is

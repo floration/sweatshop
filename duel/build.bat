@@ -6,14 +6,14 @@ cd /d "%~dp0"
 rem The vendored Vulkan headers come from a sibling project the first time (they are committed afterwards).
 if not exist vkheaders\vulkan\vulkan_core.h if exist ..\murk\vkheaders xcopy /e /i /q /y ..\murk\vkheaders vkheaders >nul
 if not exist vkheaders\vulkan\vulkan_core.h (echo BUILD FAILED: vkheaders missing & exit /b 1)
-rem The text font (goochie's uploads\pggene__.ttf) is baked into the exe as the byte list src\font_pggene.inc
+rem The text font (goochie's uploads\GLAMOROUS.otf) is baked into the exe as the byte list src\font_glamorous.inc
 if not exist assets mkdir assets
-if not exist assets\pggene.ttf if exist uploads\pggene__.ttf copy /y uploads\pggene__.ttf assets\pggene.ttf >nul
-if exist assets\pggene.ttf if not exist src\font_pggene.inc powershell -NoProfile -Command "$b=[IO.File]::ReadAllBytes('assets\pggene.ttf'); $s=New-Object Text.StringBuilder; for($i=0;$i -lt $b.Length;$i++){ [void]$s.Append($b[$i]).Append(','); if($i %% 32 -eq 31){ [void]$s.Append([char]10) } }; [IO.File]::WriteAllText('src\font_pggene.inc', $s.ToString())"
-if not exist src\font_pggene.inc echo 0, > src\font_pggene.inc
+if not exist assets\glamorous.otf if exist uploads\GLAMOROUS.otf copy /y uploads\GLAMOROUS.otf assets\glamorous.otf >nul
+if exist assets\glamorous.otf if not exist src\font_glamorous.inc powershell -NoProfile -Command "$b=[IO.File]::ReadAllBytes('assets\glamorous.otf'); $s=New-Object Text.StringBuilder; for($i=0;$i -lt $b.Length;$i++){ [void]$s.Append($b[$i]).Append(','); if($i %% 32 -eq 31){ [void]$s.Append([char]10) } }; [IO.File]::WriteAllText('src\font_glamorous.inc', $s.ToString())"
+if not exist src\font_glamorous.inc echo 0, > src\font_glamorous.inc
 rem (older fonts, no longer built in)
-for %%x in (dalmation goma commando vasca aerobus geometrica newdropera megalomania megalomania_hollow) do if exist src\font_%%x.inc del /q src\font_%%x.inc
-for %%x in (goma_octagon.ttf dalmation.otf) do if exist assets\%%x del /q assets\%%x
+for %%x in (pggene dalmation goma commando vasca aerobus geometrica newdropera megalomania megalomania_hollow) do if exist src\font_%%x.inc del /q src\font_%%x.inc
+for %%x in (goma_octagon.ttf dalmation.otf pggene.ttf) do if exist assets\%%x del /q assets\%%x
 rem The character came as a split zip (uploads\Idle.zip.001-003) holding a Mixamo FBX. It is unpacked into obj\idle
 rem (not committed); tools\export_model.py, run in Blender, turned it into the committed assets\heraklios.mdl/.jpg:
 rem   blender -b -P tools\export_model.py -- obj\idle\Idle.fbx assets\heraklios 1024 single

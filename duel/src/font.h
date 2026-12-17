@@ -1,4 +1,4 @@
-// Text font: goochie's pggene__.ttf (src/font_pggene.inc, from assets/pggene.ttf) baked into the exe.
+// Text font: goochie's GLAMOROUS.otf (src/font_glamorous.inc, from assets/glamorous.otf) baked into the exe.
 // Every text size is rasterised by GDI at its real pixel size (no scaling): the first time a size is asked for, its
 // glyphs are drawn into a free strip of the atlas texture (gFontDirty makes the renderer re-upload it), and text is
 // drawn 1:1 on whole pixels. A size is named by its capital-letter height in pixels, round(6 * sc), so layouts
@@ -14,7 +14,7 @@ static std::vector<uint8_t> g_fontPix;
 static bool gFontDirty = false;
 
 static const uint8_t FONT_TTF[] = {
-#include "font_pggene.inc"
+#include "font_glamorous.inc"
 };
 // an optional second (hollow) cut layered over the first; none with the current font
 static const uint8_t FONT_TTF2[] = {0};
