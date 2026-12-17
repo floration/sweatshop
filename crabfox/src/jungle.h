@@ -195,10 +195,14 @@ static void drawJungleLook(FrameDesc& F, int look, float scroll, float time, vec
         // ringing out on the causeway, and now and then a flicker of lightning far off in the clouds
         for (int i = 0; i < 520; i++) { float fx = jr(i, 0, 40), fz = jr(i, 1, 40), sp = 34 + jr(i, 2, 40) * 16;
             float y = SY + 30 - fmodf(time * sp + jr(i, 3, 40) * 30, 30.0f);
-            vec3 p = V(cam.x + (fx - .5f) * 70, y, cam.z - 9 - fz * 110);
+            // goochie: the drops rush at you faster than the level does, and each streak points straight along the run, so
+            // they all fan out from the vanishing point in the middle of the screen
+            float dz = fmodf(fz * 110 + 1000 - (scroll * 1.6f + time * 25), 110.0f);
+            vec3 p = V(cam.x + (fx - .5f) * 70, y, cam.z - 9 - dz);
             float near_ = smooth(9, 22, cam.z - p.z);   // the closest drops fade so they don't slash across the screen
-            beam(g, p, p + V(-.3f, -2.0f, .4f), .06f, V(.78f, .85f, .95f), .65f * (.25f + .75f * near_), cam); }
-        for (int i = 0; i < 40; i++) { float f = fmodf(time * 2.2f + jr(i, 0, 41), 1.0f); vec3 p = V((jr(i, 1, 41) - .5f) * 22, SY + .06f, -4 - jr(i, 2, 41) * 60);
+            beam(g, p, p + V(0, -2.4f, 3.6f), .06f, V(.78f, .85f, .95f), .65f * (.25f + .75f * near_), cam); }
+        for (int i = 0; i < 40; i++) { float f = fmodf(time * 2.2f + jr(i, 0, 41), 1.0f);   // splashes: pinned to the ground, so they scroll past with the level
+            float z = -64 + fmodf(jr(i, 2, 41) * 60 + scroll + 6000, 60.0f); vec3 p = V((jr(i, 1, 41) - .5f) * 22, SY + .06f, z);
             sprite(g, p, .3f + f * 1.1f, G_RING, V(.8f, .88f, 1), .5f * (1 - f)); }
         { float ph = fmodf(time, 7.3f); if (ph < .35f) { float a = (ph < .08f || (ph > .16f && ph < .24f)) ? 1.0f : .3f;
             sprite(g, V(-40, SY + 70, -360), 140, G_SOFT, V(.75f, .8f, 1), .35f * a); } }
