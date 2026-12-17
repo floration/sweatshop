@@ -471,9 +471,18 @@ static void drawMenu() {
   float cx = gScrW * 0.5f;
   float y = gScrH * 0.06f;
   text(cx, y, 5 * u, "DUEL", 1.0f, 0.55f, 0.2f, 1, 1);
+  float pad = y;  // the title's gap to the top edge
   y += capH(5 * u) + 16 * u;  // (no game / controls explanation: goochie)
+  // network status lines sit under the title
+  if (gNetStatus[0]) { text(cx, y, u, gNetStatus, 1, 0.9f, 0.5f, 1, 1); y += 12 * u; }
+  if (gNetMode == NM_HOST && gLocalIPs[0]) { char b[200]; snprintf(b, sizeof b, "Your addresses: %s", gLocalIPs); text(cx, y, u, b, 0.7f, 0.9f, 1, 1, 1); y += 12 * u; }
   float sc = maxf(1, floorf(1.5f * u));
   gItemH = capH(sc);
+  // the item list sits at the bottom: the last item's letters end as far from the bottom edge as DUEL's start from
+  // the top (goochie)
+  int nShown = 0;
+  for (int i = 0; i < MI_COUNT; i++) nShown += menuItemShown(i) ? 1 : 0;
+  y = gScrH - pad - gItemH - (nShown - 1) * gItemH * 1.8f;
   for (int i = 0; i < MI_COUNT; i++) {
     if (!menuItemShown(i)) { gItemY[i] = -1e9f; continue; }
     char lab[96]; menuLabel(i, lab, sizeof lab);
@@ -484,9 +493,6 @@ static void drawMenu() {
     if (sel) hoverUnderline(cx - textW(lab, sc) * 0.5f, y, sc, lab);
     y += gItemH * 1.8f;
   }
-  y += 2 * u;
-  if (gNetStatus[0]) { text(cx, y, u, gNetStatus, 1, 0.9f, 0.5f, 1, 1); y += 12 * u; }
-  if (gNetMode == NM_HOST && gLocalIPs[0]) { char b[200]; snprintf(b, sizeof b, "Your addresses: %s", gLocalIPs); text(cx, y, u, b, 0.7f, 0.9f, 1, 1, 1); y += 12 * u; }
 }
 
 // ---- F1 debug menu ------------------------------------------------------------------------------------------------
