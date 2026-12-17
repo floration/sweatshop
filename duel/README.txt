@@ -52,7 +52,8 @@ CONTROLS
   ESC             menu (sensitivity, FOV, volume, bot, fullscreen, host / join)
   F1              debug menu (mouse is freed while it's open; click or Up/Down + Enter):
                     HITBOXES - the opponent's hit capsule (what shots and splash test) as a yellow wireframe;
-                               moving into each other still uses the 30x30x56 player box
+                               against the world a player is an upright cylinder (radius 15, 56 tall);
+                               players bumping into each other still use the 30x30x56 box
                     MATCAP   - matcap shading on players (off = the plain texture with a rim glow)
                     WORLD DEPTH - the map is drawn as its z-buffer: view depth as high-contrast grey, black
                                close up rising to white far away (on by default; off = the map's textures

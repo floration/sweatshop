@@ -136,14 +136,21 @@ static void gridBuild() {
 }
 
 static const float SURF_EPS = 0.125f;  // SURFACE_CLIP_EPSILON
+// Movers with a square footprint centred on their origin (players, the camera) collide with the world as an upright
+// cylinder of radius = half that width: against a plane its nearest point sits r * |n.xy| in from the axis instead
+// of at a box corner, so sloped and diagonal walls are met by a round body.
+static bool cylShape(V3 mn, V3 mx) { return mx.x > 0 && mn.x == -mx.x && mn.y == -mx.y && mx.x == mx.y; }
 static void traceBrush(const Brush& b, V3 s, V3 e, V3 mn, V3 mx, float& frac, V3& nrm, bool& allSolid) {
   float enter = -1, leave = 1;
   int clip = -1;
   bool getout = false, startout = false;
+  bool cyl = cylShape(mn, mx);
   for (uint32_t k = 0; k < b.np; k++) {
     const Plane& p = gPlanes[b.p0 + k];
-    V3 ofs = {p.n.x < 0 ? mx.x : mn.x, p.n.y < 0 ? mx.y : mn.y, p.n.z < 0 ? mx.z : mn.z};
-    float dist = p.d - dot(ofs, p.n);
+    float od;
+    if (cyl) od = -mx.x * sqrtf(p.n.x * p.n.x + p.n.y * p.n.y) + (p.n.z < 0 ? mx.z : mn.z) * p.n.z;
+    else { V3 ofs = {p.n.x < 0 ? mx.x : mn.x, p.n.y < 0 ? mx.y : mn.y, p.n.z < 0 ? mx.z : mn.z}; od = dot(ofs, p.n); }
+    float dist = p.d - od;
     float d1 = dot(s, p.n) - dist, d2 = dot(e, p.n) - dist;
     if (d2 > 0) getout = true;
     if (d1 > 0) startout = true;
@@ -226,6 +233,37 @@ static bool sweepBox(V3 s, V3 d, V3 bmn, V3 bmx, float& tHit, V3& nHit) {
   tHit = te;
   return true;
 }
+// sweep point s along d against an upright cylinder (centre c.xy, radius r, z from z0 to z1)
+static bool sweepVCyl(V3 s, V3 d, float cx, float cy, float r, float z0, float z1, float& tHit, V3& nHit) {
+  float ox = s.x - cx, oy = s.y - cy;
+  float a = d.x * d.x + d.y * d.y, b = ox * d.x + oy * d.y, c = ox * ox + oy * oy - r * r;
+  if (a < 1e-12f || c < 0) return false;  // moving straight up/down, or already inside the round part
+  float h = b * b - a * c;
+  if (h < 0) return false;
+  float t = (-b - sqrtf(h)) / a;
+  if (t < 0 || t >= 1) return false;
+  float z = s.z + d.z * t;
+  if (z <= z0 || z >= z1) return false;
+  tHit = t;
+  nHit = norm(V3{ox + d.x * t, oy + d.y * t, 0});
+  return true;
+}
+// sweep an upright cylinder (radius r, z offsets zlo..zhi from its origin) from s along d against the box
+// [bmn,bmx]: the Minkowski sum is the box grown by r along x, along y, and a rounded cylinder at each vertical edge
+static bool sweepCylBox(V3 s, V3 d, V3 bmn, V3 bmx, float r, float zlo, float zhi, float& tHit, V3& nHit) {
+  bool hit = false; float best = 2; V3 bn = {0, 0, 0};
+  float th; V3 nh;
+  V3 lo = {bmn.x - r, bmn.y, bmn.z - zhi}, hi = {bmx.x + r, bmx.y, bmx.z - zlo};
+  if (sweepBox(s, d, lo, hi, th, nh) && th < best) { best = th; bn = nh; hit = true; }
+  lo = {bmn.x, bmn.y - r, bmn.z - zhi}; hi = {bmx.x, bmx.y + r, bmx.z - zlo};
+  if (sweepBox(s, d, lo, hi, th, nh) && th < best) { best = th; bn = nh; hit = true; }
+  for (int k = 0; k < 4; k++) {
+    float cx = k & 1 ? bmx.x : bmn.x, cy = k & 2 ? bmx.y : bmn.y;
+    if (sweepVCyl(s, d, cx, cy, r, bmn.z - zhi, bmx.z - zlo, th, nh) && th < best) { best = th; bn = nh; hit = true; }
+  }
+  if (hit) { tHit = best; nHit = bn; }
+  return hit;
+}
 
 struct Player;
 static bool playerBox(int i, V3& mn, V3& mx);  // defined with the players
@@ -276,9 +314,11 @@ static Tr trace(V3 s, V3 e, V3 mn, V3 mx, int ignore, bool players) {
   Tr t; t.frac = 1; t.n = {0, 0, 0}; t.ent = -1;
   V3 d = e - s;
   float best = 1;
+  bool cyl = cylShape(mn, mx);
   for (auto& b : gSolids) {
     float th; V3 nh;
-    if (sweepBox(s, d, b.mn - mx, b.mx - mn, th, nh) && th < best) { best = th; t.n = nh; t.ent = -2; }
+    bool h = cyl ? sweepCylBox(s, d, b.mn, b.mx, mx.x, mn.z, mx.z, th, nh) : sweepBox(s, d, b.mn - mx, b.mx - mn, th, nh);
+    if (h && th < best) { best = th; t.n = nh; t.ent = -2; }
   }
   if (players) {
     bool shot = mn.x == 0 && mn.y == 0 && mn.z == 0 && mx.x == 0 && mx.y == 0 && mx.z == 0;
@@ -313,8 +353,14 @@ static Tr traceLine(V3 s, V3 e, int ignore, bool players) { return trace(s, e, {
 // would a box at p overlap anything solid for players?
 static bool boxInSolid(V3 p, V3 mn, V3 mx) {
   V3 a = p + mn, b = p + mx;
-  for (auto& s : gSolids)
-    if (a.x < s.mx.x && b.x > s.mn.x && a.y < s.mx.y && b.y > s.mn.y && a.z < s.mx.z && b.z > s.mn.z) return true;
+  bool cyl = cylShape(mn, mx);
+  for (auto& s : gSolids) {
+    if (!(a.x < s.mx.x && b.x > s.mn.x && a.y < s.mx.y && b.y > s.mn.y && a.z < s.mx.z && b.z > s.mn.z)) continue;
+    if (!cyl) return true;
+    // round footprint: overlapping only if the box's nearest point is inside the circle
+    float qx = clampf(p.x, s.mn.x, s.mx.x) - p.x, qy = clampf(p.y, s.mn.y, s.mx.y) - p.y;
+    if (qx * qx + qy * qy < mx.x * mx.x) return true;
+  }
   V3 n; bool as;
   traceWorld(p, p, mn, mx, 1, n, as);
   return as;
