@@ -843,7 +843,7 @@ static void bestiaryScreen(float cx, float cy, bool click, float dt) {
     auto button = [&](float x, float y, float w, float h, const char* label, bool on, Col col) {
         bool hv = in(x, y, w, h); u.rect(x, y, w, h, on ? C(col.r * .35f, col.g * .35f, col.b * .35f, .9f) : C(0, 0, 0, hv ? .6f : .45f));
         u.rect(x, y + h - 3, w, 3, on ? col : hv ? fade(col, .8f) : fade(col, .35f));
-        u.textf(x + w * .5f, floorf(y + (h - c) * .5f), on ? WHITE : hv ? col : fade(SAND, .85f), 1, 1, "%s", label);
+        u.textf(x + w * .5f, floorf(y + (h - (float)u.pf->cap) * .5f), on ? WHITE : hv ? col : fade(SAND, .85f), 1, 1, "%s", label);
         if (hv && click && !clicked) { clicked = true; return true; } return false; };
     // the title and the island tabs
     u.textf(24 + 2, 22 + 2, C(.35f, .05f, .15f, .9f), 1, 0, "BESTIARY"); u.textf(24, 22, CORAL, 1, 0, "BESTIARY");
@@ -854,32 +854,30 @@ static void bestiaryScreen(float cx, float cy, bool click, float dt) {
     u.textf(hx, hy, pcol, 2, 1, "%s", bestPageName(b.page));
     for (int p = 0; p < BEST_PAGES; p++) { float dx = hx + (p - (BEST_PAGES - 1) * .5f) * 18; u.rect(dx - 4, hy + 2 * c + 10, 8, 8, p == b.page ? pcol : C(1, 1, 1, .25f)); }
     n = bestList(b.page, L); b.sel = clampi(b.sel, 0, n - 1);
+    // goochie: the list, the facts and the animation picker all in the spoken-text font (Bakso Sapi), easier to read
+    u.pf = &g_pfNpc; const float nlh = (float)g_pfNpc.lh, nc = (float)g_pfNpc.cap;
     // the list
-    float lx = 24, ly = 120, lw = 340, rh = floorf(lh + 8);
+    float lx = 24, ly = 120, lw = 330, rh = floorf(nlh + 10);
     u.rect(lx - 8, ly - 8, lw + 16, n * rh + 16, C(0, 0, 0, .4f));
     for (int i = 0; i < n; i++) { float y = ly + i * rh; bool on = i == b.sel, hv = in(lx, y, lw, rh);
         if (on) { u.rect(lx, y, lw, rh - 2, C(pcol.r * .3f, pcol.g * .3f, pcol.b * .3f, .9f)); u.rect(lx, y, 4, rh - 2, pcol); }
         else if (hv) u.rect(lx, y, lw, rh - 2, C(1, 1, 1, .08f));
-        u.textf(lx + 14, floorf(y + (rh - 2 - c) * .5f), on ? WHITE : hv ? pcol : fade(SAND, .85f), 1, 0, "%s", ETI[L[i]].name);
+        u.textf(lx + 14, floorf(y + (rh - 2 - nc) * .5f), on ? WHITE : hv ? pcol : fade(SAND, .85f), 1, 0, "%s", ETI[L[i]].name);
         if (hv && click && !clicked) { clicked = true; if (i != b.sel) { b.sel = i; bestReset(); A.play(S_UI, .2f); } } }
     type = L[b.sel]; const ETInfo& I = ETI[type];
-    // the facts
+    // the facts: no description paragraph, just the stats, the attack and the group size
     float ix = W - 24 - 400, iy = 120, iw = 400;
-    u.pf = &g_pfNpc; const float nlh = (float)g_pfNpc.lh; u.pf = &g_pf;
-    // goochie: no description paragraph, just the stats, the attack and the group size
-    int nk = Ui::width(I.name, 2) <= iw - 10 ? 2 : 1;
-    float ph = nk * c + 16 + 3 * nlh + 18;
+    float ph = nc + 14 + 3 * nlh + 18;
     u.rect(ix - 8, iy - 8, iw + 16, ph, C(0, 0, 0, .45f)); u.rect(ix - 8, iy - 8, iw + 16, 3, pcol);
-    u.textf(ix + 6, iy + 4, WHITE, nk, 0, "%s", I.name); float y = iy + 4 + nk * c + 14;
-    u.pf = &g_pfNpc;   // the facts in the smaller comms font
+    u.textf(ix + 6, iy + 4, WHITE, 1, 0, "%s", I.name); float y = iy + 4 + nlh + 6;
     auto fact = [&](float x, const char* k, Col vc, const char* v) { u.text(x, y, k, fade(SAND, .75f)); u.text(x + Ui::width(k, 1, &g_pfNpc) + 10, y, v, vc); };
     char sb[48]; snprintf(sb, sizeof sb, "%d", (int)I.hp); fact(ix + 6, "SHELL", WHITE, sb); snprintf(sb, sizeof sb, "%d", I.score); fact(ix + iw * .5f, "POINTS", GOLD, sb); y += nlh;
     fact(ix + 6, "ATTACK", C(I.shot.x, I.shot.y, I.shot.z), bestAttack(I.base)); y += nlh;
     if (I.nr > 1) snprintf(sb, sizeof sb, "%d to %d at a time", I.n0, I.n0 + I.nr - 1); else snprintf(sb, sizeof sb, "alone"); fact(ix + 6, "GROUP", WHITE, sb);
+    // goochie: the animation picker in a vertical list under the stats
+    { const char* MN[3] = { "IDLE", "ATTACK", "DEATH" }; float bw = iw + 16, bh = floorf(nlh + 10), gap = 6, bx = ix - 8, by = iy - 8 + ph + 14;
+      for (int m = 0; m < 3; m++) { char lab[32]; snprintf(lab, sizeof lab, "%d  %s", m + 1, MN[m]); if (button(bx, by + m * (bh + gap), bw, bh, lab, b.mode == m, pcol)) { b.mode = m; bestReset(); A.play(S_UI, .25f); } } }
     u.pf = &g_pf;
-    // the preview buttons, under the creature
-    { float sx, sy; project(BEST_HOME + V(0, -3.4f, 0), sx, sy); const char* MN[3] = { "IDLE", "ATTACK", "DEATH" }; float bw = (float)Ui::width("2 ATTACK") + 30, bh = floorf(c + 18), gap = 10, x0 = floorf(sx - (3 * bw + 2 * gap) * .5f), by = floorf(sy + 40);
-      for (int m = 0; m < 3; m++) { char lab[32]; snprintf(lab, sizeof lab, "%d %s", m + 1, MN[m]); if (button(x0 + m * (bw + gap), by, bw, bh, lab, b.mode == m, pcol)) { b.mode = m; bestReset(); A.play(S_UI, .25f); } } }
     // the death's points popping up
     if (b.mode == 2) { float ct = fmodf(b.t, 2.8f); if (ct > .3f && ct < 1.5f) { float sx, sy; if (project(BEST_HOME + V(0, 1.5f + (ct - .3f) * 1.5f, 0), sx, sy)) u.textf(sx, sy, fade(GOLD, clampf((1.5f - ct) * 2, 0, 1)), 1, 1, "+%d", I.score); } }
     u.textf(W - 24, 22, fade(SAND, .7f), 1, 2, "%d / %d", b.sel + 1, n);
