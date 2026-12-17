@@ -40,13 +40,21 @@ static GradeKnob gGrade[] = {
   {"g_poster", "POSTERIZE", 0, 32, 1, 0, 0},            // brightness bands, hue kept (0 off, 2+ = bands)
   {"g_quant", "QUANTIZE BITS", 0, 6, 1, 0, 0},          // bits per channel (0 off; 1 = 8 colours, 2 = 64 ...)
   {"g_dither", "DITHER", 0, 100, 5, 0, 0},              // ordered 8x8 Bayer dither into the steps above
+  {"g_dtype", "DITHER TYPE", 0, 10, 1, 0, 0},           // pattern (named in the menu, see DITHER_NAMES)
   {"g_dpix", "DITHER PIXEL", 1, 8, 1, 1, 1},            // dither block size in screen pixels
   {"g_half", "HALFTONE", 0, 100, 5, 0, 0},              // RGB dot screens at 15/75/45 degrees, mixed in
   {"g_hsize", "HALFTONE DOT", 2, 32, 1, 6, 6},          // dot cell size in pixels
+  // WORLD OUTLINES (from the world's depth buffer; off by default)
+  {"g_outline", "OUTLINES", 0, 100, 5, 0, 0},           // strength of the black lines
+  {"g_owidth", "OUTLINE WIDTH", 1, 6, 1, 1, 1},         // pixels
+  {"g_osens", "OUTLINE DETAIL", 0, 100, 5, 50, 50},     // higher catches shallower creases and smaller steps
+  {"g_odist", "OUTLINE DISTANCE", 5, 80, 5, 40, 40},    // fades out by this many hundred units
 };
+static const char* DITHER_NAMES[] = {"BAYER 8X8", "BAYER 4X4", "BAYER 2X2", "CLUSTER DOT", "LINES", "DIAGONAL",
+                                     "CROSSHATCH", "IGN NOISE", "R2 BLUE NOISE", "WHITE NOISE", "ANIMATED NOISE"};
 static const int NGRADE = (int)(sizeof gGrade / sizeof gGrade[0]);
 enum { GR_EXPO, GR_CONTRAST, GR_SAT, GR_TEMP, GR_TINT, GR_LIFT, GR_GAMMA, GR_GAIN, GR_SHUE, GR_HHUE, GR_SPLIT, GR_VIG,
-       GR_POSTER, GR_QUANT, GR_DITHER, GR_DPIX, GR_HALF, GR_HSIZE };
+       GR_POSTER, GR_QUANT, GR_DITHER, GR_DTYPE, GR_DPIX, GR_HALF, GR_HSIZE, GR_OUTLINE, GR_OWIDTH, GR_OSENS, GR_ODIST };
 static void hueRGB(float deg, float* o) {
   for (int i = 0; i < 3; i++) {
     float k = fmodf(deg / 60.0f + (i == 0 ? 5 : i == 1 ? 3 : 1), 6.0f);
@@ -122,6 +130,12 @@ static void gradeUpdate() {
   gPost[23] = (float)gGrade[GR_DPIX].v;
   gPost[24] = g(GR_HALF);
   gPost[25] = (float)gGrade[GR_HSIZE].v;
+  gPost[26] = (float)fmod(gNow, 1000.0);
+  gPost[27] = (float)gGrade[GR_DTYPE].v;
+  gPost[28] = g(GR_OUTLINE);
+  gPost[29] = (float)gGrade[GR_OWIDTH].v;
+  gPost[30] = g(GR_OSENS);
+  gPost[31] = gGrade[GR_ODIST].v * 100.0f;
 }
 
 static void cfgPath(char* out, int n) {
@@ -423,6 +437,7 @@ static GradeKnob* dbgKnob(int i) {
 }
 static void dbgLabel(int i, char* out, size_t n) {
   if (const GradeKnob* gk = dbgKnob(i)) {
+    if (gk == &gGrade[GR_DTYPE]) { snprintf(out, n, "%s  < %s >", gk->label, DITHER_NAMES[gk->v]); return; }
     if (gk->mn < 0) snprintf(out, n, "%s  < %+d >", gk->label, gk->v); else snprintf(out, n, "%s  < %d >", gk->label, gk->v);
     return;
   }
@@ -471,7 +486,7 @@ static void dbgInput() {
   if (gKeyHit[VK_RIGHT]) dbgToggle(gDbgSel, 1);
   if (gKeyHit[VK_RETURN] && !dbgSlider(gDbgSel)) dbgToggle(gDbgSel);
   for (int i = 0; i < DBG_COUNT; i++)
-    if (gMouseX >= gDbgXa[i] && gMouseX < gDbgXb[i] && gMouseY >= gDbgY[i] - gDbgH * 0.4f && gMouseY < gDbgY[i] + gDbgH * 1.4f) {
+    if (gMouseX >= gDbgXa[i] && gMouseX < gDbgXb[i] && gMouseY >= gDbgY[i] - gDbgH * 0.3f && gMouseY < gDbgY[i] + gDbgH * 1.0f) {
       gDbgSel = i;
       if (gLmbHit) { dbgToggle(i, dbgSlider(i) && gMouseX < (gDbgXa[i] + gDbgXb[i]) * 0.5f ? -1 : 1); gSwallow = true; }
       if (gWheel && dbgSlider(i)) dbgToggle(i, gWheel > 0 ? 1 : -1);
@@ -482,7 +497,13 @@ static void drawDbg() {
   float x = 8 * u, y = 8 * u, w = 170 * u;
   float sc = u;
   gDbgH = capH(sc);
-  float h = 14 * u + DBG_COL0 * gDbgH * 1.8f + 2 * gDbgH * 2.5f + 12 * u;
+  // the left list is long: when it wouldn't fit the window, its rows close up (down to 1.3 text heights apart)
+  float rowL = gDbgH * 1.8f, headL = gDbgH * 2.5f;
+  {
+    float need = DBG_COL0 * rowL + 3 * headL, room = gScrH - 16 * u - 26 * u;
+    if (need > room) { float k = maxf(room / need, 1.3f / 1.8f); rowL *= k; headL *= k; }
+  }
+  float h = 14 * u + DBG_COL0 * rowL + 3 * headL + 12 * u;
   // the colour panel sits at the right edge so the middle of the view stays clear while recolouring
   float x2 = gScrW - w - 8 * u;
   float h2 = 14 * u + (NCOLK + 1 + NCHARK + 1) * gDbgH * 1.8f + 5 * gDbgH * 2.5f + 12 * u;
@@ -494,21 +515,24 @@ static void drawDbg() {
   text(x2 + 6 * u, y + 5 * u, u, "COLOURS", 1.0f, 0.55f, 0.2f, 1, 0);
   float iy = y + 16 * u;
   // a section heading: rule, title, and an optional colour swatch at the right
+  float hk = 1;  // the left panel's close-up factor while drawing it
   auto heading = [&](float px, const char* t, const float* sw) {
-    iy += gDbgH * 0.6f;
+    iy += gDbgH * 0.6f * hk;
     uiRect(px + 6 * u, iy - gDbgH * 0.5f, w - 12 * u, 1.0f * u, 1.0f, 0.55f, 0.2f, 0.5f);
     text(px + 6 * u, iy + gDbgH * 0.1f, sc, t, 1.0f, 0.55f, 0.2f, 0.9f, 0);
     if (sw) {
       uiRect(px + w - 30 * u, iy - gDbgH * 0.15f, 24 * u, gDbgH * 1.4f, 0.8f, 0.8f, 0.8f, 1);
       uiRect(px + w - 29 * u, iy - gDbgH * 0.15f + u, 22 * u, gDbgH * 1.4f - 2 * u, sw[0], sw[1], sw[2], 1);
     }
-    iy += gDbgH * 1.9f;
+    iy += gDbgH * 1.9f * hk;
   };
   for (int i = 0; i < DBG_COUNT; i++) {
     float px = i >= DBG_COL0 ? x2 : x;
+    hk = i < DBG_COL0 ? rowL / (gDbgH * 1.8f) : 1;
     if (i == DBG_COL0) iy = y + 16 * u;
     if (i == DBG_GRADE0) heading(px, "COLOUR GRADING", nullptr);
     if (i == DBG_GRADE0 + GR_POSTER) heading(px, "STYLIZE", nullptr);
+    if (i == DBG_GRADE0 + GR_OUTLINE) heading(px, "WORLD OUTLINES", nullptr);
     if (i == DBG_CH0) heading(px, "CHARACTER", nullptr);
     if (i >= DBG_COL0 && i < DBG_CRESET && (i - DBG_COL0) % 3 == 0) {
       int c = (i - DBG_COL0) / 3;
@@ -517,10 +541,10 @@ static void drawDbg() {
     }
     char lab[64]; dbgLabel(i, lab, sizeof lab);
     bool sel = i == gDbgSel;
-    if (sel) uiRect(px + 2 * u, iy - gDbgH * 0.4f, w - 4 * u, gDbgH * 1.8f, 1.0f, 0.55f, 0.2f, 0.18f);
+    if (sel) uiRect(px + 2 * u, iy - gDbgH * 0.4f * hk, w - 4 * u, gDbgH * 1.8f * hk, 1.0f, 0.55f, 0.2f, 0.18f);
     gDbgY[i] = iy; gDbgXa[i] = px; gDbgXb[i] = px + w;
     text(px + 6 * u, iy, sc, lab, sel ? 1.0f : 0.75f, sel ? 0.8f : 0.75f, sel ? 0.4f : 0.75f, 1, 0);
-    iy += gDbgH * 1.8f;
+    iy += gDbgH * 1.8f * hk;
   }
 }
 // one wire segment, a thin camera-facing strip
@@ -882,6 +906,21 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
       } else if (shotStage == 14 && t - shotT0 > 0.2) { gGrabOut = &shotPx; shotStage = 15; }
       else if (shotStage == 15 && !gGrabOut) {
         char p[MAX_PATH]; snprintf(p, sizeof p, "%s_halftone.png", gShot);
+        savePng(p, shotPx, gGrabW, gGrabH);
+        // world outlines, over a 1-bit crosshatch dither
+        gGrade[GR_POSTER].v = 0; gGrade[GR_HALF].v = 0;
+        gGrade[GR_OUTLINE].v = 100; gGrade[GR_OWIDTH].v = 2;
+        P[0].pitch = 0.0f;
+        shotStage = 16; shotT0 = t;
+      } else if (shotStage == 16 && t - shotT0 > 0.2) { gGrabOut = &shotPx; shotStage = 17; }
+      else if (shotStage == 17 && !gGrabOut) {
+        char p[MAX_PATH]; snprintf(p, sizeof p, "%s_outline.png", gShot);
+        savePng(p, shotPx, gGrabW, gGrabH);
+        gGrade[GR_QUANT].v = 1; gGrade[GR_DITHER].v = 100; gGrade[GR_DTYPE].v = 6; gGrade[GR_DPIX].v = 1;
+        shotStage = 18; shotT0 = t;
+      } else if (shotStage == 18 && t - shotT0 > 0.2) { gGrabOut = &shotPx; shotStage = 19; }
+      else if (shotStage == 19 && !gGrabOut) {
+        char p[MAX_PATH]; snprintf(p, sizeof p, "%s_outline_hatch.png", gShot);
         savePng(p, shotPx, gGrabW, gGrabH);
         break;
       }

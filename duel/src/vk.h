@@ -93,6 +93,8 @@ struct Renderer {
   std::vector<VkImageView> views;
   std::vector<VkSemaphore> done;
   VkImage depth = 0; VkDeviceMemory depthMem = 0; VkImageView depthView = 0;
+  // the view model gets its own depth buffer, so the world's survives for the outline pass (post.frag samples both)
+  VkImage vmDepth = 0; VkDeviceMemory vmDepthMem = 0; VkImageView vmDepthView = 0;
   VkImage font; VkDeviceMemory fontMem; VkImageView fontView;
   struct Frame { VkCommandBuffer cb; VkFence fence; VkSemaphore acq; VkBuffer vb; VkDeviceMemory vm; void* map; } fr[2];
   int fi = 0;
@@ -192,16 +194,25 @@ static bool createSwapchain() {
     VkImageView v; VKC(vkCreateImageView(R.dev, &vi, 0, &v)); R.views.push_back(v);
   }
   if (R.depth) { vkDestroyImageView(R.dev, R.depthView, 0); vkDestroyImage(R.dev, R.depth, 0); vkFreeMemory(R.dev, R.depthMem, 0); }
-  makeImage(e.width, e.height, DEPTH_FMT, VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT, VK_IMAGE_ASPECT_DEPTH_BIT, R.depth, R.depthMem, R.depthView);
+  makeImage(e.width, e.height, DEPTH_FMT, VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT, VK_IMAGE_ASPECT_DEPTH_BIT,
+            R.depth, R.depthMem, R.depthView);
+  if (R.vmDepth) { vkDestroyImageView(R.dev, R.vmDepthView, 0); vkDestroyImage(R.dev, R.vmDepth, 0); vkFreeMemory(R.dev, R.vmDepthMem, 0); }
+  makeImage(e.width, e.height, DEPTH_FMT, VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT, VK_IMAGE_ASPECT_DEPTH_BIT,
+            R.vmDepth, R.vmDepthMem, R.vmDepthView);
   if (R.scene) { vkDestroyImageView(R.dev, R.sceneView, 0); vkDestroyImage(R.dev, R.scene, 0); vkFreeMemory(R.dev, R.sceneMem, 0); }
   makeImage(e.width, e.height, R.fmt, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT, VK_IMAGE_ASPECT_COLOR_BIT,
             R.scene, R.sceneMem, R.sceneView);
   if (R.postSet) {
-    VkDescriptorImageInfo ii = {R.nearest, R.sceneView, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
-    VkWriteDescriptorSet w = {VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
-    w.dstSet = R.postSet; w.dstBinding = 0; w.descriptorCount = 1;
-    w.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER; w.pImageInfo = &ii;
-    vkUpdateDescriptorSets(R.dev, 1, &w, 0, 0);
+    VkDescriptorImageInfo ii[3] = {{R.nearest, R.sceneView, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL},
+                                   {R.nearest, R.depthView, VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL},
+                                   {R.nearest, R.vmDepthView, VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL}};
+    VkWriteDescriptorSet w[3];
+    for (int k = 0; k < 3; k++) {
+      w[k] = {VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
+      w[k].dstSet = R.postSet; w[k].dstBinding = k; w[k].descriptorCount = 1;
+      w[k].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER; w[k].pImageInfo = &ii[k];
+    }
+    vkUpdateDescriptorSets(R.dev, 3, w, 0, 0);
   }
   R.dirty = false;
   return true;
@@ -327,9 +338,12 @@ static void rendererInit(HINSTANCE hi, HWND hwnd) {
   smi.magFilter = smi.minFilter = VK_FILTER_NEAREST; smi.mipmapMode = VK_SAMPLER_MIPMAP_MODE_NEAREST;
   smi.addressModeU = smi.addressModeV = smi.addressModeW = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE; smi.maxLod = 0;
   VKC(vkCreateSampler(R.dev, &smi, 0, &R.nearest));
-  VkDescriptorSetLayoutBinding lb = {0, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, 0};
+  // binding 0: the texture every pass samples; 1 and 2 only the post pass uses (world depth, view-model depth)
+  VkDescriptorSetLayoutBinding lb[3] = {{0, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, 0},
+                                        {1, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, 0},
+                                        {2, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, 0}};
   VkDescriptorSetLayoutCreateInfo dli = {VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO};
-  dli.bindingCount = 1; dli.pBindings = &lb;
+  dli.bindingCount = 3; dli.pBindings = lb;
   VKC(vkCreateDescriptorSetLayout(R.dev, &dli, 0, &R.dsl));
   smi.magFilter = smi.minFilter = VK_FILTER_LINEAR; smi.mipmapMode = VK_SAMPLER_MIPMAP_MODE_LINEAR; smi.maxLod = 16;
   smi.anisotropyEnable = VK_FALSE;
@@ -337,7 +351,7 @@ static void rendererInit(HINSTANCE hi, HWND hwnd) {
   // across whole faces. Lightmap lookups clamp themselves in bsp.frag.
   smi.addressModeU = smi.addressModeV = smi.addressModeW = VK_SAMPLER_ADDRESS_MODE_REPEAT;
   VKC(vkCreateSampler(R.dev, &smi, 0, &R.linear));
-  VkDescriptorPoolSize ps = {VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 4};
+  VkDescriptorPoolSize ps = {VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 12};
   VkDescriptorPoolCreateInfo dpi = {VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO};
   dpi.maxSets = 4; dpi.poolSizeCount = 1; dpi.pPoolSizes = &ps;
   VKC(vkCreateDescriptorPool(R.dev, &dpi, 0, &R.dpool));
@@ -620,11 +634,20 @@ static void renderFrame(const PushC& world, const PushC& vm) {
   }
   vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, R.fx);
   if (count[1]) vkCmdDraw(cb, count[1], 1, first[1], 0);
+  vkCmdEndRendering(cb);
+  // the view model, over the same scene image but with its own (cleared) depth buffer: the world's depth is kept
+  // for the outline pass
+  imgBarrier(cb, R.vmDepth, VK_IMAGE_ASPECT_DEPTH_BIT, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL,
+             VK_ACCESS_SHADER_READ_BIT, VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT | VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_READ_BIT,
+             VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT);
+  ca.loadOp = VK_ATTACHMENT_LOAD_OP_LOAD;
+  da.imageView = R.vmDepthView; da.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR; da.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+  vkCmdBeginRendering(cb, &ri);
+  vkCmdSetViewport(cb, 0, 1, &v);
+  vkCmdSetScissor(cb, 0, 1, &full);
+  vkCmdBindVertexBuffers(cb, 0, 1, &f.vb, &off);
+  vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, R.pl, 0, 1, &R.fontSet, 0, 0);
   if (count[2] || count[3]) {
-    VkClearAttachment cl = {VK_IMAGE_ASPECT_DEPTH_BIT, 0, {}};
-    cl.clearValue.depthStencil = {1.0f, 0};
-    VkClearRect cr = {full, 0, 1};
-    vkCmdClearAttachments(cb, 1, &cl, 1, &cr);
     vkCmdPushConstants(cb, R.pl, PS, 0, sizeof(PushC), &vm);
     vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, R.world);
     if (count[2]) vkCmdDraw(cb, count[2], 1, first[2], 0);
@@ -632,12 +655,20 @@ static void renderFrame(const PushC& world, const PushC& vm) {
     if (count[3]) vkCmdDraw(cb, count[3], 1, first[3], 0);
   }
   vkCmdEndRendering(cb);
+  // both depth buffers become readable by the post pass
+  VkImage depths[2] = {R.depth, R.vmDepth};
+  for (VkImage di : depths)
+    imgBarrier(cb, di, VK_IMAGE_ASPECT_DEPTH_BIT, VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL,
+               VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT, VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_READ_BIT,
+               VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT);
   // colour grading: the scene image, graded, onto the swapchain image; the HUD follows in the same pass
   imgBarrier(cb, R.scene, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
              VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT, VK_ACCESS_SHADER_READ_BIT, VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
              VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT);
   ca.imageView = R.views[idx]; ca.loadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
-  da.loadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
+  // a read-only depth attachment (nothing here tests or writes depth) while the post shader samples it
+  da.imageView = R.vmDepthView; da.imageLayout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL;
+  da.loadOp = VK_ATTACHMENT_LOAD_OP_LOAD; da.storeOp = VK_ATTACHMENT_STORE_OP_NONE;
   vkCmdBeginRendering(cb, &ri);
   vkCmdSetViewport(cb, 0, 1, &v);
   vkCmdSetScissor(cb, 0, 1, &full);
