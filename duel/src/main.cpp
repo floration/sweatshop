@@ -714,26 +714,14 @@ static void drawHud(bool scores) {
     if (k > 0) uiRect(x + 3 * u, y0 + sh - 3 * u, (sw - 6 * u) * (1 - k), u, 1, 1, 1, 0.8f);
     else uiRect(x + 3 * u, y0 + sh - 3 * u, sw - 6 * u, u, WD[w].col[0], WD[w].col[1], WD[w].col[2], 0.5f);
   }
-  // score and clock
+  // score and clock (goochie: no names, no top-left status / frag feed, no FPS / UPS). The clock is the match
+  // length in tenths of a second, counting down by 1 every 100 ms (10 minutes = 6000), and holds at 0.
   char sc[64];
-  int mm = (int)gTime / 60, ss = (int)gTime % 60;
-  snprintf(sc, sizeof sc, "YOU  %d  :  %d  %s", P[0].frags, P[1].frags, P[1].kind == PK_BOT ? "BOT" : P[1].kind == PK_REMOTE ? "ENEMY" : "-");
+  snprintf(sc, sizeof sc, "%d  :  %d", P[0].frags, P[1].frags);
   text(W / 2, 8 * u, 2 * u, sc, 1, 1, 1, 1, 1);
-  char tm[16]; snprintf(tm, sizeof tm, "%d:%02d", mm, ss);
+  int tenths = MATCH_SECONDS * 10 - (int)floorf(gTime * 10);
+  char tm[16]; snprintf(tm, sizeof tm, "%d", tenths > 0 ? tenths : 0);
   text(W / 2, 8 * u + capH(2 * u) + 5 * u, small, tm, 0.7f, 0.7f, 0.7f, 1, 1);
-  // status
-  char st[160];
-  const char* ph = gPhys ? "CPM" : "VQ3";
-  if (gNetMode == NM_OFF) snprintf(st, sizeof st, "PRACTICE  -  BOT: %s (F2)  -  %s (F4)", gBotMode == 0 ? "OFF" : gBotMode == 1 ? "DUMMY" : "FIGHTER", ph);
-  else if (gConnected) snprintf(st, sizeof st, "ONLINE  -  PING %.0f ms  -  %s", gPing, ph);
-  else snprintf(st, sizeof st, "%s", gNetStatus);
-  text(8 * u, 8 * u, small, st, 0.8f, 0.8f, 0.6f);
-  if (gNetMode == NM_HOST && !gConnected && gLocalIPs[0]) { char b[200]; snprintf(b, sizeof b, "Your addresses: %s", gLocalIPs); text(8 * u, 19 * u, small, b, 0.6f, 0.8f, 1); }
-  float fy = 32 * u;
-  for (auto& f : gFeed) { text(8 * u, fy, small, f.s, 1, 1, 1, minf(f.t, 1.0f)); fy += 11 * u; }
-  float spd = sqrtf(me.vel.x * me.vel.x + me.vel.y * me.vel.y);
-  char fs[48]; snprintf(fs, sizeof fs, "%.0f FPS   %.0f UPS", gFps, me.alive ? spd : 0.0f);
-  text(W - 8 * u, 8 * u, small, fs, 0.6f, 0.6f, 0.6f, 1, 2);
   if (gMsgT > 0) text(W / 2, H * 0.3f, 2 * u, gMsg, 1, 0.85f, 0.4f, minf(gMsgT, 1.0f), 1);
   if (!me.alive) text(W / 2, H * 0.62f, 2 * u, me.respawnT > 0 ? "..." : "CLICK TO RESPAWN", 1, 1, 1, 1, 1);
   if (scores) {

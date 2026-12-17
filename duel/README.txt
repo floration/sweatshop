@@ -4,6 +4,10 @@ A 1v1 arena shooter in the Quake 3 mould. Three weapons, each with two attacks. 
 on Shift for now; mouse 2 is dash / walljump) spend the same ammo and wait on the same refire timer, so a rail
 shot also locks the laser for 1.5 s.
 
+HUD: the score at the top is just "your frags : theirs" (no names); under it the match clock, shown as the match
+length in tenths of a second (10 minutes = 6000) counting down by 1 every 100 ms and holding at 0. There's no
+top-left status line, frag feed or FPS / UPS readout (the bot mode and physics show in the menu and F1 panel).
+
   1  LASER / RAIL       M1 lightning beam, 768 range, 7 dmg every 0.05 s (1 cell)
                         SHIFT railgun, hitscan, 100 dmg, 1.5 s refire (10 cells)
   2  ROCKET / GRENADE   M1 rocket, 900 u/s, 100 direct + 100 splash, 0.8 s
