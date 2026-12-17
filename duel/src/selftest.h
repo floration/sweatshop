@@ -55,6 +55,53 @@ static int selfTest(const char* path) {
     fprintf(f, "      run speed after 1 s: %.0f ups\n", hs);
     check(hs > 300 || hs < 1, "running reaches 320 ups (or ran straight into a wall)");
   }
+  // Warfork dash: one tap of M2 on the ground throws you forward at dash speed and a little up
+  {
+    resetPlayer(p);
+    p.pos = p.prevPos = gSpawns[0].p; p.yaw = gSpawns[0].yaw;
+    p.cmd = {};
+    for (int k = 0; k < 125; k++) pmove(0, TICK);
+    p.cmd.special = true;
+    pmove(0, TICK);
+    float hs = len(V3{p.vel.x, p.vel.y, 0}), vz = p.vel.z;
+    p.cmd.special = false;
+    float ground = 0;
+    for (int k = 0; k < 250 && !p.onGround; k++) { pmove(0, TICK); ground += TICK; }
+    fprintf(f, "      dash: %.0f ups forward, %.0f up, airborne %.2f s\n", hs, vz, ground);
+    check(hs > 400 && vz > 100, "M2 on the ground dashes");
+  }
+  // Warfork walljump: run into a wall, hop, tap M2 next to it -> pushed off the wall and up
+  {
+    int tried = 0, ok = 0;
+    for (size_t s = 0; s < gSpawns.size() && !ok; s++) {
+      for (int dirk = 0; dirk < 8 && !ok; dirk++) {
+        resetPlayer(p);
+        p.pos = p.prevPos = gSpawns[s].p; p.yaw = dirk * 0.785398f;
+        p.cmd = {};
+        for (int k = 0; k < 60; k++) pmove(0, TICK);
+        p.cmd.fwd = 1;
+        float stopT = 0;
+        for (int k = 0; k < 375 && stopT < 0.2f; k++) { pmove(0, TICK); stopT = len(V3{p.vel.x, p.vel.y, 0}) < 20 ? stopT + TICK : 0; }
+        if (stopT < 0.2f || !p.onGround) continue;
+        tried++;
+        p.cmd.jump = true; pmove(0, TICK); p.cmd.jump = false;
+        for (int k = 0; k < 12; k++) pmove(0, TICK);
+        V3 n; if (!wfTouchWall(0, 12, 0.3f, n)) continue;
+        p.cmd.special = true;
+        pmove(0, TICK);
+        V3 h = {p.vel.x, p.vel.y, 0};
+        if (p.vel.z > 300 && dot(h, n) > 50) {
+          ok = 1;
+          fprintf(f, "      walljump off the wall by spawn %zu: %.0f ups away from it, %.0f up\n", s, dot(h, n), p.vel.z);
+          // and not again until it's landed / cooled down
+          p.cmd.special = false; pmove(0, TICK); p.cmd.special = true; pmove(0, TICK);
+          if (p.vel.z > 330) ok = 0;
+        }
+      }
+    }
+    check(ok == 1, "M2 next to a wall in the air walljumps (once)");
+    (void)tried;
+  }
   // jump pad: stand on it and see where it throws you
   for (auto& pad : gPads) {
     resetPlayer(p);

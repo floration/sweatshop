@@ -1,14 +1,15 @@
 DUEL
 ====
-A 1v1 arena shooter in the Quake 3 mould. Three weapons, each with two attacks. Mouse 1 and mouse 2 spend the
-same ammo and wait on the same refire timer, so a rail shot also locks the laser for 1.5 s.
+A 1v1 arena shooter in the Quake 3 mould. Three weapons, each with two attacks. Mouse 1 and Shift (attack 2,
+on Shift for now; mouse 2 is dash / walljump) spend the same ammo and wait on the same refire timer, so a rail
+shot also locks the laser for 1.5 s.
 
   1  LASER / RAIL       M1 lightning beam, 768 range, 7 dmg every 0.05 s (1 cell)
-                        M2 railgun, hitscan, 100 dmg, 1.5 s refire (10 cells)
+                        SHIFT railgun, hitscan, 100 dmg, 1.5 s refire (10 cells)
   2  ROCKET / GRENADE   M1 rocket, 900 u/s, 100 direct + 100 splash, 0.8 s
-                        M2 grenade, bounces, 2.5 s fuse or bursts on a player, 0.8 s
+                        SHIFT grenade, bounces, 2.5 s fuse or bursts on a player, 0.8 s
   3  PLASMA / SHOTGUN   M1 plasma bolts, 2000 u/s, 20 dmg + small splash, 0.1 s (1 cell)
-                        M2 shotgun, 11 pellets x 10, 1.0 s (10 cells)
+                        SHIFT shotgun, 11 pellets x 10, 1.0 s (10 cells)
 
 MOVEMENT (F4 or the menu switches VQ3 / CPM, as in DeFRaG)
   Both run Quake 3's pmove at a fixed 125 fps: gravity 800, jump 270, max speed 320, stop speed 100, step 18,
@@ -19,6 +20,17 @@ MOVEMENT (F4 or the menu switches VQ3 / CPM, as in DeFRaG)
   CPM: ground accel 15, friction 8, air accel 1, air stop accel 2.5 when pushing against your velocity,
        A or D alone in the air = wishspeed 30 at accel 70 (sharp air turns), W alone = air control 150
        (steer velocity with the mouse), double jump +100 within 0.4 s of the last jump.
+  DASH and WALLJUMP (mouse 2, both physics modes), ported from Warfork's gs_pmove.c (PM_CheckDash /
+  PM_CheckWallJump), checked right after the jump each frame like Warfork does:
+    Dash - tap M2 on the ground: you're launched in the direction of your movement keys (forward if none) at
+      450 ups, or your current speed if that's faster, plus 174 up. 1 s cooldown. Not during knockback.
+    Walljump - tap M2 in the air next to a wall (12 probes around your box, steep surfaces only): your speed is
+      turned along the wall and pushed 0.3 off it, at least 240 ups, and you go up at 330 (or keep a faster
+      rise). One per airtime / 1.3 s cooldown; landing resets it. Not within a step of the floor unless jump is
+      held or you're rising faster than 450, and not in the first 0.1 s of a dash. Each is one tap: let go of
+      M2 before the next.
+    (Warfork's up speeds are 174 / 330 x 850/800 to make up for its 850 gravity; at duel's 800 the raw values
+    give the same heights.)
   The strafe HUD (CGaz style) under the crosshair shows where to aim with the keys you hold: dim green = gaining
   speed, bright green = the optimal angle zone. Toggle it in the menu.
 

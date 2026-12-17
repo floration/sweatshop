@@ -28,7 +28,7 @@ static const float LASER_RANGE = 768;
 static const int LASER_DMG = 7, RAIL_DMG = 100, PELLETS = 11, PELLET_DMG = 10;
 static const float PELLET_SPREAD = 0.085f;
 
-struct Cmd { float fwd, side; bool jump, a1, a2, crouch; };
+struct Cmd { float fwd, side; bool jump, a1, a2, crouch, special; };  // special: Warfork's dash / walljump button
 enum { PK_NONE, PK_LOCAL, PK_BOT, PK_REMOTE };
 struct Player {
   int kind;
@@ -37,6 +37,9 @@ struct Player {
   float yaw, pitch;
   bool onGround, ducked;
   float knockT, jumpTime, viewH;
+  // Warfork dash / walljump state (gs_pmove.c): cooldown timers in seconds and the pm_flags bits
+  float dashT, wjT;
+  bool dashing, wjing, wjCount, specialHeld;
   int health, armor, ammo[3], weapon;
   float cd[3], cdMax[3], switchT, decayT, respawnT, flashT, kickT, stepSmooth, landDip;
   bool laserOn;
@@ -272,8 +275,90 @@ static void cpmAirControl(Player& p, V3 wishdir, float wishspeed, float dt) {
   p.vel = v * sp;
   p.vel.z = zs;
 }
+// ---- Warfork dash and walljump (ported from warfork-qfusion gameshared/gs_pmove.c, PM_CheckDash /
+// PM_CheckWallJump / PlayerTouchWall). Warfork's 850 gravity is compensated in its up speeds (x 850/800); with
+// duel's 800 the raw 174 / 330 give the same heights. Cooldowns are Warfork's defaults.
+static const float WF_DASHSPEED = 450, WF_DASHUP = 174, WF_WJUP = 330, WF_WJBOUNCE = 0.3f,
+                   WF_WJMINSPEED = (160 + 320) * 0.5f,  // (walk speed + run speed) / 2
+                   WF_DASH_CD = 1.0f, WF_WJ_CD = 1.3f;
+// PlayerTouchWall: 12 flat box probes out to the box's edge (plus a little of the velocity); the nearest hit
+// that's steep enough (|normal.z| < maxZn) wins
+static bool wfTouchWall(int i, int nDir, float maxZn, V3& normal) {
+  Player& p = P[i];
+  V3 mn = PMIN, mx = pmaxs(p);
+  mn.z = mx.z = 0;
+  float best = 1;
+  bool got = false;
+  for (int k = 0; k < nDir; k++) {
+    float a = 6.2831853f / nDir * k;
+    V3 d = p.pos + V3{mx.x * cosf(a) + p.vel.x * 0.015f, mx.y * sinf(a) + p.vel.y * 0.015f, 0};
+    Tr t = trace(p.pos, d, mn, mx, i, false);
+    if (t.ent == -1 || t.frac <= 0) continue;
+    if (t.frac < best && fabsf(t.n.z) < maxZn) { best = t.frac; normal = t.n; got = true; }
+  }
+  return got;
+}
+static void wfClearDash(Player& p) { p.dashing = false; p.dashT = 0; }
+static void wfClearWallJump(Player& p) { p.wjing = false; p.wjCount = false; p.wjT = 0; }
+static void wfCheckDash(int i, V3 f, V3 r) {
+  Player& p = P[i];
+  if (!p.cmd.special) p.specialHeld = false;
+  if (p.dashT > 0 || p.knockT > 0) return;  // cooling down / no new dash during knockback
+  if (p.cmd.special && p.onGround) {
+    if (p.specialHeld) return;
+    wfClearWallJump(p);
+    p.dashing = true; p.specialHeld = true;
+    p.onGround = false;
+    float up = p.vel.z <= 0 ? WF_DASHUP : WF_DASHUP + p.vel.z;
+    V3 dd = f * p.cmd.fwd + r * p.cmd.side;
+    dd.z = 0;
+    if (len(dd) < 0.01f) dd = f;  // standing still: a forward dash
+    dd = norm(dd);
+    float hs = sqrtf(p.vel.x * p.vel.x + p.vel.y * p.vel.y);
+    p.vel = dd * (hs <= WF_DASHSPEED ? WF_DASHSPEED : hs);
+    p.vel.z = up;
+    p.dashT = WF_DASH_CD;
+    sndJump(p.pos);
+    if (i == 0 && netLive()) { uint8_t s = 0; netEvent(EV_SND, &s, 1); }
+  } else if (!p.onGround) p.dashing = false;
+}
+static void wfCheckWallJump(int i) {
+  Player& p = P[i];
+  if (!p.cmd.special) p.specialHeld = false;
+  if (p.onGround) { p.wjing = false; p.wjCount = false; }
+  if (p.wjing && p.vel.z < 0) p.wjing = false;
+  if (p.wjT <= 0) p.wjCount = false;  // the count resets after the delay
+  if (p.dashing && p.dashT > WF_DASH_CD - 0.1f) return;  // not in the first 100 ms of a dash
+  if (!p.onGround && p.cmd.special && !p.wjCount && p.wjT <= 0) {
+    // not from less than a step's height, unless jump is held or it's rising faster than dash speed
+    float hs = sqrtf(p.vel.x * p.vel.x + p.vel.y * p.vel.y);
+    Tr t = trace(p.pos, p.pos - V3{0, 0, STEPH}, PMIN, pmaxs(p), i, true);
+    if (p.cmd.jump || (hs > WF_DASHSPEED && p.vel.z > 8) || t.ent == -1 || t.n.z < 0.7f) {
+      V3 n = {0, 0, 0};
+      if (!wfTouchWall(i, 12, 0.3f, n)) return;
+      if (!p.specialHeld && !p.wjing) {
+        float oldUp = p.vel.z;
+        p.vel.z = 0;
+        hs = len(p.vel);
+        p.vel = hs > 0.001f ? p.vel * (1 / hs) : V3{0, 0, 0};
+        p.vel = clipVel(p.vel, n, 1.0005f);
+        p.vel += n * WF_WJBOUNCE;
+        if (hs < WF_WJMINSPEED) hs = WF_WJMINSPEED;
+        p.vel = norm(p.vel) * hs;
+        p.vel.z = oldUp > WF_WJUP ? oldUp : WF_WJUP;  // keep a faster upward speed
+        wfClearDash(p);
+        p.wjing = true; p.specialHeld = true; p.wjCount = true;
+        p.wjT = WF_WJ_CD;
+        sndJump(p.pos);
+        if (i == 0 && netLive()) { uint8_t s = 0; netEvent(EV_SND, &s, 1); }
+      }
+    }
+  } else p.wjing = false;
+}
+
 // Quake 3's pmove for one 125 Hz frame: duck, ground trace, walk (friction, accelerate) or air (VQ3 or CPM
-// acceleration), step-slide with gravity, ground trace, then the velocity snapped to whole units.
+// acceleration), step-slide with gravity, ground trace, then the velocity snapped to whole units. Warfork's
+// dash and walljump are checked right after the jump, in Warfork's order.
 static void pmove(int i, float dt) {
   Player& p = P[i];
   bool cpm = gPhys == 1;
@@ -290,6 +375,8 @@ static void pmove(int i, float dt) {
   groundCheck(i);
   if (p.jumpTime > 0) p.jumpTime -= dt;
   if (p.knockT > 0) p.knockT -= dt;
+  p.dashT = maxf(0, p.dashT - dt);
+  p.wjT = maxf(0, p.wjT - dt);
   // PM_CmdScale: the jump/crouch axis is part of the input vector, so holding jump in the air trims wishspeed
   float fm = p.cmd.fwd, sm = p.cmd.side, um = p.cmd.jump ? 1.0f : p.cmd.crouch ? -1.0f : 0.0f;
   float mxk = maxf(fabsf(fm), maxf(fabsf(sm), fabsf(um)));
@@ -304,9 +391,13 @@ static void pmove(int i, float dt) {
     p.vel.z = JUMPV;
     if (cpm) { if (p.jumpTime > 0) p.vel.z += CPM_JUMPZ; p.jumpTime = 0.4f; }
     p.onGround = false;
+    wfClearDash(p); wfClearWallJump(p);
     sndJump(p.pos);
     if (i == 0 && netLive()) { uint8_t s = 0; netEvent(EV_SND, &s, 1); }
   }
+  // Warfork: keep this order (jump, dash, walljump, then friction)
+  wfCheckDash(i, f, r);
+  wfCheckWallJump(i);
   if (p.onGround) {
     float sp = sqrtf(p.vel.x * p.vel.x + p.vel.y * p.vel.y);
     if (p.knockT <= 0) {
@@ -336,6 +427,11 @@ static void pmove(int i, float dt) {
   }
   groundCheck(i);
   if (p.onGround && p.vel.z < 0) p.vel.z = 0;
+  // touching ground clears the dash / walljump bits (the dash flag lives at least 50 ms)
+  if (p.onGround) {
+    if (p.dashT < WF_DASH_CD - 0.05f) p.dashing = false;
+    if (p.wjT < WF_WJ_CD - 0.05f) wfClearWallJump(p);
+  }
   // SnapVector: the 125 fps quirk, whole-unit velocity every frame (gravity 6.4 rounds to 6 = higher jumps)
   p.vel.x = roundf(p.vel.x); p.vel.y = roundf(p.vel.y); p.vel.z = roundf(p.vel.z);
   // jump pads
@@ -716,6 +812,7 @@ static void resetPlayer(Player& p) {
   p.switchT = 0; p.decayT = 0; p.flashT = 0; p.kickT = 0; p.stepSmooth = 0; p.landDip = 0;
   p.laserOn = false; p.onGround = false;
   p.ducked = false; p.knockT = 0; p.jumpTime = 0; p.viewH = VIEWH;
+  p.dashT = p.wjT = 0; p.dashing = p.wjing = p.wjCount = false; p.specialHeld = true;  // let go of M2 first
 }
 static void respawn(int i) {
   Player& p = P[i];
