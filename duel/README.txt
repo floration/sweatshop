@@ -54,6 +54,8 @@ MOVEMENT (F4 or the menu switches VQ3 / CPM, as in DeFRaG)
     Running into a ramp turns your speed into up speed of (speed x sin x cos of the slope); past 180 the ground
     lets go and you carry on up the ramp. Sliding up a ramp keeps your horizontal speed (Warfork's "preserve
     speed when sliding up ramps"). A normal 320 run stays on most ramps; a dash or strafe-jump speed launches.
+  ROCKET / GRENADE MODELS: the rocket is a glowing white nose cone pointing along its flight, the grenade a
+  glowing white sphere (both flat emissive white meshes with a soft white glow).
   ROCKET / GRENADE TRAILS: one jointed ribbon each, thickest right behind the projectile and tapering to a
     point at the far end; once the projectile's gone the trail fades and thins out.
   LG / RAIL BEAMS: opaque, not additive glow: the lightning bolt is a solid blue jagged ribbon with a white

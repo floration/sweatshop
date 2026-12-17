@@ -1504,15 +1504,44 @@ static void drawProjs(float alpha) {
     // can't fade, so they only appear once it's mostly faded in
     float fade = camFade(p);
     bool body = fade > 0.5f;
+    // goochie: the rocket is a glowing white nose cone, the grenade a glowing white sphere (emissive meshes in the
+    // world pass, with a soft white glow around them)
+    const float white[4] = {1, 1, 1, 1};
+    auto tri = [&](V3 a, V3 b, V3 c, V3 n) {
+      pv(gW, a, n, white, MAT_EMIT, 0); pv(gW, b, n, white, MAT_EMIT, 0); pv(gW, c, n, white, MAT_EMIT, 0);
+    };
     if (pr.kind == PJ_ROCKET) {
-      float c[4] = {0.5f, 0.5f, 0.45f, 1};
-      if (body) oboxM(gW, p - f * 6, f, r, u, 8, 2.2f, 2.2f, c, MAT_PLAIN);
+      if (body) {
+        const int SEG = 12;
+        const float R = 2.8f;
+        V3 tip = p + f * 4, base = p - f * 8;
+        for (int i = 0; i < SEG; i++) {
+          float a0 = i * 6.2832f / SEG, a1 = (i + 1) * 6.2832f / SEG;
+          V3 e0 = r * cosf(a0) + u * sinf(a0), e1 = r * cosf(a1) + u * sinf(a1);
+          V3 b0 = base + e0 * R, b1 = base + e1 * R;
+          tri(tip, b0, b1, norm(e0 + e1 + f * 0.4f));
+          tri(base, b1, b0, -f);
+        }
+      }
+      sprite(gFx, p - f * 2, 9, 1, 1, 1, 0.9f * fade);
       sprite(gFx, p - f * 15, 10 + frand() * 3, tc[0] * 0.7f + 0.3f, tc[1] * 0.7f + 0.3f, tc[2] * 0.7f + 0.3f, 1.0f * fade);
       sprite(gFx, p - f * 15, 30, tc[0], tc[1], tc[2], 0.35f * fade);
     } else if (pr.kind == PJ_GRENADE) {
-      float c[4] = {0.2f, 0.35f, 0.15f, 1};
-      float a = gTime * 10;
-      if (body) oboxM(gW, p, norm(f * cosf(a) + u * sinf(a)), r, norm(u * cosf(a) - f * sinf(a)), 3.5f, 3.5f, 3.5f, c, MAT_PLAIN);
+      if (body) {
+        const int ST = 8, SL = 12;
+        const float R = 3.5f;
+        auto sp = [&](int i, int j) {
+          float th = i * 3.14159f / ST, ph = j * 6.2832f / SL;
+          return V3{sinf(th) * cosf(ph), sinf(th) * sinf(ph), cosf(th)};
+        };
+        for (int i = 0; i < ST; i++)
+          for (int j = 0; j < SL; j++) {
+            V3 a = sp(i, j), b = sp(i + 1, j), c = sp(i + 1, j + 1), d = sp(i, j + 1);
+            tri(p + a * R, p + b * R, p + c * R, a);
+            tri(p + a * R, p + c * R, p + d * R, a);
+          }
+      }
+      sprite(gFx, p, 10, 1, 1, 1, 0.8f * fade);
       sprite(gFx, p, 9, tc[0], tc[1], tc[2], (0.5f + 0.5f * (sinf(gTime * 20) > 0)) * fade);
     } else {
       sprite(gFx, p, 9, tc[0], tc[1], tc[2], 1.2f * fade);
