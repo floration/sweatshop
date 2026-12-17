@@ -14,8 +14,12 @@ Controls
   Mouse wheel     scroll the list if it's longer than the screen
   Double-click    open the item
   Right-click     menu: Refresh, Open Desktop folder, Start with Windows (toggle), Quit ggdesk
+  White X         (top right corner) closes ggdesk
+  Win+D           taken over while ggdesk runs: minimizes every app window so you land on ggdesk instead of
+                  Explorer's desktop; press again to bring them back
 
-It has no taskbar button and doesn't show in Alt+Tab. Quit it from the right-click menu.
+It has no taskbar button and doesn't show in Alt+Tab. Quit it with the X or the right-click menu.
+Windows running as administrator can't be minimized by Win+D unless ggdesk is also run as administrator.
 "Start with Windows" adds/removes a HKCU\...\Run entry pointing at the exe wherever it currently is.
 
 Build

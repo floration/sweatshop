@@ -124,6 +124,15 @@ static void layout() {
   SetWindowPos(g_wnd, HWND_BOTTOM, 0, 0, w, h, SWP_NOACTIVATE | SWP_SHOWWINDOW);
 }
 
+static const int X_SIZE = 12, X_PAD = 5;
+static bool g_hoverX;
+static RECT closeRect() {
+  int w = GetSystemMetrics(SM_CXSCREEN), m = margin();
+  RECT r = {w - m - X_SIZE - X_PAD * 2, m - X_PAD, w - m + 1, m + X_SIZE + X_PAD};
+  return r;
+}
+static bool inClose(int x, int y) { RECT r = closeRect(); POINT p = {x, y}; return PtInRect(&r, p) != 0; }
+
 static int contentH() { return margin() * 2 + (int)g_items.size() * lineH(); }
 
 static void clampScroll() {
@@ -169,6 +178,14 @@ static void redraw() {
     TextOutW(dc, m, y + 2, t.c_str(), (int)t.size());
   }
   if (g_items.empty()) TextOutW(dc, m, m + 2, L"(desktop is empty)", 18);
+  // close X, top right: two 2px-thick white diagonals, shadowed like the text
+  RECT xr = closeRect();
+  if (g_hoverX) hov = xr;
+  for (int k = 0; k < X_SIZE; k++)
+    for (int t = 0; t < 2; t++) {
+      int x0 = xr.left + X_PAD + k + t, x1 = xr.left + X_PAD + X_SIZE - 1 - k + t, yy = xr.top + X_PAD + k;
+      SetPixelV(dc, x0, yy, RGB(255, 255, 255)); SetPixelV(dc, x1 - 1, yy, RGB(255, 255, 255));
+    }
   GdiFlush();
   uint32_t* px = (uint32_t*)bits;
   std::vector<uint8_t> mask((size_t)w * h);
@@ -208,6 +225,70 @@ static void showIcons() {
   HWND lv = iconView();
   if (!lv) lv = g_iconView;
   if (lv && IsWindow(lv)) ShowWindow(lv, SW_SHOW);
+}
+
+// Win+D is taken over with a low-level keyboard hook: instead of Explorer's "show desktop" (which raises the
+// desktop over ggdesk), ggdesk minimizes every normal app window itself so ggdesk is what you see. Pressing
+// it again restores them, like the real one.
+static const UINT WM_SHOWDESK = WM_APP + 1;
+static HHOOK g_kbHook;
+static std::vector<HWND> g_minimized;
+static bool g_dDown;
+
+static bool isAppWindow(HWND h) {
+  if (h == g_wnd || !IsWindowVisible(h) || IsIconic(h)) return false;
+  if (GetWindow(h, GW_OWNER)) return false;
+  LONG ex = GetWindowLongW(h, GWL_EXSTYLE), st = GetWindowLongW(h, GWL_STYLE);
+  if (ex & WS_EX_TOOLWINDOW) return false;
+  if (!(st & WS_MINIMIZEBOX) && !(ex & WS_EX_APPWINDOW)) return false;
+  wchar_t cls[64] = {0}; GetClassNameW(h, cls, 64);
+  if (!wcscmp(cls, L"Shell_TrayWnd") || !wcscmp(cls, L"Shell_SecondaryTrayWnd") || !wcscmp(cls, L"Progman") ||
+      !wcscmp(cls, L"WorkerW")) return false;
+  // skip cloaked windows (other virtual desktops, suspended UWP apps): DWMWA_CLOAKED = 14
+  typedef HRESULT(WINAPI * DwmGet)(HWND, DWORD, PVOID, DWORD);
+  static DwmGet dwmGet = (DwmGet)GetProcAddress(LoadLibraryW(L"dwmapi.dll"), "DwmGetWindowAttribute");
+  DWORD cloaked = 0;
+  if (dwmGet && SUCCEEDED(dwmGet(h, 14, &cloaked, sizeof cloaked)) && cloaked) return false;
+  return true;
+}
+static BOOL CALLBACK collectApp(HWND h, LPARAM) { if (isAppWindow(h)) g_minimized.push_back(h); return TRUE; }
+
+static void showDesktop() {
+  bool anyStillDown = false;
+  for (HWND h : g_minimized) if (IsWindow(h) && IsIconic(h)) anyStillDown = true;
+  if (anyStillDown) {
+    // restore bottom-most first so the old top window ends up on top again
+    for (auto it = g_minimized.rbegin(); it != g_minimized.rend(); ++it)
+      if (IsWindow(*it) && IsIconic(*it)) ShowWindowAsync(*it, SW_RESTORE);
+    g_minimized.clear();
+    return;
+  }
+  g_minimized.clear();
+  EnumWindows(collectApp, 0);   // top to bottom z-order
+  for (HWND h : g_minimized) ShowWindowAsync(h, SW_MINIMIZE);
+}
+
+static LRESULT CALLBACK kbProc(int code, WPARAM wp, LPARAM lp) {
+  if (code == HC_ACTION) {
+    KBDLLHOOKSTRUCT* k = (KBDLLHOOKSTRUCT*)lp;
+    if (k->vkCode == 'D' && !(k->flags & LLKHF_INJECTED)) {
+      bool down = wp == WM_KEYDOWN || wp == WM_SYSKEYDOWN;
+      bool win = (GetAsyncKeyState(VK_LWIN) | GetAsyncKeyState(VK_RWIN)) & 0x8000;
+      if (down && win) {
+        if (!g_dDown) {
+          g_dDown = true;
+          // a dummy unassigned key so letting go of Win doesn't pop the Start menu
+          INPUT in[2] = {}; in[0].type = in[1].type = INPUT_KEYBOARD;
+          in[0].ki.wVk = in[1].ki.wVk = 0xE8; in[1].ki.dwFlags = KEYEVENTF_KEYUP;
+          SendInput(2, in, sizeof(INPUT));
+          PostMessageW(g_wnd, WM_SHOWDESK, 0, 0);
+        }
+        return 1;
+      }
+      if (!down && g_dDown) { g_dDown = false; return 1; }
+    }
+  }
+  return CallNextHookEx(g_kbHook, code, wp, lp);
 }
 
 static std::wstring exePath() {
@@ -252,13 +333,18 @@ static LRESULT CALLBACK wndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
   case WM_MOUSEWHEEL:
     g_scroll -= GET_WHEEL_DELTA_WPARAM(wp) / WHEEL_DELTA * lineH() * 3;
     clampScroll(); redraw(); return 0;
+  case WM_SHOWDESK: showDesktop(); return 0;
+  case WM_LBUTTONUP:
+    if (inClose(GET_X_LPARAM(lp), GET_Y_LPARAM(lp))) DestroyWindow(h);
+    return 0;
   case WM_MOUSEMOVE: {
-    int hv = hitItem(GET_Y_LPARAM(lp));
-    if (hv != g_hover) { g_hover = hv; redraw(); }
+    bool hx = inClose(GET_X_LPARAM(lp), GET_Y_LPARAM(lp));
+    int hv = hx ? -1 : hitItem(GET_Y_LPARAM(lp));
+    if (hv != g_hover || hx != g_hoverX) { g_hover = hv; g_hoverX = hx; redraw(); }
     TRACKMOUSEEVENT t = {sizeof t, TME_LEAVE, h, 0}; TrackMouseEvent(&t);
     return 0;
   }
-  case WM_MOUSELEAVE: if (g_hover != -1) { g_hover = -1; redraw(); } return 0;
+  case WM_MOUSELEAVE: if (g_hover != -1 || g_hoverX) { g_hover = -1; g_hoverX = false; redraw(); } return 0;
   case WM_LBUTTONDBLCLK: {
     int i = hitItem(GET_Y_LPARAM(lp));
     if (i >= 0) ShellExecuteW(nullptr, L"open", g_items[i].path.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
@@ -317,9 +403,11 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int) {
   hideIcons();
   ShowWindow(g_wnd, SW_SHOWNOACTIVATE);
   SetTimer(g_wnd, 1, 500, nullptr);
+  g_kbHook = SetWindowsHookExW(WH_KEYBOARD_LL, kbProc, inst, 0);
 
   MSG msg;
   while (GetMessageW(&msg, nullptr, 0, 0) > 0) { TranslateMessage(&msg); DispatchMessageW(&msg); }
+  if (g_kbHook) UnhookWindowsHookEx(g_kbHook);
   for (auto w : g_watch) if (w != INVALID_HANDLE_VALUE) FindCloseChangeNotification(w);
   if (g_font) DeleteObject(g_font);
   CoUninitialize();
