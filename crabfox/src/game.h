@@ -274,7 +274,7 @@ static const Line L_DEAD[] = { { W_SHRIMP, "nahhh bro fell off" }, { W_OCTA, "it
 
 struct Game {
     Audio* au = nullptr; bool god = false, demo = false;
-    // a leg comes off for every heart lost (goochie), and grows back when the shell mends. lost: the ones sinking away
+    // a leg comes off for every heart lost (goochie), and grows back when health mends. lost: the ones sinking away
     struct LostLeg { vec3 p, v, axis; float ang, spin, life, side; };
     int legMask = 63; std::vector<LostLeg> lostLegs; float bubbleAcc = 0, flowK = 1;
     bool islandWings = false;   // flying a cloud island level: the crab keeps the wings it grew for the trip up (goochie)

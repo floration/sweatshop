@@ -198,8 +198,8 @@ in that level with the intro skipped; TRANSITION starts you at the moment Big Pu
 see the fade out, the loading box and the results card, then land in the Pillar Straits. LEVEL EDITOR
 opens the editor.
 BESTIARY (dev link 5, or B): a page for every island plus the bosses (A / D or the arrows), its creatures in
-a list (W / S, wheel or click), and the picked one on a pedestal in 3D with its facts (shell, points,
-attack, group size, how it comes in). 1 IDLE turns it round, 2 ATTACK winds up and fires its real
+a list (W / S, wheel or click), and the picked one on a pedestal in 3D with its facts (health, points,
+attack, group size). 1 IDLE turns it round, 2 ATTACK winds up and fires its real
 pattern (fans, spirals, rings, bursts, walls) or rams you, 3 DEATH flashes, spins and bursts apart.
 SPACE cycles the three. ESC back to the title.
 MUSIC: both tracks are original and were made in REAPER (through usbTypeF's claude_bridge.lua) with the

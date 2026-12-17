@@ -157,7 +157,7 @@ static void iconCount(Ui& u, float rx, float y, bool chest, Col tc, int got, int
     int rows = chest ? 13 : 17; float s = iconPx(), iw = 18 * s, ih = rows * s;
     u.text(rx - tw, y, b, tc); palIcon(u, floorf(rx - tw - s * 4 - iw), floorf(y + (g_pf.cap - ih) * .5f), s, chest ? CHEST_PIX : JELLY_PIX, rows, !chest);
 }
-static void shellPip(Ui& u, float x, float y, bool full, float pulse) {
+static void healthPip(Ui& u, float x, float y, bool full, float pulse) {
     static const char* M[10] = {
         "#.#.........#.#",
         "###.........###",
@@ -403,7 +403,7 @@ static void commBox(Ui& u) {
     if (G.comms.empty()) return; const Line& l = G.comms[0]; float W = UI_W;
     const float k = UI_H / 360;   // laid out for a 360-tall screen; the UI canvas is 720 now
     float lh = (float)tmax(12, g_pfNpc.lh), ty = 7 * k + g_pf.lh;   // the name in Bigdex (its own line height), then up to five lines in Bakso Sapi
-    // as wide as fits between the HUD columns (the score on the left, shell pips and counters on the right), and as tall as the line needs
+    // as wide as fits between the HUD columns (the score on the left, health pips and counters on the right), and as tall as the line needs
     float is = (float)tmax(1, (int)(g_pf.cap / 8.0f + .5f)), hs = (float)tmax(1, (int)(g_pf.cap / 9.0f + .5f));
     float rightW = tmax((float)MAX_HP * 11 * hs, 11 * is + Ui::width("999/999")), leftW = (float)Ui::width("888888", 2);
     float side = tmax(leftW, rightW) + 14 * k;
@@ -440,12 +440,12 @@ static void hud(float cxI, float cyI) {
     if (G.noteT > 0 && G.note[0] && G.alive) {   // notices ("FORMATION CLEAR") sit under the chain, the same size as it
         float a = clampf(G.noteT * 2, 0, 1), ny = my + c + 10; u.textf(8, ny, C(G.noteCol.x, G.noteCol.y, G.noteCol.z, a), 1, 0, "%s", G.note);
         if (G.noteSub[0]) u.textf(8, ny + lh, fade(WHITE, a * .85f), 1, 0, "%s", G.noteSub); }
-    // shell
+    // health (goochie: "SHELL" is only the on-screen label for the player's health; in code it's health)
     // goochie: the health pips are the stage bar's little crab icon: coral when you have it, a faint ghost when it's gone, white on a hit
     float hs = iconPx();
-    // goochie: the shell pips sit bottom left (the label over them), the rolls bottom right, the stage bar bottom centre
+    // goochie: the health pips sit bottom left (the label over them), the rolls bottom right, the stage bar bottom centre
     // a lost one: the crab's lines in solid dark, no see-through ghost (goochie)
-    // goochie: the SHELL and ROLL labels sit under their icons, in the same sand colour as SCORE
+    // goochie: the health (shown as SHELL) and ROLL labels sit under their icons, in the same sand colour as SCORE
     const float labY = floorf(H - 8 - c);
     float pipY = floorf(labY - 6 - CRAB_H * hs);
     for (int i = 0; i < MAX_HP; i++) { float ix = floorf(8 + i * 22 * hs);
@@ -874,7 +874,7 @@ static void bestiaryScreen(float cx, float cy, bool click, float dt) {
     u.rect(ix - 8, iy - 8, iw + 16, ph, C(0, 0, 0, .45f)); u.rect(ix - 8, iy - 8, iw + 16, 3, pcol);
     u.textf(ix + 6, iy + 4, WHITE, 1, 0, "%s", I.name); float y = iy + 4 + nlh + 6;
     auto fact = [&](float x, const char* k, Col vc, const char* v) { u.text(x, y, k, fade(SAND, .75f)); u.text(x + Ui::width(k, 1, &g_pfNpc) + 10, y, v, vc); };
-    char sb[48]; snprintf(sb, sizeof sb, "%d", (int)I.hp); fact(ix + 6, "SHELL", WHITE, sb); snprintf(sb, sizeof sb, "%d", I.score); fact(ix + iw * .5f, "POINTS", GOLD, sb); y += nlh;
+    char sb[48]; snprintf(sb, sizeof sb, "%d", (int)I.hp); fact(ix + 6, "HEALTH", WHITE, sb); snprintf(sb, sizeof sb, "%d", I.score); fact(ix + iw * .5f, "POINTS", GOLD, sb); y += nlh;
     fact(ix + 6, "ATTACK", C(I.shot.x, I.shot.y, I.shot.z), bestAttack(I.base)); y += nlh;
     if (I.nr > 1) snprintf(sb, sizeof sb, "%d to %d at a time", I.n0, I.n0 + I.nr - 1); else snprintf(sb, sizeof sb, "alone"); fact(ix + 6, "GROUP", WHITE, sb);
     // goochie: the animation picker in a vertical list under the stats
