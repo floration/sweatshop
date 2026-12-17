@@ -135,10 +135,11 @@ static const char* CHEST_PIX[13] = {
     "kggwwwkyyyykwwwggk", "kggwwwkyllykwwwggk", "kggdddkgllgkdddggk", "kggwwwwkggkwwwwggk", "kggddddddddddddggk",
     "kggwwwwwwwwwwwwggk", "kggggggggggggggggk", "kkkkkkkkkkkkkkkkkk" };
 static const char* JELLY_PIX[17] = {
-    "......kkkkkk......", "....kkppppppkk....", "...kpwwpppppppk...", "..kpwwrppppppppk..", ".kpwrppppppppppqk.",
-    ".kprpppppppppppqk.", "kpppppppppppppqqqk", "kqpqpqpqpqpqpqpqqk", ".kqk.kqk.kqk.kqk..",
-    "..p...r...p...r...", "...p...r...p...r..", "...p...r...p...r..", "..p...r...p...r...", "..p...r...p...r...",
-    "...p...r...p...r..", "...p...r...p...r..", "..p...r...p...r..." };
+    // goochie: solid all the way through: a white shine (it was wood-brown), a filled frill, tentacles 2 px thick so they don't break up
+    "......kkkkkk......", "....kkppppppkk....", "...kpeepppppppk...", "..kpeerppppppppk..", ".kperppppppppppqk.",
+    ".kprpppppppppppqk.", "kpppppppppppppqqqk", "kqpqpqpqpqpqpqpqqk", ".kqqkkqqkkqqkkqqk.",
+    "..pp..rr..pp..rr..", "...pp..rr..pp..rr.", "...pp..rr..pp..rr.", "..pp..rr..pp..rr..", "..pp..rr..pp..rr..",
+    "...pp..rr..pp..rr.", "...pp..rr..pp..rr.", "..pp..rr..pp..rr.." };
 static Col iconPal(char ch) {
     switch (ch) {
     case 'k': return C(.16f, .08f, .05f); case 'w': return C(.66f, .38f, .17f); case 'd': return C(.46f, .25f, .11f); case 'h': return C(.86f, .58f, .30f);
