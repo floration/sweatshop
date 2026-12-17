@@ -146,6 +146,20 @@ static void runShots() {
       LOG("door slide: %s -> %.2f %.2f .. %.2f %.2f depth %.2f", ok1 ? "ok" : "FAILED", t.a.x, t.a.z, t.b.x, t.b.z, t.depth);
       t = o; bool ok2 = g_Ed.fitOpening(t, P(10.5f, 3.f), P(11.5f, 3.f), len2d(sub2(o.b, o.a))); LOG("door hop: %s -> %.2f %.2f .. %.2f %.2f depth %.2f", ok2 ? "ok" : "FAILED", t.a.x, t.a.z, t.b.x, t.b.z, t.depth);
       g_Ed.restore(before); g_Ed.undo.clear(); }
+    // rectangle rooms: five overlapping drags make one S-shaped hallway, then a cut takes a notch out of it
+    { std::string before = sc.text(); g_Ed.floor = 0; g_Ed.select(Sel()); g_in.lb = false; g_Ed.needFit = true; g_Ed.frame(cv, 1280, 900, 1 / 60.0f); size_t n0 = sc.rooms.size();
+      auto at = [&](float x, float z) { g_in.mx = (int)lroundf(g_Ed.sx(x)); g_in.my = (int)lroundf(g_Ed.sy(z)); };
+      auto rect = [&](float x0, float z0, float x1, float z1) { g_Ed.select(Sel()); g_Ed.tool = TOOL_ROOM; at(x0, z0); g_Ed.frame(cv, 1280, 900, 1 / 60.0f); g_in.lb = g_in.lbHit = true; g_Ed.frame(cv, 1280, 900, 1 / 60.0f); g_in.lbHit = false;
+          for (int k = 1; k <= 4; k++) { at(x0 + (x1 - x0) * k / 4, z0 + (z1 - z0) * k / 4); g_Ed.frame(cv, 1280, 900, 1 / 60.0f); } g_in.lb = false; g_Ed.frame(cv, 1280, 900, 1 / 60.0f); };
+      rect(11, 5, 19, 6); rect(17.5f, 5, 19, 7.5f); rect(12, 6.5f, 19, 7.5f); rect(12, 6.5f, 13.5f, 9.5f); rect(12, 8.5f, 20, 9.5f);
+      int ri = (int)sc.rooms.size() - 1; std::string pts; for (auto& p : sc.rooms[ri].pts) { char b[40]; snprintf(b, sizeof b, " (%g %g)", p.x, p.z); pts += b; }
+      LOG("rect rooms: %d new room(s) from 5 drags, %d corners, area %.2f m2 (expect 25.25):%s", (int)(sc.rooms.size() - n0), (int)sc.rooms[ri].pts.size(), fabsf(polyArea(sc.rooms[ri].pts)), pts.c_str());
+      g_Ed.select(Sel()); g_Ed.tool = TOOL_ROOM; at(14, 3); g_Ed.frame(cv, 1280, 900, 1 / 60.0f); g_in.lb = g_in.lbHit = true; g_Ed.frame(cv, 1280, 900, 1 / 60.0f); g_in.lbHit = false; at(16, 5.5f); g_Ed.frame(cv, 1280, 900, 1 / 60.0f);
+      writePng("test_results/editor_rect.png", cv.px.data(), cv.w, cv.h, 1);
+      g_in.lb = false; g_Ed.rectDrag = false; g_Ed.rectA = P(15, 9); g_Ed.rectB = P(16, 10); g_Ed.finishRect(true);
+      LOG("rect cut: %d corners, area %.2f m2 (expect 24.75)", (int)sc.rooms[ri].pts.size(), fabsf(polyArea(sc.rooms[ri].pts)));
+      g_Ed.tool = TOOL_SELECT; g_Ed.select({ T_ROOM, ri }); g_Ed.frame(cv, 1280, 900, 1 / 60.0f); writePng("test_results/editor_rect_cut.png", cv.px.data(), cv.w, cv.h, 1);
+      g_Ed.restore(before); g_Ed.undo.clear(); }
     // edge drag: grab storage's east wall with the mouse and pull it 1.5 m east
     { std::string before = sc.text(); g_Ed.floor = 0; g_Ed.select(Sel()); g_Ed.tool = TOOL_SELECT; g_in.lb = false; g_Ed.needFit = true; g_Ed.frame(cv, 1280, 900, 1 / 60.0f);
       auto at = [&](float x, float z) { g_in.mx = (int)lroundf(g_Ed.sx(x)); g_in.my = (int)lroundf(g_Ed.sy(z)); };

@@ -28,8 +28,12 @@ EDITOR
   file, tints the real-time mesh's vertex colours at once, and goes into the backgrounds on the next bake (B).
   Zombies are red circles on the map (the line shows which way they face): drag to move, Q/E to turn,
   "shots to kill" in the panel. They show up idle in the camera preview but aren't baked into backgrounds.
-     Room: click the corners (snaps to 10 cm and to existing corners, alt = free), click the first corner,
-           Enter or right click to close. Door/Window: click a wall, or drag along it for the width; between
+     Room: drag a rectangle. On empty floor it is a new room; dragged over a room it merges into that room's
+           outline (into the one it overlaps most, and is cut out of any other room it touches, keeping the wall
+           gap), so overlapping drags build L, U and S shaped hallways. Ctrl+drag cuts the rectangle out of rooms
+           instead. Corners snap to 10 cm and line up with other rooms' walls (alt = free), shift keeps the tool.
+           Or click instead of dragging to place corners one by one: click the first corner, Enter or right
+           click to close. Door/Window: click a wall, or drag along it for the width; between
            two rooms it sits in the gap and cuts both walls. Shift keeps a tool after placing.
   Select: click an object, drag to move it (a room carries its doors, boxes, lights, cameras along).
      SIDE VIEW (bottom right of the map, V toggles, "turn" flips north/east): an elevation of the selected

@@ -3,13 +3,13 @@ world mesh: 7768 polygons, 27 textures
 scene scenes\sample.scn: 2 floors, 5 rooms, 7 doors/windows, 169 faces, 7 cameras, 6 lights
 round trip: identical (5370 chars)
 round trip values: boxes and rooms preserved
-baked hallA in 78 ms
-baked hallB in 79 ms
-baked corrW in 93 ms
+baked hallA in 94 ms
+baked hallB in 78 ms
+baked corrW in 78 ms
 baked corrE in 110 ms
 baked office in 109 ms
-baked store in 63 ms
-baked archive in 125 ms
+baked store in 78 ms
+baked archive in 109 ms
 walk: frame 132 camera -> hallB at 4.49 6.66
 walk: ended at 2.94 1.70 after 2 camera(s)
 door hall: went through, floor 0 -> 0, now at 10.90 0.00 3.10, camera corrE
@@ -36,6 +36,15 @@ new room room (corners adjusted to the 0.3 m wall gap) - name it and add doors w
 gap: new room corners (5.30 7.30) (9.00 7.30) (9.00 11.10) (5.30 11.00) (storage ends at x 5, hall at z 7; wall gap 0.30)
 door slide: ok -> 17.50 1.85 .. 18.70 1.85 depth 0.60
 door hop: ok -> 10.15 3.60 .. 10.15 2.40 depth 0.60
+world mesh: 7768 polygons, 27 textures
+new room room - name it and add doors with the Door tool
+merged into room (6 corners)
+merged into room (8 corners)
+merged into room (10 corners)
+merged into room (12 corners)
+rect rooms: 1 new room(s) from 5 drags, 12 corners, area 25.25 m2 (expect 25.25): (11 5) (19 5) (19 7.5) (13.5 7.5) (13.5 8.5) (20 8.5) (20 9.5) (12 9.5) (12 6.5) (17.5 6.5) (17.5 6) (11 6)
+cut 1 x 1 m out of 1 room(s)
+rect cut: 16 corners, area 24.75 m2 (expect 24.75)
 world mesh: 7768 polygons, 27 textures
 edge drag: storage corners now (0.00 7.30) (6.50 7.30) (6.50 11.00) (0.00 11.00)
 world mesh: 7768 polygons, 27 textures

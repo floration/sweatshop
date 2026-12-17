@@ -364,6 +364,64 @@ struct Editor {
         if (t == TOOL_ENEMY) { snapshot(); Enemy z; z.name = uniq("zombie"); z.floor = floor; z.p = snapPt(m, false); P2 d = sub2(c.spawnFloor == floor ? c.spawn : centroid(c.rooms.empty() ? std::vector<P2>{ m } : c.rooms[0].pts), z.p);
             if (len2d(d) > .1f) z.yaw = atan2f(d.x, -d.z); c.enemies.push_back(z); sel = { T_ENEMY, (int)c.enemies.size() - 1 }; changed(); say("new " + z.name + " - Q/E turns it, it wakes when it sees you"); }
     }
+    // ---- polygon booleans for the rectangle room tool: union (merge an overlapping rectangle into a room) and difference (cut) ----
+    // Both outlines are split wherever they cross or touch, then the pieces that belong to the result are chained back into loops;
+    // the largest loop is the new outline (a cut that splits a room in two keeps the bigger part).
+    static std::vector<P2> polyBool(std::vector<P2> A, std::vector<P2> B, bool cut) { return polyOp(A, B, cut ? 1 : 0); }
+    static float overlapArea(const std::vector<P2>& A, const std::vector<P2>& B) { std::vector<P2> i = polyOp(A, B, 2); return i.size() >= 3 ? fabsf(polyArea(i)) : 0; }
+    // mode 0 union, 1 A minus B, 2 intersection
+    static std::vector<P2> polyOp(std::vector<P2> A, std::vector<P2> B, int mode) {
+        bool cut = mode == 1, isect = mode == 2;
+        const float EPS = 2e-3f;
+        if (polyArea(A) < 0) std::reverse(A.begin(), A.end()); if (polyArea(B) < 0) std::reverse(B.begin(), B.end());
+        auto onEdge = [&](const std::vector<P2>& P_, P2 p, P2 dir, int* sameDir) { for (size_t i = 0; i < P_.size(); i++) { P2 a = P_[i], b = P_[(i + 1) % P_.size()]; if (segDist(p, a, b) < EPS) { P2 e = sub2(b, a); float L = len2d(e); if (L < 1e-6f) continue; e = mul2(e, 1 / L); if (fabsf(cross2(e, dir)) < .05f) { *sameDir = dot2(e, dir) > 0 ? 1 : -1; return true; } } } return false; };
+        auto split = [&](const std::vector<P2>& P_, const std::vector<P2>& Q) { std::vector<std::pair<P2, P2>> segs;
+            for (size_t i = 0; i < P_.size(); i++) { P2 a = P_[i], b = P_[(i + 1) % P_.size()], d = sub2(b, a); float L2 = dot2(d, d); if (L2 < 1e-8f) continue; std::vector<float> ts{ 0, 1 };
+                for (size_t j = 0; j < Q.size(); j++) { P2 c = Q[j], e = sub2(Q[(j + 1) % Q.size()], c);
+                    float t = dot2(sub2(c, a), d) / L2; if (t > 0 && t < 1 && segDist(c, a, b) < EPS) ts.push_back(t);   // the other outline's corner lies on this edge
+                    float den = cross2(d, e); if (fabsf(den) < 1e-9f) continue; float u = cross2(sub2(c, a), e) / den, v = cross2(sub2(c, a), d) / den; if (u > 1e-5f && u < 1 - 1e-5f && v >= -1e-5f && v <= 1 + 1e-5f) ts.push_back(u); }
+                std::sort(ts.begin(), ts.end()); for (size_t k = 0; k + 1 < ts.size(); k++) if (ts[k + 1] - ts[k] > 1e-6f) segs.push_back({ add2(a, mul2(d, ts[k])), add2(a, mul2(d, ts[k + 1])) }); }
+            return segs; };
+        std::vector<std::pair<P2, P2>> keep;
+        for (auto& s : split(A, B)) { P2 mid = mul2(add2(s.first, s.second), .5f); int sd = 0; if (onEdge(B, mid, sub2(s.second, s.first), &sd)) { if (cut ? sd < 0 : sd > 0) keep.push_back(s); } else { bool in = pointInPoly(B, mid); if (isect ? in : !in) keep.push_back(s); } }
+        for (auto& s : split(B, A)) { P2 mid = mul2(add2(s.first, s.second), .5f); int sd = 0; if (onEdge(A, mid, sub2(s.second, s.first), &sd)) continue; bool in = pointInPoly(A, mid); if ((cut || isect) ? in : !in) keep.push_back(cut ? std::make_pair(s.second, s.first) : s); }
+        std::vector<std::vector<P2>> loops; std::vector<bool> used(keep.size(), false);
+        for (size_t s0 = 0; s0 < keep.size(); s0++) { if (used[s0]) continue; std::vector<P2> L{ keep[s0].first }; used[s0] = true; P2 cur = keep[s0].second; int guard = 0;
+            while (len2d(sub2(cur, L[0])) > EPS && guard++ < 10000) { int nx = -1; for (size_t k = 0; k < keep.size(); k++) if (!used[k] && len2d(sub2(keep[k].first, cur)) < EPS) { nx = (int)k; break; } if (nx < 0) break; L.push_back(cur); used[nx] = true; cur = keep[nx].second; }
+            if (len2d(sub2(cur, L[0])) <= EPS && L.size() >= 3) loops.push_back(L); }
+        std::vector<P2> best; float ba = 0; for (auto& L : loops) { float a = polyArea(L); if (a > ba) { ba = a; best = L; } }
+        // drop corners in the middle of straight walls
+        for (bool again = true; again && best.size() > 3;) { again = false; for (size_t i = 0; i < best.size(); i++) { P2 p = best[(i + best.size() - 1) % best.size()], q = best[i], r = best[(i + 1) % best.size()]; if (len2d(sub2(q, p)) < EPS || fabsf(cross2(sub2(q, p), sub2(r, q))) < 1e-5f) { best.erase(best.begin() + i); again = true; break; } } }
+        for (auto& p : best) p = P(roundf(p.x * 1000) / 1000, roundf(p.z * 1000) / 1000);
+        return best;
+    }
+    static std::vector<P2> rectPts(P2 a, P2 b, float grow = 0) { float x0 = tmin(a.x, b.x) - grow, x1 = tmax(a.x, b.x) + grow, z0 = tmin(a.z, b.z) - grow, z1 = tmax(a.z, b.z) + grow; return { P(x0, z0), P(x1, z0), P(x1, z1), P(x0, z1) }; }
+    // rectangle corners snap to the grid, and each axis to any room's wall line (flush) or one wall gap outside it
+    P2 snapRectPt(P2 m) const {
+        if (key(VK_MENU)) return m; P2 g = P(roundf(m.x * 10) / 10, roundf(m.z * 10) / 10); float t = tmin(6 / zoom, .06f), bx = t, bz = t, W_ = E->sc.wallT;
+        for (auto& r : E->sc.rooms) { if (r.floor != floor) continue; for (auto& p : r.pts) for (float o : { 0.0f, W_, -W_ }) { if (fabsf(p.x + o - m.x) < bx) { bx = fabsf(p.x + o - m.x); g.x = p.x + o; } if (fabsf(p.z + o - m.z) < bz) { bz = fabsf(p.z + o - m.z); g.z = p.z + o; } } }
+        return g;
+    }
+    bool rectDrag = false; P2 rectA, rectB; int rectSx = 0, rectSy = 0;
+    // a dragged rectangle: alone it is a new room; overlapping a room it merges into that room's outline (the one it overlaps most);
+    // other rooms it overlaps get it cut out of them (plus the wall gap). Ctrl+drag cuts it out of every room instead.
+    void finishRect(bool carve) {
+        Scene& c = S(); std::vector<P2> R = rectPts(rectA, rectB); if (fabsf(rectA.x - rectB.x) < .3f || fabsf(rectA.z - rectB.z) < .3f) { say("too small for a room - drag a bigger rectangle"); return; }
+        int prim = -1; float bestOv = .01f; std::vector<int> hits;
+        for (size_t i = 0; i < c.rooms.size(); i++) { Room& r = c.rooms[i]; if (r.floor != floor || r.pts.size() < 3) continue;
+            float ov = overlapArea(r.pts, R); if (ov > .01f) { hits.push_back((int)i); if (ov > bestOv) { bestOv = ov; prim = (int)i; } } }
+        if (carve) {
+            if (hits.empty()) { say("ctrl+drag over a room to cut that rectangle out of it"); return; } snapshot(); int n = 0, gone = 0;
+            for (int i : hits) { std::vector<P2> d = polyBool(c.rooms[i].pts, R, true); if (d.size() >= 3 && fabsf(polyArea(d)) > .2f) { c.rooms[i].pts = d; n++; } else gone++; }
+            if (gone) say("that cut would remove a whole room - delete it with Del instead");
+            sel = { T_ROOM, hits[0] }; geom(); say("cut " + fs(fabsf(rectA.x - rectB.x)) + " x " + fs(fabsf(rectA.z - rectB.z)) + " m out of " + std::to_string(n) + " room(s)"); return;
+        }
+        if (prim < 0) { drawPts = R; finishRoom(); return; }
+        snapshot(); Room& p = c.rooms[prim]; std::vector<P2> u = polyBool(p.pts, R, false); p.pts = u; int cutN = 0;
+        for (int i : hits) { if (i == prim) continue; std::vector<P2> d = polyBool(c.rooms[i].pts, rectPts(rectA, rectB, c.wallT), true); if (d.size() >= 3 && fabsf(polyArea(d)) > .2f) { c.rooms[i].pts = d; cutN++; } }
+        sel = { T_ROOM, prim }; if (!key(VK_SHIFT)) tool = TOOL_SELECT; geom();
+        say("merged into " + p.name + " (" + std::to_string(p.pts.size()) + " corners)" + (cutN ? ", cut out of " + std::to_string(cutN) + " other room(s)" : ""));
+    }
     void finishRoom() {
         if (drawPts.size() < 3) { say("a room needs at least 3 corners"); return; } Scene& c = S(); snapshot(); Room r; r.floor = floor; r.pts = drawPts; r.name = uniq("room");
         for (int i = (int)c.rooms.size() - 1; i >= 0; i--) if (c.rooms[i].floor == floor) { Room& q = c.rooms[i]; r.h = q.h; r.fmat = q.fmat; r.wmat = q.wmat; r.cmat = q.cmat; r.fcol = q.fcol; r.wcol = q.wcol; r.ccol = q.ccol; break; }
@@ -710,10 +768,13 @@ struct Editor {
                 int v = -1; Sel p = pick(m, &v); if (p != sel) { select(p); if (v < 1000) v = -1; }
                 if (valid(sel)) { snapshot(); collect(sel, (sel.t == T_CAM) ? (v == 0 ? 0 : -1) : v); drag = v >= 1000 ? 4 : (v >= 0 || sel.t == T_CAM) ? (v >= 0 ? 3 : 1) : 1; dragSnap = v >= 0; dragStart = m; dragMoved = false; }
             }
-            else if (tool == TOOL_ROOM) { P2 p = snapRoomPt(m, -1); if (drawPts.size() >= 3 && len2d(sub2(p, drawPts[0])) < 8 / zoom) finishRoom(); else drawPts.push_back(p); }
+            else if (tool == TOOL_ROOM) { if (drawPts.empty()) { rectDrag = true; rectA = rectB = snapRectPt(m); rectSx = mx; rectSy = my; }   // drag = rectangle, click = corner by corner
+                else { P2 p = snapRoomPt(m, -1); if (drawPts.size() >= 3 && len2d(sub2(p, drawPts[0])) < 8 / zoom) finishRoom(); else drawPts.push_back(p); } }
             else if (tool == TOOL_DOOR || tool == TOOL_WINDOW) { doorDrag = true; doorA = m; }
             else { placeAt(tool, m); if (!shift) tool = TOOL_SELECT; }
         }
+        if (rectDrag) { if (tool != TOOL_ROOM) rectDrag = false; else if (g_in.lb) rectB = snapRectPt(m);
+            else { rectDrag = false; if (abs(mx - rectSx) + abs(my - rectSy) < 6) drawPts.push_back(snapRoomPt(rectA, -1)); else finishRect(key(VK_CONTROL)); } }
         if (doorDrag && !g_in.lb) { doorDrag = false; placeOpening(doorA, m, tool == TOOL_DOOR); if (!shift) tool = TOOL_SELECT; }
         if (drag == 4 && g_in.lb && sel.t == T_ROOM && valid(sel) && grp.size() >= 2) {   // a room edge: slides along its normal, the neighbouring edges stretch
             P2 d = sub2(m, dragStart); if (!dragMoved && len2d(d) * zoom < 3) d = P(0, 0); else dragMoved = true;
@@ -806,6 +867,9 @@ struct Editor {
             float W_ = s.wallT; for (auto& e : edgesOf(floor, tool == TOOL_ROOM ? -1 : sel.i)) { P2 p0 = add2(add2(e.a, mul2(e.n, W_)), mul2(e.d, -W_)); float L = e.L + 2 * W_;
                 for (float u = 0; u < L; u += .3f) dline(cv, scr(add2(p0, mul2(e.d, u))), scr(add2(p0, mul2(e.d, tmin(L, u + .15f)))), RGBc(120, 200, 255), 1, 110); } }
         if (tool == TOOL_ROOM && inMap) { P2 p = snapRoomPt(w(g_in.mx, g_in.my), -1); P2 q = scr(p); cv.circle((int)q.x, (int)q.z, 3, RGBc(255, 255, 120), false);
+            if (rectDrag) { std::vector<P2> R = rectPts(rectA, rectB); bool cutting = key(VK_CONTROL); u32 col = cutting ? RGBc(255, 90, 80) : RGBc(255, 255, 120);
+                for (int i = 0; i < 4; i++) dline(cv, scr(R[i]), scr(R[(i + 1) % 4]), col, 2);
+                char sz[64]; snprintf(sz, sizeof sz, "%s x %s m%s", fs(fabsf(rectA.x - rectB.x)).c_str(), fs(fabsf(rectA.z - rectB.z)).c_str(), cutting ? "  CUT" : ""); P2 q2 = scr(rectB); cv.text((int)q2.x + 8, (int)q2.z - 18, sz, col); }
             for (size_t i = 0; i + 1 < drawPts.size(); i++) dline(cv, scr(drawPts[i]), scr(drawPts[i + 1]), RGBc(255, 255, 120), 2);
             if (!drawPts.empty()) { dline(cv, scr(drawPts.back()), q, RGBc(255, 255, 120), 1, 160); if (drawPts.size() >= 2) dline(cv, q, scr(drawPts[0]), RGBc(255, 255, 120), 1, 70); for (auto& d : drawPts) { P2 e = scr(d); cv.fill((int)e.x - 2, (int)e.z - 2, 5, 5, RGBc(255, 255, 120)); } }
             snprintf(b, sizeof b, "%.2f, %.2f", p.x, p.z); cv.text((int)q.x + 8, (int)q.z + 6, b, RGBc(255, 255, 160)); }
@@ -815,7 +879,7 @@ struct Editor {
         int y0 = 32; cv.text(6, y0, s.name.c_str(), RGBc(255, 230, 120)); snprintf(b, sizeof b, "%s%s", s.path.c_str(), dirty ? "  (unsaved)" : ""); cv.text(6, y0 + TXT_LH, b, RGBc(150, 150, 150));
         const char* hint = 0;
         if (zoneEdit) hint = "ZONE: click to add points, backspace removes, right click or Z finishes";
-        else if (tool == TOOL_ROOM) hint = drawPts.empty() ? "ROOM: click the corners (snaps to 10 cm and to corners, alt = free)" : "ROOM: click the first corner, Enter or right click to close; backspace undoes a corner";
+        else if (tool == TOOL_ROOM) hint = drawPts.empty() ? "ROOM: drag a rectangle (over a room = merge into it, ctrl = cut out), or click corners one by one" : "ROOM: click the first corner, Enter or right click to close; backspace undoes a corner";
         else if (tool == TOOL_DOOR) hint = "DOOR: click a wall for a 1 m door, or drag along it for its width";
         else if (tool == TOOL_WINDOW) hint = "WINDOW: click a wall, or drag along it";
         else if (tool != TOOL_SELECT) hint = "click to place (shift keeps the tool)";
