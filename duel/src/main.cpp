@@ -438,6 +438,26 @@ static void menuInput() {
   }
 }
 
+// The hovered / selected menu item (ESC menu and F1 panel): a white underline across the full width of the
+// string, with the same solid black down-right shadow as the letters (goochie; it replaced the crimson text)
+// It is queued and laid down after the text (underlineFlush, right after textFlush) so the letters' shadows don't
+// paint over it.
+struct Underline { float x, y, w, th, sh; };
+static std::vector<Underline> gUnderlines;
+static void hoverUnderline(float x0, float y, float sc, const char* s) {
+  float cap = capH(sc);
+  float th = maxf(1, roundf(cap / 10));
+  float sh = roundf(maxf(1, (float)shadowLen((int)cap) * 0.5f));
+  gUnderlines.push_back({x0, roundf(y + cap + maxf(2, cap * 0.18f)), textW(s, sc), th, gTextShadow > 0 ? sh : 0});
+}
+static void underlineFlush() {
+  for (auto& l : gUnderlines) {
+    if (l.sh > 0) uiRect(l.x + l.sh, l.y + l.sh, l.w, l.th, 0, 0, 0, 1);
+    uiRect(l.x, l.y, l.w, l.th, 1, 1, 1, 1);
+  }
+  gUnderlines.clear();
+}
+
 static void drawMenu() {
   float u = maxf(1, floorf(gScrH / 360));
   // the main menu (before a match): currant #670C07, with the left and right thirds of the screen black
@@ -458,11 +478,10 @@ static void drawMenu() {
     if (!menuItemShown(i)) { gItemY[i] = -1e9f; continue; }
     char lab[96]; menuLabel(i, lab, sizeof lab);
     bool sel = i == gSel;
-    // the hovered / selected item: no background, maroon text (goochie)
+    // the hovered / selected item: no background, white text, underlined (goochie)
     gItemY[i] = y;
-    gTextTint = sel ? HOVER_CRIMSON : nullptr;
     text(cx, y, sc, lab, 1, 1, 1, 1, 1);
-    gTextTint = nullptr;
+    if (sel) hoverUnderline(cx - textW(lab, sc) * 0.5f, y, sc, lab);
     y += gItemH * 1.8f;
   }
   y += 2 * u;
@@ -612,9 +631,8 @@ static void drawDbg() {
     char lab[64]; dbgLabel(i, lab, sizeof lab);
     bool sel = i == gDbgSel;
     gDbgY[i] = iy; gDbgXa[i] = px; gDbgXb[i] = px + w;
-    gTextTint = sel ? HOVER_CRIMSON : nullptr;  // hovered / selected: no background, crimson text (goochie)
     text(px + 6 * u, iy, sc, lab, 1, 1, 1, 1, 0);
-    gTextTint = nullptr;
+    if (sel) hoverUnderline(px + 6 * u, iy, sc, lab);  // hovered / selected: underlined, no colour (goochie)
     iy += gDbgH * 1.8f * hk;
   }
 }
@@ -1254,12 +1272,12 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
 
     // text is queued and laid down per layer (textFlush): every shadow of the layer first, then all its letters
     if (gMenu) {
-      drawMenu(); textFlush();
-      if (gDbgOpen) { drawDbg(); textFlush(); }
+      drawMenu(); textFlush(); underlineFlush();
+      if (gDbgOpen) { drawDbg(); textFlush(); underlineFlush(); }
     } else {
       drawHud(gKeys[VK_TAB]);
       textFlush();
-      if (gDbgOpen) { drawDbg(); textFlush(); }
+      if (gDbgOpen) { drawDbg(); textFlush(); underlineFlush(); }
     }
     gradeUpdate();
     charUpdate();

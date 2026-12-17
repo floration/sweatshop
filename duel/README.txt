@@ -120,7 +120,8 @@ CONTROLS
                   returns to the main list
   ESC             menu (join, host, options, quit); just the title and
                   the items, no game / controls explanation text. In both menus the hovered / selected
-                  item has no background bar; its text turns crimson (all other text stays white).
+                  item has no background bar and no colour change: a white underline (with the text's black
+                  shadow) runs the full width of its string.
   F1              debug menu (mouse is freed while it's open; click or Up/Down + Enter). It also opens over
                   the main menu; ESC closes it there.
                     PRACTICE - start a practice match (RESTART PRACTICE in one; leaves an online game).
