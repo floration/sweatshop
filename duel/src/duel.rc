@@ -10,3 +10,5 @@
 106 RCDATA "assets\\matcap_green.png"
 108 RCDATA "assets\\matcap_red.png"
 #include "matcap_orange.rc"
+// Blood splats: goochie's red ink stain sheet, cut into separate blobs at startup (model.h buildBloodAtlas)
+109 RCDATA "assets\\blood_stains.png"

@@ -642,6 +642,8 @@ static void renderFrame(const PushC& world, const PushC& vm) {
     vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, R.pl, 0, 1, &R.fontSet, 0, 0);
   }
   vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, R.fx);
+  // effects sample the skin texture array (its layer 3 holds the blood splats)
+  if (R.skinSet) vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, R.pl, 0, 1, &R.skinSet, 0, 0);
   if (count[1]) vkCmdDraw(cb, count[1], 1, first[1], 0);
   vkCmdEndRendering(cb);
   // the view model, over the same scene image but with its own (cleared) depth buffer: the world's depth is kept
@@ -661,6 +663,7 @@ static void renderFrame(const PushC& world, const PushC& vm) {
     vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, R.world);
     if (count[2]) vkCmdDraw(cb, count[2], 1, first[2], 0);
     vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, R.fx);
+    if (R.skinSet) vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, R.pl, 0, 1, &R.skinSet, 0, 0);
     if (count[3]) vkCmdDraw(cb, count[3], 1, first[3], 0);
   }
   vkCmdEndRendering(cb);

@@ -976,6 +976,12 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
         P[1].pos = P[1].prevPos = P[0].pos + fw * 120; P[1].yaw = P[0].yaw + 2.4f;
         P[1].vel = fw * 180 + V3{0, 0, 120};
         killPlayer(1, 0, AT_RAIL);
+        {  // and blood in the shot: a rail-style stream through it (angled across the view) and a rocket splash
+          V3 c = P[1].pos + V3{0, 0, 20};
+          V3 side = norm(cross(fw, V3{0, 0, 1}));
+          bloodStream(c, fw * 0.6f + side, 70);
+          bloodSplash(c, fw, 90);
+        }
         shotStage = 11; shotT0 = t;
       } else if (shotStage == 11 && t - shotT0 > 0.12) {
         // the gibs mid-flight, mid-dissolve: step up to ~80 units from where it died, look, grab

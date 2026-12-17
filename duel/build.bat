@@ -56,6 +56,9 @@ if not exist assets\matcap_orange.png if exist uploads\orange.png copy /y upload
 if exist assets\matcap_orange.png (echo 105 RCDATA "assets\\matcap_orange.png"> src\matcap_orange.rc) else (type nul > src\matcap_orange.rc)
 if not exist assets\matcap_red.png (echo BUILD FAILED: assets\matcap_red.png missing & exit /b 1)
 rem The enemy matcap is the shiny green one again (assets\matcap_green.png, restored from git history).
+rem Blood: goochie's red ink stain sheet, cut into separate splats at startup (model.h buildBloodAtlas)
+if exist uploads\red-ink-stains_1017-9219.png copy /y uploads\red-ink-stains_1017-9219.png assets\blood_stains.png >nul
+if not exist assets\blood_stains.png (echo BUILD FAILED: assets\blood_stains.png missing & exit /b 1)
 if not exist assets\matcap_green.png (echo BUILD FAILED: assets\matcap_green.png missing & exit /b 1)
 if exist assets\matcap_purple.png del /q assets\matcap_purple.png
 rem (the world matcaps were dropped for the z-buffer view; the old PNGs are no longer built in)

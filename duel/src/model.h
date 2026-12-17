@@ -82,6 +82,103 @@ static std::vector<uint8_t> resampleRGBA(const std::vector<uint8_t>& s, uint32_t
   return o;
 }
 
+// ---- blood splats: goochie's red ink stain sheet (uploads\red-ink-stains_1017-9219.png, resource 109) is cut at
+// startup into its separate blobs (connected red regions on the white paper), each un-mixed from the white and
+// packed into an atlas that rides along as layer 3 of the skin texture array. The blood particles (game.h) pick
+// blobs at random and draw them as rotated billboards.
+struct BloodSpr { float u0, v0, u1, v1; float aspect; float area; };  // aspect = w / h, area in source pixels
+static std::vector<BloodSpr> gBloodSpr;
+static std::vector<int> gBloodSmall, gBloodBig;  // indices of droplets and of splats
+static std::vector<uint8_t> buildBloodAtlas(uint32_t AW, uint32_t AH) {
+  std::vector<uint8_t> at((size_t)AW * AH * 4, 0);
+  for (size_t i = 0; i < at.size(); i += 4) { at[i] = 200; at[i + 1] = 14; at[i + 2] = 22; }
+  gBloodSpr.clear(); gBloodSmall.clear(); gBloodBig.clear();
+  const uint8_t* d; size_t n; uint32_t w, h; std::vector<uint8_t> px;
+  if (!loadResource(109, d, n) || !decodeImage(d, n, w, h, px)) return at;
+  // how red a pixel is (0..1): the paper is grey-white, the ink red
+  std::vector<float> a((size_t)w * h);
+  for (size_t i = 0; i < a.size(); i++) {
+    int r = px[i * 4], g = px[i * 4 + 1], b = px[i * 4 + 2];
+    float k = (r - (g > b ? g : b)) / 170.0f;
+    a[i] = k < 0 ? 0 : k > 1 ? 1 : k;
+  }
+  // connected components (8-way) of the ink
+  std::vector<int> lab((size_t)w * h, -1);
+  struct Box { int x0, y0, x1, y1, area; };
+  std::vector<Box> boxes;
+  std::vector<int> stack;
+  for (uint32_t y = 0; y < h; y++)
+    for (uint32_t x = 0; x < w; x++) {
+      size_t i = (size_t)y * w + x;
+      if (a[i] < 0.3f || lab[i] >= 0) continue;
+      int id = (int)boxes.size();
+      Box bx = {(int)x, (int)y, (int)x, (int)y, 0};
+      stack.clear(); stack.push_back((int)i); lab[i] = id;
+      while (!stack.empty()) {
+        int j = stack.back(); stack.pop_back();
+        int jx = j % (int)w, jy = j / (int)w;
+        bx.area++;
+        if (jx < bx.x0) bx.x0 = jx;
+        if (jx > bx.x1) bx.x1 = jx;
+        if (jy < bx.y0) bx.y0 = jy;
+        if (jy > bx.y1) bx.y1 = jy;
+        for (int oy = -1; oy <= 1; oy++)
+          for (int ox = -1; ox <= 1; ox++) {
+            int nx = jx + ox, ny = jy + oy;
+            if (nx < 0 || ny < 0 || nx >= (int)w || ny >= (int)h) continue;
+            size_t k = (size_t)ny * w + nx;
+            if (lab[k] < 0 && a[k] >= 0.3f) { lab[k] = id; stack.push_back((int)k); }
+          }
+      }
+      boxes.push_back(bx);
+    }
+  // biggest first, shelf-packed with a border so mips don't bleed
+  std::vector<int> ord;
+  for (size_t i = 0; i < boxes.size(); i++) if (boxes[i].area >= 10) ord.push_back((int)i);
+  std::sort(ord.begin(), ord.end(), [&](int p, int q) { return boxes[p].y1 - boxes[p].y0 > boxes[q].y1 - boxes[q].y0; });
+  const int PAD = 4, M = 2;  // M: soft-edge margin copied around each blob
+  int cx = PAD, cy = PAD, shelf = 0;
+  for (int id : ord) {
+    const Box& b = boxes[id];
+    int bw = b.x1 - b.x0 + 1 + 2 * M, bh = b.y1 - b.y0 + 1 + 2 * M;
+    if (cx + bw + PAD > (int)AW) { cx = PAD; cy += shelf + PAD; shelf = 0; }
+    if (cy + bh + PAD > (int)AH) break;
+    for (int y = 0; y < bh; y++)
+      for (int x = 0; x < bw; x++) {
+        int sx = b.x0 - M + x, sy = b.y0 - M + y;
+        if (sx < 0 || sy < 0 || sx >= (int)w || sy >= (int)h) continue;
+        size_t si = (size_t)sy * w + sx;
+        // only this blob's own pixels (plus its soft fringe that belongs to nobody)
+        if (lab[si] >= 0 && lab[si] != id) continue;
+        if (lab[si] < 0) {
+          bool touch = false;
+          for (int oy = -M; oy <= M && !touch; oy++)
+            for (int ox = -M; ox <= M && !touch; ox++) {
+              int nx = sx + ox, ny = sy + oy;
+              if (nx >= 0 && ny >= 0 && nx < (int)w && ny < (int)h && lab[(size_t)ny * w + nx] == id) touch = true;
+            }
+          if (!touch) continue;
+        }
+        float al = a[si];
+        if (al <= 0) continue;
+        // un-mix from the white paper: pix = ink * al + paper * (1 - al)
+        size_t di = ((size_t)(cy + y) * AW + (cx + x)) * 4;
+        for (int c = 0; c < 3; c++) {
+          float v = (px[si * 4 + c] - 235.0f * (1 - al)) / al;
+          at[di + c] = (uint8_t)(v < 0 ? 0 : v > 255 ? 255 : v);
+        }
+        at[di + 3] = (uint8_t)(al * 255 + 0.5f);
+      }
+    BloodSpr s = {(cx) / (float)AW, (cy) / (float)AH, (cx + bw) / (float)AW, (cy + bh) / (float)AH, bw / (float)bh,
+                  (float)b.area};
+    (b.area < 120 ? gBloodSmall : gBloodBig).push_back((int)gBloodSpr.size());
+    gBloodSpr.push_back(s);
+    cx += bw + PAD;
+    if (bh > shelf) shelf = bh;
+  }
+  return at;
+}
+
 static bool gMatcap = true;  // F1 debug menu: matcap shading on players (else diffuse + rim glow)
 static int gEnemyHue = 0;    // F1 debug menu ENEMY HUE: degrees the enemy's matcap and colour are hue-rotated
 // you / friendlies wear the enemy's shiny matcap too, turned to bright orange (green 0.66,1,0 -> about 1,0.55,0.05)
@@ -260,12 +357,13 @@ static void modelInit() {
     }
     return out;
   };
-  auto le = mipChain(mcE, w0, h0), lf = mipChain(mcF, w0, h0);
+  auto le = mipChain(mcE, w0, h0), lf = mipChain(mcF, w0, h0), lb = mipChain(buildBloodAtlas(w0, h0), w0, h0);
   for (size_t i = 0; i < levels.size(); i++) {
     levels[i].insert(levels[i].end(), le[i].begin(), le[i].end());
     levels[i].insert(levels[i].end(), lf[i].begin(), lf[i].end());
+    levels[i].insert(levels[i].end(), lb[i].begin(), lb[i].end());
   }
-  rendererSkinTexture(w0, h0, 3, levels);
+  rendererSkinTexture(w0, h0, 4, levels);
   m.ok = true;
   ragBuild();
   heelFind();
