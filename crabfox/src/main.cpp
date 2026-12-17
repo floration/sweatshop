@@ -77,6 +77,8 @@ static void setupFrame(float t) {
     float u = G.uw, vd = G.vd;   // level 1 is under water: blue fog that closes in. The loading box: black, with stars
     // the canyon (dark): navy water
     F.fogCol = mix(mix(mix(V(1.0f, .50f, .42f), V(.05f, .30f, .46f), u), V(.06f, .11f, .36f), G.dark), V(.004f, 0, .018f), vd); F.skyTop = V(.10f, .06f, .30f); F.fogD = (330 - 175 * u - 45 * G.dark) * (1 - vd) + 260 * vd; F.amb = .38f + .06f * u - .12f * G.dark; F.uw = u * (1 - vd); F.vd = vd; F.dark = G.dark * (1 - vd); F.cloudy = 0;
+    if (G.look && !G.mystic) {   // goochie: a jungle level: that look's own fog and sky, fading to the loading box's black
+        jungleLookSky(F, G.look); F.fogCol = mix(F.fogCol, V(.004f, 0, .018f), vd); F.fogD = F.fogD * (1 - vd) + 260 * vd; F.vd = tmax(F.vd * (1 - vd), vd); F.cloudy *= 1 - vd; F.uw = 0; F.dark = 0; }
     if (G.mystic) { float br = .5f + .5f * sinf(t * .22f), br2 = .5f + .5f * sinf(t * .13f + 2);   // the colours breathe: indigo, toward teal, toward magenta
         F.fogCol = V(.03f + .07f * br2, .05f + .06f * (1 - br2) * br, .20f + .06f * br); F.skyTop = V(.04f, .02f, .16f); F.fogD = 120; F.amb = .16f; F.dark = 0; F.cloudy = 1; }   // cloudy under water = night in the shaders   // goochie: the title's night sea
     F.flash = G.flash; F.hurt = tmax(0.0f, G.hurtT) * 1.3f; F.fade = G.fadeK;
@@ -357,12 +359,12 @@ static void loadCard(Ui& u) {
     float W = UI_W, H = UI_H; const float c = (float)g_pf.cap, lh = (float)g_pf.lh; float t = G.phT, BL = G.boxLen();
     float a = clampf((t - .35f) * 3, 0, 1) * clampf((BL - .25f - t) * 3, 0, 1); if (G.goAt >= 0) a *= clampf(1 - (t - G.goAt) * 5, 0, 1);   // clicked away: gone at once, the crab's launch is the show
     if (a <= 0) return;
-    char b[64]; snprintf(b, sizeof b, "%s CLEAR", LEVEL_NAME[G.resLevel]);
+    char b[80]; snprintf(b, sizeof b, "%s CLEAR", G.resName);
     // goochie: no "<next> READY" / "LOADING" line: that row holds the trophy and its name now; the bonus is a row of the list
     const float s = c / 11, P = floorf(16 * s);   // every gap grows with the text size (laid out for 11 px)
     // goochie: the trophy's left edge (its handle) lines up with where the rows above start, and its name sits right after it
     float medH = floorf(tmax(2 * c + 8 * s, 48 * s)), mX = P + floorf(22 * s), tX = floorf(68 * s);   // goochie: trophy snug up to its name   // goochie: a bigger trophy
-    float bw = tmin(W - 20, tmax(tmax(330 * s, Ui::width(b, 2) + 40 * s), Ui::width("PLATINUM", 2) + Ui::width("CLICK TO GO ON") + tX + 2 * P)), bh = 2 * c + lh * (G.resLevel == 0 ? 4 : 3) + medH + floorf(72 * s);
+    float bw = tmin(W - 20, tmax(tmax(330 * s, Ui::width(b, 2) + 40 * s), Ui::width("PLATINUM", 2) + Ui::width("CLICK TO GO ON") + tX + 2 * P)), bh = 2 * c + lh * (G.resChests ? 4 : 3) + medH + floorf(72 * s);
     float x = floorf((W - bw) * .5f), y = floorf(H * .5f - bh * .45f);
     // goochie: no drop shadow here; a thin white 90s zigzag runs round the box instead, slowly crawling
     u.rect(x, y, bw, bh, C(.01f, 0, .04f, .86f * a));
@@ -389,7 +391,7 @@ static void loadCard(Ui& u) {
         u.shadowOv = -1; }
     yy += 2 * c + floorf(26 * s);   // goochie: more breathing room under the title
     u.textf(x + P, yy, fade(AQUA, a), 1, 0, "JELLIES"); u.textf(x + bw - P, yy, fade(G.resShown >= G.resTotal && G.resTotal > 0 ? C(.8f, .95f, 1) : WHITE, a), 1, 2, "%d / %d", G.resShown, G.resTotal); yy += lh;
-    if (G.resLevel == 0) { u.textf(x + P, yy, fade(GOLD, a * .85f), 1, 0, "TREASURE"); u.textf(x + bw - P, yy, fade(WHITE, a), 1, 2, "%d / %d", G.resCoins, G.chestTotal()); yy += lh; }
+    if (G.resChests) { u.textf(x + P, yy, fade(GOLD, a * .85f), 1, 0, "TREASURE"); u.textf(x + bw - P, yy, fade(WHITE, a), 1, 2, "%d / %d", G.resCoins, G.chestTotal()); yy += lh; }
     static const Col MCOL[5] = { { .7f, .7f, .75f, 1 }, { .95f, .6f, .3f, 1 }, { .85f, .9f, 1, 1 }, { 1, .85f, .3f, 1 }, { .8f, .96f, 1, 1 } };
     bool shown = t >= G.medalAt(); float mt = t - G.medalAt(), k = clampf(mt * 5, 0, 1);
     if (shown && G.resBonus > 0) {   // the medal's bonus pops into the list, in white
@@ -1112,6 +1114,15 @@ static void runShots() {
                 char nm[64]; snprintf(nm, sizeof nm, "0j%d_jungle_%s", c, JUNGLE_LOOK_SLUG[c]); shot(nm);
                 LOG("jungle concept %d (%s): %zu mesh verts, %zu glow verts", c, JUNGLE_LOOK_NAME[c], F.dyn.size(), F.glow.size()); }
             G.look = 0; G.god = false; }
+        {   // goochie: the jungle looks as real levels: a placeholder level per look, played a few seconds in
+            static LevelDef JL[6];
+            for (int c = 0; c < 6; c++) { if (c != 0 && c != 3 && c != 4) continue;
+                JL[c] = starterLevel(JUNGLE_LOOK_NAME[c + 1], 2 + c, 77 + c, false, B_JUNGLE); startGame(); G.god = true; G.startScripted(&JL[c]);
+                for (int k = 0; k < 60 * 9; k++) G.update(1 / 60.0f, demoInput(k / 60.0f));
+                F.clear(); setupFrame(G.time); G.draw(F); hud(320, 180);
+                char nm[64]; snprintf(nm, sizeof nm, "0k%d_jungle_level_%s", c + 1, JUNGLE_LOOK_SLUG[c + 1]); shot(nm);
+                LOG("jungle level %s: look %d, uw %.2f, %zu enemies", JL[c].name, G.look, G.uw, G.en.size()); }
+            startGame(); G.god = false; }
         {   // the bestiary: a creature idling, attacking and dying, on a few pages
             struct BS { int page, sel, mode; float at; const char* name; };
             static const BS S[] = { { 1, 1, 0, 1.0f, "0b1_bestiary_idle" }, { 1, 1, 1, 1.6f, "0b2_bestiary_attack" }, { 1, 1, 2, .55f, "0b3_bestiary_death" },

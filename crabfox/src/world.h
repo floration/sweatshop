@@ -213,12 +213,22 @@ static int nodeState(const World& w, const MapProgress& p, int k) {
     for (int n : w.nbrs(k)) if (n == w.start || (n < (int)p.cleared.size() && p.cleared[n])) return 1;
     return 0;
 }
+// goochie: the jungle island's levels each get one of the six jungle looks (themes 2..7): lagoon, river gorge, canopy,
+// temple, lava flow, swamp. Known nodes by file; any other jungle node picks one from its name
+static int jungleThemeFor(const char* file, u32 h) {
+    static const struct { const char* f; int th; } M[] = { { "jungle_1", 2 }, { "jungle_2", 4 }, { "jungle_3", 3 }, { "jungle_4", 5 },
+        { "jungle_secret", 7 }, { "jungle_boss", 4 }, { "jungle_volcano", 6 } };
+    for (auto& m : M) if (!strcmp(file, m.f)) return m.th;
+    return 2 + (int)(h % 6);
+}
 // the level a file node plays: its levels\<file>.lvl, or if nobody's made it yet a placeholder from its name
 static void nodeLevel(const World& w, int k, LevelDef& out) {
     const WNode& n = w.nodes[k];
     if (n.file[0] && loadLevel(out, n.file)) return;
     int isl = islandAt(w, n.x, n.z), biome = isl >= 0 ? w.isl[isl].biome : B_SEA; u32 h = 2166136261u; for (const char* c = n.file; *c; c++) h = (h ^ (u8)*c) * 16777619u;
-    out = starterLevel(n.name, biome == B_DESERT || biome == B_CITY || biome == B_SPACE ? 1 : 0, (int)(h % 100000), n.boss, biome);
+    int th = biome == B_DESERT || biome == B_CITY || biome == B_SPACE ? 1 : 0;
+    if (biome == B_JUNGLE) th = jungleThemeFor(n.file, h);
+    out = starterLevel(n.name, th, (int)(h % 100000), n.boss, biome);
 }
 
 // ---- the camera: hangs above and to the south of `focus`, looking down at `pitch`; W() takes a map point into camera space

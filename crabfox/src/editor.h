@@ -151,7 +151,7 @@ struct Editor {
             return;
         }
         if (field(316, y + 2, 330, "NAME", lv.name, 1)) {}
-        if (button(662, y, 150, 26, THEME_NAME[lv.theme])) { mark(); lv.theme ^= 1; }
+        if (button(662, y, 150, 26, THEME_NAME[clampi(lv.theme, 0, THEME_N - 1)])) { mark(); lv.theme = (lv.theme + 1) % THEME_N; }
         { int r = 0; txt(828, y + floorf((26 - cE) / 2), C(.7f, .72f, .85f), 0, "LENGTH"); if (button(890, y, 24, 26, "-")) r = -1; txt(950, y + floorf((26 - cE) / 2), WHITE, 1, "%.0fs", lv.length); if (button(986, y, 24, 26, "+")) r = 1;
           if (r) { mark(); lv.length = clampf(lv.length + r * 5, 15, 600); for (LvEvent& e : lv.ev) if (e.type == EV_END) e.t = lv.length; } }
         if (button(W - 300, y, 90, 26, dirty ? "SAVE *" : "SAVE", dirty)) saveLv();

@@ -26,7 +26,9 @@ static const int BIOME_FOES[7][FOES_N] = {
 static const char* FORM_KIND[8] = { "LINE", "V", "ARC", "GRID", "RING", "COLUMN", "DIAMOND", "WAVE" };
 static const char* ENTRY_KIND[5] = { "FROM FAR", "FROM LEFT", "FROM RIGHT", "FROM ABOVE", "FROM THE SEA" };
 static const char* JELLY_SHAPE[4] = { "ONE", "LINE", "RING", "CLUSTER" };
-static const char* THEME_NAME[2] = { "CORAL DEEP", "DARK CANYON" };
+// goochie: 2..7 are the jungle island's looks (jungle.h, the 0j* mockups made real)
+static const int THEME_N = 8;
+static const char* THEME_NAME[THEME_N] = { "CORAL DEEP", "DARK CANYON", "LAGOON", "RIVER GORGE", "CANOPY", "TEMPLE", "LAVA FLOW", "SWAMP" };
 
 // one keyframe. x, y: where it shows up across the lane (world units, the crab flies in x -8.5..8.5, y -4.2..5.2)
 // ENEMY: a kind, b how many, c formation, d entry      JELLY: a shape, b how many      CHEST: x (0 = either side)
@@ -81,7 +83,7 @@ static bool loadLevel(LevelDef& L, const char* file) {
     while (fgets(line, sizeof line, f)) {
         size_t n = strlen(line); while (n && (line[n - 1] == '\n' || line[n - 1] == '\r')) line[--n] = 0;
         if (!strncmp(line, "name ", 5)) { snprintf(L.name, sizeof L.name, "%s", line + 5); continue; }
-        if (!strncmp(line, "theme ", 6)) { L.theme = clampi(atoi(line + 6), 0, 1); continue; }
+        if (!strncmp(line, "theme ", 6)) { L.theme = clampi(atoi(line + 6), 0, THEME_N - 1); continue; }
         if (!strncmp(line, "length ", 7)) { L.length = clampf((float)atof(line + 7), 10, 900); continue; }
         if (strncmp(line, "ev ", 3)) continue;
         LvEvent e; char key[32] = {}; int used = 0;

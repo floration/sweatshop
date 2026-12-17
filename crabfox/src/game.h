@@ -293,6 +293,7 @@ struct Game {
     std::vector<Pick> picks; int pickGot = 0, pickTotal = 0, pickSpawned = 0, aimPick = -1; float pickDist = 0;
     std::vector<JSpawn> jsp; int jNext = 0;   // the level's jelly formations, laid out when it starts
     std::vector<Pillar> pils; std::vector<Row> rows; int rowNext = 0, finalRow = 0, aimPil = -1, hurtBy = 0; float runDist = 0;
+    char resName[48] = "CORAL DEEP"; bool resChests = true;   // the finished level's name and whether it had treasure (goochie: editor/jungle levels too)
     int resLevel = 0, resGot = 0, resTotal = 0, resCoins = 0, resMedal = 0, resShown = 0; long long resBonus = 0; bool resMedalSnd = false; float blipCd = 0;   // the last level's results card
     // PLATINUM for all of them, GOLD for 80%, SILVER for half, BRONZE for a quarter
     static int medalFor(int got, int total) { if (total <= 0) return 0; if (got >= total) return 4; if (got * 5 >= total * 4) return 3; if (got * 2 >= total) return 2; if (got * 4 >= total) return 1; return 0; }
@@ -422,6 +423,7 @@ struct Game {
     void endLevel() {   // the level's done: tally the jellies, fade out, then into the loading box
         if (phase != PH_PLAY) return;
         phase = PH_OUT; phT = 0;
+        snprintf(resName, sizeof resName, "%s", script ? script->name : LEVEL_NAME[level]); resChests = level == 0 || (script && chestTotal() > 0);
         resLevel = level; resGot = pickGot; resTotal = pickTotal; resCoins = coins; resMedal = medalFor(pickGot, pickTotal); resShown = 0; resMedalSnd = false;
         static const long long MB[5] = { 0, 2000, 5000, 10000, 25000 }; resBonus = MB[resMedal] * (loop + 1); score += resBonus;
         for (size_t i = 0; i < en.size(); i++) if (en[i].alive) killEnemy((int)i, false);   // whatever's left of the formation goes up with it
@@ -437,10 +439,10 @@ struct Game {
     float chargeAcc = 0;
     static vec3 rainbow(float h) { h = (h - floorf(h)) * 6; return V(clampf(fabsf(h - 3) - 1, 0, 1), clampf(2 - fabsf(h - 2), 0, 1), clampf(2 - fabsf(h - 4), 0, 1)); }
     void leaveBox() {
-        vd = 0; uw = 1; dark = level == 1 ? 1.0f : 0.0f; startLevel(); phase = PH_IN; phT = 0;
+        vd = 0; uw = look ? 0.0f : 1.0f; dark = level == 1 && !look ? 1.0f : 0.0f; startLevel(); phase = PH_IN; phT = 0;
         props.clear(); for (float z = -420; z < 0; z += 16) spawnProp(z); archAcc = 500;
         shafts.clear(); for (float z = -400; z < 0; z += 22) spawnShaft(z);
-        say(script ? script->name : LEVEL_NAME[level], level == 0 ? V(.45f, .9f, 1) : V(1, .55f, .15f), oceanQuote()); bannerT = 3.2f; snd(S_START, .4f);
+        say(script ? script->name : LEVEL_NAME[level], level == 0 && !look ? V(.45f, .9f, 1) : V(1, .55f, .15f), look ? "" : oceanQuote()); bannerT = 3.2f; snd(S_START, .4f);
         if (script) {} else if (level == 1) commNow(L_PILLARS, NL(L_PILLARS), true); else commNow(L_DEEP2, NL(L_DEEP2), true);
         chatterCd = 6; boxEnd = 0; goAt = -1;
         invuln = 1.5f;
@@ -574,7 +576,7 @@ struct Game {
         score = 0; mult = 1; kills = grazes = 0; multT = 0; banner[0] = sub[0] = 0; bannerT = 0; note[0] = noteSub[0] = 0; noteT = 0; rg.clear(); ringsThrough = bulletsPopped = 0;
         comms.clear(); commT = 0; chatterCd = 0; idleCd = 30; intro = false; lastTyped = 0;
         script = nullptr; scriptT = 0; scriptNext = 0; mapRun = mapDone = false;
-        level = 0; loop = 0; phase = PH_PLAY; phT = 0; vd = 0; fadeK = 1; uw = 1; dark = 0; shafts.clear(); shaftAcc = 0; for (float z = -400; z < 0; z += 22) spawnShaft(z);
+        look = 0; level = 0; loop = 0; phase = PH_PLAY; phT = 0; vd = 0; fadeK = 1; uw = 1; dark = 0; shafts.clear(); shaftAcc = 0; for (float z = -400; z < 0; z += 22) spawnShaft(z);
         props.clear(); propAcc = archAcc = 0; for (float z = -420; z < 0; z += 16) spawnProp(z); archAcc = 500;
         chests.clear(); chestDist = 0; chestNext = 0; coins = 0; aimChest = -1; for (int k = 0; k < CHESTS_PER_LEVEL; k++) chestAt[k] = 1e9f;   // placed when the level starts
         picks.clear(); pickGot = pickSpawned = 0; pickTotal = 0; pickDist = 0; jsp.clear(); jNext = 0; aimPick = -1; pils.clear(); rows.clear(); rowNext = 0; runDist = 0; aimPil = -1; hurtBy = 0;
@@ -647,8 +649,8 @@ struct Game {
         updateChests(dt, dz);
         updatePicks(dt, dz); updatePillars(dt, dz);
         archAcc += dz; if (archAcc > 1100 && vd <= 0) { archAcc = 0; Prop p; p.type = 2; p.p = V(rnd(-4, 4), SEA_Y, -420); p.h = 0; p.seed = rnd32(g_rng); p.uw = true; props.push_back(p); }
-        uw = vd <= 0 ? tmin(1.0f, uw + dt / 3) : tmax(0.0f, uw - dt / 3);
-        dark = damp(dark, (level == 1 && vd <= 0) ? 1.0f : 0.0f, 1.5f, dt);
+        uw = vd <= 0 && !look ? tmin(1.0f, uw + dt / 3) : tmax(0.0f, uw - dt / 3);   // the jungle looks are above water
+        dark = damp(dark, (level == 1 && vd <= 0 && !look) ? 1.0f : 0.0f, 1.5f, dt);
         shaftAcc += dz; while (shaftAcc > 22) { shaftAcc -= 22; if (vd <= 0) spawnShaft(-400); }
         for (size_t i = 0; i < shafts.size();) { shafts[i].p.z += dz; if (shafts[i].p.z > cam.z + 30) { shafts[i] = shafts.back(); shafts.pop_back(); } else i++; }
         for (size_t i = 0; i < props.size();) { props[i].p.z += dz; if (props[i].p.z > cam.z + 40) { props[i] = props.back(); props.pop_back(); } else i++; }
@@ -861,7 +863,9 @@ struct Game {
     // ---- editor levels: start one (t0: from part-way along its timeline), and run its keyframes
     void startScripted(const LevelDef* d, float t0 = 0) {
         en.clear(); gr.clear(); bu.clear(); pils.clear(); picks.clear(); chests.clear();
-        script = d; scriptT = t0; level = clampi(d->theme, 0, 1); intro = false; comms.clear(); commT = 0; spawnT = .8f; idleCd = 30; leaveBox();
+        // goochie: themes 2..7 are the jungle looks (jungle.h): played as an above-water level 0 drawn as that look
+        look = d->theme >= 2 ? clampi(d->theme - 1, 1, 6) : 0;
+        script = d; scriptT = t0; level = look ? 0 : clampi(d->theme, 0, 1); intro = false; comms.clear(); commT = 0; spawnT = .8f; idleCd = 30; leaveBox();
     }
     void fireEvent(const LvEvent& e) {
         switch (e.type) {
@@ -1089,14 +1093,14 @@ struct Game {
         updateScript(dt);
         updateFlow(dt); updateComms(dt);
         updateEnemies(dt); updateBullets(dt); updateFx(dt); updateScenery(dt);
-        if (au) { au->intensity = clampf((float)bu.size() / 120.0f + (alive ? .2f : 0), 0, 1); au->deep = level == 0 ? 1.0f : 0.0f; }
+        if (au) { au->intensity = clampf((float)bu.size() / 120.0f + (alive ? .2f : 0), 0, 1); au->deep = level == 0 && !look ? 1.0f : 0.0f; }
     }
 
     // ---------------------------------------------------------------- drawing
     void draw(FrameDesc& F) {
         F.cam = cam; F.scroll = scroll; F.uw = uw;
         std::vector<Vtx>& o = F.dyn; std::vector<Vtx>& g = F.glow;
-        if (look) drawJungleLook(F, look, scroll, time, cam);   // a jungle concept instead of the sea
+        if (look && vd <= .5f) drawJungleLook(F, look, scroll, time, cam);   // a jungle look instead of the sea (not in the loading box)
         else if (vd > .5f) {   // the loading box: a black floor ruled with a neon grid that rushes at you
             sheet(o, SEA_Y - .03f, -1100, cam.z + 5, 1400, M_EMIT);   // (sheet's vertices are black: an unlit black floor)
             const float GS = 8; float off = fmodf(scroll, GS);
@@ -1128,7 +1132,7 @@ struct Game {
             if (uw > .01f) sheet(o, surfY() + (1 - uw) * (1 - uw) * 600, z0, z1, x, M_SURF);   // the underside of the surface, floating away as you rise
         }
         for (const Prop& p : props) {
-            if (look) break;
+            if (look && vd <= .5f && !p.chest) continue;   // the jungle draws its own scenery; treasure reefs stay
             if (p.type >= 3) {   // loading-box wireframes
                 static const vec3 NEON[4] = { { .2f, 1, 1 }, { 1, .25f, .9f }, { .55f, 1, .3f }, { 1, .85f, .3f } };
                 vec3 col = NEON[p.seed % 4]; int kind = (int)((p.seed >> 3) % 6); float sp = .3f + hashf(p.seed, 1, 1) * .6f;

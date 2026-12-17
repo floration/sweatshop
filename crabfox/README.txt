@@ -71,7 +71,8 @@ Drag in it to place the picked keyframe. The right panel sets the picked keyfram
   BANNER          big text across the screen
   END LEVEL       the level ends here, once the enemies are gone
 Nothing selected: the level's name (click to type), theme (CORAL DEEP: lit sea floor, DARK CANYON: the
-pillar canyon), length and a count of what's in it.
+pillar canyon, then the six above-water jungle looks: LAGOON, RIVER GORGE, CANOPY, TEMPLE, LAVA FLOW,
+SWAMP; click to cycle), length and a count of what's in it.
 WORLD MAP tab: the map in 3D. Right-drag or WASD pans, wheel zooms.
   V move/select   drag pads, palm trees and island names about (an island's palms move with it)
   N add nodes     click the sea: a new pad, joined to the selected one (so you can chain a route)
@@ -250,3 +251,6 @@ Coral Deep, the loading box, the whole Pillar Straits run and back into level 3,
 log into test_results\ (including the pillar-row layout check: every row has a way through).
 It also renders six concepts for the jungle island's levels, drawn in the game (src\jungle.h, test_results\0j*):
 palm beach lagoon, vine river gorge, above the canopy, temple ruins, lava flow and firefly swamp.
+These are the jungle island's real levels now, played above water with their own sky and fog:
+Palm Beach = lagoon, Mango Falls = river gorge, Vine Canopy and Canopy King = canopy, Monkey Temple =
+temple, Volcano Core = lava flow, Hidden Grotto = swamp (test_results\0k* plays three of them).
