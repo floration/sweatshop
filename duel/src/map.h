@@ -7,26 +7,26 @@ static bool gWorldDepth = false;   // F1 debug menu: draw the map as its z-buffe
 static int gDistFog = 0;           // F1 debug menu: distance fog thickness, 0-100 (goochie's default: off)
 static int gVolFog = 35;           // F1 debug menu: volumetric fog amount, 0-100
 // flat colours (F1 WORLD): every vertex of the map mesh remembers its surface class (0 floor, 1 wall,
-// 2 ceiling, 255 additive) and its baked soft ambient occlusion (1 = open), so the mesh can be recoloured live.
-// No other light is baked.
+// 2 ceiling, 255 additive), so the mesh can be recoloured live. The only shading is the ambient occlusion lightmap
+// (see mapBuildMesh); no light is baked.
 static std::vector<uint8_t> gMapVClass;
-static std::vector<float> gMapVAO;
-// flat on: mode 5 (no texture, the colour in the vertex); off: the plain concrete texture. ao 0..1 = how much of
-// the occlusion darkens it
+// flat on: mode 6 (flat colour in vN x AO); off: mode 7 (concrete x AO). ao 0..1 = how strongly the occlusion
+// darkens (rides in vC.z)
 static void mapRecolour(bool flat, const float cols[3][3], float ao) {
   Vtx* v = rendererMapVerts();
   if (!v || gMapVClass.empty()) return;
   rendererWaitIdle();
   for (size_t i = 0; i < gMapVClass.size(); i++) {
     if (gMapVClass[i] == 255) continue;
-    float k = 1 - ao * (1 - gMapVAO[i]);
+    float layer = v[i].c[3] - floorf(v[i].c[3] / 256 + 0.001f) * 256;
+    v[i].c[2] = ao;
     if (flat) {
       const float* c = cols[gMapVClass[i]];
-      v[i].n[0] = c[0] * k; v[i].n[1] = c[1] * k; v[i].n[2] = c[2] * k;
-      v[i].c[3] = 5 * 256;
+      v[i].n[0] = c[0]; v[i].n[1] = c[1]; v[i].n[2] = c[2];
+      v[i].c[3] = 6 * 256 + layer;
     } else {
-      v[i].n[0] = v[i].n[1] = v[i].n[2] = k;
-      v[i].c[3] = 1 * 256;
+      v[i].n[0] = v[i].n[1] = v[i].n[2] = 1;
+      v[i].c[3] = 7 * 256 + layer;
     }
   }
 }
@@ -151,6 +151,261 @@ static std::vector<V3> brushFacePoly(const MapBrush& b, size_t i) {
     clipPoly(poly, b.f[j].n, b.f[j].d + 0.01f);
   }
   return poly;
+}
+// ---- the drawn mesh and its ambient occlusion lightmap --------------------------------------------------------------
+// No light is baked, only soft ambient occlusion, per texel in a lightmap (not per vertex): every face is cut into
+// charts of up to AO_CELL units, each gets a block of lightmap texels on a world-aligned grid (AO_LUX units per
+// texel, projected along the face's main axis), and every texel shoots AO_RAYS stratified cosine-weighted rays out
+// to AO_RANGE. A hit darkens by (1 - distance / range), so occlusion fades in smoothly with distance. Texels that
+// fall outside the face or inside another brush are filled from their neighbours, then the map is blurred twice
+// (3x3 binomial) and sampled bilinearly: soft, smooth gradients into every corner and under every ledge.
+// Neighbouring charts share the world grid and the per-texel ray jitter, so they agree along their seams.
+struct MapFaceG { std::vector<V3> p; V3 n; bool add; };
+static std::vector<MapFaceG> gMapFaces;
+static float gAOLux = 4;                    // world units per lightmap texel (raised if the map needs too many)
+static const float AO_RANGE = 96, AO_CELL = 256;
+static const int AO_RAYS = 64, AO_PAD = 3, AO_LMW = 512;
+static int gAOTexels = 0, gAOLayers = 0; static unsigned long gAOms = 0;static float vcomp(V3 v, int a) { return a == 0 ? v.x : a == 1 ? v.y : v.z; }
+// a point ray against the visible brushes, safe to run from several threads at once (no shared scratch)
+static float aoRay(V3 s, V3 e) {
+  V3 lo = {minf(s.x, e.x) - 1, minf(s.y, e.y) - 1, minf(s.z, e.z) - 1}, hi = {maxf(s.x, e.x) + 1, maxf(s.y, e.y) + 1, maxf(s.z, e.z) + 1};
+  int x0 = (int)floorf((lo.x - gMapMn.x) / GCELL), x1 = (int)floorf((hi.x - gMapMn.x) / GCELL);
+  int y0 = (int)floorf((lo.y - gMapMn.y) / GCELL), y1 = (int)floorf((hi.y - gMapMn.y) / GCELL);
+  x0 = x0 < 0 ? 0 : x0; y0 = y0 < 0 ? 0 : y0; x1 = x1 >= gGW ? gGW - 1 : x1; y1 = y1 >= gGH ? gGH - 1 : y1;
+  float frac = 1; V3 nrm; bool as = false;
+  const V3 z = {0, 0, 0};
+  for (int y = y0; y <= y1; y++)
+    for (int x = x0; x <= x1; x++)
+      for (uint32_t bi : gGrid[(size_t)y * gGW + x]) {
+        const Brush& b = gBrushes[bi];
+        if (!(b.mask & 2)) continue;
+        if (b.mn.x > hi.x || b.mx.x < lo.x || b.mn.y > hi.y || b.mx.y < lo.y || b.mn.z > hi.z || b.mx.z < lo.z) continue;
+        traceBrush(b, s, e, z, z, frac, nrm, as);
+        if (as) return 0;
+      }
+  return frac;
+}
+static bool aoInSolid(V3 p) {
+  for (auto& b : gBrushes) {
+    if (!(b.mask & 2) || p.x < b.mn.x || p.x > b.mx.x || p.y < b.mn.y || p.y > b.mx.y || p.z < b.mn.z || p.z > b.mx.z) continue;
+    bool in = true;
+    for (uint32_t k = 0; k < b.nOrig && in; k++) if (dot(gPlanes[b.p0 + k].n, p) - gPlanes[b.p0 + k].d > -0.05f) in = false;
+    if (in) return true;
+  }
+  return false;
+}
+struct AOChart { int face, ax, a0, a1; float U0, W0, d; int w, h, lx, ly, layer; size_t off; std::vector<V3> poly; };
+struct AOJob { std::vector<AOChart>* charts; std::vector<float>* ao; std::vector<uint8_t>* ok; volatile LONG next; };
+static uint32_t aoHash(uint32_t h) { h ^= h >> 16; h *= 0x7feb352du; h ^= h >> 15; h *= 0x846ca68bu; h ^= h >> 16; return h; }
+static DWORD WINAPI aoWorker(LPVOID arg) {
+  AOJob& J = *(AOJob*)arg;
+  for (;;) {
+    LONG ci = InterlockedIncrement(&J.next) - 1;
+    if (ci >= (LONG)J.charts->size()) return 0;
+    AOChart& c = (*J.charts)[ci];
+    const MapFaceG& f = gMapFaces[c.face];
+    V3 n = f.n;
+    V3 t1 = norm(cross(fabsf(n.z) < 0.9f ? V3{0, 0, 1} : V3{1, 0, 0}, n)), t2 = cross(n, t1);
+    for (int j = 0; j < c.h; j++)
+      for (int i = 0; i < c.w; i++) {
+        float u = c.U0 + (i + 0.5f) * gAOLux, w = c.W0 + (j + 0.5f) * gAOLux;
+        V3 p = {0, 0, 0};
+        if (c.a0 == 0) p.x = u; else if (c.a0 == 1) p.y = u; else p.z = u;
+        if (c.a1 == 0) p.x = w; else if (c.a1 == 1) p.y = w; else p.z = w;
+        float third = (c.d - vcomp(n, c.a0) * u - vcomp(n, c.a1) * w) / vcomp(n, c.ax);
+        if (c.ax == 0) p.x = third; else if (c.ax == 1) p.y = third; else p.z = third;
+        size_t o = c.off + (size_t)j * c.w + i;
+        // inside the whole face (not just this chart) and not buried in another brush?
+        bool pos = false, neg = false;
+        for (size_t k = 0, m = f.p.size(); k < m; k++) {
+          float s = dot(cross(f.p[(k + 1) % m] - f.p[k], p - f.p[k]), n);
+          if (s > 0.01f) pos = true; else if (s < -0.01f) neg = true;
+        }
+        bool inside = !(pos && neg);
+        if (!inside || aoInSolid(p + n * 0.5f)) { (*J.ok)[o] = 0; continue; }
+        (*J.ok)[o] = 1;
+        V3 s = p + n * 0.75f;
+        uint32_t seed = aoHash((uint32_t)lroundf(p.x * 4) * 73856093u ^ (uint32_t)lroundf(p.y * 4) * 19349663u ^ (uint32_t)lroundf(p.z * 4) * 83492791u);
+        float occ = 0;
+        for (int k = 0; k < AO_RAYS; k++) {
+          uint32_t h1 = aoHash(seed + k * 2u + 1), h2 = aoHash(seed ^ (k * 2654435761u));
+          float r1 = ((k & 7) + (h1 & 0xffff) / 65536.0f) / 8, r2 = ((k >> 3) + (h2 & 0xffff) / 65536.0f) / 8;
+          float r = sqrtf(r1), ph = r2 * 6.2831853f;
+          V3 dir = t1 * (r * cosf(ph)) + t2 * (r * sinf(ph)) + n * sqrtf(1 - r1);
+          float fr = aoRay(s, s + dir * AO_RANGE);
+          if (fr < 1) occ += 1 - fr;
+        }
+        float a = 1 - occ / AO_RAYS;
+        (*J.ao)[o] = a * a;  // squared: open surfaces stay near white, corners and contact go properly dark
+      }
+  }
+}
+static void mapBuildMesh(bool upload) {
+  DWORD tStart = GetTickCount();
+  const float TEX = 1.0f / 256;  // one concrete tile per 256 units
+  auto axisV = [](int a) { return a == 0 ? V3{1, 0, 0} : a == 1 ? V3{0, 1, 0} : V3{0, 0, 1}; };
+  // charts: every face cut on a world grid of AO_CELL units, each piece with its own block of texels
+  std::vector<AOChart> charts;
+  for (gAOLux = 4;; gAOLux *= 1.25f) {
+    charts.clear();
+    size_t texels = 0;
+    for (size_t fi = 0; fi < gMapFaces.size(); fi++) {
+      const MapFaceG& f = gMapFaces[fi];
+      if (f.add) continue;
+      V3 n = f.n;
+      int ax = fabsf(n.x) > fabsf(n.y) ? (fabsf(n.x) > fabsf(n.z) ? 0 : 2) : (fabsf(n.y) > fabsf(n.z) ? 1 : 2);
+      int a0 = ax == 0 ? 1 : 0, a1 = ax == 2 ? 1 : 2;
+      float u0 = 1e9f, u1 = -1e9f, w0 = 1e9f, w1 = -1e9f;
+      for (auto& p : f.p) { u0 = minf(u0, vcomp(p, a0)); u1 = maxf(u1, vcomp(p, a0)); w0 = minf(w0, vcomp(p, a1)); w1 = maxf(w1, vcomp(p, a1)); }
+      int cu0 = (int)floorf(u0 / AO_CELL), cu1 = (int)ceilf(u1 / AO_CELL), cw0 = (int)floorf(w0 / AO_CELL), cw1 = (int)ceilf(w1 / AO_CELL);
+      for (int i = cu0; i < cu1; i++) {
+        std::vector<V3> strip = f.p;
+        clipPoly(strip, axisV(a0), (i + 1) * AO_CELL);
+        clipPoly(strip, axisV(a0) * -1, -i * AO_CELL);
+        if (strip.size() < 3) continue;
+        for (int j = cw0; j < cw1; j++) {
+          std::vector<V3> cell = strip;
+          clipPoly(cell, axisV(a1), (j + 1) * AO_CELL);
+          clipPoly(cell, axisV(a1) * -1, -j * AO_CELL);
+          if (cell.size() < 3) continue;
+          AOChart c = {};
+          c.face = (int)fi; c.ax = ax; c.a0 = a0; c.a1 = a1; c.d = dot(n, f.p[0]); c.poly = cell;
+          float cu_0 = 1e9f, cu_1 = -1e9f, cw_0 = 1e9f, cw_1 = -1e9f;
+          for (auto& p : cell) { cu_0 = minf(cu_0, vcomp(p, a0)); cu_1 = maxf(cu_1, vcomp(p, a0)); cw_0 = minf(cw_0, vcomp(p, a1)); cw_1 = maxf(cw_1, vcomp(p, a1)); }
+          float L = gAOLux;
+          c.U0 = (floorf(cu_0 / L) - AO_PAD) * L; c.W0 = (floorf(cw_0 / L) - AO_PAD) * L;
+          c.w = (int)(ceilf(cu_1 / L) + AO_PAD - floorf(cu_0 / L) + AO_PAD);
+          c.h = (int)(ceilf(cw_1 / L) + AO_PAD - floorf(cw_0 / L) + AO_PAD);
+          texels += (size_t)c.w * c.h;
+          charts.push_back(std::move(c));
+        }
+      }
+    }
+    if (texels <= 4000000 || gAOLux > 32) { gAOTexels = (int)texels; break; }
+  }
+  // shelf-pack the charts into 512 x 512 layers, tallest first
+  std::vector<int> order(charts.size());
+  for (size_t i = 0; i < order.size(); i++) order[i] = (int)i;
+  std::sort(order.begin(), order.end(), [&](int a, int b) { return charts[a].h > charts[b].h; });
+  int layer = 0, x = 0, y = 0, shelf = 0;
+  for (int ci : order) {
+    AOChart& c = charts[ci];
+    if (x + c.w > AO_LMW) { x = 0; y += shelf; shelf = 0; }
+    if (y + c.h > AO_LMW) { layer++; x = 0; y = 0; shelf = 0; }
+    c.lx = x; c.ly = y; c.layer = layer;
+    x += c.w; shelf = std::max(shelf, c.h);
+  }
+  gAOLayers = layer + 1;
+  size_t total = 0;
+  for (auto& c : charts) { c.off = total; total += (size_t)c.w * c.h; }
+  // bake on every core
+  std::vector<float> ao(total, 1.0f);
+  std::vector<uint8_t> ok(total, 0);
+  AOJob job = {&charts, &ao, &ok, 0};
+  SYSTEM_INFO si; GetSystemInfo(&si);
+  int nt = (int)si.dwNumberOfProcessors;
+  nt = nt < 1 ? 1 : nt > 64 ? 64 : nt;
+  std::vector<HANDLE> th;
+  for (int i = 0; i < nt; i++) { HANDLE h = CreateThread(nullptr, 0, aoWorker, &job, 0, nullptr); if (h) th.push_back(h); }
+  if (th.empty()) aoWorker(&job);
+  for (HANDLE h : th) { WaitForSingleObject(h, INFINITE); CloseHandle(h); }
+  // fill the unusable texels from their neighbours, then blur twice (within each chart)
+  for (auto& c : charts) {
+    float* a = &ao[c.off]; uint8_t* k = &ok[c.off];
+    for (int pass = 0; pass < AO_PAD + 2; pass++) {
+      std::vector<uint8_t> nk(k, k + (size_t)c.w * c.h);
+      for (int j = 0; j < c.h; j++)
+        for (int i = 0; i < c.w; i++) {
+          if (k[j * c.w + i]) continue;
+          float s = 0; int m = 0;
+          for (int dj = -1; dj <= 1; dj++)
+            for (int di = -1; di <= 1; di++) {
+              int ii = i + di, jj = j + dj;
+              if (ii < 0 || jj < 0 || ii >= c.w || jj >= c.h || !k[jj * c.w + ii]) continue;
+              s += a[jj * c.w + ii]; m++;
+            }
+          if (m) { a[j * c.w + i] = s / m; nk[j * c.w + i] = 2; }
+        }
+      memcpy(k, nk.data(), nk.size());
+    }
+    std::vector<float> tmp((size_t)c.w * c.h);
+    for (int pass = 0; pass < 2; pass++) {
+      for (int j = 0; j < c.h; j++)
+        for (int i = 0; i < c.w; i++) {
+          float s = 0, wsum = 0;
+          for (int dj = -1; dj <= 1; dj++)
+            for (int di = -1; di <= 1; di++) {
+              int ii = std::min(std::max(i + di, 0), c.w - 1), jj = std::min(std::max(j + dj, 0), c.h - 1);
+              float wt = (float)((di ? 1 : 2) * (dj ? 1 : 2));
+              s += a[jj * c.w + ii] * wt; wsum += wt;
+            }
+          tmp[(size_t)j * c.w + i] = s / wsum;
+        }
+      memcpy(a, tmp.data(), tmp.size() * sizeof(float));
+    }
+  }
+  gAOms = GetTickCount() - tStart;
+  if (!upload) return;
+  // the texture array: concrete, teleporter shimmer, then the AO layers
+  const int BASE = 2;
+  std::vector<uint8_t> px = concreteLayers(AO_LMW);
+  px.resize((size_t)AO_LMW * AO_LMW * 4 * (BASE + gAOLayers), 255);
+  for (auto& c : charts) {
+    uint8_t* L = &px[(size_t)AO_LMW * AO_LMW * 4 * (BASE + c.layer)];
+    for (int j = 0; j < c.h; j++)
+      for (int i = 0; i < c.w; i++) {
+        uint8_t v = (uint8_t)lroundf(clampf(ao[c.off + (size_t)j * c.w + i], 0, 1) * 255);
+        uint8_t* q = &L[((size_t)(c.ly + j) * AO_LMW + c.lx + i) * 4];
+        q[0] = q[1] = q[2] = v; q[3] = 255;
+      }
+  }
+  // the mesh: one polygon per chart (lightmap coords from the chart) and each additive face whole
+  std::vector<Vtx> verts; std::vector<uint32_t> idx, add;
+  gMapVClass.clear();
+  auto uvOf = [&](V3 p, int ax) -> std::pair<float, float> {
+    if (ax == 0) return {p.y * TEX, -p.z * TEX};
+    if (ax == 1) return {p.x * TEX, -p.z * TEX};
+    return {p.x * TEX, p.y * TEX};
+  };
+  for (auto& c : charts) {
+    V3 n = gMapFaces[c.face].n;
+    uint32_t base = (uint32_t)verts.size();
+    for (auto& p : c.poly) {
+      Vtx v = {};
+      v.p[0] = p.x; v.p[1] = p.y; v.p[2] = p.z;
+      auto uv = uvOf(p, c.ax);
+      v.uv[0] = uv.first; v.uv[1] = uv.second;
+      v.c[0] = (c.lx + (vcomp(p, c.a0) - c.U0) / gAOLux) / AO_LMW;
+      v.c[1] = (c.ly + (vcomp(p, c.a1) - c.W0) / gAOLux) / AO_LMW;
+      v.c[2] = 1;  // AO strength (mapRecolour sets it)
+      v.c[3] = 7 * 256 + (float)(BASE + c.layer);
+      v.n[0] = v.n[1] = v.n[2] = 1;
+      gMapVClass.push_back(n.z > 0.7f ? 0 : n.z < -0.7f ? 2 : 1);
+      verts.push_back(v);
+    }
+    for (uint32_t i = 2; i < c.poly.size(); i++) { idx.push_back(base); idx.push_back(base + i - 1); idx.push_back(base + i); }
+  }
+  for (auto& f : gMapFaces) {
+    if (!f.add) continue;
+    V3 n = f.n;
+    int ax = fabsf(n.x) > fabsf(n.y) ? (fabsf(n.x) > fabsf(n.z) ? 0 : 2) : (fabsf(n.y) > fabsf(n.z) ? 1 : 2);
+    uint32_t base = (uint32_t)verts.size();
+    for (auto& p : f.p) {
+      Vtx v = {};
+      v.p[0] = p.x; v.p[1] = p.y; v.p[2] = p.z;
+      auto uv = uvOf(p, ax);
+      v.uv[0] = uv.first * 2; v.uv[1] = uv.second * 2;
+      v.n[0] = v.n[1] = v.n[2] = 1;
+      v.c[2] = 1; v.c[3] = 2 * 256;
+      gMapVClass.push_back(255);
+      verts.push_back(v);
+    }
+    for (uint32_t i = 2; i < f.p.size(); i++) { add.push_back(base); add.push_back(base + i - 1); add.push_back(base + i); }
+  }
+  uint32_t nOpaque = (uint32_t)idx.size();
+  idx.insert(idx.end(), add.begin(), add.end());
+  mapUploadLayers(AO_LMW, BASE + gAOLayers, std::move(px));
+  rendererMapMesh(verts.data(), (uint32_t)verts.size(), idx.data(), nOpaque, (uint32_t)add.size());
 }
 static bool parseMapText(const char* src, size_t srcLen, std::vector<MapEnt>& ents) {
   std::string all(src, srcLen);
@@ -303,98 +558,10 @@ static bool mapLoadText(const uint8_t* d, size_t n, bool gpu) {
       }
   }
   if (gSpawns.empty()) return false;
-  if (gpu) {
-    // mesh: faces cut into cells of up to CELL units so the soft ambient occlusion has points to live on. No
-    // light, only AO: 24 cosine-weighted rays per corner, each darkening by (1 - hit distance / range)^2, so
-    // corners fade in gently instead of in hard patches
-    const float CELL = 32, TEX = 1.0f / 256;  // one concrete tile per 256 units
-    std::vector<Vtx> verts; std::vector<uint32_t> idx, add;
-    gMapVClass.clear(); gMapVAO.clear();
-    static V3 AO_DIR[24];
-    for (int k = 0; k < 24; k++) {
-      float u = (k + 0.5f) / 24, r = sqrtf(u), ph = k * 2.3999632f;
-      AO_DIR[k] = {r * cosf(ph), r * sinf(ph), sqrtf(1 - u)};
-    }
-    const float AO_RANGE = 128;
-    std::unordered_map<uint64_t, float> aocache;
-    auto aoAt = [&](V3 p, V3 n) -> float {
-      uint64_t key = ((uint64_t)(uint16_t)(int)lroundf(p.x * 2) << 48) ^ ((uint64_t)(uint16_t)(int)lroundf(p.y * 2) << 32) ^
-                     ((uint64_t)(uint16_t)(int)lroundf(p.z * 2) << 16) ^ (uint64_t)(((int)lroundf(n.x * 15 + 15) * 31 + (int)lroundf(n.y * 15 + 15)) * 31 + (int)lroundf(n.z * 15 + 15));
-      auto hit = aocache.find(key);
-      if (hit != aocache.end()) return hit->second;
-      V3 t1 = norm(cross(fabsf(n.z) < 0.9f ? V3{0, 0, 1} : V3{1, 0, 0}, n)), t2 = cross(n, t1);
-      V3 s = p + n * 1.5f;
-      float occ = 0;
-      for (auto& d : AO_DIR) {
-        V3 w = t1 * d.x + t2 * d.y + n * d.z;
-        Tr t = traceLine(s, s + w * AO_RANGE, -1, false);
-        float c = 1 - t.frac;
-        occ += c * c;
-      }
-      float a = clampf(1 - occ / 24 * 1.8f, 0, 1);
-      a = a * a * (3 - 2 * a);  // smoothstep: soft toe and shoulder
-      aocache[key] = a;
-      return a;
-    };
-    for (auto& f : faces) {
-      V3 n = f.n;
-      int ax = fabsf(n.x) > fabsf(n.y) ? (fabsf(n.x) > fabsf(n.z) ? 0 : 2) : (fabsf(n.y) > fabsf(n.z) ? 1 : 2);
-      auto uvOf = [&](V3 p) -> std::pair<float, float> {
-        if (ax == 0) return {p.y * TEX, -p.z * TEX};
-        if (ax == 1) return {p.x * TEX, -p.z * TEX};
-        return {p.x * TEX, p.y * TEX};
-      };
-      auto emit = [&](const std::vector<V3>& poly) {
-        uint32_t base = (uint32_t)verts.size();
-        for (auto& p : poly) {
-          Vtx v = {};
-          v.p[0] = p.x; v.p[1] = p.y; v.p[2] = p.z;
-          auto uv = uvOf(p);
-          v.uv[0] = uv.first; v.uv[1] = uv.second;
-          if (f.add) {
-            v.n[0] = v.n[1] = v.n[2] = 1;
-            v.c[2] = 1; v.c[3] = 2 * 256;
-            v.uv[0] *= 2; v.uv[1] *= 2;
-          } else {
-            v.n[0] = v.n[1] = v.n[2] = 1;
-            v.c[2] = 0; v.c[3] = 1 * 256;
-          }
-          gMapVAO.push_back(f.add ? 1.0f : aoAt(p, n));
-          gMapVClass.push_back(f.add ? 255 : n.z > 0.7f ? 0 : n.z < -0.7f ? 2 : 1);
-          verts.push_back(v);
-        }
-        for (uint32_t i = 2; i < poly.size(); i++) {
-          auto& L = f.add ? add : idx;
-          L.push_back(base); L.push_back(base + i - 1); L.push_back(base + i);
-        }
-      };
-      if (f.add) { emit(f.p); continue; }
-      // cell grid on the face's two in-plane world axes
-      int a0 = ax == 0 ? 1 : 0, a1 = ax == 2 ? 1 : 2;
-      auto comp = [](V3 v, int a) { return a == 0 ? v.x : a == 1 ? v.y : v.z; };
-      auto axis = [](int a) { return a == 0 ? V3{1, 0, 0} : a == 1 ? V3{0, 1, 0} : V3{0, 0, 1}; };
-      float u0 = 1e9f, u1 = -1e9f, w0 = 1e9f, w1 = -1e9f;
-      for (auto& p : f.p) { u0 = minf(u0, comp(p, a0)); u1 = maxf(u1, comp(p, a0)); w0 = minf(w0, comp(p, a1)); w1 = maxf(w1, comp(p, a1)); }
-      int cu0 = (int)floorf(u0 / CELL), cu1 = (int)ceilf(u1 / CELL), cw0 = (int)floorf(w0 / CELL), cw1 = (int)ceilf(w1 / CELL);
-      for (int i = cu0; i < cu1; i++) {
-        std::vector<V3> strip = f.p;
-        clipPoly(strip, axis(a0), (i + 1) * CELL);
-        clipPoly(strip, axis(a0) * -1, -i * CELL);
-        if (strip.size() < 3) continue;
-        for (int j = cw0; j < cw1; j++) {
-          std::vector<V3> cell = strip;
-          clipPoly(cell, axis(a1), (j + 1) * CELL);
-          clipPoly(cell, axis(a1) * -1, -j * CELL);
-          if (cell.size() >= 3) emit(cell);
-        }
-      }
-    }
-    uint32_t nOpaque = (uint32_t)idx.size();
-    idx.insert(idx.end(), add.begin(), add.end());
-    mapUploadLayers(512, 2, concreteLayers(512));
-    rendererMapMesh(verts.data(), (uint32_t)verts.size(), idx.data(), nOpaque, (uint32_t)add.size());
-  }
-  gSolids.clear(); gDeco.clear(); gNav.clear();
+  gMapFaces.clear();
+  for (auto& f : faces) gMapFaces.push_back({f.p, f.n, f.add});
+  gSolids.clear();
+  if (gpu) mapBuildMesh(true); gDeco.clear(); gNav.clear();
   gHaveMap = true;
   for (auto& it : gMapItems) {
     Tr t = traceLine(it.p, it.p - V3{0, 0, 256}, -1, false);
@@ -486,7 +653,7 @@ static bool mapLoad(bool gpu = true) {
   rendererMapMesh(verts.data(), nv, idx.data(), nOpaque, nAdd);
   }
   gridBuild();
-  gSolids.clear(); gDeco.clear(); gNav.clear();
+  gDeco.clear(); gNav.clear();
   gHaveMap = true;
   // items sit on the floor below where the mapper put them (Quake 3 drops them too)
   for (auto& it : gMapItems) {

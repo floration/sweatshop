@@ -12,7 +12,9 @@ static int selfTest(const char* path) {
   check(loaded, "map loads");
   if (!loaded) { fclose(f); return 1; }
   fprintf(f, "      %zu brushes, %zu spawns, %zu items, %zu pads, %zu teleporters\n", gBrushes.size(), gSpawns.size(), gMapItems.size(), gPads.size(), gTeles.size());
-  DWORD t0 = GetTickCount();
+  mapBuildMesh(false);
+  fprintf(f, "      ambient occlusion lightmap: %d texels at %.1f units each, %d layers of 512, %d rays each, baked in %lu ms\n",
+          gAOTexels, gAOLux, gAOLayers, AO_RAYS, gAOms);  DWORD t0 = GetTickCount();
   navBuild();
   DWORD t1 = GetTickCount();
   navLinkMoves();

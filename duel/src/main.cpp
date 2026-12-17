@@ -50,7 +50,7 @@ static GradeKnob gGrade[] = {
   {"g_osens", "OUTLINE DETAIL", 0, 100, 5, 50, 50},     // higher catches shallower creases and smaller steps
   {"g_odist", "OUTLINE DISTANCE", 5, 80, 5, 40, 40},    // fades out by this many hundred units
   {"w_flat", "FLAT COLOURS", 0, 1, 1, 1, 1},             // map drawn in the flat FLOOR / WALLS / CEILING colours
-  {"w_ao", "AMBIENT OCCLUSION", 0, 100, 5, 70, 70},     // how much the baked soft AO darkens corners
+  {"w_ao2", "AMBIENT OCCLUSION", 0, 100, 5, 100, 100},  // how much the baked soft AO lightmap darkens corners
 };
 static const char* DITHER_NAMES[] = {"BAYER 8X8", "BAYER 4X4", "BAYER 2X2", "CLUSTER DOT", "LINES", "DIAGONAL",
                                      "CROSSHATCH", "IGN NOISE", "R2 BLUE NOISE", "WHITE NOISE", "ANIMATED NOISE"};

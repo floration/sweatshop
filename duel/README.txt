@@ -61,9 +61,11 @@ THE MAP: "UNBALANCED BY ACID" (goochie's uploads\acidwdm2_converted.map)
   clip faces aren't drawn), its spawns, items and two teleporters (the trigger boxes shimmer faintly).
   Everything is one seamless concrete texture, generated in code (tiling noise, stains, grit and small air
   pits; one tile per 256 units, projected on the world axes so it runs on across neighbouring brushes). The only
-  thing baked in is soft ambient occlusion, no light: faces are cut into 32-unit cells and each corner shoots
-  24 cosine-weighted rays (128 units); a ray darkens by (1 - hit distance / 128)^2 and the sum is
-  smoothstepped, so corners, creases and undersides fade in gently. Rocket / rail flashes light it for a moment. By default the texture is swapped for flat floor / wall / ceiling colours you pick in the
+  thing baked in is soft ambient occlusion, no light, in a per-texel lightmap (not per vertex): every face
+  gets lightmap texels on a world-aligned 4-unit grid, each texel shoots 64 stratified cosine-weighted rays out to
+  96 units, a hit darkens by (1 - distance / 96), and the result is squared, gap-filled, blurred twice and
+  sampled bilinearly, so corners, creases and undersides fade in as smooth gradients. It's baked at startup on
+  every CPU core (~3 million texels, about a second). Rocket / rail flashes light it for a moment. By default the texture is swapped for flat floor / wall / ceiling colours you pick in the
   F1 menu (FLAT WORLD).
   Warsow items map onto this game's: electrobolt/rail -> slot 1, rocket/grenade -> 2, riotgun/plasma -> 3,
   plus mega, red/yellow/green armour, shards, +25 and +5 health. The func_plat lift rests lowered under the floor,
@@ -122,7 +124,7 @@ CONTROLS
                     WORLD: FLAT COLOURS (on by default) draws the map untextured in three flat colours,
                       FLOOR / WALLS / CEILING (set in the COLOURS panel; slopes count as walls). Off brings
                       the concrete texture back. AMBIENT OCCLUSION - how strongly the baked soft AO darkens
-                      corners (default 70, 0 = completely flat).
+                      corners (default 100, 0 = completely flat).
                       RESET GRADING puts all of these back to defaults. Everything is saved in duel.cfg.
                     COLOURS (second panel, right edge; hue / saturation / brightness each, with a swatch):
                       DISTANCE FOG (also the background), VOLUME FOG, DEPTH NEAR / DEPTH FAR (the
