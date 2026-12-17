@@ -6,7 +6,10 @@ An isometric real-time strategy on a 128x128 grid, 640x360 base resolution
 (Comanche / Delta Force style): rolling hills, river banks cut down to flat
 water, rocky crags where the boulder fields are, and terraced mountains
 up to ~10 levels high: flat shelves stepped by sheer cliffs, with the odd
-walkable ramp up. Bases, river banks and a valley pass cut along the
+walkable ramp up. Canyon country (Grand Canyon style): six winding
+canyons cut down through raised red-rock mesas, with banded sandstone
+walls that step down in ledges to a flat canyon floor, and here and
+there a long gentle trail up to the mesa top. Bases, river banks and a valley pass cut along the
 lowest route from base to fortress stay flat. 4 terrain vertices per
 tile with slope lighting and colour grit. Everything stands on the ground
 height. The camera keeps a top-down iso pitch but turns freely: right drag
@@ -31,12 +34,15 @@ YOUR SOLDIER
   Skills sit on hotkeys. Q: grenade, thrown at the cursor (up to 7 cells),
   arcs over and blows up for 75 damage around it (less towards the edge,
   half to buildings, breaks walls). 6 s cooldown.
-  CLIFFS: he goes exactly where you send him, straight over a mountain if
-  that's the way you clicked. Ground steeper than about 56 degrees (F1
-  shows cliff cells in orange) takes his feet out: you lose control and he
-  tumbles down as a ragdoll, bouncing and spinning off the rocks, and dies
-  where he stops (or in the water at the bottom). Find the ramps. Enemy
-  soldiers route round cliffs and keep their feet.
+  CLIFFS: ground steeper than about 56 degrees (F1 shows cliff cells in
+  orange) can't be climbed: click the top of a cliff and he runs to the
+  nearest foot of it (or round by a ramp or trail if there is one) and
+  stops ("Too steep to climb"). Going DOWN is another matter: send him
+  over the edge and it takes his feet out: you lose control and he tumbles
+  down as a ragdoll, bouncing and spinning off the rocks, and dies where he
+  stops (or in the water at the bottom). His pathing goes round cliffs when
+  that's not a huge detour, so a fall is on you. Enemy soldiers route round
+  cliffs and keep their feet.
 
 Run rts_prebuilt.exe.
 

@@ -400,23 +400,98 @@ static void buildTerrain() {
     auto w = [&](int x, int y) { x = x < 0 ? 0 : x >= MW ? MW - 1 : x; y = y < 0 ? 0 : y >= MH ? MH - 1 : y; return fminf(passD[cidx(x, y)], 20.0f); };
     return (w(x0, y0) * (1 - tx) + w(x0 + 1, y0) * tx) * (1 - ty) + (w(x0, y0 + 1) * (1 - tx) + w(x0 + 1, y0 + 1) * tx) * ty;
   };
+  // Canyon country (Grand Canyon style): winding canyons cut down through a raised mesa. Each canyon is a random
+  // meandering line; the ground around it is lifted into a high flat plateau, and towards the line it steps down
+  // in banded ledges and sheer walls to a flat canyon floor. Past the plateau the mesa ends in its own stepped cliffs.
+  static float canD[MN], canW[MN];
+  {
+    for (int i = 0; i < MN; i++) { canD[i] = 1e9f; canW[i] = 3; }
+    uint32_t rs = M.seed * 7919u + 13u;
+    auto rnd = [&rs]() { rs ^= rs << 13; rs ^= rs >> 17; rs ^= rs << 5; return (rs & 0xffffff) / (float)0xffffff; };
+    struct HN { float d; int i; bool operator<(const HN& o) const { return d > o.d; } };
+    std::priority_queue<HN> pq;
+    int K = 6;
+    for (int k = 0; k < K; k++) {
+      float x = 12 + rnd() * (MW - 24), y = 12 + rnd() * (MH - 24), a = rnd() * 6.2832f;
+      float w = 2.2f + rnd() * 2.6f;
+      for (int dir = 0; dir < 2; dir++) {  // grow both ways from the seed point
+        float px = x, py = y, pa = a + dir * 3.14159f;
+        for (int s = 0; s < 120; s++) {
+          pa += (fbm(px / 9.0f, py / 9.0f, M.seed + 300 + k) - 0.5f) * 0.9f;
+          px += cosf(pa) * 0.7f; py += sinf(pa) * 0.7f;
+          int cx = (int)floorf(px), cy = (int)floorf(py);
+          if (!inMap(cx, cy)) break;
+          int c = cidx(cx, cy);
+          if (canD[c] > 0) { canD[c] = 0; canW[c] = w; pq.push({0, c}); }
+        }
+      }
+    }
+    while (!pq.empty()) {
+      HN n = pq.top(); pq.pop();
+      if (n.d > canD[n.i]) continue;
+      int x = n.i % MW, y = n.i / MW;
+      for (int d = 0; d < 8; d++) {
+        static const int DX[8] = {1, -1, 0, 0, 1, 1, -1, -1}, DY[8] = {0, 0, 1, -1, 1, -1, 1, -1};
+        int nx = x + DX[d], ny = y + DY[d];
+        if (!inMap(nx, ny)) continue;
+        int j = cidx(nx, ny);
+        float nd = n.d + (d < 4 ? 1.0f : 1.414f);
+        if (nd < canD[j]) { canD[j] = nd; canW[j] = canW[n.i]; pq.push({nd, j}); }
+      }
+    }
+  }
+  auto canAt = [&](float wx, float wy, float& w) {
+    float fx = wx - 0.5f, fy = wy - 0.5f; int x0 = (int)floorf(fx), y0 = (int)floorf(fy); float tx = fx - x0, ty = fy - y0;
+    auto at = [&](int x, int y) { x = x < 0 ? 0 : x >= MW ? MW - 1 : x; y = y < 0 ? 0 : y >= MH ? MH - 1 : y; return cidx(x, y); };
+    int a = at(x0, y0), b = at(x0 + 1, y0), c = at(x0, y0 + 1), d = at(x0 + 1, y0 + 1);
+    w = canW[a];
+    return (fminf(canD[a], 60.0f) * (1 - tx) + fminf(canD[b], 60.0f) * tx) * (1 - ty) + (fminf(canD[c], 60.0f) * (1 - tx) + fminf(canD[d], 60.0f) * tx) * ty;
+  };
+  static float vcan[TVW * TVH];  // how much canyon-country colouring a vertex gets
   g_maxH = 0;
   for (int j = 0; j < TVH; j++)
     for (int i = 0; i < TVW; i++) {
       float h = raw[j * TVW + i];
       float v = fmaxf(h, 0.0f);  // water surfaces are flat at 0
+      vcan[j * TVW + i] = 0;
       if (h >= 0) {
         float wx = i / (float)TG, wy = j / (float)TG;
-        float mask = mtnMask(wx, wy) * sstep(1.5f, 7.0f, passAt(wx, wy));
+        float keep = sstep(1.5f, 7.0f, passAt(wx, wy));
+        float db = fminf(hypotf(wx - M.px - 1, wy - M.py - 1), hypotf(wx - M.ex - 1, wy - M.ey - 1));
+        float edge = fminf(fminf(wx, wy), fminf(MW - wx, MH - wy));
+        float area = sstep(13.0f, 22.0f, db) * sstep(2.0f, 6.0f, wetAt(wx, wy)) * sstep(1.0f, 5.0f, edge);
+        // canyon + mesa profile by distance from the canyon line
+        float cw, cd = canAt(wx, wy, cw);
+        float floorR = cw * 0.45f, wallR = cw * 1.9f, rimR = wallR + 7.0f + cw, outR = rimR + 4.0f;
+        float rn = fbm(wx / 9.0f, wy / 9.0f, M.seed + 91);
+        float ramp = 0.12f + 0.6f * sstep(0.6f, 0.72f, rn);  // mostly sheer, here and there a way up
+        float prof = 0;
+        // here and there a long gentle trail up (walkable): a straight slope instead of the ledges
+        float trail = sstep(0.62f, 0.7f, fbm(wx / 13.0f, wy / 13.0f, M.seed + 555));
+        float lin = fminf(sstep(floorR, floorR + 9.0f, cd), 1 - sstep(rimR, rimR + 9.0f, cd));
+        if (cd < floorR) prof = 0;
+        else if (cd < wallR) {
+          float s = (cd - floorR) / (wallR - floorR) * 3, fl = floorf(s), fr = s - fl;  // three ledges up the wall
+          prof = (fl + sstep(1 - ramp, 1.0f, fr)) / 3;
+        } else if (cd < rimR) prof = 1;
+        else if (cd < outR) {
+          float s = (1 - (cd - rimR) / (outR - rimR)) * 2, fl = floorf(s), fr = s - fl;  // the mesa's outer edge
+          prof = (fl + sstep(1 - ramp, 1.0f, fr)) / 2;
+        }
+        prof += (lin - prof) * trail;
+        float mesa = prof * 7.0f * area * keep;
+        vcan[j * TVW + i] = (1 - sstep(rimR, rimR + 9.0f, cd)) * area * keep;
+        float mask = mtnMask(wx, wy) * keep;
+        float add = 0;
         if (mask > 0) {
           const float L = 2.2f;
           float s = mask * 7.5f / L, fl = floorf(s), fr = s - fl;
           float rn = fbm(wx / 11.0f, wy / 11.0f, M.seed + 77);
           float w = 0.1f + 0.65f * sstep(0.56f, 0.7f, rn);  // narrow: a cliff; wide: a walkable ramp
-          float add = (fl + sstep(1 - w, 1.0f, fr)) * L;
+          add = (fl + sstep(1 - w, 1.0f, fr)) * L;
           add += (fbm(wx * 0.6f, wy * 0.6f, M.seed + 3) - 0.5f) * 0.35f * mask;
-          v += fmaxf(0.0f, add);
         }
+        v += fmaxf(0.0f, fmaxf(add, mesa));
       }
       g_vh[j * TVW + i] = v;
       g_maxH = fmaxf(g_maxH, v);
@@ -475,7 +550,18 @@ static void buildTerrain() {
       float shade = water ? 0.92f : 0.42f + 0.78f * lit;
       // steep ground shows bare earth and rock
       float steep = fminf(1.0f, fmaxf(0.0f, (1 - nz) * 3.0f - 0.25f));
-      if (!water) { r += (0.46f - r) * steep * 0.7f; g += (0.40f - g) * steep * 0.7f; b += (0.33f - b) * steep * 0.7f; }
+      float cv = vcan[k];
+      if (!water && cv > 0) {
+        // canyon country: dusty sandstone on the flats
+        r += (0.70f - r) * cv * 0.8f; g += (0.50f - g) * cv * 0.8f; b += (0.31f - b) * cv * 0.8f;
+      }
+      if (!water) {
+        // rock faces: grey-brown, or in canyon country red sandstone in horizontal bands by height
+        float hv = g_vh[k];
+        float band = 0.8f + 0.2f * sinf(hv * 4.3f + (fbm(wx * 0.2f, wy * 0.2f, M.seed + 17) - 0.5f) * 2) + (sinf(hv * 11.0f) > 0.7f ? 0.12f : 0.0f);
+        float tr = 0.46f + (0.66f * band - 0.46f) * cv, tg = 0.40f + (0.34f * band - 0.40f) * cv, tb = 0.33f + (0.21f * band - 0.33f) * cv;
+        r += (tr - r) * steep * 0.8f; g += (tg - g) * steep * 0.8f; b += (tb - b) * steep * 0.8f;
+      }
       // grit: broad blotches and fine speckle, like a voxel colour map
       float n1 = fbm(wx * 0.35f, wy * 0.35f, M.seed + 911) - 0.5f;
       float n2 = ((hash2(i, j, M.seed + 31) & 255) / 255.0f - 0.5f);

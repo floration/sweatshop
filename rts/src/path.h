@@ -24,6 +24,23 @@ static float g_penalty[MN];  // per-cell extra cost from parked units, rebuilt e
 // A* cost factor for cliff cells: NPC routes go round them unless there's no other way. The player's soldier goes
 // where he's sent (factor 1): it's up to you to find the ramps.
 static float g_steepMul = 400;
+static bool g_noClimb = false;  // the player's man: never up a cliff (down one, deliberately, is a fall)
+// ground height at each nav cell centre (for "no climbing up cliffs")
+static float g_navH[NN];
+static void buildNavH() { for (int i = 0; i < NN; i++) g_navH[i] = groundH((i % NW + 0.5f) * 0.5f, (i / NW + 0.5f) * 0.5f); }
+// a straight run from a to b that never climbs up a cliff (going down one is allowed: that's a fall)
+static bool lineNoClimb(float ax, float ay, float bx, float by) {
+  float dx = bx - ax, dy = by - ay, len = sqrtf(dx * dx + dy * dy);
+  int steps = (int)(len / 0.2f) + 1;
+  steps *= 2;
+  for (int i = 0; i <= steps; i++) {
+    float t = i / (float)steps, x = ax + dx * t, y = ay + dy * t;
+    if (!steepCell((int)floorf(x), (int)floorf(y))) continue;
+    float gx, gy;
+    if (slopeAt(x, y, &gx, &gy) > STEEP && gx * dx + gy * dy > 0) return false;  // heading up a cliff face
+  }
+  return true;
+}
 // a straight run from a to b that never touches a cliff cell
 static bool lineNoSteep(float ax, float ay, float bx, float by) {
   float dx = bx - ax, dy = by - ay, len = sqrtf(dx * dx + dy * dy);
@@ -102,6 +119,7 @@ static int compOfPoint(float x, float y) {
 
 struct AStar {
   float g[NN]; int parent[NN]; uint32_t stamp[NN], closedStamp[NN]; uint32_t cur = 0;
+  bool partial = false;  // last run only got as close as it could
   struct HN { float f; int i; };
   std::vector<HN> heap;
   void push(HN n) { heap.push_back(n); size_t i = heap.size() - 1; while (i > 0) { size_t p = (i - 1) / 2; if (heap[p].f <= heap[i].f) break; std::swap(heap[p], heap[i]); i = p; } }
@@ -120,6 +138,7 @@ struct AStar {
     int s = nidx(sx, sy), t = nidx(tx, ty);
     auto H = [&](int x, int y) { return 0.5f * isoLen((float)(tx - x), (float)(ty - y)); };  // straight on-screen time: never overestimates
     g[s] = 0; parent[s] = -1; stamp[s] = cur;
+    partial = false; int bestI = -1; float bestH = 1e30f;
     push({H(sx, sy), s});
     static const int DX[8] = {1, -1, 0, 0, 1, 1, -1, -1}, DY[8] = {0, 0, 1, -1, 1, -1, 1, -1};
     int expanded = 0;
@@ -130,6 +149,7 @@ struct AStar {
       expanded++;
       if (n.i == t) break;
       int x = n.i % NW, y = n.i / NW;
+      { float hh = H(x, y) + 0.3f * g[n.i]; if (hh < bestH) { bestH = hh; bestI = n.i; } }  // close to the goal, but not via a huge trek
       for (int d = 0; d < 8; d++) {
         int nx = x + DX[d], ny = y + DY[d];
         if (!passableN(nx, ny)) continue;
@@ -138,6 +158,16 @@ struct AStar {
         if (closedStamp[j] == cur) continue;
         float step = 0.5f * isoLen((float)DX[d], (float)DY[d]);  // half-tile steps; all ground costs the same...
         if (g_steepMul > 1 && steepCell(nx >> 1, ny >> 1)) step *= g_steepMul;   // ...except cliffs: a long way round beats a fall
+        // the player's man: can't go up a cliff at all (he'd take the ramp), can go down one (and fall)
+        if (g_noClimb && (steepCell(nx >> 1, ny >> 1) || steepCell(x >> 1, y >> 1))) {
+          if (g_navH[j] > g_navH[n.i] + 0.02f) continue;
+          bool up = false;
+          for (int q = 0; q <= 4 && !up; q++) {
+            float px = (x + 0.5f + DX[d] * q * 0.25f) * 0.5f, py = (y + 0.5f + DY[d] * q * 0.25f) * 0.5f, gx, gy;
+            if (slopeAt(px, py, &gx, &gy) > STEEP && gx * DX[d] + gy * DY[d] > 0) up = true;
+          }
+          if (up) continue;
+        }
         float ng = g[n.i] + step;
         if (stamp[j] != cur || ng < g[j]) {
           stamp[j] = cur; g[j] = ng; parent[j] = n.i;
@@ -146,7 +176,11 @@ struct AStar {
       }
     }
     g_pstat.expanded += expanded;
-    if (stamp[t] != cur || closedStamp[t] != cur) return false;
+    if (stamp[t] != cur || closedStamp[t] != cur) {
+      // the player's man can't get there (it's up a cliff): take him as close as he can get instead
+      if (!g_noClimb || bestI < 0 || bestI == s) return false;
+      partial = true; t = bestI;
+    }
     for (int k = t; k != -1; k = parent[k]) out.push_back(k);
     std::reverse(out.begin(), out.end());
     return true;
@@ -178,9 +212,15 @@ static bool findPath(float sx, float sy, float gx, float gy, float r, std::vecto
   if (!passableN(gnx, gny)) { gnx = gcx * 2 + (gx - gcx >= 0.5f); gny = gcy * 2 + (gy - gcy >= 0.5f); }
   static std::vector<int> cells;
   bool ok;
+  g_astar.partial = false;
   if (snx == gnx && sny == gny) { cells.clear(); cells.push_back(nidx(snx, sny)); ok = true; }
   else ok = g_astar.run(snx, sny, gnx, gny, cells);
   g_pstat.searches++;
+  if (ok && g_astar.partial && !cells.empty()) {
+    int c = cells.back();
+    gx = (c % NW + 0.5f) * 0.5f; gy = (c / NW + 0.5f) * 0.5f;
+    if (finalX) { *finalX = gx; *finalY = gy; }
+  }
   if (ok) {
     // A* finds the way on the half-tile grid; the walk itself is free: pull the route tight into straight runs
     // (any angle) that only bend where something is in the way, ending exactly on the goal point
@@ -190,10 +230,21 @@ static bool findPath(float sx, float sy, float gx, float gy, float r, std::vecto
     pts.push_back({gx, gy});
     float cr = fminf(r + 0.03f, 0.24f);
     P2 anchor = {sx, sy};
+    // which route points sit on a cliff: a shortcut may only cross cliff ground where the route itself does
+    static std::vector<char> stp;
+    stp.assign(pts.size(), 0);
+    for (size_t i = 0; i < pts.size(); i++) stp[i] = steepCell((int)floorf(pts[i].x), (int)floorf(pts[i].y));
     size_t j = 0;
     while (j < pts.size()) {
       size_t k = j;
-      while (k + 1 < pts.size() && walkLine(anchor.x, anchor.y, pts[k + 1].x, pts[k + 1].y, cr) && (g_steepMul <= 1 || lineNoSteep(anchor.x, anchor.y, pts[k + 1].x, pts[k + 1].y))) k++;
+      bool steepRun = stp[j];
+      while (k + 1 < pts.size() && walkLine(anchor.x, anchor.y, pts[k + 1].x, pts[k + 1].y, cr)) {
+        bool sr = steepRun || stp[k + 1];
+        bool okLine = g_noClimb ? lineNoClimb(anchor.x, anchor.y, pts[k + 1].x, pts[k + 1].y) && (sr || lineNoSteep(anchor.x, anchor.y, pts[k + 1].x, pts[k + 1].y))
+                                : lineNoSteep(anchor.x, anchor.y, pts[k + 1].x, pts[k + 1].y);
+        if (!okLine) break;
+        steepRun = sr; k++;
+      }
       out.push_back(pts[k]); anchor = pts[k]; j = k + 1;
     }
   }

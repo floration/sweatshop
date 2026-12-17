@@ -44,6 +44,7 @@ struct Unit {
   // the attack in progress (Dota style): 0 none, 1 winding up, 2 winding down; atkT time in this phase
   int atkPhase = 0, atkTgt = -1; float atkT = 0;
   // off a cliff: a tumbling ragdoll (no control) until it comes to rest at the bottom, dead
+  float climbMsgT = -100;
   bool falling = false; float fz = 0, fvx = 0, fvy = 0, fvz = 0, spin = 0, spinV = 0, fallT = 0, restT = 0, thudT = 0;
   float maxHp = 1;
 };
@@ -230,7 +231,7 @@ static void processPathQueue(double budgetMs) {
     if (!u.alive || !u.needPath) continue;
     u.needPath = false;
     if (!u.moving) continue;
-    g_steepMul = u.hero ? 1.0f : 400.0f;
+    g_steepMul = u.hero ? 6.0f : 400.0f; g_noClimb = u.hero;
     if (u.usePenalty) {
       // ignore our own footprint when routing around parked units
       int c = cidx((int)floorf(u.x), (int)floorf(u.y));
@@ -245,7 +246,7 @@ static void processPathQueue(double budgetMs) {
       findPath(u.x, u.y, u.gx, u.gy, urad(u), u.path, &u.gx, &u.gy);
       memcpy(g_penalty, saved, sizeof saved);
     }
-    g_steepMul = 400.0f;
+    g_steepMul = 400.0f; g_noClimb = false;
     u.pi = 0;
     if (u.path.empty()) arrive(u);
     QueryPerformanceCounter(&t1);
@@ -412,7 +413,17 @@ static void steer(int id, float dt) {
   u.vx = dt > 0 ? mx / dt : 0; u.vy = dt > 0 ? my / dt : 0;
   // walked onto ground too steep to stand on: lose footing
   // (NPCs route round cliffs and only cross one when there's no other way at all; they keep their feet)
-  if (u.hero && (mx != 0 || my != 0) && slopeAt(u.x, u.y) > STEEP * 1.1f) { startFall(id); return; }
+  if (u.hero && (mx != 0 || my != 0) && slopeAt(u.x, u.y) > STEEP * 1.1f) {
+    // too steep: walking up into it he just can't (stops at the foot); walking down or across it he goes over
+    float gx, gy; slopeAt(u.x, u.y, &gx, &gy);
+    if (mx * gx + my * gy > 0) {
+      u.x = x0; u.y = y0; u.vx = u.vy = 0;
+      arrive(u);
+      if (G.time - u.climbMsgT > 1.5f) { u.climbMsgT = G.time; say("Too steep to climb"); }
+      return;
+    }
+    startFall(id); return;
+  }
   if (mx * mx + my * my > 1e-8f) {
     if (!u.hero && u.moving) u.face = atan2f(my, mx);
     // stride rate follows on-screen speed, so it's the same every direction; backpedalling plays the run backwards
@@ -1078,6 +1089,7 @@ static void newGame(uint32_t seed) {
   G.fortress = spawnBuilding(UT_FORTRESS, 1, M.ex, M.ey);
   computeComponents();
   buildTerrain();
+  buildNavH();
   // the player is one man, in front of the barracks (which is where he comes back if he falls)
   int comp = compOfPoint(M.px + 4.0f, M.py + 4.0f);
   spawnHero();

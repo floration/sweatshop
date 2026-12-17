@@ -348,6 +348,39 @@ static int runShots() {
               U[G.hero].alive ? "STILL ALIVE" : "died", f / 60.0f, U[G.hero].x, U[G.hero].y, topZ - groundH(U[G.hero].x, U[G.hero].y));
       centerOn(ax, ay); g_zoom = 1; clampCamera(); shot("09b_cliff");
       if (!U[G.hero].alive) { for (int k = 0; k < 300 && !(G.hero >= 0 && U[G.hero].alive); k++) simTick(1 / 60.0f); }
+      g_zoom = 0.5f; centerOn((ax + bx) * 0.5f, (ay + by) * 0.5f); clampCamera(); shot("09c_canyon_wide"); g_zoom = 1;
+      // the other way: from the foot of the cliff, click the top. He mustn't climb it (ramp round, or stop at the foot)
+      if (G.hero >= 0 && U[G.hero].alive) {
+        Unit& h2 = U[G.hero];
+        {  // nearest flat open cell to the foot
+          float bd = 1e9f; int fx = (int)bx, fy = (int)by;
+          for (int y = (int)by - 8; y <= (int)by + 8; y++)
+            for (int x = (int)bx - 8; x <= (int)bx + 8; x++) {
+              if (!inMap(x, y) || !passable(x, y) || steepCell(x, y) || groundH(x + 0.5f, y + 0.5f) > groundH(bx, by) + 0.5f) continue;
+              bool nearSteep = false;
+              for (int q = 0; q < 9; q++) if (inMap(x + q % 3 - 1, y + q / 3 - 1) && steepCell(x + q % 3 - 1, y + q / 3 - 1)) nearSteep = true;
+              if (nearSteep) continue;
+              float d = hypotf(x + 0.5f - bx, y + 0.5f - by);
+              if (d < bd) { bd = d; fx = x; fy = y; }
+            }
+          bx = fx + 0.5f; by = fy + 0.5f;
+        }
+        h2.x = bx; h2.y = by; stopMoving(h2); h2.atkTarget = -1;
+        heroMove(ax, ay);
+        int f = 0; bool fell = false; float maxSlope = 0;
+        simTick(1 / 60.0f);
+        bool wasPartial = g_astar.partial; float goalX = U[G.hero].gx, goalY = U[G.hero].gy;
+        for (; f < 1500 && U[G.hero].alive; f++) {
+          simTick(1 / 60.0f);
+          if (U[G.hero].falling) { fell = true; break; }
+          maxSlope = fmaxf(maxSlope, slopeAt(U[G.hero].x, U[G.hero].y));
+          if (!U[G.hero].moving && !U[G.hero].needPath) break;
+        }
+        Unit& h3 = U[G.hero];
+        fprintf(log, "cliff climb: start %.1f,%.1f click %.1f,%.1f end %.1f,%.1f goal %.1f,%.1f partial %d, stopped by a cliff: %s\n", bx, by, ax, ay, h3.x, h3.y, goalX, goalY, (int)wasPartial, h3.climbMsgT > 0 ? "yes" : "no");
+        fprintf(log, "cliff climb: from the foot to the top (%.1f up): %s after %.1f s, now %.1f below the top, %.1f from the click, steepest ground walked %.2f (cliff > %.2f)\n",
+                best, fell ? "FELL" : "no fall", f / 60.0f, groundH(ax, ay) - groundH(h3.x, h3.y), hypotf(h3.x - ax, h3.y - ay), maxSlope, STEEP * 1.1f);
+      }
     } else fprintf(log, "cliff fall: no good cliff found (best drop %.1f)\n", best);
   }
   // camera turn around the hero: he must stay put on screen; shots at a few angles

@@ -496,7 +496,7 @@ static void drawHud() {
         "Shots: wind up, hitscan, wind down, cooldown. Moving cancels",
         "Q: throw a grenade at the cursor (6 s cooldown)",
         "Right drag: turn the camera around your man",
-        "Cliffs: walk onto one and you tumble to your death",
+        "Cliffs: can't climb up, walk off one and you tumble to your death",
         "X stop   B walls: drag a line, right-drag removes",
         "WASD / arrows / edge / middle drag: scroll, wheel: zoom",
         "Space: look at (hold: follow) your man   V: last alert",
