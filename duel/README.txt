@@ -79,8 +79,8 @@ PLAYER MODEL
   Both go into the exe as resources; the game decodes the JPEG with Windows' WIC, builds mipmaps, and skins the
   mesh on the CPU each frame.
   Players are shaded with matcaps: enemies green, friendlies (you) purple. A matcap is a picture of a lit sphere;
-  the lookup is hughsk's matcap.glsl (github.com/hughsk/matcap): the eye ray reflected off the normal in view
-  space picks the spot on the sphere, with a little of the texture's detail kept. assets\matcap_purple.png (resource 105) is the friendly one; an enemy one can be added as
+  the shading is hughsk's matcap.frag / matcap.glsl (github.com/hughsk/matcap): the eye ray reflected off the
+  normal in view space picks the spot on the sphere, and that texel is the colour (no texture or lights on top). assets\matcap_purple.png (resource 105) is the friendly one; an enemy one can be added as
   resource 106 (assets\matcap_green.png in src\duel.rc), until then the purple one is recoloured green.
   The matcaps share one texture array with the diffuse map (layers 0 diffuse, 1 enemy, 2 friendly).
 
