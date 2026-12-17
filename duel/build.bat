@@ -6,17 +6,13 @@ cd /d "%~dp0"
 rem The vendored Vulkan headers come from a sibling project the first time (they are committed afterwards).
 if not exist vkheaders\vulkan\vulkan_core.h if exist ..\murk\vkheaders xcopy /e /i /q /y ..\murk\vkheaders vkheaders >nul
 if not exist vkheaders\vulkan\vulkan_core.h (echo BUILD FAILED: vkheaders missing & exit /b 1)
-rem The text font (Megalomania, from uploads\Megalomania.ttf) is baked into the exe as the byte list src\font_megalomania.inc
+rem The text font (Goma Octagon, from uploads\gomarice_goma_octagon.ttf) is baked into the exe as the byte list src\font_goma.inc
 if not exist assets mkdir assets
-if not exist assets\megalomania.ttf if exist uploads\Megalomania.ttf copy /y uploads\Megalomania.ttf assets\megalomania.ttf >nul
-if exist assets\megalomania.ttf if not exist src\font_megalomania.inc powershell -NoProfile -Command "$b=[IO.File]::ReadAllBytes('assets\megalomania.ttf'); $s=New-Object Text.StringBuilder; for($i=0;$i -lt $b.Length;$i++){ [void]$s.Append($b[$i]).Append(','); if($i %% 32 -eq 31){ [void]$s.Append([char]10) } }; [IO.File]::WriteAllText('src\font_megalomania.inc', $s.ToString())"
-if not exist src\font_megalomania.inc echo 0, > src\font_megalomania.inc
-rem the hollow (outline) cut of the same font, drawn in black over the white-filled solid one
-if not exist assets\megalomania_hollow.ttf if exist uploads\MegalomaniaHollow.ttf copy /y uploads\MegalomaniaHollow.ttf assets\megalomania_hollow.ttf >nul
-if exist assets\megalomania_hollow.ttf if not exist src\font_megalomania_hollow.inc powershell -NoProfile -Command "$b=[IO.File]::ReadAllBytes('assets\megalomania_hollow.ttf'); $s=New-Object Text.StringBuilder; for($i=0;$i -lt $b.Length;$i++){ [void]$s.Append($b[$i]).Append(','); if($i %% 32 -eq 31){ [void]$s.Append([char]10) } }; [IO.File]::WriteAllText('src\font_megalomania_hollow.inc', $s.ToString())"
-if not exist src\font_megalomania_hollow.inc echo 0, > src\font_megalomania_hollow.inc
+if not exist assets\goma_octagon.ttf if exist uploads\gomarice_goma_octagon.ttf copy /y uploads\gomarice_goma_octagon.ttf assets\goma_octagon.ttf >nul
+if exist assets\goma_octagon.ttf if not exist src\font_goma.inc powershell -NoProfile -Command "$b=[IO.File]::ReadAllBytes('assets\goma_octagon.ttf'); $s=New-Object Text.StringBuilder; for($i=0;$i -lt $b.Length;$i++){ [void]$s.Append($b[$i]).Append(','); if($i %% 32 -eq 31){ [void]$s.Append([char]10) } }; [IO.File]::WriteAllText('src\font_goma.inc', $s.ToString())"
+if not exist src\font_goma.inc echo 0, > src\font_goma.inc
 rem (older fonts, no longer built in)
-for %%x in (commando vasca aerobus geometrica newdropera) do if exist src\font_%%x.inc del /q src\font_%%x.inc
+for %%x in (commando vasca aerobus geometrica newdropera megalomania megalomania_hollow) do if exist src\font_%%x.inc del /q src\font_%%x.inc
 rem The character came as a split zip (uploads\Idle.zip.001-003) holding a Mixamo FBX. It is unpacked into obj\idle
 rem (not committed); tools\export_model.py, run in Blender, turned it into the committed assets\heraklios.mdl/.jpg:
 rem   blender -b -P tools\export_model.py -- obj\idle\Idle.fbx assets\heraklios 1024 single

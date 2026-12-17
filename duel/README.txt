@@ -117,12 +117,13 @@ BUILD
   then copies it to duel_prebuilt.exe. If the Vulkan SDK's glslc is installed the shaders in shaders\ are
   recompiled to SPIR-V in src\spv first; otherwise the committed ones are used. Needs a Vulkan 1.3 GPU driver.
   No external libraries: Win32 for the window, input, sound (waveOut) and sockets.
-  Text is the Megalomania font (uploads\Megalomania.ttf -> assets\megalomania.ttf, baked in as
-  src\font_megalomania.inc). If the font is a pixel font, its native grid size is detected and text uses whole
+  Text is the Goma Octagon font (uploads\gomarice_goma_octagon.ttf -> assets\goma_octagon.ttf, baked in as
+  src\font_goma.inc). If the font is a pixel font, its native grid size is detected and text uses whole
   multiples of it, hard-edged. Each text size is rasterised by GDI at its real pixel size the first time it's used
-  (no scaling) and drawn one texel per pixel. Text is never coloured: it's two layers, the solid cut's filled
-  silhouette in white and the hollow cut (uploads\MegalomaniaHollow.ttf -> src\font_megalomania_hollow.inc) in black
-  on top, giving white faces with black outlines and 3D sides;
+  (no scaling) and drawn one texel per pixel. Text is always white, with a long solid black shadow extruded from
+  every letter toward one vanishing point at the centre of the screen (8% of the letter's distance from it, in
+  steps under the stroke width so it's one continuous shape). All shadows of a UI layer go down before all its
+  letters (textFlush), so shadows never cover other text;
   characters it lacks fall back to a built-in 5x7 font at a whole-number scale. Fog lives in shaders\fog.glsl (shared by the world, map and skin shaders).
   After building, build.bat runs "duel.exe -selftest obj\selftest.txt" (headless, no window) and prints it:
   spawns clear and landing, run speed, the jump pad, every teleporter, bot routes, and a 60 s bot roam.

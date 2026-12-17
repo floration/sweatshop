@@ -1,4 +1,4 @@
-// Text font: Megalomania (src/font_megalomania.inc, from assets/megalomania.ttf) baked into the exe.
+// Text font: Goma Octagon (src/font_goma.inc, from assets/goma_octagon.ttf) baked into the exe.
 // Every text size is rasterised by GDI at its real pixel size (no scaling): the first time a size is asked for, its
 // glyphs are drawn into a free strip of the atlas texture (gFontDirty makes the renderer re-upload it), and text is
 // drawn 1:1 on whole pixels. A size is named by its capital-letter height in pixels, round(6 * sc), so layouts
@@ -12,12 +12,10 @@ static std::vector<uint8_t> g_fontPix;
 static bool gFontDirty = false;
 
 static const uint8_t FONT_TTF[] = {
-#include "font_megalomania.inc"
+#include "font_goma.inc"
 };
-// the hollow cut of the same font: drawn in black over the solid cut's filled silhouette in white
-static const uint8_t FONT_TTF2[] = {
-#include "font_megalomania_hollow.inc"
-};
+// an optional second (hollow) cut layered over the first; none with the current font
+static const uint8_t FONT_TTF2[] = {0};
 static const uint8_t FONT57[95][5] = {
 {0,0,0,0,0},{0,0,0x5F,0,0},{0,7,0,7,0},{0x14,0x7F,0x14,0x7F,0x14},{0x24,0x2A,0x7F,0x2A,0x12},{0x23,0x13,0x08,0x64,0x62},{0x36,0x49,0x56,0x20,0x50},{0,0x08,0x07,0x03,0},{0,0x1C,0x22,0x41,0},{0,0x41,0x22,0x1C,0},{0x2A,0x1C,0x7F,0x1C,0x2A},{8,8,0x3E,8,8},{0,0x80,0x70,0x30,0},{8,8,8,8,8},{0,0,0x60,0x60,0},{0x20,0x10,8,4,2},
 {0x3E,0x51,0x49,0x45,0x3E},{0,0x42,0x7F,0x40,0},{0x72,0x49,0x49,0x49,0x46},{0x21,0x41,0x49,0x4D,0x33},{0x18,0x14,0x12,0x7F,0x10},{0x27,0x45,0x45,0x45,0x39},{0x3C,0x4A,0x49,0x49,0x31},{0x41,0x21,0x11,9,7},{0x36,0x49,0x49,0x49,0x36},{0x46,0x49,0x49,0x29,0x1E},{0,0,0x14,0,0},{0,0x40,0x34,0,0},{0,8,0x14,0x22,0x41},{0x14,0x14,0x14,0x14,0x14},{0,0x41,0x22,0x14,8},{2,1,0x59,9,6},
@@ -378,8 +376,17 @@ static float textW(const char* s, float sc) {
   for (; *s; s++) { unsigned ch = (unsigned char)*s; if (ch >= 32 && ch < 127) w += fs.g[ch - 32].adv; }
   return (float)w;
 }
+// text is queued here and moved into gUi by textFlush(), all shadows before all letters, so no line's shadow
+// lands on another line's letters
+static std::vector<Vtx> gUiShadow, gUiFace;
+static void textFlush() {
+  gUi.insert(gUi.end(), gUiShadow.begin(), gUiShadow.end());
+  gUi.insert(gUi.end(), gUiFace.begin(), gUiFace.end());
+  gUiShadow.clear(); gUiFace.clear();
+}
 // y is the top of the capital letters; glyphs land on whole pixels, one texel per pixel
 static void text1(float x, float y, float sc, const char* s, float r, float g, float b, float a, bool hollow = false) {
+  std::vector<Vtx>& gUi = gUiFace;  // queued (see textFlush)
   float c[4] = {r, g, b, a}; V3 n = {0, 0, 1};
   FontSize& fs = fontSize(fontCap(sc));
   int px = (int)floorf(x + 0.5f), py = (int)floorf(y + 0.5f);
@@ -417,13 +424,46 @@ static void text(float x, float y, float sc, const char* s, float r, float g, fl
       }
   }
   // text is never coloured (goochie): the solid cut's filled silhouette in white, the hollow cut in black on top
-  (void)r; (void)g; (void)b;
+  (void)r; (void)g; (void)b; (void)o;
   if (g_ttf2OK) {
     text1(x, y, sc, s, 1, 1, 1, a);
     text1(x, y, sc, s, 0, 0, 0, a, true);
-  } else {
-    text1(x + o, y + o, sc, s, 0, 0, 0, a);  // no hollow cut: hard black shadow instead
-    text1(x, y, sc, s, 1, 1, 1, a);
+    return;
   }
+  // a long, solid black shadow behind every letter, extruded toward one vanishing point at the centre of the screen
+  // (like the letters are blocks receding into the screen): each glyph is stamped along the line from itself to
+  // the centre, in whole-pixel steps short enough that the stamps join into one continuous shape. Its length is a
+  // share of the glyph's distance from the centre, so text near the middle gets a short shadow, the corners long ones.
+  {
+    float c4[4] = {0, 0, 0, a}; V3 n = {0, 0, 1};
+    FontSize& fs = fontSize(fontCap(sc));
+    const float VPK = 0.08f;
+    float vx = gScrW * 0.5f, vy = gScrH * 0.5f;
+    float step = maxf(1, floorf(fs.cap / 10.0f));  // under the letters' stroke width, so the stamps join up
+    std::vector<Vtx>& gUi = gUiShadow;
+    int px = (int)floorf(x + 0.5f), py = (int)floorf(y + 0.5f);
+    for (const char* q = s; *q; q++) {
+      unsigned ch = (unsigned char)*q;
+      if (ch < 32 || ch >= 127) continue;
+      const Glyph& gl = fs.g[ch - 32];
+      if (gl.w > 0) {
+        float gx = (float)(px + gl.ox), gy = (float)(py + gl.oy);
+        float dx = vx - (gx + gl.w * 0.5f), dy = vy - (gy + gl.h * 0.5f);
+        float L = sqrtf(dx * dx + dy * dy) * VPK;
+        int steps = std::min(60, (int)ceilf(L / step));
+        float u0 = (float)gl.ax / FONT_W, v0 = (float)gl.ay / FONT_H;
+        float u1 = (float)(gl.ax + gl.w) / FONT_W, v1 = (float)(gl.ay + gl.h) / FONT_H;
+        float il = L > 1e-3f ? 1.0f / sqrtf(dx * dx + dy * dy) : 0;
+        for (int k = steps; k >= 1; k--) {
+          float t = minf(L, k * step);
+          float x0 = gx + floorf(dx * il * t + 0.5f), y0 = gy + floorf(dy * il * t + 0.5f), x1 = x0 + gl.w, y1 = y0 + gl.h;
+          pv(gUi, {x0, y0, 0}, n, c4, u0, v0); pv(gUi, {x1, y0, 0}, n, c4, u1, v0); pv(gUi, {x1, y1, 0}, n, c4, u1, v1);
+          pv(gUi, {x0, y0, 0}, n, c4, u0, v0); pv(gUi, {x1, y1, 0}, n, c4, u1, v1); pv(gUi, {x0, y1, 0}, n, c4, u0, v1);
+        }
+      }
+      px += gl.adv;
+    }
+  }
+  text1(x, y, sc, s, 1, 1, 1, a);
 }
 static float capH(float sc) { return (float)fontCap(sc); }

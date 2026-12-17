@@ -980,10 +980,12 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
     memcpy(vp.vp, vm.m, 64);
     vp.misc[0] = 0; vp.lcol[3] = 0;  // no fog on the gun
 
-    if (gMenu) drawMenu();
+    // text is queued and laid down per layer (textFlush): every shadow of the layer first, then all its letters
+    if (gMenu) { drawMenu(); textFlush(); }
     else {
       drawHud(gKeys[VK_TAB]);
-      if (gDbgOpen) drawDbg();
+      textFlush();
+      if (gDbgOpen) { drawDbg(); textFlush(); }
     }
     gradeUpdate();
     charUpdate();
