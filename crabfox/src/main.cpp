@@ -106,9 +106,11 @@ static const char* JELLY_ICON[17] = {
 static const int CRAB_H = 16;
 static const char* CRAB_ICON[CRAB_H] = {   // the stage bar's crab, and the health pips
     "##..##......##..##", "##..##......##..##", "######......######", ".####........####.", "..##..........##..",
-    "...##.#....#.##...", "....##########....", "#..############..#", ".################.", "..##############..",
-    "#.##############.#", ".################.", "..##############..", "#..############..#", ".#..##########..#.",
-    "......######......" };
+    "...##.#....#.##...", ".....########.....",
+    "...############...", ".##..########..##.",   // goochie: three legs a side, each a clean diagonal sweeping out and back
+    "#..############..#", ".##..########..##.",   // from the shell, with gaps between them so they read
+    "#..############..#", ".##..########..##.",
+    "#....########....#", "......######......", ".......####......." };
 // the round ones are cut from real circles: a coin (rim, an inset ring, a shine) and the roll bubble (a ring, a shine)
 static const char* const* roundIcon(int which) {
     static char buf[2][18][19]; static const char* rows[2][18]; static bool made = false;
