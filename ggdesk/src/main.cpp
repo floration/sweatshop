@@ -1,6 +1,7 @@
 // ggdesk: a borderless see-through layer that fills the whole primary screen (under the taskbar too), stays
-// behind every other window, hides the normal desktop icons and lists everything on the desktop in one white
-// column. Top right: an options cog and a close X. Win+D is taken over to minimize everything down to ggdesk.
+// behind every other window, hides the normal desktop icons and shows columns of files and folders over the
+// wallpaper. Each column has an editable title and lists the contents of one or more folders, merged.
+// Top right: an options cog and a close X. Win+D is taken over to minimize everything down to ggdesk.
 // Raw Win32 + GDI, no libraries. Default text is goochie's MS Sans Serif, baked into the exe.
 #ifndef UNICODE
 #define UNICODE
@@ -9,6 +10,7 @@
 #define _UNICODE
 #endif
 #define WIN32_LEAN_AND_MEAN
+#define NOMINMAX
 #include <windows.h>
 #include <windowsx.h>
 #include <shlobj.h>
@@ -18,16 +20,24 @@
 #include <vector>
 #include <algorithm>
 #include <stdint.h>
+#include <stdlib.h>
 
 static const uint8_t FONT_TTF[] = {
 #include "font_mssans.inc"
 };
 
-static const int MENU_QUIT = 1, MENU_REFRESH = 2, MENU_OPTIONS = 3, MENU_OPENFOLDER = 4;
 static const wchar_t* RUNKEY = L"Software\\Microsoft\\Windows\\CurrentVersion\\Run";
 static const wchar_t* CFGKEY = L"Software\\ggdesk";
 
 struct Item { std::wstring name, path; bool dir; };
+struct Column {
+  std::wstring title;
+  std::vector<std::wstring> folders;   // contents of all of these, merged
+  int maxW = 320;                      // column width limit in px; longer names end in "..."
+  std::vector<Item> items;
+  int scroll = 0;
+  int x = 0, w = 0;                    // laid out each redraw
+};
 
 // settings, kept in HKCU\Software\ggdesk. face "" = the built-in MS Sans Serif
 struct Settings {
@@ -38,15 +48,15 @@ static const int HI_ALPHA = 120;   // how solid the hover highlight is (0-255)
 static Settings g_set;
 
 static HINSTANCE g_inst;
-static HWND g_wnd, g_opts;
+static HWND g_wnd, g_opts, g_colWnd, g_renameEdit;
 static HFONT g_font, g_uiFont;
 static HICON g_iconBig, g_iconSmall;
 static int g_lineH = 22;
-static std::vector<Item> g_items;
-static int g_scroll = 0, g_hover = -1, g_hoverBtn = 0;   // g_hoverBtn: 1 close X, 2 options cog
-static std::wstring g_dirs[2];
-static HANDLE g_watch[2] = {INVALID_HANDLE_VALUE, INVALID_HANDLE_VALUE};
+static std::vector<Column> g_cols;
+static int g_hoverCol = -1, g_hoverItem = -1, g_hoverBtn = 0;   // item -2 = the title; btn 1 close X, 2 cog
+static std::vector<HANDLE> g_watch;
 static std::wstring g_face;   // family name inside the baked TTF
+static int g_renameCol = -1, g_editCol = -1;
 
 static std::wstring knownFolder(REFKNOWNFOLDERID id) {
   PWSTR p = nullptr; std::wstring s;
@@ -60,9 +70,9 @@ static bool endsWithI(const std::wstring& s, const wchar_t* suf) {
   return s.size() > n && _wcsicmp(s.c_str() + s.size() - n, suf) == 0;
 }
 
-static void scan() {
-  g_items.clear();
-  for (auto& d : g_dirs) {
+static void scanColumn(Column& c) {
+  c.items.clear();
+  for (auto& d : c.folders) {
     if (d.empty()) continue;
     WIN32_FIND_DATAW fd; HANDLE h = FindFirstFileW((d + L"\\*").c_str(), &fd);
     if (h == INVALID_HANDLE_VALUE) continue;
@@ -72,38 +82,46 @@ static void scan() {
       if (fd.dwFileAttributes & (FILE_ATTRIBUTE_HIDDEN | FILE_ATTRIBUTE_SYSTEM)) continue;
       Item it; it.path = d + L"\\" + n; it.dir = (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) != 0;
       if (!it.dir && (endsWithI(n, L".lnk") || endsWithI(n, L".url"))) n.resize(n.size() - 4);
-      it.name = n;
-      g_items.push_back(it);
+      it.name = n + (it.dir ? L"\\" : L"");
+      c.items.push_back(it);
     } while (FindNextFileW(h, &fd));
     FindClose(h);
   }
-  std::sort(g_items.begin(), g_items.end(), [](const Item& a, const Item& b) {
+  std::sort(c.items.begin(), c.items.end(), [](const Item& a, const Item& b) {
     if (a.dir != b.dir) return a.dir;
     return _wcsicmp(a.name.c_str(), b.name.c_str()) < 0;
   });
 }
+static void scanAll() { for (auto& c : g_cols) scanColumn(c); }
 
+// one change notification per distinct folder; any of them firing rescans everything
 static void watchStart() {
-  for (int i = 0; i < 2; i++) {
-    if (g_watch[i] != INVALID_HANDLE_VALUE) FindCloseChangeNotification(g_watch[i]);
-    g_watch[i] = INVALID_HANDLE_VALUE;
-    if (!g_dirs[i].empty())
-      g_watch[i] = FindFirstChangeNotificationW(g_dirs[i].c_str(), FALSE,
+  for (HANDLE h : g_watch) FindCloseChangeNotification(h);
+  g_watch.clear();
+  std::vector<std::wstring> seen;
+  for (auto& c : g_cols)
+    for (auto& f : c.folders) {
+      bool dup = false;
+      for (auto& s : seen) if (!_wcsicmp(s.c_str(), f.c_str())) dup = true;
+      if (dup || f.empty()) continue;
+      seen.push_back(f);
+      HANDLE h = FindFirstChangeNotificationW(f.c_str(), FALSE,
         FILE_NOTIFY_CHANGE_FILE_NAME | FILE_NOTIFY_CHANGE_DIR_NAME | FILE_NOTIFY_CHANGE_ATTRIBUTES);
-  }
+      if (h != INVALID_HANDLE_VALUE) g_watch.push_back(h);
+    }
 }
 
 static bool watchFired() {
   bool f = false;
-  for (int i = 0; i < 2; i++)
-    if (g_watch[i] != INVALID_HANDLE_VALUE && WaitForSingleObject(g_watch[i], 0) == WAIT_OBJECT_0) {
-      f = true; FindNextChangeNotification(g_watch[i]);
-    }
+  for (HANDLE h : g_watch)
+    if (WaitForSingleObject(h, 0) == WAIT_OBJECT_0) { f = true; FindNextChangeNotification(h); }
   return f;
 }
 
 static int lineH() { return g_lineH; }
 static int margin() { return 10; }
+static int titleH() { return g_lineH + 4; }
+static int itemsTop() { return margin() + titleH() + 4; }
 
 static std::wstring ttfFamily() {
   const uint8_t* d = FONT_TTF; size_t N = sizeof FONT_TTF;
@@ -123,33 +141,85 @@ static std::wstring ttfFamily() {
   return face;
 }
 
-// ---- settings in the registry ----
+// ---- settings and columns in the registry ----
+static std::wstring regStr(HKEY k, const wchar_t* name, bool* ok = nullptr) {
+  DWORD t = 0, n = 0;
+  if (ok) *ok = false;
+  if (RegQueryValueExW(k, name, nullptr, &t, nullptr, &n) != ERROR_SUCCESS || t != REG_SZ) return L"";
+  std::wstring s(n / sizeof(wchar_t) + 1, L'\0');
+  if (RegQueryValueExW(k, name, nullptr, &t, (BYTE*)&s[0], &n) != ERROR_SUCCESS) return L"";
+  s.resize(wcslen(s.c_str()));
+  if (ok) *ok = true;
+  return s;
+}
+static DWORD regDw(HKEY k, const wchar_t* name, DWORD def) {
+  DWORD v = def, sz = sizeof v, ty = 0;
+  if (RegQueryValueExW(k, name, nullptr, &ty, (BYTE*)&v, &sz) != ERROR_SUCCESS || ty != REG_DWORD) v = def;
+  return v;
+}
+static void regSetStr(HKEY k, const wchar_t* name, const std::wstring& s) {
+  RegSetValueExW(k, name, 0, REG_SZ, (const BYTE*)s.c_str(), (DWORD)((s.size() + 1) * sizeof(wchar_t)));
+}
+static void regSetDw(HKEY k, const wchar_t* name, DWORD v) { RegSetValueExW(k, name, 0, REG_DWORD, (const BYTE*)&v, sizeof v); }
+
+static void defaultColumns() {
+  g_cols.clear();
+  Column c; c.title = L"Desktop"; c.maxW = 400;
+  std::wstring a = knownFolder(FOLDERID_Desktop), b = knownFolder(FOLDERID_PublicDesktop);
+  if (!a.empty()) c.folders.push_back(a);
+  if (!b.empty() && _wcsicmp(a.c_str(), b.c_str())) c.folders.push_back(b);
+  g_cols.push_back(c);
+}
+
 static void loadSettings() {
-  HKEY k; if (RegOpenKeyExW(HKEY_CURRENT_USER, CFGKEY, 0, KEY_READ, &k) != ERROR_SUCCESS) return;
-  wchar_t buf[128] = {0}; DWORD n = sizeof buf - sizeof(wchar_t), t = 0;
-  if (RegQueryValueExW(k, L"Face", nullptr, &t, (BYTE*)buf, &n) == ERROR_SUCCESS && t == REG_SZ) g_set.face = buf;
-  auto dw = [&](const wchar_t* name, DWORD def) {
-    DWORD v = def, sz = sizeof v, ty = 0;
-    if (RegQueryValueExW(k, name, nullptr, &ty, (BYTE*)&v, &sz) != ERROR_SUCCESS || ty != REG_DWORD) v = def;
-    return v;
-  };
-  g_set.size = (int)dw(L"Size", 16);
+  HKEY k;
+  if (RegOpenKeyExW(HKEY_CURRENT_USER, CFGKEY, 0, KEY_READ, &k) != ERROR_SUCCESS) { defaultColumns(); return; }
+  g_set.face = regStr(k, L"Face");
+  g_set.size = (int)regDw(k, L"Size", 16);
   if (g_set.size < 6 || g_set.size > 200) g_set.size = 16;
-  g_set.aa = dw(L"Antialias", 0) != 0;
-  g_set.taskbar = dw(L"TaskbarIcon", 0) != 0;
-  g_set.text = dw(L"TextColor", RGB(255, 255, 255)) & 0xFFFFFF;
-  g_set.hi = dw(L"HighlightColor", RGB(0, 0, 0)) & 0xFFFFFF;
+  g_set.aa = regDw(k, L"Antialias", 0) != 0;
+  g_set.taskbar = regDw(k, L"TaskbarIcon", 0) != 0;
+  g_set.text = regDw(k, L"TextColor", RGB(255, 255, 255)) & 0xFFFFFF;
+  g_set.hi = regDw(k, L"HighlightColor", RGB(0, 0, 0)) & 0xFFFFFF;
+  DWORD n = regDw(k, L"ColumnCount", 0xFFFFFFFF);
+  if (n == 0xFFFFFFFF || n > 64) defaultColumns();
+  else {
+    g_cols.clear();
+    for (DWORD i = 0; i < n; i++) {
+      Column c; wchar_t nm[48];
+      swprintf(nm, 48, L"Column%uTitle", i); c.title = regStr(k, nm);
+      swprintf(nm, 48, L"Column%uWidth", i); c.maxW = (int)regDw(k, nm, 320);
+      swprintf(nm, 48, L"Column%uFolders", i);
+      std::wstring f = regStr(k, nm);   // '|'-separated (no path can contain '|')
+      size_t p = 0;
+      while (p <= f.size()) {
+        size_t q = f.find(L'|', p); if (q == std::wstring::npos) q = f.size();
+        if (q > p) c.folders.push_back(f.substr(p, q - p));
+        p = q + 1;
+      }
+      if (c.maxW < 40 || c.maxW > 4000) c.maxW = 320;
+      g_cols.push_back(c);
+    }
+  }
   RegCloseKey(k);
 }
 
 static void saveSettings() {
   HKEY k; if (RegCreateKeyExW(HKEY_CURRENT_USER, CFGKEY, 0, nullptr, 0, KEY_SET_VALUE, nullptr, &k, nullptr) != ERROR_SUCCESS) return;
-  RegSetValueExW(k, L"Face", 0, REG_SZ, (const BYTE*)g_set.face.c_str(), (DWORD)((g_set.face.size() + 1) * sizeof(wchar_t)));
-  DWORD v = (DWORD)g_set.size; RegSetValueExW(k, L"Size", 0, REG_DWORD, (const BYTE*)&v, sizeof v);
-  v = g_set.aa; RegSetValueExW(k, L"Antialias", 0, REG_DWORD, (const BYTE*)&v, sizeof v);
-  v = g_set.taskbar; RegSetValueExW(k, L"TaskbarIcon", 0, REG_DWORD, (const BYTE*)&v, sizeof v);
-  v = g_set.text; RegSetValueExW(k, L"TextColor", 0, REG_DWORD, (const BYTE*)&v, sizeof v);
-  v = g_set.hi; RegSetValueExW(k, L"HighlightColor", 0, REG_DWORD, (const BYTE*)&v, sizeof v);
+  regSetStr(k, L"Face", g_set.face);
+  regSetDw(k, L"Size", (DWORD)g_set.size);
+  regSetDw(k, L"Antialias", g_set.aa);
+  regSetDw(k, L"TaskbarIcon", g_set.taskbar);
+  regSetDw(k, L"TextColor", g_set.text);
+  regSetDw(k, L"HighlightColor", g_set.hi);
+  regSetDw(k, L"ColumnCount", (DWORD)g_cols.size());
+  for (size_t i = 0; i < g_cols.size(); i++) {
+    wchar_t nm[48]; std::wstring f;
+    for (auto& d : g_cols[i].folders) { if (!f.empty()) f += L"|"; f += d; }
+    swprintf(nm, 48, L"Column%uTitle", (unsigned)i); regSetStr(k, nm, g_cols[i].title);
+    swprintf(nm, 48, L"Column%uWidth", (unsigned)i); regSetDw(k, nm, (DWORD)g_cols[i].maxW);
+    swprintf(nm, 48, L"Column%uFolders", (unsigned)i); regSetStr(k, nm, f);
+  }
   RegCloseKey(k);
 }
 
@@ -193,26 +263,57 @@ static const char* COG[BTN] = {
   "....####....",
 };
 
-static int contentH() { return margin() * 2 + (int)g_items.size() * lineH(); }
-
-static void clampScroll() {
-  RECT rc; GetClientRect(g_wnd, &rc);
-  int mx = contentH() - (rc.bottom - rc.top);
-  if (g_scroll > mx) g_scroll = mx;
-  if (g_scroll < 0) g_scroll = 0;
+// ---- column layout and hit testing ----
+// Each column is as wide as its widest name (or title), up to its max width, then a 1px line marks its edge.
+static void layoutColumns() {
+  HDC dc = GetDC(nullptr); HGDIOBJ o = SelectObject(dc, g_font);
+  int x = margin();
+  for (auto& c : g_cols) {
+    SIZE sz = {};
+    GetTextExtentPoint32W(dc, c.title.c_str(), (int)c.title.size(), &sz);
+    int need = sz.cx;
+    for (auto& it : c.items) {
+      if (need >= c.maxW) break;
+      GetTextExtentPoint32W(dc, it.name.c_str(), (int)it.name.size(), &sz);
+      if (sz.cx > need) need = sz.cx;
+    }
+    if (c.items.empty()) { GetTextExtentPoint32W(dc, L"(empty)", 7, &sz); if (sz.cx > need) need = sz.cx; }
+    c.x = x; c.w = std::min(std::max(need + 8, 40), c.maxW);
+    x += c.w + 1 + margin();
+  }
+  SelectObject(dc, o); ReleaseDC(nullptr, dc);
 }
 
-static int hitItem(int y) {
-  int i = (y + g_scroll - margin()) / lineH();
-  if (y + g_scroll - margin() < 0 || i < 0 || i >= (int)g_items.size()) return -1;
-  return i;
+static void clampScroll(Column& c) {
+  int h = GetSystemMetrics(SM_CYSCREEN);
+  int mx = (int)c.items.size() * lineH() - (h - itemsTop() - margin());
+  if (c.scroll > mx) c.scroll = mx;
+  if (c.scroll < 0) c.scroll = 0;
+}
+static void clampAll() { for (auto& c : g_cols) clampScroll(c); }
+
+// returns the column under x (or -1); item gets -2 for the title, -1 for nothing, else the row
+static int hitTest(int x, int y, int* item) {
+  *item = -1;
+  for (int i = 0; i < (int)g_cols.size(); i++) {
+    Column& c = g_cols[i];
+    if (x < c.x - 4 || x >= c.x + c.w) continue;
+    if (y >= margin() - 2 && y < margin() + titleH()) *item = -2;
+    else if (y >= itemsTop()) {
+      int r = (y - itemsTop() + c.scroll) / lineH();
+      if (r >= 0 && r < (int)c.items.size()) *item = r;
+    }
+    return i;
+  }
+  return -1;
 }
 
 // The window is a per-pixel-alpha layered window: the wallpaper shows through everywhere except the text
-// (white, with a solid black shadow 1px down-right so it reads on any wallpaper), the buttons and the dark
+// (with a solid black shadow 1px down-right so it reads on any wallpaper), the lines, the buttons and the
 // hover bar. Empty space is alpha 1 (invisible) so it still catches the mouse.
 static void redraw() {
   if (!g_wnd) return;
+  layoutColumns();
   RECT rc; GetWindowRect(g_wnd, &rc);
   int w = rc.right - rc.left, h = rc.bottom - rc.top;
   if (w <= 0 || h <= 0) return;
@@ -223,22 +324,44 @@ static void redraw() {
   if (!bm || !bits) { if (bm) DeleteObject(bm); DeleteDC(dc); ReleaseDC(nullptr, scr); return; }
   HGDIOBJ ob = SelectObject(dc, bm), of = SelectObject(dc, g_font);
   SetBkMode(dc, TRANSPARENT); SetTextColor(dc, RGB(255, 255, 255));
-  int lh = lineH(), m = margin();
+  HBRUSH white = (HBRUSH)GetStockObject(WHITE_BRUSH);
+  int lh = lineH(), m = margin(), top = itemsTop();
+  const UINT DT = DT_SINGLELINE | DT_NOPREFIX | DT_END_ELLIPSIS | DT_LEFT | DT_TOP;
   RECT hov = {0, 0, 0, 0};
-  for (int i = 0; i < (int)g_items.size(); i++) {
-    int y = m + i * lh - g_scroll;
-    if (y + lh < 0) continue;
-    if (y > h) break;
-    std::wstring t = g_items[i].name;
-    if (g_items[i].dir) t += L"\\";
-    if (i == g_hover) {
-      SIZE sz = {}; GetTextExtentPoint32W(dc, t.c_str(), (int)t.size(), &sz);
-      hov = {m - 3, y, m + sz.cx + 4, y + lh};
+  for (int ci = 0; ci < (int)g_cols.size(); ci++) {
+    Column& c = g_cols[ci];
+    int textR = c.x + c.w - 4;   // names stop short of the boundary line
+    // title, a 1px underline, then the boundary line down the column's right edge
+    RECT tr = {c.x, m + 2, textR, m + titleH()};
+    if (g_hoverCol == ci && g_hoverItem == -2) {
+      SIZE sz = {}; GetTextExtentPoint32W(dc, c.title.c_str(), (int)c.title.size(), &sz);
+      hov = {c.x - 3, m - 1, std::min<int>(c.x + sz.cx + 4, c.x + c.w - 1), m + titleH() - 1};
     }
-    TextOutW(dc, m, y + 3, t.c_str(), (int)t.size());
+    DrawTextW(dc, c.title.c_str(), (int)c.title.size(), &tr, DT);
+    RECT ul = {c.x, m + titleH(), c.x + c.w, m + titleH() + 1}; FillRect(dc, &ul, white);
+    RECT bl = {c.x + c.w, m, c.x + c.w + 1, h - m}; FillRect(dc, &bl, white);
+    // items, clipped below the title so scrolled rows slide under it
+    IntersectClipRect(dc, c.x - 4, top, c.x + c.w, h);
+    for (int i = 0; i < (int)c.items.size(); i++) {
+      int y = top + i * lh - c.scroll;
+      if (y + lh < top) continue;
+      if (y > h) break;
+      const std::wstring& t = c.items[i].name;
+      if (g_hoverCol == ci && g_hoverItem == i) {
+        SIZE sz = {}; GetTextExtentPoint32W(dc, t.c_str(), (int)t.size(), &sz);
+        hov = {c.x - 3, std::max(y, top), std::min<int>(c.x + sz.cx + 4, c.x + c.w - 1), y + lh};
+      }
+      RECT r = {c.x, y + 3, textR, y + lh};
+      DrawTextW(dc, t.c_str(), (int)t.size(), &r, DT);
+    }
+    if (c.items.empty()) {
+      const wchar_t* msg = c.folders.empty() ? L"(no folders)" : L"(empty)";
+      RECT r = {c.x, top + 3, textR, top + lh};
+      DrawTextW(dc, msg, -1, &r, DT);
+    }
+    SelectClipRgn(dc, nullptr);
   }
-  if (g_items.empty()) TextOutW(dc, m, m + 3, L"(desktop is empty)", 18);
-  // close X: two 2px-thick white diagonals. options: a pixel cog. Both shadowed like the text.
+  // close X: two 2px-thick diagonals. options: a pixel cog. Both shadowed like the text.
   RECT xr = closeRect(), orc = optsRect();
   if (g_hoverBtn == 1) hov = xr;
   if (g_hoverBtn == 2) hov = orc;
@@ -252,9 +375,9 @@ static void redraw() {
       if (COG[y][x] == '#') SetPixelV(dc, orc.left + BTN_PAD + x, orc.top + BTN_PAD + y, RGB(255, 255, 255));
   GdiFlush();
   uint32_t* px = (uint32_t*)bits;
-  std::vector<uint8_t> cov((size_t)w * h);   // text coverage: 0/255 without AA, grey levels with it
+  std::vector<uint8_t> cov((size_t)w * h);   // coverage: 0/255 without AA, grey levels with it
   for (size_t i = 0; i < cov.size(); i++) cov[i] = (uint8_t)(px[i] & 0xFF);
-  int tr = GetRValue(g_set.text), tg = GetGValue(g_set.text), tb = GetBValue(g_set.text);
+  int tr_ = GetRValue(g_set.text), tg = GetGValue(g_set.text), tb = GetBValue(g_set.text);
   int hr = GetRValue(g_set.hi), hg = GetGValue(g_set.hi), hb = GetBValue(g_set.hi);
   for (int y = 0; y < h; y++)
     for (int x = 0; x < w; x++) {
@@ -265,10 +388,10 @@ static void redraw() {
       int b = inHi ? HI_ALPHA : 1;
       // layers, bottom up, all premultiplied: highlight (or nearly clear), black shadow, coloured text
       int ua = sh + (255 - sh) * b / 255;
-      int k = inHi ? (255 - sh) * b / 255 : 0;       // how much highlight colour survives under the shadow
+      int k = inHi ? (255 - sh) * b / 255 : 0;
       int ur = hr * k / 255, ug = hg * k / 255, ub = hb * k / 255;
       int a = c + (255 - c) * ua / 255;
-      int r = (tr * c + (255 - c) * ur) / 255, g = (tg * c + (255 - c) * ug) / 255, bl = (tb * c + (255 - c) * ub) / 255;
+      int r = (tr_ * c + (255 - c) * ur) / 255, g = (tg * c + (255 - c) * ug) / 255, bl = (tb * c + (255 - c) * ub) / 255;
       px[i] = (uint32_t)a << 24 | (uint32_t)r << 16 | (uint32_t)g << 8 | (uint32_t)bl;
     }
   POINT dst = {rc.left, rc.top}, src = {0, 0}; SIZE sz = {w, h};
@@ -295,7 +418,7 @@ static void applySettings() {
   TEXTMETRICW tm = {}; GetTextMetricsW(dc, &tm);
   SelectObject(dc, o); ReleaseDC(nullptr, dc);
   g_lineH = (tm.tmHeight > 0 ? tm.tmHeight : g_set.size) + 6;
-  clampScroll();
+  clampAll();
   applyTaskbar();
   redraw();
   saveSettings();
@@ -362,7 +485,7 @@ static void showIcons() {
 // Win+D is taken over with a low-level keyboard hook: instead of Explorer's "show desktop" (which raises the
 // desktop over ggdesk), ggdesk minimizes every normal app window itself so ggdesk is what you see. Pressing
 // it again restores them, like the real one.
-static const UINT WM_SHOWDESK = WM_APP + 1;
+static const UINT WM_SHOWDESK = WM_APP + 1, WM_RENAMEDONE = WM_APP + 2;
 static HHOOK g_kbHook;
 static std::vector<HWND> g_minimized;
 static bool g_dDown;
@@ -442,7 +565,152 @@ static void autostartSet(bool on) {
   RegCloseKey(k);
 }
 
-static void refresh() { scan(); clampScroll(); g_hover = -1; redraw(); }
+static void refresh() { scanAll(); clampAll(); g_hoverItem = -1; redraw(); }
+
+static void columnsChanged() {
+  g_hoverCol = g_hoverItem = -1;
+  scanAll(); watchStart(); clampAll(); redraw(); saveSettings();
+}
+
+static std::wstring newColumnName() {
+  for (int n = 1;; n++) {
+    std::wstring s = n == 1 ? L"New Column" : L"New Column " + std::to_wstring(n);
+    bool used = false;
+    for (auto& c : g_cols) if (!_wcsicmp(c.title.c_str(), s.c_str())) used = true;
+    if (!used) return s;
+  }
+}
+
+// ---- renaming a title in place: a plain edit box popped up exactly over the title ----
+static WNDPROC g_editOld;
+static void endRename(bool keep) {
+  if (!g_renameEdit) return;
+  HWND e = g_renameEdit; g_renameEdit = nullptr;
+  if (keep && g_renameCol >= 0 && g_renameCol < (int)g_cols.size()) {
+    int n = GetWindowTextLengthW(e);
+    std::wstring t(n + 1, L'\0'); GetWindowTextW(e, &t[0], n + 1); t.resize(n);
+    if (!t.empty()) g_cols[g_renameCol].title = t;
+  }
+  g_renameCol = -1;
+  DestroyWindow(e);
+  redraw(); saveSettings();
+}
+static LRESULT CALLBACK editProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
+  if (msg == WM_KEYDOWN && wp == VK_RETURN) { endRename(true); return 0; }
+  if (msg == WM_KEYDOWN && wp == VK_ESCAPE) { endRename(false); return 0; }
+  if (msg == WM_CHAR && (wp == L'\r' || wp == 27)) return 0;
+  if (msg == WM_KILLFOCUS) PostMessageW(g_wnd, WM_RENAMEDONE, 0, 0);
+  return CallWindowProcW(g_editOld, h, msg, wp, lp);
+}
+static void startRename(int ci) {
+  endRename(true);
+  if (ci < 0 || ci >= (int)g_cols.size()) return;
+  Column& c = g_cols[ci];
+  g_renameCol = ci;
+  int w = std::max(c.w, 160);
+  g_renameEdit = CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_TOPMOST, L"EDIT", c.title.c_str(),
+                                 WS_POPUP | WS_BORDER | ES_AUTOHSCROLL, c.x - 3, margin() - 2, w + 6, titleH() + 4,
+                                 nullptr, nullptr, g_inst, nullptr);
+  if (!g_renameEdit) return;
+  SendMessageW(g_renameEdit, WM_SETFONT, (WPARAM)g_font, TRUE);
+  g_editOld = (WNDPROC)SetWindowLongPtrW(g_renameEdit, GWLP_WNDPROC, (LONG_PTR)editProc);
+  ShowWindow(g_renameEdit, SW_SHOW);
+  SetForegroundWindow(g_renameEdit);
+  SetFocus(g_renameEdit);
+  SendMessageW(g_renameEdit, EM_SETSEL, 0, -1);
+}
+
+// ---- shared bits for the two dialogs ----
+static HWND mkCtl(HWND parent, const wchar_t* cls, const wchar_t* txt, DWORD st, int x, int y, int w, int h, int id, DWORD ex = 0) {
+  HWND c = CreateWindowExW(ex, cls, txt, WS_CHILD | WS_VISIBLE | st, x, y, w, h, parent, (HMENU)(INT_PTR)id, g_inst, nullptr);
+  SendMessageW(c, WM_SETFONT, (WPARAM)g_uiFont, TRUE);
+  return c;
+}
+static HWND openDialog(const wchar_t* cls, const wchar_t* title, int cw, int ch) {
+  DWORD st = WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX;
+  RECT r = {0, 0, cw, ch}; AdjustWindowRect(&r, st, FALSE);
+  int w = r.right - r.left, hh = r.bottom - r.top;
+  int x = (GetSystemMetrics(SM_CXSCREEN) - w) / 2, y = (GetSystemMetrics(SM_CYSCREEN) - hh) / 2;
+  HWND h = CreateWindowExW(0, cls, title, st, x, y, w, hh, nullptr, nullptr, g_inst, nullptr);
+  if (h) { ShowWindow(h, SW_SHOW); SetForegroundWindow(h); }
+  return h;
+}
+
+// ---- column settings window: title, which folders it merges, max width ----
+enum { IDC_TITLE = 201, IDC_FOLDERS, IDC_ADD, IDC_REMOVE, IDC_WIDTH, IDC_OK, IDC_CANCEL };
+static HWND g_ccTitle, g_ccList, g_ccWidth;
+static const int COL_W = 420, COL_H = 280;
+
+static LRESULT CALLBACK colProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
+  switch (msg) {
+  case WM_CREATE: {
+    Column& c = g_cols[g_editCol];
+    mkCtl(h, L"STATIC", L"Title:", 0, 12, 15, 60, 16, 0);
+    g_ccTitle = mkCtl(h, L"EDIT", c.title.c_str(), ES_AUTOHSCROLL | WS_TABSTOP, 110, 12, COL_W - 122, 20, IDC_TITLE, WS_EX_CLIENTEDGE);
+    mkCtl(h, L"STATIC", L"Folders (merged into this column):", 0, 12, 44, 300, 16, 0);
+    g_ccList = mkCtl(h, L"LISTBOX", L"", WS_VSCROLL | WS_HSCROLL | LBS_NOINTEGRALHEIGHT | LBS_NOTIFY | WS_TABSTOP,
+                     12, 62, COL_W - 120, 130, IDC_FOLDERS, WS_EX_CLIENTEDGE);
+    for (auto& f : c.folders) SendMessageW(g_ccList, LB_ADDSTRING, 0, (LPARAM)f.c_str());
+    SendMessageW(g_ccList, LB_SETHORIZONTALEXTENT, 1200, 0);
+    mkCtl(h, L"BUTTON", L"Add...", BS_PUSHBUTTON | WS_TABSTOP, COL_W - 100, 62, 88, 24, IDC_ADD);
+    mkCtl(h, L"BUTTON", L"Remove", BS_PUSHBUTTON | WS_TABSTOP, COL_W - 100, 92, 88, 24, IDC_REMOVE);
+    mkCtl(h, L"STATIC", L"Max width (px):", 0, 12, 207, 96, 16, 0);
+    g_ccWidth = mkCtl(h, L"EDIT", std::to_wstring(c.maxW).c_str(), ES_NUMBER | WS_TABSTOP, 110, 204, 60, 20, IDC_WIDTH, WS_EX_CLIENTEDGE);
+    mkCtl(h, L"BUTTON", L"OK", BS_DEFPUSHBUTTON | WS_TABSTOP, COL_W - 184, COL_H - 36, 80, 24, IDC_OK);
+    mkCtl(h, L"BUTTON", L"Cancel", BS_PUSHBUTTON | WS_TABSTOP, COL_W - 92, COL_H - 36, 80, 24, IDC_CANCEL);
+    return 0;
+  }
+  case WM_COMMAND: {
+    int id = LOWORD(wp);
+    if (id == IDC_ADD) {
+      BROWSEINFOW bi = {}; bi.hwndOwner = h; bi.lpszTitle = L"Pick a folder to show in this column";
+      bi.ulFlags = BIF_RETURNONLYFSDIRS | BIF_NEWDIALOGSTYLE;
+      PIDLIST_ABSOLUTE pidl = SHBrowseForFolderW(&bi);
+      if (pidl) {
+        wchar_t path[MAX_PATH * 2] = {0};
+        if (SHGetPathFromIDListW(pidl, path) && path[0]) {
+          if (SendMessageW(g_ccList, LB_FINDSTRINGEXACT, (WPARAM)-1, (LPARAM)path) == LB_ERR)
+            SendMessageW(g_ccList, LB_ADDSTRING, 0, (LPARAM)path);
+        }
+        CoTaskMemFree(pidl);
+      }
+    } else if (id == IDC_REMOVE) {
+      int i = (int)SendMessageW(g_ccList, LB_GETCURSEL, 0, 0);
+      if (i >= 0) SendMessageW(g_ccList, LB_DELETESTRING, i, 0);
+    } else if (id == IDC_OK || id == IDOK) {
+      if (g_editCol >= 0 && g_editCol < (int)g_cols.size()) {
+        Column& c = g_cols[g_editCol];
+        int n = GetWindowTextLengthW(g_ccTitle);
+        std::wstring t(n + 1, L'\0'); GetWindowTextW(g_ccTitle, &t[0], n + 1); t.resize(n);
+        if (!t.empty()) c.title = t;
+        c.folders.clear();
+        int cnt = (int)SendMessageW(g_ccList, LB_GETCOUNT, 0, 0);
+        for (int i = 0; i < cnt; i++) {
+          int len = (int)SendMessageW(g_ccList, LB_GETTEXTLEN, i, 0);
+          std::wstring f(len + 1, L'\0'); SendMessageW(g_ccList, LB_GETTEXT, i, (LPARAM)&f[0]); f.resize(len);
+          c.folders.push_back(f);
+        }
+        wchar_t wb[16] = {0}; GetWindowTextW(g_ccWidth, wb, 16);
+        int v = _wtoi(wb); if (v >= 40 && v <= 4000) c.maxW = v;
+        c.scroll = 0;
+        columnsChanged();
+      }
+      DestroyWindow(h);
+    } else if (id == IDC_CANCEL || id == IDCANCEL) DestroyWindow(h);
+    return 0;
+  }
+  case WM_CTLCOLORSTATIC: SetBkColor((HDC)wp, GetSysColor(COLOR_BTNFACE)); return (LRESULT)GetSysColorBrush(COLOR_BTNFACE);
+  case WM_DESTROY: g_colWnd = nullptr; g_editCol = -1; return 0;
+  }
+  return DefWindowProcW(h, msg, wp, lp);
+}
+
+static void openColumnSettings(int ci) {
+  if (ci < 0 || ci >= (int)g_cols.size()) return;
+  if (g_colWnd) DestroyWindow(g_colWnd);
+  g_editCol = ci;
+  g_colWnd = openDialog(L"ggdesk_col", (L"Column settings - " + g_cols[ci].title).c_str(), COL_W, COL_H);
+}
 
 // ---- options window ----
 enum { ID_FONT = 101, ID_SIZE, ID_AA, ID_TASKBAR, ID_BOOT, ID_OK, ID_TEXTCOL, ID_HICOL };
@@ -501,22 +769,17 @@ static void optsChanged() {
 static LRESULT CALLBACK optsProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
   switch (msg) {
   case WM_CREATE: {
-    auto mk = [&](const wchar_t* cls, const wchar_t* txt, DWORD st, int x, int y, int w, int hh, int id) {
-      HWND c = CreateWindowExW(0, cls, txt, WS_CHILD | WS_VISIBLE | st, x, y, w, hh, h, (HMENU)(INT_PTR)id, g_inst, nullptr);
-      SendMessageW(c, WM_SETFONT, (WPARAM)g_uiFont, TRUE);
-      return c;
-    };
-    mk(L"STATIC", L"Font:", 0, 12, 15, 60, 16, 0);
-    g_cFont = mk(L"COMBOBOX", L"", CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP, 80, 12, OPT_W - 92, 320, ID_FONT);
-    mk(L"STATIC", L"Size (px):", 0, 12, 47, 66, 16, 0);
-    g_cSize = mk(L"COMBOBOX", L"", CBS_DROPDOWN | WS_VSCROLL | WS_TABSTOP, 80, 44, 80, 260, ID_SIZE);
-    g_cAA = mk(L"BUTTON", L"Anti-aliasing", BS_AUTOCHECKBOX | WS_TABSTOP, 12, 78, 300, 20, ID_AA);
-    g_cTaskbar = mk(L"BUTTON", L"Show taskbar icon", BS_AUTOCHECKBOX | WS_TABSTOP, 12, 102, 300, 20, ID_TASKBAR);
-    g_cBoot = mk(L"BUTTON", L"Start at boot", BS_AUTOCHECKBOX | WS_TABSTOP, 12, 126, 300, 20, ID_BOOT);
-    mk(L"BUTTON", L"Text colour...", BS_PUSHBUTTON | WS_TABSTOP, 12, 153, 110, 24, ID_TEXTCOL);
-    mk(L"BUTTON", L"Highlight colour...", BS_PUSHBUTTON | WS_TABSTOP, 190, 153, 128, 24, ID_HICOL);
-    mk(L"STATIC", L"Preview:", 0, 12, 194, 100, 16, 0);
-    mk(L"BUTTON", L"OK", BS_DEFPUSHBUTTON | WS_TABSTOP, OPT_W - 92, OPT_H - 36, 80, 24, ID_OK);
+    mkCtl(h, L"STATIC", L"Font:", 0, 12, 15, 60, 16, 0);
+    g_cFont = mkCtl(h, L"COMBOBOX", L"", CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP, 80, 12, OPT_W - 92, 320, ID_FONT);
+    mkCtl(h, L"STATIC", L"Size (px):", 0, 12, 47, 66, 16, 0);
+    g_cSize = mkCtl(h, L"COMBOBOX", L"", CBS_DROPDOWN | WS_VSCROLL | WS_TABSTOP, 80, 44, 80, 260, ID_SIZE);
+    g_cAA = mkCtl(h, L"BUTTON", L"Anti-aliasing", BS_AUTOCHECKBOX | WS_TABSTOP, 12, 78, 300, 20, ID_AA);
+    g_cTaskbar = mkCtl(h, L"BUTTON", L"Show taskbar icon", BS_AUTOCHECKBOX | WS_TABSTOP, 12, 102, 300, 20, ID_TASKBAR);
+    g_cBoot = mkCtl(h, L"BUTTON", L"Start at boot", BS_AUTOCHECKBOX | WS_TABSTOP, 12, 126, 300, 20, ID_BOOT);
+    mkCtl(h, L"BUTTON", L"Text colour...", BS_PUSHBUTTON | WS_TABSTOP, 12, 153, 110, 24, ID_TEXTCOL);
+    mkCtl(h, L"BUTTON", L"Highlight colour...", BS_PUSHBUTTON | WS_TABSTOP, 190, 153, 128, 24, ID_HICOL);
+    mkCtl(h, L"STATIC", L"Preview:", 0, 12, 194, 100, 16, 0);
+    mkCtl(h, L"BUTTON", L"OK", BS_DEFPUSHBUTTON | WS_TABSTOP, OPT_W - 92, OPT_H - 36, 80, 24, ID_OK);
     optsFill();
     return 0;
   }
@@ -566,7 +829,8 @@ static LRESULT CALLBACK optsProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
     HGDIOBJ of = SelectObject(dc, g_font);
     SetBkMode(dc, TRANSPARENT);
     std::vector<std::wstring> lines;
-    for (size_t i = 0; i < g_items.size() && lines.size() < 3; i++) lines.push_back(g_items[i].name + (g_items[i].dir ? L"\\" : L""));
+    if (!g_cols.empty())
+      for (size_t i = 0; i < g_cols[0].items.size() && lines.size() < 3; i++) lines.push_back(g_cols[0].items[i].name);
     const wchar_t* defs[] = {L"My Computer", L"Recycle Bin", L"Projects\\"};
     for (int i = 0; lines.size() < 3; i++) lines.push_back(defs[i]);
     for (size_t i = 0; i < lines.size(); i++) {
@@ -597,17 +861,20 @@ static LRESULT CALLBACK optsProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
 
 static void openOptions() {
   if (g_opts) { ShowWindow(g_opts, SW_RESTORE); SetForegroundWindow(g_opts); return; }
-  DWORD st = WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX;
-  RECT r = {0, 0, OPT_W, OPT_H}; AdjustWindowRect(&r, st, FALSE);
-  int w = r.right - r.left, hh = r.bottom - r.top;
-  int x = (GetSystemMetrics(SM_CXSCREEN) - w) / 2, y = (GetSystemMetrics(SM_CYSCREEN) - hh) / 2;
-  g_opts = CreateWindowExW(0, L"ggdesk_opts", L"ggdesk options", st, x, y, w, hh, nullptr, nullptr, g_inst, nullptr);
-  if (!g_opts) return;
-  ShowWindow(g_opts, SW_SHOW);
-  SetForegroundWindow(g_opts);
+  g_opts = openDialog(L"ggdesk_opts", L"ggdesk options", OPT_W, OPT_H);
 }
 
 // ---- main window ----
+enum { MENU_QUIT = 1, MENU_REFRESH, MENU_OPTIONS, MENU_NEWCOL, MENU_RENAME, MENU_COLSET, MENU_DELCOL };
+
+static void openItem(const Item& it) {
+  // ggdesk never takes focus, so hand the right to come to the front over to whatever it opens
+  AllowSetForegroundWindow(ASFW_ANY);
+  SHELLEXECUTEINFOW se = {sizeof se};
+  se.fMask = SEE_MASK_ASYNCOK; se.hwnd = g_wnd; se.lpFile = it.path.c_str(); se.nShow = SW_SHOWNORMAL;
+  if (!ShellExecuteExW(&se)) { se.lpVerb = L"openas"; ShellExecuteExW(&se); }   // nothing associated: "open with"
+}
+
 static LRESULT CALLBACK wndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
   switch (msg) {
   case WM_WINDOWPOSCHANGING: {
@@ -628,11 +895,19 @@ static LRESULT CALLBACK wndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
     SetWindowPos(h, HWND_BOTTOM, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
     return 0;
   case WM_DISPLAYCHANGE: case WM_DPICHANGED: case WM_SETTINGCHANGE:
-    layout(); clampScroll(); redraw(); return 0;
-  case WM_MOUSEWHEEL:
-    g_scroll -= GET_WHEEL_DELTA_WPARAM(wp) / WHEEL_DELTA * lineH() * 3;
-    clampScroll(); redraw(); return 0;
+    layout(); clampAll(); redraw(); return 0;
+  case WM_MOUSEWHEEL: {
+    // the wheel scrolls whichever column the pointer is over (wheel coordinates are screen-based)
+    POINT p = {GET_X_LPARAM(lp), GET_Y_LPARAM(lp)}; ScreenToClient(h, &p);
+    int it; int ci = hitTest(p.x, p.y, &it);
+    if (ci >= 0) {
+      g_cols[ci].scroll -= GET_WHEEL_DELTA_WPARAM(wp) / WHEEL_DELTA * lineH() * 3;
+      clampScroll(g_cols[ci]); redraw();
+    }
+    return 0;
+  }
   case WM_SHOWDESK: showDesktop(); return 0;
+  case WM_RENAMEDONE: endRename(true); return 0;
   case WM_LBUTTONUP: {
     int b = hitButton(GET_X_LPARAM(lp), GET_Y_LPARAM(lp));
     if (b == 1) DestroyWindow(h);
@@ -640,42 +915,51 @@ static LRESULT CALLBACK wndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
     return 0;
   }
   case WM_MOUSEMOVE: {
-    int hb = hitButton(GET_X_LPARAM(lp), GET_Y_LPARAM(lp));
-    int hv = hb ? -1 : hitItem(GET_Y_LPARAM(lp));
-    if (hv != g_hover || hb != g_hoverBtn) { g_hover = hv; g_hoverBtn = hb; redraw(); }
+    int x = GET_X_LPARAM(lp), y = GET_Y_LPARAM(lp);
+    int hb = hitButton(x, y), it = -1;
+    int ci = hb ? -1 : hitTest(x, y, &it);
+    if (ci < 0) it = -1;
+    if (hb != g_hoverBtn || ci != g_hoverCol || it != g_hoverItem) { g_hoverBtn = hb; g_hoverCol = ci; g_hoverItem = it; redraw(); }
     TRACKMOUSEEVENT t = {sizeof t, TME_LEAVE, h, 0}; TrackMouseEvent(&t);
     return 0;
   }
-  case WM_MOUSELEAVE: if (g_hover != -1 || g_hoverBtn) { g_hover = -1; g_hoverBtn = 0; redraw(); } return 0;
+  case WM_MOUSELEAVE:
+    if (g_hoverItem != -1 || g_hoverBtn) { g_hoverCol = g_hoverItem = -1; g_hoverBtn = 0; redraw(); }
+    return 0;
   case WM_LBUTTONDOWN: {
     // double-click detection done by hand: a never-activated layered window can miss WM_LBUTTONDBLCLK
-    static DWORD lastT; static POINT lastP; static int lastI = -1;
+    static DWORD lastT; static POINT lastP; static int lastC = -1, lastI = -1;
     int x = GET_X_LPARAM(lp), y = GET_Y_LPARAM(lp);
-    if (hitButton(x, y)) { lastI = -1; return 0; }
-    int i = hitItem(y);
+    if (hitButton(x, y)) { lastC = -1; return 0; }
+    int it; int ci = hitTest(x, y, &it);
     DWORD t = GetMessageTime();
-    bool dbl = i >= 0 && i == lastI && t - lastT <= GetDoubleClickTime() &&
+    bool dbl = ci >= 0 && it != -1 && ci == lastC && it == lastI && t - lastT <= GetDoubleClickTime() &&
                abs(x - lastP.x) <= GetSystemMetrics(SM_CXDOUBLECLK) && abs(y - lastP.y) <= GetSystemMetrics(SM_CYDOUBLECLK);
     if (dbl) {
-      lastI = -1;
-      // ggdesk never takes focus, so hand the right to come to the front over to whatever it opens
-      AllowSetForegroundWindow(ASFW_ANY);
-      SHELLEXECUTEINFOW se = {sizeof se};
-      se.fMask = SEE_MASK_ASYNCOK; se.hwnd = h; se.lpVerb = nullptr; se.lpFile = g_items[i].path.c_str(); se.nShow = SW_SHOWNORMAL;
-      if (!ShellExecuteExW(&se)) {
-        // no default verb (no app associated): show Windows' "open with" picker
-        se.lpVerb = L"openas"; ShellExecuteExW(&se);
-      }
-    } else { lastI = i; lastT = t; lastP = {x, y}; }
+      lastC = -1;
+      if (it == -2) startRename(ci);
+      else openItem(g_cols[ci].items[it]);
+    } else { lastC = ci; lastI = it; lastT = t; lastP = {x, y}; }
     return 0;
   }
   case WM_RBUTTONUP: {
+    int x = GET_X_LPARAM(lp), y = GET_Y_LPARAM(lp), it;
+    int ci = hitTest(x, y, &it);
+    bool onTitle = ci >= 0 && it == -2;
     HMENU m = CreatePopupMenu();
-    AppendMenuW(m, MF_STRING, MENU_REFRESH, L"Refresh");
-    AppendMenuW(m, MF_STRING, MENU_OPENFOLDER, L"Open Desktop folder");
-    AppendMenuW(m, MF_STRING, MENU_OPTIONS, L"Options...");
-    AppendMenuW(m, MF_SEPARATOR, 0, nullptr);
-    AppendMenuW(m, MF_STRING, MENU_QUIT, L"Quit ggdesk");
+    if (onTitle) {
+      AppendMenuW(m, MF_STRING, MENU_RENAME, L"Rename");
+      AppendMenuW(m, MF_STRING, MENU_COLSET, L"Settings...");
+      AppendMenuW(m, MF_STRING, MENU_DELCOL, L"Delete column");
+      AppendMenuW(m, MF_SEPARATOR, 0, nullptr);
+      AppendMenuW(m, MF_STRING, MENU_NEWCOL, L"New column");
+    } else {
+      AppendMenuW(m, MF_STRING, MENU_NEWCOL, L"New column");
+      AppendMenuW(m, MF_STRING, MENU_REFRESH, L"Refresh");
+      AppendMenuW(m, MF_STRING, MENU_OPTIONS, L"Options...");
+      AppendMenuW(m, MF_SEPARATOR, 0, nullptr);
+      AppendMenuW(m, MF_STRING, MENU_QUIT, L"Quit ggdesk");
+    }
     POINT pt; GetCursorPos(&pt);
     SetForegroundWindow(h);
     int c = TrackPopupMenu(m, TPM_RETURNCMD | TPM_RIGHTBUTTON, pt.x, pt.y, 0, h, nullptr);
@@ -683,12 +967,29 @@ static LRESULT CALLBACK wndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
     if (c == MENU_QUIT) DestroyWindow(h);
     else if (c == MENU_REFRESH) refresh();
     else if (c == MENU_OPTIONS) openOptions();
-    else if (c == MENU_OPENFOLDER && !g_dirs[0].empty()) ShellExecuteW(nullptr, L"open", g_dirs[0].c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+    else if (c == MENU_RENAME) startRename(ci);
+    else if (c == MENU_COLSET) openColumnSettings(ci);
+    else if (c == MENU_NEWCOL) {
+      Column nc; nc.title = newColumnName();
+      // dropped in after the clicked column, or at the end
+      int at = ci >= 0 ? ci + 1 : (int)g_cols.size();
+      g_cols.insert(g_cols.begin() + at, nc);
+      columnsChanged();
+      openColumnSettings(at);
+    } else if (c == MENU_DELCOL && ci >= 0) {
+      if (g_colWnd) DestroyWindow(g_colWnd);
+      g_cols.erase(g_cols.begin() + ci);
+      columnsChanged();
+    }
     return 0;
   }
   case WM_CLOSE: return 0;  // always open: only the X or the menu quits it
   case WM_ENDSESSION: if (wp) showIcons(); return 0;
-  case WM_DESTROY: if (g_opts) DestroyWindow(g_opts); showIcons(); PostQuitMessage(0); return 0;
+  case WM_DESTROY:
+    endRename(true);
+    if (g_opts) DestroyWindow(g_opts);
+    if (g_colWnd) DestroyWindow(g_colWnd);
+    showIcons(); PostQuitMessage(0); return 0;
   }
   return DefWindowProcW(h, msg, wp, lp);
 }
@@ -707,13 +1008,10 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int) {
   g_uiFont = CreateFontW(-11, 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET, OUT_TT_PRECIS, CLIP_DEFAULT_PRECIS,
                          NONANTIALIASED_QUALITY, DEFAULT_PITCH | FF_DONTCARE, g_face.empty() ? L"MS Sans Serif" : g_face.c_str());
   loadSettings();
-  g_dirs[0] = knownFolder(FOLDERID_Desktop);
-  g_dirs[1] = knownFolder(FOLDERID_PublicDesktop);
-  if (g_dirs[1] == g_dirs[0]) g_dirs[1].clear();
   g_iconBig = makeIcon(32); g_iconSmall = makeIcon(16);
 
   WNDCLASSEXW wc = {sizeof wc};
-  wc.style = 0; wc.lpfnWndProc = wndProc; wc.hInstance = inst;
+  wc.lpfnWndProc = wndProc; wc.hInstance = inst;
   wc.hCursor = LoadCursor(nullptr, IDC_ARROW); wc.lpszClassName = L"ggdesk";
   wc.hIcon = g_iconBig; wc.hIconSm = g_iconSmall;
   RegisterClassExW(&wc);
@@ -722,13 +1020,15 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int) {
   oc.hbrBackground = GetSysColorBrush(COLOR_BTNFACE); oc.lpszClassName = L"ggdesk_opts";
   oc.hIcon = g_iconBig; oc.hIconSm = g_iconSmall;
   RegisterClassExW(&oc);
+  oc.lpfnWndProc = colProc; oc.lpszClassName = L"ggdesk_col";
+  RegisterClassExW(&oc);
   // popup (no title bar) + never takes focus + per-pixel alpha. Taskbar button is a setting (applyTaskbar).
   g_wnd = CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_LAYERED, L"ggdesk", L"ggdesk", WS_POPUP,
                           0, 0, GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN), nullptr, nullptr, inst, nullptr);
   if (!g_wnd) return 1;
   SendMessageW(g_wnd, WM_SETICON, ICON_BIG, (LPARAM)g_iconBig);
   SendMessageW(g_wnd, WM_SETICON, ICON_SMALL, (LPARAM)g_iconSmall);
-  scan(); watchStart();
+  scanAll(); watchStart();
   layout();
   ShowWindow(g_wnd, SW_SHOWNOACTIVATE);
   applySettings();
@@ -739,10 +1039,11 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int) {
   MSG msg;
   while (GetMessageW(&msg, nullptr, 0, 0) > 0) {
     if (g_opts && IsDialogMessageW(g_opts, &msg)) continue;
+    if (g_colWnd && IsDialogMessageW(g_colWnd, &msg)) continue;
     TranslateMessage(&msg); DispatchMessageW(&msg);
   }
   if (g_kbHook) UnhookWindowsHookEx(g_kbHook);
-  for (auto w : g_watch) if (w != INVALID_HANDLE_VALUE) FindCloseChangeNotification(w);
+  for (HANDLE w : g_watch) FindCloseChangeNotification(w);
   if (g_font) DeleteObject(g_font);
   if (g_uiFont) DeleteObject(g_uiFont);
   CoUninitialize();

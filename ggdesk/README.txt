@@ -1,33 +1,44 @@
 ggdesk
 ======
 A borderless, see-through layer that fills the whole primary screen (it goes under the taskbar too), always
-sits behind every other window, and lists everything on your desktop in one white column with a 1px 1px black
-shadow so it reads on any wallpaper. Default text: goochie's MS Sans Serif, 16px, no anti-aliasing.
+sits behind every other window, and shows columns of files and folders over your wallpaper, in white with a
+1px 1px black shadow. Default text: goochie's MS Sans Serif, 16px, no anti-aliasing.
 While ggdesk runs, the normal desktop icons are hidden; they come back when you close it.
 (If ggdesk is killed from Task Manager the icons stay hidden: run it again and close it properly.)
-Folders come first and end in "\". Shortcuts show without ".lnk"/".url". Hidden/system files are skipped.
-It merges your own Desktop and the Public Desktop, and updates by itself when files are added or removed.
+
+Columns
+  Each column has a title (underlined) and lists everything in one or more folders, merged together.
+  Folders come first and end in "\". Shortcuts show without ".lnk"/".url". Hidden/system files are skipped.
+  A column is as wide as its longest name, up to its max width; longer names are cut off with "...".
+  A 1px vertical line marks each column's right edge. Lists update by themselves when files change.
+  The first run gives one column, "Desktop", showing your Desktop + the Public Desktop.
 
 Run ggdesk_prebuilt.exe. Only one copy runs at a time.
 
 Controls
-  Mouse wheel     scroll the list if it's longer than the screen
-  Double-click    open the item
-  Cog             (top right, next to the X) opens Options
-  White X         (top right corner) closes ggdesk
-  Right-click     menu: Refresh, Open Desktop folder, Options..., Quit ggdesk
-  Win+D           taken over while ggdesk runs: minimizes every app window so you land on ggdesk instead of
-                  Explorer's desktop; press again to bring them back
+  Double-click item     open it
+  Double-click title    rename the column in place (Enter keeps, Esc cancels)
+  Right-click title     Rename, Settings... (title, which folders it merges, max width), Delete column,
+                        New column
+  Right-click elsewhere New column, Refresh, Options..., Quit ggdesk
+  Mouse wheel           scroll the column under the pointer
+  Cog                   (top right, next to the X) opens Options
+  White X               (top right corner) closes ggdesk
+  Win+D                 taken over while ggdesk runs: minimizes every app window so you land on ggdesk
+                        instead of Explorer's desktop; press again to bring them back
 
-Options (changes apply live and are saved in HKCU\Software\ggdesk)
+New columns are called New Column, New Column 2, New Column 3... and open their settings straight away so
+you can add folders.
+
+Options (changes apply live; everything is saved in HKCU\Software\ggdesk)
   Font            the built-in MS Sans Serif or any installed font
   Size (px)       pick from the list or type a number
   Anti-aliasing   smooth (greyscale) text on/off
-  Text colour     colour of the list, the X and the cog (default white; the shadow stays black)
-  Highlight colour   colour of the hover bar (default black, drawn see-through)
   Show taskbar icon   gives ggdesk a taskbar button (and an Alt+Tab entry)
   Start at boot   adds/removes a HKCU\...\Run entry pointing at the exe wherever it currently is
-  Preview         shows the font as it will look
+  Text colour     colour of the text, lines, the X and the cog (default white; the shadow stays black)
+  Highlight colour   colour of the hover bar (default black, drawn see-through)
+  Preview         shows the font and colours as they will look
 
 Windows running as administrator can't be minimized by Win+D unless ggdesk is also run as administrator.
 
