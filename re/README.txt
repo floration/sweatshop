@@ -82,7 +82,9 @@ TEST MODE (30 fps, like the original hardware games)
   Zombies: one waits behind the hall counter. It wakes when it sees you, when you get close, or at a
   gunshot, then shambles over and bites (25 damage, 4 bites kill). Aiming turns you toward the nearest
   zombie you can see; 5 handgun hits put it down. Condition (STABLE/INJURED/CRITICAL, green/orange/red) is top right with a
-  sweeping ECG under it - the pulse gets faster and more ragged as you get hurt, flat when you die; when you
+  sweeping ECG under it - every point of damage makes it more violent (faster, taller
+  spikes punching out of the box, noise, skipped and ectopic beats, fibrillation bursts, the monitor
+  jolting and the label flashing on each beat near death), flat when you die; when you
   die, Enter starts again from the spawn.
   FIRST PERSON: Q, anywhere. The screen fades to black while a camera at your eyes is baked on the spot
   (same quality as the editor's bake, ~0.1 s on a worker thread), then fades in. Within 5 m of a zombie

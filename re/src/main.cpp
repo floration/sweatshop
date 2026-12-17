@@ -164,7 +164,7 @@ static void runShots() {
           g_in.hit[VK_TAB] = true; step(1); shotPng("fp_notes"); g_in.hit[VK_TAB] = true; step(1);
           g_in.hit['A'] = true; step(1); waitIn(); LOG("fp: turned left, yaw now %.0f deg", g_G.yaw * 180 / PI); g_in.hit['Q'] = true; step(1); for (int k = 0; k < 40 && g_G.fpPhase; k++) step(1); LOG("fp: Q leaves: phase %d", g_G.fpPhase);
           // the ECG under the condition text, one shot per state
-          for (int h : { 100, 50, 15 }) { startPlay(sc.spawnFloor, P(3.0f, 3.0f), PI / 2); g_G.zs.clear(); g_G.hp = h; step(4); Sleep(300); step(1);
+          for (int h : { 100, 50, 15, 3 }) { startPlay(sc.spawnFloor, P(3.0f, 3.0f), PI / 2); g_G.zs.clear(); g_G.hp = h; step(4); Sleep(300); step(1);
             char nm[32]; snprintf(nm, sizeof nm, "ecg_%d", h); shotPng(nm); }
           g_G.hp = 100; LOG("ecg: stable / injured / critical shots written"); }
     }

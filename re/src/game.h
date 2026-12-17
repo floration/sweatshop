@@ -565,23 +565,41 @@ struct Game {
         int lvl = hp > 66 ? 0 : hp > 33 ? 1 : 2; bool dead = hp <= 0;
         const char* cond = dead ? "" : lvl == 0 ? "STABLE" : lvl == 1 ? "INJURED" : "CRITICAL";
         int cr = lvl == 0 ? 80 : lvl == 1 ? 255 : 250, cg = lvl == 0 ? 235 : lvl == 1 ? 140 : 50, cb = lvl == 0 ? 110 : lvl == 1 ? 30 : 40; if (dead) { cr = 200; cg = 40; cb = 30; }
-        const int W = 64, H = 22, x0 = SW - W - 6, y0 = 7 + TXT_LH;
-        if (*cond) cv.text(SW - Canvas::textW(cond) - 6, 5, cond, RGBc(cr, cg, cb));
+        // violence follows the damage continuously: 0 at full health, 1 at death's door
+        float s = dead ? 0 : clampf(1 - hp / 100.0f, 0, 1), s2 = s * s;
+        float bpm = 64 + 125 * powf(s, 1.3f), speed = 34 + 14 * s;   // pixels per second
+        float now = (GetTickCount() % 600000) / 1000.0f;   // kept small so float time stays precise after long uptimes
+        auto hsh = [](float x) { return fabsf(fmodf(sinf(x * 12.9898f + 78.233f) * 43758.5453f, 1.0f)); };
+        auto val = [&](float tm) -> float { if (dead) return 0;
+            float ph = tm * bpm / 60, beat = floorf(ph), p = ph - beat, h1 = hsh(beat), h2 = hsh(beat + 31.7f), h3 = hsh(beat + 77.1f);
+            float noise = (hsh(floorf(tm * 260)) - .5f) * (.02f + .3f * s2) + sinf(tm * 2.3f) * .12f * s;   // hiss and wander
+            if (s > .55f && h3 < (s - .55f) * 1.1f)   // fibrillation: a beat lost in chaotic squiggle
+                return (sinf(tm * 47) * .5f + sinf(tm * 83 + h1 * 6) * .35f) * (.4f + .6f * s) + noise;
+            if (h2 < s2 * .22f) return noise + .04f * sinf(p * 9);                 // a dropped beat
+            p = clampf(p * (1 + (h1 - .5f) * .7f * s), 0, 1);                       // uneven timing
+            float amp = (1 + .9f * s) * (1 - .45f * s * h1 + .45f * s * h2);       // wilder, uneven spikes
+            float v = ecgWave(p) * amp;
+            if (h1 > 1 - s2 * .5f) { float d = (p - .6f) / .05f; v -= 1.5f * s * expf(-d * d); }   // an ectopic kick, deep and wide
+            if (p > .26f && p < .5f) v += .3f * s;                                  // the ST segment lifts
+            return v + noise; };
+        float kick = fabsf(val(now - 1.5f / speed)) > .7f ? 1.0f : 0.0f;   // the monitor jolts on each big spike
+        int jx = 0, jy = 0; if (s > .3f && kick > 0) { jx = (int)lroundf((hsh(floorf(now * 30)) - .5f) * 5 * s2); jy = (int)lroundf((hsh(floorf(now * 30) + 9) - .5f) * 4 * s2); }
+        const int W = 64, H = 22, x0 = SW - W - 6 + jx, y0 = 7 + TXT_LH + jy;
+        bool blink = s > .66f && kick > 0;   // the label flashes white with the beat when critical
+        if (*cond) cv.text(SW - Canvas::textW(cond) - 6 + jx, 5 + jy, cond, blink ? RGBc(255, 230, 220) : RGBc(cr, cg, cb));
         cv.blend(x0 - 1, y0 - 1, W + 2, H + 2, 0, 150);
+        if (kick > 0 && s > .3f) cv.blend(x0 - 1, y0 - 1, W + 2, H + 2, RGBc(cr, cg, cb), (int)(40 * s));   // the screen flares on the spike
         for (int gx = 0; gx < W; gx += 8) for (int gy = 0; gy < H; gy += 2) cv.pblend(x0 + gx, y0 + gy, RGBc(cr, cg, cb), 30);   // faint grid
-        float bpm = lvl == 0 ? 68.0f : lvl == 1 ? 98.0f : 138.0f, speed = 34;   // pixels per second
-        float now = GetTickCount() / 1000.0f, sweep = fmodf(now * speed, (float)W);
-        auto val = [&](float tm) -> float { if (dead) return 0; float ph = tm * bpm / 60; float beat = floorf(ph), p = ph - beat;
-            if (lvl == 2) { float hsh = fmodf(sinf(beat * 12.9898f) * 43758.5453f, 1.0f); hsh = fabsf(hsh); p = p * (.8f + .4f * hsh); return ecgWave(p) * (.6f + .5f * hsh) + .06f * sinf(tm * 41); }
-            return ecgWave(p) * (lvl == 1 ? .85f : 1.0f); };
+        float sweep = fmodf(now * speed, (float)W); int over = (int)(7 * s);   // the worse it gets, the further the trace punches out of the box
         int py = -1;
         for (int i = 0; i < W; i++) {
             float age = fmodf(sweep - i + W, (float)W);   // pixels since this column was drawn
             if (age > W - 7) { py = -1; continue; }       // the erase gap ahead of the pen
-            float v = 0; for (int k = 0; k < 4; k++) { float s = val(now - (age + k * .25f) / speed); if (fabsf(s) > fabsf(v)) v = s; }   // keep the peak inside the column
-            int y = y0 + H - 5 - (int)lroundf(v * (H - 7)); y = tclamp(y, y0, y0 + H - 1);
+            float v = 0; for (int k = 0; k < 4; k++) { float sm = val(now - (age + k * .25f) / speed); if (fabsf(sm) > fabsf(v)) v = sm; }   // keep the peak inside the column
+            int y = y0 + H - 7 - (int)lroundf(v * (H - 9)); y = tclamp(y, y0 - over, y0 + H - 1 + over / 2);
             float br = 1 - age / W * .75f; u32 c = RGBc((int)(cr * br), (int)(cg * br), (int)(cb * br));
-            if (py >= 0) cv.line(x0 + i - 1, py, x0 + i, y, c); else cv.fill(x0 + i, y, 1, 1, c);
+            if (py >= 0) { cv.line(x0 + i - 1, py, x0 + i, y, c); if (s > .4f) cv.line(x0 + i - 1, py + 1, x0 + i, y + 1, c); }   // a heavier pen when hurt
+            else cv.fill(x0 + i, y, 1, 1, c);
             if (age < 1.5f) cv.fill(x0 + i, y - 1, 2, 2, RGBc(255, 255, 255));
             py = y;
         }
