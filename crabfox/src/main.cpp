@@ -615,7 +615,7 @@ static void hud(float cxI, float cyI) {
         float flx = fx + p; const int FC = 6, FR = 4; auto wave = [&](int q) { return (q == 2 || q == 3) ? p : 0.0f; };
         for (int q = 0; q < FC; q++) u.rect(flx + q * 2 * p + sd, py + wave(q) + sd, 2 * p, FR * 2 * p, SH);
         for (int q = 0; q < FC; q++) u.rect(flx + q * 2 * p, py + wave(q) - p, 2 * p + (q == FC - 1 ? p : 0), FR * 2 * p + 2 * p, OLN);
-        for (int r = 0; r < FR; r++) for (int q = 0; q < FC; q++) u.rect(flx + q * 2 * p, py + wave(q) + r * 2 * p, 2 * p, 2 * p, ((r + q) & 1) ? C(.08f, .08f, .14f) : (prog >= 1 ? GOLD : WHITE)); }
+        for (int r = 0; r < FR; r++) for (int q = 0; q < FC; q++) u.rect(flx + q * 2 * p, py + wave(q) + r * 2 * p, 2 * p, 2 * p, ((r + q) & 1) ? C(.08f, .08f, .14f) : WHITE); }   // goochie: stays black and white at the goal
       pill(bx0 - p + sd, by - p + sd, bw + 2 * p, th + 2 * p, SH);   // hard shadow
       pill(bx0 - p, by - p, bw + 2 * p, th + 2 * p, OLN);              // a fine outline, rounded
       u.rect(bx0 + p, by, bw - 2 * p, th, C(.16f, .18f, .32f)); u.rect(bx0, by + p, bw, th - 2 * p, C(.16f, .18f, .32f));   // the road still to go
@@ -631,7 +631,7 @@ static void hud(float cxI, float cyI) {
               for (int r = -R - 1; r <= R + 1; r++) { float hw = (R + 1 - abs(r)) * p + p; u.rect(dx - hw + o, my + r * p + o, 2 * hw, p, col); } }
           for (int r = -R; r <= R; r++) { float hw = (R - abs(r)) * p + p; u.rect(dx - hw, my + r * p, 2 * hw, p, r < 0 ? dl : r > 0 ? dd : dc); u.rect(dx - hw, my + r * p, hw, p, r < 0 ? dc : r > 0 ? dc : dc); }
           u.rect(dx - 2 * p, my - 2 * p, p, p, C(1, 1, 1, passed ? 1.0f : .6f)); }   // a glint
-      { float is = iconPx(); pixIcon(u, floorf(cx - 9 * is), floorf(by + th * .5f - CRAB_H * is * .5f), is, CRAB_ICON, CRAB_H, CORAL); } }   // goochie: sitting on the track itself, drawn over it, not floating above
+      (void)cx; }   // goochie: no crab icon riding the bar any more, the sand fill shows how far you've come
     if (G.grazes) u.textf(W - 8, floorf(labY - 12 - 18 * iconPx() - lh - 17 * iconPx()),fade(C(.8f, .9f, 1), .7f), 1, 2, "graze %d", G.grazes);
     // the big one's health, under the comms box
     for (const Enemy& e : G.en) if (e.alive && e.type == E_HEAVY && e.state != ES_ENTER) { float bw = tmin(W * .5f, 240.0f), bx = floorf((W - bw) * .5f), by = 90 + c + 4; u.textf(W * .5f, 90, C(1, .6f, .3f), 1, 1, "BIG PUFFDAR"); u.rect(bx - 1, by, bw + 2, 6, C(0, 0, 0, .6f)); u.rect(bx, by + 1, bw * clampf(e.hp / e.maxhp, 0, 1), 4, e.hp < e.maxhp * .4f ? C(1, .2f, .15f) : C(1, .6f, .2f)); break; }
