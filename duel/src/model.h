@@ -163,10 +163,17 @@ static std::vector<uint8_t> buildBloodAtlas(uint32_t AW, uint32_t AH) {
         if (al <= 0) continue;
         // un-mix from the white paper: pix = ink * al + paper * (1 - al)
         size_t di = ((size_t)(cy + y) * AW + (cx + x)) * 4;
+        float rgb[3];
         for (int c = 0; c < 3; c++) {
           float v = (px[si * 4 + c] - 235.0f * (1 - al)) / al;
-          at[di + c] = (uint8_t)(v < 0 ? 0 : v > 255 ? 255 : v);
+          rgb[c] = v < 0 ? 0 : v > 255 ? 255 : v;
         }
+        // the sheet's round droplets are shaded dark in the middle, which the game's high-contrast grade crushes
+        // to black: keep the sheet's light/dark variation but squeeze it into a bright blood-red range
+        float r2 = 165 + rgb[0] * 0.35f, g2 = 8 + rgb[1] * 0.25f, b2 = 16 + rgb[2] * 0.25f;
+        at[di] = (uint8_t)(r2 > 255 ? 255 : r2);
+        at[di + 1] = (uint8_t)(g2 > 255 ? 255 : g2);
+        at[di + 2] = (uint8_t)(b2 > 255 ? 255 : b2);
         at[di + 3] = (uint8_t)(al * 255 + 0.5f);
       }
     BloodSpr s = {(cx) / (float)AW, (cy) / (float)AH, (cx + bw) / (float)AW, (cy + bh) / (float)AH, bw / (float)bh,

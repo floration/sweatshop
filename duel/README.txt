@@ -205,7 +205,9 @@ PLAYER MODEL
   hitscan hit (rail 70, laser 8 per tick, shotgun 7 per pellet) throws a dense tight stream on through the
   target along the shot, stretched along its flight; a projectile hit (rocket / grenade 90 direct, plasma 22,
   splash 25 + damage/2) bursts a splash out the way the blast pushed, and those splats spin a little and burn
-  away in the same screen-pixel block dissolve as the gibs. Drops stop where they hit the world.
+  away in the same screen-pixel block dissolve as the gibs. Drops stop where they hit the world. A kill
+  (game.h gibFx) bursts 260 splats out of the whole body in every direction, carried a little with the
+  knockback. The sheet's colours are squeezed into a bright red range so the grade never crushes them to black.
   GIBS: the body's triangles exactly as drawn the frame it died are cut into chunks (by which ~9-unit cube of the
   body each triangle's middle falls in, a few dozen chunks). Each chunk flies off with the velocity the body really
   had (its own movement plus the hit's knockback, x0.8-1.3), a burst outward from the middle of the body and a

@@ -207,9 +207,17 @@ static void explosionFx(V3 p, float scale, float r, float g, float b) {
 }
 // a death: just the sound now (goochie had the red blood cubes and blood sparks removed; the body itself gibs,
 // model.h gibStart)
+// on a kill (goochie): a big burst of blood splats out in every direction from the whole body, carried a little
+// with the body's knockback; they burn away in the gib dissolve like the projectile splashes
 static void gibFx(V3 p, V3 v) {
-  (void)v;
   sndGib(p);
+  V3 carry = v * 0.35f;
+  for (int i = 0; i < 260; i++) {
+    V3 d = norm(V3{frand2(), frand2(), frand2()});
+    V3 at = p + V3{frand2() * 10, frand2() * 10, -20 + frand() * 55} + d * (frand() * 6);
+    float sp = 140 + frand() * 520;
+    bloodPart(PT_BLOODS, at, d * sp + carry + V3{0, 0, 60}, 0.6f + frand() * 0.7f, 0.45f, 2.4f);
+  }
 }
 static void railFx(V3 a, V3 b, const float* c) {
   Trail t = {a, b, 0.9f, 0.9f, 2.5f, {c[0], c[1], c[2]}, false};  // see-through glow (additive), no outlines
