@@ -113,7 +113,7 @@ BUILD
   Text is the Megalomania font (uploads\Megalomania.ttf -> assets\megalomania.ttf, baked in as
   src\font_megalomania.inc). If the font is a pixel font, its native grid size is detected and text uses whole
   multiples of it, hard-edged. Each text size is rasterised by GDI at its real pixel size the first time it's used
-  (no scaling) and drawn one texel per pixel, with a hard black shadow down-right and a soft glow behind both;
+  (no scaling) and drawn one texel per pixel, with a hard black shadow down-right (no glow);
   characters it lacks fall back to a built-in 5x7 font at a whole-number scale. Fog lives in shaders\fog.glsl (shared by the world, map and skin shaders).
   After building, build.bat runs "duel.exe -selftest obj\selftest.txt" (headless, no window) and prints it:
   spawns clear and landing, run speed, the jump pad, every teleporter, bot routes, and a 60 s bot roam.

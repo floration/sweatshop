@@ -3,7 +3,7 @@
 // glyphs are drawn into a free strip of the atlas texture (gFontDirty makes the renderer re-upload it), and text is
 // drawn 1:1 on whole pixels. A size is named by its capital-letter height in pixels, round(6 * sc), so layouts
 // written in "units" (sc pixels per unit, capitals 6 units tall) keep working. text() gives every string a hard
-// black shadow down and to the right, with a soft glow in the text's colour behind both. Characters the font lacks (and everything, if the TTF can't be loaded) come
+// black shadow down and to the right (no glow). Characters the font lacks (and everything, if the TTF can't be loaded) come
 // from a built-in 5x7 font at a whole-number scale.
 #pragma once
 
@@ -271,7 +271,7 @@ static void text1(float x, float y, float sc, const char* s, float r, float g, f
     px += gl.adv;
   }
 }
-static float gTextGlow = 1.0f;  // glow strength (0 = none)
+static float gTextGlow = 0.0f;  // glow strength (0 = none; goochie had it removed)
 // text, back to front: a soft glow, a hard shadow down and to the right, then the text itself.
 // align 0 left, 1 centre, 2 right
 static void text(float x, float y, float sc, const char* s, float r, float g, float b, float a = 1, int align = 0) {
