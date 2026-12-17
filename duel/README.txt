@@ -198,6 +198,11 @@ PLAYER MODEL
   In game the clips cross-fade: idle, a 4-way run blended by which way the player is actually moving (sped up
   or slowed with speed, all four sharing one stride phase), the jump pose while airborne, and on death the
   body GIBS (model.h gibStart / gibDraw, replacing the ragdoll):
+  BLOOD (game.h bloodStream / bloodSplash, drawn as solid red billboards by fx.frag): a hitscan hit (rail,
+  laser, shotgun pellet) throws a tight stream of red drops on through the target along the shot (the rail a
+  big one); a projectile hit (rocket / grenade / plasma, direct or splash) bursts a splash out the way the blast
+  pushed, and those drops burn away in the same screen-pixel block dissolve as the gibs. Drops stop where they
+  hit the world.
   GIBS: the body's triangles exactly as drawn the frame it died are cut into chunks (by which ~9-unit cube of the
   body each triangle's middle falls in, a few dozen chunks). Each chunk flies off with the velocity the body really
   had (its own movement plus the hit's knockback, x0.8-1.3), a burst outward from the middle of the body and a

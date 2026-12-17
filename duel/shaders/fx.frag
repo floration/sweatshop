@@ -17,6 +17,25 @@ void main() {
     o = vec4(0.0, 0.0, 0.0, clamp(-vC.a - 10.0, 0.0, 1.0) * cov);
     return;
   }
+  if (vC.a <= -5.0) {
+    // blood billboard (game.h PT_BLOOD / PT_BLOODS), marked a = -6 - dissolve: a solid red drop (premultiplied, covers
+    // what's behind it). r = shade, g = seed, b = screen block size in px (0 = no block dissolve). The splash drops
+    // burn away in whole screen-pixel blocks with a hot edge, the same as the gibs (skin.frag).
+    float r = length(vUV * 2.0 - 1.0);
+    if (r > 1.0) discard;
+    float dis = clamp(-vC.a - 6.0, 0.0, 1.0);
+    vec3 col = vec3(0.62, 0.02, 0.03) * vC.r * (1.0 - 0.35 * r * r);
+    if (vC.b >= 1.0 && dis > 0.0) {
+      vec2 cell = floor(gl_FragCoord.xy / floor(vC.b));
+      float h = fract(sin(dot(cell + vC.g * 97.0, vec2(12.9898, 78.233))) * 43758.5453);
+      if (h < dis) discard;
+      if (h < dis + 0.15 * min(dis * 8.0, 1.0)) col = mix(col, vec3(1.0, 0.45, 0.25), 0.8);
+    }
+    float k = pc.misc.x * length(vP - pc.cam.xyz);
+    float vis = exp(-k * k);
+    o = vec4(col * vis, 1.0);
+    return;
+  }
   float d = length(vUV * 2.0 - 1.0);
   float f = clamp(1.0 - d, 0.0, 1.0);
   f = f * f * (3.0 - 2.0 * f);

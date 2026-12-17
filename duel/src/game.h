@@ -73,7 +73,7 @@ static void projHist(Proj& pr) {
 }
 static uint16_t gProjId = 1;
 
-enum { PT_SPARK, PT_SMOKE, PT_FLASH, PT_GIB, PT_DOT };
+enum { PT_SPARK, PT_SMOKE, PT_FLASH, PT_GIB, PT_DOT, PT_BLOOD, PT_BLOODS };  // BLOOD: hitscan stream, BLOODS: splash
 struct Part { int kind; V3 p, v, prev; float life, max, size; float c[3]; };
 static std::vector<Part> gParts;
 struct Trail { V3 a, b; float life, max, w; float c[3]; bool solid = false; };  // solid: opaque (the rail)
@@ -135,6 +135,27 @@ static void flashLight(V3 p, float r, float cr, float cg, float cb, float dur, b
   if (impact) r *= DL_IMPACT;
   if (gLight.t > 0 && gLight.r > r * 1.2f) return;
   gLight = {p, r, {cr, cg, cb}, dur, dur};
+}
+// blood: solid red billboards (fx.frag, premultiplied). c[0] = shade, c[2] = the particle's dissolve seed.
+// A hitscan hit throws a tight stream on through the target along the shot (dir); it just shrinks away.
+static void bloodStream(V3 p, V3 dir, int count) {
+  dir = norm(dir);
+  V3 r = norm(cross(dir, fabsf(dir.z) < 0.9f ? V3{0, 0, 1} : V3{1, 0, 0})), u = cross(r, dir);
+  for (int i = 0; i < count; i++) {
+    V3 d = norm(dir + r * (frand2() * 0.09f) + u * (frand2() * 0.09f));
+    part(PT_BLOOD, p + dir * (frand() * 4), d * (380 + frand() * 480), 0.45f + frand() * 0.4f, 1.1f + frand() * 1.3f,
+         0.55f + frand() * 0.45f, 0, frand());
+  }
+}
+// a projectile hit (direct or splash) bursts a splash out of the body, mostly the way the blast pushed it, and
+// the drops burn away in the same screen-space block dissolve as the gibs
+static void bloodSplash(V3 p, V3 dir, int count) {
+  dir = norm(dir);
+  for (int i = 0; i < count; i++) {
+    V3 d = norm(V3{frand2(), frand2(), frand2()} + dir * 0.7f + V3{0, 0, 0.35f});
+    part(PT_BLOODS, p + d * (2 + frand() * 6), d * (120 + frand() * 330), 0.55f + frand() * 0.45f, 2.0f + frand() * 2.8f,
+         0.55f + frand() * 0.45f, 0, frand());
+  }
 }
 static void sparks(V3 p, V3 n, int count, float r, float g, float b, float speed) {
   for (int i = 0; i < count; i++) {
@@ -610,6 +631,7 @@ static void radiusDamage(V3 o, int attacker, float dmg, float rad, int ignore, i
     V3 dir = ctr - o;
     dir.z += 24;
     damage(i, attacker, pts, norm(dir), at);
+    bloodSplash(ctr, dir, 10 + pts / 4);
   }
 }
 
@@ -657,7 +679,7 @@ static void shotgunPellets(int owner, V3 eye, V3 f, uint32_t seed, bool auth) {
     Tr t = traceLine(eye, eye + d * 8192, owner, true);
     Trail tr = {mz, t.end, 0.12f, 0.12f, 0.6f, {tc[0], tc[1], tc[2]}};
     gTrails.push_back(tr);
-    if (t.ent >= 0) { total += PELLET_DMG; target = t.ent; }
+    if (t.ent >= 0) { total += PELLET_DMG; target = t.ent; bloodStream(t.end, d, 2); }
     sparks(t.end, t.ent >= 0 ? -d : t.n, 3, tc[0], tc[1], tc[2], t.ent >= 0 ? 150 : 200);
   }
   if (auth && target >= 0) { damage(target, owner, total, f, AT_SHOTGUN); P[owner].hits++; }
@@ -672,7 +694,7 @@ static void fireWeapon(int i, int w, int a) {
   if (w == 0 && a == 0) {
     Tr t = traceLine(eye, eye + f * LASER_RANGE, i, true);
     p.laserEnd = t.end;
-    if (t.ent >= 0) { damage(t.ent, i, LASER_DMG, f, AT_LASER); sparks(t.end, -f, 2, p.col[0], p.col[1], p.col[2], 120); p.hits++; p.shots++; }
+    if (t.ent >= 0) { damage(t.ent, i, LASER_DMG, f, AT_LASER); bloodStream(t.end, f, 2); sparks(t.end, -f, 2, p.col[0], p.col[1], p.col[2], 120); p.hits++; p.shots++; }
     else { p.shots++; if (t.ent == -2) sparks(t.end, t.n, 2, p.col[0], p.col[1], p.col[2], 160); }
     flashLight(t.end, 120, p.col[0], p.col[1], p.col[2], 0.06f);
     return;
@@ -683,7 +705,7 @@ static void fireWeapon(int i, int w, int a) {
     V3 mz = muzzleOf(p);
     railFx(mz, t.end, p.col);
     sndRail(eye);
-    if (t.ent >= 0) { damage(t.ent, i, RAIL_DMG, f, AT_RAIL); p.hits++; }
+    if (t.ent >= 0) { damage(t.ent, i, RAIL_DMG, f, AT_RAIL); p.hits++; bloodStream(t.end, f, 18); }
     if (net) { EvRail e; memcpy(e.a, &mz, 12); memcpy(e.b, &t.end, 12); netEvent(EV_RAIL, &e, sizeof e); }
     return;
   }
@@ -751,7 +773,10 @@ static void explodeProj(Proj& pr, int direct) {
   if (pr.auth) {
     float dd = pr.kind == PJ_PLASMA ? 20.0f : 100.0f, sd = pr.kind == PJ_PLASMA ? 15.0f : 100.0f;
     float rad = pr.kind == PJ_ROCKET ? 120.0f : pr.kind == PJ_GRENADE ? 150.0f : 20.0f;
-    if (direct >= 0) { damage(direct, pr.owner, (int)dd, norm(pr.vel), at); P[pr.owner].hits++; }
+    if (direct >= 0) {
+      damage(direct, pr.owner, (int)dd, norm(pr.vel), at); P[pr.owner].hits++;
+      bloodSplash(pr.pos, pr.vel, pr.kind == PJ_PLASMA ? 8 : 34);
+    }
     radiusDamage(pr.pos, pr.owner, sd, rad, direct, at);
     if (pr.owner == 0 && netLive()) { EvExplode e; e.id = pr.id; memcpy(e.pos, &pr.pos, 12); netEvent(EV_EXPLODE, &e, sizeof e); }
   }
@@ -1138,6 +1163,17 @@ static void fxTick(float dt) {
       case PT_SPARK: q.v.z -= 500 * dt; q.v = q.v * (1 - 1.5f * dt); q.p += q.v * dt; break;
       case PT_SMOKE: q.v = q.v * (1 - 2 * dt); q.p += q.v * dt; q.size += 14 * dt; break;
       case PT_DOT: q.v = q.v * (1 - 3 * dt); q.p += q.v * dt; break;
+      case PT_BLOOD: case PT_BLOODS: {
+        // drops fly under gravity and stop dead where they hit the world
+        q.v.z -= (q.kind == PT_BLOOD ? 380 : 620) * dt;
+        q.v = q.v * (1 - (q.kind == PT_BLOOD ? 1.2f : 2.2f) * dt);
+        if (len(q.v) < 1) break;
+        V3 np = q.p + q.v * dt;
+        Tr t = traceLine(q.p, np, -1, false);
+        if (t.ent == -2) { q.p = t.end + t.n * 0.5f; q.v = {0, 0, 0}; }
+        else q.p = np;
+        break;
+      }
       case PT_GIB: {
         q.v.z -= GRAV * dt;
         V3 np = q.p + q.v * dt;
@@ -1447,6 +1483,14 @@ static void drawFx(float alpha) {
       case PT_SMOKE: sprite(gFx, p, q.size, q.c[0], q.c[1], q.c[2], k * 0.5f); break;
       case PT_FLASH: sprite(gFx, p, q.size * (1.4f - k * 0.6f), q.c[0], q.c[1], q.c[2], k * 1.6f); break;
       case PT_DOT: sprite(gFx, p, q.size * (1 + (1 - k) * 2), q.c[0], q.c[1], q.c[2], k * 0.9f); break;
+      case PT_BLOOD:  // stream: shrinks away
+        sprite(gFx, p, q.size * sqrtf(k), q.c[0], q.c[2], 0, -6.0f);
+        break;
+      case PT_BLOODS: {  // splash: full size, burns away in screen blocks over the back 70% of its life
+        float dis = clampf((0.7f - k) / 0.7f, 0, 1);
+        sprite(gFx, p, q.size, q.c[0], q.c[2], gGibCellPx, -6.0f - dis * 0.999f);
+        break;
+      }
       case PT_GIB: {
         float c[4] = {q.c[0], q.c[1], q.c[2], 1};
         boxM(gW, p - V3{q.size, q.size, q.size}, p + V3{q.size, q.size, q.size}, c, MAT_SKIN);
