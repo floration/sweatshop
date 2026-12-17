@@ -54,6 +54,10 @@ static HICON g_iconBig, g_iconSmall;
 static int g_lineH = 22;
 static std::vector<Column> g_cols;
 static int g_hoverCol = -1, g_hoverItem = -1, g_hoverBtn = 0;   // item -2 = the title; btn 1 close X, 2 cog
+static int g_selCol = -1; static std::wstring g_selPath;          // selected item (kept by path across rescans)
+static const int SEL_ALPHA_ACTIVE = 170, SEL_ALPHA_INACTIVE = 80;
+static bool g_active;   // ggdesk is the active window (tracked from WM_ACTIVATE)
+static bool isActive() { return g_active; }
 static std::vector<HANDLE> g_watch;
 static std::wstring g_face;   // family name inside the baked TTF
 static int g_renameCol = -1, g_editCol = -1;
@@ -327,13 +331,15 @@ static void redraw() {
   HBRUSH white = (HBRUSH)GetStockObject(WHITE_BRUSH);
   int lh = lineH(), m = margin(), top = itemsTop();
   const UINT DT = DT_SINGLELINE | DT_NOPREFIX | DT_END_ELLIPSIS | DT_LEFT | DT_TOP;
-  RECT hov = {0, 0, 0, 0};
+  // hover effects only while ggdesk is the active window; the selection always shows (dimmer when inactive)
+  bool active = isActive();
+  RECT hov = {0, 0, 0, 0}, sel = {0, 0, 0, 0};
   for (int ci = 0; ci < (int)g_cols.size(); ci++) {
     Column& c = g_cols[ci];
     int textR = c.x + c.w - 4;   // names stop short of the boundary line
     // title, a 1px underline, then the boundary line down the column's right edge
     RECT tr = {c.x, m + 2, textR, m + titleH()};
-    if (g_hoverCol == ci && g_hoverItem == -2) {
+    if (active && g_hoverCol == ci && g_hoverItem == -2) {
       SIZE sz = {}; GetTextExtentPoint32W(dc, c.title.c_str(), (int)c.title.size(), &sz);
       hov = {c.x - 3, m - 1, std::min<int>(c.x + sz.cx + 4, c.x + c.w - 1), m + titleH() - 1};
     }
@@ -347,9 +353,13 @@ static void redraw() {
       if (y + lh < top) continue;
       if (y > h) break;
       const std::wstring& t = c.items[i].name;
-      if (g_hoverCol == ci && g_hoverItem == i) {
+      bool isHov = active && g_hoverCol == ci && g_hoverItem == i;
+      bool isSel = g_selCol == ci && c.items[i].path == g_selPath;
+      if (isHov || isSel) {
         SIZE sz = {}; GetTextExtentPoint32W(dc, t.c_str(), (int)t.size(), &sz);
-        hov = {c.x - 3, std::max(y, top), std::min<int>(c.x + sz.cx + 4, c.x + c.w - 1), y + lh};
+        RECT r = {c.x - 3, std::max(y, top), std::min<int>(c.x + sz.cx + 4, c.x + c.w - 1), y + lh};
+        if (isHov) hov = r;
+        if (isSel) sel = r;
       }
       RECT r = {c.x, y + 3, textR, y + lh};
       DrawTextW(dc, t.c_str(), (int)t.size(), &r, DT);
@@ -363,8 +373,9 @@ static void redraw() {
   }
   // close X: two 2px-thick diagonals. options: a pixel cog. Both shadowed like the text.
   RECT xr = closeRect(), orc = optsRect();
-  if (g_hoverBtn == 1) hov = xr;
-  if (g_hoverBtn == 2) hov = orc;
+  if (active && g_hoverBtn == 1) hov = xr;
+  if (active && g_hoverBtn == 2) hov = orc;
+  int selA = active ? SEL_ALPHA_ACTIVE : SEL_ALPHA_INACTIVE;
   for (int k = 0; k < BTN; k++)
     for (int t = 0; t < 2; t++) {
       int x0 = xr.left + BTN_PAD + k + t, x1 = xr.left + BTN_PAD + BTN - 2 - k + t, yy = xr.top + BTN_PAD + k;
@@ -384,8 +395,10 @@ static void redraw() {
       size_t i = (size_t)y * w + x;
       int c = cov[i];
       int sh = (x >= 1 && y >= 1) ? cov[i - w - 1] : 0;
-      bool inHi = x >= hov.left && x < hov.right && y >= hov.top && y < hov.bottom;
-      int b = inHi ? HI_ALPHA : 1;
+      bool inSel = x >= sel.left && x < sel.right && y >= sel.top && y < sel.bottom;
+      bool inHov = x >= hov.left && x < hov.right && y >= hov.top && y < hov.bottom;
+      bool inHi = inSel || inHov;
+      int b = inSel ? std::max(selA, inHov ? HI_ALPHA : 0) : inHov ? HI_ALPHA : 1;
       // layers, bottom up, all premultiplied: highlight (or nearly clear), black shadow, coloured text
       int ua = sh + (255 - sh) * b / 255;
       int k = inHi ? (255 - sh) * b / 255 : 0;
@@ -521,6 +534,7 @@ static void showDesktop() {
   g_minimized.clear();
   EnumWindows(collectApp, 0);   // top to bottom z-order
   for (HWND h : g_minimized) ShowWindowAsync(h, SW_MINIMIZE);
+  SetForegroundWindow(g_wnd);   // you're now "on" ggdesk, so it's the active window
 }
 
 static LRESULT CALLBACK kbProc(int code, WPARAM wp, LPARAM lp) {
@@ -883,7 +897,36 @@ static LRESULT CALLBACK wndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
     p->hwndInsertAfter = HWND_BOTTOM; p->flags &= ~SWP_NOZORDER;
     return 0;
   }
-  case WM_MOUSEACTIVATE: return MA_NOACTIVATE;
+  // a click activates ggdesk (it still stays at the bottom) and the same click goes through to select/open
+  case WM_MOUSEACTIVATE: return MA_ACTIVATE;
+  case WM_ACTIVATE:
+    g_active = LOWORD(wp) != WA_INACTIVE;
+    redraw();
+    break;   // DefWindowProc gives it keyboard focus
+  case WM_KEYDOWN: {
+    // keyboard while active: up/down move the selection in its column, Enter opens it, F5 refreshes
+    if (wp == VK_F5) { refresh(); return 0; }
+    if (g_selCol < 0 || g_selCol >= (int)g_cols.size()) return 0;
+    Column& c = g_cols[g_selCol];
+    int cur = -1;
+    for (int i = 0; i < (int)c.items.size(); i++) if (c.items[i].path == g_selPath) cur = i;
+    if (wp == VK_RETURN && cur >= 0) { openItem(c.items[cur]); return 0; }
+    int n = (int)c.items.size(), nx = cur;
+    if (wp == VK_UP) nx = cur < 0 ? 0 : cur - 1;
+    else if (wp == VK_DOWN) nx = cur + 1;
+    else if (wp == VK_HOME) nx = 0;
+    else if (wp == VK_END) nx = n - 1;
+    else return 0;
+    if (n == 0) return 0;
+    nx = std::max(0, std::min(n - 1, nx));
+    g_selPath = c.items[nx].path;
+    // keep it in view
+    int vis = GetSystemMetrics(SM_CYSCREEN) - itemsTop() - margin();
+    if (nx * lineH() < c.scroll) c.scroll = nx * lineH();
+    if ((nx + 1) * lineH() > c.scroll + vis) c.scroll = (nx + 1) * lineH() - vis;
+    clampScroll(c); redraw();
+    return 0;
+  }
   case WM_ERASEBKGND: return 1;
   case WM_SYSCOMMAND:
     if ((wp & 0xFFF0) == SC_MINIMIZE || (wp & 0xFFF0) == SC_MAXIMIZE || (wp & 0xFFF0) == SC_CLOSE) return 0;
@@ -935,6 +978,10 @@ static LRESULT CALLBACK wndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
     DWORD t = GetMessageTime();
     bool dbl = ci >= 0 && it != -1 && ci == lastC && it == lastI && t - lastT <= GetDoubleClickTime() &&
                abs(x - lastP.x) <= GetSystemMetrics(SM_CXDOUBLECLK) && abs(y - lastP.y) <= GetSystemMetrics(SM_CYDOUBLECLK);
+    // a single click selects an item; clicking empty space clears the selection
+    if (ci >= 0 && it >= 0) { g_selCol = ci; g_selPath = g_cols[ci].items[it].path; }
+    else if (it != -2) { g_selCol = -1; g_selPath.clear(); }
+    redraw();
     if (dbl) {
       lastC = -1;
       if (it == -2) startRename(ci);
@@ -1023,7 +1070,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int) {
   oc.lpfnWndProc = colProc; oc.lpszClassName = L"ggdesk_col";
   RegisterClassExW(&oc);
   // popup (no title bar) + never takes focus + per-pixel alpha. Taskbar button is a setting (applyTaskbar).
-  g_wnd = CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_LAYERED, L"ggdesk", L"ggdesk", WS_POPUP,
+  g_wnd = CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_LAYERED, L"ggdesk", L"ggdesk", WS_POPUP,
                           0, 0, GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN), nullptr, nullptr, inst, nullptr);
   if (!g_wnd) return 1;
   SendMessageW(g_wnd, WM_SETICON, ICON_BIG, (LPARAM)g_iconBig);

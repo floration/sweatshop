@@ -15,8 +15,14 @@ Columns
 
 Run ggdesk_prebuilt.exe. Only one copy runs at a time.
 
+Clicking ggdesk makes it the active window (it still stays behind everything). Hover highlights only show
+while it's active; clicks work either way, so the first click on it already selects/opens.
+
 Controls
+  Click item            select it (selection stays visible, dimmer when ggdesk isn't active)
+  Click empty space     clear the selection
   Double-click item     open it
+  Up/Down/Home/End      move the selection (while active); Enter opens it, F5 refreshes
   Double-click title    rename the column in place (Enter keeps, Esc cancels)
   Right-click title     Rename, Settings... (title, which folders it merges, max width), Delete column,
                         New column
