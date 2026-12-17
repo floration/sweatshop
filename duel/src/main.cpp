@@ -330,14 +330,20 @@ static void onDisconnected(const char* why) {
 // ---- menu ---------------------------------------------------------------------------------------------------------
 // MI_BOT sits past MI_COUNT: it isn't listed in the ESC menu any more (goochie moved it to the F1 debug menu),
 // but menuAdjust still handles it for the debug menu and F2
-enum { MI_RESUME, MI_PRACTICE, MI_HOST, MI_JOIN, MI_PHYS, MI_SENS, MI_FOV, MI_VOL, MI_FULL, MI_QUIT, MI_COUNT, MI_BOT };
+// The settings live on their own OPTIONS page (goochie): MI_PHYS..MI_BACK show only while gOptions is set.
+enum { MI_RESUME, MI_PRACTICE, MI_HOST, MI_JOIN, MI_OPTIONS, MI_QUIT,
+       MI_PHYS, MI_SENS, MI_FOV, MI_VOL, MI_FULL, MI_BACK, MI_COUNT, MI_BOT };
+static bool gOptions = false;
 static const char* BOT_NAMES[] = {"OFF", "DUMMY", "FIGHTER"};  // dummy moves but never shoots, fighter shoots back
 static int gSel = 1;  // (MI_PRACTICE: the title menu has no RESUME)
 static float gItemY[MI_COUNT], gItemH = 0;
 // false until a match is started from the main menu (goochie: don't load straight into a match). Until then the
 // menu can't be closed, the simulation doesn't run and the menu sits on a solid dark grey background.
 static bool gInMatch = false;
-static bool menuItemShown(int i) { return gInMatch || i != MI_RESUME; }
+static bool menuItemShown(int i) {
+  if (gOptions) return i >= MI_PHYS && i <= MI_BACK;
+  return i <= MI_QUIT && (gInMatch || i != MI_RESUME);
+}
 
 static void menuLabel(int i, char* out, int n) {
   switch (i) {
@@ -353,6 +359,8 @@ static void menuLabel(int i, char* out, int n) {
     case MI_VOL: snprintf(out, n, "VOLUME  < %d >", gVol); break;
     case MI_FULL: snprintf(out, n, "FULLSCREEN  < %s >", gFullscreen ? "ON" : "OFF"); break;
     case MI_QUIT: snprintf(out, n, "QUIT"); break;
+    case MI_OPTIONS: snprintf(out, n, "OPTIONS"); break;
+    case MI_BACK: snprintf(out, n, "BACK"); break;
   }
 }
 static void closeMenu() { if (!gInMatch) return; gMenu = false; gSwallow = gLmb; }
@@ -390,6 +398,8 @@ static void menuActivate(int i) {
       saveCfg();
       break;
     case MI_QUIT: gQuit = true; break;
+    case MI_OPTIONS: gOptions = true; gSel = MI_PHYS; break;
+    case MI_BACK: gOptions = false; gSel = MI_OPTIONS; break;
     default: menuAdjust(i, 1); return;
   }
   sndSwitch();
@@ -397,7 +407,7 @@ static void menuActivate(int i) {
 static void menuInput() {
   if (gKeyHit[VK_UP]) { do gSel = (gSel + MI_COUNT - 1) % MI_COUNT; while (!menuItemShown(gSel)); sndSwitch(); }
   if (gKeyHit[VK_DOWN]) { do gSel = (gSel + 1) % MI_COUNT; while (!menuItemShown(gSel)); sndSwitch(); }
-  if (!menuItemShown(gSel)) gSel = MI_PRACTICE;
+  if (!menuItemShown(gSel)) gSel = gOptions ? MI_PHYS : MI_PRACTICE;
   if (gKeyHit[VK_LEFT]) menuAdjust(gSel, -1);
   if (gKeyHit[VK_RIGHT]) menuAdjust(gSel, 1);
   if (gWheel) { menuAdjust(gSel, gWheel > 0 ? 1 : -1); }
@@ -421,7 +431,10 @@ static void menuInput() {
     else menuActivate(hover);
   }
   if (gKeyHit[VK_RETURN]) menuActivate(gSel);
-  if (gKeyHit[VK_ESCAPE]) closeMenu();
+  if (gKeyHit[VK_ESCAPE]) {
+    if (gOptions) { gOptions = false; gSel = MI_OPTIONS; sndSwitch(); }
+    else closeMenu();
+  }
 }
 
 static void drawMenu() {
@@ -1058,12 +1071,18 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
       else if (shotStage == 21 && !gGrabOut) {
         char p[MAX_PATH]; snprintf(p, sizeof p, "%s_menu.png", gShot);
         savePng(p, shotPx, gGrabW, gGrabH);
+        gOptions = true; gSel = MI_PHYS;
+        shotStage = 22; shotT0 = t;
+      } else if (shotStage == 22 && t - shotT0 > 0.2) { gGrabOut = &shotPx; shotStage = 23; }
+      else if (shotStage == 23 && !gGrabOut) {
+        char p[MAX_PATH]; snprintf(p, sizeof p, "%s_options.png", gShot);
+        savePng(p, shotPx, gGrabW, gGrabH);
         break;
       }
       if (t - shotT0 > 10) break;  // something went wrong: don't hang the build
     }
     // ---- input
-    if (gKeyHit[VK_ESCAPE] && !gMenu) { gMenu = true; gSel = MI_RESUME; gKeyHit[VK_ESCAPE] = false; }
+    if (gKeyHit[VK_ESCAPE] && !gMenu) { gMenu = true; gOptions = false; gSel = MI_RESUME; gKeyHit[VK_ESCAPE] = false; }
     if (gKeyHit[VK_F11]) { setFullscreen(!gFullscreen); saveCfg(); }
     if (gKeyHit[VK_F1] && !gMenu) { gDbgOpen = !gDbgOpen; sndSwitch(); }
     if (gMenu) menuInput();

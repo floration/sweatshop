@@ -115,7 +115,9 @@ CONTROLS
                   black), with no match running:
                   PRACTICE, HOST GAME or JOIN starts one (until then ESC doesn't close the menu and nothing
                   is simulated). In a match ESC brings the same menu back over the dimmed game, with RESUME.
-  ESC             menu (physics, sensitivity, FOV, volume, fullscreen, host / join); just the title and
+  OPTIONS         a page of the menu holding PHYSICS, SENSITIVITY, FOV, VOLUME and FULLSCREEN; BACK or ESC
+                  returns to the main list
+  ESC             menu (practice, host / join, options, quit); just the title and
                   the items, no game / controls explanation text. In both menus the hovered / selected
                   item has no background bar; its text turns maroon (all other text stays white).
   F1              debug menu (mouse is freed while it's open; click or Up/Down + Enter):
