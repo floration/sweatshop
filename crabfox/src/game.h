@@ -9,7 +9,7 @@
 static const float CAM_BACK = 5.4f, CAM_UP = 1.55f, CAM_FOLLOW_X = .6f, CAM_FOLLOW_Y = .72f;
 static const float PX = 8.5f, PY0 = -4.2f, PY1 = 5.2f, SEA_Y = -9.0f;
 static const float HIT_RX = .74f, HIT_RY = .38f;   // the crab's hitbox against bullets: an ellipse over most of the shell (not the legs or claws)
-static const int MAX_HP = 6;
+static const int MAX_HP = 6, START_HP = 3;   // goochie: you start a run with 3 shells; heals can take you up to 6
 static const float ROLL_T = .5f, ROLL_CD = .35f;   // ROLL_CD: the least gap between two rolls
 // goochie: rolls come out of a segmented charge bar (more uses later). Each roll spends a segment; they refill slowly, one at a time.
 static const int ROLL_SEGS = 3; static const float ROLL_REGEN = 7.0f;   // seconds per segment
@@ -574,7 +574,7 @@ struct Game {
     }
 
     void reset() {
-        mystic = false; pp = V(0, -1, 0); pv = V(0, 0, 0); rollA = pitchA = yawA = 0; rollT = 0; rollCd = 0; rollDir = 1; rollCharge = (float)ROLL_SEGS; zap = 1; zapCd = 0; zapFlash = 0; waveOn = false; invuln = 1.5f; hurtT = 0; fireCd = 0; clawOpen[0] = clawOpen[1] = 0; hp = MAX_HP; claw = 0; alive = true; deadT = 0; legMask = 63; lostLegs.clear();
+        mystic = false; pp = V(0, -1, 0); pv = V(0, 0, 0); rollA = pitchA = yawA = 0; rollT = 0; rollCd = 0; rollDir = 1; rollCharge = (float)ROLL_SEGS; zap = 1; zapCd = 0; zapFlash = 0; waveOn = false; invuln = 1.5f; hurtT = 0; fireCd = 0; clawOpen[0] = clawOpen[1] = 0; hp = START_HP; claw = 0; alive = true; deadT = 0; legMask = 63; lostLegs.clear();
         aim = V(0, 0, -1); shake = flash = 0; aimHit = -1; time = 0; scroll = 0; speed = 46; diff = 1; flowK = 1;
         en.clear(); gr.clear(); bu.clear(); pa.clear(); de.clear(); be.clear(); pops.clear(); tl.clear(); streaks.clear();
         spawnT = 2.0f; nextHeavy = 85; streakAcc = 0; eshotSnd = grazeSnd = hitSnd = 0; wave = 0;
@@ -695,7 +695,7 @@ struct Game {
     // keep as many legs on as there are hearts: knock off a random one per heart lost, regrow a random one per heart mended
     void updateLegs(float dt) {
         int have = 0; for (int b = 0; b < 6; b++) if (legMask & (1 << b)) have++;
-        int want = clampi(hp, 0, 6);
+        int want = clampi(hp * 2, 0, 6);   // two legs per shell, so the starting 3 shells keep all six
         while (have > want) {
             int k = rndi(have), b = 0; for (; b < 6; b++) if (legMask & (1 << b)) { if (k-- == 0) break; }
             legMask &= ~(1 << b); have--;

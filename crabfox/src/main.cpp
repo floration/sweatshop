@@ -580,17 +580,37 @@ static void hud(float cxI, float cyI) {
       }
       // goochie: the ZAP energy bar (M2) over the bubbles: a chunky pixel bar, yellow, ticked in tenths. It only fills from kills,
       // flashes white when a kill tops it up, and blinks red when it's too low to fire
-      { float bw = rowW, bh = floorf(7 * s), by = floorf(gy - 8 * s - bh), bx = rx; const int sd = Ui::shadowPx();
-        u.rect(bx - s + sd, by - s + sd, bw + 2 * s, bh + 2 * s, C(0, 0, 0, .7f));
-        u.rect(bx - s, by - s, bw + 2 * s, bh + 2 * s, C(.05f, .03f, .09f, .95f));
-        float fw = floorf(bw * clampf(G.zap, 0, 1) / s) * s;
-        bool low = G.zap < ZAP_COST; float fl = clampf(G.zapFlash / .35f, 0, 1);
-        Col fc = C(1 + (1 - 1) * fl, .86f + (1 - .86f) * fl, .22f + (1 - .22f) * fl);
-        if (fw > 0) { u.rect(bx, by, fw, bh, fc); u.rect(bx, by, fw, s, C(1, 1, .8f, .9f)); u.rect(bx, by + bh - s, fw, s, C(.8f, .5f, .08f, .9f)); }
-        for (int k = 1; k < 10; k++) u.rect(floorf(bx + bw * k / 10), by, s, bh, C(.05f, .03f, .09f, .55f));
-        if (low && fmodf(G.time, .5f) < .25f) u.rect(bx, by, bw, bh, C(1, .2f, .2f, .25f));
-        if (G.zap >= 1 && !G.waveOn) {   // goochie: full: the bar pulses (no ZAP / Q FLASH WAVE labels any more)
-            float pu = .5f + .5f * sinf(G.time * 9); u.rect(bx, by, bw, bh, C(1, 1, 1, .15f + .3f * pu)); } }
+      // goochie: 8 segments and ornamental: a gold rail with diamond finials at both ends, eight bevelled cells set in it like gems,
+      // each filling in turn; a full bar pulses and the finials glow
+      { const int NSEG = 8; const float sd = (float)Ui::shadowPx();
+        const float fin = 4 * s, bh = floorf(8 * s), by = floorf(gy - 9 * s - bh), bx = rx + fin + s, bw = rowW - 2 * (fin + s), gap = s;
+        const float cw = floorf((bw - (NSEG - 1) * gap) / NSEG / s) * s, tw = NSEG * cw + (NSEG - 1) * gap, x0 = floorf(bx + (bw - tw) * .5f);
+        const bool full = G.zap >= 1 && !G.waveOn, low = G.zap < ZAP_COST; const float fl = clampf(G.zapFlash / .35f, 0, 1), pu = full ? .5f + .5f * sinf(G.time * 9) : 0;
+        const Col gold = C(1, .78f, .25f), goldD = C(.55f, .32f, .08f), frame = C(.06f, .04f, .10f, .95f);
+        auto diamond = [&](float cx, float cy, float r, Col col) { for (float d = -r; d <= r; d += s) { float hw = r - fabsf(d); u.rect(cx - hw - s * .5f, cy + d - s * .5f, 2 * hw + s, s, col); } };
+        // the hard shadow under the whole piece
+        u.rect(x0 - 2 * s + sd, by - 2 * s + sd, tw + 4 * s, bh + 4 * s, C(0, 0, 0, .7f));
+        diamond(x0 - 2 * s - fin * .5f + sd, by + bh * .5f + sd, fin, C(0, 0, 0, .7f)); diamond(x0 + tw + 2 * s + fin * .5f + sd, by + bh * .5f + sd, fin, C(0, 0, 0, .7f));
+        // the gold rail round the cells, dark inside
+        u.rect(x0 - 2 * s, by - 2 * s, tw + 4 * s, bh + 4 * s, goldD); u.rect(x0 - 2 * s, by - 2 * s, tw + 4 * s, s, gold);
+        u.rect(x0 - s, by - s, tw + 2 * s, bh + 2 * s, frame);
+        // the finials: gold diamonds with a bright core, glowing when the bar is full
+        Col fc0 = full ? C(1, 1, .8f) : gold;
+        for (int e = 0; e < 2; e++) { float cx = e ? x0 + tw + 2 * s + fin * .5f : x0 - 2 * s - fin * .5f, cy = floorf(by + bh * .5f);
+            diamond(cx, cy, fin, goldD); diamond(cx, cy, fin - s, fc0); diamond(cx, cy, s, full ? C(1, 1, 1) : C(1, .95f, .7f)); }
+        for (int k = 0; k < NSEG; k++) {
+            float cx = x0 + k * (cw + gap), f = clampf(G.zap * NSEG - k, 0, 1);
+            u.rect(cx, by, cw, bh, C(.14f, .10f, .18f, 1));   // the empty socket
+            u.rect(cx, by + bh - s, cw, s, C(.22f, .17f, .28f, 1));
+            if (f > 0) { float fh = floorf(bh * f / s) * s, fy = by + bh - fh;   // it fills from the bottom
+                Col base = C(1, .82f + .18f * fl, .18f + .82f * fl);
+                u.rect(cx, fy, cw, fh, f >= 1 ? base : C(base.r * .8f, base.g * .7f, base.b * .6f));
+                if (f >= 1) { u.rect(cx, by, cw, s, C(1, 1, .85f)); u.rect(cx, by + s, s, bh - 2 * s, C(1, .95f, .6f));   // bevel: lit top and left
+                    u.rect(cx, by + bh - s, cw, s, C(.75f, .42f, .05f)); u.rect(cx + cw - s, by + s, s, bh - 2 * s, C(.85f, .55f, .1f));   // shaded bottom and right
+                    u.rect(cx + s, by + s, s, s, C(1, 1, 1)); } }   // a glint
+            if (full) u.rect(cx, by, cw, bh, C(1, 1, 1, .12f + .3f * pu));
+        }
+        if (low && fmodf(G.time, .5f) < .25f) u.rect(x0, by, tw, bh, C(1, .2f, .2f, .3f)); }
     }
     // the stage bar (goochie): a dot where each level starts and one at the end, the crab travelling along it
     // goochie: chunkier and nicer: a pixel capsule track with a dark outline and hard shadow, a shine on the travelled part,
