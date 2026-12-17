@@ -27,9 +27,14 @@ vec3 ocean(vec3 dir, float d) {
     float w3 = sin(q.y*0.9 + q.x*0.35 + t*2.6);
     vec3 n = normalize(vec3(w2*0.05 + w3*0.03, 1.0, w1*0.09 + w3*0.04));
     vec3 col = mix(vec3(0.015, 0.05, 0.13), vec3(0.05, 0.20, 0.32), 0.5 + 0.3*w1);
-    vec2 g = q / 9.0; vec2 fw = max(fwidth(g), vec2(1e-4)); vec2 gl = abs(fract(g - 0.5) - 0.5) / fw;
-    float line = (1.0 - min(min(gl.x, gl.y), 1.0)) * (1.0 - smoothstep(0.25, 0.6, max(fw.x, fw.y)));
-    col += vec3(1.0, 0.30, 0.75) * line * 0.55 * exp(-d*0.006);
+    // goochie: no neon grid on a real sea (that's only the loading box between levels). Instead: whitecaps streaking
+    // on the wave crests, and a glittering path of warm light on the water under the low sunset glow
+    float fade = exp(-d*0.006);
+    float crest = smoothstep(0.55, 0.95, w1 * 0.6 + w3 * 0.4) * vnoise(q * vec2(0.22, 0.06) + vec2(0.0, t * 0.3), 41);
+    col += vec3(0.85, 0.90, 0.95) * smoothstep(0.35, 0.6, crest) * 0.35 * fade;
+    float lane = exp(-abs(wp.x) * 0.035);   // the glitter path runs toward the glow on the horizon
+    float sp = vnoise(q * vec2(2.6, 0.9) + vec2(t * 0.8, t * 1.7), 43) * vnoise(q * vec2(1.3, 2.1) - vec2(t * 1.1, 0.0), 44);
+    col += vec3(1.0, 0.62, 0.38) * smoothstep(0.5, 0.7, sp) * lane * 0.8 * fade;
     vec3 r = reflect(dir, n); r.y = abs(r.y);
     float fres = 0.12 + 0.88*pow(1.0 - max(dot(-dir, n), 0.0), 5.0);
     col = mix(col, skyCol(r), clamp(fres, 0.0, 0.85));
