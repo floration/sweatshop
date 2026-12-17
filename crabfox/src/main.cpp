@@ -124,11 +124,36 @@ static const char* const* roundIcon(int which) {
 }
 static bool bubbleInside(int x, int y) { float dx = x - 8.5f, dy = y - 8.5f; return dx * dx + dy * dy <= 7.3f * 7.3f; }
 static bool bubbleShine(int x, int y) { float dx = x - 8.5f, dy = y - 8.5f, d = sqrtf(dx * dx + dy * dy); return dx < -1 && dy < -1 && fabsf(dx - dy) < 2.2f && d > 4.2f && d < 6.0f; }
+// goochie: proper coloured pixel icons for the collect counts: a treasure chest (wood, gold bands, a lock) and a pink jelly
+// (shaded dome, a shine, a scalloped frill, wavy tentacles). Each letter is a colour; '.' is empty
+static const char* CHEST_PIX[13] = {
+    "..kkkkkkkkkkkkkk..", ".kggwwwwwwwwwwggk.", "kggwhhwwwwwwwwwggk", "kggddddddddddddggk", "kggggggggggggggggk",
+    "kggwwwkyyyykwwwggk", "kggwwwkyllykwwwggk", "kggdddkgllgkdddggk", "kggwwwwkggkwwwwggk", "kggddddddddddddggk",
+    "kggwwwwwwwwwwwwggk", "kggggggggggggggggk", "kkkkkkkkkkkkkkkkkk" };
+static const char* JELLY_PIX[17] = {
+    "......kkkkkk......", "....kkppppppkk....", "...kpwwpppppppk...", "..kpwwrppppppppk..", ".kpwrppppppppppqk.",
+    ".kprpppppppppppqk.", "kpppppppppppppqqqk", "kqpqpqpqpqpqpqpqqk", ".kqk.kqk.kqk.kqk..",
+    "..p...r...p...r...", "...p...r...p...r..", "...p...r...p...r..", "..p...r...p...r...", "..p...r...p...r...",
+    "...p...r...p...r..", "...p...r...p...r..", "..p...r...p...r..." };
+static Col iconPal(char ch) {
+    switch (ch) {
+    case 'k': return C(.16f, .08f, .05f); case 'w': return C(.66f, .38f, .17f); case 'd': return C(.46f, .25f, .11f); case 'h': return C(.86f, .58f, .30f);
+    case 'g': return C(1, .78f, .18f); case 'y': return C(1, .96f, .62f); case 'l': return C(.12f, .06f, .03f);
+    case 'p': return C(1, .52f, .82f); case 'q': return C(.80f, .28f, .62f); case 'r': return C(1, .80f, .95f); default: return C(1, 1, 1);
+    }
+}
+static void palIcon(Ui& u, float x, float y, float s, const char* const* M, int rows, bool jelly) {
+    const int sd = Ui::shadowPx();
+    for (int step = sd; step >= 1; step--) { Col cc = C(0, 0, 0, step == sd ? .8f : .45f);   // the same stepped drop shadow as the crab icon
+        for (int r = 0; r < rows; r++) for (int c = 0; M[r][c]; c++) if (M[r][c] != '.') u.rect(x + c * s + step, y + r * s + step, s, s, cc); }
+    for (int r = 0; r < rows; r++) for (int c = 0; M[r][c]; c++) { char ch = M[r][c]; if (ch == '.') continue;
+        Col cc = iconPal(ch); if (jelly && ch == 'k') cc = C(.34f, .08f, .28f); u.rect(x + c * s, y + r * s, s, s, cc); }
+}
 // "icon  12/34" right-aligned at rx: returns nothing, draws the count then the icon to its left, both a text line tall
 static void iconCount(Ui& u, float rx, float y, bool chest, Col tc, int got, int total) {
     char b[32]; snprintf(b, sizeof b, "%d/%d", got, total); int tw = Ui::width(b);
-    float s = iconPx(), iw = 18 * s, ih = (chest ? 18 : 17) * s;
-    u.text(rx - tw, y, b, tc); pixIcon(u, floorf(rx - tw - s * 4 - iw), floorf(y + (g_pf.cap - ih) * .5f), s, chest ? roundIcon(0) : JELLY_ICON, chest ? 18 : 17, tc);
+    int rows = chest ? 13 : 17; float s = iconPx(), iw = 18 * s, ih = rows * s;
+    u.text(rx - tw, y, b, tc); palIcon(u, floorf(rx - tw - s * 4 - iw), floorf(y + (g_pf.cap - ih) * .5f), s, chest ? CHEST_PIX : JELLY_PIX, rows, !chest);
 }
 static void shellPip(Ui& u, float x, float y, bool full, float pulse) {
     static const char* M[10] = {
@@ -390,9 +415,10 @@ static void hud(float cxI, float cyI) {
     u.text(8, labY, "SHELL", fade(SAND, .8f));
     float ry2 = 7;   // the treasure and jelly counts take the top right corner, under a COLLECT label (goochie)
     if (!G.intro && G.phase != PH_LOAD) {
+        const Col YEL = C(1, .86f, .22f);   // goochie: the collect counts in yellow
         u.text(floorf(W - 8 - Ui::width("COLLECT")), ry2, "COLLECT", fade(SAND, .8f)); ry2 += lh;
-        if ((G.level == 0 || G.script) && G.chestTotal() > 0) { iconCount(u, W - 8, ry2, true, G.coins >= G.chestTotal() ? GOLD : fade(GOLD, .75f), G.coins, G.chestTotal()); ry2 += lh; }
-        iconCount(u, W - 8, ry2, false, G.pickGot >= G.pickTotal ? GOLD : AQUA, G.pickGot, G.pickTotal);
+        if ((G.level == 0 || G.script) && G.chestTotal() > 0) { iconCount(u, W - 8, ry2, true, YEL, G.coins, G.chestTotal()); ry2 += lh; }
+        iconCount(u, W - 8, ry2, false, YEL, G.pickGot, G.pickTotal);
     }
     // roll
     // a row of long gems, one per roll: full ones bright, the one refilling fills from the left, spent ones are dark sockets
