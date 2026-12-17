@@ -132,6 +132,7 @@ static void loadCfg() {
     else if (!strcmp(k, "wdepth")) gWorldDepth = atoi(v) != 0;
     else if (!strcmp(k, "dfog")) gDistFog = std::max(0, std::min(100, atoi(v)));
     else if (!strcmp(k, "vfog")) gVolFog = std::max(0, std::min(100, atoi(v)));
+    else if (!strcmp(k, "tshadow")) gTextShadow = std::max(0, std::min(50, atoi(v)));
     else {
       for (auto& gk : gGrade) if (!strcmp(k, gk.key)) gk.v = std::max(gk.mn, std::min(gk.mx, atoi(v)));
       for (auto& gk : gColK) if (!strcmp(k, gk.key)) gk.v = std::max(gk.mn, std::min(gk.mx, atoi(v)));
@@ -149,6 +150,7 @@ static void saveCfg() {
   for (auto& gk : gGrade) fprintf(f, "%s %d\n", gk.key, gk.v);
   for (auto& gk : gColK) fprintf(f, "%s %d\n", gk.key, gk.v);
   for (auto& gk : gCharK) fprintf(f, "%s %d\n", gk.key, gk.v);
+  fprintf(f, "tshadow %d\n", gTextShadow);
   fclose(f);
 }
 
@@ -391,7 +393,7 @@ static void drawMenu() {
 // Sliders (fog, grading) step with Left/Right, the mouse wheel over them, or a click on their left/right half.
 // The grading block ends with RESET GRADING (Enter / click puts every grading knob back to its default).
 // A second panel to the right holds the colours (hue / saturation / brightness per colour, RESET COLOURS last).
-enum { DBG_HITBOX, DBG_MATCAP, DBG_WDEPTH, DBG_DFOG, DBG_VFOG, DBG_THIRD, DBG_GRADE0 };
+enum { DBG_HITBOX, DBG_MATCAP, DBG_WDEPTH, DBG_DFOG, DBG_VFOG, DBG_THIRD, DBG_TSHADOW, DBG_GRADE0 };
 static const int DBG_GRESET = DBG_GRADE0 + NGRADE, DBG_COL0 = DBG_GRESET + 1, DBG_CRESET = DBG_COL0 + NCOLK,
                  DBG_CH0 = DBG_CRESET + 1, DBG_CHRESET = DBG_CH0 + NCHARK, DBG_COUNT = DBG_CHRESET + 1;
 static int gDbgSel = 0;
@@ -417,9 +419,10 @@ static void dbgLabel(int i, char* out, size_t n) {
     case DBG_THIRD: snprintf(out, n, "THIRD PERSON  < %s >", gThird ? "ON" : "OFF"); break;
     case DBG_DFOG: snprintf(out, n, "DISTANCE FOG  < %d >", gDistFog); break;
     case DBG_VFOG: snprintf(out, n, "VOLUME FOG  < %d >", gVolFog); break;
+    case DBG_TSHADOW: snprintf(out, n, "TEXT SHADOW  < %d >", gTextShadow); break;
   }
 }
-static bool dbgSlider(int i) { return i == DBG_DFOG || i == DBG_VFOG || dbgKnob(i) != nullptr; }
+static bool dbgSlider(int i) { return i == DBG_DFOG || i == DBG_VFOG || i == DBG_TSHADOW || dbgKnob(i) != nullptr; }
 // dir: -1 / +1 (a toggle flips either way)
 static void dbgToggle(int i, int dir = 1) {
   if (GradeKnob* gk = dbgKnob(i)) {
@@ -439,6 +442,7 @@ static void dbgToggle(int i, int dir = 1) {
     case DBG_WDEPTH: gWorldDepth = !gWorldDepth; break;
     case DBG_DFOG: gDistFog = std::max(0, std::min(100, gDistFog + 5 * dir)); break;
     case DBG_VFOG: gVolFog = std::max(0, std::min(100, gVolFog + 5 * dir)); break;
+    case DBG_TSHADOW: gTextShadow = std::max(0, std::min(50, gTextShadow + dir)); break;
   }
   sndSwitch();
   saveCfg();

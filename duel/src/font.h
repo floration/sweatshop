@@ -404,6 +404,7 @@ static void text1(float x, float y, float sc, const char* s, float r, float g, f
     px += fs.g[ch - 32].adv;
   }
 }
+static int gTextShadow = 8;  // F1 debug TEXT SHADOW: shadow length, % of each letter's distance from screen centre
 static float gTextGlow = 0.0f;  // glow strength (0 = none; goochie had it removed)
 // text, back to front: a soft glow, a hard shadow down and to the right, then the text itself.
 // align 0 left, 1 centre, 2 right
@@ -437,7 +438,7 @@ static void text(float x, float y, float sc, const char* s, float r, float g, fl
   {
     float c4[4] = {0, 0, 0, a}; V3 n = {0, 0, 1};
     FontSize& fs = fontSize(fontCap(sc));
-    const float VPK = 0.08f;
+    const float VPK = gTextShadow / 100.0f;
     float vx = gScrW * 0.5f, vy = gScrH * 0.5f;
     float step = maxf(1, floorf(fs.cap / 10.0f));  // under the letters' stroke width, so the stamps join up
     std::vector<Vtx>& gUi = gUiShadow;
@@ -450,7 +451,8 @@ static void text(float x, float y, float sc, const char* s, float r, float g, fl
         float gx = (float)(px + gl.ox), gy = (float)(py + gl.oy);
         float dx = (gx + gl.w * 0.5f) - vx, dy = (gy + gl.h * 0.5f) - vy;  // outward, away from the centre
         float L = sqrtf(dx * dx + dy * dy) * VPK;
-        int steps = std::min(60, (int)ceilf(L / step));
+        int steps = std::min(120, (int)ceilf(L / step));
+        if (steps < 1) steps = 0;
         float u0 = (float)gl.ax / FONT_W, v0 = (float)gl.ay / FONT_H;
         float u1 = (float)(gl.ax + gl.w) / FONT_W, v1 = (float)(gl.ay + gl.h) / FONT_H;
         float il = L > 1e-3f ? 1.0f / sqrtf(dx * dx + dy * dy) : 0;

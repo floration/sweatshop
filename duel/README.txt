@@ -73,6 +73,8 @@ CONTROLS
                       DISTANCE FOG (also the background), VOLUME FOG, and DEPTH NEAR / DEPTH FAR: the
                       z-buffer view is drawn as a blend from the near colour to the far one (default
                       black -> white). RESET COLOURS puts them back.
+                    TEXT SHADOW - length of the HUD text's black shadow, as % of each letter's distance
+                               from the screen centre (0 = none, default 8, up to 50)
                     CHARACTER (right panel, under the colours) - MODEL FORWARD / RIGHT / UP shift the drawn
                       model (defaults forward -2, right -4: the fit for this model), MODEL WIDTH % /
                       HEIGHT % scale it (visual only; width 125% by default), HITBOX RADIUS / HEIGHT / UP
