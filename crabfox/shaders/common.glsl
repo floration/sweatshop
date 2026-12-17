@@ -61,15 +61,16 @@ vec3 sunsetSky(vec3 d) {
     vec3 c = mix(hor, zen, smoothstep(0.0, 0.5, h));
     c += vec3(1.0, 0.42, 0.30) * exp(-abs(h)*16.0) * 0.30;
     vec3 sd = sunDir(); float a = dot(d, sd);
-    c += vec3(1.0, 0.50, 0.25) * pow(max(a, 0.0), 30.0) * 0.55;
+    float sunK = 1.0 - clamp(max(v.sun.x, v.misc.z) * 4.0, 0.0, 1.0);   // goochie: no retrowave sun once the sky turns cloudy or to space
+    c += vec3(1.0, 0.50, 0.25) * pow(max(a, 0.0), 30.0) * 0.55 * sunK;
     float R = 0.12, ang = acos(clamp(a, -1.0, 1.0));
-    if (ang < R + 0.01) {   // the disc, with bands cut through its lower half that slide down
+    if (ang < R + 0.01 && sunK > 0.0) {   // the disc, with bands cut through its lower half that slide down
         float k = (sd.y - d.y) / R;
         vec3 sc = mix(vec3(1.0, 0.93, 0.50), vec3(1.0, 0.32, 0.50), clamp(0.45 + k*0.6, 0.0, 1.0));
         float cut = 0.0;
         if (k > 0.0) { float s = fract(k * 5.0 - v.cam.w * 0.35); if (s < 0.12 + k*0.40) cut = 1.0; }
         float edge = smoothstep(R, R - 0.006, ang);
-        c = mix(c, sc * 1.7, edge * (1.0 - cut));
+        c = mix(c, sc * 1.7, edge * (1.0 - cut) * sunK);
     }
     if (h > 0.0) {   // long thin clouds
         float ih = 1.0 / (h + 0.06);
