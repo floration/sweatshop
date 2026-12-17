@@ -898,6 +898,20 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
       else if (shotStage == 4 && !gGrabOut) {
         char p[MAX_PATH]; snprintf(p, sizeof p, "%s_first.png", gShot);
         savePng(p, shotPx, gGrabW, gGrabH);
+        // a 4x nearest-neighbour zoom of the HUD's top-left and bottom-left text, to judge the font's edges
+        {
+          const uint32_t Z = 4, CW = 320, CH = 90;
+          std::vector<uint8_t> zp((size_t)CW * Z * CH * 2 * Z * 4);
+          for (uint32_t y = 0; y < CH * 2 * Z; y++)
+            for (uint32_t x = 0; x < CW * Z; x++) {
+              uint32_t sx = x / Z, sy = y / Z;
+              if (sy >= CH) sy = gGrabH - CH * 2 + sy;  // second strip: the bottom of the screen
+              if (sx >= gGrabW || sy >= gGrabH) continue;
+              memcpy(&zp[((size_t)y * CW * Z + x) * 4], &shotPx[((size_t)sy * gGrabW + sx) * 4], 4);
+            }
+          snprintf(p, sizeof p, "%s_textzoom.png", gShot);
+          savePng(p, zp, CW * Z, CH * 2 * Z);
+        }
         gWorldDepth = false; shotStage = 5; shotT0 = t;  // and once more with the map's own textures
       } else if (shotStage == 5 && t - shotT0 > 0.3) { gGrabOut = &shotPx; shotStage = 6; }
       else if (shotStage == 6 && !gGrabOut) {

@@ -160,8 +160,8 @@ static void buildSize(FontSize& fs) {
   // small sizes). SS shrinks for big text so the big glyph still fits the scratch bitmap.
   int ss = 1;
   HFONT fh = 0;
+  int emNow = std::max(4, (int)lroundf(fs.cap / g_capRatio));
   if (!g_pixEm && !g_ttf2OK) {
-    int emNow = std::max(4, (int)lroundf(fs.cap / g_capRatio));
     ss = std::min(4, (FDIB - 8 * 4) / std::max(1, emNow * 3 / 2));
     if (ss >= 2) {
       fh = CreateFontW(-emNow * ss, 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET, OUT_TT_PRECIS, CLIP_DEFAULT_PRECIS,
@@ -169,14 +169,22 @@ static void buildSize(FontSize& fs) {
       if (!fh) ss = 1;
     } else ss = 1;
   }
+  // characters the font hasn't got (Dalmation lacks brackets, the colon and more) come from Windows' Impact,
+  // slanted to sit with the italic letters, through the same smoothing; the 5x7 bitmap font only if that fails too
+  HFONT fsys = CreateFontW(-emNow * ss, 0, 0, 0, FW_NORMAL, TRUE, 0, 0, DEFAULT_CHARSET, OUT_TT_PRECIS, CLIP_DEFAULT_PRECIS,
+                           ANTIALIASED_QUALITY, DEFAULT_PITCH | FF_DONTCARE, L"Impact");
+  HFONT fsys1 = CreateFontW(-emNow, 0, 0, 0, FW_NORMAL, TRUE, 0, 0, DEFAULT_CHARSET, OUT_TT_PRECIS, CLIP_DEFAULT_PRECIS,
+                            ANTIALIASED_QUALITY, DEFAULT_PITCH | FF_DONTCARE, L"Impact");
+  bool useSys = false;
   static uint8_t lo[FDIB * FDIB];
   const int LW = FDIB / ss;
   // draw one character at the pen (pad, pad) and leave its 1x coverage in lo
   auto drawChar = [&](wchar_t wc) {
     memset(g_fbits, 0, FDIB * FDIB * 4);
-    if (fh) SelectObject(g_fdc, fh);
+    HFONT use = useSys ? fsys : fh;
+    if (use) SelectObject(g_fdc, use);
     TextOutW(g_fdc, pad * ss, pad * ss, &wc, 1); GdiFlush();
-    if (fh) SelectObject(g_fdc, f);
+    if (use) SelectObject(g_fdc, f);
     for (int y = 0; y < LW; y++)
       for (int x = 0; x < LW; x++) {
         int s = 0;
@@ -198,20 +206,34 @@ static void buildSize(FontSize& fs) {
     Glyph& g = fs.g[c];
     SIZE sz = {}; GetTextExtentPoint32W(g_fdc, &wc, 1, &sz);
     if (c == 0) { g.adv = sz.cx + tracking; continue; }
-    WORD gi = 0;
-    if (GetGlyphIndicesW(g_fdc, &wc, 1, &gi, GGI_MARK_NONEXISTING_GLYPHS) != GDI_ERROR && gi == 0xFFFF) { fallbackGlyph(fs, c); continue; }
-    drawChar(wc);
-    int x0 = FDIB, y0 = FDIB, x1 = -1, y1 = -1, lit = 0;
-    for (int y = 0; y < LW; y++)
-      for (int x = 0; x < LW; x++) {
-        uint8_t a = cov(x, y);
-        if (!a) continue;
-        if (a > 96) lit++;
-        if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
-      }
-    // a (nearly) blank glyph isn't really there
+    int x0, y0, x1, y1, lit;
     int need = std::max(2, fs.cap * fs.cap / 40);
-    if (x1 < 0 || lit < need / 4 || (wc == L':' && lit < need)) { fallbackGlyph(fs, c); continue; }
+    bool got = false;
+    for (int pass = 0; pass < 2 && !got; pass++) {
+      useSys = pass == 1;
+      if (useSys) {
+        if (!fsys || !fsys1 || g_ttf2OK) break;
+        HGDIOBJ o1 = SelectObject(g_fdc, fsys1);
+        GetTextExtentPoint32W(g_fdc, &wc, 1, &sz);
+        SelectObject(g_fdc, o1);
+      } else {
+        WORD gi = 0;
+        if (GetGlyphIndicesW(g_fdc, &wc, 1, &gi, GGI_MARK_NONEXISTING_GLYPHS) != GDI_ERROR && gi == 0xFFFF) continue;
+      }
+      drawChar(wc);
+      x0 = FDIB; y0 = FDIB; x1 = -1; y1 = -1; lit = 0;
+      for (int y = 0; y < LW; y++)
+        for (int x = 0; x < LW; x++) {
+          uint8_t a = cov(x, y);
+          if (!a) continue;
+          if (a > 96) lit++;
+          if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+        }
+      // a (nearly) blank glyph isn't really there
+      got = !(x1 < 0 || lit < need / 4 || (wc == L':' && lit < need / 2));
+    }
+    useSys = false;
+    if (!got) { fallbackGlyph(fs, c); continue; }
     g.w = x1 - x0 + 1; g.h = y1 - y0 + 1;
     g.ox = x0 - pad; g.oy = y0 - capTop;
     g.adv = std::max((int)sz.cx, x1 - pad + 1) + tracking;
@@ -242,6 +264,8 @@ static void buildSize(FontSize& fs) {
       for (int x = 0; x < g.w; x++) g_fontPix[(size_t)(g.ay + y) * FONT_W + g.ax + x] = cov(x0 + x, y0 + y);
   }
   if (fh) DeleteObject(fh);
+  if (fsys) DeleteObject(fsys);
+  if (fsys1) DeleteObject(fsys1);
   // the hollow cut: same em, same pen positions, placed against the solid font's capital line so the layers line up
   if (f2) {
     SelectObject(g_fdc, f2);
@@ -372,7 +396,9 @@ static void fontInit() {
   SelectObject(g_fdc, of);
   DeleteObject(f);
   if (!g_ttfOK) return;
-  fontDetectPixelGrid();
+  // (no pixel-font detection: Dalmation tells GDI not to smooth small sizes, which made the test take it for a
+  // pixel font and render every size hard-edged; text is always supersampled now)
+  (void)&fontDetectPixelGrid;
   // the hollow cut, if it's there and GDI really hands back that face
   DWORD nf2 = 0;
   if (g_face2[0] && _wcsicmp(g_face2, g_face) != 0 && AddFontMemResourceEx((void*)FONT_TTF2, (DWORD)sizeof FONT_TTF2, 0, &nf2)) {
