@@ -59,6 +59,11 @@ CONTROLS
                     DISTANCE FOG - thickness of the distance fog, 0-100 (default 55)
                     VOLUME FOG - amount of drifting volumetric haze, 0-100 (default 35); rocket and rail
                                flashes light it up. Sliders: Left/Right, mouse wheel, or click left/right half.
+                    COLOUR GRADING (a post pass on the 3D frame; the HUD is never graded):
+                      EXPOSURE (+-2 stops), CONTRAST and SATURATION (percent), TEMPERATURE (cool/warm),
+                      TINT (green/magenta), SHADOWS / MIDTONES / HIGHLIGHTS (lift / gamma / gain),
+                      SHADOW HUE + HIGHLIGHT HUE + SPLIT TONE (split toning), VIGNETTE,
+                      RESET GRADING puts them all back to neutral. Everything is saved in duel.cfg.
                     THIRD PERSON - the camera sits behind your character and the mouse orbits it around
                                them (you still aim and shoot where it looks; it pulls in front of walls)
   F2              bot: off / dummy (runs and strafes, never shoots) / fighter

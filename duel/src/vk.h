@@ -1,6 +1,7 @@
-// Vulkan renderer: vulkan-1.dll loaded at runtime, Vulkan 1.3 dynamic rendering, straight onto the swapchain image
-// with a depth buffer. Every frame the game refills five vertex lists; they are copied into one host-visible buffer
-// and drawn as: world (lit, depth) -> glow (additive) -> depth clear -> view model + its glow -> 2D HUD.
+// Vulkan renderer: vulkan-1.dll loaded at runtime, Vulkan 1.3 dynamic rendering. Every frame the game refills its
+// vertex lists; they are copied into one host-visible buffer and drawn as: world (lit, depth) -> glow (additive) ->
+// depth clear -> view model + its glow, all into an offscreen scene image; then the colour-grading pass
+// (post.frag, gPost) copies it onto the swapchain image and the 2D HUD goes on top, ungraded.
 #pragma once
 #define VK_NO_PROTOTYPES
 #include <vulkan/vk_platform.h>
@@ -27,6 +28,12 @@ static const uint32_t spv_ui_vert[] =
 ;
 static const uint32_t spv_ui_frag[] =
 #include "spv/ui.frag.inc"
+;
+static const uint32_t spv_post_vert[] =
+#include "spv/post.vert.inc"
+;
+static const uint32_t spv_post_frag[] =
+#include "spv/post.frag.inc"
 ;
 
 #define VKFUNCS(X) \
@@ -70,10 +77,11 @@ struct Renderer {
   VkFormat fmt;
   VkPresentModeKHR presentMode = VK_PRESENT_MODE_FIFO_KHR;
   VkPipelineLayout pl;
-  VkPipeline world, fx, ui, skin, bsp, bspAdd;
+  VkPipeline world, fx, ui, skin, bsp, bspAdd, post;
   VkDescriptorSetLayout dsl;
   VkDescriptorPool dpool;
-  VkDescriptorSet fontSet, skinSet = 0, mapSet = 0;
+  VkDescriptorSet fontSet, skinSet = 0, mapSet = 0, postSet = 0;
+  VkImage scene = 0; VkDeviceMemory sceneMem = 0; VkImageView sceneView = 0;  // the 3D frame before grading
   VkSampler nearest, linear;
   VkImage skinTex = 0; VkDeviceMemory skinMem; VkImageView skinView;
   VkImage mapTex = 0; VkDeviceMemory mapMem; VkImageView mapView;
@@ -185,6 +193,16 @@ static bool createSwapchain() {
   }
   if (R.depth) { vkDestroyImageView(R.dev, R.depthView, 0); vkDestroyImage(R.dev, R.depth, 0); vkFreeMemory(R.dev, R.depthMem, 0); }
   makeImage(e.width, e.height, DEPTH_FMT, VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT, VK_IMAGE_ASPECT_DEPTH_BIT, R.depth, R.depthMem, R.depthView);
+  if (R.scene) { vkDestroyImageView(R.dev, R.sceneView, 0); vkDestroyImage(R.dev, R.scene, 0); vkFreeMemory(R.dev, R.sceneMem, 0); }
+  makeImage(e.width, e.height, R.fmt, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT, VK_IMAGE_ASPECT_COLOR_BIT,
+            R.scene, R.sceneMem, R.sceneView);
+  if (R.postSet) {
+    VkDescriptorImageInfo ii = {R.nearest, R.sceneView, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
+    VkWriteDescriptorSet w = {VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
+    w.dstSet = R.postSet; w.dstBinding = 0; w.descriptorCount = 1;
+    w.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER; w.pImageInfo = &ii;
+    vkUpdateDescriptorSets(R.dev, 1, &w, 0, 0);
+  }
   R.dirty = false;
   return true;
 }
@@ -319,13 +337,14 @@ static void rendererInit(HINSTANCE hi, HWND hwnd) {
   // across whole faces. Lightmap lookups clamp themselves in bsp.frag.
   smi.addressModeU = smi.addressModeV = smi.addressModeW = VK_SAMPLER_ADDRESS_MODE_REPEAT;
   VKC(vkCreateSampler(R.dev, &smi, 0, &R.linear));
-  VkDescriptorPoolSize ps = {VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 3};
+  VkDescriptorPoolSize ps = {VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 4};
   VkDescriptorPoolCreateInfo dpi = {VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO};
-  dpi.maxSets = 3; dpi.poolSizeCount = 1; dpi.pPoolSizes = &ps;
+  dpi.maxSets = 4; dpi.poolSizeCount = 1; dpi.pPoolSizes = &ps;
   VKC(vkCreateDescriptorPool(R.dev, &dpi, 0, &R.dpool));
   VkDescriptorSetAllocateInfo dai = {VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO};
   dai.descriptorPool = R.dpool; dai.descriptorSetCount = 1; dai.pSetLayouts = &R.dsl;
   VKC(vkAllocateDescriptorSets(R.dev, &dai, &R.fontSet));
+  VKC(vkAllocateDescriptorSets(R.dev, &dai, &R.postSet));  // filled in by createSwapchain (the scene image)
 
   VkPushConstantRange pcr = {VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(PushC)};
   VkPipelineLayoutCreateInfo pli = {VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO};
@@ -345,6 +364,9 @@ static void rendererInit(HINSTANCE hi, HWND hwnd) {
   R.bsp = makePipeline(wv, bf, true, true, 0);
   R.bspAdd = makePipeline(wv, bf, true, false, 1);
   vkDestroyShaderModule(R.dev, bf, 0);
+  VkShaderModule pvs = shaderModule(spv_post_vert, sizeof spv_post_vert), pfs = shaderModule(spv_post_frag, sizeof spv_post_frag);
+  R.post = makePipeline(pvs, pfs, false, false, 0);
+  vkDestroyShaderModule(R.dev, pvs, 0); vkDestroyShaderModule(R.dev, pfs, 0);
   vkDestroyShaderModule(R.dev, wv, 0); vkDestroyShaderModule(R.dev, wf, 0); vkDestroyShaderModule(R.dev, ff, 0);
   vkDestroyShaderModule(R.dev, uv, 0); vkDestroyShaderModule(R.dev, uf, 0);
 
@@ -476,6 +498,8 @@ static void rendererMapMesh(const Vtx* v, uint32_t nv, const uint32_t* idx, uint
 // -shot: when set, the next frame is copied into *gGrabOut as RGBA (then it's cleared)
 static std::vector<uint8_t>* gGrabOut = nullptr;
 static uint32_t gGrabW = 0, gGrabH = 0;
+// colour grading constants for post.frag (see there); the defaults leave the image untouched
+static float gPost[32] = {1, 1, 1, 0,  1, 1, 1, 0,  1, 1, 0, 0,  0.5f, 0.5f, 0.5f, 0,  0.5f, 0.5f, 0.5f, 0};
 // world = camera push constants for the scene, vm = the same for the view model (narrower fov)
 static void renderFrame(const PushC& world, const PushC& vm) {
   if (R.dirty || !R.sc) { if (!createSwapchain()) return; }
@@ -505,11 +529,14 @@ static void renderFrame(const PushC& world, const PushC& vm) {
   VkImage dst = R.imgs[idx];
   imgBarrier(cb, dst, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, 0,
              VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT, VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT, VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT);
+  imgBarrier(cb, R.scene, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
+             VK_ACCESS_SHADER_READ_BIT, VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT,
+             VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT);
   imgBarrier(cb, R.depth, VK_IMAGE_ASPECT_DEPTH_BIT, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL,
              VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT, VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT | VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_READ_BIT,
              VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT, VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT);
   VkRenderingAttachmentInfo ca = {VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO};
-  ca.imageView = R.views[idx]; ca.imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+  ca.imageView = R.sceneView; ca.imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
   ca.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR; ca.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
   ca.clearValue.color = {{world.misc[1], world.misc[2], world.misc[3], 1}};
   VkRenderingAttachmentInfo da = {VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO};
@@ -569,6 +596,21 @@ static void renderFrame(const PushC& world, const PushC& vm) {
     vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, R.fx);
     if (count[3]) vkCmdDraw(cb, count[3], 1, first[3], 0);
   }
+  vkCmdEndRendering(cb);
+  // colour grading: the scene image, graded, onto the swapchain image; the HUD follows in the same pass
+  imgBarrier(cb, R.scene, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+             VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT, VK_ACCESS_SHADER_READ_BIT, VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
+             VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT);
+  ca.imageView = R.views[idx]; ca.loadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
+  da.loadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
+  vkCmdBeginRendering(cb, &ri);
+  vkCmdSetViewport(cb, 0, 1, &v);
+  vkCmdSetScissor(cb, 0, 1, &full);
+  vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, R.post);
+  vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, R.pl, 0, 1, &R.postSet, 0, 0);
+  vkCmdPushConstants(cb, R.pl, PS, 0, sizeof(PushC), gPost);
+  vkCmdDraw(cb, 3, 1, 0, 0);
+  vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, R.pl, 0, 1, &R.fontSet, 0, 0);
   PushC up = {};
   up.misc[0] = (float)R.ext.width; up.misc[1] = (float)R.ext.height;
   vkCmdPushConstants(cb, R.pl, PS, 0, sizeof(PushC), &up);

@@ -44,6 +44,7 @@ for %%f in (shaders\*.vert shaders\*.frag) do (
 )
 :compiler
 if not exist src\spv\world.frag.inc (echo BUILD FAILED: no glslc and no committed src\spv & exit /b 1)
+if not exist src\spv\post.frag.inc (echo BUILD FAILED: no glslc and no committed src\spv\post.frag.inc & exit /b 1)
 rem A running game locks its exe; Windows still lets a running exe be renamed, so move locked ones aside.
 del /q duel_old*.exe >nul 2>nul
 if exist duel.exe del /q duel.exe >nul 2>nul
@@ -88,7 +89,7 @@ start "" /wait duel.exe -selftest obj\selftest.txt
 if exist obj\selftest.txt (type obj\selftest.txt) else (echo selftest did not run)
 rem Screenshots: a hidden window renders two frames (third and first person) to shots\duel_*.png; not fatal.
 if not exist shots mkdir shots
-del /q shots\duel_third.png shots\duel_first.png shots\duel_textured.png >nul 2>nul
+del /q shots\duel_third.png shots\duel_first.png shots\duel_textured.png shots\duel_graded.png >nul 2>nul
 start "" /wait duel.exe -shot shots\duel
 if exist shots\duel_third.png (echo screenshots saved to shots\) else (echo screenshots were not saved)
 echo BUILD OK

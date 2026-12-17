@@ -21,6 +21,48 @@ static bool gCgaz = true;
 static bool gDbgHitbox = false;  // F1 debug menu: draw player hitboxes as wireframe
 static bool gDbgOpen = false;
 static bool gThird = false;  // F1 debug menu: third person orbit camera
+// F1 debug menu: colour grading (post.frag), applied to the 3D frame only, never the HUD
+struct GradeKnob { const char* key; const char* label; int mn, mx, step, def, v; };
+static GradeKnob gGrade[] = {
+  {"g_expo", "EXPOSURE", -100, 100, 5, 0, 0},           // +-2 stops
+  {"g_contrast", "CONTRAST", 0, 200, 5, 100, 100},      // percent
+  {"g_sat", "SATURATION", 0, 200, 5, 100, 100},         // percent
+  {"g_temp", "TEMPERATURE", -100, 100, 5, 0, 0},        // cool .. warm
+  {"g_tint", "TINT", -100, 100, 5, 0, 0},               // green .. magenta
+  {"g_lift", "SHADOWS", -100, 100, 5, 0, 0},            // lift
+  {"g_gamma", "MIDTONES", -100, 100, 5, 0, 0},          // gamma
+  {"g_gain", "HIGHLIGHTS", -100, 100, 5, 0, 0},         // gain
+  {"g_shue", "SHADOW HUE", 0, 350, 10, 200, 200},       // split-tone colours (degrees)
+  {"g_hhue", "HIGHLIGHT HUE", 0, 350, 10, 30, 30},
+  {"g_split", "SPLIT TONE", 0, 100, 5, 0, 0},
+  {"g_vig", "VIGNETTE", 0, 100, 5, 0, 0},
+};
+static const int NGRADE = (int)(sizeof gGrade / sizeof gGrade[0]);
+enum { GR_EXPO, GR_CONTRAST, GR_SAT, GR_TEMP, GR_TINT, GR_LIFT, GR_GAMMA, GR_GAIN, GR_SHUE, GR_HHUE, GR_SPLIT, GR_VIG };
+static void hueRGB(float deg, float* o) {
+  for (int i = 0; i < 3; i++) {
+    float k = fmodf(deg / 60.0f + (i == 0 ? 5 : i == 1 ? 3 : 1), 6.0f);
+    o[i] = 1 - maxf(0, minf(minf(k, 4 - k), 1));
+  }
+}
+// knob values -> post.frag's push constants (gPost)
+static void gradeUpdate() {
+  auto g = [](int i) { return gGrade[i].v / 100.0f; };
+  gPost[0] = powf(2.0f, g(GR_EXPO) * 2.0f);
+  gPost[1] = g(GR_CONTRAST);
+  gPost[2] = g(GR_SAT);
+  gPost[3] = g(GR_VIG) * 0.85f;
+  float t = g(GR_TEMP), ti = g(GR_TINT);
+  gPost[4] = (1 + 0.18f * t) * (1 + 0.08f * ti);
+  gPost[5] = 1 - 0.14f * ti;
+  gPost[6] = (1 - 0.18f * t) * (1 + 0.08f * ti);
+  gPost[7] = g(GR_LIFT) * 0.2f;
+  gPost[8] = powf(2.0f, -g(GR_GAMMA));
+  gPost[9] = 1 + g(GR_GAIN) * 0.5f;
+  gPost[10] = g(GR_SPLIT);
+  hueRGB((float)gGrade[GR_SHUE].v, gPost + 12);
+  hueRGB((float)gGrade[GR_HHUE].v, gPost + 16);
+}
 
 static void cfgPath(char* out, int n) {
   GetModuleFileNameA(0, out, n);
@@ -47,6 +89,7 @@ static void loadCfg() {
     else if (!strcmp(k, "wdepth")) gWorldDepth = atoi(v) != 0;
     else if (!strcmp(k, "dfog")) gDistFog = std::max(0, std::min(100, atoi(v)));
     else if (!strcmp(k, "vfog")) gVolFog = std::max(0, std::min(100, atoi(v)));
+    else for (auto& gk : gGrade) if (!strcmp(k, gk.key)) gk.v = std::max(gk.mn, std::min(gk.mx, atoi(v)));
   }
   fclose(f);
 }
@@ -56,6 +99,7 @@ static void saveCfg() {
   if (!f) return;
   fprintf(f, "sens %.2f\nfov %.0f\nvol %d\nip %s\nbot %d\nfs %d\nphys %d\ncgaz %d\nhitbox %d\nmatcap %d\nthird %d\nwdepth %d\ndfog %d\nvfog %d\n", gSens, gFov, gVol, gIP, gBotMode, gFullscreen ? 1 : 0,
           gPhys, gCgaz ? 1 : 0, gDbgHitbox ? 1 : 0, gMatcap ? 1 : 0, gThird ? 1 : 0, gWorldDepth ? 1 : 0, gDistFog, gVolFog);
+  for (auto& gk : gGrade) fprintf(f, "%s %d\n", gk.key, gk.v);
   fclose(f);
 }
 
@@ -295,12 +339,20 @@ static void drawMenu() {
 
 // ---- F1 debug menu ------------------------------------------------------------------------------------------------
 // A small panel top-left. While it's open the mouse is free: click an item, or Up/Down + Enter/Left/Right. F1 closes.
-// The fog sliders step by 5: Left/Right, the mouse wheel over them, or a click on their left/right half.
-enum { DBG_HITBOX, DBG_MATCAP, DBG_WDEPTH, DBG_DFOG, DBG_VFOG, DBG_THIRD, DBG_COUNT };
+// Sliders (fog, grading) step with Left/Right, the mouse wheel over them, or a click on their left/right half.
+// The grading block ends with RESET GRADING (Enter / click puts every grading knob back to neutral).
+enum { DBG_HITBOX, DBG_MATCAP, DBG_WDEPTH, DBG_DFOG, DBG_VFOG, DBG_THIRD, DBG_GRADE0 };
+static const int DBG_GRESET = DBG_GRADE0 + NGRADE, DBG_COUNT = DBG_GRESET + 1;
 static int gDbgSel = 0;
 static float gDbgY[DBG_COUNT], gDbgX0 = 0, gDbgX1 = 0, gDbgH = 0;
 static void dbgLabel(int i, char* out, size_t n) {
+  if (i >= DBG_GRADE0 && i < DBG_GRESET) {
+    const GradeKnob& gk = gGrade[i - DBG_GRADE0];
+    if (gk.mn < 0) snprintf(out, n, "%s  < %+d >", gk.label, gk.v); else snprintf(out, n, "%s  < %d >", gk.label, gk.v);
+    return;
+  }
   switch (i) {
+    case DBG_GRESET: snprintf(out, n, "RESET GRADING"); break;
     case DBG_HITBOX: snprintf(out, n, "HITBOXES  < %s >", gDbgHitbox ? "ON" : "OFF"); break;
     case DBG_MATCAP: snprintf(out, n, "MATCAP  < %s >", gMatcap ? "ON" : "OFF"); break;
     case DBG_WDEPTH: snprintf(out, n, "WORLD DEPTH  < %s >", gWorldDepth ? "ON" : "OFF"); break;
@@ -309,10 +361,19 @@ static void dbgLabel(int i, char* out, size_t n) {
     case DBG_VFOG: snprintf(out, n, "VOLUME FOG  < %d >", gVolFog); break;
   }
 }
-static bool dbgSlider(int i) { return i == DBG_DFOG || i == DBG_VFOG; }
+static bool dbgSlider(int i) { return i == DBG_DFOG || i == DBG_VFOG || (i >= DBG_GRADE0 && i < DBG_GRESET); }
 // dir: -1 / +1 (a toggle flips either way)
 static void dbgToggle(int i, int dir = 1) {
+  if (i >= DBG_GRADE0 && i < DBG_GRESET) {
+    GradeKnob& gk = gGrade[i - DBG_GRADE0];
+    int gi = i - DBG_GRADE0;
+    if (gi == GR_SHUE || gi == GR_HHUE)
+      gk.v = (gk.v + gk.step * dir + 360) % 360;
+    else
+      gk.v = std::max(gk.mn, std::min(gk.mx, gk.v + gk.step * dir));
+  }
   switch (i) {
+    case DBG_GRESET: for (auto& gk : gGrade) gk.v = gk.def; break;
     case DBG_HITBOX: gDbgHitbox = !gDbgHitbox; break;
     case DBG_MATCAP: gMatcap = !gMatcap; break;
     case DBG_THIRD: gThird = !gThird; break;
@@ -341,13 +402,20 @@ static void drawDbg() {
   float x = 8 * u, y = 8 * u, w = 170 * u;
   float sc = u;
   gDbgH = capH(sc);
-  float h = 14 * u + DBG_COUNT * gDbgH * 1.8f + 12 * u;
+  float h = 14 * u + DBG_COUNT * gDbgH * 1.8f + gDbgH * 2.5f + 12 * u;
   uiRect(x, y, w, h, 0.02f, 0.02f, 0.03f, 0.8f);
   uiRect(x, y, w, 1.5f * u, 1.0f, 0.55f, 0.2f, 1);
   text(x + 6 * u, y + 5 * u, u, "DEBUG  (F1)", 1.0f, 0.55f, 0.2f, 1, 0);
   float iy = y + 16 * u;
   gDbgX0 = x; gDbgX1 = x + w;
   for (int i = 0; i < DBG_COUNT; i++) {
+    if (i == DBG_GRADE0) {
+      // the colour grading block gets its own little heading
+      iy += gDbgH * 0.6f;
+      uiRect(x + 6 * u, iy - gDbgH * 0.5f, w - 12 * u, 1.0f * u, 1.0f, 0.55f, 0.2f, 0.5f);
+      text(x + 6 * u, iy + gDbgH * 0.1f, sc, "COLOUR GRADING", 1.0f, 0.55f, 0.2f, 0.9f, 0);
+      iy += gDbgH * 1.9f;
+    }
     char lab[64]; dbgLabel(i, lab, sizeof lab);
     bool sel = i == gDbgSel;
     if (sel) uiRect(x + 2 * u, iy - gDbgH * 0.4f, w - 4 * u, gDbgH * 1.8f, 1.0f, 0.55f, 0.2f, 0.18f);
@@ -610,7 +678,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
   WSADATA wsa; WSAStartup(MAKEWORD(2, 2), &wsa);
   loadCfg();
   g_master = gVol / 100.0f;
-  if (gShot) { g_master = 0; gSilent = true; gFullscreen = false; gBotMode = 1; gMatcap = true; gDbgHitbox = false; gThird = true; gWorldDepth = true; }
+  if (gShot) { g_master = 0; gSilent = true; gFullscreen = false; gBotMode = 1; gMatcap = true; gDbgHitbox = false; gThird = true; gWorldDepth = true; gDistFog = 55; gVolFog = 35; for (auto& gk : gGrade) gk.v = gk.def; }
   fontInit();
   WNDCLASSA wc = {};
   wc.style = CS_OWNDC; wc.lpfnWndProc = wndProc; wc.hInstance = hi; wc.hCursor = LoadCursor(0, IDC_ARROW);
@@ -676,6 +744,15 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
       } else if (shotStage == 5 && t - shotT0 > 0.3) { gGrabOut = &shotPx; shotStage = 6; }
       else if (shotStage == 6 && !gGrabOut) {
         char p[MAX_PATH]; snprintf(p, sizeof p, "%s_textured.png", gShot);
+        savePng(p, shotPx, gGrabW, gGrabH);
+        // last: the debug menu open over a sample grade (warm, punchy, teal/orange split, vignette)
+        gWorldDepth = true; gDbgOpen = true; gDbgSel = DBG_GRADE0 + GR_SPLIT;
+        gGrade[GR_CONTRAST].v = 130; gGrade[GR_TEMP].v = 30; gGrade[GR_SPLIT].v = 60; gGrade[GR_VIG].v = 60;
+        gGrade[GR_SAT].v = 120;
+        shotStage = 7; shotT0 = t;
+      } else if (shotStage == 7 && t - shotT0 > 0.3) { gGrabOut = &shotPx; shotStage = 8; }
+      else if (shotStage == 8 && !gGrabOut) {
+        char p[MAX_PATH]; snprintf(p, sizeof p, "%s_graded.png", gShot);
         savePng(p, shotPx, gGrabW, gGrabH);
         break;
       }
@@ -827,6 +904,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
       drawHud(gKeys[VK_TAB]);
       if (gDbgOpen) drawDbg();
     }
+    gradeUpdate();
     renderFrame(wp, vp);
 
     memset(gKeyHit, 0, sizeof gKeyHit);
