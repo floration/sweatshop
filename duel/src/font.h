@@ -519,7 +519,7 @@ static float gTextGlow = 0.0f;  // glow strength (0 = none; goochie had it remov
 // text, back to front: a soft glow, a hard shadow down and to the right, then the text itself.
 // align 0 left, 1 centre, 2 right
 static const float* gTextTint = nullptr;  // set: the fill colour for text() calls instead of white
-static const float MAROON[3] = {0.502f, 0.0f, 0.0f};  // #800000, hovered menu items
+static const float HOVER_CRIMSON[3] = {0.863f, 0.078f, 0.235f};  // #DC143C, hovered menu items
 static void text(float x, float y, float sc, const char* s, float r, float g, float b, float a = 1, int align = 0) {
   if (align) x -= textW(s, sc) * (align == 1 ? 0.5f : 1.0f);
   x = floorf(x); y = floorf(y);

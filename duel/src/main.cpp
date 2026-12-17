@@ -439,11 +439,11 @@ static void menuInput() {
 
 static void drawMenu() {
   float u = maxf(1, floorf(gScrH / 360));
-  // the main menu (before a match): white, with the left and right thirds of the screen black (goochie); the
+  // the main menu (before a match): maroon, with the left and right thirds of the screen black (goochie); the
   // in-match ESC menu dims the game behind it
   if (!gInMatch) {
     float t3 = floorf(gScrW / 3);
-    uiRect(0, 0, gScrW, gScrH, 1, 1, 1, 1);
+    uiRect(0, 0, gScrW, gScrH, 0.502f, 0, 0, 1);
     uiRect(0, 0, t3, gScrH, 0, 0, 0, 1);
     uiRect(gScrW - t3, 0, t3, gScrH, 0, 0, 0, 1);
   } else uiRect(0, 0, gScrW, gScrH, 0.02f, 0.02f, 0.03f, 0.72f);
@@ -459,7 +459,7 @@ static void drawMenu() {
     bool sel = i == gSel;
     // the hovered / selected item: no background, maroon text (goochie)
     gItemY[i] = y;
-    gTextTint = sel ? MAROON : nullptr;
+    gTextTint = sel ? HOVER_CRIMSON : nullptr;
     text(cx, y, sc, lab, 1, 1, 1, 1, 1);
     gTextTint = nullptr;
     y += gItemH * 1.8f;
@@ -602,7 +602,7 @@ static void drawDbg() {
     char lab[64]; dbgLabel(i, lab, sizeof lab);
     bool sel = i == gDbgSel;
     gDbgY[i] = iy; gDbgXa[i] = px; gDbgXb[i] = px + w;
-    gTextTint = sel ? MAROON : nullptr;  // hovered / selected: no background, maroon text (goochie)
+    gTextTint = sel ? HOVER_CRIMSON : nullptr;  // hovered / selected: no background, crimson text (goochie)
     text(px + 6 * u, iy, sc, lab, 1, 1, 1, 1, 0);
     gTextTint = nullptr;
     iy += gDbgH * 1.8f * hk;

@@ -111,7 +111,7 @@ CONTROLS
   Mouse 1 / 2     the weapon's two attacks
   1 2 3           pick a weapon; Q swaps to the last one; mouse wheel cycles
   TAB             scores
-  (start)         the game opens on the MAIN MENU (white, with the left and right thirds of the screen
+  (start)         the game opens on the MAIN MENU (maroon, with the left and right thirds of the screen
                   black), with no match running:
                   PRACTICE, HOST GAME or JOIN starts one (until then ESC doesn't close the menu and nothing
                   is simulated). In a match ESC brings the same menu back over the dimmed game, with RESUME.
@@ -119,7 +119,7 @@ CONTROLS
                   returns to the main list
   ESC             menu (practice, host / join, options, quit); just the title and
                   the items, no game / controls explanation text. In both menus the hovered / selected
-                  item has no background bar; its text turns maroon (all other text stays white).
+                  item has no background bar; its text turns crimson (all other text stays white).
   F1              debug menu (mouse is freed while it's open; click or Up/Down + Enter):
                     BOT - add / remove the practice bot and pick its skill: OFF / DUMMY (moves, never
                                shoots) / FIGHTER (shoots back). Also on F2. (Moved here from the ESC menu.)
