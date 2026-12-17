@@ -697,8 +697,6 @@ static void drawHud(bool scores) {
   // current weapon ammo
   const WeapDef& wd = WD[me.weapon];
   hudNumber(W - 14 * u, by, big, me.ammo[me.weapon], wd.col[0], wd.col[1], wd.col[2], 2);
-  char wl[64]; snprintf(wl, sizeof wl, "M1 %s  /  SHIFT %s", wd.a1, wd.a2);
-  text(W - 14 * u, by - 10 * u, small, wl, 0.8f, 0.8f, 0.8f, 1, 2);
   // weapon bar: ammo and the shared refire timer of each gun
   float sw = 96 * u, sh = 22 * u, gap = 4 * u, x0 = W / 2 - (sw * 3 + gap * 2) / 2, y0 = H - sh - 8 * u;
   for (int w = 0; w < 3; w++) {
