@@ -43,7 +43,9 @@ static const char* TYPE_NAMES[] = { "floor", "room", "door", "box", "light", "ca
 
 struct Sel { int t = T_NONE, i = -1; bool operator==(const Sel& o) const { return t == o.t && i == o.i; } bool operator!=(const Sel& o) const { return !(*this == o); } };
 // a property row: text fields are edited in place, cycle fields step through choices on click (right click goes back)
-struct Field { std::string label, val; std::function<void(const std::string&)> set; std::function<void(int)> cycle; bool geo = false, multi = false, ro = false; };
+// a property row; numeric fields also take the mouse wheel. sameRow fields sit to the right of the previous one, each with its own
+// small label (sub), so x / y / z are separate boxes on one line
+struct Field { std::string label, val, sub; std::function<void(const std::string&)> set; std::function<void(int)> cycle; std::function<void(float)> wheel; bool geo = false, multi = false, ro = false, sameRow = false; };
 struct PlanImg { std::vector<u32> px; int w = 0, h = 0; };
 struct RoomInput { int mx = 0, my = 0, wheel = 0; bool lb = false, lbHit = false; };
 static RoomInput g_rin;
@@ -58,6 +60,7 @@ struct Editor {
     int edgeIdx = -1; P2 edgeN = { 0, 0 }; std::vector<int> edgeDoors; int hovEdge = -1;   // drag 4: one room edge, pushed along its outward normal
     int drag = 0; P2 dragStart; bool dragMoved = false, dragSnap = false; struct Ref { float* x; float* z; float ox, oz; }; std::vector<Ref> grp; std::vector<int> grpBoxes;
     std::vector<P2> drawPts; bool doorDrag = false; P2 doorA;
+    int wheelField = -1; Sel wheelSel; DWORD wheelT = 0;
     std::vector<Field> fields; int editField = -1; std::string editBuf; Sel editSel; bool editAll = false;
     std::vector<std::string> undo, redo; bool meshDirty = false; float meshT = 0;
     bool roomWin = false, roomWinClosedByUser = false; int roomShown = -1; float orbYaw = .6f, orbPitch = .75f, orbDist = 0; int orbLX = 0, orbLY = 0; std::vector<u32> rbuf;
@@ -458,12 +461,17 @@ struct Editor {
         auto num1 = [](float& x, float lo, float hi) { return [&x, lo, hi](const std::string& s) { float v; if (nums(s, &v, 1)) x = clampf(v, lo, hi); }; };
         auto col3 = [](vec3& x) { return [&x](const std::string& s) { float v[3]; if (nums(s, v, 3)) x = V(clampf(v[0], 0, 4), clampf(v[1], 0, 4), clampf(v[2], 0, 4)); }; };
         auto matC = [](int& m) { return [&m](int d) { m = (m + d + M_COUNT) % M_COUNT; }; };
+        // numeric cells: typed or scrolled (wheel step; shift x10, ctrl x0.1)
+        auto NF = [&](const char* l, const char* sub, std::function<float()> get, std::function<void(float)> put, float step, bool row = false, bool geo = true) { Field f; f.label = l; f.sub = sub; f.sameRow = row; f.geo = geo; f.val = fs(get());
+            f.set = [put](const std::string& s) { float v; if (nums(s, &v, 1)) put(v); }; f.wheel = [get, put, step](float d) { put(roundf((get() + d * step) * 1000) / 1000); }; fields.push_back(f); };
+        auto NR = [&](const char* l, const char* sub, float& x, float step, float lo, float hi, bool row = false, bool geo = true) { NF(l, sub, [&x] { return x; }, [&x, lo, hi](float v) { x = clampf(v, lo, hi); }, step, row, geo); };
+        auto NC = [&](const char* l, vec3& c3) { NR(l, "r", c3.x, .05f, 0, 4); NR(l, "g", c3.y, .05f, 0, 4, true); NR(l, "b", c3.z, .05f, 0, 4, true); };
+        auto deg = [&](const char* l, float& rad, bool geo) { NF(l, "", [&rad] { return roundf(rad * 180 / PI); }, [&rad](float v) { rad = wrapAngle(v * PI / 180); }, 5, false, geo); };
         int sf = valid(sel) ? sel.t : T_NONE; int i = sel.i;
         if (tool == TOOL_PAINT) {   // the brush instead of the selection
             C("preset", PAINT_PRESETS[paintPreset].name, [this](int d) { paintPreset = (paintPreset + d + PAINT_NPRESET) % PAINT_NPRESET; const PaintPreset& p = PAINT_PRESETS[paintPreset]; paintCol = V(p.r, p.g, p.b); }, false);
-            F("colour (1 = as is)", fs3(paintCol), [this](const std::string& s) { float v[3]; if (nums(s, v, 3)) paintCol = V(clampf(v[0], 0, 2), clampf(v[1], 0, 2), clampf(v[2], 0, 2)); });
-            F("radius (m)", fs(paintR), [this](const std::string& s) { float v; if (nums(s, &v, 1)) paintR = clampf(v, .15f, 4); });
-            F("strength", fs(paintAmt), [this](const std::string& s) { float v; if (nums(s, &v, 1)) paintAmt = clampf(v, .02f, 1); });
+            NR("colour (1 = as is)", "r", paintCol.x, .05f, 0, 2, false, false); NR("colour (1 = as is)", "g", paintCol.y, .05f, 0, 2, true, false); NR("colour (1 = as is)", "b", paintCol.z, .05f, 0, 2, true, false);
+            NR("radius (m)", "", paintR, .05f, .15f, 4, false, false); NR("strength", "", paintAmt, .05f, .02f, 1, false, false);
             R("painted", std::to_string(c.paint.size()) + " lattice points (25 cm)");
             C("clear", "click: wipe this floor's paint", [this](int) { clearFloorPaint(); }, false);
             R("how", "drag in the camera view (any surface) or on the map (floors, tops); shift = clean, alt = pick colour, [ ] size");
@@ -473,19 +481,27 @@ struct Editor {
             f.cycle = [this, &fl, moveY](int d) { Scene& s = S(); int n = (fl + d + (int)s.floors.size()) % (int)s.floors.size(); float dy = s.elev(n) - s.elev(fl); fl = n; if (moveY) moveY(dy); floor = n; }; fields.push_back(f); };
         if (sf == T_NONE) {
             Floor& f = c.floors[floor]; F("floor name", f.name, [&f](const std::string& s) { if (!s.empty()) f.name = s; });
-            F("elevation", fs(f.elev), [this, &f](const std::string& s) { float v; if (!nums(s, &v, 1)) return; float d = v - f.elev; int fi = (int)(&f - &S().floors[0]); f.elev = v; for (auto& l : S().lights) if (l.floor == fi) l.p.y += d; for (auto& k : S().cams) if (k.floor == fi) { k.pos.y += d; k.tgt.y += d; } }, true);
+            NF("elevation", "", [&f] { return f.elev; }, [this, &f](float v) { float d = v - f.elev; int fi = (int)(&f - &S().floors[0]); f.elev = v; for (auto& l : S().lights) if (l.floor == fi) l.p.y += d; for (auto& k : S().cams) if (k.floor == fi) { k.pos.y += d; k.tgt.y += d; } }, .1f);
             F("plan image", f.plan.empty() ? "(none: ctrl+I)" : f.plan, [this, &f](const std::string& s) { f.plan = s == "(none: ctrl+I)" ? "" : s; plans.erase(s); });
-            F("wall gap (all)", fs(c.wallT), [this, &c](const std::string& s) { float v; if (nums(s, &v, 1)) { c.wallT = clampf(v, .05f, 2); say("wall gap " + fs(c.wallT) + " m - ctrl+T tidies existing rooms to it"); } });
-            F("plan px/m", fs(f.planPPM), num1(f.planPPM, 1, 10000)); F("plan x z", fs2(f.planX, f.planZ), [&f](const std::string& s) { float v[2]; if (nums(s, v, 2)) { f.planX = v[0]; f.planZ = v[1]; } });
+            NF("wall gap (all)", "", [&c] { return c.wallT; }, [this, &c](float v) { c.wallT = clampf(v, .05f, 2); say("wall gap " + fs(c.wallT) + " m - ctrl+T tidies existing rooms to it"); }, .05f, false, false);
+            NR("plan px/m", "", f.planPPM, 1, 1, 10000, false, false); NR("plan x z", "x", f.planX, .1f, -1e4f, 1e4f, false, false); NR("plan x z", "z", f.planZ, .1f, -1e4f, 1e4f, true, false);
             int nr = 0, nd = 0, nb = 0; for (auto& r : c.rooms) nr += r.floor == floor; for (auto& o : c.openings) nd += o.floor == floor; for (auto& b : c.boxes) nb += b.floor == floor;
             R("contents", std::to_string(nr) + " rooms, " + std::to_string(nd) + " doors/windows, " + std::to_string(nb) + " boxes");
             F("description", f.desc, [&f](const std::string& s) { f.desc = s; })->multi = true;
         } else if (sf == T_ROOM) {
             Room& r = c.rooms[i]; F("name", r.name, [this, &r](const std::string& s) { if (!s.empty()) r.name = s; });
-            floorF(r.floor, nullptr); F("height", fs(r.h), num1(r.h, .5f, 30), true);
-            C("floor material", MAT_NAMES[r.fmat], matC(r.fmat)); F("floor colour", fs3(r.fcol), col3(r.fcol), true);
-            C("wall material", MAT_NAMES[r.wmat], matC(r.wmat)); F("wall colour", fs3(r.wcol), col3(r.wcol), true);
-            C("ceiling material", MAT_NAMES[r.cmat], matC(r.cmat)); F("ceiling colour", fs3(r.ccol), col3(r.ccol), true);
+            floorF(r.floor, nullptr);
+            // the outline's bounding box: moving it moves every corner, resizing stretches the corners from its low corner
+            auto bb = [&r](float& x0, float& z0, float& x1, float& z1) { x0 = z0 = 1e9f; x1 = z1 = -1e9f; for (auto& p : r.pts) { x0 = tmin(x0, p.x); x1 = tmax(x1, p.x); z0 = tmin(z0, p.z); z1 = tmax(z1, p.z); } };
+            auto bget = [bb](int w) { return [bb, w] { float a, b, c_, d; bb(a, b, c_, d); return w == 0 ? a : w == 1 ? b : w == 2 ? c_ - a : d - b; }; };
+            NF("position x z", "x", bget(0), [&r, bb](float v) { float a, b, c_, d; bb(a, b, c_, d); for (auto& p : r.pts) p.x += v - a; }, .1f);
+            NF("position x z", "z", bget(1), [&r, bb](float v) { float a, b, c_, d; bb(a, b, c_, d); for (auto& p : r.pts) p.z += v - b; }, .1f, true);
+            NF("size w d h", "w", bget(2), [&r, bb](float v) { float a, b, c_, d; bb(a, b, c_, d); float s = clampf(v, .3f, 200) / tmax(c_ - a, .01f); for (auto& p : r.pts) p.x = a + (p.x - a) * s; }, .1f);
+            NF("size w d h", "d", bget(3), [&r, bb](float v) { float a, b, c_, d; bb(a, b, c_, d); float s = clampf(v, .3f, 200) / tmax(d - b, .01f); for (auto& p : r.pts) p.z = b + (p.z - b) * s; }, .1f, true);
+            NR("size w d h", "h", r.h, .1f, .5f, 30, true);
+            C("floor material", MAT_NAMES[r.fmat], matC(r.fmat)); NC("floor colour", r.fcol);
+            C("wall material", MAT_NAMES[r.wmat], matC(r.wmat)); NC("wall colour", r.wcol);
+            C("ceiling material", MAT_NAMES[r.cmat], matC(r.cmat)); NC("ceiling colour", r.ccol);
             char b[96]; snprintf(b, sizeof b, "%d corners, %.1f m2 (drag the white dots)", (int)r.pts.size(), fabsf(polyArea(r.pts))); R("shape", b);
             F("description", r.desc, [&r](const std::string& s) { r.desc = s; })->multi = true;
         } else if (sf == T_DOOR) {
@@ -495,39 +511,45 @@ struct Editor {
                 if (o.type == DOOR_TRANSITION) C("swing (Q/E)", swingLabel(o), [&o](int d) { cycleSwing(o, d); }, false);
                 F("link to door", o.link.empty() ? "(other side)" : o.link, [this, &o](const std::string& s) { o.link = (s == "(other side)" || s == "-") ? "" : s; if (!o.link.empty() && S().doorByName(o.link) < 0) say("no door is called " + o.link + " (yet)"); }); }
             floorF(o.floor, nullptr);
-            F("end A x z", fs2(o.a.x, o.a.z), [&o](const std::string& s) { float v[2]; if (nums(s, v, 2)) o.a = P(v[0], v[1]); }, true); F("end B x z", fs2(o.b.x, o.b.z), [&o](const std::string& s) { float v[2]; if (nums(s, v, 2)) o.b = P(v[0], v[1]); }, true);
-            if (!o.door) F("sill", fs(o.lo), num1(o.lo, 0, 20), true); F("top", fs(o.hi), num1(o.hi, .3f, 30), true); F("wall depth", fs(o.depth), num1(o.depth, .05f, 3), true);
+            // centre and width along the wall, plus the raw ends
+            NF("centre x z", "x", [&o] { return (o.a.x + o.b.x) * .5f; }, [&o](float v) { float d = v - (o.a.x + o.b.x) * .5f; o.a.x += d; o.b.x += d; }, .1f);
+            NF("centre x z", "z", [&o] { return (o.a.z + o.b.z) * .5f; }, [&o](float v) { float d = v - (o.a.z + o.b.z) * .5f; o.a.z += d; o.b.z += d; }, .1f, true);
+            NF("width", "", [&o] { return len2d(sub2(o.b, o.a)); }, [&o](float v) { P2 m = mul2(add2(o.a, o.b), .5f), d = sub2(o.b, o.a); float L = len2d(d); if (L < 1e-4f) return; d = mul2(d, clampf(v, .2f, 30) * .5f / L); o.a = sub2(m, d); o.b = add2(m, d); }, .1f);
+            NR("end A x z", "x", o.a.x, .1f, -1e4f, 1e4f); NR("end A x z", "z", o.a.z, .1f, -1e4f, 1e4f, true);
+            NR("end B x z", "x", o.b.x, .1f, -1e4f, 1e4f); NR("end B x z", "z", o.b.z, .1f, -1e4f, 1e4f, true);
+            if (!o.door) { NR("sill top depth", "sill", o.lo, .1f, 0, 20); NR("sill top depth", "top", o.hi, .1f, .3f, 30, true); }
+            else NR("top depth", "top", o.hi, .1f, .3f, 30);
+            NR(o.door ? "top depth" : "sill top depth", "depth", o.depth, .05f, .05f, 3, true);
             F("description", o.desc, [&o](const std::string& s) { o.desc = s; })->multi = true;
         } else if (sf == T_BOX) {
             Box& b = c.boxes[i]; F("name", b.name, [&b](const std::string& s) { if (!s.empty()) b.name = s; }); floorF(b.floor, nullptr);
-            F("position x z", fs2(b.c.x, b.c.z), [&b](const std::string& s) { float v[2]; if (nums(s, v, 2)) b.c = P(v[0], v[1]); }, true);
-            F("size w d h", fs(b.w) + " " + fs(b.d) + " " + fs(b.h), [&b](const std::string& s) { float v[3]; if (nums(s, v, 3)) { b.w = clampf(v[0], .02f, 50); b.d = clampf(v[1], .02f, 50); b.h = clampf(v[2], .02f, 50); } }, true);
-            F("rotation", fs(b.yaw), [&b](const std::string& s) { float v; if (nums(s, &v, 1)) b.yaw = fmodf(v + 720, 360); }, true); F("raised by", fs(b.y), num1(b.y, -5, 30), true);
-            C("material", MAT_NAMES[b.mat], matC(b.mat)); F("colour", fs3(b.col), col3(b.col), true);
+            NR("position x y z", "x", b.c.x, .1f, -1e4f, 1e4f); NR("position x y z", "y", b.y, .05f, -5, 30, true); NR("position x y z", "z", b.c.z, .1f, -1e4f, 1e4f, true);
+            NR("size w d h", "w", b.w, .05f, .02f, 50); NR("size w d h", "d", b.d, .05f, .02f, 50, true); NR("size w d h", "h", b.h, .05f, .02f, 50, true);
+            NF("rotation", "", [&b] { return b.yaw; }, [&b](float v) { b.yaw = fmodf(fmodf(v, 360) + 360, 360); }, 5);
+            C("material", MAT_NAMES[b.mat], matC(b.mat)); NC("colour", b.col);
             F("description", b.desc, [&b](const std::string& s) { b.desc = s; })->multi = true;
         } else if (sf == T_LIGHT) {
             Light& l = c.lights[i]; float e = c.elev(l.floor); F("name", l.name, [&l](const std::string& s) { if (!s.empty()) l.name = s; });
             floorF(l.floor, [&l](float dy) { l.p.y += dy; });
-            F("position x z", fs2(l.p.x, l.p.z), [&l](const std::string& s) { float v[2]; if (nums(s, v, 2)) { l.p.x = v[0]; l.p.z = v[1]; } }, true);
-            F("height", fs(l.p.y - e), [&l, e](const std::string& s) { float v; if (nums(s, &v, 1)) l.p.y = e + v; }, true);
-            F("colour", fs3(l.col), col3(l.col), true); F("radius", fs(l.radius), num1(l.radius, .5f, 60), true); F("power", fs(l.power), num1(l.power, 0, 20), true);
+            NR("position x y z", "x", l.p.x, .1f, -1e4f, 1e4f); NF("position x y z", "y", [&l, e] { return l.p.y - e; }, [&l, e](float v) { l.p.y = e + v; }, .1f, true); NR("position x y z", "z", l.p.z, .1f, -1e4f, 1e4f, true);
+            NC("colour", l.col); NR("radius power", "radius", l.radius, .25f, .5f, 60); NR("radius power", "power", l.power, .1f, 0, 20, true);
             F("description", l.desc, [&l](const std::string& s) { l.desc = s; })->multi = true;
         } else if (sf == T_CAM) {
             Cam& k = c.cams[i]; float e = c.elev(k.floor); F("name", k.name, [this, &k](const std::string& s) { if (!s.empty() && s != k.name) { k.name = s; E->loadBgs(); } });
             floorF(k.floor, [&k](float dy) { k.pos.y += dy; k.tgt.y += dy; });
-            F("position x y z", fs3(k.pos - V(0, e, 0)), [&k, e](const std::string& s) { float v[3]; if (nums(s, v, 3)) k.pos = V(v[0], v[1] + e, v[2]); });
-            F("looks at x y z", fs3(k.tgt - V(0, e, 0)), [&k, e](const std::string& s) { float v[3]; if (nums(s, v, 3)) k.tgt = V(v[0], v[1] + e, v[2]); });
-            F("field of view", fs(k.fov), num1(k.fov, 10, 120)); R("switch zone", k.zone.empty() ? "none - switches by visibility (Z to draw)" : std::to_string(k.zone.size()) + " points (Z to redraw, X to clear)");
+            NR("position x y z", "x", k.pos.x, .1f, -1e4f, 1e4f, false, false); NF("position x y z", "y", [&k, e] { return k.pos.y - e; }, [&k, e](float v) { k.pos.y = e + v; }, .1f, true, false); NR("position x y z", "z", k.pos.z, .1f, -1e4f, 1e4f, true, false);
+            NR("looks at x y z", "x", k.tgt.x, .1f, -1e4f, 1e4f, false, false); NF("looks at x y z", "y", [&k, e] { return k.tgt.y - e; }, [&k, e](float v) { k.tgt.y = e + v; }, .1f, true, false); NR("looks at x y z", "z", k.tgt.z, .1f, -1e4f, 1e4f, true, false);
+            NR("field of view", "", k.fov, 1, 10, 120, false, false); R("switch zone", k.zone.empty() ? "none - switches by visibility (Z to draw)" : std::to_string(k.zone.size()) + " points (Z to redraw, X to clear)");
             R("background", E->fresh(i) ? "baked" : "not baked - B bakes"); F("description", k.desc, [&k](const std::string& s) { k.desc = s; })->multi = true;
         } else if (sf == T_SPAWN) {
-            F("position x z", fs2(c.spawn.x, c.spawn.z), [&c](const std::string& s) { float v[2]; if (nums(s, v, 2)) c.spawn = P(v[0], v[1]); });
-            F("facing (deg)", fs(roundf(c.spawnYaw * 180 / PI)), [&c](const std::string& s) { float v; if (nums(s, &v, 1)) c.spawnYaw = wrapAngle(v * PI / 180); });
+            NR("position x z", "x", c.spawn.x, .1f, -1e4f, 1e4f, false, false); NR("position x z", "z", c.spawn.z, .1f, -1e4f, 1e4f, true, false);
+            deg("facing (deg)", c.spawnYaw, false);
             floorF(c.spawnFloor, nullptr);
         } else if (sf == T_ENEMY) {
             Enemy& z = c.enemies[i]; F("name", z.name, [&z](const std::string& s) { if (!s.empty()) z.name = s; }); R("kind", "zombie"); floorF(z.floor, nullptr);
-            F("position x z", fs2(z.p.x, z.p.z), [&z](const std::string& s) { float v[2]; if (nums(s, v, 2)) z.p = P(v[0], v[1]); });
-            F("facing (deg)", fs(roundf(z.yaw * 180 / PI)), [&z](const std::string& s) { float v; if (nums(s, &v, 1)) z.yaw = wrapAngle(v * PI / 180); });
-            F("shots to kill", std::to_string(z.hp), [&z](const std::string& s) { float v; if (nums(s, &v, 1)) z.hp = tclamp((int)v, 1, 99); });
+            NR("position x z", "x", z.p.x, .1f, -1e4f, 1e4f, false, false); NR("position x z", "z", z.p.z, .1f, -1e4f, 1e4f, true, false);
+            deg("facing (deg)", z.yaw, false);
+            NF("shots to kill", "", [&z] { return (float)z.hp; }, [&z](float v) { z.hp = tclamp((int)lroundf(v), 1, 99); }, 1, false, false);
             F("description", z.desc, [&z](const std::string& s) { z.desc = s; })->multi = true;
         }
     }
@@ -937,20 +959,32 @@ struct Editor {
         if (valid(sel)) snprintf(b, sizeof b, "%s: %s", TYPE_NAMES[sel.t], nameOf(sel).c_str()); else snprintf(b, sizeof b, "floor %s  (nothing selected)", s.floors[floor].name.c_str());
         cv.fill(px0, y, pw, 17, RGBc(44, 48, 60)); cv.text(px0 + 4, y + 3, b, RGBc(255, 230, 140)); y += 20;
         int lw = 104, vx = px0 + lw, vw = pw - lw; int helpTop = H - 7 * TXT_LH - 8;
-        for (int k = 0; k < (int)fields.size(); k++) {
-            Field& f = fields[k]; bool ed = editField == k && editSel == sel; std::vector<std::string> lines; if (f.multi && !ed) lines = wrap(f.val.empty() ? "(click to write one)" : f.val, vw - 8); else lines.push_back(ed ? editBuf : f.val);
-            if (f.multi && lines.size() > 6) lines.resize(6); int rh = 16 + 13 * ((int)lines.size() - 1); if (y + rh > helpTop - 4) break;
-            bool over = g_in.mx >= vx && g_in.mx < vx + vw && g_in.my >= y && g_in.my < y + rh;
-            cv.text(px0, y + 3, f.label.c_str(), RGBc(150, 156, 170));
-            u32 bg = ed ? RGBc(20, 22, 30) : f.ro ? RGBc(30, 32, 38) : over ? RGBc(52, 56, 68) : RGBc(40, 43, 52); cv.fill(vx, y, vw, rh, bg); if (ed) cv.frame(vx, y, vw, rh, RGBc(255, 210, 90)); else if (!f.ro) cv.frame(vx, y, vw, rh, RGBc(60, 64, 76));
-            u32 tc = f.ro ? RGBc(150, 150, 150) : f.cycle ? RGBc(150, 220, 255) : RGBc(235, 235, 235); if (f.multi && f.val.empty() && !ed) tc = RGBc(120, 120, 130);
-            if (ed) { std::string t = editBuf; while (!t.empty() && Canvas::textW(t.c_str()) > vw - 12) t.erase(0, 1); if (editAll && !t.empty()) cv.fill(vx + 3, y + 2, Canvas::textW(t.c_str()) + 2, 12, RGBc(60, 80, 140)); cv.text(vx + 4, y + 3, t.c_str(), tc);
-                if (((int)(GetTickCount() / 400)) & 1) cv.fill(vx + 5 + Canvas::textW(t.c_str()), y + 2, 1, 12, RGBc(255, 230, 120)); }
-            else for (size_t li = 0; li < lines.size(); li++) textClip(cv, vx + 4, y + 3 + 13 * (int)li, (f.cycle ? "< " + lines[li] + " >" : lines[li]), vw - 8, tc);
-            if (over && (g_in.lbHit || g_in.rbHit) && !f.ro) {
-                if (f.cycle) { if (editField >= 0) commitEdit(); snapshot(); f.cycle(g_in.rbHit ? -1 : 1); if (f.geo) geom(); else changed(); g_in.rbHit = false; }
-                else if (!ed && g_in.lbHit) { if (editField >= 0) commitEdit(); buildFields(); beginEdit(k); } g_in.lbHit = false; }
-            y += rh + 3;
+        for (int k = 0; k < (int)fields.size();) {
+            int n = 1; while (k + n < (int)fields.size() && fields[k + n].sameRow) n++;
+            int rh = 16; std::vector<std::string> mlines;
+            if (n == 1 && fields[k].multi) { Field& f = fields[k]; bool ed = editField == k && editSel == sel; if (!ed) { mlines = wrap(f.val.empty() ? "(click to write one)" : f.val, vw - 8); if (mlines.size() > 6) mlines.resize(6); rh = 16 + 13 * ((int)mlines.size() - 1); } }
+            if (y + rh > helpTop - 4) break;
+            cv.text(px0, y + 3, fields[k].label.c_str(), RGBc(150, 156, 170));
+            for (int j = 0; j < n; j++) {
+                int fk = k + j; Field& f = fields[fk]; bool ed = editField == fk && editSel == sel;
+                int cx = vx + vw * j / n, cw = vw * (j + 1) / n - vw * j / n - (j < n - 1 ? 4 : 0);
+                bool over = g_in.mx >= cx && g_in.mx < cx + cw && g_in.my >= y && g_in.my < y + rh;
+                u32 bg = ed ? RGBc(20, 22, 30) : f.ro ? RGBc(30, 32, 38) : over ? RGBc(52, 56, 68) : RGBc(40, 43, 52); cv.fill(cx, y, cw, rh, bg);
+                if (ed) cv.frame(cx, y, cw, rh, RGBc(255, 210, 90)); else if (!f.ro) cv.frame(cx, y, cw, rh, over && f.wheel ? RGBc(110, 140, 200) : RGBc(60, 64, 76));
+                int tx = cx + 4; if (!f.sub.empty()) { cv.text(tx, y + 3, f.sub.c_str(), RGBc(120, 170, 120)); tx += Canvas::textW(f.sub.c_str()) + 5; } int tw = cx + cw - tx - 3;
+                u32 tc = f.ro ? RGBc(150, 150, 150) : f.cycle ? RGBc(150, 220, 255) : RGBc(235, 235, 235); if (f.multi && f.val.empty() && !ed) tc = RGBc(120, 120, 130);
+                if (ed) { std::string t = editBuf; while (!t.empty() && Canvas::textW(t.c_str()) > tw - 4) t.erase(0, 1); if (editAll && !t.empty()) cv.fill(tx - 1, y + 2, Canvas::textW(t.c_str()) + 2, 12, RGBc(60, 80, 140)); cv.text(tx, y + 3, t.c_str(), tc);
+                    if (((int)(GetTickCount() / 400)) & 1) cv.fill(tx + 1 + Canvas::textW(t.c_str()), y + 2, 1, 12, RGBc(255, 230, 120)); }
+                else if (!mlines.empty()) { for (size_t li = 0; li < mlines.size(); li++) textClip(cv, tx, y + 3 + 13 * (int)li, mlines[li], tw, tc); }
+                else textClip(cv, tx, y + 3, f.cycle ? "< " + f.val + " >" : f.val, tw, tc);
+                if (over && g_in.wheel && f.wheel && !f.ro) {   // scroll: shift = 10x, ctrl = 0.1x; one undo step per field per burst
+                    if (editField >= 0) commitEdit(); DWORD now = GetTickCount(); if (fk != wheelField || wheelSel != sel || now - wheelT > 1200) snapshot(); wheelField = fk; wheelSel = sel; wheelT = now;
+                    float mul = key(VK_SHIFT) ? 10.0f : key(VK_CONTROL) ? .1f : 1.0f; f.wheel(g_in.wheel * mul); if (f.geo) geom(); else changed(); g_in.wheel = 0; }
+                if (over && (g_in.lbHit || g_in.rbHit) && !f.ro) {
+                    if (f.cycle) { if (editField >= 0) commitEdit(); snapshot(); f.cycle(g_in.rbHit ? -1 : 1); if (f.geo) geom(); else changed(); g_in.rbHit = false; }
+                    else if (!ed && g_in.lbHit) { if (editField >= 0) commitEdit(); buildFields(); beginEdit(fk); } g_in.lbHit = false; }
+            }
+            y += rh + 3; k += n;
         }
         if (g_in.lbHit && editField >= 0 && g_in.mx >= mapW) commitEdit();
         if (editField >= 0) { cv.text(px0, y + 2, "Enter sets it, Tab next field, Esc cancels", RGBc(255, 210, 90)); }

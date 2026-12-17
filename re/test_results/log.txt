@@ -5,11 +5,11 @@ round trip: identical (5370 chars)
 round trip values: boxes and rooms preserved
 baked hallA in 94 ms
 baked hallB in 78 ms
-baked corrW in 78 ms
-baked corrE in 110 ms
-baked office in 109 ms
+baked corrW in 94 ms
+baked corrE in 109 ms
+baked office in 94 ms
 baked store in 78 ms
-baked archive in 109 ms
+baked archive in 125 ms
 walk: frame 132 camera -> hallB at 4.49 6.66
 walk: ended at 2.94 1.70 after 2 camera(s)
 door hall: went through, floor 0 -> 0, now at 10.90 0.00 3.10, camera corrE
@@ -45,6 +45,8 @@ merged into room (12 corners)
 rect rooms: 1 new room(s) from 5 drags, 12 corners, area 25.25 m2 (expect 25.25): (11 5) (19 5) (19 7.5) (13.5 7.5) (13.5 8.5) (20 8.5) (20 9.5) (12 9.5) (12 6.5) (17.5 6.5) (17.5 6) (11 6)
 cut 1 x 1 m out of 1 room(s)
 rect cut: 16 corners, area 24.75 m2 (expect 24.75)
+world mesh: 7768 polygons, 27 textures
+fields: box pillar W raised 0.00 -> 0.15 (3 wheel notches), x 3.00 -> 2.80 (2 notches down), 14 field rows
 world mesh: 7768 polygons, 27 textures
 edge drag: storage corners now (0.00 7.30) (6.50 7.30) (6.50 11.00) (0.00 11.00)
 world mesh: 7768 polygons, 27 textures

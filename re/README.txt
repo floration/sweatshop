@@ -10,6 +10,10 @@ WORKFLOW
      for it; with nothing selected, set its px/m and x z offset in the property list.
   2. Draw rooms with the Room tool, put doors / windows on walls, drop boxes, lights, cameras and the spawn.
      Select anything to move, rotate, rename, recolour and describe it in the property list.
+     Every number has its own box (position x / y / z, size w / d / h, rotation, colour r / g / b, door
+     centre / width / ends, light radius / power, camera position and aim, fov...). Click a box to type,
+     or hover it and roll the mouse wheel: shift = 10x steps, ctrl = 0.1x. A burst of scrolling on one box
+     is a single undo step. Rooms get position and size too (moves / stretches the whole outline).
   3. Cameras: aim them, draw their switch zones (Z). The panel previews through the PS1 pipeline.
   4. B bakes every stale camera into bake_<scene>\<camera>.rbg (+ a .png): 320x240, 15-bit, MDEC-style.
   5. Enter walks it. Walk into a transition door (or press E facing it) for the door-opening scene.

@@ -160,6 +160,16 @@ static void runShots() {
       LOG("rect cut: %d corners, area %.2f m2 (expect 24.75)", (int)sc.rooms[ri].pts.size(), fabsf(polyArea(sc.rooms[ri].pts)));
       g_Ed.tool = TOOL_SELECT; g_Ed.select({ T_ROOM, ri }); g_Ed.frame(cv, 1280, 900, 1 / 60.0f); writePng("test_results/editor_rect_cut.png", cv.px.data(), cv.w, cv.h, 1);
       g_Ed.restore(before); g_Ed.undo.clear(); }
+    // property cells: a box's fields, scrolled with the wheel over the panel (find the "y" cell of position by scanning the panel)
+    { std::string before = sc.text(); int bi = -1; for (size_t i = 0; i < sc.boxes.size(); i++) if (sc.boxes[i].floor == 0) { bi = (int)i; break; }
+      if (bi >= 0) { g_Ed.floor = 0; g_Ed.tool = TOOL_SELECT; g_Ed.select({ T_BOX, bi }); g_in.lb = false; g_Ed.frame(cv, 1280, 900, 1 / 60.0f); float y0 = sc.boxes[bi].y, x0 = sc.boxes[bi].c.x; int hitY = 0, hitX = 0;
+        // the panel row whose label is "position x y z": wheel up 3 over its second cell (y), then 2 down over its first (x)
+        for (int py = 520; py < 800 && !hitY; py += 2) { g_in.mx = g_Ed.mapW + 8 + 104 + (1280 - g_Ed.mapW - 16 - 104) / 2; g_in.my = py; g_in.wheel = 1; float b4 = sc.boxes[bi].y; g_Ed.frame(cv, 1280, 900, 1 / 60.0f); if (sc.boxes[bi].y != b4) hitY = py; else if (g_in.wheel == 0) { g_Ed.restore(before); g_Ed.select({ T_BOX, bi }); } }
+        g_in.wheel = 0; if (hitY) { g_in.my = hitY; for (int k = 0; k < 2; k++) { g_in.wheel = 1; g_Ed.frame(cv, 1280, 900, 1 / 60.0f); } }
+        float yAfter = sc.boxes[bi].y; if (hitY) { g_in.mx = g_Ed.mapW + 8 + 104 + 20; g_in.my = hitY; g_in.wheel = -2; g_Ed.frame(cv, 1280, 900, 1 / 60.0f); hitX = 1; } g_in.wheel = 0;
+        g_Ed.frame(cv, 1280, 900, 1 / 60.0f); writePng("test_results/editor_fields.png", cv.px.data(), cv.w, cv.h, 1);
+        LOG("fields: box %s raised %.2f -> %.2f (3 wheel notches), x %.2f -> %.2f (2 notches down), %d field rows", sc.boxes[bi].name.c_str(), y0, yAfter, x0, sc.boxes[bi].c.x, (int)g_Ed.fields.size()); (void)hitX; }
+      g_Ed.restore(before); g_Ed.undo.clear(); }
     // edge drag: grab storage's east wall with the mouse and pull it 1.5 m east
     { std::string before = sc.text(); g_Ed.floor = 0; g_Ed.select(Sel()); g_Ed.tool = TOOL_SELECT; g_in.lb = false; g_Ed.needFit = true; g_Ed.frame(cv, 1280, 900, 1 / 60.0f);
       auto at = [&](float x, float z) { g_in.mx = (int)lroundf(g_Ed.sx(x)); g_in.my = (int)lroundf(g_Ed.sy(z)); };
