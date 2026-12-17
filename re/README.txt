@@ -32,6 +32,9 @@ EDITOR
      to the current gap. Alt turns snapping off.
   Doors: click one (or near it) to select; drag it to slide along its wall or onto another wall; drag its end
      squares to resize it along the wall; arrows nudge it along the wall.
+     Q / E (or the "swing" field) set which end the hinge is on (A / B, labelled on the selected door) and
+     which room it opens into; the map arc shows it, and the door-opening scene pushes or pulls the door and
+     puts the hinge on the correct side for whichever way you walk through. "auto" = hinged left, pushed open.
   Door types: "transition door" (closed, plays the door scene) or "open doorway". "link to door" names
      another door, on any floor: going through puts you at that door (that's how stairs work).
   Floors: ctrl+N new floor   ctrl+PgUp/PgDn change floor   a floor's elevation moves its lights and cameras too.

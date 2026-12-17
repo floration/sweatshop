@@ -159,10 +159,18 @@ struct Editor {
         if (sel.t == T_CAM) { Cam& k = c.cams[sel.i]; P2 t = rot2(P(k.tgt.x, k.tgt.z), P(k.pos.x, k.pos.z), a); k.tgt.x = t.x; k.tgt.z = t.z; changed(); return; }
         if (sel.t == T_SPAWN) { c.spawnYaw = wrapAngle(c.spawnYaw + a); changed(); return; }
         if (sel.t == T_LIGHT) return;
-        if (sel.t == T_DOOR) { if (!undo.empty()) undo.pop_back(); say("doors follow their wall - drag one to slide it along, or onto another wall"); return; }
+        if (sel.t == T_DOOR) { Opening& o = c.openings[sel.i]; if (!o.door) { if (!undo.empty()) undo.pop_back(); say("windows follow their wall - drag one to slide it along"); return; }
+            cycleSwing(o, deg > 0 ? 1 : -1); changed(); say("swing: " + swingLabel(o)); return; }
         P2 ctr = objPos(sel); collect(sel, -1); for (auto& r : grp) { P2 p = rot2(P(*r.x, *r.z), ctr, a); *r.x = p.x; *r.z = p.z; }
         for (int b : grpBoxes) c.boxes[b].yaw = fmodf(c.boxes[b].yaw + deg + 720, 360); grp.clear(); geom();
     }
+    // door swing: auto, then hinge A/B x opening to either side
+    static void cycleSwing(Opening& o, int d) { int k = o.hinge == 0 ? 0 : 1 + (o.hinge - 1) * 2 + (o.opens - 1); k = (k + d + 5) % 5; if (k == 0) { o.hinge = 0; o.opens = 1; } else { o.hinge = 1 + (k - 1) / 2; o.opens = 1 + (k - 1) % 2; } }
+    std::string sideName(const Opening& o, float sgn) const {
+        const Scene& s = E->sc; P2 d = sub2(o.b, o.a); float L = len2d(d); if (L < .01f) return "?"; P2 n = P(-d.z / L, d.x / L); P2 mid = mul2(add2(o.a, o.b), .5f);
+        int r = s.roomAt(o.floor, add2(mid, mul2(n, sgn * (o.depth * .5f + .2f)))); return r >= 0 ? s.rooms[r].name : "outside";
+    }
+    std::string swingLabel(const Opening& o) const { if (!o.hinge) return "auto (hinged left, pushed open)"; return std::string("hinge ") + (o.hinge == 2 ? "B" : "A") + ", opens into " + sideName(o, o.opens == 1 ? 1.0f : -1.0f); }
     void deleteSel() {
         if (!valid(sel) || sel.t == T_SPAWN) return; snapshot(); Scene& c = S(); std::string n = nameOf(sel);
         switch (sel.t) { case T_ROOM: c.rooms.erase(c.rooms.begin() + sel.i); break; case T_DOOR: c.openings.erase(c.openings.begin() + sel.i); break; case T_BOX: c.boxes.erase(c.boxes.begin() + sel.i); break;
@@ -338,6 +346,7 @@ struct Editor {
             Opening& o = c.openings[i]; F("name", o.name, [&o](const std::string& s) { if (!s.empty()) o.name = s; });
             C("kind", o.door ? "door" : "window", [&o](int) { o.door = !o.door; if (o.door) { o.lo = 0; o.type = DOOR_TRANSITION; } else { o.lo = 1; o.type = DOOR_OPEN; } });
             if (o.door) { C("type", o.type == DOOR_OPEN ? "open doorway" : "transition door", [&o](int) { o.type = o.type == DOOR_OPEN ? DOOR_TRANSITION : DOOR_OPEN; });
+                if (o.type == DOOR_TRANSITION) C("swing (Q/E)", swingLabel(o), [&o](int d) { cycleSwing(o, d); }, false);
                 F("link to door", o.link.empty() ? "(other side)" : o.link, [this, &o](const std::string& s) { o.link = (s == "(other side)" || s == "-") ? "" : s; if (!o.link.empty() && S().doorByName(o.link) < 0) say("no door is called " + o.link + " (yet)"); }); }
             floorF(o.floor, nullptr);
             F("end A x z", fs2(o.a.x, o.a.z), [&o](const std::string& s) { float v[2]; if (nums(s, v, 2)) o.a = P(v[0], v[1]); }, true); F("end B x z", fs2(o.b.x, o.b.z), [&o](const std::string& s) { float v[2]; if (nums(s, v, 2)) o.b = P(v[0], v[1]); }, true);
@@ -526,9 +535,12 @@ struct Editor {
         for (size_t i = 0; i < s.openings.size(); i++) { auto& o = s.openings[i]; if (o.floor != floor) continue; P2 a = scr(o.a), bb = scr(o.b); bool S_ = sel.t == T_DOOR && sel.i == (int)i, Hh = hov.t == T_DOOR && hov.i == (int)i;
             u32 col = !o.door ? RGBc(90, 200, 255) : o.type == DOOR_OPEN ? RGBc(255, 200, 80) : RGBc(255, 130, 40); if (S_) col = RGBc(255, 255, 255); else if (Hh) col = RGBc(255, 255, 160);
             dline(cv, a, bb, RGBc(18, 20, 24), zoom > 30 ? 4 : 3); dline(cv, a, bb, col, 2);
-            if (o.door && o.type == DOOR_TRANSITION) { P2 d = sub2(o.b, o.a); float L = len2d(d); if (L > .01f) { P2 n = P(-d.z / L, d.x / L); float r = L * zoom; for (int k = 0; k <= 12; k++) { float t0 = k / 12.0f * PI / 2, t1 = (k + 1) / 12.0f * PI / 2; if (k == 12) break;
-                P2 p0 = add2(o.a, add2(mul2(d, cosf(t0) / L * L), mul2(n, sinf(t0) * L))), p1 = add2(o.a, add2(mul2(d, cosf(t1) / L * L), mul2(n, sinf(t1) * L))); (void)r; dline(cv, scr(p0), scr(p1), col, 1, 120); } dline(cv, a, scr(add2(o.a, mul2(n, L))), col, 1, 200); } }
-            if (S_) { cv.fill((int)a.x - 3, (int)a.z - 3, 7, 7, RGBc(255, 255, 255)); cv.fill((int)bb.x - 3, (int)bb.z - 3, 7, 7, RGBc(255, 255, 255)); }
+            if (o.door && o.type == DOOR_TRANSITION) {   // the swing: an arc from the hinge end, into the side it opens toward
+                P2 hp = o.hinge == 2 ? o.b : o.a, fp = o.hinge == 2 ? o.a : o.b; P2 d = sub2(fp, hp); float L = len2d(d);
+                if (L > .01f) { P2 ab = sub2(o.b, o.a); P2 n = P(-ab.z / L, ab.x / L); if (o.opens == 2) n = P(-n.x, -n.z); int al = o.hinge ? 200 : 90;
+                    for (int k = 0; k < 12; k++) { float t0 = k / 12.0f * PI / 2, t1 = (k + 1) / 12.0f * PI / 2; P2 p0 = add2(hp, add2(mul2(d, cosf(t0)), mul2(n, sinf(t0) * L))), p1 = add2(hp, add2(mul2(d, cosf(t1)), mul2(n, sinf(t1) * L))); dline(cv, scr(p0), scr(p1), col, 1, al * 3 / 5); }
+                    dline(cv, scr(hp), scr(add2(hp, mul2(n, L))), col, o.hinge ? 2 : 1, al); } }
+            if (S_) { cv.fill((int)a.x - 3, (int)a.z - 3, 7, 7, RGBc(255, 255, 255)); cv.fill((int)bb.x - 3, (int)bb.z - 3, 7, 7, RGBc(255, 255, 255)); if (o.door) { cv.text((int)a.x + 5, (int)a.z + 3, "A", RGBc(255, 255, 255)); cv.text((int)bb.x + 5, (int)bb.z + 3, "B", RGBc(255, 255, 255)); } }
             if (!o.link.empty() && (S_ || Hh || zoom > 25)) { snprintf(b, sizeof b, "> %s", o.link.c_str()); cv.text((int)((a.x + bb.x) / 2) + 6, (int)((a.z + bb.z) / 2) + 4, b, col); } }
         if (sel.t == T_ROOM && valid(sel) && s.rooms[sel.i].floor == floor) for (auto& p : s.rooms[sel.i].pts) { P2 q = scr(p); cv.fill((int)q.x - 3, (int)q.z - 3, 7, 7, RGBc(255, 255, 255)); cv.frame((int)q.x - 3, (int)q.z - 3, 7, 7, RGBc(20, 20, 20)); }
         for (auto& r : s.rooms) { if (r.floor != floor || r.pts.empty()) continue; P2 c = scr(centroid(r.pts)); if (zoom > 12) cv.text((int)c.x - Canvas::textW(r.name.c_str()) / 2, (int)c.z - 16, r.name.c_str(), RGBc(170, 185, 210)); }

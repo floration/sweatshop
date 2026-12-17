@@ -1,7 +1,8 @@
 # re scene. Metres: x east, z south (down the plan), y up. Made by the re editor; safe to edit by hand.
 # level <name> elev <y> [plan <image> <px/m> <x> <z>] [desc]          one per floor, in order (f 0, f 1, ...)
 # room <name> f <floor> h <height> floor|wall|ceil <material> r g b [desc]   then corner points, then "end"
-# door <name> f <floor> x1 z1 x2 z2 h <top> depth <d> type transition|open [link <door>] [desc]
+# door <name> f <floor> x1 z1 x2 z2 h <top> depth <d> type transition|open [swing a|b +|-] [link <door>] [desc]
+#   swing: hinge at end a or b, opens to the right (+) or left (-) of a->b; no swing = hinged on your left, pushed open
 # window <name> f <floor> x1 z1 x2 z2 sill <y> top <y> depth <d> [desc]
 # box <name> f <floor> x z width depth height <material> r g b yaw <deg> y <base> [desc]
 # light <name> f <floor> x y z r g b radius power [desc]   (y above the floor)
@@ -34,8 +35,8 @@ room "archive" f 1 h 2.8 floor wood 0.46 0.33 0.22 wall plaster 0.6 0.58 0.52 ce
   14 -2  22 -2  22 4.2  14 4.2 
 end
 
-door "hall door" f 0 10.15 2.5 10.15 3.7 h 2.3 depth 0.6 type transition desc "Double-width door from the hall to the corridor"
-door "office door" f 0 16 1.85 17.2 1.85 h 2.2 depth 0.6 type transition desc "Office door"
+door "hall door" f 0 10.15 2.5 10.15 3.7 h 2.3 depth 0.6 type transition swing b + desc "Double-width door from the hall to the corridor"
+door "office door" f 0 16 1.85 17.2 1.85 h 2.2 depth 0.6 type transition swing a - desc "Office door"
 door "storage arch" f 0 1.5 7.15 2.6 7.15 h 2.2 depth 0.6 type open desc "Open doorway into storage"
 door "stairs up" f 0 22 2.6 22 3.6 h 2.2 depth 0.4 type transition link "stairs down" desc "Stairwell door, leads up to the archive"
 door "stairs down" f 1 22 2.6 22 3.6 h 2.2 depth 0.4 type transition link "stairs up" desc "Back down to the corridor"

@@ -69,12 +69,15 @@ struct Engine {
             if (s < 0) { std::swap(p[0], p[1]); std::swap(p[2], p[3]); } quad(g, L, p, norm(n), col, (a == 2 && frontTex != -2) ? frontTex : tex); }
     }
     // the door-opening scene (t 0..1): a door in the dark swinging away while the view pushes in
-    void doorScene(float t, bool stairs) {
+    // hingeRight: the hinge is on the viewer's right; pull: the door swings toward the viewer instead of away
+    void doorScene(float t, bool stairs, bool hingeRight = false, bool pull = false) {
         using namespace psx; gpu.beginFrame(); ot.clear(); gpu.clearDraw(0); gpu.bgMask = 0;
-        float e = smooth(0, 1, t), open = smooth(.22f, .85f, t); Gte g; g.setCamera(V(.12f, 1.25f, 2.7f - 1.5f * e), V(0, 1.05f, -2), 52); g.setObject(mident(), V(0, 0, 0));
+        float e = smooth(0, 1, t), open = smooth(.22f, .85f, t); float camX = hingeRight ? -.12f : .12f; if (pull) camX = hingeRight ? -.2f : .2f;
+        float camZ = 2.7f - (pull ? 1.0f : 1.5f) * e;   // a door swinging toward us leaves less room to push in
+        Gte g; g.setCamera(V(camX, 1.25f, camZ), V(0, 1.05f, -2), 52); g.setObject(mident(), V(0, 0, 0));
         LightRig L; L.n = 1; L.dir[0] = norm(V(.35f, .55f, .8f)); L.col[0] = V(1.0f, .9f, .75f); L.amb = V(.12f, .11f, .1f); L.fogNear = 1500; L.fogFar = 5200;
-        float W = 1.0f, H = 2.1f, T = .05f; float a = open * 1.85f;
-        vec3 hinge = V(-W / 2, 0, 0), along = V(cosf(a), 0, -sinf(a)), thick = V(sinf(a), 0, cosf(a));
+        float W = 1.0f, H = 2.1f, T = .05f; float a = open * (pull ? 1.6f : 1.85f); float sx = hingeRight ? -1.0f : 1.0f, sz = pull ? -1.0f : 1.0f;
+        vec3 hinge = V(-W / 2 * sx, 0, 0), along = V(cosf(a) * sx, 0, -sinf(a) * sz), thick = V(sinf(a) * sx * sz, 0, cosf(a));
         box(g, L, hinge + along * (W / 2) + V(0, H / 2, 0), along * (W / 2), V(0, H / 2, 0), thick * (T / 2), V(1, 1, 1), doorTex);
         vec3 fc = V(.6f, .55f, .5f);
         box(g, L, V(-W / 2 - .08f, H / 2 + .05f, 0), V(.08f, 0, 0), V(0, H / 2 + .05f, 0), V(0, 0, .12f), fc, frameTex);
@@ -90,7 +93,7 @@ struct Game {
     vec3 pos = { 0, 0, 0 }; float yaw = 0, t = 0, animT = 0, flash = 0, fireCool = 0, pushT = 0; int anim = A_IDLE, lastAnim = A_IDLE; float blendT = 1; Key lastPose;
     bool realtime = false, showVram = false, showMask = false, showZones = false, camRel = false, help = false, holding = false; vec3 holdF, holdR;
     // door transition: phase 1 fade out, 2 door scene, 3 fade in at the destination
-    int doorPhase = 0, doorIdx = -1; float doorT = 0; vec3 doorDest; float doorYaw = 0; int doorFloor = 0; bool doorStairs = false;
+    int doorPhase = 0, doorIdx = -1; float doorT = 0; vec3 doorDest; float doorYaw = 0; int doorFloor = 0; bool doorStairs = false, doorHingeRight = false, doorPull = false;
     std::vector<Spark> sparks; std::string note; float noteT = 0; int frames = 0;
 
     void start(int f, P2 p, float y) { floor = f; pos = V(p.x, E->sc.elev(f), p.z); yaw = y; t = animT = 0; anim = lastAnim = A_IDLE; blendT = 1; sparks.clear(); flash = 0; doorPhase = 0; cam = pickCamera(-1); fadeT = 0; lastPose = E->chr.anims.sample(A_IDLE, 0); }
@@ -170,7 +173,10 @@ struct Game {
         if (pushT > .15f || act) for (size_t i = 0; i < sc.openings.size(); i++) {
             const Opening& o = sc.openings[i]; if (!o.door || o.type != DOOR_TRANSITION || o.floor != floor) continue; P2 me = P(pos.x, pos.z); if (segDist(me, o.a, o.b) > .75f) continue;
             P2 c = mul2(add2(o.a, o.b), .5f); P2 to = sub2(c, me); vec3 f = fwdOf(yaw); P2 od = sub2(o.b, o.a); float ol = len2d(od); P2 n = P(-od.z / ol, od.x / ol); float toward = fabsf(dot2(P(f.x, f.z), n)); if (dot2(P(f.x, f.z), to) <= 0 || toward < .5f) continue;
-            if (doorTarget((int)i, doorDest, doorYaw, doorFloor)) { doorIdx = (int)i; doorPhase = 1; doorT = 0; pushT = 0; doorStairs = doorFloor != floor; say(o.name); return; }
+            if (doorTarget((int)i, doorDest, doorYaw, doorFloor)) { doorIdx = (int)i; doorPhase = 1; doorT = 0; pushT = 0; doorStairs = doorFloor != floor;
+                // which side we stand on decides how the door's swing looks: s = +1 on the right of A->B, where our right hand points toward B
+                float s = dot2(sub2(me, c), n) > 0 ? 1.0f : -1.0f; doorHingeRight = o.hinge ? ((o.hinge == 2) == (s > 0)) : false; doorPull = o.hinge ? ((o.opens == 1 ? 1.0f : -1.0f) == s) : false;
+                say(o.name); return; }
         }
         if (want != anim) { lastPose = currentPose(); lastAnim = anim; anim = want; blendT = 0; if (!(want == A_WALK && lastAnim == A_RUN) && !(want == A_RUN && lastAnim == A_WALK)) animT = 0; }
         blendT = tmin(1.0f, blendT + dt * 6); animT += dt;
@@ -184,7 +190,7 @@ struct Game {
 
     void render(Canvas& cv) {
         using namespace psx;
-        if (doorPhase == 2) { E->doorScene(doorT / 2.2f, doorStairs); cv.resize(SW, SH); E->gpu.display(cv.px.data()); return; }
+        if (doorPhase == 2) { E->doorScene(doorT / 2.2f, doorStairs, doorHingeRight, doorPull); cv.resize(SW, SH); E->gpu.display(cv.px.data()); return; }
         Key k = currentPose(); E->frame(cam, realtime, true, k, pos, yaw, sinf(t * 2.1f), &sparks, flash, fadeT, muzzle());
         if (showVram) { cv.resize(VW, VH); for (int y = 0; y < VH; y++) for (int x = 0; x < VW; x++) cv.px[y * VW + x] = from555(E->gpu.vram[y * VW + x]); cv.text(6, 6, "VRAM 1024x512: framebuffers left, character page x640, room textures x704, CLUTs bottom rows", RGBc(255, 255, 120)); return; }
         cv.resize(SW, SH); E->gpu.display(cv.px.data());
