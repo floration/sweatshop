@@ -24,6 +24,8 @@ Controls
   Double-click item     open it
   Up/Down/Home/End      move the selection (while active); Enter opens it, F5 refreshes
   Double-click title    rename the column in place (Enter keeps, Esc cancels)
+  Right-click item      the normal Windows file menu (Open with, Send to, Copy, Delete, Properties...);
+                        hold Shift for the extended one
   Right-click title     Rename, Settings... (title, which folders it merges, max width), Delete column,
                         New column
   Right-click elsewhere New column, Refresh, Options..., Quit ggdesk

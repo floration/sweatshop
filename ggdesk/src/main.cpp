@@ -881,6 +881,46 @@ static void openOptions() {
 // ---- main window ----
 enum { MENU_QUIT = 1, MENU_REFRESH, MENU_OPTIONS, MENU_NEWCOL, MENU_RENAME, MENU_COLSET, MENU_DELCOL };
 
+// The real Explorer right-click menu for a file or folder (Open with, Send to, Cut, Copy, Delete, Properties,
+// whatever shell extensions add...). IContextMenu2/3 are kept while it's up so submenus can draw themselves.
+static IContextMenu2* g_ctx2;
+static IContextMenu3* g_ctx3;
+static void shellMenu(HWND h, const std::wstring& path, POINT pt) {
+  PIDLIST_ABSOLUTE pidl = nullptr;
+  if (FAILED(SHParseDisplayName(path.c_str(), nullptr, &pidl, 0, nullptr)) || !pidl) return;
+  IShellFolder* parent = nullptr; PCUITEMID_CHILD child = nullptr;
+  if (SUCCEEDED(SHBindToParent(pidl, __uuidof(IShellFolder), (void**)&parent, &child))) {
+    IContextMenu* cm = nullptr;
+    if (SUCCEEDED(parent->GetUIObjectOf(h, 1, &child, __uuidof(IContextMenu), nullptr, (void**)&cm)) && cm) {
+      HMENU m = CreatePopupMenu();
+      const UINT FIRST = 1, LAST = 0x7FFF;
+      if (SUCCEEDED(cm->QueryContextMenu(m, 0, FIRST, LAST, CMF_NORMAL | (GetKeyState(VK_SHIFT) < 0 ? CMF_EXTENDEDVERBS : 0)))) {
+        cm->QueryInterface(__uuidof(IContextMenu2), (void**)&g_ctx2);
+        cm->QueryInterface(__uuidof(IContextMenu3), (void**)&g_ctx3);
+        SetForegroundWindow(h);
+        int cmd = TrackPopupMenu(m, TPM_RETURNCMD | TPM_RIGHTBUTTON, pt.x, pt.y, 0, h, nullptr);
+        if (g_ctx3) { g_ctx3->Release(); g_ctx3 = nullptr; }
+        if (g_ctx2) { g_ctx2->Release(); g_ctx2 = nullptr; }
+        if (cmd >= (int)FIRST) {
+          AllowSetForegroundWindow(ASFW_ANY);
+          CMINVOKECOMMANDINFOEX ci = {sizeof ci};
+          ci.fMask = CMIC_MASK_UNICODE | CMIC_MASK_PTINVOKE;
+          if (GetKeyState(VK_CONTROL) < 0) ci.fMask |= CMIC_MASK_CONTROL_DOWN;
+          if (GetKeyState(VK_SHIFT) < 0) ci.fMask |= CMIC_MASK_SHIFT_DOWN;
+          ci.hwnd = h;
+          ci.lpVerb = MAKEINTRESOURCEA(cmd - FIRST); ci.lpVerbW = MAKEINTRESOURCEW(cmd - FIRST);
+          ci.nShow = SW_SHOWNORMAL; ci.ptInvoke = pt;
+          cm->InvokeCommand((CMINVOKECOMMANDINFO*)&ci);
+        }
+      }
+      DestroyMenu(m);
+      cm->Release();
+    }
+    parent->Release();
+  }
+  CoTaskMemFree(pidl);
+}
+
 static void openItem(const Item& it) {
   // ggdesk never takes focus, so hand the right to come to the front over to whatever it opens
   AllowSetForegroundWindow(ASFW_ANY);
@@ -890,6 +930,14 @@ static void openItem(const Item& it) {
 }
 
 static LRESULT CALLBACK wndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
+  // while a shell context menu is open, let it draw and fill its own submenus (Send to, Open with, ...)
+  if (g_ctx3 || g_ctx2) {
+    if (msg == WM_INITMENUPOPUP || msg == WM_DRAWITEM || msg == WM_MEASUREITEM || msg == WM_MENUCHAR) {
+      LRESULT r = 0;
+      if (g_ctx3 && SUCCEEDED(g_ctx3->HandleMenuMsg2(msg, wp, lp, &r))) return msg == WM_MENUCHAR ? r : (msg == WM_INITMENUPOPUP ? 0 : TRUE);
+      if (g_ctx2 && SUCCEEDED(g_ctx2->HandleMenuMsg(msg, wp, lp))) return msg == WM_INITMENUPOPUP ? 0 : TRUE;
+    }
+  }
   switch (msg) {
   case WM_WINDOWPOSCHANGING: {
     // never let anything (clicks, alt-tab, the shell) lift it above another window
@@ -981,6 +1029,14 @@ static LRESULT CALLBACK wndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
   case WM_RBUTTONUP: {
     int x = GET_X_LPARAM(lp), y = GET_Y_LPARAM(lp), it;
     int ci = hitTest(x, y, &it);
+    if (ci >= 0 && it >= 0) {
+      // on a file or folder: select it and show Windows' own menu for it
+      g_selCol = ci; g_selPath = g_cols[ci].items[it].path; redraw();
+      POINT sp; GetCursorPos(&sp);
+      shellMenu(h, g_selPath, sp);
+      refresh();
+      return 0;
+    }
     bool onTitle = ci >= 0 && it == -2;
     HMENU m = CreatePopupMenu();
     if (onTitle) {
