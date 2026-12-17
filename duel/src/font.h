@@ -1,9 +1,9 @@
-// Text font: Aerobus Dotty (src/font_aerobus.inc, from assets/aerobusdotty.ttf) baked into the exe.
+// Text font: Geometrica (src/font_geometrica.inc, from assets/geometrica.otf) baked into the exe.
 // Every text size is rasterised by GDI at its real pixel size (no scaling): the first time a size is asked for, its
 // glyphs are drawn into a free strip of the atlas texture (gFontDirty makes the renderer re-upload it), and text is
 // drawn 1:1 on whole pixels. A size is named by its capital-letter height in pixels, round(6 * sc), so layouts
-// written in "units" (sc pixels per unit, capitals 6 units tall) keep working. text() puts a soft glow in the
-// text's colour behind every string. Characters the font lacks (and everything, if the TTF can't be loaded) come
+// written in "units" (sc pixels per unit, capitals 6 units tall) keep working. text() gives every string a hard
+// black shadow down and to the right, with a soft glow in the text's colour behind both. Characters the font lacks (and everything, if the TTF can't be loaded) come
 // from a built-in 5x7 font at a whole-number scale.
 #pragma once
 
@@ -12,7 +12,7 @@ static std::vector<uint8_t> g_fontPix;
 static bool gFontDirty = false;
 
 static const uint8_t FONT_TTF[] = {
-#include "font_aerobus.inc"
+#include "font_geometrica.inc"
 };
 static const uint8_t FONT57[95][5] = {
 {0,0,0,0,0},{0,0,0x5F,0,0},{0,7,0,7,0},{0x14,0x7F,0x14,0x7F,0x14},{0x24,0x2A,0x7F,0x2A,0x12},{0x23,0x13,0x08,0x64,0x62},{0x36,0x49,0x56,0x20,0x50},{0,0x08,0x07,0x03,0},{0,0x1C,0x22,0x41,0},{0,0x41,0x22,0x1C,0},{0x2A,0x1C,0x7F,0x1C,0x2A},{8,8,0x3E,8,8},{0,0x80,0x70,0x30,0},{8,8,8,8,8},{0,0,0x60,0x60,0},{0x20,0x10,8,4,2},
@@ -226,23 +226,25 @@ static void text1(float x, float y, float sc, const char* s, float r, float g, f
   }
 }
 static float gTextGlow = 1.0f;  // glow strength (0 = none)
-// text with a drop shadow and a glow; align 0 left, 1 centre, 2 right
+// text, back to front: a soft glow, a hard shadow down and to the right, then the text itself.
+// align 0 left, 1 centre, 2 right
 static void text(float x, float y, float sc, const char* s, float r, float g, float b, float a = 1, int align = 0) {
   if (align) x -= textW(s, sc) * (align == 1 ? 0.5f : 1.0f);
   x = floorf(x); y = floorf(y);
   float o = maxf(1, floorf(sc + 0.5f));  // whole-pixel offsets keep every copy sharp
-  text1(x + o, y + o, sc, s, 0, 0, 0, a * 0.7f);
   if (gTextGlow > 0) {
-    // rings of faint copies in a brightened text colour: a soft halo around the glyphs
+    // rings of faint copies in a brightened text colour, centred on text + shadow: a soft halo behind both
     float gr = minf(1, r * 0.6f + 0.4f), gg = minf(1, g * 0.6f + 0.4f), gb = minf(1, b * 0.6f + 0.4f);
-    static const float RING[3][2] = {{1.0f, 0.10f}, {2.0f, 0.06f}, {3.0f, 0.03f}};
+    float cx = x + floorf(o * 0.5f), cy = y + floorf(o * 0.5f);
+    static const float RING[3][2] = {{1.5f, 0.10f}, {2.5f, 0.06f}, {3.5f, 0.03f}};
     for (auto& ring : RING)
       for (int k = 0; k < 8; k++) {
         float ang = k * 0.7853982f + ring[0] * 0.4f;
         float dx = floorf(cosf(ang) * ring[0] * o + 0.5f), dy = floorf(sinf(ang) * ring[0] * o + 0.5f);
-        text1(x + dx, y + dy, sc, s, gr, gg, gb, a * ring[1] * gTextGlow);
+        text1(cx + dx, cy + dy, sc, s, gr, gg, gb, a * ring[1] * gTextGlow);
       }
   }
+  text1(x + o, y + o, sc, s, 0, 0, 0, a);  // hard shadow: solid black, whole pixels
   text1(x, y, sc, s, r, g, b, a);
 }
 static float capH(float sc) { return (float)fontCap(sc); }
