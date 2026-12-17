@@ -51,8 +51,14 @@ static float islProfile(const WIsland& I, float u, float a) {   // u: 0 the midd
     float in = 1 - u, sd = (float)(I.seed % 31);
     float beach = .25f + .5f * smooth(1, .82f, u);   // a flat sand rim
     switch (I.biome) {
-    case B_JUNGLE:   // rolling hills, and a volcano in the middle with a crater at its top (goochie)
-        return beach + smooth(.8f, .45f, u) * (2.5f + 3.5f * powf(in, 1.3f) * (.75f + .35f * sinf(a * 4 + sd))) + 10 * smooth(.42f, .12f, u) - 5 * smooth(.1f, .045f, u);
+    case B_JUNGLE: {   // rolling hills, and a volcano in the middle with a crater at its top (goochie)
+        // goochie: shaped like a proper cone volcano: a broad foot sweeping up into steep upper slopes, rocky ridges running
+        // down its flanks, and a sharp lip round the crater (the rim sits right on a ring of the mesh, the floor just inside)
+        float hills = beach + smooth(.8f, .45f, u) * (2.5f + 3.5f * powf(in, 1.3f) * (.75f + .35f * sinf(a * 4 + sd)));
+        float vc = clampf((.46f - u) / .37f, 0, 1);   // 0 at the volcano's foot .. 1 at the rim
+        float rib = fabsf(fmodf(a * 11 / (2 * PI) + 100, 1.0f) - .5f) * 2;   // ridge / gully, one per facet round
+        float cone = 11.5f * powf(vc, 1.45f) + (rib - .5f) * 2.2f * vc * (1 - vc) * 3 + sinf(a * 5 + sd) * .9f * vc * (1 - vc) * 3 + sinf(a * 7 + sd) * .45f * vc * vc;
+        return hills + cone - 5.5f * smooth(.086f, .062f, u); }
     case B_DESERT: { float dune = sinf(u * 13 + a * 3 + sd) * .5f + .5f; float mesa = smooth(.42f, .36f, u) * 3.5f * (.8f + .2f * sinf(a * 2 + sd)); return beach + smooth(.85f, .55f, u) * (1.2f + 1.4f * dune * dune) + mesa; }
     case B_SNOW: return beach + smooth(.82f, .55f, u) * 1.5f + 17 * powf(tmax(0.0f, in - .15f), 2.0f) * (.85f + .25f * sinf(a * 5 + sd));
     case B_CITY: return beach + smooth(.86f, .78f, u) * 1.6f;   // flat ground behind a sea wall: room for the streets
@@ -77,7 +83,7 @@ static vec3 islSpot(const WIsland& I, float deg, float u) { float a = deg * PI /
 // grass on the jungle island: not the sand, not the volcano's rock (goochie: palms on the grassy bits)
 static const float TIKI_DEG = 155, TIKI_U = .52f;   // where the jungle's tiki totem stands
 static const float TEMPLE_DEG = -42, TEMPLE_U = .55f;   // goochie: and its stepped temple
-static bool islGrassy(const WIsland& I, float x, float z) { return islH(I, x, z) > 1.15f && islU(I, x, z) > .4f; }
+static bool islGrassy(const WIsland& I, float x, float z) { return islH(I, x, z) > 1.15f && islU(I, x, z) > .48f; }
 // the jungle palms to start with: a ring along the grass's edge leaning out to sea, and groves inland, kept off the nodes,
 // the paths, the volcano and the hut, and not crowding each other. Afterwards they're the map's own, moved in the editor
 static void genPalms(World& w) {
@@ -145,7 +151,7 @@ static World defaultWorld() {
         { "MOON CRATERS", 700, -14, LV_FILE, false, "space_2" },  // 29
         { "STAR FIELD", 706, 26, LV_FILE, false, "space_3" },     // 30
         { "COSMIC CRAB", 726, 6, LV_FILE, true, "space_boss" },   // 31
-        { "VOLCANO CORE", 122, -7, LV_FILE, false, "jungle_volcano" },    // 32  the secret level, up in the volcano's crater
+        { "VOLCANO CORE", 122, -11, LV_FILE, false, "jungle_volcano" },    // 32  the secret level, up in the volcano's crater
     };
     for (const N& d : D) { WNode n; snprintf(n.name, sizeof n.name, "%s", d.name); n.x = d.x; n.z = d.z; n.lv = d.lv; n.boss = d.boss; snprintf(n.file, sizeof n.file, "%s", d.file); w.nodes.push_back(n); }
     static const int P[][2] = { {0,1}, {1,2}, {1,3}, {3,2}, {2,4}, {4,5}, {4,6}, {5,7}, {6,7}, {5,8}, {7,9}, {9,10}, {10,11}, {10,12}, {11,13}, {12,13}, {13,14},
@@ -388,7 +394,18 @@ static void drawWorld(FrameDesc& F, const World& w, const MapCam& cam, float t, 
             case B_SNOW: return h > 4 ? V(.93f, .96f, 1) : h > 2 ? V(.68f, .75f, .82f) : V(.58f, .65f, .62f);
             default: return V(.52f, .44f, .59f);
             } };
-        auto T = [&](vec3 a, vec3 b, vec3 c, vec3 col) { (void)col; P.triNC(a, b, c, islN(I, a.x, a.z), islN(I, b.x, b.z), islN(I, c.x, c.z), colAt(a, 1, 0), colAt(b, 1, 0), colAt(c, 1, 0)); };   // colour by each corner's height, blended across
+        auto T = [&](vec3 a, vec3 b, vec3 c, vec3 col) { (void)col;
+            if (I.biome == B_JUNGLE) { vec3 m = (a + b + c) * (1 / 3.0f); float uu = islU(I, m.x, m.z);
+                if (uu < .47f) {   // goochie: the volcano is rock: flat facets, each its own shade of brown, scorched dark in the crater
+                    vec3 fn = norm(cross(b - a, c - a)); if (fn.y < 0) fn = fn * -1.0f;
+                    u32 hs = (u32)(int)(m.x * 73.1f) * 2654435761u ^ (u32)(int)(m.z * 91.7f) * 40503u; float j = (hs % 1000) / 1000.0f;
+                    vec3 rock = mix(V(.44f, .27f, .16f), V(.56f, .35f, .21f), j);
+                    if (uu < .075f) rock = mix(V(.16f, .09f, .07f), V(.24f, .14f, .10f), j);   // the crater's inner wall and floor
+                    float gk = smooth(.40f, .47f, uu); vec3 gr = V(.22f, .55f, .23f);   // grass creeping up its foot
+                    vec3 ca = mix(rock, gr, smooth(.40f, .47f, islU(I, a.x, a.z))), cb = mix(rock, gr, smooth(.40f, .47f, islU(I, b.x, b.z))), cc = mix(rock, gr, smooth(.40f, .47f, islU(I, c.x, c.z)));
+                    if (gk <= 0) ca = cb = cc = rock;
+                    P.triNC(a, b, c, fn, fn, fn, ca, cb, cc); return; } }
+            P.triNC(a, b, c, islN(I, a.x, a.z), islN(I, b.x, b.z), islN(I, c.x, c.z), colAt(a, 1, 0), colAt(b, 1, 0), colAt(c, 1, 0)); };   // colour by each corner's height, blended across
         for (int i = 0; i < NA; i++) { vec3 a = V(I.x, islProfile(I, 0, 0), I.z), b = vp(1, i), c = vp(1, (i + 1) % NA); T(a, b, c, colAt((a + b + c) * (1 / 3.0f), 0, i)); }
         for (int r = 1; r + 1 < NR; r++) for (int i = 0; i < NA; i++) {
             int o = r & 1; vec3 a = vp(r, i), b = vp(r, (i + 1) % NA), c = vp(r + 1, (i + o) % NA), d = vp(r + 1, (i + o + NA - 1) % NA);
@@ -416,10 +433,24 @@ static void drawWorld(FrameDesc& F, const World& w, const MapCam& cam, float t, 
         std::vector<vec3> keep;   // x, z, radius: no scattered scenery there
         auto spot = [&](float deg, float u) { float a = deg * PI / 180, rr = I.r * islEdge(I, a) * u; float x = I.x + cosf(a) * rr, z = I.z + sinf(a) * rr; return V(x, islH(I, x, z), z); };
         if (I.biome == B_JUNGLE) {
-            keep.push_back(V(I.x, I.z, I.r * .4f));
+            keep.push_back(V(I.x, I.z, I.r * .48f));
             float top = islProfile(I, .02f, 0) + .15f; float lr = I.r * .065f; vec3 lc = V(I.x, top, I.z);   // the lava pool in the crater, glowing and smoking
             for (int k = 0; k < 8; k++) { float a0 = k * PI / 4, a1 = (k + 1) * PI / 4; P.tri3(lc, lc + V(cosf(a0) * lr, 0, sinf(a0) * lr), lc + V(cosf(a1) * lr, 0, sinf(a1) * lr), k & 1 ? V(1, .55f, .12f) : V(1, .42f, .08f), V(0, 1, 0), M_EMIT); }
             sprite(g, cam.W(lc + V(0, 1, 0)), lr * 3.2f + .4f * sinf(t * 3), G_SOFT, V(1, .45f, .1f), .55f);
+            // goochie: a glowing lava trickle spilling over the lip and winding down the front, forking near the bottom
+            { auto trickle = [&](float deg0, float u0, float u1, float w0, float w1, float wig, u32 sd) {
+                  const int N = 9; vec3 pl = V(0, 0, 0), pr = V(0, 0, 0);
+                  for (int k = 0; k <= N; k++) { float f = k / (float)N, u = u0 + (u1 - u0) * f, deg = deg0 + sinf(f * 5.5f + sd) * wig * f, w = w0 + (w1 - w0) * f;
+                      float a = deg * PI / 180, rr = I.r * islEdge(I, a) * u; vec3 c = V(I.x + cosf(a) * rr, 0, I.z + sinf(a) * rr), sd2 = V(-sinf(a), 0, cosf(a)) * w;
+                      vec3 l = c - sd2, r = c + sd2; l.y = islH(I, l.x, l.z) + .12f; r.y = islH(I, r.x, r.z) + .12f;
+                      if (k > 0) { vec3 col = k & 1 ? V(1, .45f, .08f) : V(1, .32f, .05f); P.tri3(pl, pr, r, col, V(0, 1, 0), M_EMIT); P.tri3(pl, r, l, col, V(0, 1, 0), M_EMIT); }
+                      pl = l; pr = r; } };
+              trickle(96, .08f, .30f, .55f, .4f, 7, 3); trickle(100, .26f, .40f, .4f, .2f, 10, 9); trickle(93, .24f, .38f, .35f, .18f, -12, 5);
+              sprite(g, cam.W(spot(97, .2f) + V(0, 1, 0)), 4.5f + .5f * sinf(t * 2.7f), G_SOFT, V(1, .4f, .08f), .35f); }
+            // goochie: a sharp, broken lip round the crater: a crown of jagged rock teeth, lit pale on top
+            for (int k = 0; k < 18; k++) { float deg = k * 20.0f + (k * 37 % 9) - 4; vec3 b = spot(deg, .088f); float hh = .9f + (k * 53 % 7) * .12f;
+                if (deg > 84 && deg < 104) hh *= .35f;   // a notch where the lava spills over
+                P.cone0(b + V(0, -.5f, 0), 1.35f, .45f, hh + .5f, 5, V(.50f, .32f, .19f), deg * .1f, V(.68f, .47f, .30f)); }
             Light L; L.pos = cam.W(lc + V(0, 3, 0)); L.radius = 26; L.col = V(1, .45f, .15f) * (1.4f + .3f * sinf(t * 2.3f)); F.lights.push_back(L);
             for (int k = 0; k < 6; k++) { float f = fmodf(t * .22f + k / 6.0f, 1.0f); vec3 p = lc + V(f * 4 + sinf(k * 2.1f + f * 4) * .8f, 1 + f * 14, -f * 2.5f); float r = (1 + f * 2.6f) * smooth(1, .7f, f) * smooth(0, .12f, f);
                 if (r > .05f) P.ball(p, r, mix(V(.04f, .035f, .035f), V(.16f, .15f, .15f), f)); }   // thick black smoke (goochie), thinning to soot grey as it rises
