@@ -74,8 +74,9 @@ CONTROLS
                       z-buffer view is drawn as a blend from the near colour to the far one (default
                       black -> white). RESET COLOURS puts them back.
                     CHARACTER (right panel, under the colours) - MODEL FORWARD / RIGHT / UP shift the drawn
-                      model, MODEL WIDTH % / HEIGHT % scale it (visual only; width 125% by default),
-                      HITBOX RADIUS / HEIGHT / UP size and lift the hit capsule (radius 15, height 56).
+                      model (defaults forward -2, right -4: the fit for this model), MODEL WIDTH % /
+                      HEIGHT % scale it (visual only; width 125% by default), HITBOX RADIUS / HEIGHT / UP
+                      size and lift the hit capsule (radius 14, height 56).
                       RESET CHARACTER puts them back. All saved in duel.cfg.
                     THIRD PERSON - the camera sits behind your character and the mouse orbits it around
                                them (you still aim and shoot where it looks; it pulls in front of walls)

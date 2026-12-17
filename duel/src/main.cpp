@@ -66,12 +66,12 @@ static void colRGB(int c, float* o) {
 // F1 debug menu, CHARACTER section (right panel): where and how big the player model is drawn (visual only), and
 // the size of the capsule shots hit. Offsets are in the model's own frame: forward, right, up.
 static GradeKnob gCharK[] = {
-  {"m_offf", "MODEL FORWARD", -40, 40, 1, 0, 0},
-  {"m_offr", "MODEL RIGHT", -40, 40, 1, 0, 0},
+  {"m_offf", "MODEL FORWARD", -40, 40, 1, -2, -2},  // goochie's fit for this model
+  {"m_offr", "MODEL RIGHT", -40, 40, 1, -4, -4},
   {"m_offu", "MODEL UP", -40, 40, 1, 0, 0},
   {"m_wide", "MODEL WIDTH %", 25, 300, 5, 125, 125},
   {"m_tall", "MODEL HEIGHT %", 25, 300, 5, 100, 100},
-  {"h_rad", "HITBOX RADIUS", 2, 48, 1, 15, 15},
+  {"h_rad", "HITBOX RADIUS", 2, 48, 1, 14, 14},
   {"h_tall", "HITBOX HEIGHT", 8, 128, 2, 56, 56},
   {"h_up", "HITBOX UP", -40, 40, 1, 0, 0},
 };

@@ -222,7 +222,7 @@ static void accumClip(int c, float t, float wt, float* M, float* H) {
 // skin the model for one player and append it to gSk. feet = floor point under the player, yaw = facing.
 // tint/rim: rim glow colour and strength. squash scales height (crouching). Returns the right hand position.
 // matcap = 0: diffuse + rim; 1 = enemy matcap (red), 2 = friendly matcap (orange).
-static V3 gMdlOff = {0, 0, 0};
+static V3 gMdlOff = {-2, -4, 0};
 static float gMdlW = 1.25f, gMdlH = 1.0f;
 static V3 drawModel(V3 feet, float yaw, const Pose& ps, const float* tint, float rim, float squash, int matcap = 0) {
   Model& m = gModel;

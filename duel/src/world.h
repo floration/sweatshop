@@ -270,7 +270,7 @@ static bool playerBox(int i, V3& mn, V3& mx);  // defined with the players
 // Shots (point traces) and splash test players against a vertical capsule; player movement still uses the box.
 // The capsule's size comes from the F1 debug menu: radius, total height, and a height offset of its bottom from the
 // box bottom (crouching shrinks the height the same way the box shrinks).
-static float gHitR = 15, gHitH = 56, gHitZ = 0;
+static float gHitR = 14, gHitH = 56, gHitZ = 0;
 static bool playerCapsule(int i, V3& a, V3& b, float& r);  // defined with the players: axis end points + radius
 // first hit of segment s + d*t (t in 0..1) with the capsule [a,b] radius r
 static bool segCapsule(V3 s, V3 d, V3 a, V3 b, float r, float& tHit, V3& nHit) {
