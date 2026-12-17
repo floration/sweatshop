@@ -741,6 +741,15 @@ struct Overworld {
 
 // ---- the overworld's UI: the island's name as you arrive, the node you're on, how to play
 static const char* lvKindName(const WNode& n) { return n.lv == LV_START ? "the start" : n.lv == LV_DEEP ? "built-in: the Coral Deep" : n.lv == LV_STRAITS ? "built-in: the Pillar Straits" : (n.file[0] && lvExists(n.file)) ? "made in the editor" : "placeholder level"; }
+// how many jellies and treasure chests a node's level holds (jt -1: not known yet, the built-in levels scatter theirs fresh each run)
+static void nodeTotals(const World& w, int k, int& jt, int& ct) {
+    const WNode& n = w.nodes[k]; jt = -1; ct = 0;
+    if (n.lv == LV_DEEP) { ct = CHESTS_PER_LEVEL; return; }
+    if (n.lv == LV_STRAITS) return;
+    if (n.lv != LV_FILE) { jt = 0; return; }
+    LevelDef L; nodeLevel(w, k, L); jt = 0;
+    for (const LvEvent& e : L.ev) { if (e.type == EV_JELLY) jt += e.a == 0 ? 1 : tmax(1, e.b); else if (e.type == EV_CHEST) ct++; }
+}
 static void mapScreen(Ui& u, const Overworld& ow, int hover) {
     float W = UI_W, H = UI_H; const float c = (float)g_pf.cap, lh = (float)g_pf.lh;
     // the names of the node under the cursor and of open nodes nearby, floating over them
@@ -758,19 +767,26 @@ static void mapScreen(Ui& u, const Overworld& ow, int hover) {
     // the bottom panel: the node you're on
     const WNode& n = ow.w.nodes[ow.at]; int st = nodeState(ow.w, ow.prog, ow.at);
     const float nlh = (float)g_pfNpc.lh;
-    float bw = floorf(tmin(W * .6f, tmax(480.0f, (float)Ui::width(n.name) + 220))), bh = floorf(lh + nlh + 20), x = floorf((W - bw) * .5f), y = floorf(H - bh - 14);
+    float bw = floorf(tmin(W * .6f, tmax(480.0f, (float)Ui::width(n.name) + 220))), bh = floorf(lh + nlh * (n.lv == LV_START ? 1 : 2) + 22), x = floorf((W - bw) * .5f), y = floorf(H - bh - 14);
     u.shadowBox(x, y, bw, bh, C(.03f, .03f, .03f, .86f));   // goochie: near-black with no tint, a yellow drop shadow
     if (!ow.moving()) {
         u.boil = 1; u.boilFrame = (int)(g_clock * 8); u.textf(x + 14, y + 10, st == 2 && n.lv != LV_START ? GOLD : WHITE, 1, 0, "%s", n.name); u.boil = 0;
         if (st == 2 && n.lv != LV_START) u.textf(x + bw - 14, y + 10, C(.35f, 1, .45f), 1, 2, "CLEAR");   // goochie: in green
         // goochie: no "built-in: ..." kind line and no "fly in" tip; just what you've collected there (your best run)
         u.pf = &g_pfNpc; float ly = y + 10 + lh;
+        // goochie: jellies and treasure as a little list, both always shown: 0 / total before you've been, N/A when the level has none
         if (n.lv != LV_START) {
+            static int cK = -1; static float cT = -10; static int cJ = -1, cC = 0;
+            if (cK != ow.at || g_clock - cT > 1.5f) { nodeTotals(ow.w, ow.at, cJ, cC); cK = ow.at; cT = g_clock; }
             const NodeStat* ns = ow.at < (int)ow.prog.stat.size() && ow.prog.stat[ow.at].jel >= 0 ? &ow.prog.stat[ow.at] : nullptr;
-            if (ns) { u.textf(x + 14, ly, AQUA, 1, 0, "JELLIES %d / %d", ns->jel, ns->jelT);
-                      if (ns->chestT > 0) u.textf(x + bw - 14, ly, GOLD, 1, 2, "TREASURE %d / %d", ns->chest, ns->chestT); }
-            else u.textf(x + 14, ly, fade(SAND, .55f), 1, 0, "JELLIES  - / -");
-            if (n.boss && !(ns && ns->chestT > 0)) u.textf(x + bw - 14, ly, CORAL, 1, 2, "BOSS");
+            int jGot = ns ? ns->jel : 0, jTot = cJ >= 0 ? cJ : ns ? ns->jelT : -1, cGot = ns ? ns->chest : 0, cTot = cC;
+            const float vx = x + 14 + (float)Ui::width("TREASURE", 1, &g_pfNpc) + 18;
+            u.textf(x + 14, ly, AQUA, 1, 0, "JELLIES");
+            if (jTot == 0) u.textf(vx, ly, AQUA, 1, 0, "N/A"); else if (jTot < 0) u.textf(vx, ly, AQUA, 1, 0, "%d / ?", jGot); else u.textf(vx, ly, AQUA, 1, 0, "%d / %d", jGot, jTot);
+            ly += nlh;
+            u.textf(x + 14, ly, GOLD, 1, 0, "TREASURE");
+            if (cTot == 0) u.textf(vx, ly, GOLD, 1, 0, "N/A"); else u.textf(vx, ly, GOLD, 1, 0, "%d / %d", cGot, cTot);
+            if (n.boss) u.textf(x + bw - 14, ly, CORAL, 1, 2, "BOSS");
         } else u.textf(x + 14, ly, fade(AQUA, .8f), 1, 0, "walk on to a level");
         u.pf = &g_pf;
     } else u.textf(x + bw * .5f, y + 10 + lh * .5f, fade(SAND, .7f), 1, 1, ". . .");
