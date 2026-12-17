@@ -13,6 +13,7 @@
 #include <windowsx.h>
 #include <shlobj.h>
 #include <shellapi.h>
+#include <commdlg.h>
 #include <string>
 #include <vector>
 #include <algorithm>
@@ -29,7 +30,11 @@ static const wchar_t* CFGKEY = L"Software\\ggdesk";
 struct Item { std::wstring name, path; bool dir; };
 
 // settings, kept in HKCU\Software\ggdesk. face "" = the built-in MS Sans Serif
-struct Settings { std::wstring face; int size = 16; bool aa = false, taskbar = false; };
+struct Settings {
+  std::wstring face; int size = 16; bool aa = false, taskbar = false;
+  COLORREF text = RGB(255, 255, 255), hi = RGB(0, 0, 0);   // text colour, hover highlight colour
+};
+static const int HI_ALPHA = 120;   // how solid the hover highlight is (0-255)
 static Settings g_set;
 
 static HINSTANCE g_inst;
@@ -132,6 +137,8 @@ static void loadSettings() {
   if (g_set.size < 6 || g_set.size > 200) g_set.size = 16;
   g_set.aa = dw(L"Antialias", 0) != 0;
   g_set.taskbar = dw(L"TaskbarIcon", 0) != 0;
+  g_set.text = dw(L"TextColor", RGB(255, 255, 255)) & 0xFFFFFF;
+  g_set.hi = dw(L"HighlightColor", RGB(0, 0, 0)) & 0xFFFFFF;
   RegCloseKey(k);
 }
 
@@ -141,6 +148,8 @@ static void saveSettings() {
   DWORD v = (DWORD)g_set.size; RegSetValueExW(k, L"Size", 0, REG_DWORD, (const BYTE*)&v, sizeof v);
   v = g_set.aa; RegSetValueExW(k, L"Antialias", 0, REG_DWORD, (const BYTE*)&v, sizeof v);
   v = g_set.taskbar; RegSetValueExW(k, L"TaskbarIcon", 0, REG_DWORD, (const BYTE*)&v, sizeof v);
+  v = g_set.text; RegSetValueExW(k, L"TextColor", 0, REG_DWORD, (const BYTE*)&v, sizeof v);
+  v = g_set.hi; RegSetValueExW(k, L"HighlightColor", 0, REG_DWORD, (const BYTE*)&v, sizeof v);
   RegCloseKey(k);
 }
 
@@ -245,15 +254,22 @@ static void redraw() {
   uint32_t* px = (uint32_t*)bits;
   std::vector<uint8_t> cov((size_t)w * h);   // text coverage: 0/255 without AA, grey levels with it
   for (size_t i = 0; i < cov.size(); i++) cov[i] = (uint8_t)(px[i] & 0xFF);
+  int tr = GetRValue(g_set.text), tg = GetGValue(g_set.text), tb = GetBValue(g_set.text);
+  int hr = GetRValue(g_set.hi), hg = GetGValue(g_set.hi), hb = GetBValue(g_set.hi);
   for (int y = 0; y < h; y++)
     for (int x = 0; x < w; x++) {
       size_t i = (size_t)y * w + x;
       int c = cov[i];
       int sh = (x >= 1 && y >= 1) ? cov[i - w - 1] : 0;
-      int b = (x >= hov.left && x < hov.right && y >= hov.top && y < hov.bottom) ? 120 : 1;
-      int under = sh + (255 - sh) * b / 255;          // black shadow over the (nearly clear) background
-      int a = c + (255 - c) * under / 255;            // white text over that, premultiplied
-      px[i] = (uint32_t)a << 24 | (uint32_t)c << 16 | (uint32_t)c << 8 | (uint32_t)c;
+      bool inHi = x >= hov.left && x < hov.right && y >= hov.top && y < hov.bottom;
+      int b = inHi ? HI_ALPHA : 1;
+      // layers, bottom up, all premultiplied: highlight (or nearly clear), black shadow, coloured text
+      int ua = sh + (255 - sh) * b / 255;
+      int k = inHi ? (255 - sh) * b / 255 : 0;       // how much highlight colour survives under the shadow
+      int ur = hr * k / 255, ug = hg * k / 255, ub = hb * k / 255;
+      int a = c + (255 - c) * ua / 255;
+      int r = (tr * c + (255 - c) * ur) / 255, g = (tg * c + (255 - c) * ug) / 255, bl = (tb * c + (255 - c) * ub) / 255;
+      px[i] = (uint32_t)a << 24 | (uint32_t)r << 16 | (uint32_t)g << 8 | (uint32_t)bl;
     }
   POINT dst = {rc.left, rc.top}, src = {0, 0}; SIZE sz = {w, h};
   BLENDFUNCTION bf = {AC_SRC_OVER, 0, 255, AC_SRC_ALPHA};
@@ -429,10 +445,23 @@ static void autostartSet(bool on) {
 static void refresh() { scan(); clampScroll(); g_hover = -1; redraw(); }
 
 // ---- options window ----
-enum { ID_FONT = 101, ID_SIZE, ID_AA, ID_TASKBAR, ID_BOOT, ID_OK };
+enum { ID_FONT = 101, ID_SIZE, ID_AA, ID_TASKBAR, ID_BOOT, ID_OK, ID_TEXTCOL, ID_HICOL };
 static HWND g_cFont, g_cSize, g_cAA, g_cTaskbar, g_cBoot;
-static const int OPT_W = 380, OPT_H = 330;
-static const RECT PREVIEW = {12, 176, OPT_W - 12, OPT_H - 48};
+static const int OPT_W = 380, OPT_H = 370;
+static const RECT PREVIEW = {12, 214, OPT_W - 12, OPT_H - 48};
+static const RECT SWATCH_TEXT = {130, 155, 160, 175}, SWATCH_HI = {326, 155, 356, 175};
+static COLORREF g_custom[16];
+
+static bool pickColor(HWND owner, COLORREF& c) {
+  CHOOSECOLORW cc = {sizeof cc};
+  cc.hwndOwner = owner; cc.rgbResult = c; cc.lpCustColors = g_custom; cc.Flags = CC_RGBINIT | CC_FULLOPEN;
+  if (!ChooseColorW(&cc)) return false;
+  c = cc.rgbResult; return true;
+}
+static void drawSwatch(HDC dc, RECT r, COLORREF c) {
+  HBRUSH b = CreateSolidBrush(c); FillRect(dc, &r, b); DeleteObject(b);
+  FrameRect(dc, &r, (HBRUSH)GetStockObject(BLACK_BRUSH));
+}
 static const int SIZES[] = {8, 9, 10, 11, 12, 13, 14, 15, 16, 18, 20, 22, 24, 26, 28, 32, 36, 40, 48, 56, 64, 72};
 
 static int CALLBACK fontEnum(const LOGFONTW* lf, const TEXTMETRICW*, DWORD, LPARAM lp) {
@@ -484,7 +513,9 @@ static LRESULT CALLBACK optsProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
     g_cAA = mk(L"BUTTON", L"Anti-aliasing", BS_AUTOCHECKBOX | WS_TABSTOP, 12, 78, 300, 20, ID_AA);
     g_cTaskbar = mk(L"BUTTON", L"Show taskbar icon", BS_AUTOCHECKBOX | WS_TABSTOP, 12, 102, 300, 20, ID_TASKBAR);
     g_cBoot = mk(L"BUTTON", L"Start at boot", BS_AUTOCHECKBOX | WS_TABSTOP, 12, 126, 300, 20, ID_BOOT);
-    mk(L"STATIC", L"Preview:", 0, 12, 156, 100, 16, 0);
+    mk(L"BUTTON", L"Text colour...", BS_PUSHBUTTON | WS_TABSTOP, 12, 153, 110, 24, ID_TEXTCOL);
+    mk(L"BUTTON", L"Highlight colour...", BS_PUSHBUTTON | WS_TABSTOP, 190, 153, 128, 24, ID_HICOL);
+    mk(L"STATIC", L"Preview:", 0, 12, 194, 100, 16, 0);
     mk(L"BUTTON", L"OK", BS_DEFPUSHBUTTON | WS_TABSTOP, OPT_W - 92, OPT_H - 36, 80, 24, ID_OK);
     optsFill();
     return 0;
@@ -514,12 +545,20 @@ static LRESULT CALLBACK optsProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
     } else if (id == ID_BOOT && code == BN_CLICKED) {
       autostartSet(Button_GetCheck(g_cBoot) == BST_CHECKED);
       Button_SetCheck(g_cBoot, autostartOn() ? BST_CHECKED : BST_UNCHECKED);
+    } else if ((id == ID_TEXTCOL || id == ID_HICOL) && code == BN_CLICKED) {
+      COLORREF& c = id == ID_TEXTCOL ? g_set.text : g_set.hi;
+      if (pickColor(h, c)) {
+        RECT s = id == ID_TEXTCOL ? SWATCH_TEXT : SWATCH_HI; InvalidateRect(h, &s, FALSE);
+        optsChanged();
+      }
     } else if (id == ID_OK || id == IDOK || id == IDCANCEL) DestroyWindow(h);
     return 0;
   }
   case WM_PAINT: {
     // preview: the real font as it will look, over a classic teal desktop
     PAINTSTRUCT ps; HDC dc = BeginPaint(h, &ps);
+    drawSwatch(dc, SWATCH_TEXT, g_set.text);
+    drawSwatch(dc, SWATCH_HI, g_set.hi);
     RECT r = PREVIEW;
     HBRUSH bg = CreateSolidBrush(RGB(0, 128, 128)); FillRect(dc, &r, bg); DeleteObject(bg);
     FrameRect(dc, &r, (HBRUSH)GetStockObject(BLACK_BRUSH));
@@ -531,9 +570,17 @@ static LRESULT CALLBACK optsProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
     const wchar_t* defs[] = {L"My Computer", L"Recycle Bin", L"Projects\\"};
     for (int i = 0; lines.size() < 3; i++) lines.push_back(defs[i]);
     for (size_t i = 0; i < lines.size(); i++) {
-      int x = r.left + 10, y = r.top + 8 + (int)i * lineH() + 3;
+      int x = r.left + 10, top = r.top + 8 + (int)i * lineH(), y = top + 3;
+      if (i == 1) {
+        // the second line shows the hover highlight, blended over the teal like on the real desktop
+        SIZE sz = {}; GetTextExtentPoint32W(dc, lines[i].c_str(), (int)lines[i].size(), &sz);
+        auto mix = [](int bgc, int hc) { return (hc * HI_ALPHA + bgc * (255 - HI_ALPHA)) / 255; };
+        COLORREF hc = RGB(mix(0, GetRValue(g_set.hi)), mix(128, GetGValue(g_set.hi)), mix(128, GetBValue(g_set.hi)));
+        RECT hr = {x - 3, top, x + sz.cx + 4, top + lineH()};
+        HBRUSH hb = CreateSolidBrush(hc); FillRect(dc, &hr, hb); DeleteObject(hb);
+      }
       SetTextColor(dc, RGB(0, 0, 0)); TextOutW(dc, x + 1, y + 1, lines[i].c_str(), (int)lines[i].size());
-      SetTextColor(dc, RGB(255, 255, 255)); TextOutW(dc, x, y, lines[i].c_str(), (int)lines[i].size());
+      SetTextColor(dc, g_set.text); TextOutW(dc, x, y, lines[i].c_str(), (int)lines[i].size());
     }
     SelectObject(dc, of); SelectClipRgn(dc, nullptr); DeleteObject(clip);
     EndPaint(h, &ps);

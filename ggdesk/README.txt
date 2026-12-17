@@ -23,6 +23,8 @@ Options (changes apply live and are saved in HKCU\Software\ggdesk)
   Font            the built-in MS Sans Serif or any installed font
   Size (px)       pick from the list or type a number
   Anti-aliasing   smooth (greyscale) text on/off
+  Text colour     colour of the list, the X and the cog (default white; the shadow stays black)
+  Highlight colour   colour of the hover bar (default black, drawn see-through)
   Show taskbar icon   gives ggdesk a taskbar button (and an Alt+Tab entry)
   Start at boot   adds/removes a HKCU\...\Run entry pointing at the exe wherever it currently is
   Preview         shows the font as it will look
