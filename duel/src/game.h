@@ -10,6 +10,11 @@ static void netEvent(int type, const void* d, int len);
 // ---- definitions --------------------------------------------------------------------------------------------------
 static const float GRAV = 800, MAXSPD = 320, GROUNDACCEL = 10, AIRACCEL = 1, FRICTION = 6, STOPSPD = 100, JUMPV = 270, STEPH = 18;
 static const float TICK = 1.0f / 125.0f;
+static const float DUCKSCALE = 0.25f;
+// CPM (promode) physics
+static const float CPM_ACCEL = 15, CPM_FRICTION = 8, CPM_AIRSTOPACCEL = 2.5f, CPM_STRAFEACCEL = 70, CPM_WISHSPEED = 30,
+                   CPM_AIRCONTROL = 150, CPM_JUMPZ = 100;
+static int gPhys = 0;  // 0 VQ3, 1 CPM
 
 enum { AT_LASER, AT_RAIL, AT_ROCKET, AT_GRENADE, AT_PLASMA, AT_SHOTGUN };
 static const char* AT_NAME[] = {"LASER", "RAIL", "ROCKET", "GRENADE", "PLASMA", "SHOTGUN"};
@@ -23,14 +28,15 @@ static const float LASER_RANGE = 768;
 static const int LASER_DMG = 7, RAIL_DMG = 100, PELLETS = 11, PELLET_DMG = 10;
 static const float PELLET_SPREAD = 0.085f;
 
-struct Cmd { float fwd, side; bool jump, a1, a2; };
+struct Cmd { float fwd, side; bool jump, a1, a2, crouch; };
 enum { PK_NONE, PK_LOCAL, PK_BOT, PK_REMOTE };
 struct Player {
   int kind;
   bool alive;
   V3 pos, vel, prevPos;
   float yaw, pitch;
-  bool onGround;
+  bool onGround, ducked;
+  float knockT, jumpTime, viewH;
   int health, armor, ammo[3], weapon;
   float cd[3], cdMax[3], switchT, decayT, respawnT, flashT, kickT, stepSmooth, landDip;
   bool laserOn;
@@ -80,11 +86,14 @@ static void feed(const char* s) {
 }
 static const char* pname(int i) { return i == 0 ? "YOU" : P[1].kind == PK_BOT ? "BOT" : "ENEMY"; }
 
-static V3 eyePos(const Player& p) { return p.pos + V3{0, 0, VIEWH}; }
+static const V3 PMAX_DUCK = {15, 15, 16};
+static const float VIEWH_DUCK = 12;
+static V3 pmaxs(const Player& p) { return p.ducked ? PMAX_DUCK : PMAX; }
+static V3 eyePos(const Player& p) { return p.pos + V3{0, 0, p.ducked ? VIEWH_DUCK : VIEWH}; }
 static bool playerBox(int i, V3& mn, V3& mx) {
   const Player& p = P[i];
   if (p.kind == PK_NONE || !p.alive) return false;
-  mn = p.pos + PMIN; mx = p.pos + PMAX;
+  mn = p.pos + PMIN; mx = p.pos + pmaxs(p);
   return true;
 }
 
@@ -158,7 +167,7 @@ static bool slideMove(int i, float dt) {
   bool clipped = false;
   for (int bump = 0; bump < 4; bump++) {
     V3 end = p.pos + p.vel * tl;
-    Tr t = trace(p.pos, end, PMIN, PMAX, i, true);
+    Tr t = trace(p.pos, end, PMIN, pmaxs(p), i, true);
     p.pos = t.end;
     if (t.ent == -1) break;
     clipped = true;
@@ -192,15 +201,16 @@ static void stepSlideMove(int i, float dt) {
   Player& p = P[i];
   V3 sp = p.pos, sv = p.vel;
   if (!slideMove(i, dt)) return;
-  Tr down = trace(sp, sp - V3{0, 0, STEPH}, PMIN, PMAX, i, true);
+  V3 mx = pmaxs(p);
+  Tr down = trace(sp, sp - V3{0, 0, STEPH}, PMIN, mx, i, true);
   if (sv.z > 0 && (down.ent == -1 || down.n.z < 0.7f)) return;
   V3 dp = p.pos, dv = p.vel;
-  Tr up = trace(sp, sp + V3{0, 0, STEPH}, PMIN, PMAX, i, true);
+  Tr up = trace(sp, sp + V3{0, 0, STEPH}, PMIN, mx, i, true);
   float sh = up.end.z - sp.z;
   if (sh < 1) return;
   p.pos = up.end; p.vel = sv;
   slideMove(i, dt);
-  Tr pd = trace(p.pos, p.pos - V3{0, 0, sh}, PMIN, PMAX, i, true);
+  Tr pd = trace(p.pos, p.pos - V3{0, 0, sh}, PMIN, mx, i, true);
   p.pos = pd.end;
   if (pd.ent != -1) p.vel = clipVel(p.vel, pd.n, 1.001f);
   float d1 = (dp.x - sp.x) * (dp.x - sp.x) + (dp.y - sp.y) * (dp.y - sp.y);
@@ -211,7 +221,7 @@ static void stepSlideMove(int i, float dt) {
 }
 static void groundCheck(int i) {
   Player& p = P[i];
-  Tr t = trace(p.pos, p.pos - V3{0, 0, 0.25f}, PMIN, PMAX, i, true);
+  Tr t = trace(p.pos, p.pos - V3{0, 0, 0.25f}, PMIN, pmaxs(p), i, true);
   bool was = p.onGround;
   if (t.ent == -1 || t.n.z < 0.7f) p.onGround = false;
   else if (p.vel.z > 0 && dot(p.vel, t.n) > 10) p.onGround = false;
@@ -228,38 +238,88 @@ static void accelerate(Player& p, V3 wishdir, float wishspeed, float accel, floa
   if (a > add) a = add;
   p.vel += wishdir * a;
 }
+// CPMA air control: steering with forward/back alone (no strafe key) turns velocity toward where you look
+static void cpmAirControl(Player& p, V3 wishdir, float wishspeed, float dt) {
+  if (p.cmd.fwd == 0 || p.cmd.side != 0 || wishspeed == 0) return;
+  float zs = p.vel.z;
+  p.vel.z = 0;
+  float sp = len(p.vel);
+  V3 v = norm(p.vel);
+  float d = dot(v, wishdir);
+  float k = 32 * CPM_AIRCONTROL * d * d * dt;
+  if (d > 0) v = norm(v * sp + wishdir * k);
+  p.vel = v * sp;
+  p.vel.z = zs;
+}
+// Quake 3's pmove for one 125 Hz frame: duck, ground trace, walk (friction, accelerate) or air (VQ3 or CPM
+// acceleration), step-slide with gravity, ground trace, then the velocity snapped to whole units.
 static void pmove(int i, float dt) {
   Player& p = P[i];
+  bool cpm = gPhys == 1;
+  // duck: crouching shrinks the box; standing back up needs room
+  bool wantDuck = p.cmd.crouch && !p.cmd.jump;
+  if (wantDuck) p.ducked = true;
+  else if (p.ducked) {
+    bool blocked = false;
+    V3 mn = p.pos + PMIN, mx = p.pos + PMAX;
+    for (auto& b : gSolids)
+      if (mn.x < b.mx.x && mx.x > b.mn.x && mn.y < b.mx.y && mx.y > b.mn.y && mn.z < b.mx.z && mx.z > b.mn.z) { blocked = true; break; }
+    if (!blocked) p.ducked = false;
+  }
+  float targetVH = p.ducked ? VIEWH_DUCK : VIEWH;
+  if (p.viewH == 0) p.viewH = targetVH;
+  p.viewH += (targetVH - p.viewH) * minf(1, dt * 14);
   groundCheck(i);
+  if (p.jumpTime > 0) p.jumpTime -= dt;
+  if (p.knockT > 0) p.knockT -= dt;
+  // PM_CmdScale: the jump/crouch axis is part of the input vector, so holding jump in the air trims wishspeed
+  float fm = p.cmd.fwd, sm = p.cmd.side, um = p.cmd.jump ? 1.0f : p.cmd.crouch ? -1.0f : 0.0f;
+  float mxk = maxf(fabsf(fm), maxf(fabsf(sm), fabsf(um)));
+  float tot = sqrtf(fm * fm + sm * sm + um * um);
+  float scale = tot > 0 ? MAXSPD * mxk / tot : 0;
   V3 f = {cosf(p.yaw), sinf(p.yaw), 0}, r = angRight(p.yaw);
-  V3 wish = f * p.cmd.fwd + r * p.cmd.side;
+  V3 wish = f * fm + r * sm;
   float wl = len(wish);
   V3 wishdir = wl > 0.001f ? wish * (1 / wl) : V3{0, 0, 0};
-  float wishspeed = MAXSPD * minf(wl, 1.0f);
+  float wishspeed = wl * scale;
   if (p.onGround && p.cmd.jump) {
     p.vel.z = JUMPV;
+    if (cpm) { if (p.jumpTime > 0) p.vel.z += CPM_JUMPZ; p.jumpTime = 0.4f; }
     p.onGround = false;
     sndJump(p.pos);
     if (i == 0 && netLive()) { uint8_t s = 0; netEvent(EV_SND, &s, 1); }
   }
   if (p.onGround) {
     float sp = sqrtf(p.vel.x * p.vel.x + p.vel.y * p.vel.y);
-    if (sp < 1) { p.vel.x = p.vel.y = 0; }
-    else {
-      float ctrl = sp < STOPSPD ? STOPSPD : sp, drop = ctrl * FRICTION * dt, ns = maxf(0, sp - drop) / sp;
-      p.vel.x *= ns; p.vel.y *= ns;
+    if (p.knockT <= 0) {
+      if (sp < 1) { p.vel.x = p.vel.y = 0; }
+      else {
+        float fr = cpm ? CPM_FRICTION : FRICTION;
+        float ctrl = sp < STOPSPD ? STOPSPD : sp, drop = ctrl * fr * dt, ns = maxf(0, sp - drop) / sp;
+        p.vel.x *= ns; p.vel.y *= ns;
+      }
     }
-    accelerate(p, wishdir, wishspeed, GROUNDACCEL, dt);
+    if (p.ducked) wishspeed = minf(wishspeed, MAXSPD * DUCKSCALE);
+    accelerate(p, wishdir, wishspeed, cpm ? CPM_ACCEL : GROUNDACCEL, dt);
     p.vel.z = 0;
     stepSlideMove(i, dt);
   } else {
-    accelerate(p, wishdir, wishspeed, AIRACCEL, dt);
+    if (cpm) {
+      float acc = AIRACCEL, ws = wishspeed;
+      if (dot(p.vel, wishdir) < 0) acc = CPM_AIRSTOPACCEL;
+      if (fm == 0 && sm != 0) { if (ws > CPM_WISHSPEED) ws = CPM_WISHSPEED; acc = CPM_STRAFEACCEL; }
+      accelerate(p, wishdir, ws, acc, dt);
+      cpmAirControl(p, wishdir, wishspeed, dt);
+    } else accelerate(p, wishdir, wishspeed, AIRACCEL, dt);
+    // gravity is averaged over the frame (PM_SlideMove's endVelocity)
     p.vel.z -= GRAV * dt * 0.5f;
     stepSlideMove(i, dt);
     p.vel.z -= GRAV * dt * 0.5f;
   }
   groundCheck(i);
   if (p.onGround && p.vel.z < 0) p.vel.z = 0;
+  // SnapVector: the 125 fps quirk, whole-unit velocity every frame (gravity 6.4 rounds to 6 = higher jumps)
+  p.vel.x = roundf(p.vel.x); p.vel.y = roundf(p.vel.y); p.vel.z = roundf(p.vel.z);
   // jump pads
   for (auto& pad : gPads) {
     float feet = p.pos.z + PMIN.z;
@@ -308,6 +368,7 @@ static void applyDamage(int ti, int attacker, int dmg, V3 dir, int at) {
   if (!t.alive || dmg <= 0) return;
   float knock = minf((float)dmg, 200.0f);
   t.vel += dir * (knock * 5.0f);
+  if (knock > 0) t.knockT = clampf(knock * 2, 50, 200) / 1000.0f;  // PMF_TIME_KNOCKBACK: no ground friction
   if (dir.z * knock > 2) t.onGround = false;
   if (attacker == ti) dmg = dmg / 2;
   if (dmg < 1) dmg = 1;
@@ -581,6 +642,7 @@ static void resetPlayer(Player& p) {
   for (int w = 0; w < 3; w++) { p.ammo[w] = WD[w].startAmmo; p.cd[w] = 0; }
   p.switchT = 0; p.decayT = 0; p.flashT = 0; p.kickT = 0; p.stepSmooth = 0; p.landDip = 0;
   p.laserOn = false; p.onGround = false;
+  p.ducked = false; p.knockT = 0; p.jumpTime = 0; p.viewH = VIEWH;
 }
 static void respawn(int i) {
   Player& p = P[i];
@@ -740,7 +802,8 @@ static void fxTick(float dt) {
 }
 
 // ---- drawing ------------------------------------------------------------------------------------------------------
-static void drawPlayerModel(const Player& p, V3 pos, float t) {
+static void drawPlayerModel(const Player& p, V3 pos0, float t) {
+  V3 pos = pos0 - V3{0, 0, p.ducked ? 14.0f : 0.0f};
   float yaw = p.yaw;
   V3 f = {cosf(yaw), sinf(yaw), 0}, r = angRight(yaw), u = {0, 0, 1};
   float c[4] = {p.col[0], p.col[1], p.col[2], 1};

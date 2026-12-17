@@ -14,6 +14,7 @@ static float gSens = 3.0f, gFov = 110;
 static int gVol = 70;
 static char gIP[64] = "127.0.0.1";
 static bool gFullscreen = false;
+static bool gCgaz = true;
 
 static void cfgPath(char* out, int n) {
   GetModuleFileNameA(0, out, n);
@@ -32,6 +33,8 @@ static void loadCfg() {
     else if (!strcmp(k, "ip")) snprintf(gIP, sizeof gIP, "%s", v);
     else if (!strcmp(k, "bot")) gBotMode = (int)clampf((float)atoi(v), 0, 2);
     else if (!strcmp(k, "fs")) gFullscreen = atoi(v) != 0;
+    else if (!strcmp(k, "phys")) gPhys = atoi(v) == 1 ? 1 : 0;
+    else if (!strcmp(k, "cgaz")) gCgaz = atoi(v) != 0;
   }
   fclose(f);
 }
@@ -39,7 +42,8 @@ static void saveCfg() {
   char p[MAX_PATH]; cfgPath(p, MAX_PATH);
   FILE* f = fopen(p, "w");
   if (!f) return;
-  fprintf(f, "sens %.2f\nfov %.0f\nvol %d\nip %s\nbot %d\nfs %d\n", gSens, gFov, gVol, gIP, gBotMode, gFullscreen ? 1 : 0);
+  fprintf(f, "sens %.2f\nfov %.0f\nvol %d\nip %s\nbot %d\nfs %d\nphys %d\ncgaz %d\n", gSens, gFov, gVol, gIP, gBotMode, gFullscreen ? 1 : 0,
+          gPhys, gCgaz ? 1 : 0);
   fclose(f);
 }
 
@@ -160,7 +164,7 @@ static void onDisconnected(const char* why) {
 }
 
 // ---- menu ---------------------------------------------------------------------------------------------------------
-enum { MI_RESUME, MI_PRACTICE, MI_HOST, MI_JOIN, MI_BOT, MI_SENS, MI_FOV, MI_VOL, MI_FULL, MI_QUIT, MI_COUNT };
+enum { MI_RESUME, MI_PRACTICE, MI_HOST, MI_JOIN, MI_BOT, MI_PHYS, MI_CGAZ, MI_SENS, MI_FOV, MI_VOL, MI_FULL, MI_QUIT, MI_COUNT };
 static int gSel = 0;
 static float gItemY[MI_COUNT], gItemH = 0;
 
@@ -172,6 +176,8 @@ static void menuLabel(int i, char* out, int n) {
     case MI_HOST: snprintf(out, n, gNetMode == NM_HOST ? "HOSTING ON PORT %d" : "HOST GAME (UDP %d)", NET_PORT); break;
     case MI_JOIN: snprintf(out, n, "JOIN  %s%s", gIP, (gSel == MI_JOIN && fmodf((float)gNow, 1.0f) < 0.5f) ? "_" : " "); break;
     case MI_BOT: snprintf(out, n, "BOT  < %s >", botName[gBotMode]); break;
+    case MI_PHYS: snprintf(out, n, "PHYSICS  < %s >", gPhys ? "CPM" : "VQ3"); break;
+    case MI_CGAZ: snprintf(out, n, "STRAFE HUD  < %s >", gCgaz ? "ON" : "OFF"); break;
     case MI_SENS: snprintf(out, n, "SENSITIVITY  < %.1f >", gSens); break;
     case MI_FOV: snprintf(out, n, "FOV  < %.0f >", gFov); break;
     case MI_VOL: snprintf(out, n, "VOLUME  < %d >", gVol); break;
@@ -189,6 +195,8 @@ static void menuAdjust(int i, int d) {
         if (P[1].kind != want) { P[1].kind = want; P[1].alive = false; if (want == PK_BOT) { gBot.hasGoal = false; respawn(1); } }
       }
       break;
+    case MI_PHYS: gPhys ^= 1; break;
+    case MI_CGAZ: gCgaz = !gCgaz; break;
     case MI_SENS: gSens = clampf(roundf((gSens + d * 0.1f) * 10) / 10, 0.1f, 30); break;
     case MI_FOV: gFov = clampf(gFov + d * 5, 60, 140); break;
     case MI_VOL: gVol = (int)clampf((float)(gVol + d * 5), 0, 100); g_master = gVol / 100.0f; break;
@@ -238,7 +246,7 @@ static void menuInput() {
   for (int i = 0; i < MI_COUNT; i++) if (gMouseY >= gItemY[i] - gItemH * 0.4f && gMouseY < gItemY[i] + gItemH * 1.4f) hover = i;
   if (hover >= 0 && moved) gSel = hover;
   if (gLmbHit && hover >= 0) {
-    if (hover >= MI_BOT && hover <= MI_FULL) menuAdjust(hover, gMouseX < gScrW * 0.5f - gScrW * 0.08f ? -1 : 1);
+    if (hover >= MI_BOT && hover <= MI_FULL && hover != MI_PHYS && hover != MI_CGAZ) menuAdjust(hover, gMouseX < gScrW * 0.5f - gScrW * 0.08f ? -1 : 1);
     else menuActivate(hover);
   }
   if (gKeyHit[VK_RETURN]) menuActivate(gSel);
@@ -249,14 +257,14 @@ static void drawMenu() {
   float u = maxf(1, floorf(gScrH / 360));
   uiRect(0, 0, gScrW, gScrH, 0.02f, 0.02f, 0.03f, 0.72f);
   float cx = gScrW * 0.5f;
-  float y = gScrH * 0.12f;
-  text(cx, y, 8 * u, "DUEL", 1.0f, 0.55f, 0.2f, 1, 1);
-  y += capH(8 * u) + 4 * u;
+  float y = gScrH * 0.06f;
+  text(cx, y, 5 * u, "DUEL", 1.0f, 0.55f, 0.2f, 1, 1);
+  y += capH(5 * u) + 5 * u;
   text(cx, y, u, "1v1 arena:  laser / rail,  rocket / grenade,  plasma / shotgun", 0.8f, 0.8f, 0.8f, 1, 1);
-  y += 11 * u;
+  y += 10 * u;
   text(cx, y, u, "mouse 1 and mouse 2 share each gun's ammo and refire", 0.6f, 0.6f, 0.6f, 1, 1);
-  y += 20 * u;
-  float sc = 2 * u;
+  y += 16 * u;
+  float sc = maxf(1, floorf(1.5f * u));
   gItemH = capH(sc);
   for (int i = 0; i < MI_COUNT; i++) {
     char lab[96]; menuLabel(i, lab, sizeof lab);
@@ -264,15 +272,13 @@ static void drawMenu() {
     if (sel) uiRect(cx - 170 * u, y - gItemH * 0.4f, 340 * u, gItemH * 1.8f, 1.0f, 0.55f, 0.2f, 0.18f);
     gItemY[i] = y;
     text(cx, y, sc, lab, sel ? 1.0f : 0.75f, sel ? 0.8f : 0.75f, sel ? 0.4f : 0.75f, 1, 1);
-    y += gItemH * 2.0f;
-    if (i == MI_JOIN || i == MI_RESUME) y += gItemH * 0.6f;
+    y += gItemH * 1.8f;
   }
-  y += 6 * u;
+  y += 2 * u;
   if (gNetStatus[0]) { text(cx, y, u, gNetStatus, 1, 0.9f, 0.5f, 1, 1); y += 12 * u; }
   if (gNetMode == NM_HOST && gLocalIPs[0]) { char b[200]; snprintf(b, sizeof b, "Your addresses: %s", gLocalIPs); text(cx, y, u, b, 0.7f, 0.9f, 1, 1, 1); y += 12 * u; }
-  text(cx, gScrH - 38 * u, u, "WASD move   SPACE jump (hold to hop)   M1 / M2 attacks", 0.6f, 0.6f, 0.6f, 1, 1);
-  text(cx, gScrH - 26 * u, u, "1 2 3, Q or wheel: weapons   TAB scores   ESC menu", 0.6f, 0.6f, 0.6f, 1, 1);
-  text(cx, gScrH - 14 * u, u, "F2 bot mode   F3 reset match   F11 fullscreen", 0.6f, 0.6f, 0.6f, 1, 1);
+  text(cx, gScrH - 24 * u, u, "WASD move   SPACE jump (hold to hop)   C / CTRL crouch   M1 / M2 attacks   1 2 3, Q, wheel: weapons", 0.6f, 0.6f, 0.6f, 1, 1);
+  text(cx, gScrH - 13 * u, u, "TAB scores   ESC menu   F2 bot   F3 reset   F4 VQ3/CPM   F11 fullscreen", 0.6f, 0.6f, 0.6f, 1, 1);
 }
 
 // ---- HUD ----------------------------------------------------------------------------------------------------------
@@ -281,10 +287,46 @@ static void hudNumber(float x, float y, float sc, int v, float r, float g, float
   char s[16]; snprintf(s, sizeof s, "%d", v);
   text(x, y, sc, s, r, g, b, 1, align);
 }
+// CGaz-style strafe bar: where on screen to aim so the held keys gain speed. Dim = any gain, bright = the
+// optimal angle range, for the current speed, wishspeed and air acceleration (VQ3 or CPM).
+static void drawCgaz(float u) {
+  const Player& p = P[0];
+  if (!p.alive) return;
+  float v = sqrtf(p.vel.x * p.vel.x + p.vel.y * p.vel.y);
+  float fm = p.cmd.fwd, sm = p.cmd.side, um = p.cmd.jump ? 1.0f : p.cmd.crouch ? -1.0f : 0.0f;
+  if (v < 1 || (fm == 0 && sm == 0)) return;
+  float mxk = maxf(fabsf(fm), maxf(fabsf(sm), fabsf(um))), tot = sqrtf(fm * fm + sm * sm + um * um);
+  float ws = sqrtf(fm * fm + sm * sm) * MAXSPD * mxk / tot, acc = AIRACCEL;
+  if (p.onGround && !p.cmd.jump) { ws = minf(ws, MAXSPD); acc = gPhys ? CPM_ACCEL : GROUNDACCEL; }
+  else if (gPhys && fm == 0) { ws = minf(ws, CPM_WISHSPEED); acc = CPM_STRAFEACCEL; }
+  float a = acc * ws * TICK;
+  float tMin = v > ws ? acosf(clampf(ws / v, -1, 1)) : 0;
+  float tOpt = v > ws - a ? acosf(clampf((ws - a) / v, -1, 1)) : 0;
+  float tMax = acosf(clampf(-a / (2 * v), -1, 1));
+  float velYaw = atan2f(p.vel.y, p.vel.x);
+  float keyOff = atan2f(-sm, fm);
+  float aspect = gScrW / gScrH, tx = tanf(gFov * PI / 360.0f) * 0.75f * aspect;
+  float cx = gScrW * 0.5f, y = gScrH * 0.5f + 24 * u, h = 3 * u;
+  auto xOf = [&](float yawWanted) {
+    float d = angDiff(yawWanted - keyOff, p.yaw);
+    d = clampf(d, -1.45f, 1.45f);
+    return cx - tanf(d) / tx * cx;
+  };
+  uiRect(cx - 0.5f * u, y - u, u, h + 2 * u, 1, 1, 1, 0.5f);
+  for (int s = -1; s <= 1; s += 2) {
+    float x0 = xOf(velYaw + s * tMin), x1 = xOf(velYaw + s * tMax), xo = xOf(velYaw + s * tOpt);
+    float l = minf(x0, x1), r = maxf(x0, x1);
+    uiRect(l, y, r - l, h, 0.2f, 0.6f, 0.25f, 0.45f);
+    float lo = minf(x0, xo), ro = maxf(x0, xo);
+    uiRect(lo, y, maxf(ro - lo, u), h, 0.35f, 1.0f, 0.4f, 0.9f);
+  }
+}
+
 static void drawHud(bool scores) {
   float u = maxf(1, floorf(gScrH / 360));
   float W = gScrW, H = gScrH;
   const Player& me = P[0];
+  if (gCgaz) drawCgaz(u);
   // hurt vignette
   if (gHurtT > 0) {
     float a = minf(gHurtT, 1.0f) * 0.45f, e = 30 * u;
@@ -336,8 +378,9 @@ static void drawHud(bool scores) {
   text(W / 2, 8 * u + capH(2 * u) + 5 * u, small, tm, 0.7f, 0.7f, 0.7f, 1, 1);
   // status
   char st[160];
-  if (gNetMode == NM_OFF) snprintf(st, sizeof st, "PRACTICE  -  BOT: %s (F2)", gBotMode == 0 ? "OFF" : gBotMode == 1 ? "DUMMY" : "FIGHTER");
-  else if (gConnected) snprintf(st, sizeof st, "ONLINE  -  PING %.0f ms", gPing);
+  const char* ph = gPhys ? "CPM" : "VQ3";
+  if (gNetMode == NM_OFF) snprintf(st, sizeof st, "PRACTICE  -  BOT: %s (F2)  -  %s (F4)", gBotMode == 0 ? "OFF" : gBotMode == 1 ? "DUMMY" : "FIGHTER", ph);
+  else if (gConnected) snprintf(st, sizeof st, "ONLINE  -  PING %.0f ms  -  %s", gPing, ph);
   else snprintf(st, sizeof st, "%s", gNetStatus);
   text(8 * u, 8 * u, small, st, 0.8f, 0.8f, 0.6f);
   if (gNetMode == NM_HOST && !gConnected && gLocalIPs[0]) { char b[200]; snprintf(b, sizeof b, "Your addresses: %s", gLocalIPs); text(8 * u, 19 * u, small, b, 0.6f, 0.8f, 1); }
@@ -463,6 +506,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR, int) {
       if (gLmbHit && !gCaptured) gSwallow = true;
       if (gKeyHit[VK_F2]) { menuAdjust(MI_BOT, 1); centerMsg(gBotMode == 0 ? "BOT OFF" : gBotMode == 1 ? "BOT: DUMMY" : "BOT: FIGHTER"); }
       if (gKeyHit[VK_F3] && !gConnected) { resetMatch(); centerMsg("MATCH RESET"); }
+      if (gKeyHit[VK_F4]) { menuAdjust(MI_PHYS, 1); centerMsg(gPhys ? "PHYSICS: CPM" : "PHYSICS: VQ3"); }
       if (gKeyHit['1']) setWeapon(0, 0);
       if (gKeyHit['2']) setWeapon(0, 1);
       if (gKeyHit['3']) setWeapon(0, 2);
@@ -486,6 +530,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR, int) {
       c.fwd = (gKeys['W'] ? 1.0f : 0.0f) - (gKeys['S'] ? 1.0f : 0.0f);
       c.side = (gKeys['D'] ? 1.0f : 0.0f) - (gKeys['A'] ? 1.0f : 0.0f);
       c.jump = gKeys[VK_SPACE];
+      c.crouch = gKeys['C'] || gKeys[VK_CONTROL];
       c.a1 = gLmb && !gSwallow;
       c.a2 = gRmb;
     }
@@ -517,7 +562,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR, int) {
     // ---- camera
     Player& me = P[0];
     V3 rp = lerp3(me.prevPos, me.pos, alpha);
-    V3 eye = rp + V3{0, 0, me.alive ? VIEWH + me.stepSmooth - me.landDip + fabsf(sinf(me.bob)) * 1.2f * me.bobAmt : -8.0f};
+    V3 eye = rp + V3{0, 0, me.alive ? me.viewH + me.stepSmooth - me.landDip + fabsf(sinf(me.bob)) * 1.2f * me.bobAmt : -8.0f};
     V3 f = angForward(me.yaw, me.pitch), r = angRight(me.yaw), u = cross(r, f);
     gCamPos = eye; gCamF = f; gCamR = r; gCamU = u;
     g_lisPos = eye; g_lisRight = r;

@@ -10,6 +10,18 @@ same ammo and wait on the same refire timer, so a rail shot also locks the laser
   3  PLASMA / SHOTGUN   M1 plasma bolts, 2000 u/s, 20 dmg + small splash, 0.1 s (1 cell)
                         M2 shotgun, 11 pellets x 10, 1.0 s (10 cells)
 
+MOVEMENT (F4 or the menu switches VQ3 / CPM, as in DeFRaG)
+  Both run Quake 3's pmove at a fixed 125 fps: gravity 800, jump 270, max speed 320, stop speed 100, step 18,
+  overclip 1.001, crouch (box 16 high, 25% speed), velocity snapped to whole units every frame (why 125 fps
+  jumps go higher), PM_CmdScale (holding jump in the air trims wishspeed), no ground friction for 50-200 ms
+  after being knocked back.
+  VQ3: ground accel 10, friction 6, air accel 1. Strafe-jump: W + A or D, turn the mouse into the strafe.
+  CPM: ground accel 15, friction 8, air accel 1, air stop accel 2.5 when pushing against your velocity,
+       A or D alone in the air = wishspeed 30 at accel 70 (sharp air turns), W alone = air control 150
+       (steer velocity with the mouse), double jump +100 within 0.4 s of the last jump.
+  The strafe HUD (CGaz style) under the crosshair shows where to aim with the keys you hold: dim green = gaining
+  speed, bright green = the optimal angle zone. Toggle it in the menu.
+
 Rules are Quake 3's: 125 health on spawn, health and armour over 100 tick down, armour soaks 2/3 of a hit,
 your own splash hurts you for half but knocks you back fully (rocket jumps).
 
@@ -21,6 +33,8 @@ yellow armour east walkway, health and ammo on the ledges and floor.
 CONTROLS
   WASD            move (strafe-jumping works; hold SPACE to keep hopping)
   SPACE           jump
+  C or CTRL       crouch
+  F4              physics VQ3 / CPM
   Mouse 1 / 2     the weapon's two attacks
   1 2 3           pick a weapon; Q swaps to the last one; mouse wheel cycles
   TAB             scores
