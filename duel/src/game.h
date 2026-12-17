@@ -1188,18 +1188,18 @@ static void footTrail(FootTrail& ft, const Player& p, V3 feet, float t) {
 }
 // a round blob shadow on the floor straight under a living player: smallest and faintest high up, growing to full
 // size and getting darker as they come down to it (drawn in the effects pass, which can darken: fx.frag / vk.h)
-static float gShadowDark = 0.6f;  // F1 CHARACTER: SHADOW DARKNESS % (how dark it gets on the ground)
+static float gShadowDark = 0.05f;  // F1 CHARACTER: SHADOW DARKNESS % (the same at any height, no fading)
 static void playerShadow(const Player& p, V3 pos0) {
   if (!p.alive) return;
-  const float MAXH = gHitH * 4;                       // height (feet to floor) where it's at its smallest / faintest
+  const float MAXH = gHitH * 4;                       // height (feet to floor) where it's at its smallest
   const float RMAX = gHitR * 1.1f, RMIN = RMAX * 0.4f;  // its size: on the ground .. MAXH up and higher
-  const float DMAX = gShadowDark, DMIN = gShadowDark * 0.25f;  // how dark (high up it's a quarter as dark)
   V3 feet = pos0 + V3{0, 0, PMIN.z + 1};
-  Tr t = traceLine(feet, feet - V3{0, 0, MAXH * 3}, -1, false);
-  if (t.frac >= 1 || t.n.z < 0.5f) return;            // no floor under them (or only a wall / steep slope)
+  // always drawn on whatever is below, however far down (it only grows / shrinks with height, never fades)
+  Tr t = traceLine(feet, feet - V3{0, 0, 8192}, -1, false);
+  if (t.frac >= 1) return;                            // nothing at all below (out of the map)
   float h = maxf(0, feet.z - 1 - t.end.z);
   float k = clampf(1 - h / MAXH, 0, 1);                // 1 on the ground, 0 at MAXH and above
-  float r = RMIN + (RMAX - RMIN) * k, dark = DMIN + (DMAX - DMIN) * k;
+  float r = RMIN + (RMAX - RMIN) * k, dark = gShadowDark;
   V3 n = t.n, a = norm(cross(n, fabsf(n.x) < 0.9f ? V3{1, 0, 0} : V3{0, 1, 0})), b = cross(n, a);
   V3 c = t.end + n * 0.6f;
   float col[4] = {0, 0, 0, -10 - dark};  // fx.frag: a <= -9 marks a shadow, -10 - a = darkness
