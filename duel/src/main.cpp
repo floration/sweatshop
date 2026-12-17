@@ -50,14 +50,13 @@ static GradeKnob gGrade[] = {
   {"g_osens", "OUTLINE DETAIL", 0, 100, 5, 50, 50},     // higher catches shallower creases and smaller steps
   {"g_odist", "OUTLINE DISTANCE", 5, 80, 5, 40, 40},    // fades out by this many hundred units
   {"w_flat", "FLAT COLOURS", 0, 1, 1, 1, 1},             // map drawn in the flat FLOOR / WALLS / CEILING colours
-  {"w_shade", "WORLD SHADING", 0, 100, 5, 100, 100},    // how much baked light + AO shades the flat colours
 };
 static const char* DITHER_NAMES[] = {"BAYER 8X8", "BAYER 4X4", "BAYER 2X2", "CLUSTER DOT", "LINES", "DIAGONAL",
                                      "CROSSHATCH", "IGN NOISE", "R2 BLUE NOISE", "WHITE NOISE", "ANIMATED NOISE"};
 static const int NGRADE = (int)(sizeof gGrade / sizeof gGrade[0]);
 enum { GR_EXPO, GR_CONTRAST, GR_SAT, GR_TEMP, GR_TINT, GR_LIFT, GR_GAMMA, GR_GAIN, GR_SHUE, GR_HHUE, GR_SPLIT, GR_VIG,
        GR_POSTER, GR_QUANT, GR_DITHER, GR_DTYPE, GR_DPIX, GR_HALF, GR_HSIZE, GR_OUTLINE, GR_OWIDTH, GR_OSENS, GR_ODIST,
-       GR_FLAT, GR_SHADE };
+       GR_FLAT };
 static void hueRGB(float deg, float* o) {
   for (int i = 0; i < 3; i++) {
     float k = fmodf(deg / 60.0f + (i == 0 ? 5 : i == 1 ? 3 : 1), 6.0f);
@@ -106,16 +105,16 @@ static void charUpdate() {
   gHitR = (float)gCharK[5].v; gHitH = (float)gCharK[6].v; gHitZ = (float)gCharK[7].v;
   gRagPull = gCharK[8].v;
   // flat world colours: the map mesh is rewritten only when a setting actually changed
-  static int last[11];
+  static int last[10];
   static bool done = false;
-  int now[11] = {gGrade[GR_FLAT].v, gGrade[GR_SHADE].v};
-  for (int k = 0; k < 9; k++) now[2 + k] = gColK[COL_FLOOR * 3 + k].v;
+  int now[10] = {gGrade[GR_FLAT].v};
+  for (int k = 0; k < 9; k++) now[1 + k] = gColK[COL_FLOOR * 3 + k].v;
   if (gHaveMap && rendererMapVerts() && (!done || memcmp(now, last, sizeof now))) {
     done = true;
     memcpy(last, now, sizeof now);
     float cols[3][3];
     for (int c = 0; c < 3; c++) colRGB(COL_FLOOR + c, cols[c]);
-    mapRecolour(now[0] != 0, cols, now[1] / 100.0f);
+    mapRecolour(now[0] != 0, cols);
   }
 }
 // a colour as 8-bit RGB in the raw bits of a float (see shaders/fog.glsl), plus optional high bits

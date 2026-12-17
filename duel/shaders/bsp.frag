@@ -46,7 +46,7 @@ void main() {
       light = texture(tex, vec3(lu, lml)).rgb * 2.8;
       n = normalize(vN);
     }
-    col = flatCol ? light : base * (light + 0.08);
+    col = flatCol ? light : (mode > 0.5 && mode < 1.5) ? base * light : base * (light + 0.08);  // the map is unlit
     if (mode > 3.5) col += base * 0.7;
     // rocket / rail flashes
     vec3 dl = pc.lpos.xyz - vP;
