@@ -697,7 +697,19 @@ static void drawMenu() {
   } else uiRect(0, 0, gScrW, gScrH, 0.02f, 0.02f, 0.03f, 0.72f);
   float cx = gScrW * 0.5f;
   float y = gScrH * 0.06f;
-  text(cx, y, 5 * u, "DUEL", 1.0f, 0.55f, 0.2f, 1, 1);
+  {
+    // goochie: the title's letters spread evenly across the red middle third: equal gaps between the letters and
+    // at both ends (on the in-match menu, the same middle third)
+    const char* T = "DUEL";
+    float sc5 = 5 * u, x0 = floorf(gScrW / 3), x1 = gScrW - x0, sum = 0, w[4];
+    for (int i = 0; i < 4; i++) { char s[2] = {T[i], 0}; w[i] = textW(s, sc5); sum += w[i]; }
+    float gap = maxf(0, (x1 - x0 - sum) / 5), x = x0 + gap;
+    for (int i = 0; i < 4; i++) {
+      char s[2] = {T[i], 0};
+      text(floorf(x), y, sc5, s, 1.0f, 0.55f, 0.2f, 1, 0);
+      x += w[i] + gap;
+    }
+  }
   float pad = y;  // the title's gap to the top edge
   y += capH(5 * u) + 16 * u;  // (no game / controls explanation: goochie)
   // network status lines sit under the title

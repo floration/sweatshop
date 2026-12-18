@@ -200,7 +200,8 @@ CONTROLS (the defaults: every one is an action you can rebind in OPTIONS > HOTKE
                   triggers are analog for movement and looking. ESC always backs out of menus whatever MENU is
                   bound to.
   (start)         the game opens on the MAIN MENU (currant red, with the left and right thirds of the screen
-                  black), with no match running. The whole menu (and any F1 / F2 / F3 panel open on it) has
+                  black), with no match running. The DUEL title's four letters are spread evenly across
+                  the red middle third (equal gaps between them and at both ends). The whole menu (and any F1 / F2 / F3 panel open on it) has
                   film grain laid over it at 12%: monochrome Gaussian noise, one value per pixel, unblurred, drawn
                   procedurally in ui.frag (font.h uiGrain). In a match the same grain is mixed
                   12% into every HUD element's own pixels (text, shadows, bars, numbers, panels), not
