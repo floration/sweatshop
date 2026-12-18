@@ -60,11 +60,7 @@ rem Blood: goochie's red ink stain sheet, cut into separate splats at startup (m
 if exist uploads\red-ink-stains_1017-9219.png copy /y uploads\red-ink-stains_1017-9219.png assets\blood_stains.png >nul
 if not exist assets\blood_stains.png (echo BUILD FAILED: assets\blood_stains.png missing & exit /b 1)
 if not exist assets\matcap_green.png (echo BUILD FAILED: assets\matcap_green.png missing & exit /b 1)
-rem goochie's three Warfork maps (F1 LEVEL), baked in as compiled BSPs (map.h bspToEnts reads them)
-for %%m in (jh_blue jh_green jh_red) do (
-  if exist uploads\%%m.bsp copy /y uploads\%%m.bsp assets\%%m.bsp >nul
-  if not exist assets\%%m.bsp (echo BUILD FAILED: assets\%%m.bsp missing & exit /b 1)
-)
+rem (the three Warfork JH maps are no longer baked in: goochie, to keep the exe under 8 MB)
 rem The F4 skeleton panel's human skeleton: goochie's uploads\skeleton_mixamo_model.glb, baked in as is (skel.h reads it)
 if exist uploads\skeleton_mixamo_model.glb copy /y uploads\skeleton_mixamo_model.glb assets\skeleton.glb >nul
 if not exist assets\skeleton.glb (echo BUILD FAILED: assets\skeleton.glb missing & exit /b 1)

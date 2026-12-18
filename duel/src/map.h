@@ -776,7 +776,8 @@ static bool bspToEnts(const uint8_t* d, size_t n, std::vector<MapEnt>& ents) {
 
 // the levels (F1 LEVEL): goochie's "unbalanced by acid" .map and his three jh_ Warfork maps
 struct Level { const char* name; int res; };
-static const Level LEVELS[] = {{"ACID", 107}, {"JH BLUE", 111}, {"JH GREEN", 112}, {"JH RED", 113}};
+// (the JH BLUE / GREEN / RED Warfork BSPs, 111-113, were removed again to keep the exe under 8 MB)
+static const Level LEVELS[] = {{"ACID", 107}};
 static const int NLEVELS = (int)(sizeof LEVELS / sizeof LEVELS[0]);
 static int gLevel = 0;
 

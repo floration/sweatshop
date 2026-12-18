@@ -4,10 +4,8 @@
 // The map: goochie's acidwdm2_converted.map ("unbalanced by acid"), baked in as text and built into brushes and a
 // concrete mesh at startup (map.h). (Aerowalk, 103/104, is no longer built in.)
 107 RCDATA "assets\\acidwdm2.map"
-// goochie's Warfork maps (F1 LEVEL), as compiled BSPs
-111 RCDATA "assets\\jh_blue.bsp"
-112 RCDATA "assets\\jh_green.bsp"
-113 RCDATA "assets\\jh_red.bsp"
+// (goochie's Warfork JH maps, 111-113, were taken out again to keep the exe under Discord's 8 MB; map.h can still
+// read compiled BSPs if a map comes back)
 // Player matcaps: 106 enemy (the shiny green one, hue-rotatable in game); 105 friendly (orange) comes from
 // matcap_orange.rc, which build.bat writes (empty while there is no assets\matcap_orange.png: the game then
 // recolours the red one, 108, to orange)

@@ -157,9 +157,10 @@ THE MAP: "UNBALANCED BY ACID" (goochie's uploads\acidwdm2_converted.map)
   plus mega, red/yellow/green armour, +25 and +5 health (shards are skipped). The func_plat lift rests lowered under the floor,
   so it's left out. (Aerowalk and tools\export_map.py are no longer built in; the box test room is still the
   fallback.)
-  MORE LEVELS (F1 LEVEL: ACID / JH BLUE / JH GREEN / JH RED, saved in duel.cfg): goochie's three Warfork maps
-  (uploads\jh_blue.bsp, jh_green.bsp, jh_red.bsp), baked into the exe as compiled BSPs and read by src/map.h
-  bspToEnts. It reads Quake 3 IBSP and Warfork / Qfusion FBSP (q3map2's RBSP layout). The entity lump plus each
+  MORE LEVELS (F1 LEVEL, saved in duel.cfg): REMOVED AGAIN. goochie's three Warfork maps (JH BLUE / GREEN / RED)
+  pushed the exe to 13.9 MB, over Discord's 8 MB, so they're no longer baked in and ACID is the only level (the
+  exe is about 6 MB again). The loader is still there for a map that comes back; how it works: compiled BSPs read
+  by src/map.h bspToEnts. It reads Quake 3 IBSP and Warfork / Qfusion FBSP (q3map2's RBSP layout). The entity lump plus each
   brush entity's brushes, rebuilt from the plane lump, give the same shape as a .map, so a level is built exactly
   like ACID: collision, flat colours, the AO bake, items, spawns, teleporters and the bot's graph. A brush collides
   when its contents are solid or player clip, so water and fog volumes are left out. A side is drawn when the
