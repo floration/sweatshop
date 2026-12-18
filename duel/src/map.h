@@ -542,7 +542,21 @@ static bool mapLoadText(const uint8_t* d, size_t n, bool gpu) {
       if (t.frac < 1 && t.frac > 0) o = t.end + V3{0, 0, 1};
       gSpawns.push_back({o, (float)atof(e.get("angle").c_str()) * 3.14159265f / 180});
     }
-    for (auto& it : IT) if (cl == it.n) { gMapItems.push_back({it.t, vecOf(e.get("origin")), cl.compare(0, 7, "weapon_") == 0}); break; }
+    for (auto& it : IT)
+      if (cl == it.n) {
+        bool wpn = cl.compare(0, 7, "weapon_") == 0;
+        // each weapon entity is one of our guns (0 laser, 1 rail, 2 rocket, 3 plasma, 4 shotgun: game.h W_ order)
+        int gun = -1;
+        if (wpn) {
+          if (cl == "weapon_lightning" || cl == "weapon_lasergun") gun = 0;
+          else if (cl == "weapon_railgun" || cl == "weapon_electrobolt") gun = 1;
+          else if (cl == "weapon_rocketlauncher" || cl == "weapon_grenadelauncher") gun = 2;
+          else if (cl == "weapon_plasmagun") gun = 3;
+          else gun = 4;  // shotgun / riotgun
+        }
+        gMapItems.push_back({it.t, vecOf(e.get("origin")), wpn, gun});
+        break;
+      }
   }
   for (auto& tg : triggers) {
     size_t bar = tg.first.find('|');

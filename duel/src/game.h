@@ -140,7 +140,8 @@ static const int AMMO_COLW[3] = {W_RAIL, W_ROCKET, W_PLASMA};  // whose colour t
 // died, lies there for ARMOR_DROP_T (anyone can grab it), then goes back to its own spot. Picking up an armour no
 // better than the one you hold only takes it off the map (it respawns as usual).
 // holder: the player holding it (-1 none); dropT > 0: lying where its holder died; home: its spawn spot.
-struct Item { int type; V3 pos; bool up; float respawnT; V3 home; int holder; float dropT; };
+// gun: a weapon pickup that gives that one gun (W_ index); -1 = the type's AMMO_GUNS group (the fallback room)
+struct Item { int type; V3 pos; bool up; float respawnT; V3 home; int holder; float dropT; int gun = -1; };
 static const float ARMOR_DROP_T = 3.0f;
 static int armorTier(int t) { return t == IT_GA ? 1 : t == IT_YA ? 2 : t == IT_RA ? 3 : 0; }
 static float armorProt(int t) { return t == IT_GA ? 0.3f : t == IT_YA ? 0.5f : t == IT_RA ? 0.7f : 0.0f; }
@@ -1062,7 +1063,22 @@ static void buildItems() {
     // no health pickups (health regenerates instead); the map's weapons are back (goochie: you spawn with the
     // pistol) but not its ammo boxes (ammo is endless)
     for (auto& m : gMapItems)
-      if (m.type >= 0 && m.type < IT_N && m.type != IT_SHARD && !itemIsHealth(m.type) && !(itemIsAmmo(m.type) && !m.weapon)) gItems.push_back({m.type, m.p, true, 0, m.p, -1, 0});
+      if (m.type >= 0 && m.type < IT_N && m.type != IT_SHARD && !itemIsHealth(m.type) && !(itemIsAmmo(m.type) && !m.weapon))
+        gItems.push_back({m.type, m.p, true, 0, m.p, -1, 0, m.weapon ? m.gun : -1});
+    // goochie: every gun (bar the pistol you spawn with) lies on the map at least once. A gun the map has no
+    // weapon_* for takes over a spot of whichever gun has the most (its last one: on this map the grenade
+    // launcher, a second rocket spot, becomes the LASER)
+    for (int g = 0; g < NW; g++) {
+      if (g == W_PISTOL) continue;
+      int cnt[NW] = {0};
+      for (auto& it : gItems) if (it.gun >= 0 && it.gun < NW) cnt[it.gun]++;
+      if (cnt[g]) continue;
+      int most = -1;
+      for (int k = 0; k < NW; k++) if (cnt[k] > 1 && (most < 0 || cnt[k] > cnt[most])) most = k;
+      if (most < 0) break;  // nothing to spare
+      for (int i = (int)gItems.size() - 1; i >= 0; i--)
+        if (gItems[i].gun == most) { gItems[i].gun = g; gItems[i].type = IT_AMMO0 + (g == W_LASER || g == W_RAIL ? 0 : g == W_ROCKET ? 1 : 2); break; }
+    }
     return;
   }
   struct { int t; V3 p; } L[] = {
@@ -1127,7 +1143,10 @@ static void itemTick(int i) {
         // when you already have them. Holding just the pistol, you switch to the new gun.
         int got = -1;
         took = true;
-        for (int w : AMMO_GUNS[it.type - IT_AMMO0]) {
+        int one[2] = {it.gun, -1};
+        const int* guns = it.gun >= 0 ? one : AMMO_GUNS[it.type - IT_AMMO0];
+        for (int gi = 0; gi < 2; gi++) {
+          int w = guns[gi];
           if (w < 0 || p.has[w]) continue;
           p.has[w] = true;
           if (got < 0) got = w;
@@ -1138,7 +1157,7 @@ static void itemTick(int i) {
     if (!took) continue;
     takeItem((int)k, i);
     if (i == 0) {
-      snprintf(gPick, sizeof gPick, "%s", itemName(it.type)); gPickT = 2.0f;
+      snprintf(gPick, sizeof gPick, "%s", it.gun >= 0 && it.gun < NW ? WD[it.gun].name : itemName(it.type)); gPickT = 2.0f;
       if (netLive()) { uint8_t id = (uint8_t)k; netEvent(EV_ITEM, &id, 1); }
     }
   }
@@ -1799,7 +1818,7 @@ static void drawItems(float t) {
       case IT_YA: glow[0] = 1; glow[1] = 0.8f; glow[2] = 0.1f; break;
       case IT_GA: case IT_SHARD: glow[0] = 0.3f; glow[1] = 1; glow[2] = 0.3f; break;
       case IT_HEALTH5: glow[0] = 0.4f; glow[1] = 1; glow[2] = 0.4f; break;
-      default: { const float* w = WD[AMMO_COLW[it.type - IT_AMMO0]].col; glow[0] = w[0]; glow[1] = w[1]; glow[2] = w[2]; }
+      default: { const float* w = WD[it.gun >= 0 && it.gun < NW ? it.gun : AMMO_COLW[it.type - IT_AMMO0]].col; glow[0] = w[0]; glow[1] = w[1]; glow[2] = w[2]; }
     }
     // full brightness: at half it was dark enough that the post pass's colour quantize / dither snapped it to black
     // wherever the item's bobbing glow sprite wasn't adding light on top (goochie: plates went black by angle)
@@ -1823,7 +1842,7 @@ static void drawItems(float t) {
       case IT_GA: col[0] = 0.2f; col[1] = 0.9f; col[2] = 0.2f; s = 10; glow[0] = 0.3f; glow[1] = 1; glow[2] = 0.3f; break;
       case IT_SHARD: col[0] = 0.3f; col[1] = 0.9f; col[2] = 0.3f; s = 5; glow[0] = 0.3f; glow[1] = 1; glow[2] = 0.3f; break;
       case IT_HEALTH5: col[0] = 0.4f; col[1] = 1; col[2] = 0.4f; s = 5; glow[0] = 0.4f; glow[1] = 1; glow[2] = 0.4f; break;
-      default: { const float* w = WD[AMMO_COLW[it.type - IT_AMMO0]].col; col[0] = w[0]; col[1] = w[1]; col[2] = w[2]; s = 6; glow[0] = w[0]; glow[1] = w[1]; glow[2] = w[2]; }
+      default: { const float* w = WD[it.gun >= 0 && it.gun < NW ? it.gun : AMMO_COLW[it.type - IT_AMMO0]].col; col[0] = w[0]; col[1] = w[1]; col[2] = w[2]; s = 6; glow[0] = w[0]; glow[1] = w[1]; glow[2] = w[2]; }
     }
     if (it.type == IT_HEALTH || it.type == IT_HEALTH5) {
       float k = it.type == IT_HEALTH5 ? 0.6f : 1.0f;

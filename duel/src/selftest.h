@@ -25,6 +25,14 @@ static int selfTest(const char* path) {
           (unsigned long)(t1 - t0), (unsigned long)(t2 - t1));
   check(gNodes.size() > 300, "nav graph has nodes");
   buildItems();
+  {
+    int cnt[NW] = {0}, missing = 0;
+    for (auto& it : gItems) if (it.gun >= 0 && it.gun < NW) cnt[it.gun]++;
+    fprintf(f, "      weapon pickups:");
+    for (int w = 0; w < NW; w++) { fprintf(f, " %s %d", WD[w].name, cnt[w]); if (w != W_PISTOL && !cnt[w]) missing++; }
+    fprintf(f, "\n");
+    check(missing == 0, "every gun (bar the pistol) is on the map");
+  }
   Player& p = P[0];
   P[1].kind = PK_NONE;
   p.kind = PK_LOCAL;

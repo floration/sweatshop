@@ -52,8 +52,11 @@ laser shows running totals); 50+ damage is drawn bigger.
   F2: KNOCKBACK MAX / MIN under ROCKET and under GRENADE (each its own), VERTICAL SCALE and EXTRA LIFT under
   EXPLOSION PUSH. Other weapons keep Quake 3 knockback.
   AMMO: every gun has endless ammo (no ammo counter). The pistol is the only one that counts rounds, for its magazine.
-  WEAPON PICKUPS: you spawn with only the pistol. The map's weapon_* entities are pickups: LASER + RAIL, ROCKET,
-  PLASMA + SHOTGUN; its ammo_* boxes are left out. Walking over one always takes it, even if you already have those
+  WEAPON PICKUPS: you spawn with only the pistol. Each of the map's weapon_* entities gives one gun (lightning ->
+  LASER, electrobolt / railgun -> RAIL, rocket / grenade launcher -> ROCKET, plasmagun -> PLASMA, riotgun / shotgun
+  -> SHOTGUN); its ammo_* boxes are left out. Every gun is on the map at least once: one the map lacks takes over a
+  spot of the gun with the most (here the grenade launcher spot is the LASER), so this map has LASER 1, RAIL 1,
+  ROCKET 2, PLASMA 1, SHOTGUN 2 (the selftest checks it). Walking over one always takes it, even if you already have those
   guns (holding just the pistol you switch to the new gun), and it respawns after 5 s. Guns you don't have are greyed out in the
   weapon list (no colour, a 1x1 checkerboard dither). Every item sits on a glowing hexagonal plate in its colour;
   the plate shrinks to about a third when the item is taken and springs back to full size when it respawns and can't be selected; the wheel skips them. Death takes them.
