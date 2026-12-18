@@ -299,7 +299,9 @@ CONTROLS (the defaults: every one is an action you can rebind in OPTIONS' HOTKEY
                     VOLUME FOG - amount of drifting volumetric haze, 0-100 (default 0); rocket and rail
                                flashes light it up. Sliders: Left/Right, mouse wheel, or click its "<" / ">" (in
                                every panel: F1-F4 and OPTIONS; a click elsewhere on a value row does nothing,
-                               on a toggle or button it uses it).
+                               on a toggle or button it uses it). The wheel over a row steps any "< value >" row,
+                               so it flips ON / OFF toggles too (not F1's LEVEL, so a stray scroll can't
+                               reload the map).
                     COLOUR GRADING (a post pass on the 3D frame; the HUD is never graded):
                       EXPOSURE (+-2 stops), CONTRAST and SATURATION (percent), TEMPERATURE (cool/warm),
                       TINT (green/magenta), SHADOWS / MIDTONES / HIGHLIGHTS (lift / gamma / gain),

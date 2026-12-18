@@ -803,6 +803,9 @@ static int arrowHit(const char* lab, float x0, float sc, float mx) {
   if (mx >= rx - pad * 0.5f && mx < rx + rw + pad) return 1;
   return 0;
 }
+// a "< value >" row (a slider, a toggle or a choice), as opposed to a button: the mouse wheel steps it (goochie: so
+// it flips ON / OFF options too)
+static bool hasArrows(const char* lab) { const char* l = strstr(lab, "< "); return l && strchr(l, '>'); }
 static void underlineFlush() {
   for (auto& l : gUnderlines) {
     // a solid extrusion down-right, one pixel step at a time, so it joins the line with no gap (goochie)
@@ -1162,7 +1165,11 @@ static void dbgInput() {
         if (a) dbgToggle(i, a); else if (!dbgSlider(i)) dbgToggle(i, 1);
         gSwallow = true;
       }
-      if (gWheel && dbgSlider(i)) dbgToggle(i, gWheel > 0 ? 1 : -1);
+      if (gWheel) {
+        // (not LEVEL: a stray scroll would reload the map)
+        char lb[96]; dbgLabel(i, lb, sizeof lb);
+        if (i != DBG_LEVEL && (dbgSlider(i) || hasArrows(lb))) dbgToggle(i, gWheel > 0 ? 1 : -1);
+      }
     }
 }
 static void drawDbg() {
@@ -1298,7 +1305,7 @@ static void optInput() {
       else if (!optSlider(i) && i != MI_NAME) menuActivate(i);
       if (!gOptions) return;
     }
-    if (gWheel && optSlider(i)) menuAdjust(i, gWheel > 0 ? 1 : -1);
+    if (gWheel && (optSlider(i) || optToggle(i))) menuAdjust(i, gWheel > 0 ? 1 : -1);
   }
 }
 static void drawHotkeyPanel(float x, float w) {
@@ -1567,7 +1574,7 @@ static void plrInput() {
         if (a) plrAdjust(i, a); else if (!plrSlider(i)) plrAdjust(i, 1);
         gSwallow = true;
       }
-      if (gWheel && plrSlider(i)) plrAdjust(i, gWheel > 0 ? 1 : -1);
+      if (gWheel) { char lb[96]; plrLabel(i, lb, sizeof lb); if (plrSlider(i) || hasArrows(lb)) plrAdjust(i, gWheel > 0 ? 1 : -1); }
     }
 }
 static void drawPlr() {
@@ -1691,7 +1698,7 @@ static void skInput() {
         if (a) skAdjust(i, a); else if (!skSlider(i)) skAdjust(i, 1);
         gSwallow = true;
       }
-      if (gWheel && skSlider(i)) skAdjust(i, gWheel > 0 ? 1 : -1);
+      if (gWheel) { char lb[96]; skLabel(i, lb, sizeof lb); if (skSlider(i) || hasArrows(lb)) skAdjust(i, gWheel > 0 ? 1 : -1); }
     }
   float mx = (float)gMouseX, my = (float)gMouseY;
   int vi = skViewAt(mx, my);
