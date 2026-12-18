@@ -1485,8 +1485,8 @@ static void drawHud(bool scores) {
       for (int k = 1; k <= lsh; k++) uiRect(rx + k, ry + k, rw, rh, UI_INK, UI_INK, UI_INK, 1);
     };
     // goochie: every slot has a vertical bar right against its left edge (no shadow): the gun's own colour, grey
-    // while you don't have the gun, and the selected gun is all white (bar, name and bottom line). The line along
-    // the bottom is grey on the others, so the colour accent is only ever the vertical bar.
+    // while you don't have the gun. The selected gun's bar and name are white and its bottom line grey; the others
+    // keep their bottom line in their colour.
     const float GREY = 0.5f, WHITE[3] = {1, 1, 1};
     if (cur) uiRect(x - u, y0, u, sh, 1, 1, 1, 1);
     else if (own) uiRect(x - u, y0, u, sh, wc[0], wc[1], wc[2], 1);
@@ -1498,8 +1498,9 @@ static void drawHud(bool scores) {
     float k = me.cd[w] > 0 && me.cdMax[w] > 0 ? clampf(me.cd[w] / me.cdMax[w], 0, 1) : 0;
     float lw = k > 0 ? (sw - 6 * u) * (1 - k) : sw - 6 * u;
     if (lw > 0) shadowRect(x + 3 * u, y0 + sh - 3 * u, lw, u);
-    float lc = cur ? 1.0f : GREY;
-    uiRect(x + 3 * u, y0 + sh - 3 * u, lw, u, lc, lc, lc, cur ? 1.0f : 0.8f);
+    // (the bottom line: grey on the selected gun, the gun's own colour on the others)
+    if (cur) uiRect(x + 3 * u, y0 + sh - 3 * u, lw, u, GREY, GREY, GREY, 1);
+    else uiRect(x + 3 * u, y0 + sh - 3 * u, lw, u, LINE[0], LINE[1], LINE[2], 0.8f);
     gUiDither = false;
   }
   // score and clock (goochie: no names, no top-left status / frag feed, no FPS / UPS). The clock is the seconds
