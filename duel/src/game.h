@@ -760,13 +760,16 @@ static void applyDamage(int ti, int attacker, int dmg, V3 dir, int at) {
 // damage numbers (goochie): every hit you land pops a number off the target that flies out in an arch, to a
 // random side, and fades. Hits within DMGNUM_MERGE of the last number join it (so the laser's 20 ticks a second
 // read as a few running totals, not a stream).
-struct DmgNum { V3 p; int v; float t, vx; };
+// goochie: only shotgun hits merge (the pellets of one blast read as one number); every other hit, the shaft's
+// ticks included, pops its own number
+struct DmgNum { V3 p; int v; float t, vx; bool sg; };
 static std::vector<DmgNum> gDmgNums;
 static const float DMGNUM_LIFE = 0.9f, DMGNUM_MERGE = 0.12f;
-static void dmgNumAdd(int ti, int dmg) {
-  if (!gDmgNums.empty() && gDmgNums.back().t < DMGNUM_MERGE) { gDmgNums.back().v += dmg; return; }
+static void dmgNumAdd(int ti, int dmg, int at = -1) {
+  bool sg = at == AT_SHOTGUN;
+  if (sg && !gDmgNums.empty() && gDmgNums.back().sg && gDmgNums.back().t < DMGNUM_MERGE) { gDmgNums.back().v += dmg; return; }
   float s = frand() < 0.5f ? -1.0f : 1.0f;
-  gDmgNums.push_back({P[ti].pos + V3{0, 0, 56}, dmg, 0, s * (0.5f + frand() * 0.5f)});
+  gDmgNums.push_back({P[ti].pos + V3{0, 0, 56}, dmg, 0, s * (0.5f + frand() * 0.5f), sg});
   if (gDmgNums.size() > 32) gDmgNums.erase(gDmgNums.begin());
 }
 static void damage(int ti, int attacker, int dmg, V3 dir, int at) {
@@ -775,7 +778,7 @@ static void damage(int ti, int attacker, int dmg, V3 dir, int at) {
   if (at == AT_LASER) gZapUntil[ti] = gTime + ZAP_HOLD;  // (also for a remote target: shown here at once)
   if (attacker != ti) {
     P[attacker].dmgDealt += dmg;
-    if (attacker == 0) { gHitAccum += dmg; gHitT = 0.18f; dmgNumAdd(ti, dmg); }
+    if (attacker == 0) { gHitAccum += dmg; gHitT = 0.18f; dmgNumAdd(ti, dmg, at); }
   }
   if (t.kind == PK_REMOTE) netSendDamage(dmg, dir, at);
   else applyDamage(ti, attacker, dmg, dir, at);

@@ -28,8 +28,8 @@ as big as the health number: the seconds left as one number (10 minutes = 600) c
 second and holding at 0. There's no
 top-left status line, frag feed or FPS / UPS readout (the bot mode and physics show in the menu and F1 panel).
 DAMAGE NUMBERS: every hit you land pops a white number off the target that flies up and out to a random side in
-an arch, falls back past where it started and fades (0.9 s). Hits within 0.12 s add into the same number (so the
-shaft shows running totals); 50+ damage is drawn bigger.
+an arch, falls back past where it started and fades (0.9 s). Only shotgun hits within 0.12 s add into the same
+number; every other hit, each shaft tick included, pops its own (goochie). 50+ damage is drawn bigger.
 
   1  SHAFT     M1    lightning beam, 768 range, 7 dmg every 0.05 s, knocks the target back
                SHIFT  the same beam, but it pulls the target toward you instead
