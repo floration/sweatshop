@@ -38,6 +38,11 @@ laser shows running totals); 50+ damage is drawn bigger.
   6  PISTOL    both   hitscan, no tracer, 25 dmg, 0.5 s. 7-round magazine, endless spare ammo: firing the last
                       round starts a 1.5 s reload. You can switch away while it reloads (it keeps reloading in
                       the holster) but you can't switch to it until it's done ("RELOAD" on its slot).
+  EXPLOSION KNOCKBACK (rockets and grenades, after cocainediesel's g_combat.cpp): the push is its own number, not
+  the damage. Closeness to the blast goes through a soft sin(80 deg x closeness) curve, knockback = lerp(70, 170)
+  by that, speed = 1000 x knockback / 200 mass (350..850 u/s), along blast -> body centre with the up part x1.25
+  plus an extra 0.35 lift. A direct hit gets the full push. Armour doesn't reduce it; rocket jumps go higher too.
+  All four numbers are under EXPLOSION PUSH in F2. Other weapons keep Quake 3 knockback.
   AMMO: every gun has endless ammo (no ammo counter; the map's ammo boxes are left out). The pistol is the only
   one that counts rounds, for its magazine.
 

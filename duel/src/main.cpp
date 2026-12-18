@@ -208,13 +208,17 @@ static WTune gWT[] = {
   {nullptr, "ROUNDS", "pis_mag", &PISTOL_MAG, 1, 1, 50},
   {nullptr, "REFIRE", "pis_refire", &WD[W_PISTOL].refire[0], 0.05f, 0.05f, 5},
   {nullptr, "RELOAD", "pis_reload", &PISTOL_RELOAD, 0.1f, 0.1f, 10},
+  {"EXPLOSION PUSH", "MAX KNOCKBACK", "kb_max", &EXPL_KB_MAX, 5, 0, 1000},
+  {nullptr, "MIN KNOCKBACK", "kb_min", &EXPL_KB_MIN, 5, 0, 1000},
+  {nullptr, "VERTICAL SCALE", "kb_vscale", &KB_VSCALE, 0.05f, 0, 5},
+  {nullptr, "EXTRA LIFT", "kb_lift", &KB_LIFT, 0.05f, 0, 3},
 };
 static const int NWT = (int)(sizeof gWT / sizeof gWT[0]);
 // the laser and pistol fire the same on either button: their second refire follows the first
 static void wtSync() { WD[W_LASER].refire[1] = WD[W_LASER].refire[0]; WD[W_PISTOL].refire[1] = WD[W_PISTOL].refire[0]; }
 static bool gWTInit = [] { for (auto& t : gWT) t.def = *t.v; return true; }();
 // bump when weapon defaults change: older saved w_* values are then ignored (2: the 100 -> 80 / pistol rebalance)
-static const int WCFG_VER = 3;  // 3: shotgun refires 1.25 / 0.9 s
+static const int WCFG_VER = 3;  // 3: shotgun refires 1.25 / 0.9 s (new keys like kb_* just use their defaults)
 #include "input.h"
 static void cfgPath(char* out, int n) {
   GetModuleFileNameA(0, out, n);
