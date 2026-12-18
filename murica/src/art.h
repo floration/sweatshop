@@ -89,7 +89,9 @@ enum SprId { SP_BALLOON_R, SP_BALLOON_W, SP_BALLOON_B, SP_BALLOON_G, SP_VULTURE,
     SP_COIN, SP_BILL, SP_BAG, SP_FEATHER, SP_AMMO, SP_BADGE, SP_FORM, SP_ROCKET, SP_SHELL, SP_STAR,
     SP_TRASH, SP_CAMPOLE, SP_TLIGHT, SP_BURGER, SP_CLOWN, SP_SCOOTER, SP_FRENCH, SP_BEETLE,
     SP_HOTDOG, SP_COUCH, SP_JELLO, SP_SQUARE, SP_MIL, SP_CHICKEN,
-    SP_HAT, SP_LONGHORN, SP_FRIED, SP_TEA, SP_SODA, SP_COP, SP_STOCK, SP_BULL, SP_BEAR, SP_DONKEY, SP_ELEPHANT, SP_CONST, SP_COUNT };
+    SP_HAT, SP_LONGHORN, SP_FRIED, SP_TEA, SP_SODA, SP_COP, SP_STOCK, SP_BULL, SP_BEAR, SP_DONKEY, SP_ELEPHANT, SP_CONST,
+    SP_WASH, SP_LINCOLN, SP_TEDDY, SP_DOLLAR, SP_ROCKETSHIP, SP_LANDER, SP_ASTRO, SP_SNOWMAN, SP_GINGER, SP_SLEIGH, SP_XTREE, SP_TURKEY, SP_PIE,
+    SP_CRACKER, SP_BOTTLE, SP_BELL, SP_SAM, SP_COUNT };
 static Anim g_spr[SP_COUNT];
 
 static void drawBalloon(Img& m, u32 col, int fr) {
@@ -512,6 +514,157 @@ static void drawConst(Img& m, int fr) {   // the Constitution: a parchment scrol
     for (int i = 0; i < 4; i++) m.line(9, 34.0f + i * 4, 35.0f - (i == 3 ? 10 : 0), 34.0f + i * 4, 0xff555555u);
     float q[] = { 34, 40, 44, 18.0f + fr * 2, 40, 18.0f + fr * 2 }; m.oPoly(q, 3, WHITE); m.line(34, 40, 30, 46, BLACK, 2);   // quill
 }
+// ---- presidents, money, NASA and the holidays
+static void starPolyImg(Img& m, float x, float y, float r, float r2, u32 col) {
+    float st[20]; for (int i = 0; i < 10; i++) { float a = -PI / 2 + i * PI / 5, rr = (i & 1) ? r2 : r; st[i * 2] = x + cosf(a) * rr; st[i * 2 + 1] = y + sinf(a) * rr; } m.oPoly(st, 10, col);
+}
+static void armLine(Img& m, float x0, float y0, float x1, float y1, u32 c) { m.line(x0, y0, x1, y1, BLACK, 3); m.line(x0, y0, x1, y1, c, 1.5f); }
+static void drawWash(Img& m, int fr) {   // George Washington: powdered wig, tricorn, blue coat, hatchet
+    m.make(42, 64); u32 coat = 0xff0000bbu, buff = 0xffffee99u;
+    m.oRect(13, 46, 6, 12, buff); m.oRect(22, 46, 6, 12, buff); m.oRect(10, 57, 10, 4, BLACK); m.oRect(21, 57, 10, 4, BLACK);
+    float c[] = { 10, 24, 31, 24, 33, 48, 8, 48 }; m.oPoly(c, 4, coat); m.oRect(17, 25, 8, 20, buff); m.line(21, 26, 21, 44, 0xffffbb22u);
+    m.oEllipse(21, 15, 7, 8, 0xffffee99u); m.oEllipse(25, 12, 8, 7, WHITE); m.oEllipse(27, 19, 3, 3, WHITE); m.oEllipse(29, 21, 3, 4, WHITE);   // wig and curls
+    m.oEllipse(21, 15, 6, 7, 0xffffee99u); m.rect(16, 13, 2, 2, BLACK); m.line(15, 20, 20, 20, 0xffaa0000u);
+    float hat[] = { 10, 9, 22, 2, 34, 9, 22, 7 }; m.oPoly(hat, 4, BLACK);
+    if (fr) { armLine(m, 12, 27, 6, 14, coat); m.line(6, 14, 6, 2, BLACK, 3); m.line(6, 14, 6, 3, 0xffaa5500u, 1.5f); float ax[] = { 6, 2, 0, 4, 6, 8 }; m.oPoly(ax, 3, 0xffaaaaaau); }
+    else { armLine(m, 12, 27, 6, 38, coat); m.line(6, 38, 2, 46, BLACK, 3); float ax[] = { 2, 46, 0, 50, 6, 48 }; m.oPoly(ax, 3, 0xffaaaaaau); }
+}
+static void drawLincoln(Img& m, int fr) {   // Abe Lincoln: stovepipe hat, chin beard, black suit
+    m.make(40, 76); u32 suit = 0xff000055u;
+    m.oRect(13, 56, 6, 14, BLACK); m.oRect(22, 56, 6, 14, BLACK); m.oRect(10, 69, 10, 4, BLACK); m.oRect(21, 69, 10, 4, BLACK);
+    float c[] = { 10, 32, 31, 32, 32, 58, 9, 58 }; m.oPoly(c, 4, suit); float sh[] = { 16, 32, 25, 32, 20.5f, 42 }; m.poly(sh, 3, WHITE); m.rect(18, 32, 6, 2, BLACK);
+    m.oEllipse(20, 23, 7, 9, 0xffffee99u); m.rect(15, 20, 2, 2, BLACK); m.line(14, 18, 18, 18, BLACK);
+    float beard[] = { 13, 24, 15, 32, 21, 34, 27, 30, 27, 24, 24, 28, 17, 28 }; m.oPoly(beard, 7, BLACK);
+    m.oRect(11, 12, 19, 3, BLACK); m.oRect(14, 0, 13, 13, BLACK); m.rect(15, 9, 11, 2, 0xff555555u);   // stovepipe
+    if (fr) { armLine(m, 12, 35, 3, 30, suit); m.disc(2, 30, 3, 0xffaa5500u); m.disc(2, 30, 2, 0xffffbb22u); }   // a penny, held out
+    else armLine(m, 12, 35, 8, 50, suit);
+}
+static void drawTeddy(Img& m, int fr) {   // Teddy Roosevelt: rough rider hat, specs, mustache, teeth, big stick
+    m.make(48, 58); u32 kh = 0xffaa5500u;
+    m.oRect(17, 42, 6, 12, kh); m.oRect(26, 42, 6, 12, kh); m.oRect(15, 53, 9, 4, BLACK); m.oRect(25, 53, 9, 4, BLACK);
+    float c[] = { 13, 22, 36, 22, 37, 44, 12, 44 }; m.oPoly(c, 4, 0xffffbb22u); m.line(14, 30, 36, 30, kh); m.oRect(13, 36, 24, 3, kh);
+    m.oEllipse(25, 14, 9, 9, 0xffffee99u);
+    m.ring(20, 12, 3, 1, BLACK); m.ring(28, 12, 3, 1, BLACK); m.line(23, 12, 25, 12, BLACK);
+    float mu[] = { 15, 17, 25, 15, 34, 17, 30, 20, 25, 18, 20, 20 }; m.oPoly(mu, 6, kh); m.rect(19, 20, 12, 3, WHITE); m.line(19, 23, 30, 23, BLACK);   // the grin
+    m.oEllipse(25, 6, 15, 3, kh); m.oRect(17, 0, 16, 6, kh); m.line(25, 0, 25, 5, 0xff550000u);
+    if (fr) { m.line(14, 26, 2, 4, BLACK, 7); m.line(14, 26, 2, 4, 0xff550000u, 5); } else { m.line(14, 26, 0, 40, BLACK, 7); m.line(14, 26, 0, 40, 0xff550000u, 5); }   // the big stick
+    armLine(m, 15, 25, 12, 28, 0xffffbb22u);
+}
+static void drawDollar(Img& m, int fr) {   // a one-dollar bill flapping like a bird
+    m.make(50, 26); int k = fr ? 4 : -4;
+    float b[] = { 2, 13.0f + k, 25, 4, 48, 13.0f + k, 25, 22 }; m.oPoly(b, 4, 0xff33ff22u);
+    float in[] = { 7, 13.0f + k * 0.8f, 25, 7, 43, 13.0f + k * 0.8f, 25, 19 }; m.poly(in, 4, 0xff00aa00u);
+    m.oEllipse(25, 13, 6, 6, WHITE); m.oEllipse(25, 13, 3, 4, 0xff005500u);   // the portrait
+    if (g_pf.ok) { text(m, 9, 9 + k / 2, "1", 0xff005500u); text(m, 37, 9 + k / 2, "1", 0xff005500u); }
+}
+static void drawRocketShip(Img& m, int fr) {   // a moon rocket climbing on a column of fire
+    m.make(24, 66);
+    float nose[] = { 12, 0, 18, 12, 6, 12 }; m.oPoly(nose, 3, 0xffaa0000u);
+    m.oRect(6, 11, 12, 42, WHITE); m.rect(7, 22, 10, 3, BLACK); m.rect(7, 38, 10, 3, BLACK); m.rect(9, 27, 6, 8, 0xff0000bbu);
+    float f1[] = { 6, 40, 0, 54, 6, 52 }; m.oPoly(f1, 3, 0xffaa0000u); float f2[] = { 18, 40, 24, 54, 18, 52 }; m.oPoly(f2, 3, 0xffaa0000u);
+    m.oRect(8, 52, 8, 3, 0xff555555u);
+    float fl[] = { 8, 55, 16, 55, 12, fr ? 66.0f : 61.0f }; m.poly(fl, 3, 0xffff7722u); float fl2[] = { 10, 55, 14, 55, 12, fr ? 62.0f : 59.0f }; m.poly(fl2, 3, 0xffffff44u);
+}
+static void drawLander(Img& m, int fr) {   // the lunar module: gold foil, spindly legs, a thruster
+    m.make(46, 46);
+    m.line(10, 26, 2, 40, BLACK, 2); m.line(36, 26, 44, 40, BLACK, 2); m.rect(0, 40, 6, 2, BLACK); m.rect(40, 40, 6, 2, BLACK);
+    m.oRect(9, 18, 28, 14, 0xffffbb22u); for (int x = 12; x < 36; x += 5) m.line((float)x, 19, (float)x + 2, 31, 0xffaa5500u);
+    float top[] = { 13, 18, 16, 6, 30, 6, 33, 18 }; m.oPoly(top, 4, 0xffaaaaaau);
+    m.oRect(17, 9, 5, 5, BLACK); m.oRect(25, 9, 5, 5, BLACK); m.line(23, 6, 23, 1, BLACK); m.oEllipse(23, 1, 3, 1, 0xffaaaaaau);
+    m.oRect(19, 32, 8, 4, 0xff555555u);
+    if (fr) { float fl[] = { 19, 36, 27, 36, 23, 46 }; m.poly(fl, 3, 0xffff7722u); }
+}
+static void drawAstro(Img& m, int fr) {   // an astronaut in a white suit, gold visor, flag patch
+    m.make(32, 40); u32 s = WHITE;
+    m.oRect(20, 12, 8, 16, 0xffaaaaaau);                                                  // backpack
+    if (fr) { armLine(m, 10, 16, 2, 8, s); armLine(m, 20, 16, 28, 8, s); } else { armLine(m, 10, 16, 3, 24, s); armLine(m, 20, 16, 27, 24, s); }
+    m.oRect(8, 12, 15, 16, s); m.rect(10, 15, 4, 3, 0xffaa0000u); m.rect(10, 15, 2, 1, 0xff0000bbu);   // body, flag patch
+    m.oRect(9, 28, 5, 9, s); m.oRect(17, 28, 5, 9, s); m.oRect(8, 36, 7, 3, 0xffaaaaaau); m.oRect(16, 36, 7, 3, 0xffaaaaaau);
+    m.oEllipse(14, 7, 8, 7, s); m.oEllipse(12, 7, 5, 4, 0xffffbb22u); m.rect(9, 5, 2, 2, WHITE);  // helmet, gold visor
+}
+static void drawSnowman(Img& m, int fr) {   // three snowballs, a carrot, a top hat and a scarf
+    m.make(36, 56);
+    m.oEllipse(18, 44, 13, 11, WHITE); m.oEllipse(18, 26, 10, 9, WHITE); m.oEllipse(18, 12, 8, 7, WHITE);
+    for (int i = 0; i < 3; i++) m.disc(18, 22.0f + i * 5, 1.2f, BLACK);
+    m.rect(13, 10, 2, 2, BLACK); m.rect(19, 10, 2, 2, BLACK); float car[] = { 15, 13, 5, 14, 15, 15 }; m.oPoly(car, 3, 0xffff7722u);
+    m.oRect(10, 17, 17, 3, 0xffaa0000u); m.oRect(22, 18, 4, 9, 0xffaa0000u);              // scarf
+    m.oRect(11, 4, 15, 2, BLACK); m.oRect(13, 0, 11, 5, BLACK);                              // hat
+    if (fr) { m.line(10, 24, 2, 12, BLACK, 2); m.disc(2, 10, 3, WHITE); } else m.line(10, 24, 1, 30, BLACK, 2);
+    m.line(26, 24, 35, 18, BLACK, 2);
+}
+static void drawGinger(Img& m, int fr) {   // a gingerbread man, mid-sprint
+    m.make(28, 36); u32 c = 0xffaa5500u;
+    if (fr) { armLine(m, 13, 24, 5, 34, c); armLine(m, 15, 24, 24, 32, c); } else { armLine(m, 13, 24, 8, 34, c); armLine(m, 15, 24, 20, 34, c); }
+    m.oRect(8, 13, 12, 13, c); armLine(m, 9, 15, 1, fr ? 10.0f : 20.0f, c); armLine(m, 19, 15, 27, fr ? 20.0f : 10.0f, c);
+    m.oEllipse(14, 7, 7, 7, c); m.rect(10, 5, 2, 2, WHITE); m.rect(15, 5, 2, 2, WHITE); m.line(10, 10, 16, 10, WHITE);
+    m.disc(14, 17, 1.5f, 0xffaa0000u); m.disc(14, 22, 1.5f, 0xff33ff22u); m.line(9, 13, 19, 13, WHITE);
+}
+static void drawSleigh(Img& m, int fr) {   // Santa's sleigh with one reindeer out front
+    m.make(96, 40);
+    m.line(30, 26, 44, 26, BLACK, 2);                                                         // harness
+    for (int i = 0; i < 4; i++) { float x = 8.0f + i * 5, k = ((i + fr) & 1) ? 3.0f : -3.0f; m.line(x, 26, x + k, 36, BLACK, 2); }   // reindeer legs
+    m.oEllipse(16, 22, 13, 7, 0xffaa5500u); m.oEllipse(4, 14, 5, 4, 0xffaa5500u); m.disc(0, 15, 2.5f, fr ? 0xffff2222u : 0xffaa0000u);   // body, head, nose
+    m.line(6, 10, 2, 2, 0xff550000u, 2); m.line(7, 10, 12, 2, 0xff550000u, 2); m.line(4, 5, 8, 4, 0xff550000u);   // antlers
+    float sl[] = { 44, 14, 88, 14, 92, 30, 50, 30 }; m.oPoly(sl, 4, 0xffaa0000u); m.line(44, 33, 92, 33, 0xffffbb22u, 2); m.line(44, 33, 42, 28, 0xffffbb22u, 2);   // sleigh + runner
+    m.oEllipse(80, 10, 9, 8, 0xff00aa00u); m.line(76, 4, 84, 4, 0xffffbb22u);                // the sack
+    m.oRect(56, 6, 14, 10, 0xffaa0000u); m.oEllipse(58, 4, 5, 5, 0xffffee99u); m.oEllipse(57, 8, 5, 4, WHITE); m.oEllipse(60, -1, 6, 3, 0xffaa0000u); m.disc(66, -1, 2, WHITE);   // Santa
+    m.line(56, 10, 44, 22, BLACK, 2);
+}
+static void drawXTree(Img& m, int fr) {   // a decorated Christmas tree in a pot; frame 1 the lights twinkle
+    m.make(42, 86);
+    for (int t = 0; t < 3; t++) { float y0 = 8.0f + t * 18, w = 9.0f + t * 5; float tr[] = { 21, y0, 21 + w + 5, y0 + 26, 21 - w - 5, y0 + 26 }; m.oPoly(tr, 3, t & 1 ? 0xff005500u : 0xff00aa00u); }
+    m.oRect(17, 70, 8, 6, 0xff550000u); m.oRect(10, 75, 22, 10, 0xffaa0000u);
+    starPolyImg(m, 21, 7, 7, 3, 0xffffff44u);
+    const u32 OC[4] = { 0xffaa0000u, 0xff5555ffu, 0xffffbb22u, WHITE };
+    for (int i = 0; i < 12; i++) { int x = 21 + (int)(((i * 37) % 21) - 10) * (i / 4 + 2) / 4, y = 20 + i * 4; if (m.at(x, y)) m.disc((float)x, (float)y, 1.8f, OC[(i + fr) & 3]); }
+}
+static void drawTurkey(Img& m, int fr) {   // a turkey with a full fan of tail feathers, running for it
+    m.make(46, 42); const u32 F[4] = { 0xffaa0000u, 0xffff7722u, 0xffffbb22u, 0xffaa5500u };
+    for (int i = 0; i < 7; i++) { float a = -2.6f + i * 0.45f; m.line(30, 20, 30 + cosf(a) * 15, 20 + sinf(a) * 15, BLACK, 7); m.line(30, 20, 30 + cosf(a) * 14, 20 + sinf(a) * 14, F[i & 3], 5); }
+    m.line(24, 30, fr ? 20.0f : 26.0f, 40, 0xffff7722u, 2); m.line(28, 30, fr ? 31.0f : 25.0f, 40, 0xffff7722u, 2);
+    m.oEllipse(26, 24, 11, 9, 0xff550000u); m.line(17, 20, 10, 8, BLACK, 5); m.line(17, 20, 10, 8, 0xffaa5500u, 3);
+    m.oEllipse(9, 7, 5, 5, 0xffaaaaaau); m.rect(7, 5, 2, 2, BLACK); float bk[] = { 4, 6, 0, 8, 4, 9 }; m.oPoly(bk, 3, 0xffffbb22u);
+    m.oEllipse(6, 12, 2, 3, 0xffaa0000u);                                                      // wattle
+}
+static void drawPie(Img& m, int fr) {   // a pumpkin pie with a dollop of cream, spinning like a discus
+    m.make(38, 16); float ry = fr ? 4.0f : 5.5f;
+    m.oEllipse(19, 9, 17, ry + 1.5f, 0xffaa5500u); m.ellipse(19, 8, 14, ry - 0.5f, 0xffff7722u);
+    for (int i = 0; i < 8; i++) { float a = i * 0.785f + fr * 0.4f; m.pset((int)(19 + cosf(a) * 16), (int)(9 + sinf(a) * (ry + 1)), 0xffffbb22u); }
+    m.oEllipse(19, 5, 4, 3, WHITE); m.pset(19, 2, WHITE);
+}
+static void drawCracker(Img& m, int fr) {   // a firecracker with a lit fuse and a bad attitude, on little legs
+    m.make(20, 36);
+    m.line(10, 6, 12, 1, BLACK, 2); if (fr) { m.rect(11, 0, 3, 2, 0xffffff44u); m.pset(14, 1, 0xffff7722u); } else m.rect(12, 0, 2, 2, 0xffff7722u);
+    m.oRect(4, 6, 12, 22, 0xffaa0000u); m.rect(5, 12, 10, 3, WHITE); m.rect(5, 22, 10, 2, 0xffffbb22u);
+    m.rect(6, 17, 2, 2, BLACK); m.rect(11, 17, 2, 2, BLACK); m.line(5, 15, 8, 16, BLACK); m.line(14, 15, 11, 16, BLACK);
+    m.line(7, 28, fr ? 4.0f : 6.0f, 35, BLACK, 2); m.line(13, 28, fr ? 15.0f : 13.0f, 35, BLACK, 2);
+}
+static void drawBottle(Img& m, int fr) {   // a bottle rocket: striped tube on a long stick, sparks out the back
+    m.make(38, 12);
+    m.line(14, 6, 36, 6, 0xffaa5500u, 1.5f);
+    float n[] = { 0, 6, 5, 2, 5, 10 }; m.oPoly(n, 3, 0xffff2222u);
+    m.oRect(4, 2, 12, 8, WHITE); m.rect(7, 3, 2, 6, 0xff0000bbu); m.rect(11, 3, 2, 6, 0xffaa0000u);
+    if (fr) { m.rect(16, 3, 3, 2, 0xffffff44u); m.rect(18, 7, 2, 2, 0xffff7722u); } else { m.rect(17, 5, 3, 2, 0xffff7722u); }
+}
+static void drawBell(Img& m, int fr) {   // the Liberty Bell on its yoke, crack and all
+    m.make(50, 56); u32 br = 0xffaa5500u;
+    m.oRect(4, 0, 42, 7, 0xff550000u); m.oRect(22, 6, 6, 6, 0xff555555u);
+    float b[] = { 14, 12, 36, 12, 38, 26, 42, 42, 46, 46, 4, 46, 8, 42, 12, 26 }; m.oPoly(b, 8, br);
+    m.line(18, 14, 16, 40, 0xffffbb22u, 2); m.rect(6, 41, 38, 3, 0xffffbb22u);
+    m.line(28, 46, 30, 38, BLACK); m.line(30, 38, 27, 32, BLACK); m.line(27, 32, 30, 24, BLACK);   // the crack
+    m.disc(25.0f + (fr ? 4 : -4), 50, 4, 0xff555555u);                                           // clapper
+}
+static void drawSam(Img& m, int fr) {   // Uncle Sam: starry top hat, white goatee, pointing at YOU
+    m.make(44, 80); u32 coat = 0xff0000bbu;
+    m.oRect(15, 56, 6, 16, WHITE); m.oRect(24, 56, 6, 16, WHITE); m.rect(16, 58, 4, 13, 0xffaa0000u); m.rect(25, 58, 4, 13, 0xffaa0000u);
+    m.oRect(12, 71, 10, 4, BLACK); m.oRect(23, 71, 10, 4, BLACK);
+    float c[] = { 12, 34, 33, 34, 35, 58, 10, 58 }; m.oPoly(c, 4, coat); float sh[] = { 18, 34, 27, 34, 22.5f, 44 }; m.poly(sh, 3, WHITE); m.rect(19, 34, 7, 2, 0xffaa0000u);
+    m.oEllipse(22, 25, 7, 8, 0xffffee99u); m.rect(17, 22, 2, 2, BLACK); m.line(15, 20, 19, 21, WHITE, 2);
+    float gt[] = { 17, 29, 22, 40, 26, 29 }; m.oPoly(gt, 3, WHITE); m.oEllipse(25, 20, 4, 4, WHITE);   // goatee, white hair
+    m.oRect(11, 14, 23, 3, coat); m.oRect(14, 0, 17, 15, WHITE); for (int x = 16; x < 31; x += 4) m.rect(x, 1, 2, 13, 0xffaa0000u);
+    m.oRect(14, 9, 17, 4, coat); m.pset(18, 11, WHITE); m.pset(22, 11, WHITE); m.pset(26, 11, WHITE);
+    if (fr) { armLine(m, 14, 38, 2, 32, coat); m.oEllipse(1, 32, 2, 2, 0xffffee99u); } else armLine(m, 14, 38, 10, 54, coat);
+}
 static void drawBadge(Img& m) {
     m.make(28, 28); m.oEllipse(14, 14, 12, 12, C_BLUE); m.ring(14, 14, 12, 2, WHITE);
     float st[20]; for (int i = 0; i < 10; i++) { float a = -PI / 2 + i * PI / 5, r = (i & 1) ? 3.6f : 8.5f; st[i * 2] = 14 + cosf(a) * r; st[i * 2 + 1] = 14.5f + sinf(a) * r; } m.poly(st, 10, WHITE);
@@ -546,6 +699,9 @@ static void buildArt() {
     g_spr[SP_CHICKEN].n = 2; for (int f = 0; f < 2; f++) drawChicken(g_spr[SP_CHICKEN].f[f], f);
     void (*AM[12])(Img&, int) = { drawHat, drawLonghorn, drawFried, drawTea, drawSoda, drawCop, drawStock, drawBull, drawBear, drawDonkey, drawElephant, drawConst };
     for (int k = 0; k < 12; k++) { g_spr[SP_HAT + k].n = 2; for (int f = 0; f < 2; f++) AM[k](g_spr[SP_HAT + k].f[f], f); }
+    void (*HM[17])(Img&, int) = { drawWash, drawLincoln, drawTeddy, drawDollar, drawRocketShip, drawLander, drawAstro, drawSnowman, drawGinger, drawSleigh, drawXTree, drawTurkey, drawPie,
+        drawCracker, drawBottle, drawBell, drawSam };
+    for (int k = 0; k < 17; k++) { g_spr[SP_WASH + k].n = 2; for (int f = 0; f < 2; f++) HM[k](g_spr[SP_WASH + k].f[f], f); }
     // pickups
     // the small drops are dollar bills tumbling end over end (4 frames: flat, turning, edge-on, turning back)
     Anim& co = g_spr[SP_COIN]; co.n = 4; const int bw[4] = { 14, 9, 2, 9 };

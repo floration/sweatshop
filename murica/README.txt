@@ -47,6 +47,13 @@ THE GAME
   snort, charge down your row), bull and bear markets (diagonal charges, up and down), and the donkey
   (bucks horseshoes) and elephant (trunk spray) for election season. The Constitution floats by as a
   bonus target: shoot it for a power-up, a feather and a bag of cash.
+- Presidents, money, NASA and the holidays: George Washington (hatchets), Abe Lincoln (pennies), Teddy
+  Roosevelt (charges with the big stick), Uncle Sam (I WANT YOU, then a fan of stars), flapping dollar bills
+  (shoot for a pile of cash), moon rockets (launch from the ground; reach the top and they rain debris), the
+  lunar lander (sets down to your height, fires lasers), moon-bouncing astronauts, snowmen (snowballs),
+  gingerbread men, Christmas trees (obstacle, fire ornaments), turkeys, pumpkin pies, firecrackers (blow up
+  in a ring of shots; shoot one near other enemies and the blast hurts them), bottle rockets and the
+  Liberty Bell (rings out a full ring of shots). Santa's sleigh is a bonus: shoot it for two power-ups.
 - Obstacles: trash cans (lid pops, garbage flies), CCTV camera poles (fire tracers at you) and traffic lights
   (green rolls in, red stops and fires a volley). They're tough and soak up bullets; ramming one hurts,
   but letting one drift past is free.
@@ -65,6 +72,9 @@ THE GAME
   curves back, hits on the way back too), Star Spiral, Orbiting Stars (circle you and grind anything
   close), Pinball Wizard (bounces off every wall), Firecrackers (pop into a ring of sparks),
   Hot Dog Mortar (explosive wieners lobbed in an arc) and Air Raid (bombs rain from the sky).
+  More guns: Pump Shotgun (buckshot cone), Six-Shooter (fans six quick shots), Laser Rifle (instant beam
+  through everything), Gatling Gun (a sweeping stream), Bazooka (one big boom) and Roman Candle (arcing
+  balls of colored fire).
   The store offers at most two funky guns per roll, so the basics keep turning up.
 
 The high score and options are kept in murica.sav next to the exe.

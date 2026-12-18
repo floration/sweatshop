@@ -100,7 +100,10 @@ static void drawEnemy(Img& c, const Enemy& e) {
     if (e.type == E_TRASH) f = e.state == 1 ? 1 : 0;
     if (e.type == E_CLOWN || e.type == E_FRENCH || e.type == E_COUCH || e.type == E_MIL) f = e.shootT < 0.35f ? 1 : 0;
     if (e.type == E_SQUARE) f = e.shootT < 0.5f ? 1 : 0;
-    if (e.type == E_FRIED || e.type == E_DONKEY) f = e.shootT < 0.35f ? 1 : 0;
+    if (e.type == E_FRIED || e.type == E_DONKEY || e.type == E_WASH || e.type == E_LINCOLN || e.type == E_SNOWMAN) f = e.shootT < 0.35f ? 1 : 0;
+    if (e.type == E_SAM) f = e.state == 1 ? 1 : 0;
+    if (e.type == E_TEDDY) f = e.state >= 1 ? 1 : 0;
+    if (e.type == E_BELL) f = e.shootT < 0.4f ? (((int)(e.t * 12)) & 1) : (((int)(e.t * 2)) & 1);
     if (e.type == E_ELEPHANT) f = e.shootT < 0.5f ? 1 : 0;
     if (e.type == E_STOCK) f = e.state;
     if (e.type == E_SODA) f = e.state;
@@ -176,6 +179,12 @@ static void drawWorld(Img& c) {
                       c.disc(x - cx2, y - sy2, 2, 0xffaa5500u); c.disc(x + cx2, y + sy2, 2, 0xffaa5500u); break; }   // rolling pin, end over end
             case 9: { float a = s.rot, cx2 = cosf(a) * 6, sy2 = sinf(a) * 6; c.line(x, y, x + cx2, y + sy2, BLACK, 3); c.line(x, y, x + cx2, y + sy2, 0xffffee99u, 1.5f); c.disc(x - cx2 * 0.3f, y - sy2 * 0.3f, 4.5f, BLACK); c.disc(x - cx2 * 0.3f, y - sy2 * 0.3f, 3.5f, 0xffaa5500u); break; }   // drumstick
             case 10: c.rect((int)x - 3, (int)y - 3, 7, 7, BLACK); c.rect((int)x - 2, (int)y - 2, 5, 5, 0xff33ffffu); c.pset((int)x - 1, (int)y - 1, WHITE); break;   // ice cube / water
+            case 12: c.disc(x, y, 5, BLACK); c.disc(x, y, 4, WHITE); c.pset((int)x + 1, (int)y + 1, 0xffaaaaaau); break;   // snowball
+            case 13: c.disc(x, y, 3.5f, BLACK); c.disc(x, y, 2.5f, 0xffaa5500u); c.pset((int)x - 1, (int)y - 1, 0xffffbb22u); break;   // penny
+            case 14: { float a = s.rot, cx2 = cosf(a) * 7, sy2 = sinf(a) * 7; c.line(x - cx2, y - sy2, x + cx2, y + sy2, BLACK, 4); c.line(x - cx2, y - sy2, x + cx2, y + sy2, 0xffaa5500u, 2);
+                       c.disc(x + cx2, y + sy2, 4, BLACK); c.disc(x + cx2, y + sy2, 3, 0xffaaaaaau); break; }   // hatchet, end over end
+            case 15: starPoly(c, x, y, 7, 3, BLACK, s.rot); starPoly(c, x, y, 5, 2, WHITE, s.rot); break;   // star
+            case 16: { static const u32 OC[4] = { 0xffaa0000u, 0xff5555ffu, 0xffffbb22u, 0xff33ff22u }; c.disc(x, y, 5, BLACK); c.disc(x, y, 4, OC[((int)(s.x * 0.1f) + (int)(s.vy)) & 3]); c.rect((int)x - 1, (int)y - 6, 3, 2, 0xffaaaaaau); c.pset((int)x - 1, (int)y - 1, WHITE); break; }   // ornament
             case 11: { float a = s.rot; c.ring(x, y, 5, 2, BLACK); c.ring(x, y, 4, 1, 0xffaaaaaau); c.rect((int)(x + cosf(a) * 4) - 2, (int)(y + sinf(a) * 4) - 2, 4, 4, C_FIELD); break; }   // horseshoe
             case 5: { int k = ((int)(s.rot * 2)) & 1; if (k) c.oEllipse(x, y, 5, 2, 0xff005500u); else c.oEllipse(x, y, 2, 5, 0xff005500u); c.pset((int)x, (int)y, 0xff33ff22u); break; }   // tumbling pickle
         }
@@ -199,6 +208,9 @@ static void drawWorld(Img& c) {
             case K_PIN: c.disc(x, y, 7, BLACK); c.disc(x, y, 6, 0xffaaaaaau); c.disc(x - 2, y - 2, 2, WHITE); break;
             case K_CRACK: c.line(x - 5, y, x + 3, y, BLACK, 5); c.line(x - 4, y, x + 2, y, 0xffaa0000u, 3); if (((int)(b.t * 30)) & 1) c.rect((int)x + 4, (int)y - 3, 2, 2, 0xffffff44u); break;
             case K_DOG: c.line(x - ux * 7, y - uy * 7, x + ux * 7, y + uy * 7, BLACK, 7); c.line(x - ux * 6, y - uy * 6, x + ux * 6, y + uy * 6, 0xffffbb22u, 5); c.line(x - ux * 7, y - uy * 7, x + ux * 7, y + uy * 7, 0xffaa0000u, 2); break;
+            case K_SHOT: c.rect((int)x - 1, (int)y - 1, 3, 3, BLACK); c.pset((int)x, (int)y, 0xffaaaaaau); break;
+            case K_LASER: c.line(x - ux * 60, y - uy * 60, x, y, 0xffaa0000u, 5); c.line(x - ux * 60, y - uy * 60, x, y, 0xffff7722u, 3); c.line(x - ux * 58, y - uy * 58, x, y, WHITE, 1); break;
+            case K_CANDLE: { static const u32 CC[4] = { 0xffff2222u, 0xff33ff22u, 0xff5555ffu, 0xffffff44u }; c.disc(x, y, 5, CC[(int)b.par & 3]); c.disc(x, y, 2.5f, WHITE); break; }
             case K_RAID: c.disc(x, y, 5, BLACK); c.disc(x, y, 4, 0xff555555u); c.line(x - 3, y - 6, x + 3, y - 6, BLACK, 2); c.rect((int)x - 1, (int)y + 3, 2, 2, 0xffaa0000u); break;
         }
     }

@@ -105,10 +105,27 @@ static const Beast BEASTS[] = {
     { E_BEAR, SP_BEAR, 0, 2, "Bear Market", "wave 9", { "Charges in on a diagonal, heading down,", "and swipes when it gets close.", "" } },
     { E_DONKEY, SP_DONKEY, 0, 2, "Donkey", "wave 10", { "Trots in, turns round and bucks horseshoes.", "Two at a time from wave 14. Stubborn.", "Brings the elephant along. Election season." } },
     { E_ELEPHANT, SP_ELEPHANT, 0, 2, "Elephant", "wave 10", { "Big, slow and very tough. Hoses you down", "with a trunkful of water.", "Never forgets. Never votes for the donkey." } },
+    { E_TURKEY, SP_TURKEY, 0, 2, "Turkey", "wave 3", { "Legging it before Thanksgiving dinner.", "Sometimes drops a feather when you get it.", "Gobble gobble." } },
+    { E_PIE, SP_PIE, 0, 2, "Pumpkin Pie", "wave 3", { "A whole pie, thrown like a discus.", "Fast and wobbly. Don't let it land on you.", "" } },
+    { E_GINGER, SP_GINGER, 0, 2, "Gingerbread Man", "wave 4", { "Run, run, as fast as you can.", "Zig-zags and hops. You CAN catch him.", "" } },
+    { E_DOLLAR, SP_DOLLAR, 0, 2, "Dollar Bill", "wave 4", { "One dollar, flapping like a bird.", "Shoot it for a pile of cash and a money bag.", "In this game, money literally flies." } },
+    { E_CRACKER, SP_CRACKER, 0, 2, "Firecracker", "wave 5", { "Runs at you with its fuse lit, then goes BANG", "in a ring of shots. Shoot it early, near its", "friends: the blast hurts THEM." } },
+    { E_SNOWMAN, SP_SNOWMAN, 0, 2, "Snowman", "wave 5", { "Slides in and lobs snowballs.", "Three at a time from wave 12.", "Melts when shot. Obviously." } },
+    { E_WASH, SP_WASH, 0, 2, "George Washington", "wave 6", { "The first president. Cannot tell a lie, but", "can throw a hatchet. Two from wave 15.", "" } },
+    { E_ASTRO, SP_ASTRO, 0, 2, "Astronaut", "wave 6", { "Moon-bounces across in low gravity.", "One small step for man, one big hitbox.", "" } },
+    { E_BOTTLE, SP_BOTTLE, 0, 2, "Bottle Rocket", "wave 7", { "Screams in on a zig-zag, then bursts into", "a ring of sparks. Pop it before it pops.", "" } },
+    { E_LINCOLN, SP_LINCOLN, 0, 2, "Abe Lincoln", "wave 8", { "Stovepipe hat, chin beard, a spread of", "pennies. Honestly.", "" } },
+    { E_ROCKET, SP_ROCKETSHIP, 0, 2, "Moon Rocket", "wave 8", { "Launches from the ground and climbs.", "Reach the top and it breaks up, raining debris.", "Houston, we have a problem." } },
+    { E_XTREE, SP_XTREE, 0, 2, "Christmas Tree", "wave 9", { "Drifts by along the ground firing ornaments.", "An obstacle: drifting past is free.", "" } },
+    { E_LANDER, SP_LANDER, 0, 2, "Lunar Lander", "wave 9", { "Comes down from the top to your height,", "then fires laser lines across the row.", "The Eagle has landed. On you." } },
+    { E_BELL, SP_BELL, 0, 2, "Liberty Bell", "wave 11", { "Swings in and rings out a full ring of shots.", "Find the gaps.", "Let freedom ring. Loudly." } },
+    { E_TEDDY, SP_TEDDY, 0, 2, "Teddy Roosevelt", "wave 11", { "Speaks softly. Then charges down your row", "with a big stick. BULLY!", "" } },
+    { E_SAM, SP_SAM, 0, 2, "Uncle Sam", "wave 13", { "He wants YOU. Stops, points, and fires", "a fan of stars. Tough.", "" } },
     { E_BLIMP, SP_BLIMP, 0, 2, "Tax Blimp", "wave 8", { "Huge and slow. Drops cannonballs and", "releases bees. Drops goodies when popped.", "" } },
     { E_MOTHER, SP_MOTHER, 0, 2, "THE MOTHERSHIP", "boss, wave 11", { "Laser fans, drone squadrons, bullet rings.", "Comes back every 22 waves, tougher.", "" } },
     { E_KING, SP_KING, 0, 2, "THE TAXMAN KING", "boss, wave 22", { "Tax form spreads, Taxman escorts, and the", "AUDIT beam down your row. Move!", "" } },
     { E_GOLDEAGLE, SP_EAGLE, 2, 2, "Golden Eagle", "bonus", { "Zips across the top now and then.", "Shoot it for a power-up and a bag of cash.", "" } },
+    { E_SLEIGH, SP_SLEIGH, 0, 2, "Santa's Sleigh", "bonus", { "Crosses the sky now and then. Shoot it down", "for two power-ups and a bag of cash.", "Ho ho ho." } },
     { E_CONST, SP_CONST, 0, 2, "The Constitution", "bonus", { "Drifts by now and then. Shoot it to amend it:", "a power-up, a feather and a bag of cash.", "We the People approve." } },
     { E_CARRIER, SP_BALLOON_B, 0, 2, "Star Balloon", "bonus", { "Carries a star badge. Pop it and", "shoot the badge for a power-up.", "" } },
 };
@@ -360,6 +377,14 @@ static void selfTest() {
       for (int i = 0; i < 12; i++) { Enemy& e = g.spawn(T[i], 0); e.x = 200.0f + (i % 6) * 105; e.y = e.baseY = PF_Y + 110.0f + (i / 6) * 200; e.shootT = 0.2f; }
       g.lob(560, PF_Y + 300, 60, PF_Y + 300, 9); g.lob(640, PF_Y + 300, 60, PF_Y + 300, 11); g.enemyShot(500, PF_Y + 200, 60, PF_Y + 200, 200, 10);
       shot("americana"); }
+    { g.newGame(); g.en.clear(); g.es.clear(); g.wave = 12; g.bannerT = 0; const int T[17] = { E_WASH, E_LINCOLN, E_TEDDY, E_DOLLAR, E_ROCKET, E_LANDER, E_ASTRO, E_SNOWMAN, E_GINGER, E_SLEIGH, E_XTREE, E_TURKEY, E_PIE, E_CRACKER, E_BOTTLE, E_BELL, E_SAM };
+      for (int i = 0; i < 17; i++) { Enemy& e = g.spawn(T[i], 0); e.x = 190.0f + (i % 6) * 105; e.y = e.baseY = PF_Y + 70.0f + (i / 6) * 150; if (T[i] == E_XTREE) e.y = PF_B - e.hh - 2; e.shootT = 0.2f; e.state = 0; }
+      g.lob(560, PF_Y + 300, 60, PF_Y + 300, 12); g.lob(640, PF_Y + 300, 60, PF_Y + 300, 14); g.enemyShot(500, PF_Y + 220, 60, PF_Y + 220, 200, 13); g.enemyShot(460, PF_Y + 230, 60, PF_Y + 230, 200, 15); g.enemyShot(420, PF_Y + 240, 60, PF_Y + 240, 200, 16);
+      shot("holidays"); }
+    { g.newGame(); g.en.clear(); for (int u = U_SHOTGUN; u <= U_CANDLE; u++) g.lv[u] = 4; g.feathers = 99; g.startWave(6); g.toSpawn = 0; g.bannerT = 0;
+      for (int i = 0; i < 14; i++) { Enemy& e = g.spawn(E_VULTURE, PF_Y + 40.0f + i * 30); e.x = 640.0f + (i % 4) * 40; e.hp = e.maxhp = 1e6f; e.vx = -20; }
+      for (int u = U_SHOTGUN; u <= U_CANDLE; u++) g.gadT[u] = 0.05f * (u - U_SHOTGUN);
+      simulate(1.0f); shot("many_guns"); }
     { g.state = Game::ST_TITLE; g.en.clear(); g.es.clear(); g_mouseX = 0; g_mouseY = 0; g_dialog = 3;
       for (int i = 0; i < NBEASTS; i++) { if (BEASTS[i].type == E_JELLO) { g_beast = i; shot("bestiary_jello"); } if (BEASTS[i].type == E_LONGHORN) { g_beast = i; shot("bestiary_longhorn"); } if (BEASTS[i].type == E_KING) { g_beast = i; shot("bestiary_king"); } }
       g_dialog = 0; }

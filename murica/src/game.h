@@ -13,7 +13,9 @@ static const u32 C_FIELD = 0xff00aa00u;
 enum { E_BALLOON, E_VULTURE, E_BEE, E_REDCOAT, E_DRONE, E_TAXMAN, E_UFO, E_BLIMP, E_MOTHER, E_KING, E_GOLDEAGLE, E_CARRIER,
        E_TRASH, E_CAMPOLE, E_TLIGHT, E_BURGER, E_CLOWN, E_SCOOTER, E_FRENCH, E_BEETLE,
        E_HOTDOG, E_COUCH, E_JELLO, E_SQUARE, E_MIL, E_CHICKEN,
-       E_HAT, E_LONGHORN, E_FRIED, E_TEA, E_SODA, E_COP, E_STOCK, E_BULL, E_BEAR, E_DONKEY, E_ELEPHANT, E_CONST, E_TYPES };
+       E_HAT, E_LONGHORN, E_FRIED, E_TEA, E_SODA, E_COP, E_STOCK, E_BULL, E_BEAR, E_DONKEY, E_ELEPHANT, E_CONST,
+       E_WASH, E_LINCOLN, E_TEDDY, E_DOLLAR, E_ROCKET, E_LANDER, E_ASTRO, E_SNOWMAN, E_GINGER, E_SLEIGH, E_XTREE, E_TURKEY, E_PIE,
+       E_CRACKER, E_BOTTLE, E_BELL, E_SAM, E_TYPES };
 // obstacle: slow, tough street furniture that drifts across and soaks up bullets. Ramming it hurts, but letting it
 // drift past doesn't cost a feather (only real enemies that get past do).
 struct EDef { int spr; float hp; int value; float hw, hh; bool hostile; bool obstacle; };
@@ -31,15 +33,24 @@ static const EDef EDEFS[E_TYPES] = {
     { SP_HAT, 3, 15, 19, 8, true }, { SP_LONGHORN, 16, 60, 32, 17, true }, { SP_FRIED, 10, 40, 17, 21, true }, { SP_TEA, 8, 30, 13, 20, true },
     { SP_SODA, 6, 30, 10, 17, true }, { SP_COP, 18, 70, 38, 19, true }, { SP_STOCK, 8, 40, 25, 19, true }, { SP_BULL, 12, 45, 29, 18, true },
     { SP_BEAR, 12, 45, 27, 19, true }, { SP_DONKEY, 12, 45, 27, 21, true }, { SP_ELEPHANT, 30, 90, 36, 26, true }, { SP_CONST, 5, 200, 20, 25, false },
+    // presidents, money, NASA and the holidays
+    { SP_WASH, 14, 60, 15, 29, true }, { SP_LINCOLN, 14, 60, 14, 35, true }, { SP_TEDDY, 18, 70, 20, 27, true }, { SP_DOLLAR, 5, 120, 22, 10, true },
+    { SP_ROCKETSHIP, 8, 50, 9, 30, true }, { SP_LANDER, 14, 55, 21, 20, true }, { SP_ASTRO, 6, 35, 13, 18, true }, { SP_SNOWMAN, 12, 45, 15, 26, true },
+    { SP_GINGER, 4, 25, 11, 16, true }, { SP_SLEIGH, 6, 300, 42, 15, false }, { SP_XTREE, 20, 50, 19, 41, true, true }, { SP_TURKEY, 6, 35, 19, 17, true },
+    { SP_PIE, 3, 20, 16, 6, true }, { SP_CRACKER, 4, 25, 8, 15, true }, { SP_BOTTLE, 3, 20, 15, 5, true }, { SP_BELL, 20, 70, 22, 24, true },
+    { SP_SAM, 25, 100, 17, 37, true },
 };
+static bool isLob(int k) { return k >= 4 && k != 10 && k != 13 && k != 15 && k != 16; }   // thrown things fall; bullets, ice, pennies, stars and ornaments fly straight
 enum { PW_MINIGUN, PW_SPREAD, PW_FIREWORKS, PW_SLOWMO, PW_SHIELD, PW_DOUBLE, PW_EAGLE, PW_NUKE, PW_COUNT };
 static const char* PW_NAME[PW_COUNT] = { "MINIGUN", "SPREAD SHOT", "FIREWORKS", "SLOW-MO", "STAR SHIELD", "DOUBLE CASH", "EAGLE SQUAD", "FREEDOM NUKE" };
 static const char* PW_LET[PW_COUNT] = { "M", "S", "F", "T", "H", "2", "E", "N" };
 static const float PW_DUR[PW_COUNT] = { 7, 9, 9, 6, 10, 12, 14, 0 };
 enum { U_RAPID, U_MAG, U_RELOAD, U_BARREL, U_PIERCE, U_DMG, U_BOOM, U_EAGLE, U_FEATHER, U_MAGNET, U_BOUNCE, U_HOMING, U_MISSILE, U_FIREWORK,
-       U_SINE, U_ZIGZAG, U_FRISBEE, U_SPIRAL, U_ORBIT, U_PINBALL, U_CRACKER, U_MORTAR, U_AIRRAID, U_HEAL, U_COUNT };
+       U_SINE, U_ZIGZAG, U_FRISBEE, U_SPIRAL, U_ORBIT, U_PINBALL, U_CRACKER, U_MORTAR, U_AIRRAID,
+       U_SHOTGUN, U_SIXGUN, U_LASER, U_GATLING, U_BAZOOKA, U_CANDLE, U_HEAL, U_COUNT };
 // the funky guns: each one fires on its own, in its own pattern, as soon as you own it (kind = how it flies and looks)
-enum { K_SINE = 5, K_ZIG, K_FRIS, K_SPIRAL, K_ORBIT, K_PIN, K_CRACK, K_DOG, K_RAID };
+enum { K_SINE = 5, K_ZIG, K_FRIS, K_SPIRAL, K_ORBIT, K_PIN, K_CRACK, K_DOG, K_RAID, K_SHOT, K_LASER, K_CANDLE };
+static bool isFunky(int u) { return u >= U_SINE && u <= U_CANDLE; }
 struct UpDef { const char* name; const char* desc; int base, max; };
 static const UpDef UPS[U_COUNT] = {
     { "Rapid Fire", "Shoot 20% faster", 60, 12 }, { "Extended Mag", "+3 rounds per clip", 40, 12 }, { "Speed Loader", "Reload 25% faster", 50, 7 },
@@ -52,6 +63,9 @@ static const UpDef UPS[U_COUNT] = {
     { "Orbiting Stars", "Stars circle you and grind enemies", 160, 6 }, { "Pinball Wizard", "A ball that bounces off every wall", 130, 6 },
     { "Firecrackers", "Pops into a ring of sparks", 140, 6 }, { "Hot Dog Mortar", "Lobs explosive wieners in an arc", 150, 6 },
     { "Air Raid", "Bombs rain down from the sky", 180, 6 },
+    { "Pump Shotgun", "A cone of buckshot every second", 120, 6 }, { "Six-Shooter", "Fans six shots in a quick spray", 110, 6 },
+    { "Laser Rifle", "An instant beam through everything", 170, 6 }, { "Gatling Gun", "A sweeping stream of lead", 160, 6 },
+    { "Bazooka", "One big rocket, one big boom", 190, 6 }, { "Roman Candle", "Arcing balls of colored fire", 130, 6 },
     { "First Aid", "Refill every feather", 40, 999 },
 };
 static const char* WAVE_NAMES[22] = { "Target Practice", "Bird Brains", "Buzz Off", "The Redcoats Are Coming", "Drone Strike", "Death & Taxes", "Close Encounters",
@@ -106,7 +120,7 @@ struct Game {
         px = PF_X + 4.0f; aimY = PF_Y + PF_H * 0.5f; py = aimY - g_cap.my[CF_IDLE]; feathers = maxFeathers(); invul = 0; fireCd = 0; reloadT = 0; reloadMax = 1; shootAnim = 0; dieT = 0; pressBuf = 0; missileT = 2;
         ammo = magSize(); shieldHits = 0; cash = 0; score = 0; wave = 0; toSpawn = 0; streak = 0; kills = 0; bestStreak = 0; spawnT = 0; bannerT = 0; clearT = 0; bonusT = 9; streakT = 0; shake = 0; flashT = 0; overT = 0;
         pendingBoss = false; cleared = false; banner[0] = banner2[0] = 0; flashCol = WHITE; beamWarn = beamT = 0; beamY = 0; bossT = 0; newHigh = false; reloadSnd = false; reloadBase = 1; reloadTried = reloadMissed = false;
-        xp = 0; level = 0; levelT = 0; memset(gadT, 0, sizeof gadT); gadAng = 0;
+        xp = 0; level = 0; levelT = 0; memset(gadT, 0, sizeof gadT); gadAng = 0; sixLeft = 0; sixT = 0;
     }
     void newGame() { resetRun(); state = ST_PLAY; startWave(1); }
 
@@ -151,7 +165,7 @@ struct Game {
     }
     Enemy& spawn(int type, float y) {
         Enemy e; memset(&e, 0, sizeof e); const EDef& d = EDEFS[type]; e.type = type; e.uid = nextUid++; e.spr = d.spr; e.hw = d.hw; e.hh = d.hh; e.value = d.value;
-        e.hp = e.maxhp = d.hp * (type == E_BALLOON || type == E_CARRIER || type == E_BEE || type == E_CONST ? 1 : hpScale()) * (type == E_MOTHER || type == E_KING ? 1.0f + 0.25f * (wave / 11 - 1) : 1);
+        e.hp = e.maxhp = d.hp * (type == E_BALLOON || type == E_CARRIER || type == E_BEE || type == E_CONST || type == E_SLEIGH ? 1 : hpScale()) * (type == E_MOTHER || type == E_KING ? 1.0f + 0.25f * (wave / 11 - 1) : 1);
         e.x = PF_R + e.hw + 8; e.y = e.baseY = y; e.ph = rr.r(0, 6.28f); e.shootT = rr.r(1.0f, 2.5f);
         switch (type) {
             case E_BALLOON: { int c = rr.i(3); e.spr = SP_BALLOON_R + c; e.vx = -rr.r(40, 75) * spd(); e.vy = -rr.r(5, 25); break; }
@@ -192,6 +206,23 @@ struct Game {
             case E_DONKEY: e.vx = -85; e.tx = rr.r(480, 680); e.stateT = rr.r(7, 10); e.y = e.baseY = clampf(y, PF_Y + 30.0f, PF_B - 30); break;
             case E_ELEPHANT: e.vx = -40; e.y = e.baseY = clampf(y, PF_Y + 40.0f, PF_B - 40); break;
             case E_CONST: e.vx = -110; break;
+            case E_WASH: e.vx = -90; e.tx = rr.r(480, 680); e.stateT = rr.r(7, 10); break;
+            case E_LINCOLN: e.vx = -80; e.tx = rr.r(500, 700); e.stateT = rr.r(7, 10); break;
+            case E_TEDDY: e.vx = -55; e.tx = rr.r(520, 700); break;
+            case E_DOLLAR: e.vx = -rr.r(130, 170); break;
+            case E_ROCKET: e.x = rr.r(380, PF_R - 40); e.y = e.baseY = PF_B - e.hh - 2; e.vx = -rr.r(60, 120); e.vy = -40; g_au.play(S_BOOM, 0.3f, 0.5f, 0.5f); break;   // launches from the ground
+            case E_LANDER: e.x = rr.r(420, PF_R - 40); e.y = e.baseY = PF_Y + e.hh + 2; e.vx = -25; break;                                                       // comes down from the sky
+            case E_ASTRO: e.vx = -70; e.vy = -rr.r(60, 140); break;
+            case E_SNOWMAN: e.vx = -70; e.tx = rr.r(480, 680); e.stateT = rr.r(7, 10); break;
+            case E_GINGER: e.vx = -rr.r(240, 290); break;
+            case E_SLEIGH: e.vx = -200; e.y = e.baseY = rr.r(PF_Y + 40.0f, PF_Y + 130.0f); break;
+            case E_XTREE: e.vx = -45; e.y = e.baseY = PF_B - e.hh - 2; break;
+            case E_TURKEY: e.vx = -rr.r(160, 200); break;
+            case E_PIE: e.vx = -rr.r(240, 300); break;
+            case E_CRACKER: e.vx = -150; e.stateT = rr.r(2.6f, 3.6f); break;
+            case E_BOTTLE: e.vx = -310; e.vy = 200; e.stateT = rr.r(2.0f, 3.0f); e.tx = 0.3f; break;
+            case E_BELL: e.vx = -45; e.shootT = rr.r(1.5f, 2.5f); break;
+            case E_SAM: e.vx = -75; e.tx = rr.r(500, 680); e.stateT = rr.r(9, 12); e.y = e.baseY = clampf(y, PF_Y + 50.0f, PF_B - 50); break;
         }
         if (en.size() + 1 >= en.capacity()) { static Enemy spare; spare = e; spare.dead = true; return spare; }
         en.push_back(e); return en.back();
@@ -203,7 +234,10 @@ struct Game {
             { E_FRENCH, 5, 1.8f + sh * 0.4f }, { E_BEETLE, 6, 1.4f },
             { E_CHICKEN, 2, 1.5f }, { E_HOTDOG, 3, 1.8f }, { E_COUCH, 4, 1.4f + sh * 0.4f }, { E_JELLO, 5, 1.5f }, { E_MIL, 6, 1.3f + sh * 0.4f }, { E_SQUARE, 7, 1.0f + sh * 0.3f },
             { E_HAT, 4, 1.6f }, { E_TEA, 4, 1.4f }, { E_FRIED, 5, 1.4f + sh * 0.4f }, { E_SODA, 5, 1.5f }, { E_STOCK, 6, 1.3f }, { E_COP, 7, 1.1f + sh * 0.3f },
-            { E_LONGHORN, 8, 1.2f }, { E_BULL, 9, 1.2f }, { E_BEAR, 9, 1.2f }, { E_DONKEY, 10, 1.2f + sh * 0.3f }, { E_ELEPHANT, 10, 0.8f + sh * 0.3f } };
+            { E_LONGHORN, 8, 1.2f }, { E_BULL, 9, 1.2f }, { E_BEAR, 9, 1.2f }, { E_DONKEY, 10, 1.2f + sh * 0.3f }, { E_ELEPHANT, 10, 0.8f + sh * 0.3f },
+            { E_TURKEY, 3, 1.5f }, { E_PIE, 3, 1.3f }, { E_GINGER, 4, 1.4f }, { E_DOLLAR, 4, 0.9f }, { E_CRACKER, 5, 1.4f }, { E_SNOWMAN, 5, 1.3f + sh * 0.3f },
+            { E_WASH, 6, 1.2f + sh * 0.3f }, { E_ASTRO, 6, 1.2f }, { E_BOTTLE, 7, 1.4f }, { E_LINCOLN, 8, 1.1f + sh * 0.3f }, { E_ROCKET, 8, 1.0f },
+            { E_XTREE, 9, 0.6f }, { E_LANDER, 9, 1.0f + sh * 0.2f }, { E_BELL, 11, 0.8f + sh * 0.2f }, { E_TEDDY, 11, 1.0f }, { E_SAM, 13, 0.7f + sh * 0.2f } };
         int type = E_BALLOON;
         if (wave > 1) { float tot = 0; for (auto& w : TAB) if (wave >= w.from) tot += w.w * (w.from == wave ? 1.6f : 1); float r = rr.r(0, tot);
             for (auto& w : TAB) if (wave >= w.from) { r -= w.w * (w.from == wave ? 1.6f : 1); if (r <= 0) { type = w.type; break; } } }
@@ -220,6 +254,8 @@ struct Game {
     }
     void bonusEvent() {
         float r = rr.f();
+        if (r < 0.12f && wave >= 3) { spawn(E_SLEIGH, 0); popText(PF_R - 140, PF_Y + 40, "HO HO HO!", 0xffff2222u, 1.5f); g_au.play(S_HORN, 0.4f, 0.5f, 2.0f); return; }
+        r -= 0.08f;
         if (r < 0.15f && wave >= 3) { spawn(E_CONST, rr.r(PF_Y + 60.0f, PF_B - 60)); popText(PF_R - 140, PF_Y + 40, "WE THE PEOPLE!", C_GOLD, 1.5f); }
         else if (r < 0.35f && wave >= 2) { spawn(E_GOLDEAGLE, 0); popText(PF_R - 120, PF_Y + 40, "GOLDEN EAGLE!", C_GOLD, 1.5f); g_au.play(S_SCREECH, 0.6f); }
         else if (r < 0.75f) spawn(E_CARRIER, rr.r(PF_Y + 80.0f, PF_B - 60));
@@ -245,7 +281,7 @@ struct Game {
         bl.push_back(b); return &bl.back();
     }
     // ---------------------------------------------------------------- the funky guns
-    float gadT[U_COUNT]; float gadAng;
+    float gadT[U_COUNT]; float gadAng; int sixLeft; float sixT;
     Bullet* gadBullet(float x, float y, float ang, float speed, int kind, float d) {
         Bullet* b = addBullet(x, y, ang, speed, kind, d); if (!b) return 0; b->homing = 0; b->splash = 0; b->bounce = 0; b->pierce = 0; return b; }
     float gadEvery(int u, float base, float k = 0.86f) const { return base * powf(k, (float)(lv[u] - 1)); }
@@ -253,6 +289,11 @@ struct Game {
         int n = 8 + 2 * lv[U_CRACKER]; float d = b.dmg * 0.6f, x = b.x, y = b.y, a0 = rr.r(0, 1);
         for (int i = 0; i < n; i++) { Bullet* s = gadBullet(x, y, a0 + i * 6.283f / n, 380, 4, d); if (!s) break; s->life = 0.32f; s->pierce = 1; }
         part(P_RING, x, y, 0, 0, 0.25f, 0xffffff44u, 16); g_au.play(S_POP, 0.35f, 0.3f, rr.r(1.6f, 2.0f), 0.05f);
+    }
+    void crackerBlast(Enemy& e) {   // a firecracker going off hurts everything around it (that's the point of shooting it early)
+        float r = 80, d = tmax(10.0f, e.maxhp * 3);
+        for (auto& o : en) if (&o != &e && !o.dead && EDEFS[o.type].hostile && fabsf(o.x - e.x) < r && fabsf(o.y - e.y) < r) damageEnemy(o, d);
+        fireworkBurst(e.x, e.y, 26); puff(e.x, e.y, 6, 20); shake = tmax(shake, 5.0f); g_au.play(S_BOOM, 0.6f, 0.4f, 1.3f, 0.05f);
     }
     void boomAt(Bullet& b, float r) { explode(b.x, b.y, r, b.dmg, 0); fireworkBurst(b.x, b.y, r * 0.5f); puff(b.x, b.y, 4, r * 0.4f); b.dead = true; }
     void updateGadgets(float dt) {
@@ -272,6 +313,14 @@ struct Game {
         if (tick(U_CRACKER, gadEvery(U_CRACKER, 1.3f))) { Bullet* b = gadBullet(mx, my, rr.r(-0.08f, 0.08f), 520, K_CRACK, d); if (b) b->life = 2; }
         if (tick(U_MORTAR, gadEvery(U_MORTAR, 1.5f))) { Bullet* b = gadBullet(mx - 10, my - 10, 0, 0, K_DOG, d * 2); if (b) { b->vx = rr.r(300, 460); b->vy = -rr.r(300, 420); b->bounce = 1; b->splash = 30.0f + 6 * lv[U_MORTAR]; b->life = 4; } g_au.play(S_PEW, 0.3f, -0.5f, 0.4f); }
         if (tick(U_AIRRAID, gadEvery(U_AIRRAID, 1.4f))) { int n = 2 + lv[U_AIRRAID]; for (int i = 0; i < n; i++) { Bullet* b = gadBullet(rr.r(260, PF_R - 20), PF_Y + 4.0f - i * 14, 0, 0, K_RAID, d * 2); if (b) { b->vx = -60; b->vy = 240; b->bounce = 1; b->splash = 26; b->life = 4; } } g_au.play(S_LASER, 0.25f, 0, 0.3f); }
+        // the guns
+        if (tick(U_SHOTGUN, gadEvery(U_SHOTGUN, 1.1f))) { int n = 6 + 2 * lv[U_SHOTGUN]; for (int i = 0; i < n; i++) { Bullet* b = gadBullet(mx, my, rr.r(-0.32f, 0.32f), rr.r(600, 820), K_SHOT, d * 0.8f); if (b) b->life = 0.5f; } g_au.play(S_RIFLE, 0.4f, -0.6f, 0.7f); part(P_PUFF, mx + 8, my, 60, -10, 0.4f, 0xffd0d0d0u, 7); }
+        if (tick(U_SIXGUN, gadEvery(U_SIXGUN, 1.6f))) { sixLeft = 6; sixT = 0; }
+        if (sixLeft > 0) { sixT -= dt; if (sixT <= 0) { float a = -0.28f + (6 - sixLeft) * 0.112f; for (int k = 0; k < 1 + lv[U_SIXGUN] / 3; k++) gadBullet(mx, my, a + k * 0.03f, 1000, 0, d * 1.2f); sixLeft--; sixT = 0.06f; g_au.play(S_RIFLE, 0.25f, -0.6f, 1.3f, 0.05f); } }
+        if (tick(U_LASER, gadEvery(U_LASER, 1.4f))) { Bullet* b = gadBullet(mx, my, 0, 2600, K_LASER, d * 2.5f); if (b) { b->pierce = 1 << 20; b->life = 0.5f; } g_au.play(S_LASER, 0.35f, -0.5f, 1.6f); }
+        if (tick(U_GATLING, gadEvery(U_GATLING, 0.08f, 0.9f))) { float a = sinf((float)t * 3) * 0.35f; gadBullet(mx, my + (((int)(t * 30)) & 1 ? 3.0f : -3.0f), a, 950, 3, d * 0.6f); }
+        if (tick(U_BAZOOKA, gadEvery(U_BAZOOKA, 2.4f))) { Bullet* b = gadBullet(mx, my, 0, 430, 2, d * 4); if (b) { b->splash = 50.0f + 8 * lv[U_BAZOOKA]; b->life = 3; } g_au.play(S_BOOM, 0.3f, -0.6f, 1.8f); part(P_PUFF, px + 10, my, -80, -10, 0.5f, 0xffd0d0d0u, 9); }
+        if (tick(U_CANDLE, gadEvery(U_CANDLE, 0.35f, 0.9f))) { Bullet* b = gadBullet(mx, my, -0.38f + rr.r(-0.06f, 0.06f), 540, K_CANDLE, d * 1.2f); if (b) { b->splash = 18; b->par = (float)rr.i(4); b->life = 3; } g_au.play(S_FIREWORK, 0.2f, -0.5f, 1.6f, 0.1f); }
     }
     // per-kind flight paths: they all work by steering the velocity, so the normal stepping/collision code still applies
     void moveFunky(Bullet& b, float dt) {
@@ -288,6 +337,7 @@ struct Game {
             case K_CRACK: if (b.t > 0.35f) { crackerPop(b); b.dead = true; } break;
             case K_DOG: b.vy += 700 * dt; if (b.bounce == 0) boomAt(b, b.splash); break;
             case K_RAID: b.vy += 500 * dt; if (b.bounce == 0) boomAt(b, b.splash); break;
+            case K_CANDLE: b.vy += 420 * dt; break;
         }
     }
     void fire() {
@@ -345,6 +395,17 @@ struct Game {
             case E_STOCK: burst(e.x, e.y, 14, 0xff33ff22u, 170, P_CONF, 0.7f); burst(e.x, e.y, 10, 0xffaa0000u, 170, P_CONF, 0.7f); g_au.play(S_CASH, 0.4f, 0.3f, 0.7f); popText(e.x, e.y - 26, rr.chance(0.5f) ? "SELL! SELL!" : "MARKET CRASH!", 0xffff6060u, 1.1f); break;
             case E_DONKEY: puff(e.x, e.y, 6, 14); burst(e.x, e.y, 12, 0xff0000bbu, 170, P_CONF, 0.7f); burst(e.x, e.y, 8, WHITE, 150, P_CONF, 0.7f); g_au.play(S_HORN, 0.35f, 0.3f, 1.8f, 0.1f); popText(e.x, e.y - 30, "HEE-HAW!", WHITE, 1.0f); break;
             case E_ELEPHANT: puff(e.x, e.y, 10, 24); burst(e.x, e.y, 14, 0xffaa0000u, 190, P_CONF, 0.8f); burst(e.x, e.y, 10, WHITE, 170, P_CONF, 0.8f); g_au.play(S_HORN, 0.6f, 0.3f, 0.7f); popText(e.x, e.y - 36, "PFFRRRT!", WHITE, 1.1f); shake = tmax(shake, 6.0f); break;
+            case E_WASH: case E_LINCOLN: case E_TEDDY: case E_SAM: { static const char* Q[4] = { "I CANNOT TELL A LIE!", "FOUR SCORE AND... OW", "BULLY... ugh", "UNCLE SAM WANTS OUT" };
+                int k = e.type == E_WASH ? 0 : e.type == E_LINCOLN ? 1 : e.type == E_TEDDY ? 2 : 3;
+                burst(e.x, e.y, 12, 0xff0000bbu, 180, P_CONF, 0.8f); burst(e.x, e.y, 10, WHITE, 170, P_CONF, 0.8f); burst(e.x, e.y, 8, 0xffaa0000u, 160, P_CONF, 0.8f);
+                g_au.play(S_HIT, 0.6f, 0.3f, 0.9f); popText(e.x, e.y - 40, Q[k], WHITE, 1.2f); break; }
+            case E_DOLLAR: for (int i = 0; i < 16; i++) part(P_CONF, e.x, e.y, rr.r(-160, 160), rr.r(-200, 40), 0.9f, i & 1 ? 0xff33ff22u : 0xff005500u); g_au.play(S_CASH, 0.7f); dropPickup(e.x, e.y, PK_BAG, 0); popText(e.x, e.y - 20, "CHA-CHING!", 0xff33ff22u, 1.0f); break;
+            case E_TURKEY: for (int i = 0; i < 8; i++) part(P_FEATH, e.x, e.y, rr.r(-140, 140), rr.r(-180, 20), 1.2f, i & 1 ? 0xffaa5500u : 0xffff7722u); g_au.play(S_HIT, 0.5f, 0, 1.4f); popText(e.x, e.y - 24, "DINNER'S SERVED", WHITE, 1.0f); break;
+            case E_PIE: case E_GINGER: burst(e.x, e.y, 12, e.type == E_PIE ? 0xffff7722u : 0xffaa5500u, 160, P_CONF, 0.6f); burst(e.x, e.y, 6, WHITE, 140, P_CONF, 0.6f); g_au.play(S_POP, 0.5f, 0, 1.1f); break;
+            case E_SNOWMAN: burst(e.x, e.y, 22, WHITE, 190, P_CONF, 0.8f); burst(e.x, e.y, 4, 0xffff7722u, 120, P_CONF, 0.8f); g_au.play(S_POP, 0.5f, 0, 0.7f); popText(e.x, e.y - 30, "MELTED!", WHITE, 1.0f); break;
+            case E_SLEIGH: fireworkBurst(e.x, e.y, 26); burst(e.x, e.y, 20, 0xffaa0000u, 200, P_CONF, 0.9f); burst(e.x, e.y, 14, 0xff33ff22u, 190, P_CONF, 0.9f); g_au.play(S_POWER, 0.7f); popText(e.x, e.y - 24, "PRESENTS!", 0xffff2222u, 1.4f); break;
+            case E_CRACKER: crackerBlast(e); break;
+            case E_BOTTLE: fireworkBurst(e.x, e.y, 22); break;
             case E_CONST: burst(e.x, e.y, 20, 0xffffee99u, 200, P_CONF, 0.9f); fireworkBurst(e.x, e.y, 24); g_au.play(S_POWER, 0.7f); popText(e.x, e.y - 34, "AMENDED!", C_GOLD, 1.4f); break;
             case E_TRASH: case E_CAMPOLE: case E_TLIGHT: puff(e.x, e.y, 10, e.hw); burst(e.x, e.y, 14, 0xffaaaaaau, 220, P_CONF, 0.6f); g_au.play(S_CLACK, 0.7f, 0.4f, 0.5f); g_au.play(S_BOOM, 0.4f, 0.4f, 1.3f, 0.05f); shake = tmax(shake, 3.0f); break;
             case E_MOTHER: case E_KING: for (int i = 0; i < 14; i++) fireworkBurst(e.x + rr.r(-90, 90), e.y + rr.r(-60, 60), rr.r(20, 40)); puff(e.x, e.y, 40, 60); shake = 20; flashT = 0.5f; flashCol = WHITE; g_au.play(S_BOOM, 1, 0, 0.6f, 0); break;
@@ -354,6 +415,8 @@ struct Game {
         // drops
         float r = rr.f();
         if (e.type == E_CARRIER) dropPickup(e.x, e.y, PK_POWER, rr.i(PW_COUNT));
+        else if (e.type == E_SLEIGH) { for (int i = 0; i < 2; i++) dropPickup(e.x + i * 30, e.y, PK_POWER, rr.i(PW_COUNT)); dropPickup(e.x - 30, e.y, PK_BAG, 0); }
+        else if (e.type == E_TURKEY && r < 0.2f && feathers < maxFeathers()) dropPickup(e.x, e.y, PK_FEATHER, 0);
         else if (e.type == E_CONST) { dropPickup(e.x, e.y, PK_POWER, rr.i(PW_COUNT)); dropPickup(e.x + 20, e.y, PK_FEATHER, 0); dropPickup(e.x - 20, e.y, PK_BAG, 0); }
         else if (e.type == E_GOLDEAGLE) { dropPickup(e.x, e.y, PK_POWER, rr.i(PW_COUNT)); dropPickup(e.x + 20, e.y, PK_BAG, 0); }
         else if (e.type == E_BLIMP || e.type == E_MOTHER || e.type == E_KING) { dropPickup(e.x, e.y, PK_POWER, rr.i(PW_COUNT)); dropPickup(e.x - 30, e.y + 20, PK_FEATHER, 0); dropPickup(e.x + 30, e.y - 20, PK_BAG, 0); }
@@ -586,6 +649,83 @@ struct Game {
                 else e.x += 100 * dt;
                 if (e.shootT <= 0 && e.x < PF_R - 20) { lob(e.x - 10, e.y, ax, ay, 11); if (wave >= 14) lob(e.x - 10, e.y, ax, ay + 50, 11); e.shootT = rr.r(1.5f, 2.2f) / s; g_au.play(S_CLACK, 0.4f, 0.6f, 0.9f); }
                 break;
+            case E_WASH:   // George Washington: could not tell a lie, CAN throw a hatchet
+                if (e.state == 0) { e.x += e.vx * dt; if (e.x <= e.tx) e.state = 1; }
+                else if (e.state == 1) { e.y = e.baseY + sinf(e.t * 2) * 8; if (e.stateT <= 0) e.state = 2; }
+                else e.x += 90 * dt;
+                if (e.shootT <= 0 && e.x < PF_R - 20) { lob(e.x - 12, e.y - 20, ax, ay, 14); if (wave >= 15) lob(e.x - 12, e.y - 20, ax, ay + 50, 14); e.shootT = rr.r(1.6f, 2.3f) / s; g_au.play(S_PAPER, 0.35f, 0.6f, 0.5f); }
+                break;
+            case E_LINCOLN:   // Abe Lincoln: fires pennies, honestly
+                if (e.state == 0) { e.x += e.vx * dt; if (e.x <= e.tx) e.state = 1; }
+                else if (e.state == 1) { e.baseY += clampf(ay - e.baseY, -40 * dt, 40 * dt); e.y = e.baseY; if (e.stateT <= 0) e.state = 2; }
+                else e.x += 90 * dt;
+                if (e.shootT <= 0 && e.x < PF_R - 20 && e.x > 240) { int n = 3 + wave / 10; for (int i = 0; i < n; i++) enemyShot(e.x - 14, e.y - 6, ax, ay, 300 * s, 13, (i - (n - 1) * 0.5f) * 0.1f); e.shootT = rr.r(1.6f, 2.2f) / s; g_au.play(S_CASH, 0.3f, 0.6f, 1.6f); }
+                break;
+            case E_TEDDY:   // Teddy Roosevelt: speaks softly, then charges with the big stick
+                if (e.state == 0) { e.x += e.vx * dt; if (e.x <= e.tx) { e.state = 1; e.stateT = 1.0f; popText(e.x, e.y - 40, "BULLY!", WHITE, 1.0f); } }
+                else if (e.state == 1) { e.baseY += clampf(ay - e.baseY, -140 * dt, 140 * dt); e.y = e.baseY; if (e.stateT <= 0) { e.state = 2; e.vx = -440; g_au.play(S_HORN, 0.35f, 0.5f, 1.2f); } }
+                else e.x += e.vx * dt;
+                break;
+            case E_DOLLAR:   // a dollar bill, flapping like a bird. Kill it for a pile of cash.
+                e.x += e.vx * dt; e.y = e.baseY + sinf(e.t * 3 + e.ph) * 34;
+                break;
+            case E_ROCKET:   // launches from the ground and climbs; if it reaches the top, the stage breaks up and rains debris
+                e.vy -= 260 * dt; e.x += e.vx * dt; e.y += e.vy * dt;
+                if (rr.chance(dt * 40)) part(P_PUFF, e.x, e.y + e.hh, rr.r(-20, 20), rr.r(20, 60), 0.5f, 0xffaaaaaau, 5);
+                if (e.y < PF_Y + e.hh + 6) { e.dead = true; fireworkBurst(e.x, e.y, 20); for (int i = 0; i < 5; i++) enemyShot(e.x, e.y, e.x - 80.0f + i * 40, PF_B, 200 * s, 0); }
+                break;
+            case E_LANDER:   // the lunar lander sets down to your height, then hops along firing lasers
+                if (e.state == 0) { e.y += clampf(ay - e.y, -50 * dt, 70 * dt); e.x += e.vx * dt; if (fabsf(ay - e.y) < 6 || e.t > 4) e.state = 1; }
+                else { e.x += e.vx * dt; e.y = e.y + clampf(ay - e.y, -30 * dt, 30 * dt);
+                    if (e.shootT <= 0 && e.x < PF_R - 20 && e.x > 240) { for (int i = 0; i < 3; i++) { EShot sh; memset(&sh, 0, sizeof sh); sh.x = e.x - 22 - i * 20.0f; sh.y = e.y; sh.vx = -440 * s; sh.kind = 1; sh.life = 4; es.push_back(sh); } e.shootT = rr.r(2.0f, 2.8f) / s; g_au.play(S_LASER, 0.35f, 0.6f, 1.2f); } }
+                break;
+            case E_ASTRO:   // an astronaut moon-bouncing in low gravity
+                e.vy += 110 * dt; e.x += e.vx * dt; e.y += e.vy * dt;
+                break;
+            case E_SNOWMAN:   // slides in, then packs and lobs snowballs
+                if (e.state == 0) { e.x += e.vx * dt; if (e.x <= e.tx) e.state = 1; }
+                else if (e.state == 1) { if (e.stateT <= 0) e.state = 2; }
+                else e.x += 90 * dt;
+                if (e.shootT <= 0 && e.x < PF_R - 20) { int n = wave >= 12 ? 3 : 1; for (int i = 0; i < n; i++) lob(e.x - 12, e.y - 10, ax, ay + (i - (n - 1) * 0.5f) * 50, 12); e.shootT = rr.r(1.4f, 2.0f) / s; g_au.play(S_PAPER, 0.3f, 0.6f, 0.4f); }
+                break;
+            case E_GINGER:   // run, run, as fast as you can
+                e.x += e.vx * dt; e.y = e.baseY + sinf(e.t * 9 + e.ph) * 22 - fabsf(sinf(e.t * 16)) * 6;
+                if (e.state == 0 && e.x < PF_R - 60) { e.state = 1; if (rr.chance(0.3f)) popText(e.x, e.y - 26, "CAN'T CATCH ME!", 0xffffee99u, 1.0f); }
+                break;
+            case E_SLEIGH:   // Santa crosses the sky: shoot him down for presents (power-ups) and cash
+                e.x += e.vx * dt; e.y = e.baseY + sinf(e.t * 2) * 12;
+                break;
+            case E_XTREE: {   // a Christmas tree drifts by, firing ornaments from its branches
+                e.x += e.vx * dt;
+                if (e.shootT <= 0 && e.x < PF_R - 20 && e.x > 220) { float oy = e.y + rr.r(-20, 30); enemyShot(e.x - 10, oy, ax, ay, 240 * s, 16); if (wave >= 14) enemyShot(e.x - 10, oy - 20, ax, ay, 240 * s, 16, 0.12f); e.shootT = rr.r(1.6f, 2.4f) / s; g_au.play(S_CLACK, 0.3f, 0.6f, 2.2f); }
+                break; }
+            case E_TURKEY:   // the turkey legs it before Thanksgiving dinner
+                e.x += e.vx * dt; e.y = e.baseY + sinf(e.t * 5 + e.ph) * 14 - fabsf(sinf(e.t * 12)) * 5;
+                if (rr.chance(dt * 0.5f)) { popText(e.x, e.y - 24, "GOBBLE!", WHITE, 0.7f); }
+                break;
+            case E_PIE:   // a whole pumpkin pie, thrown like a discus
+                e.x += e.vx * dt; e.y = e.baseY + sinf(e.t * 6 + e.ph) * 30;
+                break;
+            case E_CRACKER: {   // a lit firecracker running at you; when the fuse runs out, BANG (shoot it near its friends)
+                e.x += e.vx * dt; e.baseY += clampf(ay - e.baseY, -60 * dt, 60 * dt); e.y = e.baseY - fabsf(sinf(e.t * 14)) * 4;
+                if (rr.chance(dt * 30)) part(P_DOT, e.x + 2, e.y - e.hh, rr.r(-40, 40), rr.r(-80, -20), 0.3f, 0xffffff44u);
+                if (e.stateT <= 0 || e.x < px + 170) { int n = 10; for (int i = 0; i < n; i++) enemyShot(e.x, e.y, e.x - 1, e.y, 210 * s, 0, i * 6.283f / n); crackerBlast(e); e.dead = true; }
+                break; }
+            case E_BOTTLE:   // a bottle rocket: zig-zags in screaming, then bursts into a shower of sparks
+                e.x += e.vx * dt; e.y += e.vy * dt; e.tx -= dt; if (e.tx <= 0) { e.vy = -e.vy; e.tx = 0.3f; }
+                if (rr.chance(dt * 40)) part(P_SPARK, e.x + 14, e.y, rr.r(20, 80), rr.r(-30, 30), 0.4f, rr.chance(0.5f) ? 0xffffff44u : 0xffff7722u);
+                if (e.stateT <= 0 || e.x < px + 200) { int n = 8; for (int i = 0; i < n; i++) enemyShot(e.x, e.y, e.x - 1, e.y, 230 * s, 0, i * 6.283f / n); fireworkBurst(e.x, e.y, 22); e.dead = true; }
+                break;
+            case E_BELL:   // the Liberty Bell swings in and rings out a ring of shots
+                e.x += e.vx * dt; e.y = e.baseY + sinf(e.t * 1.5f) * 10;
+                if (e.shootT <= 0 && e.x < PF_R - 20 && e.x > 230) { int n = 10 + wave / 6; for (int i = 0; i < n; i++) enemyShot(e.x, e.y, e.x - 1, e.y, 190 * s, 0, i * 6.283f / n + e.t); part(P_RING, e.x, e.y, 0, 0, 0.4f, 0xffffbb22u, 40); popText(e.x, e.y - 40, "DONG!", 0xffffbb22u, 0.7f); g_au.play(S_HORN, 0.4f, 0.5f, 0.6f); e.shootT = rr.r(2.6f, 3.4f) / s; }
+                break;
+            case E_SAM:   // Uncle Sam wants YOU: stops, points, fires a fan of stars
+                if (e.state == 0) { e.x += e.vx * dt; if (e.x <= e.tx) { e.state = 1; popText(e.x, e.y - 50, "I WANT YOU!", WHITE, 1.4f); } }
+                else if (e.state == 1) { e.baseY += clampf(ay - e.baseY, -35 * dt, 35 * dt); e.y = e.baseY; if (e.stateT <= 0) e.state = 2; }
+                else e.x += 80 * dt;
+                if (e.shootT <= 0 && e.state == 1) { int n = 5 + wave / 10; for (int i = 0; i < n; i++) enemyShot(e.x - 20, e.y - 14, ax, ay, 260 * s, 15, (i - (n - 1) * 0.5f) * 0.12f); e.shootT = rr.r(1.6f, 2.2f) / s; g_au.play(S_LASER, 0.35f, 0.6f, 1.6f); }
+                break;
             case E_ELEPHANT:   // big, slow, tough; hoses you down with a trunkful of water
                 e.x += e.vx * dt; e.baseY += clampf(ay - e.baseY, -25 * dt, 25 * dt); e.y = e.baseY + sinf(e.t * 2) * 3;
                 if (e.shootT <= 0 && e.x < PF_R - 20 && e.x > 240) { int n = 5 + wave / 8; for (int i = 0; i < n; i++) enemyShot(e.x - 34, e.y - 18, ax, ay, (200 + i * 25.0f) * s, 10, rr.r(-0.18f, 0.18f)); e.shootT = rr.r(2.2f, 3.0f) / s; g_au.play(S_HORN, 0.4f, 0.6f, 0.9f); }
@@ -648,18 +788,20 @@ struct Game {
         if (state == ST_PLAY) for (auto& e : en) if (!e.dead && EDEFS[e.type].hostile && touchesPlayer(e.x, e.y, e.hw * 0.8f, e.hh * 0.8f)) {
             if (invul <= 0) { static const char* NM[E_TYPES] = { "balloon", "vulture", "bee", "redcoat", "drone", "taxman", "ufo", "blimp", "mothership", "king", "goldeagle", "carrier", "trash can", "camera pole", "traffic light", "burger", "clown", "scooter", "frenchman", "beetle",
                     "hot dog", "couch potato", "jell-o", "square", "mother-in-law", "rubber chicken",
-                    "cowboy hat", "longhorn", "fried chicken", "sweet tea", "doc soda", "police car", "stock market", "bull", "bear", "donkey", "elephant", "constitution" };
-                hurtPlayer(NM[e.type]); if (e.type == E_HAT || e.type == E_SODA || e.type == E_BULL || e.type == E_BEAR ||e.type == E_BEE || e.type == E_VULTURE || e.type == E_DRONE || e.type == E_BURGER || e.type == E_SCOOTER || e.type == E_BEETLE || e.type == E_HOTDOG || e.type == E_CHICKEN || e.type == E_JELLO) killEnemy(e); } }
+                    "cowboy hat", "longhorn", "fried chicken", "sweet tea", "doc soda", "police car", "stock market", "bull", "bear", "donkey", "elephant", "constitution",
+                    "washington", "lincoln", "teddy", "dollar", "rocket", "lander", "astronaut", "snowman", "gingerbread", "sleigh", "xmas tree", "turkey", "pie",
+                    "firecracker", "bottle rocket", "liberty bell", "uncle sam" };
+                hurtPlayer(NM[e.type]); if (e.type == E_DOLLAR || e.type == E_ROCKET || e.type == E_ASTRO || e.type == E_GINGER || e.type == E_TURKEY || e.type == E_PIE || e.type == E_CRACKER || e.type == E_BOTTLE || e.type == E_HAT || e.type == E_SODA || e.type == E_BULL || e.type == E_BEAR ||e.type == E_BEE || e.type == E_VULTURE || e.type == E_DRONE || e.type == E_BURGER || e.type == E_SCOOTER || e.type == E_BEETLE || e.type == E_HOTDOG || e.type == E_CHICKEN || e.type == E_JELLO) killEnemy(e); } }
         // the audit beam
         if (beamWarn > 0) { beamWarn -= et; if (beamWarn <= 0) { beamT = 0.6f; g_au.play(S_LASER, 1, 0.4f, 0.4f); shake = 10; } }
         if (beamT > 0) { beamT -= et; if (state == ST_PLAY && beamY + 14 > bodyY0() && beamY - 14 < bodyY1()) hurtPlayer("beam"); }
         // enemy shots
-        for (auto& s : es) { if (s.dead) continue; if (s.kind >= 4 && s.kind != 10) s.vy += LOB_G * et; s.x += s.vx * et; s.y += s.vy * et; s.life -= et; s.rot += et * 8;
+        for (auto& s : es) { if (s.dead) continue; if (isLob(s.kind)) s.vy += LOB_G * et; s.x += s.vx * et; s.y += s.vy * et; s.life -= et; s.rot += et * 8;
             if (s.life <= 0 || s.x < PF_X - 20 || s.x > PF_R + 40 || s.y < PF_Y - 300 || s.y > PF_B + 30) { s.dead = true; continue; }
             float r = s.kind == 3 || s.kind == 4 || s.kind >= 6 ? 6.0f : s.kind == 2 ? 5.0f : 3.0f;
             if (state == ST_PLAY && touchesPlayer(s.x, s.y, r, r)) {
                 if (s.kind == 2) { if (invul <= 0) { long long l = tmax(10LL, cash * 15 / 100); l = tmin(l, cash); cash -= l; char b[32]; snprintf(b, sizeof b, "AUDITED! -$%lld", l); popText(px + 60, aimY - 30, b, 0xffff6060u, 1.4f); g_au.play(S_DENY, 0.7f); invul = 0.4f; for (int i = 0; i < 5; i++) part(P_CONF, s.x, s.y, rr.r(-80, 80), rr.r(-120, 0), 0.8f, WHITE); } s.dead = true; }
-                else if (invul <= 0) { hurtPlayer(s.kind == 1 ? "laser" : s.kind == 3 ? "cannonball" : s.kind == 4 ? "pie" : s.kind == 5 ? "garbage" : s.kind == 6 ? "baguette" : s.kind == 7 ? "tv remote" : s.kind == 8 ? "rolling pin" : s.kind == 9 ? "drumstick" : s.kind == 10 ? "ice" : s.kind == 11 ? "horseshoe" : "musket ball"); if (s.kind == 4) { for (int i = 0; i < 10; i++) part(P_CONF, s.x, s.y, rr.r(-90, 90), rr.r(-140, 0), 0.6f, 0xffffee99u); popText(px + 60, aimY - 30, "PIED!", WHITE, 1.0f); } s.dead = true; } } }
+                else if (invul <= 0) { hurtPlayer(s.kind == 1 ? "laser" : s.kind == 3 ? "cannonball" : s.kind == 4 ? "pie" : s.kind == 5 ? "garbage" : s.kind == 6 ? "baguette" : s.kind == 7 ? "tv remote" : s.kind == 8 ? "rolling pin" : s.kind == 9 ? "drumstick" : s.kind == 10 ? "ice" : s.kind == 11 ? "horseshoe" : s.kind == 12 ? "snowball" : s.kind == 13 ? "penny" : s.kind == 14 ? "hatchet" : s.kind == 15 ? "star" : s.kind == 16 ? "ornament" : "musket ball"); if (s.kind == 4) { for (int i = 0; i < 10; i++) part(P_CONF, s.x, s.y, rr.r(-90, 90), rr.r(-140, 0), 0.6f, 0xffffee99u); popText(px + 60, aimY - 30, "PIED!", WHITE, 1.0f); } s.dead = true; } } }
         // bullets: enemies are bucketed into 32px columns first, so a bullet only tests what's in its own column
         buildGrid();
         shootPk.clear(); for (size_t i = 0; i < pk.size(); i++) if (!pk[i].dead && pk[i].kind != PK_COIN) shootPk.push_back((int)i);
@@ -683,7 +825,7 @@ struct Game {
                     bool seen = false; for (int h = 0; h < b.nhit; h++) if (b.hit[h] == e.uid) seen = true; if (seen) continue;
                     if (b.nhit < 6) b.hit[b.nhit++] = e.uid; else { for (int h = 0; h < 5; h++) b.hit[h] = b.hit[h + 1]; b.hit[5] = e.uid; }
                     float d = b.dmg; damageEnemy(e, d); part(P_DOT, b.x, b.y, rr.r(-80, 0), rr.r(-60, 60), 0.2f, 0xffffff80u);
-                    if (b.splash > 0) { explode(b.x, b.y, b.splash, d * 0.6f, &e); if (b.kind == 1 || b.kind == K_DOG || b.kind == K_RAID) fireworkBurst(b.x, b.y, 14); }
+                    if (b.splash > 0) { explode(b.x, b.y, b.splash, d * 0.6f, &e); if (b.kind == 1 || b.kind == K_DOG || b.kind == K_RAID || b.kind == K_CANDLE || b.kind == 2) fireworkBurst(b.x, b.y, b.kind == 2 ? 28.0f : 14.0f); }
                     if (b.kind == K_CRACK) { crackerPop(b); b.dead = true; break; }
                     if (b.pierce > 0) b.pierce--; else { b.dead = true; break; }
                 }
@@ -721,7 +863,7 @@ struct Game {
         std::vector<int> c; for (int u = 0; u < U_COUNT; u++) { if (u == U_HEAL) { if (feathers < maxFeathers()) c.push_back(u); continue; } if (lv[u] < UPS[u].max) c.push_back(u); }
         for (int i = 0; i < 4; i++) shopItems[i] = -1;
         int n = 0, funky = 0;   // at most two funky guns per roll, so the basics (damage, barrels...) keep showing up
-        while (n < 4 && !c.empty()) { int k = rr.i((int)c.size()); int u = c[k]; c.erase(c.begin() + k); bool f = u >= U_SINE && u <= U_AIRRAID; if (f && funky >= 2) continue; funky += f; shopItems[n++] = u; }
+        while (n < 4 && !c.empty()) { int k = rr.i((int)c.size()); int u = c[k]; c.erase(c.begin() + k); bool f = isFunky(u); if (f && funky >= 2) continue; funky += f; shopItems[n++] = u; }
     }
     void openShop() { state = ST_SHOP; levelT = 0; rollShop(); rerollCost = 15 + level * 8; g_au.musicK = 0.5f; for (auto& p : pk) if (p.kind == PK_COIN) collect(p); }
     void closeShop() { state = ST_PLAY; g_au.musicK = 1; invul = tmax(invul, 0.8f); }   // the fight picks up right where it froze
