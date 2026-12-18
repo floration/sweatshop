@@ -720,9 +720,14 @@ static void regenTick(int i, float dt) {
 }
 // a player this machine simulates takes damage (Quake 3 rules: knockback from the full hit, half damage to yourself,
 // armour soaks two thirds)
+// laser hits: the body flickers to its x-ray skeleton until this time (skel.h skelZapDraw)
+static float gZapUntil[2] = {-1, -1};
+static const float ZAP_HOLD = 0.3f;
+static bool skelZapDraw(float t, int pi);
 static void applyDamage(int ti, int attacker, int dmg, V3 dir, int at) {
   Player& t = P[ti];
   if (!t.alive || dmg <= 0) return;
+  if (at == AT_LASER) gZapUntil[ti] = gTime + ZAP_HOLD;
   // dir is either a unit direction (Quake 3 knockback from the damage) or, when longer than 1.5, the push velocity
   // itself (explosions: cocainediesel's knockback, explKnock)
   V3 kv = len(dir) > 1.5f ? dir : dir * (minf((float)dmg, 200.0f) * 5.0f);
@@ -759,6 +764,7 @@ static void dmgNumAdd(int ti, int dmg) {
 static void damage(int ti, int attacker, int dmg, V3 dir, int at) {
   Player& t = P[ti];
   if (!t.alive || dmg <= 0) return;
+  if (at == AT_LASER) gZapUntil[ti] = gTime + ZAP_HOLD;  // (also for a remote target: shown here at once)
   if (attacker != ti) {
     P[attacker].dmgDealt += dmg;
     if (attacker == 0) { gHitAccum += dmg; gHitT = 0.18f; dmgNumAdd(ti, dmg); }
@@ -1226,6 +1232,7 @@ static void respawn(int i, int pick = -1) {
 
 static void resetMatch() {
   gProj.clear(); gParts.clear(); gTrails.clear(); gTrailRibbons.clear();
+  gZapUntil[0] = gZapUntil[1] = -1;
   buildItems();
   for (int i = 0; i < 2; i++) { P[i].frags = P[i].deaths = 0; P[i].dmgDealt = P[i].dmgTaken = 0; P[i].shots = P[i].hits = 0; }
   respawn(0);
@@ -1739,7 +1746,13 @@ static void drawPlayerModel(const Player& p, V3 pos0, float t) {
       return;
     }
     a.gib.on = false;
+    size_t skBase = gSk.size();
     V3 hand = drawModel(at + V3{0, 0, PMIN.z}, yaw, a.ps, p.col, 0.9f, p.ducked ? 0.72f : 1.0f, mc, nullptr);
+    // being lasered: on the flicker's "on" frames the body is swapped for its glowing skeleton
+    {
+      int pi = &p == &P[0] ? 0 : 1;
+      if (t < gZapUntil[pi] && skelZapDraw(t, pi)) gSk.resize(skBase);
+    }
     for (int k = 0; k < TRAIL_N; k++) {
       bool ok = k < 2 ? gHeelOK : gBodyOK[k - 2];
       if (ok && gTrailOn[k]) footTrail(ft[k], p, k < 2 ? gHeel[k] : gBody[k - 2], t);

@@ -166,6 +166,7 @@ struct SkJ {
   int parent = -1;      // joint index
   int match = -1;       // the model skeleton's bone (gSkel) of the same name (none for the feet: see skFitFeet)
   int aim = -1;         // that bone even for the feet: where the shin above aims
+  int skinB = 0;        // the model skin bone it rides on in game (its own, or the nearest skinned one above)
   int prim = -1;        // the child the auto fit aims this joint at
   V3 t = {0, 0, 0}, s = {1, 1, 1};
   float q[4] = {0, 0, 0, 1};
@@ -602,11 +603,68 @@ static void skelInit() {
     skFitFeet();
   } else gSkErr = "the model skeleton lacks Hips / Neck / arms: no auto fit";
   gSkOK = true;
+  for (int j : gSkOrder) {
+    SkJ& J = gSkJ[j];
+    int b = J.aim;
+    while (b >= 0 && gSkel[b].skin < 0) b = gSkel[b].parent;
+    J.skinB = b >= 0 ? gSkel[b].skin : (J.parent >= 0 ? gSkJ[J.parent].skinB : 0);
+  }
   for (auto& J : gSkJ) skDefault(J);
   for (auto& p : gSkPending) { int j = skFind(p.first.c_str()); if (j >= 0) skAdjFromStr(gSkJ[j], p.second.c_str()); }
   gSkPending.clear();
   skPose(false);
   skSkin();
+}
+
+// ---- in game: the laser's electrocution ----------------------------------------------------------------------------
+// While a player is being lasered (game.h gZapUntil) the body flickers: on random frames, about 25 a second and a
+// bit over half of them, the body isn't drawn and the skeleton (as fitted in F4) is, posed by the same animation
+// (each joint rides on its model bone's matrix from the drawModel call just made), glowing white or electric blue,
+// shaded toward the camera so the bones keep their shape, with a few blue sparks jumping off it.
+static bool gZapForce = false;  // (-shot: always the skeleton frame)
+static bool skelZapDraw(float t, int pi) {
+  if (!gSkOK || gSkMI.empty() || gLastM.size() != (size_t)gModel.nb * 12) return false;
+  uint32_t h = (uint32_t)floorf(t * 25) * 2654435761u ^ (uint32_t)(pi + 1) * 40503u;
+  h ^= h >> 15; h *= 0x2c1b3c6dU; h ^= h >> 12;
+  if (h % 100 >= 55 && !gZapForce) return false;
+  static std::vector<M34> K;
+  K.resize(gSkJ.size());
+  for (size_t j = 0; j < gSkJ.size(); j++) {
+    M34 S;
+    int b = gSkJ[j].skinB < (int)gModel.nb ? gSkJ[j].skinB : 0;
+    memcpy(S.m, &gLastM[(size_t)b * 12], 48);
+    K[j] = m34Mul(S, m34Mul(gSkJ[j].W, gSkJ[j].ibm));
+  }
+  const float WIDE = gMdlW, TALL = gMdlH, cy = cosf(gLastYaw), sy = sinf(gLastYaw);
+  static std::vector<V3> P, N;
+  P.resize(gSkMP.size()); N.resize(gSkMP.size());
+  for (size_t i = 0; i < gSkMP.size(); i++) {
+    V3 p = {0, 0, 0}, nn = {0, 0, 0};
+    float tw = 0;
+    for (int k = 0; k < 4; k++) {
+      float w = gSkMW[i * 4 + k];
+      if (w <= 0) continue;
+      p += m34P(K[gSkMB[i * 4 + k]], gSkMP[i]) * w; nn += m34D(K[gSkMB[i * 4 + k]], gSkMN[i]) * w; tw += w;
+    }
+    if (tw > 0) p = p * (1.0f / tw);
+    float x = p.x * WIDE + gMdlOff.x, y = p.y * WIDE - gMdlOff.y, z = p.z * TALL + gMdlOff.z;
+    P[i] = {gLastFeet.x + cy * x - sy * y, gLastFeet.y + sy * x + cy * y, gLastFeet.z + z * gLastSquash};
+    V3 n2 = {nn.x / WIDE, nn.y / WIDE, nn.z / TALL};
+    N[i] = norm(V3{cy * n2.x - sy * n2.y, sy * n2.x + cy * n2.y, n2.z});
+  }
+  bool blue = (h >> 8) & 1;
+  const float base[3] = {blue ? 0.55f : 1.0f, blue ? 0.85f : 1.0f, 1.0f};
+  for (uint32_t idx : gSkMI) {
+    V3 p = P[idx], n = N[idx];
+    float k = 0.4f + 0.6f * fabsf(dot(n, norm(gCamPos - p)));
+    float c[4] = {base[0] * k, base[1] * k, base[2] * k, 1};
+    pv(gW, p, n, c, MAT_EMIT, 0);
+  }
+  for (int s = 0; s < 2; s++) {
+    V3 at = P[rndu() % P.size()];
+    part(PT_SPARK, at, {frand2() * 120, frand2() * 120, frand() * 160}, 0.25f, 1.2f, 0.55f, 0.85f, 1.0f);
+  }
+  return true;
 }
 
 // ---- drawing (2D, software) ---------------------------------------------------------------------------------------

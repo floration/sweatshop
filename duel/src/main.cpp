@@ -1872,9 +1872,19 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
         for (char* c = nm; *c; c++) *c = *c == ' ' ? '_' : (char)tolower(*c);
         snprintf(p, sizeof p, "%s_level_%s.png", gShot, nm);
         savePng(p, shotPx, gGrabW, gGrabH);
-        if (gLevel + 1 >= NLEVELS) break;
-        levelLoad(gLevel + 1); gInMatch = true; gMenu = false; shotSetup();
-        shotStage = 38; shotT0 = now();
+        if (gLevel + 1 < NLEVELS) {
+          levelLoad(gLevel + 1); gInMatch = true; gMenu = false; shotSetup();
+          shotStage = 38; shotT0 = now();
+        } else {
+          // last: the opponent being lasered (its x-ray skeleton frame)
+          shotSetup(); gZapForce = true; gZapUntil[1] = gTime + 100;
+          shotStage = 42; shotT0 = now();
+        }
+      } else if (shotStage == 42 && t - shotT0 > 0.3) { gGrabOut = &shotPx; shotStage = 43; }
+      else if (shotStage == 43 && !gGrabOut) {
+        char p[MAX_PATH]; snprintf(p, sizeof p, "%s_zap.png", gShot);
+        savePng(p, shotPx, gGrabW, gGrabH);
+        break;
       }
       if (t - shotT0 > 10) break;  // something went wrong: don't hang the build
     }

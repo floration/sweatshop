@@ -312,6 +312,11 @@ CONTROLS (the defaults: every one is an action you can rebind in OPTIONS > HOTKE
                   differ from their default are saved in duel.cfg as sk_<bone> lines. While it is
                   open the scene isn't drawn. -shot writes shots\duel_skel.png and shots\duel_skel.txt (every
                   joint, its match and its fit).
+                  In game: ELECTROCUTION. A player hit by the laser flickers for 0.3 s after the last hit. On
+                  random frames (about 25 a second, a bit over half of them) the body vanishes and this fitted
+                  skeleton is drawn in its place, posed by the same animation (each joint rides on its model
+                  bone). It glows white or electric blue, is shaded toward the camera, and throws a few blue
+                  sparks. -shot saves shots\duel_zap.png.
   F5              reset the match (practice; was F3)
   F6              switch physics VQ3 / CPM (was F4)
   F11, Alt+Enter  borderless fullscreen

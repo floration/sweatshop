@@ -441,6 +441,10 @@ static void accumClip(int c, float t, float wt, float* M, float* H) {
 // matcap = 0: diffuse + rim; 1 = enemy matcap (red), 2 = friendly matcap (orange).
 static V3 gMdlOff = {-2, -4, 0};
 static float gMdlW = 1.25f, gMdlH = 1.0f;
+// the last drawModel call's bone matrices and placement (the laser's x-ray skeleton rides on them, skel.h)
+static std::vector<float> gLastM;
+static V3 gLastFeet;
+static float gLastYaw = 0, gLastSquash = 1;
 static V3 drawModel(V3 feet, float yaw, const Pose& ps, const float* tint, float rim, float squash, int matcap = 0, Ragdoll* rd = nullptr) {
   Model& m = gModel;
   static std::vector<float> M;
@@ -460,6 +464,7 @@ static V3 drawModel(V3 feet, float yaw, const Pose& ps, const float* tint, float
     if (rd) rd->M0 = M;
   }
   float cy = cosf(yaw), sy = sinf(yaw);
+  gLastM = M; gLastFeet = feet; gLastYaw = yaw; gLastSquash = squash;
   // F1 debug CHARACTER knobs: width (both horizontal axes, 125% by default) and height scale, then an offset in the
   // model's frame (forward, right, up). Visual only. Normals get the inverse scale.
   const float WIDE = gMdlW, TALL = gMdlH;
