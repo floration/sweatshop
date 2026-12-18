@@ -175,6 +175,9 @@ struct ZPaint {
     void rect(int x0, int y0, int w, int hh, vec3 col, float a = 1) { for (int y = y0; y < y0 + hh; y++) for (int x = x0; x < x0 + w; x++) at(x, y) = mix(at(x, y), col, a); }
 };
 
+#include "zphoto.h"
+static std::vector<vec3> g_zSheet[ZK_COUNT];   // each zombie's finished sheet before the CLUT (the self test writes them out)
+
 // ---- the part meshes ----
 struct PartFace { int v[4]; vec3 n; u8 u[4], vv[4]; };
 struct Part { vec3 vert[8], vnrm[8]; PartFace face[6]; };
@@ -216,8 +219,8 @@ struct Character {
             switch (b) { case B_PELVIS: r = ZA_PELV; break; case B_CHEST: r = f == 0 ? ZA_CHF : f == 1 ? ZA_CHB : ZA_CHS; break; case B_UARM_L: case B_UARM_R: r = ZA_SLV; break; case B_FARM_L: case B_FARM_R: r = ZA_FARM; break;
                 case B_HAND_L: case B_HAND_R: r = ZA_HAND; break; case B_THIGH_L: case B_THIGH_R: r = ZA_THIGH; break; case B_SHIN_L: case B_SHIN_R: r = ZA_SHIN; break; case B_FOOT_L: case B_FOOT_R: r = ZA_SHOE; break; }
             rectUV(r, part[b].face[f].u, part[b].face[f].vv); }
-        ZPaint P((u32)(kind * 7 + 3)); paintZombie(P, kind);
-        std::vector<u8> idx; u16 pal[256]; medianCut(P.c, idx, pal); atlas = tm.upload8(tpx, tpy, 256, 128, idx.data(), pal);
+        ZPhoto P((u32)(kind * 7 + 3)); P.zombie(kind); std::vector<vec3> img = P.finish(); if (kind >= 0 && kind < ZK_COUNT) g_zSheet[kind] = img;
+        std::vector<u8> idx; u16 pal[256]; medianCut(img, idx, pal); atlas = tm.upload8(tpx, tpy, 256, 128, idx.data(), pal);
     }
     static void paintZombie(ZPaint& P, int kind) {
         vec3 skinC, shirt, pants, shoe, hair; bool bald = false;

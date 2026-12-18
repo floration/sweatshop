@@ -72,22 +72,22 @@ scene props: 18 (0 missing)
 scene scenes\sample.scn: 3 floors, 6 rooms, 9 doors/windows, 15402 faces, 11 cameras, 14 lights
 round trip: identical (14633 chars)
 round trip values: boxes and rooms preserved
-baked hallA in 156 ms
+baked hallA in 171 ms
 baked hallB in 141 ms
-baked corrW in 140 ms
-baked corrE in 172 ms
-baked office in 219 ms
+baked corrW in 141 ms
+baked corrE in 187 ms
+baked office in 203 ms
 baked store in 219 ms
-baked archive in 140 ms
-baked yardA in 110 ms
-baked yardB in 140 ms
-baked yardC in 125 ms
+baked archive in 141 ms
+baked yardA in 109 ms
+baked yardB in 141 ms
+baked yardC in 140 ms
 baked yardD in 125 ms
 walk: frame 132 camera -> hallB at 4.49 6.66
 walk: ended at 2.94 1.70 after 2 camera(s)
 door hall: went through, floor 0 -> 0, now at 10.90 0.00 3.10, camera corrE
 door stairs: DID NOT OPEN, floor 0 -> 0, now at 21.00 0.00 3.04, camera corrW
-flashlight: 385 lit polygons, frame 5.0 ms
+flashlight: 385 lit polygons, frame 4.8 ms
 yard: 1 sentries, start at 42.5 -3.0 (cam yardA), in the open: 1
 yard: sentry state 0 -> 1 at 54.0 m from the tower (z -33.6)
 yard: sentry state 1 -> 2 at 40.0 m from the tower (z -47.6)
@@ -109,7 +109,7 @@ zombie: around the pillar -> REACHED YOU, 1.04 m from you after 3.6 s (path 4 pt
 zombie: bit you after 1.2 s, you at 75 hp
 zombie: you died after 4 bites
 zombie: Enter restarts: hp 100, zombie hp 5
-blood: pool centre red 8 in the dark, 74 in the flashlight (was a fixed 70 before)
+blood: pool centre red 0 in the dark, 66 in the flashlight (was a fixed 70 before)
 fp: Q -> phase 1 (target 0)
 fp: baked the first-person view in 172 ms
 fp: zombie down after 4 shots (4 hit, one aimed at the head), you at 100 hp

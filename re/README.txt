@@ -133,8 +133,13 @@ TEST MODE (30 fps, like the original hardware games)
   The flashlight pushes the fog back inside its cone (walls, floor, figures, blood alike): the clearing
   trails the beam slightly and fades in and out with the switch, so the fog drifts away from the light.
   Zombies: one waits behind the hall counter. It wakes when it sees you, when you get close, or at a
-  gunshot, then shambles over and bites (25 damage, 4 bites kill). Four kinds, each with its own build and a hand-
-  painted 256-colour 256x128 atlas (8-bit CLUT pages at VRAM x320/x448): guard (bulky, short-sleeved uniform, brass
+  gunshot, then shambles over and bites (25 damage, 4 bites kill). Four kinds, each with its own build and a
+  256-colour 256x128 atlas (8-bit CLUT pages at VRAM x320/x448). The sheets are made like the photo-sourced
+  texture sheets of late-90s PS1 horror (src/zphoto.h): realistic albedo (pores, blotches, veins, stubble, weave,
+  grime, wet and dried blood) over a relief (brow, sockets, nose, lips, fingers, cloth folds, pockets, buttons),
+  lit once with baked shading, cavity darkening and wet highlights, rendered at 3x, averaged down and median-cut
+  to the CLUT - no pixel art; the low-fi look comes from the resolution, CLUT, dithering and filters.
+  test_results/zombie_sheets.png shows the four sheets. guard (bulky, short-sleeved uniform, brass
   badge, forehead wound), clerk (shirt and striped tie, rolled cuffs, one eye gone), drifter (thin, open mottled
   jacket over bare ribs, bald) and janitor (coverall with a name patch, rubber boots, receding hair). Zombies have a
   rounded 12-sided head with a jaw and nose, the face wrapped round it. An enemy line takes "kind guard|clerk|
