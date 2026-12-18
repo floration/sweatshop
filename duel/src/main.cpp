@@ -249,6 +249,7 @@ static void loadCfg() {
     else if (!strcmp(k, "dfog")) gDistFog = std::max(0, std::min(100, atoi(v)));
     else if (!strcmp(k, "vfog")) gVolFog = std::max(0, std::min(100, atoi(v)));
     else if (!strcmp(k, "tshadow2")) gTextShadow = std::max(0, std::min(20, atoi(v)));
+    else if (!strcmp(k, "trail_t")) FT_LIFE = clampf((float)atof(v), 0.05f, FT_LIFE_MAX);
     else if (!strcmp(k, "trails")) { int m = atoi(v); for (int t = 0; t < TRAIL_N; t++) gTrailOn[t] = (m >> t) & 1; }
     else {
       for (auto& gk : gGrade) if (!strcmp(k, gk.key)) gk.v = std::max(gk.mn, std::min(gk.mx, atoi(v)));
@@ -282,7 +283,7 @@ static void saveCfg() {
   for (auto& gk : gColK) fprintf(f, "%s %d\n", gk.key, gk.v);
   for (auto& gk : gCharK) fprintf(f, "%s %d\n", gk.key, gk.v);
   fprintf(f, "tshadow2 %d\n", gTextShadow);
-  { int m = 0; for (int t = 0; t < TRAIL_N; t++) m |= gTrailOn[t] ? 1 << t : 0; fprintf(f, "trails %d\n", m); }
+  { int m = 0; for (int t = 0; t < TRAIL_N; t++) m |= gTrailOn[t] ? 1 << t : 0; fprintf(f, "trails %d\ntrail_t %.2f\n", m, FT_LIFE); }
   fprintf(f, "wver %d\n", WCFG_VER);
   for (auto& t : gWT) fprintf(f, "w_%s %g\n", t.key, *t.v);
   for (int a = 0; a < A_N; a++) fprintf(f, "bind_%s %d,%d\n", ACT[a].key, gBind[a][0], gBind[a][1]);
@@ -920,7 +921,7 @@ static void drawWpn() {
 // last. Same controls as F1 / F2 (Up/Down, Left/Right or Enter, click a row's halves, wheel). F3 or ESC closes it.
 static bool gPlrOpen = false;
 static int gPlrSel = 0;
-enum { PL_THIRD, PL_MATCAP, PL_HITBOX, PL_TRAIL0 };
+enum { PL_THIRD, PL_MATCAP, PL_HITBOX, PL_TRAILTIME, PL_TRAIL0 };
 static const int PL_CH0 = PL_TRAIL0 + TRAIL_N, PL_CHRESET = PL_CH0 + NCHARK, PL_COUNT = PL_CHRESET + 1;
 static float gPlrY[PL_COUNT], gPlrXa[PL_COUNT], gPlrXb[PL_COUNT];
 static void plrLabel(int i, char* out, size_t n) {
@@ -934,12 +935,14 @@ static void plrLabel(int i, char* out, size_t n) {
     case PL_THIRD: snprintf(out, n, "THIRD PERSON  < %s >", gThird ? "ON" : "OFF"); break;
     case PL_MATCAP: snprintf(out, n, "MATCAP  < %s >", gMatcap ? "ON" : "OFF"); break;
     case PL_HITBOX: snprintf(out, n, "HITBOXES  < %s >", gDbgHitbox ? "ON" : "OFF"); break;
+    case PL_TRAILTIME: snprintf(out, n, "TRAIL TIME  < %.2f S >", FT_LIFE); break;
     case PL_CHRESET: snprintf(out, n, "RESET CHARACTER"); break;
   }
 }
-static bool plrSlider(int i) { return i >= PL_CH0 && i < PL_CHRESET; }
+static bool plrSlider(int i) { return (i >= PL_CH0 && i < PL_CHRESET) || i == PL_TRAILTIME; }
 static void plrAdjust(int i, int dir) {
-  if (plrSlider(i)) {
+  if (i == PL_TRAILTIME) FT_LIFE = clampf(roundf((FT_LIFE + 0.05f * dir) * 20) / 20, 0.05f, FT_LIFE_MAX);
+  else if (plrSlider(i)) {
     GradeKnob& gk = gCharK[i - PL_CH0];
     if (gk.mx == 350) gk.v = (gk.v + gk.step * dir + 360) % 360;  // hues wrap around
     else gk.v = std::max(gk.mn, std::min(gk.mx, gk.v + gk.step * dir));
@@ -983,7 +986,7 @@ static void drawPlr() {
   text(x + 6 * u, y + 5 * u, u, "PLAYER  (F3)", 1.0f, 0.55f, 0.2f, 1, 0);
   float iy = y + 16 * u;
   for (int i = 0; i < PL_COUNT; i++) {
-    const char* hd = i == PL_THIRD ? "VIEW" : i == PL_TRAIL0 ? "TRAILS" : i == PL_CH0 ? "CHARACTER" : nullptr;
+    const char* hd = i == PL_THIRD ? "VIEW" : i == PL_TRAILTIME ? "TRAILS" : i == PL_CH0 ? "CHARACTER" : nullptr;
     if (i == PL_CHRESET) iy += head * 0.5f;
     if (hd) {
       iy += th * 0.6f * hk;

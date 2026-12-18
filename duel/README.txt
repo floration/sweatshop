@@ -241,7 +241,8 @@ CONTROLS (the defaults: every one is an action you can rebind in OPTIONS > HOTKE
                                against the world a player is an upright cylinder (radius 15, 56 tall);
                                players bumping into each other still use the 30x30x56 box. Also marks
                                where every body trail starts with a small cyan cross.
-                    TRAILS: an ON / OFF switch each for LEFT FOOT, RIGHT FOOT, LEFT HAND, RIGHT HAND, HEAD
+                    TRAILS: TRAIL TIME - how many seconds back every body trail reaches (default 1.25,
+                               0.05 .. 6 in steps of 0.05; saved); then an ON / OFF switch each for LEFT FOOT, RIGHT FOOT, LEFT HAND, RIGHT HAND, HEAD
                                and TORSO (all on by default; see BODY TRAILS)
                     CHARACTER - MODEL FORWARD / RIGHT / UP shift the drawn
                       model (defaults forward -2, right -4: the fit for this model), MODEL WIDTH % /
