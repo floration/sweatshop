@@ -100,6 +100,12 @@ static void drawEnemy(Img& c, const Enemy& e) {
     if (e.type == E_TRASH) f = e.state == 1 ? 1 : 0;
     if (e.type == E_CLOWN || e.type == E_FRENCH || e.type == E_COUCH || e.type == E_MIL) f = e.shootT < 0.35f ? 1 : 0;
     if (e.type == E_SQUARE) f = e.shootT < 0.5f ? 1 : 0;
+    if (e.type == E_FRIED || e.type == E_DONKEY) f = e.shootT < 0.35f ? 1 : 0;
+    if (e.type == E_ELEPHANT) f = e.shootT < 0.5f ? 1 : 0;
+    if (e.type == E_STOCK) f = e.state;
+    if (e.type == E_SODA) f = e.state;
+    if (e.type == E_LONGHORN) f = e.state ? (((int)(e.t * (e.state == 2 ? 14 : 4))) & 1) : (((int)(e.t * 6)) & 1);
+    if (e.type == E_BEAR) f = fabsf(e.x - g.px - 80) < 120 ? 1 : (((int)(e.t * 4)) & 1);
     if (e.type == E_JELLO) f = (e.state ? 2 : 0) + (((int)(e.t * 6)) & 1);
     if (e.type == E_CAMPOLE) f = ((int)(e.t * 3)) & 1;
     u32 fl = e.flash > 0 ? WHITE : 0;
@@ -108,7 +114,7 @@ static void drawEnemy(Img& c, const Enemy& e) {
     // balloon sprites hang a string below the balloon: shift them so the balloon itself sits on the hitbox
     bool bal = e.type == E_BALLOON || e.type == E_CARRIER; float dy = bal ? 9.0f : 0;
     if (e.type == E_CARRIER) spr(c, g_spr[SP_BADGE].f[0], e.x, e.y + 44);
-    float dx = e.type == E_DRONE && e.state == 2 ? g_rng.r(-2, 2) : 0;
+    float dx = (e.type == E_DRONE && e.state == 2) || (e.type == E_SODA && e.state == 0) || (e.type == E_LONGHORN && e.state == 1) ? g_rng.r(-2, 2) : 0;
     spr(c, a.f[f], e.x + dx, e.y + dy, e.type == E_GOLDEAGLE, fl);
     if (e.maxhp >= 8 && e.hp < e.maxhp && e.type != E_MOTHER && e.type != E_KING) {
         int w = (int)(e.hw * 1.4f), x = (int)(e.x - w / 2) + g_ox, y = (int)(e.y - e.hh - 8) + g_oy; c.rect(x - 1, y - 1, w + 2, 5, BLACK); c.rect(x, y, (int)(w * tmax(0.0f, e.hp / e.maxhp)), 3, 0xffff3030u); }
@@ -168,6 +174,9 @@ static void drawWorld(Img& c) {
                       c.pset((int)(x + cx2 * 0.6f), (int)(y + sy2 * 0.6f), 0xffaa0000u); break; }   // tumbling tv remote
             case 8: { float a = s.rot, cx2 = cosf(a) * 8, sy2 = sinf(a) * 8; c.line(x - cx2, y - sy2, x + cx2, y + sy2, BLACK, 6); c.line(x - cx2 * 0.7f, y - sy2 * 0.7f, x + cx2 * 0.7f, y + sy2 * 0.7f, 0xffffee99u, 4);
                       c.disc(x - cx2, y - sy2, 2, 0xffaa5500u); c.disc(x + cx2, y + sy2, 2, 0xffaa5500u); break; }   // rolling pin, end over end
+            case 9: { float a = s.rot, cx2 = cosf(a) * 6, sy2 = sinf(a) * 6; c.line(x, y, x + cx2, y + sy2, BLACK, 3); c.line(x, y, x + cx2, y + sy2, 0xffffee99u, 1.5f); c.disc(x - cx2 * 0.3f, y - sy2 * 0.3f, 4.5f, BLACK); c.disc(x - cx2 * 0.3f, y - sy2 * 0.3f, 3.5f, 0xffaa5500u); break; }   // drumstick
+            case 10: c.rect((int)x - 3, (int)y - 3, 7, 7, BLACK); c.rect((int)x - 2, (int)y - 2, 5, 5, 0xff33ffffu); c.pset((int)x - 1, (int)y - 1, WHITE); break;   // ice cube / water
+            case 11: { float a = s.rot; c.ring(x, y, 5, 2, BLACK); c.ring(x, y, 4, 1, 0xffaaaaaau); c.rect((int)(x + cosf(a) * 4) - 2, (int)(y + sinf(a) * 4) - 2, 4, 4, C_FIELD); break; }   // horseshoe
             case 5: { int k = ((int)(s.rot * 2)) & 1; if (k) c.oEllipse(x, y, 5, 2, 0xff005500u); else c.oEllipse(x, y, 2, 5, 0xff005500u); c.pset((int)x, (int)y, 0xff33ff22u); break; }   // tumbling pickle
         }
     }

@@ -41,6 +41,12 @@ THE GAME
   couch potatoes (fly the sofa in, throw the TV remote), Jell-O molds (shoot a big one, it splits into two),
   the mother-in-law (curlers, nagging, rolling pins) and The Square (moves only in straight lines, fires
   square volleys). Remotes and rolling pins can be shot out of the air.
+- The Americana division: cowboy hats on the wind, sweet tea (ice cubes; hurt it for a SUGAR RUSH),
+  fried chicken buckets (drumsticks), Doc Soda cans (shaken, then blast off at you), the Stock Market
+  (jumps at random, sometimes CRASHES), police cars (pull up, fire, floor it past you), longhorns (paw,
+  snort, charge down your row), bull and bear markets (diagonal charges, up and down), and the donkey
+  (bucks horseshoes) and elephant (trunk spray) for election season. The Constitution floats by as a
+  bonus target: shoot it for a power-up, a feather and a bag of cash.
 - Obstacles: trash cans (lid pops, garbage flies), CCTV camera poles (fire tracers at you) and traffic lights
   (green rolls in, red stops and fires a volley). They're tough and soak up bullets; ramming one hurts,
   but letting one drift past is free.

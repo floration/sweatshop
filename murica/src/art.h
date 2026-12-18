@@ -88,7 +88,8 @@ struct Anim { Img f[4]; int n; };
 enum SprId { SP_BALLOON_R, SP_BALLOON_W, SP_BALLOON_B, SP_BALLOON_G, SP_VULTURE, SP_BEE, SP_REDCOAT, SP_UFO, SP_TAXMAN, SP_DRONE, SP_BLIMP, SP_MOTHER, SP_KING, SP_EAGLE,
     SP_COIN, SP_BILL, SP_BAG, SP_FEATHER, SP_AMMO, SP_BADGE, SP_FORM, SP_ROCKET, SP_SHELL, SP_STAR,
     SP_TRASH, SP_CAMPOLE, SP_TLIGHT, SP_BURGER, SP_CLOWN, SP_SCOOTER, SP_FRENCH, SP_BEETLE,
-    SP_HOTDOG, SP_COUCH, SP_JELLO, SP_SQUARE, SP_MIL, SP_CHICKEN, SP_COUNT };
+    SP_HOTDOG, SP_COUCH, SP_JELLO, SP_SQUARE, SP_MIL, SP_CHICKEN,
+    SP_HAT, SP_LONGHORN, SP_FRIED, SP_TEA, SP_SODA, SP_COP, SP_STOCK, SP_BULL, SP_BEAR, SP_DONKEY, SP_ELEPHANT, SP_CONST, SP_COUNT };
 static Anim g_spr[SP_COUNT];
 
 static void drawBalloon(Img& m, u32 col, int fr) {
@@ -388,6 +389,129 @@ static void drawChicken(Img& m, int fr) {   // a rubber chicken: limp yellow bod
     else { float w[] = { 22, 15, 26, 26, 32, 22, 30, 15 }; m.oPoly(w, 4, y); }
     m.line(35, 12, 37, 9, BLACK); m.line(35, 14, 37, 15, BLACK);                                   // tail
 }
+// ---- the americana division
+static void drawHat(Img& m, int fr) {   // a ten-gallon hat, star on the band; frame 1 it tips
+    m.make(44, 24); u32 felt = 0xffaa5500u, dark = 0xff550000u; int o = fr ? 1 : 0;
+    float brim[] = { 1, 17.0f - o, 8, 13, 36, 13, 43, 17.0f + o, 36, 20, 8, 20 }; m.oPoly(brim, 6, felt);
+    float crown[] = { 10, 15, 12, 4, 18, 2, 22, 6, 26, 2, 32, 4, 34, 15 }; m.oPoly(crown, 7, felt);
+    m.line(22, 6, 22, 11, dark); m.rect(11, 11, 23, 3, dark); m.oEllipse(22, 12, 2, 2, 0xffffbb22u);
+    m.line(14, 6, 13, 12, 0xffff7722u);   // a bit of shine
+}
+static void drawLonghorn(Img& m, int fr) {   // a Texas longhorn steer, horns wider than it is
+    m.make(74, 42); u32 hide = 0xffaa5500u, horn = 0xffffee99u;
+    for (int i = 0; i < 4; i++) { float x = 30.0f + i * 10, k = ((i + fr) & 1) ? 3.0f : -3.0f; m.line(x, 28, x + k, 40, BLACK, 4); m.line(x, 28, x + k, 39, hide, 2); }
+    m.line(66, 16, 72, 30, BLACK, 2); m.rect(70, 29, 3, 4, BLACK);                               // tail
+    m.oEllipse(46, 21, 22, 11, hide); m.oEllipse(54, 18, 7, 5, WHITE); m.oEllipse(38, 26, 5, 3, WHITE);   // body + patches
+    m.oEllipse(17, 20, 8, 9, hide); m.oRect(11, 12, 6, 14, WHITE);                                // head, white blaze
+    m.oEllipse(11, 27, 5, 4, 0xffffee99u); m.pset(8, 27, BLACK); m.pset(8, 28, BLACK);            // muzzle, nostril
+    m.rect(14, 16, 3, 3, fr ? 0xffaa0000u : BLACK);                                                // eye (red when it means it)
+    m.line(19, 11, 4, 3, BLACK, 5); m.line(19, 11, 4, 3, horn, 3); m.line(4, 3, 0, 6, BLACK, 3); m.line(4, 3, 1, 6, horn, 1.5f);   // near horn, swept forward
+    m.line(20, 11, 36, 2, BLACK, 5); m.line(20, 11, 36, 2, horn, 3); m.line(36, 2, 40, 4, BLACK, 3);   // far horn, swept back
+}
+static void drawFried(Img& m, int fr) {   // a red-and-white bucket of fried chicken, mad about it
+    m.make(42, 48);
+    float bk[] = { 5, 18, 37, 18, 33, 46, 9, 46 }; m.oPoly(bk, 4, WHITE);
+    for (int y = 19; y < 46; y++) for (int x = 6; x < 37; x++) if (m.at(x, y) == WHITE && ((x / 5) & 1)) m.pset(x, y, 0xffaa0000u);   // stripes
+    m.oRect(4, 15, 34, 5, 0xffaa0000u);
+    for (int i = 0; i < 3; i++) { float x = 11.0f + i * 10; m.oEllipse(x, 12, 6, 6, 0xffaa5500u); m.pset((int)x - 2, 10, 0xffffbb22u); m.pset((int)x + 2, 13, 0xffffbb22u); }   // drumsticks in the bucket
+    if (fr) { m.line(10, 6, 4, -2, BLACK, 4); m.line(10, 6, 4, -2, 0xffffee99u, 2); m.oEllipse(13, 6, 6, 5, 0xffaa5500u); }   // winding one up
+    else { m.line(30, 6, 36, 0, BLACK, 4); m.line(30, 6, 36, 1, 0xffffee99u, 2); }
+    m.oRect(11, 26, 7, 6, WHITE); m.oRect(24, 26, 7, 6, WHITE); m.rect(12, 28, 3, 3, BLACK); m.rect(25, 28, 3, 3, BLACK);   // eyes
+    m.line(10, 24, 18, 27, BLACK, 2); m.line(32, 24, 24, 27, BLACK, 2);
+    m.oRect(15, 36, 12, 4, BLACK); m.rect(16, 37, 10, 1, WHITE);                                   // gritted teeth
+}
+static void drawTea(Img& m, int fr) {   // a mason jar of sweet tea: ice, lemon, striped straw
+    m.make(30, 46); u32 glass = 0xffaaaaaau, tea = 0xffaa5500u;
+    m.line(18, 0, 22, 12, BLACK, 4); m.line(18, 1, 22, 12, WHITE, 2); for (int i = 0; i < 3; i++) m.pset(19 + i, 3 + i * 3, 0xffaa0000u);   // straw
+    m.oRect(4, 10, 22, 5, glass); m.line(5, 12, 24, 12, 0xff555555u);                                // lid ring
+    m.oRect(3, 15, 24, 29, glass); m.rect(5, 18, 20, 24, tea);                                       // jar, tea
+    m.rect(7, 20 + fr, 5, 5, WHITE); m.rect(15, 23 - fr, 5, 5, WHITE); m.rect(9, 30 + fr, 5, 4, WHITE);   // ice
+    m.oEllipse(4, 18, 4, 4, 0xffffff44u); m.line(1, 18, 7, 18, 0xffffee99u);                         // lemon on the rim
+    m.rect(6, 36, 2, 2, BLACK); m.rect(12, 36, 2, 2, BLACK); m.line(6, 40, 13, 40, BLACK);          // smug face
+    m.line(24, 17, 24, 40, WHITE);                                                                    // glint
+}
+static void drawSoda(Img& m, int fr) {   // "Doc Soda": a maroon can with a doctor's head mirror; frame 1 it's fizzing
+    m.make(26, 44); u32 can = 0xff550000u;
+    if (fr) for (int i = 0; i < 6; i++) m.rect(4 + i * 3, i & 1 ? 0 : 2, 2, 2, WHITE);
+    m.oRect(4, 6, 18, 36, can); m.rect(5, 6, 16, 3, 0xffaaaaaau); m.rect(5, 39, 16, 3, 0xffaaaaaau);   // can, rims
+    m.oEllipse(13, 21, 7, 8, WHITE); if (g_pf.ok) text(m, 9, 16, "DR", 0xffaa0000u);                 // label
+    m.oEllipse(12, 7, 4, 2, 0xffaaaaaau); m.disc(12, 7, 1.5f, WHITE);                               // head mirror
+    m.rect(7, 31, 2, 2, WHITE); m.rect(13, 31, 2, 2, WHITE); m.line(7, 35, 14, 35, WHITE);          // face
+    m.line(20, 9, 20, 38, 0xffaa0000u);
+}
+static void drawCop(Img& m, int fr) {   // a black-and-white with the light bar going
+    m.make(86, 46);
+    m.oRect(36, 2, 16, 5, BLACK); m.rect(37, 3, 7, 3, fr ? 0xffaa0000u : 0xff550000u); m.rect(44, 3, 7, 3, fr ? 0xff000055u : 0xff5555ffu);   // lights
+    float cab[] = { 20, 20, 30, 7, 62, 7, 70, 20 }; m.oPoly(cab, 4, WHITE);
+    float w1[] = { 24, 19, 32, 10, 44, 10, 44, 19 }; m.oPoly(w1, 4, 0xff5555ffu); float w2[] = { 48, 10, 60, 10, 66, 19, 48, 19 }; m.oPoly(w2, 4, 0xff5555ffu);
+    m.oEllipse(38, 14, 4, 4, 0xffffee99u); m.rect(34, 9, 8, 3, 0xff000055u); m.rect(33, 13, 5, 2, BLACK);   // the officer: cap, shades
+    m.oRect(2, 19, 82, 16, BLACK); m.oRect(28, 19, 36, 16, WHITE); m.line(46, 20, 46, 34, 0xffaaaaaau);   // body, white doors
+    m.oEllipse(39, 27, 5, 5, 0xffffbb22u); m.pset(39, 27, 0xffaa5500u);                                 // badge on the door
+    m.rect(2, 22, 4, 4, 0xffffff44u); m.rect(80, 22, 4, 4, 0xffaa0000u);                                 // head/tail lights
+    m.line(30, 14, 22, 15, BLACK, 3); m.rect(16, 13, 7, 3, BLACK);                                        // arm out the window, sidearm
+    m.oEllipse(18, 36, 7, 7, BLACK); m.oEllipse(68, 36, 7, 7, BLACK); m.disc(18, 36, 3, 0xffaaaaaau); m.disc(68, 36, 3, 0xffaaaaaau);
+    m.pset(fr ? 16 : 20, 36, BLACK); m.pset(fr ? 66 : 70, 36, BLACK);
+}
+static void drawStock(Img& m, int fr) {   // the stock market: a ticker screen with a mind of its own (frame 0 up, 1 down)
+    m.make(54, 42); m.oRect(0, 0, 54, 36, 0xff555555u); m.rect(3, 3, 48, 30, BLACK);
+    for (int x = 9; x < 51; x += 8) m.line((float)x, 4, (float)x, 32, 0xff003322u); for (int y = 9; y < 33; y += 8) m.line(4, (float)y, 50, (float)y, 0xff003322u);
+    u32 c = fr ? 0xffff2222u : 0xff33ff22u; const float up[] = { 6, 28, 14, 22, 20, 25, 28, 14, 34, 18, 44, 7 }, dn[] = { 6, 8, 14, 12, 20, 9, 28, 20, 34, 16, 44, 29 };
+    const float* p = fr ? dn : up; for (int i = 0; i < 5; i++) m.line(p[i * 2], p[i * 2 + 1], p[i * 2 + 2], p[i * 2 + 3], c, 2);
+    if (fr) { float a[] = { 40, 26, 49, 31, 46, 22 }; m.poly(a, 3, c); } else { float a[] = { 40, 10, 49, 5, 46, 14 }; m.poly(a, 3, c); }
+    m.oRect(22, 36, 10, 5, 0xff555555u);
+}
+static void drawBull(Img& m, int fr) {   // a charging bull: head down, nose ring, steam
+    m.make(66, 42); u32 hide = 0xff550000u;
+    for (int i = 0; i < 4; i++) { float x = 26.0f + i * 10, k = ((i + fr) & 1) ? 4.0f : -4.0f; m.line(x, 28, x + k, 40, BLACK, 4); m.line(x, 28, x + k, 39, hide, 2); }
+    m.oEllipse(42, 21, 21, 12, hide); m.oEllipse(28, 16, 9, 9, hide);                              // body + hump
+    m.oEllipse(13, 24, 9, 8, hide); m.oEllipse(7, 29, 5, 3, 0xffaa5500u);                          // head down, snout
+    m.ring(6, 32, 2.5f, 1, 0xffffbb22u); m.rect(11, 21, 3, 3, 0xffaa0000u);                        // nose ring, mean eye
+    m.line(16, 17, 8, 9, BLACK, 4); m.line(16, 17, 8, 9, 0xffffee99u, 2); m.line(18, 17, 24, 8, BLACK, 4); m.line(18, 17, 24, 8, 0xffffee99u, 2);   // horns
+    m.line(62, 14, 65, 24, BLACK, 2);
+    if (fr) { m.ellipse(2, 27, 2, 2, WHITE); m.ellipse(0, 31, 2, 2, 0xffaaaaaau); }                // steam
+}
+static void drawBear(Img& m, int fr) {   // a grizzly on all fours; frame 1 it takes a swipe
+    m.make(62, 44); u32 fur = 0xffaa5500u, dk = 0xff550000u;
+    m.oEllipse(36, 22, 22, 13, fur); m.oEllipse(44, 16, 10, 7, fur);
+    m.oRect(46, 28, 8, 14, fur); m.oRect(32, 28, 8, 14, fur); m.oRect(22, 28, 8, 14, fur);
+    m.oEllipse(14, 20, 10, 9, fur); m.oEllipse(8, 23, 5, 4, 0xffffee99u); m.pset(4, 22, BLACK); m.pset(4, 23, BLACK);   // head, muzzle, nose
+    m.oEllipse(17, 11, 3, 3, fur); m.rect(11, 17, 2, 2, BLACK); m.line(7, 27, 11, 27, dk);
+    if (fr) { m.line(20, 26, 6, 34, BLACK, 7); m.line(20, 26, 6, 34, fur, 5); for (int i = 0; i < 3; i++) m.line(5.0f, 31.0f + i * 2, 1, 30.0f + i * 3, WHITE); }   // swipe, claws out
+    else { m.oRect(14, 28, 8, 14, fur); }
+}
+static void drawDonkey(Img& m, int fr) {   // a stubborn donkey in a star blanket; frame 1 it bucks
+    m.make(62, 48); u32 c = 0xffaaaaaau, dk = 0xff555555u;
+    float by = fr ? -3.0f : 0.0f;
+    m.line(40, 30, 40, 46, BLACK, 4); m.line(40, 30, 40, 45, c, 2); m.line(28, 30, 28, 46, BLACK, 4); m.line(28, 30, 28, 45, c, 2);   // front legs
+    if (fr) { m.line(50, 26 + by, 60, 20, BLACK, 4); m.line(50, 26 + by, 60, 20, c, 2); m.line(54, 28 + by, 61, 28, BLACK, 4); m.line(54, 28 + by, 61, 28, c, 2); }   // kicking
+    else { m.line(50, 30, 52, 46, BLACK, 4); m.line(50, 30, 52, 45, c, 2); m.line(54, 30, 57, 46, BLACK, 4); m.line(54, 30, 57, 45, c, 2); }
+    m.oEllipse(42, 24 + by, 17, 9, c);
+    m.oRect(32, 15 + (int)by, 20, 12, 0xff0000bbu); for (int i = 0; i < 3; i++) m.pset(36 + i * 6, 19 + (int)by + (i & 1) * 3, WHITE);   // blanket with stars
+    m.line(26, 20, 16, 10, BLACK, 7); m.line(26, 20, 16, 10, c, 5);                                     // neck
+    m.oEllipse(12, 12, 8, 6, c); m.oEllipse(5, 14, 4, 4, dk); m.pset(3, 14, BLACK);                    // head, muzzle
+    m.oEllipse(16, 2, 2, 6, c); m.oEllipse(21, 3, 2, 6, c); m.rect(11, 9, 2, 2, BLACK);                 // long ears
+    m.line(59, 20 + by, 61, 30 + by, BLACK, 2);
+}
+static void drawElephant(Img& m, int fr) {   // an elephant in a red star blanket; frame 1 the trunk comes up to spray
+    m.make(84, 60); u32 c = 0xffaaaaaau, dk = 0xff555555u;
+    for (int i = 0; i < 4; i++) m.oRect(30 + i * 12, 40, 9, 18, c);
+    m.oEllipse(50, 30, 30, 18, c);
+    m.oRect(38, 15, 28, 18, 0xffaa0000u); m.rect(38, 15, 28, 4, 0xff0000bbu); for (int i = 0; i < 3; i++) m.pset(44 + i * 8, 25 + (i & 1) * 3, WHITE);   // blanket
+    m.oEllipse(22, 26, 14, 14, c); m.oEllipse(30, 24, 9, 12, dk); m.oEllipse(29, 24, 7, 10, c);   // head, big ear
+    m.rect(15, 22, 3, 3, BLACK);
+    if (fr) { m.line(10, 32, 6, 20, BLACK, 7); m.line(10, 32, 6, 20, c, 5); m.line(6, 20, 2, 12, BLACK, 5); m.line(6, 20, 2, 13, c, 3); }   // trunk up
+    else { m.line(10, 32, 6, 46, BLACK, 7); m.line(10, 32, 6, 46, c, 5); m.line(6, 46, 3, 52, BLACK, 5); m.line(6, 46, 3, 51, c, 3); }
+    m.line(14, 34, 8, 38, BLACK, 3); m.line(14, 34, 8, 38, WHITE, 1.5f);                                 // tusk
+    m.line(80, 26, 83, 36, BLACK, 2);
+}
+static void drawConst(Img& m, int fr) {   // the Constitution: a parchment scroll with a quill
+    m.make(44, 56); u32 pa = 0xffffee99u, sh = 0xffaa5500u;
+    m.oRect(5, 6, 34, 44, pa);
+    m.oEllipse(22, 6, 19, 4, pa); m.line(4, 6, 40, 6, sh); m.oEllipse(22, 50, 19, 4, pa); m.line(4, 50, 40, 50, sh);   // rolled ends
+    if (g_pf.ok) { text(m, 9, 12, "We the", BLACK); text(m, 9, 22, "People", BLACK); }
+    for (int i = 0; i < 4; i++) m.line(9, 34.0f + i * 4, 35.0f - (i == 3 ? 10 : 0), 34.0f + i * 4, 0xff555555u);
+    float q[] = { 34, 40, 44, 18.0f + fr * 2, 40, 18.0f + fr * 2 }; m.oPoly(q, 3, WHITE); m.line(34, 40, 30, 46, BLACK, 2);   // quill
+}
 static void drawBadge(Img& m) {
     m.make(28, 28); m.oEllipse(14, 14, 12, 12, C_BLUE); m.ring(14, 14, 12, 2, WHITE);
     float st[20]; for (int i = 0; i < 10; i++) { float a = -PI / 2 + i * PI / 5, r = (i & 1) ? 3.6f : 8.5f; st[i * 2] = 14 + cosf(a) * r; st[i * 2 + 1] = 14.5f + sinf(a) * r; } m.poly(st, 10, WHITE);
@@ -420,6 +544,8 @@ static void buildArt() {
     g_spr[SP_SQUARE].n = 2; for (int f = 0; f < 2; f++) drawSquare(g_spr[SP_SQUARE].f[f], f);
     g_spr[SP_MIL].n = 2; for (int f = 0; f < 2; f++) drawMIL(g_spr[SP_MIL].f[f], f);
     g_spr[SP_CHICKEN].n = 2; for (int f = 0; f < 2; f++) drawChicken(g_spr[SP_CHICKEN].f[f], f);
+    void (*AM[12])(Img&, int) = { drawHat, drawLonghorn, drawFried, drawTea, drawSoda, drawCop, drawStock, drawBull, drawBear, drawDonkey, drawElephant, drawConst };
+    for (int k = 0; k < 12; k++) { g_spr[SP_HAT + k].n = 2; for (int f = 0; f < 2; f++) AM[k](g_spr[SP_HAT + k].f[f], f); }
     // pickups
     // the small drops are dollar bills tumbling end over end (4 frames: flat, turning, edge-on, turning back)
     Anim& co = g_spr[SP_COIN]; co.n = 4; const int bw[4] = { 14, 9, 2, 9 };

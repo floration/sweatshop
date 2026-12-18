@@ -94,10 +94,22 @@ static const Beast BEASTS[] = {
     { E_UFO, SP_UFO, 0, 2, "UFO", "wave 7", { "Hunts your height, then fires a laser line", "straight down the row. Leaves when bored.", "" } },
     { E_CAMPOLE, SP_CAMPOLE, 0, 2, "Camera Pole", "wave 7", { "Smile, you're on camera. Fires tracers at you.", "Stands on the bottom edge. Tough.", "An obstacle: drifting past is free." } },
     { E_SQUARE, SP_SQUARE, 0, 2, "The Square", "wave 7", { "Strictly by the book. Only moves in straight", "lines and fires its bullets in a neat square.", "Two squares from wave 12. Daddy-o, he's tough." } },
+    { E_HAT, SP_HAT, 0, 2, "Cowboy Hat", "wave 4", { "Ten gallons of attitude, sailing in on the wind.", "Rams you if you let it.", "" } },
+    { E_TEA, SP_TEA, 0, 2, "Sweet Tea", "wave 4", { "Fires ice cubes three at a time. Hurt it and the", "SUGAR RUSH kicks in: faster, wilder, more ice.", "Bless your heart." } },
+    { E_FRIED, SP_FRIED, 0, 2, "Fried Chicken", "wave 5", { "An angry bucket. Parks and pelts you with", "drumsticks. Two at a time from wave 12.", "Finger lickin' dangerous." } },
+    { E_SODA, SP_SODA, 0, 2, "Doc Soda", "wave 5", { "Somebody shook it. Rattles for a second, then", "blasts off at you on its own fizz.", "" } },
+    { E_STOCK, SP_STOCK, 0, 2, "The Stock Market", "wave 6", { "Jumps up and down at random. Every so often", "it CRASHES straight to the floor.", "Past performance is no guarantee." } },
+    { E_COP, SP_COP, 0, 2, "Police Car", "wave 7", { "Pulls up with the lights going, the officer", "fires a few rounds, then floors it past you.", "Don't let it get past." } },
+    { E_LONGHORN, SP_LONGHORN, 0, 2, "Longhorn", "wave 8", { "Ambles in, paws the dirt, snorts... then", "charges straight down your row. Move.", "Everything's bigger in Texas, horns included." } },
+    { E_BULL, SP_BULL, 0, 2, "Bull Market", "wave 9", { "Charges in on a diagonal, heading up.", "Bounces off the edges.", "" } },
+    { E_BEAR, SP_BEAR, 0, 2, "Bear Market", "wave 9", { "Charges in on a diagonal, heading down,", "and swipes when it gets close.", "" } },
+    { E_DONKEY, SP_DONKEY, 0, 2, "Donkey", "wave 10", { "Trots in, turns round and bucks horseshoes.", "Two at a time from wave 14. Stubborn.", "Brings the elephant along. Election season." } },
+    { E_ELEPHANT, SP_ELEPHANT, 0, 2, "Elephant", "wave 10", { "Big, slow and very tough. Hoses you down", "with a trunkful of water.", "Never forgets. Never votes for the donkey." } },
     { E_BLIMP, SP_BLIMP, 0, 2, "Tax Blimp", "wave 8", { "Huge and slow. Drops cannonballs and", "releases bees. Drops goodies when popped.", "" } },
     { E_MOTHER, SP_MOTHER, 0, 2, "THE MOTHERSHIP", "boss, wave 11", { "Laser fans, drone squadrons, bullet rings.", "Comes back every 22 waves, tougher.", "" } },
     { E_KING, SP_KING, 0, 2, "THE TAXMAN KING", "boss, wave 22", { "Tax form spreads, Taxman escorts, and the", "AUDIT beam down your row. Move!", "" } },
     { E_GOLDEAGLE, SP_EAGLE, 2, 2, "Golden Eagle", "bonus", { "Zips across the top now and then.", "Shoot it for a power-up and a bag of cash.", "" } },
+    { E_CONST, SP_CONST, 0, 2, "The Constitution", "bonus", { "Drifts by now and then. Shoot it to amend it:", "a power-up, a feather and a bag of cash.", "We the People approve." } },
     { E_CARRIER, SP_BALLOON_B, 0, 2, "Star Balloon", "bonus", { "Carries a star badge. Pop it and", "shoot the badge for a power-up.", "" } },
 };
 static const int NBEASTS = (int)(sizeof BEASTS / sizeof BEASTS[0]);
@@ -133,12 +145,12 @@ static void drawBestiary(Img& c) {
     snprintf(ln, sizeof ln, "%d / %d", g_beast + 1, NBEASTS); textC(c, BX + 136, p.y + 9, ln, BLACK);
     button(c, ok.x, ok.y, ok.w, ok.h, "OK", true, ok.in(g_mouseX, g_mouseY), true);
     // a little strip of everyone, the current one boxed: click any to jump
-    for (int i = 0; i < NBEASTS; i++) { int x = tx + (i % 13) * 23, yy = BY + BH - 100 + (i / 13) * 23; c.rect(x, yy, 20, 20, i == g_beast ? C_TITLE : C_FIELD); c.frame(x - 1, yy - 1, 22, 22, BLACK);
-        const Img& t = g_spr[BEASTS[i].spr].f[BEASTS[i].f0]; float k = tmin(18.0f / t.w, 18.0f / t.h); c.clip(x, yy, 20, 20);
-        if (k >= 1) c.blit(t, x + 10 - t.w / 2, yy + 10 - t.h / 2); else c.blitScaled(t, x + 10 - t.w * k / 2, yy + 10 - t.h * k / 2, k); c.clip(PF_X, PF_Y, PF_W, PF_H); }
-    text(c, tx, BY + BH - 112 - 4, "Mouse wheel or arrow keys to flip through.", C_DGRAY);
+    for (int i = 0; i < NBEASTS; i++) { int x = tx + (i % 16) * 19, yy = BY + BH - 126 + (i / 16) * 19; c.rect(x, yy, 17, 17, i == g_beast ? C_TITLE : C_FIELD); c.frame(x - 1, yy - 1, 19, 19, BLACK);
+        const Img& t = g_spr[BEASTS[i].spr].f[BEASTS[i].f0]; float k = tmin(15.0f / t.w, 15.0f / t.h); c.clip(x, yy, 17, 17);
+        if (k >= 1) c.blit(t, x + 8 - t.w / 2, yy + 8 - t.h / 2); else c.blitScaled(t, x + 8 - t.w * k / 2, yy + 8 - t.h * k / 2, k); c.clip(PF_X, PF_Y, PF_W, PF_H); }
+    text(c, tx, BY + BH - 142, "Mouse wheel or arrow keys to flip through.", C_DGRAY);
 }
-static int beastStripAt(int x, int y) { int tx = BX + 276; for (int i = 0; i < NBEASTS; i++) { int bx = tx + (i % 13) * 23, by = BY + BH - 100 + (i / 13) * 23; if (x >= bx && x < bx + 20 && y >= by && y < by + 20) return i; } return -1; }
+static int beastStripAt(int x, int y) { int tx = BX + 276; for (int i = 0; i < NBEASTS; i++) { int bx = tx + (i % 16) * 19, by = BY + BH - 126 + (i / 16) * 19; if (x >= bx && x < bx + 17 && y >= by && y < by + 17) return i; } return -1; }
 
 static Game::R dialogOk() { return { CW / 2 - 40, PF_Y + 330, 80, 26 }; }
 static void drawDialog(Img& c) {
@@ -343,8 +355,14 @@ static void selfTest() {
       shot("dadjokes");
       // shoot a big Jell-O and check it splits
       for (auto& e : g.en) if (e.type == E_JELLO && !e.state) { g.killEnemy(e); break; } int little = 0; for (auto& e : g.en) if (!e.dead && e.type == E_JELLO && e.state) little++; LOG("jello split: %d little ones", little); }
-    { g.state = Game::ST_TITLE; g.en.clear(); g_mouseX = 0; g_mouseY = 0; g_dialog = 3;
-      g_beast = 13; shot("bestiary_jello"); g_beast = 20; shot("bestiary_square"); g_beast = 23; shot("bestiary_king"); g_dialog = 0; }
+    // the americana division, lined up
+    { g.newGame(); g.en.clear(); g.es.clear(); g.wave = 10; g.bannerT = 0; const int T[12] = { E_HAT, E_LONGHORN, E_FRIED, E_TEA, E_SODA, E_COP, E_STOCK, E_BULL, E_BEAR, E_DONKEY, E_ELEPHANT, E_CONST };
+      for (int i = 0; i < 12; i++) { Enemy& e = g.spawn(T[i], 0); e.x = 200.0f + (i % 6) * 105; e.y = e.baseY = PF_Y + 110.0f + (i / 6) * 200; e.shootT = 0.2f; }
+      g.lob(560, PF_Y + 300, 60, PF_Y + 300, 9); g.lob(640, PF_Y + 300, 60, PF_Y + 300, 11); g.enemyShot(500, PF_Y + 200, 60, PF_Y + 200, 200, 10);
+      shot("americana"); }
+    { g.state = Game::ST_TITLE; g.en.clear(); g.es.clear(); g_mouseX = 0; g_mouseY = 0; g_dialog = 3;
+      for (int i = 0; i < NBEASTS; i++) { if (BEASTS[i].type == E_JELLO) { g_beast = i; shot("bestiary_jello"); } if (BEASTS[i].type == E_LONGHORN) { g_beast = i; shot("bestiary_longhorn"); } if (BEASTS[i].type == E_KING) { g_beast = i; shot("bestiary_king"); } }
+      g_dialog = 0; }
     // a stacked mid-game run
     // every funky gun at once
     { g.newGame(); g.en.clear(); for (int u = U_SINE; u <= U_AIRRAID; u++) g.lv[u] = 4; g.feathers = 99; g.startWave(6); g.toSpawn = 0; g.bannerT = 0;
