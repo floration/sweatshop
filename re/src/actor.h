@@ -98,11 +98,225 @@ static Key zombiePose(int st, float t, float seed) {
     return k;
 }
 
+// ---- zombie kinds: each its own clothes, face, build and 256-colour atlas ----
+enum { ZK_GUARD, ZK_CLERK, ZK_DRIFTER, ZK_JANITOR, ZK_COUNT };
+static const char* ZK_NAMES[ZK_COUNT] = { "guard", "clerk", "drifter", "janitor" };
+static int zombieKind(const std::string& k, int idx) { for (int i = 0; i < ZK_COUNT; i++) if (k == ZK_NAMES[i]) return i; return ((idx % ZK_COUNT) + ZK_COUNT) % ZK_COUNT; }   // "zombie" = take turns
+
+// median cut down to a 256-colour CLUT (colours come out of rgb555, so never the transparent 0000)
+static void medianCut(const std::vector<vec3>& img, std::vector<u8>& out, u16* pal) {
+    std::vector<int> cnt(32768, 0); std::vector<u16> key(img.size());
+    for (size_t i = 0; i < img.size(); i++) { int r = tclamp((int)(img[i].x * 255), 0, 255) >> 3, g = tclamp((int)(img[i].y * 255), 0, 255) >> 3, b = tclamp((int)(img[i].z * 255), 0, 255) >> 3; key[i] = (u16)(r | g << 5 | b << 10); cnt[key[i]]++; }
+    std::vector<int> cols; for (int k = 0; k < 32768; k++) if (cnt[k]) cols.push_back(k);
+    struct Bx { int a, b; }; std::vector<Bx> bx; bx.push_back({ 0, (int)cols.size() }); auto ch = [](int k, int c) { return (k >> (c * 5)) & 31; };
+    while (bx.size() < 256) {
+        int best = -1, bc = 0; float bs = 0;
+        for (size_t i = 0; i < bx.size(); i++) { if (bx[i].b - bx[i].a < 2) continue; int mn[3] = { 31, 31, 31 }, mx[3] = { 0, 0, 0 }; long n = 0;
+            for (int j = bx[i].a; j < bx[i].b; j++) { for (int c = 0; c < 3; c++) { int v = ch(cols[j], c); mn[c] = tmin(mn[c], v); mx[c] = tmax(mx[c], v); } n += cnt[cols[j]]; }
+            for (int c = 0; c < 3; c++) { float s = (float)(mx[c] - mn[c]) * sqrtf((float)n); if (mx[c] > mn[c] && s > bs) { bs = s; best = (int)i; bc = c; } } }
+        if (best < 0) break; Bx B = bx[best];
+        std::sort(cols.begin() + B.a, cols.begin() + B.b, [&](int p, int q) { return ch(p, bc) < ch(q, bc); });
+        long tot = 0; for (int j = B.a; j < B.b; j++) tot += cnt[cols[j]]; long acc = 0; int m = B.a + 1; for (int j = B.a; j < B.b - 1; j++) { acc += cnt[cols[j]]; if (acc * 2 >= tot) { m = j + 1; break; } }
+        bx[best] = { B.a, m }; bx.push_back({ m, B.b });
+    }
+    std::vector<u8> map(32768, 0);
+    for (int i = 0; i < 256; i++) pal[i] = 0x0421;
+    for (size_t i = 0; i < bx.size(); i++) { double s[3] = { 0, 0, 0 }; long n = 0; for (int j = bx[i].a; j < bx[i].b; j++) { int c = cnt[cols[j]]; for (int q = 0; q < 3; q++) s[q] += ch(cols[j], q) * c; n += c; map[cols[j]] = (u8)i; }
+        if (n) pal[i] = psx::rgb555((int)(s[0] / n * 8.25), (int)(s[1] / n * 8.25), (int)(s[2] / n * 8.25)); }
+    out.resize(img.size()); for (size_t i = 0; i < img.size(); i++) out[i] = map[key[i]];
+}
+
+// the zombie atlas, 256x128: a cylinder-wrapped head (front at u=64) and a region per part
+struct ARect { int x, y, w, h; };
+static const ARect ZA_HEAD = { 0, 0, 128, 64 }, ZA_CHF = { 128, 0, 64, 64 }, ZA_CHB = { 192, 0, 64, 64 }, ZA_CHS = { 0, 64, 32, 64 }, ZA_SLV = { 32, 64, 32, 32 }, ZA_FARM = { 32, 96, 32, 32 },
+    ZA_HAND = { 64, 64, 32, 32 }, ZA_PELV = { 64, 96, 32, 32 }, ZA_THIGH = { 96, 64, 32, 64 }, ZA_SHIN = { 128, 64, 32, 64 }, ZA_SHOE = { 160, 64, 32, 32 }, ZA_SKIN = { 160, 96, 32, 32 };
+struct ZPaint {
+    std::vector<vec3> c; u32 sd;
+    explicit ZPaint(u32 seed) : c(256 * 128, V(.5f, .5f, .5f)), sd(seed) {}
+    vec3& at(int x, int y) { return c[(size_t)tclamp(y, 0, 127) * 256 + tclamp(x, 0, 255)]; }
+    float n(float x, float y, float s, u32 k, int o = 4) { return fbm(x * s, y * s, sd * 131 + k, o); }
+    float h(int x, int y, u32 k) { return hashf(x, y, sd * 977 + k); }
+    // cloth: big blotches, a weave, folds running across
+    void cloth(ARect r, vec3 base, u32 k, float fold = 1, float dirt = 1) {
+        for (int y = r.y; y < r.y + r.h; y++) for (int x = r.x; x < r.x + r.w; x++) { int ly = y - r.y;
+            float a = n((float)x, (float)y, .09f, k), w = n((float)x, (float)y, .7f, k + 1, 2), f = sinf(ly * .5f + n((float)x, (float)y, .06f, k + 2) * 10) * .5f + .5f;
+            vec3 col = base * (.8f + .38f * a + .14f * (w - .45f) - .16f * fold * f * f); float g = n((float)x, (float)y, .05f, k + 3); if (g > .55f) col = col * (1 - dirt * (g - .55f) * 1.4f);
+            if (h(x, y, k + 4) > .97f) col = col * .82f; at(x, y) = col; }
+    }
+    void seams(ARect r, float k = .7f) { for (int x = r.x; x < r.x + r.w; x++) { at(x, r.y) = at(x, r.y) * k; at(x, r.y + r.h - 1) = at(x, r.y + r.h - 1) * k; } for (int y = r.y; y < r.y + r.h; y++) { at(r.x, y) = at(r.x, y) * k; at(r.x + r.w - 1, y) = at(r.x + r.w - 1, y) * k; } }
+    // dead skin: mottled, bruised, veined
+    void skin(ARect r, vec3 base, u32 k) {
+        for (int y = r.y; y < r.y + r.h; y++) for (int x = r.x; x < r.x + r.w; x++) {
+            float a = n((float)x, (float)y, .12f, k), b = n((float)x, (float)y, .45f, k + 1, 3); vec3 col = base * (.8f + .35f * a + .16f * (b - .45f));
+            float br = n((float)x, (float)y, .08f, k + 2); if (br > .6f) col = mix(col, V(.30f, .22f, .30f), clampf((br - .6f) * 4, 0, .65f));
+            float v = fabsf(n((float)x, (float)y, .17f, k + 3, 3) - .46f); if (v < .011f) col = mix(col, V(.26f, .28f, .40f), .55f);
+            at(x, y) = col; }
+    }
+    // blood: soaked patches, darker where it's dried, runs dripping down from them
+    void blood(ARect r, float amt, u32 k) {
+        float th = 1.0f - amt * .5f;
+        for (int y = r.y; y < r.y + r.h; y++) for (int x = r.x; x < r.x + r.w; x++) { float b = n((float)x, (float)y, .1f, k + 10) + .22f * n((float)x, (float)y, .5f, k + 11, 2);
+            if (b > th) { float d = clampf((b - th) * 7, 0, 1); vec3 bc = mix(V(.50f, .06f, .05f), V(.20f, .02f, .02f), n((float)x, (float)y, .35f, k + 12, 2)); at(x, y) = mix(at(x, y), bc, d * .93f); } }
+        int nd = (int)(amt * r.w * .4f); for (int i = 0; i < nd; i++) { int x = r.x + (int)(h(i, 1, k + 13) * r.w), y0 = r.y + (int)(h(i, 2, k + 13) * r.h * .7f), L = 3 + (int)(h(i, 3, k + 13) * r.h * .45f);
+            for (int j = 0; j < L && y0 + j < r.y + r.h; j++) { float t = (float)j / L; at(x, y0 + j) = mix(at(x, y0 + j), V(.40f, .04f, .03f), .85f * (1 - t * .5f)); if (h(i, 4, k) > .55f && j < L * 2 / 3) at(x + 1, y0 + j) = mix(at(x + 1, y0 + j), V(.32f, .03f, .03f), .6f); }
+            at(x, y0 + L) = mix(at(x, y0 + L), V(.30f, .02f, .02f), .9f); }
+    }
+    void ell(float cx, float cy, float rx, float ry, vec3 col, float a, float soft = .35f) {
+        for (int y = (int)(cy - ry - 1); y <= (int)(cy + ry + 1); y++) for (int x = (int)(cx - rx - 1); x <= (int)(cx + rx + 1); x++) { float d = sqrtf(((x + .5f - cx) / rx) * ((x + .5f - cx) / rx) + ((y + .5f - cy) / ry) * ((y + .5f - cy) / ry));
+            float w = 1 - smooth(1 - soft, 1, d); if (w > 0) at(x, y) = mix(at(x, y), col, w * a); }
+    }
+    void mul(float cx, float cy, float rx, float ry, float k) { for (int y = (int)(cy - ry - 1); y <= (int)(cy + ry + 1); y++) for (int x = (int)(cx - rx - 1); x <= (int)(cx + rx + 1); x++) { float d = sqrtf(((x + .5f - cx) / rx) * ((x + .5f - cx) / rx) + ((y + .5f - cy) / ry) * ((y + .5f - cy) / ry)); float w = 1 - smooth(.5f, 1, d); if (w > 0) at(x, y) = at(x, y) * (1 + (k - 1) * w); } }
+    // an open wound: raw red flesh, a dark middle, a yellowed rim
+    void wound(float cx, float cy, float rx, float ry, u32 k) {
+        ell(cx, cy, rx + 1.2f, ry + 1.2f, V(.55f, .45f, .25f), .5f); ell(cx, cy, rx, ry, V(.62f, .10f, .08f), 1, .5f);
+        for (int y = (int)(cy - ry); y <= (int)(cy + ry); y++) for (int x = (int)(cx - rx); x <= (int)(cx + rx); x++) if (h(x, y, k) > .6f) { float d = ((x - cx) / rx) * ((x - cx) / rx) + ((y - cy) / ry) * ((y - cy) / ry); if (d < .8f) at(x, y) = mix(V(.80f, .25f, .18f), V(.25f, .02f, .02f), h(x, y, k + 1)); }
+        ell(cx, cy, rx * .4f, ry * .4f, V(.16f, .01f, .01f), .9f);
+    }
+    void rect(int x0, int y0, int w, int hh, vec3 col, float a = 1) { for (int y = y0; y < y0 + hh; y++) for (int x = x0; x < x0 + w; x++) at(x, y) = mix(at(x, y), col, a); }
+};
+
 // ---- the part meshes ----
 struct PartFace { int v[4]; vec3 n; u8 u[4], vv[4]; };
 struct Part { vec3 vert[8], vnrm[8]; PartFace face[6]; };
+struct HeadFace { int n, v[4]; vec3 nrm; u8 u[4], vv[4]; };
 struct Character {
     Part part[B_COUNT]; psx::Tex atlas, blob, glow; Anims anims; bool zombie = false;
+    std::vector<vec3> hv, hn; std::vector<HeadFace> hf;   // a rounded head (zombies); empty = the box head
+    static void rectUV(ARect r, u8* u, u8* v) { u8 a = (u8)(r.x + 1), b = (u8)(r.x + r.w - 2), c = (u8)(r.y + 1), d = (u8)(r.y + r.h - 2); u[0] = a; v[0] = c; u[1] = b; v[1] = c; u[2] = a; v[2] = d; u[3] = b; v[3] = d; }
+    // a low-poly human head: 12 around, 8 rings from the neck up, a jaw, a nose ridge, a fuller back of the skull. UVs wrap the cylinder.
+    void buildHead() {
+        hv.clear(); hn.clear(); hf.clear(); const int SEG = 12;
+        struct Ring { float y, rx, rz, zo; } RG[8] = { { -.045f, .047f, .049f, .016f }, { .035f, .068f, .082f, -.006f }, { .07f, .082f, .098f, -.004f }, { .115f, .091f, .104f, 0 },
+            { .155f, .095f, .106f, .004f }, { .195f, .09f, .101f, .008f }, { .228f, .07f, .08f, .01f }, { .25f, .036f, .042f, .008f } };
+        const float YT = .258f;
+        for (int i = 0; i < 8; i++) for (int j = 0; j < SEG; j++) { float th = -PI + j * 2 * PI / SEG; float s = sinf(th), c = cosf(th);
+            float rz = RG[i].rz * (c < 0 ? 1.0f : (i >= 3 && i <= 6 ? 1.1f : 1.0f)), rx = RG[i].rx * (i <= 2 ? .92f : 1.0f);   // jaw narrower, the skull fuller at the back
+            vec3 p = V(s * rx, RG[i].y, -c * rz + RG[i].zo);
+            if (j == SEG / 2) { if (i == 3) p.z -= .022f; if (i == 2) p.z -= .008f; if (i == 1) p.z -= .012f; }   // nose, upper lip, chin
+            if ((j == SEG / 2 - 1 || j == SEG / 2 + 1) && i == 4) p.z += .006f;   // the eyes sit back
+            hv.push_back(p); }
+        hv.push_back(V(0, YT, .006f)); int pole = (int)hv.size() - 1; float ymax = YT;
+        auto U = [&](int j) { float th = -PI + j * 2 * PI / SEG; return (u8)tclamp((int)(64 + th / PI * 63.5f), 0, 127); };
+        auto Vv = [&](float y) { return (u8)tclamp((int)((1 - y / ymax) * 63), 0, 63); };
+        for (int i = 0; i < 7; i++) for (int j = 0; j < SEG; j++) { HeadFace f; f.n = 4; int j1 = (j + 1) % SEG; f.v[0] = (i + 1) * SEG + j; f.v[1] = (i + 1) * SEG + j1; f.v[2] = i * SEG + j; f.v[3] = i * SEG + j1;
+            f.u[0] = U(j); f.u[1] = U(j + 1); f.u[2] = U(j); f.u[3] = U(j + 1); f.vv[0] = f.vv[1] = Vv(RG[i + 1].y); f.vv[2] = f.vv[3] = Vv(RG[i].y); hf.push_back(f); }
+        for (int j = 0; j < SEG; j++) { HeadFace f; f.n = 3; int j1 = (j + 1) % SEG; f.v[0] = pole; f.v[1] = 7 * SEG + j; f.v[2] = 7 * SEG + j1; f.v[3] = pole;
+            f.u[0] = (u8)((U(j) + U(j + 1)) / 2); f.u[1] = U(j); f.u[2] = U(j + 1); f.u[3] = f.u[0]; f.vv[0] = 0; f.vv[1] = f.vv[2] = Vv(RG[7].y); f.vv[3] = 0; hf.push_back(f); }
+        vec3 ctr = V(0, .13f, 0); hn.assign(hv.size(), V(0, 0, 0));
+        for (auto& f : hf) { vec3 a = hv[f.v[0]], b = hv[f.v[1]], c = hv[f.v[2]]; vec3 nn = norm(cross(b - a, c - a)); vec3 m = (a + b + c) * (1.0f / 3); if (dot(nn, m - ctr) < 0) nn = nn * -1.0f; f.nrm = nn; for (int q = 0; q < f.n; q++) hn[f.v[q]] += nn; }
+        for (auto& v : hn) v = norm(v);
+    }
+    // a zombie of one kind: same skeleton (a little bulkier or thinner), the round head, a hand-painted 8-bit atlas at VRAM (tpx, tpy)
+    void buildZombieKind(psx::TexMgr& tm, int kind, int tpx, int tpy) {
+        zombie = true; build(tm, false); buildHead();
+        float cw = 1, cd = 1, pw = 1, pd = 1;
+        if (kind == ZK_GUARD) { cw = 1.1f; cd = 1.12f; pw = 1.05f; pd = 1.08f; } if (kind == ZK_DRIFTER) { cw = .92f; cd = .88f; pw = .94f; pd = .92f; } if (kind == ZK_JANITOR) { cw = 1.05f; cd = 1.18f; pw = 1.04f; pd = 1.14f; }
+        for (int i = 0; i < 8; i++) { part[B_CHEST].vert[i].x *= cw; part[B_CHEST].vert[i].z *= cd; part[B_PELVIS].vert[i].x *= pw; part[B_PELVIS].vert[i].z *= pd; }
+        for (int b = 0; b < B_COUNT; b++) for (int f = 0; f < 6; f++) { ARect r = ZA_SKIN;
+            switch (b) { case B_PELVIS: r = ZA_PELV; break; case B_CHEST: r = f == 0 ? ZA_CHF : f == 1 ? ZA_CHB : ZA_CHS; break; case B_UARM_L: case B_UARM_R: r = ZA_SLV; break; case B_FARM_L: case B_FARM_R: r = ZA_FARM; break;
+                case B_HAND_L: case B_HAND_R: r = ZA_HAND; break; case B_THIGH_L: case B_THIGH_R: r = ZA_THIGH; break; case B_SHIN_L: case B_SHIN_R: r = ZA_SHIN; break; case B_FOOT_L: case B_FOOT_R: r = ZA_SHOE; break; }
+            rectUV(r, part[b].face[f].u, part[b].face[f].vv); }
+        ZPaint P((u32)(kind * 7 + 3)); paintZombie(P, kind);
+        std::vector<u8> idx; u16 pal[256]; medianCut(P.c, idx, pal); atlas = tm.upload8(tpx, tpy, 256, 128, idx.data(), pal);
+    }
+    static void paintZombie(ZPaint& P, int kind) {
+        vec3 skinC, shirt, pants, shoe, hair; bool bald = false;
+        switch (kind) {
+        case ZK_GUARD:   skinC = V(.60f, .63f, .54f); shirt = V(.52f, .58f, .70f); pants = V(.21f, .23f, .29f); shoe = V(.07f, .07f, .08f); hair = V(.62f, .55f, .36f); break;
+        case ZK_CLERK:   skinC = V(.64f, .65f, .68f); shirt = V(.80f, .77f, .70f); pants = V(.42f, .30f, .22f); shoe = V(.16f, .10f, .07f); hair = V(.20f, .14f, .10f); break;
+        case ZK_DRIFTER: skinC = V(.66f, .62f, .50f); shirt = V(.28f, .33f, .17f); pants = V(.20f, .14f, .12f); shoe = V(.10f, .08f, .07f); hair = skinC; bald = true; break;
+        default:         skinC = V(.56f, .58f, .52f); shirt = V(.30f, .40f, .42f); pants = V(.30f, .40f, .42f); shoe = V(.09f, .11f, .09f); hair = V(.52f, .52f, .50f); break;
+        }
+        // ---- head ----
+        P.skin(ZA_HEAD, skinC, 40);
+        for (int y = 50; y < 64; y++) for (int x = 0; x < 128; x++) P.at(x, y) = P.at(x, y) * (y < 57 ? .84f : .9f);   // under the jaw, the neck
+        for (int s = -1; s <= 1; s += 2) {
+            float ex = 64 + s * 9.0f, ey = 27;
+            P.mul(64 + s * 13.0f, 39, 6, 5, .8f);                                    // hollow cheeks
+            P.ell(64 + s * 31.75f, 30, 3.2f, 6, skinC * .72f, .9f); P.ell(64 + s * 31.75f, 30, 1.4f, 3, V(.22f, .14f, .14f), .8f);   // ears
+            P.ell(ex, ey, 6, 4, V(.20f, .12f, .16f), .85f);                          // sunken, bruised sockets
+            bool gone = (kind == ZK_CLERK && s < 0);
+            if (gone) { P.wound(ex, ey, 3.2f, 2.2f, 50); }
+            else { P.ell(ex, ey, 3.2f, 1.6f, V(.84f, .80f, .64f), 1, .25f); P.at((int)ex, (int)ey) = V(.62f, .66f, .66f); P.at((int)ex + s, (int)ey) = V(.50f, .54f, .55f);   // cloudy eye
+                P.at((int)ex - 2 * s, (int)ey) = V(.70f, .25f, .22f); }
+            P.ell(64 + s * 3.0f, 37, 1.2f, .8f, V(.10f, .04f, .04f), .9f);           // nostrils
+        }
+        for (int y = 22; y <= 23; y++) for (int x = 52; x <= 76; x++) P.at(x, y) = P.at(x, y) * .72f;   // brow shadow
+        for (int y = 27; y <= 36; y++) { P.at(63, y) = P.at(63, y) * 1.12f; P.at(64, y) = P.at(64, y) * 1.08f; P.at(61, y) = P.at(61, y) * .84f; P.at(66, y) = P.at(66, y) * .84f; }   // nose ridge
+        float mw = kind == ZK_DRIFTER ? 9.0f : 7.0f;
+        P.ell(64, 46, mw + 1.5f, 3.6f, V(.40f, .10f, .10f), .8f); P.ell(64, 46, mw, 2.6f, V(.10f, .02f, .02f), 1, .3f);   // lips, the open mouth
+        for (int x = (int)(64 - mw + 2); x <= (int)(64 + mw - 2); x++) { if ((x + (int)P.h(x, 0, 60) * 2) % 2 == 0 || P.h(x, 1, 61) > .4f) P.at(x, 44) = V(.78f, .72f, .52f); if (P.h(x, 2, 62) > .55f) P.at(x, 48) = V(.70f, .64f, .46f); }   // teeth
+        for (int i = 0; i < 9; i++) { int x = 58 + (int)(P.h(i, 3, 63) * 13), L = 4 + (int)(P.h(i, 4, 63) * 15); for (int j = 0; j < L && 48 + j < 64; j++) P.at(x, 48 + j) = mix(P.at(x, 48 + j), V(.42f, .04f, .03f), .85f - j * .02f); }   // blood down the chin
+        // hair (or a bald, blotched scalp)
+        for (int y = 0; y < 50; y++) for (int x = 0; x < 128; x++) {
+            float du = fabsf(x - 64.0f); float hl = du < 14 ? 11 : du < 30 ? 11 + (du - 14) * .8f : du < 44 ? 23.8f : 23.8f + (du - 44) * .9f; hl += P.n((float)x, 0, .3f, 70) * 4 - 2;
+            if (kind == ZK_CLERK) hl += du < 20 ? 3 + 4 * P.h(x / 3, 0, 71) : 2;   // a messy fringe
+            if (kind == ZK_JANITOR && du < 18) hl = -1;                             // receding
+            if (bald) { if (y < hl) { float s = P.n((float)x, (float)y, .2f, 72); if (s > .6f) P.at(x, y) = mix(P.at(x, y), V(.45f, .35f, .28f), .5f); } continue; }
+            if (y < hl) { float st = P.n(x * 1.6f, y * .25f, .5f, 73, 3), k = .55f + .7f * st; P.at(x, y) = mix(P.at(x, y), hair * k, clampf((hl - y) * .7f, 0, 1)); }
+        }
+        if (kind == ZK_GUARD) { P.wound(70, 15, 5, 4, 80); P.wound(82, 37, 2.5f, 2, 81); }
+        if (kind == ZK_CLERK) { P.wound(80, 41, 4, 1.6f, 82); }
+        if (kind == ZK_DRIFTER) { P.wound(56, 12, 4, 3, 83); P.wound(90, 24, 3, 5, 84); P.ell(44, 38, 4, 3, V(.45f, .40f, .30f), .7f); }
+        if (kind == ZK_JANITOR) { P.wound(40, 58, 6, 4, 85); P.wound(96, 26, 2, 4, 86); }
+        // ---- hands and bare forearms ----
+        P.skin(ZA_HAND, skinC * .95f, 41); P.skin(ZA_SKIN, skinC, 42);
+        for (int y = 64; y < 96; y++) for (int x = 64; x < 96; x++) { int lx = x - 64, ly = y - 64;
+            if (ly > 12 && (lx == 8 || lx == 15 || lx == 22)) P.at(x, y) = P.at(x, y) * .55f;   // between the fingers
+            if (ly == 12 || ly == 13) P.at(x, y) = P.at(x, y) * 1.1f;                         // knuckles
+            if (ly > 26) P.at(x, y) = mix(P.at(x, y), V(.30f, .10f, .09f), .55f);             // filthy nails
+        }
+        P.blood(ZA_HAND, .7f, 43);
+        // ---- clothes ----
+        ARect body[3] = { ZA_CHF, ZA_CHB, ZA_CHS };
+        for (int i = 0; i < 3; i++) P.cloth(body[i], shirt, 100 + i, 1, kind == ZK_JANITOR ? 1.5f : 1);
+        P.cloth(ZA_SLV, shirt, 110); P.cloth(ZA_PELV, pants, 111); P.cloth(ZA_THIGH, pants, 112); P.cloth(ZA_SHIN, pants, 113, 1.3f); P.cloth(ZA_SHOE, shoe, 114, .3f);
+        P.skin(ZA_FARM, skinC, 44);
+        const ARect& F = ZA_CHF; int cx = F.x + 32;
+        // collar: a V of skin at the throat, collar flaps either side
+        for (int y = 0; y < 14; y++) for (int x = F.x; x < F.x + 64; x++) { float d = fabsf(x + .5f - cx); if (d < 6 - y * .45f) P.at(x, y) = skinC * (.75f + .3f * P.n((float)x, (float)y, .3f, 45)); else if (d < 12 - y * .3f && y < 10 && kind != ZK_DRIFTER) P.at(x, y) = P.at(x, y) * (d < 9 - y * .3f ? 1.1f : .72f); }
+        if (kind == ZK_GUARD) {
+            for (int y = 10; y < 64; y++) P.at(cx, y) = P.at(cx, y) * .72f; for (int y = 14; y < 64; y += 9) P.ell((float)cx + .5f, (float)y, 1, 1, V(.82f, .82f, .86f), 1, .2f);   // placket, buttons
+            for (int s = -1; s <= 1; s += 2) { int px = cx + s * 15 - 6; P.rect(px, 17, 13, 1, shirt * .6f); P.rect(px, 17, 1, 11, shirt * .7f); P.rect(px + 12, 17, 1, 11, shirt * .7f); P.rect(px, 28, 13, 1, shirt * .7f); P.rect(px, 18, 13, 4, shirt * 1.05f, .6f); }   // pockets
+            P.ell((float)cx + 16, 13, 3, 3.4f, V(.80f, .66f, .25f), 1, .2f); P.ell((float)cx + 16, 13, 1.4f, 1.6f, V(.45f, .30f, .10f), 1, .2f);   // a brass badge
+            P.rect(cx - 21, 13, 9, 2, V(.75f, .75f, .72f));                                   // name bar
+            for (int y = 64; y < 96; y++) for (int x = 32; x < 64; x++) { int ly = y - 64; if (ly >= 19) P.at(x, y) = skinC * (.8f + .35f * P.n((float)x, (float)y, .12f, 46)); else if (ly >= 17) P.at(x, y) = P.at(x, y) * .7f; }   // short sleeves
+            P.blood(ZA_CHF, .75f, 120); P.blood(ZA_CHB, .3f, 121); P.blood(ZA_CHS, .4f, 122); P.blood(ZA_SLV, .3f, 123); P.blood(ZA_FARM, .6f, 124);
+            P.blood(ZA_THIGH, .25f, 125); P.blood(ZA_SHIN, .15f, 126);
+        }
+        if (kind == ZK_CLERK) {
+            for (int y = 6; y < 62; y++) { float w = 2.2f + (y - 6) * .05f; for (int x = (int)(cx - w); x <= (int)(cx + w); x++) { bool st = ((x + y) / 3) % 3 == 0; P.at(x, y) = (st ? V(.55f, .42f, .20f) : V(.42f, .09f, .11f)) * (.85f + .3f * P.n((float)x, (float)y, .3f, 47)); } }   // a striped tie
+            P.ell((float)cx, 7, 3, 2, V(.36f, .07f, .09f), 1, .2f);
+            P.rect(cx + 10, 17, 11, 12, P.at(cx + 10, 20) * .9f, .5f); P.rect(cx + 10, 17, 11, 1, shirt * .65f); P.rect(cx + 13, 12, 1, 7, V(.15f, .2f, .5f)); P.rect(cx + 16, 12, 1, 7, V(.08f, .08f, .08f));   // pocket, pens
+            for (int y = 96; y < 128; y++) for (int x = 32; x < 64; x++) { int ly = y - 96; if (ly < 7) P.at(x, y) = shirt * (.75f + .3f * P.n((float)x, (float)y, .4f, 48) - (ly % 3 == 0 ? .15f : 0)); }   // rolled cuffs
+            P.wound((float)cx - 12, 34, 7, 5, 127);
+            P.blood(ZA_CHF, .85f, 130); P.blood(ZA_CHB, .25f, 131); P.blood(ZA_CHS, .45f, 132); P.blood(ZA_SLV, .45f, 133); P.blood(ZA_FARM, .5f, 134); P.blood(ZA_THIGH, .3f, 135); P.blood(ZA_PELV, .3f, 136);
+        }
+        if (kind == ZK_DRIFTER) {
+            // an open, mottled army-surplus jacket over a rotted shirt; the ribs show through
+            for (int i = 0; i < 6; i++) { ARect R = i == 0 ? ZA_CHF : i == 1 ? ZA_CHB : i == 2 ? ZA_CHS : i == 3 ? ZA_SLV : i == 4 ? ZA_FARM : ZA_PELV; if (i == 5) continue;
+                for (int y = R.y; y < R.y + R.h; y++) for (int x = R.x; x < R.x + R.w; x++) { float m = P.n((float)x, (float)y, .14f, 140 + i); if (m > .52f) P.at(x, y) = P.at(x, y) * V(.75f, 1.15f, .65f); if (m < .36f) P.at(x, y) = P.at(x, y) * V(1.2f, 1.05f, .8f); } }
+            for (int y = 0; y < 64; y++) for (int x = F.x + 15; x < F.x + 49; x++) { float d = fabsf(x + .5f - cx); float edge = 16 - (y < 20 ? (20 - y) * .2f : 0) + P.n(0, (float)y, .3f, 141) * 3; if (d < edge) { vec3 c = V(.30f, .20f, .16f) * (.7f + .5f * P.n((float)x, (float)y, .2f, 142)); P.at(x, y) = c; } else if (d < edge + 1.5f) P.at(x, y) = P.at(x, y) * .55f; }
+            for (int r = 0; r < 5; r++) { int y = 20 + r * 5; for (int x = cx - 10; x <= cx + 10; x++) { float d = fabsf(x - (float)cx); if (d < 1.5f) continue; int yy = y + (int)(d * d * .03f); P.at(x, yy) = V(.80f, .74f, .62f) * (.85f + .2f * P.h(x, yy, 143)); P.at(x, yy + 1) = V(.35f, .08f, .07f); } }   // ribs
+            for (int y = 18; y < 46; y++) P.at(cx, y) = V(.72f, .66f, .54f);   // breastbone
+            for (int y = 96; y < 128; y++) for (int x = 32; x < 64; x++) if (y - 96 > 25) P.at(x, y) = skinC * (.8f + .3f * P.n((float)x, (float)y, .2f, 49));   // wrists out of the cuffs
+            for (int x = 128; x < 160; x++) { int rag = 122 + (int)(P.h(x, 0, 144) * 6); for (int y = rag; y < 128; y++) P.at(x, y) = y > rag + 2 ? skinC * .6f : V(.08f, .06f, .05f); }   // torn trouser hems
+            P.blood(ZA_CHF, .6f, 150); P.blood(ZA_CHB, .2f, 151); P.blood(ZA_FARM, .4f, 152); P.blood(ZA_THIGH, .2f, 153);
+        }
+        if (kind == ZK_JANITOR) {
+            for (int y = 8; y < 64; y++) { P.at(cx, y) = V(.55f, .58f, .58f) * (y % 3 ? 1.0f : .7f); P.at(cx + 1, y) = P.at(cx + 1, y) * .7f; }   // zip
+            P.rect(cx - 22, 14, 14, 7, V(.82f, .80f, .74f)); for (int x = cx - 20; x < cx - 10; x++) if (P.h(x, 0, 160) > .35f) P.at(x, 17 + (int)(P.h(x, 1, 160) * 2)) = V(.15f, .15f, .3f);   // a name patch, scrawled on
+            P.rect(cx + 8, 18, 12, 10, shirt * .85f); P.rect(cx + 8, 18, 12, 1, shirt * .6f);   // pocket
+            for (int y = 96; y < 128; y++) for (int x = 32; x < 64; x++) { int ly = y - 96; if (ly < 6) P.at(x, y) = shirt * (.8f + .3f * P.n((float)x, (float)y, .4f, 50) - (ly % 2 ? .15f : 0)); }   // rolled sleeves
+            for (int y = 96; y < 128; y++) for (int x = 64; x < 96; x++) { P.at(x, y) = P.at(x, y) * (.95f + .1f * P.h(x, y, 161)); }   // the coverall carries on through the hips: no belt
+            P.blood(ZA_CHF, .5f, 170); P.blood(ZA_CHS, .3f, 171); P.blood(ZA_SLV, .35f, 172); P.blood(ZA_FARM, .45f, 173); P.blood(ZA_SHIN, .3f, 174);
+            for (int y = 64; y < 128; y++) for (int x = 128; x < 160; x++) if (y > 108) P.at(x, y) = V(.10f, .12f, .10f) * (.8f + .4f * P.n((float)x, (float)y, .3f, 175));   // rubber boots up the shins
+        }
+        if (kind != ZK_JANITOR) { for (int y = 96; y < 103; y++) for (int x = 64; x < 96; x++) P.at(x, y) = V(.09f, .07f, .06f) * (.8f + .4f * P.n((float)x, (float)y, .5f, 51)); P.rect(78, 97, 4, 5, V(.62f, .60f, .55f)); P.rect(79, 98, 2, 3, V(.15f, .14f, .12f)); }   // belt, buckle
+        for (int y = 64; y < 96; y++) for (int x = 160; x < 192; x++) { int ly = y - 64; if (ly > 26) P.at(x, y) = P.at(x, y) * .55f; if (kind == ZK_GUARD && ly < 10 && (x % 4 == 0)) P.at(x, y) = V(.2f, .2f, .2f); }   // soles, laces
+        for (int y = 64; y < 128; y++) for (int x = 128; x < 160; x++) if (y - 64 < 6) P.at(x, y) = P.at(x, y) * (y % 2 ? .82f : 1.0f);   // knee creases
+        ARect all[] = { ZA_CHF, ZA_CHB, ZA_CHS, ZA_SLV, ZA_FARM, ZA_HAND, ZA_PELV, ZA_THIGH, ZA_SHIN, ZA_SHOE }; for (auto& r : all) P.seams(r, .8f);
+    }
     static void regionUV(int region, u8* u, u8* v) { int rx = (region % 4) * 32, ry = (region / 4) * 32; u8 a = (u8)(rx + 1), b = (u8)(rx + 30), c = (u8)(ry + 1), d = (u8)(ry + 30); u[0] = a; v[0] = c; u[1] = b; v[1] = c; u[2] = a; v[2] = d; u[3] = b; v[3] = d; }
     // zombie: the same skeleton and meshes, its own atlas (page x640 y256): grey-green skin, a torn bloody shirt, stained trousers
     void buildZombie(psx::TexMgr& tm) {
@@ -185,7 +399,20 @@ struct Character {
     void draw(psx::OT& ot, psx::Gte& g, const psx::LightRig& L, const Key& k, vec3 pos, float yaw, float breath) {
         using namespace psx; mat3 R[B_COUNT]; vec3 P[B_COUNT]; skeleton(k, pos, yaw, R, P);
         for (int b = 0; b < B_COUNT; b++) {
-            if (zombie && b == B_GUN) continue; Part pt = part[b];
+            if (zombie && b == B_GUN) continue;
+            if (b == B_HEAD && !hf.empty()) {   // the rounded head mesh
+                g.setObject(R[b], P[b]); size_t nv = hv.size(); std::vector<Vert> sv(nv); std::vector<char> ok(nv); std::vector<vec3> lc(nv);
+                for (size_t i = 0; i < nv; i++) { ok[i] = g.rtp(hv[i], sv[i]); lc[i] = lightNormal(L, mvec(R[b], hn[i])); }
+                for (auto& f : hf) { vec3 nw = mvec(R[b], f.nrm); vec3 c0 = P[b] + mvec(R[b], hv[f.v[0]]); if (dot(nw, g.camPos - c0) <= 0) continue;
+                    Prim p; p.n = (u8)f.n; bool good = true; float zs = 0; vec3 fl = lightNormal(L, nw);
+                    for (int q = 0; q < f.n; q++) { int vi = f.v[q]; if (!ok[vi]) { good = false; break; } p.v[q] = sv[vi]; zs += sv[vi].z; vec3 c = S.gouraud ? lc[vi] : fl;
+                        p.v[q].r = (u8)tclamp((int)(c.x * 128), 0, 255); p.v[q].g = (u8)tclamp((int)(c.y * 128), 0, 255); p.v[q].b = (u8)tclamp((int)(c.z * 128), 0, 255); p.v[q].u = f.u[q]; p.v[q].v = f.vv[q]; fogVert(L, p.v[q]); }
+                    if (!good) continue; p.flags = PF_3D | (S.gouraud ? PF_GOUR : 0); applyTex(p, atlas, false);
+                    if (!S.textures) { p.flags &= ~PF_TEX; for (int q = 0; q < f.n; q++) { p.v[q].r = (u8)tmin(255, p.v[q].r * 170 / 128); p.v[q].g = (u8)tmin(255, p.v[q].g * 170 / 128); p.v[q].b = (u8)tmin(255, p.v[q].b * 150 / 128); } }
+                    int z = (int)(zs / f.n); p.maskZ = (u16)tclamp(z, 0, 65534); ot.add(z, p); }
+                continue;
+            }
+            Part pt = part[b];
             if (b == B_CHEST) for (int i = 0; i < 8; i++) if (!(i & 4) && (i & 2)) pt.vert[i].z -= breath * .012f;   // vertex animation: the chest rises and falls
             g.setObject(R[b], P[b]); Vert sv[8]; bool ok[8]; for (int i = 0; i < 8; i++) ok[i] = g.rtp(pt.vert[i], sv[i]);
             vec3 lc[8]; for (int i = 0; i < 8; i++) lc[i] = lightNormal(L, mvec(R[b], pt.vnrm[i]));

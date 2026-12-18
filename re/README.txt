@@ -126,7 +126,12 @@ TEST MODE (30 fps, like the original hardware games)
   The flashlight pushes the fog back inside its cone (walls, floor, figures, blood alike): the clearing
   trails the beam slightly and fades in and out with the switch, so the fog drifts away from the light.
   Zombies: one waits behind the hall counter. It wakes when it sees you, when you get close, or at a
-  gunshot, then shambles over and bites (25 damage, 4 bites kill). When something is in the way (pillars, boxes,
+  gunshot, then shambles over and bites (25 damage, 4 bites kill). Four kinds, each with its own build and a hand-
+  painted 256-colour 256x128 atlas (8-bit CLUT pages at VRAM x320/x448): guard (bulky, short-sleeved uniform, brass
+  badge, forehead wound), clerk (shirt and striped tie, rolled cuffs, one eye gone), drifter (thin, open mottled
+  jacket over bare ribs, bald) and janitor (coverall with a name patch, rubber boots, receding hair). Zombies have a
+  rounded 12-sided head with a jaw and nose, the face wrapped round it. An enemy line takes "kind guard|clerk|
+  drifter|janitor"; plain "zombie" takes turns. The editor's enemy panel cycles the look. When something is in the way (pillars, boxes,
   counters, props, walls) it paths around it over the walk mask instead of pushing into it. Aiming turns you toward the nearest
   zombie you can see; 5 handgun hits put it down. Condition (STABLE/INJURED/CRITICAL, green/orange/red) is top right with a
   sweeping ECG under it - every point of damage makes it more violent (faster, taller

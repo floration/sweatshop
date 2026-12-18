@@ -162,4 +162,7 @@ camera "yardD" f 2 40.6 7.2 -66  43.2 0.4 -48  62 zone 40 -44 45 -44 45 -80 40 -
 
 spawn 5 5.6 0 f 0
 
-enemy "zombie" f 0 6.4 1.9 202 hp 5 desc "Hunched over by the counter when you come in"
+enemy "zombie" f 0 6.4 1.9 202 hp 5 kind guard desc "The night guard, hunched over by the counter when you come in"
+enemy "clerk" f 0 20.6 -1 -125 hp 5 kind clerk desc "Office worker, still standing by desk 2, facing the door"
+enemy "janitor" f 0 2.3 10.4 180 hp 6 kind janitor desc "Standing in the storage room with its face to the wall"
+enemy "drifter" f 1 15.3 2.7 90 hp 4 kind drifter desc "Wandered up into the archive; thin as a rake"

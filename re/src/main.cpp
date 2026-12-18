@@ -147,7 +147,15 @@ static void runShots() {
     if (!sc.enemies.empty()) {
         auto step = [&](int n) { for (int k = 0; k < n; k++) { g_G.update(1 / 30.0f); memset(g_in.hit, 0, sizeof g_in.hit); } };
         auto shotPng = [&](const char* n) { g_G.render(cv); snprintf(fn, sizeof fn, "test_results/%s.png", n); writePng(fn, cv.px.data(), cv.w, cv.h, 2); };
-        memset(g_in.down, 0, sizeof g_in.down); startPlay(sc.spawnFloor, sc.spawn, sc.spawnYaw); g_G.camLocked = false; auto& Z = g_G.zs[0];
+        // the four kinds side by side on a black stage, then each face close up
+        { Engine& e = g_E; LOG("zombies: %d enemies in the scene, kinds %s %s %s %s", (int)sc.enemies.size(), ZK_NAMES[0], ZK_NAMES[1], ZK_NAMES[2], ZK_NAMES[3]);
+          auto stage = [&](vec3 eye, vec3 tgt, float fov, int only, const char* n) { e.orbitFloor = 0; e.noWorld = true; e.stageLight = true; e.orbitG.setCamera(eye, tgt, fov);
+              for (int k = 0; k < ZK_COUNT; k++) if (only < 0 || only == k) e.extras.push_back({ zombiePose(Z_IDLE, 1.2f, k * 1.3f), V(only < 0 ? -1.65f + k * 1.1f : 0, 0, 0), only < 0 ? 0 : -.35f, k });
+              e.frame(Engine::ORBIT_CAM, false, false, zombiePose(Z_IDLE, 0, 0), V(0, 0, 0), 0, 0, nullptr, 0, 0, V(0, 0, 0)); e.noWorld = false; e.stageLight = false;
+              cv.resize(psx::SW, psx::SH); e.gpu.display(cv.px.data()); snprintf(fn, sizeof fn, "test_results/%s.png", n); writePng(fn, cv.px.data(), cv.w, cv.h, 2); };
+          stage(V(0, 1.2f, -4.4f), V(0, .95f, 0), 44, -1, "zombie_lineup");
+          for (int k = 0; k < ZK_COUNT; k++) { char nm[64]; snprintf(nm, sizeof nm, "zombie_face_%s", ZK_NAMES[k]); stage(V(-.25f, 1.6f, -1.15f), V(.05f, 1.45f, 0), 40, k, nm); } }
+        memset(g_in.down, 0, sizeof g_in.down); startPlay(sc.spawnFloor, sc.spawn, sc.spawnYaw); g_G.zs.resize(1); g_G.camLocked = false; auto& Z = g_G.zs[0];
         LOG("zombie: %s at %.2f %.2f, %d shots to kill", Z.name.c_str(), Z.pos.x, Z.pos.z, Z.hp); step(5); shotPng("zombie_idle");
         int f = 0; for (; f < 300 && len(Z.pos - g_G.pos) > 2.4f; f++) step(1);
         LOG("zombie: aware %d, came to %.2f m of you after %.1f s (state %d)", (int)Z.aware, len(Z.pos - g_G.pos), f / 30.0f, Z.st); shotPng("zombie_approach");

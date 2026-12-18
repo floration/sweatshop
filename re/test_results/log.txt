@@ -70,24 +70,24 @@ model signal_receiver_etx_2.glb          ok 0.25 x 0.33 x 0.15 m, 1054 tris
 models: 63 of 63 loaded from models\, 9 distinct images
 scene props: 18 (0 missing)
 scene scenes\sample.scn: 3 floors, 6 rooms, 9 doors/windows, 15402 faces, 11 cameras, 14 lights
-round trip: identical (13998 chars)
+round trip: identical (14352 chars)
 round trip values: boxes and rooms preserved
-baked hallA in 157 ms
-baked hallB in 140 ms
-baked corrW in 141 ms
+baked hallA in 172 ms
+baked hallB in 125 ms
+baked corrW in 140 ms
 baked corrE in 172 ms
 baked office in 203 ms
-baked store in 203 ms
-baked archive in 141 ms
+baked store in 204 ms
+baked archive in 125 ms
 baked yardA in 109 ms
-baked yardB in 125 ms
+baked yardB in 141 ms
 baked yardC in 125 ms
-baked yardD in 125 ms
+baked yardD in 109 ms
 walk: frame 132 camera -> hallB at 4.49 6.66
 walk: ended at 2.94 1.70 after 2 camera(s)
 door hall: went through, floor 0 -> 0, now at 10.90 0.00 3.10, camera corrE
 door stairs: DID NOT OPEN, floor 0 -> 0, now at 21.00 0.00 3.04, camera corrW
-flashlight: 385 lit polygons, frame 4.8 ms
+flashlight: 385 lit polygons, frame 4.9 ms
 yard: 1 sentries, start at 42.5 -3.0 (cam yardA), in the open: 1
 yard: sentry state 0 -> 1 at 54.0 m from the tower (z -33.6)
 yard: sentry state 1 -> 2 at 40.0 m from the tower (z -47.6)
@@ -95,6 +95,7 @@ yard: sentry state 2 -> 3 at 28.0 m from the tower (z -59.6)
 yard: shot dead after 27.6 s at z -59.6 (cause 2)
 yard: death screen 7.1 s in, pool 0.79 m
 yard: try again -> floor 2 at 42.5 -3.0, hp 100
+zombies: 4 enemies in the scene, kinds guard clerk drifter janitor
 zombie: zombie at 6.40 1.90, 5 shots to kill
 zombie: aware 1, came to 2.39 m of you after 3.5 s (state 1)
 zombie: aiming turned you from 0 to 21 deg
@@ -103,7 +104,7 @@ zombie: around the pillar -> REACHED YOU, 1.04 m from you after 3.6 s (path 4 pt
 zombie: bit you after 1.2 s, you at 75 hp
 zombie: you died after 4 bites
 zombie: Enter restarts: hp 100, zombie hp 5
-blood: pool centre red 0 in the dark, 57 in the flashlight (was a fixed 70 before)
+blood: pool centre red 8 in the dark, 74 in the flashlight (was a fixed 70 before)
 fp: Q -> phase 1 (target 0)
 fp: baked the first-person view in 156 ms
 fp: zombie down after 4 shots (4 hit, one aimed at the head), you at 100 hp
@@ -158,5 +159,5 @@ paint: darkest mesh vertex 133/384, 136 darkened floor vertices
 paint: 254 painted lattice points, 62 dabs, background now stale
 paint: round trip identical (254 points)
 world mesh: 36396 polygons, 62 textures
-share: 45 changes, 3601 chars (whole scene 14429 chars), applied back: DIFFERENT
+share: 45 changes, 3601 chars (whole scene 14783 chars), applied back: DIFFERENT
 shots done
