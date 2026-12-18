@@ -1059,8 +1059,10 @@ static void buildItems() {
   gItems.clear();
   if (!gMapItems.empty()) {
     // armour shards are gone (there are no armour points left for them to add)
-    // no health pickups (health regenerates instead); the weapon spots are back (goochie: you spawn with the pistol)
-    for (auto& m : gMapItems) if (m.type >= 0 && m.type < IT_N && m.type != IT_SHARD && !itemIsHealth(m.type)) gItems.push_back({m.type, m.p, true, 0, m.p, -1, 0});
+    // no health pickups (health regenerates instead); the map's weapons are back (goochie: you spawn with the
+    // pistol) but not its ammo boxes (ammo is endless)
+    for (auto& m : gMapItems)
+      if (m.type >= 0 && m.type < IT_N && m.type != IT_SHARD && !itemIsHealth(m.type) && !(itemIsAmmo(m.type) && !m.weapon)) gItems.push_back({m.type, m.p, true, 0, m.p, -1, 0});
     return;
   }
   struct { int t; V3 p; } L[] = {
@@ -1121,12 +1123,13 @@ static void itemTick(int i) {
       case IT_RA: case IT_YA: case IT_GA: case IT_SHARD: took = true; break;  // always taken (takeItem decides)
       case IT_HEALTH5: p.health = (int)minf(200, p.health + 5); took = true; break;
       default: {
-        // a weapon pickup (the map's weapon spots; ammo is endless): gives its guns, and is only taken when it
-        // gives you one you don't have. Holding just the pistol, you switch to the new gun.
+        // a weapon pickup (the map's weapon_* spots; ammo is endless): gives its guns. goochie: always taken, even
+        // when you already have them. Holding just the pistol, you switch to the new gun.
         int got = -1;
+        took = true;
         for (int w : AMMO_GUNS[it.type - IT_AMMO0]) {
           if (w < 0 || p.has[w]) continue;
-          p.has[w] = true; took = true;
+          p.has[w] = true;
           if (got < 0) got = w;
         }
         if (got >= 0 && p.weapon == W_PISTOL) setWeapon(i, got);

@@ -542,7 +542,7 @@ static bool mapLoadText(const uint8_t* d, size_t n, bool gpu) {
       if (t.frac < 1 && t.frac > 0) o = t.end + V3{0, 0, 1};
       gSpawns.push_back({o, (float)atof(e.get("angle").c_str()) * 3.14159265f / 180});
     }
-    for (auto& it : IT) if (cl == it.n) { gMapItems.push_back({it.t, vecOf(e.get("origin"))}); break; }
+    for (auto& it : IT) if (cl == it.n) { gMapItems.push_back({it.t, vecOf(e.get("origin")), cl.compare(0, 7, "weapon_") == 0}); break; }
   }
   for (auto& tg : triggers) {
     size_t bar = tg.first.find('|');
@@ -611,7 +611,7 @@ static bool mapLoad(bool gpu = true) {
   for (uint32_t i = 0; i < ni; i++) {
     int32_t t; float o[3];
     if (!rd(&t, 4) || !rd(o, 12)) return false;
-    gMapItems.push_back({t, {o[0], o[1], o[2]}});
+    gMapItems.push_back({t, {o[0], o[1], o[2]}, true});  // (this format doesn't tell weapons from ammo)
   }
   if (!rd(&np, 4)) return false;
   gPads.clear();

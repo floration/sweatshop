@@ -116,7 +116,7 @@ static bool gHaveMap = false;
 static V3 gMapMn = {0, 0, 0}, gMapMx = {0, 0, 0};
 struct Tele { V3 mn, mx, dest; float yaw; };
 static std::vector<Tele> gTeles;
-struct MapItem { int type; V3 p; };
+struct MapItem { int type; V3 p; bool weapon = false; };  // weapon: a weapon_* entity (not an ammo_* box)
 static std::vector<MapItem> gMapItems;
 // broadphase: brushes binned on a 2D grid of 128-unit cells
 static const float GCELL = 128;
