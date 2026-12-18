@@ -66,6 +66,8 @@ static M4 viewProj(V3 eye, V3 f, V3 r, V3 u, float fovX, float aspect, float zn,
 // ---- vertex lists -------------------------------------------------------------------------------------------------
 struct Vtx { float p[3]; float n[3]; float c[4]; float uv[2]; };
 static std::vector<Vtx> gW, gFx, gVm, gVmFx, gUi;  // world, glow, view model, view model glow, 2D
+// world-space geometry drawn over everything (its own cleared depth, before the view model): the laser's skeleton
+static std::vector<Vtx> gTop;
 static std::vector<Vtx> gSk;                         // textured characters (uv into the model texture)
 static V3 gCamPos, gCamR, gCamU, gCamF;
 

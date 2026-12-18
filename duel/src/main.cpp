@@ -2044,7 +2044,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
     g_lisPos = eye; g_lisRight = r;
 
     // ---- build the frame
-    gW.clear(); gFx.clear(); gVm.clear(); gVmFx.clear(); gUi.clear(); gSk.clear();
+    gW.clear(); gFx.clear(); gVm.clear(); gVmFx.clear(); gUi.clear(); gSk.clear(); gTop.clear();
     gFpView = !gThird;
     gFpTy = tanf(gFov * PI / 360.0f) * 0.75f; gFpTx = gFpTy * (gScrW / gScrH);  // as viewProj
     if (!gHaveMap) drawArena();
@@ -2112,7 +2112,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
     // text is queued and laid down per layer (textFlush): every shadow of the layer first, then all its letters
     if (gSkOpen) {
       // the F4 skeleton panel covers the whole screen and draws a lot of 2D triangles: the scene is left out
-      gW.clear(); gFx.clear(); gVm.clear(); gVmFx.clear(); gSk.clear(); gUi.clear();
+      gW.clear(); gFx.clear(); gVm.clear(); gVmFx.clear(); gSk.clear(); gUi.clear(); gTop.clear();
       drawSkelPanel(); textFlush(); underlineFlush();
     } else if (gMenu) {
       drawMenu(); textFlush(); underlineFlush();

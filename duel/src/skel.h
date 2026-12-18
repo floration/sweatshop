@@ -660,7 +660,7 @@ static bool skelZapDraw(float t, int pi) {
     V3 p = P[idx], n = N[idx];
     float k = 0.4f + 0.6f * fabsf(dot(n, norm(gCamPos - p)));
     float c[4] = {base[0] * k, base[1] * k, base[2] * k, 1};
-    pv(gW, p, n, c, MAT_EMIT, 0);
+    pv(gTop, p, n, c, MAT_EMIT, 0);  // drawn over everything (vk.h), never hidden by the body or walls
   }
   for (int s = 0; s < 2; s++) {
     V3 at = P[rndu() % P.size()];

@@ -17,8 +17,7 @@ void main() {
   vec4 vC = vC_;
   bool inv = vC.a <= -10.0 || vC.a >= 10.0;
   if (inv) vC.a += vC.a < 0.0 ? 10.0 : -10.0;
-  // ...and see-through (every other pixel in a checker) so the skeleton inside shows
-  if (inv && mod(floor(gl_FragCoord.x) + floor(gl_FragCoord.y), 2.0) < 0.5) discard;
+  // (solid: the skeleton is drawn over everything, so it no longer needs to show through)
   // gibs (model.h gibDraw): matcap (a < 0) or diffuse marked a >= 2 carry the dissolve in g (0..1) and the block size
   // in screen pixels + the chunk's seed in b. Whole screen-pixel blocks drop out by a hash of the block and the
   // chunk; the blocks next in line glow hot.

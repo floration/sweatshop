@@ -582,9 +582,9 @@ static void renderFrame(const PushC& world, const PushC& vm) {
   if (r != VK_SUCCESS && r != VK_SUBOPTIMAL_KHR) return;
   vkResetFences(R.dev, 1, &f.fence);
 
-  std::vector<Vtx>* lists[6] = {&gW, &gFx, &gVm, &gVmFx, &gUi, &gSk};
-  uint32_t first[6], count[6], at = 0;
-  for (int i = 0; i < 6; i++) {
+  std::vector<Vtx>* lists[7] = {&gW, &gFx, &gVm, &gVmFx, &gUi, &gSk, &gTop};
+  uint32_t first[7], count[7], at = 0;
+  for (int i = 0; i < 7; i++) {
     uint32_t n = (uint32_t)lists[i]->size();
     if (at + n > MAXV) n = (MAXV - at) / 3 * 3;
     first[i] = at; count[i] = n;
@@ -671,6 +671,17 @@ static void renderFrame(const PushC& world, const PushC& vm) {
   vkCmdSetScissor(cb, 0, 1, &full);
   vkCmdBindVertexBuffers(cb, 0, 1, &f.vb, &off);
   vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, R.pl, 0, 1, &R.fontSet, 0, 0);
+  if (count[6]) {
+    // over everything: world camera, tested only against itself (this pass's depth starts cleared), then that
+    // depth is cleared again so the view model doesn't sort against it
+    vkCmdPushConstants(cb, R.pl, PS, 0, sizeof(PushC), &world);
+    vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, R.world);
+    vkCmdDraw(cb, count[6], 1, first[6], 0);
+    VkClearAttachment cl = {VK_IMAGE_ASPECT_DEPTH_BIT, 0, {}};
+    cl.clearValue.depthStencil = {1.0f, 0};
+    VkClearRect cr = {full, 0, 1};
+    vkCmdClearAttachments(cb, 1, &cl, 1, &cr);
+  }
   if (count[2] || count[3]) {
     vkCmdPushConstants(cb, R.pl, PS, 0, sizeof(PushC), &vm);
     vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, R.world);
