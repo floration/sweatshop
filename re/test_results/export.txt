@@ -4,7 +4,7 @@
 #   fog: the room's own distance fog (metres from the camera), over the baked picture and the live figures alike
 # door <name> f <floor> x1 z1 x2 z2 h <top> depth <d> type transition|open [swing a|b +|-] [link <door>] [desc]
 #   swing: hinge at end a or b, opens to the right (+) or left (-) of a->b; no swing = hinged on your left, pushed open
-# window <name> f <floor> x1 z1 x2 z2 sill <y> top <y> depth <d> [desc]
+# window <name> f <floor> x1 z1 x2 z2 sill <y> top <y> depth <d> [glass r g b | noglass] [desc]   (glass: the pane's colour; it shines in the flashlight)
 # box <name> f <floor> x z width depth height <material> r g b yaw <deg> y <base> [pickup] [look "line"] [desc]
 # prop <name> <model.glb> f <floor> x z yaw <deg> y <base> scale <s> [look "line"] [desc]   a model from the models folder next to the exe
 #   room ... sky = open to the night sky: no ceiling, rain
@@ -52,8 +52,8 @@ door "stairs up" f 0 22 2.6 22 3.6 h 2.2 depth 0.4 type transition link "stairs 
 door "stairs down" f 1 22 2.6 22 3.6 h 2.2 depth 0.4 type transition link "stairs up" desc "Back down to the corridor"
 door "yard door" f 0 5 8.1 5 9.1 h 2.2 depth 0.4 type transition link "yard gate" desc "A steel door out to the yard"
 door "yard gate" f 2 42 0 43.2 0 h 2.4 depth 0.4 type transition link "yard door" desc "Back inside, to the storage room"
-window "hall window" f 0 3 0 5 0 sill 1.8 top 3.4 depth 0.3
-window "office window" f 0 22 -4 22 -2 sill 1 top 2.3 depth 0.3
+window "hall window" f 0 3 0 5 0 sill 1.8 top 3.4 depth 0.3 glass 0.22 0.3 0.34
+window "office window" f 0 22 -4 22 -2 sill 1 top 2.3 depth 0.3 glass 0.22 0.3 0.34
 
 box "pillar W" f 0 3 3.5 0.5 0.5 4 plaster 0.7 0.66 0.58 yaw 0 y 0 look "Cold plaster. Someone scratched tally marks into it at knee height."
 box "pillar E" f 0 7 3.5 0.5 0.5 4 plaster 0.7 0.66 0.58 yaw 0 y 0

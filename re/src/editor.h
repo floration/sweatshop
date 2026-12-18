@@ -524,6 +524,16 @@ struct Editor {
             if (o.door) { C("type", o.type == DOOR_OPEN ? "open doorway" : "transition door", [&o](int) { o.type = o.type == DOOR_OPEN ? DOOR_TRANSITION : DOOR_OPEN; });
                 if (o.type == DOOR_TRANSITION) C("swing (Q/E)", swingLabel(o), [&o](int d) { cycleSwing(o, d); }, false);
                 F("link to door", o.link.empty() ? "(other side)" : o.link, [this, &o](const std::string& s) { o.link = (s == "(other side)" || s == "-") ? "" : s; if (!o.link.empty() && S().doorByName(o.link) < 0) say("no door is called " + o.link + " (yet)"); }); }
+            if (!o.door) {
+                C("glass", o.glass ? "a pane of glass (shines in the flashlight)" : "none - an open hole", [&o](int) { o.glass = !o.glass; }, false);
+                if (o.glass) {
+                    static const char* GN[] = { "grey-blue", "clear", "green", "amber", "red", "frosted", "black" };
+                    static const float GC[][3] = { { .22f, .30f, .34f }, { .55f, .62f, .66f }, { .16f, .34f, .22f }, { .62f, .40f, .10f }, { .55f, .08f, .06f }, { .70f, .72f, .74f }, { .04f, .04f, .05f } };
+                    int cur = -1; for (int k = 0; k < 7; k++) if (fabsf(o.tint.x - GC[k][0]) < .01f && fabsf(o.tint.y - GC[k][1]) < .01f && fabsf(o.tint.z - GC[k][2]) < .01f) cur = k;
+                    C("glass colour", cur >= 0 ? GN[cur] : "custom", [&o, cur](int d) { int k = ((cur < 0 ? 0 : cur + d) % 7 + 7) % 7; o.tint = V(GC[k][0], GC[k][1], GC[k][2]); }, false);
+                    NR("glass r g b", "r", o.tint.x, .02f, 0, 1, false, false); NR("glass r g b", "g", o.tint.y, .02f, 0, 1, true, false); NR("glass r g b", "b", o.tint.z, .02f, 0, 1, true, false);
+                }
+            }
             floorF(o.floor, nullptr);
             // centre and width along the wall, plus the raw ends
             NF("centre x z", "x", [&o] { return (o.a.x + o.b.x) * .5f; }, [&o](float v) { float d = v - (o.a.x + o.b.x) * .5f; o.a.x += d; o.b.x += d; }, .1f);

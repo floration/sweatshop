@@ -32,7 +32,9 @@ struct Room { std::string name, desc; int floor = 0; std::vector<P2> pts; float 
     bool sky = false; };   // sky: open to the night sky (no ceiling; rain falls in it)
 enum { DOOR_OPEN = 0, DOOR_TRANSITION = 1 };
 // swing: hinge 0 = auto (hinged on the viewer's left, pushed open), 1 = at end A, 2 = at end B; opens 1 = toward the right of A->B (+n), 2 = toward the left
-struct Opening { std::string name, desc, link; int floor = 0, type = DOOR_TRANSITION, hinge = 0, opens = 1; P2 a, b; float lo = 0, hi = 2.2f, depth = .6f; bool door = true; };
+struct Opening { std::string name, desc, link; int floor = 0, type = DOOR_TRANSITION, hinge = 0, opens = 1; P2 a, b; float lo = 0, hi = 2.2f, depth = .6f; bool door = true;
+    bool glass = true; vec3 tint = { .22f, .30f, .34f };   // windows: a pane of glass (drawn live) in this colour
+    float paneOff = 0; bool paneOk = false; };              // set by build(): where the pane sits across the wall
 // look: what the player says when investigating it (first person, left click). pickup: an item - never baked, drawn live,
 // investigating it puts it in the inventory
 struct Box { std::string name, desc, look; int floor = 0; P2 c; float w = 1, d = 1, h = 1, yaw = 0, y = 0; int mat = M_CRATE; vec3 col = { .55f, .42f, .28f }; bool pickup = false;
@@ -185,7 +187,7 @@ struct Scene {
         std::vector<std::string> lines; { std::string c; for (char ch : all) { if (ch == '\n') { lines.push_back(c); c.clear(); } else c += ch; } if (!c.empty()) lines.push_back(c); }
         Room* cur = 0; bool legacyPlan = false; Floor legacy;
         static const std::map<std::string, int> A_ROOM = { {"f",1},{"h",1},{"height",1},{"floor",4},{"wall",4},{"ceil",4},{"desc",1},{"fog",5},{"sky",0} };
-        static const std::map<std::string, int> A_OPEN = { {"f",1},{"h",1},{"top",1},{"sill",1},{"depth",1},{"type",1},{"link",1},{"desc",1},{"swing",2} };
+        static const std::map<std::string, int> A_OPEN = { {"f",1},{"h",1},{"top",1},{"sill",1},{"depth",1},{"type",1},{"link",1},{"desc",1},{"swing",2},{"glass",3},{"noglass",0} };
         std::map<std::string, int> A_BOX = { {"f",1},{"yaw",1},{"y",1},{"desc",1},{"look",1},{"pickup",0} }; for (int m = 0; m < M_COUNT; m++) A_BOX[MAT_NAMES[m]] = 3;
         static const std::map<std::string, int> A_LIGHT = { {"f",1},{"desc",1},{"sentry",3} };
         static const std::map<std::string, int> A_CAM = { {"f",1},{"desc",1},{"zone",-1} };
@@ -216,6 +218,7 @@ struct Scene {
                 if (a.has("h")) o.hi = a.f("h", o.hi); if (a.has("top")) o.hi = a.f("top", o.hi); o.lo = a.f("sill", o.lo); o.depth = a.f("depth", o.depth); o.desc = a.s("desc"); o.link = a.s("link");
                 if (a.has("type")) o.type = a.s("type") == "open" ? DOOR_OPEN : DOOR_TRANSITION; else if (o.door && !a.has("f") && !a.has("desc")) o.type = DOOR_TRANSITION;
                 if (a.has("swing")) { auto& sv = a.kv["swing"]; if (sv.size() == 2) { o.hinge = sv[0].s == "b" || sv[0].s == "B" ? 2 : 1; o.opens = sv[1].s == "-" || sv[1].s == "left" ? 2 : 1; } }
+                if (a.has("glass")) o.tint = V(a.f("glass", o.tint.x, 0), a.f("glass", o.tint.y, 1), a.f("glass", o.tint.z, 2)); if (a.has("noglass")) o.glass = false;
                 if (!o.door) o.type = DOOR_OPEN; openings.push_back(o);
             }
             else if (k == "box") {
@@ -264,7 +267,7 @@ struct Scene {
         o += "#   fog: the room's own distance fog (metres from the camera), over the baked picture and the live figures alike\n";
         o += "# door <name> f <floor> x1 z1 x2 z2 h <top> depth <d> type transition|open [swing a|b +|-] [link <door>] [desc]\n";
         o += "#   swing: hinge at end a or b, opens to the right (+) or left (-) of a->b; no swing = hinged on your left, pushed open\n";
-        o += "# window <name> f <floor> x1 z1 x2 z2 sill <y> top <y> depth <d> [desc]\n";
+        o += "# window <name> f <floor> x1 z1 x2 z2 sill <y> top <y> depth <d> [glass r g b | noglass] [desc]   (glass: the pane's colour; it shines in the flashlight)\n";
         o += "# box <name> f <floor> x z width depth height <material> r g b yaw <deg> y <base> [pickup] [look \"line\"] [desc]\n";
         o += "# prop <name> <model.glb> f <floor> x z yaw <deg> y <base> scale <s> [look \"line\"] [desc]   a model from the models folder next to the exe\n";
         o += "#   room ... sky = open to the night sky: no ceiling, rain\n";
@@ -291,6 +294,7 @@ struct Scene {
             if (d.door) L("door %s f %d %s %s %s %s h %s depth %s type %s", quote(d.name).c_str(), d.floor, f2(d.a.x, x1), f2(d.a.z, x2), f2(d.b.x, x3), f2(d.b.z, x4), f2(d.hi, x5), f2(d.depth, x6), d.type == DOOR_OPEN ? "open" : "transition");
             else L("window %s f %d %s %s %s %s sill %s top %s depth %s", quote(d.name).c_str(), d.floor, f2(d.a.x, x1), f2(d.a.z, x2), f2(d.b.x, x3), f2(d.b.z, x4), f2(d.lo, x5), f2(d.hi, x6), f2(d.depth, x7));
             if (d.door && d.hinge) L(" swing %s %s", d.hinge == 2 ? "b" : "a", d.opens == 2 ? "-" : "+");
+            if (!d.door) { if (!d.glass) L(" noglass"); else L(" glass %s %s %s", f2(d.tint.x, x1), f2(d.tint.y, x2), f2(d.tint.z, x3)); }
             if (!d.link.empty()) L(" link %s", quote(d.link).c_str()); if (!d.desc.empty()) L(" desc %s", quote(d.desc).c_str()); o += "\n";
         }
         o += "\n";
@@ -385,8 +389,9 @@ struct Scene {
         }
         // passages through thick walls, and door leaves for transition doors
         for (size_t oi = 0; oi < openings.size(); oi++) {
-            const Opening& o = openings[oi]; if (doorRoom[oi] < 0) continue; P2 od = sub2(o.b, o.a); float ol = len2d(od); if (ol < 1e-4f) continue; od = P(od.x / ol, od.z / ol); P2 on = P(-od.z, od.x);
+            openings[oi].paneOk = false; const Opening& o = openings[oi]; if (doorRoom[oi] < 0) continue; P2 od = sub2(o.b, o.a); float ol = len2d(od); if (ol < 1e-4f) continue; od = P(od.x / ol, od.z / ol); P2 on = P(-od.z, od.x);
             float mn = doorMn[oi], mx = doorMx[oi]; const Room& r = rooms[doorRoom[oi]]; float E = elev(o.floor); int fl = o.floor;
+            openings[oi].paneOff = (mn + mx) * .5f; openings[oi].paneOk = true;
             if (o.door) { std::vector<P2> pr = { add2(o.a, mul2(on, mn - .02f)), add2(o.b, mul2(on, mn - .02f)), add2(o.b, mul2(on, mx + .02f)), add2(o.a, mul2(on, mx + .02f)) }; walkPolys.push_back(pr); walkFloor.push_back(fl); }
             if (o.door && o.type == DOOR_TRANSITION) {
                 float mid = (mn + mx) * .5f; P2 p0 = add2(o.a, mul2(on, mid)), p1 = add2(o.b, mul2(on, mid)); float hi = o.hi;

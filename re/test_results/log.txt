@@ -70,24 +70,24 @@ model signal_receiver_etx_2.glb          ok 0.25 x 0.33 x 0.15 m, 1054 tris
 models: 63 of 63 loaded from models\, 9 distinct images
 scene props: 18 (0 missing)
 scene scenes\sample.scn: 3 floors, 6 rooms, 9 doors/windows, 15402 faces, 11 cameras, 14 lights
-round trip: identical (14511 chars)
+round trip: identical (14633 chars)
 round trip values: boxes and rooms preserved
 baked hallA in 172 ms
-baked hallB in 141 ms
-baked corrW in 140 ms
-baked corrE in 172 ms
+baked hallB in 140 ms
+baked corrW in 125 ms
+baked corrE in 188 ms
 baked office in 203 ms
-baked store in 219 ms
+baked store in 203 ms
 baked archive in 141 ms
 baked yardA in 109 ms
-baked yardB in 141 ms
+baked yardB in 125 ms
 baked yardC in 125 ms
-baked yardD in 125 ms
+baked yardD in 110 ms
 walk: frame 132 camera -> hallB at 4.49 6.66
 walk: ended at 2.94 1.70 after 2 camera(s)
 door hall: went through, floor 0 -> 0, now at 10.90 0.00 3.10, camera corrE
 door stairs: DID NOT OPEN, floor 0 -> 0, now at 21.00 0.00 3.04, camera corrW
-flashlight: 385 lit polygons, frame 4.9 ms
+flashlight: 385 lit polygons, frame 4.8 ms
 yard: 1 sentries, start at 42.5 -3.0 (cam yardA), in the open: 1
 yard: sentry state 0 -> 1 at 54.0 m from the tower (z -33.6)
 yard: sentry state 1 -> 2 at 40.0 m from the tower (z -47.6)
@@ -97,6 +97,8 @@ yard: death screen 7.1 s in, pool 0.79 m
 yard: try again -> floor 2 at 42.5 -3.0, hp 100
 yard: at z -40 the sentry is in state 1
 yard: fp laser shot taken (phase 4)
+glass: 1 pane(s) lit by the torch from the room camera
+glass: first person, torch 1, 1 pane(s) lit
 zombies: 5 enemies in the scene, kinds guard clerk drifter janitor
 crawler: started 9.0 m away, hit you after 7.0 s (state 2), you at 60 hp
 zombie: zombie at 6.40 1.90, 5 shots to kill
@@ -109,7 +111,7 @@ zombie: you died after 4 bites
 zombie: Enter restarts: hp 100, zombie hp 5
 blood: pool centre red 8 in the dark, 74 in the flashlight (was a fixed 70 before)
 fp: Q -> phase 1 (target 0)
-fp: baked the first-person view in 156 ms
+fp: baked the first-person view in 172 ms
 fp: zombie down after 4 shots (4 hit, one aimed at the head), you at 100 hp
 fp: back to the room camera 1.4 s after the kill (phase 0, camera hallB)
 fp: Q with no zombie near: phase 1 (target -1)
@@ -119,7 +121,7 @@ fp: investigate the key -> "Picked up the small key. A small brass key. The tag 
 fp: turned left, yaw now -135 deg
 fp: Q leaves: phase 0
 ecg: stable / injured / critical shots written
-fog: flashlight clears the fog in its cone (beam 0.80)
+fog: flashlight clears the fog in its cone (beam 0.75)
 fog: corridor has its own fog (start 2.5 m, end 10.0 m), camera corrW baked, fog now 2.5-10.0 m
 fog: back in the hall the fog is 5.0-16.0 m (scene default)
 models: 63 .glb files found (models\ next to the exe, or any <folder>\models\)
@@ -162,5 +164,5 @@ paint: darkest mesh vertex 133/384, 136 darkened floor vertices
 paint: 254 painted lattice points, 62 dabs, background now stale
 paint: round trip identical (254 points)
 world mesh: 36396 polygons, 62 textures
-share: 45 changes, 3601 chars (whole scene 14942 chars), applied back: DIFFERENT
+share: 45 changes, 3621 chars (whole scene 15044 chars), applied back: DIFFERENT
 shots done

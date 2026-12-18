@@ -5,6 +5,12 @@ Video filter (O in play, on by default): the whole frame - the 3D and the HUD / 
 composite-video pass at the end: luma softened over ~2 pixels, colour smeared wider (chroma bleed), a touch of
 vertical blur, then back to the GPU's 15-bit colour with its 4x4 ordered dither. O turns it off for a sharp picture.
 
+Windows have a pane of glass in a colour you pick (editor: "glass colour" presets - grey-blue, clear, green, amber,
+red, frosted, black - or the r g b fields; "glass" toggles it off for an open hole; in the file: glass r g b /
+noglass). The pane is drawn live, half see-through over the baked view. Shine the flashlight on it and the glass
+lights up where the beam lands, a few smeared streaks catch the light, and the torch itself shows as a bright
+reflected hot spot (mirrored through the pane toward your eye).
+
 The yard (floor "yard"): through the steel door on the storage room's east wall. 80 m of mud between nine-metre
 concrete slabs, open to the rain, with a watchtower past the far end. Its searchlight and laser dot sweep at random;
 come within 54 m and the laser locks onto your chest, at 40 m a siren warns you off, at 28 m it fires - one shot

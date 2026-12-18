@@ -158,6 +158,42 @@ struct Engine {
             for (int k = 0; k < 4; k++) { float f = 1 - fogAt(p.v[k].z) * .45f; p.v[k].r = (u8)tclamp((int)(col.x * f), 0, 255); p.v[k].g = (u8)tclamp((int)(col.y * f), 0, 255); p.v[k].b = (u8)tclamp((int)(col.z * f), 0, 255); }
             p.flags = PF_3D | PF_GOUR | PF_SEMI | PF_ALLSEMI | PF_MASKPX; p.semi = 1; p.maskZ = 0; ot.add((int)((v0.z + v1.z) * .5f) - 30, p); }
     }
+    // window glass, drawn live over the baked view: a tinted pane (half see-through), and when the flashlight is on it,
+    // a sheen where the beam lands, a few streaks catching the light, and the torch's own reflection as a hot spot
+    int glassLit = 0;   // panes lit by the torch this frame (for the tests)
+    float torchAt(vec3 p) const { if (!fl.on) return 0; vec3 d = p - fl.pos; float l = len(d); if (l < .05f || l > fl.range) return 0; float c = dot(d * (1 / l), fl.dir); return smooth(fl.outer, fl.inner, c) * (1 - smooth(fl.range * .5f, fl.range, l)); }
+    void drawGlass(const psx::Gte& g0, int cf) {
+        using namespace psx; glassLit = 0; if (cf < 0) return; Gte g = g0; g.setObject(mident(), V(0, 0, 0));
+        auto put = [&](Prim& p, int semi, int bias) { p.flags = PF_3D | PF_GOUR | PF_SEMI | PF_ALLSEMI | PF_MASKPX; p.semi = (u8)semi; p.maskZ = 0; float zs = 0; for (int i = 0; i < p.n; i++) zs += p.v[i].z; ot.add((int)(zs / p.n) + bias, p); };
+        auto rgb = [&](Vert& v, vec3 c) { float f = 1 - fogAt(v.z) * .7f; v.r = (u8)tclamp((int)(c.x * f), 0, 255); v.g = (u8)tclamp((int)(c.y * f), 0, 255); v.b = (u8)tclamp((int)(c.z * f), 0, 255); };
+        for (auto& o : sc.openings) {
+            if (o.door || !o.glass || !o.paneOk || o.floor != cf) continue; P2 od = sub2(o.b, o.a); float ol = len2d(od); if (ol < .05f) continue; od = P(od.x / ol, od.z / ol); P2 on = P(-od.z, od.x);
+            float E = sc.elev(o.floor); P2 a2 = add2(o.a, mul2(on, o.paneOff)), b2 = add2(o.b, mul2(on, o.paneOff)); vec3 A = V(a2.x, E + o.lo, a2.z), Bx = V(b2.x - a2.x, 0, b2.z - a2.z), Up = V(0, o.hi - o.lo, 0);
+            vec3 n = V(on.x, 0, on.z); if (dot(n, g.camPos - A) < 0) n = n * -1.0f;
+            const int GX = 6, GY = 6; vec3 P_[GX + 1][GY + 1]; float I[GX + 1][GY + 1]; float Isum = 0;
+            for (int i = 0; i <= GX; i++) for (int j = 0; j <= GY; j++) { P_[i][j] = A + Bx * ((float)i / GX) + Up * ((float)j / GY) + n * .005f; I[i][j] = torchAt(P_[i][j]); Isum += I[i][j]; }
+            vec3 tint = o.tint * 255;
+            for (int i = 0; i < GX; i++) for (int j = 0; j < GY; j++) {
+                Prim p; p.n = 4; if (!g.rtp(P_[i][j + 1], p.v[0]) || !g.rtp(P_[i + 1][j + 1], p.v[1]) || !g.rtp(P_[i][j], p.v[2]) || !g.rtp(P_[i + 1][j], p.v[3])) continue;
+                // the glass: the outside seen through the tint (average blend), a little brighter at the edges
+                Prim q = p; int ix[4] = { i, i + 1, i, i + 1 }, jy[4] = { j + 1, j + 1, j, j };
+                for (int k = 0; k < 4; k++) { float edge = (ix[k] == 0 || ix[k] == GX || jy[k] == 0 || jy[k] == GY) ? 1.25f : 1.0f; rgb(q.v[k], tint * edge); } put(q, 0, -8);
+                // the beam's sheen on it (additive)
+                float mx = tmax(tmax(I[i][j], I[i + 1][j]), tmax(I[i][j + 1], I[i + 1][j + 1])); if (mx > .01f) { Prim s = p; for (int k = 0; k < 4; k++) rgb(s.v[k], fl.col * (I[ix[k]][jy[k]] * 70) + o.tint * (I[ix[k]][jy[k]] * 90)); put(s, 1, -9); }
+            }
+            if (Isum < .05f) continue; glassLit++; float Iavg = Isum / ((GX + 1) * (GY + 1));
+            // streaks: thin diagonal bands of smeared glass catching the light
+            for (int st = 0; st < 3; st++) { float u0 = .15f + st * .27f + .05f * sinf(st * 3.1f), w = .014f + .012f * st;
+                vec3 c0 = A + Bx * u0, c1 = A + Bx * (u0 + w), c2 = A + Bx * (u0 + .35f) + Up, c3 = A + Bx * (u0 + .35f + w) + Up; float Ic = torchAt(A + Bx * (u0 + .2f) + Up * .5f) * .6f + Iavg * .4f;
+                if (u0 + .35f + w > 1) continue; Prim p; p.n = 4; if (!g.rtp(c2 + n * .006f, p.v[0]) || !g.rtp(c3 + n * .006f, p.v[1]) || !g.rtp(c0 + n * .006f, p.v[2]) || !g.rtp(c1 + n * .006f, p.v[3])) continue;
+                for (int k = 0; k < 4; k++) rgb(p.v[k], fl.col * (Ic * 42)); put(p, 1, -10); }
+            // the torch reflected in the pane: mirror its position through the glass and see where the line from the eye to it crosses
+            vec3 Lp = fl.pos - n * (2 * dot(fl.pos - A, n)); vec3 dv = Lp - g.camPos; float dn = dot(dv, n);
+            if (fabsf(dn) > 1e-4f) { float s_ = dot(A - g.camPos, n) / dn; if (s_ > 0 && s_ < 1) { vec3 H = g.camPos + dv * s_; float u = dot(H - A, Bx) / dot(Bx, Bx), v = dot(H - A, Up) / dot(Up, Up);
+                if (u > .02f && u < .98f && v > .02f && v < .98f) { vec3 toH = H - fl.pos; float k = torchAt(H) + smooth(.3f, .95f, dot(norm(toH), fl.dir)) * .5f; if (k > .02f) { float d = len(H - g.camPos) + len(H - fl.pos);
+                    glowCol(g, H + n * .01f, tclamp(.9f / tmax(.6f, d * .25f), .12f, .9f), V(255, 245, 225) * tmin(1.0f, k * 1.3f), -12); glowCol(g, H + n * .01f, .06f, V(255, 255, 255) * tmin(1.0f, k * 1.5f), -13); } } } }
+        }
+    }
     void drawBeams(const psx::Gte& g0) {
         using namespace psx; Gte g = g0; g.setObject(mident(), V(0, 0, 0));
         auto put = [&](Prim& p) { p.flags = PF_3D | PF_GOUR | PF_SEMI | PF_ALLSEMI | PF_MASKPX; p.semi = 1; p.maskZ = 0; float zs = 0; for (int i = 0; i < p.n; i++) zs += p.v[i].z; ot.add((int)(zs / p.n) - 20, p); };
@@ -203,7 +239,7 @@ struct Engine {
             if (fogBackground(bg, fp ? fpFogZ : camFogZ(ci), g)) gpu.loadBackground(fog555.data(), fog888.empty() ? 0 : fog888.data()); else gpu.loadBackground(bg.c555.data(), bg.c888.data());
             gpu.bgMask = bg.depth.data(); if (fl.on) flashPass(g); }
         else { gpu.clearDraw(0); gpu.bgMask = 0; LightRig fr = rigAt(V(0, 0, 0)); wm.draw(ot, g, fr, -1, cf, fl.on ? &flashCols : 0); }
-        if (!noWorld) drawBeams(g);
+        if (!noWorld) { drawBeams(g); drawGlass(g, cf); }
         if (withActor) {
             LightRig L = rigFor(pos + V(0, 1.1f, 0));
             if (flash > 0 && L.n > 0) { int k = L.n < 3 ? L.n++ : 2; L.dir[k] = norm(muzzle - (pos + V(0, 1.1f, 0))); L.col[k] = V(1.6f, 1.3f, .8f) * flash; }

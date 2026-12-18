@@ -150,6 +150,13 @@ static void runShots() {
             // the yardD camera: the beam's cone is gone, only its pool of light on the mud
             startPlay(yf, P(42.5f, -58), PI); g_G.zs.clear(); step(10); shotPng("yard_D_spot");
         } } }
+    // window glass in the flashlight: the office window, from the room camera and in first person, torch off then on
+    { auto step = [&](int n) { for (int k = 0; k < n; k++) { g_G.update(1 / 30.0f); memset(g_in.hit, 0, sizeof g_in.hit); } };
+      auto shotPng = [&](const char* n) { g_G.render(cv); snprintf(fn, sizeof fn, "test_results/%s.png", n); writePng(fn, cv.px.data(), cv.w, cv.h, 2); };
+      memset(g_in.down, 0, sizeof g_in.down); startPlay(0, P(20.6f, -2.2f), 1.05f); g_G.zs.clear(); g_G.torch = false; step(5); shotPng("glass_off");
+      g_G.torch = true; step(3); shotPng("glass_torch"); LOG("glass: %d pane(s) lit by the torch from the room camera", g_E.glassLit);
+      g_in.hit['Q'] = true; step(1); { int w = 0; while (g_G.fpPhase != 4 && g_G.fpPhase != 3 && w < 3000) { step(1); Sleep(2); w++; } } step(25); g_G.torch = true; step(2); shotPng("glass_fp_torch");
+      LOG("glass: first person, torch %d, %d pane(s) lit", (int)g_G.torch, g_E.glassLit); g_in.hit['Q'] = true; step(40); g_G.torch = false; }
     // zombie: it notices you at the spawn and shambles over; aim (locks on) and shoot it down
     if (!sc.enemies.empty()) {
         auto step = [&](int n) { for (int k = 0; k < n; k++) { g_G.update(1 / 30.0f); memset(g_in.hit, 0, sizeof g_in.hit); } };
