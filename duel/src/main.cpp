@@ -627,6 +627,7 @@ static float gItemY[MI_COUNT], gItemX0[MI_COUNT], gItemX1[MI_COUNT], gItemH = 0;
 // goochie: the main menu is one line of buttons at the bottom right, START • OPTIONS • QUIT (RESUME first in a
 // match); START opens a small list on the right instead: JOIN <ip>, HOST (UDP), BACK
 static bool gStartMenu = false;
+static int gOptLineHover = -1;  // the line item under the mouse while the OPTIONS page is up (-1 none)
 // false until a match is started from the main menu (goochie: don't load straight into a match). Until then the
 // menu can't be closed, the simulation doesn't run and the menu sits on a solid dark grey background.
 static bool gInMatch = false;
@@ -1009,8 +1010,8 @@ static void drawMenu() {
       float w = textW(lab, sc);
       gItemY[i] = yBot; gItemX0[i] = x; gItemX1[i] = x + w;
       text(x, yBot, sc, lab, 1, 1, 1, 1, 0);
-      // the hovered / selected one underlined (goochie); on the OPTIONS page, OPTIONS
-      if (i == (gOptions ? (int)MI_OPTIONS : gSel)) hoverUnderline(x, yBot, sc, lab);
+      // the hovered / selected one underlined (goochie); on the OPTIONS page the hovered one, else OPTIONS
+      if (i == (gOptions ? (gOptLineHover >= 0 ? gOptLineHover : (int)MI_OPTIONS) : gSel)) hoverUnderline(x, yBot, sc, lab);
       x += w;
     }
   } else {
@@ -1336,17 +1337,21 @@ static void hkInput(bool kb) {
 static void optInput() {
   if (gHkCap) { hkInput(true); return; }
   if (gKeyHit[VK_ESCAPE]) { optClose(); return; }
-  // the START • OPTIONS • QUIT line stays clickable here: START / QUIT / RESUME leave the page and do their thing
-  if (gLmbHit)
-    for (int i : {(int)MI_RESUME, (int)MI_START, (int)MI_QUIT}) {
-      if (!menuItemShown(i)) continue;
-      if (gMouseY >= gItemY[i] - gItemH * 0.4f && gMouseY < gItemY[i] + gItemH * 1.4f &&
-          gMouseX >= gItemX0[i] - gItemH * 0.5f && gMouseX < gItemX1[i] + gItemH * 0.5f) {
-        gOptions = false; gHotkeys = false; gSwallow = true;
+  // the START • OPTIONS • QUIT line stays live here: hovering underlines (gOptLineHover), START / QUIT / RESUME
+  // leave the page and do their thing
+  gOptLineHover = -1;
+  for (int i : {(int)MI_RESUME, (int)MI_START, (int)MI_OPTIONS, (int)MI_QUIT}) {
+    if (!menuItemShown(i)) continue;
+    if (gMouseY >= gItemY[i] - gItemH * 0.4f && gMouseY < gItemY[i] + gItemH * 1.4f &&
+        gMouseX >= gItemX0[i] - gItemH * 0.5f && gMouseX < gItemX1[i] + gItemH * 0.5f) {
+      gOptLineHover = i;
+      if (gLmbHit && i != MI_OPTIONS) {
+        gOptions = false; gHotkeys = false; gSwallow = true; gOptLineHover = -1;
         menuActivate(i);
         return;
       }
     }
+  }
   if (gKeyHit[VK_TAB]) { gHotkeys = !gHotkeys; sndSwitch(); }
   bool kb = !gHotkeys;  // (who has the keyboard is settled before either panel moves it)
   hkInput(!kb);
