@@ -31,7 +31,7 @@ static const char* AT_NAME[] = {"LASER", "RAIL", "ROCKET", "GRENADE", "PLASMA", 
 enum { W_LASER, W_RAIL, W_ROCKET, W_PLASMA, W_SHOTGUN, W_PISTOL, NW };
 struct WeapDef { const char* name; const char* a1; const char* a2; int maxAmmo, startAmmo, pickup; int cost[2]; float refire[2]; float col[3]; };
 static WeapDef WD[NW] = {
-  {"LASER", "LASER", "LASER", 200, 100, 60, {1, 1}, {0.05f, 0.05f}, {0.45f, 0.9f, 1.0f}},
+  {"LASER", "LASER", "PULL", 200, 100, 60, {1, 1}, {0.05f, 0.05f}, {0.45f, 0.9f, 1.0f}},
   {"RAIL", "RAIL", "BOLT", 25, 10, 10, {1, 1}, {1.5f, 0.5f}, {0.55f, 1.0f, 0.6f}},
   {"ROCKET", "ROCKET", "GRENADE", 50, 20, 10, {1, 1}, {0.8f, 0.8f}, {1.0f, 0.55f, 0.2f}},
   {"PLASMA", "RICOCHET", "PLASMA", 200, 100, 60, {1, 1}, {0.1f, 0.1f}, {0.75f, 0.45f, 1.0f}},
@@ -814,7 +814,8 @@ static void fireWeapon(int i, int w, int a) {
   if (w == W_LASER) {
     Tr t = traceLine(eye, eye + f * LASER_RANGE, i, true);
     p.laserEnd = t.end;
-    if (t.ent >= 0) { damage(t.ent, i, (int)LASER_DMG, f, AT_LASER); bloodStream(t.end, f, 8); sparks(t.end, -f, 2, p.col[0], p.col[1], p.col[2], 120); p.hits++; p.shots++; }
+    // weak fire (goochie): the same beam, but its knockback pulls the target toward you instead of pushing
+    if (t.ent >= 0) { damage(t.ent, i, (int)LASER_DMG, a == 1 ? -f : f, AT_LASER); bloodStream(t.end, f, 8); sparks(t.end, -f, 2, p.col[0], p.col[1], p.col[2], 120); p.hits++; p.shots++; }
     else { p.shots++; if (t.ent == -2) sparks(t.end, t.n, 2, p.col[0], p.col[1], p.col[2], 160); }
     flashLight(t.end, 120, p.col[0], p.col[1], p.col[2], 0.06f);
     return;

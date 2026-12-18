@@ -25,7 +25,8 @@ DAMAGE NUMBERS: every hit you land pops a white number off the target that flies
 an arch, falls back past where it started and fades (0.9 s). Hits within 0.12 s add into the same number (so the
 laser shows running totals); 50+ damage is drawn bigger.
 
-  1  LASER     both   lightning beam, 768 range, 7 dmg every 0.05 s
+  1  LASER     M1     lightning beam, 768 range, 7 dmg every 0.05 s, knocks the target back
+               SHIFT  the same beam, but it pulls the target toward you instead
   2  RAIL      M1     hitscan rail, 80 dmg, 1.5 s refire
                SHIFT  rail bolt: a straight beam projectile, 3000 u/s, 40 dmg, 0.5 s
   3  ROCKET    M1     rocket, 900 u/s, 80 direct + 80 splash, 0.8 s
