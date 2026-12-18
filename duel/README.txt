@@ -241,8 +241,11 @@ CONTROLS (the defaults: every one is an action you can rebind in OPTIONS' HOTKEY
                   back over the dimmed game.
   OPTIONS         laid out like the F1 panels over the main menu: the HOTKEYS boxes (below) in the left black
                   third, the settings panel in the right one (no OPTIONS title: its first heading, PLAYER, sits
-                  in the title spot), and a crosshair PREVIEW box at the screen's
-                  centre, exactly where the crosshair sits in a match. Settings groups: PLAYER (NAME: type
+                  in the title spot). The crosshair preview is a world-grey disc
+                  beside the CROSSHAIR rows: its top level with the top of EDIT LAYER, its bottom with the
+                  bottom of COLOUR, its right edge as far in from the panel's edge as the rows are on the
+                  left; no title or border, but the main title's long solid shadow down-right, in the menu
+                  red and as long as the title's. Settings groups: PLAYER (NAME: type
                   while it's picked, Backspace deletes; letters, digits, - _ . up to 15; shown on the scoreboard
                   and sent to the other player online, who sees it instead of ENEMY), MOUSE (SENSITIVITY), SOUND
                   (VOLUME), VIDEO (FOV, FULLSCREEN), GAME (PHYSICS), CROSSHAIR, then RESET CROSSHAIR and BACK.

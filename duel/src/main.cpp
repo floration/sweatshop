@@ -1413,13 +1413,29 @@ static void drawOptions() {
   static const char* const T[1] = {nullptr};
   panelDraw(OPT_ROWS, 1, T, w, true, menuLabel, gOptY, gOptXa, gOptXb, gHotkeys ? -1 : gOptSel);
   drawHotkeyPanel(8 * u, w);
-  // the crosshair preview, at the very spot it sits in a match: a dark box with a world-grey middle
-  float cx = floorf(gScrW / 2), cy = floorf(gScrH / 2), B = 48 * u;
-  uiRect(cx - B, cy - B, 2 * B + 1, 2 * B + 1, UI_INK, UI_INK, UI_INK, 1);
-  barRed(cx - B, cy - B, 2 * B + 1, 1.5f * u);
-  textRed(cx - B + 6 * u, cy - B + 5 * u, u, "PREVIEW");
-  uiRect(cx - B + 4 * u, cy - B + 16 * u, 2 * B + 1 - 8 * u, 2 * B + 1 - 20 * u, 0.55f, 0.55f, 0.55f, 1);
-  xhDraw(cx, cy, false);
+  // goochie: the crosshair preview is a world-grey disc in the settings panel, beside the CROSSHAIR rows: its top
+  // level with the top of EDIT LAYER's letters, its bottom with the bottom of COLOUR's, and its right edge as far
+  // in from the panel's right edge as the rows are from its left. No title or border: the main menu title's long
+  // solid shadow down-right instead, in the menu red, as long as the title's.
+  float top = gOptY[MI_XLAYER], bot = gOptY[MI_XK0 + XK_COL] + capH(u);
+  float D = floorf(bot - top), r = D * 0.5f;
+  float pr = gScrW - 8 * u;  // the panel's right edge
+  float ccx = pr - 6 * u - r, ccy = top + r;
+  auto disc = [&](float dx, float dy, const float* c3) {
+    float c[4] = {c3[0], c3[1], c3[2], 1}; V3 nn = {0, 0, 1};
+    const int SEG = 64;
+    for (int s = 0; s < SEG; s++) {
+      float a0 = 6.2831853f * s / SEG, a1 = 6.2831853f * (s + 1) / SEG;
+      pv(gUi, {dx, dy, 0}, nn, c, -1, -1);
+      pv(gUi, {dx + cosf(a0) * r, dy + sinf(a0) * r, 0}, nn, c, -1, -1);
+      pv(gUi, {dx + cosf(a1) * r, dy + sinf(a1) * r, 0}, nn, c, -1, -1);
+    }
+  };
+  int sh = gTextShadow > 0 ? shadowLen((int)capH(5 * u)) : 0;
+  for (int s = sh; s >= 1; s--) disc(ccx + s, ccy + s, MENU_RED);
+  const float GREY[3] = {0.55f, 0.55f, 0.55f};
+  disc(ccx, ccy, GREY);
+  xhDraw(floorf(ccx), floorf(ccy), false);
 }
 // ---- F2 weapon tuning panel ---------------------------------------------------------------------------------------
 // Two columns of knobs (LASER .. GRENADE on the left, the rest on the right), RESET WEAPONS last. Up/Down picks,
