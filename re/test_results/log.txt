@@ -70,19 +70,19 @@ model signal_receiver_etx_2.glb          ok 0.25 x 0.33 x 0.15 m, 1054 tris
 models: 63 of 63 loaded from models\, 9 distinct images
 scene props: 18 (0 missing)
 scene scenes\sample.scn: 3 floors, 6 rooms, 9 doors/windows, 15402 faces, 11 cameras, 14 lights
-round trip: identical (14352 chars)
+round trip: identical (14511 chars)
 round trip values: boxes and rooms preserved
-baked hallA in 172 ms
-baked hallB in 125 ms
-baked corrW in 140 ms
+baked hallA in 171 ms
+baked hallB in 141 ms
+baked corrW in 141 ms
 baked corrE in 172 ms
 baked office in 203 ms
-baked store in 204 ms
-baked archive in 125 ms
+baked store in 218 ms
+baked archive in 141 ms
 baked yardA in 109 ms
 baked yardB in 141 ms
 baked yardC in 125 ms
-baked yardD in 109 ms
+baked yardD in 125 ms
 walk: frame 132 camera -> hallB at 4.49 6.66
 walk: ended at 2.94 1.70 after 2 camera(s)
 door hall: went through, floor 0 -> 0, now at 10.90 0.00 3.10, camera corrE
@@ -95,7 +95,8 @@ yard: sentry state 2 -> 3 at 28.0 m from the tower (z -59.6)
 yard: shot dead after 27.6 s at z -59.6 (cause 2)
 yard: death screen 7.1 s in, pool 0.79 m
 yard: try again -> floor 2 at 42.5 -3.0, hp 100
-zombies: 4 enemies in the scene, kinds guard clerk drifter janitor
+zombies: 5 enemies in the scene, kinds guard clerk drifter janitor
+crawler: started 9.0 m away, hit you after 7.0 s (state 2), you at 60 hp
 zombie: zombie at 6.40 1.90, 5 shots to kill
 zombie: aware 1, came to 2.39 m of you after 3.5 s (state 1)
 zombie: aiming turned you from 0 to 21 deg
@@ -159,5 +160,5 @@ paint: darkest mesh vertex 133/384, 136 darkened floor vertices
 paint: 254 painted lattice points, 62 dabs, background now stale
 paint: round trip identical (254 points)
 world mesh: 36396 polygons, 62 textures
-share: 45 changes, 3601 chars (whole scene 14783 chars), applied back: DIFFERENT
+share: 45 changes, 3601 chars (whole scene 14942 chars), applied back: DIFFERENT
 shots done

@@ -569,7 +569,7 @@ struct Editor {
             deg("facing (deg)", c.spawnYaw, false);
             floorF(c.spawnFloor, nullptr);
         } else if (sf == T_ENEMY) {
-            Enemy& z = c.enemies[i]; F("name", z.name, [&z](const std::string& s) { if (!s.empty()) z.name = s; }); C("look", z.kind == "zombie" ? std::string("zombie (") + ZK_NAMES[zombieKind(z.kind, (int)i)] + ", by order)" : z.kind, [&z](int d) { int k = 0; for (int q = 0; q < ZK_COUNT; q++) if (z.kind == ZK_NAMES[q]) k = q + 1; k = ((k + d) % (ZK_COUNT + 1) + ZK_COUNT + 1) % (ZK_COUNT + 1); z.kind = k == 0 ? std::string("zombie") : std::string(ZK_NAMES[k - 1]); }, false);
+            Enemy& z = c.enemies[i]; F("name", z.name, [&z](const std::string& s) { if (!s.empty()) z.name = s; }); C("look", z.kind == "zombie" ? std::string("zombie (") + ZK_NAMES[zombieKind(z.kind, (int)i)] + ", by order)" : z.kind, [&z](int d) { int k = 0; for (int q = 0; q < ZK_ALL; q++) if (z.kind == ZK_NAMES[q]) k = q + 1; k = ((k + d) % (ZK_ALL + 1) + ZK_ALL + 1) % (ZK_ALL + 1); z.kind = k == 0 ? std::string("zombie") : std::string(ZK_NAMES[k - 1]); }, false);
             floorF(z.floor, nullptr);
             NR("position x z", "x", z.p.x, .1f, -1e4f, 1e4f, false, false); NR("position x z", "z", z.p.z, .1f, -1e4f, 1e4f, true, false);
             deg("facing (deg)", z.yaw, false);
@@ -984,7 +984,7 @@ struct Editor {
         prevCam = pc; int pvH = psx::SH * pv;
         if (pc >= 0) {
             bool fr = E->fresh(pc); float e = s.elev(floor); vec3 ap = hoverIn ? V(hover.x, e, hover.z) : (s.spawnFloor == floor ? V(s.spawn.x, e, s.spawn.z) : V(-999, e, -999)); float ay = atan2f(s.cams[pc].pos.x - ap.x, -(s.cams[pc].pos.z - ap.z));
-            for (size_t i = 0; i < s.enemies.size(); i++) if (s.enemies[i].floor == floor) E->extras.push_back({ zombiePose(Z_IDLE, 0, i * 1.7f), V(s.enemies[i].p.x, e, s.enemies[i].p.z), s.enemies[i].yaw, zombieKind(s.enemies[i].kind, (int)i) });
+            for (size_t i = 0; i < s.enemies.size(); i++) if (s.enemies[i].floor == floor) E->extras.push_back({ zombiePose(Z_IDLE, 0, i * 1.7f), V(s.enemies[i].p.x, e, s.enemies[i].p.z), s.enemies[i].yaw, zombieKind(s.enemies[i].kind, (int)i), Z_IDLE, 0, i * 1.7f, 0 });
             bool pm = tool == TOOL_PAINT; E->wm.showPaint = pm;
             Key k = E->chr.anims.sample(A_IDLE, 0); E->frame(pc, live || !fr || pm, ap.x > -900 && !pm, k, ap, ay, 0, 0, 0, 0, ap); prev.resize(psx::SW * psx::SH); E->gpu.display(prev.data()); E->wm.showPaint = false;
             for (int y = 0; y < pvH; y++) for (int x = 0; x < psx::SW * pv; x++) cv.pset(px0 + x, 8 + y, prev[(y / pv) * psx::SW + x / pv]);

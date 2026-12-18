@@ -154,7 +154,25 @@ static void runShots() {
               e.frame(Engine::ORBIT_CAM, false, false, zombiePose(Z_IDLE, 0, 0), V(0, 0, 0), 0, 0, nullptr, 0, 0, V(0, 0, 0)); e.noWorld = false; e.stageLight = false;
               cv.resize(psx::SW, psx::SH); e.gpu.display(cv.px.data()); snprintf(fn, sizeof fn, "test_results/%s.png", n); writePng(fn, cv.px.data(), cv.w, cv.h, 2); };
           stage(V(0, 1.2f, -4.4f), V(0, .95f, 0), 44, -1, "zombie_lineup");
-          for (int k = 0; k < ZK_COUNT; k++) { char nm[64]; snprintf(nm, sizeof nm, "zombie_face_%s", ZK_NAMES[k]); stage(V(-.25f, 1.6f, -1.15f), V(.05f, 1.45f, 0), 40, k, nm); } }
+          for (int k = 0; k < ZK_COUNT; k++) { char nm[64]; snprintf(nm, sizeof nm, "zombie_face_%s", ZK_NAMES[k]); stage(V(-.25f, 1.6f, -1.15f), V(.05f, 1.45f, 0), 40, k, nm); }
+          // the crawler: posed in each state, from the front, three-quarters and close on the skull and chest
+          auto cstage = [&](vec3 eye, vec3 tgt, float fov, int st, float t, float gait, const char* n) { e.orbitFloor = 0; e.noWorld = true; e.stageLight = true; e.orbitG.setCamera(eye, tgt, fov);
+              e.extras.push_back({ zombiePose(Z_IDLE, 0, 0), V(0, 0, 0), 0, ZK_CRAWLER, st, t, 1.3f, gait });
+              e.frame(Engine::ORBIT_CAM, false, false, zombiePose(Z_IDLE, 0, 0), V(0, 0, 0), 0, 0, nullptr, 0, 0, V(0, 0, 0)); e.noWorld = false; e.stageLight = false;
+              cv.resize(psx::SW, psx::SH); e.gpu.display(cv.px.data()); snprintf(fn, sizeof fn, "test_results/%s.png", n); writePng(fn, cv.px.data(), cv.w, cv.h, 2); };
+          cstage(V(0, 1.3f, -3.6f), V(0, .6f, 0), 50, Z_IDLE, 1, 0, "crawler_front");
+          cstage(V(-2.6f, 1.6f, -2.6f), V(0, .55f, 0), 50, Z_WALK, 2, .3f, "crawler_walk");
+          cstage(V(-.5f, 1.25f, -1.5f), V(0, 1.05f, 0), 42, Z_IDLE, 1, 0, "crawler_skull");
+          cstage(V(1.8f, 1.2f, -2.8f), V(0, .8f, 0), 52, Z_ATTACK, .4f, 0, "crawler_attack_rear");
+          cstage(V(1.8f, 1.2f, -2.8f), V(0, .6f, 0), 52, Z_ATTACK, .62f, 0, "crawler_attack_strike");
+          cstage(V(-2.2f, 1.8f, -2.2f), V(0, .3f, 0), 50, Z_DEAD, 2, 0, "crawler_dead"); }
+        // the crawler hunting you down the yard
+        { int yf = -1; for (size_t i = 0; i < sc.floors.size(); i++) if (sc.floors[i].name == "yard") yf = (int)i; int ci = -1; for (size_t i = 0; i < sc.enemies.size(); i++) if (sc.enemies[i].kind == "crawler") ci = (int)i;
+          if (yf >= 0 && ci >= 0) { auto stepc = [&](int n) { for (int k = 0; k < n; k++) { g_G.update(1 / 30.0f); memset(g_in.hit, 0, sizeof g_in.hit); } };
+            memset(g_in.down, 0, sizeof g_in.down); startPlay(yf, P(42.5f, -13), PI); int zi = -1; for (size_t i = 0; i < g_G.zs.size(); i++) if (g_G.zs[i].look == ZK_CRAWLER) zi = (int)i;
+            if (zi >= 0) { auto& C = g_G.zs[zi]; float d0 = len(C.pos - g_G.pos); int f = 0, hp0 = g_G.hp; bool pic = false;
+              for (; f < 240 && g_G.hp == hp0; f++) { stepc(1); if (!pic && C.st == Z_WALK && len(C.pos - g_G.pos) < 5) { pic = true; g_G.render(cv); writePng("test_results/crawler_yard.png", cv.px.data(), cv.w, cv.h, 2); } }
+              LOG("crawler: started %.1f m away, %s after %.1f s (state %d), you at %d hp", d0, g_G.hp < hp0 ? "hit you" : "never reached you", f / 30.0f, C.st, g_G.hp); } } }
         memset(g_in.down, 0, sizeof g_in.down); startPlay(sc.spawnFloor, sc.spawn, sc.spawnYaw); g_G.zs.resize(1); g_G.camLocked = false; auto& Z = g_G.zs[0];
         LOG("zombie: %s at %.2f %.2f, %d shots to kill", Z.name.c_str(), Z.pos.x, Z.pos.z, Z.hp); step(5); shotPng("zombie_idle");
         int f = 0; for (; f < 300 && len(Z.pos - g_G.pos) > 2.4f; f++) step(1);

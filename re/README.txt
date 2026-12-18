@@ -131,7 +131,12 @@ TEST MODE (30 fps, like the original hardware games)
   badge, forehead wound), clerk (shirt and striped tie, rolled cuffs, one eye gone), drifter (thin, open mottled
   jacket over bare ribs, bald) and janitor (coverall with a name patch, rubber boots, receding hair). Zombies have a
   rounded 12-sided head with a jaw and nose, the face wrapped round it. An enemy line takes "kind guard|clerk|
-  drifter|janitor"; plain "zombie" takes turns. The editor's enemy panel cycles the look. When something is in the way (pillars, boxes,
+  drifter|janitor"; plain "zombie" takes turns. The editor's enemy panel cycles the look.
+  The crawler ("kind crawler", src/crawler.h, waiting in the yard): a bare skeleton torso and oversized skull on four
+  long jointed spider legs, walking on two full bony hands, a heart of glowing red veins behind the breastbone. Rigid
+  textured boxes and two lathed meshes (skull, heart) on one 8-bit atlas (VRAM x320 y256), posed procedurally: a
+  tripod gait with 2-bone IK to every foot, a chattering jaw, a rear-up-and-slam attack (40 damage, longer reach),
+  and a collapse when it dies. It scuttles twice as fast as a zombie. When something is in the way (pillars, boxes,
   counters, props, walls) it paths around it over the walk mask instead of pushing into it. Aiming turns you toward the nearest
   zombie you can see; 5 handgun hits put it down. Condition (STABLE/INJURED/CRITICAL, green/orange/red) is top right with a
   sweeping ECG under it - every point of damage makes it more violent (faster, taller

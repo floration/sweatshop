@@ -7,6 +7,7 @@
 #pragma once
 #include "world.h"
 #include "actor.h"
+#include "crawler.h"
 #include "draw.h"
 #include "sound.h"
 
@@ -16,11 +17,11 @@ static inline bool key(int k) { return g_in.down[k & 255]; }
 static inline bool hit(int k) { return g_in.hit[k & 255]; }
 
 struct Spark { vec3 p, v; float life; int kind = 0; };   // kind 0 muzzle spark (additive glow), 1 blood
-struct ActorInst { Key pose; vec3 pos; float yaw; int look = 0; };     // an extra figure for this frame (zombies); look = ZK_ kind
+struct ActorInst { Key pose; vec3 pos; float yaw; int look = 0; int st = 0; float t = 0, seed = 0, gait = 0; };   // an extra figure for this frame (zombies); look = ZK_ kind; st/t/seed/gait drive the procedural monsters
 struct Pool { vec3 p; float r; float seed; };          // a blood pool on the floor
 
 struct Engine {
-    Scene sc; psx::Gpu gpu; psx::TexMgr tm; WorldMesh wm; Character chr, zom[ZK_COUNT]; psx::OT ot; std::vector<Background> bgs; int doorTex = 0, frameTex = 0;
+    Scene sc; psx::Gpu gpu; psx::TexMgr tm; WorldMesh wm; Character chr, zom[ZK_COUNT]; Crawler crawler; psx::OT ot; std::vector<Background> bgs; int doorTex = 0, frameTex = 0;
     std::vector<ActorInst> extras; std::vector<Pool> pools;   // filled before frame(), cleared by it
     std::vector<std::string> taken;                          // items picked up this play (not drawn)
     // the flashlight: a spot light carried by the player. Set before frame() (which turns it off again).
@@ -59,7 +60,7 @@ struct Engine {
     }
     void init() { gpu.init(); }
     void rebuild() {
-        tm.reset(&gpu); std::fill(gpu.vram.begin(), gpu.vram.end(), 0); chr.build(tm); for (int k = 0; k < ZK_COUNT; k++) zom[k].buildZombieKind(tm, k, 320 + (k % 2) * 128, (k / 2) * 128); wm.build(sc, tm);   // zombie atlases: 8-bit 256x128 pages at x320/448, y0/128
+        tm.reset(&gpu); std::fill(gpu.vram.begin(), gpu.vram.end(), 0); chr.build(tm); for (int k = 0; k < ZK_COUNT; k++) zom[k].buildZombieKind(tm, k, 320 + (k % 2) * 128, (k / 2) * 128); crawler.build(tm, 320, 256); wm.build(sc, tm);   // zombie atlases: 8-bit 256x128 pages at x320/448, y0/128
         Face d; d.mat = M_DOOR; d.col = V(.46f, .30f, .19f); doorTex = wm.texFor(tm, d, 0); Face p; p.mat = M_PLASTER; p.col = V(.55f, .52f, .46f); frameTex = wm.texFor(tm, p, 0);
     }
     void loadBgs() { bgs.assign(sc.cams.size(), Background()); for (size_t i = 0; i < sc.cams.size(); i++) loadBackground(bgs[i], bgPath(sc, sc.cams[i])); }
@@ -211,6 +212,8 @@ struct Engine {
             float ph = fmodf(tt * .7f + bi * .37f, 1.0f); if (ph < .18f) chr.glowAt(ot, gg, C + V(0, b.h * .5f + .02f, 0), .05f * sinf(ph / .18f * PI) + .01f, 1); } }
         if (fl.on) chr.glowAt(ot, g, fl.pos, .16f, 1);
         for (auto& a : extras) { LightRig L = rigFor(a.pos + V(0, 1.1f, 0)); flashRig(L, a.pos + V(0, 1.1f, 0)); if (flash > 0 && L.n > 0 && len(muzzle - a.pos) < 6) { int k = L.n < 3 ? L.n++ : 2; L.dir[k] = norm(muzzle - (a.pos + V(0, 1.1f, 0))); L.col[k] = V(1.6f, 1.3f, .8f) * flash; }
+            if (a.look == ZK_CRAWLER) { chr.shadow(ot, g, a.pos, 2.3f); vec3 hp3 = crawler.draw(ot, g, L, a.pos, a.yaw, a.st, a.t, a.seed, a.gait);
+                float pulse = .75f + .25f * sinf(a.t * 5.5f + a.seed); if (a.st == Z_DEAD) pulse *= tmax(0.0f, 1 - a.t * .5f); if (pulse > .02f) glowCol(g, hp3 + fwdOf(a.yaw) * .1f, .55f * pulse, V(1.0f, .16f, .05f) * pulse); continue; }
             chr.shadow(ot, g, a.pos, .85f); zom[tclamp(a.look, 0, ZK_COUNT - 1)].draw(ot, g, L, a.pose, a.pos, a.yaw, 0); }
         if (sparks) for (auto& s : *sparks) { if (s.kind == 1) blood(g, s.p, .035f + .02f * s.life); else chr.glowAt(ot, g, s.p, .05f + .05f * s.life, 1); }
         ot.draw(gpu); overlays(flash, fade); extras.clear(); pools.clear(); beams.clear(); fl.on = false;
@@ -288,7 +291,7 @@ struct Game {
     std::vector<Spark> sparks; std::string note; float noteT = 0; int frames = 0;
     // enemies: spawned from the scene's enemy lines at play start
     struct Zombie { std::string name; int floor = 0; vec3 pos; float yaw = 0; int hp = 5; int st = Z_IDLE; float stT = 0, seed = 0, cool = 0, blendT = 1, poolR = 0; bool aware = false, bit = false; Key from;
-        std::vector<P2> path; float replan = 0; int look = 0; };   // path: waypoints around obstacles toward you (re-planned twice a second)
+        std::vector<P2> path; float replan = 0; int look = 0; float gait = 0; };   // gait: the crawler's walk cycle, advanced as it moves   // path: waypoints around obstacles toward you (re-planned twice a second)
     // can something walk straight from a to b on this floor (the walk mask keeps a body's width off walls and boxes)
     bool clearLine(int f, P2 a, P2 b) const { const Scene& sc = E->sc; float L = len2d(sub2(b, a)); int n = (int)(L / .08f) + 1; for (int i = 1; i <= n; i++) { P2 p = add2(a, mul2(sub2(b, a), (float)i / n)); if (!sc.walk(f, p.x, p.z) && len2d(sub2(p, b)) > .3f) return false; } return true; }
     // A* over the walk mask in 25 cm cells (8 directions, no corner cutting), smoothed to the cell centres it passes
@@ -395,6 +398,7 @@ struct Game {
             if (b.pickup) { if (dist > 2.6f) { say("I'd need to get closer to pick that up."); return; } E->taken.push_back(b.name); inventory.push_back(b.name); invT = 2.5f; addNote(b.name + " - " + line); say("Picked up the " + b.name + ". " + line); return; }
             if (!b.look.empty()) { bool fresh = std::find(notes.begin(), notes.end(), b.name + " - " + line) == notes.end(); addNote(b.name + " - " + line); say(line + (fresh ? "  (noted)" : "")); }
             else say(line); return; }
+        if (L.kind == 2 && zs[L.idx].look == ZK_CRAWLER) { const Zombie& z = zs[L.idx]; say(z.st == Z_DEAD ? "A heap of bones. The red in its chest has gone out." : "Bones, walking on its hands. Something in its chest is glowing."); return; }
         if (L.kind == 2) { const Zombie& z = zs[L.idx]; say(z.st == Z_DEAD ? "It isn't moving any more. I'm not getting any closer." : dist < 2 ? "It's right on top of me - I need my gun!" : "It's coming this way. Slow, but it doesn't stop."); return; }
         if (L.kind == 4) { const Opening& op = sc.openings[L.idx]; say(op.door ? (op.type == DOOR_TRANSITION ? "The " + op.name + ". It isn't locked." : "An open doorway.") : "A window. Only dark sky outside."); return; }
         say(surfaceLine(sc.faces[L.idx]));
@@ -469,7 +473,7 @@ struct Game {
         if (ok(np.x, np.z)) z.pos = np; else if (ok(np.x, z.pos.z)) z.pos.x = np.x; else if (ok(z.pos.x, np.z)) z.pos.z = np.z;
     }
     void hurtPlayer(const Zombie& z) {
-        if (deadT >= 0) return; hp -= 25; bites++; lastPose = currentPose(); blendT = 0; dmgFlash = 1; vec3 away = pos - z.pos; away.y = 0; knock = len(away) > .01f ? norm(away) * 1.4f : V(0, 0, 0);
+        if (deadT >= 0) return; hp -= z.look == ZK_CRAWLER ? 40 : 25; bites++; lastPose = currentPose(); blendT = 0; dmgFlash = 1; vec3 away = pos - z.pos; away.y = 0; knock = len(away) > .01f ? norm(away) * 1.4f : V(0, 0, 0);
         vec3 neck = pos + V(0, 1.45f, 0); for (int i = 0; i < 14; i++) { Spark s; s.kind = 1; s.p = neck; s.v = V(rnd(-1, 1), rnd(.5f, 2.2f), rnd(-1, 1)); s.life = rnd(.3f, .7f); sparks.push_back(s); }
         if (hp <= 0) { hp = 0; deadT = 0; deathR = 0; deathCause = 1; hurtT = 0; noteT = 0; } else { hurtT = .7f; say(hp > 66 ? "bitten" : hp > 33 ? "bitten - caution" : "bitten - danger"); }
     }
@@ -535,7 +539,7 @@ struct Game {
             case Z_IDLE: if (z.aware && alive) zSet(z, Z_WALK); break;
             case Z_HURT: if (z.stT < .2f) zStep(z, fwdOf(z.yaw) * (-.9f * dt)); if (z.stT > .55f) zSet(z, alive ? Z_WALK : Z_IDLE); break;
             case Z_ATTACK: turn(2.5f);
-                if (!z.bit && z.stT > .55f) { z.bit = true; if (dist < 1.1f && fabsf(off) < .9f) hurtPlayer(z); }
+                if (!z.bit && z.stT > .55f) { z.bit = true; if (dist < (z.look == ZK_CRAWLER ? 1.9f : 1.1f) && fabsf(off) < .9f) hurtPlayer(z); }
                 if (z.stT > 1.2f) { zSet(z, deadT < 0 ? Z_WALK : Z_IDLE); z.cool = 1.2f; } break;
             case Z_WALK: { if (!alive) { zSet(z, Z_IDLE); break; }
                 // head straight for you when nothing is in the way; otherwise follow a path around pillars, boxes and walls
@@ -546,8 +550,9 @@ struct Game {
                 else z.path.clear();
                 { float wy = atan2f(tgt.x - me.x, -(tgt.z - me.z)); float wo = wrapAngle(wy - z.yaw); float rate = around ? 3.2f : 1.5f; z.yaw = wrapAngle(z.yaw + clampf(wo, -rate * dt, rate * dt)); if (around && fabsf(wo) > 1.2f) break; }
                 float ph = (z.stT / 1.7f + z.seed) * 2 * PI; float sp = .55f * (.4f + .6f * fabsf(sinf(ph)));   // surges with each lurch
-                if (dist > .8f) zStep(z, fwdOf(z.yaw) * (sp * dt));
-                if (dist < 1.0f && z.cool <= 0 && fabsf(off) < .6f) zSet(z, Z_ATTACK); break; }
+                bool cr = z.look == ZK_CRAWLER; if (cr) sp = 1.15f;                                                 // the crawler scuttles, steady and fast
+                if (dist > (cr ? 1.35f : .8f)) { zStep(z, fwdOf(z.yaw) * (sp * dt)); z.gait += dt * 1.9f; } else if (cr) z.gait += dt * .6f;
+                if (dist < (cr ? 1.7f : 1.0f) && z.cool <= 0 && fabsf(off) < .6f) zSet(z, Z_ATTACK); break; }
             }
         }
         for (size_t i = 0; i < zs.size(); i++) for (size_t j = i + 1; j < zs.size(); j++) {   // zombies don't stand inside each other
@@ -699,7 +704,7 @@ struct Game {
     void renderFp(Canvas& cv) {
         using namespace psx; const Gte& g = E->fpG;
         if (fpPhase == 2) { cv.resize(SW, SH); cv.fill(0, 0, SW, SH, RGBc(0, 0, 0)); return; }   // still baking
-        for (auto& z : zs) if (z.floor == floor) { if (z.poolR > .02f) E->pools.push_back({ z.pos - fwdOf(z.yaw) * .45f, z.poolR, z.seed }); E->extras.push_back({ zPose(z), z.pos, z.yaw, z.look }); }
+        for (auto& z : zs) if (z.floor == floor) { if (z.poolR > .02f) E->pools.push_back({ z.pos - fwdOf(z.yaw) * .45f, z.poolR, z.seed }); E->extras.push_back({ zPose(z), z.pos, z.yaw, z.look, z.st, z.stT, z.seed, z.gait }); }
         vec3 aimD = camRay(g, chX + .5f, chY + .5f); vec3 r = V(g.camR.m[0][0], g.camR.m[0][1], g.camR.m[0][2]), dn = V(g.camR.m[1][0], g.camR.m[1][1], g.camR.m[1][2]);
         vec3 muz = g.camPos + aimD * .6f + r * .14f + dn * .16f;
         if (torch) { E->fl.on = true; E->fl.pos = g.camPos + r * .12f + dn * .12f; E->fl.dir = aimD; }   // the beam follows the crosshair
@@ -763,7 +768,7 @@ struct Game {
         if (deadT >= 0 && deathR >= DEATH_SCREEN) { renderDeath(cv); return; }
         if ((fpPhase >= 2 && fpPhase <= 5) || (fpPhase == 1 && fpTurning)) { sentryBeams(); renderFp(cv); return; }
         sentryBeams();
-        for (auto& z : zs) if (z.floor == floor) { if (z.poolR > .02f) E->pools.push_back({ z.pos - fwdOf(z.yaw) * .45f, z.poolR, z.seed }); E->extras.push_back({ zPose(z), z.pos, z.yaw, z.look }); }
+        for (auto& z : zs) if (z.floor == floor) { if (z.poolR > .02f) E->pools.push_back({ z.pos - fwdOf(z.yaw) * .45f, z.poolR, z.seed }); E->extras.push_back({ zPose(z), z.pos, z.yaw, z.look, z.st, z.stT, z.seed, z.gait }); }
         if (torch && (deadT < 0 || deadT < .6f)) { vec3 f = fwdOf(yaw); vec3 r = V(-f.z, 0, f.x); E->fl.on = true; E->fl.pos = pos + V(0, 1.3f, 0) + f * .3f + r * .1f;
             float tilt = anim == A_AIM ? .08f : .2f; E->fl.dir = norm(f * cosf(tilt) + V(0, -sinf(tilt), 0)); }
         float deathFade = deadT >= 0 ? clampf((deathR - 1.7f) / (DEATH_SCREEN - 1.7f), 0, 1) : 0;   // slow motion, then to black
@@ -810,7 +815,7 @@ struct Game {
         vec3 back = fwdOf(yaw) * -1.0f; vec3 c = pos + back * .55f + V(0, .25f, 0); float a = yaw + .8f + tt * .42f, R = 2.9f - .5f * smooth(0, 8, tt);
         vec3 eyeP = c + V(sinf(a) * R, 1.55f + .25f * sinf(tt * .37f), -cosf(a) * R); e.orbitG.setCamera(eyeP, c, 48); e.orbitFloor = floor; e.noWorld = true;
         e.pools.push_back({ pos + back * .5f, tmax(.05f, corpsePool), 3.3f });
-        for (auto& z : zs) if (z.floor == floor && len(z.pos - pos) < 9) { if (z.poolR > .02f) e.pools.push_back({ z.pos - fwdOf(z.yaw) * .45f, z.poolR, z.seed }); e.extras.push_back({ zPose(z), z.pos, z.yaw, z.look }); }
+        for (auto& z : zs) if (z.floor == floor && len(z.pos - pos) < 9) { if (z.poolR > .02f) e.pools.push_back({ z.pos - fwdOf(z.yaw) * .45f, z.poolR, z.seed }); e.extras.push_back({ zPose(z), z.pos, z.yaw, z.look, z.st, z.stT, z.seed, z.gait }); }
         float fade = clampf(1 - tt / .9f, 0, 1);
         e.frame(Engine::ORBIT_CAM, false, true, currentPose(), pos, yaw, 0, &sparks, 0, fade, pos); e.noWorld = false;
         cv.resize(SW, SH); e.gpu.display(cv.px.data());

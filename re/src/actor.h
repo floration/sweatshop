@@ -99,9 +99,9 @@ static Key zombiePose(int st, float t, float seed) {
 }
 
 // ---- zombie kinds: each its own clothes, face, build and 256-colour atlas ----
-enum { ZK_GUARD, ZK_CLERK, ZK_DRIFTER, ZK_JANITOR, ZK_COUNT };
-static const char* ZK_NAMES[ZK_COUNT] = { "guard", "clerk", "drifter", "janitor" };
-static int zombieKind(const std::string& k, int idx) { for (int i = 0; i < ZK_COUNT; i++) if (k == ZK_NAMES[i]) return i; return ((idx % ZK_COUNT) + ZK_COUNT) % ZK_COUNT; }   // "zombie" = take turns
+enum { ZK_GUARD, ZK_CLERK, ZK_DRIFTER, ZK_JANITOR, ZK_COUNT, ZK_CRAWLER = ZK_COUNT, ZK_ALL };   // ZK_COUNT humanoid kinds, then the monsters
+static const char* ZK_NAMES[ZK_ALL] = { "guard", "clerk", "drifter", "janitor", "crawler" };
+static int zombieKind(const std::string& k, int idx) { for (int i = 0; i < ZK_ALL; i++) if (k == ZK_NAMES[i]) return i; return ((idx % ZK_COUNT) + ZK_COUNT) % ZK_COUNT; }   // "zombie" = the humanoid kinds take turns
 
 // median cut down to a 256-colour CLUT (colours come out of rgb555, so never the transparent 0000)
 static void medianCut(const std::vector<vec3>& img, std::vector<u8>& out, u16* pal) {
