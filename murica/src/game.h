@@ -57,7 +57,7 @@ struct Game {
     int shopItems[4]; int rerollCost; bool newHigh; int nextUid;
     // leveling runs on its own track: kills give XP, every level opens the Freedom Store mid-fight (the fight is frozen)
     long long xp; int level; float levelT;
-    long long xpNeed() const { return 180 + 150LL * level + 35LL * level * level; }
+    long long xpNeed() const { return 90 + 80LL * level + 30LL * level * level; }
     Rng rr;
 
     // ---------------------------------------------------------------- derived stats
@@ -103,7 +103,7 @@ struct Game {
     // wave 1 is a warm-up; from wave 2 it's a flood, and every wave is bigger, faster and tougher than the last
     // from wave 3 on the count multiplies: x1.5 at wave 3, +15% more on top of that every wave after
     int waveCount(int n) const { if (n == 1) return 16; float c = 30 + 14.0f * n + 0.6f * n * n; if (n >= 3) c *= 1.5f + 0.15f * (n - 3); int k = (int)c; return n % 11 == 0 ? k / 2 : k; }
-    float spawnInterval() const { return wave <= 1 ? 1.3f : wave == 2 ? 0.8f : tmax(0.03f, 0.6f * powf(0.88f, (float)(wave - 3))); }
+    float spawnInterval() const { return wave <= 1 ? 1.3f : wave == 2 ? 0.95f : tmax(0.03f, 0.6f * powf(0.88f, (float)(wave - 3))); }
     float extraSpawnChance() const { return wave <= 1 ? 0 : tmin(0.95f, 0.08f * wave); }
     // everything hostile moves (and acts) faster every wave: +5% per wave, up to 2.5x
     float waveSpeed() const { return tmin(2.5f, 1 + 0.05f * tmax(0, wave - 1)); }
@@ -122,7 +122,7 @@ struct Game {
     void gainXp(long long v) {
         if (state != ST_PLAY) return; xp += v;
         if (xp >= xpNeed()) { xp -= xpNeed(); level++; xp = tmin(xp, xpNeed() / 2); levelT = 0.6f;   // a boss kill can't skip three stores at once
-            snprintf(banner, sizeof banner, "LEVEL %d!", level + 1); snprintf(banner2, sizeof banner2, "The Freedom Store is open"); bannerT = 0.6f; g_au.play(S_POWER, 0.8f); flashT = 0.15f; flashCol = C_GOLD; }
+            snprintf(banner, sizeof banner, "LEVEL %d!", level + 1); long long lb = 60 + 30LL * level; cash += lb; snprintf(banner2, sizeof banner2, "+$%lld level bonus - the store is open", lb); bannerT = 0.6f; g_au.play(S_POWER, 0.8f); flashT = 0.15f; flashCol = C_GOLD; }
     }
     Enemy& spawn(int type, float y) {
         Enemy e; memset(&e, 0, sizeof e); const EDef& d = EDEFS[type]; e.type = type; e.uid = nextUid++; e.spr = d.spr; e.hw = d.hw; e.hh = d.hh; e.value = d.value;
@@ -214,7 +214,7 @@ struct Game {
     }
     void killEnemy(Enemy& e) {
         if (e.dead) return; e.dead = true; kills++; streak++; streakT = 2.2f; bestStreak = tmax(bestStreak, streak);
-        float k = comboMul() * cashMul() * waveCashK(); long long val = (long long)(e.value * k); gainXp((long long)(e.value * comboMul() * waveCashK())); int nc = clampi((int)e.value / 5, 1, 14);
+        float k = comboMul() * cashMul() * waveCashK(); long long val = (long long)(e.value * k); gainXp((long long)(e.value * comboMul() * waveCashK() * 1.5f + 0.5f)); int nc = clampi((int)e.value / 5, 1, 14);
         for (int i = 0; i < nc; i++) { Pickup p; memset(&p, 0, sizeof p); p.kind = PK_COIN; p.x = e.x + rr.r(-e.hw, e.hw) * 0.5f; p.y = e.y + rr.r(-e.hh, e.hh) * 0.5f; p.vx = rr.r(-140, 140); p.vy = rr.r(-220, -40); p.value = tmax(1LL, val / nc); if (pk.size() < 700) pk.push_back(p); else cash += p.value, score += p.value; }
         switch (e.type) {
             case E_BALLOON: case E_CARRIER: { u32 c = g_spr[e.spr].f[0].at(13, 14); burst(e.x, e.y, 14, c ? c : C_RED, 180, P_CONF, 0.5f); g_au.play(S_POP, 0.6f, 0, rr.r(0.9f, 1.2f)); break; }
