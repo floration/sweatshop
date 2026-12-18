@@ -6,6 +6,7 @@
 #   swing: hinge at end a or b, opens to the right (+) or left (-) of a->b; no swing = hinged on your left, pushed open
 # window <name> f <floor> x1 z1 x2 z2 sill <y> top <y> depth <d> [desc]
 # box <name> f <floor> x z width depth height <material> r g b yaw <deg> y <base> [pickup] [look "line"] [desc]
+# prop <name> <model.glb> f <floor> x z yaw <deg> y <base> scale <s> [look "line"] [desc]   a model from the models folder next to the exe
 # light <name> f <floor> x y z r g b radius power [desc]   (y above the floor)
 # camera <name> f <floor> x y z  lookx looky lookz  fov [desc] zone x z x z ...
 # enemy <name> f <floor> x z facing hp <shots> [desc]   a zombie; facing in degrees, 0 = north
@@ -63,6 +64,24 @@ box "shelf" f 0 0.5 9 0.7 2 1.6 metal 0.4 0.42 0.44 yaw 0 y 0
 box "shelf A" f 1 16 -1.5 3 0.5 2.2 wood 0.38 0.26 0.17 yaw 0 y 0
 box "shelf B" f 1 16 0.8 3 0.5 2.2 wood 0.38 0.26 0.17 yaw 0 y 0
 box "table" f 1 19.5 0 1.4 0.9 0.8 wood 0.45 0.3 0.2 yaw 15 y 0 desc "Reading table"
+prop "terminal" "computer_terminal_etx_1.glb" f 0 16.5 -3.1 yaw 0 y 0.75 scale 1 look "The terminal is warm. Text scrolls past too fast to read, then stops on a blinking cursor."
+prop "monitor" "screen_etx_1_stand.glb" f 0 19.5 -3.15 yaw 0 y 0.75 scale 1 look "Static. For a second I thought I saw the corridor on it."
+prop "coffee cup" "cup_etx_1.glb" f 0 17.1 -2.8 yaw 40 y 0.75 scale 1 look "Cold coffee with a skin on it."
+prop "circuit board" "circuit_board_etx_1.glb" f 0 20 -2.8 yaw 20 y 0.75 scale 1
+prop "fuse box" "fuse_box_etx_1.glb" f 0 18 -5.83 yaw 0 y 1.3 scale 1 look "Most of the fuses are blown. Someone pulled the main breaker."
+prop "control panel" "control_panel_etx_1.glb" f 0 14.25 -0.6 yaw 270 y 0 scale 1
+prop "receiver" "signal_receiver_etx_1.glb" f 0 20.9 3.65 yaw 0 y 0.7 scale 1 look "A radio receiver, still humming on the crate."
+prop "spreader" "hydraulic_spreader_etx_1.glb" f 0 21.3 2.5 yaw 60 y 0 scale 1 look "Hydraulic spreader. For prying doors open - or shut."
+prop "gauge" "gauge_etx_1.glb" f 0 13 2.06 yaw 0 y 1.5 scale 1
+prop "lever" "lever_etx_1.glb" f 0 15 2.1 yaw 0 y 1.2 scale 1 look "It won't budge."
+prop "buttons" "buttons_etx_red_1.glb" f 0 21.5 2.03 yaw 0 y 1.3 scale 1 look "Three red buttons. None of them do anything."
+prop "panel" "panel_etx_2_1.glb" f 0 3.2 7.4 yaw 0 y 1 scale 1 look "A wall panel full of dead switches."
+prop "capacitor" "capacitor_etx_2.glb" f 0 0.5 8.6 yaw 0 y 1.6 scale 1
+prop "capacitor 2" "capacitor_etx_3.glb" f 0 0.6 9.4 yaw 0 y 1.6 scale 1
+prop "data block" "data_block_etx_1.glb" f 0 3.2 10.5 yaw 15 y 0 scale 1
+prop "tape" "electrical_tape_etx_1.glb" f 0 4.1 10.25 yaw 0 y 1.6 scale 1
+prop "fader" "fader_etx_1.glb" f 0 4.2 0.9 yaw 0 y 1.1 scale 1
+prop "something" "poop_etx_1.glb" f 0 4.6 8 yaw 0 y 0 scale 1 look "...I'm not touching that."
 
 light "moon (hall window)" f 0 4 3.6 -1.6 0.42 0.52 0.9 8 0.35 desc "Moonlight through the high hall window"
 light "moon (office window)" f 0 23.6 2.4 -3 0.42 0.52 0.9 7 0.5 desc "Moonlight through the office window"

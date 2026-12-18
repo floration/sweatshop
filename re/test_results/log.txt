@@ -1,22 +1,87 @@
 font Determination: ok (h 16, cap 3-11)
 font atwriter (in game): ok (h 16, cap 3-12)
 font atwriter: 14 missing characters borrowed from Determination
-world mesh: 7782 polygons, 28 textures
-scene scenes\sample.scn: 2 floors, 5 rooms, 7 doors/windows, 174 faces, 7 cameras, 6 lights
-round trip: identical (6153 chars)
+world mesh: 22771 polygons, 36 textures
+model button_etx_black_1.glb             ok 0.14 x 0.04 x 0.14 m, 228 tris
+model button_etx_black_2.glb             ok 0.22 x 0.07 x 0.14 m, 406 tris
+model button_etx_blue_1.glb              ok 0.18 x 0.08 x 0.18 m, 204 tris
+model button_etx_blue_2.glb              ok 0.13 x 0.09 x 0.18 m, 70 tris
+model button_etx_green_1.glb             ok 0.18 x 0.08 x 0.18 m, 204 tris
+model button_etx_green_2.glb             ok 0.13 x 0.09 x 0.18 m, 70 tris
+model button_etx_red_1.glb               ok 0.18 x 0.08 x 0.18 m, 204 tris
+model button_etx_red_2.glb               ok 0.13 x 0.09 x 0.18 m, 70 tris
+model buttons_etx_black_2.glb            ok 0.32 x 0.06 x 0.18 m, 317 tris
+model buttons_etx_black_3.glb            ok 0.25 x 0.06 x 0.18 m, 316 tris
+model buttons_etx_blue_1.glb             ok 0.14 x 0.04 x 0.20 m, 180 tris
+model buttons_etx_green_1.glb            ok 0.14 x 0.04 x 0.20 m, 180 tris
+model buttons_etx_red_1.glb              ok 0.14 x 0.04 x 0.20 m, 180 tris
+model capacitor_etx_1.glb                ok 0.05 x 0.05 x 0.11 m, 134 tris
+model capacitor_etx_2.glb                ok 0.06 x 0.06 x 0.13 m, 134 tris
+model capacitor_etx_3.glb                ok 0.06 x 0.06 x 0.15 m, 134 tris
+model capacitor_etx_4.glb                ok 0.06 x 0.02 x 0.08 m, 64 tris
+model capacitor_etx_5.glb                ok 0.04 x 0.19 x 0.05 m, 124 tris
+model capacitor_etx_5_1.glb              ok 0.04 x 0.19 x 0.05 m, 124 tris
+model capacitor_etx_5_2.glb              ok 0.04 x 0.19 x 0.05 m, 124 tris
+model capacitor_etx_6.glb                ok 0.08 x 0.12 x 0.05 m, 228 tris
+model capacitor_etx_6_1.glb              ok 0.08 x 0.12 x 0.05 m, 228 tris
+model capacitor_etx_6_2.glb              ok 0.08 x 0.12 x 0.05 m, 228 tris
+model circuit_board_etx_1.glb            ok 0.24 x 0.25 x 0.00 m, 36 tris
+model computer_terminal_etx_1.glb        ok 0.92 x 0.47 x 0.68 m, 895 tris
+model control_panel_etx_1.glb            ok 0.71 x 0.45 x 1.19 m, 1142 tris
+model cup_etx_1.glb                      ok 0.17 x 0.12 x 0.14 m, 260 tris
+model data_block_etx_1.glb               ok 0.19 x 0.11 x 0.03 m, 188 tris
+model electrical_tape_etx_1.glb          ok 0.10 x 0.10 x 0.03 m, 96 tris
+model electrical_tape_etx_1_1.glb        ok 0.10 x 0.10 x 0.03 m, 96 tris
+model fader_etx_1.glb                    ok 0.18 x 0.07 x 0.29 m, 442 tris
+model fader_etx_1_1.glb                  ok 0.09 x 0.07 x 0.38 m, 442 tris
+model fuse_box_etx_1.glb                 ok 0.55 x 0.32 x 0.95 m, 4704 tris
+model fuse_box_etx_1_1.glb               ok 0.55 x 0.32 x 0.95 m, 4428 tris
+model gauge_etx_1.glb                    ok 0.20 x 0.11 x 0.20 m, 188 tris
+model gauge_etx_1_1.glb                  ok 0.20 x 0.08 x 0.20 m, 136 tris
+model gauge_etx_2.glb                    ok 0.20 x 0.11 x 0.38 m, 376 tris
+model gauge_etx_2_1.glb                  ok 0.20 x 0.11 x 0.38 m, 324 tris
+model gauge_etx_3.glb                    ok 0.29 x 0.11 x 0.41 m, 440 tris
+model gauge_etx_3_1.glb                  ok 0.29 x 0.11 x 0.41 m, 388 tris
+model hydraulic_spreader_etx_1.glb       ok 1.19 x 0.45 x 0.37 m, 2330 tris
+model lever_etx_1.glb                    ok 0.31 x 0.20 x 0.32 m, 622 tris
+model lever_etx_1_1.glb                  ok 0.31 x 0.20 x 0.32 m, 618 tris
+model lever_etx_2.glb                    ok 0.31 x 0.17 x 0.32 m, 722 tris
+model lever_etx_2_1.glb                  ok 0.31 x 0.17 x 0.32 m, 718 tris
+model lever_etx_3.glb                    ok 0.23 x 0.20 x 0.32 m, 446 tris
+model lever_etx_4.glb                    ok 0.23 x 0.17 x 0.32 m, 596 tris
+model lever_etx_5.glb                    ok 0.19 x 0.17 x 0.29 m, 412 tris
+model lever_etx_6.glb                    ok 0.23 x 0.17 x 0.29 m, 528 tris
+model lever_etx_7.glb                    ok 0.19 x 0.17 x 0.29 m, 668 tris
+model lever_etx_8.glb                    ok 0.23 x 0.18 x 0.32 m, 628 tris
+model lever_etx_9.glb                    ok 0.23 x 0.19 x 0.38 m, 974 tris
+model panel_etx_1.glb                    ok 0.44 x 0.19 x 0.60 m, 406 tris
+model panel_etx_1_1.glb                  ok 0.44 x 0.19 x 0.60 m, 754 tris
+model panel_etx_1_2.glb                  ok 0.44 x 0.19 x 0.60 m, 2338 tris
+model panel_etx_2.glb                    ok 1.32 x 0.19 x 0.60 m, 1207 tris
+model panel_etx_2_1.glb                  ok 1.32 x 0.19 x 0.60 m, 1555 tris
+model panel_etx_2_2.glb                  ok 1.32 x 0.19 x 0.60 m, 4173 tris
+model poop_etx_1.glb                     ok 0.24 x 0.19 x 0.07 m, 272 tris
+model screen_etx_1_partial.glb           ok 0.47 x 0.17 x 0.37 m, 504 tris
+model screen_etx_1_stand.glb             ok 0.47 x 0.35 x 0.45 m, 766 tris
+model signal_receiver_etx_1.glb          ok 0.33 x 0.14 x 0.27 m, 1046 tris
+model signal_receiver_etx_2.glb          ok 0.25 x 0.33 x 0.15 m, 1054 tris
+models: 63 of 63 loaded from models\, 9 distinct images
+scene props: 18 (0 missing)
+scene scenes\sample.scn: 2 floors, 5 rooms, 7 doors/windows, 15163 faces, 7 cameras, 6 lights
+round trip: identical (8119 chars)
 round trip values: boxes and rooms preserved
-baked hallA in 93 ms
-baked hallB in 79 ms
-baked corrW in 78 ms
-baked corrE in 125 ms
-baked office in 109 ms
-baked store in 78 ms
-baked archive in 110 ms
+baked hallA in 156 ms
+baked hallB in 109 ms
+baked corrW in 157 ms
+baked corrE in 218 ms
+baked office in 219 ms
+baked store in 188 ms
+baked archive in 156 ms
 walk: frame 132 camera -> hallB at 4.49 6.66
 walk: ended at 2.94 1.70 after 2 camera(s)
 door hall: went through, floor 0 -> 0, now at 10.90 0.00 3.10, camera corrE
-door stairs: went through, floor 0 -> 1, now at 21.40 3.50 3.10, camera archive
-flashlight: 385 lit polygons, frame 3.6 ms
+door stairs: DID NOT OPEN, floor 0 -> 0, now at 21.00 0.00 3.04, camera corrW
+flashlight: 385 lit polygons, frame 4.4 ms
 zombie: zombie at 6.40 1.90, 5 shots to kill
 zombie: aware 1, came to 2.39 m of you after 3.5 s (state 1)
 zombie: aiming turned you from 0 to 21 deg
@@ -26,7 +91,7 @@ zombie: you died after 4 bites
 zombie: Enter restarts: hp 100, zombie hp 5
 blood: pool centre red 0 in the dark, 57 in the flashlight (was a fixed 70 before)
 fp: Q -> phase 1 (target 0)
-fp: baked the first-person view in 110 ms
+fp: baked the first-person view in 140 ms
 fp: zombie down after 4 shots (4 hit, one aimed at the head), you at 100 hp
 fp: back to the room camera 1.4 s after the kill (phase 0, camera hallB)
 fp: Q with no zombie near: phase 1 (target -1)
@@ -39,11 +104,14 @@ ecg: stable / injured / critical shots written
 fog: flashlight clears the fog in its cone (beam 0.79)
 fog: corridor has its own fog (start 2.5 m, end 10.0 m), camera corrW baked, fog now 2.5-10.0 m
 fog: back in the hall the fog is 5.0-16.0 m (scene default)
+new prop button (Q/E turns it, PgUp/PgDn lifts it)
+prop tool: picked button_etx_black_1.glb, placed button (35 boxes -> 36), size 0.14 x 0.04 x 0.14
+world mesh: 22771 polygons, 36 textures
 duplicated as counter 2
 edit: box rotated to 15, copy named renamed
-world mesh: 7842 polygons, 28 textures
-world mesh: 7782 polygons, 28 textures
-world mesh: 7782 polygons, 28 textures
+world mesh: 22831 polygons, 36 textures
+world mesh: 22771 polygons, 36 textures
+world mesh: 22771 polygons, 36 textures
 edit: undo all -> scene restored
 gap: click 5.15 7.22 -> 5.20 7.30
 gap: click 9.00 7.40 -> 9.00 7.30
@@ -53,7 +121,7 @@ new room room (corners adjusted to the 0.3 m wall gap) - name it and add doors w
 gap: new room corners (5.30 7.30) (9.00 7.30) (9.00 11.10) (5.30 11.00) (storage ends at x 5, hall at z 7; wall gap 0.30)
 door slide: ok -> 17.50 1.85 .. 18.70 1.85 depth 0.60
 door hop: ok -> 10.15 3.60 .. 10.15 2.40 depth 0.60
-world mesh: 7782 polygons, 28 textures
+world mesh: 22771 polygons, 36 textures
 new room room - name it and add doors with the Door tool
 merged into room (6 corners)
 merged into room (8 corners)
@@ -62,18 +130,18 @@ merged into room (12 corners)
 rect rooms: 1 new room(s) from 5 drags, 12 corners, area 25.25 m2 (expect 25.25): (11 5) (19 5) (19 7.5) (13.5 7.5) (13.5 8.5) (20 8.5) (20 9.5) (12 9.5) (12 6.5) (17.5 6.5) (17.5 6) (11 6)
 cut 1 x 1 m out of 1 room(s)
 rect cut: 16 corners, area 24.75 m2 (expect 24.75)
-world mesh: 7782 polygons, 28 textures
+world mesh: 22771 polygons, 36 textures
 fields: box pillar W raised 0.00 -> 0.15 (3 wheel notches), x 3.00 -> 2.80 (2 notches down), 16 field rows
-world mesh: 7782 polygons, 28 textures
+world mesh: 22771 polygons, 36 textures
 edge drag: storage corners now (0.00 7.30) (6.50 7.30) (6.50 11.00) (0.00 11.00)
-world mesh: 7782 polygons, 28 textures
+world mesh: 22771 polygons, 36 textures
 side view: crate big raised from 0 to 1.00 m
-world mesh: 7782 polygons, 28 textures
+world mesh: 22771 polygons, 36 textures
 painted - B rebakes the backgrounds with it
 painted - B rebakes the backgrounds with it
 paint: darkest mesh vertex 133/384, 136 darkened floor vertices
 paint: 254 painted lattice points, 62 dabs, background now stale
 paint: round trip identical (254 points)
-world mesh: 7782 polygons, 28 textures
-share: 18 changes, 858 chars (whole scene 6584 chars), applied back: identical
+world mesh: 22771 polygons, 36 textures
+share: 35 changes, 2624 chars (whole scene 8550 chars), applied back: DIFFERENT
 shots done

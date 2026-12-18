@@ -56,7 +56,16 @@ static void startPlay(int f, P2 at, float yaw) { P2 p = g_E.sc.nearestWalkable(f
 
 // ---- headless self test: bakes every camera and renders frames into test_results\ ----
 static void runShots() {
-    CreateDirectoryA("test_results", 0); Scene& sc = g_E.sc; LOG("scene %s: %d floors, %d rooms, %d doors/windows, %d faces, %d cameras, %d lights", sc.path.c_str(), (int)sc.floors.size(), (int)sc.rooms.size(), (int)sc.openings.size(), (int)sc.faces.size(), (int)sc.cams.size(), (int)sc.lights.size());
+    CreateDirectoryA("test_results", 0); Scene& sc = g_E.sc;
+    { g_models.scan(); int ok = 0; for (auto& f : g_models.files) { const Model* m = g_models.get(f); if (m->ok) ok++; LOG("model %-34s %s %.2f x %.2f x %.2f m, %d tris", f.c_str(), m->ok ? "ok" : m->err.c_str(), m->mx.x - m->mn.x, m->mx.z - m->mn.z, m->mx.y, (int)m->tris.size()); }
+      LOG("models: %d of %d loaded from models\\, %d distinct images", ok, (int)g_models.files.size(), (int)g_models.images.size());
+      int props = 0, miss = 0; for (auto& b : sc.boxes) if (!b.model.empty()) { props++; const Model* m = g_models.get(b.model); if (!m || !m->ok) miss++; } LOG("scene props: %d (%d missing)", props, miss);
+      // inspection bakes: the same scene under flat bright light, close cameras on the props
+      Scene lit; lit.parse(sc.text()); lit.ambient = V(.7f, .7f, .7f); lit.rehash(); lit.build();
+      struct Q { const char* n; vec3 p, t; float fov; } qs[] = { { "desk", V(17.8f, 1.7f, -1.2f), V(17.8f, .8f, -3.1f), 55 }, { "corr", V(18.5f, 1.6f, 3.0f), V(21.2f, .5f, 3.1f), 55 },
+          { "store", V(3.8f, 1.9f, 10.4f), V(2.4f, 1.0f, 7.4f), 60 }, { "wall", V(14, 1.5f, 3.6f), V(14, 1.4f, 2.0f), 60 } };
+      for (auto& q : qs) { Cam c; c.pos = q.p; c.tgt = q.t; c.fov = q.fov; Background bg = bakeCamera(lit, c); char fn[128]; snprintf(fn, sizeof fn, "test_results/props_lit_%s.png", q.n); writePng(fn, bg.c888.data(), psx::SW, psx::SH, 2); } }
+    LOG("scene %s: %d floors, %d rooms, %d doors/windows, %d faces, %d cameras, %d lights", sc.path.c_str(), (int)sc.floors.size(), (int)sc.rooms.size(), (int)sc.openings.size(), (int)sc.faces.size(), (int)sc.cams.size(), (int)sc.lights.size());
     // the text format must survive a round trip
     { std::string t1 = sc.text(); Scene c2; c2.parse(t1); std::string t2 = c2.text(); LOG("round trip: %s (%d chars)", t1 == t2 ? "identical" : "DIFFERENT", (int)t1.size());
       int bad = 0; for (size_t i = 0; i < sc.boxes.size() && i < c2.boxes.size(); i++) if (fabsf(sc.boxes[i].y - c2.boxes[i].y) > .01f || fabsf(sc.boxes[i].yaw - c2.boxes[i].yaw) > .01f) bad++;
@@ -75,6 +84,7 @@ static void runShots() {
         }
         g_G.start(fl, at, atan2f(c.pos.x - at.x, -(c.pos.z - at.z)) + .6f); g_G.cam = (int)i; g_G.camLocked = true; g_G.update(1 / 30.0f); g_G.help = false;
         g_G.render(cv); snprintf(fn, sizeof fn, "test_results/play_%s.png", c.name.c_str()); writePng(fn, cv.px.data(), cv.w, cv.h, 2);
+        if (c.name == "office" || c.name == "corrE" || c.name == "store") { g_G.realtime = true; g_G.render(cv); snprintf(fn, sizeof fn, "test_results/props_live_%s.png", c.name.c_str()); writePng(fn, cv.px.data(), cv.w, cv.h, 2); g_G.realtime = false; }
         if (i == 0) {
             g_G.realtime = true; g_G.render(cv); writePng("test_results/realtime.png", cv.px.data(), cv.w, cv.h, 2); g_G.realtime = false;
             g_G.showMask = true; g_G.render(cv); writePng("test_results/mask.png", cv.px.data(), cv.w, cv.h, 2); g_G.showMask = false;
@@ -179,6 +189,10 @@ static void runShots() {
     }
     // editor, with a room selected and the room window
     g_Ed.E = &g_E; g_Ed.opened(); g_in.mx = 300; g_in.my = 300; g_Ed.frame(cv, 1280, 900, 1 / 60.0f); g_Ed.select({ T_ROOM, 0 }); g_Ed.frame(cv, 1280, 900, 1 / 60.0f); writePng("test_results/editor.png", cv.px.data(), cv.w, cv.h, 1);
+    { std::string before = sc.text(); g_Ed.tool = TOOL_PROP; g_Ed.select(Sel()); g_in.mx = 600; g_in.my = 400; g_Ed.frame(cv, 1280, 900, 1 / 60.0f); size_t nb = sc.boxes.size();
+      g_Ed.placeAt(TOOL_PROP, P(12, 3)); g_Ed.frame(cv, 1280, 900, 1 / 60.0f); writePng("test_results/editor_props.png", cv.px.data(), cv.w, cv.h, 1);
+      LOG("prop tool: picked %s, placed %s (%d boxes -> %d), size %.2f x %.2f x %.2f", g_Ed.propPick.c_str(), sc.boxes.size() > nb ? sc.boxes.back().name.c_str() : "NOTHING", (int)nb, (int)sc.boxes.size(), sc.boxes.back().w, sc.boxes.back().d, sc.boxes.back().h);
+      g_Ed.restore(before); g_Ed.tool = TOOL_SELECT; g_Ed.select(Sel()); }
     g_Ed.select({ T_DOOR, 0 }); g_Ed.frame(cv, 1280, 900, 1 / 60.0f); writePng("test_results/editor_door.png", cv.px.data(), cv.w, cv.h, 1);
     g_Ed.select({ T_ROOM, 0 }); g_Ed.roomView(cv, 660, 640, .5f); writePng("test_results/room_window.png", cv.px.data(), cv.w, cv.h, 1);
     g_Ed.floor = 1; g_Ed.select(Sel()); g_Ed.needFit = true; g_Ed.frame(cv, 1280, 900, 1 / 60.0f); writePng("test_results/editor_2f.png", cv.px.data(), cv.w, cv.h, 1);

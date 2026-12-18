@@ -4,3 +4,5 @@ re_log.txt
 scenes/scene*.scn
 scenes/bake_scene*/
 scenes/build.txt
+models/
+textures/

@@ -37,7 +37,21 @@ WORKFLOW
      instead (<scene>_share.txt). "Paste" (ctrl+V) takes either a whole scene or a changes list.
 
 EDITOR
-  Tools (toolbar or keys): 1 Select  2 Room  3 Door  4 Window  5 Box  6 Light  7 Camera  8 Spawn  9 Zombie  0 Paint
+  Tools (toolbar or keys): 1 Select  2 Room  3 Door  4 Window  5 Box  6 Light  7 Camera  8 Spawn  9 Zombie  0 Paint  P Prop
+  PROPS (P): a picker opens on the left with every model in the models\ folder, grouped by category (click a
+  category to open it, wheel scrolls). Click a model, then click the map to place it (shift keeps placing).
+  Q/E turns it, PgUp/PgDn (or the side view) lifts it onto a desk or a wall. In the property list a prop has
+  model (wheel / click cycles through the folder) and scale instead of size and material; its size follows the
+  model. Props are baked into the backgrounds with their own textures and drawn in the real-time mesh as
+  8-bit textured polygons (128x128 per texture, PS1 style). A missing model shows as a small pink box.
+  Scene line: prop <name> <model.glb> f <floor> x z yaw <deg> y <base> scale <s> [look "line"] [desc]
+
+ASSETS (models\ and textures\ next to the exe)
+  Models and textures goochie provides are NOT built into the exe - they are read at run time from the models\
+  and textures\ folders beside re_prebuilt.exe, laid out like in the asset zips. Models are glTF binary (.glb);
+  their textures are usually inside the .glb, otherwise they're looked up in textures\. The build unpacks any
+  split zip in uploads\ (name.zip.001, .002 ...) and copies its models\ / textures\ folders next to the exe.
+  Both folders are git-ignored (the zips in uploads\ are the source), so keep them beside the exe you play.
   VERTEX PAINT (0): the camera view switches to an unlit paint view. Drag on any surface in it (or on the map
   for floors and tops) to paint; shift+drag cleans back to plain, alt+click picks up a colour, [ ] brush size.
   The panel has presets (grime, soot, blood, moss, rust, damp, warm/cold glow), colour (1 1 1 = unchanged,

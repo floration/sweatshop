@@ -17,6 +17,14 @@ if not exist src\font_atwriter.inc echo 0, > src\font_atwriter.inc
 rem The sample scene is baked in too, so the exe alone can recreate scenes\sample.scn when it is missing
 powershell -NoProfile -Command "$b=[IO.File]::ReadAllBytes('scenes\sample.scn'); $s=New-Object Text.StringBuilder; for($i=0;$i -lt $b.Length;$i++){ [void]$s.Append($b[$i]).Append(','); if($i %% 32 -eq 31){ [void]$s.Append([char]10) } }; [IO.File]::WriteAllText('src\sample_scn.inc', $s.ToString())"
 if not exist src\sample_scn.inc echo 0, > src\sample_scn.inc
+rem Split zips goochie uploads (name.zip.001, .002, ...) are joined and unpacked into obj\unpack\<name> once
+for %%z in (uploads\*.zip.001) do if not exist "obj\unpack\%%~nz\.unpacked" (
+  if not exist obj mkdir obj
+  powershell -NoProfile -Command "$p='%%z'; $base=$p.Substring(0,$p.Length-4); $parts=Get-ChildItem ($base+'.*') | Sort-Object Name; $out='obj\'+[IO.Path]::GetFileName($base); $fs=[IO.File]::Create($out); foreach($f in $parts){ $b=[IO.File]::ReadAllBytes($f.FullName); $fs.Write($b,0,$b.Length) }; $fs.Close(); $dst='obj\unpack\'+[IO.Path]::GetFileNameWithoutExtension($base); Expand-Archive -Force $out $dst; Get-ChildItem -Recurse $dst -Filter *.zip | ForEach-Object { Expand-Archive -Force $_.FullName (Join-Path $_.DirectoryName $_.BaseName); Remove-Item $_.FullName }; Set-Content ($dst+'\.unpacked') 'ok'; Get-ChildItem -Recurse $dst | Where-Object { -not $_.PSIsContainer } | ForEach-Object { '{0,10} {1}' -f $_.Length, $_.FullName.Substring((Resolve-Path $dst).Path.Length) } | Set-Content ($dst+'\.list.txt')"
+)
+rem Asset packs stay OUTSIDE the exe: every models\ and textures\ folder found in an unpacked pack is copied next to re.exe
+rem (missing or changed files only). The game reads them from there at run time.
+if exist obj\unpack powershell -NoProfile -Command "Get-ChildItem obj\unpack -Recurse -Directory | Where-Object { $_.Name -eq 'models' -or $_.Name -eq 'textures' } | ForEach-Object { $d=$_.Name.ToLower(); New-Item -ItemType Directory -Force $d | Out-Null; Get-ChildItem $_.FullName -File | ForEach-Object { $t=Join-Path $d $_.Name; if(-not (Test-Path $t) -or (Get-Item $t).Length -ne $_.Length){ Copy-Item $_.FullName $t } } }"
 where cl >nul 2>nul && goto msvc
 set "VSI=%ProgramFiles(x86)%\Microsoft Visual Studio\Installer"
 if not exist "%VSI%\vswhere.exe" goto gcc

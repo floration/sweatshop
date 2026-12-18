@@ -225,6 +225,13 @@ struct TexMgr {
         auto twm = [](int s) { return (u8)((~(s - 1) >> 3) & 31); }; t.twmx = twm(w); t.twmy = twm(h); t.twox = (u8)((u0 >> 3) & 31); t.twoy = (u8)((v0 >> 3) & 31);
         return t;
     }
+    // 8-bit texture (256-colour CLUT) w x h at the top-left of the page at (tpx, tpy); UVs wrap inside it
+    Tex upload8(int tpx, int tpy, int w, int h, const u8* idx, const u16* pal) {
+        Tex t; t.tpx = (u16)tpx; t.tpy = (u16)tpy; t.depth = T8; t.w = (u8)tmin(w, 255); t.h = (u8)tmin(h, 255); t.ok = true;
+        for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) { u16& word = g->vram[((tpy + y) & 511) * VW + ((tpx + (x >> 1)) & 1023)]; int sh = (x & 1) * 8; word = (u16)((word & ~(255 << sh)) | idx[y * w + x] << sh); }
+        clut(pal, 256, t.clutx, t.cluty);
+        auto twm = [](int s) { return (u8)((~(s - 1) >> 3) & 31); }; t.twmx = twm(w); t.twmy = twm(h); return t;
+    }
     Tex withClut(Tex t, const u16* pal) { clut(pal, 16, t.clutx, t.cluty); return t; }
 };
 static inline void applyTex(Prim& p, const Tex& t, bool window) {

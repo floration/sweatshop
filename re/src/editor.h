@@ -33,8 +33,9 @@ static std::string clipboardGet() {
 
 static const u32 CAMCOL[8] = { 0xff40d0ff, 0xff60ff70, 0xffff8050, 0xff40a0ff, 0xffff60e0, 0xff50ffff, 0xffa0a0ff, 0xff80ffc0 };
 enum { T_NONE, T_ROOM, T_DOOR, T_BOX, T_LIGHT, T_CAM, T_SPAWN, T_ENEMY };
-enum { TOOL_SELECT, TOOL_ROOM, TOOL_DOOR, TOOL_WINDOW, TOOL_BOX, TOOL_LIGHT, TOOL_CAM, TOOL_SPAWN, TOOL_ENEMY, TOOL_PAINT, TOOL_COUNT };
-static const char* TOOL_NAMES[TOOL_COUNT] = { "Select", "Room", "Door", "Window", "Box", "Light", "Camera", "Spawn", "Zombie", "Paint" };
+enum { TOOL_SELECT, TOOL_ROOM, TOOL_DOOR, TOOL_WINDOW, TOOL_BOX, TOOL_LIGHT, TOOL_CAM, TOOL_SPAWN, TOOL_ENEMY, TOOL_PAINT, TOOL_PROP, TOOL_COUNT };
+static const char* TOOL_NAMES[TOOL_COUNT] = { "Select", "Room", "Door", "Window", "Box", "Light", "Camera", "Spawn", "Zombie", "Paint", "Prop" };
+static int toolKey(int t) { return t == 9 ? '0' : t == 10 ? 'P' : '1' + t; }
 struct PaintPreset { const char* name; float r, g, b; };
 static const PaintPreset PAINT_PRESETS[] = { { "grime", .5f, .46f, .4f }, { "soot", .2f, .19f, .18f }, { "blood", .6f, .07f, .06f }, { "moss", .55f, .68f, .4f }, { "rust", .8f, .48f, .3f },
     { "damp", .62f, .68f, .75f }, { "warm glow", 1.7f, 1.35f, .9f }, { "cold glow", .9f, 1.15f, 1.6f }, { "clean (erase)", 1, 1, 1 } };
@@ -358,6 +359,8 @@ struct Editor {
     void placeAt(int t, P2 m) {
         Scene& c = S(); float e = c.elev(floor); float rh = c.roomHeightAt(floor, m);
         if (t == TOOL_BOX) { snapshot(); Box b; if (sel.t == T_BOX && valid(sel)) b = c.boxes[sel.i]; b.name = uniq(sel.t == T_BOX && valid(sel) ? b.name : "box"); b.floor = floor; b.c = snapPt(m, false); c.boxes.push_back(b); sel = { T_BOX, (int)c.boxes.size() - 1 }; geom(); say("new " + b.name); }
+        if (t == TOOL_PROP) { if (propPick.empty()) { say("pick a model in the list first"); return; } snapshot(); Box b; b.model = propPick; b.mat = M_METAL; b.col = V(.75f, .3f, .7f); b.w = b.d = b.h = .3f;
+            b.name = uniq(ModelLib::category(propPick)); b.floor = floor; b.c = snapPt(m, false); c.boxes.push_back(b); sel = { T_BOX, (int)c.boxes.size() - 1 }; geom(); say("new prop " + b.name + " (Q/E turns it, PgUp/PgDn lifts it)"); }
         if (t == TOOL_LIGHT) { snapshot(); Light l; l.name = uniq("light"); l.floor = floor; l.p = V(m.x, e + rh - .3f, m.z); c.lights.push_back(l); sel = { T_LIGHT, (int)c.lights.size() - 1 }; geom(); say("new " + l.name); }
         if (t == TOOL_CAM) {
             snapshot(); Cam n; n.name = uniq("cam"); n.floor = floor; n.pos = V(m.x, e + rh - .3f, m.z); int ri = c.roomAt(floor, m); P2 tg = P(m.x + 2, m.z + 2);
@@ -534,9 +537,14 @@ struct Editor {
         } else if (sf == T_BOX) {
             Box& b = c.boxes[i]; F("name", b.name, [&b](const std::string& s) { if (!s.empty()) b.name = s; }); floorF(b.floor, nullptr);
             NR("position x y z", "x", b.c.x, .1f, -1e4f, 1e4f); NR("position x y z", "y", b.y, .05f, -5, 30, true); NR("position x y z", "z", b.c.z, .1f, -1e4f, 1e4f, true);
-            NR("size w d h", "w", b.w, .05f, .02f, 50); NR("size w d h", "d", b.d, .05f, .02f, 50, true); NR("size w d h", "h", b.h, .05f, .02f, 50, true);
+            if (!b.model.empty()) {   // a prop: the model sets its size
+                C("model", b.model, [this, &b](int d) { if (!propScanned) { g_models.scan(); propScanned = true; } auto& fl = g_models.files; if (fl.empty()) return; int k = 0; for (size_t j = 0; j < fl.size(); j++) if (fl[j] == b.model) k = (int)j; b.model = fl[(k + d + (int)fl.size()) % fl.size()]; propPick = b.model; propCat = -1; });
+                NR("scale", "", b.scale, .05f, .01f, 100);
+                const Model* md = g_models.get(b.model); char sb[96]; snprintf(sb, sizeof sb, "%.2f x %.2f x %.2f m%s", b.w, b.d, b.h, md && md->ok ? "" : " (model missing: pink box)"); R("size w d h", sb);
+            } else {
+            NR("size w d h", "w", b.w, .05f, .02f, 50); NR("size w d h", "d", b.d, .05f, .02f, 50, true); NR("size w d h", "h", b.h, .05f, .02f, 50, true); }
             NF("rotation", "", [&b] { return b.yaw; }, [&b](float v) { b.yaw = fmodf(fmodf(v, 360) + 360, 360); }, 5);
-            C("material", MAT_NAMES[b.mat], matC(b.mat)); NC("colour", b.col);
+            if (b.model.empty()) { C("material", MAT_NAMES[b.mat], matC(b.mat)); NC("colour", b.col); }
             C("investigate", b.pickup ? "item - picked up (drawn live, not baked)" : "looked at", [&b](int) { b.pickup = !b.pickup; });
             F("look line", b.look, [&b](const std::string& s) { b.look = s; })->multi = true;
             F("description", b.desc, [&b](const std::string& s) { b.desc = s; })->multi = true;
@@ -717,11 +725,36 @@ struct Editor {
         pollT -= dt; if (pollT <= 0) { pollT = 1; u64 st = fileStamp(s.path); if (st && st != stamp) { if (!dirty) reload(); else if (!diskWarned) { diskWarned = true; say("the scene file changed on disk - F5 loads it (your unsaved edits would be lost)"); } } }
         if (seenDone < bakeDone) { seenDone = bakeDone; E->loadBgs(); if (!baking && seenDone >= bakeTotal) say("baked " + std::to_string(bakeTotal) + " background(s) into " + bakeDir(s)); }
         if (meshDirty && !g_in.lb) { meshT -= dt; if (meshT <= 0) { E->rebuild(); meshDirty = false; } }
-        sideRect(); int mx = g_in.mx, my = g_in.my; bool overUI = my < 26 || mx >= mapW || (floorMenu && mx < 220 && my < 30 + 18 * ((int)s.floors.size() + 2)) || inSide(mx, my) || sideDrag;
+        sideRect(); int mx = g_in.mx, my = g_in.my; bool overUI = my < 26 || mx >= mapW || (floorMenu && mx < 220 && my < 30 + 18 * ((int)s.floors.size() + 2)) || inSide(mx, my) || sideDrag || (tool == TOOL_PROP && mx < PICK_W + 8 && my >= 26);
         inMap = mx >= 0 && mx < mapW && my >= 0 && my < H && !overUI; buildFields(); if (!drag && !doorDrag) sideInput(); keys(); if (inMap || drag || doorDrag) mapInput();
         lmx = mx; lmy = my; if (!valid(sel)) sel = Sel(); buildFields();
-        drawMap(cv); drawSide(cv); drawPanel(cv); drawToolbar(cv);
+        drawMap(cv); if (tool == TOOL_PROP) drawPropPicker(cv); drawSide(cv); drawPanel(cv); drawToolbar(cv);
         g_in.lbHit = false;
+    }
+
+    // ---- the prop picker (tool P): the models folder by category; click a model, then click the map to place it ----
+    static const int PICK_W = 250;
+    std::string propPick; int propCat = -1, propScroll = 0; bool propScanned = false;
+    void drawPropPicker(Canvas& cv) {
+        if (!propScanned) { g_models.scan(); propScanned = true; if (propPick.empty() && !g_models.files.empty()) propPick = g_models.files[0]; }
+        std::vector<std::string> cats = g_models.categories(); int x = 4, y0 = 30, h = H - y0 - 30; cv.fill(x, y0, PICK_W, h, RGBc(28, 30, 36)); cv.frame(x, y0, PICK_W, h, RGBc(90, 96, 110));
+        cv.text(x + 6, y0 + 5, "props (models folder)", RGBc(230, 210, 150));
+        if (g_models.files.empty()) { cv.text(x + 6, y0 + 25, "no .glb files in models\\", RGBc(255, 140, 120)); cv.text(x + 6, y0 + 25 + TXT_LH, "next to the exe", RGBc(200, 200, 200)); return; }
+        if (propCat < 0) { std::string c = ModelLib::category(propPick); for (size_t i = 0; i < cats.size(); i++) if (cats[i] == c) propCat = (int)i; }
+        // rows: every category, the open one followed by its models
+        struct Row { int cat; std::string file; }; std::vector<Row> rows;
+        for (int c = 0; c < (int)cats.size(); c++) { rows.push_back({ c, "" }); if (c == propCat) for (auto& f : g_models.files) if (ModelLib::category(f) == cats[c]) rows.push_back({ c, f }); }
+        int rh = 17, top = y0 + 24, vis = tmax(1, (h - 48) / rh);
+        bool over = g_in.mx >= x && g_in.mx < x + PICK_W && g_in.my >= y0 && g_in.my < y0 + h; if (over && g_in.wheel) { propScroll -= g_in.wheel * 3; g_in.wheel = 0; }
+        propScroll = tclamp(propScroll, 0, tmax(0, (int)rows.size() - vis));
+        for (int k = 0; k < vis && propScroll + k < (int)rows.size(); k++) { const Row& r = rows[propScroll + k]; int yy = top + k * rh;
+            if (r.file.empty()) { char b[96]; int n = 0; for (auto& f : g_models.files) n += ModelLib::category(f) == cats[r.cat]; snprintf(b, sizeof b, "%s %s (%d)", r.cat == propCat ? "-" : "+", cats[r.cat].c_str(), n);
+                if (button(cv, x + 4, yy, PICK_W - 8, b, r.cat == propCat)) { propCat = r.cat == propCat ? -1 : r.cat; } }
+            else { std::string nm = r.file.substr(0, r.file.size() - 4);
+                if (button(cv, x + 18, yy, PICK_W - 22, nm.c_str(), r.file == propPick)) { propPick = r.file; const Model* md = g_models.get(propPick); say(md && md->ok ? "prop " + nm + " - click the map to place it (shift: keep placing)" : "could not load " + r.file + ": " + (md ? md->err : "")); } } }
+        if (!propPick.empty()) { const Model* md = g_models.get(propPick); char b[128];
+            if (md && md->ok) snprintf(b, sizeof b, "%s: %.2f x %.2f x %.2f m, %d tris", propPick.c_str(), md->mx.x - md->mn.x, md->mx.z - md->mn.z, md->mx.y, (int)md->tris.size()); else snprintf(b, sizeof b, "%s: not loaded", propPick.c_str());
+            cv.fill(x + 1, y0 + h - 18, PICK_W - 2, 17, RGBc(20, 22, 26)); textClip(cv, x + 5, y0 + h - 15, b, PICK_W - 10, RGBc(180, 200, 230)); }
     }
 
     void keys() {
@@ -746,7 +779,7 @@ struct Editor {
         if (ctrl && hit('T')) { tidyWalls(); return; }
         if (ctrl && (hit(VK_PRIOR) || hit(VK_NEXT))) { floor = tclamp(floor + (hit(VK_PRIOR) ? 1 : -1), 0, (int)s.floors.size() - 1); sel = Sel(); needFit = false; say("floor " + s.floors[floor].name); return; }
         if (tool == TOOL_PAINT) { if (hit(VK_OEM_4)) paintR = tmax(.15f, roundf(paintR / 1.25f * 100) / 100); if (hit(VK_OEM_6)) paintR = tmin(4.0f, roundf(paintR * 1.25f * 100) / 100); }
-        for (int t = 0; t < TOOL_COUNT; t++) if (hit(t == 9 ? '0' : '1' + t) && !ctrl) { tool = t; drawPts.clear(); zoneEdit = false; say(std::string(TOOL_NAMES[t]) + " tool"); }
+        for (int t = 0; t < TOOL_COUNT; t++) if (hit(toolKey(t)) && !ctrl) { tool = t; drawPts.clear(); zoneEdit = false; say(std::string(TOOL_NAMES[t]) + " tool"); }
         if (hit(VK_ESCAPE)) { if (!drawPts.empty()) drawPts.clear(); else if (zoneEdit) zoneEdit = false; else if (floorMenu) floorMenu = false; else if (tool != TOOL_SELECT) tool = TOOL_SELECT; else sel = Sel(); }
         if (tool == TOOL_ROOM && !drawPts.empty()) { if (hit(VK_RETURN)) finishRoom(); if (hit(VK_BACK)) drawPts.pop_back(); return; }
         if (hit(VK_F2) && valid(sel)) { buildFields(); beginEdit(0); }
@@ -864,7 +897,7 @@ struct Editor {
         // walls (room outlines), boxes, doors
         for (size_t ri = 0; ri < s.rooms.size(); ri++) { auto& r = s.rooms[ri]; if (r.floor != floor) continue; for (size_t i = 0; i < r.pts.size(); i++) dline(cv, scr(r.pts[i]), scr(r.pts[(i + 1) % r.pts.size()]), RGBc(225, 225, 225), zoom > 30 ? 2 : 1); }
         for (size_t i = 0; i < s.boxes.size(); i++) { auto& bx = s.boxes[i]; if (bx.floor != floor) continue; std::vector<P2> q = boxCorners(bx); for (auto& p : q) p = scr(p); bool S_ = sel.t == T_BOX && sel.i == (int)i, Hh = hov.t == T_BOX && hov.i == (int)i;
-            vec3 cc = bx.col; cv.poly(q, rgbf(V(tmin(1.0f, cc.x), tmin(1.0f, cc.y), tmin(1.0f, cc.z))), S_ ? 230 : 170); for (int k = 0; k < 4; k++) dline(cv, q[k], q[(k + 1) % 4], S_ ? RGBc(255, 255, 255) : Hh ? RGBc(255, 255, 160) : RGBc(20, 20, 20));
+            vec3 cc = bx.model.empty() ? bx.col : V(.3f, .75f, .7f); cv.poly(q, rgbf(V(tmin(1.0f, cc.x), tmin(1.0f, cc.y), tmin(1.0f, cc.z))), S_ ? 230 : 170); for (int k = 0; k < 4; k++) dline(cv, q[k], q[(k + 1) % 4], S_ ? RGBc(255, 255, 255) : Hh ? RGBc(255, 255, 160) : RGBc(20, 20, 20));
             if (bx.y > .05f) dline(cv, q[0], q[2], RGBc(20, 20, 20), 1, 120);
             if (S_ || zoom > 45) { P2 c = scr(bx.c); textClip(cv, (int)c.x - tmin(60, Canvas::textW(bx.name.c_str()) / 2), (int)c.z - 4, bx.name, 120, S_ ? RGBc(255, 255, 255) : RGBc(230, 220, 200)); } }
         for (size_t i = 0; i < s.openings.size(); i++) { auto& o = s.openings[i]; if (o.floor != floor) continue; P2 a = scr(o.a), bb = scr(o.b); bool S_ = sel.t == T_DOOR && sel.i == (int)i, Hh = hov.t == T_DOOR && hov.i == (int)i;
@@ -926,8 +959,8 @@ struct Editor {
         Scene& s = S(); cv.fill(0, 0, mapW, 26, RGBc(34, 36, 43)); cv.fill(0, 26, mapW, 1, RGBc(70, 74, 84)); char b[128];
         snprintf(b, sizeof b, "Floor: %s  v", s.floors[floor].name.c_str()); int fw = tmax(96, Canvas::textW(b) + 16);
         if (button(cv, 4, 4, fw, b, floorMenu)) { floorMenu = !floorMenu; g_in.lbHit = false; }
-        int need = 0; for (int t = 0; t < TOOL_COUNT; t++) { snprintf(b, sizeof b, "%d %s", t + 1, TOOL_NAMES[t]); need += Canvas::textW(b) + 15; } bool shortL = fw + 14 + need > mapW - 4;   // tight: drop the number prefixes
-        int x = fw + 14; for (int t = 0; t < TOOL_COUNT; t++) { if (shortL) snprintf(b, sizeof b, "%s", TOOL_NAMES[t]); else snprintf(b, sizeof b, "%d %s", t + 1, TOOL_NAMES[t]); int bw = Canvas::textW(b) + (shortL ? 8 : 12); if (x + bw > mapW - 4) break; if (button(cv, x, 4, bw, b, tool == t)) { tool = t; drawPts.clear(); zoneEdit = false; g_in.lbHit = false; } x += bw + 3; }
+        int need = 0; for (int t = 0; t < TOOL_COUNT; t++) { snprintf(b, sizeof b, "%c %s", toolKey(t), TOOL_NAMES[t]); need += Canvas::textW(b) + 15; } bool shortL = fw + 14 + need > mapW - 4;   // tight: drop the number prefixes
+        int x = fw + 14; for (int t = 0; t < TOOL_COUNT; t++) { if (shortL) snprintf(b, sizeof b, "%s", TOOL_NAMES[t]); else snprintf(b, sizeof b, "%c %s", toolKey(t), TOOL_NAMES[t]); int bw = Canvas::textW(b) + (shortL ? 8 : 12); if (x + bw > mapW - 4) break; if (button(cv, x, 4, bw, b, tool == t)) { tool = t; drawPts.clear(); zoneEdit = false; g_in.lbHit = false; } x += bw + 3; }
         if (floorMenu) {
             int y = 26, mw = 210; int n = (int)s.floors.size(); cv.fill(4, y, mw, 18 * (n + 2) + 4, RGBc(28, 30, 36)); cv.frame(4, y, mw, 18 * (n + 2) + 4, RGBc(90, 96, 110));
             for (int i = n - 1; i >= 0; i--) { snprintf(b, sizeof b, "%s   (%s m)", s.floors[i].name.c_str(), fs(s.floors[i].elev).c_str()); if (button(cv, 6, y + 2, mw - 4, b, i == floor)) { floor = i; sel = Sel(); floorMenu = false; drawPts.clear(); g_in.lbHit = false; } y += 18; }
@@ -1001,7 +1034,7 @@ struct Editor {
         if (g_in.lbHit && editField >= 0 && g_in.mx >= mapW) commitEdit();
         if (editField >= 0) { cv.text(px0, y + 2, "Enter sets it, Tab next field, Esc cancels", RGBc(255, 210, 90)); }
         // help
-        const char* help[] = { "1-9, 0 tools (0 paint)  click select  drag move  Del delete  ctrl+D copy", "Q/E rotate 15 (shift 1)  arrows nudge  F2 rename  R room view",
+        const char* help[] = { "1-9, 0, P tools (0 paint, P props)  click select  drag move  Del delete  ctrl+D copy", "Q/E rotate 15 (shift 1)  arrows nudge  F2 rename  R room view",
             "ctrl+Z undo  ctrl+Y redo  ctrl+C copy changes (shift: whole scene)", "cam: Z zone  X clear  [ ] fov  PgUp/Dn height  Home/End aim",
             "ctrl+N new floor  ctrl+PgUp/Dn floor  ctrl+I plan  ctrl+T tidy walls", "B bake  shift+B all  space live/baked  W walk mask  F fit",
             "Enter play  shift+Enter from mouse  ctrl+S save  F5 reload" };

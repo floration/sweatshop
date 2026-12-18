@@ -6,17 +6,26 @@
 // Internally light and camera y values are absolute; the file stores them relative to their floor.
 #pragma once
 #include "base.h"
+#include "model.h"
 #include <map>
 
 enum Kind { K_FLOOR, K_WALL, K_CEIL, K_BOX, K_DOOR };
 enum Mat { M_PLASTER, M_PANEL, M_TILE, M_CHECKER, M_WOOD, M_CARPET, M_CONCRETE, M_BRICK, M_CRATE, M_METAL, M_CEIL, M_DOOR, M_CLOCK, M_COUNT };
 static const char* MAT_NAMES[M_COUNT] = { "plaster", "panel", "tile", "checker", "wood", "carpet", "concrete", "brick", "crate", "metal", "ceiling", "door", "clock" };
 static int matByName(const std::string& s) { for (int i = 0; i < M_COUNT; i++) if (s == MAT_NAMES[i]) return i; return -1; }
+static const int M_MODEL = 100;   // a prop model's triangle: textured from its image (img) by its UVs, never offered as a material
 
 struct Face {
     int n = 4; vec3 p[4]; vec3 nrm; int kind = K_WALL, mat = M_PLASTER, room = -1, floor = 0; vec3 col;
     vec3 o, tu, tv; float su = 1, sv = 1;   // local frame: s = dot(p-o,tu) in [0,su], t = dot(p-o,tv) in [0,sv]
+    int img = -1; float uv[3][2] = {}; vec3 vn[3] = {};   // M_MODEL only: image in g_models, per-corner UVs and normals
 };
+// barycentric weights of p on triangle f.p[0..2]
+static inline void bary3(const Face& f, vec3 p, float& w0, float& w1, float& w2) {
+    vec3 a = f.p[1] - f.p[0], b = f.p[2] - f.p[0], c = p - f.p[0]; float d00 = dot(a, a), d01 = dot(a, b), d11 = dot(b, b), d20 = dot(c, a), d21 = dot(c, b), den = d00 * d11 - d01 * d01;
+    if (fabsf(den) < 1e-20f) { w0 = 1; w1 = w2 = 0; return; } w1 = (d11 * d20 - d01 * d21) / den; w2 = (d00 * d21 - d01 * d20) / den; w0 = 1 - w1 - w2;
+}
+static inline vec3 shadeNormal(const Face& f, vec3 p) { if (f.mat != M_MODEL) return f.nrm; float a, b, c; bary3(f, p, a, b, c); vec3 n = f.vn[0] * a + f.vn[1] * b + f.vn[2] * c; float l = len(n); return l > 1e-6f ? n * (1 / l) : f.nrm; }
 struct Floor { std::string name = "1F", desc, plan; float elev = 0, planPPM = 50, planX = 0, planZ = 0; };
 struct Room { std::string name, desc; int floor = 0; std::vector<P2> pts; float h = 3; int fmat = M_TILE, wmat = M_PLASTER, cmat = M_CEIL; vec3 fcol = { .6f, .58f, .52f }, wcol = { .6f, .58f, .52f }, ccol = { .7f, .7f, .68f };
     bool fog = false; float fogNear = 2, fogFar = 9; vec3 fogCol = { 0, 0, 0 }; };   // fog: own distance fog (else the scene's)
@@ -25,7 +34,8 @@ enum { DOOR_OPEN = 0, DOOR_TRANSITION = 1 };
 struct Opening { std::string name, desc, link; int floor = 0, type = DOOR_TRANSITION, hinge = 0, opens = 1; P2 a, b; float lo = 0, hi = 2.2f, depth = .6f; bool door = true; };
 // look: what the player says when investigating it (first person, left click). pickup: an item - never baked, drawn live,
 // investigating it puts it in the inventory
-struct Box { std::string name, desc, look; int floor = 0; P2 c; float w = 1, d = 1, h = 1, yaw = 0, y = 0; int mat = M_CRATE; vec3 col = { .55f, .42f, .28f }; bool pickup = false; };
+struct Box { std::string name, desc, look; int floor = 0; P2 c; float w = 1, d = 1, h = 1, yaw = 0, y = 0; int mat = M_CRATE; vec3 col = { .55f, .42f, .28f }; bool pickup = false;
+    std::string model; float scale = 1; };   // model: a prop (.glb in the models folder) instead of a box; w/d/h then follow the model
 // an enemy placed in the scene (kind: zombie). It is not part of the baked backgrounds; the game spawns it at play start.
 struct Enemy { std::string name, desc, kind = "zombie"; int floor = 0; P2 p = { 0, 0 }; float yaw = 0; int hp = 5; };
 struct Light { std::string name, desc; int floor = 0; vec3 p, col = { 1, .88f, .72f }; float radius = 6, power = 1; };
@@ -210,6 +220,12 @@ struct Scene {
                 for (int m = 0; m < M_COUNT; m++) if (a.has(MAT_NAMES[m])) { b.mat = m; if (a.kv[MAT_NAMES[m]].size() == 3) b.col = V(a.f(MAT_NAMES[m], .6f, 0), a.f(MAT_NAMES[m], .6f, 1), a.f(MAT_NAMES[m], .6f, 2)); }
                 boxes.push_back(b);
             }
+            else if (k == "prop") {   // prop <name> <model.glb> f <floor> x z yaw <deg> y <base> scale <s> [pickup] [look "line"] [desc]
+                static const std::map<std::string, int> A_PROP = { {"f",1},{"yaw",1},{"y",1},{"scale",1},{"desc",1},{"look",1},{"pickup",0} }; Args a(t, A_PROP); Box b;
+                b.name = a.words.empty() ? ("prop" + std::to_string(boxes.size() + 1)) : a.words[0]; b.model = a.words.size() > 1 ? a.words[1] : ""; b.floor = (int)a.f("f", 0);
+                b.c = P(a.n(0), a.n(1)); b.yaw = a.f("yaw", 0); b.y = a.f("y", 0); b.scale = clampf(a.f("scale", 1), .01f, 100); b.desc = a.s("desc"); b.look = a.s("look"); b.pickup = a.has("pickup");
+                b.mat = M_METAL; b.col = V(.75f, .3f, .7f); b.w = b.d = b.h = .3f; boxes.push_back(b);
+            }
             else if (k == "light") { Args a(t, A_LIGHT); Light l; l.name = a.words.empty() ? ("light" + std::to_string(lights.size() + 1)) : a.words[0]; l.floor = (int)a.f("f", 0); l.p = V(a.n(0), a.n(1), a.n(2)); l.col = V(a.n(3, 1), a.n(4, 1), a.n(5, 1)); l.radius = a.n(6, 6); l.power = a.n(7, 1); l.desc = a.s("desc"); lights.push_back(l); }
             else if (k == "camera") {
                 Args a(t, A_CAM); Cam c; c.name = a.words.empty() ? "cam" : a.words[0]; c.floor = (int)a.f("f", 0); c.pos = V(a.n(0), a.n(1, 2.5f), a.n(2)); c.tgt = V(a.n(3), a.n(4, 1), a.n(5, 1)); c.fov = a.n(6, 50); c.desc = a.s("desc");
@@ -245,6 +261,7 @@ struct Scene {
         o += "#   swing: hinge at end a or b, opens to the right (+) or left (-) of a->b; no swing = hinged on your left, pushed open\n";
         o += "# window <name> f <floor> x1 z1 x2 z2 sill <y> top <y> depth <d> [desc]\n";
         o += "# box <name> f <floor> x z width depth height <material> r g b yaw <deg> y <base> [pickup] [look \"line\"] [desc]\n";
+        o += "# prop <name> <model.glb> f <floor> x z yaw <deg> y <base> scale <s> [look \"line\"] [desc]   a model from the models folder next to the exe\n";
         o += "# light <name> f <floor> x y z r g b radius power [desc]   (y above the floor)\n";
         o += "# camera <name> f <floor> x y z  lookx looky lookz  fov [desc] zone x z x z ...\n";
         o += "# enemy <name> f <floor> x z facing hp <shots> [desc]   a zombie; facing in degrees, 0 = north\n";
@@ -269,7 +286,9 @@ struct Scene {
             if (!d.link.empty()) L(" link %s", quote(d.link).c_str()); if (!d.desc.empty()) L(" desc %s", quote(d.desc).c_str()); o += "\n";
         }
         o += "\n";
-        for (auto& bx : boxes) { L("box %s f %d %s %s %s %s %s %s %s %s %s yaw %s y %s", quote(bx.name).c_str(), bx.floor, f2(bx.c.x, x1), f2(bx.c.z, x2), f2(bx.w, x3), f2(bx.d, x4), f2(bx.h, x5), MAT_NAMES[bx.mat], f2(bx.col.x, x6), f2(bx.col.y, x7), f2(bx.col.z, x8), f2(bx.yaw, x9), f2(bx.y, x10)); if (bx.pickup) o += " pickup"; if (!bx.look.empty()) L(" look %s", quote(bx.look).c_str()); if (!bx.desc.empty()) L(" desc %s", quote(bx.desc).c_str()); o += "\n"; }
+        for (auto& bx : boxes) { if (!bx.model.empty()) { L("prop %s %s f %d %s %s yaw %s y %s scale %s", quote(bx.name).c_str(), quote(bx.model).c_str(), bx.floor, f2(bx.c.x, x1), f2(bx.c.z, x2), f2(bx.yaw, x3), f2(bx.y, x4), f2(bx.scale, x5));
+                if (bx.pickup) o += " pickup"; if (!bx.look.empty()) L(" look %s", quote(bx.look).c_str()); if (!bx.desc.empty()) L(" desc %s", quote(bx.desc).c_str()); o += "\n"; continue; }
+            L("box %s f %d %s %s %s %s %s %s %s %s %s yaw %s y %s", quote(bx.name).c_str(), bx.floor, f2(bx.c.x, x1), f2(bx.c.z, x2), f2(bx.w, x3), f2(bx.d, x4), f2(bx.h, x5), MAT_NAMES[bx.mat], f2(bx.col.x, x6), f2(bx.col.y, x7), f2(bx.col.z, x8), f2(bx.yaw, x9), f2(bx.y, x10)); if (bx.pickup) o += " pickup"; if (!bx.look.empty()) L(" look %s", quote(bx.look).c_str()); if (!bx.desc.empty()) L(" desc %s", quote(bx.desc).c_str()); o += "\n"; }
         o += "\n";
         for (auto& l : lights) { L("light %s f %d %s %s %s %s %s %s %s %s", quote(l.name).c_str(), l.floor, f2(l.p.x, x1), f2(l.p.y - elev(l.floor), x2), f2(l.p.z, x3), f2(l.col.x, x4), f2(l.col.y, x5), f2(l.col.z, x6), f2(l.radius, x7), f2(l.power, x8)); if (!l.desc.empty()) L(" desc %s", quote(l.desc).c_str()); o += "\n"; }
         o += "\n";
@@ -290,11 +309,12 @@ struct Scene {
 
     // backgrounds go stale when geometry, lighting or bake settings change (names and descriptions don't count)
     void rehash() {
+        for (auto& x : boxes) fitProp(x);
         std::string s = "geo2|"; char b[256];   // bump when build() changes, so old bakes go stale
         for (auto& f : floors) { snprintf(b, sizeof b, "L%.2f|", f.elev); s += b; }
         for (auto& r : rooms) { snprintf(b, sizeof b, "R%d %.2f %d %d %d %.2f %.2f %.2f %.2f %.2f %.2f %.2f %.2f %.2f|", r.floor, r.h, r.fmat, r.wmat, r.cmat, r.fcol.x, r.fcol.y, r.fcol.z, r.wcol.x, r.wcol.y, r.wcol.z, r.ccol.x, r.ccol.y, r.ccol.z); s += b; for (auto& p : r.pts) { snprintf(b, sizeof b, "%.2f %.2f ", p.x, p.z); s += b; } }
         for (auto& o : openings) { snprintf(b, sizeof b, "O%d %d %d %.2f %.2f %.2f %.2f %.2f %.2f %.2f|", o.floor, o.door, o.type, o.a.x, o.a.z, o.b.x, o.b.z, o.lo, o.hi, o.depth); s += b; }
-        for (auto& x : boxes) { snprintf(b, sizeof b, "B%d %.2f %.2f %.2f %.2f %.2f %.2f %.2f %d %.2f %.2f %.2f|", x.floor, x.c.x, x.c.z, x.w, x.d, x.h, x.yaw, x.y, x.mat, x.col.x, x.col.y, x.col.z); s += b; }
+        for (auto& x : boxes) { snprintf(b, sizeof b, "B%d %.2f %.2f %.2f %.2f %.2f %.2f %.2f %d %.2f %.2f %.2f|", x.floor, x.c.x, x.c.z, x.w, x.d, x.h, x.yaw, x.y, x.mat, x.col.x, x.col.y, x.col.z); s += b; if (!x.model.empty()) { snprintf(b, sizeof b, "M%s %.3f|", x.model.c_str(), x.scale); s += b; } }
         for (auto& l : lights) { snprintf(b, sizeof b, "%.2f %.2f %.2f %.2f %.2f %.2f %.2f %.2f|", l.p.x, l.p.y, l.p.z, l.col.x, l.col.y, l.col.z, l.radius, l.power); s += b; }
         for (auto& pp : paint) { snprintf(b, sizeof b, "P%lld %u|", pp.first, pp.second); s += b; }
         snprintf(b, sizeof b, "amb %.3f %.3f %.3f", ambient.x, ambient.y, ambient.z); s += b; geoHash = fnv(s.data(), s.size());
@@ -305,6 +325,11 @@ struct Scene {
     void addQuad(vec3 a, vec3 b, vec3 c, vec3 d, vec3 nrm, int kind, int mat, vec3 col, int room, int floor, vec3 o, vec3 tu, vec3 tv) {
         Face fc; fc.n = 4; fc.p[0] = a; fc.p[1] = b; fc.p[2] = c; fc.p[3] = d; fc.nrm = nrm; fc.kind = kind; fc.mat = mat; fc.col = col; fc.room = room; fc.floor = floor; fc.o = o; fc.tu = tu; fc.tv = tv;
         fc.su = 0; fc.sv = 0; for (int i = 0; i < 4; i++) { fc.su = tmax(fc.su, dot(fc.p[i] - o, tu)); fc.sv = tmax(fc.sv, dot(fc.p[i] - o, tv)); } faces.push_back(fc);
+    }
+    // a prop's box follows its model's size (a missing model keeps a small placeholder box)
+    static const Model* fitProp(Box& b) {
+        if (b.model.empty()) return nullptr; const Model* md = g_models.get(b.model); if (!md || !md->ok) return nullptr;
+        auto r2 = [](float v) { return tmax(.01f, roundf(v * 1000) / 1000); }; b.w = r2((md->mx.x - md->mn.x) * b.scale); b.d = r2((md->mx.z - md->mn.z) * b.scale); b.h = r2(md->mx.y * b.scale); return md;
     }
     float roomHeightAt(int f, P2 p) const { for (auto& r : rooms) if (r.floor == f && pointInPoly(r.pts, p)) return r.h; return 3; }
     int roomAt(int f, P2 p) const { for (size_t i = 0; i < rooms.size(); i++) if (rooms[i].floor == f && pointInPoly(rooms[i].pts, p)) return (int)i; return -1; }
@@ -385,6 +410,17 @@ struct Scene {
             P2 q[4]; float hw = b.w * .5f, hd = b.d * .5f; float sx[4] = { -hw, hw, hw, -hw }, sz[4] = { -hd, -hd, hd, hd };
             for (int i = 0; i < 4; i++) q[i] = P(b.c.x + ax.x * sx[i] + az.x * sz[i], b.c.z + ax.z * sx[i] + az.z * sz[i]);
             float y0 = E + b.y, y1 = E + b.y + b.h;
+            if (const Model* md = fitProp(b)) {   // a prop: its triangles, placed and turned like the box it fills
+                hw = b.w * .5f; hd = b.d * .5f; float px[4] = { -hw, hw, hw, -hw }, pz[4] = { -hd, -hd, hd, hd };
+                for (int i = 0; i < 4; i++) q[i] = P(b.c.x + ax.x * px[i] + az.x * pz[i], b.c.z + ax.z * px[i] + az.z * pz[i]);
+                auto W = [&](vec3 p) { p = p * b.scale; return V(b.c.x + ax.x * p.x + az.x * p.z, y0 + p.y, b.c.z + ax.z * p.x + az.z * p.z); };
+                auto Wd = [&](vec3 n) { return V(ax.x * n.x + az.x * n.z, n.y, ax.z * n.x + az.z * n.z); };
+                for (const MTri& t : md->tris) { Face f; f.n = 3; for (int j = 0; j < 3; j++) { f.p[j] = W(t.p[j]); f.vn[j] = Wd(t.n[j]); f.uv[j][0] = t.uv[j][0]; f.uv[j][1] = t.uv[j][1]; } f.p[3] = f.p[2];
+                    vec3 n = cross(f.p[1] - f.p[0], f.p[2] - f.p[0]); float nl = len(n); if (nl < 1e-12f) continue; n = n * (1 / nl); if (dot(n, f.vn[0] + f.vn[1] + f.vn[2]) < 0) n = -n;
+                    f.nrm = n; f.kind = K_BOX; f.mat = M_MODEL; f.col = t.tint; f.img = t.img; f.room = rm; f.floor = b.floor; f.o = f.p[0]; f.tu = V(1, 0, 0); f.tv = V(0, 1, 0); faces.push_back(f); }
+                if (b.y < 1.5f && b.w * b.d > .02f) { for (int i = 0; i < 4; i++) solid.push_back({ q[i], q[(i + 1) % 4], b.floor }); std::vector<P2> bp(q, q + 4); blockPolys.push_back(bp); blockFloor.push_back(b.floor); }
+                continue;
+            }
             for (int i = 0; i < 4; i++) { P2 p0 = q[i], p1 = q[(i + 1) % 4]; P2 dd = sub2(p1, p0); float L = tmax(1e-4f, len2d(dd)); P2 d = P(dd.x / L, dd.z / L); P2 out = P(d.z, -d.x); if (dot2(out, sub2(p0, b.c)) < 0) out = P(-out.x, -out.z);
                 addQuad(V(p0.x, y0, p0.z), V(p1.x, y0, p1.z), V(p1.x, y1, p1.z), V(p0.x, y1, p0.z), V(out.x, 0, out.z), K_BOX, b.mat, b.col, rm, b.floor, V(p0.x, y0, p0.z), V(d.x, 0, d.z), V(0, 1, 0)); if (b.y < 1.5f) solid.push_back({ p0, p1, b.floor }); }
             addQuad(V(q[0].x, y1, q[0].z), V(q[1].x, y1, q[1].z), V(q[2].x, y1, q[2].z), V(q[3].x, y1, q[3].z), V(0, 1, 0), K_BOX, b.mat, b.col, rm, b.floor, V(q[0].x, y1, q[0].z), V(ax.x, 0, ax.z), V(az.x, 0, az.z));
@@ -411,6 +447,7 @@ struct Scene {
 
 // ---- surface materials (the baker's "renderer textures"): sRGB albedo at a point on a face ----
 static vec3 albedo(const Face& f, vec3 p) {
+    if (f.mat == M_MODEL) { float a, b, c; bary3(f, p, a, b, c); vec3 s = g_models.sample(f.img, f.uv[0][0] * a + f.uv[1][0] * b + f.uv[2][0] * c, f.uv[0][1] * a + f.uv[1][1] * b + f.uv[2][1] * c); return V(s.x * f.col.x, s.y * f.col.y, s.z * f.col.z); }
     float s = dot(p - f.o, f.tu), t = dot(p - f.o, f.tv); vec3 c = f.col; float y = t;
     auto n2 = [&](float a, float b, u32 sd, float sc) { return fbm(a * sc, b * sc, sd, 3); };
     switch (f.mat) {
