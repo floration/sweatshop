@@ -36,18 +36,21 @@ static WeapDef WD[NW] = {
   {"ROCKET", "ROCKET", "GRENADE", 50, 20, 10, {1, 1}, {0.8f, 0.8f}, {1.0f, 0.55f, 0.2f}},
   {"PLASMA", "RICOCHET", "PLASMA", 200, 100, 60, {1, 1}, {0.1f, 0.1f}, {0.75f, 0.45f, 1.0f}},
   {"SHOTGUN", "TIGHT", "SPREAD", 25, 10, 10, {1, 1}, {1.0f, 1.0f}, {1.0f, 0.85f, 0.4f}},
-  {"PISTOL", "PISTOL", "PISTOL", 7, 7, 0, {1, 1}, {0.25f, 0.25f}, {0.85f, 0.85f, 0.85f}},
+  {"PISTOL", "PISTOL", "PISTOL", 7, 7, 0, {1, 1}, {0.5f, 0.5f}, {0.85f, 0.85f, 0.85f}},
 };
+// goochie: every gun has endless ammo (no ammo is spent, ammo boxes are gone); the pistol keeps its 7-round
+// magazine and reload. The 100-damage hits were toned down to 80.
+static bool infiniteAmmo(int w) { return w != W_PISTOL; }
 static float LASER_RANGE = 768;
-static float LASER_DMG = 7, RAIL_DMG = 100, PELLET_DMG = 5;
-static float PISTOL_DMG = 40, PISTOL_MAG = 7, PISTOL_RELOAD = 1.5f;
+static float LASER_DMG = 7, RAIL_DMG = 80, PELLET_DMG = 5;
+static float PISTOL_DMG = 25, PISTOL_MAG = 7, PISTOL_RELOAD = 1.5f;
 static int pistolMag() { return std::max(1, (int)(PISTOL_MAG + 0.5f)); }
 // the projectiles: speed, direct hit damage, splash damage, splash radius, lifetime (s)
 enum { PJ_ROCKET, PJ_GRENADE, PJ_PLASMA, PJ_PLASMA_R, PJ_BOLT, NPJ };
 struct ProjDef { float speed, direct, splash, radius, life; };
 static ProjDef PD[NPJ] = {
-  {900, 100, 100, 120, 8},   // rocket
-  {1050, 100, 100, 150, 2.5f},  // grenade (life = fuse); goochie: flies further (was 700)
+  {900, 80, 80, 120, 8},     // rocket
+  {1050, 80, 80, 150, 2.5f},  // grenade (life = fuse); goochie: flies further (was 700)
   {2000, 20, 15, 20, 8},     // plasma (weak)
   {2000, 20, 15, 20, 8},     // ricochet plasma (strong)
   {3000, 40, 0, 20, 3},      // rail bolt (weak rail)
@@ -885,13 +888,13 @@ static void weaponTick(int i, float dt) {
   int a = p.cmd.a1 ? 0 : p.cmd.a2 ? 1 : -1;
   if (a < 0) return;
   const WeapDef& d = WD[w];
-  if (p.ammo[w] < d.cost[a]) {
+  if (!infiniteAmmo(w) && p.ammo[w] < d.cost[a]) {
     if (i == 0 && p.cd[w] <= 0) { sndDry(); p.cd[w] = 0.4f; }
     return;
   }
   if (w == W_LASER) p.laserOn = true;
   if (p.switchT > 0 || p.cd[w] > 0) return;
-  p.ammo[w] -= d.cost[a];
+  if (!infiniteAmmo(w)) p.ammo[w] -= d.cost[a];
   p.cd[w] = maxf(p.cd[w], 0.0f) + d.refire[a];
   if (w == W_PISTOL && p.ammo[w] <= 0) p.cd[w] = PISTOL_RELOAD;  // the last round: reload
   p.cdMax[w] = p.cd[w];
@@ -986,7 +989,8 @@ static void buildItems() {
   gItems.clear();
   if (!gMapItems.empty()) {
     // armour shards are gone (there are no armour points left for them to add)
-    for (auto& m : gMapItems) if (m.type >= 0 && m.type < IT_N && m.type != IT_SHARD) gItems.push_back({m.type, m.p, true, 0, m.p, -1, 0});
+    // ammo boxes too, now every gun has endless ammo
+    for (auto& m : gMapItems) if (m.type >= 0 && m.type < IT_N && m.type != IT_SHARD && !itemIsAmmo(m.type)) gItems.push_back({m.type, m.p, true, 0, m.p, -1, 0});
     return;
   }
   struct { int t; V3 p; } L[] = {
@@ -995,7 +999,7 @@ static void buildItems() {
     {IT_AMMO0, {0, 672, 160}}, {IT_AMMO1, {0, -672, 160}}, {IT_AMMO2, {-272, 0, 96}}, {IT_AMMO2, {272, 0, 96}},
     {IT_AMMO1, {-900, 480, 0}}, {IT_AMMO0, {900, -480, 0}},
   };
-  for (auto& l : L) gItems.push_back({l.t, l.p, true, 0, l.p, -1, 0});
+  for (auto& l : L) if (!itemIsAmmo(l.t)) gItems.push_back({l.t, l.p, true, 0, l.p, -1, 0});
 }
 static const char* itemName(int t) {
   static const char* n[] = {"+25 HEALTH", "MEGA HEALTH", "RED ARMOR 70%", "YELLOW ARMOR 50%", "LASER/RAIL AMMO", "ROCKET AMMO",
@@ -1066,7 +1070,7 @@ static void resetPlayer(Player& p) {
   p.alive = true;
   p.vel = {0, 0, 0};
   p.pitch = 0;
-  p.health = 120;  // goochie: spawn health 120, and it never ticks down
+  p.health = 100;  // goochie: spawn health 100, and it never ticks down
   {  // (normally already dropped on death; anything still held goes back to respawning)
     int i = (int)(&p - P);
     if (p.armorItem >= 0 && p.armorItem < (int)gItems.size() && gItems[p.armorItem].holder == i) {

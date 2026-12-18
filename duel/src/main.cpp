@@ -213,6 +213,8 @@ static const int NWT = (int)(sizeof gWT / sizeof gWT[0]);
 // the laser and pistol fire the same on either button: their second refire follows the first
 static void wtSync() { WD[W_LASER].refire[1] = WD[W_LASER].refire[0]; WD[W_PISTOL].refire[1] = WD[W_PISTOL].refire[0]; }
 static bool gWTInit = [] { for (auto& t : gWT) t.def = *t.v; return true; }();
+// bump when weapon defaults change: older saved w_* values are then ignored (2: the 100 -> 80 / pistol rebalance)
+static const int WCFG_VER = 2;
 #include "input.h"
 static void cfgPath(char* out, int n) {
   GetModuleFileNameA(0, out, n);
@@ -224,6 +226,7 @@ static void loadCfg() {
   FILE* f = fopen(p, "r");
   if (!f) return;
   char k[32], v[64];
+  int wver = 0;
   while (fscanf(f, "%31s %63s", k, v) == 2) {
     if (!strcmp(k, "sens")) gSens = clampf((float)atof(v), 0.1f, 30);
     else if (!strcmp(k, "fov")) gFov = clampf((float)atof(v), 60, 140);
@@ -244,7 +247,9 @@ static void loadCfg() {
       for (auto& gk : gGrade) if (!strcmp(k, gk.key)) gk.v = std::max(gk.mn, std::min(gk.mx, atoi(v)));
       for (auto& gk : gColK) if (!strcmp(k, gk.key)) gk.v = std::max(gk.mn, std::min(gk.mx, atoi(v)));
       for (auto& gk : gCharK) if (!strcmp(k, gk.key)) gk.v = std::max(gk.mn, std::min(gk.mx, atoi(v)));
-      if (!strncmp(k, "w_", 2))
+      if (!strcmp(k, "wver")) wver = atoi(v);
+      // weapon tuning saved under older defaults is dropped, so new defaults take effect (WCFG_VER)
+      if (!strncmp(k, "w_", 2) && wver == WCFG_VER)
         for (auto& t : gWT) if (!strcmp(k + 2, t.key)) *t.v = clampf((float)atof(v), t.lo, t.hi);
       if (!strncmp(k, "bind_", 5))
         for (int a = 0; a < A_N; a++)
@@ -270,6 +275,7 @@ static void saveCfg() {
   for (auto& gk : gColK) fprintf(f, "%s %d\n", gk.key, gk.v);
   for (auto& gk : gCharK) fprintf(f, "%s %d\n", gk.key, gk.v);
   fprintf(f, "tshadow2 %d\n", gTextShadow);
+  fprintf(f, "wver %d\n", WCFG_VER);
   for (auto& t : gWT) fprintf(f, "w_%s %g\n", t.key, *t.v);
   for (int a = 0; a < A_N; a++) fprintf(f, "bind_%s %d,%d\n", ACT[a].key, gBind[a][0], gBind[a][1]);
   fclose(f);
@@ -1045,7 +1051,8 @@ static void drawHud(bool scores) {
   if (gPickT > 0) text(14 * u, by - 26 * u, 1.5f * u > 1 ? floorf(1.5f * u) : u, gPick, 1, 1, 0.6f, minf(gPickT, 1.0f));
   // current weapon ammo
   const WeapDef& wd = WD[me.weapon];
-  hudNumber(W - 14 * u, by, big, me.ammo[me.weapon], wd.col[0], wd.col[1], wd.col[2], 2);
+  // (only the pistol counts rounds: every other gun has endless ammo, so no number)
+  if (!infiniteAmmo(me.weapon)) hudNumber(W - 14 * u, by, big, me.ammo[me.weapon], wd.col[0], wd.col[1], wd.col[2], 2);
   if (me.weapon == W_PISTOL && pistolReloading(me)) text(W - 14 * u, by - 20 * u, small, "RELOADING", 1, 1, 1, 1, 2);
   text(W - 14 * u, by - 10 * u, small, wd.name, 0.8f, 0.8f, 0.8f, 1, 2);  // the current weapon's name (no binds)
   // weapon bar: ammo and the shared refire timer of each gun
@@ -1060,6 +1067,7 @@ static void drawHud(bool scores) {
     char s[48]; snprintf(s, sizeof s, "%s", WD[w].name);  // no hotkey numbers (goochie)
     text(x + 3 * u, y0 + 3 * u, small, s, cur ? 1.0f : 0.6f, cur ? 1.0f : 0.6f, cur ? 1.0f : 0.6f);
     if (w == W_PISTOL && pistolReloading(me)) snprintf(s, sizeof s, "RELOAD");
+    else if (infiniteAmmo(w)) s[0] = 0;
     else snprintf(s, sizeof s, "%d", me.ammo[w]);
     text(x + sw - 3 * u, y0 + 11 * u, small, s, CHERRY[0], CHERRY[1], CHERRY[2], 1, 2);
     float k = me.cd[w] > 0 && me.cdMax[w] > 0 ? clampf(me.cd[w] / me.cdMax[w], 0, 1) : 0;

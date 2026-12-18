@@ -1,7 +1,7 @@
 DUEL
 ====
-A 1v1 arena shooter in the Quake 3 mould. Five separate weapons, each with its own ammo and refire timer, and
-each with a STRONG fire (mouse 1) and a WEAK fire (Shift; mouse 2 is dash / walljump).
+A 1v1 arena shooter in the Quake 3 mould. Six separate weapons with endless ammo, each with its own refire
+timer and a STRONG fire (mouse 1) and a WEAK fire (Shift; mouse 2 is dash / walljump).
 
 Both sides wear the same shiny matcap (assets\matcap_green.png): the enemy green (turned by ENEMY HUE), you /
 friendlies turned to bright orange (hue -50 degrees, about 1, 0.55, 0.05), which is also your team colour.
@@ -26,18 +26,19 @@ an arch, falls back past where it started and fades (0.9 s). Hits within 0.12 s 
 laser shows running totals); 50+ damage is drawn bigger.
 
   1  LASER     both   lightning beam, 768 range, 7 dmg every 0.05 s
-  2  RAIL      M1     hitscan rail, 100 dmg, 1.5 s refire
+  2  RAIL      M1     hitscan rail, 80 dmg, 1.5 s refire
                SHIFT  rail bolt: a straight beam projectile, 3000 u/s, 40 dmg, 0.5 s
-  3  ROCKET    M1     rocket, 900 u/s, 100 direct + 100 splash, 0.8 s
-               SHIFT  grenade, 1050 u/s throw (was 700), bounces, 2.5 s fuse or bursts on a player, 0.8 s (no grenade launcher any more)
+  3  ROCKET    M1     rocket, 900 u/s, 80 direct + 80 splash, 0.8 s
+               SHIFT  grenade, 80 direct + 80 splash, 1050 u/s throw (was 700), bounces, 2.5 s fuse or bursts on a player, 0.8 s (no grenade launcher any more)
   4  PLASMA    M1     ricochet plasma: bounces off walls up to 3 times, 20 dmg + small splash, 0.1 s
                SHIFT  plain plasma, bursts on the first wall
   5  SHOTGUN   M1     tight shot, 23 pellets x 5 in goochie's fixed pattern, 1.0 s
                SHIFT  wide shot, same pattern at the old spread
-  6  PISTOL    both   hitscan, no tracer, 40 dmg, 0.25 s. 7-round magazine, endless spare ammo: firing the last
+  6  PISTOL    both   hitscan, no tracer, 25 dmg, 0.5 s. 7-round magazine, endless spare ammo: firing the last
                       round starts a 1.5 s reload. You can switch away while it reloads (it keeps reloading in
                       the holster) but you can't switch to it until it's done ("RELOAD" on its slot).
-  Ammo boxes: the laser/rail box fills laser and rail, the rocket box rockets, the plasma/shotgun box both of those.
+  AMMO: every gun has endless ammo (no ammo counter; the map's ammo boxes are left out). The pistol is the only
+  one that counts rounds, for its magazine.
 
 WEAPON TUNING (F2): a two-column panel with every weapon number: damage, refire, speed, splash, radius,
   grenade fuse, ricochet bounces, shotgun spreads, pistol rounds / reload. Up/Down + Left/Right (Ctrl = 10 steps),
@@ -95,7 +96,7 @@ MOVEMENT (F4 or the menu switches VQ3 / CPM, as in DeFRaG)
   streaks (1400-3000 ups, team colour to white-hot) fly the way the shot was going: off a wall they glance off it
   (the shot mirrored in the surface, in a cone, never into the wall); through a player they carry on along the shot.
 
-Rules: 120 health on spawn and health never ticks down. Your own splash hurts you for its full damage (100% self
+Rules: 100 health on spawn and health never ticks down. Your own splash hurts you for its full damage (100% self
 damage on everything) and knocks you back fully (rocket jumps).
 
 ARMOR is a powerup, not a stat (there are no armor points, and armor shards are gone from the map). You hold an
