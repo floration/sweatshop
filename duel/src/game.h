@@ -1874,7 +1874,9 @@ static void drawItems(float t) {
       pv(gW, c - R + U, {u0, v0, 0}, col, MAT_ICON, 0); pv(gW, c + R + U, {u1, v0, 0}, col, MAT_ICON, 0); pv(gW, c + R - U, {u1, v1, 0}, col, MAT_ICON, 0);
       pv(gW, c - R + U, {u0, v0, 0}, col, MAT_ICON, 0); pv(gW, c + R - U, {u1, v1, 0}, col, MAT_ICON, 0); pv(gW, c - R - U, {u0, v1, 0}, col, MAT_ICON, 0);
     }
-    sprite(gFx, c, s * 3.5f, glow[0], glow[1], glow[2], 0.35f);
+    // the glow sits a little behind the item (away from the camera): at the same depth as a weapon's icon
+    // billboard the two camera-facing quads were coplanar and z-fought (goochie)
+    sprite(gFx, c + gCamF * 6, s * 3.5f, glow[0], glow[1], glow[2], 0.35f);
   }
 }
 
