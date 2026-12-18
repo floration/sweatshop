@@ -294,7 +294,11 @@ CONTROLS (the defaults: every one is an action you can rebind in OPTIONS > HOTKE
                   offset take the skeleton into the model's space. Then each joint (parents first) is moved onto
                   its model bone and turned and scaled so its main child lands on that child's bone. A joint
                   whose child sits almost on top of it, like the skeleton's wrist / middle finger root, is only
-                  moved. Fills the screen with three orthographic views, FRONT / SIDE (from the right) / TOP:
+                  moved. The feet (Foot, ToeBase, Toe_End) aren't matched to anything, since the model has no real
+                  toes. The shin still ends on the model's ankle. Each skeleton foot is then fitted inside its shoe
+                  (the model vertices on the foot bones). It's turned so heel-to-toe runs along the shoe, scaled to
+                  82% of the shoe's length, centred, set just above the sole, and shrunk until the whole bone mesh
+                  fits the shoe's box. -shot also saves shots\duel_skel_feet.png, zoomed in on the left foot. Fills the screen with three orthographic views, FRONT / SIDE (from the right) / TOP:
                   the model in its bind pose (MODEL: SOLID / GHOST / OFF), the skeleton's bone mesh over it
                   (SKELETON: MESH / LINES), and the bones and joints on top. The picked joint is orange, the
                   part of the bone mesh it moves is tinted orange, and a red cross marks its model bone.

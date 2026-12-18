@@ -1,7 +1,7 @@
-skeleton glb: ok, 66 joints, 65 of them matched to the model's 65 bones, 5616 mesh vertices, 6821 triangles
-fit scale 26.249, model triangles 12380
-  _rootJoint         parent -                  -> (no match)         at (-5.5 0.4 1.5) fit move 0.00 turn-scale 1.00
-  Hips               parent _rootJoint         -> Hips               at (-0.1 -0.0 31.7) fit move 12.23 turn-scale 0.79
+skeleton glb: ok, 66 joints, 59 of them matched to the model's 65 bones, 5616 mesh vertices, 6821 triangles
+fit scale 26.228, model triangles 12380, feet in the shoes at scale 1.07 / 1.07
+  _rootJoint         parent -                  -> (no match)         at (-6.0 0.5 1.6) fit move 0.00 turn-scale 1.00
+  Hips               parent _rootJoint         -> Hips               at (-0.1 -0.0 31.7) fit move 12.31 turn-scale 0.79
   Spine              parent Hips               -> Spine              at (-0.1 -0.0 34.7) fit move 0.00 turn-scale 1.00
   Spine1             parent Spine              -> Spine1             at (-0.2 -0.0 38.2) fit move 0.00 turn-scale 1.00
   Spine2             parent Spine1             -> Spine2             at (-0.2 -0.0 42.2) fit move 0.00 turn-scale 1.00
@@ -58,11 +58,11 @@ fit scale 26.249, model triangles 12380
   RightHandPinky4    parent RightHandPinky3    -> RightHandPinky4    at (-2.3 -26.1 45.7) fit move 0.00 turn-scale 1.00
   LeftUpLeg          parent Hips               -> LeftUpLeg          at (-0.0 3.2 30.0) fit move 1.12 turn-scale 0.77
   LeftLeg            parent LeftUpLeg          -> LeftLeg            at (-0.3 3.2 17.7) fit move 0.00 turn-scale 1.24
-  LeftFoot           parent LeftLeg            -> LeftFoot           at (-0.9 3.2 4.1) fit move 0.00 turn-scale 1.27
-  LeftToeBase        parent LeftFoot           -> LeftToeBase        at (1.4 3.3 0.0) fit move 0.00 turn-scale 2.10
-  LeftToe_End        parent LeftToeBase        -> LeftToe_End        at (5.7 3.5 0.0) fit move 0.00 turn-scale 1.00
+  LeftFoot           parent LeftLeg            -> (no match)         at (-0.6 2.7 2.7) fit move 1.47 turn-scale 1.07
+  LeftToeBase        parent LeftFoot           -> (no match)         at (2.7 2.7 0.7) fit move 0.00 turn-scale 1.00
+  LeftToe_End        parent LeftToeBase        -> (no match)         at (4.4 2.7 0.6) fit move 0.00 turn-scale 1.00
   RightUpLeg         parent Hips               -> RightUpLeg         at (-0.0 -3.2 30.0) fit move 1.20 turn-scale 0.77
   RightLeg           parent RightUpLeg         -> RightLeg           at (-0.3 -3.2 17.7) fit move 0.00 turn-scale 1.24
-  RightFoot          parent RightLeg           -> RightFoot          at (-0.9 -3.2 4.1) fit move 0.00 turn-scale 1.19
-  RightToeBase       parent RightFoot          -> RightToeBase       at (1.4 -3.3 0.0) fit move 0.00 turn-scale 2.18
-  RightToe_End       parent RightToeBase       -> RightToe_End       at (5.7 -3.5 0.0) fit move 0.00 turn-scale 1.00
+  RightFoot          parent RightLeg           -> (no match)         at (-0.6 -2.8 2.8) fit move 1.35 turn-scale 1.07
+  RightToeBase       parent RightFoot          -> (no match)         at (3.0 -3.0 0.7) fit move 0.00 turn-scale 1.00
+  RightToe_End       parent RightToeBase       -> (no match)         at (4.7 -3.1 0.6) fit move 0.00 turn-scale 1.00

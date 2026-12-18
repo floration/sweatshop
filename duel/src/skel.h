@@ -164,7 +164,8 @@ static void rotOf(const M34& a, float* r) {
 struct SkJ {
   char key[32];         // the Mixamo bone name, prefix and Sketchfab's _NN suffix dropped
   int parent = -1;      // joint index
-  int match = -1;       // the model skeleton's bone (gSkel) of the same name
+  int match = -1;       // the model skeleton's bone (gSkel) of the same name (none for the feet: see skFitFeet)
+  int aim = -1;         // that bone even for the feet: where the shin above aims
   int prim = -1;        // the child the auto fit aims this joint at
   V3 t = {0, 0, 0}, s = {1, 1, 1};
   float q[4] = {0, 0, 0, 1};
@@ -377,8 +378,8 @@ static void skPose(bool fit) {
     V3 tg = gSkel[J.match].head;
     J.fitDp = tg - m34T(J.W);
     build(J, P, false);
-    if (J.prim < 0 || gSkJ[J.prim].match < 0) continue;
-    V3 d0 = m34P(J.W, gSkJ[J.prim].t) - tg, d1 = gSkel[gSkJ[J.prim].match].head - tg;
+    if (J.prim < 0 || gSkJ[J.prim].aim < 0) continue;
+    V3 d0 = m34P(J.W, gSkJ[J.prim].t) - tg, d1 = gSkel[gSkJ[J.prim].aim].head - tg;
     // (a child sitting nearly on its joint, like the GLB's middle finger root on the wrist, says nothing about the
     // bone's direction or length: such a joint is only moved)
     if (len(d0) < 1e-5f || len(d1) < 1e-5f || len(d1) / len(d0) > 3 || len(d1) / len(d0) < 0.33f) continue;
@@ -444,6 +445,95 @@ static void skCfgSave(FILE* f) {
   if (!gSkOK) for (auto& p : gSkPending) fprintf(f, "sk_%s %s\n", p.first.c_str(), p.second.c_str());
 }
 
+// The skeleton's feet (the GLB's own Foot / ToeBase / Toe_End and the bone mesh on them) fitted inside the model's
+// shoes. The shin already ends on the model's ankle. Then, per side, the shoe is the model's vertices weighted
+// mostly to its foot / toe bones. The skeleton foot is turned about the ankle so its heel-to-toe line runs along the
+// shoe's (the shoe's toe tip at the height of the skeleton's toe tip). It's scaled to 82% of the shoe's length and
+// set on the middle of the shoe, a little above its sole. It's then shrunk 4% at a time until every vertex of the
+// bone mesh is inside the shoe's box.
+static float gSkFootK[2] = {1, 1};
+static void skFitFeet() {
+  const Model& m = gModel;
+  if (!m.nv || gSkMP.empty()) return;
+  const V3 S = gSkAx[0], U = gSkAx[1], F = gSkAx[2];
+  for (int side = 0; side < 2; side++) {
+    const char* pre = side ? "Right" : "Left";
+    char k1[32], k2[32], k3[32];
+    snprintf(k1, 32, "%sFoot", pre); snprintf(k2, 32, "%sToeBase", pre); snprintf(k3, 32, "%sToe_End", pre);
+    int jf = skFind(k1), je = skFind(k3), jt = skFind(k2);
+    if (jf < 0 || je < 0) continue;
+    // the shoe: model vertices weighted at least half to the model's foot / toe bones (else: low on that side)
+    bool skin[256] = {};
+    for (const char* k : {k1, k2, k3}) { int b = skModelBone(k); if (b >= 0 && gSkel[b].skin >= 0 && gSkel[b].skin < 256) skin[gSkel[b].skin] = true; }
+    V3 ank = m34T(gSkJ[jf].W);
+    float lo[3] = {1e9f, 1e9f, 1e9f}, hi[3] = {-1e9f, -1e9f, -1e9f};
+    int nShoe = 0;
+    for (int pass = 0; pass < 2 && !nShoe; pass++)
+      for (uint32_t i = 0; i < m.nv; i++) {
+        V3 p = {m.pos[i * 3], m.pos[i * 3 + 1], m.pos[i * 3 + 2]};
+        bool in;
+        if (pass == 0) { float w = 0; for (int k = 0; k < 4; k++) if (skin[m.bi[i * 4 + k]]) w += m.w[i * 4 + k]; in = w >= 0.5f; }
+        else in = dot(p - ank, U) < 0 && fabsf(dot(p - ank, S)) < 6;
+        if (!in) continue;
+        float c[3] = {dot(p, S), dot(p, U), dot(p, F)};
+        for (int a = 0; a < 3; a++) { lo[a] = minf(lo[a], c[a]); hi[a] = maxf(hi[a], c[a]); }
+        nShoe++;
+      }
+    if (nShoe < 8) continue;
+    hi[1] = minf(hi[1], dot(ank, U));  // (the shoe's box stops at the ankle)
+    // the bone mesh's foot vertices: mostly on this foot's joints
+    std::vector<uint32_t> fv;
+    for (size_t i = 0; i < gSkMP.size(); i++) {
+      float w = 0;
+      for (int k = 0; k < 4; k++) { int b = gSkMB[i * 4 + k]; if (b == jf || b == je || b == jt) w += gSkMW[i * 4 + k]; }
+      if (w >= 0.5f) fv.push_back((uint32_t)i);
+    }
+    if (fv.empty()) continue;
+    // turn: heel-to-toe along the shoe
+    SkJ& J = gSkJ[jf];
+    V3 toe0 = m34T(gSkJ[je].W);
+    float toeH = maxf(lo[1] + 0.15f * (hi[1] - lo[1]), dot(toe0, U));
+    toeH = minf(toeH, lo[1] + 0.35f * (hi[1] - lo[1]));
+    V3 toeT = S * (0.5f * (lo[0] + hi[0])) + U * toeH + F * hi[2];
+    V3 d0 = toe0 - ank, d1 = toeT - ank;
+    if (len(d0) < 1e-4f || len(d1) < 1e-4f) continue;
+    float Rw[9], RwT[9], Q[9], t1[9];
+    rotOf(J.W, Rw); transp3(Rw, RwT);
+    fromTo3(norm(d0), norm(d1), Q);
+    mul3(RwT, Q, t1); mul3(t1, Rw, J.fitR);
+    J.fitS = 1;
+    skPose(false); skSkin();
+    // scale to the shoe's length, then centre and shrink until it fits
+    auto ext = [&](float* a, float* b) {
+      for (int k = 0; k < 3; k++) { a[k] = 1e9f; b[k] = -1e9f; }
+      for (uint32_t i : fv) {
+        V3 p = gSkSP[i];
+        float c[3] = {dot(p, S), dot(p, U), dot(p, F)};
+        for (int k = 0; k < 3; k++) { a[k] = minf(a[k], c[k]); b[k] = maxf(b[k], c[k]); }
+      }
+    };
+    float a[3], b[3];
+    ext(a, b);
+    float k = (b[2] - a[2]) > 1e-3f ? 0.82f * (hi[2] - lo[2]) / (b[2] - a[2]) : 1;
+    const float mg = 0.3f;
+    for (int it = 0; it < 40; it++) {
+      J.fitS = k;
+      skPose(false); skSkin();
+      ext(a, b);
+      V3 sh = S * (0.5f * (lo[0] + hi[0]) - 0.5f * (a[0] + b[0])) + F * (0.5f * (lo[2] + hi[2]) - 0.5f * (a[2] + b[2])) +
+              U * (lo[1] + mg * 2 - a[1]);
+      J.fitDp = J.fitDp + sh;
+      skPose(false); skSkin();
+      ext(a, b);
+      bool fits = a[0] >= lo[0] - 0.05f && b[0] <= hi[0] + 0.05f && a[2] >= lo[2] - 0.05f && b[2] <= hi[2] + 0.05f &&
+                  a[1] >= lo[1] - 0.05f && b[1] <= hi[1] + 1.0f;
+      if (fits) break;
+      k *= 0.96f;
+    }
+    gSkFootK[side] = J.fitS;
+  }
+  skPose(false); skSkin();
+}
 static void skelInit() {
   gSkOK = false;
   const uint8_t* d; size_t n;
@@ -451,7 +541,14 @@ static void skelInit() {
   if (!skLoadGlb(d, n)) return;
   // match the model skeleton by name; the main child of each joint
   gSkMatched = 0;
-  for (auto& J : gSkJ) { J.match = skModelBone(J.key); if (J.match >= 0) gSkMatched++; }
+  // (the feet, Foot down to Toe_End, are left unmatched: the model has no real toes, so they're fitted into the
+  // shoes instead, skFitFeet)
+  for (auto& J : gSkJ) {
+    J.aim = skModelBone(J.key);
+    bool foot = strstr(J.key, "Foot") || strstr(J.key, "Toe");
+    J.match = foot ? -1 : J.aim;
+    if (J.match >= 0) gSkMatched++;
+  }
   for (size_t j = 0; j < gSkJ.size(); j++) {
     int only = -1, kids = 0, pref = -1;
     for (size_t c = 0; c < gSkJ.size(); c++) {
@@ -502,6 +599,7 @@ static void skelInit() {
     for (int r = 0; r < 3; r++) for (int c = 0; c < 3; c++) gSkFit.m[r * 4 + c] = R[r * 3 + c] * s;
     gSkFit.m[3] = t.x; gSkFit.m[7] = t.y; gSkFit.m[11] = t.z;
     skPose(true);
+    skFitFeet();
   } else gSkErr = "the model skeleton lacks Hips / Neck / arms: no auto fit";
   gSkOK = true;
   for (auto& J : gSkJ) skDefault(J);

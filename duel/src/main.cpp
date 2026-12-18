@@ -1558,7 +1558,8 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
     if (FILE* f = fopen(p, "w")) {
       fprintf(f, "skeleton glb: %s, %d joints, %d of them matched to the model's %d bones, %zu mesh vertices, %zu triangles\n",
               gSkOK ? "ok" : gSkErr.c_str(), (int)gSkJ.size(), gSkMatched, (int)gSkel.size(), gSkMP.size(), gSkMI.size() / 3);
-      fprintf(f, "fit scale %.3f, model triangles %u%s%s\n", gSkFitScale, gModel.ni / 3, gSkErr.empty() ? "" : ", note: ", gSkErr.c_str());
+      fprintf(f, "fit scale %.3f, model triangles %u, feet in the shoes at scale %.2f / %.2f%s%s\n", gSkFitScale, gModel.ni / 3,
+              gSkFootK[0], gSkFootK[1], gSkErr.empty() ? "" : ", note: ", gSkErr.c_str());
       for (auto& J : gSkJ) {
         V3 w = m34T(J.W);
         fprintf(f, "  %-18s parent %-18s -> %-18s at (%.1f %.1f %.1f) fit move %.2f turn-scale %.2f\n", J.key,
@@ -1847,6 +1848,19 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
       else if (shotStage == 37 && !gGrabOut) {
         char p[MAX_PATH]; snprintf(p, sizeof p, "%s_skel.png", gShot);
         savePng(p, shotPx, gGrabW, gGrabH);
+        // then zoomed in on the left foot in its shoe
+        gSkBone = skFind("LeftFoot");
+        skLayout();
+        if (gSkBone >= 0) {
+          V3 fp = m34T(gSkJ[gSkBone].W) - gSkAx[1] * 2;
+          for (int k = 0; k < 3; k++) { gSkPanX[k] += dot(fp - gSkV[k].c, gSkV[k].right); gSkPanY[k] += dot(fp - gSkV[k].c, gSkV[k].up); gSkZoom[k] = 5; }
+        }
+        shotStage = 40; shotT0 = t;
+      } else if (shotStage == 40 && t - shotT0 > 0.2) { gGrabOut = &shotPx; shotStage = 41; }
+      else if (shotStage == 41 && !gGrabOut) {
+        char p[MAX_PATH]; snprintf(p, sizeof p, "%s_skel_feet.png", gShot);
+        savePng(p, shotPx, gGrabW, gGrabH);
+        for (int k = 0; k < 3; k++) { gSkZoom[k] = 1; gSkPanX[k] = gSkPanY[k] = 0; }
         // then each of the other levels, from a spawn
         gSkOpen = false;
         levelLoad(1); gInMatch = true; gMenu = false; shotSetup();
