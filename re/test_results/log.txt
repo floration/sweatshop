@@ -70,19 +70,19 @@ model signal_receiver_etx_2.glb          ok 0.25 x 0.33 x 0.15 m, 1054 tris
 models: 63 of 63 loaded from models\, 9 distinct images
 scene props: 18 (0 missing)
 scene scenes\sample.scn: 3 floors, 6 rooms, 9 doors/windows, 15402 faces, 11 cameras, 14 lights
-round trip: identical (14961 chars)
+round trip: identical (15113 chars)
 round trip values: boxes and rooms preserved
 baked hallA in 172 ms
-baked hallB in 141 ms
-baked corrW in 156 ms
+baked hallB in 140 ms
+baked corrW in 141 ms
 baked corrE in 172 ms
-baked office in 218 ms
+baked office in 203 ms
 baked store in 219 ms
-baked archive in 141 ms
-baked yardA in 109 ms
-baked yardB in 141 ms
+baked archive in 140 ms
+baked yardA in 110 ms
+baked yardB in 125 ms
 baked yardC in 140 ms
-baked yardD in 125 ms
+baked yardD in 110 ms
 walk: frame 132 camera -> hallB at 4.49 6.66
 walk: ended at 2.94 1.70 after 2 camera(s)
 door hall: went through, floor 0 -> 0, now at 10.90 0.00 3.10, camera corrE
@@ -101,10 +101,14 @@ yard: at z -40 the sentry is in state 1
 yard: fp laser shot taken (phase 4)
 glass: 1 pane(s) lit by the torch from the room camera
 glass: first person, torch 1, 1 pane(s) lit
-zombies: 5 enemies in the scene, kinds guard clerk drifter janitor
+zombies: 6 enemies in the scene, kinds guard clerk drifter janitor
+worm: skull up to 1.24 m, mouth at 1.06 m high 1.26 m ahead (ok)
 crawler: started 9.0 m away, never reached you after 8.0 s (state 0), you at 100 hp
 crawler: in yardA, 110 polygons too close to the camera dropped (no spikes), cam yardA
 crawler: highest bone 1.32 m above the yard floor (ok)
+worm: came to 6.5 m (keeps its distance), poisoned you after 5.7 s, hp 100 -> 92
+worm: poisoned for 5 s: hp 92 -> 88 (drains), label POISON while it lasts
+worm: poison at 3 hp for 20 s leaves you at 1 hp (never kills), poison worn off
 areas: in the hall 2 of 3 zombies on this floor are live ( zombie janitor ), the office clerk moved 0.00 m in 2 s
 zombie: zombie at 6.40 1.90, 5 shots to kill
 zombie: rings 3.0/7.0/14.0 m - standing still 4.0 m away it is unaware (ok); running there wakes it (ok); at 10 m running goes unheard (ok), a shot wakes it (ok)
@@ -123,9 +127,9 @@ blood: pool centre red 8 in the dark, 132 in the flashlight (was a fixed 70 befo
 fp: Q -> phase 1 (target 0)
 fp: baked the first-person view in 172 ms
 fp: gun 15% up after 0.1 s
-fp: recoil moved the crosshair 12.5 px UP, 3.1 px right of the mouse
-fp: moved the mouse 6 px right: the crosshair is still 11.4 px above the mouse (kick kept, was 11.8)
-fp: zombie down after 7 shots (4 hit, one aimed at the head), you at 100 hp
+fp: recoil moved the crosshair 11.9 px UP, 4.0 px left of the mouse
+fp: moved the mouse 6 px right: the crosshair is still 10.9 px above the mouse (kick kept, was 11.2)
+fp: zombie down after 5 shots (4 hit, one aimed at the head), you at 100 hp
 fp: back to the room camera 1.4 s after the kill (phase 0, camera hallB)
 fp: Q with no zombie near: phase 1 (target -1)
 fp: investigate the clock -> "The clock stopped at a quarter to four. The second hand twitches, but it never moves on.  (noted)"
@@ -183,5 +187,5 @@ paint: darkest mesh vertex 133/384, 136 darkened floor vertices
 paint: 254 painted lattice points, 62 dabs, background now stale
 paint: round trip identical (254 points)
 world mesh: 36396 polygons, 62 textures
-share: 18 changes, 878 chars (whole scene 15372 chars), applied back: identical
+share: 18 changes, 878 chars (whole scene 15524 chars), applied back: identical
 shots done

@@ -197,7 +197,22 @@ static void runShots() {
               if (pass == 0) e.extras.push_back({ zombiePose(Z_IDLE, 0, 0), V(-.6f + f * .12f, 0, 0), -.6f + f * .15f, ZK_CRAWLER, Z_ATTACK, .3f + f * .04f, 7.7f, 0 });
               else e.extras.push_back({ zombiePose(Z_IDLE, 0, 0), V(.25f, 0, 0), .3f, ZK_CRAWLER, Z_DEAD, f * .2f, 7.7f, 0 });
               e.frame(Engine::ORBIT_CAM, false, false, zombiePose(Z_IDLE, 0, 0), V(0, 0, 0), 0, 0, nullptr, 0, 0, V(0, 0, 0)); e.noWorld = false; e.stageLight = false;
-              if (f == 8 || (pass == 1 && f == 3)) { cv.resize(psx::SW, psx::SH); e.gpu.display(cv.px.data()); snprintf(fn, sizeof fn, "test_results/crawler_eyes_%s.png", pass == 0 ? "trail" : f == 3 ? "dying" : "out"); writePng(fn, cv.px.data(), cv.w, cv.h, 2); } } }
+              if (f == 8 || (pass == 1 && f == 3)) { cv.resize(psx::SW, psx::SH); e.gpu.display(cv.px.data()); snprintf(fn, sizeof fn, "test_results/crawler_eyes_%s.png", pass == 0 ? "trail" : f == 3 ? "dying" : "out"); writePng(fn, cv.px.data(), cv.w, cv.h, 2); } }
+          // the bone worm: reared up, slithering, spitting, dead
+          auto wstage = [&](vec3 eye, vec3 tgt, float fov, int st, float t, float gait, const char* n) { e.orbitFloor = 0; e.noWorld = true; e.stageLight = true; e.orbitG.setCamera(eye, tgt, fov);
+              e.extras.push_back({ zombiePose(Z_IDLE, 0, 0), V(0, 0, 0), 0, ZK_WORM, st, t, 1.3f, gait });
+              e.frame(Engine::ORBIT_CAM, false, false, zombiePose(Z_IDLE, 0, 0), V(0, 0, 0), 0, 0, nullptr, 0, 0, V(0, 0, 0)); e.noWorld = false; e.stageLight = false;
+              cv.resize(psx::SW, psx::SH); e.gpu.display(cv.px.data()); snprintf(fn, sizeof fn, "test_results/%s.png", n); writePng(fn, cv.px.data(), cv.w, cv.h, 2); };
+          wstage(V(-2.2f, 1.6f, -3.4f), V(0, .7f, .8f), 55, Z_IDLE, 1, 0, "worm_front");
+          wstage(V(-4.2f, 1.4f, .6f), V(0, .6f, 1.0f), 55, Z_IDLE, 1, 0, "worm_side");
+          wstage(V(-2.6f, 3.2f, -1.6f), V(0, .3f, 1.2f), 55, Z_WALK, 2, .3f, "worm_walk_a");
+          wstage(V(-2.6f, 3.2f, -1.6f), V(0, .3f, 1.2f), 55, Z_WALK, 2.3f, .55f, "worm_walk_b");
+          wstage(V(-.6f, 1.3f, -1.6f), V(0, 1.1f, .2f), 42, Z_IDLE, 1, 0, "worm_skull");
+          wstage(V(2.0f, 1.4f, -2.8f), V(0, .9f, .5f), 55, Z_ATTACK, .3f, 0, "worm_attack_rear");
+          wstage(V(2.0f, 1.4f, -2.8f), V(0, .9f, .5f), 55, Z_ATTACK, .7f, 0, "worm_attack_spit");
+          wstage(V(-2.6f, 2.4f, -2.2f), V(0, .2f, 1.0f), 55, Z_DEAD, 2, 0, "worm_dead");
+          { float hy = 0; for (int st : { Z_IDLE, Z_WALK, Z_ATTACK }) for (float tt = 0; tt < 3; tt += .1f) { Worm::Spine S = Worm::spine(V(0, 0, 0), 0, st, tt, 1.3f, tt * .7f); hy = tmax(hy, S.headP.y); }
+            vec3 m = Worm::mouth(V(0, 0, 0), 0, Z_IDLE, 1, 1.3f, 0); LOG("worm: skull up to %.2f m, mouth at %.2f m high %.2f m ahead (%s)", hy, m.y, -m.z, hy > .8f && hy < 2.2f ? "ok" : "BAD"); } }
         // the crawler hunting you down the yard
         { int yf = -1; for (size_t i = 0; i < sc.floors.size(); i++) if (sc.floors[i].name == "yard") yf = (int)i; int ci = -1; for (size_t i = 0; i < sc.enemies.size(); i++) if (sc.enemies[i].kind == "crawler") ci = (int)i;
           if (yf >= 0 && ci >= 0) { auto stepc = [&](int n) { for (int k = 0; k < n; k++) { g_G.update(1 / 30.0f); memset(g_in.hit, 0, sizeof g_in.hit); } };
@@ -210,7 +225,18 @@ static void runShots() {
             g_E.crawler.maxUp = 0; { int d0 = psx::g_insaneDropped, shots = 0; for (int f = 0; f < 450 && shots < 3; f++) { stepc(1); float d = len(g_G.zs[0].pos - g_G.pos);
                 if ((shots == 0 && d < 4) || (shots == 1 && d < 2.4f) || (shots == 2 && d < 1.8f)) { g_G.render(cv); snprintf(fn, sizeof fn, "test_results/crawler_yardA_%d.png", shots); writePng(fn, cv.px.data(), cv.w, cv.h, 2); shots++; } }
               LOG("crawler: in yardA, %d polygons too close to the camera dropped (no spikes), cam %s", psx::g_insaneDropped - d0, g_G.cam >= 0 ? sc.cams[g_G.cam].name.c_str() : "-");
-              LOG("crawler: highest bone %.2f m above the yard floor (%s)", g_E.crawler.maxUp, g_E.crawler.maxUp < 2.5f ? "ok" : "SPIKE"); } } }
+              LOG("crawler: highest bone %.2f m above the yard floor (%s)", g_E.crawler.maxUp, g_E.crawler.maxUp < 2.5f ? "ok" : "SPIKE"); }
+            // the worm: slithers in to spitting range and sprays bile; a hit poisons you, the ECG goes purple and drains you
+            memset(g_in.down, 0, sizeof g_in.down); startPlay(yf, P(42.5f, -47), PI); g_G.zs.clear();
+            { Game::Zombie z; z.floor = yf; z.seed = 1.1f; z.look = ZK_WORM; z.pos = V(42.5f, g_G.pos.y, -57); z.hp = 8; z.aware = true; z.st = Z_WALK; z.yaw = PI; z.name = "worm"; g_G.zs.push_back(z); }
+            g_G.yaw = 0; { int f = 0, hp0 = g_G.hp; float closest = 99; bool picA = false, picS = false;
+              for (; f < 400 && g_G.poisonT <= 0; f++) { stepc(1); auto& W = g_G.zs[0]; closest = tmin(closest, len(W.pos - g_G.pos));
+                if (!picA && W.st == Z_WALK && len(W.pos - g_G.pos) < 8) { picA = true; g_G.render(cv); writePng("test_results/worm_yard.png", cv.px.data(), cv.w, cv.h, 2); }
+                if (!picS && W.st == Z_ATTACK && W.stT > .7f) { picS = true; g_G.render(cv); writePng("test_results/worm_spit.png", cv.px.data(), cv.w, cv.h, 2); } }
+              LOG("worm: came to %.1f m (keeps its distance), %s after %.1f s, hp %d -> %d", closest, g_G.poisonT > 0 ? "poisoned you" : "NEVER hit you", f / 30.0f, hp0, g_G.hp);
+              g_G.zs[0].cool = 99; g_G.zs[0].st = Z_IDLE; g_G.zs[0].aware = false; int h1 = g_G.hp; stepc(150); g_G.render(cv); writePng("test_results/worm_poison_hud.png", cv.px.data(), cv.w, cv.h, 2);
+              LOG("worm: poisoned for 5 s: hp %d -> %d (%s), label POISON while it lasts", h1, g_G.hp, g_G.hp < h1 ? "drains" : "NO DRAIN");
+              g_G.hp = 3; g_G.poisonT = 20; stepc(600); LOG("worm: poison at 3 hp for 20 s leaves you at %d hp (%s), poison %s", g_G.hp, g_G.hp >= 1 && g_G.deadT < 0 ? "never kills" : "KILLED", g_G.poisonT <= 0 ? "worn off" : "still on"); } } }
         // only the room you're in is live: from the hall, the clerk in the office (behind a closed door) is neither moved nor drawn
         { memset(g_in.down, 0, sizeof g_in.down); startPlay(sc.spawnFloor, sc.spawn, sc.spawnYaw); int live = 0, tot = 0; std::string names;
           for (auto& z : g_G.zs) { z.aware = true; if (z.floor == g_G.floor) { tot++; if (g_G.here(z)) { live++; names += " " + z.name; } } }

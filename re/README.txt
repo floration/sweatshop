@@ -92,7 +92,7 @@ ASSETS (models\ and textures\ next to the exe)
   file, tints the real-time mesh's vertex colours at once, and goes into the backgrounds on the next bake (B).
   Zombies are red circles on the map (the line shows which way they face): drag to move, Q/E to turn,
   "shots to kill" in the panel. "speed (all <type>s)" is a multiplier shared by every enemy of that type
-  (guard, clerk, drifter, janitor, crawler): change it on one and they all change. Saved as "speed <type> <x>" lines. "turning (all <type>s)" works the
+  (guard, clerk, drifter, janitor, crawler, worm): change it on one and they all change. Saved as "speed <type> <x>" lines. "turning (all <type>s)" works the
   same way for how fast they come round to face you (saved as "turn <type> <x>"; the crawler starts at x2.5).
   Awareness: each enemy has three rings, drawn on the map (faint dotted for all, solid for the selected one) and set
   in "aware rings (m)": red "always" - step inside and it notices you whatever you do; orange "run" - you may walk
@@ -179,7 +179,17 @@ TEST MODE (30 fps, like the original hardware games)
   tripod gait with 2-bone IK to every foot, a chattering jaw, a rear-up-and-slam attack (40 damage, longer reach),
   and a collapse when it dies. Its eyes burn red deep in the sockets, each dragging a short glowing trail as the
   skull moves; when it dies they flicker and go out, trails and all (the heart's glow fades too). It scuttles twice as fast as a zombie. When something is in the way (pillars, boxes,
-  counters, props, walls) it paths around it over the walk mask instead of pushing into it. Aiming turns you toward the nearest
+  counters, props, walls) it paths around it over the walk mask instead of pushing into it.
+  The bone worm ("kind worm", src/worm.h, further down the yard by the rubble): a 4.2 m worm of overlapping bony
+  plates, the front end reared into an arch with a human skull hanging off the top, a beard of red root-like tendrils
+  under the neck and rows of short legs along the belly that ripple like a centipede's. A procedural spine (26 nodes)
+  slithers: a side-to-side wave runs down the body as it moves, a hump rolls along its back, and it sways idly when
+  still. It slithers in to about 4 m and keeps its distance; when it can see you within 6.5 m it rears back and sprays
+  a stream of green bile (arcing gobs, a little wild). A gob that reaches you costs 8 health and POISONS you: for 30 s
+  you lose 1 health every 1.2 s, the condition reads POISON in purple and the ECG trace turns purple (same animation,
+  still following your health). More bile restarts the 30 s. Poison wears off by itself and never takes your last
+  point of health. Its eyes glint green; it uses its own 8-bit atlas (VRAM x448 y256). Speed and turning come from the
+  editor's per-type settings like the others. Aiming turns you toward the nearest
   zombie you can see; 5 handgun hits put it down. Condition (STABLE/INJURED/CRITICAL, green/orange/red) is top right with a
   sweeping ECG under it - every point of damage makes it more violent (faster, taller
   spikes punching out of the box, noise, skipped and ectopic beats, fibrillation bursts, the monitor

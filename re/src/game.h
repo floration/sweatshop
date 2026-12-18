@@ -8,6 +8,7 @@
 #include "world.h"
 #include "actor.h"
 #include "crawler.h"
+#include "worm.h"
 #include "draw.h"
 #include "sound.h"
 
@@ -21,7 +22,7 @@ struct ActorInst { Key pose; vec3 pos; float yaw; int look = 0; int st = 0; floa
 struct Pool { vec3 p; float r; float seed; };          // a blood pool on the floor
 
 struct Engine {
-    Scene sc; psx::Gpu gpu; psx::TexMgr tm; WorldMesh wm; Character chr, zom[ZK_COUNT]; Crawler crawler; psx::OT ot; std::vector<Background> bgs; int doorTex = 0, frameTex = 0;
+    Scene sc; psx::Gpu gpu; psx::TexMgr tm; WorldMesh wm; Character chr, zom[ZK_COUNT]; Crawler crawler; Worm worm; psx::OT ot; std::vector<Background> bgs; int doorTex = 0, frameTex = 0;
     std::vector<ActorInst> extras; std::vector<Pool> pools;   // filled before frame(), cleared by it
     // areas: rooms joined by open doorways count as one place; a transition door (or stairs) separates two. In play only
     // the area you stand in is live - its enemies move, its items and (realtime) geometry are drawn; the rest is unloaded
@@ -78,7 +79,7 @@ struct Engine {
     }
     void init() { gpu.init(); }
     void rebuild() {
-        tm.reset(&gpu); std::fill(gpu.vram.begin(), gpu.vram.end(), 0); chr.build(tm); for (int k = 0; k < ZK_COUNT; k++) zom[k].buildZombieKind(tm, k, 320 + (k % 2) * 128, (k / 2) * 128); crawler.build(tm, 320, 256); wm.build(sc, tm);   // zombie atlases: 8-bit 256x128 pages at x320/448, y0/128
+        tm.reset(&gpu); std::fill(gpu.vram.begin(), gpu.vram.end(), 0); chr.build(tm); for (int k = 0; k < ZK_COUNT; k++) zom[k].buildZombieKind(tm, k, 320 + (k % 2) * 128, (k / 2) * 128); crawler.build(tm, 320, 256); worm.build(tm, 448, 256); wm.build(sc, tm);   // zombie atlases: 8-bit 256x128 pages at x320/448, y0/128
         Face d; d.mat = M_DOOR; d.col = V(.46f, .30f, .19f); doorTex = wm.texFor(tm, d, 0); Face p; p.mat = M_PLASTER; p.col = V(.55f, .52f, .46f); frameTex = wm.texFor(tm, p, 0);
     }
     void loadBgs() { bgs.assign(sc.cams.size(), Background()); for (size_t i = 0; i < sc.cams.size(); i++) loadBackground(bgs[i], bgPath(sc, sc.cams[i])); }
@@ -322,8 +323,14 @@ struct Engine {
             if (a.look == ZK_CRAWLER) { chr.shadow(ot, g, a.pos, 2.3f); vec3 hp3 = crawler.draw(ot, g, L, a.pos, a.yaw, a.st, a.t, a.seed, a.gait);
                 float pulse = .75f + .25f * sinf(a.t * 5.5f + a.seed); if (a.st == Z_DEAD) pulse *= tmax(0.0f, 1 - a.t * .5f); if (pulse > .02f) glowCol(g, hp3 + fwdOf(a.yaw) * .1f, .55f * pulse, V(190, 30, 10) * pulse);
                 crawlerEyes(g, a); continue; }
+            if (a.look == ZK_WORM) { chr.shadow(ot, g, a.pos + fwdOf(a.yaw) * -1.2f, 3.0f); vec3 m = worm.draw(ot, g, L, a.pos, a.yaw, a.st, a.t, a.seed, a.gait);
+                float on = a.st == Z_DEAD ? tmax(0.0f, 1 - a.t * .6f) : 1; if (on > .02f) for (int s = 0; s < 2; s++) glowCol(g, worm.eye[s] + worm.eyeFwd * .01f, .06f * on, V(110, 255, 60) * on, -70);   // a sick green glint in each socket
+                if (a.st == Z_ATTACK && a.t > .3f && a.t < 1.05f) glowCol(g, m, .2f, V(90, 230, 50), -60);   // bile welling in the mouth
+                continue; }
             chr.shadow(ot, g, a.pos, .85f); zom[tclamp(a.look, 0, ZK_COUNT - 1)].draw(ot, g, L, a.pose, a.pos, a.yaw, 0); }
-        if (sparks) for (auto& s : *sparks) { if (s.kind == 1) blood(g, s.p, .035f + .02f * s.life); else chr.glowAt(ot, g, s.p, .05f + .05f * s.life, 1); }
+        if (sparks) for (auto& s : *sparks) { if (s.kind == 1) blood(g, s.p, .035f + .02f * s.life);
+            else if (s.kind == 2) { glowCol(g, s.p, .09f + .05f * tmin(1.0f, s.life), V(70, 200, 40), -20); glowCol(g, s.p, .035f, V(170, 255, 120), -22); }   // bile: a green glob with a hot core
+            else chr.glowAt(ot, g, s.p, .05f + .05f * s.life, 1); }
         ot.draw(gpu); overlays(flash, fade); extras.clear(); pools.clear(); beams.clear(); spots.clear(); fl.on = false;
     }
     // a surface colour (sRGB albedo) lit the way the backgrounds are baked: the scene's lights with shadows, the ambient,
@@ -433,6 +440,8 @@ struct Game {
     std::vector<Zombie> zs; int hp = 100; float hurtT = 0, deadT = -1, dmgFlash = 0, aimTurnT = 0, aimYaw = 0; vec3 knock = { 0, 0, 0 }; bool wasAim = false; int shotsHit = 0, bites = 0;
     // dying: deathR is real time since death (deadT runs slowed down at first). Slow motion while you fall, a fade to
     // black, then the death screen: the world switched off, the camera circling your body as it bleeds out
+    // poison (the worm's bile): POISON_T seconds of losing a point of health every POISON_TICK; it wears off, it never kills
+    float poisonT = 0, poisonTick = 0, bileCool = 0; static constexpr float POISON_T = 30, POISON_TICK = 1.2f; int bileHits = 0;
     float deathR = -1, corpsePool = 0, dripT = 0; static constexpr float DEATH_SCREEN = 4.1f, DEATH_SLOW = 3.3f; /* slow motion until DEATH_SLOW, then the fade to the death screen */ int deathCause = 0;   // 1 bitten, 2 shot
     int respFloor = 0; vec3 respPos = { 0, 0, 0 }; float respYaw = 0;   // "try again" puts you back where you last came in
     // watchtower searchlights (lights marked sentry): 0 sweeping at random, 1 laser on you, 2 siren, 3 fired
@@ -517,6 +526,7 @@ struct Game {
             if (!b.look.empty()) { bool fresh = std::find(notes.begin(), notes.end(), b.name + " - " + line) == notes.end(); addNote(b.name + " - " + line); say(line + (fresh ? "  (noted)" : "")); }
             else say(line); return; }
         if (L.kind == 2 && zs[L.idx].look == ZK_CRAWLER) { const Zombie& z = zs[L.idx]; say(z.st == Z_DEAD ? "A heap of bones. The red in its chest has gone out." : "Bones, walking on its hands. Something in its chest is glowing."); return; }
+        if (L.kind == 2 && zs[L.idx].look == ZK_WORM) { const Zombie& z = zs[L.idx]; say(z.st == Z_DEAD ? "It's stopped moving. Green muck still runs out of the skull." : "A worm of bone plates, a man's skull on the end of it. It reeks of bile."); return; }
         if (L.kind == 2) { const Zombie& z = zs[L.idx]; say(z.st == Z_DEAD ? "It isn't moving any more. I'm not getting any closer." : dist < 2 ? "It's right on top of me - I need my gun!" : "It's coming this way. Slow, but it doesn't stop."); return; }
         if (L.kind == 4) { const Opening& op = sc.openings[L.idx]; say(op.door ? (op.type == DOOR_TRANSITION ? "The " + op.name + ". It isn't locked." : "An open doorway.") : "A window. Only dark sky outside."); return; }
         say(surfaceLine(sc.faces[L.idx]));
@@ -583,7 +593,7 @@ struct Game {
         k = clampf(k, 0, 1); Engine::Fog& f = E->fog; f.nearM += (tg.nearM - f.nearM) * k; f.farM += (tg.farM - f.farM) * k; f.col = mix(f.col, tg.col, k);
     }
     void start(int f, P2 p, float y) { fpStop(); noteT = 0; E->taken.clear(); inventory.clear(); notes.clear(); showNotes = false; fpTurning = false; floor = f; pos = V(p.x, E->sc.elev(f), p.z); yaw = y; t = animT = 0; anim = lastAnim = A_IDLE; blendT = 1; sparks.clear(); flash = 0; doorPhase = 0; cam = pickCamera(-1); fadeT = 0; lastPose = E->chr.anims.sample(A_IDLE, 0);
-        hp = 100; hurtT = 0; deadT = -1; dmgFlash = 0; aimTurnT = 0; wasAim = false; shotsHit = bites = 0; zs.clear(); easeFog(1); E->buildAreas();
+        hp = 100; hurtT = 0; deadT = -1; dmgFlash = 0; aimTurnT = 0; wasAim = false; shotsHit = bites = 0; poisonT = poisonTick = bileCool = 0; bileHits = 0; zs.clear(); easeFog(1); E->buildAreas();
         deathR = -1; corpsePool = 0; deathCause = 0; respFloor = f; respPos = pos; respYaw = y; g_sfx.stop();
         sentries.clear(); for (size_t i = 0; i < E->sc.lights.size(); i++) if (E->sc.lights[i].sentry) { Sentry s; s.li = (int)i; s.rng = (u32)(i * 7919 + 13) | 1; const Light& l = E->sc.lights[i];
             s.spot = s.spotTgt = s.dot = s.dotTgt = V(l.p.x, E->sc.elev(l.floor), l.p.z + 20);
@@ -663,6 +673,45 @@ struct Game {
             b.muzzle = s.muzzle; if (s.tracerT > 0) { b.tracer = true; b.tracerTo = pos + V(0, 1.3f, 0); }
             E->beams.push_back(b); }
     }
+    // the bone worm: slithers in to spitting range (it keeps its distance), rears back and sprays a stream of bile at you
+    static constexpr float WORM_SPIT_FAR = 6.5f, WORM_KEEP = 4.0f;
+    void wormAI(Zombie& z, float dt, float dist, float off, bool alive) {
+        const Scene& sc = E->sc; auto turn = [&](float rate) { z.yaw = wrapAngle(z.yaw + clampf(off, -rate * dt, rate * dt)); };
+        float mul = sc.speedOf(ZK_NAMES[z.look]), trn = sc.turnOf(ZK_NAMES[z.look]);
+        vec3 m = Worm::mouth(z.pos, z.yaw, z.st, z.stT, z.seed, z.gait), chest = pos + V(0, 1.2f, 0); vec3 dv = chest - m; float dl = len(dv);
+        bool sees = dl > .1f && !sc.bvh.occluded(m, dv * (1 / dl), dl - .3f);
+        switch (z.st) {
+        case Z_IDLE: z.gait += dt * .15f; if (z.aware && alive) zSet(z, Z_WALK); break;
+        case Z_HURT: if (z.stT < .2f) zStep(z, fwdOf(z.yaw) * (-.6f * dt)); if (z.stT > .55f) zSet(z, alive ? Z_WALK : Z_IDLE); break;
+        case Z_ATTACK: turn(1.2f * trn);
+            if (z.stT > .45f && z.stT < 1.0f && alive) {   // the stream: a gob every frame, aimed to arc onto your chest, a little wild
+                int n = tmax(1, (int)lroundf(dt * 50)); for (int i = 0; i < n; i++) { Spark s; s.kind = 2; s.p = m; vec3 tg = chest + V(rnd(-.35f, .35f), rnd(-.3f, .3f), rnd(-.35f, .35f)); float T = tclamp(len(tg - m) / 9.0f, .12f, 1.0f);
+                    s.v = (tg - m) * (1 / T) + V(0, 4.9f * T, 0); s.life = T * 1.6f + .2f; sparks.push_back(s); } }
+            if (z.stT > 1.5f) { zSet(z, alive ? Z_WALK : Z_IDLE); z.cool = 2.2f; } break;
+        case Z_WALK: { if (!alive) { zSet(z, Z_IDLE); break; }
+            P2 me = P(z.pos.x, z.pos.z), pl = P(pos.x, pos.z), tgt = pl; bool around = false;
+            if (!clearLine(z.floor, me, pl)) { z.replan -= dt; if (z.replan <= 0 || z.path.empty()) { z.path = findPath(z.floor, me, pl); z.replan = .5f; }
+                while (z.path.size() > 1 && len2d(sub2(z.path[0], me)) < .3f) z.path.erase(z.path.begin());
+                if (!z.path.empty()) { int best = 0; for (int k = 0; k < (int)z.path.size() && k < 10; k++) if (clearLine(z.floor, me, z.path[k])) best = k; tgt = z.path[best]; around = true; } }
+            else z.path.clear();
+            float wy = atan2f(tgt.x - me.x, -(tgt.z - me.z)), wo = wrapAngle(wy - z.yaw); float rate = (around ? 2.0f : 1.0f) * trn; z.yaw = wrapAngle(z.yaw + clampf(wo, -rate * dt, rate * dt));
+            float sp = .75f * mul; bool close = !around && sees && dist < WORM_KEEP;
+            if (!close && !(around && fabsf(wo) > 1.2f)) { zStep(z, fwdOf(z.yaw) * (sp * dt)); z.gait += dt * .9f * mul; } else z.gait += dt * .25f;   // the body keeps rippling while it holds still
+            if (dist < WORM_SPIT_FAR && sees && z.cool <= 0 && fabsf(off) < .35f) zSet(z, Z_ATTACK); break; }
+        }
+    }
+    // bile in flight: a gob that reaches you poisons you (once per spray), the rest splash on the ground
+    void bileStep(float dt) {
+        if (bileCool > 0) bileCool -= dt; float gy = E->sc.elev(floor); bool alive = deadT < 0;
+        for (auto& s : sparks) { if (s.kind != 2 || s.life <= 0) continue;
+            vec3 d = s.p - pos; if (alive && len(V(d.x, 0, d.z)) < .38f && d.y > .1f && d.y < 1.85f) { s.life = 0; if (bileCool <= 0) bileHit(); continue; }
+            if (s.p.y < gy + .02f) s.life = 0; }
+        if (poisonT > 0 && alive) { poisonT -= dt; if ((poisonTick -= dt) <= 0) { poisonTick = POISON_TICK; if (hp > 1) hp--; } if (poisonT <= 0) { poisonT = 0; say("The poison has worn off."); } }
+    }
+    void bileHit() {
+        bileCool = 1.0f; bileHits++; hp = tmax(1, hp - 8); dmgFlash = .6f; bool was = poisonT > 0; poisonT = POISON_T; poisonTick = POISON_TICK;
+        say(was ? "More of it - it burns" : "Bile in my face - I'm poisoned");
+    }
     void updateZombies(float dt) {
         const Scene& sc = E->sc; bool alive = deadT < 0;
         for (auto& z : zs) {
@@ -672,6 +721,7 @@ struct Game {
             vec3 d = pos - z.pos; d.y = 0; float dist = len(d); float want = atan2f(d.x, -d.z); float off = wrapAngle(want - z.yaw);
             auto turn = [&](float rate) { z.yaw = wrapAngle(z.yaw + clampf(off, -rate * dt, rate * dt)); };
             if (!z.aware && alive && dist < z.senseR) z.aware = true;   /* the inner ring: it knows you're there, whatever you do */
+            if (z.look == ZK_WORM) { wormAI(z, dt, dist, off, alive); continue; }
             switch (z.st) {
             case Z_IDLE: if (z.aware && alive) zSet(z, Z_WALK); break;
             case Z_HURT: if (z.stT < .2f) zStep(z, fwdOf(z.yaw) * (-.9f * dt)); if (z.stT > .55f) zSet(z, alive ? Z_WALK : Z_IDLE); break;
@@ -693,6 +743,7 @@ struct Game {
                 if (dist < (cr ? 1.7f : 1.0f) && z.cool <= 0 && fabsf(off) < .6f) zSet(z, Z_ATTACK); break; }
             }
         }
+        bileStep(dt);
         for (size_t i = 0; i < zs.size(); i++) for (size_t j = i + 1; j < zs.size(); j++) {   // zombies don't stand inside each other
             Zombie& a = zs[i]; Zombie& b = zs[j]; if (!here(a) || !here(b) || a.st == Z_DEAD || b.st == Z_DEAD) continue; vec3 d = b.pos - a.pos; d.y = 0; float l = len(d); if (l < .6f && l > 1e-4f) { vec3 p = d * ((.6f - l) * .5f / l); zStep(a, p * -1.0f); zStep(b, p); } }
     }
@@ -1028,6 +1079,7 @@ struct Game {
         int lvl = hp > 66 ? 0 : hp > 33 ? 1 : 2; bool dead = hp <= 0;
         const char* cond = dead ? "DEAD" : lvl == 0 ? "STABLE" : lvl == 1 ? "INJURED" : "CRITICAL";
         int cr = lvl == 0 ? 80 : lvl == 1 ? 255 : 250, cg = lvl == 0 ? 235 : lvl == 1 ? 140 : 50, cb = lvl == 0 ? 110 : lvl == 1 ? 30 : 40; if (dead) { cr = 70; cg = 150; cb = 255; }
+        else if (poisonT > 0) { cond = "POISON"; cr = 190; cg = 80; cb = 255; }   // poisoned: the same trace (it still follows your health), in purple
         // violence follows the damage continuously: 0 at full health, 1 at death's door
         float s = dead ? 0 : clampf(1 - hp / 100.0f, 0, 1), s2 = s * s;
         float bpm = 64 + 125 * powf(s, 1.3f), speed = 34 + 14 * s;   // pixels per second

@@ -167,4 +167,5 @@ enemy "clerk" f 0 20.6 -1 -125 hp 5 kind clerk desc "Office worker, still standi
 enemy "janitor" f 0 2.3 10.4 180 hp 6 kind janitor desc "Standing in the storage room with its face to the wall"
 enemy "crawler" f 2 42.5 -22 180 hp 9 kind crawler desc "Bones on four spider legs, walking on its hands, a red-veined heart in its chest. Waits in the yard."
 enemy "drifter" f 1 15.3 2.7 90 hp 4 kind drifter desc "Wandered up into the archive; thin as a rake"
+enemy "worm" f 2 42.5 -57 180 hp 8 kind worm desc "A worm of bone plates with a man's skull for a head, coiled by the rubble. Spits bile that poisons."
 turn crawler 2.50
