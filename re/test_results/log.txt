@@ -72,12 +72,12 @@ scene props: 18 (0 missing)
 scene scenes\sample.scn: 3 floors, 6 rooms, 9 doors/windows, 15402 faces, 11 cameras, 14 lights
 round trip: identical (14511 chars)
 round trip values: boxes and rooms preserved
-baked hallA in 171 ms
+baked hallA in 172 ms
 baked hallB in 141 ms
-baked corrW in 141 ms
+baked corrW in 140 ms
 baked corrE in 172 ms
 baked office in 203 ms
-baked store in 218 ms
+baked store in 219 ms
 baked archive in 141 ms
 baked yardA in 109 ms
 baked yardB in 141 ms
@@ -95,6 +95,8 @@ yard: sentry state 2 -> 3 at 28.0 m from the tower (z -59.6)
 yard: shot dead after 27.6 s at z -59.6 (cause 2)
 yard: death screen 7.1 s in, pool 0.79 m
 yard: try again -> floor 2 at 42.5 -3.0, hp 100
+yard: at z -40 the sentry is in state 1
+yard: fp laser shot taken (phase 4)
 zombies: 5 enemies in the scene, kinds guard clerk drifter janitor
 crawler: started 9.0 m away, hit you after 7.0 s (state 2), you at 60 hp
 zombie: zombie at 6.40 1.90, 5 shots to kill

@@ -148,8 +148,11 @@ struct Engine {
     // a thin glowing line in the world (laser, tracer): cut into pieces so the part in front of the camera still draws
     void beamLine(const psx::Gte& g, vec3 a, vec3 b, vec3 col, float wpx) {
         using namespace psx; float L = len(b - a); int n = tclamp((int)(L / 1.5f) + 1, 1, 80);
-        for (int i = 0; i < n; i++) { vec3 p0 = mix(a, b, (float)i / n), p1 = mix(a, b, (float)(i + 1) / n); Vert v0, v1; if (!g.rtp(p0, v0) || !g.rtp(p1, v1)) continue;
-            float dx = v1.x - v0.x, dy = v1.y - v0.y, dl = sqrtf(dx * dx + dy * dy); if (dl < .01f) { dx = 1; dy = 0; dl = 1; } float nx = -dy / dl * wpx * .5f, ny = dx / dl * wpx * .5f;
+        for (int i = 0; i < n; i++) { vec3 p0 = mix(a, b, (float)i / n), p1 = mix(a, b, (float)(i + 1) / n); Vert v0, v1; bool o0 = g.rtp(p0, v0), o1 = g.rtp(p1, v1);
+            if (!o0 && !o1) continue;
+            if (o0 != o1) { vec3 good = o0 ? p0 : p1, bad = o0 ? p1 : p0; for (int it = 0; it < 14; it++) { vec3 m = (good + bad) * .5f; Vert vm; if (g.rtp(m, vm)) good = m; else bad = m; }   // clip at the near plane: the line runs right up to the camera
+                if (o0) g.rtp(good, v1); else g.rtp(good, v0); }
+            float dx = v1.x - v0.x, dy = v1.y - v0.y, dl = sqrtf(dx * dx + dy * dy); if (dl < .01f) { dx = 1; dy = 0; dl = 1; } float ww = wpx * tclamp(2500.0f / tmax(1.0f, (v0.z + v1.z) * .5f), 1.0f, 5.0f); float nx = -dy / dl * ww * .5f, ny = dx / dl * ww * .5f;   // thicker as it comes close
             Prim p; p.n = 4; Vert* q[4] = { &p.v[0], &p.v[1], &p.v[2], &p.v[3] }; *q[0] = v0; *q[1] = v1; *q[2] = v0; *q[3] = v1;
             p.v[0].x += nx; p.v[0].y += ny; p.v[1].x += nx; p.v[1].y += ny; p.v[2].x -= nx; p.v[2].y -= ny; p.v[3].x -= nx; p.v[3].y -= ny;
             for (int k = 0; k < 4; k++) { float f = 1 - fogAt(p.v[k].z) * .45f; p.v[k].r = (u8)tclamp((int)(col.x * f), 0, 255); p.v[k].g = (u8)tclamp((int)(col.y * f), 0, 255); p.v[k].b = (u8)tclamp((int)(col.z * f), 0, 255); }
@@ -162,19 +165,23 @@ struct Engine {
         for (auto& b : beams) {
             vec3 d = b.spot - b.head; float L = len(d);
             if (L > .5f) {
-                vec3 f = d * (1 / L), u = norm(cross(f, fabsf(f.y) < .9f ? V(0, 1, 0) : V(1, 0, 0))), w = cross(f, u); const int N = 10, S = 12;
-                // the beam: a cone of rings from the lamp to where it lands, brightest at the lamp (volumetric haze, additive)
-                for (int k = 0; k < S; k++) for (int i = 0; i < N; i++) {
-                    float t0 = (float)k / S, t1 = (float)(k + 1) / S, a0 = i * 2 * PI / N, a1 = (i + 1) * 2 * PI / N; float r0 = .25f + (b.spotR - .25f) * t0, r1 = .25f + (b.spotR - .25f) * t1;
-                    vec3 c0 = b.head + d * t0, c1 = b.head + d * t1; vec3 e00 = c0 + (u * cosf(a0) + w * sinf(a0)) * r0, e01 = c0 + (u * cosf(a1) + w * sinf(a1)) * r0, e10 = c1 + (u * cosf(a0) + w * sinf(a0)) * r1, e11 = c1 + (u * cosf(a1) + w * sinf(a1)) * r1;
+                vec3 f = d * (1 / L), u = norm(cross(f, fabsf(f.y) < .9f ? V(0, 1, 0) : V(1, 0, 0))), w = cross(f, u); const int N = 14, S = 12;
+                // each edge of the cone runs from the lamp to exactly where it meets the ground, so cone and pool join up
+                vec3 n = b.spotN; vec3 A[N + 1], Bp[N + 1];
+                for (int i = 0; i <= N; i++) { float an = i * 2 * PI / N; vec3 off = u * cosf(an) + w * sinf(an); A[i] = b.head + off * .25f; vec3 aim = b.spot + off * b.spotR, dir = aim - A[i];
+                    float dn = dot(dir, n); float s_ = b.ground && dn < -1e-3f ? dot(b.spot - A[i], n) / dn : 1.0f; Bp[i] = A[i] + dir * tclamp(s_, .2f, 3.0f); }
+                // the beam itself: hidden when the lamp is behind the camera (a cone seen from inside it just reads as a grey sheet)
+                float hx, hy, hz; bool lampSeen = g.project(b.head, hx, hy, hz) && hx > -40 && hy > -40 && hx < SW + 40 && hy < SH + 40;
+                { vec3 tc = g.camPos - b.head; float tl = len(tc); if (tl > .1f && dot(tc * (1 / tl), f) > cosf(atanf((b.spotR + .6f) / L))) lampSeen = false; }   // the camera is inside the beam
+                if (lampSeen) for (int k = 0; k < S; k++) for (int i = 0; i < N; i++) {
+                    float t0 = (float)k / S, t1 = (float)(k + 1) / S; vec3 e00 = mix(A[i], Bp[i], t0), e01 = mix(A[i + 1], Bp[i + 1], t0), e10 = mix(A[i], Bp[i], t1), e11 = mix(A[i + 1], Bp[i + 1], t1);
                     Prim p; p.n = 4; if (!g.rtp(e00, p.v[0]) || !g.rtp(e01, p.v[1]) || !g.rtp(e10, p.v[2]) || !g.rtp(e11, p.v[3])) continue;
                     float I0 = 85 * (1 - t0) * (1 - t0) + 22, I1 = 85 * (1 - t1) * (1 - t1) + 22; col(p.v[0], I0, .55f); col(p.v[1], I0, .55f); col(p.v[2], I1, .55f); col(p.v[3], I1, .55f); put(p); }
-                // the pool of light where it lands
-                if (b.ground) { vec3 n = b.spotN, a = norm(cross(n, fabsf(n.y) < .9f ? V(0, 1, 0) : V(1, 0, 0))), c = cross(n, a); vec3 ctr = b.spot + n * .03f; float R = b.spotR * 1.05f; const int M = 14;
-                    for (int i = 0; i < M; i++) { float a0 = i * 2 * PI / M, a1 = (i + 1) * 2 * PI / M; vec3 m0 = ctr + (a * cosf(a0) + c * sinf(a0)) * (R * .55f), m1 = ctr + (a * cosf(a1) + c * sinf(a1)) * (R * .55f);
-                        vec3 o0 = ctr + (a * cosf(a0) + c * sinf(a0)) * R, o1 = ctr + (a * cosf(a1) + c * sinf(a1)) * R;
+                // the pool of light where it lands: the cone's own footprint, bright in the middle, soft at the rim
+                if (b.ground) { vec3 ctr = b.spot + n * .03f;
+                    for (int i = 0; i < N; i++) { vec3 o0 = Bp[i] + n * .03f, o1 = Bp[i + 1] + n * .03f; vec3 m0 = mix(ctr, o0, .6f), m1 = mix(ctr, o1, .6f);
                         Prim p; p.n = 3; if (g.rtp(ctr, p.v[0]) && g.rtp(m0, p.v[1]) && g.rtp(m1, p.v[2])) { col(p.v[0], 150, 1); col(p.v[1], 120, 1); col(p.v[2], 120, 1); put(p); }
-                        Prim q; q.n = 4; if (g.rtp(m0, q.v[0]) && g.rtp(m1, q.v[1]) && g.rtp(o0, q.v[2]) && g.rtp(o1, q.v[3])) { col(q.v[0], 120, 1); col(q.v[1], 120, 1); col(q.v[2], 0, 1); col(q.v[3], 0, 1); put(q); } } }
+                        Prim q; q.n = 4; if (g.rtp(m0, q.v[0]) && g.rtp(m1, q.v[1]) && g.rtp(o0, q.v[2]) && g.rtp(o1, q.v[3])) { col(q.v[0], 120, 1); col(q.v[1], 120, 1); col(q.v[2], 22, 1); col(q.v[3], 22, 1); put(q); } } }
             }
             glowCol(g, b.head, 1.3f, V(255, 250, 225));   // the lamp's glare
             if (b.laser) { beamLine(g, b.head + V(0, -.25f, 0), b.laserTo, V(210, 14, 10), 1.1f); glowCol(g, b.laserTo, .22f, V(255, 40, 30), -90); glowCol(g, b.laserTo, .07f, V(255, 220, 200), -95); }
@@ -493,17 +500,17 @@ struct Game {
         for (auto& s : sentries) {
             if (s.li < 0 || s.li >= (int)sc.lights.size()) continue; const Light& l = sc.lights[s.li]; vec3 head = l.p; float E0 = sc.elev(l.floor);
             s.stT += dt; s.muzzle = tmax(0.0f, s.muzzle - dt * 7); s.tracerT -= dt;
-            vec3 chest = pos + V(0, 1.25f, 0); float dH = len(V(pos.x - head.x, 0, pos.z - head.z)); bool seen = false;
+            vec3 chest = pos + V(0, 1.25f, 0), headAim = pos + V(0, 1.62f, 0); float dH = len(V(pos.x - head.x, 0, pos.z - head.z)); bool seen = false;
             if (l.floor == floor && alive && dH < l.aimD) { vec3 dv = chest - head; float dl = len(dv); seen = !sc.bvh.occluded(head, dv * (1 / dl), dl - .45f); }
             int want = !seen ? 0 : dH < l.killD ? 3 : dH < l.warnD ? 2 : 1;
             if (s.st != 3) {
                 if (want == 3) { s.st = 3; s.stT = 0; s.muzzle = 1; s.tracerT = .14f; g_sfx.play(g_sfx.shot); shotDead(head); }
                 else if (want == 2 && s.st < 2) { s.st = 2; s.stT = 0; g_sfx.play(g_sfx.siren); say("A siren wails from the tower. It's warning me off."); }
-                else if (want == 1 && s.st != 1) { if (s.st == 0) say("A red dot settles on my chest."); s.st = 1; s.stT = 0; }
+                else if (want == 1 && s.st != 1) { if (s.st == 0) say("A red dot settles on my forehead."); s.st = 1; s.stT = 0; }
                 else if (want == 0 && s.st != 0) { s.st = 0; s.stT = 0; s.reT = 0; }
             } else if (alive && s.stT > 1.0f) { s.st = 0; s.reT = 0; }   // a new life: it goes back to sweeping
             bool onYou = s.st >= 1 && (s.st != 3 || s.stT < 6);
-            if (onYou) { s.spotTgt = V(pos.x, E0, pos.z); s.dotTgt = (s.st == 3 && !alive ? pos - fwdOf(yaw) * .5f + V(0, .25f, 0) : chest) + V(sinf(t * 7.3f) * .03f, cosf(t * 5.1f) * .03f, 0); }
+            if (onYou) { s.spotTgt = V(pos.x, E0, pos.z); s.dotTgt = (s.st == 3 && !alive ? pos - fwdOf(yaw) * .5f + V(0, .25f, 0) : headAim) + V(sinf(t * 7.3f) * .03f, cosf(t * 5.1f) * .03f, 0); }   // the dot sits on your head
             else {   // sweeping: new random spots on the ground every second or two, nothing to do with you
                 auto pick = [&](float minD, float maxD) { for (int k = 0; k < 24; k++) { float a = rnd01(s.rng) * 2 * PI, dd = minD + (maxD - minD) * rnd01(s.rng); vec3 q = V(head.x + sinf(a) * dd, E0, head.z + cosf(a) * dd);
                         vec3 hp3, hn; if (sc.roomAt(l.floor, P(q.x, q.z)) >= 0 && castFrom(head, q, hp3, hn) && len(hp3 - q) < .6f) return q; }   // a spot the beam can actually reach
@@ -515,9 +522,14 @@ struct Game {
         }
     }
     // this frame's searchlights for the engine
-    void sentryBeams() {
+    void sentryBeams(bool fp = false) {
         const Scene& sc = E->sc;
         for (auto& s : sentries) { const Light& l = sc.lights[s.li]; if (l.floor != floor) continue; Engine::Beam b; b.head = l.p; vec3 hp3, hn;
+            if (fp && s.st >= 1 && deadT < 0) {   // in first person the laser comes right at the camera: carry it on past your face so it runs off the screen
+                vec3 lo = l.p + V(0, -.25f, 0), eye = E->fpG.camPos, dv = norm(eye - lo); vec3 side = norm(cross(dv, V(0, 1, 0)));
+                b.head = l.p; b.laser = true; b.laserTo = eye + dv * .5f + side * .2f - V(0, .24f, 0);   // passing just past your cheek, out through the bottom of the frame
+                if (castFrom(l.p, s.spot, hp3, hn)) { b.spot = hp3; b.spotN = hn; b.ground = true; } else { b.spot = l.p + norm(s.spot - l.p) * 60; b.ground = false; }
+                b.spotR = tclamp(len(b.spot - b.head) * .075f, .6f, 5.0f); b.beacon = s.st == 2 ? .5f + .5f * sinf(s.stT * 18) : .15f + .1f * sinf(t * 2.0f); b.muzzle = s.muzzle; E->beams.push_back(b); continue; }
             if (castFrom(l.p, s.spot, hp3, hn)) { b.spot = hp3; b.spotN = hn; b.ground = true; } else { b.spot = l.p + norm(s.spot - l.p) * 60; b.ground = false; }
             b.spotR = tclamp(len(b.spot - b.head) * .075f, .6f, 5.0f);
             vec3 lo = l.p + V(0, -.25f, 0); b.laser = true; if (castFrom(lo, s.dot, hp3, hn, len(s.dot - lo) + .05f)) b.laserTo = hp3; else b.laserTo = s.dot;
@@ -701,6 +713,22 @@ struct Game {
         return blendT < 1 ? Anims::blend(lastPose, k, blendT) : k; }
     vec3 muzzle() const { mat3 R[B_COUNT]; vec3 Pp[B_COUNT]; E->chr.skeleton(currentPose(), pos, yaw, R, Pp); return Pp[B_GUN] + mvec(R[B_GUN], V(0, .015f, -.21f)); }
 
+    // first person with a laser sight on your face: the more you look into it, the more it blinds you -
+    // a red star where it comes from, streaks across the lens, the whole view washed red
+    void laserGlare(Canvas& cv, const psx::Gte& g) {
+        using namespace psx; const Scene& sc = E->sc;
+        for (auto& s : sentries) { if (s.st < 1 || deadT >= 0 || s.li < 0) continue; const Light& l = sc.lights[s.li]; if (l.floor != floor) continue;
+            vec3 lo = l.p + V(0, -.25f, 0), to = lo - g.camPos; float dl = len(to); if (dl < .5f) continue; to = to * (1 / dl);
+            vec3 hp3, hn; if (castFrom(g.camPos, lo, hp3, hn, dl - .5f)) continue;                                  // a wall between you and it
+            vec3 fw = camRay(g, SW * .5f, SH * .5f); float face = dot(fw, to); float k = smooth(.55f, .98f, face) * (s.st == 2 ? 1.0f : .8f);
+            float sx, sy, z; bool onS = g.project(lo, sx, sy, z);
+            int wash = (int)(k * k * 200 + (onS ? 25 : 0)); if (wash > 0) cv.blend(0, 0, SW, SH, RGBc(255, 20, 10), tmin(235, wash));   // the whole view goes red
+            if (!onS || k <= 0) continue; float R = 8 + 150 * k * k, fl = .8f + .2f * sinf(t * 31);
+            for (int yy = (int)(sy - R); yy <= (int)(sy + R); yy++) for (int xx = (int)(sx - R); xx <= (int)(sx + R); xx++) { if (xx < 0 || yy < 0 || xx >= SW || yy >= SH) continue;
+                float dx = xx - sx, dy = yy - sy, d = sqrtf(dx * dx + dy * dy) / R; if (d >= 1) continue; float core = powf(1 - d, 3), streak = (fabsf(dy) < 1.5f + 3 * k ? (1 - fabsf(dx) / R) * .9f : 0) + (fabsf(dx) < 1 + k ? (1 - fabsf(dy) / R) * .35f : 0);
+                float a = clampf((core * 1.4f + streak * .7f) * fl, 0, 1); if (a <= .01f) continue; int w = (int)(255 * tmin(1.0f, core * 2)); cv.pblend(xx, yy, RGBc(255, tmin(255, 30 + w), tmin(255, 20 + w * 3 / 4)), (int)(a * 255)); }
+        }
+    }
     void renderFp(Canvas& cv) {
         using namespace psx; const Gte& g = E->fpG;
         if (fpPhase == 2) { cv.resize(SW, SH); cv.fill(0, 0, SW, SH, RGBc(0, 0, 0)); return; }   // still baking
@@ -736,6 +764,7 @@ struct Game {
         }
         if (fpHitT > 0) { u32 hc = fpHead ? RGBc(255, 60, 40) : RGBc(255, 255, 255); for (int k = 3; k < 7; k++) { cv.fill(x - k, y - k, 1, 1, hc); cv.fill(x + k, y - k, 1, 1, hc); cv.fill(x - k, y + k, 1, 1, hc); cv.fill(x + k, y + k, 1, 1, hc); } }
         if (dmgFlash > 0) cv.blend(0, 0, SW, SH, RGBc(170, 0, 0), (int)(dmgFlash * 110));
+        laserGlare(cv, g);
         if (!showNotes) drawHealth(cv);
         if (!showNotes && (fpPhase == 3 || (fpPhase == 4 && fpT < 3.0f))) { cv.text(5, 5, "click: look  right: gun", RGBc(200, 200, 200)); cv.text(5, 5 + TXT_LH, "A/D turn  W/S up/down", RGBc(200, 200, 200)); cv.text(5, 5 + 2 * TXT_LH, "Tab notes  Q back", RGBc(200, 200, 200)); }
         drawOverlays(cv);
@@ -766,7 +795,7 @@ struct Game {
         using namespace psx; GameFontScope gameFont;   // everything drawn in play uses the typewriter font
         if (doorPhase == 2) { E->doorScene(doorT / 2.2f, doorStairs, doorHingeRight, doorPull); cv.resize(SW, SH); E->gpu.display(cv.px.data()); return; }
         if (deadT >= 0 && deathR >= DEATH_SCREEN) { renderDeath(cv); return; }
-        if ((fpPhase >= 2 && fpPhase <= 5) || (fpPhase == 1 && fpTurning)) { sentryBeams(); renderFp(cv); return; }
+        if ((fpPhase >= 2 && fpPhase <= 5) || (fpPhase == 1 && fpTurning)) { sentryBeams(true); renderFp(cv); return; }
         sentryBeams();
         for (auto& z : zs) if (z.floor == floor) { if (z.poolR > .02f) E->pools.push_back({ z.pos - fwdOf(z.yaw) * .45f, z.poolR, z.seed }); E->extras.push_back({ zPose(z), z.pos, z.yaw, z.look, z.st, z.stT, z.seed, z.gait }); }
         if (torch && (deadT < 0 || deadT < .6f)) { vec3 f = fwdOf(yaw); vec3 r = V(-f.z, 0, f.x); E->fl.on = true; E->fl.pos = pos + V(0, 1.3f, 0) + f * .3f + r * .1f;

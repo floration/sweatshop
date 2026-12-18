@@ -142,6 +142,13 @@ static void runShots() {
             g_in.hit[VK_RETURN] = true; step(1); LOG("yard: try again -> floor %d at %.1f %.1f, hp %d", g_G.floor, g_G.pos.x, g_G.pos.z, g_G.hp);
             // the view of the tower from the low camera, with the beam sweeping
             startPlay(yf, P(42.5f, -31), 0); g_G.zs.clear(); step(50); shotPng("yard_tower");
+            // first person with the laser on you: looking straight into it, then looking off to the side
+            startPlay(yf, P(42.3f, -40), 0); g_G.zs.clear(); step(30); LOG("yard: at z -40 the sentry is in state %d", g_G.sentries[0].st);
+            g_in.hit['Q'] = true; step(1); { int w = 0; while (g_G.fpPhase != 4 && g_G.fpPhase != 3 && w < 3000) { step(1); Sleep(2); w++; } } step(20); shotPng("fp_laser_into");
+            LOG("yard: fp laser shot taken (phase %d)", g_G.fpPhase);
+            g_in.hit['Q'] = true; step(40);
+            // the yardD camera: the beam's cone is gone, only its pool of light on the mud
+            startPlay(yf, P(42.5f, -58), PI); g_G.zs.clear(); step(10); shotPng("yard_D_spot");
         } } }
     // zombie: it notices you at the spawn and shambles over; aim (locks on) and shoot it down
     if (!sc.enemies.empty()) {
