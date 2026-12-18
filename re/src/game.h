@@ -601,7 +601,10 @@ struct Game {
                 b.spotR = tclamp(len(b.spot - b.head) * .075f, .6f, 5.0f); b.beacon = s.st == 2 ? .5f + .5f * sinf(s.stT * 18) : .15f + .1f * sinf(t * 2.0f); b.muzzle = s.muzzle; E->beams.push_back(b); continue; }
             if (castFrom(l.p, s.spot, hp3, hn)) { b.spot = hp3; b.spotN = hn; b.ground = true; } else { b.spot = l.p + norm(s.spot - l.p) * 60; b.ground = false; }
             b.spotR = tclamp(len(b.spot - b.head) * .075f, .6f, 5.0f);
-            vec3 lo = l.p + V(0, -.25f, 0); b.laser = true; if (castFrom(lo, s.dot, hp3, hn, len(s.dot - lo) + .05f)) b.laserTo = hp3; else b.laserTo = s.dot;
+            vec3 lo = l.p + V(0, -.25f, 0); b.laser = true;
+            // the laser runs on until it meets something: a wall, the ground, a box - or you, when the dot is on you
+            { vec3 body = s.dot - pos; bool onBody = deadT < 0 && len2d(P(body.x, body.z)) < .6f && body.y > -.1f && body.y < 2.0f; float dd = len(s.dot - lo);
+              if (castFrom(lo, s.dot, hp3, hn, onBody ? dd + .05f : 400)) b.laserTo = hp3; else b.laserTo = onBody ? s.dot : lo + (s.dot - lo) * (400 / tmax(dd, .01f)); }
             if (s.st == 2) b.beacon = .5f + .5f * sinf(s.stT * 18); else b.beacon = .15f + .1f * sinf(t * 2.0f);
             b.muzzle = s.muzzle; if (s.tracerT > 0) { b.tracer = true; b.tracerTo = pos + V(0, 1.3f, 0); }
             E->beams.push_back(b); }
