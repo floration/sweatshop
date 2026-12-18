@@ -96,6 +96,10 @@ static void drawEnemy(Img& c, const Enemy& e) {
     const Anim& a = g_spr[e.spr]; int f = ((int)(e.t * (e.type == E_BEE ? 20 : 8))) % a.n;
     if (e.type == E_KING) f = e.state == 1 ? 1 : 0;
     if (e.type == E_GOLDEAGLE) f = 2 + (((int)(e.t * 10)) & 1);
+    if (e.type == E_TLIGHT) f = e.state;
+    if (e.type == E_TRASH) f = e.state == 1 ? 1 : 0;
+    if (e.type == E_CLOWN) f = e.shootT < 0.35f ? 1 : 0;
+    if (e.type == E_CAMPOLE) f = ((int)(e.t * 3)) & 1;
     u32 fl = e.flash > 0 ? WHITE : 0;
     if (e.type == E_DRONE && e.state == 2 && ((int)(e.t * 20) & 1)) fl = 0xffff3030u;
     if (e.type == E_UFO && e.shootT < 0.4f && e.state == 1 && ((int)(e.t * 20) & 1)) fl = 0xff80ff80u;
@@ -155,6 +159,8 @@ static void drawWorld(Img& c) {
             case 1: c.line(x, y, x - s.vx * 0.04f, y - s.vy * 0.04f, 0xff30ff30u, 3); c.line(x, y, x - s.vx * 0.04f, y - s.vy * 0.04f, 0xffd0ffd0u); break;
             case 2: c.blitRot(g_spr[SP_FORM].f[0], x, y, s.rot); break;
             case 3: c.disc(x, y, 7, BLACK); c.disc(x, y, 6, 0xff303030u); c.disc(x - 2, y - 2, 1.6f, 0xffa0a0a0u); break;
+            case 4: c.oEllipse(x, y + 1, 7, 4, 0xffaa5500u); c.ellipse(x, y - 1, 6, 3, 0xffffee99u); c.rect((int)x - 1, (int)y - 3, 2, 2, 0xffff2222u); break;   // cream pie
+            case 5: { int k = ((int)(s.rot * 2)) & 1; if (k) c.oEllipse(x, y, 5, 2, 0xff005500u); else c.oEllipse(x, y, 2, 5, 0xff005500u); c.pset((int)x, (int)y, 0xff33ff22u); break; }   // tumbling pickle
         }
     }
     for (auto& p : g.pk) if (p.kind == PK_COIN) drawPickup(c, p);

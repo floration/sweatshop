@@ -86,7 +86,8 @@ static void buildCaptain() {
 static const u32 C_SKIN = 0xffffee99u, C_RED = 0xffaa0000u, C_BLUE = 0xff0000bbu, C_GOLD = 0xffffbb22u, C_BROWN = 0xffaa5500u;
 struct Anim { Img f[4]; int n; };
 enum SprId { SP_BALLOON_R, SP_BALLOON_W, SP_BALLOON_B, SP_BALLOON_G, SP_VULTURE, SP_BEE, SP_REDCOAT, SP_UFO, SP_TAXMAN, SP_DRONE, SP_BLIMP, SP_MOTHER, SP_KING, SP_EAGLE,
-    SP_COIN, SP_BILL, SP_BAG, SP_FEATHER, SP_AMMO, SP_BADGE, SP_FORM, SP_ROCKET, SP_SHELL, SP_STAR, SP_COUNT };
+    SP_COIN, SP_BILL, SP_BAG, SP_FEATHER, SP_AMMO, SP_BADGE, SP_FORM, SP_ROCKET, SP_SHELL, SP_STAR,
+    SP_TRASH, SP_CAMPOLE, SP_TLIGHT, SP_BURGER, SP_CLOWN, SP_SCOOTER, SP_COUNT };
 static Anim g_spr[SP_COUNT];
 
 static void drawBalloon(Img& m, u32 col, int fr) {
@@ -203,6 +204,78 @@ static void drawEagle(Img& m, int fr, u32 body, u32 head) {
     m.pset(40, 12, BLACK); m.pset(41, 12, BLACK); m.line(37, 10, 42, 11, BLACK);
     m.line(22, 26, 24, 30, 0xffffc020u); m.line(27, 26, 29, 30, 0xffffc020u);
 }
+// ---- street-level menaces (all face left, like everything else that comes at you)
+static void drawTrash(Img& m, int fr) {   // a dented bin; frame 1 the lid lifts and something peeks out
+    m.make(32, 46); u32 body = 0xffaaaaaau, dark = 0xff555555u;
+    float bd[] = { 5, 14, 27, 14, 25, 44, 7, 44 }; m.oPoly(bd, 4, body);
+    for (int x = 10; x <= 22; x += 4) m.line((float)x, 16, (float)x - (x - 16) * 0.08f, 42, dark);
+    m.oRect(4, 13, 24, 3, dark);
+    float ly = fr ? 5.0f : 10.0f; m.oEllipse(16, ly, 13, 3, body); m.oRect(13, (int)ly - 4, 6, 2, dark);
+    if (fr) { m.rect(6, 8, 20, 4, BLACK); m.rect(10, 9, 3, 2, 0xffffff44u); m.rect(18, 9, 3, 2, 0xffffff44u); m.pset(11, 9, BLACK); m.pset(19, 9, BLACK); }
+    m.oEllipse(12, 30, 2, 3, 0xff005500u);   // a stain, for character
+}
+static void drawCamPole(Img& m, int fr) {   // a tall grey pole with a CCTV box on top, red light blinking
+    m.make(46, 160); u32 grey = 0xffaaaaaau, dark = 0xff555555u;
+    m.oRect(28, 20, 6, 138, grey); m.line(29, 22, 29, 156, WHITE);
+    m.oRect(22, 154, 18, 5, dark);
+    m.oRect(26, 16, 10, 6, dark);                                   // the bracket
+    float box[] = { 6, 6, 34, 4, 36, 18, 8, 20 }; m.oPoly(box, 4, WHITE);
+    m.line(9, 8, 33, 6, grey); m.oRect(1, 8, 6, 10, dark); m.oEllipse(3, 13, 2, 3, 0xff000055u); m.pset(2, 12, 0xff33ffffu);
+    m.oEllipse(30, 9, 2, 2, fr ? 0xffff2222u : 0xff550000u);
+    float hood[] = { 4, 4, 36, 1, 38, 5, 6, 7 }; m.oPoly(hood, 4, grey);
+}
+static void drawTLight(Img& m, int lit) {   // lit: 0 green, 1 yellow, 2 red
+    m.make(30, 118); u32 house = 0xffffbb22u;
+    m.oRect(12, 70, 6, 46, 0xff555555u); m.oRect(7, 114, 16, 3, BLACK);
+    m.oRect(4, 2, 22, 66, house); m.rect(6, 4, 3, 62, 0xffffee99u);
+    const u32 on[3] = { 0xff33ff22u, 0xffffff44u, 0xffaa0000u }, off[3] = { 0xff003322u, 0xffaa5500u, 0xff550000u };
+    for (int i = 0; i < 3; i++) { int k = 2 - i; float cy = 13.0f + i * 21; m.oRect(5, (int)cy - 9, 20, 3, BLACK); m.oEllipse(15, cy, 7, 7, lit == k ? on[k] : off[k]);
+        if (lit == k) { m.ring(15, cy, 7, 1, k == 2 ? 0xffff7722u : WHITE); m.rect(12, (int)cy - 4, 2, 2, WHITE); } }
+}
+static void drawBurger(Img& m, int fr) {   // a double cheeseburger with googly eyes; frame 1 it chomps
+    m.make(40, 36); int o = fr ? 3 : 0;
+    m.oEllipse(20, 30, 16, 4, 0xffaa5500u);                            // bottom bun
+    m.oEllipse(20, 25, 17, 4, 0xff550000u);                            // patty
+    float ch[] = { 4, 22, 36, 22, 30, 26, 26, 23, 14, 23, 9, 27 }; m.oPoly(ch, 6, 0xffffbb22u);   // cheese drips
+    for (int x = 4; x <= 34; x += 5) m.oEllipse((float)x, 20.0f - o, 3, 2, 0xff33ff22u);          // lettuce
+    m.oEllipse(20, 13.0f - o, 17, 10, 0xffaa5500u); m.ellipse(14, 9.0f - o, 6, 3, 0xffff7722u);
+    for (int i = 0; i < 6; i++) m.rect(9 + i * 4 + (i & 1), (i & 1 ? 6 : 10) - o, 2, 1, 0xffffee99u);   // sesame
+    m.oEllipse(12, 13.0f - o, 5, 5, WHITE); m.oEllipse(24, 13.0f - o, 5, 5, WHITE);
+    m.rect(9 + fr, 13 - o, 3, 3, BLACK); m.rect(21 + fr, 14 - o, 3, 3, BLACK);
+    m.line(7, 7.0f - o, 15, 9.0f - o, BLACK); m.line(19, 9.0f - o, 28, 6.0f - o, BLACK);   // angry brows
+}
+static void drawClown(Img& m, int fr) {   // propeller-beanie clown with a pie; frame 1 the arm winds up
+    m.make(44, 60);
+    m.line(20, 2, 20, 6, BLACK); m.rect(fr ? 12 : 16, 1, fr ? 17 : 9, 2, 0xff5555ffu);         // propeller
+    m.oEllipse(20, 9, 7, 4, 0xffaa0000u); m.rect(13, 9, 15, 2, 0xffffff44u);                   // beanie
+    m.oEllipse(9, 15, 5, 5, 0xff33ffffu); m.oEllipse(31, 15, 5, 5, 0xff33ffffu);               // hair tufts
+    m.oEllipse(20, 18, 9, 9, WHITE);                                                            // face
+    m.rect(14, 15, 2, 3, BLACK); m.rect(22, 15, 2, 3, BLACK); m.line(13, 12, 17, 13, BLACK); m.line(25, 12, 21, 13, BLACK);
+    m.oEllipse(11, 19, 3, 3, 0xffff2222u);                                                      // nose (he faces left)
+    m.line(14, 23, 22, 24, 0xffaa0000u, 2);
+    float suit[] = { 9, 27, 31, 27, 34, 50, 6, 50 }; m.oPoly(suit, 4, 0xffffbb22u);
+    for (int y = 30; y < 50; y += 6) for (int x = 10; x < 32; x += 8) m.oEllipse((float)x + ((y / 6) & 1) * 4, (float)y, 2, 2, (x / 8 + y / 6) & 1 ? 0xffff2222u : 0xff0000bbu);
+    m.oEllipse(20, 28, 7, 2, WHITE);                                                            // ruffle
+    m.oRect(8, 50, 9, 5, 0xff0000bbu); m.oRect(23, 50, 9, 5, 0xff0000bbu);
+    m.oEllipse(9, 57, 7, 2, 0xffff2222u); m.oEllipse(27, 57, 7, 2, 0xffff2222u);                // big shoes
+    float ax = fr ? 4.0f : 2.0f, ay = fr ? 22.0f : 34.0f; m.line(12, 31, ax + 2, ay, BLACK, 3); m.line(12, 31, ax + 2, ay, 0xffffbb22u, 1.5f);
+    m.oEllipse(ax, ay, 6, 3, 0xffaa5500u); m.ellipse(ax, ay - 2, 5, 2, 0xffffee99u);           // the pie
+}
+static void drawScooter(Img& m, int fr) {   // a big guy on a mobility scooter, basket out front, flag on a whip
+    m.make(80, 62);
+    m.line(70, 30, 74, 2, BLACK); float flg[] = { 74, 2, 62, 5, 74, 9 }; m.oPoly(flg, 3, 0xffff7722u);
+    m.oRect(6, 44, 64, 8, 0xffaa0000u); m.rect(8, 45, 60, 2, 0xffff2222u);                    // deck
+    m.oRect(4, 28, 14, 12, 0xffaaaaaau); for (int x = 6; x < 18; x += 3) m.line((float)x, 29, (float)x, 39, 0xff555555u);   // basket
+    m.line(16, 44, 22, 22, BLACK, 3); m.line(14, 22, 26, 22, BLACK, 2);                         // tiller + bars
+    m.oEllipse(44, 30, 22, 17, 0xff5555ffu); m.ellipse(38, 24, 10, 6, 0xff33ffffu);              // the belly in a blue tee
+    m.oEllipse(36, 40, 12, 6, 0xff0000bbu);                                                      // shorts
+    m.line(30, 26, 22, 22, BLACK, 4); m.line(30, 26, 22, 22, 0xffffee99u, 2);                    // arm on the bar
+    m.oEllipse(46, 10, 9, 9, 0xffffee99u); m.oEllipse(43, 16, 6, 3, 0xffffee99u);               // head + chins
+    m.rect(39, 8, 3, 2, BLACK); m.line(38, 14, 42, 14, 0xffaa0000u);
+    float cap[] = { 37, 6, 55, 6, 55, 1, 40, 1 }; m.oPoly(cap, 4, 0xffaa0000u); m.rect(31, 5, 8, 2, 0xffaa0000u);   // cap, bill forward
+    int sp = fr ? 1 : 0; m.oEllipse(16, 54, 6, 6, 0xff555555u); m.oEllipse(60, 54, 6, 6, 0xff555555u);
+    m.rect(15, 53 - sp, 2, 2 + sp * 0, WHITE); m.rect(59, 54 + sp, 2, 2, WHITE);
+}
 static void drawBadge(Img& m) {
     m.make(28, 28); m.oEllipse(14, 14, 12, 12, C_BLUE); m.ring(14, 14, 12, 2, WHITE);
     float st[20]; for (int i = 0; i < 10; i++) { float a = -PI / 2 + i * PI / 5, r = (i & 1) ? 3.6f : 8.5f; st[i * 2] = 14 + cosf(a) * r; st[i * 2 + 1] = 14.5f + sinf(a) * r; } m.poly(st, 10, WHITE);
@@ -221,6 +294,12 @@ static void buildArt() {
     g_spr[SP_BLIMP].n = 2; for (int f = 0; f < 2; f++) drawBlimp(g_spr[SP_BLIMP].f[f], f);
     g_spr[SP_KING].n = 2; for (int f = 0; f < 2; f++) drawKing(g_spr[SP_KING].f[f], f);
     g_spr[SP_EAGLE].n = 4; for (int f = 0; f < 2; f++) { drawEagle(g_spr[SP_EAGLE].f[f], f, 0xff5a3418u, WHITE); drawEagle(g_spr[SP_EAGLE].f[2 + f], f, 0xffe0a010u, 0xfffff0a0u); }
+    g_spr[SP_TRASH].n = 2; for (int f = 0; f < 2; f++) drawTrash(g_spr[SP_TRASH].f[f], f);
+    g_spr[SP_CAMPOLE].n = 2; for (int f = 0; f < 2; f++) drawCamPole(g_spr[SP_CAMPOLE].f[f], f);
+    g_spr[SP_TLIGHT].n = 3; for (int f = 0; f < 3; f++) drawTLight(g_spr[SP_TLIGHT].f[f], f);
+    g_spr[SP_BURGER].n = 2; for (int f = 0; f < 2; f++) drawBurger(g_spr[SP_BURGER].f[f], f);
+    g_spr[SP_CLOWN].n = 2; for (int f = 0; f < 2; f++) drawClown(g_spr[SP_CLOWN].f[f], f);
+    g_spr[SP_SCOOTER].n = 2; for (int f = 0; f < 2; f++) drawScooter(g_spr[SP_SCOOTER].f[f], f);
     // pickups
     // the small drops are dollar bills tumbling end over end (4 frames: flat, turning, edge-on, turning back)
     Anim& co = g_spr[SP_COIN]; co.n = 4; const int bw[4] = { 14, 9, 2, 9 };

@@ -31,6 +31,11 @@ THE GAME
   in on top of whatever is still flying.
 - Leveling is separate from waves: kills give XP (combo boosts it), and every level-up freezes the
   fight and opens the Freedom Store. "Back to it" resumes exactly where you were.
+- Street crew: burgers with eyes bounce across (and later spit pickles), propeller-beanie clowns hover and
+  lob cream pies, and a big guy on a mobility scooter floors it at your row and rams you.
+- Obstacles: trash cans (lid pops, garbage flies), CCTV camera poles (fire tracers at you) and traffic lights
+  (green rolls in, red stops and fires a volley). They're tough and soak up bullets; ramming one hurts,
+  but letting one drift past is free.
 - Anything hostile that gets past you costs a feather, so shoot it before it reaches the left edge.
 - Tax forms don't hurt you - they AUDIT you (you lose 15% of your cash).
 - Feathers are your health. Shoot (or touch) a feather to get one back.
