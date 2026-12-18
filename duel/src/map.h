@@ -120,7 +120,8 @@ static std::vector<uint8_t> concreteLayers(uint32_t W) {
 // goochie's map (uploads/acidwdm2_converted.map, "unbalanced by acid") is baked in as text and turned into collision
 // brushes, a mesh with world-aligned concrete UVs and vertex lighting (ambient occlusion), items, spawns and teleporters.
 struct MapFace { V3 n; float d; bool draw; };
-struct MapBrush { std::vector<MapFace> f; };
+// coll: the brush stops players and shots (a BSP brush of water / fog, or a decorative patch, doesn't)
+struct MapBrush { std::vector<MapFace> f; bool coll = true; };
 struct MapEnt { std::vector<std::pair<std::string, std::string>> kv; std::vector<MapBrush> b;
   std::string get(const char* k) const { for (auto& p : kv) if (p.first == k) return p.second; return ""; } };
 static V3 vmin(V3 a, V3 b) { return {minf(a.x, b.x), minf(a.y, b.y), minf(a.z, b.z)}; }
@@ -407,6 +408,13 @@ static void mapBuildMesh(bool upload) {
   mapUploadLayers(AO_LMW, BASE + gAOLayers, std::move(px));
   rendererMapMesh(verts.data(), (uint32_t)verts.size(), idx.data(), nOpaque, (uint32_t)add.size());
 }
+// tool textures: never drawn
+static bool texHidden(std::string t) {
+  for (auto& ch : t) ch = (char)tolower(ch);
+  return t.find("discard") != std::string::npos || t.find("trigger") != std::string::npos || t.find("clip") != std::string::npos ||
+         t.find("nodraw") != std::string::npos || t.find("caulk") != std::string::npos || t.find("skip") != std::string::npos ||
+         t.find("hint") != std::string::npos;
+}
 static bool parseMapText(const char* src, size_t srcLen, std::vector<MapEnt>& ents) {
   std::string all(src, srcLen);
   size_t pos = 0;
@@ -438,19 +446,18 @@ static bool parseMapText(const char* src, size_t srcLen, std::vector<MapEnt>& en
       float l = len(n);
       if (l < 1e-6f) continue;
       n = n * (1.0f / l);
-      std::string t = tex;
-      for (auto& ch : t) ch = (char)tolower(ch);
-      bool hidden = t.find("discard") != std::string::npos || t.find("trigger") != std::string::npos || t.find("clip") != std::string::npos ||
-                    t.find("nodraw") != std::string::npos || t.find("caulk") != std::string::npos || t.find("skip") != std::string::npos ||
-                    t.find("hint") != std::string::npos;
-      ents.back().b.back().f.push_back({n, dot(n, p0), !hidden});
+      ents.back().b.back().f.push_back({n, dot(n, p0), !texHidden(tex)});
     }
   }
   return !ents.empty();
 }
+static bool mapBuildEnts(std::vector<MapEnt>& ents, bool gpu);
 static bool mapLoadText(const uint8_t* d, size_t n, bool gpu) {
   std::vector<MapEnt> ents;
   if (!parseMapText((const char*)d, n, ents)) return false;
+  return mapBuildEnts(ents, gpu);
+}
+static bool mapBuildEnts(std::vector<MapEnt>& ents, bool gpu) {
   gPlanes.clear(); gBrushes.clear(); gSpawns.clear(); gMapItems.clear(); gPads.clear(); gTeles.clear();
   struct Face { std::vector<V3> p; V3 n; bool add; };
   std::vector<Face> faces;
@@ -471,11 +478,15 @@ static bool mapLoadText(const uint8_t* d, size_t n, bool gpu) {
         if (poly.size() < 3) continue;
         any = true;
         for (auto& p : poly) { bmn = vmin(bmn, p); bmx = vmax(bmx, p); }
+        // (a BSP's bevel sides come out as slivers: left out)
+        float area = 0;
+        for (size_t k = 2; k < poly.size(); k++) area += len(cross(poly[k - 1] - poly[0], poly[k] - poly[0])) * 0.5f;
+        if (area < 0.5f) continue;
         if (solid && b.f[i].draw) faces.push_back({poly, b.f[i].n, false});
         if (trig && cl == "trigger_teleport") faces.push_back({poly, b.f[i].n, true});
       }
       if (!any) continue;
-      if (solid) {
+      if (solid && b.coll) {
         Brush br = {(uint32_t)gPlanes.size(), 0, 3u, bmn, bmx, (uint32_t)b.f.size()};
         for (auto& f : b.f) gPlanes.push_back({f.n, f.d});
         // bevels (what q3map2 adds when compiling a BSP): extra planes that just touch the brush, so pushing the
@@ -540,6 +551,20 @@ static bool mapLoadText(const uint8_t* d, size_t n, bool gpu) {
       // settle the spawn onto the floor below it
       Tr t = trace(o + V3{0, 0, 16}, o - V3{0, 0, 128}, PMIN, PMAX, -1, false);
       if (t.frac < 1 && t.frac > 0) o = t.end + V3{0, 0, 1};
+      // our player is 1.25x a Quake 3 one: a spawn tucked against a wall or under a ledge can leave the box stuck.
+      // Then the nearest free spot (rings out to 48 units, up to 24 up) is used, settled onto the floor again.
+      if (boxInSolid(o, PMIN, PMAX)) {
+        bool moved = false;
+        for (float r = 4; r <= 48 && !moved; r += 4)
+          for (float up = 0; up <= 24 && !moved; up += 8)
+            for (int k = 0; k < 16 && !moved; k++) {
+              V3 q = o + V3{cosf(k * 0.3927f) * r, sinf(k * 0.3927f) * r, up};
+              if (boxInSolid(q, PMIN, PMAX)) continue;
+              Tr d2 = trace(q, q - V3{0, 0, 64}, PMIN, PMAX, -1, false);
+              if (d2.frac >= 1 || boxInSolid(d2.end + V3{0, 0, 1}, PMIN, PMAX)) continue;
+              o = d2.end + V3{0, 0, 1}; moved = true;
+            }
+      }
       gSpawns.push_back({o, (float)atof(e.get("angle").c_str()) * 3.14159265f / 180});
     }
     for (auto& it : IT)
@@ -555,6 +580,25 @@ static bool mapLoadText(const uint8_t* d, size_t n, bool gpu) {
           else gun = 4;  // shotgun / riotgun
         }
         gMapItems.push_back({it.t, vecOf(e.get("origin")), wpn, gun});
+        break;
+      }
+  }
+  // jump pads: trigger_push aimed at a target_position, the launch speed worked out as Quake 3 does (AimAtTarget)
+  for (auto& tg : triggers) {
+    size_t bar = tg.first.find('|');
+    if (tg.first.compare(0, bar, "trigger_push") != 0) continue;
+    std::string target = tg.first.substr(bar + 1);
+    for (auto& e : ents)
+      if (!target.empty() && e.get("targetname") == target) {
+        V3 o = (tg.second.first + tg.second.second) * 0.5f, dst = vecOf(e.get("origin"));
+        float hgt = dst.z - o.z;
+        if (hgt < 1) hgt = 1;
+        const float G = 800;  // (game.h GRAV)
+        float time = sqrtf(hgt / (0.5f * G));
+        V3 dir = dst - o; dir.z = 0;
+        V3 vel = dir * (1.0f / time);
+        vel.z = time * G;
+        gPads.push_back({tg.second.first, tg.second.second, vel});
         break;
       }
   }
@@ -584,8 +628,168 @@ static bool mapLoadText(const uint8_t* d, size_t n, bool gpu) {
   return true;
 }
 
+// ---- compiled maps: Quake 3 IBSP and Warfork / Qfusion FBSP (q3map2's RBSP layout) ----------------------------------
+// Read back into the same shape as a .map (entities from the entity lump, each brush entity's brushes from its model,
+// sides from the planes) and built by mapBuildEnts like one. What a .map doesn't have: curved patches, tessellated
+// (4 x 4 quads per 3 x 3 control block) and turned into one thin prism brush per triangle, so they're drawn, lit and
+// collide like brushes; and misc_model triangle soups, drawn only. Brushes are solid when their contents are
+// (CONTENTS_SOLID or PLAYERCLIP); a side is drawn when the brush is solid and its shader isn't nodraw / a tool texture.
+static int gBspPatches = 0, gBspPatchTris = 0, gBspSoupTris = 0;
+static MapBrush triBrush(V3 a, V3 b, V3 c, bool coll) {
+  MapBrush br; br.coll = coll;
+  V3 n = cross(b - a, c - a);
+  if (len(n) < 1e-3f) return br;
+  n = norm(n);
+  float d = dot(n, a);
+  br.f.push_back({n, d, true});
+  br.f.push_back({n * -1, -d + 4, false});  // 4 units thick
+  V3 p[3] = {a, b, c};
+  for (int k = 0; k < 3; k++) {
+    V3 en = norm(cross(p[(k + 1) % 3] - p[k], n));
+    br.f.push_back({en, dot(en, p[k]), false});
+  }
+  return br;
+}
+static bool bspToEnts(const uint8_t* d, size_t n, std::vector<MapEnt>& ents) {
+  gBspPatches = gBspPatchTris = gBspSoupTris = 0;
+  if (n < 8 + 18 * 8) return false;
+  bool ib = !memcmp(d, "IBSP", 4), rb = !memcmp(d, "FBSP", 4) || !memcmp(d, "RBSP", 4);
+  if (!ib && !rb) return false;
+  struct L { const uint8_t* p; size_t n; };
+  auto lump = [&](int i) -> L {
+    int32_t o, l; memcpy(&o, d + 8 + i * 8, 4); memcpy(&l, d + 12 + i * 8, 4);
+    if (o < 0 || l < 0 || (size_t)o + (size_t)l > n) return {nullptr, 0};
+    return {d + o, (size_t)l};
+  };
+  L le = lump(0), lsh = lump(1), lpl = lump(2), lmo = lump(7), lbr = lump(8), lbs = lump(9), ldv = lump(10), lsu = lump(13);
+  if (!le.p || !lsh.p || !lpl.p || !lmo.p || !lbr.p || !lbs.p) return false;
+  auto I32 = [](const uint8_t* p, size_t o) { int32_t v; memcpy(&v, p + o, 4); return v; };
+  auto F32 = [](const uint8_t* p, size_t o) { float v; memcpy(&v, p + o, 4); return v; };
+  size_t nSh = lsh.n / 72, nPl = lpl.n / 16, nMo = lmo.n / 40, nBr = lbr.n / 12;
+  size_t sideSz = ib ? 8 : 12;  // (RBSP sides carry a surface number too)
+  size_t nBs = lbs.n / sideSz;
+  size_t dvSz = ib ? 44 : 80, dvN = ib ? 32 : 52, suSz = ib ? 104 : 148, suPW = ib ? 96 : 140;
+  size_t nDv = ldv.p ? ldv.n / dvSz : 0, nSu = lsu.p ? lsu.n / suSz : 0;
+  auto shName = [&](int s) { if (s < 0 || (size_t)s >= nSh) return std::string(); char nm[65]; memcpy(nm, lsh.p + s * 72, 64); nm[64] = 0; return std::string(nm); };
+  auto shSurf = [&](int s) { return s >= 0 && (size_t)s < nSh ? I32(lsh.p, s * 72 + 64) : 0; };
+  auto shCont = [&](int s) { return s >= 0 && (size_t)s < nSh ? I32(lsh.p, s * 72 + 68) : 0; };
+  if (!parseMapText((const char*)le.p, strnlen((const char*)le.p, le.n), ents)) return false;
+  auto modelBrushes = [&](int mi, MapEnt& e) {
+    if (mi < 0 || (size_t)mi >= nMo) return;
+    int fb = I32(lmo.p, mi * 40 + 32), nb = I32(lmo.p, mi * 40 + 36);
+    for (int bi = fb; bi < fb + nb; bi++) {
+      if (bi < 0 || (size_t)bi >= nBr) continue;
+      int fs = I32(lbr.p, bi * 12), ns = I32(lbr.p, bi * 12 + 4), sh = I32(lbr.p, bi * 12 + 8);
+      int cont = shCont(sh);
+      MapBrush br;
+      br.coll = (cont & (1 | 0x10000)) != 0;
+      for (int si = fs; si < fs + ns; si++) {
+        if (si < 0 || (size_t)si >= nBs) continue;
+        int pl = I32(lbs.p, si * sideSz), ssh = I32(lbs.p, si * sideSz + 4);
+        if (pl < 0 || (size_t)pl >= nPl) continue;
+        V3 nn = {F32(lpl.p, pl * 16), F32(lpl.p, pl * 16 + 4), F32(lpl.p, pl * 16 + 8)};
+        float dd = F32(lpl.p, pl * 16 + 12);
+        bool draw = (cont & 1) && !(shSurf(ssh) & (0x80 | 0x100 | 0x200)) && !texHidden(shName(ssh));
+        br.f.push_back({nn, dd, draw});
+      }
+      if (br.f.size() >= 4) e.b.push_back(br);
+    }
+  };
+  MapEnt* world = nullptr;
+  for (auto& e : ents) {
+    std::string cl = e.get("classname"), m = e.get("model");
+    if (cl == "worldspawn") { world = &e; modelBrushes(0, e); }
+    else if (!m.empty() && m[0] == '*') modelBrushes(atoi(m.c_str() + 1), e);
+  }
+  if (!world) return false;
+  // the world model's patches and triangle soups
+  if (nSu && nDv) {
+    int fsu = I32(lmo.p, 24), nsu = I32(lmo.p, 28);
+    auto DV = [&](int i) { return V3{F32(ldv.p, i * dvSz), F32(ldv.p, i * dvSz + 4), F32(ldv.p, i * dvSz + 8)}; };
+    auto DN = [&](int i) { return V3{F32(ldv.p, i * dvSz + dvN), F32(ldv.p, i * dvSz + dvN + 4), F32(ldv.p, i * dvSz + dvN + 8)}; };
+    const int LV = 4;
+    for (int s = fsu; s < fsu + nsu; s++) {
+      if (s < 0 || (size_t)s >= nSu) continue;
+      const uint8_t* S = lsu.p + (size_t)s * suSz;
+      int sh = I32(S, 0), type = I32(S, 8), fv = I32(S, 12), nv = I32(S, 16), fi = I32(S, 20), ni = I32(S, 24);
+      if (fv < 0 || nv <= 0 || (size_t)(fv + nv) > nDv) continue;
+      bool draw = !(shSurf(sh) & 0x80) && !texHidden(shName(sh)) && !(shSurf(sh) & 0x4);
+      bool coll = (shCont(sh) & (1 | 0x10000)) != 0;
+      if (type == 2) {  // patch
+        int W = I32(S, suPW), H = I32(S, suPW + 4);
+        if (W < 3 || H < 3 || W * H > nv || !(W & 1) || !(H & 1)) continue;
+        if (!draw && !coll) continue;
+        gBspPatches++;
+        int GW = (W - 1) / 2 * LV + 1, GH = (H - 1) / 2 * LV + 1;
+        std::vector<V3> gp((size_t)GW * GH), gn((size_t)GW * GH);
+        for (int py = 0; py + 2 < H; py += 2)
+          for (int px = 0; px + 2 < W; px += 2)
+            for (int j = 0; j <= LV; j++)
+              for (int i = 0; i <= LV; i++) {
+                float u = (float)i / LV, v = (float)j / LV;
+                float bu[3] = {(1 - u) * (1 - u), 2 * u * (1 - u), u * u}, bv[3] = {(1 - v) * (1 - v), 2 * v * (1 - v), v * v};
+                V3 p = {0, 0, 0}, q = {0, 0, 0};
+                for (int b = 0; b < 3; b++)
+                  for (int a = 0; a < 3; a++) {
+                    int ci = fv + (py + b) * W + px + a;
+                    p += DV(ci) * (bu[a] * bv[b]); q += DN(ci) * (bu[a] * bv[b]);
+                  }
+                size_t g = (size_t)(py / 2 * LV + j) * GW + px / 2 * LV + i;
+                gp[g] = p; gn[g] = q;
+              }
+        for (int j = 0; j + 1 < GH; j++)
+          for (int i = 0; i + 1 < GW; i++) {
+            size_t a = (size_t)j * GW + i, b = a + 1, c = a + GW + 1, dd = a + GW;
+            size_t tri[2][3] = {{a, b, c}, {a, c, dd}};
+            for (auto& t : tri) {
+              V3 A = gp[t[0]], B = gp[t[1]], C = gp[t[2]];
+              V3 nn = cross(B - A, C - A);
+              if (len(nn) < 1e-3f) continue;
+              if (dot(nn, gn[t[0]] + gn[t[1]] + gn[t[2]]) < 0) std::swap(B, C);
+              MapBrush br = triBrush(A, B, C, coll);
+              if (br.f.empty()) continue;
+              br.f[0].draw = draw;
+              world->b.push_back(br);
+              gBspPatchTris++;
+            }
+          }
+      } else if (type == 3 && draw && ldv.p) {  // triangle soup (misc_model): drawn only
+        L lix = lump(11);
+        if (!lix.p) continue;
+        size_t nIx = lix.n / 4;
+        for (int k = 0; k + 2 < ni; k += 3) {
+          if (fi < 0 || (size_t)(fi + k + 2) >= nIx) break;
+          int ia = I32(lix.p, (size_t)(fi + k) * 4), ibb = I32(lix.p, (size_t)(fi + k + 1) * 4), ic = I32(lix.p, (size_t)(fi + k + 2) * 4);
+          if (ia < 0 || ibb < 0 || ic < 0 || ia >= nv || ibb >= nv || ic >= nv) continue;
+          V3 A = DV(fv + ia), B = DV(fv + ibb), C = DV(fv + ic);
+          if (dot(cross(B - A, C - A), DN(fv + ia) + DN(fv + ibb) + DN(fv + ic)) < 0) std::swap(B, C);  // face the normals
+          MapBrush br = triBrush(A, B, C, coll);
+          if (br.f.empty()) continue;
+          world->b.push_back(br);
+          gBspSoupTris++;
+        }
+      }
+    }
+  }
+  return true;
+}
+
+// the levels (F1 LEVEL): goochie's "unbalanced by acid" .map and his three jh_ Warfork maps
+struct Level { const char* name; int res; };
+static const Level LEVELS[] = {{"ACID", 107}, {"JH BLUE", 111}, {"JH GREEN", 112}, {"JH RED", 113}};
+static const int NLEVELS = (int)(sizeof LEVELS / sizeof LEVELS[0]);
+static int gLevel = 0;
+
 static bool mapLoad(bool gpu = true) {
   const uint8_t* d; size_t n;
+  if (gLevel < 0 || gLevel >= NLEVELS) gLevel = 0;
+  if (loadResource(LEVELS[gLevel].res, d, n) && n > 16) {
+    if (!memcmp(d, "IBSP", 4) || !memcmp(d, "FBSP", 4) || !memcmp(d, "RBSP", 4)) {
+      std::vector<MapEnt> ents;
+      return bspToEnts(d, n, ents) && mapBuildEnts(ents, gpu);
+    }
+    return mapLoadText(d, n, gpu);
+  }
   if (loadResource(107, d, n) && n > 16) return mapLoadText(d, n, gpu);
   if (!loadResource(103, d, n) || n < 40 || memcmp(d, "DBSP", 4)) return false;
   const uint8_t* p = d + 4;

@@ -8,6 +8,32 @@ static int selfTest(const char* path) {
   InitializeCriticalSection(&g_acs);
   int fails = 0;
   auto check = [&](bool ok, const char* what) { fprintf(f, "%s  %s\n", ok ? "ok  " : "FAIL", what); if (!ok) fails++; };
+  // the other levels (goochie's Warfork BSPs): they load, every spawn stands free on a floor, the bot can find its way
+  for (int lv = 1; lv < NLEVELS; lv++) {
+    gLevel = lv;
+    gHaveMap = false;
+    bool ok = mapLoad(false);
+    char what[96]; snprintf(what, sizeof what, "level %s loads", LEVELS[lv].name);
+    check(ok, what);
+    if (!ok) continue;
+    fprintf(f, "      %zu brushes (%d patches as %d triangles, %d model triangles), %zu faces, %zu spawns, %zu items, %zu pads, %zu teleporters\n",
+            gBrushes.size(), gBspPatches, gBspPatchTris, gBspSoupTris, gMapFaces.size(), gSpawns.size(), gMapItems.size(), gPads.size(), gTeles.size());
+    int free = 0, floor = 0;
+    for (auto& s : gSpawns) {
+      if (!boxInSolid(s.p, PMIN, PMAX)) free++;
+      Tr t = trace(s.p, s.p - V3{0, 0, 64}, PMIN, PMAX, -1, false);
+      if (t.frac < 1) floor++;
+    }
+    fprintf(f, "      spawns free %d, on a floor %d of %zu\n", free, floor, gSpawns.size());
+    snprintf(what, sizeof what, "level %s: spawns free and on a floor", LEVELS[lv].name);
+    check(!gSpawns.empty() && free == (int)gSpawns.size() && floor == (int)gSpawns.size(), what);
+    navBuild();
+    fprintf(f, "      nav: %zu nodes\n", gNodes.size());
+    snprintf(what, sizeof what, "level %s: nav graph has nodes", LEVELS[lv].name);
+    check(gNodes.size() > 100, what);
+  }
+  gLevel = 0;
+  gHaveMap = false;
   bool loaded = mapLoad(false);
   check(loaded, "map loads");
   if (!loaded) { fclose(f); return 1; }

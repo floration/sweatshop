@@ -43,7 +43,7 @@ static const uint32_t spv_post_frag[] =
   X(vkGetPhysicalDeviceProperties) \
   X(vkCreateWin32SurfaceKHR) X(vkCreateDevice) X(vkGetDeviceQueue) X(vkCreateSwapchainKHR) X(vkDestroySwapchainKHR) \
   X(vkGetSwapchainImagesKHR) X(vkCreateImageView) X(vkDestroyImageView) X(vkCreateImage) X(vkDestroyImage) \
-  X(vkGetImageMemoryRequirements) X(vkBindImageMemory) X(vkFreeMemory) \
+  X(vkGetImageMemoryRequirements) X(vkBindImageMemory) X(vkFreeMemory) X(vkDestroyBuffer) \
   X(vkCreateShaderModule) X(vkDestroyShaderModule) X(vkCreatePipelineLayout) \
   X(vkCreateGraphicsPipelines) X(vkCreateCommandPool) X(vkAllocateCommandBuffers) X(vkCreateSemaphore) \
   X(vkDestroySemaphore) X(vkCreateFence) X(vkWaitForFences) X(vkResetFences) X(vkAcquireNextImageKHR) \
@@ -85,7 +85,7 @@ struct Renderer {
   VkSampler nearest, linear;
   VkImage skinTex = 0; VkDeviceMemory skinMem; VkImageView skinView;
   VkImage mapTex = 0; VkDeviceMemory mapMem; VkImageView mapView;
-  VkBuffer mapVb, mapIb; VkDeviceMemory mapVm, mapIm; uint32_t mapOpaque = 0, mapAdd = 0;
+  VkBuffer mapVb = 0, mapIb = 0; VkDeviceMemory mapVm = 0, mapIm = 0; uint32_t mapOpaque = 0, mapAdd = 0;
   VkCommandPool pool;
   VkSwapchainKHR sc = 0;
   VkExtent2D ext = {0, 0};
@@ -437,7 +437,7 @@ static void rendererInit(HINSTANCE hi, HWND hwnd) {
 // an RGBA8 texture (or texture array when array = true) with its whole mip chain: levels[i] holds mip i of every
 // layer back to back. Returns a descriptor set that samples it with the linear, repeating sampler.
 static VkDescriptorSet uploadTexture(uint32_t w, uint32_t h, uint32_t layers, bool array, const std::vector<std::vector<uint8_t>>& levels,
-                                     VkImage& img, VkDeviceMemory& mem, VkImageView& view) {
+                                     VkImage& img, VkDeviceMemory& mem, VkImageView& view, VkDescriptorSet reuse = 0) {
   uint32_t nl = (uint32_t)levels.size();
   VkImageCreateInfo ic = {VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO};
   ic.imageType = VK_IMAGE_TYPE_2D; ic.format = VK_FORMAT_R8G8B8A8_UNORM; ic.extent = {w, h, 1}; ic.mipLevels = nl;
@@ -469,6 +469,8 @@ static VkDescriptorSet uploadTexture(uint32_t w, uint32_t h, uint32_t layers, bo
     off += levels[i].size();
   }
   VkCommandBuffer cb = R.fr[0].cb;
+  vkDeviceWaitIdle(R.dev);  // (a level loaded mid-game: frame 0's command buffer may still be in flight)
+  vkResetCommandBuffer(cb, 0);
   VkCommandBufferBeginInfo bi = {VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};
   bi.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
   vkBeginCommandBuffer(cb, &bi);
@@ -487,10 +489,13 @@ static VkDescriptorSet uploadTexture(uint32_t w, uint32_t h, uint32_t layers, bo
   si.commandBufferCount = 1; si.pCommandBuffers = &cb;
   VKC(vkQueueSubmit(R.q, 1, &si, 0));
   vkQueueWaitIdle(R.q);
-  VkDescriptorSet set;
-  VkDescriptorSetAllocateInfo dai = {VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO};
-  dai.descriptorPool = R.dpool; dai.descriptorSetCount = 1; dai.pSetLayouts = &R.dsl;
-  VKC(vkAllocateDescriptorSets(R.dev, &dai, &set));
+  vkDestroyBuffer(R.dev, sb, 0); vkFreeMemory(R.dev, sm, 0);
+  VkDescriptorSet set = reuse;
+  if (!set) {
+    VkDescriptorSetAllocateInfo dai = {VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO};
+    dai.descriptorPool = R.dpool; dai.descriptorSetCount = 1; dai.pSetLayouts = &R.dsl;
+    VKC(vkAllocateDescriptorSets(R.dev, &dai, &set));
+  }
   VkDescriptorImageInfo ii = {R.linear, view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
   VkWriteDescriptorSet wd = {VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
   wd.dstSet = set; wd.dstBinding = 0; wd.descriptorCount = 1;
@@ -502,7 +507,9 @@ static void rendererSkinTexture(uint32_t w, uint32_t h, uint32_t layers, const s
   R.skinSet = uploadTexture(w, h, layers, true, levels, R.skinTex, R.skinMem, R.skinView);
 }
 static void rendererMapTexture(uint32_t w, uint32_t h, uint32_t layers, const std::vector<std::vector<uint8_t>>& levels) {
-  R.mapSet = uploadTexture(w, h, layers, true, levels, R.mapTex, R.mapMem, R.mapView);
+  // (another level: the old texture goes, its descriptor set is pointed at the new one)
+  if (R.mapTex) { vkDeviceWaitIdle(R.dev); vkDestroyImageView(R.dev, R.mapView, 0); vkDestroyImage(R.dev, R.mapTex, 0); vkFreeMemory(R.dev, R.mapMem, 0); }
+  R.mapSet = uploadTexture(w, h, layers, true, levels, R.mapTex, R.mapMem, R.mapView, R.mapSet);
 }
 // the map's vertex buffer stays mapped (host visible) so flat colours can be rewritten in place
 static Vtx* gMapVtxMapped = nullptr;
@@ -511,6 +518,12 @@ static void rendererWaitIdle() { if (R.dev) vkDeviceWaitIdle(R.dev); }
 // the map's static geometry: indices [0, nOpaque) are solid, the next nAdd are additive (beams)
 static void rendererMapMesh(const Vtx* v, uint32_t nv, const uint32_t* idx, uint32_t nOpaque, uint32_t nAdd) {
   void* p;
+  if (R.mapVb) {
+    vkDeviceWaitIdle(R.dev);
+    vkDestroyBuffer(R.dev, R.mapVb, 0); vkFreeMemory(R.dev, R.mapVm, 0);
+    vkDestroyBuffer(R.dev, R.mapIb, 0); vkFreeMemory(R.dev, R.mapIm, 0);
+    R.mapVb = R.mapIb = 0; gMapVtxMapped = nullptr;
+  }
   makeBuffer(sizeof(Vtx) * nv, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT, R.mapVb, R.mapVm, &p);
   memcpy(p, v, sizeof(Vtx) * nv);
   gMapVtxMapped = (Vtx*)p;

@@ -156,6 +156,20 @@ THE MAP: "UNBALANCED BY ACID" (goochie's uploads\acidwdm2_converted.map)
   plus mega, red/yellow/green armour, +25 and +5 health (shards are skipped). The func_plat lift rests lowered under the floor,
   so it's left out. (Aerowalk and tools\export_map.py are no longer built in; the box test room is still the
   fallback.)
+  MORE LEVELS (F1 LEVEL: ACID / JH BLUE / JH GREEN / JH RED, saved in duel.cfg): goochie's three Warfork maps
+  (uploads\jh_blue.bsp, jh_green.bsp, jh_red.bsp), baked into the exe as compiled BSPs and read by src/map.h
+  bspToEnts. It reads Quake 3 IBSP and Warfork / Qfusion FBSP (q3map2's RBSP layout). The entity lump plus each
+  brush entity's brushes, rebuilt from the plane lump, give the same shape as a .map, so a level is built exactly
+  like ACID: collision, flat colours, the AO bake, items, spawns, teleporters and the bot's graph. A brush collides
+  when its contents are solid or player clip, so water and fog volumes are left out. A side is drawn when the
+  brush is solid and its shader isn't nodraw / hint / skip or a tool texture. Curved patches are tessellated
+  (4 x 4 quads per 3 x 3 control block) into thin 4-unit triangle prisms, so they're drawn, lit and collided
+  with like brushes (JH GREEN: 71 patches, JH RED: 99). misc_model triangles would be drawn only (these maps have
+  none). Jump pads (trigger_push -> target_position) get Quake 3's launch speed (AimAtTarget). A spawn the bigger
+  player box gets stuck in is moved to the nearest free spot. Changing level rebuilds everything and starts a fresh
+  practice match. That takes a moment for the bake and the bot's routes. Not while online. -shot saves
+  shots\duel_level_<name>.png from a spawn on each, and -selftest checks that each loads, has free spawns and a
+  nav graph.
   The practice bot finds its way with a walking graph built at load: standing spots on a 32-unit grid, links
   for walking, stepping and dropping, plus stairs and running jumps tried out with the real player movement,
   and the teleporters as one-way links. It can't route to the red armour or the lowest spawn (those take jumps
@@ -196,6 +210,8 @@ CONTROLS (the defaults: every one is an action you can rebind in OPTIONS > HOTKE
   F1              debug menu (mouse is freed while it's open; click or Up/Down + Enter). It also opens over
                   the main menu; ESC closes it there.
                     PRACTICE - start a practice match (RESTART PRACTICE in one; leaves an online game).
+                    LEVEL - ACID / JH BLUE / JH GREEN / JH RED: loads that map and starts practice on it
+                               (offline only; see MORE LEVELS)
                                Moved here from the ESC menu. Starting it closes the panel.
                     BOT - add / remove the practice bot and pick its skill: OFF / DUMMY (moves, never
                                shoots) / FIGHTER (shoots back). (Moved here from the ESC menu.)

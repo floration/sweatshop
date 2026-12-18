@@ -107,6 +107,7 @@ static GradeKnob gCharK[] = {
 // the enemy's colour (rail, trails, name): the green of its matcap, turned by ENEMY HUE
 static const float ENEMY_BASE[3] = {0.66f, 1.0f, 0.0f};
 static const int NCHARK = (int)(sizeof gCharK / sizeof gCharK[0]);
+static bool gMapRecolour = false;  // a new level's mesh: the flat colours go on again
 static void charUpdate() {
   // the knobs are in Quake 3 player size; everything they set is scaled up with the player (PSCALE)
   gMdlOff = V3{(float)gCharK[0].v, (float)gCharK[1].v, (float)gCharK[2].v} * PSCALE;
@@ -121,8 +122,8 @@ static void charUpdate() {
   static bool done = false;
   int now[11] = {gGrade[GR_FLAT].v, gGrade[GR_AO].v};
   for (int k = 0; k < 9; k++) now[2 + k] = gColK[COL_FLOOR * 3 + k].v;
-  if (gHaveMap && rendererMapVerts() && (!done || memcmp(now, last, sizeof now))) {
-    done = true;
+  if (gHaveMap && rendererMapVerts() && (!done || gMapRecolour || memcmp(now, last, sizeof now))) {
+    done = true; gMapRecolour = false;
     memcpy(last, now, sizeof now);
     float cols[3][3];
     for (int c = 0; c < 3; c++) colRGB(COL_FLOOR + c, cols[c]);
@@ -243,6 +244,7 @@ static void loadCfg() {
     else if (!strcmp(k, "bot")) gBotMode = (int)clampf((float)atoi(v), 0, 2);
     else if (!strcmp(k, "fs")) gFullscreen = atoi(v) != 0;
     else if (!strcmp(k, "phys")) gPhys = atoi(v) == 1 ? 1 : 0;
+    else if (!strcmp(k, "level")) gLevel = std::max(0, std::min(NLEVELS - 1, atoi(v)));
     else if (!strcmp(k, "cgaz")) gCgaz = atoi(v) != 0;
     else if (!strcmp(k, "hitbox")) gDbgHitbox = atoi(v) != 0;
     else if (!strcmp(k, "matcap")) gMatcap = atoi(v) != 0;
@@ -286,7 +288,7 @@ static void saveCfg() {
   for (auto& gk : gGrade) fprintf(f, "%s %d\n", gk.key, gk.v);
   for (auto& gk : gColK) fprintf(f, "%s %d\n", gk.key, gk.v);
   for (auto& gk : gCharK) fprintf(f, "%s %d\n", gk.key, gk.v);
-  fprintf(f, "tshadow2 %d\n", gTextShadow);
+  fprintf(f, "tshadow2 %d\nlevel %d\n", gTextShadow, gLevel);
   { int m = 0; for (int t = 0; t < TRAIL_N; t++) m |= gTrailOn[t] ? 1 << t : 0; fprintf(f, "trails %d\ntrail_t2 %.2f\n", m, FT_LIFE); }
   fprintf(f, "wver %d\n", WCFG_VER);
   for (auto& t : gWT) fprintf(f, "w_%s %g\n", t.key, *t.v);
@@ -704,11 +706,24 @@ static void drawMenu() {
 // A second panel to the right holds the colours (hue / saturation / brightness per colour, RESET COLOURS last).
 // DBG_PRACTICE starts (or restarts) a practice match: goochie moved it here from the ESC menu
 // (goochie: everything about the players, hitboxes, matcap, third person and the CHARACTER knobs, moved to F3)
-enum { DBG_PRACTICE, DBG_BOT, DBG_WDEPTH, DBG_DFOG, DBG_VFOG, DBG_TSHADOW, DBG_GRADE0 };
+enum { DBG_PRACTICE, DBG_LEVEL, DBG_BOT, DBG_WDEPTH, DBG_DFOG, DBG_VFOG, DBG_TSHADOW, DBG_GRADE0 };
 static const int DBG_GRESET = DBG_GRADE0 + NGRADE, DBG_COL0 = DBG_GRESET + 1, DBG_CRESET = DBG_COL0 + NCOLK,
                  DBG_COUNT = DBG_CRESET + 1;
 static int gDbgSel = 0;
 static float gDbgY[DBG_COUNT], gDbgXa[DBG_COUNT], gDbgXb[DBG_COUNT], gDbgH = 0;
+// another level: the map, its mesh and lightmap, the bot's nav graph and the items are all rebuilt, then a fresh
+// practice match starts on it
+static void levelLoad(int k) {
+  rendererWaitIdle();
+  gLevel = k;
+  gHaveMap = false;
+  if (mapLoad()) { navBuild(); navLinkMoves(); }
+  else { gLevel = 0; if (mapLoad()) { navBuild(); navLinkMoves(); } }
+  gMapRecolour = true;
+  startPractice();
+  gSpawnPick = -1;
+  if (gInMatch) centerMsg(LEVELS[gLevel].name);
+}
 static GradeKnob* dbgKnob(int i) {
   if (i >= DBG_GRADE0 && i < DBG_GRESET) return &gGrade[i - DBG_GRADE0];
   if (i >= DBG_COL0 && i < DBG_CRESET) return &gColK[i - DBG_COL0];
@@ -728,6 +743,7 @@ static void dbgLabel(int i, char* out, size_t n) {
       snprintf(out, n, !gInMatch ? "PRACTICE" : gNetMode == NM_OFF ? "RESTART PRACTICE" : "LEAVE ONLINE (PRACTICE)");
       break;
     case DBG_BOT: snprintf(out, n, "BOT  < %s >", BOT_NAMES[gBotMode]); break;
+    case DBG_LEVEL: snprintf(out, n, "LEVEL  < %s >", LEVELS[gLevel].name); break;
     case DBG_WDEPTH: snprintf(out, n, "WORLD DEPTH  < %s >", gWorldDepth ? "ON" : "OFF"); break;
     case DBG_DFOG: snprintf(out, n, "DISTANCE FOG  < %d >", gDistFog); break;
     case DBG_VFOG: snprintf(out, n, "VOLUME FOG  < %d >", gVolFog); break;
@@ -751,6 +767,10 @@ static void dbgToggle(int i, int dir = 1) {
       sndSwitch();
       return;
     case DBG_BOT: menuAdjust(MI_BOT, dir); return;  // join / remove the bot and pick its skill (saves the cfg)
+    case DBG_LEVEL:
+      if (gNetMode != NM_OFF) { centerMsg("LEAVE THE ONLINE GAME TO CHANGE LEVEL"); return; }
+      levelLoad((gLevel + dir + NLEVELS) % NLEVELS);
+      break;
     case DBG_GRESET: for (auto& gk : gGrade) gk.v = gk.def; break;
     case DBG_CRESET: for (auto& gk : gColK) gk.v = gk.def; break;
     case DBG_WDEPTH: gWorldDepth = !gWorldDepth; break;
@@ -1514,7 +1534,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
   WSADATA wsa; WSAStartup(MAKEWORD(2, 2), &wsa);
   loadCfg();
   g_master = gVol / 100.0f;
-  if (gShot) { g_master = 0; gSilent = true; gFullscreen = false; gBotMode = 1; gMatcap = true; gDbgHitbox = false; gThird = true; gWorldDepth = false; gDistFog = 0; gVolFog = 0; for (auto& gk : gGrade) gk.v = gk.def; for (auto& gk : gColK) gk.v = gk.def; for (auto& gk : gCharK) gk.v = gk.def; }
+  if (gShot) { gLevel = 0; g_master = 0; gSilent = true; gFullscreen = false; gBotMode = 1; gMatcap = true; gDbgHitbox = false; gThird = true; gWorldDepth = false; gDistFog = 0; gVolFog = 0; for (auto& gk : gGrade) gk.v = gk.def; for (auto& gk : gColK) gk.v = gk.def; for (auto& gk : gCharK) gk.v = gk.def; }
   fontInit();
   WNDCLASSA wc = {};
   wc.style = CS_OWNDC; wc.lpfnWndProc = wndProc; wc.hInstance = hi; wc.hCursor = LoadCursor(0, IDC_ARROW);
@@ -1827,7 +1847,20 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
       else if (shotStage == 37 && !gGrabOut) {
         char p[MAX_PATH]; snprintf(p, sizeof p, "%s_skel.png", gShot);
         savePng(p, shotPx, gGrabW, gGrabH);
-        break;
+        // then each of the other levels, from a spawn
+        gSkOpen = false;
+        levelLoad(1); gInMatch = true; gMenu = false; shotSetup();
+        shotStage = 38; shotT0 = now();  // (after the load, which bakes a while)
+      } else if (shotStage == 38 && t - shotT0 > 0.3) { gGrabOut = &shotPx; shotStage = 39; }
+      else if (shotStage == 39 && !gGrabOut) {
+        char p[MAX_PATH], nm[32];
+        snprintf(nm, sizeof nm, "%s", LEVELS[gLevel].name);
+        for (char* c = nm; *c; c++) *c = *c == ' ' ? '_' : (char)tolower(*c);
+        snprintf(p, sizeof p, "%s_level_%s.png", gShot, nm);
+        savePng(p, shotPx, gGrabW, gGrabH);
+        if (gLevel + 1 >= NLEVELS) break;
+        levelLoad(gLevel + 1); gInMatch = true; gMenu = false; shotSetup();
+        shotStage = 38; shotT0 = now();
       }
       if (t - shotT0 > 10) break;  // something went wrong: don't hang the build
     }
