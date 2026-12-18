@@ -483,7 +483,7 @@ struct Character {
                         p.v[q].r = (u8)tclamp((int)(c.x * 128), 0, 255); p.v[q].g = (u8)tclamp((int)(c.y * 128), 0, 255); p.v[q].b = (u8)tclamp((int)(c.z * 128), 0, 255); p.v[q].u = f.u[q]; p.v[q].v = f.vv[q]; fogVert(L, p.v[q]); }
                     if (!good) continue; p.flags = PF_3D | (S.gouraud ? PF_GOUR : 0); applyTex(p, atlas, false);
                     if (!S.textures) { p.flags &= ~PF_TEX; for (int q = 0; q < f.n; q++) { p.v[q].r = (u8)tmin(255, p.v[q].r * 170 / 128); p.v[q].g = (u8)tmin(255, p.v[q].g * 170 / 128); p.v[q].b = (u8)tmin(255, p.v[q].b * 150 / 128); } }
-                    int z = (int)(zs / f.n); p.maskZ = (u16)tclamp(z, 0, 65534); ot.add(z, p); }
+                    if (!sane(p)) continue; int z = (int)(zs / f.n); p.maskZ = (u16)tclamp(z, 0, 65534); ot.add(z, p); }
                 continue;
             }
             Part pt = part[b];
@@ -498,7 +498,7 @@ struct Character {
                 if (!good) continue;
                 p.flags = PF_3D | (S.gouraud ? PF_GOUR : 0); applyTex(p, atlas, false);
                 if (!S.textures) { p.flags &= ~PF_TEX; static const u8 RC[8][3] = { {200,150,120}, {200,150,120}, {70,50,36}, {90,96,70}, {56,62,92}, {40,32,28}, {50,50,60}, {30,30,34} }; int reg = BONES[b].region; for (int q = 0; q < 4; q++) { p.v[q].r = (u8)tmin(255, p.v[q].r * RC[reg][0] / 128); p.v[q].g = (u8)tmin(255, p.v[q].g * RC[reg][1] / 128); p.v[q].b = (u8)tmin(255, p.v[q].b * RC[reg][2] / 128); } }
-                int z = (int)(zs / 4); p.maskZ = (u16)tclamp(z, 0, 65534); ot.add(z, p);
+                if (!sane(p)) continue; int z = (int)(zs / 4); p.maskZ = (u16)tclamp(z, 0, 65534); ot.add(z, p);
             }
         }
     }

@@ -105,7 +105,7 @@ struct Crawler {
     }
 
     // ---- drawing ----
-    void emit(psx::Prim& p, int n, float zs) { using namespace psx; p.flags = PF_3D | (S.gouraud ? PF_GOUR : 0); applyTex(p, atlas, false); int z = (int)(zs / n); p.maskZ = (u16)tclamp(z, 0, 65534); ot->add(z, p); }
+    void emit(psx::Prim& p, int n, float zs) { using namespace psx; if (!psx::sane(p)) return; p.flags = PF_3D | (S.gouraud ? PF_GOUR : 0); applyTex(p, atlas, false); int z = (int)(zs / n); p.maskZ = (u16)tclamp(z, 0, 65534); ot->add(z, p); }
     void col(psx::Vert& v, vec3 c, float emis) { using namespace psx; c = c + V(emis, emis * .7f, emis * .7f); v.r = (u8)tclamp((int)(c.x * 128), 0, 255); v.g = (u8)tclamp((int)(c.y * 128), 0, 255); v.b = (u8)tclamp((int)(c.z * 128), 0, 255); fogVert(*L, v); }
     // a textured box in the frame (R, P); t0 / t1 shrink its bottom / top end
     void box(const mat3& R, vec3 P, vec3 mn, vec3 mx, float t0, float t1, ARect r, float emis = 0) {

@@ -234,6 +234,14 @@ struct TexMgr {
     }
     Tex withClut(Tex t, const u16* pal) { clut(pal, 16, t.clutx, t.cluty); return t; }
 };
+// a polygon worth drawing: no vertex grazing the near plane (where projection blows up into long spikes) and no larger
+// than the PS1 GPU would take (1023 x 511) - the hardware simply dropped such primitives too
+static int g_insaneDropped = 0;   // how many were dropped (the self test reports it)
+static inline bool sane(const Prim& p) {
+    float x0 = 1e9f, x1 = -1e9f, y0 = 1e9f, y1 = -1e9f;
+    for (int i = 0; i < p.n; i++) { if (p.v[i].z < 250) { g_insaneDropped++; return false; } x0 = tmin(x0, p.v[i].x); x1 = tmax(x1, p.v[i].x); y0 = tmin(y0, p.v[i].y); y1 = tmax(y1, p.v[i].y); }
+    if (x1 - x0 > 1023 || y1 - y0 > 511) { g_insaneDropped++; return false; } return true;
+}
 static inline void applyTex(Prim& p, const Tex& t, bool window) {
     p.flags |= PF_TEX; p.tpx = t.tpx; p.tpy = t.tpy; p.tdepth = t.depth; p.clutx = t.clutx; p.cluty = t.cluty;
     if (window) { p.twmx = t.twmx; p.twmy = t.twmy; p.twox = t.twox; p.twoy = t.twoy; }

@@ -165,7 +165,14 @@ struct Engine {
         }
     }
     // a thin glowing line in the world (laser, tracer): cut into pieces so the part in front of the camera still draws
-    void beamLine(const psx::Gte& g, vec3 a, vec3 b, vec3 col, float wpx) {
+    // noMask: this many metres from a are drawn over everything (a laser leaving its lamp through the tower's own platform)
+    void beamLine(const psx::Gte& g, vec3 a, vec3 b, vec3 col, float wpx, float noMask = 0) {
+        using namespace psx; float L = len(b - a); int n = tclamp((int)(L / 1.5f) + 1, 1, 80);
+        if (noMask > 0 && L > noMask + .05f) { vec3 m = a + (b - a) * (noMask / L); beamLineSeg(g, a, m, col, wpx, false); a = m; L = len(b - a); n = tclamp((int)(L / 1.5f) + 1, 1, 80); }
+        else if (noMask > 0) { beamLineSeg(g, a, b, col, wpx, false); return; }
+        beamLineSeg(g, a, b, col, wpx, true);
+    }
+    void beamLineSeg(const psx::Gte& g, vec3 a, vec3 b, vec3 col, float wpx, bool masked) {
         using namespace psx; float L = len(b - a); int n = tclamp((int)(L / 1.5f) + 1, 1, 80);
         for (int i = 0; i < n; i++) { vec3 p0 = mix(a, b, (float)i / n), p1 = mix(a, b, (float)(i + 1) / n); Vert v0, v1; bool o0 = g.rtp(p0, v0), o1 = g.rtp(p1, v1);
             if (!o0 && !o1) continue;
@@ -175,7 +182,7 @@ struct Engine {
             Prim p; p.n = 4; Vert* q[4] = { &p.v[0], &p.v[1], &p.v[2], &p.v[3] }; *q[0] = v0; *q[1] = v1; *q[2] = v0; *q[3] = v1;
             p.v[0].x += nx; p.v[0].y += ny; p.v[1].x += nx; p.v[1].y += ny; p.v[2].x -= nx; p.v[2].y -= ny; p.v[3].x -= nx; p.v[3].y -= ny;
             for (int k = 0; k < 4; k++) { float f = 1 - fogAt(p.v[k].z) * .45f; p.v[k].r = (u8)tclamp((int)(col.x * f), 0, 255); p.v[k].g = (u8)tclamp((int)(col.y * f), 0, 255); p.v[k].b = (u8)tclamp((int)(col.z * f), 0, 255); }
-            p.flags = PF_3D | PF_GOUR | PF_SEMI | PF_ALLSEMI | PF_MASKPX; p.semi = 1; p.maskZ = 0; ot.add((int)((v0.z + v1.z) * .5f) - 30, p); }
+            p.flags = PF_3D | PF_GOUR | PF_SEMI | PF_ALLSEMI | (masked ? PF_MASKPX : 0); p.semi = 1; p.maskZ = masked ? 0 : 0xffff; ot.add((int)((v0.z + v1.z) * .5f) - 30, p); }
     }
     // window glass, drawn live over the baked view: a tinted pane (half see-through), and when the flashlight is on it,
     // a sheen where the beam lands, a few streaks catching the light, and the torch's own reflection as a hot spot
@@ -239,7 +246,8 @@ struct Engine {
                         Prim q; q.n = 4; if (g.rtp(m0, q.v[0]) && g.rtp(m1, q.v[1]) && g.rtp(o0, q.v[2]) && g.rtp(o1, q.v[3])) { col(q.v[0], 120, 1); col(q.v[1], 120, 1); col(q.v[2], 22, 1); col(q.v[3], 22, 1); put(q); } } }
             }
             glowCol(g, b.head, 1.3f, V(255, 250, 225));   // the lamp's glare
-            if (b.laser) { beamLine(g, b.head + V(0, -.25f, 0), b.laserTo, V(210, 14, 10), 1.1f); glowCol(g, b.laserTo, .22f, V(255, 40, 30), -90); glowCol(g, b.laserTo, .07f, V(255, 220, 200), -95); }
+            if (b.laser) { vec3 lo = b.head + V(0, -.25f, 0), dd = lo - g.camPos; float dl = len(dd), t = dl - 1.6f; bool seen = dl < 2.2f || sc.bvh.hit(g.camPos + dd * (.5f / dl), dd * (1 / dl), t) < 0;   // only when the lamp itself is in view
+                beamLine(g, lo, b.laserTo, V(210, 14, 10), 1.1f, seen ? 3.5f : 0); glowCol(g, b.head + V(0, -.25f, 0), .18f, V(255, 40, 30), -90); glowCol(g, b.laserTo, .22f, V(255, 40, 30), -90); glowCol(g, b.laserTo, .07f, V(255, 220, 200), -95); }
             if (b.beacon > 0) glowCol(g, b.head + V(0, 1.7f, 0), .5f + 1.4f * b.beacon, V(255, 30, 20) * (.4f + .6f * b.beacon));
             if (b.muzzle > 0) glowCol(g, b.head + V(0, -.25f, 0), 3.5f * b.muzzle, V(255, 230, 170));
             if (b.tracer) beamLine(g, b.head + V(0, -.25f, 0), b.tracerTo, V(255, 210, 120), 1.6f);
