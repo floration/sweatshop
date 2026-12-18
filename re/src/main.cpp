@@ -240,6 +240,11 @@ static void runShots() {
         { float moved[2]; std::string ty = ZK_NAMES[g_G.zs[0].look];   // the editor's per-type speed: x2 should cover about twice the ground
           for (int r = 0; r < 2; r++) { if (r) g_E.sc.mobSpeed[ty] = 2; startPlay(sc.spawnFloor, P(6.5f, 5.6f), PI / 2); g_G.zs[0].pos = g_G.pos + V(-4.5f, 0, 0); g_G.zs[0].aware = true; step(45);
               vec3 p0 = g_G.zs[0].pos; step(51); moved[r] = len(g_G.zs[0].pos - p0); LOG("zombie speed: run %d state %d here %d walk %d", r, g_G.zs[0].st, (int)g_G.here(g_G.zs[0]), (int)sc.walk(sc.spawnFloor, g_G.zs[0].pos.x, g_G.zs[0].pos.z)); }
+          { float turned[2]; float keep = g_E.sc.turnOf(ty);   // turning: the same zombie made to face away, how far it comes round in half a second
+            for (int r = 0; r < 2; r++) { g_E.sc.mobSpeed.erase(ty); if (r) g_E.sc.mobTurn[ty] = 3; else g_E.sc.mobTurn.erase(ty); startPlay(sc.spawnFloor, P(6.5f, 5.6f), PI / 2); g_G.zs[0].pos = g_G.pos + V(-4.5f, 0, 0); g_G.zs[0].aware = true; step(20);
+                vec3 to = g_G.pos - g_G.zs[0].pos; float want = atan2f(to.x, -to.z); g_G.zs[0].yaw = want + 2.5f; float y0 = g_G.zs[0].yaw; step(15); turned[r] = fabsf(wrapAngle(g_G.zs[0].yaw - y0)) * 180 / PI; }
+            if (fabsf(keep - 1) > .001f) g_E.sc.mobTurn[ty] = keep; else g_E.sc.mobTurn.erase(ty);
+            LOG("zombie turning: %s came round %.0f deg at x1, %.0f deg at x3 in 0.5 s (%s); crawler default x%.2f", ty.c_str(), turned[0], turned[1], turned[1] > turned[0] * 1.8f ? "ok" : "NOT FASTER", g_E.sc.turnOf("crawler")); }
           g_E.sc.mobSpeed.erase(ty); Scene c4; c4.parse("speed " + ty + " 1.75\n"); std::string tx = c4.text();
           LOG("zombie speed: %s moved %.2f m at x1, %.2f m at x2 (%s); saved as \"%s\"", ty.c_str(), moved[0], moved[1], moved[1] > moved[0] * 1.5f ? "ok" : "NOT FASTER", tx.find("speed " + ty + " 1.75") != std::string::npos ? "speed line kept" : "LOST"); }
         // blood is lit: a pool half in the flashlight beam, with the light off and on

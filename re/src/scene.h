@@ -153,6 +153,8 @@ struct Scene {
     std::vector<Floor> floors; std::vector<Room> rooms; std::vector<Opening> openings; std::vector<Box> boxes; std::vector<Light> lights; std::vector<Cam> cams; std::vector<Enemy> enemies;
     std::map<std::string, float> mobSpeed;   /* walk speed multiplier per enemy type (guard, clerk, ...): 1 when not listed */
     float speedOf(const std::string& type) const { auto it = mobSpeed.find(type); return it == mobSpeed.end() ? 1.0f : it->second; }
+    std::map<std::string, float> mobTurn;    /* turning speed multiplier per enemy type: 1 when not listed */
+    float turnOf(const std::string& type) const { auto it = mobTurn.find(type); return it == mobTurn.end() ? 1.0f : it->second; }
     P2 spawn = { 0, 0 }; float spawnYaw = 0; int spawnFloor = 0; BakeCfg bake; float wallT = .3f;   // the gap left between neighbouring rooms (= wall thickness)
     // derived
     std::vector<Face> faces; std::vector<Seg> solid; std::vector<std::vector<P2>> walkPolys, blockPolys; std::vector<int> walkFloor, blockFloor; BVH bvh; std::vector<WalkGrid> grids; u32 geoHash = 0;
@@ -207,6 +209,7 @@ struct Scene {
             else if (k == "walls") { Args a(t, {}); wallT = clampf(a.n(0, .3f), .02f, 2); }
             else if (k == "ambient") { Args a(t, {}); ambient = V(a.n(0), a.n(1), a.n(2)); }
             else if (k == "speed" && t.size() >= 3) { float v = clampf((float)atof(t[2].s.c_str()), .1f, 5); if (fabsf(v - 1) > .001f) mobSpeed[t[1].s] = v; }
+            else if (k == "turn" && t.size() >= 3) { float v = clampf((float)atof(t[2].s.c_str()), .1f, 10); if (fabsf(v - 1) > .001f) mobTurn[t[1].s] = v; }
             else if (k == "fog") { Args a(t, {}); fogNear = a.n(0, 7); fogFar = a.n(1, 18); fogCol = V(a.n(2), a.n(3), a.n(4)); }
             else if (k == "bake") { for (size_t i = 1; i + 1 < t.size(); i += 2) { float v = (float)atof(t[i + 1].s.c_str()); const std::string& w = t[i].s; if (w == "ss") bake.ss = tclamp((int)v, 1, 6); else if (w == "mdec") bake.mdec = v; else if (w == "dither") bake.dither = v != 0; else if (w == "exposure") bake.exposure = v; else if (w == "grain") bake.grain = v; else if (w == "ao") bake.ao = (int)v; } }
             else if (k == "level") { Args a(t, A_LEVEL); Floor fl; fl.name = a.words.empty() ? "floor" : a.words[0]; fl.elev = a.f("elev", 0); fl.desc = a.s("desc");
@@ -324,6 +327,7 @@ struct Scene {
           if (run) o += "\n"; }
         for (auto& e : enemies) { L("enemy %s f %d %s %s %s hp %d", quote(e.name).c_str(), e.floor, f2(e.p.x, x1), f2(e.p.z, x2), f2(roundf(e.yaw * 180 / PI), x3), e.hp); if (e.kind != "zombie") L(" kind %s", e.kind.c_str()); if (!e.desc.empty()) L(" desc %s", quote(e.desc).c_str()); o += "\n"; }
         for (auto& s : mobSpeed) if (fabsf(s.second - 1) > .001f) L("speed %s %.2f\n", s.first.c_str(), s.second);
+        for (auto& s : mobTurn) if (fabsf(s.second - 1) > .001f) L("turn %s %.2f\n", s.first.c_str(), s.second);
         return o;
     }
     bool save(const std::string& file) const { std::string t = text(); FILE* f = fopen(file.c_str(), "wb"); if (!f) return false; fwrite(t.data(), 1, t.size(), f); fclose(f); return true; }

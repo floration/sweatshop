@@ -70,17 +70,17 @@ model signal_receiver_etx_2.glb          ok 0.25 x 0.33 x 0.15 m, 1054 tris
 models: 63 of 63 loaded from models\, 9 distinct images
 scene props: 18 (0 missing)
 scene scenes\sample.scn: 3 floors, 6 rooms, 9 doors/windows, 15402 faces, 11 cameras, 14 lights
-round trip: identical (14826 chars)
+round trip: identical (14844 chars)
 round trip values: boxes and rooms preserved
 baked hallA in 172 ms
-baked hallB in 141 ms
-baked corrW in 140 ms
+baked hallB in 140 ms
+baked corrW in 141 ms
 baked corrE in 172 ms
-baked office in 219 ms
+baked office in 203 ms
 baked store in 219 ms
 baked archive in 140 ms
 baked yardA in 110 ms
-baked yardB in 140 ms
+baked yardB in 125 ms
 baked yardC in 125 ms
 baked yardD in 125 ms
 walk: frame 132 camera -> hallB at 4.49 6.66
@@ -103,8 +103,8 @@ glass: 1 pane(s) lit by the torch from the room camera
 glass: first person, torch 1, 1 pane(s) lit
 zombies: 5 enemies in the scene, kinds guard clerk drifter janitor
 crawler: started 9.0 m away, hit you after 7.0 s (state 2), you at 60 hp
-crawler: in yardA, 121 polygons too close to the camera dropped (no spikes), cam yardA
-crawler: highest bone 1.33 m above the yard floor (ok)
+crawler: in yardA, 110 polygons too close to the camera dropped (no spikes), cam yardA
+crawler: highest bone 1.32 m above the yard floor (ok)
 areas: in the hall 2 of 3 zombies on this floor are live ( zombie janitor ), the office clerk moved 0.00 m in 2 s
 zombie: zombie at 6.40 1.90, 5 shots to kill
 zombie: aware 1, came to 2.39 m of you after 3.5 s (state 1)
@@ -116,10 +116,11 @@ zombie: you died after 4 bites
 zombie: Enter restarts: hp 100, zombie hp 5
 zombie speed: run 0 state 1 here 1 walk 1
 zombie speed: run 1 state 1 here 1 walk 1
+zombie turning: guard came round 43 deg at x1, 129 deg at x3 in 0.5 s (ok); crawler default x2.50
 zombie speed: guard moved 0.73 m at x1, 1.46 m at x2 (ok); saved as "speed line kept"
 blood: pool centre red 8 in the dark, 132 in the flashlight (was a fixed 70 before)
 fp: Q -> phase 1 (target 0)
-fp: baked the first-person view in 156 ms
+fp: baked the first-person view in 172 ms
 fp: recoil kicked the crosshair 10.1 px up, 3.5 px left
 fp: 12 frames later it has settled to 2.4 px from where you aimed
 fp: zombie down after 4 shots (4 hit, one aimed at the head), you at 100 hp
@@ -180,5 +181,5 @@ paint: darkest mesh vertex 133/384, 136 darkened floor vertices
 paint: 254 painted lattice points, 62 dabs, background now stale
 paint: round trip identical (254 points)
 world mesh: 36396 polygons, 62 textures
-share: 18 changes, 878 chars (whole scene 15237 chars), applied back: identical
+share: 18 changes, 878 chars (whole scene 15255 chars), applied back: identical
 shots done

@@ -680,7 +680,7 @@ struct Game {
                     while (z.path.size() > 1 && len2d(sub2(z.path[0], me)) < .3f) z.path.erase(z.path.begin());
                     if (!z.path.empty()) { int best = 0; for (int k = 0; k < (int)z.path.size() && k < 10; k++) if (clearLine(z.floor, me, z.path[k])) best = k; tgt = z.path[best]; around = true; } }
                 else z.path.clear();
-                { float wy = atan2f(tgt.x - me.x, -(tgt.z - me.z)); float wo = wrapAngle(wy - z.yaw); float rate = around ? 3.2f : 1.5f; z.yaw = wrapAngle(z.yaw + clampf(wo, -rate * dt, rate * dt)); if (around && fabsf(wo) > 1.2f) break; }
+                { float wy = atan2f(tgt.x - me.x, -(tgt.z - me.z)); float wo = wrapAngle(wy - z.yaw); float rate = (around ? 3.2f : 1.5f) * sc.turnOf(ZK_NAMES[z.look]); /* the type's turning, set in the editor */ z.yaw = wrapAngle(z.yaw + clampf(wo, -rate * dt, rate * dt)); if (around && fabsf(wo) > 1.2f) break; }
                 float ph = (z.stT / 1.7f + z.seed) * 2 * PI; float sp = .55f * (.4f + .6f * fabsf(sinf(ph)));   // surges with each lurch
                 bool cr = z.look == ZK_CRAWLER; if (cr) sp = 1.15f;                                                 // the crawler scuttles, steady and fast
                 float mul = sc.speedOf(ZK_NAMES[z.look]); sp *= mul;                                                 // the type's speed, set in the editor
