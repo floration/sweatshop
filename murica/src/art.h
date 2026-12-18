@@ -222,9 +222,15 @@ static void buildArt() {
     g_spr[SP_KING].n = 2; for (int f = 0; f < 2; f++) drawKing(g_spr[SP_KING].f[f], f);
     g_spr[SP_EAGLE].n = 4; for (int f = 0; f < 2; f++) { drawEagle(g_spr[SP_EAGLE].f[f], f, 0xff5a3418u, WHITE); drawEagle(g_spr[SP_EAGLE].f[2 + f], f, 0xffe0a010u, 0xfffff0a0u); }
     // pickups
-    Anim& co = g_spr[SP_COIN]; co.n = 4; float cw[4] = { 4.5f, 3.2f, 1.2f, 3.2f };
-    for (int f = 0; f < 4; f++) { co.f[f].make(12, 12); co.f[f].oEllipse(6, 6, cw[f], 4.5f, C_GOLD); if (cw[f] > 2) co.f[f].ellipse(6, 6, cw[f] - 2, 2.5f, 0xffffe890u); }
-    { Img& m = g_spr[SP_BILL].f[0]; g_spr[SP_BILL].n = 1; m.make(28, 15); m.oRect(1, 1, 26, 13, 0xff8cc87cu); m.frame(3, 3, 22, 9, 0xff3a7a3au); m.oEllipse(14, 7.5f, 4, 4, 0xffd8f0d0u); if (g_pf.ok) text(m, 12, 3, "$", 0xff1a5a1au); }
+    // the small drops are dollar bills tumbling end over end (4 frames: flat, turning, edge-on, turning back)
+    Anim& co = g_spr[SP_COIN]; co.n = 4; const int bw[4] = { 14, 9, 2, 9 };
+    for (int f = 0; f < 4; f++) { Img& m = co.f[f]; m.make(18, 12); int w = bw[f], x0 = 9 - w / 2 - 1;
+        m.rect(x0, 2, w + 2, 9, BLACK);                                        // outline
+        if (w > 2) { m.rect(x0 + 1, 3, w, 7, 0xff33ff22u); m.frame(x0 + 2, 4, w - 2, 5, 0xff005500u); }
+        else m.rect(x0 + 1, 3, w, 7, 0xff005500u);                            // seen edge-on
+        if (w >= 9) { int cx = x0 + 1 + w / 2; m.rect(cx - 1, 5, 2, 3, 0xff005500u); }   // the portrait blob
+    }
+    { Img& m = g_spr[SP_BILL].f[0]; g_spr[SP_BILL].n = 1; m.make(28, 15); m.oRect(1, 1, 26, 13, 0xff33ff22u); m.frame(3, 3, 22, 9, 0xff005500u); m.oEllipse(14, 7.5f, 4, 4, 0xffffee99u); if (g_pf.ok) text(m, 12, 3, "$", 0xff005500u); }
     { Img& m = g_spr[SP_BAG].f[0]; g_spr[SP_BAG].n = 1; m.make(24, 26); m.oEllipse(12, 16, 10, 9, 0xffd8b070u); float nk[] = { 8, 9, 16, 9, 19, 2, 5, 2 }; m.oPoly(nk, 4, 0xffd8b070u); m.line(7, 9, 17, 9, 0xff8a5020u, 2); if (g_pf.ok) text(m, 9, 12, "$", 0xff1a7a1au, 1, true); }
     { Img& m = g_spr[SP_FEATHER].f[0]; g_spr[SP_FEATHER].n = 1; m.make(16, 30);
       float v[] = { 8, 1, 13, 8, 13, 19, 9, 25, 3, 19, 3, 8 }; m.oPoly(v, 6, 0xfff8f8f0u); float tip[] = { 8, 1, 12, 6, 4, 6 }; m.poly(tip, 3, 0xff5a3418u);

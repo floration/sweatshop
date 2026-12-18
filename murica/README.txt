@@ -34,7 +34,7 @@ THE GAME
 - Anything hostile that gets past you costs a feather, so shoot it before it reaches the left edge.
 - Tax forms don't hurt you - they AUDIT you (you lose 15% of your cash).
 - Feathers are your health. Shoot (or touch) a feather to get one back.
-- Kills drop coins that fly to you. Kill fast for a combo: more cash per kill.
+- Kills drop tumbling dollar bills that fly to you. Kill fast for a combo: more cash per kill.
 - Shoot the blue star badges for power-ups: Minigun, Spread Shot, Fireworks, Slow-mo, Star Shield,
   Double Cash, Eagle Squad, Freedom Nuke. Golden eagles and blue balloons carry them.
 - Between waves the Freedom Store sells upgrades that stack: Rapid Fire, Extended Mag, Speed Loader,
