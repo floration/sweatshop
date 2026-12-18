@@ -6,7 +6,7 @@
 #pragma once
 
 enum { M_DRIFT, M_SINE, M_HOVER, M_CHARGE, M_BOUNCE, M_ZIGZAG, M_DIVE, M_GROUND, M_DIAG, M_FAST };
-enum { A_NONE, A_AIM, A_FAN3, A_LOB, A_LOB2, A_RING, A_SPRAY, A_SPAWN, A_EXPLODE };
+enum { A_NONE, A_AIM, A_FAN3, A_LOB, A_LOB2, A_RING, A_SPRAY, A_SPAWN, A_EXPLODE, A_HEAL };
 enum { F_SMALL = 1, F_OBST = 2, F_BONUS = 4, F_BAG = 8, F_GROUP = 16, F_FLOOR = 32, F_BIGSINE = 64 };
 
 #define ROSTER(X) \
@@ -81,4 +81,17 @@ X(STRIKER,  "High Striker",        40, 120, 10, 46, 10, 0.4f, M_GROUND, 40, A_AI
 X(CAROUSEL, "Carousel Horse",      10,  40, 16, 26,  6, 1.0f, M_SINE,  100, A_NONE,    0, 0.0f, 0xffffffffu, 0, "OFF THE MERRY-GO-ROUND!", "carousel horse", "Rides up and down on its brass pole.", "Round and round it goes.", "") \
 X(PLUSH,    "Giant Plush Prize",    3, 150, 16, 18,  5, 0.3f, M_SINE,   80, A_NONE,    0, 0.0f, 0xff5555ffu, F_BONUS | F_BAG, "WINNER!", "plush prize", "The giant stuffed prize nobody ever wins.", "Bonus: shoot it for a money bag.", "") \
 X(BUMPER,   "Bumper Car",          12,  40, 20, 14,  5, 1.1f, M_ZIGZAG,140, A_NONE,    0, 0.0f, 0xff5555ffu, 0, "BUMPED OFF!", "bumper car", "Zig-zags in, sparks flying off its pole.", "No head-on collisions. Ha.", "") \
-X(LEMONADE, "Lemonade",             8,  30, 10, 18,  4, 1.2f, M_HOVER, 100, A_FAN3,   10, 1.8f, 0xffffff44u, 0, "SQUEEZED!", "lemonade", "Fresh-squeezed, giant cup. Parks and", "flings ice cubes three at a time.", "")
+X(LEMONADE, "Lemonade",             8,  30, 10, 18,  4, 1.2f, M_HOVER, 100, A_FAN3,   10, 1.8f, 0xffffff44u, 0, "SQUEEZED!", "lemonade", "Fresh-squeezed, giant cup. Parks and", "flings ice cubes three at a time.", "") \
+X(FIREMAN,  "Firefighter",         14,  50, 16, 28,  6, 1.0f, M_HOVER,  90, A_SPRAY,  10, 2.0f, 0xffaa0000u, 0, "PUT OUT!", "firefighter", "Helmet, turnout coat and a firehose.", "Parks and hoses you down with a", "sweeping jet of water.") \
+X(LAWYER,   "Lawyer",              10,  60, 15, 28,  7, 1.0f, M_HOVER,  90, A_FAN3,   33, 1.8f, 0xff555555u, 0, "CASE DISMISSED!", "lawyer", "Suit, briefcase, billable hours. Parks and", "serves you fans of legal papers.", "Objection! Sustained.") \
+X(BULLRIDER,"Bull Rider",          22,  70, 24, 30,  8, 0.9f, M_BOUNCE,130, A_NONE,    0, 0.0f, 0xffaa5500u, 0, "EIGHT SECONDS!", "bull rider", "A cowboy hanging on to a bucking bull", "for dear life. Big hops, no brakes.", "") \
+X(OFFICER,  "Beat Cop",            12,  45, 15, 28,  5, 1.1f, M_HOVER,  90, A_LOB,    34, 1.5f, 0xff0000bbu, 0, "BADGE RETURNED!", "beat cop", "Walks the beat with a whistle. Parks and", "throws donuts at you.", "Freeze!") \
+X(MEDIC,    "Paramedic",           12,  50, 15, 28,  6, 0.8f, M_HOVER,  90, A_HEAL,    0, 2.4f, 0xffffffffu, 0, "CODE BLUE!", "paramedic", "Parks behind the line and patches up the", "enemies around him. Shoot him first!", "") \
+X(PLUMBER,  "Plumber",             12,  45, 15, 28,  5, 1.1f, M_HOVER,  90, A_LOB,    45, 1.6f, 0xff555555u, 0, "CLOGGED!", "plumber", "Coveralls, tool belt, a plunger for every", "occasion. Lobs plungers at you.", "") \
+X(HOOPS,    "Basketball Player",   14,  50, 15, 32,  6, 1.1f, M_BOUNCE,140, A_LOB,    46, 1.6f, 0xffff7722u, 0, "REJECTED!", "basketball player", "Jumps in on huge hops and shoots", "basketballs at you. Nothing but net.", "") \
+X(SINGER,   "Country Singer",      12,  50, 15, 28,  7, 1.0f, M_HOVER,  80, A_RING,   32, 2.2f, 0xffffbb22u, 0, "ENCORE!", "country singer", "Rhinestone suit, big hat, a microphone.", "Belts out rings of musical notes.", "") \
+X(ACTOR,    "Movie Star",          12,  60, 15, 28,  8, 1.0f, M_HOVER,  90, A_FAN3,   15, 1.8f, 0xffffbb22u, 0, "CUT!", "movie star", "Sunglasses indoors. Parks and throws", "autographed stars at you.", "Ready for the close-up.") \
+X(SOLDIER,  "G.I.",                16,  55, 15, 28,  7, 1.0f, M_HOVER,  90, A_SPRAY,   0, 2.0f, 0xff005500u, 0, "AT EASE!", "g.i.", "Helmet, fatigues, standard issue rifle.", "Parks and fires bursts down your row.", "") \
+X(FARMER,   "Farmer",              12,  45, 15, 28,  5, 1.1f, M_HOVER,  90, A_LOB2,   47, 1.8f, 0xff0000bbu, 0, "HARVESTED!", "farmer", "Straw hat, overalls, a pitchfork and a", "basket of eggs. Lobs them two at a time.", "") \
+X(BATTER,   "Batter",              12,  50, 15, 28,  7, 1.0f, M_HOVER,  90, A_AIM,    17, 1.3f, 0xffffffffu, 0, "STRUCK OUT!", "batter", "Steps up to the plate and lines", "fastballs straight back at you.", "") \
+X(QB,       "Quarterback",         14,  55, 15, 28,  8, 0.9f, M_HOVER,  90, A_SPAWN, E_FOOTBALL, 1.8f, 0xffaa0000u, 0, "SACKED!", "quarterback", "Drops back and throws footballs at you.", "Shoot the ball or shoot the arm.", "")

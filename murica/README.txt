@@ -85,6 +85,11 @@ THE GAME
   (headbutt charge), the Butter Cow (a huge obstacle in its glass case), prize roosters, show sheep, giant
   show rabbits, pick-a-duck ducks (in flocks), the High Striker (rings its bell, fires the puck),
   carousel horses, bumper cars, giant lemonades and the Giant Plush Prize (bonus, like the blue ribbon).
+- Working folks (13 more roster rows): firefighters (water jets), lawyers (fans of legal papers), bull
+  riders, beat cops (throw donuts), paramedics (heal every hurt enemy near them - shoot them first),
+  plumbers (lob plungers), basketball players (jump and shoot), country singers (rings of notes), movie
+  stars (autographed stars), G.I.s (rifle bursts), farmers (lob eggs), batters (line drives) and
+  quarterbacks (throw live footballs).
 - The Bait Shop Pyramid (wave 11+, one at a time): a giant glass megastore mini-boss that slides in along
   the ground, casts fans of fishing lures from its tip and releases largemouth bass that flop at you.
   Bring it down for three money bags and a power-up.

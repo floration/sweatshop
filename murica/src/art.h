@@ -1354,6 +1354,89 @@ static void sp_LEMONADE(Img& m, int fr) {   // a giant fresh-squeezed lemonade w
     m.oRect(7, 14, 4, 4, CY); m.oRect(13, 20, 4, 4, CY); m.disc(19, 5, 4, GD); m.line(16, 6, 19, -2, RD, 2);
     eyes(m, 8, 26, 6); m.line(9, 31 + fr, 15, 31, K);
 }
+// ---- the working folks: one body, different uniforms. 36x60, facing left; head at (18,12), torso 9..27 x 20..42
+static void dude(Img& m, int fr, u32 shirt, u32 pants, u32 shoe = 0xff000000u, u32 skin = 0xffffee99u, int w = 36, int h = 60) {
+    m.make(w, h);
+    float k = fr ? 2.0f : -2.0f;
+    m.line(14, 40, 14 + k, 54, pants, 6); m.line(22, 40, 22 - k, 54, pants, 6); m.line(14, 40, 14 + k, 54, K, 1); m.line(22, 40, 22 - k, 54, K, 1);
+    m.oRect((int)(9 + k), 54, 9, 5, shoe); m.oRect((int)(18 - k), 54, 9, 5, shoe);
+    m.oRect(9, 20, 18, 22, shirt); m.oEllipse(18, 12, 7, 8, skin); m.rect(12, 10, 2, 2, K); m.line(12, 16, 16, 16, K);
+}
+static void sp_FIREMAN(Img& m, int fr) {
+    dude(m, fr, 0xff202020u, 0xff202020u); m.line(10, 30, 26, 30, YL, 2); m.line(10, 36, 26, 36, YL, 2);
+    m.oEllipse(18, 6, 10, 5, RD); m.rect(8, 7, 20, 3, RD); m.oRect(15, 2, 6, 5, GD);
+    m.line(10, 26, 2, 30, 0xff202020u, 4); m.line(2, 30, -1, 30, LG, 3); m.line(24, 40, 34, 52, RD, 3); if (fr) m.disc(0, 30, 2, CY);
+}
+static void sp_LAWYER(Img& m, int fr) {
+    dude(m, fr, DG, DG); m.rect(15, 20, 6, 10, W); m.line(18, 21, 18, 30, RD, 2);
+    m.oRect(10, 2, 16, 4, BR); m.rect(9, 3, 4, 3, BR);
+    m.line(10, 26, 4, 36, DG, 4); m.oRect(0, 34, 10, 8, BR); m.rect(4, 33, 3, 2, K);
+    if (fr) { m.oRect(26, 24, 8, 10, W); m.line(27, 27, 32, 27, LG); m.line(27, 30, 32, 30, LG); }
+}
+static void sp_BULLRIDER(Img& m, int fr) {   // a cowboy on a bucking bull, one hand in the air
+    m.make(52, 64); float tilt = fr ? 5.0f : -5.0f;
+    m.oEllipse(28, 40, 20, 11, 0xff202020u); m.oEllipse(9, 36 - tilt, 7, 6, 0xff202020u); m.line(4, 31 - tilt, -1, 26 - tilt, W, 2); m.line(12, 31 - tilt, 16, 26 - tilt, W, 2); m.pset(6, 35 - (int)tilt, RD);
+    for (int i = 0; i < 4; i++) { float x = 14.0f + i * 9; m.line(x, 48, x + (((i + fr) & 1) ? 3 : -3), 62, 0xff202020u, 4); }
+    m.line(47, 36, 51, 46 + tilt, 0xff202020u, 2); m.line(18, 34, 40, 34, RD, 2);
+    m.oRect(22, 16, 12, 14, LB); m.line(24, 28, 20, 38, BL, 4); m.line(32, 28, 34, 38, BL, 4);
+    m.oEllipse(28, 10, 5, 6, SK); m.rect(25, 8, 2, 2, K); m.oEllipse(28, 4, 10, 2, BR); m.oRect(23, 0, 10, 4, BR);
+    m.line(33, 18, 42, 4 + tilt, LB, 3); m.line(23, 20, 20, 32, LB, 3);
+}
+static void sp_OFFICER(Img& m, int fr) {
+    dude(m, fr, BL, NV); m.disc(14, 25, 2, GD); m.line(9, 38, 27, 38, K, 2);
+    m.oRect(10, 1, 16, 6, NV); m.rect(8, 6, 12, 2, K); m.disc(18, 3, 1.5f, GD);
+    m.line(10, 26, 3, 30 - fr * 4.0f, BL, 4); m.oEllipse(2, 30 - fr * 4.0f, 4, 3, GD); m.disc(2, 30 - fr * 4.0f, 1.5f, BL);
+}
+static void sp_MEDIC(Img& m, int fr) {
+    dude(m, fr, W, NV); m.rect(16, 23, 4, 10, RD); m.rect(13, 26, 10, 4, RD); m.line(9, 38, 27, 38, LB);
+    m.oRect(26, 22, 8, 12, RD); m.rect(29, 25, 2, 6, W); m.rect(27, 27, 6, 2, W);
+    m.line(10, 26, 4, 22 - fr * 2.0f, W, 4); m.disc(3, 21 - fr * 2.0f, 2, fr ? LM : SK);
+}
+static void sp_PLUMBER(Img& m, int fr) {
+    dude(m, fr, LG, LG); m.line(9, 36, 27, 36, BR, 3); m.rect(22, 34, 3, 6, DG); m.rect(12, 34, 2, 6, YL);
+    m.oRect(11, 2, 14, 5, BL); m.rect(6, 5, 7, 2, BL);
+    m.line(10, 26, 3, 34, LG, 4); m.line(3, 34, 3, 18, BR, 2); m.oEllipse(3, 16, 4, 3, RD);
+}
+static void sp_HOOPS(Img& m, int fr) {   // jersey, shorts, a ball held up to shoot
+    dude(m, fr, 0xffaa0000u, 0xffaa0000u, W, SK, 36, 66); m.rect(9, 20, 18, 3, W); if (g_pf.ok) text(m, 12, 26, "00", W, 1, true);
+    m.rect(11, 5, 14, 2, W); m.line(12, 40, 12, 48, SK, 4); m.line(24, 40, 24, 48, SK, 4);
+    m.line(10, 24, 6, 6 + fr * 4.0f, SK, 3); m.disc(5, 4 + fr * 4.0f, 5, OR); m.line(0, 4 + fr * 4.0f, 10, 4 + fr * 4.0f, K);
+}
+static void sp_SINGER(Img& m, int fr) {   // rhinestone suit, big hat, a mic on a cord
+    dude(m, fr, W, W, BR); for (int i = 0; i < 6; i++) m.pset(11 + i * 3, 24 + (i & 1) * 8, i & 2 ? CY : GD); m.line(9, 42, 27, 42, GD);
+    m.oEllipse(18, 5, 13, 3, W); m.oRect(12, 0, 12, 6, W); m.rect(12, 4, 12, 1, GD);
+    m.line(10, 26, 5, 16, W, 4); m.oRect(2, 12, 4, 5, DG); m.line(4, 17, 10, 44, K);
+    if (fr) { m.line(0, 8, -2, 4, K); m.disc(-2, 9, 1, K); }
+}
+static void sp_ACTOR(Img& m, int fr) {   // tux, shades, a pen for autographs
+    dude(m, fr, 0xff202020u, 0xff202020u); m.rect(15, 20, 6, 12, W); float bt[] = { 15, 21, 18, 23, 15, 25 }; m.poly(bt, 3, K); float bt2[] = { 21, 21, 18, 23, 21, 25 }; m.poly(bt2, 3, K);
+    m.rect(10, 9, 9, 3, K); m.oEllipse(19, 5, 8, 4, GD);
+    m.line(10, 26, 3, 24 - fr * 3.0f, 0xff202020u, 4); m.line(1, 24 - fr * 3.0f, 3, 18 - fr * 3.0f, YL, 2); starPolyImg(m, 30, 8 + fr * 2.0f, 4, 2, GD);
+}
+static void sp_SOLDIER(Img& m, int fr) {
+    dude(m, fr, DGR, DGR); for (int i = 0; i < 5; i++) m.rect(11 + (i * 7) % 15, 24 + (i * 5) % 14, 3, 3, BR);
+    m.oEllipse(18, 6, 10, 6, DGR); m.rect(8, 7, 20, 2, DGR);
+    m.line(10, 27, 0, 27, K, 3); m.line(10, 27, 18, 31, K, 3); m.line(4, 27, 4, 31, K, 2); if (fr) m.disc(-1, 27, 2, YL);
+    m.line(10, 26, 6, 28, DGR, 4);
+}
+static void sp_FARMER(Img& m, int fr) {   // straw hat, plaid, overalls, pitchfork, egg basket
+    dude(m, fr, RD, BL, BR); m.oRect(11, 26, 14, 16, BL); m.line(12, 20, 12, 26, BL, 2); m.line(24, 20, 24, 26, BL, 2); m.line(10, 22, 26, 22, MR);
+    m.oEllipse(18, 6, 13, 3, GD); m.oRect(12, 0, 12, 6, GD); m.rect(12, 4, 12, 1, RD);
+    m.line(30, 4, 30, 56, BR, 2); m.line(27, 4, 27, 0, LG); m.line(30, 4, 30, 0, LG); m.line(33, 4, 33, 0, LG); m.line(27, 4, 33, 4, LG);
+    m.line(10, 26, 4, 34, RD, 4); m.oEllipse(4, 37, 6, 4, BR); m.disc(2, 34 - fr, 2, W); m.disc(6, 34, 2, W);
+}
+static void sp_BATTER(Img& m, int fr) {   // pinstripes, helmet, bat cocked or swung
+    dude(m, fr, W, W); for (int x = 11; x < 27; x += 3) m.line((float)x, 21, (float)x, 41, LB);
+    m.oEllipse(18, 7, 9, 6, NV); m.rect(8, 8, 6, 2, NV);
+    if (fr) { m.line(10, 26, 0, 22, BR, 3); m.line(0, 22, -2, 21, BR, 4); } else { m.line(24, 24, 32, 4, BR, 3); m.line(31, 6, 33, 1, BR, 4); }
+    m.line(12, 26, 18, 28, W, 3);
+}
+static void sp_QB(Img& m, int fr) {   // helmet, jersey, arm cocked back with the ball
+    dude(m, fr, BL, W); if (g_pf.ok) text(m, 14, 26, "12", W, 1, true);
+    m.oEllipse(17, 10, 9, 9, GD); m.oRect(8, 9, 7, 7, SK); m.rect(10, 10, 2, 2, K); m.line(7, 9, 7, 17, LG, 2); m.line(7, 13, 13, 13, LG);
+    m.oEllipse(22, 22, 9, 4, BL);
+    if (fr) { m.line(10, 26, 2, 20, BL, 4); } else { m.line(26, 24, 32, 8, BL, 4); m.oEllipse(32, 5, 4, 3, BR); m.line(31, 5, 33, 5, W); }
+}
 }   // namespace rc
 static void buildArt() {
 #define X(ID, ...) g_spr[SP_##ID].n = 2; for (int f = 0; f < 2; f++) rc::sp_##ID(g_spr[SP_##ID].f[f], f);

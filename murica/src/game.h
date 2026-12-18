@@ -81,7 +81,7 @@ static const char* shotName(int k) {
     static const char* N[] = { "musket ball", "laser", "audit", "cannonball", "pie", "garbage", "baguette", "tv remote", "rolling pin", "drumstick",
         "ice", "horseshoe", "snowball", "penny", "hatchet", "star", "ornament", "fastball", "hot apple", "spare tire", "supply crate", "bomb", "heat-seeker",
         "bulk toilet paper", "waffle fry", "ribs", "flaming marshmallow", "grape jelly", "ranch", "fishing lure",
-        "fireball", "popcorn", "musical note", "junk mail", "donut", "toast", "boulder", "ketchup", "grass clippings", "cactus needle", "venom", "stink cloud", "hay bale", "seed", "grease" };
+        "fireball", "popcorn", "musical note", "junk mail", "donut", "toast", "boulder", "ketchup", "grass clippings", "cactus needle", "venom", "stink cloud", "hay bale", "seed", "grease", "plunger", "basketball", "egg" };
     return k >= 0 && k < (int)(sizeof N / sizeof N[0]) ? N[k] : "musket ball";
 }
 static bool isSunday() { SYSTEMTIME st; GetLocalTime(&st); return st.wDayOfWeek == 0; }   // the chicken sandwich is closed on Sundays   // thrown things fall; bullets, ice, pennies, stars and ornaments fly straight
@@ -656,6 +656,11 @@ struct Game {
             case A_LOB2: for (int i = 0; i < 2; i++) lob(mx, my, ax, ay + (i ? 45.0f : -45.0f), n.shot); break;
             case A_RING: { int k = 8 + wave / 6; float a0 = rr.r(0, 1); for (int i = 0; i < k; i++) { float a = a0 + i * 6.2832f / k; enemyShot(e.x, e.y, e.x + cosf(a) * 10, e.y + sinf(a) * 10, (n.shot == 41 ? 110 : 210) * s, n.shot); } break; }
             case A_SPRAY: e.ty = 6; break;
+            case A_HEAL: {   // patch up every hurt hostile within reach
+                int n = 0; for (auto& o : en) if (&o != &e && !o.dead && EDEFS[o.type].hostile && o.hp < o.maxhp && fabsf(o.x - e.x) < 170 && fabsf(o.y - e.y) < 170) {
+                    o.hp = tmin(o.maxhp, o.hp + o.maxhp * 0.35f); n++; for (int i = 0; i < 4; i++) part(P_SPARK, o.x + rr.r(-10, 10), o.y + rr.r(-10, 10), 0, -50, 0.6f, 0xff33ff22u); }
+                if (n) popText(e.x, e.y - e.hh - 8, "+HP", 0xff33ff22u, 0.6f);
+                break; }
             case A_SPAWN: if ((int)en.size() < 2900) { Enemy& c = spawn(n.shot, e.y); c.x = e.x - 20; c.vx = -rr.r(150, 220); c.vy = rr.r(-160, 160); } break;
         }
         g_au.play(n.atk == A_LOB || n.atk == A_LOB2 ? S_PAPER : S_PEW, 0.3f, 0.6f, 0.6f + (e.type % 7) * 0.12f);

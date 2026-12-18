@@ -205,6 +205,9 @@ static void drawWorld(Img& c) {
             case 40: c.disc(x, y, 4, BLACK); c.disc(x, y, 3, 0xff33ff22u); c.pset((int)x - 1, (int)y - 1, WHITE); break;   // venom
             case 41: c.disc(x, y, 7, 0xff005500u); c.disc(x - 2, y - 2, 4, 0xff33ff22u); c.disc(x + 3, y + 1, 3, 0xff33ff22u); break;   // stink cloud
             case 42: c.rect((int)x - 7, (int)y - 5, 15, 11, BLACK); c.rect((int)x - 6, (int)y - 4, 13, 9, 0xffffbb22u); c.line(x - 6, y, x + 6, y, 0xffaa0000u); break;   // hay bale
+            case 45: { float a = s.rot, cx2 = cosf(a) * 7, sy2 = sinf(a) * 7; c.line(x - cx2, y - sy2, x + cx2, y + sy2, BLACK, 3); c.line(x - cx2, y - sy2, x + cx2, y + sy2, 0xffaa5500u, 1); c.disc(x + cx2, y + sy2, 4, BLACK); c.disc(x + cx2, y + sy2, 3, 0xffaa0000u); break; }   // plunger
+            case 46: c.disc(x, y, 6, BLACK); c.disc(x, y, 5, 0xffff7722u); c.line(x - 5, y, x + 5, y, BLACK); c.line(x, y - 5, x, y + 5, BLACK); break;   // basketball
+            case 47: c.disc(x, y, 4, BLACK); c.disc(x, y - 0.5f, 3, WHITE); break;   // egg
             case 43: c.disc(x, y, 3, BLACK); c.pset((int)x, (int)y - 1, WHITE); break;   // seed
             case 44: c.disc(x, y, 5, BLACK); c.disc(x, y, 4, 0xffffbb22u); c.pset((int)x - 1, (int)y - 2, 0xffffff44u); break;   // grease glob
             case 29: { float a = atan2f(s.vy, s.vx); c.line(x, y, x - cosf(a) * 9, y - sinf(a) * 9, 0xffaaaaaau); c.oEllipse(x, y, 4, 3, 0xffffbb22u); c.pset((int)x - 2, (int)y - 1, BLACK); c.pset((int)x + 3, (int)y + 2, 0xffaa0000u); break; }   // fishing lure, line trailing
