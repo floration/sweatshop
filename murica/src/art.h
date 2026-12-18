@@ -83,7 +83,7 @@ static void buildCaptain() {
 }
 
 // ---------------------------------------------------------------- clipart
-static const u32 C_SKIN = 0xfff0c090u, C_RED = 0xffd81818u, C_BLUE = 0xff1830b0u, C_GOLD = 0xffffcc20u, C_BROWN = 0xff7a4a20u;
+static const u32 C_SKIN = 0xffffee99u, C_RED = 0xffaa0000u, C_BLUE = 0xff0000bbu, C_GOLD = 0xffffbb22u, C_BROWN = 0xffaa5500u;
 struct Anim { Img f[4]; int n; };
 enum SprId { SP_BALLOON_R, SP_BALLOON_W, SP_BALLOON_B, SP_BALLOON_G, SP_VULTURE, SP_BEE, SP_REDCOAT, SP_UFO, SP_TAXMAN, SP_DRONE, SP_BLIMP, SP_MOTHER, SP_KING, SP_EAGLE,
     SP_COIN, SP_BILL, SP_BAG, SP_FEATHER, SP_AMMO, SP_BADGE, SP_FORM, SP_ROCKET, SP_SHELL, SP_STAR, SP_COUNT };

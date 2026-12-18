@@ -53,6 +53,10 @@ It produces murica.exe and copies it to murica_prebuilt.exe.
 - Windows only, C++17, Vulkan 1.3 (vulkan-1.dll is loaded at run time, nothing is linked), Win32 for the
   window, input and audio (waveOut). No external libraries.
 - The whole window (the Win 3.1 frame, menus and status panel included) is painted on the CPU into an
+  Palette: every finished frame is snapped to goochie's 20-colour palette (main.cpp PALETTE) through a
+  15-bit lookup table, so nothing on screen is ever off-palette.
+  Frame cap: 2x the monitor refresh (120-288 fps) only while actually playing; store, menus, pause, title
+  and game over run at 60, and a background window at 20, so the CPU idles there.
   Captain Murica's picture is 2x pixel art, so the game takes one pixel per 2x2 block (exact 1:1 art, no
   resampling). His keyframes are made only from whole-pixel moves and nearest-pixel turns of the barrel,
   and the death pose is an exact quarter turn, so no frame has blended or invented colours.

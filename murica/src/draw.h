@@ -2,7 +2,7 @@
 #pragma once
 #include "game.h"
 
-static const u32 C_GRAY = 0xffc0c0c0u, C_DGRAY = 0xff808080u, C_TITLE = 0xff0000a8u, C_MONEY = 0xff107010u;
+static const u32 C_GRAY = 0xffaaaaaau, C_DGRAY = 0xff555555u, C_TITLE = 0xff0000bbu, C_MONEY = 0xff005500u;
 static int g_ox = 0, g_oy = 0;
 static int g_mouseX = 0, g_mouseY = 0;
 

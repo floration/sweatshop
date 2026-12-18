@@ -8,7 +8,7 @@
 static const int CW = 800, CH = 560;
 static const int PF_X = 4, PF_Y = 99, PF_W = 792, PF_H = 457;
 static const float PF_R = (float)(PF_X + PF_W), PF_B = (float)(PF_Y + PF_H);
-static const u32 C_FIELD = 0xff00b400u;
+static const u32 C_FIELD = 0xff00aa00u;
 
 enum { E_BALLOON, E_VULTURE, E_BEE, E_REDCOAT, E_DRONE, E_TAXMAN, E_UFO, E_BLIMP, E_MOTHER, E_KING, E_GOLDEAGLE, E_CARRIER, E_TYPES };
 struct EDef { int spr; float hp; int value; float hw, hh; bool hostile; };

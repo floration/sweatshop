@@ -26,6 +26,7 @@ static void writeSave() {
 }
 
 static int curScale();
+static float g_fastHz = 240;
 // ---------------------------------------------------------------- Windows 3.1 chrome
 static const int TB_Y = 4, TB_H = 19, MB_Y = 24, MB_H = 19, PN_Y = 44, PN_Y1 = 98;
 struct MenuItem { const char* label; const char* key; int id; };
@@ -88,6 +89,18 @@ static void drawPause(Img& c) {
     c.clip(PF_X, PF_Y, PF_W, PF_H); int w = 260, h = 100, x = CW / 2 - w / 2, y = PF_Y + 150; dialogBox(c, x, y, w, h, "Paused");
     textC(c, CW / 2, y + 40, "The fight for freedom is on hold.", BLACK); textC(c, CW / 2, y + 60, "Click or press P to continue.", BLACK); c.noclip();
 }
+// goochie's 20-colour palette: the finished frame is snapped to it, so every pixel on screen is one of these
+static const u32 PALETTE[20] = { 0x000000, 0x555555, 0xaaaaaa, 0xffffff, 0xffee99, 0x550000, 0xaa0000, 0xaa5500, 0xff7722, 0xffbb22,
+                                 0x003322, 0x005500, 0x00aa00, 0x33ff22, 0xffff44, 0x000055, 0x0000bb, 0x5555ff, 0x00aaaa, 0x33ffff };
+static u32 g_palLut[32768];
+static void buildPalette() {   // 15-bit colour -> nearest palette entry ("redmean" distance, close to how eyes weigh it)
+    for (int i = 0; i < 32768; i++) {
+        int r = ((i >> 10) & 31) * 255 / 31, gg = ((i >> 5) & 31) * 255 / 31, b = (i & 31) * 255 / 31; float best = 1e30f; u32 bc = 0;
+        for (u32 p : PALETTE) { int pr = (p >> 16) & 255, pg = (p >> 8) & 255, pb = p & 255; float rm = (r + pr) * 0.5f, dr = (float)(r - pr), dg = (float)(gg - pg), db = (float)(b - pb);
+            float d = (2 + rm / 256) * dr * dr + 4 * dg * dg + (2 + (255 - rm) / 256) * db * db; if (d < best) { best = d; bc = p; } }
+        g_palLut[i] = 0xff000000u | bc; }
+}
+static void quantize(Img& c) { for (auto& v : c.p) v = g_palLut[((v >> 9) & 0x7c00) | ((v >> 6) & 0x3e0) | ((v >> 3) & 31)]; }
 static void renderAll(Img& c) {
     drawChrome(c);
     drawWorld(c);
@@ -97,6 +110,7 @@ static void renderAll(Img& c) {
     drawDialog(c);
     drawMenu(c);
     if (g_showFps) { char b[32]; snprintf(b, sizeof b, "%.0f fps", g_fps); textOut(c, PF_X + 6, (int)PF_B - 16, b, WHITE); }
+    quantize(c);
 }
 
 // ---------------------------------------------------------------- window sizing
@@ -255,7 +269,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
     bool shots = cmd && strstr(cmd, "--shots"), vk = cmd && strstr(cmd, "--vktest");
     if (shots || vk) { g_test = true; char p[MAX_PATH]; CreateDirectoryA((std::string(g_dir) + "\\test_results").c_str(), 0); snprintf(p, sizeof p, "%s\\test_results\\%s", g_dir, shots ? "log.txt" : "vklog.txt"); g_log = fopen(p, "w"); }
     SetProcessDPIAware(); timeBeginPeriod(1);
-    loadPixFont(12); buildCaptain(); buildArt(); g.init();
+    loadPixFont(12); buildCaptain(); buildArt(); buildPalette(); g.init();
     if (shots) { g_au.ok = false; selfTest(); if (g_log) fclose(g_log); return 0; }
     if (!vk) g_au.init(); loadSave(); g_au.musicK = 0.6f;
     WNDCLASSA wc = {}; wc.lpfnWndProc = wndProc; wc.hInstance = hi; wc.hCursor = LoadCursor(NULL, IDC_ARROW); wc.lpszClassName = "CashFreedom"; wc.hIcon = LoadIcon(NULL, IDI_APPLICATION); wc.style = CS_DBLCLKS;
@@ -265,6 +279,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
     else { applyScale(true); ShowWindow(g_hwnd, SW_SHOW); }
     g_cv.make(CW, CH);
     g_pres.init(g_hwnd, hi, CW, CH);
+    { HDC dc = GetDC(g_hwnd); int hz = GetDeviceCaps(dc, VREFRESH); ReleaseDC(g_hwnd, dc); if (hz < 30 || hz > 400) hz = 60; g_fastHz = clampf(hz * 2.0f, 120.0f, 288.0f); LOG("refresh %d Hz, play cap %.0f fps", hz, g_fastHz); }
     double last = nowSec(), fpsT = last; int frames = 0, total = 0;
     while (g_running) {
         MSG msg; while (PeekMessageA(&msg, 0, 0, 0, PM_REMOVE)) { if (msg.message == WM_QUIT) g_running = false; TranslateMessage(&msg); DispatchMessageA(&msg); }
@@ -281,7 +296,13 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
         if (ok) g_pres.end(g_cv.p.data());
         frames++; total++; if (now - fpsT > 0.5) { g_fps = (float)(frames / (now - fpsT)); frames = 0; fpsT = now; }
         if (vk && total >= 120) { LOG("vktest: %d frames OK, %.0f fps, present mode %s", total, g_fps, g_pres.presentName); break; }
-        if (nowSec() - now < 0.0015) Sleep(1);   // cap around 500-1000 fps; a frame is never older than ~2 ms when it goes out
+        // frame cap: while you're actually playing, twice the monitor's refresh (120..288 fps) so the mouse stays fresh;
+        // store, menus, pause, title and game over only need 60; a window in the background gets 20
+        if (!vk) {
+            bool fast = live && (g.state == Game::ST_PLAY || g.state == Game::ST_DEAD) && GetForegroundWindow() == g_hwnd;
+            double target = 1.0 / (GetForegroundWindow() != g_hwnd ? 20.0 : fast ? g_fastHz : 60.0);
+            for (;;) { double left = target - (nowSec() - now); if (left <= 0) break; if (left > 0.0012 || !fast) Sleep(1); else Sleep(0); }
+        }
     }
     if (g.score > g.hiscore) g.hiscore = g.score; writeSave();
     g_pres.shutdown(); g_au.shutdown(); timeEndPeriod(1);
