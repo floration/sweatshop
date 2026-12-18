@@ -193,7 +193,13 @@ struct Character {
     // forearm swell; flat hands; shoes with a heel and a toe), the texture wrapped round it in sectors ----
     struct Ring { vec3 c; float w, df, db; };          // centre, half-width (along right), depth to the front and to the back (along fwd)
     struct Sector { float a0, a1, u0, u1; ARect r; }; // faces whose centre angle (degrees, 0 = front) lies in [a0, a1) take u0..u1 of r
-    void loft(int b, const std::vector<Ring>& rg, vec3 right, vec3 fwd, const std::vector<Sector>& sec, float e, int capFirst, int capLast, ARect capR) {
+    // ext0 / ext1: how far the part reaches on past its first / last ring into the next part (a rounded, slightly narrower
+    // ring, then a cap), so bent joints overlap instead of opening a gap
+    void loft(int b, const std::vector<Ring>& rg0, vec3 right, vec3 fwd, const std::vector<Sector>& sec, float e, int capFirst, int capLast, ARect capR, float ext0 = 0, float ext1 = 0) {
+        std::vector<Ring> rg = rg0;
+        auto extend = [&](const Ring& end, const Ring& in, float d) { vec3 ax = end.c - in.c; float l = len(ax); Ring r = end; if (l > 1e-5f) r.c = end.c + ax * (d / l); r.w *= .8f; r.df *= .8f; r.db *= .8f; return r; };
+        if (ext0 > 0 && rg0.size() >= 2) { rg.insert(rg.begin(), extend(rg0[0], rg0[1], ext0)); capFirst = 1; }
+        if (ext1 > 0 && rg0.size() >= 2) { rg.push_back(extend(rg0.back(), rg0[rg0.size() - 2], ext1)); capLast = 1; }
         MeshPart& m = mp[b]; m.v.clear(); m.n.clear(); m.f.clear(); const int NS = 8; int nr = (int)rg.size();
         for (auto& r : rg) for (int j = 0; j < NS; j++) { float th = -PI + j * 2 * PI / NS, s = sinf(th), c = cosf(th);
             float sx = (s < 0 ? -1.0f : 1.0f) * powf(fabsf(s), e), cz = (c < 0 ? -1.0f : 1.0f) * powf(fabsf(c), e);
@@ -231,23 +237,23 @@ struct Character {
         auto rg = [](float y, float w, float df, float db, float zo = 0) { return Ring{ V(0, y, zo), w, df, db }; };
         // chest: waist up to the sloped shoulders and the base of the neck; pecs in front, shoulder blades behind
         loft(B_CHEST, { rg(.46f, .095f * cw, .045f * cd, .055f * cd, .01f), rg(.43f, .205f * cw, .065f * cd, .085f * cd, .005f), rg(.37f, .20f * cw, .095f * cd, .115f * cd), rg(.30f, .172f * cw, .112f * cd, .108f * cd),
-            rg(.20f, .158f * cw, .10f * cd, .10f * cd), rg(.10f, .148f * cw, .088f * cd, .095f * cd), rg(0, .145f * pw, .085f * pd, .095f * pd) }, X, FW, chest, .72f, 1, 0, R.chS);
+            rg(.20f, .158f * cw, .10f * cd, .10f * cd), rg(.10f, .148f * cw, .088f * cd, .095f * cd), rg(0, .145f * pw, .085f * pd, .095f * pd) }, X, FW, chest, .72f, 1, 1, R.chS, .02f, .045f);
         // hips and seat, down to the crotch
-        loft(B_PELVIS, { rg(.10f, .145f * pw, .085f * pd, .095f * pd), rg(.03f, .155f * pw, .09f * pd, .11f * pd), rg(-.035f, .15f * pw, .085f * pd, .10f * pd), rg(-.07f, .11f * pw, .065f * pd, .075f * pd) }, X, FW, limb(R.pelv), .7f, 0, 1, R.pelv);
+        loft(B_PELVIS, { rg(.10f, .145f * pw, .085f * pd, .095f * pd), rg(.03f, .155f * pw, .09f * pd, .11f * pd), rg(-.035f, .15f * pw, .085f * pd, .10f * pd), rg(-.07f, .11f * pw, .065f * pd, .075f * pd) }, X, FW, limb(R.pelv), .7f, 1, 1, R.pelv, .045f, 0);
         for (int s = 0; s < 2; s++) {
             int ua = s ? B_UARM_R : B_UARM_L, fa = s ? B_FARM_R : B_FARM_L, ha = s ? B_HAND_R : B_HAND_L, th = s ? B_THIGH_R : B_THIGH_L, sh = s ? B_SHIN_R : B_SHIN_L, ft = s ? B_FOOT_R : B_FOOT_L;
-            loft(ua, { rg(.005f, .03f, .036f, .036f, .004f), rg(-.025f, .052f, .054f, .054f), rg(-.08f, .056f, .056f, .056f), rg(-.17f, .05f, .05f, .052f), rg(-.27f, .044f, .044f, .046f), rg(-.295f, .041f, .041f, .043f) }, X, FW, limb(R.uarm), .75f, 1, 0, R.uarm);
-            loft(fa, { rg(.0f, .043f, .043f, .045f), rg(-.06f, .047f, .045f, .046f), rg(-.17f, .039f, .036f, .036f), rg(-.255f, .033f, .028f, .028f) }, X, FW, limb(R.farm), .75f, 0, 0, R.farm);
-            loft(ha, { rg(.0f, .031f, .022f, .022f), rg(-.035f, .043f, .021f, .02f), rg(-.07f, .042f, .017f, .017f, -.003f), rg(-.095f, .034f, .012f, .012f, -.006f), rg(-.105f, .02f, .007f, .007f, -.006f) }, X, FW, limb(R.hand), .7f, 0, 1, R.hand);
-            loft(th, { rg(.0f, .08f, .085f, .088f), rg(-.07f, .078f, .082f, .085f), rg(-.20f, .07f, .072f, .075f), rg(-.33f, .061f, .064f, .066f), rg(-.40f, .058f, .07f, .06f), rg(-.435f, .056f, .062f, .058f) }, X, FW, limb(R.thigh), .72f, 0, 0, R.thigh);
-            loft(sh, { rg(.0f, .057f, .063f, .06f), rg(-.10f, .059f, .058f, .074f, .004f), rg(-.20f, .053f, .053f, .063f, .002f), rg(-.33f, .043f, .046f, .047f), rg(-.42f, .038f, .042f, .042f) }, X, FW, limb(R.shin), .72f, 0, 0, R.shin);
+            loft(ua, { rg(.005f, .03f, .036f, .036f, .004f), rg(-.025f, .052f, .054f, .054f), rg(-.08f, .056f, .056f, .056f), rg(-.17f, .05f, .05f, .052f), rg(-.27f, .044f, .044f, .046f), rg(-.295f, .041f, .041f, .043f) }, X, FW, limb(R.uarm), .75f, 1, 1, R.uarm, .02f, .035f);
+            loft(fa, { rg(.0f, .043f, .043f, .045f), rg(-.06f, .047f, .045f, .046f), rg(-.17f, .039f, .036f, .036f), rg(-.255f, .033f, .028f, .028f) }, X, FW, limb(R.farm), .75f, 1, 1, R.farm, .035f, .025f);
+            loft(ha, { rg(.0f, .031f, .022f, .022f), rg(-.035f, .043f, .021f, .02f), rg(-.07f, .042f, .017f, .017f, -.003f), rg(-.095f, .034f, .012f, .012f, -.006f), rg(-.105f, .02f, .007f, .007f, -.006f) }, X, FW, limb(R.hand), .7f, 1, 1, R.hand, .02f, 0);
+            loft(th, { rg(.0f, .08f, .085f, .088f), rg(-.07f, .078f, .082f, .085f), rg(-.20f, .07f, .072f, .075f), rg(-.33f, .061f, .064f, .066f), rg(-.40f, .058f, .07f, .06f), rg(-.435f, .056f, .062f, .058f) }, X, FW, limb(R.thigh), .72f, 1, 1, R.thigh, .05f, .04f);
+            loft(sh, { rg(.0f, .057f, .063f, .06f), rg(-.10f, .059f, .058f, .074f, .004f), rg(-.20f, .053f, .053f, .063f, .002f), rg(-.33f, .043f, .046f, .047f), rg(-.42f, .038f, .042f, .042f) }, X, FW, limb(R.shin), .72f, 1, 1, R.shin, .04f, .035f);
             // the shoe: lofted heel to toe; its cross-section is wider than tall, the toe box drops away
             auto fr = [](float z, float w, float top, float bot) { return Ring{ V(0, (top + bot) * .5f, z), w, (top - bot) * .5f, (top - bot) * .5f }; };
             loft(ft, { fr(.052f, .036f, -.005f, -.075f), fr(.03f, .046f, .018f, -.075f), fr(-.03f, .05f, .01f, -.075f), fr(-.09f, .053f, -.012f, -.075f), fr(-.145f, .048f, -.035f, -.075f), fr(-.175f, .033f, -.05f, -.074f) }, X, UP, limb(R.shoe), .6f, 1, 1, R.shoe);
             planarUV(ft, R.shoe, V(0, 0, 1));
         }
         if (head) loft(B_HEAD, { rg(-.0f, .05f, .05f, .05f, .01f), rg(.035f, .062f, .075f, .07f), rg(.075f, .074f, .095f, .09f), rg(.125f, .08f, .10f, .10f), rg(.175f, .08f, .095f, .10f, .004f), rg(.22f, .068f, .075f, .085f, .006f), rg(.25f, .035f, .04f, .048f, .008f) },
-            X, FW, { { -45, 45, 0, 1, R.face }, { 45, 180.1f, 0, 1, R.hair }, { -180.1f, -45, 0, 1, R.hair } }, .8f, 0, 1, R.hair);
+            X, FW, { { -45, 45, 0, 1, R.face }, { 45, 180.1f, 0, 1, R.hair }, { -180.1f, -45, 0, 1, R.hair } }, .8f, 1, 1, R.hair, .03f, 0);
     }
 
     // a low-poly human head: 12 around, 8 rings from the neck up, a jaw, a nose ridge, a fuller back of the skull. UVs wrap the cylinder.
@@ -270,6 +276,10 @@ struct Character {
             f.u[0] = U(j); f.u[1] = U(j + 1); f.u[2] = U(j); f.u[3] = U(j + 1); f.vv[0] = f.vv[1] = Vv(RG[i + 1].y); f.vv[2] = f.vv[3] = Vv(RG[i].y); hf.push_back(f); }
         for (int j = 0; j < SEG; j++) { HeadFace f; f.n = 3; int j1 = (j + 1) % SEG; f.v[0] = pole; f.v[1] = 7 * SEG + j; f.v[2] = 7 * SEG + j1; f.v[3] = pole;
             f.u[0] = (u8)((U(j) + U(j + 1)) / 2); f.u[1] = U(j); f.u[2] = U(j + 1); f.u[3] = f.u[0]; f.vv[0] = 0; f.vv[1] = f.vv[2] = Vv(RG[7].y); f.vv[3] = 0; hf.push_back(f); }
+        // the neck end: closed with a cone reaching down into the chest, so a bent neck never shows a hole
+        hv.push_back(V(0, RG[0].y - .045f, RG[0].zo)); int bpole = (int)hv.size() - 1;
+        for (int j = 0; j < SEG; j++) { HeadFace f; f.n = 3; int j1 = (j + 1) % SEG; f.v[0] = bpole; f.v[1] = j1; f.v[2] = j; f.v[3] = bpole;
+            f.u[0] = (u8)((U(j) + U(j + 1)) / 2); f.u[1] = U(j + 1); f.u[2] = U(j); f.u[3] = f.u[0]; f.vv[0] = f.vv[1] = f.vv[2] = f.vv[3] = 63; hf.push_back(f); }
         vec3 ctr = V(0, .13f, 0); hn.assign(hv.size(), V(0, 0, 0));
         for (auto& f : hf) { vec3 a = hv[f.v[0]], b = hv[f.v[1]], c = hv[f.v[2]]; vec3 nn = norm(cross(b - a, c - a)); vec3 m = (a + b + c) * (1.0f / 3); if (dot(nn, m - ctr) < 0) nn = nn * -1.0f; f.nrm = nn; for (int q = 0; q < f.n; q++) hn[f.v[q]] += nn; }
         for (auto& v : hn) v = norm(v);

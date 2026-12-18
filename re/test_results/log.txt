@@ -74,17 +74,17 @@ scene props: 18 (0 missing)
 scene scenes\sample.scn: 3 floors, 6 rooms, 9 doors/windows, 15402 faces, 11 cameras, 14 lights
 round trip: identical (15132 chars)
 round trip values: boxes and rooms preserved
-baked hallA in 172 ms
-baked hallB in 141 ms
-baked corrW in 140 ms
-baked corrE in 188 ms
-baked office in 203 ms
-baked store in 219 ms
-baked archive in 125 ms
-baked yardA in 125 ms
+baked hallA in 157 ms
+baked hallB in 140 ms
+baked corrW in 141 ms
+baked corrE in 172 ms
+baked office in 187 ms
+baked store in 203 ms
+baked archive in 141 ms
+baked yardA in 109 ms
 baked yardB in 125 ms
-baked yardC in 140 ms
-baked yardD in 110 ms
+baked yardC in 125 ms
+baked yardD in 125 ms
 walk: frame 132 camera -> hallB at 4.49 6.66
 walk: ended at 2.94 1.70 after 2 camera(s)
 door hall: went through, floor 0 -> 0, now at 10.90 0.00 3.10, camera corrE
@@ -107,7 +107,7 @@ zombies: 6 enemies in the scene, kinds guard clerk drifter janitor
 worm: dead body moved 0.0000 m between 1.5 s and 9 s after death (lies still)
 worm: skull up to 1.24 m, mouth at 1.06 m high 1.26 m ahead (ok)
 crawler: started 9.0 m away, never reached you after 8.0 s (state 0), you at 100 hp
-crawler: in yardA, 98 polygons too close to the camera dropped (no spikes), cam yardA
+crawler: in yardA, 104 polygons too close to the camera dropped (no spikes), cam yardA
 crawler: highest bone 1.34 m above the yard floor (ok)
 worm: came to 6.5 m (keeps its distance), poisoned you after 5.7 s, hp 100 -> 92
 worm: poisoned for 5 s: hp 92 -> 88 (drains), label POISON while it lasts
@@ -126,7 +126,7 @@ zombie speed: run 0 state 1 here 1 walk 1
 zombie speed: run 1 state 1 here 1 walk 1
 zombie turning: guard came round 43 deg at x1, 129 deg at x3 in 0.5 s (ok); crawler default x2.50
 zombie speed: guard moved 0.73 m at x1, 1.46 m at x2 (ok); saved as "speed line kept"
-blood: pool centre red 8 in the dark, 189 in the flashlight (was a fixed 70 before)
+blood: pool centre red 0 in the dark, 156 in the flashlight (was a fixed 70 before)
 fp: Q -> phase 1 (target 0)
 fp: baked the first-person view in 172 ms
 fp: gun 15% up after 0.1 s

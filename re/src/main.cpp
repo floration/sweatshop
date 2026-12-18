@@ -181,6 +181,10 @@ static void runShots() {
           { e.orbitFloor = 0; e.noWorld = true; e.stageLight = true; e.orbitG.setCamera(V(-1.2f, 1.3f, -2.6f), V(0, .9f, 0), 44);   // the player, on the same stage
             e.frame(Engine::ORBIT_CAM, false, true, zombiePose(Z_IDLE, 0, 0), V(0, 0, 0), 0, 0, nullptr, 0, 0, V(0, 0, 0)); e.noWorld = false; e.stageLight = false;
             cv.resize(psx::SW, psx::SH); e.gpu.display(cv.px.data()); writePng("test_results/player_stage.png", cv.px.data(), cv.w, cv.h, 2); }
+          // joints bent hard (mid-stride run): the parts overlap at every joint and each end is capped, so no gaps open
+          for (int v = 0; v < 2; v++) { e.orbitFloor = 0; e.noWorld = true; e.stageLight = true; e.orbitG.setCamera(v ? V(.9f, 1.0f, -1.6f) : V(-1.8f, 1.0f, -.2f), V(0, .85f, 0), 46);
+            e.frame(Engine::ORBIT_CAM, false, true, e.chr.anims.sample(A_RUN, .22f), V(0, 0, 0), 0, 0, nullptr, 0, 0, V(0, 0, 0)); e.noWorld = false; e.stageLight = false;
+            cv.resize(psx::SW, psx::SH); e.gpu.display(cv.px.data()); writePng(v ? "test_results/joints_run_front.png" : "test_results/joints_run_side.png", cv.px.data(), cv.w, cv.h, 2); }
           for (int k = 0; k < ZK_COUNT; k++) { char nm[64]; snprintf(nm, sizeof nm, "zombie_face_%s", ZK_NAMES[k]); stage(V(-.25f, 1.6f, -1.15f), V(.05f, 1.45f, 0), 40, k, nm); }
           // the crawler: posed in each state, from the front, three-quarters and close on the skull and chest
           auto cstage = [&](vec3 eye, vec3 tgt, float fov, int st, float t, float gait, const char* n) { e.orbitFloor = 0; e.noWorld = true; e.stageLight = true; e.orbitG.setCamera(eye, tgt, fov);

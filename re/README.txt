@@ -169,7 +169,9 @@ TEST MODE (30 fps, like the original hardware games)
   every part is a loft of rounded 8-sided rings instead of a box: a chest that tapers from sloped shoulders to the
   waist with pecs in front and shoulder blades behind, hips and seat, upper arms, forearms with a swell, flat hands,
   thighs, knees, calves, and shoes lofted heel to toe. Textures wrap round each part in sectors (chest front, sides,
-  back; limbs front and back mirrored). test_results/player_stage.png and zombie_lineup.png show them. guard (bulky, short-sleeved uniform, brass
+  back; limbs front and back mirrored). Every part reaches past its joint into the next one (a rounded, 80%-wide extra
+  ring, 2-5 cm long) and every end is capped, the zombies' necks too, so bending a knee, elbow, hip or neck never
+  opens a gap (test_results/joints_run_side.png / joints_run_front.png). test_results/player_stage.png and zombie_lineup.png show them. guard (bulky, short-sleeved uniform, brass
   badge, forehead wound), clerk (shirt and striped tie, rolled cuffs, one eye gone), drifter (thin, open mottled
   jacket over bare ribs, bald) and janitor (coverall with a name patch, rubber boots, receding hair). Zombies have a
   rounded 12-sided head with a jaw and nose, the face wrapped round it. An enemy line takes "kind guard|clerk|
