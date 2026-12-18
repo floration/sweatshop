@@ -32,8 +32,8 @@ laser shows running totals); 50+ damage is drawn bigger.
                SHIFT  grenade, 80 direct + 80 splash, 1050 u/s throw (was 700), bounces, 2.5 s fuse or bursts on a player, 0.8 s (no grenade launcher any more)
   4  PLASMA    M1     ricochet plasma: bounces off walls up to 3 times, 20 dmg + small splash, 0.1 s
                SHIFT  plain plasma, bursts on the first wall
-  5  SHOTGUN   M1     tight shot, 23 pellets x 5 in goochie's fixed pattern, 1.0 s
-               SHIFT  wide shot, same pattern at the old spread
+  5  SHOTGUN   M1     tight shot, 23 pellets x 5 in goochie's fixed pattern, 1.25 s refire
+               SHIFT  wide shot, same pattern at the old spread, 0.9 s refire
   6  PISTOL    both   hitscan, no tracer, 25 dmg, 0.5 s. 7-round magazine, endless spare ammo: firing the last
                       round starts a 1.5 s reload. You can switch away while it reloads (it keeps reloading in
                       the holster) but you can't switch to it until it's done ("RELOAD" on its slot).

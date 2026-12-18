@@ -214,7 +214,7 @@ static const int NWT = (int)(sizeof gWT / sizeof gWT[0]);
 static void wtSync() { WD[W_LASER].refire[1] = WD[W_LASER].refire[0]; WD[W_PISTOL].refire[1] = WD[W_PISTOL].refire[0]; }
 static bool gWTInit = [] { for (auto& t : gWT) t.def = *t.v; return true; }();
 // bump when weapon defaults change: older saved w_* values are then ignored (2: the 100 -> 80 / pistol rebalance)
-static const int WCFG_VER = 2;
+static const int WCFG_VER = 3;  // 3: shotgun refires 1.25 / 0.9 s
 #include "input.h"
 static void cfgPath(char* out, int n) {
   GetModuleFileNameA(0, out, n);

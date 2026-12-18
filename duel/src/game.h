@@ -35,7 +35,7 @@ static WeapDef WD[NW] = {
   {"RAIL", "RAIL", "BOLT", 25, 10, 10, {1, 1}, {1.5f, 0.5f}, {0.55f, 1.0f, 0.6f}},
   {"ROCKET", "ROCKET", "GRENADE", 50, 20, 10, {1, 1}, {0.8f, 0.8f}, {1.0f, 0.55f, 0.2f}},
   {"PLASMA", "RICOCHET", "PLASMA", 200, 100, 60, {1, 1}, {0.1f, 0.1f}, {0.75f, 0.45f, 1.0f}},
-  {"SHOTGUN", "TIGHT", "SPREAD", 25, 10, 10, {1, 1}, {1.0f, 1.0f}, {1.0f, 0.85f, 0.4f}},
+  {"SHOTGUN", "TIGHT", "SPREAD", 25, 10, 10, {1, 1}, {1.25f, 0.9f}, {1.0f, 0.85f, 0.4f}},  // goochie: tight 1.25 s, wide 0.9 s
   {"PISTOL", "PISTOL", "PISTOL", 7, 7, 0, {1, 1}, {0.5f, 0.5f}, {0.85f, 0.85f, 0.85f}},
 };
 // goochie: every gun has endless ammo (no ammo is spent, ammo boxes are gone); the pistol keeps its 7-round
