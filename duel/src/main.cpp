@@ -254,6 +254,7 @@ static void loadCfg() {
     else if (!strcmp(k, "vfog")) gVolFog = std::max(0, std::min(100, atoi(v)));
     else if (!strcmp(k, "tshadow2")) gTextShadow = std::max(0, std::min(20, atoi(v)));
     // (trail_t2: a new key, so a saved 1.25 gives way to the 0.5 default)
+    else if (!strcmp(k, "zap_inv")) gZapInvert = atoi(v) != 0;
     else if (!strcmp(k, "zap_hz")) gZapHz = (int)clampf((float)atoi(v), ZAP_HZ_MIN, ZAP_HZ_MAX);
     else if (!strcmp(k, "trail_t2")) FT_LIFE = clampf((float)atof(v), 0.05f, FT_LIFE_MAX);
     else if (!strcmp(k, "trails")) { int m = atoi(v); for (int t = 0; t < TRAIL_N; t++) gTrailOn[t] = (m >> t) & 1; }
@@ -290,7 +291,7 @@ static void saveCfg() {
   for (auto& gk : gColK) fprintf(f, "%s %d\n", gk.key, gk.v);
   for (auto& gk : gCharK) fprintf(f, "%s %d\n", gk.key, gk.v);
   fprintf(f, "tshadow2 %d\nlevel %d\n", gTextShadow, gLevel);
-  { int m = 0; for (int t = 0; t < TRAIL_N; t++) m |= gTrailOn[t] ? 1 << t : 0; fprintf(f, "trails %d\ntrail_t2 %.2f\nzap_hz %d\n", m, FT_LIFE, gZapHz); }
+  { int m = 0; for (int t = 0; t < TRAIL_N; t++) m |= gTrailOn[t] ? 1 << t : 0; fprintf(f, "trails %d\ntrail_t2 %.2f\nzap_hz %d\nzap_inv %d\n", m, FT_LIFE, gZapHz, gZapInvert ? 1 : 0); }
   fprintf(f, "wver %d\n", WCFG_VER);
   for (auto& t : gWT) fprintf(f, "w_%s %g\n", t.key, *t.v);
   for (int a = 0; a < A_N; a++) fprintf(f, "bind_%s %d,%d\n", ACT[a].key, gBind[a][0], gBind[a][1]);
@@ -948,7 +949,7 @@ static void drawWpn() {
 // last. Same controls as F1 / F2 (Up/Down, Left/Right or Enter, click a row's halves, wheel). F3 or ESC closes it.
 static bool gPlrOpen = false;
 static int gPlrSel = 0;
-enum { PL_THIRD, PL_MATCAP, PL_HITBOX, PL_ZAPHZ, PL_TRAILTIME, PL_TRAIL0 };
+enum { PL_THIRD, PL_MATCAP, PL_HITBOX, PL_ZAPHZ, PL_ZAPINV, PL_TRAILTIME, PL_TRAIL0 };
 static const int PL_CH0 = PL_TRAIL0 + TRAIL_N, PL_CHRESET = PL_CH0 + NCHARK, PL_COUNT = PL_CHRESET + 1;
 static float gPlrY[PL_COUNT], gPlrXa[PL_COUNT], gPlrXb[PL_COUNT];
 static void plrLabel(int i, char* out, size_t n) {
@@ -963,6 +964,7 @@ static void plrLabel(int i, char* out, size_t n) {
     case PL_MATCAP: snprintf(out, n, "MATCAP  < %s >", gMatcap ? "ON" : "OFF"); break;
     case PL_HITBOX: snprintf(out, n, "HITBOXES  < %s >", gDbgHitbox ? "ON" : "OFF"); break;
     case PL_ZAPHZ: snprintf(out, n, "SKELETON FLICKER  < %d /S >", gZapHz); break;
+    case PL_ZAPINV: snprintf(out, n, "INVERTED BODY  < %s >", gZapInvert ? "ON" : "OFF"); break;
     case PL_TRAILTIME: snprintf(out, n, "TRAIL TIME  < %.2f S >", FT_LIFE); break;
     case PL_CHRESET: snprintf(out, n, "RESET CHARACTER"); break;
   }
@@ -980,6 +982,7 @@ static void plrAdjust(int i, int dir) {
     case PL_THIRD: gThird = !gThird; break;
     case PL_MATCAP: gMatcap = !gMatcap; break;
     case PL_HITBOX: gDbgHitbox = !gDbgHitbox; break;
+    case PL_ZAPINV: gZapInvert = !gZapInvert; break;
     case PL_CHRESET: for (auto& gk : gCharK) gk.v = gk.def; break;
   }
   sndSwitch();

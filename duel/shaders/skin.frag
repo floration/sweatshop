@@ -7,11 +7,18 @@ layout(push_constant) uniform PC { mat4 vp; vec4 cam; vec4 misc; vec4 lpos; vec4
 layout(set = 0, binding = 0) uniform sampler2DArray tex;
 layout(location = 0) in vec3 vP;
 layout(location = 1) in vec3 vN;
-layout(location = 2) in vec4 vC;
+layout(location = 2) in vec4 vC_;
 layout(location = 3) in vec2 vUV;
 layout(location = 0) out vec4 o;
 #include "fog.glsl"
 void main() {
+  // vC.a beyond +-10: the same body drawn colour-inverted (a photo negative) while the laser's x-ray skeleton shows
+  // inside it (skel.h skelZapDraw); the real value is 10 nearer zero
+  vec4 vC = vC_;
+  bool inv = vC.a <= -10.0 || vC.a >= 10.0;
+  if (inv) vC.a += vC.a < 0.0 ? 10.0 : -10.0;
+  // ...and see-through (every other pixel in a checker) so the skeleton inside shows
+  if (inv && mod(floor(gl_FragCoord.x) + floor(gl_FragCoord.y), 2.0) < 0.5) discard;
   // gibs (model.h gibDraw): matcap (a < 0) or diffuse marked a >= 2 carry the dissolve in g (0..1) and the block size
   // in screen pixels + the chunk's seed in b. Whole screen-pixel blocks drop out by a hash of the block and the
   // chunk; the blocks next in line glow hot.
@@ -53,6 +60,7 @@ void main() {
     vec3 k = vec3(0.57735027);
     mc = mc * cos(th) + cross(k, mc) * sin(th) + k * dot(k, mc) * (1.0 - cos(th));
     mc = mix(clamp(mc, 0.0, 1.0), vec3(1.0, 0.95, 0.8), edge * 0.85);
+    if (inv) mc = 1.0 - mc;
     o = vec4(applyModelFog(mc, vP), 0.0);  // alpha 0 marks player pixels: post.frag doesn't dither them
     return;
   } else {
@@ -65,5 +73,6 @@ void main() {
     if (!gib) col += vC.rgb * vC.a * rim;
   }
   col = mix(col, vec3(1.0, 0.95, 0.8), edge * 0.85);
+  if (inv) col = 1.0 - clamp(col, 0.0, 1.0);
   o = vec4(applyModelFog(col, vP), 0.0);  // alpha 0 marks player pixels: post.frag doesn't dither them
 }

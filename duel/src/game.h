@@ -724,6 +724,8 @@ static void regenTick(int i, float dt) {
 // laser hits: the body flickers to its x-ray skeleton until this time (skel.h skelZapDraw)
 static float gZapUntil[2] = {-1, -1};
 static const float ZAP_HOLD = 0.3f;
+// F3 INVERTED BODY (cfg "zap_inv"): on skeleton frames the body stays, colour-inverted and see-through
+static bool gZapInvert = true;
 static bool skelZapDraw(float t, int pi);
 static void applyDamage(int ti, int attacker, int dmg, V3 dir, int at) {
   Player& t = P[ti];
@@ -1764,7 +1766,11 @@ static void drawPlayerModel(const Player& p, V3 pos0, float t) {
     // being lasered: on the flicker's "on" frames the body is swapped for its glowing skeleton
     {
       int pi = &p == &P[0] ? 0 : 1;
-      if (t < gZapUntil[pi] && skelZapDraw(t, pi)) gSk.resize(skBase);
+      if (t < gZapUntil[pi] && skelZapDraw(t, pi)) {
+        // F3 INVERTED BODY: keep the body, colour-inverted and see-through (skin.frag), else hide it
+        if (gZapInvert) for (size_t k = skBase; k < gSk.size(); k++) gSk[k].c[3] += gSk[k].c[3] < 0 ? -10.0f : 10.0f;
+        else gSk.resize(skBase);
+      }
     }
     for (int k = 0; k < TRAIL_N; k++) {
       bool ok = k < 2 ? gHeelOK : gBodyOK[k - 2];

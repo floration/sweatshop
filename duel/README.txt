@@ -274,6 +274,9 @@ CONTROLS (the defaults: every one is an action you can rebind in OPTIONS > HOTKE
                     MATCAP   - matcap shading on players (off = the plain texture with a rim glow)
                     SKELETON FLICKER - how many times a second the laser-electrocution flicker steps
                                (2 to 60, default 25; saved as zap_hz).
+                    INVERTED BODY - ON (default): on the skeleton frames the body is still drawn, colour-
+                               inverted like a photo negative and see-through (every other pixel) so the
+                               skeleton shows inside it. OFF: the body vanishes on those frames.
                     HITBOXES - the opponent's hit capsule (what shots and splash test) as a yellow wireframe;
                                against the world a player is an upright cylinder (radius 15, 56 tall);
                                players bumping into each other still use the 30x30x56 box. Also marks
