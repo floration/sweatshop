@@ -2,7 +2,7 @@
 #pragma once
 #include "game.h"
 
-static const u32 C_GRAY = 0xffaaaaaau, C_DGRAY = 0xff555555u, C_TITLE = 0xff0000bbu, C_MONEY = 0xff005500u;
+static const u32 C_GRAY = 0xffaaaaaau, C_DGRAY = 0xff555555u, C_TITLE = 0xff0000bbu, C_MONEY = 0xff33ff22u;
 static int g_ox = 0, g_oy = 0;
 static int g_mouseX = 0, g_mouseY = 0;
 
@@ -53,7 +53,7 @@ static void drawPanel(Img& c, int y0, int y1) {
     bool title = g.state == Game::ST_TITLE;
     fmtMoney(m, sizeof m, g.score); snprintf(b, sizeof b, "Score: %s", m); text(c, 14, by + 5, b, BLACK);
     fmtMoney(m, sizeof m, g.hiscore); snprintf(b, sizeof b, "High Score: %s", m); text(c, 14, by + 18, b, BLACK);
-    fmtMoney(m, sizeof m, g.cash); snprintf(b, sizeof b, "Cash: %s", m); text(c, 14, by + 31, b, C_MONEY);
+    fmtMoney(m, sizeof m, g.cash); snprintf(b, sizeof b, "Cash: %s", m); textSh(c, 14, by + 31, b, C_MONEY);
     if (title) { textC(c, CW / 2, by + 5, "CASH & FREEDOM", BLACK, 1, true); textC(c, CW / 2, by + 18, "Starring Captain Murica", BLACK); }
     else {
         snprintf(b, sizeof b, "Wave %d", g.wave); textC(c, CW / 2 - 40, by + 5, b, BLACK, 1, true);
@@ -193,7 +193,7 @@ static void drawShop(Img& c) {
     Game::R b = Game::shopBox(); dialogBox(c, b.x, b.y, b.w, b.h, "Freedom Store");
     char t[96], m[32]; fmtMoney(m, sizeof m, g.cash);
     snprintf(t, sizeof t, "Level %d! The fight is on hold. Spend your freedom bucks:", g.level + 1); text(c, b.x + 14, b.y + 30, t, BLACK);
-    snprintf(t, sizeof t, "Cash: %s", m); text(c, b.x + b.w - 14 - textW(t, 1) - 2, b.y + 30, t, C_MONEY, 1, true);
+    snprintf(t, sizeof t, "Cash: %s", m); textSh(c, b.x + b.w - 14 - textW(t, 1) - 2, b.y + 30, t, C_MONEY, BLACK, 1, true);
     for (int i = 0; i < 4; i++) {
         Game::R r = Game::shopItem(i); int u = g.shopItems[i]; bool hot = r.in(g_mouseX, g_mouseY);
         if (u == -1) continue;
@@ -202,7 +202,7 @@ static void drawShop(Img& c) {
         c.rect(r.x, r.y, r.w, r.h, hot && can ? 0xffd8d8f0u : C_GRAY); c.frame(r.x, r.y, r.w, r.h, BLACK); c.bevel(r.x + 1, r.y + 1, r.w - 2, r.h - 2, true);
         text(c, r.x + 10, r.y + 9, UPS[u].name, BLACK, 1, true); text(c, r.x + 10, r.y + 26, UPS[u].desc, 0xff303030u);
         if (u != U_HEAL) { snprintf(t, sizeof t, "Level %d / %d", g.lv[u], UPS[u].max); text(c, r.x + 10, r.y + 40, t, C_DGRAY); }
-        fmtMoney(m, sizeof m, p); text(c, r.x + r.w - 12 - textW(m, 2), r.y + 18, m, can ? C_MONEY : 0xffa00000u, 2, true);
+        fmtMoney(m, sizeof m, p); textSh(c, r.x + r.w - 12 - textW(m, 2), r.y + 18, m, can ? C_MONEY : 0xffaa0000u, BLACK, 2, true);
     }
     snprintf(t, sizeof t, "Feathers %d/%d   Clip %d   Damage %d   Barrels %d   Eagles %d", g.feathers, g.maxFeathers(), g.magSize(), (int)g.dmg(), 1 + g.lv[U_BARREL], g.lv[U_EAGLE]);
     text(c, b.x + 14, b.y + b.h - 62, t, 0xff303030u);

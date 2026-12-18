@@ -251,7 +251,7 @@ struct Game {
         if (p.dead) return; p.dead = true; char b[40];
         switch (p.kind) {
             case PK_COIN: cash += p.value; score += p.value; g_au.play(S_COIN, 0.25f, -0.7f, rr.r(0.95f, 1.1f), 0.035f); break;
-            case PK_BILL: case PK_BAG: cash += p.value; score += p.value; snprintf(b, sizeof b, "+$%lld", p.value); popText(p.x, p.y, b, 0xff80ff80u, 1.2f); g_au.play(S_CASH, 0.6f); break;
+            case PK_BILL: case PK_BAG: cash += p.value; score += p.value; snprintf(b, sizeof b, "+$%lld", p.value); popText(p.x, p.y, b, 0xff33ff22u, 1.2f); g_au.play(S_CASH, 0.6f); break;
             case PK_FEATHER: if (feathers < maxFeathers()) { feathers++; popText(p.x, p.y, "+1 FEATHER", WHITE, 1.2f); } else { cash += 50 * wave; score += 50 * wave; popText(p.x, p.y, "FULL! +CASH", WHITE, 1.2f); } g_au.play(S_POWER, 0.6f); break;
             case PK_AMMO: ammo = tmax(ammo, magSize()); reloadT = 0; popText(p.x, p.y, "LOCKED & LOADED", 0xffffe080u, 1.2f); g_au.play(S_BOLT, 0.7f); break;
             case PK_POWER: {
