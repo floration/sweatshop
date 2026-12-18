@@ -783,8 +783,10 @@ static void drawMenu() {
     if (sel) hoverUnderline(cx - textW(lab, sc) * 0.5f, y, sc, lab);
     y += gItemH * 1.8f;
   }
-  // the gun-colour ring logo, bottom-right of the main menu (in the black right third), before the grain
-  if (!gInMatch) {
+  // the gun-colour ring logo, bottom-right of the main menu (in the black right third), before the grain.
+  // goochie: hidden for now, but kept: set SHOW_WEAPON_LOGO to bring it back
+  const bool SHOW_WEAPON_LOGO = false;
+  if (SHOW_WEAPON_LOGO && !gInMatch) {
     float rx = 26 * u;
     drawWeaponLogo(gScrW - 14 * u - rx, gScrH - 14 * u - rx * 0.42f, rx);
   }
