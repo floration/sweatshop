@@ -77,8 +77,10 @@ static V3 gDeathDir[2];
 // the shaft's zig-zag rings (skel.h zapOutline), set from F3 CHARACTER: how many rings, kinks on the first ring (each
 // further ring gets 8 more), violence (kink size and angle jitter, x1 = 1), line thickness (x1 = 1), the first
 // ring's gap from the body and the gap between rings (Quake units)
-static int gZapRings = 2, gZapKinks = 22;
-static float gZapViolence = 1, gZapThick = 1, gZapGap = 3, gZapSpacing = 6;
+static int gZapRings = 1, gZapKinks = 80;
+static float gZapViolence = 4.8f, gZapThick = 0.1f, gZapGap = -10, gZapSpacing = 0;
+// F3 CHARACTER GUN FORWARD / RIGHT / UP: the held gun's offset from the hand along the aim (game units)
+static V3 gGunOff = {0, 0, 0};
 // their colours: the line and the fill each pick from this palette (F3 ZIGZAG LINE / ZIGZAG FILL)
 struct ZapCol { const char* name; float c[3]; };
 static const ZapCol ZAP_PAL[] = {
@@ -93,9 +95,9 @@ static const ZapCol ZAP_PAL[] = {
 };
 static const int ZAP_NPAL = (int)(sizeof ZAP_PAL / sizeof ZAP_PAL[0]);
 static const int ZAP_PAL_PLAYER = 16, ZAP_PAL_ENEMY = 17, ZAP_PAL_NONE = 18, ZAP_PAL_SHAFT = 19;
-static int gZapLineCol = ZAP_PAL_SHAFT, gZapFillCol = ZAP_PAL_ENEMY;
+static int gZapLineCol = ZAP_PAL_SHAFT, gZapFillCol = ZAP_PAL_NONE;
 // F3 ZIGZAG LINE PATH: 0 = a line on every ring, 1 = one line around the fill's outer edge (all rings merged)
-static int gZapPath = 0;
+static int gZapPath = 1;
 // F3 ZIGZAG SPIKES: 0 = spaced evenly along the outline (spiky everywhere), 1 = the old way, evenly by angle
 // around the body's middle (wider spikes where the outline is far from it, like the legs)
 static int gZapAlgo = 0;

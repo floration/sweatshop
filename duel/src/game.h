@@ -1802,7 +1802,7 @@ static void drawPlayerModel(const Player& p, V3 pos0, float t) {
     V3 af = angForward(p.yaw, p.pitch), r = angRight(p.yaw), up = cross(r, af);
     const float* wc = p.col;  // the gun's glowing tip in the team colour
     float gc[4] = {0.25f, 0.25f, 0.28f, 1}, gl[4] = {wc[0], wc[1], wc[2], 1};
-    V3 gp = hand + af * 9;
+    V3 gp = hand + af * (9 + gGunOff.x) + r * gGunOff.y + up * gGunOff.z;  // (F3 GUN FORWARD / RIGHT / UP)
     oboxM(gW, gp, af, r, up, 11, 2.2f, 2.6f, gc, MAT_PLAIN);
     oboxM(gW, gp + af * 6, af, r, up, 2.5f, 2.8f, 2.8f, gl, MAT_EMIT);
     return;

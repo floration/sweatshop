@@ -104,18 +104,23 @@ static GradeKnob gCharK[] = {
   {"e_hue", "ENEMY HUE", 0, 350, 10, 0, 0},             // hue-rotates the enemy's shiny green matcap and colour
   {"sh_dark2", "SHADOW DARKNESS %", 0, 100, 1, 5, 5},  // the player blob shadow's darkness (the same at any height)
   // the shaft's electrocution zig-zags (skel.h zapOutline)
-  {"zz_rings", "ZIGZAG RINGS", 0, 6, 1, 2, 2},
-  {"zz_kinks", "ZIGZAG KINKS", 4, 80, 2, 22, 22},
-  {"zz_violence", "ZIGZAG VIOLENCE %", 0, 500, 10, 100, 100},
-  {"zz_thick", "ZIGZAG THICKNESS %", 10, 800, 10, 100, 100},
-  {"zz_gap", "ZIGZAG BODY GAP", -10, 60, 1, 3, 3},
-  {"zz_spacing", "ZIGZAG RING SPACING", 0, 60, 1, 6, 6},
+  // (defaults: goochie's settings from their screenshot)
+  {"zz_rings", "ZIGZAG RINGS", 0, 6, 1, 1, 1},
+  {"zz_kinks", "ZIGZAG KINKS", 4, 80, 2, 80, 80},
+  {"zz_violence", "ZIGZAG VIOLENCE %", 0, 500, 10, 480, 480},
+  {"zz_thick", "ZIGZAG THICKNESS %", 10, 800, 10, 10, 10},
+  {"zz_gap", "ZIGZAG BODY GAP", -10, 60, 1, -10, -10},
+  {"zz_spacing", "ZIGZAG RING SPACING", 0, 60, 1, 0, 0},
   {"zz_line3", "ZIGZAG LINE", 0, 19, 1, 19, 19},  // (palette index into base.h ZAP_PAL, shown by name, wraps;
-  {"zz_fill2", "ZIGZAG FILL", 0, 19, 1, 17, 17},  //  new keys so the SHAFT / ENEMY defaults replace saved ones)
+  {"zz_fill2", "ZIGZAG FILL", 0, 19, 1, 18, 18},  //  SHAFT line, NONE fill)
   {"zz_algo", "ZIGZAG SPIKES", 0, 1, 1, 0, 0},    // (0 along the outline, 1 by angle: the old way)
-  {"zz_path", "ZIGZAG LINE PATH", 0, 1, 1, 0, 0}, // (0 every ring, 1 the fill's outer edge)
+  {"zz_path", "ZIGZAG LINE PATH", 0, 1, 1, 1, 1}, // (0 every ring, 1 the fill's outer edge)
+  // the gun in a player model's hand (game.h drawPlayerModel), moved along the aim: forward, right, up
+  {"gun_f", "GUN FORWARD", -40, 40, 1, 0, 0},
+  {"gun_r", "GUN RIGHT", -40, 40, 1, 0, 0},
+  {"gun_u", "GUN UP", -40, 40, 1, 0, 0},
 };
-static const int CHK_ZZ_LINE = 17, CHK_ZZ_FILL = 18, CHK_ZZ_ALGO = 19, CHK_ZZ_PATH = 20;
+static const int CHK_ZZ_LINE = 17, CHK_ZZ_FILL = 18, CHK_ZZ_ALGO = 19, CHK_ZZ_PATH = 20, CHK_GUN = 21;
 // the enemy's colour (rail, trails, name): the green of its matcap, turned by ENEMY HUE
 static const float ENEMY_BASE[3] = {0.66f, 1.0f, 0.0f};
 static const int NCHARK = (int)(sizeof gCharK / sizeof gCharK[0]);
@@ -135,6 +140,7 @@ static void charUpdate() {
   gZapFillCol = std::max(0, std::min(ZAP_NPAL - 1, gCharK[CHK_ZZ_FILL].v));
   gZapAlgo = gCharK[CHK_ZZ_ALGO].v ? 1 : 0;
   gZapPath = gCharK[CHK_ZZ_PATH].v ? 1 : 0;
+  gGunOff = V3{(float)gCharK[CHK_GUN].v, (float)gCharK[CHK_GUN + 1].v, (float)gCharK[CHK_GUN + 2].v} * PSCALE;
   hueRotate(ENEMY_BASE, (float)gEnemyHue, P[1].col);
   // flat world colours: the map mesh is rewritten only when a setting actually changed
   static int last[11];

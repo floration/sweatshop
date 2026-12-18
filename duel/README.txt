@@ -300,19 +300,22 @@ CONTROLS (the defaults: every one is an action you can rebind in OPTIONS > HOTKE
                       (default 600).
                       SHADOW DARKNESS % - how dark a player's blob shadow is, at any height (default 5,
                       steps of 1).
-                      ZIGZAG ... - the shaft's electrocution zig-zag rings: RINGS (how many, 0-6, default 2),
-                      KINKS (points on the first ring, default 22; each further ring gets 8 more), VIOLENCE %
-                      (how far the kinks jut and how ragged their spacing, default 100), THICKNESS % (the
-                      white line, default 100), BODY GAP (the first ring's distance from the silhouette,
-                      default 3) and RING SPACING (extra distance per further ring, default 6).
+                      ZIGZAG ... - the shaft's electrocution zig-zag rings: RINGS (how many, 0-6, default 1),
+                      KINKS (points on the first ring, default 80; each further ring gets 8 more), VIOLENCE %
+                      (how far the kinks jut and how ragged their spacing, default 480), THICKNESS % (the
+                      line, default 10), BODY GAP (the first ring's distance from the silhouette, default -10)
+                      and RING SPACING (extra distance per further ring, default 0). The defaults are
+                      goochie's: SHAFT line along the FILL EDGE, NONE fill, spikes ALONG OUTLINE.
+                      GUN FORWARD / RIGHT / UP - moves the gun a player model holds away from its hand, along
+                      the aim (Quake units, default 0 each).
                       ZIGZAG LINE / ZIGZAG FILL - the line's and the fill's colour, stepping (and wrapping)
                       through WHITE, BLACK, GREY, RED, ORANGE, YELLOW, LIME, GREEN, CYAN, ELECTRIC, BLUE,
                       PURPLE, MAGENTA, PINK, PLASMA, ROCKET, PLAYER (your colour) and ENEMY (the enemy's
                       colour, follows ENEMY HUE), NONE (that part isn't drawn) and, for the line, SHAFT: the
                       shaft's beam itself (the shooter's colour glow with a white core, crackling). Any other
                       line colour is a plain solid line lying exactly on its path. Defaults: SHAFT line,
-                      ENEMY fill.
-                      ZIGZAG LINE PATH - EVERY RING (default: a line on each ring) or FILL EDGE (one line
+                      NONE fill.
+                      ZIGZAG LINE PATH - EVERY RING (a line on each ring) or FILL EDGE (default: one line
                       around the outside of the whole fill: every ring merged, traced at each ring corner's
                       angle so the tips stay sharp).
                       ZIGZAG SPIKES - ALONG OUTLINE (default: spaced evenly along the outline, spiky all over)
