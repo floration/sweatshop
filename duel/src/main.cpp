@@ -927,18 +927,35 @@ static void drawMenu() {
   // from the top, and they end as far from the right edge
   // goochie: the line is centred across the right black third (never over the red), and its gap to the bottom edge
   // matches its gap to either side. The START list uses the same bottom line and centres each of its lines there.
-  float sepW = gItemH * 1.9f;
-  float lineW = 0;
-  {
+  // centred on its white pixels: the first letter's leftmost inked column to the last letter's rightmost one (the
+  // letters' side bearings left out)
+  float sepW = 0, lineW = 0, inkL0 = 0, inkTrim = 0;
+  auto measureLine = [&]() {
+    sepW = capH(sc) * 1.9f; lineW = 0; inkL0 = 0; inkTrim = 0;
     const int items[4] = {MI_RESUME, MI_START, MI_OPTIONS, MI_QUIT};
     int n = 0;
+    char last[96] = "";
     for (int it : items) {
       if (it == MI_RESUME && !gInMatch) continue;
       char lab[96]; menuLabel(it, lab, sizeof lab);
+      if (!n) { float l, r, a; glyphInk(lab[0], sc, &l, &r, &a); inkL0 = l; }
       lineW += textW(lab, sc) + (n++ ? sepW : 0);
+      snprintf(last, sizeof last, "%s", lab);
     }
+    size_t L = strlen(last);
+    if (L) { float l, r, a; glyphInk(last[L - 1], sc, &l, &r, &a); inkTrim = inkL0 + (a - r); }
+  };
+  measureLine();
+  float third = floorf(gScrW / 3);
+  // too wide for the black third (in a match RESUME joins the line): the letters shrink until it fits with at
+  // least 8u either side, so it never reaches the red
+  for (int k = 0; k < 3 && lineW - inkTrim > third - 16 * u; k++) {
+    sc *= (third - 16 * u) / (lineW - inkTrim);
+    measureLine();
   }
-  float third = floorf(gScrW / 3), cornerM = maxf(4 * u, floorf((third - lineW) * 0.5f));
+  gItemH = capH(sc);
+  float cornerM = maxf(4 * u, floorf((third - (lineW - inkTrim)) * 0.5f));
+  float lineX0 = gScrW - third + cornerM - inkL0;  // the pen position that puts the first white pixel at the margin
   float yBot = gScrH - cornerM - gItemH, xr = gScrW - cornerM;
   float thirdMid = gScrW - third * 0.5f;
   (void)pad;
@@ -962,7 +979,8 @@ static void drawMenu() {
       char lab[96]; menuLabel(i, lab, sizeof lab);
       total += textW(lab, sc) + (n ? sepW : 0); n++;
     }
-    float x = floorf(xr - total);
+    float x = floorf(lineX0);
+    (void)total; (void)xr;
     auto disc = [&](float dx, float dy, float r, float g) {
       float c[4] = {g, g, g, 1}; V3 nn = {0, 0, 1};
       const int SEG = 20;
@@ -1000,7 +1018,12 @@ static void drawMenu() {
       // (JOIN's blinking cursor is left out of the width, so the line doesn't jitter)
       char measure[96]; snprintf(measure, sizeof measure, "%s", lab);
       size_t L = strlen(measure); if (L && (measure[L - 1] == '_' || measure[L - 1] == ' ')) measure[L - 1] = 0;
-      float w = textW(measure, sc), x = floorf(thirdMid - w * 0.5f);
+      float w = textW(measure, sc);
+      float fl, fr, fa, ll, lr, la;
+      glyphInk(measure[0], sc, &fl, &fr, &fa);
+      glyphInk(measure[strlen(measure) - 1], sc, &ll, &lr, &la);
+      float ink = w - fl - (la - lr);  // (centred on its white pixels too)
+      float x = floorf(thirdMid - ink * 0.5f - fl);
       gItemY[i] = yy; gItemX0[i] = x; gItemX1[i] = x + w;
       text(x, yy, sc, lab, 1, 1, 1, 1, 0);
       if (i == gSel) hoverLabel(x, yy, sc, measure);  // (JOIN: just the word, not the address)

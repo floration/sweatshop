@@ -232,7 +232,9 @@ CONTROLS (the defaults: every one is an action you can rebind in OPTIONS' HOTKEY
                   leftmost to rightmost white pixel spans exactly the title's leftmost to rightmost white pixel
                   (font.h glyphInk gives each glyph's inked columns). The buttons are one line at the bottom
                   of the right black third, START • OPTIONS • QUIT (RESUME first in a match), centred across
-                  that third (never over the red), its gap to the bottom edge the same as its gap to each side. The dots between them are drawn (the font has
+                  that third on its white pixels (never over the red), its gap to the bottom edge the same as
+                  its gap to each side. When it's too wide for the third (in a match RESUME joins it) the
+                  letters shrink until it fits with a margin. The dots between them are drawn (the font has
                   no bullet): small white discs centred on the capitals' height, with the letters' shadow.
                   Left/Right (or Up/Down) walk the line, Enter / click uses one. START opens a list in the same
                   place, each line centred in the black third, the last on the same bottom line: JOIN <ip> (type the address while it's picked), HOST (UDP 27960), BACK
