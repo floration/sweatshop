@@ -92,7 +92,8 @@ MOVEMENT (F4 or the menu switches VQ3 / CPM, as in DeFRaG)
     of the soles, the hands at the far ends of the T-pose arms, the head at the top, the torso a slice at ~60%
     height; they follow the animation). Each is the last 1.25 s of where that point was, drawn as one jointed
     ribbon like the rocket trails, so it never breaks or doubles up; thin and clear at the old end, a white core
-    at the body. Cut on death, respawn and teleport. Each one can be switched off in F3 TRAILS; F3 HITBOXES
+    at the body. On death they aren't cut: they stop growing, keep fading from the old end as usual, and taper
+    to a point over their last 24 units where the player was. Cleared on respawn and teleport. Each one can be switched off in F3 TRAILS; F3 HITBOXES
     marks the points with small cyan crosses.
   Players are 1.25x Quake 3 size (PSCALE in world.h): a 37.5 x 37.5 x 70 box with the eye 32.5 above the
   origin, and the hit capsule and drawn model scaled to match. Speeds, jump, step height, weapons and the map

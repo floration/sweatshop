@@ -1512,34 +1512,58 @@ static bool ragCollide(V3 a, V3 b, float r, V3& hit, V3& n) {
 // trails), thin and clear at the old end, in the player's colour at the heel
 static const int FT_MAX = 160;  // (room for a regenerating player's 5x longer trail)
 static const float FT_LIFE = 1.25f;  // goochie: the long (5x) trails are now always on, regen or not
-struct FootTrail { V3 p[FT_MAX]; float t[FT_MAX]; int n; float lastT; };
+struct FootTrail { V3 p[FT_MAX]; float t[FT_MAX]; int n; float lastT; bool dead; };
 // goochie: more trails, from the hands, the head and the torso centre too. [player][point]: 0 / 1 left / right heel,
 // 2 / 3 left / right hand, 4 head, 5 torso (model.h gHeel / gBody). Each has an on / off switch in F3.
 static const int TRAIL_N = 6;
 static FootTrail gFoot[2][TRAIL_N];
 static bool gTrailOn[TRAIL_N] = {true, true, true, true, true, true};
 static const char* TRAIL_NAME[TRAIL_N] = {"LEFT FOOT", "RIGHT FOOT", "LEFT HAND", "RIGHT HAND", "HEAD", "TORSO"};
+// goochie: on death a trail isn't cut. It stops growing, its far end keeps fading away as usual, and the end where
+// the player was tapers to a point (over the last FT_TAPER units) instead of stopping at full width. It's cleared
+// when the player respawns.
+static const float FT_TAPER = 24;
 static void footTrail(FootTrail& ft, const Player& p, V3 feet, float t) {
-  if (!p.alive || t < ft.lastT || (ft.n && len(feet - ft.p[ft.n - 1]) > 120)) ft.n = 0;  // dead / respawned / teleported
+  if (t < ft.lastT) ft.n = 0;
+  if (p.alive) {
+    if (ft.dead) { ft.n = 0; ft.dead = false; }                              // respawned
+    if (ft.n && len(feet - ft.p[ft.n - 1]) > 120) ft.n = 0;                  // teleported
+  } else ft.dead = true;
   ft.lastT = t;
-  if (!p.alive) return;
   int k = 0;
   float life = FT_LIFE;
   while (k < ft.n && t - ft.t[k] > life) k++;
   if (k) { for (int i = k; i < ft.n; i++) { ft.p[i - k] = ft.p[i]; ft.t[i - k] = ft.t[i]; } ft.n -= k; }
-  if ((ft.n == 0 || len(feet - ft.p[ft.n - 1]) > 2) && (ft.n == 0 || t - ft.t[ft.n - 1] > 1.0f / 90)) {
+  if (p.alive && (ft.n == 0 || len(feet - ft.p[ft.n - 1]) > 2) && (ft.n == 0 || t - ft.t[ft.n - 1] > 1.0f / 90)) {
     if (ft.n == FT_MAX) { for (int i = 1; i < ft.n; i++) { ft.p[i - 1] = ft.p[i]; ft.t[i - 1] = ft.t[i]; } ft.n--; }
     ft.p[ft.n] = feet; ft.t[ft.n] = t; ft.n++;
   }
   V3 pts[FT_MAX + 1];
   int n = 0;
   for (int i = 0; i < ft.n; i++) pts[n++] = ft.p[i];
-  if (n && len(feet - pts[n - 1]) > 0.5f) pts[n++] = feet;  // always reaches the feet this frame
+  if (p.alive && n && len(feet - pts[n - 1]) > 0.5f) pts[n++] = feet;  // always reaches the feet this frame
   if (n < 2) return;
   float c0[4] = {p.col[0], p.col[1], p.col[2], 0}, c1[4] = {p.col[0], p.col[1], p.col[2], 0.7f};
   float w0[4] = {1, 1, 1, 0}, w1[4] = {1, 1, 1, 0.5f};
-  ribbon(gFx, pts, n, 0.4f, 3.0f, c0, c1, true);
-  ribbon(gFx, pts, n, 0.15f, 0.9f, w0, w1, true);  // a bright core
+  if (!ft.dead) {
+    ribbon(gFx, pts, n, 0.4f, 3.0f, c0, c1, true);
+    ribbon(gFx, pts, n, 0.15f, 0.9f, w0, w1, true);  // a bright core
+    return;
+  }
+  // dead: the body part (up to m) as usual, then a taper from there down to nothing at the death point
+  int m = n - 1;
+  float run = 0;
+  while (m > 0 && run < FT_TAPER) { run += len(pts[m] - pts[m - 1]); m--; }
+  float f = (float)m / (n - 1);  // how far along the usual widths the taper starts
+  float wa = 0.4f + (3.0f - 0.4f) * f, wb = 0.15f + (0.9f - 0.15f) * f;
+  float ca[4] = {p.col[0], p.col[1], p.col[2], 0.7f * f}, wca[4] = {1, 1, 1, 0.5f * f};
+  float cz[4] = {p.col[0], p.col[1], p.col[2], 0.7f}, wz[4] = {1, 1, 1, 0.5f};
+  if (m >= 1) {
+    ribbon(gFx, pts, m + 1, 0.4f, wa, c0, ca, true);
+    ribbon(gFx, pts, m + 1, 0.15f, wb, w0, wca, true);
+  }
+  ribbon(gFx, pts + m, n - m, wa, 0, ca, cz, true);
+  ribbon(gFx, pts + m, n - m, wb, 0, wca, wz, true);
 }
 // a round blob shadow on the floor straight under a living player: smallest and faintest high up, growing to full
 // size and getting darker as they come down to it (drawn in the effects pass, which can darken: fx.frag / vk.h)
@@ -1634,7 +1658,8 @@ static void drawPlayerModel(const Player& p, V3 pos0, float t) {
         gRagFocus = at + V3{0, 0, PMIN.z + 30};
       }
       gibDraw(a.gib, dt);
-      for (int k = 0; k < TRAIL_N; k++) ft[k].n = 0;
+      // the trails left behind fade out and taper where the body was (footTrail adds nothing while dead)
+      for (int k = 0; k < TRAIL_N; k++) footTrail(ft[k], p, at, t);
       return;
     }
     a.gib.on = false;
