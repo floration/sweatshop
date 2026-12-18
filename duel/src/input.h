@@ -143,7 +143,7 @@ enum {
   A_FWD, A_BACK, A_LEFT, A_RIGHT, A_JUMP, A_ATTACK1, A_ATTACK2, A_DASH,
   A_W1, A_W2, A_W3, A_W4, A_W5, A_W6, A_WLAST, A_WNEXT, A_WPREV, A_SCORES,
   A_LOOK_UP, A_LOOK_DOWN, A_LOOK_LEFT, A_LOOK_RIGHT,
-  A_MENU, A_DEBUG, A_WEAPONS, A_PLAYER, A_RESET, A_PHYSICS, A_FULLSCREEN, A_N
+  A_MENU, A_DEBUG, A_WEAPONS, A_PLAYER, A_SKELETON, A_RESET, A_PHYSICS, A_FULLSCREEN, A_N
 };
 struct ActDef { const char* key; const char* label; int def[2]; };
 static const ActDef ACT[A_N] = {
@@ -173,8 +173,9 @@ static const ActDef ACT[A_N] = {
   {"debug", "DEBUG PANEL", {VK_F1, -1}},
   {"weapons", "WEAPON TUNING", {VK_F2, -1}},
   {"player", "PLAYER PANEL", {VK_F3, -1}},
+  {"skeleton", "SKELETON PANEL", {VK_F4, -1}},
   {"reset2", "RESET MATCH", {VK_F5, -1}},  // (was F3, now the player panel; renamed so an old saved F3 is dropped)
-  {"physics", "SWITCH PHYSICS", {VK_F4, -1}},
+  {"physics2", "SWITCH PHYSICS", {VK_F6, -1}},  // (was F4, now the skeleton panel; renamed likewise)
   {"fullscreen", "FULLSCREEN", {VK_F11, -1}},
 };
 static int gBind[A_N][2];

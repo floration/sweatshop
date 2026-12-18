@@ -1,0 +1,651 @@
+// The F4 skeleton panel's data: goochie's human skeleton (uploads\skeleton_mixamo_model.glb, a Sketchfab model on a
+// Mixamo rig, baked in as RCDATA 110) read straight from the GLB (a small JSON reader, then the binary chunk):
+// its 66 joints with their rest transforms, and its skinned bone mesh.
+//
+// Fitting it to the player model: Heraklios is a Mixamo character too, so every joint is matched by name (the GLB's
+// "mixamorig:LeftForeArm_010" is the model skeleton's "LeftForeArm"). A similarity transform (rotation from both rigs'
+// up / side axes, then a least-squares scale and offset over every matched joint) takes the skeleton into the model's
+// space. Then, parents first, each matched joint is moved onto its model joint, and is turned and uniformly scaled so
+// its main child lands on that child's model joint (Hips -> Spine, Spine2 -> Neck, a hand -> its middle finger, else
+// the only child). That is the AUTO FIT. On top of it every joint has goochie's own adjustments (F4): a position
+// offset in the model's frame, a rotation in the joint's own axes and a scale per axis, saved in duel.cfg.
+//
+// The panel draws everything in software into the 2D pass: the model in its bind pose, then the skeleton mesh
+// (painter-sorted), then the bones and joints as lines and dots, so the skeleton is always on top. There are three
+// orthographic views (front, side and top).
+#pragma once
+
+// ---- a small JSON reader ------------------------------------------------------------------------------------------
+struct JV {
+  enum T { NUL, NUM, STR, ARR, OBJ, BOOL } t = NUL;
+  double n = 0;
+  std::string s;
+  std::vector<JV> a;
+  std::vector<std::pair<std::string, JV>> o;
+  const JV* get(const char* k) const { for (auto& p : o) if (p.first == k) return &p.second; return nullptr; }
+  double num(const char* k, double d) const { const JV* v = get(k); return v && v->t == NUM ? v->n : d; }
+};
+static void jWs(const char*& p, const char* e) { while (p < e && (*p == ' ' || *p == '\n' || *p == '\r' || *p == '\t')) p++; }
+static bool jStr(const char*& p, const char* e, std::string& out) {
+  if (p >= e || *p != '"') return false;
+  p++;
+  while (p < e && *p != '"') {
+    if (*p == '\\' && p + 1 < e) {
+      p++;
+      char c = *p;
+      if (c == 'n') out += '\n'; else if (c == 't') out += '\t';
+      else if (c == 'u') { out += '?'; p += 4; if (p >= e) return false; }
+      else out += c;
+      p++;
+    } else out += *p++;
+  }
+  if (p >= e) return false;
+  p++;
+  return true;
+}
+static bool jVal(const char*& p, const char* e, JV& v, int depth) {
+  if (depth > 64) return false;
+  jWs(p, e);
+  if (p >= e) return false;
+  if (*p == '{') {
+    v.t = JV::OBJ; p++;
+    jWs(p, e);
+    if (p < e && *p == '}') { p++; return true; }
+    for (;;) {
+      jWs(p, e);
+      std::string k;
+      if (!jStr(p, e, k)) return false;
+      jWs(p, e);
+      if (p >= e || *p != ':') return false;
+      p++;
+      v.o.push_back({k, JV()});
+      if (!jVal(p, e, v.o.back().second, depth + 1)) return false;
+      jWs(p, e);
+      if (p < e && *p == ',') { p++; continue; }
+      if (p < e && *p == '}') { p++; return true; }
+      return false;
+    }
+  }
+  if (*p == '[') {
+    v.t = JV::ARR; p++;
+    jWs(p, e);
+    if (p < e && *p == ']') { p++; return true; }
+    for (;;) {
+      v.a.push_back(JV());
+      if (!jVal(p, e, v.a.back(), depth + 1)) return false;
+      jWs(p, e);
+      if (p < e && *p == ',') { p++; continue; }
+      if (p < e && *p == ']') { p++; return true; }
+      return false;
+    }
+  }
+  if (*p == '"') { v.t = JV::STR; return jStr(p, e, v.s); }
+  if (*p == 't' || *p == 'f') { v.t = JV::BOOL; v.n = *p == 't'; while (p < e && isalpha((unsigned char)*p)) p++; return true; }
+  if (*p == 'n') { v.t = JV::NUL; while (p < e && isalpha((unsigned char)*p)) p++; return true; }
+  char buf[64]; int k = 0;
+  while (p < e && k < 63 && (isdigit((unsigned char)*p) || *p == '-' || *p == '+' || *p == '.' || *p == 'e' || *p == 'E')) buf[k++] = *p++;
+  if (!k) return false;
+  buf[k] = 0;
+  v.t = JV::NUM; v.n = strtod(buf, nullptr);
+  return true;
+}
+
+// ---- 3x4 matrices (row-major, rotation/scale | translation) and 3x3 rotations ---------------------------------------
+struct M34 { float m[12]; };
+static M34 m34I() { return M34{{1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0}}; }
+static M34 m34Mul(const M34& a, const M34& b) {
+  M34 r;
+  for (int i = 0; i < 3; i++)
+    for (int j = 0; j < 4; j++) {
+      float s = j == 3 ? a.m[i * 4 + 3] : 0;
+      for (int k = 0; k < 3; k++) s += a.m[i * 4 + k] * b.m[k * 4 + j];
+      r.m[i * 4 + j] = s;
+    }
+  return r;
+}
+static V3 m34P(const M34& a, V3 p) {
+  return {a.m[0] * p.x + a.m[1] * p.y + a.m[2] * p.z + a.m[3], a.m[4] * p.x + a.m[5] * p.y + a.m[6] * p.z + a.m[7],
+          a.m[8] * p.x + a.m[9] * p.y + a.m[10] * p.z + a.m[11]};
+}
+static V3 m34D(const M34& a, V3 p) {
+  return {a.m[0] * p.x + a.m[1] * p.y + a.m[2] * p.z, a.m[4] * p.x + a.m[5] * p.y + a.m[6] * p.z, a.m[8] * p.x + a.m[9] * p.y + a.m[10] * p.z};
+}
+static V3 m34T(const M34& a) { return {a.m[3], a.m[7], a.m[11]}; }
+static void mul3(const float* a, const float* b, float* r) {
+  for (int i = 0; i < 3; i++)
+    for (int j = 0; j < 3; j++) r[i * 3 + j] = a[i * 3] * b[j] + a[i * 3 + 1] * b[3 + j] + a[i * 3 + 2] * b[6 + j];
+}
+static void ident3(float* r) { for (int i = 0; i < 9; i++) r[i] = i % 4 == 0 ? 1.0f : 0.0f; }
+static void transp3(const float* a, float* r) { for (int i = 0; i < 3; i++) for (int j = 0; j < 3; j++) r[i * 3 + j] = a[j * 3 + i]; }
+static void quatM(const float* q, float* r) {
+  float x = q[0], y = q[1], z = q[2], w = q[3];
+  float l = sqrtf(x * x + y * y + z * z + w * w);
+  if (l < 1e-8f) { ident3(r); return; }
+  x /= l; y /= l; z /= l; w /= l;
+  r[0] = 1 - 2 * (y * y + z * z); r[1] = 2 * (x * y - z * w);     r[2] = 2 * (x * z + y * w);
+  r[3] = 2 * (x * y + z * w);     r[4] = 1 - 2 * (x * x + z * z); r[5] = 2 * (y * z - x * w);
+  r[6] = 2 * (x * z - y * w);     r[7] = 2 * (y * z + x * w);     r[8] = 1 - 2 * (x * x + y * y);
+}
+// degrees about x, then y, then z (the joint's own axes)
+static void eulerM(V3 deg, float* r) {
+  float a = deg.x * PI / 180, b = deg.y * PI / 180, c = deg.z * PI / 180;
+  float X[9] = {1, 0, 0, 0, cosf(a), -sinf(a), 0, sinf(a), cosf(a)};
+  float Y[9] = {cosf(b), 0, sinf(b), 0, 1, 0, -sinf(b), 0, cosf(b)};
+  float Z[9] = {cosf(c), -sinf(c), 0, sinf(c), cosf(c), 0, 0, 0, 1};
+  float t[9]; mul3(X, Y, t); mul3(t, Z, r);
+}
+// the rotation taking unit a onto unit b
+static void fromTo3(V3 a, V3 b, float* r) {
+  V3 v = cross(a, b);
+  float c = dot(a, b);
+  if (c < -0.9999f) {
+    V3 ax = fabsf(a.x) < 0.9f ? norm(cross(a, V3{1, 0, 0})) : norm(cross(a, V3{0, 1, 0}));
+    float q[4] = {ax.x, ax.y, ax.z, 0};
+    quatM(q, r);
+    return;
+  }
+  float k = 1.0f / (1.0f + c);
+  float K[9] = {0, -v.z, v.y, v.z, 0, -v.x, -v.y, v.x, 0}, K2[9];
+  mul3(K, K, K2);
+  for (int i = 0; i < 9; i++) r[i] = (i % 4 == 0 ? 1.0f : 0.0f) + K[i] + K2[i] * k;
+}
+// the rotation part of a matrix's linear part (Gram-Schmidt on its columns)
+static void rotOf(const M34& a, float* r) {
+  V3 c0 = {a.m[0], a.m[4], a.m[8]}, c1 = {a.m[1], a.m[5], a.m[9]};
+  c0 = norm(c0);
+  c1 = norm(c1 - c0 * dot(c1, c0));
+  V3 c2 = cross(c0, c1);
+  r[0] = c0.x; r[1] = c1.x; r[2] = c2.x;
+  r[3] = c0.y; r[4] = c1.y; r[5] = c2.y;
+  r[6] = c0.z; r[7] = c1.z; r[8] = c2.z;
+}
+
+// ---- the skeleton -------------------------------------------------------------------------------------------------
+struct SkJ {
+  char key[32];         // the Mixamo bone name, prefix and Sketchfab's _NN suffix dropped
+  int parent = -1;      // joint index
+  int match = -1;       // the model skeleton's bone (gSkel) of the same name
+  int prim = -1;        // the child the auto fit aims this joint at
+  V3 t = {0, 0, 0}, s = {1, 1, 1};
+  float q[4] = {0, 0, 0, 1};
+  M34 pg = m34I();      // the parent's rest transform when the parent is not a joint
+  M34 ibm = m34I();     // inverse bind matrix
+  float fitR[9] = {1, 0, 0, 0, 1, 0, 0, 0, 1};
+  float fitS = 1;
+  V3 fitDp = {0, 0, 0};
+  V3 dp = {0, 0, 0}, rot = {0, 0, 0}, scl = {1, 1, 1};  // goochie's adjustments (F4); dp in the model's frame
+  M34 W = m34I();       // current transform in model space
+};
+static std::vector<SkJ> gSkJ;
+static std::vector<int> gSkOrder;  // parents before children
+static std::vector<V3> gSkMP, gSkMN, gSkSP, gSkSN;  // skeleton mesh: bind positions / normals, skinned
+static std::vector<float> gSkMW;
+static std::vector<uint16_t> gSkMB;
+static std::vector<uint32_t> gSkMI;
+static M34 gSkFit = m34I();
+static bool gSkOK = false;
+static int gSkMatched = 0;
+static float gSkFitScale = 1;
+static V3 gSkAx[3] = {{1, 0, 0}, {0, 0, 1}, {0, 1, 0}};  // the model's frame: [0] its left, [1] up, [2] forward
+static std::string gSkErr;
+// adjustments read from duel.cfg before the skeleton is loaded
+static std::vector<std::pair<std::string, std::string>> gSkPending;
+
+static int skFind(const char* key) { for (size_t i = 0; i < gSkJ.size(); i++) if (!strcmp(gSkJ[i].key, key)) return (int)i; return -1; }
+static int skModelBone(const char* key) { for (size_t i = 0; i < gSkel.size(); i++) if (!strcmp(gSkel[i].name, key)) return (int)i; return -1; }
+
+static bool skLoadGlb(const uint8_t* d, size_t n) {
+  gSkJ.clear(); gSkMP.clear(); gSkMN.clear(); gSkMW.clear(); gSkMB.clear(); gSkMI.clear();
+  if (n < 20 || memcmp(d, "glTF", 4)) { gSkErr = "not a GLB"; return false; }
+  uint32_t jl, jt; memcpy(&jl, d + 12, 4); memcpy(&jt, d + 16, 4);
+  if (jt != 0x4E4F534Au || 20 + (size_t)jl > n) { gSkErr = "no JSON chunk"; return false; }
+  const char* js = (const char*)d + 20;
+  const uint8_t* bin = nullptr; size_t binN = 0;
+  size_t at = 20 + jl;
+  if (at + 8 <= n) {
+    uint32_t bl, bt; memcpy(&bl, d + at, 4); memcpy(&bt, d + at + 4, 4);
+    if (bt == 0x004E4942u && at + 8 + bl <= n) { bin = d + at + 8; binN = bl; }
+  }
+  if (!bin) { gSkErr = "no BIN chunk"; return false; }
+  JV root;
+  const char* p = js;
+  if (!jVal(p, js + jl, root, 0) || root.t != JV::OBJ) { gSkErr = "bad JSON"; return false; }
+  const JV* nodes = root.get("nodes");
+  const JV* skins = root.get("skins");
+  const JV* accs = root.get("accessors");
+  const JV* bvs = root.get("bufferViews");
+  if (!nodes || !skins || !accs || !bvs || skins->a.empty()) { gSkErr = "no skin"; return false; }
+  // accessor -> floats (any component type)
+  auto acc = [&](int ai, int& comps, std::vector<float>& out) -> bool {
+    if (ai < 0 || ai >= (int)accs->a.size()) return false;
+    const JV& A = accs->a[ai];
+    int bv = (int)A.num("bufferView", -1), ct = (int)A.num("componentType", 0), cnt = (int)A.num("count", 0);
+    const JV* ty = A.get("type");
+    if (bv < 0 || bv >= (int)bvs->a.size() || !ty) return false;
+    comps = ty->s == "SCALAR" ? 1 : ty->s == "VEC2" ? 2 : ty->s == "VEC3" ? 3 : ty->s == "VEC4" ? 4 : ty->s == "MAT4" ? 16 : 0;
+    int cs = ct == 5126 || ct == 5125 ? 4 : ct == 5123 || ct == 5122 ? 2 : ct == 5121 || ct == 5120 ? 1 : 0;
+    if (!comps || !cs) return false;
+    const JV& B = bvs->a[bv];
+    size_t off = (size_t)B.num("byteOffset", 0) + (size_t)A.num("byteOffset", 0);
+    size_t stride = (size_t)B.num("byteStride", 0);
+    if (!stride) stride = (size_t)comps * cs;
+    if (cnt <= 0 || off + stride * (cnt - 1) + (size_t)comps * cs > binN) return false;
+    out.resize((size_t)cnt * comps);
+    for (int i = 0; i < cnt; i++)
+      for (int c = 0; c < comps; c++) {
+        const uint8_t* q = bin + off + stride * i + (size_t)c * cs;
+        float v = 0;
+        if (ct == 5126) memcpy(&v, q, 4);
+        else if (ct == 5125) { uint32_t u; memcpy(&u, q, 4); v = (float)u; }
+        else if (ct == 5123) { uint16_t u; memcpy(&u, q, 2); v = u; }
+        else if (ct == 5122) { int16_t u; memcpy(&u, q, 2); v = u; }
+        else if (ct == 5121) v = *q;
+        else v = (float)(int8_t)*q;
+        out[(size_t)i * comps + c] = v;
+      }
+    return true;
+  };
+  auto colMajor = [](const float* c) { M34 r; for (int i = 0; i < 3; i++) for (int j = 0; j < 4; j++) r.m[i * 4 + j] = c[j * 4 + i]; return r; };
+  // the node tree: local and global rest transforms
+  int NN = (int)nodes->a.size();
+  std::vector<int> parent(NN, -1);
+  std::vector<M34> local(NN, m34I()), glob(NN, m34I());
+  std::vector<bool> done(NN, false);
+  for (int i = 0; i < NN; i++) {
+    const JV& N = nodes->a[i];
+    if (const JV* ch = N.get("children"))
+      for (auto& c : ch->a) if (c.n >= 0 && c.n < NN) parent[(int)c.n] = i;
+    if (const JV* mt = N.get("matrix")) {
+      if (mt->a.size() == 16) { float c[16]; for (int k = 0; k < 16; k++) c[k] = (float)mt->a[k].n; local[i] = colMajor(c); }
+    } else {
+      V3 t = {0, 0, 0}, s = {1, 1, 1}; float q[4] = {0, 0, 0, 1};
+      if (const JV* v = N.get("translation")) if (v->a.size() == 3) t = {(float)v->a[0].n, (float)v->a[1].n, (float)v->a[2].n};
+      if (const JV* v = N.get("scale")) if (v->a.size() == 3) s = {(float)v->a[0].n, (float)v->a[1].n, (float)v->a[2].n};
+      if (const JV* v = N.get("rotation")) if (v->a.size() == 4) for (int k = 0; k < 4; k++) q[k] = (float)v->a[k].n;
+      float R[9]; quatM(q, R);
+      M34& L = local[i];
+      for (int r = 0; r < 3; r++) { L.m[r * 4] = R[r * 3] * s.x; L.m[r * 4 + 1] = R[r * 3 + 1] * s.y; L.m[r * 4 + 2] = R[r * 3 + 2] * s.z; }
+      L.m[3] = t.x; L.m[7] = t.y; L.m[11] = t.z;
+    }
+  }
+  for (int pass = 0; pass < NN; pass++) {
+    bool more = false;
+    for (int i = 0; i < NN; i++) {
+      if (done[i]) continue;
+      if (parent[i] < 0) { glob[i] = local[i]; done[i] = true; }
+      else if (done[parent[i]]) { glob[i] = m34Mul(glob[parent[i]], local[i]); done[i] = true; }
+      else more = true;
+    }
+    if (!more) break;
+  }
+  // the joints
+  const JV& S = skins->a[0];
+  const JV* jl2 = S.get("joints");
+  if (!jl2 || jl2->a.empty()) { gSkErr = "skin has no joints"; return false; }
+  int NJ = (int)jl2->a.size();
+  std::vector<int> jointOf(NN, -1), nodeOf(NJ);
+  for (int j = 0; j < NJ; j++) { int nd = (int)jl2->a[j].n; if (nd < 0 || nd >= NN) return false; nodeOf[j] = nd; jointOf[nd] = j; }
+  std::vector<float> ibm; int ic = 0;
+  bool haveIbm = acc((int)S.num("inverseBindMatrices", -1), ic, ibm) && ic == 16 && ibm.size() >= (size_t)NJ * 16;
+  gSkJ.resize(NJ);
+  for (int j = 0; j < NJ; j++) {
+    SkJ& J = gSkJ[j];
+    const JV& N = nodes->a[nodeOf[j]];
+    std::string nm = N.get("name") ? N.get("name")->s : "joint";
+    size_t c = nm.rfind(':');
+    if (c != std::string::npos) nm = nm.substr(c + 1);
+    size_t u = nm.rfind('_');
+    if (u != std::string::npos && u + 1 < nm.size() && nm.find_first_not_of("0123456789", u + 1) == std::string::npos) nm = nm.substr(0, u);
+    snprintf(J.key, sizeof J.key, "%s", nm.c_str());
+    int pn = parent[nodeOf[j]];
+    J.parent = pn >= 0 ? jointOf[pn] : -1;
+    if (J.parent < 0 && pn >= 0) J.pg = glob[pn];
+    if (const JV* v = N.get("translation")) if (v->a.size() == 3) J.t = {(float)v->a[0].n, (float)v->a[1].n, (float)v->a[2].n};
+    if (const JV* v = N.get("scale")) if (v->a.size() == 3) J.s = {(float)v->a[0].n, (float)v->a[1].n, (float)v->a[2].n};
+    if (const JV* v = N.get("rotation")) if (v->a.size() == 4) for (int k = 0; k < 4; k++) J.q[k] = (float)v->a[k].n;
+    if (haveIbm) J.ibm = colMajor(&ibm[(size_t)j * 16]);
+  }
+  // parents before children
+  gSkOrder.clear();
+  std::vector<bool> put(NJ, false);
+  for (int pass = 0; pass < NJ && (int)gSkOrder.size() < NJ; pass++)
+    for (int j = 0; j < NJ; j++)
+      if (!put[j] && (gSkJ[j].parent < 0 || put[gSkJ[j].parent])) { put[j] = true; gSkOrder.push_back(j); }
+  // the bone mesh (the first mesh that uses this skin)
+  const JV* meshes = root.get("meshes");
+  int meshI = -1;
+  for (int i = 0; i < NN && meshI < 0; i++) {
+    const JV& N = nodes->a[i];
+    if (N.get("mesh") && (int)N.num("skin", -1) == 0) meshI = (int)N.num("mesh", -1);
+  }
+  if (meshes && meshI >= 0 && meshI < (int)meshes->a.size()) {
+    const JV* prs = meshes->a[meshI].get("primitives");
+    if (prs && !prs->a.empty()) {
+      const JV& pr = prs->a[0];
+      const JV* at2 = pr.get("attributes");
+      std::vector<float> P, Nr, Jn, Wt, I;
+      int cp = 0, cn = 0, cj = 0, cw = 0, ci = 0;
+      if (at2 && acc((int)at2->num("POSITION", -1), cp, P) && cp == 3 && acc((int)at2->num("JOINTS_0", -1), cj, Jn) && cj == 4 &&
+          acc((int)at2->num("WEIGHTS_0", -1), cw, Wt) && cw == 4 && acc((int)pr.num("indices", -1), ci, I) && ci == 1) {
+        size_t nv = P.size() / 3;
+        bool hasN = acc((int)at2->num("NORMAL", -1), cn, Nr) && cn == 3 && Nr.size() == P.size();
+        if (Jn.size() / 4 == nv && Wt.size() / 4 == nv) {
+          gSkMP.resize(nv); gSkMN.resize(nv); gSkMW.resize(nv * 4); gSkMB.resize(nv * 4);
+          for (size_t i = 0; i < nv; i++) {
+            gSkMP[i] = {P[i * 3], P[i * 3 + 1], P[i * 3 + 2]};
+            gSkMN[i] = hasN ? V3{Nr[i * 3], Nr[i * 3 + 1], Nr[i * 3 + 2]} : V3{0, 1, 0};
+            for (int k = 0; k < 4; k++) {
+              int b = (int)Jn[i * 4 + k];
+              gSkMB[i * 4 + k] = (uint16_t)(b >= 0 && b < NJ ? b : 0);
+              gSkMW[i * 4 + k] = b >= 0 && b < NJ ? Wt[i * 4 + k] : 0;
+            }
+          }
+          for (float x : I) if (x >= 0 && x < nv) gSkMI.push_back((uint32_t)x);
+          gSkMI.resize(gSkMI.size() / 3 * 3);
+        }
+      }
+    }
+  }
+  gSkSP.resize(gSkMP.size()); gSkSN.resize(gSkMP.size());
+  return true;
+}
+
+// every joint's transform in model space; fit = work out the auto fit on the way (the adjustments left out)
+static void skPose(bool fit) {
+  auto build = [&](SkJ& J, const M34& P, bool user) {
+    float R0[9], R1[9], E[9], R[9];
+    quatM(J.q, R0);
+    mul3(R0, J.fitR, R1);
+    if (user) { eulerM(J.rot, E); mul3(R1, E, R); } else memcpy(R, R1, sizeof R);
+    V3 sc = {J.s.x * J.fitS, J.s.y * J.fitS, J.s.z * J.fitS};
+    if (user) { sc.x *= J.scl.x; sc.y *= J.scl.y; sc.z *= J.scl.z; }
+    M34 L;
+    for (int r = 0; r < 3; r++) { L.m[r * 4] = R[r * 3] * sc.x; L.m[r * 4 + 1] = R[r * 3 + 1] * sc.y; L.m[r * 4 + 2] = R[r * 3 + 2] * sc.z; }
+    L.m[3] = J.t.x; L.m[7] = J.t.y; L.m[11] = J.t.z;
+    J.W = m34Mul(P, L);
+    // (dp is in the model's frame: X its left, Y up, Z forward)
+    V3 o = J.fitDp + (user ? gSkAx[0] * J.dp.x + gSkAx[1] * J.dp.y + gSkAx[2] * J.dp.z : V3{0, 0, 0});
+    J.W.m[3] += o.x; J.W.m[7] += o.y; J.W.m[11] += o.z;
+  };
+  for (int j : gSkOrder) {
+    SkJ& J = gSkJ[j];
+    M34 P = J.parent >= 0 ? gSkJ[J.parent].W : m34Mul(gSkFit, J.pg);
+    if (!fit) { build(J, P, true); continue; }
+    ident3(J.fitR); J.fitS = 1; J.fitDp = {0, 0, 0};
+    build(J, P, false);
+    if (J.match < 0) continue;
+    V3 tg = gSkel[J.match].head;
+    J.fitDp = tg - m34T(J.W);
+    build(J, P, false);
+    if (J.prim < 0 || gSkJ[J.prim].match < 0) continue;
+    V3 d0 = m34P(J.W, gSkJ[J.prim].t) - tg, d1 = gSkel[gSkJ[J.prim].match].head - tg;
+    // (a child sitting nearly on its joint, like the GLB's middle finger root on the wrist, says nothing about the
+    // bone's direction or length: such a joint is only moved)
+    if (len(d0) < 1e-5f || len(d1) < 1e-5f || len(d1) / len(d0) > 3 || len(d1) / len(d0) < 0.33f) continue;
+    float Rw[9], RwT[9], Q[9], t1[9];
+    rotOf(J.W, Rw); transp3(Rw, RwT);
+    fromTo3(norm(d0), norm(d1), Q);
+    mul3(RwT, Q, t1); mul3(t1, Rw, J.fitR);
+    J.fitS = len(d1) / len(d0);
+    build(J, P, false);
+  }
+}
+// the bone mesh skinned onto the current joints
+static void skSkin() {
+  static std::vector<M34> K;
+  K.resize(gSkJ.size());
+  for (size_t j = 0; j < gSkJ.size(); j++) K[j] = m34Mul(gSkJ[j].W, gSkJ[j].ibm);
+  for (size_t i = 0; i < gSkMP.size(); i++) {
+    V3 p = {0, 0, 0}, nn = {0, 0, 0};
+    float tw = 0;
+    for (int k = 0; k < 4; k++) {
+      float w = gSkMW[i * 4 + k];
+      if (w <= 0) continue;
+      const M34& M = K[gSkMB[i * 4 + k]];
+      p += m34P(M, gSkMP[i]) * w; nn += m34D(M, gSkMN[i]) * w; tw += w;
+    }
+    gSkSP[i] = tw > 0 ? p * (1.0f / tw) : m34P(gSkFit, gSkMP[i]);
+    gSkSN[i] = norm(nn);
+  }
+}
+static void skAdjFromStr(SkJ& J, const char* v) {
+  float f[9] = {0, 0, 0, 0, 0, 0, 100, 100, 100};
+  sscanf(v, "%f,%f,%f,%f,%f,%f,%f,%f,%f", &f[0], &f[1], &f[2], &f[3], &f[4], &f[5], &f[6], &f[7], &f[8]);
+  J.dp = {clampf(f[0], -200, 200), clampf(f[1], -200, 200), clampf(f[2], -200, 200)};
+  J.rot = {clampf(f[3], -180, 180), clampf(f[4], -180, 180), clampf(f[5], -180, 180)};
+  J.scl = {clampf(f[6], 1, 1000) / 100, clampf(f[7], 1, 1000) / 100, clampf(f[8], 1, 1000) / 100};
+}
+static bool skAdjusted(const SkJ& J) {
+  return J.dp.x || J.dp.y || J.dp.z || J.rot.x || J.rot.y || J.rot.z || J.scl.x != 1 || J.scl.y != 1 || J.scl.z != 1;
+}
+// duel.cfg: "sk_<bone> px,py,pz,rx,ry,rz,sx%,sy%,sz%" for every adjusted joint
+static void skCfgSet(const char* key, const char* v) {
+  int j = skFind(key);
+  if (j >= 0) skAdjFromStr(gSkJ[j], v);
+  else if (!gSkOK) gSkPending.push_back({key, v});
+}
+static void skCfgSave(FILE* f) {
+  for (auto& J : gSkJ)
+    if (skAdjusted(J))
+      fprintf(f, "sk_%s %g,%g,%g,%g,%g,%g,%g,%g,%g\n", J.key, J.dp.x, J.dp.y, J.dp.z, J.rot.x, J.rot.y, J.rot.z, roundf(J.scl.x * 100),
+              roundf(J.scl.y * 100), roundf(J.scl.z * 100));
+  if (!gSkOK) for (auto& p : gSkPending) fprintf(f, "sk_%s %s\n", p.first.c_str(), p.second.c_str());
+}
+
+static void skelInit() {
+  gSkOK = false;
+  const uint8_t* d; size_t n;
+  if (!loadResource(110, d, n)) { gSkErr = "resource 110 missing"; return; }
+  if (!skLoadGlb(d, n)) return;
+  // match the model skeleton by name; the main child of each joint
+  gSkMatched = 0;
+  for (auto& J : gSkJ) { J.match = skModelBone(J.key); if (J.match >= 0) gSkMatched++; }
+  for (size_t j = 0; j < gSkJ.size(); j++) {
+    int only = -1, kids = 0, pref = -1;
+    for (size_t c = 0; c < gSkJ.size(); c++) {
+      if (gSkJ[c].parent != (int)j) continue;
+      kids++; only = (int)c;
+      const char* k = gSkJ[c].key;
+      if (!strcmp(k, "Spine") || !strcmp(k, "Neck") || strstr(k, "HandMiddle1")) pref = (int)c;
+    }
+    gSkJ[j].prim = kids == 1 ? only : pref;
+  }
+  // the rest pose in the GLB's own space, then the similarity transform into the model's
+  gSkFit = m34I();
+  skPose(false);
+  int hips = skFind("Hips"), neck = skFind("Neck"), la = skFind("LeftArm"), ra = skFind("RightArm");
+  int mh = skModelBone("Hips"), mn = skModelBone("Neck"), mla = skModelBone("LeftArm"), mra = skModelBone("RightArm");
+  if (mla >= 0 && mra >= 0) {
+    V3 side = gSkel[mla].head - gSkel[mra].head;
+    side.z = 0;
+    if (len(side) > 1e-4f) { gSkAx[0] = norm(side); gSkAx[1] = {0, 0, 1}; gSkAx[2] = cross(gSkAx[0], gSkAx[1]); }
+  }
+  if (hips >= 0 && neck >= 0 && la >= 0 && ra >= 0 && mh >= 0 && mn >= 0 && mla >= 0 && mra >= 0) {
+    auto frame = [](V3 hipP, V3 neckP, V3 lP, V3 rP, float* F) {
+      V3 up = norm(neckP - hipP), sd = lP - rP;
+      sd = norm(sd - up * dot(sd, up));
+      V3 fw = cross(sd, up);
+      F[0] = sd.x; F[1] = up.x; F[2] = fw.x;
+      F[3] = sd.y; F[4] = up.y; F[5] = fw.y;
+      F[6] = sd.z; F[7] = up.z; F[8] = fw.z;
+    };
+    float Fg[9], Fm[9], FgT[9], R[9];
+    frame(m34T(gSkJ[hips].W), m34T(gSkJ[neck].W), m34T(gSkJ[la].W), m34T(gSkJ[ra].W), Fg);
+    frame(gSkel[mh].head, gSkel[mn].head, gSkel[mla].head, gSkel[mra].head, Fm);
+    transp3(Fg, FgT); mul3(Fm, FgT, R);
+    V3 cg = {0, 0, 0}, cm = {0, 0, 0};
+    int k = 0;
+    for (auto& J : gSkJ) if (J.match >= 0) { cg += m34T(J.W); cm += gSkel[J.match].head; k++; }
+    cg = cg * (1.0f / k); cm = cm * (1.0f / k);
+    float num = 0, den = 0;
+    for (auto& J : gSkJ) {
+      if (J.match < 0) continue;
+      V3 g = m34T(J.W) - cg, rg = {R[0] * g.x + R[1] * g.y + R[2] * g.z, R[3] * g.x + R[4] * g.y + R[5] * g.z, R[6] * g.x + R[7] * g.y + R[8] * g.z};
+      num += dot(gSkel[J.match].head - cm, rg); den += dot(g, g);
+    }
+    float s = den > 1e-8f ? num / den : 1;
+    gSkFitScale = s;
+    V3 rc = {R[0] * cg.x + R[1] * cg.y + R[2] * cg.z, R[3] * cg.x + R[4] * cg.y + R[5] * cg.z, R[6] * cg.x + R[7] * cg.y + R[8] * cg.z};
+    V3 t = cm - rc * s;
+    for (int r = 0; r < 3; r++) for (int c = 0; c < 3; c++) gSkFit.m[r * 4 + c] = R[r * 3 + c] * s;
+    gSkFit.m[3] = t.x; gSkFit.m[7] = t.y; gSkFit.m[11] = t.z;
+    skPose(true);
+  } else gSkErr = "the model skeleton lacks Hips / Neck / arms: no auto fit";
+  gSkOK = true;
+  for (auto& p : gSkPending) { int j = skFind(p.first.c_str()); if (j >= 0) skAdjFromStr(gSkJ[j], p.second.c_str()); }
+  gSkPending.clear();
+  skPose(false);
+  skSkin();
+}
+
+// ---- drawing (2D, software) ---------------------------------------------------------------------------------------
+struct SkView { float x, y, w, h; V3 right, up, dir, c; float sc; };
+static inline void skProj(const SkView& v, V3 p, float& sx, float& sy, float& d) {
+  V3 q = p - v.c;
+  sx = v.x + v.w * 0.5f + dot(q, v.right) * v.sc;
+  sy = v.y + v.h * 0.5f - dot(q, v.up) * v.sc;
+  d = dot(q, v.dir);
+}
+struct SkPt { float x, y, c[4]; };
+// a convex polygon clipped to the view's rectangle, laid down as a fan
+static void skPoly(const SkView& v, const SkPt* in, int n) {
+  SkPt a[16], b[16];
+  int na = n;
+  for (int i = 0; i < n; i++) a[i] = in[i];
+  for (int e = 0; e < 4 && na; e++) {
+    auto inside = [&](const SkPt& p) {
+      return e == 0 ? p.x >= v.x : e == 1 ? p.x <= v.x + v.w : e == 2 ? p.y >= v.y : p.y <= v.y + v.h;
+    };
+    auto cut = [&](const SkPt& p, const SkPt& q) {
+      float t = e == 0 ? (v.x - p.x) / (q.x - p.x) : e == 1 ? (v.x + v.w - p.x) / (q.x - p.x) : e == 2 ? (v.y - p.y) / (q.y - p.y) : (v.y + v.h - p.y) / (q.y - p.y);
+      SkPt r;
+      r.x = p.x + (q.x - p.x) * t; r.y = p.y + (q.y - p.y) * t;
+      for (int k = 0; k < 4; k++) r.c[k] = p.c[k] + (q.c[k] - p.c[k]) * t;
+      return r;
+    };
+    int nb = 0;
+    for (int i = 0; i < na && nb < 14; i++) {
+      const SkPt& p = a[i]; const SkPt& q = a[(i + 1) % na];
+      bool ip = inside(p), iq = inside(q);
+      if (ip) b[nb++] = p;
+      if (ip != iq) b[nb++] = cut(p, q);
+    }
+    na = nb;
+    for (int i = 0; i < nb; i++) a[i] = b[i];
+  }
+  V3 nrm = {0, 0, 1};
+  for (int i = 1; i + 1 < na; i++) {
+    pv(gUi, {a[0].x, a[0].y, 0}, nrm, a[0].c, -1, -1);
+    pv(gUi, {a[i].x, a[i].y, 0}, nrm, a[i].c, -1, -1);
+    pv(gUi, {a[i + 1].x, a[i + 1].y, 0}, nrm, a[i + 1].c, -1, -1);
+  }
+}
+static void skLine(const SkView& v, float x0, float y0, float x1, float y1, float th, const float* c) {
+  float dx = x1 - x0, dy = y1 - y0, l = sqrtf(dx * dx + dy * dy);
+  if (l < 1e-3f) return;
+  float nx = -dy / l * th * 0.5f, ny = dx / l * th * 0.5f;
+  SkPt q[4] = {{x0 + nx, y0 + ny, {c[0], c[1], c[2], c[3]}}, {x1 + nx, y1 + ny, {c[0], c[1], c[2], c[3]}},
+               {x1 - nx, y1 - ny, {c[0], c[1], c[2], c[3]}}, {x0 - nx, y0 - ny, {c[0], c[1], c[2], c[3]}}};
+  skPoly(v, q, 4);
+}
+static void skDot(const SkView& v, float x, float y, float r, const float* c) {
+  SkPt q[4] = {{x - r, y - r, {c[0], c[1], c[2], c[3]}}, {x + r, y - r, {c[0], c[1], c[2], c[3]}},
+               {x + r, y + r, {c[0], c[1], c[2], c[3]}}, {x - r, y + r, {c[0], c[1], c[2], c[3]}}};
+  skPoly(v, q, 4);
+}
+struct SkTri { float d; SkPt p[3]; };
+static size_t gSkVtxBudget = 330000;  // (the frame's vertex buffer holds 400k)
+static void skTris(const SkView& v, std::vector<SkTri>& tris) {
+  std::sort(tris.begin(), tris.end(), [](const SkTri& a, const SkTri& b) { return a.d > b.d; });
+  for (auto& t : tris) {
+    if (gUi.size() > gSkVtxBudget) break;
+    skPoly(v, t.p, 3);
+  }
+}
+// one view: the model (0 solid, 1 ghost, 2 off), the bone mesh (if mesh), every bone and joint; sel = selected joint
+static void skDrawView(const SkView& v, int sel, int modelMode, bool mesh, float u) {
+  static std::vector<SkTri> tris;
+  auto addTri = [&](V3 a, V3 b, V3 c, V3 na, V3 nb, V3 nc, const float* ca, const float* cb, const float* cc, float alpha) {
+    V3 nf = na + nb + nc;
+    if (dot(nf, v.dir) > 0.05f * len(nf)) return;  // facing away
+    SkTri t;
+    float d0, d1, d2;
+    skProj(v, a, t.p[0].x, t.p[0].y, d0); skProj(v, b, t.p[1].x, t.p[1].y, d1); skProj(v, c, t.p[2].x, t.p[2].y, d2);
+    float x0 = minf(t.p[0].x, minf(t.p[1].x, t.p[2].x)), x1 = maxf(t.p[0].x, maxf(t.p[1].x, t.p[2].x));
+    float y0 = minf(t.p[0].y, minf(t.p[1].y, t.p[2].y)), y1 = maxf(t.p[0].y, maxf(t.p[1].y, t.p[2].y));
+    if (x1 < v.x || x0 > v.x + v.w || y1 < v.y || y0 > v.y + v.h) return;
+    t.d = (d0 + d1 + d2) * (1.0f / 3);
+    const V3 ns[3] = {na, nb, nc};
+    const float* cs[3] = {ca, cb, cc};
+    for (int k = 0; k < 3; k++) {
+      float sh = 0.32f + 0.68f * maxf(0, -dot(norm(ns[k]), v.dir));
+      for (int ch = 0; ch < 3; ch++) t.p[k].c[ch] = cs[k][ch] * sh;
+      t.p[k].c[3] = alpha;
+    }
+    tris.push_back(t);
+  };
+  // the player model, bind pose
+  const Model& m = gModel;
+  if (modelMode != 2 && m.nv) {
+    tris.clear();
+    static const float clay[3] = {0.62f, 0.5f, 0.44f};
+    for (uint32_t i = 0; i + 2 < m.ni; i += 3) {
+      uint32_t ia = m.idx[i], ib = m.idx[i + 1], ic = m.idx[i + 2];
+      auto P = [&](uint32_t k) { return V3{m.pos[k * 3], m.pos[k * 3 + 1], m.pos[k * 3 + 2]}; };
+      auto N = [&](uint32_t k) { return V3{m.nrm[k * 3], m.nrm[k * 3 + 1], m.nrm[k * 3 + 2]}; };
+      addTri(P(ia), P(ib), P(ic), N(ia), N(ib), N(ic), clay, clay, clay, modelMode == 1 ? 0.35f : 1.0f);
+    }
+    skTris(v, tris);
+  }
+  // the bone mesh over it (sorted among itself only), the selected joint's part tinted
+  if (mesh && !gSkMI.empty()) {
+    tris.clear();
+    static std::vector<float> col;
+    col.resize(gSkSP.size() * 3);
+    for (size_t i = 0; i < gSkSP.size(); i++) {
+      float w = 0;
+      for (int k = 0; k < 4; k++) if (gSkMB[i * 4 + k] == sel) w += gSkMW[i * 4 + k];
+      col[i * 3] = 0.93f + (1.0f - 0.93f) * w; col[i * 3 + 1] = 0.9f + (0.55f - 0.9f) * w; col[i * 3 + 2] = 0.8f + (0.15f - 0.8f) * w;
+    }
+    for (size_t i = 0; i + 2 < gSkMI.size(); i += 3) {
+      uint32_t a = gSkMI[i], b = gSkMI[i + 1], c = gSkMI[i + 2];
+      addTri(gSkSP[a], gSkSP[b], gSkSP[c], gSkSN[a], gSkSN[b], gSkSN[c], &col[a * 3], &col[b * 3], &col[c * 3], 1.0f);
+    }
+    skTris(v, tris);
+  }
+  // bones and joints (always on top)
+  const float cBone[4] = {0.25f, 0.85f, 1.0f, 0.9f}, cSel[4] = {1.0f, 0.55f, 0.15f, 1}, cJoint[4] = {0.9f, 0.95f, 1.0f, 1};
+  const float cTarget[4] = {1.0f, 0.15f, 0.2f, 1};
+  for (size_t j = 0; j < gSkJ.size(); j++) {
+    int p = gSkJ[j].parent;
+    if (p < 0 || gSkJ[p].parent < 0) continue;  // (not from the GLB's root joint)
+    float x0, y0, x1, y1, d;
+    skProj(v, m34T(gSkJ[p].W), x0, y0, d); skProj(v, m34T(gSkJ[j].W), x1, y1, d);
+    skLine(v, x0, y0, x1, y1, maxf(1, u * 0.75f), ((int)j == sel || p == sel) ? cSel : cBone);
+  }
+  for (size_t j = 0; j < gSkJ.size(); j++) {
+    if (gSkJ[j].parent < 0) continue;
+    float x, y, d;
+    skProj(v, m34T(gSkJ[j].W), x, y, d);
+    skDot(v, x, y, (int)j == sel ? 2.5f * u : 1.25f * u, (int)j == sel ? cSel : cJoint);
+  }
+  // where the selected joint's model bone is
+  if (sel >= 0 && sel < (int)gSkJ.size() && gSkJ[sel].match >= 0) {
+    float x, y, d;
+    skProj(v, gSkel[gSkJ[sel].match].head, x, y, d);
+    skLine(v, x - 4 * u, y, x + 4 * u, y, maxf(1, u * 0.75f), cTarget);
+    skLine(v, x, y - 4 * u, x, y + 4 * u, maxf(1, u * 0.75f), cTarget);
+  }
+}
+// the joint nearest a screen point (within r pixels), or -1
+static int skPick(const SkView& v, float mx, float my, float r) {
+  int best = -1; float bd = r * r;
+  for (size_t j = 0; j < gSkJ.size(); j++) {
+    if (gSkJ[j].parent < 0) continue;
+    float x, y, d;
+    skProj(v, m34T(gSkJ[j].W), x, y, d);
+    float dd = (x - mx) * (x - mx) + (y - my) * (y - my);
+    if (dd < bd) { bd = dd; best = (int)j; }
+  }
+  return best;
+}

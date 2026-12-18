@@ -69,7 +69,7 @@ WEAPON TUNING (F2): a two-column panel with every weapon number: damage, refire,
   or click a row's left / right half, or the wheel over it. Changes are live and saved in duel.cfg (w_* keys);
   RESET WEAPONS puts every one back. F2 or ESC closes it. (F2 used to toggle the bot; that's in the F1 panel.)
 
-MOVEMENT (F4 or the menu switches VQ3 / CPM, as in DeFRaG)
+MOVEMENT (F6 or the menu switches VQ3 / CPM, as in DeFRaG)
   Both run Quake 3's pmove at a fixed 125 fps: gravity 800, jump 270, max speed 320, stop speed 100, step 18,
   overclip 1.001, no crouching (disabled), velocity snapped to whole units every frame (why 125 fps
   jumps go higher), PM_CmdScale (holding jump in the air trims wishspeed), no ground friction for 50-200 ms
@@ -167,7 +167,7 @@ CONTROLS (the defaults: every one is an action you can rebind in OPTIONS > HOTKE
   Mouse 1         strong fire          SHIFT     weak fire          Mouse 2   dash / walljump
   1 - 6           pick a weapon; Q swaps to the last one; mouse wheel up / down = previous / next
   TAB             scores
-  F1 F2 F3        debug panel, weapon tuning, player panel;  F4 physics VQ3 / CPM;  F5 reset match;
+  F1 F2 F3 F4     debug panel, weapon tuning, player panel, skeleton panel;  F5 reset match;  F6 physics VQ3 / CPM;
                   F11 fullscreen
   GAMEPAD         (any XInput pad, found automatically) left stick moves, right stick looks (up to 240 deg/s
                   at sensitivity 3), A jump, RT strong fire, LT weak fire, LB dash, RB / Y next / previous
@@ -272,7 +272,26 @@ CONTROLS (the defaults: every one is an action you can rebind in OPTIONS > HOTKE
                       ENEMY HUE - turns the hue of the enemy's shiny green matcap (and its rail / trail / name
                       colour) by this many degrees (default 0 = green).
                       RESET CHARACTER puts them back. All saved in duel.cfg.
+  F4              SKELETON panel: goochie's human skeleton (uploads\skeleton_mixamo_model.glb, baked into the exe
+                  and read by src/skel.h, a small GLB / JSON reader) fitted into the player model. Both are
+                  Mixamo rigs, so all 65 joints match the model's bones by name. AUTO FIT: a rotation, scale and
+                  offset take the skeleton into the model's space. Then each joint (parents first) is moved onto
+                  its model bone and turned and scaled so its main child lands on that child's bone. A joint
+                  whose child sits almost on top of it, like the skeleton's wrist / middle finger root, is only
+                  moved. Fills the screen with three orthographic views, FRONT / SIDE (from the right) / TOP:
+                  the model in its bind pose (MODEL: SOLID / GHOST / OFF), the skeleton's bone mesh over it
+                  (SKELETON: MESH / LINES), and the bones and joints on top. The picked joint is orange, the
+                  part of the bone mesh it moves is tinted orange, and a red cross marks its model bone.
+                  BONE picks a joint (Left/Right, PgUp/PgDn, or click it in any view). POS X / Y / Z moves it
+                  in the model's frame (X its left, Y up, Z forward; 0.25 steps), ROT X / Y / Z turns it about
+                  its own axes (5 degree steps), SCALE X / Y / Z scales it along them (5% steps); Shift = fine
+                  steps (0.05 / 1 / 1%). Children follow. Drag a joint in a view to move it there. Wheel over a
+                  view zooms about the cursor, right drag pans, Home resets the views. RESET BONE / RESET ALL
+                  (back to the auto fit). Adjusted joints are saved in duel.cfg as sk_<bone> lines. While it is
+                  open the scene isn't drawn. -shot writes shots\duel_skel.png and shots\duel_skel.txt (every
+                  joint, its match and its fit).
   F5              reset the match (practice; was F3)
+  F6              switch physics VQ3 / CPM (was F4)
   F11, Alt+Enter  borderless fullscreen
   Click or SPACE  respawn after dying
   1..9 0 - =      while dead: pick the next spawn from the NEXT SPAWN list under "CLICK TO RESPAWN": every

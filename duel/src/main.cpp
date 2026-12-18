@@ -11,6 +11,7 @@
 #include "map.h"
 #include "game.h"
 #include "icons.h"
+#include "skel.h"
 #include "net.h"
 #include "selftest.h"
 
@@ -258,6 +259,7 @@ static void loadCfg() {
       for (auto& gk : gColK) if (!strcmp(k, gk.key)) gk.v = std::max(gk.mn, std::min(gk.mx, atoi(v)));
       for (auto& gk : gCharK) if (!strcmp(k, gk.key)) gk.v = std::max(gk.mn, std::min(gk.mx, atoi(v)));
       if (!strcmp(k, "wver")) wver = atoi(v);
+      if (!strncmp(k, "sk_", 3)) skCfgSet(k + 3, v);
       // weapon tuning saved under older defaults is dropped, so new defaults take effect (WCFG_VER)
       if (!strncmp(k, "w_", 2) && wver == WCFG_VER)
         for (auto& t : gWT) if (!strcmp(k + 2, t.key)) *t.v = clampf((float)atof(v), t.lo, t.hi);
@@ -289,6 +291,7 @@ static void saveCfg() {
   fprintf(f, "wver %d\n", WCFG_VER);
   for (auto& t : gWT) fprintf(f, "w_%s %g\n", t.key, *t.v);
   for (int a = 0; a < A_N; a++) fprintf(f, "bind_%s %d,%d\n", ACT[a].key, gBind[a][0], gBind[a][1]);
+  skCfgSave(f);
   fclose(f);
 }
 
@@ -1002,6 +1005,204 @@ static void drawPlr() {
     iy += row;
   }
 }
+// ---- F4 skeleton panel --------------------------------------------------------------------------------------------
+// goochie's human skeleton (skel.h) fitted into the player model: front, side and top views (orthographic), the model
+// in its bind pose with the skeleton always drawn over it. Pick a joint (BONE row, or click it in a view) and adjust
+// its position (model frame: X its left, Y up, Z forward), rotation (degrees, the joint's own axes) and scale per
+// axis. Left/Right or the wheel step a value (Shift: fine steps); drag a joint in a view to move it; wheel over a view
+// zooms there, right drag pans. Everything is saved to duel.cfg. F4 or ESC closes it.
+static bool gSkOpen = false;
+static int gSkSel = 0, gSkBone = -1, gSkModel = 0;
+static bool gSkMesh = true;
+enum { SK_BONE, SK_PX, SK_PY, SK_PZ, SK_RX, SK_RY, SK_RZ, SK_SX, SK_SY, SK_SZ, SK_RESETBONE, SK_MODEL, SK_MESHROW, SK_RESETALL, SK_COUNT };
+static float gSkY[SK_COUNT], gSkXa[SK_COUNT], gSkXb[SK_COUNT];
+static SkView gSkV[3];
+static float gSkZoom[3] = {1, 1, 1};
+static float gSkPanX[3] = {0, 0, 0}, gSkPanY[3] = {0, 0, 0};
+static int gSkDrag = -1, gSkPan = -1;  // the view being dragged in (a joint) / panned
+static int gSkLastX = 0, gSkLastY = 0;
+static void skFirstBone() {
+  if (gSkBone >= 0 && gSkBone < (int)gSkJ.size() && gSkJ[gSkBone].parent >= 0) return;
+  gSkBone = skFind("LeftForeArm");
+  if (gSkBone < 0) gSkBone = gSkJ.size() > 1 ? 1 : -1;
+}
+static void skLabel(int i, char* out, size_t n) {
+  const SkJ* J = gSkBone >= 0 && gSkBone < (int)gSkJ.size() ? &gSkJ[gSkBone] : nullptr;
+  switch (i) {
+    case SK_BONE: snprintf(out, n, "BONE  < %s >", J ? J->key : "-"); break;
+    case SK_PX: case SK_PY: case SK_PZ: snprintf(out, n, "POS %c  < %+.2f >", "XYZ"[i - SK_PX], J ? comp(J->dp, i - SK_PX) : 0.0f); break;
+    case SK_RX: case SK_RY: case SK_RZ: snprintf(out, n, "ROT %c  < %+.0f >", "XYZ"[i - SK_RX], J ? comp(J->rot, i - SK_RX) : 0.0f); break;
+    case SK_SX: case SK_SY: case SK_SZ: snprintf(out, n, "SCALE %c  < %.0f%% >", "XYZ"[i - SK_SX], J ? comp(J->scl, i - SK_SX) * 100 : 100.0f); break;
+    case SK_RESETBONE: snprintf(out, n, "RESET BONE"); break;
+    case SK_MODEL: snprintf(out, n, "MODEL  < %s >", gSkModel == 0 ? "SOLID" : gSkModel == 1 ? "GHOST" : "OFF"); break;
+    case SK_MESHROW: snprintf(out, n, "SKELETON  < %s >", gSkMesh ? "MESH" : "LINES"); break;
+    case SK_RESETALL: snprintf(out, n, "RESET ALL (AUTO FIT)"); break;
+  }
+}
+static bool skSlider(int i) { return i >= SK_BONE && i <= SK_SZ; }
+static void skAdjust(int i, int dir, bool save = true) {
+  bool fine = gKeys[VK_SHIFT];
+  SkJ* J = gSkBone >= 0 && gSkBone < (int)gSkJ.size() ? &gSkJ[gSkBone] : nullptr;
+  if (i == SK_BONE) {
+    int n = (int)gSkJ.size();
+    for (int k = 0; k < n; k++) {
+      gSkBone = ((gSkBone < 0 ? 0 : gSkBone) + dir + n) % n;
+      if (gSkJ[gSkBone].parent >= 0) break;
+    }
+  } else if (J && i >= SK_PX && i <= SK_PZ) {
+    float st = fine ? 0.05f : 0.25f, v = comp(J->dp, i - SK_PX) + st * dir;
+    setComp(J->dp, i - SK_PX, clampf(roundf(v / 0.05f) * 0.05f, -200, 200));
+  } else if (J && i >= SK_RX && i <= SK_RZ) {
+    float v = comp(J->rot, i - SK_RX) + (fine ? 1 : 5) * dir;
+    if (v > 180) v -= 360;
+    if (v < -180) v += 360;
+    setComp(J->rot, i - SK_RX, roundf(v));
+  } else if (J && i >= SK_SX && i <= SK_SZ) {
+    float v = roundf(comp(J->scl, i - SK_SX) * 100) + (fine ? 1 : 5) * dir;
+    setComp(J->scl, i - SK_SX, clampf(v, 1, 1000) / 100);
+  } else if (J && i == SK_RESETBONE) { J->dp = {0, 0, 0}; J->rot = {0, 0, 0}; J->scl = {1, 1, 1}; }
+  else if (i == SK_MODEL) gSkModel = (gSkModel + (dir > 0 ? 1 : 2)) % 3;
+  else if (i == SK_MESHROW) gSkMesh = !gSkMesh;
+  else if (i == SK_RESETALL) for (auto& j : gSkJ) { j.dp = {0, 0, 0}; j.rot = {0, 0, 0}; j.scl = {1, 1, 1}; }
+  sndSwitch();
+  if (save) saveCfg();
+}
+// the three views' rectangles and projections (zoom / pan per view; one base scale so they all match)
+static void skLayout() {
+  float u = maxf(1, floorf(gScrH / 360));
+  float x0 = 186 * u, y0 = 8 * u, W = gScrW - x0 - 8 * u, H = gScrH - 16 * u, gap = 4 * u;
+  float vw = (W - 2 * gap) / 3;
+  const V3 S = gSkAx[0], U = gSkAx[1], F = gSkAx[2];
+  // front: looking at the face; side: from the model's right (facing right); top: from above, forward up the screen
+  const V3 R[3] = {S, F, -S}, Up[3] = {U, U, F}, D[3] = {-F, S, -U};
+  V3 lo = {1e9f, 1e9f, 1e9f}, hi = {-1e9f, -1e9f, -1e9f};
+  const Model& m = gModel;
+  for (uint32_t i = 0; i < m.nv; i++) {
+    V3 p = {m.pos[i * 3], m.pos[i * 3 + 1], m.pos[i * 3 + 2]};
+    float a = dot(p, S), b = dot(p, U), c = dot(p, F);
+    lo = {minf(lo.x, a), minf(lo.y, b), minf(lo.z, c)}; hi = {maxf(hi.x, a), maxf(hi.y, b), maxf(hi.z, c)};
+  }
+  if (!m.nv) { lo = {-30, 0, -30}; hi = {30, 70, 30}; }
+  V3 mid = (lo + hi) * 0.5f, ext = hi - lo;
+  V3 ctr = S * mid.x + U * mid.y + F * mid.z;
+  float ex[3] = {ext.x, ext.z, ext.x}, ey[3] = {ext.y, ext.y, ext.z};
+  float base = 1e9f;
+  for (int k = 0; k < 3; k++) base = minf(base, minf(vw * 0.88f / maxf(ex[k], 1), (H - 14 * u) * 0.88f / maxf(ey[k], 1)));
+  for (int k = 0; k < 3; k++) {
+    SkView& v = gSkV[k];
+    v.x = x0 + k * (vw + gap); v.y = y0; v.w = vw; v.h = H;
+    v.right = R[k]; v.up = Up[k]; v.dir = D[k];
+    v.sc = base * gSkZoom[k];
+    v.c = ctr + R[k] * gSkPanX[k] + Up[k] * gSkPanY[k];
+  }
+}
+static int skViewAt(float mx, float my) {
+  for (int k = 0; k < 3; k++) if (mx >= gSkV[k].x && mx < gSkV[k].x + gSkV[k].w && my >= gSkV[k].y && my < gSkV[k].y + gSkV[k].h) return k;
+  return -1;
+}
+static void skInput() {
+  skFirstBone();
+  skLayout();
+  if (gKeyHit[VK_UP]) gSkSel = (gSkSel + SK_COUNT - 1) % SK_COUNT;
+  if (gKeyHit[VK_DOWN]) gSkSel = (gSkSel + 1) % SK_COUNT;
+  if (gKeyHit[VK_LEFT]) skAdjust(gSkSel, -1);
+  if (gKeyHit[VK_RIGHT]) skAdjust(gSkSel, 1);
+  if (gKeyHit[VK_RETURN] && !skSlider(gSkSel)) skAdjust(gSkSel, 1);
+  if (gKeyHit[VK_PRIOR]) skAdjust(SK_BONE, -1);
+  if (gKeyHit[VK_NEXT]) skAdjust(SK_BONE, 1);
+  float h = capH(maxf(1, floorf(gScrH / 360)));
+  for (int i = 0; i < SK_COUNT; i++)
+    if (gMouseX >= gSkXa[i] && gMouseX < gSkXb[i] && gMouseY >= gSkY[i] - h * 0.3f && gMouseY < gSkY[i] + h * 1.0f) {
+      gSkSel = i;
+      if (gLmbHit) { skAdjust(i, skSlider(i) && gMouseX < (gSkXa[i] + gSkXb[i]) * 0.5f ? -1 : 1); gSwallow = true; }
+      if (gWheel && skSlider(i)) skAdjust(i, gWheel > 0 ? 1 : -1);
+    }
+  float mx = (float)gMouseX, my = (float)gMouseY;
+  int vi = skViewAt(mx, my);
+  if (vi >= 0) {
+    SkView& v = gSkV[vi];
+    if (gWheel) {  // zoom about the cursor
+      float k = gWheel > 0 ? 1.2f : 1 / 1.2f, z = clampf(gSkZoom[vi] * k, 0.5f, 40);
+      float ox = (mx - (v.x + v.w * 0.5f)) / v.sc, oy = -(my - (v.y + v.h * 0.5f)) / v.sc;
+      float sc2 = v.sc * z / gSkZoom[vi];
+      gSkPanX[vi] += ox - ox * v.sc / sc2; gSkPanY[vi] += oy - oy * v.sc / sc2;
+      gSkZoom[vi] = z;
+    }
+    if (gLmbHit) {
+      int j = skPick(v, mx, my, 8 * maxf(1, floorf(gScrH / 360)));
+      if (j >= 0) { gSkBone = j; gSkDrag = vi; sndSwitch(); }
+      gSwallow = true;
+    }
+    if (gRmb && gSkPan < 0 && gSkDrag < 0) gSkPan = vi;
+  }
+  if (gSkDrag >= 0) {
+    if (!gLmb) { gSkDrag = -1; saveCfg(); }
+    else if (gSkBone >= 0) {
+      const SkView& v = gSkV[gSkDrag];
+      float k = gKeys[VK_SHIFT] ? 0.2f : 1.0f;
+      V3 d = (v.right * ((mx - gSkLastX) / v.sc) - v.up * ((my - gSkLastY) / v.sc)) * k;
+      SkJ& J = gSkJ[gSkBone];
+      J.dp = J.dp + V3{dot(d, gSkAx[0]), dot(d, gSkAx[1]), dot(d, gSkAx[2])};
+    }
+  }
+  if (gSkPan >= 0) {
+    if (!gRmb) gSkPan = -1;
+    else { gSkPanX[gSkPan] -= (mx - gSkLastX) / gSkV[gSkPan].sc; gSkPanY[gSkPan] += (my - gSkLastY) / gSkV[gSkPan].sc; }
+  }
+  if (gKeyHit[VK_HOME]) for (int k = 0; k < 3; k++) { gSkZoom[k] = 1; gSkPanX[k] = gSkPanY[k] = 0; }
+  gSkLastX = gMouseX; gSkLastY = gMouseY;
+}
+static void drawSkelPanel() {
+  skFirstBone();
+  skLayout();
+  if (gSkOK) {
+    skPose(false);
+    if (gSkMesh) skSkin();
+  }
+  float u = maxf(1, floorf(gScrH / 360));
+  uiRect(0, 0, gScrW, gScrH, 0.02f, 0.02f, 0.03f, 1);
+  static const char* VN[3] = {"FRONT", "SIDE", "TOP"};
+  for (int k = 0; k < 3; k++) {
+    const SkView& v = gSkV[k];
+    uiRect(v.x, v.y, v.w, v.h, 0.06f, 0.065f, 0.08f, 1);
+    if (gSkOK) skDrawView(v, gSkBone, gSkModel, gSkMesh, u);
+    uiRect(v.x, v.y, v.w, 1.5f * u, 1.0f, 0.55f, 0.2f, 1);
+    text(v.x + 5 * u, v.y + 5 * u, u, VN[k], 1, 1, 1, 1, 0);
+  }
+  // the controls
+  float x = 8 * u, y = 8 * u, w = 170 * u, sc = u, th = capH(sc), row = th * 1.8f;
+  uiRect(x, y, w, gScrH - 16 * u, 0.04f, 0.04f, 0.05f, 1);
+  uiRect(x, y, w, 1.5f * u, 1.0f, 0.55f, 0.2f, 1);
+  text(x + 6 * u, y + 5 * u, u, "SKELETON  (F4)", 1.0f, 0.55f, 0.2f, 1, 0);
+  float iy = y + 16 * u;
+  for (int i = 0; i < SK_COUNT; i++) {
+    if (i == SK_PX || i == SK_RESETBONE || i == SK_MODEL) iy += th * 1.3f;
+    char lab[64]; skLabel(i, lab, sizeof lab);
+    gSkY[i] = iy; gSkXa[i] = x; gSkXb[i] = x + w;
+    text(x + 6 * u, iy, sc, lab, 1, 1, 1, 1, 0);
+    if (i == gSkSel) hoverUnderline(x + 6 * u, iy, sc, lab);
+    iy += row;
+    if (i == SK_BONE && gSkBone >= 0 && gSkBone < (int)gSkJ.size()) {
+      char t[64];
+      snprintf(t, sizeof t, "MODEL BONE: %s", gSkJ[gSkBone].match >= 0 ? gSkel[gSkJ[gSkBone].match].name : "NONE");
+      float g[3] = {0.6f, 0.6f, 0.65f}; gTextTint = g;
+      text(x + 6 * u, iy, sc, t, 1, 1, 1, 1, 0);
+      gTextTint = nullptr;
+      iy += row;
+    }
+  }
+  iy += th * 1.3f;
+  float g[3] = {0.6f, 0.6f, 0.65f}; gTextTint = g;
+  if (!gSkOK) { text(x + 6 * u, iy, sc, ("NO SKELETON: " + gSkErr).c_str(), 1, 1, 1, 1, 0); iy += row; }
+  else {
+    char t[64]; snprintf(t, sizeof t, "%d OF %d JOINTS MATCHED", gSkMatched, (int)gSkJ.size() - 1);
+    text(x + 6 * u, iy, sc, t, 1, 1, 1, 1, 0); iy += row;
+  }
+  static const char* HELP[] = {"CLICK A JOINT: PICK IT", "DRAG IT: MOVE", "WHEEL: ZOOM, RMB DRAG: PAN", "HOME: RESET VIEWS",
+                               "PGUP / PGDN: BONE", "SHIFT: FINE STEPS", "POS: X LEFT, Y UP, Z FWD", "ROT: THE JOINT'S AXES"};
+  for (const char* hl : HELP) { if (iy + th > gScrH - 12 * u) break; text(x + 6 * u, iy, sc, hl, 1, 1, 1, 1, 0); iy += row; }
+  gTextTint = nullptr;
+}
 // one wire segment, a thin camera-facing strip
 static void wireLine(V3 a, V3 bb, const float* col) {
   V3 mid = (a + bb) * 0.5f;
@@ -1331,6 +1532,21 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
   padInit();  // XInput gamepads (optional: no DLL, no pad)
   rendererInit(hi, gHwnd);
   modelInit();
+  skelInit();
+  if (gShot) {  // the F4 skeleton's match to the model, for checking
+    char p[MAX_PATH]; snprintf(p, sizeof p, "%s_skel.txt", gShot);
+    if (FILE* f = fopen(p, "w")) {
+      fprintf(f, "skeleton glb: %s, %d joints, %d of them matched to the model's %d bones, %zu mesh vertices, %zu triangles\n",
+              gSkOK ? "ok" : gSkErr.c_str(), (int)gSkJ.size(), gSkMatched, (int)gSkel.size(), gSkMP.size(), gSkMI.size() / 3);
+      fprintf(f, "fit scale %.3f, model triangles %u%s%s\n", gSkFitScale, gModel.ni / 3, gSkErr.empty() ? "" : ", note: ", gSkErr.c_str());
+      for (auto& J : gSkJ) {
+        V3 w = m34T(J.W);
+        fprintf(f, "  %-18s parent %-18s -> %-18s at (%.1f %.1f %.1f) fit move %.2f turn-scale %.2f\n", J.key,
+                J.parent >= 0 ? gSkJ[J.parent].key : "-", J.match >= 0 ? gSkel[J.match].name : "(no match)", w.x, w.y, w.z, len(J.fitDp), J.fitS);
+      }
+      fclose(f);
+    }
+  }
   if (gShot) {  // what the ragdoll rig found, for checking
     char p[MAX_PATH]; snprintf(p, sizeof p, "%s_rig.txt", gShot);
     if (FILE* f = fopen(p, "w")) {
@@ -1604,6 +1820,13 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
       else if (shotStage == 35 && !gGrabOut) {
         char p[MAX_PATH]; snprintf(p, sizeof p, "%s_pickup.png", gShot);
         savePng(p, shotPx, gGrabW, gGrabH);
+        // last: the F4 skeleton panel
+        gSkOpen = true; gSkBone = skFind("LeftForeArm"); gSkSel = SK_RX;
+        shotStage = 36; shotT0 = t;
+      } else if (shotStage == 36 && t - shotT0 > 0.2) { gGrabOut = &shotPx; shotStage = 37; }
+      else if (shotStage == 37 && !gGrabOut) {
+        char p[MAX_PATH]; snprintf(p, sizeof p, "%s_skel.png", gShot);
+        savePng(p, shotPx, gGrabW, gGrabH);
         break;
       }
       if (t - shotT0 > 10) break;  // something went wrong: don't hang the build
@@ -1611,7 +1834,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
     // ---- input: every control is an action bound to inputs from any device (input.h; rebound in OPTIONS > HOTKEYS)
     padPoll(t);
     bool capturing = gMenu && gHotkeys && gHkCap;  // a binding is being captured: no action fires
-    bool uiUp = gMenu || gDbgOpen || gWpnOpen || gPlrOpen;
+    bool uiUp = gMenu || gDbgOpen || gWpnOpen || gPlrOpen || gSkOpen;
     if (uiUp && !capturing && gActive) padToUiKeys();  // pad d-pad / stick / A / B drive the menus
     if (!capturing) {
       // MENU behaves like ESC everywhere (ESC itself always backs out of menus too)
@@ -1619,26 +1842,30 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
       // ESC closes the F2 weapon panel first
       if (gKeyHit[VK_ESCAPE] && gWpnOpen) { gWpnOpen = false; sndSwitch(); gKeyHit[VK_ESCAPE] = false; }
       if (gKeyHit[VK_ESCAPE] && gPlrOpen) { gPlrOpen = false; sndSwitch(); gKeyHit[VK_ESCAPE] = false; }
+      if (gKeyHit[VK_ESCAPE] && gSkOpen) { gSkOpen = false; sndSwitch(); gKeyHit[VK_ESCAPE] = false; }
       if (gKeyHit[VK_ESCAPE] && !gMenu) { gMenu = true; gOptions = false; gHotkeys = false; gDbgOpen = false; gSel = MI_RESUME; gKeyHit[VK_ESCAPE] = false; }
       if (actHit(A_FULLSCREEN)) { setFullscreen(!gFullscreen); saveCfg(); }
       // the debug panel works over the menu as well (its PRACTICE row is how a practice match starts from the
       // title). The weapon tuning panel likewise. One panel at a time.
-      if (actHit(A_DEBUG)) { gDbgOpen = !gDbgOpen; gWpnOpen = gPlrOpen = false; sndSwitch(); }
-      if (actHit(A_WEAPONS)) { gWpnOpen = !gWpnOpen; gDbgOpen = gPlrOpen = false; sndSwitch(); }
-      if (actHit(A_PLAYER)) { gPlrOpen = !gPlrOpen; gDbgOpen = gWpnOpen = false; sndSwitch(); }
+      if (actHit(A_DEBUG)) { gDbgOpen = !gDbgOpen; gWpnOpen = gPlrOpen = gSkOpen = false; sndSwitch(); }
+      if (actHit(A_WEAPONS)) { gWpnOpen = !gWpnOpen; gDbgOpen = gPlrOpen = gSkOpen = false; sndSwitch(); }
+      if (actHit(A_PLAYER)) { gPlrOpen = !gPlrOpen; gDbgOpen = gWpnOpen = gSkOpen = false; sndSwitch(); }
+      if (actHit(A_SKELETON)) { gSkOpen = !gSkOpen; gDbgOpen = gWpnOpen = gPlrOpen = false; gSkDrag = gSkPan = -1; sndSwitch(); }
     }
     if (gMenu && gHotkeys) hkInput();
     else if (gMenu && gWpnOpen) wpnInput();
     else if (gMenu && gPlrOpen) plrInput();
+    else if (gMenu && gSkOpen) skInput();
     else if (gMenu && gDbgOpen) {
       dbgInput();
       if (gKeyHit[VK_ESCAPE]) { gDbgOpen = false; sndSwitch(); }
     } else if (gMenu) menuInput();
     else {
-      bool panelUp = gDbgOpen || gWpnOpen || gPlrOpen;
+      bool panelUp = gDbgOpen || gWpnOpen || gPlrOpen || gSkOpen;
       if (gDbgOpen) dbgInput();
       if (gWpnOpen) wpnInput();
       if (gPlrOpen) plrInput();
+      if (gSkOpen) skInput();
       if (gLmbHit && !gCaptured) gSwallow = true;
       if (actHit(A_RESET) && !gConnected) { resetMatch(); centerMsg("MATCH RESET"); }
       if (actHit(A_PHYSICS)) { menuAdjust(MI_PHYS, 1); centerMsg(gPhys ? "PHYSICS: CPM" : "PHYSICS: VQ3"); }
@@ -1669,7 +1896,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
       static int curW = 0;
       if (P[0].weapon != curW) { lastW = curW; curW = P[0].weapon; }
     }
-    bool panel = gDbgOpen || gWpnOpen || gPlrOpen;
+    bool panel = gDbgOpen || gWpnOpen || gPlrOpen || gSkOpen;
     setCapture(!gMenu && !panel && gActive);
     if (gCaptured && P[0].alive) {
       float k = gSens * 0.022f * PI / 180.0f;
@@ -1810,7 +2037,11 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
 
     gStaticAudio = deadStatic();
     // text is queued and laid down per layer (textFlush): every shadow of the layer first, then all its letters
-    if (gMenu) {
+    if (gSkOpen) {
+      // the F4 skeleton panel covers the whole screen and draws a lot of 2D triangles: the scene is left out
+      gW.clear(); gFx.clear(); gVm.clear(); gVmFx.clear(); gSk.clear(); gUi.clear();
+      drawSkelPanel(); textFlush(); underlineFlush();
+    } else if (gMenu) {
       drawMenu(); textFlush(); underlineFlush();
       if (gDbgOpen) { drawDbg(); textFlush(); underlineFlush(); }
       if (gWpnOpen) { drawWpn(); textFlush(); underlineFlush(); }

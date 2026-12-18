@@ -12,3 +12,5 @@
 #include "matcap_orange.rc"
 // Blood splats: goochie's red ink stain sheet, cut into separate blobs at startup (model.h buildBloodAtlas)
 109 RCDATA "assets\\blood_stains.png"
+// The F4 skeleton panel's human skeleton (a Mixamo-rigged GLB, read by skel.h)
+110 RCDATA "assets\\skeleton.glb"
