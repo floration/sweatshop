@@ -1159,15 +1159,20 @@ static void drawHud(bool scores) {
     // goochie: a gun you haven't picked up is greyed out: 0% saturation and a 1x1 checkerboard dither
     bool own = me.has[w];
     gUiDither = !own;
-    float LINE[3] = {CHERRY[0], CHERRY[1], CHERRY[2]};
-    if (!own) LINE[0] = LINE[1] = LINE[2] = 0.299f * CHERRY[0] + 0.587f * CHERRY[1] + 0.114f * CHERRY[2];
+    // goochie: each gun's name and line in its own colour (WD col); greyed out = that colour's luma
+    const float* wc = WD[w].col;
+    float LINE[3] = {wc[0], wc[1], wc[2]};
+    if (!own) LINE[0] = LINE[1] = LINE[2] = 0.299f * wc[0] + 0.587f * wc[1] + 0.114f * wc[2];
+    (void)CHERRY;
     uiRect(x, y0, sw, sh, 0, 0, 0, cur ? 0.6f : 0.35f);
     if (cur) { uiRect(x - 2 * u, y0, u, sh, CRIMSON[0], CRIMSON[1], CRIMSON[2], 1); }
+    gTextTint = LINE;
     text(x + 3 * u, y0 + 3 * u, small, WD[w].name, 1, 1, 1);  // no hotkey numbers (goochie)
     if (w == W_PISTOL && pistolReloading(me)) text(x + sw - 3 * u, y0 + 3 * u, small, "RELOAD", 1, 1, 1, 1, 2);
+    gTextTint = nullptr;
     float k = me.cd[w] > 0 && me.cdMax[w] > 0 ? clampf(me.cd[w] / me.cdMax[w], 0, 1) : 0;
     if (k > 0) uiRect(x + 3 * u, y0 + sh - 3 * u, (sw - 6 * u) * (1 - k), u, 1, 1, 1, 0.8f);
-    else uiRect(x + 3 * u, y0 + sh - 3 * u, sw - 6 * u, u, LINE[0], LINE[1], LINE[2], 0.5f);
+    else uiRect(x + 3 * u, y0 + sh - 3 * u, sw - 6 * u, u, LINE[0], LINE[1], LINE[2], 0.8f);
     gUiDither = false;
   }
   // score and clock (goochie: no names, no top-left status / frag feed, no FPS / UPS). The clock is the seconds
