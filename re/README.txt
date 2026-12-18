@@ -194,7 +194,9 @@ TEST MODE (30 fps, like the original hardware games)
   editor's per-type settings like the others.
   Both monsters wear StarkCrafts' PSX bone skull (goochie's uploads\PSX_BoneSkull_byStarkCrafts.zip): build.bat
   unpacks the zip and puts models\PSX_BoneSkull.obj / .mtl / .png (its 128px texture) next to the exe, read at run time
-  like the props, never embedded. The model loader reads Wavefront .obj as well as .glb now. It is scaled to each head, its colour
+  like the props, never embedded. The model loader reads Wavefront .obj as well as .glb now.
+  The crawler's bones (and the worm's legs) take their colour from the skull: its texture is averaged over the texels the
+  model uses, and the bone is painted in that tone, smooth like the skull (soft blotches, no brown stains, cracks or pores). It is scaled to each head, its colour
   texture resampled into the monster's atlas, and it brings its own jaw. Without the file they fall back to the old
   lathed skull with the box jaw. Aiming turns you toward the nearest
   zombie you can see; 5 handgun hits put it down. Condition (STABLE/INJURED/CRITICAL, green/orange/red) is top right with a

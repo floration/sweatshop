@@ -16,6 +16,16 @@ struct CMesh { std::vector<vec3> v, n; std::vector<HeadFace> f; };
 // both monsters wear it. Scaled so its crown sits at 'top' and its chin at 'chin' (skull space: +y up, face toward -z),
 // its colour texture resampled into the atlas rect r. False when the file isn't there (the lathed skull stays).
 static const char* SKULL_GLB = "PSX_BoneSkull.obj";   /* StarkCrafts' PSX bone skull (goochie's pick), its 128px texture as PSX_BoneSkull.png */
+// the skull model's bone colour: its texture sampled at every triangle's middle, weighted by area (only the texels the
+// model actually uses, not the empty parts of the sheet). False when there's no skull model.
+static bool skullTone(vec3& out) {
+    const Model* md = g_models.get(SKULL_GLB); if (!md || !md->ok) return false; vec3 s = V(0, 0, 0); float wsum = 0;
+    for (auto& t : md->tris) { if (t.img < 0) continue; float a = len(cross(t.p[1] - t.p[0], t.p[2] - t.p[0])); if (a <= 0) continue;
+        for (int k = 0; k < 4; k++) { float b0 = k == 3 ? 1 / 3.0f : k == 0 ? .6f : .2f, b1 = k == 3 ? 1 / 3.0f : k == 1 ? .6f : .2f, b2 = 1 - b0 - b1;
+            vec3 c = g_models.sample(t.img, t.uv[0][0] * b0 + t.uv[1][0] * b1 + t.uv[2][0] * b2, t.uv[0][1] * b0 + t.uv[1][1] * b1 + t.uv[2][1] * b2);
+            if (c.x + c.y + c.z < .25f) continue; s += c * a; wsum += a; } }   // skip the black of sockets and gaps
+    if (wsum <= 0) return false; out = s * (1 / wsum); return true;
+}
 static bool skullFromGlb(CMesh& m, ZPaint& P, ARect r, float chin, float top, vec3 eyes[2], float flip = 1) {
     const Model* md = g_models.get(SKULL_GLB); if (!md || !md->ok) return false;
     float H = md->mx.y - md->mn.y; if (H < 1e-6f) return false; float k = (top - chin) / H;
@@ -78,6 +88,7 @@ struct Crawler {
         // the heart: a knot of meat behind the breastbone
         static const float HT[6][4] = { { -.12f, .02f, .02f, 0 }, { -.08f, .07f, .055f, 0 }, { 0, .095f, .07f, -.01f }, { .07f, .085f, .065f, -.005f }, { .12f, .06f, .045f, 0 }, { .15f, .025f, .02f, 0 } };
         lathe(heart, HT, 6, 10, .16f, CR_CORE, [](int i, int j, float th, vec3& p) { float w = 1 + .18f * sinf(j * 2.3f + i * 1.7f); p.x *= w; p.z *= w; });
+        { vec3 c; if (skullTone(c)) { boneCol = c; boneSoft = true; } }   // the bones take the skull model's colour and its smoother, cleaner look
         ZPaint P(91); paint(P);
         glb = skullFromGlb(skull, P, CR_SKULL, -.065f * SKS, skullTop * SKS, glbEye, SKULL_FLIP);   // goochie's skull model, when it's there
         std::vector<u8> idx; u16 pal[256]; medianCut(P.c, idx, pal); atlas = tm.upload8(tpx, tpy, 256, 128, idx.data(), pal);
@@ -91,13 +102,15 @@ struct Crawler {
     }
     static constexpr int GREYS = 4; psx::Tex grey[GREYS]; int texSel = -1;   // -1: the normal atlas, k: grey[k]
 
+    static inline vec3 boneCol = V(.74f, .68f, .54f); static inline bool boneSoft = false;   // set from the skull model when it's there
     static void boneFill(ZPaint& P, ARect r, u32 k, bool shaft) {
-        vec3 bone = V(.74f, .68f, .54f);
+        vec3 bone = boneCol;
         for (int y = r.y; y < r.y + r.h; y++) for (int x = r.x; x < r.x + r.w; x++) { int lx = x - r.x, ly = y - r.y;
-            float a = P.n((float)x, (float)y, .1f, k), b = P.n((float)x, (float)y, .5f, k + 1, 3); vec3 c = bone * (.74f + .4f * a + .16f * (b - .45f));
-            float st = P.n((float)x, (float)y, .06f, k + 2); if (st > .56f) c = mix(c, V(.36f, .26f, .15f), clampf((st - .56f) * 3, 0, .7f));   // brown staining
-            if (fabsf(P.n((float)x, (float)y, .2f, k + 3, 3) - .47f) < .008f) c = c * .45f;                                                    // hairline cracks
-            if (P.h(x, y, k + 4) > .988f) c = c * .82f;                                                                                       // pores
+            float a = P.n((float)x, (float)y, .1f, k), b = P.n((float)x, (float)y, .5f, k + 1, 3);
+            vec3 c = boneSoft ? bone * (1.02f + .26f * (a - .5f) + .06f * (b - .45f)) : bone * (.74f + .4f * a + .16f * (b - .45f));   // the skull's bone is smooth: soft blotches, little grain
+            float st = P.n((float)x, (float)y, .06f, k + 2); if (st > .56f) c = mix(c, boneSoft ? bone * .62f : V(.36f, .26f, .15f), clampf((st - .56f) * 3, 0, boneSoft ? .45f : .7f));   // staining (darker bone, not brown, to match the skull)
+            if (!boneSoft && fabsf(P.n((float)x, (float)y, .2f, k + 3, 3) - .47f) < .008f) c = c * .45f;                                       // hairline cracks
+            if (!boneSoft && P.h(x, y, k + 4) > .988f) c = c * .82f;                                                                          // pores
             if (shaft) { c = c * (.72f + .38f * sinf(PI * (lx + .5f) / r.w)); if (ly < 5 || ly > r.h - 6) c = c * 1.12f; else if (ly < 8 || ly > r.h - 9) c = c * .8f; }   // round shaft, knobbed ends
             P.at(x, y) = c; }
     }
