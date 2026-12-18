@@ -812,11 +812,12 @@ static void zapOutline(size_t from, size_t to, float t, int pi) {
   for (int ri = 0; ri < NR; ri++)
     RINGS[ri] = {std::max(4, gZapKinks + 8 * ri), gZapGap + gZapSpacing * ri, (4.0f + 2.0f * ri) * gZapViolence};
   float jit = minf(0.95f, 0.6f * gZapViolence);
-  const float white[3] = {1, 1, 1};
+  const float* white = ZAP_PAL[gZapLineCol].c;  // (F3 ZIGZAG LINE, white by default)
   // goochie: filled black, behind the players but over the world (gZapBg, see vk.h): each ring's inside is a black
   // fan from the body's middle, all fills first, then the white lines on top
   static std::vector<V3> ringPts[6];
-  const float black[4] = {0, 0, 0, 1};
+  const float* fc = ZAP_PAL[gZapFillCol].c;  // (F3 ZIGZAG FILL, black by default)
+  const float black[4] = {fc[0], fc[1], fc[2], 1};
   V3 nrm = norm(gCamPos - c);
   for (int ri = 0; ri < NR; ri++) {
     const Ring& R = RINGS[ri];

@@ -75,6 +75,17 @@ static std::vector<Vtx> gZapBg;
 // ring's gap from the body and the gap between rings (Quake units)
 static int gZapRings = 2, gZapKinks = 22;
 static float gZapViolence = 1, gZapThick = 1, gZapGap = 3, gZapSpacing = 6;
+// their colours: the line and the fill each pick from this palette (F3 ZIGZAG LINE / ZIGZAG FILL)
+struct ZapCol { const char* name; float c[3]; };
+static const ZapCol ZAP_PAL[] = {
+  {"WHITE", {1, 1, 1}}, {"BLACK", {0, 0, 0}}, {"GREY", {0.5f, 0.5f, 0.5f}}, {"RED", {1, 0.08f, 0.08f}},
+  {"ORANGE", {1, 0.5f, 0.05f}}, {"YELLOW", {1, 0.92f, 0.1f}}, {"LIME", {0.66f, 1, 0}}, {"GREEN", {0.1f, 0.85f, 0.2f}},
+  {"CYAN", {0.1f, 1, 1}}, {"ELECTRIC", {0.35f, 0.75f, 1}}, {"BLUE", {0.15f, 0.25f, 1}}, {"PURPLE", {0.5f, 0.15f, 1}},
+  {"MAGENTA", {1, 0.1f, 0.9f}}, {"PINK", {1, 0.5f, 0.75f}}, {"PLASMA", {0.224f, 0.341f, 0.110f}},
+  {"ROCKET", {0.937f, 0.227f, 0.047f}},
+};
+static const int ZAP_NPAL = (int)(sizeof ZAP_PAL / sizeof ZAP_PAL[0]);
+static int gZapLineCol = 0, gZapFillCol = 1;
 static uint32_t gFrameNo = 0;  // rendered frames so far (main loop; the shaft zap flicker counts these)
 static std::vector<Vtx> gSk;                         // textured characters (uv into the model texture)
 static V3 gCamPos, gCamR, gCamU, gCamF;

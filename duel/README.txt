@@ -305,6 +305,9 @@ CONTROLS (the defaults: every one is an action you can rebind in OPTIONS > HOTKE
                       (how far the kinks jut and how ragged their spacing, default 100), THICKNESS % (the
                       white line, default 100), BODY GAP (the first ring's distance from the silhouette,
                       default 3) and RING SPACING (extra distance per further ring, default 6).
+                      ZIGZAG LINE / ZIGZAG FILL - the line's and the fill's colour, stepping (and wrapping)
+                      through WHITE, BLACK, GREY, RED, ORANGE, YELLOW, LIME, GREEN, CYAN, ELECTRIC, BLUE,
+                      PURPLE, MAGENTA, PINK, PLASMA, ROCKET (defaults white line, black fill).
                       ENEMY HUE - turns the hue of the enemy's shiny green matcap (and its rail / trail / name
                       colour) by this many degrees (default 0 = green).
                       RESET CHARACTER puts them back. All saved in duel.cfg.
