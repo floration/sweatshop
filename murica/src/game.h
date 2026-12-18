@@ -57,7 +57,7 @@ struct Game {
     int shopItems[4]; int rerollCost; bool newHigh; int nextUid;
     // leveling runs on its own track: kills give XP, every level opens the Freedom Store mid-fight (the fight is frozen)
     long long xp; int level; float levelT;
-    long long xpNeed() const { return 180 + 150LL * level + 12LL * level * level; }
+    long long xpNeed() const { return 180 + 150LL * level + 35LL * level * level; }
     Rng rr;
 
     // ---------------------------------------------------------------- derived stats
@@ -101,12 +101,15 @@ struct Game {
 
     // ---------------------------------------------------------------- waves
     // wave 1 is a warm-up; from wave 2 it's a flood, and every wave is bigger, faster and tougher than the last
-    int waveCount(int n) const { if (n == 1) return 16; int c = 30 + 14 * n + (int)(0.6f * n * n); return n % 11 == 0 ? c / 2 : c; }
-    float spawnInterval() const { return wave <= 1 ? 1.3f : tmax(0.05f, 0.8f * powf(0.92f, (float)(wave - 2))); }
-    float extraSpawnChance() const { return wave <= 1 ? 0 : tmin(0.9f, 0.05f * wave); }
+    // from wave 3 on the count multiplies: x1.5 at wave 3, +15% more on top of that every wave after
+    int waveCount(int n) const { if (n == 1) return 16; float c = 30 + 14.0f * n + 0.6f * n * n; if (n >= 3) c *= 1.5f + 0.15f * (n - 3); int k = (int)c; return n % 11 == 0 ? k / 2 : k; }
+    float spawnInterval() const { return wave <= 1 ? 1.3f : wave == 2 ? 0.8f : tmax(0.03f, 0.6f * powf(0.88f, (float)(wave - 3))); }
+    float extraSpawnChance() const { return wave <= 1 ? 0 : tmin(0.95f, 0.08f * wave); }
+    // everything hostile moves (and acts) faster every wave: +5% per wave, up to 2.5x
+    float waveSpeed() const { return tmin(2.5f, 1 + 0.05f * tmax(0, wave - 1)); }
     float waveCashK() const { return 1.0f / (1 + 0.06f * tmax(0, wave - 1)); }   // more enemies must not mean runaway cash
     float hpScale() const { float w = (float)tmax(0, wave - 2); return powf(1.26f, w) * (1 + 0.1f * w); }   // the player's damage grows multiplicatively, so must this
-    float spd() const { return 1 + 0.025f * tmin(wave - 1, 30); }
+    float spd() const { return 1; }   // speed-up is waveSpeed(), applied to every enemy in update()
     void startWave(int n) {
         // whatever is still flying from the last wave stays; the new wave just piles in on top
         wave = n; toSpawn = waveCount(n); spawnT = 1.0f; bannerT = 2.6f; cleared = false; clearT = 0; bonusT = rr.r(6, 10);
@@ -351,7 +354,7 @@ struct Game {
         // spawning
         if (state == ST_PLAY && !cleared) {
             if (bossT > 0) { bossT -= dt; if (bossT <= 0 && pendingBoss) { pendingBoss = false; spawn(((wave / 11) & 1) ? E_MOTHER : E_KING, PF_Y + PF_H * 0.5f); } }
-            if (toSpawn > 0) { spawnT -= et; if (spawnT <= 0) { spawnTick(); if (toSpawn > 0 && rr.chance(extraSpawnChance())) spawnTick(); spawnT = spawnInterval() * rr.r(0.6f, 1.4f); } }
+            if (toSpawn > 0) { spawnT -= et; if (spawnT <= 0) { spawnTick(); if (toSpawn > 0 && rr.chance(extraSpawnChance())) spawnTick(); if (wave >= 6 && toSpawn > 0 && rr.chance(extraSpawnChance() * 0.6f)) spawnTick(); spawnT = spawnInterval() * rr.r(0.6f, 1.4f); } }
             bonusT -= dt; if (bonusT <= 0) { bonusEvent(); bonusT = rr.r(7, 12); }
             // a wave is done once it has all spawned (and its boss is dead); the survivors stay and the next wave rolls in
             if (toSpawn <= 0 && !pendingBoss && !bossAlive()) { cleared = true; clearT = 2.5f; long long bonus = (long long)(50 * wave * cashMul()); cash += bonus; score += bonus;
@@ -372,7 +375,7 @@ struct Game {
         }
 
         // enemies
-        for (size_t i = 0; i < en.size(); i++) { think(en[i], et); }
+        { float ws = et * waveSpeed(); for (size_t i = 0; i < en.size(); i++) think(en[i], EDEFS[en[i].type].hostile ? ws : et); }
         // anything hostile that gets past the Captain costs a feather
         if (state == ST_PLAY) for (auto& e : en) if (!e.dead && EDEFS[e.type].hostile && e.x + e.hw < bodyX0()) {
             e.dead = true; bool hit = invul <= 0 && shieldHits == 0; hurtPlayer("got past"); if (hit) popText(px + 70, clampf(e.y, PF_Y + 20.0f, PF_B - 20), "GOT PAST!", 0xffff6060u, 1.2f); }
