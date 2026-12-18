@@ -39,34 +39,10 @@ static const int XH_LAYERS = 3;
 static const int XH_DEF[XH_LAYERS][XK_N] = {{XS_CROSS, 10, 1, 6, 0, 95}, {XS_DOT, 1, 1, 0, 0, 95}, {XS_NONE, 8, 1, 0, 0, 100}};
 static int gXh[XH_LAYERS][XK_N];
 static bool gXhOutline = true;
-static void xhDefaults() { memcpy(gXh, XH_DEF, sizeof gXh); gXhOutline = true; }
+static int gXhOutW = 1;  // outline thickness, 1-6 px at 720p (scaled with the window height, at least 1)
+static void xhDefaults() { memcpy(gXh, XH_DEF, sizeof gXh); gXhOutline = true; gXhOutW = 1; }
 static bool gXhInit = (xhDefaults(), true);
 static int gXhEdit = 0;  // the layer OPTIONS > CROSSHAIR is editing
-static void uiTri(V3 a, V3 b, V3 c, const float* col) {
-  V3 n = {0, 0, 1};
-  pv(gUi, a, n, col, -1, -1); pv(gUi, b, n, col, -1, -1); pv(gUi, c, n, col, -1, -1);
-}
-// a line of thickness th from (x0,y0) to (x1,y1), stretched ext further at both ends
-static void uiSeg(float x0, float y0, float x1, float y1, float th, float ext, const float* col) {
-  float dx = x1 - x0, dy = y1 - y0, L = sqrtf(dx * dx + dy * dy);
-  if (L < 1e-3f) return;
-  dx /= L; dy /= L;
-  x0 -= dx * ext; y0 -= dy * ext; x1 += dx * ext; y1 += dy * ext;
-  float nx = -dy * th * 0.5f, ny = dx * th * 0.5f;
-  V3 a = {x0 + nx, y0 + ny, 0}, b = {x1 + nx, y1 + ny, 0}, c = {x1 - nx, y1 - ny, 0}, d = {x0 - nx, y0 - ny, 0};
-  uiTri(a, b, c, col); uiTri(a, c, d, col);
-}
-// a ring between radii r0 and r1 (r0 <= 0: a filled disc)
-static void uiRing(float cx, float cy, float r0, float r1, const float* col) {
-  int seg = std::max(16, std::min(96, (int)(r1 * 2)));
-  for (int s = 0; s < seg; s++) {
-    float a0 = 6.2831853f * s / seg, a1 = 6.2831853f * (s + 1) / seg;
-    V3 o0 = {cx + cosf(a0) * r1, cy + sinf(a0) * r1, 0}, o1 = {cx + cosf(a1) * r1, cy + sinf(a1) * r1, 0};
-    if (r0 <= 0) { uiTri({cx, cy, 0}, o0, o1, col); continue; }
-    V3 i0 = {cx + cosf(a0) * r0, cy + sinf(a0) * r0, 0}, i1 = {cx + cosf(a1) * r0, cy + sinf(a1) * r0, 0};
-    uiTri(o0, o1, i1, col); uiTri(o0, i1, i0, col);
-  }
-}
 static void xhColour(int L, bool hit, float* c) {
   static const float T[10][3] = {{1, 1, 1}, {UI_INK, UI_INK, UI_INK}, {1, 0.15f, 0.15f}, {1, 0.55f, 0.1f}, {1, 0.95f, 0.2f},
                                  {0.25f, 1, 0.3f}, {0.2f, 0.95f, 1}, {0.25f, 0.45f, 1}, {0.65f, 0.3f, 1}, {1, 0.4f, 0.8f}};
@@ -75,57 +51,110 @@ static void xhColour(int L, bool hit, float* c) {
   c[0] = s[0]; c[1] = s[1]; c[2] = s[2]; c[3] = gXh[L][XK_ALPHA] / 100.0f;
   if (hit && k != 1) { c[0] = 1; c[1] = 0.2f; c[2] = 0.2f; }  // (the hit flash, as before; a black layer stays black)
 }
-// one layer around the centre pixel (cx, cy); o = 1 draws its black outline instead (every piece 1 px bigger)
-static void xhLayer(int L, float cx, float cy, float k, float o, const float* c) {
+// goochie: the outline is exactly as thick everywhere, whatever the settings. So the crosshair is built as a pixel
+// mask instead of overlapping quads (whose outline pieces doubled up at the line ends): every layer is rasterised
+// into whole screen pixels around the centre pixel, the outline is the union of all layers grown by the outline
+// thickness in every direction (square, so corners stay square) minus the layers themselves, and each is then
+// drawn as runs of 1 px tall rectangles. Grid cell (i, j) is the pixel at (cx - R + i, cy - R + j).
+static std::vector<uint8_t> gXhMask, gXhTmp;
+static void xhRaster(int L, int R, int N, float k) {
   const int* X = gXh[L];
-  float S = roundf(X[XK_SIZE] * k), T = maxf(1, roundf(X[XK_THICK] * k)), G = roundf(X[XK_GAP] * k);
-  float t0 = floorf(T / 2), mx = cx + 0.5f, my = cy + 0.5f;
-  auto R = [&](float x, float y, float w, float h) {
-    if (w > 0 && h > 0) uiRect(x - o, y - o, w + 2 * o, h + 2 * o, c[0], c[1], c[2], c[3]);
+  int S = (int)roundf(X[XK_SIZE] * k), T = std::max(1, (int)roundf(X[XK_THICK] * k)), G = (int)roundf(X[XK_GAP] * k);
+  int t0 = T / 2;
+  uint8_t bit = (uint8_t)(1 << L);
+  auto box = [&](int x0, int y0, int x1, int y1) {  // inclusive, relative to the centre pixel
+    for (int y = std::max(y0, -R); y <= std::min(y1, R); y++)
+      for (int x = std::max(x0, -R); x <= std::min(x1, R); x++) gXhMask[(y + R) * N + (x + R)] |= bit;
   };
-  bool l = false, r = false, up = false, dn = false;
+  // pixels within T/2 of a line from (ox, oy) along (dx, dy) for len (square ends)
+  auto seg = [&](float ox, float oy, float dx, float dy, float len) {
+    if (len <= 0) return;
+    int ext = (int)ceilf(fabsf(ox) + fabsf(oy) + len + T) + 1;
+    for (int y = -ext; y <= ext; y++)
+      for (int x = -ext; x <= ext; x++) {
+        float px = x - ox, py = y - oy;  // (ox, oy are relative to the centre pixel too)
+        float a = px * dx + py * dy, b = fabsf(px * dy - py * dx);
+        if (a >= -0.01f && a <= len + 0.01f && b <= T * 0.5f + 0.01f) box(x, y, x, y);
+      }
+  };
   switch (X[XK_SHAPE]) {
-    case XS_DOT: { float s = maxf(T, S), h0 = floorf(s / 2); R(cx - h0, cy - h0, s, s); return; }
-    case XS_CROSS: l = r = up = dn = true; break;
-    case XS_T: l = r = dn = true; break;
-    case XS_HLINES: l = r = true; break;
-    case XS_VLINES: up = dn = true; break;
+    case XS_DOT: { int s = std::max(T, S), h0 = s / 2; box(-h0, -h0, -h0 + s - 1, -h0 + s - 1); return; }
+    case XS_CROSS: case XS_T: case XS_HLINES: case XS_VLINES: {
+      int sh = X[XK_SHAPE];
+      if (S <= 0) return;
+      bool l = sh != XS_VLINES, r = sh != XS_VLINES, up = sh == XS_CROSS || sh == XS_VLINES, dn = sh != XS_HLINES;
+      if (l) box(-G - S, -t0, -G - 1, -t0 + T - 1);
+      if (r) box(G + 1, -t0, G + S, -t0 + T - 1);
+      if (up) box(-t0, -G - S, -t0 + T - 1, -G - 1);
+      if (dn) box(-t0, G + 1, -t0 + T - 1, G + S);
+      return;
+    }
     case XS_X:
       for (int s = 0; s < 4; s++) {
         float dx = (s & 1) ? 0.7071f : -0.7071f, dy = (s & 2) ? 0.7071f : -0.7071f;
-        if (S > 0) uiSeg(mx + dx * G, my + dy * G, mx + dx * (G + S), my + dy * (G + S), T + 2 * o, o, c);
+        seg(dx * G, dy * G, dx, dy, (float)S);
       }
       return;
     case XS_CHEVRON:
-      for (int s = 0; s < 2; s++) if (S > 0) uiSeg(mx, my + G, mx + (s ? 0.7071f : -0.7071f) * S, my + G + 0.7071f * S, T + 2 * o, o, c);
+      for (int s = 0; s < 2; s++) seg(0, (float)G, s ? 0.7071f : -0.7071f, 0.7071f, (float)S);
       return;
-    case XS_BOX: {
-      float x0 = cx - S, y0 = cy - S, W2 = 2 * S + 1;
-      if (2 * T >= W2) { R(x0, y0, W2, W2); return; }
-      R(x0, y0, W2, T); R(x0, y0 + W2 - T, W2, T); R(x0, y0 + T, T, W2 - 2 * T); R(x0 + W2 - T, y0 + T, T, W2 - 2 * T);
+    case XS_BOX:
+      if (2 * T >= 2 * S + 1) { box(-S, -S, S, S); return; }
+      box(-S, -S, S, -S + T - 1); box(-S, S - T + 1, S, S); box(-S, -S, -S + T - 1, S); box(S - T + 1, -S, S, S);
+      return;
+    case XS_FBOX: box(-S, -S, S, S); return;
+    case XS_CIRCLE: case XS_DISC: {
+      float ro = S + 0.5f, ri = X[XK_SHAPE] == XS_DISC ? -1.0f : ro - T;
+      for (int y = -S - 1; y <= S + 1; y++)
+        for (int x = -S - 1; x <= S + 1; x++) {
+          float d = sqrtf((float)(x * x + y * y));
+          if (d <= ro && d > ri) box(x, y, x, y);
+        }
       return;
     }
-    case XS_FBOX: R(cx - S, cy - S, 2 * S + 1, 2 * S + 1); return;
-    case XS_CIRCLE: uiRing(mx, my, maxf(0.01f, S + 0.5f - T - o), S + 0.5f + o, c); return;
-    case XS_DISC: uiRing(mx, my, 0, S + 0.5f + o, c); return;
     default: return;
   }
-  if (l) R(cx - G - S, cy - t0, S, T);
-  if (r) R(cx + 1 + G, cy - t0, S, T);
-  if (up) R(cx - t0, cy - G - S, T, S);
-  if (dn) R(cx - t0, cy + 1 + G, T, S);
 }
-// the whole crosshair: every layer's outline first (so no outline covers another layer), then the layers in order
 static void xhDraw(float cx, float cy, bool hit) {
   float k = gScrH / 720.0f, c[4];
-  if (gXhOutline)
-    for (int L = 0; L < XH_LAYERS; L++) {
-      if (gXh[L][XK_SHAPE] == XS_NONE) continue;
-      xhColour(L, hit, c);
-      float ink[4] = {UI_INK, UI_INK, UI_INK, c[3]};
-      xhLayer(L, cx, cy, k, 1, ink);
-    }
-  for (int L = 0; L < XH_LAYERS; L++) { xhColour(L, hit, c); xhLayer(L, cx, cy, k, 0, c); }
+  int ow = gXhOutline ? std::max(1, (int)roundf(gXhOutW * k)) : 0;
+  int R = (int)ceilf((XK_MAX[XK_SIZE] + XK_MAX[XK_GAP] + XK_MAX[XK_THICK]) * k) + ow + 2, N = 2 * R + 1;
+  gXhMask.assign((size_t)N * N, 0);
+  for (int L = 0; L < XH_LAYERS; L++) xhRaster(L, R, N, k);
+  float x0 = cx - R, y0 = cy - R;
+  // runs of cells that pass test(), one row at a time
+  auto runs = [&](const uint8_t* m, uint8_t want, const float* col) {
+    for (int j = 0; j < N; j++)
+      for (int i = 0; i < N;) {
+        if (!(m[j * N + i] & want)) { i++; continue; }
+        int s = i;
+        while (i < N && (m[j * N + i] & want)) i++;
+        uiRect(x0 + s, y0 + j, (float)(i - s), 1, col[0], col[1], col[2], col[3]);
+      }
+  };
+  if (ow > 0) {
+    // grow the union of the layers by ow: across the rows, then down the columns
+    gXhTmp.assign((size_t)N * N, 0);
+    std::vector<uint8_t> grown((size_t)N * N, 0);
+    for (int j = 0; j < N; j++)
+      for (int i = 0; i < N; i++)
+        if (gXhMask[j * N + i])
+          for (int d = std::max(0, i - ow); d <= std::min(N - 1, i + ow); d++) gXhTmp[j * N + d] = 1;
+    for (int j = 0; j < N; j++)
+      for (int i = 0; i < N; i++)
+        if (gXhTmp[j * N + i])
+          for (int d = std::max(0, j - ow); d <= std::min(N - 1, j + ow); d++) grown[d * N + i] = 1;
+    for (size_t q = 0; q < grown.size(); q++) if (gXhMask[q]) grown[q] = 0;  // (only the ring round the shapes)
+    float a = 0;
+    for (int L = 0; L < XH_LAYERS; L++) if (gXh[L][XK_SHAPE] != XS_NONE) { xhColour(L, hit, c); a = maxf(a, c[3]); }
+    float ink[4] = {UI_INK, UI_INK, UI_INK, a};
+    runs(grown.data(), 1, ink);
+  }
+  for (int L = 0; L < XH_LAYERS; L++) {
+    if (gXh[L][XK_SHAPE] == XS_NONE) continue;
+    xhColour(L, hit, c);
+    runs(gXhMask.data(), (uint8_t)(1 << L), c);
+  }
 }
 static bool gThird = false;  // F1 debug menu: third person orbit camera
 // F1 debug menu: colour grading (post.frag), applied to the 3D frame only, never the HUD
@@ -391,6 +420,7 @@ static void loadCfg() {
     else if (!strcmp(k, "bot_immortal")) gBotImmortal = atoi(v) != 0;
     else if (!strcmp(k, "name")) snprintf(gName, sizeof gName, "%s", v);
     else if (!strcmp(k, "xh_out")) gXhOutline = atoi(v) != 0;
+    else if (!strcmp(k, "xh_outw")) gXhOutW = std::max(1, std::min(6, atoi(v)));
     else if (!strncmp(k, "xh_", 3) && k[3] >= '0' && k[3] < '0' + XH_LAYERS && k[4] == '_' && k[5] >= '0' && k[5] < '0' + XK_N && !k[6]) {
       int L = k[3] - '0', K = k[5] - '0';
       gXh[L][K] = std::max(XK_MIN[K], std::min(XK_MAX[K], atoi(v)));
@@ -435,7 +465,7 @@ static void saveCfg() {
   fprintf(f, "tshadow2 %d\nlevel %d\n", gTextShadow, gLevel);
   { int m = 0; for (int t = 0; t < TRAIL_N; t++) m |= gTrailOn[t] ? 1 << t : 0; fprintf(f, "trails %d\ntrail_t2 %.2f\nzap_frames %d\nzap_inv %d\nbot_immortal %d\n", m, FT_LIFE, gZapFrames, gZapInvert ? 1 : 0, gBotImmortal ? 1 : 0); }
   fprintf(f, "show_speed %d\nshow_fps %d\n", gShowSpeed ? 1 : 0, gShowFps ? 1 : 0);
-  fprintf(f, "name %s\nxh_out %d\n", gName[0] ? gName : "PLAYER", gXhOutline ? 1 : 0);
+  fprintf(f, "name %s\nxh_out %d\nxh_outw %d\n", gName[0] ? gName : "PLAYER", gXhOutline ? 1 : 0, gXhOutW);
   for (int L = 0; L < XH_LAYERS; L++) for (int K = 0; K < XK_N; K++) fprintf(f, "xh_%d_%d %d\n", L, K, gXh[L][K]);
   fprintf(f, "wver %d\n", WCFG_VER);
   for (auto& t : gWT) fprintf(f, "w_%s %g\n", t.key, *t.v);
@@ -572,7 +602,7 @@ static void onDisconnected(const char* why) {
 // The settings live on their own OPTIONS page (goochie): MI_PHYS..MI_BACK show only while gOptions is set.
 enum { MI_RESUME, MI_PRACTICE, MI_JOIN, MI_HOST, MI_OPTIONS, MI_QUIT,
        MI_PHYS, MI_SENS, MI_FOV, MI_VOL, MI_FULL, MI_HOTKEYS, MI_BACK, MI_COUNT, MI_BOT,
-       MI_NAME, MI_XLAYER, MI_XK0, MI_XOUT = MI_XK0 + XK_N, MI_XRESET, MI_OPT_N };
+       MI_NAME, MI_XLAYER, MI_XK0, MI_XOUT = MI_XK0 + XK_N, MI_XOUTW, MI_XRESET, MI_OPT_N };
 static bool gOptions = false;
 // goochie: the OPTIONS page is two panels like F1's: the settings on the left, the hotkey bindings on the right.
 // gHotkeys: the right (hotkeys) panel has the keyboard; gOptSel: the row picked in the left one
@@ -613,6 +643,7 @@ static void menuLabel(int i, char* out, int n) {
       break;
     case MI_XLAYER: snprintf(out, n, "EDIT LAYER  < %d >", gXhEdit + 1); break;
     case MI_XOUT: snprintf(out, n, "BLACK OUTLINE  < %s >", gXhOutline ? "ON" : "OFF"); break;
+    case MI_XOUTW: snprintf(out, n, "OUTLINE THICKNESS  < %d >", gXhOutW); break;
     case MI_XRESET: snprintf(out, n, "RESET CROSSHAIR"); break;
     default:
       if (i >= MI_XK0 && i < MI_XK0 + XK_N) {
@@ -641,6 +672,7 @@ static void menuAdjust(int i, int d) {
     case MI_FULL: setFullscreen(!gFullscreen); break;
     case MI_XLAYER: gXhEdit = (gXhEdit + d + XH_LAYERS) % XH_LAYERS; break;
     case MI_XOUT: gXhOutline = !gXhOutline; break;
+    case MI_XOUTW: gXhOutW = std::max(1, std::min(6, gXhOutW + d)); break;
     case MI_XRESET: xhDefaults(); break;
     default:
       if (i >= MI_XK0 && i < MI_XK0 + XK_N) {
@@ -1060,13 +1092,13 @@ static const std::vector<PanelRow> OPT_ROWS = [] {
   add("GAME", MI_PHYS);
   add("CROSSHAIR", MI_XLAYER);
   for (int K = 0; K < XK_N; K++) add(nullptr, MI_XK0 + K);
-  add(nullptr, MI_XOUT);
+  add(nullptr, MI_XOUT); add(nullptr, MI_XOUTW);
   add("", MI_XRESET);
   add("", MI_BACK);
   return R;
 }();
 static float gOptY[MI_OPT_N], gOptXa[MI_OPT_N], gOptXb[MI_OPT_N];
-static bool optSlider(int i) { return i == MI_SENS || i == MI_FOV || i == MI_VOL || i == MI_XLAYER || (i >= MI_XK0 && i < MI_XK0 + XK_N); }
+static bool optSlider(int i) { return i == MI_SENS || i == MI_FOV || i == MI_VOL || i == MI_XLAYER || i == MI_XOUTW || (i >= MI_XK0 && i < MI_XK0 + XK_N); }
 static bool optToggle(int i) { return i == MI_PHYS || i == MI_FULL || i == MI_XOUT; }
 // Right: every action with its two binding slots, in groups. Up/Down picks a row, Left/Right a slot; Enter (or a
 // click on a slot) waits for the next input from any device (key, mouse button, wheel, gamepad button / trigger /
@@ -2371,6 +2403,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
         savePng(p, shotPx, gGrabW, gGrabH);
         gOptions = true; gHotkeys = false; gOptSel = MI_XK0 + XK_SHAPE;
         gXh[1][XK_SHAPE] = XS_CIRCLE; gXh[1][XK_SIZE] = 14; gXh[1][XK_COL] = 10;  // (a composed crosshair to look at)
+        gXh[2][XK_SHAPE] = XS_X; gXh[2][XK_SIZE] = 8; gXh[2][XK_GAP] = 24; gXh[2][XK_THICK] = 2; gXhOutW = 2;
         shotStage = 22; shotT0 = t;
       } else if (shotStage == 22 && t - shotT0 > 0.2) { gGrabOut = &shotPx; shotStage = 23; }
       else if (shotStage == 23 && !gGrabOut) {

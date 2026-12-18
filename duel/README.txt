@@ -246,10 +246,13 @@ CONTROLS (the defaults: every one is an action you can rebind in OPTIONS' HOTKEY
                   CHEVRON, BOX, FILLED BOX, CIRCLE, DISC), SIZE (arm length / half-width / radius, 0-60),
                   THICKNESS (1-12), GAP (from the centre, 0-40; for lines, X, T and the chevron), COLOUR (WHITE,
                   BLACK, RED, ORANGE, YELLOW, GREEN, CYAN, BLUE, PURPLE, PINK, or WEAPON = the held gun's colour)
-                  and OPACITY %. BLACK OUTLINE puts a 1 px UI-black edge round every layer (drawn under all of
-                  them). Sizes are pixels at 720p, scaled with the window height. Every layer still flashes red
+                  and OPACITY %. BLACK OUTLINE puts a UI-black edge round the crosshair, OUTLINE THICKNESS
+                  (1-6) sets how wide. The crosshair is built as a pixel mask (main.cpp xhRaster / xhDraw):
+                  every layer is rasterised into whole pixels, and the outline is all the layers together grown
+                  by the thickness in every direction (square corners) minus the layers themselves, so it's
+                  exactly as thick everywhere: line ends, corners, diagonals, circles, overlapping layers. Sizes are pixels at 720p, scaled with the window height. Every layer still flashes red
                   on a hit. The default is the old one: a white cross (10 long, gap 6, 1 thick) with a 1 px dot,
-                  outlined. Saved as xh_out and xh_<layer>_<knob> in duel.cfg.
+                  outlined. Saved as xh_out, xh_outw and xh_<layer>_<knob> in duel.cfg.
   ESC             menu (join, host, options, quit); just the title and
                   the items, no game / controls explanation text. In both menus the hovered / selected
                   item has no background bar and no colour change: a white underline (with the text's black
