@@ -257,7 +257,7 @@ CONTROLS (the defaults: every one is an action you can rebind in OPTIONS' HOTKEY
                   Left on a plain row (NAME, RESET, BACK) jumps to the hotkeys, Right on a secondary binding
                   jumps back. ESC or BACK returns to the main list.
   CROSSHAIR       (OPTIONS > CROSSHAIR) composable: three layers stacked at the centre. EDIT LAYER < 1-3 > picks
-                  the layer the rows below change: SHAPE (NONE, DOT, CROSS, X, T, SIDE LINES, UP / DOWN LINES,
+                  the layer the rows below change: SHAPE (NONE, DOT, CROSS, X, T, H. LINES, V. LINES,
                   CHEVRON, BOX, FILLED BOX, CIRCLE, DISC), SIZE (arm length / half-width / radius, 0-60),
                   THICKNESS (1-12), GAP (from the centre, 0-40; for lines, X, T and the chevron), COLOUR (WHITE,
                   BLACK, RED, ORANGE, YELLOW, GREEN, CYAN, BLUE, PURPLE, PINK, or WEAPON = the held gun's colour)

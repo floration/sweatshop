@@ -29,7 +29,7 @@ static bool gShowSpeed = false, gShowFps = false;  // F1 HUD: your speed under t
 // pixels at 720p (scaled with the window height). Saved as xh_out and xh_<layer>_<knob>.
 enum { XK_SHAPE, XK_SIZE, XK_THICK, XK_GAP, XK_COL, XK_ALPHA, XK_N };
 enum { XS_NONE, XS_DOT, XS_CROSS, XS_X, XS_T, XS_HLINES, XS_VLINES, XS_CHEVRON, XS_BOX, XS_FBOX, XS_CIRCLE, XS_DISC, XS_N };
-static const char* XS_NAME[XS_N] = {"NONE", "DOT", "CROSS", "X", "T", "SIDE LINES", "UP / DOWN LINES", "CHEVRON", "BOX",
+static const char* XS_NAME[XS_N] = {"NONE", "DOT", "CROSS", "X", "T", "H. LINES", "V. LINES", "CHEVRON", "BOX",
                                     "FILLED BOX", "CIRCLE", "DISC"};
 static const char* XK_NAME[XK_N] = {"SHAPE", "SIZE", "THICKNESS", "GAP", "COLOUR", "OPACITY %"};
 static const int XK_MIN[XK_N] = {0, 0, 1, 0, 0, 0}, XK_MAX[XK_N] = {XS_N - 1, 60, 12, 40, 10, 100}, XK_STEP[XK_N] = {1, 1, 1, 1, 1, 5};
