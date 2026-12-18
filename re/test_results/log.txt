@@ -2,7 +2,7 @@ font Determination: ok (h 16, cap 3-11)
 font atwriter (in game): ok (h 16, cap 3-12)
 font atwriter: 14 missing characters borrowed from Determination
 models: 63 .glb files found (models\ next to the exe, or any <folder>\models\)
-world mesh: 36231 polygons, 47 textures
+world mesh: 36396 polygons, 62 textures
 models: 63 .glb files found (models\ next to the exe, or any <folder>\models\)
 model button_etx_black_1.glb             ok 0.14 x 0.04 x 0.14 m, 228 tris
 model button_etx_black_2.glb             ok 0.22 x 0.07 x 0.14 m, 406 tris
@@ -69,25 +69,25 @@ model signal_receiver_etx_1.glb          ok 0.33 x 0.14 x 0.27 m, 1046 tris
 model signal_receiver_etx_2.glb          ok 0.25 x 0.33 x 0.15 m, 1054 tris
 models: 63 of 63 loaded from models\, 9 distinct images
 scene props: 18 (0 missing)
-scene scenes\sample.scn: 3 floors, 6 rooms, 9 doors/windows, 15277 faces, 11 cameras, 14 lights
-round trip: identical (11460 chars)
+scene scenes\sample.scn: 3 floors, 6 rooms, 9 doors/windows, 15402 faces, 11 cameras, 14 lights
+round trip: identical (13998 chars)
 round trip values: boxes and rooms preserved
-baked hallA in 172 ms
-baked hallB in 125 ms
+baked hallA in 157 ms
+baked hallB in 140 ms
 baked corrW in 141 ms
-baked corrE in 156 ms
-baked office in 187 ms
-baked store in 219 ms
-baked archive in 125 ms
+baked corrE in 172 ms
+baked office in 203 ms
+baked store in 203 ms
+baked archive in 141 ms
 baked yardA in 109 ms
 baked yardB in 125 ms
-baked yardC in 110 ms
+baked yardC in 125 ms
 baked yardD in 125 ms
 walk: frame 132 camera -> hallB at 4.49 6.66
 walk: ended at 2.94 1.70 after 2 camera(s)
 door hall: went through, floor 0 -> 0, now at 10.90 0.00 3.10, camera corrE
 door stairs: DID NOT OPEN, floor 0 -> 0, now at 21.00 0.00 3.04, camera corrW
-flashlight: 385 lit polygons, frame 4.9 ms
+flashlight: 385 lit polygons, frame 4.8 ms
 yard: 1 sentries, start at 42.5 -3.0 (cam yardA), in the open: 1
 yard: sentry state 0 -> 1 at 54.0 m from the tower (z -33.6)
 yard: sentry state 1 -> 2 at 40.0 m from the tower (z -47.6)
@@ -120,13 +120,13 @@ fog: corridor has its own fog (start 2.5 m, end 10.0 m), camera corrW baked, fog
 fog: back in the hall the fog is 5.0-16.0 m (scene default)
 models: 63 .glb files found (models\ next to the exe, or any <folder>\models\)
 new prop button (Q/E turns it, PgUp/PgDn lifts it)
-prop tool: picked button_etx_black_1.glb, placed button (55 boxes -> 56), size 0.14 x 0.04 x 0.14
-world mesh: 36231 polygons, 47 textures
+prop tool: picked button_etx_black_1.glb, placed button (80 boxes -> 81), size 0.14 x 0.04 x 0.14
+world mesh: 36396 polygons, 62 textures
 duplicated as counter 2
 edit: box rotated to 15, copy named renamed
-world mesh: 36291 polygons, 47 textures
-world mesh: 36231 polygons, 47 textures
-world mesh: 36231 polygons, 47 textures
+world mesh: 36456 polygons, 62 textures
+world mesh: 36396 polygons, 62 textures
+world mesh: 36396 polygons, 62 textures
 edit: undo all -> scene restored
 gap: click 5.15 7.22 -> 5.20 7.30
 gap: click 9.00 7.40 -> 9.00 7.30
@@ -136,7 +136,7 @@ new room room (corners adjusted to the 0.3 m wall gap) - name it and add doors w
 gap: new room corners (5.30 7.30) (9.00 7.30) (9.00 11.10) (5.30 11.00) (storage ends at x 5, hall at z 7; wall gap 0.30)
 door slide: ok -> 17.50 1.85 .. 18.70 1.85 depth 0.60
 door hop: ok -> 10.15 3.60 .. 10.15 2.40 depth 0.60
-world mesh: 36231 polygons, 47 textures
+world mesh: 36396 polygons, 62 textures
 new room room - name it and add doors with the Door tool
 merged into room (6 corners)
 merged into room (8 corners)
@@ -145,18 +145,18 @@ merged into room (12 corners)
 rect rooms: 1 new room(s) from 5 drags, 12 corners, area 25.25 m2 (expect 25.25): (11 5) (19 5) (19 7.5) (13.5 7.5) (13.5 8.5) (20 8.5) (20 9.5) (12 9.5) (12 6.5) (17.5 6.5) (17.5 6) (11 6)
 cut 1 x 1 m out of 1 room(s)
 rect cut: 16 corners, area 24.75 m2 (expect 24.75)
-world mesh: 36231 polygons, 47 textures
+world mesh: 36396 polygons, 62 textures
 fields: box pillar W raised 0.00 -> 0.15 (3 wheel notches), x 3.00 -> 2.80 (2 notches down), 16 field rows
-world mesh: 36231 polygons, 47 textures
+world mesh: 36396 polygons, 62 textures
 edge drag: storage corners now (0.00 7.30) (5.00 7.30) (5.00 11.00) (0.00 11.00)
-world mesh: 36231 polygons, 47 textures
+world mesh: 36396 polygons, 62 textures
 side view: crate big raised from 0 to 1.00 m
-world mesh: 36231 polygons, 47 textures
+world mesh: 36396 polygons, 62 textures
 painted - B rebakes the backgrounds with it
 painted - B rebakes the backgrounds with it
 paint: darkest mesh vertex 133/384, 136 darkened floor vertices
 paint: 254 painted lattice points, 62 dabs, background now stale
 paint: round trip identical (254 points)
-world mesh: 36231 polygons, 47 textures
-share: 35 changes, 2624 chars (whole scene 11891 chars), applied back: DIFFERENT
+world mesh: 36396 polygons, 62 textures
+share: 45 changes, 3601 chars (whole scene 14429 chars), applied back: DIFFERENT
 shots done

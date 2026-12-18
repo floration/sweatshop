@@ -57,7 +57,32 @@ box "bench" f 0 0.6 5.2 0.5 1.8 0.45 wood 0.4 0.26 0.16 yaw 0 y 0 look "A hard w
 box "wall clock" f 0 0.04 3.5 0.08 0.6 0.6 clock 0.36 0.24 0.15 yaw 0 y 2.1 look "The clock stopped at a quarter to four. The second hand twitches, but it never moves on." desc "Stopped wall clock in the hall"
 box "small key" f 0 0.62 4.7 0.14 0.05 0.02 metal 0.8 0.65 0.3 yaw 30 y 0.45 pickup look "A small brass key. The tag says STORAGE." desc "Key left on the bench"
 box "crate" f 0 20.9 3.65 0.7 0.7 0.7 crate 0.62 0.48 0.3 yaw 0 y 0
-box "desk 1" f 0 16.5 -3 1.6 0.8 0.75 wood 0.45 0.3 0.2 yaw 0 y 0
+box "desk 1" f 0 16.5 -3 1.6 0.8 0.04 wood 0.45 0.3 0.2 yaw 0 y 0.71 look "An office desk. Papers everywhere, and the terminal still running." desc "Office desk: top, legs, drawers, papers, chair"
+box "desk 1 leg" f 0 15.75 -3.33 0.05 0.05 0.71 metal 0.22 0.22 0.23 yaw 0 y 0
+box "desk 1 leg" f 0 15.75 -2.67 0.05 0.05 0.71 metal 0.22 0.22 0.23 yaw 0 y 0
+box "desk 1 modesty panel" f 0 16.2 -3.36 1.1 0.02 0.42 wood 0.4 0.27 0.18 yaw 0 y 0.26
+box "desk 1 drawers" f 0 17.02 -3 0.48 0.72 0.7 wood 0.42 0.28 0.18 yaw 0 y 0.01 look "Three drawers. The top one's locked; the others hold rubber bands and a dead pen."
+box "desk 1 drawer line" f 0 17.02 -2.635 0.42 0.01 0.006 metal 0.15 0.15 0.15 yaw 0 y 0.47
+box "desk 1 drawer line" f 0 17.02 -2.635 0.42 0.01 0.006 metal 0.15 0.15 0.15 yaw 0 y 0.24
+box "desk 1 handle" f 0 17.02 -2.63 0.14 0.015 0.015 metal 0.65 0.65 0.62 yaw 0 y 0.6
+box "desk 1 handle" f 0 17.02 -2.63 0.14 0.015 0.015 metal 0.65 0.65 0.62 yaw 0 y 0.36
+box "desk 1 handle" f 0 17.02 -2.63 0.14 0.015 0.015 metal 0.65 0.65 0.62 yaw 0 y 0.12
+box "keyboard" f 0 16.45 -2.75 0.44 0.15 0.025 plaster 0.68 0.66 0.6 yaw 0 y 0.75 look "Yellowed keys. The E is worn blank."
+box "papers" f 0 15.9 -2.85 0.22 0.3 0.012 plaster 0.86 0.85 0.8 yaw 12 y 0.75 look "Shift rosters. Every name after March has been crossed out."
+box "papers" f 0 15.95 -2.86 0.22 0.3 0.01 plaster 0.9 0.89 0.84 yaw -7 y 0.762
+box "papers" f 0 16.05 -3.2 0.22 0.3 0.008 plaster 0.82 0.8 0.72 yaw 28 y 0.75 look "A memo: DO NOT OPEN THE YARD GATE AFTER DARK. Signed, illegibly."
+box "papers" f 0 15.82 -3.22 0.3 0.22 0.006 plaster 0.88 0.86 0.78 yaw -15 y 0.75
+box "folder" f 0 15.9 -3.15 0.24 0.32 0.02 plaster 0.7 0.58 0.32 yaw 4 y 0.756
+box "paper on floor" f 0 15.6 -2.2 0.22 0.3 0.004 plaster 0.85 0.84 0.78 yaw 50 y 0.003
+box "chair base" f 0 16.45 -1.95 0.62 0.06 0.05 metal 0.12 0.12 0.13 yaw 0 y 0.04
+box "chair base" f 0 16.45 -1.95 0.62 0.06 0.05 metal 0.12 0.12 0.13 yaw 60 y 0.04
+box "chair base" f 0 16.45 -1.95 0.62 0.06 0.05 metal 0.12 0.12 0.13 yaw 120 y 0.04
+box "chair column" f 0 16.45 -1.95 0.06 0.06 0.36 metal 0.3 0.3 0.31 yaw 0 y 0.09
+box "office chair" f 0 16.45 -1.95 0.5 0.48 0.08 carpet 0.16 0.16 0.19 yaw 0 y 0.44 look "An office chair, pushed back from the desk like someone left in a hurry."
+box "chair back" f 0 16.45 -1.69 0.46 0.07 0.55 carpet 0.16 0.16 0.19 yaw 0 y 0.6
+box "chair back post" f 0 16.45 -1.67 0.06 0.03 0.2 metal 0.2 0.2 0.21 yaw 0 y 0.48
+box "chair arm" f 0 16.2 -1.98 0.05 0.32 0.04 metal 0.13 0.13 0.14 yaw 0 y 0.7
+box "chair arm" f 0 16.7 -1.98 0.05 0.32 0.04 metal 0.13 0.13 0.14 yaw 0 y 0.7
 box "desk 2" f 0 19.5 -3 1.6 0.8 0.75 wood 0.45 0.3 0.2 yaw 0 y 0
 box "cabinet 1" f 0 21.6 -5.2 0.6 1 1.9 metal 0.45 0.48 0.5 yaw 0 y 0
 box "cabinet 2" f 0 14.4 -2.5 0.6 1.6 1.9 metal 0.45 0.48 0.5 yaw 0 y 0
@@ -68,7 +93,7 @@ box "shelf A" f 1 16 -1.5 3 0.5 2.2 wood 0.38 0.26 0.17 yaw 0 y 0
 box "shelf B" f 1 16 0.8 3 0.5 2.2 wood 0.38 0.26 0.17 yaw 0 y 0
 box "table" f 1 19.5 0 1.4 0.9 0.8 wood 0.45 0.3 0.2 yaw 15 y 0 desc "Reading table"
 
-prop "terminal" computer_terminal_etx_1.glb f 0 16.5 -3.1 yaw 0 y 0.75 scale 1 look "The terminal is warm. Text scrolls past too fast to read, then stops on a blinking cursor."
+prop "terminal" computer_terminal_etx_1.glb f 0 16.4 -3.12 yaw 0 y 0.75 scale 1 look "The terminal is warm. Text scrolls past too fast to read, then stops on a blinking cursor."
 prop "monitor" screen_etx_1_stand.glb f 0 19.5 -3.15 yaw 0 y 0.75 scale 1 look "Static. For a second I thought I saw the corridor on it."
 prop "coffee cup" cup_etx_1.glb f 0 17.1 -2.8 yaw 40 y 0.75 scale 1 look "Cold coffee with a skin on it."
 prop "circuit board" circuit_board_etx_1.glb f 0 20 -2.8 yaw 20 y 0.75 scale 1

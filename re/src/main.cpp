@@ -63,7 +63,8 @@ static void runShots() {
       // inspection bakes: the same scene under flat bright light, close cameras on the props
       Scene lit; lit.parse(sc.text()); lit.ambient = V(.7f, .7f, .7f); lit.rehash(); lit.build();
       struct Q { const char* n; vec3 p, t; float fov; } qs[] = { { "desk", V(17.8f, 1.7f, -1.2f), V(17.8f, .8f, -3.1f), 55 }, { "corr", V(18.5f, 1.6f, 3.0f), V(21.2f, .5f, 3.1f), 55 },
-          { "store", V(3.8f, 1.9f, 10.4f), V(2.4f, 1.0f, 7.4f), 60 }, { "wall", V(14, 1.5f, 3.6f), V(14, 1.4f, 2.0f), 60 } };
+          { "store", V(3.8f, 1.9f, 10.4f), V(2.4f, 1.0f, 7.4f), 60 }, { "wall", V(14, 1.5f, 3.6f), V(14, 1.4f, 2.0f), 60 },
+          { "desk1", V(17.6f, 1.55f, -0.6f), V(16.4f, .6f, -2.7f), 58 }, { "desk1_side", V(14.8f, 1.3f, -1.6f), V(16.5f, .55f, -2.6f), 60 } };
       for (auto& q : qs) { Cam c; c.pos = q.p; c.tgt = q.t; c.fov = q.fov; Background bg = bakeCamera(lit, c); char fn[128]; snprintf(fn, sizeof fn, "test_results/props_lit_%s.png", q.n); writePng(fn, bg.c888.data(), psx::SW, psx::SH, 2); } }
     LOG("scene %s: %d floors, %d rooms, %d doors/windows, %d faces, %d cameras, %d lights", sc.path.c_str(), (int)sc.floors.size(), (int)sc.rooms.size(), (int)sc.openings.size(), (int)sc.faces.size(), (int)sc.cams.size(), (int)sc.lights.size());
     // the text format must survive a round trip
