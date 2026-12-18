@@ -241,7 +241,7 @@ static void loadCfg() {
     else if (!strcmp(k, "fov")) gFov = clampf((float)atof(v), 60, 140);
     else if (!strcmp(k, "vol")) gVol = (int)clampf((float)atoi(v), 0, 100);
     else if (!strcmp(k, "ip")) snprintf(gIP, sizeof gIP, "%s", v);
-    else if (!strcmp(k, "bot")) gBotMode = (int)clampf((float)atoi(v), 0, 2);
+    else if (!strcmp(k, "bot")) gBotMode = (int)clampf((float)atoi(v), 0, BOT_MODES - 1);
     else if (!strcmp(k, "fs")) gFullscreen = atoi(v) != 0;
     else if (!strcmp(k, "phys")) gPhys = atoi(v) == 1 ? 1 : 0;
     else if (!strcmp(k, "level")) gLevel = std::max(0, std::min(NLEVELS - 1, atoi(v)));
@@ -427,7 +427,8 @@ enum { MI_RESUME, MI_PRACTICE, MI_JOIN, MI_HOST, MI_OPTIONS, MI_QUIT,
        MI_PHYS, MI_SENS, MI_FOV, MI_VOL, MI_FULL, MI_HOTKEYS, MI_BACK, MI_COUNT, MI_BOT };
 static bool gOptions = false;
 static bool gHotkeys = false;  // the HOTKEYS page (OPTIONS > HOTKEYS) is up
-static const char* BOT_NAMES[] = {"OFF", "DUMMY", "FIGHTER"};  // dummy moves but never shoots, fighter shoots back
+// dummy moves but never shoots, fighter shoots back, still stands in place, jumper hops in place
+static const char* BOT_NAMES[] = {"OFF", "DUMMY", "FIGHTER", "STILL", "JUMPER"};
 static int gSel = 2;  // (MI_JOIN: the title menu has no RESUME, and PRACTICE lives on F1)
 static float gItemY[MI_COUNT], gItemH = 0;
 // false until a match is started from the main menu (goochie: don't load straight into a match). Until then the
@@ -462,7 +463,7 @@ static void closeMenu() { if (!gInMatch) return; gMenu = false; gSwallow = gLmb;
 static void menuAdjust(int i, int d) {
   switch (i) {
     case MI_BOT:
-      gBotMode = (gBotMode + d + 3) % 3;
+      gBotMode = (gBotMode + d + BOT_MODES) % BOT_MODES;
       if (P[1].kind != PK_REMOTE) {
         int want = gBotMode ? PK_BOT : PK_NONE;
         if (P[1].kind != want) { P[1].kind = want; P[1].alive = false; if (want == PK_BOT) { gBot.hasGoal = false; respawn(1); } }

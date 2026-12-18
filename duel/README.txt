@@ -214,7 +214,9 @@ CONTROLS (the defaults: every one is an action you can rebind in OPTIONS > HOTKE
                                (offline only; see MORE LEVELS)
                                Moved here from the ESC menu. Starting it closes the panel.
                     BOT - add / remove the practice bot and pick its skill: OFF / DUMMY (moves, never
-                               shoots) / FIGHTER (shoots back). (Moved here from the ESC menu.)
+                               shoots) / FIGHTER (shoots back) / STILL (stands where it spawned,
+                               turns to face you) / JUMPER (hops on the spot, faces you). STILL and
+                               JUMPER never shoot. (Moved here from the ESC menu.)
                     WORLD DEPTH - the map is drawn as its z-buffer: view depth as high-contrast grey, black
                                close up rising to white far away (off by default; off = the map's textures
                                and lightmaps). Players, items and glows fade into the same ramp at their

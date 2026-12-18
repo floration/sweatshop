@@ -153,7 +153,8 @@ static int gHitAccum = 0;
 static char gMsg[96] = "";
 struct Feed { char s[96]; float t; };
 static std::vector<Feed> gFeed;
-static int gBotMode = 1;  // 0 off, 1 dummy, 2 fighter
+static int gBotMode = 1;  // 0 off, 1 dummy, 2 fighter, 3 still (stands), 4 jumper (hops in place)
+static const int BOT_MODES = 5;
 
 static void centerMsg(const char* s) { snprintf(gMsg, sizeof gMsg, "%s", s); gMsgT = 2.0f; }
 static void feed(const char* s) {
@@ -1324,6 +1325,18 @@ static void botThink(float dt) {
   b.cmd = {0, 0, false, false, false};
   if (!b.alive) return;
   BotBrain& B = gBot;
+  if (gBotMode == 3 || gBotMode == 4) {
+    // goochie's target dummies: STILL stands where it spawned, JUMPER hops on the spot; both just turn to face
+    // you and never shoot
+    if (e.alive && e.kind != PK_NONE) {
+      V3 d = e.pos - b.pos;
+      float turn = 5.0f * dt;
+      b.yaw += clampf(angDiff(atan2f(d.y, d.x), b.yaw), -turn, turn);
+      b.pitch = 0;
+    }
+    if (gBotMode == 4 && b.onGround) b.cmd.jump = true;
+    return;
+  }
   V3 flat = {b.pos.x, b.pos.y, 0};
   V3 beye = eyePos(b), target = e.pos + V3{0, 0, 10};
   bool see = e.alive && e.kind != PK_NONE && canSee(beye, target);
