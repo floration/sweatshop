@@ -70,26 +70,27 @@ model signal_receiver_etx_2.glb          ok 0.25 x 0.33 x 0.15 m, 1054 tris
 models: 63 of 63 loaded from models\, 9 distinct images
 scene props: 18 (0 missing)
 scene scenes\sample.scn: 3 floors, 6 rooms, 9 doors/windows, 15402 faces, 11 cameras, 14 lights
-round trip: identical (14633 chars)
+round trip: identical (14719 chars)
 round trip values: boxes and rooms preserved
-baked hallA in 187 ms
-baked hallB in 157 ms
-baked corrW in 172 ms
-baked corrE in 218 ms
-baked office in 250 ms
-baked store in 313 ms
-baked archive in 172 ms
-baked yardA in 125 ms
-baked yardB in 172 ms
-baked yardC in 171 ms
-baked yardD in 141 ms
+baked hallA in 172 ms
+baked hallB in 140 ms
+baked corrW in 141 ms
+baked corrE in 187 ms
+baked office in 219 ms
+baked store in 235 ms
+baked archive in 140 ms
+baked yardA in 110 ms
+baked yardB in 140 ms
+baked yardC in 141 ms
+baked yardD in 125 ms
 walk: frame 132 camera -> hallB at 4.49 6.66
 walk: ended at 2.94 1.70 after 2 camera(s)
 door hall: went through, floor 0 -> 0, now at 10.90 0.00 3.10, camera corrE
 door stairs: DID NOT OPEN, floor 0 -> 0, now at 21.00 0.00 3.04, camera corrW
-flashlight: 385 lit polygons, frame 9.2 ms
+flashlight: 385 lit polygons, frame 4.9 ms
 flashlight: lens flare 0.00 pointed away, 0.88 at the camera, 0.00 turned 50 deg off
 yard: 1 sentries, start at 42.5 -3.0 (cam yardA), in the open: 1
+yard: sweeping, the light's target sat in yardB 240 of 240 frames (z -24.2 .. -14.0)
 yard: sentry state 0 -> 1 at 54.0 m from the tower (z -33.6)
 yard: sentry state 1 -> 2 at 40.0 m from the tower (z -47.6)
 yard: sentry state 2 -> 3 at 28.0 m from the tower (z -59.6)
@@ -115,7 +116,7 @@ zombie: you died after 4 bites
 zombie: Enter restarts: hp 100, zombie hp 5
 blood: pool centre red 8 in the dark, 132 in the flashlight (was a fixed 70 before)
 fp: Q -> phase 1 (target 0)
-fp: baked the first-person view in 203 ms
+fp: baked the first-person view in 187 ms
 fp: zombie down after 4 shots (4 hit, one aimed at the head), you at 100 hp
 fp: back to the room camera 1.4 s after the kill (phase 0, camera hallB)
 fp: Q with no zombie near: phase 1 (target -1)
@@ -174,5 +175,5 @@ paint: darkest mesh vertex 133/384, 136 darkened floor vertices
 paint: 254 painted lattice points, 62 dabs, background now stale
 paint: round trip identical (254 points)
 world mesh: 36396 polygons, 62 textures
-share: 18 changes, 878 chars (whole scene 15044 chars), applied back: identical
+share: 18 changes, 878 chars (whole scene 15130 chars), applied back: identical
 shots done

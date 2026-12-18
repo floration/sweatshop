@@ -564,7 +564,9 @@ struct Game {
         hp = 100; hurtT = 0; deadT = -1; dmgFlash = 0; aimTurnT = 0; wasAim = false; shotsHit = bites = 0; zs.clear(); easeFog(1); E->buildAreas();
         deathR = -1; corpsePool = 0; deathCause = 0; respFloor = f; respPos = pos; respYaw = y; g_sfx.stop();
         sentries.clear(); for (size_t i = 0; i < E->sc.lights.size(); i++) if (E->sc.lights[i].sentry) { Sentry s; s.li = (int)i; s.rng = (u32)(i * 7919 + 13) | 1; const Light& l = E->sc.lights[i];
-            s.spot = s.spotTgt = s.dot = s.dotTgt = V(l.p.x, E->sc.elev(l.floor), l.p.z + 20); sentries.push_back(s); }
+            s.spot = s.spotTgt = s.dot = s.dotTgt = V(l.p.x, E->sc.elev(l.floor), l.p.z + 20);
+            for (auto& c : E->sc.cams) if (!l.scan.empty() && c.name == l.scan && c.zone.size() >= 3) { P2 m = P(0, 0); for (auto& p : c.zone) m = add2(m, p); m = mul2(m, 1.0f / c.zone.size()); s.spot = s.spotTgt = s.dot = s.dotTgt = V(m.x, E->sc.elev(l.floor), m.z); }   // already sweeping its zone
+            sentries.push_back(s); }
         for (size_t i = 0; i < E->sc.enemies.size(); i++) { const Enemy& e = E->sc.enemies[i]; Zombie z; z.name = e.name; z.floor = e.floor; z.pos = V(e.p.x, E->sc.elev(e.floor), e.p.z); z.yaw = e.yaw; z.hp = e.hp; z.look = zombieKind(e.kind, (int)i); z.seed = hashf((int)i, 7, 3) * 6.28f; z.stT = z.seed; z.from = zPose(z); z.area = E->areaAt(e.floor, e.p, -1); zs.push_back(z); }
         areaFloor = -1; updateArea(); E->liveArea = -1; }
     Key zPose(const Zombie& z) const { Key k = zombiePose(z.st, z.stT, z.seed); return z.blendT < 1 ? Anims::blend(z.from, k, z.blendT) : k; }
@@ -608,7 +610,10 @@ struct Game {
             bool onYou = s.st >= 1 && (s.st != 3 || s.stT < 6);
             if (onYou) { s.spotTgt = V(pos.x, E0, pos.z); s.dotTgt = (s.st == 3 && !alive ? pos - fwdOf(yaw) * .5f + V(0, .25f, 0) : headAim) + V(sinf(t * 7.3f) * .03f, cosf(t * 5.1f) * .03f, 0); }   // the dot sits on your head
             else {   // sweeping: new random spots on the ground every second or two, nothing to do with you
+                const std::vector<P2>* zone = 0; if (!l.scan.empty()) for (auto& c : sc.cams) if (c.name == l.scan && c.floor == l.floor && c.zone.size() >= 3) zone = &c.zone;   // only that camera's area
                 auto pick = [&](float minD, float maxD) { for (int k = 0; k < 24; k++) { float a = rnd01(s.rng) * 2 * PI, dd = minD + (maxD - minD) * rnd01(s.rng); vec3 q = V(head.x + sinf(a) * dd, E0, head.z + cosf(a) * dd);
+                        if (zone) { float x0 = 1e9f, x1 = -1e9f, z0 = 1e9f, z1 = -1e9f; for (auto& p : *zone) { x0 = tmin(x0, p.x); x1 = tmax(x1, p.x); z0 = tmin(z0, p.z); z1 = tmax(z1, p.z); }
+                            q = V(x0 + (x1 - x0) * rnd01(s.rng), E0, z0 + (z1 - z0) * rnd01(s.rng)); if (!pointInPoly(*zone, P(q.x, q.z))) continue; }
                         vec3 hp3, hn; if (sc.roomAt(l.floor, P(q.x, q.z)) >= 0 && castFrom(head, q, hp3, hn) && len(hp3 - q) < .6f) return q; }   // a spot the beam can actually reach
                     return s.spotTgt; };
                 if ((s.reT -= dt) <= 0) { s.spotTgt = pick(14, l.aimD * 1.4f); s.reT = 1.3f + 1.8f * rnd01(s.rng); }

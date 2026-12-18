@@ -131,6 +131,8 @@ static void runShots() {
         memset(g_in.down, 0, sizeof g_in.down); startPlay(yf, P(42.5f, -3), 0); g_G.zs.clear(); g_G.camLocked = false; g_G.help = false;
         LOG("yard: %d sentries, start at %.1f %.1f (cam %s), in the open: %d", (int)g_G.sentries.size(), g_G.pos.x, g_G.pos.z, g_G.cam >= 0 ? sc.cams[g_G.cam].name.c_str() : "-", (int)g_G.inSky());
         step(45); shotPng("yard_start");
+        { int in = 0, n = 0; float zmin = 1e9f, zmax = -1e9f; for (int f = 0; f < 240; f++) { g_G.update(1 / 30.0f); auto& s = g_G.sentries[0]; if (s.st != 0) continue; n++; zmin = tmin(zmin, s.spotTgt.z); zmax = tmax(zmax, s.spotTgt.z); if (s.spotTgt.z < -13.5f && s.spotTgt.z > -28.5f) in++; }
+          LOG("yard: sweeping, the light's target sat in yardB %d of %d frames (z %.1f .. %.1f)", in, n, zmin, zmax); }
         if (!g_G.sentries.empty()) {
             const Light& tl = sc.lights[g_G.sentries[0].li]; int lastSt = 0; bool scanPic = false, aimPic = false; int sirenF = -1, f = 0; g_in.down[VK_UP] = true; g_in.down[VK_SHIFT] = true;
             for (; f < 1500 && g_G.deadT < 0; f++) { step(1); auto& s = g_G.sentries[0]; float d = len(V(g_G.pos.x - tl.p.x, 0, g_G.pos.z - tl.p.z));

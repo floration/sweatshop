@@ -10,6 +10,7 @@
 #   room ... sky = open to the night sky: no ceiling, rain
 # light <name> f <floor> x y z r g b radius power [sentry <aim> <warn> <kill>] [desc]   (y above the floor)
 #   sentry: a watchtower searchlight + laser sight (not baked): aims at you inside <aim> m, siren inside <warn>, fires inside <kill>
+#   scan <camera>: while not locked on it only sweeps that camera's zone
 # camera <name> f <floor> x y z  lookx looky lookz  fov [desc] zone x z x z ...
 # enemy <name> f <floor> x z facing hp <shots> [desc]   a zombie; facing in degrees, 0 = north
 # paints i j k c c ...   vertex paint along a row of 25 cm lattice nodes from (i j k); hex rrggbb or gray gg, 80 = unchanged, ff = twice as bright
@@ -149,7 +150,7 @@ light "yard lamp 4" f 2 44.6 6.1 -47 1 0.7 0.42 11 0.6
 light "yard lamp 5" f 2 40.4 6.1 -60 1 0.7 0.42 11 0.5
 light "yard lamp 6" f 2 44.6 6.1 -73 1 0.7 0.42 11 0.5
 light "tower lamp" f 2 42.5 15.6 -87.3 1 0.3 0.2 6 0.7 desc "Red work light on the tower cabin"
-light "watchtower" f 2 42.5 14.85 -87.55 1 0.95 0.85 1 1 sentry 54 40 28 desc "Searchlight with a laser sight: locks on within 54 m, siren at 40 m, fires at 28 m"
+light "watchtower" f 2 42.5 14.85 -87.55 1 0.95 0.85 1 1 sentry 54 40 28 scan "yardB" desc "Searchlight with a laser sight: locks on within 54 m, siren at 40 m, fires at 28 m"
 
 camera "hallA" f 0 0.5 3.5 0.5  6 0.8 5  60 zone 4.5 0 10.4 0 10.4 7 4.5 7
 camera "hallB" f 0 9.5 3.5 6.5  3 0.8 1.5  60 zone 0 0 4.5 0 4.5 7.25 0 7.25
