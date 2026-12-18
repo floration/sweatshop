@@ -893,7 +893,7 @@ struct Game {
         if (fadeT > 0) cv.blend(0, 0, SW, SH, RGBc(0, 0, 0), (int)(clampf(fadeT, 0, 1) * 255));
     }
     // the whole play frame, HUD and text included, goes through the same "TV" at the end
-    void render(Canvas& cv) { updateArea(); renderFrame(cv); E->liveArea = -1; if (psx::S.video && cv.w == psx::SW && cv.h == psx::SH) videoPass(cv); }
+    void render(Canvas& cv) { GameFontScope gameFont; updateArea(); renderFrame(cv); E->liveArea = -1; if (psx::S.video && cv.w == psx::SW && cv.h == psx::SH) videoPass(cv); }
     // composite video into a CRT, as the PS1 was usually seen: luma softened over ~2 pixels, colour smeared wider
     // (chroma bleed), a touch of vertical blur, then back to the GPU's 15-bit colour with its 4x4 ordered dither
     static void videoPass(Canvas& cv) {
@@ -996,7 +996,7 @@ struct Game {
         return .16f * gs(p, .1f, .04f) - .18f * gs(p, .2f, .018f) + 1.0f * gs(p, .24f, .022f) - .35f * gs(p, .285f, .02f) + .3f * gs(p, .48f, .055f);
     }
     void drawHealth(Canvas& cv) {
-        using namespace psx;
+        using namespace psx; GameFontScope gameFont;   // the typewriter font, wherever it's drawn from
         int lvl = hp > 66 ? 0 : hp > 33 ? 1 : 2; bool dead = hp <= 0;
         const char* cond = dead ? "DEAD" : lvl == 0 ? "STABLE" : lvl == 1 ? "INJURED" : "CRITICAL";
         int cr = lvl == 0 ? 80 : lvl == 1 ? 255 : 250, cg = lvl == 0 ? 235 : lvl == 1 ? 140 : 50, cb = lvl == 0 ? 110 : lvl == 1 ? 30 : 40; if (dead) { cr = 70; cg = 150; cb = 255; }
