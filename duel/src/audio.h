@@ -122,6 +122,7 @@ static void sndGrenade(V3 p) { sfxAt(p, 320, 90, 0.14f, 0.55f, W_SINE); sfxAt(p,
 static void sndBounce(V3 p) { sfxAt(p, 1100, 800, 0.06f, 0.18f, W_TRI); }
 static void sndPlasma(V3 p) { sfxAt(p, 1500, 500, 0.09f, 0.2f, W_SQUARE); sfxAt(p, 900, 300, 0.1f, 0.2f, W_SINE); }
 static void sndShotgun(V3 p) { sfxAt(p, 4000, 200, 0.4f, 0.8f, W_NOISE, 0.001f); sfxAt(p, 160, 40, 0.3f, 0.5f, W_SINE); }
+static void sndPistol(V3 p) { sfxAt(p, 3200, 500, 0.12f, 0.55f, W_NOISE, 0.001f); sfxAt(p, 260, 90, 0.12f, 0.4f, W_SINE); }
 static void sndBoom(V3 p) { sfxAt(p, 1200, 40, 0.8f, 0.9f, W_NOISE, 0.002f); sfxAt(p, 110, 30, 0.7f, 0.6f, W_SINE); }
 static void sndPlasmaHit(V3 p) { sfxAt(p, 2500, 600, 0.12f, 0.15f, W_NOISE); }
 static void sndJump(V3 p) { sfxAt(p, 260, 380, 0.09f, 0.12f, W_TRI); }

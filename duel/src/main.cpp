@@ -165,6 +165,54 @@ static void gradeUpdate() {
   gPost[31] = gGrade[GR_ODIST].v * 100.0f;
 }
 
+// ---- the F2 weapon tuning table: every knob of every gun (goochie). Each row points at the live value; the
+// defaults are taken at startup so RESET WEAPONS can put them back. Saved to the cfg as "w_<key> <value>".
+struct WTune { const char* head; const char* label; const char* key; float* v; float step, lo, hi; float def; };
+static WTune gWT[] = {
+  {"LASER", "DAMAGE / TICK", "las_dmg", &LASER_DMG, 1, 0, 100},
+  {nullptr, "RANGE", "las_range", &LASER_RANGE, 32, 64, 4096},
+  {nullptr, "TICK TIME", "las_refire", &WD[W_LASER].refire[0], 0.01f, 0.01f, 1},
+  {"RAIL", "DAMAGE", "rail_dmg", &RAIL_DMG, 5, 0, 300},
+  {nullptr, "REFIRE", "rail_refire", &WD[W_RAIL].refire[0], 0.05f, 0.05f, 5},
+  {nullptr, "BOLT DAMAGE", "bolt_dmg", &PD[PJ_BOLT].direct, 5, 0, 300},
+  {nullptr, "BOLT SPEED", "bolt_speed", &PD[PJ_BOLT].speed, 100, 100, 10000},
+  {nullptr, "BOLT REFIRE", "bolt_refire", &WD[W_RAIL].refire[1], 0.05f, 0.05f, 5},
+  {"ROCKET", "SPEED", "rkt_speed", &PD[PJ_ROCKET].speed, 50, 50, 5000},
+  {nullptr, "DIRECT", "rkt_direct", &PD[PJ_ROCKET].direct, 5, 0, 300},
+  {nullptr, "SPLASH", "rkt_splash", &PD[PJ_ROCKET].splash, 5, 0, 300},
+  {nullptr, "RADIUS", "rkt_radius", &PD[PJ_ROCKET].radius, 5, 0, 500},
+  {nullptr, "REFIRE", "rkt_refire", &WD[W_ROCKET].refire[0], 0.05f, 0.05f, 5},
+  {"GRENADE", "SPEED", "gl_speed", &PD[PJ_GRENADE].speed, 50, 50, 5000},
+  {nullptr, "DIRECT", "gl_direct", &PD[PJ_GRENADE].direct, 5, 0, 300},
+  {nullptr, "SPLASH", "gl_splash", &PD[PJ_GRENADE].splash, 5, 0, 300},
+  {nullptr, "RADIUS", "gl_radius", &PD[PJ_GRENADE].radius, 5, 0, 500},
+  {nullptr, "FUSE", "gl_fuse", &PD[PJ_GRENADE].life, 0.1f, 0.1f, 10},
+  {nullptr, "REFIRE", "gl_refire", &WD[W_ROCKET].refire[1], 0.05f, 0.05f, 5},
+  {"RICOCHET PLASMA", "SPEED", "pr_speed", &PD[PJ_PLASMA_R].speed, 100, 100, 10000},
+  {nullptr, "DIRECT", "pr_direct", &PD[PJ_PLASMA_R].direct, 1, 0, 300},
+  {nullptr, "SPLASH", "pr_splash", &PD[PJ_PLASMA_R].splash, 1, 0, 300},
+  {nullptr, "RADIUS", "pr_radius", &PD[PJ_PLASMA_R].radius, 2, 0, 500},
+  {nullptr, "BOUNCES", "pr_bounces", &PLASMA_BOUNCES, 1, 0, 20},
+  {nullptr, "REFIRE", "pr_refire", &WD[W_PLASMA].refire[0], 0.01f, 0.01f, 2},
+  {"PLASMA", "SPEED", "pl_speed", &PD[PJ_PLASMA].speed, 100, 100, 10000},
+  {nullptr, "DIRECT", "pl_direct", &PD[PJ_PLASMA].direct, 1, 0, 300},
+  {nullptr, "SPLASH", "pl_splash", &PD[PJ_PLASMA].splash, 1, 0, 300},
+  {nullptr, "RADIUS", "pl_radius", &PD[PJ_PLASMA].radius, 2, 0, 500},
+  {nullptr, "REFIRE", "pl_refire", &WD[W_PLASMA].refire[1], 0.01f, 0.01f, 2},
+  {"SHOTGUN", "PELLET DAMAGE", "sg_dmg", &PELLET_DMG, 1, 0, 100},
+  {nullptr, "TIGHT SPREAD", "sg_tight", &PELLET_SPREAD_TIGHT, 0.005f, 0, 0.5f},
+  {nullptr, "WIDE SPREAD", "sg_wide", &PELLET_SPREAD, 0.005f, 0, 0.5f},
+  {nullptr, "TIGHT REFIRE", "sg_refire1", &WD[W_SHOTGUN].refire[0], 0.05f, 0.05f, 5},
+  {nullptr, "WIDE REFIRE", "sg_refire2", &WD[W_SHOTGUN].refire[1], 0.05f, 0.05f, 5},
+  {"PISTOL", "DAMAGE", "pis_dmg", &PISTOL_DMG, 5, 0, 300},
+  {nullptr, "ROUNDS", "pis_mag", &PISTOL_MAG, 1, 1, 50},
+  {nullptr, "REFIRE", "pis_refire", &WD[W_PISTOL].refire[0], 0.05f, 0.05f, 5},
+  {nullptr, "RELOAD", "pis_reload", &PISTOL_RELOAD, 0.1f, 0.1f, 10},
+};
+static const int NWT = (int)(sizeof gWT / sizeof gWT[0]);
+// the laser and pistol fire the same on either button: their second refire follows the first
+static void wtSync() { WD[W_LASER].refire[1] = WD[W_LASER].refire[0]; WD[W_PISTOL].refire[1] = WD[W_PISTOL].refire[0]; }
+static bool gWTInit = [] { for (auto& t : gWT) t.def = *t.v; return true; }();
 static void cfgPath(char* out, int n) {
   GetModuleFileNameA(0, out, n);
   char* s = strrchr(out, '\\');
@@ -195,9 +243,12 @@ static void loadCfg() {
       for (auto& gk : gGrade) if (!strcmp(k, gk.key)) gk.v = std::max(gk.mn, std::min(gk.mx, atoi(v)));
       for (auto& gk : gColK) if (!strcmp(k, gk.key)) gk.v = std::max(gk.mn, std::min(gk.mx, atoi(v)));
       for (auto& gk : gCharK) if (!strcmp(k, gk.key)) gk.v = std::max(gk.mn, std::min(gk.mx, atoi(v)));
+      if (!strncmp(k, "w_", 2))
+        for (auto& t : gWT) if (!strcmp(k + 2, t.key)) *t.v = clampf((float)atof(v), t.lo, t.hi);
     }
   }
   fclose(f);
+  wtSync();
 }
 static void saveCfg() {
   char p[MAX_PATH]; cfgPath(p, MAX_PATH);
@@ -209,6 +260,7 @@ static void saveCfg() {
   for (auto& gk : gColK) fprintf(f, "%s %d\n", gk.key, gk.v);
   for (auto& gk : gCharK) fprintf(f, "%s %d\n", gk.key, gk.v);
   fprintf(f, "tshadow2 %d\n", gTextShadow);
+  for (auto& t : gWT) fprintf(f, "w_%s %g\n", t.key, *t.v);
   fclose(f);
 }
 
@@ -653,6 +705,91 @@ static void drawDbg() {
     iy += gDbgH * 1.8f * hk;
   }
 }
+// ---- F2 weapon tuning panel ---------------------------------------------------------------------------------------
+// Two columns of knobs (LASER .. GRENADE on the left, the rest on the right), RESET WEAPONS last. Up/Down picks,
+// Left/Right steps (hold Ctrl for 10 steps), the wheel or a click on a row's left/right half steps too. Changes
+// apply at once and are saved to the cfg. F2 or ESC closes it.
+static bool gWpnOpen = false;
+static int gWpnSel = 0;
+static const int WPN_COUNT = NWT + 1;  // + RESET WEAPONS
+static float gWpnY[WPN_COUNT], gWpnXa[WPN_COUNT], gWpnXb[WPN_COUNT];
+static void wpnLabel(int i, char* out, size_t n) {
+  if (i == NWT) { snprintf(out, n, "RESET WEAPONS"); return; }
+  const WTune& t = gWT[i];
+  if (t.step >= 1) snprintf(out, n, "%s  < %.0f >", t.label, *t.v);
+  else if (t.step >= 0.01f) snprintf(out, n, "%s  < %.2f >", t.label, *t.v);
+  else snprintf(out, n, "%s  < %.3f >", t.label, *t.v);
+}
+static void wpnAdjust(int i, int dir) {
+  if (i == NWT) { for (auto& t : gWT) *t.v = t.def; }
+  else {
+    WTune& t = gWT[i];
+    float v = *t.v + t.step * dir;
+    v = roundf(v / t.step) * t.step;  // no drift from adding small steps
+    *t.v = clampf(v, t.lo, t.hi);
+  }
+  wtSync();
+  if (P[0].ammo[W_PISTOL] > pistolMag()) P[0].ammo[W_PISTOL] = pistolMag();
+  if (P[1].ammo[W_PISTOL] > pistolMag()) P[1].ammo[W_PISTOL] = pistolMag();
+  sndSwitch();
+  saveCfg();
+}
+static void wpnInput() {
+  int mult = gKeys[VK_CONTROL] ? 10 : 1;
+  if (gKeyHit[VK_UP]) gWpnSel = (gWpnSel + WPN_COUNT - 1) % WPN_COUNT;
+  if (gKeyHit[VK_DOWN]) gWpnSel = (gWpnSel + 1) % WPN_COUNT;
+  if (gKeyHit[VK_LEFT] && gWpnSel < NWT) wpnAdjust(gWpnSel, -mult);
+  if (gKeyHit[VK_RIGHT] && gWpnSel < NWT) wpnAdjust(gWpnSel, mult);
+  if (gKeyHit[VK_RETURN] && gWpnSel == NWT) wpnAdjust(NWT, 0);
+  float h = capH(maxf(1, floorf(gScrH / 360)));
+  for (int i = 0; i < WPN_COUNT; i++)
+    if (gMouseX >= gWpnXa[i] && gMouseX < gWpnXb[i] && gMouseY >= gWpnY[i] - h * 0.3f && gMouseY < gWpnY[i] + h * 1.0f) {
+      gWpnSel = i;
+      if (gLmbHit) { wpnAdjust(i, i < NWT && gMouseX < (gWpnXa[i] + gWpnXb[i]) * 0.5f ? -mult : mult); gSwallow = true; }
+      if (gWheel && i < NWT) wpnAdjust(i, (gWheel > 0 ? 1 : -1) * mult);
+    }
+}
+static void drawWpn() {
+  float u = maxf(1, floorf(gScrH / 360));
+  float w = 150 * u, sc = u, th = capH(sc);
+  // split before the RICOCHET PLASMA heading
+  int split = 0;
+  for (int i = 0; i < NWT; i++) if (gWT[i].head && !strcmp(gWT[i].head, "RICOCHET PLASMA")) split = i;
+  auto rowsOf = [&](int a, int b) { int r = 0, hd = 0; for (int i = a; i < b; i++) { r++; if (i < NWT && gWT[i].head) hd++; } return std::make_pair(r, hd); };
+  float row = th * 1.8f, head = th * 2.5f;
+  {
+    auto L = rowsOf(0, split), R = rowsOf(split, WPN_COUNT);
+    float need = maxf(L.first * row + L.second * head, R.first * row + R.second * head + head), room = gScrH - 16 * u - 26 * u;
+    if (need > room) { float k = maxf(room / need, 1.2f / 1.8f); row *= k; head *= k; }
+  }
+  float xs[2] = {8 * u, 8 * u + w + 6 * u}, y = 8 * u;
+  for (int c = 0; c < 2; c++) {
+    auto rc = rowsOf(c ? split : 0, c ? WPN_COUNT : split);
+    float hgt = 16 * u + rc.first * row + rc.second * head + (c ? head * 0.5f : 0) + 8 * u;
+    uiRect(xs[c], y, w, hgt, 0.02f, 0.02f, 0.03f, 0.8f);
+    uiRect(xs[c], y, w, 1.5f * u, 1.0f, 0.55f, 0.2f, 1);
+  }
+  text(xs[0] + 6 * u, y + 5 * u, u, "WEAPONS  (F2)", 1.0f, 0.55f, 0.2f, 1, 0);
+  text(xs[1] + 6 * u, y + 5 * u, u, "CTRL = x10", 0.6f, 0.6f, 0.6f, 1, 0);
+  float iy = y + 16 * u;
+  for (int i = 0; i < WPN_COUNT; i++) {
+    int c = i >= split ? 1 : 0;
+    float px = xs[c];
+    if (i == split) iy = y + 16 * u;
+    const char* hd = i < NWT ? gWT[i].head : nullptr;
+    if (i == NWT) iy += head * 0.5f;
+    if (hd) {
+      iy += th * 0.6f * (head / (th * 2.5f));
+      text(px + 6 * u, iy + th * 0.1f, sc, hd, 1.0f, 0.55f, 0.2f, 0.9f, 0);
+      iy += th * 1.9f * (head / (th * 2.5f));
+    }
+    char lab[64]; wpnLabel(i, lab, sizeof lab);
+    gWpnY[i] = iy; gWpnXa[i] = px; gWpnXb[i] = px + w;
+    text(px + 6 * u, iy, sc, lab, 1, 1, 1, 1, 0);
+    if (i == gWpnSel) hoverUnderline(px + 6 * u, iy, sc, lab);
+    iy += row;
+  }
+}
 // one wire segment, a thin camera-facing strip
 static void wireLine(V3 a, V3 bb, const float* col) {
   V3 mid = (a + bb) * 0.5f;
@@ -785,6 +922,7 @@ static void drawHud(bool scores) {
   // current weapon ammo
   const WeapDef& wd = WD[me.weapon];
   hudNumber(W - 14 * u, by, big, me.ammo[me.weapon], wd.col[0], wd.col[1], wd.col[2], 2);
+  if (me.weapon == W_PISTOL && pistolReloading(me)) text(W - 14 * u, by - 20 * u, small, "RELOADING", 1, 1, 1, 1, 2);
   text(W - 14 * u, by - 10 * u, small, wd.name, 0.8f, 0.8f, 0.8f, 1, 2);  // the current weapon's name (no binds)
   // weapon bar: ammo and the shared refire timer of each gun
   // goochie: every gun in one cherry colour (#DE3163); the selected gun's line on top is crimson (#DC143C)
@@ -797,7 +935,8 @@ static void drawHud(bool scores) {
     if (cur) { uiRect(x, y0 - u, sw, u, CRIMSON[0], CRIMSON[1], CRIMSON[2], 1); }
     char s[48]; snprintf(s, sizeof s, "%d %s", w + 1, WD[w].name);
     text(x + 3 * u, y0 + 3 * u, small, s, cur ? 1.0f : 0.6f, cur ? 1.0f : 0.6f, cur ? 1.0f : 0.6f);
-    snprintf(s, sizeof s, "%d", me.ammo[w]);
+    if (w == W_PISTOL && pistolReloading(me)) snprintf(s, sizeof s, "RELOAD");
+    else snprintf(s, sizeof s, "%d", me.ammo[w]);
     text(x + sw - 3 * u, y0 + 11 * u, small, s, CHERRY[0], CHERRY[1], CHERRY[2], 1, 2);
     float k = me.cd[w] > 0 && me.cdMax[w] > 0 ? clampf(me.cd[w] / me.cdMax[w], 0, 1) : 0;
     if (k > 0) uiRect(x + 3 * u, y0 + sh - 3 * u, (sw - 6 * u) * (1 - k), u, 1, 1, 1, 0.8f);
@@ -1148,33 +1287,46 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
       else if (shotStage == 25 && !gGrabOut) {
         char p[MAX_PATH]; snprintf(p, sizeof p, "%s_menu_f1.png", gShot);
         savePng(p, shotPx, gGrabW, gGrabH);
+        gDbgOpen = false; gWpnOpen = true; gWpnSel = 3;  // the F2 weapon panel
+        shotStage = 26; shotT0 = t;
+      } else if (shotStage == 26 && t - shotT0 > 0.2) { gGrabOut = &shotPx; shotStage = 27; }
+      else if (shotStage == 27 && !gGrabOut) {
+        char p[MAX_PATH]; snprintf(p, sizeof p, "%s_weapons.png", gShot);
+        savePng(p, shotPx, gGrabW, gGrabH);
+        gWpnOpen = false;
         break;
       }
       if (t - shotT0 > 10) break;  // something went wrong: don't hang the build
     }
     // ---- input
+    // ESC closes the F2 weapon panel first
+    if (gKeyHit[VK_ESCAPE] && gWpnOpen) { gWpnOpen = false; sndSwitch(); gKeyHit[VK_ESCAPE] = false; }
     if (gKeyHit[VK_ESCAPE] && !gMenu) { gMenu = true; gOptions = false; gDbgOpen = false; gSel = MI_RESUME; gKeyHit[VK_ESCAPE] = false; }
     if (gKeyHit[VK_F11]) { setFullscreen(!gFullscreen); saveCfg(); }
-    // F1 works over the menu as well (its PRACTICE row is how a practice match starts from the title)
-    if (gKeyHit[VK_F1]) { gDbgOpen = !gDbgOpen; sndSwitch(); }
-    if (gMenu && gDbgOpen) {
+    // F1 works over the menu as well (its PRACTICE row is how a practice match starts from the title). F2 is the
+    // weapon tuning panel (goochie; the bot toggle that was on F2 lives in the F1 panel). One panel at a time.
+    if (gKeyHit[VK_F1]) { gDbgOpen = !gDbgOpen; gWpnOpen = false; sndSwitch(); }
+    if (gKeyHit[VK_F2]) { gWpnOpen = !gWpnOpen; gDbgOpen = false; sndSwitch(); }
+    if (gMenu && gWpnOpen) wpnInput();
+    else if (gMenu && gDbgOpen) {
       dbgInput();
       if (gKeyHit[VK_ESCAPE]) { gDbgOpen = false; sndSwitch(); }
     } else if (gMenu) menuInput();
     else {
       if (gDbgOpen) dbgInput();
+      if (gWpnOpen) wpnInput();
       if (gLmbHit && !gCaptured) gSwallow = true;
-      if (gKeyHit[VK_F2]) { menuAdjust(MI_BOT, 1); centerMsg(gBotMode == 0 ? "BOT OFF" : gBotMode == 1 ? "BOT: DUMMY" : "BOT: FIGHTER"); }
       if (gKeyHit[VK_F3] && !gConnected) { resetMatch(); centerMsg("MATCH RESET"); }
       if (gKeyHit[VK_F4]) { menuAdjust(MI_PHYS, 1); centerMsg(gPhys ? "PHYSICS: CPM" : "PHYSICS: VQ3"); }
       for (int w = 0; w < NW; w++) if (gKeyHit['1' + w]) setWeapon(0, w);
       static int lastW = 1;
       if (gKeyHit['Q']) setWeapon(0, lastW);
-      if (gWheel && !gDbgOpen) setWeapon(0, (P[0].weapon + (gWheel > 0 ? NW - 1 : 1)) % NW);
+      if (gWheel && !gDbgOpen && !gWpnOpen) setWeapon(0, (P[0].weapon + (gWheel > 0 ? NW - 1 : 1)) % NW);
       static int curW = 0;
       if (P[0].weapon != curW) { lastW = curW; curW = P[0].weapon; }
     }
-    setCapture(!gMenu && !gDbgOpen && gActive);
+    bool panel = gDbgOpen || gWpnOpen;
+    setCapture(!gMenu && !panel && gActive);
     if (gCaptured && P[0].alive) {
       float k = gSens * 0.022f * PI / 180.0f;
       P[0].yaw -= gMouseDX * k;
@@ -1189,9 +1341,9 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
       c.side = (gKeys['D'] ? 1.0f : 0.0f) - (gKeys['A'] ? 1.0f : 0.0f);
       c.jump = gKeys[VK_SPACE];
       c.crouch = false;  // crouching disabled
-      c.a1 = gLmb && !gSwallow && !gDbgOpen;
-      c.a2 = gKeys[VK_SHIFT] && !gDbgOpen;    // attack 2 lives on Shift for now
-      c.special = gRmb && !gDbgOpen;           // mouse 2: Warfork dash (on the ground) / walljump (in the air)
+      c.a1 = gLmb && !gSwallow && !panel;
+      c.a2 = gKeys[VK_SHIFT] && !panel;    // attack 2 lives on Shift for now
+      c.special = gRmb && !panel;         // mouse 2: Warfork dash (on the ground) / walljump (in the air)
     }
     P[0].cmd = c;
 
@@ -1311,10 +1463,12 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
     if (gMenu) {
       drawMenu(); textFlush(); underlineFlush();
       if (gDbgOpen) { drawDbg(); textFlush(); underlineFlush(); }
+      if (gWpnOpen) { drawWpn(); textFlush(); underlineFlush(); }
     } else {
       drawHud(gKeys[VK_TAB]);
       textFlush();
       if (gDbgOpen) { drawDbg(); textFlush(); underlineFlush(); }
+      if (gWpnOpen) { drawWpn(); textFlush(); underlineFlush(); }
     }
     gradeUpdate();
     charUpdate();

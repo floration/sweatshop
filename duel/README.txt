@@ -33,7 +33,15 @@ laser shows running totals); 50+ damage is drawn bigger.
                SHIFT  plain plasma, bursts on the first wall
   5  SHOTGUN   M1     tight shot, 23 pellets x 5 in goochie's fixed pattern, 1.0 s
                SHIFT  wide shot, same pattern at the old spread
+  6  PISTOL    both   hitscan, no tracer, 40 dmg, 0.25 s. 7-round magazine, endless spare ammo: firing the last
+                      round starts a 1.5 s reload. You can switch away while it reloads (it keeps reloading in
+                      the holster) but you can't switch to it until it's done ("RELOAD" on its slot).
   Ammo boxes: the laser/rail box fills laser and rail, the rocket box rockets, the plasma/shotgun box both of those.
+
+WEAPON TUNING (F2): a two-column panel with every weapon number: damage, refire, speed, splash, radius,
+  grenade fuse, ricochet bounces, shotgun spreads, pistol rounds / reload. Up/Down + Left/Right (Ctrl = 10 steps),
+  or click a row's left / right half, or the wheel over it. Changes are live and saved in duel.cfg (w_* keys);
+  RESET WEAPONS puts every one back. F2 or ESC closes it. (F2 used to toggle the bot; that's in the F1 panel.)
 
 MOVEMENT (F4 or the menu switches VQ3 / CPM, as in DeFRaG)
   Both run Quake 3's pmove at a fixed 125 fps: gravity 800, jump 270, max speed 320, stop speed 100, step 18,
@@ -116,7 +124,7 @@ CONTROLS
   SPACE           jump
   F4              physics VQ3 / CPM
   Mouse 1 / 2     the weapon's two attacks
-  1 - 5           pick a weapon; Q swaps to the last one; mouse wheel cycles
+  1 - 6           pick a weapon; Q swaps to the last one; mouse wheel cycles
   TAB             scores
   (start)         the game opens on the MAIN MENU (currant red, with the left and right thirds of the screen
                   black), with no match running. Between the title and the list sits a white eclipse crescent
@@ -136,7 +144,7 @@ CONTROLS
                     PRACTICE - start a practice match (RESTART PRACTICE in one; leaves an online game).
                                Moved here from the ESC menu. Starting it closes the panel.
                     BOT - add / remove the practice bot and pick its skill: OFF / DUMMY (moves, never
-                               shoots) / FIGHTER (shoots back). Also on F2. (Moved here from the ESC menu.)
+                               shoots) / FIGHTER (shoots back). (Moved here from the ESC menu.)
                     HITBOXES - the opponent's hit capsule (what shots and splash test) as a yellow wireframe;
                                against the world a player is an upright cylinder (radius 15, 56 tall);
                                players bumping into each other still use the 30x30x56 box
@@ -203,7 +211,7 @@ CONTROLS
                       RESET CHARACTER puts them back. All saved in duel.cfg.
                     THIRD PERSON - the camera sits behind your character and the mouse orbits it around
                                them (you still aim and shoot where it looks; it pulls in front of walls)
-  F2              bot: off / dummy (runs and strafes, never shoots) / fighter
+  F2              weapon tuning panel (see WEAPON TUNING)
   F3              reset the match (practice)
   F11, Alt+Enter  borderless fullscreen
   Click or SPACE  respawn after dying

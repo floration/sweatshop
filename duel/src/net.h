@@ -175,7 +175,7 @@ static void handleEvent(uint8_t type, const uint8_t* d, int len) {
       EvDied e; memcpy(&e, d, sizeof e);
       r.deaths++;
       char buf[96];
-      if (!e.bySelf) { P[0].frags++; snprintf(buf, sizeof buf, "YOU mogged ENEMY (%s)", AT_NAME[e.at % 7]); centerMsg("YOU MOGGED THEM"); sndFrag(); }
+      if (!e.bySelf) { P[0].frags++; snprintf(buf, sizeof buf, "YOU mogged ENEMY (%s)", AT_NAME[e.at % AT_N]); centerMsg("YOU MOGGED THEM"); sndFrag(); }
       else { r.frags--; snprintf(buf, sizeof buf, "ENEMY blew itself up"); }
       feed(buf);
       gibFx(r.pos, r.vel);
@@ -190,7 +190,9 @@ static void handleEvent(uint8_t type, const uint8_t* d, int len) {
     }
     case EV_SND: {
       if (len < 1) break;
-      if (d[0] == 0) sndJump(r.pos); else if (d[0] == 1) sndPad(r.pos); else sndSpawn(r.netPos);
+      if (d[0] == 0) sndJump(r.pos); else if (d[0] == 1) sndPad(r.pos);
+      else if (d[0] == 3) { sndPistol(r.pos); r.flashT = 0.06f; }  // the remote's pistol shot (no tracer to draw)
+      else sndSpawn(r.netPos);
       break;
     }
   }

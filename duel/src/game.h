@@ -16,8 +16,8 @@ static const float CPM_ACCEL = 15, CPM_FRICTION = 8, CPM_AIRSTOPACCEL = 2.5f, CP
                    CPM_AIRCONTROL = 150, CPM_JUMPZ = 100;
 static int gPhys = 0;  // 0 VQ3, 1 CPM
 
-enum { AT_LASER, AT_RAIL, AT_ROCKET, AT_GRENADE, AT_PLASMA, AT_SHOTGUN, AT_BOLT };
-static const char* AT_NAME[] = {"LASER", "RAIL", "ROCKET", "GRENADE", "PLASMA", "SHOTGUN", "RAIL BOLT"};
+enum { AT_LASER, AT_RAIL, AT_ROCKET, AT_GRENADE, AT_PLASMA, AT_SHOTGUN, AT_BOLT, AT_PISTOL, AT_N };
+static const char* AT_NAME[] = {"LASER", "RAIL", "ROCKET", "GRENADE", "PLASMA", "SHOTGUN", "RAIL BOLT", "PISTOL"};
 // Five separate guns (goochie split the old pairs up), each with its own ammo and refire timer, and each with a
 // STRONG fire (attack 1, mouse 1: what the gun always did) and a WEAK fire (attack 2):
 //   LASER    both: the lightning beam (no second mode was asked for)
@@ -25,17 +25,33 @@ static const char* AT_NAME[] = {"LASER", "RAIL", "ROCKET", "GRENADE", "PLASMA", 
 //   ROCKET   strong: the rocket                weak: a grenade (the grenade launcher is gone as a gun)
 //   PLASMA   strong: plasma that ricochets     weak: plain plasma
 //   SHOTGUN  strong: tight fixed pattern       weak: the old wide spread, same pattern
-enum { W_LASER, W_RAIL, W_ROCKET, W_PLASMA, W_SHOTGUN, NW };
+//   PISTOL   both: hitscan, no tracer, a 7-round magazine with endless spare ammo. Emptying it starts a reload;
+//            you can switch away while it reloads (it keeps reloading) but can't switch to it until it's done.
+// Every number here can be tuned live in the F2 weapon panel (saved to the cfg), so these are variables.
+enum { W_LASER, W_RAIL, W_ROCKET, W_PLASMA, W_SHOTGUN, W_PISTOL, NW };
 struct WeapDef { const char* name; const char* a1; const char* a2; int maxAmmo, startAmmo, pickup; int cost[2]; float refire[2]; float col[3]; };
-static const WeapDef WD[NW] = {
+static WeapDef WD[NW] = {
   {"LASER", "LASER", "LASER", 200, 100, 60, {1, 1}, {0.05f, 0.05f}, {0.45f, 0.9f, 1.0f}},
   {"RAIL", "RAIL", "BOLT", 25, 10, 10, {1, 1}, {1.5f, 0.5f}, {0.55f, 1.0f, 0.6f}},
   {"ROCKET", "ROCKET", "GRENADE", 50, 20, 10, {1, 1}, {0.8f, 0.8f}, {1.0f, 0.55f, 0.2f}},
   {"PLASMA", "RICOCHET", "PLASMA", 200, 100, 60, {1, 1}, {0.1f, 0.1f}, {0.75f, 0.45f, 1.0f}},
   {"SHOTGUN", "TIGHT", "SPREAD", 25, 10, 10, {1, 1}, {1.0f, 1.0f}, {1.0f, 0.85f, 0.4f}},
+  {"PISTOL", "PISTOL", "PISTOL", 7, 7, 0, {1, 1}, {0.25f, 0.25f}, {0.85f, 0.85f, 0.85f}},
 };
-static const float LASER_RANGE = 768;
-static const int LASER_DMG = 7, RAIL_DMG = 100, PELLET_DMG = 5;
+static float LASER_RANGE = 768;
+static float LASER_DMG = 7, RAIL_DMG = 100, PELLET_DMG = 5;
+static float PISTOL_DMG = 40, PISTOL_MAG = 7, PISTOL_RELOAD = 1.5f;
+static int pistolMag() { return std::max(1, (int)(PISTOL_MAG + 0.5f)); }
+// the projectiles: speed, direct hit damage, splash damage, splash radius, lifetime (s)
+enum { PJ_ROCKET, PJ_GRENADE, PJ_PLASMA, PJ_PLASMA_R, PJ_BOLT, NPJ };
+struct ProjDef { float speed, direct, splash, radius, life; };
+static ProjDef PD[NPJ] = {
+  {900, 100, 100, 120, 8},   // rocket
+  {700, 100, 100, 150, 2.5f},  // grenade (life = fuse)
+  {2000, 20, 15, 20, 8},     // plasma (weak)
+  {2000, 20, 15, 20, 8},     // ricochet plasma (strong)
+  {3000, 40, 0, 20, 3},      // rail bolt (weak rail)
+};
 // the shotgun's fixed pattern (goochie's drawing): the centre, a ring of 8 and a ring of 14, as fractions of the
 // spread radius (x right, y up). Weak fire scales it to the old spread, strong fire to a much tighter one.
 static const float SHOT_PAT[][2] = {
@@ -45,10 +61,8 @@ static const float SHOT_PAT[][2] = {
   {0, -0.970f}, {-0.484f, -0.869f}, {-0.827f, -0.600f}, {-0.998f, -0.242f}, {-0.998f, 0.176f}, {-0.859f, 0.593f}, {-0.484f, 0.887f},
 };
 static const int PELLETS = (int)(sizeof SHOT_PAT / sizeof SHOT_PAT[0]);
-static const float PELLET_SPREAD = 0.085f, PELLET_SPREAD_TIGHT = 0.03f;
-// the weak rail bolt and the ricocheting plasma
-static const float BOLT_SPEED = 3000, BOLT_DMG = 40;
-static const int PLASMA_BOUNCES = 3;
+static float PELLET_SPREAD = 0.085f, PELLET_SPREAD_TIGHT = 0.03f;
+static float PLASMA_BOUNCES = 3;  // how many walls the strong plasma ricochets off
 
 struct Cmd { float fwd, side; bool jump, a1, a2, crouch, special; };  // special: Warfork's dash / walljump button
 enum { PK_NONE, PK_LOCAL, PK_BOT, PK_REMOTE };
@@ -714,10 +728,9 @@ static void radiusDamage(V3 o, int attacker, float dmg, float rad, int ignore, i
 
 // ---- weapons ------------------------------------------------------------------------------------------------------
 // PJ_PLASMA_R: the strong plasma, which bounces off walls (PLASMA_BOUNCES times); PJ_BOLT: the weak rail's straight bolt
-enum { PJ_ROCKET, PJ_GRENADE, PJ_PLASMA, PJ_PLASMA_R, PJ_BOLT };
 static bool isPlasma(int k) { return k == PJ_PLASMA || k == PJ_PLASMA_R; }
 static void spawnProj(int owner, int kind, V3 pos, V3 vel, uint16_t id, bool auth) {
-  Proj pr = {kind, owner, id, pos, pos, vel, kind == PJ_GRENADE ? 2.5f : kind == PJ_BOLT ? 3.0f : 8.0f, auth, true, false};
+  Proj pr = {kind, owner, id, pos, pos, vel, PD[kind % NPJ].life, auth, true, false};
   pr.nh = 0; pr.bounces = 0;
   gProj.push_back(pr);
 }
@@ -761,7 +774,7 @@ static void shotgunPellets(int owner, V3 eye, V3 f, uint32_t strong, bool auth) 
     Tr t = traceLine(eye, eye + d * 8192, owner, true);
     Trail tr = {mz, t.end, 0.12f, 0.12f, 0.6f, {tc[0], tc[1], tc[2]}};
     gTrails.push_back(tr);
-    if (t.ent >= 0) { total += PELLET_DMG; target = t.ent; bloodStream(t.end, d, 7); }
+    if (t.ent >= 0) { total += (int)PELLET_DMG; target = t.ent; bloodStream(t.end, d, 7); }
     sparks(t.end, t.ent >= 0 ? -d : t.n, 3, tc[0], tc[1], tc[2], t.ent >= 0 ? 150 : 200);
   }
   if (auth && target >= 0) { damage(target, owner, total, f, AT_SHOTGUN); P[owner].hits++; }
@@ -776,7 +789,7 @@ static void fireWeapon(int i, int w, int a) {
   if (w == W_LASER) {
     Tr t = traceLine(eye, eye + f * LASER_RANGE, i, true);
     p.laserEnd = t.end;
-    if (t.ent >= 0) { damage(t.ent, i, LASER_DMG, f, AT_LASER); bloodStream(t.end, f, 8); sparks(t.end, -f, 2, p.col[0], p.col[1], p.col[2], 120); p.hits++; p.shots++; }
+    if (t.ent >= 0) { damage(t.ent, i, (int)LASER_DMG, f, AT_LASER); bloodStream(t.end, f, 8); sparks(t.end, -f, 2, p.col[0], p.col[1], p.col[2], 120); p.hits++; p.shots++; }
     else { p.shots++; if (t.ent == -2) sparks(t.end, t.n, 2, p.col[0], p.col[1], p.col[2], 160); }
     flashLight(t.end, 120, p.col[0], p.col[1], p.col[2], 0.06f);
     return;
@@ -787,8 +800,18 @@ static void fireWeapon(int i, int w, int a) {
     V3 mz = muzzleOf(p);
     railFx(mz, t.end, p.col);
     sndRail(eye);
-    if (t.ent >= 0) { damage(t.ent, i, RAIL_DMG, f, AT_RAIL); p.hits++; bloodStream(t.end, f, 70); }
+    if (t.ent >= 0) { damage(t.ent, i, (int)RAIL_DMG, f, AT_RAIL); p.hits++; bloodStream(t.end, f, 70); }
     if (net) { EvRail e; memcpy(e.a, &mz, 12); memcpy(e.b, &t.end, 12); netEvent(EV_RAIL, &e, sizeof e); }
+    return;
+  }
+  if (w == W_PISTOL) {
+    // hitscan with no tracer: only the muzzle flash, and sparks / blood where it lands
+    Tr t = traceLine(eye, eye + f * 8192, i, true);
+    sndPistol(eye);
+    flashLight(muzzleOf(p), 140, p.col[0], p.col[1], p.col[2], 0.05f, false);
+    if (t.ent >= 0) { damage(t.ent, i, (int)PISTOL_DMG, f, AT_PISTOL); p.hits++; bloodStream(t.end, f, 30); }
+    else if (t.ent == -2) sparks(t.end, t.n, 5, p.col[0], p.col[1], p.col[2], 220);
+    if (net) { uint8_t s = 3; netEvent(EV_SND, &s, 1); }
     return;
   }
   if (w == W_SHOTGUN) {
@@ -801,7 +824,7 @@ static void fireWeapon(int i, int w, int a) {
   }
   int kind = w == W_ROCKET ? (a == 0 ? PJ_ROCKET : PJ_GRENADE) : w == W_PLASMA ? (a == 0 ? PJ_PLASMA_R : PJ_PLASMA) : PJ_BOLT;
   V3 dir = f;
-  float speed = kind == PJ_ROCKET ? 900.0f : kind == PJ_GRENADE ? 700.0f : kind == PJ_BOLT ? BOLT_SPEED : 2000.0f;
+  float speed = PD[kind].speed;
   if (kind == PJ_GRENADE) { dir.z += 0.2f; dir = norm(dir); }
   // start a little ahead of the eye, but never inside a wall
   Tr t = traceLine(eye, eye + f * 10, -1, false);
@@ -815,9 +838,11 @@ static void fireWeapon(int i, int w, int a) {
   }
 }
 
+static bool pistolReloading(const Player& p) { return p.ammo[W_PISTOL] <= 0; }
 static void setWeapon(int i, int w) {
   Player& p = P[i];
   if (w < 0 || w >= NW || w == p.weapon) return;
+  if (w == W_PISTOL && pistolReloading(p)) { if (i == 0) sndDry(); return; }  // not while it reloads
   p.weapon = w;
   p.switchT = 0.15f;
   if (i == 0) sndSwitch();
@@ -827,6 +852,8 @@ static void setWeapon(int i, int w) {
 static void weaponTick(int i, float dt) {
   Player& p = P[i];
   for (int w = 0; w < NW; w++) if (p.cd[w] > 0) p.cd[w] -= dt;
+  // the pistol reloads (its refire timer runs as the reload) whichever gun is in hand; done = a full magazine
+  if (p.ammo[W_PISTOL] <= 0 && p.cd[W_PISTOL] <= 0) p.ammo[W_PISTOL] = pistolMag();
   if (p.switchT > 0) p.switchT -= dt;
   if (p.flashT > 0) p.flashT -= dt;
   p.kickT = maxf(0, p.kickT - dt * 4);
@@ -844,6 +871,7 @@ static void weaponTick(int i, float dt) {
   if (p.switchT > 0 || p.cd[w] > 0) return;
   p.ammo[w] -= d.cost[a];
   p.cd[w] = maxf(p.cd[w], 0.0f) + d.refire[a];
+  if (w == W_PISTOL && p.ammo[w] <= 0) p.cd[w] = PISTOL_RELOAD;  // the last round: reload
   p.cdMax[w] = p.cd[w];
   fireWeapon(i, w, a);
 }
@@ -854,8 +882,8 @@ static void explodeProj(Proj& pr, int direct) {
   bool bolt = pr.kind == PJ_BOLT;
   int at = pr.kind == PJ_ROCKET ? AT_ROCKET : pr.kind == PJ_GRENADE ? AT_GRENADE : bolt ? AT_BOLT : AT_PLASMA;
   if (pr.auth) {
-    float dd = isPlasma(pr.kind) ? 20.0f : bolt ? BOLT_DMG : 100.0f, sd = isPlasma(pr.kind) ? 15.0f : bolt ? 0.0f : 100.0f;
-    float rad = pr.kind == PJ_ROCKET ? 120.0f : pr.kind == PJ_GRENADE ? 150.0f : 20.0f;
+    const ProjDef& pd = PD[pr.kind % NPJ];
+    float dd = pd.direct, sd = pd.splash, rad = pd.radius;
     if (direct >= 0) {
       damage(direct, pr.owner, (int)dd, norm(pr.vel), at); P[pr.owner].hits++;
       bloodSplash(pr.pos, pr.vel, isPlasma(pr.kind) ? 22 : bolt ? 40 : 90);
@@ -900,7 +928,7 @@ static void projTick(float dt) {
       pr.vel = (pr.vel - t.n * (2 * dot(pr.vel, t.n))) * 0.65f;
       if (t.n.z > 0.7f && len(pr.vel) < 40) { pr.vel = {0, 0, 0}; pr.rest = true; }
       if (before > 80) sndBounce(pr.pos);
-    } else if (pr.kind == PJ_PLASMA_R && pr.bounces < PLASMA_BOUNCES) {
+    } else if (pr.kind == PJ_PLASMA_R && pr.bounces < (int)(PLASMA_BOUNCES + 0.5f)) {
       // ricochet: mirror off the wall, keeping its speed, nudged off the surface
       pr.bounces++;
       pr.vel = pr.vel - t.n * (2 * dot(pr.vel, t.n));
@@ -1004,6 +1032,7 @@ static void resetPlayer(Player& p) {
   p.pitch = 0;
   p.health = 125; p.armor = 0;
   for (int w = 0; w < NW; w++) { p.ammo[w] = WD[w].startAmmo; p.cd[w] = 0; }
+  p.ammo[W_PISTOL] = pistolMag();
   p.switchT = 0; p.decayT = 0; p.flashT = 0; p.kickT = 0; p.stepSmooth = 0; p.landDip = 0;
   p.laserOn = false; p.onGround = false;
   p.ducked = false; p.knockT = 0; p.jumpTime = 0; p.viewH = VIEWH;
@@ -1192,7 +1221,8 @@ static void botThink(float dt) {
   float wantYaw = atan2f(dir.y, dir.x), wantPitch = 0;
   if (see) {
     int w = B.prefW, a = B.prefA;
-    float speed = w == W_ROCKET ? (a == 0 ? 900.0f : 700.0f) : w == W_PLASMA ? 2000.0f : (w == W_RAIL && a == 1) ? BOLT_SPEED : 0.0f;
+    float speed = w == W_ROCKET ? PD[a == 0 ? PJ_ROCKET : PJ_GRENADE].speed : w == W_PLASMA ? PD[PJ_PLASMA].speed
+                : (w == W_RAIL && a == 1) ? PD[PJ_BOLT].speed : 0.0f;
     V3 aimAt = target;
     if (speed > 0) {
       float tt = dist / speed;
@@ -1220,7 +1250,9 @@ static void botThink(float dt) {
     else if (dist > 260 && b.ammo[W_ROCKET] > 0) { B.prefW = W_ROCKET; B.prefA = frand() < 0.8f ? 0 : 1; }
     else if (dist < 700 && b.ammo[W_LASER] > 0 && frand() < 0.4f) { B.prefW = W_LASER; B.prefA = 0; }
     else if (dist < 220 && b.ammo[W_SHOTGUN] > 0) { B.prefW = W_SHOTGUN; B.prefA = dist < 120 ? 1 : 0; }
-    else { B.prefW = W_PLASMA; B.prefA = frand() < 0.5f ? 0 : 1; }
+    else if (b.ammo[W_PLASMA] > 0) { B.prefW = W_PLASMA; B.prefA = frand() < 0.5f ? 0 : 1; }
+    else { B.prefW = W_PISTOL; B.prefA = 0; }
+    if (B.prefW == W_PISTOL && pistolReloading(b)) { B.prefW = W_LASER; B.prefA = 0; }
   }
   if (b.weapon != B.prefW && b.cd[b.weapon] <= 0) setWeapon(1, B.prefW);
   if (gBotMode == 2 && see) {
