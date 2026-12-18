@@ -686,6 +686,7 @@ static void killPlayer(int ti, int attacker, int at) {
     V3 d = (attacker >= 0 && attacker != ti && attacker < 2) ? t.pos - P[attacker].pos : t.vel;
     d.z *= 0.3f;
     gDeathDir[ti] = len(d) > 1e-3f ? norm(d) : V3{0, 0, 0};
+    gDeathAt[ti] = at;
   }
   gibFx(t.pos, t.vel);
   sndDeath(t.pos);

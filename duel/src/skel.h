@@ -695,6 +695,7 @@ static void boneBurstStart(int pi, V3 vel0) {
   gBursts.emplace_back();
   BoneBurst& B = gBursts.back();
   V3 hit = (pi >= 0 && pi < 2) ? gDeathDir[pi] : V3{0, 0, 0};
+  bool shaftKill = pi >= 0 && pi < 2 && gDeathAt[pi] == AT_LASER;
   static std::vector<V3> P, N;
   if (!skelPoseWorld(P, N)) { gBursts.pop_back(); return; }
   V3 mid = {0, 0, 0};
@@ -723,6 +724,8 @@ static void boneBurstStart(int pi, V3 vel0) {
     out = norm(V3{out.x, out.y, out.z * 0.5f} + V3{frand2(), frand2(), frand2()} * 0.7f);
     // the blast outward, the killing blow's push (most of it), a big upward throw, and the body's own velocity
     q.vel = vel0 * 0.8f + out * (420 + frand() * 560) + hit * (500 + frand() * 600) + V3{0, 0, 520 + frand() * 520};
+    // goochie: a shaft kill doesn't throw the bones at all: they keep the player's own velocity and just fall
+    if (shaftKill) q.vel = vel0;
     q.axis = norm(V3{frand2(), frand2(), frand2()} + V3{0, 0, 0.01f});
     q.ang = 0; q.spin = frand2() * 30; q.rest = false; q.age = 0; q.hidT = 0;
   }

@@ -423,7 +423,8 @@ PLAYER MODEL
   THE BONES (goochie): the skeleton isn't dissolved. At death the F4-fitted skeleton is posed like the body's
   last frame and broken into one piece per joint (skel.h boneBurstStart). The pieces explode out from the body's
   middle, hard and high, pushed mostly the way the killing blow went (killer -> victim; game.h gDeathDir), on top
-  of the body's velocity, spinning, under gravity, bouncing off the world (traced) until they settle, each
+  of the body's velocity, spinning, under gravity (a SHAFT kill throws nothing: the bones keep just the player's
+  own velocity at death and fall), bouncing off the world (traced) until they settle, each
   leaving a blood trail (a splat every 7 units it travels). They're client-side only and outlive the respawn:
   each bone lingers until it has been out of your view (off screen or behind a wall) for 0.3 s and only then
   despawns, never while you can see it (skel.h boneBurstsDraw; a cap of 24 bursts drops the oldest).
