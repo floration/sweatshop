@@ -38,9 +38,13 @@ static const int XH_LAYERS = 3;
 // the default is the old crosshair: a white cross (10 px arms, 6 px gap, 1 px thick) with a 1 px dot, outlined
 static const int XH_DEF[XH_LAYERS][XK_N] = {{XS_CROSS, 10, 1, 6, 0, 95}, {XS_DOT, 1, 1, 0, 0, 95}, {XS_NONE, 8, 1, 0, 0, 100}};
 static int gXh[XH_LAYERS][XK_N];
-static bool gXhOutline = true;
-static int gXhOutW = 1;  // outline thickness, 1-6 px at 720p (scaled with the window height, at least 1)
-static void xhDefaults() { memcpy(gXh, XH_DEF, sizeof gXh); gXhOutline = true; gXhOutW = 1; }
+// the black edge round the whole crosshair: off, an outline all round, or a shadow down-right (goochie); its
+// thickness is 1 or 2 real screen pixels (not scaled with the window)
+enum { XE_OFF, XE_OUTLINE, XE_SHADOW, XE_N };
+static const char* XE_NAME[XE_N] = {"OFF", "OUTLINE", "SHADOW"};
+static int gXhEdge = XE_OUTLINE;
+static int gXhOutW = 1;
+static void xhDefaults() { memcpy(gXh, XH_DEF, sizeof gXh); gXhEdge = XE_OUTLINE; gXhOutW = 1; }
 static bool gXhInit = (xhDefaults(), true);
 static int gXhEdit = 0;  // the layer OPTIONS > CROSSHAIR is editing
 static void xhColour(int L, bool hit, float* c) {
@@ -57,24 +61,31 @@ static void xhColour(int L, bool hit, float* c) {
 // thickness in every direction (square, so corners stay square) minus the layers themselves, and each is then
 // drawn as runs of 1 px tall rectangles. Grid cell (i, j) is the pixel at (cx - R + i, cy - R + j).
 static std::vector<uint8_t> gXhMask, gXhTmp;
-static void xhRaster(int L, int R, int N, float k) {
+// Rasterise layer L into m (its bit). ow > 0 rasterises it grown by ow pixels instead, the outline's outer edge,
+// each shape in its own way so the edge is ow pixels everywhere: straight pieces grow as rectangles (square
+// corners); the 45-degree lines of the X and chevron grow as turned rectangles, ow lattice steps (0.71 px each)
+// out to the sides and past the ends, so their outline's corners are cut at the same angle; circles grow by
+// ow 4-neighbour steps (a 1 px outline stays one staircase step thick at every angle).
+static void xhRaster(int L, int R, int N, float k, int ow, uint8_t* m) {
   const int* X = gXh[L];
   int S = (int)roundf(X[XK_SIZE] * k), T = std::max(1, (int)roundf(X[XK_THICK] * k)), G = (int)roundf(X[XK_GAP] * k);
   int t0 = T / 2;
   uint8_t bit = (uint8_t)(1 << L);
-  auto box = [&](int x0, int y0, int x1, int y1) {  // inclusive, relative to the centre pixel
-    for (int y = std::max(y0, -R); y <= std::min(y1, R); y++)
-      for (int x = std::max(x0, -R); x <= std::min(x1, R); x++) gXhMask[(y + R) * N + (x + R)] |= bit;
+  auto put = [&](int x, int y) { if (x >= -R && x <= R && y >= -R && y <= R) m[(y + R) * N + (x + R)] |= bit; };
+  auto box = [&](int x0, int y0, int x1, int y1) {  // inclusive, relative to the centre pixel; grown by ow
+    for (int y = y0 - ow; y <= y1 + ow; y++)
+      for (int x = x0 - ow; x <= x1 + ow; x++) put(x, y);
   };
   // pixels within T/2 of a line from (ox, oy) along (dx, dy) for len (square ends)
   auto seg = [&](float ox, float oy, float dx, float dy, float len) {
     if (len <= 0) return;
-    int ext = (int)ceilf(fabsf(ox) + fabsf(oy) + len + T) + 1;
+    float g = ow * 0.7071f;
+    int ext = (int)ceilf(fabsf(ox) + fabsf(oy) + len + T + ow) + 1;
     for (int y = -ext; y <= ext; y++)
       for (int x = -ext; x <= ext; x++) {
         float px = x - ox, py = y - oy;  // (ox, oy are relative to the centre pixel too)
         float a = px * dx + py * dy, b = fabsf(px * dy - py * dx);
-        if (a >= -0.01f && a <= len + 0.01f && b <= T * 0.5f + 0.01f) box(x, y, x, y);
+        if (a >= -g - 0.01f && a <= len + g + 0.01f && b <= T * 0.5f + g + 0.01f) put(x, y);
       }
   };
   switch (X[XK_SHAPE]) {
@@ -108,7 +119,9 @@ static void xhRaster(int L, int R, int N, float k) {
       for (int y = -S - 1; y <= S + 1; y++)
         for (int x = -S - 1; x <= S + 1; x++) {
           float d = sqrtf((float)(x * x + y * y));
-          if (d <= ro && d > ri) box(x, y, x, y);
+          if (!(d <= ro && d > ri)) continue;
+          for (int dy = -ow; dy <= ow; dy++)
+            for (int dx = -ow + abs(dy); dx <= ow - abs(dy); dx++) put(x + dx, y + dy);
         }
       return;
     }
@@ -117,10 +130,10 @@ static void xhRaster(int L, int R, int N, float k) {
 }
 static void xhDraw(float cx, float cy, bool hit) {
   float k = gScrH / 720.0f, c[4];
-  int ow = gXhOutline ? std::max(1, (int)roundf(gXhOutW * k)) : 0;
+  int ow = gXhEdge != XE_OFF ? std::max(1, std::min(2, gXhOutW)) : 0;
   int R = (int)ceilf((XK_MAX[XK_SIZE] + XK_MAX[XK_GAP] + XK_MAX[XK_THICK]) * k) + ow + 2, N = 2 * R + 1;
   gXhMask.assign((size_t)N * N, 0);
-  for (int L = 0; L < XH_LAYERS; L++) xhRaster(L, R, N, k);
+  for (int L = 0; L < XH_LAYERS; L++) xhRaster(L, R, N, k, 0, gXhMask.data());
   float x0 = cx - R, y0 = cy - R;
   // runs of cells that pass test(), one row at a time
   auto runs = [&](const uint8_t* m, uint8_t want, const float* col) {
@@ -133,18 +146,17 @@ static void xhDraw(float cx, float cy, bool hit) {
       }
   };
   if (ow > 0) {
-    // grow the union of the layers by ow: across the rows, then down the columns
+    // OUTLINE: every layer grown by ow (xhRaster), together, minus the layers themselves. SHADOW: the layers slid
+    // 1..ow pixels down-right (a solid extrusion like the text's shadows), minus the layers.
     gXhTmp.assign((size_t)N * N, 0);
-    std::vector<uint8_t> grown((size_t)N * N, 0);
-    for (int j = 0; j < N; j++)
-      for (int i = 0; i < N; i++)
-        if (gXhMask[j * N + i])
-          for (int d = std::max(0, i - ow); d <= std::min(N - 1, i + ow); d++) gXhTmp[j * N + d] = 1;
-    for (int j = 0; j < N; j++)
-      for (int i = 0; i < N; i++)
-        if (gXhTmp[j * N + i])
-          for (int d = std::max(0, j - ow); d <= std::min(N - 1, j + ow); d++) grown[d * N + i] = 1;
-    for (size_t q = 0; q < grown.size(); q++) if (gXhMask[q]) grown[q] = 0;  // (only the ring round the shapes)
+    if (gXhEdge == XE_OUTLINE) for (int L = 0; L < XH_LAYERS; L++) xhRaster(L, R, N, k, ow, gXhTmp.data());
+    else
+      for (int j = 0; j < N; j++)
+        for (int i = 0; i < N; i++)
+          if (gXhMask[j * N + i])
+            for (int s = 1; s <= ow; s++) if (i + s < N && j + s < N) gXhTmp[(j + s) * N + i + s] = 1;
+    std::vector<uint8_t>& grown = gXhTmp;
+    for (size_t q = 0; q < grown.size(); q++) grown[q] = (grown[q] && !gXhMask[q]) ? 1 : 0;  // (only round the shapes)
     float a = 0;
     for (int L = 0; L < XH_LAYERS; L++) if (gXh[L][XK_SHAPE] != XS_NONE) { xhColour(L, hit, c); a = maxf(a, c[3]); }
     float ink[4] = {UI_INK, UI_INK, UI_INK, a};
@@ -419,8 +431,8 @@ static void loadCfg() {
     else if (!strcmp(k, "zap_inv")) gZapInvert = atoi(v) != 0;
     else if (!strcmp(k, "bot_immortal")) gBotImmortal = atoi(v) != 0;
     else if (!strcmp(k, "name")) snprintf(gName, sizeof gName, "%s", v);
-    else if (!strcmp(k, "xh_out")) gXhOutline = atoi(v) != 0;
-    else if (!strcmp(k, "xh_outw")) gXhOutW = std::max(1, std::min(6, atoi(v)));
+    else if (!strcmp(k, "xh_out")) gXhEdge = std::max(0, std::min(XE_N - 1, atoi(v)));  // (old saves: 1 = outline)
+    else if (!strcmp(k, "xh_outw")) gXhOutW = std::max(1, std::min(2, atoi(v)));
     else if (!strncmp(k, "xh_", 3) && k[3] >= '0' && k[3] < '0' + XH_LAYERS && k[4] == '_' && k[5] >= '0' && k[5] < '0' + XK_N && !k[6]) {
       int L = k[3] - '0', K = k[5] - '0';
       gXh[L][K] = std::max(XK_MIN[K], std::min(XK_MAX[K], atoi(v)));
@@ -465,7 +477,7 @@ static void saveCfg() {
   fprintf(f, "tshadow2 %d\nlevel %d\n", gTextShadow, gLevel);
   { int m = 0; for (int t = 0; t < TRAIL_N; t++) m |= gTrailOn[t] ? 1 << t : 0; fprintf(f, "trails %d\ntrail_t2 %.2f\nzap_frames %d\nzap_inv %d\nbot_immortal %d\n", m, FT_LIFE, gZapFrames, gZapInvert ? 1 : 0, gBotImmortal ? 1 : 0); }
   fprintf(f, "show_speed %d\nshow_fps %d\n", gShowSpeed ? 1 : 0, gShowFps ? 1 : 0);
-  fprintf(f, "name %s\nxh_out %d\nxh_outw %d\n", gName[0] ? gName : "PLAYER", gXhOutline ? 1 : 0, gXhOutW);
+  fprintf(f, "name %s\nxh_out %d\nxh_outw %d\n", gName[0] ? gName : "PLAYER", gXhEdge, gXhOutW);
   for (int L = 0; L < XH_LAYERS; L++) for (int K = 0; K < XK_N; K++) fprintf(f, "xh_%d_%d %d\n", L, K, gXh[L][K]);
   fprintf(f, "wver %d\n", WCFG_VER);
   for (auto& t : gWT) fprintf(f, "w_%s %g\n", t.key, *t.v);
@@ -600,7 +612,7 @@ static void onDisconnected(const char* why) {
 // MI_BOT sits past MI_COUNT: it isn't listed in the ESC menu any more (goochie moved it to the F1 debug menu),
 // but menuAdjust still handles it for the debug menu and F2
 // The settings live on their own OPTIONS page (goochie): MI_PHYS..MI_BACK show only while gOptions is set.
-enum { MI_RESUME, MI_PRACTICE, MI_JOIN, MI_HOST, MI_OPTIONS, MI_QUIT,
+enum { MI_RESUME, MI_PRACTICE, MI_START, MI_JOIN, MI_HOST, MI_SBACK, MI_OPTIONS, MI_QUIT,
        MI_PHYS, MI_SENS, MI_FOV, MI_VOL, MI_FULL, MI_HOTKEYS, MI_BACK, MI_COUNT, MI_BOT,
        MI_NAME, MI_XLAYER, MI_XK0, MI_XOUT = MI_XK0 + XK_N, MI_XOUTW, MI_XRESET, MI_OPT_N };
 static bool gOptions = false;
@@ -610,20 +622,26 @@ static bool gHotkeys = false;
 static int gOptSel = 0;
 // dummy moves but never shoots, fighter shoots back, still stands in place, jumper hops in place
 static const char* BOT_NAMES[] = {"OFF", "DUMMY", "FIGHTER", "STILL", "JUMPER"};
-static int gSel = 2;  // (MI_JOIN: the title menu has no RESUME, and PRACTICE lives on F1)
-static float gItemY[MI_COUNT], gItemH = 0;
+static int gSel = MI_START;  // (the title menu has no RESUME, and PRACTICE lives on F1)
+static float gItemY[MI_COUNT], gItemX0[MI_COUNT], gItemX1[MI_COUNT], gItemH = 0;
+// goochie: the main menu is one line of buttons at the bottom right, START • OPTIONS • QUIT (RESUME first in a
+// match); START opens a small list on the right instead: JOIN <ip>, HOST (UDP), BACK
+static bool gStartMenu = false;
 // false until a match is started from the main menu (goochie: don't load straight into a match). Until then the
 // menu can't be closed, the simulation doesn't run and the menu sits on a solid dark grey background.
 static bool gInMatch = false;
 static bool menuItemShown(int i) {
   if (gOptions) return false;  // (the options are panels now, not the centred list)
+  if (gStartMenu) return i == MI_JOIN || i == MI_HOST || i == MI_SBACK;
   // PRACTICE isn't listed any more (goochie moved it to the F1 debug menu)
-  return i <= MI_QUIT && i != MI_PRACTICE && (gInMatch || i != MI_RESUME);
+  return i == MI_START || i == MI_OPTIONS || i == MI_QUIT || (gInMatch && i == MI_RESUME);
 }
 
 static void menuLabel(int i, char* out, int n) {
   switch (i) {
     case MI_RESUME: snprintf(out, n, "RESUME"); break;
+    case MI_START: snprintf(out, n, "START"); break;
+    case MI_SBACK: snprintf(out, n, "BACK"); break;
     case MI_PRACTICE:
       snprintf(out, n, !gInMatch ? "PRACTICE" : gNetMode == NM_OFF ? "RESTART PRACTICE" : "LEAVE ONLINE GAME (PRACTICE)");
       break;
@@ -642,8 +660,8 @@ static void menuLabel(int i, char* out, int n) {
       snprintf(out, n, "NAME  %s%s", gName, (gOptSel == MI_NAME && !gHotkeys && fmodf((float)gNow, 1.0f) < 0.5f) ? "_" : " ");
       break;
     case MI_XLAYER: snprintf(out, n, "EDIT LAYER  < %d >", gXhEdit + 1); break;
-    case MI_XOUT: snprintf(out, n, "BLACK OUTLINE  < %s >", gXhOutline ? "ON" : "OFF"); break;
-    case MI_XOUTW: snprintf(out, n, "OUTLINE THICKNESS  < %d >", gXhOutW); break;
+    case MI_XOUT: snprintf(out, n, "BLACK EDGE  < %s >", XE_NAME[gXhEdge]); break;
+    case MI_XOUTW: snprintf(out, n, "EDGE THICKNESS  < %d >", gXhOutW); break;
     case MI_XRESET: snprintf(out, n, "RESET CROSSHAIR"); break;
     default:
       if (i >= MI_XK0 && i < MI_XK0 + XK_N) {
@@ -671,8 +689,8 @@ static void menuAdjust(int i, int d) {
     case MI_VOL: gVol = (int)clampf((float)(gVol + d * 5), 0, 100); g_master = gVol / 100.0f; break;
     case MI_FULL: setFullscreen(!gFullscreen); break;
     case MI_XLAYER: gXhEdit = (gXhEdit + d + XH_LAYERS) % XH_LAYERS; break;
-    case MI_XOUT: gXhOutline = !gXhOutline; break;
-    case MI_XOUTW: gXhOutW = std::max(1, std::min(6, gXhOutW + d)); break;
+    case MI_XOUT: gXhEdge = (gXhEdge + d + XE_N) % XE_N; break;
+    case MI_XOUTW: gXhOutW = std::max(1, std::min(2, gXhOutW + d)); break;
     case MI_XRESET: xhDefaults(); break;
     default:
       if (i >= MI_XK0 && i < MI_XK0 + XK_N) {
@@ -692,14 +710,16 @@ static void menuActivate(int i) {
     case MI_PRACTICE: startPractice(); gInMatch = true; closeMenu(); break;
     case MI_HOST:
       if (gNetMode != NM_HOST) { startPractice(); netHost(); }
-      gInMatch = true;
+      gInMatch = true; gStartMenu = false; gSel = MI_RESUME;
       closeMenu();
       break;
     case MI_JOIN:
       startPractice();
-      if (netJoin(gIP)) { gInMatch = true; closeMenu(); }
+      if (netJoin(gIP)) { gInMatch = true; gStartMenu = false; gSel = MI_RESUME; closeMenu(); }
       saveCfg();
       break;
+    case MI_START: gStartMenu = true; gSel = MI_JOIN; break;
+    case MI_SBACK: gStartMenu = false; gSel = MI_START; break;
     case MI_QUIT: gQuit = true; break;
     case MI_OPTIONS: gOptions = true; gHotkeys = false; gOptSel = MI_NAME; break;
     case MI_BACK: gOptions = false; gHotkeys = false; gSel = MI_OPTIONS; break;
@@ -708,12 +728,12 @@ static void menuActivate(int i) {
   sndSwitch();
 }
 static void menuInput() {
-  if (gKeyHit[VK_UP]) { do gSel = (gSel + MI_COUNT - 1) % MI_COUNT; while (!menuItemShown(gSel)); sndSwitch(); }
-  if (gKeyHit[VK_DOWN]) { do gSel = (gSel + 1) % MI_COUNT; while (!menuItemShown(gSel)); sndSwitch(); }
-  if (!menuItemShown(gSel)) gSel = gOptions ? MI_PHYS : MI_JOIN;
-  if (gKeyHit[VK_LEFT]) menuAdjust(gSel, -1);
-  if (gKeyHit[VK_RIGHT]) menuAdjust(gSel, 1);
-  if (gWheel) { menuAdjust(gSel, gWheel > 0 ? 1 : -1); }
+  // the one-line main menu walks with Left/Right (Up/Down too); the START list with Up/Down
+  bool prev = gKeyHit[VK_UP] || (!gStartMenu && gKeyHit[VK_LEFT]);
+  bool next = gKeyHit[VK_DOWN] || (!gStartMenu && gKeyHit[VK_RIGHT]);
+  if (prev) { do gSel = (gSel + MI_COUNT - 1) % MI_COUNT; while (!menuItemShown(gSel)); sndSwitch(); }
+  if (next) { do gSel = (gSel + 1) % MI_COUNT; while (!menuItemShown(gSel)); sndSwitch(); }
+  if (!menuItemShown(gSel)) gSel = gStartMenu ? MI_JOIN : MI_START;
   if (gSel == MI_JOIN) {
     for (char c : gTyped) {
       if (((c >= '0' && c <= '9') || c == '.' || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '-') && strlen(gIP) < 40) {
@@ -727,15 +747,14 @@ static void menuInput() {
   bool moved = gMouseX != lastMX || gMouseY != lastMY;
   lastMX = gMouseX; lastMY = gMouseY;
   int hover = -1;
-  for (int i = 0; i < MI_COUNT; i++) if (menuItemShown(i) && gMouseY >= gItemY[i] - gItemH * 0.4f && gMouseY < gItemY[i] + gItemH * 1.4f) hover = i;
+  for (int i = 0; i < MI_COUNT; i++)
+    if (menuItemShown(i) && gMouseY >= gItemY[i] - gItemH * 0.4f && gMouseY < gItemY[i] + gItemH * 1.4f &&
+        gMouseX >= gItemX0[i] - gItemH * 0.5f && gMouseX < gItemX1[i] + gItemH * 0.5f) hover = i;
   if (hover >= 0 && moved) gSel = hover;
-  if (gLmbHit && hover >= 0) {
-    if (hover >= MI_SENS && hover <= MI_FULL) menuAdjust(hover, gMouseX < gScrW * 0.5f - gScrW * 0.08f ? -1 : 1);
-    else menuActivate(hover);
-  }
+  if (gLmbHit && hover >= 0) menuActivate(hover);
   if (gKeyHit[VK_RETURN]) menuActivate(gSel);
   if (gKeyHit[VK_ESCAPE]) {
-    if (gOptions) { gOptions = false; gSel = MI_OPTIONS; sndSwitch(); }
+    if (gStartMenu) { gStartMenu = false; gSel = MI_START; sndSwitch(); }
     else closeMenu();
   }
 }
@@ -875,29 +894,73 @@ static void drawMenu() {
   if (gNetMode == NM_HOST && gLocalIPs[0]) { char b[200]; snprintf(b, sizeof b, "Your addresses: %s", gLocalIPs); text(cx, y, u, b, 0.7f, 0.9f, 1, 1, 1); y += 12 * u; }
   float sc = maxf(1, floorf(1.5f * u));
   gItemH = capH(sc);
-  // the item list sits at the bottom: the last item's letters end as far from the bottom edge as DUEL's start from
-  // the top (goochie)
-  int nShown = 0;
-  for (int i = 0; i < MI_COUNT; i++) nShown += menuItemShown(i) ? 1 : 0;
-  y = gScrH - pad - gItemH - (nShown - 1) * gItemH * 1.8f;
+  // the buttons sit at the bottom right (goochie): their letters end as far from the bottom edge as DUEL's start
+  // from the top, and they end as far from the right edge
+  float yBot = gScrH - pad - gItemH, xr = gScrW - pad;
   {
-    // the bleeding eye (goochie's eye.svg) in the middle of the gap between the title and the list, with the
-    // title's shadow
+    // the eclipse in the middle of the gap between the title and the bottom line, with the title's shadow
     float titleCap = capH(5 * u);
     int sh = shadowLen((int)titleCap);
-    float top = pad + titleCap + sh, bot = y - gItemH * 0.8f;
+    float top = pad + titleCap + sh, bot = yBot - gItemH * 0.8f;
     float room = bot - top;
     if (room > 40) drawEye(cx, (top + bot) * 0.5f, gScrW / 3 * 0.62f, room * 0.78f, sh);
   }
-  for (int i = 0; i < MI_COUNT; i++) {
-    if (!menuItemShown(i)) { gItemY[i] = -1e9f; continue; }
-    char lab[96]; menuLabel(i, lab, sizeof lab);
-    bool sel = i == gSel;
-    // the hovered / selected item: no background, white text, underlined (goochie)
-    gItemY[i] = y;
-    text(cx, y, sc, lab, 1, 1, 1, 1, 1);
-    if (sel) hoverUnderline(cx - textW(lab, sc) * 0.5f, y, sc, lab);
-    y += gItemH * 1.8f;
+  for (int i = 0; i < MI_COUNT; i++) gItemY[i] = -1e9f;
+  float tsh = gTextShadow > 0 ? (float)shadowLen((int)gItemH) : 0;
+  if (!gStartMenu) {
+    // one right-aligned line, START • OPTIONS • QUIT: the dots are drawn (the font has no bullet), each a small
+    // white disc centred on the capitals' height with the letters' solid down-right shadow
+    float sepW = gItemH * 1.9f, dotR = maxf(1.5f, gItemH * 0.19f);
+    float total = 0; int n = 0;
+    for (int i = 0; i < MI_COUNT; i++) {
+      if (!menuItemShown(i)) continue;
+      char lab[96]; menuLabel(i, lab, sizeof lab);
+      total += textW(lab, sc) + (n ? sepW : 0); n++;
+    }
+    float x = floorf(xr - total);
+    auto disc = [&](float dx, float dy, float r, float g) {
+      float c[4] = {g, g, g, 1}; V3 nn = {0, 0, 1};
+      const int SEG = 20;
+      for (int s = 0; s < SEG; s++) {
+        float a0 = 6.2831853f * s / SEG, a1 = 6.2831853f * (s + 1) / SEG;
+        pv(gUi, {dx, dy, 0}, nn, c, -1, -1);
+        pv(gUi, {dx + cosf(a0) * r, dy + sinf(a0) * r, 0}, nn, c, -1, -1);
+        pv(gUi, {dx + cosf(a1) * r, dy + sinf(a1) * r, 0}, nn, c, -1, -1);
+      }
+    };
+    int k = 0;
+    for (int i = 0; i < MI_COUNT; i++) {
+      if (!menuItemShown(i)) continue;
+      if (k++) {
+        float dx = x + sepW * 0.5f, dy = yBot + gItemH * 0.5f;
+        for (int s = 1; s <= (int)tsh; s++) disc(dx + s, dy + s, dotR, UI_INK);
+        disc(dx, dy, dotR, 1);
+        x += sepW;
+      }
+      char lab[96]; menuLabel(i, lab, sizeof lab);
+      float w = textW(lab, sc);
+      gItemY[i] = yBot; gItemX0[i] = x; gItemX1[i] = x + w;
+      text(x, yBot, sc, lab, 1, 1, 1, 1, 0);
+      if (i == gSel) hoverUnderline(x, yBot, sc, lab);  // the hovered / selected one: underlined (goochie)
+      x += w;
+    }
+  } else {
+    // START's list: right-aligned on the same right edge, its last line on the same bottom line
+    int n = 0;
+    for (int i = 0; i < MI_COUNT; i++) n += menuItemShown(i) ? 1 : 0;
+    float yy = yBot - (n - 1) * gItemH * 1.8f;
+    for (int i = 0; i < MI_COUNT; i++) {
+      if (!menuItemShown(i)) continue;
+      char lab[96]; menuLabel(i, lab, sizeof lab);
+      // (JOIN's blinking cursor is left out of the width, so the line doesn't jitter)
+      char measure[96]; snprintf(measure, sizeof measure, "%s", lab);
+      size_t L = strlen(measure); if (L && (measure[L - 1] == '_' || measure[L - 1] == ' ')) measure[L - 1] = 0;
+      float w = textW(measure, sc), x = floorf(xr - w);
+      gItemY[i] = yy; gItemX0[i] = x; gItemX1[i] = x + w;
+      text(x, yy, sc, lab, 1, 1, 1, 1, 0);
+      if (i == gSel) hoverLabel(x, yy, sc, measure);  // (JOIN: just the word, not the address)
+      yy += gItemH * 1.8f;
+    }
   }
   // the gun-colour ring logo, bottom-right of the main menu (in the black right third), before the grain.
   // goochie: hidden for now, but kept: set SHOW_WEAPON_LOGO to bring it back
@@ -933,9 +996,12 @@ static void panelDraw(const std::vector<PanelRow>& R, int ncol, const char* cons
   float hk = head / (th * 2.5f);
   float xs[4], y = 8 * u;
   for (int c = 0; c < ncol; c++) xs[c] = 8 * u + c * (w + 6 * u);
-  if (lastRight && ncol > 1) xs[ncol - 1] = gScrW - w - 8 * u;  // (F1's colours: at the right edge, the view stays clear)
+  if (lastRight) xs[ncol - 1] = gScrW - w - 8 * u;  // (F1's colours: at the right edge, the view stays clear)
+  // a column with no title puts its first group heading in the title's spot instead (OPTIONS, goochie)
+  bool headUp[4] = {};
   for (int c = 0; c < ncol; c++) {
-    float hgt = 16 * u + rows[c] * row + heads[c] * head + gaps[c] * head * 0.5f + 8 * u;
+    for (auto& r : R) if (r.col == c) { headUp[c] = !titles[c] && r.head && r.head[0]; break; }
+    float hgt = 16 * u + rows[c] * row + (heads[c] - (headUp[c] ? 1 : 0)) * head + gaps[c] * head * 0.5f + 8 * u;
     uiRect(xs[c], y, w, hgt, UI_INK, UI_INK, UI_INK, 1);
     barRed(xs[c], y, w, 1.5f * u);
     if (titles[c]) textRed(xs[c] + 6 * u, y + 5 * u, u, titles[c]);
@@ -946,6 +1012,7 @@ static void panelDraw(const std::vector<PanelRow>& R, int ncol, const char* cons
     float px = xs[r.col];
     float& yy = iy[r.col];
     if (r.head && !r.head[0]) yy += head * 0.5f;
+    else if (r.head && headUp[r.col]) { textRed(px + 6 * u, y + 5 * u, u, r.head); headUp[r.col] = false; }
     else if (r.head) {
       yy += th * 0.6f * hk;  // the gap stays; no separator rule (goochie)
       textRed(px + 6 * u, yy + th * 0.1f, sc, r.head);
@@ -1128,8 +1195,8 @@ static const std::vector<PanelRow> OPT_ROWS = [] {
   return R;
 }();
 static float gOptY[MI_OPT_N], gOptXa[MI_OPT_N], gOptXb[MI_OPT_N];
-static bool optSlider(int i) { return i == MI_SENS || i == MI_FOV || i == MI_VOL || i == MI_XLAYER || i == MI_XOUTW || (i >= MI_XK0 && i < MI_XK0 + XK_N); }
-static bool optToggle(int i) { return i == MI_PHYS || i == MI_FULL || i == MI_XOUT; }
+static bool optSlider(int i) { return i == MI_SENS || i == MI_FOV || i == MI_VOL || i == MI_XLAYER || i == MI_XOUTW || i == MI_XOUT || (i >= MI_XK0 && i < MI_XK0 + XK_N); }
+static bool optToggle(int i) { return i == MI_PHYS || i == MI_FULL; }
 // Right: every action with its two binding slots, in groups. Up/Down picks a row, Left/Right a slot; Enter (or a
 // click on a slot) waits for the next input from any device (key, mouse button, wheel, gamepad button / trigger /
 // stick) and binds it there; it's taken off any other action it was on. ESC cancels the wait; Delete / Backspace
@@ -1167,8 +1234,9 @@ static void hkInput(bool kb) {
   if (kb) {
     if (gKeyHit[VK_UP]) { gHkSel = panelStep(HK_ROWS, gHkSel, -1); sndSwitch(); }
     if (gKeyHit[VK_DOWN]) { gHkSel = panelStep(HK_ROWS, gHkSel, 1); sndSwitch(); }
-    if (gKeyHit[VK_LEFT]) { if (gHkCol == 0 || gHkSel >= A_N) { gHotkeys = false; sndSwitch(); } else gHkCol = 0; }
-    if (gKeyHit[VK_RIGHT]) gHkCol = 1;
+    // (the settings panel is to the right: Right off the secondary slot crosses over to it)
+    if (gKeyHit[VK_LEFT]) gHkCol = 0;
+    if (gKeyHit[VK_RIGHT]) { if (gHkCol == 1 || gHkSel >= A_N) { gHotkeys = false; sndSwitch(); } else gHkCol = 1; }
     if ((gKeyHit[VK_DELETE] || gKeyHit[VK_BACK]) && gHkSel < A_N) { gBind[gHkSel][gHkCol] = -1; saveCfg(); sndSwitch(); }
     if (gKeyHit[VK_RETURN]) activate();
   }
@@ -1196,8 +1264,8 @@ static void optInput() {
     if (gKeyHit[VK_UP]) { gOptSel = panelStep(OPT_ROWS, gOptSel, -1); sndSwitch(); }
     if (gKeyHit[VK_DOWN]) { gOptSel = panelStep(OPT_ROWS, gOptSel, 1); sndSwitch(); }
     bool adj = optSlider(gOptSel) || optToggle(gOptSel);
-    if (gKeyHit[VK_LEFT] && adj) menuAdjust(gOptSel, -1);
-    if (gKeyHit[VK_RIGHT]) { if (adj) menuAdjust(gOptSel, 1); else { gHotkeys = true; sndSwitch(); } }
+    if (gKeyHit[VK_LEFT]) { if (adj) menuAdjust(gOptSel, -1); else { gHotkeys = true; sndSwitch(); } }
+    if (gKeyHit[VK_RIGHT] && adj) menuAdjust(gOptSel, 1);
     if (gKeyHit[VK_RETURN] && !optSlider(gOptSel)) menuActivate(gOptSel);
     if (gOptSel == MI_NAME) {
       bool ch = false;
@@ -1307,9 +1375,11 @@ static void drawHotkeyPanel(float x, float w) {
 static void drawOptions() {
   float u = maxf(1, floorf(gScrH / 360));
   float w = floorf(gScrW / 3) - 16 * u;
-  static const char* const T[1] = {"OPTIONS"};
-  panelDraw(OPT_ROWS, 1, T, w, false, menuLabel, gOptY, gOptXa, gOptXb, gHotkeys ? -1 : gOptSel);
-  drawHotkeyPanel(gScrW - w - 8 * u, w);
+  // goochie: the hotkeys on the left, the settings on the right, no OPTIONS title (the first group's heading sits
+  // in the title spot, like the hotkey boxes)
+  static const char* const T[1] = {nullptr};
+  panelDraw(OPT_ROWS, 1, T, w, true, menuLabel, gOptY, gOptXa, gOptXb, gHotkeys ? -1 : gOptSel);
+  drawHotkeyPanel(8 * u, w);
   // the crosshair preview, at the very spot it sits in a match: a dark box with a world-grey middle
   float cx = floorf(gScrW / 2), cy = floorf(gScrH / 2), B = 48 * u;
   uiRect(cx - B, cy - B, 2 * B + 1, 2 * B + 1, UI_INK, UI_INK, UI_INK, 1);
@@ -2447,15 +2517,22 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
         savePng(p, shotPx, gGrabW, gGrabH);
         // last: the main menu as the game opens on it (no match yet)
         for (auto& gk : gGrade) gk.v = gk.def;
-        gInMatch = false; gMenu = true; gSel = MI_JOIN;
+        gInMatch = false; gMenu = true; gSel = MI_START;
         shotStage = 20; shotT0 = t;
       } else if (shotStage == 20 && t - shotT0 > 0.2) { gGrabOut = &shotPx; shotStage = 21; }
       else if (shotStage == 21 && !gGrabOut) {
         char p[MAX_PATH]; snprintf(p, sizeof p, "%s_menu.png", gShot);
         savePng(p, shotPx, gGrabW, gGrabH);
+        gStartMenu = true; gSel = MI_HOST;  // START's list
+        shotStage = 50; shotT0 = t;
+      } else if (shotStage == 50 && t - shotT0 > 0.2) { gGrabOut = &shotPx; shotStage = 51; }
+      else if (shotStage == 51 && !gGrabOut) {
+        char p[MAX_PATH]; snprintf(p, sizeof p, "%s_start.png", gShot);
+        savePng(p, shotPx, gGrabW, gGrabH);
+        gStartMenu = false;
         gOptions = true; gHotkeys = false; gOptSel = MI_XK0 + XK_SHAPE;
         gXh[1][XK_SHAPE] = XS_CIRCLE; gXh[1][XK_SIZE] = 14; gXh[1][XK_COL] = 10;  // (a composed crosshair to look at)
-        gXh[2][XK_SHAPE] = XS_X; gXh[2][XK_SIZE] = 8; gXh[2][XK_GAP] = 24; gXh[2][XK_THICK] = 2; gXhOutW = 2;
+        gXh[2][XK_SHAPE] = XS_X; gXh[2][XK_SIZE] = 8; gXh[2][XK_GAP] = 24; gXh[2][XK_THICK] = 1; gXhOutW = 1;
         shotStage = 22; shotT0 = t;
       } else if (shotStage == 22 && t - shotT0 > 0.2) { gGrabOut = &shotPx; shotStage = 23; }
       else if (shotStage == 23 && !gGrabOut) {
@@ -2631,7 +2708,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
       if (gKeyHit[VK_ESCAPE] && gWpnOpen) { gWpnOpen = false; sndSwitch(); gKeyHit[VK_ESCAPE] = false; }
       if (gKeyHit[VK_ESCAPE] && gPlrOpen) { gPlrOpen = false; sndSwitch(); gKeyHit[VK_ESCAPE] = false; }
       if (gKeyHit[VK_ESCAPE] && gSkOpen) { gSkOpen = false; sndSwitch(); gKeyHit[VK_ESCAPE] = false; }
-      if (gKeyHit[VK_ESCAPE] && !gMenu) { gMenu = true; gOptions = false; gHotkeys = false; gDbgOpen = false; gSel = MI_RESUME; gKeyHit[VK_ESCAPE] = false; }
+      if (gKeyHit[VK_ESCAPE] && !gMenu) { gMenu = true; gOptions = false; gHotkeys = false; gStartMenu = false; gDbgOpen = false; gSel = MI_RESUME; gKeyHit[VK_ESCAPE] = false; }
       if (actHit(A_FULLSCREEN)) { setFullscreen(!gFullscreen); saveCfg(); }
       // the debug panel works over the menu as well (its PRACTICE row is how a practice match starts from the
       // title). The weapon tuning panel likewise. One panel at a time.

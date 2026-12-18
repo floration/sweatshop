@@ -227,33 +227,43 @@ CONTROLS (the defaults: every one is an action you can rebind in OPTIONS' HOTKEY
                   opaque, so with the grain on top they all read as the menu's not-quite-black. Only
                   the full-screen dims (in-match ESC menu, hotkeys) stay see-through. Between the title and the list sits a white eclipse crescent
                   (goochie's eclipse-svgrepo-com.svg; its path is parsed and filled in
-                  src/eye.h) with the title's solid down-right shadow. The item list is at the bottom:
-                  JOIN or HOST starts one, or PRACTICE in the F1 panel (until then ESC doesn't close the
-                  menu and nothing is simulated). In a match ESC brings the same menu back over the dimmed
-                  game, with RESUME.
-  OPTIONS         laid out like the F1 panels over the main menu: the settings in a panel in the left black
-                  third, the HOTKEYS panel (below) in the right one, and a crosshair PREVIEW box at the screen's
-                  centre, exactly where the crosshair sits in a match. Left panel groups: PLAYER (NAME: type
+                  src/eye.h) with the title's solid down-right shadow. The buttons are one right-aligned line
+                  at the bottom right, START • OPTIONS • QUIT (RESUME first in a match), as far from the right
+                  and bottom edges as the title is from the top. The dots between them are drawn (the font has
+                  no bullet): small white discs centred on the capitals' height, with the letters' shadow.
+                  Left/Right (or Up/Down) walk the line, Enter / click uses one. START opens a right-aligned list
+                  in the same corner: JOIN <ip> (type the address while it's picked), HOST (UDP 27960), BACK
+                  (ESC also goes back). JOIN or HOST starts a match, or PRACTICE in the F1 panel (until then
+                  ESC doesn't close the menu and nothing is simulated). In a match ESC brings the same menu
+                  back over the dimmed game.
+  OPTIONS         laid out like the F1 panels over the main menu: the HOTKEYS boxes (below) in the left black
+                  third, the settings panel in the right one (no OPTIONS title: its first heading, PLAYER, sits
+                  in the title spot), and a crosshair PREVIEW box at the screen's
+                  centre, exactly where the crosshair sits in a match. Settings groups: PLAYER (NAME: type
                   while it's picked, Backspace deletes; letters, digits, - _ . up to 15; shown on the scoreboard
                   and sent to the other player online, who sees it instead of ENEMY), MOUSE (SENSITIVITY), SOUND
                   (VOLUME), VIDEO (FOV, FULLSCREEN), GAME (PHYSICS), CROSSHAIR, then RESET CROSSHAIR and BACK.
                   The mouse works both panels (hover picks, click a value's "<" / ">" to step it, or a button
                   / toggle anywhere on its row; the wheel steps too). The keyboard works whichever panel it last touched: Tab swaps,
-                  Right on a plain row (NAME, RESET, BACK) jumps to the hotkeys, Left on a primary binding jumps
-                  back. ESC or BACK returns to the main list.
+                  Left on a plain row (NAME, RESET, BACK) jumps to the hotkeys, Right on a secondary binding
+                  jumps back. ESC or BACK returns to the main list.
   CROSSHAIR       (OPTIONS > CROSSHAIR) composable: three layers stacked at the centre. EDIT LAYER < 1-3 > picks
                   the layer the rows below change: SHAPE (NONE, DOT, CROSS, X, T, SIDE LINES, UP / DOWN LINES,
                   CHEVRON, BOX, FILLED BOX, CIRCLE, DISC), SIZE (arm length / half-width / radius, 0-60),
                   THICKNESS (1-12), GAP (from the centre, 0-40; for lines, X, T and the chevron), COLOUR (WHITE,
                   BLACK, RED, ORANGE, YELLOW, GREEN, CYAN, BLUE, PURPLE, PINK, or WEAPON = the held gun's colour)
-                  and OPACITY %. BLACK OUTLINE puts a UI-black edge round the crosshair, OUTLINE THICKNESS
-                  (1-6) sets how wide. The crosshair is built as a pixel mask (main.cpp xhRaster / xhDraw):
-                  every layer is rasterised into whole pixels, and the outline is all the layers together grown
-                  by the thickness in every direction (square corners) minus the layers themselves, so it's
-                  exactly as thick everywhere: line ends, corners, diagonals, circles, overlapping layers. Sizes are pixels at 720p, scaled with the window height. Every layer still flashes red
+                  and OPACITY %. BLACK EDGE < OFF / OUTLINE / SHADOW > puts a UI-black edge round the
+                  crosshair: an outline all round, or a solid shadow down-right like the text's. EDGE THICKNESS
+                  is 1 or 2 real screen pixels (not scaled). The crosshair is built as a pixel mask (main.cpp
+                  xhRaster / xhDraw): every layer is rasterised into whole pixels; the outline is every layer
+                  rasterised again grown by the thickness, minus the layers themselves. Straight pieces grow
+                  as rectangles (square corners); the X's and chevron's 45-degree lines grow as turned
+                  rectangles by lattice steps (0.71 px), so a 1 px outline stays one staircase step thick
+                  and its corners are cut at the lines' angle; circles grow by 4-neighbour steps, one step
+                  at every angle. The shadow is the layers slid 1-2 px down-right, minus the layers. Sizes are pixels at 720p, scaled with the window height. Every layer still flashes red
                   on a hit. The default is the old one: a white cross (10 long, gap 6, 1 thick) with a 1 px dot,
                   outlined. Saved as xh_out, xh_outw and xh_<layer>_<knob> in duel.cfg.
-  ESC             menu (join, host, options, quit); just the title and
+  ESC             menu (start, options, quit); just the title and
                   the items, no game / controls explanation text. In both menus the hovered / selected
                   item has no background bar and no colour change: a white underline (with the text's black
                   shadow) runs the full width of its string. In the panels (OPTIONS, F1, F3) only the label is
