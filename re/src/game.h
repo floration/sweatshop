@@ -413,7 +413,7 @@ struct Game {
     int doorPhase = 0, doorIdx = -1; float doorT = 0; vec3 doorDest; float doorYaw = 0; int doorFloor = 0; bool doorStairs = false, doorHingeRight = false, doorPull = false;
     std::vector<Spark> sparks; std::string note; float noteT = 0; int frames = 0;
     // enemies: spawned from the scene's enemy lines at play start
-    struct Zombie { std::string name; int floor = 0; vec3 pos; float yaw = 0; int hp = 5; int st = Z_IDLE; float stT = 0, seed = 0, cool = 0, blendT = 1, poolR = 0; bool aware = false, bit = false; Key from;
+    struct Zombie { std::string name; int floor = 0; vec3 pos; float yaw = 0; int hp = 5; int st = Z_IDLE; float stT = 0, seed = 0, cool = 0, blendT = 1, poolR = 0, stun = 0, stunAt = 2; bool aware = false, bit = false; Key from;
         std::vector<P2> path; float replan = 0; int look = 0; float gait = 0; int area = -1; float senseR = 3, quietR = 7, loudR = 14; };
     // noises the enemies can hear: NOISE_STEP (running feet) reaches the quiet ring, NOISE_LOUD (gunshots; later
     // firecrackers and such) the loud ring. Heard = aware of you.
@@ -554,7 +554,7 @@ struct Game {
         float t; bool head; int zi = fpPick(t, head); vec3 o = E->fpG.camPos, d = camRay(E->fpG, chX + .5f, chY + .5f); if (zi < 0) return;
         Zombie& z = zs[zi]; z.hp -= head ? 2 : 1; z.aware = true; shotsHit++; fpHitT = .25f; fpHead = head; vec3 hp3 = o + d * t;
         for (int i = 0; i < (head ? 26 : 16); i++) { Spark s; s.kind = 1; s.p = hp3; s.v = d * rnd(.4f, 2.4f) + V(rnd(-.8f, .8f), rnd(-.2f, 1.6f), rnd(-.8f, .8f)); s.life = rnd(.3f, .8f); sparks.push_back(s); }
-        if (z.hp <= 0) { z.hp = 0; zSet(z, Z_DEAD); say(z.name + (head ? " - headshot" : " is down")); } else { zSet(z, Z_HURT); if (head) say("headshot"); }
+        if (z.hp <= 0) { z.hp = 0; zSet(z, Z_DEAD); say(z.name + (head ? " - headshot" : " is down")); } else { addStun(z, STUN_PISTOL); if (head) say("headshot"); }
     }
     void updateFp(float dt) {
         fpT += dt; if (fireCool > 0) fireCool -= dt; fpRecoil = tmax(0.0f, fpRecoil - dt * 4.5f); fpHitT = tmax(0.0f, fpHitT - dt);
@@ -607,7 +607,7 @@ struct Game {
             s.spot = s.spotTgt = s.dot = s.dotTgt = V(l.p.x, E->sc.elev(l.floor), l.p.z + 20);
             for (auto& c : E->sc.cams) if (!l.scan.empty() && c.name == l.scan && c.zone.size() >= 3) { P2 m = P(0, 0); for (auto& p : c.zone) m = add2(m, p); m = mul2(m, 1.0f / c.zone.size()); s.spot = s.spotTgt = s.dot = s.dotTgt = V(m.x, E->sc.elev(l.floor), m.z); }   // already sweeping its zone
             sentries.push_back(s); }
-        for (size_t i = 0; i < E->sc.enemies.size(); i++) { const Enemy& e = E->sc.enemies[i]; Zombie z; z.name = e.name; z.floor = e.floor; z.pos = V(e.p.x, E->sc.elev(e.floor), e.p.z); z.yaw = e.yaw; z.hp = e.hp; z.look = zombieKind(e.kind, (int)i); z.seed = hashf((int)i, 7, 3) * 6.28f; z.stT = z.seed; z.from = zPose(z); z.area = E->areaAt(e.floor, e.p, -1); z.senseR = e.senseR; z.quietR = e.quietR; z.loudR = e.loudR; zs.push_back(z); }
+        for (size_t i = 0; i < E->sc.enemies.size(); i++) { const Enemy& e = E->sc.enemies[i]; Zombie z; z.name = e.name; z.floor = e.floor; z.pos = V(e.p.x, E->sc.elev(e.floor), e.p.z); z.yaw = e.yaw; z.hp = e.hp; z.look = zombieKind(e.kind, (int)i); z.seed = hashf((int)i, 7, 3) * 6.28f; z.stT = z.seed; z.from = zPose(z); z.area = E->areaAt(e.floor, e.p, -1); z.senseR = e.senseR; z.quietR = e.quietR; z.loudR = e.loudR; rollStun(z); zs.push_back(z); }
         areaFloor = -1; updateArea(); E->liveArea = -1; }
     Key zPose(const Zombie& z) const { Key k = zombiePose(z.st, z.stT, z.seed); return z.blendT < 1 ? Anims::blend(z.from, k, z.blendT) : k; }
     void zSet(Zombie& z, int st) { z.from = zPose(z); z.blendT = 0; z.st = st; z.stT = 0; z.bit = false; }
@@ -726,6 +726,7 @@ struct Game {
             z.stT += dt; z.blendT = tmin(1.0f, z.blendT + dt * 5); if (z.cool > 0) z.cool -= dt;
             if (!here(z)) continue;   // another room: not loaded, it waits where it is
             if (z.st == Z_DEAD) { if (z.stT > .9f) z.poolR = tmin(.8f, z.poolR + dt * .1f); continue; }
+            z.stun = tmax(0.0f, z.stun - sc.stunOf(ZK_NAMES[z.look]).decay * dt);   /* the stun buildup drains */
             vec3 d = pos - z.pos; d.y = 0; float dist = len(d); float want = atan2f(d.x, -d.z); float off = wrapAngle(want - z.yaw);
             auto turn = [&](float rate) { z.yaw = wrapAngle(z.yaw + clampf(off, -rate * dt, rate * dt)); };
             if (!z.aware && alive && dist < z.senseR) z.aware = true;   /* the inner ring: it knows you're there, whatever you do */
@@ -762,8 +763,14 @@ struct Game {
             if (len(c - f * al) > .42f) continue; vec3 tc = z.pos + V(0, 1.3f, 0) - o; float tl = len(tc); if (sc.bvh.occluded(o, tc * (1 / tl), tl - .35f)) continue; if (al < bt) { bt = al; best = (int)i; } }
         if (best < 0) return -1; Zombie& z = zs[best]; z.hp--; z.aware = true; shotsHit++;
         vec3 hp3 = z.pos + V(0, rnd(1.1f, 1.45f), 0) - f * .15f; for (int i = 0; i < 16; i++) { Spark s; s.kind = 1; s.p = hp3; s.v = f * rnd(.4f, 2.2f) + V(rnd(-.8f, .8f), rnd(-.2f, 1.6f), rnd(-.8f, .8f)); s.life = rnd(.3f, .8f); sparks.push_back(s); }
-        if (z.hp <= 0) { zSet(z, Z_DEAD); say(z.name + " is down"); } else zSet(z, Z_HURT); return best;
+        if (z.hp <= 0) { zSet(z, Z_DEAD); say(z.name + " is down"); } else addStun(z, STUN_PISTOL); return best;
     }
+    // stun: hidden buildup. Each hit adds the weapon's stun value; at the enemy's threshold it is stunned (knocked
+    // back), the bar empties and a new threshold is rolled from its type's min..max. The bar drains over time.
+    static constexpr float STUN_PISTOL = 1.0f;
+    int stuns = 0;
+    void rollStun(Zombie& z) { auto s = E->sc.stunOf(ZK_NAMES[z.look]); z.stunAt = s.mn + (s.mx - s.mn) * rnd(0.0f, 1.0f); }
+    void addStun(Zombie& z, float v) { z.stun += v; if (z.stun >= z.stunAt - 1e-4f) { z.stun = 0; rollStun(z); zSet(z, Z_HURT); stuns++; } }
     // aiming turns toward the nearest zombie in front of you that you can see
     int aimTarget() const {
         const Scene& sc = E->sc; int best = -1; float bd = 1e9f;

@@ -110,7 +110,7 @@ struct Editor {
             Rec r; r.body = l; std::vector<Tok> t = tokenize(l); r.kind = t.empty() ? "" : t[0].s;
             if (r.kind == "room") { while (i + 1 < ls.size()) { r.body += "\n" + ls[++i]; std::vector<Tok> u = tokenize(ls[i]); if (!u.empty() && u[0].s == "end") break; } }
             if ((r.kind == "paint" || r.kind == "paints") && t.size() >= 4) r.key = r.kind + " " + t[1].s + " " + t[2].s + " " + t[3].s;
-            else if (t.size() >= 2 && (r.kind == "level" || r.kind == "room" || r.kind == "door" || r.kind == "window" || r.kind == "box" || r.kind == "light" || r.kind == "camera" || r.kind == "enemy" || r.kind == "prop" || r.kind == "speed" || r.kind == "turn")) r.key = r.kind + " " + t[1].s;
+            else if (t.size() >= 2 && (r.kind == "level" || r.kind == "room" || r.kind == "door" || r.kind == "window" || r.kind == "box" || r.kind == "light" || r.kind == "camera" || r.kind == "enemy" || r.kind == "prop" || r.kind == "speed" || r.kind == "turn" || r.kind == "stun")) r.key = r.kind + " " + t[1].s;
             else r.key = r.kind;
             out.push_back(r);
         }
@@ -604,7 +604,12 @@ struct Editor {
             NF("aware rings (m)", "loud", [&z] { return z.loudR; }, [&z](float v) { z.loudR = clampf(v, 0, 200); z.quietR = tmin(z.quietR, z.loudR); z.senseR = tmin(z.senseR, z.quietR); }, .5f, true, false);
             { std::string ty = ZK_NAMES[zombieKind(z.kind, (int)i)]; Scene* cs = &c;   /* shared by every enemy of this type */
               std::string lb = "speed (all " + ty + "s)"; NF(lb.c_str(), "x", [cs, ty] { return cs->speedOf(ty); }, [cs, ty](float v) { v = clampf(v, .1f, 5); if (fabsf(v - 1) < .001f) cs->mobSpeed.erase(ty); else cs->mobSpeed[ty] = v; }, .05f, false, false);
-              std::string lt = "turning (all " + ty + "s)"; NF(lt.c_str(), "x", [cs, ty] { return cs->turnOf(ty); }, [cs, ty](float v) { v = clampf(v, .1f, 10); if (fabsf(v - 1) < .001f) cs->mobTurn.erase(ty); else cs->mobTurn[ty] = v; }, .1f, false, false); }
+              std::string lt = "turning (all " + ty + "s)"; NF(lt.c_str(), "x", [cs, ty] { return cs->turnOf(ty); }, [cs, ty](float v) { v = clampf(v, .1f, 10); if (fabsf(v - 1) < .001f) cs->mobTurn.erase(ty); else cs->mobTurn[ty] = v; }, .1f, false, false);
+              /* stun: the threshold is rolled between min and max per spawn (and after each stun); the buildup drains per second */
+              std::string ls = "stun (all " + ty + "s)";
+              NF(ls.c_str(), "min", [cs, ty] { return cs->stunOf(ty).mn; }, [cs, ty](float v) { auto s = cs->stunOf(ty); s.mn = v; s.mx = tmax(s.mx, v); cs->setStun(ty, s); }, .5f, false, false);
+              NF(ls.c_str(), "max", [cs, ty] { return cs->stunOf(ty).mx; }, [cs, ty](float v) { auto s = cs->stunOf(ty); s.mx = v; s.mn = tmin(s.mn, v); cs->setStun(ty, s); }, .5f, true, false);
+              NF(ls.c_str(), "drain/s", [cs, ty] { return cs->stunOf(ty).decay; }, [cs, ty](float v) { auto s = cs->stunOf(ty); s.decay = v; cs->setStun(ty, s); }, .1f, true, false); }
             F("description", z.desc, [&z](const std::string& s) { z.desc = s; })->multi = true;
         }
     }

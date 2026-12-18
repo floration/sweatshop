@@ -75,14 +75,14 @@ scene scenes\sample.scn: 3 floors, 6 rooms, 9 doors/windows, 15402 faces, 11 cam
 round trip: identical (15132 chars)
 round trip values: boxes and rooms preserved
 baked hallA in 172 ms
-baked hallB in 140 ms
+baked hallB in 141 ms
 baked corrW in 141 ms
-baked corrE in 172 ms
+baked corrE in 171 ms
 baked office in 219 ms
 baked store in 203 ms
-baked archive in 140 ms
-baked yardA in 110 ms
-baked yardB in 140 ms
+baked archive in 141 ms
+baked yardA in 109 ms
+baked yardB in 141 ms
 baked yardC in 125 ms
 baked yardD in 125 ms
 walk: frame 132 camera -> hallB at 4.49 6.66
@@ -117,7 +117,7 @@ zombie: zombie at 6.40 1.90, 5 shots to kill
 zombie: rings 3.0/7.0/14.0 m - standing still 4.0 m away it is unaware (ok); running there wakes it (ok); at 10 m running goes unheard (ok), a shot wakes it (ok)
 zombie: aware 1, came to 2.39 m of you after 3.6 s (state 1)
 zombie: aiming turned you from 0 to 21 deg
-zombie: down after 5 shots (5 hit), you at 100 hp
+zombie: down after 6 shots (5 hit), you at 75 hp
 zombie: around the pillar -> REACHED YOU, 1.04 m from you after 3.6 s (path 4 pts)
 zombie: bit you after 1.2 s, you at 75 hp
 zombie: you died after 4 bites
@@ -126,13 +126,15 @@ zombie speed: run 0 state 1 here 1 walk 1
 zombie speed: run 1 state 1 here 1 walk 1
 zombie turning: guard came round 43 deg at x1, 129 deg at x3 in 0.5 s (ok); crawler default x2.50
 zombie speed: guard moved 0.73 m at x1, 1.46 m at x2 (ok); saved as "speed line kept"
+stun: guard threshold 2.0-4.0, drain 0.6/s: 12 quick pistol hits -> 3 stuns (not every hit, ok); thresholds rolled 3.14 2.25 2.91 2.42; 8 hits 2 s apart -> 0 stuns (drained, ok)
+stun: scene line kept
 blood: pool centre red 0 in the dark, 156 in the flashlight (was a fixed 70 before)
 fp: Q -> phase 1 (target 0)
 fp: baked the first-person view in 172 ms
 fp: gun 15% up after 0.1 s
-fp: recoil moved the crosshair 22.1 px UP, 6.4 px left of the mouse
-fp: moved the mouse 6 px right: the crosshair is still 20.2 px above the mouse (kick kept, was 20.8)
-fp: zombie down after 12 shots (3 hit, one aimed at the head), you at 100 hp
+fp: recoil moved the crosshair 24.9 px UP, 10.2 px left of the mouse
+fp: moved the mouse 6 px right: the crosshair is still 22.7 px above the mouse (kick kept, was 23.4)
+fp: zombie down after 8 shots (3 hit, one aimed at the head), you at 100 hp
 fp: back to the room camera 1.4 s after the kill (phase 0, camera hallB)
 fp: Q with no zombie near: phase 1 (target -1)
 fp: investigate the clock -> "The clock stopped at a quarter to four. The second hand twitches, but it never moves on.  (noted)"

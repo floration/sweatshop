@@ -95,6 +95,11 @@ ASSETS (models\ and textures\ next to the exe)
   (guard, clerk, drifter, janitor, crawler, worm): change it on one and they all change. Saved as "speed <type> <x>" lines. "turning (all <type>s)" works the
   same way for how fast they come round to face you (saved as "turn <type> <x>"; the crawler starts at x2.5). The sample scene's crawler speed is x5 (its top setting: about 5.75 m/s, faster than
   you can run).
+  Stun: enemies aren't knocked back by every hit. Each one has a hidden stun bar: a hit adds the weapon's stun value
+  (pistol: 1), the bar drains over time, and when it fills the enemy is stunned (the knock-back), the bar empties and
+  a new threshold is rolled. "stun (all <type>s)" sets the threshold range min..max (rolled per spawn and after each
+  stun) and the drain per second; saved as "stun <type> <min> <max> <drain>". Defaults: clerk/drifter 1-3, drain .5;
+  guard/janitor 2-4, .6; crawler 3-5, .7; worm 2-4, .5.
   Awareness: each enemy has three rings, drawn on the map (faint dotted for all, solid for the selected one) and set
   in "aware rings (m)": red "always" - step inside and it notices you whatever you do; orange "run" - you may walk
   but running or a loud noise gives you away; yellow "loud" - move freely but a loud noise (a gunshot) still does.

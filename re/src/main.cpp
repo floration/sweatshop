@@ -286,6 +286,15 @@ static void runShots() {
             LOG("zombie turning: %s came round %.0f deg at x1, %.0f deg at x3 in 0.5 s (%s); crawler default x%.2f", ty.c_str(), turned[0], turned[1], turned[1] > turned[0] * 1.8f ? "ok" : "NOT FASTER", g_E.sc.turnOf("crawler")); }
           g_E.sc.mobSpeed.erase(ty); Scene c4; c4.parse("speed " + ty + " 1.75\n"); std::string tx = c4.text();
           LOG("zombie speed: %s moved %.2f m at x1, %.2f m at x2 (%s); saved as \"%s\"", ty.c_str(), moved[0], moved[1], moved[1] > moved[0] * 1.5f ? "ok" : "NOT FASTER", tx.find("speed " + ty + " 1.75") != std::string::npos ? "speed line kept" : "LOST"); }
+        // stun buildup: hits in quick succession, then spaced out so the bar drains between them
+        { auto& sc = g_E.sc; startPlay(sc.spawnFloor, P(6.5f, 5.6f), PI / 2); auto& z = g_G.zs[0]; z.pos = g_G.pos + V(-6, 0, 0); z.aware = false; z.st = Z_IDLE;
+          std::string ty = ZK_NAMES[z.look]; auto s = sc.stunOf(ty); int hits = 0, st0 = g_G.stuns; std::string ats; char b[32]; snprintf(b, 32, "%.2f", z.stunAt); ats = b;
+          for (int i = 0; i < 12; i++) { g_G.addStun(z, Game::STUN_PISTOL); hits++; if (z.st == Z_HURT) { snprintf(b, 32, " %.2f", z.stunAt); ats += b; z.st = Z_IDLE; } }
+          int quick = g_G.stuns - st0; st0 = g_G.stuns; z.stun = 0;
+          for (int i = 0; i < 8; i++) { g_G.addStun(z, Game::STUN_PISTOL); z.st = Z_IDLE; for (int k = 0; k < 120; k++) z.stun = tmax(0.0f, z.stun - s.decay / 60); }
+          LOG("stun: %s threshold %.1f-%.1f, drain %.1f/s: 12 quick pistol hits -> %d stuns (%s); thresholds rolled %s; 8 hits 2 s apart -> %d stuns (%s)", ty.c_str(), s.mn, s.mx, s.decay, quick,
+              quick > 0 && quick < 12 ? "not every hit, ok" : "WRONG", ats.c_str(), g_G.stuns - st0, s.mn > 1 ? (g_G.stuns - st0 == 0 ? "drained, ok" : "WRONG") : "min 1: every hit");
+          Scene c5; c5.parse("stun " + ty + " 2.50 4.00 0.30\n"); LOG("stun: scene line %s", c5.text().find("stun " + ty + " 2.50 4.00 0.30") != std::string::npos ? "kept" : "LOST"); }
         // blood is lit: a pool half in the flashlight beam, with the light off and on
         { memset(g_in.down, 0, sizeof g_in.down); startPlay(sc.spawnFloor, P(6.2f, 5.0f), -PI / 2 - .35f); g_G.zs.resize(1); auto& Zb = g_G.zs[0]; Zb.pos = g_G.pos + fwdOf(g_G.yaw) * 2.6f; Zb.st = Z_DEAD; Zb.stT = 5; Zb.poolR = .8f; Zb.yaw = g_G.yaw;
           g_G.update(1 / 30.0f); Zb.poolR = .8f; int pc = -1; float bestD = 1e9f;
