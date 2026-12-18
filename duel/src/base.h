@@ -88,10 +88,14 @@ static const ZapCol ZAP_PAL[] = {
   {"MAGENTA", {1, 0.1f, 0.9f}}, {"PINK", {1, 0.5f, 0.75f}}, {"PLASMA", {0.224f, 0.341f, 0.110f}},
   {"ROCKET", {0.937f, 0.227f, 0.047f}},
   {"PLAYER", {1, 1, 1}}, {"ENEMY", {0, 0, 0}},  // (filled in when drawn: your colour, the enemy's colour)
+  {"NONE", {0, 0, 0}},                           // (not drawn at all)
 };
 static const int ZAP_NPAL = (int)(sizeof ZAP_PAL / sizeof ZAP_PAL[0]);
-static const int ZAP_PAL_PLAYER = 16, ZAP_PAL_ENEMY = 17;
+static const int ZAP_PAL_PLAYER = 16, ZAP_PAL_ENEMY = 17, ZAP_PAL_NONE = 18;
 static int gZapLineCol = ZAP_PAL_PLAYER, gZapFillCol = ZAP_PAL_ENEMY;
+// F3 ZIGZAG SPIKES: 0 = spaced evenly along the outline (spiky everywhere), 1 = the old way, evenly by angle
+// around the body's middle (wider spikes where the outline is far from it, like the legs)
+static int gZapAlgo = 0;
 static uint32_t gFrameNo = 0;  // rendered frames so far (main loop; the shaft zap flicker counts these)
 static std::vector<Vtx> gSk;                         // textured characters (uv into the model texture)
 static V3 gCamPos, gCamR, gCamU, gCamF;

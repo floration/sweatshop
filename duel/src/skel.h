@@ -862,6 +862,23 @@ static void zapOutline(size_t from, size_t to, float t, int pi) {
   for (int ri = 0; ri < NR; ri++) {
     const Ring& R = RINGS[ri];
     std::vector<V3>& pts = ringPts[ri];
+    if (gZapAlgo == 1) {
+      // F3 ZIGZAG SPIKES = BY ANGLE (OLD): kinks evenly by angle around the body's middle, pushed out radially
+      float a0 = rnd() * 2 * PI / R.nk;
+      pts.clear();
+      for (int k = 0; k < R.nk; k++) {
+        float a = a0 + (k + (rnd() - 0.5f) * jit) * 2 * PI / R.nk;
+        float fb = (a / (2 * PI) + 0.5f) * NB;
+        fb = fmodf(fb, (float)NB); if (fb < 0) fb += NB;
+        int b0 = (int)fb % NB, b1 = (b0 + 1) % NB;
+        float base = sm[b0] + (sm[b1] - sm[b0]) * (fb - floorf(fb));
+        float rr = maxf(1.0f, base + R.pad + ((k & 1) ? -R.amp * 0.6f : R.amp) * (0.4f + 0.6f * rnd()));
+        pts.push_back(c + rt * (cosf(a) * rr) + up * (sinf(a) * rr));
+      }
+      pts.push_back(pts[0]);
+      pts.push_back(pts[1]);
+      continue;
+    }
     // goochie: spiky everywhere. The kinks used to be spaced evenly by angle around the body's middle, so where the
     // outline is far from it (the legs) they came out wide and blunt. Now the padded silhouette is traced as a
     // closed 2D curve (in the camera plane) and the kinks are spaced evenly along its length, each pushed along
@@ -899,7 +916,7 @@ static void zapOutline(size_t from, size_t to, float t, int pi) {
     pts.push_back(pts[0]);
     pts.push_back(pts[1]);  // (one past the start so the closing corner is joined)
   }
-  for (int ri = 0; ri < NR; ri++) {
+  for (int ri = 0; ri < NR && gZapFillCol != ZAP_PAL_NONE; ri++) {  // (FILL NONE: no fill)
     const std::vector<V3>& pts = ringPts[ri];
     for (size_t k = 0; k + 2 < pts.size(); k++) {
       pv(gZapBg, c, nrm, black, MAT_EMIT, 0); pv(gZapBg, pts[k], nrm, black, MAT_EMIT, 0); pv(gZapBg, pts[k + 1], nrm, black, MAT_EMIT, 0);
@@ -910,7 +927,7 @@ static void zapOutline(size_t from, size_t to, float t, int pi) {
   // white-hot core, glow-blended (gZapFx, right after the fill, still behind the players). THICKNESS scales both.
   static std::vector<V3> crack;
   float glow[4] = {white[0], white[1], white[2], 1.3f}, core[4] = {1, 1, 1, 1.0f};
-  for (int ri = 0; ri < NR; ri++) {
+  for (int ri = 0; ri < NR && gZapLineCol != ZAP_PAL_NONE; ri++) {  // (LINE NONE: no line)
     const std::vector<V3>& pts = ringPts[ri];
     if (pts.size() < 3) continue;
     crack.clear();
