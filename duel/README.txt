@@ -244,7 +244,9 @@ CONTROLS (the defaults: every one is an action you can rebind in OPTIONS' HOTKEY
                   back over the dimmed game.
   OPTIONS         laid out like the F1 panels over the main menu: the HOTKEYS boxes (below) in the left black
                   third, the settings panel in the right one (no OPTIONS title: its first heading, PLAYER, sits
-                  in the title spot). The crosshair preview is a world-grey disc
+                  in the title spot). The title, the eclipse and the START • OPTIONS • QUIT line
+                  stay up in the middle (OPTIONS underlined; clicking START, QUIT or RESUME leaves the page
+                  and does that). The crosshair preview is a world-grey disc
                   beside the CROSSHAIR rows: its top level with the top of EDIT LAYER, its bottom with the
                   bottom of COLOUR, centred across the pocket between the longest of those rows and the
                   panel's right edge; no title or border, but a long solid shadow down-right like the main

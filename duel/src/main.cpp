@@ -631,8 +631,8 @@ static bool gStartMenu = false;
 // menu can't be closed, the simulation doesn't run and the menu sits on a solid dark grey background.
 static bool gInMatch = false;
 static bool menuItemShown(int i) {
-  if (gOptions) return false;  // (the options are panels now, not the centred list)
-  if (gStartMenu) return i == MI_JOIN || i == MI_HOST || i == MI_SBACK;
+  // (on the OPTIONS page the main line stays up too, goochie)
+  if (gStartMenu && !gOptions) return i == MI_JOIN || i == MI_HOST || i == MI_SBACK;
   // PRACTICE isn't listed any more (goochie moved it to the F1 debug menu)
   return i == MI_START || i == MI_OPTIONS || i == MI_QUIT || (gInMatch && i == MI_RESUME);
 }
@@ -969,11 +969,12 @@ static void drawMenu() {
     float room = bot - top;
     if (room > 40) drawEye(cx, (top + bot) * 0.5f, gScrW / 3 * 0.62f, room * 0.78f, sh);
   }
-  // goochie: the OPTIONS page keeps the title and the eclipse (in the same spot), with its panels either side
-  if (gOptions) { drawOptions(); return; }
+  // goochie: the OPTIONS page keeps the title, the eclipse and the START • OPTIONS • QUIT line (OPTIONS underlined)
+  // in the same spots, with its panels either side
+  if (gOptions) drawOptions();
   for (int i = 0; i < MI_COUNT; i++) gItemY[i] = -1e9f;
   float tsh = gTextShadow > 0 ? (float)shadowLen((int)gItemH) : 0;
-  if (!gStartMenu) {
+  if (!gStartMenu || gOptions) {
     // one right-aligned line, START • OPTIONS • QUIT: the dots are drawn (the font has no bullet), each a small
     // white disc centred on the capitals' height with the letters' solid down-right shadow
     float dotR = maxf(1.5f, gItemH * 0.19f);
@@ -1008,7 +1009,8 @@ static void drawMenu() {
       float w = textW(lab, sc);
       gItemY[i] = yBot; gItemX0[i] = x; gItemX1[i] = x + w;
       text(x, yBot, sc, lab, 1, 1, 1, 1, 0);
-      if (i == gSel) hoverUnderline(x, yBot, sc, lab);  // the hovered / selected one: underlined (goochie)
+      // the hovered / selected one underlined (goochie); on the OPTIONS page, OPTIONS
+      if (i == (gOptions ? (int)MI_OPTIONS : gSel)) hoverUnderline(x, yBot, sc, lab);
       x += w;
     }
   } else {
@@ -1334,6 +1336,17 @@ static void hkInput(bool kb) {
 static void optInput() {
   if (gHkCap) { hkInput(true); return; }
   if (gKeyHit[VK_ESCAPE]) { optClose(); return; }
+  // the START • OPTIONS • QUIT line stays clickable here: START / QUIT / RESUME leave the page and do their thing
+  if (gLmbHit)
+    for (int i : {(int)MI_RESUME, (int)MI_START, (int)MI_QUIT}) {
+      if (!menuItemShown(i)) continue;
+      if (gMouseY >= gItemY[i] - gItemH * 0.4f && gMouseY < gItemY[i] + gItemH * 1.4f &&
+          gMouseX >= gItemX0[i] - gItemH * 0.5f && gMouseX < gItemX1[i] + gItemH * 0.5f) {
+        gOptions = false; gHotkeys = false; gSwallow = true;
+        menuActivate(i);
+        return;
+      }
+    }
   if (gKeyHit[VK_TAB]) { gHotkeys = !gHotkeys; sndSwitch(); }
   bool kb = !gHotkeys;  // (who has the keyboard is settled before either panel moves it)
   hkInput(!kb);
