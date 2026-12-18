@@ -1393,14 +1393,23 @@ static void drawHud(bool scores) {
     if (!own) LINE[0] = LINE[1] = LINE[2] = 0.299f * wc[0] + 0.587f * wc[1] + 0.114f * wc[2];
     (void)CHERRY;
     uiRect(x, y0, sw, sh, 0, 0, 0, cur ? 0.6f : 0.35f);
-    if (cur) { uiRect(x - 2 * u, y0, u, sh, CRIMSON[0], CRIMSON[1], CRIMSON[2], 1); }
+    // goochie: the selected gun's mark is white, and both it and the line along the bottom get the letters' solid
+    // black down-right shadow (one pixel step at a time, like hoverUnderline)
+    (void)CRIMSON;
+    const int lsh = gTextShadow > 0 ? shadowLen((int)capH(small)) : 0;
+    auto shadowRect = [&](float rx, float ry, float rw, float rh) {
+      for (int k = 1; k <= lsh; k++) uiRect(rx + k, ry + k, rw, rh, 0, 0, 0, 1);
+    };
+    if (cur) { shadowRect(x - 2 * u, y0, u, sh); uiRect(x - 2 * u, y0, u, sh, 1, 1, 1, 1); }
     gTextTint = LINE;
     text(x + 3 * u, y0 + 3 * u, small, WD[w].name, 1, 1, 1);  // no hotkey numbers (goochie)
     if (w == W_PISTOL && pistolReloading(me)) text(x + sw - 3 * u, y0 + 3 * u, small, "RELOAD", 1, 1, 1, 1, 2);
     gTextTint = nullptr;
     float k = me.cd[w] > 0 && me.cdMax[w] > 0 ? clampf(me.cd[w] / me.cdMax[w], 0, 1) : 0;
-    if (k > 0) uiRect(x + 3 * u, y0 + sh - 3 * u, (sw - 6 * u) * (1 - k), u, 1, 1, 1, 0.8f);
-    else uiRect(x + 3 * u, y0 + sh - 3 * u, sw - 6 * u, u, LINE[0], LINE[1], LINE[2], 0.8f);
+    float lw = k > 0 ? (sw - 6 * u) * (1 - k) : sw - 6 * u;
+    if (lw > 0) shadowRect(x + 3 * u, y0 + sh - 3 * u, lw, u);
+    if (k > 0) uiRect(x + 3 * u, y0 + sh - 3 * u, lw, u, 1, 1, 1, 0.8f);
+    else uiRect(x + 3 * u, y0 + sh - 3 * u, lw, u, LINE[0], LINE[1], LINE[2], 0.8f);
     gUiDither = false;
   }
   // score and clock (goochie: no names, no top-left status / frag feed, no FPS / UPS). The clock is the seconds

@@ -19,7 +19,8 @@ effects pass, which is now premultiplied (vk.h blend 3): glows still add, the sh
 
 HUD: the guns are listed top to bottom in the bottom-right corner (the last one level with the bottom of the health
 number) as slots with each gun's name in text, name and line in the gun's own colour (grey when not owned) (the icons, goochie's SVGs in src\icons.h, are used for the map's
-pickups), the current one marked by a crimson bar at its left; no ammo counts and no separate current-weapon name
+pickups), the current one marked by a white bar at its left (that bar and each gun's line along the bottom carry
+the same solid black down-right shadow as the text); no ammo counts and no separate current-weapon name
 (the pistol's slot says RELOAD while it reloads); each slot's bottom line shows its refire timer. -shot also saves shots\duel_icons.png (4x zoom). Guns you
 haven't picked up are greyed out (0% saturation, 1x1 checkerboard dither).
 The score at the top is just "your frags : theirs" (no names). The match clock sits in the top-left corner,
