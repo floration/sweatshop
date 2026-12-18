@@ -1522,32 +1522,50 @@ static FootTrail gFoot[2][TRAIL_N];
 static bool gTrailOn[TRAIL_N] = {true, true, true, true, true, true};
 static const char* TRAIL_NAME[TRAIL_N] = {"LEFT FOOT", "RIGHT FOOT", "LEFT HAND", "RIGHT HAND", "HEAD", "TORSO"};
 // goochie: on death a trail isn't cut. It stops growing, its far end keeps fading away as usual, and the end where
-// the player was tapers to a point (over the last FT_TAPER units) instead of stopping at full width. It's cleared
-// when the player respawns.
+// the player was tapers to a point (over the last FT_TAPER units) instead of stopping at full width. goochie: it
+// isn't cleared on respawn (or a teleport) either: it's handed to a "left behind" copy (gFootGhost) that just keeps
+// fading out until it's gone, while a fresh trail starts at the new spot.
 static const float FT_TAPER = 24;
-static void footTrail(FootTrail& ft, const Player& p, V3 feet, float t) {
-  if (t < ft.lastT) ft.n = 0;
-  if (p.alive) {
-    if (ft.dead) { ft.n = 0; ft.dead = false; }                              // respawned
-    if (ft.n && len(feet - ft.p[ft.n - 1]) > 120) ft.n = 0;                  // teleported
-  } else ft.dead = true;
-  ft.lastT = t;
+static FootTrail gFootGhost[2][TRAIL_N];
+static void trailAge(FootTrail& ft, float t) {  // drop the points older than TRAIL TIME
   int k = 0;
-  float life = FT_LIFE;
-  while (k < ft.n && t - ft.t[k] > life) k++;
+  while (k < ft.n && t - ft.t[k] > FT_LIFE) k++;
   if (k) { for (int i = k; i < ft.n; i++) { ft.p[i - k] = ft.p[i]; ft.t[i - k] = ft.t[i]; } ft.n -= k; }
+}
+static void trailDraw(const V3* pts, int n, const float* col, bool dead);
+static void footTrail(FootTrail& ft, const Player& p, V3 feet, float t) {
+  FootTrail& gh = (&gFootGhost[0][0])[&ft - &gFoot[0][0]];
+  if (t < ft.lastT) { ft.n = 0; gh.n = 0; }
+  bool leave = false;
+  if (p.alive) {
+    if (ft.dead) { leave = true; ft.dead = false; }                          // respawned
+    else if (ft.n && len(feet - ft.p[ft.n - 1]) > 120) leave = true;         // teleported
+  } else ft.dead = true;
+  if (leave) { gh = ft; gh.dead = true; ft.n = 0; }  // the old trail stays behind and fades out on its own
+  ft.lastT = t;
+  trailAge(ft, t);
+  if (gh.n) {
+    trailAge(gh, t);
+    if (gh.n >= 2) trailDraw(gh.p, gh.n, p.col, true);
+  }
   if (p.alive && (ft.n == 0 || len(feet - ft.p[ft.n - 1]) > 2) && (ft.n == 0 || t - ft.t[ft.n - 1] > 1.0f / 90)) {
     if (ft.n == FT_MAX) { for (int i = 1; i < ft.n; i++) { ft.p[i - 1] = ft.p[i]; ft.t[i - 1] = ft.t[i]; } ft.n--; }
     ft.p[ft.n] = feet; ft.t[ft.n] = t; ft.n++;
   }
-  V3 pts[FT_MAX + 1];
+  static V3 pts[FT_MAX + 1];
   int n = 0;
   for (int i = 0; i < ft.n; i++) pts[n++] = ft.p[i];
   if (p.alive && n && len(feet - pts[n - 1]) > 0.5f) pts[n++] = feet;  // always reaches the feet this frame
   if (n < 2) return;
-  float c0[4] = {p.col[0], p.col[1], p.col[2], 0}, c1[4] = {p.col[0], p.col[1], p.col[2], 0.7f};
+  trailDraw(pts, n, p.col, ft.dead);
+}
+static void trailDraw(const V3* pts, int n, const float* col, bool dead) {
+  const float* pc = col;
+  float c0[4] = {pc[0], pc[1], pc[2], 0}, c1[4] = {pc[0], pc[1], pc[2], 0.7f};
   float w0[4] = {1, 1, 1, 0}, w1[4] = {1, 1, 1, 0.5f};
-  if (!ft.dead) {
+  struct { float col[3]; } pp = {{pc[0], pc[1], pc[2]}};
+  auto& p = pp;
+  if (!dead) {
     ribbon(gFx, pts, n, 0.4f, 3.0f, c0, c1, true);
     ribbon(gFx, pts, n, 0.15f, 0.9f, w0, w1, true);  // a bright core
     return;
