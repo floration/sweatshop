@@ -820,6 +820,29 @@ struct Game {
                 float a = clampf((core * 1.4f + streak * .7f) * fl, 0, 1); if (a <= .01f) continue; int w = (int)(255 * tmin(1.0f, core * 2)); cv.pblend(xx, yy, RGBc(255, tmin(255, 30 + w), tmin(255, 20 + w * 3 / 4)), (int)(a * 255)); }
         }
     }
+    // shine the flashlight at a fixed camera and it blinds the lens: a hot white star where the torch is, streaks across
+    // the glass and the whole view washed out - stronger the more squarely it points at the camera and the nearer it is
+    float camFlash = 0;   // last frame's strength (the tests read it)
+    void torchFlare(Canvas& cv, const psx::Gte& g, vec3 tp, vec3 td, float inner, float outer, float range) {
+        using namespace psx; const Scene& sc = E->sc; camFlash = 0;
+        vec3 to = g.camPos - tp; float dl = len(to); if (dl < .3f || dl > range * 1.6f) return; to = to * (1 / dl);
+        float k = smooth(outer - .06f, inner + .03f, dot(td, to)); if (k <= 0) return;
+        vec3 hp3, hn; if (castFrom(tp, g.camPos, hp3, hn, dl - .4f)) return;   // a wall or box between the torch and the lens
+        k *= 1 - smooth(range * .45f, range * 1.6f, dl); if (k <= .01f) return; camFlash = k;
+        float sx, sy, z; bool onS = g.project(tp, sx, sy, z);
+        int wash = (int)(k * k * 105); if (wash > 0) cv.blend(0, 0, SW, SH, RGBc(255, 246, 225), tmin(120, wash));   // the lens floods with light
+        if (!onS) return; float R = 10 + 170 * k * k, fl = .9f + .1f * sinf(t * 23);
+        for (int yy = (int)(sy - R); yy <= (int)(sy + R); yy++) for (int xx = (int)(sx - R); xx <= (int)(sx + R); xx++) { if (xx < 0 || yy < 0 || xx >= SW || yy >= SH) continue;
+            float dx = xx - sx, dy = yy - sy, d = sqrtf(dx * dx + dy * dy) / R; if (d >= 1) continue;
+            float core = powf(1 - d, 2.6f), streak = (fabsf(dy) < 1.2f + 2.5f * k ? (1 - fabsf(dx) / R) * .85f : 0) + (fabsf(dx) < .8f + k ? (1 - fabsf(dy) / R) * .4f : 0)
+                + (fabsf(fabsf(dx) - fabsf(dy)) < 1 ? (1 - d) * .25f * k : 0);   // a faint diagonal star too
+            float a = clampf((core * 1.5f + streak * .75f) * fl * (.35f + .65f * k), 0, 1); if (a <= .01f) continue; int w = (int)(255 * tmin(1.0f, core * 2.2f));
+            cv.pblend(xx, yy, RGBc(tmin(255, 200 + w), tmin(255, 190 + w), tmin(255, 160 + w)), (int)(a * 255)); }
+        // a couple of ghost rings across the lens, mirrored through the centre of the frame
+        for (int gi = 1; gi <= 3; gi++) { float f = -.35f * gi, gx = SW * .5f + (sx - SW * .5f) * f, gy = SH * .5f + (sy - SH * .5f) * f, gr = 6 + gi * 5 * k;
+            for (int yy = (int)(gy - gr); yy <= (int)(gy + gr); yy++) for (int xx = (int)(gx - gr); xx <= (int)(gx + gr); xx++) { if (xx < 0 || yy < 0 || xx >= SW || yy >= SH) continue;
+                float d = sqrtf((xx - gx) * (xx - gx) + (yy - gy) * (yy - gy)) / gr; if (d >= 1) continue; cv.pblend(xx, yy, gi == 2 ? RGBc(160, 200, 255) : RGBc(255, 220, 160), (int)(k * 60 * (1 - d) * (d > .6f ? 1.5f : .6f))); } }
+    }
     void renderFp(Canvas& cv) {
         using namespace psx; const Gte& g = E->fpG;
         if (fpPhase == 2) { cv.resize(SW, SH); cv.fill(0, 0, SW, SH, RGBc(0, 0, 0)); return; }   // still baking
@@ -891,12 +914,14 @@ struct Game {
         for (auto& z : zs) if (here(z)) { if (z.poolR > .02f) E->pools.push_back({ z.pos - fwdOf(z.yaw) * .45f, z.poolR, z.seed }); E->extras.push_back({ zPose(z), z.pos, z.yaw, z.look, z.st, z.stT, z.seed, z.gait }); }
         if (torch && (deadT < 0 || deadT < .6f)) { vec3 f = fwdOf(yaw); vec3 r = V(-f.z, 0, f.x); E->fl.on = true; E->fl.pos = pos + V(0, 1.3f, 0) + f * .3f + r * .1f;
             float tilt = anim == A_AIM ? .08f : .2f; E->fl.dir = norm(f * cosf(tilt) + V(0, -sinf(tilt), 0)); }
+        bool torchOn = E->fl.on; vec3 torchP = E->fl.pos, torchD = E->fl.dir; float torchIn = E->fl.inner, torchOut = E->fl.outer, torchR = E->fl.range;   // frame() clears fl
         float deathFade = deadT >= 0 ? clampf((deathR - 1.7f) / (DEATH_SCREEN - 1.7f), 0, 1) : 0;   // slow motion, then to black
         Key k = currentPose(); E->frame(cam, realtime, true, k, pos, yaw, deadT >= 0 ? 0 : sinf(t * 2.1f), &sparks, flash, tmax(fadeT, deathFade), muzzle());
         if (showVram) { cv.resize(VW, VH); for (int y = 0; y < VH; y++) for (int x = 0; x < VW; x++) cv.px[y * VW + x] = from555(E->gpu.vram[y * VW + x]); cv.text(6, 6, "VRAM 1024x512: framebuffers left, character page x640, room textures x704, CLUTs bottom rows", RGBc(255, 255, 120)); return; }
         cv.resize(SW, SH); E->gpu.display(cv.px.data());
         Gte g = E->camGte(cam);
         if (inSky()) rain(cv, 1 - deathFade);
+        if (torchOn) torchFlare(cv, g, torchP, torchD, torchIn, torchOut, torchR);
         if (showMask && cam < (int)E->bgs.size() && E->bgs[cam].ok) for (int i = 0; i < SW * SH; i++) { u16 d = E->bgs[cam].depth[i]; if (d != 0xffff) cv.pblend(i % SW, i / SW, RGBc(255 - tmin(255, d / 40), 40, tmin(255, d / 40)), 110); }
         if (showZones) {
             const Scene& sc = E->sc; float ey = sc.elev(floor); auto ln3 = [&](vec3 a, vec3 b, u32 c) { for (int s = 0; s < 24; s++) { vec3 p0 = mix(a, b, s / 24.0f), p1 = mix(a, b, (s + 1) / 24.0f); float x0, y0, z0, x1, y1, z1; if (g.project(p0, x0, y0, z0) && g.project(p1, x1, y1, z1)) cv.line((int)x0, (int)y0, (int)x1, (int)y1, c); } };

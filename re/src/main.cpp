@@ -117,6 +117,10 @@ static void runShots() {
       g_G.torch = false; g_G.render(cv); writePng("test_results/flashlight_off.png", cv.px.data(), cv.w, cv.h, 2);
       g_G.torch = true; LARGE_INTEGER q0, q1, qf; QueryPerformanceFrequency(&qf); QueryPerformanceCounter(&q0); g_G.render(cv); QueryPerformanceCounter(&q1); writePng("test_results/flashlight_on.png", cv.px.data(), cv.w, cv.h, 2);
       LOG("flashlight: %d lit polygons, frame %.1f ms", g_E.flashLit, (q1.QuadPart - q0.QuadPart) * 1000.0 / qf.QuadPart);
+      // shining it straight at the fixed camera: the lens flares
+      { float cfOff = g_G.camFlash; vec3 cp = g_E.sc.cams[g_G.cam].pos; g_G.yaw = atan2f(cp.x - g_G.pos.x, -(cp.z - g_G.pos.z)); g_G.anim = A_AIM; g_G.render(cv); writePng("test_results/flashlight_cam.png", cv.px.data(), cv.w, cv.h, 2);
+        float cfAt = g_G.camFlash; g_G.yaw += .9f; g_G.render(cv); writePng("test_results/flashlight_cam_side.png", cv.px.data(), cv.w, cv.h, 2);
+        LOG("flashlight: lens flare %.2f pointed away, %.2f at the camera, %.2f turned 50 deg off", cfOff, cfAt, g_G.camFlash); g_G.anim = A_IDLE; }
       g_G.realtime = true; g_G.render(cv); writePng("test_results/flashlight_realtime.png", cv.px.data(), cv.w, cv.h, 2); g_G.realtime = false;
       startPlay(0, P(12.0f, 3.0f), PI / 2); g_G.zs.clear(); g_G.update(1 / 30.0f); g_G.render(cv); writePng("test_results/flashlight_corridor.png", cv.px.data(), cv.w, cv.h, 2); }
     // the yard: run up the mud corridor toward the tower. It sweeps, locks its laser on, sounds the siren, fires.
