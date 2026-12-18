@@ -68,6 +68,8 @@ struct Vtx { float p[3]; float n[3]; float c[4]; float uv[2]; };
 static std::vector<Vtx> gW, gFx, gVm, gVmFx, gUi;  // world, glow, view model, view model glow, 2D
 // world-space geometry drawn over everything (its own cleared depth, before the view model): the laser's skeleton
 static std::vector<Vtx> gTop;
+// drawn right after the world with no depth test: over the world, under the player models (the shaft's zig-zags)
+static std::vector<Vtx> gZapBg;
 static uint32_t gFrameNo = 0;  // rendered frames so far (main loop; the shaft zap flicker counts these)
 static std::vector<Vtx> gSk;                         // textured characters (uv into the model texture)
 static V3 gCamPos, gCamR, gCamU, gCamF;

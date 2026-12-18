@@ -78,6 +78,7 @@ struct Renderer {
   VkPresentModeKHR presentMode = VK_PRESENT_MODE_FIFO_KHR;
   VkPipelineLayout pl;
   VkPipeline world, fx, ui, skin, bsp, bspAdd, post;
+  VkPipeline worldNoZ;  // the world shader with no depth test or write (gZapBg: over the world, under the players)
   VkDescriptorSetLayout dsl;
   VkDescriptorPool dpool;
   VkDescriptorSet fontSet, skinSet = 0, mapSet = 0, postSet = 0;
@@ -374,6 +375,7 @@ static void rendererInit(HINSTANCE hi, HWND hwnd) {
   VkShaderModule sf = shaderModule(spv_skin_frag, sizeof spv_skin_frag);
   VkShaderModule uv = shaderModule(spv_ui_vert, sizeof spv_ui_vert), uf = shaderModule(spv_ui_frag, sizeof spv_ui_frag);
   R.world = makePipeline(wv, wf, true, true, 0);
+  R.worldNoZ = makePipeline(wv, wf, false, false, 0);
   R.fx = makePipeline(wv, ff, true, false, 3);
   R.ui = makePipeline(uv, uf, false, false, 2);
   R.skin = makePipeline(wv, sf, true, true, 0);
@@ -582,9 +584,9 @@ static void renderFrame(const PushC& world, const PushC& vm) {
   if (r != VK_SUCCESS && r != VK_SUBOPTIMAL_KHR) return;
   vkResetFences(R.dev, 1, &f.fence);
 
-  std::vector<Vtx>* lists[7] = {&gW, &gFx, &gVm, &gVmFx, &gUi, &gSk, &gTop};
-  uint32_t first[7], count[7], at = 0;
-  for (int i = 0; i < 7; i++) {
+  std::vector<Vtx>* lists[8] = {&gW, &gFx, &gVm, &gVmFx, &gUi, &gSk, &gTop, &gZapBg};
+  uint32_t first[8], count[8], at = 0;
+  for (int i = 0; i < 8; i++) {
     uint32_t n = (uint32_t)lists[i]->size();
     if (at + n > MAXV) n = (MAXV - at) / 3 * 3;
     first[i] = at; count[i] = n;
@@ -639,13 +641,8 @@ static void renderFrame(const PushC& world, const PushC& vm) {
   }
   vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, R.world);
   if (count[0]) vkCmdDraw(cb, count[0], 1, first[0], 0);
-  if (count[5] && R.skinSet) {
-    vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, R.skin);
-    vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, R.pl, 0, 1, &R.skinSet, 0, 0);
-    vkCmdDraw(cb, count[5], 1, first[5], 0);
-    vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, R.pl, 0, 1, &R.fontSet, 0, 0);
-  }
-  if (map && R.mapAdd) {
+  auto drawMapAdd = [&]() {
+    if (!(map && R.mapAdd)) return;
     vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, R.bspAdd);
     vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, R.pl, 0, 1, &R.mapSet, 0, 0);
     vkCmdBindVertexBuffers(cb, 0, 1, &R.mapVb, &off);
@@ -653,7 +650,22 @@ static void renderFrame(const PushC& world, const PushC& vm) {
     vkCmdDrawIndexed(cb, R.mapAdd, 1, R.mapOpaque, 0, 0);
     vkCmdBindVertexBuffers(cb, 0, 1, &f.vb, &off);
     vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, R.pl, 0, 1, &R.fontSet, 0, 0);
+  };
+  if (count[7]) {
+    // the shaft's zig-zag rings: painted over the whole world (its glowing surfaces too, so those come first this
+    // frame) in list order with no depth test, so the player models drawn next (depth-tested against the world
+    // only) always come out in front of them
+    drawMapAdd();
+    vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, R.worldNoZ);
+    vkCmdDraw(cb, count[7], 1, first[7], 0);
   }
+  if (count[5] && R.skinSet) {
+    vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, R.skin);
+    vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, R.pl, 0, 1, &R.skinSet, 0, 0);
+    vkCmdDraw(cb, count[5], 1, first[5], 0);
+    vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, R.pl, 0, 1, &R.fontSet, 0, 0);
+  }
+  if (!count[7]) drawMapAdd();
   vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, R.fx);
   // effects sample the skin texture array (its layer 3 holds the blood splats)
   if (R.skinSet) vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, R.pl, 0, 1, &R.skinSet, 0, 0);

@@ -723,8 +723,14 @@ static void zapOutline(size_t from, size_t to, float t, int pi) {
   struct Ring { int nk; float pad, amp; };
   const Ring RINGS[2] = {{22, 3.0f, 4.0f}, {30, 9.0f, 6.0f}};
   const float white[3] = {1, 1, 1};
-  static std::vector<V3> pts;
-  for (const Ring& R : RINGS) {
+  // goochie: filled black, behind the players but over the world (gZapBg, see vk.h): each ring's inside is a black
+  // fan from the body's middle, all fills first, then both white lines on top
+  static std::vector<V3> ringPts[2];
+  const float black[4] = {0, 0, 0, 1};
+  V3 nrm = norm(gCamPos - c);
+  for (int ri = 0; ri < 2; ri++) {
+    const Ring& R = RINGS[ri];
+    std::vector<V3>& pts = ringPts[ri];
     float a0 = rnd() * 2 * PI / R.nk;
     pts.clear();
     for (int k = 0; k < R.nk; k++) {
@@ -738,9 +744,15 @@ static void zapOutline(size_t from, size_t to, float t, int pi) {
     }
     pts.push_back(pts[0]);
     pts.push_back(pts[1]);  // (one past the start so the closing corner is joined)
-    // over the world (gTop: never hidden by walls, goochie), like the skeleton
-    ribbonSolid(pts.data(), (int)pts.size(), maxf(0.6f, dist * 0.0015f), white, 4, &gTop);
   }
+  for (int ri = 0; ri < 2; ri++) {
+    const std::vector<V3>& pts = ringPts[ri];
+    for (size_t k = 0; k + 2 < pts.size(); k++) {
+      pv(gZapBg, c, nrm, black, MAT_EMIT, 0); pv(gZapBg, pts[k], nrm, black, MAT_EMIT, 0); pv(gZapBg, pts[k + 1], nrm, black, MAT_EMIT, 0);
+    }
+  }
+  for (int ri = 0; ri < 2; ri++)
+    ribbonSolid(ringPts[ri].data(), (int)ringPts[ri].size(), maxf(0.6f, dist * 0.0015f), white, 0, &gZapBg);
 }
 
 // ---- drawing (2D, software) ---------------------------------------------------------------------------------------
