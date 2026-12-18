@@ -1022,8 +1022,10 @@ static void drawMenu() {
       float fl, fr, fa, ll, lr, la;
       glyphInk(measure[0], sc, &fl, &fr, &fa);
       glyphInk(measure[strlen(measure) - 1], sc, &ll, &lr, &la);
-      float ink = w - fl - (la - lr);  // (centred on its white pixels too)
-      float x = floorf(thirdMid - ink * 0.5f - fl);
+      // goochie: right-aligned, each line's rightmost white pixel on the same column as the START • OPTIONS • QUIT
+      // line's (gScrW - cornerM)
+      float x = floorf(gScrW - cornerM - (w - (la - lr)));
+      (void)fl; (void)thirdMid;
       gItemY[i] = yy; gItemX0[i] = x; gItemX1[i] = x + w;
       text(x, yy, sc, lab, 1, 1, 1, 1, 0);
       if (i == gSel) hoverLabel(x, yy, sc, measure);  // (JOIN: just the word, not the address)

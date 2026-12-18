@@ -237,7 +237,8 @@ CONTROLS (the defaults: every one is an action you can rebind in OPTIONS' HOTKEY
                   letters shrink until it fits with a margin. The dots between them are drawn (the font has
                   no bullet): small white discs centred on the capitals' height, with the letters' shadow.
                   Left/Right (or Up/Down) walk the line, Enter / click uses one. START opens a list in the same
-                  place, each line centred in the black third, the last on the same bottom line: JOIN <ip> (type the address while it's picked), HOST (UDP 27960), BACK
+                  place, right-aligned: each line's last white pixel on the same column as the end of the
+                  START • OPTIONS • QUIT line, the last line on the same bottom line: JOIN <ip> (type the address while it's picked), HOST (UDP 27960), BACK
                   (ESC also goes back). JOIN or HOST starts a match, or PRACTICE in the F1 panel (until then
                   ESC doesn't close the menu and nothing is simulated). In a match ESC brings the same menu
                   back over the dimmed game.
