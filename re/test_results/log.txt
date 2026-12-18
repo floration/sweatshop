@@ -80,11 +80,11 @@ baked corrW in 140 ms
 baked corrE in 188 ms
 baked office in 203 ms
 baked store in 219 ms
-baked archive in 140 ms
-baked yardA in 110 ms
-baked yardB in 140 ms
-baked yardC in 125 ms
-baked yardD in 125 ms
+baked archive in 125 ms
+baked yardA in 125 ms
+baked yardB in 125 ms
+baked yardC in 140 ms
+baked yardD in 110 ms
 walk: frame 132 camera -> hallB at 4.49 6.66
 walk: ended at 2.94 1.70 after 2 camera(s)
 door hall: went through, floor 0 -> 0, now at 10.90 0.00 3.10, camera corrE
@@ -97,7 +97,7 @@ yard: sentry state 0 -> 1 at 54.0 m from the tower (z -33.6)
 yard: sentry state 1 -> 2 at 40.0 m from the tower (z -47.6)
 yard: sentry state 2 -> 3 at 28.0 m from the tower (z -59.6)
 yard: shot dead after 27.6 s at z -59.6 (cause 2)
-yard: death screen 8.6 s in, pool 0.92 m
+yard: death screen 8.7 s in, pool 1.25 m
 yard: try again -> floor 2 at 42.5 -3.0, hp 100
 yard: at z -40 the sentry is in state 1
 yard: fp laser shot taken (phase 4)
@@ -126,7 +126,7 @@ zombie speed: run 0 state 1 here 1 walk 1
 zombie speed: run 1 state 1 here 1 walk 1
 zombie turning: guard came round 43 deg at x1, 129 deg at x3 in 0.5 s (ok); crawler default x2.50
 zombie speed: guard moved 0.73 m at x1, 1.46 m at x2 (ok); saved as "speed line kept"
-blood: pool centre red 8 in the dark, 132 in the flashlight (was a fixed 70 before)
+blood: pool centre red 8 in the dark, 189 in the flashlight (was a fixed 70 before)
 fp: Q -> phase 1 (target 0)
 fp: baked the first-person view in 172 ms
 fp: gun 15% up after 0.1 s

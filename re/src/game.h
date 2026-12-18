@@ -294,7 +294,9 @@ struct Engine {
     }
     psx::Gte camGte(int ci) const { if (ci == FP_CAM) return fpG; if (ci == ORBIT_CAM) return orbitG; psx::Gte g; if (ci >= 0 && ci < (int)sc.cams.size()) g.setCamera(sc.cams[ci].pos, sc.cams[ci].tgt, sc.cams[ci].fov); else g.setCamera(V(0, 2, 5), V(0, 1, 0), 50); return g; }
 
+    bool rtFrame = false;   // this frame draws the rooms as live polygons (not the baked pictures)
     void frame(int ci, bool realtime, bool withActor, const Key& pose, vec3 pos, float yaw, float breath, const std::vector<Spark>* sparks, float flash, float fade, vec3 muzzle) {
+        rtFrame = realtime;
         using namespace psx; gpu.beginFrame(); ot.clear(); Gte g = camGte(ci);
         bool fp = ci == FP_CAM; bool useBg = !realtime && !noWorld && (fp ? fpBg.ok : fresh(ci)); int cf = fp ? fpFloor : ci == ORBIT_CAM ? orbitFloor : ci >= 0 && ci < (int)sc.cams.size() ? sc.cams[ci].floor : -1;
         if (noWorld) { fl.on = false; spots.clear(); }
@@ -358,8 +360,12 @@ struct Engine {
         // lit per vertex (gouraud), so a flashlight edge or a lamp's falloff runs across the pool like it does across the floor
         const vec3 alb = V(.42f, .02f, .02f), up = V(0, 1, 0); vec3 cc = noWorld ? V(.5f, .03f, .03f) : litColor(c, up, alb), rc[N]; for (int i = 0; i < N; i++) rc[i] = noWorld ? V(.3f, .015f, .015f) : litColor(rim[i], up, alb);
         for (int i = 0; i < N; i += 2) { vec3 q[4] = { c, rim[i], rim[(i + 1) % N], rim[(i + 2) % N] }; vec3 qc[4] = { cc, rc[i], rc[(i + 1) % N], rc[(i + 2) % N] }; Prim p; p.n = 4; float zs = 0; bool ok = true;
-            int ord[4] = { 0, 1, 3, 2 }; for (int k = 0; k < 4; k++) { if (!g.rtp(q[ord[k]], p.v[k])) { ok = false; break; } zs += p.v[k].z; setRGB(p.v[k], noWorld ? qc[ord[k]] : mix(qc[ord[k]], fog.col, fogAtW(p.v[k].z, q[ord[k]]))); }
-            if (!ok) continue; p.flags = PF_3D | PF_GOUR; int z = (int)(zs / 4); p.maskZ = (u16)tclamp(z, 0, 65534); ot.add(z + 150, p); }
+            int ord[4] = { 0, 1, 3, 2 }; float zmax = 0; for (int k = 0; k < 4; k++) { if (!g.rtp(q[ord[k]], p.v[k])) { ok = false; break; } zs += p.v[k].z; zmax = tmax(zmax, p.v[k].z); setRGB(p.v[k], noWorld ? qc[ord[k]] : mix(qc[ord[k]], fog.col, fogAtW(p.v[k].z, q[ord[k]]))); }
+            if (!ok) continue; p.flags = PF_3D | PF_GOUR; int z = (int)(zs / 4); p.maskZ = (u16)tclamp(z, 0, 65534);
+            // sorted by its FARTHEST corner: a body (or a limb) lying anywhere in the pool is always painted over it, not
+            // under it - by its average a big pool sorted in front of the arm stretched out near its far edge. Live room
+            // polygons sort by their average too, so there the old key stays (the floor must not cover the pool)
+            ot.add(rtFrame && !noWorld ? z + 150 : (int)zmax + 60, p); }
     }
     void overlays(float flash, float fade) {
         using namespace psx;

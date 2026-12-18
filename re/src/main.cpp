@@ -144,6 +144,7 @@ static void runShots() {
             LOG("yard: %s after %.1f s at z %.1f (cause %d)", g_G.deadT >= 0 ? "shot dead" : "STILL ALIVE", f / 30.0f, g_G.pos.z, g_G.deathCause);
             step(3); shotPng("yard_shot"); step(20); shotPng("death_slowmo"); step(100); shotPng("death_fade");
             step(30); shotPng("death_screen"); step(45); shotPng("death_title"); step(60); shotPng("death_title2");
+            g_G.corpsePool = 1.25f; step(2); shotPng("death_pool_full");   /* the pool at its widest: every limb lying in it must still show */
             LOG("yard: death screen %.1f s in, pool %.2f m", g_G.deathR, g_G.corpsePool);
             g_in.hit[VK_RETURN] = true; step(1); LOG("yard: try again -> floor %d at %.1f %.1f, hp %d", g_G.floor, g_G.pos.x, g_G.pos.z, g_G.hp);
             // the view of the tower from the low camera, with the beam sweeping
