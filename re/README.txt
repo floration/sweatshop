@@ -93,7 +93,8 @@ ASSETS (models\ and textures\ next to the exe)
   Zombies are red circles on the map (the line shows which way they face): drag to move, Q/E to turn,
   "shots to kill" in the panel. "speed (all <type>s)" is a multiplier shared by every enemy of that type
   (guard, clerk, drifter, janitor, crawler, worm): change it on one and they all change. Saved as "speed <type> <x>" lines. "turning (all <type>s)" works the
-  same way for how fast they come round to face you (saved as "turn <type> <x>"; the crawler starts at x2.5).
+  same way for how fast they come round to face you (saved as "turn <type> <x>"; the crawler starts at x2.5). The sample scene's crawler speed is x5 (its top setting: about 5.75 m/s, faster than
+  you can run).
   Awareness: each enemy has three rings, drawn on the map (faint dotted for all, solid for the selected one) and set
   in "aware rings (m)": red "always" - step inside and it notices you whatever you do; orange "run" - you may walk
   but running or a loud noise gives you away; yellow "loud" - move freely but a loud noise (a gunshot) still does.
