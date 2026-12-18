@@ -53,6 +53,9 @@ It produces murica.exe and copies it to murica_prebuilt.exe.
 - Windows only, C++17, Vulkan 1.3 (vulkan-1.dll is loaded at run time, nothing is linked), Win32 for the
   window, input and audio (waveOut). No external libraries.
 - The whole window (the Win 3.1 frame, menus and status panel included) is painted on the CPU into an
+  Captain Murica's picture is 2x pixel art, so the game takes one pixel per 2x2 block (exact 1:1 art, no
+  resampling). His keyframes are made only from whole-pixel moves and nearest-pixel turns of the barrel,
+  and the death pose is an exact quarter turn, so no frame has blended or invented colours.
   800x560 canvas, copied into a texture and drawn by one shader pass with a NEAREST sampler at a whole-number
   scale (centred, black around it if the window is ever bigger) - pixel perfect, no filtering.
 - Low latency: the swapchain prefers MAILBOX, and each frame grabs its swapchain image first and only then

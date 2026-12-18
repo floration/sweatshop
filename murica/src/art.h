@@ -36,14 +36,10 @@ static void buildCaptain() {
     if (x1 < 0) { x0 = y0 = 0; x1 = sw - 1; y1 = sh - 1; }
     int cw = x1 - x0 + 1, chh = y1 - y0 + 1;
     g_cap.full.make(cw, chh); for (int y = 0; y < chh; y++) for (int x = 0; x < cw; x++) g_cap.full.p[(size_t)y * cw + x] = src.at(x0 + x, y0 + y);
-    // area-average down to CAPT_SCALE (4x4 samples per pixel), keep a pixel if half of it is covered
-    int W = (int)ceilf(cw * CAPT_SCALE), H = (int)ceilf(chh * CAPT_SCALE); Img& b = g_cap.base; b.make(W, H);
-    for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) {
-        float r = 0, g = 0, bl = 0; int n = 0, tot = 0;
-        for (int j = 0; j < 4; j++) for (int i = 0; i < 4; i++) { int sx = x0 + (int)((x + (i + .5f) / 4) / CAPT_SCALE), sy = y0 + (int)((y + (j + .5f) / 4) / CAPT_SCALE); tot++;
-            if (sx > x1 || sy > y1) continue; u32 c = src.at(sx, sy); if (!c) continue; r += cR(c); g += cG(c); bl += cB(c); n++; }
-        if (n * 2 >= tot) b.p[(size_t)y * W + x] = RGBc((int)(r / n), (int)(g / n), (int)(bl / n));
-    }
+    // the picture is 2x pixel art (every art pixel is an exact 2x2 block), so the real sprite is one sample per block:
+    // no averaging, no new colours, every pixel is one of goochie's pixels
+    int gx = x0 & ~1, gy = y0 & ~1; int W = (x1 - gx) / 2 + 1, H = (y1 - gy) / 2 + 1; Img& b = g_cap.base; b.make(W, H);
+    for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) b.p[(size_t)y * W + x] = src.at(gx + x * 2, gy + y * 2);
     g_cap.w = W; g_cap.h = H;
     // muzzle: rightmost pixel in the top half
     int mxx = 0, myy = H / 3; for (int y = 0; y < H * 6 / 10; y++) for (int x = W - 1; x >= 0; x--) if (b.p[(size_t)y * W + x]) { if (x > mxx) { mxx = x; myy = y; } break; }
@@ -51,30 +47,39 @@ static void buildCaptain() {
     int bx0 = W, bx1 = 0; for (int y = H - 8; y < H; y++) for (int x = 0; x < W; x++) if (b.p[(size_t)y * W + x]) { bx0 = tmin(bx0, x); bx1 = tmax(bx1, x); }
     if (bx1 <= bx0) { bx0 = W / 4; bx1 = W / 2; }
     g_cap.hitX0 = bx0 + 2; g_cap.hitX1 = bx1 - 2;
-    g_cap.waistX = (bx0 + bx1) * 0.5f; g_cap.waistY = H * 0.58f;
-    int S = (int)(tmax(W, H) * 2.2f); g_cap.ox = S / 2 - W / 2; g_cap.oy = S / 2 - H / 2 - 10;
-    float wx = g_cap.waistX, wy = g_cap.waistY, fx = (bx0 + bx1) * 0.5f, fy = (float)H - 2;
-    auto makeFrame = [&](int id, float upAng, float dx, float dy, float allAng, float allDx) {
-        Img& f = g_cap.fr[id]; f.make(S, S); float ox = (float)g_cap.ox, oy = (float)g_cap.oy;
-        if (allAng != 0) {   // the whole body tips over about the boots
-            stampRot(f, b, 0, H, fx, fy, ox + fx + allDx, oy + fy, allAng);
-            float c = cosf(allAng), s = sinf(allAng), rx = mxx - fx, ry = myy - fy; g_cap.mx[id] = fx + allDx + c * rx - s * ry; g_cap.my[id] = fy + s * rx + c * ry;
-        } else {
-            stampRot(f, b, (int)wy - 6, H, wx, wy, ox + wx + dx * 0.4f, oy + wy, 0);   // legs barely move
-            stampRot(f, b, 0, (int)wy, wx, wy, ox + wx + dx, oy + wy + dy, upAng);
-            float c = cosf(upAng), s = sinf(upAng), rx = mxx - wx, ry = myy - wy; g_cap.mx[id] = wx + dx + c * rx - s * ry; g_cap.my[id] = wy + dy + s * rx + c * ry;
-        }
+    int wy = (int)(H * 0.58f); g_cap.waistX = (bx0 + bx1) * 0.5f; g_cap.waistY = (float)wy;
+    // the barrel: walk left from the muzzle while the opaque column stays thin; where it thickens, the front hand starts
+    int cut = mxx; for (int x = mxx; x > W / 2; x--) { int n = 0; for (int y = 0; y < wy; y++) if (b.p[(size_t)y * W + x]) n++; if (n > 6) break; cut = x; }
+    int piy = myy; { int s = 0, n = 0; for (int y = 0; y < wy; y++) if (b.p[(size_t)y * W + cut]) { s += y; n++; } if (n) piy = s / n; }
+    Img barrel, body; barrel.make(W, H); body = b;
+    for (int y = 0; y < wy; y++) for (int x = cut; x < W; x++) { size_t i = (size_t)y * W + x; barrel.p[i] = b.p[i]; body.p[i] = 0; }
+    // every keyframe is whole-pixel moves of those parts, plus nearest-pixel turns of the thin barrel (no blending, no new colours)
+    int S = (int)(tmax(W, H) * 2.2f); g_cap.ox = S / 2 - W / 2; g_cap.oy = S / 2 - H / 2 - 10; int OX = g_cap.ox, OY = g_cap.oy;
+    auto rows = [&](Img& f, const Img& s, int r0, int r1, int dx, int dy) { for (int y = tmax(0, r0); y < tmin(H, r1); y++) for (int x = 0; x < W; x++) { u32 v = s.p[(size_t)y * W + x]; if (v) f.pset(OX + x + dx, OY + y + dy, v); } };
+    auto muzzle = [&](int id, int dx, int dy, float ang) { float c = cosf(ang), s = sinf(ang), rx = (float)(mxx - cut), ry = (float)(myy - piy); g_cap.mx[id] = cut + dx + c * rx - s * ry; g_cap.my[id] = piy + dy + s * rx + c * ry; };
+    // standing poses: legs stay put, the upper body slides by whole pixels, the barrel turns about the front hand
+    auto stand = [&](int id, int ux, int uy, float ang) {
+        Img& f = g_cap.fr[id]; f.make(S, S);
+        rows(f, body, wy, H, 0, 0); rows(f, body, 0, wy, ux, uy);
+        stampRot(f, barrel, 0, wy, (float)cut + .5f, (float)piy + .5f, OX + cut + ux + .5f, OY + piy + uy + .5f, ang);
+        muzzle(id, ux, uy, ang);
     };
-    makeFrame(CF_IDLE, 0, 0, 0, 0, 0);
-    makeFrame(CF_SHOOT0, -0.07f, -4, 0, 0, 0);
-    makeFrame(CF_SHOOT1, -0.03f, -2, 0, 0, 0);
-    makeFrame(CF_RELOAD0, -0.32f, -1, 1, 0, 0);
-    makeFrame(CF_RELOAD1, -0.62f, -2, 2, 0, 0);
-    makeFrame(CF_DIE0, 0, 0, 0, -0.18f, 2);
-    makeFrame(CF_DIE1, 0, 0, 0, -0.62f, H * 0.22f);
-    makeFrame(CF_DIE2, 0, 0, 0, -1.15f, H * 0.45f);
-    makeFrame(CF_DIE3, 0, 0, 0, -1.5708f, H * 0.62f);
-    LOG("captain %dx%d (src %dx%d crop %dx%d), muzzle %d,%d, boots %d..%d", W, H, sw, sh, cw, chh, mxx, myy, bx0, bx1);
+    stand(CF_IDLE, 0, 0, 0);
+    stand(CF_SHOOT0, -2, 0, -0.09f);    // the kick: shoved back two pixels, barrel jumps
+    stand(CF_SHOOT1, -1, 0, 0);         // settling
+    stand(CF_RELOAD0, 0, 1, -0.55f);    // barrel up to work the bolt
+    stand(CF_RELOAD1, -1, 2, -1.05f);   // straight up, shoulders dipped
+    // dying: hit (knocked back), knees go, then flat on his back (an exact quarter turn, head behind him, rifle to the sky)
+    stand(CF_DIE0, -3, -1, -0.35f);
+    { Img& f = g_cap.fr[CF_DIE1]; f.make(S, S); rows(f, body, wy + 8, H, 0, 0); rows(f, body, 0, wy, -4, 8);
+      stampRot(f, barrel, 0, wy, (float)cut + .5f, (float)piy + .5f, OX + cut - 4 + .5f, OY + piy + 8 + .5f, -0.8f); muzzle(CF_DIE1, -4, 8, -0.8f); }
+    auto lying = [&](int id, int lift) {   // (x, y) -> (y, W-1-x): top goes left, front goes up
+        Img& f = g_cap.fr[id]; f.make(S, S); int lx = OX, ly = OY + H - W - lift;
+        for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) { u32 v = b.p[(size_t)y * W + x]; if (v) f.pset(lx + y, ly + (W - 1 - x), v); }
+        g_cap.mx[id] = (float)(lx - OX + myy); g_cap.my[id] = (float)(ly - OY + W - 1 - mxx);
+    };
+    lying(CF_DIE2, 5); lying(CF_DIE3, 0);
+    LOG("captain %dx%d native (src %dx%d is 2x art), muzzle %d,%d, barrel from x %d (y %d), boots %d..%d", W, H, sw, sh, mxx, myy, cut, piy, bx0, bx1);
 }
 
 // ---------------------------------------------------------------- clipart
