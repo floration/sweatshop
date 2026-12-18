@@ -727,6 +727,7 @@ static const float ZAP_HOLD = 0.3f;
 // F3 INVERTED BODY (cfg "zap_inv"): on skeleton frames the body stays, colour-inverted and see-through
 static bool gZapInvert = true;
 static bool skelZapDraw(float t, int pi);
+static void zapOutline(size_t from, size_t to, float t, int pi);
 static void applyDamage(int ti, int attacker, int dmg, V3 dir, int at) {
   Player& t = P[ti];
   if (!t.alive || dmg <= 0) return;
@@ -1766,6 +1767,7 @@ static void drawPlayerModel(const Player& p, V3 pos0, float t) {
     // being lasered: on the flicker's "on" frames the body is swapped for its glowing skeleton
     {
       int pi = &p == &P[0] ? 0 : 1;
+      if (t < gZapUntil[pi]) zapOutline(skBase, gSk.size(), t, pi);
       if (t < gZapUntil[pi] && skelZapDraw(t, pi)) {
         // F3 INVERTED BODY: keep the body, colour-inverted and see-through (skin.frag), else hide it
         if (gZapInvert) for (size_t k = skBase; k < gSk.size(); k++) gSk[k].c[3] += gSk[k].c[3] < 0 ? -10.0f : 10.0f;

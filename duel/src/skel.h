@@ -669,6 +669,70 @@ static bool skelZapDraw(float t, int pi) {
   return true;
 }
 
+// goochie's cartoon shock outline: while lasered (skeleton frames or not) the body is ringed by a jagged white
+// zig-zag line. The silhouette comes from the skinned body (gSk from..to) as seen from the camera: the farthest
+// vertex from the body's middle in each of 48 directions, padded out a little, then every segment broken into a
+// zig-zag whose kinks jump to new random spots on every flicker step (F3 SKELETON FLICKER). Opaque white, unlit.
+static void zapOutline(size_t from, size_t to, float t, int pi) {
+  if (to <= from + 9) return;
+  V3 c = {0, 0, 0};
+  int nv = 0;
+  for (size_t i = from; i < to; i += 3) { c += V3{gSk[i].p[0], gSk[i].p[1], gSk[i].p[2]}; nv++; }
+  c = c * (1.0f / nv);
+  V3 dir = c - gCamPos;
+  float dist = len(dir);
+  if (dist < 1) return;
+  dir = dir * (1.0f / dist);
+  V3 rt = cross(dir, V3{0, 0, 1});
+  if (len(rt) < 1e-3f) rt = {1, 0, 0};
+  rt = norm(rt);
+  V3 up = cross(rt, dir);
+  const int NB = 48;
+  float r[NB];
+  for (int b = 0; b < NB; b++) r[b] = -1;
+  for (size_t i = from; i < to; i++) {
+    V3 d = V3{gSk[i].p[0], gSk[i].p[1], gSk[i].p[2]} - c;
+    float x = dot(d, rt), y = dot(d, up), rr = sqrtf(x * x + y * y);
+    int b = (int)floorf((atan2f(y, x) / (2 * PI) + 0.5f) * NB) % NB;
+    if (b < 0) b += NB;
+    if (rr > r[b]) r[b] = rr;
+  }
+  // empty directions borrow from their neighbours; then a light smoothing so single fingers don't spike
+  for (int pass = 0; pass < NB; pass++) {
+    bool any = false;
+    for (int b = 0; b < NB; b++)
+      if (r[b] < 0) {
+        float a = r[(b + NB - 1) % NB], z = r[(b + 1) % NB];
+        if (a >= 0 || z >= 0) r[b] = a >= 0 && z >= 0 ? (a + z) * 0.5f : maxf(a, z);
+        else any = true;
+      }
+    if (!any) break;
+  }
+  float sm[NB];
+  for (int b = 0; b < NB; b++) sm[b] = maxf(r[b], (r[(b + NB - 1) % NB] + r[b] * 2 + r[(b + 1) % NB]) * 0.25f);
+  uint32_t s = (uint32_t)floorf(t * (float)gZapHz) * 747796405u + (uint32_t)(pi + 1) * 2891336453u;
+  auto rnd = [&]() { s = s * 1664525u + 1013904223u; return (s >> 8) * (1.0f / 16777216.0f); };
+  // 26 kinks around (big cartoon zig-zags, alternately out and in), each at a jittered angle
+  const int NK = 26;
+  const float PAD = 4.0f, AMP = 5.0f;
+  float a0 = rnd() * 2 * PI / NK;
+  static std::vector<V3> pts;
+  pts.clear();
+  for (int k = 0; k < NK; k++) {
+    float a = a0 + (k + (rnd() - 0.5f) * 0.5f) * 2 * PI / NK;
+    float fb = (a / (2 * PI) + 0.5f) * NB;
+    fb = fmodf(fb, (float)NB); if (fb < 0) fb += NB;
+    int b0 = (int)fb % NB, b1 = (b0 + 1) % NB;
+    float base = sm[b0] + (sm[b1] - sm[b0]) * (fb - floorf(fb));
+    float rr = maxf(1.0f, base + PAD + ((k & 1) ? -AMP * 0.6f : AMP) * (0.5f + 0.5f * rnd()));
+    pts.push_back(c + rt * (cosf(a) * rr) + up * (sinf(a) * rr));
+  }
+  pts.push_back(pts[0]);
+  pts.push_back(pts[1]);  // (one past the start so the closing corner is joined)
+  const float white[3] = {1, 1, 1};
+  ribbonSolid(pts.data(), (int)pts.size(), maxf(0.7f, dist * 0.0018f), white, 4);
+}
+
 // ---- drawing (2D, software) ---------------------------------------------------------------------------------------
 struct SkView { float x, y, w, h; V3 right, up, dir, c; float sc; };
 static inline void skProj(const SkView& v, V3 p, float& sx, float& sy, float& d) {

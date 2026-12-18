@@ -1513,11 +1513,11 @@ static bool savePng(const char* path, const std::vector<uint8_t>& rgba, uint32_t
   return ok;
 }
 // put the bot (standing still) a few steps in front of you, and you facing it
-static void shotSetup() {
+static void shotSetup(float dFar = 240, float dNear = 140) {
   P[0].alive = true; P[1].alive = true;
   for (int k = 0; k < 16; k++) {
     float yaw = P[0].yaw + k * (PI / 8);
-    for (float d = 240; d >= 140; d -= 20) {
+    for (float d = dFar; d >= dNear; d -= 20) {
       V3 at = P[0].pos + angForward(yaw, 0) * d;
       if (boxInSolid(at, PMIN, PMAX)) continue;
       Tr los = traceLine(eyePos(P[0]), at + V3{0, 0, VIEWH}, 0, false);
@@ -1893,7 +1893,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
           shotStage = 38; shotT0 = now();
         } else {
           // last: the opponent being lasered (its x-ray skeleton frame)
-          shotSetup(); gZapForce = true; gZapUntil[1] = gTime + 100;
+          shotSetup(120, 60); gZapForce = true; gZapUntil[1] = gTime + 100;
           shotStage = 42; shotT0 = now();
         }
       } else if (shotStage == 42 && t - shotT0 > 0.3) { gGrabOut = &shotPx; shotStage = 43; }

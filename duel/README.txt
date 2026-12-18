@@ -324,7 +324,9 @@ CONTROLS (the defaults: every one is an action you can rebind in OPTIONS > HOTKE
                   random frames (25 a second by default, set in F3 SKELETON FLICKER; a bit over half of them) the body vanishes and this fitted
                   skeleton is drawn in its place, posed by the same animation (each joint rides on its model
                   bone). It glows white or electric blue, is shaded toward the camera, and throws a few blue
-                  sparks. -shot saves shots\duel_zap.png.
+                  sparks. The whole time (skeleton frames or not) the body is ringed by a jagged white
+                  cartoon zig-zag outline traced around its silhouette as seen from the camera, its kinks
+                  jumping on every flicker step. -shot saves shots\duel_zap.png (close up).
   F5              reset the match (practice; was F3)
   F6              switch physics VQ3 / CPM (was F4)
   F11, Alt+Enter  borderless fullscreen
