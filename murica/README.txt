@@ -1,0 +1,61 @@
+CASH & FREEDOM
+==============
+
+Captain Murica versus everything that flies. A fast, wave-based shooting gallery in a Windows 3.1 window,
+in the spirit of the 1992 bow-and-arrow games: you stand at the left edge, things come from the right.
+
+Run murica_prebuilt.exe.
+
+
+CONTROLS
+--------
+Mouse up/down     Captain Murica's height. It is the mouse's height, exactly - no smoothing, no lag.
+Left click        Shoot (buy Full Auto in the store to just hold the button). Space also shoots.
+Right click / R   Reload early
+P / Esc           Pause
+F2                New game
+F1                How to play
+Drag the blue title bar to move the window; the arrow button in its corner minimizes.
+Options menu: sound, music, small / medium / large window, FPS counter.
+
+
+THE GAME
+--------
+- 22 waves, then endless "Freedom Forever" waves. Wave 11 brings the Mothership, wave 22 the Taxman King.
+- Balloons are free money. Vultures, bee swarms, redcoats in hot-air balloons, drones that dash at you,
+  jetpack taxmen, UFOs and blimps are not.
+- Tax forms don't hurt you - they AUDIT you (you lose 15% of your cash).
+- Feathers are your health. Shoot (or touch) a feather to get one back.
+- Kills drop coins that fly to you. Kill fast for a combo: more cash per kill.
+- Shoot the blue star badges for power-ups: Minigun, Spread Shot, Fireworks, Slow-mo, Star Shield,
+  Double Cash, Eagle Squad, Freedom Nuke. Golden eagles and blue balloons carry them.
+- Between waves the Freedom Store sells upgrades that stack: Rapid Fire, Extended Mag, Speed Loader,
+  Extra Barrel, Armor Piercing, Hollow Points, Explosive Rounds, Full Auto, Bald Eagle wingmen,
+  Thick Plumage, Cash Magnet, Ricochet, Smart Rounds, Patriot Missiles, Grand Finale, First Aid.
+  You start with a sad bolt-action rifle. You will not end with one.
+
+The high score and options are kept in murica.sav next to the exe.
+
+
+BUILDING
+--------
+Run build.bat. It finds Visual Studio (or the Build Tools) with vswhere and falls back to g++.
+It produces murica.exe and copies it to murica_prebuilt.exe.
+
+- Windows only, C++17, Vulkan 1.3 (vulkan-1.dll is loaded at run time, nothing is linked), Win32 for the
+  window, input and audio (waveOut). No external libraries.
+- The whole window (the Win 3.1 frame, menus and status panel included) is painted on the CPU into an
+  800x560 canvas, copied into a texture and drawn by one shader pass with sharp-bilinear scaling.
+- Low latency: the swapchain prefers MAILBOX, and each frame grabs its swapchain image first and only then
+  reads the cursor, so what gets presented always has the newest mouse position.
+- Shaders: shaders\*.vert/*.frag. If the Vulkan SDK's glslc is installed, build.bat recompiles them into
+  src\spv\*.inc; otherwise the committed SPIR-V is used.
+- Captain Murica is goochie's picture (uploads\image.png -> assets\captain.png), turned into
+  src\captain_img.inc by tools\img2inc.ps1 on the first build. The game keys out its green, scales it and
+  cuts it at the waist to make the keyframes (shooting, reloading, dying).
+- Text uses the Determination font (assets\determination.ttf, baked into src\font_determination.inc).
+- Every other sprite is clipart drawn from shapes in src\art.h; every sound is synthesised in src\audio.h.
+
+Self test: create an empty file obj\autotest and build. The exe then runs with --shots (plays headless,
+writes screenshots and a log to test_results\, including four bot runs for balance) and --vktest
+(opens the window off-screen and presents 120 Vulkan frames).

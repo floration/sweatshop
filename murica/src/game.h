@@ -1,0 +1,437 @@
+// game.h - CASH & FREEDOM: Captain Murica holds the left edge, the mouse's height IS his height, and wave after wave
+// of clipart menaces flies in from the right. Kills drop cash, cash buys upgrades in the Freedom Store between waves,
+// and the stacking upgrades plus timed power-ups turn a sad bolt-action rifle into a screen-filling fireworks show.
+#pragma once
+#include "art.h"
+#include "audio.h"
+
+static const int CW = 800, CH = 560;
+static const int PF_X = 4, PF_Y = 99, PF_W = 792, PF_H = 457;
+static const float PF_R = (float)(PF_X + PF_W), PF_B = (float)(PF_Y + PF_H);
+static const u32 C_FIELD = 0xff00b400u;
+
+enum { E_BALLOON, E_VULTURE, E_BEE, E_REDCOAT, E_DRONE, E_TAXMAN, E_UFO, E_BLIMP, E_MOTHER, E_KING, E_GOLDEAGLE, E_CARRIER, E_TYPES };
+struct EDef { int spr; float hp; int value; float hw, hh; bool hostile; };
+static const EDef EDEFS[E_TYPES] = {
+    { SP_BALLOON_R, 1, 10, 10, 13, false }, { SP_VULTURE, 2, 15, 22, 11, true }, { SP_BEE, 1, 5, 8, 6, true }, { SP_REDCOAT, 9, 40, 24, 44, true },
+    { SP_DRONE, 4, 20, 16, 8, true }, { SP_TAXMAN, 6, 35, 15, 26, true }, { SP_UFO, 6, 30, 26, 12, true }, { SP_BLIMP, 55, 150, 70, 26, true },
+    { SP_MOTHER, 550, 1500, 92, 38, true }, { SP_KING, 800, 5000, 96, 74, true }, { SP_EAGLE, 3, 250, 20, 12, false }, { SP_BALLOON_B, 1, 10, 10, 13, false },
+};
+enum { PW_MINIGUN, PW_SPREAD, PW_FIREWORKS, PW_SLOWMO, PW_SHIELD, PW_DOUBLE, PW_EAGLE, PW_NUKE, PW_COUNT };
+static const char* PW_NAME[PW_COUNT] = { "MINIGUN", "SPREAD SHOT", "FIREWORKS", "SLOW-MO", "STAR SHIELD", "DOUBLE CASH", "EAGLE SQUAD", "FREEDOM NUKE" };
+static const char* PW_LET[PW_COUNT] = { "M", "S", "F", "T", "H", "2", "E", "N" };
+static const float PW_DUR[PW_COUNT] = { 7, 9, 9, 6, 10, 12, 14, 0 };
+enum { U_RAPID, U_MAG, U_RELOAD, U_BARREL, U_PIERCE, U_DMG, U_BOOM, U_AUTO, U_EAGLE, U_FEATHER, U_MAGNET, U_BOUNCE, U_HOMING, U_MISSILE, U_FIREWORK, U_HEAL, U_COUNT };
+struct UpDef { const char* name; const char* desc; int base, max; };
+static const UpDef UPS[U_COUNT] = {
+    { "Rapid Fire", "Shoot 20% faster", 60, 12 }, { "Extended Mag", "+3 rounds per clip", 40, 12 }, { "Speed Loader", "Reload 25% faster", 50, 7 },
+    { "Extra Barrel", "+1 bullet every shot", 150, 9 }, { "Armor Piercing", "Bullets punch through +1", 100, 8 }, { "Hollow Points", "+1 damage per bullet", 120, 12 },
+    { "Explosive Rounds", "Bullets go boom (bigger)", 180, 6 }, { "Full Auto", "Hold the button to keep firing", 70, 1 }, { "Bald Eagle", "A wingman that shoots too", 200, 5 },
+    { "Thick Plumage", "+1 max feather and heal", 90, 6 }, { "Cash Magnet", "+25% cash from everything", 70, 8 }, { "Ricochet", "Bullets bounce off the edges", 90, 5 },
+    { "Smart Rounds", "Bullets steer at targets", 160, 5 }, { "Patriot Missiles", "Homing rockets, automatic", 220, 6 }, { "Grand Finale", "Kills burst into fireworks", 160, 5 },
+    { "First Aid", "Refill every feather", 40, 999 },
+};
+static const char* WAVE_NAMES[22] = { "Target Practice", "Bird Brains", "Buzz Off", "The Redcoats Are Coming", "Drone Strike", "Death & Taxes", "Close Encounters",
+    "Blimp Season", "Fowl Play", "Red Tape", "THE MOTHERSHIP", "No Taxation", "Hive Mind", "Air Superiority", "Audit Season", "Total Chaos", "Hostile Skies",
+    "Liberty or Death", "Bombs Bursting In Air", "Land of the Free", "Home of the Brave", "THE TAXMAN KING" };
+
+enum { PK_COIN, PK_BILL, PK_BAG, PK_FEATHER, PK_AMMO, PK_POWER };
+enum { P_DOT, P_PUFF, P_CONF, P_TEXT, P_SHELL, P_RING, P_FEATH, P_SPARK };
+struct Enemy { int type, spr, state, uid; float x, y, vx, vy, hp, maxhp, t, shootT, stateT, flash, baseY, tx, ty, hw, hh, ph; bool dead; int value; };
+struct Bullet { float x, y, vx, vy, dmg, life, splash, homing; int pierce, bounce, kind; int hit[6]; int nhit; bool dead; };
+struct EShot { float x, y, vx, vy, life, rot; int kind; bool dead; };
+struct Pickup { float x, y, vx, vy, t; int kind, sub; long long value; bool dead; };
+struct Part { float x, y, vx, vy, life, max, size, rot; u32 col; int kind; char txt[28]; };
+struct Eagle { float x, y, shootT, ph; };
+
+struct Game {
+    enum { ST_TITLE, ST_PLAY, ST_SHOP, ST_DEAD, ST_OVER };
+    int state; double t;
+    float px, py, aimY; int feathers; float invul, fireCd, reloadT, reloadMax, shootAnim, dieT, pressBuf, missileT; int ammo, shieldHits; bool reloadSnd;
+    int lv[U_COUNT]; float pw[PW_COUNT];
+    std::vector<Eagle> eagles;
+    long long cash, score, hiscore; int wave, toSpawn, streak, kills, bestStreak; float spawnT, bannerT, clearT, bonusT, streakT, shake, flashT, overT, bossT; bool pendingBoss, cleared;
+    char banner[64], banner2[64]; u32 flashCol;
+    float beamWarn, beamT, beamY;
+    std::vector<Enemy> en; std::vector<Bullet> bl; std::vector<EShot> es; std::vector<Pickup> pk; std::vector<Part> pt;
+    int shopItems[4]; int rerollCost; bool newHigh; int nextUid;
+    Rng rr;
+
+    // ---------------------------------------------------------------- derived stats
+    float fireInterval() const { float f = 0.33f * powf(0.8f, (float)lv[U_RAPID]); if (pw[PW_MINIGUN] > 0) f = tmin(f, 0.045f); return tmax(f, 0.03f); }
+    int magSize() const { return 6 + 3 * lv[U_MAG]; }
+    float reloadTime() const { return 1.25f * powf(0.75f, (float)lv[U_RELOAD]); }
+    int pellets() const { return 1 + lv[U_BARREL] + (pw[PW_SPREAD] > 0 ? 4 : 0); }
+    float dmg() const { return 1.0f + lv[U_DMG]; }
+    int maxFeathers() const { return 4 + lv[U_FEATHER]; }
+    float cashMul() const { return (1 + 0.2f * lv[U_MAGNET]) * (pw[PW_DOUBLE] > 0 ? 2 : 1); }
+    float comboMul() const { return 1 + tmin(2.0f, floorf(streak / 10.0f) * 0.25f); }
+    float enemyTime() const { return pw[PW_SLOWMO] > 0 ? 0.35f : 1.0f; }
+    float muzzleX() const { return px + g_cap.mx[CF_IDLE]; }
+    bool hostileAlive() const { for (auto& e : en) if (!e.dead && EDEFS[e.type].hostile) return true; return false; }
+    float bodyX0() const { return px + g_cap.hitX0; } float bodyX1() const { return px + g_cap.hitX1 + 6; }
+    float bodyY0() const { return py + 8; } float bodyY1() const { return py + g_cap.h - 3; }
+    bool touchesPlayer(float x, float y, float hw, float hh) const { return x + hw > bodyX0() && x - hw < bodyX1() && y + hh > bodyY0() && y - hh < bodyY1(); }
+
+    // the arrays never reallocate (things spawn while they are being walked), so they get fixed capacities
+    void init() { state = ST_TITLE; t = 0; hiscore = 0; nextUid = 1; rr.s = 0xC0FFEEu ^ (u32)GetTickCount(); en.reserve(3000); bl.reserve(6000); es.reserve(3000); pk.reserve(1200); pt.reserve(3200); resetRun(); state = ST_TITLE; }
+    void resetRun() {
+        memset(lv, 0, sizeof lv); memset(pw, 0, sizeof pw); eagles.clear(); en.clear(); bl.clear(); es.clear(); pk.clear(); pt.clear();
+        px = PF_X + 4.0f; aimY = PF_Y + PF_H * 0.5f; py = aimY - g_cap.my[CF_IDLE]; feathers = maxFeathers(); invul = 0; fireCd = 0; reloadT = 0; reloadMax = 1; shootAnim = 0; dieT = 0; pressBuf = 0; missileT = 2;
+        ammo = magSize(); shieldHits = 0; cash = 0; score = 0; wave = 0; toSpawn = 0; streak = 0; kills = 0; bestStreak = 0; spawnT = 0; bannerT = 0; clearT = 0; bonusT = 9; streakT = 0; shake = 0; flashT = 0; overT = 0;
+        pendingBoss = false; cleared = false; banner[0] = banner2[0] = 0; flashCol = WHITE; beamWarn = beamT = 0; beamY = 0; bossT = 0; newHigh = false; reloadSnd = false;
+    }
+    void newGame() { resetRun(); state = ST_PLAY; startWave(1); }
+
+    // ---------------------------------------------------------------- particles & popups
+    Part* part(int kind, float x, float y, float vx, float vy, float life, u32 col, float size = 2) {
+        if (pt.size() > 3000) return 0; Part p; memset(&p, 0, sizeof p); p.kind = kind; p.x = x; p.y = y; p.vx = vx; p.vy = vy; p.life = p.max = life; p.col = col; p.size = size; p.rot = rr.r(0, 6.28f); pt.push_back(p); return &pt.back(); }
+    void popText(float x, float y, const char* s, u32 col, float life = 0.9f) { Part* p = part(P_TEXT, x, y, 0, -45, life, col); if (p) snprintf(p->txt, sizeof p->txt, "%s", s); }
+    void burst(float x, float y, int n, u32 col, float sp, int kind = P_DOT, float life = 0.6f) { for (int i = 0; i < n; i++) { float a = rr.r(0, 6.283f), s = rr.r(0.2f, 1) * sp; part(kind, x, y, cosf(a) * s, sinf(a) * s, life * rr.r(0.6f, 1.2f), col, rr.r(1.5f, 3)); } }
+    void puff(float x, float y, int n, float r) { r = tmin(r, 30.0f); for (int i = 0; i < n; i++) part(P_PUFF, x + rr.r(-r, r), y + rr.r(-r, r), rr.r(-30, 30), rr.r(-40, 10), rr.r(0.3f, 0.6f), i & 1 ? 0xff707070u : 0xff9a9a9au, rr.r(r * 0.3f, r * 0.6f)); }
+    void fireworkBurst(float x, float y, float r) {
+        static const u32 C[5] = { 0xffff3030u, 0xffffffffu, 0xff4060ffu, 0xffffe040u, 0xff40ff80u }; u32 c = C[rr.i(5)];
+        int n = (int)(r * 0.9f) + 8; for (int i = 0; i < n; i++) { float a = i * 6.283f / n, s = r * rr.r(3.2f, 4.2f); part(P_SPARK, x, y, cosf(a) * s, sinf(a) * s, rr.r(0.5f, 0.8f), rr.chance(0.3f) ? WHITE : c, 2); }
+        part(P_RING, x, y, 0, 0, 0.3f, c, r); g_au.play(S_FIREWORK, 0.5f, 0, rr.r(0.9f, 1.2f), 0.05f);
+    }
+
+    // ---------------------------------------------------------------- waves
+    int waveCount(int n) const { if (n == 1) return 16; if (n % 11 == 0) return 18 + n; return 10 + n * 6; }
+    float spawnInterval() const { return tmax(0.1f, 1.35f - wave * 0.05f); }
+    float hpScale() const { float w = (float)tmax(0, wave - 3); return powf(1.18f, w) * (1 + 0.05f * w); }   // the player's damage grows multiplicatively, so must this
+    float spd() const { return 1 + 0.025f * tmin(wave - 1, 30); }
+    void startWave(int n) {
+        wave = n; toSpawn = waveCount(n); spawnT = 2.0f; bannerT = 2.6f; cleared = false; clearT = 0; bonusT = rr.r(6, 10); en.clear(); es.clear(); beamWarn = beamT = 0;
+        snprintf(banner, sizeof banner, "WAVE %d", n);
+        if (n <= 22) snprintf(banner2, sizeof banner2, "%s", WAVE_NAMES[n - 1]); else if (n % 11 == 0) snprintf(banner2, sizeof banner2, "%s RETURNS", (n / 11) & 1 ? "THE MOTHERSHIP" : "THE TAXMAN KING"); else snprintf(banner2, sizeof banner2, "Freedom Forever #%d", n - 22);
+        pendingBoss = n % 11 == 0; bossT = 2.2f; g_au.play(pendingBoss ? S_HORN : S_WAVE, 0.8f);
+        g_au.tempo = 1 + tmin(0.6f, (n - 1) * 0.025f); g_au.musicK = 1;
+        if (lv[U_AUTO] == 0 && n > 1) {}   // nothing: full auto is a purchase
+        ammo = magSize(); reloadT = 0;
+    }
+    Enemy& spawn(int type, float y) {
+        Enemy e; memset(&e, 0, sizeof e); const EDef& d = EDEFS[type]; e.type = type; e.uid = nextUid++; e.spr = d.spr; e.hw = d.hw; e.hh = d.hh; e.value = d.value;
+        e.hp = e.maxhp = d.hp * (type == E_BALLOON || type == E_CARRIER || type == E_BEE ? 1 : hpScale()) * (type == E_MOTHER || type == E_KING ? 1.0f + 0.25f * (wave / 11 - 1) : 1);
+        e.x = PF_R + e.hw + 8; e.y = e.baseY = y; e.ph = rr.r(0, 6.28f); e.shootT = rr.r(1.0f, 2.5f);
+        switch (type) {
+            case E_BALLOON: { int c = rr.i(3); e.spr = SP_BALLOON_R + c; e.vx = -rr.r(40, 75) * spd(); e.vy = -rr.r(5, 25); break; }
+            case E_CARRIER: e.vx = -55; e.vy = -8; break;
+            case E_VULTURE: e.vx = -rr.r(110, 160) * spd(); break;
+            case E_BEE: e.vx = -rr.r(150, 200) * spd(); break;
+            case E_REDCOAT: e.vx = -90; e.tx = rr.r(540, 720); e.stateT = rr.r(10, 15); e.y = e.baseY = clampf(y, PF_Y + 50.0f, PF_B - 50); break;
+            case E_DRONE: e.vx = -170; e.tx = rr.r(480, 700); e.stateT = rr.r(0.8f, 1.6f); break;
+            case E_TAXMAN: e.vx = -70 * spd(); e.y = e.baseY = clampf(y, PF_Y + 60.0f, PF_B - 60); break;
+            case E_UFO: e.vx = -200; e.tx = rr.r(520, 720); e.ty = y; e.stateT = rr.r(13, 18); break;
+            case E_BLIMP: e.vx = -24; e.tx = rr.r(560, 640); e.y = e.baseY = clampf(y, PF_Y + 50.0f, PF_B - 60); break;
+            case E_MOTHER: e.vx = -60; e.tx = 640; e.y = e.baseY = PF_Y + PF_H * 0.5f; e.shootT = 2; break;
+            case E_KING: e.vx = -50; e.tx = 640; e.y = e.baseY = PF_Y + PF_H * 0.5f; e.shootT = 2; break;
+            case E_GOLDEAGLE: e.vx = -420; e.y = e.baseY = rr.r(PF_Y + 30.0f, PF_Y + 140.0f); break;
+        }
+        if (en.size() + 1 >= en.capacity()) { static Enemy spare; spare = e; spare.dead = true; return spare; }
+        en.push_back(e); return en.back();
+    }
+    void spawnTick() {
+        float sh = tmin(2.0f, tmax(0, wave - 6) * 0.08f);   // the mix leans toward shooters as the waves climb
+        struct W { int type, from; float w; }; const W TAB[] = { { E_BALLOON, 1, 2.2f }, { E_VULTURE, 2, 4 }, { E_BEE, 3, 2.6f }, { E_REDCOAT, 4, 1.6f + sh }, { E_DRONE, 5, 2.4f + sh * 0.5f }, { E_TAXMAN, 6, 1.8f }, { E_UFO, 7, 2 + sh }, { E_BLIMP, 8, 0.5f } };
+        int type = E_BALLOON;
+        if (wave > 1) { float tot = 0; for (auto& w : TAB) if (wave >= w.from) tot += w.w * (w.from == wave ? 1.6f : 1); float r = rr.r(0, tot);
+            for (auto& w : TAB) if (wave >= w.from) { r -= w.w * (w.from == wave ? 1.6f : 1); if (r <= 0) { type = w.type; break; } } }
+        if (type == E_BLIMP) { int n = 0; for (auto& e : en) if (!e.dead && e.type == E_BLIMP) n++; if (n >= 1 + wave / 12) type = E_VULTURE; }
+        float y = rr.r(PF_Y + 28.0f, PF_B - 28);
+        if (type == E_BEE) { int n = tmin(3 + wave / 3, 12); for (int i = 0; i < n; i++) { Enemy& e = spawn(E_BEE, clampf(y + rr.r(-40, 40), PF_Y + 15.0f, PF_B - 15)); e.x += i * 18; } toSpawn -= n / 2; }
+        else if (type == E_VULTURE && wave >= 9 && rr.chance(0.4f)) { for (int i = 0; i < 3; i++) { Enemy& e = spawn(E_VULTURE, clampf(y + (i - 1) * 50.0f, PF_Y + 20.0f, PF_B - 20)); e.x += abs(i - 1) * 40; } toSpawn -= 2; }
+        else if (type == E_BALLOON && rr.chance(wave == 1 ? 0.3f : 0.5f)) { int n = 2 + rr.i(3); for (int i = 0; i < n; i++) { Enemy& e = spawn(E_BALLOON, clampf(y + rr.r(-60, 60), PF_Y + 20.0f, PF_B - 20)); e.x += i * 30; } toSpawn -= n - 1; }
+        else spawn(type, y);
+        toSpawn--; if (toSpawn < 0) toSpawn = 0;
+    }
+    void bonusEvent() {
+        float r = rr.f();
+        if (r < 0.3f && wave >= 2) { spawn(E_GOLDEAGLE, 0); popText(PF_R - 120, PF_Y + 40, "GOLDEN EAGLE!", C_GOLD, 1.5f); g_au.play(S_SCREECH, 0.6f); }
+        else if (r < 0.75f) spawn(E_CARRIER, rr.r(PF_Y + 80.0f, PF_B - 60));
+        else { float y = rr.r(PF_Y + 60.0f, PF_B - 60); for (int i = 0; i < 6; i++) { Enemy& e = spawn(E_BALLOON, y + sinf(i * 1.3f) * 40); e.spr = SP_BALLOON_G; e.value = 40; e.x += i * 26; e.vx = -90; } }
+    }
+
+    // ---------------------------------------------------------------- shooting
+    void startReload() { if (reloadT > 0 || pw[PW_MINIGUN] > 0) return; reloadMax = reloadT = reloadTime(); g_au.play(S_BOLT, 0.7f); reloadSnd = false; }
+    Bullet* addBullet(float x, float y, float ang, float speed, int kind, float d) {
+        if (bl.size() + 1 >= bl.capacity()) return 0;
+        Bullet b; memset(&b, 0, sizeof b); b.x = x; b.y = y; b.vx = cosf(ang) * speed; b.vy = sinf(ang) * speed; b.kind = kind; b.dmg = d; b.life = 2.0f;
+        b.pierce = lv[U_PIERCE]; b.bounce = lv[U_BOUNCE]; b.splash = lv[U_BOOM] ? 14.0f + 8 * lv[U_BOOM] : 0; b.homing = lv[U_HOMING] * 2.2f;
+        if (pw[PW_FIREWORKS] > 0 && kind == 0) { b.kind = 1; b.splash = tmax(b.splash, 30.0f); }
+        bl.push_back(b); return &bl.back();
+    }
+    void fire() {
+        int n = pellets(); float mx = muzzleX(), my = aimY; float spread = n > 1 ? tmin(0.075f, 0.9f / n) : 0;
+        for (int i = 0; i < n; i++) addBullet(mx, my + (n > 1 ? rr.r(-1.5f, 1.5f) : 0), (i - (n - 1) * 0.5f) * spread + rr.r(-0.01f, 0.01f), 950, 0, dmg());
+        bool mini = pw[PW_MINIGUN] > 0; if (!mini) ammo--;
+        fireCd = fireInterval(); shootAnim = 0.12f; g_au.play(mini ? S_PEW : S_RIFLE, mini ? 0.35f : 0.55f, -0.6f, rr.r(0.95f, 1.08f), mini ? 0.035f : 0.02f);
+        part(P_SHELL, px + g_cap.waistX + 8, aimY + 6, rr.r(-60, -20), rr.r(-180, -120), 0.7f, 0, 0);
+        part(P_PUFF, mx + 6, my, rr.r(20, 60), rr.r(-20, 5), 0.3f, 0xffd0d0d0u, 4);
+        if (!mini && ammo <= 0) startReload();
+    }
+    void updateShooting(float dt, bool held, bool pressed) {
+        if (pressed) pressBuf = 0.18f; else pressBuf -= dt;
+        if (reloadT > 0) { if (pw[PW_MINIGUN] > 0) reloadT = 0;
+            else { reloadT -= dt; if (!reloadSnd && reloadT < reloadMax * 0.35f) { g_au.play(S_CLACK, 0.6f); reloadSnd = true; } if (reloadT <= 0) { reloadT = 0; ammo = magSize(); g_au.play(S_BOLT, 0.5f, 0, 1.3f); } return; } }
+        bool autoF = lv[U_AUTO] > 0 || pw[PW_MINIGUN] > 0; bool want = autoF ? (held || pressBuf > 0) : pressBuf > 0;
+        if (!want || fireCd > 0) return;
+        if (ammo <= 0 && pw[PW_MINIGUN] <= 0) { startReload(); return; }
+        pressBuf = 0; fire();
+    }
+
+    // ---------------------------------------------------------------- damage
+    void hurtPlayer(const char* why) {
+        if (state != ST_PLAY || invul > 0) return;
+        if (shieldHits > 0) { shieldHits--; invul = 0.5f; g_au.play(S_CLACK, 0.8f, 0, 0.6f); popText(px + 40, py, "BLOCKED!", 0xff80c0ffu); if (!shieldHits) pw[PW_SHIELD] = 0; return; }
+        feathers--; invul = 1.4f; shake = tmax(shake, 8.0f); flashT = 0.15f; flashCol = 0xffff2020u; g_au.play(S_HURT, 0.9f); streak = 0;
+        for (int i = 0; i < 6; i++) part(P_FEATH, px + 40, py + 40, rr.r(-80, 80), rr.r(-160, -40), 1.4f, WHITE);
+        if (g_test) LOG("  hurt: %s, wave %d, feathers left %d", why, wave, feathers);
+        if (feathers <= 0) { feathers = 0; state = ST_DEAD; dieT = 0; g_au.play(S_DIE, 0.9f); g_au.musicK = 0; reloadT = 0; }
+    }
+    void killEnemy(Enemy& e) {
+        if (e.dead) return; e.dead = true; kills++; streak++; streakT = 2.2f; bestStreak = tmax(bestStreak, streak);
+        float k = comboMul() * cashMul(); long long val = (long long)(e.value * k); int nc = clampi((int)e.value / 5, 1, 14);
+        for (int i = 0; i < nc; i++) { Pickup p; memset(&p, 0, sizeof p); p.kind = PK_COIN; p.x = e.x + rr.r(-e.hw, e.hw) * 0.5f; p.y = e.y + rr.r(-e.hh, e.hh) * 0.5f; p.vx = rr.r(-140, 140); p.vy = rr.r(-220, -40); p.value = tmax(1LL, val / nc); if (pk.size() < 700) pk.push_back(p); else cash += p.value, score += p.value; }
+        switch (e.type) {
+            case E_BALLOON: case E_CARRIER: { u32 c = g_spr[e.spr].f[0].at(13, 14); burst(e.x, e.y, 14, c ? c : C_RED, 180, P_CONF, 0.5f); g_au.play(S_POP, 0.6f, 0, rr.r(0.9f, 1.2f)); break; }
+            case E_VULTURE: case E_GOLDEAGLE: for (int i = 0; i < 8; i++) part(P_FEATH, e.x, e.y, rr.r(-120, 120), rr.r(-160, 20), 1.2f, e.type == E_GOLDEAGLE ? C_GOLD : 0xff3c2a20u); g_au.play(S_HIT, 0.7f, 0, 0.7f); break;
+            case E_BEE: burst(e.x, e.y, 6, 0xfff0d020u, 120); g_au.play(S_POP, 0.35f, 0, 1.8f); break;
+            case E_MOTHER: case E_KING: for (int i = 0; i < 14; i++) fireworkBurst(e.x + rr.r(-90, 90), e.y + rr.r(-60, 60), rr.r(20, 40)); puff(e.x, e.y, 40, 60); shake = 20; flashT = 0.5f; flashCol = WHITE; g_au.play(S_BOOM, 1, 0, 0.6f, 0); break;
+            default: puff(e.x, e.y, 8 + (int)e.hw / 4, e.hw * 0.5f); burst(e.x, e.y, 16, 0xffffa020u, 260); g_au.play(S_BOOM, 0.55f, 0.4f, rr.r(1.0f, 1.4f), 0.05f); shake = tmax(shake, e.type == E_BLIMP ? 10.0f : 3.0f); break;
+        }
+        if (val >= 30) { char b[24]; snprintf(b, sizeof b, "$%lld", val); popText(e.x, e.y - e.hh, b, C_GOLD); }
+        // drops
+        float r = rr.f();
+        if (e.type == E_CARRIER) dropPickup(e.x, e.y, PK_POWER, rr.i(PW_COUNT));
+        else if (e.type == E_GOLDEAGLE) { dropPickup(e.x, e.y, PK_POWER, rr.i(PW_COUNT)); dropPickup(e.x + 20, e.y, PK_BAG, 0); }
+        else if (e.type == E_BLIMP || e.type == E_MOTHER || e.type == E_KING) { dropPickup(e.x, e.y, PK_POWER, rr.i(PW_COUNT)); dropPickup(e.x - 30, e.y + 20, PK_FEATHER, 0); dropPickup(e.x + 30, e.y - 20, PK_BAG, 0); }
+        else if (r < 0.035f) dropPickup(e.x, e.y, PK_POWER, rr.i(PW_COUNT));
+        else if (r < 0.06f && feathers < maxFeathers()) dropPickup(e.x, e.y, PK_FEATHER, 0);
+        else if (r < 0.085f) dropPickup(e.x, e.y, rr.chance(0.5f) ? PK_AMMO : PK_BILL, 0);
+        if (lv[U_FIREWORK] && rr.chance(0.22f * lv[U_FIREWORK])) {
+            int n = 8 + lv[U_FIREWORK] * 2; for (int i = 0; i < n; i++) { Bullet* b = addBullet(e.x, e.y, i * 6.283f / n, 420, 4, dmg()); if (!b) break; b->life = 0.3f; b->splash = 0; b->homing = 0; b->pierce = 0; b->bounce = 0; b->hit[0] = e.uid; b->nhit = 1; }
+            fireworkBurst(e.x, e.y, 18);
+        }
+    }
+    void dropPickup(float x, float y, int kind, int sub) {
+        Pickup p; memset(&p, 0, sizeof p); p.kind = kind; p.sub = sub; p.x = x; p.y = clampf(y, PF_Y + 20.0f, PF_B - 20); p.vx = -55; p.t = rr.r(0, 6);
+        p.value = kind == PK_BILL ? (long long)(25 * wave * cashMul()) : kind == PK_BAG ? (long long)(80 * (wave + 2) * cashMul()) : 0; if (pk.size() + 1 < pk.capacity()) pk.push_back(p);
+    }
+    void damageEnemy(Enemy& e, float d) { if (e.dead) return; e.hp -= d; e.flash = 0.06f; if (e.hp <= 0) killEnemy(e); else g_au.play(S_HIT, 0.3f, 0.3f, rr.r(0.9f, 1.3f), 0.05f); }
+    void explode(float x, float y, float r, float d, const Enemy* skip) {
+        for (auto& e : en) { if (e.dead || &e == skip) continue; float dx = fabsf(e.x - x) - e.hw, dy = fabsf(e.y - y) - e.hh; if (dx < r && dy < r && dx * dx * (dx > 0) + dy * dy * (dy > 0) < r * r) damageEnemy(e, d); }
+        part(P_RING, x, y, 0, 0, 0.22f, 0xffffe080u, r); burst(x, y, 6, 0xffffa020u, 160, P_DOT, 0.3f); if (r > 25) puff(x, y, 2, r * 0.4f);
+        g_au.play(S_BOOM, 0.3f, 0.3f, rr.r(1.4f, 1.9f), 0.06f); shake = tmax(shake, 2.0f);
+    }
+    void collect(Pickup& p) {
+        if (p.dead) return; p.dead = true; char b[40];
+        switch (p.kind) {
+            case PK_COIN: cash += p.value; score += p.value; g_au.play(S_COIN, 0.25f, -0.7f, rr.r(0.95f, 1.1f), 0.035f); break;
+            case PK_BILL: case PK_BAG: cash += p.value; score += p.value; snprintf(b, sizeof b, "+$%lld", p.value); popText(p.x, p.y, b, 0xff80ff80u, 1.2f); g_au.play(S_CASH, 0.6f); break;
+            case PK_FEATHER: if (feathers < maxFeathers()) { feathers++; popText(p.x, p.y, "+1 FEATHER", WHITE, 1.2f); } else { cash += 50 * wave; score += 50 * wave; popText(p.x, p.y, "FULL! +CASH", WHITE, 1.2f); } g_au.play(S_POWER, 0.6f); break;
+            case PK_AMMO: ammo = tmax(ammo, magSize()); reloadT = 0; popText(p.x, p.y, "LOCKED & LOADED", 0xffffe080u, 1.2f); g_au.play(S_BOLT, 0.7f); break;
+            case PK_POWER: {
+                int k = p.sub; g_au.play(S_POWER, 0.8f);
+                if (k == PW_NUKE) nuke();
+                else { pw[k] = tmin(tmax(pw[k], 0.0f) + PW_DUR[k], PW_DUR[k] * 1.5f); if (k == PW_SHIELD) shieldHits = 3; if (k == PW_EAGLE) g_au.play(S_SCREECH, 0.6f); }
+                snprintf(b, sizeof b, "%s!", PW_NAME[k]); popText(tmin(p.x, PF_R - 150), p.y, b, C_GOLD, 1.6f); flashT = 0.08f; flashCol = 0xffffffa0u; break; }
+        }
+    }
+    void nuke() {
+        for (auto& e : en) if (!e.dead) damageEnemy(e, (e.type == E_MOTHER || e.type == E_KING) ? 150.0f : 9999.0f);
+        for (auto& s : es) s.dead = true; flashT = 0.7f; flashCol = WHITE; shake = 22; g_au.play(S_BOOM, 1, 0, 0.5f, 0);
+        for (int i = 0; i < 10; i++) fireworkBurst(rr.r(200, PF_R - 40), rr.r(PF_Y + 40.0f, PF_B - 40), rr.r(20, 40));
+    }
+    void enemyShot(float x, float y, float tx, float ty, float speed, int kind, float spreadAng = 0) {
+        EShot s; memset(&s, 0, sizeof s); float a = atan2f(ty - y, tx - x) + spreadAng; s.x = x; s.y = y; s.vx = cosf(a) * speed; s.vy = sinf(a) * speed; s.kind = kind; s.life = 6; es.push_back(s); }
+
+    // ---------------------------------------------------------------- enemy brains
+    void think(Enemy& e, float dt) {
+        float s = spd(); e.t += dt; e.shootT -= dt; e.stateT -= dt; if (e.flash > 0) e.flash -= dt;
+        float ax = px + 40, ay = aimY + 10;   // where the captain is
+        switch (e.type) {
+            case E_BALLOON: case E_CARRIER: e.x += e.vx * dt; e.y += (e.vy + sinf(e.t * 2 + e.ph) * 10) * dt; if (e.y < PF_Y - 40) e.dead = true; break;
+            case E_GOLDEAGLE: e.x += e.vx * dt; e.y = e.baseY + sinf(e.t * 5) * 20; break;
+            case E_VULTURE:
+                if (e.state == 0 && e.x < 600 && e.x > 250 && rr.chance(dt * 0.8f)) e.state = 1;
+                if (e.state == 1) e.baseY += clampf(ay - e.baseY, -150 * dt, 150 * dt);
+                e.x += e.vx * dt; e.y = e.baseY + sinf(e.t * 3 + e.ph) * 22;
+                if (wave >= 8 && e.shootT <= 0 && e.x < PF_R - 20 && e.x > 260) { enemyShot(e.x - 20, e.y, ax, ay, 230 * s, 0); e.shootT = rr.r(2.5f, 4.0f) / (1 + wave * 0.04f); }   // later vultures spit
+                break;
+            case E_BEE: e.x += e.vx * dt; e.vy += clampf(ay - e.y, -1, 1) * 380 * dt; e.vy *= 1 - 1.5f * dt; e.y += (e.vy + sinf(e.t * 12 + e.ph) * 70) * dt; break;
+            case E_REDCOAT:
+                if (e.state == 0) { e.x += e.vx * dt; if (e.x <= e.tx) e.state = 1; if (wave >= 6 && e.x < PF_R - 30 && e.shootT <= 0) { enemyShot(e.x - 30, e.y + 25, ax, ay, 260 * s, 0); e.shootT = 1.5f; } }
+                else if (e.state == 1) { e.y = e.baseY + sinf(e.t * 1.3f) * 14; if (e.shootT <= 0) { int n = 1 + wave / 7; for (int i = 0; i < n; i++) enemyShot(e.x - 30, e.y + 25, ax, ay, 260 * s, 0, (i - (n - 1) * 0.5f) * 0.13f); e.shootT = rr.r(1.8f, 2.6f) / s; g_au.play(S_MUSKET, 0.45f, 0.6f); part(P_PUFF, e.x - 30, e.y + 25, -30, -10, 0.5f, 0xffe0e0e0u, 5); } if (e.stateT <= 0) e.state = 2; }
+                else { e.x -= 50 * dt; e.y -= 60 * dt; if (e.y < PF_Y - 60) e.dead = true; }
+                break;
+            case E_DRONE:
+                if (e.state == 0) { e.x += e.vx * dt; if (e.x <= e.tx) { e.state = 1; e.stateT = rr.r(0.6f, 1.4f); } }
+                else if (e.state == 1) { e.y += clampf(ay - e.y, -120 * dt, 120 * dt); if (e.stateT <= 0) { e.state = 2; e.stateT = 0.45f; if (wave >= 10) { enemyShot(e.x - 16, e.y, ax, ay, 300 * s, 0, -0.1f); enemyShot(e.x - 16, e.y, ax, ay, 300 * s, 0, 0.1f); } } }
+                else if (e.state == 2) { if (e.stateT <= 0) { e.state = 3; g_au.play(S_LASER, 0.3f, 0.5f, 0.5f); } }
+                else e.x -= 540 * s * dt;
+                break;
+            case E_TAXMAN:
+                e.x += e.vx * dt; e.y = e.baseY + sinf(e.t * 1.7f + e.ph) * 45;
+                if (e.shootT <= 0 && e.x < PF_R - 30) { enemyShot(e.x - 14, e.y + 6, ax, ay + rr.r(-30, 30), 220 * s, 2); if (wave >= 12) enemyShot(e.x - 14, e.y + 6, ax, ay, 300 * s, 0); e.shootT = rr.r(1.4f, 2.0f) / s; g_au.play(S_PAPER, 0.5f, 0.6f); }
+                break;
+            case E_UFO:
+                if (e.state == 0) { e.x += e.vx * dt; if (e.x <= e.tx) { e.state = 1; e.ty = rr.r(PF_Y + 40.0f, PF_B - 40); } }
+                else if (e.state == 1) { e.y += clampf(e.ty - e.y, -260 * dt, 260 * dt); e.x += sinf(e.t * 2) * 40 * dt; if (fabsf(e.ty - e.y) < 3 && rr.chance(dt * 2)) e.ty = rr.chance(0.5f) ? ay : rr.r(PF_Y + 40.0f, PF_B - 40);
+                    if (e.shootT <= 0) { int nl = tmin(8, 3 + wave / 6); for (int i = 0; i < nl; i++) { EShot sh; memset(&sh, 0, sizeof sh); sh.x = e.x - 26 - i * 22.0f; sh.y = e.y + 4; sh.vx = -480 * s; sh.kind = 1; sh.life = 4; es.push_back(sh); } e.shootT = rr.r(2.0f, 3.0f) / s; g_au.play(S_LASER, 0.45f, 0.6f); }
+                    if (e.stateT <= 0) e.state = 2; }
+                else { e.x += 120 * dt; e.y -= 160 * dt; if (e.y < PF_Y - 40) e.dead = true; }
+                break;
+            case E_BLIMP:
+                e.x += (e.x > e.tx ? e.vx : -6) * dt; e.y = e.baseY + sinf(e.t * 0.7f) * 18;
+                if (e.shootT <= 0) { if (rr.chance(0.5f)) { enemyShot(e.x - 50, e.y + 20, ax, ay, 200 * s, 3); g_au.play(S_MUSKET, 0.6f, 0.5f, 0.6f); }
+                    else { for (int i = 0; i < 3; i++) { Enemy& b = spawn(E_BEE, e.y + 30); b.x = e.x - 10 + i * 14; } } e.shootT = rr.r(2.0f, 3.0f) / s; }
+                break;
+            case E_MOTHER: {
+                if (e.x > e.tx) e.x += e.vx * dt; e.y = e.baseY + sinf(e.t * 0.9f) * 150;
+                if (e.shootT <= 0) { int k = rr.i(3);
+                    if (k == 0) { for (int i = -4; i <= 4; i++) { EShot sh; memset(&sh, 0, sizeof sh); float a = PI + i * 0.11f; sh.x = e.x - 60; sh.y = e.y + 10; sh.vx = cosf(a) * 380; sh.vy = sinf(a) * 380; sh.kind = 1; sh.life = 4; es.push_back(sh); } g_au.play(S_LASER, 0.7f, 0.6f, 0.8f); }
+                    else if (k == 1) { for (int i = 0; i < 3; i++) spawn(E_DRONE, e.y + (i - 1) * 40.0f).x = e.x; }
+                    else { for (int i = 0; i < 16; i++) { EShot sh; memset(&sh, 0, sizeof sh); float a = i * 6.283f / 16 + (float)e.t; sh.x = e.x; sh.y = e.y; sh.vx = cosf(a) * 200; sh.vy = sinf(a) * 200; sh.kind = 0; sh.life = 5; es.push_back(sh); } g_au.play(S_MUSKET, 0.6f, 0.6f, 1.5f); }
+                    e.shootT = tmax(1.1f, 2.4f - (1 - e.hp / e.maxhp) * 1.2f); }
+                break; }
+            case E_KING: {
+                if (e.x > e.tx) e.x += e.vx * dt; e.y += clampf(ay - e.y, -70 * dt, 70 * dt); e.y = clampf(e.y, PF_Y + 80.0f, PF_B - 80);
+                if (e.state == 1 && e.stateT <= 0) e.state = 0;
+                if (e.shootT <= 0 && beamWarn <= 0 && beamT <= 0) { int k = rr.i(4); e.state = 1; e.stateT = 0.6f;
+                    if (k == 0) { for (int i = -4; i <= 4; i++) enemyShot(e.x - 60, e.y + 30, ax, ay, 240, 2, i * 0.09f); g_au.play(S_PAPER, 0.8f, 0.6f, 0.8f); }
+                    else if (k == 1) { for (int i = 0; i < 2; i++) spawn(E_TAXMAN, e.y + (i ? 60.0f : -60.0f)).x = e.x; }
+                    else if (k == 2) { beamWarn = 1.1f; beamY = ay; g_au.play(S_HORN, 0.7f, 0.5f, 1.4f); }
+                    else { for (int i = 0; i < 5; i++) enemyShot(e.x - 60, e.y + 30, ax, ay, 170 + i * 30.0f, 3, rr.r(-0.2f, 0.2f)); g_au.play(S_MUSKET, 0.8f, 0.5f, 0.6f); }
+                    e.shootT = tmax(1.0f, 2.3f - (1 - e.hp / e.maxhp) * 1.2f); }
+                break; }
+        }
+        if (e.x < PF_X - 80 || e.x > PF_R + 300) e.dead = true;
+    }
+
+    // ---------------------------------------------------------------- update
+    void update(float dt, float mouseY, bool held, bool pressed) {
+        t += dt; float et = dt * enemyTime();
+        for (int i = 0; i < PW_COUNT; i++) if (pw[i] > 0) { pw[i] -= dt; if (pw[i] <= 0) { pw[i] = 0; if (i == PW_SHIELD) shieldHits = 0; } }
+        if (shake > 0) shake = tmax(0.0f, shake - dt * 30); if (flashT > 0) flashT -= dt; if (bannerT > 0) bannerT -= dt;
+        if (streakT > 0) { streakT -= dt; if (streakT <= 0) streak = 0; }
+        if (state == ST_TITLE) { updateParts(dt); if (rr.chance(dt * 1.2f)) { Enemy& e = spawn(E_BALLOON, rr.r(PF_Y + 100.0f, PF_B)); e.vy = -40; } for (auto& e : en) think(e, dt); cleanup(); return; }
+        if (state == ST_PLAY) {
+            aimY = clampf(mouseY, PF_Y + 6.0f, PF_B - 6); py = aimY - g_cap.my[CF_IDLE];
+            if (invul > 0) invul -= dt; if (fireCd > 0) fireCd -= dt; if (shootAnim > 0) shootAnim -= dt;
+            updateShooting(dt, held, pressed);
+        } else if (state == ST_DEAD) { dieT += dt; if (dieT > 2.6f) { state = ST_OVER; overT = 0; if (score > hiscore) { hiscore = score; newHigh = true; } } }
+        else if (state == ST_OVER) { overT += dt; }
+        if (state == ST_SHOP) { updateParts(dt); return; }
+
+        // spawning
+        if (state == ST_PLAY && !cleared) {
+            if (bossT > 0) { bossT -= dt; if (bossT <= 0 && pendingBoss) { pendingBoss = false; spawn(((wave / 11) & 1) ? E_MOTHER : E_KING, PF_Y + PF_H * 0.5f); } }
+            if (toSpawn > 0) { spawnT -= et; if (spawnT <= 0) { spawnTick(); if (wave >= 10 && toSpawn > 0 && rr.chance(tmin(0.6f, (wave - 8) * 0.04f))) spawnTick(); spawnT = spawnInterval() * rr.r(0.6f, 1.4f); } }
+            bonusT -= dt; if (bonusT <= 0) { bonusEvent(); bonusT = rr.r(7, 12); }
+            if (toSpawn <= 0 && !pendingBoss && !hostileAlive()) { cleared = true; clearT = 2.8f; beamWarn = beamT = 0; for (auto& s : es) s.dead = true; long long bonus = (long long)(50 * wave * cashMul()); cash += bonus; score += bonus;
+                snprintf(banner, sizeof banner, "WAVE %d CLEAR!", wave); snprintf(banner2, sizeof banner2, "Bonus $%lld", bonus); bannerT = 2.6f; g_au.play(S_CASH, 0.8f);
+                if (wave == 22) { snprintf(banner, sizeof banner, "AMERICA IS SAVED!"); snprintf(banner2, sizeof banner2, "...but freedom never sleeps"); for (int i = 0; i < 12; i++) fireworkBurst(rr.r(150, PF_R - 50), rr.r(PF_Y + 50.0f, PF_B - 80), rr.r(20, 40)); }
+                for (auto& p : pk) if (p.kind == PK_COIN) p.t = 1; }
+        }
+        if (cleared && state == ST_PLAY) { clearT -= dt; if (rr.chance(dt * 3)) fireworkBurst(rr.r(200, PF_R - 50), rr.r(PF_Y + 40.0f, PF_B - 120), rr.r(14, 26));
+            if (clearT <= 0) { for (auto& p : pk) collect(p); openShop(); } }
+
+        // allies: eagles + missiles
+        if (state == ST_PLAY) {
+            size_t ne = (size_t)(lv[U_EAGLE] + (pw[PW_EAGLE] > 0 ? 2 : 0)); while (eagles.size() < ne) { Eagle g = { px + 30, aimY, rr.r(0, 0.4f), rr.r(0, 6) }; eagles.push_back(g); } while (eagles.size() > ne) eagles.pop_back();
+            static const float OX[6] = { 120, 120, 170, 170, 80, 80 }, OY[6] = { -60, 60, -105, 105, -120, 120 };
+            for (size_t i = 0; i < eagles.size(); i++) { Eagle& g = eagles[i]; float tx = px + OX[i % 6], ty = aimY + OY[i % 6] + sinf((float)t * 3 + g.ph) * 10; g.x += (tx - g.x) * tmin(1.0f, dt * 7); g.y += (ty - g.y) * tmin(1.0f, dt * 7);
+                g.shootT -= dt; if (g.shootT <= 0) { addBullet(g.x + 24, g.y - 2, 0, 900, 3, dmg()); g.shootT = tmax(0.12f, fireInterval() * 1.2f); } }
+            if (lv[U_MISSILE]) { missileT -= dt; if (missileT <= 0) { Bullet* b = addBullet(px + 40, aimY - 20, -0.9f, 320, 2, 4.0f + 2 * lv[U_MISSILE]); if (b) { b->splash = 34; b->homing = 6; b->pierce = 0; b->bounce = 0; b->life = 3; }
+                missileT = 3.0f * powf(0.72f, (float)(lv[U_MISSILE] - 1)); g_au.play(S_PEW, 0.35f, -0.5f, 0.5f); } }
+        }
+
+        // enemies
+        for (size_t i = 0; i < en.size(); i++) { think(en[i], et); }
+        if (state == ST_PLAY) for (auto& e : en) if (!e.dead && EDEFS[e.type].hostile && touchesPlayer(e.x, e.y, e.hw * 0.8f, e.hh * 0.8f)) {
+            if (invul <= 0) { static const char* NM[E_TYPES] = { "balloon", "vulture", "bee", "redcoat", "drone", "taxman", "ufo", "blimp", "mothership", "king", "goldeagle", "carrier" }; hurtPlayer(NM[e.type]); if (e.type == E_BEE || e.type == E_VULTURE || e.type == E_DRONE) killEnemy(e); } }
+        // the audit beam
+        if (beamWarn > 0) { beamWarn -= et; if (beamWarn <= 0) { beamT = 0.6f; g_au.play(S_LASER, 1, 0.4f, 0.4f); shake = 10; } }
+        if (beamT > 0) { beamT -= et; if (state == ST_PLAY && beamY + 14 > bodyY0() && beamY - 14 < bodyY1()) hurtPlayer("beam"); }
+        // enemy shots
+        for (auto& s : es) { if (s.dead) continue; s.x += s.vx * et; s.y += s.vy * et; s.life -= et; s.rot += et * 8;
+            if (s.life <= 0 || s.x < PF_X - 20 || s.x > PF_R + 40 || s.y < PF_Y - 30 || s.y > PF_B + 30) { s.dead = true; continue; }
+            float r = s.kind == 3 ? 6.0f : s.kind == 2 ? 5.0f : 3.0f;
+            if (state == ST_PLAY && touchesPlayer(s.x, s.y, r, r)) {
+                if (s.kind == 2) { if (invul <= 0) { long long l = tmax(10LL, cash * 15 / 100); l = tmin(l, cash); cash -= l; char b[32]; snprintf(b, sizeof b, "AUDITED! -$%lld", l); popText(px + 60, aimY - 30, b, 0xffff6060u, 1.4f); g_au.play(S_DENY, 0.7f); invul = 0.4f; for (int i = 0; i < 5; i++) part(P_CONF, s.x, s.y, rr.r(-80, 80), rr.r(-120, 0), 0.8f, WHITE); } s.dead = true; }
+                else if (invul <= 0) { hurtPlayer(s.kind == 1 ? "laser" : s.kind == 3 ? "cannonball" : "musket ball"); s.dead = true; } } }
+        // bullets
+        for (size_t i = 0; i < bl.size(); i++) {
+            Bullet& b = bl[i]; if (b.dead) continue; b.life -= dt; if (b.life <= 0) { b.dead = true; continue; }
+            if (b.homing > 0) { Enemy* best = 0; float bd = 1e9f; for (auto& e : en) { if (e.dead || e.x < b.x - 20) continue; float dx = e.x - b.x, dy = e.y - b.y, d = dx * dx + dy * dy; if (d < bd) { bd = d; best = &e; } }
+                if (best) { float sp = sqrtf(b.vx * b.vx + b.vy * b.vy), a = atan2f(b.vy, b.vx), ta = atan2f(best->y - b.y, best->x - b.x), da = ta - a; while (da > PI) da -= 2 * PI; while (da < -PI) da += 2 * PI;
+                    a += clampf(da, -b.homing * dt, b.homing * dt); if (b.kind == 2) sp = tmin(sp + 900 * dt, 750.0f); b.vx = cosf(a) * sp; b.vy = sinf(a) * sp; } }
+            if (b.kind == 2 && rr.chance(0.6f)) part(P_PUFF, b.x, b.y, 0, 0, 0.35f, 0xffd8d8d8u, 2.5f);
+            float sp = sqrtf(b.vx * b.vx + b.vy * b.vy) * dt; int steps = tmax(1, (int)(sp / 8));
+            for (int k = 0; k < steps && !b.dead; k++) {
+                b.x += b.vx * dt / steps; b.y += b.vy * dt / steps;
+                if ((b.y < PF_Y + 2 && b.vy < 0) || (b.y > PF_B - 2 && b.vy > 0)) { if (b.bounce > 0) { b.bounce--; b.vy = -b.vy; } else { b.dead = true; break; } }
+                if (b.x > PF_R + 10 || b.x < PF_X - 10) { b.dead = true; break; }
+                for (auto& e : en) {
+                    if (e.dead) continue; if (fabsf(b.x - e.x) > e.hw + 3 || fabsf(b.y - e.y) > e.hh + 3) continue;
+                    bool seen = false; for (int h = 0; h < b.nhit; h++) if (b.hit[h] == e.uid) seen = true; if (seen) continue;
+                    if (b.nhit < 6) b.hit[b.nhit++] = e.uid; else { for (int h = 0; h < 5; h++) b.hit[h] = b.hit[h + 1]; b.hit[5] = e.uid; }
+                    float d = b.dmg; damageEnemy(e, d); part(P_DOT, b.x, b.y, rr.r(-80, 0), rr.r(-60, 60), 0.2f, 0xffffff80u);
+                    if (b.splash > 0) { explode(b.x, b.y, b.splash, d * 0.6f, &e); if (b.kind == 1) fireworkBurst(b.x, b.y, 14); }
+                    if (b.pierce > 0) b.pierce--; else { b.dead = true; break; }
+                }
+                if (b.dead) break;
+                for (auto& p : pk) { if (p.dead || p.kind == PK_COIN) continue; if (fabsf(b.x - p.x) < 15 && fabsf(b.y - p.y) < 15) { collect(p); b.dead = true; break; } }
+                if (b.dead) break;
+                for (auto& s : es) { if (s.dead || (s.kind != 2 && s.kind != 3)) continue; if (fabsf(b.x - s.x) < 8 && fabsf(b.y - s.y) < 8) { s.dead = true; puff(s.x, s.y, 2, 4); if (b.pierce > 0) b.pierce--; else { b.dead = true; break; } } }
+            }
+        }
+        // pickups
+        float cx = px + 40, cy = aimY + 10; float mag = 0.28f;
+        for (auto& p : pk) { if (p.dead) continue; p.t += dt;
+            if (p.kind == PK_COIN) { if (p.t > mag || state != ST_PLAY) { float dx = cx - p.x, dy = cy - p.y, d = sqrtf(dx * dx + dy * dy) + 0.01f; float a = 2600; p.vx += dx / d * a * dt; p.vy += dy / d * a * dt; p.vx *= 1 - 3 * dt; p.vy *= 1 - 3 * dt; if (d < 26 && state == ST_PLAY) collect(p); if (state != ST_PLAY && d < 26) p.dead = true; }
+                else { p.vy += 500 * dt; } p.x += p.vx * dt; p.y += p.vy * dt; }
+            else { p.x += p.vx * dt; p.y += sinf(p.t * 3) * 14 * dt; if (state == ST_PLAY && touchesPlayer(p.x, p.y, 10, 10)) collect(p); if (p.x < PF_X - 30) p.dead = true; } }
+        updateParts(dt);
+        cleanup();
+    }
+    void updateParts(float dt) {
+        for (auto& p : pt) { p.life -= dt; p.x += p.vx * dt; p.y += p.vy * dt;
+            switch (p.kind) { case P_DOT: case P_SPARK: p.vy += 300 * dt; p.vx *= 1 - 1.5f * dt; break; case P_CONF: p.vy += 260 * dt; p.vx *= 1 - 2 * dt; p.rot += dt * 10; break; case P_SHELL: p.vy += 900 * dt; p.rot += dt * 20; break;
+                case P_FEATH: p.vy += 120 * dt; p.vy *= 1 - 2 * dt; p.vx *= 1 - 1.5f * dt; p.rot += dt * 3; break; case P_PUFF: p.size += dt * 10; break; default: break; } }
+    }
+    void cleanup() {
+        en.erase(std::remove_if(en.begin(), en.end(), [](const Enemy& e) { return e.dead; }), en.end());
+        bl.erase(std::remove_if(bl.begin(), bl.end(), [](const Bullet& b) { return b.dead; }), bl.end());
+        es.erase(std::remove_if(es.begin(), es.end(), [](const EShot& s) { return s.dead; }), es.end());
+        pk.erase(std::remove_if(pk.begin(), pk.end(), [](const Pickup& p) { return p.dead; }), pk.end());
+        pt.erase(std::remove_if(pt.begin(), pt.end(), [](const Part& p) { return p.life <= 0; }), pt.end());
+    }
+
+    // ---------------------------------------------------------------- shop
+    int price(int u) const { if (u == U_HEAL) return 40 + 15 * wave; int p = (int)(UPS[u].base * powf(1.5f, (float)lv[u])); return (p + 4) / 5 * 5; }
+    void rollShop() {
+        std::vector<int> c; for (int u = 0; u < U_COUNT; u++) { if (u == U_HEAL) { if (feathers < maxFeathers()) c.push_back(u); continue; } if (lv[u] < UPS[u].max) c.push_back(u); }
+        for (int i = 0; i < 4; i++) shopItems[i] = -1;
+        int n = 0; if (lv[U_AUTO] == 0 && wave <= 2) { shopItems[n++] = U_AUTO; c.erase(std::remove(c.begin(), c.end(), (int)U_AUTO), c.end()); }
+        while (n < 4 && !c.empty()) { int k = rr.i((int)c.size()); shopItems[n++] = c[k]; c.erase(c.begin() + k); }
+    }
+    void openShop() { state = ST_SHOP; rollShop(); rerollCost = 15 + wave * 5; g_au.musicK = 0.5f; bl.clear(); es.clear(); }
+    struct R { int x, y, w, h; bool in(int a, int b) const { return a >= x && b >= y && a < x + w && b < y + h; } };
+    static R shopBox() { return { 150, PF_Y + 18, 500, 400 }; }
+    static R shopItem(int i) { R b = shopBox(); return { b.x + 14, b.y + 58 + i * 64, b.w - 28, 56 }; }
+    static R shopReroll() { R b = shopBox(); return { b.x + 14, b.y + b.h - 44, 160, 30 }; }
+    static R shopNext() { R b = shopBox(); return { b.x + b.w - 174, b.y + b.h - 44, 160, 30 }; }
+    void buy(int i) {
+        int u = shopItems[i]; if (u < 0) return; int p = price(u); if (cash < p) { g_au.play(S_DENY, 0.6f); return; }
+        cash -= p; g_au.play(S_BUY, 0.7f);
+        if (u == U_HEAL) feathers = maxFeathers(); else { lv[u]++; if (u == U_FEATHER) feathers = maxFeathers(); if (u == U_MAG) ammo = magSize(); }
+        shopItems[i] = -2;
+    }
+    void shopClick(int x, int y) {
+        for (int i = 0; i < 4; i++) if (shopItem(i).in(x, y)) { buy(i); return; }
+        if (shopReroll().in(x, y)) { if (cash >= rerollCost) { cash -= rerollCost; rerollCost += 10 + wave * 2; rollShop(); g_au.play(S_CLICK, 0.6f); } else g_au.play(S_DENY, 0.6f); return; }
+        if (shopNext().in(x, y)) { g_au.play(S_CLICK, 0.6f); state = ST_PLAY; ammo = magSize(); reloadT = 0; startWave(wave + 1); }
+    }
+};
+static Game g;
