@@ -774,8 +774,8 @@ static void drawHud(bool scores) {
   // weapon bar: ammo and the shared refire timer of each gun
   // goochie: every gun in one cherry colour (#DE3163); the selected gun's line on top is crimson (#DC143C)
   const float CHERRY[3] = {0.871f, 0.192f, 0.388f}, CRIMSON[3] = {0.863f, 0.078f, 0.235f};
-  float sw = 96 * u, sh = 22 * u, gap = 4 * u, x0 = W / 2 - (sw * 3 + gap * 2) / 2, y0 = H - sh - 8 * u;
-  for (int w = 0; w < 3; w++) {
+  float sw = 64 * u, sh = 22 * u, gap = 4 * u, x0 = W / 2 - (sw * NW + gap * (NW - 1)) / 2, y0 = H - sh - 8 * u;
+  for (int w = 0; w < NW; w++) {
     float x = x0 + w * (sw + gap);
     bool cur = w == me.weapon;
     uiRect(x, y0, sw, sh, 0, 0, 0, cur ? 0.6f : 0.35f);
@@ -832,7 +832,7 @@ static void drawViewModel(V3 eye, V3 f, V3 r, V3 u) {
   (void)o; (void)wc;
   float ty = tanf(85 * PI / 360.0f) * 0.75f;
   V3 mz = fpShotOrigin(eye, f, r, u, ty * (gScrW / gScrH), ty);
-  if (p.flashT > 0 && !(p.weapon == 0 && p.cdMax[0] < 0.1f)) {
+  if (p.flashT > 0 && p.weapon != W_LASER) {
     sprite(gVmFx, mz, 6 + frand() * 3, wc[0], wc[1], wc[2], 1.2f);
     sprite(gVmFx, mz, 2.5f, 1, 1, 1, 1);
   }
@@ -1147,12 +1147,10 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
       if (gKeyHit[VK_F2]) { menuAdjust(MI_BOT, 1); centerMsg(gBotMode == 0 ? "BOT OFF" : gBotMode == 1 ? "BOT: DUMMY" : "BOT: FIGHTER"); }
       if (gKeyHit[VK_F3] && !gConnected) { resetMatch(); centerMsg("MATCH RESET"); }
       if (gKeyHit[VK_F4]) { menuAdjust(MI_PHYS, 1); centerMsg(gPhys ? "PHYSICS: CPM" : "PHYSICS: VQ3"); }
-      if (gKeyHit['1']) setWeapon(0, 0);
-      if (gKeyHit['2']) setWeapon(0, 1);
-      if (gKeyHit['3']) setWeapon(0, 2);
+      for (int w = 0; w < NW; w++) if (gKeyHit['1' + w]) setWeapon(0, w);
       static int lastW = 1;
       if (gKeyHit['Q']) setWeapon(0, lastW);
-      if (gWheel && !gDbgOpen) setWeapon(0, (P[0].weapon + (gWheel > 0 ? 2 : 1)) % 3);
+      if (gWheel && !gDbgOpen) setWeapon(0, (P[0].weapon + (gWheel > 0 ? NW - 1 : 1)) % NW);
       static int curW = 0;
       if (P[0].weapon != curW) { lastW = curW; curW = P[0].weapon; }
     }

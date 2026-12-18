@@ -137,7 +137,7 @@ static void handleEvent(uint8_t type, const uint8_t* d, int len) {
       EvProj e; memcpy(&e, d, sizeof e);
       V3 pos, vel; memcpy(&pos, e.pos, 12); memcpy(&vel, e.vel, 12);
       spawnProj(1, e.kind, pos, vel, e.id, false);
-      if (e.kind == PJ_ROCKET) sndRocket(pos); else if (e.kind == PJ_GRENADE) sndGrenade(pos); else sndPlasma(pos);
+      if (e.kind == PJ_ROCKET) sndRocket(pos); else if (e.kind == PJ_GRENADE) sndGrenade(pos); else if (e.kind == PJ_BOLT) sndRail(pos); else sndPlasma(pos);
       r.flashT = 0.06f;
       break;
     }
@@ -175,7 +175,7 @@ static void handleEvent(uint8_t type, const uint8_t* d, int len) {
       EvDied e; memcpy(&e, d, sizeof e);
       r.deaths++;
       char buf[96];
-      if (!e.bySelf) { P[0].frags++; snprintf(buf, sizeof buf, "YOU mogged ENEMY (%s)", AT_NAME[e.at % 6]); centerMsg("YOU MOGGED THEM"); sndFrag(); }
+      if (!e.bySelf) { P[0].frags++; snprintf(buf, sizeof buf, "YOU mogged ENEMY (%s)", AT_NAME[e.at % 7]); centerMsg("YOU MOGGED THEM"); sndFrag(); }
       else { r.frags--; snprintf(buf, sizeof buf, "ENEMY blew itself up"); }
       feed(buf);
       gibFx(r.pos, r.vel);
@@ -235,7 +235,7 @@ static void netPoll() {
     memcpy(&r.netPos, s.pos, 12); memcpy(&r.netVel, s.vel, 12);
     r.netT = gNow;
     r.yaw = s.yaw; r.pitch = s.pitch; r.health = s.health; r.armor = s.armor;
-    r.weapon = s.weapon % 3; r.laserOn = s.laser != 0; r.onGround = (s.ground & 1) != 0; r.ducked = (s.ground & 2) != 0;
+    r.weapon = s.weapon % NW; r.laserOn = s.laser != 0; r.onGround = (s.ground & 1) != 0; r.ducked = (s.ground & 2) != 0;
     r.vel = r.netVel;
     if (s.alive && !wasAlive) {
       r.alive = true;

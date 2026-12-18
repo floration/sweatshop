@@ -1,8 +1,7 @@
 DUEL
 ====
-A 1v1 arena shooter in the Quake 3 mould. Three weapons, each with two attacks. Mouse 1 and Shift (attack 2,
-on Shift for now; mouse 2 is dash / walljump) spend the same ammo and wait on the same refire timer, so a rail
-shot also locks the laser for 1.5 s.
+A 1v1 arena shooter in the Quake 3 mould. Five separate weapons, each with its own ammo and refire timer, and
+each with a STRONG fire (mouse 1) and a WEAK fire (Shift; mouse 2 is dash / walljump).
 
 Both sides wear the same shiny matcap (assets\matcap_green.png): the enemy green (turned by ENEMY HUE), you /
 friendlies turned to bright orange (hue -50 degrees, about 1, 0.55, 0.05), which is also your team colour.
@@ -22,12 +21,16 @@ HUD: the score at the top is just "your frags : theirs" (no names); under it the
 left as one number (10 minutes = 600) counting down by 1 every second and holding at 0. There's no
 top-left status line, frag feed or FPS / UPS readout (the bot mode and physics show in the menu and F1 panel).
 
-  1  LASER / RAIL       M1 lightning beam, 768 range, 7 dmg every 0.05 s (1 cell)
-                        SHIFT railgun, hitscan, 100 dmg, 1.5 s refire (10 cells)
-  2  ROCKET / GRENADE   M1 rocket, 900 u/s, 100 direct + 100 splash, 0.8 s
-                        SHIFT grenade, bounces, 2.5 s fuse or bursts on a player, 0.8 s
-  3  PLASMA / SHOTGUN   M1 plasma bolts, 2000 u/s, 20 dmg + small splash, 0.1 s (1 cell)
-                        SHIFT shotgun, 11 pellets x 10, 1.0 s (10 cells)
+  1  LASER     both   lightning beam, 768 range, 7 dmg every 0.05 s
+  2  RAIL      M1     hitscan rail, 100 dmg, 1.5 s refire
+               SHIFT  rail bolt: a straight beam projectile, 3000 u/s, 40 dmg, 0.5 s
+  3  ROCKET    M1     rocket, 900 u/s, 100 direct + 100 splash, 0.8 s
+               SHIFT  grenade, bounces, 2.5 s fuse or bursts on a player, 0.8 s (no grenade launcher any more)
+  4  PLASMA    M1     ricochet plasma: bounces off walls up to 3 times, 20 dmg + small splash, 0.1 s
+               SHIFT  plain plasma, bursts on the first wall
+  5  SHOTGUN   M1     tight shot, 23 pellets x 5 in goochie's fixed pattern, 1.0 s
+               SHIFT  wide shot, same pattern at the old spread
+  Ammo boxes: the laser/rail box fills laser and rail, the rocket box rockets, the plasma/shotgun box both of those.
 
 MOVEMENT (F4 or the menu switches VQ3 / CPM, as in DeFRaG)
   Both run Quake 3's pmove at a fixed 125 fps: gravity 800, jump 270, max speed 320, stop speed 100, step 18,
@@ -109,7 +112,7 @@ CONTROLS
   SPACE           jump
   F4              physics VQ3 / CPM
   Mouse 1 / 2     the weapon's two attacks
-  1 2 3           pick a weapon; Q swaps to the last one; mouse wheel cycles
+  1 - 5           pick a weapon; Q swaps to the last one; mouse wheel cycles
   TAB             scores
   (start)         the game opens on the MAIN MENU (currant red, with the left and right thirds of the screen
                   black), with no match running. Between the title and the list sits a white eclipse crescent
