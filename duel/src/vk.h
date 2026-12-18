@@ -738,6 +738,7 @@ static void renderFrame(const PushC& world, const PushC& vm) {
   vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, R.pl, 0, 1, &R.fontSet, 0, 0);
   PushC up = {};
   up.misc[0] = (float)R.ext.width; up.misc[1] = (float)R.ext.height;
+  up.misc[2] = gHudGrain;  // (ui.frag: the menu's film grain mixed into every HUD element, this strong)
   vkCmdPushConstants(cb, R.pl, PS, 0, sizeof(PushC), &up);
   vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, R.ui);
   if (count[4]) vkCmdDraw(cb, count[4], 1, first[4], 0);

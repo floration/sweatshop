@@ -2296,6 +2296,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
     // ---- build the frame
     gW.clear(); gFx.clear(); gVm.clear(); gVmFx.clear(); gUi.clear(); gSk.clear(); gTop.clear(); gZapBg.clear(); gZapFx.clear();
     gFrameNo++;
+    gHudGrain = 0;  // (set again below while the HUD is up)
     gFpView = !gThird;
     gFpTy = tanf(gFov * PI / 360.0f) * 0.75f; gFpTx = gFpTy * (gScrW / gScrH);  // as viewProj
     if (!gHaveMap) drawArena();
@@ -2379,6 +2380,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
       // goochie: blurred monochrome grain over the whole menu (and anything on it) at 12%
       uiGrain(0, 0, gScrW, gScrH, 0.12f, 1);
     } else {
+      gHudGrain = 0.12f;  // (goochie: the menu's grain on every HUD element)
       drawHud(actDown(A_SCORES));
       textFlush(); underlineFlush();  // (the death screen's spawn list underlines the pick)
       if (gDbgOpen) { drawDbg(); textFlush(); underlineFlush(); }

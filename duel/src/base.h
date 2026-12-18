@@ -70,6 +70,9 @@ static std::vector<Vtx> gW, gFx, gVm, gVmFx, gUi;  // world, glow, view model, v
 static std::vector<Vtx> gTop;
 // drawn right after the world with no depth test: over the world, under the player models (the shaft's zig-zags)
 static std::vector<Vtx> gZapBg;
+// goochie: the menu's grain (font.h uiGrain) on every HUD element too: how strongly ui.frag mixes it into each
+// UI pixel this frame (0.12 while playing; 0 on the menu, which gets the full-screen overlay instead)
+static float gHudGrain = 0;
 // right after gZapBg, the same way but with the effects shader's glow blend (the zig-zag lines, like the beam)
 static std::vector<Vtx> gZapFx;
 // the direction of each player's killing blow (game.h killPlayer), for the bone burst (skel.h)
