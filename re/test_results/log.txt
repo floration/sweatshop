@@ -73,21 +73,21 @@ scene scenes\sample.scn: 3 floors, 6 rooms, 9 doors/windows, 15402 faces, 11 cam
 round trip: identical (14633 chars)
 round trip values: boxes and rooms preserved
 baked hallA in 172 ms
-baked hallB in 140 ms
-baked corrW in 125 ms
-baked corrE in 188 ms
+baked hallB in 141 ms
+baked corrW in 140 ms
+baked corrE in 172 ms
 baked office in 203 ms
-baked store in 203 ms
+baked store in 219 ms
 baked archive in 141 ms
 baked yardA in 109 ms
-baked yardB in 125 ms
-baked yardC in 125 ms
-baked yardD in 110 ms
+baked yardB in 141 ms
+baked yardC in 140 ms
+baked yardD in 125 ms
 walk: frame 132 camera -> hallB at 4.49 6.66
 walk: ended at 2.94 1.70 after 2 camera(s)
 door hall: went through, floor 0 -> 0, now at 10.90 0.00 3.10, camera corrE
 door stairs: DID NOT OPEN, floor 0 -> 0, now at 21.00 0.00 3.04, camera corrW
-flashlight: 385 lit polygons, frame 4.8 ms
+flashlight: 385 lit polygons, frame 4.9 ms
 yard: 1 sentries, start at 42.5 -3.0 (cam yardA), in the open: 1
 yard: sentry state 0 -> 1 at 54.0 m from the tower (z -33.6)
 yard: sentry state 1 -> 2 at 40.0 m from the tower (z -47.6)
@@ -164,5 +164,5 @@ paint: darkest mesh vertex 133/384, 136 darkened floor vertices
 paint: 254 painted lattice points, 62 dabs, background now stale
 paint: round trip identical (254 points)
 world mesh: 36396 polygons, 62 textures
-share: 45 changes, 3621 chars (whole scene 15044 chars), applied back: DIFFERENT
+share: 18 changes, 878 chars (whole scene 15044 chars), applied back: identical
 shots done

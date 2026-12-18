@@ -2,33 +2,6 @@
 ~   10.1 2  22 2  22 4.2  10.3 4.2 
 ~ end
 ~ box "crate" f 0 21.4 3.65 0.7 0.7 0.7 crate 0.62 0.48 0.3 yaw 0 y 0
-~ box "desk 1 leg" f 0 15.75 -3.33 0.05 0.05 0.71 metal 0.22 0.22 0.23 yaw 0 y 0
-~ box "desk 1 drawer line" f 0 17.02 -2.63 0.42 0.01 0.01 metal 0.15 0.15 0.15 yaw 0 y 0.47
-~ box "desk 1 handle" f 0 17.02 -2.63 0.14 0.01 0.01 metal 0.65 0.65 0.62 yaw 0 y 0.6
-~ box "desk 1 handle" f 0 17.02 -2.63 0.14 0.01 0.01 metal 0.65 0.65 0.62 yaw 0 y 0.36
-~ box "papers" f 0 15.9 -2.85 0.22 0.3 0.01 plaster 0.86 0.85 0.8 yaw 12 y 0.75 look "Shift rosters. Every name after March has been crossed out."
-~ box "papers" f 0 15.95 -2.86 0.22 0.3 0.01 plaster 0.9 0.89 0.84 yaw -7 y 0.76
-~ box "papers" f 0 16.05 -3.2 0.22 0.3 0.01 plaster 0.82 0.8 0.72 yaw 28 y 0.75 look "A memo: DO NOT OPEN THE YARD GATE AFTER DARK. Signed, illegibly."
-~ box "chair base" f 0 16.45 -1.95 0.62 0.06 0.05 metal 0.12 0.12 0.13 yaw 0 y 0.04
-~ box "chair base" f 0 16.45 -1.95 0.62 0.06 0.05 metal 0.12 0.12 0.13 yaw 60 y 0.04
-~ box "chair arm" f 0 16.2 -1.98 0.05 0.32 0.04 metal 0.13 0.13 0.14 yaw 0 y 0.7
-~ prop "terminal" "computer_terminal_etx_1.glb" f 0 16.4 -3.12 yaw 0 y 0.75 scale 1 look "The terminal is warm. Text scrolls past too fast to read, then stops on a blinking cursor."
-~ prop "monitor" "screen_etx_1_stand.glb" f 0 19.5 -3.15 yaw 0 y 0.75 scale 1 look "Static. For a second I thought I saw the corridor on it."
-~ prop "coffee cup" "cup_etx_1.glb" f 0 17.1 -2.8 yaw 40 y 0.75 scale 1 look "Cold coffee with a skin on it."
-~ prop "circuit board" "circuit_board_etx_1.glb" f 0 20 -2.8 yaw 20 y 0.75 scale 1
-~ prop "fuse box" "fuse_box_etx_1.glb" f 0 18 -5.83 yaw 0 y 1.3 scale 1 look "Most of the fuses are blown. Someone pulled the main breaker."
-~ prop "control panel" "control_panel_etx_1.glb" f 0 14.25 -0.6 yaw 270 y 0 scale 1
-~ prop "receiver" "signal_receiver_etx_1.glb" f 0 20.9 3.65 yaw 0 y 0.7 scale 1 look "A radio receiver, still humming on the crate."
-~ prop "spreader" "hydraulic_spreader_etx_1.glb" f 0 21.3 2.5 yaw 60 y 0 scale 1 look "Hydraulic spreader. For prying doors open - or shut."
-~ prop "gauge" "gauge_etx_1.glb" f 0 13 2.06 yaw 0 y 1.5 scale 1
-~ prop "lever" "lever_etx_1.glb" f 0 15 2.1 yaw 0 y 1.2 scale 1 look "It won't budge."
-~ prop "buttons" "buttons_etx_red_1.glb" f 0 21.5 2.03 yaw 0 y 1.3 scale 1 look "Three red buttons. None of them do anything."
-~ prop "panel" "panel_etx_2_1.glb" f 0 3.2 7.4 yaw 0 y 1 scale 1 look "A wall panel full of dead switches."
-~ prop "capacitor" "capacitor_etx_2.glb" f 0 0.5 8.6 yaw 0 y 1.6 scale 1
-~ prop "capacitor 2" "capacitor_etx_3.glb" f 0 0.6 9.4 yaw 0 y 1.6 scale 1
-~ prop "data block" "data_block_etx_1.glb" f 0 3.2 10.5 yaw 15 y 0 scale 1
-~ prop "tape" "electrical_tape_etx_1.glb" f 0 4.1 10.25 yaw 0 y 1.6 scale 1
-~ prop "fader" "fader_etx_1.glb" f 0 4.2 0.9 yaw 0 y 1.1 scale 1
 = light "office lamp" f 0 16.5 1.1 -3 1 0.7 0.4 2.5 0.45 desc "Desk lamp left on"
 ~ light "desk lamp" f 0 16.5 1.1 -3 1 0.7 0.4 2.5 0.45 desc "Desk lamp left on"
 + paints 19 0 10 7e 78 7e

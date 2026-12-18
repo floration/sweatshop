@@ -69,7 +69,7 @@ struct Editor {
     ~Editor() { if (worker.joinable()) worker.join(); }
     Scene& S() { return E->sc; }
     void say(const std::string& s) { status = s; statusT = 4; LOG("%s", s.c_str()); }
-    void opened() { baseText = S().text(); stamp = fileStamp(S().path); needFit = true; floor = tclamp(S().spawnFloor, 0, (int)S().floors.size() - 1); sel = Sel(); zoneEdit = false; dirty = false; undo.clear(); redo.clear(); drawPts.clear(); tool = TOOL_SELECT; editField = -1; roomShown = -1; }
+    void opened() { if (!startText.count(S().path)) startText[S().path] = S().text(); baseText = startText[S().path]; stamp = fileStamp(S().path); needFit = true; floor = tclamp(S().spawnFloor, 0, (int)S().floors.size() - 1); sel = Sel(); zoneEdit = false; dirty = false; undo.clear(); redo.clear(); drawPts.clear(); tool = TOOL_SELECT; editField = -1; roomShown = -1; }
     std::string sceneDir() const { return E->sc.path.substr(0, E->sc.path.find_last_of("/\\") + 1); }
     PlanImg* plan() {
         const Floor& f = S().floors[floor]; if (f.plan.empty()) return 0; auto it = plans.find(f.plan); if (it != plans.end()) return it->second.w ? &it->second : 0;
@@ -100,8 +100,9 @@ struct Editor {
     // ---- sharing: only what changed since the scene was opened (a "changes" list), or the whole scene with shift ----
     // A record is one line, or a whole room block (room line, corner line, end). Its key is the kind plus the name
     // (or the lattice point for paint, or just the kind for one-off lines like fog/ambient/spawn).
-    std::string baseText;   // the scene as it was when opened (launch, F5, ctrl+O)
-    struct Rec { std::string kind, key, body; };
+    std::string baseText;   // the scene as it was when this run of the exe first opened it (reloads and saves don't move it)
+    std::map<std::string, std::string> startText;   // per scene file, its text the first time this run opened it
+    struct Rec { std::string kind, key, body; int occ = 1; };   // occ: the n-th record with this name (several boxes can share one); key then ends in @n
     static std::vector<Rec> records(const std::string& text) {
         std::vector<Rec> out; std::vector<std::string> ls; { std::string c; for (char ch : text) { if (ch == '\r') continue; if (ch == '\n') { ls.push_back(c); c.clear(); } else c += ch; } if (!c.empty()) ls.push_back(c); }
         for (size_t i = 0; i < ls.size(); i++) {
@@ -109,35 +110,40 @@ struct Editor {
             Rec r; r.body = l; std::vector<Tok> t = tokenize(l); r.kind = t.empty() ? "" : t[0].s;
             if (r.kind == "room") { while (i + 1 < ls.size()) { r.body += "\n" + ls[++i]; std::vector<Tok> u = tokenize(ls[i]); if (!u.empty() && u[0].s == "end") break; } }
             if ((r.kind == "paint" || r.kind == "paints") && t.size() >= 4) r.key = r.kind + " " + t[1].s + " " + t[2].s + " " + t[3].s;
-            else if (t.size() >= 2 && (r.kind == "level" || r.kind == "room" || r.kind == "door" || r.kind == "window" || r.kind == "box" || r.kind == "light" || r.kind == "camera" || r.kind == "enemy")) r.key = r.kind + " " + t[1].s;
+            else if (t.size() >= 2 && (r.kind == "level" || r.kind == "room" || r.kind == "door" || r.kind == "window" || r.kind == "box" || r.kind == "light" || r.kind == "camera" || r.kind == "enemy" || r.kind == "prop")) r.key = r.kind + " " + t[1].s;
             else r.key = r.kind;
             out.push_back(r);
         }
+        std::map<std::string, int> cnt; for (auto& r : out) { r.occ = ++cnt[r.key]; if (r.occ > 1) r.key += "@" + std::to_string(r.occ); }
         return out;
     }
-    static std::string marked(char m, const std::string& body) { std::string o; size_t a = 0; while (a <= body.size()) { size_t b = body.find('\n', a); if (b == std::string::npos) b = body.size(); o += m; o += ' '; o += body.substr(a, b - a); o += '\n'; a = b + 1; } return o; }
+    static std::string marked(char m, const std::string& body, int occ = 1) { std::string pre(1, m); if (occ > 1) pre += "@" + std::to_string(occ); pre += ' ';
+        std::string o; size_t a = 0; while (a <= body.size()) { size_t b = body.find('\n', a); if (b == std::string::npos) b = body.size(); o += pre; o += body.substr(a, b - a); o += '\n'; a = b + 1; } return o; }
     static std::string makeDiff(const std::string& base, const std::string& cur, int* count = 0) {
-        std::vector<Rec> A = records(base), B = records(cur); std::map<std::string, std::string> ak, bk; for (auto& r : A) ak[r.key] = r.body; for (auto& r : B) bk[r.key] = r.body;
+        std::vector<Rec> A = records(base), B = records(cur); std::map<std::string, std::string> ak, bk; std::map<std::string, int> aocc; for (auto& r : A) { ak[r.key] = r.body; aocc[r.key] = r.occ; } for (auto& r : B) bk[r.key] = r.body;
         // renames: a deleted and a new record of the same kind that match apart from the name (levels pair up in order)
         auto noName = [](const Rec& r) { std::vector<Tok> t = tokenize(r.body.substr(0, r.body.find('\n'))); std::string s; for (size_t i = 2; i < t.size(); i++) s += t[i].s + " "; return s + r.body.substr(r.body.find('\n') == std::string::npos ? r.body.size() : r.body.find('\n')); };
         std::map<std::string, std::string> renamedFrom; std::set<std::string> usedOld;   // new key -> old key
         for (auto& r : B) { if (ak.count(r.key) || r.key == r.kind || r.kind == "paints" || r.kind == "paint") continue;
             for (auto& q : A) { if (q.kind != r.kind || bk.count(q.key) || usedOld.count(q.key)) continue; if (q.kind == "level" || noName(q) == noName(r)) { renamedFrom[r.key] = q.key; usedOld.insert(q.key); break; } } }
         std::string o; int n = 0;
-        for (auto& r : B) { auto rn = renamedFrom.find(r.key); if (rn != renamedFrom.end()) { const std::string& ob = ak[rn->second]; o += "= " + ob.substr(0, ob.find('\n')) + "\n" + marked('~', r.body); n++; continue; }
-            auto it = ak.find(r.key); if (it == ak.end()) { o += marked('+', r.body); n++; } else if (it->second != r.body) { o += marked('~', r.body); n++; } }
-        for (auto& r : A) if (!bk.count(r.key) && !usedOld.count(r.key)) { o += r.kind == "paints" || r.kind == "paint" ? "- " + r.key + "\n" : marked('-', r.body); n++; }
+        for (auto& r : B) { auto rn = renamedFrom.find(r.key); if (rn != renamedFrom.end()) { const std::string& ob = ak[rn->second]; o += marked('=', ob.substr(0, ob.find('\n')), aocc[rn->second]) + marked('~', r.body, r.occ); n++; continue; }
+            auto it = ak.find(r.key); if (it == ak.end()) { o += marked('+', r.body, r.occ); n++; } else if (it->second != r.body) { o += marked('~', r.body, r.occ); n++; } }
+        for (auto& r : A) if (!bk.count(r.key) && !usedOld.count(r.key)) { o += r.kind == "paints" || r.kind == "paint" ? "- " + r.key + "\n" : marked('-', r.body, r.occ); n++; }
         if (count) *count = n; return o;
     }
     // applies a changes list to a scene text: ~ replaces the record with the same key, + adds after the last of its kind, - removes
     static std::string applyDiff(const std::string& base, const std::string& diff) {
         std::vector<Rec> R = records(base); std::vector<std::pair<char, std::string>> ent; std::vector<std::string> ls; { std::string c; for (char ch : diff) { if (ch == '\r') continue; if (ch == '\n') { ls.push_back(c); c.clear(); } else c += ch; } if (!c.empty()) ls.push_back(c); }
-        for (auto& l : ls) { if (l.size() < 2 || (l[0] != '+' && l[0] != '-' && l[0] != '~' && l[0] != '=') || l[1] != ' ') continue; std::string body = l.substr(2);
+        std::vector<std::string> occs;   // "@n" for the n-th record sharing a name, "" for the first
+        for (auto& l : ls) { if (l.size() < 2 || (l[0] != '+' && l[0] != '-' && l[0] != '~' && l[0] != '=')) continue; size_t j = 1; std::string oc;
+            if (l[j] == '@') { size_t k = j + 1; while (k < l.size() && isdigit((unsigned char)l[k])) k++; oc = l.substr(j, k - j); j = k; }
+            if (j >= l.size() || l[j] != ' ') continue; std::string body = l.substr(j + 1);
             std::vector<Tok> t = tokenize(body); bool cont = ent.size() && ent.back().first == l[0] && (t.empty() || isNum(t[0]) || t[0].s == "end") && ent.back().second.compare(0, 5, "room ") == 0 && ent.back().second.find("\nend") == std::string::npos;
-            if (cont) ent.back().second += "\n" + body; else ent.push_back({ l[0], body }); }
+            if (cont) ent.back().second += "\n" + body; else { ent.push_back({ l[0], body }); occs.push_back(oc); } }
         std::string renameKey;   // "= <old key>": the next ~ replaces that record (a rename keeps its place)
-        for (auto& e : ent) { if (e.first == '=') { renameKey = records(e.second).empty() ? "" : records(e.second)[0].key; continue; }
-            std::vector<Rec> one = records(e.second); if (one.empty()) continue; const Rec& r = one[0]; std::string find = (e.first == '~' && !renameKey.empty()) ? renameKey : r.key; renameKey.clear();
+        for (size_t ei = 0; ei < ent.size(); ei++) { auto& e = ent[ei]; if (e.first == '=') { renameKey = records(e.second).empty() ? "" : records(e.second)[0].key + occs[ei]; continue; }
+            std::vector<Rec> one = records(e.second); if (one.empty()) continue; Rec r = one[0]; r.key += occs[ei]; std::string find = (e.first == '~' && !renameKey.empty()) ? renameKey : r.key; renameKey.clear();
             int at = -1, lastKind = -1; for (size_t i = 0; i < R.size(); i++) { if (R[i].key == find) at = (int)i; if (R[i].kind == r.kind) lastKind = (int)i; }
             if (e.first == '-') { if (at >= 0) R.erase(R.begin() + at); }
             else if (at >= 0) R[at] = r; else R.insert(lastKind >= 0 ? R.begin() + lastKind + 1 : R.end(), r); }
@@ -147,9 +153,9 @@ struct Editor {
         std::string t = E->sc.text(); std::string p = E->sc.path; size_t dot = p.find_last_of('.'); std::string stem = dot == std::string::npos ? p : p.substr(0, dot);
         std::string out; int n = 0;
         if (whole || baseText.empty()) { out = t; p = stem + "_share.txt"; }
-        else { std::string d = makeDiff(baseText, t, &n); if (!n) { say("nothing changed since the scene was opened (shift+click copies the whole scene)"); return; }
+        else { std::string d = makeDiff(baseText, t, &n); if (!n) { say("nothing changed since the exe started (shift+click copies the whole scene)"); return; }
             std::string fn = E->sc.path.substr(E->sc.path.find_last_of("/\\") + 1);
-            out = "re changes to " + fn + " since it was opened (" + std::to_string(n) + "): ~ changed, + new, - deleted\n" + d; p = stem + "_changes.txt"; }
+            out = "re changes to " + fn + " since the exe started (" + std::to_string(n) + "): ~ changed, + new, - deleted\n" + d; p = stem + "_changes.txt"; }
         FILE* f = fopen(p.c_str(), "wb"); if (f) { fwrite(out.data(), 1, out.size(), f); fclose(f); }
         bool ok = clipboardSet(out); char sz[64]; snprintf(sz, sizeof sz, " (%d chars)", (int)out.size());
         say(std::string(ok ? (whole ? "copied the whole scene" : "copied " + std::to_string(n) + " change(s)") : "clipboard unavailable") + sz + ", saved " + p + (out.size() > 1900 ? " - too long for one message, drop the file in Discord" : " - paste it in Discord"));
@@ -160,7 +166,7 @@ struct Editor {
         if (t.find("room") == std::string::npos && t.find("level") == std::string::npos) { say("the clipboard does not hold a scene"); return; }
         snapshot(); restore(t); needFit = true; say("scene pasted from the clipboard (ctrl+Z to undo)");
     }
-    void reload() { Scene n; n.path = S().path; if (!n.load(S().path)) { say("reload failed: " + n.err); return; } E->sc = n; E->rebuild(); E->loadBgs(); baseText = E->sc.text(); stamp = fileStamp(n.path); floor = tclamp(floor, 0, (int)n.floors.size() - 1); if (!valid(sel)) sel = Sel(); dirty = false; diskWarned = false; plans.clear(); say("reloaded " + n.path); }
+    void reload() { Scene n; n.path = S().path; if (!n.load(S().path)) { say("reload failed: " + n.err); return; } E->sc = n; E->rebuild(); E->loadBgs(); if (!startText.count(n.path)) startText[n.path] = E->sc.text(); baseText = startText[n.path]; stamp = fileStamp(n.path); floor = tclamp(floor, 0, (int)n.floors.size() - 1); if (!valid(sel)) sel = Sel(); dirty = false; diskWarned = false; plans.clear(); say("reloaded " + n.path); }
     void startBake(bool all, bool onlySel) {
         if (baking) { say("already baking"); return; } if (dirty) save(); Scene& s = S(); bakeList.clear(); if (meshDirty) { E->rebuild(); meshDirty = false; }
         for (int i = 0; i < (int)s.cams.size(); i++) { if (onlySel && !(sel.t == T_CAM && sel.i == i)) continue; if (all || onlySel || !E->fresh(i)) bakeList.push_back(i); }

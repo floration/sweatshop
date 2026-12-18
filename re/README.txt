@@ -48,7 +48,8 @@ WORKFLOW
   3. Cameras: aim them, draw their switch zones (Z). The panel previews through the PS1 pipeline.
   4. B bakes every stale camera into bake_<scene>\<camera>.rbg (+ a .png): 320x240, 15-bit, MDEC-style.
   5. Enter walks it. Walk into a transition door (or press E facing it) for the door-opening scene.
-  6. "Copy changes" (ctrl+C) copies only what you changed since the scene was opened (launch, F5 or ctrl+O)
+  6. "Copy changes" (ctrl+C) copies only what you changed since this run of the exe started (first time each scene file was opened; F5, automatic reloads
+     and saves don't reset it - restart the exe to start a fresh list)
      and saves <scene>_changes.txt: one line per changed thing, "~" changed, "+" new, "-" deleted, "=" the
      old name of something renamed (paint as compact hex rows). Paste it (or drop the .txt if it says it's too
      long) in Discord and the scene gets updated from it. Shift+click / ctrl+shift+C copies the whole scene
