@@ -17,15 +17,13 @@ float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
 void main() {
   // alpha 0 = keep out of post.frag's dither / posterize / quantize (like player models): goochie's dark gun
   // colours (rocket #9b1a0a) got snapped to black there
-  // goochie: a pickup's plate and icon are exactly the gun's HUD colour: alpha 0.75 tells post.frag to skip the
-  // colour grade as well (its contrast pushed rocket #ef3a0c to pure red), not just the stylize
   if (vUV.x > 4.5) {  // 5: a weapon pickup's plate, emissive
-    o = vec4(applyModelFog(vC.rgb, vP), 0.75);
+    o = vec4(applyModelFog(vC.rgb, vP), 0.0);
     return;
   }
   if (vUV.x > 3.5) {  // 4: a weapon pickup's icon billboard
     if (texture(font, vN.xy).r < 0.5) discard;
-    o = vec4(applyModelFog(vC.rgb, vP), 0.75);
+    o = vec4(applyModelFog(vC.rgb, vP), 0.0);
     return;
   }
   vec3 n = normalize(vN);

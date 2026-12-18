@@ -1846,6 +1846,14 @@ static void drawPlayerModel(const Player& p, V3 pos0, float t) {
 // weapon icons (icons.h, included after this file): one size baked for the pickups' billboards
 static const Glyph& iconGlyph(int icon, int box);
 static const int ICON_BILL_PX = 96;
+// goochie: the rocket pickup's plate and icon are drawn a bit darker (and a touch more orange, since the grade's
+// contrast eats green), so after the colour grade and with the halo on top they come out near the weapon list's
+// #ef3a0c instead of pure red
+static const float ROCKET_PICKUP_COL[3] = {0.80f, 0.27f, 0.12f};
+static void pickupCol(int wi, float* o) {
+  const float* w = wi == W_ROCKET ? ROCKET_PICKUP_COL : WD[wi].col;
+  o[0] = w[0]; o[1] = w[1]; o[2] = w[2];
+}
 // a flat hexagonal plate (a 6-sided prism, radius r, thickness h) lying on the floor at p
 static void hexPlate(V3 p, float r, float h, const float* col) {
   V3 v[6];
@@ -1887,7 +1895,10 @@ static void drawItems(float t) {
       case IT_YA: glow[0] = 1; glow[1] = 0.8f; glow[2] = 0.1f; break;
       case IT_GA: case IT_SHARD: glow[0] = 0.3f; glow[1] = 1; glow[2] = 0.3f; break;
       case IT_HEALTH5: glow[0] = 0.4f; glow[1] = 1; glow[2] = 0.4f; break;
-      default: { const float* w = WD[it.gun >= 0 && it.gun < NW ? it.gun : AMMO_COLW[it.type - IT_AMMO0]].col; glow[0] = w[0]; glow[1] = w[1]; glow[2] = w[2]; }
+      default: {
+        int wi = it.gun >= 0 && it.gun < NW ? it.gun : AMMO_COLW[it.type - IT_AMMO0];
+        pickupCol(wi, glow);
+      }
     }
     // full brightness: at half it was dark enough that the post pass's colour quantize / dither snapped it to black
     // wherever the item's bobbing glow sprite wasn't adding light on top (goochie: plates went black by angle)
@@ -1911,7 +1922,12 @@ static void drawItems(float t) {
       case IT_GA: col[0] = 0.2f; col[1] = 0.9f; col[2] = 0.2f; s = 10; glow[0] = 0.3f; glow[1] = 1; glow[2] = 0.3f; break;
       case IT_SHARD: col[0] = 0.3f; col[1] = 0.9f; col[2] = 0.3f; s = 5; glow[0] = 0.3f; glow[1] = 1; glow[2] = 0.3f; break;
       case IT_HEALTH5: col[0] = 0.4f; col[1] = 1; col[2] = 0.4f; s = 5; glow[0] = 0.4f; glow[1] = 1; glow[2] = 0.4f; break;
-      default: { const float* w = WD[it.gun >= 0 && it.gun < NW ? it.gun : AMMO_COLW[it.type - IT_AMMO0]].col; col[0] = w[0]; col[1] = w[1]; col[2] = w[2]; s = 6; glow[0] = w[0]; glow[1] = w[1]; glow[2] = w[2]; }
+      default: {
+        int wi = it.gun >= 0 && it.gun < NW ? it.gun : AMMO_COLW[it.type - IT_AMMO0];
+        const float* w = WD[wi].col;
+        pickupCol(wi, col);  // (the icon only; the halo keeps the full colour)
+        s = 6; glow[0] = w[0]; glow[1] = w[1]; glow[2] = w[2];
+      }
     }
     if (it.type == IT_HEALTH || it.type == IT_HEALTH5) {
       float k = it.type == IT_HEALTH5 ? 0.6f : 1.0f;
