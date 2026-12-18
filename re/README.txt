@@ -100,7 +100,9 @@ ASSETS (models\ and textures\ next to the exe)
      Drag any room's edge (it lights up yellow under the mouse) to push that wall in or out: the walls either
      side stretch, doors on it come along, and it snaps one wall gap from a facing neighbour or flush with a
      parallel wall (alt = free). Drag a room's white corner dots to reshape it, a door's end squares to resize it, a camera's ring to aim.
-     Q / E rotate 15 degrees (shift: 1)   arrows nudge 5 cm (shift: 50 cm)   Del delete   ctrl+D duplicate
+     Q / E rotate 15 degrees (shift: 1)   arrows nudge 5 cm (shift: 50 cm)   Del / Backspace delete   ctrl+D duplicate
+     shift+click adds an object to the selection (or drops it); Del, Backspace or the panel's "delete" button removes
+     everything selected at once, ctrl+Z brings it all back
      F2 rename   click a field to type (Enter sets, Tab next, Esc cancels)   blue < > fields: click to cycle
   Wall gap: neighbouring rooms always keep the same gap (= wall thickness, 0.3 m by default; "wall gap" in the
      floor properties). New corners snap onto the dashed blue guide one wall thickness outside nearby rooms,

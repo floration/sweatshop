@@ -293,6 +293,11 @@ static void runShots() {
       g_Ed.placeAt(TOOL_PROP, P(12, 3)); g_Ed.frame(cv, 1280, 900, 1 / 60.0f); writePng("test_results/editor_props.png", cv.px.data(), cv.w, cv.h, 1);
       LOG("prop tool: picked %s, placed %s (%d boxes -> %d), size %.2f x %.2f x %.2f", g_Ed.propPick.c_str(), sc.boxes.size() > nb ? sc.boxes.back().name.c_str() : "NOTHING", (int)nb, (int)sc.boxes.size(), sc.boxes.back().w, sc.boxes.back().d, sc.boxes.back().h);
       g_Ed.restore(before); g_Ed.tool = TOOL_SELECT; g_Ed.select(Sel()); }
+    // multi-select and delete: two enemies and a light go in one go, one undo restores them
+    { std::string before = sc.text(); size_t ne = sc.enemies.size(), nl = sc.lights.size(); g_Ed.select({ T_ENEMY, 0 }); g_Ed.toggleMore({ T_ENEMY, 1 }); g_Ed.toggleMore({ T_LIGHT, 0 });
+      g_Ed.frame(cv, 1280, 900, 1 / 60.0f); writePng("test_results/editor_multisel.png", cv.px.data(), cv.w, cv.h, 1); g_Ed.deleteSel();
+      size_t ne1 = sc.enemies.size(), nl1 = sc.lights.size(); g_Ed.restore(g_Ed.undo.back()); g_Ed.undo.pop_back();
+      LOG("editor: multi-delete removed %d enemies and %d light, undo %s", (int)(ne - ne1), (int)(nl - nl1), sc.text() == before ? "restored them" : "DIFFERENT"); g_Ed.restore(before); g_Ed.select(Sel()); }
     g_Ed.select({ T_DOOR, 0 }); g_Ed.frame(cv, 1280, 900, 1 / 60.0f); writePng("test_results/editor_door.png", cv.px.data(), cv.w, cv.h, 1);
     g_Ed.select({ T_ROOM, 0 }); g_Ed.roomView(cv, 660, 640, .5f); writePng("test_results/room_window.png", cv.px.data(), cv.w, cv.h, 1);
     g_Ed.floor = 1; g_Ed.select(Sel()); g_Ed.needFit = true; g_Ed.frame(cv, 1280, 900, 1 / 60.0f); writePng("test_results/editor_2f.png", cv.px.data(), cv.w, cv.h, 1);
