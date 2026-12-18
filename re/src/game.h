@@ -425,7 +425,7 @@ struct Game {
     std::vector<Zombie> zs; int hp = 100; float hurtT = 0, deadT = -1, dmgFlash = 0, aimTurnT = 0, aimYaw = 0; vec3 knock = { 0, 0, 0 }; bool wasAim = false; int shotsHit = 0, bites = 0;
     // dying: deathR is real time since death (deadT runs slowed down at first). Slow motion while you fall, a fade to
     // black, then the death screen: the world switched off, the camera circling your body as it bleeds out
-    float deathR = -1, corpsePool = 0, dripT = 0; static constexpr float DEATH_SCREEN = 2.6f; int deathCause = 0;   // 1 bitten, 2 shot
+    float deathR = -1, corpsePool = 0, dripT = 0; static constexpr float DEATH_SCREEN = 4.1f, DEATH_SLOW = 3.3f; /* slow motion until DEATH_SLOW, then the fade to the death screen */ int deathCause = 0;   // 1 bitten, 2 shot
     int respFloor = 0; vec3 respPos = { 0, 0, 0 }; float respYaw = 0;   // "try again" puts you back where you last came in
     // watchtower searchlights (lights marked sentry): 0 sweeping at random, 1 laser on you, 2 siren, 3 fired
     struct Sentry { int li = -1; vec3 spot, spotTgt, dot, dotTgt; float reT = 0, dotReT = 0, stT = 0, muzzle = 0, tracerT = 0; int st = 0; u32 rng = 1; };
@@ -737,7 +737,7 @@ struct Game {
         if (fpPhase && deadT >= 0) { fpStop(); fadeT = 1; anim = lastAnim = A_IDLE; cam = pickCamera(cam); }   // bitten to death in first person: back to the room to fall
         if (fpPhase) { updateSentries(dt); updateFp(dt); return; }
         if (deadT >= 0) {   // dead: slow motion while you go down, then the death screen; Enter starts over where you last came in
-            deathR += dt; float scale = deathR < 1.8f ? .28f : deathR < DEATH_SCREEN ? lerpf(.28f, 1.0f, (deathR - 1.8f) / (DEATH_SCREEN - 1.8f)) : 1.0f; float sdt = dt * scale;
+            deathR += dt; float scale = deathR < DEATH_SLOW ? .28f : deathR < DEATH_SCREEN ? lerpf(.28f, 1.0f, (deathR - DEATH_SLOW) / (DEATH_SCREEN - DEATH_SLOW)) : 1.0f; float sdt = dt * scale;
             deadT += sdt; blendT = tmin(1.0f, blendT + sdt * 6); updateZombies(sdt); updateSentries(sdt);
             if (deadT > .8f) corpsePool = tmin(1.25f, corpsePool + sdt * (deathR > DEATH_SCREEN ? .16f : .3f));   // bleeding out
             if (deathR > DEATH_SCREEN && (dripT -= dt) <= 0) {   // blood still welling from the wound
@@ -936,7 +936,7 @@ struct Game {
         if (torch && (deadT < 0 || deadT < .6f)) { vec3 f = fwdOf(yaw); vec3 r = V(-f.z, 0, f.x); E->fl.on = true; E->fl.pos = pos + V(0, 1.3f, 0) + f * .3f + r * .1f;
             float tilt = anim == A_AIM ? .08f : .2f; E->fl.dir = norm(f * cosf(tilt) + V(0, -sinf(tilt), 0)); }
         bool torchOn = E->fl.on; vec3 torchP = E->fl.pos, torchD = E->fl.dir; float torchIn = E->fl.inner, torchOut = E->fl.outer, torchR = E->fl.range;   // frame() clears fl
-        float deathFade = deadT >= 0 ? clampf((deathR - 1.7f) / (DEATH_SCREEN - 1.7f), 0, 1) : 0;   // slow motion, then to black
+        float deathFade = deadT >= 0 ? clampf((deathR - (DEATH_SLOW - .1f)) / (DEATH_SCREEN - (DEATH_SLOW - .1f)), 0, 1) : 0;   // slow motion, then to black
         Key k = currentPose(); E->frame(cam, realtime, true, k, pos, yaw, deadT >= 0 ? 0 : sinf(t * 2.1f), &sparks, flash, tmax(fadeT, deathFade), muzzle());
         if (showVram) { cv.resize(VW, VH); for (int y = 0; y < VH; y++) for (int x = 0; x < VW; x++) cv.px[y * VW + x] = from555(E->gpu.vram[y * VW + x]); cv.text(6, 6, "VRAM 1024x512: framebuffers left, character page x640, room textures x704, CLUTs bottom rows", RGBc(255, 255, 120)); return; }
         cv.resize(SW, SH); E->gpu.display(cv.px.data());

@@ -29,7 +29,7 @@ each face brighter the more squarely it faces you and fading at the silhouette; 
 on the ground fades out in rings. The pool floats just clear of the mud's bumps (no flicker), stops at walls and boxes,
 and a grazing beam's footprint is kept to a couple of light-widths so it doesn't smear across the yard.
 
-Dying: the game drops into slow motion while you go down, fades to black, then the death screen: the world is
+Dying: the game drops into slow motion while you go down (about 3.3 s), fades to black (about 4 s in), then the death screen: the world is
 switched off, only the figures are drawn, and the camera circles your body as the blood spreads under it, with
 YOU JUST DIED running blood down the screen. Enter tries again from the last door you came through.
 The siren and the rifle shot are synthesized at start-up and played with PlaySound (winmm).

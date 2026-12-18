@@ -142,7 +142,7 @@ static void runShots() {
                 if (sirenF >= 0 && f == sirenF + 8) shotPng("yard_siren"); }
             g_in.down[VK_UP] = g_in.down[VK_SHIFT] = false;
             LOG("yard: %s after %.1f s at z %.1f (cause %d)", g_G.deadT >= 0 ? "shot dead" : "STILL ALIVE", f / 30.0f, g_G.pos.z, g_G.deathCause);
-            step(3); shotPng("yard_shot"); step(20); shotPng("death_slowmo"); step(55); shotPng("death_fade");
+            step(3); shotPng("yard_shot"); step(20); shotPng("death_slowmo"); step(100); shotPng("death_fade");
             step(30); shotPng("death_screen"); step(45); shotPng("death_title"); step(60); shotPng("death_title2");
             LOG("yard: death screen %.1f s in, pool %.2f m", g_G.deathR, g_G.corpsePool);
             g_in.hit[VK_RETURN] = true; step(1); LOG("yard: try again -> floor %d at %.1f %.1f, hp %d", g_G.floor, g_G.pos.x, g_G.pos.z, g_G.hp);
@@ -235,7 +235,7 @@ static void runShots() {
         for (int c = 0; c < (int)sc.cams.size(); c++) if (sc.cams[c].name == "hallB") { g_G.cam = c; g_G.camLocked = true; }
         for (f = 0; f < 200 && g_G.bites < 1; f++) { step(1); if (!pic && g_G.zs[0].st == Z_ATTACK && g_G.zs[0].stT > .5f) { pic = true; shotPng("zombie_bite"); } }
         LOG("zombie: bit you after %.1f s, you at %d hp", f / 30.0f, g_G.hp);
-        for (f = 0; f < 900 && g_G.deadT < 0; f++) step(1); step(25); shotPng("death_slowmo_bite"); step(125); LOG("zombie: you %s after %d bites", g_G.deadT >= 0 ? "died" : "LIVED", g_G.bites); shotPng("you_died");
+        for (f = 0; f < 900 && g_G.deadT < 0; f++) step(1); step(25); shotPng("death_slowmo_bite"); step(170); LOG("zombie: you %s after %d bites", g_G.deadT >= 0 ? "died" : "LIVED", g_G.bites); shotPng("you_died");
         g_in.hit[VK_RETURN] = true; step(1); LOG("zombie: Enter restarts: hp %d, zombie hp %d", g_G.hp, g_G.zs[0].hp);
         // blood is lit: a pool half in the flashlight beam, with the light off and on
         { memset(g_in.down, 0, sizeof g_in.down); startPlay(sc.spawnFloor, P(6.2f, 5.0f), -PI / 2 - .35f); g_G.zs.resize(1); auto& Zb = g_G.zs[0]; Zb.pos = g_G.pos + fwdOf(g_G.yaw) * 2.6f; Zb.st = Z_DEAD; Zb.stT = 5; Zb.poolR = .8f; Zb.yaw = g_G.yaw;
