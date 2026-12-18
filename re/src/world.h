@@ -89,7 +89,7 @@ struct WorldMesh {
             for (int i = 0; i < rp.n; i++) { int s = S.gouraud ? i : 0; vec3 fl = flash ? (*flash)[pi * 4 + s] * 128.0f : V(0, 0, 0);
                 vec3 bc = showPaint ? V(100, 100, 100) : V(rp.col[s][0], rp.col[s][1], rp.col[s][2]);
                 p.v[i].r = (u8)tmin(255, (int)((bc.x + fl.x) * rp.pc[s][0]) >> 7); p.v[i].g = (u8)tmin(255, (int)((bc.y + fl.y) * rp.pc[s][1]) >> 7); p.v[i].b = (u8)tmin(255, (int)((bc.z + fl.z) * rp.pc[s][2]) >> 7);
-                p.v[i].u = rp.u[i]; p.v[i].v = rp.v[i]; fogVert(L, p.v[i]); }
+                p.v[i].u = rp.u[i]; p.v[i].v = rp.v[i]; fogVert(L, p.v[i], &rp.p[i]); }
             p.flags = PF_GOUR | PF_3D; applyTex(p, tex[rp.tex], true);
             if (!S.textures) { p.flags &= ~PF_TEX; for (int i = 0; i < rp.n; i++) { p.v[i].r = (u8)tmin(255, p.v[i].r * 3 / 4); p.v[i].g = (u8)tmin(255, p.v[i].g * 3 / 4); p.v[i].b = (u8)tmin(255, p.v[i].b * 3 / 4); } }
             int z = (int)(zs / rp.n); if (rp.kind == K_FLOOR && S.otSort) z = 65535;   // floors go to the far end of the OT, as games did

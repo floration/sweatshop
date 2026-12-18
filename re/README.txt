@@ -93,6 +93,8 @@ TEST MODE (30 fps, like the original hardware games)
   like the PS1's depth cue, and the baked picture gets the exact same curve per pixel from a depth map of
   its camera, so a zombie walking into the dark fades with the walls around it. It eases over when you walk
   between rooms and never needs a rebake. The corridor in the sample has black fog from 2.5 to 10 m.
+  The flashlight pushes the fog back inside its cone (walls, floor, figures, blood alike): the clearing
+  trails the beam slightly and fades in and out with the switch, so the fog drifts away from the light.
   Zombies: one waits behind the hall counter. It wakes when it sees you, when you get close, or at a
   gunshot, then shambles over and bites (25 damage, 4 bites kill). Aiming turns you toward the nearest
   zombie you can see; 5 handgun hits put it down. Condition (STABLE/INJURED/CRITICAL, green/orange/red) is top right with a

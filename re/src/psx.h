@@ -192,13 +192,19 @@ struct Gte {
 
 // The GTE's lighting model: at most three directional lights (a colour matrix), a background colour, and depth cueing
 // towards a far colour. Point lights in the scene are boiled down to these per object, as games did.
-struct LightRig { vec3 dir[3], col[3]; int n = 0; vec3 amb = { .2f, .2f, .2f }; vec3 fogCol = { 0, 0, 0 }; float fogNear = 6000, fogFar = 16000; };
+// beam: the flashlight pushes the fog back inside its cone (bClear = how much of the fog it clears at the centre)
+struct LightRig { vec3 dir[3], col[3]; int n = 0; vec3 amb = { .2f, .2f, .2f }; vec3 fogCol = { 0, 0, 0 }; float fogNear = 6000, fogFar = 16000;
+    bool beam = false; vec3 bPos = { 0, 0, 0 }, bDir = { 0, 0, 1 }; float bCos0 = .7f, bCos1 = .95f, bReach = 12, bClear = 0; float fogScale = 1; };
+static inline float beamClear(const LightRig& L, vec3 p) {
+    if (!L.beam || L.bClear <= 0) return 0; vec3 v = p - L.bPos; float d = len(v); if (d < 1e-3f) return L.bClear;
+    float c = dot(v, L.bDir) / d, cone = smooth(L.bCos0, L.bCos1, c), reach = 1 - smooth(L.bReach * .45f, L.bReach, d); return L.bClear * cone * reach;
+}
 static inline vec3 lightNormal(const LightRig& L, vec3 nWorld) {
     vec3 c = L.amb; for (int i = 0; i < L.n; i++) { float d = dot(nWorld, L.dir[i]); if (d > 0) c += L.col[i] * d; }
     c.x = floorf(clampf(c.x, 0, 2) * 4096) / 4096; c.y = floorf(clampf(c.y, 0, 2) * 4096) / 4096; c.z = floorf(clampf(c.z, 0, 2) * 4096) / 4096; return c;
 }
-static inline void fogVert(const LightRig& L, Vert& v) {
-    if (!S.fog) return; float f = clampf((v.z - L.fogNear) / tmax(1.0f, L.fogFar - L.fogNear), 0, 1); f = floorf(f * 4096) / 4096;
+static inline void fogVert(const LightRig& L, Vert& v, const vec3* world = 0) {
+    if (!S.fog) return; float f = clampf((v.z - L.fogNear) / tmax(1.0f, L.fogFar - L.fogNear), 0, 1) * (world ? 1 - beamClear(L, *world) : L.fogScale); f = floorf(f * 4096) / 4096;
     v.r = (u8)lerpf(v.r, L.fogCol.x * 255, f); v.g = (u8)lerpf(v.g, L.fogCol.y * 255, f); v.b = (u8)lerpf(v.b, L.fogCol.z * 255, f);
 }
 

@@ -45,7 +45,7 @@ struct Engine {
         for (size_t pi = 0; pi < P.size(); pi++) { const RPoly& rp = P[pi]; const vec3* fc = &flashCols[pi * 4]; float tot = 0; for (int i = 0; i < 4; i++) tot += fc[i].x + fc[i].y + fc[i].z; if (tot < .01f) continue;
             if (dot(rp.nrm, g.camPos - rp.p[0]) <= 0) continue; Prim p; p.n = (u8)rp.n; bool ok = true; float zs = 0;
             for (int i = 0; i < rp.n && ok; i++) { if (!g.rtp(rp.p[i], p.v[i])) { ok = false; break; } zs += p.v[i].z; int s = S.gouraud ? i : 0;
-                float keep = 1 - fogAt(p.v[i].z);   // the added light fades into the fog like the picture under it
+                float keep = 1 - fogAtW(p.v[i].z, rp.p[i]);   // the added light fades into the fog like the picture under it
                 p.v[i].r = (u8)tmin(255, (int)(fc[s].x * rp.pc[s][0] * keep)); p.v[i].g = (u8)tmin(255, (int)(fc[s].y * rp.pc[s][1] * keep)); p.v[i].b = (u8)tmin(255, (int)(fc[s].z * rp.pc[s][2] * keep)); p.v[i].u = rp.u[i]; p.v[i].v = rp.v[i]; }
             if (!ok) continue; p.flags = PF_GOUR | PF_3D | PF_SEMI | PF_ALLSEMI | PF_MASKPX; p.semi = 1; applyTex(p, wm.tex[rp.tex], true); p.maskZ = 0;
             int z = (int)(zs / rp.n); if (rp.kind == K_FLOOR && S.otSort) z = 65535; ot.add(z, p); }
@@ -70,6 +70,17 @@ struct Engine {
     struct Fog { float nearM = 7, farM = 18; vec3 col = { 0, 0, 0 }; } fog;
     void fogFromScene() { fog.nearM = sc.fogNear; fog.farM = sc.fogFar; fog.col = sc.fogCol; }
     float fogAt(float zmm) const { if (!psx::S.fog) return 0; return clampf((zmm - fog.nearM * 1000) / tmax(1.0f, (fog.farM - fog.nearM) * 1000), 0, 1); }
+    // the flashlight pushes the fog back in its cone. The clearing trails the beam a little and fades in / out with the
+    // switch, so the fog seems to drift away from the light rather than snap.
+    vec3 beamPos = { 0, 0, 0 }, beamDir = { 0, 0, 1 }; float beamAmt = 0; bool beamInit = false;
+    void updateBeam() {
+        if (fl.on) { if (!beamInit || beamAmt <= .01f) { beamPos = fl.pos; beamDir = fl.dir; beamInit = true; } beamPos = mix(beamPos, fl.pos, .35f); beamDir = norm(mix(beamDir, fl.dir, .22f)); }
+        beamAmt += ((fl.on ? 1.0f : 0.0f) - beamAmt) * (fl.on ? .12f : .2f);
+    }
+    void beamInto(psx::LightRig& L) const {
+        L.beam = beamAmt > .01f; L.bPos = beamPos; L.bDir = beamDir; L.bCos0 = fl.outer - .1f; L.bCos1 = fl.inner + .02f; L.bReach = fl.range * 1.1f; L.bClear = .88f * beamAmt;
+    }
+    float fogAtW(float zmm, vec3 p) const { psx::LightRig L; beamInto(L); return fogAt(zmm) * (1 - psx::beamClear(L, p)); }
     std::vector<std::vector<float>> fogZ; std::vector<u32> fogZKey; std::vector<float> fpFogZ; std::vector<u16> fog555; std::vector<u32> fog888;
     // view depth (mm) of every pixel of a camera, ray cast against the scene (all cores; ~10 ms)
     static std::vector<float> depthMap(const Scene& sc, const psx::Gte& g) {
@@ -84,10 +95,13 @@ struct Engine {
         return fogZ[ci];
     }
     // the baked picture with the fog laid over it (null when there is nothing to fog)
-    bool fogBackground(const Background& bg, const std::vector<float>& z) {
+    bool fogBackground(const Background& bg, const std::vector<float>& z, const psx::Gte& g) {
         using namespace psx; if (!S.fog || z.size() != (size_t)SW * SH || fog.farM <= fog.nearM) return false;
         fog555 = bg.c555; fog888 = bg.c888; int fc[3] = { (int)(fog.col.x * 255), (int)(fog.col.y * 255), (int)(fog.col.z * 255) }; bool any = false;
-        for (int i = 0; i < SW * SH; i++) { float f = fogAt(z[i]); if (f <= 0) continue; any = true; int w = (int)(f * 256);
+        LightRig B; beamInto(B); vec3 fwd = V(g.camR.m[2][0], g.camR.m[2][1], g.camR.m[2][2]);
+        for (int i = 0; i < SW * SH; i++) { float f = fogAt(z[i]); if (f <= 0) continue;
+            if (B.beam && z[i] < 1e6f) { vec3 d = camRay(g, i % SW + .5f, i / SW + .5f); vec3 p = g.camPos + d * (z[i] * .001f / tmax(dot(d, fwd), .05f)); f *= 1 - beamClear(B, p); }   // the pixel's world point
+            if (f <= 0) continue; any = true; int w = (int)(f * 256);
             auto mixc = [&](int c, int k) { return c + (((fc[k] - c) * w) >> 8); };
             if (i < (int)fog888.size()) { u32 c = fog888[i]; fog888[i] = RGBc(mixc(c & 255, 0), mixc(c >> 8 & 255, 1), mixc(c >> 16 & 255, 2)); }
             if (i < (int)fog555.size()) { u32 c = from555(fog555[i]); fog555[i] = rgb555(mixc(c & 255, 0), mixc(c >> 8 & 255, 1), mixc(c >> 16 & 255, 2)); } }
@@ -96,6 +110,7 @@ struct Engine {
 
     psx::LightRig rigAt(vec3 c) const {
         psx::LightRig L; L.amb = sc.ambient * 2.6f + V(.10f, .10f, .10f); L.fogCol = fog.col; L.fogNear = fog.nearM * 1000; L.fogFar = fog.farM * 1000;
+        beamInto(L); L.fogScale = 1 - psx::beamClear(L, c);   // a figure in the beam comes out of the fog with it
         struct Cand { float score, a; int i; }; std::vector<Cand> best;
         for (size_t i = 0; i < sc.lights.size(); i++) { const Light& l = sc.lights[i]; float d = len(l.p - c); if (d > l.radius) continue; float w = 1 - (d / l.radius) * (d / l.radius); float att = w * w * 2.6f * l.power / (1 + d * d * .35f);
             vec3 dl = norm(l.p - c); float vis = sc.bvh.occluded(c, dl, d - .05f) ? .2f : 1.0f; Cand cd = { att * vis * (l.col.x + l.col.y + l.col.z), att * vis, (int)i }; best.push_back(cd); }
@@ -111,8 +126,9 @@ struct Engine {
         using namespace psx; gpu.beginFrame(); ot.clear(); Gte g = camGte(ci);
         bool fp = ci == FP_CAM; bool useBg = !realtime && (fp ? fpBg.ok : fresh(ci)); int cf = fp ? fpFloor : ci >= 0 && ci < (int)sc.cams.size() ? sc.cams[ci].floor : -1;
         if (fl.on) computeFlash(cf);
+        updateBeam();
         if (useBg) { const Background& bg = fp ? fpBg : bgs[ci];
-            if (fogBackground(bg, fp ? fpFogZ : camFogZ(ci))) gpu.loadBackground(fog555.data(), fog888.empty() ? 0 : fog888.data()); else gpu.loadBackground(bg.c555.data(), bg.c888.data());
+            if (fogBackground(bg, fp ? fpFogZ : camFogZ(ci), g)) gpu.loadBackground(fog555.data(), fog888.empty() ? 0 : fog888.data()); else gpu.loadBackground(bg.c555.data(), bg.c888.data());
             gpu.bgMask = bg.depth.data(); if (fl.on) flashPass(g); }
         else { gpu.clearDraw(0); gpu.bgMask = 0; LightRig fr = rigAt(V(0, 0, 0)); wm.draw(ot, g, fr, -1, cf, fl.on ? &flashCols : 0); }
         if (withActor) {
@@ -147,7 +163,7 @@ struct Engine {
     void blood(const psx::Gte& g, vec3 w, float size) {
         using namespace psx; float sx, sy, z; if (!g.project(w, sx, sy, z)) return; float r = tmax(.6f, size * g.H / (z / 1000) * .5f); Prim p; p.n = 4;
         vec3 toCam = g.camPos - w; vec3 lc = litColor(w, len(toCam) > 1e-4f ? norm(toCam) : V(0, 1, 0), V(.62f, .04f, .03f));
-        float xs[4] = { sx - r, sx + r, sx - r, sx + r }, ys[4] = { sy - r, sy - r, sy + r, sy + r }; lc = mix(lc, fog.col, fogAt(z)); for (int i = 0; i < 4; i++) { p.v[i].x = xs[i]; p.v[i].y = ys[i]; p.v[i].z = z; setRGB(p.v[i], lc); }
+        float xs[4] = { sx - r, sx + r, sx - r, sx + r }, ys[4] = { sy - r, sy - r, sy + r, sy + r }; lc = mix(lc, fog.col, fogAtW(z, w)); for (int i = 0; i < 4; i++) { p.v[i].x = xs[i]; p.v[i].y = ys[i]; p.v[i].z = z; setRGB(p.v[i], lc); }
         p.flags = 0; p.maskZ = (u16)tclamp((int)z, 0, 65534); ot.add((int)z - 40, p);
     }
     // a blood pool: a ragged dark disc lying on the floor (a fan of quads)
@@ -157,7 +173,7 @@ struct Engine {
         // lit per vertex (gouraud), so a flashlight edge or a lamp's falloff runs across the pool like it does across the floor
         const vec3 alb = V(.42f, .02f, .02f), up = V(0, 1, 0); vec3 cc = litColor(c, up, alb), rc[N]; for (int i = 0; i < N; i++) rc[i] = litColor(rim[i], up, alb);
         for (int i = 0; i < N; i += 2) { vec3 q[4] = { c, rim[i], rim[(i + 1) % N], rim[(i + 2) % N] }; vec3 qc[4] = { cc, rc[i], rc[(i + 1) % N], rc[(i + 2) % N] }; Prim p; p.n = 4; float zs = 0; bool ok = true;
-            int ord[4] = { 0, 1, 3, 2 }; for (int k = 0; k < 4; k++) { if (!g.rtp(q[ord[k]], p.v[k])) { ok = false; break; } zs += p.v[k].z; setRGB(p.v[k], mix(qc[ord[k]], fog.col, fogAt(p.v[k].z))); }
+            int ord[4] = { 0, 1, 3, 2 }; for (int k = 0; k < 4; k++) { if (!g.rtp(q[ord[k]], p.v[k])) { ok = false; break; } zs += p.v[k].z; setRGB(p.v[k], mix(qc[ord[k]], fog.col, fogAtW(p.v[k].z, q[ord[k]]))); }
             if (!ok) continue; p.flags = PF_3D | PF_GOUR; int z = (int)(zs / 4); p.maskZ = (u16)tclamp(z, 0, 65534); ot.add(z + 150, p); }
     }
     void overlays(float flash, float fade) {
