@@ -110,11 +110,12 @@ static GradeKnob gCharK[] = {
   {"zz_thick", "ZIGZAG THICKNESS %", 10, 800, 10, 100, 100},
   {"zz_gap", "ZIGZAG BODY GAP", -10, 60, 1, 3, 3},
   {"zz_spacing", "ZIGZAG RING SPACING", 0, 60, 1, 6, 6},
-  {"zz_line2", "ZIGZAG LINE", 0, 18, 1, 16, 16},  // (palette index into base.h ZAP_PAL, shown by name, wraps;
-  {"zz_fill2", "ZIGZAG FILL", 0, 18, 1, 17, 17},  //  new keys so the PLAYER / ENEMY defaults replace saved ones)
+  {"zz_line3", "ZIGZAG LINE", 0, 19, 1, 19, 19},  // (palette index into base.h ZAP_PAL, shown by name, wraps;
+  {"zz_fill2", "ZIGZAG FILL", 0, 19, 1, 17, 17},  //  new keys so the SHAFT / ENEMY defaults replace saved ones)
   {"zz_algo", "ZIGZAG SPIKES", 0, 1, 1, 0, 0},    // (0 along the outline, 1 by angle: the old way)
+  {"zz_path", "ZIGZAG LINE PATH", 0, 1, 1, 0, 0}, // (0 every ring, 1 the fill's outer edge)
 };
-static const int CHK_ZZ_LINE = 17, CHK_ZZ_FILL = 18, CHK_ZZ_ALGO = 19;
+static const int CHK_ZZ_LINE = 17, CHK_ZZ_FILL = 18, CHK_ZZ_ALGO = 19, CHK_ZZ_PATH = 20;
 // the enemy's colour (rail, trails, name): the green of its matcap, turned by ENEMY HUE
 static const float ENEMY_BASE[3] = {0.66f, 1.0f, 0.0f};
 static const int NCHARK = (int)(sizeof gCharK / sizeof gCharK[0]);
@@ -133,6 +134,7 @@ static void charUpdate() {
   gZapLineCol = std::max(0, std::min(ZAP_NPAL - 1, gCharK[CHK_ZZ_LINE].v));
   gZapFillCol = std::max(0, std::min(ZAP_NPAL - 1, gCharK[CHK_ZZ_FILL].v));
   gZapAlgo = gCharK[CHK_ZZ_ALGO].v ? 1 : 0;
+  gZapPath = gCharK[CHK_ZZ_PATH].v ? 1 : 0;
   hueRotate(ENEMY_BASE, (float)gEnemyHue, P[1].col);
   // flat world colours: the map mesh is rewritten only when a setting actually changed
   static int last[11];
@@ -979,6 +981,7 @@ static void plrLabel(int i, char* out, size_t n) {
       return;
     }
     if (ck == CHK_ZZ_ALGO) { snprintf(out, n, "%s  < %s >", gk.label, gk.v ? "BY ANGLE (OLD)" : "ALONG OUTLINE"); return; }
+    if (ck == CHK_ZZ_PATH) { snprintf(out, n, "%s  < %s >", gk.label, gk.v ? "FILL EDGE" : "EVERY RING"); return; }
     if (gk.mn < 0) snprintf(out, n, "%s  < %+d >", gk.label, gk.v); else snprintf(out, n, "%s  < %d >", gk.label, gk.v);
     return;
   }
@@ -1003,7 +1006,7 @@ static void plrAdjust(int i, int dir) {
     int ck = i - PL_CH0;
     if (gk.mx == 350) gk.v = (gk.v + gk.step * dir + 360) % 360;  // hues wrap around
     else if (ck == CHK_ZZ_LINE || ck == CHK_ZZ_FILL) gk.v = (gk.v + dir + ZAP_NPAL) % ZAP_NPAL;  // colours wrap too
-    else if (ck == CHK_ZZ_ALGO) gk.v = gk.v ? 0 : 1;
+    else if (ck == CHK_ZZ_ALGO || ck == CHK_ZZ_PATH) gk.v = gk.v ? 0 : 1;
     else gk.v = std::max(gk.mn, std::min(gk.mx, gk.v + gk.step * dir));
   } else if (i >= PL_TRAIL0 && i < PL_CH0) gTrailOn[i - PL_TRAIL0] = !gTrailOn[i - PL_TRAIL0];
   else switch (i) {

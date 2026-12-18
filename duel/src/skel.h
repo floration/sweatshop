@@ -847,7 +847,8 @@ static void zapOutline(size_t from, size_t to, float t, int pi) {
     RINGS[ri] = {std::max(4, gZapKinks + 8 * ri), gZapGap + gZapSpacing * ri, (4.0f + 2.0f * ri) * gZapViolence};
   float jit = minf(0.95f, 0.6f * gZapViolence);
   // F3 ZIGZAG LINE / FILL: a palette colour, or PLAYER (your colour) / ENEMY (the enemy's), the defaults
-  auto palCol = [](int i) -> const float* {
+  auto palCol = [pi](int i) -> const float* {
+    if (i == ZAP_PAL_SHAFT) return P[pi == 0 ? 1 : 0].col;  // (the beam's colour: the shooter's)
     if (i == ZAP_PAL_PLAYER) return P[0].col;
     if (i == ZAP_PAL_ENEMY) return P[1].col;
     return ZAP_PAL[std::max(0, std::min(ZAP_NPAL - 1, i))].c;
@@ -925,17 +926,67 @@ static void zapOutline(size_t from, size_t to, float t, int pi) {
   // goochie: the lines look like the shaft's beam (game.h laserBeam): each segment broken into a few more points
   // that crackle (re-jittered every frame, like the bolt), drawn as a wide glow in the line colour with a thin
   // white-hot core, glow-blended (gZapFx, right after the fill, still behind the players). THICKNESS scales both.
+  // (goochie, later: that beam look is now the LINE colour SHAFT, the default; any other colour is a plain solid
+  //  line lying exactly on the path, no crackle)
+  if (gZapLineCol == ZAP_PAL_NONE) return;  // (LINE NONE: no line)
+  // F3 ZIGZAG LINE PATH: EVERY RING (a line on each ring) or FILL EDGE: one line around the outside of the whole
+  // fill. The fill is fans from the middle, so along any ray from the middle it reaches the farthest ring edge the
+  // ray crosses: the edge is traced at every ring corner's angle (so tips stay sharp) plus 256 even angles.
+  static std::vector<std::vector<V3>> paths;
+  paths.clear();
+  if (gZapPath == 1) {
+    struct P2 { float x, y; };
+    static std::vector<P2> ed;  // edges as pairs
+    static std::vector<float> angs;
+    ed.clear(); angs.clear();
+    for (int ri = 0; ri < NR; ri++) {
+      const std::vector<V3>& pts = ringPts[ri];
+      for (size_t k = 0; k + 2 < pts.size(); k++) {
+        V3 a = pts[k] - c, b = pts[k + 1] - c;
+        ed.push_back({dot(a, rt), dot(a, up)}); ed.push_back({dot(b, rt), dot(b, up)});
+        angs.push_back(atan2f(dot(a, up), dot(a, rt)));
+      }
+    }
+    for (int i = 0; i < 256; i++) angs.push_back(-PI + i * (2 * PI / 256));
+    std::sort(angs.begin(), angs.end());
+    paths.emplace_back();
+    std::vector<V3>& out = paths.back();
+    for (float th : angs) {
+      float dx = cosf(th), dy = sinf(th), best = -1;
+      for (size_t e = 0; e + 1 < ed.size(); e += 2) {
+        float ex = ed[e + 1].x - ed[e].x, ey = ed[e + 1].y - ed[e].y;
+        float den = dx * ey - dy * ex;
+        if (fabsf(den) < 1e-6f) continue;
+        float s = (ed[e].x * ey - ed[e].y * ex) / den;    // distance along the ray
+        float t = (ed[e].x * dy - ed[e].y * dx) / den;    // position along the edge
+        if (t >= -1e-4f && t <= 1.0001f && s > best) best = s;
+      }
+      if (best > 0) out.push_back(c + rt * (dx * best) + up * (dy * best));
+    }
+    if (out.size() < 3) return;
+    out.push_back(out[0]);
+    out.push_back(out[1]);
+  } else {
+    for (int ri = 0; ri < NR; ri++) if (ringPts[ri].size() >= 3) paths.push_back(ringPts[ri]);
+  }
+  if (gZapLineCol != ZAP_PAL_SHAFT) {
+    float w = maxf(0.6f, dist * 0.0015f) * gZapThick;
+    for (auto& pts : paths) ribbonSolid(pts.data(), (int)pts.size(), w, white, 0, &gZapBg);
+    return;
+  }
+  // SHAFT: the beam (game.h laserBeam): each segment broken into a few more points that crackle (re-jittered every
+  // frame, like the bolt), a wide glow in the shooter's colour with a thin white-hot core, glow-blended (gZapFx,
+  // right after the fill, still behind the players). THICKNESS scales both.
   static std::vector<V3> crack;
   float glow[4] = {white[0], white[1], white[2], 1.3f}, core[4] = {1, 1, 1, 1.0f};
-  for (int ri = 0; ri < NR && gZapLineCol != ZAP_PAL_NONE; ri++) {  // (LINE NONE: no line)
-    const std::vector<V3>& pts = ringPts[ri];
-    if (pts.size() < 3) continue;
+  for (auto& pts : paths) {
     crack.clear();
     size_t n = pts.size() - 1;  // (the last point repeats pts[1]: walk to it so the loop's corner joins)
+    int sub = gZapPath == 1 ? 1 : 3;  // (the fill edge is already finely sampled)
     for (size_t k = 0; k < n; k++) {
       crack.push_back(pts[k]);
-      for (int s = 1; s < 3; s++) {
-        V3 p = pts[k] + (pts[k + 1] - pts[k]) * (s / 3.0f);
+      for (int s = 1; s < sub; s++) {
+        V3 p = pts[k] + (pts[k + 1] - pts[k]) * ((float)s / sub);
         crack.push_back(p + (rt * frand2() + up * frand2()) * (1.6f * gZapViolence));
       }
     }

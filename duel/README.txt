@@ -308,8 +308,13 @@ CONTROLS (the defaults: every one is an action you can rebind in OPTIONS > HOTKE
                       ZIGZAG LINE / ZIGZAG FILL - the line's and the fill's colour, stepping (and wrapping)
                       through WHITE, BLACK, GREY, RED, ORANGE, YELLOW, LIME, GREEN, CYAN, ELECTRIC, BLUE,
                       PURPLE, MAGENTA, PINK, PLASMA, ROCKET, PLAYER (your colour) and ENEMY (the enemy's
-                      colour, follows ENEMY HUE) and NONE (that part isn't drawn). Defaults: PLAYER line,
+                      colour, follows ENEMY HUE), NONE (that part isn't drawn) and, for the line, SHAFT: the
+                      shaft's beam itself (the shooter's colour glow with a white core, crackling). Any other
+                      line colour is a plain solid line lying exactly on its path. Defaults: SHAFT line,
                       ENEMY fill.
+                      ZIGZAG LINE PATH - EVERY RING (default: a line on each ring) or FILL EDGE (one line
+                      around the outside of the whole fill: every ring merged, traced at each ring corner's
+                      angle so the tips stay sharp).
                       ZIGZAG SPIKES - ALONG OUTLINE (default: spaced evenly along the outline, spiky all over)
                       or BY ANGLE (OLD) (the old way: evenly by angle around the body's middle, so the spikes
                       come out wider where the outline is far from it, like around the legs).
