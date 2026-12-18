@@ -243,9 +243,9 @@ CONTROLS (the defaults: every one is an action you can rebind in OPTIONS' HOTKEY
                   third, the settings panel in the right one (no OPTIONS title: its first heading, PLAYER, sits
                   in the title spot). The crosshair preview is a world-grey disc
                   beside the CROSSHAIR rows: its top level with the top of EDIT LAYER, its bottom with the
-                  bottom of COLOUR, its right edge as far in from the panel's edge as the rows are on the
-                  left; no title or border, but the main title's long solid shadow down-right, in the menu
-                  red and as long as the title's. Settings groups: PLAYER (NAME: type
+                  bottom of COLOUR, centred across the pocket between the longest of those rows and the
+                  panel's right edge; no title or border, but a long solid shadow down-right like the main
+                  title's, in the menu red, half as long. Settings groups: PLAYER (NAME: type
                   while it's picked, Backspace deletes; letters, digits, - _ . up to 15; shown on the scoreboard
                   and sent to the other player online, who sees it instead of ENEMY), MOUSE (SENSITIVITY), SOUND
                   (VOLUME), VIDEO (FOV, FULLSCREEN), GAME (PHYSICS), CROSSHAIR, then RESET CROSSHAIR and BACK.

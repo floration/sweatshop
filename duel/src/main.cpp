@@ -1436,7 +1436,14 @@ static void drawOptions() {
   float top = gOptY[MI_XLAYER], bot = gOptY[MI_XK0 + XK_COL] + capH(u);
   float D = floorf(bot - top), r = D * 0.5f;
   float pr = gScrW - 8 * u;  // the panel's right edge
-  float ccx = pr - 6 * u - r, ccy = top + r;
+  // goochie: centred across the pocket between the longest of the rows beside it (EDIT LAYER .. COLOUR) and the
+  // panel's right edge
+  float rowsR = 0;
+  for (int i = MI_XLAYER; i <= MI_XK0 + XK_COL; i++) {
+    char lab[96]; menuLabel(i, lab, sizeof lab);
+    rowsR = maxf(rowsR, gOptXa[i] + 6 * u + textW(lab, u));
+  }
+  float ccx = floorf((rowsR + pr) * 0.5f), ccy = top + r;
   auto disc = [&](float dx, float dy, const float* c3) {
     float c[4] = {c3[0], c3[1], c3[2], 1}; V3 nn = {0, 0, 1};
     const int SEG = 64;
@@ -1447,7 +1454,7 @@ static void drawOptions() {
       pv(gUi, {dx + cosf(a1) * r, dy + sinf(a1) * r, 0}, nn, c, -1, -1);
     }
   };
-  int sh = gTextShadow > 0 ? shadowLen((int)capH(5 * u)) : 0;
+  int sh = gTextShadow > 0 ? shadowLen((int)capH(5 * u)) / 2 : 0;  // (goochie: half the title's)
   for (int s = sh; s >= 1; s--) disc(ccx + s, ccy + s, MENU_RED);
   const float GREY[3] = {0.55f, 0.55f, 0.55f};
   disc(ccx, ccy, GREY);
