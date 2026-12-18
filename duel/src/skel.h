@@ -694,6 +694,7 @@ struct BoneBurst {
 };
 static std::vector<BoneBurst> gBursts;
 static const int BONE_MAX_BURSTS = 24;
+static const float BONE_MIN_LIFE = 10.0f;  // seconds a bone always stays, seen or not
 static void boneBurstStart(int pi, V3 vel0) {
   gBursts.emplace_back();
   BoneBurst& B = gBursts.back();
@@ -769,7 +770,8 @@ static void boneBurstsDraw(float dt) {
       q.age += dt;
       if (boneInView(q.c, q.rad)) q.hidT = 0; else q.hidT += dt;
       // gone only after it's been out of view for a moment (and had time to leave the burst)
-      if (q.hidT > HIDE_GRACE && q.age > 0.6f) { B.pc[qi] = B.pc.back(); B.pc.pop_back(); continue; }
+      // goochie: every bone lingers at least BONE_MIN_LIFE before the out-of-view despawn may take it
+      if (q.hidT > HIDE_GRACE && q.age > BONE_MIN_LIFE) { B.pc[qi] = B.pc.back(); B.pc.pop_back(); continue; }
       qi++;
     }
     if (B.pc.empty()) { gBursts.erase(gBursts.begin() + bi); continue; }

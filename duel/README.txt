@@ -429,7 +429,7 @@ PLAYER MODEL
   BONES HOLD MS (F3 CHARACTER, 250 by default, 0 = off) the skeleton flies as one rigid piece, every bone at its
   offset, and comes apart when the time is up or a bone would hit the world), bouncing off the world (traced) until they settle, each
   leaving a blood trail (a splat every 7 units it travels). They're client-side only and outlive the respawn:
-  each bone lingers until it has been out of your view (off screen or behind a wall) for 0.3 s and only then
+  each bone stays at least 10 s no matter what, then lingers until it has been out of your view (off screen or behind a wall) for 0.3 s and only then
   despawns, never while you can see it (skel.h boneBurstsDraw; a cap of 24 bursts drops the oldest).
   The old ragdoll (below) is still in src\ragdoll.h but no longer used:
   RAGDOLL (src\ragdoll.h, rewritten from scratch on the real skeleton): 16 particles sit on the actual joints,
