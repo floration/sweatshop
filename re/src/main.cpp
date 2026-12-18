@@ -205,9 +205,10 @@ static void runShots() {
               LOG("crawler: started %.1f m away, %s after %.1f s (state %d), you at %d hp", d0, g_G.hp < hp0 ? "hit you" : "never reached you", f / 30.0f, C.st, g_G.hp); }
             // pulled into yardA: it comes right up past the fixed camera there; nothing may spike off to the sky
             startPlay(yf, P(44.0f, -1.2f), PI); g_G.zs.clear(); { Game::Zombie z; z.floor = yf; z.seed = .4f; z.look = ZK_CRAWLER; z.pos = V(43.5f, g_G.pos.y, -9); z.hp = 9; z.aware = true; z.st = Z_WALK; z.yaw = 0; g_G.zs.push_back(z); }
-            { int d0 = psx::g_insaneDropped, shots = 0; for (int f = 0; f < 450 && shots < 3; f++) { stepc(1); float d = len(g_G.zs[0].pos - g_G.pos);
+            g_E.crawler.maxUp = 0; { int d0 = psx::g_insaneDropped, shots = 0; for (int f = 0; f < 450 && shots < 3; f++) { stepc(1); float d = len(g_G.zs[0].pos - g_G.pos);
                 if ((shots == 0 && d < 4) || (shots == 1 && d < 2.4f) || (shots == 2 && d < 1.8f)) { g_G.render(cv); snprintf(fn, sizeof fn, "test_results/crawler_yardA_%d.png", shots); writePng(fn, cv.px.data(), cv.w, cv.h, 2); shots++; } }
-              LOG("crawler: in yardA, %d polygons too close to the camera dropped (no spikes), cam %s", psx::g_insaneDropped - d0, g_G.cam >= 0 ? sc.cams[g_G.cam].name.c_str() : "-"); } } }
+              LOG("crawler: in yardA, %d polygons too close to the camera dropped (no spikes), cam %s", psx::g_insaneDropped - d0, g_G.cam >= 0 ? sc.cams[g_G.cam].name.c_str() : "-");
+              LOG("crawler: highest bone %.2f m above the yard floor (%s)", g_E.crawler.maxUp, g_E.crawler.maxUp < 2.5f ? "ok" : "SPIKE"); } } }
         // only the room you're in is live: from the hall, the clerk in the office (behind a closed door) is neither moved nor drawn
         { memset(g_in.down, 0, sizeof g_in.down); startPlay(sc.spawnFloor, sc.spawn, sc.spawnYaw); int live = 0, tot = 0; std::string names;
           for (auto& z : g_G.zs) { z.aware = true; if (z.floor == g_G.floor) { tot++; if (g_G.here(z)) { live++; names += " " + z.name; } } }

@@ -239,7 +239,7 @@ struct TexMgr {
 static int g_insaneDropped = 0;   // how many were dropped (the self test reports it)
 static inline bool sane(const Prim& p) {
     float x0 = 1e9f, x1 = -1e9f, y0 = 1e9f, y1 = -1e9f;
-    for (int i = 0; i < p.n; i++) { if (p.v[i].z < 250) { g_insaneDropped++; return false; } x0 = tmin(x0, p.v[i].x); x1 = tmax(x1, p.v[i].x); y0 = tmin(y0, p.v[i].y); y1 = tmax(y1, p.v[i].y); }
+    for (int i = 0; i < p.n; i++) { if (!(p.v[i].z >= 250) || !(fabsf(p.v[i].x) < 1e6f) || !(fabsf(p.v[i].y) < 1e6f)) { g_insaneDropped++; return false; } x0 = tmin(x0, p.v[i].x); x1 = tmax(x1, p.v[i].x); y0 = tmin(y0, p.v[i].y); y1 = tmax(y1, p.v[i].y); }
     if (x1 - x0 > 1023 || y1 - y0 > 511) { g_insaneDropped++; return false; } return true;
 }
 static inline void applyTex(Prim& p, const Tex& t, bool window) {

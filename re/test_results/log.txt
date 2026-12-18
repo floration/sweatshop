@@ -72,22 +72,22 @@ scene props: 18 (0 missing)
 scene scenes\sample.scn: 3 floors, 6 rooms, 9 doors/windows, 15402 faces, 11 cameras, 14 lights
 round trip: identical (14633 chars)
 round trip values: boxes and rooms preserved
-baked hallA in 172 ms
+baked hallA in 188 ms
 baked hallB in 140 ms
 baked corrW in 141 ms
-baked corrE in 187 ms
+baked corrE in 172 ms
 baked office in 219 ms
-baked store in 219 ms
+baked store in 218 ms
 baked archive in 141 ms
 baked yardA in 109 ms
 baked yardB in 141 ms
-baked yardC in 125 ms
+baked yardC in 141 ms
 baked yardD in 125 ms
 walk: frame 132 camera -> hallB at 4.49 6.66
 walk: ended at 2.94 1.70 after 2 camera(s)
 door hall: went through, floor 0 -> 0, now at 10.90 0.00 3.10, camera corrE
 door stairs: DID NOT OPEN, floor 0 -> 0, now at 21.00 0.00 3.04, camera corrW
-flashlight: 385 lit polygons, frame 4.9 ms
+flashlight: 385 lit polygons, frame 5.0 ms
 flashlight: lens flare 0.00 pointed away, 0.88 at the camera, 0.00 turned 50 deg off
 yard: 1 sentries, start at 42.5 -3.0 (cam yardA), in the open: 1
 yard: sentry state 0 -> 1 at 54.0 m from the tower (z -33.6)
@@ -102,7 +102,8 @@ glass: 1 pane(s) lit by the torch from the room camera
 glass: first person, torch 1, 1 pane(s) lit
 zombies: 5 enemies in the scene, kinds guard clerk drifter janitor
 crawler: started 9.0 m away, hit you after 7.0 s (state 2), you at 60 hp
-crawler: in yardA, 242 polygons too close to the camera dropped (no spikes), cam yardA
+crawler: in yardA, 121 polygons too close to the camera dropped (no spikes), cam yardA
+crawler: highest bone 1.33 m above the yard floor (ok)
 areas: in the hall 2 of 3 zombies on this floor are live ( zombie janitor ), the office clerk moved 0.00 m in 2 s
 zombie: zombie at 6.40 1.90, 5 shots to kill
 zombie: aware 1, came to 2.39 m of you after 3.5 s (state 1)

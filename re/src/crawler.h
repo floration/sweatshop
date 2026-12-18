@@ -112,7 +112,7 @@ struct Crawler {
         using namespace psx; vec3 vt[8], vn[8]; float cx = (mn.x + mx.x) * .5f, cz = (mn.z + mx.z) * .5f; vec3 c = (mn + mx) * .5f, hs = (mx - mn) * .5f;
         for (int i = 0; i < 8; i++) { float x = i & 1 ? mx.x : mn.x, y = i & 2 ? mx.y : mn.y, z = i & 4 ? mx.z : mn.z; float tp = (i & 2) ? t1 : t0; vt[i] = V(cx + (x - cx) * tp, y, cz + (z - cz) * tp); vec3 q = vt[i] - c; vn[i] = norm(V(q.x / hs.x, q.y / hs.y * .6f, q.z / hs.z)); }
         static const int F[6][4] = { {2, 3, 0, 1}, {7, 6, 5, 4}, {6, 2, 4, 0}, {3, 7, 1, 5}, {6, 7, 2, 3}, {0, 1, 4, 5} }; const vec3 N[6] = { V(0,0,-1), V(0,0,1), V(-1,0,0), V(1,0,0), V(0,1,0), V(0,-1,0) };
-        g->setObject(R, P); Vert sv[8]; bool ok[8]; for (int i = 0; i < 8; i++) ok[i] = g->rtp(vt[i], sv[i]);
+        g->setObject(R, P); Vert sv[8]; bool ok[8]; for (int i = 0; i < 8; i++) { ok[i] = g->rtp(vt[i], sv[i]); maxUp = tmax(maxUp, (P + mvec(R, vt[i])).y - groundY); }
         u8 uu[4], vv[4]; Character::rectUV(r, uu, vv);
         for (int f = 0; f < 6; f++) { vec3 nw = mvec(R, N[f]); vec3 c0 = P + mvec(R, vt[F[f][0]]); if (dot(nw, g->camPos - c0) <= 0) continue;
             Prim p; p.n = 4; bool good = true; float zs = 0; vec3 fl = lightNormal(*L, nw);
@@ -135,19 +135,21 @@ struct Crawler {
         end = A + dn * Ld; return A + dn * a + pl * h;
     }
     // a bony hand planted at the wrist W, fingers reaching along 'fw' and curling to the ground
+    float groundY = 0;   // set by draw(): the height of the floor under it
+    float maxUp = 0;     // the highest any bone reached above that floor (the self test checks nothing shoots up)
     void hand(vec3 W, vec3 fw, vec3 side, float curl, int fingers, float size) {
         vec3 dn = V(0, -1, 0); float S_ = size;
         for (int i = 0; i < fingers; i++) { float o = fingers == 1 ? 0 : (i / (float)(fingers - 1) - .5f); vec3 sp = side * (o * .075f * S_);
             vec3 k = W + fw * (.085f * S_) + sp * 1.25f + dn * (.03f * S_); bone(W + sp * .4f, k, .007f * S_, CR_HAND, .8f);
-            float fl = (i == 0 || i == fingers - 1) ? .8f : 1.0f; vec3 m = k + fw * (.05f * S_ * fl) + sp * .3f + V(0, .012f * S_ * (1 - curl), 0); m.y = tmax(m.y, W.y * .5f);
-            vec3 tip = m + fw * (.035f * S_ * fl) + dn * (.04f * S_ + curl * .02f); tip.y = tmax(tip.y, .0f);
+            float fl = (i == 0 || i == fingers - 1) ? .8f : 1.0f; vec3 m = k + fw * (.05f * S_ * fl) + sp * .3f + V(0, .012f * S_ * (1 - curl), 0); m.y = tmax(m.y, groundY + (W.y - groundY) * .5f);
+            vec3 tip = m + fw * (.035f * S_ * fl) + dn * (.04f * S_ + curl * .02f); tip.y = tmax(tip.y, groundY);   // the floor it stands on (not world zero: the yard is 40 m down)
             bone(k, m, .0065f * S_, CR_HAND, .85f); bone(m, tip, .0055f * S_, CR_CLAW, .45f); }
         vec3 tb = W + side * (-.045f * S_) + fw * (.03f * S_); bone(W, tb, .007f * S_, CR_HAND); bone(tb, tb + fw * (.04f * S_) + dn * (.025f * S_) + side * (-.01f * S_), .006f * S_, CR_CLAW, .5f);   // thumb
     }
 
     // pose from the AI state; returns the heart's world position (the engine hangs a red glow on it)
     vec3 draw(psx::OT& ot_, psx::Gte& g_, const psx::LightRig& L_, vec3 pos, float yaw, int st, float t, float seed, float gait) {
-        ot = &ot_; g = &g_; L = &L_; mat3 Yw = yawMat(yaw); auto W = [&](vec3 p) { return pos + mvec(Yw, p); };
+        ot = &ot_; g = &g_; L = &L_; groundY = pos.y; mat3 Yw = yawMat(yaw); auto W = [&](vec3 p) { return pos + mvec(Yw, p); };
         float bodyY = 0, pitch = -.12f, roll = 0, hp = 0, hy = 0, hr = 0, jaw = .06f, spread = 1, lift = 1, walk = st == Z_WALK ? 1.0f : 0.0f;
         vec3 armT[2] = { V(-.34f, 0, -.36f), V(.34f, 0, -.36f) };
         // idle life: breathing sway, the head turning, the jaw chattering now and then
