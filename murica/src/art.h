@@ -1235,6 +1235,125 @@ static void sp_TOASTER(Img& m, int fr) {   // chrome toaster, two slices popping
     m.oRect(2, 10, 32, 20, LG); m.oEllipse(18, 10, 16, 3, LG); m.line(4, 14, 32, 14, W);
     m.oRect(30, 16, 5, 3, K); eyes(m, 10, 18, 10); m.line(12, 25, 22, 25, K); m.oRect(4, 29, 4, 3, K); m.oRect(28, 29, 4, 3, K);
 }
+// ---- the state fair
+static void sp_PUMPKIN(Img& m, int fr) {   // a 1,200-pound gourd wearing its blue ribbon
+    m.make(64, 56);
+    for (int i = -2; i <= 2; i++) m.oEllipse(32.0f + i * 9, 30, 14 - abs(i) * 2.0f, 24, OR);
+    for (int i = -1; i <= 1; i++) m.line(32.0f + i * 14, 10, 32.0f + i * 16, 52, BR);
+    m.oRect(29, 0, 6, 9, DGR); m.line(34, 4, 40, 1, DGR, 2);
+    m.rect(18, 24, 6, 5, K); m.rect(38, 24, 6, 5, K); float mo[] = { 18, 38, 46, 38, 40, 46, 24, 46 }; m.oPoly(mo, 4, K); m.rect(28, 38, 6, 3, OR);
+    m.disc(52, 14, 5, BL); m.disc(52, 14, 2, GD); m.line(50, 18, 48, 26 + fr, BL, 2); m.line(54, 18, 56, 26 - fr, BL, 2);
+}
+static void sp_MELON(Img& m, int fr) {   // a giant striped watermelon, a bite out of it
+    m.make(44, 30);
+    m.oEllipse(22, 15, 20, 13, DGR); for (int i = -3; i <= 3; i++) m.line(22.0f + i * 5, 3, 22.0f + i * 6, 27, LM);
+    float bite[] = { 2, 8, 12, 15, 2, 22 }; m.oPoly(bite, 3, RD); m.line(2, 8, 12, 15, W); m.line(12, 15, 2, 22, W);
+    m.pset(6, 13, K); m.pset(5, 17, K); eyes(m, 18, 11, 8); m.line(20, 19 + fr, 26, 19, K);
+}
+static void sp_ZUCCHINI(Img& m, int fr) {
+    m.make(56, 20);
+    m.oEllipse(28, 10, 26, 7, DGR); for (int x = 8; x < 48; x += 6) m.pset(x, 7 + (x / 6) % 3, LM); m.oRect(52, 7, 4, 5, BR); m.disc(4, 10, 2, GD);
+    eyes(m, 12, 7, 6); m.line(13, 13, 18, 13 - fr, K);
+    m.disc(40, 5, 3, BL); m.line(40, 8, 39, 13, BL);
+}
+static void sp_FBUTTER(Img& m, int fr) {   // a battered, fried stick of butter on a skewer
+    m.make(20, 40);
+    m.line(10, 24, 10, 39, BR, 2); m.oEllipse(10, 13, 8, 12, GD); m.rect(6, 4, 8, 6, YL); m.ellipse(7, 9, 2, 5, YL);
+    eyes(m, 6, 12, 6); m.line(7, 18, 13, 18 - fr, K); if (fr) m.disc(17, 20, 1.5f, YL);
+}
+static void sp_FCOOKIE(Img& m, int fr) {   // three battered sandwich cookies on a paper boat, dusted with sugar
+    m.make(32, 24);
+    float boat[] = { 2, 12, 30, 12, 26, 22, 6, 22 }; m.oPoly(boat, 4, W); m.line(4, 15, 28, 15, RD);
+    for (int i = 0; i < 3; i++) { float x = 8.0f + i * 8; m.oEllipse(x, 9 - (i == 1 ? 3 : 0), 6, 6, GD); m.disc(x, 9 - (i == 1 ? 3 : 0), 3, 0xff202020u); }
+    for (int i = 0; i < 6; i++) m.pset(4 + i * 5, 3 + ((i + fr) & 1) * 2, W);
+}
+static void sp_CONE(Img& m, int fr) {   // three scoops on a waffle cone, one dripping
+    m.make(24, 44);
+    float c[] = { 4, 22, 20, 22, 12, 43 }; m.oPoly(c, 3, GD); for (int i = 0; i < 3; i++) { m.line(6.0f + i * 5, 22, 12, 40, BR); m.line(18.0f - i * 5, 22, 12, 40, BR); }
+    m.oEllipse(12, 18, 9, 6, W); m.oEllipse(12, 11, 8, 6, BR); m.oEllipse(12, 5, 7, 5, 0xffffaaaau); m.line(5, 20, 5, 24 + fr * 2.0f, W, 2);
+    eyes(m, 8, 10, 6); m.line(9, 14, 15, 14, K);
+}
+static void sp_FUNNEL(Img& m, int fr) {   // a tangle of fried dough on a paper plate
+    m.make(40, 24);
+    m.oEllipse(20, 16, 19, 6, W);
+    for (int i = 0; i < 7; i++) { float a = i * 0.9f + fr * 0.3f; m.ring(20 + cosf(a) * 7, 12 + sinf(a) * 3, 5, 2, GD); }
+    for (int i = 0; i < 8; i++) m.pset(8 + i * 3, 6 + ((i * 7 + fr) % 5), W);
+}
+static void sp_TURKEYLEG(Img& m, int fr) {   // a giant smoked turkey leg, bone first
+    m.make(32, 18);
+    m.oEllipse(20, 9, 11, 7, BR); m.ellipse(18, 7, 5, 2, OR);
+    m.oRect(2, 7, 10, 4, W); m.disc(3, 6, 2.5f, W); m.disc(3, 12, 2.5f, W); m.pset(fr ? 26 : 14, 5, MR);
+}
+static void sp_GOAT(Img& m, int fr) {   // a white show goat, horns back, beard, wearing a halter
+    m.make(40, 36);
+    m.oEllipse(22, 18, 13, 8, W); m.oEllipse(8, 12, 6, 5, W); m.line(8, 16, 7, 22, LG, 2); m.pset(5, 11, K); m.line(6, 8, 12, 4, LG, 2); m.line(9, 8, 14, 5, LG, 2);
+    m.line(4, 13, 12, 13, RD); m.line(34, 14, 37, 10, W, 2);
+    float k = fr ? 3.0f : -3.0f; for (int i = 0; i < 4; i++) { float x = 13.0f + i * 6; m.line(x, 24, x + (i & 1 ? k : -k), 34, W, 3); m.pset((int)(x + (i & 1 ? k : -k)), 34, K); }
+}
+static void sp_BUTTERCOW(Img& m, int fr) {   // a life-size cow carved out of butter, in its refrigerated glass case
+    m.make(64, 52);
+    m.oRect(0, 0, 64, 52, 0xff33ffffu); m.rect(2, 2, 60, 48, 0xffaaaaaau); m.line(2, 2, 14, 14, W); m.line(50, 2, 62, 14, W);
+    m.oEllipse(36, 26, 18, 11, YL); m.oEllipse(14, 20, 8, 7, YL); m.line(10, 14, 8, 10, GD, 2); m.line(17, 14, 19, 10, GD, 2); m.pset(11, 19, GD);
+    for (int i = 0; i < 4; i++) { float x = 26.0f + i * 7; m.line(x, 34, x, 44, YL, 4); }
+    m.line(53, 22, 58, 32, YL, 2); if (fr) m.pset(30, 22, W);
+    m.oRect(4, 44, 56, 6, BR);
+}
+static void sp_ROOSTER(Img& m, int fr) {   // a prize rooster mid-crow
+    m.make(32, 36);
+    float tail[] = { 22, 14, 31, 2, 30, 20 }; m.oPoly(tail, 3, DGR); m.line(24, 14, 30, 8, BL, 2);
+    m.oEllipse(17, 18, 10, 8, OR); m.ellipse(18, 20, 6, 4, BR); m.oEllipse(9, 9, 5, 6, OR);
+    m.oRect(6, 1, 6, 4, RD); m.disc(6, 13, 2, RD); m.pset(8, 7, K);
+    float bk[] = { 4, 8 - fr * 1.0f, 0, 9, 4, 11 }; m.oPoly(bk, 3, GD); if (fr) { float bk2[] = { 4, 10, 0, 12, 4, 12 }; m.oPoly(bk2, 3, GD); }
+    m.line(15, 25, 14, 34, GD, 2); m.line(20, 25, 21, 34, GD, 2);
+}
+static void sp_SHEEP(Img& m, int fr) {   // a fluffed-up show sheep
+    m.make(40, 30);
+    for (int i = 0; i < 9; i++) m.oEllipse(12.0f + (i % 5) * 5, 10.0f + (i / 5) * 6, 6, 6, W);
+    m.oEllipse(5, 12, 5, 5, 0xff202020u); m.pset(3, 11, W); m.oEllipse(9, 8, 2, 3, 0xff202020u);
+    float k = fr ? 2.0f : -2.0f; for (int i = 0; i < 4; i++) m.line(12.0f + i * 6, 20, 12.0f + i * 6 + (i & 1 ? k : -k), 29, 0xff202020u, 2);
+}
+static void sp_RABBIT(Img& m, int fr) {   // a giant fluffy show rabbit, ears up
+    m.make(32, 28);
+    m.oEllipse(18, 18, 12, 9, W); m.oEllipse(8, 13, 6, 6, W); m.oEllipse(8, 4, 2, 6, W); m.oEllipse(13, 4, 2, 6, W); m.ellipse(13, 4, 1, 4, 0xffffaaaau);
+    m.pset(5, 12, K); m.pset(3, 15, 0xffffaaaau); m.disc(30, 17, 2, W); m.oEllipse(fr ? 12.0f : 16.0f, 26, 5, 2, W);
+}
+static void sp_DUCKIE(Img& m, int fr) {   // a yellow rubber duck from the duck pond, number on the bottom
+    m.make(20, 18);
+    m.oEllipse(11, 12, 8, 5, YL); m.oEllipse(6, 6, 4, 4, YL); float b[] = { 2, 6, -1, 7, 2, 8 }; m.oPoly(b, 3, OR); m.pset(5, 5, K);
+    m.line(1, 17, 19, 17, LB); m.pset(fr ? 4 : 16, 16, CY);
+}
+static void sp_STRIKER(Img& m, int fr) {   // the test-your-strength tower: a bell on top, a puck on the rail
+    m.make(24, 96);
+    m.oRect(8, 10, 8, 80, W); for (int y = 14; y < 88; y += 8) m.line(8, (float)y, 16, (float)y, RD);
+    m.oEllipse(12, 7, 7, 6, GD); m.disc(12, 12, 2, K);
+    int py = fr ? 16 : 70; m.oRect(5, py, 14, 5, RD);
+    m.oRect(0, 88, 24, 8, BR); m.oRect(2, 84, 20, 4, DG);
+}
+static void sp_CAROUSEL(Img& m, int fr) {   // a painted carousel horse on its brass pole
+    m.make(36, 56);
+    m.line(18, 0, 18, 56, GD, 2);
+    m.oEllipse(20, 28, 12, 7, W); m.line(10, 26, 6, 14, W, 5); m.oEllipse(6, 12, 5, 4, W); m.pset(4, 11, K); m.line(8, 9, 12, 20, RD, 2);
+    m.oRect(16, 21, 8, 4, BL); m.disc(20, 23, 1.5f, GD);
+    m.line(12, 33, fr ? 6.0f : 10.0f, 42, W, 3); m.line(28, 33, fr ? 34.0f : 30.0f, 42, W, 3); m.line(31, 26, 35, 34, GD, 2);
+}
+static void sp_PLUSH(Img& m, int fr) {   // the giant carnival prize bear, bow tie and all
+    m.make(36, 40);
+    m.oEllipse(18, 27, 12, 11, LB); m.oEllipse(18, 12, 9, 8, LB); m.disc(10, 5, 4, LB); m.disc(26, 5, 4, LB);
+    m.oEllipse(18, 15, 4, 3, W); m.pset(18, 14, K); eyes(m, 14, 10, 6); float bt[] = { 13, 20, 18, 22, 13, 24 }; m.oPoly(bt, 3, RD); float bt2[] = { 23, 20, 18, 22, 23, 24 }; m.oPoly(bt2, 3, RD);
+    m.oEllipse(7, 26 - fr * 2.0f, 4, 5, LB); m.oEllipse(29, 26 + fr * 2.0f, 4, 5, LB); m.oEllipse(12, 37, 5, 3, LB); m.oEllipse(24, 37, 5, 3, LB);
+}
+static void sp_BUMPER(Img& m, int fr) {   // a bumper car with its pole sparking on the ceiling grid
+    m.make(44, 32);
+    m.oEllipse(22, 24, 20, 7, LB); m.oRect(8, 16, 26, 8, LB); m.oRect(2, 22, 40, 4, K);
+    m.oEllipse(20, 12, 4, 4, SK); m.rect(17, 10, 2, 2, K); m.line(14, 15, 10, 18, K, 2);
+    m.line(34, 16, 36, 0, LG, 2); if (fr) { m.line(33, 0, 39, 2, YL); m.line(36, -1, 38, 4, W); }
+}
+static void sp_LEMONADE(Img& m, int fr) {   // a giant fresh-squeezed lemonade with a lemon wedge and a straw
+    m.make(24, 40);
+    float c[] = { 3, 6, 21, 6, 18, 39, 6, 39 }; m.oPoly(c, 4, YL); m.line(4, 10, 20, 10, W, 2);
+    m.oRect(7, 14, 4, 4, CY); m.oRect(13, 20, 4, 4, CY); m.disc(19, 5, 4, GD); m.line(16, 6, 19, -2, RD, 2);
+    eyes(m, 8, 26, 6); m.line(9, 31 + fr, 15, 31, K);
+}
 }   // namespace rc
 static void buildArt() {
 #define X(ID, ...) g_spr[SP_##ID].n = 2; for (int f = 0; f < 2; f++) rc::sp_##ID(g_spr[SP_##ID].f[f], f);

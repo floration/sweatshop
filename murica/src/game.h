@@ -74,14 +74,14 @@ static const int NNEW = (int)(sizeof NDEFS / sizeof NDEFS[0]);
 static bool isLob(int k) {
     if (k < 4) return false;
     switch (k) { case 10: case 13: case 15: case 16: case 17: case 22: case 24: case 26: case 28: case 29:
-                 case 30: case 31: case 32: case 33: case 37: case 38: case 39: case 40: case 41: return false; }
+                 case 30: case 31: case 32: case 33: case 37: case 38: case 39: case 40: case 41: case 43: return false; }
     return true;
 }
 static const char* shotName(int k) {
     static const char* N[] = { "musket ball", "laser", "audit", "cannonball", "pie", "garbage", "baguette", "tv remote", "rolling pin", "drumstick",
         "ice", "horseshoe", "snowball", "penny", "hatchet", "star", "ornament", "fastball", "hot apple", "spare tire", "supply crate", "bomb", "heat-seeker",
         "bulk toilet paper", "waffle fry", "ribs", "flaming marshmallow", "grape jelly", "ranch", "fishing lure",
-        "fireball", "popcorn", "musical note", "junk mail", "donut", "toast", "boulder", "ketchup", "grass clippings", "cactus needle", "venom", "stink cloud", "hay bale" };
+        "fireball", "popcorn", "musical note", "junk mail", "donut", "toast", "boulder", "ketchup", "grass clippings", "cactus needle", "venom", "stink cloud", "hay bale", "seed", "grease" };
     return k >= 0 && k < (int)(sizeof N / sizeof N[0]) ? N[k] : "musket ball";
 }
 static bool isSunday() { SYSTEMTIME st; GetLocalTime(&st); return st.wDayOfWeek == 0; }   // the chicken sandwich is closed on Sundays   // thrown things fall; bullets, ice, pennies, stars and ornaments fly straight
@@ -334,7 +334,7 @@ struct Game {
         float r = rr.f();
         if (r < 0.12f && wave >= 3) { spawn(E_SLEIGH, 0); popText(PF_R - 140, PF_Y + 40, "HO HO HO!", 0xffff2222u, 1.5f); g_au.play(S_HORN, 0.4f, 0.5f, 2.0f); return; }
         r -= 0.08f;
-        if (r < 0.07f && wave >= 4) { spawn(E_RIBBON, rr.r(PF_Y + 60.0f, PF_B - 60)); popText(PF_R - 140, PF_Y + 40, "BEST IN SHOW!", 0xff5555ffu, 1.3f); return; }
+        if (r < 0.07f && wave >= 4) { bool p = wave >= 5 && rr.chance(0.5f); spawn(p ? E_PLUSH : E_RIBBON, rr.r(PF_Y + 60.0f, PF_B - 60)); popText(PF_R - 140, PF_Y + 40, p ? "STEP RIGHT UP!" : "BEST IN SHOW!", 0xff5555ffu, 1.3f); return; }
         r -= 0.07f;
         if (r < 0.08f && wave >= 4) { spawn(E_SR71, 0); shake = tmax(shake, 6.0f); popText(PF_R - 150, PF_Y + 40, "SONIC BOOM!", WHITE, 1.2f); g_au.play(S_BOOM, 0.6f, 0.5f, 0.4f); return; }
         r -= 0.06f;

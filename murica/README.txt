@@ -79,6 +79,12 @@ THE GAME
   tornadoes (fling cows), flying cows, electric guitars, banjos, Bigfoot, jackalopes, Mothman, Mars rovers,
   yellow cabs, pigeons, lava lamps, ketchup bottles and toasters. Adding one is a row in roster.h plus a
   sprite function in art.h.
+- The State Fair (19 more roster rows): blue-ribbon giant pumpkins (seed fans, money bag), prize
+  watermelons (seed rings), prize zucchini, fried butter on a stick (grease lobs), deep-fried sandwich
+  cookies, ice cream cones (lob scoops), funnel cakes (powdered-sugar rings), turkey legs, show goats
+  (headbutt charge), the Butter Cow (a huge obstacle in its glass case), prize roosters, show sheep, giant
+  show rabbits, pick-a-duck ducks (in flocks), the High Striker (rings its bell, fires the puck),
+  carousel horses, bumper cars, giant lemonades and the Giant Plush Prize (bonus, like the blue ribbon).
 - The Bait Shop Pyramid (wave 11+, one at a time): a giant glass megastore mini-boss that slides in along
   the ground, casts fans of fishing lures from its tip and releases largemouth bass that flop at you.
   Bring it down for three money bags and a power-up.
