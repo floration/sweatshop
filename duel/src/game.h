@@ -1779,6 +1779,9 @@ static void drawPlayerModel(const Player& p, V3 pos0, float t) {
   oboxM(gW, gp + af * 6, af, r, cross(r, af), 3, 3.5f, 3.5f, gl, MAT_EMIT);
 }
 
+// weapon icons (icons.h, included after this file): one size baked for the pickups' billboards
+static const Glyph& iconGlyph(int icon, int box);
+static const int ICON_BILL_PX = 96;
 // a flat hexagonal plate (a 6-sided prism, radius r, thickness h) lying on the floor at p
 static void hexPlate(V3 p, float r, float h, const float* col) {
   V3 v[6];
@@ -1859,9 +1862,15 @@ static void drawItems(float t) {
       V3 bx = norm(ax + az), bz = norm(az - ax);
       oboxM(gW, c, bx, ay, bz, s * 0.7f, s * 0.7f, s * 0.7f, col, MAT_EMIT);
     } else {
-      float d[4] = {0.3f, 0.3f, 0.32f, 1};
-      oboxM(gW, c, ax, ay, az, 8, 6, 6, d, MAT_PLAIN);
-      oboxM(gW, c + V3{0, 0, 6.5f}, ax, ay, az, 5, 4, 1, col, MAT_EMIT);
+      // goochie: a weapon pickup is its HUD icon (icons.h) as a camera-facing billboard in the gun's colour, cut
+      // out of the atlas in world.frag (material 4: the atlas uv rides in the normal)
+      int icon = it.gun >= 0 && it.gun < NW ? it.gun : AMMO_GUNS[it.type - IT_AMMO0][0];
+      const Glyph& gl = iconGlyph(icon, ICON_BILL_PX);
+      float u0 = (float)gl.ax / FONT_W, v0 = (float)gl.ay / FONT_H, u1 = (float)(gl.ax + gl.w) / FONT_W, v1 = (float)(gl.ay + gl.h) / FONT_H;
+      V3 R = gCamR * 11, U = gCamU * 11;
+      const float MAT_ICON = 4;
+      pv(gW, c - R + U, {u0, v0, 0}, col, MAT_ICON, 0); pv(gW, c + R + U, {u1, v0, 0}, col, MAT_ICON, 0); pv(gW, c + R - U, {u1, v1, 0}, col, MAT_ICON, 0);
+      pv(gW, c - R + U, {u0, v0, 0}, col, MAT_ICON, 0); pv(gW, c + R - U, {u1, v1, 0}, col, MAT_ICON, 0); pv(gW, c - R - U, {u0, v1, 0}, col, MAT_ICON, 0);
     }
     sprite(gFx, c, s * 3.5f, glow[0], glow[1], glow[2], 0.35f);
   }

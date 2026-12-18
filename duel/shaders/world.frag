@@ -7,11 +7,19 @@ layout(location = 1) in vec3 vN;
 layout(location = 2) in vec4 vC;
 layout(location = 3) in vec2 vUV;
 layout(location = 0) out vec4 o;
+// the font / icon atlas (vk.h binds the font set for the world pass): material 4 = an icon billboard, its atlas uv
+// carried in the normal's xy, solid colour where the icon covers more than half the texel, cut out elsewhere
+layout(set = 0, binding = 0) uniform sampler2D font;
 
 #include "fog.glsl"
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 
 void main() {
+  if (vUV.x > 3.5) {
+    if (texture(font, vN.xy).r < 0.5) discard;
+    o = vec4(applyModelFog(vC.rgb, vP), 1.0);
+    return;
+  }
   vec3 n = normalize(vN);
   vec3 c = vC.rgb;
   float m = vUV.x;

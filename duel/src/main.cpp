@@ -1577,6 +1577,30 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
           snprintf(p, sizeof p, "%s_icons.png", gShot);
           savePng(p, zp, CW * Z, CH * Z);
         }
+        // last: alive again, a few steps from a weapon pickup and looking at it (its icon billboard)
+        P[0].alive = true; P[0].respawnT = 0;
+        for (auto& it : gItems) {
+          if (it.gun < 0) continue;
+          bool placed = false;
+          for (int k = 0; k < 8 && !placed; k++) {
+            float yaw = k * (PI / 4);
+            V3 at = it.home + angForward(yaw, 0) * 110 + V3{0, 0, 30};
+            if (boxInSolid(at, PMIN, PMAX)) continue;
+            if (traceLine(at + V3{0, 0, VIEWH}, it.home + V3{0, 0, 22}, 0, false).frac < 1) continue;
+            Tr down = trace(at, at - V3{0, 0, 200}, PMIN, PMAX, 0, false);
+            if (down.frac >= 1) continue;
+            P[0].pos = P[0].prevPos = down.end; P[0].vel = {0, 0, 0};
+            V3 d = it.home - down.end;
+            P[0].yaw = atan2f(d.y, d.x); P[0].pitch = -0.2f;
+            placed = true;
+          }
+          if (placed) break;
+        }
+        shotStage = 34; shotT0 = t;
+      } else if (shotStage == 34 && t - shotT0 > 0.3) { gGrabOut = &shotPx; shotStage = 35; }
+      else if (shotStage == 35 && !gGrabOut) {
+        char p[MAX_PATH]; snprintf(p, sizeof p, "%s_pickup.png", gShot);
+        savePng(p, shotPx, gGrabW, gGrabH);
         break;
       }
       if (t - shotT0 > 10) break;  // something went wrong: don't hang the build
