@@ -2373,6 +2373,8 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
       if (gDbgOpen) { drawDbg(); textFlush(); underlineFlush(); }
       if (gWpnOpen) { drawWpn(); textFlush(); underlineFlush(); }
       if (gPlrOpen) { drawPlr(); textFlush(); underlineFlush(); }
+      // goochie: blurred monochrome grain over the whole menu (and anything on it) at 12%
+      uiGrain(0, 0, gScrW, gScrH, 0.12f, 1);
     } else {
       drawHud(actDown(A_SCORES));
       textFlush(); underlineFlush();  // (the death screen's spawn list underlines the pick)

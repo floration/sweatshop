@@ -197,7 +197,9 @@ CONTROLS (the defaults: every one is an action you can rebind in OPTIONS > HOTKE
                   triggers are analog for movement and looking. ESC always backs out of menus whatever MENU is
                   bound to.
   (start)         the game opens on the MAIN MENU (currant red, with the left and right thirds of the screen
-                  black), with no match running. Between the title and the list sits a white eclipse crescent
+                  black), with no match running. The whole menu (and any F1 / F2 / F3 panel open on it) has
+                  film grain laid over it at 12%: monochrome noise, Gaussian-blurred 3 px (sigma), drawn
+                  procedurally in ui.frag (font.h uiGrain). Between the title and the list sits a white eclipse crescent
                   (goochie's eclipse-svgrepo-com.svg; its path is parsed and filled in
                   src/eye.h) with the title's solid down-right shadow. The item list is at the bottom:
                   JOIN or HOST starts one, or PRACTICE in the F1 panel (until then ESC doesn't close the

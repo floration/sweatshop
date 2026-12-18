@@ -13,6 +13,24 @@ uint hashU(uint x) {
   return x;
 }
 void main() {
+  if (vNoise < 0.0) {
+    // film grain (goochie, the menu): monochrome noise, one random value per screen pixel, Gaussian-blurred with a
+    // 3 px sigma (13x13 taps, out to 2 sigma), renormalised to unit contrast (blurring averages it flat), shown as
+    // grey around 50% at the colour's alpha (12%)
+    ivec2 pc = ivec2(gl_FragCoord.xy);
+    float s = 0.0, w2 = 0.0;
+    for (int dy = -6; dy <= 6; dy++)
+      for (int dx = -6; dx <= 6; dx++) {
+        float w = exp(-float(dx * dx + dy * dy) / (2.0 * 9.0));
+        uvec2 q = uvec2(pc + ivec2(dx, dy) + 4096);
+        uint h = hashU(q.x * 1973u + hashU(q.y * 9277u + uint(-vNoise) * 26699u));
+        s += w * (float(h & 0xffffu) / 65535.0 - 0.5);
+        w2 += w * w;
+      }
+    float n = s / sqrt(w2) * 3.4641;  // (uniform noise's std is 1/sqrt(12))
+    o = vec4(vec3(clamp(0.5 + n * 0.2, 0.0, 1.0)), vC.a);
+    return;
+  }
   if (vDither > 0.5 && ((int(gl_FragCoord.x) + int(gl_FragCoord.y)) & 1) == 1) discard;
   if (vNoise > 0.0) {
     uvec2 b = uvec2(gl_FragCoord.xy) / 2u;

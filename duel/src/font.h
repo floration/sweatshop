@@ -492,6 +492,12 @@ static void uiStatic(float x, float y, float w, float h, float r, float g, float
   pv(gUi, {x, y, 0}, n, c, -1, -1); pv(gUi, {x + w, y, 0}, n, c, -1, -1); pv(gUi, {x + w, y + h, 0}, n, c, -1, -1);
   pv(gUi, {x, y, 0}, n, c, -1, -1); pv(gUi, {x + w, y + h, 0}, n, c, -1, -1); pv(gUi, {x, y + h, 0}, n, c, -1, -1);
 }
+// a rectangle of soft film grain (ui.frag, vNoise < 0): blurred monochrome noise at alpha a
+static void uiGrain(float x, float y, float w, float h, float a, int seed) {
+  float c[4] = {1, 1, 1, a}; V3 n = {0, -(float)std::max(1, seed), 1};
+  pv(gUi, {x, y, 0}, n, c, -1, -1); pv(gUi, {x + w, y, 0}, n, c, -1, -1); pv(gUi, {x + w, y + h, 0}, n, c, -1, -1);
+  pv(gUi, {x, y, 0}, n, c, -1, -1); pv(gUi, {x + w, y + h, 0}, n, c, -1, -1); pv(gUi, {x, y + h, 0}, n, c, -1, -1);
+}
 // the pixel size (capital height) that a layout scale sc asks for
 static int fontCap(float sc) { return std::max(4, (int)lroundf(6 * sc)); }
 static float textW(const char* s, float sc) {
