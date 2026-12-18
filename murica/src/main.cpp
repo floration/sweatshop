@@ -169,7 +169,7 @@ static LRESULT CALLBACK wndProc(HWND h, UINT m, WPARAM w, LPARAM l) {
             else if (w == VK_ESCAPE) { if (g_menu >= 0) g_menu = -1; else if (g_dialog) g_dialog = 0; else if (g.state == Game::ST_PLAY) g_paused = !g_paused; }
             else if (w == 'R') { if (g.state == Game::ST_PLAY && !g_paused && g.ammo < g.magSize()) g.startReload(); }
             else if (w == VK_SPACE) { if (!(l & 0x40000000)) { g_space = true; g_pressed = true; if (g_paused) g_paused = false; } }
-            else if (w == VK_RETURN) { if (g.state == Game::ST_TITLE) g.newGame(); else if (g.state == Game::ST_SHOP) { g.state = Game::ST_PLAY; g.startWave(g.wave + 1); } else if (g.state == Game::ST_OVER && g.overT > 1) g.newGame(); }
+            else if (w == VK_RETURN) { if (g.state == Game::ST_TITLE) g.newGame(); else if (g.state == Game::ST_SHOP) g.closeShop(); else if (g.state == Game::ST_OVER && g.overT > 1) g.newGame(); }
             return 0;
         case WM_KEYUP: if (w == VK_SPACE) g_space = false; return 0;
         case WM_SYSCOMMAND: if ((w & 0xfff0) == SC_KEYMENU) return 0; break;
@@ -206,10 +206,11 @@ static void botBuy() { for (int k = 0; k < 6; k++) { int bi = -1, bp = 1 << 30; 
 static float g_botY = PF_Y + PF_H * 0.5f, g_botTarget = g_botY, g_botThink = 0; static int g_botWave = 0;
 static void simulate(float secs, float dt = 1.0f / 120) {
     for (float t = 0; t < secs; t += dt) {
-        if (g.state == Game::ST_SHOP) { botBuy(); g.state = Game::ST_PLAY; g.startWave(g.wave + 1); }
+        if (g.state == Game::ST_SHOP) { botBuy(); g.closeShop(); }
         static double waveStart = 0; static int shotMask = 0;
         if (g.state == Game::ST_PLAY && g.t - waveStart > 12 && g.t - waveStart < 12.01 + dt) { int w = g.wave; int bit = w == 6 ? 1 : w == 15 ? 2 : w == 30 ? 4 : 0; if (bit && !(shotMask & bit) && g_botWave > 0) { shotMask |= bit; char n[32]; snprintf(n, sizeof n, "bot_wave%d", w); shot(n); } }
-        if (g.wave != g_botWave) { waveStart = g.t; g_botWave = g.wave; LOG("  wave %d at %.0fs: feathers %d/%d cash %lld dmg %.0f barrels %d rapid %d", g.wave, g.t, g.feathers, g.maxFeathers(), g.cash, g.dmg(), 1 + g.lv[U_BARREL], g.lv[U_RAPID]); }
+        if (g.wave != g_botWave) { waveStart = g.t; g_botWave = g.wave; int alive = 0; for (auto& e : g.en) if (!e.dead && EDEFS[e.type].hostile) alive++;
+            LOG("  wave %d at %.0fs: level %d, %d left over, feathers %d/%d cash %lld dmg %.0f barrels %d rapid %d", g.wave, g.t, g.level + 1, alive, g.feathers, g.maxFeathers(), g.cash, g.dmg(), 1 + g.lv[U_BARREL], g.lv[U_RAPID]); }
         g_botThink -= dt; if (g_botThink <= 0) { g_botTarget = botAim(); g_botThink = 0.3f; }   // a human-ish reaction time
         g_botY += clampf(g_botTarget - g_botY, -1800 * dt, 1800 * dt);
         bool press = fmod(g.t, 0.12) < dt; g.update(dt, g_botY, true, press);
@@ -231,12 +232,12 @@ static void selfTest() {
     g.tryQuickReload(); g.update(0.05f, g.aimY, false, false); shot("wave1_reload_jam"); LOG("quick reload miss: reloadMax %.2f of base %.2f", g.reloadMax, g.reloadBase);
     g.reloadT = 0; g.startReload(); while (g.reloadElapsedFrac() < 0.5f) g.update(0.01f, g.aimY, false, false); g.tryQuickReload(); LOG("quick reload hit: reloadT %.2f ammo %d/%d", g.reloadT, g.ammo, g.magSize());
     double t0 = nowSec(); int guard = 0; while (g.state == Game::ST_PLAY && guard++ < 200000) g.update(1.0f / 120, botAim(), true, fmod(g.t, 0.12) < 1.0 / 120);
-    LOG("wave 1 took %.1fs game time, state %d, cash %lld", g.t, g.state, g.cash); g_mouseX = 300; g_mouseY = 250; shot("shop");
+    LOG("first level-up after %.1fs game time, wave %d, state %d, cash %lld", g.t, g.wave, g.state, g.cash); g_mouseX = 300; g_mouseY = 250; shot("shop");
     // a stacked mid-game run
     g.newGame(); g.lv[U_AUTO] = 1; g.lv[U_RAPID] = 5; g.lv[U_BARREL] = 3; g.lv[U_BOOM] = 2; g.lv[U_EAGLE] = 2; g.lv[U_MISSILE] = 2; g.lv[U_DMG] = 3; g.lv[U_MAG] = 4; g.lv[U_FIREWORK] = 2; g.feathers = 99;
     g.startWave(9); g.pw[PW_FIREWORKS] = 30; simulate(9.0f); g.feathers = tmin(g.feathers, g.maxFeathers()); shot("chaos_wave9");
     g.newGame(); for (int u = 0; u < U_HEAL; u++) g.lv[u] = UPS[u].max / 2 + 1; g.feathers = 99; g.startWave(22); simulate(7.0f); g.feathers = 4; shot("boss_king");
-    g.startWave(11); simulate(6.0f); g.feathers = 4; shot("boss_mother");
+    g.en.clear(); g.startWave(11); simulate(6.0f); g.feathers = 4; shot("boss_mother");
     g.feathers = 1; g.invul = 0; g.hurtPlayer("test"); simulate(0.3f); shot("dying"); simulate(3.0f); g.overT = 2; g_mouseX = CW / 2; g_mouseY = PF_Y + 300; shot("game_over");
     // a long honest run: the bot plays from wave 1, buying the cheapest things
     for (int run = 0; run < 4; run++) {

@@ -55,6 +55,9 @@ struct Game {
     float beamWarn, beamT, beamY;
     std::vector<Enemy> en; std::vector<Bullet> bl; std::vector<EShot> es; std::vector<Pickup> pk; std::vector<Part> pt;
     int shopItems[4]; int rerollCost; bool newHigh; int nextUid;
+    // leveling runs on its own track: kills give XP, every level opens the Freedom Store mid-fight (the fight is frozen)
+    long long xp; int level; float levelT;
+    long long xpNeed() const { return 180 + 150LL * level + 12LL * level * level; }
     Rng rr;
 
     // ---------------------------------------------------------------- derived stats
@@ -80,6 +83,7 @@ struct Game {
         px = PF_X + 4.0f; aimY = PF_Y + PF_H * 0.5f; py = aimY - g_cap.my[CF_IDLE]; feathers = maxFeathers(); invul = 0; fireCd = 0; reloadT = 0; reloadMax = 1; shootAnim = 0; dieT = 0; pressBuf = 0; missileT = 2;
         ammo = magSize(); shieldHits = 0; cash = 0; score = 0; wave = 0; toSpawn = 0; streak = 0; kills = 0; bestStreak = 0; spawnT = 0; bannerT = 0; clearT = 0; bonusT = 9; streakT = 0; shake = 0; flashT = 0; overT = 0;
         pendingBoss = false; cleared = false; banner[0] = banner2[0] = 0; flashCol = WHITE; beamWarn = beamT = 0; beamY = 0; bossT = 0; newHigh = false; reloadSnd = false; reloadBase = 1; reloadTried = reloadMissed = false;
+        xp = 0; level = 0; levelT = 0;
     }
     void newGame() { resetRun(); state = ST_PLAY; startWave(1); }
 
@@ -101,13 +105,18 @@ struct Game {
     float hpScale() const { float w = (float)tmax(0, wave - 3); return powf(1.18f, w) * (1 + 0.05f * w); }   // the player's damage grows multiplicatively, so must this
     float spd() const { return 1 + 0.025f * tmin(wave - 1, 30); }
     void startWave(int n) {
-        wave = n; toSpawn = waveCount(n); spawnT = 2.0f; bannerT = 2.6f; cleared = false; clearT = 0; bonusT = rr.r(6, 10); en.clear(); es.clear(); beamWarn = beamT = 0;
+        // whatever is still flying from the last wave stays; the new wave just piles in on top
+        wave = n; toSpawn = waveCount(n); spawnT = 1.0f; bannerT = 2.6f; cleared = false; clearT = 0; bonusT = rr.r(6, 10);
         snprintf(banner, sizeof banner, "WAVE %d", n);
         if (n <= 22) snprintf(banner2, sizeof banner2, "%s", WAVE_NAMES[n - 1]); else if (n % 11 == 0) snprintf(banner2, sizeof banner2, "%s RETURNS", (n / 11) & 1 ? "THE MOTHERSHIP" : "THE TAXMAN KING"); else snprintf(banner2, sizeof banner2, "Freedom Forever #%d", n - 22);
         pendingBoss = n % 11 == 0; bossT = 2.2f; g_au.play(pendingBoss ? S_HORN : S_WAVE, 0.8f);
         g_au.tempo = 1 + tmin(0.6f, (n - 1) * 0.025f); g_au.musicK = 1;
-        if (lv[U_AUTO] == 0 && n > 1) {}   // nothing: full auto is a purchase
-        ammo = magSize(); reloadT = 0;
+    }
+    bool bossAlive() const { for (auto& e : en) if (!e.dead && (e.type == E_MOTHER || e.type == E_KING)) return true; return false; }
+    void gainXp(long long v) {
+        if (state != ST_PLAY) return; xp += v;
+        if (xp >= xpNeed()) { xp -= xpNeed(); level++; xp = tmin(xp, xpNeed() / 2); levelT = 0.6f;   // a boss kill can't skip three stores at once
+            snprintf(banner, sizeof banner, "LEVEL %d!", level + 1); snprintf(banner2, sizeof banner2, "The Freedom Store is open"); bannerT = 0.6f; g_au.play(S_POWER, 0.8f); flashT = 0.15f; flashCol = C_GOLD; }
     }
     Enemy& spawn(int type, float y) {
         Enemy e; memset(&e, 0, sizeof e); const EDef& d = EDEFS[type]; e.type = type; e.uid = nextUid++; e.spr = d.spr; e.hw = d.hw; e.hh = d.hh; e.value = d.value;
@@ -199,7 +208,7 @@ struct Game {
     }
     void killEnemy(Enemy& e) {
         if (e.dead) return; e.dead = true; kills++; streak++; streakT = 2.2f; bestStreak = tmax(bestStreak, streak);
-        float k = comboMul() * cashMul(); long long val = (long long)(e.value * k); int nc = clampi((int)e.value / 5, 1, 14);
+        float k = comboMul() * cashMul(); long long val = (long long)(e.value * k); gainXp((long long)(e.value * comboMul())); int nc = clampi((int)e.value / 5, 1, 14);
         for (int i = 0; i < nc; i++) { Pickup p; memset(&p, 0, sizeof p); p.kind = PK_COIN; p.x = e.x + rr.r(-e.hw, e.hw) * 0.5f; p.y = e.y + rr.r(-e.hh, e.hh) * 0.5f; p.vx = rr.r(-140, 140); p.vy = rr.r(-220, -40); p.value = tmax(1LL, val / nc); if (pk.size() < 700) pk.push_back(p); else cash += p.value, score += p.value; }
         switch (e.type) {
             case E_BALLOON: case E_CARRIER: { u32 c = g_spr[e.spr].f[0].at(13, 14); burst(e.x, e.y, 14, c ? c : C_RED, 180, P_CONF, 0.5f); g_au.play(S_POP, 0.6f, 0, rr.r(0.9f, 1.2f)); break; }
@@ -341,13 +350,13 @@ struct Game {
             if (bossT > 0) { bossT -= dt; if (bossT <= 0 && pendingBoss) { pendingBoss = false; spawn(((wave / 11) & 1) ? E_MOTHER : E_KING, PF_Y + PF_H * 0.5f); } }
             if (toSpawn > 0) { spawnT -= et; if (spawnT <= 0) { spawnTick(); if (wave >= 10 && toSpawn > 0 && rr.chance(tmin(0.6f, (wave - 8) * 0.04f))) spawnTick(); spawnT = spawnInterval() * rr.r(0.6f, 1.4f); } }
             bonusT -= dt; if (bonusT <= 0) { bonusEvent(); bonusT = rr.r(7, 12); }
-            if (toSpawn <= 0 && !pendingBoss && !hostileAlive()) { cleared = true; clearT = 2.8f; beamWarn = beamT = 0; for (auto& s : es) s.dead = true; long long bonus = (long long)(50 * wave * cashMul()); cash += bonus; score += bonus;
-                snprintf(banner, sizeof banner, "WAVE %d CLEAR!", wave); snprintf(banner2, sizeof banner2, "Bonus $%lld", bonus); bannerT = 2.6f; g_au.play(S_CASH, 0.8f);
-                if (wave == 22) { snprintf(banner, sizeof banner, "AMERICA IS SAVED!"); snprintf(banner2, sizeof banner2, "...but freedom never sleeps"); for (int i = 0; i < 12; i++) fireworkBurst(rr.r(150, PF_R - 50), rr.r(PF_Y + 50.0f, PF_B - 80), rr.r(20, 40)); }
-                for (auto& p : pk) if (p.kind == PK_COIN) p.t = 1; }
+            // a wave is done once it has all spawned (and its boss is dead); the survivors stay and the next wave rolls in
+            if (toSpawn <= 0 && !pendingBoss && !bossAlive()) { cleared = true; clearT = 2.5f; long long bonus = (long long)(50 * wave * cashMul()); cash += bonus; score += bonus;
+                snprintf(banner, sizeof banner, "WAVE %d DONE!", wave); snprintf(banner2, sizeof banner2, "Bonus $%lld - more incoming", bonus); bannerT = 2.2f; g_au.play(S_CASH, 0.8f);
+                if (wave == 22) { snprintf(banner, sizeof banner, "AMERICA IS SAVED!"); snprintf(banner2, sizeof banner2, "...but freedom never sleeps"); for (int i = 0; i < 12; i++) fireworkBurst(rr.r(150, PF_R - 50), rr.r(PF_Y + 50.0f, PF_B - 80), rr.r(20, 40)); } }
         }
-        if (cleared && state == ST_PLAY) { clearT -= dt; if (rr.chance(dt * 3)) fireworkBurst(rr.r(200, PF_R - 50), rr.r(PF_Y + 40.0f, PF_B - 120), rr.r(14, 26));
-            if (clearT <= 0) { for (auto& p : pk) collect(p); openShop(); } }
+        if (cleared && state == ST_PLAY) { clearT -= dt; if (clearT <= 0) startWave(wave + 1); }
+        if (levelT > 0 && state == ST_PLAY) { levelT -= dt; if (levelT <= 0) openShop(); }
 
         // allies: eagles + missiles
         if (state == ST_PLAY) {
@@ -429,10 +438,11 @@ struct Game {
     void rollShop() {
         std::vector<int> c; for (int u = 0; u < U_COUNT; u++) { if (u == U_HEAL) { if (feathers < maxFeathers()) c.push_back(u); continue; } if (lv[u] < UPS[u].max) c.push_back(u); }
         for (int i = 0; i < 4; i++) shopItems[i] = -1;
-        int n = 0; if (lv[U_AUTO] == 0 && wave <= 2) { shopItems[n++] = U_AUTO; c.erase(std::remove(c.begin(), c.end(), (int)U_AUTO), c.end()); }
+        int n = 0; if (lv[U_AUTO] == 0 && level <= 2) { shopItems[n++] = U_AUTO; c.erase(std::remove(c.begin(), c.end(), (int)U_AUTO), c.end()); }
         while (n < 4 && !c.empty()) { int k = rr.i((int)c.size()); shopItems[n++] = c[k]; c.erase(c.begin() + k); }
     }
-    void openShop() { state = ST_SHOP; rollShop(); rerollCost = 15 + wave * 5; g_au.musicK = 0.5f; bl.clear(); es.clear(); }
+    void openShop() { state = ST_SHOP; levelT = 0; rollShop(); rerollCost = 15 + level * 8; g_au.musicK = 0.5f; for (auto& p : pk) if (p.kind == PK_COIN) collect(p); }
+    void closeShop() { state = ST_PLAY; g_au.musicK = 1; invul = tmax(invul, 0.8f); }   // the fight picks up right where it froze
     struct R { int x, y, w, h; bool in(int a, int b) const { return a >= x && b >= y && a < x + w && b < y + h; } };
     static R shopBox() { return { 150, PF_Y + 18, 500, 400 }; }
     static R shopItem(int i) { R b = shopBox(); return { b.x + 14, b.y + 58 + i * 64, b.w - 28, 56 }; }
@@ -447,7 +457,7 @@ struct Game {
     void shopClick(int x, int y) {
         for (int i = 0; i < 4; i++) if (shopItem(i).in(x, y)) { buy(i); return; }
         if (shopReroll().in(x, y)) { if (cash >= rerollCost) { cash -= rerollCost; rerollCost += 10 + wave * 2; rollShop(); g_au.play(S_CLICK, 0.6f); } else g_au.play(S_DENY, 0.6f); return; }
-        if (shopNext().in(x, y)) { g_au.play(S_CLICK, 0.6f); state = ST_PLAY; ammo = magSize(); reloadT = 0; startWave(wave + 1); }
+        if (shopNext().in(x, y)) { g_au.play(S_CLICK, 0.6f); closeShop(); }
     }
 };
 static Game g;

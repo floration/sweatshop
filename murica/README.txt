@@ -27,6 +27,10 @@ THE GAME
 - 22 waves, then endless "Freedom Forever" waves. Wave 11 brings the Mothership, wave 22 the Taxman King.
 - Balloons are free money. Vultures, bee swarms, redcoats in hot-air balloons, drones that dash at you,
   jetpack taxmen, UFOs and blimps are not.
+- Waves don't wait for you: when a wave has finished spawning (and its boss is dead) the next one rolls
+  in on top of whatever is still flying.
+- Leveling is separate from waves: kills give XP (combo boosts it), and every level-up freezes the
+  fight and opens the Freedom Store. "Back to it" resumes exactly where you were.
 - Anything hostile that gets past you costs a feather, so shoot it before it reaches the left edge.
 - Tax forms don't hurt you - they AUDIT you (you lose 15% of your cash).
 - Feathers are your health. Shoot (or touch) a feather to get one back.

@@ -59,6 +59,10 @@ static void drawPanel(Img& c, int y0, int y1) {
         snprintf(b, sizeof b, "Wave %d", g.wave); textC(c, CW / 2 - 40, by + 5, b, BLACK, 1, true);
         const char* nm = g.wave >= 1 && g.wave <= 22 ? WAVE_NAMES[g.wave - 1] : "Freedom Forever"; textC(c, CW / 2 - 40, by + 18, nm, BLACK);
         if (g.streak >= 6) { snprintf(b, sizeof b, "Combo x%.1f", g.comboMul()); textC(c, CW / 2 - 40, by + 31, b, 0xffa00000u, 1, true); }
+        // level + XP bar, its own track next to the wave
+        int lx = 160, lw = 110; snprintf(b, sizeof b, "Level %d", g.level + 1); text(c, lx, by + 5, b, BLACK, 1, true);
+        float f = clampf((float)g.xp / (float)g.xpNeed(), 0, 1); c.rect(lx - 1, by + 19, lw + 2, 9, BLACK); c.rect(lx, by + 20, lw, 7, 0xff404048u); c.rect(lx, by + 20, (int)(lw * f), 7, C_GOLD);
+        snprintf(b, sizeof b, "XP %lld/%lld", g.xp, g.xpNeed()); text(c, lx, by + 31, b, C_DGRAY);
     }
     // ammo row, right-aligned, like the arrows in the old one
     int rx = CW - 16;
@@ -188,7 +192,7 @@ static void drawShop(Img& c) {
     c.rectA(PF_X, PF_Y, PF_W, PF_H, BLACK, 0.35f);
     Game::R b = Game::shopBox(); dialogBox(c, b.x, b.y, b.w, b.h, "Freedom Store");
     char t[96], m[32]; fmtMoney(m, sizeof m, g.cash);
-    snprintf(t, sizeof t, "Wave %d survived. Spend your freedom bucks:", g.wave); text(c, b.x + 14, b.y + 30, t, BLACK);
+    snprintf(t, sizeof t, "Level %d! The fight is on hold. Spend your freedom bucks:", g.level + 1); text(c, b.x + 14, b.y + 30, t, BLACK);
     snprintf(t, sizeof t, "Cash: %s", m); text(c, b.x + b.w - 14 - textW(t, 1) - 2, b.y + 30, t, C_MONEY, 1, true);
     for (int i = 0; i < 4; i++) {
         Game::R r = Game::shopItem(i); int u = g.shopItems[i]; bool hot = r.in(g_mouseX, g_mouseY);
@@ -204,7 +208,7 @@ static void drawShop(Img& c) {
     text(c, b.x + 14, b.y + b.h - 62, t, 0xff303030u);
     Game::R rr = Game::shopReroll(), nx = Game::shopNext(); fmtMoney(m, sizeof m, g.rerollCost); snprintf(t, sizeof t, "Reroll (%s)", m);
     button(c, rr.x, rr.y, rr.w, rr.h, t, g.cash >= g.rerollCost, rr.in(g_mouseX, g_mouseY));
-    button(c, nx.x, nx.y, nx.w, nx.h, "Next Wave >>", true, nx.in(g_mouseX, g_mouseY), true);
+    button(c, nx.x, nx.y, nx.w, nx.h, "Back to it >>", true, nx.in(g_mouseX, g_mouseY), true);
 }
 
 // ---------------------------------------------------------------- title & game over overlays
