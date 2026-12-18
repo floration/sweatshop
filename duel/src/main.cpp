@@ -1457,7 +1457,8 @@ static void drawHud(bool scores) {
     auto shadowRect = [&](float rx, float ry, float rw, float rh) {
       for (int k = 1; k <= lsh; k++) uiRect(rx + k, ry + k, rw, rh, UI_INK, UI_INK, UI_INK, 1);
     };
-    if (cur) { shadowRect(x - 2 * u, y0, u, sh); uiRect(x - 2 * u, y0, u, sh, 1, 1, 1, 1); }
+    // goochie: the selected gun's white bar has no shadow and sits right against the slot's left edge
+    if (cur) uiRect(x - u, y0, u, sh, 1, 1, 1, 1);
     gTextTint = LINE;
     text(x + 3 * u, y0 + 3 * u, small, WD[w].name, 1, 1, 1);  // no hotkey numbers (goochie)
     if (w == W_PISTOL && pistolReloading(me)) text(x + sw - 3 * u, y0 + 3 * u, small, "RELOAD", 1, 1, 1, 1, 2);
