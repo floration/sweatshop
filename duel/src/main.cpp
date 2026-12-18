@@ -899,7 +899,7 @@ static void drawMenu() {
     {
       const char* S = "BY AHA CHEERS";
       int n = (int)strlen(S);
-      float ss = u, l0, r0, a0, lN, rN, aN, advSum = 0;
+      float ss = 1.4f * u, l0, r0, a0, lN, rN, aN, advSum = 0;  // (goochie: a bit larger than the small text)
       glyphInk(S[0], ss, &l0, &r0, &a0);
       glyphInk(S[n - 1], ss, &lN, &rN, &aN);
       for (int i = 0; i < n - 1; i++) { float l, r, a; glyphInk(S[i], ss, &l, &r, &a); advSum += a; }
