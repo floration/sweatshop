@@ -1760,7 +1760,51 @@ static void drawPlayerModel(const Player& p, V3 pos0, float t) {
   oboxM(gW, gp + af * 6, af, r, cross(r, af), 3, 3.5f, 3.5f, gl, MAT_EMIT);
 }
 
+// a flat hexagonal plate (a 6-sided prism, radius r, thickness h) lying on the floor at p
+static void hexPlate(V3 p, float r, float h, const float* col) {
+  V3 v[6];
+  for (int k = 0; k < 6; k++) { float a = k * 1.0471976f + 0.5235988f; v[k] = p + V3{cosf(a) * r, sinf(a) * r, 0}; }
+  V3 up = {0, 0, h};
+  for (int k = 0; k < 6; k++) {
+    int j = (k + 1) % 6;
+    pv(gW, p + up, {0, 0, 1}, col, MAT_EMIT, 0); pv(gW, v[j] + up, {0, 0, 1}, col, MAT_EMIT, 0); pv(gW, v[k] + up, {0, 0, 1}, col, MAT_EMIT, 0);
+    V3 n = norm(V3{v[k].x + v[j].x - 2 * p.x, v[k].y + v[j].y - 2 * p.y, 0});
+    quadM(gW, v[j], v[k], v[k] + up, v[j] + up, n, col, MAT_EMIT, 0);
+  }
+}
 static void drawItems(float t) {
+  // goochie: each item's coloured plate is a hexagon that shrinks small when the item is taken and grows back to
+  // full size when it respawns (eased, with a little overshoot)
+  static std::vector<float> plateK;
+  static float lastT = 0;
+  float dt = clampf(t - lastT, 0, 0.1f); lastT = t;
+  if (plateK.size() != gItems.size()) plateK.assign(gItems.size(), 1.0f);
+  static std::vector<float> plateV;
+  if (plateV.size() != gItems.size()) plateV.assign(gItems.size(), 0.0f);
+  for (size_t i = 0; i < gItems.size(); i++) {
+    const Item& it = gItems[i];
+    float target = it.up ? 1.0f : 0.35f;
+    // a stiff spring: quick and a touch bouncy growing, quicker shrinking
+    float stiff = it.up ? 120.0f : 400.0f, damp = it.up ? 14.0f : 40.0f;
+    plateV[i] += ((target - plateK[i]) * stiff - plateV[i] * damp) * dt;
+    plateK[i] = clampf(plateK[i] + plateV[i] * dt, 0.2f, 1.3f);
+  }
+  for (size_t i = 0; i < gItems.size(); i++) {
+    const Item& it = gItems[i];
+    float glow[3] = {1, 1, 1};
+    switch (it.type) {
+      case IT_HEALTH: glow[0] = 1; glow[1] = 0.8f; glow[2] = 0.3f; break;
+      case IT_MEGA: glow[0] = 0.3f; glow[1] = 0.5f; glow[2] = 1; break;
+      case IT_RA: glow[0] = 1; glow[1] = 0.2f; glow[2] = 0.1f; break;
+      case IT_YA: glow[0] = 1; glow[1] = 0.8f; glow[2] = 0.1f; break;
+      case IT_GA: case IT_SHARD: glow[0] = 0.3f; glow[1] = 1; glow[2] = 0.3f; break;
+      case IT_HEALTH5: glow[0] = 0.4f; glow[1] = 1; glow[2] = 0.4f; break;
+      default: { const float* w = WD[AMMO_COLW[it.type - IT_AMMO0]].col; glow[0] = w[0]; glow[1] = w[1]; glow[2] = w[2]; }
+    }
+    float base[4] = {glow[0] * 0.5f, glow[1] * 0.5f, glow[2] * 0.5f, 1};
+    // (a dropped armour lies away from home: its plate stays at home)
+    hexPlate(it.home, 16 * plateK[i], 1.5f, base);
+  }
   for (auto& it : gItems) {
     if (!it.up) continue;
     V3 c = it.pos + V3{0, 0, 22 + sinf(t * 2 + it.pos.x) * 4};
@@ -1799,8 +1843,6 @@ static void drawItems(float t) {
       oboxM(gW, c + V3{0, 0, 6.5f}, ax, ay, az, 5, 4, 1, col, MAT_EMIT);
     }
     sprite(gFx, c, s * 3.5f, glow[0], glow[1], glow[2], 0.35f);
-    float base[4] = {glow[0] * 0.5f, glow[1] * 0.5f, glow[2] * 0.5f, 1};
-    boxM(gW, it.pos + V3{-14, -14, 0}, it.pos + V3{14, 14, 1.5f}, base, MAT_EMIT, 0);
   }
 }
 

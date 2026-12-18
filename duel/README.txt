@@ -55,7 +55,8 @@ laser shows running totals); 50+ damage is drawn bigger.
   WEAPON PICKUPS: you spawn with only the pistol. The map's weapon_* entities are pickups: LASER + RAIL, ROCKET,
   PLASMA + SHOTGUN; its ammo_* boxes are left out. Walking over one always takes it, even if you already have those
   guns (holding just the pistol you switch to the new gun), and it respawns after 5 s. Guns you don't have are greyed out in the
-  weapon list (no colour, a 1x1 checkerboard dither) and can't be selected; the wheel skips them. Death takes them.
+  weapon list (no colour, a 1x1 checkerboard dither). Every item sits on a glowing hexagonal plate in its colour;
+  the plate shrinks to about a third when the item is taken and springs back to full size when it respawns and can't be selected; the wheel skips them. Death takes them.
 
 WEAPON TUNING (F2): a two-column panel with every weapon number: damage, refire, speed, splash, radius,
   grenade fuse, ricochet bounces, shotgun spreads, pistol rounds / reload. Up/Down + Left/Right (Ctrl = 10 steps),
