@@ -105,9 +105,11 @@ MOVEMENT (F4 or the menu switches VQ3 / CPM, as in DeFRaG)
   (the shot mirrored in the surface, in a cone, never into the wall); through a player they carry on along the shot.
 
 Rules: 100 health on spawn and health never ticks down.
-HEALTH REGEN: there are no health pickups. 5 s after your last hit, health climbs back to 100 at 10 per second.
+HEALTH REGEN: there are no health pickups. 5 s after your last hit, health climbs back to 100, 1 every 200 ms.
   Starting a regen plays a rising chime that carries across the whole map (you hear the enemy start healing),
-  and while regenerating, that player's foot trails linger 5x longer. Any hit stops it and restarts the 5 s wait. Your own splash hurts you for its full damage (100% self
+  and while regenerating, that player's foot trails linger 5x longer and they drop small team-coloured plus signs
+  that fall, stop where they land and stay ~3 s (a trail of them). Any hit stops it and restarts the 5 s wait.
+ROCKETS AND GRENADES carry a twinkling white star glint; grenades also have a fast-pulsing white halo. Your own splash hurts you for its full damage (100% self
 damage on everything) and knocks you back fully (rocket jumps).
 
 ARMOR is a powerup, not a stat (there are no armor points, and armor shards are gone from the map). You hold an

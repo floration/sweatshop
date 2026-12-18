@@ -113,7 +113,7 @@ static void projHist(Proj& pr) {
 }
 static uint16_t gProjId = 1;
 
-enum { PT_SPARK, PT_SMOKE, PT_FLASH, PT_GIB, PT_DOT, PT_BLOOD, PT_BLOODS, PT_ESPARK };  // BLOOD: hitscan stream, BLOODS: splash
+enum { PT_SPARK, PT_SMOKE, PT_FLASH, PT_GIB, PT_DOT, PT_BLOOD, PT_BLOODS, PT_ESPARK, PT_PLUS };  // PLUS: regen  // BLOOD: hitscan stream, BLOODS: splash
 // hist / nh / ht: blood drops remember where they were (newest first, every BLOOD_TRAIL_DT) for their trails
 static const int BLOOD_TRAIL_N = 7;
 static const float BLOOD_TRAIL_DT = 0.016f;
@@ -696,7 +696,7 @@ static void killPlayer(int ti, int attacker, int at) {
 // HEALTH REGEN (goochie; there are no health pickups): REGEN_DELAY s after the last hit, health climbs back to
 // 100 at REGEN_RATE per second. Starting makes a loud chime heard across the map; while it runs the player's foot
 // trails linger 5x longer. A hit stops it and restarts the delay. Online, the start / stop goes out as EV_SND 4 / 5.
-static const float REGEN_DELAY = 5, REGEN_RATE = 10, REGEN_MAX = 100;
+static const float REGEN_DELAY = 5, REGEN_RATE = 5, REGEN_MAX = 100;  // goochie: 1 health every 200 ms
 static void regenSet(int i, bool on) {
   Player& p = P[i];
   if (p.regen == on) return;
@@ -1396,11 +1396,34 @@ static void simPlayer(int i, float dt) {
 }
 
 static void fxTick(float dt) {
+  // goochie: a regenerating player drops small team-coloured plus signs that fall, stop where they land on the
+  // world and stay a while, leaving a trail of them wherever that player goes
+  static float plusT[2];
+  for (int i = 0; i < 2; i++) {
+    const Player& p = P[i];
+    if (!p.alive || !p.regen) { plusT[i] = 0; continue; }
+    plusT[i] -= dt;
+    while (plusT[i] <= 0) {
+      plusT[i] += 0.05f;
+      V3 at = p.pos + V3{frand2() * 12, frand2() * 12, -8 + frand() * 40};
+      part(PT_PLUS, at, V3{frand2() * 40, frand2() * 40, 40 + frand() * 60}, 2.5f + frand(), 1.6f + frand() * 0.8f,
+           p.col[0], p.col[1], p.col[2]);
+    }
+  }
   for (auto& q : gParts) {
     q.prev = q.p;
     q.life -= dt;
     switch (q.kind) {
       case PT_SPARK: q.v.z -= 500 * dt; q.v = q.v * (1 - 1.5f * dt); q.p += q.v * dt; break;
+      case PT_PLUS: {  // falls, and stops dead on the world
+        if (len(q.v) < 1) break;
+        q.v.z -= 450 * dt;
+        V3 np = q.p + q.v * dt;
+        Tr t = traceLine(q.p, np, -1, false);
+        if (t.ent == -2) { q.p = t.end + t.n * 1.5f; q.v = {0, 0, 0}; }
+        else q.p = np;
+        break;
+      }
       case PT_ESPARK:
         q.v.z -= 500 * dt; q.v = q.v * (1 - 1.5f * dt);
         q.ht -= dt;
@@ -1712,6 +1735,20 @@ static void projTrail(const V3* pts, int n, int kind, float fade, const float* t
     ribbon(gFx, pts, n, 0.1f, 1.6f * k, glow0, glow1, true);
   }
 }
+// a glint (goochie: on rockets and grenades): a twinkling four-point white star flare facing the camera, slowly
+// turning, with a thinner diagonal pair, flickering in brightness; size = tip-to-tip length
+static void glint(V3 p, float size, float fade, float ph) {
+  if (fade <= 0.01f) return;
+  float tw = 0.65f + 0.35f * sinf(ph * 7.3f) * sinf(ph * 3.1f + 1.3f);
+  float a = ph * 0.6f, h = size * 0.5f * (0.8f + 0.2f * tw);
+  V3 X = gCamR * cosf(a) + gCamU * sinf(a), Y = gCamU * cosf(a) - gCamR * sinf(a);
+  beam(gFx, p - X * h, p + X * h, 0.9f, 1, 1, 1, 0.9f * tw * fade);
+  beam(gFx, p - Y * h, p + Y * h, 0.9f, 1, 1, 1, 0.9f * tw * fade);
+  V3 D1 = norm(X + Y), D2 = norm(X - Y);
+  beam(gFx, p - D1 * h * 0.45f, p + D1 * h * 0.45f, 0.6f, 1, 1, 1, 0.5f * tw * fade);
+  beam(gFx, p - D2 * h * 0.45f, p + D2 * h * 0.45f, 0.6f, 1, 1, 1, 0.5f * tw * fade);
+  sprite(gFx, p, 5, 1, 1, 1, 0.9f * tw * fade);
+}
 static void drawProjs(float alpha) {
   for (auto& t : gTrailRibbons) projTrail(t.pts.data(), (int)t.pts.size(), t.kind, t.life / t.max, P[t.owner].col);
   for (auto& pr : gProj) {
@@ -1754,6 +1791,7 @@ static void drawProjs(float alpha) {
       sprite(gFx, p - f * 2, 9, 1, 1, 1, 0.9f * fade);
       sprite(gFx, p - f * 15, 10 + frand() * 3, tc[0] * 0.7f + 0.3f, tc[1] * 0.7f + 0.3f, tc[2] * 0.7f + 0.3f, 1.0f * fade);
       sprite(gFx, p - f * 15, 30, tc[0], tc[1], tc[2], 0.35f * fade);
+      glint(p, 30, fade, gTime * 1.7f + pr.id * 0.9f);
     } else if (pr.kind == PJ_GRENADE) {
       if (body) {
         const int ST = 8, SL = 12;
@@ -1771,6 +1809,10 @@ static void drawProjs(float alpha) {
       }
       sprite(gFx, p, 10, 1, 1, 1, 0.8f * fade);
       sprite(gFx, p, 9, tc[0], tc[1], tc[2], (0.5f + 0.5f * (sinf(gTime * 20) > 0)) * fade);
+      // goochie: a fast-pulsing white halo around the grenade (~5 pulses a second)
+      float hp = 0.5f + 0.5f * sinf(gTime * 32 + pr.id);
+      sprite(gFx, p, 16 + 14 * hp, 1, 1, 1, (0.15f + 0.45f * hp) * fade);
+      glint(p, 26, fade, gTime * 1.7f + pr.id * 0.9f);
     } else if (pr.kind == PJ_BOLT) {
       // the weak rail: a straight streak of beam travelling along its line (a white core in a team-colour glow)
       beam(gFx, p - f * 110, p, 5, tc[0], tc[1], tc[2], 0.8f * fade);
@@ -1808,6 +1850,12 @@ static void drawFx(float alpha) {
         break;
       }
       case PT_SMOKE: sprite(gFx, p, q.size, q.c[0], q.c[1], q.c[2], k * 0.5f); break;
+      case PT_PLUS: {  // a camera-facing plus sign: two crossed bars, fading out over its last half second
+        float a = minf(1.0f, q.life / 0.5f), h = q.size * 1.6f;
+        beam(gFx, p - gCamR * h, p + gCamR * h, q.size * 0.55f, q.c[0], q.c[1], q.c[2], 1.3f * a);
+        beam(gFx, p - gCamU * h, p + gCamU * h, q.size * 0.55f, q.c[0], q.c[1], q.c[2], 1.3f * a);
+        break;
+      }
       case PT_FLASH: sprite(gFx, p, q.size * (1.4f - k * 0.6f), q.c[0], q.c[1], q.c[2], k * 1.6f); break;
       case PT_DOT: sprite(gFx, p, q.size * (1 + (1 - k) * 2), q.c[0], q.c[1], q.c[2], k * 0.9f); break;
       // blood (goochie): keeps the random on-screen angle it was born with (no spinning), no dissolve; full size,
