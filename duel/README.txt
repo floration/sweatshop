@@ -230,12 +230,12 @@ CONTROLS (the defaults: every one is an action you can rebind in OPTIONS' HOTKEY
                   src/eye.h) with the title's solid down-right shadow. Under the title, the subtitle "BY AHA CHEERS"
                   in small letters, letter-spaced (every character, spaces too, the same extra gap) so its
                   leftmost to rightmost white pixel spans exactly the title's leftmost to rightmost white pixel
-                  (font.h glyphInk gives each glyph's inked columns). The buttons are one right-aligned line
-                  at the bottom right, START • OPTIONS • QUIT (RESUME first in a match), tucked into the corner
-                  (10 units from the right and bottom edges, about 20 px at 720p). The dots between them are drawn (the font has
+                  (font.h glyphInk gives each glyph's inked columns). The buttons are one line at the bottom
+                  of the right black third, START • OPTIONS • QUIT (RESUME first in a match), centred across
+                  that third (never over the red), its gap to the bottom edge the same as its gap to each side. The dots between them are drawn (the font has
                   no bullet): small white discs centred on the capitals' height, with the letters' shadow.
-                  Left/Right (or Up/Down) walk the line, Enter / click uses one. START opens a right-aligned list
-                  in the same corner: JOIN <ip> (type the address while it's picked), HOST (UDP 27960), BACK
+                  Left/Right (or Up/Down) walk the line, Enter / click uses one. START opens a list in the same
+                  place, each line centred in the black third, the last on the same bottom line: JOIN <ip> (type the address while it's picked), HOST (UDP 27960), BACK
                   (ESC also goes back). JOIN or HOST starts a match, or PRACTICE in the F1 panel (until then
                   ESC doesn't close the menu and nothing is simulated). In a match ESC brings the same menu
                   back over the dimmed game.

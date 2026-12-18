@@ -925,9 +925,22 @@ static void drawMenu() {
   gItemH = capH(sc);
   // the buttons sit at the bottom right (goochie): their letters end as far from the bottom edge as DUEL's start
   // from the top, and they end as far from the right edge
-  // (goochie: tucked further into the corner: 10u from the right and bottom edges, the same both ways)
-  float cornerM = 10 * u;
+  // goochie: the line is centred across the right black third (never over the red), and its gap to the bottom edge
+  // matches its gap to either side. The START list uses the same bottom line and centres each of its lines there.
+  float sepW = gItemH * 1.9f;
+  float lineW = 0;
+  {
+    const int items[4] = {MI_RESUME, MI_START, MI_OPTIONS, MI_QUIT};
+    int n = 0;
+    for (int it : items) {
+      if (it == MI_RESUME && !gInMatch) continue;
+      char lab[96]; menuLabel(it, lab, sizeof lab);
+      lineW += textW(lab, sc) + (n++ ? sepW : 0);
+    }
+  }
+  float third = floorf(gScrW / 3), cornerM = maxf(4 * u, floorf((third - lineW) * 0.5f));
   float yBot = gScrH - cornerM - gItemH, xr = gScrW - cornerM;
+  float thirdMid = gScrW - third * 0.5f;
   (void)pad;
   {
     // the eclipse in the middle of the gap between the title and the bottom line, with the title's shadow
@@ -942,7 +955,7 @@ static void drawMenu() {
   if (!gStartMenu) {
     // one right-aligned line, START • OPTIONS • QUIT: the dots are drawn (the font has no bullet), each a small
     // white disc centred on the capitals' height with the letters' solid down-right shadow
-    float sepW = gItemH * 1.9f, dotR = maxf(1.5f, gItemH * 0.19f);
+    float dotR = maxf(1.5f, gItemH * 0.19f);
     float total = 0; int n = 0;
     for (int i = 0; i < MI_COUNT; i++) {
       if (!menuItemShown(i)) continue;
@@ -987,7 +1000,7 @@ static void drawMenu() {
       // (JOIN's blinking cursor is left out of the width, so the line doesn't jitter)
       char measure[96]; snprintf(measure, sizeof measure, "%s", lab);
       size_t L = strlen(measure); if (L && (measure[L - 1] == '_' || measure[L - 1] == ' ')) measure[L - 1] = 0;
-      float w = textW(measure, sc), x = floorf(xr - w);
+      float w = textW(measure, sc), x = floorf(thirdMid - w * 0.5f);
       gItemY[i] = yy; gItemX0[i] = x; gItemX1[i] = x + w;
       text(x, yy, sc, lab, 1, 1, 1, 1, 0);
       if (i == gSel) hoverLabel(x, yy, sc, measure);  // (JOIN: just the word, not the address)
