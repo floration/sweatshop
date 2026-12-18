@@ -272,6 +272,8 @@ CONTROLS (the defaults: every one is an action you can rebind in OPTIONS > HOTKE
                     THIRD PERSON - the camera sits behind your character and the mouse orbits it around
                                them (you still aim and shoot where it looks; it pulls in front of walls)
                     MATCAP   - matcap shading on players (off = the plain texture with a rim glow)
+                    SKELETON FLICKER - how many times a second the laser-electrocution flicker steps
+                               (2 to 60, default 25; saved as zap_hz).
                     HITBOXES - the opponent's hit capsule (what shots and splash test) as a yellow wireframe;
                                against the world a player is an upright cylinder (radius 15, 56 tall);
                                players bumping into each other still use the 30x30x56 box. Also marks
@@ -315,7 +317,7 @@ CONTROLS (the defaults: every one is an action you can rebind in OPTIONS > HOTKE
                   open the scene isn't drawn. -shot writes shots\duel_skel.png and shots\duel_skel.txt (every
                   joint, its match and its fit).
                   In game: ELECTROCUTION. A player hit by the laser flickers for 0.3 s after the last hit. On
-                  random frames (about 25 a second, a bit over half of them) the body vanishes and this fitted
+                  random frames (25 a second by default, set in F3 SKELETON FLICKER; a bit over half of them) the body vanishes and this fitted
                   skeleton is drawn in its place, posed by the same animation (each joint rides on its model
                   bone). It glows white or electric blue, is shaded toward the camera, and throws a few blue
                   sparks. -shot saves shots\duel_zap.png.

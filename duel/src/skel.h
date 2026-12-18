@@ -622,9 +622,12 @@ static void skelInit() {
 // (each joint rides on its model bone's matrix from the drawModel call just made), glowing white or electric blue,
 // shaded toward the camera so the bones keep their shape, with a few blue sparks jumping off it.
 static bool gZapForce = false;  // (-shot: always the skeleton frame)
+// flicker steps per second (F3 SKELETON FLICKER, cfg "zap_hz")
+static int gZapHz = 25;
+static const int ZAP_HZ_MIN = 2, ZAP_HZ_MAX = 60;
 static bool skelZapDraw(float t, int pi) {
   if (!gSkOK || gSkMI.empty() || gLastM.size() != (size_t)gModel.nb * 12) return false;
-  uint32_t h = (uint32_t)floorf(t * 25) * 2654435761u ^ (uint32_t)(pi + 1) * 40503u;
+  uint32_t h = (uint32_t)floorf(t * (float)gZapHz) * 2654435761u ^ (uint32_t)(pi + 1) * 40503u;
   h ^= h >> 15; h *= 0x2c1b3c6dU; h ^= h >> 12;
   if (h % 100 >= 55 && !gZapForce) return false;
   static std::vector<M34> K;
