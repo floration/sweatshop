@@ -1771,7 +1771,11 @@ static void drawPlayerModel(const Player& p, V3 pos0, float t) {
     // being lasered: on the flicker's "on" frames the body is swapped for its glowing skeleton
     {
       int pi = &p == &P[0] ? 0 : 1;
-      if (t < gZapUntil[pi]) zapOutline(skBase, gSk.size(), t, pi);
+      if (t < gZapUntil[pi]) {
+        zapOutline(skBase, gSk.size(), t, pi);
+        // the body's own ink outline turns white while it's being electrocuted (skin.frag / post.frag)
+        for (size_t k = skBase; k < gSk.size(); k++) gSk[k].c[3] += gSk[k].c[3] < 0 ? -20.0f : 20.0f;
+      }
       if (t < gZapUntil[pi] && skelZapDraw(t, pi)) {
         // F3 INVERTED BODY: keep the body, colour-inverted and see-through (skin.frag), else hide it
         if (gZapInvert) for (size_t k = skBase; k < gSk.size(); k++) gSk[k].c[3] += gSk[k].c[3] < 0 ? -10.0f : 10.0f;

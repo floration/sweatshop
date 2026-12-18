@@ -658,8 +658,8 @@ static bool skelZapDraw(float t, int pi) {
     V3 n2 = {nn.x / WIDE, nn.y / WIDE, nn.z / TALL};
     N[i] = norm(V3{cy * n2.x - sy * n2.y, sy * n2.x + cy * n2.y, n2.z});
   }
-  bool blue = (h >> 8) & 1;
-  const float base[3] = {blue ? 0.55f : 1.0f, blue ? 0.85f : 1.0f, 1.0f};
+  // goochie: always white (no blue frames)
+  const float base[3] = {1.0f, 1.0f, 1.0f};
   for (uint32_t idx : gSkMI) {
     V3 p = P[idx], n = N[idx];
     float k = 0.4f + 0.6f * fabsf(dot(n, norm(gCamPos - p)));

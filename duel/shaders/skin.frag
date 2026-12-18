@@ -15,6 +15,11 @@ void main() {
   // vC.a beyond +-10: the same body drawn colour-inverted (a photo negative) while the laser's x-ray skeleton shows
   // inside it (skel.h skelZapDraw); the real value is 10 nearer zero
   vec4 vC = vC_;
+  // vC.a beyond +-20 first: this body is being electrocuted by the shaft, so its outline (post.frag) turns white;
+  // marked by writing alpha 0.25 instead of 0
+  bool zap = vC.a <= -20.0 || vC.a >= 20.0;
+  if (zap) vC.a += vC.a < 0.0 ? 20.0 : -20.0;
+  float outA = zap ? 0.25 : 0.0;
   bool inv = vC.a <= -10.0 || vC.a >= 10.0;
   if (inv) vC.a += vC.a < 0.0 ? 10.0 : -10.0;
   // (solid: the skeleton is drawn over everything, so it no longer needs to show through)
@@ -60,7 +65,7 @@ void main() {
     mc = mc * cos(th) + cross(k, mc) * sin(th) + k * dot(k, mc) * (1.0 - cos(th));
     mc = mix(clamp(mc, 0.0, 1.0), vec3(1.0, 0.95, 0.8), edge * 0.85);
     if (inv) mc = 1.0 - mc;
-    o = vec4(applyModelFog(mc, vP), 0.0);  // alpha 0 marks player pixels: post.frag doesn't dither them
+    o = vec4(applyModelFog(mc, vP), outA);  // alpha 0 marks player pixels: post.frag doesn't dither them
     return;
   } else {
     vec3 L = normalize(vec3(0.35, 0.25, 0.9));
@@ -73,5 +78,5 @@ void main() {
   }
   col = mix(col, vec3(1.0, 0.95, 0.8), edge * 0.85);
   if (inv) col = 1.0 - clamp(col, 0.0, 1.0);
-  o = vec4(applyModelFog(col, vP), 0.0);  // alpha 0 marks player pixels: post.frag doesn't dither them
+  o = vec4(applyModelFog(col, vP), outA);  // alpha 0 marks player pixels: post.frag doesn't dither them
 }

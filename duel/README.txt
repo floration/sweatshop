@@ -330,11 +330,12 @@ CONTROLS (the defaults: every one is an action you can rebind in OPTIONS > HOTKE
                   In game: ELECTROCUTION. A player hit by the shaft flickers for 0.3 s after the last hit. On
                   alternating frames (every 2 rendered frames by default, set in F3 SKELETON FLICKER) the body vanishes and this fitted
                   skeleton is drawn in its place, posed by the same animation (each joint rides on its model
-                  bone). It glows white or electric blue, is shaded toward the camera, and throws a few blue
+                  bone). It's always white (goochie: no blue frames), shaded toward the camera, and throws a few blue
                   sparks. The whole time (skeleton frames or not) the body is ringed by two separate
                   jagged white cartoon zig-zag outlines (a tight inner one and a wider outer one) traced
                   around its silhouette as seen from the camera; both take a new random shape every time
-                  the skeleton flicker switches. -shot saves shots\duel_zap.png (close up), then moves to the
+                  the skeleton flicker switches. The body's own ink outline also turns white for the whole zap
+                  (skin.frag marks those pixels, post.frag draws their outline white instead of black). -shot saves shots\duel_zap.png (close up), then moves to the
                   spawn farthest away, holds the shaft on a pinned immortal bot and records 4 s,
                   every rendered frame at full size, into shots\duel_zap.mp4 (H.264 through Windows' own
                   Media Foundation encoder: mfplat / mfreadwrite, part of Windows, no extra libraries).

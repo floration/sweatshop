@@ -82,6 +82,8 @@ void main() {
   // scene alpha 0 = a player model (skin.frag): graded like everything else, but never dithered, posterized,
   // quantized or halftoned (goochie). Nearest sampling, so the mask is exact per pixel.
   bool model = sc.a < 0.5;
+  // alpha 0.25: a player being electrocuted by the shaft (skin.frag): its outline is drawn white, not black
+  bool zapped = sc.a > 0.1 && sc.a < 0.5;
   c *= pc.p0.x;                                   // exposure
   c *= pc.p1.rgb;                                 // temperature / tint
   c = c * pc.p2.y + pc.p1.w * (1.0 - c);          // gain (highlights) and lift (shadows)
@@ -109,7 +111,7 @@ void main() {
     float kink = (abs(1.0 / zl + 1.0 / zr - 2.0 * ic) + abs(1.0 / zd + 1.0 / zu - 2.0 * ic)) / ic;
     float eCrease = smoothstep(1.0, 1.6, kink / (mix(0.006, 0.0002, s) * pc.p7.y));
     float fade = 1.0 - smoothstep(pc.p7.w * 0.6, pc.p7.w, zc);
-    c = mix(c, vec3(0.0), max(eSil, eCrease) * fade * pc.p7.x);
+    c = mix(c, vec3(zapped ? 1.0 : 0.0), max(eSil, eCrease) * fade * pc.p7.x);
   }
   if (model) { o = vec4(c, 1.0); return; }
   // halftone, mixed in by its amount
