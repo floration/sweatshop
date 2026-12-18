@@ -75,7 +75,9 @@ static std::vector<Vtx> gZapFx;
 // the direction of each player's killing blow (game.h killPlayer), for the bone burst (skel.h)
 static V3 gDeathDir[2];
 static int gDeathAt[2] = {-1, -1};  // and what killed them (game.h AT_*)
-static V3 gDeathVel[2];             // and their velocity at that moment, without the killing hit's knockback
+static V3 gDeathVel[2];
+// F3 CHARACTER SHAFT BONES HOLD MS: how long a shaft-killed skeleton flies as one piece before its bones separate
+static int gBoneHoldMs = 250;             // and their velocity at that moment, without the killing hit's knockback
 // the shaft's zig-zag rings (skel.h zapOutline), set from F3 CHARACTER: how many rings, kinks on the first ring (each
 // further ring gets 8 more), violence (kink size and angle jitter, x1 = 1), line thickness (x1 = 1), the first
 // ring's gap from the body and the gap between rings (Quake units)

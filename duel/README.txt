@@ -425,7 +425,9 @@ PLAYER MODEL
   middle, hard and high, pushed mostly the way the killing blow went (killer -> victim; game.h gDeathDir), on top
   of the body's velocity, spinning, under gravity (a SHAFT kill doesn't burst them: every bone keeps the player's
   speed and direction of movement at death, from before the killing tick's knockback, plus one shared throw of
-  450 u/s along the killing blow, identical for every bone, no spin, and falls), bouncing off the world (traced) until they settle, each
+  450 u/s along the killing blow and a 220 u/s lift, identical for every bone, no spin, and falls; for SHAFT
+  BONES HOLD MS (F3 CHARACTER, 250 by default, 0 = off) the skeleton flies as one rigid piece, every bone at its
+  offset, and comes apart when the time is up or a bone would hit the world), bouncing off the world (traced) until they settle, each
   leaving a blood trail (a splat every 7 units it travels). They're client-side only and outlive the respawn:
   each bone lingers until it has been out of your view (off screen or behind a wall) for 0.3 s and only then
   despawns, never while you can see it (skel.h boneBurstsDraw; a cap of 24 bursts drops the oldest).

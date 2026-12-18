@@ -682,13 +682,16 @@ static bool skelZapDraw(float t, int pi) {
 // (each triangle goes to its vertex's strongest joint). Each piece flies out from the body's middle on top of the
 // body's own velocity, spinning, under gravity, bouncing off the world (traced) until it settles, dropping a blood
 // splat every few units it travels. The bones stay where they land until the player respawns.
-struct BonePiece { std::vector<V3> lp, ln; V3 c, vel, axis, lastDrop; float ang, spin, rad, age, hidT; bool rest; };
+struct BonePiece { std::vector<V3> lp, ln; V3 c, c0, vel, axis, lastDrop; float ang, spin, rad, age, hidT; bool rest; };
 // goochie (round 2): thrown upward harder, more violent, along the killing blow (game.h gDeathDir), and the bones
 // are no longer cleared on respawn: every death adds a burst, and each bone lingers until it's out of your view
 // (off screen or behind a wall for a moment), only then it's despawned. Never while you can see it. They're
 // client-side only (like the skeleton), so nobody else has to agree on them. A hard cap (BONE_MAX_BURSTS) drops
 // the oldest burst only if bones somehow pile up past it in plain sight.
-struct BoneBurst { bool on = false; std::vector<BonePiece> pc; };
+struct BoneBurst {
+  bool on = false; std::vector<BonePiece> pc;
+  bool grouped = false; float holdT = 0, gAge = 0; V3 gPos, gPos0, gVel;  // (the shaft kill's rigid hold)
+};
 static std::vector<BoneBurst> gBursts;
 static const int BONE_MAX_BURSTS = 24;
 static void boneBurstStart(int pi, V3 vel0) {
@@ -728,9 +731,19 @@ static void boneBurstStart(int pi, V3 vel0) {
     // of movement at death (before the killing tick's knockback) plus one shared throw along the killing blow
     // (killer -> victim, SHAFT_BONE_THROW), the very same for every bone, no spin; gravity takes them from there
     const float SHAFT_BONE_THROW = 450;
-    if (shaftKill) { q.vel = gDeathVel[pi] + hit * SHAFT_BONE_THROW; q.spin = 0; }
     q.axis = norm(V3{frand2(), frand2(), frand2()} + V3{0, 0, 0.01f});
     q.ang = 0; q.spin = frand2() * 30; q.rest = false; q.age = 0; q.hidT = 0;
+    // (plus a small shared lift, so a skeleton killed standing doesn't scrape its feet on the floor and come apart
+    //  at once during the hold)
+    if (shaftKill) { q.vel = gDeathVel[pi] + hit * SHAFT_BONE_THROW + V3{0, 0, 220}; q.spin = 0; }
+  }
+  // goochie: a shaft kill's skeleton holds together for F3 SHAFT BONES HOLD MS (250 by default): the whole thing
+  // flies as one rigid piece (one shared position and velocity, traced from the body's middle), every bone keeping
+  // its offset, and only then do the bones go their own ways (or as soon as the group hits something)
+  if (shaftKill && !B.pc.empty() && gBoneHoldMs > 0) {
+    B.grouped = true; B.holdT = gBoneHoldMs / 1000.0f; B.gAge = 0;
+    B.gPos = B.gPos0 = mid; B.gVel = B.pc[0].vel;
+    for (BonePiece& q : B.pc) q.c0 = q.c;
   }
   B.on = !B.pc.empty();
   if (!B.on) gBursts.pop_back();
@@ -762,9 +775,34 @@ static void boneBurstsDraw(float dt) {
     if (B.pc.empty()) { gBursts.erase(gBursts.begin() + bi); continue; }
     bi++;
   }
-  for (BoneBurst& B : gBursts)
+  for (BoneBurst& B : gBursts) {
+  if (B.grouped && dt > 0) {
+    // the rigid hold: one shared velocity under gravity, every bone at its own offset from the start; any bone
+    // that would hit the world this step (or the hold running out) lets them all go, each with the shared velocity
+    B.gAge += dt;
+    V3 v = B.gVel; v.z -= GRAV * dt;
+    V3 disp = B.gPos + v * dt - B.gPos0;
+    bool hitAny = B.gAge >= B.holdT;
+    for (BonePiece& q : B.pc) {
+      if (hitAny) break;
+      if (traceLine(q.c, q.c0 + disp, -1, false).frac < 1) hitAny = true;
+    }
+    if (!hitAny) {
+      B.gVel = v; B.gPos = B.gPos + v * dt;
+      for (BonePiece& q : B.pc) {
+        q.c = q.c0 + disp;
+        if (len(q.c - q.lastDrop) > DROP_EVERY) {
+          bloodPart(PT_BLOOD, q.c, q.vel * 0.08f + V3{frand2(), frand2(), frand2()} * 25, 0.5f + frand() * 0.4f, 0.15f, 1.0f);
+          q.lastDrop = q.c;
+        }
+      }
+    } else {
+      B.grouped = false;
+      for (BonePiece& q : B.pc) q.vel = B.gVel;
+    }
+  }
   for (BonePiece& q : B.pc) {
-    if (!q.rest && dt > 0) {
+    if (!q.rest && dt > 0 && !B.grouped) {
       q.vel.z -= GRAV * dt;
       V3 np = q.c + q.vel * dt;
       Tr tr = traceLine(q.c, np, -1, false);
@@ -793,6 +831,7 @@ static void boneBurstsDraw(float dt) {
       float col[4] = {k, k, k, 1};
       pv(gW, p, n, col, MAT_EMIT, 0);
     }
+  }
   }
 }
 

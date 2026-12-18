@@ -119,6 +119,8 @@ static GradeKnob gCharK[] = {
   {"gun_f", "GUN FORWARD", -40, 40, 1, 0, 0},
   {"gun_r", "GUN RIGHT", -40, 40, 1, 0, 0},
   {"gun_u", "GUN UP", -40, 40, 1, 0, 0},
+  // a shaft kill's skeleton flies as one piece this long before the bones separate (skel.h boneBurstsDraw)
+  {"bone_hold", "SHAFT BONES HOLD MS", 0, 2000, 25, 250, 250},
 };
 static const int CHK_ZZ_LINE = 17, CHK_ZZ_FILL = 18, CHK_ZZ_ALGO = 19, CHK_ZZ_PATH = 20, CHK_GUN = 21;
 // the enemy's colour (rail, trails, name): the green of its matcap, turned by ENEMY HUE
@@ -141,6 +143,7 @@ static void charUpdate() {
   gZapAlgo = gCharK[CHK_ZZ_ALGO].v ? 1 : 0;
   gZapPath = gCharK[CHK_ZZ_PATH].v ? 1 : 0;
   gGunOff = V3{(float)gCharK[CHK_GUN].v, (float)gCharK[CHK_GUN + 1].v, (float)gCharK[CHK_GUN + 2].v} * PSCALE;
+  gBoneHoldMs = gCharK[CHK_GUN + 3].v;
   hueRotate(ENEMY_BASE, (float)gEnemyHue, P[1].col);
   // flat world colours: the map mesh is rewritten only when a setting actually changed
   static int last[11];
