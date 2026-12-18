@@ -861,6 +861,7 @@ static void drawWeaponLogo(float cx, float cy, float rx) {
     }
   }
 }
+static float gTitleBottom = 0;  // the subtitle's lowest pixel (shadow included), drawMenu
 static void drawMenu() {
   float u = maxf(1, floorf(gScrH / 360));
   // the main menu (before a match): currant #670C07, with the left and right thirds of the screen black
@@ -883,15 +884,40 @@ static void drawMenu() {
     // equal margins at both ends so the word stays centred
     const float DU_K = 0.75f;
     float gap = maxf(0, (x1 - x0 - sum) / (4 + DU_K)), x = x0 + gap;
+    float inkL = 0, inkR = 0;
     for (int i = 0; i < 4; i++) {
       char s[2] = {T[i], 0};
       text(floorf(x), y, sc5, s, 1.0f, 0.55f, 0.2f, 1, 0);
+      float l, r, a; glyphInk(T[i], sc5, &l, &r, &a);
+      if (i == 0) inkL = floorf(x) + l;
+      if (i == 3) inkR = floorf(x) + r;
       x += w[i] + (i == 0 ? gap * DU_K : gap);
+    }
+    // goochie: "BY AHA CHEERS" under it, letter-spaced so its white pixels span exactly as wide as the title's
+    // (leftmost to rightmost inked column): every character, spaces too, gets the same extra spacing, and the
+    // first and last letters are pinned to the title's ink edges
+    {
+      const char* S = "BY AHA CHEERS";
+      int n = (int)strlen(S);
+      float ss = u, l0, r0, a0, lN, rN, aN, advSum = 0;
+      glyphInk(S[0], ss, &l0, &r0, &a0);
+      glyphInk(S[n - 1], ss, &lN, &rN, &aN);
+      for (int i = 0; i < n - 1; i++) { float l, r, a; glyphInk(S[i], ss, &l, &r, &a); advSum += a; }
+      float spacing = ((inkR - inkL) - (advSum + rN - l0)) / (n - 1);
+      int tsh = shadowLen((int)capH(sc5));
+      float sy = floorf(y + capH(sc5) + tsh + 6 * u), px = inkL - l0;
+      for (int i = 0; i < n; i++) {
+        float l, r, a; glyphInk(S[i], ss, &l, &r, &a);
+        float xi = i == n - 1 ? inkR - rN : floorf(px + 0.5f);
+        if (S[i] != ' ') { char s[2] = {S[i], 0}; text(xi, sy, ss, s, 1, 1, 1, 1, 0); }
+        px += a + spacing;
+      }
+      gTitleBottom = sy + capH(ss) + shadowLen((int)capH(ss));
     }
   }
   float pad = y;  // the title's gap to the top edge
   if (gOptions) { drawOptions(); return; }
-  y += capH(5 * u) + 16 * u;  // (no game / controls explanation: goochie)
+  y = gTitleBottom + 10 * u;  // (no game / controls explanation: goochie)
   // network status lines sit under the title
   if (gNetStatus[0]) { text(cx, y, u, gNetStatus, 1, 0.9f, 0.5f, 1, 1); y += 12 * u; }
   if (gNetMode == NM_HOST && gLocalIPs[0]) { char b[200]; snprintf(b, sizeof b, "Your addresses: %s", gLocalIPs); text(cx, y, u, b, 0.7f, 0.9f, 1, 1, 1); y += 12 * u; }
@@ -904,7 +930,7 @@ static void drawMenu() {
     // the eclipse in the middle of the gap between the title and the bottom line, with the title's shadow
     float titleCap = capH(5 * u);
     int sh = shadowLen((int)titleCap);
-    float top = pad + titleCap + sh, bot = yBot - gItemH * 0.8f;
+    float top = gTitleBottom, bot = yBot - gItemH * 0.8f;  // (below the title and its subtitle)
     float room = bot - top;
     if (room > 40) drawEye(cx, (top + bot) * 0.5f, gScrW / 3 * 0.62f, room * 0.78f, sh);
   }

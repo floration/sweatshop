@@ -506,6 +506,14 @@ static float textW(const char* s, float sc) {
   for (; *s; s++) { unsigned ch = (unsigned char)*s; if (ch >= 32 && ch < 127) w += fs.g[ch - 32].adv; }
   return (float)w;
 }
+// one glyph's inked columns relative to its pen position (its bitmap's left and right edges) and its advance
+static void glyphInk(char c, float sc, float* l, float* r, float* adv) {
+  FontSize& fs = fontSize(fontCap(sc));
+  unsigned ch = (unsigned char)c;
+  if (ch < 32 || ch >= 127) { *l = *r = *adv = 0; return; }
+  const Glyph& g = fs.g[ch - 32];
+  *l = (float)g.ox; *r = (float)(g.ox + g.w); *adv = (float)g.adv;
+}
 // text is queued here and moved into gUi by textFlush(), all shadows before all letters, so no line's shadow
 // lands on another line's letters
 static void textFlush() {

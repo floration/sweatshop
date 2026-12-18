@@ -227,7 +227,10 @@ CONTROLS (the defaults: every one is an action you can rebind in OPTIONS' HOTKEY
                   opaque, so with the grain on top they all read as the menu's not-quite-black. Only
                   the full-screen dims (in-match ESC menu, hotkeys) stay see-through. Between the title and the list sits a white eclipse crescent
                   (goochie's eclipse-svgrepo-com.svg; its path is parsed and filled in
-                  src/eye.h) with the title's solid down-right shadow. The buttons are one right-aligned line
+                  src/eye.h) with the title's solid down-right shadow. Under the title, the subtitle "BY AHA CHEERS"
+                  in small letters, letter-spaced (every character, spaces too, the same extra gap) so its
+                  leftmost to rightmost white pixel spans exactly the title's leftmost to rightmost white pixel
+                  (font.h glyphInk gives each glyph's inked columns). The buttons are one right-aligned line
                   at the bottom right, START • OPTIONS • QUIT (RESUME first in a match), as far from the right
                   and bottom edges as the title is from the top. The dots between them are drawn (the font has
                   no bullet): small white discs centred on the capitals' height, with the letters' shadow.
