@@ -77,7 +77,7 @@ struct Player {
   float dashT, wjT;
   V3 groundN;  // the floor's normal while on the ground (slopes)
   bool dashing, wjing, wjCount, specialHeld;
-  int health, armor, ammo[NW], weapon;
+  int health, armorItem, ammo[NW], weapon;  // armorItem: the gItems index of the armour held (-1 none)
   float cd[NW], cdMax[NW], switchT, decayT, respawnT, flashT, kickT, stepSmooth, landDip;
   bool laserOn;
   V3 laserEnd;
@@ -125,7 +125,15 @@ static bool itemIsAmmo(int t) { return t >= IT_AMMO0 && t <= IT_AMMO2; }
 // the three ammo boxes (the maps' old weapon pairs) each refill two, one and two of the five guns
 static const int AMMO_GUNS[3][2] = {{W_LASER, W_RAIL}, {W_ROCKET, -1}, {W_PLASMA, W_SHOTGUN}};
 static const int AMMO_COLW[3] = {W_RAIL, W_ROCKET, W_PLASMA};  // whose colour the box glows in
-struct Item { int type; V3 pos; bool up; float respawnT; };
+// ARMOR (goochie): no armour points any more. An armour is a powerup you hold until you die: green 30%, yellow 50%,
+// red 70% of every hit is soaked. A held armour isn't on the map and doesn't respawn; on death it drops where you
+// died, lies there for ARMOR_DROP_T (anyone can grab it), then goes back to its own spot. Picking up an armour no
+// better than the one you hold only takes it off the map (it respawns as usual).
+// holder: the player holding it (-1 none); dropT > 0: lying where its holder died; home: its spawn spot.
+struct Item { int type; V3 pos; bool up; float respawnT; V3 home; int holder; float dropT; };
+static const float ARMOR_DROP_T = 3.0f;
+static int armorTier(int t) { return t == IT_GA ? 1 : t == IT_YA ? 2 : t == IT_RA ? 3 : 0; }
+static float armorProt(int t) { return t == IT_GA ? 0.3f : t == IT_YA ? 0.5f : t == IT_RA ? 0.7f : 0.0f; }
 static std::vector<Item> gItems;
 
 // HUD feedback
@@ -640,9 +648,23 @@ static void pmove(int i, float dt) {
 static void netSendDamage(int dmg, V3 dir, int at);
 static void netSendDied(bool bySelf, int at);
 
+// a dying player's armour falls to the floor under them and lies there ARMOR_DROP_T before going home
+static void dropArmor(int i) {
+  Player& p = P[i];
+  int k = p.armorItem;
+  p.armorItem = -1;
+  if (k < 0 || k >= (int)gItems.size()) return;
+  Item& it = gItems[k];
+  if (it.holder != i) return;
+  it.holder = -1;
+  it.up = true;
+  it.dropT = ARMOR_DROP_T;
+  it.pos = traceLine(p.pos, p.pos - V3{0, 0, 4096}, -1, false).end;
+}
 static void killPlayer(int ti, int attacker, int at) {
   Player& t = P[ti];
   t.alive = false;
+  dropArmor(ti);
   t.deaths++;
   t.respawnT = ti == 0 ? 1.6f : 2.0f;
   t.laserOn = false;
@@ -673,9 +695,9 @@ static void applyDamage(int ti, int attacker, int dmg, V3 dir, int at) {
   if (dir.z * knock > 2) t.onGround = false;
   if (attacker == ti) dmg = dmg / 2;
   if (dmg < 1) dmg = 1;
-  int save = (int)ceilf(dmg * 0.66f);
-  if (save > t.armor) save = t.armor;
-  t.armor -= save;
+  // a held armour soaks its percentage of the hit
+  int tier = t.armorItem >= 0 && t.armorItem < (int)gItems.size() ? gItems[t.armorItem].type : -1;
+  int save = (int)floorf(dmg * armorProt(tier) + 0.5f);
   dmg -= save;
   t.health -= dmg;
   t.dmgTaken += dmg + save;
@@ -963,7 +985,8 @@ static void projTick(float dt) {
 static void buildItems() {
   gItems.clear();
   if (!gMapItems.empty()) {
-    for (auto& m : gMapItems) if (m.type >= 0 && m.type < IT_N) gItems.push_back({m.type, m.p, true, 0});
+    // armour shards are gone (there are no armour points left for them to add)
+    for (auto& m : gMapItems) if (m.type >= 0 && m.type < IT_N && m.type != IT_SHARD) gItems.push_back({m.type, m.p, true, 0, m.p, -1, 0});
     return;
   }
   struct { int t; V3 p; } L[] = {
@@ -972,11 +995,11 @@ static void buildItems() {
     {IT_AMMO0, {0, 672, 160}}, {IT_AMMO1, {0, -672, 160}}, {IT_AMMO2, {-272, 0, 96}}, {IT_AMMO2, {272, 0, 96}},
     {IT_AMMO1, {-900, 480, 0}}, {IT_AMMO0, {900, -480, 0}},
   };
-  for (auto& l : L) gItems.push_back({l.t, l.p, true, 0});
+  for (auto& l : L) gItems.push_back({l.t, l.p, true, 0, l.p, -1, 0});
 }
 static const char* itemName(int t) {
-  static const char* n[] = {"+25 HEALTH", "MEGA HEALTH", "RED ARMOR", "YELLOW ARMOR", "LASER/RAIL AMMO", "ROCKET AMMO",
-                            "PLASMA/SHOTGUN AMMO", "+5 HEALTH", "GREEN ARMOR", "ARMOR SHARD"};
+  static const char* n[] = {"+25 HEALTH", "MEGA HEALTH", "RED ARMOR 70%", "YELLOW ARMOR 50%", "LASER/RAIL AMMO", "ROCKET AMMO",
+                            "PLASMA/SHOTGUN AMMO", "+5 HEALTH", "GREEN ARMOR 30%", "ARMOR SHARD"};
   return n[t];
 }
 static float itemRespawn(int t) {
@@ -985,12 +1008,28 @@ static float itemRespawn(int t) {
 static float gPickT = 0; static char gPick[48] = "";
 static void takeItem(int idx, int who) {
   Item& it = gItems[idx];
+  V3 at = it.pos;
   it.up = false;
   it.respawnT = itemRespawn(it.type);
-  int k = it.type == IT_MEGA ? 2 : it.type == IT_RA || it.type == IT_YA || it.type == IT_GA || it.type == IT_SHARD ? 1
-        : it.type == IT_HEALTH || it.type == IT_HEALTH5 ? 0 : 3;
-  sndPickup(it.pos, k);
-  part(PT_FLASH, it.pos + V3{0, 0, 16}, {0, 0, 0}, 0.25f, 30, 1, 1, 1);
+  it.dropT = 0;
+  it.holder = -1;
+  it.pos = it.home;  // when it comes back, it comes back to its own spot
+  // armour: held if it's better than what the player holds (the old one then respawns as usual); otherwise it's
+  // just taken off the map
+  if (armorTier(it.type) && who >= 0 && who < 2) {
+    Player& p = P[who];
+    int old = p.armorItem;
+    int cur = old >= 0 && old < (int)gItems.size() ? armorTier(gItems[old].type) : 0;
+    if (armorTier(it.type) > cur) {
+      if (old >= 0 && old < (int)gItems.size() && gItems[old].holder == who) {
+        gItems[old].holder = -1; gItems[old].respawnT = itemRespawn(gItems[old].type);
+      }
+      p.armorItem = idx;
+      it.holder = who;
+    }
+  }
+  sndPickup(at, armorTier(it.type) ? 1 : it.type == IT_MEGA ? 2 : it.type == IT_HEALTH || it.type == IT_HEALTH5 ? 0 : 3);
+  part(PT_FLASH, at + V3{0, 0, 16}, {0, 0, 0}, 0.25f, 30, 1, 1, 1);
 }
 static void itemTick(int i) {
   Player& p = P[i];
@@ -1004,10 +1043,7 @@ static void itemTick(int i) {
     switch (it.type) {
       case IT_HEALTH: if (p.health < 100) { p.health = (int)minf(100, p.health + 25); took = true; } break;
       case IT_MEGA: if (p.health < 200) { p.health = (int)minf(200, p.health + 100); took = true; } break;
-      case IT_RA: if (p.armor < 200) { p.armor = (int)minf(200, p.armor + 100); took = true; } break;
-      case IT_YA: if (p.armor < 200) { p.armor = (int)minf(200, p.armor + 50); took = true; } break;
-      case IT_GA: if (p.armor < 200) { p.armor = (int)minf(200, p.armor + 25); took = true; } break;
-      case IT_SHARD: p.armor = (int)minf(200, p.armor + 5); took = true; break;
+      case IT_RA: case IT_YA: case IT_GA: case IT_SHARD: took = true; break;  // always taken (takeItem decides)
       case IT_HEALTH5: p.health = (int)minf(200, p.health + 5); took = true; break;
       default: {
         for (int w : AMMO_GUNS[it.type - IT_AMMO0]) {
@@ -1030,7 +1066,14 @@ static void resetPlayer(Player& p) {
   p.alive = true;
   p.vel = {0, 0, 0};
   p.pitch = 0;
-  p.health = 125; p.armor = 0;
+  p.health = 120;  // goochie: spawn health 120, and it never ticks down
+  {  // (normally already dropped on death; anything still held goes back to respawning)
+    int i = (int)(&p - P);
+    if (p.armorItem >= 0 && p.armorItem < (int)gItems.size() && gItems[p.armorItem].holder == i) {
+      gItems[p.armorItem].holder = -1; gItems[p.armorItem].respawnT = itemRespawn(gItems[p.armorItem].type);
+    }
+    p.armorItem = -1;
+  }
   for (int w = 0; w < NW; w++) { p.ammo[w] = WD[w].startAmmo; p.cd[w] = 0; }
   p.ammo[W_PISTOL] = pistolMag();
   p.switchT = 0; p.decayT = 0; p.flashT = 0; p.kickT = 0; p.stepSmooth = 0; p.landDip = 0;
@@ -1273,13 +1316,7 @@ static void simPlayer(int i, float dt) {
     return;
   }
   pmove(i, dt);
-  itemTick(i);
-  p.decayT += dt;
-  if (p.decayT >= 1) {
-    p.decayT -= 1;
-    if (p.health > 100) p.health--;
-    if (p.armor > 100) p.armor--;
-  }
+  itemTick(i);  // (no health decay above 100 any more: goochie)
   weaponTick(i, dt);
   if (p.pos.z < (gHaveMap ? gMapMn.z : -500)) killPlayer(i, i, AT_ROCKET);  // fell out of the map
 }
@@ -1330,7 +1367,19 @@ static void fxTick(float dt) {
   for (size_t i = 0; i < gTrails.size(); i++) { gTrails[i].life -= dt; if (gTrails[i].life > 0) gTrails[k++] = gTrails[i]; }
   gTrails.resize(k);
   if (gLight.t > 0) gLight.t -= dt;
-  for (auto& it : gItems) if (!it.up) { it.respawnT -= dt; if (it.respawnT <= 0) { it.up = true; part(PT_FLASH, it.pos + V3{0, 0, 16}, {0, 0, 0}, 0.4f, 40, 1, 1, 1); } }
+  for (auto& it : gItems) {
+    if (it.up) {
+      // a dropped armour: after ARMOR_DROP_T on the floor it goes back to its own spot
+      if (it.dropT > 0) {
+        it.dropT -= dt;
+        if (it.dropT <= 0) { it.dropT = 0; it.pos = it.home; part(PT_FLASH, it.pos + V3{0, 0, 16}, {0, 0, 0}, 0.4f, 40, 1, 1, 1); }
+      }
+      continue;
+    }
+    if (it.holder >= 0) continue;  // held by a player: no respawn while it's held
+    it.respawnT -= dt;
+    if (it.respawnT <= 0) { it.up = true; part(PT_FLASH, it.pos + V3{0, 0, 16}, {0, 0, 0}, 0.4f, 40, 1, 1, 1); }
+  }
 }
 
 // ---- drawing ------------------------------------------------------------------------------------------------------

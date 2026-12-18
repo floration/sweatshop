@@ -18,7 +18,7 @@ ground, but never fades: it's always SHADOW DARKNESS dark (5% by default), fog o
 effects pass, which is now premultiplied (vk.h blend 3): glows still add, the shadow darkens.
 
 HUD: the score at the top is just "your frags : theirs" (no names). The match clock sits in the top-left corner,
-as big as the health / armor numbers: the seconds left as one number (10 minutes = 600) counting down by 1 every
+as big as the health number: the seconds left as one number (10 minutes = 600) counting down by 1 every
 second and holding at 0. There's no
 top-left status line, frag feed or FPS / UPS readout (the bot mode and physics show in the menu and F1 panel).
 DAMAGE NUMBERS: every hit you land pops a white number off the target that flies up and out to a random side in
@@ -95,8 +95,15 @@ MOVEMENT (F4 or the menu switches VQ3 / CPM, as in DeFRaG)
   streaks (1400-3000 ups, team colour to white-hot) fly the way the shot was going: off a wall they glance off it
   (the shot mirrored in the surface, in a cone, never into the wall); through a player they carry on along the shot.
 
-Rules are Quake 3's: 125 health on spawn, health and armour over 100 tick down, armour soaks 2/3 of a hit,
-your own splash hurts you for half but knocks you back fully (rocket jumps).
+Rules: 120 health on spawn and health never ticks down. Your own splash hurts you for half but knocks you back
+fully (rocket jumps).
+
+ARMOR is a powerup, not a stat (there are no armor points, and armor shards are gone from the map). You hold an
+armor until you die: GREEN soaks 30% of every hit, YELLOW 50%, RED 70%. Picking up a better one swaps it in (the
+one you held goes back to respawning as usual); walking over one that's no better than yours just takes it off the
+map (it respawns as usual) and changes nothing on you. An armor that's being held never respawns. When you die it
+drops where you died and lies there for 3 s (anyone can grab it), then it reappears at its usual spawn spot. The
+HUD shows the held armor's name and percentage next to health.
 
 THE MAP: "UNBALANCED BY ACID" (goochie's uploads\acidwdm2_converted.map)
   The .map source itself (Quake 3 brush format) is baked into the exe as text (assets\acidwdm2.map, copied by
@@ -112,7 +119,7 @@ THE MAP: "UNBALANCED BY ACID" (goochie's uploads\acidwdm2_converted.map)
   every CPU core (~3 million texels, about a second). Rocket / rail flashes light it for a moment. By default the texture is swapped for flat floor / wall / ceiling colours you pick in the
   F1 menu (FLAT WORLD).
   Warsow items map onto this game's: electrobolt/rail -> slot 1, rocket/grenade -> 2, riotgun/plasma -> 3,
-  plus mega, red/yellow/green armour, shards, +25 and +5 health. The func_plat lift rests lowered under the floor,
+  plus mega, red/yellow/green armour, +25 and +5 health (shards are skipped). The func_plat lift rests lowered under the floor,
   so it's left out. (Aerowalk and tools\export_map.py are no longer built in; the box test room is still the
   fallback.)
   The practice bot finds its way with a walking graph built at load: standing spots on a 32-unit grid, links

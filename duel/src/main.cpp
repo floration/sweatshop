@@ -916,8 +916,13 @@ static void drawHud(bool scores) {
   float hr = me.health > 100 ? 0.5f : me.health > 25 ? 1.0f : 1.0f, hg = me.health > 100 ? 0.7f : me.health > 25 ? 0.95f : 0.25f, hb = me.health > 100 ? 1.0f : me.health > 25 ? 0.9f : 0.2f;
   text(14 * u, by - 10 * u, small, "HEALTH", 0.7f, 0.7f, 0.7f);
   hudNumber(14 * u, by, big, me.alive ? me.health : 0, hr, hg, hb, 0);
-  text(80 * u, by - 10 * u, small, "ARMOR", 0.7f, 0.7f, 0.7f);
-  hudNumber(80 * u, by, big, me.armor, me.armor > 100 ? 1.0f : 1.0f, me.armor > 100 ? 0.3f : 0.85f, me.armor > 100 ? 0.2f : 0.3f, 0);
+  // the held armour (no armour points any more): its name over its protection, only while one is held
+  if (me.alive && me.armorItem >= 0 && me.armorItem < (int)gItems.size()) {
+    int at = gItems[me.armorItem].type;
+    text(80 * u, by - 10 * u, small, at == IT_RA ? "RED ARMOR" : at == IT_YA ? "YELLOW ARMOR" : "GREEN ARMOR", 0.7f, 0.7f, 0.7f);
+    char pc[16]; snprintf(pc, sizeof pc, "%d%%", (int)(armorProt(at) * 100 + 0.5f));
+    text(80 * u, by, big, pc, 1, 1, 1);
+  }
   if (gPickT > 0) text(14 * u, by - 26 * u, 1.5f * u > 1 ? floorf(1.5f * u) : u, gPick, 1, 1, 0.6f, minf(gPickT, 1.0f));
   // current weapon ammo
   const WeapDef& wd = WD[me.weapon];
@@ -933,7 +938,7 @@ static void drawHud(bool scores) {
     bool cur = w == me.weapon;
     uiRect(x, y0, sw, sh, 0, 0, 0, cur ? 0.6f : 0.35f);
     if (cur) { uiRect(x, y0 - u, sw, u, CRIMSON[0], CRIMSON[1], CRIMSON[2], 1); }
-    char s[48]; snprintf(s, sizeof s, "%d %s", w + 1, WD[w].name);
+    char s[48]; snprintf(s, sizeof s, "%s", WD[w].name);  // no hotkey numbers (goochie)
     text(x + 3 * u, y0 + 3 * u, small, s, cur ? 1.0f : 0.6f, cur ? 1.0f : 0.6f, cur ? 1.0f : 0.6f);
     if (w == W_PISTOL && pistolReloading(me)) snprintf(s, sizeof s, "RELOAD");
     else snprintf(s, sizeof s, "%d", me.ammo[w]);

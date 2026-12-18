@@ -105,7 +105,7 @@ static void sendRaw(uint8_t type) {
     const Player& p = P[0];
     NetState s;
     memcpy(s.pos, &p.pos, 12); memcpy(s.vel, &p.vel, 12);
-    s.yaw = p.yaw; s.pitch = p.pitch; s.health = (int16_t)p.health; s.armor = (int16_t)p.armor;
+    s.yaw = p.yaw; s.pitch = p.pitch; s.health = (int16_t)p.health; s.armor = (int16_t)p.armorItem;
     s.alive = p.alive; s.weapon = (uint8_t)p.weapon; s.laser = p.laserOn; s.ground = (p.onGround ? 1 : 0) | (p.ducked ? 2 : 0);
     memcpy(buf + at, &s, sizeof s); at += sizeof s;
     for (auto& e : gOut) {
@@ -180,6 +180,7 @@ static void handleEvent(uint8_t type, const uint8_t* d, int len) {
       feed(buf);
       gibFx(r.pos, r.vel);
       sndDeath(r.pos);
+      dropArmor(1);
       r.alive = false;
       break;
     }
@@ -236,7 +237,7 @@ static void netPoll() {
     bool wasAlive = r.alive;
     memcpy(&r.netPos, s.pos, 12); memcpy(&r.netVel, s.vel, 12);
     r.netT = gNow;
-    r.yaw = s.yaw; r.pitch = s.pitch; r.health = s.health; r.armor = s.armor;
+    r.yaw = s.yaw; r.pitch = s.pitch; r.health = s.health; (void)s.armor;  // (the remote's armour is tracked here from its EV_ITEM pickups and its death)
     r.weapon = s.weapon % NW; r.laserOn = s.laser != 0; r.onGround = (s.ground & 1) != 0; r.ducked = (s.ground & 2) != 0;
     r.vel = r.netVel;
     if (s.alive && !wasAlive) {

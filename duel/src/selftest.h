@@ -293,6 +293,41 @@ static int selfTest(const char* path) {
     fprintf(f, "        spawn 0 -> spawn %zu: %s, back: %s\n", s, navPath(nearestNode(gSpawns[0].p), nearestNode(gSpawns[s].p)).empty() ? "no" : "yes",
             navPath(nearestNode(gSpawns[s].p), nearestNode(gSpawns[0].p)).empty() ? "no" : "yes");
   check(itemsReach >= (int)gItems.size() - 1, "bot can route to every item (bar the RA balcony)");
+  // held armour: better replaces worse, worse is only taken off the map, held ones never respawn, death drops it
+  // for ARMOR_DROP_T and then it goes home, and red soaks 70%
+  {
+    int ga = -1, ya = -1, ra = -1;
+    for (size_t q = 0; q < gItems.size(); q++) {
+      if (gItems[q].type == IT_GA && ga < 0) ga = (int)q;
+      if (gItems[q].type == IT_YA && ya < 0) ya = (int)q;
+      if (gItems[q].type == IT_RA && ra < 0) ra = (int)q;
+    }
+    if (ga >= 0 && ya >= 0 && ra >= 0) {
+      Player& p = P[0];
+      p.kind = PK_LOCAL; p.alive = true; p.armorItem = -1; p.health = 120;
+      takeItem(ya, 0);
+      bool okHold = p.armorItem == ya && gItems[ya].holder == 0 && !gItems[ya].up;
+      takeItem(ga, 0);
+      bool okWorse = p.armorItem == ya && gItems[ga].holder < 0 && !gItems[ga].up;
+      for (int k = 0; k < 125 * 60; k++) fxTick(TICK);
+      bool okNoRespawn = !gItems[ya].up && gItems[ga].up;
+      V3 home = gItems[ya].home;
+      p.pos = home + V3{200, 0, 40};
+      dropArmor(0);
+      bool okDrop = p.armorItem < 0 && gItems[ya].up && gItems[ya].dropT > 0 && len(gItems[ya].pos - home) > 1;
+      for (int k = 0; k < (int)(125 * (ARMOR_DROP_T + 0.1f)); k++) fxTick(TICK);
+      bool okHome = gItems[ya].up && len(gItems[ya].pos - home) < 0.01f;
+      takeItem(ra, 0);
+      p.health = 100;
+      applyDamage(0, 1, 100, V3{0, 0, 0}, AT_RAIL);
+      bool okSoak = p.health == 70;
+      fprintf(f, "      armour: hold %d worse %d noRespawn %d drop %d home %d soak %d (health %d)\n", okHold, okWorse, okNoRespawn, okDrop,
+              okHome, okSoak, p.health);
+      check(okHold && okWorse && okNoRespawn && okDrop && okHome && okSoak, "armour is a held powerup that drops on death");
+      p.armorItem = -1;
+      buildItems();
+    }
+  }
   // let the bot roam alone for 60 s of game time
   {
     P[0].kind = PK_NONE; P[0].alive = false;
@@ -310,7 +345,7 @@ static int selfTest(const char* path) {
       botThink(TICK);
       simPlayer(1, TICK);
       gTime += TICK;
-      for (auto& it : gItems) if (!it.up) { it.respawnT -= TICK; if (it.respawnT <= 0) it.up = true; }
+      for (auto& it : gItems) if (!it.up && it.holder < 0) { it.respawnT -= TICK; if (it.respawnT <= 0) it.up = true; }
       for (size_t q = 0; q < gItems.size(); q++) if (was[q] && !gItems[q].up) picks++;
       float step = len(P[1].pos - before);
       dist += step;
