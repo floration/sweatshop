@@ -250,7 +250,9 @@ static void selfTest() {
     // the street crew, lined up (frozen in place: drawn, not updated)
     { g.newGame(); g.en.clear(); g.wave = 8; const int T[6] = { E_TRASH, E_CAMPOLE, E_TLIGHT, E_BURGER, E_CLOWN, E_SCOOTER };
       for (int i = 0; i < 6; i++) { Enemy& e = g.spawn(T[i], PF_Y + 200.0f); e.x = 220.0f + i * 100; e.y = T[i] == E_CAMPOLE || T[i] == E_TLIGHT ? PF_B - e.hh - 2 : PF_Y + 220.0f + (i & 1) * 60; if (T[i] == E_TLIGHT) e.state = 2; if (T[i] == E_TRASH) e.state = 1; }
-      g.lob(620, PF_Y + 200, 60, PF_Y + 300, 4); g.lob(240, PF_Y + 180, 60, PF_Y + 300, 5); renderAll(g_cv); shot("street_crew"); }
+      g.lob(620, PF_Y + 200, 60, PF_Y + 300, 4); g.lob(240, PF_Y + 180, 60, PF_Y + 300, 5);
+      { Enemy& e = g.spawn(E_FRENCH, PF_Y + 90.0f); e.x = 330; e.shootT = 0.2f; Enemy& b = g.spawn(E_BEETLE, PF_Y + 120.0f); b.x = 560; }
+      g.lob(420, PF_Y + 110, 60, PF_Y + 300, 6); renderAll(g_cv); shot("street_crew"); }
     // a stacked mid-game run
     g.newGame(); g.lv[U_AUTO] = 1; g.lv[U_RAPID] = 5; g.lv[U_BARREL] = 3; g.lv[U_BOOM] = 2; g.lv[U_EAGLE] = 2; g.lv[U_MISSILE] = 2; g.lv[U_DMG] = 3; g.lv[U_MAG] = 4; g.lv[U_FIREWORK] = 2; g.feathers = 99;
     g.startWave(9); g.pw[PW_FIREWORKS] = 30; simulate(9.0f); g.feathers = tmin(g.feathers, g.maxFeathers()); shot("chaos_wave9");

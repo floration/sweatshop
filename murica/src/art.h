@@ -87,7 +87,7 @@ static const u32 C_SKIN = 0xffffee99u, C_RED = 0xffaa0000u, C_BLUE = 0xff0000bbu
 struct Anim { Img f[4]; int n; };
 enum SprId { SP_BALLOON_R, SP_BALLOON_W, SP_BALLOON_B, SP_BALLOON_G, SP_VULTURE, SP_BEE, SP_REDCOAT, SP_UFO, SP_TAXMAN, SP_DRONE, SP_BLIMP, SP_MOTHER, SP_KING, SP_EAGLE,
     SP_COIN, SP_BILL, SP_BAG, SP_FEATHER, SP_AMMO, SP_BADGE, SP_FORM, SP_ROCKET, SP_SHELL, SP_STAR,
-    SP_TRASH, SP_CAMPOLE, SP_TLIGHT, SP_BURGER, SP_CLOWN, SP_SCOOTER, SP_COUNT };
+    SP_TRASH, SP_CAMPOLE, SP_TLIGHT, SP_BURGER, SP_CLOWN, SP_SCOOTER, SP_FRENCH, SP_BEETLE, SP_COUNT };
 static Anim g_spr[SP_COUNT];
 
 static void drawBalloon(Img& m, u32 col, int fr) {
@@ -276,6 +276,35 @@ static void drawScooter(Img& m, int fr) {   // a big guy on a mobility scooter, 
     int sp = fr ? 1 : 0; m.oEllipse(16, 54, 6, 6, 0xff555555u); m.oEllipse(60, 54, 6, 6, 0xff555555u);
     m.rect(15, 53 - sp, 2, 2 + sp * 0, WHITE); m.rect(59, 54 + sp, 2, 2, WHITE);
 }
+static void drawFrench(Img& m, int fr) {   // beret, pencil mustache, Breton stripes, a baguette ready to throw
+    m.make(44, 62);
+    m.oRect(14, 44, 6, 13, BLACK); m.oRect(23, 44, 6, 13, BLACK); m.oRect(10, 56, 10, 3, 0xff555555u); m.oRect(21, 56, 10, 3, 0xff555555u);
+    float torso[] = { 11, 22, 32, 22, 31, 45, 12, 45 }; m.oPoly(torso, 4, WHITE);
+    for (int y = 25; y < 45; y += 4) for (int x = 12; x < 32; x++) if (m.at(x, y) == WHITE) { m.pset(x, y, 0xff0000bbu); m.pset(x, y + 1, 0xff0000bbu); }
+    float sc[] = { 15, 20, 27, 20, 21, 27 }; m.oPoly(sc, 3, 0xffaa0000u);            // neckerchief
+    m.oEllipse(21, 13, 7, 8, 0xffffee99u);
+    m.rect(16, 11, 2, 2, BLACK); m.line(14, 16, 20, 16, BLACK); m.line(14, 16, 13, 15, BLACK);   // eye, pencil mustache (faces left)
+    m.oEllipse(13, 14, 2, 2, 0xffffee99u);                                              // nose
+    m.oEllipse(22, 6, 9, 3, BLACK); m.rect(22, 1, 2, 3, BLACK);                        // beret + stalk
+    // arm with the baguette: frame 0 held down, frame 1 wound back over the head
+    if (fr == 0) { m.line(14, 26, 8, 36, BLACK, 3); m.line(14, 26, 8, 36, WHITE, 1.5f); m.line(2, 44, 16, 26, BLACK, 5); m.line(2, 44, 16, 26, 0xffaa5500u, 3); for (int i = 0; i < 3; i++) m.pset(5 + i * 4, 40 - i * 5, 0xffffee99u); }
+    else { m.line(28, 25, 34, 12, BLACK, 3); m.line(28, 25, 34, 12, WHITE, 1.5f); m.line(28, 2, 42, 20, BLACK, 5); m.line(28, 2, 42, 20, 0xffaa5500u, 3); for (int i = 0; i < 3; i++) m.pset(31 + i * 4, 6 + i * 5, 0xffffee99u); }
+}
+static void drawBeetle(Img& m, int fr) {   // a round little bug car, headlight first, flower on the door
+    m.make(78, 44); u32 body = 0xff33ffffu, shade2 = 0xff00aaaau;
+    m.oEllipse(18, 34, 9, 6, shade2); m.oEllipse(60, 34, 9, 6, shade2);               // fenders
+    float sh[] = { 6, 34, 10, 18, 22, 6, 46, 3, 62, 8, 72, 22, 74, 34 }; m.oPoly(sh, 7, body);
+    m.rect(7, 31, 66, 4, shade2);
+    float w1[] = { 22, 9, 34, 7, 34, 19, 16, 19 }; m.oPoly(w1, 4, 0xff5555ffu);         // windscreen + window
+    float w2[] = { 38, 7, 52, 8, 60, 19, 38, 19 }; m.oPoly(w2, 4, 0xff5555ffu); m.line(24, 11, 28, 10, WHITE);
+    m.line(36, 20, 36, 31, shade2); m.rect(30, 23, 4, 1, BLACK);                         // door + handle
+    m.oEllipse(46, 26, 3, 3, 0xffffbb22u); for (int i = 0; i < 5; i++) { float a = i * 1.2566f + fr; m.oEllipse(46 + cosf(a) * 4, 26 + sinf(a) * 4, 1.5f, 1.5f, WHITE); }   // the flower
+    m.oEllipse(8, 26, 3, 4, 0xffffff44u);                                               // headlight
+    m.oRect(2, 33, 10, 2, 0xffaaaaaau); m.oRect(68, 33, 8, 2, 0xffaaaaaau);              // bumpers
+    m.oEllipse(18, 37, 6, 6, BLACK); m.oEllipse(60, 37, 6, 6, BLACK); m.ellipse(18, 37, 2.5f, 2.5f, 0xffaaaaaau); m.ellipse(60, 37, 2.5f, 2.5f, 0xffaaaaaau);
+    m.pset(fr ? 16 : 20, 37, BLACK); m.pset(fr ? 58 : 62, 37, BLACK);                   // hubcap spin
+    if (fr) { m.rect(76, 30, 2, 2, 0xffaaaaaau); }                                       // a puff of exhaust
+}
 static void drawBadge(Img& m) {
     m.make(28, 28); m.oEllipse(14, 14, 12, 12, C_BLUE); m.ring(14, 14, 12, 2, WHITE);
     float st[20]; for (int i = 0; i < 10; i++) { float a = -PI / 2 + i * PI / 5, r = (i & 1) ? 3.6f : 8.5f; st[i * 2] = 14 + cosf(a) * r; st[i * 2 + 1] = 14.5f + sinf(a) * r; } m.poly(st, 10, WHITE);
@@ -300,6 +329,8 @@ static void buildArt() {
     g_spr[SP_BURGER].n = 2; for (int f = 0; f < 2; f++) drawBurger(g_spr[SP_BURGER].f[f], f);
     g_spr[SP_CLOWN].n = 2; for (int f = 0; f < 2; f++) drawClown(g_spr[SP_CLOWN].f[f], f);
     g_spr[SP_SCOOTER].n = 2; for (int f = 0; f < 2; f++) drawScooter(g_spr[SP_SCOOTER].f[f], f);
+    g_spr[SP_FRENCH].n = 2; for (int f = 0; f < 2; f++) drawFrench(g_spr[SP_FRENCH].f[f], f);
+    g_spr[SP_BEETLE].n = 2; for (int f = 0; f < 2; f++) drawBeetle(g_spr[SP_BEETLE].f[f], f);
     // pickups
     // the small drops are dollar bills tumbling end over end (4 frames: flat, turning, edge-on, turning back)
     Anim& co = g_spr[SP_COIN]; co.n = 4; const int bw[4] = { 14, 9, 2, 9 };
