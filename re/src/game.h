@@ -172,10 +172,12 @@ struct Engine {
     // When it dies they flicker and go out, and the trails shrink away with them.
     struct EyeTrail { vec3 p[2][9]; int n = 0, st = -1; DWORD last = 0; };
     std::map<int, EyeTrail> eyeTrails;
-    void crawlerEyes(const psx::Gte& g0, const ActorInst& a) {
+    void crawlerEyes(const psx::Gte& g0, const ActorInst& a) { monsterEyes(g0, a, crawler); }
+    // the same burning eyes for every skull monster (crawler, bone worm): m holds where its eyes were drawn
+    void monsterEyes(const psx::Gte& g0, const ActorInst& a, const Crawler& crawler) {
         psx::Gte g = g0; g.setObject(mident(), V(0, 0, 0));   // world space (the crawler leaves its last bone's matrix set)
         float on = 1; if (a.st == Z_DEAD) { on = tmax(0.0f, 1 - a.t * .9f); if (a.t > .3f) on *= .55f + .45f * (sinf(a.t * 37) > -.2f ? 1.0f : 0.0f); }   // a dying flicker
-        EyeTrail& T = eyeTrails[(int)(a.seed * 977)];
+        EyeTrail& T = eyeTrails[(int)(a.seed * 977) * 8 + a.look];
         DWORD now = GetTickCount(); if (now - T.last > 150 || T.st != a.st || (T.n && len(T.p[0][0] - crawler.eye[0]) > .5f)) T.n = 0; T.st = a.st;   // a fresh look, or it jumped: no stale trail
         if (now - T.last >= 16 || T.n == 0) { T.last = now; int k = tmin(T.n, 8); for (int i = k; i > 0; i--) { for (int s = 0; s < 2; s++) T.p[s][i] = T.p[s][i - 1]; } for (int s = 0; s < 2; s++) T.p[s][0] = crawler.eye[s]; T.n = tmin(T.n + 1, 9); }
         else for (int s = 0; s < 2; s++) T.p[s][0] = crawler.eye[s];
@@ -324,7 +326,7 @@ struct Engine {
                 float pulse = .75f + .25f * sinf(a.t * 5.5f + a.seed); if (a.st == Z_DEAD) pulse *= tmax(0.0f, 1 - a.t * .5f); if (pulse > .02f) glowCol(g, hp3 + fwdOf(a.yaw) * .1f, .55f * pulse, V(190, 30, 10) * pulse);
                 crawlerEyes(g, a); continue; }
             if (a.look == ZK_WORM) { chr.shadow(ot, g, a.pos + fwdOf(a.yaw) * -1.2f, 3.0f); vec3 m = worm.draw(ot, g, L, a.pos, a.yaw, a.st, a.t, a.seed, a.gait);
-                float on = a.st == Z_DEAD ? tmax(0.0f, 1 - a.t * .6f) : 1; if (on > .02f) for (int s = 0; s < 2; s++) glowCol(g, worm.eye[s] + worm.eyeFwd * .01f, .06f * on, V(110, 255, 60) * on, -70);   // a sick green glint in each socket
+                monsterEyes(g, a, worm);   // the crawler's burning orange-red eyes and their trails
                 if (a.st == Z_ATTACK && a.t > .3f && a.t < 1.05f) glowCol(g, m, .2f, V(90, 230, 50), -60);   // bile welling in the mouth
                 continue; }
             chr.shadow(ot, g, a.pos, .85f); zom[tclamp(a.look, 0, ZK_COUNT - 1)].draw(ot, g, L, a.pose, a.pos, a.yaw, 0); }

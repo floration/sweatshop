@@ -41,7 +41,7 @@ struct Worm : Crawler {
         plateFill(P, WM_PLATE, 20, V(.62f, .47f, .40f)); plateFill(P, WM_PLATE2, 25, V(.56f, .44f, .39f));
         auto vOf = [&](float y) { return (1 - y / skullTop) * 63; };
         for (int s = -1; s <= 1; s += 2) { P.mul(64 + s * 25.0f, vOf(.13f), 6, 7, .72f); P.mul(64 + s * 10.0f, vOf(.125f), 9.5f, 8, .5f);
-            P.ell(64 + s * 10.0f, vOf(.125f), 7, 6.5f, V(.04f, .03f, .02f), 1, .45f); P.ell(64 + s * 10.0f, vOf(.12f), 2.2f, 2, V(.25f, .55f, .12f), 1, .5f); }   // sockets, a sick green glint deep inside
+            P.ell(64 + s * 10.0f, vOf(.125f), 7, 6.5f, V(.04f, .03f, .02f), 1, .45f); P.ell(64 + s * 10.0f, vOf(.12f), 2.2f, 2, V(.55f, .12f, .05f), 1, .5f); }   // sockets, an ember deep inside
         P.ell(64, vOf(.08f), 2.6f, 4.2f, V(.04f, .03f, .03f), 1, .4f);
         { int vt0 = (int)vOf(.045f), vt1 = (int)vOf(.012f); for (int x = 51; x <= 77; x++) for (int y = vt0; y <= vt1; y++) { bool gap = (x - 51) % 3 == 2; P.at(x, y) = gap ? V(.06f, .05f, .02f) : V(.80f, .74f, .52f) * (y == vt1 ? .8f : 1.0f); } }
         for (int i = 0; i < 9; i++) { int x = 52 + (int)(P.h(i, 1, 5) * 24), L = 3 + (int)(P.h(i, 2, 5) * 8), y0 = (int)vOf(.012f); for (int j = 0; j < L; j++) P.at(x, y0 + j) = mix(P.at(x, y0 + j), V(.30f, .55f, .10f), .75f); }   // bile drooling off the teeth
