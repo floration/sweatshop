@@ -126,7 +126,8 @@ TEST MODE (30 fps, like the original hardware games)
   The flashlight pushes the fog back inside its cone (walls, floor, figures, blood alike): the clearing
   trails the beam slightly and fades in and out with the switch, so the fog drifts away from the light.
   Zombies: one waits behind the hall counter. It wakes when it sees you, when you get close, or at a
-  gunshot, then shambles over and bites (25 damage, 4 bites kill). Aiming turns you toward the nearest
+  gunshot, then shambles over and bites (25 damage, 4 bites kill). When something is in the way (pillars, boxes,
+  counters, props, walls) it paths around it over the walk mask instead of pushing into it. Aiming turns you toward the nearest
   zombie you can see; 5 handgun hits put it down. Condition (STABLE/INJURED/CRITICAL, green/orange/red) is top right with a
   sweeping ECG under it - every point of damage makes it more violent (faster, taller
   spikes punching out of the box, noise, skipped and ectopic beats, fibrillation bursts, the monitor

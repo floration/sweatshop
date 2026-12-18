@@ -286,7 +286,29 @@ struct Game {
     int doorPhase = 0, doorIdx = -1; float doorT = 0; vec3 doorDest; float doorYaw = 0; int doorFloor = 0; bool doorStairs = false, doorHingeRight = false, doorPull = false;
     std::vector<Spark> sparks; std::string note; float noteT = 0; int frames = 0;
     // enemies: spawned from the scene's enemy lines at play start
-    struct Zombie { std::string name; int floor = 0; vec3 pos; float yaw = 0; int hp = 5; int st = Z_IDLE; float stT = 0, seed = 0, cool = 0, blendT = 1, poolR = 0; bool aware = false, bit = false; Key from; };
+    struct Zombie { std::string name; int floor = 0; vec3 pos; float yaw = 0; int hp = 5; int st = Z_IDLE; float stT = 0, seed = 0, cool = 0, blendT = 1, poolR = 0; bool aware = false, bit = false; Key from;
+        std::vector<P2> path; float replan = 0; };   // path: waypoints around obstacles toward you (re-planned twice a second)
+    // can something walk straight from a to b on this floor (the walk mask keeps a body's width off walls and boxes)
+    bool clearLine(int f, P2 a, P2 b) const { const Scene& sc = E->sc; float L = len2d(sub2(b, a)); int n = (int)(L / .08f) + 1; for (int i = 1; i <= n; i++) { P2 p = add2(a, mul2(sub2(b, a), (float)i / n)); if (!sc.walk(f, p.x, p.z) && len2d(sub2(p, b)) > .3f) return false; } return true; }
+    // A* over the walk mask in 25 cm cells (8 directions, no corner cutting), smoothed to the cell centres it passes
+    std::vector<P2> findPath(int f, P2 a, P2 b) const {
+        const Scene& sc = E->sc; std::vector<P2> out; if (f < 0 || f >= (int)sc.grids.size()) return out; const WalkGrid& G = sc.grids[f]; const float C = .25f;
+        int nx = (int)(G.nx * G.cell / C) + 1, nz = (int)(G.nz * G.cell / C) + 1; if (nx <= 0 || nz <= 0) return out;
+        auto ctr = [&](int i, int k) { return P(G.x0 + (i + .5f) * C, G.z0 + (k + .5f) * C); };
+        std::vector<signed char> wk((size_t)nx * nz, -1); auto ok = [&](int i, int k) -> bool { if (i < 0 || k < 0 || i >= nx || k >= nz) return false; signed char& w = wk[(size_t)k * nx + i]; if (w < 0) { P2 c = ctr(i, k); w = sc.walk(f, c.x, c.z) ? 1 : 0; } return w == 1; };
+        auto cellOf = [&](P2 p, int& i, int& k) { i = (int)floorf((p.x - G.x0) / C); k = (int)floorf((p.z - G.z0) / C);
+            if (ok(i, k)) return true; for (int r = 1; r < 6; r++) for (int dk = -r; dk <= r; dk++) for (int di = -r; di <= r; di++) if (ok(i + di, k + dk)) { i += di; k += dk; return true; } return false; };
+        int si, sk, gi, gk; if (!cellOf(a, si, sk) || !cellOf(b, gi, gk)) return out;
+        std::vector<float> gc((size_t)nx * nz, 1e30f); std::vector<int> from((size_t)nx * nz, -1); typedef std::pair<float, int> QE; std::vector<QE> heap;
+        auto hfn = [&](int i, int k) { float dx = (float)abs(i - gi), dz = (float)abs(k - gk); return (dx + dz) + (1.4142f - 2) * tmin(dx, dz); };
+        int s = sk * nx + si, goal = gk * nx + gi; gc[s] = 0; heap.push_back(QE(-hfn(si, sk), s)); int exp = 0;
+        while (!heap.empty() && exp++ < 60000) { std::pop_heap(heap.begin(), heap.end()); int c = heap.back().second; heap.pop_back(); if (c == goal) break; int ci = c % nx, ck = c / nx;
+            for (int d = 0; d < 8; d++) { static const int DI[8] = { 1, -1, 0, 0, 1, 1, -1, -1 }, DK[8] = { 0, 0, 1, -1, 1, -1, 1, -1 }; int ni = ci + DI[d], nk = ck + DK[d]; if (!ok(ni, nk)) continue;
+                if (d >= 4 && (!ok(ci + DI[d], ck) || !ok(ci, ck + DK[d]))) continue; float ng = gc[c] + (d >= 4 ? 1.4142f : 1.0f); int n = nk * nx + ni;
+                if (ng < gc[n]) { gc[n] = ng; from[n] = c; heap.push_back(QE(-(ng + hfn(ni, nk)), n)); std::push_heap(heap.begin(), heap.end()); } } }
+        if (from[goal] < 0 && goal != s) return out;
+        for (int c = goal; c >= 0 && c != s; c = from[c]) out.push_back(ctr(c % nx, c / nx)); std::reverse(out.begin(), out.end()); out.push_back(b); return out;
+    }
     std::vector<Zombie> zs; int hp = 100; float hurtT = 0, deadT = -1, dmgFlash = 0, aimTurnT = 0, aimYaw = 0; vec3 knock = { 0, 0, 0 }; bool wasAim = false; int shotsHit = 0, bites = 0;
     // dying: deathR is real time since death (deadT runs slowed down at first). Slow motion while you fall, a fade to
     // black, then the death screen: the world switched off, the camera circling your body as it bleeds out
@@ -514,7 +536,14 @@ struct Game {
             case Z_ATTACK: turn(2.5f);
                 if (!z.bit && z.stT > .55f) { z.bit = true; if (dist < 1.1f && fabsf(off) < .9f) hurtPlayer(z); }
                 if (z.stT > 1.2f) { zSet(z, deadT < 0 ? Z_WALK : Z_IDLE); z.cool = 1.2f; } break;
-            case Z_WALK: { if (!alive) { zSet(z, Z_IDLE); break; } turn(1.5f);
+            case Z_WALK: { if (!alive) { zSet(z, Z_IDLE); break; }
+                // head straight for you when nothing is in the way; otherwise follow a path around pillars, boxes and walls
+                P2 me = P(z.pos.x, z.pos.z), pl = P(pos.x, pos.z), tgt = pl; bool around = false;
+                if (!clearLine(z.floor, me, pl)) { z.replan -= dt; if (z.replan <= 0 || z.path.empty()) { z.path = findPath(z.floor, me, pl); z.replan = .5f; }
+                    while (z.path.size() > 1 && len2d(sub2(z.path[0], me)) < .3f) z.path.erase(z.path.begin());
+                    if (!z.path.empty()) { int best = 0; for (int k = 0; k < (int)z.path.size() && k < 10; k++) if (clearLine(z.floor, me, z.path[k])) best = k; tgt = z.path[best]; around = true; } }
+                else z.path.clear();
+                { float wy = atan2f(tgt.x - me.x, -(tgt.z - me.z)); float wo = wrapAngle(wy - z.yaw); float rate = around ? 3.2f : 1.5f; z.yaw = wrapAngle(z.yaw + clampf(wo, -rate * dt, rate * dt)); if (around && fabsf(wo) > 1.2f) break; }
                 float ph = (z.stT / 1.7f + z.seed) * 2 * PI; float sp = .55f * (.4f + .6f * fabsf(sinf(ph)));   // surges with each lurch
                 if (dist > .8f) zStep(z, fwdOf(z.yaw) * (sp * dt));
                 if (dist < 1.0f && z.cool <= 0 && fabsf(off) < .6f) zSet(z, Z_ATTACK); break; }

@@ -151,9 +151,15 @@ static void runShots() {
         int f = 0; for (; f < 300 && len(Z.pos - g_G.pos) > 2.4f; f++) step(1);
         LOG("zombie: aware %d, came to %.2f m of you after %.1f s (state %d)", (int)Z.aware, len(Z.pos - g_G.pos), f / 30.0f, Z.st); shotPng("zombie_approach");
         float yaw0 = g_G.yaw; g_in.down[VK_SPACE] = true; step(12); LOG("zombie: aiming turned you from %.0f to %.0f deg", yaw0 * 180 / PI, g_G.yaw * 180 / PI); shotPng("zombie_aim");
-        int shots = 0; for (; shots < 10 && Z.st != Z_DEAD; shots++) { g_in.hit['F'] = true; step(1); if (shots == 0) { step(3); shotPng("zombie_hit"); step(12); } else step(15); }
+        int shots = 0; for (; shots < 10 && Z.st != Z_DEAD; shots++) { if (shots > 0 && Z.st != Z_HURT) { g_in.down[VK_SPACE] = false; step(1); g_in.down[VK_SPACE] = true; step(10); } g_in.down[VK_CONTROL] = true; step(1); g_in.down[VK_CONTROL] = false; if (shots == 0) { step(3); shotPng("zombie_hit"); step(12); } else step(15); }
         LOG("zombie: %s after %d shots (%d hit), you at %d hp", Z.st == Z_DEAD ? "down" : "STILL UP", shots, g_G.shotsHit, g_G.hp); step(6); shotPng("zombie_falling");
         g_in.down[VK_SPACE] = false; step(90); shotPng("zombie_dead");
+        // pillar: you stand on one side of pillar E, the zombie on the other; it has to walk around
+        { memset(g_in.down, 0, sizeof g_in.down); startPlay(sc.spawnFloor, P(7.0f, 4.6f), 0); g_G.zs.resize(1); auto& Zp = g_G.zs[0];
+          Zp.pos = V(7.0f, g_G.pos.y, 2.4f); Zp.yaw = PI; Zp.aware = true; Zp.hp = 5; g_G.zs[0].st = Z_WALK; float best = 1e9f; int f2 = 0;
+          for (; f2 < 450 && g_G.bites < 1 && len(Zp.pos - g_G.pos) > 1.05f; f2++) { step(1); best = tmin(best, len(Zp.pos - g_G.pos)); }
+          LOG("zombie: around the pillar -> %s, %.2f m from you after %.1f s (path %d pts)", len(Zp.pos - g_G.pos) <= 1.1f || g_G.bites ? "REACHED YOU" : "STUCK", len(Zp.pos - g_G.pos), f2 / 30.0f, (int)Zp.path.size());
+          shotPng("zombie_pillar"); }
         // bite: stand right in front of it and do nothing
         startPlay(sc.spawnFloor, P(6.5f, 5.6f), PI / 2); g_G.zs[0].pos = g_G.pos + V(.75f, 0, -.55f); g_G.zs[0].yaw = atan2f(-.75f, .55f); g_G.zs[0].aware = true; bool pic = false;
         for (int c = 0; c < (int)sc.cams.size(); c++) if (sc.cams[c].name == "hallB") { g_G.cam = c; g_G.camLocked = true; }
