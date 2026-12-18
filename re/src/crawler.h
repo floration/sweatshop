@@ -18,6 +18,7 @@ struct Crawler {
     psx::Tex atlas; CMesh skull, heart; float skullTop = .26f; static constexpr float SKS = 1.38f;   // the skull is oversized, as in the drawing
     // per-draw context
     psx::OT* ot = 0; psx::Gte* g = 0; const psx::LightRig* L = 0;
+    vec3 eye[2], eyeFwd;   // where the eyes were on the last draw (the engine lights them)
 
     // a lathed mesh: rings bottom to top (y, rx, rz, z offset), SEG around, a pole on top; UVs wrap the cylinder into r
     template <class Tweak> static void lathe(CMesh& m, const float (*rg)[4], int nr, int SEG, float poleY, ARect r, Tweak tweak) {
@@ -179,6 +180,8 @@ struct Crawler {
             box(mmul(Rt, rotY(sg * .5f)), T(V(sg * .12f, .32f, .12f)), V(-.06f, 0, -.008f), V(.06f, .2f, .008f), .6f, 1, CR_PELV); }
         // skull and jaw
         mat3 Rh = mmul(Rt, mmul(rotY(hy), mmul(rotX(hp - .05f), rotZ(hr)))); vec3 Ph = T(V(0, .63f, -.05f)); mesh(Rh, Ph, skull);
+        for (int s = 0; s < 2; s++) eye[s] = Ph + mvec(Rh, V(s ? .056f : -.056f, .152f, -.092f));   // deep in the sockets
+        eyeFwd = mvec(Rh, V(0, 0, -1));
         { mat3 Rj = mmul(Rh, rotX(-jaw)); vec3 Pj = Ph + mvec(Rh, V(0, .045f, .015f));
           const float K = SKS; Pj = Ph + mvec(Rh, V(0, .045f, .015f) * K);
           box(Rj, Pj, V(-.042f, -.065f, -.1f) * K, V(.042f, -.035f, -.072f) * K, 1, 1, CR_JAW);

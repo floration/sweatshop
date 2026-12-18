@@ -145,6 +145,25 @@ struct Engine {
         for (int i = 0; i < 4; i++) { p.v[i].x = floorf(xs[i]); p.v[i].y = floorf(ys[i]); p.v[i].z = z; p.v[i].u = u[i]; p.v[i].v = v[i]; p.v[i].r = (u8)tclamp((int)(col.x * k * .5f), 0, 255); p.v[i].g = (u8)tclamp((int)(col.y * k * .5f), 0, 255); p.v[i].b = (u8)tclamp((int)(col.z * k * .5f), 0, 255); }
         p.flags = PF_SEMI | PF_3D | PF_MASKPX | PF_ALLSEMI; p.semi = 1; applyTex(p, chr.glow, false); p.maskZ = 0; ot.add((int)z + bias, p);
     }
+    // the crawler's eyes: two red points burning in the sockets, each dragging a short glowing trail of where it just was.
+    // When it dies they flicker and go out, and the trails shrink away with them.
+    struct EyeTrail { vec3 p[2][9]; int n = 0, st = -1; DWORD last = 0; };
+    std::map<int, EyeTrail> eyeTrails;
+    void crawlerEyes(const psx::Gte& g0, const ActorInst& a) {
+        psx::Gte g = g0; g.setObject(mident(), V(0, 0, 0));   // world space (the crawler leaves its last bone's matrix set)
+        float on = 1; if (a.st == Z_DEAD) { on = tmax(0.0f, 1 - a.t * .9f); if (a.t > .3f) on *= .55f + .45f * (sinf(a.t * 37) > -.2f ? 1.0f : 0.0f); }   // a dying flicker
+        EyeTrail& T = eyeTrails[(int)(a.seed * 977)];
+        DWORD now = GetTickCount(); if (now - T.last > 150 || T.st != a.st || (T.n && len(T.p[0][0] - crawler.eye[0]) > .5f)) T.n = 0; T.st = a.st;   // a fresh look, or it jumped: no stale trail
+        if (now - T.last >= 16 || T.n == 0) { T.last = now; int k = tmin(T.n, 8); for (int i = k; i > 0; i--) { for (int s = 0; s < 2; s++) T.p[s][i] = T.p[s][i - 1]; } for (int s = 0; s < 2; s++) T.p[s][0] = crawler.eye[s]; T.n = tmin(T.n + 1, 9); }
+        else for (int s = 0; s < 2; s++) T.p[s][0] = crawler.eye[s];
+        if (on <= .01f) return;
+        for (int s = 0; s < 2; s++) {
+            vec3 e = crawler.eye[s];
+            for (int i = 0; i + 1 < T.n; i++) { float f = 1 - (float)i / 8; vec3 a0 = i == 0 ? e : T.p[s][i], a1 = T.p[s][i + 1]; if (len(a1 - a0) < .002f) continue;
+                beamLine(g, a0, a1, V(255, 30, 10) * (f * f * .8f * on), 1.6f * f + .4f); }
+            glowCol(g, e + crawler.eyeFwd * .012f, .13f * on, V(255, 60, 30) * on, -70); glowCol(g, e + crawler.eyeFwd * .014f, .035f * on, V(255, 230, 200) * on, -72);
+        }
+    }
     // a thin glowing line in the world (laser, tracer): cut into pieces so the part in front of the camera still draws
     void beamLine(const psx::Gte& g, vec3 a, vec3 b, vec3 col, float wpx) {
         using namespace psx; float L = len(b - a); int n = tclamp((int)(L / 1.5f) + 1, 1, 80);
@@ -256,7 +275,8 @@ struct Engine {
         if (fl.on) chr.glowAt(ot, g, fl.pos, .16f, 1);
         for (auto& a : extras) { LightRig L = rigFor(a.pos + V(0, 1.1f, 0)); flashRig(L, a.pos + V(0, 1.1f, 0)); if (flash > 0 && L.n > 0 && len(muzzle - a.pos) < 6) { int k = L.n < 3 ? L.n++ : 2; L.dir[k] = norm(muzzle - (a.pos + V(0, 1.1f, 0))); L.col[k] = V(1.6f, 1.3f, .8f) * flash; }
             if (a.look == ZK_CRAWLER) { chr.shadow(ot, g, a.pos, 2.3f); vec3 hp3 = crawler.draw(ot, g, L, a.pos, a.yaw, a.st, a.t, a.seed, a.gait);
-                float pulse = .75f + .25f * sinf(a.t * 5.5f + a.seed); if (a.st == Z_DEAD) pulse *= tmax(0.0f, 1 - a.t * .5f); if (pulse > .02f) glowCol(g, hp3 + fwdOf(a.yaw) * .1f, .55f * pulse, V(1.0f, .16f, .05f) * pulse); continue; }
+                float pulse = .75f + .25f * sinf(a.t * 5.5f + a.seed); if (a.st == Z_DEAD) pulse *= tmax(0.0f, 1 - a.t * .5f); if (pulse > .02f) glowCol(g, hp3 + fwdOf(a.yaw) * .1f, .55f * pulse, V(190, 30, 10) * pulse);
+                crawlerEyes(g, a); continue; }
             chr.shadow(ot, g, a.pos, .85f); zom[tclamp(a.look, 0, ZK_COUNT - 1)].draw(ot, g, L, a.pose, a.pos, a.yaw, 0); }
         if (sparks) for (auto& s : *sparks) { if (s.kind == 1) blood(g, s.p, .035f + .02f * s.life); else chr.glowAt(ot, g, s.p, .05f + .05f * s.life, 1); }
         ot.draw(gpu); overlays(flash, fade); extras.clear(); pools.clear(); beams.clear(); fl.on = false;

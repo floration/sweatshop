@@ -153,7 +153,8 @@ TEST MODE (30 fps, like the original hardware games)
   long jointed spider legs, walking on two full bony hands, a heart of glowing red veins behind the breastbone. Rigid
   textured boxes and two lathed meshes (skull, heart) on one 8-bit atlas (VRAM x320 y256), posed procedurally: a
   tripod gait with 2-bone IK to every foot, a chattering jaw, a rear-up-and-slam attack (40 damage, longer reach),
-  and a collapse when it dies. It scuttles twice as fast as a zombie. When something is in the way (pillars, boxes,
+  and a collapse when it dies. Its eyes burn red deep in the sockets, each dragging a short glowing trail as the
+  skull moves; when it dies they flicker and go out, trails and all (the heart's glow fades too). It scuttles twice as fast as a zombie. When something is in the way (pillars, boxes,
   counters, props, walls) it paths around it over the walk mask instead of pushing into it. Aiming turns you toward the nearest
   zombie you can see; 5 handgun hits put it down. Condition (STABLE/INJURED/CRITICAL, green/orange/red) is top right with a
   sweeping ECG under it - every point of damage makes it more violent (faster, taller

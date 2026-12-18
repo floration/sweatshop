@@ -184,7 +184,13 @@ static void runShots() {
           cstage(V(-.5f, 1.25f, -1.5f), V(0, 1.05f, 0), 42, Z_IDLE, 1, 0, "crawler_skull");
           cstage(V(1.8f, 1.2f, -2.8f), V(0, .8f, 0), 52, Z_ATTACK, .4f, 0, "crawler_attack_rear");
           cstage(V(1.8f, 1.2f, -2.8f), V(0, .6f, 0), 52, Z_ATTACK, .62f, 0, "crawler_attack_strike");
-          cstage(V(-2.2f, 1.8f, -2.2f), V(0, .3f, 0), 50, Z_DEAD, 2, 0, "crawler_dead"); }
+          cstage(V(-2.2f, 1.8f, -2.2f), V(0, .3f, 0), 50, Z_DEAD, 2, 0, "crawler_dead");
+          // the eyes' trails: it lunges and swings its skull over a few frames; then dying, the eyes go out
+          for (int pass = 0; pass < 2; pass++) for (int f = 0; f < 9; f++) { Sleep(20); e.orbitFloor = 0; e.noWorld = true; e.stageLight = true; e.orbitG.setCamera(V(.4f, 1.2f, -2.6f), V(0, .8f, 0), 46);
+              if (pass == 0) e.extras.push_back({ zombiePose(Z_IDLE, 0, 0), V(-.6f + f * .12f, 0, 0), -.6f + f * .15f, ZK_CRAWLER, Z_ATTACK, .3f + f * .04f, 7.7f, 0 });
+              else e.extras.push_back({ zombiePose(Z_IDLE, 0, 0), V(.25f, 0, 0), .3f, ZK_CRAWLER, Z_DEAD, f * .2f, 7.7f, 0 });
+              e.frame(Engine::ORBIT_CAM, false, false, zombiePose(Z_IDLE, 0, 0), V(0, 0, 0), 0, 0, nullptr, 0, 0, V(0, 0, 0)); e.noWorld = false; e.stageLight = false;
+              if (f == 8 || (pass == 1 && f == 3)) { cv.resize(psx::SW, psx::SH); e.gpu.display(cv.px.data()); snprintf(fn, sizeof fn, "test_results/crawler_eyes_%s.png", pass == 0 ? "trail" : f == 3 ? "dying" : "out"); writePng(fn, cv.px.data(), cv.w, cv.h, 2); } } }
         // the crawler hunting you down the yard
         { int yf = -1; for (size_t i = 0; i < sc.floors.size(); i++) if (sc.floors[i].name == "yard") yf = (int)i; int ci = -1; for (size_t i = 0; i < sc.enemies.size(); i++) if (sc.enemies[i].kind == "crawler") ci = (int)i;
           if (yf >= 0 && ci >= 0) { auto stepc = [&](int n) { for (int k = 0; k < n; k++) { g_G.update(1 / 30.0f); memset(g_in.hit, 0, sizeof g_in.hit); } };
