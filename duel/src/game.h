@@ -17,7 +17,7 @@ static const float CPM_ACCEL = 15, CPM_FRICTION = 8, CPM_AIRSTOPACCEL = 2.5f, CP
 static int gPhys = 0;  // 0 VQ3, 1 CPM
 
 enum { AT_LASER, AT_RAIL, AT_ROCKET, AT_GRENADE, AT_PLASMA, AT_SHOTGUN, AT_BOLT, AT_PISTOL, AT_N };
-static const char* AT_NAME[] = {"LASER", "RAIL", "ROCKET", "GRENADE", "PLASMA", "SHOTGUN", "RAIL BOLT", "PISTOL"};
+static const char* AT_NAME[] = {"SHAFT", "RAIL", "ROCKET", "GRENADE", "PLASMA", "SHOTGUN", "RAIL BOLT", "PISTOL"};
 // Five separate guns (goochie split the old pairs up), each with its own ammo and refire timer, and each with a
 // STRONG fire (attack 1, mouse 1: what the gun always did) and a WEAK fire (attack 2):
 //   LASER    both: the lightning beam (no second mode was asked for)
@@ -31,7 +31,7 @@ static const char* AT_NAME[] = {"LASER", "RAIL", "ROCKET", "GRENADE", "PLASMA", 
 enum { W_LASER, W_RAIL, W_ROCKET, W_PLASMA, W_SHOTGUN, W_PISTOL, NW };
 struct WeapDef { const char* name; const char* a1; const char* a2; int maxAmmo, startAmmo, pickup; int cost[2]; float refire[2]; float col[3]; };
 static WeapDef WD[NW] = {
-  {"LASER", "LASER", "PULL", 200, 100, 60, {1, 1}, {0.05f, 0.05f}, {0.937f, 0.675f, 0.157f}},  // goochie's gun colours: laser #efac28
+  {"SHAFT", "SHAFT", "PULL", 200, 100, 60, {1, 1}, {0.05f, 0.05f}, {0.937f, 0.675f, 0.157f}},  // goochie's gun colours: laser #efac28
   {"RAIL", "RAIL", "BOLT", 25, 10, 10, {1, 1}, {1.5f, 0.5f}, {0.235f, 0.624f, 0.612f}},  // rail #3c9f9c
   {"ROCKET", "ROCKET", "GRENADE", 50, 20, 10, {1, 1}, {0.8f, 0.8f}, {0.937f, 0.227f, 0.047f}},  // rocket #ef3a0c
   {"PLASMA", "RICOCHET", "PLASMA", 200, 100, 60, {1, 1}, {0.1f, 0.1f}, {0.224f, 0.341f, 0.110f}},  // plasma #39571c
@@ -1100,7 +1100,7 @@ static void buildItems() {
   for (auto& l : L) if (!itemIsHealth(l.t)) gItems.push_back({l.t, l.p, true, 0, l.p, -1, 0});
 }
 static const char* itemName(int t) {
-  static const char* n[] = {"+25 HEALTH", "MEGA HEALTH", "RED ARMOR 70%", "YELLOW ARMOR 50%", "LASER + RAIL", "ROCKET",
+  static const char* n[] = {"+25 HEALTH", "MEGA HEALTH", "RED ARMOR 70%", "YELLOW ARMOR 50%", "SHAFT + RAIL", "ROCKET",
                             "PLASMA + SHOTGUN", "+5 HEALTH", "GREEN ARMOR 30%", "ARMOR SHARD"};
   return n[t];
 }

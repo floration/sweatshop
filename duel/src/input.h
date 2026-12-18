@@ -155,7 +155,7 @@ static const ActDef ACT[A_N] = {
   {"attack1", "STRONG FIRE", {VK_LBUTTON, IN_PAD0 + PAD_RT}},
   {"attack2", "WEAK FIRE", {VK_SHIFT, IN_PAD0 + PAD_LT}},
   {"dash", "DASH / WALLJUMP", {VK_RBUTTON, IN_PAD0 + PAD_LB}},
-  {"w1", "LASER", {'1', -1}},
+  {"w1", "SHAFT", {'1', -1}},
   {"w2", "RAIL", {'2', -1}},
   {"w3", "ROCKET", {'3', -1}},
   {"w4", "PLASMA", {'4', -1}},

@@ -172,7 +172,7 @@ static void gradeUpdate() {
 // defaults are taken at startup so RESET WEAPONS can put them back. Saved to the cfg as "w_<key> <value>".
 struct WTune { const char* head; const char* label; const char* key; float* v; float step, lo, hi; float def; };
 static WTune gWT[] = {
-  {"LASER", "DAMAGE / TICK", "las_dmg", &LASER_DMG, 1, 0, 100},
+  {"SHAFT", "DAMAGE / TICK", "las_dmg", &LASER_DMG, 1, 0, 100},
   {nullptr, "RANGE", "las_range", &LASER_RANGE, 32, 64, 4096},
   {nullptr, "TICK TIME", "las_refire", &WD[W_LASER].refire[0], 0.01f, 0.01f, 1},
   {"RAIL", "DAMAGE", "rail_dmg", &RAIL_DMG, 5, 0, 300},

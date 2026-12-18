@@ -29,9 +29,9 @@ second and holding at 0. There's no
 top-left status line, frag feed or FPS / UPS readout (the bot mode and physics show in the menu and F1 panel).
 DAMAGE NUMBERS: every hit you land pops a white number off the target that flies up and out to a random side in
 an arch, falls back past where it started and fades (0.9 s). Hits within 0.12 s add into the same number (so the
-laser shows running totals); 50+ damage is drawn bigger.
+shaft shows running totals); 50+ damage is drawn bigger.
 
-  1  LASER     M1     lightning beam, 768 range, 7 dmg every 0.05 s, knocks the target back
+  1  SHAFT     M1    lightning beam, 768 range, 7 dmg every 0.05 s, knocks the target back
                SHIFT  the same beam, but it pulls the target toward you instead
   2  RAIL      M1     hitscan rail, 80 dmg, 1.5 s refire
                SHIFT  rail bolt: a straight beam projectile, 3000 u/s, 40 dmg, 0.5 s
@@ -53,12 +53,12 @@ laser shows running totals); 50+ damage is drawn bigger.
   EXPLOSION PUSH. Other weapons keep Quake 3 knockback.
   AMMO: every gun has endless ammo (no ammo counter). The pistol is the only one that counts rounds, for its magazine.
   WEAPON PICKUPS: you spawn with only the pistol. Each of the map's weapon_* entities gives one gun (lightning ->
-  LASER, electrobolt / railgun -> RAIL, rocket / grenade launcher -> ROCKET, plasmagun -> PLASMA, riotgun / shotgun
+  SHAFT, electrobolt / railgun -> RAIL, rocket / grenade launcher -> ROCKET, plasmagun -> PLASMA, riotgun / shotgun
   -> SHOTGUN); its ammo_* boxes are left out. Every gun is on the map at least once: one the map lacks takes over a
-  spot of the gun with the most (here the grenade launcher spot is the LASER), so this map has LASER 1, RAIL 1,
+  spot of the gun with the most (here the grenade launcher spot is the SHAFT), so this map has SHAFT 1, RAIL 1,
   ROCKET 2, PLASMA 1, SHOTGUN 2 (the selftest checks it). A weapon pickup is drawn as its HUD icon, a camera-
   facing billboard in the gun's colour (cut out of the icon atlas in world.frag), bobbing over its hex plate.
-  Gun colours (goochie): laser #efac28, rail #3c9f9c, rocket #ef3a0c, plasma #39571c, shotgun #ef692f, pistol
+  Gun colours (goochie): shaft (was laser) #efac28, rail #3c9f9c, rocket #ef3a0c, plasma #39571c, shotgun #ef692f, pistol
   #efb775. Pickup icons and plates are kept out of the post pass's posterize / dither so dark colours stay true.
   -shot also saves shots\duel_pickup.png looking at one. Walking over one always takes it, even if you already have those
   guns (holding just the pistol you switch to the new gun), and it respawns after 5 s. Guns you don't have are greyed out in the
@@ -274,7 +274,7 @@ CONTROLS (the defaults: every one is an action you can rebind in OPTIONS > HOTKE
                     THIRD PERSON - the camera sits behind your character and the mouse orbits it around
                                them (you still aim and shoot where it looks; it pulls in front of walls)
                     MATCAP   - matcap shading on players (off = the plain texture with a rim glow)
-                    SKELETON FLICKER - how many times a second the laser-electrocution flicker steps
+                    SKELETON FLICKER - how many times a second the shaft-electrocution flicker steps
                                (2 to 60, default 25; saved as zap_hz).
                     INVERTED BODY - ON (default): on the skeleton frames the body is still drawn, colour-
                                inverted like a photo negative. OFF: the body vanishes on those frames.
@@ -322,7 +322,7 @@ CONTROLS (the defaults: every one is an action you can rebind in OPTIONS > HOTKE
                   differ from their default are saved in duel.cfg as sk_<bone> lines. While it is
                   open the scene isn't drawn. -shot writes shots\duel_skel.png and shots\duel_skel.txt (every
                   joint, its match and its fit).
-                  In game: ELECTROCUTION. A player hit by the laser flickers for 0.3 s after the last hit. On
+                  In game: ELECTROCUTION. A player hit by the shaft flickers for 0.3 s after the last hit. On
                   random frames (25 a second by default, set in F3 SKELETON FLICKER; a bit over half of them) the body vanishes and this fitted
                   skeleton is drawn in its place, posed by the same animation (each joint rides on its model
                   bone). It glows white or electric blue, is shaded toward the camera, and throws a few blue
@@ -364,7 +364,7 @@ PLAYER MODEL
   copied to assets\blood_stains.png, resource 109) is cut at startup into its separate blobs (model.h
   buildBloodAtlas: connected red regions, un-mixed from the white paper, packed into layer 3 of the skin texture
   array). Every blood particle is one random blob as a rotated billboard, droplets and big splats mixed. A
-  hitscan hit (rail 70, laser 8 per tick, shotgun 7 per pellet) throws a dense tight stream on through the
+  hitscan hit (rail 70, shaft 8 per tick, shotgun 7 per pellet) throws a dense tight stream on through the
   target along the shot; a projectile hit (rocket / grenade 90 direct, plasma 22, splash 25 + damage/2)
   bursts a splash out the way the blast pushed. No dissolve: every drop stays full size for its short life
   (0.3-0.8 s) and then shrinks out fast over its last 0.14 s. Each keeps the angle it was born with (no
