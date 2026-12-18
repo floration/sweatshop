@@ -100,9 +100,12 @@ struct Game {
     }
 
     // ---------------------------------------------------------------- waves
-    int waveCount(int n) const { if (n == 1) return 16; if (n % 11 == 0) return 18 + n; return 10 + n * 6; }
-    float spawnInterval() const { return tmax(0.1f, 1.35f - wave * 0.05f); }
-    float hpScale() const { float w = (float)tmax(0, wave - 3); return powf(1.18f, w) * (1 + 0.05f * w); }   // the player's damage grows multiplicatively, so must this
+    // wave 1 is a warm-up; from wave 2 it's a flood, and every wave is bigger, faster and tougher than the last
+    int waveCount(int n) const { if (n == 1) return 16; int c = 30 + 14 * n + (int)(0.6f * n * n); return n % 11 == 0 ? c / 2 : c; }
+    float spawnInterval() const { return wave <= 1 ? 1.3f : tmax(0.05f, 0.8f * powf(0.92f, (float)(wave - 2))); }
+    float extraSpawnChance() const { return wave <= 1 ? 0 : tmin(0.9f, 0.05f * wave); }
+    float waveCashK() const { return 1.0f / (1 + 0.06f * tmax(0, wave - 1)); }   // more enemies must not mean runaway cash
+    float hpScale() const { float w = (float)tmax(0, wave - 2); return powf(1.26f, w) * (1 + 0.1f * w); }   // the player's damage grows multiplicatively, so must this
     float spd() const { return 1 + 0.025f * tmin(wave - 1, 30); }
     void startWave(int n) {
         // whatever is still flying from the last wave stays; the new wave just piles in on top
@@ -208,7 +211,7 @@ struct Game {
     }
     void killEnemy(Enemy& e) {
         if (e.dead) return; e.dead = true; kills++; streak++; streakT = 2.2f; bestStreak = tmax(bestStreak, streak);
-        float k = comboMul() * cashMul(); long long val = (long long)(e.value * k); gainXp((long long)(e.value * comboMul())); int nc = clampi((int)e.value / 5, 1, 14);
+        float k = comboMul() * cashMul() * waveCashK(); long long val = (long long)(e.value * k); gainXp((long long)(e.value * comboMul() * waveCashK())); int nc = clampi((int)e.value / 5, 1, 14);
         for (int i = 0; i < nc; i++) { Pickup p; memset(&p, 0, sizeof p); p.kind = PK_COIN; p.x = e.x + rr.r(-e.hw, e.hw) * 0.5f; p.y = e.y + rr.r(-e.hh, e.hh) * 0.5f; p.vx = rr.r(-140, 140); p.vy = rr.r(-220, -40); p.value = tmax(1LL, val / nc); if (pk.size() < 700) pk.push_back(p); else cash += p.value, score += p.value; }
         switch (e.type) {
             case E_BALLOON: case E_CARRIER: { u32 c = g_spr[e.spr].f[0].at(13, 14); burst(e.x, e.y, 14, c ? c : C_RED, 180, P_CONF, 0.5f); g_au.play(S_POP, 0.6f, 0, rr.r(0.9f, 1.2f)); break; }
@@ -348,7 +351,7 @@ struct Game {
         // spawning
         if (state == ST_PLAY && !cleared) {
             if (bossT > 0) { bossT -= dt; if (bossT <= 0 && pendingBoss) { pendingBoss = false; spawn(((wave / 11) & 1) ? E_MOTHER : E_KING, PF_Y + PF_H * 0.5f); } }
-            if (toSpawn > 0) { spawnT -= et; if (spawnT <= 0) { spawnTick(); if (wave >= 10 && toSpawn > 0 && rr.chance(tmin(0.6f, (wave - 8) * 0.04f))) spawnTick(); spawnT = spawnInterval() * rr.r(0.6f, 1.4f); } }
+            if (toSpawn > 0) { spawnT -= et; if (spawnT <= 0) { spawnTick(); if (toSpawn > 0 && rr.chance(extraSpawnChance())) spawnTick(); spawnT = spawnInterval() * rr.r(0.6f, 1.4f); } }
             bonusT -= dt; if (bonusT <= 0) { bonusEvent(); bonusT = rr.r(7, 12); }
             // a wave is done once it has all spawned (and its boss is dead); the survivors stay and the next wave rolls in
             if (toSpawn <= 0 && !pendingBoss && !bossAlive()) { cleared = true; clearT = 2.5f; long long bonus = (long long)(50 * wave * cashMul()); cash += bonus; score += bonus;
