@@ -1451,6 +1451,18 @@ static void drawHud(bool scores) {
     uiRect(0, 0, W, e, 0.8f, 0, 0, a); uiRect(0, H - e, W, e, 0.8f, 0, 0, a);
     uiRect(0, e, e, H - 2 * e, 0.8f, 0, 0, a); uiRect(W - e, e, e, H - 2 * e, 0.8f, 0, 0, a);
   }
+  // goochie: the first hit stuttered the game once. A damage number pops from 1.4x down to its size, and every text
+  // size is rasterised the first time it's asked for, each followed by a full font atlas upload that waits for the
+  // GPU (font.h / vk.h fontReupload): the first number asked for ~5 new sizes in a row. They're all rasterised up
+  // front instead, whenever the UI scale changes (and again after an atlas reset), so a hit never builds a size.
+  {
+    static float warmU = -1;
+    static int warmResets = -1;
+    if (u != warmU || warmResets != g_atlasResets) {
+      for (float p = 1.0f; p <= 1.4001f; p += 0.01f) fontSize(fontCap(0.875f * u * p));
+      warmU = u; warmResets = g_atlasResets;
+    }
+  }
   // damage numbers: anchored where the hit landed (projected each frame), then thrown up and sideways in an arch
   // under screen-space gravity; they fall back past where they started and fade out over the last 0.3 s
   for (auto& d : gDmgNums) {

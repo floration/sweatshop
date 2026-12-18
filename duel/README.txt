@@ -30,7 +30,8 @@ The score at the top is just "your frags : theirs" (no names). The match clock s
 as big as the health number: the seconds left as one number (10 minutes = 600) counting down by 1 every
 second and holding at 0. There's no
 top-left status line, frag feed or FPS / UPS readout (the bot mode and physics show in the menu and F1 panel).
-DAMAGE NUMBERS: every hit you land pops a white number off the target that flies up and out to a random side in
+DAMAGE NUMBERS (every font size their pop passes through is rasterised up front, when the UI scale is set, so the
+first hit doesn't stall the game building sizes and re-uploading the font atlas): every hit you land pops a white number off the target that flies up and out to a random side in
 an arch, falls back past where it started and fades (0.9 s). Only shotgun hits within 0.12 s add into the same
 number; every other hit, each shaft tick included, pops its own (goochie). Every number is the same small size whatever the damage (half the old size).
 
