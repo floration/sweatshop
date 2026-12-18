@@ -73,6 +73,10 @@ static std::vector<Vtx> gZapBg;
 // goochie: the menu's grain (font.h uiGrain) on every HUD element too: how strongly ui.frag mixes it into each
 // UI pixel this frame (0.12 while playing; 0 on the menu, which gets the full-screen overlay instead)
 static float gHudGrain = 0;
+// goochie: the UI's one black, the main menu's side-panel black. It never shows fully black: the menu's grain
+// overlay (and in a match the same grain mixed into every HUD element) lifts it to ~#0F0F0F with the same
+// pattern. Every text shadow and dark panel / slot background uses it, opaque, so they all match the menu.
+static const float UI_INK = 0.0f;
 // right after gZapBg, the same way but with the effects shader's glow blend (the zig-zag lines, like the beam)
 static std::vector<Vtx> gZapFx;
 // the direction of each player's killing blow (game.h killPlayer), for the bone burst (skel.h)

@@ -205,7 +205,11 @@ CONTROLS (the defaults: every one is an action you can rebind in OPTIONS > HOTKE
                   film grain laid over it at 12%: monochrome Gaussian noise, one value per pixel, unblurred, drawn
                   procedurally in ui.frag (font.h uiGrain). In a match the same grain is mixed
                   12% into every HUD element's own pixels (text, shadows, bars, numbers, panels), not
-                  the 3D view around them (vk.h passes the strength, base.h gHudGrain). Between the title and the list sits a white eclipse crescent
+                  the 3D view around them (vk.h passes the strength, base.h gHudGrain).
+                  The UI has one black (base.h UI_INK), the menu's side-panel black: every text shadow,
+                  underline shadow, crosshair outline, weapon slot, scoreboard and debug panel uses it,
+                  opaque, so with the grain on top they all read as the menu's not-quite-black. Only
+                  the full-screen dims (in-match ESC menu, hotkeys) stay see-through. Between the title and the list sits a white eclipse crescent
                   (goochie's eclipse-svgrepo-com.svg; its path is parsed and filled in
                   src/eye.h) with the title's solid down-right shadow. The item list is at the bottom:
                   JOIN or HOST starts one, or PRACTICE in the F1 panel (until then ESC doesn't close the

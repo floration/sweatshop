@@ -187,7 +187,7 @@ static void drawEye(float cx, float cy, float maxW, float maxH, int sh) {
   scale = floorf(scale * wu / 4) * 4 / wu;
   if (scale * wu < 8 || !eyeBuild(scale, std::max(0, sh))) return;
   float x = floorf(cx - gEye.w * 0.5f), y = floorf(cy - gEye.h * 0.5f);
-  const float black[4] = {0, 0, 0, 1}, white[4] = {1, 1, 1, 1};
+  const float black[4] = {UI_INK, UI_INK, UI_INK, 1}, white[4] = {1, 1, 1, 1};
   if (gEye.sh > 0) eyeQuad(x, y, gEye.sx, gEye.sy, gEye.w + gEye.sh, gEye.h + gEye.sh, black, gUiShadow);
   eyeQuad(x, y, gEye.ax, gEye.ay, gEye.w, gEye.h, white, gUiFace);
 }

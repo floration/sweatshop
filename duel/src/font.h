@@ -560,13 +560,13 @@ static void text(float x, float y, float sc, const char* s, float r, float g, fl
   const float fr = gTextTint ? gTextTint[0] : 1, fg = gTextTint ? gTextTint[1] : 1, fb = gTextTint ? gTextTint[2] : 1;
   if (g_ttf2OK) {
     text1(x, y, sc, s, fr, fg, fb, a);
-    text1(x, y, sc, s, 0, 0, 0, a, true);
+    text1(x, y, sc, s, UI_INK, UI_INK, UI_INK, a, true);
     return;
   }
   // a solid black shadow behind every letter, straight down and to the right everywhere: the glyph stamped at
   // every whole-pixel diagonal step out to TEXT SHADOW x the UI scale (o), so the stamps join into one shape
   {
-    float c4[4] = {0, 0, 0, a}; V3 n = {gUiDither ? 1.0f : 0.0f, 0, 1};
+    float c4[4] = {UI_INK, UI_INK, UI_INK, a}; V3 n = {gUiDither ? 1.0f : 0.0f, 0, 1};
     FontSize& fs = fontSize(fontCap(sc));
     int steps = std::min(120, shadowLen(fs.cap));
     std::vector<Vtx>& gUi = gUiShadow;

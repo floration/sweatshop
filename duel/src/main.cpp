@@ -580,7 +580,7 @@ static void hoverUnderline(float x0, float y, float sc, const char* s) {
 static void underlineFlush() {
   for (auto& l : gUnderlines) {
     // a solid extrusion down-right, one pixel step at a time, so it joins the line with no gap (goochie)
-    for (int k = 1; k <= (int)l.sh; k++) uiRect(l.x + k, l.y + k, l.w, l.th, 0, 0, 0, 1);
+    for (int k = 1; k <= (int)l.sh; k++) uiRect(l.x + k, l.y + k, l.w, l.th, UI_INK, UI_INK, UI_INK, 1);
     uiRect(l.x, l.y, l.w, l.th, 1, 1, 1, 1);
   }
   gUnderlines.clear();
@@ -644,7 +644,7 @@ static void drawHotkeys() {
   if (row * HK_COUNT > room) row = maxf(th * 1.2f, room / HK_COUNT);
   gHkRow = row;
   float h = 30 * u + th * 3.2f + row * HK_COUNT;
-  uiRect(x, y, w, minf(h, gScrH - 16 * u), 0.02f, 0.02f, 0.03f, 0.85f);
+  uiRect(x, y, w, minf(h, gScrH - 16 * u), UI_INK, UI_INK, UI_INK, 1);
   uiRect(x, y, w, 1.5f * u, 1.0f, 0.55f, 0.2f, 1);
   text(x + 6 * u, y + 5 * u, u, "HOTKEYS", 1.0f, 0.55f, 0.2f, 1, 0);
   const char* hint = gHkCap ? "PRESS ANY KEY, BUTTON OR STICK  (ESC CANCELS)" : "ENTER / CLICK: BIND    DEL: CLEAR    ESC: BACK";
@@ -683,7 +683,7 @@ static void drawMenu() {
   float u = maxf(1, floorf(gScrH / 360));
   if (gHotkeys) {
     if (!gInMatch) uiRect(0, 0, gScrW, gScrH, 0.404f, 0.047f, 0.027f, 1);
-    else uiRect(0, 0, gScrW, gScrH, 0.02f, 0.02f, 0.03f, 0.72f);
+    else uiRect(0, 0, gScrW, gScrH, UI_INK, UI_INK, UI_INK, 0.72f);
     drawHotkeys();
     return;
   }
@@ -692,9 +692,9 @@ static void drawMenu() {
   if (!gInMatch) {
     float t3 = floorf(gScrW / 3);
     uiRect(0, 0, gScrW, gScrH, 0.404f, 0.047f, 0.027f, 1);
-    uiRect(0, 0, t3, gScrH, 0, 0, 0, 1);
-    uiRect(gScrW - t3, 0, t3, gScrH, 0, 0, 0, 1);
-  } else uiRect(0, 0, gScrW, gScrH, 0.02f, 0.02f, 0.03f, 0.72f);
+    uiRect(0, 0, t3, gScrH, UI_INK, UI_INK, UI_INK, 1);
+    uiRect(gScrW - t3, 0, t3, gScrH, UI_INK, UI_INK, UI_INK, 1);
+  } else uiRect(0, 0, gScrW, gScrH, UI_INK, UI_INK, UI_INK, 0.72f);  // (a dim: stays see-through)
   float cx = gScrW * 0.5f;
   float y = gScrH * 0.06f;
   {
@@ -860,10 +860,10 @@ static void drawDbg() {
     if (need > room) { float k = maxf(room / need, 1.15f / 1.8f); rowR *= k; headR *= k; }
   }
   float h2 = 14 * u + nRowR * rowR + nHeadR * headR + 12 * u;
-  uiRect(x, y, w, h, 0.02f, 0.02f, 0.03f, 0.8f);
+  uiRect(x, y, w, h, UI_INK, UI_INK, UI_INK, 1);
   uiRect(x, y, w, 1.5f * u, 1.0f, 0.55f, 0.2f, 1);
   text(x + 6 * u, y + 5 * u, u, "DEBUG  (F1)", 1.0f, 0.55f, 0.2f, 1, 0);
-  uiRect(x2, y, w, h2, 0.02f, 0.02f, 0.03f, 0.8f);
+  uiRect(x2, y, w, h2, UI_INK, UI_INK, UI_INK, 1);
   uiRect(x2, y, w, 1.5f * u, 1.0f, 0.55f, 0.2f, 1);
   text(x2 + 6 * u, y + 5 * u, u, "COLOURS", 1.0f, 0.55f, 0.2f, 1, 0);
   float iy = y + 16 * u;
@@ -960,7 +960,7 @@ static void drawWpn() {
   for (int c = 0; c < 2; c++) {
     auto rc = rowsOf(c ? split : 0, c ? WPN_COUNT : split);
     float hgt = 16 * u + rc.first * row + rc.second * head + (c ? head * 0.5f : 0) + 8 * u;
-    uiRect(xs[c], y, w, hgt, 0.02f, 0.02f, 0.03f, 0.8f);
+    uiRect(xs[c], y, w, hgt, UI_INK, UI_INK, UI_INK, 1);
     uiRect(xs[c], y, w, 1.5f * u, 1.0f, 0.55f, 0.2f, 1);
   }
   text(xs[0] + 6 * u, y + 5 * u, u, "WEAPONS  (F2)", 1.0f, 0.55f, 0.2f, 1, 0);
@@ -1066,7 +1066,7 @@ static void drawPlr() {
   }
   float hk = head / (th * 2.5f);
   float hgt = 16 * u + PL_COUNT * row + nHead * head + head * 0.5f + 8 * u;
-  uiRect(x, y, w, hgt, 0.02f, 0.02f, 0.03f, 0.8f);
+  uiRect(x, y, w, hgt, UI_INK, UI_INK, UI_INK, 1);
   uiRect(x, y, w, 1.5f * u, 1.0f, 0.55f, 0.2f, 1);
   text(x + 6 * u, y + 5 * u, u, "PLAYER  (F3)", 1.0f, 0.55f, 0.2f, 1, 0);
   float iy = y + 16 * u;
@@ -1240,7 +1240,7 @@ static void drawSkelPanel() {
     if (gSkMesh) skSkin();
   }
   float u = maxf(1, floorf(gScrH / 360));
-  uiRect(0, 0, gScrW, gScrH, 0.02f, 0.02f, 0.03f, 1);
+  uiRect(0, 0, gScrW, gScrH, UI_INK, UI_INK, UI_INK, 1);
   static const char* VN[3] = {"FRONT", "SIDE", "TOP"};
   for (int k = 0; k < 3; k++) {
     const SkView& v = gSkV[k];
@@ -1408,7 +1408,7 @@ static void drawHud(bool scores) {
   float cr = gHitT > 0 ? 1.0f : 1.0f, cg = gHitT > 0 ? 0.2f : 1.0f, cb = gHitT > 0 ? 0.2f : 1.0f;
   float arms[4][4] = {{cx - g - l, cy - t / 2, l, t}, {cx + g, cy - t / 2, l, t}, {cx - t / 2, cy - g - l, t, l}, {cx - t / 2, cy + g, t, l}};
   if (!tvStatic) {
-    for (auto& a : arms) uiRect(a[0] - 1, a[1] - 1, a[2] + 2, a[3] + 2, 0, 0, 0, 0.7f);
+    for (auto& a : arms) uiRect(a[0] - 1, a[1] - 1, a[2] + 2, a[3] + 2, UI_INK, UI_INK, UI_INK, 1);
     for (auto& a : arms) uiRect(a[0], a[1], a[2], a[3], cr, cg, cb, 0.95f);
     uiRect(cx - t / 2, cy - t / 2, t, t, cr, cg, cb, 0.95f);
   }
@@ -1446,13 +1446,13 @@ static void drawHud(bool scores) {
     float LINE[3] = {wc[0], wc[1], wc[2]};
     if (!own) LINE[0] = LINE[1] = LINE[2] = 0.299f * wc[0] + 0.587f * wc[1] + 0.114f * wc[2];
     (void)CHERRY;
-    uiRect(x, y0, sw, sh, 0, 0, 0, cur ? 0.6f : 0.35f);
+    uiRect(x, y0, sw, sh, UI_INK, UI_INK, UI_INK, 1);  // (goochie: the menu's black, opaque)
     // goochie: the selected gun's mark is white, and both it and the line along the bottom get the letters' solid
     // black down-right shadow (one pixel step at a time, like hoverUnderline)
     (void)CRIMSON;
     const int lsh = gTextShadow > 0 ? shadowLen((int)capH(small)) : 0;
     auto shadowRect = [&](float rx, float ry, float rw, float rh) {
-      for (int k = 1; k <= lsh; k++) uiRect(rx + k, ry + k, rw, rh, 0, 0, 0, 1);
+      for (int k = 1; k <= lsh; k++) uiRect(rx + k, ry + k, rw, rh, UI_INK, UI_INK, UI_INK, 1);
     };
     if (cur) { shadowRect(x - 2 * u, y0, u, sh); uiRect(x - 2 * u, y0, u, sh, 1, 1, 1, 1); }
     gTextTint = LINE;
@@ -1498,7 +1498,7 @@ static void drawHud(bool scores) {
   }
   if (scores) {
     float pw = 300 * u, ph = 70 * u, px = W / 2 - pw / 2, py = H * 0.25f;
-    uiRect(px, py, pw, ph, 0, 0, 0, 0.75f);
+    uiRect(px, py, pw, ph, UI_INK, UI_INK, UI_INK, 1);
     const char* hdr[] = {"PLAYER", "FRAGS", "DEATHS", "DMG", "ACC"};
     float cols[] = {px + 10 * u, px + 120 * u, px + 165 * u, px + 215 * u, px + 260 * u};
     for (int c = 0; c < 5; c++) text(cols[c], py + 8 * u, small, hdr[c], 0.6f, 0.6f, 0.6f);
