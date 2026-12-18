@@ -182,6 +182,15 @@ static void drawWorld(Img& c) {
             case 2: c.blitRot(g_spr[SP_ROCKET].f[0], x, y, -atan2f(b.vy, b.vx)); break;
             case 3: c.line(x - ux * 7, y - uy * 7, x, y, 0xffffffffu, 2); break;
             case 4: c.rect((int)x - 1, (int)y - 1, 3, 3, 0xffffe060u); break;
+            case K_SINE: c.disc(x, y, 3.5f, BLACK); c.disc(x, y, 2.5f, b.par ? 0xffff7722u : 0xff33ffffu); c.pset((int)x, (int)y, WHITE); break;
+            case K_ZIG: c.line(x - ux * 8, y - uy * 8, x, y, BLACK, 4); c.line(x - ux * 7, y - uy * 7, x, y, 0xffffff44u, 2); break;
+            case K_FRIS: { c.ellipse(x, y, 9, 4, BLACK); c.ellipse(x, y, 8, 3, 0xffaa0000u); c.ellipse(x, y, 4, 1.5f, WHITE); float a = b.t * 25; c.pset((int)(x + cosf(a) * 6), (int)(y + sinf(a) * 2), 0xff0000bbu); break; }
+            case K_SPIRAL: starPoly(c, x, y, 6, 2.5f, BLACK, b.t * 9); starPoly(c, x, y, 4.5f, 1.8f, ((int)(b.ang * 0) + (int)(b.t * 10)) & 1 ? C_GOLD : WHITE, b.t * 9); break;
+            case K_ORBIT: starPoly(c, x, y, 10, 4.5f, C_BLUE, (float)g.t * 6); starPoly(c, x, y, 7, 3, WHITE, (float)g.t * 6); break;
+            case K_PIN: c.disc(x, y, 7, BLACK); c.disc(x, y, 6, 0xffaaaaaau); c.disc(x - 2, y - 2, 2, WHITE); break;
+            case K_CRACK: c.line(x - 5, y, x + 3, y, BLACK, 5); c.line(x - 4, y, x + 2, y, 0xffaa0000u, 3); if (((int)(b.t * 30)) & 1) c.rect((int)x + 4, (int)y - 3, 2, 2, 0xffffff44u); break;
+            case K_DOG: c.line(x - ux * 7, y - uy * 7, x + ux * 7, y + uy * 7, BLACK, 7); c.line(x - ux * 6, y - uy * 6, x + ux * 6, y + uy * 6, 0xffffbb22u, 5); c.line(x - ux * 7, y - uy * 7, x + ux * 7, y + uy * 7, 0xffaa0000u, 2); break;
+            case K_RAID: c.disc(x, y, 5, BLACK); c.disc(x, y, 4, 0xff555555u); c.line(x - 3, y - 6, x + 3, y - 6, BLACK, 2); c.rect((int)x - 1, (int)y + 3, 2, 2, 0xffaa0000u); break;
         }
     }
     drawParts(c);

@@ -146,7 +146,7 @@ static void drawDialog(Img& c) {
     if (g_dialog == 3) { drawBestiary(c); c.noclip(); return; }
     int w = 480, h = 290, x = CW / 2 - w / 2, y = PF_Y + 70; dialogBox(c, x, y, w, h, g_dialog == 1 ? "How to Play" : "About CASH & FREEDOM");
     static const char* HOW[] = { "Your mouse's height IS Captain Murica's height. No lag, no", "easing - he goes exactly where the pointer goes.", "",
-        "Left click shoots. Buy Full Auto to hold the button down.", "Right click (or R) reloads early. Space also shoots.", "",
+        "Hold the left button to keep firing (full auto).", "Right click (or R) reloads early. Space also shoots.", "",
         "Shoot the blue star badges for power-ups, the money for cash,", "and the feathers for health. Tax forms don't hurt... they AUDIT.", "",
         "Between waves, spend your cash in the Freedom Store.", "Survive 22 waves to defeat THE TAXMAN KING." };
     static const char* ABOUT[] = { "CASH & FREEDOM", "", "A shooting gallery in the spirit of the old", "Windows 3.1 bow-and-arrow games.", "",
@@ -296,7 +296,9 @@ static float botAim() {   // aim at whatever is closest to the left edge; dodge,
     if (g.beamWarn > 0 && fabsf(g.beamY - g.aimY) < 80) return g.beamY > PF_Y + PF_H / 2 ? PF_Y + 40.0f : PF_B - 40;
     return best ? best->y : PF_Y + PF_H * 0.5f;
 }
-static void botBuy() { for (int k = 0; k < 6; k++) { int bi = -1, bp = 1 << 30; for (int i = 0; i < 4; i++) { int u = g.shopItems[i]; if (u < 0) continue; int p = g.price(u); if (p <= g.cash && p < bp) { bp = p; bi = i; } } if (bi < 0) break; g.buy(bi); } }
+static void botBuyOnce();
+static void botBuy() { for (int r = 0; r < 4; r++) { botBuyOnce(); if (g.cash < g.rerollCost * 4) break; g.cash -= g.rerollCost; g.rerollCost += 10 + g.wave * 2; g.rollShop(); } botBuyOnce(); }
+static void botBuyOnce() { for (int k = 0; k < 6; k++) { int bi = -1, bp = 1 << 30; for (int i = 0; i < 4; i++) { int u = g.shopItems[i]; if (u < 0) continue; int p = g.price(u); if (p <= g.cash && p < bp) { bp = p; bi = i; } } if (bi < 0) break; g.buy(bi); } }
 static float g_botY = PF_Y + PF_H * 0.5f, g_botTarget = g_botY, g_botThink = 0; static int g_botWave = 0;
 static void simulate(float secs, float dt = 1.0f / 120) {
     for (float t = 0; t < secs; t += dt) {
@@ -344,7 +346,11 @@ static void selfTest() {
     { g.state = Game::ST_TITLE; g.en.clear(); g_mouseX = 0; g_mouseY = 0; g_dialog = 3;
       g_beast = 13; shot("bestiary_jello"); g_beast = 20; shot("bestiary_square"); g_beast = 23; shot("bestiary_king"); g_dialog = 0; }
     // a stacked mid-game run
-    g.newGame(); g.lv[U_AUTO] = 1; g.lv[U_RAPID] = 5; g.lv[U_BARREL] = 3; g.lv[U_BOOM] = 2; g.lv[U_EAGLE] = 2; g.lv[U_MISSILE] = 2; g.lv[U_DMG] = 3; g.lv[U_MAG] = 4; g.lv[U_FIREWORK] = 2; g.feathers = 99;
+    // every funky gun at once
+    { g.newGame(); g.en.clear(); for (int u = U_SINE; u <= U_AIRRAID; u++) g.lv[u] = 4; g.feathers = 99; g.startWave(6); g.toSpawn = 0; g.bannerT = 0;
+      for (int i = 0; i < 14; i++) { Enemy& e = g.spawn(E_VULTURE, PF_Y + 40.0f + i * 30); e.x = 380.0f + (i % 4) * 90; e.hp = e.maxhp = 1e6f; }
+      simulate(2.2f); shot("funky_guns"); }
+    g.newGame(); g.lv[U_RAPID] = 5; g.lv[U_BARREL] = 3; g.lv[U_BOOM] = 2; g.lv[U_EAGLE] = 2; g.lv[U_MISSILE] = 2; g.lv[U_DMG] = 3; g.lv[U_MAG] = 4; g.lv[U_FIREWORK] = 2; g.feathers = 99;
     g.startWave(9); g.pw[PW_FIREWORKS] = 30; simulate(9.0f); g.feathers = tmin(g.feathers, g.maxFeathers()); shot("chaos_wave9");
     g.newGame(); for (int u = 0; u < U_HEAL; u++) g.lv[u] = UPS[u].max / 2 + 1; g.feathers = 99; g.startWave(22); simulate(7.0f); g.feathers = 4; shot("boss_king");
     g.en.clear(); g.startWave(11); simulate(6.0f); g.feathers = 4; shot("boss_mother");

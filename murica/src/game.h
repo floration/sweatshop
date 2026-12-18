@@ -31,14 +31,22 @@ enum { PW_MINIGUN, PW_SPREAD, PW_FIREWORKS, PW_SLOWMO, PW_SHIELD, PW_DOUBLE, PW_
 static const char* PW_NAME[PW_COUNT] = { "MINIGUN", "SPREAD SHOT", "FIREWORKS", "SLOW-MO", "STAR SHIELD", "DOUBLE CASH", "EAGLE SQUAD", "FREEDOM NUKE" };
 static const char* PW_LET[PW_COUNT] = { "M", "S", "F", "T", "H", "2", "E", "N" };
 static const float PW_DUR[PW_COUNT] = { 7, 9, 9, 6, 10, 12, 14, 0 };
-enum { U_RAPID, U_MAG, U_RELOAD, U_BARREL, U_PIERCE, U_DMG, U_BOOM, U_AUTO, U_EAGLE, U_FEATHER, U_MAGNET, U_BOUNCE, U_HOMING, U_MISSILE, U_FIREWORK, U_HEAL, U_COUNT };
+enum { U_RAPID, U_MAG, U_RELOAD, U_BARREL, U_PIERCE, U_DMG, U_BOOM, U_EAGLE, U_FEATHER, U_MAGNET, U_BOUNCE, U_HOMING, U_MISSILE, U_FIREWORK,
+       U_SINE, U_ZIGZAG, U_FRISBEE, U_SPIRAL, U_ORBIT, U_PINBALL, U_CRACKER, U_MORTAR, U_AIRRAID, U_HEAL, U_COUNT };
+// the funky guns: each one fires on its own, in its own pattern, as soon as you own it (kind = how it flies and looks)
+enum { K_SINE = 5, K_ZIG, K_FRIS, K_SPIRAL, K_ORBIT, K_PIN, K_CRACK, K_DOG, K_RAID };
 struct UpDef { const char* name; const char* desc; int base, max; };
 static const UpDef UPS[U_COUNT] = {
     { "Rapid Fire", "Shoot 20% faster", 60, 12 }, { "Extended Mag", "+3 rounds per clip", 40, 12 }, { "Speed Loader", "Reload 25% faster", 50, 7 },
     { "Extra Barrel", "+1 bullet every shot", 150, 9 }, { "Armor Piercing", "Bullets punch through +1", 100, 8 }, { "Hollow Points", "+1 damage per bullet", 120, 12 },
-    { "Explosive Rounds", "Bullets go boom (bigger)", 180, 6 }, { "Full Auto", "Hold the button to keep firing", 70, 1 }, { "Bald Eagle", "A wingman that shoots too", 200, 5 },
+    { "Explosive Rounds", "Bullets go boom (bigger)", 180, 6 }, { "Bald Eagle", "A wingman that shoots too", 200, 5 },
     { "Thick Plumage", "+1 max feather and heal", 90, 6 }, { "Cash Magnet", "+25% cash from everything", 70, 8 }, { "Ricochet", "Bullets bounce off the edges", 90, 5 },
     { "Smart Rounds", "Bullets steer at targets", 160, 5 }, { "Patriot Missiles", "Homing rockets, automatic", 220, 6 }, { "Grand Finale", "Kills burst into fireworks", 160, 5 },
+    { "Double Helix", "Twin shots weave around each other", 110, 6 }, { "Zig-Zag Rounds", "Shots that zig, then zag", 100, 6 },
+    { "Freedom Frisbee", "Flies out, curves back, cuts both ways", 140, 6 }, { "Star Spiral", "A spinning spiral of stars", 150, 6 },
+    { "Orbiting Stars", "Stars circle you and grind enemies", 160, 6 }, { "Pinball Wizard", "A ball that bounces off every wall", 130, 6 },
+    { "Firecrackers", "Pops into a ring of sparks", 140, 6 }, { "Hot Dog Mortar", "Lobs explosive wieners in an arc", 150, 6 },
+    { "Air Raid", "Bombs rain down from the sky", 180, 6 },
     { "First Aid", "Refill every feather", 40, 999 },
 };
 static const char* WAVE_NAMES[22] = { "Target Practice", "Bird Brains", "Buzz Off", "The Redcoats Are Coming", "Drone Strike", "Death & Taxes", "Close Encounters",
@@ -48,7 +56,7 @@ static const char* WAVE_NAMES[22] = { "Target Practice", "Bird Brains", "Buzz Of
 enum { PK_COIN, PK_BILL, PK_BAG, PK_FEATHER, PK_AMMO, PK_POWER };
 enum { P_DOT, P_PUFF, P_CONF, P_TEXT, P_SHELL, P_RING, P_FEATH, P_SPARK };
 struct Enemy { int type, spr, state, uid; float x, y, vx, vy, hp, maxhp, t, shootT, stateT, flash, baseY, tx, ty, hw, hh, ph; bool dead; int value; };
-struct Bullet { float x, y, vx, vy, dmg, life, splash, homing; int pierce, bounce, kind; int hit[6]; int nhit; bool dead; };
+struct Bullet { float x, y, vx, vy, dmg, life, splash, homing; int pierce, bounce, kind; int hit[6]; int nhit; bool dead; float t, ang, par, rehit; };
 struct EShot { float x, y, vx, vy, life, rot; int kind; bool dead; };
 struct Pickup { float x, y, vx, vy, t; int kind, sub; long long value; bool dead; };
 struct Part { float x, y, vx, vy, life, max, size, rot; u32 col; int kind; char txt[28]; };
@@ -93,7 +101,7 @@ struct Game {
         px = PF_X + 4.0f; aimY = PF_Y + PF_H * 0.5f; py = aimY - g_cap.my[CF_IDLE]; feathers = maxFeathers(); invul = 0; fireCd = 0; reloadT = 0; reloadMax = 1; shootAnim = 0; dieT = 0; pressBuf = 0; missileT = 2;
         ammo = magSize(); shieldHits = 0; cash = 0; score = 0; wave = 0; toSpawn = 0; streak = 0; kills = 0; bestStreak = 0; spawnT = 0; bannerT = 0; clearT = 0; bonusT = 9; streakT = 0; shake = 0; flashT = 0; overT = 0;
         pendingBoss = false; cleared = false; banner[0] = banner2[0] = 0; flashCol = WHITE; beamWarn = beamT = 0; beamY = 0; bossT = 0; newHigh = false; reloadSnd = false; reloadBase = 1; reloadTried = reloadMissed = false;
-        xp = 0; level = 0; levelT = 0;
+        xp = 0; level = 0; levelT = 0; memset(gadT, 0, sizeof gadT); gadAng = 0;
     }
     void newGame() { resetRun(); state = ST_PLAY; startWave(1); }
 
@@ -216,6 +224,52 @@ struct Game {
         if (pw[PW_FIREWORKS] > 0 && kind == 0) { b.kind = 1; b.splash = tmax(b.splash, 30.0f); }
         bl.push_back(b); return &bl.back();
     }
+    // ---------------------------------------------------------------- the funky guns
+    float gadT[U_COUNT]; float gadAng;
+    Bullet* gadBullet(float x, float y, float ang, float speed, int kind, float d) {
+        Bullet* b = addBullet(x, y, ang, speed, kind, d); if (!b) return 0; b->homing = 0; b->splash = 0; b->bounce = 0; b->pierce = 0; return b; }
+    float gadEvery(int u, float base, float k = 0.86f) const { return base * powf(k, (float)(lv[u] - 1)); }
+    void crackerPop(Bullet& b) {
+        int n = 8 + 2 * lv[U_CRACKER]; float d = b.dmg * 0.6f, x = b.x, y = b.y, a0 = rr.r(0, 1);
+        for (int i = 0; i < n; i++) { Bullet* s = gadBullet(x, y, a0 + i * 6.283f / n, 380, 4, d); if (!s) break; s->life = 0.32f; s->pierce = 1; }
+        part(P_RING, x, y, 0, 0, 0.25f, 0xffffff44u, 16); g_au.play(S_POP, 0.35f, 0.3f, rr.r(1.6f, 2.0f), 0.05f);
+    }
+    void boomAt(Bullet& b, float r) { explode(b.x, b.y, r, b.dmg, 0); fireworkBurst(b.x, b.y, r * 0.5f); puff(b.x, b.y, 4, r * 0.4f); b.dead = true; }
+    void updateGadgets(float dt) {
+        float d = dmg(), mx = muzzleX(), my = aimY, cx = px + 52, cy = aimY + 6;
+        auto tick = [&](int u, float every) { if (!lv[u]) return false; gadT[u] -= dt; if (gadT[u] > 0) return false; gadT[u] += every; if (gadT[u] < 0) gadT[u] = every; return true; };
+        if (tick(U_SINE, gadEvery(U_SINE, 0.5f))) for (int i = 0; i < 2; i++) { Bullet* b = gadBullet(mx, my, 0, 640, K_SINE, d); if (b) { b->par = i * PI; b->pierce = lv[U_SINE] / 2; } }
+        if (tick(U_ZIGZAG, gadEvery(U_ZIGZAG, 0.45f))) { int n = 1 + lv[U_ZIGZAG] / 2; for (int i = 0; i < n; i++) { Bullet* b = gadBullet(mx, my + (i - (n - 1) * 0.5f) * 10, 0, 600, K_ZIG, d); if (b) { b->par = i & 1 ? -1.0f : 1.0f; b->pierce = 1; } } }
+        if (tick(U_FRISBEE, gadEvery(U_FRISBEE, 1.6f))) { int n = lv[U_FRISBEE] >= 4 ? 2 : 1; for (int i = 0; i < n; i++) { Bullet* b = gadBullet(mx, my, 0, 760, K_FRIS, d * 1.5f); if (b) { b->par = i ? 1.0f : -1.0f; b->pierce = 9999; b->life = 4; } } g_au.play(S_PEW, 0.25f, -0.5f, 0.6f); }
+        if (tick(U_SPIRAL, gadEvery(U_SPIRAL, 0.09f, 0.9f))) { int n = 1 + lv[U_SPIRAL] / 3; for (int i = 0; i < n; i++) { gadAng += 0.55f; Bullet* b = gadBullet(cx, cy, gadAng + i * 6.283f / n, 380, K_SPIRAL, d * 0.8f); if (b) b->life = 1.1f; } }
+        if (lv[U_ORBIT]) {   // the orbiters are permanent: top them up, then park each one on its slot of the circle
+            int want = 1 + lv[U_ORBIT], have = 0; for (auto& b : bl) if (!b.dead && b.kind == K_ORBIT) have++;
+            for (; have < want; have++) { Bullet* b = gadBullet(cx, cy, 0, 0, K_ORBIT, d * 1.2f); if (!b) break; b->pierce = 1 << 30; b->bounce = 1 << 30; b->life = 1e9f; }
+            gadAng += 0; float base = (float)t * 3.4f; int i = 0;
+            for (auto& b : bl) if (!b.dead && b.kind == K_ORBIT) { float a = base + i * 6.283f / want; b.ang = cx + cosf(a) * 60; b.par = cy + sinf(a) * 60; b.dmg = d * 1.2f; i++; }
+        }
+        if (tick(U_PINBALL, gadEvery(U_PINBALL, 2.2f))) { int n = lv[U_PINBALL] >= 4 ? 2 : 1; for (int i = 0; i < n; i++) { Bullet* b = gadBullet(mx, my, rr.r(-0.7f, 0.7f), 540, K_PIN, d * 1.5f); if (b) { b->pierce = 1 << 30; b->bounce = 1 << 30; b->life = 5; } } g_au.play(S_CLACK, 0.3f, -0.5f, 1.8f); }
+        if (tick(U_CRACKER, gadEvery(U_CRACKER, 1.3f))) { Bullet* b = gadBullet(mx, my, rr.r(-0.08f, 0.08f), 520, K_CRACK, d); if (b) b->life = 2; }
+        if (tick(U_MORTAR, gadEvery(U_MORTAR, 1.5f))) { Bullet* b = gadBullet(mx - 10, my - 10, 0, 0, K_DOG, d * 2); if (b) { b->vx = rr.r(300, 460); b->vy = -rr.r(300, 420); b->bounce = 1; b->splash = 30.0f + 6 * lv[U_MORTAR]; b->life = 4; } g_au.play(S_PEW, 0.3f, -0.5f, 0.4f); }
+        if (tick(U_AIRRAID, gadEvery(U_AIRRAID, 1.4f))) { int n = 2 + lv[U_AIRRAID]; for (int i = 0; i < n; i++) { Bullet* b = gadBullet(rr.r(260, PF_R - 20), PF_Y + 4.0f - i * 14, 0, 0, K_RAID, d * 2); if (b) { b->vx = -60; b->vy = 240; b->bounce = 1; b->splash = 26; b->life = 4; } } g_au.play(S_LASER, 0.25f, 0, 0.3f); }
+    }
+    // per-kind flight paths: they all work by steering the velocity, so the normal stepping/collision code still applies
+    void moveFunky(Bullet& b, float dt) {
+        b.t += dt;
+        switch (b.kind) {
+            case K_SINE: { const float A = 30, W = 12; b.vy = A * W * cosf(W * b.t + b.par); break; }
+            case K_ZIG: b.vy = ((((int)((b.t + 0.07f) / 0.14f)) & 1) ? 1 : -1) * 380 * b.par; break;
+            case K_FRIS: { float ovx = b.vx; b.vx -= 700 * dt; b.vy = b.par * 260 * sinf(b.t * 2.9f); if (ovx > 0 && b.vx <= 0) b.nhit = 0;   // on the way back it can hit them all again
+                if (b.vx < 0 && b.x < px + 40) b.dead = true; break; }
+            case K_SPIRAL: { float a = atan2f(b.vy, b.vx) + 1.5f * dt, s = sqrtf(b.vx * b.vx + b.vy * b.vy); b.vx = cosf(a) * s; b.vy = sinf(a) * s; break; }
+            case K_ORBIT: b.vx = (b.ang - b.x) / tmax(dt, 1e-4f); b.vy = (b.par - b.y) / tmax(dt, 1e-4f); b.life = 1e9f;
+                b.rehit -= dt; if (b.rehit <= 0) { b.nhit = 0; b.rehit = 0.3f; } break;
+            case K_PIN: b.rehit -= dt; if (b.rehit <= 0) { b.nhit = 0; b.rehit = 0.4f; } break;
+            case K_CRACK: if (b.t > 0.35f) { crackerPop(b); b.dead = true; } break;
+            case K_DOG: b.vy += 700 * dt; if (b.bounce == 0) boomAt(b, b.splash); break;
+            case K_RAID: b.vy += 500 * dt; if (b.bounce == 0) boomAt(b, b.splash); break;
+        }
+    }
     void fire() {
         int n = pellets(); float mx = muzzleX(), my = aimY; float spread = n > 1 ? tmin(0.075f, 0.9f / n) : 0;
         for (int i = 0; i < n; i++) addBullet(mx, my + (n > 1 ? rr.r(-1.5f, 1.5f) : 0), (i - (n - 1) * 0.5f) * spread + rr.r(-0.01f, 0.01f), 950, 0, dmg());
@@ -229,7 +283,7 @@ struct Game {
         if (pressed) pressBuf = 0.18f; else pressBuf -= dt;
         if (reloadT > 0) { if (pw[PW_MINIGUN] > 0) reloadT = 0;
             else { reloadT -= dt; if (!reloadSnd && reloadT < reloadMax * 0.35f) { g_au.play(S_CLACK, 0.6f); reloadSnd = true; } if (reloadT <= 0) { reloadT = 0; ammo = magSize(); g_au.play(S_BOLT, 0.5f, 0, 1.3f); } return; } }
-        bool autoF = lv[U_AUTO] > 0 || pw[PW_MINIGUN] > 0; bool want = autoF ? (held || pressBuf > 0) : pressBuf > 0;
+        bool want = held || pressBuf > 0;   // full auto is standard issue: hold the button
         if (!want || fireCd > 0) return;
         if (ammo <= 0 && pw[PW_MINIGUN] <= 0) { startReload(); return; }
         pressBuf = 0; fire();
@@ -503,6 +557,7 @@ struct Game {
             static const float OX[6] = { 120, 120, 170, 170, 80, 80 }, OY[6] = { -60, 60, -105, 105, -120, 120 };
             for (size_t i = 0; i < eagles.size(); i++) { Eagle& g = eagles[i]; float tx = px + OX[i % 6], ty = aimY + OY[i % 6] + sinf((float)t * 3 + g.ph) * 10; g.x += (tx - g.x) * tmin(1.0f, dt * 7); g.y += (ty - g.y) * tmin(1.0f, dt * 7);
                 g.shootT -= dt; if (g.shootT <= 0) { addBullet(g.x + 24, g.y - 2, 0, 900, 3, dmg()); g.shootT = tmax(0.12f, fireInterval() * 1.2f); } }
+            updateGadgets(dt);
             if (lv[U_MISSILE]) { missileT -= dt; if (missileT <= 0) { Bullet* b = addBullet(px + 40, aimY - 20, -0.9f, 320, 2, 4.0f + 2 * lv[U_MISSILE]); if (b) { b->splash = 34; b->homing = 6; b->pierce = 0; b->bounce = 0; b->life = 3; }
                 missileT = 3.0f * powf(0.72f, (float)(lv[U_MISSILE] - 1)); g_au.play(S_PEW, 0.35f, -0.5f, 0.5f); } }
         }
@@ -536,18 +591,21 @@ struct Game {
                 if (best) { float sp = sqrtf(b.vx * b.vx + b.vy * b.vy), a = atan2f(b.vy, b.vx), ta = atan2f(best->y - b.y, best->x - b.x), da = ta - a; while (da > PI) da -= 2 * PI; while (da < -PI) da += 2 * PI;
                     a += clampf(da, -b.homing * dt, b.homing * dt); if (b.kind == 2) sp = tmin(sp + 900 * dt, 750.0f); b.vx = cosf(a) * sp; b.vy = sinf(a) * sp; } }
             if (b.kind == 2 && rr.chance(0.6f)) part(P_PUFF, b.x, b.y, 0, 0, 0.35f, 0xffd8d8d8u, 2.5f);
+            if (b.kind >= K_SINE) { moveFunky(b, dt); if (b.dead) continue; }
             float sp = sqrtf(b.vx * b.vx + b.vy * b.vy) * dt; int steps = tmax(1, (int)(sp / 8));
             for (int k = 0; k < steps && !b.dead; k++) {
                 b.x += b.vx * dt / steps; b.y += b.vy * dt / steps;
                 if ((b.y < PF_Y + 2 && b.vy < 0) || (b.y > PF_B - 2 && b.vy > 0)) { if (b.bounce > 0) { b.bounce--; b.vy = -b.vy; } else { b.dead = true; break; } }
-                if (b.x > PF_R + 10 || b.x < PF_X - 10) { b.dead = true; break; }
+                if (b.kind == K_PIN && b.x > PF_R - 6 && b.vx > 0) b.vx = -b.vx;   // the pinball comes back off the right wall
+                else if (b.kind != K_ORBIT && (b.x > PF_R + 10 || b.x < PF_X - 10)) { b.dead = true; break; }
                 const std::vector<int>& col = gridCol(b.x);
                 for (int ei : col) { Enemy& e = en[ei];
                     if (e.dead) continue; if (fabsf(b.x - e.x) > e.hw + 3 || fabsf(b.y - e.y) > e.hh + 3) continue;
                     bool seen = false; for (int h = 0; h < b.nhit; h++) if (b.hit[h] == e.uid) seen = true; if (seen) continue;
                     if (b.nhit < 6) b.hit[b.nhit++] = e.uid; else { for (int h = 0; h < 5; h++) b.hit[h] = b.hit[h + 1]; b.hit[5] = e.uid; }
                     float d = b.dmg; damageEnemy(e, d); part(P_DOT, b.x, b.y, rr.r(-80, 0), rr.r(-60, 60), 0.2f, 0xffffff80u);
-                    if (b.splash > 0) { explode(b.x, b.y, b.splash, d * 0.6f, &e); if (b.kind == 1) fireworkBurst(b.x, b.y, 14); }
+                    if (b.splash > 0) { explode(b.x, b.y, b.splash, d * 0.6f, &e); if (b.kind == 1 || b.kind == K_DOG || b.kind == K_RAID) fireworkBurst(b.x, b.y, 14); }
+                    if (b.kind == K_CRACK) { crackerPop(b); b.dead = true; break; }
                     if (b.pierce > 0) b.pierce--; else { b.dead = true; break; }
                 }
                 if (b.dead) break;
@@ -583,8 +641,8 @@ struct Game {
     void rollShop() {
         std::vector<int> c; for (int u = 0; u < U_COUNT; u++) { if (u == U_HEAL) { if (feathers < maxFeathers()) c.push_back(u); continue; } if (lv[u] < UPS[u].max) c.push_back(u); }
         for (int i = 0; i < 4; i++) shopItems[i] = -1;
-        int n = 0; if (lv[U_AUTO] == 0 && level <= 2) { shopItems[n++] = U_AUTO; c.erase(std::remove(c.begin(), c.end(), (int)U_AUTO), c.end()); }
-        while (n < 4 && !c.empty()) { int k = rr.i((int)c.size()); shopItems[n++] = c[k]; c.erase(c.begin() + k); }
+        int n = 0, funky = 0;   // at most two funky guns per roll, so the basics (damage, barrels...) keep showing up
+        while (n < 4 && !c.empty()) { int k = rr.i((int)c.size()); int u = c[k]; c.erase(c.begin() + k); bool f = u >= U_SINE && u <= U_AIRRAID; if (f && funky >= 2) continue; funky += f; shopItems[n++] = u; }
     }
     void openShop() { state = ST_SHOP; levelT = 0; rollShop(); rerollCost = 15 + level * 8; g_au.musicK = 0.5f; for (auto& p : pk) if (p.kind == PK_COIN) collect(p); }
     void closeShop() { state = ST_PLAY; g_au.musicK = 1; invul = tmax(invul, 0.8f); }   // the fight picks up right where it froze

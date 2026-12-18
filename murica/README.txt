@@ -10,7 +10,7 @@ Run murica_prebuilt.exe.
 CONTROLS
 --------
 Mouse up/down     Captain Murica's height. It is the mouse's height, exactly - no smoothing, no lag.
-Left click        Shoot (buy Full Auto in the store to just hold the button). Space also shoots.
+Left click        Shoot - hold it down for full auto. Space also shoots.
 Right click / R   Reload early
 Right click       While reloading: QUICK RELOAD. A bar appears over the Captain (and in the panel) with a
                   yellow marker at 50%. Right click while the needle is on it and the clip is full at once.
@@ -51,9 +51,15 @@ THE GAME
 - Shoot the blue star badges for power-ups: Minigun, Spread Shot, Fireworks, Slow-mo, Star Shield,
   Double Cash, Eagle Squad, Freedom Nuke. Golden eagles and blue balloons carry them.
 - Between waves the Freedom Store sells upgrades that stack: Rapid Fire, Extended Mag, Speed Loader,
-  Extra Barrel, Armor Piercing, Hollow Points, Explosive Rounds, Full Auto, Bald Eagle wingmen,
+  Extra Barrel, Armor Piercing, Hollow Points, Explosive Rounds, Bald Eagle wingmen,
   Thick Plumage, Cash Magnet, Ricochet, Smart Rounds, Patriot Missiles, Grand Finale, First Aid.
-  You start with a sad bolt-action rifle. You will not end with one.
+  You start with a sad (but fully automatic) rifle. You will not end with one.
+- Funky guns fire on their own, each in its own pattern, and get faster/bigger per level:
+  Double Helix (twin shots weaving round each other), Zig-Zag Rounds, Freedom Frisbee (flies out,
+  curves back, hits on the way back too), Star Spiral, Orbiting Stars (circle you and grind anything
+  close), Pinball Wizard (bounces off every wall), Firecrackers (pop into a ring of sparks),
+  Hot Dog Mortar (explosive wieners lobbed in an arc) and Air Raid (bombs rain from the sky).
+  The store offers at most two funky guns per roll, so the basics keep turning up.
 
 The high score and options are kept in murica.sav next to the exe.
 
