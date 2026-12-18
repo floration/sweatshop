@@ -17,7 +17,8 @@ down. It grows from 40% to full size (1.1x the hitbox radius) as they come down 
 ground, but never fades: it's always SHADOW DARKNESS dark (5% by default), fog or not. It's drawn in the
 effects pass, which is now premultiplied (vk.h blend 3): glows still add, the shadow darkens.
 
-HUD: the guns are listed top to bottom in the bottom-right corner (the last one level with the bottom of the health
+HUD: a picked-up item's name shows at the bottom centre (level with the bottom of the health number) and fades.
+The guns are listed top to bottom in the bottom-right corner (the last one level with the bottom of the health
 number) as slots with each gun's name in text, the name in the gun's own colour and a vertical bar against the slot's left edge in that colour (bar and name grey when
 not owned) and the refire line along the bottom in that colour too; the selected gun's bar and name are white and its
 refire line grey (the icons, goochie's SVGs in src\icons.h, are used for the map's

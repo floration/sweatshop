@@ -1455,7 +1455,11 @@ static void drawHud(bool scores) {
     char pc[16]; snprintf(pc, sizeof pc, "%d%%", (int)(armorProt(at) * 100 + 0.5f));
     text(80 * u, by, big, pc, 1, 1, 1);
   }
-  if (gPickT > 0) text(14 * u, by - 26 * u, 1.5f * u > 1 ? floorf(1.5f * u) : u, gPick, 1, 1, 0.6f, minf(gPickT, 1.0f));
+  // the picked-up item's name: bottom centre (goochie), its bottom level with the bottom of the health number
+  if (gPickT > 0) {
+    float ps = 1.5f * u > 1 ? floorf(1.5f * u) : u;
+    text(W / 2, by + capH(big) - capH(ps), ps, gPick, 1, 1, 0.6f, minf(gPickT, 1.0f), 1);
+  }
   // weapon list (goochie): no separate current-weapon name / ammo any more; the guns are stacked vertically in the
   // bottom-right corner where that was, the last one level with the bottom of the health number. No ammo counts;
   // RELOAD shows beside the pistol's slot while it reloads. Each slot shows its refire timer along the bottom.
