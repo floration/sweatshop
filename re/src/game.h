@@ -45,7 +45,8 @@ struct Engine {
         for (size_t pi = 0; pi < P.size(); pi++) { const RPoly& rp = P[pi]; const vec3* fc = &flashCols[pi * 4]; float tot = 0; for (int i = 0; i < 4; i++) tot += fc[i].x + fc[i].y + fc[i].z; if (tot < .01f) continue;
             if (dot(rp.nrm, g.camPos - rp.p[0]) <= 0) continue; Prim p; p.n = (u8)rp.n; bool ok = true; float zs = 0;
             for (int i = 0; i < rp.n && ok; i++) { if (!g.rtp(rp.p[i], p.v[i])) { ok = false; break; } zs += p.v[i].z; int s = S.gouraud ? i : 0;
-                p.v[i].r = (u8)tmin(255, (int)(fc[s].x * rp.pc[s][0])); p.v[i].g = (u8)tmin(255, (int)(fc[s].y * rp.pc[s][1])); p.v[i].b = (u8)tmin(255, (int)(fc[s].z * rp.pc[s][2])); p.v[i].u = rp.u[i]; p.v[i].v = rp.v[i]; }
+                float keep = 1 - fogAt(p.v[i].z);   // the added light fades into the fog like the picture under it
+                p.v[i].r = (u8)tmin(255, (int)(fc[s].x * rp.pc[s][0] * keep)); p.v[i].g = (u8)tmin(255, (int)(fc[s].y * rp.pc[s][1] * keep)); p.v[i].b = (u8)tmin(255, (int)(fc[s].z * rp.pc[s][2] * keep)); p.v[i].u = rp.u[i]; p.v[i].v = rp.v[i]; }
             if (!ok) continue; p.flags = PF_GOUR | PF_3D | PF_SEMI | PF_ALLSEMI | PF_MASKPX; p.semi = 1; applyTex(p, wm.tex[rp.tex], true); p.maskZ = 0;
             int z = (int)(zs / rp.n); if (rp.kind == K_FLOOR && S.otSort) z = 65535; ot.add(z, p); }
     }
@@ -63,8 +64,38 @@ struct Engine {
     void loadBgs() { bgs.assign(sc.cams.size(), Background()); for (size_t i = 0; i < sc.cams.size(); i++) loadBackground(bgs[i], bgPath(sc, sc.cams[i])); }
     bool fresh(int i) const { return i >= 0 && i < (int)bgs.size() && i < (int)sc.cams.size() && bgs[i].ok && bgs[i].hash == sc.camHash(sc.cams[i]); }
 
+    // ---- distance fog: one setting for the whole frame (the game eases it to the room you are in). The live polygons get it
+    // per vertex (GTE depth cue); the baked picture gets the same curve per pixel from a depth map of its camera, so the
+    // two meet seamlessly. Changing fog never needs a rebake.
+    struct Fog { float nearM = 7, farM = 18; vec3 col = { 0, 0, 0 }; } fog;
+    void fogFromScene() { fog.nearM = sc.fogNear; fog.farM = sc.fogFar; fog.col = sc.fogCol; }
+    float fogAt(float zmm) const { if (!psx::S.fog) return 0; return clampf((zmm - fog.nearM * 1000) / tmax(1.0f, (fog.farM - fog.nearM) * 1000), 0, 1); }
+    std::vector<std::vector<float>> fogZ; std::vector<u32> fogZKey; std::vector<float> fpFogZ; std::vector<u16> fog555; std::vector<u32> fog888;
+    // view depth (mm) of every pixel of a camera, ray cast against the scene (all cores; ~10 ms)
+    static std::vector<float> depthMap(const Scene& sc, const psx::Gte& g) {
+        using namespace psx; std::vector<float> z(SW * SH, 1e7f); vec3 f = V(g.camR.m[2][0], g.camR.m[2][1], g.camR.m[2][2]);
+        int nt = tclamp((int)std::thread::hardware_concurrency(), 1, 16); std::vector<std::thread> th;
+        for (int k = 0; k < nt; k++) th.emplace_back([&, k]() { for (int y = k; y < SH; y += nt) for (int x = 0; x < SW; x++) { vec3 d = camRay(g, x + .5f, y + .5f); float t = 200; if (sc.bvh.hit(g.camPos, d, t) >= 0) z[y * SW + x] = t * dot(d, f) * 1000; } });
+        for (auto& t : th) t.join(); return z;
+    }
+    const std::vector<float>& camFogZ(int ci) {
+        if ((int)fogZ.size() != (int)bgs.size()) { fogZ.assign(bgs.size(), {}); fogZKey.assign(bgs.size(), 0); }
+        if (fogZ[ci].empty() || fogZKey[ci] != bgs[ci].hash) { fogZ[ci] = depthMap(sc, camGte(ci)); fogZKey[ci] = bgs[ci].hash; }
+        return fogZ[ci];
+    }
+    // the baked picture with the fog laid over it (null when there is nothing to fog)
+    bool fogBackground(const Background& bg, const std::vector<float>& z) {
+        using namespace psx; if (!S.fog || z.size() != (size_t)SW * SH || fog.farM <= fog.nearM) return false;
+        fog555 = bg.c555; fog888 = bg.c888; int fc[3] = { (int)(fog.col.x * 255), (int)(fog.col.y * 255), (int)(fog.col.z * 255) }; bool any = false;
+        for (int i = 0; i < SW * SH; i++) { float f = fogAt(z[i]); if (f <= 0) continue; any = true; int w = (int)(f * 256);
+            auto mixc = [&](int c, int k) { return c + (((fc[k] - c) * w) >> 8); };
+            if (i < (int)fog888.size()) { u32 c = fog888[i]; fog888[i] = RGBc(mixc(c & 255, 0), mixc(c >> 8 & 255, 1), mixc(c >> 16 & 255, 2)); }
+            if (i < (int)fog555.size()) { u32 c = from555(fog555[i]); fog555[i] = rgb555(mixc(c & 255, 0), mixc(c >> 8 & 255, 1), mixc(c >> 16 & 255, 2)); } }
+        return any;
+    }
+
     psx::LightRig rigAt(vec3 c) const {
-        psx::LightRig L; L.amb = sc.ambient * 2.6f + V(.10f, .10f, .10f); L.fogCol = sc.fogCol; L.fogNear = sc.fogNear * 1000; L.fogFar = sc.fogFar * 1000;
+        psx::LightRig L; L.amb = sc.ambient * 2.6f + V(.10f, .10f, .10f); L.fogCol = fog.col; L.fogNear = fog.nearM * 1000; L.fogFar = fog.farM * 1000;
         struct Cand { float score, a; int i; }; std::vector<Cand> best;
         for (size_t i = 0; i < sc.lights.size(); i++) { const Light& l = sc.lights[i]; float d = len(l.p - c); if (d > l.radius) continue; float w = 1 - (d / l.radius) * (d / l.radius); float att = w * w * 2.6f * l.power / (1 + d * d * .35f);
             vec3 dl = norm(l.p - c); float vis = sc.bvh.occluded(c, dl, d - .05f) ? .2f : 1.0f; Cand cd = { att * vis * (l.col.x + l.col.y + l.col.z), att * vis, (int)i }; best.push_back(cd); }
@@ -80,7 +111,9 @@ struct Engine {
         using namespace psx; gpu.beginFrame(); ot.clear(); Gte g = camGte(ci);
         bool fp = ci == FP_CAM; bool useBg = !realtime && (fp ? fpBg.ok : fresh(ci)); int cf = fp ? fpFloor : ci >= 0 && ci < (int)sc.cams.size() ? sc.cams[ci].floor : -1;
         if (fl.on) computeFlash(cf);
-        if (useBg) { const Background& bg = fp ? fpBg : bgs[ci]; gpu.loadBackground(bg.c555.data(), bg.c888.data()); gpu.bgMask = bg.depth.data(); if (fl.on) flashPass(g); }
+        if (useBg) { const Background& bg = fp ? fpBg : bgs[ci];
+            if (fogBackground(bg, fp ? fpFogZ : camFogZ(ci))) gpu.loadBackground(fog555.data(), fog888.empty() ? 0 : fog888.data()); else gpu.loadBackground(bg.c555.data(), bg.c888.data());
+            gpu.bgMask = bg.depth.data(); if (fl.on) flashPass(g); }
         else { gpu.clearDraw(0); gpu.bgMask = 0; LightRig fr = rigAt(V(0, 0, 0)); wm.draw(ot, g, fr, -1, cf, fl.on ? &flashCols : 0); }
         if (withActor) {
             LightRig L = rigAt(pos + V(0, 1.1f, 0));
@@ -114,7 +147,7 @@ struct Engine {
     void blood(const psx::Gte& g, vec3 w, float size) {
         using namespace psx; float sx, sy, z; if (!g.project(w, sx, sy, z)) return; float r = tmax(.6f, size * g.H / (z / 1000) * .5f); Prim p; p.n = 4;
         vec3 toCam = g.camPos - w; vec3 lc = litColor(w, len(toCam) > 1e-4f ? norm(toCam) : V(0, 1, 0), V(.62f, .04f, .03f));
-        float xs[4] = { sx - r, sx + r, sx - r, sx + r }, ys[4] = { sy - r, sy - r, sy + r, sy + r }; for (int i = 0; i < 4; i++) { p.v[i].x = xs[i]; p.v[i].y = ys[i]; p.v[i].z = z; setRGB(p.v[i], lc); }
+        float xs[4] = { sx - r, sx + r, sx - r, sx + r }, ys[4] = { sy - r, sy - r, sy + r, sy + r }; lc = mix(lc, fog.col, fogAt(z)); for (int i = 0; i < 4; i++) { p.v[i].x = xs[i]; p.v[i].y = ys[i]; p.v[i].z = z; setRGB(p.v[i], lc); }
         p.flags = 0; p.maskZ = (u16)tclamp((int)z, 0, 65534); ot.add((int)z - 40, p);
     }
     // a blood pool: a ragged dark disc lying on the floor (a fan of quads)
@@ -124,7 +157,7 @@ struct Engine {
         // lit per vertex (gouraud), so a flashlight edge or a lamp's falloff runs across the pool like it does across the floor
         const vec3 alb = V(.42f, .02f, .02f), up = V(0, 1, 0); vec3 cc = litColor(c, up, alb), rc[N]; for (int i = 0; i < N; i++) rc[i] = litColor(rim[i], up, alb);
         for (int i = 0; i < N; i += 2) { vec3 q[4] = { c, rim[i], rim[(i + 1) % N], rim[(i + 2) % N] }; vec3 qc[4] = { cc, rc[i], rc[(i + 1) % N], rc[(i + 2) % N] }; Prim p; p.n = 4; float zs = 0; bool ok = true;
-            int ord[4] = { 0, 1, 3, 2 }; for (int k = 0; k < 4; k++) { if (!g.rtp(q[ord[k]], p.v[k])) { ok = false; break; } zs += p.v[k].z; setRGB(p.v[k], qc[ord[k]]); }
+            int ord[4] = { 0, 1, 3, 2 }; for (int k = 0; k < 4; k++) { if (!g.rtp(q[ord[k]], p.v[k])) { ok = false; break; } zs += p.v[k].z; setRGB(p.v[k], mix(qc[ord[k]], fog.col, fogAt(p.v[k].z))); }
             if (!ok) continue; p.flags = PF_3D | PF_GOUR; int z = (int)(zs / 4); p.maskZ = (u16)tclamp(z, 0, 65534); ot.add(z + 150, p); }
     }
     void overlays(float flash, float fade) {
@@ -179,7 +212,7 @@ struct Game {
     // ---- first-person shooting: Q close to a zombie. 1 fade out (the view is baked meanwhile on a worker thread),
     // 2 black until the bake is done, 3 fade in, 4 shooting with a screen-space crosshair, 5 fade out after the kill, 6 fade back in
     int fpPhase = 0, fpTarget = -1; float fpT = 0, fpKillT = -1, chX = 160, chY = 120, fpRecoil = 0, fpHitT = 0, fpBakeMs = 0; int lastMx = -1, lastMy = -1; bool fpHead = false;
-    std::thread fpThread; std::atomic<bool> fpDone{ false }; Background fpRes; psx::Gte fpNextG; bool fpTurning = false; static constexpr float FP_FADE = .35f, FP_RANGE = 5.0f;
+    std::thread fpThread; std::atomic<bool> fpDone{ false }; Background fpRes; std::vector<float> fpFogRes; psx::Gte fpNextG; bool fpTurning = false; static constexpr float FP_FADE = .35f, FP_RANGE = 5.0f;
     ~Game() { fpStop(); }
     void fpStop() { if (fpThread.joinable()) fpThread.join(); fpPhase = 0; }
     vec3 eye() const { return pos + V(0, 1.55f, 0); }
@@ -202,7 +235,7 @@ struct Game {
         if (fpThread.joinable()) fpThread.join(); fpTurning = fpPhase != 0; fpPhase = 1; fpT = 0;
         Cam c; c.name = "_fp"; c.floor = floor; c.fov = 62; c.pos = eye(); c.tgt = tgt;
         fpNextG.setCamera(c.pos, c.tgt, c.fov); fpDone = false;   // swapped in once the bake is ready (a turn keeps showing the old view while it fades)
-        fpThread = std::thread([this, c]() { DWORD t0 = GetTickCount(); fpRes = bakeCamera(E->sc, c, 0, false); fpBakeMs = (float)(GetTickCount() - t0); fpDone = true; });
+        psx::Gte ng = fpNextG; fpThread = std::thread([this, c, ng]() { DWORD t0 = GetTickCount(); fpRes = bakeCamera(E->sc, c, 0, false); fpFogRes = Engine::depthMap(E->sc, ng); fpBakeMs = (float)(GetTickCount() - t0); fpDone = true; });
     }
     int fpPitch = 1; static constexpr float PITCH_DY[3] = { 1.6f, -.45f, -3.2f };   // look up / ahead / down (height change over 4 m)
     void fpTurn(float dir, int pitchStep = 0) { yaw = wrapAngle(yaw + dir * PI / 4); fpPitch = tclamp(fpPitch + pitchStep, 0, 2); vec3 f = fwdOf(yaw); fpLookAt(eye() + f * 4 + V(0, PITCH_DY[fpPitch], 0)); }
@@ -279,7 +312,7 @@ struct Game {
         if (invT > 0) invT -= dt; gunUp = clampf(gunUp + (aiming ? dt : -dt) * 6, 0, 1);
         switch (fpPhase) {
         case 1: fadeT = tmax(fadeT, fpT / FP_FADE); if (fadeT >= 1) { fpPhase = 2; fpT = 0; } return;
-        case 2: fadeT = 1; if (fpDone) { fpThread.join(); E->fpBg = std::move(fpRes); fpRes = Background(); E->fpG = fpNextG; E->fpFloor = floor; E->fpPos = fpNextG.camPos; fpPhase = 3; fpT = 0; fpTurning = false; } return;
+        case 2: fadeT = 1; if (fpDone) { fpThread.join(); E->fpBg = std::move(fpRes); fpRes = Background(); E->fpFogZ = std::move(fpFogRes); fpFogRes.clear(); E->fpG = fpNextG; E->fpFloor = floor; E->fpPos = fpNextG.camPos; fpPhase = 3; fpT = 0; fpTurning = false; } return;
         case 3: fadeT = 1 - fpT / FP_FADE; if (fpT >= FP_FADE) { fpPhase = 4; fpT = 0; fadeT = 0; } break;
         case 5: fadeT = fpT / FP_FADE; updateZombies(dt);
             if (fpT >= FP_FADE) { fpPhase = 6; fpT = 0; anim = lastAnim = A_IDLE; animT = 0; blendT = 1; lastPose = E->chr.anims.sample(A_IDLE, 0); cam = pickCamera(cam); } return;
@@ -305,8 +338,15 @@ struct Game {
         if ((targetDown && fpKillT > 1.1f) || hit('Q')) { fpPhase = 5; fpT = 0; showNotes = false; }
     }
 
+    // the fog of the room you stand in (or the scene's), eased so walking through a door doesn't pop it
+    void easeFog(float k) {
+        const Scene& sc = E->sc; Engine::Fog tg; tg.nearM = sc.fogNear; tg.farM = sc.fogFar; tg.col = sc.fogCol;
+        int r = sc.roomAt(floor, P(pos.x, pos.z)); if (r < 0 && cam >= 0 && cam < (int)sc.cams.size()) r = sc.roomAt(floor, P(sc.cams[cam].pos.x, sc.cams[cam].pos.z));
+        if (r >= 0 && sc.rooms[r].fog) { tg.nearM = sc.rooms[r].fogNear; tg.farM = sc.rooms[r].fogFar; tg.col = sc.rooms[r].fogCol; }
+        k = clampf(k, 0, 1); Engine::Fog& f = E->fog; f.nearM += (tg.nearM - f.nearM) * k; f.farM += (tg.farM - f.farM) * k; f.col = mix(f.col, tg.col, k);
+    }
     void start(int f, P2 p, float y) { fpStop(); noteT = 0; E->taken.clear(); inventory.clear(); notes.clear(); showNotes = false; fpTurning = false; floor = f; pos = V(p.x, E->sc.elev(f), p.z); yaw = y; t = animT = 0; anim = lastAnim = A_IDLE; blendT = 1; sparks.clear(); flash = 0; doorPhase = 0; cam = pickCamera(-1); fadeT = 0; lastPose = E->chr.anims.sample(A_IDLE, 0);
-        hp = 100; hurtT = 0; deadT = -1; dmgFlash = 0; aimTurnT = 0; wasAim = false; shotsHit = bites = 0; zs.clear();
+        hp = 100; hurtT = 0; deadT = -1; dmgFlash = 0; aimTurnT = 0; wasAim = false; shotsHit = bites = 0; zs.clear(); easeFog(1);
         for (size_t i = 0; i < E->sc.enemies.size(); i++) { const Enemy& e = E->sc.enemies[i]; Zombie z; z.name = e.name; z.floor = e.floor; z.pos = V(e.p.x, E->sc.elev(e.floor), e.p.z); z.yaw = e.yaw; z.hp = e.hp; z.seed = hashf((int)i, 7, 3) * 6.28f; z.stT = z.seed; z.from = zPose(z); zs.push_back(z); } }
     Key zPose(const Zombie& z) const { Key k = zombiePose(z.st, z.stT, z.seed); return z.blendT < 1 ? Anims::blend(z.from, k, z.blendT) : k; }
     void zSet(Zombie& z, int st) { z.from = zPose(z); z.blendT = 0; z.st = st; z.stT = 0; z.bit = false; }
@@ -388,6 +428,7 @@ struct Game {
 
     void update(float dt) {
         const Scene& sc = E->sc; t += dt; frames++; if (noteT > 0) noteT -= dt; if (fireCool > 0) fireCool -= dt; flash = tmax(0.0f, flash - dt * 9);
+        easeFog(dt * 2.5f);
         if (doorPhase) {
             doorT += dt;
             if (doorPhase == 1 && doorT >= .3f) { doorPhase = 2; doorT = 0; }

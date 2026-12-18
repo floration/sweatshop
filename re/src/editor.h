@@ -485,6 +485,9 @@ struct Editor {
             F("plan image", f.plan.empty() ? "(none: ctrl+I)" : f.plan, [this, &f](const std::string& s) { f.plan = s == "(none: ctrl+I)" ? "" : s; plans.erase(s); });
             NF("wall gap (all)", "", [&c] { return c.wallT; }, [this, &c](float v) { c.wallT = clampf(v, .05f, 2); say("wall gap " + fs(c.wallT) + " m - ctrl+T tidies existing rooms to it"); }, .05f, false, false);
             NR("plan px/m", "", f.planPPM, 1, 1, 10000, false, false); NR("plan x z", "x", f.planX, .1f, -1e4f, 1e4f, false, false); NR("plan x z", "z", f.planZ, .1f, -1e4f, 1e4f, true, false);
+            NF("default fog start end (m)", "start", [&c] { return c.fogNear; }, [&c](float v) { c.fogNear = clampf(v, 0, tmax(c.fogFar - .1f, 0.0f)); }, .25f, false, false);
+            NF("default fog start end (m)", "end", [&c] { return c.fogFar; }, [&c](float v) { c.fogFar = clampf(v, c.fogNear + .1f, 500); }, .25f, true, false);
+            NR("default fog colour", "r", c.fogCol.x, .05f, 0, 1, false, false); NR("default fog colour", "g", c.fogCol.y, .05f, 0, 1, true, false); NR("default fog colour", "b", c.fogCol.z, .05f, 0, 1, true, false);
             int nr = 0, nd = 0, nb = 0; for (auto& r : c.rooms) nr += r.floor == floor; for (auto& o : c.openings) nd += o.floor == floor; for (auto& b : c.boxes) nb += b.floor == floor;
             R("contents", std::to_string(nr) + " rooms, " + std::to_string(nd) + " doors/windows, " + std::to_string(nb) + " boxes");
             F("description", f.desc, [&f](const std::string& s) { f.desc = s; })->multi = true;
@@ -502,6 +505,13 @@ struct Editor {
             C("floor material", MAT_NAMES[r.fmat], matC(r.fmat)); NC("floor colour", r.fcol);
             C("wall material", MAT_NAMES[r.wmat], matC(r.wmat)); NC("wall colour", r.wcol);
             C("ceiling material", MAT_NAMES[r.cmat], matC(r.cmat)); NC("ceiling colour", r.ccol);
+            // distance fog, applied live over the baked picture too - no rebake needed
+            C("fog", r.fog ? "own (this room)" : "scene default", [&r, &c](int) { r.fog = !r.fog; if (r.fog && r.fogFar <= r.fogNear) { r.fogNear = c.fogNear; r.fogFar = c.fogFar; } }, false);
+            if (r.fog) {
+                NF("fog start end (m)", "start", [&r] { return r.fogNear; }, [&r](float v) { r.fogNear = clampf(v, 0, tmax(r.fogFar - .1f, 0.0f)); }, .25f, false, false);
+                NF("fog start end (m)", "end", [&r] { return r.fogFar; }, [&r](float v) { r.fogFar = clampf(v, r.fogNear + .1f, 500); }, .25f, true, false);
+                NR("fog colour", "r", r.fogCol.x, .05f, 0, 1, false, false); NR("fog colour", "g", r.fogCol.y, .05f, 0, 1, true, false); NR("fog colour", "b", r.fogCol.z, .05f, 0, 1, true, false);
+            }
             char b[96]; snprintf(b, sizeof b, "%d corners, %.1f m2 (drag the white dots)", (int)r.pts.size(), fabsf(polyArea(r.pts))); R("shape", b);
             F("description", r.desc, [&r](const std::string& s) { r.desc = s; })->multi = true;
         } else if (sf == T_DOOR) {

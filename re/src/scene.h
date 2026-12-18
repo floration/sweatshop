@@ -18,7 +18,8 @@ struct Face {
     vec3 o, tu, tv; float su = 1, sv = 1;   // local frame: s = dot(p-o,tu) in [0,su], t = dot(p-o,tv) in [0,sv]
 };
 struct Floor { std::string name = "1F", desc, plan; float elev = 0, planPPM = 50, planX = 0, planZ = 0; };
-struct Room { std::string name, desc; int floor = 0; std::vector<P2> pts; float h = 3; int fmat = M_TILE, wmat = M_PLASTER, cmat = M_CEIL; vec3 fcol = { .6f, .58f, .52f }, wcol = { .6f, .58f, .52f }, ccol = { .7f, .7f, .68f }; };
+struct Room { std::string name, desc; int floor = 0; std::vector<P2> pts; float h = 3; int fmat = M_TILE, wmat = M_PLASTER, cmat = M_CEIL; vec3 fcol = { .6f, .58f, .52f }, wcol = { .6f, .58f, .52f }, ccol = { .7f, .7f, .68f };
+    bool fog = false; float fogNear = 2, fogFar = 9; vec3 fogCol = { 0, 0, 0 }; };   // fog: own distance fog (else the scene's)
 enum { DOOR_OPEN = 0, DOOR_TRANSITION = 1 };
 // swing: hinge 0 = auto (hinged on the viewer's left, pushed open), 1 = at end A, 2 = at end B; opens 1 = toward the right of A->B (+n), 2 = toward the left
 struct Opening { std::string name, desc, link; int floor = 0, type = DOOR_TRANSITION, hinge = 0, opens = 1; P2 a, b; float lo = 0, hi = 2.2f, depth = .6f; bool door = true; };
@@ -170,7 +171,7 @@ struct Scene {
         std::string keepPath = path; *this = Scene(); path = keepPath;
         std::vector<std::string> lines; { std::string c; for (char ch : all) { if (ch == '\n') { lines.push_back(c); c.clear(); } else c += ch; } if (!c.empty()) lines.push_back(c); }
         Room* cur = 0; bool legacyPlan = false; Floor legacy;
-        static const std::map<std::string, int> A_ROOM = { {"f",1},{"h",1},{"height",1},{"floor",4},{"wall",4},{"ceil",4},{"desc",1} };
+        static const std::map<std::string, int> A_ROOM = { {"f",1},{"h",1},{"height",1},{"floor",4},{"wall",4},{"ceil",4},{"desc",1},{"fog",5} };
         static const std::map<std::string, int> A_OPEN = { {"f",1},{"h",1},{"top",1},{"sill",1},{"depth",1},{"type",1},{"link",1},{"desc",1},{"swing",2} };
         std::map<std::string, int> A_BOX = { {"f",1},{"yaw",1},{"y",1},{"desc",1},{"look",1},{"pickup",0} }; for (int m = 0; m < M_COUNT; m++) A_BOX[MAT_NAMES[m]] = 3;
         static const std::map<std::string, int> A_LIGHT = { {"f",1},{"desc",1} };
@@ -193,6 +194,7 @@ struct Scene {
                 Args a(t, A_ROOM); rooms.push_back(Room()); cur = &rooms.back(); cur->name = a.words.empty() ? "room" : a.words[0]; cur->floor = (int)a.f("f", 0); cur->h = a.has("height") ? a.f("height", 3) : a.f("h", 3); cur->desc = a.s("desc");
                 auto surf = [&](const char* key, int& m, vec3& c) { auto it = a.kv.find(key); if (it == a.kv.end()) return; int mm = it->second.size() ? matByName(it->second[0].s) : -1; if (mm >= 0) m = mm; c = V(a.f(key, .6f, 1), a.f(key, .6f, 2), a.f(key, .6f, 3)); };
                 surf("floor", cur->fmat, cur->fcol); surf("wall", cur->wmat, cur->wcol); surf("ceil", cur->cmat, cur->ccol);
+                if (a.has("fog")) { cur->fog = true; cur->fogNear = a.f("fog", 2, 0); cur->fogFar = a.f("fog", 9, 1); cur->fogCol = V(a.f("fog", 0, 2), a.f("fog", 0, 3), a.f("fog", 0, 4)); }
             }
             else if (k == "door" || k == "window") {
                 Args a(t, A_OPEN); Opening o; o.door = k == "door"; o.name = a.words.empty() ? (k + std::to_string(openings.size() + 1)) : a.words[0]; o.floor = (int)a.f("f", 0);
@@ -237,7 +239,8 @@ struct Scene {
         auto L = [&](const char* fmt, ...) { va_list a; va_start(a, fmt); vsnprintf(b, sizeof b, fmt, a); va_end(a); o += b; };
         o += "# re scene. Metres: x east, z south (down the plan), y up. Made by the re editor; safe to edit by hand.\n";
         o += "# level <name> elev <y> [plan <image> <px/m> <x> <z>] [desc]          one per floor, in order (f 0, f 1, ...)\n";
-        o += "# room <name> f <floor> h <height> floor|wall|ceil <material> r g b [desc]   then corner points, then \"end\"\n";
+        o += "# room <name> f <floor> h <height> floor|wall|ceil <material> r g b [fog near far r g b] [desc]   then corner points, then \"end\"\n";
+        o += "#   fog: the room's own distance fog (metres from the camera), over the baked picture and the live figures alike\n";
         o += "# door <name> f <floor> x1 z1 x2 z2 h <top> depth <d> type transition|open [swing a|b +|-] [link <door>] [desc]\n";
         o += "#   swing: hinge at end a or b, opens to the right (+) or left (-) of a->b; no swing = hinged on your left, pushed open\n";
         o += "# window <name> f <floor> x1 z1 x2 z2 sill <y> top <y> depth <d> [desc]\n";
@@ -255,6 +258,7 @@ struct Scene {
         o += "\n";
         for (auto& r : rooms) {
             L("room %s f %d h %s floor %s %s %s %s wall %s %s %s %s ceil %s %s %s %s", quote(r.name).c_str(), r.floor, f2(r.h, x1), MAT_NAMES[r.fmat], f2(r.fcol.x, x2), f2(r.fcol.y, x3), f2(r.fcol.z, x4), MAT_NAMES[r.wmat], f2(r.wcol.x, x5), f2(r.wcol.y, x6), f2(r.wcol.z, x7), MAT_NAMES[r.cmat], f2(r.ccol.x, x8), f2(r.ccol.y, x9), f2(r.ccol.z, x10));
+            if (r.fog) L(" fog %s %s %s %s %s", f2(r.fogNear, x1), f2(r.fogFar, x2), f2(r.fogCol.x, x3), f2(r.fogCol.y, x4), f2(r.fogCol.z, x5));
             if (!r.desc.empty()) L(" desc %s", quote(r.desc).c_str()); o += "\n "; for (auto& p : r.pts) L(" %s %s ", f2(p.x, x1), f2(p.z, x2)); o += "\nend\n";
         }
         o += "\n";

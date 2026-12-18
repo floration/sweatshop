@@ -79,6 +79,11 @@ TEST MODE (30 fps, like the original hardware games)
   ray each), and over a pre-rendered background those lit, textured polygons are added on top, depth-tested
   against the background's depth so pillars and crates still hide what is behind them. Zombies in the beam
   get lit too. In real-time mode (R) the same light goes straight into the vertex colours.
+  Distance fog: each room can have its own (room panel: "fog: own", start / end in metres, colour); rooms
+  without it use the scene default (floor panel with nothing selected). The live figures get it per vertex
+  like the PS1's depth cue, and the baked picture gets the exact same curve per pixel from a depth map of
+  its camera, so a zombie walking into the dark fades with the walls around it. It eases over when you walk
+  between rooms and never needs a rebake. The corridor in the sample has black fog from 2.5 to 10 m.
   Zombies: one waits behind the hall counter. It wakes when it sees you, when you get close, or at a
   gunshot, then shambles over and bites (25 damage, 4 bites kill). Aiming turns you toward the nearest
   zombie you can see; 5 handgun hits put it down. Condition (STABLE/INJURED/CRITICAL, green/orange/red) is top right with a

@@ -1,6 +1,7 @@
 # re scene. Metres: x east, z south (down the plan), y up. Made by the re editor; safe to edit by hand.
 # level <name> elev <y> [plan <image> <px/m> <x> <z>] [desc]          one per floor, in order (f 0, f 1, ...)
-# room <name> f <floor> h <height> floor|wall|ceil <material> r g b [desc]   then corner points, then "end"
+# room <name> f <floor> h <height> floor|wall|ceil <material> r g b [fog near far r g b] [desc]   then corner points, then "end"
+#   fog: the room's own distance fog (metres from the camera), over the baked picture and the live figures alike
 # door <name> f <floor> x1 z1 x2 z2 h <top> depth <d> type transition|open [swing a|b +|-] [link <door>] [desc]
 #   swing: hinge at end a or b, opens to the right (+) or left (-) of a->b; no swing = hinged on your left, pushed open
 # window <name> f <floor> x1 z1 x2 z2 sill <y> top <y> depth <d> [desc]
@@ -24,7 +25,7 @@ level "2F" elev 3.5 desc "Upstairs archive, reached by the stairs at the east en
 room "hall" f 0 h 4 floor checker 0.8 0.77 0.7 wall panel 0.64 0.6 0.52 ceil ceiling 0.72 0.7 0.64 desc "Main hall with two pillars and a reception counter"
   0 0  10 0  10 7  0 7 
 end
-room "corridor" f 0 h 3 floor wood 0.52 0.37 0.25 wall plaster 0.66 0.64 0.56 ceil ceiling 0.7 0.7 0.66 desc "East corridor"
+room "corridor" f 0 h 3 floor wood 0.52 0.37 0.25 wall plaster 0.66 0.64 0.56 ceil ceiling 0.7 0.7 0.66 fog 2.5 10 0 0 0 desc "East corridor"
   10.3 2  22 2  22 4.2  10.3 4.2 
 end
 room "office" f 0 h 3 floor carpet 0.36 0.4 0.5 wall plaster 0.72 0.7 0.62 ceil ceiling 0.72 0.72 0.68 desc "Office with two desks and filing cabinets"
