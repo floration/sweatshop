@@ -1089,13 +1089,18 @@ static void drawCgaz(float u) {
   }
 }
 
+// the local player is dead in a match: the screen is TV static and only its hiss plays until respawn
+static bool deadStatic() { return gInMatch && !gMenu && !P[0].alive; }
 static void drawHud(bool scores) {
   float u = maxf(1, floorf(gScrH / 360));
   float W = gScrW, H = gScrH;
   const Player& me = P[0];
   (void)gCgaz;  // the strafe HUD (CGaz) is gone (goochie); drawCgaz is kept but never drawn
-  // hurt vignette
-  if (gHurtT > 0) {
+  // goochie: death cuts straight to TV static (at 25% brightness) behind the respawn menu until you respawn; no
+  // crosshair, hurt vignette or damage numbers over it (the sound side is gStaticAudio, audio.h)
+  bool tvStatic = deadStatic();
+  if (tvStatic) uiStatic(0, 0, W, H, 0.25f, 0.25f, 0.25f, 1 + (int)(GetTickCount() / 33 % 4096));
+  if (gHurtT > 0 && !tvStatic) {
     float a = minf(gHurtT, 1.0f) * 0.45f, e = 30 * u;
     uiRect(0, 0, W, e, 0.8f, 0, 0, a); uiRect(0, H - e, W, e, 0.8f, 0, 0, a);
     uiRect(0, e, e, H - 2 * e, 0.8f, 0, 0, a); uiRect(W - e, e, e, H - 2 * e, 0.8f, 0, 0, a);
@@ -1103,6 +1108,7 @@ static void drawHud(bool scores) {
   // damage numbers: anchored where the hit landed (projected each frame), then thrown up and sideways in an arch
   // under screen-space gravity; they fall back past where they started and fade out over the last 0.3 s
   for (auto& d : gDmgNums) {
+    if (tvStatic) break;
     V3 rel = d.p - gCamPos;
     float z = dot(rel, gCamF);
     if (z < 4) continue;
@@ -1119,9 +1125,11 @@ static void drawHud(bool scores) {
   float cx = floorf(W / 2), cy = floorf(H / 2), g = 3 * u, l = 5 * u, t = maxf(1, floorf(u * 0.7f));
   float cr = gHitT > 0 ? 1.0f : 1.0f, cg = gHitT > 0 ? 0.2f : 1.0f, cb = gHitT > 0 ? 0.2f : 1.0f;
   float arms[4][4] = {{cx - g - l, cy - t / 2, l, t}, {cx + g, cy - t / 2, l, t}, {cx - t / 2, cy - g - l, t, l}, {cx - t / 2, cy + g, t, l}};
-  for (auto& a : arms) uiRect(a[0] - 1, a[1] - 1, a[2] + 2, a[3] + 2, 0, 0, 0, 0.7f);
-  for (auto& a : arms) uiRect(a[0], a[1], a[2], a[3], cr, cg, cb, 0.95f);
-  uiRect(cx - t / 2, cy - t / 2, t, t, cr, cg, cb, 0.95f);
+  if (!tvStatic) {
+    for (auto& a : arms) uiRect(a[0] - 1, a[1] - 1, a[2] + 2, a[3] + 2, 0, 0, 0, 0.7f);
+    for (auto& a : arms) uiRect(a[0], a[1], a[2], a[3], cr, cg, cb, 0.95f);
+    uiRect(cx - t / 2, cy - t / 2, t, t, cr, cg, cb, 0.95f);
+  }
   float big = 3 * u, small = u;
   // health / armour
   float by = H - 12 * u - capH(big);
@@ -1773,6 +1781,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
     memcpy(vp.vp, vm.m, 64);
     vp.misc[0] = 0; vp.lcol[3] = 0;  // no fog on the gun
 
+    gStaticAudio = deadStatic();
     // text is queued and laid down per layer (textFlush): every shadow of the layer first, then all its letters
     if (gMenu) {
       drawMenu(); textFlush(); underlineFlush();

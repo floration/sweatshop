@@ -486,6 +486,12 @@ static void uiRect(float x, float y, float w, float h, float r, float g, float b
   pv(gUi, {x, y, 0}, n, c, -1, -1); pv(gUi, {x + w, y, 0}, n, c, -1, -1); pv(gUi, {x + w, y + h, 0}, n, c, -1, -1);
   pv(gUi, {x, y, 0}, n, c, -1, -1); pv(gUi, {x + w, y + h, 0}, n, c, -1, -1); pv(gUi, {x, y + h, 0}, n, c, -1, -1);
 }
+// a rectangle of TV static (ui.frag): a random grey per 2x2 pixel block times r g b; seed picks the pattern (>= 1)
+static void uiStatic(float x, float y, float w, float h, float r, float g, float b, int seed) {
+  float c[4] = {r, g, b, 1}; V3 n = {0, (float)std::max(1, seed), 1};
+  pv(gUi, {x, y, 0}, n, c, -1, -1); pv(gUi, {x + w, y, 0}, n, c, -1, -1); pv(gUi, {x + w, y + h, 0}, n, c, -1, -1);
+  pv(gUi, {x, y, 0}, n, c, -1, -1); pv(gUi, {x + w, y + h, 0}, n, c, -1, -1); pv(gUi, {x, y + h, 0}, n, c, -1, -1);
+}
 // the pixel size (capital height) that a layout scale sc asks for
 static int fontCap(float sc) { return std::max(4, (int)lroundf(6 * sc)); }
 static float textW(const char* s, float sc) {

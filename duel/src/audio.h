@@ -43,9 +43,14 @@ static void sfxAt(V3 p, float f0, float f1, float dur, float vol, int wave, floa
   sfxPan(f0, f1, dur, vol * att, wave, pan, atk);
 }
 
+// goochie: while you're dead (TV static on screen) every game sound is cut and only a quiet static hiss plays
+static volatile bool gStaticAudio = false;
+static float g_staticK = 0, g_staticLp = 0, g_staticHp = 0;
 static void mixAudio(short* out, int n) {
   EnterCriticalSection(&g_acs);
   for (int s = 0; s < n; s++) {
+    // a ~3 ms ramp so the cut doesn't click
+    g_staticK += ((gStaticAudio ? 1.0f : 0.0f) - g_staticK) * 0.008f;
     float l = 0, r = 0;
     for (auto& v : g_voices) {
       if (!v.on) continue;
@@ -80,6 +85,15 @@ static void mixAudio(short* out, int n) {
       float x = ((h.ph * 2 - 1) * 0.5f + (h.ph2 < 0.5f ? 0.15f : -0.15f) + h.lp * 0.5f) * h.vol * h.gain * 0.16f;
       float pl = sqrtf(0.5f * (1 - h.pan)), pr = sqrtf(0.5f * (1 + h.pan));
       l += x * pl; r += x * pr;
+    }
+    l *= 1 - g_staticK; r *= 1 - g_staticK;
+    if (g_staticK > 0.001f) {
+      // white noise, its rumble and its sharpest top end taken off, kept quiet
+      float w = nrand();
+      g_staticLp += (w - g_staticLp) * 0.7f;
+      g_staticHp += (g_staticLp - g_staticHp) * 0.02f;
+      float x = (g_staticLp - g_staticHp) * 0.09f * g_staticK;
+      l += x; r += x;
     }
     l *= g_master; r *= g_master;
     l = l / (1 + fabsf(l)); r = r / (1 + fabsf(r));

@@ -273,6 +273,9 @@ CONTROLS (the defaults: every one is an action you can rebind in OPTIONS > HOTKE
                   spawn point by number (10 on this map), then FURTHEST (the spawn farthest from where you died)
                   and RANDOM. The pick is underlined and kept for later deaths (FURTHEST until you pick); once
                   the respawn delay is over, pressing a key spawns you there straight away.
+                  Dying cuts straight to TV static (random grey 2x2 blocks at 25% brightness, ~30 new frames a
+                  second) behind the HUD and this list; every game sound is cut until you respawn and only a quiet
+                  static hiss plays.
 
 ONLINE
   One player picks HOST GAME (UDP port 27960; the menu lists your addresses). The other types the host's
