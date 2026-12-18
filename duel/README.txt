@@ -118,7 +118,7 @@ MOVEMENT (F6 or the menu switches VQ3 / CPM, as in DeFRaG)
     marks the points with small cyan crosses.
   Players are 1.25x Quake 3 size (PSCALE in world.h): a 37.5 x 37.5 x 70 box with the eye 32.5 above the
   origin, and the hit capsule and drawn model scaled to match. Speeds, jump, step height, weapons and the map
-  are unchanged. The F3 CHARACTER knobs are in Quake 3 size and get scaled by the same 1.25.
+  are unchanged. The F3 MODEL / GUN IN HAND / HITBOX knobs are in Quake 3 size and get scaled by the same 1.25.
   Walking follows the floor's plane like Quake 3's PM_WalkMove (slopes keep your speed instead of being
   rammed), a slide that hits the same plane twice is nudged off it (Q3 PM_SlideMove), and every map brush gets
   bevel planes at load (axial + vertical-edge, as q3map2 would add) so sharp brush corners don't turn into
@@ -223,7 +223,10 @@ CONTROLS (the defaults: every one is an action you can rebind in OPTIONS > HOTKE
                   item has no background bar and no colour change: a white underline (with the text's black
                   shadow) runs the full width of its string.
   F1              debug menu (mouse is freed while it's open; click or Up/Down + Enter). It also opens over
-                  the main menu; ESC closes it there.
+                  the main menu; ESC closes it there. Three columns, sorted into groups (goochie):
+                  MATCH, WORLD, WORLD OUTLINES, HUD | GRADING: COLOUR GRADING, STYLIZE, RESET GRADING |
+                  COLOURS at the right edge. Up/Down walk the rows in that order.
+                    MATCH:
                     PRACTICE - start a practice match (RESTART PRACTICE in one; leaves an online game).
                     LEVEL - ACID / JH BLUE / JH GREEN / JH RED: loads that map and starts practice on it
                                (offline only; see MORE LEVELS)
@@ -232,6 +235,14 @@ CONTROLS (the defaults: every one is an action you can rebind in OPTIONS > HOTKE
                                shoots) / FIGHTER (shoots back) / STILL (stands where it spawned,
                                turns to face you) / JUMPER (hops on the spot, faces you). STILL and
                                JUMPER never shoot. (Moved here from the ESC menu.)
+                    BOT IMMORTAL - ON: the practice bot still gets knocked back, flinches and shows every
+                               hit (damage numbers, shaft zap) but never loses health or armour, so it
+                               never dies. Turning it on tops a hurt bot back up to 100. Saved as
+                               bot_immortal. Default OFF. (Moved here from F3.)
+                    WORLD: FLAT COLOURS (on by default) draws the map untextured in three flat colours,
+                      FLOOR / WALLS / CEILING (set in the COLOURS panel; slopes count as walls). Off brings
+                      the concrete texture back. AMBIENT OCCLUSION - how strongly the baked soft AO darkens
+                      corners (default 25, 0 = completely flat).
                     WORLD DEPTH - the map is drawn as its z-buffer: view depth as high-contrast grey, black
                                close up rising to white far away (off by default; off = the map's textures
                                and lightmaps). Players, items and glows fade into the same ramp at their
@@ -269,28 +280,39 @@ CONTROLS (the defaults: every one is an action you can rebind in OPTIONS > HOTKE
                       OUTLINES - strength. OUTLINE WIDTH - pixels. OUTLINE DETAIL - higher picks up
                       shallower creases and smaller steps. OUTLINE DISTANCE - lines fade out by this many
                       hundred units. They're drawn before STYLIZE, so dithering and halftone apply to them.
-                    WORLD: FLAT COLOURS (on by default) draws the map untextured in three flat colours,
-                      FLOOR / WALLS / CEILING (set in the COLOURS panel; slopes count as walls). Off brings
-                      the concrete texture back. AMBIENT OCCLUSION - how strongly the baked soft AO darkens
-                      corners (default 100, 0 = completely flat).
-                      RESET GRADING puts all of these back to defaults. Everything is saved in duel.cfg.
-                    COLOURS (second panel, right edge; hue / saturation / brightness each, with a swatch):
-                      DISTANCE FOG (also the background), VOLUME FOG, DEPTH NEAR / DEPTH FAR (the
-                      z-buffer view is drawn as a blend from the near colour to the far one, default
-                      black -> white), and FLOOR / WALLS / CEILING for the flat world. RESET COLOURS puts
-                      them back.
-                    TEXT SHADOW - length of the HUD text's black shadow, down and to the right, in
+                    RESET GRADING (end of the GRADING column) puts the grading, stylize, outline and
+                      WORLD knobs back to defaults. Everything is saved in duel.cfg.
+                    COLOURS (right edge; hue / saturation / brightness each, with a swatch): FLOOR /
+                      WALLS / CEILING for the flat world, then DISTANCE FOG (also the background), VOLUME
+                      FOG, then DEPTH NEAR / DEPTH FAR (the z-buffer view is drawn as a blend from the near
+                      colour to the far one, default black -> white). RESET COLOURS puts them back.
+                    HUD: TEXT SHADOW - length of the HUD text's black shadow, down and to the right, in
                                pixels x the UI scale (0 = none, default 2, up to 20)
   F2              weapon tuning panel (see WEAPON TUNING)
-  F3              PLAYER panel (goochie moved everything about the players here from F1; same controls):
+  F3              PLAYER panel (goochie moved everything about the players here from F1; same controls).
+                  Two columns, sorted into groups (goochie): VIEW, MODEL, GUN IN HAND, HITBOX | TRAILS,
+                  SHAFT HIT, DEATH, RESET CHARACTER.
                     VIEW:
                     THIRD PERSON - the camera sits behind your character and the mouse orbits it around
                                them (you still aim and shoot where it looks; it pulls in front of walls)
                     MATCAP   - matcap shading on players (off = the plain texture with a rim glow)
-                    BOT IMMORTAL - ON: the practice bot still gets knocked back, flinches and shows every
-                               hit (damage numbers, shaft zap) but never loses health or armour, so it
-                               never dies. Turning it on tops a hurt bot back up to 100. Saved as
-                               bot_immortal. Default OFF.
+                    HITBOXES - the opponent's hit capsule (what shots and splash test) as a yellow wireframe;
+                               against the world a player is an upright cylinder (radius 15, 56 tall);
+                               players bumping into each other still use the 30x30x56 box. Also marks
+                               where every body trail starts with a small cyan cross.
+                    MODEL: MODEL FORWARD / RIGHT / UP shift the drawn model (defaults forward -2, right -4:
+                      the fit for this model), MODEL WIDTH % / HEIGHT % scale it (visual only; width 125% by
+                      default). ENEMY HUE - turns the hue of the enemy's shiny green matcap (and its rail /
+                      trail / name colour) by this many degrees (default 0 = green). SHADOW DARKNESS % - how
+                      dark a player's blob shadow is, at any height (default 5, steps of 1).
+                    GUN IN HAND: GUN FORWARD / RIGHT / UP - moves the gun a player model holds away from its
+                      hand, along the aim (Quake units, default 0 each).
+                    HITBOX: HITBOX RADIUS / HEIGHT / UP size and lift the hit capsule (radius 14, height 56).
+                    TRAILS: TRAIL TIME - how many seconds back every body trail reaches (default 0.5,
+                               0.05 .. 6 in steps of 0.05; saved); then an ON / OFF switch each for LEFT FOOT,
+                               RIGHT FOOT, LEFT HAND, RIGHT HAND, HEAD and TORSO (all on by default; see BODY
+                               TRAILS)
+                    SHAFT HIT:
                     SKELETON FLICKER - how many rendered frames the shaft-electrocution flicker holds
                                each state before switching: N frames body, N frames skeleton, and so on
                                (1 to 30, default 2; saved as zap_frames).
@@ -298,29 +320,12 @@ CONTROLS (the defaults: every one is an action you can rebind in OPTIONS > HOTKE
                                inverted like a photo negative. OFF: the body vanishes on those frames.
                                Either way the skeleton is drawn over everything (its own depth pass,
                                vk.h gTop), so the body and walls never hide it.
-                    HITBOXES - the opponent's hit capsule (what shots and splash test) as a yellow wireframe;
-                               against the world a player is an upright cylinder (radius 15, 56 tall);
-                               players bumping into each other still use the 30x30x56 box. Also marks
-                               where every body trail starts with a small cyan cross.
-                    TRAILS: TRAIL TIME - how many seconds back every body trail reaches (default 0.5,
-                               0.05 .. 6 in steps of 0.05; saved); then an ON / OFF switch each for LEFT FOOT, RIGHT FOOT, LEFT HAND, RIGHT HAND, HEAD
-                               and TORSO (all on by default; see BODY TRAILS)
-                    CHARACTER - MODEL FORWARD / RIGHT / UP shift the drawn
-                      model (defaults forward -2, right -4: the fit for this model), MODEL WIDTH % /
-                      HEIGHT % scale it (visual only; width 125% by default), HITBOX RADIUS / HEIGHT / UP
-                      size and lift the hit capsule (radius 14, height 56).
-                      GIB FADE MS - how long a gibbed body takes to dissolve away completely
-                      (default 600).
-                      SHADOW DARKNESS % - how dark a player's blob shadow is, at any height (default 5,
-                      steps of 1).
                       ZIGZAG ... - the shaft's electrocution zig-zag rings: RINGS (how many, 0-6, default 1),
                       KINKS (points on the first ring, default 80; each further ring gets 8 more), VIOLENCE %
                       (how far the kinks jut and how ragged their spacing, default 480), THICKNESS % (the
                       line, default 10), BODY GAP (the first ring's distance from the silhouette, default -10)
                       and RING SPACING (extra distance per further ring, default 0). The defaults are
                       goochie's: SHAFT line along the FILL EDGE, NONE fill, spikes ALONG OUTLINE.
-                      GUN FORWARD / RIGHT / UP - moves the gun a player model holds away from its hand, along
-                      the aim (Quake units, default 0 each).
                       ZIGZAG LINE / ZIGZAG FILL - the line's and the fill's colour, stepping (and wrapping)
                       through WHITE, BLACK, GREY, RED, ORANGE, YELLOW, LIME, GREEN, CYAN, ELECTRIC, BLUE,
                       PURPLE, MAGENTA, PINK, PLASMA, ROCKET, PLAYER (your colour) and ENEMY (the enemy's
@@ -339,9 +344,10 @@ CONTROLS (the defaults: every one is an action you can rebind in OPTIONS > HOTKE
                       VIOLENCE). THICKNESS scales the glow and the core.
                       The kinks are spaced evenly along the outline's length (not by angle around the body's
                       middle), so they're just as spiky around the legs as around the upper body.
-                      ENEMY HUE - turns the hue of the enemy's shiny green matcap (and its rail / trail / name
-                      colour) by this many degrees (default 0 = green).
-                      RESET CHARACTER puts them back. All saved in duel.cfg.
+                    DEATH: GIB FADE MS - how long a gibbed body takes to dissolve away completely (default
+                      600). SHAFT BONES HOLD MS - see BONES below (default 250).
+                    RESET CHARACTER puts every MODEL / GUN / HITBOX / SHAFT HIT knob / DEATH knob back. All
+                      saved in duel.cfg.
   F4              SKELETON panel: goochie's human skeleton (uploads\skeleton_mixamo_model.glb, baked into the exe
                   and read by src/skel.h, a small GLB / JSON reader) fitted into the player model. Both are
                   Mixamo rigs, so all 65 joints match the model's bones by name. AUTO FIT: a rotation, scale and
@@ -430,7 +436,7 @@ PLAYER MODEL
   block and the chunk, so the pattern crawls as a chunk moves across the screen, and the blocks next to go glow
   white-hot. The dissolve sweeps the body along the knockback: chunks on the side the hit came from go first, the
   far side last. The chunks get no outlines (skin.frag marks them with scene alpha 0.4 and post.frag skips the
-  outline on and around those pixels). Everything is gone after GIB FADE MS (600 ms by default; F3 CHARACTER). -shot writes
+  outline on and around those pixels). Everything is gone after GIB FADE MS (600 ms by default; F3 DEATH). -shot writes
   shots\duel_ragdoll.png / duel_ragzoom.png with a body mid-gib.
   THE BONES (goochie): the skeleton isn't dissolved. At death the F4-fitted skeleton is posed like the body's
   last frame and broken into one piece per joint (skel.h boneBurstStart). The pieces explode out from the body's
@@ -438,7 +444,7 @@ PLAYER MODEL
   of the body's velocity, spinning, under gravity (a SHAFT kill doesn't burst them: every bone keeps the player's
   speed and direction of movement at death, from before the killing tick's knockback, plus one shared throw of
   450 u/s along the killing blow and a 220 u/s lift, identical for every bone, no spin, and falls; for SHAFT
-  BONES HOLD MS (F3 CHARACTER, 250 by default, 0 = off) the skeleton flies as one rigid piece, every bone at its
+  BONES HOLD MS (F3 DEATH, 250 by default, 0 = off) the skeleton flies as one rigid piece, every bone at its
   offset, and comes apart when the time is up or a bone would hit the world), bouncing off the world (traced) until they settle, each
   leaving a blood trail (a splat every 7 units it travels). They're client-side only and outlive the respawn:
   each bone stays at least 10 s no matter what, then lingers until it has been out of your view (off screen or behind a wall) for 0.3 s and only then

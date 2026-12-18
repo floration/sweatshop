@@ -235,10 +235,11 @@ static WTune gWT[] = {
   {nullptr, "RADIUS", "pl_radius", &PD[PJ_PLASMA].radius, 2, 0, 500},
   {nullptr, "REFIRE", "pl_refire", &WD[W_PLASMA].refire[1], 0.01f, 0.01f, 2},
   {"SHOTGUN", "PELLET DAMAGE", "sg_dmg", &PELLET_DMG, 1, 0, 100},
-  {nullptr, "TIGHT SPREAD", "sg_tight", &PELLET_SPREAD_TIGHT, 0.005f, 0, 0.5f},
+  // (fire first, then alt fire, each mode's spread with its refire)
   {nullptr, "WIDE SPREAD", "sg_wide", &PELLET_SPREAD, 0.005f, 0, 0.5f},
-  {nullptr, "TIGHT REFIRE", "sg_refire1", &WD[W_SHOTGUN].refire[1], 0.05f, 0.05f, 5},  // (alt fire now)
   {nullptr, "WIDE REFIRE", "sg_refire2", &WD[W_SHOTGUN].refire[0], 0.05f, 0.05f, 5},   // (fire now)
+  {nullptr, "TIGHT SPREAD", "sg_tight", &PELLET_SPREAD_TIGHT, 0.005f, 0, 0.5f},
+  {nullptr, "TIGHT REFIRE", "sg_refire1", &WD[W_SHOTGUN].refire[1], 0.05f, 0.05f, 5},  // (alt fire now)
   {"PISTOL", "DAMAGE", "pis_dmg", &PISTOL_DMG, 5, 0, 300},
   {nullptr, "ROUNDS", "pis_mag", &PISTOL_MAG, 1, 1, 50},
   {nullptr, "REFIRE", "pis_refire", &WD[W_PISTOL].refire[0], 0.05f, 0.05f, 5},
@@ -746,6 +747,62 @@ static void drawMenu() {
   }
 }
 
+// ---- debug panels: shared layout (F1, F3) --------------------------------------------------------------------------
+// goochie: the settings are sorted into groups. Each panel is an ordered list of rows (PanelRow): which column, an
+// optional group heading above it (with an optional colour swatch, sw >= 0 = F1 colour index; "" = just a gap), and
+// the row's id (what the panel's own label / adjust code knows it by). Up/Down walk this order; the mouse hits rows
+// by id. Each column is its own dark box; the rows close up when the tallest column wouldn't fit the window.
+struct PanelRow { int col; const char* head; int id; int sw; };
+static int panelStep(const std::vector<PanelRow>& R, int id, int d) {
+  int n = (int)R.size(), pos = 0;
+  for (int k = 0; k < n; k++) if (R[k].id == id) pos = k;
+  return R[(pos + d + n) % n].id;
+}
+template <class Label>
+static void panelDraw(const std::vector<PanelRow>& R, int ncol, const char* const* titles, float w, bool lastRight,
+                      Label label, float* Y, float* Xa, float* Xb, int sel) {
+  float u = maxf(1, floorf(gScrH / 360)), sc = u, th = capH(sc);
+  float row = th * 1.8f, head = th * 2.5f;
+  float need = 0;
+  int rows[4] = {}, heads[4] = {}, gaps[4] = {};
+  for (auto& r : R) { rows[r.col]++; if (r.head) { if (r.head[0]) heads[r.col]++; else gaps[r.col]++; } }
+  for (int c = 0; c < ncol; c++) need = maxf(need, rows[c] * row + heads[c] * head + gaps[c] * head * 0.5f);
+  float room = gScrH - 16 * u - 26 * u;
+  if (need > room) { float k = maxf(room / need, 1.2f / 1.8f); row *= k; head *= k; }
+  float hk = head / (th * 2.5f);
+  float xs[4], y = 8 * u;
+  for (int c = 0; c < ncol; c++) xs[c] = 8 * u + c * (w + 6 * u);
+  if (lastRight && ncol > 1) xs[ncol - 1] = gScrW - w - 8 * u;  // (F1's colours: at the right edge, the view stays clear)
+  for (int c = 0; c < ncol; c++) {
+    float hgt = 16 * u + rows[c] * row + heads[c] * head + gaps[c] * head * 0.5f + 8 * u;
+    uiRect(xs[c], y, w, hgt, UI_INK, UI_INK, UI_INK, 1);
+    uiRect(xs[c], y, w, 1.5f * u, 1.0f, 0.55f, 0.2f, 1);
+    if (titles[c]) text(xs[c] + 6 * u, y + 5 * u, u, titles[c], 1.0f, 0.55f, 0.2f, 1, 0);
+  }
+  float iy[4];
+  for (int c = 0; c < ncol; c++) iy[c] = y + 16 * u;
+  for (auto& r : R) {
+    float px = xs[r.col];
+    float& yy = iy[r.col];
+    if (r.head && !r.head[0]) yy += head * 0.5f;
+    else if (r.head) {
+      yy += th * 0.6f * hk;  // the gap stays; no separator rule (goochie)
+      text(px + 6 * u, yy + th * 0.1f, sc, r.head, 1.0f, 0.55f, 0.2f, 0.9f, 0);
+      if (r.sw >= 0) {
+        float rgb[3]; colRGB(r.sw, rgb);
+        uiRect(px + w - 30 * u, yy - th * 0.15f, 24 * u, th * 1.4f, 0.8f, 0.8f, 0.8f, 1);
+        uiRect(px + w - 29 * u, yy - th * 0.15f + u, 22 * u, th * 1.4f - 2 * u, rgb[0], rgb[1], rgb[2], 1);
+      }
+      yy += th * 1.9f * hk;
+    }
+    char lab[64]; label(r.id, lab, sizeof lab);
+    Y[r.id] = yy; Xa[r.id] = px; Xb[r.id] = px + w;
+    text(px + 6 * u, yy, sc, lab, 1, 1, 1, 1, 0);
+    if (r.id == sel) hoverUnderline(px + 6 * u, yy, sc, lab);  // hovered / selected: underlined, no colour (goochie)
+    yy += row;
+  }
+}
+
 // ---- F1 debug menu ------------------------------------------------------------------------------------------------
 // A small panel top-left. While it's open the mouse is free: click an item, or Up/Down + Enter/Left/Right. F1 closes.
 // Sliders (fog, grading) step with Left/Right, the mouse wheel over them, or a click on their left/right half.
@@ -753,10 +810,31 @@ static void drawMenu() {
 // A second panel to the right holds the colours (hue / saturation / brightness per colour, RESET COLOURS last).
 // DBG_PRACTICE starts (or restarts) a practice match: goochie moved it here from the ESC menu
 // (goochie: everything about the players, hitboxes, matcap, third person and the CHARACTER knobs, moved to F3)
-enum { DBG_PRACTICE, DBG_LEVEL, DBG_BOT, DBG_WDEPTH, DBG_DFOG, DBG_VFOG, DBG_TSHADOW, DBG_GRADE0 };
+// (goochie: BOT IMMORTAL moved here from F3, it's about the match, not the player model)
+enum { DBG_PRACTICE, DBG_LEVEL, DBG_BOT, DBG_BOTIMM, DBG_WDEPTH, DBG_DFOG, DBG_VFOG, DBG_TSHADOW, DBG_GRADE0 };
 static const int DBG_GRESET = DBG_GRADE0 + NGRADE, DBG_COL0 = DBG_GRESET + 1, DBG_CRESET = DBG_COL0 + NCOLK,
                  DBG_COUNT = DBG_CRESET + 1;
 static int gDbgSel = 0;
+// the F1 order (goochie: sorted into groups), three columns: MATCH, WORLD (its surfaces, fog, the depth view), WORLD
+// OUTLINES, HUD | COLOUR GRADING, STYLIZE, RESET GRADING | the colours at the right edge, the map's surfaces first,
+// then the fogs, then the depth view's two ends
+static const std::vector<PanelRow> DBG_ROWS = [] {
+  std::vector<PanelRow> R;
+  auto add = [&](int col, const char* h, int id, int sw = -1) { R.push_back({col, h, id, sw}); };
+  add(0, "MATCH", DBG_PRACTICE); add(0, nullptr, DBG_LEVEL); add(0, nullptr, DBG_BOT); add(0, nullptr, DBG_BOTIMM);
+  add(0, "WORLD", DBG_GRADE0 + GR_FLAT); add(0, nullptr, DBG_GRADE0 + GR_AO);
+  add(0, nullptr, DBG_DFOG); add(0, nullptr, DBG_VFOG); add(0, nullptr, DBG_WDEPTH);
+  for (int g = GR_OUTLINE; g <= GR_ODIST; g++) add(0, g == GR_OUTLINE ? "WORLD OUTLINES" : nullptr, DBG_GRADE0 + g);
+  add(0, "HUD", DBG_TSHADOW);
+  for (int g = GR_EXPO; g <= GR_VIG; g++) add(1, g == GR_EXPO ? "COLOUR GRADING" : nullptr, DBG_GRADE0 + g);
+  for (int g = GR_POSTER; g <= GR_HSIZE; g++) add(1, g == GR_POSTER ? "STYLIZE" : nullptr, DBG_GRADE0 + g);
+  add(1, "", DBG_GRESET);
+  const int order[7] = {COL_FLOOR, COL_WALL, COL_CEIL, COL_DFOG, COL_VFOG, COL_NEAR, COL_FAR};
+  for (int c : order)
+    for (int k = 0; k < 3; k++) add(2, k == 0 ? COL_NAMES[c] : nullptr, DBG_COL0 + c * 3 + k, k == 0 ? c : -1);
+  add(2, "", DBG_CRESET);
+  return R;
+}();
 static float gDbgY[DBG_COUNT], gDbgXa[DBG_COUNT], gDbgXb[DBG_COUNT], gDbgH = 0;
 // another level: the map, its mesh and lightmap, the bot's nav graph and the items are all rebuilt, then a fresh
 // practice match starts on it
@@ -790,6 +868,7 @@ static void dbgLabel(int i, char* out, size_t n) {
       snprintf(out, n, !gInMatch ? "PRACTICE" : gNetMode == NM_OFF ? "RESTART PRACTICE" : "LEAVE ONLINE (PRACTICE)");
       break;
     case DBG_BOT: snprintf(out, n, "BOT  < %s >", BOT_NAMES[gBotMode]); break;
+    case DBG_BOTIMM: snprintf(out, n, "BOT IMMORTAL  < %s >", gBotImmortal ? "ON" : "OFF"); break;
     case DBG_LEVEL: snprintf(out, n, "LEVEL  < %s >", LEVELS[gLevel].name); break;
     case DBG_WDEPTH: snprintf(out, n, "WORLD DEPTH  < %s >", gWorldDepth ? "ON" : "OFF"); break;
     case DBG_DFOG: snprintf(out, n, "DISTANCE FOG  < %d >", gDistFog); break;
@@ -814,6 +893,10 @@ static void dbgToggle(int i, int dir = 1) {
       sndSwitch();
       return;
     case DBG_BOT: menuAdjust(MI_BOT, dir); return;  // join / remove the bot and pick its skill (saves the cfg)
+    case DBG_BOTIMM:
+      gBotImmortal = !gBotImmortal;
+      if (gBotImmortal && P[1].kind == PK_BOT && P[1].alive) P[1].health = std::max(P[1].health, 100);
+      break;
     case DBG_LEVEL:
       if (gNetMode != NM_OFF) { centerMsg("LEAVE THE ONLINE GAME TO CHANGE LEVEL"); return; }
       levelLoad((gLevel + dir + NLEVELS) % NLEVELS);
@@ -829,8 +912,8 @@ static void dbgToggle(int i, int dir = 1) {
   saveCfg();
 }
 static void dbgInput() {
-  if (gKeyHit[VK_UP]) gDbgSel = (gDbgSel + DBG_COUNT - 1) % DBG_COUNT;
-  if (gKeyHit[VK_DOWN]) gDbgSel = (gDbgSel + 1) % DBG_COUNT;
+  if (gKeyHit[VK_UP]) gDbgSel = panelStep(DBG_ROWS, gDbgSel, -1);
+  if (gKeyHit[VK_DOWN]) gDbgSel = panelStep(DBG_ROWS, gDbgSel, 1);
   if (gKeyHit[VK_LEFT] && gDbgSel != DBG_PRACTICE) dbgToggle(gDbgSel, -1);
   if (gKeyHit[VK_RIGHT] && gDbgSel != DBG_PRACTICE) dbgToggle(gDbgSel, 1);
   if (gKeyHit[VK_RETURN] && !dbgSlider(gDbgSel)) dbgToggle(gDbgSel);
@@ -843,64 +926,9 @@ static void dbgInput() {
 }
 static void drawDbg() {
   float u = maxf(1, floorf(gScrH / 360));
-  float x = 8 * u, y = 8 * u, w = 170 * u;
-  float sc = u;
-  gDbgH = capH(sc);
-  // the left list is long: when it wouldn't fit the window, its rows close up (down to 1.3 text heights apart)
-  float rowL = gDbgH * 1.8f, headL = gDbgH * 2.5f;
-  {
-    float need = DBG_COL0 * rowL + 4 * headL, room = gScrH - 16 * u - 26 * u;
-    if (need > room) { float k = maxf(room / need, 1.3f / 1.8f); rowL *= k; headL *= k; }
-  }
-  float h = 14 * u + DBG_COL0 * rowL + 4 * headL + 12 * u;
-  // the colour panel sits at the right edge so the middle of the view stays clear while recolouring; it closes up
-  // the same way
-  float x2 = gScrW - w - 8 * u;
-  float rowR = gDbgH * 1.8f, headR = gDbgH * 2.5f;
-  const int nHeadR = NCOLK / 3, nRowR = DBG_COUNT - DBG_COL0;
-  {
-    float need = nRowR * rowR + nHeadR * headR, room = gScrH - 16 * u - 26 * u;
-    if (need > room) { float k = maxf(room / need, 1.15f / 1.8f); rowR *= k; headR *= k; }
-  }
-  float h2 = 14 * u + nRowR * rowR + nHeadR * headR + 12 * u;
-  uiRect(x, y, w, h, UI_INK, UI_INK, UI_INK, 1);
-  uiRect(x, y, w, 1.5f * u, 1.0f, 0.55f, 0.2f, 1);
-  text(x + 6 * u, y + 5 * u, u, "DEBUG  (F1)", 1.0f, 0.55f, 0.2f, 1, 0);
-  uiRect(x2, y, w, h2, UI_INK, UI_INK, UI_INK, 1);
-  uiRect(x2, y, w, 1.5f * u, 1.0f, 0.55f, 0.2f, 1);
-  text(x2 + 6 * u, y + 5 * u, u, "COLOURS", 1.0f, 0.55f, 0.2f, 1, 0);
-  float iy = y + 16 * u;
-  // a section heading: rule, title, and an optional colour swatch at the right
-  float hk = 1;  // the left panel's close-up factor while drawing it
-  auto heading = [&](float px, const char* t, const float* sw) {
-    iy += gDbgH * 0.6f * hk;  // the gap stays; no separator rule (goochie)
-    text(px + 6 * u, iy + gDbgH * 0.1f, sc, t, 1.0f, 0.55f, 0.2f, 0.9f, 0);
-    if (sw) {
-      uiRect(px + w - 30 * u, iy - gDbgH * 0.15f, 24 * u, gDbgH * 1.4f, 0.8f, 0.8f, 0.8f, 1);
-      uiRect(px + w - 29 * u, iy - gDbgH * 0.15f + u, 22 * u, gDbgH * 1.4f - 2 * u, sw[0], sw[1], sw[2], 1);
-    }
-    iy += gDbgH * 1.9f * hk;
-  };
-  for (int i = 0; i < DBG_COUNT; i++) {
-    float px = i >= DBG_COL0 ? x2 : x;
-    hk = i < DBG_COL0 ? rowL / (gDbgH * 1.8f) : rowR / (gDbgH * 1.8f);
-    if (i == DBG_COL0) iy = y + 16 * u;
-    if (i == DBG_GRADE0) heading(px, "COLOUR GRADING", nullptr);
-    if (i == DBG_GRADE0 + GR_POSTER) heading(px, "STYLIZE", nullptr);
-    if (i == DBG_GRADE0 + GR_OUTLINE) heading(px, "WORLD OUTLINES", nullptr);
-    if (i == DBG_GRADE0 + GR_FLAT) heading(px, "WORLD", nullptr);
-    if (i >= DBG_COL0 && i < DBG_CRESET && (i - DBG_COL0) % 3 == 0) {
-      int c = (i - DBG_COL0) / 3;
-      float rgb[3]; colRGB(c, rgb);
-      heading(px, COL_NAMES[c], rgb);
-    }
-    char lab[64]; dbgLabel(i, lab, sizeof lab);
-    bool sel = i == gDbgSel;
-    gDbgY[i] = iy; gDbgXa[i] = px; gDbgXb[i] = px + w;
-    text(px + 6 * u, iy, sc, lab, 1, 1, 1, 1, 0);
-    if (sel) hoverUnderline(px + 6 * u, iy, sc, lab);  // hovered / selected: underlined, no colour (goochie)
-    iy += gDbgH * 1.8f * hk;
-  }
+  gDbgH = capH(u);
+  static const char* const T[3] = {"DEBUG  (F1)", "GRADING", "COLOURS"};
+  panelDraw(DBG_ROWS, 3, T, 170 * u, true, dbgLabel, gDbgY, gDbgXa, gDbgXb, gDbgSel);
 }
 // ---- F2 weapon tuning panel ---------------------------------------------------------------------------------------
 // Two columns of knobs (LASER .. GRENADE on the left, the rest on the right), RESET WEAPONS last. Up/Down picks,
@@ -988,14 +1016,30 @@ static void drawWpn() {
   }
 }
 // ---- F3 player panel ----------------------------------------------------------------------------------------------
-// goochie: everything about the players in one place (moved out of F1): view (third person, matcap, hitboxes), an on /
-// off switch per body trail, and the CHARACTER knobs (model fit, hitbox, gibs, enemy hue, shadow), RESET CHARACTER
-// last. Same controls as F1 / F2 (Up/Down, Left/Right or Enter, click a row's halves, wheel). F3 or ESC closes it.
+// goochie: everything about the players in one place, in groups (see PL_ROWS), RESET CHARACTER last. Same controls as F1 / F2 (Up/Down, Left/Right or Enter, click a row's halves, wheel). F3 or ESC closes it.
 static bool gPlrOpen = false;
 static int gPlrSel = 0;
-enum { PL_THIRD, PL_MATCAP, PL_HITBOX, PL_BOTIMM, PL_ZAPHZ, PL_ZAPINV, PL_TRAILTIME, PL_TRAIL0 };
+enum { PL_THIRD, PL_MATCAP, PL_HITBOX, PL_ZAPHZ, PL_ZAPINV, PL_TRAILTIME, PL_TRAIL0 };
 static const int PL_CH0 = PL_TRAIL0 + TRAIL_N, PL_CHRESET = PL_CH0 + NCHARK, PL_COUNT = PL_CHRESET + 1;
 static float gPlrY[PL_COUNT], gPlrXa[PL_COUNT], gPlrXb[PL_COUNT];
+// the F3 order (goochie: sorted into groups), two columns: VIEW, MODEL, GUN IN HAND, HITBOX | TRAILS, SHAFT HIT
+// (the flicker, the inverted body and the zig-zags), DEATH (gibs, bones), RESET CHARACTER
+static const std::vector<PanelRow> PL_ROWS = [] {
+  std::vector<PanelRow> R;
+  auto add = [&](int col, const char* h, int id) { R.push_back({col, h, id, -1}); };
+  auto ch = [&](int col, const char* h, int a, int b) { for (int k = a; k <= b; k++) add(col, k == a ? h : nullptr, PL_CH0 + k); };
+  add(0, "VIEW", PL_THIRD); add(0, nullptr, PL_MATCAP); add(0, nullptr, PL_HITBOX);
+  ch(0, "MODEL", 0, 4); ch(0, nullptr, 9, 10);  // forward / right / up / width / height, enemy hue, shadow
+  ch(0, "GUN IN HAND", CHK_GUN, CHK_GUN + 2);
+  ch(0, "HITBOX", 5, 7);
+  add(1, "TRAILS", PL_TRAILTIME);
+  for (int t = 0; t < TRAIL_N; t++) add(1, nullptr, PL_TRAIL0 + t);
+  add(1, "SHAFT HIT", PL_ZAPHZ); add(1, nullptr, PL_ZAPINV);
+  ch(1, nullptr, 11, CHK_ZZ_PATH);  // the zig-zags
+  ch(1, "DEATH", 8, 8); ch(1, nullptr, CHK_GUN + 3, CHK_GUN + 3);  // gib fade, shaft bones hold
+  add(1, "", PL_CHRESET);
+  return R;
+}();
 static void plrLabel(int i, char* out, size_t n) {
   if (i >= PL_CH0 && i < PL_CHRESET) {
     const GradeKnob& gk = gCharK[i - PL_CH0];
@@ -1015,7 +1059,6 @@ static void plrLabel(int i, char* out, size_t n) {
     case PL_MATCAP: snprintf(out, n, "MATCAP  < %s >", gMatcap ? "ON" : "OFF"); break;
     case PL_HITBOX: snprintf(out, n, "HITBOXES  < %s >", gDbgHitbox ? "ON" : "OFF"); break;
     case PL_ZAPHZ: snprintf(out, n, "SKELETON FLICKER  < %d FRAME%s >", gZapFrames, gZapFrames == 1 ? "" : "S"); break;
-    case PL_BOTIMM: snprintf(out, n, "BOT IMMORTAL  < %s >", gBotImmortal ? "ON" : "OFF"); break;
     case PL_ZAPINV: snprintf(out, n, "INVERTED BODY  < %s >", gZapInvert ? "ON" : "OFF"); break;
     case PL_TRAILTIME: snprintf(out, n, "TRAIL TIME  < %.2f S >", FT_LIFE); break;
     case PL_CHRESET: snprintf(out, n, "RESET CHARACTER"); break;
@@ -1038,15 +1081,14 @@ static void plrAdjust(int i, int dir) {
     case PL_MATCAP: gMatcap = !gMatcap; break;
     case PL_HITBOX: gDbgHitbox = !gDbgHitbox; break;
     case PL_ZAPINV: gZapInvert = !gZapInvert; break;
-    case PL_BOTIMM: gBotImmortal = !gBotImmortal; if (gBotImmortal && P[1].kind == PK_BOT && P[1].alive) P[1].health = std::max(P[1].health, 100); break;
     case PL_CHRESET: for (auto& gk : gCharK) gk.v = gk.def; break;
   }
   sndSwitch();
   saveCfg();
 }
 static void plrInput() {
-  if (gKeyHit[VK_UP]) gPlrSel = (gPlrSel + PL_COUNT - 1) % PL_COUNT;
-  if (gKeyHit[VK_DOWN]) gPlrSel = (gPlrSel + 1) % PL_COUNT;
+  if (gKeyHit[VK_UP]) gPlrSel = panelStep(PL_ROWS, gPlrSel, -1);
+  if (gKeyHit[VK_DOWN]) gPlrSel = panelStep(PL_ROWS, gPlrSel, 1);
   if (gKeyHit[VK_LEFT]) plrAdjust(gPlrSel, -1);
   if (gKeyHit[VK_RIGHT]) plrAdjust(gPlrSel, 1);
   if (gKeyHit[VK_RETURN] && !plrSlider(gPlrSel)) plrAdjust(gPlrSel, 1);
@@ -1060,33 +1102,8 @@ static void plrInput() {
 }
 static void drawPlr() {
   float u = maxf(1, floorf(gScrH / 360));
-  float x = 8 * u, y = 8 * u, w = 170 * u, sc = u, th = capH(sc);
-  const int nHead = 3;
-  float row = th * 1.8f, head = th * 2.5f;
-  {
-    float need = PL_COUNT * row + nHead * head + head * 0.5f, room = gScrH - 16 * u - 26 * u;
-    if (need > room) { float k = maxf(room / need, 1.2f / 1.8f); row *= k; head *= k; }
-  }
-  float hk = head / (th * 2.5f);
-  float hgt = 16 * u + PL_COUNT * row + nHead * head + head * 0.5f + 8 * u;
-  uiRect(x, y, w, hgt, UI_INK, UI_INK, UI_INK, 1);
-  uiRect(x, y, w, 1.5f * u, 1.0f, 0.55f, 0.2f, 1);
-  text(x + 6 * u, y + 5 * u, u, "PLAYER  (F3)", 1.0f, 0.55f, 0.2f, 1, 0);
-  float iy = y + 16 * u;
-  for (int i = 0; i < PL_COUNT; i++) {
-    const char* hd = i == PL_THIRD ? "VIEW" : i == PL_TRAILTIME ? "TRAILS" : i == PL_CH0 ? "CHARACTER" : nullptr;
-    if (i == PL_CHRESET) iy += head * 0.5f;
-    if (hd) {
-      iy += th * 0.6f * hk;
-      text(x + 6 * u, iy + th * 0.1f, sc, hd, 1.0f, 0.55f, 0.2f, 0.9f, 0);
-      iy += th * 1.9f * hk;
-    }
-    char lab[64]; plrLabel(i, lab, sizeof lab);
-    gPlrY[i] = iy; gPlrXa[i] = x; gPlrXb[i] = x + w;
-    text(x + 6 * u, iy, sc, lab, 1, 1, 1, 1, 0);
-    if (i == gPlrSel) hoverUnderline(x + 6 * u, iy, sc, lab);
-    iy += row;
-  }
+  static const char* const T[2] = {"PLAYER  (F3)", nullptr};
+  panelDraw(PL_ROWS, 2, T, 170 * u, false, plrLabel, gPlrY, gPlrXa, gPlrXb, gPlrSel);
 }
 // ---- F4 skeleton panel --------------------------------------------------------------------------------------------
 // goochie's human skeleton (skel.h) fitted into the player model: front, side and top views (orthographic), the model
