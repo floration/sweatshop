@@ -1,10 +1,11 @@
 font Determination: ok (h 16, cap 3-11)
 font atwriter (in game): ok (h 16, cap 3-12)
 font atwriter: 14 missing characters borrowed from Determination
-models: 64 .glb files found (models\ next to the exe, or any <folder>\models\)
+models: 65 .glb files found (models\ next to the exe, or any <folder>\models\)
+gun: psx_old_colt_1911.glb, 316 triangles, 22 cm long, texture 64x64 4-bit (15 colours), muzzle 0.091 -0.166 -0.000
 model models\PSX_BoneSkull: texture models\BoneSkull_128px.png
 world mesh: 36396 polygons, 62 textures
-models: 64 .glb files found (models\ next to the exe, or any <folder>\models\)
+models: 65 .glb files found (models\ next to the exe, or any <folder>\models\)
 model button_etx_black_1.glb             ok 0.14 x 0.04 x 0.14 m, 228 tris
 model button_etx_black_2.glb             ok 0.22 x 0.07 x 0.14 m, 406 tris
 model button_etx_blue_1.glb              ok 0.18 x 0.08 x 0.18 m, 204 tris
@@ -65,24 +66,25 @@ model panel_etx_2.glb                    ok 1.32 x 0.19 x 0.60 m, 1207 tris
 model panel_etx_2_1.glb                  ok 1.32 x 0.19 x 0.60 m, 1555 tris
 model panel_etx_2_2.glb                  ok 1.32 x 0.19 x 0.60 m, 4173 tris
 model poop_etx_1.glb                     ok 0.24 x 0.19 x 0.07 m, 272 tris
+model psx_old_colt_1911.glb              ok 0.03 x 0.37 x 0.23 m, 316 tris
 model screen_etx_1_partial.glb           ok 0.47 x 0.17 x 0.37 m, 504 tris
 model screen_etx_1_stand.glb             ok 0.47 x 0.35 x 0.45 m, 766 tris
 model signal_receiver_etx_1.glb          ok 0.33 x 0.14 x 0.27 m, 1046 tris
 model signal_receiver_etx_2.glb          ok 0.25 x 0.33 x 0.15 m, 1054 tris
-models: 64 of 64 loaded from models\, 13 distinct images
+models: 65 of 65 loaded from models\, 14 distinct images
 scene props: 18 (0 missing)
 scene scenes\sample.scn: 3 floors, 6 rooms, 9 doors/windows, 15402 faces, 11 cameras, 14 lights
 round trip: identical (15132 chars)
 round trip values: boxes and rooms preserved
 baked hallA in 172 ms
-baked hallB in 141 ms
-baked corrW in 141 ms
-baked corrE in 171 ms
-baked office in 219 ms
+baked hallB in 125 ms
+baked corrW in 140 ms
+baked corrE in 172 ms
+baked office in 203 ms
 baked store in 203 ms
 baked archive in 141 ms
 baked yardA in 109 ms
-baked yardB in 141 ms
+baked yardB in 125 ms
 baked yardC in 125 ms
 baked yardD in 125 ms
 walk: frame 132 camera -> hallB at 4.49 6.66
@@ -104,10 +106,12 @@ yard: fp laser shot taken (phase 4)
 glass: 1 pane(s) lit by the torch from the room camera
 glass: first person, torch 1, 1 pane(s) lit
 zombies: 6 enemies in the scene, kinds guard clerk drifter janitor
+aim solver: 0.301 { 1.500, -0.260, 0.050, 1.570, -0.359, 1.525, 0.391, 0.034, -1.589, 0.138, -0.006 }
+aim: right palm 0.05 1.42 -0.58, left palm -0.03 1.39 -0.55 (9.2 cm apart), grip 0.04 1.42 -0.60, muzzle 0.04 1.50 -0.77, barrel dir -0.00 -0.07 -1.00, slide up -0.00 1.00 -0.07, head 0.00 1.52 0.00
 worm: dead body moved 0.0000 m between 1.5 s and 9 s after death (lies still)
 worm: skull up to 1.24 m, mouth at 1.06 m high 1.26 m ahead (ok)
 crawler: started 9.0 m away, never reached you after 8.0 s (state 0), you at 100 hp
-crawler: in yardA, 104 polygons too close to the camera dropped (no spikes), cam yardA
+crawler: in yardA, 429 polygons too close to the camera dropped (no spikes), cam yardA
 crawler: highest bone 1.34 m above the yard floor (ok)
 worm: came to 6.5 m (keeps its distance), poisoned you after 5.7 s, hp 100 -> 92
 worm: poisoned for 5 s: hp 92 -> 88 (drains), label POISON while it lasts
@@ -143,23 +147,29 @@ fp: investigate the key -> "Picked up the small key. A small brass key. The tag 
 fp: turned left, yaw now -135 deg
 fp: Q leaves: phase 0
 ecg: stable / injured / critical / dead shots written
-fog: flashlight clears the fog in its cone (beam 0.75)
+fog: flashlight clears the fog in its cone (beam 0.77)
 fog: corridor has its own fog (start 2.5 m, end 10.0 m), camera corrW baked, fog now 2.5-10.0 m
 fog: back in the hall the fog is 5.0-16.0 m (scene default)
-models: 64 .glb files found (models\ next to the exe, or any <folder>\models\)
+models: 65 .glb files found (models\ next to the exe, or any <folder>\models\)
 new prop button (Q/E turns it, PgUp/PgDn lifts it)
 prop tool: picked button_etx_black_1.glb, placed button (80 boxes -> 81), size 0.14 x 0.04 x 0.14
+gun: psx_old_colt_1911.glb, 316 triangles, 22 cm long, texture 64x64 4-bit (15 colours), muzzle 0.091 -0.166 -0.000
 world mesh: 36396 polygons, 62 textures
 2 selected - Del removes them all
 3 selected - Del removes them all
 deleted 3 objects (ctrl+Z brings it back)
+gun: psx_old_colt_1911.glb, 316 triangles, 22 cm long, texture 64x64 4-bit (15 colours), muzzle 0.091 -0.166 -0.000
 world mesh: 36396 polygons, 62 textures
 editor: multi-delete removed 2 enemies and 1 light, undo restored them
+gun: psx_old_colt_1911.glb, 316 triangles, 22 cm long, texture 64x64 4-bit (15 colours), muzzle 0.091 -0.166 -0.000
 world mesh: 36396 polygons, 62 textures
 duplicated as counter 2
 edit: box rotated to 15, copy named renamed
+gun: psx_old_colt_1911.glb, 316 triangles, 22 cm long, texture 64x64 4-bit (15 colours), muzzle 0.091 -0.166 -0.000
 world mesh: 36456 polygons, 62 textures
+gun: psx_old_colt_1911.glb, 316 triangles, 22 cm long, texture 64x64 4-bit (15 colours), muzzle 0.091 -0.166 -0.000
 world mesh: 36396 polygons, 62 textures
+gun: psx_old_colt_1911.glb, 316 triangles, 22 cm long, texture 64x64 4-bit (15 colours), muzzle 0.091 -0.166 -0.000
 world mesh: 36396 polygons, 62 textures
 edit: undo all -> scene restored
 gap: click 5.15 7.22 -> 5.20 7.30
@@ -170,6 +180,7 @@ new room room (corners adjusted to the 0.3 m wall gap) - name it and add doors w
 gap: new room corners (5.30 7.30) (9.00 7.30) (9.00 11.10) (5.30 11.00) (storage ends at x 5, hall at z 7; wall gap 0.30)
 door slide: ok -> 17.50 1.85 .. 18.70 1.85 depth 0.60
 door hop: ok -> 10.15 3.60 .. 10.15 2.40 depth 0.60
+gun: psx_old_colt_1911.glb, 316 triangles, 22 cm long, texture 64x64 4-bit (15 colours), muzzle 0.091 -0.166 -0.000
 world mesh: 36396 polygons, 62 textures
 new room room - name it and add doors with the Door tool
 merged into room (6 corners)
@@ -179,18 +190,23 @@ merged into room (12 corners)
 rect rooms: 1 new room(s) from 5 drags, 12 corners, area 25.25 m2 (expect 25.25): (11 5) (19 5) (19 7.5) (13.5 7.5) (13.5 8.5) (20 8.5) (20 9.5) (12 9.5) (12 6.5) (17.5 6.5) (17.5 6) (11 6)
 cut 1 x 1 m out of 1 room(s)
 rect cut: 16 corners, area 24.75 m2 (expect 24.75)
+gun: psx_old_colt_1911.glb, 316 triangles, 22 cm long, texture 64x64 4-bit (15 colours), muzzle 0.091 -0.166 -0.000
 world mesh: 36396 polygons, 62 textures
 fields: box pillar W raised 0.00 -> 0.15 (3 wheel notches), x 3.00 -> 2.80 (2 notches down), 16 field rows
+gun: psx_old_colt_1911.glb, 316 triangles, 22 cm long, texture 64x64 4-bit (15 colours), muzzle 0.091 -0.166 -0.000
 world mesh: 36396 polygons, 62 textures
 edge drag: storage corners now (0.00 7.30) (5.00 7.30) (5.00 11.00) (0.00 11.00)
+gun: psx_old_colt_1911.glb, 316 triangles, 22 cm long, texture 64x64 4-bit (15 colours), muzzle 0.091 -0.166 -0.000
 world mesh: 36396 polygons, 62 textures
 side view: crate big raised from 0 to 1.00 m
+gun: psx_old_colt_1911.glb, 316 triangles, 22 cm long, texture 64x64 4-bit (15 colours), muzzle 0.091 -0.166 -0.000
 world mesh: 36396 polygons, 62 textures
 painted - B rebakes the backgrounds with it
 painted - B rebakes the backgrounds with it
 paint: darkest mesh vertex 133/384, 136 darkened floor vertices
 paint: 254 painted lattice points, 62 dabs, background now stale
 paint: round trip identical (254 points)
+gun: psx_old_colt_1911.glb, 316 triangles, 22 cm long, texture 64x64 4-bit (15 colours), muzzle 0.091 -0.166 -0.000
 world mesh: 36396 polygons, 62 textures
 share: 18 changes, 878 chars (whole scene 15543 chars), applied back: identical
 shots done

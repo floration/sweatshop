@@ -228,6 +228,15 @@ TEST MODE (30 fps, like the original hardware games)
     you can only fire once it's all the way up. Each shot kicks the crosshair up 19-27 px and 5-12 px to a random
     side, and the gun jumps up to 26 px. In the room view your arms flip up, the shoulders rock back. The kick stays when you move the mouse (you aim on from the kicked spot), creeps back slowly (a couple of
     seconds), stacks with quick shots, and is gone the moment you lower the gun. The zombie keeps coming and can bite.
+    The handgun is goochie's PSX Colt 1911 (models\psx_old_colt_1911.glb, read at run time; build.bat copies it from
+    uploads\). Its texture is box-filtered to 64x64, pulled a little darker and greyer and cut to 16 colours (4-bit
+    CLUT) in the spare corner of the player's texture page; the mesh is scaled to 22 cm and set in the right fist. Aiming is a
+    two-handed stance: the gun arm straight and angled in so the gun is in front of the right eye, forearm rolled
+    thumb-up, the left hand cupping the right round the grip, barrel level and dead ahead (the angles are checked by a
+    small solver in the tests: test_results/aim_side/front/top/hands.png). Walking or running the gun hand is turned
+    thumb-forward so the Colt hangs at your side. In first person you see your own forearms, hands and the Colt (lower
+    right, its barrel on whatever the crosshair is on, kicking up on each shot): test_results/fp_gun_up.png, fp_shot.png.
+    Without the model the old box gun and the hand-drawn first-person gun come back.
   Tab: notes and items (also in third person).  F: flashlight.
   In the editor a box's "look line" is what you say when you investigate it, and "investigate: item"
   makes it a pickup (drawn live with a glint, never baked). The hall has a stopped clock on the west

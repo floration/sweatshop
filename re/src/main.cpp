@@ -185,6 +185,24 @@ static void runShots() {
           for (int v = 0; v < 2; v++) { e.orbitFloor = 0; e.noWorld = true; e.stageLight = true; e.orbitG.setCamera(v ? V(.9f, 1.0f, -1.6f) : V(-1.8f, 1.0f, -.2f), V(0, .85f, 0), 46);
             e.frame(Engine::ORBIT_CAM, false, true, e.chr.anims.sample(A_RUN, .22f), V(0, 0, 0), 0, 0, nullptr, 0, 0, V(0, 0, 0)); e.noWorld = false; e.stageLight = false;
             cv.resize(psx::SW, psx::SH); e.gpu.display(cv.px.data()); writePng(v ? "test_results/joints_run_front.png" : "test_results/joints_run_side.png", cv.px.data(), cv.w, cv.h, 2); }
+          // aiming the Colt: side, front three-quarter, top, and a close-up of the hands on the gun
+          { /* the aim pose solver: the barrel level and straight ahead, the left palm wrapped round the left of the grip */
+            auto cost = [&]() { mat3 R[B_COUNT]; vec3 P[B_COUNT]; e.chr.skeleton(e.chr.anims.sample(A_AIM, .1f), V(0, 0, 0), 0, R, P); vec3 bar = mvec(R[B_GUN], V(0, -1, 0));
+                vec3 hl = P[B_HAND_L] + mvec(R[B_HAND_L], V(0, -.05f, 0)); vec3 tg = P[B_GUN] + mvec(R[B_GUN], V(-.035f, 0, -.05f)); vec3 lpalm = mvec(R[B_HAND_L], V(0, 0, 1));
+                return fabsf(bar.x) * 2 + fabsf(bar.y) + len(hl - tg) * 4 + fabsf(lpalm.y) * .3f; };
+            float* A = Anims::AIM; int pr[7] = { 4, 5, 6, 7, 8, 9, 10 };
+            for (float st = .2f; st > .002f; st *= .5f) for (int it = 0; it < 40; it++) { bool better = false;
+                for (int q : pr) for (float d : { st, -st }) { float c0 = cost(), o = A[q]; A[q] = o + d; e.chr.anims.build(); if (cost() < c0 - 1e-6f) better = true; else { A[q] = o; e.chr.anims.build(); } } if (!better) break; }
+            LOG("aim solver: %.3f { %.3f, %.3f, %.3f, %.3f, %.3f, %.3f, %.3f, %.3f, %.3f, %.3f, %.3f }", cost(), A[0], A[1], A[2], A[3], A[4], A[5], A[6], A[7], A[8], A[9], A[10]); }
+          { mat3 R[B_COUNT]; vec3 P[B_COUNT]; e.chr.skeleton(e.chr.anims.sample(A_AIM, .1f), V(0, 0, 0), 0, R, P); vec3 hr = P[B_HAND_R] + mvec(R[B_HAND_R], V(0, -.05f, 0)), hl = P[B_HAND_L] + mvec(R[B_HAND_L], V(0, -.05f, 0)), mz = P[B_GUN] + mvec(R[B_GUN], e.chr.gunMuzzle);
+            vec3 up = mvec(R[B_GUN], V(1, 0, 0)), bar = mvec(R[B_GUN], V(0, -1, 0));
+            LOG("aim: right palm %.2f %.2f %.2f, left palm %.2f %.2f %.2f (%.1f cm apart), grip %.2f %.2f %.2f, muzzle %.2f %.2f %.2f, barrel dir %.2f %.2f %.2f, slide up %.2f %.2f %.2f, head %.2f %.2f %.2f",
+                hr.x, hr.y, hr.z, hl.x, hl.y, hl.z, len(hr - hl) * 100, P[B_GUN].x, P[B_GUN].y, P[B_GUN].z, mz.x, mz.y, mz.z, bar.x, bar.y, bar.z, up.x, up.y, up.z, P[B_HEAD].x, P[B_HEAD].y, P[B_HEAD].z); }
+          { const char* nm[4] = { "test_results/aim_side.png", "test_results/aim_front.png", "test_results/aim_top.png", "test_results/aim_hands.png" };
+            vec3 eye[4] = { V(-2.0f, 1.35f, -.35f), V(1.1f, 1.5f, -1.9f), V(.15f, 3.0f, -.45f), V(-.55f, 1.55f, -.95f) }, at[4] = { V(0, 1.15f, -.3f), V(0, 1.2f, -.2f), V(0, 1.2f, -.4f), V(0, 1.38f, -.45f) };
+            for (int v = 0; v < 4; v++) { e.orbitFloor = 0; e.noWorld = true; e.stageLight = true; e.orbitG.setCamera(eye[v], at[v], v == 3 ? 30 : 46);
+              e.frame(Engine::ORBIT_CAM, false, true, e.chr.anims.sample(A_AIM, .1f), V(0, 0, 0), 0, 0, nullptr, 0, 0, V(0, 0, 0)); e.noWorld = false; e.stageLight = false;
+              cv.resize(psx::SW, psx::SH); e.gpu.display(cv.px.data()); writePng(nm[v], cv.px.data(), cv.w, cv.h, 2); } }
           for (int k = 0; k < ZK_COUNT; k++) { char nm[64]; snprintf(nm, sizeof nm, "zombie_face_%s", ZK_NAMES[k]); stage(V(-.25f, 1.6f, -1.15f), V(.05f, 1.45f, 0), 40, k, nm); }
           // the crawler: posed in each state, from the front, three-quarters and close on the skull and chest
           auto cstage = [&](vec3 eye, vec3 tgt, float fov, int st, float t, float gait, const char* n) { e.orbitFloor = 0; e.noWorld = true; e.stageLight = true; e.orbitG.setCamera(eye, tgt, fov);
@@ -312,7 +330,7 @@ static void runShots() {
           step(4); shotPng("fp_fadein"); step(10);
           auto aimAt = [&](float h) { float sx, sy, sz; vec3 p = Zf.pos + V(0, h, 0); if (g_G.E->fpG.project(p, sx, sy, sz)) { g_in.mx = (int)sx; g_in.my = (int)sy; } };
           aimAt(1.1f); step(1); shotPng("fp_aim"); int shots = 0, hits0 = g_G.shotsHit;
-          g_in.rb = true; step(3); LOG("fp: gun %.0f%% up after 0.1 s", g_G.gunUp * 100); step(13);   // right mouse: gun up (takes a moment)
+          g_in.rb = true; step(3); LOG("fp: gun %.0f%% up after 0.1 s", g_G.gunUp * 100); step(5); shotPng("fp_gun_raising"); step(8); shotPng("fp_gun_up");   // right mouse: gun up (takes a moment)
           for (; shots < 12 && Zf.st != Z_DEAD; shots++) { aimAt(shots == 2 ? 1.62f : 1.1f); g_in.lbHit = true; step(1); g_in.lbHit = false; if (shots == 0) { float y0 = g_G.aimY, x0 = g_G.aimX; LOG("fp: recoil moved the crosshair %.1f px %s, %.1f px %s of the mouse", fabsf(g_G.chY - y0), g_G.chY < y0 ? "UP" : "DOWN", fabsf(g_G.chX - x0), g_G.chX < x0 ? "left" : "right"); step(2); shotPng("fp_shot");
                   float ky = g_G.kickY; g_in.mx += 6; step(1); LOG("fp: moved the mouse 6 px right: the crosshair is still %.1f px above the mouse (kick kept, was %.1f)", -(g_G.chY - g_G.aimY), -ky); step(9); } else step(12); }
           g_in.rb = false;

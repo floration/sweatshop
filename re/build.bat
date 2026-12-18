@@ -45,6 +45,11 @@ if exist uploads\low_poly_human_skull.glb if not exist models\low_poly_human_sku
   if not exist models mkdir models
   copy /y uploads\low_poly_human_skull.glb models\low_poly_human_skull.glb >nul
 )
+rem the handgun model, read at run time from models\ like the props
+if exist uploads\psx_old_colt_1911.glb if not exist models\psx_old_colt_1911.glb (
+  if not exist models mkdir models
+  copy /y uploads\psx_old_colt_1911.glb models\psx_old_colt_1911.glb >nul
+)
 where cl >nul 2>nul && goto msvc
 set "VSI=%ProgramFiles(x86)%\Microsoft Visual Studio\Installer"
 if not exist "%VSI%\vswhere.exe" goto gcc

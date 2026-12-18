@@ -143,6 +143,8 @@ struct Engine {
     static const int FP_CAM = -2; psx::Gte fpG; Background fpBg; int fpFloor = 0; vec3 fpPos;
     // the death screen (ORBIT_CAM): the world switched off, only the figures, seen from a camera circling the body
     static const int ORBIT_CAM = -3; psx::Gte orbitG; int orbitFloor = 0; bool noWorld = false, stageLight = false;
+    // first person: your own forearms, hands and the gun, posed by the game each frame (world matrices), drawn in front of everything
+    bool fpArms = false; mat3 fpArmR[B_COUNT]; vec3 fpArmP[B_COUNT]; unsigned fpArmMask = 0;
     // watchtower searchlights, filled by the game before frame() (live, never baked): the lamp, where the beam lands,
     // the laser sight and its dot, the siren beacon, a muzzle flash and a tracer when it fires
     struct Beam { vec3 head, spot, spotN = { 0, 1, 0 }; float spotR = 1; bool ground = false; bool laser = false; vec3 laserTo; float beacon = 0, muzzle = 0; bool tracer = false; vec3 tracerTo; int li = -1; };   // li: the scene light it comes from
@@ -335,6 +337,9 @@ struct Engine {
         if (sparks) for (auto& s : *sparks) { if (s.kind == 1) blood(g, s.p, .035f + .02f * s.life);
             else if (s.kind == 2) { glowCol(g, s.p, .09f + .05f * tmin(1.0f, s.life), V(70, 200, 40), -20); glowCol(g, s.p, .035f, V(170, 255, 120), -22); }   // bile: a green glob with a hot core
             else chr.glowAt(ot, g, s.p, .05f + .05f * s.life, 1); }
+        if (fp && fpArms) { vec3 c = fpArmP[B_GUN]; LightRig L = rigFor(c); flashRig(L, c); if (fl.on && L.n < 3) { L.dir[L.n] = norm(V(0, 1, 0) - (fl.dir * .3f)); L.col[L.n] = V(.25f, .24f, .22f); L.n++; }   /* the torch spills back onto your hands */
+            if (flash > 0 && L.n > 0) { int k = L.n < 3 ? L.n++ : 2; L.dir[k] = norm(muzzle - c); L.col[k] = V(1.6f, 1.3f, .8f) * flash; }
+            chr.drawParts(ot, g, L, fpArmR, fpArmP, 0, fpArmMask, 1); fpArms = false; }
         ot.draw(gpu); overlays(flash, fade); extras.clear(); pools.clear(); beams.clear(); spots.clear(); fl.on = false;
     }
     // a surface colour (sRGB albedo) lit the way the backgrounds are baked: the scene's lights with shadows, the ambient,
@@ -905,10 +910,11 @@ struct Game {
             k.rot[B_UARM_L].x += .9f * r; k.rot[B_UARM_R].x += .7f * r; k.rot[B_UARM_L].z -= .3f * r; k.rot[B_THIGH_R].x += .25f * r; k.rootY -= .04f * r; }
         else k = E->chr.anims.sample(anim, animT);
         if (deadT < 0 && hurtT <= 0 && tpRecoil > 0) { float r = tpRecoil * tpRecoil;   /* the kick: the gun flips up, the arms bounce, the shoulders rock back */
-            k.rot[B_UARM_R].x += .38f * r; k.rot[B_UARM_L].x += .3f * r; k.rot[B_FARM_R].x += .3f * r; k.rot[B_FARM_L].x += .25f * r; k.rot[B_HAND_R].x += .35f * r; k.rot[B_HAND_L].x += .25f * r;
+            k.rot[B_UARM_R].x += .38f * r; k.rot[B_UARM_L].x += .36f * r; k.rot[B_FARM_R].x += .2f * r; k.rot[B_FARM_L].x += .2f * r;
+            k.rot[B_HAND_R].z += anim == A_AIM ? .4f * r : 0; k.rot[B_HAND_R].x += anim == A_AIM ? 0 : .35f * r;   /* aiming, the wrist is rolled thumb-up: the muzzle flips up about z */
             k.rot[B_CHEST].x -= .09f * r; k.rot[B_HEAD].x -= .07f * r; k.rootY -= .012f * r; }
         return blendT < 1 ? Anims::blend(lastPose, k, blendT) : k; }
-    vec3 muzzle() const { mat3 R[B_COUNT]; vec3 Pp[B_COUNT]; E->chr.skeleton(currentPose(), pos, yaw, R, Pp); return Pp[B_GUN] + mvec(R[B_GUN], V(0, .015f, -.21f)); }
+    vec3 muzzle() const { mat3 R[B_COUNT]; vec3 Pp[B_COUNT]; E->chr.skeleton(currentPose(), pos, yaw, R, Pp); return Pp[B_GUN] + mvec(R[B_GUN], E->chr.gunMuzzle); }
 
     // first person with a laser sight on your face: the more you look into it, the more it blinds you -
     // a red star where it comes from, streaks across the lens, the whole view washed red
@@ -949,17 +955,43 @@ struct Game {
             for (int yy = (int)(gy - gr); yy <= (int)(gy + gr); yy++) for (int xx = (int)(gx - gr); xx <= (int)(gx + gr); xx++) { if (xx < 0 || yy < 0 || xx >= SW || yy >= SH) continue;
                 float d = sqrtf((xx - gx) * (xx - gx) + (yy - gy) * (yy - gy)) / gr; if (d >= 1) continue; cv.pblend(xx, yy, gi == 2 ? RGBc(160, 200, 255) : RGBc(255, 220, 160), (int)(k * 60 * (1 - d) * (d > .6f ? 1.5f : .6f))); } }
     }
+    // first-person arms: the aim pose's forearms, hands and Colt, posed in a frame whose forward is the crosshair ray, with
+    // the eye at the camera, nudged down and right so the gun sits bottom right; lowered while the gun comes up, kicked by
+    // each shot. Returns the muzzle (for the flash)
+    static constexpr float FP_GUN_X = .17f, FP_GUN_Y = -.13f, FP_GUN_Z = .38f;   /* where the grip sits: right, down, ahead of the eye (m) */
+    vec3 fpArmsPose(const psx::Gte& g, vec3 aimD, vec3 right, vec3 down) {
+        Key k = E->chr.anims.sample(A_AIM, t * .3f); float r = fpRecoil * fpRecoil, lo = (1 - gunUp) * (1 - gunUp);
+        mat3 R0[B_COUNT]; vec3 P0[B_COUNT]; E->chr.skeleton(k, V(0, 0, 0), 0, R0, P0);
+        vec3 camUp = down * -1.0f, fwd = norm(cross(camUp, right));   /* the camera's forward */
+        if (dot(fwd, aimD) < 0) fwd = fwd * -1.0f;
+        vec3 gp = g.camPos + right * FP_GUN_X + camUp * (FP_GUN_Y - .3f * lo + sinf(t * 1.7f) * .003f) + fwd * (FP_GUN_Z - .07f * r);
+        vec3 tgt = g.camPos + aimD * 12.0f; vec3 bar = norm(tgt - gp);                       /* the barrel points at what the crosshair is on */
+        bar = norm(bar + camUp * (.45f * r - .9f * lo));                                       /* kicked up by a shot, down while the gun comes up */
+        vec3 upW = norm(camUp - bar * dot(camUp, bar)); upW = norm(upW + right * -.12f); upW = norm(upW - bar * dot(upW, bar));   /* the slide's top, canted in a touch */
+        vec3 zW = cross(upW, bar * -1.0f);
+        mat3 Rw; for (int i = 0; i < 3; i++) { float a[3] = { upW.x, upW.y, upW.z }, b[3] = { -bar.x, -bar.y, -bar.z }, c[3] = { zW.x, zW.y, zW.z }; Rw.m[i][0] = a[i]; Rw.m[i][1] = b[i]; Rw.m[i][2] = c[i]; }
+        mat3 GT; for (int i = 0; i < 3; i++) for (int j = 0; j < 3; j++) GT.m[i][j] = R0[B_GUN].m[j][i];   /* the gun's pose-space frame, inverted */
+        mat3 X = mmul(Rw, GT);   /* pose space -> world, with the gun landing on (gp, Rw) */
+        for (int b = 0; b < B_COUNT; b++) { E->fpArmR[b] = mmul(X, R0[b]); E->fpArmP[b] = gp + mvec(X, P0[b] - P0[B_GUN]); }
+        E->fpArmMask = 1u << B_FARM_R | 1u << B_HAND_R | 1u << B_FARM_L | 1u << B_HAND_L | 1u << B_GUN | 1u << B_UARM_R | 1u << B_UARM_L; E->fpArms = true;
+        return E->fpArmP[B_GUN] + mvec(E->fpArmR[B_GUN], E->chr.gunMuzzle);
+    }
     void renderFp(Canvas& cv) {
         using namespace psx; const Gte& g = E->fpG;
         if (fpPhase == 2) { cv.resize(SW, SH); cv.fill(0, 0, SW, SH, RGBc(0, 0, 0)); return; }   // still baking
         for (auto& z : zs) if (here(z)) { if (z.poolR > .02f) E->pools.push_back({ z.pos - fwdOf(z.yaw) * .45f, z.poolR, z.seed }); E->extras.push_back({ zPose(z), z.pos, z.yaw, z.look, z.st, z.stT, z.seed, z.gait }); }
         vec3 aimD = camRay(g, chX + .5f, chY + .5f); vec3 r = V(g.camR.m[0][0], g.camR.m[0][1], g.camR.m[0][2]), dn = V(g.camR.m[1][0], g.camR.m[1][1], g.camR.m[1][2]);
         vec3 muz = g.camPos + aimD * .6f + r * .14f + dn * .16f;
+        bool arms3d = E->chr.gunGlb; float fsx = 0, fsy = 0;
+        if (arms3d) muz = fpArmsPose(g, aimD, r, dn);   // your arms and the Colt, out of the aim pose, hung off the camera
         if (torch) { E->fl.on = true; E->fl.pos = g.camPos + r * .12f + dn * .12f; E->fl.dir = aimD; }   // the beam follows the crosshair
         E->frame(Engine::FP_CAM, realtime, false, Key(), pos, yaw, 0, &sparks, flash, 0, muz);   // the fade goes on last, over the gun and crosshair too
         cv.resize(SW, SH); E->gpu.display(cv.px.data());
-        // the gun seen from behind in both hands, bottom right, leaning toward the crosshair and kicking up on each shot
-        int ky = (int)(-fpRecoil * fpRecoil * 26) +(int)(sinf(t * 1.7f) * 1.5f) + (int)((1 - gunUp) * (1 - gunUp) * 70); int gx = (int)(SW * .66f + (chX - SW / 2) * .18f), gy = SH - 50 + ky + (int)((chY - SH / 2) * .12f);
+        if (arms3d) { float zz; if (flash > .3f && g.project(muz, fsx, fsy, zz)) { int fx = (int)fsx, fy = (int)fsy, R = 15; for (int yy = -R; yy <= R; yy++) for (int xx = -R; xx <= R; xx++) {
+                float d = sqrtf((float)(xx * xx + yy * yy * 2)) / R; float spike = fabsf(sinf(atan2f((float)yy, (float)xx) * 3 + t * 40)) * .35f; float a = clampf(1 - d + spike * (1 - d * .5f), 0, 1); if (a <= 0) continue;
+                cv.pblend(fx + xx, fy + yy, RGBc(255, 200 + (int)(55 * a), 90 + (int)(140 * a)), (int)(a * a * flash * 255)); } } }
+        // (no Colt model: the old hand-drawn gun) seen from behind in both hands, bottom right, leaning toward the crosshair and kicking up on each shot
+        else { int ky =(int)(-fpRecoil * fpRecoil * 26) +(int)(sinf(t * 1.7f) * 1.5f) + (int)((1 - gunUp) * (1 - gunUp) * 70); int gx = (int)(SW * .66f + (chX - SW / 2) * .18f), gy = SH - 50 + ky + (int)((chY - SH / 2) * .12f);
         u32 dark = RGBc(22, 22, 26), mid = RGBc(48, 48, 54), hi = RGBc(86, 86, 96), skin = RGBc(118, 84, 64), skinD = RGBc(80, 56, 42), sleeve = RGBc(40, 46, 58);
         for (int row = 0; row < 16; row++) { int w = 8 + row * 10 / 16; cv.fill(gx - w / 2, gy - 16 + row, w, 1, row < 2 ? hi : mid); }   // slide top, narrowing toward the muzzle
         cv.fill(gx - 1, gy - 19, 3, 3, dark);                                                                                     // front sight
@@ -971,7 +1003,7 @@ struct Game {
         cv.fill(gx - 26, gy + 46, 52, 30, sleeve); cv.fill(gx - 26, gy + 46, 52, 2, RGBc(60, 68, 84));                          // cuffs
         if (flash > .3f) { int fx = gx, fy = gy - 24, R = 15; for (int yy = -R; yy <= R; yy++) for (int xx = -R; xx <= R; xx++) {   // a soft round flash with a few spikes
             float d = sqrtf((float)(xx * xx + yy * yy * 2)) / R; float spike = fabsf(sinf(atan2f((float)yy, (float)xx) * 3 + t * 40)) * .35f; float a = clampf(1 - d + spike * (1 - d * .5f), 0, 1); if (a <= 0) continue;
-            cv.pblend(fx + xx, fy + yy, RGBc(255, 200 + (int)(55 * a), 90 + (int)(140 * a)), (int)(a * a * flash * 255)); } }
+            cv.pblend(fx + xx, fy + yy, RGBc(255, 200 + (int)(55 * a), 90 + (int)(140 * a)), (int)(a * a * flash * 255)); } } }
         int x = (int)chX, y = (int)chY;
         if (aiming) {   // crosshair: red over a zombie, an X when a shot lands
             float th; bool hd; int over = fpPick(th, hd); u32 cc = over >= 0 ? (hd ? RGBc(255, 60, 40) : RGBc(255, 150, 60)) : RGBc(230, 230, 230); int gap = 3 + (int)(fpRecoil * 7);

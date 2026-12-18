@@ -3,6 +3,7 @@
 // and a 4-bit CLUT texture atlas painted procedurally into VRAM.
 #pragma once
 #include "psx.h"
+#include "model.h"
 
 enum { B_PELVIS, B_CHEST, B_HEAD, B_UARM_L, B_FARM_L, B_HAND_L, B_UARM_R, B_FARM_R, B_HAND_R, B_THIGH_L, B_SHIN_L, B_FOOT_L, B_THIGH_R, B_SHIN_R, B_FOOT_R, B_GUN, B_COUNT };
 enum { R_SKIN, R_FACE, R_HAIR, R_JACKET, R_PANTS, R_BOOTS, R_BELT, R_METAL };
@@ -32,9 +33,11 @@ struct Clip { std::vector<Key> keys; float dur = 1; bool loop = true; };
 enum { A_IDLE, A_WALK, A_RUN, A_AIM, A_BACK, A_COUNT };
 struct Anims {
     Clip clip[A_COUNT];
+    static inline float AIM[11] = { 1.5f, -.26f, .05f, 1.57f, -.359f, 1.525f, .391f, .034f, -1.589f, .138f, -.006f };   /* the aim pose's arm angles (tuned by the stage test) */
     static Key pose(int a, float ph) {   // ph 0..1 around the cycle
         Key k; k.rootY = 0; for (auto& r : k.rot) r = V(0, 0, 0); float s = sinf(ph * 2 * PI), c = cosf(ph * 2 * PI), s2 = sinf(ph * 4 * PI);
         k.rot[B_UARM_L].z = -.10f; k.rot[B_UARM_R].z = .10f; k.rot[B_FARM_L].x = .15f; k.rot[B_FARM_R].x = .15f;
+        k.rot[B_HAND_R].y = 1.45f;   /* the gun hand turned thumb-forward: the Colt hangs at your side, slide to the front */
         if (a == A_IDLE) { k.rootY = -.005f + .006f * s; k.rot[B_CHEST].x = .02f * s; k.rot[B_HEAD].x = -.03f * s; k.rot[B_HEAD].y = .12f * sinf(ph * 2 * PI + 1); k.rot[B_UARM_L].x = .04f * s; k.rot[B_UARM_R].x = .04f * s; }
         if (a == A_WALK || a == A_RUN || a == A_BACK) {
             float A = a == A_RUN ? .75f : .45f, kneeA = a == A_RUN ? 1.25f : .7f, dir = a == A_BACK ? -1.0f : 1.0f;
@@ -44,7 +47,10 @@ struct Anims {
             k.rot[B_UARM_L].x = -A * .8f * s * dir; k.rot[B_UARM_R].x = A * .8f * s * dir; k.rot[B_FARM_L].x = a == A_RUN ? 1.2f : .35f; k.rot[B_FARM_R].x = a == A_RUN ? 1.2f : .35f;
             k.rot[B_PELVIS].y = .10f * s * dir; k.rot[B_CHEST].y = -.14f * s * dir; k.rot[B_CHEST].x = a == A_RUN ? .18f : .04f; k.rootY = (a == A_RUN ? .045f : .025f) * fabsf(s2) - (a == A_RUN ? .04f : .01f);
         }
-        if (a == A_AIM) { k.rootY = -.01f; k.rot[B_UARM_R].x = 1.5f; k.rot[B_UARM_R].z = -.05f; k.rot[B_FARM_R].x = .05f; k.rot[B_UARM_L].x = 1.35f; k.rot[B_UARM_L].z = -.35f; k.rot[B_FARM_L].x = .25f; k.rot[B_FARM_L].z = .3f;
+        if (a == A_AIM) {   /* two-handed: the gun arm straight out and angled in so the gun sits in front of the right eye, its forearm
+                               rolled thumb-up; the left arm bent across to cup the right hand round the grip */
+            k.rootY = -.01f; k.rot[B_HAND_R].y = 0; k.rot[B_UARM_R].x = AIM[0]; k.rot[B_UARM_R].z = AIM[1]; k.rot[B_FARM_R].x = AIM[2]; k.rot[B_FARM_R].y = AIM[3]; k.rot[B_HAND_R].x = AIM[4];
+            k.rot[B_UARM_L].x = AIM[5]; k.rot[B_UARM_L].z = AIM[6]; k.rot[B_FARM_L].x = AIM[7]; k.rot[B_FARM_L].y = AIM[8]; k.rot[B_FARM_L].z = AIM[9]; k.rot[B_HAND_L].z = AIM[10];
             k.rot[B_CHEST].y = .05f; k.rot[B_THIGH_L].x = .12f; k.rot[B_THIGH_R].x = -.15f; k.rot[B_SHIN_R].x = -.1f; k.rot[B_HEAD].x = .05f * s; }
         return k;
     }
@@ -467,6 +473,68 @@ struct Character {
         for (int y = 0; y < 32; y++) for (int x = 0; x < 32; x++) { float d = sqrtf((x - 15.5f) * (x - 15.5f) + (y - 15.5f) * (y - 15.5f)) / 15.5f; bi[y * 32 + x] = (u8)tclamp((int)((1 - d) * 22), 0, 15); gi[y * 32 + x] = (u8)tclamp((int)(powf(tmax(0.0f, 1 - d), 1.6f) * 16), 0, 15); }
         for (int i = 0; i < 16; i++) { int v = tmin(31, i); bp[i] = i ? (u16)(0x8000 | v | v << 5 | v << 10) : 0; int r = tmin(31, i * 2 + 1), g = tmin(31, i * 2 - 1 + (i > 0)), b = tmin(31, i); gp[i] = i ? (u16)(0x8000 | r | tmax(0, g) << 5 | b << 10) : 0; }
         blob = tm.upload4(640, 0, 128, 0, 32, 32, bi, bp); glow = tm.upload4(640, 0, 160, 0, 32, 32, gi, gp);
+        buildGun(tm);
+    }
+
+    // ---- the handgun: goochie's PSX Colt 1911 (models\psx_old_colt_1911.glb, read at run time). Its texture is box-
+    // filtered down to 64x64, pulled toward the game's grimy palette and cut to 16 colours (a 4-bit CLUT, like the
+    // character's own atlas) in the free corner of the character's texture page. The mesh is turned so the barrel
+    // points down -z with the grip under the origin (the palm), and scaled to a real 1911's 22 cm.
+    static constexpr const char* GUN_GLB = "psx_old_colt_1911.glb";
+    static constexpr float GUN_LIFT = .05f, GUN_FWD = .022f;
+    psx::Tex gunTex; bool gunGlb = false; vec3 gunMuzzle = { 0, .015f, -.21f }; int gunColors = 0;
+    static void quantize16(const std::vector<vec3>& img, std::vector<u8>& idx, u16* pal, int& used) {
+        struct Bx { std::vector<int> px; }; std::vector<Bx> bx(1); for (int i = 0; i < (int)img.size(); i++) bx[0].px.push_back(i);
+        auto ch = [&](int i, int c) { return c == 0 ? img[i].x : c == 1 ? img[i].y : img[i].z; };
+        while (bx.size() < 15) { int bi = -1, bc = 0; float br = 0;   /* split the box with the widest channel spread at its median */
+            for (int b = 0; b < (int)bx.size(); b++) { if (bx[b].px.size() < 2) continue; for (int c = 0; c < 3; c++) { float lo = 1e9f, hi = -1e9f; for (int i : bx[b].px) { lo = tmin(lo, ch(i, c)); hi = tmax(hi, ch(i, c)); }
+                float r = (hi - lo) * sqrtf((float)bx[b].px.size()); if (r > br) { br = r; bi = b; bc = c; } } }
+            if (bi < 0 || br < 1e-4f) break; auto& v = bx[bi].px; std::sort(v.begin(), v.end(), [&](int a, int b) { return ch(a, bc) < ch(b, bc); });
+            Bx nb; nb.px.assign(v.begin() + v.size() / 2, v.end()); v.resize(v.size() / 2); bx.push_back(nb); }
+        std::vector<vec3> cols; for (auto& b : bx) { vec3 s = V(0, 0, 0); for (int i : b.px) s += img[i]; cols.push_back(s * (1.0f / tmax(1, (int)b.px.size()))); }
+        used = (int)cols.size(); pal[0] = 0;   /* entry 0 stays transparent; the colours are 1..15 */
+        for (int k = 0; k < 15; k++) { vec3 c = k < used ? cols[k] : V(0, 0, 0); int r = tclamp((int)lroundf(c.x * 31), 0, 31), g = tclamp((int)lroundf(c.y * 31), 0, 31), b = tclamp((int)lroundf(c.z * 31), 0, 31);
+            if (!(r | g | b)) r = g = b = 1; pal[k + 1] = (u16)(r | g << 5 | b << 10); }
+        idx.resize(img.size()); for (size_t i = 0; i < img.size(); i++) { int best = 0; float bd = 1e9f; for (int k = 0; k < used; k++) { vec3 d = img[i] - cols[k]; float dd = dot(d, d); if (dd < bd) { bd = dd; best = k; } } idx[i] = (u8)(best + 1); }
+    }
+    void buildGun(psx::TexMgr& tm) {
+        MeshPart& m = mp[B_GUN]; m.v.clear(); m.n.clear(); m.f.clear(); gunGlb = false;
+        const Model* md = g_models.get(GUN_GLB); if (!md || !md->ok || md->tris.empty()) { LOG("gun: %s not found in models\\ - the plain box stands in", GUN_GLB); return; }
+        // the barrel runs along the model's longest horizontal axis; the grip is the low part, at the back
+        vec3 mn = md->mn, mx = md->mx; bool alongZ = (mx.z - mn.z) >= (mx.x - mn.x); float H = mx.y - mn.y, L = alongZ ? mx.z - mn.z : mx.x - mn.x;
+        vec3 g = V(0, 0, 0); int gn = 0; for (auto& t : md->tris) for (int k = 0; k < 3; k++) if (t.p[k].y < mn.y + H * .35f) { g += t.p[k]; gn++; } if (gn) g = g * (1.0f / gn);
+        float ga = alongZ ? g.z : g.x, mid = alongZ ? (mn.z + mx.z) * .5f : (mn.x + mx.x) * .5f; float back = ga > mid ? 1.0f : -1.0f;   /* +1: the grip sits toward +axis, so the muzzle is toward -axis */
+        float s = .22f / tmax(1e-4f, L);
+        // gun space q: +y up the slide, -z out of the muzzle. In the hand's space the barrel runs down the fingers (-y) and
+        // the slide's top is the hand's +x (the thumb side once the aiming forearm rolls the palm inward): (qy, qz, qx)
+        auto toHand = [](vec3 q) { return V(q.y, q.z, q.x); };
+        auto xf = [&](vec3 p) { float a = (alongZ ? p.z : p.x) - (alongZ ? g.z : g.x), c = (alongZ ? p.x : p.z) - (alongZ ? g.x : g.z);   /* a: along the barrel, c: across */
+            vec3 q = V(c * (alongZ ? 1.0f : -1.0f) * back, p.y - (mn.y + H * .62f), a * back) * s; q.y += GUN_LIFT; q.z += GUN_FWD; return toHand(q); };   /* the top of the grip sits at the thumb */
+        auto xn = [&](vec3 n) { float a = alongZ ? n.z : n.x, c = alongZ ? n.x : n.z; vec3 q = V(c * (alongZ ? 1.0f : -1.0f) * back, n.y, a * back); return len(q) > 1e-6f ? norm(toHand(q)) : V(1, 0, 0); };
+        // texture: 64x64, box filtered from the model's image, a little darker and less saturated (the game's palette), 16 colours
+        int img = md->tris[0].img; const int N = 64; std::vector<vec3> px(N * N);
+        if (img >= 0 && img < (int)g_models.images.size()) { const MImage& im = g_models.images[img];
+            for (int y = 0; y < N; y++) for (int x = 0; x < N; x++) { int x0 = x * im.w / N, x1 = tmax(x0 + 1, (x + 1) * im.w / N), y0 = y * im.h / N, y1 = tmax(y0 + 1, (y + 1) * im.h / N); vec3 a = V(0, 0, 0); int n = 0;
+                for (int yy = y0; yy < y1; yy++) for (int xx = x0; xx < x1; xx++) { u32 c = im.px[(size_t)yy * im.w + xx]; a += V((c & 255) / 255.0f, (c >> 8 & 255) / 255.0f, (c >> 16 & 255) / 255.0f); n++; }
+                px[y * N + x] = a * (1.0f / tmax(1, n)); } }
+        else for (auto& c : px) c = md->tris[0].tint * .5f;
+        for (auto& c : px) { float l = c.x * .3f + c.y * .59f + c.z * .11f; c = (c * .72f + V(l, l, l) * .28f) * .9f + V(.004f, .004f, .008f); }   /* toward grey-blue gunmetal, the game's dim range */
+        std::vector<u8> idx; u16 pal[16]; quantize16(px, idx, pal, gunColors);
+        gunTex = tm.upload4(640, 0, 192, 0, N, N, idx.data(), pal);
+        // the mesh
+        for (auto& t : md->tris) {
+            if (t.img != img && img >= 0 && t.img >= 0) continue;
+            float u[3], v[3]; for (int k = 0; k < 3; k++) { u[k] = t.uv[k][0]; v[k] = t.uv[k][1]; }
+            float fu = floorf(tmin(u[0], tmin(u[1], u[2]))), fv = floorf(tmin(v[0], tmin(v[1], v[2])));   /* a wrapped triangle comes back into the tile */
+            HeadFace f; f.n = 3; int base = (int)m.v.size();
+            for (int k = 0; k < 3; k++) { m.v.push_back(xf(t.p[k])); m.n.push_back(xn(t.n[k])); f.v[k] = base + k;
+                f.u[k] = (u8)(192 + tclamp((int)((u[k] - fu) * N), 0, N - 1)); f.vv[k] = (u8)tclamp((int)((v[k] - fv) * N), 0, N - 1); }
+            f.v[3] = f.v[0]; f.u[3] = f.u[0]; f.vv[3] = f.vv[0];
+            vec3 a = m.v[f.v[0]], b = m.v[f.v[1]], c = m.v[f.v[2]]; vec3 fnr = cross(b - a, c - a); if (len(fnr) < 1e-9f) { m.v.resize(base); m.n.resize(base); continue; }
+            fnr = norm(fnr); vec3 vn = m.n[base] + m.n[base + 1] + m.n[base + 2]; if (dot(fnr, vn) < 0) fnr = fnr * -1.0f; f.nrm = fnr; m.f.push_back(f); }
+        float ymin = 0, xtop = -1, zc = 0; int zn = 0; for (auto& p : m.v) ymin = tmin(ymin, p.y); for (auto& p : m.v) if (p.y < ymin + .02f) { xtop = tmax(xtop, p.x); zc += p.z; zn++; }
+        gunMuzzle = V(xtop - .012f, ymin - .005f, zn ? zc / zn : 0); gunGlb = true;
+        LOG("gun: %s, %d triangles, %.0f cm long, texture 64x64 4-bit (%d colours), muzzle %.3f %.3f %.3f", GUN_GLB, (int)m.f.size(), L * s * 100, gunColors, gunMuzzle.x, gunMuzzle.y, gunMuzzle.z);
     }
 
     // world matrices for every part
@@ -479,9 +547,12 @@ struct Character {
     }
     // GeometryRenderer, skinned part: one GTE matrix per part, lit by the rig, sorted into the OT and depth-tested against the mask
     void draw(psx::OT& ot, psx::Gte& g, const psx::LightRig& L, const Key& k, vec3 pos, float yaw, float breath) {
-        using namespace psx; mat3 R[B_COUNT]; vec3 P[B_COUNT]; skeleton(k, pos, yaw, R, P);
+        mat3 R[B_COUNT]; vec3 P[B_COUNT]; skeleton(k, pos, yaw, R, P); drawParts(ot, g, L, R, P, breath, ~0u, 0); }
+    // the parts in mask (bit per bone) with ready world matrices; zBias pulls them forward in the sort (the first-person arms)
+    void drawParts(psx::OT& ot, psx::Gte& g, const psx::LightRig& L, const mat3* R, const vec3* P, float breath, unsigned mask, int zBias) {
+        using namespace psx; OT& ot0 = ot; struct Biased { OT& o; int b; void add(int z, const Prim& p) { o.add(b ? 1 + tmax(0, z) / 64 : z, p); } } ob{ ot0, zBias };   /* biased: squeezed in front of everything, still in order among themselves */
         for (int b = 0; b < B_COUNT; b++) {
-            if (zombie && b == B_GUN) continue;
+            if (zombie && b == B_GUN) continue; if (!(mask >> b & 1)) continue;
             if (!mp[b].f.empty()) {   // a shaped part (or the rounded head)
                 const MeshPart& M = mp[b]; std::vector<vec3> hv = M.v; const std::vector<vec3>& hn = M.n; const std::vector<HeadFace>& hf = M.f;
                 if (b == B_CHEST) for (auto& v : hv) if (v.z < 0 && v.y > .2f) v.z -= breath * .012f * tmin(1.0f, (v.y - .2f) / .15f);   // vertex animation: the chest rises and falls
@@ -491,9 +562,9 @@ struct Character {
                     Prim p; p.n = (u8)f.n; bool good = true; float zs = 0; vec3 fl = lightNormal(L, nw);
                     for (int q = 0; q < f.n; q++) { int vi = f.v[q]; if (!ok[vi]) { good = false; break; } p.v[q] = sv[vi]; zs += sv[vi].z; vec3 c = S.gouraud ? lc[vi] : fl;
                         p.v[q].r = (u8)tclamp((int)(c.x * 128), 0, 255); p.v[q].g = (u8)tclamp((int)(c.y * 128), 0, 255); p.v[q].b = (u8)tclamp((int)(c.z * 128), 0, 255); p.v[q].u = f.u[q]; p.v[q].v = f.vv[q]; fogVert(L, p.v[q]); }
-                    if (!good) continue; p.flags = PF_3D | (S.gouraud ? PF_GOUR : 0); applyTex(p, atlas, false);
+                    if (!good) continue; p.flags = PF_3D | (S.gouraud ? PF_GOUR : 0); applyTex(p, b == B_GUN && gunGlb ? gunTex : atlas, false);
                     if (!S.textures) { p.flags &= ~PF_TEX; for (int q = 0; q < f.n; q++) { p.v[q].r = (u8)tmin(255, p.v[q].r * 170 / 128); p.v[q].g = (u8)tmin(255, p.v[q].g * 170 / 128); p.v[q].b = (u8)tmin(255, p.v[q].b * 150 / 128); } }
-                    if (!sane(p)) continue; int z = (int)(zs / f.n); p.maskZ = (u16)tclamp(z, 0, 65534); ot.add(z, p); }
+                    if (!sane(p)) continue; int z = (int)(zs / f.n); p.maskZ = (u16)tclamp(zBias ? 1 : z, 0, 65534); ob.add(z, p); }
                 continue;
             }
             Part pt = part[b];
@@ -508,7 +579,7 @@ struct Character {
                 if (!good) continue;
                 p.flags = PF_3D | (S.gouraud ? PF_GOUR : 0); applyTex(p, atlas, false);
                 if (!S.textures) { p.flags &= ~PF_TEX; static const u8 RC[8][3] = { {200,150,120}, {200,150,120}, {70,50,36}, {90,96,70}, {56,62,92}, {40,32,28}, {50,50,60}, {30,30,34} }; int reg = BONES[b].region; for (int q = 0; q < 4; q++) { p.v[q].r = (u8)tmin(255, p.v[q].r * RC[reg][0] / 128); p.v[q].g = (u8)tmin(255, p.v[q].g * RC[reg][1] / 128); p.v[q].b = (u8)tmin(255, p.v[q].b * RC[reg][2] / 128); } }
-                if (!sane(p)) continue; int z = (int)(zs / 4); p.maskZ = (u16)tclamp(z, 0, 65534); ot.add(z, p);
+                if (!sane(p)) continue; int z = (int)(zs / 4); p.maskZ = (u16)tclamp(zBias ? 1 : z, 0, 65534); ob.add(z, p);
             }
         }
     }
