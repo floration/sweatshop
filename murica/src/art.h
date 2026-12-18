@@ -1,6 +1,6 @@
 // art.h - every sprite. Captain Murica comes from goochie's picture (assets/captain.png, baked into src/captain_img.inc),
 // keyed off its green, scaled down and cut at the waist so a handful of keyframes can be made from it:
-// shooting (recoil + muzzle kick), reloading (rifle swung up) and dying (falling over backwards).
+// shooting (recoil + muzzle kick), reloading (barrel flipped down) and dying (falling over backwards).
 // Everything else is clipart drawn from filled shapes with black outlines.
 #pragma once
 #include "canvas.h"
@@ -67,8 +67,8 @@ static void buildCaptain() {
     stand(CF_IDLE, 0, 0, 0);
     stand(CF_SHOOT0, -2, 0, -0.09f);    // the kick: shoved back two pixels, barrel jumps
     stand(CF_SHOOT1, -1, 0, 0);         // settling
-    stand(CF_RELOAD0, 0, 1, -0.55f);    // barrel up to work the bolt
-    stand(CF_RELOAD1, -1, 2, -1.05f);   // straight up, shoulders dipped
+    stand(CF_RELOAD0, 0, 1, 0.55f);     // barrel tips down to load
+    stand(CF_RELOAD1, -1, 2, 1.05f);    // pointing at the ground, shoulders dipped
     // dying: hit (knocked back), knees go, then flat on his back (an exact quarter turn, head behind him, rifle to the sky)
     stand(CF_DIE0, -3, -1, -0.35f);
     { Img& f = g_cap.fr[CF_DIE1]; f.make(S, S); rows(f, body, wy + 8, H, 0, 0); rows(f, body, 0, wy, -4, 8);
