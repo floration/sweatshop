@@ -57,6 +57,8 @@ laser shows running totals); 50+ damage is drawn bigger.
   spot of the gun with the most (here the grenade launcher spot is the LASER), so this map has LASER 1, RAIL 1,
   ROCKET 2, PLASMA 1, SHOTGUN 2 (the selftest checks it). A weapon pickup is drawn as its HUD icon, a camera-
   facing billboard in the gun's colour (cut out of the icon atlas in world.frag), bobbing over its hex plate.
+  Gun colours (goochie): laser #efac28, rail #3c9f9c, rocket #9b1a0a, plasma #a58c27, shotgun #ef692f, pistol
+  #efb775. Pickup icons and plates are kept out of the post pass's posterize / dither so dark colours stay true.
   -shot also saves shots\duel_pickup.png looking at one. Walking over one always takes it, even if you already have those
   guns (holding just the pistol you switch to the new gun), and it respawns after 5 s. Guns you don't have are greyed out in the
   weapon list (no colour, a 1x1 checkerboard dither). Every item sits on a glowing hexagonal plate in its colour;

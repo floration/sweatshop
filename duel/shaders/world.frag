@@ -15,9 +15,15 @@ layout(set = 0, binding = 0) uniform sampler2D font;
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 
 void main() {
-  if (vUV.x > 3.5) {
+  // alpha 0 = keep out of post.frag's dither / posterize / quantize (like player models): goochie's dark gun
+  // colours (rocket #9b1a0a) got snapped to black there
+  if (vUV.x > 4.5) {  // 5: a weapon pickup's plate, emissive
+    o = vec4(applyModelFog(vC.rgb, vP), 0.0);
+    return;
+  }
+  if (vUV.x > 3.5) {  // 4: a weapon pickup's icon billboard
     if (texture(font, vN.xy).r < 0.5) discard;
-    o = vec4(applyModelFog(vC.rgb, vP), 1.0);
+    o = vec4(applyModelFog(vC.rgb, vP), 0.0);
     return;
   }
   vec3 n = normalize(vN);

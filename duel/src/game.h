@@ -31,12 +31,12 @@ static const char* AT_NAME[] = {"LASER", "RAIL", "ROCKET", "GRENADE", "PLASMA", 
 enum { W_LASER, W_RAIL, W_ROCKET, W_PLASMA, W_SHOTGUN, W_PISTOL, NW };
 struct WeapDef { const char* name; const char* a1; const char* a2; int maxAmmo, startAmmo, pickup; int cost[2]; float refire[2]; float col[3]; };
 static WeapDef WD[NW] = {
-  {"LASER", "LASER", "PULL", 200, 100, 60, {1, 1}, {0.05f, 0.05f}, {0.45f, 0.9f, 1.0f}},
-  {"RAIL", "RAIL", "BOLT", 25, 10, 10, {1, 1}, {1.5f, 0.5f}, {0.55f, 1.0f, 0.6f}},
-  {"ROCKET", "ROCKET", "GRENADE", 50, 20, 10, {1, 1}, {0.8f, 0.8f}, {1.0f, 0.55f, 0.2f}},
-  {"PLASMA", "RICOCHET", "PLASMA", 200, 100, 60, {1, 1}, {0.1f, 0.1f}, {0.75f, 0.45f, 1.0f}},
-  {"SHOTGUN", "TIGHT", "SPREAD", 25, 10, 10, {1, 1}, {1.25f, 0.9f}, {1.0f, 0.85f, 0.4f}},  // goochie: tight 1.25 s, wide 0.9 s
-  {"PISTOL", "PISTOL", "PISTOL", 7, 7, 0, {1, 1}, {0.5f, 0.5f}, {0.85f, 0.85f, 0.85f}},
+  {"LASER", "LASER", "PULL", 200, 100, 60, {1, 1}, {0.05f, 0.05f}, {0.937f, 0.675f, 0.157f}},  // goochie's gun colours: laser #efac28
+  {"RAIL", "RAIL", "BOLT", 25, 10, 10, {1, 1}, {1.5f, 0.5f}, {0.235f, 0.624f, 0.612f}},  // rail #3c9f9c
+  {"ROCKET", "ROCKET", "GRENADE", 50, 20, 10, {1, 1}, {0.8f, 0.8f}, {0.608f, 0.102f, 0.039f}},  // rocket #9b1a0a
+  {"PLASMA", "RICOCHET", "PLASMA", 200, 100, 60, {1, 1}, {0.1f, 0.1f}, {0.647f, 0.549f, 0.153f}},  // plasma #a58c27
+  {"SHOTGUN", "TIGHT", "SPREAD", 25, 10, 10, {1, 1}, {1.25f, 0.9f}, {0.937f, 0.412f, 0.184f}},  // goochie: tight 1.25 s, wide 0.9 s; shotgun #ef692f
+  {"PISTOL", "PISTOL", "PISTOL", 7, 7, 0, {1, 1}, {0.5f, 0.5f}, {0.937f, 0.718f, 0.459f}},  // pistol #efb775
 };
 // goochie: every gun has endless ammo (no ammo is spent, ammo boxes are gone); the pistol keeps its 7-round
 // magazine and reload. The 100-damage hits were toned down to 80.
@@ -1789,9 +1789,11 @@ static void hexPlate(V3 p, float r, float h, const float* col) {
   V3 up = {0, 0, h};
   for (int k = 0; k < 6; k++) {
     int j = (k + 1) % 6;
-    pv(gW, p + up, {0, 0, 1}, col, MAT_EMIT, 0); pv(gW, v[j] + up, {0, 0, 1}, col, MAT_EMIT, 0); pv(gW, v[k] + up, {0, 0, 1}, col, MAT_EMIT, 0);
+    // material 5 (world.frag): emissive and kept out of the post pass's colour quantize, so dark colours stay
+    const float MAT_PLATE = 5;
+    pv(gW, p + up, {0, 0, 1}, col, MAT_PLATE, 0); pv(gW, v[j] + up, {0, 0, 1}, col, MAT_PLATE, 0); pv(gW, v[k] + up, {0, 0, 1}, col, MAT_PLATE, 0);
     V3 n = norm(V3{v[k].x + v[j].x - 2 * p.x, v[k].y + v[j].y - 2 * p.y, 0});
-    quadM(gW, v[j], v[k], v[k] + up, v[j] + up, n, col, MAT_EMIT, 0);
+    quadM(gW, v[j], v[k], v[k] + up, v[j] + up, n, col, MAT_PLATE, 0);
   }
 }
 static void drawItems(float t) {
