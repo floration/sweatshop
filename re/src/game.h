@@ -965,7 +965,7 @@ struct Game {
     void drawHealth(Canvas& cv) {
         using namespace psx;
         int lvl = hp > 66 ? 0 : hp > 33 ? 1 : 2; bool dead = hp <= 0;
-        const char* cond = dead ? "" : lvl == 0 ? "STABLE" : lvl == 1 ? "INJURED" : "CRITICAL";
+        const char* cond = dead ? "DEAD" : lvl == 0 ? "STABLE" : lvl == 1 ? "INJURED" : "CRITICAL";
         int cr = lvl == 0 ? 80 : lvl == 1 ? 255 : 250, cg = lvl == 0 ? 235 : lvl == 1 ? 140 : 50, cb = lvl == 0 ? 110 : lvl == 1 ? 30 : 40; if (dead) { cr = 70; cg = 150; cb = 255; }
         // violence follows the damage continuously: 0 at full health, 1 at death's door
         float s = dead ? 0 : clampf(1 - hp / 100.0f, 0, 1), s2 = s * s;
@@ -993,25 +993,7 @@ struct Game {
         if (kick > 0 && s > .3f) cv.blend(x0 - 1, y0 - 1, W + 2, H + 2, RGBc(cr, cg, cb), (int)(40 * s));   // the screen flares on the spike
         for (int gx = 0; gx < W; gx += 8) for (int gy = 0; gy < H; gy += 2) cv.pblend(x0 + gx, y0 + gy, RGBc(cr, cg, cb), 30);   // faint grid
         float sweep = fmodf(now * speed, (float)W); int over = (int)(7 * s);   // the worse it gets, the further the trace punches out of the box
-        if (dead) {   // flatline that writes D E A D in one stroke as the pen sweeps by, in blue
-            static const float PT[][2] = { {0,15},{8,15},{8,4},{12,4},{15,6},{16,9.5f},{15,13},{12,15},{8,15},{19,15},
-                {19,4},{26,4},{19,4},{19,9.5f},{24,9.5f},{19,9.5f},{19,15},{26,15},{29,15},
-                {30.3f,11},{34.7f,11},{30.3f,11},{32.5f,4},{36,15},{39,15},
-                {39,4},{43,4},{46,6},{47,9.5f},{46,13},{43,15},{39,15},{64,15} };
-            const int NP = sizeof PT / sizeof PT[0]; float ox = 6;
-            auto ageAt = [&](float x) { return fmodf(sweep - (x + ox) + W, (float)W); };
-            for (int k = 1; k < NP; k++) {
-                float xa = PT[k - 1][0] + ox, xb = PT[k][0] + ox; xa = tmin(xa, (float)W - 1); xb = tmin(xb, (float)W - 1);
-                float aa = ageAt(PT[k - 1][0]), ab = ageAt(PT[k][0]); if (aa > W - 3 || ab > W - 3) continue;   // not written yet / erased (a narrow gap so the word stays readable)
-                if (fabsf(aa - ab) > W / 2) continue;   // this stroke straddles the pen
-                float br = 1 - tmax(aa, ab) / W * .75f; u32 c = RGBc((int)(cr * br), (int)(cg * br), (int)(cb * br));
-                cv.line(x0 + (int)lroundf(xa), y0 + (int)lroundf(PT[k - 1][1]), x0 + (int)lroundf(xb), y0 + (int)lroundf(PT[k][1]), c);
-            }
-            int px = (int)sweep; float pyv = 15; for (int k = 1; k < NP; k++) if (PT[k][0] + ox >= sweep) { pyv = PT[k][1]; break; }
-            if (px < W) cv.fill(x0 + px, y0 + (int)pyv - 1, 2, 2, RGBc(220, 240, 255));
-            return;
-        }
-        int py = -1;
+        int py = -1;   // dead: the label reads DEAD and the trace is a plain blue flatline
         for (int i = 0; i < W; i++) {
             float age = fmodf(sweep - i + W, (float)W);   // pixels since this column was drawn
             if (age > W - 7) { py = -1; continue; }       // the erase gap ahead of the pen
