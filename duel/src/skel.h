@@ -717,25 +717,29 @@ static void zapOutline(size_t from, size_t to, float t, int pi) {
   (void)t;
   uint32_t s = zapStep() * 747796405u + (uint32_t)(pi + 1) * 2891336453u;
   auto rnd = [&]() { s = s * 1664525u + 1013904223u; return (s >> 8) * (1.0f / 16777216.0f); };
-  // 26 kinks around (big cartoon zig-zags, alternately out and in), each at a jittered angle
-  const int NK = 26;
-  const float PAD = 4.0f, AMP = 5.0f;
-  float a0 = rnd() * 2 * PI / NK;
-  static std::vector<V3> pts;
-  pts.clear();
-  for (int k = 0; k < NK; k++) {
-    float a = a0 + (k + (rnd() - 0.5f) * 0.5f) * 2 * PI / NK;
-    float fb = (a / (2 * PI) + 0.5f) * NB;
-    fb = fmodf(fb, (float)NB); if (fb < 0) fb += NB;
-    int b0 = (int)fb % NB, b1 = (b0 + 1) % NB;
-    float base = sm[b0] + (sm[b1] - sm[b0]) * (fb - floorf(fb));
-    float rr = maxf(1.0f, base + PAD + ((k & 1) ? -AMP * 0.6f : AMP) * (0.5f + 0.5f * rnd()));
-    pts.push_back(c + rt * (cosf(a) * rr) + up * (sinf(a) * rr));
-  }
-  pts.push_back(pts[0]);
-  pts.push_back(pts[1]);  // (one past the start so the closing corner is joined)
+  // goochie: two separate zig-zag outlines, an inner and an outer one, both reshaped (new random kinks) every time
+  // the skeleton flicker switches (zapStep). Each is a closed loop of big cartoon kinks, alternately out and in,
+  // each at a jittered angle.
+  struct Ring { int nk; float pad, amp; };
+  const Ring RINGS[2] = {{22, 3.0f, 4.0f}, {30, 9.0f, 6.0f}};
   const float white[3] = {1, 1, 1};
-  ribbonSolid(pts.data(), (int)pts.size(), maxf(0.7f, dist * 0.0018f), white, 4);
+  static std::vector<V3> pts;
+  for (const Ring& R : RINGS) {
+    float a0 = rnd() * 2 * PI / R.nk;
+    pts.clear();
+    for (int k = 0; k < R.nk; k++) {
+      float a = a0 + (k + (rnd() - 0.5f) * 0.6f) * 2 * PI / R.nk;
+      float fb = (a / (2 * PI) + 0.5f) * NB;
+      fb = fmodf(fb, (float)NB); if (fb < 0) fb += NB;
+      int b0 = (int)fb % NB, b1 = (b0 + 1) % NB;
+      float base = sm[b0] + (sm[b1] - sm[b0]) * (fb - floorf(fb));
+      float rr = maxf(1.0f, base + R.pad + ((k & 1) ? -R.amp * 0.6f : R.amp) * (0.4f + 0.6f * rnd()));
+      pts.push_back(c + rt * (cosf(a) * rr) + up * (sinf(a) * rr));
+    }
+    pts.push_back(pts[0]);
+    pts.push_back(pts[1]);  // (one past the start so the closing corner is joined)
+    ribbonSolid(pts.data(), (int)pts.size(), maxf(0.6f, dist * 0.0015f), white, 4);
+  }
 }
 
 // ---- drawing (2D, software) ---------------------------------------------------------------------------------------

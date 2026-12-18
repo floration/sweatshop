@@ -331,9 +331,10 @@ CONTROLS (the defaults: every one is an action you can rebind in OPTIONS > HOTKE
                   alternating frames (every 2 rendered frames by default, set in F3 SKELETON FLICKER) the body vanishes and this fitted
                   skeleton is drawn in its place, posed by the same animation (each joint rides on its model
                   bone). It glows white or electric blue, is shaded toward the camera, and throws a few blue
-                  sparks. The whole time (skeleton frames or not) the body is ringed by a jagged white
-                  cartoon zig-zag outline traced around its silhouette as seen from the camera, its kinks
-                  jumping on every flicker step. -shot saves shots\duel_zap.png (close up), then moves to the
+                  sparks. The whole time (skeleton frames or not) the body is ringed by two separate
+                  jagged white cartoon zig-zag outlines (a tight inner one and a wider outer one) traced
+                  around its silhouette as seen from the camera; both take a new random shape every time
+                  the skeleton flicker switches. -shot saves shots\duel_zap.png (close up), then moves to the
                   spawn farthest away, holds the shaft on a pinned immortal bot and records about 2.5 s
                   into shots\duel_zap.gif (half size, looping; its own small GIF encoder in main.cpp).
   F5              reset the match (practice; was F3)
