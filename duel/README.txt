@@ -225,7 +225,9 @@ CONTROLS (the defaults: every one is an action you can rebind in OPTIONS > HOTKE
   F1              debug menu (mouse is freed while it's open; click or Up/Down + Enter). It also opens over
                   the main menu; ESC closes it there. Three columns, sorted into groups (goochie):
                   MATCH, WORLD, WORLD OUTLINES, HUD | GRADING: COLOUR GRADING, STYLIZE, RESET GRADING |
-                  COLOURS at the right edge. Up/Down walk the rows in that order.
+                  COLOURS at the right edge. Up/Down walk the rows in that order. On every debug panel
+                  (F1-F4) the titles, group headings and the bar along the top are the main menu's red
+                  (#670C07, main.cpp MENU_RED).
                     MATCH:
                     PRACTICE - start a practice match (RESTART PRACTICE in one; leaves an online game).
                     LEVEL - ACID / JH BLUE / JH GREEN / JH RED: loads that map and starts practice on it

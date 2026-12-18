@@ -570,6 +570,16 @@ static void menuInput() {
 // string, with the same solid black down-right shadow as the letters (goochie; it replaced the crimson text)
 // It is queued and laid down after the text (underlineFlush, right after textFlush) so the letters' shadows don't
 // paint over it.
+// goochie: the debug panels' (F1-F4) titles, group headings and the bar along their tops are the main menu's red
+// (currant #670C07)
+static const float MENU_RED[3] = {0.404f, 0.047f, 0.027f};
+static void textRed(float x, float y, float sc, const char* s) {
+  const float* was = gTextTint;
+  gTextTint = MENU_RED;
+  text(x, y, sc, s, 1, 1, 1, 1, 0);
+  gTextTint = was;
+}
+static void barRed(float x, float y, float w, float h) { uiRect(x, y, w, h, MENU_RED[0], MENU_RED[1], MENU_RED[2], 1); }
 struct Underline { float x, y, w, th, sh; };
 static std::vector<Underline> gUnderlines;
 static void hoverUnderline(float x0, float y, float sc, const char* s) {
@@ -776,8 +786,8 @@ static void panelDraw(const std::vector<PanelRow>& R, int ncol, const char* cons
   for (int c = 0; c < ncol; c++) {
     float hgt = 16 * u + rows[c] * row + heads[c] * head + gaps[c] * head * 0.5f + 8 * u;
     uiRect(xs[c], y, w, hgt, UI_INK, UI_INK, UI_INK, 1);
-    uiRect(xs[c], y, w, 1.5f * u, 1.0f, 0.55f, 0.2f, 1);
-    if (titles[c]) text(xs[c] + 6 * u, y + 5 * u, u, titles[c], 1.0f, 0.55f, 0.2f, 1, 0);
+    barRed(xs[c], y, w, 1.5f * u);
+    if (titles[c]) textRed(xs[c] + 6 * u, y + 5 * u, u, titles[c]);
   }
   float iy[4];
   for (int c = 0; c < ncol; c++) iy[c] = y + 16 * u;
@@ -787,7 +797,7 @@ static void panelDraw(const std::vector<PanelRow>& R, int ncol, const char* cons
     if (r.head && !r.head[0]) yy += head * 0.5f;
     else if (r.head) {
       yy += th * 0.6f * hk;  // the gap stays; no separator rule (goochie)
-      text(px + 6 * u, yy + th * 0.1f, sc, r.head, 1.0f, 0.55f, 0.2f, 0.9f, 0);
+      textRed(px + 6 * u, yy + th * 0.1f, sc, r.head);
       if (r.sw >= 0) {
         float rgb[3]; colRGB(r.sw, rgb);
         uiRect(px + w - 30 * u, yy - th * 0.15f, 24 * u, th * 1.4f, 0.8f, 0.8f, 0.8f, 1);
@@ -992,9 +1002,9 @@ static void drawWpn() {
     auto rc = rowsOf(c ? split : 0, c ? WPN_COUNT : split);
     float hgt = 16 * u + rc.first * row + rc.second * head + (c ? head * 0.5f : 0) + 8 * u;
     uiRect(xs[c], y, w, hgt, UI_INK, UI_INK, UI_INK, 1);
-    uiRect(xs[c], y, w, 1.5f * u, 1.0f, 0.55f, 0.2f, 1);
+    barRed(xs[c], y, w, 1.5f * u);
   }
-  text(xs[0] + 6 * u, y + 5 * u, u, "WEAPONS  (F2)", 1.0f, 0.55f, 0.2f, 1, 0);
+  textRed(xs[0] + 6 * u, y + 5 * u, u, "WEAPONS  (F2)");
   text(xs[1] + 6 * u, y + 5 * u, u, "CTRL = x10", 0.6f, 0.6f, 0.6f, 1, 0);
   float iy = y + 16 * u;
   for (int i = 0; i < WPN_COUNT; i++) {
@@ -1005,7 +1015,7 @@ static void drawWpn() {
     if (i == NWT) iy += head * 0.5f;
     if (hd) {
       iy += th * 0.6f * (head / (th * 2.5f));
-      text(px + 6 * u, iy + th * 0.1f, sc, hd, 1.0f, 0.55f, 0.2f, 0.9f, 0);
+      textRed(px + 6 * u, iy + th * 0.1f, sc, hd);
       iy += th * 1.9f * (head / (th * 2.5f));
     }
     char lab[64]; wpnLabel(i, lab, sizeof lab);
@@ -1266,14 +1276,14 @@ static void drawSkelPanel() {
     const SkView& v = gSkV[k];
     uiRect(v.x, v.y, v.w, v.h, 0.06f, 0.065f, 0.08f, 1);
     if (gSkOK) skDrawView(v, gSkBone, gSkModel, gSkMesh, u);
-    uiRect(v.x, v.y, v.w, 1.5f * u, 1.0f, 0.55f, 0.2f, 1);
-    text(v.x + 5 * u, v.y + 5 * u, u, VN[k], 1, 1, 1, 1, 0);
+    barRed(v.x, v.y, v.w, 1.5f * u);
+    textRed(v.x + 5 * u, v.y + 5 * u, u, VN[k]);
   }
   // the controls
   float x = 8 * u, y = 8 * u, w = 170 * u, sc = u, th = capH(sc), row = th * 1.8f;
   uiRect(x, y, w, gScrH - 16 * u, 0.04f, 0.04f, 0.05f, 1);
-  uiRect(x, y, w, 1.5f * u, 1.0f, 0.55f, 0.2f, 1);
-  text(x + 6 * u, y + 5 * u, u, "SKELETON  (F4)", 1.0f, 0.55f, 0.2f, 1, 0);
+  barRed(x, y, w, 1.5f * u);
+  textRed(x + 6 * u, y + 5 * u, u, "SKELETON  (F4)");
   float iy = y + 16 * u;
   for (int i = 0; i < SK_COUNT; i++) {
     if (i == SK_PX || i == SK_RESETBONE || i == SK_MODEL) iy += th * 1.3f;
