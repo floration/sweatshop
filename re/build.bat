@@ -25,6 +25,11 @@ for %%z in (uploads\*.zip.001) do if not exist "obj\unpack\%%~nz\.unpacked" (
 rem Asset packs stay OUTSIDE the exe: every models\ and textures\ folder found in an unpacked pack is copied next to re.exe
 rem (missing or changed files only). The game reads them from there at run time.
 if exist obj\unpack powershell -NoProfile -Command "Get-ChildItem obj\unpack -Recurse -Directory | Where-Object { $_.Name -eq 'models' -or $_.Name -eq 'textures' } | ForEach-Object { $d=$_.Name.ToLower(); New-Item -ItemType Directory -Force $d | Out-Null; Get-ChildItem $_.FullName -File | ForEach-Object { $t=Join-Path $d $_.Name; if(-not (Test-Path $t) -or (Get-Item $t).Length -ne $_.Length){ Copy-Item $_.FullName $t } } }"
+rem goochie's skull model (both monsters wear it) goes next to the exe in models\, read at run time like the props
+if exist uploads\low_poly_human_skull.glb if not exist models\low_poly_human_skull.glb (
+  if not exist models mkdir models
+  copy /y uploads\low_poly_human_skull.glb models\low_poly_human_skull.glb >nul
+)
 where cl >nul 2>nul && goto msvc
 set "VSI=%ProgramFiles(x86)%\Microsoft Visual Studio\Installer"
 if not exist "%VSI%\vswhere.exe" goto gcc

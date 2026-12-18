@@ -207,7 +207,7 @@ static void runShots() {
           wstage(V(-4.2f, 1.4f, .6f), V(0, .6f, 1.0f), 55, Z_IDLE, 1, 0, "worm_side");
           wstage(V(-2.6f, 3.2f, -1.6f), V(0, .3f, 1.2f), 55, Z_WALK, 2, .3f, "worm_walk_a");
           wstage(V(-2.6f, 3.2f, -1.6f), V(0, .3f, 1.2f), 55, Z_WALK, 2.3f, .55f, "worm_walk_b");
-          wstage(V(-.6f, 1.3f, -1.6f), V(0, 1.1f, .2f), 42, Z_IDLE, 1, 0, "worm_skull");
+          wstage(V(-.9f, 1.5f, -2.2f), V(0, 1.1f, -.2f), 42, Z_IDLE, 1, 0, "worm_skull");
           wstage(V(2.0f, 1.4f, -2.8f), V(0, .9f, .5f), 55, Z_ATTACK, .3f, 0, "worm_attack_rear");
           wstage(V(2.0f, 1.4f, -2.8f), V(0, .9f, .5f), 55, Z_ATTACK, .7f, 0, "worm_attack_spit");
           wstage(V(-2.6f, 2.4f, -2.2f), V(0, .2f, 1.0f), 55, Z_DEAD, 2, 0, "worm_dead");

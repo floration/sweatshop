@@ -1,9 +1,9 @@
 font Determination: ok (h 16, cap 3-11)
 font atwriter (in game): ok (h 16, cap 3-12)
 font atwriter: 14 missing characters borrowed from Determination
-models: 63 .glb files found (models\ next to the exe, or any <folder>\models\)
+models: 64 .glb files found (models\ next to the exe, or any <folder>\models\)
 world mesh: 36396 polygons, 62 textures
-models: 63 .glb files found (models\ next to the exe, or any <folder>\models\)
+models: 64 .glb files found (models\ next to the exe, or any <folder>\models\)
 model button_etx_black_1.glb             ok 0.14 x 0.04 x 0.14 m, 228 tris
 model button_etx_black_2.glb             ok 0.22 x 0.07 x 0.14 m, 406 tris
 model button_etx_blue_1.glb              ok 0.18 x 0.08 x 0.18 m, 204 tris
@@ -56,6 +56,7 @@ model lever_etx_6.glb                    ok 0.23 x 0.17 x 0.29 m, 528 tris
 model lever_etx_7.glb                    ok 0.19 x 0.17 x 0.29 m, 668 tris
 model lever_etx_8.glb                    ok 0.23 x 0.18 x 0.32 m, 628 tris
 model lever_etx_9.glb                    ok 0.23 x 0.19 x 0.38 m, 974 tris
+model low_poly_human_skull.glb           ok 1.41 x 1.87 x 2.32 m, 2636 tris
 model panel_etx_1.glb                    ok 0.44 x 0.19 x 0.60 m, 406 tris
 model panel_etx_1_1.glb                  ok 0.44 x 0.19 x 0.60 m, 754 tris
 model panel_etx_1_2.glb                  ok 0.44 x 0.19 x 0.60 m, 2338 tris
@@ -67,22 +68,22 @@ model screen_etx_1_partial.glb           ok 0.47 x 0.17 x 0.37 m, 504 tris
 model screen_etx_1_stand.glb             ok 0.47 x 0.35 x 0.45 m, 766 tris
 model signal_receiver_etx_1.glb          ok 0.33 x 0.14 x 0.27 m, 1046 tris
 model signal_receiver_etx_2.glb          ok 0.25 x 0.33 x 0.15 m, 1054 tris
-models: 63 of 63 loaded from models\, 9 distinct images
+models: 64 of 64 loaded from models\, 12 distinct images
 scene props: 18 (0 missing)
 scene scenes\sample.scn: 3 floors, 6 rooms, 9 doors/windows, 15402 faces, 11 cameras, 14 lights
 round trip: identical (15113 chars)
 round trip values: boxes and rooms preserved
 baked hallA in 172 ms
-baked hallB in 140 ms
-baked corrW in 141 ms
+baked hallB in 141 ms
+baked corrW in 140 ms
 baked corrE in 172 ms
-baked office in 203 ms
+baked office in 219 ms
 baked store in 219 ms
 baked archive in 140 ms
-baked yardA in 110 ms
-baked yardB in 125 ms
-baked yardC in 140 ms
-baked yardD in 110 ms
+baked yardA in 125 ms
+baked yardB in 141 ms
+baked yardC in 125 ms
+baked yardD in 125 ms
 walk: frame 132 camera -> hallB at 4.49 6.66
 walk: ended at 2.94 1.70 after 2 camera(s)
 door hall: went through, floor 0 -> 0, now at 10.90 0.00 3.10, camera corrE
@@ -141,7 +142,7 @@ ecg: stable / injured / critical / dead shots written
 fog: flashlight clears the fog in its cone (beam 0.75)
 fog: corridor has its own fog (start 2.5 m, end 10.0 m), camera corrW baked, fog now 2.5-10.0 m
 fog: back in the hall the fog is 5.0-16.0 m (scene default)
-models: 63 .glb files found (models\ next to the exe, or any <folder>\models\)
+models: 64 .glb files found (models\ next to the exe, or any <folder>\models\)
 new prop button (Q/E turns it, PgUp/PgDn lifts it)
 prop tool: picked button_etx_black_1.glb, placed button (80 boxes -> 81), size 0.14 x 0.04 x 0.14
 world mesh: 36396 polygons, 62 textures

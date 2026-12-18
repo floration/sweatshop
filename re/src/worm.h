@@ -23,6 +23,7 @@ struct Worm : Crawler {
             if (cosf(th) > 0 && i >= 3 && i <= 6) p.z += .012f; if ((j == 5 || j == 7) && i == 3) p.z += .018f; if ((j == 4 || j == 8) && i == 2) p.x *= 1.12f; if (i <= 1) p.x *= .86f; });
         for (auto& v : skull.v) v = v * SKW;
         ZPaint P(57); paintWorm(P);
+        glb = skullFromGlb(skull, P, WM_SKULL, -.065f * SKW, skullTop * SKW, glbEye, SKULL_FLIP);
         std::vector<u8> idx; u16 pal[256]; medianCut(P.c, idx, pal); atlas = tm.upload8(tpx, tpy, 256, 128, idx.data(), pal);
     }
     static void plateFill(ZPaint& P, ARect r, u32 k, vec3 base) {
@@ -113,10 +114,10 @@ struct Worm : Crawler {
                     if (nx.y < groundY + .03f) { nx.y = groundY + .03f; nx = nx + fwd * .05f; } bone(cur, nx, .028f - j * .005f, WM_FLESH, .75f); cur = nx; } } }
         // skull and jaw
         mesh(S.headR, S.headP, skull);
-        { const float K = SKW; mat3 Rj = mmul(S.headR, rotX(-S.jaw)); vec3 Pj = S.headP + mvec(S.headR, V(0, .045f, .015f) * K);
+        if (!glb) { const float K = SKW; mat3 Rj = mmul(S.headR, rotX(-S.jaw)); vec3 Pj = S.headP + mvec(S.headR, V(0, .045f, .015f) * K);
           box(Rj, Pj, V(-.042f, -.065f, -.1f) * K, V(.042f, -.035f, -.072f) * K, 1, 1, WM_JAW);
           for (int s = -1; s <= 1; s += 2) { box(Rj, Pj, V(s < 0 ? -.062f : .046f, -.06f, -.09f) * K, V(s < 0 ? -.046f : .062f, -.035f, -.01f) * K, 1, 1, WM_JAW); } }
-        for (int s = 0; s < 2; s++) eye[s] = S.headP + mvec(S.headR, V(s ? .056f : -.056f, .152f, -.092f) * (SKW / Crawler::SKS * 1.38f / 1.38f));
+        for (int s = 0; s < 2; s++) eye[s] = S.headP + mvec(S.headR, glb ? glbEye[s] : V(s ? .056f : -.056f, .152f, -.092f) * (SKW / Crawler::SKS));
         eyeFwd = mvec(S.headR, V(0, 0, -1));
         return S.headP + mvec(S.headR, V(0, .02f, -.14f) * SKW);
     }

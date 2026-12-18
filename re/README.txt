@@ -189,7 +189,11 @@ TEST MODE (30 fps, like the original hardware games)
   you lose 1 health every 1.2 s, the condition reads POISON in purple and the ECG trace turns purple (same animation,
   still following your health). More bile restarts the 30 s. Poison wears off by itself and never takes your last
   point of health. Its eyes glint green; it uses its own 8-bit atlas (VRAM x448 y256). Speed and turning come from the
-  editor's per-type settings like the others. Aiming turns you toward the nearest
+  editor's per-type settings like the others.
+  Both monsters wear goochie's low-poly human skull (models\low_poly_human_skull.glb next to the exe, read at run time
+  like the props, never embedded; build.bat copies it there from uploads\). It is scaled to each head, its colour
+  texture resampled into the monster's atlas, and it brings its own jaw. Without the file they fall back to the old
+  lathed skull with the box jaw. Aiming turns you toward the nearest
   zombie you can see; 5 handgun hits put it down. Condition (STABLE/INJURED/CRITICAL, green/orange/red) is top right with a
   sweeping ECG under it - every point of damage makes it more violent (faster, taller
   spikes punching out of the box, noise, skipped and ectopic beats, fibrillation bursts, the monitor

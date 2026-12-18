@@ -3,6 +3,7 @@
 // meshes (skull, heart), one 8-bit 256x128 atlas, everything posed procedurally (2-bone IK to feet planted on a tripod gait).
 #pragma once
 #include "actor.h"
+#include "model.h"
 
 static inline mat3 colsMat(vec3 X, vec3 Y, vec3 Z) { mat3 r; r.m[0][0] = X.x; r.m[1][0] = X.y; r.m[2][0] = X.z; r.m[0][1] = Y.x; r.m[1][1] = Y.y; r.m[2][1] = Y.z; r.m[0][2] = Z.x; r.m[1][2] = Z.y; r.m[2][2] = Z.z; return r; }
 // a frame whose +y runs along d, +z as close to 'hint' as it can get
@@ -10,6 +11,31 @@ static inline mat3 alongY(vec3 d, vec3 hint) {
     vec3 Y = norm(d); vec3 X = cross(Y, hint); if (len(X) < 1e-3f) X = cross(Y, V(1, 0, 0)); if (len(X) < 1e-3f) X = cross(Y, V(0, 0, 1)); X = norm(X); vec3 Z = cross(X, Y); return colsMat(X, Y, Z);
 }
 struct CMesh { std::vector<vec3> v, n; std::vector<HeadFace> f; };
+
+// goochie's low-poly human skull (models\low_poly_human_skull.glb next to the exe, read at run time like the props):
+// both monsters wear it. Scaled so its crown sits at 'top' and its chin at 'chin' (skull space: +y up, face toward -z),
+// its colour texture resampled into the atlas rect r. False when the file isn't there (the lathed skull stays).
+static const char* SKULL_GLB = "low_poly_human_skull.glb";
+static bool skullFromGlb(CMesh& m, ZPaint& P, ARect r, float chin, float top, vec3 eyes[2], float flip = 1) {
+    const Model* md = g_models.get(SKULL_GLB); if (!md || !md->ok) return false;
+    float H = md->mx.y - md->mn.y; if (H < 1e-6f) return false; float k = (top - chin) / H;
+    int img = -1; for (auto& t : md->tris) if (t.img >= 0) { img = t.img; break; }
+    for (int y = 0; y < r.h; y++) for (int x = 0; x < r.w; x++) {
+        vec3 c = img >= 0 ? g_models.sample(img, (x + .5f) / r.w, (y + .5f) / r.h) : md->tris[0].tint; P.at(r.x + x, r.y + y) = c; }
+    m.v.clear(); m.n.clear(); m.f.clear();
+    auto U = [&](float u) { u -= floorf(u); return (u8)tclamp((int)(r.x + u * r.w), r.x, r.x + r.w - 1); };
+    auto Vv = [&](float v) { v -= floorf(v); return (u8)tclamp((int)(r.y + v * r.h), r.y, r.y + r.h - 1); };
+    auto X = [&](vec3 p) { return V(p.x * k * flip, chin + p.y * k, p.z * k * flip); };   // flip -1: turned round so the face looks down -z
+    for (auto& t : md->tris) { HeadFace f; f.n = 3; int b = (int)m.v.size();
+        for (int j = 0; j < 3; j++) { m.v.push_back(X(t.p[j])); m.n.push_back(norm(V(t.n[j].x * flip, t.n[j].y, t.n[j].z * flip))); f.v[j] = b + j; f.u[j] = U(t.uv[j][0]); f.vv[j] = Vv(t.uv[j][1]); }
+        f.v[3] = f.v[2]; f.u[3] = f.u[2]; f.vv[3] = f.vv[2];
+        vec3 a = m.v[b], bb = m.v[b + 1], c = m.v[b + 2]; vec3 nn = cross(bb - a, c - a); if (len(nn) < 1e-12f) continue; nn = norm(nn);
+        if (dot(nn, m.n[b] + m.n[b + 1] + m.n[b + 2]) < 0) { std::swap(f.v[1], f.v[2]); std::swap(f.u[1], f.u[2]); std::swap(f.vv[1], f.vv[2]); f.v[3] = f.v[2]; f.u[3] = f.u[2]; f.vv[3] = f.vv[2]; nn = nn * -1.0f; }
+        f.nrm = nn; m.f.push_back(f); }
+    // the eye sockets: about 60% up from the chin, a little in from the sides, near the front of the face
+    float w = (md->mx.x - md->mn.x) * k, d = (md->mx.z - md->mn.z) * k; for (int s = 0; s < 2; s++) eyes[s] = V((s ? 1 : -1) * w * .2f, chin + (top - chin) * .6f, -d * .34f);
+    return true;
+}
 
 static const ARect CR_SKULL = { 0, 0, 128, 64 }, CR_BONE = { 128, 0, 32, 64 }, CR_RIB = { 160, 0, 32, 32 }, CR_JAW = { 160, 32, 32, 32 }, CR_CORE = { 192, 0, 64, 64 },
     CR_VERT = { 0, 64, 32, 32 }, CR_HAND = { 32, 64, 32, 32 }, CR_PELV = { 64, 64, 32, 32 }, CR_CLAW = { 96, 64, 32, 32 }, CR_STERN = { 128, 64, 32, 64 };
@@ -19,6 +45,8 @@ struct Crawler {
     // per-draw context
     psx::OT* ot = 0; psx::Gte* g = 0; const psx::LightRig* L = 0;
     vec3 eye[2], eyeFwd;   // where the eyes were on the last draw (the engine lights them)
+    bool glb = false; vec3 glbEye[2];   // wearing the skull model (it has its own jaw): where its sockets are in skull space
+    static constexpr float SKULL_FLIP = -1;   // -1 turns the model round (its face has to look down -z)
 
     // a lathed mesh: rings bottom to top (y, rx, rz, z offset), SEG around, a pole on top; UVs wrap the cylinder into r
     template <class Tweak> static void lathe(CMesh& m, const float (*rg)[4], int nr, int SEG, float poleY, ARect r, Tweak tweak) {
@@ -51,6 +79,7 @@ struct Crawler {
         static const float HT[6][4] = { { -.12f, .02f, .02f, 0 }, { -.08f, .07f, .055f, 0 }, { 0, .095f, .07f, -.01f }, { .07f, .085f, .065f, -.005f }, { .12f, .06f, .045f, 0 }, { .15f, .025f, .02f, 0 } };
         lathe(heart, HT, 6, 10, .16f, CR_CORE, [](int i, int j, float th, vec3& p) { float w = 1 + .18f * sinf(j * 2.3f + i * 1.7f); p.x *= w; p.z *= w; });
         ZPaint P(91); paint(P);
+        glb = skullFromGlb(skull, P, CR_SKULL, -.065f * SKS, skullTop * SKS, glbEye, SKULL_FLIP);   // goochie's skull model, when it's there
         std::vector<u8> idx; u16 pal[256]; medianCut(P.c, idx, pal); atlas = tm.upload8(tpx, tpy, 256, 128, idx.data(), pal);
     }
 
@@ -182,9 +211,9 @@ struct Crawler {
             box(mmul(Rt, rotY(sg * .5f)), T(V(sg * .12f, .32f, .12f)), V(-.06f, 0, -.008f), V(.06f, .2f, .008f), .6f, 1, CR_PELV); }
         // skull and jaw
         mat3 Rh = mmul(Rt, mmul(rotY(hy), mmul(rotX(hp - .05f), rotZ(hr)))); vec3 Ph = T(V(0, .63f, -.05f)); mesh(Rh, Ph, skull);
-        for (int s = 0; s < 2; s++) eye[s] = Ph + mvec(Rh, V(s ? .056f : -.056f, .152f, -.092f));   // deep in the sockets
+        for (int s = 0; s < 2; s++) eye[s] = Ph + mvec(Rh, glb ? glbEye[s] : V(s ? .056f : -.056f, .152f, -.092f));   // deep in the sockets
         eyeFwd = mvec(Rh, V(0, 0, -1));
-        { mat3 Rj = mmul(Rh, rotX(-jaw)); vec3 Pj = Ph + mvec(Rh, V(0, .045f, .015f));
+        if (!glb) { mat3 Rj = mmul(Rh, rotX(-jaw)); vec3 Pj = Ph + mvec(Rh, V(0, .045f, .015f));
           const float K = SKS; Pj = Ph + mvec(Rh, V(0, .045f, .015f) * K);
           box(Rj, Pj, V(-.042f, -.065f, -.1f) * K, V(.042f, -.035f, -.072f) * K, 1, 1, CR_JAW);
           for (int s = -1; s <= 1; s += 2) { box(Rj, Pj, V(s < 0 ? -.062f : .046f, -.06f, -.09f) * K, V(s < 0 ? -.046f : .062f, -.035f, -.01f) * K, 1, 1, CR_JAW); box(Rj, Pj, V(s < 0 ? -.066f : .052f, -.045f, -.025f) * K, V(s < 0 ? -.052f : .066f, .005f, .008f) * K, 1, 1, CR_JAW); } }
