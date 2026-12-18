@@ -687,6 +687,7 @@ static void killPlayer(int ti, int attacker, int at) {
     d.z *= 0.3f;
     gDeathDir[ti] = len(d) > 1e-3f ? norm(d) : V3{0, 0, 0};
     gDeathAt[ti] = at;
+    gDeathVel[ti] = t.vel;  // (applyDamage overwrites it with the velocity from before the killing hit's knockback)
   }
   gibFx(t.pos, t.vel);
   sndDeath(t.pos);
@@ -747,6 +748,7 @@ static void applyDamage(int ti, int attacker, int dmg, V3 dir, int at) {
   // itself (explosions: cocainediesel's knockback, explKnock)
   V3 kv = len(dir) > 1.5f ? dir : dir * (minf((float)dmg, 200.0f) * 5.0f);
   float sp = len(kv);
+  V3 preVel = t.vel;  // (the velocity before this hit's knockback: a shaft kill's bones keep exactly this)
   t.vel += kv;
   if (sp > 0) t.knockT = clampf(sp * 0.4f, 50, 200) / 1000.0f;  // PMF_TIME_KNOCKBACK: no ground friction
   if (kv.z > 10) t.onGround = false;
@@ -764,7 +766,7 @@ static void applyDamage(int ti, int attacker, int dmg, V3 dir, int at) {
   if (t.regen) regenSet(ti, false);
   if (ti == 0) gHurtT = minf(1.0f, gHurtT + 0.25f + dmg / 100.0f);
   sndPain(t.pos);
-  if (t.health <= 0) killPlayer(ti, attacker, at);
+  if (t.health <= 0) { killPlayer(ti, attacker, at); gDeathVel[ti] = preVel; }
 }
 // damage numbers (goochie): every hit you land pops a number off the target that flies out in an arch, to a
 // random side, and fades. Hits within DMGNUM_MERGE of the last number join it (so the laser's 20 ticks a second

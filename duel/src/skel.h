@@ -724,8 +724,9 @@ static void boneBurstStart(int pi, V3 vel0) {
     out = norm(V3{out.x, out.y, out.z * 0.5f} + V3{frand2(), frand2(), frand2()} * 0.7f);
     // the blast outward, the killing blow's push (most of it), a big upward throw, and the body's own velocity
     q.vel = vel0 * 0.8f + out * (420 + frand() * 560) + hit * (500 + frand() * 600) + V3{0, 0, 520 + frand() * 520};
-    // goochie: a shaft kill doesn't throw the bones at all: they keep the player's own velocity and just fall
-    if (shaftKill) q.vel = vel0;
+    // goochie: a shaft kill doesn't throw the bones at all: every bone keeps the player's own speed and direction
+    // of movement at death (before the killing tick's knockback), no spin, and gravity takes them from there
+    if (shaftKill) { q.vel = gDeathVel[pi]; q.spin = 0; }
     q.axis = norm(V3{frand2(), frand2(), frand2()} + V3{0, 0, 0.01f});
     q.ang = 0; q.spin = frand2() * 30; q.rest = false; q.age = 0; q.hidT = 0;
   }
