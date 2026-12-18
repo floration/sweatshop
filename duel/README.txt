@@ -109,8 +109,8 @@ MOVEMENT (F4 or the menu switches VQ3 / CPM, as in DeFRaG)
 Rules: 100 health on spawn and health never ticks down.
 HEALTH REGEN: there are no health pickups. 5 s after your last hit, health climbs back to 100, 1 every 200 ms.
   Starting a regen plays a rising chime that carries across the whole map (you hear the enemy start healing),
-  and while regenerating, that player drops small team-coloured plus signs
-  that fall, stop where they land and stay ~3 s (a trail of them). Any hit stops it and restarts the 5 s wait.
+  and while regenerating, that player drops one small team-coloured plus sign per regen tick (every 200 ms)
+  that falls, stops where it lands, stays ~3 s and then shrinks away (a trail of them). Any hit stops it and restarts the 5 s wait.
 ROCKETS AND GRENADES carry a twinkling white star glint; grenades also have a fast-pulsing white halo. Your own splash hurts you for its full damage (100% self
 damage on everything) and knocks you back fully (rocket jumps).
 

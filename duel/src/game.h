@@ -1401,10 +1401,12 @@ static void fxTick(float dt) {
   static float plusT[2];
   for (int i = 0; i < 2; i++) {
     const Player& p = P[i];
-    if (!p.alive || !p.regen) { plusT[i] = 0; continue; }
+    // goochie: one plus sign per regen tick (each 1 health, every 1 / REGEN_RATE s)
+    const float TICK = 1.0f / REGEN_RATE;
+    if (!p.alive || !p.regen) { plusT[i] = TICK; continue; }
     plusT[i] -= dt;
     while (plusT[i] <= 0) {
-      plusT[i] += 0.05f;
+      plusT[i] += TICK;
       V3 at = p.pos + V3{frand2() * 12, frand2() * 12, -8 + frand() * 40};
       part(PT_PLUS, at, V3{frand2() * 40, frand2() * 40, 40 + frand() * 60}, 2.5f + frand(), 1.6f + frand() * 0.8f,
            p.col[0], p.col[1], p.col[2]);
@@ -1859,10 +1861,13 @@ static void drawFx(float alpha) {
         break;
       }
       case PT_SMOKE: sprite(gFx, p, q.size, q.c[0], q.c[1], q.c[2], k * 0.5f); break;
-      case PT_PLUS: {  // a camera-facing plus sign: two crossed bars, fading out over its last half second
-        float a = minf(1.0f, q.life / 0.5f), h = q.size * 1.6f;
-        beam(gFx, p - gCamR * h, p + gCamR * h, q.size * 0.55f, q.c[0], q.c[1], q.c[2], 1.3f * a);
-        beam(gFx, p - gCamU * h, p + gCamU * h, q.size * 0.55f, q.c[0], q.c[1], q.c[2], 1.3f * a);
+      case PT_PLUS: {  // a camera-facing plus sign: two crossed bars; it shrinks away to nothing over its last 0.4 s
+        float s = clampf(q.life / 0.4f, 0, 1);
+        s = s * s * (3 - 2 * s);
+        float h = q.size * 1.6f * s, w = q.size * 0.55f * s;
+        if (h < 0.05f) break;
+        beam(gFx, p - gCamR * h, p + gCamR * h, w, q.c[0], q.c[1], q.c[2], 1.3f);
+        beam(gFx, p - gCamU * h, p + gCamU * h, w, q.c[0], q.c[1], q.c[2], 1.3f);
         break;
       }
       case PT_FLASH: sprite(gFx, p, q.size * (1.4f - k * 0.6f), q.c[0], q.c[1], q.c[2], k * 1.6f); break;
