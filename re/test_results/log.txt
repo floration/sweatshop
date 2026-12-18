@@ -1,7 +1,9 @@
 font Determination: ok (h 16, cap 3-11)
 font atwriter (in game): ok (h 16, cap 3-12)
 font atwriter: 14 missing characters borrowed from Determination
+models: 63 .glb files found (models\ next to the exe, or any <folder>\models\)
 world mesh: 36231 polygons, 47 textures
+models: 63 .glb files found (models\ next to the exe, or any <folder>\models\)
 model button_etx_black_1.glb             ok 0.14 x 0.04 x 0.14 m, 228 tris
 model button_etx_black_2.glb             ok 0.22 x 0.07 x 0.14 m, 406 tris
 model button_etx_blue_1.glb              ok 0.18 x 0.08 x 0.18 m, 204 tris
@@ -71,21 +73,21 @@ scene scenes\sample.scn: 3 floors, 6 rooms, 9 doors/windows, 15277 faces, 11 cam
 round trip: identical (11460 chars)
 round trip values: boxes and rooms preserved
 baked hallA in 172 ms
-baked hallB in 140 ms
-baked corrW in 125 ms
+baked hallB in 125 ms
+baked corrW in 141 ms
 baked corrE in 172 ms
-baked office in 188 ms
-baked store in 234 ms
-baked archive in 125 ms
-baked yardA in 109 ms
+baked office in 187 ms
+baked store in 203 ms
+baked archive in 157 ms
+baked yardA in 93 ms
 baked yardB in 125 ms
-baked yardC in 125 ms
+baked yardC in 110 ms
 baked yardD in 125 ms
 walk: frame 132 camera -> hallB at 4.49 6.66
 walk: ended at 2.94 1.70 after 2 camera(s)
 door hall: went through, floor 0 -> 0, now at 10.90 0.00 3.10, camera corrE
 door stairs: DID NOT OPEN, floor 0 -> 0, now at 21.00 0.00 3.04, camera corrW
-flashlight: 385 lit polygons, frame 4.8 ms
+flashlight: 385 lit polygons, frame 4.9 ms
 yard: 1 sentries, start at 42.5 -3.0 (cam yardA), in the open: 1
 yard: sentry state 0 -> 1 at 54.0 m from the tower (z -33.6)
 yard: sentry state 1 -> 2 at 40.0 m from the tower (z -47.6)
@@ -115,6 +117,7 @@ ecg: stable / injured / critical shots written
 fog: flashlight clears the fog in its cone (beam 0.79)
 fog: corridor has its own fog (start 2.5 m, end 10.0 m), camera corrW baked, fog now 2.5-10.0 m
 fog: back in the hall the fog is 5.0-16.0 m (scene default)
+models: 63 .glb files found (models\ next to the exe, or any <folder>\models\)
 new prop button (Q/E turns it, PgUp/PgDn lifts it)
 prop tool: picked button_etx_black_1.glb, placed button (55 boxes -> 56), size 0.14 x 0.04 x 0.14
 world mesh: 36231 polygons, 47 textures

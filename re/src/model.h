@@ -76,11 +76,20 @@ struct ModelLib {
     std::vector<std::string> files;                 // every .glb in the models folder (for the editor's picker)
     std::map<std::string, Model> models; std::vector<MImage> images;
     static std::string category(const std::string& f) { std::string s = f; size_t d = s.rfind('.'); if (d != std::string::npos) s = s.substr(0, d); size_t e = s.find("_etx"); if (e != std::string::npos) s = s.substr(0, e); for (char& c : s) if (c == '_') c = ' '; return s; }
+    // where each .glb was found. Forgiving about layout: models\, models\<any>\, and <any>\models\ next to the exe
+    // (so the zip's own top folder, e.g. Textures\models\, works when dropped in as it is)
+    std::map<std::string, std::string> where; bool scanned = false;
+    static std::vector<std::string> subdirs(const std::string& d) { std::vector<std::string> o; WIN32_FIND_DATAA fd; HANDLE h = FindFirstFileA((d.empty() ? std::string("*") : d + "\\*").c_str(), &fd);
+        if (h != INVALID_HANDLE_VALUE) { do if ((fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) && fd.cFileName[0] != '.') o.push_back(d.empty() ? std::string(fd.cFileName) : d + "\\" + fd.cFileName); while (FindNextFileA(h, &fd)); FindClose(h); } return o; }
+    void scanDir(const std::string& d) { WIN32_FIND_DATAA fd; HANDLE h = FindFirstFileA((d + "\\*.glb").c_str(), &fd);
+        if (h != INVALID_HANDLE_VALUE) { do { std::string f = fd.cFileName; if (!where.count(f)) { where[f] = d + "\\" + f; files.push_back(f); } } while (FindNextFileA(h, &fd)); FindClose(h); } }
     void scan() {
-        files.clear(); WIN32_FIND_DATAA fd; HANDLE h = FindFirstFileA((dir + "\\*.glb").c_str(), &fd);
-        if (h != INVALID_HANDLE_VALUE) { do files.push_back(fd.cFileName); while (FindNextFileA(h, &fd)); FindClose(h); }
+        files.clear(); where.clear(); scanned = true; scanDir(dir); for (auto& s : subdirs(dir)) scanDir(s);
+        for (auto& top : subdirs("")) { if (_stricmp(top.c_str(), dir.c_str()) == 0) continue; for (auto& s : subdirs(top)) { size_t k = s.find_last_of('\\'); if (_stricmp(s.c_str() + k + 1, "models") == 0) { scanDir(s); for (auto& s2 : subdirs(s)) scanDir(s2); } } }
         std::sort(files.begin(), files.end());
+        LOG("models: %d .glb files found (models\\ next to the exe, or any <folder>\\models\\)", (int)files.size());
     }
+    std::string pathOf(const std::string& f) { if (!scanned) scan(); auto it = where.find(f); return it != where.end() ? it->second : dir + "\\" + f; }
     std::vector<std::string> categories() const { std::vector<std::string> c; for (auto& f : files) { std::string k = category(f); if (std::find(c.begin(), c.end(), k) == c.end()) c.push_back(k); } return c; }
     int addImage(const std::string& name, std::vector<u32>& px, int w, int h) {
         while (w > 512 || h > 512) { int nw = tmax(1, w / 2), nh = tmax(1, h / 2); std::vector<u32> q((size_t)nw * nh);
@@ -101,7 +110,8 @@ struct ModelLib {
         Model& m = models[file]; m.file = file; load(m); if (!m.ok) LOG("model %s: %s", file.c_str(), m.err.c_str()); return &m;
     }
     void load(Model& md) {
-        std::string path = dir + "\\" + md.file; FILE* f = fopen(path.c_str(), "rb"); if (!f) { md.err = "missing (" + path + ")"; return; }
+        std::string path = pathOf(md.file); FILE* f = fopen(path.c_str(), "rb"); if (!f) { md.err = "missing (" + path + ")"; return; }
+        std::string mdir = path.substr(0, path.find_last_of('\\')), tdir = mdir.size() > 7 && _stricmp(mdir.c_str() + mdir.size() - 6, "models") == 0 ? mdir.substr(0, mdir.size() - 6) + "textures" : texDir;
         std::vector<u8> d; { u8 b[65536]; size_t n; while ((n = fread(b, 1, sizeof b, f)) > 0) d.insert(d.end(), b, b + n); } fclose(f);
         auto rd32 = [&](size_t o) { return o + 4 <= d.size() ? (u32)d[o] | (u32)d[o + 1] << 8 | (u32)d[o + 2] << 16 | (u32)d[o + 3] << 24 : 0u; };
         if (d.size() < 20 || rd32(0) != 0x46546C67) { md.err = "not a .glb"; return; }
@@ -126,7 +136,8 @@ struct ModelLib {
         std::vector<int> imgOf; const JV* ims = J.get("images"); const JV* texs = J.get("textures"); const JV* mats = J.get("materials");
         if (ims) for (const JV& im : ims->a) { std::vector<u32> px; int w = 0, h = 0; bool ok = false; std::string nm = im.str("name"), uri = im.str("uri");
             size_t off, len; int st; if (im.get("bufferView") && view((int)im.num("bufferView", -1), off, len, st)) ok = decodeImageWIC(&d[off], len, nullptr, px, w, h);
-            if (!ok) { std::vector<std::string> tries; if (!uri.empty()) { tries.push_back(dir + "\\" + uri); size_t s = uri.find_last_of("/\\"); tries.push_back(texDir + "\\" + (s == std::string::npos ? uri : uri.substr(s + 1))); } if (!nm.empty()) tries.push_back(texDir + "\\" + nm + ".png");
+            if (!ok) { std::vector<std::string> tries; if (!uri.empty()) { tries.push_back(mdir + "\\" + uri); size_t s = uri.find_last_of("/\\"); tries.push_back(tdir + "\\" + (s == std::string::npos ? uri : uri.substr(s + 1))); tries.push_back(texDir + "\\" + (s == std::string::npos ? uri : uri.substr(s + 1))); }
+                if (!nm.empty()) { tries.push_back(tdir + "\\" + nm + ".png"); tries.push_back(texDir + "\\" + nm + ".png"); }
                 for (auto& t : tries) { std::wstring wt(t.begin(), t.end()); if (decodeImageWIC(0, 0, &wt, px, w, h)) { ok = true; break; } } }
             imgOf.push_back(ok ? addImage(nm, px, w, h) : -1); }
         auto matInfo = [&](int mi, int& img, vec3& tint) { img = -1; tint = V(1, 1, 1); if (!mats || mi < 0 || mi >= mats->size()) return; const JV* pbr = mats->a[mi].get("pbrMetallicRoughness"); if (!pbr) return;
