@@ -998,6 +998,14 @@ static void weaponTick(int i, float dt) {
 }
 
 // ---- projectiles --------------------------------------------------------------------------------------------------
+// a plasma ball going off against a surface (out = the side it came from / the wall's normal): the flash, the
+// sparks, the light and the sound; the bouncing plasma does this at every ricochet too (goochie)
+static void plasmaHitFx(V3 p, V3 out, const float* tc) {
+  part(PT_FLASH, p, {0, 0, 0}, 0.2f, 22, tc[0], tc[1], tc[2]);
+  sparks(p, out, 6, tc[0], tc[1], tc[2], 200);
+  flashLight(p, 110, tc[0], tc[1], tc[2], 0.12f);
+  sndPlasmaHit(p);
+}
 static void explodeProj(Proj& pr, int direct) {
   pr.on = false;
   bool bolt = pr.kind == PJ_BOLT;
@@ -1021,10 +1029,7 @@ static void explodeProj(Proj& pr, int direct) {
     sparks(pr.pos, -norm(pr.vel), 8, tc[0], tc[1], tc[2], 260);
     flashLight(pr.pos, 100, tc[0], tc[1], tc[2], 0.1f);
   } else if (isPlasma(pr.kind)) {
-    part(PT_FLASH, pr.pos, {0, 0, 0}, 0.2f, 22, tc[0], tc[1], tc[2]);
-    sparks(pr.pos, -norm(pr.vel), 6, tc[0], tc[1], tc[2], 200);
-    flashLight(pr.pos, 110, tc[0], tc[1], tc[2], 0.12f);
-    sndPlasmaHit(pr.pos);
+    plasmaHitFx(pr.pos, -norm(pr.vel), tc);
   } else {
     explosionFx(pr.pos, pr.kind == PJ_GRENADE ? 1.1f : 1.0f, tc[0], tc[1], tc[2]);
     sndBoom(pr.pos);
@@ -1057,8 +1062,9 @@ static void projTick(float dt) {
       pr.bounces++;
       pr.vel = pr.vel - t.n * (2 * dot(pr.vel, t.n));
       pr.pos = t.end + t.n * 0.5f;
-      const float* tc = P[pr.owner].col;
-      sparks(pr.pos, t.n, 4, tc[0], tc[1], tc[2], 180);
+      // goochie: every ricochet goes off like a wall hit, splash damage included, and the ball flies on
+      plasmaHitFx(pr.pos, t.n, P[pr.owner].col);
+      if (pr.auth && PD[pr.kind].splash > 0) radiusDamage(pr.pos, pr.owner, PD[pr.kind].splash, PD[pr.kind].radius, -1, AT_PLASMA, -1);
     } else { pr.pos = t.end; explodeProj(pr, -1); }
     projHist(pr);
   }
@@ -1994,6 +2000,8 @@ static void drawProjs(float alpha) {
     // fade in with distance from the camera so a shot you just fired doesn't cover your view; the solid bodies
     // can't fade, so they only appear once it's mostly faded in
     float fade = camFade(p);
+    // (a plasma ball that has ricocheted isn't one you just fired: it never fades near the camera, it hits)
+    if (pr.kind == PJ_PLASMA_R && pr.bounces > 0) fade = 1;
     bool body = fade > 0.5f;
     // goochie: the rocket is a glowing white nose cone, the grenade a glowing white sphere (emissive meshes in the
     // world pass, with a soft white glow around them)
