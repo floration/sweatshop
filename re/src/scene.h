@@ -40,7 +40,9 @@ struct Opening { std::string name, desc, link; int floor = 0, type = DOOR_TRANSI
 struct Box { std::string name, desc, look; int floor = 0; P2 c; float w = 1, d = 1, h = 1, yaw = 0, y = 0; int mat = M_CRATE; vec3 col = { .55f, .42f, .28f }; bool pickup = false;
     std::string model; float scale = 1; };   // model: a prop (.glb in the models folder) instead of a box; w/d/h then follow the model
 // an enemy placed in the scene (kind: zombie). It is not part of the baked backgrounds; the game spawns it at play start.
-struct Enemy { std::string name, desc, kind = "zombie"; int floor = 0; P2 p = { 0, 0 }; float yaw = 0; int hp = 5; };
+// Awareness, three rings round it (m): inside senseR it notices you whatever you do; inside quietR you may walk but
+// running or a loud noise (a gunshot) gives you away; inside loudR you may move freely but a loud noise still does.
+struct Enemy { std::string name, desc, kind = "zombie"; int floor = 0; P2 p = { 0, 0 }; float yaw = 0; int hp = 5; float senseR = 3, quietR = 7, loudR = 14; };
 // sentry: a watchtower searchlight with a laser sight instead of a lamp (never baked). It sweeps at random; inside aimD
 // metres its laser locks onto you, inside warnD a siren sounds, inside killD it fires (one shot kills)
 struct Light { std::string name, desc; int floor = 0; vec3 p, col = { 1, .88f, .72f }; float radius = 6, power = 1; bool sentry = false; float aimD = 54, warnD = 40, killD = 28;
@@ -252,8 +254,9 @@ struct Scene {
             else if (k == "paint") { if (t.size() >= 7) { int r = atoi(t[4].s.c_str()), g = atoi(t[5].s.c_str()), b = atoi(t[6].s.c_str()); paint[pkey(atoi(t[1].s.c_str()), atoi(t[2].s.c_str()), atoi(t[3].s.c_str()))] = (u32)(tclamp(r, 0, 255) | tclamp(g, 0, 255) << 8 | tclamp(b, 0, 255) << 16); } }
             else if (k == "paints") { if (t.size() >= 5) { int i0 = atoi(t[1].s.c_str()), j = atoi(t[2].s.c_str()), kk = atoi(t[3].s.c_str());
                 for (size_t n = 4; n < t.size(); n++) { const std::string& h = t[n].s; u32 v = (u32)strtoul(h.c_str(), 0, 16); u32 c = h.size() <= 2 ? (v | v << 8 | v << 16) : ((v >> 16 & 255) | (v >> 8 & 255) << 8 | (v & 255) << 16); if (h != "-") paint[pkey(i0 + (int)n - 4, j, kk)] = c; } } }
-            else if (k == "enemy") { static const std::map<std::string, int> A_EN = { {"f",1},{"desc",1},{"hp",1},{"kind",1} }; Args a(t, A_EN); Enemy e; e.name = a.words.empty() ? "zombie" : a.words[0]; e.floor = (int)a.f("f", 0);
-                e.p = P(a.n(0), a.n(1)); e.yaw = a.n(2) * PI / 180; e.hp = tclamp((int)a.f("hp", 5), 1, 99); e.kind = a.s("kind", "zombie"); e.desc = a.s("desc"); enemies.push_back(e); }
+            else if (k == "enemy") { static const std::map<std::string, int> A_EN = { {"f",1},{"desc",1},{"hp",1},{"kind",1},{"aware",3} }; Args a(t, A_EN); Enemy e; e.name = a.words.empty() ? "zombie" : a.words[0]; e.floor = (int)a.f("f", 0);
+                e.p = P(a.n(0), a.n(1)); e.yaw = a.n(2) * PI / 180; e.hp = tclamp((int)a.f("hp", 5), 1, 99); e.kind = a.s("kind", "zombie"); e.desc = a.s("desc");
+                if (a.has("aware")) { e.senseR = clampf(a.f("aware", 3, 0), 0, 200); e.quietR = clampf(a.f("aware", 7, 1), e.senseR, 200); e.loudR = clampf(a.f("aware", 14, 2), e.quietR, 200); } enemies.push_back(e); }
             else if (k == "spawn") { Args a(t, A_SPAWN); spawn = P(a.n(0), a.n(1)); spawnYaw = a.n(2) * PI / 180; spawnFloor = (int)a.f("f", 0); }
         }
         if (floors.empty()) floors.push_back(Floor());
@@ -286,6 +289,7 @@ struct Scene {
         o += "#   cones \"<cam> <cam>\": only those cameras show the beam's cone (its light still falls everywhere)\n";
         o += "# camera <name> f <floor> x y z  lookx looky lookz  fov [desc] zone x z x z ...\n";
         o += "# enemy <name> f <floor> x z facing hp <shots> [desc]   a zombie; facing in degrees, 0 = north\n";
+        o += "#   aware <sense> <quiet> <loud>: rings (m) - always notices you / hears running and loud noises / hears loud noises\n";
         o += "# paints i j k c c ...   vertex paint along a row of 25 cm lattice nodes from (i j k); hex rrggbb or gray gg, 80 = unchanged, ff = twice as bright\n";
         o += "# walls <thickness>   the gap kept between neighbouring rooms, the same everywhere\n";
         o += "# Materials: plaster panel tile checker wood carpet concrete brick crate metal ceiling door clock mud slab\n\n";
@@ -325,7 +329,7 @@ struct Scene {
               if (!run || j != pj || k != pk || i != pi + 1 || run >= 16) { if (run) o += "\n"; L("paints %d %d %d", i, j, k); run = 0; }
               if ((c & 255) == (c >> 8 & 255) && (c & 255) == (c >> 16 & 255)) L(" %02x", c & 255); else L(" %02x%02x%02x", c & 255, c >> 8 & 255, c >> 16 & 255); pj = j; pk = k; pi = i; run++; }
           if (run) o += "\n"; }
-        for (auto& e : enemies) { L("enemy %s f %d %s %s %s hp %d", quote(e.name).c_str(), e.floor, f2(e.p.x, x1), f2(e.p.z, x2), f2(roundf(e.yaw * 180 / PI), x3), e.hp); if (e.kind != "zombie") L(" kind %s", e.kind.c_str()); if (!e.desc.empty()) L(" desc %s", quote(e.desc).c_str()); o += "\n"; }
+        for (auto& e : enemies) { L("enemy %s f %d %s %s %s hp %d", quote(e.name).c_str(), e.floor, f2(e.p.x, x1), f2(e.p.z, x2), f2(roundf(e.yaw * 180 / PI), x3), e.hp); if (e.kind != "zombie") L(" kind %s", e.kind.c_str()); if (e.senseR != 3 || e.quietR != 7 || e.loudR != 14) L(" aware %s %s %s", f2(e.senseR, x1), f2(e.quietR, x2), f2(e.loudR, x3)); if (!e.desc.empty()) L(" desc %s", quote(e.desc).c_str()); o += "\n"; }
         for (auto& s : mobSpeed) if (fabsf(s.second - 1) > .001f) L("speed %s %.2f\n", s.first.c_str(), s.second);
         for (auto& s : mobTurn) if (fabsf(s.second - 1) > .001f) L("turn %s %.2f\n", s.first.c_str(), s.second);
         return o;

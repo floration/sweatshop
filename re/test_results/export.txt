@@ -14,6 +14,7 @@
 #   cones "<cam> <cam>": only those cameras show the beam's cone (its light still falls everywhere)
 # camera <name> f <floor> x y z  lookx looky lookz  fov [desc] zone x z x z ...
 # enemy <name> f <floor> x z facing hp <shots> [desc]   a zombie; facing in degrees, 0 = north
+#   aware <sense> <quiet> <loud>: rings (m) - always notices you / hears running and loud noises / hears loud noises
 # paints i j k c c ...   vertex paint along a row of 25 cm lattice nodes from (i j k); hex rrggbb or gray gg, 80 = unchanged, ff = twice as bright
 # walls <thickness>   the gap kept between neighbouring rooms, the same everywhere
 # Materials: plaster panel tile checker wood carpet concrete brick crate metal ceiling door clock mud slab

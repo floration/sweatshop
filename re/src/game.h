@@ -399,7 +399,11 @@ struct Game {
     std::vector<Spark> sparks; std::string note; float noteT = 0; int frames = 0;
     // enemies: spawned from the scene's enemy lines at play start
     struct Zombie { std::string name; int floor = 0; vec3 pos; float yaw = 0; int hp = 5; int st = Z_IDLE; float stT = 0, seed = 0, cool = 0, blendT = 1, poolR = 0; bool aware = false, bit = false; Key from;
-        std::vector<P2> path; float replan = 0; int look = 0; float gait = 0; int area = -1; };   // area: the place it belongs to (it never leaves it)
+        std::vector<P2> path; float replan = 0; int look = 0; float gait = 0; int area = -1; float senseR = 3, quietR = 7, loudR = 14; };
+    // noises the enemies can hear: NOISE_STEP (running feet) reaches the quiet ring, NOISE_LOUD (gunshots; later
+    // firecrackers and such) the loud ring. Heard = aware of you.
+    enum { NOISE_STEP = 1, NOISE_LOUD = 2 };
+    void makeNoise(vec3 at, int level) { for (auto& z : zs) { if (!here(z) || z.st == Z_DEAD || z.aware) continue; vec3 d = at - z.pos; d.y = 0; if (len(d) < (level >= NOISE_LOUD ? z.loudR : z.quietR)) z.aware = true; } }   // area: the place it belongs to (it never leaves it)
     int myArea = -1;   // the area you stand in: only it is live
     bool here(const Zombie& z) const { return z.floor == floor && (z.area < 0 || myArea < 0 || z.area == myArea); }
     int areaFloor = -1;
@@ -527,9 +531,8 @@ struct Game {
         return best;
     }
     void fpShoot() {
-        fireCool = .38f; flash = 1; fpRecoil = 1;
+        fireCool = .38f; flash = 1; fpRecoil = 1; makeNoise(pos, NOISE_LOUD);
         { float ky = -rnd(10.0f, 15.0f), kx = (rnd(0.0f, 1.0f) < .5f ? -1 : 1) * rnd(3.0f, 8.0f); kickX += kx; kickY += ky; chX += kx; chY += ky; }   /* the kick: up the screen, and off to one side */
-        for (auto& z : zs) if (here(z) && len(z.pos - pos) < 14) z.aware = true;
         float t; bool head; int zi = fpPick(t, head); vec3 o = E->fpG.camPos, d = camRay(E->fpG, chX + .5f, chY + .5f); if (zi < 0) return;
         Zombie& z = zs[zi]; z.hp -= head ? 2 : 1; z.aware = true; shotsHit++; fpHitT = .25f; fpHead = head; vec3 hp3 = o + d * t;
         for (int i = 0; i < (head ? 26 : 16); i++) { Spark s; s.kind = 1; s.p = hp3; s.v = d * rnd(.4f, 2.4f) + V(rnd(-.8f, .8f), rnd(-.2f, 1.6f), rnd(-.8f, .8f)); s.life = rnd(.3f, .8f); sparks.push_back(s); }
@@ -586,7 +589,7 @@ struct Game {
             s.spot = s.spotTgt = s.dot = s.dotTgt = V(l.p.x, E->sc.elev(l.floor), l.p.z + 20);
             for (auto& c : E->sc.cams) if (!l.scan.empty() && c.name == l.scan && c.zone.size() >= 3) { P2 m = P(0, 0); for (auto& p : c.zone) m = add2(m, p); m = mul2(m, 1.0f / c.zone.size()); s.spot = s.spotTgt = s.dot = s.dotTgt = V(m.x, E->sc.elev(l.floor), m.z); }   // already sweeping its zone
             sentries.push_back(s); }
-        for (size_t i = 0; i < E->sc.enemies.size(); i++) { const Enemy& e = E->sc.enemies[i]; Zombie z; z.name = e.name; z.floor = e.floor; z.pos = V(e.p.x, E->sc.elev(e.floor), e.p.z); z.yaw = e.yaw; z.hp = e.hp; z.look = zombieKind(e.kind, (int)i); z.seed = hashf((int)i, 7, 3) * 6.28f; z.stT = z.seed; z.from = zPose(z); z.area = E->areaAt(e.floor, e.p, -1); zs.push_back(z); }
+        for (size_t i = 0; i < E->sc.enemies.size(); i++) { const Enemy& e = E->sc.enemies[i]; Zombie z; z.name = e.name; z.floor = e.floor; z.pos = V(e.p.x, E->sc.elev(e.floor), e.p.z); z.yaw = e.yaw; z.hp = e.hp; z.look = zombieKind(e.kind, (int)i); z.seed = hashf((int)i, 7, 3) * 6.28f; z.stT = z.seed; z.from = zPose(z); z.area = E->areaAt(e.floor, e.p, -1); z.senseR = e.senseR; z.quietR = e.quietR; z.loudR = e.loudR; zs.push_back(z); }
         areaFloor = -1; updateArea(); E->liveArea = -1; }
     Key zPose(const Zombie& z) const { Key k = zombiePose(z.st, z.stT, z.seed); return z.blendT < 1 ? Anims::blend(z.from, k, z.blendT) : k; }
     void zSet(Zombie& z, int st) { z.from = zPose(z); z.blendT = 0; z.st = st; z.stT = 0; z.bit = false; }
@@ -668,8 +671,7 @@ struct Game {
             if (z.st == Z_DEAD) { if (z.stT > .9f) z.poolR = tmin(.8f, z.poolR + dt * .1f); continue; }
             vec3 d = pos - z.pos; d.y = 0; float dist = len(d); float want = atan2f(d.x, -d.z); float off = wrapAngle(want - z.yaw);
             auto turn = [&](float rate) { z.yaw = wrapAngle(z.yaw + clampf(off, -rate * dt, rate * dt)); };
-            if (!z.aware && alive && dist < 10) { vec3 eye = z.pos + V(0, 1.5f, 0), tgt = pos + V(0, 1.2f, 0); vec3 dv = tgt - eye; float dl = len(dv);
-                if (dist < 4 || (fabsf(off) < 1.9f && !sc.bvh.occluded(eye, dv * (1 / dl), dl - .3f))) z.aware = true; }
+            if (!z.aware && alive && dist < z.senseR) z.aware = true;   /* the inner ring: it knows you're there, whatever you do */
             switch (z.st) {
             case Z_IDLE: if (z.aware && alive) zSet(z, Z_WALK); break;
             case Z_HURT: if (z.stT < .2f) zStep(z, fwdOf(z.yaw) * (-.9f * dt)); if (z.stT > .55f) zSet(z, alive ? Z_WALK : Z_IDLE); break;
@@ -810,6 +812,7 @@ struct Game {
         bool blocked = false;
         auto okAt = [&](float x, float z) { return sc.walk(floor, x, z) && !zombieAt(x, z); };
         if (speed != 0) { vec3 np = pos + fwdOf(yaw) * (speed * dt); if (okAt(np.x, np.z)) pos = np; else { blocked = true; if (okAt(np.x, pos.z)) pos.x = np.x; else if (okAt(pos.x, np.z)) pos.z = np.z; } }
+        if (speed > 2.5f) makeNoise(pos, NOISE_STEP);   // running feet: heard inside an enemy's quiet ring
         updateArea(); E->liveArea = -1; updateZombies(dt); updateSentries(dt); if (deadT >= 0) return;
         // doors: press E facing one to go through
         pushT = 0; (void)blocked; bool act = hit('E');
@@ -824,7 +827,7 @@ struct Game {
         if (want != anim) { lastPose = currentPose(); lastAnim = anim; anim = want; blendT = 0; if (!(want == A_WALK && lastAnim == A_RUN) && !(want == A_RUN && lastAnim == A_WALK)) animT = 0; }
         blendT = tmin(1.0f, blendT + dt * 6); animT += dt;
         if (fire && fireCool <= 0) { fireCool = .45f; flash = 1; vec3 m = muzzle(); for (int i = 0; i < 10; i++) { Spark s; s.p = m; s.v = fwdOf(yaw) * rnd(1.5f, 4) + V(rnd(-1, 1), rnd(-.5f, 1.5f), rnd(-1, 1)); s.life = rnd(.2f, .5f); sparks.push_back(s); } shoot();
-            for (auto& z : zs) if (here(z) && len(z.pos - pos) < 14) z.aware = true; }   // gunshots carry
+            makeNoise(pos, NOISE_LOUD); }   // gunshots carry
         for (auto& s : sparks) { s.p += s.v * dt; s.v.y -= 9.8f * dt; s.life -= dt; } sparks.erase(std::remove_if(sparks.begin(), sparks.end(), [](const Spark& s) { return s.life <= 0; }), sparks.end());
         if (!camLocked) { int nc = pickCamera(cam); if (nc != cam) { cam = nc; if (transition) fadeT = 1; } }
         if (fadeT > 0) fadeT = tmax(0.0f, fadeT - dt * 4);

@@ -94,6 +94,11 @@ ASSETS (models\ and textures\ next to the exe)
   "shots to kill" in the panel. "speed (all <type>s)" is a multiplier shared by every enemy of that type
   (guard, clerk, drifter, janitor, crawler): change it on one and they all change. Saved as "speed <type> <x>" lines. "turning (all <type>s)" works the
   same way for how fast they come round to face you (saved as "turn <type> <x>"; the crawler starts at x2.5).
+  Awareness: each enemy has three rings, drawn on the map (faint dotted for all, solid for the selected one) and set
+  in "aware rings (m)": red "always" - step inside and it notices you whatever you do; orange "run" - you may walk
+  but running or a loud noise gives you away; yellow "loud" - move freely but a loud noise (a gunshot) still does.
+  Defaults 3 / 7 / 14 m, saved as "aware a b c" on the enemy line. Noises go through one makeNoise(place, level)
+  call (running = NOISE_STEP, guns = NOISE_LOUD) so distraction items like firecrackers can plug in later.
   They show up idle in the camera preview but aren't baked into backgrounds.
      Room: drag a rectangle. On empty floor it is a new room; dragged over a room it merges into that room's
            outline (into the one it overlaps most, and is cut out of any other room it touches, keeping the wall

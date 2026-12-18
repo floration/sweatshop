@@ -218,6 +218,12 @@ static void runShots() {
           LOG("areas: in the hall %d of %d zombies on this floor are live (%s ), the office clerk moved %.2f m in 2 s", live, tot, names.c_str(), len(c1 - c0)); }
         memset(g_in.down, 0, sizeof g_in.down); startPlay(sc.spawnFloor, sc.spawn, sc.spawnYaw); g_G.zs.resize(1); g_G.camLocked = false; auto& Z = g_G.zs[0];
         LOG("zombie: %s at %.2f %.2f, %d shots to kill", Z.name.c_str(), Z.pos.x, Z.pos.z, Z.hp); step(5); shotPng("zombie_idle");
+        { step(30); bool still = Z.aware; float dz = len(Z.pos - g_G.pos);   // awareness rings: standing quietly at ~4 m (inside quiet, outside sense)
+          Game::Zombie probe = Z; probe.aware = false; probe.pos = g_G.pos + V(10, 0, 0); g_G.zs.push_back(probe); Game::Zombie& P_ = g_G.zs.back();
+          g_G.makeNoise(g_G.pos, Game::NOISE_STEP); bool farRun = P_.aware; g_G.makeNoise(g_G.pos, Game::NOISE_LOUD); bool farShot = P_.aware; g_G.zs.pop_back();
+          bool runNear = g_G.zs[0].aware;
+          LOG("zombie: rings %.1f/%.1f/%.1f m - standing still %.1f m away it is %s; running there %s; at 10 m running %s, a shot %s",
+              Z.senseR, Z.quietR, Z.loudR, dz, still ? "AWARE (wrong)" : "unaware (ok)", runNear ? "wakes it (ok)" : "does NOT", farRun ? "WAKES it (wrong)" : "goes unheard (ok)", farShot ? "wakes it (ok)" : "does NOT"); }
         int f = 0; for (; f < 300 && len(Z.pos - g_G.pos) > 2.4f; f++) step(1);
         LOG("zombie: aware %d, came to %.2f m of you after %.1f s (state %d)", (int)Z.aware, len(Z.pos - g_G.pos), f / 30.0f, Z.st); shotPng("zombie_approach");
         float yaw0 = g_G.yaw; g_in.down[VK_SPACE] = true; step(12); LOG("zombie: aiming turned you from %.0f to %.0f deg", yaw0 * 180 / PI, g_G.yaw * 180 / PI); shotPng("zombie_aim");
@@ -302,6 +308,7 @@ static void runShots() {
     }
     // editor, with a room selected and the room window
     g_Ed.E = &g_E; g_Ed.opened(); g_in.mx = 300; g_in.my = 300; g_Ed.frame(cv, 1280, 900, 1 / 60.0f); g_Ed.select({ T_ROOM, 0 }); g_Ed.frame(cv, 1280, 900, 1 / 60.0f); writePng("test_results/editor.png", cv.px.data(), cv.w, cv.h, 1);
+    g_Ed.select({ T_ENEMY, 0 }); g_Ed.frame(cv, 1280, 900, 1 / 60.0f); writePng("test_results/editor_enemy_rings.png", cv.px.data(), cv.w, cv.h, 1); g_Ed.select({ T_ROOM, 0 });
     { std::string before = sc.text(); g_Ed.tool = TOOL_PROP; g_Ed.select(Sel()); g_in.mx = 600; g_in.my = 400; g_Ed.frame(cv, 1280, 900, 1 / 60.0f); size_t nb = sc.boxes.size();
       g_Ed.placeAt(TOOL_PROP, P(12, 3)); g_Ed.frame(cv, 1280, 900, 1 / 60.0f); writePng("test_results/editor_props.png", cv.px.data(), cv.w, cv.h, 1);
       LOG("prop tool: picked %s, placed %s (%d boxes -> %d), size %.2f x %.2f x %.2f", g_Ed.propPick.c_str(), sc.boxes.size() > nb ? sc.boxes.back().name.c_str() : "NOTHING", (int)nb, (int)sc.boxes.size(), sc.boxes.back().w, sc.boxes.back().d, sc.boxes.back().h);

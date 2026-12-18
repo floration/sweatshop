@@ -598,6 +598,10 @@ struct Editor {
             NR("position x z", "x", z.p.x, .1f, -1e4f, 1e4f, false, false); NR("position x z", "z", z.p.z, .1f, -1e4f, 1e4f, true, false);
             deg("facing (deg)", z.yaw, false);
             NF("shots to kill", "", [&z] { return (float)z.hp; }, [&z](float v) { z.hp = tclamp((int)lroundf(v), 1, 99); }, 1, false, false);
+            // the three awareness rings (kept in order: sense <= quiet <= loud)
+            NF("aware rings (m)", "always", [&z] { return z.senseR; }, [&z](float v) { z.senseR = clampf(v, 0, 200); z.quietR = tmax(z.quietR, z.senseR); z.loudR = tmax(z.loudR, z.quietR); }, .5f, false, false);
+            NF("aware rings (m)", "run", [&z] { return z.quietR; }, [&z](float v) { z.quietR = clampf(v, 0, 200); z.senseR = tmin(z.senseR, z.quietR); z.loudR = tmax(z.loudR, z.quietR); }, .5f, true, false);
+            NF("aware rings (m)", "loud", [&z] { return z.loudR; }, [&z](float v) { z.loudR = clampf(v, 0, 200); z.quietR = tmin(z.quietR, z.loudR); z.senseR = tmin(z.senseR, z.quietR); }, .5f, true, false);
             { std::string ty = ZK_NAMES[zombieKind(z.kind, (int)i)]; Scene* cs = &c;   /* shared by every enemy of this type */
               std::string lb = "speed (all " + ty + "s)"; NF(lb.c_str(), "x", [cs, ty] { return cs->speedOf(ty); }, [cs, ty](float v) { v = clampf(v, .1f, 5); if (fabsf(v - 1) < .001f) cs->mobSpeed.erase(ty); else cs->mobSpeed[ty] = v; }, .05f, false, false);
               std::string lt = "turning (all " + ty + "s)"; NF(lt.c_str(), "x", [cs, ty] { return cs->turnOf(ty); }, [cs, ty](float v) { v = clampf(v, .1f, 10); if (fabsf(v - 1) < .001f) cs->mobTurn.erase(ty); else cs->mobTurn[ty] = v; }, .1f, false, false); }
@@ -967,6 +971,12 @@ struct Editor {
             if (paintMapHover) { P2 q = scr(hover); cv.circle((int)q.x, (int)q.z, (int)(paintR * zoom), key(VK_SHIFT) ? RGBc(200, 220, 255) : RGBc(255, 230, 90), false); }
         }
         for (size_t i = 0; i < s.enemies.size(); i++) { const Enemy& z = s.enemies[i]; if (z.floor != floor) continue; P2 p = scr(z.p); int x = (int)p.x, y = (int)p.z; vec3 f = fwdOf(z.yaw); bool S_ = isSel(T_ENEMY, (int)i), H_ = hov.t == T_ENEMY && hov.i == (int)i;
+            // awareness rings: red = notices you no matter what, orange = hears running / shots, yellow = hears shots.
+            // Faint for every enemy, solid for the selected / hovered one
+            { auto ring = [&](float rm, u32 col, int al) { float rp = rm * zoom; if (rp < 3) return; int n = tclamp((int)(rp * 6.4f), 24, 4000);
+                  for (int k = 0; k < n; k++) { if (!(S_ || H_) && (k % 12) >= 4) continue; float a = k * 2 * PI / n; cv.pblend(x + (int)lroundf(cosf(a) * rp), y + (int)lroundf(sinf(a) * rp), col, al); } };
+              int al = S_ || H_ ? 230 : 90; ring(z.loudR, RGBc(240, 220, 70), al); ring(z.quietR, RGBc(255, 140, 40), al); ring(z.senseR, RGBc(255, 50, 40), al);
+            }
             u32 c = S_ ? RGBc(255, 255, 255) : H_ ? RGBc(255, 200, 160) : RGBc(230, 60, 50); int r = tmax(4, (int)(.25f * zoom)); cv.circle(x, y, r, RGBc(110, 20, 16), true); cv.circle(x, y, r, c, false);
             cv.line(x, y, x + (int)(f.x * (r + 8)), y + (int)(f.z * (r + 8)), c); cv.text(x + r + 3, y - 4, z.name.c_str(), c); }
         if (s.spawnFloor == floor) { P2 p = scr(s.spawn); int x = (int)p.x, y = (int)p.z; vec3 f = fwdOf(s.spawnYaw); u32 c = sel.t == T_SPAWN ? RGBc(255, 255, 255) : RGBc(80, 255, 80); cv.circle(x, y, 5, c, false); cv.line(x, y, x + (int)(f.x * 12), y + (int)(f.z * 12), c); cv.text(x + 7, y - 4, "spawn", c); }
