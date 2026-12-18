@@ -47,7 +47,7 @@ enum { PJ_ROCKET, PJ_GRENADE, PJ_PLASMA, PJ_PLASMA_R, PJ_BOLT, NPJ };
 struct ProjDef { float speed, direct, splash, radius, life; };
 static ProjDef PD[NPJ] = {
   {900, 100, 100, 120, 8},   // rocket
-  {700, 100, 100, 150, 2.5f},  // grenade (life = fuse)
+  {1050, 100, 100, 150, 2.5f},  // grenade (life = fuse); goochie: flies further (was 700)
   {2000, 20, 15, 20, 8},     // plasma (weak)
   {2000, 20, 15, 20, 8},     // ricochet plasma (strong)
   {3000, 40, 0, 20, 3},      // rail bolt (weak rail)

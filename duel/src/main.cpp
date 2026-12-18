@@ -182,7 +182,7 @@ static WTune gWT[] = {
   {nullptr, "SPLASH", "rkt_splash", &PD[PJ_ROCKET].splash, 5, 0, 300},
   {nullptr, "RADIUS", "rkt_radius", &PD[PJ_ROCKET].radius, 5, 0, 500},
   {nullptr, "REFIRE", "rkt_refire", &WD[W_ROCKET].refire[0], 0.05f, 0.05f, 5},
-  {"GRENADE", "SPEED", "gl_speed", &PD[PJ_GRENADE].speed, 50, 50, 5000},
+  {"GRENADE", "SPEED", "gl_speed2", &PD[PJ_GRENADE].speed, 50, 50, 5000},
   {nullptr, "DIRECT", "gl_direct", &PD[PJ_GRENADE].direct, 5, 0, 300},
   {nullptr, "SPLASH", "gl_splash", &PD[PJ_GRENADE].splash, 5, 0, 300},
   {nullptr, "RADIUS", "gl_radius", &PD[PJ_GRENADE].radius, 5, 0, 500},
