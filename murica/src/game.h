@@ -108,13 +108,15 @@ struct Game {
     // ---------------------------------------------------------------- waves
     // wave 1 is a warm-up; from wave 2 it's a flood, and every wave is bigger, faster and tougher than the last
     // from wave 3 on the count multiplies: x1.5 at wave 3, +15% more on top of that every wave after
-    int waveCount(int n) const { if (n == 1) return 16; float c = 30 + 14.0f * n + 0.6f * n * n; if (n >= 3) c *= 1.5f + 0.15f * (n - 3); int k = (int)c; return n % 11 == 0 ? k / 2 : k; }
+    int waveCount(int n) const { if (n == 1) return 16; float c = 30 + 14.0f * n + 0.6f * n * n; if (n >= 3) c *= 1.5f + 0.25f * (n - 3); int k = (int)c; return n % 11 == 0 ? k / 2 : k; }
     float spawnInterval() const { return wave <= 1 ? 1.3f : wave == 2 ? 0.95f : tmax(0.03f, 0.6f * powf(0.88f, (float)(wave - 3))); }
-    float extraSpawnChance() const { return wave <= 1 ? 0 : tmin(0.95f, 0.08f * wave); }
+    // extra enemies per spawn tick: never capped, it just keeps climbing (wave 5 ~0.5, wave 10 ~1.2, wave 20 ~3.2, wave 30 ~6)
+    static const int MAX_ALIVE = 260;   // a full screen; the rest of the wave queues up behind it (keeps the frame rate sane)
+    float extraSpawns() const { return wave <= 1 ? 0 : 0.08f * wave + 0.003f * wave * wave; }
     // everything hostile moves (and acts) faster every wave: +5% per wave, up to 2.5x
     float waveSpeed() const { return tmin(2.5f, 1 + 0.05f * tmax(0, wave - 1)); }
     float waveCashK() const { return 1.0f / (1 + 0.06f * tmax(0, wave - 1)); }   // more enemies must not mean runaway cash
-    float hpScale() const { float w = (float)tmax(0, wave - 2); return powf(1.26f, w) * (1 + 0.1f * w); }   // the player's damage grows multiplicatively, so must this
+    float hpScale() const { float w = (float)tmax(0, wave - 2); return powf(1.55f, w) * (1 + 0.25f * w); }   // the player's damage grows multiplicatively, so must this
     float spd() const { return 1; }   // speed-up is waveSpeed(), applied to every enemy in update()
     void startWave(int n) {
         // whatever is still flying from the last wave stays; the new wave just piles in on top
@@ -263,8 +265,19 @@ struct Game {
         p.value = kind == PK_BILL ? (long long)(25 * wave * cashMul()) : kind == PK_BAG ? (long long)(80 * (wave + 2) * cashMul()) : 0; if (pk.size() + 1 < pk.capacity()) pk.push_back(p);
     }
     void damageEnemy(Enemy& e, float d) { if (e.dead) return; e.hp -= d; e.flash = 0.06f; if (e.hp <= 0) killEnemy(e); else g_au.play(S_HIT, 0.3f, 0.3f, rr.r(0.9f, 1.3f), 0.05f); }
+    // ---- spatial grid (columns of 32px); an enemy is listed in every column its box touches
+    static const int GRID_N = 48; static constexpr float GRID_X0 = -192, GRID_W = 32;
+    std::vector<int> grid[GRID_N]; std::vector<int> mark; int markStamp = 0; std::vector<int> shootPk, shootEs;
+    static int gridIdx(float x) { return clampi((int)floorf((x - GRID_X0) / GRID_W), 0, GRID_N - 1); }
+    const std::vector<int>& gridCol(float x) const { return grid[gridIdx(x)]; }
+    void buildGrid() {
+        for (auto& g2 : grid) g2.clear();
+        for (size_t i = 0; i < en.size(); i++) { const Enemy& e = en[i]; if (e.dead) continue; int a = gridIdx(e.x - e.hw - 4), b = gridIdx(e.x + e.hw + 4); for (int c = a; c <= b; c++) grid[c].push_back((int)i); }
+    }
     void explode(float x, float y, float r, float d, const Enemy* skip) {
-        for (auto& e : en) { if (e.dead || &e == skip) continue; float dx = fabsf(e.x - x) - e.hw, dy = fabsf(e.y - y) - e.hh; if (dx < r && dy < r && dx * dx * (dx > 0) + dy * dy * (dy > 0) < r * r) damageEnemy(e, d); }
+        if (mark.size() < en.capacity()) mark.assign(en.capacity(), 0); markStamp++;
+        int c0 = gridIdx(x - r), c1 = gridIdx(x + r);
+        for (int c = c0; c <= c1; c++) for (int ei : grid[c]) { if (mark[ei] == markStamp) continue; mark[ei] = markStamp; Enemy& e = en[ei]; if (e.dead || &e == skip) continue; float dx = fabsf(e.x - x) - e.hw, dy = fabsf(e.y - y) - e.hh; if (dx < r && dy < r && dx * dx * (dx > 0) + dy * dy * (dy > 0) < r * r) damageEnemy(e, d); }
         part(P_RING, x, y, 0, 0, 0.22f, 0xffffe080u, r); burst(x, y, 6, 0xffffa020u, 160, P_DOT, 0.3f); if (r > 25) puff(x, y, 2, r * 0.4f);
         g_au.play(S_BOOM, 0.3f, 0.3f, rr.r(1.4f, 1.9f), 0.06f); shake = tmax(shake, 2.0f);
     }
@@ -420,14 +433,17 @@ struct Game {
         // spawning
         if (state == ST_PLAY && !cleared) {
             if (bossT > 0) { bossT -= dt; if (bossT <= 0 && pendingBoss) { pendingBoss = false; spawn(((wave / 11) & 1) ? E_MOTHER : E_KING, PF_Y + PF_H * 0.5f); } }
-            if (toSpawn > 0) { spawnT -= et; if (spawnT <= 0) { spawnTick(); if (toSpawn > 0 && rr.chance(extraSpawnChance())) spawnTick(); if (wave >= 6 && toSpawn > 0 && rr.chance(extraSpawnChance() * 0.6f)) spawnTick(); spawnT = spawnInterval() * rr.r(0.6f, 1.4f); } }
+            int alive = 0; for (auto& e : en) if (!e.dead && EDEFS[e.type].hostile) alive++;
+            if (toSpawn > 0 && alive < MAX_ALIVE) { spawnT -= et; if (spawnT <= 0) { spawnTick(); float k = extraSpawns(); int n = (int)k + (rr.chance(k - floorf(k)) ? 1 : 0); for (int i = 0; i < n && toSpawn > 0; i++) spawnTick(); spawnT = spawnInterval() * rr.r(0.6f, 1.4f); } }
             bonusT -= dt; if (bonusT <= 0) { bonusEvent(); bonusT = rr.r(7, 12); }
             // a wave is done once it has all spawned (and its boss is dead); the survivors stay and the next wave rolls in
             if (toSpawn <= 0 && !pendingBoss && !bossAlive()) { cleared = true; clearT = 2.5f; long long bonus = (long long)(50 * wave * cashMul()); cash += bonus; score += bonus;
                 snprintf(banner, sizeof banner, "WAVE %d DONE!", wave); snprintf(banner2, sizeof banner2, "Bonus $%lld - more incoming", bonus); bannerT = 2.2f; g_au.play(S_CASH, 0.8f);
                 if (wave == 22) { snprintf(banner, sizeof banner, "AMERICA IS SAVED!"); snprintf(banner2, sizeof banner2, "...but freedom never sleeps"); for (int i = 0; i < 12; i++) fireworkBurst(rr.r(150, PF_R - 50), rr.r(PF_Y + 50.0f, PF_B - 80), rr.r(20, 40)); } }
         }
-        if (cleared && state == ST_PLAY) { clearT -= dt; if (clearT <= 0) startWave(wave + 1); }
+        if (cleared && state == ST_PLAY) { clearT -= dt;
+            spawnT -= et; if (spawnT <= 0 && wave >= 2 && en.size() < (size_t)MAX_ALIVE) { toSpawn = 1; spawnTick(); toSpawn = 0; spawnT = spawnInterval() * 2.5f; }   // it never goes quiet
+            if (clearT <= 0) startWave(wave + 1); }
         if (levelT > 0 && state == ST_PLAY) { levelT -= dt; if (levelT <= 0) openShop(); }
 
         // allies: eagles + missiles
@@ -458,10 +474,13 @@ struct Game {
             if (state == ST_PLAY && touchesPlayer(s.x, s.y, r, r)) {
                 if (s.kind == 2) { if (invul <= 0) { long long l = tmax(10LL, cash * 15 / 100); l = tmin(l, cash); cash -= l; char b[32]; snprintf(b, sizeof b, "AUDITED! -$%lld", l); popText(px + 60, aimY - 30, b, 0xffff6060u, 1.4f); g_au.play(S_DENY, 0.7f); invul = 0.4f; for (int i = 0; i < 5; i++) part(P_CONF, s.x, s.y, rr.r(-80, 80), rr.r(-120, 0), 0.8f, WHITE); } s.dead = true; }
                 else if (invul <= 0) { hurtPlayer(s.kind == 1 ? "laser" : s.kind == 3 ? "cannonball" : s.kind == 4 ? "pie" : s.kind == 5 ? "garbage" : s.kind == 6 ? "baguette" : "musket ball"); if (s.kind == 4) { for (int i = 0; i < 10; i++) part(P_CONF, s.x, s.y, rr.r(-90, 90), rr.r(-140, 0), 0.6f, 0xffffee99u); popText(px + 60, aimY - 30, "PIED!", WHITE, 1.0f); } s.dead = true; } } }
-        // bullets
+        // bullets: enemies are bucketed into 32px columns first, so a bullet only tests what's in its own column
+        buildGrid();
+        shootPk.clear(); for (size_t i = 0; i < pk.size(); i++) if (!pk[i].dead && pk[i].kind != PK_COIN) shootPk.push_back((int)i);
+        shootEs.clear(); for (size_t i = 0; i < es.size(); i++) { int k = es[i].kind; if (!es[i].dead && (k == 2 || k == 3 || k == 4 || k == 6)) shootEs.push_back((int)i); }
         for (size_t i = 0; i < bl.size(); i++) {
             Bullet& b = bl[i]; if (b.dead) continue; b.life -= dt; if (b.life <= 0) { b.dead = true; continue; }
-            if (b.homing > 0) { Enemy* best = 0; float bd = 1e9f; for (auto& e : en) { if (e.dead || e.x < b.x - 20) continue; float dx = e.x - b.x, dy = e.y - b.y, d = dx * dx + dy * dy; if (d < bd) { bd = d; best = &e; } }
+            if (b.homing > 0) { Enemy* best = 0; float bd = 1e9f; int c0 = gridIdx(b.x); for (int ci = c0; ci < tmin(GRID_N, c0 + 10) && !best; ci++) for (int ei : grid[ci]) { Enemy& e = en[ei]; if (e.dead || e.x < b.x - 20) continue; float dx = e.x - b.x, dy = e.y - b.y, d = dx * dx + dy * dy; if (d < bd) { bd = d; best = &e; } }
                 if (best) { float sp = sqrtf(b.vx * b.vx + b.vy * b.vy), a = atan2f(b.vy, b.vx), ta = atan2f(best->y - b.y, best->x - b.x), da = ta - a; while (da > PI) da -= 2 * PI; while (da < -PI) da += 2 * PI;
                     a += clampf(da, -b.homing * dt, b.homing * dt); if (b.kind == 2) sp = tmin(sp + 900 * dt, 750.0f); b.vx = cosf(a) * sp; b.vy = sinf(a) * sp; } }
             if (b.kind == 2 && rr.chance(0.6f)) part(P_PUFF, b.x, b.y, 0, 0, 0.35f, 0xffd8d8d8u, 2.5f);
@@ -470,7 +489,8 @@ struct Game {
                 b.x += b.vx * dt / steps; b.y += b.vy * dt / steps;
                 if ((b.y < PF_Y + 2 && b.vy < 0) || (b.y > PF_B - 2 && b.vy > 0)) { if (b.bounce > 0) { b.bounce--; b.vy = -b.vy; } else { b.dead = true; break; } }
                 if (b.x > PF_R + 10 || b.x < PF_X - 10) { b.dead = true; break; }
-                for (auto& e : en) {
+                const std::vector<int>& col = gridCol(b.x);
+                for (int ei : col) { Enemy& e = en[ei];
                     if (e.dead) continue; if (fabsf(b.x - e.x) > e.hw + 3 || fabsf(b.y - e.y) > e.hh + 3) continue;
                     bool seen = false; for (int h = 0; h < b.nhit; h++) if (b.hit[h] == e.uid) seen = true; if (seen) continue;
                     if (b.nhit < 6) b.hit[b.nhit++] = e.uid; else { for (int h = 0; h < 5; h++) b.hit[h] = b.hit[h + 1]; b.hit[5] = e.uid; }
@@ -479,9 +499,9 @@ struct Game {
                     if (b.pierce > 0) b.pierce--; else { b.dead = true; break; }
                 }
                 if (b.dead) break;
-                for (auto& p : pk) { if (p.dead || p.kind == PK_COIN) continue; if (fabsf(b.x - p.x) < 15 && fabsf(b.y - p.y) < 15) { collect(p); b.dead = true; break; } }
+                for (int pi : shootPk) { Pickup& p = pk[pi]; if (p.dead) continue; if (fabsf(b.x - p.x) < 15 && fabsf(b.y - p.y) < 15) { collect(p); b.dead = true; break; } }
                 if (b.dead) break;
-                for (auto& s : es) { if (s.dead || (s.kind != 2 && s.kind != 3 && s.kind != 4 && s.kind != 6)) continue; if (fabsf(b.x - s.x) < 8 && fabsf(b.y - s.y) < 8) { s.dead = true; puff(s.x, s.y, 2, 4); if (b.pierce > 0) b.pierce--; else { b.dead = true; break; } } }
+                for (int si : shootEs) { EShot& s = es[si]; if (s.dead) continue; if (fabsf(b.x - s.x) < 8 && fabsf(b.y - s.y) < 8) { s.dead = true; puff(s.x, s.y, 2, 4); if (b.pierce > 0) b.pierce--; else { b.dead = true; break; } } }
             }
         }
         // pickups

@@ -244,7 +244,7 @@ static void selfTest() {
     simulate(4.0f); g.shootAnim = 0.1f; shot("wave1_shoot");
     g.reloadT = 0; g.startReload(); g.update(0.3f, g.aimY, false, false); shot("wave1_reload");
     g.tryQuickReload(); g.update(0.05f, g.aimY, false, false); shot("wave1_reload_jam"); LOG("quick reload miss: reloadMax %.2f of base %.2f", g.reloadMax, g.reloadBase);
-    g.reloadT = 0; g.startReload(); while (g.reloadElapsedFrac() < 0.5f) g.update(0.01f, g.aimY, false, false); g.tryQuickReload(); LOG("quick reload hit: reloadT %.2f ammo %d/%d", g.reloadT, g.ammo, g.magSize());
+    g.reloadT = 0; g.startReload(); for (int k = 0; k < 1000 && g.reloadElapsedFrac() < 0.5f; k++) { if (g.state == Game::ST_SHOP) g.closeShop(); g.update(0.01f, g.aimY, false, false); } g.tryQuickReload(); LOG("quick reload hit: reloadT %.2f ammo %d/%d", g.reloadT, g.ammo, g.magSize());
     double t0 = nowSec(); int guard = 0; while (g.state == Game::ST_PLAY && guard++ < 200000) g.update(1.0f / 120, botAim(), true, fmod(g.t, 0.12) < 1.0 / 120);
     LOG("first level-up after %.1fs game time, wave %d, state %d, cash %lld", g.t, g.wave, g.state, g.cash); g_mouseX = 300; g_mouseY = 250; shot("shop");
     // the street crew, lined up (frozen in place: drawn, not updated)
