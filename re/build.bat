@@ -10,6 +10,10 @@ if not exist assets mkdir assets
 if not exist assets\determination.ttf if exist ..\mindfuck-sp\assets\determination.ttf copy /y ..\mindfuck-sp\assets\determination.ttf assets\determination.ttf >nul
 if exist assets\determination.ttf if not exist src\font_determination.inc powershell -NoProfile -Command "$b=[IO.File]::ReadAllBytes('assets\determination.ttf'); $s=New-Object Text.StringBuilder; for($i=0;$i -lt $b.Length;$i++){ [void]$s.Append($b[$i]).Append(','); if($i %% 32 -eq 31){ [void]$s.Append([char]10) } }; [IO.File]::WriteAllText('src\font_determination.inc', $s.ToString())"
 if not exist src\font_determination.inc echo 0, > src\font_determination.inc
+rem The in-game font (goochie's atwriter.ttf: the typewriter face for play mode) is baked in the same way
+if not exist assets\atwriter.ttf if exist uploads\atwriter.ttf copy /y uploads\atwriter.ttf assets\atwriter.ttf >nul
+if exist assets\atwriter.ttf if not exist src\font_atwriter.inc powershell -NoProfile -Command "$b=[IO.File]::ReadAllBytes('assets\atwriter.ttf'); $s=New-Object Text.StringBuilder; for($i=0;$i -lt $b.Length;$i++){ [void]$s.Append($b[$i]).Append(','); if($i %% 32 -eq 31){ [void]$s.Append([char]10) } }; [IO.File]::WriteAllText('src\font_atwriter.inc', $s.ToString())"
+if not exist src\font_atwriter.inc echo 0, > src\font_atwriter.inc
 rem The sample scene is baked in too, so the exe alone can recreate scenes\sample.scn when it is missing
 powershell -NoProfile -Command "$b=[IO.File]::ReadAllBytes('scenes\sample.scn'); $s=New-Object Text.StringBuilder; for($i=0;$i -lt $b.Length;$i++){ [void]$s.Append($b[$i]).Append(','); if($i %% 32 -eq 31){ [void]$s.Append([char]10) } }; [IO.File]::WriteAllText('src\sample_scn.inc', $s.ToString())"
 if not exist src\sample_scn.inc echo 0, > src\sample_scn.inc

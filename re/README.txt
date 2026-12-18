@@ -1,6 +1,9 @@
 re - a PS1 survival-horror rendering engine + scene maker
 =========================================================
 
+Fonts: the editor uses Determination; everything in play (HUD, speech, notes) uses the typewriter font
+atwriter.ttf (assets\, baked into the exe; characters it lacks come from Determination).
+
 Run re_prebuilt.exe. It opens the default scene (a placeholder wing with two floors until real floor plans arrive).
 Every new build, on its first launch, writes a fresh copy of the default scene to scenes\scene<n+1>.scn and
 opens that, so you always start from the current default; your older scene files are left alone. Launching the

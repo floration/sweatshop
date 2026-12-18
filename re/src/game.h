@@ -558,12 +558,12 @@ struct Game {
         if (fpHitT > 0) { u32 hc = fpHead ? RGBc(255, 60, 40) : RGBc(255, 255, 255); for (int k = 3; k < 7; k++) { cv.fill(x - k, y - k, 1, 1, hc); cv.fill(x + k, y - k, 1, 1, hc); cv.fill(x - k, y + k, 1, 1, hc); cv.fill(x + k, y + k, 1, 1, hc); } }
         if (dmgFlash > 0) cv.blend(0, 0, SW, SH, RGBc(170, 0, 0), (int)(dmgFlash * 110));
         if (!showNotes) drawHealth(cv);
-        if (!showNotes && (fpPhase == 3 || (fpPhase == 4 && fpT < 3.0f))) { cv.text(5, 5, "click: look   hold right: gun", RGBc(200, 200, 200)); cv.text(5, 5 + TXT_LH, "A/D turn  W/S look up/down  Tab notes  Q back", RGBc(200, 200, 200)); }
+        if (!showNotes && (fpPhase == 3 || (fpPhase == 4 && fpT < 3.0f))) { cv.text(5, 5, "click: look  right: gun", RGBc(200, 200, 200)); cv.text(5, 5 + TXT_LH, "A/D turn  W/S up/down", RGBc(200, 200, 200)); cv.text(5, 5 + 2 * TXT_LH, "Tab notes  Q back", RGBc(200, 200, 200)); }
         drawOverlays(cv);
         if (fadeT > 0) cv.blend(0, 0, SW, SH, RGBc(0, 0, 0), (int)(clampf(fadeT, 0, 1) * 255));
     }
     void render(Canvas& cv) {
-        using namespace psx;
+        using namespace psx; GameFontScope gameFont;   // everything drawn in play uses the typewriter font
         if (doorPhase == 2) { E->doorScene(doorT / 2.2f, doorStairs, doorHingeRight, doorPull); cv.resize(SW, SH); E->gpu.display(cv.px.data()); return; }
         if ((fpPhase >= 2 && fpPhase <= 5) || (fpPhase == 1 && fpTurning)) { renderFp(cv); return; }
         for (auto& z : zs) if (z.floor == floor) { if (z.poolR > .02f) E->pools.push_back({ z.pos - fwdOf(z.yaw) * .45f, z.poolR, z.seed }); E->extras.push_back({ zPose(z), z.pos, z.yaw }); }
@@ -582,14 +582,14 @@ struct Game {
         }
         char b[200];
         if (help) {
-            cv.blend(0, 0, SW, 229, RGBc(0, 0, 0), 150); int y = 4; auto L = [&](const char* s, bool on) { cv.text(6, y, s, on ? RGBc(150, 255, 150) : RGBc(200, 200, 200)); y += TXT_LH; };
+            cv.blend(0, 0, SW, SH, RGBc(0, 0, 0), 150); int y = 2; auto L = [&](const char* s, bool on) { cv.text(6, y, s, on ? RGBc(150, 255, 150) : RGBc(200, 200, 200)); y += TXT_LH; };
             snprintf(b, sizeof b, "CAM %s%s  %s", E->sc.cams.empty() ? "-" : E->sc.cams[cam].name.c_str(), camLocked ? " (locked)" : "", realtime ? "REAL-TIME ROOM" : (E->fresh(cam) ? "BAKED BG" : "NOT BAKED - real-time")); cv.text(6, y, b, RGBc(255, 230, 120)); y += TXT_LH;
             L("1 affine UVs", S.affine); L("2 GTE snapping", S.snap); L("3 dither", S.dither); L("4 15-bit colour", S.rgb555); L("5 OT sort (off: z-buf)", S.otSort);
             snprintf(b, sizeof b, "6 depth mask: %s", S.maskMode == 0 ? "off" : S.maskMode == 1 ? "polygon" : "pixel"); L(b, S.maskMode != 0);
             L("7 gouraud", S.gouraud); L("8 fog", S.fog); L("9 textures", S.textures); L("0 coarse verts", S.coarseVerts); L("P poly limits  N step anim", S.limits);
             L("R real-time room  V vram  M mask  K zones", realtime);
             snprintf(b, sizeof b, "%s  T %s  [ ] cams  H hide", camRel ? "C cam-relative" : "C tank controls", transition ? "fade" : "cut"); L(b, false);
-            L("arrows move, shift run, space / right mouse aim (locks on), click or ctrl fire", false); L("door: walk in / E   Q first person   G flashlight   Tab notes", torch); L("Esc: back to the editor", false);
+            L("arrows move, shift run", false); L("space / right mouse aim, click / ctrl fire", false); L("door: walk in / E   Q first person", false); L("G flashlight  Tab notes  Esc editor", torch);
         } else { snprintf(b, sizeof b, "%s  %s  H: help", E->sc.floors[tclamp(floor, 0, (int)E->sc.floors.size() - 1)].name.c_str(), E->sc.cams.empty() ? "-" : E->sc.cams[cam].name.c_str()); cv.text(5, 5, b, RGBc(220, 220, 220)); }
         if (dmgFlash > 0) cv.blend(0, 0, SW, SH, RGBc(170, 0, 0), (int)(dmgFlash * 110));
         if (!help) drawHealth(cv);

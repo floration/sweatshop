@@ -5,18 +5,30 @@
 static const u8 FONT_TTF[] = {
 #include "font_determination.inc"
 };
-struct PixFont { bool ok; int h, top; int adv[95]; u32 rows[95][32]; };
-static const int TXT_LH = 13;
-static PixFont g_pf;
-static void loadPixFont(int px) {
-    g_pf.ok = false; const u8* d = FONT_TTF; size_t N = sizeof FONT_TTF; if (N < 12) return;
+static const u8 FONT_GAME_TTF[] = {
+#include "font_atwriter.inc"
+};
+struct PixFont { bool ok = false; int h = 0, top = 0, lh = 13; int adv[95]; u32 rows[95][32]; };
+static PixFont g_pf, g_gf;          // the editor's Determination, the game's typewriter (atwriter)
+static PixFont* g_font = &g_pf;     // what Canvas::text draws with right now
+#define TXT_LH (g_font->lh)
+// switches text to the in-game font for a scope (play mode drawing)
+struct GameFontScope { PixFont* prev; GameFontScope() : prev(g_font) { if (g_gf.ok) g_font = &g_gf; } ~GameFontScope() { g_font = prev; } };
+static void loadFontInto(PixFont& g_pf, const u8* FONT_TTF, size_t N, int px, int lh, const char* label);
+static void loadPixFont(int px) { loadFontInto(g_pf, FONT_TTF, sizeof FONT_TTF, px, 13, "Determination"); loadFontInto(g_gf, FONT_GAME_TTF, sizeof FONT_GAME_TTF, 13, 13, "atwriter (in game)");
+    // characters the typewriter face doesn't have (it renders them blank) are borrowed from Determination
+    if (g_gf.ok && g_pf.ok) { int n = 0; for (int c = 1; c < 95; c++) { bool any = false; for (int y = 0; y < 32; y++) any |= g_gf.rows[c][y] != 0; if (any) continue;
+        int dy = g_gf.top - g_pf.top; for (int y = 0; y < 32; y++) { int sy = y - dy; g_gf.rows[c][y] = sy >= 0 && sy < 32 ? g_pf.rows[c][sy] : 0; } g_gf.adv[c] = g_pf.adv[c]; n++; }
+      if (n) LOG("font atwriter: %d missing characters borrowed from Determination", n); } }
+static void loadFontInto(PixFont& g_pf, const u8* FONT_TTF, size_t N, int px, int lh, const char* label) {
+    g_pf.ok = false; g_pf.lh = lh; const u8* d = FONT_TTF; if (N < 12) return;
     auto be16 = [&](size_t o) { return o + 2 <= N ? (u32)(d[o] << 8 | d[o + 1]) : 0u; }; auto be32 = [&](size_t o) { return be16(o) << 16 | be16(o + 2); };
     wchar_t face[64] = { 0 }; u32 nt = be16(4);
     for (u32 i = 0; i < nt; i++) { size_t r = 12 + 16 * i; if (r + 16 > N || memcmp(d + r, "name", 4)) continue; size_t t = be32(r + 8); u32 cnt = be16(t + 2), so = be16(t + 4); int best = 0;
         for (u32 k = 0; k < cnt; k++) { size_t e = t + 6 + 12 * k; u32 plat = be16(e), nid = be16(e + 6), ln = be16(e + 8), of = be16(e + 10); if (nid != 1) continue; size_t s = t + so + of; if (s + ln > N) continue;
             if (plat == 3 || plat == 0) { int m = 0; for (u32 q = 0; q + 1 < ln && m < 63; q += 2) face[m++] = (wchar_t)be16(s + q); face[m] = 0; best = 2; }
             else if (plat == 1 && best < 1) { int m = 0; for (u32 q = 0; q < ln && m < 63; q++) face[m++] = d[s + q]; face[m] = 0; best = 1; } } }
-    if (!face[0]) return; DWORD nf = 0; if (!AddFontMemResourceEx((void*)FONT_TTF, (DWORD)N, 0, &nf)) return;
+    if (!face[0]) { LOG("font %s: no name table", label); return; } DWORD nf = 0; if (!AddFontMemResourceEx((void*)FONT_TTF, (DWORD)N, 0, &nf)) return;
     HFONT f = CreateFontW(-px, 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET, OUT_TT_PRECIS, CLIP_DEFAULT_PRECIS, NONANTIALIASED_QUALITY, DEFAULT_PITCH | FF_DONTCARE, face); if (!f) return;
     HDC dc = CreateCompatibleDC(0); BITMAPINFO bi = {}; bi.bmiHeader.biSize = sizeof bi.bmiHeader; bi.bmiHeader.biWidth = 64; bi.bmiHeader.biHeight = -64; bi.bmiHeader.biPlanes = 1; bi.bmiHeader.biBitCount = 32; void* bits = 0;
     HBITMAP bm = CreateDIBSection(dc, &bi, DIB_RGB_COLORS, &bits, 0, 0); if (!bm || !bits) { DeleteDC(dc); DeleteObject(f); return; }
@@ -27,7 +39,7 @@ static void loadPixFont(int px) {
         const u32* px_ = (const u32*)bits; for (int y = 0; y < 32; y++) { u32 m = 0; for (int x = 0; x < 32; x++) if (px_[y * 64 + x] & 0xffffff) m |= 1u << x; g_pf.rows[c][y] = m; if (c == 'H' - 32 && m) { top = tmin(top, y); bot = y; } }
         int right = 0; for (int y = 0; y < 32; y++) for (int x = 31; x >= 0; x--) if (g_pf.rows[c][y] >> x & 1) { right = tmax(right, x + 1); break; } if (right) g_pf.adv[c] = tmin(tmax(g_pf.adv[c], right + 1), 32); }
     g_pf.top = top; SelectObject(dc, of_); SelectObject(dc, ob); DeleteObject(bm); DeleteObject(f); DeleteDC(dc);
-    g_pf.ok = same && top < bot; LOG("font: %s (h %d, cap %d-%d)", g_pf.ok ? "Determination" : "missing", g_pf.h, top, bot);
+    g_pf.ok = same && top < bot; LOG("font %s: %s (h %d, cap %d-%d)", label, g_pf.ok ? "ok" : "missing", g_pf.h, top, bot);
 }
 
 struct Canvas {
@@ -60,9 +72,10 @@ struct Canvas {
             std::sort(xs.begin(), xs.end()); for (size_t k = 0; k + 1 < xs.size(); k += 2) for (int x = (int)ceilf(xs[k] - .5f); x < (int)ceilf(xs[k + 1] - .5f); x++) pblend(x, y, c, a); }
     }
     void blit(const u32* src, int sw, int sh, int dx, int dy) { for (int y = 0; y < sh; y++) for (int x = 0; x < sw; x++) pset(dx + x, dy + y, src[(size_t)y * sw + x]); }
-    static int textW(const char* s) { int w = 0; for (const char* p = s; *p; p++) { int ch = (u8)*p - 32; if (ch >= 0 && ch <= 94) w += g_pf.ok ? g_pf.adv[ch] : 6; } return w; }
+    static int textW(const char* s) { const PixFont& g_pf = *g_font; int w = 0; for (const char* p = s; *p; p++) { int ch = (u8)*p - 32; if (ch >= 0 && ch <= 94) w += g_pf.ok ? g_pf.adv[ch] : 6; } return w; }
     // y is the top of the capitals
     void text(int x, int y, const char* s, u32 c, bool shadow = true) {
+        const PixFont& g_pf = *g_font;
         for (int pass = shadow ? 0 : 1; pass < 2; pass++) { u32 cc = pass ? c : 0xff000000u; int ox = x + (pass ? 0 : 1), oy = y + (pass ? 0 : 1);
             if (!g_pf.ok) { for (const char* p = s; *p; p++, ox += 6) { if (*p == ' ') continue; fill(ox, oy, 5, 9, cc); } continue; }
             oy -= g_pf.top;
