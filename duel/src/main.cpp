@@ -1488,6 +1488,106 @@ static void drawViewModel(V3 eye, V3 f, V3 r, V3 u) {
 
 // ---- -shot: render a couple of frames in a hidden window and save them as PNGs ----------------------------------------
 static const char* gShot = nullptr;  // base path, e.g. shots\duel -> shots\duel_third.png, shots\duel_first.png
+// ---- -shot GIF: goochie wanted a gif of the shaft's skeleton flicker. The last -shot stage moves to the spawn
+// farthest away, fires the shaft at a pinned, immortal bot and grabs ~2.5 s of frames (half size), written here as
+// an animated GIF: one global 256-colour palette (the most common 15-bit colours of all the frames, each colour
+// mapped to its nearest), LZW coded, looping forever, each frame's delay the real time between grabs.
+static bool gShotGif = false;  // the GIF stage: P[0] aims at the bot and holds fire (main loop)
+static V3 gShotGifPin;         // where the bot is held
+static bool saveGif(const char* path, const std::vector<std::vector<uint8_t>>& frames, const std::vector<int>& delays,
+                    int w, int h) {
+  if (frames.empty()) return false;
+  // palette: the 256 most used 15-bit colours
+  static uint32_t hist[32768];
+  memset(hist, 0, sizeof hist);
+  auto key15 = [](const uint8_t* p) { return (uint32_t)((p[0] >> 3) << 10 | (p[1] >> 3) << 5 | (p[2] >> 3)); };
+  for (auto& f : frames) for (size_t i = 0; i < f.size(); i += 4) hist[key15(&f[i])]++;
+  std::vector<uint32_t> used;
+  for (uint32_t k = 0; k < 32768; k++) if (hist[k]) used.push_back(k);
+  std::sort(used.begin(), used.end(), [](uint32_t a, uint32_t b) { return hist[a] > hist[b]; });
+  if (used.size() > 256) used.resize(256);
+  uint8_t pal[768] = {};
+  for (size_t i = 0; i < used.size(); i++) {
+    uint32_t k = used[i];
+    pal[i * 3] = (uint8_t)(((k >> 10) & 31) * 255 / 31);
+    pal[i * 3 + 1] = (uint8_t)(((k >> 5) & 31) * 255 / 31);
+    pal[i * 3 + 2] = (uint8_t)((k & 31) * 255 / 31);
+  }
+  static int16_t near15[32768];
+  for (uint32_t k = 0; k < 32768; k++) {
+    if (!hist[k]) { near15[k] = 0; continue; }
+    int r = ((k >> 10) & 31) * 255 / 31, g = ((k >> 5) & 31) * 255 / 31, b = (k & 31) * 255 / 31, best = 0, bd = 1 << 30;
+    for (size_t i = 0; i < used.size(); i++) {
+      int dr = r - pal[i * 3], dg = g - pal[i * 3 + 1], db = b - pal[i * 3 + 2], d = dr * dr * 2 + dg * dg * 3 + db * db;
+      if (d < bd) { bd = d; best = (int)i; if (!d) break; }
+    }
+    near15[k] = (int16_t)best;
+  }
+  std::vector<uint8_t> o;
+  auto u16 = [&](int v) { o.push_back((uint8_t)(v & 255)); o.push_back((uint8_t)(v >> 8)); };
+  const char* hdr = "GIF89a";
+  o.insert(o.end(), hdr, hdr + 6);
+  u16(w); u16(h); o.push_back(0xF7); o.push_back(0); o.push_back(0);
+  o.insert(o.end(), pal, pal + 768);
+  const uint8_t loop[] = {0x21, 0xFF, 0x0B, 'N', 'E', 'T', 'S', 'C', 'A', 'P', 'E', '2', '.', '0', 3, 1, 0, 0, 0};
+  o.insert(o.end(), loop, loop + sizeof loop);
+  // LZW (8-bit minimum code size), codes packed LSB first into 255-byte sub-blocks
+  static int32_t hkey[16384], hval[16384];
+  static uint32_t hgen[16384];
+  static uint32_t gen = 0;
+  std::vector<uint8_t> idx((size_t)w * h);
+  for (size_t f = 0; f < frames.size(); f++) {
+    const std::vector<uint8_t>& px = frames[f];
+    for (size_t i = 0; i < idx.size(); i++) idx[i] = (uint8_t)near15[key15(&px[i * 4])];
+    o.push_back(0x21); o.push_back(0xF9); o.push_back(4); o.push_back(0);
+    u16(std::max(2, f < delays.size() ? delays[f] : 4)); o.push_back(0); o.push_back(0);
+    o.push_back(0x2C); u16(0); u16(0); u16(w); u16(h); o.push_back(0);
+    o.push_back(8);
+    std::vector<uint8_t> blk;
+    uint32_t bits = 0; int nb = 0;
+    auto put = [&](int code, int size) {
+      bits |= (uint32_t)code << nb; nb += size;
+      while (nb >= 8) {
+        blk.push_back((uint8_t)(bits & 255)); bits >>= 8; nb -= 8;
+        if (blk.size() == 255) { o.push_back(255); o.insert(o.end(), blk.begin(), blk.end()); blk.clear(); }
+      }
+    };
+    int codeSize = 9, maxCode = 257;
+    gen++;
+    put(256, codeSize);
+    int prefix = idx[0];
+    for (size_t i = 1; i < idx.size(); i++) {
+      int c = idx[i];
+      int32_t key = prefix << 8 | c;
+      uint32_t hsh = ((uint32_t)key * 2654435761u) >> 18;
+      int found = -1;
+      while (hgen[hsh] == gen) {
+        if (hkey[hsh] == key) { found = hval[hsh]; break; }
+        hsh = (hsh + 1) & 16383;
+      }
+      if (found >= 0) { prefix = found; continue; }
+      put(prefix, codeSize);
+      ++maxCode;
+      hgen[hsh] = gen; hkey[hsh] = key; hval[hsh] = maxCode;
+      if (maxCode >= (1 << codeSize)) codeSize++;
+      if (maxCode == 4095) { put(256, codeSize); codeSize = 9; maxCode = 257; gen++; }
+      prefix = c;
+    }
+    put(prefix, codeSize);
+    ++maxCode;
+    if (maxCode >= (1 << codeSize) && codeSize < 12) codeSize++;
+    put(257, codeSize);
+    if (nb > 0) put(0, 8 - nb);
+    if (!blk.empty()) { o.push_back((uint8_t)blk.size()); o.insert(o.end(), blk.begin(), blk.end()); }
+    o.push_back(0);
+  }
+  o.push_back(0x3B);
+  FILE* fp = fopen(path, "wb");
+  if (!fp) return false;
+  fwrite(o.data(), 1, o.size(), fp);
+  fclose(fp);
+  return true;
+}
 static bool savePng(const char* path, const std::vector<uint8_t>& rgba, uint32_t w, uint32_t h) {
   CoInitializeEx(0, COINIT_MULTITHREADED);
   IWICImagingFactory* f = 0;
@@ -1903,7 +2003,48 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
       else if (shotStage == 43 && !gGrabOut) {
         char p[MAX_PATH]; snprintf(p, sizeof p, "%s_zap.png", gShot);
         savePng(p, shotPx, gGrabW, gGrabH);
-        break;
+        // then the GIF, somewhere else: the spawn farthest from here, the bot placed in front, pinned and
+        // immortal, and the shaft held on it in first person (its hits drive the zap, gZapForce off)
+        gZapForce = false;
+        respawn(0, (int)gSpawns.size());
+        P[1].alive = true; P[1].health = 100;
+        shotSetup(120, 70);
+        gShotGifPin = P[1].pos;
+        P[0].has[W_LASER] = true; P[0].weapon = W_LASER; P[0].switchT = 0;
+        gBotImmortal = true; gThird = false; gShotGif = true;
+        gZapUntil[1] = -1;
+        shotStage = 44; shotT0 = now();
+      } else if (shotStage == 44 && t - shotT0 > 0.5) {
+        shotStage = 45; shotT0 = t;
+      }
+      if (shotStage == 45 || shotStage == 46) {
+        static std::vector<std::vector<uint8_t>> gifF;
+        static std::vector<int> gifD;
+        static double gifLast = 0;
+        const int GIF_N = 50;
+        if (shotStage == 45 && t - shotT0 > 0.045) { gGrabOut = &shotPx; shotStage = 46; }
+        else if (shotStage == 46 && !gGrabOut) {
+          // half size (2 x 2 box average)
+          int w = (int)gGrabW / 2, h = (int)gGrabH / 2;
+          std::vector<uint8_t> f((size_t)w * h * 4);
+          for (int y = 0; y < h; y++)
+            for (int x = 0; x < w; x++)
+              for (int c = 0; c < 4; c++) {
+                int s = 0;
+                for (int k = 0; k < 4; k++) s += shotPx[(((size_t)(y * 2 + (k >> 1))) * gGrabW + x * 2 + (k & 1)) * 4 + c];
+                f[((size_t)y * w + x) * 4 + c] = (uint8_t)(s / 4);
+              }
+          if (!gifF.empty()) gifD.push_back((int)lround((t - gifLast) * 100));
+          gifF.push_back(std::move(f));
+          gifLast = t;
+          if ((int)gifF.size() >= GIF_N) {
+            gifD.push_back(gifD.empty() ? 5 : gifD.back());
+            char p[MAX_PATH]; snprintf(p, sizeof p, "%s_zap.gif", gShot);
+            saveGif(p, gifF, gifD, w, h);
+            break;
+          }
+          shotStage = 45; shotT0 = t;
+        }
       }
       if (t - shotT0 > 10) break;  // something went wrong: don't hang the build
     }
@@ -1997,6 +2138,13 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
       c.a2 = actDown(A_ATTACK2) && !panel;               // weak fire
       c.special = actDown(A_DASH) && !panel;             // Warfork dash (on the ground) / walljump (in the air)
     }
+    if (gShotGif && P[1].alive) {
+      // -shot GIF: aim at the bot's chest and hold the shaft on it
+      V3 d = P[1].pos + V3{0, 0, 10} - eyePos(P[0]);
+      P[0].yaw = atan2f(d.y, d.x);
+      P[0].pitch = atan2f(d.z, sqrtf(d.x * d.x + d.y * d.y));
+      c.a1 = true;
+    }
     P[0].cmd = c;
 
     // ---- simulate at a fixed 125 Hz
@@ -2012,6 +2160,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
         if (gShot) P[1].cmd = {0, 0, false, false, false};  // -shot: the bot stands still for the picture
         else botThink(TICK);
         simPlayer(1, TICK);
+        if (gShotGif) { P[1].pos = P[1].prevPos = gShotGifPin; P[1].vel = {}; }  // (the shaft's push would carry it off)
       }
       projTick(TICK);
       fxTick(TICK);

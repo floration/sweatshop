@@ -128,5 +128,6 @@ del /q shots\duel_third.png shots\duel_first.png shots\duel_textured.png shots\d
 start "" /wait duel.exe -shot shots\duel
 if exist shots\duel_third.png (echo screenshots saved to shots\) else (echo screenshots were not saved)
 for %%A in (duel_prebuilt.exe) do echo PREBUILT SIZE %%~zA bytes
+if exist shots\duel_zap.gif for %%A in (shots\duel_zap.gif) do echo GIF SIZE %%~zA bytes
 echo BUILD OK
 exit /b 0
