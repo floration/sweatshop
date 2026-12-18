@@ -47,7 +47,7 @@ struct Eagle { float x, y, shootT, ph; };
 struct Game {
     enum { ST_TITLE, ST_PLAY, ST_SHOP, ST_DEAD, ST_OVER };
     int state; double t;
-    float px, py, aimY; int feathers; float invul, fireCd, reloadT, reloadMax, shootAnim, dieT, pressBuf, missileT; int ammo, shieldHits; bool reloadSnd;
+    float px, py, aimY; int feathers; float invul, fireCd, reloadT, reloadMax, shootAnim, dieT, pressBuf, missileT; int ammo, shieldHits; bool reloadSnd; float reloadBase; bool reloadTried, reloadMissed;
     int lv[U_COUNT]; float pw[PW_COUNT];
     std::vector<Eagle> eagles;
     long long cash, score, hiscore; int wave, toSpawn, streak, kills, bestStreak; float spawnT, bannerT, clearT, bonusT, streakT, shake, flashT, overT, bossT; bool pendingBoss, cleared;
@@ -79,7 +79,7 @@ struct Game {
         memset(lv, 0, sizeof lv); memset(pw, 0, sizeof pw); eagles.clear(); en.clear(); bl.clear(); es.clear(); pk.clear(); pt.clear();
         px = PF_X + 4.0f; aimY = PF_Y + PF_H * 0.5f; py = aimY - g_cap.my[CF_IDLE]; feathers = maxFeathers(); invul = 0; fireCd = 0; reloadT = 0; reloadMax = 1; shootAnim = 0; dieT = 0; pressBuf = 0; missileT = 2;
         ammo = magSize(); shieldHits = 0; cash = 0; score = 0; wave = 0; toSpawn = 0; streak = 0; kills = 0; bestStreak = 0; spawnT = 0; bannerT = 0; clearT = 0; bonusT = 9; streakT = 0; shake = 0; flashT = 0; overT = 0;
-        pendingBoss = false; cleared = false; banner[0] = banner2[0] = 0; flashCol = WHITE; beamWarn = beamT = 0; beamY = 0; bossT = 0; newHigh = false; reloadSnd = false;
+        pendingBoss = false; cleared = false; banner[0] = banner2[0] = 0; flashCol = WHITE; beamWarn = beamT = 0; beamY = 0; bossT = 0; newHigh = false; reloadSnd = false; reloadBase = 1; reloadTried = reloadMissed = false;
     }
     void newGame() { resetRun(); state = ST_PLAY; startWave(1); }
 
@@ -152,7 +152,16 @@ struct Game {
     }
 
     // ---------------------------------------------------------------- shooting
-    void startReload() { if (reloadT > 0 || pw[PW_MINIGUN] > 0) return; reloadMax = reloadT = reloadTime(); g_au.play(S_BOLT, 0.7f); reloadSnd = false; }
+    void startReload() { if (reloadT > 0 || pw[PW_MINIGUN] > 0) return; reloadBase = reloadMax = reloadT = reloadTime(); g_au.play(S_BOLT, 0.7f); reloadSnd = false; reloadTried = reloadMissed = false; }
+    // quick reload: the marker sits at 50% of the normal reload. One try per reload with M2:
+    // hit it and the clip is full right now, miss it and the reload gets 25% longer.
+    static constexpr float QR_LO = 0.43f, QR_HI = 0.57f;
+    float reloadElapsedFrac() const { return (reloadMax - reloadT) / reloadBase; }
+    void tryQuickReload() {
+        if (reloadT <= 0 || reloadTried) return; reloadTried = true; float p = reloadElapsedFrac();
+        if (p >= QR_LO && p <= QR_HI) { reloadT = 0; ammo = magSize(); g_au.play(S_CLACK, 0.8f, 0, 1.4f); g_au.play(S_BOLT, 0.6f, 0, 1.5f); popText(px + 70, aimY - 40, "PERFECT RELOAD!", 0xff80ff80u, 1.0f); }
+        else { reloadMissed = true; reloadT += reloadBase * 0.25f; reloadMax += reloadBase * 0.25f; g_au.play(S_DENY, 0.6f); popText(px + 70, aimY - 40, "JAMMED!", 0xffff6060u, 1.0f); }
+    }
     Bullet* addBullet(float x, float y, float ang, float speed, int kind, float d) {
         if (bl.size() + 1 >= bl.capacity()) return 0;
         Bullet b; memset(&b, 0, sizeof b); b.x = x; b.y = y; b.vx = cosf(ang) * speed; b.vy = sinf(ang) * speed; b.kind = kind; b.dmg = d; b.life = 2.0f;

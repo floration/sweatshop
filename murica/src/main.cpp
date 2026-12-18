@@ -159,7 +159,7 @@ static LRESULT CALLBACK wndProc(HWND h, UINT m, WPARAM w, LPARAM l) {
         case WM_ACTIVATE: if (LOWORD(w) == WA_INACTIVE) { g_held = false; g_space = false; if (g.state == Game::ST_PLAY) g_paused = true; g_menu = -1; } return 0;
         case WM_LBUTTONDOWN: case WM_LBUTTONDBLCLK: { SetCapture(h); int x, y; toCanvas((short)LOWORD(l), (short)HIWORD(l), &x, &y); onClick(x, y); return 0; }
         case WM_LBUTTONUP: g_held = false; ReleaseCapture(); return 0;
-        case WM_RBUTTONDOWN: if (g.state == Game::ST_PLAY && !g_paused && g.ammo < g.magSize()) g.startReload(); return 0;
+        case WM_RBUTTONDOWN: case WM_RBUTTONDBLCLK: if (g.state == Game::ST_PLAY && !g_paused) { if (g.reloadT > 0) g.tryQuickReload(); else if (g.ammo < g.magSize()) g.startReload(); } return 0;
         case WM_MOUSEMOVE: { int x, y; toCanvas((short)LOWORD(l), (short)HIWORD(l), &x, &y); if (g_menu >= 0) { g_menuHot = menuItemAt(g_menu, x, y);
             if (y >= MB_Y && y < MB_Y + MB_H && g_menu < 3) for (int i = 0; i < 3; i++) if (x >= g_menus[i].x && x < g_menus[i].x + menuTitleW(i)) g_menu = i; } return 0; }
         case WM_KEYDOWN:
@@ -227,7 +227,9 @@ static void selfTest() {
     simulate(1.5f); shot("title");
     g.newGame(); simulate(3.2f); shot("wave1_start");
     simulate(4.0f); g.shootAnim = 0.1f; shot("wave1_shoot");
-    g.startReload(); simulate(0.5f); shot("wave1_reload");
+    g.reloadT = 0; g.startReload(); g.update(0.3f, g.aimY, false, false); shot("wave1_reload");
+    g.tryQuickReload(); g.update(0.05f, g.aimY, false, false); shot("wave1_reload_jam"); LOG("quick reload miss: reloadMax %.2f of base %.2f", g.reloadMax, g.reloadBase);
+    g.reloadT = 0; g.startReload(); while (g.reloadElapsedFrac() < 0.5f) g.update(0.01f, g.aimY, false, false); g.tryQuickReload(); LOG("quick reload hit: reloadT %.2f ammo %d/%d", g.reloadT, g.ammo, g.magSize());
     double t0 = nowSec(); int guard = 0; while (g.state == Game::ST_PLAY && guard++ < 200000) g.update(1.0f / 120, botAim(), true, fmod(g.t, 0.12) < 1.0 / 120);
     LOG("wave 1 took %.1fs game time, state %d, cash %lld", g.t, g.state, g.cash); g_mouseX = 300; g_mouseY = 250; shot("shop");
     // a stacked mid-game run

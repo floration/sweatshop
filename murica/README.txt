@@ -12,6 +12,9 @@ CONTROLS
 Mouse up/down     Captain Murica's height. It is the mouse's height, exactly - no smoothing, no lag.
 Left click        Shoot (buy Full Auto in the store to just hold the button). Space also shoots.
 Right click / R   Reload early
+Right click       While reloading: QUICK RELOAD. A bar appears over the Captain (and in the panel) with a
+                  yellow marker at 50%. Right click while the needle is on it and the clip is full at once.
+                  Miss it and the reload takes 25% longer. One try per reload.
 P / Esc           Pause
 F2                New game
 F1                How to play

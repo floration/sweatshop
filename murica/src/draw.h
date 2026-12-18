@@ -34,6 +34,16 @@ static void button(Img& c, int x, int y, int w, int h, const char* label, bool e
     if (enabled) text(c, tx, ty, label, BLACK); else { text(c, tx + 1, ty + 1, label, WHITE); text(c, tx, ty, label, C_DGRAY); }
 }
 
+// the quick-reload bar: blue fill, a yellow marker at 50% (grey once you've used your try), a white needle
+static void reloadBar(Img& c, int x, int y, int w, int h) {
+    float span = g.reloadBase / g.reloadMax, p = clampf(1 - g.reloadT / g.reloadMax, 0, 1);
+    c.rect(x - 1, y - 1, w + 2, h + 2, BLACK); c.rect(x, y, w, h, 0xff404048u);
+    c.rect(x, y, (int)(w * p), h, g.reloadMissed ? 0xffc02020u : 0xff2050c0u);
+    int m0 = x + (int)(w * Game::QR_LO * span), m1 = x + (int)(w * Game::QR_HI * span);
+    c.rect(m0, y, tmax(2, m1 - m0), h, g.reloadTried ? 0xff808080u : 0xffffd020u);
+    int nx = x + (int)(w * p); c.rect(nx - 1, y - 2, 3, h + 4, BLACK); c.vline(nx, y - 1, y + h, WHITE);
+}
+
 // ---------------------------------------------------------------- the status panel (Score / Level / ammo row)
 static void drawPanel(Img& c, int y0, int y1) {
     c.rect(0, y0, CW, y1 - y0, C_GRAY);
@@ -53,7 +63,7 @@ static void drawPanel(Img& c, int y0, int y1) {
     // ammo row, right-aligned, like the arrows in the old one
     int rx = CW - 16;
     if (g.pw[PW_MINIGUN] > 0) { const char* s = "MINIGUN!"; text(c, rx - textW(s) - 2, by + 5, s, 0xffa00000u, 1, true); }
-    else if (g.reloadT > 0) { const char* s = "Reloading"; int w = 90; text(c, rx - w - textW(s) - 6, by + 5, s, BLACK); c.frame(rx - w, by + 4, w, 10, BLACK); c.rect(rx - w + 1, by + 5, (int)((w - 2) * (1 - g.reloadT / g.reloadMax)), 8, 0xff2050c0u); }
+    else if (g.reloadT > 0) { const char* s = g.reloadTried ? (g.reloadMissed ? "Jammed!" : "Reloading") : "Reloading - M2 on the mark"; int w = 90; text(c, rx - w - textW(s) - 8, by + 5, s, g.reloadMissed ? 0xffa00000u : BLACK); reloadBar(c, rx - w, by + 5, w, 8); }
     else { int mag = g.magSize(), n = g.ammo; if (mag <= 30) { for (int i = 0; i < mag; i++) { int x = rx - (mag - i) * 6; bool full = i < n; c.rect(x, by + 4, 4, 11, full ? BLACK : C_DGRAY); if (full) { c.rect(x + 1, by + 8, 2, 6, 0xffe0b030u); c.rect(x + 1, by + 5, 2, 3, 0xffc06020u); } } }
         else { snprintf(b, sizeof b, "Ammo %d/%d", n, mag); text(c, rx - textW(b), by + 5, b, BLACK); } }
     // feathers
@@ -106,7 +116,7 @@ static void drawPlayer(Img& c) {
         starPoly(c, mx + 4, my, mini ? 8.0f : 11.0f, 4, 0xffffa020u, (float)g.t * 30); starPoly(c, mx + 3, my, mini ? 5.0f : 6.0f, 2.5f, 0xffffffa0u, (float)g.t * 30 + 0.3f); }
     if (g.shieldHits > 0 && g.state == Game::ST_PLAY) { float cx = g.px + g_cap.w * 0.45f + g_ox, cy = g.py + g_cap.h * 0.5f + g_oy; c.ring(cx, cy, g_cap.h * 0.62f, 2, 0xff80d0ffu, 0.6f + 0.3f * sinf((float)g.t * 10));
         for (int i = 0; i < g.shieldHits; i++) { float a = (float)g.t * 3 + i * 2.094f; starPoly(c, cx + cosf(a) * g_cap.h * 0.62f, cy + sinf(a) * g_cap.h * 0.62f, 7, 3, WHITE); } }
-    if (g.reloadT > 0 && g.state == Game::ST_PLAY) { const char* s = "RELOAD!"; textOut(c, X + g_cap.ox + 10, Y + g_cap.oy - 14, s, 0xffffe080u); }
+    if (g.reloadT > 0 && g.state == Game::ST_PLAY) { int bx = X + g_cap.ox + 6, by = clampi(Y + g_cap.oy - 12, PF_Y + 4, (int)PF_B - 12); reloadBar(c, bx, by, 100, 7); }
 }
 static void drawParts(Img& c) {
     for (auto& p : g.pt) {
