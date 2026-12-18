@@ -193,6 +193,8 @@ static void handleEvent(uint8_t type, const uint8_t* d, int len) {
       if (len < 1) break;
       if (d[0] == 0) sndJump(r.pos); else if (d[0] == 1) sndPad(r.pos);
       else if (d[0] == 3) { sndPistol(r.pos); r.flashT = 0.06f; }  // the remote's pistol shot (no tracer to draw)
+      else if (d[0] == 4) { r.regen = true; sndRegen(r.pos); }      // the remote started regenerating health
+      else if (d[0] == 5) r.regen = false;                         // ... and stopped
       else sndSpawn(r.netPos);
       break;
     }

@@ -123,6 +123,17 @@ static void sndBounce(V3 p) { sfxAt(p, 1100, 800, 0.06f, 0.18f, W_TRI); }
 static void sndPlasma(V3 p) { sfxAt(p, 1500, 500, 0.09f, 0.2f, W_SQUARE); sfxAt(p, 900, 300, 0.1f, 0.2f, W_SINE); }
 static void sndShotgun(V3 p) { sfxAt(p, 4000, 200, 0.4f, 0.8f, W_NOISE, 0.001f); sfxAt(p, 160, 40, 0.3f, 0.5f, W_SINE); }
 static void sndPistol(V3 p) { sfxAt(p, 3200, 500, 0.12f, 0.55f, W_NOISE, 0.001f); sfxAt(p, 260, 90, 0.12f, 0.4f, W_SINE); }
+// health regen starting: a rising two-tone chime that carries across the whole map (much gentler distance falloff
+// than sfxAt's, so you hear the other player start healing from afar)
+static void sndRegen(V3 p) {
+  V3 d = p - g_lisPos;
+  float dist = len(d);
+  float att = 1.0f / (1.0f + dist / 4000.0f);
+  float pan = dist > 1 ? clampf(dot(d * (1 / dist), g_lisRight), -1, 1) * 0.8f : 0;
+  sfxPan(420, 840, 0.5f, 0.45f * att, W_SINE, pan, 0.02f);
+  sfxPan(630, 1260, 0.6f, 0.3f * att, W_TRI, pan, 0.06f);
+  sfxPan(840, 1680, 0.7f, 0.15f * att, W_SINE, pan, 0.12f);
+}
 static void sndBoom(V3 p) { sfxAt(p, 1200, 40, 0.8f, 0.9f, W_NOISE, 0.002f); sfxAt(p, 110, 30, 0.7f, 0.6f, W_SINE); }
 static void sndPlasmaHit(V3 p) { sfxAt(p, 2500, 600, 0.12f, 0.15f, W_NOISE); }
 static void sndJump(V3 p) { sfxAt(p, 260, 380, 0.09f, 0.12f, W_TRI); }

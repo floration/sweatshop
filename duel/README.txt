@@ -97,7 +97,10 @@ MOVEMENT (F4 or the menu switches VQ3 / CPM, as in DeFRaG)
   streaks (1400-3000 ups, team colour to white-hot) fly the way the shot was going: off a wall they glance off it
   (the shot mirrored in the surface, in a cone, never into the wall); through a player they carry on along the shot.
 
-Rules: 100 health on spawn and health never ticks down. Your own splash hurts you for its full damage (100% self
+Rules: 100 health on spawn and health never ticks down.
+HEALTH REGEN: there are no health pickups. 5 s after your last hit, health climbs back to 100 at 10 per second.
+  Starting a regen plays a rising chime that carries across the whole map (you hear the enemy start healing),
+  and while regenerating, that player's foot trails linger 5x longer. Any hit stops it and restarts the 5 s wait. Your own splash hurts you for its full damage (100% self
 damage on everything) and knocks you back fully (rocket jumps).
 
 ARMOR is a powerup, not a stat (there are no armor points, and armor shards are gone from the map). You hold an

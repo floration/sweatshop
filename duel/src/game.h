@@ -78,6 +78,7 @@ struct Player {
   float knockT, jumpTime, viewH;
   // Warfork dash / walljump state (gs_pmove.c): cooldown timers in seconds and the pm_flags bits
   float dashT, wjT;
+  float hurtT, regenAcc; bool regen;  // health regen: time since last hurt, fractional health, regenerating now
   V3 groundN;  // the floor's normal while on the ground (slopes)
   bool dashing, wjing, wjCount, specialHeld;
   int health, armorItem, ammo[NW], weapon;  // armorItem: the gItems index of the armour held (-1 none)
@@ -125,6 +126,7 @@ static DLight gLight = {{0, 0, 0}, 0, {0, 0, 0}, 0, 1};
 
 enum { IT_HEALTH, IT_MEGA, IT_RA, IT_YA, IT_AMMO0, IT_AMMO1, IT_AMMO2, IT_HEALTH5, IT_GA, IT_SHARD, IT_N };
 static bool itemIsAmmo(int t) { return t >= IT_AMMO0 && t <= IT_AMMO2; }
+static bool itemIsHealth(int t) { return t == IT_HEALTH || t == IT_MEGA || t == IT_HEALTH5; }
 // the three ammo boxes (the maps' old weapon pairs) each refill two, one and two of the five guns
 static const int AMMO_GUNS[3][2] = {{W_LASER, W_RAIL}, {W_ROCKET, -1}, {W_PLASMA, W_SHOTGUN}};
 static const int AMMO_COLW[3] = {W_RAIL, W_ROCKET, W_PLASMA};  // whose colour the box glows in
@@ -687,6 +689,29 @@ static void killPlayer(int ti, int attacker, int at) {
   if (ti == 0 && netLive()) netSendDied(attacker == 0, at);
 }
 
+// HEALTH REGEN (goochie; there are no health pickups): REGEN_DELAY s after the last hit, health climbs back to
+// 100 at REGEN_RATE per second. Starting makes a loud chime heard across the map; while it runs the player's foot
+// trails linger 5x longer. A hit stops it and restarts the delay. Online, the start / stop goes out as EV_SND 4 / 5.
+static const float REGEN_DELAY = 5, REGEN_RATE = 10, REGEN_MAX = 100;
+static void regenSet(int i, bool on) {
+  Player& p = P[i];
+  if (p.regen == on) return;
+  p.regen = on;
+  p.regenAcc = 0;
+  if (on) sndRegen(p.pos);
+  if (i == 0 && netLive()) { uint8_t s = on ? 4 : 5; netEvent(EV_SND, &s, 1); }
+}
+static void regenTick(int i, float dt) {
+  Player& p = P[i];
+  if (p.kind == PK_REMOTE) return;  // its own machine runs it (and tells us via EV_SND)
+  p.hurtT += dt;
+  if (!p.alive || p.health >= REGEN_MAX) { if (p.regen) regenSet(i, false); return; }
+  if (p.hurtT < REGEN_DELAY) return;
+  if (!p.regen) regenSet(i, true);
+  p.regenAcc += REGEN_RATE * dt;
+  while (p.regenAcc >= 1 && p.health < REGEN_MAX) { p.health++; p.regenAcc -= 1; }
+  if (p.health >= REGEN_MAX) regenSet(i, false);
+}
 // a player this machine simulates takes damage (Quake 3 rules: knockback from the full hit, half damage to yourself,
 // armour soaks two thirds)
 static void applyDamage(int ti, int attacker, int dmg, V3 dir, int at) {
@@ -704,6 +729,8 @@ static void applyDamage(int ti, int attacker, int dmg, V3 dir, int at) {
   dmg -= save;
   t.health -= dmg;
   t.dmgTaken += dmg + save;
+  t.hurtT = 0;  // any hit restarts the regen delay and stops a regen in progress
+  if (t.regen) regenSet(ti, false);
   if (ti == 0) gHurtT = minf(1.0f, gHurtT + 0.25f + dmg / 100.0f);
   sndPain(t.pos);
   if (t.health <= 0) killPlayer(ti, attacker, at);
@@ -990,8 +1017,8 @@ static void buildItems() {
   gItems.clear();
   if (!gMapItems.empty()) {
     // armour shards are gone (there are no armour points left for them to add)
-    // ammo boxes too, now every gun has endless ammo
-    for (auto& m : gMapItems) if (m.type >= 0 && m.type < IT_N && m.type != IT_SHARD && !itemIsAmmo(m.type)) gItems.push_back({m.type, m.p, true, 0, m.p, -1, 0});
+    // ammo boxes too, now every gun has endless ammo, and every health pickup (health regenerates instead)
+    for (auto& m : gMapItems) if (m.type >= 0 && m.type < IT_N && m.type != IT_SHARD && !itemIsAmmo(m.type) && !itemIsHealth(m.type)) gItems.push_back({m.type, m.p, true, 0, m.p, -1, 0});
     return;
   }
   struct { int t; V3 p; } L[] = {
@@ -1000,7 +1027,7 @@ static void buildItems() {
     {IT_AMMO0, {0, 672, 160}}, {IT_AMMO1, {0, -672, 160}}, {IT_AMMO2, {-272, 0, 96}}, {IT_AMMO2, {272, 0, 96}},
     {IT_AMMO1, {-900, 480, 0}}, {IT_AMMO0, {900, -480, 0}},
   };
-  for (auto& l : L) if (!itemIsAmmo(l.t)) gItems.push_back({l.t, l.p, true, 0, l.p, -1, 0});
+  for (auto& l : L) if (!itemIsAmmo(l.t) && !itemIsHealth(l.t)) gItems.push_back({l.t, l.p, true, 0, l.p, -1, 0});
 }
 static const char* itemName(int t) {
   static const char* n[] = {"+25 HEALTH", "MEGA HEALTH", "RED ARMOR 70%", "YELLOW ARMOR 50%", "LASER/RAIL AMMO", "ROCKET AMMO",
@@ -1072,6 +1099,7 @@ static void resetPlayer(Player& p) {
   p.vel = {0, 0, 0};
   p.pitch = 0;
   p.health = 100;  // goochie: spawn health 100, and it never ticks down
+  p.hurtT = 0; p.regenAcc = 0; p.regen = false;
   {  // (normally already dropped on death; anything still held goes back to respawning)
     int i = (int)(&p - P);
     if (p.armorItem >= 0 && p.armorItem < (int)gItems.size() && gItems[p.armorItem].holder == i) {
@@ -1322,6 +1350,7 @@ static void simPlayer(int i, float dt) {
   }
   pmove(i, dt);
   itemTick(i);  // (no health decay above 100 any more: goochie)
+  regenTick(i, dt);
   weaponTick(i, dt);
   if (p.pos.z < (gHaveMap ? gMapMn.z : -500)) killPlayer(i, i, AT_ROCKET);  // fell out of the map
 }
@@ -1405,8 +1434,8 @@ static bool ragCollide(V3 a, V3 b, float r, V3& hit, V3& n) {
 // a short trail from each foot, starting inside the heel (the skinned heel points, model.h gHeel): where that
 // heel has been over the last FT_LIFE seconds, drawn as one jointed ribbon (the same gap-free strip as the rocket
 // trails), thin and clear at the old end, in the player's colour at the heel
-static const int FT_MAX = 40;
-static const float FT_LIFE = 0.25f;
+static const int FT_MAX = 160;  // (room for a regenerating player's 5x longer trail)
+static const float FT_LIFE = 0.25f, FT_REGEN_K = 5;  // goochie: trails linger 5x longer while regenerating
 struct FootTrail { V3 p[FT_MAX]; float t[FT_MAX]; int n; float lastT; };
 static FootTrail gFoot[2][2];  // [player][foot]
 static void footTrail(FootTrail& ft, const Player& p, V3 feet, float t) {
@@ -1414,7 +1443,8 @@ static void footTrail(FootTrail& ft, const Player& p, V3 feet, float t) {
   ft.lastT = t;
   if (!p.alive) return;
   int k = 0;
-  while (k < ft.n && t - ft.t[k] > FT_LIFE) k++;
+  float life = FT_LIFE * (p.regen ? FT_REGEN_K : 1);
+  while (k < ft.n && t - ft.t[k] > life) k++;
   if (k) { for (int i = k; i < ft.n; i++) { ft.p[i - k] = ft.p[i]; ft.t[i - k] = ft.t[i]; } ft.n -= k; }
   if ((ft.n == 0 || len(feet - ft.p[ft.n - 1]) > 2) && (ft.n == 0 || t - ft.t[ft.n - 1] > 1.0f / 90)) {
     if (ft.n == FT_MAX) { for (int i = 1; i < ft.n; i++) { ft.p[i - 1] = ft.p[i]; ft.t[i - 1] = ft.t[i]; } ft.n--; }
