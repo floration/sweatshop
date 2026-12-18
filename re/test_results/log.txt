@@ -74,22 +74,22 @@ scene props: 18 (0 missing)
 scene scenes\sample.scn: 3 floors, 6 rooms, 9 doors/windows, 15402 faces, 11 cameras, 14 lights
 round trip: identical (15132 chars)
 round trip values: boxes and rooms preserved
-baked hallA in 157 ms
+baked hallA in 172 ms
 baked hallB in 140 ms
 baked corrW in 141 ms
 baked corrE in 172 ms
-baked office in 187 ms
+baked office in 219 ms
 baked store in 203 ms
-baked archive in 141 ms
-baked yardA in 109 ms
-baked yardB in 125 ms
+baked archive in 140 ms
+baked yardA in 110 ms
+baked yardB in 140 ms
 baked yardC in 125 ms
 baked yardD in 125 ms
 walk: frame 132 camera -> hallB at 4.49 6.66
 walk: ended at 2.94 1.70 after 2 camera(s)
 door hall: went through, floor 0 -> 0, now at 10.90 0.00 3.10, camera corrE
 door stairs: DID NOT OPEN, floor 0 -> 0, now at 21.00 0.00 3.04, camera corrW
-flashlight: 385 lit polygons, frame 4.9 ms
+flashlight: 385 lit polygons, frame 5.0 ms
 flashlight: lens flare 0.00 pointed away, 0.88 at the camera, 0.00 turned 50 deg off
 yard: 1 sentries, start at 42.5 -3.0 (cam yardA), in the open: 1
 yard: sweeping, the light's target sat in yardB 0 of 240 frames (z -67.6 .. -42.9)
@@ -130,9 +130,9 @@ blood: pool centre red 0 in the dark, 156 in the flashlight (was a fixed 70 befo
 fp: Q -> phase 1 (target 0)
 fp: baked the first-person view in 172 ms
 fp: gun 15% up after 0.1 s
-fp: recoil moved the crosshair 11.9 px UP, 4.0 px left of the mouse
-fp: moved the mouse 6 px right: the crosshair is still 10.9 px above the mouse (kick kept, was 11.2)
-fp: zombie down after 5 shots (4 hit, one aimed at the head), you at 100 hp
+fp: recoil moved the crosshair 22.1 px UP, 6.4 px left of the mouse
+fp: moved the mouse 6 px right: the crosshair is still 20.2 px above the mouse (kick kept, was 20.8)
+fp: zombie down after 12 shots (3 hit, one aimed at the head), you at 100 hp
 fp: back to the room camera 1.4 s after the kill (phase 0, camera hallB)
 fp: Q with no zombie near: phase 1 (target -1)
 fp: investigate the clock -> "The clock stopped at a quarter to four. The second hand twitches, but it never moves on.  (noted)"

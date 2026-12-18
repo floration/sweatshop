@@ -406,7 +406,7 @@ struct Engine {
 
 struct Game {
     Engine* E = 0; int cam = 0, floor = 0; bool camLocked = false; float fadeT = 0; int transition = 0;
-    vec3 pos = { 0, 0, 0 }; float yaw = 0, t = 0, animT = 0, flash = 0, fireCool = 0, pushT = 0; int anim = A_IDLE, lastAnim = A_IDLE; float blendT = 1; Key lastPose;
+    vec3 pos = { 0, 0, 0 }; float yaw = 0, t = 0, animT = 0, flash = 0, fireCool = 0, pushT = 0, tpRecoil = 0; int anim = A_IDLE, lastAnim = A_IDLE; float blendT = 1; Key lastPose;
     bool torch = true;   // the flashlight (Q)
     bool realtime = false, showVram = false, showMask = false, showZones = false, camRel = false, help = false, holding = false; vec3 holdF, holdR;
     // door transition: phase 1 fade out, 2 door scene, 3 fade in at the destination
@@ -550,14 +550,14 @@ struct Game {
     }
     void fpShoot() {
         fireCool = .38f; flash = 1; fpRecoil = 1; makeNoise(pos, NOISE_LOUD);
-        { float ky = -rnd(10.0f, 15.0f), kx = (rnd(0.0f, 1.0f) < .5f ? -1 : 1) * rnd(3.0f, 8.0f); kickX += kx; kickY += ky; chX += kx; chY += ky; }   /* the kick: up the screen, and off to one side */
+        { float ky = -rnd(19.0f, 27.0f), kx = (rnd(0.0f, 1.0f) < .5f ? -1 : 1) * rnd(5.0f, 12.0f); kickX += kx; kickY += ky; chX += kx; chY += ky; }   /* the kick: up the screen, and off to one side */
         float t; bool head; int zi = fpPick(t, head); vec3 o = E->fpG.camPos, d = camRay(E->fpG, chX + .5f, chY + .5f); if (zi < 0) return;
         Zombie& z = zs[zi]; z.hp -= head ? 2 : 1; z.aware = true; shotsHit++; fpHitT = .25f; fpHead = head; vec3 hp3 = o + d * t;
         for (int i = 0; i < (head ? 26 : 16); i++) { Spark s; s.kind = 1; s.p = hp3; s.v = d * rnd(.4f, 2.4f) + V(rnd(-.8f, .8f), rnd(-.2f, 1.6f), rnd(-.8f, .8f)); s.life = rnd(.3f, .8f); sparks.push_back(s); }
         if (z.hp <= 0) { z.hp = 0; zSet(z, Z_DEAD); say(z.name + (head ? " - headshot" : " is down")); } else { zSet(z, Z_HURT); if (head) say("headshot"); }
     }
     void updateFp(float dt) {
-        fpT += dt; if (fireCool > 0) fireCool -= dt; fpRecoil = tmax(0.0f, fpRecoil - dt * 6); fpHitT = tmax(0.0f, fpHitT - dt);
+        fpT += dt; if (fireCool > 0) fireCool -= dt; fpRecoil = tmax(0.0f, fpRecoil - dt * 4.5f); fpHitT = tmax(0.0f, fpHitT - dt);
         for (auto& s : sparks) { s.p += s.v * dt; s.v.y -= 9.8f * dt; s.life -= dt; } sparks.erase(std::remove_if(sparks.begin(), sparks.end(), [](const Spark& s) { return s.life <= 0; }), sparks.end());
         if (hurtT > 0) hurtT -= dt;
         if (invT > 0) invT -= dt; gunUp = clampf(gunUp + (aiming ? dt / GUN_UP_T : -dt / GUN_DOWN_T), 0, 1);
@@ -885,7 +885,8 @@ struct Game {
         }
         if (want != anim) { lastPose = currentPose(); lastAnim = anim; anim = want; blendT = 0; if (!(want == A_WALK && lastAnim == A_RUN) && !(want == A_RUN && lastAnim == A_WALK)) animT = 0; }
         blendT = tmin(1.0f, blendT + dt * 6); animT += dt;
-        if (fire && fireCool <= 0) { fireCool = .45f; flash = 1; vec3 m = muzzle(); for (int i = 0; i < 10; i++) { Spark s; s.p = m; s.v = fwdOf(yaw) * rnd(1.5f, 4) + V(rnd(-1, 1), rnd(-.5f, 1.5f), rnd(-1, 1)); s.life = rnd(.2f, .5f); sparks.push_back(s); } shoot();
+        tpRecoil = tmax(0.0f, tpRecoil - dt * 4.0f);
+        if (fire && fireCool <= 0) { fireCool = .45f; flash = 1; tpRecoil = 1; vec3 m = muzzle(); for (int i = 0; i < 10; i++) { Spark s; s.p = m; s.v = fwdOf(yaw) * rnd(1.5f, 4) + V(rnd(-1, 1), rnd(-.5f, 1.5f), rnd(-1, 1)); s.life = rnd(.2f, .5f); sparks.push_back(s); } shoot();
             makeNoise(pos, NOISE_LOUD); }   // gunshots carry
         for (auto& s : sparks) { s.p += s.v * dt; s.v.y -= 9.8f * dt; s.life -= dt; } sparks.erase(std::remove_if(sparks.begin(), sparks.end(), [](const Spark& s) { return s.life <= 0; }), sparks.end());
         if (!camLocked) { int nc = pickCamera(cam); if (nc != cam) { cam = nc; if (transition) fadeT = 1; } }
@@ -896,6 +897,9 @@ struct Game {
         else if (hurtT > 0) { k = E->chr.anims.sample(A_IDLE, 0); float r = sinf(clampf((.7f - hurtT) / .7f, 0, 1) * PI); k.rot[B_CHEST].x += .45f * r; k.rot[B_HEAD].x += .5f * r; k.rot[B_HEAD].z += .3f * r;
             k.rot[B_UARM_L].x += .9f * r; k.rot[B_UARM_R].x += .7f * r; k.rot[B_UARM_L].z -= .3f * r; k.rot[B_THIGH_R].x += .25f * r; k.rootY -= .04f * r; }
         else k = E->chr.anims.sample(anim, animT);
+        if (deadT < 0 && hurtT <= 0 && tpRecoil > 0) { float r = tpRecoil * tpRecoil;   /* the kick: the gun flips up, the arms bounce, the shoulders rock back */
+            k.rot[B_UARM_R].x += .38f * r; k.rot[B_UARM_L].x += .3f * r; k.rot[B_FARM_R].x += .3f * r; k.rot[B_FARM_L].x += .25f * r; k.rot[B_HAND_R].x += .35f * r; k.rot[B_HAND_L].x += .25f * r;
+            k.rot[B_CHEST].x -= .09f * r; k.rot[B_HEAD].x -= .07f * r; k.rootY -= .012f * r; }
         return blendT < 1 ? Anims::blend(lastPose, k, blendT) : k; }
     vec3 muzzle() const { mat3 R[B_COUNT]; vec3 Pp[B_COUNT]; E->chr.skeleton(currentPose(), pos, yaw, R, Pp); return Pp[B_GUN] + mvec(R[B_GUN], V(0, .015f, -.21f)); }
 
@@ -948,7 +952,7 @@ struct Game {
         E->frame(Engine::FP_CAM, realtime, false, Key(), pos, yaw, 0, &sparks, flash, 0, muz);   // the fade goes on last, over the gun and crosshair too
         cv.resize(SW, SH); E->gpu.display(cv.px.data());
         // the gun seen from behind in both hands, bottom right, leaning toward the crosshair and kicking up on each shot
-        int ky = (int)(-fpRecoil * 12) + (int)(sinf(t * 1.7f) * 1.5f) + (int)((1 - gunUp) * (1 - gunUp) * 70); int gx = (int)(SW * .66f + (chX - SW / 2) * .18f), gy = SH - 50 + ky + (int)((chY - SH / 2) * .12f);
+        int ky = (int)(-fpRecoil * fpRecoil * 26) +(int)(sinf(t * 1.7f) * 1.5f) + (int)((1 - gunUp) * (1 - gunUp) * 70); int gx = (int)(SW * .66f + (chX - SW / 2) * .18f), gy = SH - 50 + ky + (int)((chY - SH / 2) * .12f);
         u32 dark = RGBc(22, 22, 26), mid = RGBc(48, 48, 54), hi = RGBc(86, 86, 96), skin = RGBc(118, 84, 64), skinD = RGBc(80, 56, 42), sleeve = RGBc(40, 46, 58);
         for (int row = 0; row < 16; row++) { int w = 8 + row * 10 / 16; cv.fill(gx - w / 2, gy - 16 + row, w, 1, row < 2 ? hi : mid); }   // slide top, narrowing toward the muzzle
         cv.fill(gx - 1, gy - 19, 3, 3, dark);                                                                                     // front sight
@@ -963,7 +967,7 @@ struct Game {
             cv.pblend(fx + xx, fy + yy, RGBc(255, 200 + (int)(55 * a), 90 + (int)(140 * a)), (int)(a * a * flash * 255)); } }
         int x = (int)chX, y = (int)chY;
         if (aiming) {   // crosshair: red over a zombie, an X when a shot lands
-            float th; bool hd; int over = fpPick(th, hd); u32 cc = over >= 0 ? (hd ? RGBc(255, 60, 40) : RGBc(255, 150, 60)) : RGBc(230, 230, 230); int gap = 3 + (int)(fpRecoil * 4);
+            float th; bool hd; int over = fpPick(th, hd); u32 cc = over >= 0 ? (hd ? RGBc(255, 60, 40) : RGBc(255, 150, 60)) : RGBc(230, 230, 230); int gap = 3 + (int)(fpRecoil * 7);
             cv.fill(x - gap - 5, y, 5, 1, cc); cv.fill(x + gap + 1, y, 5, 1, cc); cv.fill(x, y - gap - 5, 1, 5, cc); cv.fill(x, y + gap + 1, 1, 5, cc); cv.fill(x, y, 1, 1, cc);
         } else {        // the investigate cursor: a small ring, brighter (with a dot) over something worth a look or an item
             Look L = fpLook(); const Scene& sc = E->sc; bool hot = (L.kind == 1 && (sc.boxes[L.idx].pickup || !sc.boxes[L.idx].look.empty()) && L.t < 6.5f) || L.kind == 2; bool item = L.kind == 1 && sc.boxes[L.idx].pickup;
