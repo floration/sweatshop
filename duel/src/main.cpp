@@ -237,8 +237,8 @@ static WTune gWT[] = {
   {"SHOTGUN", "PELLET DAMAGE", "sg_dmg", &PELLET_DMG, 1, 0, 100},
   {nullptr, "TIGHT SPREAD", "sg_tight", &PELLET_SPREAD_TIGHT, 0.005f, 0, 0.5f},
   {nullptr, "WIDE SPREAD", "sg_wide", &PELLET_SPREAD, 0.005f, 0, 0.5f},
-  {nullptr, "TIGHT REFIRE", "sg_refire1", &WD[W_SHOTGUN].refire[0], 0.05f, 0.05f, 5},
-  {nullptr, "WIDE REFIRE", "sg_refire2", &WD[W_SHOTGUN].refire[1], 0.05f, 0.05f, 5},
+  {nullptr, "TIGHT REFIRE", "sg_refire1", &WD[W_SHOTGUN].refire[1], 0.05f, 0.05f, 5},  // (alt fire now)
+  {nullptr, "WIDE REFIRE", "sg_refire2", &WD[W_SHOTGUN].refire[0], 0.05f, 0.05f, 5},   // (fire now)
   {"PISTOL", "DAMAGE", "pis_dmg", &PISTOL_DMG, 5, 0, 300},
   {nullptr, "ROUNDS", "pis_mag", &PISTOL_MAG, 1, 1, 50},
   {nullptr, "REFIRE", "pis_refire", &WD[W_PISTOL].refire[0], 0.05f, 0.05f, 5},

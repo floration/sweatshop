@@ -35,7 +35,7 @@ static WeapDef WD[NW] = {
   {"RAIL", "RAIL", "BOLT", 25, 10, 10, {1, 1}, {1.5f, 0.5f}, {0.235f, 0.624f, 0.612f}},  // rail #3c9f9c
   {"ROCKET", "ROCKET", "GRENADE", 50, 20, 10, {1, 1}, {0.8f, 0.8f}, {0.937f, 0.227f, 0.047f}},  // rocket #ef3a0c
   {"PLASMA", "RICOCHET", "PLASMA", 200, 100, 60, {1, 1}, {0.1f, 0.1f}, {0.443f, 0.678f, 0.216f}},  // plasma #71ad37
-  {"SHOTGUN", "TIGHT", "SPREAD", 25, 10, 10, {1, 1}, {1.25f, 0.9f}, {0.937f, 0.412f, 0.184f}},  // goochie: tight 1.25 s, wide 0.9 s; shotgun #ef692f
+  {"SHOTGUN", "SPREAD", "TIGHT", 25, 10, 10, {1, 1}, {0.9f, 1.25f}, {0.937f, 0.412f, 0.184f}},  // goochie: wide (fire) 0.9 s, tight (alt fire) 1.25 s, swapped; shotgun #ef692f
   {"PISTOL", "PISTOL", "PISTOL", 7, 7, 0, {1, 1}, {0.5f, 0.5f}, {0.937f, 0.718f, 0.459f}},  // pistol #efb775
 };
 // goochie: every gun has endless ammo (no ammo is spent, ammo boxes are gone); the pistol keeps its 7-round
@@ -935,7 +935,7 @@ static void fireWeapon(int i, int w, int a) {
     return;
   }
   if (w == W_SHOTGUN) {
-    uint32_t seed = a == 0 ? 1 : 0;  // (the mode, see shotgunPellets)
+    uint32_t seed = a == 1 ? 1 : 0;  // (the mode, see shotgunPellets: goochie swapped them, fire = wide, alt = tight)
     shotgunPellets(i, eye, f, seed, true);
     sndShotgun(eye);
     flashLight(muzzleOf(p), 200, p.col[0], p.col[1], p.col[2], 0.08f, false);  // muzzle flash: not an impact, full size
@@ -1464,7 +1464,7 @@ static void botThink(float dt) {
     if (dist > 750 && b.has[W_RAIL]) { B.prefW = W_RAIL; B.prefA = frand() < 0.75f ? 0 : 1; }
     else if (dist > 260 && b.has[W_ROCKET]) { B.prefW = W_ROCKET; B.prefA = frand() < 0.8f ? 0 : 1; }
     else if (dist < 700 && b.has[W_LASER] && frand() < 0.4f) { B.prefW = W_LASER; B.prefA = 0; }
-    else if (dist < 220 && b.has[W_SHOTGUN]) { B.prefW = W_SHOTGUN; B.prefA = dist < 120 ? 1 : 0; }
+    else if (dist < 220 && b.has[W_SHOTGUN]) { B.prefW = W_SHOTGUN; B.prefA = dist < 120 ? 0 : 1; }  // (close: wide = fire)
     else if (b.has[W_PLASMA]) { B.prefW = W_PLASMA; B.prefA = frand() < 0.5f ? 0 : 1; }
     else { B.prefW = W_PISTOL; B.prefA = 0; }
     if (B.prefW == W_PISTOL && pistolReloading(b)) {

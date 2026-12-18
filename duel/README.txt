@@ -42,8 +42,8 @@ number; every other hit, each shaft tick included, pops its own (goochie). Every
                           damage, and the ball flies on; once it has bounced it no longer fades out as
                           it nears your camera, so you see it hit you)
                SHIFT  plain plasma, bursts on the first wall
-  5  SHOTGUN   M1     tight shot, 23 pellets x 5 in goochie's fixed pattern, 1.25 s refire
-               SHIFT  wide shot, same pattern at the old spread, 0.9 s refire
+  5  SHOTGUN   M1     wide shot, 23 pellets x 5 in goochie's fixed pattern at the old spread, 0.9 s refire
+               SHIFT  tight shot, same pattern, much tighter, 1.25 s refire (goochie swapped the two)
   6  PISTOL    both   hitscan, no tracer, 25 dmg, 0.5 s. 7-round magazine, endless spare ammo: firing the last
                       round starts a 1.5 s reload. You can switch away while it reloads (it keeps reloading in
                       the holster) but you can't switch to it until it's done ("RELOAD" on its slot).
