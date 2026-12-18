@@ -22,7 +22,7 @@ static std::vector<OutEv> gOut;
 static uint32_t gEvSeq = 0, gEvRecv = 0;
 
 #pragma pack(push, 1)
-struct NetState { float pos[3], vel[3], yaw, pitch; int16_t health, armor; uint8_t alive, weapon, laser, ground; };
+struct NetState { float pos[3], vel[3], yaw, pitch; int16_t health, armor; uint8_t alive, weapon, laser, ground; char name[16]; };
 struct PktHead { uint32_t magic; uint8_t type, nev; uint16_t ver; uint32_t ack; double t, echo; };
 #pragma pack(pop)
 
@@ -71,7 +71,7 @@ static bool netOpen(int port) {
   return true;
 }
 
-static void netResetSession() { gOut.clear(); gEvSeq = 0; gEvRecv = 0; gPeerTime = 0; gPeerTimeAt = 0; }
+static void netResetSession() { gPeerName[0] = 0; gOut.clear(); gEvSeq = 0; gEvRecv = 0; gPeerTime = 0; gPeerTimeAt = 0; }
 
 static bool netHost() {
   netClose();
@@ -107,6 +107,7 @@ static void sendRaw(uint8_t type) {
     memcpy(s.pos, &p.pos, 12); memcpy(s.vel, &p.vel, 12);
     s.yaw = p.yaw; s.pitch = p.pitch; s.health = (int16_t)p.health; s.armor = (int16_t)p.armorItem;
     s.alive = p.alive; s.weapon = (uint8_t)p.weapon; s.laser = p.laserOn; s.ground = (p.onGround ? 1 : 0) | (p.ducked ? 2 : 0);
+    memset(s.name, 0, sizeof s.name); memcpy(s.name, gName, strnlen(gName, 15));
     memcpy(buf + at, &s, sizeof s); at += sizeof s;
     for (auto& e : gOut) {
       if (at + 6 + e.len > sizeof buf || h.nev >= 40) break;
@@ -235,6 +236,9 @@ static void netPoll() {
     gOut.resize(k);
     if (h.type != PT_STATE || n < (int)(sizeof h + sizeof(NetState))) continue;
     NetState s; memcpy(&s, buf + sizeof h, sizeof s);
+    s.name[15] = 0;
+    for (int c = 0; c < 15 && s.name[c]; c++) if (s.name[c] < 32 || s.name[c] > 126) s.name[c] = '?';
+    memcpy(gPeerName, s.name, 16);
     Player& r = P[1];
     bool wasAlive = r.alive;
     memcpy(&r.netPos, s.pos, 12); memcpy(&r.netVel, s.vel, 12);

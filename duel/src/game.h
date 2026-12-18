@@ -162,7 +162,11 @@ static void feed(const char* s) {
   gFeed.push_back(f);
   if (gFeed.size() > 5) gFeed.erase(gFeed.begin());
 }
-static const char* pname(int i) { return i == 0 ? "YOU" : P[1].kind == PK_BOT ? "BOT" : "ENEMY"; }
+// OPTIONS > PLAYER NAME: yours (letters, digits, - _ and ., up to 15; saved as "name"), sent to the other side
+// in every state packet; gPeerName is theirs (empty until one arrives). Shown on the scoreboard.
+static char gName[16] = "PLAYER";
+static char gPeerName[16] = "";
+static const char* pname(int i) { return i == 0 ? "YOU" : P[1].kind == PK_BOT ? "BOT" : gPeerName[0] ? gPeerName : "ENEMY"; }
 
 static const V3 PMAX_DUCK = {15 * PSCALE, 15 * PSCALE, 16 * PSCALE};
 static const float VIEWH_DUCK = 12 * PSCALE;

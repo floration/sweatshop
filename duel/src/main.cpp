@@ -24,6 +24,109 @@ static bool gCgaz = true;
 static bool gDbgHitbox = false;  // F1 debug menu: draw player hitboxes as wireframe
 static bool gDbgOpen = false;
 static bool gShowSpeed = false, gShowFps = false;  // F1 HUD: your speed under the crosshair, frames per second top right
+// OPTIONS > CROSSHAIR (goochie: composable): up to XH_LAYERS shapes stacked at the screen's centre, each with its own
+// shape, size, thickness, gap, colour and opacity, plus one black outline switch for all of them. Sizes are screen
+// pixels at 720p (scaled with the window height). Saved as xh_out and xh_<layer>_<knob>.
+enum { XK_SHAPE, XK_SIZE, XK_THICK, XK_GAP, XK_COL, XK_ALPHA, XK_N };
+enum { XS_NONE, XS_DOT, XS_CROSS, XS_X, XS_T, XS_HLINES, XS_VLINES, XS_CHEVRON, XS_BOX, XS_FBOX, XS_CIRCLE, XS_DISC, XS_N };
+static const char* XS_NAME[XS_N] = {"NONE", "DOT", "CROSS", "X", "T", "SIDE LINES", "UP / DOWN LINES", "CHEVRON", "BOX",
+                                    "FILLED BOX", "CIRCLE", "DISC"};
+static const char* XK_NAME[XK_N] = {"SHAPE", "SIZE", "THICKNESS", "GAP", "COLOUR", "OPACITY %"};
+static const int XK_MIN[XK_N] = {0, 0, 1, 0, 0, 0}, XK_MAX[XK_N] = {XS_N - 1, 60, 12, 40, 10, 100}, XK_STEP[XK_N] = {1, 1, 1, 1, 1, 5};
+static const char* XC_NAME[11] = {"WHITE", "BLACK", "RED", "ORANGE", "YELLOW", "GREEN", "CYAN", "BLUE", "PURPLE", "PINK", "WEAPON"};
+static const int XH_LAYERS = 3;
+// the default is the old crosshair: a white cross (10 px arms, 6 px gap, 1 px thick) with a 1 px dot, outlined
+static const int XH_DEF[XH_LAYERS][XK_N] = {{XS_CROSS, 10, 1, 6, 0, 95}, {XS_DOT, 1, 1, 0, 0, 95}, {XS_NONE, 8, 1, 0, 0, 100}};
+static int gXh[XH_LAYERS][XK_N];
+static bool gXhOutline = true;
+static void xhDefaults() { memcpy(gXh, XH_DEF, sizeof gXh); gXhOutline = true; }
+static bool gXhInit = (xhDefaults(), true);
+static int gXhEdit = 0;  // the layer OPTIONS > CROSSHAIR is editing
+static void uiTri(V3 a, V3 b, V3 c, const float* col) {
+  V3 n = {0, 0, 1};
+  pv(gUi, a, n, col, -1, -1); pv(gUi, b, n, col, -1, -1); pv(gUi, c, n, col, -1, -1);
+}
+// a line of thickness th from (x0,y0) to (x1,y1), stretched ext further at both ends
+static void uiSeg(float x0, float y0, float x1, float y1, float th, float ext, const float* col) {
+  float dx = x1 - x0, dy = y1 - y0, L = sqrtf(dx * dx + dy * dy);
+  if (L < 1e-3f) return;
+  dx /= L; dy /= L;
+  x0 -= dx * ext; y0 -= dy * ext; x1 += dx * ext; y1 += dy * ext;
+  float nx = -dy * th * 0.5f, ny = dx * th * 0.5f;
+  V3 a = {x0 + nx, y0 + ny, 0}, b = {x1 + nx, y1 + ny, 0}, c = {x1 - nx, y1 - ny, 0}, d = {x0 - nx, y0 - ny, 0};
+  uiTri(a, b, c, col); uiTri(a, c, d, col);
+}
+// a ring between radii r0 and r1 (r0 <= 0: a filled disc)
+static void uiRing(float cx, float cy, float r0, float r1, const float* col) {
+  int seg = std::max(16, std::min(96, (int)(r1 * 2)));
+  for (int s = 0; s < seg; s++) {
+    float a0 = 6.2831853f * s / seg, a1 = 6.2831853f * (s + 1) / seg;
+    V3 o0 = {cx + cosf(a0) * r1, cy + sinf(a0) * r1, 0}, o1 = {cx + cosf(a1) * r1, cy + sinf(a1) * r1, 0};
+    if (r0 <= 0) { uiTri({cx, cy, 0}, o0, o1, col); continue; }
+    V3 i0 = {cx + cosf(a0) * r0, cy + sinf(a0) * r0, 0}, i1 = {cx + cosf(a1) * r0, cy + sinf(a1) * r0, 0};
+    uiTri(o0, o1, i1, col); uiTri(o0, i1, i0, col);
+  }
+}
+static void xhColour(int L, bool hit, float* c) {
+  static const float T[10][3] = {{1, 1, 1}, {UI_INK, UI_INK, UI_INK}, {1, 0.15f, 0.15f}, {1, 0.55f, 0.1f}, {1, 0.95f, 0.2f},
+                                 {0.25f, 1, 0.3f}, {0.2f, 0.95f, 1}, {0.25f, 0.45f, 1}, {0.65f, 0.3f, 1}, {1, 0.4f, 0.8f}};
+  int k = gXh[L][XK_COL];
+  const float* s = k < 10 ? T[k] : WD[std::max(0, std::min(NW - 1, P[0].weapon))].col;
+  c[0] = s[0]; c[1] = s[1]; c[2] = s[2]; c[3] = gXh[L][XK_ALPHA] / 100.0f;
+  if (hit && k != 1) { c[0] = 1; c[1] = 0.2f; c[2] = 0.2f; }  // (the hit flash, as before; a black layer stays black)
+}
+// one layer around the centre pixel (cx, cy); o = 1 draws its black outline instead (every piece 1 px bigger)
+static void xhLayer(int L, float cx, float cy, float k, float o, const float* c) {
+  const int* X = gXh[L];
+  float S = roundf(X[XK_SIZE] * k), T = maxf(1, roundf(X[XK_THICK] * k)), G = roundf(X[XK_GAP] * k);
+  float t0 = floorf(T / 2), mx = cx + 0.5f, my = cy + 0.5f;
+  auto R = [&](float x, float y, float w, float h) {
+    if (w > 0 && h > 0) uiRect(x - o, y - o, w + 2 * o, h + 2 * o, c[0], c[1], c[2], c[3]);
+  };
+  bool l = false, r = false, up = false, dn = false;
+  switch (X[XK_SHAPE]) {
+    case XS_DOT: { float s = maxf(T, S), h0 = floorf(s / 2); R(cx - h0, cy - h0, s, s); return; }
+    case XS_CROSS: l = r = up = dn = true; break;
+    case XS_T: l = r = dn = true; break;
+    case XS_HLINES: l = r = true; break;
+    case XS_VLINES: up = dn = true; break;
+    case XS_X:
+      for (int s = 0; s < 4; s++) {
+        float dx = (s & 1) ? 0.7071f : -0.7071f, dy = (s & 2) ? 0.7071f : -0.7071f;
+        if (S > 0) uiSeg(mx + dx * G, my + dy * G, mx + dx * (G + S), my + dy * (G + S), T + 2 * o, o, c);
+      }
+      return;
+    case XS_CHEVRON:
+      for (int s = 0; s < 2; s++) if (S > 0) uiSeg(mx, my + G, mx + (s ? 0.7071f : -0.7071f) * S, my + G + 0.7071f * S, T + 2 * o, o, c);
+      return;
+    case XS_BOX: {
+      float x0 = cx - S, y0 = cy - S, W2 = 2 * S + 1;
+      if (2 * T >= W2) { R(x0, y0, W2, W2); return; }
+      R(x0, y0, W2, T); R(x0, y0 + W2 - T, W2, T); R(x0, y0 + T, T, W2 - 2 * T); R(x0 + W2 - T, y0 + T, T, W2 - 2 * T);
+      return;
+    }
+    case XS_FBOX: R(cx - S, cy - S, 2 * S + 1, 2 * S + 1); return;
+    case XS_CIRCLE: uiRing(mx, my, maxf(0.01f, S + 0.5f - T - o), S + 0.5f + o, c); return;
+    case XS_DISC: uiRing(mx, my, 0, S + 0.5f + o, c); return;
+    default: return;
+  }
+  if (l) R(cx - G - S, cy - t0, S, T);
+  if (r) R(cx + 1 + G, cy - t0, S, T);
+  if (up) R(cx - t0, cy - G - S, T, S);
+  if (dn) R(cx - t0, cy + 1 + G, T, S);
+}
+// the whole crosshair: every layer's outline first (so no outline covers another layer), then the layers in order
+static void xhDraw(float cx, float cy, bool hit) {
+  float k = gScrH / 720.0f, c[4];
+  if (gXhOutline)
+    for (int L = 0; L < XH_LAYERS; L++) {
+      if (gXh[L][XK_SHAPE] == XS_NONE) continue;
+      xhColour(L, hit, c);
+      float ink[4] = {UI_INK, UI_INK, UI_INK, c[3]};
+      xhLayer(L, cx, cy, k, 1, ink);
+    }
+  for (int L = 0; L < XH_LAYERS; L++) { xhColour(L, hit, c); xhLayer(L, cx, cy, k, 0, c); }
+}
 static bool gThird = false;  // F1 debug menu: third person orbit camera
 // F1 debug menu: colour grading (post.frag), applied to the 3D frame only, never the HUD
 struct GradeKnob { const char* key; const char* label; int mn, mx, step, def, v; };
@@ -286,6 +389,12 @@ static void loadCfg() {
     // (trail_t2: a new key, so a saved 1.25 gives way to the 0.5 default)
     else if (!strcmp(k, "zap_inv")) gZapInvert = atoi(v) != 0;
     else if (!strcmp(k, "bot_immortal")) gBotImmortal = atoi(v) != 0;
+    else if (!strcmp(k, "name")) snprintf(gName, sizeof gName, "%s", v);
+    else if (!strcmp(k, "xh_out")) gXhOutline = atoi(v) != 0;
+    else if (!strncmp(k, "xh_", 3) && k[3] >= '0' && k[3] < '0' + XH_LAYERS && k[4] == '_' && k[5] >= '0' && k[5] < '0' + XK_N && !k[6]) {
+      int L = k[3] - '0', K = k[5] - '0';
+      gXh[L][K] = std::max(XK_MIN[K], std::min(XK_MAX[K], atoi(v)));
+    }
     else if (!strcmp(k, "show_speed")) gShowSpeed = atoi(v) != 0;
     else if (!strcmp(k, "show_fps")) gShowFps = atoi(v) != 0;
     else if (!strcmp(k, "zap_frames")) gZapFrames = (int)clampf((float)atoi(v), ZAP_FRAMES_MIN, ZAP_FRAMES_MAX);
@@ -326,6 +435,8 @@ static void saveCfg() {
   fprintf(f, "tshadow2 %d\nlevel %d\n", gTextShadow, gLevel);
   { int m = 0; for (int t = 0; t < TRAIL_N; t++) m |= gTrailOn[t] ? 1 << t : 0; fprintf(f, "trails %d\ntrail_t2 %.2f\nzap_frames %d\nzap_inv %d\nbot_immortal %d\n", m, FT_LIFE, gZapFrames, gZapInvert ? 1 : 0, gBotImmortal ? 1 : 0); }
   fprintf(f, "show_speed %d\nshow_fps %d\n", gShowSpeed ? 1 : 0, gShowFps ? 1 : 0);
+  fprintf(f, "name %s\nxh_out %d\n", gName[0] ? gName : "PLAYER", gXhOutline ? 1 : 0);
+  for (int L = 0; L < XH_LAYERS; L++) for (int K = 0; K < XK_N; K++) fprintf(f, "xh_%d_%d %d\n", L, K, gXh[L][K]);
   fprintf(f, "wver %d\n", WCFG_VER);
   for (auto& t : gWT) fprintf(f, "w_%s %g\n", t.key, *t.v);
   for (int a = 0; a < A_N; a++) fprintf(f, "bind_%s %d,%d\n", ACT[a].key, gBind[a][0], gBind[a][1]);
@@ -460,9 +571,13 @@ static void onDisconnected(const char* why) {
 // but menuAdjust still handles it for the debug menu and F2
 // The settings live on their own OPTIONS page (goochie): MI_PHYS..MI_BACK show only while gOptions is set.
 enum { MI_RESUME, MI_PRACTICE, MI_JOIN, MI_HOST, MI_OPTIONS, MI_QUIT,
-       MI_PHYS, MI_SENS, MI_FOV, MI_VOL, MI_FULL, MI_HOTKEYS, MI_BACK, MI_COUNT, MI_BOT };
+       MI_PHYS, MI_SENS, MI_FOV, MI_VOL, MI_FULL, MI_HOTKEYS, MI_BACK, MI_COUNT, MI_BOT,
+       MI_NAME, MI_XLAYER, MI_XK0, MI_XOUT = MI_XK0 + XK_N, MI_XRESET, MI_OPT_N };
 static bool gOptions = false;
-static bool gHotkeys = false;  // the HOTKEYS page (OPTIONS > HOTKEYS) is up
+// goochie: the OPTIONS page is two panels like F1's: the settings on the left, the hotkey bindings on the right.
+// gHotkeys: the right (hotkeys) panel has the keyboard; gOptSel: the row picked in the left one
+static bool gHotkeys = false;
+static int gOptSel = 0;
 // dummy moves but never shoots, fighter shoots back, still stands in place, jumper hops in place
 static const char* BOT_NAMES[] = {"OFF", "DUMMY", "FIGHTER", "STILL", "JUMPER"};
 static int gSel = 2;  // (MI_JOIN: the title menu has no RESUME, and PRACTICE lives on F1)
@@ -471,7 +586,7 @@ static float gItemY[MI_COUNT], gItemH = 0;
 // menu can't be closed, the simulation doesn't run and the menu sits on a solid dark grey background.
 static bool gInMatch = false;
 static bool menuItemShown(int i) {
-  if (gOptions) return i >= MI_PHYS && i <= MI_BACK;
+  if (gOptions) return false;  // (the options are panels now, not the centred list)
   // PRACTICE isn't listed any more (goochie moved it to the F1 debug menu)
   return i <= MI_QUIT && i != MI_PRACTICE && (gInMatch || i != MI_RESUME);
 }
@@ -493,6 +608,20 @@ static void menuLabel(int i, char* out, int n) {
     case MI_OPTIONS: snprintf(out, n, "OPTIONS"); break;
     case MI_HOTKEYS: snprintf(out, n, "HOTKEYS"); break;
     case MI_BACK: snprintf(out, n, "BACK"); break;
+    case MI_NAME:
+      snprintf(out, n, "NAME  %s%s", gName, (gOptSel == MI_NAME && !gHotkeys && fmodf((float)gNow, 1.0f) < 0.5f) ? "_" : " ");
+      break;
+    case MI_XLAYER: snprintf(out, n, "EDIT LAYER  < %d >", gXhEdit + 1); break;
+    case MI_XOUT: snprintf(out, n, "BLACK OUTLINE  < %s >", gXhOutline ? "ON" : "OFF"); break;
+    case MI_XRESET: snprintf(out, n, "RESET CROSSHAIR"); break;
+    default:
+      if (i >= MI_XK0 && i < MI_XK0 + XK_N) {
+        int K = i - MI_XK0, v = gXh[gXhEdit][K];
+        if (K == XK_SHAPE) snprintf(out, n, "%s  < %s >", XK_NAME[K], XS_NAME[v]);
+        else if (K == XK_COL) snprintf(out, n, "%s  < %s >", XK_NAME[K], XC_NAME[v]);
+        else snprintf(out, n, "%s  < %d >", XK_NAME[K], v);
+      }
+      break;
   }
 }
 static void closeMenu() { if (!gInMatch) return; gMenu = false; gSwallow = gLmb; }
@@ -510,7 +639,17 @@ static void menuAdjust(int i, int d) {
     case MI_FOV: gFov = clampf(gFov + d * 5, 60, 140); break;
     case MI_VOL: gVol = (int)clampf((float)(gVol + d * 5), 0, 100); g_master = gVol / 100.0f; break;
     case MI_FULL: setFullscreen(!gFullscreen); break;
-    default: return;
+    case MI_XLAYER: gXhEdit = (gXhEdit + d + XH_LAYERS) % XH_LAYERS; break;
+    case MI_XOUT: gXhOutline = !gXhOutline; break;
+    case MI_XRESET: xhDefaults(); break;
+    default:
+      if (i >= MI_XK0 && i < MI_XK0 + XK_N) {
+        int K = i - MI_XK0, &v = gXh[gXhEdit][K];
+        if (K == XK_SHAPE || K == XK_COL) v = (v + d + XK_MAX[K] + 1) % (XK_MAX[K] + 1);  // (lists wrap round)
+        else v = std::max(XK_MIN[K], std::min(XK_MAX[K], v + d * XK_STEP[K]));
+        break;
+      }
+      return;
   }
   sndSwitch();
   saveCfg();
@@ -530,9 +669,8 @@ static void menuActivate(int i) {
       saveCfg();
       break;
     case MI_QUIT: gQuit = true; break;
-    case MI_OPTIONS: gOptions = true; gSel = MI_PHYS; break;
-    case MI_HOTKEYS: gHotkeys = true; break;
-    case MI_BACK: gOptions = false; gSel = MI_OPTIONS; break;
+    case MI_OPTIONS: gOptions = true; gHotkeys = false; gOptSel = MI_NAME; break;
+    case MI_BACK: gOptions = false; gHotkeys = false; gSel = MI_OPTIONS; break;
     default: menuAdjust(i, 1); return;
   }
   sndSwitch();
@@ -609,90 +747,15 @@ static void underlineFlush() {
 static int gHkSel = 0, gHkCol = 0;
 static bool gHkCap = false;     // waiting for an input to bind
 static int gHkCapFrames = 0;    // (the press that started the wait doesn't count)
-static const int HK_RESET = A_N, HK_BACK = A_N + 1, HK_COUNT = A_N + 2;
-static float gHkY[HK_COUNT], gHkX[3], gHkRow = 0;  // row tops; the left edges of the label / slot 1 / slot 2 columns
+static const int HK_RESET = A_N, HK_COUNT = A_N + 1;
+static float gHkY[HK_COUNT], gHkX[4], gHkRow = 0;  // row tops; the left edges of the label / slot 1 / slot 2 columns, the right edge
 static void hkBind(int a, int col, int in) {
   for (int b = 0; b < A_N; b++)
     for (int c = 0; c < 2; c++) if (gBind[b][c] == in && !(b == a && c == col)) gBind[b][c] = -1;
   gBind[a][col] = in;
   saveCfg();
 }
-static void hkInput() {
-  if (gHkCap) {
-    if (++gHkCapFrames < 2) return;
-    if (gKeyHit[VK_ESCAPE]) { gHkCap = false; sndSwitch(); return; }
-    for (int in = 1; in < IN_N; in++)
-      if (inHit(in)) { hkBind(gHkSel, gHkCol, in); gHkCap = false; sndSwitch(); gSwallow = true; return; }
-    return;
-  }
-  if (gKeyHit[VK_UP]) { gHkSel = (gHkSel + HK_COUNT - 1) % HK_COUNT; sndSwitch(); }
-  if (gKeyHit[VK_DOWN]) { gHkSel = (gHkSel + 1) % HK_COUNT; sndSwitch(); }
-  if (gKeyHit[VK_LEFT]) gHkCol = 0;
-  if (gKeyHit[VK_RIGHT]) gHkCol = 1;
-  if ((gKeyHit[VK_DELETE] || gKeyHit[VK_BACK]) && gHkSel < A_N) { gBind[gHkSel][gHkCol] = -1; saveCfg(); sndSwitch(); }
-  auto activate = [&]() {
-    if (gHkSel < A_N) { gHkCap = true; gHkCapFrames = 0; }
-    else if (gHkSel == HK_RESET) { bindDefaults(); saveCfg(); }
-    else { gHotkeys = false; gSel = MI_HOTKEYS; }
-    sndSwitch();
-  };
-  // the mouse: hovering picks the row and (over a slot) the column
-  static int lastMX = -1, lastMY = -1;
-  bool moved = gMouseX != lastMX || gMouseY != lastMY;
-  lastMX = gMouseX; lastMY = gMouseY;
-  int hover = -1;
-  for (int i = 0; i < HK_COUNT; i++) if (gMouseY >= gHkY[i] - gHkRow * 0.25f && gMouseY < gHkY[i] + gHkRow * 0.75f) hover = i;
-  if (hover >= 0 && moved) { gHkSel = hover; if (gMouseX >= gHkX[1]) gHkCol = gMouseX >= gHkX[2] ? 1 : 0; }
-  if (gLmbHit && hover >= 0) {
-    gHkSel = hover;
-    if (hover >= A_N || gMouseX >= gHkX[1]) { if (hover < A_N) gHkCol = gMouseX >= gHkX[2] ? 1 : 0; activate(); }
-  }
-  if (gKeyHit[VK_RETURN]) activate();
-  if (gKeyHit[VK_ESCAPE]) { gHotkeys = false; gSel = MI_HOTKEYS; sndSwitch(); }
-}
-static void drawHotkeys() {
-  float u = maxf(1, floorf(gScrH / 360));
-  float sc = u, th = capH(sc);
-  float w = minf(gScrW - 16 * u, 340 * u), x = floorf(gScrW / 2 - w / 2), y = 8 * u;
-  float row = th * 1.8f;
-  float room = gScrH - 16 * u - 30 * u - th * 3.2f;
-  if (row * HK_COUNT > room) row = maxf(th * 1.2f, room / HK_COUNT);
-  gHkRow = row;
-  float h = 30 * u + th * 3.2f + row * HK_COUNT;
-  uiRect(x, y, w, minf(h, gScrH - 16 * u), UI_INK, UI_INK, UI_INK, 1);
-  uiRect(x, y, w, 1.5f * u, 1.0f, 0.55f, 0.2f, 1);
-  text(x + 6 * u, y + 5 * u, u, "HOTKEYS", 1.0f, 0.55f, 0.2f, 1, 0);
-  const char* hint = gHkCap ? "PRESS ANY KEY, BUTTON OR STICK  (ESC CANCELS)" : "ENTER / CLICK: BIND    DEL: CLEAR    ESC: BACK";
-  text(x + w - 6 * u, y + 5 * u, u, hint, 0.6f, 0.6f, 0.6f, 1, 2);
-  gHkX[0] = x + 6 * u; gHkX[1] = x + w * 0.42f; gHkX[2] = x + w * 0.71f;
-  float iy = y + 16 * u;
-  text(gHkX[0], iy, sc, "ACTION", 1.0f, 0.55f, 0.2f, 0.9f, 0);
-  text(gHkX[1], iy, sc, "PRIMARY", 1.0f, 0.55f, 0.2f, 0.9f, 0);
-  text(gHkX[2], iy, sc, "SECONDARY", 1.0f, 0.55f, 0.2f, 0.9f, 0);
-  iy += th * 2.2f;
-  bool blink = fmodf((float)gNow, 0.8f) < 0.4f;
-  for (int i = 0; i < HK_COUNT; i++) {
-    if (i == HK_RESET) iy += row * 0.4f;
-    gHkY[i] = iy;
-    bool sel = i == gHkSel;
-    if (i < A_N) {
-      text(gHkX[0], iy, sc, ACT[i].label, 1, 1, 1, 1, 0);
-      for (int c = 0; c < 2; c++) {
-        char nm[64];
-        if (gHkCap && sel && c == gHkCol) snprintf(nm, sizeof nm, "%s", blink ? "PRESS..." : "");
-        else inName(gBind[i][c], nm, sizeof nm);
-        bool none = gBind[i][c] < 0 && !(gHkCap && sel && c == gHkCol);
-        text(gHkX[1 + c], iy, sc, nm, none ? 0.45f : 1.0f, none ? 0.45f : 1.0f, none ? 0.45f : 1.0f, 1, 0);
-        if (sel && c == gHkCol && nm[0] && !gHkCap) hoverUnderline(gHkX[1 + c], iy, sc, nm);
-      }
-    } else {
-      const char* lab = i == HK_RESET ? "RESET DEFAULTS" : "BACK";
-      text(gHkX[0], iy, sc, lab, 1, 1, 1, 1, 0);
-      if (sel) hoverUnderline(gHkX[0], iy, sc, lab);
-    }
-    iy += row;
-  }
-}
+static void drawOptions();  // (the OPTIONS page: after the shared panel layout below)
 
 // goochie's logo (uploads\image.png): flat concentric rings seen at a slant, one ring per gun in the gun's colour
 // (outermost SHAFT .. innermost PISTOL). Each band is the space between two ellipses: the inner one is narrower,
@@ -724,12 +787,6 @@ static void drawWeaponLogo(float cx, float cy, float rx) {
 }
 static void drawMenu() {
   float u = maxf(1, floorf(gScrH / 360));
-  if (gHotkeys) {
-    if (!gInMatch) uiRect(0, 0, gScrW, gScrH, 0.404f, 0.047f, 0.027f, 1);
-    else uiRect(0, 0, gScrW, gScrH, UI_INK, UI_INK, UI_INK, 0.72f);
-    drawHotkeys();
-    return;
-  }
   // the main menu (before a match): currant #670C07, with the left and right thirds of the screen black
   // (goochie); the in-match ESC menu dims the game behind it
   if (!gInMatch) {
@@ -757,6 +814,7 @@ static void drawMenu() {
     }
   }
   float pad = y;  // the title's gap to the top edge
+  if (gOptions) { drawOptions(); return; }
   y += capH(5 * u) + 16 * u;  // (no game / controls explanation: goochie)
   // network status lines sit under the title
   if (gNetStatus[0]) { text(cx, y, u, gNetStatus, 1, 0.9f, 0.5f, 1, 1); y += 12 * u; }
@@ -983,6 +1041,205 @@ static void drawDbg() {
   gDbgH = capH(u);
   static const char* const T[3] = {"DEBUG  (F1)", "GRADING", "COLOURS"};
   panelDraw(DBG_ROWS, 3, T, 170 * u, true, dbgLabel, gDbgY, gDbgXa, gDbgXb, gDbgSel);
+}
+
+// ---- OPTIONS page ---------------------------------------------------------------------------------------------------
+// goochie: laid out like F1's panels over the main menu: the settings in the left black third, the hotkey bindings in
+// the right one, and a preview of the crosshair at the screen's centre (where it sits in a match). The mouse works
+// both panels; the keyboard works the one it last touched (Tab swaps, Right on a plain row of the left panel or Left
+// on a primary binding crosses over). ESC (or BACK) returns to the main menu.
+// Left: PLAYER (name: type while it's picked, Backspace deletes), MOUSE, SOUND, VIDEO, GAME, CROSSHAIR (EDIT LAYER
+// picks one of the 3 layers, the next rows set that layer), RESET CROSSHAIR, BACK.
+static const std::vector<PanelRow> OPT_ROWS = [] {
+  std::vector<PanelRow> R;
+  auto add = [&](const char* h, int id) { R.push_back({0, h, id, -1}); };
+  add("PLAYER", MI_NAME);
+  add("MOUSE", MI_SENS);
+  add("SOUND", MI_VOL);
+  add("VIDEO", MI_FOV); add(nullptr, MI_FULL);
+  add("GAME", MI_PHYS);
+  add("CROSSHAIR", MI_XLAYER);
+  for (int K = 0; K < XK_N; K++) add(nullptr, MI_XK0 + K);
+  add(nullptr, MI_XOUT);
+  add("", MI_XRESET);
+  add("", MI_BACK);
+  return R;
+}();
+static float gOptY[MI_OPT_N], gOptXa[MI_OPT_N], gOptXb[MI_OPT_N];
+static bool optSlider(int i) { return i == MI_SENS || i == MI_FOV || i == MI_VOL || i == MI_XLAYER || (i >= MI_XK0 && i < MI_XK0 + XK_N); }
+static bool optToggle(int i) { return i == MI_PHYS || i == MI_FULL || i == MI_XOUT; }
+// Right: every action with its two binding slots, in groups. Up/Down picks a row, Left/Right a slot; Enter (or a
+// click on a slot) waits for the next input from any device (key, mouse button, wheel, gamepad button / trigger /
+// stick) and binds it there; it's taken off any other action it was on. ESC cancels the wait; Delete / Backspace
+// clears the slot. RESET DEFAULTS puts every binding back.
+static const std::vector<PanelRow> HK_ROWS = [] {
+  std::vector<PanelRow> R;
+  auto grp = [&](const char* h, std::initializer_list<int> ids) {
+    bool first = true;
+    for (int a : ids) { R.push_back({0, first ? h : nullptr, a, -1}); first = false; }
+  };
+  grp("MOVEMENT", {A_FWD, A_BACK, A_LEFT, A_RIGHT, A_JUMP, A_DASH});
+  grp("FIRING", {A_ATTACK1, A_ATTACK2});
+  grp("WEAPONS", {A_W1, A_W1 + 1, A_W1 + 2, A_W1 + 3, A_W1 + 4, A_W1 + 5, A_WLAST, A_WNEXT, A_WPREV});
+  grp("LOOK (GAMEPAD)", {A_LOOK_UP, A_LOOK_DOWN, A_LOOK_LEFT, A_LOOK_RIGHT});
+  grp("GAME", {A_SCORES, A_MENU, A_RESET, A_PHYSICS, A_FULLSCREEN});
+  grp("PANELS", {A_DEBUG, A_WEAPONS, A_PLAYER, A_SKELETON});
+  R.push_back({0, "", HK_RESET, -1});
+  return R;
+}();
+static void optClose() { gOptions = false; gHotkeys = false; gHkCap = false; gSel = MI_OPTIONS; sndSwitch(); }
+// the hotkeys panel's input; kb: it has the keyboard this frame
+static void hkInput(bool kb) {
+  if (gHkCap) {
+    if (++gHkCapFrames < 2) return;
+    if (gKeyHit[VK_ESCAPE]) { gHkCap = false; sndSwitch(); gKeyHit[VK_ESCAPE] = false; return; }
+    for (int in = 1; in < IN_N; in++)
+      if (inHit(in)) { hkBind(gHkSel, gHkCol, in); gHkCap = false; sndSwitch(); gSwallow = true; return; }
+    return;
+  }
+  auto activate = [&]() {
+    if (gHkSel < A_N) { gHkCap = true; gHkCapFrames = 0; }
+    else if (gHkSel == HK_RESET) { bindDefaults(); saveCfg(); }
+    sndSwitch();
+  };
+  if (kb) {
+    if (gKeyHit[VK_UP]) { gHkSel = panelStep(HK_ROWS, gHkSel, -1); sndSwitch(); }
+    if (gKeyHit[VK_DOWN]) { gHkSel = panelStep(HK_ROWS, gHkSel, 1); sndSwitch(); }
+    if (gKeyHit[VK_LEFT]) { if (gHkCol == 0 || gHkSel >= A_N) { gHotkeys = false; sndSwitch(); } else gHkCol = 0; }
+    if (gKeyHit[VK_RIGHT]) gHkCol = 1;
+    if ((gKeyHit[VK_DELETE] || gKeyHit[VK_BACK]) && gHkSel < A_N) { gBind[gHkSel][gHkCol] = -1; saveCfg(); sndSwitch(); }
+    if (gKeyHit[VK_RETURN]) activate();
+  }
+  // the mouse: hovering a row picks it (and, over a slot, the slot) and gives this panel the keyboard
+  static int lastMX = -1, lastMY = -1;
+  bool moved = gMouseX != lastMX || gMouseY != lastMY;
+  lastMX = gMouseX; lastMY = gMouseY;
+  int hover = -1;
+  if (gMouseX >= gHkX[0] - 6 * maxf(1, floorf(gScrH / 360)) && gMouseX < gHkX[3])
+    for (auto& r : HK_ROWS) if (gMouseY >= gHkY[r.id] - gHkRow * 0.25f && gMouseY < gHkY[r.id] + gHkRow * 0.75f) hover = r.id;
+  if (hover >= 0 && moved) { gHkSel = hover; gHotkeys = true; if (gMouseX >= gHkX[1]) gHkCol = gMouseX >= gHkX[2] ? 1 : 0; }
+  if (gLmbHit && hover >= 0) {
+    gHkSel = hover; gHotkeys = true;
+    if (hover >= A_N || gMouseX >= gHkX[1]) { if (hover < A_N) gHkCol = gMouseX >= gHkX[2] ? 1 : 0; activate(); }
+  }
+}
+static void optInput() {
+  if (gHkCap) { hkInput(true); return; }
+  if (gKeyHit[VK_ESCAPE]) { optClose(); return; }
+  if (gKeyHit[VK_TAB]) { gHotkeys = !gHotkeys; sndSwitch(); }
+  bool kb = !gHotkeys;  // (who has the keyboard is settled before either panel moves it)
+  hkInput(!kb);
+  if (gHkCap) return;
+  if (kb) {
+    if (gKeyHit[VK_UP]) { gOptSel = panelStep(OPT_ROWS, gOptSel, -1); sndSwitch(); }
+    if (gKeyHit[VK_DOWN]) { gOptSel = panelStep(OPT_ROWS, gOptSel, 1); sndSwitch(); }
+    bool adj = optSlider(gOptSel) || optToggle(gOptSel);
+    if (gKeyHit[VK_LEFT] && adj) menuAdjust(gOptSel, -1);
+    if (gKeyHit[VK_RIGHT]) { if (adj) menuAdjust(gOptSel, 1); else { gHotkeys = true; sndSwitch(); } }
+    if (gKeyHit[VK_RETURN] && !optSlider(gOptSel)) menuActivate(gOptSel);
+    if (gOptSel == MI_NAME) {
+      bool ch = false;
+      for (char c : gTyped) {
+        if (c >= 'a' && c <= 'z') c = (char)(c - 'a' + 'A');
+        if (((c >= '0' && c <= '9') || (c >= 'A' && c <= 'Z') || c == '-' || c == '_' || c == '.') && strlen(gName) < 15) {
+          size_t n = strlen(gName); gName[n] = c; gName[n + 1] = 0; ch = true;
+        }
+      }
+      if (gKeyHit[VK_BACK]) { size_t n = strlen(gName); if (n) { gName[n - 1] = 0; ch = true; } }
+      if (ch) saveCfg();
+    }
+  }
+  // the mouse over the left panel: hovering picks a row (and gives it the keyboard); a click steps a slider (its
+  // left half down, right half up) or uses the row; the wheel steps the slider under it
+  static int lastMX = -1, lastMY = -1;
+  bool moved = gMouseX != lastMX || gMouseY != lastMY;
+  lastMX = gMouseX; lastMY = gMouseY;
+  float h = capH(maxf(1, floorf(gScrH / 360)));
+  for (auto& r : OPT_ROWS) {
+    int i = r.id;
+    if (!(gMouseX >= gOptXa[i] && gMouseX < gOptXb[i] && gMouseY >= gOptY[i] - h * 0.3f && gMouseY < gOptY[i] + h * 1.0f)) continue;
+    if (moved) { gOptSel = i; gHotkeys = false; }
+    if (gLmbHit) {
+      gOptSel = i; gHotkeys = false; gSwallow = true;
+      if (optSlider(i)) menuAdjust(i, gMouseX < (gOptXa[i] + gOptXb[i]) * 0.5f ? -1 : 1);
+      else if (i != MI_NAME) menuActivate(i);
+      if (!gOptions) return;
+    }
+    if (gWheel && optSlider(i)) menuAdjust(i, gWheel > 0 ? 1 : -1);
+  }
+}
+static void drawHotkeyPanel(float x, float w) {
+  float u = maxf(1, floorf(gScrH / 360));
+  int nr = (int)HK_ROWS.size(), nh = 0, ng = 0;
+  for (auto& r : HK_ROWS) if (r.head) { if (r.head[0]) nh++; else ng++; }
+  // the text shrinks (never grows) until the three columns fit the panel's width and every row its height; the
+  // columns are as wide as their widest entry
+  float wl = textW("SECONDARY", u), wa = textW("PRIMARY", u), wb = textW("SECONDARY", u);
+  for (auto& r : HK_ROWS) {
+    if (r.id >= A_N) continue;
+    wl = maxf(wl, textW(ACT[r.id].label, u));
+    char nm[64];
+    inName(gBind[r.id][0], nm, sizeof nm); wa = maxf(wa, textW(nm, u));
+    inName(gBind[r.id][1], nm, sizeof nm); wb = maxf(wb, textW(nm, u));
+  }
+  wa = maxf(wa, textW("PRESS...", u)); wb = maxf(wb, textW("PRESS...", u));
+  float gapX = 8 * u;
+  float fitW = (w - 12 * u - 2 * gapX) / (wl + wa + wb);
+  float th1 = capH(u), room = gScrH - 16 * u - 26 * u;
+  float fitH = room / (nr * th1 * 1.6f + nh * th1 * 2.3f + ng * th1 * 1.15f);
+  float sc = u * clampf(minf(fitW, fitH), 0.55f, 1.0f), k = sc / u, th = capH(sc);
+  float head = th * 2.3f;
+  // (rows spread out again into whatever height is left, up to F1's spacing)
+  float row = th * clampf((room - nh * head - ng * head * 0.5f) / (nr * th), 1.6f, 1.9f);
+  float hk = head / (th * 2.5f), y = 8 * u;
+  gHkRow = row;
+  uiRect(x, y, w, 16 * u + nr * row + nh * head + ng * head * 0.5f + 8 * u, UI_INK, UI_INK, UI_INK, 1);
+  barRed(x, y, w, 1.5f * u);
+  gHkX[0] = x + 6 * u; gHkX[1] = gHkX[0] + wl * k + gapX; gHkX[2] = gHkX[1] + wa * k + gapX; gHkX[3] = x + w;
+  textRed(gHkX[0], y + 5 * u, u, "HOTKEYS");
+  textRed(gHkX[1], y + 5 * u, sc, "PRIMARY");
+  textRed(gHkX[2], y + 5 * u, sc, "SECONDARY");
+  bool blink = fmodf((float)gNow, 0.8f) < 0.4f;
+  float iy = y + 16 * u;
+  for (auto& r : HK_ROWS) {
+    if (r.head && !r.head[0]) iy += head * 0.5f;
+    else if (r.head) { iy += th * 0.6f * hk; textRed(gHkX[0], iy + th * 0.1f, sc, r.head); iy += th * 1.9f * hk; }
+    int i = r.id;
+    gHkY[i] = iy;
+    bool sel = gHotkeys && i == gHkSel;
+    if (i < A_N) {
+      text(gHkX[0], iy, sc, ACT[i].label, 1, 1, 1, 1, 0);
+      for (int c = 0; c < 2; c++) {
+        char nm[64];
+        bool cap = gHkCap && i == gHkSel && c == gHkCol;
+        if (cap) snprintf(nm, sizeof nm, "%s", blink ? "PRESS..." : "");
+        else inName(gBind[i][c], nm, sizeof nm);
+        bool none = gBind[i][c] < 0 && !cap;
+        if (none) snprintf(nm, sizeof nm, "-");
+        float g = none ? 0.45f : 1.0f;
+        text(gHkX[1 + c], iy, sc, nm, g, g, g, 1, 0);
+        if (sel && c == gHkCol && nm[0] && !gHkCap) hoverUnderline(gHkX[1 + c], iy, sc, nm);
+      }
+    } else {
+      text(gHkX[0], iy, sc, "RESET DEFAULTS", 1, 1, 1, 1, 0);
+      if (sel) hoverUnderline(gHkX[0], iy, sc, "RESET DEFAULTS");
+    }
+    iy += row;
+  }
+}
+static void drawOptions() {
+  float u = maxf(1, floorf(gScrH / 360));
+  float w = floorf(gScrW / 3) - 16 * u;
+  static const char* const T[1] = {"OPTIONS"};
+  panelDraw(OPT_ROWS, 1, T, w, false, menuLabel, gOptY, gOptXa, gOptXb, gHotkeys ? -1 : gOptSel);
+  drawHotkeyPanel(gScrW - w - 8 * u, w);
+  // the crosshair preview, at the very spot it sits in a match: a dark box with a world-grey middle
+  float cx = floorf(gScrW / 2), cy = floorf(gScrH / 2), B = 48 * u;
+  uiRect(cx - B, cy - B, 2 * B + 1, 2 * B + 1, UI_INK, UI_INK, UI_INK, 1);
+  barRed(cx - B, cy - B, 2 * B + 1, 1.5f * u);
+  textRed(cx - B + 6 * u, cy - B + 5 * u, u, "PREVIEW");
+  uiRect(cx - B + 4 * u, cy - B + 16 * u, 2 * B + 1 - 8 * u, 2 * B + 1 - 20 * u, 0.55f, 0.55f, 0.55f, 1);
+  xhDraw(cx, cy, false);
 }
 // ---- F2 weapon tuning panel ---------------------------------------------------------------------------------------
 // Two columns of knobs (LASER .. GRENADE on the left, the rest on the right), RESET WEAPONS last. Up/Down picks,
@@ -1490,14 +1747,9 @@ static void drawHud(bool scores) {
     text(floorf(sx + ox), floorf(sy + oy), sz, b, 1, 1, 1, a, 1);
   }
   // crosshair
-  float cx = floorf(W / 2), cy = floorf(H / 2), g = 3 * u, l = 5 * u, t = maxf(1, floorf(u * 0.7f));
-  float cr = gHitT > 0 ? 1.0f : 1.0f, cg = gHitT > 0 ? 0.2f : 1.0f, cb = gHitT > 0 ? 0.2f : 1.0f;
-  float arms[4][4] = {{cx - g - l, cy - t / 2, l, t}, {cx + g, cy - t / 2, l, t}, {cx - t / 2, cy - g - l, t, l}, {cx - t / 2, cy + g, t, l}};
-  if (!tvStatic) {
-    for (auto& a : arms) uiRect(a[0] - 1, a[1] - 1, a[2] + 2, a[3] + 2, UI_INK, UI_INK, UI_INK, 1);
-    for (auto& a : arms) uiRect(a[0], a[1], a[2], a[3], cr, cg, cb, 0.95f);
-    uiRect(cx - t / 2, cy - t / 2, t, t, cr, cg, cb, 0.95f);
-  }
+  // (goochie: composable, OPTIONS > CROSSHAIR; turns red for a moment on a hit)
+  float cx = floorf(W / 2), cy = floorf(H / 2);
+  if (!tvStatic) xhDraw(cx, cy, gHitT > 0);
   float big = 3 * u, small = u;
   // health / armour
   float by = H - 12 * u - capH(big);
@@ -1618,7 +1870,7 @@ static void drawHud(bool scores) {
       const Player& p = P[i];
       float ry = py + 26 * u + i * 18 * u;
       char b[32];
-      text(cols[0], ry, 1.5f * u > 1 ? floorf(1.5f * u) : u, i == 0 ? "YOU" : pname(1), p.col[0], p.col[1], p.col[2]);
+      text(cols[0], ry, 1.5f * u > 1 ? floorf(1.5f * u) : u, i == 0 ? (gName[0] ? gName : "YOU") : pname(1), p.col[0], p.col[1], p.col[2]);
       snprintf(b, sizeof b, "%d", p.frags); text(cols[1], ry, small, b, 1, 1, 1);
       snprintf(b, sizeof b, "%d", p.deaths); text(cols[2], ry, small, b, 1, 1, 1);
       snprintf(b, sizeof b, "%.0f", p.dmgDealt); text(cols[3], ry, small, b, 1, 1, 1);
@@ -2106,12 +2358,14 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
       else if (shotStage == 21 && !gGrabOut) {
         char p[MAX_PATH]; snprintf(p, sizeof p, "%s_menu.png", gShot);
         savePng(p, shotPx, gGrabW, gGrabH);
-        gOptions = true; gSel = MI_PHYS;
+        gOptions = true; gHotkeys = false; gOptSel = MI_XK0 + XK_SHAPE;
+        gXh[1][XK_SHAPE] = XS_CIRCLE; gXh[1][XK_SIZE] = 14; gXh[1][XK_COL] = 10;  // (a composed crosshair to look at)
         shotStage = 22; shotT0 = t;
       } else if (shotStage == 22 && t - shotT0 > 0.2) { gGrabOut = &shotPx; shotStage = 23; }
       else if (shotStage == 23 && !gGrabOut) {
         char p[MAX_PATH]; snprintf(p, sizeof p, "%s_options.png", gShot);
         savePng(p, shotPx, gGrabW, gGrabH);
+        xhDefaults();
         gOptions = false; gDbgOpen = true; gDbgSel = DBG_PRACTICE;
         shotStage = 24; shotT0 = t;
       } else if (shotStage == 24 && t - shotT0 > 0.2) { gGrabOut = &shotPx; shotStage = 25; }
@@ -2290,7 +2544,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
       if (actHit(A_PLAYER)) { gPlrOpen = !gPlrOpen; gDbgOpen = gWpnOpen = gSkOpen = false; sndSwitch(); }
       if (actHit(A_SKELETON)) { gSkOpen = !gSkOpen; gDbgOpen = gWpnOpen = gPlrOpen = false; gSkDrag = gSkPan = -1; sndSwitch(); }
     }
-    if (gMenu && gHotkeys) hkInput();
+    if (gMenu && gOptions && !(gWpnOpen || gPlrOpen || gSkOpen || gDbgOpen)) optInput();
     else if (gMenu && gWpnOpen) wpnInput();
     else if (gMenu && gPlrOpen) plrInput();
     else if (gMenu && gSkOpen) skInput();

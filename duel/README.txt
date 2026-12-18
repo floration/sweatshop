@@ -187,7 +187,7 @@ THE MAP: "UNBALANCED BY ACID" (goochie's uploads\acidwdm2_converted.map)
   and the teleporters as one-way links. It can't route to the red armour or the lowest spawn (those take jumps
   it doesn't attempt), but goes everywhere else.
 
-CONTROLS (the defaults: every one is an action you can rebind in OPTIONS > HOTKEYS, see below)
+CONTROLS (the defaults: every one is an action you can rebind in OPTIONS' HOTKEYS panel, see below)
   WASD            move (strafe-jumping works; hold SPACE to keep hopping)
   SPACE           jump
   Mouse 1         strong fire          SHIFT     weak fire          Mouse 2   dash / walljump
@@ -199,7 +199,9 @@ CONTROLS (the defaults: every one is an action you can rebind in OPTIONS > HOTKE
                   at sensitivity 3), A jump, RT strong fire, LT weak fire, LB dash, RB / Y next / previous
                   weapon, X last weapon, BACK scores, START menu. In menus and panels the d-pad or left stick
                   moves, A selects, B goes back.
-  HOTKEYS         (OPTIONS > HOTKEYS) every action with two binding slots. Up/Down picks a row, Left/Right a
+  HOTKEYS         (the right-hand panel of OPTIONS) every action with two binding slots, in groups (MOVEMENT,
+                  FIRING, WEAPONS, LOOK (GAMEPAD), GAME, PANELS); its text shrinks to fit the panel, the columns
+                  as wide as their widest entry, an empty slot shows "-". Up/Down picks a row, Left/Right a
                   slot; Enter or a click on a slot waits for the next input from any device (a key, a mouse
                   button 1-5, the wheel up / down, a gamepad button, trigger or stick direction) and binds it;
                   that input is taken off any other action. ESC cancels the wait, Delete / Backspace clears a
@@ -226,8 +228,25 @@ CONTROLS (the defaults: every one is an action you can rebind in OPTIONS > HOTKE
                   JOIN or HOST starts one, or PRACTICE in the F1 panel (until then ESC doesn't close the
                   menu and nothing is simulated). In a match ESC brings the same menu back over the dimmed
                   game, with RESUME.
-  OPTIONS         a page of the menu holding PHYSICS, SENSITIVITY, FOV, VOLUME, FULLSCREEN and HOTKEYS; BACK or ESC
-                  returns to the main list
+  OPTIONS         laid out like the F1 panels over the main menu: the settings in a panel in the left black
+                  third, the HOTKEYS panel (below) in the right one, and a crosshair PREVIEW box at the screen's
+                  centre, exactly where the crosshair sits in a match. Left panel groups: PLAYER (NAME: type
+                  while it's picked, Backspace deletes; letters, digits, - _ . up to 15; shown on the scoreboard
+                  and sent to the other player online, who sees it instead of ENEMY), MOUSE (SENSITIVITY), SOUND
+                  (VOLUME), VIDEO (FOV, FULLSCREEN), GAME (PHYSICS), CROSSHAIR, then RESET CROSSHAIR and BACK.
+                  The mouse works both panels (hover picks, click uses or steps a value: left half down, right
+                  half up; the wheel steps too). The keyboard works whichever panel it last touched: Tab swaps,
+                  Right on a plain row (NAME, RESET, BACK) jumps to the hotkeys, Left on a primary binding jumps
+                  back. ESC or BACK returns to the main list.
+  CROSSHAIR       (OPTIONS > CROSSHAIR) composable: three layers stacked at the centre. EDIT LAYER < 1-3 > picks
+                  the layer the rows below change: SHAPE (NONE, DOT, CROSS, X, T, SIDE LINES, UP / DOWN LINES,
+                  CHEVRON, BOX, FILLED BOX, CIRCLE, DISC), SIZE (arm length / half-width / radius, 0-60),
+                  THICKNESS (1-12), GAP (from the centre, 0-40; for lines, X, T and the chevron), COLOUR (WHITE,
+                  BLACK, RED, ORANGE, YELLOW, GREEN, CYAN, BLUE, PURPLE, PINK, or WEAPON = the held gun's colour)
+                  and OPACITY %. BLACK OUTLINE puts a 1 px UI-black edge round every layer (drawn under all of
+                  them). Sizes are pixels at 720p, scaled with the window height. Every layer still flashes red
+                  on a hit. The default is the old one: a white cross (10 long, gap 6, 1 thick) with a 1 px dot,
+                  outlined. Saved as xh_out and xh_<layer>_<knob> in duel.cfg.
   ESC             menu (join, host, options, quit); just the title and
                   the items, no game / controls explanation text. In both menus the hovered / selected
                   item has no background bar and no colour change: a white underline (with the text's black
