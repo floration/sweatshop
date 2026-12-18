@@ -192,8 +192,9 @@ TEST MODE (30 fps, like the original hardware games)
   still following your health). More bile restarts the 30 s. Poison wears off by itself and never takes your last
   point of health. Shot dead it collapses over 1.1 s and then lies completely still. Its eyes burn orange-red like the crawler's (same glow, same trails, same dying flicker); it uses its own 8-bit atlas (VRAM x448 y256). Speed and turning come from the
   editor's per-type settings like the others.
-  Both monsters wear goochie's low-poly human skull (models\low_poly_human_skull.glb next to the exe, read at run time
-  like the props, never embedded; build.bat copies it there from uploads\). It is scaled to each head, its colour
+  Both monsters wear StarkCrafts' PSX bone skull (goochie's uploads\PSX_BoneSkull_byStarkCrafts.zip): build.bat
+  unpacks the zip and puts models\PSX_BoneSkull.obj / .mtl / .png (its 128px texture) next to the exe, read at run time
+  like the props, never embedded. The model loader reads Wavefront .obj as well as .glb now. It is scaled to each head, its colour
   texture resampled into the monster's atlas, and it brings its own jaw. Without the file they fall back to the old
   lathed skull with the box jaw. Aiming turns you toward the nearest
   zombie you can see; 5 handgun hits put it down. Condition (STABLE/INJURED/CRITICAL, green/orange/red) is top right with a

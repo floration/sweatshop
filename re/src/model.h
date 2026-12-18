@@ -109,8 +109,50 @@ struct ModelLib {
         if (file.empty()) return nullptr; auto it = models.find(file); if (it != models.end()) return &it->second;
         Model& m = models[file]; m.file = file; load(m); if (!m.ok) LOG("model %s: %s", file.c_str(), m.err.c_str()); return &m;
     }
+    // Wavefront .obj (with its .mtl): v / vt / vn / f, polygons fanned into triangles. The colour texture is the mtl's
+    // map_Kd looked up beside the .obj (by file name), else <name>.png beside it, else in textures\.
+    void loadObj(Model& md, const std::string& path) {
+        FILE* f = fopen(path.c_str(), "rb"); if (!f) { md.err = "missing (" + path + ")"; return; }
+        std::string txt; { char b[65536]; size_t n; while ((n = fread(b, 1, sizeof b, f)) > 0) txt.append(b, n); } fclose(f);
+        std::string mdir = path.substr(0, path.find_last_of('\\')), base = path.substr(0, path.size() - 4);
+        std::vector<vec3> P, N; std::vector<float> T; std::map<std::string, int> matImg; int curImg = -1; std::string curMat;
+        auto loadImg = [&](const std::string& mapKd) -> int {
+            std::vector<std::string> tries; if (!mapKd.empty()) { size_t s = mapKd.find_last_of("/\\"); std::string nm = s == std::string::npos ? mapKd : mapKd.substr(s + 1); tries.push_back(mdir + "\\" + nm); tries.push_back(texDir + "\\" + nm); }
+            tries.push_back(base + ".png"); size_t s2 = base.find_last_of('\\'); tries.push_back(texDir + "\\" + base.substr(s2 + 1) + ".png");
+            for (auto& t : tries) { std::vector<u32> px; int w = 0, h = 0; std::wstring wt(t.begin(), t.end()); if (decodeImageWIC(0, 0, &wt, px, w, h)) return addImage(t, px, w, h); }
+            return -1; };
+        auto lines = [](const std::string& s, auto fn) { size_t i = 0; while (i < s.size()) { size_t e = s.find_first_of("\r\n", i); if (e == std::string::npos) e = s.size(); if (e > i) fn(s.substr(i, e - i)); i = e + 1; } };
+        lines(txt, [&](const std::string& ln) {
+            const char* c = ln.c_str(); while (*c == ' ' || *c == '\t') c++;
+            if (!strncmp(c, "mtllib ", 7)) { std::string mf = c + 7; FILE* m = fopen((mdir + "\\" + mf).c_str(), "rb"); if (!m) return; std::string mt; char b[4096]; size_t n; while ((n = fread(b, 1, sizeof b, m)) > 0) mt.append(b, n); fclose(m);
+                std::string name; lines(mt, [&](const std::string& l2) { const char* d = l2.c_str(); while (*d == ' ' || *d == '\t') d++;
+                    if (!strncmp(d, "newmtl ", 7)) { name = d + 7; matImg[name] = -2; } else if (!strncmp(d, "map_Kd ", 7) && !name.empty()) matImg[name] = loadImg(d + 7); }); }
+            else if (!strncmp(c, "usemtl ", 7)) { curMat = c + 7; auto it = matImg.find(curMat); if (it == matImg.end() || it->second == -2) matImg[curMat] = loadImg(""); curImg = matImg[curMat]; }
+            else if (c[0] == 'v' && c[1] == ' ') { float x = 0, y = 0, z = 0; sscanf(c + 2, "%f %f %f", &x, &y, &z); P.push_back(V(x, y, z)); }
+            else if (c[0] == 'v' && c[1] == 't') { float u = 0, v = 0; sscanf(c + 3, "%f %f", &u, &v); T.push_back(u); T.push_back(1 - v); }   // obj's v runs up, the images' down
+            else if (c[0] == 'v' && c[1] == 'n') { float x = 0, y = 0, z = 0; sscanf(c + 3, "%f %f %f", &x, &y, &z); N.push_back(V(x, y, z)); }
+            else if (c[0] == 'f' && c[1] == ' ') {
+                struct FV { int p = -1, t = -1, n = -1; }; std::vector<FV> fv; const char* q = c + 2;
+                while (*q) { while (*q == ' ' || *q == '\t') q++; if (!*q) break; FV v; int k = 0; long a[3] = { 0, 0, 0 };
+                    while (*q && *q != ' ' && *q != '\t') { if (*q == '/') { k++; q++; continue; } char* e; long x = strtol(q, &e, 10); if (e == q) { q++; continue; } if (k < 3) a[k] = x; q = e; }
+                    auto res = [](long i, size_t n) { return i > 0 ? (int)i - 1 : i < 0 ? (int)n + (int)i : -1; };
+                    v.p = res(a[0], P.size()); v.t = res(a[1], T.size() / 2); v.n = res(a[2], N.size()); fv.push_back(v); }
+                for (size_t i = 1; i + 1 < fv.size(); i++) { MTri t; t.img = curImg; FV vv[3] = { fv[0], fv[i], fv[i + 1] }; bool ok = true;
+                    for (int j = 0; j < 3; j++) { if (vv[j].p < 0 || vv[j].p >= (int)P.size()) { ok = false; break; } t.p[j] = P[vv[j].p]; t.uv[j][0] = vv[j].t >= 0 && vv[j].t * 2 + 1 < (int)T.size() ? T[vv[j].t * 2] : 0; t.uv[j][1] = vv[j].t >= 0 && vv[j].t * 2 + 1 < (int)T.size() ? T[vv[j].t * 2 + 1] : 0; }
+                    if (!ok) continue; vec3 fn = cross(t.p[1] - t.p[0], t.p[2] - t.p[0]); if (len(fn) < 1e-12f) continue; fn = norm(fn);
+                    for (int j = 0; j < 3; j++) t.n[j] = vv[j].n >= 0 && vv[j].n < (int)N.size() && len(N[vv[j].n]) > 1e-6f ? norm(N[vv[j].n]) : fn;
+                    md.tris.push_back(t); } } });
+        finish(md);
+    }
+    // re-centre: footprint centred on x/z 0, standing on y 0
+    void finish(Model& md) {
+        if (md.tris.empty()) { md.err = "no triangles"; return; }
+        vec3 mn = V(1e9f, 1e9f, 1e9f), mx = -mn; for (auto& t : md.tris) for (auto& p : t.p) { mn = V(tmin(mn.x, p.x), tmin(mn.y, p.y), tmin(mn.z, p.z)); mx = V(tmax(mx.x, p.x), tmax(mx.y, p.y), tmax(mx.z, p.z)); }
+        vec3 o = V((mn.x + mx.x) * .5f, mn.y, (mn.z + mx.z) * .5f); for (auto& t : md.tris) for (auto& p : t.p) p = p - o; md.mn = mn - o; md.mx = mx - o; md.ok = true;
+    }
     void load(Model& md) {
-        std::string path = pathOf(md.file); FILE* f = fopen(path.c_str(), "rb"); if (!f) { md.err = "missing (" + path + ")"; return; }
+        std::string path = pathOf(md.file); if (path.size() > 4 && _stricmp(path.c_str() + path.size() - 4, ".obj") == 0) { loadObj(md, path); return; }
+        FILE* f = fopen(path.c_str(), "rb"); if (!f) { md.err = "missing (" + path + ")"; return; }
         std::string mdir = path.substr(0, path.find_last_of('\\')), tdir = mdir.size() > 7 && _stricmp(mdir.c_str() + mdir.size() - 6, "models") == 0 ? mdir.substr(0, mdir.size() - 6) + "textures" : texDir;
         std::vector<u8> d; { u8 b[65536]; size_t n; while ((n = fread(b, 1, sizeof b, f)) > 0) d.insert(d.end(), b, b + n); } fclose(f);
         auto rd32 = [&](size_t o) { return o + 4 <= d.size() ? (u32)d[o] | (u32)d[o + 1] << 8 | (u32)d[o + 2] << 16 | (u32)d[o + 3] << 24 : 0u; };
@@ -165,10 +207,7 @@ struct ModelLib {
                     if (okv && len(cross(t.p[1] - t.p[0], t.p[2] - t.p[0])) > 1e-10f) md.tris.push_back(t); }
             }
         }
-        if (md.tris.empty()) { md.err = "no triangles"; return; }
-        // re-centre: footprint centred on x/z 0, standing on y 0
-        vec3 mn = V(1e9f, 1e9f, 1e9f), mx = -mn; for (auto& t : md.tris) for (auto& p : t.p) { mn = V(tmin(mn.x, p.x), tmin(mn.y, p.y), tmin(mn.z, p.z)); mx = V(tmax(mx.x, p.x), tmax(mx.y, p.y), tmax(mx.z, p.z)); }
-        vec3 o = V((mn.x + mx.x) * .5f, mn.y, (mn.z + mx.z) * .5f); for (auto& t : md.tris) for (auto& p : t.p) p = p - o; md.mn = mn - o; md.mx = mx - o; md.ok = true;
+        finish(md);
     }
 };
 static ModelLib g_models;

@@ -22,10 +22,23 @@ for %%z in (uploads\*.zip.001) do if not exist "obj\unpack\%%~nz\.unpacked" (
   if not exist obj mkdir obj
   powershell -NoProfile -Command "$p='%%z'; $base=$p.Substring(0,$p.Length-4); $parts=Get-ChildItem ($base+'.*') | Sort-Object Name; $out='obj\'+[IO.Path]::GetFileName($base); $fs=[IO.File]::Create($out); foreach($f in $parts){ $b=[IO.File]::ReadAllBytes($f.FullName); $fs.Write($b,0,$b.Length) }; $fs.Close(); $dst='obj\unpack\'+[IO.Path]::GetFileNameWithoutExtension($base); Expand-Archive -Force $out $dst; Get-ChildItem -Recurse $dst -Filter *.zip | ForEach-Object { Expand-Archive -Force $_.FullName (Join-Path $_.DirectoryName $_.BaseName); Remove-Item $_.FullName }; Set-Content ($dst+'\.unpacked') 'ok'; Get-ChildItem -Recurse $dst | Where-Object { -not $_.PSIsContainer } | ForEach-Object { '{0,10} {1}' -f $_.Length, $_.FullName.Substring((Resolve-Path $dst).Path.Length) } | Set-Content ($dst+'\.list.txt')"
 )
+rem Plain zips goochie uploads (name.zip) are unpacked the same way, once
+for %%z in (uploads\*.zip) do if not exist "obj\unpack\%%~nz\.unpacked" (
+  if not exist obj mkdir obj
+  powershell -NoProfile -Command "$dst='obj\unpack\%%~nz'; Expand-Archive -Force '%%z' $dst; Set-Content ($dst+'\.unpacked') 'ok'; Get-ChildItem -Recurse $dst | Where-Object { -not $_.PSIsContainer } | ForEach-Object { '{0,10} {1}' -f $_.Length, $_.FullName.Substring((Resolve-Path $dst).Path.Length) } | Set-Content ($dst+'\.list.txt')"
+)
 rem Asset packs stay OUTSIDE the exe: every models\ and textures\ folder found in an unpacked pack is copied next to re.exe
 rem (missing or changed files only). The game reads them from there at run time.
 if exist obj\unpack powershell -NoProfile -Command "Get-ChildItem obj\unpack -Recurse -Directory | Where-Object { $_.Name -eq 'models' -or $_.Name -eq 'textures' } | ForEach-Object { $d=$_.Name.ToLower(); New-Item -ItemType Directory -Force $d | Out-Null; Get-ChildItem $_.FullName -File | ForEach-Object { $t=Join-Path $d $_.Name; if(-not (Test-Path $t) -or (Get-Item $t).Length -ne $_.Length){ Copy-Item $_.FullName $t } } }"
-rem goochie's skull model (both monsters wear it) goes next to the exe in models\, read at run time like the props
+rem The skull both monsters wear: StarkCrafts' PSX bone skull from goochie's zip (obj + mtl, the 128px texture as PSX_BoneSkull.png)
+set "SKD=obj\unpack\PSX_BoneSkull_byStarkCrafts\PSX_BoneSkull"
+if exist "%SKD%\PSX_BoneSkull.obj" (
+  if not exist models mkdir models
+  if not exist models\PSX_BoneSkull.obj copy /y "%SKD%\PSX_BoneSkull.obj" models\PSX_BoneSkull.obj >nul
+  if not exist models\PSX_BoneSkull.mtl copy /y "%SKD%\PSX_BoneSkull.mtl" models\PSX_BoneSkull.mtl >nul
+  if not exist models\PSX_BoneSkull.png copy /y "%SKD%\BoneSkull_128px.png" models\PSX_BoneSkull.png >nul
+)
+rem (the earlier skull, no longer worn) goes next to the exe in models\, read at run time like the props
 if exist uploads\low_poly_human_skull.glb if not exist models\low_poly_human_skull.glb (
   if not exist models mkdir models
   copy /y uploads\low_poly_human_skull.glb models\low_poly_human_skull.glb >nul

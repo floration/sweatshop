@@ -15,7 +15,7 @@ struct CMesh { std::vector<vec3> v, n; std::vector<HeadFace> f; };
 // goochie's low-poly human skull (models\low_poly_human_skull.glb next to the exe, read at run time like the props):
 // both monsters wear it. Scaled so its crown sits at 'top' and its chin at 'chin' (skull space: +y up, face toward -z),
 // its colour texture resampled into the atlas rect r. False when the file isn't there (the lathed skull stays).
-static const char* SKULL_GLB = "low_poly_human_skull.glb";
+static const char* SKULL_GLB = "PSX_BoneSkull.obj";   /* StarkCrafts' PSX bone skull (goochie's pick), its 128px texture as PSX_BoneSkull.png */
 static bool skullFromGlb(CMesh& m, ZPaint& P, ARect r, float chin, float top, vec3 eyes[2], float flip = 1) {
     const Model* md = g_models.get(SKULL_GLB); if (!md || !md->ok) return false;
     float H = md->mx.y - md->mn.y; if (H < 1e-6f) return false; float k = (top - chin) / H;
