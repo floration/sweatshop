@@ -23,6 +23,7 @@ static bool gFullscreen = false;
 static bool gCgaz = true;
 static bool gDbgHitbox = false;  // F1 debug menu: draw player hitboxes as wireframe
 static bool gDbgOpen = false;
+static bool gShowSpeed = false, gShowFps = false;  // F1 HUD: your speed under the crosshair, frames per second top right
 static bool gThird = false;  // F1 debug menu: third person orbit camera
 // F1 debug menu: colour grading (post.frag), applied to the 3D frame only, never the HUD
 struct GradeKnob { const char* key; const char* label; int mn, mx, step, def, v; };
@@ -285,6 +286,8 @@ static void loadCfg() {
     // (trail_t2: a new key, so a saved 1.25 gives way to the 0.5 default)
     else if (!strcmp(k, "zap_inv")) gZapInvert = atoi(v) != 0;
     else if (!strcmp(k, "bot_immortal")) gBotImmortal = atoi(v) != 0;
+    else if (!strcmp(k, "show_speed")) gShowSpeed = atoi(v) != 0;
+    else if (!strcmp(k, "show_fps")) gShowFps = atoi(v) != 0;
     else if (!strcmp(k, "zap_frames")) gZapFrames = (int)clampf((float)atoi(v), ZAP_FRAMES_MIN, ZAP_FRAMES_MAX);
     else if (!strcmp(k, "trail_t2")) FT_LIFE = clampf((float)atof(v), 0.05f, FT_LIFE_MAX);
     else if (!strcmp(k, "trails")) { int m = atoi(v); for (int t = 0; t < TRAIL_N; t++) gTrailOn[t] = (m >> t) & 1; }
@@ -322,6 +325,7 @@ static void saveCfg() {
   for (auto& gk : gCharK) fprintf(f, "%s %d\n", gk.key, gk.v);
   fprintf(f, "tshadow2 %d\nlevel %d\n", gTextShadow, gLevel);
   { int m = 0; for (int t = 0; t < TRAIL_N; t++) m |= gTrailOn[t] ? 1 << t : 0; fprintf(f, "trails %d\ntrail_t2 %.2f\nzap_frames %d\nzap_inv %d\nbot_immortal %d\n", m, FT_LIFE, gZapFrames, gZapInvert ? 1 : 0, gBotImmortal ? 1 : 0); }
+  fprintf(f, "show_speed %d\nshow_fps %d\n", gShowSpeed ? 1 : 0, gShowFps ? 1 : 0);
   fprintf(f, "wver %d\n", WCFG_VER);
   for (auto& t : gWT) fprintf(f, "w_%s %g\n", t.key, *t.v);
   for (int a = 0; a < A_N; a++) fprintf(f, "bind_%s %d,%d\n", ACT[a].key, gBind[a][0], gBind[a][1]);
@@ -856,7 +860,8 @@ static void panelDraw(const std::vector<PanelRow>& R, int ncol, const char* cons
 // DBG_PRACTICE starts (or restarts) a practice match: goochie moved it here from the ESC menu
 // (goochie: everything about the players, hitboxes, matcap, third person and the CHARACTER knobs, moved to F3)
 // (goochie: BOT IMMORTAL moved here from F3, it's about the match, not the player model)
-enum { DBG_PRACTICE, DBG_LEVEL, DBG_BOT, DBG_BOTIMM, DBG_WDEPTH, DBG_DFOG, DBG_VFOG, DBG_TSHADOW, DBG_GRADE0 };
+enum { DBG_PRACTICE, DBG_LEVEL, DBG_BOT, DBG_BOTIMM, DBG_WDEPTH, DBG_DFOG, DBG_VFOG, DBG_TSHADOW, DBG_SPEED, DBG_FPS,
+       DBG_GRADE0 };
 static const int DBG_GRESET = DBG_GRADE0 + NGRADE, DBG_COL0 = DBG_GRESET + 1, DBG_CRESET = DBG_COL0 + NCOLK,
                  DBG_COUNT = DBG_CRESET + 1;
 static int gDbgSel = 0;
@@ -870,7 +875,7 @@ static const std::vector<PanelRow> DBG_ROWS = [] {
   add(0, "WORLD", DBG_GRADE0 + GR_FLAT); add(0, nullptr, DBG_GRADE0 + GR_AO);
   add(0, nullptr, DBG_DFOG); add(0, nullptr, DBG_VFOG); add(0, nullptr, DBG_WDEPTH);
   for (int g = GR_OUTLINE; g <= GR_ODIST; g++) add(0, g == GR_OUTLINE ? "WORLD OUTLINES" : nullptr, DBG_GRADE0 + g);
-  add(0, "HUD", DBG_TSHADOW);
+  add(0, "HUD", DBG_TSHADOW); add(0, nullptr, DBG_SPEED); add(0, nullptr, DBG_FPS);
   for (int g = GR_EXPO; g <= GR_VIG; g++) add(1, g == GR_EXPO ? "COLOUR GRADING" : nullptr, DBG_GRADE0 + g);
   for (int g = GR_POSTER; g <= GR_HSIZE; g++) add(1, g == GR_POSTER ? "STYLIZE" : nullptr, DBG_GRADE0 + g);
   add(1, "", DBG_GRESET);
@@ -919,6 +924,8 @@ static void dbgLabel(int i, char* out, size_t n) {
     case DBG_DFOG: snprintf(out, n, "DISTANCE FOG  < %d >", gDistFog); break;
     case DBG_VFOG: snprintf(out, n, "VOLUME FOG  < %d >", gVolFog); break;
     case DBG_TSHADOW: snprintf(out, n, "TEXT SHADOW  < %d >", gTextShadow); break;
+    case DBG_SPEED: snprintf(out, n, "SHOW SPEED  < %s >", gShowSpeed ? "ON" : "OFF"); break;
+    case DBG_FPS: snprintf(out, n, "SHOW FPS  < %s >", gShowFps ? "ON" : "OFF"); break;
   }
 }
 static bool dbgSlider(int i) { return i == DBG_DFOG || i == DBG_VFOG || i == DBG_TSHADOW || dbgKnob(i) != nullptr; }
@@ -949,6 +956,8 @@ static void dbgToggle(int i, int dir = 1) {
     case DBG_GRESET: for (auto& gk : gGrade) gk.v = gk.def; break;
     case DBG_CRESET: for (auto& gk : gColK) gk.v = gk.def; break;
     case DBG_WDEPTH: gWorldDepth = !gWorldDepth; break;
+    case DBG_SPEED: gShowSpeed = !gShowSpeed; break;
+    case DBG_FPS: gShowFps = !gShowFps; break;
     case DBG_DFOG: gDistFog = std::max(0, std::min(100, gDistFog + 5 * dir)); break;
     case DBG_VFOG: gVolFog = std::max(0, std::min(100, gVolFog + 5 * dir)); break;
     case DBG_TSHADOW: gTextShadow = std::max(0, std::min(20, gTextShadow + dir)); atlasReset(); gFontDirty = true; break;
@@ -1562,6 +1571,20 @@ static void drawHud(bool scores) {
   // the match clock: top-left corner, as big as the health / armor numbers (goochie), white
   int secs = MATCH_SECONDS - (int)floorf(gTime);
   hudNumber(14 * u, 8 * u, big, secs > 0 ? secs : 0, 1, 1, 1, 0);
+  // F1 HUD debug readouts (goochie): SHOW SPEED - your horizontal speed in units per second, just under the
+  // crosshair (updated every frame, rounded); SHOW FPS - rendered frames per second, top right, counted over each
+  // half second
+  {
+    static double fpsT0 = 0; static int fpsN = 0; static float fps = 0;
+    fpsN++;
+    if (fpsT0 == 0) fpsT0 = gNow;
+    if (gNow - fpsT0 >= 0.5) { fps = (float)(fpsN / (gNow - fpsT0)); fpsN = 0; fpsT0 = gNow; }
+    if (gShowFps) { char b[32]; snprintf(b, sizeof b, "%d FPS", (int)(fps + 0.5f)); text(W - 14 * u, 8 * u, u, b, 1, 1, 1, 1, 2); }
+    if (gShowSpeed && me.alive && !tvStatic) {
+      char b[32]; snprintf(b, sizeof b, "%d", (int)(sqrtf(me.vel.x * me.vel.x + me.vel.y * me.vel.y) + 0.5f));
+      text(cx, cy + 12 * u, u, b, 1, 1, 1, 1, 1);
+    }
+  }
   if (gMsgT > 0) text(W / 2, H * 0.3f, 2 * u, gMsg, 1, 0.85f, 0.4f, minf(gMsgT, 1.0f), 1);
   if (!me.alive) {
     text(W / 2, H * 0.62f, 2 * u, me.respawnT > 0 ? "..." : "CLICK TO RESPAWN", 1, 1, 1, 1, 1);

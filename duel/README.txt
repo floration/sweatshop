@@ -298,7 +298,10 @@ CONTROLS (the defaults: every one is an action you can rebind in OPTIONS > HOTKE
                       WALLS / CEILING for the flat world, then DISTANCE FOG (also the background), VOLUME
                       FOG, then DEPTH NEAR / DEPTH FAR (the z-buffer view is drawn as a blend from the near
                       colour to the far one, default black -> white). RESET COLOURS puts them back.
-                    HUD: TEXT SHADOW - length of the HUD text's black shadow, down and to the right, in
+                    HUD: SHOW SPEED - your horizontal speed (units per second) as a small number just
+                      under the crosshair. SHOW FPS - frames per second in the top-right corner (counted
+                      every half second). Both off by default, saved as show_speed / show_fps.
+                    TEXT SHADOW - length of the HUD text's black shadow, down and to the right, in
                                pixels x the UI scale (0 = none, default 2, up to 20)
   F2              weapon tuning panel (see WEAPON TUNING)
   F3              PLAYER panel (goochie moved everything about the players here from F1; same controls).
