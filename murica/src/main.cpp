@@ -25,12 +25,13 @@ static void writeSave() {
     fprintf(f, "hiscore %lld\nwindow %d\nsound %d\nmusic %d\n", g.hiscore, g_scaleMode, g_au.sfxOn ? 1 : 0, g_au.musicOn ? 1 : 0); fclose(f);
 }
 
+static int curScale();
 // ---------------------------------------------------------------- Windows 3.1 chrome
 static const int TB_Y = 4, TB_H = 19, MB_Y = 24, MB_H = 19, PN_Y = 44, PN_Y1 = 98;
 struct MenuItem { const char* label; const char* key; int id; };
 enum { M_NEW = 1, M_PAUSE, M_EXIT, M_SOUND, M_MUSIC, M_SMALL, M_MEDIUM, M_LARGE, M_FPS, M_HOWTO, M_ABOUT, M_MIN, M_CLOSE };
 static const MenuItem MENU_FILE[] = { { "New Game", "F2", M_NEW }, { "Pause", "P", M_PAUSE }, { 0, 0, 0 }, { "Exit", "Alt+F4", M_EXIT } };
-static const MenuItem MENU_OPT[] = { { "Sound", "", M_SOUND }, { "Music", "", M_MUSIC }, { 0, 0, 0 }, { "Small Window", "", M_SMALL }, { "Medium Window", "", M_MEDIUM }, { "Large Window", "", M_LARGE }, { 0, 0, 0 }, { "Show FPS", "", M_FPS } };
+static const MenuItem MENU_OPT[] = { { "Sound", "", M_SOUND }, { "Music", "", M_MUSIC }, { 0, 0, 0 }, { "Window 1x", "", M_SMALL }, { "Window 2x", "", M_MEDIUM }, { "Window 3x", "", M_LARGE }, { 0, 0, 0 }, { "Show FPS", "", M_FPS } };
 static const MenuItem MENU_HELP[] = { { "How to Play", "F1", M_HOWTO }, { 0, 0, 0 }, { "About CASH & FREEDOM...", "", M_ABOUT } };
 static const MenuItem MENU_SYS[] = { { "Minimize", "", M_MIN }, { 0, 0, 0 }, { "Close", "Alt+F4", M_CLOSE } };
 struct MenuDef { const char* title; const MenuItem* items; int n; int x; };
@@ -39,7 +40,7 @@ static int menuTitleW(int i) { return textW(g_menus[i].title) + 14; }
 static Game::R menuBox(int m) { int w = 0; for (int i = 0; i < g_menus[m].n; i++) if (g_menus[m].items[i].label) w = tmax(w, textW(g_menus[m].items[i].label) + textW(g_menus[m].items[i].key) + 50); int h = 4;
     for (int i = 0; i < g_menus[m].n; i++) h += g_menus[m].items[i].label ? 18 : 8; return { g_menus[m].x, m == 3 ? TB_Y + TB_H : MB_Y + MB_H, w, h }; }
 static int menuItemAt(int m, int x, int y) { Game::R b = menuBox(m); if (!b.in(x, y)) return -1; int yy = b.y + 2; for (int i = 0; i < g_menus[m].n; i++) { int h = g_menus[m].items[i].label ? 18 : 8; if (y >= yy && y < yy + h) return g_menus[m].items[i].label ? i : -1; yy += h; } return -1; }
-static bool menuChecked(int id) { return (id == M_SOUND && g_au.sfxOn) || (id == M_MUSIC && g_au.musicOn) || (id == M_SMALL && g_scaleMode == 0) || (id == M_MEDIUM && g_scaleMode == 1) || (id == M_LARGE && g_scaleMode == 2) || (id == M_FPS && g_showFps) || (id == M_PAUSE && g_paused); }
+static bool menuChecked(int id) { return (id == M_SOUND && g_au.sfxOn) || (id == M_MUSIC && g_au.musicOn) || (id == M_SMALL && curScale() == 1) || (id == M_MEDIUM && curScale() == 2) || (id == M_LARGE && curScale() == 3) || (id == M_FPS && g_showFps) || (id == M_PAUSE && g_paused); }
 
 static void drawChrome(Img& c) {
     // frame
@@ -99,16 +100,18 @@ static void renderAll(Img& c) {
 }
 
 // ---------------------------------------------------------------- window sizing
-static float fitScale() { RECT wa; SystemParametersInfoA(SPI_GETWORKAREA, 0, &wa, 0); float s = tmin((wa.right - wa.left) / (float)CW, (wa.bottom - wa.top) / (float)CH) * 0.94f; return tmax(1.0f, s); }
+// pixel perfect: the window is always a whole multiple of the 800x560 canvas (1x, 2x, 3x), the biggest that fits
+static int maxScale() { RECT wa; SystemParametersInfoA(SPI_GETWORKAREA, 0, &wa, 0); return tmax(1, tmin((int)(wa.right - wa.left) / CW, (int)(wa.bottom - wa.top) / CH)); }
+static int curScale() { return clampi(g_scaleMode + 1, 1, maxScale()); }
 static void applyScale(bool center) {
-    float L = fitScale(), s = g_scaleMode == 0 ? 1.0f : g_scaleMode == 1 ? tmax(1.0f, floorf(L) >= 2 && floorf(L) < L ? floorf(L) : L * 0.75f) : L;
-    if (g_scaleMode == 1 && s >= L) s = tmax(1.0f, L * 0.75f);
-    int w = (int)(CW * s + 0.5f), h = (int)(CH * s + 0.5f);
+    int s = curScale(); int w = CW * s, h = CH * s;
     RECT wr; GetWindowRect(g_hwnd, &wr); int x = wr.left, y = wr.top;
     if (center) { RECT wa; SystemParametersInfoA(SPI_GETWORKAREA, 0, &wa, 0); x = wa.left + (wa.right - wa.left - w) / 2; y = wa.top + (wa.bottom - wa.top - h) / 2; }
     SetWindowPos(g_hwnd, 0, x, y, w, h, SWP_NOZORDER | SWP_NOACTIVATE);
 }
-static void toCanvas(int cx, int cy, int* x, int* y) { RECT r; GetClientRect(g_hwnd, &r); *x = r.right > 0 ? cx * CW / r.right : 0; *y = r.bottom > 0 ? cy * CH / r.bottom : 0; }
+static void toCanvas(int cx, int cy, int* x, int* y) {   // same whole-number scale and centring as the presenter
+    RECT r; GetClientRect(g_hwnd, &r); int s = tmax(1, tmin((int)r.right / CW, (int)r.bottom / CH)); int ox = (r.right - CW * s) / 2, oy = (r.bottom - CH * s) / 2;
+    int dx = cx - ox, dy = cy - oy; *x = dx >= 0 ? dx / s : -1 - (-dx - 1) / s; *y = dy >= 0 ? dy / s : -1 - (-dy - 1) / s; }
 
 // ---------------------------------------------------------------- input
 static void doMenu(int id) {
@@ -119,8 +122,8 @@ static void doMenu(int id) {
         case M_EXIT: case M_CLOSE: PostMessageA(g_hwnd, WM_CLOSE, 0, 0); break;
         case M_SOUND: g_au.sfxOn = !g_au.sfxOn; writeSave(); break;
         case M_MUSIC: g_au.musicOn = !g_au.musicOn; writeSave(); break;
-        case M_SMALL: g_scaleMode = 0; applyScale(false); writeSave(); break;
-        case M_MEDIUM: g_scaleMode = 1; applyScale(false); writeSave(); break;
+        case M_SMALL: g_scaleMode = 0; applyScale(true); writeSave(); break;
+        case M_MEDIUM: g_scaleMode = 1; applyScale(true); writeSave(); break;
         case M_LARGE: g_scaleMode = 2; applyScale(true); writeSave(); break;
         case M_FPS: g_showFps = !g_showFps; break;
         case M_HOWTO: g_dialog = 1; break;

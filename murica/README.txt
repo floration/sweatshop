@@ -16,7 +16,7 @@ P / Esc           Pause
 F2                New game
 F1                How to play
 Drag the blue title bar to move the window; the arrow button in its corner minimizes.
-Options menu: sound, music, small / medium / large window, FPS counter.
+Options menu: sound, music, window 1x / 2x / 3x (whole multiples only, pixel perfect), FPS counter.
 
 
 THE GAME
@@ -24,6 +24,7 @@ THE GAME
 - 22 waves, then endless "Freedom Forever" waves. Wave 11 brings the Mothership, wave 22 the Taxman King.
 - Balloons are free money. Vultures, bee swarms, redcoats in hot-air balloons, drones that dash at you,
   jetpack taxmen, UFOs and blimps are not.
+- Anything hostile that gets past you costs a feather, so shoot it before it reaches the left edge.
 - Tax forms don't hurt you - they AUDIT you (you lose 15% of your cash).
 - Feathers are your health. Shoot (or touch) a feather to get one back.
 - Kills drop coins that fly to you. Kill fast for a combo: more cash per kill.
@@ -45,7 +46,8 @@ It produces murica.exe and copies it to murica_prebuilt.exe.
 - Windows only, C++17, Vulkan 1.3 (vulkan-1.dll is loaded at run time, nothing is linked), Win32 for the
   window, input and audio (waveOut). No external libraries.
 - The whole window (the Win 3.1 frame, menus and status panel included) is painted on the CPU into an
-  800x560 canvas, copied into a texture and drawn by one shader pass with sharp-bilinear scaling.
+  800x560 canvas, copied into a texture and drawn by one shader pass with a NEAREST sampler at a whole-number
+  scale (centred, black around it if the window is ever bigger) - pixel perfect, no filtering.
 - Low latency: the swapchain prefers MAILBOX, and each frame grabs its swapchain image first and only then
   reads the cursor, so what gets presented always has the newest mouse position.
 - Shaders: shaders\*.vert/*.frag. If the Vulkan SDK's glslc is installed, build.bat recompiles them into

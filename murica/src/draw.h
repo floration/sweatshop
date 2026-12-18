@@ -85,9 +85,11 @@ static void drawEnemy(Img& c, const Enemy& e) {
     u32 fl = e.flash > 0 ? WHITE : 0;
     if (e.type == E_DRONE && e.state == 2 && ((int)(e.t * 20) & 1)) fl = 0xffff3030u;
     if (e.type == E_UFO && e.shootT < 0.4f && e.state == 1 && ((int)(e.t * 20) & 1)) fl = 0xff80ff80u;
-    if (e.type == E_CARRIER) { c.line(e.x + g_ox, e.y + 14 + g_oy, e.x + g_ox, e.y + 26 + g_oy, 0xff303030u); spr(c, g_spr[SP_BADGE].f[0], e.x, e.y + 38); }
+    // balloon sprites hang a string below the balloon: shift them so the balloon itself sits on the hitbox
+    bool bal = e.type == E_BALLOON || e.type == E_CARRIER; float dy = bal ? 9.0f : 0;
+    if (e.type == E_CARRIER) spr(c, g_spr[SP_BADGE].f[0], e.x, e.y + 44);
     float dx = e.type == E_DRONE && e.state == 2 ? g_rng.r(-2, 2) : 0;
-    spr(c, a.f[f], e.x + dx, e.y, e.type == E_GOLDEAGLE, fl);
+    spr(c, a.f[f], e.x + dx, e.y + dy, e.type == E_GOLDEAGLE, fl);
     if (e.maxhp >= 8 && e.hp < e.maxhp && e.type != E_MOTHER && e.type != E_KING) {
         int w = (int)(e.hw * 1.4f), x = (int)(e.x - w / 2) + g_ox, y = (int)(e.y - e.hh - 8) + g_oy; c.rect(x - 1, y - 1, w + 2, 5, BLACK); c.rect(x, y, (int)(w * tmax(0.0f, e.hp / e.maxhp)), 3, 0xffff3030u); }
 }

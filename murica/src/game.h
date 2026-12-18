@@ -250,7 +250,7 @@ struct Game {
         float s = spd(); e.t += dt; e.shootT -= dt; e.stateT -= dt; if (e.flash > 0) e.flash -= dt;
         float ax = px + 40, ay = aimY + 10;   // where the captain is
         switch (e.type) {
-            case E_BALLOON: case E_CARRIER: e.x += e.vx * dt; e.y += (e.vy + sinf(e.t * 2 + e.ph) * 10) * dt; if (e.y < PF_Y - 40) e.dead = true; break;
+            case E_BALLOON: case E_CARRIER: e.x += e.vx * dt; e.y += (e.vy + sinf(e.t * 2 + e.ph) * 10) * dt; break;
             case E_GOLDEAGLE: e.x += e.vx * dt; e.y = e.baseY + sinf(e.t * 5) * 20; break;
             case E_VULTURE:
                 if (e.state == 0 && e.x < 600 && e.x > 250 && rr.chance(dt * 0.8f)) e.state = 1;
@@ -262,7 +262,7 @@ struct Game {
             case E_REDCOAT:
                 if (e.state == 0) { e.x += e.vx * dt; if (e.x <= e.tx) e.state = 1; if (wave >= 6 && e.x < PF_R - 30 && e.shootT <= 0) { enemyShot(e.x - 30, e.y + 25, ax, ay, 260 * s, 0); e.shootT = 1.5f; } }
                 else if (e.state == 1) { e.y = e.baseY + sinf(e.t * 1.3f) * 14; if (e.shootT <= 0) { int n = 1 + wave / 7; for (int i = 0; i < n; i++) enemyShot(e.x - 30, e.y + 25, ax, ay, 260 * s, 0, (i - (n - 1) * 0.5f) * 0.13f); e.shootT = rr.r(1.8f, 2.6f) / s; g_au.play(S_MUSKET, 0.45f, 0.6f); part(P_PUFF, e.x - 30, e.y + 25, -30, -10, 0.5f, 0xffe0e0e0u, 5); } if (e.stateT <= 0) e.state = 2; }
-                else { e.x -= 50 * dt; e.y -= 60 * dt; if (e.y < PF_Y - 60) e.dead = true; }
+                else e.x += 70 * dt;   // gives up and drifts back out to the right
                 break;
             case E_DRONE:
                 if (e.state == 0) { e.x += e.vx * dt; if (e.x <= e.tx) { e.state = 1; e.stateT = rr.r(0.6f, 1.4f); } }
@@ -279,7 +279,7 @@ struct Game {
                 else if (e.state == 1) { e.y += clampf(e.ty - e.y, -260 * dt, 260 * dt); e.x += sinf(e.t * 2) * 40 * dt; if (fabsf(e.ty - e.y) < 3 && rr.chance(dt * 2)) e.ty = rr.chance(0.5f) ? ay : rr.r(PF_Y + 40.0f, PF_B - 40);
                     if (e.shootT <= 0) { int nl = tmin(8, 3 + wave / 6); for (int i = 0; i < nl; i++) { EShot sh; memset(&sh, 0, sizeof sh); sh.x = e.x - 26 - i * 22.0f; sh.y = e.y + 4; sh.vx = -480 * s; sh.kind = 1; sh.life = 4; es.push_back(sh); } e.shootT = rr.r(2.0f, 3.0f) / s; g_au.play(S_LASER, 0.45f, 0.6f); }
                     if (e.stateT <= 0) e.state = 2; }
-                else { e.x += 120 * dt; e.y -= 160 * dt; if (e.y < PF_Y - 40) e.dead = true; }
+                else e.x += 220 * dt;
                 break;
             case E_BLIMP:
                 e.x += (e.x > e.tx ? e.vx : -6) * dt; e.y = e.baseY + sinf(e.t * 0.7f) * 18;
@@ -305,6 +305,10 @@ struct Game {
                     e.shootT = tmax(1.0f, 2.3f - (1 - e.hp / e.maxhp) * 1.2f); }
                 break; }
         }
+        // nothing leaves through the top or bottom: clamp to the field (balloons bounce off the edges)
+        float top = PF_Y + e.hh + (e.type == E_REDCOAT ? 6 : 2), bot = PF_B - e.hh - (e.type == E_BALLOON ? 20 : e.type == E_CARRIER ? 48 : e.type == E_REDCOAT ? 6 : 2);
+        if (e.y < top) { e.y = top; if (e.vy < 0) e.vy = -e.vy; if (e.baseY < top) e.baseY = top; }
+        if (e.y > bot) { e.y = bot; if (e.vy > 0) e.vy = -e.vy; if (e.baseY > bot) e.baseY = bot; }
         if (e.x < PF_X - 80 || e.x > PF_R + 300) e.dead = true;
     }
 
@@ -348,6 +352,9 @@ struct Game {
 
         // enemies
         for (size_t i = 0; i < en.size(); i++) { think(en[i], et); }
+        // anything hostile that gets past the Captain costs a feather
+        if (state == ST_PLAY) for (auto& e : en) if (!e.dead && EDEFS[e.type].hostile && e.x + e.hw < bodyX0()) {
+            e.dead = true; bool hit = invul <= 0 && shieldHits == 0; hurtPlayer("got past"); if (hit) popText(px + 70, clampf(e.y, PF_Y + 20.0f, PF_B - 20), "GOT PAST!", 0xffff6060u, 1.2f); }
         if (state == ST_PLAY) for (auto& e : en) if (!e.dead && EDEFS[e.type].hostile && touchesPlayer(e.x, e.y, e.hw * 0.8f, e.hh * 0.8f)) {
             if (invul <= 0) { static const char* NM[E_TYPES] = { "balloon", "vulture", "bee", "redcoat", "drone", "taxman", "ufo", "blimp", "mothership", "king", "goldeagle", "carrier" }; hurtPlayer(NM[e.type]); if (e.type == E_BEE || e.type == E_VULTURE || e.type == E_DRONE) killEnemy(e); } }
         // the audit beam
