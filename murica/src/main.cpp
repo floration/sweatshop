@@ -121,10 +121,20 @@ static const Beast BEASTS[] = {
     { E_BELL, SP_BELL, 0, 2, "Liberty Bell", "wave 11", { "Swings in and rings out a full ring of shots.", "Find the gaps.", "Let freedom ring. Loudly." } },
     { E_TEDDY, SP_TEDDY, 0, 2, "Teddy Roosevelt", "wave 11", { "Speaks softly. Then charges down your row", "with a big stick. BULLY!", "" } },
     { E_SAM, SP_SAM, 0, 2, "Uncle Sam", "wave 13", { "He wants YOU. Stops, points, and fires", "a fan of stars. Tough.", "" } },
+    { E_BASEBALL, SP_BASEBALL, 0, 2, "Curveball", "wave 3", { "Comes in fast and breaks toward you.", "Batter up.", "" } },
+    { E_FOOTBALL, SP_FOOTBALL, 0, 2, "Football", "wave 4", { "A perfect spiral, weaving down the field.", "Intercept it.", "" } },
+    { E_APIE, SP_APIE, 0, 2, "Apple Pie", "wave 5", { "Fresh from the windowsill, steaming. Hovers", "and lobs hot apples. Three from wave 12.", "As American as... you know." } },
+    { E_PITCHER, SP_PITCHER, 0, 2, "Pitcher", "wave 6", { "Takes the mound and throws fastballs.", "From wave 12 he mixes in curveballs.", "Stee-rike!" } },
+    { E_PICKUP, SP_PICKUP, 0, 2, "Pickup Truck", "wave 7", { "Lifted, flag flying, roaring down its lane.", "The dog in the back throws spare tires.", "Good boy. Bad truck." } },
+    { E_LINEBACKER, SP_LINEBACKER, 0, 2, "Linebacker", "wave 8", { "Lines up, reads your row, then blitzes -", "juking left and right on the way in.", "Hut! Hut!" } },
+    { E_HOLLY, SP_HOLLY, 0, 2, "Hollywood Sign", "wave 10", { "Rolls along the bottom on its hillside.", "Its spotlights fire beams at you.", "Obstacle: huge, tough, and drifting past is free." } },
     { E_BLIMP, SP_BLIMP, 0, 2, "Tax Blimp", "wave 8", { "Huge and slow. Drops cannonballs and", "releases bees. Drops goodies when popped.", "" } },
     { E_MOTHER, SP_MOTHER, 0, 2, "THE MOTHERSHIP", "boss, wave 11", { "Laser fans, drone squadrons, bullet rings.", "Comes back every 22 waves, tougher.", "" } },
     { E_KING, SP_KING, 0, 2, "THE TAXMAN KING", "boss, wave 22", { "Tax form spreads, Taxman escorts, and the", "AUDIT beam down your row. Move!", "" } },
     { E_GOLDEAGLE, SP_EAGLE, 2, 2, "Golden Eagle", "bonus", { "Zips across the top now and then.", "Shoot it for a power-up and a bag of cash.", "" } },
+    { E_GOLD, SP_GOLD, 0, 2, "Gold Bar", "wave 5, rare", { "Tumbles by now and then. Chase it down", "for three money bags.", "Struck gold!" } },
+    { E_SILVER, SP_SILVER, 0, 2, "Silver Dollar", "wave 3, rare", { "Rolls through the air. Shoot it for", "a money bag. Hi-yo, Silver!", "" } },
+    { E_FLAG, SP_FLAG, 0, 2, "Old Glory", "bonus", { "The flag flies by now and then. Shoot it", "and the country has your back: a Star Shield", "plus a power-up." } },
     { E_SLEIGH, SP_SLEIGH, 0, 2, "Santa's Sleigh", "bonus", { "Crosses the sky now and then. Shoot it down", "for two power-ups and a bag of cash.", "Ho ho ho." } },
     { E_CONST, SP_CONST, 0, 2, "The Constitution", "bonus", { "Drifts by now and then. Shoot it to amend it:", "a power-up, a feather and a bag of cash.", "We the People approve." } },
     { E_CARRIER, SP_BALLOON_B, 0, 2, "Star Balloon", "bonus", { "Carries a star badge. Pop it and", "shoot the badge for a power-up.", "" } },
@@ -381,6 +391,10 @@ static void selfTest() {
       for (int i = 0; i < 17; i++) { Enemy& e = g.spawn(T[i], 0); e.x = 190.0f + (i % 6) * 105; e.y = e.baseY = PF_Y + 70.0f + (i / 6) * 150; if (T[i] == E_XTREE) e.y = PF_B - e.hh - 2; e.shootT = 0.2f; e.state = 0; }
       g.lob(560, PF_Y + 300, 60, PF_Y + 300, 12); g.lob(640, PF_Y + 300, 60, PF_Y + 300, 14); g.enemyShot(500, PF_Y + 220, 60, PF_Y + 220, 200, 13); g.enemyShot(460, PF_Y + 230, 60, PF_Y + 230, 200, 15); g.enemyShot(420, PF_Y + 240, 60, PF_Y + 240, 200, 16);
       shot("holidays"); }
+    { g.newGame(); g.en.clear(); g.es.clear(); g.wave = 12; g.bannerT = 0; const int T[10] = { E_GOLD, E_SILVER, E_FLAG, E_BASEBALL, E_PITCHER, E_FOOTBALL, E_LINEBACKER, E_APIE, E_PICKUP, E_HOLLY };
+      for (int i = 0; i < 10; i++) { Enemy& e = g.spawn(T[i], 0); e.x = 190.0f + (i % 5) * 125; e.y = e.baseY = PF_Y + 80.0f + (i / 5) * 160; if (T[i] == E_HOLLY) { e.x = 450; e.y = PF_B - e.hh - 2; } e.shootT = 0.2f; }
+      g.lob(560, PF_Y + 300, 60, PF_Y + 300, 18); g.lob(640, PF_Y + 300, 60, PF_Y + 300, 19); g.enemyShot(500, PF_Y + 220, 60, PF_Y + 220, 200, 17);
+      shot("ballgame"); }
     { g.newGame(); g.en.clear(); for (int u = U_SHOTGUN; u <= U_CANDLE; u++) g.lv[u] = 4; g.feathers = 99; g.startWave(6); g.toSpawn = 0; g.bannerT = 0;
       for (int i = 0; i < 14; i++) { Enemy& e = g.spawn(E_VULTURE, PF_Y + 40.0f + i * 30); e.x = 640.0f + (i % 4) * 40; e.hp = e.maxhp = 1e6f; e.vx = -20; }
       for (int u = U_SHOTGUN; u <= U_CANDLE; u++) g.gadT[u] = 0.05f * (u - U_SHOTGUN);

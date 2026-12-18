@@ -54,6 +54,11 @@ THE GAME
   gingerbread men, Christmas trees (obstacle, fire ornaments), turkeys, pumpkin pies, firecrackers (blow up
   in a ring of shots; shoot one near other enemies and the blast hurts them), bottle rockets and the
   Liberty Bell (rings out a full ring of shots). Santa's sleigh is a bonus: shoot it for two power-ups.
+- Treasure, sports, Hollywood and the open road: gold bars (rare, three money bags) and silver dollars,
+  Old Glory (bonus: shoot it for a Star Shield and a power-up), curveballs that break toward you, pitchers
+  (fastballs), spiraling footballs, linebackers (blitz and juke down your row), apple pies (lob hot apples),
+  lifted pickup trucks (the dog in the back throws spare tires) and the Hollywood sign (a huge obstacle
+  whose spotlights fire beams at you).
 - Obstacles: trash cans (lid pops, garbage flies), CCTV camera poles (fire tracers at you) and traffic lights
   (green rolls in, red stops and fires a volley). They're tough and soak up bullets; ramming one hurts,
   but letting one drift past is free.

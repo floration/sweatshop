@@ -102,6 +102,8 @@ static void drawEnemy(Img& c, const Enemy& e) {
     if (e.type == E_SQUARE) f = e.shootT < 0.5f ? 1 : 0;
     if (e.type == E_FRIED || e.type == E_DONKEY || e.type == E_WASH || e.type == E_LINCOLN || e.type == E_SNOWMAN) f = e.shootT < 0.35f ? 1 : 0;
     if (e.type == E_SAM) f = e.state == 1 ? 1 : 0;
+    if (e.type == E_PITCHER || e.type == E_APIE) f = e.shootT < 0.35f ? 1 : 0;
+    if (e.type == E_HOLLY || e.type == E_FLAG) f = ((int)(e.t * 3)) & 1;
     if (e.type == E_TEDDY) f = e.state >= 1 ? 1 : 0;
     if (e.type == E_BELL) f = e.shootT < 0.4f ? (((int)(e.t * 12)) & 1) : (((int)(e.t * 2)) & 1);
     if (e.type == E_ELEPHANT) f = e.shootT < 0.5f ? 1 : 0;
@@ -179,6 +181,9 @@ static void drawWorld(Img& c) {
                       c.disc(x - cx2, y - sy2, 2, 0xffaa5500u); c.disc(x + cx2, y + sy2, 2, 0xffaa5500u); break; }   // rolling pin, end over end
             case 9: { float a = s.rot, cx2 = cosf(a) * 6, sy2 = sinf(a) * 6; c.line(x, y, x + cx2, y + sy2, BLACK, 3); c.line(x, y, x + cx2, y + sy2, 0xffffee99u, 1.5f); c.disc(x - cx2 * 0.3f, y - sy2 * 0.3f, 4.5f, BLACK); c.disc(x - cx2 * 0.3f, y - sy2 * 0.3f, 3.5f, 0xffaa5500u); break; }   // drumstick
             case 10: c.rect((int)x - 3, (int)y - 3, 7, 7, BLACK); c.rect((int)x - 2, (int)y - 2, 5, 5, 0xff33ffffu); c.pset((int)x - 1, (int)y - 1, WHITE); break;   // ice cube / water
+            case 17: c.line(x, y, x - s.vx * 0.03f, y - s.vy * 0.03f, 0xffaaaaaau, 2); c.disc(x, y, 4, BLACK); c.disc(x, y, 3, WHITE); c.pset((int)x, (int)y - 1, 0xffaa0000u); break;   // fastball
+            case 18: c.disc(x, y, 5, BLACK); c.disc(x, y, 4, 0xffaa0000u); c.line(x, y - 4, x + 1, y - 7, 0xff550000u); c.pset((int)x - 1, (int)y - 2, WHITE); break;   // hot apple
+            case 19: { c.disc(x, y, 7, BLACK); c.disc(x, y, 4, 0xff555555u); c.disc(x, y, 2, 0xffaaaaaau); float a = s.rot; c.pset((int)(x + cosf(a) * 6), (int)(y + sinf(a) * 6), 0xff555555u); break; }   // spare tire
             case 12: c.disc(x, y, 5, BLACK); c.disc(x, y, 4, WHITE); c.pset((int)x + 1, (int)y + 1, 0xffaaaaaau); break;   // snowball
             case 13: c.disc(x, y, 3.5f, BLACK); c.disc(x, y, 2.5f, 0xffaa5500u); c.pset((int)x - 1, (int)y - 1, 0xffffbb22u); break;   // penny
             case 14: { float a = s.rot, cx2 = cosf(a) * 7, sy2 = sinf(a) * 7; c.line(x - cx2, y - sy2, x + cx2, y + sy2, BLACK, 4); c.line(x - cx2, y - sy2, x + cx2, y + sy2, 0xffaa5500u, 2);

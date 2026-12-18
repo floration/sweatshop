@@ -91,7 +91,8 @@ enum SprId { SP_BALLOON_R, SP_BALLOON_W, SP_BALLOON_B, SP_BALLOON_G, SP_VULTURE,
     SP_HOTDOG, SP_COUCH, SP_JELLO, SP_SQUARE, SP_MIL, SP_CHICKEN,
     SP_HAT, SP_LONGHORN, SP_FRIED, SP_TEA, SP_SODA, SP_COP, SP_STOCK, SP_BULL, SP_BEAR, SP_DONKEY, SP_ELEPHANT, SP_CONST,
     SP_WASH, SP_LINCOLN, SP_TEDDY, SP_DOLLAR, SP_ROCKETSHIP, SP_LANDER, SP_ASTRO, SP_SNOWMAN, SP_GINGER, SP_SLEIGH, SP_XTREE, SP_TURKEY, SP_PIE,
-    SP_CRACKER, SP_BOTTLE, SP_BELL, SP_SAM, SP_COUNT };
+    SP_CRACKER, SP_BOTTLE, SP_BELL, SP_SAM,
+    SP_GOLD, SP_SILVER, SP_FLAG, SP_BASEBALL, SP_PITCHER, SP_FOOTBALL, SP_LINEBACKER, SP_HOLLY, SP_APIE, SP_PICKUP, SP_COUNT };
 static Anim g_spr[SP_COUNT];
 
 static void drawBalloon(Img& m, u32 col, int fr) {
@@ -665,6 +666,80 @@ static void drawSam(Img& m, int fr) {   // Uncle Sam: starry top hat, white goat
     m.oRect(14, 9, 17, 4, coat); m.pset(18, 11, WHITE); m.pset(22, 11, WHITE); m.pset(26, 11, WHITE);
     if (fr) { armLine(m, 14, 38, 2, 32, coat); m.oEllipse(1, 32, 2, 2, 0xffffee99u); } else armLine(m, 14, 38, 10, 54, coat);
 }
+// ---- treasure, sports, Hollywood and the open road
+static void drawGold(Img& m, int fr) {   // a gold ingot, stamped, with a glint
+    m.make(44, 22);
+    float top[] = { 8, 2, 36, 2, 42, 10, 2, 10 }; m.oPoly(top, 4, 0xffffff44u);
+    m.oRect(2, 10, 40, 10, 0xffffbb22u); m.line(3, 18, 41, 18, 0xffaa5500u);
+    if (g_pf.ok) text(m, 14, 11, "999", 0xffaa5500u);
+    int gx = fr ? 30 : 12; m.line((float)gx - 3, 6, (float)gx + 3, 6, WHITE); m.line((float)gx, 3, (float)gx, 9, WHITE);
+}
+static void drawSilver(Img& m, int fr) {   // a silver dollar, spinning (frame 1 edge-on-ish)
+    m.make(28, 28); float rx = fr ? 6.0f : 12.0f;
+    m.oEllipse(14, 14, rx, 12, 0xffaaaaaau); m.ellipse(14, 14, rx - 2, 10, WHITE); m.ellipse(14, 14, rx - 4, 8, 0xffaaaaaau);
+    if (!fr && g_pf.ok) text(m, 11, 10, "$", 0xff555555u);
+}
+static void drawFlag(Img& m, int fr) {   // Old Glory on a pole, rippling
+    m.make(56, 40);
+    m.line(1, 0, 1, 40, BLACK, 3); m.line(1, 0, 1, 40, 0xffaaaaaau, 1); m.disc(1, 1, 2, 0xffffbb22u);
+    for (int x = 0; x < 50; x++) { float off = sinf(x * 0.25f + fr * 1.6f) * 2.5f; for (int y = 0; y < 26; y++) {
+        int yy = (int)(4 + y + off); u32 c = ((y / 2) & 1) ? WHITE : 0xffaa0000u; if (x < 22 && y < 14) c = ((x + y) % 5 == 0) ? WHITE : 0xff0000bbu; m.pset(4 + x, yy, c); } }
+    for (int x = 0; x < 50; x++) { float off = sinf(x * 0.25f + fr * 1.6f) * 2.5f; m.pset(4 + x, (int)(3 + off), BLACK); m.pset(4 + x, (int)(30 + off), BLACK); }
+}
+static void drawBaseball(Img& m, int fr) {   // a baseball with red stitches, spinning
+    m.make(16, 16); m.oEllipse(8, 8, 6.5f, 6.5f, WHITE);
+    float o = fr ? 1.5f : -1.5f; for (int i = -2; i <= 2; i++) { m.pset((int)(4 + o + fabsf((float)i) * 0.5f), 8 + i * 2, 0xffaa0000u); m.pset((int)(12 + o - fabsf((float)i) * 0.5f), 8 + i * 2, 0xffaa0000u); }
+}
+static void drawPitcher(Img& m, int fr) {   // a pitcher in pinstripes and a cap; frame 1 the wind-up
+    m.make(42, 60);
+    m.oRect(13, 40, 6, 14, WHITE); m.oRect(22, 40, 6, 14, WHITE); m.rect(13, 50, 6, 4, 0xffaa0000u); m.rect(22, 50, 6, 4, 0xffaa0000u);
+    m.oRect(10, 53, 10, 4, BLACK); m.oRect(21, 53, 10, 4, BLACK);
+    m.oRect(11, 20, 20, 22, WHITE); for (int x = 13; x < 31; x += 3) m.line((float)x, 21, (float)x, 41, 0xffaaaaaau);
+    if (g_pf.ok) text(m, 15, 24, "42", 0xff0000bbu);
+    m.oEllipse(20, 12, 7, 8, 0xffffee99u); m.rect(15, 11, 2, 2, BLACK); m.line(15, 16, 19, 16, BLACK);
+    m.oEllipse(21, 6, 8, 4, 0xff0000bbu); m.rect(8, 7, 8, 3, 0xff0000bbu);                     // cap, bill forward
+    if (fr) { armLine(m, 28, 23, 36, 8, WHITE); m.disc(37, 6, 3, WHITE); } else { armLine(m, 13, 23, 6, 32, WHITE); m.oEllipse(5, 33, 5, 4, 0xffaa5500u); }   // ball back / glove
+}
+static void drawFootball(Img& m, int fr) {   // a pigskin in a spiral
+    m.make(30, 18); m.oEllipse(15, 9, 13, 7, 0xffaa5500u);
+    m.line(9, 9, 21, 9, WHITE); for (int i = 0; i < 4; i++) m.line(11.0f + i * 3, 7, 11.0f + i * 3, 11, WHITE);
+    m.line(fr ? 4.0f : 26.0f, 6, fr ? 5.0f : 25.0f, 12, 0xff550000u);
+}
+static void drawLinebacker(Img& m, int fr) {   // helmet, face mask, shoulder pads, the works
+    m.make(46, 56); u32 jer = 0xffaa0000u;
+    for (int i = 0; i < 2; i++) { float x = 15.0f + i * 10, k = ((i + fr) & 1) ? 4.0f : -4.0f; m.line(x, 38, x + k, 52, BLACK, 7); m.line(x, 38, x + k, 51, 0xffffbb22u, 5); m.rect((int)(x + k) - 4, 51, 9, 4, BLACK); }
+    m.oEllipse(24, 22, 17, 9, jer); m.oRect(12, 22, 24, 18, jer); if (g_pf.ok) text(m, 17, 26, "54", WHITE);
+    m.oEllipse(19, 11, 9, 9, 0xff0000bbu); m.oRect(9, 10, 8, 7, 0xffffee99u); m.rect(11, 11, 2, 2, BLACK);   // helmet, face
+    m.line(8, 10, 8, 18, 0xffaaaaaau, 2); m.line(8, 13, 14, 13, 0xffaaaaaau); m.line(8, 16, 14, 16, 0xffaaaaaau);   // face mask
+    m.line(22, 3, 26, 3, WHITE, 2);
+    armLine(m, 13, 26, 3, fr ? 22.0f : 32.0f, jer);
+}
+static void drawHolly(Img& m, int fr) {   // the big white letters on a brown hillside, spotlights sweeping
+    m.make(200, 38);
+    float hill[] = { 0, 38, 30, 22, 80, 16, 130, 18, 170, 24, 200, 38 }; m.oPoly(hill, 6, 0xffaa5500u);
+    for (int i = 0; i < 2; i++) { float sx = 40.0f + i * 120, a = (fr ? 0.3f : -0.3f) * (i ? -1 : 1); m.line(sx, 30, sx + sinf(a) * 40, 0, 0xffffff44u, 3); }
+    if (g_pf.ok) { text(m, 12, 6, "HOLLYWOOD", BLACK, 2, true); text(m, 10, 4, "HOLLYWOOD", WHITE, 2, true); }
+    for (int x = 14; x < 190; x += 20) m.line((float)x, 26, (float)x, 30, 0xff555555u);
+}
+static void drawApplePie(Img& m, int fr) {   // a lattice-top apple pie in its tin
+    m.make(40, 24);
+    float tin[] = { 2, 10, 38, 10, 34, 22, 6, 22 }; m.oPoly(tin, 4, 0xffaaaaaau);
+    m.oEllipse(20, 10, 18, 6, 0xffffbb22u);
+    for (int i = -3; i <= 3; i++) { m.line(20.0f + i * 5 - 3, 5, 20.0f + i * 5 + 3, 15, 0xffaa5500u); m.line(20.0f + i * 5 + 3, 5, 20.0f + i * 5 - 3, 15, 0xffaa5500u); }
+    m.rect(12, 9, 3, 2, 0xffaa0000u); m.rect(26, 11, 3, 2, 0xffaa0000u);
+    m.rect(13, 15, 2, 2, BLACK); m.rect(24, 15, 2, 2, BLACK); m.line(16, 19, 22, 19 - fr, BLACK);   // a smug face on the tin
+}
+static void drawPickup(Img& m, int fr) {   // a lifted pickup with a flag on the bed and a dog riding in the back
+    m.make(90, 50);
+    m.line(70, 22, 70, 2, BLACK, 2); float fl[] = { 70, 2, 84, 4, 70, 10 }; m.poly(fl, 3, 0xffaa0000u); m.rect(70, 2, 6, 4, 0xff0000bbu);   // flag
+    m.oRect(4, 22, 80, 14, 0xffaa0000u); m.rect(6, 23, 76, 3, 0xffff7722u);
+    float cab[] = { 18, 22, 22, 8, 44, 8, 46, 22 }; m.oPoly(cab, 4, 0xffaa0000u); float w[] = { 21, 21, 24, 11, 34, 11, 34, 21 }; m.oPoly(w, 4, 0xff5555ffu);
+    m.oEllipse(58, 18, 6, 5, 0xffaa5500u); m.oEllipse(54, 14, 4, 3, 0xffaa5500u); m.pset(51, 14, BLACK); m.oEllipse(57, 12, 2, 3, 0xff550000u);   // the dog
+    m.rect(2, 26, 4, 4, 0xffffff44u); m.oRect(0, 32, 8, 4, 0xffaaaaaau);                       // headlight, bumper
+    m.line(16, 36, 16, 40, BLACK, 3); m.line(72, 36, 72, 40, BLACK, 3);                        // lift kit
+    m.oEllipse(16, 41, 9, 9, BLACK); m.oEllipse(72, 41, 9, 9, BLACK); m.disc(16, 41, 4, 0xffaaaaaau); m.disc(72, 41, 4, 0xffaaaaaau);
+    m.pset(fr ? 14 : 18, 41, BLACK); m.pset(fr ? 70 : 74, 41, BLACK);
+}
 static void drawBadge(Img& m) {
     m.make(28, 28); m.oEllipse(14, 14, 12, 12, C_BLUE); m.ring(14, 14, 12, 2, WHITE);
     float st[20]; for (int i = 0; i < 10; i++) { float a = -PI / 2 + i * PI / 5, r = (i & 1) ? 3.6f : 8.5f; st[i * 2] = 14 + cosf(a) * r; st[i * 2 + 1] = 14.5f + sinf(a) * r; } m.poly(st, 10, WHITE);
@@ -702,6 +777,8 @@ static void buildArt() {
     void (*HM[17])(Img&, int) = { drawWash, drawLincoln, drawTeddy, drawDollar, drawRocketShip, drawLander, drawAstro, drawSnowman, drawGinger, drawSleigh, drawXTree, drawTurkey, drawPie,
         drawCracker, drawBottle, drawBell, drawSam };
     for (int k = 0; k < 17; k++) { g_spr[SP_WASH + k].n = 2; for (int f = 0; f < 2; f++) HM[k](g_spr[SP_WASH + k].f[f], f); }
+    void (*GM[10])(Img&, int) = { drawGold, drawSilver, drawFlag, drawBaseball, drawPitcher, drawFootball, drawLinebacker, drawHolly, drawApplePie, drawPickup };
+    for (int k = 0; k < 10; k++) { g_spr[SP_GOLD + k].n = 2; for (int f = 0; f < 2; f++) GM[k](g_spr[SP_GOLD + k].f[f], f); }
     // pickups
     // the small drops are dollar bills tumbling end over end (4 frames: flat, turning, edge-on, turning back)
     Anim& co = g_spr[SP_COIN]; co.n = 4; const int bw[4] = { 14, 9, 2, 9 };
