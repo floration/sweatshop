@@ -1131,7 +1131,8 @@ static void itemTick(int i) {
     Item& it = gItems[k];
     if (!it.up) continue;
     if (fabsf(p.pos.x - it.pos.x) > 31 || fabsf(p.pos.y - it.pos.y) > 31) continue;
-    if (p.pos.z + PMIN.z > it.pos.z + 40 || p.pos.z + PMAX.z < it.pos.z) continue;
+    // goochie: the pickup reaches 128 units up (was 40) so jumping over an item still takes it at the apex
+    if (p.pos.z + PMIN.z > it.pos.z + 128 || p.pos.z + PMAX.z < it.pos.z) continue;
     bool took = false;
     switch (it.type) {
       case IT_HEALTH: if (p.health < 100) { p.health = (int)minf(100, p.health + 25); took = true; } break;
