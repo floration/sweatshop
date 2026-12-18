@@ -1056,7 +1056,7 @@ static void skLabel(int i, char* out, size_t n) {
     case SK_RESETBONE: snprintf(out, n, "RESET BONE"); break;
     case SK_MODEL: snprintf(out, n, "MODEL  < %s >", gSkModel == 0 ? "SOLID" : gSkModel == 1 ? "GHOST" : "OFF"); break;
     case SK_MESHROW: snprintf(out, n, "SKELETON  < %s >", gSkMesh ? "MESH" : "LINES"); break;
-    case SK_RESETALL: snprintf(out, n, "RESET ALL (AUTO FIT)"); break;
+    case SK_RESETALL: snprintf(out, n, "RESET ALL"); break;
   }
 }
 static bool skSlider(int i) { return i >= SK_BONE && i <= SK_SZ; }
@@ -1080,10 +1080,10 @@ static void skAdjust(int i, int dir, bool save = true) {
   } else if (J && i >= SK_SX && i <= SK_SZ) {
     float v = roundf(comp(J->scl, i - SK_SX) * 100) + (fine ? 1 : 5) * dir;
     setComp(J->scl, i - SK_SX, clampf(v, 1, 1000) / 100);
-  } else if (J && i == SK_RESETBONE) { J->dp = {0, 0, 0}; J->rot = {0, 0, 0}; J->scl = {1, 1, 1}; }
+  } else if (J && i == SK_RESETBONE) skDefault(*J);
   else if (i == SK_MODEL) gSkModel = (gSkModel + (dir > 0 ? 1 : 2)) % 3;
   else if (i == SK_MESHROW) gSkMesh = !gSkMesh;
-  else if (i == SK_RESETALL) for (auto& j : gSkJ) { j.dp = {0, 0, 0}; j.rot = {0, 0, 0}; j.scl = {1, 1, 1}; }
+  else if (i == SK_RESETALL) for (auto& j : gSkJ) skDefault(j);
   sndSwitch();
   if (save) saveCfg();
 }

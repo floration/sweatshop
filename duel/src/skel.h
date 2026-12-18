@@ -408,6 +408,15 @@ static void skSkin() {
     gSkSN[i] = norm(nn);
   }
 }
+// goochie's own tuning, shipped as each joint's default adjustment (RESET BONE / RESET ALL come back to these)
+struct SkDef { const char* key; V3 dp, rot, scl; };
+static const SkDef SK_DEFS[] = {
+    {"Head", {0, -0.75f, 0.75f}, {-5, 0, 0}, {0.9f, 0.9f, 0.9f}},
+};
+static void skDefault(SkJ& J) {
+  J.dp = {0, 0, 0}; J.rot = {0, 0, 0}; J.scl = {1, 1, 1};
+  for (auto& d : SK_DEFS) if (!strcmp(d.key, J.key)) { J.dp = d.dp; J.rot = d.rot; J.scl = d.scl; }
+}
 static void skAdjFromStr(SkJ& J, const char* v) {
   float f[9] = {0, 0, 0, 0, 0, 0, 100, 100, 100};
   sscanf(v, "%f,%f,%f,%f,%f,%f,%f,%f,%f", &f[0], &f[1], &f[2], &f[3], &f[4], &f[5], &f[6], &f[7], &f[8]);
@@ -415,8 +424,11 @@ static void skAdjFromStr(SkJ& J, const char* v) {
   J.rot = {clampf(f[3], -180, 180), clampf(f[4], -180, 180), clampf(f[5], -180, 180)};
   J.scl = {clampf(f[6], 1, 1000) / 100, clampf(f[7], 1, 1000) / 100, clampf(f[8], 1, 1000) / 100};
 }
+// differs from its default (only those are saved)
 static bool skAdjusted(const SkJ& J) {
-  return J.dp.x || J.dp.y || J.dp.z || J.rot.x || J.rot.y || J.rot.z || J.scl.x != 1 || J.scl.y != 1 || J.scl.z != 1;
+  SkJ d = J; skDefault(d);
+  auto ne = [](V3 a, V3 b) { return fabsf(a.x - b.x) > 1e-4f || fabsf(a.y - b.y) > 1e-4f || fabsf(a.z - b.z) > 1e-4f; };
+  return ne(J.dp, d.dp) || ne(J.rot, d.rot) || ne(J.scl, d.scl);
 }
 // duel.cfg: "sk_<bone> px,py,pz,rx,ry,rz,sx%,sy%,sz%" for every adjusted joint
 static void skCfgSet(const char* key, const char* v) {
@@ -492,6 +504,7 @@ static void skelInit() {
     skPose(true);
   } else gSkErr = "the model skeleton lacks Hips / Neck / arms: no auto fit";
   gSkOK = true;
+  for (auto& J : gSkJ) skDefault(J);
   for (auto& p : gSkPending) { int j = skFind(p.first.c_str()); if (j >= 0) skAdjFromStr(gSkJ[j], p.second.c_str()); }
   gSkPending.clear();
   skPose(false);

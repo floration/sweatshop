@@ -6,8 +6,8 @@ fit scale 26.249, model triangles 12380
   Spine1             parent Spine              -> Spine1             at (-0.2 -0.0 38.2) fit move 0.00 turn-scale 1.00
   Spine2             parent Spine1             -> Spine2             at (-0.2 -0.0 42.2) fit move 0.00 turn-scale 1.00
   Neck               parent Spine2             -> Neck               at (-0.3 -0.1 46.7) fit move 0.00 turn-scale 1.91
-  Head               parent Neck               -> Head               at (0.7 -0.1 50.1) fit move 0.00 turn-scale 0.54
-  HeadTop_End        parent Head               -> HeadTop_End        at (2.8 -0.1 57.2) fit move 0.00 turn-scale 1.00
+  Head               parent Neck               -> Head               at (1.5 -0.1 49.4) fit move 0.00 turn-scale 0.54
+  HeadTop_End        parent Head               -> HeadTop_End        at (2.8 -0.1 55.9) fit move 0.00 turn-scale 1.00
   LeftShoulder       parent Spine2             -> LeftShoulder       at (-0.3 2.5 45.9) fit move 0.90 turn-scale 1.03
   LeftArm            parent LeftShoulder       -> LeftArm            at (-0.3 6.3 45.8) fit move 0.00 turn-scale 0.66
   LeftForeArm        parent LeftArm            -> LeftForeArm        at (-0.3 12.9 45.8) fit move 0.00 turn-scale 1.28

@@ -303,7 +303,9 @@ CONTROLS (the defaults: every one is an action you can rebind in OPTIONS > HOTKE
                   its own axes (5 degree steps), SCALE X / Y / Z scales it along them (5% steps); Shift = fine
                   steps (0.05 / 1 / 1%). Children follow. Drag a joint in a view to move it there. Wheel over a
                   view zooms about the cursor, right drag pans, Home resets the views. RESET BONE / RESET ALL
-                  (back to the auto fit). Adjusted joints are saved in duel.cfg as sk_<bone> lines. While it is
+                  go back to the defaults: the auto fit plus goochie's own tuning, which ships in the exe (skel.h
+                  SK_DEFS; so far Head: POS Y -0.75, POS Z +0.75, ROT X -5, SCALE 90% on all axes). Joints that
+                  differ from their default are saved in duel.cfg as sk_<bone> lines. While it is
                   open the scene isn't drawn. -shot writes shots\duel_skel.png and shots\duel_skel.txt (every
                   joint, its match and its fit).
   F5              reset the match (practice; was F3)
