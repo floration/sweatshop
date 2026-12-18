@@ -231,8 +231,8 @@ CONTROLS (the defaults: every one is an action you can rebind in OPTIONS' HOTKEY
                   in small letters, letter-spaced (every character, spaces too, the same extra gap) so its
                   leftmost to rightmost white pixel spans exactly the title's leftmost to rightmost white pixel
                   (font.h glyphInk gives each glyph's inked columns). The buttons are one right-aligned line
-                  at the bottom right, START • OPTIONS • QUIT (RESUME first in a match), as far from the right
-                  and bottom edges as the title is from the top. The dots between them are drawn (the font has
+                  at the bottom right, START • OPTIONS • QUIT (RESUME first in a match), tucked into the corner
+                  (10 units from the right and bottom edges, about 20 px at 720p). The dots between them are drawn (the font has
                   no bullet): small white discs centred on the capitals' height, with the letters' shadow.
                   Left/Right (or Up/Down) walk the line, Enter / click uses one. START opens a right-aligned list
                   in the same corner: JOIN <ip> (type the address while it's picked), HOST (UDP 27960), BACK

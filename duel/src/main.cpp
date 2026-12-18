@@ -925,7 +925,10 @@ static void drawMenu() {
   gItemH = capH(sc);
   // the buttons sit at the bottom right (goochie): their letters end as far from the bottom edge as DUEL's start
   // from the top, and they end as far from the right edge
-  float yBot = gScrH - pad - gItemH, xr = gScrW - pad;
+  // (goochie: tucked further into the corner: 10u from the right and bottom edges, the same both ways)
+  float cornerM = 10 * u;
+  float yBot = gScrH - cornerM - gItemH, xr = gScrW - cornerM;
+  (void)pad;
   {
     // the eclipse in the middle of the gap between the title and the bottom line, with the title's shadow
     float titleCap = capH(5 * u);
