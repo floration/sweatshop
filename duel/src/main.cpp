@@ -954,9 +954,12 @@ static void drawMenu() {
     measureLine();
   }
   gItemH = capH(sc);
+  // goochie: centred across the red middle third, its letters' bottom as far from the bottom edge as the title's
+  // top is from the top (pad)
   float cornerM = maxf(4 * u, floorf((third - (lineW - inkTrim)) * 0.5f));
-  float lineX0 = gScrW - third + cornerM - inkL0;  // the pen position that puts the first white pixel at the margin
-  float yBot = gScrH - cornerM - gItemH, xr = gScrW - cornerM;
+  float lineR = gScrW - third - cornerM;  // the line's last white pixel
+  float lineX0 = third + cornerM - inkL0;  // the pen position that puts the first white pixel at the margin
+  float yBot = floorf(gScrH - pad - gItemH), xr = lineR;
   float thirdMid = gScrW - third * 0.5f;
   (void)pad;
   {
@@ -1024,7 +1027,7 @@ static void drawMenu() {
       glyphInk(measure[strlen(measure) - 1], sc, &ll, &lr, &la);
       // goochie: right-aligned, each line's rightmost white pixel on the same column as the START • OPTIONS • QUIT
       // line's (gScrW - cornerM)
-      float x = floorf(gScrW - cornerM - (w - (la - lr)));
+      float x = floorf(lineR - (w - (la - lr)));
       (void)fl; (void)thirdMid;
       gItemY[i] = yy; gItemX0[i] = x; gItemX1[i] = x + w;
       text(x, yy, sc, lab, 1, 1, 1, 1, 0);

@@ -231,10 +231,10 @@ CONTROLS (the defaults: every one is an action you can rebind in OPTIONS' HOTKEY
                   in small letters, letter-spaced (every character, spaces too, the same extra gap) so its
                   leftmost to rightmost white pixel spans exactly the title's leftmost to rightmost white pixel
                   (font.h glyphInk gives each glyph's inked columns). The buttons are one line at the bottom
-                  of the right black third, START • OPTIONS • QUIT (RESUME first in a match), centred across
-                  that third on its white pixels (never over the red), its gap to the bottom edge the same as
-                  its gap to each side. When it's too wide for the third (in a match RESUME joins it) the
-                  letters shrink until it fits with a margin. The dots between them are drawn (the font has
+                  of the red middle third, START • OPTIONS • QUIT (RESUME first in a match), centred across
+                  it on its white pixels, its letters' bottom as far from the bottom edge as the title's top is
+                  from the top. When it's too wide for the third (in a match RESUME joins it) the letters
+                  shrink until it fits with a margin. The dots between them are drawn (the font has
                   no bullet): small white discs centred on the capitals' height, with the letters' shadow.
                   Left/Right (or Up/Down) walk the line, Enter / click uses one. START opens a list in the same
                   place, right-aligned: each line's last white pixel on the same column as the end of the
