@@ -1168,7 +1168,27 @@ static void drawHud(bool scores) {
   int secs = MATCH_SECONDS - (int)floorf(gTime);
   hudNumber(14 * u, 8 * u, big, secs > 0 ? secs : 0, 1, 1, 1, 0);
   if (gMsgT > 0) text(W / 2, H * 0.3f, 2 * u, gMsg, 1, 0.85f, 0.4f, minf(gMsgT, 1.0f), 1);
-  if (!me.alive) text(W / 2, H * 0.62f, 2 * u, me.respawnT > 0 ? "..." : "CLICK TO RESPAWN", 1, 1, 1, 1, 1);
+  if (!me.alive) {
+    text(W / 2, H * 0.62f, 2 * u, me.respawnT > 0 ? "..." : "CLICK TO RESPAWN", 1, 1, 1, 1, 1);
+    // the spawn list (goochie): a number key picks where you come back; the current pick is underlined
+    float ls = u, lh = capH(ls) * 1.9f;
+    int ns = (int)gSpawns.size(), cnt = std::min(spawnPickCount(), SPAWN_KEYS_N), cur = spawnPickNow();
+    float ly = H * 0.62f + capH(2 * u) + 10 * u;
+    text(W / 2, ly, u, "NEXT SPAWN", 0.7f, 0.7f, 0.7f, 1, 1);
+    ly += capH(u) + 7 * u;
+    // two columns: the spawns, then FURTHEST / RANDOM on the right
+    int half = (cnt + 1) / 2;
+    float colW = 80 * u, x0 = W / 2 - colW;
+    for (int k = 0; k < cnt; k++) {
+      char b[48];
+      char key = SPAWN_KEY_NAME[k];
+      if (k < ns) snprintf(b, sizeof b, "%c  SPAWN %d", key, k + 1);
+      else snprintf(b, sizeof b, "%c  %s", key, k == ns ? "FURTHEST" : "RANDOM");
+      float tx = x0 + (k < half ? 0 : colW), ty = ly + (k < half ? k : k - half) * lh;
+      text(tx, ty, ls, b, 1, 1, 1, 1, 0);
+      if (k == cur) hoverUnderline(tx, ty, ls, b);
+    }
+  }
   if (scores) {
     float pw = 300 * u, ph = 70 * u, px = W / 2 - pw / 2, py = H * 0.25f;
     uiRect(px, py, pw, ph, 0, 0, 0, 0.75f);
@@ -1525,6 +1545,13 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
         char p[MAX_PATH]; snprintf(p, sizeof p, "%s_hotkeys.png", gShot);
         savePng(p, shotPx, gGrabW, gGrabH);
         gHotkeys = false; gOptions = false;
+        // the death screen with the spawn list
+        gMenu = false; gInMatch = true; P[0].alive = false; P[0].respawnT = 0.5f; gSpawnPick = 3;
+        shotStage = 32; shotT0 = t;
+      } else if (shotStage == 32 && t - shotT0 > 0.2) { gGrabOut = &shotPx; shotStage = 33; }
+      else if (shotStage == 33 && !gGrabOut) {
+        char p[MAX_PATH]; snprintf(p, sizeof p, "%s_dead.png", gShot);
+        savePng(p, shotPx, gGrabW, gGrabH);
         break;
       }
       if (t - shotT0 > 10) break;  // something went wrong: don't hang the build
@@ -1563,7 +1590,16 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
       if (gLmbHit && !gCaptured) gSwallow = true;
       if (actHit(A_RESET) && !gConnected) { resetMatch(); centerMsg("MATCH RESET"); }
       if (actHit(A_PHYSICS)) { menuAdjust(MI_PHYS, 1); centerMsg(gPhys ? "PHYSICS: CPM" : "PHYSICS: VQ3"); }
-      for (int w = 0; w < NW; w++) if (actHit(A_W1 + w)) setWeapon(0, w);
+      if (!P[0].alive) {
+        // dead: the number row picks the next spawn (1 .. 9, 0, -, =); ready to respawn -> go now
+        int cnt = std::min(spawnPickCount(), SPAWN_KEYS_N);
+        for (int k = 0; k < cnt; k++)
+          if (gKeyHit[SPAWN_KEYS[k]]) {
+            gSpawnPick = k; sndSwitch();
+            if (P[0].respawnT <= 0) respawn(0, k);
+          }
+      } else
+        for (int w = 0; w < NW; w++) if (actHit(A_W1 + w)) setWeapon(0, w);
       static int lastW = 1;
       if (actHit(A_WLAST)) setWeapon(0, lastW);
       if (!panelUp) {  // (the wheel steps the panels' values while one is open)
@@ -1720,7 +1756,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
       if (gPlrOpen) { drawPlr(); textFlush(); underlineFlush(); }
     } else {
       drawHud(actDown(A_SCORES));
-      textFlush();
+      textFlush(); underlineFlush();  // (the death screen's spawn list underlines the pick)
       if (gDbgOpen) { drawDbg(); textFlush(); underlineFlush(); }
       if (gWpnOpen) { drawWpn(); textFlush(); underlineFlush(); }
       if (gPlrOpen) { drawPlr(); textFlush(); underlineFlush(); }

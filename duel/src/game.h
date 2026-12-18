@@ -1154,18 +1154,37 @@ static void resetPlayer(Player& p) {
   p.ducked = false; p.knockT = 0; p.jumpTime = 0; p.viewH = VIEWH;
   p.dashT = p.wjT = 0; p.dashing = p.wjing = p.wjCount = false; p.specialHeld = true;  // let go of M2 first
 }
-static void respawn(int i) {
+// goochie: while you're dead a list offers every spawn point by number, then FURTHEST (the spawn farthest from where
+// you died) and RANDOM; keys 1, 2, 3 ... pick (the choice is kept for later deaths). gSpawnPick is the local
+// player's choice: 0 .. N-1 a spawn, N furthest, N + 1 random (N = gSpawns.size()); -1 = not chosen yet = FURTHEST.
+static int gSpawnPick = -1;
+static const int SPAWN_KEYS_N = 12;  // the number row: 1 .. 9, 0, -, =
+static const int SPAWN_KEYS[SPAWN_KEYS_N] = {'1', '2', '3', '4', '5', '6', '7', '8', '9', '0', VK_OEM_MINUS, VK_OEM_PLUS};
+static const char SPAWN_KEY_NAME[SPAWN_KEYS_N + 1] = "1234567890-=";
+static int spawnPickCount() { return (int)gSpawns.size() + 2; }
+static int spawnPickNow() { int n = (int)gSpawns.size(); return gSpawnPick < 0 || gSpawnPick > n + 1 ? n : gSpawnPick; }
+static void respawn(int i, int pick = -1) {
   Player& p = P[i];
   int o = 1 - i;
   bool other = P[o].kind != PK_NONE && P[o].alive;
-  // the two spawns farthest from the opponent, pick one of them
-  int best[2] = {0, 1}; float bd[2] = {-1, -1};
-  for (int s = 0; s < (int)gSpawns.size(); s++) {
-    float d = other ? len(gSpawns[s].p - P[o].pos) : frand() * 1000;
-    if (d > bd[0]) { bd[1] = bd[0]; best[1] = best[0]; bd[0] = d; best[0] = s; }
-    else if (d > bd[1]) { bd[1] = d; best[1] = s; }
+  int ns = (int)gSpawns.size(), si;
+  if (pick >= 0 && pick < ns) si = pick;
+  else if (pick == ns + 1) si = (int)(frand() * ns) % ns;
+  else if (pick == ns) {
+    // furthest from where this player died (its body's position)
+    si = 0; float bd = -1;
+    for (int s = 0; s < ns; s++) { float d = len(gSpawns[s].p - p.pos); if (d > bd) { bd = d; si = s; } }
+  } else {
+    // the two spawns farthest from the opponent, pick one of them
+    int best[2] = {0, 1}; float bd[2] = {-1, -1};
+    for (int s = 0; s < ns; s++) {
+      float d = other ? len(gSpawns[s].p - P[o].pos) : frand() * 1000;
+      if (d > bd[0]) { bd[1] = bd[0]; best[1] = best[0]; bd[0] = d; best[0] = s; }
+      else if (d > bd[1]) { bd[1] = d; best[1] = s; }
+    }
+    si = best[frand() < 0.5f ? 0 : 1];
   }
-  const Spawn& sp = gSpawns[best[frand() < 0.5f ? 0 : 1]];
+  const Spawn& sp = gSpawns[si];
   resetPlayer(p);
   p.pos = p.prevPos = sp.p;
   p.yaw = sp.yaw;
@@ -1385,7 +1404,7 @@ static void simPlayer(int i, float dt) {
   if (!p.alive) {
     p.respawnT -= dt;
     p.laserOn = false;
-    if (p.respawnT <= 0 && (i == 1 || p.cmd.a1 || p.cmd.jump || p.respawnT < -3)) respawn(i);
+    if (p.respawnT <= 0 && (i == 1 || p.cmd.a1 || p.cmd.jump || p.respawnT < -3)) respawn(i, i == 0 ? spawnPickNow() : -1);
     return;
   }
   pmove(i, dt);
