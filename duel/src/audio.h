@@ -108,7 +108,11 @@ static DWORD WINAPI audioThread(LPVOID) {
   HANDLE ev = CreateEventA(0, FALSE, FALSE, 0);
   HWAVEOUT wo;
   if (waveOutOpen(&wo, WAVE_MAPPER, &wf, (DWORD_PTR)ev, 0, CALLBACK_EVENT) != MMSYSERR_NOERROR) return 0;
-  const int NB = 4, LEN = 512;
+  // goochie heard the static hiss chop / pulse: the queue was 4 x 512 samples (46 ms), which waveOut underran, and
+  // finished buffers were refilled in index order rather than play order (after a wrap, buffer 0 went in ahead of
+  // buffer 3). Now: 8 x 512 (93 ms) refilled strictly in ring order, on a time-critical thread.
+  SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_TIME_CRITICAL);
+  const int NB = 8, LEN = 512;
   static short buf[NB][LEN * 2];
   static WAVEHDR hdr[NB];
   for (int i = 0; i < NB; i++) {
@@ -117,10 +121,14 @@ static DWORD WINAPI audioThread(LPVOID) {
     mixAudio(buf[i], LEN);
     waveOutWrite(wo, &hdr[i], sizeof(WAVEHDR));
   }
+  int next = 0;  // the oldest queued buffer: the next to finish
   for (;;) {
-    WaitForSingleObject(ev, 20);
-    for (int i = 0; i < NB; i++)
-      if (hdr[i].dwFlags & WHDR_DONE) { mixAudio(buf[i], LEN); waveOutWrite(wo, &hdr[i], sizeof(WAVEHDR)); }
+    WaitForSingleObject(ev, 5);
+    while (hdr[next].dwFlags & WHDR_DONE) {
+      mixAudio(buf[next], LEN);
+      waveOutWrite(wo, &hdr[next], sizeof(WAVEHDR));
+      next = (next + 1) % NB;
+    }
   }
 }
 
