@@ -113,11 +113,15 @@ static void projHist(Proj& pr) {
 }
 static uint16_t gProjId = 1;
 
-enum { PT_SPARK, PT_SMOKE, PT_FLASH, PT_GIB, PT_DOT, PT_BLOOD, PT_BLOODS };  // BLOOD: hitscan stream, BLOODS: splash
+enum { PT_SPARK, PT_SMOKE, PT_FLASH, PT_GIB, PT_DOT, PT_BLOOD, PT_BLOODS, PT_ESPARK };  // BLOOD: hitscan stream, BLOODS: splash
 // hist / nh / ht: blood drops remember where they were (newest first, every BLOOD_TRAIL_DT) for their trails
 static const int BLOOD_TRAIL_N = 7;
 static const float BLOOD_TRAIL_DT = 0.016f;
-struct Part { int kind; V3 p, v, prev; float life, max, size; float c[3]; V3 hist[BLOOD_TRAIL_N]; int nh; float ht; };
+// PT_ESPARK: an explosion spark (goochie: with a trail): a spark that also remembers ESPARK_TRAIL_N past points
+static const int ESPARK_TRAIL_N = 12;
+static const float ESPARK_TRAIL_DT = 0.016f;
+static const int PART_HIST_N = ESPARK_TRAIL_N > BLOOD_TRAIL_N ? ESPARK_TRAIL_N : BLOOD_TRAIL_N;
+struct Part { int kind; V3 p, v, prev; float life, max, size; float c[3]; V3 hist[PART_HIST_N]; int nh; float ht; };
 static std::vector<Part> gParts;
 struct Trail { V3 a, b; float life, max, w; float c[3]; bool solid = false; };  // solid: opaque (the rail)
 static std::vector<Trail> gTrails;
@@ -252,7 +256,7 @@ static void explosionFx(V3 p, float scale, float r, float g, float b) {
   part(PT_FLASH, p, {0, 0, 0}, 0.18f, 40 * scale, 1, 1, 0.9f);
   for (int i = 0; i < 26 * scale; i++) {
     V3 d = norm(V3{frand2(), frand2(), frand2() + 0.3f});
-    part(PT_SPARK, p, d * (250 + frand() * 450) * scale, 0.3f + frand() * 0.5f, 2.2f, r, g, b);
+    part(PT_ESPARK, p, d * (250 + frand() * 450) * scale, 0.3f + frand() * 0.5f, 2.2f, r, g, b);
   }
   for (int i = 0; i < 8 * scale; i++) {
     V3 d = {frand2(), frand2(), frand2()};
@@ -1395,6 +1399,17 @@ static void fxTick(float dt) {
     q.life -= dt;
     switch (q.kind) {
       case PT_SPARK: q.v.z -= 500 * dt; q.v = q.v * (1 - 1.5f * dt); q.p += q.v * dt; break;
+      case PT_ESPARK:
+        q.v.z -= 500 * dt; q.v = q.v * (1 - 1.5f * dt);
+        q.ht -= dt;
+        if (q.nh == 0 || q.ht <= 0) {  // remember where it has been (newest first) for its trail
+          q.ht = ESPARK_TRAIL_DT;
+          for (int h = ESPARK_TRAIL_N - 1; h > 0; h--) q.hist[h] = q.hist[h - 1];
+          q.hist[0] = q.p;
+          if (q.nh < ESPARK_TRAIL_N) q.nh++;
+        }
+        q.p += q.v * dt;
+        break;
       case PT_SMOKE: q.v = q.v * (1 - 2 * dt); q.p += q.v * dt; q.size += 14 * dt; break;
       case PT_DOT: q.v = q.v * (1 - 3 * dt); q.p += q.v * dt; break;
       case PT_BLOOD: case PT_BLOODS: {
@@ -1773,6 +1788,23 @@ static void drawFx(float alpha) {
     V3 p = lerp3(q.prev, q.p, alpha);
     switch (q.kind) {
       case PT_SPARK: beam(gFx, p - q.v * 0.012f, p, q.size * 0.5f, q.c[0], q.c[1], q.c[2], k * 1.5f); break;
+      // an explosion spark: the same glowing streak, plus a thin trail in its colour back through where it has
+      // been (~0.2 s), widest and brightest at the spark, thinning and clearing to nothing at the old end
+      case PT_ESPARK: {
+        if (q.nh >= 1) {
+          V3 pts[ESPARK_TRAIL_N + 1];
+          int n = 0;
+          for (int h = q.nh - 1; h >= 0; h--)
+            if (n == 0 || len(q.hist[h] - pts[n - 1]) > 0.3f) pts[n++] = q.hist[h];
+          if (len(p - pts[n - 1]) > 0.3f) pts[n++] = p;
+          if (n >= 2) {
+            float c0[4] = {q.c[0], q.c[1], q.c[2], 0}, c1[4] = {q.c[0], q.c[1], q.c[2], k * 0.9f};
+            ribbon(gFx, pts, n, 0.1f, q.size * 0.45f, c0, c1, true);
+          }
+        }
+        beam(gFx, p - q.v * 0.012f, p, q.size * 0.5f, q.c[0], q.c[1], q.c[2], k * 1.5f);
+        break;
+      }
       case PT_SMOKE: sprite(gFx, p, q.size, q.c[0], q.c[1], q.c[2], k * 0.5f); break;
       case PT_FLASH: sprite(gFx, p, q.size * (1.4f - k * 0.6f), q.c[0], q.c[1], q.c[2], k * 1.6f); break;
       case PT_DOT: sprite(gFx, p, q.size * (1 + (1 - k) * 2), q.c[0], q.c[1], q.c[2], k * 0.9f); break;
