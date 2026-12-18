@@ -439,7 +439,11 @@ PLAYER MODEL
   outline on and around those pixels). Everything is gone after GIB FADE MS (600 ms by default; F3 DEATH). -shot writes
   shots\duel_ragdoll.png / duel_ragzoom.png with a body mid-gib.
   THE BONES (goochie): the skeleton isn't dissolved. At death the F4-fitted skeleton is posed like the body's
-  last frame and broken into one piece per joint (skel.h boneBurstStart). The pieces explode out from the body's
+  last frame and broken into pieces (skel.h boneBurstStart). Not every joint breaks: each one rolls whether it
+  keeps hold of its parent (skel.h boneStickChance): fingers, toes and end bones 95%, wrist / ankle 55%, elbow /
+  knee / spine links / neck 50%, skull 45%, upper arm 35%, shoulder / hip 25%. Every joined run of bones is one
+  rigid clump (a whole arm, a hand on its forearm, a skull on a spine...) that never comes apart, not even when it
+  hits the world; a clump tumbles slower the bigger it is and lands with its lowest point on the surface. The pieces explode out from the body's
   middle, hard and high, pushed mostly the way the killing blow went (killer -> victim; game.h gDeathDir), on top
   of the body's velocity, spinning, under gravity (a SHAFT kill doesn't burst them: every bone keeps the player's
   speed and direction of movement at death, from before the killing tick's knockback, plus one shared throw of

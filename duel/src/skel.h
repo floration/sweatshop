@@ -695,6 +695,19 @@ struct BoneBurst {
 static std::vector<BoneBurst> gBursts;
 static const int BONE_MAX_BURSTS = 24;
 static const float BONE_MIN_LIFE = 10.0f;  // seconds a bone always stays, seen or not
+// the chance a joint stays stuck to its parent when the skeleton bursts, by the (Mixamo) bone name
+static float boneStickChance(const char* k) {
+  auto has = [&](const char* s) { return strstr(k, s) != nullptr; };
+  if (has("Thumb") || has("Index") || has("Middle") || has("Ring") || has("Pinky") || has("Toe") || has("End") ||
+      has("HeadTop")) return 0.95f;                          // finger / toe bones stay on the hand / foot
+  if (has("Hand") || has("Foot")) return 0.55f;               // wrist, ankle
+  if (has("ForeArm") || (has("Leg") && !has("UpLeg"))) return 0.5f;  // elbow, knee
+  if (has("Head")) return 0.45f;                              // skull on the neck
+  if (has("Neck") || has("Spine")) return 0.5f;               // the spine's links
+  if (has("Arm")) return 0.35f;                               // upper arm off the shoulder
+  if (has("Shoulder") || has("UpLeg")) return 0.25f;          // a whole arm / leg off the torso
+  return 0.4f;
+}
 static void boneBurstStart(int pi, V3 vel0) {
   gBursts.emplace_back();
   BoneBurst& B = gBursts.back();
@@ -705,6 +718,18 @@ static void boneBurstStart(int pi, V3 vel0) {
   V3 mid = {0, 0, 0};
   for (const V3& p : P) mid += p;
   mid = mid * (1.0f / P.size());
+  // goochie: on every gib some bones stay stuck together: each joint rolls whether it keeps hold of its parent
+  // (boneStickChance), and every joined run of bones flies as ONE rigid piece that never breaks apart, not even
+  // when it hits the world. Fingers / toes / end bones nearly always stay on; the spine and the neck and the
+  // limbs' joints sometimes; the shoulders and hips rarely, so whole limbs, a skull on a spine or a hand with its
+  // forearm come off as clumps.
+  int nj = (int)gSkJ.size();
+  std::vector<int> root(nj);
+  for (int j = 0; j < nj; j++) {
+    int p = gSkJ[j].parent;
+    root[j] = (p >= 0 && p < j && frand() < boneStickChance(gSkJ[j].key)) ? root[p] : j;
+  }
+  // (joints are stored parent-first, so root[p] is already final; a parent listed later just doesn't join)
   std::vector<int> pieceOf(gSkJ.size(), -1);
   for (size_t t = 0; t + 2 < gSkMI.size(); t += 3) {
     uint32_t i0 = gSkMI[t];
@@ -712,6 +737,7 @@ static void boneBurstStart(int pi, V3 vel0) {
     float bw = gSkMW[i0 * 4];
     for (int k = 1; k < 4; k++) if (gSkMW[i0 * 4 + k] > bw) { bw = gSkMW[i0 * 4 + k]; j = gSkMB[i0 * 4 + k]; }
     if (j < 0 || j >= (int)pieceOf.size()) j = 0;
+    j = root[j];
     if (pieceOf[j] < 0) { pieceOf[j] = (int)B.pc.size(); B.pc.push_back({}); }
     BonePiece& q = B.pc[pieceOf[j]];
     for (int k = 0; k < 3; k++) { q.lp.push_back(P[gSkMI[t + k]]); q.ln.push_back(N[gSkMI[t + k]]); }
@@ -734,6 +760,7 @@ static void boneBurstStart(int pi, V3 vel0) {
     const float SHAFT_BONE_THROW = 450;
     q.axis = norm(V3{frand2(), frand2(), frand2()} + V3{0, 0, 0.01f});
     q.ang = 0; q.spin = frand2() * 30; q.rest = false; q.age = 0; q.hidT = 0;
+    q.spin *= clampf(12.0f / maxf(q.rad, 1.0f), 0.25f, 1.0f);  // (a big clump tumbles slower than a lone bone)
     // (plus a small shared lift, so a skeleton killed standing doesn't scrape its feet on the floor and come apart
     //  at once during the hold)
     if (shaftKill) { q.vel = gDeathVel[pi] + hit * SHAFT_BONE_THROW + V3{0, 0, 220}; q.spin = 0; }
@@ -811,6 +838,21 @@ static void boneBurstsDraw(float dt) {
       if (tr.frac < 1) {
         V3 n = tr.n;
         q.c = tr.end + n * 0.5f;
+        // a clump is one rigid thing: lift it off the surface so its lowest point (as it's turned right now) sits
+        // on it instead of the middle, so a whole limb lies on the floor rather than half in it
+        {
+          float ca = cosf(q.ang), sa = sinf(q.ang), m = 0;
+          V3 a = q.axis;
+          for (const V3& v : q.lp) {
+            V3 r = v * ca + cross(a, v) * sa + a * (dot(a, v) * (1 - ca));
+            m = minf(m, dot(r, n));
+          }
+          if (m < 0) {
+            V3 want = q.c - n * m;
+            Tr up = traceLine(q.c, want, -1, false);  // (not through a ceiling or wall behind it)
+            q.c = up.frac < 1 ? up.end + n * 0.5f : want;
+          }
+        }
         float vn = dot(q.vel, n);
         V3 vt = q.vel - n * vn;
         q.vel = vt * FRICTION - n * (vn * BOUNCE);
