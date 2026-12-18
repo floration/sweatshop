@@ -19,8 +19,9 @@ void main() {
   // marked by writing alpha 0.25 instead of 0
   bool zap = vC.a <= -20.0 || vC.a >= 20.0;
   if (zap) vC.a += vC.a < 0.0 ? 20.0 : -20.0;
-  float outA = zap ? 0.25 : 0.0;
   bool inv = vC.a <= -10.0 || vC.a >= 10.0;
+  // goochie: the outline stays black, and inverts to white only on the frames the body is inverted
+  float outA = inv ? 0.25 : 0.0;
   if (inv) vC.a += vC.a < 0.0 ? 10.0 : -10.0;
   // (solid: the skeleton is drawn over everything, so it no longer needs to show through)
   // gibs (model.h gibDraw): matcap (a < 0) or diffuse marked a >= 2 carry the dissolve in g (0..1) and the block size
