@@ -68,9 +68,9 @@ number; every other hit, each shaft tick included, pops its own (goochie). Every
   #efb775. Pickup icons and plates are kept out of the post pass's posterize / dither so dark colours stay true.
   -shot also saves shots\duel_pickup.png looking at one. Walking over one always takes it, even if you already have those
   guns (holding just the pistol you switch to the new gun), and it respawns after 5 s. Guns you don't have are greyed out in the
-  weapon list (no colour, a 1x1 checkerboard dither). Every item sits on a glowing hexagonal plate in its colour (the rocket's plate and icon
-  are drawn darker, game.h ROCKET_PICKUP_COL, a touch more orange too, so with the grade and the halo on top they land near the weapon list's
-  #ef3a0c);
+  weapon list (no colour, a 1x1 checkerboard dither). Every item sits on a glowing hexagonal plate in its colour (a weapon's plate and icon
+  are drawn in the colour the F1 colour grade turns back into the gun's own colour, game.h gradeUndo, so with the
+  grade on they look like the weapon list);
   the plate shrinks to about a third when the item is taken and springs back to full size when it respawns and can't be selected; the wheel skips them. Death takes them.
 
 WEAPON TUNING (F2): a two-column panel with every weapon number: damage, refire, speed, splash, radius,

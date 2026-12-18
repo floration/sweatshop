@@ -1846,14 +1846,28 @@ static void drawPlayerModel(const Player& p, V3 pos0, float t) {
 // weapon icons (icons.h, included after this file): one size baked for the pickups' billboards
 static const Glyph& iconGlyph(int icon, int box);
 static const int ICON_BILL_PX = 96;
-// goochie: the rocket pickup's plate and icon are drawn a bit darker (and a touch more orange, since the grade's
-// contrast eats green), so after the colour grade and with the halo on top they come out near the weapon list's
-// #ef3a0c instead of pure red
-static const float ROCKET_PICKUP_COL[3] = {0.80f, 0.27f, 0.12f};
-static void pickupCol(int wi, float* o) {
-  const float* w = wi == W_ROCKET ? ROCKET_PICKUP_COL : WD[wi].col;
-  o[0] = w[0]; o[1] = w[1]; o[2] = w[2];
+// goochie: a weapon pickup's plate and icon should look like the weapon list's colour WITH the colour grade on.
+// So they're drawn in the colour that the grade (post.frag, live values in vk.h gPost) turns back into the gun's
+// colour: every grade step undone in reverse order (saturation, contrast, gamma, lift / gain, temperature / tint,
+// exposure). Split tone and vignette aren't undone (off by default). Follows the F1 grading knobs.
+static void gradeUndo(const float* in, float* o) {
+  float c[3] = {in[0], in[1], in[2]};
+  float l = 0.2126f * c[0] + 0.7152f * c[1] + 0.0722f * c[2];  // (saturation keeps the luma)
+  float sat = gPost[2] > 0.01f ? gPost[2] : 0.01f;
+  float con = gPost[1] > 0.01f ? gPost[1] : 0.01f;
+  float gam = gPost[8] > 0.01f ? gPost[8] : 0.01f;
+  float lift = gPost[7], gain = gPost[9];
+  for (int i = 0; i < 3; i++) {
+    float x = l + (c[i] - l) / sat;
+    x = (x - 0.5f) / con + 0.5f;
+    x = powf(clampf(x, 0, 1), 1.0f / gam);
+    if (fabsf(gain - lift) > 0.01f) x = (x - lift) / (gain - lift);
+    x /= maxf(gPost[4 + i], 0.01f);
+    x /= maxf(gPost[0], 0.01f);
+    o[i] = clampf(x, 0, 1);
+  }
 }
+static void pickupCol(int wi, float* o) { gradeUndo(WD[wi].col, o); }
 // a flat hexagonal plate (a 6-sided prism, radius r, thickness h) lying on the floor at p
 static void hexPlate(V3 p, float r, float h, const float* col) {
   V3 v[6];
