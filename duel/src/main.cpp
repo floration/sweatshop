@@ -703,11 +703,14 @@ static void drawMenu() {
     const char* T = "DUEL";
     float sc5 = 5 * u, x0 = floorf(gScrW / 3), x1 = gScrW - x0, sum = 0, w[4];
     for (int i = 0; i < 4; i++) { char s[2] = {T[i], 0}; w[i] = textW(s, sc5); sum += w[i]; }
-    float gap = maxf(0, (x1 - x0 - sum) / 5), x = x0 + gap;
+    // goochie: the D-U gap a bit tighter (DU_K of the others) so it looks balanced; the rest share the space, with
+    // equal margins at both ends so the word stays centred
+    const float DU_K = 0.75f;
+    float gap = maxf(0, (x1 - x0 - sum) / (4 + DU_K)), x = x0 + gap;
     for (int i = 0; i < 4; i++) {
       char s[2] = {T[i], 0};
       text(floorf(x), y, sc5, s, 1.0f, 0.55f, 0.2f, 1, 0);
-      x += w[i] + gap;
+      x += w[i] + (i == 0 ? gap * DU_K : gap);
     }
   }
   float pad = y;  // the title's gap to the top edge
