@@ -264,8 +264,9 @@ static void runShots() {
           step(4); shotPng("fp_fadein"); step(10);
           auto aimAt = [&](float h) { float sx, sy, sz; vec3 p = Zf.pos + V(0, h, 0); if (g_G.E->fpG.project(p, sx, sy, sz)) { g_in.mx = (int)sx; g_in.my = (int)sy; } };
           aimAt(1.1f); step(1); shotPng("fp_aim"); int shots = 0, hits0 = g_G.shotsHit;
-          g_in.rb = true; step(6);   // right mouse: gun up
-          for (; shots < 12 && Zf.st != Z_DEAD; shots++) { aimAt(shots == 2 ? 1.62f : 1.1f); g_in.lbHit = true; step(1); g_in.lbHit = false; if (shots == 0) { float bx = g_G.chX - g_G.kickX, by = g_G.chY - g_G.kickY; step(2); LOG("fp: recoil kicked the crosshair %.1f px up, %.1f px %s", -g_G.kickY, fabsf(g_G.kickX), g_G.kickX < 0 ? "left" : "right"); shotPng("fp_shot"); step(10); LOG("fp: 12 frames later it has settled to %.1f px from where you aimed", sqrtf((g_G.chX - bx) * (g_G.chX - bx) + (g_G.chY - by) * (g_G.chY - by))); } else step(12); }
+          g_in.rb = true; step(3); LOG("fp: gun %.0f%% up after 0.1 s", g_G.gunUp * 100); step(13);   // right mouse: gun up (takes a moment)
+          for (; shots < 12 && Zf.st != Z_DEAD; shots++) { aimAt(shots == 2 ? 1.62f : 1.1f); g_in.lbHit = true; step(1); g_in.lbHit = false; if (shots == 0) { float y0 = g_G.aimY, x0 = g_G.aimX; LOG("fp: recoil moved the crosshair %.1f px %s, %.1f px %s of the mouse", fabsf(g_G.chY - y0), g_G.chY < y0 ? "UP" : "DOWN", fabsf(g_G.chX - x0), g_G.chX < x0 ? "left" : "right"); step(2); shotPng("fp_shot");
+                  float ky = g_G.kickY; g_in.mx += 6; step(1); LOG("fp: moved the mouse 6 px right: the crosshair is still %.1f px above the mouse (kick kept, was %.1f)", -(g_G.chY - g_G.aimY), -ky); step(9); } else step(12); }
           g_in.rb = false;
           LOG("fp: zombie %s after %d shots (%d hit, one aimed at the head), you at %d hp", Zf.st == Z_DEAD ? "down" : "STILL UP", shots, g_G.shotsHit - hits0, g_G.hp);
           step(20); shotPng("fp_kill"); int f2 = 0; while (g_G.fpPhase && f2 < 300) { step(1); f2++; }

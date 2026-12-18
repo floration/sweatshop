@@ -190,8 +190,10 @@ TEST MODE (30 fps, like the original hardware games)
     notes the first time, and items are picked up (within reach). Walls, floors, doors, windows and
     zombies get comments too.
     Hold right mouse (or space / Z): the gun comes up, the ring becomes a crosshair, click / ctrl
-    fires (head = double damage, red crosshair over the head). Each shot kicks the crosshair up 10-15 px and
-    3-8 px to a random side; it settles back over about half a second, and quick shots stack the kick. The zombie keeps coming and can bite.
+    fires (head = double damage, red crosshair over the head). Raising the gun takes 0.45 s and lowering it 0.35 s;
+    you can only fire once it's all the way up. Each shot kicks the crosshair up 10-15 px and 3-8 px to a random
+    side. The kick stays when you move the mouse (you aim on from the kicked spot), creeps back slowly (a couple of
+    seconds), stacks with quick shots, and is gone the moment you lower the gun. The zombie keeps coming and can bite.
   Tab: notes and items (also in third person).  F: flashlight.
   In the editor a box's "look line" is what you say when you investigate it, and "investigate: item"
   makes it a pickup (drawn live with a glint, never baked). The hall has a stopped clock on the west
