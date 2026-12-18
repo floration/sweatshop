@@ -247,7 +247,9 @@ static void runShots() {
           // the ECG under the condition text, one shot per state
           for (int h : { 100, 50, 15, 3 }) { startPlay(sc.spawnFloor, P(3.0f, 3.0f), PI / 2); g_G.zs.clear(); g_G.hp = h; step(4); Sleep(300); step(1);
             char nm[32]; snprintf(nm, sizeof nm, "ecg_%d", h); shotPng(nm); }
-          g_G.hp = 100; LOG("ecg: stable / injured / critical shots written");
+          { Canvas ec; ec.resize(psx::SW, psx::SH); for (int k = 0; k < 3; k++) { ec.fill(0, 0, 320, 240, 0); g_G.hp = 0; g_G.drawHealth(ec); if (k < 2) Sleep(1200); }
+            writePng("test_results/ecg_dead.png", ec.px.data(), ec.w, ec.h, 3); }
+          g_G.hp = 100; LOG("ecg: stable / injured / critical / dead shots written");
           // the corridor's black fog: a zombie walking out of it, seen from corrW (baked picture + live figures fogged alike)
           { int ci = -1, ri = sc.roomAt(0, P(16, 3)); for (size_t k = 0; k < sc.cams.size(); k++) if (sc.cams[k].name == "corrW") ci = (int)k;
             if (ci >= 0 && ri >= 0) {
