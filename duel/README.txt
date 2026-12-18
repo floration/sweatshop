@@ -19,7 +19,8 @@ effects pass, which is now premultiplied (vk.h blend 3): glows still add, the sh
 
 HUD: the guns are listed top to bottom in the bottom-right corner (the last one level with the bottom of the health
 number), the current one marked by a crimson bar at its left; no ammo counts and no separate current-weapon name
-(the pistol's slot says RELOAD while reloading); each slot's bottom line shows its refire timer.
+(the pistol's slot says RELOAD while reloading); each slot's bottom line shows its refire timer. Guns you
+haven't picked up are greyed out (0% saturation, 1x1 checkerboard dither).
 The score at the top is just "your frags : theirs" (no names). The match clock sits in the top-left corner,
 as big as the health number: the seconds left as one number (10 minutes = 600) counting down by 1 every
 second and holding at 0. There's no
@@ -48,8 +49,11 @@ laser shows running totals); 50+ damage is drawn bigger.
   plus an extra 0.15 lift. A direct hit gets the full push. Armour doesn't reduce it.
   F2: KNOCKBACK MAX / MIN under ROCKET and under GRENADE (each its own), VERTICAL SCALE and EXTRA LIFT under
   EXPLOSION PUSH. Other weapons keep Quake 3 knockback.
-  AMMO: every gun has endless ammo (no ammo counter; the map's ammo boxes are left out). The pistol is the only
-  one that counts rounds, for its magazine.
+  AMMO: every gun has endless ammo (no ammo counter). The pistol is the only one that counts rounds, for its magazine.
+  WEAPON PICKUPS: you spawn with only the pistol. The map's old ammo-box spots are weapon pickups: LASER + RAIL,
+  ROCKET, PLASMA + SHOTGUN. Walking over one gives you its guns (taken only if it gives you one you lack; holding
+  just the pistol you switch to the new gun) and it respawns after 5 s. Guns you don't have are greyed out in the
+  weapon list (no colour, a 1x1 checkerboard dither) and can't be selected; the wheel skips them. Death takes them.
 
 WEAPON TUNING (F2): a two-column panel with every weapon number: damage, refire, speed, splash, radius,
   grenade fuse, ricochet bounces, shotgun spreads, pistol rounds / reload. Up/Down + Left/Right (Ctrl = 10 steps),

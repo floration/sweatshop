@@ -1146,6 +1146,11 @@ static void drawHud(bool scores) {
   for (int w = 0; w < NW; w++) {
     float x = x0, y0 = ytop + w * (sh + gap);
     bool cur = w == me.weapon;
+    // goochie: a gun you haven't picked up is greyed out: 0% saturation and a 1x1 checkerboard dither
+    bool own = me.has[w];
+    gUiDither = !own;
+    float LINE[3] = {CHERRY[0], CHERRY[1], CHERRY[2]};
+    if (!own) LINE[0] = LINE[1] = LINE[2] = 0.299f * CHERRY[0] + 0.587f * CHERRY[1] + 0.114f * CHERRY[2];
     uiRect(x, y0, sw, sh, 0, 0, 0, cur ? 0.6f : 0.35f);
     if (cur) { uiRect(x - 2 * u, y0, u, sh, CRIMSON[0], CRIMSON[1], CRIMSON[2], 1); }
     char s[48]; snprintf(s, sizeof s, "%s", WD[w].name);  // no hotkey numbers (goochie)
@@ -1153,7 +1158,8 @@ static void drawHud(bool scores) {
     if (w == W_PISTOL && pistolReloading(me)) text(x + sw - 3 * u, y0 + 3 * u, small, "RELOAD", CHERRY[0], CHERRY[1], CHERRY[2], 1, 2);
     float k = me.cd[w] > 0 && me.cdMax[w] > 0 ? clampf(me.cd[w] / me.cdMax[w], 0, 1) : 0;
     if (k > 0) uiRect(x + 3 * u, y0 + sh - 3 * u, (sw - 6 * u) * (1 - k), u, 1, 1, 1, 0.8f);
-    else uiRect(x + 3 * u, y0 + sh - 3 * u, sw - 6 * u, u, CHERRY[0], CHERRY[1], CHERRY[2], 0.5f);
+    else uiRect(x + 3 * u, y0 + sh - 3 * u, sw - 6 * u, u, LINE[0], LINE[1], LINE[2], 0.5f);
+    gUiDither = false;
   }
   // score and clock (goochie: no names, no top-left status / frag feed, no FPS / UPS). The clock is the seconds
   // left in the match as one number, counting down by 1 every second (10 minutes = 600), and holds at 0.
@@ -1599,8 +1605,16 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
       static int lastW = 1;
       if (actHit(A_WLAST)) setWeapon(0, lastW);
       if (!panelUp) {  // (the wheel steps the panels' values while one is open)
-        if (actHit(A_WNEXT)) setWeapon(0, (P[0].weapon + 1) % NW);
-        if (actHit(A_WPREV)) setWeapon(0, (P[0].weapon + NW - 1) % NW);
+        // (step over guns not picked up yet)
+        for (int dir = 1; dir >= -1; dir -= 2) {
+          if (!actHit(dir > 0 ? A_WNEXT : A_WPREV)) continue;
+          int w = P[0].weapon;
+          for (int k = 0; k < NW; k++) {
+            w = (w + dir + NW) % NW;
+            if (P[0].has[w] && !(w == W_PISTOL && pistolReloading(P[0]))) break;
+          }
+          setWeapon(0, w);
+        }
       }
       static int curW = 0;
       if (P[0].weapon != curW) { lastW = curW; curW = P[0].weapon; }

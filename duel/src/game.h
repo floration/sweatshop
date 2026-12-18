@@ -82,6 +82,7 @@ struct Player {
   V3 groundN;  // the floor's normal while on the ground (slopes)
   bool dashing, wjing, wjCount, specialHeld;
   int health, armorItem, ammo[NW], weapon;  // armorItem: the gItems index of the armour held (-1 none)
+  bool has[NW];  // goochie: you spawn with only the pistol; the map's weapon pickups give the rest
   float cd[NW], cdMax[NW], switchT, decayT, respawnT, flashT, kickT, stepSmooth, landDip;
   bool laserOn;
   V3 laserEnd;
@@ -932,6 +933,7 @@ static bool pistolReloading(const Player& p) { return p.ammo[W_PISTOL] <= 0; }
 static void setWeapon(int i, int w) {
   Player& p = P[i];
   if (w < 0 || w >= NW || w == p.weapon) return;
+  if (!p.has[w]) return;  // not picked up yet
   if (w == W_PISTOL && pistolReloading(p)) { if (i == 0) sndDry(); return; }  // not while it reloads
   p.weapon = w;
   p.switchT = 0.15f;
@@ -1057,8 +1059,8 @@ static void buildItems() {
   gItems.clear();
   if (!gMapItems.empty()) {
     // armour shards are gone (there are no armour points left for them to add)
-    // ammo boxes too, now every gun has endless ammo, and every health pickup (health regenerates instead)
-    for (auto& m : gMapItems) if (m.type >= 0 && m.type < IT_N && m.type != IT_SHARD && !itemIsAmmo(m.type) && !itemIsHealth(m.type)) gItems.push_back({m.type, m.p, true, 0, m.p, -1, 0});
+    // no health pickups (health regenerates instead); the weapon spots are back (goochie: you spawn with the pistol)
+    for (auto& m : gMapItems) if (m.type >= 0 && m.type < IT_N && m.type != IT_SHARD && !itemIsHealth(m.type)) gItems.push_back({m.type, m.p, true, 0, m.p, -1, 0});
     return;
   }
   struct { int t; V3 p; } L[] = {
@@ -1067,15 +1069,16 @@ static void buildItems() {
     {IT_AMMO0, {0, 672, 160}}, {IT_AMMO1, {0, -672, 160}}, {IT_AMMO2, {-272, 0, 96}}, {IT_AMMO2, {272, 0, 96}},
     {IT_AMMO1, {-900, 480, 0}}, {IT_AMMO0, {900, -480, 0}},
   };
-  for (auto& l : L) if (!itemIsAmmo(l.t) && !itemIsHealth(l.t)) gItems.push_back({l.t, l.p, true, 0, l.p, -1, 0});
+  for (auto& l : L) if (!itemIsHealth(l.t)) gItems.push_back({l.t, l.p, true, 0, l.p, -1, 0});
 }
 static const char* itemName(int t) {
-  static const char* n[] = {"+25 HEALTH", "MEGA HEALTH", "RED ARMOR 70%", "YELLOW ARMOR 50%", "LASER/RAIL AMMO", "ROCKET AMMO",
-                            "PLASMA/SHOTGUN AMMO", "+5 HEALTH", "GREEN ARMOR 30%", "ARMOR SHARD"};
+  static const char* n[] = {"+25 HEALTH", "MEGA HEALTH", "RED ARMOR 70%", "YELLOW ARMOR 50%", "LASER + RAIL", "ROCKET",
+                            "PLASMA + SHOTGUN", "+5 HEALTH", "GREEN ARMOR 30%", "ARMOR SHARD"};
   return n[t];
 }
 static float itemRespawn(int t) {
-  return t == IT_HEALTH || t == IT_MEGA || t == IT_HEALTH5 ? 35.0f : t == IT_RA || t == IT_YA || t == IT_GA || t == IT_SHARD ? 25.0f : 40.0f;
+  // weapons: 5 s, as in Quake 3
+  return t == IT_HEALTH || t == IT_MEGA || t == IT_HEALTH5 ? 35.0f : t == IT_RA || t == IT_YA || t == IT_GA || t == IT_SHARD ? 25.0f : 5.0f;
 }
 static float gPickT = 0; static char gPick[48] = "";
 static void takeItem(int idx, int who) {
@@ -1118,10 +1121,15 @@ static void itemTick(int i) {
       case IT_RA: case IT_YA: case IT_GA: case IT_SHARD: took = true; break;  // always taken (takeItem decides)
       case IT_HEALTH5: p.health = (int)minf(200, p.health + 5); took = true; break;
       default: {
+        // a weapon pickup (the map's weapon spots; ammo is endless): gives its guns, and is only taken when it
+        // gives you one you don't have. Holding just the pistol, you switch to the new gun.
+        int got = -1;
         for (int w : AMMO_GUNS[it.type - IT_AMMO0]) {
-          if (w < 0) continue;
-          if (p.ammo[w] < WD[w].maxAmmo) { p.ammo[w] = (int)minf((float)WD[w].maxAmmo, (float)(p.ammo[w] + WD[w].pickup)); took = true; }
+          if (w < 0 || p.has[w]) continue;
+          p.has[w] = true; took = true;
+          if (got < 0) got = w;
         }
+        if (got >= 0 && p.weapon == W_PISTOL) setWeapon(i, got);
       }
     }
     if (!took) continue;
@@ -1147,8 +1155,9 @@ static void resetPlayer(Player& p) {
     }
     p.armorItem = -1;
   }
-  for (int w = 0; w < NW; w++) { p.ammo[w] = WD[w].startAmmo; p.cd[w] = 0; }
+  for (int w = 0; w < NW; w++) { p.ammo[w] = WD[w].startAmmo; p.cd[w] = 0; p.has[w] = w == W_PISTOL; }
   p.ammo[W_PISTOL] = pistolMag();
+  p.weapon = W_PISTOL;  // goochie: everyone spawns with just the pistol
   p.switchT = 0; p.decayT = 0; p.flashT = 0; p.kickT = 0; p.stepSmooth = 0; p.landDip = 0;
   p.laserOn = false; p.onGround = false;
   p.ducked = false; p.knockT = 0; p.jumpTime = 0; p.viewH = VIEWH;
@@ -1381,13 +1390,18 @@ static void botThink(float dt) {
   B.chooseT -= dt;
   if (B.chooseT <= 0) {
     B.chooseT = 1.2f;
-    if (dist > 750 && b.ammo[W_RAIL] > 0) { B.prefW = W_RAIL; B.prefA = frand() < 0.75f ? 0 : 1; }
-    else if (dist > 260 && b.ammo[W_ROCKET] > 0) { B.prefW = W_ROCKET; B.prefA = frand() < 0.8f ? 0 : 1; }
-    else if (dist < 700 && b.ammo[W_LASER] > 0 && frand() < 0.4f) { B.prefW = W_LASER; B.prefA = 0; }
-    else if (dist < 220 && b.ammo[W_SHOTGUN] > 0) { B.prefW = W_SHOTGUN; B.prefA = dist < 120 ? 1 : 0; }
-    else if (b.ammo[W_PLASMA] > 0) { B.prefW = W_PLASMA; B.prefA = frand() < 0.5f ? 0 : 1; }
+    // (only guns it has picked up: it spawns with just the pistol)
+    if (dist > 750 && b.has[W_RAIL]) { B.prefW = W_RAIL; B.prefA = frand() < 0.75f ? 0 : 1; }
+    else if (dist > 260 && b.has[W_ROCKET]) { B.prefW = W_ROCKET; B.prefA = frand() < 0.8f ? 0 : 1; }
+    else if (dist < 700 && b.has[W_LASER] && frand() < 0.4f) { B.prefW = W_LASER; B.prefA = 0; }
+    else if (dist < 220 && b.has[W_SHOTGUN]) { B.prefW = W_SHOTGUN; B.prefA = dist < 120 ? 1 : 0; }
+    else if (b.has[W_PLASMA]) { B.prefW = W_PLASMA; B.prefA = frand() < 0.5f ? 0 : 1; }
     else { B.prefW = W_PISTOL; B.prefA = 0; }
-    if (B.prefW == W_PISTOL && pistolReloading(b)) { B.prefW = W_LASER; B.prefA = 0; }
+    if (B.prefW == W_PISTOL && pistolReloading(b)) {
+      B.prefW = W_PISTOL;
+      for (int w = 0; w < NW; w++) if (w != W_PISTOL && b.has[w]) { B.prefW = w; break; }
+      B.prefA = 0;
+    }
   }
   if (b.weapon != B.prefW && b.cd[b.weapon] <= 0) setWeapon(1, B.prefW);
   if (gBotMode == 2 && see) {

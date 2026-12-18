@@ -475,8 +475,10 @@ static void fontInit() {
 
 // ---- 2D drawing (pixels, y down) ----------------------------------------------------------------------------------
 static float gScrW = 1280, gScrH = 720;
+// set while drawing greyed-out HUD items: they come out as a 1x1 checkerboard dither (ui.frag)
+static bool gUiDither = false;
 static void uiRect(float x, float y, float w, float h, float r, float g, float b, float a) {
-  float c[4] = {r, g, b, a}; V3 n = {0, 0, 1};
+  float c[4] = {r, g, b, a}; V3 n = {gUiDither ? 1.0f : 0.0f, 0, 1};
   pv(gUi, {x, y, 0}, n, c, -1, -1); pv(gUi, {x + w, y, 0}, n, c, -1, -1); pv(gUi, {x + w, y + h, 0}, n, c, -1, -1);
   pv(gUi, {x, y, 0}, n, c, -1, -1); pv(gUi, {x + w, y + h, 0}, n, c, -1, -1); pv(gUi, {x, y + h, 0}, n, c, -1, -1);
 }
@@ -498,7 +500,7 @@ static void textFlush() {
 // y is the top of the capital letters; glyphs land on whole pixels, one texel per pixel
 static void text1(float x, float y, float sc, const char* s, float r, float g, float b, float a, bool hollow = false) {
   std::vector<Vtx>& gUi = gUiFace;  // queued (see textFlush)
-  float c[4] = {r, g, b, a}; V3 n = {0, 0, 1};
+  float c[4] = {r, g, b, a}; V3 n = {gUiDither ? 1.0f : 0.0f, 0, 1};
   FontSize& fs = fontSize(fontCap(sc));
   int px = (int)floorf(x + 0.5f), py = (int)floorf(y + 0.5f);
   for (; *s; s++) {
@@ -548,7 +550,7 @@ static void text(float x, float y, float sc, const char* s, float r, float g, fl
   // a solid black shadow behind every letter, straight down and to the right everywhere: the glyph stamped at
   // every whole-pixel diagonal step out to TEXT SHADOW x the UI scale (o), so the stamps join into one shape
   {
-    float c4[4] = {0, 0, 0, a}; V3 n = {0, 0, 1};
+    float c4[4] = {0, 0, 0, a}; V3 n = {gUiDither ? 1.0f : 0.0f, 0, 1};
     FontSize& fs = fontSize(fontCap(sc));
     int steps = std::min(120, shadowLen(fs.cap));
     std::vector<Vtx>& gUi = gUiShadow;
