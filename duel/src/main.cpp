@@ -762,6 +762,28 @@ static void hoverUnderline(float x0, float y, float sc, const char* s) {
   float sh = (float)shadowLen((int)cap);  // the letters' shadow length
   gUnderlines.push_back({x0, roundf(y + cap + maxf(2, cap * 0.18f)), textW(s, sc), th, gTextShadow > 0 ? sh : 0});
 }
+// a panel row's hover underline: only its label, up to the double space before "< value >" or a typed field
+static void hoverLabel(float x0, float y, float sc, const char* lab) {
+  char only[96]; snprintf(only, sizeof only, "%s", lab);
+  if (char* cut = strstr(only, "  ")) *cut = 0;
+  hoverUnderline(x0, y, sc, only);
+}
+// goochie: a "< value >" row steps by clicking its arrows. Which arrow of the row drawn at x0 (scale sc) the mouse
+// x is over: -1 the "<", +1 the ">", 0 neither (each has a few pixels of slack round the glyph)
+static int arrowHit(const char* lab, float x0, float sc, float mx) {
+  const char* l = strstr(lab, "< ");
+  const char* r = strrchr(lab, '>');
+  if (!l || !r || r < l) return 0;
+  char pre[96];
+  float u = maxf(1, floorf(gScrH / 360)), pad = 4 * u;
+  size_t n = std::min((size_t)(l - lab), sizeof pre - 1); memcpy(pre, lab, n); pre[n] = 0;
+  float lx = x0 + textW(pre, sc), lw = textW("<", sc);
+  n = std::min((size_t)(r - lab), sizeof pre - 1); memcpy(pre, lab, n); pre[n] = 0;
+  float rx = x0 + textW(pre, sc), rw = textW(">", sc);
+  if (mx >= lx - pad && mx < lx + lw + pad * 0.5f) return -1;
+  if (mx >= rx - pad * 0.5f && mx < rx + rw + pad) return 1;
+  return 0;
+}
 static void underlineFlush() {
   for (auto& l : gUnderlines) {
     // a solid extrusion down-right, one pixel step at a time, so it joins the line with no gap (goochie)
@@ -939,11 +961,7 @@ static void panelDraw(const std::vector<PanelRow>& R, int ncol, const char* cons
     text(px + 6 * u, yy, sc, lab, 1, 1, 1, 1, 0);
     // hovered / selected: underlined, no colour (goochie); only the label, not its value / input (everything from
     // the double space before "< value >" or a typed field on)
-    if (r.id == sel) {
-      char only[64]; snprintf(only, sizeof only, "%s", lab);
-      if (char* cut = strstr(only, "  ")) *cut = 0;
-      hoverUnderline(px + 6 * u, yy, sc, only);
-    }
+    if (r.id == sel) hoverLabel(px + 6 * u, yy, sc, lab);
     yy += row;
   }
 }
@@ -1070,7 +1088,13 @@ static void dbgInput() {
   for (int i = 0; i < DBG_COUNT; i++)
     if (gMouseX >= gDbgXa[i] && gMouseX < gDbgXb[i] && gMouseY >= gDbgY[i] - gDbgH * 0.3f && gMouseY < gDbgY[i] + gDbgH * 1.0f) {
       gDbgSel = i;
-      if (gLmbHit) { dbgToggle(i, dbgSlider(i) && gMouseX < (gDbgXa[i] + gDbgXb[i]) * 0.5f ? -1 : 1); gSwallow = true; }
+      if (gLmbHit) {
+        // the "<" / ">" step it; a click elsewhere on the row only uses a button or flips a toggle
+        char lab[96]; dbgLabel(i, lab, sizeof lab);
+        int a = arrowHit(lab, gDbgXa[i] + 6 * maxf(1, floorf(gScrH / 360)), maxf(1, floorf(gScrH / 360)), (float)gMouseX);
+        if (a) dbgToggle(i, a); else if (!dbgSlider(i)) dbgToggle(i, 1);
+        gSwallow = true;
+      }
       if (gWheel && dbgSlider(i)) dbgToggle(i, gWheel > 0 ? 1 : -1);
     }
 }
@@ -1199,8 +1223,11 @@ static void optInput() {
     if (moved) { gOptSel = i; gHotkeys = false; }
     if (gLmbHit) {
       gOptSel = i; gHotkeys = false; gSwallow = true;
-      if (optSlider(i)) menuAdjust(i, gMouseX < (gOptXa[i] + gOptXb[i]) * 0.5f ? -1 : 1);
-      else if (i != MI_NAME) menuActivate(i);
+      char lab[96]; menuLabel(i, lab, sizeof lab);
+      float uu = maxf(1, floorf(gScrH / 360));
+      int a = arrowHit(lab, gOptXa[i] + 6 * uu, uu, (float)gMouseX);
+      if (a) menuAdjust(i, a);
+      else if (!optSlider(i) && i != MI_NAME) menuActivate(i);
       if (!gOptions) return;
     }
     if (gWheel && optSlider(i)) menuAdjust(i, gWheel > 0 ? 1 : -1);
@@ -1331,7 +1358,13 @@ static void wpnInput() {
   for (int i = 0; i < WPN_COUNT; i++)
     if (gMouseX >= gWpnXa[i] && gMouseX < gWpnXb[i] && gMouseY >= gWpnY[i] - h * 0.3f && gMouseY < gWpnY[i] + h * 1.0f) {
       gWpnSel = i;
-      if (gLmbHit) { wpnAdjust(i, i < NWT && gMouseX < (gWpnXa[i] + gWpnXb[i]) * 0.5f ? -mult : mult); gSwallow = true; }
+      if (gLmbHit) {
+        char lab[96]; wpnLabel(i, lab, sizeof lab);
+        float uu = maxf(1, floorf(gScrH / 360));
+        int a = arrowHit(lab, gWpnXa[i] + 6 * uu, uu, (float)gMouseX);
+        if (a) wpnAdjust(i, a * mult); else if (i >= NWT) wpnAdjust(i, mult);
+        gSwallow = true;
+      }
       if (gWheel && i < NWT) wpnAdjust(i, (gWheel > 0 ? 1 : -1) * mult);
     }
 }
@@ -1372,7 +1405,7 @@ static void drawWpn() {
     char lab[64]; wpnLabel(i, lab, sizeof lab);
     gWpnY[i] = iy; gWpnXa[i] = px; gWpnXb[i] = px + w;
     text(px + 6 * u, iy, sc, lab, 1, 1, 1, 1, 0);
-    if (i == gWpnSel) hoverUnderline(px + 6 * u, iy, sc, lab);
+    if (i == gWpnSel) hoverLabel(px + 6 * u, iy, sc, lab);
     iy += row;
   }
 }
@@ -1457,7 +1490,13 @@ static void plrInput() {
   for (int i = 0; i < PL_COUNT; i++)
     if (gMouseX >= gPlrXa[i] && gMouseX < gPlrXb[i] && gMouseY >= gPlrY[i] - h * 0.3f && gMouseY < gPlrY[i] + h * 1.0f) {
       gPlrSel = i;
-      if (gLmbHit) { plrAdjust(i, plrSlider(i) && gMouseX < (gPlrXa[i] + gPlrXb[i]) * 0.5f ? -1 : 1); gSwallow = true; }
+      if (gLmbHit) {
+        char lab[96]; plrLabel(i, lab, sizeof lab);
+        float uu = maxf(1, floorf(gScrH / 360));
+        int a = arrowHit(lab, gPlrXa[i] + 6 * uu, uu, (float)gMouseX);
+        if (a) plrAdjust(i, a); else if (!plrSlider(i)) plrAdjust(i, 1);
+        gSwallow = true;
+      }
       if (gWheel && plrSlider(i)) plrAdjust(i, gWheel > 0 ? 1 : -1);
     }
 }
@@ -1575,7 +1614,13 @@ static void skInput() {
   for (int i = 0; i < SK_COUNT; i++)
     if (gMouseX >= gSkXa[i] && gMouseX < gSkXb[i] && gMouseY >= gSkY[i] - h * 0.3f && gMouseY < gSkY[i] + h * 1.0f) {
       gSkSel = i;
-      if (gLmbHit) { skAdjust(i, skSlider(i) && gMouseX < (gSkXa[i] + gSkXb[i]) * 0.5f ? -1 : 1); gSwallow = true; }
+      if (gLmbHit) {
+        char lab[96]; skLabel(i, lab, sizeof lab);
+        float uu = maxf(1, floorf(gScrH / 360));
+        int a = arrowHit(lab, gSkXa[i] + 6 * uu, uu, (float)gMouseX);
+        if (a) skAdjust(i, a); else if (!skSlider(i)) skAdjust(i, 1);
+        gSwallow = true;
+      }
       if (gWheel && skSlider(i)) skAdjust(i, gWheel > 0 ? 1 : -1);
     }
   float mx = (float)gMouseX, my = (float)gMouseY;
@@ -1641,7 +1686,7 @@ static void drawSkelPanel() {
     char lab[64]; skLabel(i, lab, sizeof lab);
     gSkY[i] = iy; gSkXa[i] = x; gSkXb[i] = x + w;
     text(x + 6 * u, iy, sc, lab, 1, 1, 1, 1, 0);
-    if (i == gSkSel) hoverUnderline(x + 6 * u, iy, sc, lab);
+    if (i == gSkSel) hoverLabel(x + 6 * u, iy, sc, lab);
     iy += row;
     if (i == SK_BONE && gSkBone >= 0 && gSkBone < (int)gSkJ.size()) {
       char t[64];

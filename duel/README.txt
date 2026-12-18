@@ -77,7 +77,7 @@ number; every other hit, each shaft tick included, pops its own (goochie). Every
 
 WEAPON TUNING (F2): a two-column panel with every weapon number: damage, refire, speed, splash, radius,
   grenade fuse, ricochet bounces, shotgun spreads, pistol rounds / reload. Up/Down + Left/Right (Ctrl = 10 steps),
-  or click a row's left / right half, or the wheel over it. Changes are live and saved in duel.cfg (w_* keys);
+  or click the row's "<" / ">", or the wheel over it. Changes are live and saved in duel.cfg (w_* keys);
   RESET WEAPONS puts every one back. F2 or ESC closes it. (F2 used to toggle the bot; that's in the F1 panel.)
 
 MOVEMENT (F6 or the menu switches VQ3 / CPM, as in DeFRaG)
@@ -237,8 +237,8 @@ CONTROLS (the defaults: every one is an action you can rebind in OPTIONS' HOTKEY
                   while it's picked, Backspace deletes; letters, digits, - _ . up to 15; shown on the scoreboard
                   and sent to the other player online, who sees it instead of ENEMY), MOUSE (SENSITIVITY), SOUND
                   (VOLUME), VIDEO (FOV, FULLSCREEN), GAME (PHYSICS), CROSSHAIR, then RESET CROSSHAIR and BACK.
-                  The mouse works both panels (hover picks, click uses or steps a value: left half down, right
-                  half up; the wheel steps too). The keyboard works whichever panel it last touched: Tab swaps,
+                  The mouse works both panels (hover picks, click a value's "<" / ">" to step it, or a button
+                  / toggle anywhere on its row; the wheel steps too). The keyboard works whichever panel it last touched: Tab swaps,
                   Right on a plain row (NAME, RESET, BACK) jumps to the hotkeys, Left on a primary binding jumps
                   back. ESC or BACK returns to the main list.
   CROSSHAIR       (OPTIONS > CROSSHAIR) composable: three layers stacked at the centre. EDIT LAYER < 1-3 > picks
@@ -287,7 +287,9 @@ CONTROLS (the defaults: every one is an action you can rebind in OPTIONS' HOTKEY
                                distance, so it works as fog on them too.
                     DISTANCE FOG - thickness of the distance fog, 0-100 (default 0, off)
                     VOLUME FOG - amount of drifting volumetric haze, 0-100 (default 0); rocket and rail
-                               flashes light it up. Sliders: Left/Right, mouse wheel, or click left/right half.
+                               flashes light it up. Sliders: Left/Right, mouse wheel, or click its "<" / ">" (in
+                               every panel: F1-F4 and OPTIONS; a click elsewhere on a value row does nothing,
+                               on a toggle or button it uses it).
                     COLOUR GRADING (a post pass on the 3D frame; the HUD is never graded):
                       EXPOSURE (+-2 stops), CONTRAST and SATURATION (percent), TEMPERATURE (cool/warm),
                       TINT (green/magenta), SHADOWS / MIDTONES / HIGHLIGHTS (lift / gamma / gain),
