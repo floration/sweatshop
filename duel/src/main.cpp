@@ -1484,17 +1484,22 @@ static void drawHud(bool scores) {
     auto shadowRect = [&](float rx, float ry, float rw, float rh) {
       for (int k = 1; k <= lsh; k++) uiRect(rx + k, ry + k, rw, rh, UI_INK, UI_INK, UI_INK, 1);
     };
-    // goochie: the selected gun's white bar has no shadow and sits right against the slot's left edge
+    // goochie: every slot has a vertical bar right against its left edge (no shadow): the gun's own colour, grey
+    // while you don't have the gun, and the selected gun is all white (bar, name and bottom line). The line along
+    // the bottom is grey on the others, so the colour accent is only ever the vertical bar.
+    const float GREY = 0.5f, WHITE[3] = {1, 1, 1};
     if (cur) uiRect(x - u, y0, u, sh, 1, 1, 1, 1);
-    gTextTint = LINE;
+    else if (own) uiRect(x - u, y0, u, sh, wc[0], wc[1], wc[2], 1);
+    else uiRect(x - u, y0, u, sh, GREY, GREY, GREY, 1);
+    gTextTint = cur ? WHITE : LINE;
     text(x + 3 * u, y0 + 3 * u, small, WD[w].name, 1, 1, 1);  // no hotkey numbers (goochie)
     if (w == W_PISTOL && pistolReloading(me)) text(x + sw - 3 * u, y0 + 3 * u, small, "RELOAD", 1, 1, 1, 1, 2);
     gTextTint = nullptr;
     float k = me.cd[w] > 0 && me.cdMax[w] > 0 ? clampf(me.cd[w] / me.cdMax[w], 0, 1) : 0;
     float lw = k > 0 ? (sw - 6 * u) * (1 - k) : sw - 6 * u;
     if (lw > 0) shadowRect(x + 3 * u, y0 + sh - 3 * u, lw, u);
-    if (k > 0) uiRect(x + 3 * u, y0 + sh - 3 * u, lw, u, 1, 1, 1, 0.8f);
-    else uiRect(x + 3 * u, y0 + sh - 3 * u, lw, u, LINE[0], LINE[1], LINE[2], 0.8f);
+    float lc = cur ? 1.0f : GREY;
+    uiRect(x + 3 * u, y0 + sh - 3 * u, lw, u, lc, lc, lc, cur ? 1.0f : 0.8f);
     gUiDither = false;
   }
   // score and clock (goochie: no names, no top-left status / frag feed, no FPS / UPS). The clock is the seconds

@@ -18,7 +18,8 @@ ground, but never fades: it's always SHADOW DARKNESS dark (5% by default), fog o
 effects pass, which is now premultiplied (vk.h blend 3): glows still add, the shadow darkens.
 
 HUD: the guns are listed top to bottom in the bottom-right corner (the last one level with the bottom of the health
-number) as slots with each gun's name in text, name and line in the gun's own colour (grey when not owned) (the icons, goochie's SVGs in src\icons.h, are used for the map's
+number) as slots with each gun's name in text, the name in the gun's own colour and a vertical bar against the slot's left edge in that colour (bar and name grey when
+not owned), the refire line along the bottom grey; the selected gun is all white (bar, name and line) (the icons, goochie's SVGs in src\icons.h, are used for the map's
 pickups), the current one marked by a white bar at its left (that bar and each gun's line along the bottom carry
 the same solid black down-right shadow as the text); no ammo counts and no separate current-weapon name
 (the pistol's slot says RELOAD while it reloads); each slot's bottom line shows its refire timer. -shot also saves shots\duel_icons.png (4x zoom). Guns you
