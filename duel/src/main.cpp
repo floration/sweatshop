@@ -947,9 +947,9 @@ static void drawHud(bool scores) {
   char sc[64];
   snprintf(sc, sizeof sc, "%d  -  %d", P[0].frags, P[1].frags);
   text(W / 2, 8 * u, 2 * u, sc, 1, 1, 1, 1, 1);
+  // the match clock: top-left corner, as big as the health / armor numbers (goochie), white
   int secs = MATCH_SECONDS - (int)floorf(gTime);
-  char tm[16]; snprintf(tm, sizeof tm, "%d", secs > 0 ? secs : 0);
-  text(W / 2, 8 * u + capH(2 * u) + 5 * u, small, tm, 0.7f, 0.7f, 0.7f, 1, 1);
+  hudNumber(14 * u, 8 * u, big, secs > 0 ? secs : 0, 1, 1, 1, 0);
   if (gMsgT > 0) text(W / 2, H * 0.3f, 2 * u, gMsg, 1, 0.85f, 0.4f, minf(gMsgT, 1.0f), 1);
   if (!me.alive) text(W / 2, H * 0.62f, 2 * u, me.respawnT > 0 ? "..." : "CLICK TO RESPAWN", 1, 1, 1, 1, 1);
   if (scores) {
