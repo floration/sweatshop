@@ -309,6 +309,9 @@ CONTROLS (the defaults: every one is an action you can rebind in OPTIONS > HOTKE
                       through WHITE, BLACK, GREY, RED, ORANGE, YELLOW, LIME, GREEN, CYAN, ELECTRIC, BLUE,
                       PURPLE, MAGENTA, PINK, PLASMA, ROCKET, PLAYER (your colour) and ENEMY (the enemy's
                       colour, follows ENEMY HUE). Defaults: PLAYER line, ENEMY fill.
+                      The lines look like the shaft's beam: a wide glow in the LINE colour with a thin
+                      white-hot core, glow-blended, crackling (each segment re-jittered every frame, more with
+                      VIOLENCE). THICKNESS scales the glow and the core.
                       The kinks are spaced evenly along the outline's length (not by angle around the body's
                       middle), so they're just as spiky around the legs as around the upper body.
                       ENEMY HUE - turns the hue of the enemy's shiny green matcap (and its rail / trail / name

@@ -905,9 +905,27 @@ static void zapOutline(size_t from, size_t to, float t, int pi) {
       pv(gZapBg, c, nrm, black, MAT_EMIT, 0); pv(gZapBg, pts[k], nrm, black, MAT_EMIT, 0); pv(gZapBg, pts[k + 1], nrm, black, MAT_EMIT, 0);
     }
   }
-  float w = maxf(0.6f, dist * 0.0015f) * gZapThick;
-  for (int ri = 0; ri < NR; ri++)
-    ribbonSolid(ringPts[ri].data(), (int)ringPts[ri].size(), w, white, 0, &gZapBg);
+  // goochie: the lines look like the shaft's beam (game.h laserBeam): each segment broken into a few more points
+  // that crackle (re-jittered every frame, like the bolt), drawn as a wide glow in the line colour with a thin
+  // white-hot core, glow-blended (gZapFx, right after the fill, still behind the players). THICKNESS scales both.
+  static std::vector<V3> crack;
+  float glow[4] = {white[0], white[1], white[2], 1.3f}, core[4] = {1, 1, 1, 1.0f};
+  for (int ri = 0; ri < NR; ri++) {
+    const std::vector<V3>& pts = ringPts[ri];
+    if (pts.size() < 3) continue;
+    crack.clear();
+    size_t n = pts.size() - 1;  // (the last point repeats pts[1]: walk to it so the loop's corner joins)
+    for (size_t k = 0; k < n; k++) {
+      crack.push_back(pts[k]);
+      for (int s = 1; s < 3; s++) {
+        V3 p = pts[k] + (pts[k + 1] - pts[k]) * (s / 3.0f);
+        crack.push_back(p + (rt * frand2() + up * frand2()) * (1.6f * gZapViolence));
+      }
+    }
+    crack.push_back(pts[n]);
+    ribbon(gZapFx, crack.data(), (int)crack.size(), 4.0f * gZapThick, 4.0f * gZapThick, glow, glow, true);
+    ribbon(gZapFx, crack.data(), (int)crack.size(), 1.0f * gZapThick, 1.0f * gZapThick, core, core, true);
+  }
 }
 
 // ---- drawing (2D, software) ---------------------------------------------------------------------------------------

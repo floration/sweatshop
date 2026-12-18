@@ -79,6 +79,7 @@ struct Renderer {
   VkPipelineLayout pl;
   VkPipeline world, fx, ui, skin, bsp, bspAdd, post;
   VkPipeline worldNoZ;  // the world shader with no depth test or write (gZapBg: over the world, under the players)
+  VkPipeline fxNoZ;     // the effects shader (glow blend) the same way (gZapFx: the zig-zags' beam-like lines)
   VkDescriptorSetLayout dsl;
   VkDescriptorPool dpool;
   VkDescriptorSet fontSet, skinSet = 0, mapSet = 0, postSet = 0;
@@ -377,6 +378,7 @@ static void rendererInit(HINSTANCE hi, HWND hwnd) {
   R.world = makePipeline(wv, wf, true, true, 0);
   R.worldNoZ = makePipeline(wv, wf, false, false, 0);
   R.fx = makePipeline(wv, ff, true, false, 3);
+  R.fxNoZ = makePipeline(wv, ff, false, false, 3);
   R.ui = makePipeline(uv, uf, false, false, 2);
   R.skin = makePipeline(wv, sf, true, true, 0);
   vkDestroyShaderModule(R.dev, sf, 0);
@@ -584,9 +586,9 @@ static void renderFrame(const PushC& world, const PushC& vm) {
   if (r != VK_SUCCESS && r != VK_SUBOPTIMAL_KHR) return;
   vkResetFences(R.dev, 1, &f.fence);
 
-  std::vector<Vtx>* lists[8] = {&gW, &gFx, &gVm, &gVmFx, &gUi, &gSk, &gTop, &gZapBg};
-  uint32_t first[8], count[8], at = 0;
-  for (int i = 0; i < 8; i++) {
+  std::vector<Vtx>* lists[9] = {&gW, &gFx, &gVm, &gVmFx, &gUi, &gSk, &gTop, &gZapBg, &gZapFx};
+  uint32_t first[9], count[9], at = 0;
+  for (int i = 0; i < 9; i++) {
     uint32_t n = (uint32_t)lists[i]->size();
     if (at + n > MAXV) n = (MAXV - at) / 3 * 3;
     first[i] = at; count[i] = n;
@@ -651,13 +653,22 @@ static void renderFrame(const PushC& world, const PushC& vm) {
     vkCmdBindVertexBuffers(cb, 0, 1, &f.vb, &off);
     vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, R.pl, 0, 1, &R.fontSet, 0, 0);
   };
-  if (count[7]) {
+  bool zapLists = count[7] || count[8];
+  if (zapLists) {
     // the shaft's zig-zag rings: painted over the whole world (its glowing surfaces too, so those come first this
     // frame) in list order with no depth test, so the player models drawn next (depth-tested against the world
-    // only) always come out in front of them
+    // only) always come out in front of them. The fill (solid) first, then the lines, glowing like the beam.
     drawMapAdd();
-    vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, R.worldNoZ);
-    vkCmdDraw(cb, count[7], 1, first[7], 0);
+    if (count[7]) {
+      vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, R.worldNoZ);
+      vkCmdDraw(cb, count[7], 1, first[7], 0);
+    }
+    if (count[8]) {
+      vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, R.fxNoZ);
+      if (R.skinSet) vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, R.pl, 0, 1, &R.skinSet, 0, 0);
+      vkCmdDraw(cb, count[8], 1, first[8], 0);
+      vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, R.pl, 0, 1, &R.fontSet, 0, 0);
+    }
   }
   if (count[5] && R.skinSet) {
     vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, R.skin);
@@ -665,7 +676,7 @@ static void renderFrame(const PushC& world, const PushC& vm) {
     vkCmdDraw(cb, count[5], 1, first[5], 0);
     vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, R.pl, 0, 1, &R.fontSet, 0, 0);
   }
-  if (!count[7]) drawMapAdd();
+  if (!zapLists) drawMapAdd();
   vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, R.fx);
   // effects sample the skin texture array (its layer 3 holds the blood splats)
   if (R.skinSet) vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, R.pl, 0, 1, &R.skinSet, 0, 0);
