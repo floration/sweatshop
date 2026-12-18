@@ -49,7 +49,7 @@ static int pistolMag() { return std::max(1, (int)(PISTOL_MAG + 0.5f)); }
 enum { PJ_ROCKET, PJ_GRENADE, PJ_PLASMA, PJ_PLASMA_R, PJ_BOLT, NPJ };
 struct ProjDef { float speed, direct, splash, radius, life; };
 static ProjDef PD[NPJ] = {
-  {900, 80, 80, 120, 8},     // rocket
+  {1200, 80, 80, 120, 8},    // rocket (goochie: 1200 u/s)
   {1050, 80, 80, 150, 2.5f},  // grenade (life = fuse); goochie: flies further (was 700)
   {2000, 20, 15, 20, 8},     // plasma (weak)
   {2000, 20, 15, 20, 8},     // ricochet plasma (strong)

@@ -177,7 +177,7 @@ static WTune gWT[] = {
   {nullptr, "BOLT DAMAGE", "bolt_dmg", &PD[PJ_BOLT].direct, 5, 0, 300},
   {nullptr, "BOLT SPEED", "bolt_speed", &PD[PJ_BOLT].speed, 100, 100, 10000},
   {nullptr, "BOLT REFIRE", "bolt_refire", &WD[W_RAIL].refire[1], 0.05f, 0.05f, 5},
-  {"ROCKET", "SPEED", "rkt_speed", &PD[PJ_ROCKET].speed, 50, 50, 5000},
+  {"ROCKET", "SPEED", "rkt_speed2",&PD[PJ_ROCKET].speed, 50, 50, 5000},
   {nullptr, "DIRECT", "rkt_direct", &PD[PJ_ROCKET].direct, 5, 0, 300},
   {nullptr, "SPLASH", "rkt_splash", &PD[PJ_ROCKET].splash, 5, 0, 300},
   {nullptr, "RADIUS", "rkt_radius", &PD[PJ_ROCKET].radius, 5, 0, 500},

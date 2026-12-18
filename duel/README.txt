@@ -29,7 +29,7 @@ laser shows running totals); 50+ damage is drawn bigger.
                SHIFT  the same beam, but it pulls the target toward you instead
   2  RAIL      M1     hitscan rail, 80 dmg, 1.5 s refire
                SHIFT  rail bolt: a straight beam projectile, 3000 u/s, 40 dmg, 0.5 s
-  3  ROCKET    M1     rocket, 900 u/s, 80 direct + 80 splash, 0.8 s
+  3  ROCKET    M1     rocket, 1200 u/s, 80 direct + 80 splash, 0.8 s
                SHIFT  grenade, 80 direct + 80 splash, 1050 u/s throw (was 700), bounces, 2.5 s fuse or bursts on a player, 0.8 s (no grenade launcher any more)
   4  PLASMA    M1     ricochet plasma: bounces off walls up to 3 times, 20 dmg + small splash, 0.1 s
                SHIFT  plain plasma, bursts on the first wall
