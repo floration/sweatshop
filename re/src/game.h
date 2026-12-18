@@ -437,7 +437,7 @@ struct Game {
 
     // ---- first-person shooting: Q close to a zombie. 1 fade out (the view is baked meanwhile on a worker thread),
     // 2 black until the bake is done, 3 fade in, 4 shooting with a screen-space crosshair, 5 fade out after the kill, 6 fade back in
-    int fpPhase = 0, fpTarget = -1; float fpT = 0, fpKillT = -1, chX = 160, chY = 120, fpRecoil = 0, fpHitT = 0, fpBakeMs = 0; int lastMx = -1, lastMy = -1; bool fpHead = false;
+    int fpPhase = 0, fpTarget = -1; float fpT = 0, fpKillT = -1, chX = 160, chY = 120, fpRecoil = 0, fpHitT = 0, fpBakeMs = 0, kickX = 0, kickY = 0; int lastMx = -1, lastMy = -1; bool fpHead = false;
     std::thread fpThread; std::atomic<bool> fpDone{ false }; Background fpRes; std::vector<float> fpFogRes; psx::Gte fpNextG; bool fpTurning = false; static constexpr float FP_FADE = .35f, FP_RANGE = 5.0f;
     ~Game() { fpStop(); }
     void fpStop() { if (fpThread.joinable()) fpThread.join(); fpPhase = 0; }
@@ -454,7 +454,7 @@ struct Game {
         fpStop(); fpTarget = zi; fpKillT = -1; fpRecoil = fpHitT = 0; anim = lastAnim = A_IDLE; blendT = 1;
         if (zi >= 0) { vec3 d = zs[zi].pos - pos; yaw = atan2f(d.x, -d.z); fpLookAt(zs[zi].pos + V(0, 1.25f, 0)); }
         else { fpPitch = 1; fpLookAt(eye() + fwdOf(yaw) * 4 + V(0, PITCH_DY[1], 0)); }
-        chX = psx::SW * .5f; chY = psx::SH * .5f; lastMx = g_in.mx; lastMy = g_in.my;
+        chX = psx::SW * .5f; chY = psx::SH * .5f; kickX = kickY = 0; lastMx = g_in.mx; lastMy = g_in.my;
     }
     // a new first-person camera: fade out, bake it on a worker thread, fade back in (also used to turn)
     void fpLookAt(vec3 tgt) {
@@ -526,7 +526,9 @@ struct Game {
         return best;
     }
     void fpShoot() {
-        fireCool = .38f; flash = 1; fpRecoil = 1; for (auto& z : zs) if (here(z) && len(z.pos - pos) < 14) z.aware = true;
+        fireCool = .38f; flash = 1; fpRecoil = 1;
+        { float ky = -rnd(10.0f, 15.0f), kx = (rnd(0.0f, 1.0f) < .5f ? -1 : 1) * rnd(3.0f, 8.0f); kickX += kx; kickY += ky; }   // the kick: up, and off to one side (the shot itself goes where you aimed)
+        for (auto& z : zs) if (here(z) && len(z.pos - pos) < 14) z.aware = true;
         float t; bool head; int zi = fpPick(t, head); vec3 o = E->fpG.camPos, d = camRay(E->fpG, chX + .5f, chY + .5f); if (zi < 0) return;
         Zombie& z = zs[zi]; z.hp -= head ? 2 : 1; z.aware = true; shotsHit++; fpHitT = .25f; fpHead = head; vec3 hp3 = o + d * t;
         for (int i = 0; i < (head ? 26 : 16); i++) { Spark s; s.kind = 1; s.p = hp3; s.v = d * rnd(.4f, 2.4f) + V(rnd(-.8f, .8f), rnd(-.2f, 1.6f), rnd(-.8f, .8f)); s.life = rnd(.3f, .8f); sparks.push_back(s); }
@@ -547,7 +549,9 @@ struct Game {
         }
         // phases 3 and 4: the mouse moves the cursor. Right mouse (or space / Z) raises the gun: click / ctrl / F fires.
         // Without it, a click investigates. A / D or left / right turn the view 45 degrees (a fresh bake), Tab: notes
+        chX -= kickX; chY -= kickY;   // back to where your hand holds it, then the recoil kick laid on top again (it settles back)
         if (g_in.mx != lastMx || g_in.my != lastMy) { chX = (float)g_in.mx; chY = (float)g_in.my; lastMx = g_in.mx; lastMy = g_in.my; }
+        { float k = expf(-dt * 4.5f); kickX *= k; kickY *= k; } chX += kickX; chY += kickY;
         chY = clampf(chY, 2, psx::SH - 3.0f); chX = clampf(chX, 2, psx::SW - 3.0f);
         aiming = g_in.rb || key(VK_SPACE) || key('Z');
         if (hit(VK_TAB)) showNotes = !showNotes;
