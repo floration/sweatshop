@@ -83,7 +83,9 @@ void main() {
   // quantized or halftoned (goochie). Nearest sampling, so the mask is exact per pixel.
   bool model = sc.a < 0.5;
   // alpha 0.25: a player being electrocuted by the shaft (skin.frag): its outline is drawn white, not black
-  bool zapped = sc.a > 0.1 && sc.a < 0.5;
+  bool zapped = sc.a > 0.1 && sc.a < 0.35;
+  // alpha 0.4: a dissolving gib chunk (skin.frag): no outline on it at all (goochie)
+  bool noLine = sc.a > 0.35 && sc.a < 0.5;
   c *= pc.p0.x;                                   // exposure
   c *= pc.p1.rgb;                                 // temperature / tint
   c = c * pc.p2.y + pc.p1.w * (1.0 - c);          // gain (highlights) and lift (shadows)
@@ -99,8 +101,12 @@ void main() {
   vec2 fc = gl_FragCoord.xy;
   // world outlines from the world pass's depth: silhouettes (a neighbour much farther away) and creases (1/depth is
   // linear across any flat surface, so a kink in it marks where two faces meet). Not over the view model.
-  if (pc.p7.x > 0.001 && texture(vmDepth, vUV).r >= 1.0) {
+  if (pc.p7.x > 0.001 && !noLine && texture(vmDepth, vUV).r >= 1.0) {
     vec2 px = pc.p7.y / vec2(textureSize(worldDepth, 0));
+    // (and not on the pixels bordering a gib chunk either, so no line traces its edge from the world side)
+    float al = texture(scene, vUV - vec2(px.x, 0)).a, ar = texture(scene, vUV + vec2(px.x, 0)).a;
+    float ad = texture(scene, vUV - vec2(0, px.y)).a, au = texture(scene, vUV + vec2(0, px.y)).a;
+    bool nearGib = (al > 0.35 && al < 0.5) || (ar > 0.35 && ar < 0.5) || (ad > 0.35 && ad < 0.5) || (au > 0.35 && au < 0.5);
     float zc = viewZ(vUV);
     float zl = viewZ(vUV - vec2(px.x, 0)), zr = viewZ(vUV + vec2(px.x, 0));
     float zd = viewZ(vUV - vec2(0, px.y)), zu = viewZ(vUV + vec2(0, px.y));
@@ -111,7 +117,7 @@ void main() {
     float kink = (abs(1.0 / zl + 1.0 / zr - 2.0 * ic) + abs(1.0 / zd + 1.0 / zu - 2.0 * ic)) / ic;
     float eCrease = smoothstep(1.0, 1.6, kink / (mix(0.006, 0.0002, s) * pc.p7.y));
     float fade = 1.0 - smoothstep(pc.p7.w * 0.6, pc.p7.w, zc);
-    c = mix(c, vec3(zapped ? 1.0 : 0.0), max(eSil, eCrease) * fade * pc.p7.x);
+    if (!nearGib) c = mix(c, vec3(zapped ? 1.0 : 0.0), max(eSil, eCrease) * fade * pc.p7.x);
   }
   if (model) { o = vec4(c, 1.0); return; }
   // halftone, mixed in by its amount

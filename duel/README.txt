@@ -429,7 +429,8 @@ PLAYER MODEL
   (shaders\skin.frag): whole blocks of screen pixels (about 3 px at 720p, 4 at 1080p) drop out by a hash of the
   block and the chunk, so the pattern crawls as a chunk moves across the screen, and the blocks next to go glow
   white-hot. The dissolve sweeps the body along the knockback: chunks on the side the hit came from go first, the
-  far side last. Everything is gone after GIB FADE MS (600 ms by default; F3 CHARACTER). -shot writes
+  far side last. The chunks get no outlines (skin.frag marks them with scene alpha 0.4 and post.frag skips the
+  outline on and around those pixels). Everything is gone after GIB FADE MS (600 ms by default; F3 CHARACTER). -shot writes
   shots\duel_ragdoll.png / duel_ragzoom.png with a body mid-gib.
   THE BONES (goochie): the skeleton isn't dissolved. At death the F4-fitted skeleton is posed like the body's
   last frame and broken into one piece per joint (skel.h boneBurstStart). The pieces explode out from the body's

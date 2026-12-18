@@ -29,6 +29,8 @@ void main() {
   // chunk; the blocks next in line glow hot.
   bool gib = vC.a < 0.0 || vC.a >= 2.0;
   float dis = gib ? vC.g : 0.0;
+  // goochie: no outlines on the dissolving gib chunks: alpha 0.4 tells post.frag to skip its outline on them
+  if (gib) outA = 0.4;
   float edge = 0.0;
   if (dis > 0.0) {
     float cpx = max(floor(vC.b), 1.0);
