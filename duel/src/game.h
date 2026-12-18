@@ -2152,7 +2152,7 @@ static void drawFx(float alpha) {
           pts[n++] = p;
           // at most ~2.5 drop sizes long (goochie: with the trail as thick as the drop, a longer one read as a rod):
           // cut the last point short where the length runs out
-          float left = q.size * 2.5f;
+          float left = q.size * 3.5f;
           for (int h = 0; h < q.nh && left > 0; h++) {
             V3 d = q.hist[h] - pts[n - 1];
             float L = len(d);
@@ -2163,10 +2163,8 @@ static void drawFx(float alpha) {
           float col[4] = {q.c[0], q.c[2], -1, -6.0f}, tip[4] = {q.c[0], q.c[2], -1, -6.0f};
           // goochie: the trail is as thick as the drop all the way (no taper to a point), so the blood reads as a
           // falling drop / streak instead of a ball with a thin tail
-          if (n >= 2) {
-            ribbon(gFx, pts, n, half * 0.7f, half * 0.7f, col, tip);
-            bloodQuad(pts[n - 1], q, half * 0.75f, q.c[2] * 6.283f + 1.7f, gCamR, 1, 0, 0);  // (a rounded tail end)
-          }
+          // (goochie: but the end still tapers: it starts as thick as the drop and narrows to a point)
+          if (n >= 2) ribbon(gFx, pts, n, half * 0.75f, 0, col, tip);
         }
         bloodQuad(p, q, half, q.c[2] * 6.283f, gCamR, 1, 0, 0);
         break;

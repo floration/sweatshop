@@ -484,8 +484,8 @@ PLAYER MODEL
   (so a limb's end hits the floor instead of sinking in), and every bounce damps its speed (45% back off the
   surface, 70% along it) and spin, knocks it into a fresh tumble (harder hits more), and throws a splash of blood
   off the surface, randomly over the half sphere facing away from it (more drops for a harder hit). It settles
-  once it's slow on something floor-like or has bounced 10 times. Blood drops are drawn as a short streak as thick
-  as the drop itself (about 2.5 drop sizes long, a smaller blob rounding off the tail), not a ball with a thin tail. The pieces explode out from the body's
+  once it's slow on something floor-like or has bounced 10 times. Blood drops are drawn as a teardrop: the trail
+  starts as thick as the drop itself and tapers to a point (about 3.5 drop sizes long), not a ball with a thin tail. The pieces explode out from the body's
   middle, hard and high, pushed mostly the way the killing blow went (killer -> victim; game.h gDeathDir), on top
   of the body's velocity, spinning, under gravity (a SHAFT kill doesn't burst them: every bone keeps the player's
   speed and direction of movement at death, from before the killing tick's knockback, plus one shared throw of
