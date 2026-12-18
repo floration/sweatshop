@@ -75,14 +75,14 @@ round trip: identical (15113 chars)
 round trip values: boxes and rooms preserved
 baked hallA in 187 ms
 baked hallB in 141 ms
-baked corrW in 140 ms
+baked corrW in 156 ms
 baked corrE in 188 ms
-baked office in 219 ms
-baked store in 218 ms
-baked archive in 141 ms
+baked office in 203 ms
+baked store in 219 ms
+baked archive in 140 ms
 baked yardA in 125 ms
-baked yardB in 141 ms
-baked yardC in 125 ms
+baked yardB in 125 ms
+baked yardC in 141 ms
 baked yardD in 125 ms
 walk: frame 132 camera -> hallB at 4.49 6.66
 walk: ended at 2.94 1.70 after 2 camera(s)

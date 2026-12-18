@@ -81,7 +81,15 @@ struct Crawler {
         ZPaint P(91); paint(P);
         glb = skullFromGlb(skull, P, CR_SKULL, -.065f * SKS, skullTop * SKS, glbEye, SKULL_FLIP);   // goochie's skull model, when it's there
         std::vector<u8> idx; u16 pal[256]; medianCut(P.c, idx, pal); atlas = tm.upload8(tpx, tpy, 256, 128, idx.data(), pal);
+        // the dying heart: the same atlas through greyer and greyer CLUTs. Only the reds (heart, veins) lose their colour;
+        // the bone stays as it is
+        for (int k = 0; k < GREYS; k++) { float f = (k + 1) / (float)GREYS; u16 gp[256];
+            for (int i = 0; i < 256; i++) { int r = pal[i] & 31, g = pal[i] >> 5 & 31, b = pal[i] >> 10 & 31; bool red = r > 4 && r > g * 1.35f && r > b * 1.35f;
+                if (!red) { gp[i] = pal[i]; continue; } float y = (.3f * r + .59f * g + .11f * b) * .85f; auto q = [&](int c) { return tclamp((int)lroundf(c + (y - c) * f), 0, 31); };
+                gp[i] = (u16)(q(r) | q(g) << 5 | q(b) << 10 | (pal[i] & 0x8000)); if (gp[i] == 0 && pal[i] != 0) gp[i] = 1 << 10; }
+            grey[k] = atlas; tm.clut(gp, 256, grey[k].clutx, grey[k].cluty); }
     }
+    static constexpr int GREYS = 4; psx::Tex grey[GREYS]; int texSel = -1;   // -1: the normal atlas, k: grey[k]
 
     static void boneFill(ZPaint& P, ARect r, u32 k, bool shaft) {
         vec3 bone = V(.74f, .68f, .54f);
@@ -134,7 +142,7 @@ struct Crawler {
     }
 
     // ---- drawing ----
-    void emit(psx::Prim& p, int n, float zs) { using namespace psx; if (!psx::sane(p)) return; p.flags = PF_3D | (S.gouraud ? PF_GOUR : 0); applyTex(p, atlas, false); int z = (int)(zs / n); p.maskZ = (u16)tclamp(z, 0, 65534); ot->add(z, p); }
+    void emit(psx::Prim& p, int n, float zs) { using namespace psx; if (!psx::sane(p)) return; p.flags = PF_3D | (S.gouraud ? PF_GOUR : 0); applyTex(p, texSel >= 0 ? grey[texSel] : atlas, false); int z = (int)(zs / n); p.maskZ = (u16)tclamp(z, 0, 65534); ot->add(z, p); }
     void col(psx::Vert& v, vec3 c, float emis) { using namespace psx; c = c + V(emis, emis * .7f, emis * .7f); v.r = (u8)tclamp((int)(c.x * 128), 0, 255); v.g = (u8)tclamp((int)(c.y * 128), 0, 255); v.b = (u8)tclamp((int)(c.z * 128), 0, 255); fogVert(*L, v); }
     // a textured box in the frame (R, P); t0 / t1 shrink its bottom / top end
     void box(const mat3& R, vec3 P, vec3 mn, vec3 mx, float t0, float t1, ARect r, float emis = 0) {
@@ -203,9 +211,12 @@ struct Crawler {
             for (int s = -1; s <= 1; s += 2) { vec3 prev = T(V(0, yb, rz * .9f)); const int SEGS = 5;
                 for (int q = 1; q <= SEGS; q++) { float a = amax * q / SEGS; vec3 lp = V(s * rx * sinf(a), yb - .08f * (a / PI) - .02f * sinf(a), rz * cosf(a) - .02f); vec3 cur = T(lp);
                     bone(prev, cur, .011f, CR_RIB, 1, 0, mvec(Rt, V(s * sinf(a), 0, cosf(a)))); prev = cur; } } }
-        bone(T(V(0, .54f, -.13f)), T(V(0, .2f, -.15f)), .026f, CR_STERN, .85f, .55f);                             // the breastbone, veins burning over it
-        vec3 heartP = T(V(0, .33f, -.03f)); mesh(Rt, heartP, heart, .75f);
-        for (int i = 0; i < 4; i++) { float s = i < 2 ? -1.0f : 1.0f; bone(T(V(s * .03f, .2f, -.03f)), T(V(s * (.04f + .03f * (i & 1)), .05f + .03f * (i & 1), .03f)), .008f, CR_CORE, .6f, .6f); }   // veins trailing down to the hips
+        // dead: the heart and its veins go grey over two seconds (greyer CLUTs) and stop glowing
+        float grayF = st == Z_DEAD ? smooth(0, 2.0f, t) : 0; texSel = grayF > .1f ? tmin(GREYS - 1, (int)(grayF * GREYS - .4f)) : -1; float ge = 1 - grayF;
+        bone(T(V(0, .54f, -.13f)), T(V(0, .2f, -.15f)), .026f, CR_STERN, .85f, .55f * ge);                        // the breastbone, veins burning over it
+        vec3 heartP = T(V(0, .33f, -.03f)); mesh(Rt, heartP, heart, .75f * ge);
+        for (int i = 0; i < 4; i++) { float s = i < 2 ? -1.0f : 1.0f; bone(T(V(s * .03f, .2f, -.03f)), T(V(s * (.04f + .03f * (i & 1)), .05f + .03f * (i & 1), .03f)), .008f, CR_CORE, .6f, .6f * ge); }   // veins trailing down to the hips
+        texSel = -1;
         // collarbones, shoulder blades
         vec3 sh[2]; for (int s = 0; s < 2; s++) { float sg = s ? 1.0f : -1.0f; sh[s] = T(V(sg * .3f, .53f, -.02f)); bone(T(V(sg * .02f, .56f, -.13f)), sh[s], .016f, CR_BONE, .9f);
             box(mmul(Rt, rotY(sg * .5f)), T(V(sg * .12f, .32f, .12f)), V(-.06f, 0, -.008f), V(.06f, .2f, .008f), .6f, 1, CR_PELV); }

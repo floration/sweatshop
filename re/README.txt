@@ -178,7 +178,8 @@ TEST MODE (30 fps, like the original hardware games)
   textured boxes and two lathed meshes (skull, heart) on one 8-bit atlas (VRAM x320 y256), posed procedurally: a
   tripod gait with 2-bone IK to every foot, a chattering jaw, a rear-up-and-slam attack (40 damage, longer reach),
   and a collapse when it dies. Its eyes burn red deep in the sockets, each dragging a short glowing trail as the
-  skull moves; when it dies they flicker and go out, trails and all (the heart's glow fades too). It scuttles twice as fast as a zombie. When something is in the way (pillars, boxes,
+  skull moves; when it dies they flicker and go out, trails and all (the heart's glow fades too, and over two seconds the heart and its veins go grey - stepped greyer CLUTs on its atlas,
+  the bone keeps its colour). It scuttles twice as fast as a zombie. When something is in the way (pillars, boxes,
   counters, props, walls) it paths around it over the walk mask instead of pushing into it.
   The bone worm ("kind worm", src/worm.h, further down the yard by the rubble): a 4.2 m worm of overlapping bony
   plates, the front end reared into an arch with a human skull hanging off the top, a beard of red root-like tendrils
