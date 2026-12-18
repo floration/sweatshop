@@ -90,7 +90,7 @@ MOVEMENT (F4 or the menu switches VQ3 / CPM, as in DeFRaG)
   BODY TRAILS: every player leaves glowing trails in their colour from six points on the body: each heel,
     each hand, the head and the centre of the torso (found on the model's mesh at load: the heels at the back
     of the soles, the hands at the far ends of the T-pose arms, the head at the top, the torso a slice at ~60%
-    height; they follow the animation). Each is the last 1.25 s of where that point was, drawn as one jointed
+    height; they follow the animation). Each is the last 0.5 s (F3 TRAIL TIME) of where that point was, drawn as one jointed
     ribbon like the rocket trails, so it never breaks or doubles up; thin and clear at the old end, a white core
     at the body. On death they aren't cut: they stop growing, keep fading from the old end as usual, and taper
     to a point over their last 24 units where the player was. Respawning or teleporting doesn't clear them
@@ -242,7 +242,7 @@ CONTROLS (the defaults: every one is an action you can rebind in OPTIONS > HOTKE
                                against the world a player is an upright cylinder (radius 15, 56 tall);
                                players bumping into each other still use the 30x30x56 box. Also marks
                                where every body trail starts with a small cyan cross.
-                    TRAILS: TRAIL TIME - how many seconds back every body trail reaches (default 1.25,
+                    TRAILS: TRAIL TIME - how many seconds back every body trail reaches (default 0.5,
                                0.05 .. 6 in steps of 0.05; saved); then an ON / OFF switch each for LEFT FOOT, RIGHT FOOT, LEFT HAND, RIGHT HAND, HEAD
                                and TORSO (all on by default; see BODY TRAILS)
                     CHARACTER - MODEL FORWARD / RIGHT / UP shift the drawn

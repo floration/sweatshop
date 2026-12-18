@@ -249,7 +249,8 @@ static void loadCfg() {
     else if (!strcmp(k, "dfog")) gDistFog = std::max(0, std::min(100, atoi(v)));
     else if (!strcmp(k, "vfog")) gVolFog = std::max(0, std::min(100, atoi(v)));
     else if (!strcmp(k, "tshadow2")) gTextShadow = std::max(0, std::min(20, atoi(v)));
-    else if (!strcmp(k, "trail_t")) FT_LIFE = clampf((float)atof(v), 0.05f, FT_LIFE_MAX);
+    // (trail_t2: a new key, so a saved 1.25 gives way to the 0.5 default)
+    else if (!strcmp(k, "trail_t2")) FT_LIFE = clampf((float)atof(v), 0.05f, FT_LIFE_MAX);
     else if (!strcmp(k, "trails")) { int m = atoi(v); for (int t = 0; t < TRAIL_N; t++) gTrailOn[t] = (m >> t) & 1; }
     else {
       for (auto& gk : gGrade) if (!strcmp(k, gk.key)) gk.v = std::max(gk.mn, std::min(gk.mx, atoi(v)));
@@ -283,7 +284,7 @@ static void saveCfg() {
   for (auto& gk : gColK) fprintf(f, "%s %d\n", gk.key, gk.v);
   for (auto& gk : gCharK) fprintf(f, "%s %d\n", gk.key, gk.v);
   fprintf(f, "tshadow2 %d\n", gTextShadow);
-  { int m = 0; for (int t = 0; t < TRAIL_N; t++) m |= gTrailOn[t] ? 1 << t : 0; fprintf(f, "trails %d\ntrail_t %.2f\n", m, FT_LIFE); }
+  { int m = 0; for (int t = 0; t < TRAIL_N; t++) m |= gTrailOn[t] ? 1 << t : 0; fprintf(f, "trails %d\ntrail_t2 %.2f\n", m, FT_LIFE); }
   fprintf(f, "wver %d\n", WCFG_VER);
   for (auto& t : gWT) fprintf(f, "w_%s %g\n", t.key, *t.v);
   for (int a = 0; a < A_N; a++) fprintf(f, "bind_%s %d,%d\n", ACT[a].key, gBind[a][0], gBind[a][1]);

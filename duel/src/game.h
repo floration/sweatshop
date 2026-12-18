@@ -1531,8 +1531,8 @@ static bool ragCollide(V3 a, V3 b, float r, V3& hit, V3& n) {
 // trails), thin and clear at the old end, in the player's colour at the heel
 static const int FT_MAX = 560;  // points kept (at most ~90 a second: room for the longest TRAIL TIME)
 // goochie: the long (5x) trails are always on; F3 TRAIL TIME sets how many seconds they reach back (0.05 .. 6)
-static float FT_LIFE = 1.25f;
-static const float FT_LIFE_DEF = 1.25f, FT_LIFE_MAX = 6.0f;
+static float FT_LIFE = 0.5f;  // goochie: 500 ms
+static const float FT_LIFE_DEF = 0.5f, FT_LIFE_MAX = 6.0f;
 struct FootTrail { V3 p[FT_MAX]; float t[FT_MAX]; int n; float lastT; bool dead; };
 // goochie: more trails, from the hands, the head and the torso centre too. [player][point]: 0 / 1 left / right heel,
 // 2 / 3 left / right hand, 4 head, 5 torso (model.h gHeel / gBody). Each has an on / off switch in F3.
