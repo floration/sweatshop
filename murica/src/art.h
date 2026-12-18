@@ -87,7 +87,8 @@ static const u32 C_SKIN = 0xffffee99u, C_RED = 0xffaa0000u, C_BLUE = 0xff0000bbu
 struct Anim { Img f[4]; int n; };
 enum SprId { SP_BALLOON_R, SP_BALLOON_W, SP_BALLOON_B, SP_BALLOON_G, SP_VULTURE, SP_BEE, SP_REDCOAT, SP_UFO, SP_TAXMAN, SP_DRONE, SP_BLIMP, SP_MOTHER, SP_KING, SP_EAGLE,
     SP_COIN, SP_BILL, SP_BAG, SP_FEATHER, SP_AMMO, SP_BADGE, SP_FORM, SP_ROCKET, SP_SHELL, SP_STAR,
-    SP_TRASH, SP_CAMPOLE, SP_TLIGHT, SP_BURGER, SP_CLOWN, SP_SCOOTER, SP_FRENCH, SP_BEETLE, SP_COUNT };
+    SP_TRASH, SP_CAMPOLE, SP_TLIGHT, SP_BURGER, SP_CLOWN, SP_SCOOTER, SP_FRENCH, SP_BEETLE,
+    SP_HOTDOG, SP_COUCH, SP_JELLO, SP_SQUARE, SP_MIL, SP_CHICKEN, SP_COUNT };
 static Anim g_spr[SP_COUNT];
 
 static void drawBalloon(Img& m, u32 col, int fr) {
@@ -305,6 +306,88 @@ static void drawBeetle(Img& m, int fr) {   // a round little bug car, headlight 
     m.pset(fr ? 16 : 20, 37, BLACK); m.pset(fr ? 58 : 62, 37, BLACK);                   // hubcap spin
     if (fr) { m.rect(76, 30, 2, 2, 0xffaaaaaau); }                                       // a puff of exhaust
 }
+// ---- the 1960s dad-joke division
+static void drawHotdog(Img& m, int fr) {   // a dachshund in a bun with a mustard squiggle, legs going like mad
+    m.make(46, 24); u32 dog = 0xffaa5500u, bun = 0xffffbb22u;
+    for (int i = 0; i < 4; i++) { int x = 11 + i * 8; int k = ((i + fr) & 1) ? 2 : -1; m.line((float)x, 16, (float)x + k, 22, BLACK, 2); }
+    m.line(38, 10, 45, fr ? 4.0f : 8.0f, BLACK, 2);                                            // tail, wagging
+    m.oEllipse(24, 15, 18, 5, bun);                                                             // the bun
+    m.oEllipse(24, 11, 16, 4.5f, dog);                                                          // the dog
+    for (int x = 12; x < 36; x += 4) m.line((float)x, 9, (float)x + 2, 11, 0xffffff44u);       // mustard
+    m.oEllipse(7, 9, 5, 4, dog); m.oEllipse(2, 10, 3, 2, dog); m.pset(0, 9, BLACK); m.pset(0, 10, BLACK);   // head, snout, nose
+    m.oEllipse(10, 8, 2, 4, 0xff550000u);                                                       // floppy ear
+    m.rect(5, 7, 2, 2, WHITE); m.pset(5, 8, BLACK);
+    m.line(4, 12, 1, 14, 0xffaa0000u);                                                          // tongue out
+}
+static void drawCouch(Img& m, int fr) {   // a potato on a floating sofa, remote in hand, soda on the armrest
+    m.make(66, 48); u32 sofa = 0xffaa0000u, lite = 0xffff7722u;
+    m.oRect(54, 30, 8, 4, 0xff555555u); m.rect(62, 31, fr ? 4 : 2, 2, 0xffffff44u);             // a little thruster, it never gets up
+    m.oRect(14, 8, 44, 22, sofa); m.rect(16, 10, 40, 3, lite);                                  // back
+    m.oEllipse(32, 22, 11, 14, 0xffaa5500u);                                                    // the potato
+    for (int i = 0; i < 5; i++) m.pset(26 + (i * 7) % 13, 14 + (i * 5) % 16, 0xff550000u);     // eyes on the potato (the spud kind)
+    m.oEllipse(26, 16, 3, 3, WHITE); m.oEllipse(33, 16, 3, 3, WHITE); m.rect(24, 13, 5, 3, 0xffaa5500u); m.rect(31, 13, 5, 3, 0xffaa5500u);   // half-lidded
+    m.pset(25, 17, BLACK); m.pset(32, 17, BLACK); m.line(24, 24, 30, 24, 0xff550000u);
+    m.oRect(4, 28, 56, 10, sofa); m.rect(6, 29, 52, 2, lite);                                    // seat
+    m.oEllipse(6, 26, 5, 8, sofa); m.oEllipse(58, 24, 5, 9, sofa);                              // armrests
+    m.oRect(56, 11, 4, 6, 0xff0000bbu); m.rect(57, 12, 2, 1, WHITE);                            // soda can
+    m.oRect(8, 38, 4, 5, 0xff550000u); m.oRect(52, 38, 4, 5, 0xff550000u);                      // legs
+    float hx = fr ? 14.0f : 18.0f, hy = fr ? 10.0f : 22.0f; m.line(24, 22, hx, hy, BLACK, 3); m.line(24, 22, hx, hy, 0xffaa5500u, 1.5f);
+    m.oRect((int)hx - 5, (int)hy - 2, 7, 4, BLACK); m.pset((int)hx - 4, (int)hy - 1, 0xffaa0000u);   // the remote
+}
+static void drawJello(Img& m, int fr, bool small) {   // a green gelatin mold with fruit suspended in it, wobbling on a plate
+    float s = small ? 0.55f : 1.0f; int W = small ? 24 : 42, H = small ? 22 : 38; m.make(W, H);
+    float cx = W * 0.5f, base = H - 4.0f * s - 1, k = (fr ? 2.5f : -2.5f) * s;
+    m.oEllipse(cx, base + 1, 19 * s, 3 * s + 1, WHITE);                                         // plate
+    float body[] = { cx - 16 * s, base, cx + 16 * s, base, cx + 11 * s + k, base - 22 * s, cx - 11 * s + k, base - 22 * s }; m.oPoly(body, 4, 0xff33ff22u);
+    m.oEllipse(cx + k, base - 22 * s, 11 * s, 4 * s, 0xff33ff22u);
+    for (int i = -2; i <= 2; i++) m.line(cx + i * 6 * s, base - 1, cx + i * 4.2f * s + k, base - 21 * s, 0xff00aa00u);   // the fluting
+    m.line(cx - 12 * s + k * 0.8f, base - 18 * s, cx - 13 * s + k * 0.3f, base - 6 * s, WHITE);   // shine
+    if (!small) { m.rect((int)(cx + 7), (int)(base - 8), 3, 3, 0xffaa0000u); m.rect((int)(cx - 4 + k * 0.5f), (int)(base - 16), 3, 2, 0xffffbb22u); }   // fruit bits
+    m.rect((int)(cx - 9 * s + k * 0.6f), (int)(base - 14 * s), 2, 2, BLACK); m.rect((int)(cx - 2 * s + k * 0.6f), (int)(base - 14 * s), 2, 2, BLACK);   // beady eyes
+    m.line(cx - 8 * s + k * 0.5f, base - 9 * s, cx - 3 * s + k * 0.5f, base - 9 * s + (fr ? 1 : 0), 0xff003322u);
+}
+static void drawSquare(Img& m, int fr) {   // a real square: square head, flat-top, horn rims, bow tie, pocket protector
+    m.make(40, 60); u32 suit = 0xff555555u;
+    m.oRect(11, 46, 7, 11, 0xff000055u); m.oRect(22, 46, 7, 11, 0xff000055u); m.oRect(8, 56, 10, 3, BLACK); m.oRect(22, 56, 10, 3, BLACK);
+    m.oRect(6, 24, 28, 24, suit);                                                               // a perfectly square suit
+    float sh[] = { 15, 24, 25, 24, 20, 34 }; m.poly(sh, 3, WHITE);
+    float b1[] = { 14, 23, 20, 26, 14, 29 }; m.oPoly(b1, 3, 0xffaa0000u); float b2[] = { 26, 23, 20, 26, 26, 29 }; m.oPoly(b2, 3, 0xffaa0000u);   // bow tie
+    m.oRect(24, 31, 6, 6, WHITE); m.line(25, 28, 25, 32, 0xff0000bbu); m.line(27, 28, 27, 32, 0xffaa0000u); m.line(29, 29, 29, 32, BLACK);   // pocket protector
+    m.oRect(8, 2, 24, 21, 0xffffee99u); m.rect(8, 2, 24, 5, BLACK);                               // square head, flat-top
+    m.oRect(9, 10, 9, 6, BLACK); m.oRect(21, 10, 9, 6, BLACK); m.rect(10, 11, 7, 4, WHITE); m.rect(22, 11, 7, 4, WHITE); m.line(18, 12, 21, 12, BLACK);   // horn rims
+    m.rect(11, 12, 2, 2, BLACK); m.rect(23, 12, 2, 2, BLACK);
+    m.line(14, 19, 24, 19, 0xffaa0000u);                                                         // dead straight mouth
+    if (fr) { m.line(8, 28, 1, 20, BLACK, 3); m.line(8, 28, 1, 20, suit, 1.5f); m.oRect(0, 15, 6, 6, 0xffffee99u); }   // "hold it right there"
+    else { m.line(8, 28, 3, 40, BLACK, 3); m.line(8, 28, 3, 40, suit, 1.5f); m.oRect(0, 40, 10, 8, 0xff550000u); m.rect(3, 38, 4, 2, BLACK); }   // briefcase
+}
+static void drawMIL(Img& m, int fr) {   // the mother-in-law: curlers, cat-eye glasses, housecoat, slippers, rolling pin
+    m.make(42, 66); u32 coat = 0xff5555ffu;
+    m.oRect(13, 54, 6, 6, 0xffffee99u); m.oRect(23, 54, 6, 6, 0xffffee99u);
+    m.oEllipse(14, 61, 7, 3, 0xffffbb22u); m.oEllipse(26, 61, 7, 3, 0xffffbb22u);                 // fuzzy slippers
+    float dress[] = { 12, 24, 30, 24, 34, 56, 8, 56 }; m.oPoly(dress, 4, coat);
+    for (int y = 28; y < 54; y += 6) for (int x = 11; x < 32; x += 6) m.oEllipse((float)x + ((y / 6) & 1) * 3, (float)y, 1.5f, 1.5f, WHITE);   // flowers
+    m.oRect(13, 40, 16, 4, 0xffffee99u);                                                         // apron string
+    m.oEllipse(21, 17, 8, 9, 0xffffee99u);
+    m.oEllipse(23, 9, 10, 6, 0xffaaaaaau);                                                       // set hair
+    for (int i = 0; i < 4; i++) m.oRect(15 + i * 5, 4 + (i & 1) * 2, 4, 3, 0xffff7722u);         // curlers
+    float g1[] = { 12, 14, 20, 13, 19, 18, 13, 18 }; m.oPoly(g1, 4, WHITE); m.line(11, 13, 21, 12, 0xffaa0000u, 2);   // cat-eye glasses
+    m.rect(14, 15, 2, 2, BLACK); m.oEllipse(13, 20, 2, 2, 0xffffee99u);                          // eye, nose (faces left)
+    m.line(14, 24, 19, 23, 0xffaa0000u, 2);                                                       // pursed lips
+    if (fr == 0) { m.line(14, 28, 7, 38, BLACK, 3); m.line(14, 28, 7, 38, coat, 1.5f); m.line(0, 38, 14, 38, BLACK, 5); m.line(1, 38, 13, 38, 0xffffee99u, 3); m.rect(0, 37, 2, 3, 0xffaa5500u); m.rect(13, 37, 2, 3, 0xffaa5500u); }
+    else { m.line(28, 27, 34, 14, BLACK, 3); m.line(28, 27, 34, 14, coat, 1.5f); m.line(30, 4, 40, 18, BLACK, 5); m.line(31, 5, 39, 17, 0xffffee99u, 3); m.rect(29, 3, 2, 3, 0xffaa5500u); m.rect(39, 17, 2, 3, 0xffaa5500u); }
+}
+static void drawChicken(Img& m, int fr) {   // a rubber chicken: limp yellow body, scrawny neck, beak wide open
+    m.make(38, 30); u32 y = 0xffffff44u;
+    m.line(26, 20, 27, 28, 0xffff7722u, 2); m.line(30, 19, 32, 27, 0xffff7722u, 2);              // dangly legs
+    m.oEllipse(26, 14, 10, 6, y);
+    m.line(17, 12, 8, 6, BLACK, 4); m.line(17, 12, 8, 6, y, 2);                                    // neck
+    m.oEllipse(7, 6, 4, 4, y); m.rect(5, 4, 2, 2, BLACK); m.line(4, 3, 6, 5, BLACK);              // head, X eye
+    float bk1[] = { 3, 6, 0, 5, 3, 8 }; m.oPoly(bk1, 3, 0xffff7722u); float bk2[] = { 3, 8, 0, 11, 4, 10 }; m.oPoly(bk2, 3, 0xffff7722u);   // squawk
+    m.oEllipse(7, 1, 3, 2, 0xffaa0000u);                                                           // comb
+    if (fr == 0) { float w[] = { 22, 12, 26, 1, 32, 4, 30, 13 }; m.oPoly(w, 4, y); }
+    else { float w[] = { 22, 15, 26, 26, 32, 22, 30, 15 }; m.oPoly(w, 4, y); }
+    m.line(35, 12, 37, 9, BLACK); m.line(35, 14, 37, 15, BLACK);                                   // tail
+}
 static void drawBadge(Img& m) {
     m.make(28, 28); m.oEllipse(14, 14, 12, 12, C_BLUE); m.ring(14, 14, 12, 2, WHITE);
     float st[20]; for (int i = 0; i < 10; i++) { float a = -PI / 2 + i * PI / 5, r = (i & 1) ? 3.6f : 8.5f; st[i * 2] = 14 + cosf(a) * r; st[i * 2 + 1] = 14.5f + sinf(a) * r; } m.poly(st, 10, WHITE);
@@ -331,6 +414,12 @@ static void buildArt() {
     g_spr[SP_SCOOTER].n = 2; for (int f = 0; f < 2; f++) drawScooter(g_spr[SP_SCOOTER].f[f], f);
     g_spr[SP_FRENCH].n = 2; for (int f = 0; f < 2; f++) drawFrench(g_spr[SP_FRENCH].f[f], f);
     g_spr[SP_BEETLE].n = 2; for (int f = 0; f < 2; f++) drawBeetle(g_spr[SP_BEETLE].f[f], f);
+    g_spr[SP_HOTDOG].n = 2; for (int f = 0; f < 2; f++) drawHotdog(g_spr[SP_HOTDOG].f[f], f);
+    g_spr[SP_COUCH].n = 2; for (int f = 0; f < 2; f++) drawCouch(g_spr[SP_COUCH].f[f], f);
+    g_spr[SP_JELLO].n = 4; for (int f = 0; f < 4; f++) drawJello(g_spr[SP_JELLO].f[f], f & 1, f >= 2);   // 0-1 big, 2-3 little
+    g_spr[SP_SQUARE].n = 2; for (int f = 0; f < 2; f++) drawSquare(g_spr[SP_SQUARE].f[f], f);
+    g_spr[SP_MIL].n = 2; for (int f = 0; f < 2; f++) drawMIL(g_spr[SP_MIL].f[f], f);
+    g_spr[SP_CHICKEN].n = 2; for (int f = 0; f < 2; f++) drawChicken(g_spr[SP_CHICKEN].f[f], f);
     // pickups
     // the small drops are dollar bills tumbling end over end (4 frames: flat, turning, edge-on, turning back)
     Anim& co = g_spr[SP_COIN]; co.n = 4; const int bw[4] = { 14, 9, 2, 9 };

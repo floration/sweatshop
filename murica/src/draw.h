@@ -98,7 +98,9 @@ static void drawEnemy(Img& c, const Enemy& e) {
     if (e.type == E_GOLDEAGLE) f = 2 + (((int)(e.t * 10)) & 1);
     if (e.type == E_TLIGHT) f = e.state;
     if (e.type == E_TRASH) f = e.state == 1 ? 1 : 0;
-    if (e.type == E_CLOWN || e.type == E_FRENCH) f = e.shootT < 0.35f ? 1 : 0;
+    if (e.type == E_CLOWN || e.type == E_FRENCH || e.type == E_COUCH || e.type == E_MIL) f = e.shootT < 0.35f ? 1 : 0;
+    if (e.type == E_SQUARE) f = e.shootT < 0.5f ? 1 : 0;
+    if (e.type == E_JELLO) f = (e.state ? 2 : 0) + (((int)(e.t * 6)) & 1);
     if (e.type == E_CAMPOLE) f = ((int)(e.t * 3)) & 1;
     u32 fl = e.flash > 0 ? WHITE : 0;
     if (e.type == E_DRONE && e.state == 2 && ((int)(e.t * 20) & 1)) fl = 0xffff3030u;
@@ -162,6 +164,10 @@ static void drawWorld(Img& c) {
             case 4: c.oEllipse(x, y + 1, 7, 4, 0xffaa5500u); c.ellipse(x, y - 1, 6, 3, 0xffffee99u); c.rect((int)x - 1, (int)y - 3, 2, 2, 0xffff2222u); break;   // cream pie
             case 6: { float a = s.rot, cx2 = cosf(a) * 9, sy2 = sinf(a) * 9; c.line(x - cx2, y - sy2, x + cx2, y + sy2, BLACK, 5); c.line(x - cx2, y - sy2, x + cx2, y + sy2, 0xffaa5500u, 3);
                       for (int i = -1; i <= 1; i++) c.pset((int)(x + cosf(a) * i * 5), (int)(y + sinf(a) * i * 5) - 1, 0xffffee99u); break; }   // spinning baguette
+            case 7: { float a = s.rot, cx2 = cosf(a) * 5, sy2 = sinf(a) * 5; c.line(x - cx2, y - sy2, x + cx2, y + sy2, BLACK, 5); c.line(x - cx2 * 0.6f, y - sy2 * 0.6f, x + cx2 * 0.6f, y + sy2 * 0.6f, 0xff555555u, 2);
+                      c.pset((int)(x + cx2 * 0.6f), (int)(y + sy2 * 0.6f), 0xffaa0000u); break; }   // tumbling tv remote
+            case 8: { float a = s.rot, cx2 = cosf(a) * 8, sy2 = sinf(a) * 8; c.line(x - cx2, y - sy2, x + cx2, y + sy2, BLACK, 6); c.line(x - cx2 * 0.7f, y - sy2 * 0.7f, x + cx2 * 0.7f, y + sy2 * 0.7f, 0xffffee99u, 4);
+                      c.disc(x - cx2, y - sy2, 2, 0xffaa5500u); c.disc(x + cx2, y + sy2, 2, 0xffaa5500u); break; }   // rolling pin, end over end
             case 5: { int k = ((int)(s.rot * 2)) & 1; if (k) c.oEllipse(x, y, 5, 2, 0xff005500u); else c.oEllipse(x, y, 2, 5, 0xff005500u); c.pset((int)x, (int)y, 0xff33ff22u); break; }   // tumbling pickle
         }
     }
@@ -231,6 +237,7 @@ static void drawTitle(Img& c) {
     for (int i = 0; i < 5; i++) textOut(c, cx - textW(L[i]) / 2, PF_Y + 250 + i * 16, L[i], WHITE);
     if (fmod(g.t, 1.0) < 0.65) bigText(c, cx, PF_Y + 350, "CLICK TO START", WHITE, 2, C_BLUE);
     char m[32], b[64]; fmtMoney(m, sizeof m, g.hiscore); snprintf(b, sizeof b, "High Score: %s", m); textOut(c, cx - textW(b) / 2, PF_Y + 390, b, 0xffffe060u);
+    textOut(c, cx - textW("Press B for the Bestiary") / 2, PF_Y + 412, "Press B for the Bestiary", WHITE);
     c.noclip();
 }
 static Game::R overButton() { return { CW / 2 - 70, PF_Y + 290, 140, 30 }; }

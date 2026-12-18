@@ -18,6 +18,8 @@ Right click       While reloading: QUICK RELOAD. A bar appears over the Captain 
 P / Esc           Pause
 F2                New game
 F1                How to play
+B                 Bestiary (also in the Help menu): every enemy, one page each.
+                  Mouse wheel / arrow keys flip pages, or click a thumbnail to jump.
 Drag the blue title bar to move the window; the arrow button in its corner minimizes.
 Options menu: sound, music, window 1x / 2x / 3x (whole multiples only, pixel perfect), FPS counter.
 
@@ -35,6 +37,10 @@ THE GAME
   lob cream pies, and a big guy on a mobility scooter floors it at your row and rams you.
 - Frenchmen (beret, stripes, pencil mustache) stroll in and hurl spinning baguettes you can shoot down;
   VW Beetles putter down their lane and gun it for the last stretch.
+- The 1960s dad-joke division: rubber chickens (flocks), hot dogs (wiener dogs in buns, packs of three),
+  couch potatoes (fly the sofa in, throw the TV remote), Jell-O molds (shoot a big one, it splits into two),
+  the mother-in-law (curlers, nagging, rolling pins) and The Square (moves only in straight lines, fires
+  square volleys). Remotes and rolling pins can be shot out of the air.
 - Obstacles: trash cans (lid pops, garbage flies), CCTV camera poles (fire tracers at you) and traffic lights
   (green rolls in, red stops and fires a volley). They're tough and soak up bullets; ramming one hurts,
   but letting one drift past is free.

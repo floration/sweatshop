@@ -30,13 +30,13 @@ static float g_fastHz = 240;
 // ---------------------------------------------------------------- Windows 3.1 chrome
 static const int TB_Y = 4, TB_H = 19, MB_Y = 24, MB_H = 19, PN_Y = 44, PN_Y1 = 98;
 struct MenuItem { const char* label; const char* key; int id; };
-enum { M_NEW = 1, M_PAUSE, M_EXIT, M_SOUND, M_MUSIC, M_SMALL, M_MEDIUM, M_LARGE, M_FPS, M_HOWTO, M_ABOUT, M_MIN, M_CLOSE };
+enum { M_NEW = 1, M_PAUSE, M_EXIT, M_SOUND, M_MUSIC, M_SMALL, M_MEDIUM, M_LARGE, M_FPS, M_HOWTO, M_ABOUT, M_MIN, M_CLOSE, M_BEAST };
 static const MenuItem MENU_FILE[] = { { "New Game", "F2", M_NEW }, { "Pause", "P", M_PAUSE }, { 0, 0, 0 }, { "Exit", "Alt+F4", M_EXIT } };
 static const MenuItem MENU_OPT[] = { { "Sound", "", M_SOUND }, { "Music", "", M_MUSIC }, { 0, 0, 0 }, { "Window 1x", "", M_SMALL }, { "Window 2x", "", M_MEDIUM }, { "Window 3x", "", M_LARGE }, { 0, 0, 0 }, { "Show FPS", "", M_FPS } };
-static const MenuItem MENU_HELP[] = { { "How to Play", "F1", M_HOWTO }, { 0, 0, 0 }, { "About CASH & FREEDOM...", "", M_ABOUT } };
+static const MenuItem MENU_HELP[] = { { "How to Play", "F1", M_HOWTO }, { "Bestiary", "B", M_BEAST }, { 0, 0, 0 }, { "About CASH & FREEDOM...", "", M_ABOUT } };
 static const MenuItem MENU_SYS[] = { { "Minimize", "", M_MIN }, { 0, 0, 0 }, { "Close", "Alt+F4", M_CLOSE } };
 struct MenuDef { const char* title; const MenuItem* items; int n; int x; };
-static MenuDef g_menus[4] = { { "File", MENU_FILE, 4, 6 }, { "Options", MENU_OPT, 8, 50 }, { "Help", MENU_HELP, 3, 122 }, { "", MENU_SYS, 3, 4 } };
+static MenuDef g_menus[4] = { { "File", MENU_FILE, 4, 6 }, { "Options", MENU_OPT, 8, 50 }, { "Help", MENU_HELP, 4, 122 }, { "", MENU_SYS, 3, 4 } };
 static int menuTitleW(int i) { return textW(g_menus[i].title) + 14; }
 static Game::R menuBox(int m) { int w = 0; for (int i = 0; i < g_menus[m].n; i++) if (g_menus[m].items[i].label) w = tmax(w, textW(g_menus[m].items[i].label) + textW(g_menus[m].items[i].key) + 50); int h = 4;
     for (int i = 0; i < g_menus[m].n; i++) h += g_menus[m].items[i].label ? 18 : 8; return { g_menus[m].x, m == 3 ? TB_Y + TB_H : MB_Y + MB_H, w, h }; }
@@ -70,9 +70,80 @@ static void drawMenu(Img& c) {
         if (menuChecked(it.id)) { c.line(b.x + 6, y + 9, b.x + 8, y + 12, col, 1); c.line(b.x + 8, y + 12, b.x + 13, y + 5, col, 1); c.line(b.x + 7, y + 9, b.x + 9, y + 12, col, 1); }
         text(c, b.x + 18, y + 5, it.label, col); if (it.key && it.key[0]) text(c, b.x + b.w - 8 - textW(it.key), y + 5, it.key, col); y += 18; }
 }
+// ---------------------------------------------------------------- the bestiary: every menace, one page each
+struct Beast { int type, spr, f0, nf; const char* name; const char* when; const char* l[3]; };
+static const Beast BEASTS[] = {
+    { E_BALLOON, SP_BALLOON_R, 0, 2, "Party Balloon", "wave 1", { "Just floating by. Pop it for pocket change.", "Harmless. Probably.", "" } },
+    { E_VULTURE, SP_VULTURE, 0, 2, "Bald Vulture", "wave 2", { "Not the bird on the money. Swoops at your height", "and from wave 8 it spits at you.", "Comes in V formations later on." } },
+    { E_CHICKEN, SP_CHICKEN, 0, 2, "Rubber Chicken", "wave 2", { "Why did it cross the road? To get to your side.", "Flies in flapping flocks from wave 4.", "Squeaks when you hit it. Every time." } },
+    { E_BEE, SP_BEE, 0, 2, "Killer Bee", "wave 3", { "Comes in swarms and chases your height.", "Buzz off.", "" } },
+    { E_BURGER, SP_BURGER, 0, 2, "Angry Burger", "wave 3", { "Bounces in like it's on a trampoline.", "Spits pickles from wave 6.", "Hold the onions." } },
+    { E_HOTDOG, SP_HOTDOG, 0, 2, "Hot Dog", "wave 3", { "A wiener dog in a bun. Fast, low, relentless.", "Runs in packs of three from wave 6.", "Frankly, it's the wurst." } },
+    { E_TRASH, SP_TRASH, 0, 2, "Trash Can", "wave 3", { "Street furniture: soaks up bullets and hurts to bump.", "Lobs garbage from wave 4.", "Letting it roll past doesn't cost a feather." } },
+    { E_REDCOAT, SP_REDCOAT, 0, 2, "Redcoat Balloonist", "wave 4", { "The British are coming, by hot-air balloon.", "Parks and fires musket volleys.", "Gives up and drifts home eventually." } },
+    { E_CLOWN, SP_CLOWN, 0, 2, "Pie Clown", "wave 4", { "Hovers on his propeller beanie and", "lobs cream pies at you. Not funny.", "" } },
+    { E_COUCH, SP_COUCH, 0, 2, "Couch Potato", "wave 4", { "Never gets up. Flies the whole sofa in and", "flings the TV remote at you instead.", "Two remotes from wave 13. Shoot them down." } },
+    { E_DRONE, SP_DRONE, 0, 2, "Drone", "wave 5", { "Lines up with you, flashes red, then rams.", "Fires a pair of shots from wave 10.", "" } },
+    { E_FRENCH, SP_FRENCH, 0, 2, "Frenchman", "wave 5", { "Strolls in, stops, hurls spinning baguettes.", "Two at a time from wave 12.", "Sacre bleu." } },
+    { E_SCOOTER, SP_SCOOTER, 0, 2, "Scooter Guy", "wave 5", { "Floors it straight at you and steers for your row.", "Honks. Does not brake.", "" } },
+    { E_JELLO, SP_JELLO, 0, 2, "Jell-O Mold", "wave 5", { "There's always room. Shoot a big one and it", "wobbles apart into two little ones.", "Contains fruit, allegedly." } },
+    { E_TAXMAN, SP_TAXMAN, 0, 2, "Taxman", "wave 6", { "Jetpack, briefcase, tax forms. A form that hits", "you AUDITS you: -15% cash. Shoot them down.", "From wave 12 he shoots real bullets too." } },
+    { E_BEETLE, SP_BEETLE, 0, 2, "Bug Car", "wave 6", { "Putters down its lane, honks, then floors it.", "Rams you if you're in its way.", "" } },
+    { E_TLIGHT, SP_TLIGHT, 0, 3, "Traffic Light", "wave 6", { "Green: rolls in. Yellow: slows down.", "Red: stops dead and fires a volley.", "An obstacle: drifting past is free." } },
+    { E_MIL, SP_MIL, 0, 2, "Mother-in-Law", "wave 6", { "Staying the whole week. Nags, then hurls", "rolling pins. Two at a time from wave 14.", "Take her... please." } },
+    { E_UFO, SP_UFO, 0, 2, "UFO", "wave 7", { "Hunts your height, then fires a laser line", "straight down the row. Leaves when bored.", "" } },
+    { E_CAMPOLE, SP_CAMPOLE, 0, 2, "Camera Pole", "wave 7", { "Smile, you're on camera. Fires tracers at you.", "Stands on the bottom edge. Tough.", "An obstacle: drifting past is free." } },
+    { E_SQUARE, SP_SQUARE, 0, 2, "The Square", "wave 7", { "Strictly by the book. Only moves in straight", "lines and fires its bullets in a neat square.", "Two squares from wave 12. Daddy-o, he's tough." } },
+    { E_BLIMP, SP_BLIMP, 0, 2, "Tax Blimp", "wave 8", { "Huge and slow. Drops cannonballs and", "releases bees. Drops goodies when popped.", "" } },
+    { E_MOTHER, SP_MOTHER, 0, 2, "THE MOTHERSHIP", "boss, wave 11", { "Laser fans, drone squadrons, bullet rings.", "Comes back every 22 waves, tougher.", "" } },
+    { E_KING, SP_KING, 0, 2, "THE TAXMAN KING", "boss, wave 22", { "Tax form spreads, Taxman escorts, and the", "AUDIT beam down your row. Move!", "" } },
+    { E_GOLDEAGLE, SP_EAGLE, 2, 2, "Golden Eagle", "bonus", { "Zips across the top now and then.", "Shoot it for a power-up and a bag of cash.", "" } },
+    { E_CARRIER, SP_BALLOON_B, 0, 2, "Star Balloon", "bonus", { "Carries a star badge. Pop it and", "shoot the badge for a power-up.", "" } },
+};
+static const int NBEASTS = (int)(sizeof BEASTS / sizeof BEASTS[0]);
+static int g_beast = 0;
+static const int BX = CW / 2 - 300, BY = PF_Y + 30, BW = 600, BH = 390;
+static Game::R beastPrev() { return { BX + 16, BY + BH - 44, 90, 26 }; }
+static Game::R beastNext() { return { BX + 166, BY + BH - 44, 90, 26 }; }
+static Game::R beastOk() { return { BX + BW - 100, BY + BH - 44, 80, 26 }; }
+static void beastStep(int d) { g_beast = (g_beast + d + NBEASTS) % NBEASTS; g_au.play(S_CLICK, 0.3f); }
+static void drawBestiary(Img& c) {
+    const Beast& b = BEASTS[g_beast]; const EDef& d = EDEFS[b.type];
+    dialogBox(c, BX, BY, BW, BH, "Bestiary");
+    // the specimen, animated, at the biggest whole-number zoom that fits the box
+    int sx = BX + 16, sy = BY + 32, sw = 240, sh = 300; c.rect(sx, sy, sw, sh, C_FIELD); c.frame(sx - 1, sy - 1, sw + 2, sh + 2, BLACK); c.bevel(sx - 2, sy - 2, sw + 4, sh + 4, false);
+    int fr = b.f0 + (int)(GetTickCount() / 160) % b.nf; const Img& im = g_spr[b.spr].f[fr];
+    int sc = clampi(tmin((sw - 16) / im.w, (sh - 16) / im.h), 1, 3);
+    c.clip(sx, sy, sw, sh); c.blitScaled(im, (float)(sx + sw / 2 - im.w * sc / 2), (float)(sy + sh / 2 - im.h * sc / 2), (float)sc); c.clip(PF_X, PF_Y, PF_W, PF_H);
+    // the file on it
+    int tx = BX + 276, ty = BY + 36;
+    text(c, tx, ty, b.name, BLACK, 2, true);
+    const char* kind = b.type == E_MOTHER || b.type == E_KING ? "Boss" : !d.hostile ? "Bonus target" : d.obstacle ? "Obstacle" : "Enemy";
+    char ln[96]; int y = ty + 36;
+    snprintf(ln, sizeof ln, "Type:  %s", kind); text(c, tx, y, ln, BLACK); y += 18;
+    snprintf(ln, sizeof ln, "First seen:  %s", b.when); text(c, tx, y, ln, BLACK); y += 18;
+    bool scales = b.type != E_BALLOON && b.type != E_CARRIER && b.type != E_BEE;
+    snprintf(ln, sizeof ln, "Toughness:  %.0f hp%s", d.hp, scales ? ", more every wave" : ""); text(c, tx, y, ln, BLACK); y += 18;
+    char m[32]; fmtMoney(m, sizeof m, d.value); snprintf(ln, sizeof ln, "Bounty:  %s", m); text(c, tx, y, "Bounty:", BLACK); textSh(c, tx + textW("Bounty:  "), y, m, C_MONEY); y += 30;
+    c.hline(tx, BX + BW - 20, y - 8, C_DGRAY); c.hline(tx, BX + BW - 20, y - 7, WHITE);
+    for (int i = 0; i < 3; i++) if (b.l[i][0]) { text(c, tx, y, b.l[i], BLACK); y += 18; }
+    // paging
+    Game::R p = beastPrev(), n = beastNext(), ok = beastOk();
+    button(c, p.x, p.y, p.w, p.h, "< Prev", true, p.in(g_mouseX, g_mouseY)); button(c, n.x, n.y, n.w, n.h, "Next >", true, n.in(g_mouseX, g_mouseY));
+    snprintf(ln, sizeof ln, "%d / %d", g_beast + 1, NBEASTS); textC(c, BX + 136, p.y + 9, ln, BLACK);
+    button(c, ok.x, ok.y, ok.w, ok.h, "OK", true, ok.in(g_mouseX, g_mouseY), true);
+    // a little strip of everyone, the current one boxed: click any to jump
+    for (int i = 0; i < NBEASTS; i++) { int x = tx + (i % 13) * 23, yy = BY + BH - 100 + (i / 13) * 23; c.rect(x, yy, 20, 20, i == g_beast ? C_TITLE : C_FIELD); c.frame(x - 1, yy - 1, 22, 22, BLACK);
+        const Img& t = g_spr[BEASTS[i].spr].f[BEASTS[i].f0]; float k = tmin(18.0f / t.w, 18.0f / t.h); c.clip(x, yy, 20, 20);
+        if (k >= 1) c.blit(t, x + 10 - t.w / 2, yy + 10 - t.h / 2); else c.blitScaled(t, x + 10 - t.w * k / 2, yy + 10 - t.h * k / 2, k); c.clip(PF_X, PF_Y, PF_W, PF_H); }
+    text(c, tx, BY + BH - 112 - 4, "Mouse wheel or arrow keys to flip through.", C_DGRAY);
+}
+static int beastStripAt(int x, int y) { int tx = BX + 276; for (int i = 0; i < NBEASTS; i++) { int bx = tx + (i % 13) * 23, by = BY + BH - 100 + (i / 13) * 23; if (x >= bx && x < bx + 20 && y >= by && y < by + 20) return i; } return -1; }
+
 static Game::R dialogOk() { return { CW / 2 - 40, PF_Y + 330, 80, 26 }; }
 static void drawDialog(Img& c) {
     if (!g_dialog) return; c.clip(PF_X, PF_Y, PF_W, PF_H);
+    if (g_dialog == 3) { drawBestiary(c); c.noclip(); return; }
     int w = 480, h = 290, x = CW / 2 - w / 2, y = PF_Y + 70; dialogBox(c, x, y, w, h, g_dialog == 1 ? "How to Play" : "About CASH & FREEDOM");
     static const char* HOW[] = { "Your mouse's height IS Captain Murica's height. No lag, no", "easing - he goes exactly where the pointer goes.", "",
         "Left click shoots. Buy Full Auto to hold the button down.", "Right click (or R) reloads early. Space also shoots.", "",
@@ -142,6 +213,7 @@ static void doMenu(int id) {
         case M_FPS: g_showFps = !g_showFps; break;
         case M_HOWTO: g_dialog = 1; break;
         case M_ABOUT: g_dialog = 2; break;
+        case M_BEAST: g_dialog = 3; break;
         case M_MIN: ShowWindow(g_hwnd, SW_MINIMIZE); break;
     }
 }
@@ -152,6 +224,9 @@ static void onClick(int x, int y) {
         for (int i = 0; i < 3; i++) if (y >= MB_Y && y < MB_Y + MB_H && x >= g_menus[i].x && x < g_menus[i].x + menuTitleW(i) && i != m) { g_menu = i; g_menuHot = -1; } return; }
     if (y >= MB_Y && y < MB_Y + MB_H) { for (int i = 0; i < 3; i++) if (x >= g_menus[i].x && x < g_menus[i].x + menuTitleW(i)) { g_menu = i; g_menuHot = -1; g_au.play(S_CLICK, 0.3f); } return; }
     if (y >= TB_Y && y < TB_Y + TB_H) { if (x < 23) { g_menu = 3; g_menuHot = -1; } else if (x >= CW - 24) ShowWindow(g_hwnd, SW_MINIMIZE); return; }
+    if (g_dialog == 3) { int k = beastStripAt(x, y);
+        if (beastOk().in(x, y)) { g_dialog = 0; g_au.play(S_CLICK, 0.4f); } else if (beastPrev().in(x, y)) beastStep(-1); else if (beastNext().in(x, y)) beastStep(1); else if (k >= 0) { g_beast = k; g_au.play(S_CLICK, 0.3f); }
+        return; }
     if (g_dialog) { if (dialogOk().in(x, y)) { g_dialog = 0; g_au.play(S_CLICK, 0.4f); } return; }
     if (!inField(x, y)) return;
     if (g_paused) { g_paused = false; return; }
@@ -176,7 +251,12 @@ static LRESULT CALLBACK wndProc(HWND h, UINT m, WPARAM w, LPARAM l) {
         case WM_RBUTTONDOWN: case WM_RBUTTONDBLCLK: if (g.state == Game::ST_PLAY && !g_paused) { if (g.reloadT > 0) g.tryQuickReload(); else if (g.ammo < g.magSize()) g.startReload(); } return 0;
         case WM_MOUSEMOVE: { int x, y; toCanvas((short)LOWORD(l), (short)HIWORD(l), &x, &y); if (g_menu >= 0) { g_menuHot = menuItemAt(g_menu, x, y);
             if (y >= MB_Y && y < MB_Y + MB_H && g_menu < 3) for (int i = 0; i < 3; i++) if (x >= g_menus[i].x && x < g_menus[i].x + menuTitleW(i)) g_menu = i; } return 0; }
+        case WM_MOUSEWHEEL: if (g_dialog == 3) beastStep(GET_WHEEL_DELTA_WPARAM(w) > 0 ? -1 : 1); return 0;
         case WM_KEYDOWN:
+            if (g_dialog == 3 && (w == VK_LEFT || w == VK_UP || w == VK_PRIOR)) { beastStep(-1); return 0; }
+            if (g_dialog == 3 && (w == VK_RIGHT || w == VK_DOWN || w == VK_NEXT)) { beastStep(1); return 0; }
+            if (g_dialog == 3 && (w == VK_RETURN || w == 'B')) { g_dialog = 0; return 0; }
+            if (w == 'B' && !g_dialog && g_menu < 0) { g_dialog = 3; return 0; }
             if (w == VK_F2) { g.newGame(); g_paused = false; g_menu = -1; }
             else if (w == VK_F1) g_dialog = 1;
             else if (w == 'P' || w == VK_PAUSE) { if (g.state == Game::ST_PLAY) g_paused = !g_paused; }
@@ -253,6 +333,16 @@ static void selfTest() {
       g.lob(620, PF_Y + 200, 60, PF_Y + 300, 4); g.lob(240, PF_Y + 180, 60, PF_Y + 300, 5);
       { Enemy& e = g.spawn(E_FRENCH, PF_Y + 90.0f); e.x = 330; e.shootT = 0.2f; Enemy& b = g.spawn(E_BEETLE, PF_Y + 120.0f); b.x = 560; }
       g.lob(420, PF_Y + 110, 60, PF_Y + 300, 6); renderAll(g_cv); shot("street_crew"); }
+    // the dad-joke division, lined up
+    { g.newGame(); g.en.clear(); g.es.clear(); g.wave = 8; const int T[6] = { E_HOTDOG, E_COUCH, E_JELLO, E_SQUARE, E_MIL, E_CHICKEN };
+      for (int i = 0; i < 6; i++) { Enemy& e = g.spawn(T[i], PF_Y + 150.0f + (i & 1) * 120); e.x = 220.0f + i * 95; if (T[i] == E_MIL || T[i] == E_COUCH) e.shootT = 0.2f; }
+      { Enemy& j = g.spawn(E_JELLO, PF_Y + 380.0f); j.x = 420; j.state = 1; }
+      g.lob(560, PF_Y + 100, 60, PF_Y + 300, 7); g.lob(680, PF_Y + 80, 60, PF_Y + 300, 8); for (auto& s : g.es) { s.x -= 80; s.y += 40; }
+      shot("dadjokes");
+      // shoot a big Jell-O and check it splits
+      for (auto& e : g.en) if (e.type == E_JELLO && !e.state) { g.killEnemy(e); break; } int little = 0; for (auto& e : g.en) if (!e.dead && e.type == E_JELLO && e.state) little++; LOG("jello split: %d little ones", little); }
+    { g.state = Game::ST_TITLE; g.en.clear(); g_mouseX = 0; g_mouseY = 0; g_dialog = 3;
+      g_beast = 13; shot("bestiary_jello"); g_beast = 20; shot("bestiary_square"); g_beast = 23; shot("bestiary_king"); g_dialog = 0; }
     // a stacked mid-game run
     g.newGame(); g.lv[U_AUTO] = 1; g.lv[U_RAPID] = 5; g.lv[U_BARREL] = 3; g.lv[U_BOOM] = 2; g.lv[U_EAGLE] = 2; g.lv[U_MISSILE] = 2; g.lv[U_DMG] = 3; g.lv[U_MAG] = 4; g.lv[U_FIREWORK] = 2; g.feathers = 99;
     g.startWave(9); g.pw[PW_FIREWORKS] = 30; simulate(9.0f); g.feathers = tmin(g.feathers, g.maxFeathers()); shot("chaos_wave9");
