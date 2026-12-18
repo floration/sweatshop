@@ -675,7 +675,8 @@ struct Game {
                 { float wy = atan2f(tgt.x - me.x, -(tgt.z - me.z)); float wo = wrapAngle(wy - z.yaw); float rate = around ? 3.2f : 1.5f; z.yaw = wrapAngle(z.yaw + clampf(wo, -rate * dt, rate * dt)); if (around && fabsf(wo) > 1.2f) break; }
                 float ph = (z.stT / 1.7f + z.seed) * 2 * PI; float sp = .55f * (.4f + .6f * fabsf(sinf(ph)));   // surges with each lurch
                 bool cr = z.look == ZK_CRAWLER; if (cr) sp = 1.15f;                                                 // the crawler scuttles, steady and fast
-                if (dist > (cr ? 1.35f : .8f)) { zStep(z, fwdOf(z.yaw) * (sp * dt)); z.gait += dt * 1.9f; } else if (cr) z.gait += dt * .6f;
+                float mul = sc.speedOf(ZK_NAMES[z.look]); sp *= mul;                                                 // the type's speed, set in the editor
+                if (dist > (cr ? 1.35f : .8f)) { zStep(z, fwdOf(z.yaw) * (sp * dt)); z.gait += dt * 1.9f * mul; } else if (cr) z.gait += dt * .6f;
                 if (dist < (cr ? 1.7f : 1.0f) && z.cool <= 0 && fabsf(off) < .6f) zSet(z, Z_ATTACK); break; }
             }
         }

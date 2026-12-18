@@ -110,7 +110,7 @@ struct Editor {
             Rec r; r.body = l; std::vector<Tok> t = tokenize(l); r.kind = t.empty() ? "" : t[0].s;
             if (r.kind == "room") { while (i + 1 < ls.size()) { r.body += "\n" + ls[++i]; std::vector<Tok> u = tokenize(ls[i]); if (!u.empty() && u[0].s == "end") break; } }
             if ((r.kind == "paint" || r.kind == "paints") && t.size() >= 4) r.key = r.kind + " " + t[1].s + " " + t[2].s + " " + t[3].s;
-            else if (t.size() >= 2 && (r.kind == "level" || r.kind == "room" || r.kind == "door" || r.kind == "window" || r.kind == "box" || r.kind == "light" || r.kind == "camera" || r.kind == "enemy" || r.kind == "prop")) r.key = r.kind + " " + t[1].s;
+            else if (t.size() >= 2 && (r.kind == "level" || r.kind == "room" || r.kind == "door" || r.kind == "window" || r.kind == "box" || r.kind == "light" || r.kind == "camera" || r.kind == "enemy" || r.kind == "prop" || r.kind == "speed")) r.key = r.kind + " " + t[1].s;
             else r.key = r.kind;
             out.push_back(r);
         }
@@ -597,6 +597,8 @@ struct Editor {
             NR("position x z", "x", z.p.x, .1f, -1e4f, 1e4f, false, false); NR("position x z", "z", z.p.z, .1f, -1e4f, 1e4f, true, false);
             deg("facing (deg)", z.yaw, false);
             NF("shots to kill", "", [&z] { return (float)z.hp; }, [&z](float v) { z.hp = tclamp((int)lroundf(v), 1, 99); }, 1, false, false);
+            { std::string ty = ZK_NAMES[zombieKind(z.kind, (int)i)]; Scene* cs = &c;   /* shared by every enemy of this type */
+              std::string lb = "speed (all " + ty + "s)"; NF(lb.c_str(), "x", [cs, ty] { return cs->speedOf(ty); }, [cs, ty](float v) { v = clampf(v, .1f, 5); if (fabsf(v - 1) < .001f) cs->mobSpeed.erase(ty); else cs->mobSpeed[ty] = v; }, .05f, false, false); }
             F("description", z.desc, [&z](const std::string& s) { z.desc = s; })->multi = true;
         }
     }

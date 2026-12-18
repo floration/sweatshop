@@ -88,7 +88,9 @@ ASSETS (models\ and textures\ next to the exe)
   up to 2 = brighter), radius, strength and "wipe this floor". Paint lives on a 25 cm lattice in the scene
   file, tints the real-time mesh's vertex colours at once, and goes into the backgrounds on the next bake (B).
   Zombies are red circles on the map (the line shows which way they face): drag to move, Q/E to turn,
-  "shots to kill" in the panel. They show up idle in the camera preview but aren't baked into backgrounds.
+  "shots to kill" in the panel. "speed (all <type>s)" is a multiplier shared by every enemy of that type
+  (guard, clerk, drifter, janitor, crawler): change it on one and they all change. Saved as "speed <type> <x>" lines.
+  They show up idle in the camera preview but aren't baked into backgrounds.
      Room: drag a rectangle. On empty floor it is a new room; dragged over a room it merges into that room's
            outline (into the one it overlaps most, and is cut out of any other room it touches, keeping the wall
            gap), so overlapping drags build L, U and S shaped hallways. Ctrl+drag cuts the rectangle out of rooms

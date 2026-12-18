@@ -237,6 +237,11 @@ static void runShots() {
         LOG("zombie: bit you after %.1f s, you at %d hp", f / 30.0f, g_G.hp);
         for (f = 0; f < 900 && g_G.deadT < 0; f++) step(1); step(25); shotPng("death_slowmo_bite"); step(170); LOG("zombie: you %s after %d bites", g_G.deadT >= 0 ? "died" : "LIVED", g_G.bites); shotPng("you_died");
         g_in.hit[VK_RETURN] = true; step(1); LOG("zombie: Enter restarts: hp %d, zombie hp %d", g_G.hp, g_G.zs[0].hp);
+        { float moved[2]; std::string ty = ZK_NAMES[g_G.zs[0].look];   // the editor's per-type speed: x2 should cover about twice the ground
+          for (int r = 0; r < 2; r++) { if (r) g_E.sc.mobSpeed[ty] = 2; startPlay(sc.spawnFloor, P(6.5f, 5.6f), PI / 2); g_G.zs[0].pos = g_G.pos + V(-4.5f, 0, 0); g_G.zs[0].aware = true; step(45);
+              vec3 p0 = g_G.zs[0].pos; step(51); moved[r] = len(g_G.zs[0].pos - p0); LOG("zombie speed: run %d state %d here %d walk %d", r, g_G.zs[0].st, (int)g_G.here(g_G.zs[0]), (int)sc.walk(sc.spawnFloor, g_G.zs[0].pos.x, g_G.zs[0].pos.z)); }
+          g_E.sc.mobSpeed.erase(ty); Scene c4; c4.parse("speed " + ty + " 1.75\n"); std::string tx = c4.text();
+          LOG("zombie speed: %s moved %.2f m at x1, %.2f m at x2 (%s); saved as \"%s\"", ty.c_str(), moved[0], moved[1], moved[1] > moved[0] * 1.5f ? "ok" : "NOT FASTER", tx.find("speed " + ty + " 1.75") != std::string::npos ? "speed line kept" : "LOST"); }
         // blood is lit: a pool half in the flashlight beam, with the light off and on
         { memset(g_in.down, 0, sizeof g_in.down); startPlay(sc.spawnFloor, P(6.2f, 5.0f), -PI / 2 - .35f); g_G.zs.resize(1); auto& Zb = g_G.zs[0]; Zb.pos = g_G.pos + fwdOf(g_G.yaw) * 2.6f; Zb.st = Z_DEAD; Zb.stT = 5; Zb.poolR = .8f; Zb.yaw = g_G.yaw;
           g_G.update(1 / 30.0f); Zb.poolR = .8f; int pc = -1; float bestD = 1e9f;
