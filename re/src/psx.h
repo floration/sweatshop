@@ -23,6 +23,7 @@ struct Settings {
     int maskMode = 1;          // background depth mask: 0 off, 1 per polygon (OT depth), 2 per pixel
     bool gouraud = true;       // gouraud (false: flat, one light value per face)
     bool fog = true;           // GTE depth cueing
+    bool video = true;         // the final composite-video pass over the whole frame, HUD included (blur, colour bleed, 15-bit dither)
     bool textures = true;
     bool coarseVerts = false;  // vertex quantisation: 1mm, or 16mm when coarse
     bool limits = true;        // drop polygons wider than 1023 or taller than 511 pixels, reject at the near plane

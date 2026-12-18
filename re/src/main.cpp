@@ -172,7 +172,7 @@ static void runShots() {
             if (ci >= 0 && ri >= 0) {
               auto shoot = [&](const char* nm, bool torch = true) { startPlay(0, P(12.2f, 3.3f), PI / 2); g_G.zs.clear(); Game::Zombie z; z.name = "zombie"; z.floor = 0; z.pos = V(17.8f, 0, 3.0f); z.yaw = -PI / 2; g_G.zs.push_back(z);
                 g_G.torch = torch; g_G.cam = ci; g_G.camLocked = true; for (int k = 0; k < 30; k++) { g_G.zs[0].pos = V(17.8f, 0, 3.0f); g_G.zs[0].aware = false; step(1); } shotPng(nm); };
-              shoot("fog_corridor_dark", false); shoot("fog_corridor");
+              shoot("fog_corridor_dark", false); psx::S.video = false; shoot("video_off"); psx::S.video = true; shoot("fog_corridor");
               LOG("fog: flashlight clears the fog in its cone (beam %.2f)", g_E.beamAmt); LOG("fog: corridor %s (start %.1f m, end %.1f m), camera corrW %s, fog now %.1f-%.1f m", sc.rooms[ri].fog ? "has its own fog" : "uses the scene fog", sc.rooms[ri].fogNear, sc.rooms[ri].fogFar, g_E.fresh(ci) ? "baked" : "real-time", g_E.fog.nearM, g_E.fog.farM);
               bool was = sc.rooms[ri].fog; sc.rooms[ri].fog = false; shoot("fog_corridor_off"); sc.rooms[ri].fog = was;
               startPlay(0, P(5, 3.5f), 0); LOG("fog: back in the hall the fog is %.1f-%.1f m (scene default)", g_E.fog.nearM, g_E.fog.farM); g_G.camLocked = false; } } }

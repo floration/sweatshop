@@ -470,6 +470,7 @@ struct Game {
         if (hit('6')) { psx::S.maskMode = (psx::S.maskMode + 1) % 3; say(psx::S.maskMode == 0 ? "depth mask off" : psx::S.maskMode == 1 ? "depth mask per polygon" : "depth mask per pixel"); }
         if (hit('7')) { psx::S.gouraud = !psx::S.gouraud; say(psx::S.gouraud ? "gouraud" : "flat shading"); }
         if (hit('8')) { psx::S.fog = !psx::S.fog; say(psx::S.fog ? "depth cue fog on" : "fog off"); }
+        if (hit('O')) { psx::S.video = !psx::S.video; say(psx::S.video ? "video filter on (blur, colour bleed, dither)" : "video filter off (sharp)"); }
         if (hit('9')) { psx::S.textures = !psx::S.textures; say(psx::S.textures ? "textures on" : "textures off"); }
         if (hit('0')) { psx::S.coarseVerts = !psx::S.coarseVerts; say(psx::S.coarseVerts ? "16mm vertex quantisation" : "1mm vertices"); }
         if (hit('P')) { psx::S.limits = !psx::S.limits; say(psx::S.limits ? "polygon size limits on" : "limits off"); }
@@ -578,7 +579,28 @@ struct Game {
         drawOverlays(cv);
         if (fadeT > 0) cv.blend(0, 0, SW, SH, RGBc(0, 0, 0), (int)(clampf(fadeT, 0, 1) * 255));
     }
-    void render(Canvas& cv) {
+    // the whole play frame, HUD and text included, goes through the same "TV" at the end
+    void render(Canvas& cv) { renderFrame(cv); if (psx::S.video && cv.w == psx::SW && cv.h == psx::SH) videoPass(cv); }
+    // composite video into a CRT, as the PS1 was usually seen: luma softened over ~2 pixels, colour smeared wider
+    // (chroma bleed), a touch of vertical blur, then back to the GPU's 15-bit colour with its 4x4 ordered dither
+    static void videoPass(Canvas& cv) {
+        using namespace psx; const int W = SW, H = SH; static std::vector<float> Y, I, Q, t0, t1, t2;
+        Y.resize(W * H); I.resize(W * H); Q.resize(W * H); t0.resize(W * H); t1.resize(W * H); t2.resize(W * H);
+        for (int i = 0; i < W * H; i++) { u32 c = cv.px[i]; float r = (float)(c & 255), g = (float)(c >> 8 & 255), b = (float)(c >> 16 & 255);
+            Y[i] = .299f * r + .587f * g + .114f * b; I[i] = .596f * r - .274f * g - .322f * b; Q[i] = .211f * r - .523f * g + .312f * b; }
+        for (int y = 0; y < H; y++) { const int o = y * W;   // horizontal: luma [1 2 1], chroma [1 2 3 3 2 1]-ish (lags a pixel to the right, like a cheap encoder)
+            for (int x = 0; x < W; x++) { auto at = [&](const std::vector<float>& v, int dx) { return v[o + tclamp(x + dx, 0, W - 1)]; };
+                t0[o + x] = (at(Y, -1) + 2 * at(Y, 0) + at(Y, 1)) * .25f;
+                t1[o + x] = (at(I, -3) + 2 * at(I, -2) + 3 * at(I, -1) + 3 * at(I, 0) + 2 * at(I, 1) + at(I, 2)) / 12.0f;
+                t2[o + x] = (at(Q, -3) + 2 * at(Q, -2) + 3 * at(Q, -1) + 3 * at(Q, 0) + 2 * at(Q, 1) + at(Q, 2)) / 12.0f; } }
+        static const int DM[4][4] = { { -4, 0, -3, 1 }, { 2, -2, 3, -1 }, { -3, 1, -4, 0 }, { 3, -1, 2, -2 } };   // the GPU's dither table
+        for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) { int i = y * W + x, u = y > 0 ? i - W : i, d = y < H - 1 ? i + W : i;
+            float yy = (t0[u] + 6 * t0[i] + t0[d]) * .125f, ii = (t1[u] + 2 * t1[i] + t1[d]) * .25f, qq = (t2[u] + 2 * t2[i] + t2[d]) * .25f;   // vertical softening
+            float r = yy + .956f * ii + .621f * qq, g = yy - .272f * ii - .647f * qq, b = yy - 1.106f * ii + 1.703f * qq; int dd = DM[y & 3][x & 3];
+            auto q5 = [&](float v) { int c = tclamp((int)lroundf(v) + dd, 0, 255) >> 3; return c << 3 | c >> 2; };
+            cv.px[i] = RGBc(q5(r), q5(g), q5(b)); }
+    }
+    void renderFrame(Canvas& cv) {
         using namespace psx; GameFontScope gameFont;   // everything drawn in play uses the typewriter font
         if (doorPhase == 2) { E->doorScene(doorT / 2.2f, doorStairs, doorHingeRight, doorPull); cv.resize(SW, SH); E->gpu.display(cv.px.data()); return; }
         if ((fpPhase >= 2 && fpPhase <= 5) || (fpPhase == 1 && fpTurning)) { renderFp(cv); return; }
@@ -603,7 +625,7 @@ struct Game {
             L("1 affine UVs", S.affine); L("2 GTE snapping", S.snap); L("3 dither", S.dither); L("4 15-bit colour", S.rgb555); L("5 OT sort (off: z-buf)", S.otSort);
             snprintf(b, sizeof b, "6 depth mask: %s", S.maskMode == 0 ? "off" : S.maskMode == 1 ? "polygon" : "pixel"); L(b, S.maskMode != 0);
             L("7 gouraud", S.gouraud); L("8 fog", S.fog); L("9 textures", S.textures); L("0 coarse verts", S.coarseVerts); L("P poly limits  N step anim", S.limits);
-            L("R real-time room  V vram  M mask  K zones", realtime);
+            L("R real-time room  V vram  M mask  K zones", realtime); L("O video filter (blur, bleed, dither)", S.video);
             snprintf(b, sizeof b, "%s  T %s  [ ] cams  H hide", camRel ? "C cam-relative" : "C tank controls", transition ? "fade" : "cut"); L(b, false);
             L("arrows move, shift run", false); L("space / right mouse aim, click / ctrl fire", false); L("door: walk in / E   Q first person", false); L("G flashlight  Tab notes  Esc editor", torch);
         } else { snprintf(b, sizeof b, "%s  %s  H: help", E->sc.floors[tclamp(floor, 0, (int)E->sc.floors.size() - 1)].name.c_str(), E->sc.cams.empty() ? "-" : E->sc.cams[cam].name.c_str()); cv.text(5, 5, b, RGBc(220, 220, 220)); }

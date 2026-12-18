@@ -1,6 +1,10 @@
 re - a PS1 survival-horror rendering engine + scene maker
 =========================================================
 
+Video filter (O in play, on by default): the whole frame - the 3D and the HUD / text alike - goes through a
+composite-video pass at the end: luma softened over ~2 pixels, colour smeared wider (chroma bleed), a touch of
+vertical blur, then back to the GPU's 15-bit colour with its 4x4 ordered dither. O turns it off for a sharp picture.
+
 Fonts: the editor uses Determination; everything in play (HUD, speech, notes) uses the typewriter font
 atwriter.ttf (assets\, baked into the exe; characters it lacks come from Determination).
 
