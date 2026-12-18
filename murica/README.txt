@@ -59,6 +59,11 @@ THE GAME
   (fastballs), spiraling footballs, linebackers (blitz and juke down your row), apple pies (lob hot apples),
   lifted pickup trucks (the dog in the back throws spare tires) and the Hollywood sign (a huge obstacle
   whose spotlights fire beams at you).
+- The air force, and lunch: F-22s (one heat-seeking missile that steers after you), F-35s (hover on the lift
+  fan and fire bursts), Chinooks (drop supply crates), B-2 bombers (fade in and out of stealth while
+  carpet-bombing), the SR-71 (rare bonus: crosses the field in under a second, power-up + money bag),
+  Bulk Club carts (fling toilet-paper 48-packs) and chicken sandwiches (spray waffle fries; closed on
+  Sundays by your PC's clock).
 - Obstacles: trash cans (lid pops, garbage flies), CCTV camera poles (fire tracers at you) and traffic lights
   (green rolls in, red stops and fires a volley). They're tough and soak up bullets; ramming one hurts,
   but letting one drift past is free.

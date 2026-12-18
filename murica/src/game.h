@@ -16,7 +16,8 @@ enum { E_BALLOON, E_VULTURE, E_BEE, E_REDCOAT, E_DRONE, E_TAXMAN, E_UFO, E_BLIMP
        E_HAT, E_LONGHORN, E_FRIED, E_TEA, E_SODA, E_COP, E_STOCK, E_BULL, E_BEAR, E_DONKEY, E_ELEPHANT, E_CONST,
        E_WASH, E_LINCOLN, E_TEDDY, E_DOLLAR, E_ROCKET, E_LANDER, E_ASTRO, E_SNOWMAN, E_GINGER, E_SLEIGH, E_XTREE, E_TURKEY, E_PIE,
        E_CRACKER, E_BOTTLE, E_BELL, E_SAM,
-       E_GOLD, E_SILVER, E_FLAG, E_BASEBALL, E_PITCHER, E_FOOTBALL, E_LINEBACKER, E_HOLLY, E_APIE, E_PICKUP, E_TYPES };
+       E_GOLD, E_SILVER, E_FLAG, E_BASEBALL, E_PITCHER, E_FOOTBALL, E_LINEBACKER, E_HOLLY, E_APIE, E_PICKUP,
+       E_B2, E_F22, E_F35, E_CHINOOK, E_SR71, E_CART, E_CHICKSAND, E_TYPES };
 // obstacle: slow, tough street furniture that drifts across and soaks up bullets. Ramming it hurts, but letting it
 // drift past doesn't cost a feather (only real enemies that get past do).
 struct EDef { int spr; float hp; int value; float hw, hh; bool hostile; bool obstacle; };
@@ -44,8 +45,12 @@ static const EDef EDEFS[E_TYPES] = {
     { SP_GOLD, 30, 400, 20, 9, false }, { SP_SILVER, 8, 120, 13, 13, false }, { SP_FLAG, 5, 150, 26, 18, false }, { SP_BASEBALL, 2, 15, 7, 7, true },
     { SP_PITCHER, 12, 50, 15, 28, true }, { SP_FOOTBALL, 3, 20, 13, 7, true }, { SP_LINEBACKER, 20, 70, 19, 26, true }, { SP_HOLLY, 40, 120, 98, 18, true, true },
     { SP_APIE, 10, 40, 19, 11, true }, { SP_PICKUP, 22, 80, 42, 22, true },
+    // the air force, and lunch
+    { SP_B2, 30, 150, 50, 10, true }, { SP_F22, 8, 60, 28, 8, true }, { SP_F35, 14, 70, 26, 9, true }, { SP_CHINOOK, 28, 110, 44, 15, true },
+    { SP_SR71, 6, 400, 40, 6, false }, { SP_CART, 26, 90, 24, 22, true }, { SP_CHICKSAND, 8, 40, 18, 12, true },
 };
-static bool isLob(int k) { return k >= 4 && k != 10 && k != 13 && k != 15 && k != 16 && k != 17; }   // thrown things fall; bullets, ice, pennies, stars and ornaments fly straight
+static bool isLob(int k) { return k >= 4 && k != 10 && k != 13 && k != 15 && k != 16 && k != 17 && k != 22 && k != 24; }
+static bool isSunday() { SYSTEMTIME st; GetLocalTime(&st); return st.wDayOfWeek == 0; }   // the chicken sandwich is closed on Sundays   // thrown things fall; bullets, ice, pennies, stars and ornaments fly straight
 enum { PW_MINIGUN, PW_SPREAD, PW_FIREWORKS, PW_SLOWMO, PW_SHIELD, PW_DOUBLE, PW_EAGLE, PW_NUKE, PW_COUNT };
 static const char* PW_NAME[PW_COUNT] = { "MINIGUN", "SPREAD SHOT", "FIREWORKS", "SLOW-MO", "STAR SHIELD", "DOUBLE CASH", "EAGLE SQUAD", "FREEDOM NUKE" };
 static const char* PW_LET[PW_COUNT] = { "M", "S", "F", "T", "H", "2", "E", "N" };
@@ -237,6 +242,13 @@ struct Game {
             case E_HOLLY: e.vx = -40; e.y = e.baseY = PF_B - e.hh - 2; break;
             case E_APIE: e.vx = -100; e.tx = rr.r(480, 680); e.stateT = rr.r(7, 10); break;
             case E_PICKUP: e.vx = -rr.r(130, 170); e.y = e.baseY = clampf(y, PF_Y + 40.0f, PF_B - 30); break;
+            case E_B2: e.vx = -70; e.y = e.baseY = rr.r(PF_Y + 30.0f, PF_Y + 150.0f); e.stateT = 1.5f; break;
+            case E_F22: e.vx = -400; e.shootT = rr.r(0.2f, 0.6f); break;
+            case E_F35: e.vx = -420; e.tx = rr.r(520, 700); e.stateT = rr.r(3, 4.5f); break;
+            case E_CHINOOK: e.vx = -70; e.tx = rr.r(480, 680); e.stateT = rr.r(8, 11); break;
+            case E_SR71: e.vx = -950; e.y = e.baseY = rr.r(PF_Y + 40.0f, PF_B - 40); g_au.play(S_LASER, 0.5f, 0.6f, 0.3f); break;
+            case E_CART: e.vx = -60; e.y = e.baseY = clampf(y, PF_Y + 40.0f, PF_B - 30); break;
+            case E_CHICKSAND: e.vx = -130; break;
             case E_SAM: e.vx = -75; e.tx = rr.r(500, 680); e.stateT = rr.r(9, 12); e.y = e.baseY = clampf(y, PF_Y + 50.0f, PF_B - 50); break;
         }
         if (en.size() + 1 >= en.capacity()) { static Enemy spare; spare = e; spare.dead = true; return spare; }
@@ -254,7 +266,8 @@ struct Game {
             { E_WASH, 6, 1.2f + sh * 0.3f }, { E_ASTRO, 6, 1.2f }, { E_BOTTLE, 7, 1.4f }, { E_LINCOLN, 8, 1.1f + sh * 0.3f }, { E_ROCKET, 8, 1.0f },
             { E_XTREE, 9, 0.6f }, { E_LANDER, 9, 1.0f + sh * 0.2f }, { E_BELL, 11, 0.8f + sh * 0.2f }, { E_TEDDY, 11, 1.0f }, { E_SAM, 13, 0.7f + sh * 0.2f },
             { E_SILVER, 3, 0.5f }, { E_GOLD, 5, 0.3f }, { E_BASEBALL, 3, 1.6f }, { E_FOOTBALL, 4, 1.4f }, { E_APIE, 5, 1.3f + sh * 0.3f }, { E_PITCHER, 6, 1.2f + sh * 0.3f },
-            { E_PICKUP, 7, 1.1f }, { E_LINEBACKER, 8, 1.1f }, { E_HOLLY, 10, 0.4f } };
+            { E_PICKUP, 7, 1.1f }, { E_LINEBACKER, 8, 1.1f }, { E_HOLLY, 10, 0.4f },
+            { E_CHICKSAND, 4, isSunday() ? 0.0f : 1.5f }, { E_F22, 6, 1.3f + sh * 0.3f }, { E_CART, 7, 1.0f }, { E_F35, 9, 1.1f + sh * 0.3f }, { E_CHINOOK, 10, 0.8f + sh * 0.2f }, { E_B2, 12, 0.6f + sh * 0.2f } };
         int type = E_BALLOON;
         if (wave > 1) { float tot = 0; for (auto& w : TAB) if (wave >= w.from) tot += w.w * (w.from == wave ? 1.6f : 1); float r = rr.r(0, tot);
             for (auto& w : TAB) if (wave >= w.from) { r -= w.w * (w.from == wave ? 1.6f : 1); if (r <= 0) { type = w.type; break; } } }
@@ -273,6 +286,8 @@ struct Game {
         float r = rr.f();
         if (r < 0.12f && wave >= 3) { spawn(E_SLEIGH, 0); popText(PF_R - 140, PF_Y + 40, "HO HO HO!", 0xffff2222u, 1.5f); g_au.play(S_HORN, 0.4f, 0.5f, 2.0f); return; }
         r -= 0.08f;
+        if (r < 0.08f && wave >= 4) { spawn(E_SR71, 0); shake = tmax(shake, 6.0f); popText(PF_R - 150, PF_Y + 40, "SONIC BOOM!", WHITE, 1.2f); g_au.play(S_BOOM, 0.6f, 0.5f, 0.4f); return; }
+        r -= 0.06f;
         if (r < 0.1f && wave >= 2) { spawn(E_FLAG, 0); popText(PF_R - 140, PF_Y + 40, "OLD GLORY!", WHITE, 1.5f); return; }
         r -= 0.08f;
         if (r < 0.15f && wave >= 3) { spawn(E_CONST, rr.r(PF_Y + 60.0f, PF_B - 60)); popText(PF_R - 140, PF_Y + 40, "WE THE PEOPLE!", C_GOLD, 1.5f); }
@@ -424,6 +439,11 @@ struct Game {
             case E_SNOWMAN: burst(e.x, e.y, 22, WHITE, 190, P_CONF, 0.8f); burst(e.x, e.y, 4, 0xffff7722u, 120, P_CONF, 0.8f); g_au.play(S_POP, 0.5f, 0, 0.7f); popText(e.x, e.y - 30, "MELTED!", WHITE, 1.0f); break;
             case E_SLEIGH: fireworkBurst(e.x, e.y, 26); burst(e.x, e.y, 20, 0xffaa0000u, 200, P_CONF, 0.9f); burst(e.x, e.y, 14, 0xff33ff22u, 190, P_CONF, 0.9f); g_au.play(S_POWER, 0.7f); popText(e.x, e.y - 24, "PRESENTS!", 0xffff2222u, 1.4f); break;
             case E_CRACKER: crackerBlast(e); break;
+            case E_B2: case E_F22: case E_F35: case E_CHINOOK: case E_SR71: for (int i = 0; i < 3; i++) fireworkBurst(e.x + rr.r(-e.hw, e.hw) * 0.6f, e.y + rr.r(-8, 8), 20); puff(e.x, e.y, 10, e.hw * 0.5f);
+                g_au.play(S_BOOM, 0.7f, 0.4f, 0.7f); shake = tmax(shake, e.type == E_B2 || e.type == E_CHINOOK ? 10.0f : 5.0f);
+                popText(e.x, e.y - 24, e.type == E_SR71 ? "MACH 3 KILL!" : e.type == E_B2 ? "STEALTH THIS!" : e.type == E_CHINOOK ? "CHOPPED!" : "SPLASH ONE!", e.type == E_SR71 ? C_GOLD : WHITE, 1.2f); break;
+            case E_CART: burst(e.x, e.y, 16, WHITE, 200, P_CONF, 0.8f); burst(e.x, e.y, 10, 0xffaa0000u, 180, P_CONF, 0.8f); g_au.play(S_CLACK, 0.7f, 0.4f, 0.6f); popText(e.x, e.y - 30, "$1.50 HOT DOG COMBO!", C_GOLD, 1.2f); break;
+            case E_CHICKSAND: burst(e.x, e.y, 12, 0xffffbb22u, 170, P_CONF, 0.7f); burst(e.x, e.y, 6, 0xff00aa00u, 140, P_CONF, 0.7f); g_au.play(S_POP, 0.5f, 0, 1.0f); popText(e.x, e.y - 22, "MY PLEASURE!", WHITE, 1.0f); break;
             case E_GOLD: case E_SILVER: { u32 c = e.type == E_GOLD ? 0xffffbb22u : 0xffaaaaaau; for (int i = 0; i < 20; i++) part(P_SPARK, e.x, e.y, rr.r(-200, 200), rr.r(-220, 80), 0.8f, i & 1 ? c : WHITE);
                 g_au.play(S_CASH, 0.8f); popText(e.x, e.y - 20, e.type == E_GOLD ? "STRUCK GOLD!" : "HI-YO SILVER!", c, 1.3f); break; }
             case E_FLAG: fireworkBurst(e.x, e.y, 30); fireworkBurst(e.x + 20, e.y - 10, 24); g_au.play(S_POWER, 0.8f); popText(e.x, e.y - 30, "LAND OF THE FREE!", WHITE, 1.5f);
@@ -444,6 +464,8 @@ struct Game {
         // drops
         float r = rr.f();
         if (e.type == E_CARRIER) dropPickup(e.x, e.y, PK_POWER, rr.i(PW_COUNT));
+        else if (e.type == E_SR71) { dropPickup(e.x + 120, e.y, PK_POWER, rr.i(PW_COUNT)); dropPickup(e.x + 150, e.y, PK_BAG, 0); }   // drops land behind it: it's already gone
+        else if (e.type == E_CART) dropPickup(e.x, e.y, PK_BAG, 0);
         else if (e.type == E_GOLD) { for (int i = 0; i < 3; i++) dropPickup(e.x + (i - 1) * 24.0f, e.y, PK_BAG, 0); }
         else if (e.type == E_SILVER) dropPickup(e.x, e.y, PK_BAG, 0);
         else if (e.type == E_FLAG) dropPickup(e.x, e.y, PK_POWER, rr.i(PW_COUNT));
@@ -800,6 +822,40 @@ struct Game {
                 e.x += e.vx * dt; e.vy += 700 * dt; e.y += e.vy * dt; if (e.y >= e.baseY) { e.y = e.baseY; e.vy = rr.chance(0.02f) ? -rr.r(160, 240) : 0; }
                 if (e.shootT <= 0 && e.x < PF_R - 30 && e.x > 280) { lob(e.x + 10, e.y - 20, ax, ay, 19); e.shootT = rr.r(1.8f, 2.6f) / s; g_au.play(S_HORN, 0.3f, 0.6f, 1.1f); }
                 break;
+            case E_B2: {   // the stealth bomber: fades in and out of sight, carpet-bombing as it goes
+                e.x += e.vx * dt; e.y = e.baseY + sinf(e.t * 0.8f) * 8;
+                if (e.stateT <= 0) { e.state ^= 1; e.stateT = e.state ? rr.r(1.2f, 2.0f) : rr.r(1.5f, 2.5f); }
+                if (e.shootT <= 0 && e.x < PF_R - 30 && e.x > 160) { EShot sh; memset(&sh, 0, sizeof sh); sh.x = e.x + rr.r(-30, 30); sh.y = e.y + 8; sh.vx = e.vx * 0.6f; sh.vy = 40; sh.kind = 21; sh.life = 6; es.push_back(sh); e.shootT = rr.r(0.35f, 0.6f) / s; }
+                break; }
+            case E_F22:   // the Raptor screams through at full afterburner and fires a heat-seeker
+                e.x += e.vx * dt; e.y = e.baseY + sinf(e.t * 1.5f + e.ph) * 10;
+                if (e.shootT <= 0 && e.state == 0 && e.x < PF_R - 40) { enemyShot(e.x - 28, e.y + 2, ax, ay, 260 * s, 22); e.state = 1; g_au.play(S_PEW, 0.4f, 0.6f, 0.6f); }
+                if (rr.chance(dt * 30)) part(P_PUFF, e.x + 28, e.y, 60, 0, 0.3f, 0xffff7722u, 3);
+                break;
+            case E_F35:   // the Lightning: comes in hot, hovers on its lift fan to line you up, fires, then blasts off
+                if (e.state == 0) { e.x += e.vx * dt; e.vx = tmin(-60.0f, e.vx + 500 * dt); if (e.x <= e.tx) e.state = 1; }
+                else if (e.state == 1) { e.baseY += clampf(ay - e.baseY, -110 * dt, 110 * dt); e.y = e.baseY + sinf(e.t * 4) * 2;
+                    if (e.shootT <= 0) { for (int i = 0; i < 3; i++) enemyShot(e.x - 26, e.y + 2, ax, ay, (320 + i * 40.0f) * s, 0); e.shootT = rr.r(1.0f, 1.4f) / s; g_au.play(S_MUSKET, 0.35f, 0.6f, 1.7f); }
+                    if (e.stateT <= 0) { e.state = 2; e.vx = -60; } }
+                else { e.vx -= 900 * dt; e.x += e.vx * dt; }
+                break;
+            case E_CHINOOK:   // the twin-rotor workhorse: hovers in and drops supply crates on you
+                if (e.state == 0) { e.x += e.vx * dt; if (e.x <= e.tx) e.state = 1; }
+                else if (e.state == 1) { e.baseY += clampf(ay - 90 - e.baseY, -40 * dt, 40 * dt); e.y = e.baseY + sinf(e.t * 2) * 4; if (e.stateT <= 0) e.state = 2; }
+                else e.x += 100 * dt;
+                if (e.shootT <= 0 && e.x < PF_R - 30) { lob(e.x - 10, e.y + 14, ax, ay, 20); if (wave >= 14) lob(e.x + 20, e.y + 14, ax, ay + 50, 20); e.shootT = rr.r(1.5f, 2.2f) / s; g_au.play(S_CLACK, 0.4f, 0.6f, 0.5f); }
+                break;
+            case E_SR71:   // the Blackbird: gone before you can blink. Hit it for a fortune.
+                e.x += e.vx * dt; if (rr.chance(dt * 60)) part(P_PUFF, e.x + 40, e.y, 0, 0, 0.5f, 0xffaaaaaau, 3);
+                break;
+            case E_CART:   // a warehouse-club cart, piled high, flinging bulk toilet paper
+                e.x += e.vx * dt; e.y = e.baseY + (((int)(e.t * 8)) & 1);
+                if (e.shootT <= 0 && e.x < PF_R - 30 && e.x > 260) { int n = 2 + wave / 12; for (int i = 0; i < n; i++) lob(e.x - 10, e.y - 26, ax, ay + (i - (n - 1) * 0.5f) * 40, 23); e.shootT = rr.r(1.8f, 2.4f) / s; g_au.play(S_PAPER, 0.4f, 0.6f, 0.6f); }
+                break;
+            case E_CHICKSAND:   // a chicken sandwich flapping its bun, spraying waffle fries (closed Sundays)
+                e.x += e.vx * dt; e.y = e.baseY + sinf(e.t * 3 + e.ph) * 28;
+                if (e.shootT <= 0 && e.x < PF_R - 20 && e.x > 240) { for (int i = 0; i < 3; i++) enemyShot(e.x - 16, e.y, ax, ay, 250 * s, 24, (i - 1) * 0.16f); e.shootT = rr.r(1.6f, 2.2f) / s; g_au.play(S_PAPER, 0.3f, 0.6f, 1.4f); }
+                break;
             case E_ELEPHANT:   // big, slow, tough; hoses you down with a trunkful of water
                 e.x += e.vx * dt; e.baseY += clampf(ay - e.baseY, -25 * dt, 25 * dt); e.y = e.baseY + sinf(e.t * 2) * 3;
                 if (e.shootT <= 0 && e.x < PF_R - 20 && e.x > 240) { int n = 5 + wave / 8; for (int i = 0; i < n; i++) enemyShot(e.x - 34, e.y - 18, ax, ay, (200 + i * 25.0f) * s, 10, rr.r(-0.18f, 0.18f)); e.shootT = rr.r(2.2f, 3.0f) / s; g_au.play(S_HORN, 0.4f, 0.6f, 0.9f); }
@@ -865,18 +921,21 @@ struct Game {
                     "cowboy hat", "longhorn", "fried chicken", "sweet tea", "doc soda", "police car", "stock market", "bull", "bear", "donkey", "elephant", "constitution",
                     "washington", "lincoln", "teddy", "dollar", "rocket", "lander", "astronaut", "snowman", "gingerbread", "sleigh", "xmas tree", "turkey", "pie",
                     "firecracker", "bottle rocket", "liberty bell", "uncle sam",
-                    "gold", "silver", "flag", "baseball", "pitcher", "football", "linebacker", "hollywood sign", "apple pie", "pickup truck" };
+                    "gold", "silver", "flag", "baseball", "pitcher", "football", "linebacker", "hollywood sign", "apple pie", "pickup truck",
+                    "b-2", "f-22", "f-35", "chinook", "sr-71", "shopping cart", "chicken sandwich" };
                 hurtPlayer(NM[e.type]); if (e.type == E_BASEBALL || e.type == E_FOOTBALL ||e.type == E_DOLLAR || e.type == E_ROCKET || e.type == E_ASTRO || e.type == E_GINGER || e.type == E_TURKEY || e.type == E_PIE || e.type == E_CRACKER || e.type == E_BOTTLE || e.type == E_HAT || e.type == E_SODA || e.type == E_BULL || e.type == E_BEAR ||e.type == E_BEE || e.type == E_VULTURE || e.type == E_DRONE || e.type == E_BURGER || e.type == E_SCOOTER || e.type == E_BEETLE || e.type == E_HOTDOG || e.type == E_CHICKEN || e.type == E_JELLO) killEnemy(e); } }
         // the audit beam
         if (beamWarn > 0) { beamWarn -= et; if (beamWarn <= 0) { beamT = 0.6f; g_au.play(S_LASER, 1, 0.4f, 0.4f); shake = 10; } }
         if (beamT > 0) { beamT -= et; if (state == ST_PLAY && beamY + 14 > bodyY0() && beamY - 14 < bodyY1()) hurtPlayer("beam"); }
         // enemy shots
-        for (auto& s : es) { if (s.dead) continue; if (isLob(s.kind)) s.vy += LOB_G * et; s.x += s.vx * et; s.y += s.vy * et; s.life -= et; s.rot += et * 8;
+        for (auto& s : es) { if (s.dead) continue; if (isLob(s.kind)) s.vy += LOB_G * et;
+            if (s.kind == 22 && s.life > 3.5f) { float a = atan2f(s.vy, s.vx), ta = atan2f(aimY + 10 - s.y, px + 40 - s.x), da = ta - a; while (da > PI) da -= 2 * PI; while (da < -PI) da += 2 * PI;   // the heat-seeker steers for 2.5s
+                float sp = sqrtf(s.vx * s.vx + s.vy * s.vy); a += clampf(da, -1.6f * et, 1.6f * et); s.vx = cosf(a) * sp; s.vy = sinf(a) * sp; if (rr.chance(et * 30)) part(P_PUFF, s.x, s.y, 0, 0, 0.3f, 0xffaaaaaau, 2.5f); } s.x += s.vx * et; s.y += s.vy * et; s.life -= et; s.rot += et * 8;
             if (s.life <= 0 || s.x < PF_X - 20 || s.x > PF_R + 40 || s.y < PF_Y - 300 || s.y > PF_B + 30) { s.dead = true; continue; }
             float r = s.kind == 3 || s.kind == 4 || s.kind >= 6 ? 6.0f : s.kind == 2 ? 5.0f : 3.0f;
             if (state == ST_PLAY && touchesPlayer(s.x, s.y, r, r)) {
                 if (s.kind == 2) { if (invul <= 0) { long long l = tmax(10LL, cash * 15 / 100); l = tmin(l, cash); cash -= l; char b[32]; snprintf(b, sizeof b, "AUDITED! -$%lld", l); popText(px + 60, aimY - 30, b, 0xffff6060u, 1.4f); g_au.play(S_DENY, 0.7f); invul = 0.4f; for (int i = 0; i < 5; i++) part(P_CONF, s.x, s.y, rr.r(-80, 80), rr.r(-120, 0), 0.8f, WHITE); } s.dead = true; }
-                else if (invul <= 0) { hurtPlayer(s.kind == 1 ? "laser" : s.kind == 3 ? "cannonball" : s.kind == 4 ? "pie" : s.kind == 5 ? "garbage" : s.kind == 6 ? "baguette" : s.kind == 7 ? "tv remote" : s.kind == 8 ? "rolling pin" : s.kind == 9 ? "drumstick" : s.kind == 10 ? "ice" : s.kind == 11 ? "horseshoe" : s.kind == 12 ? "snowball" : s.kind == 13 ? "penny" : s.kind == 14 ? "hatchet" : s.kind == 15 ? "star" : s.kind == 16 ? "ornament" : s.kind == 17 ? "fastball" : s.kind == 18 ? "hot apple" : s.kind == 19 ? "spare tire" : "musket ball"); if (s.kind == 4) { for (int i = 0; i < 10; i++) part(P_CONF, s.x, s.y, rr.r(-90, 90), rr.r(-140, 0), 0.6f, 0xffffee99u); popText(px + 60, aimY - 30, "PIED!", WHITE, 1.0f); } s.dead = true; } } }
+                else if (invul <= 0) { hurtPlayer(s.kind == 1 ? "laser" : s.kind == 3 ? "cannonball" : s.kind == 4 ? "pie" : s.kind == 5 ? "garbage" : s.kind == 6 ? "baguette" : s.kind == 7 ? "tv remote" : s.kind == 8 ? "rolling pin" : s.kind == 9 ? "drumstick" : s.kind == 10 ? "ice" : s.kind == 11 ? "horseshoe" : s.kind == 12 ? "snowball" : s.kind == 13 ? "penny" : s.kind == 14 ? "hatchet" : s.kind == 15 ? "star" : s.kind == 16 ? "ornament" : s.kind == 17 ? "fastball" : s.kind == 18 ? "hot apple" : s.kind == 19 ? "spare tire" : s.kind == 20 ? "supply crate" : s.kind == 21 ? "bomb" : s.kind == 22 ? "heat-seeker" : s.kind == 23 ? "bulk toilet paper" : s.kind == 24 ? "waffle fry" : "musket ball"); if (s.kind == 4) { for (int i = 0; i < 10; i++) part(P_CONF, s.x, s.y, rr.r(-90, 90), rr.r(-140, 0), 0.6f, 0xffffee99u); popText(px + 60, aimY - 30, "PIED!", WHITE, 1.0f); } s.dead = true; } } }
         // bullets: enemies are bucketed into 32px columns first, so a bullet only tests what's in its own column
         buildGrid();
         shootPk.clear(); for (size_t i = 0; i < pk.size(); i++) if (!pk[i].dead && pk[i].kind != PK_COIN) shootPk.push_back((int)i);

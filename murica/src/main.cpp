@@ -128,6 +128,12 @@ static const Beast BEASTS[] = {
     { E_PICKUP, SP_PICKUP, 0, 2, "Pickup Truck", "wave 7", { "Lifted, flag flying, roaring down its lane.", "The dog in the back throws spare tires.", "Good boy. Bad truck." } },
     { E_LINEBACKER, SP_LINEBACKER, 0, 2, "Linebacker", "wave 8", { "Lines up, reads your row, then blitzes -", "juking left and right on the way in.", "Hut! Hut!" } },
     { E_HOLLY, SP_HOLLY, 0, 2, "Hollywood Sign", "wave 10", { "Rolls along the bottom on its hillside.", "Its spotlights fire beams at you.", "Obstacle: huge, tough, and drifting past is free." } },
+    { E_CHICKSAND, SP_CHICKSAND, 0, 2, "Chicken Sandwich", "wave 4", { "Flaps its bun and sprays waffle fries.", "Very polite about it. My pleasure!", "Closed Sundays (really: check your calendar)." } },
+    { E_F22, SP_F22, 0, 2, "F-22 Raptor", "wave 6", { "Screams through on afterburner and fires", "one heat-seeker that steers after you", "for a couple of seconds. Shoot it down." } },
+    { E_CART, SP_CART, 0, 2, "Bulk Club Cart", "wave 7", { "A warehouse-club cart heaped with bulk buys.", "Flings 48-packs of toilet paper. Tough.", "Drops a money bag: you saved so much." } },
+    { E_F35, SP_F35, 0, 2, "F-35 Lightning", "wave 9", { "Comes in hot, then hovers on its lift fan", "to line you up and fire bursts.", "Then it blasts off. Very expensive." } },
+    { E_CHINOOK, SP_CHINOOK, 0, 2, "Chinook", "wave 10", { "The twin-rotor workhorse. Hovers above", "your row and drops supply crates on you.", "Two at a time from wave 14." } },
+    { E_B2, SP_B2, 0, 2, "B-2 Spirit", "wave 12", { "The stealth bomber. Fades in and out of", "sight while carpet-bombing the field.", "Still hittable when you can't see it." } },
     { E_BLIMP, SP_BLIMP, 0, 2, "Tax Blimp", "wave 8", { "Huge and slow. Drops cannonballs and", "releases bees. Drops goodies when popped.", "" } },
     { E_MOTHER, SP_MOTHER, 0, 2, "THE MOTHERSHIP", "boss, wave 11", { "Laser fans, drone squadrons, bullet rings.", "Comes back every 22 waves, tougher.", "" } },
     { E_KING, SP_KING, 0, 2, "THE TAXMAN KING", "boss, wave 22", { "Tax form spreads, Taxman escorts, and the", "AUDIT beam down your row. Move!", "" } },
@@ -135,6 +141,7 @@ static const Beast BEASTS[] = {
     { E_GOLD, SP_GOLD, 0, 2, "Gold Bar", "wave 5, rare", { "Tumbles by now and then. Chase it down", "for three money bags.", "Struck gold!" } },
     { E_SILVER, SP_SILVER, 0, 2, "Silver Dollar", "wave 3, rare", { "Rolls through the air. Shoot it for", "a money bag. Hi-yo, Silver!", "" } },
     { E_FLAG, SP_FLAG, 0, 2, "Old Glory", "bonus", { "The flag flies by now and then. Shoot it", "and the country has your back: a Star Shield", "plus a power-up." } },
+    { E_SR71, SP_SR71, 0, 2, "SR-71 Blackbird", "wave 4, rare", { "Crosses the whole field in under a second", "with a sonic boom. Tag it for a power-up", "and a money bag. Mach 3!" } },
     { E_SLEIGH, SP_SLEIGH, 0, 2, "Santa's Sleigh", "bonus", { "Crosses the sky now and then. Shoot it down", "for two power-ups and a bag of cash.", "Ho ho ho." } },
     { E_CONST, SP_CONST, 0, 2, "The Constitution", "bonus", { "Drifts by now and then. Shoot it to amend it:", "a power-up, a feather and a bag of cash.", "We the People approve." } },
     { E_CARRIER, SP_BALLOON_B, 0, 2, "Star Balloon", "bonus", { "Carries a star badge. Pop it and", "shoot the badge for a power-up.", "" } },
@@ -395,6 +402,12 @@ static void selfTest() {
       for (int i = 0; i < 10; i++) { Enemy& e = g.spawn(T[i], 0); e.x = 190.0f + (i % 5) * 125; e.y = e.baseY = PF_Y + 80.0f + (i / 5) * 160; if (T[i] == E_HOLLY) { e.x = 450; e.y = PF_B - e.hh - 2; } e.shootT = 0.2f; }
       g.lob(560, PF_Y + 300, 60, PF_Y + 300, 18); g.lob(640, PF_Y + 300, 60, PF_Y + 300, 19); g.enemyShot(500, PF_Y + 220, 60, PF_Y + 220, 200, 17);
       shot("ballgame"); }
+    { g.newGame(); g.en.clear(); g.es.clear(); g.wave = 12; g.bannerT = 0; const int T[8] = { E_B2, E_F22, E_F35, E_CHINOOK, E_SR71, E_CART, E_CHICKSAND, E_B2 };
+      for (int i = 0; i < 8; i++) { Enemy& e = g.spawn(T[i], 0); e.x = 230.0f + (i % 4) * 150; e.y = e.baseY = PF_Y + 70.0f + (i / 4) * 200; e.shootT = 5; e.stateT = 9; }
+      g.en.back().state = 1; g.en.back().y = g.en.back().baseY = PF_Y + 400; g.en[2].state = 1;
+      g.enemyShot(520, PF_Y + 330, 60, PF_Y + 330, 200, 22); g.lob(600, PF_Y + 330, 60, PF_Y + 330, 20); g.lob(660, PF_Y + 330, 60, PF_Y + 330, 23); g.enemyShot(700, PF_Y + 330, 60, PF_Y + 330, 200, 24);
+      { EShot sh; memset(&sh, 0, sizeof sh); sh.x = 460; sh.y = PF_Y + 330; sh.vy = 40; sh.kind = 21; sh.life = 6; g.es.push_back(sh); }
+      shot("airforce"); }
     { g.newGame(); g.en.clear(); for (int u = U_SHOTGUN; u <= U_CANDLE; u++) g.lv[u] = 4; g.feathers = 99; g.startWave(6); g.toSpawn = 0; g.bannerT = 0;
       for (int i = 0; i < 14; i++) { Enemy& e = g.spawn(E_VULTURE, PF_Y + 40.0f + i * 30); e.x = 640.0f + (i % 4) * 40; e.hp = e.maxhp = 1e6f; e.vx = -20; }
       for (int u = U_SHOTGUN; u <= U_CANDLE; u++) g.gadT[u] = 0.05f * (u - U_SHOTGUN);

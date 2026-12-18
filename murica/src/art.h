@@ -92,7 +92,8 @@ enum SprId { SP_BALLOON_R, SP_BALLOON_W, SP_BALLOON_B, SP_BALLOON_G, SP_VULTURE,
     SP_HAT, SP_LONGHORN, SP_FRIED, SP_TEA, SP_SODA, SP_COP, SP_STOCK, SP_BULL, SP_BEAR, SP_DONKEY, SP_ELEPHANT, SP_CONST,
     SP_WASH, SP_LINCOLN, SP_TEDDY, SP_DOLLAR, SP_ROCKETSHIP, SP_LANDER, SP_ASTRO, SP_SNOWMAN, SP_GINGER, SP_SLEIGH, SP_XTREE, SP_TURKEY, SP_PIE,
     SP_CRACKER, SP_BOTTLE, SP_BELL, SP_SAM,
-    SP_GOLD, SP_SILVER, SP_FLAG, SP_BASEBALL, SP_PITCHER, SP_FOOTBALL, SP_LINEBACKER, SP_HOLLY, SP_APIE, SP_PICKUP, SP_COUNT };
+    SP_GOLD, SP_SILVER, SP_FLAG, SP_BASEBALL, SP_PITCHER, SP_FOOTBALL, SP_LINEBACKER, SP_HOLLY, SP_APIE, SP_PICKUP,
+    SP_B2, SP_F22, SP_F35, SP_CHINOOK, SP_SR71, SP_CART, SP_CHICKSAND, SP_COUNT };
 static Anim g_spr[SP_COUNT];
 
 static void drawBalloon(Img& m, u32 col, int fr) {
@@ -740,6 +741,62 @@ static void drawPickup(Img& m, int fr) {   // a lifted pickup with a flag on the
     m.oEllipse(16, 41, 9, 9, BLACK); m.oEllipse(72, 41, 9, 9, BLACK); m.disc(16, 41, 4, 0xffaaaaaau); m.disc(72, 41, 4, 0xffaaaaaau);
     m.pset(fr ? 14 : 18, 41, BLACK); m.pset(fr ? 70 : 74, 41, BLACK);
 }
+// ---- the air force, and lunch (all planes face left)
+static void drawB2(Img& m, int fr) {   // a flying wing with a sawtooth trailing edge; frame 1 is the stealth ghost
+    m.make(104, 24);
+    float w[] = { 2, 18, 52, 2, 102, 18, 92, 22, 82, 16, 72, 22, 62, 16, 52, 22, 42, 16, 32, 22, 22, 16, 12, 22 };
+    if (fr) { for (int i = 0; i < 12; i++) { int j = (i + 1) % 12; m.line(w[i * 2], w[i * 2 + 1], w[j * 2], w[j * 2 + 1], 0xff005500u); } return; }
+    m.oPoly(w, 12, 0xff555555u); m.line(20, 14, 84, 14, 0xffaaaaaau); m.line(46, 8, 58, 8, 0xff000055u, 2);
+}
+static void drawF22(Img& m, int fr) {   // the Raptor, afterburners lit
+    m.make(64, 20);
+    float b[] = { 0, 10, 14, 7, 40, 6, 52, 3, 58, 3, 56, 8, 62, 9, 62, 12, 56, 13, 58, 17, 52, 17, 40, 14, 14, 13 }; m.oPoly(b, 13, 0xffaaaaaau);
+    float wg[] = { 24, 10, 42, 10, 50, 18, 40, 18 }; m.oPoly(wg, 4, 0xff555555u);
+    m.oEllipse(16, 8, 5, 2, 0xffffbb22u);
+    m.rect(62, 8, fr ? 2 : 1, 5, 0xffff7722u); m.disc(64, 10, fr ? 2.0f : 1.0f, 0xffffff44u);
+}
+static void drawF35(Img& m, int fr) {   // the Lightning; frame 1 hovering with lift fan and nozzle swiveled down
+    m.make(58, 30);
+    float b[] = { 0, 12, 12, 9, 36, 8, 46, 4, 52, 4, 50, 10, 56, 11, 56, 15, 44, 16, 12, 15 }; m.oPoly(b, 10, 0xff555555u);
+    float wg[] = { 22, 12, 38, 12, 44, 20, 34, 20 }; m.oPoly(wg, 4, 0xff555555u);
+    m.oEllipse(14, 10, 5, 2, 0xffffbb22u);
+    if (fr) { m.rect(20, 16, 6, 3, BLACK); m.line(23, 19, 23 + (fr ? 1 : 0), 28, 0xffffff44u, 3); m.rect(48, 15, 5, 5, BLACK); m.line(50, 20, 50, 29, 0xffff7722u, 3); }
+    else m.disc(57, 13, 2, 0xffff7722u);
+}
+static void drawChinook(Img& m, int fr) {   // twin rotors, banana body, back ramp
+    m.make(92, 34);
+    float r0 = fr ? 40.0f : 26.0f; m.line(14 - r0 * 0.5f, 3, 14 + r0 * 0.5f, 3, BLACK, 2); m.line(76 - r0 * 0.5f, 1, 76 + r0 * 0.5f, 1, BLACK, 2);
+    m.rect(12, 3, 4, 6, BLACK); m.rect(74, 2, 4, 8, BLACK);
+    float b[] = { 4, 16, 10, 9, 80, 8, 88, 12, 88, 24, 78, 26, 10, 26, 4, 22 }; m.oPoly(b, 8, 0xff005500u);
+    m.rect(4, 13, 8, 5, 0xff5555ffu); for (int x = 22; x < 70; x += 10) m.rect(x, 13, 5, 4, BLACK);
+    m.oEllipse(26, 29, 3, 3, BLACK); m.oEllipse(66, 29, 3, 3, BLACK);
+    m.disc(46, 20, 3, WHITE); m.pset(46, 20, 0xff0000bbu);
+}
+static void drawSR71(Img& m, int fr) {   // the Blackbird: long, black, flat, a pair of hot nacelles
+    m.make(84, 14);
+    float b[] = { 0, 7, 20, 5, 50, 4, 74, 2, 82, 3, 82, 11, 74, 12, 50, 10, 20, 9 }; m.oPoly(b, 9, 0xff000055u);
+    m.line(22, 7, 72, 7, 0xff555555u); m.line(70, 1, 76, 1, BLACK, 2);
+    m.disc(83, 4, fr ? 2.0f : 1.0f, 0xff33ffffu); m.disc(83, 10, fr ? 1.0f : 2.0f, 0xff33ffffu);
+}
+static void drawCart(Img& m, int fr) {   // a warehouse-club cart heaped with bulk buys
+    m.make(52, 48);
+    m.oRect(4, 2, 20, 16, WHITE); m.rect(6, 4, 16, 3, 0xff0000bbu); if (g_pf.ok) text(m, 6, 8, "TP", 0xff0000bbu);     // 48-pack of TP
+    m.oRect(24, 6, 18, 12, 0xffaa0000u); if (g_pf.ok) text(m, 26, 7, "XL", WHITE);                                      // giant box
+    m.oEllipse(14, 18, 6, 4, 0xffffee99u); m.oRect(30, 12, 6, 7, 0xffffbb22u);                                          // rotisserie chicken, mayo jar
+    m.oRect(2, 18, 44, 16, 0xffaaaaaau); for (int x = 6; x < 44; x += 5) m.line((float)x, 19, (float)x, 33, 0xff555555u);
+    m.line(46, 18, 50, 12, BLACK, 2); m.line(48, 12, 51, 12, 0xffaa0000u, 3);
+    if (g_pf.ok) { text(m, 6, 23, "BULK", 0xffaa0000u); }
+    m.line(6, 34, 6, 40, BLACK, 2); m.line(42, 34, 42, 40, BLACK, 2); m.line(4, 40, 44, 40, BLACK, 2);
+    m.disc(6, 44, 3, BLACK); m.disc(42, 44, 3, BLACK); m.pset(fr ? 5 : 7, 44, 0xffaaaaaau);
+}
+static void drawChickSand(Img& m, int fr) {   // a fried chicken sandwich: buns flap like a mouth, two pickles for eyes
+    m.make(38, 30); float o = fr ? 4.0f : 0;
+    m.oEllipse(19, 7 - o * 0.5f, 16, 6, 0xffffbb22u); m.pset(12, 4 - (int)o / 2, 0xffffee99u); m.pset(24, 3 - (int)o / 2, 0xffffee99u);
+    m.oEllipse(19, 14, 18, 4, 0xffaa5500u); for (int x = 4; x < 36; x += 4) m.pset(x, 13, 0xffff7722u);
+    m.oEllipse(13, 12 - o * 0.5f, 3, 2, 0xff00aa00u); m.oEllipse(25, 12 - o * 0.5f, 3, 2, 0xff00aa00u); m.pset(13, 12 - (int)o / 2, BLACK); m.pset(25, 12 - (int)o / 2, BLACK);
+    m.oEllipse(19, 21 + o * 0.3f, 15, 4, 0xffffbb22u);
+    m.line(32, 22, 36, 28, BLACK); m.line(6, 22, 2, 28, BLACK);
+}
 static void drawBadge(Img& m) {
     m.make(28, 28); m.oEllipse(14, 14, 12, 12, C_BLUE); m.ring(14, 14, 12, 2, WHITE);
     float st[20]; for (int i = 0; i < 10; i++) { float a = -PI / 2 + i * PI / 5, r = (i & 1) ? 3.6f : 8.5f; st[i * 2] = 14 + cosf(a) * r; st[i * 2 + 1] = 14.5f + sinf(a) * r; } m.poly(st, 10, WHITE);
@@ -779,6 +836,8 @@ static void buildArt() {
     for (int k = 0; k < 17; k++) { g_spr[SP_WASH + k].n = 2; for (int f = 0; f < 2; f++) HM[k](g_spr[SP_WASH + k].f[f], f); }
     void (*GM[10])(Img&, int) = { drawGold, drawSilver, drawFlag, drawBaseball, drawPitcher, drawFootball, drawLinebacker, drawHolly, drawApplePie, drawPickup };
     for (int k = 0; k < 10; k++) { g_spr[SP_GOLD + k].n = 2; for (int f = 0; f < 2; f++) GM[k](g_spr[SP_GOLD + k].f[f], f); }
+    void (*PM[7])(Img&, int) = { drawB2, drawF22, drawF35, drawChinook, drawSR71, drawCart, drawChickSand };
+    for (int k = 0; k < 7; k++) { g_spr[SP_B2 + k].n = 2; for (int f = 0; f < 2; f++) PM[k](g_spr[SP_B2 + k].f[f], f); }
     // pickups
     // the small drops are dollar bills tumbling end over end (4 frames: flat, turning, edge-on, turning back)
     Anim& co = g_spr[SP_COIN]; co.n = 4; const int bw[4] = { 14, 9, 2, 9 };
