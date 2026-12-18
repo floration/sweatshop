@@ -57,8 +57,12 @@ static bool atlasAlloc(int w, int h, int& x, int& y) {
   return true;
 }
 static int g_atlasResets = 0;
+// weapon icons baked into the atlas (icons.h), one entry per icon and size
+struct IconCache { int icon, box; Glyph g; };
+static std::vector<IconCache> gIconCache;
 static void atlasReset() {
   g_atlasResets++;
+  gIconCache.clear();
   for (auto* s : g_sizes) delete s;
   g_sizes.clear();
   std::fill(g_fontPix.begin(), g_fontPix.end(), (uint8_t)0);

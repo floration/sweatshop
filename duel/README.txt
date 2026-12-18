@@ -18,8 +18,10 @@ ground, but never fades: it's always SHADOW DARKNESS dark (5% by default), fog o
 effects pass, which is now premultiplied (vk.h blend 3): glows still add, the shadow darkens.
 
 HUD: the guns are listed top to bottom in the bottom-right corner (the last one level with the bottom of the health
-number), the current one marked by a crimson bar at its left; no ammo counts and no separate current-weapon name
-(the pistol's slot says RELOAD while reloading); each slot's bottom line shows its refire timer. Guns you
+number) as square slots showing each gun's icon (goochie's SVGs, path data in src\icons.h, rasterised into the
+font atlas at runtime: white silhouettes with the text's black shadow), the current one marked by a crimson bar at
+its left; no ammo counts and no separate current-weapon name (RELOAD shows left of the pistol's slot while it
+reloads); each slot's bottom line shows its refire timer. -shot also saves shots\duel_icons.png (4x zoom). Guns you
 haven't picked up are greyed out (0% saturation, 1x1 checkerboard dither).
 The score at the top is just "your frags : theirs" (no names). The match clock sits in the top-left corner,
 as big as the health number: the seconds left as one number (10 minutes = 600) counting down by 1 every

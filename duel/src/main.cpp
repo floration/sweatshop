@@ -10,6 +10,7 @@
 #include "world.h"
 #include "map.h"
 #include "game.h"
+#include "icons.h"
 #include "net.h"
 #include "selftest.h"
 
@@ -1137,10 +1138,12 @@ static void drawHud(bool scores) {
   if (gPickT > 0) text(14 * u, by - 26 * u, 1.5f * u > 1 ? floorf(1.5f * u) : u, gPick, 1, 1, 0.6f, minf(gPickT, 1.0f));
   // weapon list (goochie): no separate current-weapon name / ammo any more; the guns are stacked vertically in the
   // bottom-right corner where that was, the last one level with the bottom of the health number. No ammo counts;
-  // the pistol's slot says RELOAD while it reloads. Each slot shows its refire timer along the bottom.
+  // RELOAD shows beside the pistol's slot while it reloads. Each slot shows its refire timer along the bottom.
+  // goochie: each slot is the gun's icon (icons.h, goochie's SVGs) instead of its name.
   // goochie: every gun in one cherry colour (#DE3163); the selected gun's mark at the left is crimson (#DC143C)
   const float CHERRY[3] = {0.871f, 0.192f, 0.388f}, CRIMSON[3] = {0.863f, 0.078f, 0.235f};
-  float sw = 80 * u, sh = 16 * u, gap = 3 * u;
+  float sw = 26 * u, sh = 26 * u, gap = 3 * u;
+  int iconBox = std::max(8, (int)lroundf(17 * u));
   float yb = by + capH(big);  // the list's bottom edge
   float x0 = W - 14 * u - sw, ytop = yb - (sh * NW + gap * (NW - 1));
   for (int w = 0; w < NW; w++) {
@@ -1153,9 +1156,9 @@ static void drawHud(bool scores) {
     if (!own) LINE[0] = LINE[1] = LINE[2] = 0.299f * CHERRY[0] + 0.587f * CHERRY[1] + 0.114f * CHERRY[2];
     uiRect(x, y0, sw, sh, 0, 0, 0, cur ? 0.6f : 0.35f);
     if (cur) { uiRect(x - 2 * u, y0, u, sh, CRIMSON[0], CRIMSON[1], CRIMSON[2], 1); }
-    char s[48]; snprintf(s, sizeof s, "%s", WD[w].name);  // no hotkey numbers (goochie)
-    text(x + 3 * u, y0 + 3 * u, small, s, cur ? 1.0f : 0.6f, cur ? 1.0f : 0.6f, cur ? 1.0f : 0.6f);
-    if (w == W_PISTOL && pistolReloading(me)) text(x + sw - 3 * u, y0 + 3 * u, small, "RELOAD", CHERRY[0], CHERRY[1], CHERRY[2], 1, 2);
+    float ic = cur ? 1.0f : 0.6f;
+    uiIcon(w, x + sw * 0.5f, y0 + sh * 0.5f - u, iconBox, ic, ic, ic, 1, shadowLen(fontCap(small)));
+    if (w == W_PISTOL && pistolReloading(me)) text(x - 6 * u, y0 + sh * 0.5f - capH(small) * 0.5f, small, "RELOAD", 1, 1, 1, 1, 2);
     float k = me.cd[w] > 0 && me.cdMax[w] > 0 ? clampf(me.cd[w] / me.cdMax[w], 0, 1) : 0;
     if (k > 0) uiRect(x + 3 * u, y0 + sh - 3 * u, (sw - 6 * u) * (1 - k), u, 1, 1, 1, 0.8f);
     else uiRect(x + 3 * u, y0 + sh - 3 * u, sw - 6 * u, u, LINE[0], LINE[1], LINE[2], 0.5f);
@@ -1549,11 +1552,23 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
         gHotkeys = false; gOptions = false;
         // the death screen with the spawn list
         gMenu = false; gInMatch = true; P[0].alive = false; P[0].respawnT = 0.5f; gSpawnPick = 3;
+        P[0].has[W_ROCKET] = P[0].has[W_PLASMA] = true;  // (some owned, some greyed out, for the icon zoom)
         shotStage = 32; shotT0 = t;
       } else if (shotStage == 32 && t - shotT0 > 0.2) { gGrabOut = &shotPx; shotStage = 33; }
       else if (shotStage == 33 && !gGrabOut) {
         char p[MAX_PATH]; snprintf(p, sizeof p, "%s_dead.png", gShot);
         savePng(p, shotPx, gGrabW, gGrabH);
+        {  // a 4x zoom of the bottom-right corner (the weapon icons)
+          const uint32_t Z = 4, CW = std::min(gGrabW, 120u), CH = std::min(gGrabH, 240u);
+          std::vector<uint8_t> zp((size_t)CW * Z * CH * Z * 4);
+          for (uint32_t y = 0; y < CH * Z; y++)
+            for (uint32_t x = 0; x < CW * Z; x++) {
+              uint32_t sx = gGrabW - CW + x / Z, sy = gGrabH - CH + y / Z;
+              memcpy(&zp[((size_t)y * CW * Z + x) * 4], &shotPx[((size_t)sy * gGrabW + sx) * 4], 4);
+            }
+          snprintf(p, sizeof p, "%s_icons.png", gShot);
+          savePng(p, zp, CW * Z, CH * Z);
+        }
         break;
       }
       if (t - shotT0 > 10) break;  // something went wrong: don't hang the build
