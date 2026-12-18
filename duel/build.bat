@@ -131,5 +131,6 @@ if not exist shots mkdir shots
 del /q shots\duel_third.png shots\duel_first.png shots\duel_textured.png shots\duel_graded.png >nul 2>nul
 start "" /wait duel.exe -shot shots\duel
 if exist shots\duel_third.png (echo screenshots saved to shots\) else (echo screenshots were not saved)
+for %%A in (duel_prebuilt.exe) do echo PREBUILT SIZE %%~zA bytes
 echo BUILD OK
 exit /b 0
