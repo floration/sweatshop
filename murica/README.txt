@@ -67,6 +67,9 @@ THE GAME
 - The cookout and the open road: s'mores (catch fire and flick flaming goo), PB&Js (lob grape jelly),
   Route 66 shields (fast, sharp switchbacks), ranch bottles (squirt a sweeping stream), backyard grills
   (fling racks of ribs) and hot dog carts (park and launch live hot dogs at you).
+- The Bait Shop Pyramid (wave 11+, one at a time): a giant glass megastore mini-boss that slides in along
+  the ground, casts fans of fishing lures from its tip and releases largemouth bass that flop at you.
+  Bring it down for three money bags and a power-up.
 - Obstacles: trash cans (lid pops, garbage flies), CCTV camera poles (fire tracers at you) and traffic lights
   (green rolls in, red stops and fires a volley). They're tough and soak up bullets; ramming one hurts,
   but letting one drift past is free.

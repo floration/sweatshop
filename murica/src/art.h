@@ -94,7 +94,7 @@ enum SprId { SP_BALLOON_R, SP_BALLOON_W, SP_BALLOON_B, SP_BALLOON_G, SP_VULTURE,
     SP_CRACKER, SP_BOTTLE, SP_BELL, SP_SAM,
     SP_GOLD, SP_SILVER, SP_FLAG, SP_BASEBALL, SP_PITCHER, SP_FOOTBALL, SP_LINEBACKER, SP_HOLLY, SP_APIE, SP_PICKUP,
     SP_B2, SP_F22, SP_F35, SP_CHINOOK, SP_SR71, SP_CART, SP_CHICKSAND,
-    SP_GRILL, SP_R66, SP_SMORE, SP_PBJ, SP_RANCH, SP_DOGCART, SP_COUNT };
+    SP_GRILL, SP_R66, SP_SMORE, SP_PBJ, SP_RANCH, SP_DOGCART, SP_PYRAMID, SP_BASS, SP_COUNT };
 static Anim g_spr[SP_COUNT];
 
 static void drawBalloon(Img& m, u32 col, int fr) {
@@ -850,6 +850,27 @@ static void drawDogCart(Img& m, int fr) {   // a hot dog stand: striped umbrella
     m.disc(16, 58, 6, BLACK); m.disc(16, 58, 3, 0xffaaaaaau); m.disc(50, 58, 6, BLACK); m.disc(50, 58, 3, 0xffaaaaaau);
     m.line(60, 38, 65, 34, BLACK, 2);
 }
+static void drawPyramid(Img& m, int fr) {   // a giant glass pyramid megastore: steel-gray panels, glowing observation deck at the tip
+    m.make(152, 112);
+    float p[] = { 76, 2, 150, 110, 2, 110 }; m.oPoly(p, 3, 0xff00aaaau);
+    float sh[] = { 76, 2, 150, 110, 76, 110 }; m.poly(sh, 3, 0xff555555u);   // the shady side
+    for (int i = 1; i < 8; i++) { float y = 2 + i * 13.5f, hw = (y - 2) * 74 / 108; m.line(76 - hw, y, 76 + hw, y, BLACK); }
+    for (int i = -3; i <= 3; i++) m.line(76, 2, 76 + i * 22.0f, 110, BLACK);
+    for (int i = 0; i < 5; i++) { int wy = 30 + i * 14; float hw = (wy - 2) * 74 / 108.0f; m.pset((int)(76 - hw * 0.5f), wy + 6, (i + fr) & 1 ? 0xffffff44u : 0xff33ffffu); m.pset((int)(76 - hw * 0.25f), wy + 6, 0xffffff44u); }
+    m.oRect(70, 6, 12, 7, 0xffffff44u); m.disc(76, 3, 3, fr ? WHITE : 0xffffbb22u);       // observation deck + beacon
+    m.oRect(54, 80, 44, 14, 0xff550000u);                                                  // the sign over the entrance
+    if (g_pf.ok) text(m, 59, 81, "BAIT", 0xffffbb22u, 1, true);
+    m.oRect(64, 96, 24, 14, 0xff5555ffu); m.line(76, 96, 76, 110, BLACK);
+}
+static void drawBass(Img& m, int fr) {   // a largemouth bass, flopping (faces left)
+    m.make(32, 18); float t = fr ? 3.0f : -3.0f;
+    float tail[] = { 24, 9, 31, 3 + t, 31, 15 + t }; m.oPoly(tail, 3, 0xff005500u);
+    m.oEllipse(14, 9, 12, 6, 0xff00aa00u); m.ellipse(14, 11, 10, 3, 0xffaaaaaau);
+    m.line(6, 7, 22, 9, 0xff005500u);
+    m.oEllipse(4, 10, 3, 3, BLACK); m.rect(2, 10, 3, 2, 0xffaa0000u);   // big open mouth
+    m.disc(8, 6, 2, WHITE); m.pset(8, 6, BLACK);
+    float fin[] = { 10, 3, 18, 0, 20, 4 }; m.oPoly(fin, 3, 0xff005500u);
+}
 static void drawBadge(Img& m) {
     m.make(28, 28); m.oEllipse(14, 14, 12, 12, C_BLUE); m.ring(14, 14, 12, 2, WHITE);
     float st[20]; for (int i = 0; i < 10; i++) { float a = -PI / 2 + i * PI / 5, r = (i & 1) ? 3.6f : 8.5f; st[i * 2] = 14 + cosf(a) * r; st[i * 2 + 1] = 14.5f + sinf(a) * r; } m.poly(st, 10, WHITE);
@@ -893,6 +914,7 @@ static void buildArt() {
     for (int k = 0; k < 7; k++) { g_spr[SP_B2 + k].n = 2; for (int f = 0; f < 2; f++) PM[k](g_spr[SP_B2 + k].f[f], f); }
     void (*CM[6])(Img&, int) = { drawGrill, drawR66, drawSmore, drawPBJ, drawRanch, drawDogCart };
     for (int k = 0; k < 6; k++) { g_spr[SP_GRILL + k].n = 2; for (int f = 0; f < 2; f++) CM[k](g_spr[SP_GRILL + k].f[f], f); }
+    for (int f = 0; f < 2; f++) { drawPyramid(g_spr[SP_PYRAMID].f[f], f); drawBass(g_spr[SP_BASS].f[f], f); } g_spr[SP_PYRAMID].n = g_spr[SP_BASS].n = 2;
     // pickups
     // the small drops are dollar bills tumbling end over end (4 frames: flat, turning, edge-on, turning back)
     Anim& co = g_spr[SP_COIN]; co.n = 4; const int bw[4] = { 14, 9, 2, 9 };

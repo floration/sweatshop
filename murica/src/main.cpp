@@ -128,6 +128,8 @@ static const Beast BEASTS[] = {
     { E_PICKUP, SP_PICKUP, 0, 2, "Pickup Truck", "wave 7", { "Lifted, flag flying, roaring down its lane.", "The dog in the back throws spare tires.", "Good boy. Bad truck." } },
     { E_LINEBACKER, SP_LINEBACKER, 0, 2, "Linebacker", "wave 8", { "Lines up, reads your row, then blitzes -", "juking left and right on the way in.", "Hut! Hut!" } },
     { E_HOLLY, SP_HOLLY, 0, 2, "Hollywood Sign", "wave 10", { "Rolls along the bottom on its hillside.", "Its spotlights fire beams at you.", "Obstacle: huge, tough, and drifting past is free." } },
+    { E_PYRAMID, SP_PYRAMID, 0, 2, "Bait Shop Pyramid", "wave 11", { "A giant glass megastore slides in along the", "ground, casts fans of lures and releases bass.", "Tough. Bring it down for 3 bags + a power-up." } },
+    { E_BASS, SP_BASS, 0, 2, "Largemouth Bass", "from the pyramid", { "Flops across the floor in big leaps.", "More per release in later waves.", "Catch and release!" } },
     { E_SMORE, SP_SMORE, 0, 2, "S'more", "wave 3", { "A marshmallow on a stick. Hovers, then", "catches fire and flicks flaming goo.", "Shoot it before it's toasted." } },
     { E_PBJ, SP_PBJ, 0, 2, "PB&J", "wave 4", { "Cut on the diagonal, like Mom made it.", "Lobs globs of grape jelly.", "Crusts off!" } },
     { E_R66, SP_R66, 0, 2, "Route 66", "wave 5", { "A highway shield cruising down a winding", "road: fast, with sharp switchbacks.", "Get your kicks." } },
@@ -420,6 +422,11 @@ static void selfTest() {
       g.lob(520, PF_Y + 400, 60, PF_Y + 400, 25); g.enemyShot(580, PF_Y + 400, 60, PF_Y + 400, 200, 26); g.lob(640, PF_Y + 400, 60, PF_Y + 400, 27);
       for (int i = 0; i < 5; i++) g.enemyShot(700.0f + i * 8, PF_Y + 400, 60, PF_Y + 400, 200, 28);
       shot("cookout"); }
+    { g.newGame(); g.en.clear(); g.es.clear(); g.wave = 12; g.bannerT = 0;
+      { Enemy& p = g.spawn(E_PYRAMID, 0); p.x = 600; p.state = 1; p.shootT = 5; p.stateT = 9; }
+      for (int i = 0; i < 3; i++) { Enemy& b = g.spawn(E_BASS, 0); b.x = 300.0f + i * 70; b.y = PF_B - 40.0f - i * 50; }
+      for (int i = 0; i < 4; i++) g.enemyShot(560, PF_Y + 270, 60, PF_Y + 150.0f + i * 60, 200, 29);
+      shot("pyramid"); }
     { g.newGame(); g.en.clear(); for (int u = U_SHOTGUN; u <= U_CANDLE; u++) g.lv[u] = 4; g.feathers = 99; g.startWave(6); g.toSpawn = 0; g.bannerT = 0;
       for (int i = 0; i < 14; i++) { Enemy& e = g.spawn(E_VULTURE, PF_Y + 40.0f + i * 30); e.x = 640.0f + (i % 4) * 40; e.hp = e.maxhp = 1e6f; e.vx = -20; }
       for (int u = U_SHOTGUN; u <= U_CANDLE; u++) g.gadT[u] = 0.05f * (u - U_SHOTGUN);

@@ -107,6 +107,8 @@ static void drawEnemy(Img& c, const Enemy& e) {
     if (e.type == E_B2) f = e.state;   // frame 1 is the stealth ghost
     if (e.type == E_F35) f = e.state == 1 ? 1 : 0;
     if (e.type == E_SMORE) f = e.state == 1 ? 1 : 0;
+    if (e.type == E_PYRAMID) f = ((int)(e.t * 2)) & 1;
+    if (e.type == E_BASS) f = ((int)(e.t * 8)) & 1;
     if (e.type == E_RANCH) f = e.state == 1 && e.shootT < 0.2f ? 1 : 0;
     if (e.type == E_GRILL || e.type == E_R66 || e.type == E_PBJ || e.type == E_DOGCART) f = ((int)(e.t * 5)) & 1;
     if (e.type == E_CHINOOK || e.type == E_CART || e.type == E_CHICKSAND || e.type == E_F22 || e.type == E_SR71) f = ((int)(e.t * 10)) & 1;
@@ -190,6 +192,7 @@ static void drawWorld(Img& c) {
             case 17: c.line(x, y, x - s.vx * 0.03f, y - s.vy * 0.03f, 0xffaaaaaau, 2); c.disc(x, y, 4, BLACK); c.disc(x, y, 3, WHITE); c.pset((int)x, (int)y - 1, 0xffaa0000u); break;   // fastball
             case 18: c.disc(x, y, 5, BLACK); c.disc(x, y, 4, 0xffaa0000u); c.line(x, y - 4, x + 1, y - 7, 0xff550000u); c.pset((int)x - 1, (int)y - 2, WHITE); break;   // hot apple
             case 19: { c.disc(x, y, 7, BLACK); c.disc(x, y, 4, 0xff555555u); c.disc(x, y, 2, 0xffaaaaaau); float a = s.rot; c.pset((int)(x + cosf(a) * 6), (int)(y + sinf(a) * 6), 0xff555555u); break; }   // spare tire
+            case 29: { float a = atan2f(s.vy, s.vx); c.line(x, y, x - cosf(a) * 9, y - sinf(a) * 9, 0xffaaaaaau); c.oEllipse(x, y, 4, 3, 0xffffbb22u); c.pset((int)x - 2, (int)y - 1, BLACK); c.pset((int)x + 3, (int)y + 2, 0xffaa0000u); break; }   // fishing lure, line trailing
             case 25: { float a = s.rot, cx2 = cosf(a) * 7, sy2 = sinf(a) * 3; c.line(x - cx2, y - sy2, x + cx2, y + sy2, BLACK, 6); c.line(x - cx2, y - sy2, x + cx2, y + sy2, 0xff550000u, 4); c.pset((int)(x + cx2), (int)(y + sy2), WHITE); break; }   // rack of ribs
             case 26: c.disc(x, y, 5, 0xffff7722u); c.disc(x, y, 3, 0xffffff44u); c.line(x, y, x - s.vx * 0.03f, y - s.vy * 0.03f, 0xffff7722u, 2); break;   // flaming marshmallow
             case 27: c.disc(x, y, 5, BLACK); c.disc(x, y, 4, 0xff550000u); c.pset((int)x - 1, (int)y - 2, 0xffaa0000u); break;   // grape jelly glob
