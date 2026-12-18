@@ -2298,6 +2298,12 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
     if (gThird && (me.alive || gModel.ok)) drawPlayerModel(me, rp, gTime);
     if (P[1].kind != PK_NONE) playerShadow(P[1], oppPos);
     playerShadow(me, rp);  // yours too, in first person as well (see where you'll land)
+    {  // the exploded skeletons' bones (skel.h): they outlive the bodies, until they're out of view
+      static float lastBoneT = gTime;
+      float bdt = clampf(gTime - lastBoneT, 0, 0.05f);
+      lastBoneT = gTime;
+      boneBurstsDraw(bdt);
+    }
     drawProjs(alpha);
     drawFx(alpha);
     // lightning beams

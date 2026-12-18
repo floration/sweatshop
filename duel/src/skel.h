@@ -682,15 +682,21 @@ static bool skelZapDraw(float t, int pi) {
 // (each triangle goes to its vertex's strongest joint). Each piece flies out from the body's middle on top of the
 // body's own velocity, spinning, under gravity, bouncing off the world (traced) until it settles, dropping a blood
 // splat every few units it travels. The bones stay where they land until the player respawns.
-struct BonePiece { std::vector<V3> lp, ln; V3 c, vel, axis, lastDrop; float ang, spin; bool rest; };
+struct BonePiece { std::vector<V3> lp, ln; V3 c, vel, axis, lastDrop; float ang, spin, rad, age, hidT; bool rest; };
+// goochie (round 2): thrown upward harder, more violent, along the killing blow (game.h gDeathDir), and the bones
+// are no longer cleared on respawn: every death adds a burst, and each bone lingers until it's out of your view
+// (off screen or behind a wall for a moment), only then it's despawned. Never while you can see it. They're
+// client-side only (like the skeleton), so nobody else has to agree on them. A hard cap (BONE_MAX_BURSTS) drops
+// the oldest burst only if bones somehow pile up past it in plain sight.
 struct BoneBurst { bool on = false; std::vector<BonePiece> pc; };
-static BoneBurst gBones[2];
-static void boneBurstStop(int pi) { gBones[pi].on = false; gBones[pi].pc.clear(); }
+static std::vector<BoneBurst> gBursts;
+static const int BONE_MAX_BURSTS = 24;
 static void boneBurstStart(int pi, V3 vel0) {
-  BoneBurst& B = gBones[pi];
-  B = BoneBurst();
+  gBursts.emplace_back();
+  BoneBurst& B = gBursts.back();
+  V3 hit = (pi >= 0 && pi < 2) ? gDeathDir[pi] : V3{0, 0, 0};
   static std::vector<V3> P, N;
-  if (!skelPoseWorld(P, N)) return;
+  if (!skelPoseWorld(P, N)) { gBursts.pop_back(); return; }
   V3 mid = {0, 0, 0};
   for (const V3& p : P) mid += p;
   mid = mid * (1.0f / P.size());
@@ -711,18 +717,46 @@ static void boneBurstStart(int pi, V3 vel0) {
     c = c * (1.0f / q.lp.size());
     for (V3& p : q.lp) p = p - c;
     q.c = q.lastDrop = c;
+    q.rad = 0;
+    for (const V3& p : q.lp) q.rad = maxf(q.rad, len(p));
     V3 out = c - mid;
-    out = norm(V3{out.x, out.y, out.z * 0.5f} + V3{frand2(), frand2(), frand2()} * 0.6f);
-    q.vel = vel0 * 0.6f + out * (260 + frand() * 360) + V3{0, 0, 180 + frand() * 320};
+    out = norm(V3{out.x, out.y, out.z * 0.5f} + V3{frand2(), frand2(), frand2()} * 0.7f);
+    // the blast outward, the killing blow's push (most of it), a big upward throw, and the body's own velocity
+    q.vel = vel0 * 0.8f + out * (420 + frand() * 560) + hit * (500 + frand() * 600) + V3{0, 0, 520 + frand() * 520};
     q.axis = norm(V3{frand2(), frand2(), frand2()} + V3{0, 0, 0.01f});
-    q.ang = 0; q.spin = frand2() * 18; q.rest = false;
+    q.ang = 0; q.spin = frand2() * 30; q.rest = false; q.age = 0; q.hidT = 0;
   }
   B.on = !B.pc.empty();
+  if (!B.on) gBursts.pop_back();
+  if ((int)gBursts.size() > BONE_MAX_BURSTS) gBursts.erase(gBursts.begin());
 }
-static void boneBurstDraw(int pi, float dt) {
-  BoneBurst& B = gBones[pi];
-  if (!B.on) return;
-  const float GRAV = 800, BOUNCE = 0.45f, FRICTION = 0.7f, DROP_EVERY = 7;
+// is a bone (centre c, radius r) in your view: inside the view cone and not behind a wall (centre or top visible)
+static bool boneInView(V3 c, float r) {
+  V3 d = c - gCamPos;
+  float z = dot(d, gCamF);
+  if (z < -r) return false;
+  float zz = maxf(z, 1.0f), slack = r * 1.5f + 4;
+  if (fabsf(dot(d, gCamR)) > zz * gFpTx + slack || fabsf(dot(d, gCamU)) > zz * gFpTy + slack) return false;
+  if (traceLine(gCamPos, c, -1, false).frac >= 0.999f) return true;
+  return traceLine(gCamPos, c + V3{0, 0, r + 2}, -1, false).frac >= 0.999f;
+}
+// every frame, once: flies, bleeds, draws and (out of view only) despawns all the bones
+static void boneBurstsDraw(float dt) {
+  const float GRAV = 800, BOUNCE = 0.45f, FRICTION = 0.7f, DROP_EVERY = 7, HIDE_GRACE = 0.3f;
+  for (size_t bi = 0; bi < gBursts.size();) {
+    BoneBurst& B = gBursts[bi];
+    for (size_t qi = 0; qi < B.pc.size();) {
+      BonePiece& q = B.pc[qi];
+      q.age += dt;
+      if (boneInView(q.c, q.rad)) q.hidT = 0; else q.hidT += dt;
+      // gone only after it's been out of view for a moment (and had time to leave the burst)
+      if (q.hidT > HIDE_GRACE && q.age > 0.6f) { B.pc[qi] = B.pc.back(); B.pc.pop_back(); continue; }
+      qi++;
+    }
+    if (B.pc.empty()) { gBursts.erase(gBursts.begin() + bi); continue; }
+    bi++;
+  }
+  for (BoneBurst& B : gBursts)
   for (BonePiece& q : B.pc) {
     if (!q.rest && dt > 0) {
       q.vel.z -= GRAV * dt;

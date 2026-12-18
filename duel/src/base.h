@@ -70,6 +70,8 @@ static std::vector<Vtx> gW, gFx, gVm, gVmFx, gUi;  // world, glow, view model, v
 static std::vector<Vtx> gTop;
 // drawn right after the world with no depth test: over the world, under the player models (the shaft's zig-zags)
 static std::vector<Vtx> gZapBg;
+// the direction of each player's killing blow (game.h killPlayer), for the bone burst (skel.h)
+static V3 gDeathDir[2];
 // the shaft's zig-zag rings (skel.h zapOutline), set from F3 CHARACTER: how many rings, kinks on the first ring (each
 // further ring gets 8 more), violence (kink size and angle jitter, x1 = 1), line thickness (x1 = 1), the first
 // ring's gap from the body and the gap between rings (Quake units)
