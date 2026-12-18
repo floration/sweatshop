@@ -682,7 +682,7 @@ static bool skelZapDraw(float t, int pi) {
 // (each triangle goes to its vertex's strongest joint). Each piece flies out from the body's middle on top of the
 // body's own velocity, spinning, under gravity, bouncing off the world (traced) until it settles, dropping a blood
 // splat every few units it travels. The bones stay where they land until the player respawns.
-struct BonePiece { std::vector<V3> lp, ln; V3 c, c0, vel, axis, lastDrop; float ang, spin, rad, age, hidT; bool rest; };
+struct BonePiece { std::vector<V3> lp, ln; V3 c, c0, vel, axis, lastDrop; float ang, spin, rad, age, hidT; bool rest; int bounces = 0; };
 // goochie (round 2): thrown upward harder, more violent, along the killing blow (game.h gDeathDir), and the bones
 // are no longer cleared on respawn: every death adds a burst, and each bone lingers until it's out of your view
 // (off screen or behind a wall for a moment), only then it's despawned. Never while you can see it. They're
@@ -834,30 +834,49 @@ static void boneBurstsDraw(float dt) {
     if (!q.rest && dt > 0 && !B.grouped) {
       q.vel.z -= GRAV * dt;
       V3 np = q.c + q.vel * dt;
+      // goochie: a clump (bones stuck together) is one rigid body that tumbles, loses speed and spin on every
+      // bounce and comes to a halt. It's traced from its middle AND from its leading point (the vertex furthest
+      // along its motion, as it's turned right now), whichever hits first, so a long limb's end hits the floor
+      // instead of sinking into it.
+      V3 lead = {0, 0, 0};
+      {
+        float ca = cosf(q.ang), sa = sinf(q.ang), best = 0;
+        V3 a = q.axis, vd = len(q.vel) > 1 ? norm(q.vel) : V3{0, 0, -1};
+        for (const V3& v : q.lp) {
+          V3 r = v * ca + cross(a, v) * sa + a * (dot(a, v) * (1 - ca));
+          float d = dot(r, vd);
+          if (d > best) { best = d; lead = r; }
+        }
+      }
       Tr tr = traceLine(q.c, np, -1, false);
+      bool viaLead = false;
+      if (len(lead) > 0.5f) {
+        Tr t2 = traceLine(q.c + lead, np + lead, -1, false);
+        if (t2.frac < tr.frac) { tr = t2; viaLead = true; }
+      }
       if (tr.frac < 1) {
         V3 n = tr.n;
-        q.c = tr.end + n * 0.5f;
-        // a clump is one rigid thing: lift it off the surface so its lowest point (as it's turned right now) sits
-        // on it instead of the middle, so a whole limb lies on the floor rather than half in it
-        {
-          float ca = cosf(q.ang), sa = sinf(q.ang), m = 0;
-          V3 a = q.axis;
-          for (const V3& v : q.lp) {
-            V3 r = v * ca + cross(a, v) * sa + a * (dot(a, v) * (1 - ca));
-            m = minf(m, dot(r, n));
-          }
-          if (m < 0) {
-            V3 want = q.c - n * m;
-            Tr up = traceLine(q.c, want, -1, false);  // (not through a ceiling or wall behind it)
-            q.c = up.frac < 1 ? up.end + n * 0.5f : want;
-          }
-        }
+        V3 hitP = tr.end;
+        q.c = (viaLead ? tr.end - lead : tr.end) + n * 0.5f;
         float vn = dot(q.vel, n);
         V3 vt = q.vel - n * vn;
         q.vel = vt * FRICTION - n * (vn * BOUNCE);
-        q.spin *= 0.6f;
-        if (n.z > 0.7f && len(q.vel) < 40) { q.rest = true; q.vel = {}; }
+        // the hit knocks it into a fresh tumble (more for a harder hit) on top of what's left of its old spin
+        float hard = fabsf(vn);
+        q.spin = q.spin * 0.55f + frand2() * minf(hard, 500.0f) * 0.02f;
+        q.bounces++;
+        // blood on every bounce: a splash thrown off the surface, randomly over the half sphere facing away from it
+        if (hard > 40) {
+          int cnt = std::min(16, 4 + (int)(hard / 60));
+          for (int i = 0; i < cnt; i++) {
+            V3 d = norm(V3{frand2(), frand2(), frand2()} + V3{0, 0, 0.001f});
+            if (dot(d, n) < 0) d = d - n * (2 * dot(d, n));
+            float sp = 60 + frand() * (40 + minf(hard, 600.0f) * 0.5f);
+            bloodPart(PT_BLOOD, hitP + n * 1.0f, d * sp, 0.4f + frand() * 0.4f, 0.2f, 1.1f);
+          }
+        }
+        // settled: slow enough on something floor-like, or it has bounced around plenty
+        if (n.z > 0.6f && (len(q.vel) < 50 || q.bounces > 10)) { q.rest = true; q.vel = {}; q.spin = 0; }
       } else q.c = np;
       q.ang += q.spin * dt;
       // the blood trail: a splat every few units travelled
