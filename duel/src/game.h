@@ -1801,7 +1801,9 @@ static void drawItems(float t) {
       case IT_HEALTH5: glow[0] = 0.4f; glow[1] = 1; glow[2] = 0.4f; break;
       default: { const float* w = WD[AMMO_COLW[it.type - IT_AMMO0]].col; glow[0] = w[0]; glow[1] = w[1]; glow[2] = w[2]; }
     }
-    float base[4] = {glow[0] * 0.5f, glow[1] * 0.5f, glow[2] * 0.5f, 1};
+    // full brightness: at half it was dark enough that the post pass's colour quantize / dither snapped it to black
+    // wherever the item's bobbing glow sprite wasn't adding light on top (goochie: plates went black by angle)
+    float base[4] = {glow[0], glow[1], glow[2], 1};
     // (a dropped armour lies away from home: its plate stays at home)
     hexPlate(it.home, 16 * plateK[i], 1.5f, base);
   }
