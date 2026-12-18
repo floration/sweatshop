@@ -507,7 +507,8 @@ struct Editor {
             NR("size w d h", "h", r.h, .1f, .5f, 30, true);
             C("floor material", MAT_NAMES[r.fmat], matC(r.fmat)); NC("floor colour", r.fcol);
             C("wall material", MAT_NAMES[r.wmat], matC(r.wmat)); NC("wall colour", r.wcol);
-            C("ceiling material", MAT_NAMES[r.cmat], matC(r.cmat)); NC("ceiling colour", r.ccol);
+            C("roof", r.sky ? "open night sky (rain)" : "ceiling", [&r](int) { r.sky = !r.sky; });
+            if (!r.sky) { C("ceiling material", MAT_NAMES[r.cmat], matC(r.cmat)); NC("ceiling colour", r.ccol); }
             // distance fog, applied live over the baked picture too - no rebake needed
             C("fog", r.fog ? "own (this room)" : "scene default", [&r, &c](int) { r.fog = !r.fog; if (r.fog && r.fogFar <= r.fogNear) { r.fogNear = c.fogNear; r.fogFar = c.fogFar; } }, false);
             if (r.fog) {
@@ -552,7 +553,9 @@ struct Editor {
             Light& l = c.lights[i]; float e = c.elev(l.floor); F("name", l.name, [&l](const std::string& s) { if (!s.empty()) l.name = s; });
             floorF(l.floor, [&l](float dy) { l.p.y += dy; });
             NR("position x y z", "x", l.p.x, .1f, -1e4f, 1e4f); NF("position x y z", "y", [&l, e] { return l.p.y - e; }, [&l, e](float v) { l.p.y = e + v; }, .1f, true); NR("position x y z", "z", l.p.z, .1f, -1e4f, 1e4f, true);
-            NC("colour", l.col); NR("radius power", "radius", l.radius, .25f, .5f, 60); NR("radius power", "power", l.power, .1f, 0, 20, true);
+            C("kind", l.sentry ? "watchtower searchlight (live, laser sight)" : "lamp (baked)", [&l](int) { l.sentry = !l.sentry; });
+            if (l.sentry) { NR("aims / siren / fires within (m)", "aim", l.aimD, 1, 1, 300, false, false); NR("aims / siren / fires within (m)", "siren", l.warnD, 1, 1, 300, true, false); NR("aims / siren / fires within (m)", "fire", l.killD, 1, 0, 300, true, false); }
+            else { NC("colour", l.col); NR("radius power", "radius", l.radius, .25f, .5f, 60); NR("radius power", "power", l.power, .1f, 0, 20, true); }
             F("description", l.desc, [&l](const std::string& s) { l.desc = s; })->multi = true;
         } else if (sf == T_CAM) {
             Cam& k = c.cams[i]; float e = c.elev(k.floor); F("name", k.name, [this, &k](const std::string& s) { if (!s.empty() && s != k.name) { k.name = s; E->loadBgs(); } });
@@ -916,7 +919,8 @@ struct Editor {
               if (drag == 4) { char lb[64]; P2 a = p[ei], b = p[(ei + 1) % p.size()]; snprintf(lb, sizeof lb, "%.2f m wall", len2d(sub2(b, a))); P2 q = scr(mul2(add2(a, b), .5f)); cv.text((int)q.x + 8, (int)q.z + 8, lb, RGBc(255, 230, 90)); } } }
         for (auto& r : s.rooms) { if (r.floor != floor || r.pts.empty()) continue; P2 c = scr(centroid(r.pts)); if (zoom > 12) cv.text((int)c.x - Canvas::textW(r.name.c_str()) / 2, (int)c.z - 16, r.name.c_str(), RGBc(170, 185, 210)); }
         for (size_t i = 0; i < s.lights.size(); i++) { auto& l = s.lights[i]; if (l.floor != floor) continue; P2 p = scr(P(l.p.x, l.p.z)); int x = (int)p.x, y = (int)p.z; u32 c = rgbf(V(tmin(1.0f, l.col.x), tmin(1.0f, l.col.y), tmin(1.0f, l.col.z))); bool S_ = sel.t == T_LIGHT && sel.i == (int)i;
-            if (S_) cv.circle(x, y, (int)(l.radius * zoom), c, false); cv.circle(x, y, 4, S_ ? RGBc(255, 255, 255) : c, true); if (hov.t == T_LIGHT && hov.i == (int)i) cv.circle(x, y, 7, RGBc(255, 255, 160), false); }
+            if (l.sentry) { c = RGBc(255, 60, 40); if (S_) { cv.circle(x, y, (int)(l.aimD * zoom), RGBc(255, 210, 60), false); cv.circle(x, y, (int)(l.warnD * zoom), RGBc(255, 130, 40), false); cv.circle(x, y, (int)(l.killD * zoom), RGBc(255, 40, 30), false); } }
+            else if (S_) cv.circle(x, y, (int)(l.radius * zoom), c, false); cv.circle(x, y, 4, S_ ? RGBc(255, 255, 255) : c, true); if (hov.t == T_LIGHT && hov.i == (int)i) cv.circle(x, y, 7, RGBc(255, 255, 160), false); }
         if (tool == TOOL_PAINT) {   // painted lattice points on this floor, and the brush
             float e0 = s.elev(floor) - .3f, e1 = s.elev(floor) + 3.2f; for (auto& r : s.rooms) if (r.floor == floor) e1 = tmax(e1, s.elev(floor) + r.h + .3f); int ds = tmax(2, (int)(Scene::PCELL * zoom * .6f));
             for (auto& pp : s.paint) { int i, j, k; Scene::punkey(pp.first, i, j, k); float y = j * Scene::PCELL; if (y < e0 || y > e1) continue; P2 q = scr(P(i * Scene::PCELL, k * Scene::PCELL)); u32 c = pp.second;

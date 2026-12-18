@@ -24,6 +24,7 @@ static vec3 irradiance(const Scene& sc, vec3 p, vec3 n, int aoRays, int shadowRa
         ao = 1 - .85f * occ / aoRays; }
     vec3 E = sc.ambient * (ao * 2.2f);
     for (auto& L : sc.lights) {
+        if (L.sentry) continue;   // searchlights are live, never baked
         vec3 dl = L.p - p; float d = len(dl); if (d > L.radius || d < 1e-4f) continue; vec3 ld = dl * (1 / d); float lam = dot(n, ld); if (lam <= 0) continue;
         float w = 1 - (d / L.radius) * (d / L.radius); float att = w * w * 2.6f * L.power / (1 + d * d * .35f);
         float vis = 0; int ns = tmax(1, shadowRays);
@@ -60,6 +61,13 @@ static inline vec3 camRay(const psx::Gte& g, float sx, float sy) {
     return norm(f + r * ((sx - g.ofx) / g.H) + dn * ((sy - g.ofy) / g.H));
 }
 
+// the night sky (linear), seen where a ray escapes an open-air room: low storm clouds, a little lighter toward the horizon
+static vec3 skyColor(vec3 d) {
+    float up = clampf(d.y, 0, 1); float hz = 1 - up; vec3 base = V(.008f, .010f, .014f) + V(.010f, .011f, .013f) * (hz * hz * hz);
+    if (d.y > .01f) { float u = d.x / (d.y + .15f), v = d.z / (d.y + .15f); float c = fbm(u * .9f, v * .9f, 71, 5), c2 = fbm(u * 2.6f + 9, v * 2.6f, 73, 3);
+        float cl = smooth(.42f, .78f, c) * (.6f + .5f * c2); base = mix(base, V(.026f, .027f, .031f), cl * .9f); }
+    return base;
+}
 // quick = the on-the-fly bake (first-person mode): one sample per pixel and fewer occlusion rays, same look otherwise
 static Background bakeCamera(const Scene& sc, const Cam& cam, BakeProgress* prog = 0, bool quick = false) {
     using namespace psx; Background bg; const int W = SW, H = SH; int S = quick ? 1 : sc.bake.ss; int aoN = quick ? tmin(sc.bake.ao, 4) : sc.bake.ao;
@@ -72,7 +80,7 @@ static Background bakeCamera(const Scene& sc, const Cam& cam, BakeProgress* prog
                 vec3 acc = V(0, 0, 0); u32 seed = hash2(x, y, 0x51ed) | 1;
                 for (int j = 0; j < S; j++) for (int i = 0; i < S; i++) {
                     float sx = x + (i + .5f) / S, sy = y + (j + .5f) / S; vec3 d = camRay(g, sx, sy); float t = 200; int ti = sc.bvh.hit(cam.pos, d, t);
-                    if (ti < 0) continue;
+                    if (ti < 0) { acc += skyColor(d) * sc.bake.exposure; continue; }
                     const Face& f = sc.faces[sc.bvh.tris[ti].face]; vec3 p = cam.pos + d * t; vec3 n = shadeNormal(f, p); if (dot(f.nrm, d) > 0) n = -n;
                     vec3 a = albedo(f, p) * sc.paintAt(p); vec3 E = irradiance(sc, p, n, aoN, quick ? 1 : 3, seed);
                     vec3 c = V(s2l(a.x), s2l(a.y), s2l(a.z)) * E * sc.bake.exposure; acc += c;

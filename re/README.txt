@@ -5,6 +5,18 @@ Video filter (O in play, on by default): the whole frame - the 3D and the HUD / 
 composite-video pass at the end: luma softened over ~2 pixels, colour smeared wider (chroma bleed), a touch of
 vertical blur, then back to the GPU's 15-bit colour with its 4x4 ordered dither. O turns it off for a sharp picture.
 
+The yard (floor "yard"): through the steel door on the storage room's east wall. 80 m of mud between nine-metre
+concrete slabs, open to the rain, with a watchtower past the far end. Its searchlight and laser dot sweep at random;
+come within 54 m and the laser locks onto your chest, at 40 m a siren warns you off, at 28 m it fires - one shot
+kills. Back off and it lets go. Rooms get "roof: open night sky" in the editor (sky in the file): no ceiling, a
+cloudy night sky in the bake, rain on screen. A light can be made a "watchtower searchlight" (sentry in the file)
+with its aim / siren / fire distances; the editor draws the three rings when it's selected. Materials mud and slab.
+
+Dying: the game drops into slow motion while you go down, fades to black, then the death screen: the world is
+switched off, only the figures are drawn, and the camera circles your body as the blood spreads under it, with
+YOU JUST DIED running blood down the screen. Enter tries again from the last door you came through.
+The siren and the rifle shot are synthesized at start-up and played with PlaySound (winmm).
+
 Fonts: the editor uses Determination; everything in play (HUD, speech, notes) uses the typewriter font
 atwriter.ttf (assets\, baked into the exe; characters it lacks come from Determination).
 

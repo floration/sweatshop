@@ -8,6 +8,7 @@
 #include "world.h"
 #include "actor.h"
 #include "draw.h"
+#include "sound.h"
 
 struct Input { bool down[256] = {}, hit[256] = {}; int mx = 0, my = 0, wheel = 0; bool lb = false, rb = false, mb = false, lbHit = false, rbHit = false, lbUp = false, rbUp = false; std::string chars; };
 static Input g_in;
@@ -99,7 +100,7 @@ struct Engine {
         using namespace psx; if (!S.fog || z.size() != (size_t)SW * SH || fog.farM <= fog.nearM) return false;
         fog555 = bg.c555; fog888 = bg.c888; int fc[3] = { (int)(fog.col.x * 255), (int)(fog.col.y * 255), (int)(fog.col.z * 255) }; bool any = false;
         LightRig B; beamInto(B); vec3 fwd = V(g.camR.m[2][0], g.camR.m[2][1], g.camR.m[2][2]);
-        for (int i = 0; i < SW * SH; i++) { float f = fogAt(z[i]); if (f <= 0) continue;
+        for (int i = 0; i < SW * SH; i++) { if (z[i] >= 1e6f) continue; float f = fogAt(z[i]); if (f <= 0) continue;   // the open sky is beyond the fog
             if (B.beam && z[i] < 1e6f) { vec3 d = camRay(g, i % SW + .5f, i / SW + .5f); vec3 p = g.camPos + d * (z[i] * .001f / tmax(dot(d, fwd), .05f)); f *= 1 - beamClear(B, p); }   // the pixel's world point
             if (f <= 0) continue; any = true; int w = (int)(f * 256);
             auto mixc = [&](int c, int k) { return c + (((fc[k] - c) * w) >> 8); };
@@ -112,7 +113,7 @@ struct Engine {
         psx::LightRig L; L.amb = sc.ambient * 2.6f + V(.10f, .10f, .10f); L.fogCol = fog.col; L.fogNear = fog.nearM * 1000; L.fogFar = fog.farM * 1000;
         beamInto(L); L.fogScale = 1 - psx::beamClear(L, c);   // a figure in the beam comes out of the fog with it
         struct Cand { float score, a; int i; }; std::vector<Cand> best;
-        for (size_t i = 0; i < sc.lights.size(); i++) { const Light& l = sc.lights[i]; float d = len(l.p - c); if (d > l.radius) continue; float w = 1 - (d / l.radius) * (d / l.radius); float att = w * w * 2.6f * l.power / (1 + d * d * .35f);
+        for (size_t i = 0; i < sc.lights.size(); i++) { const Light& l = sc.lights[i]; if (l.sentry) continue; float d = len(l.p - c); if (d > l.radius) continue; float w = 1 - (d / l.radius) * (d / l.radius); float att = w * w * 2.6f * l.power / (1 + d * d * .35f);
             vec3 dl = norm(l.p - c); float vis = sc.bvh.occluded(c, dl, d - .05f) ? .2f : 1.0f; Cand cd = { att * vis * (l.col.x + l.col.y + l.col.z), att * vis, (int)i }; best.push_back(cd); }
         std::sort(best.begin(), best.end(), [](const Cand& a, const Cand& b) { return a.score > b.score; });
         for (size_t k = 0; k < best.size() && L.n < 3; k++) { const Light& l = sc.lights[best[k].i]; L.dir[L.n] = norm(l.p - c); L.col[L.n] = l.col * (powf(tmin(best[k].a, 3.0f), .6f) * .9f); L.n++; }
@@ -120,35 +121,98 @@ struct Engine {
     }
     // the first-person view (camera index FP_CAM): a camera made on the spot, with a background baked on the spot
     static const int FP_CAM = -2; psx::Gte fpG; Background fpBg; int fpFloor = 0; vec3 fpPos;
-    psx::Gte camGte(int ci) const { if (ci == FP_CAM) return fpG; psx::Gte g; if (ci >= 0 && ci < (int)sc.cams.size()) g.setCamera(sc.cams[ci].pos, sc.cams[ci].tgt, sc.cams[ci].fov); else g.setCamera(V(0, 2, 5), V(0, 1, 0), 50); return g; }
+    // the death screen (ORBIT_CAM): the world switched off, only the figures, seen from a camera circling the body
+    static const int ORBIT_CAM = -3; psx::Gte orbitG; int orbitFloor = 0; bool noWorld = false;
+    // watchtower searchlights, filled by the game before frame() (live, never baked): the lamp, where the beam lands,
+    // the laser sight and its dot, the siren beacon, a muzzle flash and a tracer when it fires
+    struct Beam { vec3 head, spot, spotN = { 0, 1, 0 }; float spotR = 1; bool ground = false; bool laser = false; vec3 laserTo; float beacon = 0, muzzle = 0; bool tracer = false; vec3 tracerTo; };
+    std::vector<Beam> beams;
+    // a figure's lights: the scene's, plus a searchlight it stands in (or the death screen's hard key light)
+    psx::LightRig rigFor(vec3 c) const {
+        if (noWorld) { psx::LightRig L; L.amb = V(.16f, .09f, .09f); L.n = 2; L.dir[0] = norm(V(.3f, 1, .4f)); L.col[0] = V(1.25f, 1.15f, 1.05f); L.dir[1] = norm(V(-.5f, .2f, -1)); L.col[1] = V(.7f, .08f, .06f); L.fogNear = 1e6f; L.fogFar = 2e6f; return L; }
+        psx::LightRig L = rigAt(c);
+        for (auto& b : beams) { vec3 d = b.spot - b.head; float bl = len(d); if (bl < .5f) continue; vec3 f = d * (1 / bl), to = c - b.head; float tl = len(to); if (tl < .5f) continue;
+            float cosA = dot(to * (1 / tl), f), cosE = cosf(atanf(b.spotR / bl) * 1.25f); if (cosA < cosE) continue; float k = smooth(cosE, 1 - (1 - cosE) * .3f, cosA);
+            int s = L.n < 3 ? L.n++ : 2; L.dir[s] = norm(b.head - c); L.col[s] = V(1.5f, 1.45f, 1.3f) * k; L.fogScale = tmin(L.fogScale, .35f); }
+        return L;
+    }
+    // an additive glow sprite in a colour (0..255 per channel)
+    void glowCol(const psx::Gte& g, vec3 w, float size, vec3 col, int bias = -60) {
+        using namespace psx; float sx, sy, z; if (!g.project(w, sx, sy, z)) return; float r = tmax(.7f, size * g.H / (z / 1000) * .5f); float k = 1 - fogAt(z) * .5f;
+        Prim p; p.n = 4; float xs[4] = { sx - r, sx + r, sx - r, sx + r }, ys[4] = { sy - r, sy - r, sy + r, sy + r }; u8 u[4] = { 160, 191, 160, 191 }, v[4] = { 0, 0, 31, 31 };
+        for (int i = 0; i < 4; i++) { p.v[i].x = floorf(xs[i]); p.v[i].y = floorf(ys[i]); p.v[i].z = z; p.v[i].u = u[i]; p.v[i].v = v[i]; p.v[i].r = (u8)tclamp((int)(col.x * k * .5f), 0, 255); p.v[i].g = (u8)tclamp((int)(col.y * k * .5f), 0, 255); p.v[i].b = (u8)tclamp((int)(col.z * k * .5f), 0, 255); }
+        p.flags = PF_SEMI | PF_3D | PF_MASKPX | PF_ALLSEMI; p.semi = 1; applyTex(p, chr.glow, false); p.maskZ = 0; ot.add((int)z + bias, p);
+    }
+    // a thin glowing line in the world (laser, tracer): cut into pieces so the part in front of the camera still draws
+    void beamLine(const psx::Gte& g, vec3 a, vec3 b, vec3 col, float wpx) {
+        using namespace psx; float L = len(b - a); int n = tclamp((int)(L / 1.5f) + 1, 1, 80);
+        for (int i = 0; i < n; i++) { vec3 p0 = mix(a, b, (float)i / n), p1 = mix(a, b, (float)(i + 1) / n); Vert v0, v1; if (!g.rtp(p0, v0) || !g.rtp(p1, v1)) continue;
+            float dx = v1.x - v0.x, dy = v1.y - v0.y, dl = sqrtf(dx * dx + dy * dy); if (dl < .01f) { dx = 1; dy = 0; dl = 1; } float nx = -dy / dl * wpx * .5f, ny = dx / dl * wpx * .5f;
+            Prim p; p.n = 4; Vert* q[4] = { &p.v[0], &p.v[1], &p.v[2], &p.v[3] }; *q[0] = v0; *q[1] = v1; *q[2] = v0; *q[3] = v1;
+            p.v[0].x += nx; p.v[0].y += ny; p.v[1].x += nx; p.v[1].y += ny; p.v[2].x -= nx; p.v[2].y -= ny; p.v[3].x -= nx; p.v[3].y -= ny;
+            for (int k = 0; k < 4; k++) { float f = 1 - fogAt(p.v[k].z) * .45f; p.v[k].r = (u8)tclamp((int)(col.x * f), 0, 255); p.v[k].g = (u8)tclamp((int)(col.y * f), 0, 255); p.v[k].b = (u8)tclamp((int)(col.z * f), 0, 255); }
+            p.flags = PF_3D | PF_GOUR | PF_SEMI | PF_ALLSEMI | PF_MASKPX; p.semi = 1; p.maskZ = 0; ot.add((int)((v0.z + v1.z) * .5f) - 30, p); }
+    }
+    void drawBeams(const psx::Gte& g0) {
+        using namespace psx; Gte g = g0; g.setObject(mident(), V(0, 0, 0));
+        auto put = [&](Prim& p) { p.flags = PF_3D | PF_GOUR | PF_SEMI | PF_ALLSEMI | PF_MASKPX; p.semi = 1; p.maskZ = 0; float zs = 0; for (int i = 0; i < p.n; i++) zs += p.v[i].z; ot.add((int)(zs / p.n) - 20, p); };
+        auto col = [&](Vert& v, float I, float fogK) { float k = I * (1 - fogAt(v.z) * fogK); v.r = (u8)tclamp((int)(k * .92f), 0, 255); v.g = (u8)tclamp((int)(k * .92f), 0, 255); v.b = (u8)tclamp((int)(k * .82f), 0, 255); };
+        for (auto& b : beams) {
+            vec3 d = b.spot - b.head; float L = len(d);
+            if (L > .5f) {
+                vec3 f = d * (1 / L), u = norm(cross(f, fabsf(f.y) < .9f ? V(0, 1, 0) : V(1, 0, 0))), w = cross(f, u); const int N = 10, S = 12;
+                // the beam: a cone of rings from the lamp to where it lands, brightest at the lamp (volumetric haze, additive)
+                for (int k = 0; k < S; k++) for (int i = 0; i < N; i++) {
+                    float t0 = (float)k / S, t1 = (float)(k + 1) / S, a0 = i * 2 * PI / N, a1 = (i + 1) * 2 * PI / N; float r0 = .25f + (b.spotR - .25f) * t0, r1 = .25f + (b.spotR - .25f) * t1;
+                    vec3 c0 = b.head + d * t0, c1 = b.head + d * t1; vec3 e00 = c0 + (u * cosf(a0) + w * sinf(a0)) * r0, e01 = c0 + (u * cosf(a1) + w * sinf(a1)) * r0, e10 = c1 + (u * cosf(a0) + w * sinf(a0)) * r1, e11 = c1 + (u * cosf(a1) + w * sinf(a1)) * r1;
+                    Prim p; p.n = 4; if (!g.rtp(e00, p.v[0]) || !g.rtp(e01, p.v[1]) || !g.rtp(e10, p.v[2]) || !g.rtp(e11, p.v[3])) continue;
+                    float I0 = 85 * (1 - t0) * (1 - t0) + 22, I1 = 85 * (1 - t1) * (1 - t1) + 22; col(p.v[0], I0, .55f); col(p.v[1], I0, .55f); col(p.v[2], I1, .55f); col(p.v[3], I1, .55f); put(p); }
+                // the pool of light where it lands
+                if (b.ground) { vec3 n = b.spotN, a = norm(cross(n, fabsf(n.y) < .9f ? V(0, 1, 0) : V(1, 0, 0))), c = cross(n, a); vec3 ctr = b.spot + n * .03f; float R = b.spotR * 1.05f; const int M = 14;
+                    for (int i = 0; i < M; i++) { float a0 = i * 2 * PI / M, a1 = (i + 1) * 2 * PI / M; vec3 m0 = ctr + (a * cosf(a0) + c * sinf(a0)) * (R * .55f), m1 = ctr + (a * cosf(a1) + c * sinf(a1)) * (R * .55f);
+                        vec3 o0 = ctr + (a * cosf(a0) + c * sinf(a0)) * R, o1 = ctr + (a * cosf(a1) + c * sinf(a1)) * R;
+                        Prim p; p.n = 3; if (g.rtp(ctr, p.v[0]) && g.rtp(m0, p.v[1]) && g.rtp(m1, p.v[2])) { col(p.v[0], 150, 1); col(p.v[1], 120, 1); col(p.v[2], 120, 1); put(p); }
+                        Prim q; q.n = 4; if (g.rtp(m0, q.v[0]) && g.rtp(m1, q.v[1]) && g.rtp(o0, q.v[2]) && g.rtp(o1, q.v[3])) { col(q.v[0], 120, 1); col(q.v[1], 120, 1); col(q.v[2], 0, 1); col(q.v[3], 0, 1); put(q); } } }
+            }
+            glowCol(g, b.head, 1.3f, V(255, 250, 225));   // the lamp's glare
+            if (b.laser) { beamLine(g, b.head + V(0, -.25f, 0), b.laserTo, V(210, 14, 10), 1.1f); glowCol(g, b.laserTo, .22f, V(255, 40, 30), -90); glowCol(g, b.laserTo, .07f, V(255, 220, 200), -95); }
+            if (b.beacon > 0) glowCol(g, b.head + V(0, 1.7f, 0), .5f + 1.4f * b.beacon, V(255, 30, 20) * (.4f + .6f * b.beacon));
+            if (b.muzzle > 0) glowCol(g, b.head + V(0, -.25f, 0), 3.5f * b.muzzle, V(255, 230, 170));
+            if (b.tracer) beamLine(g, b.head + V(0, -.25f, 0), b.tracerTo, V(255, 210, 120), 1.6f);
+        }
+    }
+    psx::Gte camGte(int ci) const { if (ci == FP_CAM) return fpG; if (ci == ORBIT_CAM) return orbitG; psx::Gte g; if (ci >= 0 && ci < (int)sc.cams.size()) g.setCamera(sc.cams[ci].pos, sc.cams[ci].tgt, sc.cams[ci].fov); else g.setCamera(V(0, 2, 5), V(0, 1, 0), 50); return g; }
 
     void frame(int ci, bool realtime, bool withActor, const Key& pose, vec3 pos, float yaw, float breath, const std::vector<Spark>* sparks, float flash, float fade, vec3 muzzle) {
         using namespace psx; gpu.beginFrame(); ot.clear(); Gte g = camGte(ci);
-        bool fp = ci == FP_CAM; bool useBg = !realtime && (fp ? fpBg.ok : fresh(ci)); int cf = fp ? fpFloor : ci >= 0 && ci < (int)sc.cams.size() ? sc.cams[ci].floor : -1;
+        bool fp = ci == FP_CAM; bool useBg = !realtime && !noWorld && (fp ? fpBg.ok : fresh(ci)); int cf = fp ? fpFloor : ci == ORBIT_CAM ? orbitFloor : ci >= 0 && ci < (int)sc.cams.size() ? sc.cams[ci].floor : -1;
+        if (noWorld) fl.on = false;
         if (fl.on) computeFlash(cf);
         updateBeam();
-        if (useBg) { const Background& bg = fp ? fpBg : bgs[ci];
+        if (noWorld) { gpu.clearDraw(0); gpu.bgMask = 0; }
+        else if (useBg) { const Background& bg = fp ? fpBg : bgs[ci];
             if (fogBackground(bg, fp ? fpFogZ : camFogZ(ci), g)) gpu.loadBackground(fog555.data(), fog888.empty() ? 0 : fog888.data()); else gpu.loadBackground(bg.c555.data(), bg.c888.data());
             gpu.bgMask = bg.depth.data(); if (fl.on) flashPass(g); }
         else { gpu.clearDraw(0); gpu.bgMask = 0; LightRig fr = rigAt(V(0, 0, 0)); wm.draw(ot, g, fr, -1, cf, fl.on ? &flashCols : 0); }
+        if (!noWorld) drawBeams(g);
         if (withActor) {
-            LightRig L = rigAt(pos + V(0, 1.1f, 0));
+            LightRig L = rigFor(pos + V(0, 1.1f, 0));
             if (flash > 0 && L.n > 0) { int k = L.n < 3 ? L.n++ : 2; L.dir[k] = norm(muzzle - (pos + V(0, 1.1f, 0))); L.col[k] = V(1.6f, 1.3f, .8f) * flash; }
             chr.shadow(ot, g, pos, .85f); chr.draw(ot, g, L, pose, pos, yaw, breath);
             if (flash > 0) chr.glowAt(ot, g, muzzle, .45f * flash + .1f, 1);
         }
         for (auto& pl : pools) pool(g, pl);
         // items (pickup boxes) are never baked: drawn live, lit like the figures, with a slow glint so they can be spotted
-        { Gte gg = g; gg.setObject(mident(), V(0, 0, 0)); float tt = GetTickCount() / 1000.0f;
+        if (!noWorld) { Gte gg = g; gg.setObject(mident(), V(0, 0, 0)); float tt = GetTickCount() / 1000.0f;
           for (size_t bi = 0; bi < sc.boxes.size(); bi++) { const Box& b = sc.boxes[bi]; if (!b.pickup || (cf >= 0 && b.floor != cf) || std::find(taken.begin(), taken.end(), b.name) != taken.end()) continue;
             float c = cosf(b.yaw * PI / 180), s = sinf(b.yaw * PI / 180); vec3 C = V(b.c.x, sc.elev(b.floor) + b.y + b.h * .5f, b.c.z);
             LightRig L = rigAt(C); flashRig(L, C); box(gg, L, C, V(c, 0, s) * (b.w * .5f), V(0, b.h * .5f, 0), V(-s, 0, c) * (b.d * .5f), b.col * 1.4f, -1);
             float ph = fmodf(tt * .7f + bi * .37f, 1.0f); if (ph < .18f) chr.glowAt(ot, gg, C + V(0, b.h * .5f + .02f, 0), .05f * sinf(ph / .18f * PI) + .01f, 1); } }
         if (fl.on) chr.glowAt(ot, g, fl.pos, .16f, 1);
-        for (auto& a : extras) { LightRig L = rigAt(a.pos + V(0, 1.1f, 0)); flashRig(L, a.pos + V(0, 1.1f, 0)); if (flash > 0 && L.n > 0 && len(muzzle - a.pos) < 6) { int k = L.n < 3 ? L.n++ : 2; L.dir[k] = norm(muzzle - (a.pos + V(0, 1.1f, 0))); L.col[k] = V(1.6f, 1.3f, .8f) * flash; }
+        for (auto& a : extras) { LightRig L = rigFor(a.pos + V(0, 1.1f, 0)); flashRig(L, a.pos + V(0, 1.1f, 0)); if (flash > 0 && L.n > 0 && len(muzzle - a.pos) < 6) { int k = L.n < 3 ? L.n++ : 2; L.dir[k] = norm(muzzle - (a.pos + V(0, 1.1f, 0))); L.col[k] = V(1.6f, 1.3f, .8f) * flash; }
             chr.shadow(ot, g, a.pos, .85f); zom.draw(ot, g, L, a.pose, a.pos, a.yaw, 0); }
         if (sparks) for (auto& s : *sparks) { if (s.kind == 1) blood(g, s.p, .035f + .02f * s.life); else chr.glowAt(ot, g, s.p, .05f + .05f * s.life, 1); }
-        ot.draw(gpu); overlays(flash, fade); extras.clear(); pools.clear(); fl.on = false;
+        ot.draw(gpu); overlays(flash, fade); extras.clear(); pools.clear(); beams.clear(); fl.on = false;
     }
     // a surface colour (sRGB albedo) lit the way the backgrounds are baked: the scene's lights with shadows, the ambient,
     // the exposure and the bake's tone curve, plus the flashlight on top the way its additive pass adds it
@@ -162,8 +226,8 @@ struct Engine {
     // a blood droplet: a small flat dark-red square facing the camera, lit where it is
     void blood(const psx::Gte& g, vec3 w, float size) {
         using namespace psx; float sx, sy, z; if (!g.project(w, sx, sy, z)) return; float r = tmax(.6f, size * g.H / (z / 1000) * .5f); Prim p; p.n = 4;
-        vec3 toCam = g.camPos - w; vec3 lc = litColor(w, len(toCam) > 1e-4f ? norm(toCam) : V(0, 1, 0), V(.62f, .04f, .03f));
-        float xs[4] = { sx - r, sx + r, sx - r, sx + r }, ys[4] = { sy - r, sy - r, sy + r, sy + r }; lc = mix(lc, fog.col, fogAtW(z, w)); for (int i = 0; i < 4; i++) { p.v[i].x = xs[i]; p.v[i].y = ys[i]; p.v[i].z = z; setRGB(p.v[i], lc); }
+        vec3 toCam = g.camPos - w; vec3 lc = noWorld ? V(.62f, .04f, .03f) : litColor(w, len(toCam) > 1e-4f ? norm(toCam) : V(0, 1, 0), V(.62f, .04f, .03f));
+        float xs[4] = { sx - r, sx + r, sx - r, sx + r }, ys[4] = { sy - r, sy - r, sy + r, sy + r }; if (!noWorld) lc = mix(lc, fog.col, fogAtW(z, w)); for (int i = 0; i < 4; i++) { p.v[i].x = xs[i]; p.v[i].y = ys[i]; p.v[i].z = z; setRGB(p.v[i], lc); }
         p.flags = 0; p.maskZ = (u16)tclamp((int)z, 0, 65534); ot.add((int)z - 40, p);
     }
     // a blood pool: a ragged dark disc lying on the floor (a fan of quads)
@@ -171,9 +235,9 @@ struct Engine {
         using namespace psx; g.setObject(mident(), V(0, 0, 0)); const int N = 10; vec3 c = pl.p + V(0, .01f, 0); vec3 rim[N];
         for (int i = 0; i < N; i++) { float a = i * 2 * PI / N; float rr = pl.r * (.75f + .35f * hashf(i, (int)(pl.seed * 100), 3)); rim[i] = c + V(cosf(a) * rr, 0, sinf(a) * rr); }
         // lit per vertex (gouraud), so a flashlight edge or a lamp's falloff runs across the pool like it does across the floor
-        const vec3 alb = V(.42f, .02f, .02f), up = V(0, 1, 0); vec3 cc = litColor(c, up, alb), rc[N]; for (int i = 0; i < N; i++) rc[i] = litColor(rim[i], up, alb);
+        const vec3 alb = V(.42f, .02f, .02f), up = V(0, 1, 0); vec3 cc = noWorld ? V(.5f, .03f, .03f) : litColor(c, up, alb), rc[N]; for (int i = 0; i < N; i++) rc[i] = noWorld ? V(.3f, .015f, .015f) : litColor(rim[i], up, alb);
         for (int i = 0; i < N; i += 2) { vec3 q[4] = { c, rim[i], rim[(i + 1) % N], rim[(i + 2) % N] }; vec3 qc[4] = { cc, rc[i], rc[(i + 1) % N], rc[(i + 2) % N] }; Prim p; p.n = 4; float zs = 0; bool ok = true;
-            int ord[4] = { 0, 1, 3, 2 }; for (int k = 0; k < 4; k++) { if (!g.rtp(q[ord[k]], p.v[k])) { ok = false; break; } zs += p.v[k].z; setRGB(p.v[k], mix(qc[ord[k]], fog.col, fogAtW(p.v[k].z, q[ord[k]]))); }
+            int ord[4] = { 0, 1, 3, 2 }; for (int k = 0; k < 4; k++) { if (!g.rtp(q[ord[k]], p.v[k])) { ok = false; break; } zs += p.v[k].z; setRGB(p.v[k], noWorld ? qc[ord[k]] : mix(qc[ord[k]], fog.col, fogAtW(p.v[k].z, q[ord[k]]))); }
             if (!ok) continue; p.flags = PF_3D | PF_GOUR; int z = (int)(zs / 4); p.maskZ = (u16)tclamp(z, 0, 65534); ot.add(z + 150, p); }
     }
     void overlays(float flash, float fade) {
@@ -224,6 +288,13 @@ struct Game {
     // enemies: spawned from the scene's enemy lines at play start
     struct Zombie { std::string name; int floor = 0; vec3 pos; float yaw = 0; int hp = 5; int st = Z_IDLE; float stT = 0, seed = 0, cool = 0, blendT = 1, poolR = 0; bool aware = false, bit = false; Key from; };
     std::vector<Zombie> zs; int hp = 100; float hurtT = 0, deadT = -1, dmgFlash = 0, aimTurnT = 0, aimYaw = 0; vec3 knock = { 0, 0, 0 }; bool wasAim = false; int shotsHit = 0, bites = 0;
+    // dying: deathR is real time since death (deadT runs slowed down at first). Slow motion while you fall, a fade to
+    // black, then the death screen: the world switched off, the camera circling your body as it bleeds out
+    float deathR = -1, corpsePool = 0, dripT = 0; static constexpr float DEATH_SCREEN = 2.6f; int deathCause = 0;   // 1 bitten, 2 shot
+    int respFloor = 0; vec3 respPos = { 0, 0, 0 }; float respYaw = 0;   // "try again" puts you back where you last came in
+    // watchtower searchlights (lights marked sentry): 0 sweeping at random, 1 laser on you, 2 siren, 3 fired
+    struct Sentry { int li = -1; vec3 spot, spotTgt, dot, dotTgt; float reT = 0, dotReT = 0, stT = 0, muzzle = 0, tracerT = 0; int st = 0; u32 rng = 1; };
+    std::vector<Sentry> sentries;
 
     // ---- first-person shooting: Q close to a zombie. 1 fade out (the view is baked meanwhile on a worker thread),
     // 2 black until the bake is done, 3 fade in, 4 shooting with a screen-space crosshair, 5 fade out after the kill, 6 fade back in
@@ -363,6 +434,9 @@ struct Game {
     }
     void start(int f, P2 p, float y) { fpStop(); noteT = 0; E->taken.clear(); inventory.clear(); notes.clear(); showNotes = false; fpTurning = false; floor = f; pos = V(p.x, E->sc.elev(f), p.z); yaw = y; t = animT = 0; anim = lastAnim = A_IDLE; blendT = 1; sparks.clear(); flash = 0; doorPhase = 0; cam = pickCamera(-1); fadeT = 0; lastPose = E->chr.anims.sample(A_IDLE, 0);
         hp = 100; hurtT = 0; deadT = -1; dmgFlash = 0; aimTurnT = 0; wasAim = false; shotsHit = bites = 0; zs.clear(); easeFog(1);
+        deathR = -1; corpsePool = 0; deathCause = 0; respFloor = f; respPos = pos; respYaw = y; g_sfx.stop();
+        sentries.clear(); for (size_t i = 0; i < E->sc.lights.size(); i++) if (E->sc.lights[i].sentry) { Sentry s; s.li = (int)i; s.rng = (u32)(i * 7919 + 13) | 1; const Light& l = E->sc.lights[i];
+            s.spot = s.spotTgt = s.dot = s.dotTgt = V(l.p.x, E->sc.elev(l.floor), l.p.z + 20); sentries.push_back(s); }
         for (size_t i = 0; i < E->sc.enemies.size(); i++) { const Enemy& e = E->sc.enemies[i]; Zombie z; z.name = e.name; z.floor = e.floor; z.pos = V(e.p.x, E->sc.elev(e.floor), e.p.z); z.yaw = e.yaw; z.hp = e.hp; z.seed = hashf((int)i, 7, 3) * 6.28f; z.stT = z.seed; z.from = zPose(z); zs.push_back(z); } }
     Key zPose(const Zombie& z) const { Key k = zombiePose(z.st, z.stT, z.seed); return z.blendT < 1 ? Anims::blend(z.from, k, z.blendT) : k; }
     void zSet(Zombie& z, int st) { z.from = zPose(z); z.blendT = 0; z.st = st; z.stT = 0; z.bit = false; }
@@ -374,7 +448,55 @@ struct Game {
     void hurtPlayer(const Zombie& z) {
         if (deadT >= 0) return; hp -= 25; bites++; lastPose = currentPose(); blendT = 0; dmgFlash = 1; vec3 away = pos - z.pos; away.y = 0; knock = len(away) > .01f ? norm(away) * 1.4f : V(0, 0, 0);
         vec3 neck = pos + V(0, 1.45f, 0); for (int i = 0; i < 14; i++) { Spark s; s.kind = 1; s.p = neck; s.v = V(rnd(-1, 1), rnd(.5f, 2.2f), rnd(-1, 1)); s.life = rnd(.3f, .7f); sparks.push_back(s); }
-        if (hp <= 0) { hp = 0; deadT = 0; hurtT = 0; say("YOU DIED"); } else { hurtT = .7f; say(hp > 66 ? "bitten" : hp > 33 ? "bitten - caution" : "bitten - danger"); }
+        if (hp <= 0) { hp = 0; deadT = 0; deathR = 0; deathCause = 1; hurtT = 0; noteT = 0; } else { hurtT = .7f; say(hp > 66 ? "bitten" : hp > 33 ? "bitten - caution" : "bitten - danger"); }
+    }
+    // one rifle shot from a tower: kills outright
+    void shotDead(vec3 from) {
+        if (deadT >= 0) return; vec3 chest = pos + V(0, 1.3f, 0), d = norm(chest - from);
+        hp = 0; deadT = 0; deathR = 0; deathCause = 2; hurtT = 0; noteT = 0; dmgFlash = 1.2f; lastPose = currentPose(); blendT = 0; anim = lastAnim = A_IDLE;
+        for (int i = 0; i < 34; i++) { Spark s; s.kind = 1; s.p = chest + V(rnd(-.08f, .08f), rnd(-.1f, .15f), rnd(-.08f, .08f)); s.v = d * rnd(.8f, 3.6f) + V(rnd(-1.1f, 1.1f), rnd(-.2f, 2.0f), rnd(-1.1f, 1.1f)); s.life = rnd(.4f, 1.1f); sparks.push_back(s); }
+    }
+    // where a ray from the lamp lands (wall, mud, a box), and that surface's normal; false = it goes off into the sky
+    bool castFrom(vec3 o, vec3 to, vec3& hitP, vec3& hitN, float maxT = 200) const {
+        const Scene& sc = E->sc; vec3 d = to - o; float L = len(d); if (L < 1e-3f) return false; d = d * (1 / L); float t = maxT; int ti = sc.bvh.hit(o + d * .5f, d, t);
+        if (ti < 0) return false; hitP = o + d * (.5f + t); const Face& f = sc.faces[sc.bvh.tris[ti].face]; hitN = dot(f.nrm, d) > 0 ? -f.nrm : f.nrm; return true;
+    }
+    void updateSentries(float dt) {
+        const Scene& sc = E->sc; bool alive = deadT < 0;
+        for (auto& s : sentries) {
+            if (s.li < 0 || s.li >= (int)sc.lights.size()) continue; const Light& l = sc.lights[s.li]; vec3 head = l.p; float E0 = sc.elev(l.floor);
+            s.stT += dt; s.muzzle = tmax(0.0f, s.muzzle - dt * 7); s.tracerT -= dt;
+            vec3 chest = pos + V(0, 1.25f, 0); float dH = len(V(pos.x - head.x, 0, pos.z - head.z)); bool seen = false;
+            if (l.floor == floor && alive && dH < l.aimD) { vec3 dv = chest - head; float dl = len(dv); seen = !sc.bvh.occluded(head, dv * (1 / dl), dl - .45f); }
+            int want = !seen ? 0 : dH < l.killD ? 3 : dH < l.warnD ? 2 : 1;
+            if (s.st != 3) {
+                if (want == 3) { s.st = 3; s.stT = 0; s.muzzle = 1; s.tracerT = .14f; g_sfx.play(g_sfx.shot); shotDead(head); }
+                else if (want == 2 && s.st < 2) { s.st = 2; s.stT = 0; g_sfx.play(g_sfx.siren); say("A siren wails from the tower. It's warning me off."); }
+                else if (want == 1 && s.st != 1) { if (s.st == 0) say("A red dot settles on my chest."); s.st = 1; s.stT = 0; }
+                else if (want == 0 && s.st != 0) { s.st = 0; s.stT = 0; s.reT = 0; }
+            } else if (alive && s.stT > 1.0f) { s.st = 0; s.reT = 0; }   // a new life: it goes back to sweeping
+            bool onYou = s.st >= 1 && (s.st != 3 || s.stT < 6);
+            if (onYou) { s.spotTgt = V(pos.x, E0, pos.z); s.dotTgt = (s.st == 3 && !alive ? pos - fwdOf(yaw) * .5f + V(0, .25f, 0) : chest) + V(sinf(t * 7.3f) * .03f, cosf(t * 5.1f) * .03f, 0); }
+            else {   // sweeping: new random spots on the ground every second or two, nothing to do with you
+                auto pick = [&](float minD, float maxD) { for (int k = 0; k < 24; k++) { float a = rnd01(s.rng) * 2 * PI, dd = minD + (maxD - minD) * rnd01(s.rng); vec3 q = V(head.x + sinf(a) * dd, E0, head.z + cosf(a) * dd);
+                        vec3 hp3, hn; if (sc.roomAt(l.floor, P(q.x, q.z)) >= 0 && castFrom(head, q, hp3, hn) && len(hp3 - q) < .6f) return q; }   // a spot the beam can actually reach
+                    return s.spotTgt; };
+                if ((s.reT -= dt) <= 0) { s.spotTgt = pick(14, l.aimD * 1.4f); s.reT = 1.3f + 1.8f * rnd01(s.rng); }
+                if ((s.dotReT -= dt) <= 0) { s.dotTgt = pick(14, l.aimD * 1.4f) + V(0, rnd01(s.rng) * 2.5f, 0); s.dotReT = .5f + 1.1f * rnd01(s.rng); }
+            }
+            s.spot = s.spot + (s.spotTgt - s.spot) * tmin(1.0f, dt * (onYou ? 3.5f : .85f)); s.dot = s.dot + (s.dotTgt - s.dot) * tmin(1.0f, dt * (onYou ? 12.0f : 2.2f));
+        }
+    }
+    // this frame's searchlights for the engine
+    void sentryBeams() {
+        const Scene& sc = E->sc;
+        for (auto& s : sentries) { const Light& l = sc.lights[s.li]; if (l.floor != floor) continue; Engine::Beam b; b.head = l.p; vec3 hp3, hn;
+            if (castFrom(l.p, s.spot, hp3, hn)) { b.spot = hp3; b.spotN = hn; b.ground = true; } else { b.spot = l.p + norm(s.spot - l.p) * 60; b.ground = false; }
+            b.spotR = tclamp(len(b.spot - b.head) * .075f, .6f, 5.0f);
+            vec3 lo = l.p + V(0, -.25f, 0); b.laser = true; if (castFrom(lo, s.dot, hp3, hn, len(s.dot - lo) + .05f)) b.laserTo = hp3; else b.laserTo = s.dot;
+            if (s.st == 2) b.beacon = .5f + .5f * sinf(s.stT * 18); else b.beacon = .15f + .1f * sinf(t * 2.0f);
+            b.muzzle = s.muzzle; if (s.tracerT > 0) { b.tracer = true; b.tracerTo = pos + V(0, 1.3f, 0); }
+            E->beams.push_back(b); }
     }
     void updateZombies(float dt) {
         const Scene& sc = E->sc; bool alive = deadT < 0;
@@ -448,17 +570,22 @@ struct Game {
         if (doorPhase) {
             doorT += dt;
             if (doorPhase == 1 && doorT >= .3f) { doorPhase = 2; doorT = 0; }
-            else if (doorPhase == 2 && doorT >= 2.2f) { doorPhase = 3; doorT = 0; floor = doorFloor; pos = doorDest; yaw = doorYaw; anim = lastAnim = A_IDLE; animT = 0; blendT = 1; lastPose = E->chr.anims.sample(A_IDLE, 0); cam = pickCamera(-1); sparks.clear(); }
+            else if (doorPhase == 2 && doorT >= 2.2f) { doorPhase = 3; doorT = 0; floor = doorFloor; pos = doorDest; yaw = doorYaw; anim = lastAnim = A_IDLE; animT = 0; blendT = 1; lastPose = E->chr.anims.sample(A_IDLE, 0); cam = pickCamera(-1); sparks.clear(); respFloor = floor; respPos = pos; respYaw = yaw; }
             else if (doorPhase == 3 && doorT >= .3f) { doorPhase = 0; }
             fadeT = doorPhase == 1 ? doorT / .3f : doorPhase == 3 ? 1 - doorT / .3f : 0; return;
         }
         dmgFlash = tmax(0.0f, dmgFlash - dt * 2.5f);
         if (fpPhase && deadT >= 0) { fpStop(); fadeT = 1; anim = lastAnim = A_IDLE; cam = pickCamera(cam); }   // bitten to death in first person: back to the room to fall
-        if (fpPhase) { updateFp(dt); return; }
-        if (deadT >= 0) {   // dead: fall, the zombies lose interest, Enter (after a moment) starts over at the spawn
-            deadT += dt; blendT = tmin(1.0f, blendT + dt * 6); updateZombies(dt);
-            for (auto& s : sparks) { s.p += s.v * dt; s.v.y -= 9.8f * dt; s.life -= dt; } sparks.erase(std::remove_if(sparks.begin(), sparks.end(), [](const Spark& s) { return s.life <= 0; }), sparks.end());
-            if (deadT > 2.0f && (hit(VK_RETURN) || hit('E') || hit(VK_SPACE))) { const Scene& s2 = E->sc; start(s2.spawnFloor, s2.spawn, s2.spawnYaw); fadeT = 1; }
+        if (fpPhase) { updateSentries(dt); updateFp(dt); return; }
+        if (deadT >= 0) {   // dead: slow motion while you go down, then the death screen; Enter starts over where you last came in
+            deathR += dt; float scale = deathR < 1.8f ? .28f : deathR < DEATH_SCREEN ? lerpf(.28f, 1.0f, (deathR - 1.8f) / (DEATH_SCREEN - 1.8f)) : 1.0f; float sdt = dt * scale;
+            deadT += sdt; blendT = tmin(1.0f, blendT + sdt * 6); updateZombies(sdt); updateSentries(sdt);
+            if (deadT > .8f) corpsePool = tmin(1.25f, corpsePool + sdt * (deathR > DEATH_SCREEN ? .16f : .3f));   // bleeding out
+            if (deathR > DEATH_SCREEN && (dripT -= dt) <= 0) {   // blood still welling from the wound
+                dripT = .12f + rnd(0, .25f); mat3 R[B_COUNT]; vec3 Pp[B_COUNT]; E->chr.skeleton(currentPose(), pos, yaw, R, Pp);
+                Spark s; s.kind = 1; s.p = Pp[B_CHEST] + V(rnd(-.12f, .12f), .1f, rnd(-.12f, .12f)); s.v = V(rnd(-.3f, .3f), rnd(.2f, .9f), rnd(-.3f, .3f)); s.life = rnd(.35f, .7f); sparks.push_back(s); }
+            for (auto& s : sparks) { s.p += s.v * sdt; s.v.y -= 9.8f * sdt; s.life -= sdt; } sparks.erase(std::remove_if(sparks.begin(), sparks.end(), [](const Spark& s) { return s.life <= 0; }), sparks.end());
+            if (deathR > DEATH_SCREEN + 1.6f && (hit(VK_RETURN) || hit('E') || hit(VK_SPACE))) { int f = respFloor; vec3 p = respPos; float y = respYaw; start(f, P(p.x, p.z), y); fadeT = 1; }
             return;
         }
         if (hit(VK_F1) || hit('H')) help = !help;
@@ -512,7 +639,7 @@ struct Game {
         bool blocked = false;
         auto okAt = [&](float x, float z) { return sc.walk(floor, x, z) && !zombieAt(x, z); };
         if (speed != 0) { vec3 np = pos + fwdOf(yaw) * (speed * dt); if (okAt(np.x, np.z)) pos = np; else { blocked = true; if (okAt(np.x, pos.z)) pos.x = np.x; else if (okAt(pos.x, np.z)) pos.z = np.z; } }
-        updateZombies(dt); if (deadT >= 0) return;
+        updateZombies(dt); updateSentries(dt); if (deadT >= 0) return;
         // doors: press E facing one to go through
         pushT = 0; (void)blocked; bool act = hit('E');
         if (act) for (size_t i = 0; i < sc.openings.size(); i++) {
@@ -603,15 +730,18 @@ struct Game {
     void renderFrame(Canvas& cv) {
         using namespace psx; GameFontScope gameFont;   // everything drawn in play uses the typewriter font
         if (doorPhase == 2) { E->doorScene(doorT / 2.2f, doorStairs, doorHingeRight, doorPull); cv.resize(SW, SH); E->gpu.display(cv.px.data()); return; }
-        if ((fpPhase >= 2 && fpPhase <= 5) || (fpPhase == 1 && fpTurning)) { renderFp(cv); return; }
+        if (deadT >= 0 && deathR >= DEATH_SCREEN) { renderDeath(cv); return; }
+        if ((fpPhase >= 2 && fpPhase <= 5) || (fpPhase == 1 && fpTurning)) { sentryBeams(); renderFp(cv); return; }
+        sentryBeams();
         for (auto& z : zs) if (z.floor == floor) { if (z.poolR > .02f) E->pools.push_back({ z.pos - fwdOf(z.yaw) * .45f, z.poolR, z.seed }); E->extras.push_back({ zPose(z), z.pos, z.yaw }); }
         if (torch && (deadT < 0 || deadT < .6f)) { vec3 f = fwdOf(yaw); vec3 r = V(-f.z, 0, f.x); E->fl.on = true; E->fl.pos = pos + V(0, 1.3f, 0) + f * .3f + r * .1f;
             float tilt = anim == A_AIM ? .08f : .2f; E->fl.dir = norm(f * cosf(tilt) + V(0, -sinf(tilt), 0)); }
-        float deathFade = deadT >= 0 ? clampf((deadT - 1.2f) / 1.5f, 0, .4f) : 0;
+        float deathFade = deadT >= 0 ? clampf((deathR - 1.7f) / (DEATH_SCREEN - 1.7f), 0, 1) : 0;   // slow motion, then to black
         Key k = currentPose(); E->frame(cam, realtime, true, k, pos, yaw, deadT >= 0 ? 0 : sinf(t * 2.1f), &sparks, flash, tmax(fadeT, deathFade), muzzle());
         if (showVram) { cv.resize(VW, VH); for (int y = 0; y < VH; y++) for (int x = 0; x < VW; x++) cv.px[y * VW + x] = from555(E->gpu.vram[y * VW + x]); cv.text(6, 6, "VRAM 1024x512: framebuffers left, character page x640, room textures x704, CLUTs bottom rows", RGBc(255, 255, 120)); return; }
         cv.resize(SW, SH); E->gpu.display(cv.px.data());
         Gte g = E->camGte(cam);
+        if (inSky()) rain(cv, 1 - deathFade);
         if (showMask && cam < (int)E->bgs.size() && E->bgs[cam].ok) for (int i = 0; i < SW * SH; i++) { u16 d = E->bgs[cam].depth[i]; if (d != 0xffff) cv.pblend(i % SW, i / SW, RGBc(255 - tmin(255, d / 40), 40, tmin(255, d / 40)), 110); }
         if (showZones) {
             const Scene& sc = E->sc; float ey = sc.elev(floor); auto ln3 = [&](vec3 a, vec3 b, u32 c) { for (int s = 0; s < 24; s++) { vec3 p0 = mix(a, b, s / 24.0f), p1 = mix(a, b, (s + 1) / 24.0f); float x0, y0, z0, x1, y1, z1; if (g.project(p0, x0, y0, z0) && g.project(p1, x1, y1, z1)) cv.line((int)x0, (int)y0, (int)x1, (int)y1, c); } };
@@ -631,8 +761,46 @@ struct Game {
         } else { snprintf(b, sizeof b, "%s  %s  H: help", E->sc.floors[tclamp(floor, 0, (int)E->sc.floors.size() - 1)].name.c_str(), E->sc.cams.empty() ? "-" : E->sc.cams[cam].name.c_str()); cv.text(5, 5, b, RGBc(220, 220, 220)); }
         if (dmgFlash > 0) cv.blend(0, 0, SW, SH, RGBc(170, 0, 0), (int)(dmgFlash * 110));
         if (!help) drawHealth(cv);
-        if (deadT > 1.5f) { const char* a = "YOU DIED"; cv.text(SW / 2 - Canvas::textW(a) / 2, SH / 2 - 14, a, RGBc(200, 30, 24)); if (deadT > 2.0f) { const char* b2 = "Enter: try again   Esc: editor"; cv.text(SW / 2 - Canvas::textW(b2) / 2, SH / 2 + 4, b2, RGBc(190, 190, 190)); } }
         drawOverlays(cv);
+        if (deathFade > 0) cv.blend(0, 0, SW, SH, RGBc(0, 0, 0), (int)(deathFade * 255));   // the HUD goes to black with the world
+    }
+    bool inSky() const { const Scene& sc = E->sc; int r = sc.roomAt(floor, P(pos.x, pos.z)); return r >= 0 && sc.rooms[r].sky; }
+    // rain in open-air rooms: thin slanted streaks over the frame, a few splashes low down
+    void rain(Canvas& cv, float k) {
+        using namespace psx; if (k <= 0) return; float tt = GetTickCount() % 1000000 / 1000.0f;
+        for (int i = 0; i < 170; i++) { float h1 = hashf(i, 1, 301), h2 = hashf(i, 2, 303), h3 = hashf(i, 3, 305); float sp = 260 + 160 * h3, L = 5 + 7 * h3;
+            float y = fmodf(h2 * (SH + 40) + tt * sp, (float)(SH + 40)) - 20, x = fmodf(h1 * (SW + 40) + y * .18f + tt * 12, (float)(SW + 40)) - 20; int a = (int)((26 + 40 * h3) * k);
+            for (int s = 0; s < (int)L; s++) cv.pblend((int)(x - s * .18f), (int)(y - s), RGBc(170, 180, 195), a); }
+        for (int i = 0; i < 26; i++) { float ph = fmodf(tt * 2.3f + hashf(i, 5, 307), 1.0f); if (ph > .25f) continue; int x = (int)(hashf(i, 6, 309 + (int)(tt * 2.3f + hashf(i, 5, 307))) * SW), y = SH - 70 + (int)(hashf(i, 7, 311 + (int)(tt * 2.3f)) * 66);
+            int a = (int)(60 * k * (1 - ph * 4)); cv.pblend(x - 1, y, RGBc(180, 190, 200), a); cv.pblend(x + 1, y, RGBc(180, 190, 200), a); cv.pblend(x, y - 1, RGBc(180, 190, 200), a); }
+    }
+    // the death screen: nothing of the world left, only the figures, the camera slowly circling your body in its spreading blood
+    void renderDeath(Canvas& cv) {
+        using namespace psx; float tt = deathR - DEATH_SCREEN; Engine& e = *E;
+        vec3 back = fwdOf(yaw) * -1.0f; vec3 c = pos + back * .55f + V(0, .25f, 0); float a = yaw + .8f + tt * .42f, R = 2.9f - .5f * smooth(0, 8, tt);
+        vec3 eyeP = c + V(sinf(a) * R, 1.55f + .25f * sinf(tt * .37f), -cosf(a) * R); e.orbitG.setCamera(eyeP, c, 48); e.orbitFloor = floor; e.noWorld = true;
+        e.pools.push_back({ pos + back * .5f, tmax(.05f, corpsePool), 3.3f });
+        for (auto& z : zs) if (z.floor == floor && len(z.pos - pos) < 9) { if (z.poolR > .02f) e.pools.push_back({ z.pos - fwdOf(z.yaw) * .45f, z.poolR, z.seed }); e.extras.push_back({ zPose(z), z.pos, z.yaw }); }
+        float fade = clampf(1 - tt / .9f, 0, 1);
+        e.frame(Engine::ORBIT_CAM, false, true, currentPose(), pos, yaw, 0, &sparks, 0, fade, pos); e.noWorld = false;
+        cv.resize(SW, SH); e.gpu.display(cv.px.data());
+        deathTitle(cv, tt - .5f);
+        if (tt > 1.6f) { const char* b2 = "Enter: try again   Esc: editor"; int al = (int)(clampf((tt - 1.6f) / .6f, 0, 1) * 255); cv.text(SW / 2 - Canvas::textW(b2) / 2, SH - 34, b2, RGBc(al * 190 / 255, al * 190 / 255, al * 190 / 255)); }
+    }
+    // "YOU JUST DIED" in big red letters, blood running down from them in drips that slow as they lengthen
+    void deathTitle(Canvas& cv, float tt) {
+        using namespace psx; if (tt <= 0) return; const char* s = "YOU JUST DIED"; int tw = Canvas::textW(s) + 2, th = TXT_LH + 2; Canvas m; m.resize(tw, th); m.fill(0, 0, tw, th, 0xff000000u); m.text(1, 1, s, RGBc(255, 255, 255), false);
+        const int SC = 2; int ox = SW / 2 - tw * SC / 2, oy = 24; float ap = clampf(tt / .7f, 0, 1);
+        auto lit = [&](int x, int y) { return x >= 0 && y >= 0 && x < tw && y < th && (m.px[(size_t)y * tw + x] & 255) > 100; };
+        for (int y = 0; y < th; y++) for (int x = 0; x < tw; x++) if (lit(x, y)) { float g = (float)y / th; int r = (int)(205 - 70 * g), gg = (int)(18 - 10 * g);
+            for (int j = 0; j < SC; j++) for (int i = 0; i < SC; i++) cv.pblend(ox + x * SC + i, oy + y * SC + j, RGBc(r, gg, gg / 2 + 4), (int)(ap * 255)); }
+        for (int x = 0; x < tw; x++) { int yb = -1; for (int y = th - 1; y >= 0; y--) if (lit(x, y)) { yb = y; break; } if (yb < 0) continue;
+            for (int sub = 0; sub < SC; sub++) { int col = x * SC + sub; float h0 = hashf(col, 1, 401); if (h0 > .3f) continue;
+                float delay = .2f + hashf(col, 2, 403) * 2.2f, maxL = 8 + 95 * powf(hashf(col, 3, 405), 1.7f), sp = 14 + 30 * hashf(col, 4, 407); float run = tt - delay; if (run <= 0) continue;
+                float Ln = maxL * (1 - expf(-run * sp / maxL)); int x0 = ox + col, y0 = oy + yb * SC + SC; int wdt = hashf(col, 5, 409) > .7f ? 2 : 1;
+                for (int k = 0; k < (int)Ln; k++) { float f = (float)k / tmax(1.0f, Ln); int r = (int)(170 - 60 * f); for (int w2 = 0; w2 < wdt; w2++) cv.pblend(x0 + w2, y0 + k, RGBc(r, 6, 4), (int)(ap * 245)); }
+                int by = y0 + (int)Ln; cv.pblend(x0 - 1, by, RGBc(150, 8, 6), (int)(ap * 200)); cv.pblend(x0 + wdt, by, RGBc(150, 8, 6), (int)(ap * 200)); for (int w2 = -1; w2 <= wdt; w2++) cv.pblend(x0 + w2, by + 1, RGBc(120, 6, 4), (int)(ap * 230));
+                cv.pblend(x0, by + 2, RGBc(110, 5, 4), (int)(ap * 200)); } }
     }
     // condition (STABLE / INJURED / CRITICAL) with a sweeping ECG trace under it: faster and more ragged the worse it gets, flat when dead
     static float ecgWave(float p) {   // one heartbeat, p in [0,1): P wave, QRS spike, T wave

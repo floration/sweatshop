@@ -10,8 +10,8 @@
 #include <map>
 
 enum Kind { K_FLOOR, K_WALL, K_CEIL, K_BOX, K_DOOR };
-enum Mat { M_PLASTER, M_PANEL, M_TILE, M_CHECKER, M_WOOD, M_CARPET, M_CONCRETE, M_BRICK, M_CRATE, M_METAL, M_CEIL, M_DOOR, M_CLOCK, M_COUNT };
-static const char* MAT_NAMES[M_COUNT] = { "plaster", "panel", "tile", "checker", "wood", "carpet", "concrete", "brick", "crate", "metal", "ceiling", "door", "clock" };
+enum Mat { M_PLASTER, M_PANEL, M_TILE, M_CHECKER, M_WOOD, M_CARPET, M_CONCRETE, M_BRICK, M_CRATE, M_METAL, M_CEIL, M_DOOR, M_CLOCK, M_MUD, M_SLAB, M_COUNT };
+static const char* MAT_NAMES[M_COUNT] = { "plaster", "panel", "tile", "checker", "wood", "carpet", "concrete", "brick", "crate", "metal", "ceiling", "door", "clock", "mud", "slab" };
 static int matByName(const std::string& s) { for (int i = 0; i < M_COUNT; i++) if (s == MAT_NAMES[i]) return i; return -1; }
 static const int M_MODEL = 100;   // a prop model's triangle: textured from its image (img) by its UVs, never offered as a material
 
@@ -28,7 +28,8 @@ static inline void bary3(const Face& f, vec3 p, float& w0, float& w1, float& w2)
 static inline vec3 shadeNormal(const Face& f, vec3 p) { if (f.mat != M_MODEL) return f.nrm; float a, b, c; bary3(f, p, a, b, c); vec3 n = f.vn[0] * a + f.vn[1] * b + f.vn[2] * c; float l = len(n); return l > 1e-6f ? n * (1 / l) : f.nrm; }
 struct Floor { std::string name = "1F", desc, plan; float elev = 0, planPPM = 50, planX = 0, planZ = 0; };
 struct Room { std::string name, desc; int floor = 0; std::vector<P2> pts; float h = 3; int fmat = M_TILE, wmat = M_PLASTER, cmat = M_CEIL; vec3 fcol = { .6f, .58f, .52f }, wcol = { .6f, .58f, .52f }, ccol = { .7f, .7f, .68f };
-    bool fog = false; float fogNear = 2, fogFar = 9; vec3 fogCol = { 0, 0, 0 }; };   // fog: own distance fog (else the scene's)
+    bool fog = false; float fogNear = 2, fogFar = 9; vec3 fogCol = { 0, 0, 0 };   // fog: own distance fog (else the scene's)
+    bool sky = false; };   // sky: open to the night sky (no ceiling; rain falls in it)
 enum { DOOR_OPEN = 0, DOOR_TRANSITION = 1 };
 // swing: hinge 0 = auto (hinged on the viewer's left, pushed open), 1 = at end A, 2 = at end B; opens 1 = toward the right of A->B (+n), 2 = toward the left
 struct Opening { std::string name, desc, link; int floor = 0, type = DOOR_TRANSITION, hinge = 0, opens = 1; P2 a, b; float lo = 0, hi = 2.2f, depth = .6f; bool door = true; };
@@ -38,7 +39,9 @@ struct Box { std::string name, desc, look; int floor = 0; P2 c; float w = 1, d =
     std::string model; float scale = 1; };   // model: a prop (.glb in the models folder) instead of a box; w/d/h then follow the model
 // an enemy placed in the scene (kind: zombie). It is not part of the baked backgrounds; the game spawns it at play start.
 struct Enemy { std::string name, desc, kind = "zombie"; int floor = 0; P2 p = { 0, 0 }; float yaw = 0; int hp = 5; };
-struct Light { std::string name, desc; int floor = 0; vec3 p, col = { 1, .88f, .72f }; float radius = 6, power = 1; };
+// sentry: a watchtower searchlight with a laser sight instead of a lamp (never baked). It sweeps at random; inside aimD
+// metres its laser locks onto you, inside warnD a siren sounds, inside killD it fires (one shot kills)
+struct Light { std::string name, desc; int floor = 0; vec3 p, col = { 1, .88f, .72f }; float radius = 6, power = 1; bool sentry = false; float aimD = 54, warnD = 40, killD = 28; };
 struct Cam { std::string name, desc; int floor = 0; vec3 pos, tgt; float fov = 50; std::vector<P2> zone; };
 struct Seg { P2 a, b; int floor; };
 struct BakeCfg { int ss = 3; float mdec = 1.0f, exposure = 1.0f, grain = .015f; bool dither = true; int ao = 6; };
@@ -181,10 +184,10 @@ struct Scene {
         std::string keepPath = path; *this = Scene(); path = keepPath;
         std::vector<std::string> lines; { std::string c; for (char ch : all) { if (ch == '\n') { lines.push_back(c); c.clear(); } else c += ch; } if (!c.empty()) lines.push_back(c); }
         Room* cur = 0; bool legacyPlan = false; Floor legacy;
-        static const std::map<std::string, int> A_ROOM = { {"f",1},{"h",1},{"height",1},{"floor",4},{"wall",4},{"ceil",4},{"desc",1},{"fog",5} };
+        static const std::map<std::string, int> A_ROOM = { {"f",1},{"h",1},{"height",1},{"floor",4},{"wall",4},{"ceil",4},{"desc",1},{"fog",5},{"sky",0} };
         static const std::map<std::string, int> A_OPEN = { {"f",1},{"h",1},{"top",1},{"sill",1},{"depth",1},{"type",1},{"link",1},{"desc",1},{"swing",2} };
         std::map<std::string, int> A_BOX = { {"f",1},{"yaw",1},{"y",1},{"desc",1},{"look",1},{"pickup",0} }; for (int m = 0; m < M_COUNT; m++) A_BOX[MAT_NAMES[m]] = 3;
-        static const std::map<std::string, int> A_LIGHT = { {"f",1},{"desc",1} };
+        static const std::map<std::string, int> A_LIGHT = { {"f",1},{"desc",1},{"sentry",3} };
         static const std::map<std::string, int> A_CAM = { {"f",1},{"desc",1},{"zone",-1} };
         static const std::map<std::string, int> A_LEVEL = { {"elev",1},{"desc",1},{"plan",4} };
         static const std::map<std::string, int> A_SPAWN = { {"f",1} };
@@ -205,6 +208,7 @@ struct Scene {
                 auto surf = [&](const char* key, int& m, vec3& c) { auto it = a.kv.find(key); if (it == a.kv.end()) return; int mm = it->second.size() ? matByName(it->second[0].s) : -1; if (mm >= 0) m = mm; c = V(a.f(key, .6f, 1), a.f(key, .6f, 2), a.f(key, .6f, 3)); };
                 surf("floor", cur->fmat, cur->fcol); surf("wall", cur->wmat, cur->wcol); surf("ceil", cur->cmat, cur->ccol);
                 if (a.has("fog")) { cur->fog = true; cur->fogNear = a.f("fog", 2, 0); cur->fogFar = a.f("fog", 9, 1); cur->fogCol = V(a.f("fog", 0, 2), a.f("fog", 0, 3), a.f("fog", 0, 4)); }
+                cur->sky = a.has("sky");
             }
             else if (k == "door" || k == "window") {
                 Args a(t, A_OPEN); Opening o; o.door = k == "door"; o.name = a.words.empty() ? (k + std::to_string(openings.size() + 1)) : a.words[0]; o.floor = (int)a.f("f", 0);
@@ -226,7 +230,8 @@ struct Scene {
                 b.c = P(a.n(0), a.n(1)); b.yaw = a.f("yaw", 0); b.y = a.f("y", 0); b.scale = clampf(a.f("scale", 1), .01f, 100); b.desc = a.s("desc"); b.look = a.s("look"); b.pickup = a.has("pickup");
                 b.mat = M_METAL; b.col = V(.75f, .3f, .7f); b.w = b.d = b.h = .3f; boxes.push_back(b);
             }
-            else if (k == "light") { Args a(t, A_LIGHT); Light l; l.name = a.words.empty() ? ("light" + std::to_string(lights.size() + 1)) : a.words[0]; l.floor = (int)a.f("f", 0); l.p = V(a.n(0), a.n(1), a.n(2)); l.col = V(a.n(3, 1), a.n(4, 1), a.n(5, 1)); l.radius = a.n(6, 6); l.power = a.n(7, 1); l.desc = a.s("desc"); lights.push_back(l); }
+            else if (k == "light") { Args a(t, A_LIGHT); Light l; l.name = a.words.empty() ? ("light" + std::to_string(lights.size() + 1)) : a.words[0]; l.floor = (int)a.f("f", 0); l.p = V(a.n(0), a.n(1), a.n(2)); l.col = V(a.n(3, 1), a.n(4, 1), a.n(5, 1)); l.radius = a.n(6, 6); l.power = a.n(7, 1); l.desc = a.s("desc");
+                if (a.has("sentry")) { l.sentry = true; l.aimD = a.f("sentry", 54, 0); l.warnD = a.f("sentry", 40, 1); l.killD = a.f("sentry", 28, 2); } lights.push_back(l); }
             else if (k == "camera") {
                 Args a(t, A_CAM); Cam c; c.name = a.words.empty() ? "cam" : a.words[0]; c.floor = (int)a.f("f", 0); c.pos = V(a.n(0), a.n(1, 2.5f), a.n(2)); c.tgt = V(a.n(3), a.n(4, 1), a.n(5, 1)); c.fov = a.n(6, 50); c.desc = a.s("desc");
                 auto it = a.kv.find("zone"); if (it != a.kv.end()) for (size_t i = 0; i + 1 < it->second.size(); i += 2) c.zone.push_back(P((float)atof(it->second[i].s.c_str()), (float)atof(it->second[i + 1].s.c_str())));
@@ -262,12 +267,14 @@ struct Scene {
         o += "# window <name> f <floor> x1 z1 x2 z2 sill <y> top <y> depth <d> [desc]\n";
         o += "# box <name> f <floor> x z width depth height <material> r g b yaw <deg> y <base> [pickup] [look \"line\"] [desc]\n";
         o += "# prop <name> <model.glb> f <floor> x z yaw <deg> y <base> scale <s> [look \"line\"] [desc]   a model from the models folder next to the exe\n";
-        o += "# light <name> f <floor> x y z r g b radius power [desc]   (y above the floor)\n";
+        o += "#   room ... sky = open to the night sky: no ceiling, rain\n";
+        o += "# light <name> f <floor> x y z r g b radius power [sentry <aim> <warn> <kill>] [desc]   (y above the floor)\n";
+        o += "#   sentry: a watchtower searchlight + laser sight (not baked): aims at you inside <aim> m, siren inside <warn>, fires inside <kill>\n";
         o += "# camera <name> f <floor> x y z  lookx looky lookz  fov [desc] zone x z x z ...\n";
         o += "# enemy <name> f <floor> x z facing hp <shots> [desc]   a zombie; facing in degrees, 0 = north\n";
         o += "# paints i j k c c ...   vertex paint along a row of 25 cm lattice nodes from (i j k); hex rrggbb or gray gg, 80 = unchanged, ff = twice as bright\n";
         o += "# walls <thickness>   the gap kept between neighbouring rooms, the same everywhere\n";
-        o += "# Materials: plaster panel tile checker wood carpet concrete brick crate metal ceiling door clock\n\n";
+        o += "# Materials: plaster panel tile checker wood carpet concrete brick crate metal ceiling door clock mud slab\n\n";
         L("name %s\n", name.c_str()); L("fog %s %s %s %s %s\n", f2(fogNear, x1), f2(fogFar, x2), f2(fogCol.x, x3), f2(fogCol.y, x4), f2(fogCol.z, x5));
         L("bake ss %d mdec %s dither %d exposure %s grain %.3f ao %d\n", bake.ss, f2(bake.mdec, x1), bake.dither ? 1 : 0, f2(bake.exposure, x2), bake.grain, bake.ao);
         L("ambient %.3f %.3f %.3f\n", ambient.x, ambient.y, ambient.z); L("walls %s\n\n", f2(wallT, x1));
@@ -276,6 +283,7 @@ struct Scene {
         for (auto& r : rooms) {
             L("room %s f %d h %s floor %s %s %s %s wall %s %s %s %s ceil %s %s %s %s", quote(r.name).c_str(), r.floor, f2(r.h, x1), MAT_NAMES[r.fmat], f2(r.fcol.x, x2), f2(r.fcol.y, x3), f2(r.fcol.z, x4), MAT_NAMES[r.wmat], f2(r.wcol.x, x5), f2(r.wcol.y, x6), f2(r.wcol.z, x7), MAT_NAMES[r.cmat], f2(r.ccol.x, x8), f2(r.ccol.y, x9), f2(r.ccol.z, x10));
             if (r.fog) L(" fog %s %s %s %s %s", f2(r.fogNear, x1), f2(r.fogFar, x2), f2(r.fogCol.x, x3), f2(r.fogCol.y, x4), f2(r.fogCol.z, x5));
+            if (r.sky) o += " sky";
             if (!r.desc.empty()) L(" desc %s", quote(r.desc).c_str()); o += "\n "; for (auto& p : r.pts) L(" %s %s ", f2(p.x, x1), f2(p.z, x2)); o += "\nend\n";
         }
         o += "\n";
@@ -290,7 +298,7 @@ struct Scene {
                 if (bx.pickup) o += " pickup"; if (!bx.look.empty()) L(" look %s", quote(bx.look).c_str()); if (!bx.desc.empty()) L(" desc %s", quote(bx.desc).c_str()); o += "\n"; continue; }
             L("box %s f %d %s %s %s %s %s %s %s %s %s yaw %s y %s", quote(bx.name).c_str(), bx.floor, f2(bx.c.x, x1), f2(bx.c.z, x2), f2(bx.w, x3), f2(bx.d, x4), f2(bx.h, x5), MAT_NAMES[bx.mat], f2(bx.col.x, x6), f2(bx.col.y, x7), f2(bx.col.z, x8), f2(bx.yaw, x9), f2(bx.y, x10)); if (bx.pickup) o += " pickup"; if (!bx.look.empty()) L(" look %s", quote(bx.look).c_str()); if (!bx.desc.empty()) L(" desc %s", quote(bx.desc).c_str()); o += "\n"; }
         o += "\n";
-        for (auto& l : lights) { L("light %s f %d %s %s %s %s %s %s %s %s", quote(l.name).c_str(), l.floor, f2(l.p.x, x1), f2(l.p.y - elev(l.floor), x2), f2(l.p.z, x3), f2(l.col.x, x4), f2(l.col.y, x5), f2(l.col.z, x6), f2(l.radius, x7), f2(l.power, x8)); if (!l.desc.empty()) L(" desc %s", quote(l.desc).c_str()); o += "\n"; }
+        for (auto& l : lights) { L("light %s f %d %s %s %s %s %s %s %s %s", quote(l.name).c_str(), l.floor, f2(l.p.x, x1), f2(l.p.y - elev(l.floor), x2), f2(l.p.z, x3), f2(l.col.x, x4), f2(l.col.y, x5), f2(l.col.z, x6), f2(l.radius, x7), f2(l.power, x8)); if (l.sentry) L(" sentry %s %s %s", f2(l.aimD, x1), f2(l.warnD, x2), f2(l.killD, x3)); if (!l.desc.empty()) L(" desc %s", quote(l.desc).c_str()); o += "\n"; }
         o += "\n";
         for (auto& c : cams) { float e = elev(c.floor); L("camera %s f %d %s %s %s  %s %s %s  %s", quote(c.name).c_str(), c.floor, f2(c.pos.x, x1), f2(c.pos.y - e, x2), f2(c.pos.z, x3), f2(c.tgt.x, x4), f2(c.tgt.y - e, x5), f2(c.tgt.z, x6), f2(c.fov, x7));
             if (!c.desc.empty()) L(" desc %s", quote(c.desc).c_str()); if (!c.zone.empty()) { o += " zone"; for (auto& p : c.zone) L(" %s %s", f2(p.x, x1), f2(p.z, x2)); } o += "\n"; }
@@ -312,10 +320,10 @@ struct Scene {
         for (auto& x : boxes) fitProp(x);
         std::string s = "geo2|"; char b[256];   // bump when build() changes, so old bakes go stale
         for (auto& f : floors) { snprintf(b, sizeof b, "L%.2f|", f.elev); s += b; }
-        for (auto& r : rooms) { snprintf(b, sizeof b, "R%d %.2f %d %d %d %.2f %.2f %.2f %.2f %.2f %.2f %.2f %.2f %.2f|", r.floor, r.h, r.fmat, r.wmat, r.cmat, r.fcol.x, r.fcol.y, r.fcol.z, r.wcol.x, r.wcol.y, r.wcol.z, r.ccol.x, r.ccol.y, r.ccol.z); s += b; for (auto& p : r.pts) { snprintf(b, sizeof b, "%.2f %.2f ", p.x, p.z); s += b; } }
+        for (auto& r : rooms) { snprintf(b, sizeof b, "R%d %.2f %d %d %d %.2f %.2f %.2f %.2f %.2f %.2f %.2f %.2f %.2f|", r.floor, r.h, r.fmat, r.wmat, r.cmat, r.fcol.x, r.fcol.y, r.fcol.z, r.wcol.x, r.wcol.y, r.wcol.z, r.ccol.x, r.ccol.y, r.ccol.z); s += b; if (r.sky) s += "sky "; for (auto& p : r.pts) { snprintf(b, sizeof b, "%.2f %.2f ", p.x, p.z); s += b; } }
         for (auto& o : openings) { snprintf(b, sizeof b, "O%d %d %d %.2f %.2f %.2f %.2f %.2f %.2f %.2f|", o.floor, o.door, o.type, o.a.x, o.a.z, o.b.x, o.b.z, o.lo, o.hi, o.depth); s += b; }
         for (auto& x : boxes) { snprintf(b, sizeof b, "B%d %.2f %.2f %.2f %.2f %.2f %.2f %.2f %d %.2f %.2f %.2f|", x.floor, x.c.x, x.c.z, x.w, x.d, x.h, x.yaw, x.y, x.mat, x.col.x, x.col.y, x.col.z); s += b; if (!x.model.empty()) { snprintf(b, sizeof b, "M%s %.3f|", x.model.c_str(), x.scale); s += b; } }
-        for (auto& l : lights) { snprintf(b, sizeof b, "%.2f %.2f %.2f %.2f %.2f %.2f %.2f %.2f|", l.p.x, l.p.y, l.p.z, l.col.x, l.col.y, l.col.z, l.radius, l.power); s += b; }
+        for (auto& l : lights) { if (l.sentry) continue; snprintf(b, sizeof b, "%.2f %.2f %.2f %.2f %.2f %.2f %.2f %.2f|", l.p.x, l.p.y, l.p.z, l.col.x, l.col.y, l.col.z, l.radius, l.power); s += b; }
         for (auto& pp : paint) { snprintf(b, sizeof b, "P%lld %u|", pp.first, pp.second); s += b; }
         snprintf(b, sizeof b, "amb %.3f %.3f %.3f", ambient.x, ambient.y, ambient.z); s += b; geoHash = fnv(s.data(), s.size());
     }
@@ -371,7 +379,7 @@ struct Scene {
             for (size_t k = 0; k + 2 < tri.size(); k += 3) {
                 P2 p0 = r.pts[tri[k]], p1 = r.pts[tri[k + 1]], p2 = r.pts[tri[k + 2]];
                 Face f; f.n = 3; f.p[0] = V(p0.x, E, p0.z); f.p[1] = V(p1.x, E, p1.z); f.p[2] = V(p2.x, E, p2.z); f.nrm = V(0, 1, 0); f.kind = K_FLOOR; f.mat = r.fmat; f.col = r.fcol; f.room = (int)ri; f.floor = r.floor; f.o = V(0, E, 0); f.tu = V(1, 0, 0); f.tv = V(0, 0, 1); f.su = f.sv = 1e3f; faces.push_back(f);
-                Face c = f; for (int j = 0; j < 3; j++) c.p[j].y = E + r.h; c.nrm = V(0, -1, 0); c.kind = K_CEIL; c.mat = r.cmat; c.col = r.ccol; faces.push_back(c);
+                if (!r.sky) { Face c = f; for (int j = 0; j < 3; j++) c.p[j].y = E + r.h; c.nrm = V(0, -1, 0); c.kind = K_CEIL; c.mat = r.cmat; c.col = r.ccol; faces.push_back(c); }
             }
             walkPolys.push_back(r.pts); walkFloor.push_back(r.floor);
         }
@@ -468,6 +476,14 @@ static vec3 albedo(const Face& f, vec3 p) {
     case M_CRATE: { float e = tmin(tmin(s, f.su - s), tmin(t, f.sv - t)); float fr = e < .06f ? .62f : 1.0f; float pl = fmodf(t + 10, .15f) < .008f ? .7f : 1.0f; float br = fabsf((s / tmax(f.su, .01f)) - (t / tmax(f.sv, .01f))) < .05f ? .75f : 1.0f;
         return c * fr * (e < .06f ? 1.0f : pl * br) * (.85f + .25f * fbm(s * 2, t * 20, 31, 3)); }
     case M_METAL: { float e = tmin(tmin(s, f.su - s), tmin(t, f.sv - t)); return c * (e < .015f ? 1.25f : 1.0f) * (0.9f + .12f * n2(s, t, 41, 3)); }
+    case M_MUD: {   // wet churned mud: furrows along the way, standing puddles that catch the sky
+        float n = fbm(s * .4f, t * .4f, 51, 4), fur = fbm(s * 3.2f, t * .25f, 53, 3), g = hashf((int)floorf(s * 60), (int)floorf(t * 60), 55);
+        vec3 b = c * (.72f + .4f * fur + .08f * g); if (n > .6f) { float w = smooth(.6f, .67f, n); b = mix(b, V(.06f, .065f, .075f) + c * .12f, w * .85f); } return b; }
+    case M_SLAB: {  // precast concrete slabs 2.5 x 3 m: dark seams, lifting holes, rain streaks running down, grime at the foot
+        float ps = fmodf(fabsf(s) + 1000, 2.5f), pt = fmodf(t + 1000, 3.0f); float seam = (ps < .03f || pt < .035f) ? .42f : 1.0f;
+        float streak = .7f + .38f * fbm(s * 7, t * .12f, 61, 3), grime = t < .9f ? .55f + .45f * (t / .9f) : 1.0f;
+        vec3 b = c * seam * streak * grime * (.88f + .14f * n2(s, t, 63, 2)) * (.9f + .2f * hashf((int)floorf(s / 2.5f), (int)floorf(t / 3), 65));
+        auto hole = [&](float x, float y) { return (ps - x) * (ps - x) + (pt - y) * (pt - y) < .0028f; }; if (hole(.4f, 2.6f) || hole(2.1f, 2.6f)) b = b * .3f; return b; }
     case M_CLOCK: {   // a round wall clock on a wooden board: cream face, 12 ticks, hands stopped at 3:47
         float W = tmax(f.su, .05f), H = tmax(f.sv, .05f); float u = s / W * 2 - 1, v = t / H * 2 - 1; float r = sqrtf(u * u + v * v);
         if (r > 1) return c * (.8f + .25f * fbm(s * 3, t * 30, 61, 2));               // the board behind it

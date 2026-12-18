@@ -11,7 +11,7 @@ struct RPoly { int n = 4, kind = K_WALL, tex = 0, room = -1, floor = 0; vec3 p[4
 
 struct WorldMesh {
     std::vector<RPoly> polys; std::vector<psx::Tex> tex; std::vector<int> texKey; bool showPaint = false;   // showPaint: unlit, paint only (the editor's paint view)
-    static float period(int mat) { switch (mat) { case M_TILE: case M_CEIL: return .6f; case M_CHECKER: return .8f; case M_WOOD: return .84f; case M_BRICK: return .44f; default: return 1.0f; } }
+    static float period(int mat) { switch (mat) { case M_TILE: case M_CEIL: return .6f; case M_CHECKER: return .8f; case M_WOOD: return .84f; case M_BRICK: return .44f; case M_MUD: return 2.0f; case M_SLAB: return 2.5f; default: return 1.0f; } }
     static bool stretch(int mat) { return mat == M_CRATE || mat == M_METAL || mat == M_DOOR || mat == M_CLOCK; }
 
     // 32x32 texture for (material, colour, variant): sampled from albedo(), reduced to a 16-colour CLUT by luminance buckets

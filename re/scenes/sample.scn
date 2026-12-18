@@ -6,7 +6,9 @@
 # window <name> f <floor> x1 z1 x2 z2 sill <y> top <y> depth <d> [desc]
 # box <name> f <floor> x z width depth height <material> r g b yaw <deg> y <base> [pickup] [look "line"] [desc]
 # prop <name> <model.glb> f <floor> x z yaw <deg> y <base> scale <s> [look "line"] [desc]   a model from the models folder next to the exe
-# light <name> f <floor> x y z r g b radius power [desc]   (y above the floor)
+#   room ... sky = open to the night sky: no ceiling, rain
+# light <name> f <floor> x y z r g b radius power [sentry <aim> <warn> <kill>] [desc]   (y above the floor)
+#   sentry: a watchtower searchlight + laser sight (not baked): aims at you inside <aim> m, siren inside <warn>, fires inside <kill>
 # camera <name> f <floor> x y z  lookx looky lookz  fov [desc] zone x z x z ...
 # Materials: plaster panel tile checker wood carpet concrete brick crate metal ceiling door clock
 
@@ -17,6 +19,7 @@ ambient 0.002 0.003 0.007
 
 level "1F" elev 0 desc "Ground floor"
 level "2F" elev 3.5 desc "Upstairs archive, reached by the stairs at the east end of the corridor"
+level "yard" elev -40 desc "The yard out back: a long mud corridor between concrete slabs, watched from a tower at the far end"
 
 room "hall" f 0 h 4 floor checker 0.8 0.77 0.7 wall panel 0.64 0.6 0.52 ceil ceiling 0.72 0.7 0.64 desc "Main hall with two pillars and a reception counter"
   0 0  10 0  10 7  0 7
@@ -33,12 +36,17 @@ end
 room "archive" f 1 h 2.8 floor wood 0.46 0.33 0.22 wall plaster 0.6 0.58 0.52 ceil ceiling 0.66 0.66 0.62 desc "Archive with shelving"
   14 -2  22 -2  22 4.2  14 4.2
 end
+room "mud corridor" f 2 h 9 floor mud 0.4 0.31 0.22 wall slab 0.56 0.56 0.54 ceil concrete 0.5 0.5 0.5 fog 8 70 0.03 0.035 0.045 sky desc "80 m of churned mud between nine-metre concrete slabs, open to the rain"
+  40 0  45 0  45 -80  40 -80
+end
 
 door "hall door" f 0 10.15 2.5 10.15 3.7 h 2.3 depth 0.6 type transition swing b + desc "Double-width door from the hall to the corridor"
 door "office door" f 0 16 1.85 17.2 1.85 h 2.2 depth 0.6 type transition swing a - desc "Office door"
 door "storage arch" f 0 1.5 7.15 2.6 7.15 h 2.2 depth 0.6 type open desc "Open doorway into storage"
 door "stairs up" f 0 22 2.6 22 3.6 h 2.2 depth 0.4 type transition link "stairs down" desc "Stairwell door, leads up to the archive"
 door "stairs down" f 1 22 2.6 22 3.6 h 2.2 depth 0.4 type transition link "stairs up" desc "Back down to the corridor"
+door "yard door" f 0 5 8.1 5 9.1 h 2.2 depth 0.4 type transition link "yard gate" desc "A steel door out to the yard"
+door "yard gate" f 2 42 0 43.2 0 h 2.4 depth 0.4 type transition link "yard door" desc "Back inside, to the storage room"
 window "hall window" f 0 3 0 5 0 sill 1.8 top 3.4 depth 0.3
 window "office window" f 0 22 -4 22 -2 sill 1 top 2.3 depth 0.3
 
@@ -77,7 +85,28 @@ prop "capacitor 2" capacitor_etx_3.glb f 0 0.6 9.4 yaw 0 y 1.6 scale 1
 prop "data block" data_block_etx_1.glb f 0 3.2 10.5 yaw 15 y 0 scale 1
 prop "tape" electrical_tape_etx_1.glb f 0 4.1 10.25 yaw 0 y 1.6 scale 1
 prop "fader" fader_etx_1.glb f 0 4.2 0.9 yaw 0 y 1.1 scale 1
-prop "something" poop_etx_1.glb f 0 4.6 8 yaw 0 y 0 scale 1 look "...I'm not touching that."
+prop "something" poop_etx_1.glb f 0 3.2 8.3 yaw 0 y 0 scale 1 look "...I'm not touching that."
+
+box "tower leg 1" f 2 41 -88.5 0.45 0.45 13 metal 0.25 0.26 0.27 yaw 0 y 0
+box "tower leg 2" f 2 44 -88.5 0.45 0.45 13 metal 0.25 0.26 0.27 yaw 0 y 0
+box "tower leg 3" f 2 41 -91.5 0.45 0.45 13 metal 0.25 0.26 0.27 yaw 0 y 0
+box "tower leg 4" f 2 44 -91.5 0.45 0.45 13 metal 0.25 0.26 0.27 yaw 0 y 0
+box "tower brace" f 2 42.5 -88.5 3.4 0.2 0.25 metal 0.22 0.22 0.23 yaw 0 y 8
+box "tower deck" f 2 42.5 -90 5.2 5.2 0.4 concrete 0.36 0.36 0.35 yaw 0 y 13
+box "tower cabin" f 2 42.5 -90.2 4 3.6 2.8 metal 0.22 0.23 0.24 yaw 0 y 13.4
+box "tower roof" f 2 42.5 -90.1 5.4 5.4 0.35 metal 0.18 0.18 0.19 yaw 0 y 16.2
+box "tower mast" f 2 42.5 -90.5 0.15 0.15 2 metal 0.2 0.2 0.2 yaw 0 y 16.55
+box "searchlight" f 2 42.5 -88.15 0.7 0.7 0.6 metal 0.3 0.3 0.3 yaw 0 y 14.55 desc "The tower's searchlight housing"
+box "barrier 1" f 2 41.3 -15 1.8 0.6 0.85 concrete 0.48 0.47 0.45 yaw 20 y 0 look "A concrete barrier, sunk into the mud on one side."
+box "barrier 2" f 2 43.8 -29 1.8 0.6 0.85 concrete 0.48 0.47 0.45 yaw 165 y 0
+box "barrier 3" f 2 41.4 -44 1.8 0.6 0.85 concrete 0.48 0.47 0.45 yaw 80 y 0
+box "rubble" f 2 44.1 -52 0.9 0.7 0.4 concrete 0.4 0.39 0.37 yaw 35 y 0
+box "lamp 1" f 2 40.15 -8 0.3 0.5 0.25 metal 0.3 0.3 0.3 yaw 0 y 6.3
+box "lamp 2" f 2 44.85 -21 0.3 0.5 0.25 metal 0.3 0.3 0.3 yaw 0 y 6.3
+box "lamp 3" f 2 40.15 -34 0.3 0.5 0.25 metal 0.3 0.3 0.3 yaw 0 y 6.3
+box "lamp 4" f 2 44.85 -47 0.3 0.5 0.25 metal 0.3 0.3 0.3 yaw 0 y 6.3
+box "lamp 5" f 2 40.15 -60 0.3 0.5 0.25 metal 0.3 0.3 0.3 yaw 0 y 6.3
+box "lamp 6" f 2 44.85 -73 0.3 0.5 0.25 metal 0.3 0.3 0.3 yaw 0 y 6.3
 
 light "moon (hall window)" f 0 4 3.6 -1.6 0.42 0.52 0.9 8 0.35 desc "Moonlight through the high hall window"
 light "moon (office window)" f 0 23.6 2.4 -3 0.42 0.52 0.9 7 0.5 desc "Moonlight through the office window"
@@ -85,6 +114,14 @@ light "corridor E" f 0 19 2.8 3.1 0.6 0.75 0.9 4 0.22 desc "A dying fluorescent 
 light "office lamp" f 0 16.5 1.1 -3 1 0.7 0.4 2.5 0.45 desc "Desk lamp left on"
 light "storage bulb" f 0 2.5 2.7 9 0.9 0.55 0.3 3.5 0.22
 light "archive lamp" f 1 18 2.6 1 1 0.8 0.55 4 0.3
+light "yard lamp 1" f 2 40.4 6.1 -8 1 0.7 0.42 11 0.7
+light "yard lamp 2" f 2 44.6 6.1 -21 1 0.7 0.42 11 0.7
+light "yard lamp 3" f 2 40.4 6.1 -34 1 0.7 0.42 11 0.6
+light "yard lamp 4" f 2 44.6 6.1 -47 1 0.7 0.42 11 0.6
+light "yard lamp 5" f 2 40.4 6.1 -60 1 0.7 0.42 11 0.5
+light "yard lamp 6" f 2 44.6 6.1 -73 1 0.7 0.42 11 0.5
+light "tower lamp" f 2 42.5 15.6 -87.3 1 0.3 0.2 6 0.7 desc "Red work light on the tower cabin"
+light "watchtower" f 2 42.5 14.85 -87.55 1 0.95 0.85 1 1 sentry 54 40 28 desc "Searchlight with a laser sight: locks on within 54 m, siren at 40 m, fires at 28 m"
 
 camera "hallA" f 0 0.5 3.5 0.5  6 0.8 5  60 zone 4.5 0 10.4 0 10.4 7 4.5 7
 camera "hallB" f 0 9.5 3.5 6.5  3 0.8 1.5  60 zone 0 0 4.5 0 4.5 7.25 0 7.25
@@ -93,6 +130,10 @@ camera "corrE" f 0 21.6 2.6 2.3  12 0.7 3.4  55 zone 10.4 2 13 2 13 4.2 10.4 4.2
 camera "office" f 0 14.4 2.7 -5.6  19.5 0.6 0  60 zone 14 -6 22 -6 22 1.75 14 1.75
 camera "store" f 0 4.6 2.6 10.6  1.5 0.6 7.6  60 zone 0 7.25 5 7.25 5 11 0 11
 camera "archive" f 1 14.3 2.5 4  21 0.6 -0.5  60
+camera "yardA" f 2 44.4 2.4 -0.8  41.8 5.5 -60  55 zone 40 0 45 0 45 -14 40 -14
+camera "yardB" f 2 40.5 6.8 -30  43.5 0.5 -15  58 zone 40 -14 45 -14 45 -28 40 -28
+camera "yardC" f 2 44.5 1 -27  42.3 9 -88  62 zone 40 -28 45 -28 45 -44 40 -44
+camera "yardD" f 2 40.6 7.2 -66  43.2 0.4 -48  62 zone 40 -44 45 -44 45 -80 40 -80
 
 spawn 5 5.6 0 f 0
 

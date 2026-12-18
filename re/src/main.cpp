@@ -56,7 +56,7 @@ static void startPlay(int f, P2 at, float yaw) { P2 p = g_E.sc.nearestWalkable(f
 
 // ---- headless self test: bakes every camera and renders frames into test_results\ ----
 static void runShots() {
-    CreateDirectoryA("test_results", 0); Scene& sc = g_E.sc;
+    CreateDirectoryA("test_results", 0); Scene& sc = g_E.sc; g_sfx.mute = true;   // the tests never make a sound
     { g_models.scan(); int ok = 0; for (auto& f : g_models.files) { const Model* m = g_models.get(f); if (m->ok) ok++; LOG("model %-34s %s %.2f x %.2f x %.2f m, %d tris", f.c_str(), m->ok ? "ok" : m->err.c_str(), m->mx.x - m->mn.x, m->mx.z - m->mn.z, m->mx.y, (int)m->tris.size()); }
       LOG("models: %d of %d loaded from models\\, %d distinct images", ok, (int)g_models.files.size(), (int)g_models.images.size());
       int props = 0, miss = 0; for (auto& b : sc.boxes) if (!b.model.empty()) { props++; const Model* m = g_models.get(b.model); if (!m || !m->ok) miss++; } LOG("scene props: %d (%d missing)", props, miss);
@@ -118,6 +118,30 @@ static void runShots() {
       LOG("flashlight: %d lit polygons, frame %.1f ms", g_E.flashLit, (q1.QuadPart - q0.QuadPart) * 1000.0 / qf.QuadPart);
       g_G.realtime = true; g_G.render(cv); writePng("test_results/flashlight_realtime.png", cv.px.data(), cv.w, cv.h, 2); g_G.realtime = false;
       startPlay(0, P(12.0f, 3.0f), PI / 2); g_G.zs.clear(); g_G.update(1 / 30.0f); g_G.render(cv); writePng("test_results/flashlight_corridor.png", cv.px.data(), cv.w, cv.h, 2); }
+    // the yard: run up the mud corridor toward the tower. It sweeps, locks its laser on, sounds the siren, fires.
+    { int yf = -1; for (size_t i = 0; i < sc.floors.size(); i++) if (sc.floors[i].name == "yard") yf = (int)i;
+      if (yf >= 0) {
+        auto step = [&](int n) { for (int k = 0; k < n; k++) { g_G.update(1 / 30.0f); memset(g_in.hit, 0, sizeof g_in.hit); } };
+        auto shotPng = [&](const char* n) { g_G.render(cv); snprintf(fn, sizeof fn, "test_results/%s.png", n); writePng(fn, cv.px.data(), cv.w, cv.h, 2); };
+        memset(g_in.down, 0, sizeof g_in.down); startPlay(yf, P(42.5f, -3), 0); g_G.zs.clear(); g_G.camLocked = false; g_G.help = false;
+        LOG("yard: %d sentries, start at %.1f %.1f (cam %s), in the open: %d", (int)g_G.sentries.size(), g_G.pos.x, g_G.pos.z, g_G.cam >= 0 ? sc.cams[g_G.cam].name.c_str() : "-", (int)g_G.inSky());
+        step(45); shotPng("yard_start");
+        if (!g_G.sentries.empty()) {
+            const Light& tl = sc.lights[g_G.sentries[0].li]; int lastSt = 0; bool scanPic = false, aimPic = false; int sirenF = -1, f = 0; g_in.down[VK_UP] = true; g_in.down[VK_SHIFT] = true;
+            for (; f < 1500 && g_G.deadT < 0; f++) { step(1); auto& s = g_G.sentries[0]; float d = len(V(g_G.pos.x - tl.p.x, 0, g_G.pos.z - tl.p.z));
+                if (s.st != lastSt) { LOG("yard: sentry state %d -> %d at %.1f m from the tower (z %.1f)", lastSt, s.st, d, g_G.pos.z); lastSt = s.st; if (s.st == 2) sirenF = f; }
+                if (!scanPic && g_G.pos.z < -30 && s.st == 0) { scanPic = true; g_in.down[VK_SHIFT] = false; shotPng("yard_scan"); }
+                if (!aimPic && s.st == 1 && s.stT > .4f) { aimPic = true; shotPng("yard_aim"); }
+                if (sirenF >= 0 && f == sirenF + 8) shotPng("yard_siren"); }
+            g_in.down[VK_UP] = g_in.down[VK_SHIFT] = false;
+            LOG("yard: %s after %.1f s at z %.1f (cause %d)", g_G.deadT >= 0 ? "shot dead" : "STILL ALIVE", f / 30.0f, g_G.pos.z, g_G.deathCause);
+            step(3); shotPng("yard_shot"); step(20); shotPng("death_slowmo"); step(55); shotPng("death_fade");
+            step(30); shotPng("death_screen"); step(45); shotPng("death_title"); step(60); shotPng("death_title2");
+            LOG("yard: death screen %.1f s in, pool %.2f m", g_G.deathR, g_G.corpsePool);
+            g_in.hit[VK_RETURN] = true; step(1); LOG("yard: try again -> floor %d at %.1f %.1f, hp %d", g_G.floor, g_G.pos.x, g_G.pos.z, g_G.hp);
+            // the view of the tower from the low camera, with the beam sweeping
+            startPlay(yf, P(42.5f, -31), 0); g_G.zs.clear(); step(50); shotPng("yard_tower");
+        } } }
     // zombie: it notices you at the spawn and shambles over; aim (locks on) and shoot it down
     if (!sc.enemies.empty()) {
         auto step = [&](int n) { for (int k = 0; k < n; k++) { g_G.update(1 / 30.0f); memset(g_in.hit, 0, sizeof g_in.hit); } };
@@ -135,7 +159,7 @@ static void runShots() {
         for (int c = 0; c < (int)sc.cams.size(); c++) if (sc.cams[c].name == "hallB") { g_G.cam = c; g_G.camLocked = true; }
         for (f = 0; f < 200 && g_G.bites < 1; f++) { step(1); if (!pic && g_G.zs[0].st == Z_ATTACK && g_G.zs[0].stT > .5f) { pic = true; shotPng("zombie_bite"); } }
         LOG("zombie: bit you after %.1f s, you at %d hp", f / 30.0f, g_G.hp);
-        for (f = 0; f < 900 && g_G.deadT < 0; f++) step(1); step(80); LOG("zombie: you %s after %d bites", g_G.deadT >= 0 ? "died" : "LIVED", g_G.bites); shotPng("you_died");
+        for (f = 0; f < 900 && g_G.deadT < 0; f++) step(1); step(25); shotPng("death_slowmo_bite"); step(125); LOG("zombie: you %s after %d bites", g_G.deadT >= 0 ? "died" : "LIVED", g_G.bites); shotPng("you_died");
         g_in.hit[VK_RETURN] = true; step(1); LOG("zombie: Enter restarts: hp %d, zombie hp %d", g_G.hp, g_G.zs[0].hp);
         // blood is lit: a pool half in the flashlight beam, with the light off and on
         { memset(g_in.down, 0, sizeof g_in.down); startPlay(sc.spawnFloor, P(6.2f, 5.0f), -PI / 2 - .35f); g_G.zs.resize(1); auto& Zb = g_G.zs[0]; Zb.pos = g_G.pos + fwdOf(g_G.yaw) * 2.6f; Zb.st = Z_DEAD; Zb.stT = 5; Zb.poolR = .8f; Zb.yaw = g_G.yaw;
@@ -289,7 +313,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR, int) {
     int argc = 0; LPWSTR* argv = CommandLineToArgvW(GetCommandLineW(), &argc); std::string scenePath = "scenes\\sample.scn"; bool shots = false, play = false, explicitScene = false, freshScene = false;
     for (int i = 1; i < argc; i++) { std::wstring a = argv[i]; std::string s(a.begin(), a.end()); if (s == "--shots") shots = true; else if (s == "--play") play = true; else { scenePath = s; explicitScene = true; } }
     if (shots) { CreateDirectoryA("test_results", 0); g_log = fopen("test_results/log.txt", "w"); } else g_log = fopen("re_log.txt", "w");
-    CoInitializeEx(0, COINIT_APARTMENTTHREADED); loadPixFont(12); g_E.init();
+    CoInitializeEx(0, COINIT_APARTMENTTHREADED); loadPixFont(12); g_E.init(); g_sfx.build();
     static const u8 SAMPLE[] = {
 #include "sample_scn.inc"
     };
