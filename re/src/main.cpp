@@ -257,20 +257,47 @@ static void runShots() {
     LOG("shots done");
 }
 
+// a camera whose picture is missing or stale may already be baked for another scene (same room, same camera, same
+// lights - e.g. the fresh default scene of a new build): look through every scenes\bake_* folder and reuse a match
+static void borrowBakes() {
+    Scene& sc = g_E.sc; std::string own = bakeDir(sc); int got = 0;
+    for (int i = 0; i < (int)sc.cams.size(); i++) { if (g_E.fresh(i)) continue; u32 want = sc.camHash(sc.cams[i]);
+        WIN32_FIND_DATAA fd; HANDLE h = FindFirstFileA("scenes\\bake_*", &fd); if (h == INVALID_HANDLE_VALUE) break;
+        do { if (!(fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)) continue; std::string d = std::string("scenes\\") + fd.cFileName; if (d == own) continue;
+            Background bg; if (loadBackground(bg, d + "/" + sc.cams[i].name + ".rbg") && bg.hash == want) { g_E.bgs[i] = bg; saveBackground(bg, bgPath(sc, sc.cams[i])); got++; break; }
+        } while (FindNextFileA(h, &fd)); FindClose(h); }
+    if (got) LOG("reused %d baked backgrounds from other scenes", got);
+}
+
 int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR, int) {
     { char exe[MAX_PATH]; GetModuleFileNameA(0, exe, MAX_PATH); char* s = strrchr(exe, '\\'); if (s) { *s = 0; SetCurrentDirectoryA(exe); } }
-    int argc = 0; LPWSTR* argv = CommandLineToArgvW(GetCommandLineW(), &argc); std::string scenePath = "scenes\\sample.scn"; bool shots = false, play = false;
-    for (int i = 1; i < argc; i++) { std::wstring a = argv[i]; std::string s(a.begin(), a.end()); if (s == "--shots") shots = true; else if (s == "--play") play = true; else scenePath = s; }
+    int argc = 0; LPWSTR* argv = CommandLineToArgvW(GetCommandLineW(), &argc); std::string scenePath = "scenes\\sample.scn"; bool shots = false, play = false, explicitScene = false, freshScene = false;
+    for (int i = 1; i < argc; i++) { std::wstring a = argv[i]; std::string s(a.begin(), a.end()); if (s == "--shots") shots = true; else if (s == "--play") play = true; else { scenePath = s; explicitScene = true; } }
     if (shots) { CreateDirectoryA("test_results", 0); g_log = fopen("test_results/log.txt", "w"); } else g_log = fopen("re_log.txt", "w");
     CoInitializeEx(0, COINIT_APARTMENTTHREADED); loadPixFont(12); g_E.init();
-    if (!g_E.sc.load(scenePath) && scenePath == "scenes\\sample.scn") {   // run from a lone exe: write the built-in sample next to it
-        static const u8 SAMPLE[] = {
+    static const u8 SAMPLE[] = {
 #include "sample_scn.inc"
-        };
+    };
+    // every new build starts a fresh copy of the default scene: scenes\scene<n+1>.scn (your older scenes stay as they are).
+    // The same build keeps opening that scene after; scenes\build.txt remembers which build made which file.
+    if (!shots && !explicitScene) {
+        CreateDirectoryA("scenes", 0); const char* stamp = __DATE__ " " __TIME__; char last[128] = "", lastScene[MAX_PATH] = "";
+        if (FILE* f = fopen("scenes\\build.txt", "rb")) { if (fgets(last, sizeof last, f)) { last[strcspn(last, "\r\n")] = 0; if (fgets(lastScene, sizeof lastScene, f)) lastScene[strcspn(lastScene, "\r\n")] = 0; } fclose(f); }
+        bool have = false; if (lastScene[0]) { FILE* t = fopen(lastScene, "rb"); if (t) { have = true; fclose(t); } }
+        if (strcmp(last, stamp) != 0 || !have) {
+            int n = 0; WIN32_FIND_DATAA fd; HANDLE h = FindFirstFileA("scenes\\scene*.scn", &fd);
+            if (h != INVALID_HANDLE_VALUE) { do { int k = atoi(fd.cFileName + 5); if (k > n) n = k; } while (FindNextFileA(h, &fd)); FindClose(h); }
+            char nm[MAX_PATH]; snprintf(nm, sizeof nm, "scenes\\scene%d.scn", n + 1);
+            if (FILE* f = fopen(nm, "wb")) { fwrite(SAMPLE, 1, sizeof SAMPLE, f); fclose(f); scenePath = nm; freshScene = true; }
+            if (FILE* f = fopen("scenes\\build.txt", "wb")) { fprintf(f, "%s\n%s\n", stamp, scenePath.c_str()); fclose(f); }
+        } else scenePath = lastScene;
+    }
+    if (!g_E.sc.load(scenePath) && scenePath == "scenes\\sample.scn") {   // run from a lone exe: write the built-in sample next to it
         CreateDirectoryA("scenes", 0); FILE* f = fopen("scenes\\sample.scn", "wb"); if (f) { fwrite(SAMPLE, 1, sizeof SAMPLE, f); fclose(f); } g_E.sc.load(scenePath);
     }
     if (g_E.sc.rooms.empty() && !g_E.sc.load(scenePath)) { if (shots) { LOG("cannot load %s", scenePath.c_str()); return 1; } fatal("Could not open the scene %s", scenePath.c_str()); }
     g_E.rebuild(); g_E.loadBgs(); g_G.E = &g_E; g_Ed.E = &g_E;
+    if (!shots) borrowBakes();
     if (shots) { runShots(); if (g_log) fclose(g_log); return 0; }
 
     WNDCLASSA wc = {}; wc.lpfnWndProc = wndProc; wc.hInstance = hi; wc.hCursor = LoadCursor(0, IDC_ARROW); wc.lpszClassName = "re_wnd"; wc.hIcon = LoadIcon(0, IDI_APPLICATION); RegisterClassA(&wc);
@@ -281,6 +308,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR, int) {
     RECT rr = { 0, 0, 660, 640 }; AdjustWindowRect(&rr, WS_OVERLAPPEDWINDOW, FALSE);
     g_room = CreateWindowA("re_room", "re - room", WS_OVERLAPPEDWINDOW, tmin(sw - (int)(rr.right - rr.left), tmax(0, (sw - ww) / 2 - 150) + ww - 200), 60, rr.right - rr.left, rr.bottom - rr.top, 0, 0, hi, 0);
     DragAcceptFiles(g_hwnd, TRUE); g_P.init(g_hwnd, hi); g_Ed.opened();
+    { std::string t = "re - PS1 scene maker - " + scenePath; SetWindowTextA(g_hwnd, t.c_str()); if (freshScene) g_Ed.say("new build: a fresh copy of the default scene -> " + scenePath); }
     { bool stale = false; for (int i = 0; i < (int)g_E.sc.cams.size(); i++) if (!g_E.fresh(i)) stale = true; if (stale) g_Ed.startBake(false, false); }   // first run: bake what is missing
     if (play) { g_quitOnEsc = true; startPlay(g_E.sc.spawnFloor, g_E.sc.spawn, g_E.sc.spawnYaw); }
     LARGE_INTEGER fq, t0, t1; QueryPerformanceFrequency(&fq); QueryPerformanceCounter(&t0); double acc = 0; std::string lastTitle;

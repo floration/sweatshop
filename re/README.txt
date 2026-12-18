@@ -1,7 +1,13 @@
 re - a PS1 survival-horror rendering engine + scene maker
 =========================================================
 
-Run re_prebuilt.exe. It opens scenes\sample.scn (a placeholder wing with two floors until real floor plans arrive).
+Run re_prebuilt.exe. It opens the default scene (a placeholder wing with two floors until real floor plans arrive).
+Every new build, on its first launch, writes a fresh copy of the default scene to scenes\scene<n+1>.scn and
+opens that, so you always start from the current default; your older scene files are left alone. Launching the
+same build again reopens that same scene with your edits (scenes\build.txt remembers it; the window title shows
+the file). Baked pictures that still match are reused from the other scenes' bake folders instead of rebaking.
+Drag a .scn onto the window (or pass it on the command line) to open another one. scenes\sample.scn is the
+default itself (it is built into the exe) - don't edit that one, send changes as a diff ("Copy changes").
 Other scenes: re_prebuilt.exe path\to\scene.scn, drag a .scn onto the window, or ctrl+O.
 re_prebuilt.exe --play starts straight in the test mode. Architecture and roadmap: DESIGN.md.
 
