@@ -96,13 +96,13 @@ where cl >nul 2>nul || goto gcc
 echo Building with Visual C++
 if not exist obj mkdir obj
 rc /nologo /fo obj\duel.res src\duel.rc || goto rcfail
-cl /nologo /std:c++17 /O2 /MT /EHsc /W3 /wd4244 /wd4305 /wd4267 /wd4996 /D_CRT_SECURE_NO_WARNINGS /Ivkheaders /Foobj\ /Feduel.exe src\main.cpp obj\duel.res /link /SUBSYSTEM:WINDOWS user32.lib gdi32.lib winmm.lib ws2_32.lib ole32.lib windowscodecs.lib
+cl /nologo /std:c++17 /O2 /MT /EHsc /W3 /wd4244 /wd4305 /wd4267 /wd4996 /D_CRT_SECURE_NO_WARNINGS /Ivkheaders /Foobj\ /Feduel.exe src\main.cpp obj\duel.res /link /SUBSYSTEM:WINDOWS user32.lib gdi32.lib winmm.lib ws2_32.lib ole32.lib windowscodecs.lib mfplat.lib mfreadwrite.lib mfuuid.lib
 goto done
 :gcc
 where g++ >nul 2>nul || goto none
 echo Building with g++
 windres src/duel.rc -O coff -o obj/duel_res.o || goto rcfail
-g++ -std=c++17 -O2 -static -mwindows -Ivkheaders -o duel.exe src/main.cpp obj/duel_res.o -lws2_32 -lwinmm -lgdi32 -luser32 -lole32 -lwindowscodecs
+g++ -std=c++17 -O2 -static -mwindows -Ivkheaders -o duel.exe src/main.cpp obj/duel_res.o -lws2_32 -lwinmm -lgdi32 -luser32 -lole32 -lwindowscodecs -lmfplat -lmfreadwrite -lmfuuid
 goto done
 :rcfail
 echo BUILD FAILED: could not compile the resources
@@ -128,6 +128,7 @@ del /q shots\duel_third.png shots\duel_first.png shots\duel_textured.png shots\d
 start "" /wait duel.exe -shot shots\duel
 if exist shots\duel_third.png (echo screenshots saved to shots\) else (echo screenshots were not saved)
 for %%A in (duel_prebuilt.exe) do echo PREBUILT SIZE %%~zA bytes
-if exist shots\duel_zap.gif for %%A in (shots\duel_zap.gif) do echo GIF SIZE %%~zA bytes
+if exist shots\duel_zap.gif del /q shots\duel_zap.gif
+if exist shots\duel_zap.mp4 for %%A in (shots\duel_zap.mp4) do echo MP4 SIZE %%~zA bytes
 echo BUILD OK
 exit /b 0

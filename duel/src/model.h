@@ -4,6 +4,9 @@
 // per vertex. On death the body becomes a ragdoll (ragdoll.h), built from the skeleton the .mdl carries.
 #pragma once
 #include <wincodec.h>
+#include <mfapi.h>
+#include <mfidl.h>
+#include <mfreadwrite.h>
 #undef small
 
 struct Clip {

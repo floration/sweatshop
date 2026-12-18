@@ -1492,8 +1492,67 @@ static const char* gShot = nullptr;  // base path, e.g. shots\duel -> shots\duel
 // farthest away, fires the shaft at a pinned, immortal bot and grabs ~2.5 s of frames (half size), written here as
 // an animated GIF: one global 256-colour palette (the most common 15-bit colours of all the frames, each colour
 // mapped to its nearest), LZW coded, looping forever, each frame's delay the real time between grabs.
-static bool gShotGif = false;  // the GIF stage: P[0] aims at the bot and holds fire (main loop)
+// goochie then asked for an mp4 instead: the clip is now streamed, full size, into shots\duel_zap.mp4 through
+// Windows' own Media Foundation H.264 encoder (mp4Open / mp4Frame / mp4Close below); saveGif is kept but unused.
+static bool gShotGif = false;  // the clip stage: P[0] aims at the bot and holds fire (main loop)
 static V3 gShotGifPin;         // where the bot is held
+struct Mp4W { IMFSinkWriter* w = nullptr; DWORD si = 0; int W = 0, H = 0; std::vector<uint8_t> bgra; };
+static bool mp4Open(Mp4W& m, const char* path, int W, int H, int fps) {
+  if (FAILED(MFStartup(MF_VERSION))) return false;
+  wchar_t wp[MAX_PATH]; MultiByteToWideChar(CP_ACP, 0, path, -1, wp, MAX_PATH);
+  DeleteFileW(wp);
+  if (FAILED(MFCreateSinkWriterFromURL(wp, nullptr, nullptr, &m.w))) return false;
+  IMFMediaType* out = nullptr; IMFMediaType* in = nullptr;
+  bool ok = SUCCEEDED(MFCreateMediaType(&out)) && SUCCEEDED(MFCreateMediaType(&in));
+  if (ok) {
+    out->SetGUID(MF_MT_MAJOR_TYPE, MFMediaType_Video);
+    out->SetGUID(MF_MT_SUBTYPE, MFVideoFormat_H264);
+    out->SetUINT32(MF_MT_AVG_BITRATE, 12000000);
+    out->SetUINT32(MF_MT_INTERLACE_MODE, MFVideoInterlace_Progressive);
+    MFSetAttributeSize(out, MF_MT_FRAME_SIZE, W, H);
+    MFSetAttributeRatio(out, MF_MT_FRAME_RATE, fps, 1);
+    MFSetAttributeRatio(out, MF_MT_PIXEL_ASPECT_RATIO, 1, 1);
+    ok = SUCCEEDED(m.w->AddStream(out, &m.si));
+    in->SetGUID(MF_MT_MAJOR_TYPE, MFMediaType_Video);
+    in->SetGUID(MF_MT_SUBTYPE, MFVideoFormat_RGB32);
+    in->SetUINT32(MF_MT_INTERLACE_MODE, MFVideoInterlace_Progressive);
+    in->SetUINT32(MF_MT_DEFAULT_STRIDE, (UINT32)(W * 4));  // top-down rows
+    MFSetAttributeSize(in, MF_MT_FRAME_SIZE, W, H);
+    MFSetAttributeRatio(in, MF_MT_FRAME_RATE, fps, 1);
+    MFSetAttributeRatio(in, MF_MT_PIXEL_ASPECT_RATIO, 1, 1);
+    ok = ok && SUCCEEDED(m.w->SetInputMediaType(m.si, in, nullptr)) && SUCCEEDED(m.w->BeginWriting());
+  }
+  if (out) out->Release();
+  if (in) in->Release();
+  if (!ok) { m.w->Release(); m.w = nullptr; }
+  m.W = W; m.H = H;
+  return ok;
+}
+// one frame (RGBA, top-down) at time sec, lasting dur sec
+static void mp4Frame(Mp4W& m, const std::vector<uint8_t>& rgba, double sec, double dur) {
+  if (!m.w) return;
+  DWORD n = (DWORD)(m.W * m.H * 4);
+  IMFMediaBuffer* buf = nullptr; IMFSample* s = nullptr;
+  if (FAILED(MFCreateMemoryBuffer(n, &buf))) return;
+  BYTE* d = nullptr;
+  if (SUCCEEDED(buf->Lock(&d, nullptr, nullptr))) {
+    for (DWORD i = 0; i < n; i += 4) { d[i] = rgba[i + 2]; d[i + 1] = rgba[i + 1]; d[i + 2] = rgba[i]; d[i + 3] = 255; }
+    buf->Unlock();
+    buf->SetCurrentLength(n);
+    if (SUCCEEDED(MFCreateSample(&s))) {
+      s->AddBuffer(buf);
+      s->SetSampleTime((LONGLONG)(sec * 1e7));
+      s->SetSampleDuration((LONGLONG)(dur * 1e7));
+      m.w->WriteSample(m.si, s);
+      s->Release();
+    }
+  }
+  buf->Release();
+}
+static void mp4Close(Mp4W& m) {
+  if (m.w) { m.w->Finalize(); m.w->Release(); m.w = nullptr; }
+  MFShutdown();
+}
 static bool saveGif(const char* path, const std::vector<std::vector<uint8_t>>& frames, const std::vector<int>& delays,
                     int w, int h) {
   if (frames.empty()) return false;
@@ -2018,31 +2077,31 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
         shotStage = 45; shotT0 = t;
       }
       if (shotStage == 45 || shotStage == 46) {
-        static std::vector<std::vector<uint8_t>> gifF;
-        static std::vector<int> gifD;
-        static double gifLast = 0;
-        const int GIF_N = 50;
-        if (shotStage == 45) { gGrabOut = &shotPx; shotStage = 46; }  // every rendered frame (the flicker counts frames)
+        // every rendered frame (the flicker counts frames), straight into the mp4 at its real time
+        static Mp4W mp4;
+        static double clip0 = -1;
+        static int nFrames = 0;
+        const double CLIP_SEC = 4.0;
+        if (shotStage == 45) { gGrabOut = &shotPx; shotStage = 46; }
         else if (shotStage == 46 && !gGrabOut) {
-          // half size (2 x 2 box average)
-          int w = (int)gGrabW / 2, h = (int)gGrabH / 2;
-          std::vector<uint8_t> f((size_t)w * h * 4);
-          for (int y = 0; y < h; y++)
-            for (int x = 0; x < w; x++)
-              for (int c = 0; c < 4; c++) {
-                int s = 0;
-                for (int k = 0; k < 4; k++) s += shotPx[(((size_t)(y * 2 + (k >> 1))) * gGrabW + x * 2 + (k & 1)) * 4 + c];
-                f[((size_t)y * w + x) * 4 + c] = (uint8_t)(s / 4);
-              }
-          if (!gifF.empty()) gifD.push_back((int)lround((t - gifLast) * 100));
-          gifF.push_back(std::move(f));
-          gifLast = t;
-          if ((int)gifF.size() >= GIF_N) {
-            gifD.push_back(gifD.empty() ? 5 : gifD.back());
-            char p[MAX_PATH]; snprintf(p, sizeof p, "%s_zap.gif", gShot);
-            saveGif(p, gifF, gifD, w, h);
-            break;
+          int w = (int)gGrabW & ~1, h = (int)gGrabH & ~1;
+          if (clip0 < 0) {
+            char p[MAX_PATH]; snprintf(p, sizeof p, "%s_zap.mp4", gShot);
+            mp4Open(mp4, p, w, h, 60);
+            clip0 = t;
           }
+          if (mp4.w) {
+            std::vector<uint8_t> f;
+            const std::vector<uint8_t>* src = &shotPx;
+            if (w != (int)gGrabW || h != (int)gGrabH) {  // (an odd size: crop to even)
+              f.resize((size_t)w * h * 4);
+              for (int y = 0; y < h; y++) memcpy(&f[(size_t)y * w * 4], &shotPx[(size_t)y * gGrabW * 4], (size_t)w * 4);
+              src = &f;
+            }
+            mp4Frame(mp4, *src, t - clip0, 1.0 / 60);
+            nFrames++;
+          }
+          if (!mp4.w || t - clip0 >= CLIP_SEC) { mp4Close(mp4); break; }
           shotStage = 45; shotT0 = t;
         }
       }

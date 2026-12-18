@@ -335,8 +335,9 @@ CONTROLS (the defaults: every one is an action you can rebind in OPTIONS > HOTKE
                   jagged white cartoon zig-zag outlines (a tight inner one and a wider outer one) traced
                   around its silhouette as seen from the camera; both take a new random shape every time
                   the skeleton flicker switches. -shot saves shots\duel_zap.png (close up), then moves to the
-                  spawn farthest away, holds the shaft on a pinned immortal bot and records about 2.5 s
-                  into shots\duel_zap.gif (half size, looping; its own small GIF encoder in main.cpp).
+                  spawn farthest away, holds the shaft on a pinned immortal bot and records 4 s,
+                  every rendered frame at full size, into shots\duel_zap.mp4 (H.264 through Windows' own
+                  Media Foundation encoder: mfplat / mfreadwrite, part of Windows, no extra libraries).
   F5              reset the match (practice; was F3)
   F6              switch physics VQ3 / CPM (was F4)
   F11, Alt+Enter  borderless fullscreen
