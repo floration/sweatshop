@@ -693,7 +693,7 @@ static void applyDamage(int ti, int attacker, int dmg, V3 dir, int at) {
   t.vel += dir * (knock * 5.0f);
   if (knock > 0) t.knockT = clampf(knock * 2, 50, 200) / 1000.0f;  // PMF_TIME_KNOCKBACK: no ground friction
   if (dir.z * knock > 2) t.onGround = false;
-  if (attacker == ti) dmg = dmg / 2;
+  // goochie: self damage is 100% on everything (it was Quake 3's half)
   if (dmg < 1) dmg = 1;
   // a held armour soaks its percentage of the hit
   int tier = t.armorItem >= 0 && t.armorItem < (int)gItems.size() ? gItems[t.armorItem].type : -1;

@@ -95,8 +95,8 @@ MOVEMENT (F4 or the menu switches VQ3 / CPM, as in DeFRaG)
   streaks (1400-3000 ups, team colour to white-hot) fly the way the shot was going: off a wall they glance off it
   (the shot mirrored in the surface, in a cone, never into the wall); through a player they carry on along the shot.
 
-Rules: 120 health on spawn and health never ticks down. Your own splash hurts you for half but knocks you back
-fully (rocket jumps).
+Rules: 120 health on spawn and health never ticks down. Your own splash hurts you for its full damage (100% self
+damage on everything) and knocks you back fully (rocket jumps).
 
 ARMOR is a powerup, not a stat (there are no armor points, and armor shards are gone from the map). You hold an
 armor until you die: GREEN soaks 30% of every hit, YELLOW 50%, RED 70%. Picking up a better one swaps it in (the
