@@ -274,6 +274,10 @@ CONTROLS (the defaults: every one is an action you can rebind in OPTIONS > HOTKE
                     THIRD PERSON - the camera sits behind your character and the mouse orbits it around
                                them (you still aim and shoot where it looks; it pulls in front of walls)
                     MATCAP   - matcap shading on players (off = the plain texture with a rim glow)
+                    BOT IMMORTAL - ON: the practice bot still gets knocked back, flinches and shows every
+                               hit (damage numbers, shaft zap) but never loses health or armour, so it
+                               never dies. Turning it on tops a hurt bot back up to 100. Saved as
+                               bot_immortal. Default OFF.
                     SKELETON FLICKER - how many times a second the shaft-electrocution flicker steps
                                (2 to 60, default 25; saved as zap_hz).
                     INVERTED BODY - ON (default): on the skeleton frames the body is still drawn, colour-

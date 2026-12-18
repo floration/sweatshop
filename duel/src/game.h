@@ -726,6 +726,8 @@ static float gZapUntil[2] = {-1, -1};
 static const float ZAP_HOLD = 0.3f;
 // F3 INVERTED BODY (cfg "zap_inv"): on skeleton frames the body stays, colour-inverted and see-through
 static bool gZapInvert = true;
+// F3 BOT IMMORTAL (cfg "bot_immortal"): the practice bot takes hits but never loses health or armour
+static bool gBotImmortal = false;
 static bool skelZapDraw(float t, int pi);
 static void zapOutline(size_t from, size_t to, float t, int pi);
 static void applyDamage(int ti, int attacker, int dmg, V3 dir, int at) {
@@ -739,6 +741,8 @@ static void applyDamage(int ti, int attacker, int dmg, V3 dir, int at) {
   t.vel += kv;
   if (sp > 0) t.knockT = clampf(sp * 0.4f, 50, 200) / 1000.0f;  // PMF_TIME_KNOCKBACK: no ground friction
   if (kv.z > 10) t.onGround = false;
+  // F3 BOT IMMORTAL: the bot still gets pushed, flinches and shows the hit (numbers, shaft zap) but loses nothing
+  if (t.kind == PK_BOT && gBotImmortal) { t.dmgTaken += dmg; sndPain(t.pos); return; }
   // goochie: self damage is 100% on everything (it was Quake 3's half)
   if (dmg < 1) dmg = 1;
   // a held armour soaks its percentage of the hit
