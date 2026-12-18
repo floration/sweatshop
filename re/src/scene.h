@@ -44,7 +44,9 @@ struct Enemy { std::string name, desc, kind = "zombie"; int floor = 0; P2 p = { 
 // sentry: a watchtower searchlight with a laser sight instead of a lamp (never baked). It sweeps at random; inside aimD
 // metres its laser locks onto you, inside warnD a siren sounds, inside killD it fires (one shot kills)
 struct Light { std::string name, desc; int floor = 0; vec3 p, col = { 1, .88f, .72f }; float radius = 6, power = 1; bool sentry = false; float aimD = 54, warnD = 40, killD = 28;
-    std::string scan; };   // sentry: the camera whose zone it sweeps while it isn't locked on (empty: anywhere it can reach)
+    std::string scan;
+    std::string cones;   /* sentry: the cameras that show its beam cone, space separated (empty: every camera). Its light falls everywhere */
+    bool coneIn(const std::string& cam) const { if (cones.empty()) return true; size_t i = 0; while (i < cones.size()) { while (i < cones.size() && (cones[i] == ' ' || cones[i] == ',')) i++; size_t j = i; while (j < cones.size() && cones[j] != ' ' && cones[j] != ',') j++; if (j > i && cones.compare(i, j - i, cam) == 0) return true; i = j; } return false; } };   // sentry: the camera whose zone it sweeps while it isn't locked on (empty: anywhere it can reach)
 struct Cam { std::string name, desc; int floor = 0; vec3 pos, tgt; float fov = 50; std::vector<P2> zone; };
 struct Seg { P2 a, b; int floor; };
 struct BakeCfg { int ss = 3; float mdec = 1.0f, exposure = 1.0f, grain = .015f; bool dither = true; int ao = 6; };
@@ -192,7 +194,7 @@ struct Scene {
         static const std::map<std::string, int> A_ROOM = { {"f",1},{"h",1},{"height",1},{"floor",4},{"wall",4},{"ceil",4},{"desc",1},{"fog",5},{"sky",0} };
         static const std::map<std::string, int> A_OPEN = { {"f",1},{"h",1},{"top",1},{"sill",1},{"depth",1},{"type",1},{"link",1},{"desc",1},{"swing",2},{"glass",3},{"noglass",0} };
         std::map<std::string, int> A_BOX = { {"f",1},{"yaw",1},{"y",1},{"desc",1},{"look",1},{"pickup",0} }; for (int m = 0; m < M_COUNT; m++) A_BOX[MAT_NAMES[m]] = 3;
-        static const std::map<std::string, int> A_LIGHT = { {"f",1},{"desc",1},{"sentry",3},{"scan",1} };
+        static const std::map<std::string, int> A_LIGHT = { {"f",1},{"desc",1},{"sentry",3},{"scan",1},{"cones",1} };
         static const std::map<std::string, int> A_CAM = { {"f",1},{"desc",1},{"zone",-1} };
         static const std::map<std::string, int> A_LEVEL = { {"elev",1},{"desc",1},{"plan",4} };
         static const std::map<std::string, int> A_SPAWN = { {"f",1} };
@@ -238,7 +240,7 @@ struct Scene {
                 b.mat = M_METAL; b.col = V(.75f, .3f, .7f); b.w = b.d = b.h = .3f; boxes.push_back(b);
             }
             else if (k == "light") { Args a(t, A_LIGHT); Light l; l.name = a.words.empty() ? ("light" + std::to_string(lights.size() + 1)) : a.words[0]; l.floor = (int)a.f("f", 0); l.p = V(a.n(0), a.n(1), a.n(2)); l.col = V(a.n(3, 1), a.n(4, 1), a.n(5, 1)); l.radius = a.n(6, 6); l.power = a.n(7, 1); l.desc = a.s("desc");
-                if (a.has("sentry")) { l.sentry = true; l.aimD = a.f("sentry", 54, 0); l.warnD = a.f("sentry", 40, 1); l.killD = a.f("sentry", 28, 2); } if (a.has("scan")) l.scan = a.s("scan"); lights.push_back(l); }
+                if (a.has("sentry")) { l.sentry = true; l.aimD = a.f("sentry", 54, 0); l.warnD = a.f("sentry", 40, 1); l.killD = a.f("sentry", 28, 2); } if (a.has("scan")) l.scan = a.s("scan"); if (a.has("cones")) l.cones = a.s("cones"); lights.push_back(l); }
             else if (k == "camera") {
                 Args a(t, A_CAM); Cam c; c.name = a.words.empty() ? "cam" : a.words[0]; c.floor = (int)a.f("f", 0); c.pos = V(a.n(0), a.n(1, 2.5f), a.n(2)); c.tgt = V(a.n(3), a.n(4, 1), a.n(5, 1)); c.fov = a.n(6, 50); c.desc = a.s("desc");
                 auto it = a.kv.find("zone"); if (it != a.kv.end()) for (size_t i = 0; i + 1 < it->second.size(); i += 2) c.zone.push_back(P((float)atof(it->second[i].s.c_str()), (float)atof(it->second[i + 1].s.c_str())));
@@ -278,6 +280,7 @@ struct Scene {
         o += "# light <name> f <floor> x y z r g b radius power [sentry <aim> <warn> <kill>] [desc]   (y above the floor)\n";
         o += "#   sentry: a watchtower searchlight + laser sight (not baked): aims at you inside <aim> m, siren inside <warn>, fires inside <kill>\n";
         o += "#   scan <camera>: while not locked on it only sweeps that camera's zone\n";
+        o += "#   cones \"<cam> <cam>\": only those cameras show the beam's cone (its light still falls everywhere)\n";
         o += "# camera <name> f <floor> x y z  lookx looky lookz  fov [desc] zone x z x z ...\n";
         o += "# enemy <name> f <floor> x z facing hp <shots> [desc]   a zombie; facing in degrees, 0 = north\n";
         o += "# paints i j k c c ...   vertex paint along a row of 25 cm lattice nodes from (i j k); hex rrggbb or gray gg, 80 = unchanged, ff = twice as bright\n";
@@ -307,7 +310,7 @@ struct Scene {
                 if (bx.pickup) o += " pickup"; if (!bx.look.empty()) L(" look %s", quote(bx.look).c_str()); if (!bx.desc.empty()) L(" desc %s", quote(bx.desc).c_str()); o += "\n"; continue; }
             L("box %s f %d %s %s %s %s %s %s %s %s %s yaw %s y %s", quote(bx.name).c_str(), bx.floor, f2(bx.c.x, x1), f2(bx.c.z, x2), f2(bx.w, x3), f2(bx.d, x4), f2(bx.h, x5), MAT_NAMES[bx.mat], f2(bx.col.x, x6), f2(bx.col.y, x7), f2(bx.col.z, x8), f2(bx.yaw, x9), f2(bx.y, x10)); if (bx.pickup) o += " pickup"; if (!bx.look.empty()) L(" look %s", quote(bx.look).c_str()); if (!bx.desc.empty()) L(" desc %s", quote(bx.desc).c_str()); o += "\n"; }
         o += "\n";
-        for (auto& l : lights) { L("light %s f %d %s %s %s %s %s %s %s %s", quote(l.name).c_str(), l.floor, f2(l.p.x, x1), f2(l.p.y - elev(l.floor), x2), f2(l.p.z, x3), f2(l.col.x, x4), f2(l.col.y, x5), f2(l.col.z, x6), f2(l.radius, x7), f2(l.power, x8)); if (l.sentry) L(" sentry %s %s %s", f2(l.aimD, x1), f2(l.warnD, x2), f2(l.killD, x3)); if (l.sentry && !l.scan.empty()) L(" scan %s", quote(l.scan).c_str()); if (!l.desc.empty()) L(" desc %s", quote(l.desc).c_str()); o += "\n"; }
+        for (auto& l : lights) { L("light %s f %d %s %s %s %s %s %s %s %s", quote(l.name).c_str(), l.floor, f2(l.p.x, x1), f2(l.p.y - elev(l.floor), x2), f2(l.p.z, x3), f2(l.col.x, x4), f2(l.col.y, x5), f2(l.col.z, x6), f2(l.radius, x7), f2(l.power, x8)); if (l.sentry) L(" sentry %s %s %s", f2(l.aimD, x1), f2(l.warnD, x2), f2(l.killD, x3)); if (l.sentry && !l.scan.empty()) L(" scan %s", quote(l.scan).c_str()); if (l.sentry && !l.cones.empty()) L(" cones %s", quote(l.cones).c_str()); if (!l.desc.empty()) L(" desc %s", quote(l.desc).c_str()); o += "\n"; }
         o += "\n";
         for (auto& c : cams) { float e = elev(c.floor); L("camera %s f %d %s %s %s  %s %s %s  %s", quote(c.name).c_str(), c.floor, f2(c.pos.x, x1), f2(c.pos.y - e, x2), f2(c.pos.z, x3), f2(c.tgt.x, x4), f2(c.tgt.y - e, x5), f2(c.tgt.z, x6), f2(c.fov, x7));
             if (!c.desc.empty()) L(" desc %s", quote(c.desc).c_str()); if (!c.zone.empty()) { o += " zone"; for (auto& p : c.zone) L(" %s %s", f2(p.x, x1), f2(p.z, x2)); } o += "\n"; }

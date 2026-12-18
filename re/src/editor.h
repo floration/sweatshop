@@ -577,7 +577,8 @@ struct Editor {
             if (l.sentry) { NR("aims / siren / fires within (m)", "aim", l.aimD, 1, 1, 300, false, false); NR("aims / siren / fires within (m)", "siren", l.warnD, 1, 1, 300, true, false); NR("aims / siren / fires within (m)", "fire", l.killD, 1, 0, 300, true, false);
                 C("sweeps (when not locked on)", l.scan.empty() ? "anywhere it can reach" : "zone of camera " + l.scan, [this, &l](int d) {   // cycles through the cameras with a zone on its floor
                     std::vector<std::string> o{ "" }; for (auto& k : S().cams) if (k.floor == l.floor && k.zone.size() >= 3) o.push_back(k.name);
-                    int at = 0; for (size_t i = 0; i < o.size(); i++) if (o[i] == l.scan) at = (int)i; l.scan = o[(at + (d < 0 ? -1 : 1) + o.size()) % o.size()]; }); }
+                    int at = 0; for (size_t i = 0; i < o.size(); i++) if (o[i] == l.scan) at = (int)i; l.scan = o[(at + (d < 0 ? -1 : 1) + o.size()) % o.size()]; });
+                F("cone shown in cameras (blank: all)", l.cones, [&l](const std::string& s) { l.cones = s; }); }
             else { NC("colour", l.col); NR("radius power", "radius", l.radius, .25f, .5f, 60); NR("radius power", "power", l.power, .1f, 0, 20, true); }
             F("description", l.desc, [&l](const std::string& s) { l.desc = s; })->multi = true;
         } else if (sf == T_CAM) {

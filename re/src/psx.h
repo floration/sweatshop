@@ -105,7 +105,7 @@ struct Gpu {
                 if (!in) continue;
                 float b0 = w[0] * inv, b1 = w[1] * inv, b2 = w[2] * inv; int idx = py * SW + px;
                 float z = 0, pz = 0; if (needZ || persp) { pz = b0 * iz[0] + b1 * iz[1] + b2 * iz[2]; z = 1.0f / pz; }
-                if (mask) { float zt = maskPx ? z - (50 + z * .04f + p.maskZ) : S.maskMode == 2 && is3d ? z : (float)p.maskZ; if ((float)bgMask[idx] <= zt) continue; }
+                if (mask) { float zt = maskPx ? z - (50 + z * .04f + p.maskZ) : S.maskMode == 2 && is3d ? z : (float)p.maskZ; u16 bm = bgMask[idx]; if (bm < 65534 && (float)bm <= zt) continue; }   /* 65534: geometry beyond 65 m (the depth saturates), too far to trust: never hides anything */
                 if (!S.otSort && is3d && !allSemi && z >= zb[idx]) continue;
                 int r, g, b;
                 if (gour) { r = (int)(b0 * v[0]->r + b1 * v[1]->r + b2 * v[2]->r); g = (int)(b0 * v[0]->g + b1 * v[1]->g + b2 * v[2]->g); b = (int)(b0 * v[0]->b + b1 * v[1]->b + b2 * v[2]->b); }

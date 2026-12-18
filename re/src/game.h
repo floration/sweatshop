@@ -144,7 +144,7 @@ struct Engine {
     static const int ORBIT_CAM = -3; psx::Gte orbitG; int orbitFloor = 0; bool noWorld = false, stageLight = false;
     // watchtower searchlights, filled by the game before frame() (live, never baked): the lamp, where the beam lands,
     // the laser sight and its dot, the siren beacon, a muzzle flash and a tracer when it fires
-    struct Beam { vec3 head, spot, spotN = { 0, 1, 0 }; float spotR = 1; bool ground = false; bool laser = false; vec3 laserTo; float beacon = 0, muzzle = 0; bool tracer = false; vec3 tracerTo; };
+    struct Beam { vec3 head, spot, spotN = { 0, 1, 0 }; float spotR = 1; bool ground = false; bool laser = false; vec3 laserTo; float beacon = 0, muzzle = 0; bool tracer = false; vec3 tracerTo; int li = -1; };   // li: the scene light it comes from
     // a searchlight beam as a spot light: the cone's own angle with a soft edge, barely fading with distance (a big lamp)
     static Flashlight spotOf(const Beam& b) {
         Flashlight s; s.on = true; vec3 d = b.spot - b.head; float L = tmax(.5f, len(d)); s.pos = b.head; s.dir = d * (1 / L);
@@ -242,7 +242,7 @@ struct Engine {
                     glowCol(g, H + n * .01f, tclamp(.9f / tmax(.6f, d * .25f), .12f, .9f), V(255, 245, 225) * tmin(1.0f, k * 1.3f), -12); glowCol(g, H + n * .01f, .06f, V(255, 255, 255) * tmin(1.0f, k * 1.5f), -13); } } } }
         }
     }
-    void drawBeams(const psx::Gte& g0) {
+    void drawBeams(const psx::Gte& g0, const std::string& camName = "") {
         using namespace psx; Gte g = g0; g.setObject(mident(), V(0, 0, 0));
         auto put = [&](Prim& p, int mb) { p.flags = PF_3D | PF_GOUR | PF_SEMI | PF_ALLSEMI | PF_MASKPX; p.semi = 1; p.maskZ = (u16)mb; float zs = 0; for (int i = 0; i < p.n; i++) zs += p.v[i].z; ot.add((int)(zs / p.n) - 20, p); };
         auto col = [&](Vert& v, float I, float fogK) { float k = I * (1 - fogAt(v.z) * fogK); v.r = (u8)tclamp((int)(k * .92f), 0, 255); v.g = (u8)tclamp((int)(k * .92f), 0, 255); v.b = (u8)tclamp((int)(k * .82f), 0, 255); };
@@ -265,7 +265,7 @@ struct Engine {
                     float dn = dot(dir, n); float s_ = b.ground && dn < -1e-3f ? dot(b.spot - A[i], n) / dn : 1.0f; Bp[i] = A[i] + dir * tclamp(s_, .2f, 3.0f);
                     if (b.ground) { vec3 q = Bp[i] - b.spot; float ql = len(q), mx = b.spotR * 1.5f; if (ql > mx) Bp[i] = b.spot + q * (mx / ql); } }   // a grazing beam's ellipse is kept from smearing far across the ground
                 // the beam itself, always the whole way: even with the lamp off screen, behind the camera, or the lens inside the beam
-                bool lampSeen = true;
+                bool lampSeen = b.li < 0 || b.li >= (int)sc.lights.size() || sc.lights[b.li].coneIn(camName);   // the cone only shows in the light's chosen cameras
                 // a real cone from the lamp to the ground, front faces only (no back faces, so the two sides never pile up).
                 // Each corner is brighter the more squarely it faces you and fades at the silhouette, so it reads as a
                 // volume of light rather than a hard-edged shell. Seen from inside the cone, nothing is drawn.
@@ -303,7 +303,7 @@ struct Engine {
             if (fogBackground(bg, fp ? fpFogZ : camFogZ(ci), g)) gpu.loadBackground(fog555.data(), fog888.empty() ? 0 : fog888.data()); else gpu.loadBackground(bg.c555.data(), bg.c888.data());
             gpu.bgMask = bg.depth.data(); if (lit) flashPass(g); }
         else { gpu.clearDraw(0); gpu.bgMask = 0; LightRig fr = rigAt(V(0, 0, 0)); wm.draw(ot, g, fr, -1, cf, lit ? &flashCols : 0, liveArea >= 0 ? &roomArea : 0, liveArea); }
-        if (!noWorld) { drawBeams(g); drawGlass(g, cf); }
+        if (!noWorld) { drawBeams(g, ci >= 0 && ci < (int)sc.cams.size() ? sc.cams[ci].name : std::string("")); drawGlass(g, cf); }
         if (withActor) {
             LightRig L = rigFor(pos + V(0, 1.1f, 0)); for (auto& s : spots) spotRig(s, L, pos + V(0, 1.1f, 0));   /* caught in the searchlight */
             if (flash > 0 && L.n > 0) { int k = L.n < 3 ? L.n++ : 2; L.dir[k] = norm(muzzle - (pos + V(0, 1.1f, 0))); L.col[k] = V(1.6f, 1.3f, .8f) * flash; }
@@ -637,7 +637,7 @@ struct Game {
     // this frame's searchlights for the engine
     void sentryBeams(bool fp = false) {
         const Scene& sc = E->sc;
-        for (auto& s : sentries) { const Light& l = sc.lights[s.li]; if (l.floor != floor) continue; Engine::Beam b; b.head = l.p; vec3 hp3, hn;
+        for (auto& s : sentries) { const Light& l = sc.lights[s.li]; if (l.floor != floor) continue; Engine::Beam b; b.head = l.p; b.li = s.li; vec3 hp3, hn;
             if (fp && s.st >= 1 && deadT < 0) {   // in first person the laser comes right at the camera: carry it on past your face so it runs off the screen
                 vec3 lo = l.p + V(0, -.25f, 0), eye = E->fpG.camPos, dv = norm(eye - lo); vec3 side = norm(cross(dv, V(0, 1, 0)));
                 b.head = l.p; b.laser = true; b.laserTo = eye + dv * .5f + side * .2f - V(0, .24f, 0);   // passing just past your cheek, out through the bottom of the frame

@@ -27,7 +27,10 @@ realtime geometry of other rooms are skipped.
 The searchlight's beam is a cone from the lamp to the ground drawn with front faces only (no back faces doubling up),
 each face brighter the more squarely it faces you and fading at the silhouette; cut cleanly at the lens. Where it lands
 there is no decal: the searchlight is a real spot light lit exactly like the flashlight (per vertex on the world mesh,
-shadow ray per vertex, added over the baked picture), so the mud, walls and boxes light up and you light up in it too.
+shadow ray per vertex, added over the baked picture), so the mud, walls and boxes light up and you light up in it too. The cone itself can be limited to some cameras
+(light panel "cone shown in cameras", saved as cones "yardA yardB"); the light it casts shows from every camera.
+Baked depth only reaches 65 m, so anything live further away than that (the tower's laser seen from yardA) is
+never hidden by it - that used to cut the laser off from its lamp.
 
 Dying: the game drops into slow motion while you go down (about 3.3 s), fades to black (about 4 s in), then the death screen: the world is
 switched off, only the figures are drawn, and the camera circles your body as the blood spreads under it, with
