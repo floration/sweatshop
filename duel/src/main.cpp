@@ -937,7 +937,13 @@ static void panelDraw(const std::vector<PanelRow>& R, int ncol, const char* cons
     char lab[64]; label(r.id, lab, sizeof lab);
     Y[r.id] = yy; Xa[r.id] = px; Xb[r.id] = px + w;
     text(px + 6 * u, yy, sc, lab, 1, 1, 1, 1, 0);
-    if (r.id == sel) hoverUnderline(px + 6 * u, yy, sc, lab);  // hovered / selected: underlined, no colour (goochie)
+    // hovered / selected: underlined, no colour (goochie); only the label, not its value / input (everything from
+    // the double space before "< value >" or a typed field on)
+    if (r.id == sel) {
+      char only[64]; snprintf(only, sizeof only, "%s", lab);
+      if (char* cut = strstr(only, "  ")) *cut = 0;
+      hoverUnderline(px + 6 * u, yy, sc, only);
+    }
     yy += row;
   }
 }
@@ -1251,6 +1257,8 @@ static void drawHotkeyPanel(float x, float w) {
     bool sel = gHotkeys && i == gHkSel;
     if (i < A_N) {
       text(gHkX[0], iy, sc, ACT[i].label, 1, 1, 1, 1, 0);
+      // goochie: the hovered row underlines its label, never the bindings
+      if (sel && !gHkCap) hoverUnderline(gHkX[0], iy, sc, ACT[i].label);
       for (int c = 0; c < 2; c++) {
         char nm[64];
         bool cap = gHkCap && i == gHkSel && c == gHkCol;
@@ -1260,7 +1268,6 @@ static void drawHotkeyPanel(float x, float w) {
         if (none) snprintf(nm, sizeof nm, "-");
         float g = none ? 0.45f : 1.0f;
         text(gHkX[1 + c], iy, sc, nm, g, g, g, 1, 0);
-        if (sel && c == gHkCol && nm[0] && !gHkCap) hoverUnderline(gHkX[1 + c], iy, sc, nm);
       }
     } else {
       text(gHkX[0], iy, sc, "RESET DEFAULTS", 1, 1, 1, 1, 0);

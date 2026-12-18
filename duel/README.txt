@@ -256,7 +256,8 @@ CONTROLS (the defaults: every one is an action you can rebind in OPTIONS' HOTKEY
   ESC             menu (join, host, options, quit); just the title and
                   the items, no game / controls explanation text. In both menus the hovered / selected
                   item has no background bar and no colour change: a white underline (with the text's black
-                  shadow) runs the full width of its string.
+                  shadow) runs the full width of its string. In the panels (OPTIONS, F1, F3) only the label is
+                  underlined, never its value, typed field or key bindings.
   F1              debug menu (mouse is freed while it's open; click or Up/Down + Enter). It also opens over
                   the main menu; ESC closes it there. Three columns, sorted into groups (goochie):
                   MATCH, WORLD, WORLD OUTLINES, HUD | GRADING: COLOUR GRADING, STYLIZE, RESET GRADING |
