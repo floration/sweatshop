@@ -93,7 +93,8 @@ enum SprId { SP_BALLOON_R, SP_BALLOON_W, SP_BALLOON_B, SP_BALLOON_G, SP_VULTURE,
     SP_WASH, SP_LINCOLN, SP_TEDDY, SP_DOLLAR, SP_ROCKETSHIP, SP_LANDER, SP_ASTRO, SP_SNOWMAN, SP_GINGER, SP_SLEIGH, SP_XTREE, SP_TURKEY, SP_PIE,
     SP_CRACKER, SP_BOTTLE, SP_BELL, SP_SAM,
     SP_GOLD, SP_SILVER, SP_FLAG, SP_BASEBALL, SP_PITCHER, SP_FOOTBALL, SP_LINEBACKER, SP_HOLLY, SP_APIE, SP_PICKUP,
-    SP_B2, SP_F22, SP_F35, SP_CHINOOK, SP_SR71, SP_CART, SP_CHICKSAND, SP_COUNT };
+    SP_B2, SP_F22, SP_F35, SP_CHINOOK, SP_SR71, SP_CART, SP_CHICKSAND,
+    SP_GRILL, SP_R66, SP_SMORE, SP_PBJ, SP_RANCH, SP_DOGCART, SP_COUNT };
 static Anim g_spr[SP_COUNT];
 
 static void drawBalloon(Img& m, u32 col, int fr) {
@@ -797,6 +798,58 @@ static void drawChickSand(Img& m, int fr) {   // a fried chicken sandwich: buns 
     m.oEllipse(19, 21 + o * 0.3f, 15, 4, 0xffffbb22u);
     m.line(32, 22, 36, 28, BLACK); m.line(6, 22, 2, 28, BLACK);
 }
+// ---- the cookout and the open road
+static void drawGrill(Img& m, int fr) {   // a black kettle grill on legs, lid propped, ribs on, flames licking
+    m.make(44, 52);
+    m.oEllipse(22, 8, 16, 7, BLACK); m.line(22, 1, 22, 4, 0xffaaaaaau, 2);                   // lid
+    m.oEllipse(22, 24, 18, 10, BLACK); m.rect(5, 15, 34, 9, BLACK);                          // bowl
+    m.line(5, 16, 39, 16, 0xffaaaaaau); m.oRect(10, 12, 24, 4, 0xff550000u); for (int x = 13; x < 33; x += 4) m.line((float)x, 12, (float)x, 15, 0xffaa5500u);   // ribs on the grate
+    for (int i = 0; i < 4; i++) { int fx = 9 + i * 8; m.line((float)fx, 18, (float)fx + (fr ? 1 : -1), 13 - (i & 1) * 2.0f, 0xffff7722u, 2); }
+    m.rect(14, 22, 3, 3, 0xffaa0000u); m.rect(27, 22, 3, 3, 0xffaa0000u); m.line(17, 29, 27, 29, 0xffaa0000u);   // glowing coal-eyes and grin
+    m.line(10, 32, 6, 46, BLACK, 2); m.line(34, 32, 38, 46, BLACK, 2); m.line(22, 34, 22, 46, BLACK, 2);
+    m.disc(6, 47, 3, 0xff555555u); m.disc(38, 47, 3, 0xff555555u);
+}
+static void drawR66(Img& m, int fr) {   // the US highway shield: white with black border, ROUTE / 66
+    m.make(36, 36);
+    float sh[] = { 2, 4, 8, 2, 18, 5, 28, 2, 34, 4, 33, 18, 28, 28, 18, 34, 8, 28, 3, 18 }; m.oPoly(sh, 10, WHITE);
+    m.line(3, 12, 33, 12, BLACK);
+    if (g_pf.ok) { text(m, 7, 4, "US", BLACK); text(m, 8, 14, "66", BLACK, 1, true); }
+    m.line(fr ? 6.0f : 30.0f, 35, fr ? 2.0f : 34.0f, 35, 0xffaaaaaau);   // a little dust trail under it
+}
+static void drawSmore(Img& m, int fr) {   // a marshmallow on a stick: frame 0 toasty, frame 1 on fire
+    m.make(24, 48);
+    m.line(12, 22, 13, 47, 0xffaa5500u, 2);
+    m.oRect(4, 6, 16, 16, fr ? 0xffaa5500u : WHITE); m.rect(5, 18, 14, 3, 0xffffbb22u);
+    m.rect(8, 11, 2, 2, BLACK); m.rect(14, 11, 2, 2, BLACK); m.line(9, 16, 15, 16, BLACK);
+    if (fr) { for (int i = 0; i < 4; i++) { float x = 6.0f + i * 4; m.line(x, 6, x + 1, 0, 0xffff7722u, 2); } m.line(8, 6, 9, 2, 0xffffff44u); m.line(16, 6, 15, 2, 0xffffff44u); }
+}
+static void drawPBJ(Img& m, int fr) {   // a sandwich, cut on the diagonal, jelly oozing out
+    m.make(36, 32);
+    float b[] = { 2, 2, 34, 2, 2, 30 }; m.oPoly(b, 3, 0xffffee99u);
+    m.line(4, 4, 30, 4, 0xffaa5500u); m.line(4, 4, 4, 26, 0xffaa5500u);
+    m.line(30, 6, 6, 28, 0xffaa5500u, 2); m.line(32, 4, 4, 30, 0xff550000u, 2);
+    m.disc(18 + fr, 18, 2, 0xff550000u); m.disc(10, 26 + fr, 2, 0xff550000u);
+    m.rect(9, 9, 2, 2, BLACK); m.rect(16, 9, 2, 2, BLACK); m.line(10, 15, 16, 14 - fr, BLACK);
+}
+static void drawRanch(Img& m, int fr) {   // a squeeze bottle of ranch with a little cartoon face
+    m.make(24, 48);
+    float cap[] = { 9, 0, 15, 0, 17, 8, 7, 8 }; m.oPoly(cap, 4, 0xff00aa00u);
+    m.oRect(4, 8, 16, 36, WHITE); m.oRect(4, 18, 16, 14, 0xff00aa00u);
+    if (g_pf.ok) text(m, 5, 20, "RNC", WHITE);
+    m.rect(8, 11, 2, 2, BLACK); m.rect(14, 11, 2, 2, BLACK); m.line(9, 15 + fr, 15, 15, BLACK);
+    if (fr) { m.line(0, 24, 4, 24, WHITE); }
+}
+static void drawDogCart(Img& m, int fr) {   // a hot dog stand: striped umbrella, steamer, a giant dog on the sign
+    m.make(66, 66);
+    float um[] = { 4, 18, 33, 2, 62, 18 }; m.oPoly(um, 3, 0xffffff44u);
+    for (int i = 0; i < 4; i++) { float x0 = 4 + i * 14.5f; float u[] = { x0, 18, 33, 2, x0 + 7.25f, 18 }; m.poly(u, 3, 0xffaa0000u); }
+    m.line(33, 18, 33, 34, BLACK, 2);
+    m.oRect(6, 34, 54, 20, 0xffaaaaaau); m.rect(8, 36, 50, 2, WHITE);
+    m.oEllipse(33, 45, 14, 5, 0xffaa5500u); m.oEllipse(33, 43, 12, 3, 0xffaa0000u); m.line(24, 42, 42, 43, 0xffffff44u);   // the sign dog
+    m.line(48 + fr * 2.0f, 30, 50 + fr * 2.0f, 24, 0xffaaaaaau);   // steam
+    m.disc(16, 58, 6, BLACK); m.disc(16, 58, 3, 0xffaaaaaau); m.disc(50, 58, 6, BLACK); m.disc(50, 58, 3, 0xffaaaaaau);
+    m.line(60, 38, 65, 34, BLACK, 2);
+}
 static void drawBadge(Img& m) {
     m.make(28, 28); m.oEllipse(14, 14, 12, 12, C_BLUE); m.ring(14, 14, 12, 2, WHITE);
     float st[20]; for (int i = 0; i < 10; i++) { float a = -PI / 2 + i * PI / 5, r = (i & 1) ? 3.6f : 8.5f; st[i * 2] = 14 + cosf(a) * r; st[i * 2 + 1] = 14.5f + sinf(a) * r; } m.poly(st, 10, WHITE);
@@ -838,6 +891,8 @@ static void buildArt() {
     for (int k = 0; k < 10; k++) { g_spr[SP_GOLD + k].n = 2; for (int f = 0; f < 2; f++) GM[k](g_spr[SP_GOLD + k].f[f], f); }
     void (*PM[7])(Img&, int) = { drawB2, drawF22, drawF35, drawChinook, drawSR71, drawCart, drawChickSand };
     for (int k = 0; k < 7; k++) { g_spr[SP_B2 + k].n = 2; for (int f = 0; f < 2; f++) PM[k](g_spr[SP_B2 + k].f[f], f); }
+    void (*CM[6])(Img&, int) = { drawGrill, drawR66, drawSmore, drawPBJ, drawRanch, drawDogCart };
+    for (int k = 0; k < 6; k++) { g_spr[SP_GRILL + k].n = 2; for (int f = 0; f < 2; f++) CM[k](g_spr[SP_GRILL + k].f[f], f); }
     // pickups
     // the small drops are dollar bills tumbling end over end (4 frames: flat, turning, edge-on, turning back)
     Anim& co = g_spr[SP_COIN]; co.n = 4; const int bw[4] = { 14, 9, 2, 9 };

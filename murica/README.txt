@@ -64,6 +64,9 @@ THE GAME
   carpet-bombing), the SR-71 (rare bonus: crosses the field in under a second, power-up + money bag),
   Bulk Club carts (fling toilet-paper 48-packs) and chicken sandwiches (spray waffle fries; closed on
   Sundays by your PC's clock).
+- The cookout and the open road: s'mores (catch fire and flick flaming goo), PB&Js (lob grape jelly),
+  Route 66 shields (fast, sharp switchbacks), ranch bottles (squirt a sweeping stream), backyard grills
+  (fling racks of ribs) and hot dog carts (park and launch live hot dogs at you).
 - Obstacles: trash cans (lid pops, garbage flies), CCTV camera poles (fire tracers at you) and traffic lights
   (green rolls in, red stops and fires a volley). They're tough and soak up bullets; ramming one hurts,
   but letting one drift past is free.

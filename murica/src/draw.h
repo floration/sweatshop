@@ -106,6 +106,9 @@ static void drawEnemy(Img& c, const Enemy& e) {
     if (e.type == E_HOLLY || e.type == E_FLAG) f = ((int)(e.t * 3)) & 1;
     if (e.type == E_B2) f = e.state;   // frame 1 is the stealth ghost
     if (e.type == E_F35) f = e.state == 1 ? 1 : 0;
+    if (e.type == E_SMORE) f = e.state == 1 ? 1 : 0;
+    if (e.type == E_RANCH) f = e.state == 1 && e.shootT < 0.2f ? 1 : 0;
+    if (e.type == E_GRILL || e.type == E_R66 || e.type == E_PBJ || e.type == E_DOGCART) f = ((int)(e.t * 5)) & 1;
     if (e.type == E_CHINOOK || e.type == E_CART || e.type == E_CHICKSAND || e.type == E_F22 || e.type == E_SR71) f = ((int)(e.t * 10)) & 1;
     if (e.type == E_TEDDY) f = e.state >= 1 ? 1 : 0;
     if (e.type == E_BELL) f = e.shootT < 0.4f ? (((int)(e.t * 12)) & 1) : (((int)(e.t * 2)) & 1);
@@ -187,6 +190,10 @@ static void drawWorld(Img& c) {
             case 17: c.line(x, y, x - s.vx * 0.03f, y - s.vy * 0.03f, 0xffaaaaaau, 2); c.disc(x, y, 4, BLACK); c.disc(x, y, 3, WHITE); c.pset((int)x, (int)y - 1, 0xffaa0000u); break;   // fastball
             case 18: c.disc(x, y, 5, BLACK); c.disc(x, y, 4, 0xffaa0000u); c.line(x, y - 4, x + 1, y - 7, 0xff550000u); c.pset((int)x - 1, (int)y - 2, WHITE); break;   // hot apple
             case 19: { c.disc(x, y, 7, BLACK); c.disc(x, y, 4, 0xff555555u); c.disc(x, y, 2, 0xffaaaaaau); float a = s.rot; c.pset((int)(x + cosf(a) * 6), (int)(y + sinf(a) * 6), 0xff555555u); break; }   // spare tire
+            case 25: { float a = s.rot, cx2 = cosf(a) * 7, sy2 = sinf(a) * 3; c.line(x - cx2, y - sy2, x + cx2, y + sy2, BLACK, 6); c.line(x - cx2, y - sy2, x + cx2, y + sy2, 0xff550000u, 4); c.pset((int)(x + cx2), (int)(y + sy2), WHITE); break; }   // rack of ribs
+            case 26: c.disc(x, y, 5, 0xffff7722u); c.disc(x, y, 3, 0xffffff44u); c.line(x, y, x - s.vx * 0.03f, y - s.vy * 0.03f, 0xffff7722u, 2); break;   // flaming marshmallow
+            case 27: c.disc(x, y, 5, BLACK); c.disc(x, y, 4, 0xff550000u); c.pset((int)x - 1, (int)y - 2, 0xffaa0000u); break;   // grape jelly glob
+            case 28: c.disc(x, y, 3, WHITE); c.pset((int)x + 1, (int)y + 1, 0xffaaaaaau); break;   // ranch
             case 20: c.rect((int)x - 6, (int)y - 6, 13, 13, BLACK); c.rect((int)x - 5, (int)y - 5, 11, 11, 0xffaa5500u); c.line(x - 5, y - 5, x + 5, y + 5, 0xff550000u); c.line(x - 5, y + 5, x + 5, y - 5, 0xff550000u); break;   // supply crate
             case 21: c.oEllipse(x, y, 3, 6, 0xff555555u); c.rect((int)x - 3, (int)y - 8, 7, 2, BLACK); break;   // falling bomb
             case 22: { float a = atan2f(s.vy, s.vx), cx2 = cosf(a) * 7, sy2 = sinf(a) * 7; c.line(x - cx2, y - sy2, x + cx2, y + sy2, BLACK, 4); c.line(x - cx2, y - sy2, x + cx2, y + sy2, WHITE, 2); c.disc(x - cx2, y - sy2, 2, 0xffff7722u); break; }   // heat-seeker

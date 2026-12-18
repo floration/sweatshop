@@ -128,6 +128,12 @@ static const Beast BEASTS[] = {
     { E_PICKUP, SP_PICKUP, 0, 2, "Pickup Truck", "wave 7", { "Lifted, flag flying, roaring down its lane.", "The dog in the back throws spare tires.", "Good boy. Bad truck." } },
     { E_LINEBACKER, SP_LINEBACKER, 0, 2, "Linebacker", "wave 8", { "Lines up, reads your row, then blitzes -", "juking left and right on the way in.", "Hut! Hut!" } },
     { E_HOLLY, SP_HOLLY, 0, 2, "Hollywood Sign", "wave 10", { "Rolls along the bottom on its hillside.", "Its spotlights fire beams at you.", "Obstacle: huge, tough, and drifting past is free." } },
+    { E_SMORE, SP_SMORE, 0, 2, "S'more", "wave 3", { "A marshmallow on a stick. Hovers, then", "catches fire and flicks flaming goo.", "Shoot it before it's toasted." } },
+    { E_PBJ, SP_PBJ, 0, 2, "PB&J", "wave 4", { "Cut on the diagonal, like Mom made it.", "Lobs globs of grape jelly.", "Crusts off!" } },
+    { E_R66, SP_R66, 0, 2, "Route 66", "wave 5", { "A highway shield cruising down a winding", "road: fast, with sharp switchbacks.", "Get your kicks." } },
+    { E_RANCH, SP_RANCH, 0, 2, "Ranch Bottle", "wave 6", { "Parks and squirts a long, sweeping stream", "of dressing across your row.", "Goes on everything. Including you." } },
+    { E_GRILL, SP_GRILL, 0, 2, "Backyard Grill", "wave 7", { "A kettle grill on wheels, smoking away.", "Flings racks of ribs. Three from wave 13.", "Well done!" } },
+    { E_DOGCART, SP_DOGCART, 0, 2, "Hot Dog Cart", "wave 9", { "Parks and launches live hot dogs at you.", "More per launch in later waves.", "Get 'em while they're hot!" } },
     { E_CHICKSAND, SP_CHICKSAND, 0, 2, "Chicken Sandwich", "wave 4", { "Flaps its bun and sprays waffle fries.", "Very polite about it. My pleasure!", "Closed Sundays (really: check your calendar)." } },
     { E_F22, SP_F22, 0, 2, "F-22 Raptor", "wave 6", { "Screams through on afterburner and fires", "one heat-seeker that steers after you", "for a couple of seconds. Shoot it down." } },
     { E_CART, SP_CART, 0, 2, "Bulk Club Cart", "wave 7", { "A warehouse-club cart heaped with bulk buys.", "Flings 48-packs of toilet paper. Tough.", "Drops a money bag: you saved so much." } },
@@ -408,6 +414,12 @@ static void selfTest() {
       g.enemyShot(520, PF_Y + 330, 60, PF_Y + 330, 200, 22); g.lob(600, PF_Y + 330, 60, PF_Y + 330, 20); g.lob(660, PF_Y + 330, 60, PF_Y + 330, 23); g.enemyShot(700, PF_Y + 330, 60, PF_Y + 330, 200, 24);
       { EShot sh; memset(&sh, 0, sizeof sh); sh.x = 460; sh.y = PF_Y + 330; sh.vy = 40; sh.kind = 21; sh.life = 6; g.es.push_back(sh); }
       shot("airforce"); }
+    { g.newGame(); g.en.clear(); g.es.clear(); g.wave = 12; g.bannerT = 0; const int T[6] = { E_GRILL, E_R66, E_SMORE, E_PBJ, E_RANCH, E_DOGCART };
+      for (int i = 0; i < 6; i++) { Enemy& e = g.spawn(T[i], 0); e.x = 230.0f + (i % 3) * 200; e.y = e.baseY = PF_Y + 90.0f + (i / 3) * 200; e.tx = 0; e.shootT = 5; e.stateT = 9; }
+      g.en[2].state = 1;
+      g.lob(520, PF_Y + 400, 60, PF_Y + 400, 25); g.enemyShot(580, PF_Y + 400, 60, PF_Y + 400, 200, 26); g.lob(640, PF_Y + 400, 60, PF_Y + 400, 27);
+      for (int i = 0; i < 5; i++) g.enemyShot(700.0f + i * 8, PF_Y + 400, 60, PF_Y + 400, 200, 28);
+      shot("cookout"); }
     { g.newGame(); g.en.clear(); for (int u = U_SHOTGUN; u <= U_CANDLE; u++) g.lv[u] = 4; g.feathers = 99; g.startWave(6); g.toSpawn = 0; g.bannerT = 0;
       for (int i = 0; i < 14; i++) { Enemy& e = g.spawn(E_VULTURE, PF_Y + 40.0f + i * 30); e.x = 640.0f + (i % 4) * 40; e.hp = e.maxhp = 1e6f; e.vx = -20; }
       for (int u = U_SHOTGUN; u <= U_CANDLE; u++) g.gadT[u] = 0.05f * (u - U_SHOTGUN);
