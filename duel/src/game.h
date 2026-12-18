@@ -1867,7 +1867,15 @@ static void gradeUndo(const float* in, float* o) {
     o[i] = clampf(x, 0, 1);
   }
 }
-static void pickupCol(int wi, float* o) { gradeUndo(WD[wi].col, o); }
+// (the target is the colour the weapon list actually shows: the gun's colour with the HUD's 12% grey grain mixed in
+//  (ui.frag vGrain, around 50% grey), which makes it a little softer than the raw colour; goochie: the shotgun
+//  pickup looked too orange next to it)
+static void pickupCol(int wi, float* o) {
+  const float G = 0.12f;
+  float t[3];
+  for (int i = 0; i < 3; i++) t[i] = WD[wi].col[i] * (1 - G) + 0.5f * G;
+  gradeUndo(t, o);
+}
 // a flat hexagonal plate (a 6-sided prism, radius r, thickness h) lying on the floor at p
 static void hexPlate(V3 p, float r, float h, const float* col) {
   V3 v[6];

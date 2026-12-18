@@ -70,7 +70,8 @@ number; every other hit, each shaft tick included, pops its own (goochie). Every
   guns (holding just the pistol you switch to the new gun), and it respawns after 5 s. Guns you don't have are greyed out in the
   weapon list (no colour, a 1x1 checkerboard dither). Every item sits on a glowing hexagonal plate in its colour (a weapon's plate and icon
   are drawn in the colour the F1 colour grade turns back into the gun's own colour, game.h gradeUndo, so with the
-  grade on they look like the weapon list);
+  grade on they look like the weapon list; the target is the list's colour as you see it, with the HUD's 12% grey
+  grain mixed in, so a little softer than the raw gun colour);
   the plate shrinks to about a third when the item is taken and springs back to full size when it respawns and can't be selected; the wheel skips them. Death takes them.
 
 WEAPON TUNING (F2): a two-column panel with every weapon number: damage, refire, speed, splash, radius,
