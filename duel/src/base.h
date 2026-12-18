@@ -83,9 +83,11 @@ static const ZapCol ZAP_PAL[] = {
   {"CYAN", {0.1f, 1, 1}}, {"ELECTRIC", {0.35f, 0.75f, 1}}, {"BLUE", {0.15f, 0.25f, 1}}, {"PURPLE", {0.5f, 0.15f, 1}},
   {"MAGENTA", {1, 0.1f, 0.9f}}, {"PINK", {1, 0.5f, 0.75f}}, {"PLASMA", {0.224f, 0.341f, 0.110f}},
   {"ROCKET", {0.937f, 0.227f, 0.047f}},
+  {"PLAYER", {1, 1, 1}}, {"ENEMY", {0, 0, 0}},  // (filled in when drawn: your colour, the enemy's colour)
 };
 static const int ZAP_NPAL = (int)(sizeof ZAP_PAL / sizeof ZAP_PAL[0]);
-static int gZapLineCol = 0, gZapFillCol = 1;
+static const int ZAP_PAL_PLAYER = 16, ZAP_PAL_ENEMY = 17;
+static int gZapLineCol = ZAP_PAL_PLAYER, gZapFillCol = ZAP_PAL_ENEMY;
 static uint32_t gFrameNo = 0;  // rendered frames so far (main loop; the shaft zap flicker counts these)
 static std::vector<Vtx> gSk;                         // textured characters (uv into the model texture)
 static V3 gCamPos, gCamR, gCamU, gCamF;

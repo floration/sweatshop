@@ -812,26 +812,55 @@ static void zapOutline(size_t from, size_t to, float t, int pi) {
   for (int ri = 0; ri < NR; ri++)
     RINGS[ri] = {std::max(4, gZapKinks + 8 * ri), gZapGap + gZapSpacing * ri, (4.0f + 2.0f * ri) * gZapViolence};
   float jit = minf(0.95f, 0.6f * gZapViolence);
-  const float* white = ZAP_PAL[gZapLineCol].c;  // (F3 ZIGZAG LINE, white by default)
+  // F3 ZIGZAG LINE / FILL: a palette colour, or PLAYER (your colour) / ENEMY (the enemy's), the defaults
+  auto palCol = [](int i) -> const float* {
+    if (i == ZAP_PAL_PLAYER) return P[0].col;
+    if (i == ZAP_PAL_ENEMY) return P[1].col;
+    return ZAP_PAL[std::max(0, std::min(ZAP_NPAL - 1, i))].c;
+  };
+  const float* white = palCol(gZapLineCol);
   // goochie: filled black, behind the players but over the world (gZapBg, see vk.h): each ring's inside is a black
   // fan from the body's middle, all fills first, then the white lines on top
   static std::vector<V3> ringPts[6];
-  const float* fc = ZAP_PAL[gZapFillCol].c;  // (F3 ZIGZAG FILL, black by default)
+  const float* fc = palCol(gZapFillCol);
   const float black[4] = {fc[0], fc[1], fc[2], 1};
   V3 nrm = norm(gCamPos - c);
   for (int ri = 0; ri < NR; ri++) {
     const Ring& R = RINGS[ri];
     std::vector<V3>& pts = ringPts[ri];
-    float a0 = rnd() * 2 * PI / R.nk;
-    pts.clear();
-    for (int k = 0; k < R.nk; k++) {
-      float a = a0 + (k + (rnd() - 0.5f) * jit) * 2 * PI / R.nk;
-      float fb = (a / (2 * PI) + 0.5f) * NB;
-      fb = fmodf(fb, (float)NB); if (fb < 0) fb += NB;
+    // goochie: spiky everywhere. The kinks used to be spaced evenly by angle around the body's middle, so where the
+    // outline is far from it (the legs) they came out wide and blunt. Now the padded silhouette is traced as a
+    // closed 2D curve (in the camera plane) and the kinks are spaced evenly along its length, each pushed along
+    // the curve's own outward normal.
+    const int NS = 192;
+    float cx[NS + 1], cyy[NS + 1], cl[NS + 1];
+    for (int i = 0; i < NS; i++) {
+      float fb = (float)i * NB / NS;
       int b0 = (int)fb % NB, b1 = (b0 + 1) % NB;
-      float base = sm[b0] + (sm[b1] - sm[b0]) * (fb - floorf(fb));
-      float rr = maxf(1.0f, base + R.pad + ((k & 1) ? -R.amp * 0.6f : R.amp) * (0.4f + 0.6f * rnd()));
-      pts.push_back(c + rt * (cosf(a) * rr) + up * (sinf(a) * rr));
+      float base = maxf(1.0f, sm[b0] + (sm[b1] - sm[b0]) * (fb - floorf(fb)) + R.pad);
+      float a = (fb / NB - 0.5f) * 2 * PI;
+      cx[i] = cosf(a) * base; cyy[i] = sinf(a) * base;
+    }
+    cx[NS] = cx[0]; cyy[NS] = cyy[0];
+    cl[0] = 0;
+    for (int i = 0; i < NS; i++) cl[i + 1] = cl[i] + sqrtf((cx[i + 1] - cx[i]) * (cx[i + 1] - cx[i]) + (cyy[i + 1] - cyy[i]) * (cyy[i + 1] - cyy[i]));
+    float L = cl[NS];
+    pts.clear();
+    if (L < 1) continue;
+    float s0 = rnd() * L / R.nk;
+    int seg = 0;
+    for (int k = 0; k < R.nk; k++) {
+      float sv = fmodf(s0 + (k + (rnd() - 0.5f) * jit) * L / R.nk + L, L);
+      seg = 0;
+      while (seg < NS - 1 && cl[seg + 1] < sv) seg++;
+      float f = (sv - cl[seg]) / maxf(1e-4f, cl[seg + 1] - cl[seg]);
+      float px = cx[seg] + (cx[seg + 1] - cx[seg]) * f, py = cyy[seg] + (cyy[seg + 1] - cyy[seg]) * f;
+      float tx = cx[seg + 1] - cx[seg], ty = cyy[seg + 1] - cyy[seg], tl = sqrtf(tx * tx + ty * ty);
+      float nx = tl > 1e-4f ? ty / tl : px, ny = tl > 1e-4f ? -tx / tl : py;
+      if (nx * px + ny * py < 0) { nx = -nx; ny = -ny; }  // (outward: away from the middle)
+      float off = ((k & 1) ? -R.amp * 0.6f : R.amp) * (0.4f + 0.6f * rnd());
+      px += nx * off; py += ny * off;
+      pts.push_back(c + rt * px + up * py);
     }
     pts.push_back(pts[0]);
     pts.push_back(pts[1]);  // (one past the start so the closing corner is joined)

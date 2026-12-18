@@ -110,8 +110,8 @@ static GradeKnob gCharK[] = {
   {"zz_thick", "ZIGZAG THICKNESS %", 10, 800, 10, 100, 100},
   {"zz_gap", "ZIGZAG BODY GAP", -10, 60, 1, 3, 3},
   {"zz_spacing", "ZIGZAG RING SPACING", 0, 60, 1, 6, 6},
-  {"zz_line", "ZIGZAG LINE", 0, 15, 1, 0, 0},  // (palette index into base.h ZAP_PAL, shown by name, wraps)
-  {"zz_fill", "ZIGZAG FILL", 0, 15, 1, 1, 1},
+  {"zz_line2", "ZIGZAG LINE", 0, 17, 1, 16, 16},  // (palette index into base.h ZAP_PAL, shown by name, wraps;
+  {"zz_fill2", "ZIGZAG FILL", 0, 17, 1, 17, 17},  //  new keys so the PLAYER / ENEMY defaults replace saved ones)
 };
 static const int CHK_ZZ_LINE = 17, CHK_ZZ_FILL = 18;
 // the enemy's colour (rail, trails, name): the green of its matcap, turned by ENEMY HUE

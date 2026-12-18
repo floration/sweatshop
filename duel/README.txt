@@ -307,7 +307,10 @@ CONTROLS (the defaults: every one is an action you can rebind in OPTIONS > HOTKE
                       default 3) and RING SPACING (extra distance per further ring, default 6).
                       ZIGZAG LINE / ZIGZAG FILL - the line's and the fill's colour, stepping (and wrapping)
                       through WHITE, BLACK, GREY, RED, ORANGE, YELLOW, LIME, GREEN, CYAN, ELECTRIC, BLUE,
-                      PURPLE, MAGENTA, PINK, PLASMA, ROCKET (defaults white line, black fill).
+                      PURPLE, MAGENTA, PINK, PLASMA, ROCKET, PLAYER (your colour) and ENEMY (the enemy's
+                      colour, follows ENEMY HUE). Defaults: PLAYER line, ENEMY fill.
+                      The kinks are spaced evenly along the outline's length (not by angle around the body's
+                      middle), so they're just as spiky around the legs as around the upper body.
                       ENEMY HUE - turns the hue of the enemy's shiny green matcap (and its rail / trail / name
                       colour) by this many degrees (default 0 = green).
                       RESET CHARACTER puts them back. All saved in duel.cfg.
