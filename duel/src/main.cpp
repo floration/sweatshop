@@ -1370,9 +1370,10 @@ static void drawHud(bool scores) {
     float ox = d.vx * 130 * u * tt, oy = -(140 * u * tt - 0.5f * 360 * u * tt * tt);
     float a = clampf((DMGNUM_LIFE - tt) / 0.3f, 0, 1);
     float pop = tt < 0.08f ? 1.0f + (0.08f - tt) / 0.08f * 0.4f : 1.0f;  // a quick pop as it appears
-    float sz = (d.v >= 50 ? 2.5f : 1.75f) * u * pop;
+    // goochie: one size for every hit (no bigger numbers for big damage), half the old size
+    float sz = 0.875f * u * pop;
     char b[16]; snprintf(b, sizeof b, "%d", d.v);
-    text(floorf(sx + ox), floorf(sy + oy), floorf(sz), b, 1, 1, 1, a, 1);
+    text(floorf(sx + ox), floorf(sy + oy), sz, b, 1, 1, 1, a, 1);
   }
   // crosshair
   float cx = floorf(W / 2), cy = floorf(H / 2), g = 3 * u, l = 5 * u, t = maxf(1, floorf(u * 0.7f));
