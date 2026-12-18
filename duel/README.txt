@@ -204,7 +204,9 @@ CONTROLS (the defaults: every one is an action you can rebind in OPTIONS > HOTKE
                   bound to.
   (start)         the game opens on the MAIN MENU (currant red, with the left and right thirds of the screen
                   black), with no match running. The DUEL title's four letters are spread evenly across
-                  the red middle third, centred (equal margins at both ends; the D-U gap is 75% of the others
+                  the red middle third, centred. Bottom right sits goochie's ring logo: flat concentric
+                  slanted rings, one per gun in its colour (SHAFT outermost .. PISTOL innermost), no shadow,
+                  under the grain (main.cpp drawWeaponLogo) (equal margins at both ends; the D-U gap is 75% of the others
                   so the spacing looks balanced). The whole menu (and any F1 / F2 / F3 panel open on it) has
                   film grain laid over it at 12%: monochrome Gaussian noise, one value per pixel, unblurred, drawn
                   procedurally in ui.frag (font.h uiGrain). In a match the same grain is mixed

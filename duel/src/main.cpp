@@ -690,6 +690,34 @@ static void drawHotkeys() {
   }
 }
 
+// goochie's logo (uploads\image.png): flat concentric rings seen at a slant, one ring per gun in the gun's colour
+// (outermost SHAFT .. innermost PISTOL). Each band is the space between two ellipses: the inner one is narrower,
+// flatter and sits a little higher, so a band is thickest at its sides and bottom and thin across the top, and the
+// rings get thinner and closer together toward the middle. Drawn in the main menu's bottom-right corner, before the
+// grain goes over everything, with no shadow.
+static void drawWeaponLogo(float cx, float cy, float rx) {
+  const int SEG = 72;
+  const float FLAT = 0.42f;  // ellipse height / width
+  V3 n = {0, 0, 1};
+  for (int w = 0; w < NW; w++) {
+    float k = (float)w / NW;
+    float ro = rx * (1 - k * 0.86f);                     // this ring's outer half-width
+    float th = rx * 0.11f * (1 - k * 0.55f);              // its thickness at the sides
+    float oy = cy - rx * 0.05f * k;                       // inner rings ride slightly higher
+    float rxo = ro, ryo = ro * FLAT;
+    float rxi = ro - th, ryi = ro * FLAT - th * 0.45f;    // thin across the top / bottom...
+    float iy = oy - th * 0.22f;                           // ...thinner on top: the inner edge rides up
+    const float* c3 = WD[w].col;
+    float c[4] = {c3[0], c3[1], c3[2], 1};
+    for (int s = 0; s < SEG; s++) {
+      float a0 = 6.2831853f * s / SEG, a1 = 6.2831853f * (s + 1) / SEG;
+      V3 o0 = {cx + cosf(a0) * rxo, oy + sinf(a0) * ryo, 0}, o1 = {cx + cosf(a1) * rxo, oy + sinf(a1) * ryo, 0};
+      V3 i0 = {cx + cosf(a0) * rxi, iy + sinf(a0) * ryi, 0}, i1 = {cx + cosf(a1) * rxi, iy + sinf(a1) * ryi, 0};
+      pv(gUi, o0, n, c, -1, -1); pv(gUi, o1, n, c, -1, -1); pv(gUi, i1, n, c, -1, -1);
+      pv(gUi, o0, n, c, -1, -1); pv(gUi, i1, n, c, -1, -1); pv(gUi, i0, n, c, -1, -1);
+    }
+  }
+}
 static void drawMenu() {
   float u = maxf(1, floorf(gScrH / 360));
   if (gHotkeys) {
@@ -754,6 +782,11 @@ static void drawMenu() {
     text(cx, y, sc, lab, 1, 1, 1, 1, 1);
     if (sel) hoverUnderline(cx - textW(lab, sc) * 0.5f, y, sc, lab);
     y += gItemH * 1.8f;
+  }
+  // the gun-colour ring logo, bottom-right of the main menu (in the black right third), before the grain
+  if (!gInMatch) {
+    float rx = 26 * u;
+    drawWeaponLogo(gScrW - 14 * u - rx, gScrH - 14 * u - rx * 0.42f, rx);
   }
 }
 
