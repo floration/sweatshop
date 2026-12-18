@@ -253,18 +253,22 @@ struct Engine {
                 vec3 n = b.spotN; vec3 A[N + 1], Bp[N + 1];
                 for (int i = 0; i <= N; i++) { float an = i * 2 * PI / N; vec3 off = u * cosf(an) + w * sinf(an); A[i] = b.head + off * .25f; vec3 aim = b.spot + off * b.spotR, dir = aim - A[i];
                     float dn = dot(dir, n); float s_ = b.ground && dn < -1e-3f ? dot(b.spot - A[i], n) / dn : 1.0f; Bp[i] = A[i] + dir * tclamp(s_, .2f, 3.0f);
-                    if (b.ground) { vec3 q = Bp[i] - b.spot; float ql = len(q), mx = b.spotR * 2.2f; if (ql > mx) Bp[i] = b.spot + q * (mx / ql); } }   // a grazing beam's ellipse is kept from smearing far across the ground
+                    if (b.ground) { vec3 q = Bp[i] - b.spot; float ql = len(q), mx = b.spotR * 1.5f; if (ql > mx) Bp[i] = b.spot + q * (mx / ql); } }   // a grazing beam's ellipse is kept from smearing far across the ground
                 // the beam itself, always the whole way: even with the lamp off screen, behind the camera, or the lens inside the beam
                 bool lampSeen = true;
-                // drawn as one smooth sheet turned to face the camera (a volume of light seen from outside): bright along the
-                // axis, falling to nothing at the edges, so there are no faces to drop out or to pile up on each other.
-                // It runs a little past the spot so the ground (depth mask) trims its end against the pool.
-                if (lampSeen) { const int AC = 8; vec3 C[S + 1]; vec3 sd[S + 1]; float rr[S + 1];
-                    for (int k = 0; k <= S; k++) { float t = (float)k / S * 1.06f; C[k] = mix(b.head, b.spot, t); vec3 vd = C[k] - g.camPos; vec3 s_ = cross(f, vd); sd[k] = len(s_) > 1e-5f ? norm(s_) : u; rr[k] = lerpf(.25f, b.spotR, t); }
+                // a real cone from the lamp to the ground, front faces only (no back faces, so the two sides never pile up).
+                // Each corner is brighter the more squarely it faces you and fades at the silhouette, so it reads as a
+                // volume of light rather than a hard-edged shell. Seen from inside the cone, nothing is drawn.
+                if (lampSeen) {
                     for (int k = 0; k < S; k++) { float t0 = (float)k / S, t1 = (float)(k + 1) / S; float I0 = 85 * (1 - t0) * (1 - t0) + 22, I1 = 85 * (1 - t1) * (1 - t1) + 22;
-                        for (int a = 0; a < AC; a++) { float s0 = -1 + 2.0f * a / AC, s1 = -1 + 2.0f * (a + 1) / AC; auto prof = [](float s) { float q = 1 - s * s; return 2.1f * q * sqrtf(q); };
-                            vec3 Pq[4] = { C[k] + sd[k] * (rr[k] * s0), C[k] + sd[k] * (rr[k] * s1), C[k + 1] + sd[k + 1] * (rr[k + 1] * s1), C[k + 1] + sd[k + 1] * (rr[k + 1] * s0) };
-                            float Iq[4] = { I0 * prof(s0), I0 * prof(s1), I1 * prof(s1), I1 * prof(s0) }; poly(Pq, Iq, 4, .55f); } } }
+                        vec3 c0 = mix(b.head, b.spot, t0), c1 = mix(b.head, b.spot, t1);
+                        for (int i = 0; i < N; i++) {
+                            vec3 Pq[4] = { mix(A[i], Bp[i], t0), mix(A[i + 1], Bp[i + 1], t0), mix(A[i + 1], Bp[i + 1], t1), mix(A[i], Bp[i], t1) };
+                            vec3 mid = (Pq[0] + Pq[1] + Pq[2] + Pq[3]) * .25f, nr = cross(Pq[1] - Pq[0], Pq[3] - Pq[0]); if (dot(nr, mid - (c0 + c1) * .5f) < 0) nr = nr * -1.0f;   // pointing out of the cone
+                            if (dot(nr, g.camPos - mid) <= 0) continue;   // a back face
+                            float Iq[4]; for (int q = 0; q < 4; q++) { vec3 rad = Pq[q] - (q < 2 ? c0 : c1); float rl = len(rad); vec3 vw = g.camPos - Pq[q]; float vl = len(vw);
+                                float face = rl > 1e-4f && vl > 1e-4f ? clampf(dot(rad * (1 / rl), vw * (1 / vl)), 0, 1) : 1; Iq[q] = (q < 2 ? I0 : I1) * 1.5f * powf(face, .8f); }
+                            poly(Pq, Iq, 4, .55f); } } }
                 // the pool of light where it lands: the cone's own footprint, bright in the middle, soft at the rim
                 if (b.ground) { vec3 ctr = b.spot + n * .03f; const int RN = 5; static const float RF[RN] = { 0, .3f, .58f, .82f, 1 }, RI[RN] = { 118, 108, 82, 42, 0 };   // rings out from the middle: a soft falloff to nothing
                     // the rim stops where a wall or box stands in the way along the ground, so the pool never spills over them

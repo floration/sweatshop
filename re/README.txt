@@ -24,7 +24,8 @@ rings and the view washed out, stronger the more squarely and closely you aim it
 Only the room you're in is live: rooms joined by open doorways count as one place, a transition door or stairs
 separate two. Enemies elsewhere don't move and aren't drawn (and can't cross a transition door), and the items and
 realtime geometry of other rooms are skipped.
-The searchlight's beam is one smooth camera-facing sheet (bright core, soft edges, no faces to drop out), and its pool
+The searchlight's beam is a cone from the lamp to the ground drawn with front faces only (no back faces doubling up),
+each face brighter the more squarely it faces you and fading at the silhouette; cut cleanly at the lens. Its pool
 on the ground fades out in rings. The pool floats just clear of the mud's bumps (no flicker), stops at walls and boxes,
 and a grazing beam's footprint is kept to a couple of light-widths so it doesn't smear across the yard.
 
