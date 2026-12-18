@@ -103,6 +103,13 @@ static GradeKnob gCharK[] = {
   {"gib_fade", "GIB FADE MS", 150, 2000, 50, 600, 600},  // how long a gibbed body takes to dissolve away
   {"e_hue", "ENEMY HUE", 0, 350, 10, 0, 0},             // hue-rotates the enemy's shiny green matcap and colour
   {"sh_dark2", "SHADOW DARKNESS %", 0, 100, 1, 5, 5},  // the player blob shadow's darkness (the same at any height)
+  // the shaft's electrocution zig-zags (skel.h zapOutline)
+  {"zz_rings", "ZIGZAG RINGS", 0, 6, 1, 2, 2},
+  {"zz_kinks", "ZIGZAG KINKS", 4, 80, 2, 22, 22},
+  {"zz_violence", "ZIGZAG VIOLENCE %", 0, 500, 10, 100, 100},
+  {"zz_thick", "ZIGZAG THICKNESS %", 10, 800, 10, 100, 100},
+  {"zz_gap", "ZIGZAG BODY GAP", -10, 60, 1, 3, 3},
+  {"zz_spacing", "ZIGZAG RING SPACING", 0, 60, 1, 6, 6},
 };
 // the enemy's colour (rail, trails, name): the green of its matcap, turned by ENEMY HUE
 static const float ENEMY_BASE[3] = {0.66f, 1.0f, 0.0f};
@@ -116,6 +123,9 @@ static void charUpdate() {
   gGibFadeMs = gCharK[8].v;
   gEnemyHue = gCharK[9].v;
   gShadowDark = gCharK[10].v / 100.0f;  // (new cfg key sh_dark2 so the new 5% default replaces a saved 60)
+  gZapRings = gCharK[11].v; gZapKinks = gCharK[12].v;
+  gZapViolence = gCharK[13].v / 100.0f; gZapThick = gCharK[14].v / 100.0f;
+  gZapGap = (float)gCharK[15].v; gZapSpacing = (float)gCharK[16].v;
   hueRotate(ENEMY_BASE, (float)gEnemyHue, P[1].col);
   // flat world colours: the map mesh is rewritten only when a setting actually changed
   static int last[11];

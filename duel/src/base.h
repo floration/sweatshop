@@ -70,6 +70,11 @@ static std::vector<Vtx> gW, gFx, gVm, gVmFx, gUi;  // world, glow, view model, v
 static std::vector<Vtx> gTop;
 // drawn right after the world with no depth test: over the world, under the player models (the shaft's zig-zags)
 static std::vector<Vtx> gZapBg;
+// the shaft's zig-zag rings (skel.h zapOutline), set from F3 CHARACTER: how many rings, kinks on the first ring (each
+// further ring gets 8 more), violence (kink size and angle jitter, x1 = 1), line thickness (x1 = 1), the first
+// ring's gap from the body and the gap between rings (Quake units)
+static int gZapRings = 2, gZapKinks = 22;
+static float gZapViolence = 1, gZapThick = 1, gZapGap = 3, gZapSpacing = 6;
 static uint32_t gFrameNo = 0;  // rendered frames so far (main loop; the shaft zap flicker counts these)
 static std::vector<Vtx> gSk;                         // textured characters (uv into the model texture)
 static V3 gCamPos, gCamR, gCamU, gCamF;

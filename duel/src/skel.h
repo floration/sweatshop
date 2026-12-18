@@ -803,21 +803,28 @@ static void zapOutline(size_t from, size_t to, float t, int pi) {
   // goochie: two separate zig-zag outlines, an inner and an outer one, both reshaped (new random kinks) every time
   // the skeleton flicker switches (zapStep). Each is a closed loop of big cartoon kinks, alternately out and in,
   // each at a jittered angle.
+  // F3 CHARACTER ZIGZAG knobs (base.h): ring count, kinks (first ring; +8 per further ring), violence, thickness,
+  // gap from the body, spacing between rings. Defaults give the old {22 kinks, pad 3, amp 4} / {30, 9, 6} pair.
   struct Ring { int nk; float pad, amp; };
-  const Ring RINGS[2] = {{22, 3.0f, 4.0f}, {30, 9.0f, 6.0f}};
+  const int NR = std::max(0, std::min(6, gZapRings));
+  if (NR == 0) return;
+  Ring RINGS[6];
+  for (int ri = 0; ri < NR; ri++)
+    RINGS[ri] = {std::max(4, gZapKinks + 8 * ri), gZapGap + gZapSpacing * ri, (4.0f + 2.0f * ri) * gZapViolence};
+  float jit = minf(0.95f, 0.6f * gZapViolence);
   const float white[3] = {1, 1, 1};
   // goochie: filled black, behind the players but over the world (gZapBg, see vk.h): each ring's inside is a black
-  // fan from the body's middle, all fills first, then both white lines on top
-  static std::vector<V3> ringPts[2];
+  // fan from the body's middle, all fills first, then the white lines on top
+  static std::vector<V3> ringPts[6];
   const float black[4] = {0, 0, 0, 1};
   V3 nrm = norm(gCamPos - c);
-  for (int ri = 0; ri < 2; ri++) {
+  for (int ri = 0; ri < NR; ri++) {
     const Ring& R = RINGS[ri];
     std::vector<V3>& pts = ringPts[ri];
     float a0 = rnd() * 2 * PI / R.nk;
     pts.clear();
     for (int k = 0; k < R.nk; k++) {
-      float a = a0 + (k + (rnd() - 0.5f) * 0.6f) * 2 * PI / R.nk;
+      float a = a0 + (k + (rnd() - 0.5f) * jit) * 2 * PI / R.nk;
       float fb = (a / (2 * PI) + 0.5f) * NB;
       fb = fmodf(fb, (float)NB); if (fb < 0) fb += NB;
       int b0 = (int)fb % NB, b1 = (b0 + 1) % NB;
@@ -828,14 +835,15 @@ static void zapOutline(size_t from, size_t to, float t, int pi) {
     pts.push_back(pts[0]);
     pts.push_back(pts[1]);  // (one past the start so the closing corner is joined)
   }
-  for (int ri = 0; ri < 2; ri++) {
+  for (int ri = 0; ri < NR; ri++) {
     const std::vector<V3>& pts = ringPts[ri];
     for (size_t k = 0; k + 2 < pts.size(); k++) {
       pv(gZapBg, c, nrm, black, MAT_EMIT, 0); pv(gZapBg, pts[k], nrm, black, MAT_EMIT, 0); pv(gZapBg, pts[k + 1], nrm, black, MAT_EMIT, 0);
     }
   }
-  for (int ri = 0; ri < 2; ri++)
-    ribbonSolid(ringPts[ri].data(), (int)ringPts[ri].size(), maxf(0.6f, dist * 0.0015f), white, 0, &gZapBg);
+  float w = maxf(0.6f, dist * 0.0015f) * gZapThick;
+  for (int ri = 0; ri < NR; ri++)
+    ribbonSolid(ringPts[ri].data(), (int)ringPts[ri].size(), w, white, 0, &gZapBg);
 }
 
 // ---- drawing (2D, software) ---------------------------------------------------------------------------------------
