@@ -1509,7 +1509,7 @@ static bool ragCollide(V3 a, V3 b, float r, V3& hit, V3& n) {
 // heel has been over the last FT_LIFE seconds, drawn as one jointed ribbon (the same gap-free strip as the rocket
 // trails), thin and clear at the old end, in the player's colour at the heel
 static const int FT_MAX = 160;  // (room for a regenerating player's 5x longer trail)
-static const float FT_LIFE = 0.25f, FT_REGEN_K = 5;  // goochie: trails linger 5x longer while regenerating
+static const float FT_LIFE = 1.25f;  // goochie: the long (5x) trails are now always on, regen or not
 struct FootTrail { V3 p[FT_MAX]; float t[FT_MAX]; int n; float lastT; };
 static FootTrail gFoot[2][2];  // [player][foot]
 static void footTrail(FootTrail& ft, const Player& p, V3 feet, float t) {
@@ -1517,7 +1517,7 @@ static void footTrail(FootTrail& ft, const Player& p, V3 feet, float t) {
   ft.lastT = t;
   if (!p.alive) return;
   int k = 0;
-  float life = FT_LIFE * (p.regen ? FT_REGEN_K : 1);
+  float life = FT_LIFE;
   while (k < ft.n && t - ft.t[k] > life) k++;
   if (k) { for (int i = k; i < ft.n; i++) { ft.p[i - k] = ft.p[i]; ft.t[i - k] = ft.t[i]; } ft.n -= k; }
   if ((ft.n == 0 || len(feet - ft.p[ft.n - 1]) > 2) && (ft.n == 0 || t - ft.t[ft.n - 1] > 1.0f / 90)) {

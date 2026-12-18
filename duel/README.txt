@@ -88,7 +88,7 @@ MOVEMENT (F4 or the menu switches VQ3 / CPM, as in DeFRaG)
     dots and the impact flares still glow).
   MUZZLE FLASH: in first person every gun's flash sits where the LG beam starts on screen.
   FOOT TRAIL: every player leaves a short glowing trail from each foot in their colour, starting inside the
-    heel (the heels are found on the model's mesh at load and follow the animation). Each is the last 0.25 s
+    heel (the heels are found on the model's mesh at load and follow the animation). Each is the last 1.25 s
     of where that heel was, drawn as one jointed ribbon like the rocket trails, so it never breaks or doubles
     up; thin and clear at the old end, a white core at the heel. Cut on death, respawn and teleport. F1
     HITBOXES marks the heel points with small cyan crosses.
@@ -107,7 +107,7 @@ MOVEMENT (F4 or the menu switches VQ3 / CPM, as in DeFRaG)
 Rules: 100 health on spawn and health never ticks down.
 HEALTH REGEN: there are no health pickups. 5 s after your last hit, health climbs back to 100, 1 every 200 ms.
   Starting a regen plays a rising chime that carries across the whole map (you hear the enemy start healing),
-  and while regenerating, that player's foot trails linger 5x longer and they drop small team-coloured plus signs
+  and while regenerating, that player drops small team-coloured plus signs
   that fall, stop where they land and stay ~3 s (a trail of them). Any hit stops it and restarts the 5 s wait.
 ROCKETS AND GRENADES carry a twinkling white star glint; grenades also have a fast-pulsing white halo. Your own splash hurts you for its full damage (100% self
 damage on everything) and knocks you back fully (rocket jumps).
