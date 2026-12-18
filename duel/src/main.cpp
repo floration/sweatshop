@@ -1135,27 +1135,22 @@ static void drawHud(bool scores) {
     text(80 * u, by, big, pc, 1, 1, 1);
   }
   if (gPickT > 0) text(14 * u, by - 26 * u, 1.5f * u > 1 ? floorf(1.5f * u) : u, gPick, 1, 1, 0.6f, minf(gPickT, 1.0f));
-  // current weapon ammo
-  const WeapDef& wd = WD[me.weapon];
-  // (only the pistol counts rounds: every other gun has endless ammo, so no number)
-  if (!infiniteAmmo(me.weapon)) hudNumber(W - 14 * u, by, big, me.ammo[me.weapon], wd.col[0], wd.col[1], wd.col[2], 2);
-  if (me.weapon == W_PISTOL && pistolReloading(me)) text(W - 14 * u, by - 20 * u, small, "RELOADING", 1, 1, 1, 1, 2);
-  text(W - 14 * u, by - 10 * u, small, wd.name, 0.8f, 0.8f, 0.8f, 1, 2);  // the current weapon's name (no binds)
-  // weapon bar: ammo and the shared refire timer of each gun
-  // goochie: every gun in one cherry colour (#DE3163); the selected gun's line on top is crimson (#DC143C)
+  // weapon list (goochie): no separate current-weapon name / ammo any more; the guns are stacked vertically in the
+  // bottom-right corner where that was, the last one level with the bottom of the health number. No ammo counts;
+  // the pistol's slot says RELOAD while it reloads. Each slot shows its refire timer along the bottom.
+  // goochie: every gun in one cherry colour (#DE3163); the selected gun's mark at the left is crimson (#DC143C)
   const float CHERRY[3] = {0.871f, 0.192f, 0.388f}, CRIMSON[3] = {0.863f, 0.078f, 0.235f};
-  float sw = 64 * u, sh = 22 * u, gap = 4 * u, x0 = W / 2 - (sw * NW + gap * (NW - 1)) / 2, y0 = H - sh - 8 * u;
+  float sw = 80 * u, sh = 16 * u, gap = 3 * u;
+  float yb = by + capH(big);  // the list's bottom edge
+  float x0 = W - 14 * u - sw, ytop = yb - (sh * NW + gap * (NW - 1));
   for (int w = 0; w < NW; w++) {
-    float x = x0 + w * (sw + gap);
+    float x = x0, y0 = ytop + w * (sh + gap);
     bool cur = w == me.weapon;
     uiRect(x, y0, sw, sh, 0, 0, 0, cur ? 0.6f : 0.35f);
-    if (cur) { uiRect(x, y0 - u, sw, u, CRIMSON[0], CRIMSON[1], CRIMSON[2], 1); }
+    if (cur) { uiRect(x - 2 * u, y0, u, sh, CRIMSON[0], CRIMSON[1], CRIMSON[2], 1); }
     char s[48]; snprintf(s, sizeof s, "%s", WD[w].name);  // no hotkey numbers (goochie)
     text(x + 3 * u, y0 + 3 * u, small, s, cur ? 1.0f : 0.6f, cur ? 1.0f : 0.6f, cur ? 1.0f : 0.6f);
-    if (w == W_PISTOL && pistolReloading(me)) snprintf(s, sizeof s, "RELOAD");
-    else if (infiniteAmmo(w)) s[0] = 0;
-    else snprintf(s, sizeof s, "%d", me.ammo[w]);
-    text(x + sw - 3 * u, y0 + 11 * u, small, s, CHERRY[0], CHERRY[1], CHERRY[2], 1, 2);
+    if (w == W_PISTOL && pistolReloading(me)) text(x + sw - 3 * u, y0 + 3 * u, small, "RELOAD", CHERRY[0], CHERRY[1], CHERRY[2], 1, 2);
     float k = me.cd[w] > 0 && me.cdMax[w] > 0 ? clampf(me.cd[w] / me.cdMax[w], 0, 1) : 0;
     if (k > 0) uiRect(x + 3 * u, y0 + sh - 3 * u, (sw - 6 * u) * (1 - k), u, 1, 1, 1, 0.8f);
     else uiRect(x + 3 * u, y0 + sh - 3 * u, sw - 6 * u, u, CHERRY[0], CHERRY[1], CHERRY[2], 0.5f);

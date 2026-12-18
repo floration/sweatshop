@@ -17,7 +17,10 @@ down. It grows from 40% to full size (1.1x the hitbox radius) as they come down 
 ground, but never fades: it's always SHADOW DARKNESS dark (5% by default), fog or not. It's drawn in the
 effects pass, which is now premultiplied (vk.h blend 3): glows still add, the shadow darkens.
 
-HUD: the score at the top is just "your frags : theirs" (no names). The match clock sits in the top-left corner,
+HUD: the guns are listed top to bottom in the bottom-right corner (the last one level with the bottom of the health
+number), the current one marked by a crimson bar at its left; no ammo counts and no separate current-weapon name
+(the pistol's slot says RELOAD while reloading); each slot's bottom line shows its refire timer.
+The score at the top is just "your frags : theirs" (no names). The match clock sits in the top-left corner,
 as big as the health number: the seconds left as one number (10 minutes = 600) counting down by 1 every
 second and holding at 0. There's no
 top-left status line, frag feed or FPS / UPS readout (the bot mode and physics show in the menu and F1 panel).
