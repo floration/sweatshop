@@ -29,8 +29,7 @@ static bool skullTone(vec3& out) {
 static bool skullFromGlb(CMesh& m, ZPaint& P, ARect r, float chin, float top, vec3 eyes[2], float flip = 1) {
     const Model* md = g_models.get(SKULL_GLB); if (!md || !md->ok) return false;
     float H = md->mx.y - md->mn.y; if (H < 1e-6f) return false; float k = (top - chin) / H;
-    int img = -1; for (auto& t : md->tris) if (t.img >= 0) { img = t.img; break; }
-    for (int y = 0; y < r.h; y++) for (int x = 0; x < r.w; x++) {
+    int img = -1; for (auto& t : md->tris) if (t.img >= 0) { img = t.img; break; }    for (int y = 0; y < r.h; y++) for (int x = 0; x < r.w; x++) {
         vec3 c = img >= 0 ? g_models.sample(img, (x + .5f) / r.w, (y + .5f) / r.h) : md->tris[0].tint; P.at(r.x + x, r.y + y) = c; }
     m.v.clear(); m.n.clear(); m.f.clear();
     auto U = [&](float u) { u -= floorf(u); return (u8)tclamp((int)(r.x + u * r.w), r.x, r.x + r.w - 1); };

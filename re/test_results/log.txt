@@ -2,6 +2,7 @@ font Determination: ok (h 16, cap 3-11)
 font atwriter (in game): ok (h 16, cap 3-12)
 font atwriter: 14 missing characters borrowed from Determination
 models: 64 .glb files found (models\ next to the exe, or any <folder>\models\)
+model models\PSX_BoneSkull: texture models\BoneSkull_128px.png
 world mesh: 36396 polygons, 62 textures
 models: 64 .glb files found (models\ next to the exe, or any <folder>\models\)
 model button_etx_black_1.glb             ok 0.14 x 0.04 x 0.14 m, 228 tris
@@ -74,14 +75,14 @@ scene scenes\sample.scn: 3 floors, 6 rooms, 9 doors/windows, 15402 faces, 11 cam
 round trip: identical (15132 chars)
 round trip values: boxes and rooms preserved
 baked hallA in 172 ms
-baked hallB in 140 ms
-baked corrW in 125 ms
+baked hallB in 141 ms
+baked corrW in 140 ms
 baked corrE in 188 ms
 baked office in 203 ms
-baked store in 203 ms
-baked archive in 141 ms
-baked yardA in 109 ms
-baked yardB in 141 ms
+baked store in 219 ms
+baked archive in 140 ms
+baked yardA in 110 ms
+baked yardB in 140 ms
 baked yardC in 125 ms
 baked yardD in 125 ms
 walk: frame 132 camera -> hallB at 4.49 6.66
@@ -127,7 +128,7 @@ zombie turning: guard came round 43 deg at x1, 129 deg at x3 in 0.5 s (ok); craw
 zombie speed: guard moved 0.73 m at x1, 1.46 m at x2 (ok); saved as "speed line kept"
 blood: pool centre red 8 in the dark, 132 in the flashlight (was a fixed 70 before)
 fp: Q -> phase 1 (target 0)
-fp: baked the first-person view in 171 ms
+fp: baked the first-person view in 172 ms
 fp: gun 15% up after 0.1 s
 fp: recoil moved the crosshair 11.9 px UP, 4.0 px left of the mouse
 fp: moved the mouse 6 px right: the crosshair is still 10.9 px above the mouse (kick kept, was 11.2)

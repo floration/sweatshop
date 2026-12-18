@@ -193,8 +193,11 @@ TEST MODE (30 fps, like the original hardware games)
   point of health. Shot dead it collapses over 1.1 s and then lies completely still. Its eyes burn orange-red like the crawler's (same glow, same trails, same dying flicker); it uses its own 8-bit atlas (VRAM x448 y256). Speed and turning come from the
   editor's per-type settings like the others.
   Both monsters wear StarkCrafts' PSX bone skull (goochie's uploads\PSX_BoneSkull_byStarkCrafts.zip): build.bat
-  unpacks the zip and puts models\PSX_BoneSkull.obj / .mtl / .png (its 128px texture) next to the exe, read at run time
-  like the props, never embedded. The model loader reads Wavefront .obj as well as .glb now.
+  unpacks the zip and puts models\PSX_BoneSkull.obj, .mtl and BoneSkull_128px.png next to the exe (or drop those three
+  in models\ yourself), read at run time like the props, never embedded. The model loader reads Wavefront .obj as well
+  as .glb now. An .obj's texture is the mtl's map_Kd found by file name beside the model; when the mtl points at some
+  other PC's disk (this one says C:/Users/stark/Downloads/Head (2).png) it takes the image beside the model whose name
+  shares the most with the model's (BoneSkull_128px.png for PSX_BoneSkull.obj). re_log.txt says which it used.
   The crawler's bones (and the worm's legs) take their colour from the skull: its texture is averaged over the texels the
   model uses, and the bone is painted in that tone, smooth like the skull (soft blotches, no brown stains, cracks or pores). It is scaled to each head, its colour
   texture resampled into the monster's atlas, and it brings its own jaw. Without the file they fall back to the old

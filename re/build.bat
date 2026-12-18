@@ -30,13 +30,15 @@ for %%z in (uploads\*.zip) do if not exist "obj\unpack\%%~nz\.unpacked" (
 rem Asset packs stay OUTSIDE the exe: every models\ and textures\ folder found in an unpacked pack is copied next to re.exe
 rem (missing or changed files only). The game reads them from there at run time.
 if exist obj\unpack powershell -NoProfile -Command "Get-ChildItem obj\unpack -Recurse -Directory | Where-Object { $_.Name -eq 'models' -or $_.Name -eq 'textures' } | ForEach-Object { $d=$_.Name.ToLower(); New-Item -ItemType Directory -Force $d | Out-Null; Get-ChildItem $_.FullName -File | ForEach-Object { $t=Join-Path $d $_.Name; if(-not (Test-Path $t) -or (Get-Item $t).Length -ne $_.Length){ Copy-Item $_.FullName $t } } }"
-rem The skull both monsters wear: StarkCrafts' PSX bone skull from goochie's zip (obj + mtl, the 128px texture as PSX_BoneSkull.png)
+rem The skull both monsters wear: StarkCrafts' PSX bone skull from goochie's zip (obj + mtl + the 128px texture, as they come)
 set "SKD=obj\unpack\PSX_BoneSkull_byStarkCrafts\PSX_BoneSkull"
 if exist "%SKD%\PSX_BoneSkull.obj" (
   if not exist models mkdir models
   if not exist models\PSX_BoneSkull.obj copy /y "%SKD%\PSX_BoneSkull.obj" models\PSX_BoneSkull.obj >nul
   if not exist models\PSX_BoneSkull.mtl copy /y "%SKD%\PSX_BoneSkull.mtl" models\PSX_BoneSkull.mtl >nul
-  if not exist models\PSX_BoneSkull.png copy /y "%SKD%\BoneSkull_128px.png" models\PSX_BoneSkull.png >nul
+  if not exist models\BoneSkull_128px.png copy /y "%SKD%\BoneSkull_128px.png" models\BoneSkull_128px.png >nul
+  rem (an earlier build copied it as PSX_BoneSkull.png; the loader now finds it under its own name like it will on any PC)
+  if exist models\PSX_BoneSkull.png del models\PSX_BoneSkull.png
 )
 rem (the earlier skull, no longer worn) goes next to the exe in models\, read at run time like the props
 if exist uploads\low_poly_human_skull.glb if not exist models\low_poly_human_skull.glb (

@@ -119,8 +119,16 @@ struct ModelLib {
         auto loadImg = [&](const std::string& mapKd) -> int {
             std::vector<std::string> tries; if (!mapKd.empty()) { size_t s = mapKd.find_last_of("/\\"); std::string nm = s == std::string::npos ? mapKd : mapKd.substr(s + 1); tries.push_back(mdir + "\\" + nm); tries.push_back(texDir + "\\" + nm); }
             tries.push_back(base + ".png"); size_t s2 = base.find_last_of('\\'); tries.push_back(texDir + "\\" + base.substr(s2 + 1) + ".png");
-            for (auto& t : tries) { std::vector<u32> px; int w = 0, h = 0; std::wstring wt(t.begin(), t.end()); if (decodeImageWIC(0, 0, &wt, px, w, h)) return addImage(t, px, w, h); }
-            return -1; };
+            // mtl files often point at the author's own disk (C:/Users/someone/Downloads/Head (2).png): then take the image
+            // beside the model that shares the most of its name (PSX_BoneSkull.obj -> BoneSkull_128px.png), previews last
+            { auto low = [](std::string s) { for (char& ch : s) ch = (char)tolower((unsigned char)ch); return s; }; std::string stem = low(base.substr(s2 + 1));
+              std::vector<std::string> toks; { std::string cur; for (char ch : stem + "_") { if (ch == '_' || ch == '-' || ch == ' ' || ch == '.') { if (cur.size() >= 4) toks.push_back(cur); cur.clear(); } else cur += ch; } }
+              std::vector<std::pair<int, std::string>> cand; for (const char* ext : { "*.png", "*.jpg", "*.jpeg", "*.bmp", "*.tga" }) { WIN32_FIND_DATAA fd; HANDLE h = FindFirstFileA((mdir + "\\" + ext).c_str(), &fd);
+                  if (h == INVALID_HANDLE_VALUE) continue; do { std::string nm = low(fd.cFileName); int sc = 0; for (auto& t : toks) if (nm.find(t) != std::string::npos) sc += (int)t.size();
+                      if (nm.find("_pre") != std::string::npos || nm.find("preview") != std::string::npos || nm.find("thumb") != std::string::npos) sc -= 100; if (sc > 0) cand.push_back({ -sc, mdir + "\\" + fd.cFileName }); } while (FindNextFileA(h, &fd)); FindClose(h); }
+              std::sort(cand.begin(), cand.end()); for (auto& c : cand) tries.push_back(c.second); }
+            for (auto& t : tries) { std::vector<u32> px; int w = 0, h = 0; std::wstring wt(t.begin(), t.end()); if (decodeImageWIC(0, 0, &wt, px, w, h)) { LOG("model %s: texture %s", base.c_str(), t.c_str()); return addImage(t, px, w, h); } }
+            LOG("model %s: no texture found (mtl says \"%s\")", base.c_str(), mapKd.c_str()); return -1; };
         auto lines = [](const std::string& s, auto fn) { size_t i = 0; while (i < s.size()) { size_t e = s.find_first_of("\r\n", i); if (e == std::string::npos) e = s.size(); if (e > i) fn(s.substr(i, e - i)); i = e + 1; } };
         lines(txt, [&](const std::string& ln) {
             const char* c = ln.c_str(); while (*c == ' ' || *c == '\t') c++;
