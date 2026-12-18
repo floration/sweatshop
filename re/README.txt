@@ -234,7 +234,7 @@ TEST MODE (30 fps, like the original hardware games)
     two-handed stance: the gun arm straight and angled in so the gun is in front of the right eye, forearm rolled
     thumb-up, the left hand cupping the right round the grip, barrel level and dead ahead (the angles are checked by a
     small solver in the tests: test_results/aim_side/front/top/hands.png). Walking or running the gun hand is turned
-    thumb-forward so the Colt hangs at your side. In first person you see your own forearms, hands and the Colt (lower
+    thumb-forward so the Colt hangs at your side. In first person you see just the Colt, no arms or hands (lower
     right, its barrel on whatever the crosshair is on, kicking up on each shot): test_results/fp_gun_up.png, fp_shot.png.
     Without the model the old box gun and the hand-drawn first-person gun come back.
   Tab: notes and items (also in third person).  F: flashlight.

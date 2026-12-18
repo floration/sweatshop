@@ -973,7 +973,7 @@ struct Game {
         mat3 GT; for (int i = 0; i < 3; i++) for (int j = 0; j < 3; j++) GT.m[i][j] = R0[B_GUN].m[j][i];   /* the gun's pose-space frame, inverted */
         mat3 X = mmul(Rw, GT);   /* pose space -> world, with the gun landing on (gp, Rw) */
         for (int b = 0; b < B_COUNT; b++) { E->fpArmR[b] = mmul(X, R0[b]); E->fpArmP[b] = gp + mvec(X, P0[b] - P0[B_GUN]); }
-        E->fpArmMask = 1u << B_FARM_R | 1u << B_HAND_R | 1u << B_FARM_L | 1u << B_HAND_L | 1u << B_GUN | 1u << B_UARM_R | 1u << B_UARM_L; E->fpArms = true;
+        E->fpArmMask = 1u << B_GUN; E->fpArms = true;   /* only the gun: no arms or hands in first person */
         return E->fpArmP[B_GUN] + mvec(E->fpArmR[B_GUN], E->chr.gunMuzzle);
     }
     void renderFp(Canvas& cv) {

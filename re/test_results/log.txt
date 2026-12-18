@@ -76,14 +76,14 @@ scene props: 18 (0 missing)
 scene scenes\sample.scn: 3 floors, 6 rooms, 9 doors/windows, 15402 faces, 11 cameras, 14 lights
 round trip: identical (15132 chars)
 round trip values: boxes and rooms preserved
-baked hallA in 172 ms
-baked hallB in 125 ms
+baked hallA in 187 ms
+baked hallB in 141 ms
 baked corrW in 140 ms
-baked corrE in 172 ms
-baked office in 203 ms
+baked corrE in 157 ms
+baked office in 218 ms
 baked store in 203 ms
 baked archive in 141 ms
-baked yardA in 109 ms
+baked yardA in 125 ms
 baked yardB in 125 ms
 baked yardC in 125 ms
 baked yardD in 125 ms
