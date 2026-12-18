@@ -23,6 +23,18 @@ struct Pool { vec3 p; float r; float seed; };          // a blood pool on the fl
 struct Engine {
     Scene sc; psx::Gpu gpu; psx::TexMgr tm; WorldMesh wm; Character chr, zom[ZK_COUNT]; Crawler crawler; psx::OT ot; std::vector<Background> bgs; int doorTex = 0, frameTex = 0;
     std::vector<ActorInst> extras; std::vector<Pool> pools;   // filled before frame(), cleared by it
+    // areas: rooms joined by open doorways count as one place; a transition door (or stairs) separates two. In play only
+    // the area you stand in is live - its enemies move, its items and (realtime) geometry are drawn; the rest is unloaded
+    std::vector<int> roomArea; int liveArea = -1;   // liveArea -1: everything (the editor)
+    void buildAreas() {
+        roomArea.resize(sc.rooms.size()); for (size_t i = 0; i < roomArea.size(); i++) roomArea[i] = (int)i;
+        auto root = [&](int a) { while (roomArea[a] != a) a = roomArea[a] = roomArea[roomArea[a]]; return a; };
+        for (auto& o : sc.openings) { if (!o.door || o.type != DOOR_OPEN) continue; P2 d = sub2(o.b, o.a); float L = len2d(d); if (L < .01f) continue; P2 n = P(-d.z / L, d.x / L), mid = mul2(add2(o.a, o.b), .5f);
+            int r0 = sc.roomAt(o.floor, add2(mid, mul2(n, o.depth * .5f + .2f))), r1 = sc.roomAt(o.floor, add2(mid, mul2(n, -(o.depth * .5f + .2f)))); if (r0 >= 0 && r1 >= 0) roomArea[root(r0)] = root(r1); }
+        for (size_t i = 0; i < roomArea.size(); i++) roomArea[i] = root((int)i);
+    }
+    int areaAt(int f, P2 p, int fallback) const { int r = sc.roomAt(f, p); return r >= 0 && r < (int)roomArea.size() ? roomArea[r] : fallback; }
+    bool roomLive(int r) const { return liveArea < 0 || r < 0 || r >= (int)roomArea.size() || roomArea[r] == liveArea; }
     std::vector<std::string> taken;                          // items picked up this play (not drawn)
     // the flashlight: a spot light carried by the player. Set before frame() (which turns it off again).
     // It lights the world mesh's vertices (gouraud, with a shadow ray per vertex); over a baked background those
@@ -270,7 +282,7 @@ struct Engine {
         else if (useBg) { const Background& bg = fp ? fpBg : bgs[ci];
             if (fogBackground(bg, fp ? fpFogZ : camFogZ(ci), g)) gpu.loadBackground(fog555.data(), fog888.empty() ? 0 : fog888.data()); else gpu.loadBackground(bg.c555.data(), bg.c888.data());
             gpu.bgMask = bg.depth.data(); if (fl.on) flashPass(g); }
-        else { gpu.clearDraw(0); gpu.bgMask = 0; LightRig fr = rigAt(V(0, 0, 0)); wm.draw(ot, g, fr, -1, cf, fl.on ? &flashCols : 0); }
+        else { gpu.clearDraw(0); gpu.bgMask = 0; LightRig fr = rigAt(V(0, 0, 0)); wm.draw(ot, g, fr, -1, cf, fl.on ? &flashCols : 0, liveArea >= 0 ? &roomArea : 0, liveArea); }
         if (!noWorld) { drawBeams(g); drawGlass(g, cf); }
         if (withActor) {
             LightRig L = rigFor(pos + V(0, 1.1f, 0));
@@ -281,7 +293,7 @@ struct Engine {
         for (auto& pl : pools) pool(g, pl);
         // items (pickup boxes) are never baked: drawn live, lit like the figures, with a slow glint so they can be spotted
         if (!noWorld) { Gte gg = g; gg.setObject(mident(), V(0, 0, 0)); float tt = GetTickCount() / 1000.0f;
-          for (size_t bi = 0; bi < sc.boxes.size(); bi++) { const Box& b = sc.boxes[bi]; if (!b.pickup || (cf >= 0 && b.floor != cf) || std::find(taken.begin(), taken.end(), b.name) != taken.end()) continue;
+          for (size_t bi = 0; bi < sc.boxes.size(); bi++) { const Box& b = sc.boxes[bi]; if (!b.pickup || (cf >= 0 && b.floor != cf) || (liveArea >= 0 && areaAt(b.floor, b.c, liveArea) != liveArea) || std::find(taken.begin(), taken.end(), b.name) != taken.end()) continue;
             float c = cosf(b.yaw * PI / 180), s = sinf(b.yaw * PI / 180); vec3 C = V(b.c.x, sc.elev(b.floor) + b.y + b.h * .5f, b.c.z);
             LightRig L = rigAt(C); flashRig(L, C); box(gg, L, C, V(c, 0, s) * (b.w * .5f), V(0, b.h * .5f, 0), V(-s, 0, c) * (b.d * .5f), b.col * 1.4f, -1);
             float ph = fmodf(tt * .7f + bi * .37f, 1.0f); if (ph < .18f) chr.glowAt(ot, gg, C + V(0, b.h * .5f + .02f, 0), .05f * sinf(ph / .18f * PI) + .01f, 1); } }
@@ -367,7 +379,12 @@ struct Game {
     std::vector<Spark> sparks; std::string note; float noteT = 0; int frames = 0;
     // enemies: spawned from the scene's enemy lines at play start
     struct Zombie { std::string name; int floor = 0; vec3 pos; float yaw = 0; int hp = 5; int st = Z_IDLE; float stT = 0, seed = 0, cool = 0, blendT = 1, poolR = 0; bool aware = false, bit = false; Key from;
-        std::vector<P2> path; float replan = 0; int look = 0; float gait = 0; };   // gait: the crawler's walk cycle, advanced as it moves   // path: waypoints around obstacles toward you (re-planned twice a second)
+        std::vector<P2> path; float replan = 0; int look = 0; float gait = 0; int area = -1; };   // area: the place it belongs to (it never leaves it)
+    int myArea = -1;   // the area you stand in: only it is live
+    bool here(const Zombie& z) const { return z.floor == floor && (z.area < 0 || myArea < 0 || z.area == myArea); }
+    int areaFloor = -1;
+    void updateArea() { if (areaFloor != floor) { myArea = -1; areaFloor = floor; } myArea = E->areaAt(floor, P(pos.x, pos.z), myArea); if (myArea < 0) { int c = cam >= 0 && cam < (int)E->sc.cams.size() ? E->areaAt(floor, P(E->sc.cams[cam].pos.x, E->sc.cams[cam].pos.z), -1) : -1; myArea = c; } E->liveArea = myArea; }
+    bool nearTransition(int f, P2 p, float r) const { for (auto& o : E->sc.openings) if (o.door && o.type == DOOR_TRANSITION && o.floor == f && segDist(p, o.a, o.b) < r) return true; return false; }   // gait: the crawler's walk cycle, advanced as it moves   // path: waypoints around obstacles toward you (re-planned twice a second)
     // can something walk straight from a to b on this floor (the walk mask keeps a body's width off walls and boxes)
     bool clearLine(int f, P2 a, P2 b) const { const Scene& sc = E->sc; float L = len2d(sub2(b, a)); int n = (int)(L / .08f) + 1; for (int i = 1; i <= n; i++) { P2 p = add2(a, mul2(sub2(b, a), (float)i / n)); if (!sc.walk(f, p.x, p.z) && len2d(sub2(p, b)) > .3f) return false; } return true; }
     // A* over the walk mask in 25 cm cells (8 directions, no corner cutting), smoothed to the cell centres it passes
@@ -408,7 +425,7 @@ struct Game {
     // the closest standing zombie on this floor within reach that you can see
     int fpCandidate() const {
         const Scene& sc = E->sc; int best = -1; float bd = FP_RANGE;
-        for (size_t i = 0; i < zs.size(); i++) { const Zombie& z = zs[i]; if (z.floor != floor || z.st == Z_DEAD) continue; vec3 d = z.pos - pos; d.y = 0; float dl = len(d); if (dl >= bd) continue;
+        for (size_t i = 0; i < zs.size(); i++) { const Zombie& z = zs[i]; if (!here(z) || z.st == Z_DEAD) continue; vec3 d = z.pos - pos; d.y = 0; float dl = len(d); if (dl >= bd) continue;
             vec3 o = eye(), tc = z.pos + V(0, 1.3f, 0) - o; float tl = len(tc); if (tl > .3f && sc.bvh.occluded(o, tc * (1 / tl), tl - .35f)) continue; bd = dl; best = (int)i; }
         return best;
     }
@@ -454,7 +471,7 @@ struct Game {
     // the zombie ray test, dead ones included (for looking)
     int fpPickAny(float& tHit, bool& head) const {
         vec3 o = E->fpG.camPos, d = camRay(E->fpG, chX + .5f, chY + .5f); int best = -1; tHit = 1e9f; head = false;
-        for (size_t i = 0; i < zs.size(); i++) { const Zombie& z = zs[i]; if (z.floor != floor) continue; float hgt = z.st == Z_DEAD ? .35f : 1.8f, r = z.st == Z_DEAD ? .55f : .3f;
+        for (size_t i = 0; i < zs.size(); i++) { const Zombie& z = zs[i]; if (!here(z)) continue; float hgt = z.st == Z_DEAD ? .35f : 1.8f, r = z.st == Z_DEAD ? .55f : .3f;
             vec3 zc = z.st == Z_DEAD ? z.pos - fwdOf(z.yaw) * .5f : z.pos;
             float ox = o.x - zc.x, oz = o.z - zc.z, a = d.x * d.x + d.z * d.z, b = 2 * (ox * d.x + oz * d.z), cc = ox * ox + oz * oz - r * r, disc = b * b - 4 * a * cc; if (a < 1e-8f || disc < 0) continue;
             float s = sqrtf(disc); for (float t : { (-b - s) / (2 * a), (-b + s) / (2 * a) }) { if (t <= .05f || t >= tHit) continue; float y = o.y + d.y * t - z.pos.y; if (y < -.05f || y > hgt) continue; tHit = t; best = (int)i; head = y > 1.48f; break; } }
@@ -482,14 +499,14 @@ struct Game {
     // the ray through the crosshair; returns the zombie it meets before any wall (t = distance, head = above the shoulders)
     int fpPick(float& tHit, bool& head) const {
         const Scene& sc = E->sc; vec3 o = E->fpG.camPos, d = camRay(E->fpG, chX + .5f, chY + .5f); float tw = 100; sc.bvh.hit(o, d, tw); int best = -1; tHit = tw; head = false;
-        for (size_t i = 0; i < zs.size(); i++) { const Zombie& z = zs[i]; if (z.floor != floor || z.st == Z_DEAD) continue;
+        for (size_t i = 0; i < zs.size(); i++) { const Zombie& z = zs[i]; if (!here(z) || z.st == Z_DEAD) continue;
             float ox = o.x - z.pos.x, oz = o.z - z.pos.z, a = d.x * d.x + d.z * d.z, b = 2 * (ox * d.x + oz * d.z), cc = ox * ox + oz * oz - .3f * .3f, disc = b * b - 4 * a * cc; if (a < 1e-8f || disc < 0) continue;
             float s = sqrtf(disc), t0 = (-b - s) / (2 * a), t1 = (-b + s) / (2 * a);
             for (float t : { t0, t1 }) { if (t <= .05f || t >= tHit) continue; float y = o.y + d.y * t - z.pos.y; if (y < .05f || y > 1.8f) continue; tHit = t; best = (int)i; head = y > 1.48f; break; } }
         return best;
     }
     void fpShoot() {
-        fireCool = .38f; flash = 1; fpRecoil = 1; for (auto& z : zs) if (z.floor == floor && len(z.pos - pos) < 14) z.aware = true;
+        fireCool = .38f; flash = 1; fpRecoil = 1; for (auto& z : zs) if (here(z) && len(z.pos - pos) < 14) z.aware = true;
         float t; bool head; int zi = fpPick(t, head); vec3 o = E->fpG.camPos, d = camRay(E->fpG, chX + .5f, chY + .5f); if (zi < 0) return;
         Zombie& z = zs[zi]; z.hp -= head ? 2 : 1; z.aware = true; shotsHit++; fpHitT = .25f; fpHead = head; vec3 hp3 = o + d * t;
         for (int i = 0; i < (head ? 26 : 16); i++) { Spark s; s.kind = 1; s.p = hp3; s.v = d * rnd(.4f, 2.4f) + V(rnd(-.8f, .8f), rnd(-.2f, 1.6f), rnd(-.8f, .8f)); s.life = rnd(.3f, .8f); sparks.push_back(s); }
@@ -536,16 +553,18 @@ struct Game {
         k = clampf(k, 0, 1); Engine::Fog& f = E->fog; f.nearM += (tg.nearM - f.nearM) * k; f.farM += (tg.farM - f.farM) * k; f.col = mix(f.col, tg.col, k);
     }
     void start(int f, P2 p, float y) { fpStop(); noteT = 0; E->taken.clear(); inventory.clear(); notes.clear(); showNotes = false; fpTurning = false; floor = f; pos = V(p.x, E->sc.elev(f), p.z); yaw = y; t = animT = 0; anim = lastAnim = A_IDLE; blendT = 1; sparks.clear(); flash = 0; doorPhase = 0; cam = pickCamera(-1); fadeT = 0; lastPose = E->chr.anims.sample(A_IDLE, 0);
-        hp = 100; hurtT = 0; deadT = -1; dmgFlash = 0; aimTurnT = 0; wasAim = false; shotsHit = bites = 0; zs.clear(); easeFog(1);
+        hp = 100; hurtT = 0; deadT = -1; dmgFlash = 0; aimTurnT = 0; wasAim = false; shotsHit = bites = 0; zs.clear(); easeFog(1); E->buildAreas();
         deathR = -1; corpsePool = 0; deathCause = 0; respFloor = f; respPos = pos; respYaw = y; g_sfx.stop();
         sentries.clear(); for (size_t i = 0; i < E->sc.lights.size(); i++) if (E->sc.lights[i].sentry) { Sentry s; s.li = (int)i; s.rng = (u32)(i * 7919 + 13) | 1; const Light& l = E->sc.lights[i];
             s.spot = s.spotTgt = s.dot = s.dotTgt = V(l.p.x, E->sc.elev(l.floor), l.p.z + 20); sentries.push_back(s); }
-        for (size_t i = 0; i < E->sc.enemies.size(); i++) { const Enemy& e = E->sc.enemies[i]; Zombie z; z.name = e.name; z.floor = e.floor; z.pos = V(e.p.x, E->sc.elev(e.floor), e.p.z); z.yaw = e.yaw; z.hp = e.hp; z.look = zombieKind(e.kind, (int)i); z.seed = hashf((int)i, 7, 3) * 6.28f; z.stT = z.seed; z.from = zPose(z); zs.push_back(z); } }
+        for (size_t i = 0; i < E->sc.enemies.size(); i++) { const Enemy& e = E->sc.enemies[i]; Zombie z; z.name = e.name; z.floor = e.floor; z.pos = V(e.p.x, E->sc.elev(e.floor), e.p.z); z.yaw = e.yaw; z.hp = e.hp; z.look = zombieKind(e.kind, (int)i); z.seed = hashf((int)i, 7, 3) * 6.28f; z.stT = z.seed; z.from = zPose(z); z.area = E->areaAt(e.floor, e.p, -1); zs.push_back(z); }
+        areaFloor = -1; updateArea(); E->liveArea = -1; }
     Key zPose(const Zombie& z) const { Key k = zombiePose(z.st, z.stT, z.seed); return z.blendT < 1 ? Anims::blend(z.from, k, z.blendT) : k; }
     void zSet(Zombie& z, int st) { z.from = zPose(z); z.blendT = 0; z.st = st; z.stT = 0; z.bit = false; }
-    bool zombieAt(float x, float zz, float r = .55f) const { for (auto& z : zs) if (z.floor == floor && z.st != Z_DEAD && len(V(x - z.pos.x, 0, zz - z.pos.z)) < r) return true; return false; }
+    bool zombieAt(float x, float zz, float r = .55f) const { for (auto& z : zs) if (here(z) && z.st != Z_DEAD && len(V(x - z.pos.x, 0, zz - z.pos.z)) < r) return true; return false; }
     void zStep(Zombie& z, vec3 v) {
-        const Scene& sc = E->sc; vec3 np = z.pos + v; auto ok = [&](float x, float q) { return sc.walk(z.floor, x, q) && len(V(x - pos.x, 0, q - pos.z)) >= .55f; };
+        const Scene& sc = E->sc; vec3 np = z.pos + v;   // stays in its own area: never into another room's doorway or through it
+        auto ok = [&](float x, float q) { return sc.walk(z.floor, x, q) && len(V(x - pos.x, 0, q - pos.z)) >= .55f && (z.area < 0 || (E->areaAt(z.floor, P(x, q), z.area) == z.area && (!nearTransition(z.floor, P(x, q), .45f) || nearTransition(z.floor, P(z.pos.x, z.pos.z), .45f)))); };
         if (ok(np.x, np.z)) z.pos = np; else if (ok(np.x, z.pos.z)) z.pos.x = np.x; else if (ok(z.pos.x, np.z)) z.pos.z = np.z;
     }
     void hurtPlayer(const Zombie& z) {
@@ -613,7 +632,7 @@ struct Game {
         const Scene& sc = E->sc; bool alive = deadT < 0;
         for (auto& z : zs) {
             z.stT += dt; z.blendT = tmin(1.0f, z.blendT + dt * 5); if (z.cool > 0) z.cool -= dt;
-            if (z.floor != floor) continue;
+            if (!here(z)) continue;   // another room: not loaded, it waits where it is
             if (z.st == Z_DEAD) { if (z.stT > .9f) z.poolR = tmin(.8f, z.poolR + dt * .1f); continue; }
             vec3 d = pos - z.pos; d.y = 0; float dist = len(d); float want = atan2f(d.x, -d.z); float off = wrapAngle(want - z.yaw);
             auto turn = [&](float rate) { z.yaw = wrapAngle(z.yaw + clampf(off, -rate * dt, rate * dt)); };
@@ -640,12 +659,12 @@ struct Game {
             }
         }
         for (size_t i = 0; i < zs.size(); i++) for (size_t j = i + 1; j < zs.size(); j++) {   // zombies don't stand inside each other
-            Zombie& a = zs[i]; Zombie& b = zs[j]; if (a.floor != b.floor || a.st == Z_DEAD || b.st == Z_DEAD) continue; vec3 d = b.pos - a.pos; d.y = 0; float l = len(d); if (l < .6f && l > 1e-4f) { vec3 p = d * ((.6f - l) * .5f / l); zStep(a, p * -1.0f); zStep(b, p); } }
+            Zombie& a = zs[i]; Zombie& b = zs[j]; if (!here(a) || !here(b) || a.st == Z_DEAD || b.st == Z_DEAD) continue; vec3 d = b.pos - a.pos; d.y = 0; float l = len(d); if (l < .6f && l > 1e-4f) { vec3 p = d * ((.6f - l) * .5f / l); zStep(a, p * -1.0f); zStep(b, p); } }
     }
     // a shot: the nearest zombie standing in the line of fire (not behind a wall) takes it
     int shoot() {
         const Scene& sc = E->sc; vec3 f = fwdOf(yaw); vec3 o = pos + V(0, 1.35f, 0); int best = -1; float bt = 1e9f;
-        for (size_t i = 0; i < zs.size(); i++) { const Zombie& z = zs[i]; if (z.floor != floor || z.st == Z_DEAD) continue; vec3 c = z.pos - pos; c.y = 0; float al = dot(c, f); if (al < .15f || al > 16) continue;
+        for (size_t i = 0; i < zs.size(); i++) { const Zombie& z = zs[i]; if (!here(z) || z.st == Z_DEAD) continue; vec3 c = z.pos - pos; c.y = 0; float al = dot(c, f); if (al < .15f || al > 16) continue;
             if (len(c - f * al) > .42f) continue; vec3 tc = z.pos + V(0, 1.3f, 0) - o; float tl = len(tc); if (sc.bvh.occluded(o, tc * (1 / tl), tl - .35f)) continue; if (al < bt) { bt = al; best = (int)i; } }
         if (best < 0) return -1; Zombie& z = zs[best]; z.hp--; z.aware = true; shotsHit++;
         vec3 hp3 = z.pos + V(0, rnd(1.1f, 1.45f), 0) - f * .15f; for (int i = 0; i < 16; i++) { Spark s; s.kind = 1; s.p = hp3; s.v = f * rnd(.4f, 2.2f) + V(rnd(-.8f, .8f), rnd(-.2f, 1.6f), rnd(-.8f, .8f)); s.life = rnd(.3f, .8f); sparks.push_back(s); }
@@ -654,7 +673,7 @@ struct Game {
     // aiming turns toward the nearest zombie in front of you that you can see
     int aimTarget() const {
         const Scene& sc = E->sc; int best = -1; float bd = 1e9f;
-        for (size_t i = 0; i < zs.size(); i++) { const Zombie& z = zs[i]; if (z.floor != floor || z.st == Z_DEAD) continue; vec3 d = z.pos - pos; d.y = 0; float dl = len(d); if (dl > 12 || dl < .05f) continue;
+        for (size_t i = 0; i < zs.size(); i++) { const Zombie& z = zs[i]; if (!here(z) || z.st == Z_DEAD) continue; vec3 d = z.pos - pos; d.y = 0; float dl = len(d); if (dl > 12 || dl < .05f) continue;
             if (fabsf(wrapAngle(atan2f(d.x, -d.z) - yaw)) > 1.25f) continue; vec3 o = pos + V(0, 1.35f, 0), tc = z.pos + V(0, 1.3f, 0) - o; float tl = len(tc); if (sc.bvh.occluded(o, tc * (1 / tl), tl - .35f)) continue; if (dl < bd) { bd = dl; best = (int)i; } }
         return best;
     }
@@ -758,7 +777,7 @@ struct Game {
         bool blocked = false;
         auto okAt = [&](float x, float z) { return sc.walk(floor, x, z) && !zombieAt(x, z); };
         if (speed != 0) { vec3 np = pos + fwdOf(yaw) * (speed * dt); if (okAt(np.x, np.z)) pos = np; else { blocked = true; if (okAt(np.x, pos.z)) pos.x = np.x; else if (okAt(pos.x, np.z)) pos.z = np.z; } }
-        updateZombies(dt); updateSentries(dt); if (deadT >= 0) return;
+        updateArea(); E->liveArea = -1; updateZombies(dt); updateSentries(dt); if (deadT >= 0) return;
         // doors: press E facing one to go through
         pushT = 0; (void)blocked; bool act = hit('E');
         if (act) for (size_t i = 0; i < sc.openings.size(); i++) {
@@ -772,7 +791,7 @@ struct Game {
         if (want != anim) { lastPose = currentPose(); lastAnim = anim; anim = want; blendT = 0; if (!(want == A_WALK && lastAnim == A_RUN) && !(want == A_RUN && lastAnim == A_WALK)) animT = 0; }
         blendT = tmin(1.0f, blendT + dt * 6); animT += dt;
         if (fire && fireCool <= 0) { fireCool = .45f; flash = 1; vec3 m = muzzle(); for (int i = 0; i < 10; i++) { Spark s; s.p = m; s.v = fwdOf(yaw) * rnd(1.5f, 4) + V(rnd(-1, 1), rnd(-.5f, 1.5f), rnd(-1, 1)); s.life = rnd(.2f, .5f); sparks.push_back(s); } shoot();
-            for (auto& z : zs) if (z.floor == floor && len(z.pos - pos) < 14) z.aware = true; }   // gunshots carry
+            for (auto& z : zs) if (here(z) && len(z.pos - pos) < 14) z.aware = true; }   // gunshots carry
         for (auto& s : sparks) { s.p += s.v * dt; s.v.y -= 9.8f * dt; s.life -= dt; } sparks.erase(std::remove_if(sparks.begin(), sparks.end(), [](const Spark& s) { return s.life <= 0; }), sparks.end());
         if (!camLocked) { int nc = pickCamera(cam); if (nc != cam) { cam = nc; if (transition) fadeT = 1; } }
         if (fadeT > 0) fadeT = tmax(0.0f, fadeT - dt * 4);
@@ -804,7 +823,7 @@ struct Game {
     void renderFp(Canvas& cv) {
         using namespace psx; const Gte& g = E->fpG;
         if (fpPhase == 2) { cv.resize(SW, SH); cv.fill(0, 0, SW, SH, RGBc(0, 0, 0)); return; }   // still baking
-        for (auto& z : zs) if (z.floor == floor) { if (z.poolR > .02f) E->pools.push_back({ z.pos - fwdOf(z.yaw) * .45f, z.poolR, z.seed }); E->extras.push_back({ zPose(z), z.pos, z.yaw, z.look, z.st, z.stT, z.seed, z.gait }); }
+        for (auto& z : zs) if (here(z)) { if (z.poolR > .02f) E->pools.push_back({ z.pos - fwdOf(z.yaw) * .45f, z.poolR, z.seed }); E->extras.push_back({ zPose(z), z.pos, z.yaw, z.look, z.st, z.stT, z.seed, z.gait }); }
         vec3 aimD = camRay(g, chX + .5f, chY + .5f); vec3 r = V(g.camR.m[0][0], g.camR.m[0][1], g.camR.m[0][2]), dn = V(g.camR.m[1][0], g.camR.m[1][1], g.camR.m[1][2]);
         vec3 muz = g.camPos + aimD * .6f + r * .14f + dn * .16f;
         if (torch) { E->fl.on = true; E->fl.pos = g.camPos + r * .12f + dn * .12f; E->fl.dir = aimD; }   // the beam follows the crosshair
@@ -843,7 +862,7 @@ struct Game {
         if (fadeT > 0) cv.blend(0, 0, SW, SH, RGBc(0, 0, 0), (int)(clampf(fadeT, 0, 1) * 255));
     }
     // the whole play frame, HUD and text included, goes through the same "TV" at the end
-    void render(Canvas& cv) { renderFrame(cv); if (psx::S.video && cv.w == psx::SW && cv.h == psx::SH) videoPass(cv); }
+    void render(Canvas& cv) { updateArea(); renderFrame(cv); E->liveArea = -1; if (psx::S.video && cv.w == psx::SW && cv.h == psx::SH) videoPass(cv); }
     // composite video into a CRT, as the PS1 was usually seen: luma softened over ~2 pixels, colour smeared wider
     // (chroma bleed), a touch of vertical blur, then back to the GPU's 15-bit colour with its 4x4 ordered dither
     static void videoPass(Canvas& cv) {
@@ -869,7 +888,7 @@ struct Game {
         if (deadT >= 0 && deathR >= DEATH_SCREEN) { renderDeath(cv); return; }
         if ((fpPhase >= 2 && fpPhase <= 5) || (fpPhase == 1 && fpTurning)) { sentryBeams(true); renderFp(cv); return; }
         sentryBeams();
-        for (auto& z : zs) if (z.floor == floor) { if (z.poolR > .02f) E->pools.push_back({ z.pos - fwdOf(z.yaw) * .45f, z.poolR, z.seed }); E->extras.push_back({ zPose(z), z.pos, z.yaw, z.look, z.st, z.stT, z.seed, z.gait }); }
+        for (auto& z : zs) if (here(z)) { if (z.poolR > .02f) E->pools.push_back({ z.pos - fwdOf(z.yaw) * .45f, z.poolR, z.seed }); E->extras.push_back({ zPose(z), z.pos, z.yaw, z.look, z.st, z.stT, z.seed, z.gait }); }
         if (torch && (deadT < 0 || deadT < .6f)) { vec3 f = fwdOf(yaw); vec3 r = V(-f.z, 0, f.x); E->fl.on = true; E->fl.pos = pos + V(0, 1.3f, 0) + f * .3f + r * .1f;
             float tilt = anim == A_AIM ? .08f : .2f; E->fl.dir = norm(f * cosf(tilt) + V(0, -sinf(tilt), 0)); }
         float deathFade = deadT >= 0 ? clampf((deathR - 1.7f) / (DEATH_SCREEN - 1.7f), 0, 1) : 0;   // slow motion, then to black
@@ -916,7 +935,7 @@ struct Game {
         vec3 back = fwdOf(yaw) * -1.0f; vec3 c = pos + back * .55f + V(0, .25f, 0); float a = yaw + .8f + tt * .42f, R = 2.9f - .5f * smooth(0, 8, tt);
         vec3 eyeP = c + V(sinf(a) * R, 1.55f + .25f * sinf(tt * .37f), -cosf(a) * R); e.orbitG.setCamera(eyeP, c, 48); e.orbitFloor = floor; e.noWorld = true;
         e.pools.push_back({ pos + back * .5f, tmax(.05f, corpsePool), 3.3f });
-        for (auto& z : zs) if (z.floor == floor && len(z.pos - pos) < 9) { if (z.poolR > .02f) e.pools.push_back({ z.pos - fwdOf(z.yaw) * .45f, z.poolR, z.seed }); e.extras.push_back({ zPose(z), z.pos, z.yaw, z.look, z.st, z.stT, z.seed, z.gait }); }
+        for (auto& z : zs) if (here(z) && len(z.pos - pos) < 9) { if (z.poolR > .02f) e.pools.push_back({ z.pos - fwdOf(z.yaw) * .45f, z.poolR, z.seed }); e.extras.push_back({ zPose(z), z.pos, z.yaw, z.look, z.st, z.stT, z.seed, z.gait }); }
         float fade = clampf(1 - tt / .9f, 0, 1);
         e.frame(Engine::ORBIT_CAM, false, true, currentPose(), pos, yaw, 0, &sparks, 0, fade, pos); e.noWorld = false;
         cv.resize(SW, SH); e.gpu.display(cv.px.data());

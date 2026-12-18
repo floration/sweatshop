@@ -17,6 +17,9 @@ come within 54 m and the laser locks onto your chest, at 40 m a siren warns you 
 kills. Back off and it lets go. Rooms get "roof: open night sky" in the editor (sky in the file): no ceiling, a
 cloudy night sky in the bake, rain on screen. A light can be made a "watchtower searchlight" (sentry in the file)
 with its aim / siren / fire distances; the editor draws the three rings when it's selected. Materials mud and slab.
+Only the room you're in is live: rooms joined by open doorways count as one place, a transition door or stairs
+separate two. Enemies elsewhere don't move and aren't drawn (and can't cross a transition door), and the items and
+realtime geometry of other rooms are skipped.
 The searchlight's beam is one smooth camera-facing sheet (bright core, soft edges, no faces to drop out), and its pool
 on the ground fades out in rings.
 

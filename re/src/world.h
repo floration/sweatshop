@@ -114,10 +114,11 @@ struct WorldMesh {
 
     // GeometryRenderer, static part: transform, cull, fog, sort into the OT
     // flash: optional extra light per poly vertex (polys.size() * 4, linear 1.0 = 128), added to the baked light (the flashlight)
-    void draw(psx::OT& ot, const psx::Gte& g0, const psx::LightRig& L, int onlyRoom = -1, int onlyFloor = -1, const std::vector<vec3>* flash = 0) const {
+    void draw(psx::OT& ot, const psx::Gte& g0, const psx::LightRig& L, int onlyRoom = -1, int onlyFloor = -1, const std::vector<vec3>* flash = 0, const std::vector<int>* roomArea = 0, int area = -1) const {
         using namespace psx; Gte g = g0; g.setObject(mident(), V(0, 0, 0));
         for (size_t pi = 0; pi < polys.size(); pi++) { const RPoly& rp = polys[pi];
             if (onlyFloor >= 0 && rp.floor != onlyFloor) continue; if (onlyRoom >= 0 && rp.room != onlyRoom) continue;
+            if (roomArea && rp.room >= 0 && rp.room < (int)roomArea->size() && (*roomArea)[rp.room] != area) continue;   // another area: not loaded
             if (dot(rp.nrm, g.camPos - rp.p[0]) <= 0) continue;
             Prim p; p.n = (u8)rp.n; bool ok = true; float zs = 0; int offL = 0, offR = 0, offT = 0, offB = 0;
             for (int i = 0; i < rp.n && ok; i++) { if (!g.rtp(rp.p[i], p.v[i])) ok = false; zs += p.v[i].z; offL += p.v[i].x < 0; offR += p.v[i].x >= SW; offT += p.v[i].y < 0; offB += p.v[i].y >= SH; }

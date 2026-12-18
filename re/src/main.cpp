@@ -204,6 +204,11 @@ static void runShots() {
             { int d0 = psx::g_insaneDropped, shots = 0; for (int f = 0; f < 450 && shots < 3; f++) { stepc(1); float d = len(g_G.zs[0].pos - g_G.pos);
                 if ((shots == 0 && d < 4) || (shots == 1 && d < 2.4f) || (shots == 2 && d < 1.8f)) { g_G.render(cv); snprintf(fn, sizeof fn, "test_results/crawler_yardA_%d.png", shots); writePng(fn, cv.px.data(), cv.w, cv.h, 2); shots++; } }
               LOG("crawler: in yardA, %d polygons too close to the camera dropped (no spikes), cam %s", psx::g_insaneDropped - d0, g_G.cam >= 0 ? sc.cams[g_G.cam].name.c_str() : "-"); } } }
+        // only the room you're in is live: from the hall, the clerk in the office (behind a closed door) is neither moved nor drawn
+        { memset(g_in.down, 0, sizeof g_in.down); startPlay(sc.spawnFloor, sc.spawn, sc.spawnYaw); int live = 0, tot = 0; std::string names;
+          for (auto& z : g_G.zs) { z.aware = true; if (z.floor == g_G.floor) { tot++; if (g_G.here(z)) { live++; names += " " + z.name; } } }
+          vec3 c0 = V(0, 0, 0); for (auto& z : g_G.zs) if (z.name == "clerk") c0 = z.pos; step(60); vec3 c1 = c0; for (auto& z : g_G.zs) if (z.name == "clerk") c1 = z.pos;
+          LOG("areas: in the hall %d of %d zombies on this floor are live (%s ), the office clerk moved %.2f m in 2 s", live, tot, names.c_str(), len(c1 - c0)); }
         memset(g_in.down, 0, sizeof g_in.down); startPlay(sc.spawnFloor, sc.spawn, sc.spawnYaw); g_G.zs.resize(1); g_G.camLocked = false; auto& Z = g_G.zs[0];
         LOG("zombie: %s at %.2f %.2f, %d shots to kill", Z.name.c_str(), Z.pos.x, Z.pos.z, Z.hp); step(5); shotPng("zombie_idle");
         int f = 0; for (; f < 300 && len(Z.pos - g_G.pos) > 2.4f; f++) step(1);
