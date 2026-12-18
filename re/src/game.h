@@ -340,9 +340,9 @@ struct Game {
         chY = clampf(chY, 2, psx::SH - 3.0f); chX = clampf(chX, 2, psx::SW - 3.0f);
         aiming = g_in.rb || key(VK_SPACE) || key('Z');
         if (hit(VK_TAB)) showNotes = !showNotes;
-        if (hit('G')) { torch = !torch; say(torch ? "flashlight on" : "flashlight off"); }
+        if (hit('F')) { torch = !torch; say(torch ? "flashlight on" : "flashlight off"); }
         if (fpPhase == 4) {
-            bool fire = aiming && (g_in.lbHit || g_in.lb || key(VK_CONTROL) || hit('F'));
+            bool fire = aiming && (g_in.lbHit || g_in.lb || key(VK_CONTROL));
             if (fire && fireCool <= 0 && hurtT <= 0) fpShoot();
             else if (!aiming && g_in.lbHit) investigate();
             if (hit(VK_LEFT) || hit('A')) { fpTurn(-1); return; } if (hit(VK_RIGHT) || hit('D')) { fpTurn(1); return; }
@@ -484,10 +484,10 @@ struct Game {
         if (hit(VK_OEM_4) || hit(VK_OEM_6)) { int n = (int)sc.cams.size(); if (n) { for (int k = 0; k < n; k++) { cam = (cam + (hit(VK_OEM_6) ? 1 : n - 1)) % n; if (sc.cams[cam].floor == floor) break; } camLocked = true; say("camera locked ([ ] to cycle, L to unlock)"); } }
         if (hit('L')) { camLocked = false; say("automatic cameras"); }
         if (hit('Q')) { enterFp(fpCandidate()); return; }   // first person, aimed at a zombie if one is close
-        if (hit('G')) { torch = !torch; say(torch ? "flashlight on" : "flashlight off"); }
+        if (hit('F')) { torch = !torch; say(torch ? "flashlight on" : "flashlight off"); }
         if (hit(VK_TAB)) showNotes = !showNotes;
 
-        bool run = key(VK_SHIFT) || key('X'); bool aim = key(VK_SPACE) || key('Z') || g_in.rb; bool fire = (key(VK_CONTROL) || hit('F') || g_in.lb) && aim;   // right mouse aims too; left click fires (hold to keep firing)
+        bool run = key(VK_SHIFT) || key('X'); bool aim = key(VK_SPACE) || key('Z') || g_in.rb; bool fire = (key(VK_CONTROL) || g_in.lb) && aim;   // right mouse aims too; left click fires (hold to keep firing)
         float fwdIn = (key(VK_UP) || key('W') ? 1.0f : 0) - (key(VK_DOWN) || key('S') ? 1.0f : 0), turnIn = (key(VK_RIGHT) || key('D') ? 1.0f : 0) - (key(VK_LEFT) || key('A') ? 1.0f : 0);
         float speed = 0; int want = A_IDLE;
         if (hurtT > 0) {   // bitten: knocked back, no control for a moment
@@ -513,9 +513,9 @@ struct Game {
         auto okAt = [&](float x, float z) { return sc.walk(floor, x, z) && !zombieAt(x, z); };
         if (speed != 0) { vec3 np = pos + fwdOf(yaw) * (speed * dt); if (okAt(np.x, np.z)) pos = np; else { blocked = true; if (okAt(np.x, pos.z)) pos.x = np.x; else if (okAt(pos.x, np.z)) pos.z = np.z; } }
         updateZombies(dt); if (deadT >= 0) return;
-        // doors: push into a closed one (or press E / Enter facing it) to go through
-        pushT = (speed > 0 && blocked) ? pushT + dt : 0; bool act = hit('E') || hit(VK_RETURN);
-        if (pushT > .15f || act) for (size_t i = 0; i < sc.openings.size(); i++) {
+        // doors: press E facing one to go through
+        pushT = 0; (void)blocked; bool act = hit('E');
+        if (act) for (size_t i = 0; i < sc.openings.size(); i++) {
             const Opening& o = sc.openings[i]; if (!o.door || o.type != DOOR_TRANSITION || o.floor != floor) continue; P2 me = P(pos.x, pos.z); if (segDist(me, o.a, o.b) > .75f) continue;
             P2 c = mul2(add2(o.a, o.b), .5f); P2 to = sub2(c, me); vec3 f = fwdOf(yaw); P2 od = sub2(o.b, o.a); float ol = len2d(od); P2 n = P(-od.z / ol, od.x / ol); float toward = fabsf(dot2(P(f.x, f.z), n)); if (dot2(P(f.x, f.z), to) <= 0 || toward < .5f) continue;
             if (doorTarget((int)i, doorDest, doorYaw, doorFloor)) { doorIdx = (int)i; doorPhase = 1; doorT = 0; pushT = 0; doorStairs = doorFloor != floor;
@@ -627,7 +627,7 @@ struct Game {
             L("7 gouraud", S.gouraud); L("8 fog", S.fog); L("9 textures", S.textures); L("0 coarse verts", S.coarseVerts); L("P poly limits  N step anim", S.limits);
             L("R real-time room  V vram  M mask  K zones", realtime); L("O video filter (blur, bleed, dither)", S.video);
             snprintf(b, sizeof b, "%s  T %s  [ ] cams  H hide", camRel ? "C cam-relative" : "C tank controls", transition ? "fade" : "cut"); L(b, false);
-            L("arrows move, shift run", false); L("space / right mouse aim, click / ctrl fire", false); L("door: walk in / E   Q first person", false); L("G flashlight  Tab notes  Esc editor", torch);
+            L("arrows move, shift run", false); L("space / right mouse aim, click / ctrl fire", false); L("E door   Q first person", false); L("F flashlight  Tab notes  Esc editor", torch);
         } else { snprintf(b, sizeof b, "%s  %s  H: help", E->sc.floors[tclamp(floor, 0, (int)E->sc.floors.size() - 1)].name.c_str(), E->sc.cams.empty() ? "-" : E->sc.cams[cam].name.c_str()); cv.text(5, 5, b, RGBc(220, 220, 220)); }
         if (dmgFlash > 0) cv.blend(0, 0, SW, SH, RGBc(170, 0, 0), (int)(dmgFlash * 110));
         if (!help) drawHealth(cv);

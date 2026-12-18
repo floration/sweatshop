@@ -86,8 +86,8 @@ EDITOR
 
 TEST MODE (30 fps, like the original hardware games)
   arrows / WASD  tank controls    shift  run    space or right mouse  aim    left click, ctrl or F (while aiming)  fire
-  walk into a closed door or press E / Enter facing it to go through
-  G  flashlight on/off. The sample scene is night now (moonlight through the windows, a dying tube, a desk
+  E  facing a door: go through it
+  F  flashlight on/off. The sample scene is night now (moonlight through the windows, a dying tube, a desk
   lamp). The flashlight is a spot light from your chest: it lights the world mesh's vertices (with a shadow
   ray each), and over a pre-rendered background those lit, textured polygons are added on top, depth-tested
   against the background's depth so pillars and crates still hide what is behind them. Zombies in the beam
@@ -115,9 +115,9 @@ TEST MODE (30 fps, like the original hardware games)
     look (yellow over an item) and names it. Left click investigates: a comment line, written into your
     notes the first time, and items are picked up (within reach). Walls, floors, doors, windows and
     zombies get comments too.
-    Hold right mouse (or space / Z): the gun comes up, the ring becomes a crosshair, click / ctrl / F
+    Hold right mouse (or space / Z): the gun comes up, the ring becomes a crosshair, click / ctrl
     fires (head = double damage, red crosshair over the head). The zombie keeps coming and can bite.
-  Tab: notes and items (also in third person).  G: flashlight.
+  Tab: notes and items (also in third person).  F: flashlight.
   In the editor a box's "look line" is what you say when you investigate it, and "investigate: item"
   makes it a pickup (drawn live with a glint, never baked). The hall has a stopped clock on the west
   wall and a small key on the bench.

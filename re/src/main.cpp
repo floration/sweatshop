@@ -94,7 +94,7 @@ static void runShots() {
     // door tests: walk into a door, and into the linked stairwell door
     auto doorTest = [&](const char* tag, int fl, P2 at, float yaw) {
         startPlay(fl, at, yaw); g_G.zs.clear(); g_G.camLocked = false; g_G.cam = g_G.pickCamera(-1); int f0 = g_G.floor; bool shot = false; int f = 0;
-        for (; f < 200; f++) { memset(g_in.hit, 0, sizeof g_in.hit); g_in.down[VK_UP] = g_G.doorPhase == 0 && f < 60; g_G.update(1 / 30.0f);
+        for (; f < 200; f++) { memset(g_in.hit, 0, sizeof g_in.hit); g_in.down[VK_UP] = g_G.doorPhase == 0 && f < 60; g_in.hit['E'] = g_G.doorPhase == 0 && f > 20 && f % 5 == 0; g_G.update(1 / 30.0f);
             if (g_G.doorPhase == 2 && g_G.doorT > 1.1f && !shot) { shot = true; g_G.render(cv); snprintf(fn, sizeof fn, "test_results/door_%s.png", tag); writePng(fn, cv.px.data(), cv.w, cv.h, 2); }
             if (shot && g_G.doorPhase == 0) break; }
         memset(g_in.down, 0, sizeof g_in.down); for (int k = 0; k < 3; k++) g_G.update(1 / 30.0f); g_G.render(cv); snprintf(fn, sizeof fn, "test_results/door_%s_after.png", tag); writePng(fn, cv.px.data(), cv.w, cv.h, 2);
