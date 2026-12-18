@@ -916,11 +916,10 @@ static void drawMenu() {
     }
   }
   float pad = y;  // the title's gap to the top edge
-  if (gOptions) { drawOptions(); return; }
   y = gTitleBottom + 10 * u;  // (no game / controls explanation: goochie)
-  // network status lines sit under the title
-  if (gNetStatus[0]) { text(cx, y, u, gNetStatus, 1, 0.9f, 0.5f, 1, 1); y += 12 * u; }
-  if (gNetMode == NM_HOST && gLocalIPs[0]) { char b[200]; snprintf(b, sizeof b, "Your addresses: %s", gLocalIPs); text(cx, y, u, b, 0.7f, 0.9f, 1, 1, 1); y += 12 * u; }
+  // network status lines sit under the title (not on the OPTIONS page)
+  if (gNetStatus[0] && !gOptions) { text(cx, y, u, gNetStatus, 1, 0.9f, 0.5f, 1, 1); y += 12 * u; }
+  if (gNetMode == NM_HOST && gLocalIPs[0] && !gOptions) { char b[200]; snprintf(b, sizeof b, "Your addresses: %s", gLocalIPs); text(cx, y, u, b, 0.7f, 0.9f, 1, 1, 1); y += 12 * u; }
   float sc = maxf(1, floorf(1.5f * u));
   gItemH = capH(sc);
   // the buttons sit at the bottom right (goochie): their letters end as far from the bottom edge as DUEL's start
@@ -970,6 +969,8 @@ static void drawMenu() {
     float room = bot - top;
     if (room > 40) drawEye(cx, (top + bot) * 0.5f, gScrW / 3 * 0.62f, room * 0.78f, sh);
   }
+  // goochie: the OPTIONS page keeps the title and the eclipse (in the same spot), with its panels either side
+  if (gOptions) { drawOptions(); return; }
   for (int i = 0; i < MI_COUNT; i++) gItemY[i] = -1e9f;
   float tsh = gTextShadow > 0 ? (float)shadowLen((int)gItemH) : 0;
   if (!gStartMenu) {
