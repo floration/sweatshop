@@ -334,7 +334,8 @@ CONTROLS (the defaults: every one is an action you can rebind in OPTIONS > HOTKE
                   sparks. The whole time (skeleton frames or not) the body is ringed by two separate
                   jagged white cartoon zig-zag outlines (a tight inner one and a wider outer one) traced
                   around its silhouette as seen from the camera; both take a new random shape every time
-                  the skeleton flicker switches. The body's own ink outline also turns white for the whole zap
+                  the skeleton flicker switches. Like the skeleton, they're drawn over the world (never hidden
+                  by walls or the floor). The body's own ink outline also turns white for the whole zap
                   (skin.frag marks those pixels, post.frag draws their outline white instead of black). -shot saves shots\duel_zap.png (close up), then moves to the
                   spawn farthest away, holds the shaft on a pinned immortal bot and records 4 s,
                   every rendered frame at full size, into shots\duel_zap.mp4 (H.264 through Windows' own

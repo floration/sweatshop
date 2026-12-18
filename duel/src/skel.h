@@ -738,7 +738,8 @@ static void zapOutline(size_t from, size_t to, float t, int pi) {
     }
     pts.push_back(pts[0]);
     pts.push_back(pts[1]);  // (one past the start so the closing corner is joined)
-    ribbonSolid(pts.data(), (int)pts.size(), maxf(0.6f, dist * 0.0015f), white, 4);
+    // over the world (gTop: never hidden by walls, goochie), like the skeleton
+    ribbonSolid(pts.data(), (int)pts.size(), maxf(0.6f, dist * 0.0015f), white, 4, &gTop);
   }
 }
 
