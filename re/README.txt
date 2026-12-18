@@ -139,7 +139,12 @@ TEST MODE (30 fps, like the original hardware games)
   grime, wet and dried blood) over a relief (brow, sockets, nose, lips, fingers, cloth folds, pockets, buttons),
   lit once with baked shading, cavity darkening and wet highlights, rendered at 3x, averaged down and median-cut
   to the CLUT - no pixel art; the low-fi look comes from the resolution, CLUT, dithering and filters.
-  test_results/zombie_sheets.png shows the four sheets. guard (bulky, short-sleeved uniform, brass
+  test_results/zombie_sheets.png shows the four sheets.
+  Body shape (player and zombies): built after the proportions of a late-90s PS1 survival-horror character model -
+  every part is a loft of rounded 8-sided rings instead of a box: a chest that tapers from sloped shoulders to the
+  waist with pecs in front and shoulder blades behind, hips and seat, upper arms, forearms with a swell, flat hands,
+  thighs, knees, calves, and shoes lofted heel to toe. Textures wrap round each part in sectors (chest front, sides,
+  back; limbs front and back mirrored). test_results/player_stage.png and zombie_lineup.png show them. guard (bulky, short-sleeved uniform, brass
   badge, forehead wound), clerk (shirt and striped tie, rolled cuffs, one eye gone), drifter (thin, open mottled
   jacket over bare ribs, bald) and janitor (coverall with a name patch, rubber boots, receding hair). Zombies have a
   rounded 12-sided head with a jaw and nose, the face wrapped round it. An enemy line takes "kind guard|clerk|

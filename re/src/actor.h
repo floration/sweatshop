@@ -184,16 +184,81 @@ struct Part { vec3 vert[8], vnrm[8]; PartFace face[6]; };
 struct HeadFace { int n, v[4]; vec3 nrm; u8 u[4], vv[4]; };
 struct Character {
     Part part[B_COUNT]; psx::Tex atlas, blob, glow; Anims anims; bool zombie = false;
-    std::vector<vec3> hv, hn; std::vector<HeadFace> hf;   // a rounded head (zombies); empty = the box head
+    struct MeshPart { std::vector<vec3> v, n; std::vector<HeadFace> f; };
+    MeshPart mp[B_COUNT];   // a shaped mesh for the part; empty = the plain box
     static void rectUV(ARect r, u8* u, u8* v) { u8 a = (u8)(r.x + 1), b = (u8)(r.x + r.w - 2), c = (u8)(r.y + 1), d = (u8)(r.y + r.h - 2); u[0] = a; v[0] = c; u[1] = b; v[1] = c; u[2] = a; v[2] = d; u[3] = b; v[3] = d; }
+
+    // ---- shaped parts, after the build of late-90s PS1 survival-horror people: each part a loft of rounded 8-sided
+    // rings (tapering chest with pecs, shoulder blades and sloped shoulders; hips; limbs with knees, calves and
+    // forearm swell; flat hands; shoes with a heel and a toe), the texture wrapped round it in sectors ----
+    struct Ring { vec3 c; float w, df, db; };          // centre, half-width (along right), depth to the front and to the back (along fwd)
+    struct Sector { float a0, a1, u0, u1; ARect r; }; // faces whose centre angle (degrees, 0 = front) lies in [a0, a1) take u0..u1 of r
+    void loft(int b, const std::vector<Ring>& rg, vec3 right, vec3 fwd, const std::vector<Sector>& sec, float e, int capFirst, int capLast, ARect capR) {
+        MeshPart& m = mp[b]; m.v.clear(); m.n.clear(); m.f.clear(); const int NS = 8; int nr = (int)rg.size();
+        for (auto& r : rg) for (int j = 0; j < NS; j++) { float th = -PI + j * 2 * PI / NS, s = sinf(th), c = cosf(th);
+            float sx = (s < 0 ? -1.0f : 1.0f) * powf(fabsf(s), e), cz = (c < 0 ? -1.0f : 1.0f) * powf(fabsf(c), e);
+            m.v.push_back(r.c + right * (sx * r.w) + fwd * (cz > 0 ? cz * r.df : cz * r.db)); }
+        std::vector<float> vt(nr, 0); for (int i = 1; i < nr; i++) vt[i] = vt[i - 1] + len(rg[i].c - rg[i - 1].c); for (int i = 0; i < nr; i++) vt[i] /= tmax(1e-5f, vt[nr - 1]);
+        auto UV = [&](const ARect& r, float fu, float fv, u8& u, u8& v) { u = (u8)tclamp((int)lroundf(r.x + 1 + fu * (r.w - 2)), r.x, r.x + r.w - 1); v = (u8)tclamp((int)lroundf(r.y + 1 + fv * (r.h - 2)), r.y, r.y + r.h - 1); };
+        auto orient = [&](HeadFace& f, vec3 axisPt, bool cap) { vec3 a = m.v[f.v[0]], bb = m.v[f.v[1]], c = m.v[f.v[2]]; vec3 nn = norm(cross(bb - a, c - a)); vec3 mm = (a + bb + c) * (1.0f / 3);
+            if (dot(nn, mm - axisPt) < 0) nn = nn * -1.0f; f.nrm = nn; if (!cap) for (int q = 0; q < f.n; q++) m.n[f.v[q]] += nn; };
+        m.n.assign(m.v.size(), V(0, 0, 0));
+        for (int i = 0; i + 1 < nr; i++) for (int j = 0; j < NS; j++) {
+            float a0 = -180 + j * 45.0f, ac = a0 + 22.5f; const Sector* S_ = &sec[0]; for (auto& s : sec) if (ac >= s.a0 && ac < s.a1) S_ = &s;
+            float f0 = S_->u0 + (S_->u1 - S_->u0) * (a0 - S_->a0) / (S_->a1 - S_->a0), f1 = S_->u0 + (S_->u1 - S_->u0) * (a0 + 45 - S_->a0) / (S_->a1 - S_->a0);
+            HeadFace f; f.n = 4; int j1 = (j + 1) % NS; f.v[0] = i * NS + j; f.v[1] = i * NS + j1; f.v[2] = (i + 1) * NS + j; f.v[3] = (i + 1) * NS + j1;
+            UV(S_->r, f0, vt[i], f.u[0], f.vv[0]); UV(S_->r, f1, vt[i], f.u[1], f.vv[1]); UV(S_->r, f0, vt[i + 1], f.u[2], f.vv[2]); UV(S_->r, f1, vt[i + 1], f.u[3], f.vv[3]);
+            orient(f, (rg[i].c + rg[i + 1].c) * .5f, false); m.f.push_back(f); }
+        auto cap = [&](int ri, int inner) { if (ri < 0) return; vec3 ctr = rg[ri].c; m.v.push_back(ctr + (rg[ri].c - rg[inner].c) * .08f); m.n.push_back(norm(rg[ri].c - rg[inner].c)); int ci = (int)m.v.size() - 1;
+            for (int j = 0; j < NS; j++) { HeadFace f; f.n = 3; int j1 = (j + 1) % NS; f.v[0] = ci; f.v[1] = ri * NS + j; f.v[2] = ri * NS + j1; f.v[3] = ci;
+                auto cu = [&](int vi, u8& u, u8& v) { vec3 d = m.v[vi] - ctr; float fu = .5f + .45f * dot(d, right) / tmax(1e-4f, rg[ri].w), fv = .5f + .45f * dot(d, fwd) / tmax(1e-4f, tmax(rg[ri].df, rg[ri].db)); UV(capR, fu, fv, u, v); };
+                cu(ci, f.u[0], f.vv[0]); cu(ri * NS + j, f.u[1], f.vv[1]); cu(ri * NS + j1, f.u[2], f.vv[2]); f.u[3] = f.u[0]; f.vv[3] = f.vv[0]; orient(f, rg[inner].c, true); m.f.push_back(f); } };
+        if (capFirst) cap(0, 1); if (capLast) cap(nr - 1, nr - 2);
+        for (auto& n : m.n) n = len(n) > 1e-6f ? norm(n) : V(0, 1, 0);
+    }
+    // shoes and the like: a side-on projection (u along the length, v top to bottom) instead of the wrap
+    void planarUV(int b, ARect r, vec3 along) {
+        MeshPart& m = mp[b]; float a0 = 1e9f, a1 = -1e9f, y0 = 1e9f, y1 = -1e9f; for (auto& v : m.v) { float a = dot(v, along); a0 = tmin(a0, a); a1 = tmax(a1, a); y0 = tmin(y0, v.y); y1 = tmax(y1, v.y); }
+        for (auto& f : m.f) for (int q = 0; q < 4; q++) { const vec3& v = m.v[f.v[q]]; float fu = (dot(v, along) - a0) / tmax(1e-5f, a1 - a0), fv = (y1 - v.y) / tmax(1e-5f, y1 - y0);
+            f.u[q] = (u8)tclamp((int)lroundf(r.x + 1 + fu * (r.w - 2)), r.x, r.x + r.w - 1); f.vv[q] = (u8)tclamp((int)lroundf(r.y + 1 + fv * (r.h - 2)), r.y, r.y + r.h - 1); }
+    }
+    // the whole body. regions: chest front/side/back, pelvis, upper arm, forearm, hand, thigh, shin, shoe; head face/rest (player only); cw..pd: build
+    struct BodyRegions { ARect chF, chS, chB, pelv, uarm, farm, hand, thigh, shin, shoe, face, hair, skin; };
+    void shapeBody(const BodyRegions& R, bool head, float cw = 1, float cd = 1, float pw = 1, float pd = 1) {
+        const vec3 X = V(1, 0, 0), FW = V(0, 0, -1), UP = V(0, 1, 0);
+        auto limb = [](ARect r) { return std::vector<Sector>{ { -90, 90, 0, 1, r }, { 90, 180.1f, 1, .5f, r }, { -180.1f, -90, .5f, 0, r } }; };
+        std::vector<Sector> chest = { { -45, 45, 0, 1, R.chF }, { 45, 135, 0, 1, R.chS }, { -135, -45, 1, 0, R.chS }, { 135, 180.1f, 0, .5f, R.chB }, { -180.1f, -135, .5f, 1, R.chB } };
+        auto rg = [](float y, float w, float df, float db, float zo = 0) { return Ring{ V(0, y, zo), w, df, db }; };
+        // chest: waist up to the sloped shoulders and the base of the neck; pecs in front, shoulder blades behind
+        loft(B_CHEST, { rg(.46f, .095f * cw, .045f * cd, .055f * cd, .01f), rg(.43f, .205f * cw, .065f * cd, .085f * cd, .005f), rg(.37f, .20f * cw, .095f * cd, .115f * cd), rg(.30f, .172f * cw, .112f * cd, .108f * cd),
+            rg(.20f, .158f * cw, .10f * cd, .10f * cd), rg(.10f, .148f * cw, .088f * cd, .095f * cd), rg(0, .145f * pw, .085f * pd, .095f * pd) }, X, FW, chest, .72f, 1, 0, R.chS);
+        // hips and seat, down to the crotch
+        loft(B_PELVIS, { rg(.10f, .145f * pw, .085f * pd, .095f * pd), rg(.03f, .155f * pw, .09f * pd, .11f * pd), rg(-.035f, .15f * pw, .085f * pd, .10f * pd), rg(-.07f, .11f * pw, .065f * pd, .075f * pd) }, X, FW, limb(R.pelv), .7f, 0, 1, R.pelv);
+        for (int s = 0; s < 2; s++) {
+            int ua = s ? B_UARM_R : B_UARM_L, fa = s ? B_FARM_R : B_FARM_L, ha = s ? B_HAND_R : B_HAND_L, th = s ? B_THIGH_R : B_THIGH_L, sh = s ? B_SHIN_R : B_SHIN_L, ft = s ? B_FOOT_R : B_FOOT_L;
+            loft(ua, { rg(.005f, .03f, .036f, .036f, .004f), rg(-.025f, .052f, .054f, .054f), rg(-.08f, .056f, .056f, .056f), rg(-.17f, .05f, .05f, .052f), rg(-.27f, .044f, .044f, .046f), rg(-.295f, .041f, .041f, .043f) }, X, FW, limb(R.uarm), .75f, 1, 0, R.uarm);
+            loft(fa, { rg(.0f, .043f, .043f, .045f), rg(-.06f, .047f, .045f, .046f), rg(-.17f, .039f, .036f, .036f), rg(-.255f, .033f, .028f, .028f) }, X, FW, limb(R.farm), .75f, 0, 0, R.farm);
+            loft(ha, { rg(.0f, .031f, .022f, .022f), rg(-.035f, .043f, .021f, .02f), rg(-.07f, .042f, .017f, .017f, -.003f), rg(-.095f, .034f, .012f, .012f, -.006f), rg(-.105f, .02f, .007f, .007f, -.006f) }, X, FW, limb(R.hand), .7f, 0, 1, R.hand);
+            loft(th, { rg(.0f, .08f, .085f, .088f), rg(-.07f, .078f, .082f, .085f), rg(-.20f, .07f, .072f, .075f), rg(-.33f, .061f, .064f, .066f), rg(-.40f, .058f, .07f, .06f), rg(-.435f, .056f, .062f, .058f) }, X, FW, limb(R.thigh), .72f, 0, 0, R.thigh);
+            loft(sh, { rg(.0f, .057f, .063f, .06f), rg(-.10f, .059f, .058f, .074f, .004f), rg(-.20f, .053f, .053f, .063f, .002f), rg(-.33f, .043f, .046f, .047f), rg(-.42f, .038f, .042f, .042f) }, X, FW, limb(R.shin), .72f, 0, 0, R.shin);
+            // the shoe: lofted heel to toe; its cross-section is wider than tall, the toe box drops away
+            auto fr = [](float z, float w, float top, float bot) { return Ring{ V(0, (top + bot) * .5f, z), w, (top - bot) * .5f, (top - bot) * .5f }; };
+            loft(ft, { fr(.052f, .036f, -.005f, -.075f), fr(.03f, .046f, .018f, -.075f), fr(-.03f, .05f, .01f, -.075f), fr(-.09f, .053f, -.012f, -.075f), fr(-.145f, .048f, -.035f, -.075f), fr(-.175f, .033f, -.05f, -.074f) }, X, UP, limb(R.shoe), .6f, 1, 1, R.shoe);
+            planarUV(ft, R.shoe, V(0, 0, 1));
+        }
+        if (head) loft(B_HEAD, { rg(-.0f, .05f, .05f, .05f, .01f), rg(.035f, .062f, .075f, .07f), rg(.075f, .074f, .095f, .09f), rg(.125f, .08f, .10f, .10f), rg(.175f, .08f, .095f, .10f, .004f), rg(.22f, .068f, .075f, .085f, .006f), rg(.25f, .035f, .04f, .048f, .008f) },
+            X, FW, { { -45, 45, 0, 1, R.face }, { 45, 180.1f, 0, 1, R.hair }, { -180.1f, -45, 0, 1, R.hair } }, .8f, 0, 1, R.hair);
+    }
+
     // a low-poly human head: 12 around, 8 rings from the neck up, a jaw, a nose ridge, a fuller back of the skull. UVs wrap the cylinder.
     void buildHead() {
+        auto& hv = mp[B_HEAD].v; auto& hn = mp[B_HEAD].n; auto& hf = mp[B_HEAD].f;
         hv.clear(); hn.clear(); hf.clear(); const int SEG = 12;
         struct Ring { float y, rx, rz, zo; } RG[8] = { { -.045f, .047f, .049f, .016f }, { .035f, .068f, .082f, -.006f }, { .07f, .082f, .098f, -.004f }, { .115f, .091f, .104f, 0 },
             { .155f, .095f, .106f, .004f }, { .195f, .09f, .101f, .008f }, { .228f, .07f, .08f, .01f }, { .25f, .036f, .042f, .008f } };
         const float YT = .258f;
         for (int i = 0; i < 8; i++) for (int j = 0; j < SEG; j++) { float th = -PI + j * 2 * PI / SEG; float s = sinf(th), c = cosf(th);
-            float rz = RG[i].rz * (c < 0 ? 1.0f : (i >= 3 && i <= 6 ? 1.1f : 1.0f)), rx = RG[i].rx * (i <= 2 ? .92f : 1.0f);   // jaw narrower, the skull fuller at the back
+            float rz = RG[i].rz * (c < 0 ? 1.0f : (i >= 3 && i <= 6 ? 1.1f : 1.0f)), rx = RG[i].rx * (i <= 2 ? .92f : 1.0f) * .9f;   // jaw narrower, the skull fuller at the back; narrow and deep overall
             vec3 p = V(s * rx, RG[i].y, -c * rz + RG[i].zo);
             if (j == SEG / 2) { if (i == 3) p.z -= .022f; if (i == 2) p.z -= .008f; if (i == 1) p.z -= .012f; }   // nose, upper lip, chin
             if ((j == SEG / 2 - 1 || j == SEG / 2 + 1) && i == 4) p.z += .006f;   // the eyes sit back
@@ -214,6 +279,7 @@ struct Character {
         zombie = true; build(tm, false); buildHead();
         float cw = 1, cd = 1, pw = 1, pd = 1;
         if (kind == ZK_GUARD) { cw = 1.1f; cd = 1.12f; pw = 1.05f; pd = 1.08f; } if (kind == ZK_DRIFTER) { cw = .92f; cd = .88f; pw = .94f; pd = .92f; } if (kind == ZK_JANITOR) { cw = 1.05f; cd = 1.18f; pw = 1.04f; pd = 1.14f; }
+        shapeBody({ ZA_CHF, ZA_CHS, ZA_CHB, ZA_PELV, ZA_SLV, ZA_FARM, ZA_HAND, ZA_THIGH, ZA_SHIN, ZA_SHOE, ZA_HEAD, ZA_HEAD, ZA_SKIN }, false, cw, cd, pw, pd);
         for (int i = 0; i < 8; i++) { part[B_CHEST].vert[i].x *= cw; part[B_CHEST].vert[i].z *= cd; part[B_PELVIS].vert[i].x *= pw; part[B_PELVIS].vert[i].z *= pd; }
         for (int b = 0; b < B_COUNT; b++) for (int f = 0; f < 6; f++) { ARect r = ZA_SKIN;
             switch (b) { case B_PELVIS: r = ZA_PELV; break; case B_CHEST: r = f == 0 ? ZA_CHF : f == 1 ? ZA_CHB : ZA_CHS; break; case B_UARM_L: case B_UARM_R: r = ZA_SLV; break; case B_FARM_L: case B_FARM_R: r = ZA_FARM; break;
@@ -362,6 +428,9 @@ struct Character {
                 if (b == B_HEAD) reg = f == 0 ? R_FACE : (f == 5 ? R_SKIN : R_HAIR); if (b == B_PELVIS && f == 4) reg = R_JACKET; if ((b == B_FOOT_L || b == B_FOOT_R) && f == 5) reg = R_BOOTS;
                 regionUV(reg, p.face[f].u, p.face[f].vv); }
         }
+        { auto RR = [](int reg) { return ARect{ (reg % 4) * 32, (reg / 4) * 32, 32, 32 }; };
+          for (auto& m : mp) { m.v.clear(); m.n.clear(); m.f.clear(); }
+          shapeBody({ RR(R_JACKET), RR(R_JACKET), RR(R_JACKET), RR(R_BELT), RR(R_JACKET), RR(R_JACKET), RR(R_SKIN), RR(R_PANTS), RR(R_PANTS), RR(R_BOOTS), RR(R_FACE), RR(R_HAIR), RR(R_SKIN) }, true); }
         if (!full) return;
         // texture atlas: 128x128, 4-bit, 16 regions of 32x32
         static const int PAL[16][3] = { {0,0,0}, {226,178,146}, {192,140,106}, {140,96,72}, {96,100,74}, {72,76,56}, {48,52,40}, {56,62,92}, {42,46,70}, {28,30,48}, {46,36,30}, {24,20,18}, {84,56,36}, {52,34,24}, {18,14,14}, {206,202,192} };
@@ -403,7 +472,9 @@ struct Character {
         using namespace psx; mat3 R[B_COUNT]; vec3 P[B_COUNT]; skeleton(k, pos, yaw, R, P);
         for (int b = 0; b < B_COUNT; b++) {
             if (zombie && b == B_GUN) continue;
-            if (b == B_HEAD && !hf.empty()) {   // the rounded head mesh
+            if (!mp[b].f.empty()) {   // a shaped part (or the rounded head)
+                const MeshPart& M = mp[b]; std::vector<vec3> hv = M.v; const std::vector<vec3>& hn = M.n; const std::vector<HeadFace>& hf = M.f;
+                if (b == B_CHEST) for (auto& v : hv) if (v.z < 0 && v.y > .2f) v.z -= breath * .012f * tmin(1.0f, (v.y - .2f) / .15f);   // vertex animation: the chest rises and falls
                 g.setObject(R[b], P[b]); size_t nv = hv.size(); std::vector<Vert> sv(nv); std::vector<char> ok(nv); std::vector<vec3> lc(nv);
                 for (size_t i = 0; i < nv; i++) { ok[i] = g.rtp(hv[i], sv[i]); lc[i] = lightNormal(L, mvec(R[b], hn[i])); }
                 for (auto& f : hf) { vec3 nw = mvec(R[b], f.nrm); vec3 c0 = P[b] + mvec(R[b], hv[f.v[0]]); if (dot(nw, g.camPos - c0) <= 0) continue;

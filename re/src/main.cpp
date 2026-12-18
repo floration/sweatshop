@@ -170,6 +170,9 @@ static void runShots() {
           { std::vector<u32> sh(256 * 512); for (int k = 0; k < ZK_COUNT; k++) for (int i = 0; i < 256 * 128 && i < (int)g_zSheet[k].size(); i++) { vec3 c = g_zSheet[k][i]; sh[(size_t)k * 256 * 128 + i] = RGBc((int)(c.x * 255), (int)(c.y * 255), (int)(c.z * 255)); }
             writePng("test_results/zombie_sheets.png", sh.data(), 256, 512, 3); }   // the four texture sheets, as built (before the 256-colour CLUT)
           stage(V(0, 1.2f, -4.4f), V(0, .95f, 0), 44, -1, "zombie_lineup");
+          { e.orbitFloor = 0; e.noWorld = true; e.stageLight = true; e.orbitG.setCamera(V(-1.2f, 1.3f, -2.6f), V(0, .9f, 0), 44);   // the player, on the same stage
+            e.frame(Engine::ORBIT_CAM, false, true, zombiePose(Z_IDLE, 0, 0), V(0, 0, 0), 0, 0, nullptr, 0, 0, V(0, 0, 0)); e.noWorld = false; e.stageLight = false;
+            cv.resize(psx::SW, psx::SH); e.gpu.display(cv.px.data()); writePng("test_results/player_stage.png", cv.px.data(), cv.w, cv.h, 2); }
           for (int k = 0; k < ZK_COUNT; k++) { char nm[64]; snprintf(nm, sizeof nm, "zombie_face_%s", ZK_NAMES[k]); stage(V(-.25f, 1.6f, -1.15f), V(.05f, 1.45f, 0), 40, k, nm); }
           // the crawler: posed in each state, from the front, three-quarters and close on the skull and chest
           auto cstage = [&](vec3 eye, vec3 tgt, float fov, int st, float t, float gait, const char* n) { e.orbitFloor = 0; e.noWorld = true; e.stageLight = true; e.orbitG.setCamera(eye, tgt, fov);
