@@ -626,13 +626,9 @@ static bool gZapForce = false;  // (-shot: always the skeleton frame)
 static int gZapFrames = 2;
 static const int ZAP_FRAMES_MIN = 1, ZAP_FRAMES_MAX = 30;
 static uint32_t zapStep() { return gFrameNo / (uint32_t)std::max(1, gZapFrames); }
-static bool skelZapDraw(float t, int pi) {
-  (void)t;
+// the skeleton mesh posed like the last drawModel call, in world space (per vertex position P and normal N)
+static bool skelPoseWorld(std::vector<V3>& P, std::vector<V3>& N) {
   if (!gSkOK || gSkMI.empty() || gLastM.size() != (size_t)gModel.nb * 12) return false;
-  uint32_t step = zapStep();
-  if ((step & 1) && !gZapForce) return false;
-  uint32_t h = step * 2654435761u ^ (uint32_t)(pi + 1) * 40503u;
-  h ^= h >> 15; h *= 0x2c1b3c6dU; h ^= h >> 12;
   static std::vector<M34> K;
   K.resize(gSkJ.size());
   for (size_t j = 0; j < gSkJ.size(); j++) {
@@ -642,7 +638,6 @@ static bool skelZapDraw(float t, int pi) {
     K[j] = m34Mul(S, m34Mul(gSkJ[j].W, gSkJ[j].ibm));
   }
   const float WIDE = gMdlW, TALL = gMdlH, cy = cosf(gLastYaw), sy = sinf(gLastYaw);
-  static std::vector<V3> P, N;
   P.resize(gSkMP.size()); N.resize(gSkMP.size());
   for (size_t i = 0; i < gSkMP.size(); i++) {
     V3 p = {0, 0, 0}, nn = {0, 0, 0};
@@ -658,6 +653,14 @@ static bool skelZapDraw(float t, int pi) {
     V3 n2 = {nn.x / WIDE, nn.y / WIDE, nn.z / TALL};
     N[i] = norm(V3{cy * n2.x - sy * n2.y, sy * n2.x + cy * n2.y, n2.z});
   }
+  return true;
+}
+static bool skelZapDraw(float t, int pi) {
+  (void)t; (void)pi;
+  uint32_t step = zapStep();
+  if ((step & 1) && !gZapForce) return false;
+  static std::vector<V3> P, N;
+  if (!skelPoseWorld(P, N)) return false;
   // goochie: always white (no blue frames)
   const float base[3] = {1.0f, 1.0f, 1.0f};
   for (uint32_t idx : gSkMI) {
@@ -671,6 +674,86 @@ static bool skelZapDraw(float t, int pi) {
     part(PT_SPARK, at, {frand2() * 120, frand2() * 120, frand() * 160}, 0.25f, 1.2f, 0.55f, 0.85f, 1.0f);
   }
   return true;
+}
+
+// ---- on death: the skeleton bursts ---------------------------------------------------------------------------------
+// goochie: the skeleton isn't dissolved with the body on death; its bones explode everywhere and leave blood trails.
+// At the moment of death the fitted skeleton is posed like the body's last frame and broken into one piece per joint
+// (each triangle goes to its vertex's strongest joint). Each piece flies out from the body's middle on top of the
+// body's own velocity, spinning, under gravity, bouncing off the world (traced) until it settles, dropping a blood
+// splat every few units it travels. The bones stay where they land until the player respawns.
+struct BonePiece { std::vector<V3> lp, ln; V3 c, vel, axis, lastDrop; float ang, spin; bool rest; };
+struct BoneBurst { bool on = false; std::vector<BonePiece> pc; };
+static BoneBurst gBones[2];
+static void boneBurstStop(int pi) { gBones[pi].on = false; gBones[pi].pc.clear(); }
+static void boneBurstStart(int pi, V3 vel0) {
+  BoneBurst& B = gBones[pi];
+  B = BoneBurst();
+  static std::vector<V3> P, N;
+  if (!skelPoseWorld(P, N)) return;
+  V3 mid = {0, 0, 0};
+  for (const V3& p : P) mid += p;
+  mid = mid * (1.0f / P.size());
+  std::vector<int> pieceOf(gSkJ.size(), -1);
+  for (size_t t = 0; t + 2 < gSkMI.size(); t += 3) {
+    uint32_t i0 = gSkMI[t];
+    int j = gSkMB[i0 * 4];
+    float bw = gSkMW[i0 * 4];
+    for (int k = 1; k < 4; k++) if (gSkMW[i0 * 4 + k] > bw) { bw = gSkMW[i0 * 4 + k]; j = gSkMB[i0 * 4 + k]; }
+    if (j < 0 || j >= (int)pieceOf.size()) j = 0;
+    if (pieceOf[j] < 0) { pieceOf[j] = (int)B.pc.size(); B.pc.push_back({}); }
+    BonePiece& q = B.pc[pieceOf[j]];
+    for (int k = 0; k < 3; k++) { q.lp.push_back(P[gSkMI[t + k]]); q.ln.push_back(N[gSkMI[t + k]]); }
+  }
+  for (BonePiece& q : B.pc) {
+    V3 c = {0, 0, 0};
+    for (const V3& p : q.lp) c += p;
+    c = c * (1.0f / q.lp.size());
+    for (V3& p : q.lp) p = p - c;
+    q.c = q.lastDrop = c;
+    V3 out = c - mid;
+    out = norm(V3{out.x, out.y, out.z * 0.5f} + V3{frand2(), frand2(), frand2()} * 0.6f);
+    q.vel = vel0 * 0.6f + out * (260 + frand() * 360) + V3{0, 0, 180 + frand() * 320};
+    q.axis = norm(V3{frand2(), frand2(), frand2()} + V3{0, 0, 0.01f});
+    q.ang = 0; q.spin = frand2() * 18; q.rest = false;
+  }
+  B.on = !B.pc.empty();
+}
+static void boneBurstDraw(int pi, float dt) {
+  BoneBurst& B = gBones[pi];
+  if (!B.on) return;
+  const float GRAV = 800, BOUNCE = 0.45f, FRICTION = 0.7f, DROP_EVERY = 7;
+  for (BonePiece& q : B.pc) {
+    if (!q.rest && dt > 0) {
+      q.vel.z -= GRAV * dt;
+      V3 np = q.c + q.vel * dt;
+      Tr tr = traceLine(q.c, np, -1, false);
+      if (tr.frac < 1) {
+        V3 n = tr.n;
+        q.c = tr.end + n * 0.5f;
+        float vn = dot(q.vel, n);
+        V3 vt = q.vel - n * vn;
+        q.vel = vt * FRICTION - n * (vn * BOUNCE);
+        q.spin *= 0.6f;
+        if (n.z > 0.7f && len(q.vel) < 40) { q.rest = true; q.vel = {}; }
+      } else q.c = np;
+      q.ang += q.spin * dt;
+      // the blood trail: a splat every few units travelled
+      if (!q.rest && len(q.c - q.lastDrop) > DROP_EVERY) {
+        bloodPart(PT_BLOOD, q.c, q.vel * 0.08f + V3{frand2(), frand2(), frand2()} * 25, 0.5f + frand() * 0.4f, 0.15f, 1.0f);
+        q.lastDrop = q.c;
+      }
+    }
+    float ca = cosf(q.ang), sa = sinf(q.ang);
+    V3 a = q.axis;
+    auto rot = [&](V3 v) { return v * ca + cross(a, v) * sa + a * (dot(a, v) * (1 - ca)); };
+    for (size_t i = 0; i < q.lp.size(); i++) {
+      V3 p = q.c + rot(q.lp[i]), n = rot(q.ln[i]);
+      float k = 0.4f + 0.6f * fabsf(dot(n, norm(gCamPos - p)));
+      float col[4] = {k, k, k, 1};
+      pv(gW, p, n, col, MAT_EMIT, 0);
+    }
+  }
 }
 
 // goochie's cartoon shock outline: while lasered (skeleton frames or not) the body is ringed by a jagged white

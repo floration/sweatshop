@@ -392,6 +392,10 @@ PLAYER MODEL
   white-hot. The dissolve sweeps the body along the knockback: chunks on the side the hit came from go first, the
   far side last. Everything is gone after GIB FADE MS (600 ms by default; F3 CHARACTER). -shot writes
   shots\duel_ragdoll.png / duel_ragzoom.png with a body mid-gib.
+  THE BONES (goochie): the skeleton isn't dissolved. At death the F4-fitted skeleton is posed like the body's
+  last frame and broken into one piece per joint (skel.h boneBurstStart). The pieces explode out from the body's
+  middle on top of its velocity, spinning, under gravity, bouncing off the world (traced) until they settle, each
+  leaving a blood trail (a splat every 7 units it travels). They lie where they land until that player respawns.
   The old ragdoll (below) is still in src\ragdoll.h but no longer used:
   RAGDOLL (src\ragdoll.h, rewritten from scratch on the real skeleton): 16 particles sit on the actual joints,
   found by bone name: pelvis (Hips), mid spine (Spine1), neck, top of the head, shoulders, elbows, wrists, hips,

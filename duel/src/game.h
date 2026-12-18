@@ -730,6 +730,9 @@ static bool gZapInvert = true;
 static bool gBotImmortal = false;
 static bool skelZapDraw(float t, int pi);
 static void zapOutline(size_t from, size_t to, float t, int pi);
+static void boneBurstStart(int pi, V3 vel0);
+static void boneBurstDraw(int pi, float dt);
+static void boneBurstStop(int pi);
 static void applyDamage(int ti, int attacker, int dmg, V3 dir, int at) {
   Player& t = P[ti];
   if (!t.alive || dmg <= 0) return;
@@ -1761,14 +1764,17 @@ static void drawPlayerModel(const Player& p, V3 pos0, float t) {
         size_t b = gSk.size();
         drawModel(at + V3{0, 0, PMIN.z}, yaw, a.ps, p.col, 0.9f, 1.0f, mc, nullptr);
         gibStart(a.gib, b, a.deadVel, at.z + PMIN.z);
+        boneBurstStart(&p == &P[0] ? 0 : 1, a.deadVel);  // (skel.h: the bones explode, with blood trails)
         gRagFocus = at + V3{0, 0, PMIN.z + 30};
       }
       gibDraw(a.gib, dt);
+      boneBurstDraw(&p == &P[0] ? 0 : 1, dt);
       // the trails left behind fade out and taper where the body was (footTrail adds nothing while dead)
       for (int k = 0; k < TRAIL_N; k++) footTrail(ft[k], p, at, t);
       return;
     }
     a.gib.on = false;
+    boneBurstStop(&p == &P[0] ? 0 : 1);
     size_t skBase = gSk.size();
     V3 hand = drawModel(at + V3{0, 0, PMIN.z}, yaw, a.ps, p.col, 0.9f, p.ducked ? 0.72f : 1.0f, mc, nullptr);
     // being lasered: on the flicker's "on" frames the body is swapped for its glowing skeleton
