@@ -278,8 +278,9 @@ CONTROLS (the defaults: every one is an action you can rebind in OPTIONS > HOTKE
                                hit (damage numbers, shaft zap) but never loses health or armour, so it
                                never dies. Turning it on tops a hurt bot back up to 100. Saved as
                                bot_immortal. Default OFF.
-                    SKELETON FLICKER - how many times a second the shaft-electrocution flicker steps
-                               (2 to 60, default 25; saved as zap_hz).
+                    SKELETON FLICKER - how many rendered frames the shaft-electrocution flicker holds
+                               each state before switching: N frames body, N frames skeleton, and so on
+                               (1 to 30, default 2; saved as zap_frames).
                     INVERTED BODY - ON (default): on the skeleton frames the body is still drawn, colour-
                                inverted like a photo negative. OFF: the body vanishes on those frames.
                                Either way the skeleton is drawn over everything (its own depth pass,
@@ -327,7 +328,7 @@ CONTROLS (the defaults: every one is an action you can rebind in OPTIONS > HOTKE
                   open the scene isn't drawn. -shot writes shots\duel_skel.png and shots\duel_skel.txt (every
                   joint, its match and its fit).
                   In game: ELECTROCUTION. A player hit by the shaft flickers for 0.3 s after the last hit. On
-                  random frames (25 a second by default, set in F3 SKELETON FLICKER; a bit over half of them) the body vanishes and this fitted
+                  alternating frames (every 2 rendered frames by default, set in F3 SKELETON FLICKER) the body vanishes and this fitted
                   skeleton is drawn in its place, posed by the same animation (each joint rides on its model
                   bone). It glows white or electric blue, is shaded toward the camera, and throws a few blue
                   sparks. The whole time (skeleton frames or not) the body is ringed by a jagged white

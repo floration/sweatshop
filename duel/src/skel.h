@@ -617,18 +617,22 @@ static void skelInit() {
 }
 
 // ---- in game: the laser's electrocution ----------------------------------------------------------------------------
-// While a player is being lasered (game.h gZapUntil) the body flickers: on random frames, about 25 a second and a
-// bit over half of them, the body isn't drawn and the skeleton (as fitted in F4) is, posed by the same animation
+// While a player is being lasered (game.h gZapUntil) the body flickers: it alternates every SKELETON FLICKER rendered
+// frames (goochie: frames, not a rate) between the body and the skeleton (as fitted in F4), posed by the same animation
 // (each joint rides on its model bone's matrix from the drawModel call just made), glowing white or electric blue,
 // shaded toward the camera so the bones keep their shape, with a few blue sparks jumping off it.
 static bool gZapForce = false;  // (-shot: always the skeleton frame)
-// flicker steps per second (F3 SKELETON FLICKER, cfg "zap_hz")
-static int gZapHz = 25;static const int ZAP_HZ_MIN = 2, ZAP_HZ_MAX = 60;
+// F3 SKELETON FLICKER (cfg "zap_frames"): how many rendered frames each state (body / skeleton) holds
+static int gZapFrames = 2;
+static const int ZAP_FRAMES_MIN = 1, ZAP_FRAMES_MAX = 30;
+static uint32_t zapStep() { return gFrameNo / (uint32_t)std::max(1, gZapFrames); }
 static bool skelZapDraw(float t, int pi) {
+  (void)t;
   if (!gSkOK || gSkMI.empty() || gLastM.size() != (size_t)gModel.nb * 12) return false;
-  uint32_t h = (uint32_t)floorf(t * (float)gZapHz) * 2654435761u ^ (uint32_t)(pi + 1) * 40503u;
+  uint32_t step = zapStep();
+  if ((step & 1) && !gZapForce) return false;
+  uint32_t h = step * 2654435761u ^ (uint32_t)(pi + 1) * 40503u;
   h ^= h >> 15; h *= 0x2c1b3c6dU; h ^= h >> 12;
-  if (h % 100 >= 55 && !gZapForce) return false;
   static std::vector<M34> K;
   K.resize(gSkJ.size());
   for (size_t j = 0; j < gSkJ.size(); j++) {
@@ -710,7 +714,8 @@ static void zapOutline(size_t from, size_t to, float t, int pi) {
   }
   float sm[NB];
   for (int b = 0; b < NB; b++) sm[b] = maxf(r[b], (r[(b + NB - 1) % NB] + r[b] * 2 + r[(b + 1) % NB]) * 0.25f);
-  uint32_t s = (uint32_t)floorf(t * (float)gZapHz) * 747796405u + (uint32_t)(pi + 1) * 2891336453u;
+  (void)t;
+  uint32_t s = zapStep() * 747796405u + (uint32_t)(pi + 1) * 2891336453u;
   auto rnd = [&]() { s = s * 1664525u + 1013904223u; return (s >> 8) * (1.0f / 16777216.0f); };
   // 26 kinks around (big cartoon zig-zags, alternately out and in), each at a jittered angle
   const int NK = 26;

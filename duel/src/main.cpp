@@ -256,7 +256,7 @@ static void loadCfg() {
     // (trail_t2: a new key, so a saved 1.25 gives way to the 0.5 default)
     else if (!strcmp(k, "zap_inv")) gZapInvert = atoi(v) != 0;
     else if (!strcmp(k, "bot_immortal")) gBotImmortal = atoi(v) != 0;
-    else if (!strcmp(k, "zap_hz")) gZapHz = (int)clampf((float)atoi(v), ZAP_HZ_MIN, ZAP_HZ_MAX);
+    else if (!strcmp(k, "zap_frames")) gZapFrames = (int)clampf((float)atoi(v), ZAP_FRAMES_MIN, ZAP_FRAMES_MAX);
     else if (!strcmp(k, "trail_t2")) FT_LIFE = clampf((float)atof(v), 0.05f, FT_LIFE_MAX);
     else if (!strcmp(k, "trails")) { int m = atoi(v); for (int t = 0; t < TRAIL_N; t++) gTrailOn[t] = (m >> t) & 1; }
     else {
@@ -292,7 +292,7 @@ static void saveCfg() {
   for (auto& gk : gColK) fprintf(f, "%s %d\n", gk.key, gk.v);
   for (auto& gk : gCharK) fprintf(f, "%s %d\n", gk.key, gk.v);
   fprintf(f, "tshadow2 %d\nlevel %d\n", gTextShadow, gLevel);
-  { int m = 0; for (int t = 0; t < TRAIL_N; t++) m |= gTrailOn[t] ? 1 << t : 0; fprintf(f, "trails %d\ntrail_t2 %.2f\nzap_hz %d\nzap_inv %d\nbot_immortal %d\n", m, FT_LIFE, gZapHz, gZapInvert ? 1 : 0, gBotImmortal ? 1 : 0); }
+  { int m = 0; for (int t = 0; t < TRAIL_N; t++) m |= gTrailOn[t] ? 1 << t : 0; fprintf(f, "trails %d\ntrail_t2 %.2f\nzap_frames %d\nzap_inv %d\nbot_immortal %d\n", m, FT_LIFE, gZapFrames, gZapInvert ? 1 : 0, gBotImmortal ? 1 : 0); }
   fprintf(f, "wver %d\n", WCFG_VER);
   for (auto& t : gWT) fprintf(f, "w_%s %g\n", t.key, *t.v);
   for (int a = 0; a < A_N; a++) fprintf(f, "bind_%s %d,%d\n", ACT[a].key, gBind[a][0], gBind[a][1]);
@@ -964,7 +964,7 @@ static void plrLabel(int i, char* out, size_t n) {
     case PL_THIRD: snprintf(out, n, "THIRD PERSON  < %s >", gThird ? "ON" : "OFF"); break;
     case PL_MATCAP: snprintf(out, n, "MATCAP  < %s >", gMatcap ? "ON" : "OFF"); break;
     case PL_HITBOX: snprintf(out, n, "HITBOXES  < %s >", gDbgHitbox ? "ON" : "OFF"); break;
-    case PL_ZAPHZ: snprintf(out, n, "SKELETON FLICKER  < %d /S >", gZapHz); break;
+    case PL_ZAPHZ: snprintf(out, n, "SKELETON FLICKER  < %d FRAME%s >", gZapFrames, gZapFrames == 1 ? "" : "S"); break;
     case PL_BOTIMM: snprintf(out, n, "BOT IMMORTAL  < %s >", gBotImmortal ? "ON" : "OFF"); break;
     case PL_ZAPINV: snprintf(out, n, "INVERTED BODY  < %s >", gZapInvert ? "ON" : "OFF"); break;
     case PL_TRAILTIME: snprintf(out, n, "TRAIL TIME  < %.2f S >", FT_LIFE); break;
@@ -973,7 +973,7 @@ static void plrLabel(int i, char* out, size_t n) {
 }
 static bool plrSlider(int i) { return (i >= PL_CH0 && i < PL_CHRESET) || i == PL_TRAILTIME || i == PL_ZAPHZ; }
 static void plrAdjust(int i, int dir) {
-  if (i == PL_ZAPHZ) gZapHz = std::max(ZAP_HZ_MIN, std::min(ZAP_HZ_MAX, gZapHz + dir));
+  if (i == PL_ZAPHZ) gZapFrames = std::max(ZAP_FRAMES_MIN, std::min(ZAP_FRAMES_MAX, gZapFrames + dir));
   else if (i == PL_TRAILTIME) FT_LIFE = clampf(roundf((FT_LIFE + 0.05f * dir) * 20) / 20, 0.05f, FT_LIFE_MAX);
   else if (plrSlider(i)) {
     GradeKnob& gk = gCharK[i - PL_CH0];
@@ -2022,7 +2022,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
         static std::vector<int> gifD;
         static double gifLast = 0;
         const int GIF_N = 50;
-        if (shotStage == 45 && t - shotT0 > 0.045) { gGrabOut = &shotPx; shotStage = 46; }
+        if (shotStage == 45) { gGrabOut = &shotPx; shotStage = 46; }  // every rendered frame (the flicker counts frames)
         else if (shotStage == 46 && !gGrabOut) {
           // half size (2 x 2 box average)
           int w = (int)gGrabW / 2, h = (int)gGrabH / 2;
@@ -2197,6 +2197,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
 
     // ---- build the frame
     gW.clear(); gFx.clear(); gVm.clear(); gVmFx.clear(); gUi.clear(); gSk.clear(); gTop.clear();
+    gFrameNo++;
     gFpView = !gThird;
     gFpTy = tanf(gFov * PI / 360.0f) * 0.75f; gFpTx = gFpTy * (gScrW / gScrH);  // as viewProj
     if (!gHaveMap) drawArena();
