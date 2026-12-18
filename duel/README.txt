@@ -44,12 +44,13 @@ MOVEMENT (F4 or the menu switches VQ3 / CPM, as in DeFRaG)
   DASH and WALLJUMP (mouse 2, both physics modes), ported from Warfork's gs_pmove.c (PM_CheckDash /
   PM_CheckWallJump), checked right after the jump each frame like Warfork does:
     Dash - tap M2 on the ground: you're launched in the direction of your movement keys (forward if none) at
-      450 ups, or your current speed if that's faster, plus 174 up. 1 s cooldown. Not during knockback.
+      450 ups, or your current speed if that's faster, plus 174 up. 0.1 s cooldown. Not during knockback.
+      AUTODASH: hold M2 and you dash again every time you touch the ground (once the cooldown is up).
     Walljump - tap M2 in the air next to a wall (12 probes around your box, steep surfaces only): your speed is
       turned along the wall and pushed 0.3 off it, at least 240 ups, and you go up at 330 (or keep a faster
       rise). One per airtime / 1.3 s cooldown; landing resets it. Not within a step of the floor unless jump is
-      held or you're rising faster than 450, and not in the first 0.1 s of a dash. Each is one tap: let go of
-      M2 before the next.
+      held or you're rising faster than 450, and not in the first 0.1 s of a dash. A walljump is one tap: let
+      go of M2 before the next (a held M2 only repeats the dash).
     (Warfork's up speeds are 174 / 330 x 850/800 to make up for its 850 gravity; at duel's 800 the raw values
     give the same heights.)
   RAMP SLIDING (also from Warfork, PM_CategorizePosition / PM_StepSlideMove): hit an up-ramp fast and you slide

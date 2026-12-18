@@ -409,7 +409,7 @@ static void cpmAirControl(Player& p, V3 wishdir, float wishspeed, float dt) {
 // duel's 800 the raw 174 / 330 give the same heights. Cooldowns are Warfork's defaults.
 static const float WF_DASHSPEED = 450, WF_DASHUP = 174, WF_WJUP = 330, WF_WJBOUNCE = 0.3f,
                    WF_WJMINSPEED = (160 + 320) * 0.5f,  // (walk speed + run speed) / 2
-                   WF_DASH_CD = 1.0f, WF_WJ_CD = 1.3f;
+                   WF_DASH_CD = 0.1f, WF_WJ_CD = 1.3f;  // goochie: dash cooldown 100 ms (Warfork's was 1 s)
 // PlayerTouchWall: 12 flat box probes out to the box's edge (plus a little of the velocity); the nearest hit
 // that's steep enough (|normal.z| < maxZn) wins
 static bool wfTouchWall(int i, int nDir, float maxZn, V3& normal) {
@@ -433,8 +433,8 @@ static void wfCheckDash(int i, V3 f, V3 r) {
   Player& p = P[i];
   if (!p.cmd.special) p.specialHeld = false;
   if (p.dashT > 0 || p.knockT > 0) return;  // cooling down / no new dash during knockback
+  // autodash (goochie): holding M2 dashes again whenever you're on the ground and the cooldown is up; no re-press
   if (p.cmd.special && p.onGround) {
-    if (p.specialHeld) return;
     wfClearWallJump(p);
     p.dashing = true; p.specialHeld = true;
     p.onGround = false;
