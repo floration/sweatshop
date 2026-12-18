@@ -1083,7 +1083,7 @@ static const std::vector<PanelRow> HK_ROWS = [] {
   grp("WEAPONS", {A_W1, A_W1 + 1, A_W1 + 2, A_W1 + 3, A_W1 + 4, A_W1 + 5, A_WLAST, A_WNEXT, A_WPREV});
   grp("LOOK (GAMEPAD)", {A_LOOK_UP, A_LOOK_DOWN, A_LOOK_LEFT, A_LOOK_RIGHT});
   grp("GAME", {A_SCORES, A_MENU, A_RESET, A_PHYSICS, A_FULLSCREEN});
-  grp("PANELS", {A_DEBUG, A_WEAPONS, A_PLAYER, A_SKELETON});
+  // (goochie: the debug panel keys F1-F4 aren't listed; they keep their bindings, saved and loaded as before)
   R.push_back({0, "", HK_RESET, -1});
   return R;
 }();
@@ -1185,25 +1185,35 @@ static void drawHotkeyPanel(float x, float w) {
   wa = maxf(wa, textW("PRESS...", u)); wb = maxf(wb, textW("PRESS...", u));
   float gapX = 8 * u;
   float fitW = (w - 12 * u - 2 * gapX) / (wl + wa + wb);
-  float th1 = capH(u), room = gScrH - 16 * u - 26 * u;
-  float fitH = room / (nr * th1 * 1.6f + nh * th1 * 2.3f + ng * th1 * 1.15f);
+  // goochie: every group is its own dark box with the panels' red bar and red title along its top (the first one
+  // also names the two binding columns), stacked down the right third
+  const float BOX_TOP = 16 * u, BOX_BOT = 3 * u, BETWEEN = 6 * u;
+  float fixed = nh * (BOX_TOP + BOX_BOT) + (nh - 1) * BETWEEN;
+  float th1 = capH(u), room = gScrH - 16 * u - fixed;
+  float fitH = room / (nr * th1 * 1.6f + ng * th1 * 0.9f);
   float sc = u * clampf(minf(fitW, fitH), 0.55f, 1.0f), k = sc / u, th = capH(sc);
-  float head = th * 2.3f;
-  // (rows spread out again into whatever height is left, up to F1's spacing)
-  float row = th * clampf((room - nh * head - ng * head * 0.5f) / (nr * th), 1.6f, 1.9f);
-  float hk = head / (th * 2.5f), y = 8 * u;
+  // (rows spread out into whatever height is left, up to F1's spacing)
+  float row = th * clampf((room - ng * th * 0.9f) / (nr * th), 1.5f, 1.9f);
   gHkRow = row;
-  uiRect(x, y, w, 16 * u + nr * row + nh * head + ng * head * 0.5f + 8 * u, UI_INK, UI_INK, UI_INK, 1);
-  barRed(x, y, w, 1.5f * u);
   gHkX[0] = x + 6 * u; gHkX[1] = gHkX[0] + wl * k + gapX; gHkX[2] = gHkX[1] + wa * k + gapX; gHkX[3] = x + w;
-  textRed(gHkX[0], y + 5 * u, u, "HOTKEYS");
-  textRed(gHkX[1], y + 5 * u, sc, "PRIMARY");
-  textRed(gHkX[2], y + 5 * u, sc, "SECONDARY");
   bool blink = fmodf((float)gNow, 0.8f) < 0.4f;
-  float iy = y + 16 * u;
+  float y = 8 * u, top = -1, iy = 0;
+  auto closeBox = [&]() {
+    if (top < 0) return;
+    float bot = iy + BOX_BOT;
+    uiRect(x, top, w, bot - top, UI_INK, UI_INK, UI_INK, 1);
+    barRed(x, top, w, 1.5f * u);
+    y = bot + BETWEEN;
+  };
   for (auto& r : HK_ROWS) {
-    if (r.head && !r.head[0]) iy += head * 0.5f;
-    else if (r.head) { iy += th * 0.6f * hk; textRed(gHkX[0], iy + th * 0.1f, sc, r.head); iy += th * 1.9f * hk; }
+    if (r.head && r.head[0]) {
+      bool first = top < 0;
+      closeBox();
+      top = y;
+      textRed(gHkX[0], top + 5 * u, u, r.head);
+      if (first) { textRed(gHkX[1], top + 5 * u, sc, "PRIMARY"); textRed(gHkX[2], top + 5 * u, sc, "SECONDARY"); }
+      iy = top + BOX_TOP;
+    } else if (r.head) iy += th * 0.9f;
     int i = r.id;
     gHkY[i] = iy;
     bool sel = gHotkeys && i == gHkSel;
@@ -1226,6 +1236,7 @@ static void drawHotkeyPanel(float x, float w) {
     }
     iy += row;
   }
+  closeBox();
 }
 static void drawOptions() {
   float u = maxf(1, floorf(gScrH / 360));

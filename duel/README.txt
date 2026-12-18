@@ -199,8 +199,11 @@ CONTROLS (the defaults: every one is an action you can rebind in OPTIONS' HOTKEY
                   at sensitivity 3), A jump, RT strong fire, LT weak fire, LB dash, RB / Y next / previous
                   weapon, X last weapon, BACK scores, START menu. In menus and panels the d-pad or left stick
                   moves, A selects, B goes back.
-  HOTKEYS         (the right-hand panel of OPTIONS) every action with two binding slots, in groups (MOVEMENT,
-                  FIRING, WEAPONS, LOOK (GAMEPAD), GAME, PANELS); its text shrinks to fit the panel, the columns
+  HOTKEYS         (the right-hand side of OPTIONS) every action with two binding slots, in groups, each its
+                  own dark box with the panels' red bar and red title along its top (MOVEMENT - which also
+                  names the PRIMARY / SECONDARY columns - FIRING, WEAPONS, LOOK (GAMEPAD), GAME). The debug
+                  panel keys (F1-F4) aren't listed but keep working and stay saved. The text shrinks to fit
+                  the right third, the columns
                   as wide as their widest entry, an empty slot shows "-". Up/Down picks a row, Left/Right a
                   slot; Enter or a click on a slot waits for the next input from any device (a key, a mouse
                   button 1-5, the wheel up / down, a gamepad button, trigger or stick direction) and binds it;
