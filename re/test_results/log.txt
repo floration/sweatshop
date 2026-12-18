@@ -75,12 +75,12 @@ round trip values: boxes and rooms preserved
 baked hallA in 172 ms
 baked hallB in 140 ms
 baked corrW in 141 ms
-baked corrE in 172 ms
-baked office in 203 ms
+baked corrE in 187 ms
+baked office in 219 ms
 baked store in 219 ms
-baked archive in 140 ms
-baked yardA in 110 ms
-baked yardB in 140 ms
+baked archive in 141 ms
+baked yardA in 109 ms
+baked yardB in 141 ms
 baked yardC in 125 ms
 baked yardD in 125 ms
 walk: frame 132 camera -> hallB at 4.49 6.66
@@ -114,7 +114,7 @@ zombie: you died after 4 bites
 zombie: Enter restarts: hp 100, zombie hp 5
 blood: pool centre red 8 in the dark, 132 in the flashlight (was a fixed 70 before)
 fp: Q -> phase 1 (target 0)
-fp: baked the first-person view in 188 ms
+fp: baked the first-person view in 172 ms
 fp: zombie down after 4 shots (4 hit, one aimed at the head), you at 100 hp
 fp: back to the room camera 1.4 s after the kill (phase 0, camera hallB)
 fp: Q with no zombie near: phase 1 (target -1)

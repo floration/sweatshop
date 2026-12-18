@@ -236,6 +236,15 @@ struct Engine {
         using namespace psx; Gte g = g0; g.setObject(mident(), V(0, 0, 0));
         auto put = [&](Prim& p) { p.flags = PF_3D | PF_GOUR | PF_SEMI | PF_ALLSEMI | PF_MASKPX; p.semi = 1; p.maskZ = 0; float zs = 0; for (int i = 0; i < p.n; i++) zs += p.v[i].z; ot.add((int)(zs / p.n) - 20, p); };
         auto col = [&](Vert& v, float I, float fogK) { float k = I * (1 - fogAt(v.z) * fogK); v.r = (u8)tclamp((int)(k * .92f), 0, 255); v.g = (u8)tclamp((int)(k * .92f), 0, 255); v.b = (u8)tclamp((int)(k * .82f), 0, 255); };
+        // a world polygon (corners in order) cut at the camera's near plane, so the light runs right up to the lens instead of
+        // whole pieces dropping out where a corner passes behind it
+        vec3 cfw = V(g.camR.m[2][0], g.camR.m[2][1], g.camR.m[2][2]);
+        auto poly = [&](const vec3* P, const float* I, int n, float fogK) {
+            const float nz = g.nearMM / 1000.0f + .03f; vec3 Q[10]; float J[10]; int m = 0;
+            for (int i = 0; i < n; i++) { vec3 a = P[i], b = P[(i + 1) % n]; float da = dot(a - g.camPos, cfw) - nz, db = dot(b - g.camPos, cfw) - nz;
+                if (da >= 0) { Q[m] = a; J[m++] = I[i]; } if ((da >= 0) != (db >= 0)) { float t = da / (da - db); Q[m] = mix(a, b, t); J[m++] = I[i] + (I[(i + 1) % n] - I[i]) * t; } }
+            if (m < 3) return; Vert v[10]; for (int k = 0; k < m; k++) { if (!g.rtp(Q[k], v[k])) return; col(v[k], J[k] * smooth(.15f, 2.5f, len(Q[k] - g.camPos)), fogK); }   // thins out right at the lens: no hard cut
+            for (int k = 1; k + 1 < m; k++) { Prim p; p.n = 3; p.v[0] = v[0]; p.v[1] = v[k]; p.v[2] = v[k + 1]; put(p); } };
         for (auto& b : beams) {
             vec3 d = b.spot - b.head; float L = len(d);
             if (L > .5f) {
@@ -244,9 +253,8 @@ struct Engine {
                 vec3 n = b.spotN; vec3 A[N + 1], Bp[N + 1];
                 for (int i = 0; i <= N; i++) { float an = i * 2 * PI / N; vec3 off = u * cosf(an) + w * sinf(an); A[i] = b.head + off * .25f; vec3 aim = b.spot + off * b.spotR, dir = aim - A[i];
                     float dn = dot(dir, n); float s_ = b.ground && dn < -1e-3f ? dot(b.spot - A[i], n) / dn : 1.0f; Bp[i] = A[i] + dir * tclamp(s_, .2f, 3.0f); }
-                // the beam itself: hidden when the lamp is behind the camera (a cone seen from inside it just reads as a grey sheet)
-                float hx, hy, hz; bool lampSeen = g.project(b.head, hx, hy, hz) && hx > -40 && hy > -40 && hx < SW + 40 && hy < SH + 40;
-                { vec3 tc = g.camPos - b.head; float tl = len(tc); if (tl > .1f && dot(tc * (1 / tl), f) > cosf(atanf((b.spotR + .6f) / L))) lampSeen = false; }   // the camera is inside the beam
+                // the beam itself, always the whole way: even with the lamp off screen, behind the camera, or the lens inside the beam
+                bool lampSeen = true;
                 // drawn as one smooth sheet turned to face the camera (a volume of light seen from outside): bright along the
                 // axis, falling to nothing at the edges, so there are no faces to drop out or to pile up on each other.
                 // It runs a little past the spot so the ground (depth mask) trims its end against the pool.
@@ -254,13 +262,13 @@ struct Engine {
                     for (int k = 0; k <= S; k++) { float t = (float)k / S * 1.06f; C[k] = mix(b.head, b.spot, t); vec3 vd = C[k] - g.camPos; vec3 s_ = cross(f, vd); sd[k] = len(s_) > 1e-5f ? norm(s_) : u; rr[k] = lerpf(.25f, b.spotR, t); }
                     for (int k = 0; k < S; k++) { float t0 = (float)k / S, t1 = (float)(k + 1) / S; float I0 = 85 * (1 - t0) * (1 - t0) + 22, I1 = 85 * (1 - t1) * (1 - t1) + 22;
                         for (int a = 0; a < AC; a++) { float s0 = -1 + 2.0f * a / AC, s1 = -1 + 2.0f * (a + 1) / AC; auto prof = [](float s) { float q = 1 - s * s; return 2.1f * q * sqrtf(q); };
-                            Prim p; p.n = 4; if (!g.rtp(C[k] + sd[k] * (rr[k] * s0), p.v[0]) || !g.rtp(C[k] + sd[k] * (rr[k] * s1), p.v[1]) || !g.rtp(C[k + 1] + sd[k + 1] * (rr[k + 1] * s0), p.v[2]) || !g.rtp(C[k + 1] + sd[k + 1] * (rr[k + 1] * s1), p.v[3])) continue;
-                            col(p.v[0], I0 * prof(s0), .55f); col(p.v[1], I0 * prof(s1), .55f); col(p.v[2], I1 * prof(s0), .55f); col(p.v[3], I1 * prof(s1), .55f); put(p); } } }
+                            vec3 Pq[4] = { C[k] + sd[k] * (rr[k] * s0), C[k] + sd[k] * (rr[k] * s1), C[k + 1] + sd[k + 1] * (rr[k + 1] * s1), C[k + 1] + sd[k + 1] * (rr[k + 1] * s0) };
+                            float Iq[4] = { I0 * prof(s0), I0 * prof(s1), I1 * prof(s1), I1 * prof(s0) }; poly(Pq, Iq, 4, .55f); } } }
                 // the pool of light where it lands: the cone's own footprint, bright in the middle, soft at the rim
                 if (b.ground) { vec3 ctr = b.spot + n * .03f; const int RN = 5; static const float RF[RN] = { 0, .3f, .58f, .82f, 1 }, RI[RN] = { 118, 108, 82, 42, 0 };   // rings out from the middle: a soft falloff to nothing
                     for (int i = 0; i < N; i++) { vec3 o0 = Bp[i] + n * .03f, o1 = Bp[i + 1] + n * .03f;
                         for (int r = 0; r + 1 < RN; r++) { vec3 a0 = mix(ctr, o0, RF[r]), a1 = mix(ctr, o1, RF[r]), b0 = mix(ctr, o0, RF[r + 1]), b1 = mix(ctr, o1, RF[r + 1]);
-                            Prim q; q.n = 4; if (g.rtp(a0, q.v[0]) && g.rtp(a1, q.v[1]) && g.rtp(b0, q.v[2]) && g.rtp(b1, q.v[3])) { col(q.v[0], RI[r], 1); col(q.v[1], RI[r], 1); col(q.v[2], RI[r + 1], 1); col(q.v[3], RI[r + 1], 1); put(q); } } } }
+                            vec3 Pq[4] = { a0, a1, b1, b0 }; float Iq[4] = { RI[r], RI[r], RI[r + 1], RI[r + 1] }; poly(Pq, Iq, 4, 1); } } }
             }
             glowCol(g, b.head, 1.3f, V(255, 250, 225));   // the lamp's glare
             if (b.laser) { vec3 lo = b.head + V(0, -.25f, 0), dd = lo - g.camPos; float dl = len(dd), t = dl - 1.6f; bool seen = dl < 2.2f || sc.bvh.hit(g.camPos + dd * (.5f / dl), dd * (1 / dl), t) < 0;   // only when the lamp itself is in view
