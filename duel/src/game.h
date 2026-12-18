@@ -1511,7 +1511,12 @@ static bool ragCollide(V3 a, V3 b, float r, V3& hit, V3& n) {
 static const int FT_MAX = 160;  // (room for a regenerating player's 5x longer trail)
 static const float FT_LIFE = 1.25f;  // goochie: the long (5x) trails are now always on, regen or not
 struct FootTrail { V3 p[FT_MAX]; float t[FT_MAX]; int n; float lastT; };
-static FootTrail gFoot[2][2];  // [player][foot]
+// goochie: more trails, from the hands, the head and the torso centre too. [player][point]: 0 / 1 left / right heel,
+// 2 / 3 left / right hand, 4 head, 5 torso (model.h gHeel / gBody). Each has an on / off switch in F3.
+static const int TRAIL_N = 6;
+static FootTrail gFoot[2][TRAIL_N];
+static bool gTrailOn[TRAIL_N] = {true, true, true, true, true, true};
+static const char* TRAIL_NAME[TRAIL_N] = {"LEFT FOOT", "RIGHT FOOT", "LEFT HAND", "RIGHT HAND", "HEAD", "TORSO"};
 static void footTrail(FootTrail& ft, const Player& p, V3 feet, float t) {
   if (!p.alive || t < ft.lastT || (ft.n && len(feet - ft.p[ft.n - 1]) > 120)) ft.n = 0;  // dead / respawned / teleported
   ft.lastT = t;
@@ -1558,8 +1563,8 @@ static void playerShadow(const Player& p, V3 pos0) {
 static void drawPlayerModel(const Player& p, V3 pos0, float t) {
   FootTrail* ft = gFoot[&p == &P[0] ? 0 : 1];
   if (!gModel.ok || !gHeelOK) {  // no model: one trail from the middle of the feet
-    footTrail(ft[0], p, pos0 + V3{0, 0, PMIN.z + 1.5f}, t);
-    ft[1].n = 0;
+    if (gTrailOn[0]) footTrail(ft[0], p, pos0 + V3{0, 0, PMIN.z + 1.5f}, t); else ft[0].n = 0;
+    for (int k = 1; k < TRAIL_N; k++) ft[k].n = 0;
   }
   if (gModel.ok) {
     // pick and cross-fade clips from what the player is doing: idle / 4-way run (blended by move direction,
@@ -1627,12 +1632,16 @@ static void drawPlayerModel(const Player& p, V3 pos0, float t) {
         gRagFocus = at + V3{0, 0, PMIN.z + 30};
       }
       gibDraw(a.gib, dt);
-      ft[0].n = ft[1].n = 0;
+      for (int k = 0; k < TRAIL_N; k++) ft[k].n = 0;
       return;
     }
     a.gib.on = false;
     V3 hand = drawModel(at + V3{0, 0, PMIN.z}, yaw, a.ps, p.col, 0.9f, p.ducked ? 0.72f : 1.0f, mc, nullptr);
-    if (gHeelOK) for (int f = 0; f < 2; f++) footTrail(ft[f], p, gHeel[f], t);
+    for (int k = 0; k < TRAIL_N; k++) {
+      bool ok = k < 2 ? gHeelOK : gBodyOK[k - 2];
+      if (ok && gTrailOn[k]) footTrail(ft[k], p, k < 2 ? gHeel[k] : gBody[k - 2], t);
+      else ft[k].n = 0;
+    }
     V3 af = angForward(p.yaw, p.pitch), r = angRight(p.yaw), up = cross(r, af);
     const float* wc = p.col;  // the gun's glowing tip in the team colour
     float gc[4] = {0.25f, 0.25f, 0.28f, 1}, gl[4] = {wc[0], wc[1], wc[2], 1};

@@ -249,6 +249,7 @@ static void loadCfg() {
     else if (!strcmp(k, "dfog")) gDistFog = std::max(0, std::min(100, atoi(v)));
     else if (!strcmp(k, "vfog")) gVolFog = std::max(0, std::min(100, atoi(v)));
     else if (!strcmp(k, "tshadow2")) gTextShadow = std::max(0, std::min(20, atoi(v)));
+    else if (!strcmp(k, "trails")) { int m = atoi(v); for (int t = 0; t < TRAIL_N; t++) gTrailOn[t] = (m >> t) & 1; }
     else {
       for (auto& gk : gGrade) if (!strcmp(k, gk.key)) gk.v = std::max(gk.mn, std::min(gk.mx, atoi(v)));
       for (auto& gk : gColK) if (!strcmp(k, gk.key)) gk.v = std::max(gk.mn, std::min(gk.mx, atoi(v)));
@@ -281,6 +282,7 @@ static void saveCfg() {
   for (auto& gk : gColK) fprintf(f, "%s %d\n", gk.key, gk.v);
   for (auto& gk : gCharK) fprintf(f, "%s %d\n", gk.key, gk.v);
   fprintf(f, "tshadow2 %d\n", gTextShadow);
+  { int m = 0; for (int t = 0; t < TRAIL_N; t++) m |= gTrailOn[t] ? 1 << t : 0; fprintf(f, "trails %d\n", m); }
   fprintf(f, "wver %d\n", WCFG_VER);
   for (auto& t : gWT) fprintf(f, "w_%s %g\n", t.key, *t.v);
   for (int a = 0; a < A_N; a++) fprintf(f, "bind_%s %d,%d\n", ACT[a].key, gBind[a][0], gBind[a][1]);
@@ -695,15 +697,15 @@ static void drawMenu() {
 // The grading block ends with RESET GRADING (Enter / click puts every grading knob back to its default).
 // A second panel to the right holds the colours (hue / saturation / brightness per colour, RESET COLOURS last).
 // DBG_PRACTICE starts (or restarts) a practice match: goochie moved it here from the ESC menu
-enum { DBG_PRACTICE, DBG_BOT, DBG_HITBOX, DBG_MATCAP, DBG_WDEPTH, DBG_DFOG, DBG_VFOG, DBG_THIRD, DBG_TSHADOW, DBG_GRADE0 };
+// (goochie: everything about the players, hitboxes, matcap, third person and the CHARACTER knobs, moved to F3)
+enum { DBG_PRACTICE, DBG_BOT, DBG_WDEPTH, DBG_DFOG, DBG_VFOG, DBG_TSHADOW, DBG_GRADE0 };
 static const int DBG_GRESET = DBG_GRADE0 + NGRADE, DBG_COL0 = DBG_GRESET + 1, DBG_CRESET = DBG_COL0 + NCOLK,
-                 DBG_CH0 = DBG_CRESET + 1, DBG_CHRESET = DBG_CH0 + NCHARK, DBG_COUNT = DBG_CHRESET + 1;
+                 DBG_COUNT = DBG_CRESET + 1;
 static int gDbgSel = 0;
 static float gDbgY[DBG_COUNT], gDbgXa[DBG_COUNT], gDbgXb[DBG_COUNT], gDbgH = 0;
 static GradeKnob* dbgKnob(int i) {
   if (i >= DBG_GRADE0 && i < DBG_GRESET) return &gGrade[i - DBG_GRADE0];
   if (i >= DBG_COL0 && i < DBG_CRESET) return &gColK[i - DBG_COL0];
-  if (i >= DBG_CH0 && i < DBG_CHRESET) return &gCharK[i - DBG_CH0];
   return nullptr;
 }
 static void dbgLabel(int i, char* out, size_t n) {
@@ -716,15 +718,11 @@ static void dbgLabel(int i, char* out, size_t n) {
   switch (i) {
     case DBG_GRESET: snprintf(out, n, "RESET GRADING"); break;
     case DBG_CRESET: snprintf(out, n, "RESET COLOURS"); break;
-    case DBG_CHRESET: snprintf(out, n, "RESET CHARACTER"); break;
     case DBG_PRACTICE:
       snprintf(out, n, !gInMatch ? "PRACTICE" : gNetMode == NM_OFF ? "RESTART PRACTICE" : "LEAVE ONLINE (PRACTICE)");
       break;
     case DBG_BOT: snprintf(out, n, "BOT  < %s >", BOT_NAMES[gBotMode]); break;
-    case DBG_HITBOX: snprintf(out, n, "HITBOXES  < %s >", gDbgHitbox ? "ON" : "OFF"); break;
-    case DBG_MATCAP: snprintf(out, n, "MATCAP  < %s >", gMatcap ? "ON" : "OFF"); break;
     case DBG_WDEPTH: snprintf(out, n, "WORLD DEPTH  < %s >", gWorldDepth ? "ON" : "OFF"); break;
-    case DBG_THIRD: snprintf(out, n, "THIRD PERSON  < %s >", gThird ? "ON" : "OFF"); break;
     case DBG_DFOG: snprintf(out, n, "DISTANCE FOG  < %d >", gDistFog); break;
     case DBG_VFOG: snprintf(out, n, "VOLUME FOG  < %d >", gVolFog); break;
     case DBG_TSHADOW: snprintf(out, n, "TEXT SHADOW  < %d >", gTextShadow); break;
@@ -749,10 +747,6 @@ static void dbgToggle(int i, int dir = 1) {
     case DBG_BOT: menuAdjust(MI_BOT, dir); return;  // join / remove the bot and pick its skill (saves the cfg)
     case DBG_GRESET: for (auto& gk : gGrade) gk.v = gk.def; break;
     case DBG_CRESET: for (auto& gk : gColK) gk.v = gk.def; break;
-    case DBG_CHRESET: for (auto& gk : gCharK) gk.v = gk.def; break;
-    case DBG_HITBOX: gDbgHitbox = !gDbgHitbox; break;
-    case DBG_MATCAP: gMatcap = !gMatcap; break;
-    case DBG_THIRD: gThird = !gThird; break;
     case DBG_WDEPTH: gWorldDepth = !gWorldDepth; break;
     case DBG_DFOG: gDistFog = std::max(0, std::min(100, gDistFog + 5 * dir)); break;
     case DBG_VFOG: gVolFog = std::max(0, std::min(100, gVolFog + 5 * dir)); break;
@@ -790,7 +784,7 @@ static void drawDbg() {
   // the same way
   float x2 = gScrW - w - 8 * u;
   float rowR = gDbgH * 1.8f, headR = gDbgH * 2.5f;
-  const int nHeadR = NCOLK / 3 + 1, nRowR = DBG_COUNT - DBG_COL0;
+  const int nHeadR = NCOLK / 3, nRowR = DBG_COUNT - DBG_COL0;
   {
     float need = nRowR * rowR + nHeadR * headR, room = gScrH - 16 * u - 26 * u;
     if (need > room) { float k = maxf(room / need, 1.15f / 1.8f); rowR *= k; headR *= k; }
@@ -822,7 +816,6 @@ static void drawDbg() {
     if (i == DBG_GRADE0 + GR_POSTER) heading(px, "STYLIZE", nullptr);
     if (i == DBG_GRADE0 + GR_OUTLINE) heading(px, "WORLD OUTLINES", nullptr);
     if (i == DBG_GRADE0 + GR_FLAT) heading(px, "WORLD", nullptr);
-    if (i == DBG_CH0) heading(px, "CHARACTER", nullptr);
     if (i >= DBG_COL0 && i < DBG_CRESET && (i - DBG_COL0) % 3 == 0) {
       int c = (i - DBG_COL0) / 3;
       float rgb[3]; colRGB(c, rgb);
@@ -921,6 +914,89 @@ static void drawWpn() {
     iy += row;
   }
 }
+// ---- F3 player panel ----------------------------------------------------------------------------------------------
+// goochie: everything about the players in one place (moved out of F1): view (third person, matcap, hitboxes), an on /
+// off switch per body trail, and the CHARACTER knobs (model fit, hitbox, gibs, enemy hue, shadow), RESET CHARACTER
+// last. Same controls as F1 / F2 (Up/Down, Left/Right or Enter, click a row's halves, wheel). F3 or ESC closes it.
+static bool gPlrOpen = false;
+static int gPlrSel = 0;
+enum { PL_THIRD, PL_MATCAP, PL_HITBOX, PL_TRAIL0 };
+static const int PL_CH0 = PL_TRAIL0 + TRAIL_N, PL_CHRESET = PL_CH0 + NCHARK, PL_COUNT = PL_CHRESET + 1;
+static float gPlrY[PL_COUNT], gPlrXa[PL_COUNT], gPlrXb[PL_COUNT];
+static void plrLabel(int i, char* out, size_t n) {
+  if (i >= PL_CH0 && i < PL_CHRESET) {
+    const GradeKnob& gk = gCharK[i - PL_CH0];
+    if (gk.mn < 0) snprintf(out, n, "%s  < %+d >", gk.label, gk.v); else snprintf(out, n, "%s  < %d >", gk.label, gk.v);
+    return;
+  }
+  if (i >= PL_TRAIL0 && i < PL_CH0) { snprintf(out, n, "%s  < %s >", TRAIL_NAME[i - PL_TRAIL0], gTrailOn[i - PL_TRAIL0] ? "ON" : "OFF"); return; }
+  switch (i) {
+    case PL_THIRD: snprintf(out, n, "THIRD PERSON  < %s >", gThird ? "ON" : "OFF"); break;
+    case PL_MATCAP: snprintf(out, n, "MATCAP  < %s >", gMatcap ? "ON" : "OFF"); break;
+    case PL_HITBOX: snprintf(out, n, "HITBOXES  < %s >", gDbgHitbox ? "ON" : "OFF"); break;
+    case PL_CHRESET: snprintf(out, n, "RESET CHARACTER"); break;
+  }
+}
+static bool plrSlider(int i) { return i >= PL_CH0 && i < PL_CHRESET; }
+static void plrAdjust(int i, int dir) {
+  if (plrSlider(i)) {
+    GradeKnob& gk = gCharK[i - PL_CH0];
+    if (gk.mx == 350) gk.v = (gk.v + gk.step * dir + 360) % 360;  // hues wrap around
+    else gk.v = std::max(gk.mn, std::min(gk.mx, gk.v + gk.step * dir));
+  } else if (i >= PL_TRAIL0 && i < PL_CH0) gTrailOn[i - PL_TRAIL0] = !gTrailOn[i - PL_TRAIL0];
+  else switch (i) {
+    case PL_THIRD: gThird = !gThird; break;
+    case PL_MATCAP: gMatcap = !gMatcap; break;
+    case PL_HITBOX: gDbgHitbox = !gDbgHitbox; break;
+    case PL_CHRESET: for (auto& gk : gCharK) gk.v = gk.def; break;
+  }
+  sndSwitch();
+  saveCfg();
+}
+static void plrInput() {
+  if (gKeyHit[VK_UP]) gPlrSel = (gPlrSel + PL_COUNT - 1) % PL_COUNT;
+  if (gKeyHit[VK_DOWN]) gPlrSel = (gPlrSel + 1) % PL_COUNT;
+  if (gKeyHit[VK_LEFT]) plrAdjust(gPlrSel, -1);
+  if (gKeyHit[VK_RIGHT]) plrAdjust(gPlrSel, 1);
+  if (gKeyHit[VK_RETURN] && !plrSlider(gPlrSel)) plrAdjust(gPlrSel, 1);
+  float h = capH(maxf(1, floorf(gScrH / 360)));
+  for (int i = 0; i < PL_COUNT; i++)
+    if (gMouseX >= gPlrXa[i] && gMouseX < gPlrXb[i] && gMouseY >= gPlrY[i] - h * 0.3f && gMouseY < gPlrY[i] + h * 1.0f) {
+      gPlrSel = i;
+      if (gLmbHit) { plrAdjust(i, plrSlider(i) && gMouseX < (gPlrXa[i] + gPlrXb[i]) * 0.5f ? -1 : 1); gSwallow = true; }
+      if (gWheel && plrSlider(i)) plrAdjust(i, gWheel > 0 ? 1 : -1);
+    }
+}
+static void drawPlr() {
+  float u = maxf(1, floorf(gScrH / 360));
+  float x = 8 * u, y = 8 * u, w = 170 * u, sc = u, th = capH(sc);
+  const int nHead = 3;
+  float row = th * 1.8f, head = th * 2.5f;
+  {
+    float need = PL_COUNT * row + nHead * head + head * 0.5f, room = gScrH - 16 * u - 26 * u;
+    if (need > room) { float k = maxf(room / need, 1.2f / 1.8f); row *= k; head *= k; }
+  }
+  float hk = head / (th * 2.5f);
+  float hgt = 16 * u + PL_COUNT * row + nHead * head + head * 0.5f + 8 * u;
+  uiRect(x, y, w, hgt, 0.02f, 0.02f, 0.03f, 0.8f);
+  uiRect(x, y, w, 1.5f * u, 1.0f, 0.55f, 0.2f, 1);
+  text(x + 6 * u, y + 5 * u, u, "PLAYER  (F3)", 1.0f, 0.55f, 0.2f, 1, 0);
+  float iy = y + 16 * u;
+  for (int i = 0; i < PL_COUNT; i++) {
+    const char* hd = i == PL_THIRD ? "VIEW" : i == PL_TRAIL0 ? "TRAILS" : i == PL_CH0 ? "CHARACTER" : nullptr;
+    if (i == PL_CHRESET) iy += head * 0.5f;
+    if (hd) {
+      iy += th * 0.6f * hk;
+      text(x + 6 * u, iy + th * 0.1f, sc, hd, 1.0f, 0.55f, 0.2f, 0.9f, 0);
+      iy += th * 1.9f * hk;
+    }
+    char lab[64]; plrLabel(i, lab, sizeof lab);
+    gPlrY[i] = iy; gPlrXa[i] = x; gPlrXb[i] = x + w;
+    text(x + 6 * u, iy, sc, lab, 1, 1, 1, 1, 0);
+    if (i == gPlrSel) hoverUnderline(x + 6 * u, iy, sc, lab);
+    iy += row;
+  }
+}
 // one wire segment, a thin camera-facing strip
 static void wireLine(V3 a, V3 bb, const float* col) {
   V3 mid = (a + bb) * 0.5f;
@@ -939,7 +1015,7 @@ static void drawHitboxes() {
     V3 a, b; float r;
     if (!playerCapsule(i, a, b, r)) continue;
     // where the foot trails start (the heels): a small cross each
-    for (int f = 0; f < 2; f++) {
+    for (int f = 0; f < TRAIL_N; f++) {
       const FootTrail& ft = gFoot[i][f];
       if (!ft.n) continue;
       V3 h = ft.p[ft.n - 1];
@@ -1432,7 +1508,13 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
       else if (shotStage == 27 && !gGrabOut) {
         char p[MAX_PATH]; snprintf(p, sizeof p, "%s_weapons.png", gShot);
         savePng(p, shotPx, gGrabW, gGrabH);
-        gWpnOpen = false;
+        gWpnOpen = false; gPlrOpen = true; gPlrSel = PL_TRAIL0 + 2;  // the F3 player panel
+        shotStage = 30; shotT0 = t;
+      } else if (shotStage == 30 && t - shotT0 > 0.2) { gGrabOut = &shotPx; shotStage = 31; }
+      else if (shotStage == 31 && !gGrabOut) {
+        char p[MAX_PATH]; snprintf(p, sizeof p, "%s_player.png", gShot);
+        savePng(p, shotPx, gGrabW, gGrabH);
+        gPlrOpen = false;
         gOptions = true; gHotkeys = true; gHkSel = A_ATTACK1; gHkCol = 1;  // the HOTKEYS page
         shotStage = 28; shotT0 = t;
       } else if (shotStage == 28 && t - shotT0 > 0.2) { gGrabOut = &shotPx; shotStage = 29; }
@@ -1447,30 +1529,34 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
     // ---- input: every control is an action bound to inputs from any device (input.h; rebound in OPTIONS > HOTKEYS)
     padPoll(t);
     bool capturing = gMenu && gHotkeys && gHkCap;  // a binding is being captured: no action fires
-    bool uiUp = gMenu || gDbgOpen || gWpnOpen;
+    bool uiUp = gMenu || gDbgOpen || gWpnOpen || gPlrOpen;
     if (uiUp && !capturing && gActive) padToUiKeys();  // pad d-pad / stick / A / B drive the menus
     if (!capturing) {
       // MENU behaves like ESC everywhere (ESC itself always backs out of menus too)
       if (actHit(A_MENU)) gKeyHit[VK_ESCAPE] = true;
       // ESC closes the F2 weapon panel first
       if (gKeyHit[VK_ESCAPE] && gWpnOpen) { gWpnOpen = false; sndSwitch(); gKeyHit[VK_ESCAPE] = false; }
+      if (gKeyHit[VK_ESCAPE] && gPlrOpen) { gPlrOpen = false; sndSwitch(); gKeyHit[VK_ESCAPE] = false; }
       if (gKeyHit[VK_ESCAPE] && !gMenu) { gMenu = true; gOptions = false; gHotkeys = false; gDbgOpen = false; gSel = MI_RESUME; gKeyHit[VK_ESCAPE] = false; }
       if (actHit(A_FULLSCREEN)) { setFullscreen(!gFullscreen); saveCfg(); }
       // the debug panel works over the menu as well (its PRACTICE row is how a practice match starts from the
       // title). The weapon tuning panel likewise. One panel at a time.
-      if (actHit(A_DEBUG)) { gDbgOpen = !gDbgOpen; gWpnOpen = false; sndSwitch(); }
-      if (actHit(A_WEAPONS)) { gWpnOpen = !gWpnOpen; gDbgOpen = false; sndSwitch(); }
+      if (actHit(A_DEBUG)) { gDbgOpen = !gDbgOpen; gWpnOpen = gPlrOpen = false; sndSwitch(); }
+      if (actHit(A_WEAPONS)) { gWpnOpen = !gWpnOpen; gDbgOpen = gPlrOpen = false; sndSwitch(); }
+      if (actHit(A_PLAYER)) { gPlrOpen = !gPlrOpen; gDbgOpen = gWpnOpen = false; sndSwitch(); }
     }
     if (gMenu && gHotkeys) hkInput();
     else if (gMenu && gWpnOpen) wpnInput();
+    else if (gMenu && gPlrOpen) plrInput();
     else if (gMenu && gDbgOpen) {
       dbgInput();
       if (gKeyHit[VK_ESCAPE]) { gDbgOpen = false; sndSwitch(); }
     } else if (gMenu) menuInput();
     else {
-      bool panelUp = gDbgOpen || gWpnOpen;
+      bool panelUp = gDbgOpen || gWpnOpen || gPlrOpen;
       if (gDbgOpen) dbgInput();
       if (gWpnOpen) wpnInput();
+      if (gPlrOpen) plrInput();
       if (gLmbHit && !gCaptured) gSwallow = true;
       if (actHit(A_RESET) && !gConnected) { resetMatch(); centerMsg("MATCH RESET"); }
       if (actHit(A_PHYSICS)) { menuAdjust(MI_PHYS, 1); centerMsg(gPhys ? "PHYSICS: CPM" : "PHYSICS: VQ3"); }
@@ -1484,7 +1570,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
       static int curW = 0;
       if (P[0].weapon != curW) { lastW = curW; curW = P[0].weapon; }
     }
-    bool panel = gDbgOpen || gWpnOpen;
+    bool panel = gDbgOpen || gWpnOpen || gPlrOpen;
     setCapture(!gMenu && !panel && gActive);
     if (gCaptured && P[0].alive) {
       float k = gSens * 0.022f * PI / 180.0f;
@@ -1628,11 +1714,13 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
       drawMenu(); textFlush(); underlineFlush();
       if (gDbgOpen) { drawDbg(); textFlush(); underlineFlush(); }
       if (gWpnOpen) { drawWpn(); textFlush(); underlineFlush(); }
+      if (gPlrOpen) { drawPlr(); textFlush(); underlineFlush(); }
     } else {
       drawHud(actDown(A_SCORES));
       textFlush();
       if (gDbgOpen) { drawDbg(); textFlush(); underlineFlush(); }
       if (gWpnOpen) { drawWpn(); textFlush(); underlineFlush(); }
+      if (gPlrOpen) { drawPlr(); textFlush(); underlineFlush(); }
     }
     gradeUpdate();
     charUpdate();

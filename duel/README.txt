@@ -87,14 +87,16 @@ MOVEMENT (F4 or the menu switches VQ3 / CPM, as in DeFRaG)
     core, the rail a solid beam in the shooter's colour with a white core that thins away (the rail's spiral
     dots and the impact flares still glow).
   MUZZLE FLASH: in first person every gun's flash sits where the LG beam starts on screen.
-  FOOT TRAIL: every player leaves a short glowing trail from each foot in their colour, starting inside the
-    heel (the heels are found on the model's mesh at load and follow the animation). Each is the last 1.25 s
-    of where that heel was, drawn as one jointed ribbon like the rocket trails, so it never breaks or doubles
-    up; thin and clear at the old end, a white core at the heel. Cut on death, respawn and teleport. F1
-    HITBOXES marks the heel points with small cyan crosses.
+  BODY TRAILS: every player leaves glowing trails in their colour from six points on the body: each heel,
+    each hand, the head and the centre of the torso (found on the model's mesh at load: the heels at the back
+    of the soles, the hands at the far ends of the T-pose arms, the head at the top, the torso a slice at ~60%
+    height; they follow the animation). Each is the last 1.25 s of where that point was, drawn as one jointed
+    ribbon like the rocket trails, so it never breaks or doubles up; thin and clear at the old end, a white core
+    at the body. Cut on death, respawn and teleport. Each one can be switched off in F3 TRAILS; F3 HITBOXES
+    marks the points with small cyan crosses.
   Players are 1.25x Quake 3 size (PSCALE in world.h): a 37.5 x 37.5 x 70 box with the eye 32.5 above the
   origin, and the hit capsule and drawn model scaled to match. Speeds, jump, step height, weapons and the map
-  are unchanged. The F1 CHARACTER knobs are in Quake 3 size and get scaled by the same 1.25.
+  are unchanged. The F3 CHARACTER knobs are in Quake 3 size and get scaled by the same 1.25.
   Walking follows the floor's plane like Quake 3's PM_WalkMove (slopes keep your speed instead of being
   rammed), a slide that hits the same plane twice is nudged off it (Q3 PM_SlideMove), and every map brush gets
   bevel planes at load (axial + vertical-edge, as q3map2 would add) so sharp brush corners don't turn into
@@ -147,7 +149,8 @@ CONTROLS (the defaults: every one is an action you can rebind in OPTIONS > HOTKE
   Mouse 1         strong fire          SHIFT     weak fire          Mouse 2   dash / walljump
   1 - 6           pick a weapon; Q swaps to the last one; mouse wheel up / down = previous / next
   TAB             scores
-  F1 F2 F3 F4     debug panel, weapon tuning, reset match, physics VQ3 / CPM;  F11 fullscreen
+  F1 F2 F3        debug panel, weapon tuning, player panel;  F4 physics VQ3 / CPM;  F5 reset match;
+                  F11 fullscreen
   GAMEPAD         (any XInput pad, found automatically) left stick moves, right stick looks (up to 240 deg/s
                   at sensitivity 3), A jump, RT strong fire, LT weak fire, LB dash, RB / Y next / previous
                   weapon, X last weapon, BACK scores, START menu. In menus and panels the d-pad or left stick
@@ -178,10 +181,6 @@ CONTROLS (the defaults: every one is an action you can rebind in OPTIONS > HOTKE
                                Moved here from the ESC menu. Starting it closes the panel.
                     BOT - add / remove the practice bot and pick its skill: OFF / DUMMY (moves, never
                                shoots) / FIGHTER (shoots back). (Moved here from the ESC menu.)
-                    HITBOXES - the opponent's hit capsule (what shots and splash test) as a yellow wireframe;
-                               against the world a player is an upright cylinder (radius 15, 56 tall);
-                               players bumping into each other still use the 30x30x56 box
-                    MATCAP   - matcap shading on players (off = the plain texture with a rim glow)
                     WORLD DEPTH - the map is drawn as its z-buffer: view depth as high-contrast grey, black
                                close up rising to white far away (off by default; off = the map's textures
                                and lightmaps). Players, items and glows fade into the same ramp at their
@@ -231,7 +230,19 @@ CONTROLS (the defaults: every one is an action you can rebind in OPTIONS > HOTKE
                       them back.
                     TEXT SHADOW - length of the HUD text's black shadow, down and to the right, in
                                pixels x the UI scale (0 = none, default 2, up to 20)
-                    CHARACTER (right panel, under the colours) - MODEL FORWARD / RIGHT / UP shift the drawn
+  F2              weapon tuning panel (see WEAPON TUNING)
+  F3              PLAYER panel (goochie moved everything about the players here from F1; same controls):
+                    VIEW:
+                    THIRD PERSON - the camera sits behind your character and the mouse orbits it around
+                               them (you still aim and shoot where it looks; it pulls in front of walls)
+                    MATCAP   - matcap shading on players (off = the plain texture with a rim glow)
+                    HITBOXES - the opponent's hit capsule (what shots and splash test) as a yellow wireframe;
+                               against the world a player is an upright cylinder (radius 15, 56 tall);
+                               players bumping into each other still use the 30x30x56 box. Also marks
+                               where every body trail starts with a small cyan cross.
+                    TRAILS: an ON / OFF switch each for LEFT FOOT, RIGHT FOOT, LEFT HAND, RIGHT HAND, HEAD
+                               and TORSO (all on by default; see BODY TRAILS)
+                    CHARACTER - MODEL FORWARD / RIGHT / UP shift the drawn
                       model (defaults forward -2, right -4: the fit for this model), MODEL WIDTH % /
                       HEIGHT % scale it (visual only; width 125% by default), HITBOX RADIUS / HEIGHT / UP
                       size and lift the hit capsule (radius 14, height 56).
@@ -242,10 +253,7 @@ CONTROLS (the defaults: every one is an action you can rebind in OPTIONS > HOTKE
                       ENEMY HUE - turns the hue of the enemy's shiny green matcap (and its rail / trail / name
                       colour) by this many degrees (default 0 = green).
                       RESET CHARACTER puts them back. All saved in duel.cfg.
-                    THIRD PERSON - the camera sits behind your character and the mouse orbits it around
-                               them (you still aim and shoot where it looks; it pulls in front of walls)
-  F2              weapon tuning panel (see WEAPON TUNING)
-  F3              reset the match (practice)
+  F5              reset the match (practice; was F3)
   F11, Alt+Enter  borderless fullscreen
   Click or SPACE  respawn after dying
 
@@ -286,7 +294,7 @@ PLAYER MODEL
   (shaders\skin.frag): whole blocks of screen pixels (about 3 px at 720p, 4 at 1080p) drop out by a hash of the
   block and the chunk, so the pattern crawls as a chunk moves across the screen, and the blocks next to go glow
   white-hot. The dissolve sweeps the body along the knockback: chunks on the side the hit came from go first, the
-  far side last. Everything is gone after GIB FADE MS (600 ms by default; F1 CHARACTER). -shot writes
+  far side last. Everything is gone after GIB FADE MS (600 ms by default; F3 CHARACTER). -shot writes
   shots\duel_ragdoll.png / duel_ragzoom.png with a body mid-gib.
   The old ragdoll (below) is still in src\ragdoll.h but no longer used:
   RAGDOLL (src\ragdoll.h, rewritten from scratch on the real skeleton): 16 particles sit on the actual joints,

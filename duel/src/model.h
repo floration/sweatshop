@@ -209,7 +209,38 @@ static bool (*gRagCollide)(V3 a, V3 b, float r, V3& hit, V3& n) = nullptr;
 static std::vector<uint32_t> gHeelV[2];
 static V3 gHeel[2];
 static bool gHeelOK = false;
+// more trail points (goochie): [0] / [1] the hands (the far ends of the T-pose arms), [2] the head (the top of the
+// mesh, near the middle) and [3] the centre of the torso (a slice of the body at ~60% height, near the middle).
+// Each is the skinned average of its bind-pose vertices, like the heels.
+static const int BODYPT_N = 4;
+static std::vector<uint32_t> gBodyV[BODYPT_N];
+static V3 gBody[BODYPT_N];
+static bool gBodyOK[BODYPT_N];
+static void bodyFind() {
+  Model& m = gModel;
+  for (int k = 0; k < BODYPT_N; k++) { gBodyV[k].clear(); gBodyOK[k] = false; }
+  if (!m.nv) return;
+  auto P = [&](uint32_t i) { return V3{m.pos[i * 3], m.pos[i * 3 + 1], m.pos[i * 3 + 2]}; };
+  V3 lo = P(0), hi = P(0);
+  for (uint32_t i = 1; i < m.nv; i++) { V3 p = P(i); lo = {minf(lo.x, p.x), minf(lo.y, p.y), minf(lo.z, p.z)}; hi = {maxf(hi.x, p.x), maxf(hi.y, p.y), maxf(hi.z, p.z)}; }
+  float H = hi.z - lo.z;
+  if (H <= 0) return;
+  int side = (hi.x - lo.x) > (hi.y - lo.y) ? 0 : 1, fwd = 1 - side;
+  auto C = [](V3 p, int a) { return a == 0 ? p.x : p.y; };
+  float s0 = C(lo, side), s1 = C(hi, side), mid = 0.5f * (s0 + s1), half = 0.5f * (s1 - s0);
+  float fmid = 0.5f * (C(lo, fwd) + C(hi, fwd));
+  for (uint32_t i = 0; i < m.nv; i++) {
+    V3 p = P(i);
+    float so = C(p, side) - mid, z = p.z - lo.z;
+    if (so < -0.9f * half) gBodyV[0].push_back(i);
+    else if (so > 0.9f * half) gBodyV[1].push_back(i);
+    if (z > 0.9f * H && fabsf(so) < 0.12f * H) gBodyV[2].push_back(i);
+    if (z > 0.57f * H && z < 0.63f * H && fabsf(so) < 0.1f * H && fabsf(C(p, fwd) - fmid) < 0.15f * H) gBodyV[3].push_back(i);
+  }
+  for (int k = 0; k < BODYPT_N; k++) gBodyOK[k] = !gBodyV[k].empty();
+}
 static void heelFind() {
+  bodyFind();
   Model& m = gModel;
   gHeelV[0].clear(); gHeelV[1].clear(); gHeelOK = false;
   if (!m.nv) return;
@@ -479,6 +510,12 @@ static V3 drawModel(V3 feet, float yaw, const Pose& ps, const float* tint, float
     V3 s = {0, 0, 0};
     for (uint32_t v : gHeelV[f]) s = s + m.sp[v];
     gHeel[f] = s * (1.0f / gHeelV[f].size());
+  }
+  for (int k = 0; k < BODYPT_N; k++) {
+    if (!gBodyOK[k]) continue;
+    V3 s = {0, 0, 0};
+    for (uint32_t v : gBodyV[k]) s = s + m.sp[v];
+    gBody[k] = s * (1.0f / gBodyV[k].size());
   }
   // negative alpha = matcap layer: both sides use the shiny one (layer 1), the enemy turned by ENEMY HUE, the
   // friendly side (matcap 2) turned to bright orange
