@@ -58,7 +58,7 @@ number; every other hit, each shaft tick included, pops its own (goochie). Every
   spot of the gun with the most (here the grenade launcher spot is the SHAFT), so this map has SHAFT 1, RAIL 1,
   ROCKET 2, PLASMA 1, SHOTGUN 2 (the selftest checks it). A weapon pickup is drawn as its HUD icon, a camera-
   facing billboard in the gun's colour (cut out of the icon atlas in world.frag), bobbing over its hex plate.
-  Gun colours (goochie): shaft (was laser) #efac28, rail #3c9f9c, rocket #ef3a0c, plasma #39571c, shotgun #ef692f, pistol
+  Gun colours (goochie): shaft (was laser) #efac28, rail #3c9f9c, rocket #ef3a0c, plasma #71ad37, shotgun #ef692f, pistol
   #efb775. Pickup icons and plates are kept out of the post pass's posterize / dither so dark colours stay true.
   -shot also saves shots\duel_pickup.png looking at one. Walking over one always takes it, even if you already have those
   guns (holding just the pistol you switch to the new gun), and it respawns after 5 s. Guns you don't have are greyed out in the

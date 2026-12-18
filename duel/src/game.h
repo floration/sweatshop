@@ -34,7 +34,7 @@ static WeapDef WD[NW] = {
   {"SHAFT", "SHAFT", "PULL", 200, 100, 60, {1, 1}, {0.05f, 0.05f}, {0.937f, 0.675f, 0.157f}},  // goochie's gun colours: laser #efac28
   {"RAIL", "RAIL", "BOLT", 25, 10, 10, {1, 1}, {1.5f, 0.5f}, {0.235f, 0.624f, 0.612f}},  // rail #3c9f9c
   {"ROCKET", "ROCKET", "GRENADE", 50, 20, 10, {1, 1}, {0.8f, 0.8f}, {0.937f, 0.227f, 0.047f}},  // rocket #ef3a0c
-  {"PLASMA", "RICOCHET", "PLASMA", 200, 100, 60, {1, 1}, {0.1f, 0.1f}, {0.224f, 0.341f, 0.110f}},  // plasma #39571c
+  {"PLASMA", "RICOCHET", "PLASMA", 200, 100, 60, {1, 1}, {0.1f, 0.1f}, {0.443f, 0.678f, 0.216f}},  // plasma #71ad37
   {"SHOTGUN", "TIGHT", "SPREAD", 25, 10, 10, {1, 1}, {1.25f, 0.9f}, {0.937f, 0.412f, 0.184f}},  // goochie: tight 1.25 s, wide 0.9 s; shotgun #ef692f
   {"PISTOL", "PISTOL", "PISTOL", 7, 7, 0, {1, 1}, {0.5f, 0.5f}, {0.937f, 0.718f, 0.459f}},  // pistol #efb775
 };

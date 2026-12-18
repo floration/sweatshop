@@ -87,7 +87,7 @@ static const ZapCol ZAP_PAL[] = {
   {"WHITE", {1, 1, 1}}, {"BLACK", {0, 0, 0}}, {"GREY", {0.5f, 0.5f, 0.5f}}, {"RED", {1, 0.08f, 0.08f}},
   {"ORANGE", {1, 0.5f, 0.05f}}, {"YELLOW", {1, 0.92f, 0.1f}}, {"LIME", {0.66f, 1, 0}}, {"GREEN", {0.1f, 0.85f, 0.2f}},
   {"CYAN", {0.1f, 1, 1}}, {"ELECTRIC", {0.35f, 0.75f, 1}}, {"BLUE", {0.15f, 0.25f, 1}}, {"PURPLE", {0.5f, 0.15f, 1}},
-  {"MAGENTA", {1, 0.1f, 0.9f}}, {"PINK", {1, 0.5f, 0.75f}}, {"PLASMA", {0.224f, 0.341f, 0.110f}},
+  {"MAGENTA", {1, 0.1f, 0.9f}}, {"PINK", {1, 0.5f, 0.75f}}, {"PLASMA", {0.443f, 0.678f, 0.216f}},
   {"ROCKET", {0.937f, 0.227f, 0.047f}},
   {"PLAYER", {1, 1, 1}}, {"ENEMY", {0, 0, 0}},  // (filled in when drawn: your colour, the enemy's colour)
   {"NONE", {0, 0, 0}},                           // (not drawn at all)
