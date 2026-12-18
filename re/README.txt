@@ -188,7 +188,7 @@ TEST MODE (30 fps, like the original hardware games)
   a stream of green bile (arcing gobs, a little wild). A gob that reaches you costs 8 health and POISONS you: for 30 s
   you lose 1 health every 1.2 s, the condition reads POISON in purple and the ECG trace turns purple (same animation,
   still following your health). More bile restarts the 30 s. Poison wears off by itself and never takes your last
-  point of health. Its eyes glint green; it uses its own 8-bit atlas (VRAM x448 y256). Speed and turning come from the
+  point of health. Shot dead it collapses over 1.1 s and then lies completely still. Its eyes glint green; it uses its own 8-bit atlas (VRAM x448 y256). Speed and turning come from the
   editor's per-type settings like the others.
   Both monsters wear goochie's low-poly human skull (models\low_poly_human_skull.glb next to the exe, read at run time
   like the props, never embedded; build.bat copies it there from uploads\). It is scaled to each head, its colour

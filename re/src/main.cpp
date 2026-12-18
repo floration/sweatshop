@@ -212,6 +212,8 @@ static void runShots() {
           wstage(V(2.0f, 1.4f, -2.8f), V(0, .9f, .5f), 55, Z_ATTACK, .7f, 0, "worm_attack_spit");
           wstage(V(-2.6f, 2.4f, -2.2f), V(0, .2f, 1.0f), 55, Z_DEAD, 2, 0, "worm_dead");
           { float hy = 0; for (int st : { Z_IDLE, Z_WALK, Z_ATTACK }) for (float tt = 0; tt < 3; tt += .1f) { Worm::Spine S = Worm::spine(V(0, 0, 0), 0, st, tt, 1.3f, tt * .7f); hy = tmax(hy, S.headP.y); }
+            { Worm::Spine a = Worm::spine(V(0, 0, 0), 0, Z_DEAD, 1.5f, 1.3f, .4f), b = Worm::spine(V(0, 0, 0), 0, Z_DEAD, 9.0f, 1.3f, .4f); float mv = len(a.headP - b.headP); for (int i = 0; i < Worm::N; i++) mv = tmax(mv, len(a.p[i] - b.p[i]));
+              LOG("worm: dead body moved %.4f m between 1.5 s and 9 s after death (%s)", mv, mv < 1e-4f ? "lies still" : "STILL MOVING"); }
             vec3 m = Worm::mouth(V(0, 0, 0), 0, Z_IDLE, 1, 1.3f, 0); LOG("worm: skull up to %.2f m, mouth at %.2f m high %.2f m ahead (%s)", hy, m.y, -m.z, hy > .8f && hy < 2.2f ? "ok" : "BAD"); } }
         // the crawler hunting you down the yard
         { int yf = -1; for (size_t i = 0; i < sc.floors.size(); i++) if (sc.floors[i].name == "yard") yf = (int)i; int ci = -1; for (size_t i = 0; i < sc.enemies.size(); i++) if (sc.enemies[i].kind == "crawler") ci = (int)i;

@@ -13,6 +13,7 @@ struct Worm : Crawler {
     static constexpr int N = 26;            // spine nodes, head to tail
     static constexpr float LEN = 4.2f;      // body length (m)
     static constexpr float SKW = 2.1f;      // skull scale
+    static constexpr float DEATH_T = 1.1f;  // the death collapse; after it the body lies still
     static constexpr float NECK = 2.0f;     // how far along the body the reared neck comes down to the ground
     struct Spine { vec3 p[N]; float r[N]; float ground[N]; vec3 headP; mat3 headR; float jaw; };
 
@@ -59,6 +60,7 @@ struct Worm : Crawler {
     // pos: where the reared neck meets the ground; the skull is ahead of it, the tail trails 3 m behind.
     static Spine spine(vec3 pos, float yaw, int st, float t, float seed, float gait) {
         Spine S; mat3 Yw = yawMat(yaw); float ds = LEN / (N - 1);
+        if (st == Z_DEAD) t = tmin(t, DEATH_T);   /* once it has collapsed, time stops for it: no sway, no head turning */
         float rear = 1.38f, sway = .5f, hump = 1, jaw = .08f, look = 0, lunge = 0, deadF = 0;
         float walk = st == Z_WALK ? 1.0f : 0.0f;
         rear += .06f * sinf(t * 1.1f + seed); look = .25f * sinf(t * .45f + seed) * (1 - walk * .5f); if (fmodf(t * .27f + seed, 1.0f) < .2f) jaw += .18f * tmax(0.0f, sinf(t * 18));
@@ -95,6 +97,7 @@ struct Worm : Crawler {
     static vec3 mouth(vec3 pos, float yaw, int st, float t, float seed, float gait) { Spine S = spine(pos, yaw, st, t, seed, gait); return S.headP + mvec(S.headR, V(0, .02f, -.14f) * SKW); }
 
     vec3 draw(psx::OT& ot_, psx::Gte& g_, const psx::LightRig& L_, vec3 pos, float yaw, int st, float t, float seed, float gait) {
+        if (st == Z_DEAD) t = tmin(t, DEATH_T);   /* the tendrils stop swaying too */
         ot = &ot_; g = &g_; L = &L_; groundY = pos.y; maxUp = 0; Spine S = spine(pos, yaw, st, t, seed, gait); mat3 Yw = yawMat(yaw);
         vec3 up = V(0, 1, 0), back = mvec(Yw, V(0, 0, 1)); float walk = st == Z_WALK ? 1.0f : 0.0f, ph = gait * 2 * PI * 3.2f;
         // plates: each a band of bone over the next one back, dorsal side up (back-facing on the upright neck)

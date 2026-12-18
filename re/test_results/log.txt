@@ -73,16 +73,16 @@ scene props: 18 (0 missing)
 scene scenes\sample.scn: 3 floors, 6 rooms, 9 doors/windows, 15402 faces, 11 cameras, 14 lights
 round trip: identical (15113 chars)
 round trip values: boxes and rooms preserved
-baked hallA in 172 ms
+baked hallA in 187 ms
 baked hallB in 141 ms
-baked corrW in 140 ms
-baked corrE in 172 ms
+baked corrW in 141 ms
+baked corrE in 187 ms
 baked office in 219 ms
-baked store in 219 ms
-baked archive in 140 ms
+baked store in 234 ms
+baked archive in 141 ms
 baked yardA in 125 ms
-baked yardB in 141 ms
-baked yardC in 125 ms
+baked yardB in 125 ms
+baked yardC in 140 ms
 baked yardD in 125 ms
 walk: frame 132 camera -> hallB at 4.49 6.66
 walk: ended at 2.94 1.70 after 2 camera(s)
@@ -103,6 +103,7 @@ yard: fp laser shot taken (phase 4)
 glass: 1 pane(s) lit by the torch from the room camera
 glass: first person, torch 1, 1 pane(s) lit
 zombies: 6 enemies in the scene, kinds guard clerk drifter janitor
+worm: dead body moved 0.0000 m between 1.5 s and 9 s after death (lies still)
 worm: skull up to 1.24 m, mouth at 1.06 m high 1.26 m ahead (ok)
 crawler: started 9.0 m away, never reached you after 8.0 s (state 0), you at 100 hp
 crawler: in yardA, 110 polygons too close to the camera dropped (no spikes), cam yardA
