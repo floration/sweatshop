@@ -127,13 +127,24 @@ THE MAP: "UNBALANCED BY ACID" (goochie's uploads\acidwdm2_converted.map)
   and the teleporters as one-way links. It can't route to the red armour or the lowest spawn (those take jumps
   it doesn't attempt), but goes everywhere else.
 
-CONTROLS
+CONTROLS (the defaults: every one is an action you can rebind in OPTIONS > HOTKEYS, see below)
   WASD            move (strafe-jumping works; hold SPACE to keep hopping)
   SPACE           jump
-  F4              physics VQ3 / CPM
-  Mouse 1 / 2     the weapon's two attacks
-  1 - 6           pick a weapon; Q swaps to the last one; mouse wheel cycles
+  Mouse 1         strong fire          SHIFT     weak fire          Mouse 2   dash / walljump
+  1 - 6           pick a weapon; Q swaps to the last one; mouse wheel up / down = previous / next
   TAB             scores
+  F1 F2 F3 F4     debug panel, weapon tuning, reset match, physics VQ3 / CPM;  F11 fullscreen
+  GAMEPAD         (any XInput pad, found automatically) left stick moves, right stick looks (up to 240 deg/s
+                  at sensitivity 3), A jump, RT strong fire, LT weak fire, LB dash, RB / Y next / previous
+                  weapon, X last weapon, BACK scores, START menu. In menus and panels the d-pad or left stick
+                  moves, A selects, B goes back.
+  HOTKEYS         (OPTIONS > HOTKEYS) every action with two binding slots. Up/Down picks a row, Left/Right a
+                  slot; Enter or a click on a slot waits for the next input from any device (a key, a mouse
+                  button 1-5, the wheel up / down, a gamepad button, trigger or stick direction) and binds it;
+                  that input is taken off any other action. ESC cancels the wait, Delete / Backspace clears a
+                  slot, RESET DEFAULTS puts them all back. Saved in duel.cfg as bind_<action> lines. Sticks and
+                  triggers are analog for movement and looking. ESC always backs out of menus whatever MENU is
+                  bound to.
   (start)         the game opens on the MAIN MENU (currant red, with the left and right thirds of the screen
                   black), with no match running. Between the title and the list sits a white eclipse crescent
                   (goochie's eclipse-svgrepo-com.svg; its path is parsed and filled in
@@ -141,7 +152,7 @@ CONTROLS
                   JOIN or HOST starts one, or PRACTICE in the F1 panel (until then ESC doesn't close the
                   menu and nothing is simulated). In a match ESC brings the same menu back over the dimmed
                   game, with RESUME.
-  OPTIONS         a page of the menu holding PHYSICS, SENSITIVITY, FOV, VOLUME and FULLSCREEN; BACK or ESC
+  OPTIONS         a page of the menu holding PHYSICS, SENSITIVITY, FOV, VOLUME, FULLSCREEN and HOTKEYS; BACK or ESC
                   returns to the main list
   ESC             menu (join, host, options, quit); just the title and
                   the items, no game / controls explanation text. In both menus the hovered / selected

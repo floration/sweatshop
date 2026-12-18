@@ -213,6 +213,7 @@ static const int NWT = (int)(sizeof gWT / sizeof gWT[0]);
 // the laser and pistol fire the same on either button: their second refire follows the first
 static void wtSync() { WD[W_LASER].refire[1] = WD[W_LASER].refire[0]; WD[W_PISTOL].refire[1] = WD[W_PISTOL].refire[0]; }
 static bool gWTInit = [] { for (auto& t : gWT) t.def = *t.v; return true; }();
+#include "input.h"
 static void cfgPath(char* out, int n) {
   GetModuleFileNameA(0, out, n);
   char* s = strrchr(out, '\\');
@@ -245,6 +246,15 @@ static void loadCfg() {
       for (auto& gk : gCharK) if (!strcmp(k, gk.key)) gk.v = std::max(gk.mn, std::min(gk.mx, atoi(v)));
       if (!strncmp(k, "w_", 2))
         for (auto& t : gWT) if (!strcmp(k + 2, t.key)) *t.v = clampf((float)atof(v), t.lo, t.hi);
+      if (!strncmp(k, "bind_", 5))
+        for (int a = 0; a < A_N; a++)
+          if (!strcmp(k + 5, ACT[a].key)) {
+            int b0 = -1, b1 = -1;
+            if (sscanf(v, "%d,%d", &b0, &b1) >= 1) {
+              gBind[a][0] = b0 >= -1 && b0 < IN_N ? b0 : -1;
+              gBind[a][1] = b1 >= -1 && b1 < IN_N ? b1 : -1;
+            }
+          }
     }
   }
   fclose(f);
@@ -261,15 +271,16 @@ static void saveCfg() {
   for (auto& gk : gCharK) fprintf(f, "%s %d\n", gk.key, gk.v);
   fprintf(f, "tshadow2 %d\n", gTextShadow);
   for (auto& t : gWT) fprintf(f, "w_%s %g\n", t.key, *t.v);
+  for (int a = 0; a < A_N; a++) fprintf(f, "bind_%s %d,%d\n", ACT[a].key, gBind[a][0], gBind[a][1]);
   fclose(f);
 }
 
 // ---- window and input ---------------------------------------------------------------------------------------------
 static HWND gHwnd;
-static bool gKeys[256], gKeyHit[256];
+// (gKeys / gKeyHit / gWheel live in input.h)
 static bool gLmb, gRmb, gLmbHit, gSwallow = false;
 static float gMouseDX = 0, gMouseDY = 0;
-static int gMouseX = 0, gMouseY = 0, gWheel = 0;
+static int gMouseX = 0, gMouseY = 0;
 static bool gMenu = true, gActive = true, gCaptured = false, gQuit = false;
 static std::string gTyped;
 static WINDOWPLACEMENT gPrevPlace = {sizeof(WINDOWPLACEMENT)};
@@ -329,18 +340,24 @@ static LRESULT CALLBACK wndProc(HWND h, UINT m, WPARAM w, LPARAM l) {
     case WM_SYSKEYDOWN:
       if (w == VK_RETURN) { setFullscreen(!gFullscreen); saveCfg(); return 0; }
       if (w == VK_F4) { gQuit = true; return 0; }
-      if (w == VK_F10 || w == VK_MENU) return 0;
-      break;
+      // Alt and F10 are bindable keys too (they arrive as system keys)
+      if (w < 256) { if (!(l & (1 << 30))) gKeyHit[w] = true; gKeys[w] = true; }
+      return 0;
     case WM_KEYDOWN:
       if (w < 256) { if (!(l & (1 << 30))) gKeyHit[w] = true; gKeys[w] = true; }
       return 0;
     case WM_KEYUP: if (w < 256) gKeys[w] = false; return 0;
     case WM_SYSKEYUP: if (w < 256) gKeys[w] = false; return 0;
     case WM_CHAR: if (w >= 32 && w < 127) gTyped += (char)w; return 0;
-    case WM_LBUTTONDOWN: gLmb = true; gLmbHit = true; SetCapture(h); return 0;
-    case WM_LBUTTONUP: gLmb = false; gSwallow = false; ReleaseCapture(); return 0;
-    case WM_RBUTTONDOWN: gRmb = true; return 0;
-    case WM_RBUTTONUP: gRmb = false; return 0;
+    // the mouse buttons are inputs in their virtual-key slots, so they bind like keys (input.h)
+    case WM_LBUTTONDOWN: gLmb = true; gLmbHit = true; gKeys[VK_LBUTTON] = gKeyHit[VK_LBUTTON] = true; SetCapture(h); return 0;
+    case WM_LBUTTONUP: gLmb = false; gKeys[VK_LBUTTON] = false; gSwallow = false; ReleaseCapture(); return 0;
+    case WM_RBUTTONDOWN: gRmb = true; gKeys[VK_RBUTTON] = gKeyHit[VK_RBUTTON] = true; return 0;
+    case WM_RBUTTONUP: gRmb = false; gKeys[VK_RBUTTON] = false; return 0;
+    case WM_MBUTTONDOWN: gKeys[VK_MBUTTON] = gKeyHit[VK_MBUTTON] = true; return 0;
+    case WM_MBUTTONUP: gKeys[VK_MBUTTON] = false; return 0;
+    case WM_XBUTTONDOWN: { int b = HIWORD(w) == 1 ? VK_XBUTTON1 : VK_XBUTTON2; gKeys[b] = gKeyHit[b] = true; return TRUE; }
+    case WM_XBUTTONUP: { int b = HIWORD(w) == 1 ? VK_XBUTTON1 : VK_XBUTTON2; gKeys[b] = false; return TRUE; }
     case WM_MOUSEMOVE: gMouseX = (short)LOWORD(l); gMouseY = (short)HIWORD(l); return 0;
     case WM_MOUSEWHEEL: gWheel += GET_WHEEL_DELTA_WPARAM(w) > 0 ? 1 : -1; return 0;
   }
@@ -385,8 +402,9 @@ static void onDisconnected(const char* why) {
 // but menuAdjust still handles it for the debug menu and F2
 // The settings live on their own OPTIONS page (goochie): MI_PHYS..MI_BACK show only while gOptions is set.
 enum { MI_RESUME, MI_PRACTICE, MI_JOIN, MI_HOST, MI_OPTIONS, MI_QUIT,
-       MI_PHYS, MI_SENS, MI_FOV, MI_VOL, MI_FULL, MI_BACK, MI_COUNT, MI_BOT };
+       MI_PHYS, MI_SENS, MI_FOV, MI_VOL, MI_FULL, MI_HOTKEYS, MI_BACK, MI_COUNT, MI_BOT };
 static bool gOptions = false;
+static bool gHotkeys = false;  // the HOTKEYS page (OPTIONS > HOTKEYS) is up
 static const char* BOT_NAMES[] = {"OFF", "DUMMY", "FIGHTER"};  // dummy moves but never shoots, fighter shoots back
 static int gSel = 2;  // (MI_JOIN: the title menu has no RESUME, and PRACTICE lives on F1)
 static float gItemY[MI_COUNT], gItemH = 0;
@@ -414,6 +432,7 @@ static void menuLabel(int i, char* out, int n) {
     case MI_FULL: snprintf(out, n, "FULLSCREEN  < %s >", gFullscreen ? "ON" : "OFF"); break;
     case MI_QUIT: snprintf(out, n, "QUIT"); break;
     case MI_OPTIONS: snprintf(out, n, "OPTIONS"); break;
+    case MI_HOTKEYS: snprintf(out, n, "HOTKEYS"); break;
     case MI_BACK: snprintf(out, n, "BACK"); break;
   }
 }
@@ -453,6 +472,7 @@ static void menuActivate(int i) {
       break;
     case MI_QUIT: gQuit = true; break;
     case MI_OPTIONS: gOptions = true; gSel = MI_PHYS; break;
+    case MI_HOTKEYS: gHotkeys = true; break;
     case MI_BACK: gOptions = false; gSel = MI_OPTIONS; break;
     default: menuAdjust(i, 1); return;
   }
@@ -512,8 +532,107 @@ static void underlineFlush() {
   gUnderlines.clear();
 }
 
+// ---- HOTKEYS page (OPTIONS > HOTKEYS) -------------------------------------------------------------------------------
+// Every action with its two binding slots. Up/Down picks a row, Left/Right a slot; Enter (or a click on a slot)
+// waits for the next input from any device (key, mouse button, wheel, gamepad button / trigger / stick) and binds
+// it there; it's taken off any other action it was on. ESC cancels the wait; Delete / Backspace clears the slot.
+// RESET DEFAULTS puts every binding back; BACK (or ESC) returns to OPTIONS.
+static int gHkSel = 0, gHkCol = 0;
+static bool gHkCap = false;     // waiting for an input to bind
+static int gHkCapFrames = 0;    // (the press that started the wait doesn't count)
+static const int HK_RESET = A_N, HK_BACK = A_N + 1, HK_COUNT = A_N + 2;
+static float gHkY[HK_COUNT], gHkX[3], gHkRow = 0;  // row tops; the left edges of the label / slot 1 / slot 2 columns
+static void hkBind(int a, int col, int in) {
+  for (int b = 0; b < A_N; b++)
+    for (int c = 0; c < 2; c++) if (gBind[b][c] == in && !(b == a && c == col)) gBind[b][c] = -1;
+  gBind[a][col] = in;
+  saveCfg();
+}
+static void hkInput() {
+  if (gHkCap) {
+    if (++gHkCapFrames < 2) return;
+    if (gKeyHit[VK_ESCAPE]) { gHkCap = false; sndSwitch(); return; }
+    for (int in = 1; in < IN_N; in++)
+      if (inHit(in)) { hkBind(gHkSel, gHkCol, in); gHkCap = false; sndSwitch(); gSwallow = true; return; }
+    return;
+  }
+  if (gKeyHit[VK_UP]) { gHkSel = (gHkSel + HK_COUNT - 1) % HK_COUNT; sndSwitch(); }
+  if (gKeyHit[VK_DOWN]) { gHkSel = (gHkSel + 1) % HK_COUNT; sndSwitch(); }
+  if (gKeyHit[VK_LEFT]) gHkCol = 0;
+  if (gKeyHit[VK_RIGHT]) gHkCol = 1;
+  if ((gKeyHit[VK_DELETE] || gKeyHit[VK_BACK]) && gHkSel < A_N) { gBind[gHkSel][gHkCol] = -1; saveCfg(); sndSwitch(); }
+  auto activate = [&]() {
+    if (gHkSel < A_N) { gHkCap = true; gHkCapFrames = 0; }
+    else if (gHkSel == HK_RESET) { bindDefaults(); saveCfg(); }
+    else { gHotkeys = false; gSel = MI_HOTKEYS; }
+    sndSwitch();
+  };
+  // the mouse: hovering picks the row and (over a slot) the column
+  static int lastMX = -1, lastMY = -1;
+  bool moved = gMouseX != lastMX || gMouseY != lastMY;
+  lastMX = gMouseX; lastMY = gMouseY;
+  int hover = -1;
+  for (int i = 0; i < HK_COUNT; i++) if (gMouseY >= gHkY[i] - gHkRow * 0.25f && gMouseY < gHkY[i] + gHkRow * 0.75f) hover = i;
+  if (hover >= 0 && moved) { gHkSel = hover; if (gMouseX >= gHkX[1]) gHkCol = gMouseX >= gHkX[2] ? 1 : 0; }
+  if (gLmbHit && hover >= 0) {
+    gHkSel = hover;
+    if (hover >= A_N || gMouseX >= gHkX[1]) { if (hover < A_N) gHkCol = gMouseX >= gHkX[2] ? 1 : 0; activate(); }
+  }
+  if (gKeyHit[VK_RETURN]) activate();
+  if (gKeyHit[VK_ESCAPE]) { gHotkeys = false; gSel = MI_HOTKEYS; sndSwitch(); }
+}
+static void drawHotkeys() {
+  float u = maxf(1, floorf(gScrH / 360));
+  float sc = u, th = capH(sc);
+  float w = minf(gScrW - 16 * u, 340 * u), x = floorf(gScrW / 2 - w / 2), y = 8 * u;
+  float row = th * 1.8f;
+  float room = gScrH - 16 * u - 30 * u - th * 3.2f;
+  if (row * HK_COUNT > room) row = maxf(th * 1.2f, room / HK_COUNT);
+  gHkRow = row;
+  float h = 30 * u + th * 3.2f + row * HK_COUNT;
+  uiRect(x, y, w, minf(h, gScrH - 16 * u), 0.02f, 0.02f, 0.03f, 0.85f);
+  uiRect(x, y, w, 1.5f * u, 1.0f, 0.55f, 0.2f, 1);
+  text(x + 6 * u, y + 5 * u, u, "HOTKEYS", 1.0f, 0.55f, 0.2f, 1, 0);
+  const char* hint = gHkCap ? "PRESS ANY KEY, BUTTON OR STICK  (ESC CANCELS)" : "ENTER / CLICK: BIND    DEL: CLEAR    ESC: BACK";
+  text(x + w - 6 * u, y + 5 * u, u, hint, 0.6f, 0.6f, 0.6f, 1, 2);
+  gHkX[0] = x + 6 * u; gHkX[1] = x + w * 0.42f; gHkX[2] = x + w * 0.71f;
+  float iy = y + 16 * u;
+  text(gHkX[0], iy, sc, "ACTION", 1.0f, 0.55f, 0.2f, 0.9f, 0);
+  text(gHkX[1], iy, sc, "PRIMARY", 1.0f, 0.55f, 0.2f, 0.9f, 0);
+  text(gHkX[2], iy, sc, "SECONDARY", 1.0f, 0.55f, 0.2f, 0.9f, 0);
+  iy += th * 2.2f;
+  bool blink = fmodf((float)gNow, 0.8f) < 0.4f;
+  for (int i = 0; i < HK_COUNT; i++) {
+    if (i == HK_RESET) iy += row * 0.4f;
+    gHkY[i] = iy;
+    bool sel = i == gHkSel;
+    if (i < A_N) {
+      text(gHkX[0], iy, sc, ACT[i].label, 1, 1, 1, 1, 0);
+      for (int c = 0; c < 2; c++) {
+        char nm[64];
+        if (gHkCap && sel && c == gHkCol) snprintf(nm, sizeof nm, "%s", blink ? "PRESS..." : "");
+        else inName(gBind[i][c], nm, sizeof nm);
+        bool none = gBind[i][c] < 0 && !(gHkCap && sel && c == gHkCol);
+        text(gHkX[1 + c], iy, sc, nm, none ? 0.45f : 1.0f, none ? 0.45f : 1.0f, none ? 0.45f : 1.0f, 1, 0);
+        if (sel && c == gHkCol && nm[0] && !gHkCap) hoverUnderline(gHkX[1 + c], iy, sc, nm);
+      }
+    } else {
+      const char* lab = i == HK_RESET ? "RESET DEFAULTS" : "BACK";
+      text(gHkX[0], iy, sc, lab, 1, 1, 1, 1, 0);
+      if (sel) hoverUnderline(gHkX[0], iy, sc, lab);
+    }
+    iy += row;
+  }
+}
+
 static void drawMenu() {
   float u = maxf(1, floorf(gScrH / 360));
+  if (gHotkeys) {
+    if (!gInMatch) uiRect(0, 0, gScrW, gScrH, 0.404f, 0.047f, 0.027f, 1);
+    else uiRect(0, 0, gScrW, gScrH, 0.02f, 0.02f, 0.03f, 0.72f);
+    drawHotkeys();
+    return;
+  }
   // the main menu (before a match): currant #670C07, with the left and right thirds of the screen black
   // (goochie); the in-match ESC menu dims the game behind it
   if (!gInMatch) {
@@ -1080,6 +1199,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
                         rc.right - rc.left, rc.bottom - rc.top, 0, 0, hi, 0);
   RAWINPUTDEVICE rid = {0x01, 0x02, 0, gHwnd};
   RegisterRawInputDevices(&rid, 1, sizeof rid);
+  padInit();  // XInput gamepads (optional: no DLL, no pad)
   rendererInit(hi, gHwnd);
   modelInit();
   if (gShot) {  // what the ragdoll rig found, for checking
@@ -1299,34 +1419,54 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
         char p[MAX_PATH]; snprintf(p, sizeof p, "%s_weapons.png", gShot);
         savePng(p, shotPx, gGrabW, gGrabH);
         gWpnOpen = false;
+        gOptions = true; gHotkeys = true; gHkSel = A_ATTACK1; gHkCol = 1;  // the HOTKEYS page
+        shotStage = 28; shotT0 = t;
+      } else if (shotStage == 28 && t - shotT0 > 0.2) { gGrabOut = &shotPx; shotStage = 29; }
+      else if (shotStage == 29 && !gGrabOut) {
+        char p[MAX_PATH]; snprintf(p, sizeof p, "%s_hotkeys.png", gShot);
+        savePng(p, shotPx, gGrabW, gGrabH);
+        gHotkeys = false; gOptions = false;
         break;
       }
       if (t - shotT0 > 10) break;  // something went wrong: don't hang the build
     }
-    // ---- input
-    // ESC closes the F2 weapon panel first
-    if (gKeyHit[VK_ESCAPE] && gWpnOpen) { gWpnOpen = false; sndSwitch(); gKeyHit[VK_ESCAPE] = false; }
-    if (gKeyHit[VK_ESCAPE] && !gMenu) { gMenu = true; gOptions = false; gDbgOpen = false; gSel = MI_RESUME; gKeyHit[VK_ESCAPE] = false; }
-    if (gKeyHit[VK_F11]) { setFullscreen(!gFullscreen); saveCfg(); }
-    // F1 works over the menu as well (its PRACTICE row is how a practice match starts from the title). F2 is the
-    // weapon tuning panel (goochie; the bot toggle that was on F2 lives in the F1 panel). One panel at a time.
-    if (gKeyHit[VK_F1]) { gDbgOpen = !gDbgOpen; gWpnOpen = false; sndSwitch(); }
-    if (gKeyHit[VK_F2]) { gWpnOpen = !gWpnOpen; gDbgOpen = false; sndSwitch(); }
-    if (gMenu && gWpnOpen) wpnInput();
+    // ---- input: every control is an action bound to inputs from any device (input.h; rebound in OPTIONS > HOTKEYS)
+    padPoll(t);
+    bool capturing = gMenu && gHotkeys && gHkCap;  // a binding is being captured: no action fires
+    bool uiUp = gMenu || gDbgOpen || gWpnOpen;
+    if (uiUp && !capturing && gActive) padToUiKeys();  // pad d-pad / stick / A / B drive the menus
+    if (!capturing) {
+      // MENU behaves like ESC everywhere (ESC itself always backs out of menus too)
+      if (actHit(A_MENU)) gKeyHit[VK_ESCAPE] = true;
+      // ESC closes the F2 weapon panel first
+      if (gKeyHit[VK_ESCAPE] && gWpnOpen) { gWpnOpen = false; sndSwitch(); gKeyHit[VK_ESCAPE] = false; }
+      if (gKeyHit[VK_ESCAPE] && !gMenu) { gMenu = true; gOptions = false; gHotkeys = false; gDbgOpen = false; gSel = MI_RESUME; gKeyHit[VK_ESCAPE] = false; }
+      if (actHit(A_FULLSCREEN)) { setFullscreen(!gFullscreen); saveCfg(); }
+      // the debug panel works over the menu as well (its PRACTICE row is how a practice match starts from the
+      // title). The weapon tuning panel likewise. One panel at a time.
+      if (actHit(A_DEBUG)) { gDbgOpen = !gDbgOpen; gWpnOpen = false; sndSwitch(); }
+      if (actHit(A_WEAPONS)) { gWpnOpen = !gWpnOpen; gDbgOpen = false; sndSwitch(); }
+    }
+    if (gMenu && gHotkeys) hkInput();
+    else if (gMenu && gWpnOpen) wpnInput();
     else if (gMenu && gDbgOpen) {
       dbgInput();
       if (gKeyHit[VK_ESCAPE]) { gDbgOpen = false; sndSwitch(); }
     } else if (gMenu) menuInput();
     else {
+      bool panelUp = gDbgOpen || gWpnOpen;
       if (gDbgOpen) dbgInput();
       if (gWpnOpen) wpnInput();
       if (gLmbHit && !gCaptured) gSwallow = true;
-      if (gKeyHit[VK_F3] && !gConnected) { resetMatch(); centerMsg("MATCH RESET"); }
-      if (gKeyHit[VK_F4]) { menuAdjust(MI_PHYS, 1); centerMsg(gPhys ? "PHYSICS: CPM" : "PHYSICS: VQ3"); }
-      for (int w = 0; w < NW; w++) if (gKeyHit['1' + w]) setWeapon(0, w);
+      if (actHit(A_RESET) && !gConnected) { resetMatch(); centerMsg("MATCH RESET"); }
+      if (actHit(A_PHYSICS)) { menuAdjust(MI_PHYS, 1); centerMsg(gPhys ? "PHYSICS: CPM" : "PHYSICS: VQ3"); }
+      for (int w = 0; w < NW; w++) if (actHit(A_W1 + w)) setWeapon(0, w);
       static int lastW = 1;
-      if (gKeyHit['Q']) setWeapon(0, lastW);
-      if (gWheel && !gDbgOpen && !gWpnOpen) setWeapon(0, (P[0].weapon + (gWheel > 0 ? NW - 1 : 1)) % NW);
+      if (actHit(A_WLAST)) setWeapon(0, lastW);
+      if (!panelUp) {  // (the wheel steps the panels' values while one is open)
+        if (actHit(A_WNEXT)) setWeapon(0, (P[0].weapon + 1) % NW);
+        if (actHit(A_WPREV)) setWeapon(0, (P[0].weapon + NW - 1) % NW);
+      }
       static int curW = 0;
       if (P[0].weapon != curW) { lastW = curW; curW = P[0].weapon; }
     }
@@ -1336,19 +1476,24 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
       float k = gSens * 0.022f * PI / 180.0f;
       P[0].yaw -= gMouseDX * k;
       P[0].pitch = clampf(P[0].pitch - gMouseDY * k, -89 * PI / 180, 89 * PI / 180);
+      // the LOOK actions (a gamepad's right stick by default): up to 240 deg/s at sensitivity 3, eased in
+      float lx = actVal(A_LOOK_RIGHT) - actVal(A_LOOK_LEFT), ly = actVal(A_LOOK_UP) - actVal(A_LOOK_DOWN);
+      float rate = 240 * PI / 180 * (gSens / 3.0f) * (float)minf((float)dt, 0.1f);
+      P[0].yaw -= lx * fabsf(lx) * rate;
+      P[0].pitch = clampf(P[0].pitch + ly * fabsf(ly) * rate * 0.75f, -89 * PI / 180, 89 * PI / 180);
       if (P[0].yaw > PI) P[0].yaw -= 2 * PI;
       if (P[0].yaw < -PI) P[0].yaw += 2 * PI;
     }
     gMouseDX = gMouseDY = 0;
     Cmd c = {};
     if (!gMenu && gActive) {
-      c.fwd = (gKeys['W'] ? 1.0f : 0.0f) - (gKeys['S'] ? 1.0f : 0.0f);
-      c.side = (gKeys['D'] ? 1.0f : 0.0f) - (gKeys['A'] ? 1.0f : 0.0f);
-      c.jump = gKeys[VK_SPACE];
+      c.fwd = clampf(actVal(A_FWD) - actVal(A_BACK), -1, 1);
+      c.side = clampf(actVal(A_RIGHT) - actVal(A_LEFT), -1, 1);
+      c.jump = actDown(A_JUMP);
       c.crouch = false;  // crouching disabled
-      c.a1 = gLmb && !gSwallow && !panel;
-      c.a2 = gKeys[VK_SHIFT] && !panel;    // attack 2 lives on Shift for now
-      c.special = gRmb && !panel;         // mouse 2: Warfork dash (on the ground) / walljump (in the air)
+      c.a1 = actDown(A_ATTACK1) && !gSwallow && !panel;  // strong fire
+      c.a2 = actDown(A_ATTACK2) && !panel;               // weak fire
+      c.special = actDown(A_DASH) && !panel;             // Warfork dash (on the ground) / walljump (in the air)
     }
     P[0].cmd = c;
 
@@ -1470,7 +1615,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
       if (gDbgOpen) { drawDbg(); textFlush(); underlineFlush(); }
       if (gWpnOpen) { drawWpn(); textFlush(); underlineFlush(); }
     } else {
-      drawHud(gKeys[VK_TAB]);
+      drawHud(actDown(A_SCORES));
       textFlush();
       if (gDbgOpen) { drawDbg(); textFlush(); underlineFlush(); }
       if (gWpnOpen) { drawWpn(); textFlush(); underlineFlush(); }
