@@ -98,6 +98,10 @@ void main() {
   vec2 q = (vUV - 0.5) * vec2(1.25, 1.0);         // vignette
   c *= 1.0 - pc.p0.w * smoothstep(0.2, 0.85, length(q) * 1.2);
   c = clamp(c, 0.0, 1.0);
+  // alpha 0.75: a pickup's plate / icon (world.frag): its exact colour, ungraded and unstylized (goochie: the same
+  // colour as the weapon list); world outlines still go over it
+  bool exact = sc.a > 0.6 && sc.a < 0.9;
+  if (exact) c = clamp(sc.rgb, 0.0, 1.0);
   vec2 fc = gl_FragCoord.xy;
   // world outlines from the world pass's depth: silhouettes (a neighbour much farther away) and creases (1/depth is
   // linear across any flat surface, so a kink in it marks where two faces meet). Not over the view model.
@@ -119,7 +123,7 @@ void main() {
     float fade = 1.0 - smoothstep(pc.p7.w * 0.6, pc.p7.w, zc);
     if (!nearGib) c = mix(c, vec3(zapped ? 1.0 : 0.0), max(eSil, eCrease) * fade * pc.p7.x);
   }
-  if (model) { o = vec4(c, 1.0); return; }
+  if (model || exact) { o = vec4(c, 1.0); return; }
   // halftone, mixed in by its amount
   if (pc.p6.x > 0.001) c = mix(c, halftone(c, fc, max(pc.p6.y, 2.0)), pc.p6.x);
   // ordered dither offset (in steps of whichever quantizer runs), in blocks of the dither pixel size
