@@ -149,7 +149,7 @@ static void runShots() {
             // the view of the tower from the low camera, with the beam sweeping
             startPlay(yf, P(42.5f, -31), 0); g_G.zs.clear(); step(50); shotPng("yard_tower");
             // first person with the laser on you: looking straight into it, then looking off to the side
-            startPlay(yf, P(42.3f, -40), 0); g_G.zs.clear(); step(30); LOG("yard: at z -40 the sentry is in state %d", g_G.sentries[0].st); shotPng("yard_cone");
+            startPlay(yf, P(42.3f, -40), 0); g_G.zs.clear(); step(30); LOG("yard: at z -40 the sentry is in state %d", g_G.sentries[0].st); shotPng("yard_cone"); step(40); shotPng("yard_cone_on");
             startPlay(yf, P(41.2f, -22), 0); g_G.zs.clear(); step(30); shotPng("yard_cone_B");
             g_in.hit['Q'] = true; step(1); { int w = 0; while (g_G.fpPhase != 4 && g_G.fpPhase != 3 && w < 3000) { step(1); Sleep(2); w++; } } step(20); shotPng("fp_laser_into");
             LOG("yard: fp laser shot taken (phase %d)", g_G.fpPhase);

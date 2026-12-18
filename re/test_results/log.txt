@@ -74,20 +74,20 @@ round trip: identical (14564 chars)
 round trip values: boxes and rooms preserved
 baked hallA in 172 ms
 baked hallB in 140 ms
-baked corrW in 125 ms
+baked corrW in 141 ms
 baked corrE in 188 ms
-baked office in 203 ms
+baked office in 250 ms
 baked store in 250 ms
 baked archive in 140 ms
-baked yardA in 110 ms
-baked yardB in 125 ms
+baked yardA in 125 ms
+baked yardB in 141 ms
 baked yardC in 125 ms
-baked yardD in 125 ms
+baked yardD in 140 ms
 walk: frame 132 camera -> hallB at 4.49 6.66
 walk: ended at 2.94 1.70 after 2 camera(s)
 door hall: went through, floor 0 -> 0, now at 10.90 0.00 3.10, camera corrE
 door stairs: DID NOT OPEN, floor 0 -> 0, now at 21.00 0.00 3.04, camera corrW
-flashlight: 385 lit polygons, frame 4.9 ms
+flashlight: 385 lit polygons, frame 5.2 ms
 flashlight: lens flare 0.00 pointed away, 0.88 at the camera, 0.00 turned 50 deg off
 yard: 1 sentries, start at 42.5 -3.0 (cam yardA), in the open: 1
 yard: sweeping, the light's target sat in yardB 240 of 240 frames (z -24.2 .. -14.0)
@@ -116,7 +116,7 @@ zombie: you died after 4 bites
 zombie: Enter restarts: hp 100, zombie hp 5
 blood: pool centre red 8 in the dark, 132 in the flashlight (was a fixed 70 before)
 fp: Q -> phase 1 (target 0)
-fp: baked the first-person view in 171 ms
+fp: baked the first-person view in 265 ms
 fp: zombie down after 4 shots (4 hit, one aimed at the head), you at 100 hp
 fp: back to the room camera 1.4 s after the kill (phase 0, camera hallB)
 fp: Q with no zombie near: phase 1 (target -1)

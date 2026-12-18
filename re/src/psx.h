@@ -33,6 +33,7 @@ static Settings S;
 
 // PF_ALLSEMI: blend every texel (not only STP ones). PF_MASKPX: per-pixel test against the background depth with a
 // small bias, so a polygon can lie exactly on the surface the background shows (the flashlight pass) and still be hidden behind other things.
+// With PF_MASKPX, maskZ adds to that bias (mm): a decal over a bumpy surface (mud, slab relief) sets it so it never sinks in.
 enum { PF_TEX = 1, PF_GOUR = 2, PF_SEMI = 4, PF_RAW = 8, PF_3D = 16, PF_ALLSEMI = 32, PF_MASKPX = 64 };
 enum { T4 = 0, T8 = 1, T15 = 2 };
 
@@ -104,7 +105,7 @@ struct Gpu {
                 if (!in) continue;
                 float b0 = w[0] * inv, b1 = w[1] * inv, b2 = w[2] * inv; int idx = py * SW + px;
                 float z = 0, pz = 0; if (needZ || persp) { pz = b0 * iz[0] + b1 * iz[1] + b2 * iz[2]; z = 1.0f / pz; }
-                if (mask) { float zt = maskPx ? z - (50 + z * .04f) : S.maskMode == 2 && is3d ? z : (float)p.maskZ; if ((float)bgMask[idx] <= zt) continue; }
+                if (mask) { float zt = maskPx ? z - (50 + z * .04f + p.maskZ) : S.maskMode == 2 && is3d ? z : (float)p.maskZ; if ((float)bgMask[idx] <= zt) continue; }
                 if (!S.otSort && is3d && !allSemi && z >= zb[idx]) continue;
                 int r, g, b;
                 if (gour) { r = (int)(b0 * v[0]->r + b1 * v[1]->r + b2 * v[2]->r); g = (int)(b0 * v[0]->g + b1 * v[1]->g + b2 * v[2]->g); b = (int)(b0 * v[0]->b + b1 * v[1]->b + b2 * v[2]->b); }
