@@ -18,7 +18,8 @@ Right click       While reloading: QUICK RELOAD. A bar appears over the Captain 
 P / Esc           Pause
 F2                New game
 F1                How to play
-B                 Bestiary (also in the Help menu): every enemy, one page each.
+B                 Bestiary (also in the Help menu): every enemy, one page each. Wheel/arrows flip
+                  pages, PgUp/PgDn jump the thumbnail strip, click a thumbnail to jump to it.
                   Mouse wheel / arrow keys flip pages, or click a thumbnail to jump.
 Drag the blue title bar to move the window; the arrow button in its corner minimizes.
 Options menu: sound, music, window 1x / 2x / 3x (whole multiples only, pixel perfect), FPS counter.
@@ -67,6 +68,17 @@ THE GAME
 - The cookout and the open road: s'mores (catch fire and flick flaming goo), PB&Js (lob grape jelly),
   Route 66 shields (fast, sharp switchbacks), ranch bottles (squirt a sweeping stream), backyard grills
   (fling racks of ribs) and hot dog carts (park and launch live hot dogs at you).
+- The big roster (53 more, defined as data in src/roster.h and run by one generic mover/shooter):
+  lumberjacks (spinning hatchets), walking bombs (blow up near you or hurt their neighbours when shot),
+  kickboxing kangaroos (hop-kicks and fireballs), riding mowers, garden gnomes, lawn flamingos, mailboxes
+  (junk mail fans), jukeboxes (rings of notes), muscle cars, big rigs, corn dogs, donut boxes, popcorn
+  buckets, milkshakes, pizza slices, pancake stacks, bowling balls, tumbleweeds, cacti, rattlesnakes,
+  armadillos, raccoons, skunks (stink rings), alligators, bison, mosquito and lightning-bug swarms, fire
+  hydrants, vending machines, slot machines, Mount Rushmore (laser eyes), scarecrows, tractors, hay bales,
+  prize pigs, blue ribbons (bonus), Ferris wheels, roller coaster cars, cotton candy, bucking broncos,
+  tornadoes (fling cows), flying cows, electric guitars, banjos, Bigfoot, jackalopes, Mothman, Mars rovers,
+  yellow cabs, pigeons, lava lamps, ketchup bottles and toasters. Adding one is a row in roster.h plus a
+  sprite function in art.h.
 - The Bait Shop Pyramid (wave 11+, one at a time): a giant glass megastore mini-boss that slides in along
   the ground, casts fans of fishing lures from its tip and releases largemouth bass that flop at you.
   Bring it down for three money bags and a power-up.

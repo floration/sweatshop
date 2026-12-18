@@ -72,7 +72,7 @@ static void drawMenu(Img& c) {
 }
 // ---------------------------------------------------------------- the bestiary: every menace, one page each
 struct Beast { int type, spr, f0, nf; const char* name; const char* when; const char* l[3]; };
-static const Beast BEASTS[] = {
+static const Beast BEASTS0[] = {
     { E_BALLOON, SP_BALLOON_R, 0, 2, "Party Balloon", "wave 1", { "Just floating by. Pop it for pocket change.", "Harmless. Probably.", "" } },
     { E_VULTURE, SP_VULTURE, 0, 2, "Bald Vulture", "wave 2", { "Not the bird on the money. Swoops at your height", "and from wave 8 it spits at you.", "Comes in V formations later on." } },
     { E_CHICKEN, SP_CHICKEN, 0, 2, "Rubber Chicken", "wave 2", { "Why did it cross the road? To get to your side.", "Flies in flapping flocks from wave 4.", "Squeaks when you hit it. Every time." } },
@@ -154,7 +154,24 @@ static const Beast BEASTS[] = {
     { E_CONST, SP_CONST, 0, 2, "The Constitution", "bonus", { "Drifts by now and then. Shoot it to amend it:", "a power-up, a feather and a bag of cash.", "We the People approve." } },
     { E_CARRIER, SP_BALLOON_B, 0, 2, "Star Balloon", "bonus", { "Carries a star badge. Pop it and", "shoot the badge for a power-up.", "" } },
 };
-static const int NBEASTS = (int)(sizeof BEASTS / sizeof BEASTS[0]);
+// the hand-written pages, then one page per roster.h row (its bonus targets go last with the others)
+static const std::vector<Beast>& beastList() {
+    static std::vector<Beast> v;
+    if (v.empty()) {
+        int n0 = (int)(sizeof BEASTS0 / sizeof BEASTS0[0]), firstBonus = n0; for (int i = 0; i < n0; i++) if (BEASTS0[i].type == E_BLIMP) { firstBonus = i; break; }   // the roster goes in before the blimp, the bosses and the bonus targets
+        v.assign(BEASTS0, BEASTS0 + firstBonus);
+        std::vector<Beast> bonus;
+#define X(ID, NM, HP, VAL, HW, HH, WV, WT, MV, SPD, AT, SH, RT, COL, FL, KILL, HURT, L1, L2, L3) \
+        { Beast b = { E_##ID, SP_##ID, 0, 2, NM, ((FL) & F_BONUS) ? "bonus, wave " #WV : "wave " #WV, { L1, L2, L3 } }; if ((FL) & F_BONUS) bonus.push_back(b); else v.push_back(b); }
+        ROSTER(X)
+#undef X
+        v.insert(v.end(), BEASTS0 + firstBonus, BEASTS0 + n0); v.insert(v.end(), bonus.begin(), bonus.end());
+    }
+    return v;
+}
+#define BEASTS beastList()
+#define NBEASTS ((int)beastList().size())
+static const int STRIP = 64;   // thumbnails per strip page (4 rows of 16): the strip shows the page holding the current one
 static int g_beast = 0;
 static const int BX = CW / 2 - 300, BY = PF_Y + 30, BW = 600, BH = 390;
 static Game::R beastPrev() { return { BX + 16, BY + BH - 44, 90, 26 }; }
@@ -187,12 +204,12 @@ static void drawBestiary(Img& c) {
     snprintf(ln, sizeof ln, "%d / %d", g_beast + 1, NBEASTS); textC(c, BX + 136, p.y + 9, ln, BLACK);
     button(c, ok.x, ok.y, ok.w, ok.h, "OK", true, ok.in(g_mouseX, g_mouseY), true);
     // a little strip of everyone, the current one boxed: click any to jump
-    for (int i = 0; i < NBEASTS; i++) { int x = tx + (i % 16) * 19, yy = BY + BH - 126 + (i / 16) * 19; c.rect(x, yy, 17, 17, i == g_beast ? C_TITLE : C_FIELD); c.frame(x - 1, yy - 1, 19, 19, BLACK);
+    int pg0 = g_beast / STRIP * STRIP; for (int i = pg0; i < tmin(NBEASTS, pg0 + STRIP); i++) { int x = tx + (i % 16) * 19, yy = BY + BH - 126 + (i % STRIP / 16) * 19; c.rect(x, yy, 17, 17, i == g_beast ? C_TITLE : C_FIELD); c.frame(x - 1, yy - 1, 19, 19, BLACK);
         const Img& t = g_spr[BEASTS[i].spr].f[BEASTS[i].f0]; float k = tmin(15.0f / t.w, 15.0f / t.h); c.clip(x, yy, 17, 17);
         if (k >= 1) c.blit(t, x + 8 - t.w / 2, yy + 8 - t.h / 2); else c.blitScaled(t, x + 8 - t.w * k / 2, yy + 8 - t.h * k / 2, k); c.clip(PF_X, PF_Y, PF_W, PF_H); }
-    text(c, tx, BY + BH - 142, "Mouse wheel or arrow keys to flip through.", C_DGRAY);
+    snprintf(ln, sizeof ln, "Wheel/arrows to flip.  PgUp/PgDn: strip %d of %d", g_beast / STRIP + 1, (NBEASTS + STRIP - 1) / STRIP); text(c, tx, BY + BH - 142, ln, C_DGRAY);
 }
-static int beastStripAt(int x, int y) { int tx = BX + 276; for (int i = 0; i < NBEASTS; i++) { int bx = tx + (i % 16) * 19, by = BY + BH - 126 + (i / 16) * 19; if (x >= bx && x < bx + 17 && y >= by && y < by + 17) return i; } return -1; }
+static int beastStripAt(int x, int y) { int tx = BX + 276, pg0 = g_beast / STRIP * STRIP; for (int i = pg0; i < tmin(NBEASTS, pg0 + STRIP); i++) { int bx = tx + (i % 16) * 19, by = BY + BH - 126 + (i % STRIP / 16) * 19; if (x >= bx && x < bx + 17 && y >= by && y < by + 17) return i; } return -1; }
 
 static Game::R dialogOk() { return { CW / 2 - 40, PF_Y + 330, 80, 26 }; }
 static void drawDialog(Img& c) {
@@ -307,8 +324,10 @@ static LRESULT CALLBACK wndProc(HWND h, UINT m, WPARAM w, LPARAM l) {
             if (y >= MB_Y && y < MB_Y + MB_H && g_menu < 3) for (int i = 0; i < 3; i++) if (x >= g_menus[i].x && x < g_menus[i].x + menuTitleW(i)) g_menu = i; } return 0; }
         case WM_MOUSEWHEEL: if (g_dialog == 3) beastStep(GET_WHEEL_DELTA_WPARAM(w) > 0 ? -1 : 1); return 0;
         case WM_KEYDOWN:
-            if (g_dialog == 3 && (w == VK_LEFT || w == VK_UP || w == VK_PRIOR)) { beastStep(-1); return 0; }
-            if (g_dialog == 3 && (w == VK_RIGHT || w == VK_DOWN || w == VK_NEXT)) { beastStep(1); return 0; }
+            if (g_dialog == 3 && w == VK_PRIOR) { g_beast = (g_beast / STRIP * STRIP - STRIP + NBEASTS * 2) % NBEASTS; g_beast -= g_beast % STRIP; g_au.play(S_CLICK, 0.3f); return 0; }
+            if (g_dialog == 3 && w == VK_NEXT) { g_beast = g_beast / STRIP * STRIP + STRIP; if (g_beast >= NBEASTS) g_beast = 0; g_au.play(S_CLICK, 0.3f); return 0; }
+            if (g_dialog == 3 && (w == VK_LEFT || w == VK_UP)) { beastStep(-1); return 0; }
+            if (g_dialog == 3 && (w == VK_RIGHT || w == VK_DOWN)) { beastStep(1); return 0; }
             if (g_dialog == 3 && (w == VK_RETURN || w == 'B')) { g_dialog = 0; return 0; }
             if (w == 'B' && !g_dialog && g_menu < 0) { g_dialog = 3; return 0; }
             if (w == VK_F2) { g.newGame(); g_paused = false; g_menu = -1; }
@@ -427,6 +446,12 @@ static void selfTest() {
       for (int i = 0; i < 3; i++) { Enemy& b = g.spawn(E_BASS, 0); b.x = 300.0f + i * 70; b.y = PF_B - 40.0f - i * 50; }
       for (int i = 0; i < 4; i++) g.enemyShot(560, PF_Y + 270, 60, PF_Y + 150.0f + i * 60, 200, 29);
       shot("pyramid"); }
+    for (int pg = 0; pg * 18 < NNEW; pg++) {   // the roster, 18 to a screenshot
+      g.newGame(); g.en.clear(); g.es.clear(); g.wave = 12; g.bannerT = 0;
+      for (int i = 0; i < 18 && pg * 18 + i < NNEW; i++) { int ty = E_NEW0 + pg * 18 + i; Enemy& e = g.spawn(ty, 0); e.x = 170.0f + (i % 6) * 115; e.y = e.baseY = PF_Y + 70.0f + (i / 6) * 140; e.shootT = 5; e.state = 0; }
+      char nm[32]; snprintf(nm, sizeof nm, "roster%d", pg + 1); shot(nm); }
+    LOG("roster: %d new enemies, bestiary has %d pages", NNEW, NBEASTS);
+    { g.newGame(); g_dialog = 3; for (int i = 0; i < NBEASTS; i++) if (BEASTS[i].type == E_LUMBER) g_beast = i; shot("bestiary_lumberjack"); g_dialog = 0; g_beast = 0; }
     { g.newGame(); g.en.clear(); for (int u = U_SHOTGUN; u <= U_CANDLE; u++) g.lv[u] = 4; g.feathers = 99; g.startWave(6); g.toSpawn = 0; g.bannerT = 0;
       for (int i = 0; i < 14; i++) { Enemy& e = g.spawn(E_VULTURE, PF_Y + 40.0f + i * 30); e.x = 640.0f + (i % 4) * 40; e.hp = e.maxhp = 1e6f; e.vx = -20; }
       for (int u = U_SHOTGUN; u <= U_CANDLE; u++) g.gadT[u] = 0.05f * (u - U_SHOTGUN);

@@ -4,6 +4,7 @@
 // Everything else is clipart drawn from filled shapes with black outlines.
 #pragma once
 #include "canvas.h"
+#include "roster.h"
 
 static const u32 CAPTAIN_RAW[] = {
 #include "captain_img.inc"
@@ -94,7 +95,11 @@ enum SprId { SP_BALLOON_R, SP_BALLOON_W, SP_BALLOON_B, SP_BALLOON_G, SP_VULTURE,
     SP_CRACKER, SP_BOTTLE, SP_BELL, SP_SAM,
     SP_GOLD, SP_SILVER, SP_FLAG, SP_BASEBALL, SP_PITCHER, SP_FOOTBALL, SP_LINEBACKER, SP_HOLLY, SP_APIE, SP_PICKUP,
     SP_B2, SP_F22, SP_F35, SP_CHINOOK, SP_SR71, SP_CART, SP_CHICKSAND,
-    SP_GRILL, SP_R66, SP_SMORE, SP_PBJ, SP_RANCH, SP_DOGCART, SP_PYRAMID, SP_BASS, SP_COUNT };
+    SP_GRILL, SP_R66, SP_SMORE, SP_PBJ, SP_RANCH, SP_DOGCART, SP_PYRAMID, SP_BASS,
+#define X(ID, ...) SP_##ID,
+    ROSTER(X)
+#undef X
+    SP_COUNT };
 static Anim g_spr[SP_COUNT];
 
 static void drawBalloon(Img& m, u32 col, int fr) {
@@ -876,7 +881,365 @@ static void drawBadge(Img& m) {
     float st[20]; for (int i = 0; i < 10; i++) { float a = -PI / 2 + i * PI / 5, r = (i & 1) ? 3.6f : 8.5f; st[i * 2] = 14 + cosf(a) * r; st[i * 2 + 1] = 14.5f + sinf(a) * r; } m.poly(st, 10, WHITE);
 }
 
+// ---------------------------------------------------------------- the roster (roster.h): one sprite each, 2 frames, facing left
+namespace rc { static const u32 K = 0xff000000u, W = 0xffffffffu, DG = 0xff555555u, LG = 0xffaaaaaau, SK = 0xffffee99u, MR = 0xff550000u, RD = 0xffaa0000u, BR = 0xffaa5500u,
+    OR = 0xffff7722u, GD = 0xffffbb22u, DGR = 0xff005500u, LM = 0xff33ff22u, YL = 0xffffff44u, NV = 0xff000055u, BL = 0xff0000bbu, LB = 0xff5555ffu, TL = 0xff00aaaau, CY = 0xff33ffffu;
+static void eyes(Img& m, int x, int y, int gap = 5) { m.rect(x, y, 2, 2, K); m.rect(x + gap, y, 2, 2, K); }
+static void wheel(Img& m, float x, float y, float r, int fr) { m.disc(x, y, r, K); m.disc(x, y, r * 0.5f, LG); m.pset((int)(x + (fr ? 1 : -1) * r * 0.7f), (int)y, DG); }
+static void sp_LUMBER(Img& m, int fr) {   // plaid, beard, axe overhead
+    m.make(36, 60);
+    m.oRect(11, 40, 7, 15, BL); m.oRect(19, 40, 7, 15, BL); m.oRect(9, 54, 10, 5, K); m.oRect(18, 54, 10, 5, K);
+    m.oRect(9, 20, 20, 22, RD); for (int y = 24; y < 41; y += 5) m.line(10, (float)y, 28, (float)y, K); for (int x = 13; x < 28; x += 5) m.line((float)x, 21, (float)x, 41, K);
+    m.oEllipse(18, 12, 7, 8, SK); m.oEllipse(16, 17, 7, 5, BR); eyes(m, 13, 9, 5); m.oRect(10, 2, 15, 5, RD); m.rect(15, 0, 5, 2, W);
+    float hx = fr ? 4.0f : 2.0f, hy = fr ? 2.0f : 10.0f; armLine(m, 10, 24, hx + 2, hy + 6, RD); m.line(hx, hy, hx + 8, hy + 16, BR, 2);
+    float ax[] = { hx - 4, hy - 2, hx + 4, hy - 4, hx + 3, hy + 5, hx - 3, hy + 6 }; m.oPoly(ax, 4, LG);
+}
+static void sp_WBOMB(Img& m, int fr) {   // round black bomb, little legs, lit fuse
+    m.make(28, 36);
+    m.oEllipse(14, 16, 12, 12, 0xff202020u); m.ellipse(9, 11, 3, 2, DG); m.rect(11, 3, 6, 4, DG);
+    m.line(14, 3, 18, 0, BR, 2); m.disc(19, 0, 2, fr ? YL : OR);
+    m.rect(6, 13, 4, 4, W); m.rect(14, 13, 4, 4, W); m.rect(6, 14, 2, 2, K); m.rect(14, 14, 2, 2, K); m.line(8, 21, 16, 22, W);
+    float k = fr ? 3.0f : -3.0f; m.line(10, 27, 10 + k, 33, K, 2); m.line(18, 27, 18 - k, 33, K, 2); m.oRect((int)(6 + k), 32, 7, 3, RD); m.oRect((int)(15 - k), 32, 7, 3, RD);
+}
+static void sp_KANGA(Img& m, int fr) {   // headband, red gloves, big feet; frame 1 a flying kick
+    m.make(40, 56);
+    m.oEllipse(22, 30, 10, 14, BR); m.oEllipse(22, 33, 6, 9, SK);
+    float tail[] = { 30, 38, 39, 52, 34, 53 }; m.oPoly(tail, 3, BR);
+    if (fr) { m.line(18, 42, 4, 46, BR, 5); m.oEllipse(3, 46, 4, 3, BR); m.line(25, 42, 28, 54, BR, 4); }
+    else { m.line(18, 42, 16, 53, BR, 4); m.line(25, 42, 26, 53, BR, 4); m.oEllipse(13, 54, 6, 2, BR); m.oEllipse(24, 54, 6, 2, BR); }
+    m.oEllipse(14, 12, 8, 7, BR); m.oEllipse(7, 15, 5, 3, BR); m.pset(3, 14, K); m.rect(10, 9, 2, 2, K);
+    float e1[] = { 16, 6, 18, -2, 21, 6 }; m.oPoly(e1, 3, BR); float e2[] = { 20, 7, 24, 0, 25, 8 }; m.oPoly(e2, 3, BR);
+    m.rect(8, 7, 14, 3, RD); m.line(22, 8, 27, 12, RD, 2);
+    m.oEllipse(fr ? 6.0f : 10.0f, 24, 5, 4, RD); m.oEllipse(16, 26, 4, 4, RD);
+}
+static void sp_MOWER(Img& m, int fr) {   // a red riding mower with a seat and a steering wheel
+    m.make(52, 40);
+    m.oRect(4, 18, 44, 12, RD); m.rect(6, 19, 40, 3, OR); m.oRect(2, 28, 34, 4, DG);
+    m.oRect(32, 8, 10, 11, K); m.rect(33, 9, 8, 4, DG); m.line(14, 18, 18, 8, K, 2); m.line(13, 8, 21, 8, K, 2);
+    wheel(m, 10, 33, 5, fr); wheel(m, 40, 31, 8, fr);
+    for (int i = 0; i < 3; i++) m.pset(1 - fr + i * 2, 30 + (i & 1), LM);
+}
+static void sp_GNOME(Img& m, int fr) {   // pointy red hat, white beard, blue coat
+    m.make(22, 30);
+    float hat[] = { 11, 0, 18, 11, 4, 11 }; m.oPoly(hat, 3, RD);
+    m.oEllipse(11, 13, 6, 4, SK); m.rect(8, 12, 2, 2, K); m.disc(7, 15, 2, 0xffffaaaau);
+    float b[] = { 5, 14, 17, 14, 11, 23 }; m.oPoly(b, 3, W);
+    m.oRect(5, 18, 12, 7, BL); m.oRect(fr ? 4 : 6, 25, 5, 4, BR); m.oRect(fr ? 13 : 11, 25, 5, 4, BR);
+}
+static void sp_FLAMINGO(Img& m, int fr) {   // plastic flamingo on a wire leg
+    m.make(24, 48);
+    m.line(14, 30, 14, 47, K); m.line(14, 38, 17, 34, K);
+    m.oEllipse(14, 24, 8, 6, OR); m.line(10, 22, 6, 8, OR, 3); m.oEllipse(6, 6, 4, 3, OR); m.rect(4, 5, 2, 2, K);
+    float bk[] = { 2, 6, -1, 10, 3, 9 }; m.oPoly(bk, 3, K); m.line(16, 22, 22, 20 + fr * 2.0f, OR, 2);
+}
+static void sp_MAILBOX(Img& m, int fr) {   // a blue street mailbox on stubby legs
+    m.make(28, 44);
+    m.oRect(3, 12, 22, 24, BL); m.oEllipse(14, 12, 11, 7, BL); m.rect(4, 12, 20, 6, BL);
+    m.oRect(6, 14, 16, 3, DG); if (g_pf.ok) text(m, 6, 22, "USA", W);
+    m.rect(8, fr ? 14 : 15, 12, 2, K); eyes(m, 9, 30, 8);
+    m.oRect(5, 36, 4, 6, K); m.oRect(19, 36, 4, 6, K);
+}
+static void sp_JUKEBOX(Img& m, int fr) {   // an arched diner jukebox with bubble tubes
+    m.make(40, 56);
+    m.oRect(2, 16, 36, 38, BR); m.oEllipse(20, 16, 18, 14, BR); m.rect(3, 16, 34, 6, BR);
+    m.oEllipse(20, 16, 13, 10, fr ? YL : OR); m.oRect(8, 26, 24, 10, LB); for (int x = 10; x < 31; x += 4) m.rect(x, 28, 2, 6, W);
+    m.line(5, 14, 5, 52, fr ? CY : YL, 2); m.line(35, 14, 35, 52, fr ? YL : CY, 2);
+    m.oRect(10, 40, 20, 10, DG); for (int x = 12; x < 29; x += 3) m.line((float)x, 41, (float)x, 49, K);
+}
+static void sp_MUSCLE(Img& m, int fr) {   // a red fastback with racing stripes and a blower
+    m.make(68, 28);
+    float b[] = { 2, 16, 8, 12, 22, 11, 30, 4, 46, 4, 54, 11, 66, 12, 66, 22, 2, 22 }; m.oPoly(b, 9, RD);
+    m.line(4, 15, 64, 15, W, 2); m.line(4, 18, 64, 18, W, 1);
+    float w[] = { 32, 6, 44, 6, 48, 11, 30, 11 }; m.oPoly(w, 4, LB);
+    m.oRect(16, 6, 8, 6, LG); m.rect(1, 17, 3, 3, YL);
+    wheel(m, 14, 22, 6, fr); wheel(m, 54, 22, 6, fr);
+    m.line(66, 20, 68, 20, LG); if (fr) m.disc(67, 22, 2, DG);
+}
+static void sp_BIGRIG(Img& m, int fr) {   // cab facing left, long trailer, chrome stacks
+    m.make(116, 56);
+    m.oRect(30, 4, 84, 38, W); m.rect(32, 6, 80, 4, LG); if (g_pf.ok) { text(m, 50, 18, "HAULIN'", RD, 1, true); }
+    m.oRect(4, 18, 28, 24, RD); float c[] = { 8, 18, 12, 8, 30, 8, 30, 18 }; m.oPoly(c, 4, RD); m.oRect(12, 10, 10, 8, LB);
+    m.line(28, 2, 28, 18, LG, 3); m.rect(27, 0, 3, 3, DG); m.rect(1, 30, 4, 5, YL); m.oRect(0, 38, 12, 4, LG);
+    wheel(m, 12, 46, 7, fr); wheel(m, 34, 46, 7, fr); wheel(m, 90, 46, 7, fr); wheel(m, 106, 46, 7, fr);
+}
+static void sp_CORNDOG(Img& m, int fr) {
+    m.make(32, 16);
+    m.line(20, 8, 31, 8 + (fr ? 2 : -2), BR, 2); m.oEllipse(12, 8, 11, 6, GD); m.ellipse(9, 6, 4, 2, YL); eyes(m, 5, 6, 5); m.line(6, 11, 10, 11, K);
+}
+static void sp_DONUTS(Img& m, int fr) {   // an open pink-lidded box of donuts
+    m.make(40, 24);
+    m.oRect(2, 10, 36, 12, W); float lid[] = { 2, 10, 38, 10, 34, fr ? 0.0f : 2.0f, 6, fr ? 0.0f : 2.0f }; m.oPoly(lid, 4, OR);
+    u32 ic[3] = { OR, BR, W }; for (int i = 0; i < 3; i++) { float x = 9.0f + i * 11; m.oEllipse(x, 14, 5, 4, GD); m.ellipse(x, 13, 4, 3, ic[i]); m.disc(x, 14, 1.5f, W); m.pset((int)x - 2, 12, LB); m.pset((int)x + 2, 13, LM); }
+}
+static void sp_POPCORN(Img& m, int fr) {   // striped bucket overflowing
+    m.make(32, 40);
+    float b[] = { 4, 12, 28, 12, 24, 38, 8, 38 }; m.oPoly(b, 4, W); for (int i = 0; i < 3; i++) { float x = 8.0f + i * 7; float s[] = { x, 12, x + 3, 12, x + 2, 38, x - 1, 38 }; m.poly(s, 4, RD); }
+    for (int i = 0; i < 9; i++) m.oEllipse(6.0f + (i % 5) * 5 + (i / 5) * 2, 9.0f - (i / 5) * 4 - ((i + fr) & 1), 3, 3, i % 3 ? W : YL);
+    eyes(m, 11, 22, 7); m.line(12, 29, 19, 29, K);
+}
+static void sp_SHAKE(Img& m, int fr) {   // tall glass, whipped cream, cherry, striped straw
+    m.make(24, 44);
+    float g[] = { 3, 14, 21, 14, 17, 40, 7, 40 }; m.oPoly(g, 4, 0xffffaaaau); m.oRect(6, 40, 12, 3, LG);
+    m.oEllipse(12, 12, 9, 5, W); m.oEllipse(12, 7, 6, 4, W); m.disc(12, 3, 3, RD); m.line(12, 1, 14, -2, DGR);
+    m.line(16, 10, 21, 0, W, 2); m.line(17, 8, 20, 2, RD);
+    eyes(m, 8, 22, 6); m.line(9, 28 + fr, 15, 28, K);
+}
+static void sp_PIZZA(Img& m, int fr) {   // a slice pointing left, crust on the right
+    m.make(32, 32);
+    float s[] = { 2, 16, 28, 2, 28, 30 }; m.oPoly(s, 3, GD); m.oRect(26, 2, 5, 28, BR);
+    m.disc(16, 12, 3, RD); m.disc(20, 21, 3, RD); m.disc(12, 18, 2.5f, RD); m.line(6, 17, 6, 22 + fr * 2.0f, YL, 2);
+    eyes(m, 17, 15, 5);
+}
+static void sp_PANCAKE(Img& m, int fr) {   // a tall stack, butter pat, syrup drips
+    m.make(36, 36);
+    for (int i = 0; i < 5; i++) m.oEllipse(18, 30.0f - i * 5, 16, 4, i & 1 ? GD : BR);
+    m.oRect(14, 5, 8, 5, YL); m.line(6, 12, 6, 20 + fr * 2.0f, MR, 2); m.line(30, 12, 30, 18 + (1 - fr) * 2.0f, MR, 2); m.oEllipse(18, 10, 14, 3, MR);
+    eyes(m, 12, 20, 8); m.line(14, 26, 20, 26, K);
+}
+static void sp_BOWLING(Img& m, int fr) {
+    m.make(26, 26); m.oEllipse(13, 13, 11, 11, NV); m.ellipse(9, 8, 3, 2, LB);
+    float a = fr ? 0.9f : 0.0f; for (int i = 0; i < 3; i++) m.disc(13 + cosf(a + i * 0.6f) * 5, 13 + sinf(a + i * 0.6f) * 5, 1.6f, K);
+}
+static void sp_TUMBLE(Img& m, int fr) {
+    m.make(28, 28); float a0 = fr ? 0.4f : 0.0f;
+    for (int i = 0; i < 9; i++) { float a = a0 + i * 0.7f; m.line(14 + cosf(a) * 11, 14 + sinf(a) * 11, 14 + cosf(a + 2.4f) * 11, 14 + sinf(a + 2.4f) * 11, BR, 1); }
+    m.ring(14, 14, 11, 1, BR); m.ring(14, 14, 6, 1, MR);
+}
+static void sp_CACTUS(Img& m, int fr) {   // a saguaro with arms
+    m.make(32, 64);
+    m.oRect(11, 4, 10, 60, DGR); m.oEllipse(16, 5, 5, 4, DGR);
+    m.oRect(2, 20, 6, 18, DGR); m.oRect(2, 34, 10, 6, DGR); m.oRect(24, 12, 6, 16, DGR); m.oRect(20, 24, 10, 6, DGR);
+    for (int y = 8; y < 60; y += 6) { m.pset(10, y, W); m.pset(21, y + 3, W); }
+    eyes(m, 13, 16, 4); m.line(14, 22, 18, 22, K); if (fr) m.disc(16, 2, 2, OR);
+}
+static void sp_RATTLER(Img& m, int fr) {   // coiled S, rattle on the tail, tongue out
+    m.make(40, 18);
+    for (int x = 4; x < 36; x++) { float y = 9 + sinf(x * 0.35f + fr * 1.5f) * 4; m.disc((float)x, y, 3, x & 4 ? BR : GD); }
+    m.oEllipse(4, 9 + sinf(4 * 0.35f + fr * 1.5f) * 4, 4, 3, BR); m.pset(3, 8, K); m.line(0, 10, -2, 12, RD);
+    for (int i = 0; i < 3; i++) m.oEllipse(36.0f + i * 1.5f, 9 + sinf(36 * 0.35f + fr * 1.5f) * 4, 1.5f, 2, SK);
+}
+static void sp_ARMADILLO(Img& m, int fr) {   // curled into a ball
+    m.make(26, 22);
+    m.oEllipse(13, 11, 11, 9, LG); for (int i = -2; i <= 2; i++) m.line(13.0f + i * 4, 3, 13.0f + i * 4 + (fr ? 2 : -2), 19, DG);
+    m.oEllipse(4, 12, 3, 3, SK); m.pset(3, 11, K);
+}
+static void sp_RACCOON(Img& m, int fr) {   // bandit mask, ringed tail
+    m.make(34, 28);
+    m.oEllipse(16, 16, 10, 7, DG); for (int i = 0; i < 3; i++) m.oEllipse(28.0f + i * 2, 12.0f - i * 3, 3, 3, i & 1 ? K : LG);
+    m.oEllipse(8, 10, 7, 6, LG); m.rect(3, 8, 10, 3, K); m.rect(4, 9, 2, 1, W); m.rect(9, 9, 2, 1, W); m.disc(2, 12, 1.5f, K);
+    m.oEllipse(5, 4, 2, 3, DG); m.oEllipse(11, 4, 2, 3, DG);
+    for (int i = 0; i < 2; i++) m.line(12.0f + i * 8, 22, 12.0f + i * 8 + (fr ? 2 : -2), 27, K, 2);
+}
+static void sp_SKUNK(Img& m, int fr) {
+    m.make(34, 28);
+    m.oEllipse(16, 17, 10, 7, 0xff202020u); m.line(8, 13, 24, 13, W, 2);
+    float t[] = { 24, 16, 30, 2, 34, 6, 30, 20 }; m.oPoly(t, 4, 0xff202020u); m.line(27, 14, 31, 4, W, 2);
+    m.oEllipse(7, 13, 6, 5, 0xff202020u); m.line(6, 8, 6, 12, W); m.pset(3, 12, W); m.disc(1, 15, 1.5f, K);
+    for (int i = 0; i < 2; i++) m.line(12.0f + i * 8, 22, 12.0f + i * 8 + (fr ? 2 : -2), 27, K, 2);
+    if (fr) { m.disc(33, 2, 2, LM); }
+}
+static void sp_GATOR(Img& m, int fr) {   // long, low, jaws open on frame 1
+    m.make(64, 22);
+    m.oEllipse(36, 13, 22, 6, DGR); float t[] = { 54, 10, 64, 14, 54, 16 }; m.oPoly(t, 3, DGR);
+    for (int x = 22; x < 54; x += 4) m.pset(x, 7, LM);
+    float jt[] = { 2, fr ? 2.0f : 9.0f, 20, 8, 20, 12 }; m.oPoly(jt, 3, DGR); float jb[] = { 2, fr ? 16.0f : 12.0f, 20, 12, 20, 16 }; m.oPoly(jb, 3, DGR);
+    for (int x = 5; x < 19; x += 3) { m.pset(x, fr ? 6 + (19 - x) / 6 : 10, W); }
+    m.oEllipse(18, 6, 3, 2, DGR); m.pset(18, 5, YL);
+    m.line(26, 18, 24, 21, DGR, 3); m.line(46, 18, 48, 21, DGR, 3);
+}
+static void sp_BISON(Img& m, int fr) {   // shaggy hump, horns, head down
+    m.make(56, 48);
+    m.oEllipse(32, 24, 20, 14, BR); m.oEllipse(22, 18, 14, 14, MR); for (int i = 0; i < 6; i++) m.pset(14 + i * 4, 10 + (i & 1) * 3, BR);
+    m.oEllipse(10, 28, 8, 8, MR); m.line(6, 21, 2, 16, W, 2); m.line(14, 21, 16, 16, W, 2); m.rect(5, 26, 2, 2, K); m.oEllipse(8, 36, 4, 4, MR);
+    for (int i = 0; i < 4; i++) { float x = 18.0f + i * 9, k = ((i + fr) & 1) ? 3.0f : -3.0f; m.line(x, 34, x + k, 46, MR, 4); }
+    m.line(52, 22, 55, 32, MR, 2);
+}
+static void sp_SKEETER(Img& m, int fr) {
+    m.make(16, 12);
+    m.line(4, 6, 14, 7, DG, 2); m.disc(4, 6, 2.5f, DG); m.line(0, 7, 3, 6, K); m.pset(3, 5, RD);
+    float w = fr ? 0.0f : 4.0f; m.oEllipse(8, 3 + w * 0.3f, 3, 2, 0xffd0d0d0u); m.oEllipse(11, 3 + w * 0.3f, 3, 2, 0xffd0d0d0u);
+    for (int i = 0; i < 3; i++) m.line(6.0f + i * 3, 8, 5.0f + i * 3, 11, K);
+}
+static void sp_HYDRANT(Img& m, int fr) {
+    m.make(24, 36);
+    m.oRect(5, 10, 14, 22, RD); m.oEllipse(12, 10, 7, 5, RD); m.oRect(10, 2, 4, 4, RD); m.oRect(2, 32, 20, 4, RD);
+    m.oRect(0, 16, 5, 6, RD); m.oRect(19, 16, 5, 6, RD); m.oRect(9, 18, 6, 6, LG);
+    eyes(m, 8, 12, 6); if (fr) m.disc(0, 19, 2, CY);
+}
+static void sp_VENDING(Img& m, int fr) {   // a tall machine with a glass front and a coin slot
+    m.make(36, 60);
+    m.oRect(2, 2, 32, 56, BL); m.oRect(5, 5, 18, 38, LB);
+    for (int r = 0; r < 4; r++) for (int c = 0; c < 3; c++) m.oRect(7 + c * 6, 8 + r * 9, 4, 6, (r + c) & 1 ? RD : GD);
+    m.oRect(25, 8, 6, 14, LG); m.rect(27, 10, 2, 5, K); m.rect(26, 26, 4, 4, fr ? YL : DG);
+    m.oRect(6, 46, 16, 7, K); if (g_pf.ok) text(m, 24, 44, "$", W);
+}
+static void sp_SLOTS(Img& m, int fr) {   // three reels, a lever, a light on top
+    m.make(36, 56);
+    m.oRect(2, 10, 28, 44, GD); m.oEllipse(16, 10, 14, 6, RD); m.disc(16, 4, 3, fr ? YL : W);
+    m.oRect(5, 20, 22, 12, W); for (int i = 0; i < 3; i++) { m.line(5.0f + i * 7.33f, 20, 5.0f + i * 7.33f, 32, K); if (g_pf.ok) text(m, 6 + i * 7, 22, fr ? "7" : "$", RD); }
+    m.line(31, fr ? 30.0f : 16.0f, 33, 34, LG, 2); m.disc(33, fr ? 30.0f : 14.0f, 3, RD); m.line(30, 34, 33, 34, LG, 2);
+    m.oRect(8, 40, 16, 8, DG); m.rect(10, 44, 12, 2, K);
+}
+static void sp_RUSHMORE(Img& m, int fr) {   // a granite mountain with four great faces
+    m.make(184, 68);
+    float mt[] = { 0, 68, 14, 24, 40, 8, 90, 2, 140, 6, 170, 22, 184, 68 }; m.oPoly(mt, 7, LG);
+    for (int i = 0; i < 4; i++) { float x = 34.0f + i * 38, y = 32.0f + (i == 3 ? 4 : 0); m.oEllipse(x, y, 13, 17, 0xffc8c8c8u);
+        m.rect((int)x - 7, (int)y - 6, 4, 3, fr ? RD : DG); m.rect((int)x + 3, (int)y - 6, 4, 3, fr ? RD : DG); m.line(x, y - 2, x - 1, y + 6, DG); m.line(x - 5, y + 10, x + 5, y + 10, DG);
+        if (i == 0) m.oEllipse(x, y - 14, 12, 5, 0xffc8c8c8u); if (i == 3) m.line(x - 6, y + 3, x + 6, y + 3, DG, 2); }
+    for (int x = 4; x < 180; x += 9) m.pset(x, 62 - (x % 5), DG);
+}
+static void sp_SCARECROW(Img& m, int fr) {   // straw hat, patched overalls, arms on a pole
+    m.make(40, 60);
+    m.line(20, 20, 20, 60, BR, 3); m.line(2, 26, 38, 26, BR, 3);
+    m.oRect(12, 24, 16, 22, BL); m.rect(16, 30, 5, 5, RD); m.rect(13, 24, 3, 10, BL);
+    for (int i = 0; i < 3; i++) { m.line(2, 26, (float)(i * 2), 31.0f + i, GD); m.line(38, 26, 38.0f + i - 1, 31.0f + i + fr, GD); }
+    m.oEllipse(20, 15, 7, 8, SK); eyes(m, 16, 12, 6); m.line(16, 19, 24, 19, K); m.pset(18, 20, K); m.pset(22, 20, K);
+    m.oEllipse(20, 7, 14, 3, GD); m.oRect(14, 0, 12, 7, GD); m.rect(14, 5, 12, 2, RD);
+}
+static void sp_TRACTOR(Img& m, int fr) {   // a lime-green farm tractor, big back wheel
+    m.make(56, 48);
+    m.oRect(4, 22, 30, 14, LM); m.oRect(8, 16, 18, 8, LM); m.rect(2, 26, 4, 4, YL);
+    m.oRect(30, 4, 18, 22, LM); m.oRect(33, 7, 12, 10, LB); m.line(12, 16, 12, 6, K, 3); if (fr) m.disc(12, 3, 2, LG);
+    wheel(m, 12, 40, 7, fr); m.disc(42, 34, 13, K); m.disc(42, 34, 7, GD); for (int i = 0; i < 6; i++) { float a = i * 1.047f + fr * 0.5f; m.pset((int)(42 + cosf(a) * 11), (int)(34 + sinf(a) * 11), DG); }
+}
+static void sp_HAYBALE(Img& m, int fr) {   // a round bale, rolling
+    m.make(32, 28);
+    m.oEllipse(16, 14, 14, 12, GD); m.ring(16, 14, 8, 1, BR); m.ring(16, 14, 4, 1, BR);
+    float a = fr ? 0.8f : 0.0f; m.line(16 + cosf(a) * 13, 14 + sinf(a) * 11, 16 - cosf(a) * 13, 14 - sinf(a) * 11, RD);
+}
+static void sp_PIG(Img& m, int fr) {   // a prize pig wearing its ribbon
+    m.make(36, 28);
+    m.oEllipse(19, 14, 14, 9, SK); m.oEllipse(6, 12, 6, 6, SK); m.oEllipse(1, 13, 2, 3, 0xffffaaaau); m.pset(1, 12, K); m.pset(1, 14, K);
+    m.rect(5, 9, 2, 2, K); float ear[] = { 6, 6, 9, 1, 11, 7 }; m.oPoly(ear, 3, SK);
+    m.line(33, 12, 35, 10 + fr * 2.0f, SK); m.disc(18, 14, 3, BL); m.line(17, 16, 15, 21, BL, 2); m.line(19, 16, 21, 21, BL, 2);
+    for (int i = 0; i < 4; i++) { float x = 9.0f + i * 7; m.line(x, 21, x + (((i + fr) & 1) ? 1 : -1), 27, SK, 3); }
+}
+static void sp_RIBBON(Img& m, int fr) {   // a blue rosette with tails
+    m.make(28, 40);
+    m.line(10, 24, 6, 39, BL, 4); m.line(18, 24, 22, 39, BL, 4);
+    for (int i = 0; i < 12; i++) { float a = i * 0.5236f + fr * 0.2f; m.disc(14 + cosf(a) * 9, 14 + sinf(a) * 9, 4, BL); }
+    m.disc(14, 14, 7, GD); if (g_pf.ok) text(m, 12, 9, "1", BL, 1, true);
+}
+static void sp_FERRIS(Img& m, int fr) {   // a big wheel on an A-frame, gondolas swinging
+    m.make(96, 96);
+    m.line(48, 46, 20, 95, DG, 3); m.line(48, 46, 76, 95, DG, 3); m.line(20, 95, 76, 95, DG, 3);
+    m.ring(48, 46, 42, 2, LG); m.ring(48, 46, 30, 1, LG);
+    float a0 = fr ? 0.2f : 0.0f; u32 gc[4] = { RD, GD, LB, LM };
+    for (int i = 0; i < 8; i++) { float a = a0 + i * 0.7854f; float x = 48 + cosf(a) * 42, y = 46 + sinf(a) * 42; m.line(48, 46, x, y, LG); m.oRect((int)x - 4, (int)y, 9, 7, gc[i & 3]); }
+    m.disc(48, 46, 4, DG);
+}
+static void sp_COASTER(Img& m, int fr) {   // a red coaster car with riders' arms up
+    m.make(48, 28);
+    float b[] = { 2, 10, 46, 10, 42, 22, 6, 22 }; m.oPoly(b, 4, RD); m.line(4, 13, 44, 13, GD, 2);
+    for (int i = 0; i < 2; i++) { float x = 16.0f + i * 16; m.oEllipse(x, 6, 4, 4, SK); m.line(x - 3, 4, x - 5, fr ? -2.0f : 0.0f, SK, 2); m.line(x + 3, 4, x + 5, fr ? 0.0f : -2.0f, SK, 2); }
+    wheel(m, 12, 24, 3, fr); wheel(m, 36, 24, 3, fr);
+}
+static void sp_COTTON(Img& m, int fr) {   // a fluffy cloud on a paper cone
+    m.make(24, 40);
+    float c[] = { 8, 20, 16, 20, 12, 39 }; m.oPoly(c, 3, W);
+    for (int i = 0; i < 7; i++) m.oEllipse(6.0f + (i % 3) * 6, 8.0f + (i / 3) * 5 + ((i + fr) & 1), 5, 5, i & 1 ? CY : LB);
+}
+static void sp_BRONCO(Img& m, int fr) {   // a bucking horse, saddle empty
+    m.make(48, 48);
+    float tilt = fr ? 6.0f : -6.0f;
+    m.oEllipse(26, 22, 15, 9, BR); m.oRect(20, 12, 10, 5, MR);
+    m.line(14, 18 - tilt * 0.5f, 6, 8 - tilt, BR, 6); m.oEllipse(5, 6 - tilt, 5, 4, BR); m.pset(3, 5 - (int)tilt, K); m.line(9, 3 - tilt, 13, 12 - tilt, K, 2);
+    m.line(40, 18, 46, 26 + tilt * 0.3f, K, 2);
+    m.line(16, 28, 12 + tilt * 0.4f, 44, BR, 3); m.line(22, 30, 20, 45, BR, 3); m.line(32, 29, 36 - tilt * 0.4f, 44, BR, 3); m.line(37, 27, 44, 38 + tilt, BR, 3);
+}
+static void sp_TORNADO(Img& m, int fr) {   // a gray funnel, debris swirling
+    m.make(48, 84);
+    for (int i = 0; i < 14; i++) { float y = 4.0f + i * 5.6f, w = 22 - i * 1.4f, x = 24 + sinf(i * 0.7f + fr * 1.2f) * (i * 0.5f); m.oEllipse(x, y, w, 4, i & 1 ? LG : DG); }
+    m.rect(fr ? 6 : 38, 20, 4, 3, BR); m.rect(fr ? 36 : 10, 40, 3, 3, LG);
+}
+static void sp_COW(Img& m, int fr) {   // a Holstein, legs splayed, very surprised
+    m.make(36, 28);
+    m.oEllipse(19, 14, 13, 8, W); m.oEllipse(14, 12, 4, 3, K); m.oEllipse(24, 16, 4, 3, K);
+    m.oEllipse(5, 10, 5, 5, W); m.oEllipse(3, 14, 4, 3, 0xffffaaaau); m.disc(4, 8, 2, W); m.pset(4, 8, K); m.line(4, 4, 2, 1, LG); m.line(8, 5, 10, 2, LG);
+    float k = fr ? 4.0f : -4.0f; for (int i = 0; i < 4; i++) { float x = 10.0f + i * 6; m.line(x, 20, x + (i & 1 ? k : -k), 27, W, 3); }
+    m.line(32, 12, 35, 6, K);
+}
+static void sp_GUITAR(Img& m, int fr) {   // a red flying-V, neck pointing left
+    m.make(48, 24);
+    float v[] = { 22, 12, 46, 2, 46, 8, 32, 12, 46, 16, 46, 22 }; m.oPoly(v, 6, RD);
+    m.oRect(2, 10, 22, 4, BR); m.oRect(0, 9, 4, 6, K); for (int x = 6; x < 22; x += 4) m.pset(x, 11, W);
+    for (int i = 0; i < 3; i++) m.line(4, 11.0f + i, 40, 11.0f + i, LG);
+    if (fr) { m.line(28, 4, 30, 0, YL); m.line(34, 22, 36, 24, YL); }
+}
+static void sp_BANJO(Img& m, int fr) {
+    m.make(22, 44);
+    m.oRect(9, 0, 4, 24, BR); m.oRect(7, 0, 8, 4, K); m.oEllipse(11, 32, 10, 10, LG); m.oEllipse(11, 32, 8, 8, W);
+    for (int i = 0; i < 4; i++) m.line(10.0f + i, 2, 10.0f + i, 38, DG); m.rect(7, 30 + fr, 8, 2, BR);
+}
+static void sp_FIREFLY(Img& m, int fr) {
+    m.make(14, 12);
+    m.oEllipse(5, 5, 4, 3, K); m.oEllipse(10, 6, 3, 3, fr ? YL : GD); if (fr) m.disc(10, 6, 5, YL);
+    m.oEllipse(6, 2, 3, 1, LG);
+}
+static void sp_BIGFOOT(Img& m, int fr) {   // tall, shaggy, mid-stride, a little blurry
+    m.make(40, 72);
+    m.oEllipse(20, 30, 13, 18, MR); m.oEllipse(16, 12, 8, 9, MR); m.oEllipse(13, 14, 5, 5, BR); m.rect(11, 12, 2, 2, K);
+    for (int i = 0; i < 6; i++) m.pset(10 + i * 4, 24 + (i & 1) * 6, BR);
+    float k = fr ? 5.0f : -5.0f; m.line(15, 44, 13 + k, 66, MR, 7); m.line(25, 44, 27 - k, 66, MR, 7); m.oEllipse(11 + k, 68, 6, 3, MR); m.oEllipse(25 - k, 68, 6, 3, MR);
+    m.line(9, 24, 4 - k * 0.5f, 44, MR, 5); m.line(31, 24, 35 + k * 0.5f, 42, MR, 5);
+}
+static void sp_JACKALOPE(Img& m, int fr) {   // a jackrabbit with antlers
+    m.make(28, 32);
+    m.oEllipse(15, 22, 9, 7, BR); m.oEllipse(7, 16, 5, 5, BR); m.pset(4, 15, K); m.disc(23, 20, 2, W);
+    m.oEllipse(9, 8, 2, 6, BR); m.line(5, 10, 1, 1, SK, 2); m.line(3, 6, 0, 5, SK); m.line(12, 8, 15, 0, SK, 2); m.line(14, 4, 18, 2, SK);
+    m.line(10, 28, fr ? 4.0f : 8.0f, 31, BR, 3); m.line(20, 28, fr ? 26.0f : 22.0f, 31, BR, 3);
+}
+static void sp_MOTHMAN(Img& m, int fr) {   // dark winged figure, two glowing red eyes
+    m.make(48, 56);
+    float w = fr ? 4.0f : -4.0f;
+    float lw[] = { 22, 14, 2, 4 + w, 4, 34 + w, 18, 30 }; m.oPoly(lw, 4, 0xff202020u); float rw[] = { 26, 14, 46, 4 + w, 44, 34 + w, 30, 30 }; m.oPoly(rw, 4, 0xff202020u);
+    m.oEllipse(24, 26, 8, 16, DG); m.oEllipse(24, 10, 7, 6, DG);
+    m.disc(21, 10, 2.5f, RD); m.disc(27, 10, 2.5f, RD); m.pset(21, 10, OR); m.pset(27, 10, OR);
+    m.line(21, 40, 19, 54, DG, 2); m.line(27, 40, 29, 54, DG, 2);
+}
+static void sp_ROVER(Img& m, int fr) {   // six wheels, solar deck, camera mast
+    m.make(44, 36);
+    m.oRect(6, 14, 32, 8, LG); m.oRect(4, 10, 36, 4, NV); for (int x = 6; x < 40; x += 5) m.line((float)x, 10, (float)x, 13, LB);
+    m.line(12, 10, 12, 2, DG, 2); m.oRect(6, 0, 10, 4, W); m.disc(7, 2, 1.5f, fr ? RD : K);
+    m.line(8, 22, 8, 28, DG); m.line(22, 22, 22, 28, DG); m.line(36, 22, 36, 28, DG);
+    wheel(m, 8, 30, 4, fr); wheel(m, 22, 30, 4, fr); wheel(m, 36, 30, 4, fr);
+}
+static void sp_TAXI(Img& m, int fr) {   // a yellow cab with a roof light and checker stripe
+    m.make(60, 30);
+    float b[] = { 2, 16, 8, 12, 16, 11, 22, 4, 40, 4, 46, 11, 58, 12, 58, 24, 2, 24 }; m.oPoly(b, 9, YL);
+    for (int x = 4; x < 56; x += 4) m.rect(x, 17 + ((x / 4) & 1) * 2, 2, 2, K);
+    float w[] = { 24, 6, 38, 6, 42, 11, 22, 11 }; m.oPoly(w, 4, LB); m.oRect(27, 0, 8, 4, W); if (g_pf.ok) {}
+    m.rect(1, 18, 3, 3, W); wheel(m, 14, 24, 5, fr); wheel(m, 48, 24, 5, fr);
+}
+static void sp_PIGEON(Img& m, int fr) {
+    m.make(28, 22);
+    m.oEllipse(15, 12, 10, 6, LG); m.oEllipse(6, 8, 5, 5, DG); m.ellipse(8, 12, 3, 3, TL); m.pset(4, 7, OR); m.pset(4, 7, K);
+    float bk[] = { 1, 8, -2, 9, 1, 10 }; m.oPoly(bk, 3, DG);
+    float wy = fr ? 2.0f : 12.0f; float wg[] = { 12, 10, 24, wy, 20, 13 }; m.oPoly(wg, 3, DG);
+    m.line(25, 12, 28, 14, DG, 2); m.line(13, 18, 12, 21, OR); m.line(17, 18, 18, 21, OR);
+}
+static void sp_LAVA(Img& m, int fr) {   // a lava lamp, blobs rising
+    m.make(20, 44);
+    float g[] = { 6, 8, 14, 8, 18, 32, 2, 32 }; m.oPoly(g, 4, OR); m.oRect(5, 2, 10, 6, LG); float bs[] = { 2, 32, 18, 32, 16, 42, 4, 42 }; m.oPoly(bs, 4, LG);
+    m.oEllipse(9, fr ? 14.0f : 18.0f, 3, 4, RD); m.oEllipse(12, fr ? 26.0f : 22.0f, 3, 3, RD); m.oEllipse(8, 29, 5, 2, RD);
+}
+static void sp_KETCHUP(Img& m, int fr) {   // a red squeeze bottle
+    m.make(24, 48);
+    float cap[] = { 9, 0, 15, 0, 17, 8, 7, 8 }; m.oPoly(cap, 4, W);
+    m.oRect(4, 8, 16, 36, RD); m.oRect(4, 18, 16, 12, W); m.disc(12, 25, 4, RD); m.line(11, 20, 14, 21, DGR, 2);   // a tomato on the label
+    eyes(m, 8, 11, 6); m.line(9, 15 + fr, 15, 15, K); if (fr) m.disc(9, 0, 2, RD);
+}
+static void sp_TOASTER(Img& m, int fr) {   // chrome toaster, two slices popping
+    m.make(36, 32);
+    for (int i = 0; i < 2; i++) m.oRect(9 + i * 10, fr ? 0 : 6, 8, 10, GD);
+    m.oRect(2, 10, 32, 20, LG); m.oEllipse(18, 10, 16, 3, LG); m.line(4, 14, 32, 14, W);
+    m.oRect(30, 16, 5, 3, K); eyes(m, 10, 18, 10); m.line(12, 25, 22, 25, K); m.oRect(4, 29, 4, 3, K); m.oRect(28, 29, 4, 3, K);
+}
+}   // namespace rc
 static void buildArt() {
+#define X(ID, ...) g_spr[SP_##ID].n = 2; for (int f = 0; f < 2; f++) rc::sp_##ID(g_spr[SP_##ID].f[f], f);
+    ROSTER(X)
+#undef X
     u32 bal[4] = { C_RED, 0xfff4f4f4u, C_BLUE, C_GOLD };
     for (int k = 0; k < 4; k++) { g_spr[SP_BALLOON_R + k].n = 2; for (int f = 0; f < 2; f++) drawBalloon(g_spr[SP_BALLOON_R + k].f[f], bal[k], f); }
     g_spr[SP_VULTURE].n = 2; for (int f = 0; f < 2; f++) drawVulture(g_spr[SP_VULTURE].f[f], f);
