@@ -751,6 +751,21 @@ static void drawHud(bool scores) {
     uiRect(0, 0, W, e, 0.8f, 0, 0, a); uiRect(0, H - e, W, e, 0.8f, 0, 0, a);
     uiRect(0, e, e, H - 2 * e, 0.8f, 0, 0, a); uiRect(W - e, e, e, H - 2 * e, 0.8f, 0, 0, a);
   }
+  // damage numbers: anchored where the hit landed (projected each frame), then thrown up and sideways in an arch
+  // under screen-space gravity; they fall back past where they started and fade out over the last 0.3 s
+  for (auto& d : gDmgNums) {
+    V3 rel = d.p - gCamPos;
+    float z = dot(rel, gCamF);
+    if (z < 4) continue;
+    float sx = W / 2 + dot(rel, gCamR) / z / gFpTx * (W / 2), sy = H / 2 - dot(rel, gCamU) / z / gFpTy * (H / 2);
+    float tt = d.t;
+    float ox = d.vx * 130 * u * tt, oy = -(140 * u * tt - 0.5f * 360 * u * tt * tt);
+    float a = clampf((DMGNUM_LIFE - tt) / 0.3f, 0, 1);
+    float pop = tt < 0.08f ? 1.0f + (0.08f - tt) / 0.08f * 0.4f : 1.0f;  // a quick pop as it appears
+    float sz = (d.v >= 50 ? 2.5f : 1.75f) * u * pop;
+    char b[16]; snprintf(b, sizeof b, "%d", d.v);
+    text(floorf(sx + ox), floorf(sy + oy), floorf(sz), b, 1, 1, 1, a, 1);
+  }
   // crosshair
   float cx = floorf(W / 2), cy = floorf(H / 2), g = 3 * u, l = 5 * u, t = maxf(1, floorf(u * 0.7f));
   float cr = gHitT > 0 ? 1.0f : 1.0f, cg = gHitT > 0 ? 0.2f : 1.0f, cb = gHitT > 0 ? 0.2f : 1.0f;
@@ -986,6 +1001,11 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
         gThird = false; shotStage = 3; shotT0 = t;
       } else if (shotStage == 3 && t - shotT0 > 0.5) {
         snprintf(gPick, sizeof gPick, "mega health"); gPickT = 2.0f;  // a pickup message on screen (it once broke the font)
+        {  // a few damage numbers at different points along their arches
+          const float ages[] = {0.05f, 0.2f, 0.35f, 0.55f, 0.75f};
+          const int vals[] = {100, 40, 7, 115, 20};
+          for (int k = 0; k < 5; k++) gDmgNums.push_back({P[1].pos + V3{0, 0, 56}, vals[k], ages[k], k % 2 ? -0.8f : 0.9f});
+        }
         gGrabOut = &shotPx; shotStage = 4;
       }
       else if (shotStage == 4 && !gGrabOut) {
@@ -1197,6 +1217,8 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
         P[i].landDip += (0 - P[i].landDip) * minf(1, TICK * 10);
       }
       gHitT -= TICK; gHurtT = maxf(0, gHurtT - TICK * 1.5f); gMsgT -= TICK; gPickT -= TICK;
+      for (auto& d : gDmgNums) d.t += TICK;
+      while (!gDmgNums.empty() && gDmgNums[0].t >= DMGNUM_LIFE) gDmgNums.erase(gDmgNums.begin());
       for (auto& f : gFeed) f.t -= TICK;
       while (!gFeed.empty() && gFeed[0].t <= 0) gFeed.erase(gFeed.begin());
       if (++tickN % 2 == 0) netTick();

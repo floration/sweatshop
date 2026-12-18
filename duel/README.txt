@@ -20,6 +20,9 @@ effects pass, which is now premultiplied (vk.h blend 3): glows still add, the sh
 HUD: the score at the top is just "your frags : theirs" (no names); under it the match clock, shown as the seconds
 left as one number (10 minutes = 600) counting down by 1 every second and holding at 0. There's no
 top-left status line, frag feed or FPS / UPS readout (the bot mode and physics show in the menu and F1 panel).
+DAMAGE NUMBERS: every hit you land pops a white number off the target that flies up and out to a random side in
+an arch, falls back past where it started and fades (0.9 s). Hits within 0.12 s add into the same number (so the
+laser shows running totals); 50+ damage is drawn bigger.
 
   1  LASER     both   lightning beam, 768 range, 7 dmg every 0.05 s
   2  RAIL      M1     hitscan rail, 100 dmg, 1.5 s refire

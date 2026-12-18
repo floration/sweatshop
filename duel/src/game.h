@@ -669,12 +669,24 @@ static void applyDamage(int ti, int attacker, int dmg, V3 dir, int at) {
   sndPain(t.pos);
   if (t.health <= 0) killPlayer(ti, attacker, at);
 }
+// damage numbers (goochie): every hit you land pops a number off the target that flies out in an arch, to a
+// random side, and fades. Hits within DMGNUM_MERGE of the last number join it (so the laser's 20 ticks a second
+// read as a few running totals, not a stream).
+struct DmgNum { V3 p; int v; float t, vx; };
+static std::vector<DmgNum> gDmgNums;
+static const float DMGNUM_LIFE = 0.9f, DMGNUM_MERGE = 0.12f;
+static void dmgNumAdd(int ti, int dmg) {
+  if (!gDmgNums.empty() && gDmgNums.back().t < DMGNUM_MERGE) { gDmgNums.back().v += dmg; return; }
+  float s = frand() < 0.5f ? -1.0f : 1.0f;
+  gDmgNums.push_back({P[ti].pos + V3{0, 0, 56}, dmg, 0, s * (0.5f + frand() * 0.5f)});
+  if (gDmgNums.size() > 32) gDmgNums.erase(gDmgNums.begin());
+}
 static void damage(int ti, int attacker, int dmg, V3 dir, int at) {
   Player& t = P[ti];
   if (!t.alive || dmg <= 0) return;
   if (attacker != ti) {
     P[attacker].dmgDealt += dmg;
-    if (attacker == 0) { gHitAccum += dmg; gHitT = 0.18f; }
+    if (attacker == 0) { gHitAccum += dmg; gHitT = 0.18f; dmgNumAdd(ti, dmg); }
   }
   if (t.kind == PK_REMOTE) netSendDamage(dmg, dir, at);
   else applyDamage(ti, attacker, dmg, dir, at);
