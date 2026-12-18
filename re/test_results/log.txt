@@ -72,22 +72,22 @@ scene props: 18 (0 missing)
 scene scenes\sample.scn: 3 floors, 6 rooms, 9 doors/windows, 15392 faces, 11 cameras, 14 lights
 round trip: identical (14564 chars)
 round trip values: boxes and rooms preserved
-baked hallA in 172 ms
-baked hallB in 140 ms
-baked corrW in 141 ms
-baked corrE in 172 ms
-baked office in 218 ms
-baked store in 235 ms
-baked archive in 140 ms
-baked yardA in 110 ms
-baked yardB in 140 ms
-baked yardC in 110 ms
-baked yardD in 140 ms
+baked hallA in 203 ms
+baked hallB in 172 ms
+baked corrW in 156 ms
+baked corrE in 203 ms
+baked office in 266 ms
+baked store in 250 ms
+baked archive in 203 ms
+baked yardA in 156 ms
+baked yardB in 172 ms
+baked yardC in 156 ms
+baked yardD in 156 ms
 walk: frame 132 camera -> hallB at 4.49 6.66
 walk: ended at 2.94 1.70 after 2 camera(s)
 door hall: went through, floor 0 -> 0, now at 10.90 0.00 3.10, camera corrE
 door stairs: DID NOT OPEN, floor 0 -> 0, now at 21.00 0.00 3.04, camera corrW
-flashlight: 385 lit polygons, frame 5.0 ms
+flashlight: 385 lit polygons, frame 5.1 ms
 flashlight: lens flare 0.00 pointed away, 0.88 at the camera, 0.00 turned 50 deg off
 yard: 1 sentries, start at 42.5 -3.0 (cam yardA), in the open: 1
 yard: sweeping, the light's target sat in yardB 240 of 240 frames (z -24.2 .. -14.0)
@@ -119,7 +119,7 @@ zombie speed: run 1 state 1 here 1 walk 1
 zombie speed: guard moved 0.73 m at x1, 1.46 m at x2 (ok); saved as "speed line kept"
 blood: pool centre red 8 in the dark, 132 in the flashlight (was a fixed 70 before)
 fp: Q -> phase 1 (target 0)
-fp: baked the first-person view in 172 ms
+fp: baked the first-person view in 235 ms
 fp: zombie down after 4 shots (4 hit, one aimed at the head), you at 100 hp
 fp: back to the room camera 1.4 s after the kill (phase 0, camera hallB)
 fp: Q with no zombie near: phase 1 (target -1)

@@ -40,17 +40,22 @@ struct Engine {
     // It lights the world mesh's vertices (gouraud, with a shadow ray per vertex); over a baked background those
     // lit polygons are added on top (textured, additive, depth-tested against the background's depth), so the
     // pre-rendered picture lights up where the beam falls.
-    struct Flashlight { bool on = false; vec3 pos, dir; vec3 col = { 1.0f, .92f, .76f }; float range = 13, inner = .94f, outer = .80f, power = 2.4f; } fl;
-    std::vector<vec3> flashCols; int flashLit = 0;
-    vec3 flashAt(vec3 p, vec3 n) const {
-        vec3 L = fl.pos - p; float d = len(L); if (d > fl.range || d < 1e-3f) return V(0, 0, 0); L = L * (1 / d); float lam = dot(n, L); if (lam <= 0) return V(0, 0, 0);
-        float sp = smooth(fl.outer, fl.inner, -dot(L, fl.dir)); if (sp <= 0) return V(0, 0, 0); float w = 1 - (d / fl.range) * (d / fl.range); float att = w * w * fl.power / (1 + d * d * .10f);
-        if (sc.bvh.occluded(p + n * .03f, L, d - .08f)) return V(0, 0, 0); return fl.col * (lam * sp * att);
+    struct Flashlight { bool on = false; vec3 pos, dir; vec3 col = { 1.0f, .92f, .76f }; float range = 13, inner = .94f, outer = .80f, power = 2.4f, fall = .10f; } fl;
+    // other live spot lights lit the same way (per vertex, shadowed, added over the background): the watchtower searchlight.
+    // Filled each frame before frame() (which clears them).
+    std::vector<Flashlight> spots;
+    bool anySpot() const { return fl.on || !spots.empty(); }    std::vector<vec3> flashCols; int flashLit = 0;
+    vec3 spotAt(const Flashlight& s, vec3 p, vec3 n) const {
+        vec3 L = s.pos - p; float d = len(L); if (d > s.range || d < 1e-3f) return V(0, 0, 0); L = L * (1 / d); float lam = dot(n, L); if (lam <= 0) return V(0, 0, 0);
+        float sp = smooth(s.outer, s.inner, -dot(L, s.dir)); if (sp <= 0) return V(0, 0, 0); float w = 1 - (d / s.range) * (d / s.range); float att = w * w * s.power / (1 + d * d * s.fall);
+        if (sc.bvh.occluded(p + n * .03f, L, d - .08f)) return V(0, 0, 0); return s.col * (lam * sp * att);
     }
+    vec3 flashAt(vec3 p, vec3 n) const { vec3 o = V(0, 0, 0); if (fl.on) o += spotAt(fl, p, n); for (auto& s : spots) o += spotAt(s, p, n); return o; }
+    static bool spotNear(const Flashlight& s, vec3 c) { vec3 d = c - s.pos; float dl = len(d); return !(dl > s.range + .8f || (dl > 1.2f && dot(d, s.dir) < dl * (s.outer - .25f))); }
     void computeFlash(int floor) {
         const auto& P = wm.polys; flashCols.assign(P.size() * 4, V(0, 0, 0)); flashLit = 0;
-        for (size_t pi = 0; pi < P.size(); pi++) { const RPoly& r = P[pi]; if (floor >= 0 && r.floor != floor) continue; vec3 c = (r.p[0] + r.p[r.n - 1]) * .5f; vec3 d = c - fl.pos; float dl = len(d);
-            if (dl > fl.range + .8f || (dl > 1.2f && dot(d, fl.dir) < dl * (fl.outer - .25f))) continue; bool any = false;
+        for (size_t pi = 0; pi < P.size(); pi++) { const RPoly& r = P[pi]; if (floor >= 0 && r.floor != floor) continue; vec3 c = (r.p[0] + r.p[r.n - 1]) * .5f;
+            bool inCone = fl.on && spotNear(fl, c); for (auto& s : spots) inCone = inCone || spotNear(s, c); if (!inCone) continue; bool any = false;
             for (int i = 0; i < r.n; i++) { vec3 v = flashAt(r.p[i], r.nrm); flashCols[pi * 4 + i] = v; if (v.x + v.y + v.z > .01f) any = true; } if (r.n == 3) flashCols[pi * 4 + 3] = flashCols[pi * 4 + 2]; flashLit += any; }
     }
     // the additive pass over a baked background
@@ -65,9 +70,10 @@ struct Engine {
             int z = (int)(zs / rp.n); if (rp.kind == K_FLOOR && S.otSort) z = 65535; ot.add(z, p); }
     }
     // the beam on a figure: one more directional light in its rig
-    void flashRig(psx::LightRig& L, vec3 c) const {
-        if (!fl.on) return; vec3 d = fl.pos - c; float dl = len(d); if (dl > fl.range || dl < .05f) return; vec3 ld = d * (1 / dl); float sp = smooth(fl.outer - .05f, fl.inner, -dot(ld, fl.dir)); if (sp <= 0) return;
-        if (sc.bvh.occluded(c, ld, dl - .1f)) return; float w = 1 - (dl / fl.range) * (dl / fl.range); vec3 col = fl.col * (sp * w * w * fl.power * 1.3f / (1 + dl * dl * .10f));
+    void flashRig(psx::LightRig& L, vec3 c) const { if (fl.on) spotRig(fl, L, c); for (auto& s : spots) spotRig(s, L, c); }
+    void spotRig(const Flashlight& fl, psx::LightRig& L, vec3 c) const {
+        vec3 d = fl.pos - c; float dl = len(d); if (dl > fl.range || dl < .05f) return; vec3 ld = d * (1 / dl); float sp = smooth(fl.outer - tmin(.05f, (1 - fl.outer) * .5f), fl.inner, -dot(ld, fl.dir)); if (sp <= 0) return;
+        if (sc.bvh.occluded(c, ld, dl - .1f)) return; float w = 1 - (dl / fl.range) * (dl / fl.range); vec3 col = fl.col * (sp * w * w * fl.power * 1.3f / (1 + dl * dl * fl.fall));
         int k = L.n < 3 ? L.n++ : 2; L.dir[k] = ld; L.col[k] = col;
     }
     void init() { gpu.init(); }
@@ -139,6 +145,10 @@ struct Engine {
     // watchtower searchlights, filled by the game before frame() (live, never baked): the lamp, where the beam lands,
     // the laser sight and its dot, the siren beacon, a muzzle flash and a tracer when it fires
     struct Beam { vec3 head, spot, spotN = { 0, 1, 0 }; float spotR = 1; bool ground = false; bool laser = false; vec3 laserTo; float beacon = 0, muzzle = 0; bool tracer = false; vec3 tracerTo; };
+    // a searchlight beam as a spot light: the cone's own angle with a soft edge, barely fading with distance (a big lamp)
+    static Flashlight spotOf(const Beam& b) {
+        Flashlight s; s.on = true; vec3 d = b.spot - b.head; float L = tmax(.5f, len(d)); s.pos = b.head; s.dir = d * (1 / L);
+        float ang = atanf(b.spotR / L); s.inner = cosf(ang * .55f); s.outer = cosf(ang * 1.2f); s.range = L * 2 + 10; s.power = 3.6f; s.fall = .0004f; s.col = V(1.0f, .95f, .84f); return s; }
     std::vector<Beam> beams;
     // a figure's lights: the scene's, plus a searchlight it stands in (or the death screen's hard key light)
     psx::LightRig rigFor(vec3 c) const {
@@ -269,14 +279,7 @@ struct Engine {
                             float Iq[4]; for (int q = 0; q < 4; q++) { vec3 rad = Pq[q] - (q < 2 ? c0 : c1); float rl = len(rad); vec3 vw = g.camPos - Pq[q]; float vl = len(vw);
                                 float face = rl > 1e-4f && vl > 1e-4f ? clampf(dot(rad * (1 / rl), vw * (1 / vl)), 0, 1) : 1; Iq[q] = (q < 2 ? I0 : I1) * 1.5f * powf(face, .8f); }
                             poly(Pq, Iq, 4, .55f); } } }
-                // the pool of light where it lands: the cone's own footprint, bright in the middle, soft at the rim
-                if (b.ground) { vec3 ctr = b.spot + n * .03f; const int RN = 5; static const float RF[RN] = { 0, .3f, .58f, .82f, 1 }, RI[RN] = { 118, 108, 82, 42, 0 };   // rings out from the middle: a soft falloff to nothing
-                    // the rim stops where a wall or box stands in the way along the ground, so the pool never spills over them
-                    vec3 rim[N + 1]; for (int i = 0; i <= N; i++) { vec3 o = Bp[i] + n * .03f, from = ctr + n * .5f, dv = o - ctr; float dl = len(dv); rim[i] = o; if (dl < .05f) continue;   // a ray half a metre up: walls and boxes, not the mud's ruts
-                        float th = dl; if (sc.bvh.hit(from, dv * (1 / dl), th) >= 0 && th < dl) rim[i] = ctr + dv * (th / dl * .97f); }
-                    for (int i = 0; i < N; i++) { vec3 o0 = rim[i], o1 = rim[i + 1];
-                        for (int r = 0; r + 1 < RN; r++) { vec3 a0 = mix(ctr, o0, RF[r]), a1 = mix(ctr, o1, RF[r]), b0 = mix(ctr, o0, RF[r + 1]), b1 = mix(ctr, o1, RF[r + 1]);
-                            vec3 Pq[4] = { a0, a1, b1, b0 }; float Iq[4] = { RI[r], RI[r], RI[r + 1], RI[r + 1] }; poly(Pq, Iq, 4, 1, 300); } } }   // never sinks into the mud's bumps
+                // no pool decal: where it lands the beam lights the ground and walls per vertex, like the flashlight (see spotOf)
             }
             glowCol(g, b.head, 1.3f, V(255, 250, 225));   // the lamp's glare
             if (b.laser) { vec3 lo = b.head + V(0, -.25f, 0), dd = lo - g.camPos; float dl = len(dd), t = dl - 1.6f; bool seen = dl < 2.2f || sc.bvh.hit(g.camPos + dd * (.5f / dl), dd * (1 / dl), t) < 0;   // only when the lamp itself is in view
@@ -291,17 +294,18 @@ struct Engine {
     void frame(int ci, bool realtime, bool withActor, const Key& pose, vec3 pos, float yaw, float breath, const std::vector<Spark>* sparks, float flash, float fade, vec3 muzzle) {
         using namespace psx; gpu.beginFrame(); ot.clear(); Gte g = camGte(ci);
         bool fp = ci == FP_CAM; bool useBg = !realtime && !noWorld && (fp ? fpBg.ok : fresh(ci)); int cf = fp ? fpFloor : ci == ORBIT_CAM ? orbitFloor : ci >= 0 && ci < (int)sc.cams.size() ? sc.cams[ci].floor : -1;
-        if (noWorld) fl.on = false;
-        if (fl.on) computeFlash(cf);
+        if (noWorld) { fl.on = false; spots.clear(); }
+        else for (auto& b : beams) spots.push_back(spotOf(b));   // each searchlight lights the world the flashlight's way
+        bool lit = anySpot(); if (lit) computeFlash(cf);
         updateBeam();
         if (noWorld) { gpu.clearDraw(0); gpu.bgMask = 0; }
         else if (useBg) { const Background& bg = fp ? fpBg : bgs[ci];
             if (fogBackground(bg, fp ? fpFogZ : camFogZ(ci), g)) gpu.loadBackground(fog555.data(), fog888.empty() ? 0 : fog888.data()); else gpu.loadBackground(bg.c555.data(), bg.c888.data());
-            gpu.bgMask = bg.depth.data(); if (fl.on) flashPass(g); }
-        else { gpu.clearDraw(0); gpu.bgMask = 0; LightRig fr = rigAt(V(0, 0, 0)); wm.draw(ot, g, fr, -1, cf, fl.on ? &flashCols : 0, liveArea >= 0 ? &roomArea : 0, liveArea); }
+            gpu.bgMask = bg.depth.data(); if (lit) flashPass(g); }
+        else { gpu.clearDraw(0); gpu.bgMask = 0; LightRig fr = rigAt(V(0, 0, 0)); wm.draw(ot, g, fr, -1, cf, lit ? &flashCols : 0, liveArea >= 0 ? &roomArea : 0, liveArea); }
         if (!noWorld) { drawBeams(g); drawGlass(g, cf); }
         if (withActor) {
-            LightRig L = rigFor(pos + V(0, 1.1f, 0));
+            LightRig L = rigFor(pos + V(0, 1.1f, 0)); for (auto& s : spots) spotRig(s, L, pos + V(0, 1.1f, 0));   /* caught in the searchlight */
             if (flash > 0 && L.n > 0) { int k = L.n < 3 ? L.n++ : 2; L.dir[k] = norm(muzzle - (pos + V(0, 1.1f, 0))); L.col[k] = V(1.6f, 1.3f, .8f) * flash; }
             chr.shadow(ot, g, pos, .85f); chr.draw(ot, g, L, pose, pos, yaw, breath);
             if (flash > 0) chr.glowAt(ot, g, muzzle, .45f * flash + .1f, 1);
@@ -320,14 +324,14 @@ struct Engine {
                 crawlerEyes(g, a); continue; }
             chr.shadow(ot, g, a.pos, .85f); zom[tclamp(a.look, 0, ZK_COUNT - 1)].draw(ot, g, L, a.pose, a.pos, a.yaw, 0); }
         if (sparks) for (auto& s : *sparks) { if (s.kind == 1) blood(g, s.p, .035f + .02f * s.life); else chr.glowAt(ot, g, s.p, .05f + .05f * s.life, 1); }
-        ot.draw(gpu); overlays(flash, fade); extras.clear(); pools.clear(); beams.clear(); fl.on = false;
+        ot.draw(gpu); overlays(flash, fade); extras.clear(); pools.clear(); beams.clear(); spots.clear(); fl.on = false;
     }
     // a surface colour (sRGB albedo) lit the way the backgrounds are baked: the scene's lights with shadows, the ambient,
     // the exposure and the bake's tone curve, plus the flashlight on top the way its additive pass adds it
     vec3 litColor(vec3 p, vec3 n, vec3 alb) const {
         vec3 E = irradiance(sc, p + n * .02f, n, 0, 1, 0x2468u); vec3 c = V(s2l(alb.x), s2l(alb.y), s2l(alb.z)) * E * sc.bake.exposure;
         vec3 o = V(l2s(1 - expf(-c.x * 1.5f)), l2s(1 - expf(-c.y * 1.5f)), l2s(1 - expf(-c.z * 1.5f)));
-        if (fl.on) o += alb * flashAt(p, n);
+        if (anySpot()) o += alb * flashAt(p, n);
         return V(clampf(o.x, 0, 1), clampf(o.y, 0, 1), clampf(o.z, 0, 1));
     }
     static void setRGB(psx::Vert& v, vec3 c) { v.r = (u8)(c.x * 255 + .5f); v.g = (u8)(c.y * 255 + .5f); v.b = (u8)(c.z * 255 + .5f); }

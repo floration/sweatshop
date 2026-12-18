@@ -25,9 +25,9 @@ Only the room you're in is live: rooms joined by open doorways count as one plac
 separate two. Enemies elsewhere don't move and aren't drawn (and can't cross a transition door), and the items and
 realtime geometry of other rooms are skipped.
 The searchlight's beam is a cone from the lamp to the ground drawn with front faces only (no back faces doubling up),
-each face brighter the more squarely it faces you and fading at the silhouette; cut cleanly at the lens. Its pool
-on the ground fades out in rings. The pool floats just clear of the mud's bumps (no flicker), stops at walls and boxes,
-and a grazing beam's footprint is kept to a couple of light-widths so it doesn't smear across the yard.
+each face brighter the more squarely it faces you and fading at the silhouette; cut cleanly at the lens. Where it lands
+there is no decal: the searchlight is a real spot light lit exactly like the flashlight (per vertex on the world mesh,
+shadow ray per vertex, added over the baked picture), so the mud, walls and boxes light up and you light up in it too.
 
 Dying: the game drops into slow motion while you go down (about 3.3 s), fades to black (about 4 s in), then the death screen: the world is
 switched off, only the figures are drawn, and the camera circles your body as the blood spreads under it, with
