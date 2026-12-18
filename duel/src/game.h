@@ -771,16 +771,18 @@ static bool canSee(V3 a, V3 b) { return traceLine(a, b, -1, false).ent == -1; }
 // with its up part scaled by VERTICAL SCALE (1.25 there). goochie wanted more bounce and more up, so the knockback is
 // bigger than Quake 3's (that was the splash damage x 5) and EXTRA LIFT adds an upward kick on top. Armour doesn't
 // reduce it. All four numbers are in the F2 panel.
-static float EXPL_KB_MAX = 170, EXPL_KB_MIN = 70, KB_VSCALE = 1.25f, KB_LIFT = 0.35f;
+// goochie: 170 / 70 / 0.35 lift was too much; toned down, and split per weapon ([0] rocket, [1] grenade) in F2
+static float EXPL_KB_MAX[2] = {110, 110}, EXPL_KB_MIN[2] = {40, 40}, KB_VSCALE = 1.25f, KB_LIFT = 0.15f;
 static float splashFrac(float dist, float rad) {
   if (dist >= rad) return 0;
   return clampf(sinf((rad - dist) / rad * 80.0f * 3.14159265f / 180.0f), 0, 1);
 }
-static V3 explKnock(V3 ctr, V3 o, float frac) {
+static V3 explKnock(V3 ctr, V3 o, float frac, int g) {
   V3 d = ctr - o;
   d = len(d) > 0.01f ? norm(d) : V3{0, 0, 1};
   d.z = d.z * KB_VSCALE + KB_LIFT;
-  float kb = EXPL_KB_MIN + (EXPL_KB_MAX - EXPL_KB_MIN) * frac;
+  g = g ? 1 : 0;
+  float kb = EXPL_KB_MIN[g] + (EXPL_KB_MAX[g] - EXPL_KB_MIN[g]) * frac;
   float push = 1000.0f * kb / 200.0f;
   if (push < 2.5f) return V3{0, 0, 0};
   return d * push;
@@ -790,7 +792,7 @@ static V3 playerCentre(int i) {
   if (!playerCapsule(i, ca, cb, cr)) return P[i].pos;
   return (ca + cb) * 0.5f;
 }
-static void radiusDamage(V3 o, int attacker, float dmg, float rad, int ignore, int at, bool expl = false) {
+static void radiusDamage(V3 o, int attacker, float dmg, float rad, int ignore, int at, int expl = -1) {  // expl: -1 Quake 3 push, 0 rocket, 1 grenade
   for (int i = 0; i < 2; i++) {
     if (i == ignore) continue;
     // distance from the blast to the hit capsule's surface
@@ -805,8 +807,8 @@ static void radiusDamage(V3 o, int attacker, float dmg, float rad, int ignore, i
     if (pts <= 0) continue;
     V3 dir = ctr - o;
     dir.z += 24;
-    if (expl) {
-      V3 kv = explKnock(ctr, o, splashFrac(dist, rad));
+    if (expl >= 0) {
+      V3 kv = explKnock(ctr, o, splashFrac(dist, rad), expl);
       damage(i, attacker, pts, len(kv) > 1.5f ? kv : norm(dir), at);
     } else damage(i, attacker, pts, norm(dir), at);
     bloodSplash(ctr, dir, 25 + pts / 2);
@@ -972,10 +974,10 @@ static void explodeProj(Proj& pr, int direct) {
   if (pr.auth) {
     const ProjDef& pd = PD[pr.kind % NPJ];
     float dd = pd.direct, sd = pd.splash, rad = pd.radius;
-    bool expl = pr.kind == PJ_ROCKET || pr.kind == PJ_GRENADE;
+    int expl = pr.kind == PJ_ROCKET ? 0 : pr.kind == PJ_GRENADE ? 1 : -1;
     if (direct >= 0) {
       // a rocket / grenade straight into someone: the full explosion push (frac 1) from the blast point
-      V3 kv = expl ? explKnock(playerCentre(direct), pr.pos - norm(pr.vel) * 8, 1) : V3{0, 0, 0};
+      V3 kv = expl >= 0 ? explKnock(playerCentre(direct), pr.pos - norm(pr.vel) * 8, 1, expl) : V3{0, 0, 0};
       damage(direct, pr.owner, (int)dd, len(kv) > 1.5f ? kv : norm(pr.vel), at); P[pr.owner].hits++;
       bloodSplash(pr.pos, pr.vel, isPlasma(pr.kind) ? 22 : bolt ? 40 : 90);
     }

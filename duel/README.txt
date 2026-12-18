@@ -40,10 +40,11 @@ laser shows running totals); 50+ damage is drawn bigger.
                       the holster) but you can't switch to it until it's done ("RELOAD" on its slot).
   EXPLOSION SPARKS leave a thin trail in the team colour (~0.2 s of where they've been), fading toward the old end.
   EXPLOSION KNOCKBACK (rockets and grenades, after cocainediesel's g_combat.cpp): the push is its own number, not
-  the damage. Closeness to the blast goes through a soft sin(80 deg x closeness) curve, knockback = lerp(70, 170)
-  by that, speed = 1000 x knockback / 200 mass (350..850 u/s), along blast -> body centre with the up part x1.25
-  plus an extra 0.35 lift. A direct hit gets the full push. Armour doesn't reduce it; rocket jumps go higher too.
-  All four numbers are under EXPLOSION PUSH in F2. Other weapons keep Quake 3 knockback.
+  the damage. Closeness to the blast goes through a soft sin(80 deg x closeness) curve, knockback = lerp(40, 110)
+  by that, speed = 1000 x knockback / 200 mass (200..550 u/s), along blast -> body centre with the up part x1.25
+  plus an extra 0.15 lift. A direct hit gets the full push. Armour doesn't reduce it.
+  F2: KNOCKBACK MAX / MIN under ROCKET and under GRENADE (each its own), VERTICAL SCALE and EXTRA LIFT under
+  EXPLOSION PUSH. Other weapons keep Quake 3 knockback.
   AMMO: every gun has endless ammo (no ammo counter; the map's ammo boxes are left out). The pistol is the only
   one that counts rounds, for its magazine.
 
