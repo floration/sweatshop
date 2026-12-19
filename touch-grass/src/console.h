@@ -1,4 +1,4 @@
-// Cvars, the Determination UI font, and the debug console (` or F1): a command line on the left and a slider for
+// Cvars, the Determination UI font, the per-category menus (F keys), and the debug console (`): a command line on the left and a slider for
 // every cvar on the right. Everything is saved to touchgrass.cfg next to the exe.
 #pragma once
 
@@ -226,7 +226,8 @@
   X(gravity,            18.f,   1.f,    60.f,   0.5f,   "PLAYER",  "gravity") \
   X(vsync,              0.f,    0.f,    1.f,    1.f,    "SYSTEM",  "1 = vsync, 0 = uncapped") \
   X(render_scale,       1.f,    0.5f,   2.f,    0.05f,  "SYSTEM",  "scene resolution vs the screen (raise for strong fisheye, lower for speed)") \
-  X(show_fps,           1.f,    0.f,    1.f,    1.f,    "SYSTEM",  "fps and blade count in the corner")
+  X(show_fps,           1.f,    0.f,    1.f,    1.f,    "SYSTEM",  "fps and blade count in the corner") \
+  X(show_binds,         1.f,    0.f,    1.f,    1.f,    "SYSTEM",  "the menu key binds along the bottom of the screen")
 
 enum CvarId {
 #define CV_ENUM(n, d, lo, hi, st, g, h) CV_##n,
@@ -270,7 +271,7 @@ static void cvFormat(int id, char* b, size_t n) {
 static void cvSave() {
   FILE* f = fopen("touchgrass.cfg", "w");
   if (!f) return;
-  fprintf(f, "// touch grass settings. Same commands as the console (` or F1).\n");
+  fprintf(f, "// touch grass settings. Same commands as the console (`).\n");
   for (int i = 0; i < CV_COUNT; i++) { char b[32]; cvFormat(i, b, sizeof b); fprintf(f, "%s %s\n", CVDEF[i].name, b); }
   fclose(f);
   cvDirty = false;
@@ -413,8 +414,62 @@ struct Console {
   int logScroll = 0;
   int drag = -1;           // cvar being dragged
   double openedAt = 0;
+  int menu = -1;           // the category shown (-1 = all of them, with the command line)
 };
 static Console con;
+
+// ---------------------------------------------------------------------------------------------------------------
+// Menus: every cvar category (group) is its own menu on an F key. F1..F10 and F12 for the first 11, the same with
+// SHIFT for the rest (F11 stays fullscreen).
+static const int MENU_KEYS = 11, MAX_MENUS = 2 * MENU_KEYS;
+static const char* menuName[MAX_MENUS];
+static int menuCount = 0;
+static void menusBuild() {
+  menuCount = 0;
+  for (int i = 0; i < CV_COUNT && menuCount < MAX_MENUS; i++) {
+    bool seen = false;
+    for (int m = 0; m < menuCount; m++) if (!strcmp(menuName[m], CVDEF[i].group)) seen = true;
+    if (!seen) menuName[menuCount++] = CVDEF[i].group;
+  }
+}
+static void menuBind(int m, char* b, size_t n) {
+  int s = m % MENU_KEYS;
+  snprintf(b, n, "%sF%d", m >= MENU_KEYS ? "SHIFT+" : "", s < 10 ? s + 1 : 12);
+}
+// virtual key + shift -> menu, or -1
+static int menuFromKey(WPARAM vk, bool shift) {
+  if (vk < VK_F1 || vk > VK_F12 || vk == VK_F11) return -1;
+  int s = vk == VK_F12 ? 10 : (int)(vk - VK_F1);
+  int m = s + (shift ? MENU_KEYS : 0);
+  return m < menuCount ? m : -1;
+}
+static float bindBarH() { return CV(show_binds) > 0.5f ? (float)(2 * 15 + 8) * uiK : 0.f; }
+// the binds along the bottom: first bank on one row, the SHIFT bank on the next. The open menu is highlighted.
+static void bindBarDraw(int W, int H) {
+  if (CV(show_binds) < 0.5f) return;
+  int k = uiK;
+  float bh = bindBarH(), y0 = H - bh;
+  uiRect(0, y0, (float)W, bh, rgba(0, 0, 0, 150));
+  for (int row = 0; row < 2; row++) {
+    // squeeze the gap to fit the width
+    float total = 0; int cnt = 0;
+    for (int m = row * MENU_KEYS; m < tmin(menuCount, (row + 1) * MENU_KEYS); m++) {
+      char b[16]; menuBind(m, b, sizeof b);
+      total += textW(b) + 4 * k + textW(menuName[m]); cnt++;
+    }
+    if (!cnt) continue;
+    float gap = tmax(6.f * k, tmin(22.f * k, (W - 20.f * k - total) / tmax(1, cnt - 1)));
+    float x = 10.f * k, y = y0 + 5.f * k + row * 15.f * k + 2 * k;
+    for (int m = row * MENU_KEYS; m < tmin(menuCount, (row + 1) * MENU_KEYS); m++) {
+      char b[16]; menuBind(m, b, sizeof b);
+      bool on = con.open && con.menu == m;
+      float w = textW(b) + 4 * k + textW(menuName[m]);
+      if (on) uiRect(x - 3 * k, y - 3 * k, w + 6 * k, 14.f * k, rgba(130, 190, 90, 120));
+      x += uiText(x, y, rgba(255, 230, 140), b) + 4 * k;
+      x += uiText(x, y, on ? rgba(255, 255, 255) : rgba(200, 210, 190), menuName[m]) + gap;
+    }
+  }
+}
 static bool wantQuit = false;
 static void (*conSpawnBot)() = 0;
 static void (*conPipeline)() = 0;
@@ -514,6 +569,7 @@ struct UiMouse { float x, y; bool down, pressed, rpressed; int wheel; };
 
 static void conDraw(int W, int H, const UiMouse& m, double now, const char* stats) {
   int k = uiK, LH = 13 * k;
+  H -= (int)bindBarH();   // the key binds keep the bottom of the screen
   // ---- slider panel, right side, full height
   float PW = tmin(W * 0.45f, 470.f * k), px = W - PW;
   uiRect(px, 0, PW, (float)H, rgba(8, 12, 8, 215));
@@ -526,7 +582,9 @@ static void conDraw(int W, int H, const UiMouse& m, double now, const char* stat
   static std::vector<Row> rows;
   rows.clear();
   const char* g = "";
+  const char* only = con.menu >= 0 && con.menu < menuCount ? menuName[con.menu] : 0;
   for (int i = 0; i < CV_COUNT; i++) {
+    if (only) { if (!strcmp(only, CVDEF[i].group)) rows.push_back({i, 0}); continue; }
     if (strcmp(g, CVDEF[i].group)) { g = CVDEF[i].group; rows.push_back({-1, g}); }
     rows.push_back({i, 0});
   }
@@ -542,8 +600,12 @@ static void conDraw(int W, int H, const UiMouse& m, double now, const char* stat
     else con.scroll = tmax(0, tmin(maxScroll, con.scroll - m.wheel * 3));
   }
   con.scroll = tmin(con.scroll, maxScroll);
-  uiText(px + 12 * k, 10.f * k, rgba(200, 240, 160), "SETTINGS");
-  uiText(px + 12 * k + textW("SETTINGS  "), 10.f * k, rgba(140, 160, 130), "drag, wheel to nudge, right click resets");
+  {
+    char title[48] = "SETTINGS";
+    if (only) { char b[16]; menuBind(con.menu, b, sizeof b); snprintf(title, sizeof title, "%s  %s", only, b); }
+    float tw = uiText(px + 12 * k, 10.f * k, rgba(200, 240, 160), title);
+    uiText(px + 12 * k + tw + textW("  "), 10.f * k, rgba(140, 160, 130), "drag, wheel to nudge, right click resets");
+  }
   if (!m.down) con.drag = -1;
   int hover = -1;
   for (int r = con.scroll; r < (int)rows.size() && r < con.scroll + vis; r++) {
@@ -586,7 +648,8 @@ static void conDraw(int W, int H, const UiMouse& m, double now, const char* stat
     uiRect(W - 4.f * k, sy, 2.f * k, sh, rgba(130, 190, 90, 160));
   }
 
-  // ---- command line, top left
+  // ---- command line, top left (the full console only; a menu is just its sliders)
+  if (only) return;
   float cw = px - 20.f * k, ch = tmin((float)H * 0.45f, 26.f * LH);
   uiRect(0, 0, cw, ch, rgba(8, 12, 8, 200));
   uiRect(0, ch, cw, (float)k, rgba(120, 170, 90, 200));

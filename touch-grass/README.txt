@@ -13,10 +13,16 @@ Controls
   Space          jump
   Shift          sprint
   Ctrl or C      crouch
-  ` or F1        debug console (frees the mouse)
+  `              debug console: command line + every setting (frees the mouse)
+  F keys         one menu per settings category (the same key closes it):
+                   F1 GRASS  F2 WIND  F3 TRAMPLE  F4 LIGHT  F5 PIPELINE  F6 LENS  F7 SENSOR  F8 EXPOSURE
+                   F9 FOCUS  F10 SHUTTER  F12 CAMERA
+                   Shift+F1 SKY  Shift+F2 CLOUDS  Shift+F3 WEATHER  Shift+F4 LENS DIRT  Shift+F5 RIG
+                   Shift+F6 PROCESS  Shift+F7 CODEC  Shift+F8 GRADE  Shift+F9 PLAYER  Shift+F10 SYSTEM
+                 The binds are always shown along the bottom of the screen (show_binds 0 hides them).
   Esc            free the mouse (click to grab it again)
   F11 / Alt+Enter  fullscreen / window
-  F10            quit
+  Ctrl+Q         quit
 
 Debug console
 -------------

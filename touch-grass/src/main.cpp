@@ -3,7 +3,7 @@
 // Grass after GPU Gems ch.7 ("Rendering Countless Blades of Waving Grass") and Pixelant's UE/Niagara write-up:
 // textured blade cards from a scanned blade (albedo + generated normal and roughness), instanced per tile with
 // distance LOD, alpha-to-coverage on 4x MSAA, sine-wave + gust wind, players push the grass aside.
-// The debug console (` or F1) has a slider for every grass, wind and light setting.
+// The debug console (`, or one category per F key) has a slider for every grass, wind and light setting.
 // Rendering goes through a render graph (rgraph.h) that follows the 12-stage camera pipeline in README.txt.
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
@@ -1040,15 +1040,17 @@ static void buildUI(int W, int H, double now) {
   }
   if (now < hintUntil && !con.open) {
     const char* h1 = "WASD move   SPACE jump   SHIFT sprint   CTRL crouch";
-    const char* h2 = "` or F1 debug console   F11 fullscreen   ESC free the mouse";
-    uiText(cx - textW(h1) / 2, H - 46.f * k, rgba(255, 255, 255), h1);
-    uiText(cx - textW(h2) / 2, H - 30.f * k, rgba(255, 255, 255), h2);
+    const char* h2 = "` console   F keys: menus (below)   F11 fullscreen   ESC free the mouse   CTRL+Q quit";
+    float hy = H - bindBarH();
+    uiText(cx - textW(h1) / 2, hy - 46.f * k, rgba(255, 255, 255), h1);
+    uiText(cx - textW(h2) / 2, hy - 30.f * k, rgba(255, 255, 255), h2);
   }
   if (!captured && !con.open) {
     const char* t = "CLICK TO PLAY";
     uiText(cx - textW(t) / 2, cy + 24.f * k, rgba(255, 255, 255), t);
   }
   if (con.open) conDraw(W, H, mouse, now, stats);
+  bindBarDraw(W, H);
   mouse.pressed = mouse.rpressed = false; mouse.wheel = 0;
   if (ui.size() > (size_t)MAXUIV) ui.resize(MAXUIV / 6 * 6);
 }
@@ -1709,6 +1711,13 @@ static void toggleConsole() {
   if (con.open) { setCapture(false); con.openedAt = nowMs(); }
   else { setCapture(true); if (cvDirty) cvSave(); }
 }
+// m = a category menu (F keys), -1 = the full console (`). The same key again closes it; another switches.
+static void openMenu(int m) {
+  if (con.open && con.menu == m) { toggleConsole(); return; }
+  if (con.menu != m) { con.scroll = 0; con.drag = -1; }
+  con.menu = m;
+  if (!con.open) toggleConsole();
+}
 
 static LRESULT CALLBACK wndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
   switch (msg) {
@@ -1734,13 +1743,16 @@ static LRESULT CALLBACK wndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
   case WM_LBUTTONUP: mouse.down = false; ReleaseCapture(); return 0;
   case WM_RBUTTONDOWN: if (con.open) mouse.rpressed = true; return 0;
   case WM_MOUSEWHEEL: if (con.open) mouse.wheel += GET_WHEEL_DELTA_WPARAM(wp) / WHEEL_DELTA; return 0;
-  case WM_CHAR: if (con.open) conChar((unsigned)wp); return 0;
-  case WM_KEYDOWN: case WM_SYSKEYDOWN:
-    if (wp == VK_OEM_3 || wp == VK_F1) { if (!(lp & (1 << 30))) toggleConsole(); }
+  case WM_CHAR: if (con.open && con.menu < 0) conChar((unsigned)wp); return 0;
+  case WM_KEYDOWN: case WM_SYSKEYDOWN: {
+    int menu = menuFromKey(wp, (GetKeyState(VK_SHIFT) & 0x8000) != 0);
+    if (wp == VK_OEM_3) { if (!(lp & (1 << 30))) openMenu(-1); }
+    else if (menu >= 0) { if (!(lp & (1 << 30))) openMenu(menu); }
     else if (wp == VK_ESCAPE) { if (con.open) toggleConsole(); setCapture(false); }
-    else if (wp == VK_F10) running = false;
+    else if (wp == 'Q' && (GetKeyState(VK_CONTROL) & 0x8000)) running = false;
     else if (wp == VK_F11 || (wp == VK_RETURN && (GetKeyState(VK_MENU) & 0x8000))) { fullscreen = !fullscreen; applyWindowMode(); }
-    else if (con.open) conKey(wp);
+    else if (con.open && con.menu < 0) conKey(wp);
+  }
     if (wp < 256 && !con.open) keys[wp] = true;
     if (msg == WM_SYSKEYDOWN && wp != VK_F4) return 0;
     break;
@@ -1772,6 +1784,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR, int) {
   timeBeginPeriod(1);
   SetProcessDPIAware();
   cvLoad();
+  menusBuild();
   cvChanged = onCvar;
   conSpawnBot = spawnBot;
   conPipeline = printPipeline;
