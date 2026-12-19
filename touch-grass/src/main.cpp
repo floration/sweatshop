@@ -188,8 +188,8 @@ static const char* STAGE_NAME[12] = {
   "DIGITAL IMAGE PROCESSING", "VIDEO COMPRESSION SIMULATION", "COLOR GRADING & OUTPUT"};
 static const char* STAGE_NOTE[12] = {
   "scene shaders fill a Surface", "sun: wrapped diffuse, GGX, translucency", "sky light + sky reflection (placeholder)",
-  "sky, fog, volumetric haze + light shafts", "RGBA16F color + RG16F velocity + depth", "projection, distortion, CA, vignette, softness", "depth of field, lens rain/dust/fog/smudge",
-  "shutter/rolling, photosites, Bayer", "auto exposure + auto WB", "bloom, halation, GT7 tone map, sharpen", "Y'CbCr, chroma sub., DCT, I/P frames",
+  "sky, fog, volumetric haze + light shafts", "RGBA16F color + RG16F velocity + depth", "projection, distortion, CA, vignette, softness", "DoF; lens dirt, bloom, halation (pre-sensor)",
+  "shutter/rolling, photosites, Bayer", "auto exposure + auto WB", "GT7 tone map, sharpen", "Y'CbCr, chroma sub., DCT, I/P frames",
   "lift/gamma/gain, split tone, dither"};
 
 // The fullscreen post-processing framework: stages 6-11 as a list of effects, run in this order. Each is one
@@ -198,11 +198,12 @@ static const char* STAGE_NOTE[12] = {
 // effect = a shader in shaders/, a line in shaders_spv.h and a line here. An effect that moves pixels around
 // (FX_WARP) also gets the depth and velocity buffers warped the same way for everything after it (lens_depth /
 // lens_velocity.frag); those passes only run if something later reads them. FX_SENSOR is the sensor's own
-// little sub-graph (shutter -> photosites -> demosaic -> optional debug view), FX_DOF the depth of field's
-// (CoC + downsample -> blur at lens_dof_res -> composite). Before stage 8 the camera statistics pass measures
-// the image for auto exposure / WB / AF (camera.h). See renderFrame.
+// little sub-graph (photosites -> demosaic -> optional debug view), FX_DOF the depth of field's
+// (CoC + downsample -> blur at lens_dof_res -> composite). Before stage 8 (addStats in renderFrame): the shutter,
+// the lens surface + glare (dirt, bloom, halation from one pyramid), then the camera statistics pass that measures
+// the image for auto exposure / WB / AF (camera.h).
 enum { PR_DEPTH = 1, PR_VEL = 2, PR_HDR = 4 };
-// FX_DIP: bloom mip chain -> curve -> sharpen; FX_CODEC: the encoder/decoder chain with its reference frame.
+// FX_DIP: tone curve -> sharpen; FX_CODEC: the encoder/decoder chain with its reference frame.
 enum { FX_PLAIN, FX_WARP, FX_SENSOR, FX_DOF, FX_DIP, FX_CODEC };
 struct PostFx { const char* name; int stage; int cvar; const u32* spv; size_t bytes; u32 reads; int kind; VkPipeline pipe; };
 static PostFx POST_FX[] = {
@@ -771,10 +772,10 @@ static void weatherLines(std::vector<std::string>& out) {
            rigName(), CV(rig_rot_freq), CV(rig_pos_freq), dy * R2D, (RIG.pitch - gPitch) * R2D, RIG.roll * R2D,
            RIG.off[0] * 1000.f, RIG.off[1] * 1000.f, RIG.off[2] * 1000.f);
   out.push_back(b);
-  double vs = passTime("vol shafts"), vv = passTime("volumetrics"), ls = passTime("lens surface"), ld = passTime("lens dirt"), dg = 0;
-  for (auto& pm : passMs) if (pm.first.compare(0, 5, "dirt ") == 0) dg += pm.second;
-  snprintf(b, sizeof b, "GPU: VOLUMETRICS %.3f MS, LENS SURFACE SIM %.3f MS, LENS DIRT %.3f MS", tmax(vs, 0.0) + tmax(vv, 0.0), tmax(ls, 0.0),
-           tmax(ld, 0.0) + dg);
+  double vs = passTime("vol shafts"), vv = passTime("volumetrics"), ls = passTime("lens surface"), ld = passTime("lens glare"), dg = 0;
+  for (auto& pm : passMs) if (pm.first.compare(0, 6, "bloom ") == 0) dg += pm.second;
+  snprintf(b, sizeof b, "GPU: VOLUMETRICS %.3f MS, LENS SURFACE SIM %.3f MS, GLARE PYRAMID %.3f MS + COMPOSITE %.3f MS (DIRT, BLOOM, HALATION)",
+           tmax(vs, 0.0) + tmax(vv, 0.0), tmax(ls, 0.0), dg, tmax(ld, 0.0));
   out.push_back(b);
 }
 static void printWeather() {
@@ -1101,13 +1102,15 @@ static void renderFrame(double now) {
   // stages 10-12: this frame's codec decisions (I or P frame, quantiser from the rate control) and the parameters
   bool codecRun = CV(stage_codec) > 0.5f && showBuf == 0;
   {
-    static float pyaw = gYaw, ppitch = gPitch;
-    float dy = gYaw - pyaw;
+    // the motion the encoder sees is the camera's (rig sway and roll included), not the head's
+    static float pyaw = RIG.yaw, ppitch = RIG.pitch, proll = RIG.roll;
+    float dy = RIG.yaw - pyaw;
     if (dy > 3.14159265f) dy -= 6.2831853f;
     if (dy < -3.14159265f) dy += 6.2831853f;
-    float turn = sqrtf(dy * dy + (gPitch - ppitch) * (gPitch - ppitch)) / tmax(frameDt, 1e-4f);
+    float dp = RIG.pitch - ppitch, dr = RIG.roll - proll;
+    float turn = sqrtf(dy * dy + dp * dp + dr * dr * 0.5f) / tmax(frameDt, 1e-4f);
     float travel = sqrtf(m.v[0] * m.v[0] + m.v[1] * m.v[1] + m.v[2] * m.v[2]);
-    pyaw = gYaw; ppitch = gPitch;
+    pyaw = RIG.yaw; ppitch = RIG.pitch; proll = RIG.roll;
     if (codecRun) {
       if (R.histW != R.ext.width || R.histH != R.ext.height) {   // the reference frame, sized to the screen
         makePersistent(R.codecHist, HDR_FMT, R.ext.width, R.ext.height);
@@ -1126,7 +1129,11 @@ static void renderFrame(double now) {
       R.mapW = mw; R.mapH = mh; ENV.wipe = true;
     }
   }
-  envUBO(frameDt, u.env);
+  if (dirtRun) envFlow(frameDt, R.mapW, R.mapH);
+  envUBO(frameDt, dirtRun, u.env);
+  // bloom + halation are scattered light: they're applied at the end of the optics, before the sensor clips
+  bool glareBloom = CV(stage_dip) > 0.5f && bloomOn();
+  u.dip[4][2] = CAM.gain; u.dip[4][3] = glareBloom ? 1.f : 0.f;
   bool lensReset = ENV.wipe;
   if (dirtRun) ENV.wipe = false;
   memcpy(f.uboMap, &u, sizeof u);
@@ -1254,10 +1261,60 @@ static void renderFrame(double now) {
     cur = vo;
   }
   bool statsDone = false;
-  int dirtSurf = -1;
-  // the camera's measurements of the image on the sensor: a 32x20 RGBA32F grid copied back to the CPU
+  // Between the optics and the sensor, in the order the light goes through them:
+  //   shutter     motion blur + rolling shutter integrate the image the lens forms, so they come before anything
+  //               fixed to the camera (dirt on the front element doesn't smear when the camera turns)
+  //   lens glare  the front element's surface (simulated), bloom and halation: all scattered light, from one shared
+  //               blur pyramid, before the sensor clips it
+  //   stats       the camera meters / focuses on what reaches the sensor
   auto addStats = [&]() {
     statsDone = true;
+    if (camShutterOn()) {
+      int sh = rgCreate("shutter", HDR_FMT);
+      RGPass& p = rgAddPass("shutter", 8);
+      p.colors = {rgAtt(sh, RG_DONTCARE)}; p.reads = {cur, velCur};
+      p.exec = fullscreen(R.pShutter, cur, -1, velCur, -1);
+      cur = sh;
+    }
+    int surfT = -1;
+    if (dirtRun) {   // the lens surface simulation: last frame's state -> this frame's (env.h)
+      int rd = rgImport("lens surface a", R.lensMap[ENV.parity].view, HDR_FMT, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+      int wr = rgImport("lens surface b", R.lensMap[1 - ENV.parity].view, HDR_FMT, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+      for (int t : {rd, wr}) { RG.tex[t].w = R.mapW; RG.tex[t].h = R.mapH; }
+      ENV.parity = 1 - ENV.parity;
+      RGPass& p = rgAddPass("lens surface", 7);
+      p.colors = {rgAtt(wr, RG_DONTCARE)};
+      if (!lensReset) p.reads = {rd};
+      p.exec = fullscreen(R.pLensSim, lensReset ? -1 : rd, -1, -1, -1);
+      surfT = wr;
+    }
+    if (dirtRun || glareBloom) {   // the point spread pyramid (down, then summed back up), then the glare composite
+      static const char* DN[8] = {"bloom 1/2", "bloom 1/4", "bloom 1/8", "bloom 1/16", "bloom 1/32", "bloom 1/64", "bloom 1/128", "bloom 1/256"};
+      static const char* UN[8] = {"bloom up 1/2", "bloom up 1/4", "bloom up 1/8", "bloom up 1/16", "bloom up 1/32", "bloom up 1/64", "bloom up 1/128", ""};
+      int n = (int)clampf(CV(bloom_levels), 2.f, 8.f), down[8], prev = cur;
+      for (int i = 0; i < n; i++) {
+        down[i] = rgCreate(DN[i], HDR_FMT, VK_SAMPLE_COUNT_1_BIT, 1.f / (float)(2 << i));
+        RGPass& p = rgAddPass(DN[i], 7);
+        p.colors = {rgAtt(down[i], RG_DONTCARE)}; p.reads = {prev};
+        p.exec = fullscreen(i == 0 ? R.pBloomPre : R.pBloomDown, prev, -1, -1, -1);
+        prev = down[i];
+      }
+      int upT = down[n - 1];
+      for (int i = n - 2; i >= 0; i--) {
+        int o = rgCreate(UN[i], HDR_FMT, VK_SAMPLE_COUNT_1_BIT, 1.f / (float)(2 << i));
+        RGPass& p = rgAddPass(UN[i], 7);
+        p.colors = {rgAtt(o, RG_DONTCARE)}; p.reads = {upT, down[i]};
+        p.exec = fullscreen(R.pBloomUp, upT, -1, -1, down[i]);
+        upT = o;
+      }
+      int out = rgCreate("lens glare", HDR_FMT);
+      RGPass& p = rgAddPass("lens glare", 7);
+      p.colors = {rgAtt(out, RG_DONTCARE)}; p.reads = {cur, down[1], upT};
+      if (surfT >= 0) p.reads.push_back(surfT);
+      p.exec = fullscreen(R.pLensDirt, cur, surfT, down[1], upT);
+      cur = out;
+    }
+    // the camera's measurements of the image on the sensor: a 32x20 RGBA32F grid copied back to the CPU
     int st = rgCreateSized("camera stats", VK_FORMAT_R32G32B32A32_SFLOAT, CAM_STATS_W, CAM_STATS_H);
     RGPass& p = rgAddPass("camera stats", 8);
     p.colors = {rgAtt(st, RG_DONTCARE)}; p.reads = {cur, depthCur};
@@ -1268,35 +1325,12 @@ static void renderFrame(double now) {
   for (auto& fx : POST_FX) {
     if (!statsDone && fx.stage >= 8) addStats();
     if (cv[fx.cvar] < 0.5f) continue;
-    if (fx.kind == FX_DIP) {   // bloom mip chain (down, then up) -> bloom + halation + tone curve -> sharpening
-      static const char* DN[8] = {"bloom 1/2", "bloom 1/4", "bloom 1/8", "bloom 1/16", "bloom 1/32", "bloom 1/64", "bloom 1/128", "bloom 1/256"};
-      static const char* UN[8] = {"bloom up 1/2", "bloom up 1/4", "bloom up 1/8", "bloom up 1/16", "bloom up 1/32", "bloom up 1/64", "bloom up 1/128", ""};
-      int bloom = -1, hal = -1;
-      if (bloomOn()) {
-        int n = (int)clampf(CV(bloom_levels), 2.f, 8.f), down[8], prev = cur;
-        for (int i = 0; i < n; i++) {
-          down[i] = rgCreate(DN[i], HDR_FMT, VK_SAMPLE_COUNT_1_BIT, 1.f / (float)(2 << i));
-          RGPass& p = rgAddPass(DN[i], fx.stage);
-          p.colors = {rgAtt(down[i], RG_DONTCARE)}; p.reads = {prev};
-          p.exec = fullscreen(i == 0 ? R.pBloomPre : R.pBloomDown, prev, -1, -1, -1);
-          prev = down[i];
-        }
-        int up = down[n - 1];
-        for (int i = n - 2; i >= 0; i--) {
-          int o = rgCreate(UN[i], HDR_FMT, VK_SAMPLE_COUNT_1_BIT, 1.f / (float)(2 << i));
-          RGPass& p = rgAddPass(UN[i], fx.stage);
-          p.colors = {rgAtt(o, RG_DONTCARE)}; p.reads = {up, down[i]};
-          p.exec = fullscreen(R.pBloomUp, up, -1, -1, down[i]);
-          up = o;
-        }
-        bloom = up; hal = down[1];
-      }
+    if (fx.kind == FX_DIP) {   // tone curve -> sharpening (bloom + halation were applied before the sensor)
       int d = rgCreate("dip", HDR_FMT);
       {
         RGPass& p = rgAddPass("dip", fx.stage);
         p.colors = {rgAtt(d, RG_DONTCARE)}; p.reads = {cur};
-        if (bloom >= 0) { p.reads.push_back(bloom); p.reads.push_back(hal); }
-        p.exec = fullscreen(fx.pipe, cur, -1, hal, bloom);
+        p.exec = fullscreen(fx.pipe, cur, -1, -1, -1);
       }
       cur = d;
       if (sharpenOn()) {
@@ -1343,22 +1377,8 @@ static void renderFrame(double now) {
       }
       continue;
     }
-    if (fx.kind == FX_DOF && dirtRun) {   // after the depth of field (below): the dirty front element (env.h)
-      // the surface simulation: last frame's state -> this frame's
-      int rd = rgImport("lens surface a", R.lensMap[ENV.parity].view, HDR_FMT, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
-      int wr = rgImport("lens surface b", R.lensMap[1 - ENV.parity].view, HDR_FMT, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
-      for (int t : {rd, wr}) { RG.tex[t].w = R.mapW; RG.tex[t].h = R.mapH; }
-      ENV.parity = 1 - ENV.parity;
-      {
-        RGPass& p = rgAddPass("lens surface", fx.stage);
-        p.colors = {rgAtt(wr, RG_DONTCARE)};
-        if (!lensReset) p.reads = {rd};
-        p.exec = fullscreen(R.pLensSim, lensReset ? -1 : rd, -1, -1, -1);
-      }
-      dirtSurf = wr;   // read by the lens dirt pass after the depth of field, below
-    }
     if (fx.kind == FX_DOF) {   // depth of field: CoC + downsample -> gather blur, both at lens_dof_res -> composite
-      if (camDofOn()) {
+      if (camDofOn()) {        // (the dirty front element follows the shutter, in addStats)
       float dr = CV(lens_dof_res);
       int coc = rgCreate("dof coc", HDR_FMT, VK_SAMPLE_COUNT_1_BIT, dr), blr = rgCreate("dof blur", HDR_FMT, VK_SAMPLE_COUNT_1_BIT, dr);
       int out = rgCreate(fx.name, HDR_FMT);
@@ -1379,32 +1399,9 @@ static void renderFrame(double now) {
       }
       cur = out;
       }
-      if (dirtSurf >= 0) {   // looking through the front element: glare blurs (1/4 and 1/16 res), then the composite
-        static const char* GN[4] = {"dirt 1/2", "dirt 1/4", "dirt 1/8", "dirt 1/16"};
-        int g[4], prev = cur;
-        for (int i = 0; i < 4; i++) {
-          g[i] = rgCreate(GN[i], HDR_FMT, VK_SAMPLE_COUNT_1_BIT, 1.f / (float)(2 << i));
-          RGPass& p = rgAddPass(GN[i], fx.stage);
-          p.colors = {rgAtt(g[i], RG_DONTCARE)}; p.reads = {prev};
-          p.exec = fullscreen(i == 0 ? R.pBloomPre : R.pBloomDown, prev, -1, -1, -1);
-          prev = g[i];
-        }
-        int out = rgCreate("lens dirt", HDR_FMT);
-        RGPass& p = rgAddPass("lens dirt", fx.stage);
-        p.colors = {rgAtt(out, RG_DONTCARE)}; p.reads = {cur, dirtSurf, g[1], g[3]};
-        p.exec = fullscreen(R.pLensDirt, cur, dirtSurf, g[1], g[3]);
-        cur = out;
-      }
       continue;
     }
-    if (fx.kind == FX_SENSOR) {   // shutter -> photosites (at sensor_res) -> demosaic -> optional debug view
-      if (camShutterOn()) {
-        int sh = rgCreate("shutter", HDR_FMT);
-        RGPass& p = rgAddPass("shutter", fx.stage);
-        p.colors = {rgAtt(sh, RG_DONTCARE)}; p.reads = {cur, velCur};
-        p.exec = fullscreen(R.pShutter, cur, -1, velCur, -1);
-        cur = sh;
-      }
+    if (fx.kind == FX_SENSOR) {   // photosites (at sensor_res) -> demosaic -> optional debug view (shutter: addStats)
       float ss = gSensor.res;
       int raw = -1, out;
       if (gSensor.cfa) {

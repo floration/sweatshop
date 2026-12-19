@@ -42,13 +42,13 @@ GPU time.
    1  Geometry & Material          scene shaders fill a Surface (albedo, normal, roughness...)   lighting.glsl
    2  Physically Based Lighting    sun: wrapped diffuse, GGX specular, translucency               lighting.glsl
    3  GI & Reflections             sky hemisphere light + sky reflection (placeholder)           lighting.glsl
-   4  Volumetrics & Atmosphere     analytic sky + distance fog                                    common.glsl
+   4  Volumetrics & Atmosphere     sky, fog, weather haze + light shafts                          volumetrics.frag
    5  HDR Scene Buffer             RGBA16F radiance, RG16F velocity, D32 depth -> R32F linear depth
    6  Camera Lens Simulation       projection/fisheye, distortion, CA, vignetting, softness      lens.frag
-   7  Optical Aberrations          depth of field from the autofocus (thin lens, half res)       optics.frag
+   7  Optical Aberrations          DoF; then shutter, lens dirt + bloom + halation (pre-sensor)  optics.frag, lens_dirt.frag
    8  Sensor Simulation            photosites: shot/read/FPN/hot pixels, ISO, Bayer + demosaic   sensor.frag
    9  Exposure & White Balance     auto exposure (shutter/aperture/ISO) + auto white balance     exposure.frag
-  10  Digital Image Processing     bloom, halation, GT7 tone map + rolloff, sharpening           dip.frag
+  10  Digital Image Processing     GT7 tone map + rolloff, sharpening (bloom settings live here)  dip.frag
   11  Video Compression Simulation Y'CbCr, chroma subsampling, 8x8 DCT, I/P frames, rate control codec_*.frag
   12  Color Grading & Output       lift/gamma/gain, split toning, vibrance, dither, then the UI   grade.frag
 Stages 1-4 share one scene pass (4x MSAA) and write into the stage 5 buffers:
@@ -136,6 +136,22 @@ and wind buffeting. rig_mode: locked, handheld, shoulder rig, helmet cam, gimbal
 head's; the crosshair is drawn where the head points. The rig's motion is real camera motion, so it shows
 in the velocity buffer: motion blur and rolling shutter react to it.
 
+Pipeline review (processing order and why)
+------------------------------------------
+scene -> volumetrics (air between camera and scene) -> lens (projection/distortion/CA) -> depth of field ->
+shutter (motion blur + rolling shutter) -> lens glare (front element dirt, bloom, halation) -> meter/AF ->
+sensor (noise, clipping, Bayer) -> exposure/WB -> tone curve -> sharpen -> codec -> grade -> UI.
+  - the shutter integrates the image the lens forms, so it runs before anything fixed to the camera:
+    drops and dust on the glass don't smear or skew when the camera moves (they used to)
+  - bloom, halation and lens glare are light being scattered, so they happen before the sensor clips it:
+    the sun's glare now saturates and gets sensor noise like real glare, and the meter sees it. They share
+    one blur pyramid (the lens dirt had its own 4-pass chain before)
+  - the lens surface sim moves drops in whole texels (accumulated on the CPU) and all its rates are per
+    second, so it looks the same at 30 and 240 fps (bilinear advection used to blur more at high fps)
+  - rain turns the sky grey and hides the sun's glow (the sky used to stay blue while it poured)
+  - the codec's rate control sees the camera rig's motion, not just the mouse
+  - lens dirt reads 5 map taps per pixel instead of 25
+
 Stages 10-12: image processing, compression, grade
 --------------------------------------------------
 src/process.h + shaders/bloom_*.frag, tonemap.glsl, dip.frag, sharpen.frag, codec_*.frag, grade.frag.
@@ -168,7 +184,7 @@ Stage 12, the grade: warm/cool + tint, lift/gamma/gain, contrast around mid grey
 amount for shadows and highlights), saturation, vibrance, then an 8x8 ordered dither into the 8-bit output.
 Debug: dip_debug 1 bloom, 2 halation, 3 tone curve plot (scene stops vs output), 4 sharpening detail;
 codec_debug 1 block grid + frame type/quantiser, 2 prediction error, 3 chroma only.
-Cost: bloom ~13 small passes, codec 7 full-res passes of 8 taps each (~0.3-0.6 ms at 1080p on a mid GPU).
+Cost: bloom ~13 small passes (shared with the lens dirt), codec 7 full-res passes of 8 taps each (~0.3-0.6 ms at 1080p on a mid GPU).
 
 The camera body: exposure, white balance, focus, shutter
 ---------------------------------------------------------

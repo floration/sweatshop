@@ -33,9 +33,22 @@ struct EnvState {
   float sunScale = 1.f;              // cloud cover
   float sunUV[2] = {0.5f, 0.5f}, sunOn = 0.f;
   float grav[2] = {0, 1}, gravMag = 1;
+  float flowAcc[2] = {0, 0}, flowStep[2] = {0, 0};   // drop flow in map texels: accumulated, and this frame's whole steps
   int parity = 0;
 };
 static EnvState ENV;
+// Heavy drops move in whole map texels (lens_sim.frag), so the result doesn't depend on the frame rate.
+static void envFlow(float dt, u32 mapW, u32 mapH) {
+  EnvState& E = ENV;
+  float sp = 0.25f * CV(lens_drop_flow) * E.gravMag;   // UV per second
+  float g = tmax(sqrtf(E.grav[0] * E.grav[0] + E.grav[1] * E.grav[1]), 1e-5f);
+  float d[2] = {E.grav[0] / g * sp * clampf(dt, 0.f, 0.1f) * mapW, E.grav[1] / g * sp * clampf(dt, 0.f, 0.1f) * mapH};
+  for (int i = 0; i < 2; i++) {
+    E.flowAcc[i] += d[i];
+    float s = clampf(roundf(E.flowAcc[i]), -3.f, 3.f);
+    E.flowStep[i] = s; E.flowAcc[i] = clampf(E.flowAcc[i] - s, -1.f, 1.f);
+  }
+}
 static void envWipe() { ENV.wipe = true; }
 static void envChill() { ENV.lensT = CV(env_air_temp) - 15.f; ENV.lensTInit = true; }
 
@@ -78,12 +91,12 @@ static void envUpdate(float dt, const float fw[3], const float rt[3], const floa
   float edge = tmax(fabsf(E.sunUV[0] - 0.5f), fabsf(E.sunUV[1] - 0.5f));
   E.sunOn = c[3] > 1e-4f ? clampf(facing * 2.f, 0.f, 1.f) * clampf(1.5f - edge * 1.6f, 0.f, 1.f) : 0.f;
 }
-static void envUBO(float dt, float o[6][4]) {
+static void envUBO(float dt, bool dirtOn, float o[6][4]) {
   const EnvState& E = ENV;
   float defocus = 1.5f + 3.f * CV(lens_wide_open) / tmax(CV(lens_fstop), 0.5f);   // stopping down sharpens the dirt
   float v[6][4] = {{CV(env_rain), CV(env_humidity), CV(env_dust), E.sigma},
                    {E.sunUV[0], E.sunUV[1], E.sunOn, 0.75f},
-                   {E.grav[0], E.grav[1], 0.25f * CV(lens_drop_flow) * E.gravMag, dt},
+                   {E.flowStep[0], E.flowStep[1], dirtOn ? 1.f : 0.f, dt},
                    {E.spawn, E.evap, E.condRate, E.dustRate},
                    {CV(lens_smudge), CV(lens_refraction), defocus, E.wipe ? 1.f : 0.f},
                    {CV(vol_strength), CV(vol_shafts), CV(vol_sky_dist), CV(lens_dirt_debug)}};

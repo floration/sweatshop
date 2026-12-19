@@ -3,17 +3,11 @@
 #include "post_common.glsl"
 #include "tonemap.glsl"
 // ---- Stage 10: digital image processing (scene-referred HDR in, display-referred out) -----------------------------
-// In the order light and the camera's processor see it:
-//   bloom      the summed mip chain (sceneHDR slot), mixed in by energy: mix(image, bloom, strength), so it moves
-//              light around instead of adding it
-//   halation   light that went through the sensor stack, bounced off the back and came back as a red/orange halo
-//              (long wavelengths go deepest). Only from highlights above halation_threshold, with a small radius
-//              (the 1/4 res bloom level, sceneVelocity slot)
-//   tone curve with highlight rolloff (tonemap.glsl: GT7 by default)
+// The tone curve with highlight rolloff (tonemap.glsl: GT7 by default). Bloom and halation are light being
+// scattered, so they happen before the sensor clips it (lens_dirt.frag, end of the optics) with stage 10's settings.
 // Sharpening follows in sharpen.frag (it needs neighbouring pixels of this result).
-// Debug (dip_debug): 1 bloom only, 2 halation only, 3 a plot of the tone curve, 4 is in sharpen.frag.
-#define bloomTex sceneHDR
-#define halationTex sceneVelocity
+// Debug (dip_debug): 1 bloom only and 2 halation only (drawn in lens_dirt.frag), 3 a plot of the tone curve,
+// 4 is in sharpen.frag.
 
 vec3 curvePlot(vec3 col) {   // bottom-left box: scene stops -8..+6 around mid grey (x) against display (y, gamma)
   vec2 px = gl_FragCoord.xy, size = vec2(360.0, 200.0) * (u.cam3.y / 1080.0);
@@ -36,12 +30,6 @@ vec3 curvePlot(vec3 col) {   // bottom-left box: scene stops -8..+6 around mid g
 void main() {
   vec3 c = texture(inColor, vUV).rgb;
   int dbg = int(u.dip4.x + 0.5);
-  vec3 bloom = texture(bloomTex, vUV).rgb / max(u.dip4.y, 1.0);
-  vec3 hs = max(texture(halationTex, vUV).rgb - u.dip2.z, 0.0);
-  vec3 hal = vec3(1.0, 0.32, 0.08) * dot(hs, vec3(0.6, 0.3, 0.1)) * u.dip2.y;
-  if (dbg == 1) c = bloom;
-  else if (dbg == 2) c = hal * 4.0;
-  else c = mix(c, bloom, u.dip2.x) + hal;
   vec3 d = toneMap(c);
   if (dbg == 3) d = curvePlot(d);
   outC = vec4(d, 1.0);

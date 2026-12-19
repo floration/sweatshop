@@ -14,17 +14,22 @@ void main() {
   if (u.env4.w > 0.5) { outC = vec4(0.0); return; }   // wiped / first frame
   float dt = u.env2.w, t = u.camPos.w, aspect = u.cam3.x / u.cam3.y;
   vec4 s = texelFetch(inColor, p, 0);
-  // heavy water runs down the glass: semi-Lagrangian, only the part above the "sticking" depth moves
-  float mob0 = smoothstep(0.14, 0.35, s.r);
-  vec2 flow = u.env2.xy * u.env2.z * dt;
-  vec4 up = texture(inColor, uv - flow);
-  float mobU = smoothstep(0.14, 0.35, up.r);
-  float h = s.r * (1.0 - mob0) + up.r * mobU;
-  float film = max(s.g, up.r * mobU * 0.6);
-  // surface tension: wet neighbours pull together (drops merge), dry glass stays dry
+  // heavy water runs down the glass. The CPU accumulates the flow and hands over whole-texel steps (env2.xy), so the
+  // water moves without being resampled (no blur that would depend on the frame rate); only the part of a drop
+  // above the "sticking" depth moves.
+  float h = s.r, film = s.g;
+  ivec2 st = ivec2(u.env2.xy);
+  if (st != ivec2(0)) {
+    ivec2 q = p - st;
+    vec4 up = (q.x < 0 || q.y < 0 || q.x >= int(sz.x) || q.y >= int(sz.y)) ? vec4(0.0) : texelFetch(inColor, q, 0);
+    float mob0 = smoothstep(0.14, 0.35, s.r), mobU = smoothstep(0.14, 0.35, up.r);
+    h = s.r * (1.0 - mob0) + up.r * mobU;
+    film = max(s.g, up.r * mobU * 0.6);
+  }
+  // surface tension: wet neighbours pull together (drops merge), dry glass stays dry (rate per second)
   vec4 n = (texelFetch(inColor, clamp(p + ivec2(1, 0), ivec2(0), ivec2(sz) - 1), 0) + texelFetch(inColor, clamp(p - ivec2(1, 0), ivec2(0), ivec2(sz) - 1), 0) +
             texelFetch(inColor, clamp(p + ivec2(0, 1), ivec2(0), ivec2(sz) - 1), 0) + texelFetch(inColor, clamp(p - ivec2(0, 1), ivec2(0), ivec2(sz) - 1), 0)) * 0.25;
-  if (h > 0.02 && n.r > 0.02) h = mix(h, n.r, 0.08);
+  if (h > 0.02 && n.r > 0.02) h = mix(h, n.r, 1.0 - exp(-dt * 5.0));
   // new drops: cells of ~3% of the height; each cell rolls the dice twice a second at its own phase
   const float CELL = 0.035;
   vec2 q = vec2(uv.x * aspect, uv.y) / CELL;
@@ -47,7 +52,7 @@ void main() {
   float rr = length((uv - 0.5) * vec2(aspect, 1.0)) / (0.5 * aspect);
   float pat = (0.7 + 0.6 * rr * rr) * (0.7 + 0.6 * fbm(uv * vec2(aspect, 1.0) * 5.0));
   float cond = s.a + u.env3.z * dt * (u.env3.z > 0.0 ? pat : (2.0 - pat));
-  cond *= 1.0 - smoothstep(0.03, 0.12, h) * 0.6;            // water wipes fog away
+  cond *= exp(-dt * 50.0 * smoothstep(0.03, 0.12, h));      // water wipes fog away (per second, not per frame)
   if (cond > 0.85) h += (cond - 0.85) * dt * 0.05;          // heavy fog beads into tiny drops
   // dust: specks land one at a time; rain washes them off
   float dust = s.b;

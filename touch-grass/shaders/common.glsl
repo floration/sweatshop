@@ -57,7 +57,7 @@ layout(set = 0, binding = 0) uniform U {
   vec4 dip1;      //   GT7 alpha, grey point, linear section, toe strength
   vec4 dip2;      //   bloom strength, halation strength, halation threshold, highlight desaturation
   vec4 dip3;      //   sharpen amount, radius px, coring, halo limit
-  vec4 dip4;      //   debug view, bloom levels, 0, 0
+  vec4 dip4;      //   debug view, bloom levels, exposure gain (for halation), bloom/halation on
   vec4 cod0;      // stage 11: quantiser scale, chroma mode, keyframe, bits
   vec4 cod1;      //   previous decoded frame valid, deblocking, debug view, 0
   vec4 grd0;      // stage 12: contrast, saturation, vibrance, dither
@@ -67,7 +67,7 @@ layout(set = 0, binding = 0) uniform U {
   vec4 grd4;      //   warm/cool + tint gains rgb
   vec4 env0;      // environment (see src/env.h): rain, humidity, dust, extinction (1/m)
   vec4 env1;      //   sun position on screen (UV), sun on screen 0..1, phase function g
-  vec4 env2;      //   lens gravity direction (UV), drop flow speed (UV/s), frame dt
+  vec4 env2;      //   drop flow this frame (whole map texels x, y), lens contamination on, frame dt
   vec4 env3;      //   drop spawn probability, evaporation /s, condensation /s (signed), dust deposit /s
   vec4 env4;      //   smudge, refraction, dirt defocus (map texels), reset the lens surface
   vec4 env5;      //   volumetric strength, light shafts, sky distance (m), lens dirt debug
@@ -110,7 +110,9 @@ vec3 skyColor(vec3 d) {
   float y = d.y;
   vec3 c = y >= 0.0 ? mix(HORIZON, ZENITH, pow(clamp(y, 0.0, 1.0), 0.55)) : mix(HORIZON, BELOW, pow(clamp(-y, 0.0, 1.0), 0.45));
   float s = max(dot(d, u.sunDir.xyz), 0.0);
-  c += u.sunCol.rgb * (pow(s, 12.0) * 0.18 + pow(s, 200.0) * 0.6);
+  float rain = u.env0.x;   // overcast: the cloud deck is grey and hides the sun's disc and its glow
+  c = mix(c, vec3(dot(c, vec3(0.2126, 0.7152, 0.0722)) * 0.85), rain * 0.85);
+  c += u.sunCol.rgb * (pow(s, 12.0) * 0.18 + pow(s, 200.0) * 0.6) * (1.0 - 0.95 * rain);
   return c * (0.35 + 0.65 * clamp(u.sunDir.w / 3.0, 0.0, 2.0));
 }
 
