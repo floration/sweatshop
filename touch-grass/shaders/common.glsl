@@ -71,7 +71,15 @@ layout(set = 0, binding = 0) uniform U {
   vec4 env3;      //   drop spawn probability, evaporation /s, condensation /s (signed), dust deposit /s
   vec4 env4;      //   smudge, refraction, dirt defocus (map texels), reset the lens surface
   vec4 env5;      //   volumetric strength, light shafts, sky distance (m), lens dirt debug
+  vec4 sky0;      // sky (see src/sky.h, sky_common.glsl): model (0 gradient, 1 physical), sky illuminance, mie g, ambient
+  vec4 sky1;      //   rayleigh, mie, ozone density scales, ground albedo
+  vec4 sky2;      //   observer altitude (km), multiple scattering, sun disc, debug view
+  vec4 sky3;      //   sun transmittance to the camera rgb, sun disc radiance cap
 } u;
+// the physical sky's tables (persistent images, written by the sky passes before the scene)
+layout(set = 0, binding = 4) uniform sampler2D skyTransLUT;   // transmittance (r, mu)
+layout(set = 0, binding = 5) uniform sampler2D skyViewLUT;    // sky radiance from the camera, per direction
+layout(set = 0, binding = 6) uniform sampler2D skyAmbLUT;     // sky light: x 0 facing down, 1 facing up
 
 // Signed blur circle radius in output pixels for a view depth (metres): + nearer than focus, - farther.
 float cocAt(float depth) { return clamp(u.cam0.x * (1.0 / max(depth, 0.01) - u.cam0.y), -u.cam0.z, u.cam0.z); }
@@ -106,13 +114,33 @@ const vec3 ZENITH = vec3(0.16, 0.34, 0.78);
 const vec3 HORIZON = vec3(0.62, 0.74, 0.86);
 const vec3 BELOW = vec3(0.30, 0.34, 0.30);
 
+// Sky-view LUT coordinates: x = azimuth from the sun 0..180 deg, y = elevation packed around the horizon
+// (sign(e) sqrt(|e| / 90 deg)), where the sky changes fastest.
+vec2 skyViewUV(vec3 d) {
+  float el = asin(clamp(d.y, -1.0, 1.0));
+  float t = sign(el) * sqrt(abs(el) / 1.5707963);
+  vec2 a = d.xz, s = u.sunDir.xz;
+  float la = length(a), ls = length(s);
+  float c = (la > 1e-5 && ls > 1e-5) ? dot(a, s) / (la * ls) : 1.0;
+  return vec2(acos(clamp(c, -1.0, 1.0)) / 3.14159265, 0.5 + 0.5 * t);
+}
+vec3 skyAmbient(float ny) { return texture(skyAmbLUT, vec2(mix(0.25, 0.75, ny * 0.5 + 0.5), 0.5)).rgb * u.sky0.y; }
+float skyRain() { return u.env0.x; }
+vec3 overcast(vec3 c) {   // rain: the cloud deck is grey (clouds aren't simulated yet)
+  return mix(c, vec3(dot(c, vec3(0.2126, 0.7152, 0.0722)) * 0.85), skyRain() * 0.85);
+}
 vec3 skyColor(vec3 d) {
+  if (u.sky0.x > 0.5) {   // the physical atmosphere (sky_common.glsl); below the horizon: the ground's light
+    vec3 h = normalize(vec3(d.x, max(d.y, 0.0), d.z) + vec3(0.0, 1e-4, 0.0));
+    vec3 c = texture(skyViewLUT, skyViewUV(h)).rgb * u.sky0.y;
+    if (d.y < 0.0) c = mix(c, texture(skyAmbLUT, vec2(0.25, 0.5)).rgb * u.sky0.y, smoothstep(0.0, 0.08, -d.y));
+    return overcast(c);
+  }
   float y = d.y;
   vec3 c = y >= 0.0 ? mix(HORIZON, ZENITH, pow(clamp(y, 0.0, 1.0), 0.55)) : mix(HORIZON, BELOW, pow(clamp(-y, 0.0, 1.0), 0.45));
   float s = max(dot(d, u.sunDir.xyz), 0.0);
-  float rain = u.env0.x;   // overcast: the cloud deck is grey and hides the sun's disc and its glow
-  c = mix(c, vec3(dot(c, vec3(0.2126, 0.7152, 0.0722)) * 0.85), rain * 0.85);
-  c += u.sunCol.rgb * (pow(s, 12.0) * 0.18 + pow(s, 200.0) * 0.6) * (1.0 - 0.95 * rain);
+  c = overcast(c);
+  c += u.sunCol.rgb * (pow(s, 12.0) * 0.18 + pow(s, 200.0) * 0.6) * (1.0 - 0.95 * skyRain());
   return c * (0.35 + 0.65 * clamp(u.sunDir.w / 3.0, 0.0, 2.0));
 }
 
@@ -120,5 +148,7 @@ vec3 atmosphere(vec3 c, vec3 wp) {
   vec3 d = wp - u.camPos.xyz;
   float dist = length(d);
   float f = 1.0 - exp(-dist * u.fogP.x);
-  return mix(c, skyColor(d / max(dist, 1e-4)), f);
+  vec3 dir = d / max(dist, 1e-4);
+  dir.y = max(dir.y, 0.0);   // ground fog takes the horizon's colour, not the ground's
+  return mix(c, skyColor(normalize(dir + vec3(0.0, 1e-4, 0.0))), f);
 }

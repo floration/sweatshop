@@ -51,7 +51,8 @@ vec3 directLight(Surface s, vec3 P, vec3 V) {
 // For now: sky light from a hemisphere gradient, and the sky reflected (fading with roughness).
 // Later: irradiance probes / SH, screen-space or ray-traced reflections and GI, specular occlusion.
 vec3 indirectLight(Surface s, vec3 P, vec3 V) {
-  vec3 amb = mix(BELOW, ZENITH * 1.3 + HORIZON * 0.3, s.N.y * 0.5 + 0.5) * u.sunCol.w;
+  vec3 amb = u.sky0.x > 0.5 ? overcast(skyAmbient(s.N.y)) * u.sky0.w                       // physical sky light
+                            : mix(BELOW, ZENITH * 1.3 + HORIZON * 0.3, s.N.y * 0.5 + 0.5) * u.sunCol.w;
   vec3 R = reflect(-V, s.N);
   vec3 f0 = mix(vec3(0.04), s.albedo, s.metal);
   vec3 F = F_Schlick(f0, max(dot(s.N, V), 0.0));

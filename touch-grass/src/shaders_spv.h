@@ -66,6 +66,18 @@ SPV(spv_lens_depth_frag, x)
 SPV(spv_lens_velocity_frag, x)
 #include "spv/lens_velocity.frag.inc"
 ;
+SPV(spv_sky_transmittance_frag, x)
+#include "spv/sky_transmittance.frag.inc"
+;
+SPV(spv_sky_multiscatter_frag, x)
+#include "spv/sky_multiscatter.frag.inc"
+;
+SPV(spv_sky_view_frag, x)
+#include "spv/sky_view.frag.inc"
+;
+SPV(spv_sky_ambient_frag, x)
+#include "spv/sky_ambient.frag.inc"
+;
 SPV(spv_lens_sim_frag, x)
 #include "spv/lens_sim.frag.inc"
 ;

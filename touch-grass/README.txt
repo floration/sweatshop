@@ -23,7 +23,7 @@ Debug console
 Left: a command line. Right: a slider for every setting.
   - drag a slider, mouse wheel over it to nudge, right click to reset it to default
   - the white tick on each slider marks the default, changed settings show in yellow
-  - commands: help, pipeline, graph, lens, sensor, camera, af, image, weather, wipe, chill, cvars [filter], reset [name|all], save, clear, bot, quit
+  - commands: help, pipeline, graph, lens, sensor, camera, af, image, sky, weather, wipe, chill, cvars [filter], reset [name|all], save, clear, bot, quit
   - <name> prints a setting, <name> <value> sets it. Tab completes, up/down is history.
 Settings are saved to touchgrass.cfg next to the exe when the console closes.
 
@@ -42,7 +42,7 @@ GPU time.
    1  Geometry & Material          scene shaders fill a Surface (albedo, normal, roughness...)   lighting.glsl
    2  Physically Based Lighting    sun: wrapped diffuse, GGX specular, translucency               lighting.glsl
    3  GI & Reflections             sky hemisphere light + sky reflection (placeholder)           lighting.glsl
-   4  Volumetrics & Atmosphere     sky, fog, weather haze + light shafts                          volumetrics.frag
+   4  Volumetrics & Atmosphere     physical sky (Rayleigh/Mie/ozone), fog, haze + light shafts    sky_*.frag, volumetrics.frag
    5  HDR Scene Buffer             RGBA16F radiance, RG16F velocity, D32 depth -> R32F linear depth
    6  Camera Lens Simulation       projection/fisheye, distortion, CA, vignetting, softness      lens.frag
    7  Optical Aberrations          DoF; then shutter, lens dirt + bloom + halation (pre-sensor)  optics.frag, lens_dirt.frag
@@ -105,6 +105,25 @@ Performance:
   - no noise and a fixed tap pattern, so it's stable from frame to frame
   - depth and velocity get warped the same way only when a later stage actually reads them (render graph)
   - strong fisheyes stretch the centre of the render: raise render_scale for those, or lower it for speed
+
+The sky
+-------
+src/sky.h + shaders/sky_common.glsl, sky_transmittance/multiscatter/view/ambient.frag. Type "sky".
+A procedural physical atmosphere after Hillaire 2020 ("A Scalable and Production Ready Sky and Atmosphere
+Rendering Technique"): a planet (6360 km) with 100 km of air, Earth's measured coefficients:
+  - Rayleigh scattering by air molecules (~1/wavelength^4: blue sky, red sunsets), 8 km scale height
+  - Mie scattering by aerosols (grey, forward: the glow round the sun, the pale horizon), 1.2 km scale
+    height, Cornette-Shanks phase with sky_mie_g; humidity and rain add aerosols
+  - ozone absorption around 25 km (why twilight stays blue)
+  - multiple scattering (Hillaire's isotropic approximation, second order / (1 - transfer)), and light
+    bounced off the ground (sky_ground_albedo)
+Tables, all small and on the GPU: transmittance 256x64 and multiple scattering 32x32 (rebuilt only when
+the atmosphere's settings change), sky view 192x108 and sky light 2x1 (every frame, they follow the sun).
+The whole scene uses them: the sky and the sun's disc (real radiance through the atmosphere, limb darkened,
+capped by sky_sun_clamp for HDR headroom), the sun's colour on everything (worked out on the CPU from the
+same model: it reddens at sunset and goes out when the planet shadows it), sky light on surfaces, sky
+reflections, the fog's colour and the weather haze. sun_pitch now goes to -10 for twilight.
+sky_model 0 brings back the old gradient sky. sky_debug 1 shows the tables. sky_altitude lifts the camera.
 
 Weather, the lens surface, volumetrics, the camera rig
 ------------------------------------------------------

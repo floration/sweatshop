@@ -158,6 +158,7 @@ static void simTick() {
 #include "process.h"
 #include "env.h"
 #include "camrig.h"
+#include "sky.h"
 
 struct UBO {
   float viewProj[16], prevViewProj[16];
@@ -171,6 +172,7 @@ struct UBO {
   float cam[4][4];
   float dip[5][4], cod[2][4], grd[5][4];
   float env[6][4];
+  float sky[4][4];
 };
 static const int MAXIMG = 8, NFRAMES = 2, MAXUIV = 200000, MAXTS = 96;
 static const int PILL_VERTS = 32 * 17 * 6;
@@ -234,6 +236,8 @@ struct Renderer {
   Tex codecHist; u32 histW = 0, histH = 0; bool histOk = false;   // stage 11's reference frame (persists across frames)
   VkPipeline pLensSim, pLensDirt, pVolShafts, pVol;
   Tex lensMap[2]; u32 mapW = 0, mapH = 0;                         // the lens surface simulation (ping-pong)
+  VkPipeline pSkyTrans, pSkyMs, pSkyView, pSkyAmb;
+  Tex skyTrans, skyMs, skyView, skyAmb;                           // the sky's tables (persistent, in set 0)
   VkSampler sLin, sNear, sPost;
   Tex grassAlb, grassNrm, font, dummy;
   VkSwapchainKHR sc = 0; VkExtent2D ext = {0, 0};
@@ -422,14 +426,18 @@ static void rendererInit(HINSTANCE hi) {
   cpi.flags = VK_COMMAND_POOL_CREATE_RESET_COMMAND_BUFFER_BIT; cpi.queueFamilyIndex = V.qf;
   VKC(vkCreateCommandPool(V.dev, &cpi, 0, &V.pool));
 
-  // Layouts. Set 0 (every pass): UBO, grass albedo, grass normal/roughness, font. Push constants up to 64 bytes.
-  VkDescriptorSetLayoutBinding lb[4] = {
+  // Layouts. Set 0 (every pass): UBO, grass albedo, grass normal/roughness, font, sky transmittance / sky view /
+  // sky light tables. Push constants up to 64 bytes.
+  VkDescriptorSetLayoutBinding lb[7] = {
     {0, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, 1, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0},
     {1, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, 0},
     {2, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, 0},
-    {3, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, 0}};
+    {3, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, 0},
+    {4, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, 0},
+    {5, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, 0},
+    {6, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, 0}};
   VkDescriptorSetLayoutCreateInfo dli = {VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO};
-  dli.bindingCount = 4; dli.pBindings = lb;
+  dli.bindingCount = 7; dli.pBindings = lb;
   VKC(vkCreateDescriptorSetLayout(V.dev, &dli, 0, &R.dsl));
   VkPushConstantRange pcr = {VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, 64};
   VkPipelineLayoutCreateInfo pli = {VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO};
@@ -494,6 +502,10 @@ static void rendererInit(HINSTANCE hi) {
   R.pLensDirt = fsPipe(spv_lens_dirt_frag, sizeof spv_lens_dirt_frag, rpPost);
   R.pVolShafts = fsPipe(spv_vol_shafts_frag, sizeof spv_vol_shafts_frag, rpPost);
   R.pVol = fsPipe(spv_volumetrics_frag, sizeof spv_volumetrics_frag, rpPost);
+  R.pSkyTrans = fsPipe(spv_sky_transmittance_frag, sizeof spv_sky_transmittance_frag, rpPost);
+  R.pSkyMs = fsPipe(spv_sky_multiscatter_frag, sizeof spv_sky_multiscatter_frag, rpPost);
+  R.pSkyView = fsPipe(spv_sky_view_frag, sizeof spv_sky_view_frag, rpPost);
+  R.pSkyAmb = fsPipe(spv_sky_ambient_frag, sizeof spv_sky_ambient_frag, rpPost);
   R.pGrade = makePipeline(spv_post_vert, sizeof spv_post_vert, spv_grade_frag, sizeof spv_grade_frag, postOpt(rpFinal));
   R.pBufView = makePipeline(spv_post_vert, sizeof spv_post_vert, spv_bufview_frag, sizeof spv_bufview_frag, postOpt(rpFinal));
   PipeOpt uo; uo.uiVerts = true; uo.blend = true; uo.rp = rpFinal; uo.layout = R.pl;
@@ -519,7 +531,14 @@ static void rendererInit(HINSTANCE hi) {
   smi.magFilter = smi.minFilter = VK_FILTER_LINEAR;
   VKC(vkCreateSampler(V.dev, &smi, 0, &R.sPost));
 
-  VkDescriptorPoolSize ps[2] = {{VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, NFRAMES}, {VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, NFRAMES * 3}};
+  // the sky's tables: fixed sizes, made once (the graph writes them; set 0 samples them)
+  auto skyImg = [](Tex& t, u32 w, u32 h) {
+    makeImage(HDR_FMT, w, h, 1, 1, VK_SAMPLE_COUNT_1_BIT, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT, &t.img, &t.mem);
+    t.view = makeView(t.img, HDR_FMT, VK_IMAGE_VIEW_TYPE_2D, 1, 1);
+  };
+  skyImg(R.skyTrans, SKY_TRANS_W, SKY_TRANS_H); skyImg(R.skyMs, SKY_MS_W, SKY_MS_W);
+  skyImg(R.skyView, SKY_VIEW_W, SKY_VIEW_H); skyImg(R.skyAmb, 2, 1);
+  VkDescriptorPoolSize ps[2] = {{VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, NFRAMES}, {VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, NFRAMES * 6}};
   VkDescriptorPoolCreateInfo dpi = {VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO};
   dpi.maxSets = NFRAMES; dpi.poolSizeCount = 2; dpi.pPoolSizes = ps;
   VKC(vkCreateDescriptorPool(V.dev, &dpi, 0, &R.dpool));
@@ -551,14 +570,14 @@ static void rendererInit(HINSTANCE hi) {
     dai.descriptorPool = R.dpool; dai.descriptorSetCount = 1; dai.pSetLayouts = &R.dsl;
     VKC(vkAllocateDescriptorSets(V.dev, &dai, &f.ds));
     VkDescriptorBufferInfo dbi = {f.ubo, 0, sizeof(UBO)};
-    VkDescriptorImageInfo di[3] = {{R.sLin, R.grassAlb.view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL},
-                                   {R.sLin, R.grassNrm.view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL},
-                                   {R.sNear, R.font.view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL}};
-    VkWriteDescriptorSet wd[4] = {};
-    for (int i = 0; i < 4; i++) { wd[i].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET; wd[i].dstSet = f.ds; wd[i].dstBinding = i; wd[i].descriptorCount = 1; }
+    VkImageLayout ro = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+    VkDescriptorImageInfo di[6] = {{R.sLin, R.grassAlb.view, ro}, {R.sLin, R.grassNrm.view, ro}, {R.sNear, R.font.view, ro},
+                                   {R.sPost, R.skyTrans.view, ro}, {R.sPost, R.skyView.view, ro}, {R.sPost, R.skyAmb.view, ro}};
+    VkWriteDescriptorSet wd[7] = {};
+    for (int i = 0; i < 7; i++) { wd[i].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET; wd[i].dstSet = f.ds; wd[i].dstBinding = i; wd[i].descriptorCount = 1; }
     wd[0].descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER; wd[0].pBufferInfo = &dbi;
-    for (int i = 1; i < 4; i++) { wd[i].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER; wd[i].pImageInfo = &di[i - 1]; }
-    vkUpdateDescriptorSets(V.dev, 4, wd, 0, 0);
+    for (int i = 1; i < 7; i++) { wd[i].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER; wd[i].pImageInfo = &di[i - 1]; }
+    vkUpdateDescriptorSets(V.dev, 7, wd, 0, 0);
   }
 }
 
@@ -777,6 +796,19 @@ static void weatherLines(std::vector<std::string>& out) {
   snprintf(b, sizeof b, "GPU: VOLUMETRICS %.3f MS, LENS SURFACE SIM %.3f MS, GLARE PYRAMID %.3f MS + COMPOSITE %.3f MS (DIRT, BLOOM, HALATION)",
            tmax(vs, 0.0) + tmax(vv, 0.0), tmax(ls, 0.0), dg, tmax(ld, 0.0));
   out.push_back(b);
+}
+static void printSky() {
+  conPrint("sky: sky_model 1 physical (Rayleigh + Mie + ozone, multiple scattering), sky_rayleigh, sky_mie, sky_mie_g,");
+  conPrint("sky_ozone, sky_ground_albedo, sky_altitude, sky_multiscatter, sky_ambient, sky_sun_disc, sky_sun_clamp; sun_pitch -10..90");
+  const float* t = SKY.sunT;
+  float l = t[0] * 0.2126f + t[1] * 0.7152f + t[2] * 0.0722f;
+  conPrint("sun at %.1f deg: %.0f%% of its light reaches the camera, colour %.2f %.2f %.2f (~%.0f K); aerosols x%.2f (sky_mie with humidity/rain)",
+           CV(sun_pitch), l * 100.f, t[0] / tmax(l, 1e-6f), t[1] / tmax(l, 1e-6f), t[2] / tmax(l, 1e-6f),
+           l > 1e-4f ? kelvinOf(t) : 0.f, SKY.mieScale);
+  double g = 0;
+  for (auto& pm : passMs) if (pm.first.compare(0, 4, "sky ") == 0) g += pm.second;
+  conPrint("GPU: sky tables %.3f ms (transmittance + multiple scattering only when the atmosphere changes)", g);
+  conPrint("debug: sky_debug 1 shows the tables");
 }
 static void printWeather() {
   conPrint("weather: env_rain, env_humidity, env_air_temp, env_dust, env_haze, wind_*; lens: lens_smudge, wipe, chill;");
@@ -1068,6 +1100,14 @@ static void renderFrame(double now) {
     if (c[3] > 1e-4f) { gAimUV[0] = c[0] / c[3] * 0.5f + 0.5f; gAimUV[1] = c[1] / c[3] * 0.5f + 0.5f; }
   }
   u.sunCol[0] = 1.0f; u.sunCol[1] = 0.93f; u.sunCol[2] = 0.82f; u.sunCol[3] = CV(ambient);
+  // the physical sky: the sun's light is what gets through the atmosphere to the camera (sky.h)
+  skyUpdate(u.sunDir[1]);
+  if (skyOn()) memcpy(u.sunCol, SKY.sunT, 12);
+  else if (u.sunDir[1] < 0.017f) {   // the gradient sky has no planet to set behind: keep its sun above the horizon
+    u.sunDir[1] = 0.017f; float n = sqrtf(u.sunDir[0] * u.sunDir[0] + u.sunDir[2] * u.sunDir[2]) / sqrtf(1.f - 0.017f * 0.017f);
+    u.sunDir[0] /= n; u.sunDir[2] /= n;
+  }
+  skyUBO(u.sky);
   u.fogP[0] = CV(fog); u.fogP[1] = W; u.fogP[2] = H;
   u.gA[0] = CV(grass_length); u.gA[1] = CV(grass_length_var); u.gA[2] = CV(grass_width); u.gA[3] = CV(grass_density);
   u.gB[0] = CV(grass_lod_dist); u.gB[1] = CV(grass_lod_min); u.gB[2] = CV(grass_far_width); u.gB[3] = CV(grass_lean);
@@ -1192,6 +1232,31 @@ static void renderFrame(double now) {
   int hdr    = rgCreate("HDR scene", HDR_FMT, VK_SAMPLE_COUNT_1_BIT, rs);
   int vel    = rgCreate("velocity", VEL_FMT, VK_SAMPLE_COUNT_1_BIT, rs);
   int depth  = rgCreate("depth", LDEPTH_FMT, VK_SAMPLE_COUNT_1_BIT, rs);
+  // A fullscreen pass: binds set 0 + a set 1 of graph textures, draws one triangle.
+  auto fullscreen = [&f](VkPipeline pipe, int c, int d, int v, int h) {
+    return [&f, pipe, c, d, v, h](VkCommandBuffer cb, const RGPass&) {
+      VkDescriptorSet sets[2] = {f.ds, fullscreenSet(f, c, d, v, h)};
+      vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, pipe);
+      vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, R.plPost, 0, 2, sets, 0, 0);
+      vkCmdDraw(cb, 3, 1, 0, 0);
+    };
+  };
+  if (skyOn()) {   // stage 4: the sky's tables, before the scene samples them (set 0); see sky.h
+    auto imp = [](const char* n, const Tex& t, u32 w, u32 h) {
+      int i = rgImport(n, t.view, HDR_FMT, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+      RG.tex[i].w = w; RG.tex[i].h = h;
+      return i;
+    };
+    int tT = imp("sky transmittance", R.skyTrans, SKY_TRANS_W, SKY_TRANS_H), tM = imp("sky multiscatter", R.skyMs, SKY_MS_W, SKY_MS_W);
+    int tV = imp("sky view", R.skyView, SKY_VIEW_W, SKY_VIEW_H), tA = imp("sky ambient", R.skyAmb, 2, 1);
+    if (SKY.rebuild) {
+      { RGPass& p = rgAddPass("sky transmittance", 4); p.colors = {rgAtt(tT, RG_DONTCARE)}; p.exec = fullscreen(R.pSkyTrans, -1, -1, -1, -1); }
+      { RGPass& p = rgAddPass("sky multiscatter", 4); p.colors = {rgAtt(tM, RG_DONTCARE)}; p.exec = fullscreen(R.pSkyMs, -1, -1, -1, -1); }
+      SKY.rebuild = false;
+    }
+    { RGPass& p = rgAddPass("sky view", 4); p.colors = {rgAtt(tV, RG_DONTCARE)}; p.reads = {tM}; p.exec = fullscreen(R.pSkyView, tM, -1, -1, -1); }
+    { RGPass& p = rgAddPass("sky ambient", 4); p.colors = {rgAtt(tA, RG_DONTCARE)}; p.exec = fullscreen(R.pSkyAmb, -1, -1, -1, -1); }
+  }
   {  // stages 1-4 -> stage 5: everything drawn once into MSAA radiance + velocity + depth, colour resolved at the end
     RGPass& p = rgAddPass("scene", 1);
     p.colors = {rgAtt(colMS, RG_CLEAR), rgAtt(velMS, RG_CLEAR)};
@@ -1228,15 +1293,6 @@ static void renderFrame(double now) {
       vkCmdDraw(cb, 3, 1, 0, 0);
     };
   }
-  // A fullscreen pass: binds set 0 + a set 1 of graph textures, draws one triangle.
-  auto fullscreen = [&f](VkPipeline pipe, int c, int d, int v, int h) {
-    return [&f, pipe, c, d, v, h](VkCommandBuffer cb, const RGPass&) {
-      VkDescriptorSet sets[2] = {f.ds, fullscreenSet(f, c, d, v, h)};
-      vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, pipe);
-      vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, R.plPost, 0, 2, sets, 0, 0);
-      vkCmdDraw(cb, 3, 1, 0, 0);
-    };
-  };
   {  // stage 5: the MSAA depth resolved to linear depth (only runs if a later pass reads depth)
     RGPass& p = rgAddPass("depth resolve", 5);
     p.colors = {rgAtt(depth, RG_DONTCARE)};
@@ -1629,6 +1685,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR, int) {
   conWipe = envWipe;
   conChill = envChill;
   conWeather = printWeather;
+  conSky = printSky;
   fontBuild();
   conPrint("touch grass. Type help, or drag the sliders on the right.");
   conPrint("Settings save to touchgrass.cfg when the console closes.");

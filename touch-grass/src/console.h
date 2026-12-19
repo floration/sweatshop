@@ -34,7 +34,7 @@
   X(trample_radius,     0.35f,  0.f,    3.f,    0.01f,  "TRAMPLE", "extra radius around a pill that pushes grass aside, m") \
   X(trample_strength,   0.8f,   0.f,    2.f,    0.01f,  "TRAMPLE", "how hard pills push the grass flat") \
   X(sun_yaw,            35.f,   0.f,    360.f,  1.f,    "LIGHT",   "sun direction in degrees") \
-  X(sun_pitch,          35.f,   1.f,    90.f,   0.5f,   "LIGHT",   "sun height in degrees") \
+  X(sun_pitch,          35.f,   -10.f,  90.f,   0.5f,  "LIGHT",   "sun height in degrees") \
   X(sun_intensity,      3.f,    0.f,    10.f,   0.05f,  "LIGHT",   "sun strength") \
   X(ambient,            0.55f,  0.f,    3.f,    0.01f,  "LIGHT",   "sky light") \
   X(sky_reflect,        1.f,    0.f,    3.f,    0.01f,  "LIGHT",   "stage 3: how much the sky shows in glossy reflections") \
@@ -119,7 +119,19 @@
   X(exposure_ev,     0.f,    -6.f,   6.f,    0.05f,  "CAMERA",  "stage 9: exposure compensation in stops (manual mode: added to shutter/aperture/ISO)") \
   X(wb_temp,            6500.f, 2000.f, 12000.f,50.f,   "CAMERA",  "stage 9: white balance in K, set like a camera (lower = bluer picture)") \
   X(wb_tint,            0.f,    -1.f,   1.f,    0.01f,  "CAMERA",  "stage 9: white balance tint (+ magenta, - green)") \
-  X(env_rain,           0.f,    0.f,    1.f,    0.01f,  "WEATHER", "rain: 0 dry .. 1 downpour (overcast, drops on the lens, haze)") \
+  X(sky_model,          1.f,    0.f,    1.f,    1.f,    "SKY",     "0 the old gradient sky, 1 physical atmosphere (Rayleigh + Mie + ozone, multiple scattering)") \
+  X(sky_rayleigh,       1.f,    0.f,    5.f,    0.01f,  "SKY",     "air density (Rayleigh: the blue, and the red sunsets); 1 = Earth") \
+  X(sky_mie,            1.f,    0.f,    20.f,   0.05f,  "SKY",     "aerosols / turbidity (Mie: the white glow round the sun and at the horizon); 1 = clear day") \
+  X(sky_mie_g,          0.8f,   0.f,    0.95f,  0.01f,  "SKY",     "Mie phase anisotropy (higher = tighter glow around the sun)") \
+  X(sky_ozone,          1.f,    0.f,    5.f,    0.01f,  "SKY",     "ozone layer absorption (keeps twilight blue)") \
+  X(sky_ground_albedo,  0.3f,   0.f,    1.f,    0.01f,  "SKY",     "how much light the planet's surface bounces back into the sky") \
+  X(sky_altitude,       0.f,    0.f,    30.f,   0.1f,   "SKY",     "the camera's height above sea level, km") \
+  X(sky_multiscatter,   1.f,    0.f,    2.f,    0.01f,  "SKY",     "multiple scattering (1 = physical; 0 = single scattering only, darker skies)") \
+  X(sky_ambient,        1.f,    0.f,    4.f,    0.01f,  "SKY",     "sky light on the scene (1 = what the sky actually sends)") \
+  X(sky_sun_disc,       1.f,    0.f,    1.f,    1.f,    "SKY",     "draw the sun's disc") \
+  X(sky_sun_clamp,      5000.f, 50.f,   60000.f,50.f,   "SKY",     "cap on the sun disc's radiance (the real one is ~15000x the sun's illuminance: HDR headroom)") \
+  X(sky_debug,          0.f,    0.f,    1.f,    1.f,    "SKY",     "show the sky's lookup tables (transmittance, sky view, sky light)") \
+  X(env_rain,          0.f,    0.f,    1.f,    0.01f,  "WEATHER", "rain: 0 dry .. 1 downpour (overcast, drops on the lens, haze)") \
   X(env_humidity,       0.55f,  0.05f,  1.f,    0.01f,  "WEATHER", "relative humidity (haze, drying, dew point)") \
   X(env_air_temp,       18.f,   -20.f,  45.f,   0.5f,   "WEATHER", "air temperature in C") \
   X(env_dust,           0.15f,  0.f,    1.f,    0.01f,  "WEATHER", "airborne dust (settles on the lens, more with wind)") \
@@ -389,6 +401,7 @@ static void (*conImage)() = 0;
 static void (*conWipe)() = 0;
 static void (*conChill)() = 0;
 static void (*conWeather)() = 0;
+static void (*conSky)() = 0;
 static void (*conRefocus)() = 0;
 
 static void conPrint(const char* fmt, ...) {
@@ -404,7 +417,7 @@ static void conExec(const char* line) {
   if (n <= 0) return;
   conPrint("> %s", line);
   if (!_stricmp(a0, "help")) {
-    conPrint("commands: help, pipeline, graph, lens, sensor, camera, af, image, weather, wipe, chill, cvars [filter], reset [name|all], save, clear, bot, quit");
+    conPrint("commands: help, pipeline, graph, lens, sensor, camera, af, image, sky, weather, wipe, chill, cvars [filter], reset [name|all], save, clear, bot, quit");
     conPrint("<cvar> shows it, <cvar> <value> sets it. Tab completes, up/down for history.");
     conPrint("Or drag the sliders on the right (wheel nudges, right click resets).");
   } else if (!_stricmp(a0, "cvars")) {
@@ -428,6 +441,7 @@ static void conExec(const char* line) {
   else if (!_stricmp(a0, "wipe")) { if (conWipe) conWipe(); conPrint("lens wiped"); }
   else if (!_stricmp(a0, "chill")) { if (conChill) conChill(); conPrint("the camera is 15 C colder than the air (as if brought out of air conditioning)"); }
   else if (!_stricmp(a0, "weather")) { if (conWeather) conWeather(); }
+  else if (!_stricmp(a0, "sky")) { if (conSky) conSky(); }
   else if (!_stricmp(a0, "af")) { if (conRefocus) conRefocus(); conPrint("autofocus restarted"); }
   else if (!_stricmp(a0, "bot")) { if (conSpawnBot) conSpawnBot(); conPrint("bot respawned in front of you"); }
   else {
