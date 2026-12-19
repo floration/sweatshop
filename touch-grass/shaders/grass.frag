@@ -15,6 +15,12 @@ layout(location = 6) flat in float vLayer;
 layout(location = 7) in float vH;
 layout(location = 8) in vec4 vCur;
 layout(location = 9) in vec4 vPrev;
+#ifdef SHADOW_PASS
+// The sun shadow map (grass_shadow.frag.inc): depth only, the blade's cut-out shape from its alpha.
+void main() {
+  if (texture(texAlbedo, vec3(vUV, vLayer)).a < 0.5) discard;
+}
+#else
 layout(location = 0) out vec4 outC;      // HDR radiance, alpha = coverage
 layout(location = 1) out vec2 outVel;    // motion vector
 
@@ -39,13 +45,17 @@ void main() {
   Surface s = surfaceDefault(alb, N);
   s.rough = clamp(nm.z * u.gD.w, 0.05, 1.0);
   s.ao = vTint.a;
-  s.shadow = mix(0.35, 1.0, smoothstep(0.0, 0.85, vH)) * vTint.a;   // the lawn shades itself toward the roots
+  // the lawn shades itself toward the roots (finer than the shadow map sees); without the map, the pills'
+  // fake contact shadows stand in for real ones
+  s.shadow = mix(0.35, 1.0, smoothstep(0.0, 0.85, vH)) * (u.shd0.x > 0.5 ? 1.0 : vTint.a);
   s.wrap = 0.35;
   s.trans = u.gD.x * (1.0 - nm.w * 0.6);                              // thinner edges let more light through
   s.transTint = vec3(0.9, 1.0, 0.55);
   s.spec = u.gD.y;
+  s.contactK = u.shd2.w;
 
   // ---- Stages 2-4
   outC = vec4(shadeScene(s, vPos), clamp(a, 0.0, 1.0));
   outVel = motionVector(vCur, vPrev);
 }
+#endif

@@ -13,20 +13,24 @@
 //   ambient (2x1)               cosine-weighted sky light for upward and downward normals (sky_ambient.frag)
 // UBO: sky0 = model, sun illuminance (top of atmosphere), mie g, ambient scale
 //      sky1 = rayleigh, mie, ozone scale, ground albedo;   sky2 = altitude km, multiple scattering, disc, debug
+//      sky4 = planet radius km, atmosphere thickness km, Rayleigh scale height km, Mie scale height km
+//      sky5 = ozone layer centre km, ozone layer half width km, Mie absorption fraction, night sky glow
 const float PI = 3.14159265;
-const float R_BOT = 6360.0, R_TOP = 6460.0;
+#define R_BOT (u.sky4.x)
+#define R_TOP (u.sky4.x + u.sky4.y)
 const vec3 RAY_S = vec3(5.802, 13.558, 33.1) * 1e-3;
-const float MIE_S = 3.996e-3, MIE_A = 0.444e-3;
+const float MIE_EXT = 4.44e-3;   // Mie extinction at sea level; split into scattering and absorption by sky5.z (Earth ~0.1)
 const vec3 OZONE_A = vec3(0.650, 1.881, 0.085) * 1e-3;
 
 struct Medium { vec3 scatR; float scatM; vec3 ext; };
 Medium mediumAt(float r) {
   float h = max(r - R_BOT, 0.0);
   Medium m;
-  float dR = exp(-h / 8.0) * u.sky1.x, dM = exp(-h / 1.2) * u.sky1.y, dO = max(0.0, 1.0 - abs(h - 25.0) / 15.0) * u.sky1.z;
+  float dR = exp(-h / u.sky4.z) * u.sky1.x, dM = exp(-h / u.sky4.w) * u.sky1.y;
+  float dO = max(0.0, 1.0 - abs(h - u.sky5.x) / u.sky5.y) * u.sky1.z;
   m.scatR = RAY_S * dR;
-  m.scatM = MIE_S * dM;
-  m.ext = m.scatR + vec3((MIE_S + MIE_A) * dM) + OZONE_A * dO;
+  m.scatM = MIE_EXT * (1.0 - u.sky5.z) * dM;
+  m.ext = m.scatR + vec3(MIE_EXT * dM) + OZONE_A * dO;
   return m;
 }
 float phaseRayleigh(float c) { return 3.0 / (16.0 * PI) * (1.0 + c * c); }

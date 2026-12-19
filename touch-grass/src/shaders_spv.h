@@ -162,4 +162,22 @@ SPV(spv_sensor_view_frag, x)
 SPV(spv_bufview_frag, x)
 #include "spv/bufview.frag.inc"
 ;
+SPV(spv_shadow_depth_frag, x)
+#include "spv/shadow_depth.frag.inc"
+;
+SPV(spv_grass_shadow_frag, x)
+#include "spv/grass_shadow.frag.inc"
+;
+SPV(spv_glass_frag, x)
+#include "spv/glass.frag.inc"
+;
+SPV(spv_scene_hist_frag, x)
+#include "spv/scene_hist.frag.inc"
+;
+SPV(spv_gi_frag, x)
+#include "spv/gi.frag.inc"
+;
+SPV(spv_vol_light_frag, x)
+#include "spv/vol_light.frag.inc"
+;
 #undef SPV

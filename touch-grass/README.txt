@@ -19,6 +19,7 @@ Controls
                    F9 FOCUS  F10 SHUTTER  F12 CAMERA
                    Shift+F1 SKY  Shift+F2 CLOUDS  Shift+F3 WEATHER  Shift+F4 LENS DIRT  Shift+F5 RIG
                    Shift+F6 PROCESS  Shift+F7 CODEC  Shift+F8 GRADE  Shift+F9 PLAYER  Shift+F10 SYSTEM
+                   Shift+F12 SHADOWS  Ctrl+F1 SHADING  Ctrl+F2 VOLUMETRIC
                  The binds are always shown along the bottom of the screen (show_binds 0 hides them).
   Esc            free the mouse (click to grab it again)
   F11 / Alt+Enter  fullscreen / window
@@ -51,11 +52,11 @@ The render pipeline
 Every frame runs these 12 stages in this order. Most of the later ones are placeholders for now, ready to be
 filled in one at a time. Type "pipeline" in the console, or set show_pipeline 1, to see each stage with its
 GPU time.
-   1  Geometry & Material          scene shaders fill a Surface (albedo, normal, roughness...)   lighting.glsl
-   2  Physically Based Lighting    sun: wrapped diffuse, GGX specular, translucency               lighting.glsl
-   3  GI & Reflections             sky hemisphere light + sky reflection (placeholder)           lighting.glsl
+   1  Geometry & Material          metallic/roughness Surface, SSS, emissive; the glass pill     lighting.glsl, glass.frag
+   2  Physically Based Lighting    sun: GGX + Smith + multiscatter, shadow map (PCSS), contact   lighting.glsl, shadows.h
+   3  GI & Reflections             sky IBL, screen-space reflections, screen-space GI           lighting.glsl, gi.frag
    4  Volumetrics & Atmosphere     physical sky, volumetric clouds + shadows, aerial perspective, sky_*, cloud*, ibl_*,
-                                   fog, haze, shafts, sky IBL                                     volumetrics.frag
+                                   ray-marched shadowed fog, height fog, haze, sky IBL            vol_light, volumetrics.frag
    5  HDR Scene Buffer             RGBA16F radiance, RG16F velocity, D32 depth -> R32F linear depth
    6  Camera Lens Simulation       projection/fisheye, distortion, CA, vignetting, softness      lens.frag
    7  Optical Aberrations          DoF; then shutter, lens dirt + bloom + halation (pre-sensor)  optics.frag, lens_dirt.frag
@@ -86,6 +87,44 @@ the graph then
 Console: "graph" lists the passes (and which got culled), the textures and the pooled images with GPU ms.
 show_buffer shows a stage 5 buffer on screen: 1 depth, 2 velocity (hue = direction, velocity_view_scale
 amplifies it), 3 the raw HDR scene, 4 HDR overexposure (red above 1.0, magenta above 16).
+
+Shading, shadows, GI (stages 1-4)
+--------------------------------
+src/shadows.h + shaders/lighting.glsl, gi.frag, scene_hist.frag, vol_light.frag, glass.frag. Every setting is in
+the SHADOWS (Shift+F12), SHADING (Ctrl+F1) and VOLUMETRIC (Ctrl+F2) menus; each part switches off on its own.
+  - Materials: the metallic/roughness workflow (base colour, metalness, roughness), occlusion, emission,
+    thin translucency (blades) and subsurface scattering (thick things). By the spawn stand three test pills
+    (props): glass, polished gold (metal) and jade (subsurface). The players' plastic has its own roughness /
+    metalness / SSS, and their visors glow (pill_emissive).
+  - GGX microfacet BRDF: Trowbridge-Reitz distribution (widened for the sun's disc), height-correlated Smith
+    visibility, Schlick Fresnel, and multiple-scattering energy compensation (brdf_multiscatter) so rough
+    metals don't lose light. The diffuse gets what the specular leaves.
+  - Image-based lighting: the sky + clouds captured every frame, prefiltered GGX levels + irradiance, split-sum,
+    with specular occlusion and multi-bounce AO (Jimenez).
+  - Sun shadow map: one shadow_res^2 orthographic map around you (shadow_range), its centre snapped to whole
+    texels so edges don't crawl. Pills, props and grass blades cast. Filtering: hard, PCF, or PCSS (default) where
+    the blocker distance and the sun's real angular size set the penumbra (shadow_softness exaggerates it).
+  - Contact shadows: a short screen-space ray toward the sun through last frame's depth, for occluders too small
+    for the map.
+  - Screen-space reflections: a ray through last frame's scene (reprojected, refined by bisection) on glossy
+    surfaces (ssr_max_rough), fading to the IBL off screen and on rougher surfaces.
+  - Screen-space GI, multi-bounce: rays from every pixel through the scene's depth gather the light of what they
+    hit (and take away the sky they hide). That light already holds last frame's GI, so a bounce is added every
+    frame. Accumulated over frames at gi_res, read back by the scene next frame. Emissive surfaces light their
+    surroundings through it.
+  - Subsurface scattering: an energy-conserving wrap per colour channel from the mean free path (sss_radius),
+    plus light transmitted through the body toward the sun (Beer-Lambert over the real thickness of the capsule).
+  - Glass: ray traced against its exact capsule per pixel: exact Fresnel, refraction in and out (Snell, total
+    internal reflection), absorption over the path inside, reflections (SSR / IBL + the sun's glint), a coloured
+    analytic shadow. Drawn over the resolved scene and refracting a copy of it.
+  - Volumetric fog and light (vol_march): the nearest vol_dist metres of air are ray marched: height fog made
+    uneven by drifting 3D noise (fog_noise), lit by the sun through the shadow map and the clouds (real shafts
+    from pills and cloud gaps) and by the sky. Beyond it the height fog and haze stay analytic.
+  - light_debug shows each part: 1 albedo, 2 normals, 3 roughness, 4 metalness, 5 AO, 6 sun visibility,
+    7 contact shadows, 8 shadow map texels, 9 GI (green bounce, red occlusion), 10 reflections, 11 direct only,
+    12 indirect only, 13 emission + transmission. Each pass is timed in "graph" / show_pipeline.
+  - More sky settings (SKY menu): planet radius, atmosphere thickness, Rayleigh / Mie scale heights, aerosol
+    absorption, ozone layer height and width, night sky glow, sun limb darkening, stars and their twinkle.
 
 Stage 6: the lens
 -----------------

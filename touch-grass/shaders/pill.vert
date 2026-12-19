@@ -3,7 +3,9 @@
 #include "common.glsl"
 // A capsule built from gl_VertexIndex: NU around, NV+1 bands from top pole to bottom pole, the middle band is the
 // straight cylinder part. 6 vertices per quad.
-layout(push_constant) uniform PC { vec4 pos; vec4 col; vec4 size; vec4 prev; } pc;   // pos: feet xyz, yaw; size: radius, height; prev: last frame's pos
+// pos: feet xyz, yaw; col: rgb, material (1 player, 2 gold, 3 jade, 4 glass); size: radius, height, 1 = shadow map;
+// prev: last frame's pos
+layout(push_constant) uniform PC { vec4 pos; vec4 col; vec4 size; vec4 prev; } pc;
 layout(location = 0) out vec3 vPos;
 layout(location = 1) out vec3 vN;
 layout(location = 2) out vec3 vLocal;
@@ -34,6 +36,6 @@ void main() {
   vN = vec3(nz.x, n.y, nz.y);
   vPos = wp;
   vCur = u.viewProj * vec4(wp, 1.0);
-  gl_Position = sceneClip(wp, vCur);
+  gl_Position = pc.size.z > 0.5 ? u.shadowVP * vec4(wp, 1.0) : sceneClip(wp, vCur);
   vPrev = u.prevViewProj * vec4(place(lp, pc.prev), 1.0);
 }

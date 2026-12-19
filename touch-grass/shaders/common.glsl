@@ -81,6 +81,23 @@ layout(set = 0, binding = 0) uniform U {
   vec4 cld3;      //   ground fog extinction /m, fog scale height (m), fog phase g, cloud history weight
   vec4 cld4;      //   march steps, light steps, max distance (m), cloud debug
   vec4 cld5;      //   sun angular radius (rad), IBL on, reflection strength, frame jitter 0..1
+  vec4 sky4;      // sky: planet radius km, atmosphere thickness km, Rayleigh scale height km, Mie scale height km
+  vec4 sky5;      //   ozone centre km, ozone half width km, Mie absorption fraction, night sky glow
+  vec4 sky6;      //   sun limb darkening, stars, star twinkle, 0
+  mat4 shadowVP;  // sun shadow map (src/shadows.h): world -> xy -1..1, z 0..1 (1 = toward the sun)
+  vec4 shd0;      //   on, texel size (m), filter (0 hard, 1 PCF, 2 PCSS), penumbra angle (tan of the sun's radius x softness)
+  vec4 shd1;      //   normal offset (texels), map half size (m), depth range (m), PCF taps
+  vec4 shd2;      //   contact shadows on, length (m), steps, strength on grass
+  vec4 ss0;       // screen space (src/shadows.h): SSR on, max roughness, steps, thickness (m)
+  vec4 ss1;       //   SSR max distance (m), history valid, history w, history h
+  vec4 gi0;       //   GI on, strength, occlusion, rays
+  vec4 gi1;       //   steps, max distance (m), history weight, thickness (m)
+  vec4 brdf0;     // shading: GGX multiscatter, specular occlusion, multi-bounce AO, light_debug view
+  vec4 mat0;      // materials: pill roughness, pill metalness, pill SSS, pill emissive
+  vec4 mat1;      //   SSS mean free path (m), glass IOR, glass roughness, glass absorption (1/m)
+  vec4 glassP;    //   glass pill feet xyz, props on
+  vec4 vol0;      // volumetric fog march: on, steps, distance (m), noise amount
+  vec4 vol1;      //   noise size (m), noise drift (m/s), 0, 0
 } u;
 // the physical sky's tables (persistent images, written by the sky passes before the scene)
 layout(set = 0, binding = 4) uniform sampler2D skyTransLUT;   // transmittance (r, mu)
@@ -89,6 +106,10 @@ layout(set = 0, binding = 6) uniform sampler2D skyAmbLUT;     // sky light: x 0 
 layout(set = 0, binding = 7) uniform sampler3D cloudNoise;    // tiling 64^3: Perlin-Worley, Worley x3 (src/clouds.h)
 layout(set = 0, binding = 8) uniform sampler2D cloudShadowMap;// sunlight through the cloud layer around the camera
 layout(set = 0, binding = 9) uniform sampler2DArray iblMap;   // equirect sky + clouds: 0 sharp, 1-4 GGX rough .25-1, 5 irradiance
+layout(set = 0, binding = 10) uniform sampler2DShadow sunShadowCmp; // sun shadow map, hardware 2x2 compare (reverse: lit if ref >= map)
+layout(set = 0, binding = 11) uniform sampler2D sunShadowRaw;       // the same depths, for the PCSS blocker search
+layout(set = 0, binding = 12) uniform sampler2D sceneHist;          // last frame's HDR scene (rgb) + linear depth (a), half res
+layout(set = 0, binding = 13) uniform sampler2D giTex;              // screen-space GI from last frame: bounce - occlusion (rgb), depth (a)
 
 // The sun through the clouds at a world position (1 = clear).
 float cloudShadow(vec3 P) {
@@ -107,13 +128,13 @@ vec3 iblSpecular(vec3 R, float rough) {
 }
 vec3 iblDiffuse(vec3 N) { return texture(iblMap, vec3(iblUV(N), 5.0)).rgb; }   // cosine-weighted radiance (E / pi)
 // Split-sum environment BRDF, analytic fit (Karis, "Physically Based Shading on Mobile")
-vec3 envBRDF(vec3 f0, float rough, float nv) {
+vec2 envBRDFab(float rough, float nv) {   // scale and bias on F0: the GGX directional albedo is x + y
   const vec4 c0 = vec4(-1.0, -0.0275, -0.572, 0.022), c1 = vec4(1.0, 0.0425, 1.04, -0.04);
   vec4 r = rough * c0 + c1;
   float a004 = min(r.x * r.x, exp2(-9.28 * nv)) * r.x + r.y;
-  vec2 AB = vec2(-1.04, 1.04) * a004 + r.zw;
-  return f0 * AB.x + AB.y;
+  return vec2(-1.04, 1.04) * a004 + r.zw;
 }
+vec3 envBRDF(vec3 f0, float rough, float nv) { vec2 AB = envBRDFab(rough, nv); return f0 * AB.x + AB.y; }
 
 // Signed blur circle radius in output pixels for a view depth (metres): + nearer than focus, - farther.
 float cocAt(float depth) { return clamp(u.cam0.x * (1.0 / max(depth, 0.01) - u.cam0.y), -u.cam0.z, u.cam0.z); }
@@ -191,7 +212,10 @@ vec2 skyViewUV(vec3 d) {
   float c = (la > 1e-5 && ls > 1e-5) ? dot(a, s) / (la * ls) : 1.0;
   return vec2(acos(clamp(c, -1.0, 1.0)) / 3.14159265, 0.5 + 0.5 * t);
 }
-vec3 skyAmbient(float ny) { return texture(skyAmbLUT, vec2(mix(0.25, 0.75, ny * 0.5 + 0.5), 0.5)).rgb * u.sky0.y; }
+// The night sky's own faint light (airglow + starlight + zodiacal light): ~1e-3 of a clear day's sky, bluish,
+// brighter toward the horizon (longer path through the glowing layer). sky_night scales it.
+vec3 nightGlow(float y) { return u.sky5.w * 2e-4 * vec3(0.32, 0.42, 1.0) * (1.6 - 0.6 * clamp(y, 0.0, 1.0)); }
+vec3 skyAmbient(float ny) { return texture(skyAmbLUT, vec2(mix(0.25, 0.75, ny * 0.5 + 0.5), 0.5)).rgb * u.sky0.y + nightGlow(1.0) * (ny * 0.35 + 0.65); }
 float skyRain() { return u.cld1.w > 0.5 ? 0.0 : u.env0.x; }   // with volumetric clouds, the clouds are the overcast
 vec3 overcast(vec3 c) {   // rain: the cloud deck is grey (clouds aren't simulated yet)
   return mix(c, vec3(dot(c, vec3(0.2126, 0.7152, 0.0722)) * 0.85), skyRain() * 0.85);
@@ -199,8 +223,8 @@ vec3 overcast(vec3 c) {   // rain: the cloud deck is grey (clouds aren't simulat
 vec3 skyColor(vec3 d) {
   if (u.sky0.x > 0.5) {   // the physical atmosphere (sky_common.glsl); below the horizon: the ground's light
     vec3 h = normalize(vec3(d.x, max(d.y, 0.0), d.z) + vec3(0.0, 1e-4, 0.0));
-    vec3 c = texture(skyViewLUT, skyViewUV(h)).rgb * u.sky0.y;
-    if (d.y < 0.0) c = mix(c, texture(skyAmbLUT, vec2(0.25, 0.5)).rgb * u.sky0.y, smoothstep(0.0, 0.08, -d.y));
+    vec3 c = texture(skyViewLUT, skyViewUV(h)).rgb * u.sky0.y + nightGlow(h.y);
+    if (d.y < 0.0) c = mix(c, texture(skyAmbLUT, vec2(0.25, 0.5)).rgb * u.sky0.y + nightGlow(0.0) * 0.3, smoothstep(0.0, 0.08, -d.y));
     return overcast(c);
   }
   float y = d.y;

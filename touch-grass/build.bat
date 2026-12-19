@@ -23,6 +23,8 @@ if not exist src\spv mkdir src\spv
 for %%f in (shaders\*.vert shaders\*.frag) do (
   "%GLSLC%" --target-env=vulkan1.0 -O -mfmt=c -o "src\spv\%%~nxf.inc" "%%f" || goto shaderfail
 )
+rem the grass blades' sun shadow map pass: grass.frag cut down to its alpha test
+"%GLSLC%" --target-env=vulkan1.0 -O -mfmt=c -DSHADOW_PASS -o "src\spv\grass_shadow.frag.inc" shaders\grass.frag || goto shaderfail
 :compiler
 rem A running game locks its exe; Windows still lets a running exe be renamed, so move locked ones aside.
 del /q touchgrass_old*.exe >nul 2>nul

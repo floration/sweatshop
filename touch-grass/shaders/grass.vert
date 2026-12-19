@@ -7,7 +7,7 @@
 // fewer of them, and each blade decides from its own distance whether it is still in (shrinking out near the cut,
 // and widening to keep the lawn covered). Wind after GPU Gems ch.7: travelling sine waves plus a scrolling gust
 // noise, stronger toward the tip; the blade bends on a quadratic curve and keeps roughly its length.
-layout(push_constant) uniform PC { vec4 tile; vec4 lod; } pc;   // tile: x0, z0, index, blades in a full tile; lod.x: segments
+layout(push_constant) uniform PC { vec4 tile; vec4 lod; } pc;   // tile: x0, z0, index, blades in a full tile; lod.x: segments, lod.y: 1 = sun shadow map
 
 layout(location = 0) out vec2 vUV;
 layout(location = 1) out vec3 vPos;
@@ -119,6 +119,6 @@ void main() {
   vLayer = layer;
   vH = s;
   vCur = u.viewProj * vec4(pos, 1.0);
-  gl_Position = sceneClip(pos, vCur);
+  gl_Position = pc.lod.y > 0.5 ? u.shadowVP * vec4(pos, 1.0) : sceneClip(pos, vCur);
   vPrev = u.prevViewProj * vec4(prevPos, 1.0);
 }

@@ -11,8 +11,9 @@
 #pragma once
 
 static const unsigned SKY_TRANS_W = 256, SKY_TRANS_H = 64, SKY_MS_W = 32, SKY_VIEW_W = 192, SKY_VIEW_H = 108;
+static const int SKY_KEYS = 13;
 struct SkyState {
-  float key[6] = {-1, -1, -1, -1, -1, -1};   // the settings the static tables were built with
+  float key[SKY_KEYS] = {-1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1};   // the settings the static tables were built with
   bool rebuild = true;
   float sunT[3] = {1, 1, 1};                 // transmittance from the top of the atmosphere to the camera, toward the sun
   float mieScale = 1;
@@ -24,9 +25,9 @@ static float skyMieScale() {   // the column's aerosols: the sky_mie setting, sw
 }
 // Same model as sky_common.glsl (km).
 static void skySunTransmittance(float sunY, float out[3]) {
-  const float RB = 6360.f, RT = 6460.f;
+  const float RB = CV(sky_planet_radius), RT = RB + CV(sky_thickness);
   const float RS[3] = {5.802e-3f, 13.558e-3f, 33.1e-3f}, OZ[3] = {0.650e-3f, 1.881e-3f, 0.085e-3f};
-  const float MS = 3.996e-3f, MA = 0.444e-3f;
+  const float MEXT = 4.44e-3f;
   float r = RB + tmax(CV(sky_altitude), 0.f) + 0.002f, mu = sunY;
   float b = r * mu, dG = b * b - (r * r - RB * RB);
   if (dG >= 0.f && -b - sqrtf(dG) > 0.f) { out[0] = out[1] = out[2] = 0.f; return; }   // below the horizon
@@ -37,22 +38,31 @@ static void skySunTransmittance(float sunY, float out[3]) {
   for (int i = 0; i < N; i++) {
     float t = (i + 0.5f) * dt;
     float h = sqrtf(r * r + t * t + 2.f * r * mu * t) - RB;
-    float dR = expf(-h / 8.f) * CV(sky_rayleigh), dM = expf(-h / 1.2f) * SKY.mieScale;
-    float dO = tmax(0.f, 1.f - fabsf(h - 25.f) / 15.f) * CV(sky_ozone);
-    for (int c = 0; c < 3; c++) od[c] += (RS[c] * dR + (MS + MA) * dM + OZ[c] * dO) * dt;
+    float dR = expf(-h / CV(sky_rayleigh_height)) * CV(sky_rayleigh), dM = expf(-h / CV(sky_mie_height)) * SKY.mieScale;
+    float dO = tmax(0.f, 1.f - fabsf(h - CV(sky_ozone_height)) / CV(sky_ozone_width)) * CV(sky_ozone);
+    for (int c = 0; c < 3; c++) od[c] += (RS[c] * dR + MEXT * dM + OZ[c] * dO) * dt;
   }
   for (int c = 0; c < 3; c++) out[c] = expf(-od[c]);
 }
 static void skyUpdate(float sunY) {
   SkyState& S = SKY;
   S.mieScale = skyMieScale();
-  float k[6] = {CV(sky_rayleigh), S.mieScale, CV(sky_ozone), CV(sky_ground_albedo), CV(sky_model), 0};
+  float k[SKY_KEYS] = {CV(sky_rayleigh), S.mieScale, CV(sky_ozone), CV(sky_ground_albedo), CV(sky_model), 0,
+                       CV(sky_planet_radius), CV(sky_thickness), CV(sky_rayleigh_height), CV(sky_mie_height),
+                       CV(sky_ozone_height), CV(sky_ozone_width), CV(sky_mie_absorb)};
   // (0.5% steps: the weather nudges the aerosols every frame; rebuilding for less would gain nothing visible)
-  for (int i = 0; i < 6; i++) if (fabsf(k[i] - S.key[i]) > 5e-3f * tmax(1.f, fabsf(k[i]))) S.rebuild = true;
+  for (int i = 0; i < SKY_KEYS; i++) if (fabsf(k[i] - S.key[i]) > 5e-3f * tmax(1.f, fabsf(k[i]))) S.rebuild = true;
   if (S.rebuild) memcpy(S.key, k, sizeof k);
   skySunTransmittance(sunY, S.sunT);
 }
 static bool skyOn() { return CV(sky_model) > 0.5f; }
+// sky4-6 (common.glsl): the planet, the layers, the night
+static void skyUBO2(float o[3][4]) {
+  float v[3][4] = {{CV(sky_planet_radius), CV(sky_thickness), CV(sky_rayleigh_height), CV(sky_mie_height)},
+                   {CV(sky_ozone_height), CV(sky_ozone_width), CV(sky_mie_absorb), CV(sky_night)},
+                   {CV(sky_limb), CV(sky_stars), CV(sky_star_twinkle), 0.f}};
+  memcpy(o, v, sizeof v);
+}
 // sky0-3 (common.glsl)
 static void skyUBO(float o[4][4]) {
   float skyIllum = CV(sun_intensity) * (1.f - 0.6f * CV(env_rain));   // the cloud deck still glows when it rains

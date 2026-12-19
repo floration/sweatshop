@@ -139,6 +139,17 @@
   X(sky_time_speed,     0.f,    0.f,    600.f,  1.f,    "SKY",     "game hours per real minute (0 = the clock stands still)") \
   X(sky_latitude,       45.f,   -90.f,  90.f,   0.5f,   "SKY",     "latitude, degrees") \
   X(sky_day,            172.f,  1.f,    365.f,  1.f,    "SKY",     "day of the year (172 = midsummer)") \
+  X(sky_planet_radius,  6360.f, 100.f,  20000.f,10.f,   "SKY",     "planet radius, km (smaller: the horizon dips, twilight lasts longer)") \
+  X(sky_thickness,      100.f,  20.f,   400.f,  1.f,    "SKY",     "atmosphere thickness, km") \
+  X(sky_rayleigh_height,8.f,    1.f,    30.f,   0.1f,   "SKY",     "air scale height, km (its density falls by e every this much)") \
+  X(sky_mie_height,     1.2f,   0.1f,   10.f,   0.05f,  "SKY",     "aerosol scale height, km (higher: the haze reaches further up)") \
+  X(sky_mie_absorb,     0.1f,   0.f,    0.9f,   0.01f,  "SKY",     "share of the aerosols' extinction that's absorbed (soot, smog) rather than scattered") \
+  X(sky_ozone_height,   25.f,   5.f,    60.f,   0.5f,   "SKY",     "ozone layer centre, km") \
+  X(sky_ozone_width,    15.f,   2.f,    40.f,   0.5f,   "SKY",     "ozone layer half thickness, km") \
+  X(sky_night,          1.f,    0.f,    20.f,   0.1f,   "SKY",     "night sky glow (airglow + starlight); 1 = a moonless night in the country") \
+  X(sky_limb,           1.f,    0.f,    1.6f,   0.01f,  "SKY",     "limb darkening of the sun's disc (1 = the real sun, 0 = a flat disc)") \
+  X(sky_stars,          1.f,    0.f,    10.f,   0.05f,  "SKY",     "star brightness (they only show once the sky is dark)") \
+  X(sky_star_twinkle,   0.5f,   0.f,    2.f,    0.01f,  "SKY",     "star twinkle (scintillation), stronger toward the horizon") \
   X(clouds,             1.f,    0.f,    1.f,    1.f,    "CLOUDS",  "volumetric clouds") \
   X(cloud_coverage,     0.45f,  0.f,    1.f,    0.01f,  "CLOUDS",  "how much of the sky is cloud (the weather moves it around this)") \
   X(cloud_density,      0.03f,  0.001f, 0.3f,   0.001f, "CLOUDS",  "extinction per metre in a cloud's densest part (0.03 = ~130 m visibility inside)") \
@@ -228,7 +239,53 @@
   X(low_latency,        1.f,    0.f,    1.f,    1.f,    "SYSTEM",  "1 frame in flight + input read after the GPU/display waits (0 = 2 frames in flight, a bit more fps)") \
   X(render_scale,       1.f,    0.5f,   2.f,    0.05f,  "SYSTEM",  "scene resolution vs the screen (raise for sharper, lower for speed)") \
   X(show_fps,           1.f,    0.f,    1.f,    1.f,    "SYSTEM",  "fps and blade count in the corner") \
-  X(show_binds,         1.f,    0.f,    1.f,    1.f,    "SYSTEM",  "the menu key binds along the bottom of the screen")
+  X(show_binds,         1.f,    0.f,    1.f,    1.f,    "SYSTEM",  "the menu key binds along the bottom of the screen") \
+  X(shadows,            1.f,    0.f,    1.f,    1.f,    "SHADOWS", "sun shadow map (pills, props and grass cast; everything receives)") \
+  X(shadow_res,         2048.f, 512.f,  4096.f, 512.f,  "SHADOWS", "shadow map resolution (texels per side)") \
+  X(shadow_range,       30.f,   5.f,    120.f,  1.f,    "SHADOWS", "half size of the area around you the map covers, m (smaller = sharper)") \
+  X(shadow_filter,      2.f,    0.f,    2.f,    1.f,    "SHADOWS", "0 hard, 1 PCF (fixed soft edge), 2 PCSS (penumbra from the sun's size and the occluder's distance)") \
+  X(shadow_softness,    1.f,    0.f,    40.f,   0.1f,   "SHADOWS", "PCSS penumbra vs the real sun's 0.53 degrees") \
+  X(shadow_taps,        16.f,   4.f,    16.f,   1.f,    "SHADOWS", "filter taps (each a hardware 2x2 compare)") \
+  X(shadow_bias,        1.5f,   0.f,    6.f,    0.05f,  "SHADOWS", "normal offset in texels (against shadow acne; too much and shadows detach)") \
+  X(shadow_grass,       1.f,    0.f,    1.f,    1.f,    "SHADOWS", "grass blades cast into the shadow map") \
+  X(contact_shadows,    1.f,    0.f,    1.f,    1.f,    "SHADOWS", "screen-space contact shadows (small occluders the map misses)") \
+  X(contact_length,     0.35f,  0.02f,  2.f,    0.01f,  "SHADOWS", "how far the contact shadow ray goes toward the sun, m") \
+  X(contact_steps,      12.f,   4.f,    32.f,   1.f,    "SHADOWS", "contact shadow ray steps") \
+  X(contact_grass,      0.5f,   0.f,    1.f,    0.01f,  "SHADOWS", "contact shadow strength on the grass (its blades already shade their roots)") \
+  X(brdf_multiscatter,  1.f,    0.f,    1.f,    1.f,    "SHADING", "GGX multiple-scattering energy compensation (rough metals keep their brightness)") \
+  X(spec_occlusion,     1.f,    0.f,    1.f,    1.f,    "SHADING", "specular occlusion from the AO (no sky reflection in crevices)") \
+  X(ao_multibounce,     1.f,    0.f,    1.f,    1.f,    "SHADING", "multi-bounce AO: light bouncing inside occluded spots comes back, tinted by the albedo") \
+  X(ssr,                1.f,    0.f,    1.f,    1.f,    "SHADING", "screen-space reflections (from last frame's scene), else the sky IBL") \
+  X(ssr_max_rough,      0.4f,   0.f,    1.f,    0.01f,  "SHADING", "roughest surface that gets screen-space reflections") \
+  X(ssr_steps,          24.f,   4.f,    64.f,   1.f,    "SHADING", "reflection ray steps (then 5 bisection steps)") \
+  X(ssr_thickness,      0.35f,  0.02f,  2.f,    0.01f,  "SHADING", "how thick a surface in the depth buffer counts as, m") \
+  X(ssr_dist,           25.f,   1.f,    100.f,  0.5f,   "SHADING", "longest reflection ray, m") \
+  X(gi,                 1.f,    0.f,    1.f,    1.f,    "SHADING", "screen-space global illumination (multi-bounce over frames)") \
+  X(gi_strength,        1.f,    0.f,    4.f,    0.01f,  "SHADING", "bounced light (1 = physical)") \
+  X(gi_occlusion,       0.6f,   0.f,    1.f,    0.01f,  "SHADING", "sky light taken away where a GI ray hits something (1 = physical; grass already has AO)") \
+  X(gi_rays,            4.f,    1.f,    16.f,   1.f,    "SHADING", "GI rays per pixel per frame") \
+  X(gi_steps,           10.f,   2.f,    32.f,   1.f,    "SHADING", "GI ray steps") \
+  X(gi_dist,            4.f,    0.2f,   20.f,   0.1f,   "SHADING", "GI ray length, m") \
+  X(gi_thickness,       0.6f,   0.05f,  4.f,    0.01f,  "SHADING", "how thick a surface in the depth buffer counts as for GI, m") \
+  X(gi_history,         0.9f,   0.f,    0.98f,  0.01f,  "SHADING", "GI temporal accumulation (0 = this frame only, noisy)") \
+  X(gi_res,             0.5f,   0.25f,  1.f,    0.25f,  "SHADING", "resolution of the scene history (GI, reflections, contact shadows) vs the scene") \
+  X(pill_roughness,     0.55f,  0.02f,  1.f,    0.01f,  "SHADING", "players' plastic: roughness") \
+  X(pill_metalness,     0.f,    0.f,    1.f,    0.01f,  "SHADING", "players' plastic: metalness") \
+  X(pill_sss,           0.35f,  0.f,    1.f,    0.01f,  "SHADING", "players' plastic: subsurface scattering") \
+  X(pill_emissive,      3.f,    0.f,    50.f,   0.1f,   "SHADING", "the visor's glow (radiance; a sunlit white wall is ~1)") \
+  X(sss_radius,         0.02f,  0.001f, 0.2f,   0.001f, "SHADING", "subsurface mean free path, m (how far light wanders inside)") \
+  X(props,              1.f,    0.f,    1.f,    1.f,    "SHADING", "material test pills by the spawn: glass, gold (metal), jade (subsurface)") \
+  X(glass_ior,          1.5f,   1.f,    2.5f,   0.01f,  "SHADING", "glass index of refraction (1.5 window glass, 1.33 water, 2.42 diamond)") \
+  X(glass_roughness,    0.03f,  0.f,    0.6f,   0.01f,  "SHADING", "glass roughness (frosted)") \
+  X(glass_absorption,   1.2f,   0.f,    20.f,   0.1f,   "SHADING", "glass absorption per metre (Beer-Lambert, green tint)") \
+  X(light_debug,        0.f,    0.f,    13.f,   1.f,    "SHADING", "1 albedo 2 normal 3 rough 4 metal 5 AO 6 sun shadow 7 contact 8 shadow texels 9 GI 10 SSR 11 direct 12 indirect 13 emissive+SSS") \
+  X(vol_march,          1.f,    0.f,    1.f,    1.f,    "VOLUMETRIC","ray-marched volumetric fog + light near you (shadow-mapped shafts, uneven fog)") \
+  X(vol_steps,          32.f,   8.f,    128.f,  1.f,    "VOLUMETRIC","fog march steps") \
+  X(vol_dist,           80.f,   5.f,    400.f,  1.f,    "VOLUMETRIC","how far the march goes, m (beyond it: analytic fog)") \
+  X(vol_res,            0.5f,   0.25f,  1.f,    0.25f,  "VOLUMETRIC","resolution of the fog march vs the scene") \
+  X(fog_noise,          0.5f,   0.f,    1.f,    0.01f,  "VOLUMETRIC","how uneven the ground fog is (0 = smooth height fog)") \
+  X(fog_noise_size,     14.f,   1.f,    200.f,  0.5f,   "VOLUMETRIC","size of the fog's patches, m") \
+  X(fog_drift,          0.6f,   0.f,    10.f,   0.05f,  "VOLUMETRIC","how fast the fog drifts with the wind, m/s")
 
 enum CvarId {
 #define CV_ENUM(n, d, lo, hi, st, g, h) CV_##n,
@@ -574,7 +631,7 @@ static Console con;
 // ---------------------------------------------------------------------------------------------------------------
 // Menus: every cvar category (group) is its own menu on an F key. F1..F10 and F12 for the first 11, the same with
 // SHIFT for the rest (F11 stays fullscreen).
-static const int MENU_KEYS = 11, MAX_MENUS = 2 * MENU_KEYS;
+static const int MENU_KEYS = 11, MAX_MENUS = 3 * MENU_KEYS;
 static const char* menuName[MAX_MENUS];
 static int menuCount = 0;
 static void menusBuild() {
@@ -586,25 +643,26 @@ static void menusBuild() {
   }
 }
 static void menuBind(int m, char* b, size_t n) {
-  int s = m % MENU_KEYS;
-  snprintf(b, n, "%sF%d", m >= MENU_KEYS ? "SHIFT+" : "", s < 10 ? s + 1 : 12);
+  int s = m % MENU_KEYS, bank = m / MENU_KEYS;
+  snprintf(b, n, "%sF%d", bank == 2 ? "CTRL+" : bank == 1 ? "SHIFT+" : "", s < 10 ? s + 1 : 12);
 }
-// virtual key + shift -> menu, or -1
-static int menuFromKey(WPARAM vk, bool shift) {
+// virtual key + shift / ctrl -> menu, or -1
+static int menuFromKey(WPARAM vk, bool shift, bool ctrl = false) {
   if (vk < VK_F1 || vk > VK_F12 || vk == VK_F11) return -1;
   int s = vk == VK_F12 ? 10 : (int)(vk - VK_F1);
-  int m = s + (shift ? MENU_KEYS : 0);
+  int m = s + (ctrl ? 2 * MENU_KEYS : shift ? MENU_KEYS : 0);
   return m < menuCount ? m : -1;
 }
 static int uiLineH();
-static float bindBarH() { return CV(show_binds) > 0.5f ? (float)(2 * (uiLineH() + 2) + 8) * uiK : 0.f; }
-// the binds along the bottom: first bank on one row, the SHIFT bank on the next. The open menu is highlighted.
+static int bindRows() { return (menuCount + MENU_KEYS - 1) / MENU_KEYS; }
+static float bindBarH() { return CV(show_binds) > 0.5f ? (float)(bindRows() * (uiLineH() + 2) + 8) * uiK : 0.f; }
+// the binds along the bottom: one row per bank (F, SHIFT+F, CTRL+F). The open menu is highlighted.
 static void bindBarDraw(int W, int H) {
   if (CV(show_binds) < 0.5f) return;
   int k = uiK;
   float bh = bindBarH(), y0 = H - bh;
   uiRect(0, y0, (float)W, bh, rgba(0, 0, 0, 150));
-  for (int row = 0; row < 2; row++) {
+  for (int row = 0; row < bindRows(); row++) {
     // squeeze the gap to fit the width
     float total = 0; int cnt = 0;
     for (int m = row * MENU_KEYS; m < tmin(menuCount, (row + 1) * MENU_KEYS); m++) {

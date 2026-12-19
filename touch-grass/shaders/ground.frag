@@ -33,7 +33,7 @@ void main() {
     if (pl.w <= 0.0) continue;
     s.ao *= 1.0 - 0.6 * smoothstep(pl.w * 2.2, pl.w * 0.4, length(p - pl.xz)) * clamp(1.0 - pl.y / 2.0, 0.0, 1.0);
   }
-  s.shadow = s.ao * 0.6;   // mostly under grass
+  s.shadow = (u.shd0.x > 0.5 ? 1.0 : s.ao) * 0.6;   // mostly under grass (finer than the shadow map sees)
   outC = vec4(shadeScene(s, P), 1.0);
   outVel = motionVector(cur, prev);
 }

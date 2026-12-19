@@ -53,6 +53,10 @@ struct Player {
 };
 static Player P[MAXP];
 static int me = 0;
+// The material test props by the spawn (props cvar): pills that stand still. Kind as in pill.vert: 2 gold
+// (metal), 3 jade (subsurface scattering), 4 glass (glass.frag).
+struct Prop { float p[3]; int kind; };
+static const Prop PROPS[3] = {{{1.6f, 0.f, -3.4f}, 4}, {{-1.6f, 0.f, -3.4f}, 2}, {{-3.0f, 0.f, -2.4f}, 3}};
 static float gYaw = 0, gPitch = 0;
 
 static HWND hwnd;
@@ -132,6 +136,16 @@ static void simTick() {
   }
   m.yaw = gYaw; m.pitch = gPitch;
   movePlayer(m, wx, wz, jump, sprint, crouch);
+  if (CV(props) > 0.5f)
+    for (const Prop& pr : PROPS) {   // the props are solid
+      float dx = m.p[0] - pr.p[0], dz = m.p[2] - pr.p[2], d = sqrtf(dx * dx + dz * dz);
+      if (d < PR * 2 && m.p[1] < PH) {
+        if (d < 1e-4f) { dx = 1; dz = 0; d = 1; }
+        m.p[0] += dx / d * (PR * 2 - d); m.p[2] += dz / d * (PR * 2 - d);
+        float vn = (m.v[0] * dx + m.v[2] * dz) / d;
+        if (vn < 0) { m.v[0] -= vn * dx / d; m.v[2] -= vn * dz / d; }
+      }
+    }
   for (int s = 0; s < MAXP; s++) {
     Player& o = P[s];
     if (s == me || !o.active) continue;
@@ -160,6 +174,7 @@ static void simTick() {
 #include "camrig.h"
 #include "sky.h"
 #include "clouds.h"
+#include "shadows.h"
 
 struct UBO {
   float viewProj[16], prevViewProj[16];
@@ -175,6 +190,9 @@ struct UBO {
   float env[6][4];
   float sky[4][4];
   float cld[6][4];
+  float sky2[3][4];
+  float shadowVP[16];
+  float shd[3][4], ss[2][4], gi[2][4], brdf[4], mat[3][4], vol[2][4];
 };
 static const int MAXIMG = 8, NFRAMES = 2, MAXUIV = 200000, MAXTS = 96;
 static const int PILL_VERTS = 32 * 17 * 6;
@@ -191,8 +209,8 @@ static const char* STAGE_NAME[12] = {
   "HDR SCENE BUFFER", "CAMERA LENS SIMULATION", "OPTICAL ABERRATIONS", "SENSOR SIMULATION", "EXPOSURE & WHITE BALANCE",
   "DIGITAL IMAGE PROCESSING", "VIDEO COMPRESSION SIMULATION", "COLOR GRADING & OUTPUT"};
 static const char* STAGE_NOTE[12] = {
-  "scene shaders fill a Surface", "sun: wrapped diffuse, GGX, translucency", "sky light + sky reflection (placeholder)",
-  "sky, clouds, aerial persp., fog, shafts, IBL", "RGBA16F color + RG16F velocity + depth", "projection, distortion, CA, vignette, softness", "DoF; lens dirt, bloom, halation (pre-sensor)",
+  "metal/rough Surface, SSS, emissive, glass", "sun: GGX+Smith+multiscatter, PCSS map, contact", "IBL, SSR, screen-space GI (multi-bounce)",
+  "sky, clouds, aerial persp., fog march, IBL", "RGBA16F color + RG16F velocity + depth", "projection, distortion, CA, vignette, softness", "DoF; lens dirt, bloom, halation (pre-sensor)",
   "shutter/rolling, photosites, Bayer", "auto exposure + auto WB", "GT7 tone map, sharpen", "Y'CbCr, chroma sub., DCT, I/P frames",
   "lift/gamma/gain, split tone, dither"};
 
@@ -243,7 +261,8 @@ struct Renderer {
   VkPipeline pCloudShadow, pClouds, pCloudResolve, pIblCapture, pIblFilter;
   Tex cloudNoiseT, cloudShadowT, cloudHist[2];                    // noise (3D), shadow map, on-screen history (ping-pong)
   VkImage iblImg = 0; VkDeviceMemory iblMem = 0; VkImageView iblArray = 0, iblLayer[IBL_LAYERS];   // the sky capture + levels
-  VkSampler sRepeat = 0, sIbl = 0;
+  VkSampler sRepeat = 0, sIbl = 0, sShadow = 0;
+  VkPipeline pShadowPill = 0, pShadowGrass = 0, pGlass = 0, pSceneHist = 0, pGi = 0, pVolLight = 0;   // shadows.h
   VkSampler sLin, sNear, sPost;
   Tex grassAlb, grassNrm, font, dummy;
   VkSwapchainKHR sc = 0; VkExtent2D ext = {0, 0};
@@ -436,8 +455,9 @@ static void rendererInit(HINSTANCE hi) {
 
   // Layouts. Set 0 (every pass): UBO, grass albedo, grass normal/roughness, font, sky transmittance / sky view /
   // sky light tables. Push constants up to 64 bytes.
-  // sky light tables, cloud noise (3D), cloud shadow map, IBL (2D array). Push constants up to 64 bytes.
-  const u32 NSET0 = 10;
+  // sky light tables, cloud noise (3D), cloud shadow map, IBL (2D array), sun shadow map (compare + raw), scene
+  // history, screen-space GI (shadows.h). Push constants up to 64 bytes.
+  const u32 NSET0 = 14;
   VkDescriptorSetLayoutBinding lb[NSET0];
   for (u32 i = 0; i < NSET0; i++) lb[i] = {i, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, 0};
   lb[0] = {0, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, 1, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0};
@@ -520,6 +540,18 @@ static void rendererInit(HINSTANCE hi) {
   R.pBufView = makePipeline(spv_post_vert, sizeof spv_post_vert, spv_bufview_frag, sizeof spv_bufview_frag, postOpt(rpFinal));
   PipeOpt uo; uo.uiVerts = true; uo.blend = true; uo.rp = rpFinal; uo.layout = R.pl;
   R.pUI = makePipeline(spv_ui_vert, sizeof spv_ui_vert, spv_ui_frag, sizeof spv_ui_frag, uo);
+  {  // shadows.h: the sun shadow map (depth only), the glass (over the resolved scene), history, GI, fog march
+    RGShape shS; shS.depth = DEPTH_FMT;
+    PipeOpt so; so.depthTest = true; so.depthWrite = true; so.rp = rgCompatPass(shS); so.layout = R.pl; so.colors = 0;
+    R.pShadowPill = makePipeline(spv_pill_vert, sizeof spv_pill_vert, spv_shadow_depth_frag, sizeof spv_shadow_depth_frag, so);
+    so.strip = true;
+    R.pShadowGrass = makePipeline(spv_grass_vert, sizeof spv_grass_vert, spv_grass_shadow_frag, sizeof spv_grass_shadow_frag, so);
+    PipeOpt go = postOpt(rpPost); go.blend = true;
+    R.pGlass = makePipeline(spv_pill_vert, sizeof spv_pill_vert, spv_glass_frag, sizeof spv_glass_frag, go);
+    R.pSceneHist = fsPipe(spv_scene_hist_frag, sizeof spv_scene_hist_frag, rpPost);
+    R.pGi = fsPipe(spv_gi_frag, sizeof spv_gi_frag, rpPost);
+    R.pVolLight = fsPipe(spv_vol_light_frag, sizeof spv_vol_light_frag, rpPost);
+  }
 
   // Textures
   std::vector<std::vector<u8>> la, ln;
@@ -563,7 +595,16 @@ static void rendererInit(HINSTANCE hi) {
   VKC(vkCreateSampler(V.dev, &smi, 0, &R.sRepeat));
   smi.addressModeV = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;   // equirect: wraps around, not over the poles
   VKC(vkCreateSampler(V.dev, &smi, 0, &R.sIbl));
-  VkDescriptorPoolSize ps[2] = {{VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, NFRAMES}, {VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, NFRAMES * 9}};
+  {  // the sun shadow map's comparison sampler: lit where the reference depth >= the map's (reverse, like the scene)
+    VkFormatProperties fp; vkGetPhysicalDeviceFormatProperties(V.pd, DEPTH_FMT, &fp);
+    bool lin = (fp.optimalTilingFeatures & VK_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_LINEAR_BIT) != 0;
+    VkSamplerCreateInfo sc = {VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO};
+    sc.magFilter = sc.minFilter = lin ? VK_FILTER_LINEAR : VK_FILTER_NEAREST; sc.mipmapMode = VK_SAMPLER_MIPMAP_MODE_NEAREST;
+    sc.addressModeU = sc.addressModeV = sc.addressModeW = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
+    sc.compareEnable = VK_TRUE; sc.compareOp = VK_COMPARE_OP_GREATER_OR_EQUAL; sc.maxLod = 0;
+    VKC(vkCreateSampler(V.dev, &sc, 0, &R.sShadow));
+  }
+  VkDescriptorPoolSize ps[2] = {{VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, NFRAMES}, {VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, NFRAMES * (NSET0 - 1)}};
   VkDescriptorPoolCreateInfo dpi = {VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO};
   dpi.maxSets = NFRAMES; dpi.poolSizeCount = 2; dpi.pPoolSizes = ps;
   VKC(vkCreateDescriptorPool(V.dev, &dpi, 0, &R.dpool));
@@ -598,7 +639,8 @@ static void rendererInit(HINSTANCE hi) {
     VkImageLayout ro = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
     VkDescriptorImageInfo di[NSET0 - 1] = {{R.sLin, R.grassAlb.view, ro}, {R.sLin, R.grassNrm.view, ro}, {R.sNear, R.font.view, ro},
                                    {R.sPost, R.skyTrans.view, ro}, {R.sPost, R.skyView.view, ro}, {R.sPost, R.skyAmb.view, ro},
-                                   {R.sRepeat, R.cloudNoiseT.view, ro}, {R.sPost, R.cloudShadowT.view, ro}, {R.sIbl, R.iblArray, ro}};
+                                   {R.sRepeat, R.cloudNoiseT.view, ro}, {R.sPost, R.cloudShadowT.view, ro}, {R.sIbl, R.iblArray, ro},
+                                   {R.sPost, R.dummy.view, ro}, {R.sNear, R.dummy.view, ro}, {R.sPost, R.dummy.view, ro}, {R.sPost, R.dummy.view, ro}};
     VkWriteDescriptorSet wd[NSET0] = {};
     for (u32 i = 0; i < NSET0; i++) { wd[i].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET; wd[i].dstSet = f.ds; wd[i].dstBinding = i; wd[i].descriptorCount = 1; }
     wd[0].descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER; wd[0].pBufferInfo = &dbi;
@@ -614,6 +656,36 @@ static void makePersistent(Tex& t, VkFormat fmt, u32 w, u32 h) {
   if (t.img) { vkDestroyImageView(V.dev, t.view, 0); vkDestroyImage(V.dev, t.img, 0); vkFreeMemory(V.dev, t.mem, 0); }
   makeImage(fmt, w, h, 1, 1, VK_SAMPLE_COUNT_1_BIT, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT, &t.img, &t.mem);
   t.view = makeView(t.img, fmt, VK_IMAGE_VIEW_TYPE_2D, 1, 1);
+}
+
+// Point a set 0 image binding somewhere else, in every frame's set (or one frame's: its fence has signalled).
+static void set0Image(u32 binding, VkSampler s, VkImageView v, int frame = -1) {
+  for (int i = 0; i < NFRAMES; i++) {
+    if (frame >= 0 && i != frame) continue;
+    VkDescriptorImageInfo di = {s, v, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
+    VkWriteDescriptorSet w = {VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
+    w.dstSet = R.fr[i].ds; w.dstBinding = binding; w.descriptorCount = 1;
+    w.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER; w.pImageInfo = &di;
+    vkUpdateDescriptorSets(V.dev, 1, &w, 0, 0);
+  }
+}
+// shadows.h's persistent images, (re)made when their size changes. Each is cleared by the graph before first use.
+static void makeShadowMap(int res) {
+  vkDeviceWaitIdle(V.dev);
+  rgForgetFramebuffers();
+  if (SH.img) { vkDestroyImageView(V.dev, SH.view, 0); vkDestroyImage(V.dev, SH.img, 0); vkFreeMemory(V.dev, SH.mem, 0); }
+  makeImage(DEPTH_FMT, res, res, 1, 1, VK_SAMPLE_COUNT_1_BIT, VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT, &SH.img, &SH.mem);
+  SH.view = makeView(SH.img, DEPTH_FMT, VK_IMAGE_VIEW_TYPE_2D, 1, 1);
+  SH.res = res; SH.needClear = true;
+  set0Image(10, R.sShadow, SH.view);
+  set0Image(11, R.sNear, SH.view);
+}
+static void makeHistory(u32 w, u32 h) {
+  makePersistent(SH.hist, HDR_FMT, w, h);
+  for (auto& t : SH.gi) makePersistent(t, HDR_FMT, w, h);
+  SH.histW = w; SH.histH = h; SH.histOk = false; SH.giOk = false; SH.histClear = true;
+  set0Image(12, R.sPost, SH.hist.view);
+  set0Image(13, R.sPost, R.dummy.view);
 }
 
 // Set 1 for a fullscreen pass: graph textures (or -1 for "not read", which binds a dummy).
@@ -1191,6 +1263,19 @@ static void renderFrame() {
   if (cloudsOn()) u.sky[0][1] = CV(sun_intensity);   // the clouds darken the sky themselves
   cloudsUBO(frameNo, u.cld);
   if (!CLD.histOk) u.cld[3][3] = 0.f;
+  skyUBO2(u.sky2);
+  {  // shadows.h: the sun's shadow map (its size from shadow_res) and the screen-space history at gi_res
+    int sres = tmax(512, tmin(4096, ((int)(CV(shadow_res) + 256.f) / 512) * 512));
+    if (sres != SH.res) makeShadowMap(sres);
+    shadowSetup(eye, u.sunDir);
+    float hs = CV(render_scale) * CV(gi_res);
+    u32 hw = tmax(16u, (u32)(R.ext.width * hs)), hh = tmax(16u, (u32)(R.ext.height * hs));
+    if (hw != SH.histW || hh != SH.histH) makeHistory(hw, hh);
+    // the GI this frame's scene reads: the one written last frame
+    set0Image(13, R.sPost, SH.giOk ? SH.gi[1 - SH.giParity].view : R.dummy.view, R.fi);
+    shadowUBO(u.cld[5][0], PROPS[0].p, u.shadowVP, u.shd, u.ss, u.gi, u.brdf, u.mat, u.vol);
+    if (CV(props) < 0.5f) u.mat[2][3] = 0.f;
+  }
   // the physical sky's fog is ground fog in the stage 4 composite (volumetrics.frag), not in the scene shaders
   u.fogP[0] = skyOn() ? 0.f : CV(fog); u.fogP[1] = W; u.fogP[2] = H;
   u.gA[0] = CV(grass_length); u.gA[1] = CV(grass_length_var); u.gA[2] = CV(grass_width); u.gA[3] = CV(grass_density);
@@ -1301,6 +1386,25 @@ static void renderFrame() {
     std::sort(tiles.begin(), tiles.end(), [](const TileDraw& a, const TileDraw& b) { return a.dist < b.dist; });
   }
   bladesShown = bladesShown * 0.9 + blades * 0.1;
+  // The shadow map's grass: every tile the map covers (no view frustum: blades behind you shade what's in front),
+  // with the same blade count as the view would draw there (the blades decide by their distance to the camera),
+  // so the shadows belong to the blades you see. Fewer segments: a shadow doesn't need the curve.
+  static std::vector<TileDraw> shadowTiles;
+  shadowTiles.clear();
+  if (shadowsOn() && CV(shadow_grass) > 0.5f && CV(grass_show) > 0.5f && maxN >= 1) {
+    float reach = SH.half * 1.45f, lod = CV(grass_lod_dist), lodMin = CV(grass_lod_min);
+    for (int tz = 0; tz < NTILE; tz++)
+      for (int tx = 0; tx < NTILE; tx++) {
+        float x0 = -FIELD + tx * TILE, z0 = -FIELD + tz * TILE;
+        float dx = tmax(tmax(x0 - eye[0], eye[0] - (x0 + TILE)), 0.f), dz = tmax(tmax(z0 - eye[2], eye[2] - (z0 + TILE)), 0.f);
+        float dh = sqrtf(dx * dx + dz * dz);
+        if (dh > reach) continue;
+        float dy = tmax(eye[1] - CV(grass_length) * 1.5f, 0.f);
+        float d = sqrtf(dh * dh + dy * dy);
+        float keep = clampf(lod * lod / tmax(d * d, 1e-4f), lodMin, 1.f);
+        shadowTiles.push_back({x0, z0, (float)(tz * NTILE + tx), ceilf(keep * maxN), d < 6.f ? 2.f : 1.f, d});
+      }
+  }
 
   buildUI((int)W, (int)H, now);
   memcpy(f.vbMap, ui.data(), ui.size() * sizeof(UIV));
@@ -1371,6 +1475,51 @@ static void renderFrame() {
       filt(IBLN[5], L[2], L[5], 1.f, 1.f);
     }
   }
+  // shadows.h: the persistent images (first use: cleared), then the sun's shadow map (stage 2)
+  VkImageLayout roL = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+  int tShadow = rgImport("sun shadow map", SH.view, DEPTH_FMT, roL);
+  RG.tex[tShadow].w = RG.tex[tShadow].h = (u32)SH.res;
+  int tHist = rgImport("scene history", SH.hist.view, HDR_FMT, roL);
+  int tGi[2] = {rgImport("gi a", SH.gi[0].view, HDR_FMT, roL), rgImport("gi b", SH.gi[1].view, HDR_FMT, roL)};
+  for (int t : {tHist, tGi[0], tGi[1]}) { RG.tex[t].w = SH.histW; RG.tex[t].h = SH.histH; }
+  if (SH.histClear) {
+    RGPass& p = rgAddPass("history clear", 5);
+    p.colors = {rgAtt(tHist, RG_CLEAR), rgAtt(tGi[0], RG_CLEAR), rgAtt(tGi[1], RG_CLEAR)};
+    SH.histClear = false;
+  }
+  bool propsOn = CV(props) > 0.5f;
+  if (shadowsOn() || SH.needClear) {
+    RGPass& p = rgAddPass("sun shadow map", 2);
+    p.depth = rgDepth(tShadow, RG_CLEAR, 0.f);   // 0 = as far from the sun as the map goes
+    SH.needClear = false;
+    if (shadowsOn()) p.exec = [&](VkCommandBuffer cb, const RGPass&) {
+      vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, R.pl, 0, 1, &f.ds, 0, 0);
+      vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, R.pShadowPill);
+      for (int s = 0; s < MAXP; s++) {   // every pill, your own too (you see its shadow)
+        const Player& pl = P[s];
+        if (!pl.active) continue;
+        float h = PH + (CROUCH_H - PH) * pl.crouch;
+        float pc[16] = {pl.p[0], pl.p[1], pl.p[2], pl.yaw, 0, 0, 0, 1, PR, h, 1, PR, pl.p[0], pl.p[1], pl.p[2], pl.yaw};
+        vkCmdPushConstants(cb, R.pl, pcs, 0, sizeof pc, pc);
+        vkCmdDraw(cb, PILL_VERTS, 1, 0, 0);
+      }
+      if (propsOn)
+        for (const Prop& pr : PROPS) {
+          if (pr.kind == 4) continue;   // the glass's shadow is analytic and coloured (lighting.glsl glassShadow)
+          float pc[16] = {pr.p[0], pr.p[1], pr.p[2], 0, 0, 0, 0, (float)pr.kind, PR, PH, 1, PR, pr.p[0], pr.p[1], pr.p[2], 0};
+          vkCmdPushConstants(cb, R.pl, pcs, 0, sizeof pc, pc);
+          vkCmdDraw(cb, PILL_VERTS, 1, 0, 0);
+        }
+      if (!shadowTiles.empty()) {
+        vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, R.pShadowGrass);
+        for (const TileDraw& t : shadowTiles) {
+          float pc[8] = {t.x0, t.z0, t.idx, maxN, t.segs, 1, 0, 0};
+          vkCmdPushConstants(cb, R.pl, pcs, 0, sizeof pc, pc);
+          vkCmdDraw(cb, (u32)(2 * (t.segs + 1)), (u32)t.count, 0, 0);
+        }
+      }
+    };
+  }
   {  // stages 1-4 -> stage 5: everything drawn once into MSAA radiance + velocity + depth, colour resolved at the end
     RGPass& p = rgAddPass("scene", 1);
     p.colors = {rgAtt(colMS, RG_CLEAR), rgAtt(velMS, RG_CLEAR)};
@@ -1393,6 +1542,13 @@ static void renderFrame() {
         }
         memcpy(prevPill[s], cur, sizeof cur); prevPillOk[s] = true;
       }
+      if (propsOn)   // the gold and jade props (the glass comes after the resolve)
+        for (const Prop& pr : PROPS) {
+          if (pr.kind == 4) continue;
+          float pc[16] = {pr.p[0], pr.p[1], pr.p[2], 0, 1, 1, 1, (float)pr.kind, PR, PH, 0, PR, pr.p[0], pr.p[1], pr.p[2], 0};
+          vkCmdPushConstants(cb, R.pl, pcs, 0, sizeof pc, pc);
+          vkCmdDraw(cb, PILL_VERTS, 1, 0, 0);
+        }
       if (!tiles.empty()) {   // grass, nearest tiles first
         vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, R.pGrass);
         for (const TileDraw& t : tiles) {
@@ -1413,6 +1569,38 @@ static void renderFrame() {
     p.reads = {depMS};
     p.exec = fullscreen(R.pDepthResolve, depMS, -1, -1, -1);
   }
+  if (propsOn) {   // the glass pill: over the resolved scene, refracting a copy of it (glass.frag)
+    int cp = rgCreate("scene copy", HDR_FMT, VK_SAMPLE_COUNT_1_BIT, rs);
+    { RGPass& p = rgAddPass("glass copy", 1); p.colors = {rgAtt(cp, RG_DONTCARE)}; p.reads = {hdr}; p.exec = fullscreen(R.pCopy, hdr, -1, -1, -1); }
+    RGPass& p = rgAddPass("glass", 1);
+    p.colors = {rgAtt(hdr, RG_LOAD)}; p.reads = {cp, depth};
+    p.exec = [&f, cp, depth, pcs](VkCommandBuffer cb, const RGPass&) {
+      VkDescriptorSet sets[2] = {f.ds, fullscreenSet(f, cp, depth, -1, -1)};
+      vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, R.pGlass);
+      vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, R.plPost, 0, 2, sets, 0, 0);
+      const Prop& g = PROPS[0];
+      // the mesh is a little fatter than the glass (the shader traces the true capsule and antialiases its edge)
+      float rm = PR * 1.04f + 0.01f, hm = PH + 2.f * (rm - PR), y = g.p[1] - (rm - PR);
+      float pc[16] = {g.p[0], y, g.p[2], 0, 1, 1, 1, 4, rm, hm, 0, PR, g.p[0], y, g.p[2], 0};
+      vkCmdPushConstants(cb, R.plPost, pcs, 0, sizeof pc, pc);
+      vkCmdDraw(cb, PILL_VERTS, 1, 0, 0);
+    };
+  }
+  // shadows.h: the finished scene packed for next frame (contact shadows, reflections), then this frame's GI
+  bool histUse = CV(ssr) > 0.5f || CV(contact_shadows) > 0.5f || CV(gi) > 0.5f;
+  if (histUse) {
+    RGPass& p = rgAddPass("scene history", 5);
+    p.colors = {rgAtt(tHist, RG_DONTCARE)}; p.reads = {hdr, depth};
+    p.exec = fullscreen(R.pSceneHist, hdr, depth, -1, -1);
+    SH.histOk = true;
+  } else SH.histOk = false;
+  if (histUse && CV(gi) > 0.5f) {
+    int w = SH.giParity;
+    RGPass& p = rgAddPass("gi", 3);
+    p.colors = {rgAtt(tGi[w], RG_DONTCARE)}; p.reads = {tHist, tGi[1 - w]};
+    p.exec = fullscreen(R.pGi, SH.giOk ? tGi[1 - w] : -1, -1, -1, -1);
+    SH.giParity = 1 - w; SH.giOk = true;
+  } else SH.giOk = false;
   // stages 6-11: the post chain
   int cur = hdr, depthCur = depth, velCur = vel;   // the chain image, and the depth/velocity that match it
   int cloudsT = -1;
@@ -1441,9 +1629,15 @@ static void renderFrame() {
     CLD.histOk = true;
     cloudsT = hw;
   } else CLD.histOk = false;
-  if (skyOn() || (CV(vol_strength) > 0.f && ENV.sigma > 0.f)) {   // stage 4: clouds, aerial perspective, fog, haze
+  bool volMarch = CV(vol_march) > 0.5f;
+  if (skyOn() || volMarch || (CV(vol_strength) > 0.f && ENV.sigma > 0.f)) {   // stage 4: clouds, aerial perspective, fog, haze
     int sh = -1;
-    if (ENV.sunOn > 0.f && CV(vol_shafts) > 0.f) {
+    if (volMarch) {   // the near air ray marched (shadow-mapped light, uneven fog); takes the shafts' slot
+      sh = rgCreate("vol light", HDR_FMT, VK_SAMPLE_COUNT_1_BIT, rs * CV(vol_res));
+      RGPass& p = rgAddPass("vol light", 4);
+      p.colors = {rgAtt(sh, RG_DONTCARE)}; p.reads = {depth};
+      p.exec = fullscreen(R.pVolLight, -1, depth, -1, -1);
+    } else if (ENV.sunOn > 0.f && CV(vol_shafts) > 0.f) {
       sh = rgCreate("vol shafts", HDR_FMT, VK_SAMPLE_COUNT_1_BIT, rs * 0.5f);
       RGPass& p = rgAddPass("vol shafts", 4);
       p.colors = {rgAtt(sh, RG_DONTCARE)}; p.reads = {depth};
@@ -1786,7 +1980,7 @@ static LRESULT CALLBACK wndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
   case WM_MOUSEWHEEL: if (con.open) mouse.wheel += GET_WHEEL_DELTA_WPARAM(wp) / WHEEL_DELTA; return 0;
   case WM_CHAR: if (con.open && con.menu < 0) conChar((unsigned)wp); return 0;
   case WM_KEYDOWN: case WM_SYSKEYDOWN: {
-    int menu = menuFromKey(wp, (GetKeyState(VK_SHIFT) & 0x8000) != 0);
+    int menu = menuFromKey(wp, (GetKeyState(VK_SHIFT) & 0x8000) != 0, (GetKeyState(VK_CONTROL) & 0x8000) != 0);
     if (wp == VK_OEM_3) { if (!(lp & (1 << 30))) openMenu(-1); }
     else if (menu >= 0) { if (!(lp & (1 << 30))) openMenu(menu); }
     else if (wp == VK_ESCAPE) { if (con.open) toggleConsole(); setCapture(false); }
