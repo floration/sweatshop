@@ -80,8 +80,9 @@ static void padPoll(double now) {
   }
 }
 
+static bool gInMute = false;  // the console is open: no bound input does anything (it reads gKeyHit / typing itself)
 static float inVal(int id) {
-  if (id < 0) return 0;
+  if (id < 0 || gInMute) return 0;
   if (id < 256) return gKeys[id] ? 1.0f : 0.0f;
   if (id == IN_WHEEL_UP) return gWheel > 0 ? 1.0f : 0.0f;
   if (id == IN_WHEEL_DOWN) return gWheel < 0 ? 1.0f : 0.0f;
@@ -89,7 +90,7 @@ static float inVal(int id) {
   return 0;
 }
 static bool inHit(int id) {
-  if (id < 0) return false;
+  if (id < 0 || gInMute) return false;
   if (id < 256) return gKeyHit[id];
   if (id == IN_WHEEL_UP) return gWheel > 0;
   if (id == IN_WHEEL_DOWN) return gWheel < 0;

@@ -607,3 +607,67 @@ static void text(float x, float y, float sc, const char* s, float r, float g, fl
   text1(x, y, sc, s, fr, fg, fb, a);
 }
 static float capH(float sc) { return (float)fontCap(sc); }
+
+// ---- the console's monospace font: Windows' Consolas (Courier New if it's missing) drawn by GDI into the same
+// atlas, one cache per pixel size (em height). Every glyph advances the same width (gMono.adv).
+struct MonoSize { int px = 0, adv = 0, lineH = 0; Glyph g[95]; };
+static std::vector<MonoSize*> g_mono;
+static int g_monoResets = -1;
+static MonoSize& monoSize(int px) {
+  if (g_monoResets != g_atlasResets) { for (auto* m : g_mono) delete m; g_mono.clear(); g_monoResets = g_atlasResets; }
+  for (auto* m : g_mono) if (m->px == px) return *m;
+  MonoSize* m = new MonoSize();
+  m->px = px;
+  memset(m->g, 0, sizeof m->g);
+  g_mono.push_back(m);
+  if (!g_fdc || !g_fbits) { m->adv = px / 2; m->lineH = px; return *m; }
+  HFONT f = CreateFontW(-px, 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET, OUT_TT_PRECIS, CLIP_DEFAULT_PRECIS,
+                        ANTIALIASED_QUALITY, FIXED_PITCH | FF_MODERN, L"Consolas");
+  if (!f) f = CreateFontW(-px, 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET, OUT_TT_PRECIS, CLIP_DEFAULT_PRECIS,
+                          ANTIALIASED_QUALITY, FIXED_PITCH | FF_MODERN, L"Courier New");
+  HGDIOBJ of = SelectObject(g_fdc, f);
+  TEXTMETRICW tm = {}; GetTextMetricsW(g_fdc, &tm);
+  SIZE sz = {}; wchar_t M = L'M'; GetTextExtentPoint32W(g_fdc, &M, 1, &sz);
+  m->adv = std::max(1, (int)sz.cx); m->lineH = std::max(1, (int)tm.tmHeight);
+  const int pad = 4;
+  for (int c = 1; c < 95; c++) {
+    wchar_t wc = (wchar_t)(c + 32);
+    memset(g_fbits, 0, FDIB * FDIB * 4);
+    TextOutW(g_fdc, pad, pad, &wc, 1); GdiFlush();
+    int x0 = FDIB, y0 = FDIB, x1 = -1, y1 = -1;
+    int lim = std::min(FDIB, pad + px * 2);
+    for (int y = 0; y < lim; y++)
+      for (int x = 0; x < lim; x++)
+        if (dibAt(x, y)) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+    if (x1 < 0) continue;
+    Glyph& g = m->g[c];
+    g.w = x1 - x0 + 1; g.h = y1 - y0 + 1; g.ox = x0 - pad; g.oy = y0 - pad; g.adv = m->adv;
+    g_atlasFull = false;
+    if (!atlasAlloc(g.w, g.h, g.ax, g.ay)) { g.w = g.h = 0; continue; }
+    for (int y = 0; y < g.h; y++)
+      for (int x = 0; x < g.w; x++) g_fontPix[(size_t)(g.ay + y) * FONT_W + g.ax + x] = dibAt(x0 + x, y0 + y);
+  }
+  SelectObject(g_fdc, of);
+  DeleteObject(f);
+  gFontDirty = true;
+  return *m;
+}
+// monospace text, no shadow, straight into the UI layer; y is the top of the line (the font's cell)
+static void monoText(float x, float y, int px, const char* s, const float* col) {
+  MonoSize& m = monoSize(px);
+  float c[4] = {col[0], col[1], col[2], 1}; V3 n = {0, 0, 1};
+  int pxx = (int)floorf(x + 0.5f), py = (int)floorf(y + 0.5f);
+  for (; *s; s++) {
+    unsigned ch = (unsigned char)*s;
+    if (ch < 32 || ch >= 127) continue;
+    const Glyph& gl = m.g[ch - 32];
+    if (gl.w > 0) {
+      float x0 = (float)(pxx + gl.ox), y0 = (float)(py + gl.oy), x1 = x0 + gl.w, y1 = y0 + gl.h;
+      float u0 = (float)gl.ax / FONT_W, v0 = (float)gl.ay / FONT_H;
+      float u1 = (float)(gl.ax + gl.w) / FONT_W, v1 = (float)(gl.ay + gl.h) / FONT_H;
+      pv(gUi, {x0, y0, 0}, n, c, u0, v0); pv(gUi, {x1, y0, 0}, n, c, u1, v0); pv(gUi, {x1, y1, 0}, n, c, u1, v1);
+      pv(gUi, {x0, y0, 0}, n, c, u0, v0); pv(gUi, {x1, y1, 0}, n, c, u1, v1); pv(gUi, {x0, y1, 0}, n, c, u0, v1);
+    }
+    pxx += m.adv;
+  }
+}

@@ -835,6 +835,104 @@ static void hkBind(int a, int col, int in) {
   gBind[a][col] = in;
   saveCfg();
 }
+// ---- the console (goochie): ` or ~ opens a one-line monospace input bar along the top, ">: " prompt, black with
+// 64 255 170 text. Enter runs the line, ESC or ` closes it, Up brings back the last line. While it's open no bound
+// input does anything. The answer to the last command shows dimmer at the bar's right end.
+static bool gConOpen = false;
+static char gConLine[128] = "", gConLast[128] = "", gConOut[128] = "";
+static double gConOutT = -100;
+// an action by its config key (fwd, attack1, w3...) or its label with _ for spaces (strafe_left), any case
+static int conAction(const char* s) {
+  for (int a = 0; a < A_N; a++) {
+    if (!_stricmp(s, ACT[a].key)) return a;
+    char lab[64]; snprintf(lab, sizeof lab, "%s", ACT[a].label);
+    for (char* c = lab; *c; c++) if (*c == ' ') *c = '_';
+    if (!_stricmp(s, lab)) return a;
+  }
+  return -1;
+}
+// an input by the name the hotkeys page shows (W, MOUSE 1, WHEEL UP, PAD A, R-STICK UP...), _ for spaces, any case
+static int conInput(const char* s) {
+  char want[64]; snprintf(want, sizeof want, "%s", s);
+  for (char* c = want; *c; c++) { if (*c == '_') *c = ' '; if (*c >= 'a' && *c <= 'z') *c -= 32; }
+  for (int in = 1; in < IN_N; in++) {
+    char nm[64]; inName(in, nm, sizeof nm);
+    if (!strcmp(nm, want)) return in;
+  }
+  return -1;
+}
+static void conSay(const char* s) { snprintf(gConOut, sizeof gConOut, "%s", s); gConOutT = gNow; }
+static void conRun(const char* line) {
+  char cmd[32] = "", act[64] = "";
+  int used = 0;
+  if (sscanf(line, " %31s %63s %n", cmd, act, &used) < 1) return;
+  const char* rest = used > 0 ? line + used : "";
+  while (*rest == ' ') rest++;
+  char key[64]; snprintf(key, sizeof key, "%s", rest);
+  for (int n = (int)strlen(key); n > 0 && key[n - 1] == ' '; n--) key[n - 1] = 0;
+  bool b1 = !_stricmp(cmd, "bind"), b2 = !_stricmp(cmd, "bind2"), u1 = !_stricmp(cmd, "unbind"), u2 = !_stricmp(cmd, "unbind2");
+  if (!_stricmp(cmd, "help")) { conSay("bind / bind2 <action> <key>   unbind / unbind2 <action>   binds <action>"); return; }
+  if (!_stricmp(cmd, "binds")) {
+    int a = conAction(act);
+    if (a < 0) { conSay("unknown action"); return; }
+    char p[64], s2[64], o[160]; inName(gBind[a][0], p, sizeof p); inName(gBind[a][1], s2, sizeof s2);
+    snprintf(o, sizeof o, "%s: %s / %s", ACT[a].key, p, s2); conSay(o); return;
+  }
+  if (!(b1 || b2 || u1 || u2)) { conSay("unknown command (try help)"); return; }
+  int a = conAction(act);
+  if (a < 0) { conSay("unknown action"); return; }
+  int slot = (b2 || u2) ? 1 : 0;
+  if (u1 || u2 || !_stricmp(key, "none") || !strcmp(key, "-")) { gBind[a][slot] = -1; saveCfg(); conSay("cleared"); return; }
+  int in = conInput(key);
+  if (in < 0) { conSay("unknown key"); return; }
+  hkBind(a, slot, in);
+  char nm[64], o[160]; inName(in, nm, sizeof nm);
+  snprintf(o, sizeof o, "%s %s = %s", ACT[a].key, slot ? "secondary" : "primary", nm); conSay(o);
+}
+// the console's keys: true while it's open (the caller then mutes everything else)
+static bool conInputFrame() {
+  if (gKeyHit[VK_OEM_3]) { gConOpen = !gConOpen; gKeyHit[VK_OEM_3] = false; sndSwitch(); }
+  if (!gConOpen) return false;
+  if (gKeyHit[VK_ESCAPE]) { gConOpen = false; gKeyHit[VK_ESCAPE] = false; return true; }
+  for (char c : gTyped) {
+    if (c == '`' || c == '~') continue;
+    size_t n = strlen(gConLine);
+    if (n + 1 < sizeof gConLine) { gConLine[n] = c; gConLine[n + 1] = 0; }
+  }
+  if (gKeyHit[VK_BACK]) { size_t n = strlen(gConLine); if (n) gConLine[n - 1] = 0; }
+  if (gKeyHit[VK_UP] && gConLast[0]) snprintf(gConLine, sizeof gConLine, "%s", gConLast);
+  if (gKeyHit[VK_RETURN] && gConLine[0]) {
+    snprintf(gConLast, sizeof gConLast, "%s", gConLine);
+    conRun(gConLine);
+    gConLine[0] = 0;
+  }
+  return true;
+}
+static void drawConsole() {
+  float u = maxf(1, floorf(gScrH / 360));
+  int px = (int)(8 * u);
+  MonoSize& m = monoSize(px);
+  float pad = 3 * u, h = m.lineH + 2 * pad;
+  static const float COL[3] = {64 / 255.0f, 1.0f, 170 / 255.0f};
+  uiRect(0, 0, gScrW, h, 0, 0, 0, 1);
+  char buf[160]; snprintf(buf, sizeof buf, ">: %s", gConLine);
+  // (a long line scrolls: the end with the cursor stays in view)
+  int fit = std::max(4, (int)((gScrW - 2 * pad) / m.adv) - 1);
+  const char* show = buf; int len = (int)strlen(buf);
+  if (len > fit) show = buf + (len - fit);
+  monoText(pad, pad, px, show, COL);
+  // a blinking block cursor after the text
+  if (fmodf((float)gNow, 1.0f) < 0.5f) {
+    float cx = pad + (float)strlen(show) * m.adv;
+    uiRect(cx, pad, (float)m.adv, (float)m.lineH, COL[0], COL[1], COL[2], 1);
+  }
+  if (gConOut[0] && gNow - gConOutT < 6) {
+    static const float DIM[3] = {64 / 255.0f * 0.6f, 0.6f, 170 / 255.0f * 0.6f};
+    float w = (float)strlen(gConOut) * m.adv;
+    float x = gScrW - pad - w;
+    if (x > pad + (float)(strlen(show) + 3) * m.adv) monoText(x, pad, px, gConOut, DIM);
+  }
+}
 static void drawOptions();  // (the OPTIONS page: after the shared panel layout below)
 
 // goochie's logo (uploads\image.png): flat concentric rings seen at a slant, one ring per gun in the gun's colour
@@ -1318,9 +1416,10 @@ static void hkInput(bool kb) {
   if (kb) {
     if (gKeyHit[VK_UP]) { gHkSel = panelStep(HK_ROWS, gHkSel, -1); sndSwitch(); }
     if (gKeyHit[VK_DOWN]) { gHkSel = panelStep(HK_ROWS, gHkSel, 1); sndSwitch(); }
-    // (the settings panel is to the right: Right off the secondary slot crosses over to it)
-    if (gKeyHit[VK_LEFT]) gHkCol = 0;
-    if (gKeyHit[VK_RIGHT]) { if (gHkCol == 1 || gHkSel >= A_N) { gHotkeys = false; sndSwitch(); } else gHkCol = 1; }
+    // goochie: the menu only edits the primary slot (the secondary is the console's: bind2); Right crosses over to
+    // the settings panel
+    gHkCol = 0;
+    if (gKeyHit[VK_RIGHT]) { gHotkeys = false; sndSwitch(); }
     if ((gKeyHit[VK_DELETE] || gKeyHit[VK_BACK]) && gHkSel < A_N) { gBind[gHkSel][gHkCol] = -1; saveCfg(); sndSwitch(); }
     if (gKeyHit[VK_RETURN]) activate();
   }
@@ -1331,10 +1430,10 @@ static void hkInput(bool kb) {
   int hover = -1;
   if (gMouseX >= gHkX[0] - 6 * maxf(1, floorf(gScrH / 360)) && gMouseX < gHkX[3])
     for (auto& r : HK_ROWS) if (gMouseY >= gHkY[r.id] - gHkRow * 0.25f && gMouseY < gHkY[r.id] + gHkRow * 0.75f) hover = r.id;
-  if (hover >= 0 && moved) { gHkSel = hover; gHotkeys = true; if (gMouseX >= gHkX[1]) gHkCol = gMouseX >= gHkX[2] ? 1 : 0; }
+  if (hover >= 0 && moved) { gHkSel = hover; gHotkeys = true; gHkCol = 0; }
   if (gLmbHit && hover >= 0) {
-    gHkSel = hover; gHotkeys = true;
-    if (hover >= A_N || gMouseX >= gHkX[1]) { if (hover < A_N) gHkCol = gMouseX >= gHkX[2] ? 1 : 0; activate(); }
+    gHkSel = hover; gHotkeys = true; gHkCol = 0;
+    if (hover >= A_N || gMouseX >= gHkX[1]) activate();
   }
 }
 static void optInput() {
@@ -1406,17 +1505,17 @@ static void drawHotkeyPanel(float x, float w) {
   for (auto& r : HK_ROWS) if (r.head) { if (r.head[0]) nh++; else ng++; }
   // the text shrinks (never grows) until the three columns fit the panel's width and every row its height; the
   // columns are as wide as their widest entry
-  float wl = textW("SECONDARY", u), wa = textW("PRIMARY", u), wb = textW("SECONDARY", u);
+  // goochie: one binding column (the secondary slots are set from the console, bind2)
+  float wl = 0, wa = 0;
   for (auto& r : HK_ROWS) {
     if (r.id >= A_N) continue;
     wl = maxf(wl, textW(ACT[r.id].label, u));
     char nm[64];
     inName(gBind[r.id][0], nm, sizeof nm); wa = maxf(wa, textW(nm, u));
-    inName(gBind[r.id][1], nm, sizeof nm); wb = maxf(wb, textW(nm, u));
   }
-  wa = maxf(wa, textW("PRESS...", u)); wb = maxf(wb, textW("PRESS...", u));
+  wa = maxf(wa, textW("PRESS...", u));
   float gapX = 8 * u;
-  float fitW = (w - 12 * u - 2 * gapX) / (wl + wa + wb);
+  float fitW = (w - 12 * u - gapX) / (wl + wa);
   // goochie: every group is its own dark box with the panels' red bar and red title along its top (the first one
   // also names the two binding columns), stacked down the right third
   const float BOX_TOP = 16 * u, BOX_BOT = 3 * u, BETWEEN = 6 * u;
@@ -1427,7 +1526,8 @@ static void drawHotkeyPanel(float x, float w) {
   // (rows spread out into whatever height is left, up to F1's spacing)
   float row = th * clampf((room - ng * th * 0.9f) / (nr * th), 1.5f, 1.9f);
   gHkRow = row;
-  gHkX[0] = x + 6 * u; gHkX[1] = gHkX[0] + wl * k + gapX; gHkX[2] = gHkX[1] + wa * k + gapX; gHkX[3] = x + w;
+  // (the binding column starts at the panel's middle when there's room, so short labels don't crowd it)
+  gHkX[0] = x + 6 * u; gHkX[1] = maxf(gHkX[0] + wl * k + gapX, x + w * 0.5f); gHkX[2] = gHkX[3] = x + w;
   bool blink = fmodf((float)gNow, 0.8f) < 0.4f;
   float y = 8 * u, top = -1, iy = 0;
   auto closeBox = [&]() {
@@ -1443,7 +1543,7 @@ static void drawHotkeyPanel(float x, float w) {
       closeBox();
       top = y;
       textRed(gHkX[0], top + 5 * u, u, r.head);
-      if (first) { textRed(gHkX[1], top + 5 * u, sc, "PRIMARY"); textRed(gHkX[2], top + 5 * u, sc, "SECONDARY"); }
+      (void)first;
       iy = top + BOX_TOP;
     } else if (r.head) iy += th * 0.9f;
     int i = r.id;
@@ -1453,7 +1553,7 @@ static void drawHotkeyPanel(float x, float w) {
       text(gHkX[0], iy, sc, ACT[i].label, 1, 1, 1, 1, 0);
       // goochie: the hovered row underlines its label, never the bindings
       if (sel && !gHkCap) hoverUnderline(gHkX[0], iy, sc, ACT[i].label);
-      for (int c = 0; c < 2; c++) {
+      for (int c = 0; c < 1; c++) {
         char nm[64];
         bool cap = gHkCap && i == gHkSel && c == gHkCol;
         if (cap) snprintf(nm, sizeof nm, "%s", blink ? "PRESS..." : "");
@@ -2680,13 +2780,14 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
         char p[MAX_PATH]; snprintf(p, sizeof p, "%s_player.png", gShot);
         savePng(p, shotPx, gGrabW, gGrabH);
         gPlrOpen = false;
-        gOptions = true; gHotkeys = true; gHkSel = A_ATTACK1; gHkCol = 1;  // the HOTKEYS page
+        gOptions = true; gHotkeys = true; gHkSel = A_ATTACK1; gHkCol = 0;  // the HOTKEYS page
+        gConOpen = true; snprintf(gConLine, sizeof gConLine, "bind2 fwd pad a");  // (with the console open over it)
         shotStage = 28; shotT0 = t;
       } else if (shotStage == 28 && t - shotT0 > 0.2) { gGrabOut = &shotPx; shotStage = 29; }
       else if (shotStage == 29 && !gGrabOut) {
         char p[MAX_PATH]; snprintf(p, sizeof p, "%s_hotkeys.png", gShot);
         savePng(p, shotPx, gGrabW, gGrabH);
-        gHotkeys = false; gOptions = false;
+        gHotkeys = false; gOptions = false; gConOpen = false; gConLine[0] = 0;
         // the death screen with the spawn list
         gMenu = false; gInMatch = true; P[0].alive = false; P[0].respawnT = 0.5f; gSpawnPick = 3;
         P[0].has[W_ROCKET] = P[0].has[W_PLASMA] = true;  // (some owned, some greyed out, for the icon zoom)
@@ -2823,6 +2924,13 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
     bool capturing = gMenu && gHotkeys && gHkCap;  // a binding is being captured: no action fires
     bool uiUp = gMenu || gDbgOpen || gWpnOpen || gPlrOpen || gSkOpen;
     if (uiUp && !capturing && gActive) padToUiKeys();  // pad d-pad / stick / A / B drive the menus
+    // the console (` / ~): while it's open it takes the typing and nothing else gets any input
+    gInMute = false;
+    if (!capturing && conInputFrame()) {
+      gInMute = true;
+      memset(gKeyHit, 0, sizeof gKeyHit);
+      gLmbHit = false; gWheel = 0; gTyped.clear(); gMouseDX = gMouseDY = 0;
+    }
     if (!capturing) {
       // MENU behaves like ESC everywhere (ESC itself always backs out of menus too)
       if (actHit(A_MENU)) gKeyHit[VK_ESCAPE] = true;
@@ -3059,6 +3167,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
       if (gWpnOpen) { drawWpn(); textFlush(); underlineFlush(); }
       if (gPlrOpen) { drawPlr(); textFlush(); underlineFlush(); }
     }
+    if (gConOpen) drawConsole();  // (last: over everything, grain included)
     gradeUpdate();
     charUpdate();
     renderFrame(wp, vp);

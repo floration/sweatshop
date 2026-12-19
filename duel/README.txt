@@ -196,20 +196,27 @@ CONTROLS (the defaults: every one is an action you can rebind in OPTIONS' HOTKEY
   F1 F2 F3 F4     debug panel, weapon tuning, player panel, skeleton panel;  F5 reset match;  F6 physics VQ3 / CPM;
                   F11 fullscreen
   GAMEPAD         (any XInput pad, found automatically) nothing is bound to it by default any more - bind pad
-                  buttons, triggers or stick directions in the SECONDARY slots if you want them. In menus and
+                  buttons, triggers or stick directions with the console's bind2 if you want them. In menus and
                   panels the d-pad or left stick moves, A selects, B goes back.
-  HOTKEYS         (the left side of OPTIONS) every action with two binding slots, in groups, each its
-                  own dark box with the panels' red bar and red title along its top (MOVEMENT - which also
-                  names the PRIMARY / SECONDARY columns - GUNPLAY (FIRE, ALT FIRE, LAST / NEXT / PREVIOUS WEAPON), WEAPONS, GAME). The SECONDARY slots start
-                  empty (older saved gamepad secondaries are cleared once). The debug panel keys (F1-F4),
-                  RESET MATCH (F5), SWITCH PHYSICS (F6) and stick look aren't listed but keep working and
-                  stay saved. The text shrinks to fit
-                  the right third, the columns
-                  as wide as their widest entry, an empty slot shows "-". Up/Down picks a row, Left/Right a
-                  slot; Enter or a click on a slot waits for the next input from any device (a key, a mouse
-                  button 1-5, the wheel up / down, a gamepad button, trigger or stick direction) and binds it;
-                  that input is taken off any other action. ESC cancels the wait, Delete / Backspace clears a
-                  slot, RESET DEFAULTS puts them all back. Saved in duel.cfg as bind_<action> lines. Sticks and
+  ` or ~          CONSOLE: a one-line monospace input bar (Consolas) along the top of the screen, black with
+                  64 255 170 text and a ">: " prompt. Enter runs the line, ESC or ` closes it, Up brings back
+                  the last line; while it's open nothing else gets any input. The answer shows dimmer at the
+                  bar's right end. Commands (action = its config key like fwd, attack1, w3, wnext, lookup, or
+                  its label with _ for spaces like strafe_left; key = its name as the hotkeys page shows it,
+                  _ or spaces both fine, like w, mouse 4, wheel_up, pad a, r-stick up):
+                    bind <action> <key>      primary slot        bind2 <action> <key>    secondary slot
+                    unbind <action>          clear primary       unbind2 <action>        clear secondary
+                    binds <action>           show both           help
+  HOTKEYS         (the left side of OPTIONS) every action with its binding, in groups, each its own dark box
+                  with the panels' red bar and red title along its top (MOVEMENT, GUNPLAY (FIRE, ALT FIRE,
+                  LAST / NEXT / PREVIOUS WEAPON), WEAPONS, GAME). Each action still has a second slot in the
+                  game, set only from the console (bind2); they start empty (older saved gamepad secondaries
+                  are cleared once). The debug panel keys (F1-F4), RESET MATCH (F5), SWITCH PHYSICS (F6) and
+                  stick look aren't listed but keep working and stay saved. The text shrinks to fit the
+                  third, an empty slot shows "-". Up/Down picks a row; Enter or a click on the binding waits
+                  for the next input from any device (a key, a mouse button 1-5, the wheel up / down, a
+                  gamepad button, trigger or stick direction) and binds it; that input is taken off any other
+                  action. ESC cancels the wait, Delete / Backspace clears it, RESET DEFAULTS puts them all back. Saved in duel.cfg as bind_<action> lines. Sticks and
                   triggers are analog for movement and looking. ESC always backs out of menus whatever MENU is
                   bound to.
   (start)         the game opens on the MAIN MENU (currant red, with the left and right thirds of the screen
