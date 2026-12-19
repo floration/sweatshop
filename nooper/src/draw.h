@@ -2,10 +2,12 @@
 // Rendering of the world: ground, the morphing track, everything on it, bosses and the HUD.
 
 static uint32_t g_bg[W * H];
-static int g_bgWorld = -1;
 
 static void buildBg(int world) {
     g_bgWorld = world;
+    g_props.clear();
+    static uint32_t save[W * H];
+    memcpy(save, FB, sizeof FB);
     for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) {
         uint32_t h = hash2(x, y), c;
         // every pattern repeats exactly every W x H pixels so the ground can scroll forever
@@ -31,6 +33,7 @@ static void buildBg(int world) {
     if (world == 0) {
         for (int i = 0; i < 46; i++) {
             float r = frange(s, 6, 12), x = frange(s, r + 2, W - r - 6), y = frange(s, r + 2, H - r - 6);
+            g_props.push_back({ x, y, r * 0.85f, 0, 0, false });
             circleBlend(x + 3, y + 3, r, C(20, 50, 20), 0.5f);
             circleFill(x, y, r, C(38, 92, 40)); circleFill(x - r * 0.25f, y - r * 0.25f, r * 0.6f, C(56, 120, 52));
             circleFill(x - r * 0.4f, y - r * 0.4f, r * 0.25f, C(90, 160, 80));
@@ -40,8 +43,10 @@ static void buildBg(int world) {
             float x = frange(s, 10, W - 12), y = frange(s, 12, H - 12);
             if (frand(s) < 0.5f) {
                 float r = frange(s, 3, 7);
+                g_props.push_back({ x, y, r, 0, 0, false });
                 circleBlend(x + 2, y + 2, r, C(90, 60, 30), 0.5f); circleFill(x, y, r, C(150, 120, 100)); circleFill(x - 1, y - 1, r * 0.6f, C(180, 150, 128));
             } else {
+                g_props.push_back({ x, y - 2, 4, 0, 0, false });
                 rectBlend((int)x + 2, (int)y - 6, 3, 14, C(90, 60, 30), 0.5f);
                 rectFill((int)x - 1, (int)y - 9, 3, 14, C(60, 130, 70)); rectFill((int)x - 4, (int)y - 5, 2, 5, C(60, 130, 70)); rectFill((int)x + 2, (int)y - 7, 2, 4, C(60, 130, 70));
                 rectFill((int)x - 4, (int)y - 1, 4, 1, C(60, 130, 70)); rectFill((int)x, (int)y - 4, 4, 1, C(60, 130, 70));
@@ -54,6 +59,7 @@ static void buildBg(int world) {
             for (int k = 0; k < nb; k++) {
                 int w = 18 + (int)(xrand(s) % 40), hh = 16 + (int)(xrand(s) % 34);
                 int x0 = bx + 3 + (int)(xrand(s) % (uint32_t)tmax(1, 70 - w)), y0 = by + 3 + (int)(xrand(s) % (uint32_t)tmax(1, 62 - hh));
+                g_props.push_back({ (float)x0, (float)y0, 0, (float)w, (float)hh, true });
                 uint32_t roof = mixc(C(34, 30, 56), C(54, 44, 80), frand(s));
                 rectBlend(x0 + 3, y0 + 4, w, hh, C(0, 0, 0), 0.5f);
                 rectFill(x0, y0, w, hh, roof);
@@ -67,6 +73,7 @@ static void buildBg(int world) {
         }
     }
     memcpy(g_bg, FB, sizeof FB);
+    memcpy(FB, save, sizeof FB);
 }
 
 struct TrackPal { uint32_t outer, kerbA, kerbB, line, asphalt; bool neon; };
@@ -150,7 +157,23 @@ static void drawTrack(const Track& T, int world, float time) {
     // start line, checkpoints, finish line
     roadStripe(T, G.startS, 2, C(250, 250, 250), C(20, 20, 24));
     if (G.sd.laps > 0) {
-        for (int k = 1; k < G.sd.laps; k++) roadStripe(T, G.startS + k * LEG, 0, C(255, 220, 80), 0);
+        // checkpoint gates: two glowing posts and a beam of light across the road; the next one pulses
+        for (int i = G.cpNext; i < G.cpCount - 1; i++) {
+            float cs = cpS(i);
+            if (cs < T.tail + CRUMBLE || cs > T.head - 3) continue;
+            TFrame f = trackFrame(T, cs);
+            bool next = i == G.cpNext;
+            float pu = next ? 0.75f + 0.25f * sinf(time * 8) : 0.35f;
+            uint32_t c = next ? C(80, 255, 255) : C(120, 160, 200);
+            float ax = f.x + f.nx * (f.hw + 5), ay = f.y + f.ny * (f.hw + 5), bx = f.x - f.nx * (f.hw + 5), by = f.y - f.ny * (f.hw + 5);
+            lineThick(ax, ay, bx, by, 5, c, 0.18f * pu); lineThick(ax, ay, bx, by, 1.5f, C(255, 255, 255), 0.6f * pu);
+            for (int sd = 0; sd < 2; sd++) {
+                float px = sd ? bx : ax, py = sd ? by : ay;
+                circleFill(px + 1.5f, py + 1.5f, 3.5f, C(0, 0, 0)); circleFill(px, py, 3.5f, C(40, 50, 70)); circleFill(px, py, 2, c);
+                glow(px, py, 9, c, 0.5f * pu);
+            }
+            if (next) textC((int)f.x, (int)f.y - (int)f.hw - 16, fmt("+%d", (int)G.cpBonus), 1, C(200, 255, 255), C(80, 200, 220), pu);
+        }
         roadStripe(T, G.goalS, 3, C(250, 250, 250), C(20, 20, 24));
         if (G.goalS > T.tail && G.goalS < T.head - 2) {
             TFrame f = trackFrame(T, G.goalS);
@@ -496,17 +519,40 @@ static void drawHUD(float time) {
         rectFill(bx, 12, (int)(bw * f), 1, C(255, 220, 200));
         for (int i = 1; i < (int)b.maxhp; i++) rectFill(bx + bw * i / (int)b.maxhp, 12, 1, 4, C(16, 10, 20));
     } else {
-        // distance to the finish, with a tick at each checkpoint
-        int lap = tmin(G.pl.lap + 1, G.sd.laps);
+        // checkpoints passed, and a pip for each one
         float lf = G.lapFlash > 0 ? G.lapFlash : 0;
         uint32_t lc = lf > 0 && fmodf(time, 0.2f) < 0.1f ? C(255, 255, 255) : YE;
-        textC(W / 2, 2, fmt("LEG %d/%d", lap, G.sd.laps), 1, lc, OR);
-        int bw = 200, bx = W / 2 - bw / 2;
-        float f = tclamp(G.pl.bestProg / (float)(G.sd.laps * LEG), 0.0f, 1.0f);
-        rectFill(bx - 1, 11, bw + 2, 6, C(16, 10, 20));
-        rectFill(bx, 12, (int)(bw * f), 4, C(120, 220, 120)); rectFill(bx, 12, (int)(bw * f), 1, C(220, 255, 220));
-        for (int i = 1; i < G.sd.laps; i++) rectFill(bx + bw * i / G.sd.laps, 11, 1, 6, YE);
-        for (int i = 0; i < 4; i++) { rectFill(bx + bw - 4 + (i & 1) * 2, 12 + (i >> 1) * 2, 2, 2, (i == 0 || i == 3) ? C(250, 250, 250) : C(20, 20, 24)); }
+        bool last = G.cpNext >= G.cpCount - 1;
+        textC(W / 2, 2, last ? std::string("FINISH!") : fmt("CHECKPOINT %d/%d", G.cpNext + 1, G.cpCount - 1), 1, lc, OR);
+        int n = G.cpCount, pw = tmin(14, 220 / tmax(1, n)), bx = W / 2 - n * pw / 2;
+        for (int i = 0; i < n; i++) {
+            bool done = i < G.cpNext, isNext = i == G.cpNext;
+            uint32_t c = done ? C(80, 255, 255) : isNext ? (fmodf(time, 0.5f) < 0.25f ? C(255, 255, 255) : C(80, 160, 180)) : C(50, 50, 70);
+            if (i == n - 1) { rectFill(bx + i * pw + 1, 11, pw - 2, 6, C(16, 10, 20)); for (int q = 0; q < 4; q++) rectFill(bx + i * pw + 2 + (q & 1) * 3, 12 + (q >> 1) * 2, 3, 2, ((q == 0 || q == 3) ^ done) ? C(250, 250, 250) : C(20, 20, 24)); }
+            else { rectFill(bx + i * pw + 1, 11, pw - 2, 6, C(16, 10, 20)); rectFill(bx + i * pw + 2, 12, pw - 4, 4, c); }
+        }
+        // where's the next ring? an arrow at the screen edge when it's out of view
+        if (G.cpNext < G.cpCount) {
+            float cs = cpS(G.cpNext);
+            if (cs < G.tr.head - 2) {
+                TFrame f = trackFrame(G.tr, cs);
+                if (f.x < 16 || f.x > W - 16 || f.y < 30 || f.y > H - 16) {
+                    float dx = f.x - G.pl.x, dy = f.y - G.pl.y, a = atan2f(dy, dx);
+                    float ux = cosf(a), uy = sinf(a);
+                    float tx = (ux > 0 ? (W - 22 - G.pl.x) : (22 - G.pl.x)) / (fabsf(ux) > 1e-3f ? ux : 1e-3f);
+                    float ty = (uy > 0 ? (H - 22 - G.pl.y) : (36 - G.pl.y)) / (fabsf(uy) > 1e-3f ? uy : 1e-3f);
+                    float t = tmin(fabsf(tx), fabsf(ty));
+                    float ax = G.pl.x + ux * t, ay = G.pl.y + uy * t;
+                    uint32_t c = last ? C(255, 255, 255) : C(80, 255, 255);
+                    float pu = 0.7f + 0.3f * sinf(time * 8);
+                    glow(ax, ay, 12, c, 0.4f * pu);
+                    triFill(ax + ux * 8, ay + uy * 8, ax - ux * 4 - uy * 6, ay - uy * 4 + ux * 6, ax - ux * 4 + uy * 6, ay - uy * 4 - ux * 6, c);
+                    int dist = (int)(sqrtf(dx * dx + dy * dy) / 10);
+                    textC((int)(ax - ux * 14), (int)(ay - uy * 14) - 3, fmt("%dM", dist), 1, C(255, 255, 255), C(200, 230, 240));
+                }
+            }
+        }
+        if (G.offroad && !G.cleared && !G.failed) textC((int)G.pl.x, (int)G.pl.y + 12, "OFF ROAD", 1, C(255, 200, 120), C(200, 130, 60), 0.6f);
     }
     float tl = G.timeLeft;
     uint32_t tc = tl < 10 && fmodf(time, 0.5f) < 0.25f ? C(255, 70, 70) : WH;
@@ -529,7 +575,6 @@ static void drawHUD(float time) {
         py -= 16;
     }
     // wrong way
-    if (!G.sd.boss && G.pl.prog < G.pl.bestProg - 40 && fmodf(time, 0.6f) < 0.4f) textC(W / 2, 40, "WRONG WAY", 3, C(255, 80, 80), C(200, 30, 30));
     if (G.msgT > 0) {
         float a = tmin(1.0f, G.msgT * 2);
         textC((int)G.tr.cx, (int)G.tr.cy - 8, G.msg, 2, YE, OR, a);

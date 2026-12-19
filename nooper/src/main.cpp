@@ -152,6 +152,10 @@ static void runShots() {
         }
         LOG("stage %2d %-15s cleared=%d failed=%d t=%.1f/%.0f laps=%d hits=%d bossHp=%.0f renderMs=%.2f",
             si + 1, G.sd.name, (int)G.cleared, (int)G.failed, t, G.sd.timeLimit, G.pl.lap, G.pl.hits, G.boss.hp, renderMs / tmax(1, frames / 30));
+        if (G.failed) {
+            LOG("   stuck? s=%.1f latN=%.2f nextCP=%d at s=%.0f tail=%d head=%d offroad=%d", G.pl.s, G.pl.latN, G.cpNext, cpS(G.cpNext), G.tr.tail, G.tr.head, (int)G.offroad);
+            drawWorld(1); drawHUD(1); shot(fmt("stuck_%02d", si + 1).c_str());
+        }
         if (si == 0) { finalizeClear(); setScene(SC_CLEAR); INP.ax = 10; appFrame(1 / 60.0f, 0, 0); for (int i = 0; i < 30; i++) appFrame(1 / 60.0f, 0, 0); shot("clear"); }
     }
     // handling check: push the mouse along the track for 0.25 s, then let go for 0.5 s; how far does each vehicle go after letting go?

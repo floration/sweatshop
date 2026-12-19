@@ -37,6 +37,9 @@ struct Game {
     int nj, nb, nc; float bx[24], by[24]; float hitX, hitY;
     // the bed/trailer grinding along a wall: costs a heart only if it keeps grinding
     bool rearScrape; float strain, scrapeX, scrapeY;
+    bool offroad;
+    // checkpoint rings along the road: next one to hit, how many, spacing (samples), time each one adds
+    int cpNext, cpCount; float cpGap, cpBonus, cpFlash;
     // streaming road: where the stage starts/ends (absolute samples), how far content has been spawned
     float startS, goalS; int spawnedTo; float acc[8], gemAcc, perkAcc;
     // camera: the world is shifted by whole pixels; camX/camY add up the total for the scrolling ground
@@ -45,6 +48,51 @@ struct Game {
     uint32_t rng;
 };
 static Game G;
+
+// ---- solid scenery: the trees / rocks / cacti / buildings painted into the ground tile ----
+// Stored in tile coordinates (the tile repeats every W x H px). Anything the road runs over doesn't count.
+struct Prop { float x, y, r, w, h; bool rect; };
+static std::vector<Prop> g_props;
+static void buildBg(int world);
+static int g_bgWorld = -1;
+static const Prop* propAtTile(float tx, float ty, float rad) {
+    for (auto& pr : g_props) {
+        if (pr.rect) {
+            float cx = tclamp(tx, pr.x, pr.x + pr.w), cy = tclamp(ty, pr.y, pr.y + pr.h);
+            if ((tx - cx) * (tx - cx) + (ty - cy) * (ty - cy) < rad * rad) return &pr;
+        } else if ((tx - pr.x) * (tx - pr.x) + (ty - pr.y) * (ty - pr.y) < (pr.r + rad) * (pr.r + rad)) return &pr;
+    }
+    return 0;
+}
+static bool onRoadAt(float x, float y, float hint, float margin) {
+    Proj q = trackProject(G.tr, x, y, (int)hint, 40);
+    return q.d2 < 1e29f && fabsf(q.lat) < q.hw + margin && q.s > G.tr.tail + 1 && q.s < G.tr.head - 2;
+}
+static void toTile(float x, float y, float& tx, float& ty) {
+    tx = fmodf(x - G.camX, (float)W); if (tx < 0) tx += W;
+    ty = fmodf(y - G.camY, (float)H); if (ty < 0) ty += H;
+}
+// solid scenery at screen point (x, y) for something of radius rad?
+static bool solidAt(float x, float y, float rad, float hint) {
+    float tx, ty; toTile(x, y, tx, ty);
+    if (!propAtTile(tx, ty, rad)) return false;
+    return !onRoadAt(x, y, hint, 2);
+}
+// push a point out of whatever it's stuck in; true if it was stuck
+static bool pushOut(float& x, float& y, float rad, float hint) {
+    float tx, ty; toTile(x, y, tx, ty);
+    const Prop* pr = propAtTile(tx, ty, rad);
+    if (!pr || onRoadAt(x, y, hint, 2)) return false;
+    if (pr->rect) {
+        float l = tx - (pr->x - rad), r = (pr->x + pr->w + rad) - tx, u = ty - (pr->y - rad), d = (pr->y + pr->h + rad) - ty;
+        float m = tmin(tmin(l, r), tmin(u, d));
+        if (m == l) x -= l; else if (m == r) x += r; else if (m == u) y -= u; else y += d;
+    } else {
+        float dx = tx - pr->x, dy = ty - pr->y, d = sqrtf(dx * dx + dy * dy) + 1e-4f, need = pr->r + rad - d;
+        x += dx / d * need; y += dy / d * need;
+    }
+    return true;
+}
 
 static float slowK() { return G.slowT > 0 ? 0.4f : 1.0f; }
 static void say(const char* m) { snprintf(G.msg, sizeof G.msg, "%s", m); G.msgT = 1.6f; }
@@ -63,6 +111,7 @@ static void placeJoints();
 static void buildBody();
 // signed distance in pixels along the track from a to b
 static float alongPx(float a, float b) { return cumAt(G.tr, b) - cumAt(G.tr, a); }
+static float cpS(int i) { return G.startS + (i + 1) * G.cpGap; }
 // no placing things on the start line, the finish line, or road that is about to crumble / not laid yet
 static bool zoneBlocked(float s, float r) {
     if (s < G.tr.tail + 30 || s > G.tr.head - 4) return true;
@@ -235,6 +284,16 @@ static void spawnChunk(float s0, float s1) {
     }
     G.gemAcc += (d.boss ? 1.5f : 3.0f) * f;
     while (G.gemAcc >= 1) { G.gemAcc -= 1; gemLine(frange(G.rng, s0, s1 - 20)); }
+    // the odd bonus cluster out in the open, for the shortcut-takers
+    if (frand(G.rng) < 0.3f) {
+        float s = frange(G.rng, s0, s1), side = frand(G.rng) < 0.5f ? -1.0f : 1.0f, lat = side * frange(G.rng, 1.9f, 3.0f);
+        for (int i = 0; i < 4; i++) {
+            float ss = s + i * 6, ll = lat + side * sinf(i * 1.3f) * 0.3f, x, y;
+            trackAt(G.tr, ss, ll, x, y);
+            if (onRoadAt(x, y, ss, 10) || solidAt(x, y, 6, ss)) continue;
+            addPickup(P_GEM, ss, ll);
+        }
+    }
 }
 
 // ---- camera: the car stays on screen with the road ahead in view by sliding the whole world ----
@@ -293,9 +352,7 @@ static void spawnAhead() {
 static void roadStream() {
     Track& T = G.tr; Player& p = G.pl;
     trackGrow(T, (int)p.s + AHEAD);
-    float back = p.s;
-    for (int j = 0; j < G.nj; j++) back = tmin(back, p.js[j] - 20);
-    int newTail = tmin((int)back - BEHIND, T.head - 40);
+    int newTail = tmin((int)p.s - BEHIND, T.head - 40);
     static const uint32_t DEBRIS[3] = { 0xFF544A48u, 0xFF445062u, 0xFF32161Cu };
     while (T.tail < newTail) {
         // a few chunks of asphalt fall off the end
@@ -322,7 +379,12 @@ static void gameStart(StageDef sd, int stage, bool endless, int endlessLevel, in
     G.shake = G.hitFlash = 0; G.chaserT = 4; G.coreT = 1.5f; G.perkT = 8; G.msgT = 0; G.endT = 0; G.lapFlash = 0;
     G.cleared = G.failed = false; G.failReason = 0; G.medal = 0; G.bot = false; G.invincible = false;
     Player& p = G.pl;
-    G.startS = 56; G.goalS = sd.laps > 0 ? G.startS + sd.laps * LEG : 1e9f;
+    if (g_bgWorld != sd.world) buildBg(sd.world);
+    G.startS = 56;
+    // arcade timer: start with part of the clock, every checkpoint ring tops it up
+    G.cpGap = LEG / 3.0f; G.cpCount = tmax(0, sd.laps * 3); G.cpNext = 0;
+    G.goalS = sd.laps > 0 ? cpS(G.cpCount - 1) : 1e9f;
+    if (!sd.boss && G.cpCount > 1) { G.timeLeft = sd.timeLimit * 0.35f; G.cpBonus = floorf(sd.timeLimit * 0.65f / (G.cpCount - 1) + 0.5f); }
     G.spawnedTo = (int)G.startS + 30;
     for (int i = 0; i < 8; i++) G.acc[i] = frand(G.rng) * 0.8f;
     G.gemAcc = 0.6f; G.perkAcc = 0.5f;
@@ -503,8 +565,8 @@ static void bossUpdate(float dt) {
 //  2 SEMI:  a short cab towing a long trailer on a hitch; the trailer cuts every corner even harder.
 static const char* VEHICLE_NAMES[3] = { "KART", "LONG TRUCK", "SEMI" };
 static const char* VEHICLE_TIPS[3] = { "GOES EXACTLY WHERE YOUR MOUSE GOES",
-                                       "THE BACK CUTS CORNERS: SWING WIDE. ONLY THE CAB GETS HIT",
-                                       "THE TRAILER CUTS EVERY CORNER: SWING WIDE. ONLY THE CAB GETS HIT" };
+                                       "LONG BED: DON'T GRIND IT ON ROCKS AND CACTI. ONLY THE CAB GETS HIT",
+                                       "THE TRAILER SWINGS INTO BUILDINGS ON TIGHT TURNS. ONLY THE CAB GETS HIT" };
 static float jointLen(int j) {
     float sc = G.shrinkT > 0 ? 0.6f : 1.0f;
     if (G.vehicle == 1) return 22 * sc;
@@ -532,52 +594,61 @@ static void placeJoints() {
     }
 }
 
-// ---- player movement: walls slide you along and cost a heart on contact ----
+// ---- player movement: drive anywhere. The road is fast, off-road is slow, scenery is solid ----
 static bool playerMove(float dx, float dy) {
     Player& p = G.pl;
     const Track& T = G.tr;
     float len = sqrtf(dx * dx + dy * dy);
     int steps = tmax(1, (int)ceilf(len / 1.5f));
     float sx = dx / steps, sy = dy / steps;
-    bool contact = false;
+    bool bump = false;
     for (int i = 0; i < steps; i++) {
         float nx = p.x + sx, ny = p.y + sy;
-        Proj q = trackProject(T, nx, ny, (int)p.s, 14);
-        // the crumbled end of the road is a wall too
-        if (q.s < T.tail + 3) { contact = true; G.hitX = nx; G.hitY = ny; break; }
-        float lim = tmax(0.8f, q.hw - p.r);
-        if (fabsf(q.lat) > lim) {
-            contact = true; G.hitX = nx; G.hitY = ny;
-            float sg = q.lat > 0 ? 1.0f : -1.0f;
-            nx = q.qx + q.nx * sg * lim; ny = q.qy + q.ny * sg * lim;
-            q.lat = sg * lim;
+        // scenery blocks you; slide along it if you can
+        if (solidAt(nx, ny, p.r, p.s)) {
+            bump = true; G.hitX = nx; G.hitY = ny;
+            if (!solidAt(nx, p.y, p.r, p.s)) ny = p.y;
+            else if (!solidAt(p.x, ny, p.r, p.s)) nx = p.x;
+            else { nx = p.x; ny = p.y; }
         }
-        float ds = dS(p.s, q.s);
-        p.prog += ds; p.s = q.s; p.latN = q.lat / tmax(1.0f, q.hw);
         p.x = nx; p.y = ny;
-        // the rest of the vehicle is dragged behind on rigid hitches; any part leaving the road is a wall hit
+        Proj q = trackProject(T, p.x, p.y, (int)p.s, 24);
+        p.s = q.s; p.latN = q.lat / tmax(1.0f, q.hw);
+        // the rest of the vehicle is dragged behind on rigid hitches; it gets shoved out of scenery
         for (int j = 0; j < G.nj; j++) {
             float ax = j == 0 ? p.x : p.jx[j - 1], ay = j == 0 ? p.y : p.jy[j - 1];
             float ex = p.jx[j] - ax, ey = p.jy[j] - ay, el = sqrtf(ex * ex + ey * ey), L = jointLen(j);
             if (el > 1e-4f) { p.jx[j] = ax + ex / el * L; p.jy[j] = ay + ey / el * L; }
-            if (jointClamp(j)) { G.rearScrape = true; G.scrapeX = p.jx[j]; G.scrapeY = p.jy[j]; }
+            if (pushOut(p.jx[j], p.jy[j], p.r, p.s)) { G.rearScrape = true; G.scrapeX = p.jx[j]; G.scrapeY = p.jy[j]; }
         }
     }
+    p.prog = tmax(p.prog, p.s - G.startS);
     if (len > 0.3f && G.nj == 0) {
         float h = atan2f(dy, dx), d = wrapAngle(h - p.heading);
         p.heading += d * tmin(1.0f, 0.25f + len * 0.08f);
     }
     if (G.nj > 0) p.heading = atan2f(p.y - p.jy[0], p.x - p.jx[0]);
-    if (contact) {
-        float wx = G.hitX, wy = G.hitY;
-        for (int i = 0; i < 3; i++) addP(wx, wy, rnd(-60, 60), rnd(-60, 60), 0.25f, 1.2f, 0xFF60E0FFu, true);
-        if (p.invuln <= 0) playerHurt(HURT_WALL);
-        else if (p.scrapeT <= 0) { sfx(SFX_SCRAPE); p.scrapeT = 0.08f; }
+    if (bump && p.scrapeT <= 0) {
+        for (int i = 0; i < 4; i++) addP(G.hitX, G.hitY, rnd(-60, 60), rnd(-60, 60), 0.25f, 1.4f, 0xFFB0E0FFu, true);
+        sfx(SFX_SCRAPE); p.scrapeT = 0.12f; G.shake = tmax(G.shake, 1.5f);
     }
-    return contact;
+    return bump;
 }
 
-static void vehicleStep(float dt, float mdx, float mdy) { (void)dt; playerMove(mdx, mdy); }
+// off the road you only get part of your mouse motion: the road is the fast way, grass/sand/streets are slow
+static const float OFFROAD = 0.6f;
+static void vehicleStep(float dt, float mdx, float mdy) {
+    Player& p = G.pl;
+    bool road = fabsf(p.latN) < 1.0f;
+    float k = road ? 1.0f : OFFROAD;
+    G.offroad = !road;
+    if (!road && (mdx * mdx + mdy * mdy) > 0.5f && rnd() < 0.5f) {
+        static const uint32_t DUST[3] = { 0xFF3C8A50u, 0xFF70A8D8u, 0xFF605060u };
+        addP(p.x - cosf(p.heading) * 5, p.y - sinf(p.heading) * 5, rnd(-15, 15), rnd(-15, 15), 0.4f, 2.0f, DUST[tclamp(G.sd.world, 0, 2)], false, 3);
+    }
+    (void)dt;
+    playerMove(mdx * k, mdy * k);
+}
 
 // every point of the vehicle's body, for collisions (front, then along each section to its rear)
 static void buildBody() {
@@ -649,23 +720,14 @@ static void gameUpdate(float dt, float mdx, float mdy) {
     trackUpdate(G.tr, dt, G.countdown > 0 ? 0.3f : k, wideTarget);
     cameraUpdate(dt, false);
 
-    // carry the car with the track so a shifting wall never teleports into you
-    trackAt(G.tr, p.s, p.latN, p.x, p.y);
-    {
-        Proj q = trackProject(G.tr, p.x, p.y, (int)p.s, 8);
-        float lim = tmax(0.8f, q.hw - p.r);
-        if (fabsf(q.lat) > lim) { float sg = q.lat > 0 ? 1.0f : -1.0f; p.x = q.qx + q.nx * sg * lim; p.y = q.qy + q.ny * sg * lim; p.latN = sg * lim / q.hw; }
-        // trailer/body joints ride the track too, then the hitches are re-tightened
-        for (int j = 0; j < G.nj; j++) {
-            trackAt(G.tr, p.js[j], p.jl[j], p.jx[j], p.jy[j]);
-            float ax = j == 0 ? p.x : p.jx[j - 1], ay = j == 0 ? p.y : p.jy[j - 1];
-            float ex = p.jx[j] - ax, ey = p.jy[j] - ay, el = sqrtf(ex * ex + ey * ey), L = jointLen(j);
-            if (el > 1e-4f) { p.jx[j] = ax + ex / el * L; p.jy[j] = ay + ey / el * L; }
-            jointClamp(j);
-        }
-        if (G.nj > 0) p.heading = atan2f(p.y - p.jy[0], p.x - p.jx[0]);
-        buildBody();
+    // shrink/unshrink changes the hitch lengths
+    for (int j = 0; j < G.nj; j++) {
+        float ax = j == 0 ? p.x : p.jx[j - 1], ay = j == 0 ? p.y : p.jy[j - 1];
+        float ex = p.jx[j] - ax, ey = p.jy[j] - ay, el = sqrtf(ex * ex + ey * ey), L = jointLen(j);
+        if (el > 1e-4f) { p.jx[j] = ax + ex / el * L; p.jy[j] = ay + ey / el * L; }
     }
+    buildBody();
+    if (G.cpFlash > 0) G.cpFlash -= dt;
 
     if (G.countdown > 0) {
         int before = (int)ceilf(G.countdown);
@@ -713,15 +775,17 @@ static void gameUpdate(float dt, float mdx, float mdy) {
         addP(p.x - cosf(p.heading) * 4, p.y - sinf(p.heading) * 4, rnd(-8, 8), rnd(-8, 8), 0.35f, 1.3f, G.sd.world == 2 ? 0xFFFF40FFu : 0xFFB0B0B0u, G.sd.world == 2, 3);
     }
 
-    // legs: a checkpoint every LEG samples, the finish line after the last one
+    // checkpoint rings: drive through the next one (any part of the vehicle) for more time; the last is the finish
     p.bestProg = tmax(p.bestProg, p.prog);
-    int lap = (int)floorf(p.prog / LEG);
-    if (lap > p.lap) {
-        p.lap = lap;
-        if (!G.sd.boss) {
-            if (p.lap >= G.sd.laps) { stageCleared(); return; }
-            sfx(SFX_LAP); G.lapFlash = 1.2f;
-            say(p.lap == G.sd.laps - 1 ? "FINAL LEG" : "CHECKPOINT");
+    if (!G.sd.boss && G.cpNext < G.cpCount) {
+        float cs = cpS(G.cpNext);
+        TFrame f = trackFrame(G.tr, cs);
+        if (cs < G.tr.head - 2 && bodyHitCircle(f.x, f.y, f.hw + 4, true)) {
+            G.cpNext++; p.lap = G.cpNext;
+            if (G.cpNext >= G.cpCount) { stageCleared(); return; }
+            G.timeLeft += G.cpBonus; G.cpFlash = 1.0f; G.lapFlash = 1.2f; G.score += 50;
+            sfx(SFX_LAP); burst(f.x, f.y, 30, 120, 0xFF60FFFFu, 0.6f);
+            say(G.cpNext == G.cpCount - 1 ? "FINAL STRETCH" : fmt("CHECKPOINT +%d", (int)G.cpBonus).c_str());
             if (G.sd.shuffle) trackReshape(G.tr, G.rng);
         }
     }
@@ -957,6 +1021,10 @@ static void botDelta(float dt, float& dx, float& dy, float speed) {
             if (cost < best) { best = cost; bestL = L; bestPace = pace; }
         }
     }
+    // don't sit and wait forever: after a while just go for it
+    static float waitT = 0;
+    if (bestPace < 0.3f) waitT += dt; else waitT = tmax(0.0f, waitT - dt * 2);
+    if (waitT > 1.6f) { bestPace = 1; if (waitT > 2.4f) waitT = 0; }
     g_botLat += tclamp(bestL - g_botLat, -2.5f * dt, 2.5f * dt);
     float look = 6 + bodyLen * 0.08f;
     float tx, ty; trackAt(T, p.s + look, g_botLat, tx, ty);

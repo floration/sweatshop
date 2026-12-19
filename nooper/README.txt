@@ -1,23 +1,28 @@
 NOOPER
 ======
-A top-down mouse racing game. Your mouse IS the steering: move it and the little car moves the same way.
-The road is generated as you drive: a glowing paver lays new track out in front of you, and the old end
-crumbles away behind you, so every run is a different road. The camera follows you along it.
-Touch a wall (or the crumbled end) and you lose a heart.
+A top-down arcade mouse racer in an open world. Your mouse IS the steering: move it and the car moves
+the same way. There are no walls: drive anywhere. The road is generated as you go (a glowing paver lays
+it out in front of you and the old end crumbles away behind), and it is the fast way through: off the
+road you only get 60% of your mouse speed, and trees, rocks, cacti and city blocks are solid.
+Race through checkpoint gates against an arcade clock: every gate adds time.
 
 Raw C++17 and Vulkan, no libraries. Windows.
 Run nooper_prebuilt.exe. Progress is saved to nooper.sav next to the exe.
 
 HOW TO PLAY
-  Pick a stage on the map, click to start, wait for GO, then follow the road.
-  A stage is a few LEGS long (yellow checkpoint lines between them); reach the checkered finish line
-  before the clock runs out. The bar at the top shows how far there is to go. Three hearts per stage.
+  Pick a stage on the map, click to start, wait for GO, then go.
+  You start with a short clock. Drive through the next CHECKPOINT gate (two glowing posts across the road,
+  "+N" above it) to add time; the last one is the checkered finish. An arrow at the screen edge points to
+  the next gate when it's out of view. Cutting across the grass is allowed: it's slower, but a bend can be
+  a lot shorter that way, and there are bonus gem clusters out there. Three hearts per stage.
   Enemies, gems and perks are placed on each new stretch of road as it is laid.
-  Walls, enemies, blockages and bullets each cost a heart (you blink for a moment after a hit).
+  Enemies, blockages and bullets each cost a heart (you blink for a moment after a hit). Bumping into
+  scenery doesn't hurt the car, it just stops you.
   Faster finish = better medal (bronze, silver, gold).
 
-  Boss stages: no finish line, the road goes on and the boss glides along beside you. Glowing CORES appear on the track ahead of you. Drive through one and it fires
-  a bolt into the boss. Empty its health bar before time runs out. Bosses get meaner at half health.
+  Boss stages: no gates, the road goes on and the boss glides along beside you. Glowing CORES appear on
+  the road ahead of you. Drive through one and it fires a bolt into the boss. Empty its health bar before
+  time runs out. Bosses get meaner at half health.
 
 CONTROLS
   Steer ................... move the mouse (the cursor is locked to the window while racing)
@@ -31,11 +36,11 @@ CONTROLS
 VEHICLES (one per world, each bigger and harder to fit through the bends)
   Green Mile - KART ......... tiny, goes exactly where your mouse goes
   Dust Bowl  - LONG TRUCK ... the cab follows your mouse and the long rigid bed drags behind it.
-                              The back cuts corners, so swing wide
+                              The back cuts corners, so mind the rocks and cacti
   Night City - SEMI ......... a cab towing a long trailer on a hitch. The trailer follows late and
-                              cuts every corner even harder
-  Only the CAB gets hurt by enemies, bullets and lasers. The bed/trailer just has to stay on the road:
-  if it grinds along a wall you get sparks and a moment to pull it off before it costs a heart.
+                              cuts every corner even harder: it swings into buildings on tight turns
+  Only the CAB gets hurt by enemies, bullets and lasers. If the bed/trailer grinds against scenery you
+  get sparks and a moment to pull it free before it costs a heart.
   Their worlds have wider roads, gentler bends and a bit less clutter to make room.
   All three still move 1:1 with your mouse (Windows speed). Shrink makes the truck/semi shorter too.
   Endless mode uses the vehicle of whichever world the level is in.

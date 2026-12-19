@@ -177,7 +177,7 @@ static void sceneMap(float dt) {
     const StageDef& d = CAMPAIGN[si];
     text(152, 260, fmt("%d. %s", si + 1, d.name), 2, C(255, 220, 80), C(255, 150, 40));
     if (d.boss) text(152, 280, fmt("BOSS FIGHT. GRAB CORES TO HIT IT. %d SECONDS.", (int)d.timeLimit), 1, C(255, 140, 150), C(230, 100, 110));
-    else text(152, 280, fmt("%d LEGS IN %d SECONDS", d.laps, (int)d.timeLimit), 1, C(230, 230, 255), C(190, 190, 230));
+    else text(152, 280, fmt("%d CHECKPOINTS TO THE FINISH, EACH ONE ADDS TIME", d.laps * 3 - 1), 1, C(230, 230, 255), C(190, 190, 230));
     std::string feats;
     if (d.crawlers) feats += "CRAWLERS  "; if (d.spinners) feats += "SPINNERS  "; if (d.gates) feats += "GATES  "; if (d.pulsers) feats += "PULSERS  ";
     if (d.cones) feats += "CONES  "; if (d.turrets) feats += "TURRETS  "; if (d.chaser > 0) feats += "CHASERS  "; if (d.shuffle) feats += "RESHAPES";
@@ -229,9 +229,9 @@ static void sceneReady(float dt) {
     std::string head = G.endless ? fmt("ENDLESS LEVEL %d", G.endlessLevel) : fmt("STAGE %d", G.stage + 1);
     textC(W / 2, 112, head, 2, C(255, 220, 80), C(255, 150, 40), a);
     textC(W / 2, 132, G.sd.name, 4, C(255, 255, 255), C(210, 200, 240), a);
-    std::string info = G.sd.boss ? fmt("GRAB THE GLOWING CORES TO HIT THE BOSS. %d SECONDS", (int)G.sd.timeLimit) : fmt("REACH THE FINISH: %d LEGS IN %d SECONDS", G.sd.laps, (int)G.sd.timeLimit);
+    std::string info = G.sd.boss ? fmt("GRAB THE GLOWING CORES TO HIT THE BOSS. %d SECONDS", (int)G.sd.timeLimit) : fmt("DRIVE ANYWHERE. HIT %d CHECKPOINTS FOR TIME, THEN THE FINISH", G.cpCount - 1);
     textC(W / 2, 172, info, 1, C(230, 230, 255), C(190, 190, 230), a);
-    textC(W / 2, 184, "WALLS, ENEMIES AND SHOTS COST A HEART", 1, C(255, 160, 170), C(220, 120, 130), a);
+    textC(W / 2, 184, "THE ROAD IS FAST, OFF ROAD IS SLOW. ENEMIES AND SHOTS COST A HEART", 1, C(255, 160, 170), C(220, 120, 130), a);
     textC(W / 2, 200, fmt("VEHICLE: %s", VEHICLE_NAMES[G.vehicle]), 2, C(120, 255, 200), C(60, 200, 150), a);
     textC(W / 2, 218, VEHICLE_TIPS[G.vehicle], 1, C(200, 255, 230), C(150, 220, 190), a);
     if (fmodf(g_clock, 1.0f) < 0.7f) textC(W / 2, 236, "CLICK TO START", 2, C(255, 255, 255), C(255, 220, 120), a);
@@ -338,7 +338,7 @@ static void sceneFail(float dt) {
         textC(W / 2, 128, G.sd.name, 2, C(255, 255, 255), C(220, 210, 240));
         std::string hint = G.failReason ? "GRAB A CLOCK PERK OR CUT THE CORNERS" : G.sd.boss ? "WATCH THE TELEGRAPHS AND KEEP MOVING" : "SLOW DOWN IN THE TIGHT BENDS";
         textC(W / 2, 160, hint, 1, C(200, 190, 230), C(160, 150, 200));
-        if (!G.sd.boss) textC(W / 2, 176, fmt("MADE IT %d OF %d LEGS", G.pl.lap, G.sd.laps), 1, C(255, 220, 80), C(255, 150, 40));
+        if (!G.sd.boss) textC(W / 2, 176, fmt("MADE IT THROUGH %d OF %d CHECKPOINTS", G.cpNext, G.cpCount - 1), 1, C(255, 220, 80), C(255, 150, 40));
         else textC(W / 2, 176, fmt("BOSS HP LEFT %d OF %d", (int)G.boss.hp, (int)G.boss.maxhp), 1, C(255, 220, 80), C(255, 150, 40));
         if (button(52, W / 2 - 125, 228, 120, 26, "RETRY") || INP.key['R']) { startStage(G.stage); return; }
         if (button(53, W / 2 + 5, 228, 120, 26, "MAP") || INP.esc) { setScene(SC_MAP); return; }
