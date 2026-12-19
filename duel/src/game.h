@@ -15,6 +15,9 @@ static const float DUCKSCALE = 0.25f;
 static const float CPM_ACCEL = 15, CPM_FRICTION = 8, CPM_AIRSTOPACCEL = 2.5f, CPM_STRAFEACCEL = 70, CPM_WISHSPEED = 30,
                    CPM_AIRCONTROL = 150, CPM_JUMPZ = 100;
 static int gPhys = 0;  // 0 VQ3, 1 CPM
+// the ability set (goochie): 0 QFUSION (jump on its own key, dash / walljump on another, Warfork's rules),
+// 1 CUTEFUSION (dash, bunny jump and walljump all on the dash key; see cfAbilities)
+static int gAbil = 0;
 
 enum { AT_LASER, AT_RAIL, AT_ROCKET, AT_GRENADE, AT_PLASMA, AT_SHOTGUN, AT_BOLT, AT_PISTOL, AT_N };
 static const char* AT_NAME[] = {"SHAFT", "RAIL", "ROCKET", "GRENADE", "PLASMA", "SHOTGUN", "RAIL BOLT", "PISTOL"};
@@ -81,6 +84,9 @@ struct Player {
   float hurtT, regenAcc; bool regen;  // health regen: time since last hurt, fractional health, regenerating now
   V3 groundN;  // the floor's normal while on the ground (slopes)
   bool dashing, wjing, wjCount, specialHeld;
+  // CUTEFUSION (one key): cfMode 0 dash / 1 bunny (what holding the key into a landing does), cfPrev the key last
+  // frame. dashFlight: in the air from a dash (stairs then launch you up the flight like a ramp)
+  int cfMode; bool cfPrev, cfLive, dashFlight;  // cfLive: the key has been used since you were last on the ground
   int health, armorItem, ammo[NW], weapon;  // armorItem: the gItems index of the armour held (-1 none)
   bool has[NW];  // goochie: you spawn with only the pistol; the map's weapon pickups give the rest
   float cd[NW], cdMax[NW], switchT, decayT, respawnT, flashT, kickT, stepSmooth, landDip;
@@ -328,6 +334,8 @@ static V3 clipVel(V3 v, V3 n, float ob) {
   return v - n * b;
 }
 static V3 gSlideN;  // the last plane slideMove hit (Warfork's ramp check looks at it)
+static float gStepRise = 0;  // how far stepSlideMove stepped up this frame (stairLaunch)
+static int gStairSteps = 0, gStairLaunches = 0;  // (self-test counts: dash-flight step-ups measured / launched)
 // Warfork PM_StepSlideMove "preserve speed when sliding up ramps": after a move that ran along a walkable
 // slope (the last plane hit, or the ramp it was walking on), the horizontal speed it had going in is put back,
 // keeping the new direction and the vertical speed. Not when it turned (hit a wall), so walls still cost speed.
@@ -403,7 +411,31 @@ static void stepSlideMove(int i, float dt) {
   float d2 = (p.pos.x - sp.x) * (p.pos.x - sp.x) + (p.pos.y - sp.y) * (p.pos.y - sp.y);
   if (d1 >= d2 - 0.01f) { p.pos = dp; p.vel = dv; return; }
   float rise = p.pos.z - sp.z;
-  if (rise > 2) p.stepSmooth -= rise;
+  if (rise > 2) { p.stepSmooth -= rise; gStepRise = rise; }
+}
+// goochie: dashing on or into stairs slides you up the whole flight like a ramp. When a dash flight steps up a
+// stair, the flight's slope is measured (the floor height 40 units on along the way you're going) and you get the
+// up speed you'd have sliding up a ramp that steep at your horizontal speed. Above 180 ups the ground lets go
+// (WF_RAMPZ), so there's no friction, and every next step tops the up speed back up, all the way to the top.
+static void stairLaunch(int i) {
+  Player& p = P[i];
+  if (!p.dashFlight || gStepRise <= 2) return;
+  float hs = sqrtf(p.vel.x * p.vel.x + p.vel.y * p.vel.y);
+  if (hs < 300) return;
+  V3 d = {p.vel.x / hs, p.vel.y / hs, 0};
+  V3 mx = pmaxs(p);
+  const float AHEAD = 40;
+  Tr up = trace(p.pos, p.pos + V3{0, 0, 40}, PMIN, mx, i, true);
+  Tr fw = trace(up.end, up.end + d * AHEAD, PMIN, mx, i, true);
+  float run = sqrtf((fw.end.x - up.end.x) * (fw.end.x - up.end.x) + (fw.end.y - up.end.y) * (fw.end.y - up.end.y));
+  if (run < 8) return;
+  Tr dn = trace(fw.end, fw.end - V3{0, 0, 120}, PMIN, mx, i, true);
+  if (dn.ent == -1 || dn.n.z < 0.7f) return;
+  float slope = (dn.end.z - p.pos.z) / run;
+  gStairSteps++;
+  if (slope <= 0.05f) return;  // the top of the flight: nothing more to climb
+  float vz = hs * clampf(slope, 0, 1.2f);
+  if (vz > p.vel.z) { p.vel.z = vz; p.onGround = false; gStairLaunches++; }
 }
 static const float WF_RAMPZ = 180;
 static void groundCheck(int i) {
@@ -467,6 +499,40 @@ static bool wfTouchWall(int i, int nDir, float maxZn, V3& normal) {
 }
 static void wfClearDash(Player& p) { p.dashing = false; p.dashT = 0; }
 static void wfClearWallJump(Player& p) { p.wjing = false; p.wjCount = false; p.wjT = 0; }
+// the dash itself (Warfork PM_CheckDash): along the move keys (forward when none), at least 450 ups, a hop up
+static void wfDoDash(int i, V3 f, V3 r, float cd) {
+  Player& p = P[i];
+  p.dashing = true; p.dashFlight = true;
+  p.onGround = false;
+  float up = p.vel.z <= 0 ? WF_DASHUP : WF_DASHUP + p.vel.z;
+  V3 dd = f * p.cmd.fwd + r * p.cmd.side;
+  dd.z = 0;
+  if (len(dd) < 0.01f) dd = f;  // standing still: a forward dash
+  dd = norm(dd);
+  float hs = sqrtf(p.vel.x * p.vel.x + p.vel.y * p.vel.y);
+  p.vel = dd * (hs <= WF_DASHSPEED ? WF_DASHSPEED : hs);
+  p.vel.z = up;
+  p.dashT = cd;
+  sndJump(p.pos);
+  if (i == 0 && netLive()) { uint8_t s = 0; netEvent(EV_SND, &s, 1); }
+}
+// the walljump itself (Warfork PM_CheckWallJump): off the wall's normal n at the speed you had (at least the
+// walljump minimum), up at 330 or the faster upward speed you already had
+static void wfDoWallJump(int i, V3 n) {
+  Player& p = P[i];
+  float oldUp = p.vel.z;
+  p.vel.z = 0;
+  float hs = len(p.vel);
+  p.vel = hs > 0.001f ? p.vel * (1 / hs) : V3{0, 0, 0};
+  p.vel = clipVel(p.vel, n, 1.0005f);
+  p.vel += n * WF_WJBOUNCE;
+  if (hs < WF_WJMINSPEED) hs = WF_WJMINSPEED;
+  p.vel = norm(p.vel) * hs;
+  p.vel.z = oldUp > WF_WJUP ? oldUp : WF_WJUP;  // keep a faster upward speed
+  p.dashFlight = false;
+  sndJump(p.pos);
+  if (i == 0 && netLive()) { uint8_t s = 0; netEvent(EV_SND, &s, 1); }
+}
 static void wfCheckDash(int i, V3 f, V3 r) {
   Player& p = P[i];
   if (!p.cmd.special) p.specialHeld = false;
@@ -474,19 +540,8 @@ static void wfCheckDash(int i, V3 f, V3 r) {
   // autodash (goochie): holding M2 dashes again whenever you're on the ground and the cooldown is up; no re-press
   if (p.cmd.special && p.onGround) {
     wfClearWallJump(p);
-    p.dashing = true; p.specialHeld = true;
-    p.onGround = false;
-    float up = p.vel.z <= 0 ? WF_DASHUP : WF_DASHUP + p.vel.z;
-    V3 dd = f * p.cmd.fwd + r * p.cmd.side;
-    dd.z = 0;
-    if (len(dd) < 0.01f) dd = f;  // standing still: a forward dash
-    dd = norm(dd);
-    float hs = sqrtf(p.vel.x * p.vel.x + p.vel.y * p.vel.y);
-    p.vel = dd * (hs <= WF_DASHSPEED ? WF_DASHSPEED : hs);
-    p.vel.z = up;
-    p.dashT = WF_DASH_CD;
-    sndJump(p.pos);
-    if (i == 0 && netLive()) { uint8_t s = 0; netEvent(EV_SND, &s, 1); }
+    p.specialHeld = true;
+    wfDoDash(i, f, r, WF_DASH_CD);
   } else if (!p.onGround) p.dashing = false;
 }
 static void wfCheckWallJump(int i) {
@@ -504,23 +559,62 @@ static void wfCheckWallJump(int i) {
       V3 n = {0, 0, 0};
       if (!wfTouchWall(i, 12, 0.3f, n)) return;
       if (!p.specialHeld && !p.wjing) {
-        float oldUp = p.vel.z;
-        p.vel.z = 0;
-        hs = len(p.vel);
-        p.vel = hs > 0.001f ? p.vel * (1 / hs) : V3{0, 0, 0};
-        p.vel = clipVel(p.vel, n, 1.0005f);
-        p.vel += n * WF_WJBOUNCE;
-        if (hs < WF_WJMINSPEED) hs = WF_WJMINSPEED;
-        p.vel = norm(p.vel) * hs;
-        p.vel.z = oldUp > WF_WJUP ? oldUp : WF_WJUP;  // keep a faster upward speed
+        wfDoWallJump(i, n);
         wfClearDash(p);
         p.wjing = true; p.specialHeld = true; p.wjCount = true;
         p.wjT = WF_WJ_CD;
-        sndJump(p.pos);
-        if (i == 0 && netLive()) { uint8_t s = 0; netEvent(EV_SND, &s, 1); }
       }
     }
   } else p.wjing = false;
+}
+// ---- CUTEFUSION (goochie): dash, bunny jump and walljump all on the one dash key.
+//  - A press on the ground always dashes. Holding the key, every next landing dashes again (autodash).
+//  - Let go in the air and press again before you land: you switch to bunny mode, where holding the key jumps on
+//    every landing (autojump). Let go and press again in the air to switch back to dashes. Letting go is the
+//    mode alternator.
+//  - A fresh press in the air by a wall walljumps instead (when the cooldown's up), and leaves the mode as it was:
+//    dash -> walljump lands back into dashes, jump -> walljump back into bunny hops.
+//  - Dash and walljump share one cooldown, CF_CD: as long as it can be with autodash still dashing on every
+//    landing. A dash hop is in the air about 0.46 s on flat ground (174 ups up, 800 gravity, the 125 fps velocity
+//    snap), so 0.40 s leaves a little leeway for dashing up onto something a bit higher.
+static const float CF_CD = 0.40f;
+static void cfAbilities(int i, V3 f, V3 r) {
+  Player& p = P[i];
+  bool held = p.cmd.special, fresh = held && !p.cfPrev;
+  p.cfPrev = held;
+  p.specialHeld = held;
+  if (p.onGround) {
+    if (!held) { p.cfLive = false; p.cfMode = 0; return; }
+    if (fresh || !p.cfLive) p.cfMode = 0;  // a new press on the ground always starts with a dash
+    p.cfLive = true;
+    if (p.cfMode == 1) {
+      // bunny mode: jump on every landing while held
+      p.vel.z = JUMPV;
+      if (gPhys == 1) { if (p.jumpTime > 0) p.vel.z += CPM_JUMPZ; p.jumpTime = 0.4f; }
+      p.onGround = false;
+      p.dashing = false; p.dashFlight = false;
+      sndJump(p.pos);
+      if (i == 0 && netLive()) { uint8_t s = 0; netEvent(EV_SND, &s, 1); }
+      return;
+    }
+    if (p.dashT <= 0 && p.knockT <= 0) wfDoDash(i, f, r, CF_CD);
+    return;
+  }
+  if (!fresh) return;
+  if (!p.cfLive) { p.cfLive = true; p.cfMode = 0; return; }  // (walked off a ledge: the first press means dash)
+  // a walljump? (as in Warfork: not from less than a step above the floor unless rising fast)
+  if (p.dashT <= 0 && p.knockT <= 0) {
+    float hs = sqrtf(p.vel.x * p.vel.x + p.vel.y * p.vel.y);
+    Tr t = trace(p.pos, p.pos - V3{0, 0, STEPH}, PMIN, pmaxs(p), i, true);
+    V3 n = {0, 0, 0};
+    if (((hs > WF_DASHSPEED && p.vel.z > 8) || t.ent == -1 || t.n.z < 0.7f) && wfTouchWall(i, 12, 0.3f, n)) {
+      wfDoWallJump(i, n);
+      p.dashing = false;
+      p.dashT = CF_CD;  // (the shared cooldown)
+      return;
+    }
+  }
+  p.cfMode ^= 1;
 }
 
 // Quake 3's pmove for one 125 Hz frame: duck, ground trace, walk (friction, accelerate) or air (VQ3 or CPM
@@ -563,8 +657,9 @@ static void pmove(int i, float dt) {
     if (i == 0 && netLive()) { uint8_t s = 0; netEvent(EV_SND, &s, 1); }
   }
   // Warfork: keep this order (jump, dash, walljump, then friction)
-  wfCheckDash(i, f, r);
-  wfCheckWallJump(i);
+  gStepRise = 0;
+  if (gAbil == 1) cfAbilities(i, f, r);
+  else { wfCheckDash(i, f, r); wfCheckWallJump(i); }
   if (p.onGround) {
     float sp = sqrtf(p.vel.x * p.vel.x + p.vel.y * p.vel.y);
     if (p.knockT <= 0) {
@@ -590,6 +685,7 @@ static void pmove(int i, float dt) {
     if (gn.z > 0.999f) p.vel.z = 0;
     gSlideN = {0, 0, 0};
     if (p.vel.x != 0 || p.vel.y != 0) stepSlideMove(i, dt);
+    stairLaunch(i);
     // Warfork ramp sliding: in Warfork running into a ramp clips your horizontal speed against it, leaving an
     // upward speed of hspeed x sin x cos of the slope (= this in-plane velocity's up speed x cos), and then puts
     // the horizontal speed back ("preserve speed when sliding up ramps"). When that up speed tops 180 the ground
@@ -620,8 +716,10 @@ static void pmove(int i, float dt) {
     stepSlideMove(i, dt);
     wfKeepRampSpeed(p, hs0, dir0);  // sliding up a ramp in the air keeps its horizontal speed too
     p.vel.z -= GRAV * dt * 0.5f;
+    stairLaunch(i);
   }
   groundCheck(i);
+  if (p.onGround && gStepRise <= 2) p.dashFlight = false;  // landed: the dash flight is over
   if (p.onGround && p.vel.z < 0 && p.groundN.z > 0.999f) p.vel.z = 0;  // on slopes it runs along the plane
   // touching ground clears the dash / walljump bits (the dash flag lives at least 50 ms)
   if (p.onGround) {
@@ -1223,6 +1321,7 @@ static void resetPlayer(Player& p) {
   p.laserOn = false; p.onGround = false;
   p.ducked = false; p.knockT = 0; p.jumpTime = 0; p.viewH = VIEWH;
   p.dashT = p.wjT = 0; p.dashing = p.wjing = p.wjCount = false; p.specialHeld = true;  // let go of M2 first
+  p.cfMode = 0; p.cfPrev = true; p.cfLive = false; p.dashFlight = false;
 }
 // goochie: while you're dead a list offers every spawn point by number, then FURTHEST (the spawn farthest from where
 // you died) and RANDOM; keys 1, 2, 3 ... pick (the choice is kept for later deaths). gSpawnPick is the local

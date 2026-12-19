@@ -418,6 +418,7 @@ static void loadCfg() {
     else if (!strcmp(k, "bot")) gBotMode = (int)clampf((float)atoi(v), 0, BOT_MODES - 1);
     else if (!strcmp(k, "fs")) gFullscreen = atoi(v) != 0;
     else if (!strcmp(k, "phys")) gPhys = atoi(v) == 1 ? 1 : 0;
+    else if (!strcmp(k, "abil")) gAbil = atoi(v) == 1 ? 1 : 0;
     else if (!strcmp(k, "level")) gLevel = std::max(0, std::min(NLEVELS - 1, atoi(v)));
     else if (!strcmp(k, "cgaz")) gCgaz = atoi(v) != 0;
     else if (!strcmp(k, "hitbox")) gDbgHitbox = atoi(v) != 0;
@@ -476,7 +477,7 @@ static void saveCfg() {
   for (auto& gk : gGrade) fprintf(f, "%s %d\n", gk.key, gk.v);
   for (auto& gk : gColK) fprintf(f, "%s %d\n", gk.key, gk.v);
   for (auto& gk : gCharK) fprintf(f, "%s %d\n", gk.key, gk.v);
-  fprintf(f, "tshadow2 %d\nlevel %d\n", gTextShadow, gLevel);
+  fprintf(f, "tshadow2 %d\nlevel %d\nabil %d\n", gTextShadow, gLevel, gAbil);
   { int m = 0; for (int t = 0; t < TRAIL_N; t++) m |= gTrailOn[t] ? 1 << t : 0; fprintf(f, "trails %d\ntrail_t2 %.2f\nzap_frames %d\nzap_inv %d\nbot_immortal %d\n", m, FT_LIFE, gZapFrames, gZapInvert ? 1 : 0, gBotImmortal ? 1 : 0); }
   fprintf(f, "show_speed %d\nshow_fps %d\n", gShowSpeed ? 1 : 0, gShowFps ? 1 : 0);
   fprintf(f, "name %s\nxh_out %d\nxh_outw %d\n", gName[0] ? gName : "PLAYER", gXhEdge, gXhOutW);
@@ -617,7 +618,7 @@ static void onDisconnected(const char* why) {
 // The settings live on their own OPTIONS page (goochie): MI_PHYS..MI_BACK show only while gOptions is set.
 enum { MI_RESUME, MI_PRACTICE, MI_START, MI_JOIN, MI_HOST, MI_SBACK, MI_OPTIONS, MI_QUIT,
        MI_PHYS, MI_SENS, MI_FOV, MI_VOL, MI_FULL, MI_HOTKEYS, MI_BACK, MI_COUNT, MI_BOT,
-       MI_NAME, MI_XLAYER, MI_XK0, MI_XOUT = MI_XK0 + XK_N, MI_XOUTW, MI_XRESET, MI_OPT_N };
+       MI_NAME, MI_XLAYER, MI_XK0, MI_XOUT = MI_XK0 + XK_N, MI_XOUTW, MI_XRESET, MI_ABIL, MI_OPT_N };
 static bool gOptions = false;
 // goochie: the OPTIONS page is two panels like F1's: the settings on the left, the hotkey bindings on the right.
 // gHotkeys: the right (hotkeys) panel has the keyboard; gOptSel: the row picked in the left one
@@ -652,6 +653,7 @@ static void menuLabel(int i, char* out, int n) {
     case MI_HOST: snprintf(out, n, gNetMode == NM_HOST ? "HOSTING ON PORT %d" : "HOST (UDP %d)", NET_PORT); break;
     case MI_JOIN: snprintf(out, n, "JOIN  %s%s", gIP, (gSel == MI_JOIN && fmodf((float)gNow, 1.0f) < 0.5f) ? "_" : " "); break;
     case MI_PHYS: snprintf(out, n, "PHYSICS  < %s >", gPhys ? "CPM" : "VQ3"); break;
+    case MI_ABIL: snprintf(out, n, "ABILITIES  < %s >", gAbil ? "CUTEFUSION" : "QFUSION"); break;
     case MI_SENS: snprintf(out, n, "SENSITIVITY  < %.1f >", gSens); break;
     case MI_FOV: snprintf(out, n, "FOV  < %.0f >", gFov); break;
     case MI_VOL: snprintf(out, n, "VOLUME  < %d >", gVol); break;
@@ -688,6 +690,7 @@ static void menuAdjust(int i, int d) {
       }
       break;
     case MI_PHYS: gPhys ^= 1; break;
+    case MI_ABIL: gAbil ^= 1; break;
     case MI_SENS: gSens = clampf(roundf((gSens + d * 0.1f) * 10) / 10, 0.1f, 30); break;
     case MI_FOV: gFov = clampf(gFov + d * 5, 60, 140); break;
     case MI_VOL: gVol = (int)clampf((float)(gVol + d * 5), 0, 100); g_master = gVol / 100.0f; break;
@@ -1368,7 +1371,7 @@ static const std::vector<PanelRow> OPT_ROWS = [] {
   add("MOUSE", MI_SENS);
   add("SOUND", MI_VOL);
   add("VIDEO", MI_FOV); add(nullptr, MI_FULL);
-  add("GAME", MI_PHYS);
+  add("GAME", MI_PHYS); add(nullptr, MI_ABIL);
   add("CROSSHAIR", MI_XLAYER);
   for (int K = 0; K < XK_N; K++) add(nullptr, MI_XK0 + K);
   add(nullptr, MI_XOUT); add(nullptr, MI_XOUTW);
@@ -1378,7 +1381,7 @@ static const std::vector<PanelRow> OPT_ROWS = [] {
 }();
 static float gOptY[MI_OPT_N], gOptXa[MI_OPT_N], gOptXb[MI_OPT_N];
 static bool optSlider(int i) { return i == MI_SENS || i == MI_FOV || i == MI_VOL || i == MI_XLAYER || i == MI_XOUTW || i == MI_XOUT || (i >= MI_XK0 && i < MI_XK0 + XK_N); }
-static bool optToggle(int i) { return i == MI_PHYS || i == MI_FULL; }
+static bool optToggle(int i) { return i == MI_PHYS || i == MI_ABIL || i == MI_FULL; }
 // Right: every action with its two binding slots, in groups. Up/Down picks a row, Left/Right a slot; Enter (or a
 // click on a slot) waits for the next input from any device (key, mouse button, wheel, gamepad button / trigger /
 // stick) and binds it there; it's taken off any other action it was on. ESC cancels the wait; Delete / Backspace

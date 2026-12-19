@@ -89,7 +89,8 @@ MOVEMENT (F6 or the menu switches VQ3 / CPM, as in DeFRaG)
   CPM: ground accel 15, friction 8, air accel 1, air stop accel 2.5 when pushing against your velocity,
        A or D alone in the air = wishspeed 30 at accel 70 (sharp air turns), W alone = air control 150
        (steer velocity with the mouse), double jump +100 within 0.4 s of the last jump.
-  DASH and WALLJUMP (mouse 2, both physics modes), ported from Warfork's gs_pmove.c (PM_CheckDash /
+  ABILITIES (OPTIONS > GAME, saved): QFUSION or CUTEFUSION, on top of either physics mode.
+  QFUSION - jump on its own key, DASH and WALLJUMP on mouse 2, ported from Warfork's gs_pmove.c (PM_CheckDash /
   PM_CheckWallJump), checked right after the jump each frame like Warfork does:
     Dash - tap M2 on the ground: you're launched in the direction of your movement keys (forward if none) at
       450 ups, or your current speed if that's faster, plus 174 up. 0.1 s cooldown. Not during knockback.
@@ -101,6 +102,19 @@ MOVEMENT (F6 or the menu switches VQ3 / CPM, as in DeFRaG)
       go of M2 before the next (a held M2 only repeats the dash).
     (Warfork's up speeds are 174 / 330 x 850/800 to make up for its 850 gravity; at duel's 800 the raw values
     give the same heights.)
+  CUTEFUSION - dash, bunny hop and walljump all on the one dash key (mouse 2); the jump key still jumps too:
+    - A press on the ground always dashes. Keep holding and every next landing dashes again (autodash).
+    - Let go in the air and press again (and hold) before you land: you switch to bunny mode, where every
+      landing jumps (autojump). Let go and press again in the air to switch back to dashes. Letting go of the
+      key is the mode switch; standing on the ground with it released starts you over on dashes.
+    - A fresh press in the air next to a wall walljumps instead (same walljump as QFUSION), and you stay in the
+      mode you were in: dash -> walljump lands back into dashes, jump -> walljump back into bunny hops.
+    - Dash and walljump share one 0.40 s cooldown: a dash hop on flat ground is in the air about 0.46 s, so
+      autodash still fires on every landing, with a little leeway for dashing up onto something higher.
+  STAIR SLIDING (both ability sets): a dash flight that steps up a stair measures the flight's slope (the floor
+    40 units on) and gets the up speed it would have sliding up a ramp that steep (horizontal speed x slope).
+    That's over 180, so the ground lets go like on a ramp, and every next step tops it back up: dash on or into
+    a flight of stairs and you slide up the whole thing.
   RAMP SLIDING (also from Warfork, PM_CategorizePosition / PM_StepSlideMove): hit an up-ramp fast and you slide
     up it instead of running. Warfork's rule: moving up faster than 180 ups there's no ground, so no friction.
     Running into a ramp turns your speed into up speed of (speed x sin x cos of the slope); past 180 the ground
@@ -261,7 +275,7 @@ CONTROLS (the defaults: every one is an action you can rebind in OPTIONS' HOTKEY
                   title's, in the menu red, half as long. Settings groups: PLAYER (NAME: type
                   while it's picked, Backspace deletes; letters, digits, - _ . up to 15; shown on the scoreboard
                   and sent to the other player online, who sees it instead of ENEMY), MOUSE (SENSITIVITY), SOUND
-                  (VOLUME), VIDEO (FOV, FULLSCREEN), GAME (PHYSICS), CROSSHAIR, then RESET CROSSHAIR and BACK.
+                  (VOLUME), VIDEO (FOV, FULLSCREEN), GAME (PHYSICS, ABILITIES), CROSSHAIR, then RESET CROSSHAIR and BACK.
                   The mouse works both panels (hover picks, click a value's "<" / ">" to step it, or a button
                   / toggle anywhere on its row; the wheel steps too). The keyboard works whichever panel it last touched: Tab swaps,
                   Left on a plain row (NAME, RESET, BACK) jumps to the hotkeys, Right on a secondary binding

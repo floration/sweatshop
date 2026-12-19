@@ -201,6 +201,70 @@ static int selfTest(const char* path) {
     for (int k = 0; k < 250 && !p.onGround; k++) { pmove(0, TICK); ground += TICK; }
     fprintf(f, "      dash: %.0f ups forward, %.0f up, airborne %.2f s\n", hs, vz, ground);
     check(hs > 400 && vz > 100, "M2 on the ground dashes");
+    check(ground > CF_CD, "a dash hop outlasts the CUTEFUSION cooldown (autodash dashes on every landing)");
+  }
+  // CUTEFUSION: holding the key autodashes on every landing; let go + press again in the air switches to bunny
+  // hops (jump speed, no dash speed), and again back to dashes
+  {
+    int saveAbil = gAbil; gAbil = 1;
+    resetPlayer(p);
+    p.pos = p.prevPos = gSpawns[0].p; p.yaw = gSpawns[0].yaw;
+    p.cmd = {};
+    for (int k = 0; k < 125; k++) pmove(0, TICK);
+    // hold for 2 s: count the dashes and the time spent standing on the ground
+    int dashes = 0; float onGroundT = 0;
+    p.cmd.special = true;
+    for (int k = 0; k < 250; k++) {
+      float vz0 = p.vel.z;
+      pmove(0, TICK);
+      if (p.vel.z > 150 && vz0 < 100) dashes++;
+      if (p.onGround) onGroundT += TICK;
+    }
+    fprintf(f, "      cutefusion: held 2 s -> %d dashes, %.3f s standing\n", dashes, onGroundT);
+    check(dashes >= 3 && onGroundT < 0.05f, "CUTEFUSION autodash: holding the key dashes on every landing");
+    // the mode switch, somewhere open (next to a wall the second press is a walljump instead, as it should be):
+    // dash, let go in the air, press and hold -> the landing jumps (270 up); let go, press again -> it dashes
+    int switchOk = 0; float jumpVz = 0, dashVz = 0, dashHs = 0;
+    for (size_t s = 0; s < gSpawns.size() && !switchOk; s++)
+      for (int d = 0; d < 8 && !switchOk; d++) {
+        resetPlayer(p);
+        p.pos = p.prevPos = gSpawns[s].p; p.yaw = d * 0.785398f;
+        p.cmd = {};
+        for (int k = 0; k < 60; k++) pmove(0, TICK);
+        p.cmd.special = true;
+        for (int k = 0; k < 250 && (p.onGround || p.vel.z < 100); k++) pmove(0, TICK);  // up off the first dash
+        auto relPress = [&]() { p.cmd.special = false; for (int k = 0; k < 3; k++) pmove(0, TICK); p.cmd.special = true; };
+        // the next hop off the ground (up speed going from <= 0 to well above)
+        auto nextHop = [&](float& vz, float& hs) {
+          vz = hs = 0;
+          for (int k = 0; k < 250; k++) {
+            bool was = p.vel.z <= 0;
+            pmove(0, TICK);
+            if (was && p.vel.z > 100) { vz = p.vel.z; hs = len(V3{p.vel.x, p.vel.y, 0}); return; }
+          }
+        };
+        float h1;
+        relPress(); nextHop(jumpVz, h1);
+        relPress(); nextHop(dashVz, dashHs);
+        if (jumpVz > 220 && jumpVz < 300 && dashVz > 100 && dashVz < 200 && dashHs > 440) switchOk = 1;
+      }
+    fprintf(f, "      cutefusion switch: bunny landing %.0f up, then dash %.0f up %.0f across\n", jumpVz, dashVz, dashHs);
+    check(switchOk, "CUTEFUSION: let go + press in the air switches dash <-> bunny hop");
+    // stairs: autodash every way from every spawn; any dash flight that steps up a stair should be launched
+    gStairSteps = gStairLaunches = 0;
+    for (size_t s = 0; s < gSpawns.size(); s++)
+      for (int d = 0; d < 8; d++) {
+        resetPlayer(p);
+        p.pos = p.prevPos = gSpawns[s].p; p.yaw = d * 0.785398f;
+        p.cmd = {};
+        for (int k = 0; k < 30; k++) pmove(0, TICK);
+        p.cmd.special = true; p.cmd.fwd = 1;
+        for (int k = 0; k < 190; k++) pmove(0, TICK);
+      }
+    fprintf(f, "      dash flights stepping up: %d measured, %d launched up the stairs\n", gStairSteps, gStairLaunches);
+    check(gStairSteps == 0 || gStairLaunches > 0, "dashing into stairs slides you up them like a ramp");
+    gAbil = saveAbil;
+    resetPlayer(p);
   }
   // Warfork walljump: run into a wall, hop, tap M2 next to it -> pushed off the wall and up
   {
