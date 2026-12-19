@@ -156,6 +156,7 @@ static void runShots() {
     }
     // handling check: push the mouse along the track for 0.25 s, then let go for 0.5 s; how far does each vehicle go after letting go?
     // same track (stage 1) for each vehicle, driven along the exact centerline: how often does the body touch a wall?
+    bool bentShot = false;
     for (int v = 0; v < 3; v++) {
         StageDef d = CAMPAIGN[10]; d.cones = d.crawlers = d.spinners = d.gates = d.pulsers = d.turrets = 0; d.chaser = 0; d.world = v; d.timeLimit = 999; d.morph = 0;
         gameStart(d, 0, false, 0, 0, 0); setScene(SC_PLAY); G.invincible = true; G.countdown = 0; G.started = true;
@@ -167,6 +168,10 @@ static void runShots() {
             G.pl.invuln = 0;
             gameUpdate(1 / 60.0f, ex / l * tmin(st, l), ey / l * tmin(st, l));
             if (G.pl.hits > hitsBefore) touching++;
+            if (v == 2 && !bentShot) {
+                float a0 = atan2f(G.pl.y - G.pl.jy[0], G.pl.x - G.pl.jx[0]), a1 = atan2f(G.pl.jy[0] - G.pl.jy[1], G.pl.jx[0] - G.pl.jx[1]);
+                if (fabsf(wrapAngle(a0 - a1)) > 0.6f) { bentShot = true; drawWorld(5); shot("semi_bend"); }
+            }
             G.pl.invuln = inv * 0;
             frames++;
         }

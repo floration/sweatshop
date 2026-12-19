@@ -186,19 +186,21 @@ static void drawSemi(float fx, float fy, float hx, float hy, float rx, float ry,
     boxRot((fx + hx) * 0.5f + 2, (fy + hy) * 0.5f + 2, 7, 4, ca, C(0, 0, 0), 0.4f);
     // trailer
     wheelsAt(rx + tux * 4.5f, ry + tuy * 4.5f, ta, 4.0f); wheelsAt(rx + tux * 1.0f, ry + tuy * 1.0f, ta, 4.0f);
-    drawSection(hx + tux * 1.5f, hy + tuy * 1.5f, rx, ry, 0, 2, 4.7f, C(30, 40, 90), C(70, 90, 170));
-    float sx = hx, sy = hy;
-    for (int i = 0; i < 3; i++) { float t = 0.2f + i * 0.3f; boxRot(lerpf(sx, rx, t), lerpf(sy, ry, t), 2.0f, 2.9f, ta, C(255, 60, 200), 0.85f); }
+    // tractor first, the trailer's nose sits on top of its fifth wheel
+    wheelsAt(hx + cux * 1.0f, hy + cuy * 1.0f, ca, 3.9f); wheelsAt(fx - cux * 1.5f, fy - cuy * 1.5f, ca, 3.9f);
+    drawSection(fx, fy, hx, hy, 3, 2.5f, 4.4f, C(20, 120, 110), C(60, 230, 200));
+    boxRot(fx + cux * 1.0f, fy + cuy * 1.0f, 1.2f, 2.8f, ca, C(20, 30, 50));
+    circleFill(hx, hy, 2.0f, C(60, 60, 70));
+    glow(fx + cux * 4 - cuy * 2.4f, fy + cuy * 4 + cux * 2.4f, 5, C(255, 250, 200), 0.5f);
+    glow(fx + cux * 4 + cuy * 2.4f, fy + cuy * 4 - cux * 2.4f, 5, C(255, 250, 200), 0.5f);
+    // trailer: a long silver box with a neon stripe
+    drawSection(hx + tux * 3.0f, hy + tuy * 3.0f, rx, ry, 0, 2, 4.7f, C(90, 96, 120), C(200, 206, 222));
+    float sx = hx + tux * 3.0f, sy = hy + tuy * 3.0f;
+    for (int i = 0; i < 8; i++) { float t = (i + 0.5f) / 8; boxRot(lerpf(sx, rx, t), lerpf(sy, ry, t), 0.5f, 3.6f, ta, C(150, 156, 176)); }
+    boxRot((sx + rx) * 0.5f, (sy + ry) * 0.5f, TL * 0.5f - 2, 0.8f, ta, C(255, 60, 200));
     float blink = fmodf(time, 0.6f) < 0.3f ? 1.0f : 0.3f;
     glow(rx - tux * 2 - tuy * 3, ry - tuy * 2 + tux * 3, 4, C(255, 40, 40), 0.6f * blink);
     glow(rx - tux * 2 + tuy * 3, ry - tuy * 2 - tux * 3, 4, C(255, 40, 40), 0.6f * blink);
-    // tractor
-    wheelsAt(hx + cux * 1.0f, hy + cuy * 1.0f, ca, 3.9f); wheelsAt(fx - cux * 1.5f, fy - cuy * 1.5f, ca, 3.9f);
-    drawSection(fx, fy, hx, hy, 3, 2, 4.4f, C(20, 120, 110), C(60, 230, 200));
-    boxRot(fx + cux * 1.0f, fy + cuy * 1.0f, 1.2f, 2.8f, ca, C(20, 30, 50));
-    boxRot(hx + cux * 1.5f, hy + cuy * 1.5f, 0.6f, 3.0f, ca, C(200, 210, 220));
-    glow(fx + cux * 4 - cuy * 2.4f, fy + cuy * 4 + cux * 2.4f, 5, C(255, 250, 200), 0.5f);
-    glow(fx + cux * 4 + cuy * 2.4f, fy + cuy * 4 - cux * 2.4f, 5, C(255, 250, 200), 0.5f);
 }
 static void drawVehicle(int v, float x, float y, float a, float time, float sc = 1) {
     Player& p = G.pl;
