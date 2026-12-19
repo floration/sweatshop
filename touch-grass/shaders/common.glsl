@@ -65,6 +65,12 @@ layout(set = 0, binding = 0) uniform U {
   vec4 grd2;      //   shadow toning offset rgb
   vec4 grd3;      //   highlight toning offset rgb
   vec4 grd4;      //   warm/cool + tint gains rgb
+  vec4 env0;      // environment (see src/env.h): rain, humidity, dust, extinction (1/m)
+  vec4 env1;      //   sun position on screen (UV), sun on screen 0..1, phase function g
+  vec4 env2;      //   lens gravity direction (UV), drop flow speed (UV/s), frame dt
+  vec4 env3;      //   drop spawn probability, evaporation /s, condensation /s (signed), dust deposit /s
+  vec4 env4;      //   smudge, refraction, dirt defocus (map texels), reset the lens surface
+  vec4 env5;      //   volumetric strength, light shafts, sky distance (m), lens dirt debug
 } u;
 
 // Signed blur circle radius in output pixels for a view depth (metres): + nearer than focus, - farther.

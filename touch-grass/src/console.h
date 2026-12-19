@@ -119,7 +119,30 @@
   X(exposure_ev,     0.f,    -6.f,   6.f,    0.05f,  "CAMERA",  "stage 9: exposure compensation in stops (manual mode: added to shutter/aperture/ISO)") \
   X(wb_temp,            6500.f, 2000.f, 12000.f,50.f,   "CAMERA",  "stage 9: white balance in K, set like a camera (lower = bluer picture)") \
   X(wb_tint,            0.f,    -1.f,   1.f,    0.01f,  "CAMERA",  "stage 9: white balance tint (+ magenta, - green)") \
-  X(tm_curve,           0.f,    0.f,    3.f,    1.f,    "PROCESS", "stage 10 tone curve: 0 GT7 (Polyphony), 1 ACES fit, 2 video camera knee, 3 hard clip") \
+  X(env_rain,           0.f,    0.f,    1.f,    0.01f,  "WEATHER", "rain: 0 dry .. 1 downpour (overcast, drops on the lens, haze)") \
+  X(env_humidity,       0.55f,  0.05f,  1.f,    0.01f,  "WEATHER", "relative humidity (haze, drying, dew point)") \
+  X(env_air_temp,       18.f,   -20.f,  45.f,   0.5f,   "WEATHER", "air temperature in C") \
+  X(env_dust,           0.15f,  0.f,    1.f,    0.01f,  "WEATHER", "airborne dust (settles on the lens, more with wind)") \
+  X(env_haze,           0.05f,  0.f,    2.f,    0.01f,  "WEATHER", "aerosol extinction per km in clean dry air (0.05 = ~80 km visibility)") \
+  X(vol_strength,       1.f,    0.f,    4.f,    0.01f,  "WEATHER", "volumetric scattering: in-scattered sun and sky light (1 = physical)") \
+  X(vol_shafts,         1.f,    0.f,    1.f,    0.01f,  "WEATHER", "light shafts: occlusion of the sun along the view (screen-space)") \
+  X(vol_sky_dist,       3000.f, 200.f,  20000.f,100.f,  "WEATHER", "metres of air counted in front of the sky") \
+  X(lens_smudge,        0.15f,  0.f,    1.f,    0.01f,  "LENS DIRT","grease / fingerprints on the front element (veiling glare)") \
+  X(lens_refraction,    1.f,    0.f,    4.f,    0.01f,  "LENS DIRT","how strongly water drops bend the image") \
+  X(lens_drop_flow,     1.f,    0.f,    4.f,    0.01f,  "LENS DIRT","how fast heavy drops run down the glass") \
+  X(lens_thermal_tau,   45.f,   2.f,    600.f,  1.f,    "LENS DIRT","seconds for the lens to reach air temperature (condensation clears)") \
+  X(lens_sim_res,       0.25f,  0.125f, 0.5f,   0.0625f,"LENS DIRT","resolution of the lens surface simulation vs the screen") \
+  X(lens_dirt_debug,    0.f,    0.f,    1.f,    1.f,    "LENS DIRT","show the lens surface: blue water, cyan film, yellow dust, white fog") \
+  X(rig_mode,           1.f,    0.f,    5.f,    1.f,   "RIG",     "camera mount: 0 locked to the head, 1 handheld, 2 shoulder rig, 3 helmet cam, 4 gimbal, 5 custom") \
+  X(rig_rot_freq,       9.f,    1.f,    40.f,   0.1f,   "RIG",     "rotation spring natural frequency, Hz (low = heavy, laggy camera)") \
+  X(rig_rot_damp,       0.55f,  0.05f,  2.f,    0.01f,  "RIG",     "rotation damping ratio (1 = critical, below overshoots)") \
+  X(rig_pos_freq,       6.f,    1.f,    40.f,   0.1f,   "RIG",     "position spring natural frequency, Hz") \
+  X(rig_pos_damp,       0.45f,  0.05f,  2.f,    0.01f,  "RIG",     "position damping ratio") \
+  X(rig_shake,          0.12f,  0.f,    2.f,    0.01f,  "RIG",     "hand tremor + breathing, degrees") \
+  X(rig_step,           1.f,    0.f,    4.f,    0.01f,  "RIG",     "footstep impulses") \
+  X(rig_land,           1.f,    0.f,    4.f,    0.01f,  "RIG",     "landing impact") \
+  X(rig_wind,           0.5f,   0.f,    4.f,    0.01f,  "RIG",     "wind buffeting") \
+  X(tm_curve,          0.f,    0.f,    3.f,    1.f,    "PROCESS", "stage 10 tone curve: 0 GT7 (Polyphony), 1 ACES fit, 2 video camera knee, 3 hard clip") \
   X(tm_scene_nits,      250.f,  25.f,   2000.f, 5.f,    "PROCESS", "what scene value 1.0 is in cd/m2 going into the curve (250 = SDR paper white)") \
   X(tm_target_nits,     250.f,  80.f,   1000.f, 5.f,    "PROCESS", "GT7: the display's peak / SDR paper white in cd/m2") \
   X(tm_gt7_alpha,       0.25f,  0.01f,  0.99f,  0.01f,  "PROCESS", "GT7 curve: shoulder (how hard highlights roll off)") \
@@ -363,6 +386,9 @@ static void (*conLens)() = 0;
 static void (*conSensor)() = 0;
 static void (*conCamera)() = 0;
 static void (*conImage)() = 0;
+static void (*conWipe)() = 0;
+static void (*conChill)() = 0;
+static void (*conWeather)() = 0;
 static void (*conRefocus)() = 0;
 
 static void conPrint(const char* fmt, ...) {
@@ -378,7 +404,7 @@ static void conExec(const char* line) {
   if (n <= 0) return;
   conPrint("> %s", line);
   if (!_stricmp(a0, "help")) {
-    conPrint("commands: help, pipeline, graph, lens, sensor, camera, af, image, cvars [filter], reset [name|all], save, clear, bot, quit");
+    conPrint("commands: help, pipeline, graph, lens, sensor, camera, af, image, weather, wipe, chill, cvars [filter], reset [name|all], save, clear, bot, quit");
     conPrint("<cvar> shows it, <cvar> <value> sets it. Tab completes, up/down for history.");
     conPrint("Or drag the sliders on the right (wheel nudges, right click resets).");
   } else if (!_stricmp(a0, "cvars")) {
@@ -399,6 +425,9 @@ static void conExec(const char* line) {
   else if (!_stricmp(a0, "sensor")) { if (conSensor) conSensor(); }
   else if (!_stricmp(a0, "camera")) { if (conCamera) conCamera(); }
   else if (!_stricmp(a0, "image")) { if (conImage) conImage(); }
+  else if (!_stricmp(a0, "wipe")) { if (conWipe) conWipe(); conPrint("lens wiped"); }
+  else if (!_stricmp(a0, "chill")) { if (conChill) conChill(); conPrint("the camera is 15 C colder than the air (as if brought out of air conditioning)"); }
+  else if (!_stricmp(a0, "weather")) { if (conWeather) conWeather(); }
   else if (!_stricmp(a0, "af")) { if (conRefocus) conRefocus(); conPrint("autofocus restarted"); }
   else if (!_stricmp(a0, "bot")) { if (conSpawnBot) conSpawnBot(); conPrint("bot respawned in front of you"); }
   else {

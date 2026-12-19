@@ -156,6 +156,8 @@ static void simTick() {
 #include "sensor.h"
 #include "camera.h"
 #include "process.h"
+#include "env.h"
+#include "camrig.h"
 
 struct UBO {
   float viewProj[16], prevViewProj[16];
@@ -168,6 +170,7 @@ struct UBO {
   float sens[4][4];
   float cam[4][4];
   float dip[5][4], cod[2][4], grd[5][4];
+  float env[6][4];
 };
 static const int MAXIMG = 8, NFRAMES = 2, MAXUIV = 200000, MAXTS = 96;
 static const int PILL_VERTS = 32 * 17 * 6;
@@ -185,7 +188,7 @@ static const char* STAGE_NAME[12] = {
   "DIGITAL IMAGE PROCESSING", "VIDEO COMPRESSION SIMULATION", "COLOR GRADING & OUTPUT"};
 static const char* STAGE_NOTE[12] = {
   "scene shaders fill a Surface", "sun: wrapped diffuse, GGX, translucency", "sky light + sky reflection (placeholder)",
-  "analytic sky + distance fog", "RGBA16F color + RG16F velocity + depth", "projection, distortion, CA, vignette, softness", "depth of field (autofocus)",
+  "sky, fog, volumetric haze + light shafts", "RGBA16F color + RG16F velocity + depth", "projection, distortion, CA, vignette, softness", "depth of field, lens rain/dust/fog/smudge",
   "shutter/rolling, photosites, Bayer", "auto exposure + auto WB", "bloom, halation, GT7 tone map, sharpen", "Y'CbCr, chroma sub., DCT, I/P frames",
   "lift/gamma/gain, split tone, dither"};
 
@@ -228,6 +231,8 @@ struct Renderer {
   VkPipeline pStats, pDofCoc, pDofBlur, pShutter;
   VkPipeline pBloomPre, pBloomDown, pBloomUp, pSharpen, pCodecEnc, pDctR, pDctC, pIdctC, pIdctR, pCodecDec, pCodecView, pCopy;
   Tex codecHist; u32 histW = 0, histH = 0; bool histOk = false;   // stage 11's reference frame (persists across frames)
+  VkPipeline pLensSim, pLensDirt, pVolShafts, pVol;
+  Tex lensMap[2]; u32 mapW = 0, mapH = 0;                         // the lens surface simulation (ping-pong)
   VkSampler sLin, sNear, sPost;
   Tex grassAlb, grassNrm, font, dummy;
   VkSwapchainKHR sc = 0; VkExtent2D ext = {0, 0};
@@ -484,6 +489,10 @@ static void rendererInit(HINSTANCE hi) {
   R.pCodecDec = fsPipe(spv_codec_decode_frag, sizeof spv_codec_decode_frag, rpPost);
   R.pCodecView = fsPipe(spv_codec_view_frag, sizeof spv_codec_view_frag, rpPost);
   R.pCopy = fsPipe(spv_copy_frag, sizeof spv_copy_frag, rpPost);
+  R.pLensSim = fsPipe(spv_lens_sim_frag, sizeof spv_lens_sim_frag, rpPost);
+  R.pLensDirt = fsPipe(spv_lens_dirt_frag, sizeof spv_lens_dirt_frag, rpPost);
+  R.pVolShafts = fsPipe(spv_vol_shafts_frag, sizeof spv_vol_shafts_frag, rpPost);
+  R.pVol = fsPipe(spv_volumetrics_frag, sizeof spv_volumetrics_frag, rpPost);
   R.pGrade = makePipeline(spv_post_vert, sizeof spv_post_vert, spv_grade_frag, sizeof spv_grade_frag, postOpt(rpFinal));
   R.pBufView = makePipeline(spv_post_vert, sizeof spv_post_vert, spv_bufview_frag, sizeof spv_bufview_frag, postOpt(rpFinal));
   PipeOpt uo; uo.uiVerts = true; uo.blend = true; uo.rp = rpFinal; uo.layout = R.pl;
@@ -550,6 +559,15 @@ static void rendererInit(HINSTANCE hi) {
     for (int i = 1; i < 4; i++) { wd[i].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER; wd[i].pImageInfo = &di[i - 1]; }
     vkUpdateDescriptorSets(V.dev, 4, wd, 0, 0);
   }
+}
+
+// An image that lives across frames (outside the graph's pool), imported into the graph each frame.
+static void makePersistent(Tex& t, VkFormat fmt, u32 w, u32 h) {
+  vkDeviceWaitIdle(V.dev);
+  rgForgetFramebuffers();
+  if (t.img) { vkDestroyImageView(V.dev, t.view, 0); vkDestroyImage(V.dev, t.img, 0); vkFreeMemory(V.dev, t.mem, 0); }
+  makeImage(fmt, w, h, 1, 1, VK_SAMPLE_COUNT_1_BIT, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT, &t.img, &t.mem);
+  t.view = makeView(t.img, fmt, VK_IMAGE_VIEW_TYPE_2D, 1, 1);
 }
 
 // Set 1 for a fullscreen pass: graph textures (or -1 for "not read", which binds a dummy).
@@ -697,6 +715,7 @@ static void printSensor() {
 }
 
 static float gFrameDt = 1.f / 60.f;   // smoothed frame time, for the readouts
+static float gAimUV[2] = {0.5f, 0.5f};  // where the head's aim lands in the camera's picture (crosshair)
 // The camera readout: what the exposure program, white balance and focus are doing.
 static const char* AE_MODE_NAME[3] = {"MANUAL", "PROGRAM", "SHUTTER PRIORITY"};
 static const char* AE_METER_NAME[3] = {"MATRIX", "CENTRE-WEIGHTED", "SPOT"};
@@ -733,6 +752,38 @@ static void cameraLines(std::vector<std::string>& out) {
   snprintf(b, sizeof b, "GPU: STATS %.3f MS, DOF %.3f MS, SHUTTER %.3f MS", tmax(ms, 0.0), tmax(dc, 0.0) + tmax(dbl, 0.0) + tmax(dco, 0.0),
            tmax(sht, 0.0));
   out.push_back(b);
+}
+static void weatherLines(std::vector<std::string>& out) {
+  const EnvState& E = ENV;
+  char b[220];
+  snprintf(b, sizeof b, "AIR %.1f C, RH %.0f%%, DEW POINT %.1f C; LENS %.1f C %s; RAIN %.2f (LENS FACING %.0f%% OF THE FLUX), DUST %.2f",
+           CV(env_air_temp), clampf(CV(env_humidity) + CV(env_rain) * 0.35f, 0.f, 1.f) * 100.f, E.dewPoint, E.lensT,
+           E.condRate > 0.f ? "FOGGING" : "CLEAR", CV(env_rain), CV(env_rain) > 0.f ? E.spawn / tmax(CV(env_rain) * 0.6f, 1e-4f) * 100.f : 0.f, CV(env_dust));
+  out.push_back(b);
+  snprintf(b, sizeof b, "AIR EXTINCTION %.3f /KM (VISIBILITY ~%.1f KM), SUN %.0f%% (CLOUD), SUN ON SCREEN %.2f, DRYING %.3f /S",
+           E.sigma * 1000.f, 3.912f / tmax(E.sigma, 1e-7f) / 1000.f, E.sunScale * 100.f, E.sunOn, E.evap);
+  out.push_back(b);
+  const float R2D = 180.f / 3.14159265f;
+  float dy = RIG.yaw - gYaw;
+  if (dy > 3.14159265f) dy -= 6.2831853f;
+  if (dy < -3.14159265f) dy += 6.2831853f;
+  snprintf(b, sizeof b, "RIG %s: %.1f/%.1f HZ, OFF THE HEAD BY YAW %+.2f PITCH %+.2f ROLL %+.2f DEG, %+.0f/%+.0f/%+.0f MM",
+           rigName(), CV(rig_rot_freq), CV(rig_pos_freq), dy * R2D, (RIG.pitch - gPitch) * R2D, RIG.roll * R2D,
+           RIG.off[0] * 1000.f, RIG.off[1] * 1000.f, RIG.off[2] * 1000.f);
+  out.push_back(b);
+  double vs = passTime("vol shafts"), vv = passTime("volumetrics"), ls = passTime("lens surface"), ld = passTime("lens dirt"), dg = 0;
+  for (auto& pm : passMs) if (pm.first.compare(0, 5, "dirt ") == 0) dg += pm.second;
+  snprintf(b, sizeof b, "GPU: VOLUMETRICS %.3f MS, LENS SURFACE SIM %.3f MS, LENS DIRT %.3f MS", tmax(vs, 0.0) + tmax(vv, 0.0), tmax(ls, 0.0),
+           tmax(ld, 0.0) + dg);
+  out.push_back(b);
+}
+static void printWeather() {
+  conPrint("weather: env_rain, env_humidity, env_air_temp, env_dust, env_haze, wind_*; lens: lens_smudge, wipe, chill;");
+  conPrint("rig_mode 0 locked, 1 handheld, 2 shoulder rig, 3 helmet cam, 4 gimbal");
+  std::vector<std::string> l;
+  weatherLines(l);
+  for (auto& s : l) conPrint("%s", s.c_str());
+  conPrint("debug: lens_dirt_debug 1 shows the lens surface");
 }
 static void printCamera() {
   conPrint("camera: ae_mode 0 manual / 1 program / 2 shutter priority, ae_meter 0 matrix / 1 centre / 2 spot,");
@@ -783,6 +834,12 @@ static void buildUI(int W, int H, double now) {
   uiK = H >= 1400 ? 2 : 1;
   int k = uiK;
   float cx = floorf(W * 0.5f), cy = floorf(H * 0.5f);
+  {  // the crosshair sits where the head aims, which the camera rig may have swayed off centre
+    float s = 1.f;   // render UV -> output (the lens renders wider than it shows); near the centre this is enough
+    if (gLens.on && gLens.outHFov < 170.f) s = gLens.thx / tanf(gLens.outHFov * 0.5f * 3.14159265f / 180.f);
+    cx = floorf(W * (0.5f + (gAimUV[0] - 0.5f) * s));
+    cy = floorf(H * (0.5f + (gAimUV[1] - 0.5f) * s));
+  }
   if (!con.open) {
     u32 c = rgba(255, 255, 255, 220);
     uiRect(cx - k, cy - k, 2.f * k, 2.f * k, c);
@@ -872,6 +929,7 @@ static void buildUI(int W, int H, double now) {
     std::vector<std::string> l;
     l.push_back(CD[tmin(3, cd)]);
     cameraLines(l);
+    weatherLines(l);
     float y = H - 30.f * k - 13.f * k * (l.size() + 1) - (CV(lens_debug) > 0.5f ? 13.f * k * 6 : 0.f);
     for (auto& s : l) { uiText(10.f * k, y, rgba(200, 255, 170), s.c_str()); y += 13.f * k; }
   }
@@ -964,11 +1022,20 @@ static void renderFrame(double now) {
   float W = (float)R.ext.width, H = (float)R.ext.height, aspect = W / H;
   Player& m = P[me];
   float eyeH = EYE + (CROUCH_EYE - EYE) * m.crouch;
-  float eye[3] = {m.p[0], m.p[1] + eyeH, m.p[2]};
-  float cp = cosf(gPitch);
-  float fw[3] = {cp * sinf(gYaw), sinf(gPitch), cp * cosf(gYaw)};
-  float rt[3] = {-cosf(gYaw), 0, sinf(gYaw)};
+  float head[3] = {m.p[0], m.p[1] + eyeH, m.p[2]};
+  // the camera body on its mount follows the head through springs (camrig.h); the aim stays the head's
+  rigUpdate(head, gYaw, gPitch, m.v, m.onGround, timeSec, (float)(timeSec - prevTime));
+  float eye[3] = {RIG.pos[0], RIG.pos[1], RIG.pos[2]};
+  float cp = cosf(RIG.pitch);
+  float fw[3] = {cp * sinf(RIG.yaw), sinf(RIG.pitch), cp * cosf(RIG.yaw)};
+  float rt[3] = {-cosf(RIG.yaw), 0, sinf(RIG.yaw)};
   float up[3] = {rt[1] * fw[2] - rt[2] * fw[1], rt[2] * fw[0] - rt[0] * fw[2], rt[0] * fw[1] - rt[1] * fw[0]};
+  {  // roll about the view axis
+    float cr = cosf(RIG.roll), sr = sinf(RIG.roll), r0[3], u0[3];
+    memcpy(r0, rt, sizeof r0); memcpy(u0, up, sizeof u0);
+    for (int i = 0; i < 3; i++) { rt[i] = r0[i] * cr + u0[i] * sr; up[i] = u0[i] * cr - r0[i] * sr; }
+  }
+  float aimDir[3] = {cosf(gPitch) * sinf(gYaw), sinf(gPitch), cosf(gPitch) * cosf(gYaw)};
   // the lens decides how wide the (rectilinear) scene has to be rendered
   gLens = lensSetup(CV(fov), W, H);
   (void)aspect;
@@ -991,6 +1058,14 @@ static void renderFrame(double now) {
   memcpy(u.camFwd, fw, 12); u.camFwd[3] = (float)(frameNo & 0xFFFFFF);
   float sy = CV(sun_yaw) * 3.14159265f / 180.f, sp = CV(sun_pitch) * 3.14159265f / 180.f;
   u.sunDir[0] = cosf(sp) * sinf(sy); u.sunDir[1] = sinf(sp); u.sunDir[2] = cosf(sp) * cosf(sy); u.sunDir[3] = CV(sun_intensity);
+  // the weather and what it does to the camera (env.h); rain is overcast
+  envUpdate((float)(timeSec - prevTime), fw, rt, up, m.v, u.viewProj);
+  u.sunDir[3] *= ENV.sunScale;
+  {  // where the head (the gun) points, for the crosshair
+    float c[4];
+    for (int r = 0; r < 4; r++) c[r] = u.viewProj[0 * 4 + r] * aimDir[0] + u.viewProj[1 * 4 + r] * aimDir[1] + u.viewProj[2 * 4 + r] * aimDir[2];
+    if (c[3] > 1e-4f) { gAimUV[0] = c[0] / c[3] * 0.5f + 0.5f; gAimUV[1] = c[1] / c[3] * 0.5f + 0.5f; }
+  }
   u.sunCol[0] = 1.0f; u.sunCol[1] = 0.93f; u.sunCol[2] = 0.82f; u.sunCol[3] = CV(ambient);
   u.fogP[0] = CV(fog); u.fogP[1] = W; u.fogP[2] = H;
   u.gA[0] = CV(grass_length); u.gA[1] = CV(grass_length_var); u.gA[2] = CV(grass_width); u.gA[3] = CV(grass_density);
@@ -1035,17 +1110,25 @@ static void renderFrame(double now) {
     pyaw = gYaw; ppitch = gPitch;
     if (codecRun) {
       if (R.histW != R.ext.width || R.histH != R.ext.height) {   // the reference frame, sized to the screen
-        vkDeviceWaitIdle(V.dev);
-        if (R.codecHist.img) { vkDestroyImageView(V.dev, R.codecHist.view, 0); vkDestroyImage(V.dev, R.codecHist.img, 0); vkFreeMemory(V.dev, R.codecHist.mem, 0); }
-        makeImage(HDR_FMT, R.ext.width, R.ext.height, 1, 1, VK_SAMPLE_COUNT_1_BIT, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT,
-                  &R.codecHist.img, &R.codecHist.mem);
-        R.codecHist.view = makeView(R.codecHist.img, HDR_FMT, VK_IMAGE_VIEW_TYPE_2D, 1, 1);
+        makePersistent(R.codecHist, HDR_FMT, R.ext.width, R.ext.height);
         R.histW = R.ext.width; R.histH = R.ext.height; R.histOk = false;
       }
       codecUpdate(turn + travel * 0.15f, frameDt, frameNo, R.histOk);   // motion in "rad/s" (travel at ~7 m per rad)
     }
   }
   processUBO(u.dip, u.cod, u.grd);
+  // the lens surface simulation's two persistent images
+  bool dirtRun = CV(stage_optics) > 0.5f && showBuf == 0;
+  if (dirtRun) {
+    u32 mw = tmax(16u, (u32)(R.ext.width * CV(lens_sim_res))), mh = tmax(16u, (u32)(R.ext.height * CV(lens_sim_res)));
+    if (mw != R.mapW || mh != R.mapH) {
+      for (auto& t : R.lensMap) makePersistent(t, HDR_FMT, mw, mh);
+      R.mapW = mw; R.mapH = mh; ENV.wipe = true;
+    }
+  }
+  envUBO(frameDt, u.env);
+  bool lensReset = ENV.wipe;
+  if (dirtRun) ENV.wipe = false;
   memcpy(f.uboMap, &u, sizeof u);
   memcpy(prevVP, u.viewProj, sizeof prevVP);
   prevTime = timeSec;
@@ -1155,7 +1238,23 @@ static void renderFrame(double now) {
   }
   // stages 6-11: the post chain
   int cur = hdr, depthCur = depth, velCur = vel;   // the chain image, and the depth/velocity that match it
+  if (CV(vol_strength) > 0.f && ENV.sigma > 0.f) {   // stage 4: light scattered by the air (env.h)
+    int sh = -1;
+    if (ENV.sunOn > 0.f && CV(vol_shafts) > 0.f) {
+      sh = rgCreate("vol shafts", HDR_FMT, VK_SAMPLE_COUNT_1_BIT, rs * 0.5f);
+      RGPass& p = rgAddPass("vol shafts", 4);
+      p.colors = {rgAtt(sh, RG_DONTCARE)}; p.reads = {depth};
+      p.exec = fullscreen(R.pVolShafts, -1, depth, -1, -1);
+    }
+    int vo = rgCreate("volumetrics", HDR_FMT, VK_SAMPLE_COUNT_1_BIT, rs);
+    RGPass& p = rgAddPass("volumetrics", 4);
+    p.colors = {rgAtt(vo, RG_DONTCARE)}; p.reads = {hdr, depth};
+    if (sh >= 0) p.reads.push_back(sh);
+    p.exec = fullscreen(R.pVol, hdr, depth, sh, -1);
+    cur = vo;
+  }
   bool statsDone = false;
+  int dirtSurf = -1;
   // the camera's measurements of the image on the sensor: a 32x20 RGBA32F grid copied back to the CPU
   auto addStats = [&]() {
     statsDone = true;
@@ -1244,8 +1343,22 @@ static void renderFrame(double now) {
       }
       continue;
     }
+    if (fx.kind == FX_DOF && dirtRun) {   // after the depth of field (below): the dirty front element (env.h)
+      // the surface simulation: last frame's state -> this frame's
+      int rd = rgImport("lens surface a", R.lensMap[ENV.parity].view, HDR_FMT, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+      int wr = rgImport("lens surface b", R.lensMap[1 - ENV.parity].view, HDR_FMT, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+      for (int t : {rd, wr}) { RG.tex[t].w = R.mapW; RG.tex[t].h = R.mapH; }
+      ENV.parity = 1 - ENV.parity;
+      {
+        RGPass& p = rgAddPass("lens surface", fx.stage);
+        p.colors = {rgAtt(wr, RG_DONTCARE)};
+        if (!lensReset) p.reads = {rd};
+        p.exec = fullscreen(R.pLensSim, lensReset ? -1 : rd, -1, -1, -1);
+      }
+      dirtSurf = wr;   // read by the lens dirt pass after the depth of field, below
+    }
     if (fx.kind == FX_DOF) {   // depth of field: CoC + downsample -> gather blur, both at lens_dof_res -> composite
-      if (!camDofOn()) continue;
+      if (camDofOn()) {
       float dr = CV(lens_dof_res);
       int coc = rgCreate("dof coc", HDR_FMT, VK_SAMPLE_COUNT_1_BIT, dr), blr = rgCreate("dof blur", HDR_FMT, VK_SAMPLE_COUNT_1_BIT, dr);
       int out = rgCreate(fx.name, HDR_FMT);
@@ -1265,6 +1378,23 @@ static void renderFrame(double now) {
         p.exec = fullscreen(fx.pipe, cur, depthCur, -1, blr);
       }
       cur = out;
+      }
+      if (dirtSurf >= 0) {   // looking through the front element: glare blurs (1/4 and 1/16 res), then the composite
+        static const char* GN[4] = {"dirt 1/2", "dirt 1/4", "dirt 1/8", "dirt 1/16"};
+        int g[4], prev = cur;
+        for (int i = 0; i < 4; i++) {
+          g[i] = rgCreate(GN[i], HDR_FMT, VK_SAMPLE_COUNT_1_BIT, 1.f / (float)(2 << i));
+          RGPass& p = rgAddPass(GN[i], fx.stage);
+          p.colors = {rgAtt(g[i], RG_DONTCARE)}; p.reads = {prev};
+          p.exec = fullscreen(i == 0 ? R.pBloomPre : R.pBloomDown, prev, -1, -1, -1);
+          prev = g[i];
+        }
+        int out = rgCreate("lens dirt", HDR_FMT);
+        RGPass& p = rgAddPass("lens dirt", fx.stage);
+        p.colors = {rgAtt(out, RG_DONTCARE)}; p.reads = {cur, dirtSurf, g[1], g[3]};
+        p.exec = fullscreen(R.pLensDirt, cur, dirtSurf, g[1], g[3]);
+        cur = out;
+      }
       continue;
     }
     if (fx.kind == FX_SENSOR) {   // shutter -> photosites (at sensor_res) -> demosaic -> optional debug view
@@ -1478,6 +1608,7 @@ static void onCvar(int id) {
   sensorOnCvar(id);
   if (id == CV_af_mode || id == CV_lens_min_focus) camRefocus();
   codecOnCvar(id);
+  rigOnCvar(id);
 }
 
 int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR, int) {
@@ -1498,6 +1629,9 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR, int) {
   conCamera = printCamera;
   conRefocus = camRefocus;
   conImage = printImage;
+  conWipe = envWipe;
+  conChill = envChill;
+  conWeather = printWeather;
   fontBuild();
   conPrint("touch grass. Type help, or drag the sliders on the right.");
   conPrint("Settings save to touchgrass.cfg when the console closes.");

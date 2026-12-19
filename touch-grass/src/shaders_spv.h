@@ -66,6 +66,18 @@ SPV(spv_lens_depth_frag, x)
 SPV(spv_lens_velocity_frag, x)
 #include "spv/lens_velocity.frag.inc"
 ;
+SPV(spv_lens_sim_frag, x)
+#include "spv/lens_sim.frag.inc"
+;
+SPV(spv_lens_dirt_frag, x)
+#include "spv/lens_dirt.frag.inc"
+;
+SPV(spv_vol_shafts_frag, x)
+#include "spv/vol_shafts.frag.inc"
+;
+SPV(spv_volumetrics_frag, x)
+#include "spv/volumetrics.frag.inc"
+;
 SPV(spv_bloom_prefilter_frag, x)
 #include "spv/bloom_prefilter.frag.inc"
 ;

@@ -23,7 +23,7 @@ Debug console
 Left: a command line. Right: a slider for every setting.
   - drag a slider, mouse wheel over it to nudge, right click to reset it to default
   - the white tick on each slider marks the default, changed settings show in yellow
-  - commands: help, pipeline, graph, lens, sensor, camera, af, image, cvars [filter], reset [name|all], save, clear, bot, quit
+  - commands: help, pipeline, graph, lens, sensor, camera, af, image, weather, wipe, chill, cvars [filter], reset [name|all], save, clear, bot, quit
   - <name> prints a setting, <name> <value> sets it. Tab completes, up/down is history.
 Settings are saved to touchgrass.cfg next to the exe when the console closes.
 
@@ -105,6 +105,36 @@ Performance:
   - no noise and a fixed tap pattern, so it's stable from frame to frame
   - depth and velocity get warped the same way only when a later stage actually reads them (render graph)
   - strong fisheyes stretch the centre of the render: raise render_scale for those, or lower it for speed
+
+Weather, the lens surface, volumetrics, the camera rig
+------------------------------------------------------
+src/env.h + shaders/lens_sim.frag, lens_dirt.frag, vol_shafts.frag, volumetrics.frag; src/camrig.h.
+Type "weather" for the state (dew point, lens temperature, visibility, rig offsets, GPU times).
+Weather: env_rain, env_humidity, env_air_temp, env_dust, env_haze and the wind. Rain is overcast (less sun),
+wetter and hazier.
+The front element's surface is simulated on the GPU every frame (a persistent map at lens_sim_res):
+  - rain drops land at the rate rain passes through the lens relative to the camera: look up or run into
+    the rain and you collect more, look down and you collect none. Small drops stick, heavy ones run
+    "down", which is world gravity projected on the lens (tilt the camera and they run sideways), and they
+    leave a film. Drops refract the image and are seen out of focus. They dry by temperature, humidity and sun.
+  - condensation: the lens has its own temperature, following the air (lens_thermal_tau). Below the dew
+    point it fogs, edges first, and clears again as it warms. "chill" = a camera 15 C colder than the air.
+  - dust specks settle over time (more with wind), glow when backlit, and rain washes them off
+  - smudges: a fixed pattern of grease and a fingerprint, lens_smudge
+  Everything on the glass scatters light into a wide halo (veiling glare, energy conserving), so it shows
+  most against the sun and the sky. Stopping down (lens_fstop) makes dirt sharper, as on a real lens.
+  "wipe" cleans it. lens_dirt_debug 1 shows the surface (blue water, cyan film, yellow dust, white fog).
+Volumetric scattering (stage 4): single scattering in the air between the camera and the scene.
+Extinction comes from haze (which swells with humidity), rain and dust. Sun in-scattering uses a
+Henyey-Greenstein phase function (the glow around the sun in haze), sky in-scattering is isotropic, and
+transmittance applies to what's behind. Light shafts: a screen-space march toward the sun over the sky mask
+(at half res), so things in front of the sun shadow the haze. vol_strength, vol_shafts, vol_sky_dist.
+Camera rig: the camera is a mass on springs (one per rotation and position axis, rig_*_freq / rig_*_damp)
+pulling it toward the head. It's pushed by footstep impulses (rate and strength from walking speed),
+landings, the body's acceleration, hand tremor and breathing (smooth sums of sines, not per-frame noise)
+and wind buffeting. rig_mode: locked, handheld, shoulder rig, helmet cam, gimbal. The aim stays the
+head's; the crosshair is drawn where the head points. The rig's motion is real camera motion, so it shows
+in the velocity buffer: motion blur and rolling shutter react to it.
 
 Stages 10-12: image processing, compression, grade
 --------------------------------------------------
