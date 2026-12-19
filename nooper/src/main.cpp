@@ -75,6 +75,28 @@ static std::string exeDir() {
 static void shot(const char* name, int scale = 2) {
     std::string p = std::string("test_results\\") + name + ".png"; writePNG(p.c_str(), 0, 0, W, H, scale); LOG("shot %s", p.c_str());
 }
+// counts pairs of placed things whose footprints touch (moving crawlers are checked at their spawn spots)
+static int countOverlaps() {
+    struct O { float x, y, r; };
+    std::vector<O> w; std::vector<int> grp;
+    int id = 0;
+    for (auto& e : G.en) {
+        id++;
+        if (e.type == E_TURRET || e.type == E_CHASER) continue;
+        if (e.type == E_SPINNER || e.type == E_GATE) {
+            TFrame f = trackFrame(G.tr, e.s); float L = e.type == E_SPINNER ? f.hw * 0.9f : f.hw;
+            for (float u = -L; u <= L; u += 3) { w.push_back({ f.x + f.nx * u, f.y + f.ny * u, 2.5f }); grp.push_back(id); }
+        } else { w.push_back({ e.x, e.y, e.type == E_PULSER ? trackFrame(G.tr, e.s).hw * 0.72f : e.type == E_CRAWLER ? 5.0f : 4.0f }); grp.push_back(id); }
+    }
+    for (auto& q : G.pk) { id++; w.push_back({ q.x, q.y, q.type == P_GEM ? 3.5f : 6.5f }); grp.push_back(id); }
+    int n = 0;
+    for (size_t i = 0; i < w.size(); i++) for (size_t j = i + 1; j < w.size(); j++) {
+        if (grp[i] == grp[j]) continue;
+        float dx = w[i].x - w[j].x, dy = w[i].y - w[j].y, d = w[i].r + w[j].r;
+        if (dx * dx + dy * dy < d * d) { n++; LOG("   overlap at %.0f,%.0f (r %.1f) and %.0f,%.0f (r %.1f) ids %d %d of %d enemies", w[i].x, w[i].y, w[i].r, w[j].x, w[j].y, w[j].r, grp[i], grp[j], (int)G.en.size()); }
+    }
+    return n;
+}
 static void runShots() {
     g_shots = true;
     CreateDirectoryA("test_results", 0);
@@ -104,6 +126,7 @@ static void runShots() {
 
     for (int si = 0; si < NSTAGES; si++) {
         startStage(si);
+        LOG("stage %2d placed: %d enemies, %d pickups, overlapping pairs: %d", si + 1, (int)G.en.size(), (int)G.pk.size(), countOverlaps());
         appFrame(1 / 60.0f, 0, 0);
         if (si == 0 || si == 7) shot(fmt("ready_%02d", si + 1).c_str());
         setScene(SC_PLAY);

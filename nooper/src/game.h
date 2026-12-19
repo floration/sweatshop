@@ -49,6 +49,66 @@ static void burst(float x, float y, int n, float spd, uint32_t col, float life =
 
 // ---- placement ----
 static void enemyPos(Enemy& e);
+// signed distance in pixels along the track from a to b
+static float alongPx(float a, float b) {
+    float d = cumAt(G.tr, b) - cumAt(G.tr, a), L = G.tr.len;
+    if (d > L / 2) d -= L; if (d < -L / 2) d += L; return d;
+}
+// how much room an object needs around it (px), for keeping things apart
+static float enemyRoom(const Enemy& e) {
+    switch (e.type) {
+    case E_CRAWLER: return 9; case E_CONE: return 6; case E_PULSER: { TFrame f = trackFrame(G.tr, e.s); return f.hw * 0.72f + 3; }
+    default: return 8;
+    }
+}
+// true when a thing of radius r at track spot (s, latN) would overlap anything already placed
+static bool spotBlocked(float s, float latN, float r, const Enemy* skip = 0) {
+    float x, y; trackAt(G.tr, s, latN, x, y);
+    TFrame f = trackFrame(G.tr, s);
+    if (fabsf(latN) * f.hw > f.hw - 3) return true;
+    float startAlong = alongPx(2, s);
+    if (startAlong > -6 - r && startAlong < 30 + r) return true;
+    for (auto& e : G.en) {
+        if (&e == skip || !e.alive || e.type == E_TURRET || e.type == E_CHASER) continue;
+        float al = fabsf(alongPx(e.s, s));
+        if (e.type == E_SPINNER) { if (al < f.hw + r + 6) return true; continue; }
+        if (e.type == E_GATE) { if (al < r + 9) return true; continue; }
+        float dx = x - e.x, dy = y - e.y, need = r + enemyRoom(e) + 4;
+        if (dx * dx + dy * dy < need * need) return true;
+    }
+    for (auto& q : G.pk) {
+        if (!q.alive) continue;
+        float dx = x - q.x, dy = y - q.y, need = r + (q.type == P_GEM ? 4.0f : 8.0f) + 4;
+        if (dx * dx + dy * dy < need * need) return true;
+    }
+    return false;
+}
+// for things that span the whole road (spinners, gates): nothing may sit within `reach` px along the track
+static bool spanBlocked(float s, float reach) {
+    float startAlong = alongPx(2, s);
+    if (startAlong > -6 - reach && startAlong < 30 + reach) return true;
+    for (auto& e : G.en) {
+        if (!e.alive || e.type == E_TURRET || e.type == E_CHASER) continue;
+        float extra = (e.type == E_SPINNER) ? trackFrame(G.tr, e.s).hw : enemyRoom(e);
+        if (fabsf(alongPx(e.s, s)) < reach + extra + 4) return true;
+    }
+    for (auto& q : G.pk) if (q.alive && fabsf(alongPx(q.s, s)) < reach + 8) return true;
+    return false;
+}
+static float enemyNeed(const Enemy& e) {
+    TFrame f = trackFrame(G.tr, e.s);
+    switch (e.type) {
+    case E_SPINNER: return f.hw + 2;
+    case E_GATE: return 5;
+    case E_CRAWLER: return 9 + e.a * f.hw * 0.5f;
+    case E_PULSER: return f.hw * 0.72f + 3;
+    default: return 6;
+    }
+}
+static bool enemyFits(const Enemy& e) {
+    if (e.type == E_SPINNER || e.type == E_GATE) return !spanBlocked(e.s, enemyNeed(e));
+    return !spotBlocked(e.s, e.lat, enemyNeed(e));
+}
 static void placeEnemies() {
     const StageDef& d = G.sd;
     std::vector<int> types;
@@ -71,9 +131,21 @@ static void placeEnemies() {
         case E_PULSER: e.lat = frange(G.rng, -0.45f, 0.45f); e.spd = frange(G.rng, 1.4f, 2.4f); break;
         case E_CONE: e.lat = frange(G.rng, -0.6f, 0.6f); e.r = 4; break;
         }
+        // nudge it along the track until it has room; give up on it if the stretch is crowded
+        float baseS = e.s, baseLat = e.lat; bool ok = false;
+        for (int tries = 0; tries < 24 && !ok; tries++) {
+            if (tries) { e.s = wrapS(baseS + ((tries & 1) ? 1 : -1) * ((tries + 1) / 2) * 3.0f); if (e.type == E_CONE || e.type == E_PULSER || e.type == E_CRAWLER) e.lat = tclamp(baseLat + frange(G.rng, -0.3f, 0.3f), -0.6f, 0.6f); }
+            enemyPos(e);
+            ok = enemyFits(e);
+        }
+        if (!ok) continue;
         G.en.push_back(e);
-        // cones come in small clusters
-        if (e.type == E_CONE && frand(G.rng) < 0.6f) { Enemy e2 = e; e2.s += 7; e2.lat = tclamp(e.lat + (e.lat > 0 ? -0.45f : 0.45f), -0.7f, 0.7f); G.en.push_back(e2); }
+        // cones come in small clusters, staggered so the second one sits beside-and-behind the first
+        if (e.type == E_CONE && frand(G.rng) < 0.6f) {
+            Enemy e2 = e; e2.s = wrapS(e.s + 7); e2.lat = tclamp(e.lat + (e.lat > 0 ? -0.5f : 0.5f), -0.65f, 0.65f);
+            enemyPos(e2);
+            if (enemyFits(e2)) G.en.push_back(e2);
+        }
     }
     for (int i = 0; i < d.turrets; i++) {
         Enemy e; memset(&e, 0, sizeof e);
@@ -93,9 +165,36 @@ static void addPickup(int type, float s, float lat) {
     trackAt(G.tr, p.s, p.lat, p.x, p.y);
     G.pk.push_back(p);
 }
-static void gemLine(float s0) {
-    float a = frange(G.rng, 0.3f, 0.6f), ph = frange(G.rng, 0, TAU);
-    for (int i = 0; i < 5; i++) addPickup(P_GEM, s0 + i * 6, a * sinf(ph + i * 0.7f));
+// a weaving line of 5 gems; slides along the track until the whole line is clear of everything else
+static bool gemLineN(float s0, int n);
+static void gemLine(float s0) { if (!gemLineN(s0, 5)) gemLineN(s0, 3); }
+static bool gemLineN(float s0, int n) {
+    for (int tries = 0; tries < 30; tries++) {
+        float a = frange(G.rng, 0.2f, 0.55f), ph = frange(G.rng, 0, TAU), off = frange(G.rng, -0.2f, 0.2f);
+        float s = s0 + ((tries & 1) ? 1 : -1) * ((tries + 1) / 2) * 7.0f;
+        // gems 15 px apart in real space (samples bunch up on the inside of bends, so step until far enough)
+        float gs[5], gl[5]; float gx = 0, gy = 0; float cur = s;
+        for (int i = 0; i < n; i++) {
+            gl[i] = tclamp(off + a * sinf(ph + i * 0.7f), -0.65f, 0.65f);
+            if (i > 0) for (int k = 0; k < 80; k++) { cur += 0.5f; float x, y; trackAt(G.tr, cur, gl[i], x, y); if ((x - gx) * (x - gx) + (y - gy) * (y - gy) >= 15 * 15) break; }
+            gs[i] = cur; trackAt(G.tr, cur, gl[i], gx, gy);
+        }
+        bool ok = true;
+        for (int i = 0; i < n && ok; i++) if (spotBlocked(gs[i], gl[i], 3)) ok = false;
+        if (!ok) continue;
+        for (int i = 0; i < n; i++) addPickup(P_GEM, gs[i], gl[i]);
+        return true;
+    }
+    return false;
+}
+// a single pickup somewhere in [s0, s1] ahead, on a free spot
+static bool placeFree(int type, float s0, float s1, float latMax) {
+    float r = type == P_GEM ? 3.0f : type == P_CORE ? 8.0f : 7.0f;
+    for (int tries = 0; tries < 40; tries++) {
+        float s = frange(G.rng, s0, s1), lat = frange(G.rng, -latMax, latMax);
+        if (!spotBlocked(s, lat, r)) { addPickup(type, s, lat); return true; }
+    }
+    return false;
 }
 // fills the stretch of track that is ahead of the player, away from where they are now
 static void placeLapPickups(bool first) {
@@ -103,7 +202,7 @@ static void placeLapPickups(bool first) {
     int lines = first ? 4 : 2;
     for (int i = 0; i < lines; i++) gemLine(base + 60 + (TN - 120) * (i + frand(G.rng) * 0.6f) / lines);
     int perks = first ? 2 : 1;
-    for (int i = 0; i < perks; i++) addPickup(pickPerk(), base + frange(G.rng, 90, TN - 60), frange(G.rng, -0.4f, 0.4f));
+    for (int i = 0; i < perks; i++) placeFree(pickPerk(), base + 90, base + TN - 60, 0.4f);
 }
 
 static void gameStart(StageDef sd, int stage, bool endless, int endlessLevel, int carryHearts, int carryScore) {
@@ -182,7 +281,10 @@ static void spawnChaser(float x, float y) {
 static void spawnCrawlerNear(float ds) {
     Enemy e; memset(&e, 0, sizeof e); e.type = E_CRAWLER; e.alive = true; e.s = wrapS(G.pl.s + ds); e.lat = frange(G.rng, -0.3f, 0.3f);
     e.a = 0.4f; e.spd = (ds > 0 ? -1.0f : 1.0f) * frange(G.rng, 14, 22); e.r = 5; e.ph = frange(G.rng, 0, TAU); e.life = 14;
-    enemyPos(e); burst(e.x, e.y, 14, 50, 0xFF30C0FFu, 0.4f); G.en.push_back(e);
+    float base = e.s; bool ok = false;
+    for (int t = 0; t < 12 && !ok; t++) { e.s = wrapS(base + (t & 1 ? 1 : -1) * ((t + 1) / 2) * 4.0f); enemyPos(e); ok = !spotBlocked(e.s, e.lat, 9); }
+    if (!ok) return;
+    burst(e.x, e.y, 14, 50, 0xFF30C0FFu, 0.4f); G.en.push_back(e);
 }
 
 // ---- boss ----
@@ -429,6 +531,17 @@ static void gameUpdate(float dt, float mdx, float mdy) {
         e.t += dt * k;
         switch (e.type) {
         case E_CRAWLER: {
+            // crawlers turn around when they bump into something instead of walking through it
+            for (auto& o : G.en) {
+                if (&o == &e || !o.alive || o.type == E_TURRET || o.type == E_CHASER) continue;
+                float al = alongPx(e.s, o.s);
+                if (al * e.spd <= 0) continue;
+                float reach = o.type == E_SPINNER ? trackFrame(G.tr, o.s).hw + 6 : o.type == E_GATE ? 8.0f : enemyRoom(o) + 6;
+                if (fabsf(al) >= reach) continue;
+                bool laneHit = o.type == E_SPINNER || o.type == E_GATE;
+                if (!laneHit) { float dx = o.x - e.x, dy = o.y - e.y; laneHit = dx * dx + dy * dy < reach * reach; }
+                if (laneHit) { e.spd = -e.spd; break; }
+            }
             e.s = wrapS(e.s + e.spd * dt * k); enemyPos(e);
             if (e.life > 0) { e.life -= dt; if (e.life <= 0) { e.alive = false; burst(e.x, e.y, 10, 40, 0xFF30C0FFu); } }
             float dx = p.x - e.x, dy = p.y - e.y; if (dx * dx + dy * dy < (e.r + pr) * (e.r + pr)) playerHurt();
@@ -509,7 +622,7 @@ static void gameUpdate(float dt, float mdx, float mdy) {
         bool coreAlive = false; for (auto& q : G.pk) if (q.type == P_CORE) coreAlive = true;
         if (!coreAlive && G.bolts.empty() && G.boss.alive && !G.boss.dying) {
             G.coreT -= dt;
-            if (G.coreT <= 0) addPickup(P_CORE, p.s + frange(G.rng, 130, 220), frange(G.rng, -0.5f, 0.5f));
+            if (G.coreT <= 0 && !placeFree(P_CORE, p.s + 130, p.s + 220, 0.5f)) G.coreT = 0.2f;
         }
         for (auto& b : G.bolts) {
             b.t += dt / 0.45f;
@@ -522,7 +635,7 @@ static void gameUpdate(float dt, float mdx, float mdy) {
         G.perkT -= dt;
         if (G.perkT <= 0) {
             G.perkT = 12; int c = 0; for (auto& q : G.pk) if (q.type != P_GEM && q.type != P_CORE) c++;
-            if (c < 2) addPickup(pickPerk(), p.s + frange(G.rng, 80, 300), frange(G.rng, -0.4f, 0.4f));
+            if (c < 2) placeFree(pickPerk(), p.s + 80, p.s + 300, 0.4f);
             gemLine(p.s + frange(G.rng, 100, 300));
         }
     }
