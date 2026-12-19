@@ -249,12 +249,16 @@ static double presetToastUntil = 0;
 // every camera setting back to its default (the world and the UI settings are left alone)
 static void presetResetCamera() {
   if (presetSavedTime > -1.5f) { cvSet(CV_sky_time, presetSavedTime); presetSavedTime = -2.f; }
+  rigApplying = true;   // the rig's members reset with it, so the rig reads as its preset, not "custom"
   for (int i = 0; i < CV_COUNT; i++) {
     const char* g = CVDEF[i].group;
     bool cam = !strncmp(CVDEF[i].name, "stage_", 6) || i == CV_fov;
     for (const char* pg : PRESET_GROUPS) if (!strcmp(g, pg)) cam = true;
     if (cam && i != CV_camera_hud) cvSet(i, CVDEF[i].def);
   }
+  rigApplying = false;
+  cv[CV_rig_mode] = CVDEF[CV_rig_mode].def;
+  rigApplyProfile((int)cv[CV_rig_mode]);
 }
 static int presetApplyString(const char* s) {   // "name value name value ..."; returns how many names weren't found
   int bad = 0;
@@ -305,6 +309,16 @@ static int presetCatFromKey(WPARAM vk) {
     if ((k >= '0' && k <= '9' && vk == (WPARAM)k) || (k == '-' && vk == VK_OEM_MINUS) || (k == '=' && vk == VK_OEM_PLUS)) return c;
   }
   return -1;
+}
+// [ and ]: the rig presets (camrig.h), on top of whatever camera preset is on
+static void rigPresetStep(int dir) {
+  int n = NRIG, i = (int)CV(rig_mode);
+  if (i >= n) i = dir > 0 ? 0 : n;   // from custom: to the ends
+  i = ((i + dir) % n + n) % n;
+  cvSet(CV_rig_mode, (float)i);
+  snprintf(presetToast, sizeof presetToast, "RIG %d/%d: %s   ([ ] to change)", i, n - 1, rigName());
+  for (char* p = presetToast; *p; p++) if (*p >= 'a' && *p <= 'z') *p -= 32;
+  presetToastUntil = nowMs() + 2500;
 }
 static const char* presetName() { return presetCur >= 0 ? PRESETS[presetCur].name : "DEFAULT"; }
 // console: "presets" lists them, "presets N" applies number N (0 = the default camera)

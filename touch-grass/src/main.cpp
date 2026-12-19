@@ -122,11 +122,12 @@ static void movePlayer(Player& pl, float wx, float wz, bool jump, bool sprint, b
   }
 }
 
+static bool shotInput = false;   // --shots: keys[] is driven by the test, not the keyboard
 static void simTick() {
   Player& m = P[me];
   float wx = 0, wz = 0;
   bool jump = false, sprint = false, crouch = false;
-  if (captured && !con.open) {
+  if ((captured || shotInput) && !con.open) {
     float fx = sinf(gYaw), fz = cosf(gYaw), rx = -fz, rz = fx;
     if (keys['W']) { wx += fx; wz += fz; }
     if (keys['S']) { wx -= fx; wz -= fz; }
@@ -1155,7 +1156,7 @@ static void buildUI(int W, int H, double now) {
   }
   if (now < hintUntil && !con.open) {
     const char* h1 = "WASD move   SPACE jump   SHIFT sprint   CTRL crouch";
-    const char* h2 = "` console   F keys: menus (below)   1-9 0 - = camera presets (again: next)   BACKSPACE default camera   F11 fullscreen   ESC free the mouse";
+    const char* h2 = "` console   F keys: menus (below)   1-9 0 - = camera presets (again: next)   [ ] rig presets   BACKSPACE default camera   F11 fullscreen   ESC free the mouse";
     float hy = H - bindBarH();
     uiText(cx - textW(h1) / 2, hy - 46.f * k, rgba(255, 255, 255), h1);
     uiText(cx - textW(h2) / 2, hy - 30.f * k, rgba(255, 255, 255), h2);
@@ -2151,6 +2152,7 @@ static LRESULT CALLBACK wndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
     else if (con.open && con.menu < 0) conKey(wp);
     else if (presetCatFromKey(wp) >= 0) { if (!(lp & (1 << 30))) presetKey(presetCatFromKey(wp)); }   // camera presets (look.h)
     else if (wp == VK_BACK) { if (!(lp & (1 << 30))) presetApply(-1); }
+    else if (wp == VK_OEM_4 || wp == VK_OEM_6) { if (!(lp & (1 << 30))) rigPresetStep(wp == VK_OEM_6 ? 1 : -1); }   // [ ] rig presets
   }
     if (wp < 256 && !con.open) keys[wp] = true;
     if (msg == WM_SYSKEYDOWN && wp != VK_F4) return 0;
@@ -2267,8 +2269,11 @@ static void runShots() {
     for (int i = 0; i < CV_COUNT; i++) cvSet(i, CVDEF[i].def);
     presetCur = -1; presetSavedTime = -2.f;
     resetGame();
-    RIG.init = false; MOUNT.anchored = false; CAM.init = false; LOOK.holdOk = false;
-    float walk = 0.f; double warm = 2500;
+    RIG = RigState(); MOUNT.anchored = false;
+    shotInput = false; memset(keys, 0, sizeof keys);
+    cv[CV_rig_mode] = CVDEF[CV_rig_mode].def;
+    rigApplyProfile((int)cv[CV_rig_mode]); CAM.init = false; LOOK.holdOk = false;
+    float walk = 0.f, turn = 0.f; double warm = 2500;
     const char* s = line + n0;
     char k[64]; float v; int n = 0;
     con.log.clear();
@@ -2278,6 +2283,9 @@ static void runShots() {
       else if (!strcmp(k, "yaw")) gYaw = v * 3.14159265f / 180.f;
       else if (!strcmp(k, "pitch")) gPitch = v * 3.14159265f / 180.f;
       else if (!strcmp(k, "walk")) walk = v;
+      else if (!strcmp(k, "turn")) turn = v;   // keep turning at v degrees a second
+      else if (!strcmp(k, "run")) { shotInput = true; keys['W'] = v > 0.f; }                          // hold W
+      else if (!strcmp(k, "sprint")) { shotInput = true; keys['W'] = v > 0.f; keys[VK_SHIFT] = v > 0.f; }   // hold W + Shift
       else if (!strcmp(k, "warm")) warm = v;
       else { int id = cvFind(k); if (id < 0) conPrint("shots: no cvar %s", k); else cvSet(id, v); }
       s += n;
@@ -2290,11 +2298,27 @@ static void runShots() {
     presetToastUntil = 0;
     double t0 = nowMs();
     int frames = 0;
+    // the rig's motion (camrig.h), measured after the first half second: RMS / peak of its angles (deg) and offset (cm)
+    double ss[4] = {0, 0, 0, 0}; float pk[4] = {0, 0, 0, 0}; int ns = 0; bool nan = false;
+    double tPrev = nowMs();
     while (nowMs() - t0 < warm && running) {
+      double tn = nowMs(); float fdt = (float)((tn - tPrev) / 1000.0); tPrev = tn;
+      if (turn != 0.f) gYaw += turn * 3.14159265f / 180.f * fdt;
       if (walk > 0.f) { P[me].v[0] = sinf(gYaw) * walk * CV(move_speed); P[me].v[2] = cosf(gYaw) * walk * CV(move_speed); }
       pumpMessages();
       renderFrame();
       frames++;
+      if (nowMs() - t0 > 500) {
+        float m[4] = {RIG.ang[0] * 57.3f, RIG.ang[1] * 57.3f, RIG.ang[2] * 57.3f,
+                      sqrtf(RIG.off[0] * RIG.off[0] + RIG.off[1] * RIG.off[1] + RIG.off[2] * RIG.off[2]) * 100.f};
+        for (int i = 0; i < 4; i++) { if (m[i] != m[i]) nan = true; ss[i] += m[i] * m[i]; pk[i] = tmax(pk[i], fabsf(m[i])); }
+        ns++;
+      }
+    }
+    if (log && ns) {
+      fprintf(log, "   rig %s: yaw rms %.3f pk %.3f | pitch rms %.3f pk %.3f | roll rms %.3f pk %.3f deg | offset rms %.2f pk %.2f cm | winded %.2f%s\n",
+              rigName(), sqrt(ss[0] / ns), pk[0], sqrt(ss[1] / ns), pk[1], sqrt(ss[2] / ns), pk[2], sqrt(ss[3] / ns), pk[3], RIG.exert,
+              nan ? "  NaN!" : "");
     }
     double el = nowMs() - t0;
     shotPath = std::string("obj\\shots\\") + name + ".png";

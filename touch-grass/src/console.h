@@ -189,7 +189,7 @@
   X(lens_thermal_tau,   45.f,   2.f,    600.f,  1.f,    "LENS DIRT","seconds for the lens to reach air temperature (condensation clears)") \
   X(lens_sim_res,       0.25f,  0.125f, 0.5f,   0.0625f,"LENS DIRT","resolution of the lens surface simulation vs the screen") \
   X(lens_dirt_debug,    0.f,    0.f,    1.f,    1.f,    "LENS DIRT","show the lens surface: blue water, cyan film, yellow dust, white fog") \
-  X(rig_mode,           1.f,    0.f,    5.f,    1.f,   "RIG",     "camera mount: 0 locked to the head, 1 handheld, 2 shoulder rig, 3 helmet cam, 4 gimbal, 5 custom") \
+  X(rig_mode,           1.f,    0.f,    12.f,   1.f,   "RIG",     "rig preset: 0 locked, 1 handheld, 2 shoulder rig, 3 helmet cam, 4 gimbal, 5 tripod, 6 steadicam, 7 run and gun, 8 braced/sniper, 9 nervous, 10 drunk, 11 exhausted, 12 custom ([ and ] cycle)") \
   X(rig_drag,           1.f,    0.f,    1.f,    1.f,    "RIG",     "1 the camera's mass drags behind the mouse (spring lag + overshoot), 0 the view follows the mouse exactly") \
   X(rig_mount,          0.f,    0.f,    3.f,    1.f,    "RIG",     "where the camera is: 0 at the eyes, 1 chest (body cam), 2 low at the hip (skate filmer), 3 a fixed security camera on a pole that follows you") \
   X(rig_mount_height,   4.5f,   1.f,    15.f,   0.1f,   "RIG",     "rig_mount 3: the security camera's height, m") \
@@ -197,7 +197,15 @@
   X(rig_rot_damp,       0.55f,  0.05f,  2.f,    0.01f,  "RIG",     "rotation damping ratio (1 = critical, below overshoots)") \
   X(rig_pos_freq,       6.f,    1.f,    40.f,   0.1f,   "RIG",     "position spring natural frequency, Hz") \
   X(rig_pos_damp,       0.45f,  0.05f,  2.f,    0.01f,  "RIG",     "position damping ratio") \
-  X(rig_shake,          0.12f,  0.f,    2.f,    0.01f,  "RIG",     "hand tremor + breathing, degrees") \
+  X(rig_shake,          0.12f,  0.f,    2.f,    0.01f,  "RIG",     "hand tremor (physiological, ~10 Hz) + slow hand drift, degrees") \
+  X(rig_tremor_freq,    10.f,   4.f,    16.f,   0.1f,   "RIG",     "tremor frequency, Hz (8-12 normal; lower and bigger when tired or cold)") \
+  X(rig_breath,         0.25f,  0.f,    3.f,    0.01f,  "RIG",     "breathing: the chest lifts and tilts the camera, degrees per breath") \
+  X(rig_breath_rate,    14.f,   4.f,    40.f,   0.5f,   "RIG",     "breaths per minute at rest (rises with exertion)") \
+  X(rig_exertion,       1.f,    0.f,    3.f,    0.01f,  "RIG",     "how much sprinting winds you: faster, deeper breathing and more tremor, recovering over ~10 s") \
+  X(rig_sway,           0.15f,  0.f,    4.f,    0.01f,  "RIG",     "postural sway: the body's slow wander while standing (0.1-0.5 Hz), deg and cm") \
+  X(rig_gait_sway,      0.5f,   0.f,    3.f,    0.01f,  "RIG",     "walking: the body shifts over each planted foot (side to side at half the step rate)") \
+  X(rig_bank,           0.3f,   0.f,    3.f,    0.01f,  "RIG",     "turning: the camera rolls into fast turns") \
+  X(rig_correct,        0.15f,  0.f,    2.f,    0.01f,  "RIG",     "the operator's re-aiming: small quick corrections every second or two, degrees") \
   X(rig_step,           1.f,    0.f,    4.f,    0.01f,  "RIG",     "footstep impulses") \
   X(rig_land,           1.f,    0.f,    4.f,    0.01f,  "RIG",     "landing impact") \
   X(rig_wind,           0.5f,   0.f,    4.f,    0.01f,  "RIG",     "wind buffeting") \

@@ -31,6 +31,8 @@ Controls
                    0 Nightlife: direct flash point-and-shoot (sets night; leaving puts the time back)
                    - Documentary: handheld / ENG camera = Retro gaming: Game Boy Camera / pixel camera
   Backspace      back to the default camera   (console: "presets" lists them, "presets N" applies one)
+  [ ]            rig presets: locked, handheld, shoulder rig, helmet cam, gimbal, tripod, steadicam,
+                   run and gun, braced, nervous, drunk, exhausted (on top of the camera preset)
   Esc            free the mouse (click to grab it again)
   F11 / Alt+Enter  fullscreen / window
   Ctrl+Q         quit
@@ -252,7 +254,17 @@ transmittance applies to what's behind. Light shafts: a screen-space march towar
 Camera rig: the camera is a mass on springs (one per rotation and position axis, rig_*_freq / rig_*_damp)
 pulling it toward the head. It's pushed by footstep impulses (rate and strength from walking speed),
 landings, the body's acceleration, hand tremor and breathing (smooth sums of sines, not per-frame noise)
-and wind buffeting. rig_mode: locked, handheld, shoulder rig, helmet cam, gimbal. The aim stays the
+and wind buffeting. The human part:
+  - rig_shake + rig_tremor_freq   physiological tremor (~10 Hz; slower and bigger when tired)
+  - rig_breath + rig_breath_rate  a breathing cycle (quick inhale, long exhale) lifting and tilting the chest
+  - rig_exertion                  running and sprinting wind you: faster, deeper breaths and more tremor,
+                                  recovering over ~10 s
+  - rig_sway                      postural sway, the slow 0.1-0.5 Hz wander of a body balancing
+  - rig_gait_sway                 walking shifts the body over each planted foot
+  - rig_bank                      the camera rolls into fast turns
+  - rig_correct                   the operator re-aims every second or two: small flicks with the rig's overshoot
+Rig presets (rig_mode, or [ and ] in game): locked, handheld, shoulder rig, helmet cam, gimbal, tripod,
+steadicam, run and gun, braced, nervous, drunk, exhausted. Editing any rig setting makes it "custom". The aim stays the
 head's; the crosshair is drawn where the head points. The rig's motion is real camera motion, so it shows
 in the velocity buffer: motion blur and rolling shutter react to it.
 
@@ -320,6 +332,8 @@ The LOOK stage (Ctrl+F3, runs before the grade) is the recording medium:
     (look_grain, look_grain_size), gate weave, exposure flicker, rounded gate corners
   - look_osd: 1 camcorder REC + date, 2 CCTV camera/clock, 3 body cam UTC, 4 date imprint, 5 tape PLAY counter
   - look_debug 1: split view (left: before)
+  Test lines also take run 1 / sprint 1 (hold W / W+Shift) and turn D (degrees a second); the log reports the
+  rig's RMS and peak motion per shot.
 Optics added for the presets: lens_projection 5 little planet (stereographic, camera turned to the ground),
 lens_anamorphic (squeezed oval bokeh) + lens_streak (blue horizontal streaks off highlights), lens_swirl
 (Petzval cat's-eye swirl), lens_sweet + lens_sweet_blur (Lensbaby sweet spot), sensor_smear (CCD vertical
