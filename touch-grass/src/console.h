@@ -204,6 +204,10 @@
   X(rig_exertion,       1.f,    0.f,    3.f,    0.01f,  "RIG",     "how much sprinting winds you: faster, deeper breathing and more tremor, recovering over ~10 s") \
   X(rig_sway,           0.15f,  0.f,    4.f,    0.01f,  "RIG",     "postural sway: the body's slow wander while standing (0.1-0.5 Hz), deg and cm") \
   X(rig_gait_sway,      0.5f,   0.f,    3.f,    0.01f,  "RIG",     "walking: the body shifts over each planted foot (side to side at half the step rate)") \
+  X(rig_bob,            1.f,    0.f,    3.f,    0.01f,  "RIG",     "gait: the head's path while walking / running (vault over the leg walking, bounce and flight running)") \
+  X(rig_gaze,           0.5f,   0.f,    1.f,    0.01f,  "RIG",     "gaze stabilisation: how much the head counter-tilts the bob to keep looking at the same spot (1 = fully)") \
+  X(rig_stride_var,     0.06f,  0.f,    0.5f,   0.01f,  "RIG",     "step-to-step variation in timing and strength (people aren't metronomes)") \
+  X(rig_lean,           1.f,    0.f,    3.f,    0.01f,  "RIG",     "leaning: forward when running and accelerating, back when stopping") \
   X(rig_bank,           0.3f,   0.f,    3.f,    0.01f,  "RIG",     "turning: the camera rolls into fast turns") \
   X(rig_correct,        0.15f,  0.f,    2.f,    0.01f,  "RIG",     "the operator's re-aiming: small quick corrections every second or two, degrees") \
   X(rig_step,           1.f,    0.f,    4.f,    0.01f,  "RIG",     "footstep impulses") \
@@ -252,6 +256,7 @@
   X(fov,                90.f,   50.f,   130.f,  1.f,    "PLAYER",  "horizontal field of view in degrees") \
   X(sens,               2.f,    0.1f,   20.f,   0.05f,  "PLAYER",  "mouse sensitivity (quake units)") \
   X(move_speed,         6.f,    1.f,    20.f,   0.1f,   "PLAYER",  "run speed in m/s (shift sprints)") \
+  X(walk_speed,         1.5f,   0.5f,   4.f,    0.1f,   "PLAYER",  "walking speed in m/s (hold Alt)") \
   X(jump,               5.5f,   0.f,    20.f,   0.1f,   "PLAYER",  "jump speed") \
   X(gravity,            18.f,   1.f,    60.f,   0.5f,   "PLAYER",  "gravity") \
   X(vsync,              0.f,    0.f,    1.f,    1.f,    "SYSTEM",  "1 = vsync (2-image swapchain, nothing queued), 0 = uncapped, no wait for the display") \

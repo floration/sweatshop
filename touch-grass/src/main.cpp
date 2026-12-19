@@ -86,18 +86,21 @@ static void resetGame() {
   spawnBot();
 }
 
-static void movePlayer(Player& pl, float wx, float wz, bool jump, bool sprint, bool crouch) {
+static void movePlayer(Player& pl, float wx, float wz, bool jump, bool sprint, bool crouch, bool walk = false) {
   float dt = SIM_DT;
   pl.crouch = clampf(pl.crouch + (crouch ? dt : -dt) * 8.f, 0.f, 1.f);
   float wl = sqrtf(wx * wx + wz * wz);
   if (wl > 0) { wx /= wl; wz /= wl; }
-  float maxs = CV(move_speed) * (sprint && !crouch ? 1.6f : 1.f) * (pl.crouch > 0.5f ? 0.5f : 1.f);
+  float maxs = walk ? CV(walk_speed) : CV(move_speed) * (sprint && !crouch ? 1.6f : 1.f);
+  maxs *= pl.crouch > 0.5f ? 0.5f : 1.f;
   if (pl.onGround) {
     if (jump) { pl.v[1] = CV(jump); pl.onGround = false; }
     else {
       float sp = sqrtf(pl.v[0] * pl.v[0] + pl.v[2] * pl.v[2]);
       if (sp > 0) {
-        float ns = sp - tmax(sp, 2.5f) * 7.f * dt;
+        // friction stops slow motion outright (the 2.5 m/s floor), but never below half the target speed, so
+        // walking (and slow crouching) can still get going
+        float ns = sp - tmax(sp, wl > 0 ? tmin(2.5f, maxs * 0.5f) : 2.5f) * 7.f * dt;
         if (ns < 0) ns = 0;
         pl.v[0] *= ns / sp; pl.v[2] *= ns / sp;
       }
@@ -126,7 +129,7 @@ static bool shotInput = false;   // --shots: keys[] is driven by the test, not t
 static void simTick() {
   Player& m = P[me];
   float wx = 0, wz = 0;
-  bool jump = false, sprint = false, crouch = false;
+  bool jump = false, sprint = false, crouch = false, walk = false;
   if ((captured || shotInput) && !con.open) {
     float fx = sinf(gYaw), fz = cosf(gYaw), rx = -fz, rz = fx;
     if (keys['W']) { wx += fx; wz += fz; }
@@ -134,9 +137,10 @@ static void simTick() {
     if (keys['D']) { wx += rx; wz += rz; }
     if (keys['A']) { wx -= rx; wz -= rz; }
     jump = keys[VK_SPACE]; sprint = keys[VK_SHIFT]; crouch = keys[VK_CONTROL] || keys['C'];
+    walk = keys[VK_MENU];
   }
   m.yaw = gYaw; m.pitch = gPitch;
-  movePlayer(m, wx, wz, jump, sprint, crouch);
+  movePlayer(m, wx, wz, jump, sprint, crouch, walk);
   if (CV(props) > 0.5f)
     for (const Prop& pr : PROPS) {   // the props are solid
       float dx = m.p[0] - pr.p[0], dz = m.p[2] - pr.p[2], d = sqrtf(dx * dx + dz * dz);
@@ -1155,7 +1159,7 @@ static void buildUI(int W, int H, double now) {
     uiText(cx - w / 2, y, rgba(255, 235, 150), presetToast);
   }
   if (now < hintUntil && !con.open) {
-    const char* h1 = "WASD move   SPACE jump   SHIFT sprint   CTRL crouch";
+    const char* h1 = "WASD move   SPACE jump   SHIFT sprint   ALT walk   CTRL crouch";
     const char* h2 = "` console   F keys: menus (below)   1-9 0 - = camera presets (again: next)   [ ] rig presets   BACKSPACE default camera   F11 fullscreen   ESC free the mouse";
     float hy = H - bindBarH();
     uiText(cx - textW(h1) / 2, hy - 46.f * k, rgba(255, 255, 255), h1);
@@ -1271,7 +1275,7 @@ static void renderFrame() {
   float eyeH = EYE + (CROUCH_EYE - EYE) * m.crouch;
   float head[3] = {m.p[0], m.p[1] + eyeH, m.p[2]};
   // the camera body on its mount follows the head through springs (camrig.h); the aim stays the head's
-  rigUpdate(head, gYaw, gPitch, m.v, m.onGround, timeSec, (float)(timeSec - prevTime));
+  rigUpdate(head, gYaw, gPitch, m.v, m.onGround, m.crouch, timeSec, (float)(timeSec - prevTime));
   rigMount(m.p, gYaw, gPitch, clampf((float)(timeSec - prevTime), 0.f, 0.1f));   // chest / low / security camera
   bool planet = CV(stage_lens) > 0.5f && (int)CV(lens_projection) == LP_PLANET;
   if (planet) RIG.pitch = -1.5703f;   // the little planet is centred on the ground below
@@ -2285,6 +2289,8 @@ static void runShots() {
       else if (!strcmp(k, "walk")) walk = v;
       else if (!strcmp(k, "turn")) turn = v;   // keep turning at v degrees a second
       else if (!strcmp(k, "run")) { shotInput = true; keys['W'] = v > 0.f; }                          // hold W
+      else if (!strcmp(k, "crouch")) { shotInput = true; keys['C'] = v > 0.f; }
+      else if (!strcmp(k, "walkkey")) { shotInput = true; keys['W'] = v > 0.f; keys[VK_MENU] = v > 0.f; }   // hold W + Alt
       else if (!strcmp(k, "sprint")) { shotInput = true; keys['W'] = v > 0.f; keys[VK_SHIFT] = v > 0.f; }   // hold W + Shift
       else if (!strcmp(k, "warm")) warm = v;
       else { int id = cvFind(k); if (id < 0) conPrint("shots: no cvar %s", k); else cvSet(id, v); }
@@ -2300,6 +2306,7 @@ static void runShots() {
     int frames = 0;
     // the rig's motion (camrig.h), measured after the first half second: RMS / peak of its angles (deg) and offset (cm)
     double ss[4] = {0, 0, 0, 0}; float pk[4] = {0, 0, 0, 0}; int ns = 0; bool nan = false;
+    float vlo = 1e9f, vhi = -1e9f, llo = 1e9f, lhi = -1e9f, spdSum = 0; u32 step0 = 0; double tStep0 = 0;
     double tPrev = nowMs();
     while (nowMs() - t0 < warm && running) {
       double tn = nowMs(); float fdt = (float)((tn - tPrev) / 1000.0); tPrev = tn;
@@ -2312,6 +2319,10 @@ static void runShots() {
         float m[4] = {RIG.ang[0] * 57.3f, RIG.ang[1] * 57.3f, RIG.ang[2] * 57.3f,
                       sqrtf(RIG.off[0] * RIG.off[0] + RIG.off[1] * RIG.off[1] + RIG.off[2] * RIG.off[2]) * 100.f};
         for (int i = 0; i < 4; i++) { if (m[i] != m[i]) nan = true; ss[i] += m[i] * m[i]; pk[i] = tmax(pk[i], fabsf(m[i])); }
+        if (!ns) { step0 = RIG.stepN; tStep0 = nowMs(); }
+        float lat = RIG.off[0] * cosf(gYaw) - RIG.off[2] * sinf(gYaw);
+        vlo = tmin(vlo, RIG.off[1]); vhi = tmax(vhi, RIG.off[1]); llo = tmin(llo, lat); lhi = tmax(lhi, lat);
+        spdSum += sqrtf(P[me].v[0] * P[me].v[0] + P[me].v[2] * P[me].v[2]);
         ns++;
       }
     }
@@ -2319,6 +2330,9 @@ static void runShots() {
       fprintf(log, "   rig %s: yaw rms %.3f pk %.3f | pitch rms %.3f pk %.3f | roll rms %.3f pk %.3f deg | offset rms %.2f pk %.2f cm | winded %.2f%s\n",
               rigName(), sqrt(ss[0] / ns), pk[0], sqrt(ss[1] / ns), pk[1], sqrt(ss[2] / ns), pk[2], sqrt(ss[3] / ns), pk[3], RIG.exert,
               nan ? "  NaN!" : "");
+      double st = (nowMs() - tStep0) / 1000.0;
+      fprintf(log, "   gait: speed %.2f m/s, %.2f steps/s, bob up/down %.1f cm, side %.1f cm, run blend %.2f\n", spdSum / ns,
+              st > 0 ? (RIG.stepN - step0) / st : 0.0, (vhi - vlo) * 100.f, (lhi - llo) * 100.f, RIG.runW);
     }
     double el = nowMs() - t0;
     shotPath = std::string("obj\\shots\\") + name + ".png";

@@ -12,6 +12,7 @@ Controls
   W A S D        move
   Space          jump
   Shift          sprint
+  Alt (hold)     walk (walk_speed, 1.5 m/s)
   Ctrl or C      crouch
   `              debug console: command line + every setting (frees the mouse)
   F keys         one menu per settings category (the same key closes it):
@@ -260,7 +261,15 @@ and wind buffeting. The human part:
   - rig_exertion                  running and sprinting wind you: faster, deeper breaths and more tremor,
                                   recovering over ~10 s
   - rig_sway                      postural sway, the slow 0.1-0.5 Hz wander of a body balancing
-  - rig_gait_sway                 walking shifts the body over each planted foot
+  - rig_bob                       the gait itself, from locomotion data: walking vaults over the stance leg
+                                  (highest mid-stance, dropping into each heel strike, ~5 cm, ~2 steps/s);
+                                  running is a bouncing spring (lowest mid-stance, a flight phase, ~6-7 cm,
+                                  ~3 steps/s, less bounce at a sprint); walk/run blend by speed, crouching
+                                  always walks; it fades in over the first steps and out over the last
+  - rig_gaze                      the eyes hold their target: the head counter-tilts against the bob
+  - rig_stride_var                every step a bit different in timing and strength (more when winded)
+  - rig_lean                      leaning forward to accelerate and while running, back when stopping
+  - rig_gait_sway                 walking shifts the body over each planted foot (and rolls toward it)
   - rig_bank                      the camera rolls into fast turns
   - rig_correct                   the operator re-aims every second or two: small flicks with the rig's overshoot
 Rig presets (rig_mode, or [ and ] in game): locked, handheld, shoulder rig, helmet cam, gimbal, tripod,
@@ -332,8 +341,8 @@ The LOOK stage (Ctrl+F3, runs before the grade) is the recording medium:
     (look_grain, look_grain_size), gate weave, exposure flicker, rounded gate corners
   - look_osd: 1 camcorder REC + date, 2 CCTV camera/clock, 3 body cam UTC, 4 date imprint, 5 tape PLAY counter
   - look_debug 1: split view (left: before)
-  Test lines also take run 1 / sprint 1 (hold W / W+Shift) and turn D (degrees a second); the log reports the
-  rig's RMS and peak motion per shot.
+  Test lines also take run 1 / sprint 1 / walkkey 1 / crouch 1 (hold W / W+Shift / W+Alt / C) and turn D (degrees a second); the log reports the
+  rig's RMS and peak motion per shot, plus the gait (speed, steps/s, bob up/down and side to side).
 Optics added for the presets: lens_projection 5 little planet (stereographic, camera turned to the ground),
 lens_anamorphic (squeezed oval bokeh) + lens_streak (blue horizontal streaks off highlights), lens_swirl
 (Petzval cat's-eye swirl), lens_sweet + lens_sweet_blur (Lensbaby sweet spot), sensor_smear (CCD vertical
