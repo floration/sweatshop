@@ -41,6 +41,10 @@ layout(set = 0, binding = 0) uniform U {
   vec4 post3;     // stages 10-11 (reserved)
   vec4 tm;        // last frame's time (s), frame dt, grass wind in velocity (0/1), near plane (m)
   vec4 dbg;       // show_buffer mode, velocity view scale, 0, 0
+  vec4 lens0;     // stage 6 (see src/lens.h): projection, focal length (half-widths), k1, k2
+  vec4 lens1;     //   render tan(half fov) x, y, CA scale, taps
+  vec4 lens2;     //   natural vignetting, optical vignetting, edge softness (px), debug view
+  vec4 lens3;     //   max ray angle (rad), aspect (h / w), 0, 0
 } u;
 
 // Velocity buffer convention: screen-space motion in UV units, current minus previous, so the pixel at uv was at

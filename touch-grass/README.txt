@@ -23,7 +23,7 @@ Debug console
 Left: a command line. Right: a slider for every setting.
   - drag a slider, mouse wheel over it to nudge, right click to reset it to default
   - the white tick on each slider marks the default, changed settings show in yellow
-  - commands: help, pipeline, graph, cvars [filter], reset [name|all], save, clear, bot, quit
+  - commands: help, pipeline, graph, lens, cvars [filter], reset [name|all], save, clear, bot, quit
   - <name> prints a setting, <name> <value> sets it. Tab completes, up/down is history.
 Settings are saved to touchgrass.cfg next to the exe when the console closes.
 
@@ -44,7 +44,7 @@ GPU time.
    3  GI & Reflections             sky hemisphere light + sky reflection (placeholder)           lighting.glsl
    4  Volumetrics & Atmosphere     analytic sky + distance fog                                    common.glsl
    5  HDR Scene Buffer             RGBA16F radiance, RG16F velocity, D32 depth -> R32F linear depth
-   6  Camera Lens Simulation       own pass, placeholder (DoF, bloom, flares, vignetting)        lens.frag
+   6  Camera Lens Simulation       projection/fisheye, distortion, CA, vignetting, softness      lens.frag
    7  Optical Aberrations          own pass, placeholder (chromatic aberration, distortion)      optics.frag
    8  Sensor Simulation            own pass, placeholder (noise, Bayer, rolling shutter)         sensor.frag
    9  Exposure & White Balance     EV gain + white balance gains from K and tint                 exposure.frag
@@ -73,6 +73,38 @@ the graph then
 Console: "graph" lists the passes (and which got culled), the textures and the pooled images with GPU ms.
 show_buffer shows a stage 5 buffer on screen: 1 depth, 2 velocity (hue = direction, velocity_view_scale
 amplifies it), 3 the raw HDR scene, 4 HDR overexposure (red above 1.0, magenta above 16).
+
+Stage 6: the lens
+-----------------
+src/lens.h (model, profiles) + shaders/lens_common.glsl, lens.frag. The scene is rendered as a normal pinhole
+image; the lens pass then works out, for every screen pixel, which ray the lens would bring there and looks
+that ray up. So fisheye and distortion are real ray mappings:
+  screen pixel -> radius on the sensor -> undo radial distortion (k1, k2) -> lens projection gives the ray's
+  angle -> read the scene render along that ray.
+The renderer automatically renders the scene wide enough for the lens (up to lens_max_angle; past that you
+see the dark edge of the image circle).
+  - projections: rectilinear, equidistant / equisolid fisheye, stereographic, orthographic
+  - focal length in mm on a sensor width in mm (lens_focal 0 keeps your fov setting at the screen edge)
+  - radial distortion k1 (+ barrel, - pincushion), k2 (moustache)
+  - lateral chromatic aberration: each tap is one wavelength at its own magnification, weighted so white
+    stays white (no hard red/blue copies)
+  - vignetting: natural falloff computed for the projection (cos^4 for rectilinear), plus optical (cat's eye)
+    vignetting that fades out as you stop down from the widest aperture (lens_fstop vs lens_wide_open)
+  - edge softness: a small fixed blur disk that grows toward the corners
+Profiles (lens_profile): 0 ideal, 1 35mm prime (default, subtle), 2 16mm wide zoom, 3 action cam,
+4 10mm fisheye, 5 cheap webcam. Picking one copies its values into the lens_* settings; changing any of
+those afterwards switches to 6 custom. Type "lens" in the console for the profiles and what the current
+settings work out to (equivalent focal length, FOV, render FOV and resolution, GPU time).
+Debug: lens_debug 1 distortion grid (straight world lines, red image circle edge), 2 vignetting map with
+10% contours, 3 CA map (red-blue split in pixels), 4 split screen (left half without the lens). The
+readout in the corner shows the numbers and the lens pass's GPU time.
+Performance:
+  - one pass at screen resolution
+  - CA and softness share their taps (lens_quality: 3 / 7 / 12), and a pixel that needs neither takes one
+    tap, so the "ideal" profile is a single texture read
+  - no noise and a fixed tap pattern, so it's stable from frame to frame
+  - depth and velocity get warped the same way only when a later stage actually reads them (render graph)
+  - strong fisheyes stretch the centre of the render: raise render_scale for those, or lower it for speed
 
 Render guidelines
 -----------------

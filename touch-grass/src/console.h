@@ -39,7 +39,7 @@
   X(ambient,            0.55f,  0.f,    3.f,    0.01f,  "LIGHT",   "sky light") \
   X(sky_reflect,        1.f,    0.f,    3.f,    0.01f,  "LIGHT",   "stage 3: how much the sky shows in glossy reflections") \
   X(fog,                0.006f, 0.f,    0.1f,   0.0005f,"LIGHT",   "stage 4: fog density") \
-  X(stage_lens,         0.f,    0.f,    1.f,    1.f,    "PIPELINE","stage 6 camera lens simulation (placeholder pass for now)") \
+  X(stage_lens,         1.f,    0.f,    1.f,    1.f,    "PIPELINE","stage 6 camera lens simulation (projection, distortion, CA, vignetting, softness)") \
   X(stage_optics,       0.f,    0.f,    1.f,    1.f,    "PIPELINE","stage 7 optical aberrations (placeholder pass for now)") \
   X(stage_sensor,       0.f,    0.f,    1.f,    1.f,    "PIPELINE","stage 8 sensor simulation (placeholder pass for now)") \
   X(stage_exposure,     1.f,    0.f,    1.f,    1.f,    "PIPELINE","stage 9 exposure and white balance") \
@@ -49,7 +49,22 @@
   X(show_buffer,        0.f,    0.f,    4.f,    1.f,    "PIPELINE","look at a frame buffer: 0 final, 1 depth, 2 velocity, 3 raw HDR scene, 4 HDR overexposure") \
   X(motion_wind,        1.f,    0.f,    1.f,    1.f,    "PIPELINE","velocity buffer includes the grass moving in the wind (0 = camera/objects only)") \
   X(velocity_view_scale,20.f,   1.f,    200.f,  1.f,    "PIPELINE","show_buffer 2: how much to amplify motion vectors") \
-  X(exposure_ev,        0.f,    -6.f,   6.f,    0.05f,  "CAMERA",  "stage 9: exposure in stops") \
+  X(lens_profile,       1.f,    0.f,    6.f,    1.f,    "LENS",    "preset: 0 ideal, 1 35mm prime, 2 16mm wide zoom, 3 action cam, 4 10mm fisheye, 5 cheap webcam, 6 custom") \
+  X(lens_projection,    0.f,    0.f,    4.f,    1.f,    "LENS",    "0 rectilinear, 1 equidistant fisheye, 2 equisolid fisheye, 3 stereographic, 4 orthographic") \
+  X(lens_focal,         0.f,    0.f,    60.f,   0.5f,   "LENS",    "focal length in mm (0 = follow the fov setting)") \
+  X(lens_sensor,        36.f,   4.f,    50.f,   0.1f,   "LENS",    "sensor width in mm (36 full frame, 23.6 APS-C, 6.2 phone/action cam)") \
+  X(lens_k1,            0.01f,  -0.5f,  0.5f,   0.005f, "LENS",    "radial distortion r^2 term (+ barrel, - pincushion)") \
+  X(lens_k2,            0.f,    -0.5f,  0.5f,   0.005f, "LENS",    "radial distortion r^4 term (moustache distortion with k1 of the other sign)") \
+  X(lens_ca,            0.6f,   0.f,    20.f,   0.1f,   "LENS",    "lateral chromatic aberration: red/blue size difference at the edge, per mille") \
+  X(lens_vignette,      0.35f,  0.f,    1.f,    0.01f,  "LENS",    "natural vignetting (cos^4 falloff for this projection), 1 = fully physical") \
+  X(lens_vignette_optical,0.15f,0.f,    1.f,    0.01f,  "LENS",    "optical (cat's eye) vignetting wide open; fades out over 2 stops") \
+  X(lens_fstop,         2.f,    1.f,    22.f,   0.1f,   "LENS",    "aperture f-number") \
+  X(lens_wide_open,     1.8f,   1.f,    8.f,    0.1f,   "LENS",    "the lens's widest aperture") \
+  X(lens_softness,      0.3f,   0.f,    6.f,    0.05f,  "LENS",    "edge softness: blur radius in pixels in the corners (at 1080p)") \
+  X(lens_quality,       1.f,    0.f,    2.f,    1.f,    "LENS",    "taps for CA + softness: 0 = 3, 1 = 7, 2 = 12 (the centre always takes 1)") \
+  X(lens_max_angle,     80.f,   30.f,   85.f,   1.f,    "LENS",    "widest ray angle the scene is rendered for; past it is the dark image circle edge") \
+  X(lens_debug,         0.f,    0.f,    4.f,    1.f,    "LENS",    "0 off, 1 distortion grid, 2 vignetting map, 3 CA map, 4 split (left: no lens)") \
+  X(exposure_ev,       0.f,    -6.f,   6.f,    0.05f,  "CAMERA",  "stage 9: exposure in stops") \
   X(wb_temp,            6500.f, 2000.f, 12000.f,50.f,   "CAMERA",  "stage 9: white balance in K, set like a camera (lower = bluer picture)") \
   X(wb_tint,            0.f,    -1.f,   1.f,    0.01f,  "CAMERA",  "stage 9: white balance tint (+ magenta, - green)") \
   X(grade_contrast,     1.f,    0.5f,   2.f,    0.01f,  "CAMERA",  "stage 12: contrast") \
@@ -60,6 +75,7 @@
   X(jump,               5.5f,   0.f,    20.f,   0.1f,   "PLAYER",  "jump speed") \
   X(gravity,            18.f,   1.f,    60.f,   0.5f,   "PLAYER",  "gravity") \
   X(vsync,              0.f,    0.f,    1.f,    1.f,    "SYSTEM",  "1 = vsync, 0 = uncapped") \
+  X(render_scale,       1.f,    0.5f,   2.f,    0.05f,  "SYSTEM",  "scene resolution vs the screen (raise for strong fisheye, lower for speed)") \
   X(show_fps,           1.f,    0.f,    1.f,    1.f,    "SYSTEM",  "fps and blade count in the corner")
 
 enum CvarId {
@@ -253,6 +269,7 @@ static bool wantQuit = false;
 static void (*conSpawnBot)() = 0;
 static void (*conPipeline)() = 0;
 static void (*conGraph)() = 0;
+static void (*conLens)() = 0;
 
 static void conPrint(const char* fmt, ...) {
   char b[512]; va_list a; va_start(a, fmt); vsnprintf(b, sizeof b, fmt, a); va_end(a);
@@ -267,7 +284,7 @@ static void conExec(const char* line) {
   if (n <= 0) return;
   conPrint("> %s", line);
   if (!_stricmp(a0, "help")) {
-    conPrint("commands: help, pipeline, graph, cvars [filter], reset [name|all], save, clear, bot, quit");
+    conPrint("commands: help, pipeline, graph, lens, cvars [filter], reset [name|all], save, clear, bot, quit");
     conPrint("<cvar> shows it, <cvar> <value> sets it. Tab completes, up/down for history.");
     conPrint("Or drag the sliders on the right (wheel nudges, right click resets).");
   } else if (!_stricmp(a0, "cvars")) {
@@ -284,6 +301,7 @@ static void conExec(const char* line) {
   else if (!_stricmp(a0, "quit") || !_stricmp(a0, "exit")) wantQuit = true;
   else if (!_stricmp(a0, "pipeline")) { if (conPipeline) conPipeline(); }
   else if (!_stricmp(a0, "graph")) { if (conGraph) conGraph(); }
+  else if (!_stricmp(a0, "lens")) { if (conLens) conLens(); }
   else if (!_stricmp(a0, "bot")) { if (conSpawnBot) conSpawnBot(); conPrint("bot respawned in front of you"); }
   else {
     int id = cvFind(a0);

@@ -60,6 +60,12 @@ SPV(spv_grade_frag, x)
 SPV(spv_depth_resolve_frag, x)
 #include "spv/depth_resolve.frag.inc"
 ;
+SPV(spv_lens_depth_frag, x)
+#include "spv/lens_depth.frag.inc"
+;
+SPV(spv_lens_velocity_frag, x)
+#include "spv/lens_velocity.frag.inc"
+;
 SPV(spv_bufview_frag, x)
 #include "spv/bufview.frag.inc"
 ;

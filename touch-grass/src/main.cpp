@@ -152,6 +152,7 @@ static void simTick() {
 // Vulkan + the render graph
 #include "vkcore.h"
 #include "rgraph.h"
+#include "lens.h"
 
 struct UBO {
   float viewProj[16], prevViewProj[16];
@@ -160,6 +161,7 @@ struct UBO {
   float players[8][4];
   float post[4][4];
   float tm[4], dbg[4];
+  float lens[4][4];
 };
 static const int MAXIMG = 8, NFRAMES = 2, MAXUIV = 200000, MAXTS = 32;
 static const int PILL_VERTS = 32 * 17 * 6;
@@ -177,23 +179,26 @@ static const char* STAGE_NAME[12] = {
   "DIGITAL IMAGE PROCESSING", "VIDEO COMPRESSION SIMULATION", "COLOR GRADING & OUTPUT"};
 static const char* STAGE_NOTE[12] = {
   "scene shaders fill a Surface", "sun: wrapped diffuse, GGX, translucency", "sky light + sky reflection (placeholder)",
-  "analytic sky + distance fog", "RGBA16F color + RG16F velocity + depth", "placeholder", "placeholder",
+  "analytic sky + distance fog", "RGBA16F color + RG16F velocity + depth", "projection, distortion, CA, vignette, softness", "placeholder",
   "placeholder", "EV + white balance gains", "ACES filmic tone curve", "placeholder", "contrast, saturation, sRGB out"};
 
 // The fullscreen post-processing framework: stages 6-11 as a list of effects, run in this order. Each is one
 // fragment shader (see shaders/post_common.glsl) and says which stage 5 buffers it reads; the render graph gives
 // each a fresh RGBA16F target, recycles images, and leaves a switched-off effect out of the frame. Adding an
-// effect = a shader in shaders/, a line in shaders_spv.h and a line here.
+// effect = a shader in shaders/, a line in shaders_spv.h and a line here. An effect that moves pixels around
+// (warps) also gets the depth and velocity buffers warped the same way for everything after it (lens_depth /
+// lens_velocity.frag); those passes only run if something later reads them.
 enum { PR_DEPTH = 1, PR_VEL = 2, PR_HDR = 4 };
-struct PostFx { const char* name; int stage; int cvar; const u32* spv; size_t bytes; u32 reads; VkPipeline pipe; };
+struct PostFx { const char* name; int stage; int cvar; const u32* spv; size_t bytes; u32 reads; bool warps; VkPipeline pipe; };
 static PostFx POST_FX[] = {
-  {"lens",     6,  CV_stage_lens,     spv_lens_frag,     sizeof spv_lens_frag,     PR_DEPTH | PR_HDR, 0},   // depth of field, bloom
-  {"optics",   7,  CV_stage_optics,   spv_optics_frag,   sizeof spv_optics_frag,   0, 0},
-  {"sensor",   8,  CV_stage_sensor,   spv_sensor_frag,   sizeof spv_sensor_frag,   PR_VEL, 0},              // shutter / motion blur
-  {"exposure", 9,  CV_stage_exposure, spv_exposure_frag, sizeof spv_exposure_frag, 0, 0},
-  {"dip",      10, CV_stage_dip,      spv_dip_frag,      sizeof spv_dip_frag,      0, 0},
-  {"codec",    11, CV_stage_codec,    spv_codec_frag,    sizeof spv_codec_frag,    PR_VEL, 0},              // motion-compensated artefacts
+  {"lens",     6,  CV_stage_lens,     spv_lens_frag,     sizeof spv_lens_frag,     0,      true,  0},
+  {"optics",   7,  CV_stage_optics,   spv_optics_frag,   sizeof spv_optics_frag,   0,      false, 0},
+  {"sensor",   8,  CV_stage_sensor,   spv_sensor_frag,   sizeof spv_sensor_frag,   PR_VEL, false, 0},   // shutter / motion blur
+  {"exposure", 9,  CV_stage_exposure, spv_exposure_frag, sizeof spv_exposure_frag, 0,      false, 0},
+  {"dip",      10, CV_stage_dip,      spv_dip_frag,      sizeof spv_dip_frag,      0,      false, 0},
+  {"codec",    11, CV_stage_codec,    spv_codec_frag,    sizeof spv_codec_frag,    PR_VEL, false, 0},   // motion-compensated artefacts
 };
+static LensState gLens;   // this frame's lens setup, for the readouts
 static const int NPOSTFX = sizeof POST_FX / sizeof POST_FX[0];
 
 // GPU time per stage (index = stage number, 0 = the UI pass) and per graph pass.
@@ -206,7 +211,7 @@ struct Renderer {
   VkFormat fmt;
   bool pmMailbox = false, pmImmediate = false;
   VkDescriptorSetLayout dsl, dslPost; VkPipelineLayout pl, plPost; VkDescriptorPool dpool;
-  VkPipeline pSky, pGround, pGrass, pPill, pUI, pGrade, pDepthResolve, pBufView;
+  VkPipeline pSky, pGround, pGrass, pPill, pUI, pGrade, pDepthResolve, pBufView, pLensDepth, pLensVel;
   VkSampler sLin, sNear, sPost;
   Tex grassAlb, grassNrm, font, dummy;
   VkSwapchainKHR sc = 0; VkExtent2D ext = {0, 0};
@@ -421,7 +426,9 @@ static void rendererInit(HINSTANCE hi) {
   RGShape postS; postS.colors = {HDR_FMT};
   RGShape depthS; depthS.colors = {LDEPTH_FMT};
   RGShape finalS; finalS.colors = {R.fmt};
+  RGShape velS; velS.colors = {VEL_FMT};
   VkRenderPass rpScene = rgCompatPass(sceneS), rpPost = rgCompatPass(postS), rpDepth = rgCompatPass(depthS), rpFinal = rgCompatPass(finalS);
+  VkRenderPass rpVel = rgCompatPass(velS);
   auto sceneOpt = [&](bool depthWrite, bool a2c, bool strip) {
     PipeOpt o; o.depthTest = true; o.depthWrite = depthWrite; o.a2c = a2c; o.strip = strip;
     o.rp = rpScene; o.samples = V.msaa; o.layout = R.pl; o.colors = 2;
@@ -436,6 +443,8 @@ static void rendererInit(HINSTANCE hi) {
   // stage 5 depth resolve, stages 6-11, stage 12, buffer view, UI
   R.pDepthResolve = makePipeline(spv_post_vert, sizeof spv_post_vert, spv_depth_resolve_frag, sizeof spv_depth_resolve_frag, postOpt(rpDepth));
   for (auto& fx : POST_FX) fx.pipe = makePipeline(spv_post_vert, sizeof spv_post_vert, fx.spv, fx.bytes, postOpt(rpPost));
+  R.pLensDepth = makePipeline(spv_post_vert, sizeof spv_post_vert, spv_lens_depth_frag, sizeof spv_lens_depth_frag, postOpt(rpDepth));
+  R.pLensVel = makePipeline(spv_post_vert, sizeof spv_post_vert, spv_lens_velocity_frag, sizeof spv_lens_velocity_frag, postOpt(rpVel));
   R.pGrade = makePipeline(spv_post_vert, sizeof spv_post_vert, spv_grade_frag, sizeof spv_grade_frag, postOpt(rpFinal));
   R.pBufView = makePipeline(spv_post_vert, sizeof spv_post_vert, spv_bufview_frag, sizeof spv_bufview_frag, postOpt(rpFinal));
   PipeOpt uo; uo.uiVerts = true; uo.blend = true; uo.rp = rpFinal; uo.layout = R.pl;
@@ -589,6 +598,44 @@ static void printGraph() {
   }
 }
 
+static double passTime(const char* name) {
+  for (auto& pm : passMs) if (pm.first == name) return pm.second;
+  return -1;
+}
+// The lens readout: what the settings work out to, and what it costs.
+static void lensLines(std::vector<std::string>& out) {
+  char b[160];
+  const LensState& L = gLens;
+  if (!L.on) { out.push_back("LENS OFF (stage_lens 0): plain rectilinear render"); return; }
+  float sw = CV(lens_sensor);
+  snprintf(b, sizeof b, "LENS %s: %s, %.1f MM ON A %.1f MM SENSOR (%.0f MM FULL-FRAME EQUIV), F/%.1f",
+           lensProfileName(), LENS_PROJ_NAME[L.proj], L.f * sw * 0.5f, sw, L.f * 18.f, CV(lens_fstop));
+  out.push_back(b);
+  snprintf(b, sizeof b, "FOV %.1f DEG OUT, SCENE RENDERED AT %.1f DEG, %ux%u (RENDER_SCALE %.2f)", L.outHFov, L.renderHFov,
+           (u32)(R.ext.width * CV(render_scale)), (u32)(R.ext.height * CV(render_scale)), CV(render_scale));
+  out.push_back(b);
+  snprintf(b, sizeof b, "K1 %.3f K2 %.3f  CA %.1f PERMILLE  VIGNETTE %.2f + %.2f OPTICAL  SOFTNESS %.1f PX  %d TAPS",
+           L.k1, L.k2, CV(lens_ca), L.vigNat, L.vigOpt, L.soft, (int)L.taps);
+  out.push_back(b);
+  double ms = passTime("lens"), md = passTime("lens depth"), mv = passTime("lens velocity");
+  if (ms >= 0) {
+    snprintf(b, sizeof b, "GPU: LENS %.3f MS%s", ms, (md >= 0 || mv >= 0) ? "  (+ WARPED DEPTH/VELOCITY)" : "");
+    out.push_back(b);
+  }
+}
+static void printLens() {
+  conPrint("lens profiles (lens_profile N):");
+  for (int i = 0; i < NLENS; i++) {
+    const LensProfile& p = LENS_PROFILES[i];
+    conPrint("  %d %-15s %-20s %s", i, p.name, LENS_PROJ_NAME[p.proj], p.focal > 0 ? "" : "(focal follows fov)");
+  }
+  conPrint("  %d custom (any lens_* edit)", NLENS);
+  std::vector<std::string> l;
+  lensLines(l);
+  for (auto& s : l) conPrint("%s", s.c_str());
+  conPrint("debug: lens_debug 1 grid, 2 vignetting, 3 CA, 4 split; show_buffer 1/2 shows the lens-warped depth/velocity");
+}
+
 static void buildUI(int W, int H, double now) {
   ui.clear();
   uiK = H >= 1400 ? 2 : 1;
@@ -610,6 +657,15 @@ static void buildUI(int W, int H, double now) {
     static const char* BN[5] = {"", "DEPTH BUFFER", "VELOCITY BUFFER", "RAW HDR SCENE", "HDR OVEREXPOSURE (RED > 1, MAGENTA > 16)"};
     char b[96]; snprintf(b, sizeof b, "SHOW_BUFFER %d: %s", sb, BN[sb]);
     uiText(cx - textW(b) / 2, 10.f * k, rgba(255, 230, 120), b);
+  }
+  if (CV(lens_debug) > 0.5f && !con.open) {
+    static const char* LD[5] = {"", "DISTORTION GRID (RED = IMAGE CIRCLE EDGE)", "VIGNETTING (CONTOURS EVERY 10%)",
+                                "LATERAL CA (RED-BLUE SPLIT, WHITE = 4 PX)", "SPLIT: LEFT NO LENS, RIGHT LENS"};
+    std::vector<std::string> l;
+    l.push_back(LD[tmin(4, (int)CV(lens_debug))]);
+    lensLines(l);
+    float y = H - 30.f * k - 13.f * k * (l.size() + 1);
+    for (auto& s : l) { uiText(10.f * k, y, rgba(255, 230, 120), s.c_str()); y += 13.f * k; }
   }
   if (CV(show_pipeline) > 0.5f && !con.open) {
     float y = 30.f * k;
@@ -680,7 +736,10 @@ static void renderFrame(double now) {
   float fw[3] = {cp * sinf(gYaw), sinf(gPitch), cp * cosf(gYaw)};
   float rt[3] = {-cosf(gYaw), 0, sinf(gYaw)};
   float up[3] = {rt[1] * fw[2] - rt[2] * fw[1], rt[2] * fw[0] - rt[0] * fw[2], rt[0] * fw[1] - rt[1] * fw[0]};
-  float thx = tanf(CV(fov) * 0.5f * 3.14159265f / 180.f), thy = thx / aspect;
+  // the lens decides how wide the (rectilinear) scene has to be rendered
+  gLens = lensSetup(CV(fov), W, H);
+  (void)aspect;
+  float thx = gLens.thx, thy = gLens.thy;
   float fx = 1.f / thx, fy = 1.f / thy;
   auto dot3 = [](const float* a, const float* b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; };
   // reverse-Z infinite projection, Vulkan clip space (y down)
@@ -718,6 +777,7 @@ static void renderFrame(double now) {
   u.tm[0] = (float)prevTime; u.tm[1] = (float)(timeSec - prevTime); u.tm[2] = CV(motion_wind); u.tm[3] = NEAR_Z;
   int showBuf = (int)(CV(show_buffer) + 0.5f);
   u.dbg[0] = (float)showBuf; u.dbg[1] = CV(velocity_view_scale);
+  lensUBO(gLens, u.lens);
   int np = 0;
   for (int s = 0; s < MAXP; s++)
     if (P[s].active) { u.players[np][0] = P[s].p[0]; u.players[np][1] = P[s].p[1]; u.players[np][2] = P[s].p[2]; u.players[np][3] = PR; np++; }
@@ -771,12 +831,13 @@ static void renderFrame(double now) {
   VkShaderStageFlags pcs = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT;
   rgBegin(R.ext.width, R.ext.height);
   int back   = rgImport("backbuffer", R.views[idx], R.fmt, VK_IMAGE_LAYOUT_PRESENT_SRC_KHR);
-  int colMS  = rgCreate("scene MS", HDR_FMT, V.msaa);
-  int velMS  = rgCreate("velocity MS", VEL_FMT, V.msaa);
-  int depMS  = rgCreate("depth MS", DEPTH_FMT, V.msaa);
-  int hdr    = rgCreate("HDR scene", HDR_FMT);
-  int vel    = rgCreate("velocity", VEL_FMT);
-  int depth  = rgCreate("depth", LDEPTH_FMT);
+  float rs = CV(render_scale);   // the scene and its stage 5 buffers; the post chain runs at screen size
+  int colMS  = rgCreate("scene MS", HDR_FMT, V.msaa, rs);
+  int velMS  = rgCreate("velocity MS", VEL_FMT, V.msaa, rs);
+  int depMS  = rgCreate("depth MS", DEPTH_FMT, V.msaa, rs);
+  int hdr    = rgCreate("HDR scene", HDR_FMT, VK_SAMPLE_COUNT_1_BIT, rs);
+  int vel    = rgCreate("velocity", VEL_FMT, VK_SAMPLE_COUNT_1_BIT, rs);
+  int depth  = rgCreate("depth", LDEPTH_FMT, VK_SAMPLE_COUNT_1_BIT, rs);
   {  // stages 1-4 -> stage 5: everything drawn once into MSAA radiance + velocity + depth, colour resolved at the end
     RGPass& p = rgAddPass("scene", 1);
     p.colors = {rgAtt(colMS, RG_CLEAR), rgAtt(velMS, RG_CLEAR)};
@@ -829,25 +890,41 @@ static void renderFrame(double now) {
     p.exec = fullscreen(R.pDepthResolve, depMS, -1, -1, -1);
   }
   // stages 6-11: the post chain
-  int cur = hdr;
+  int cur = hdr, depthCur = depth, velCur = vel;   // the chain image, and the depth/velocity that match it
   for (auto& fx : POST_FX) {
     if (cv[fx.cvar] < 0.5f) continue;
     int out = rgCreate(fx.name, HDR_FMT);
-    RGPass& p = rgAddPass(fx.name, fx.stage);
-    p.colors = {rgAtt(out, RG_DONTCARE)};
-    p.reads = {cur};
-    int d = -1, v = -1, h = -1;
-    if (fx.reads & PR_DEPTH) { d = depth; p.reads.push_back(depth); }
-    if (fx.reads & PR_VEL) { v = vel; p.reads.push_back(vel); }
-    if (fx.reads & PR_HDR) { h = hdr; p.reads.push_back(hdr); }
-    p.exec = fullscreen(fx.pipe, cur, d, v, h);
+    {
+      RGPass& p = rgAddPass(fx.name, fx.stage);
+      p.colors = {rgAtt(out, RG_DONTCARE)};
+      p.reads = {cur};
+      int d = -1, v = -1, h = -1;
+      if (fx.reads & PR_DEPTH) { d = depthCur; p.reads.push_back(depthCur); }
+      if (fx.reads & PR_VEL) { v = velCur; p.reads.push_back(velCur); }
+      if (fx.reads & PR_HDR) { h = hdr; p.reads.push_back(hdr); }
+      p.exec = fullscreen(fx.pipe, cur, d, v, h);
+    }
     cur = out;
+    if (fx.warps) {   // depth and velocity through the same lens, for whoever reads them later
+      int dW = rgCreate("lens depth", LDEPTH_FMT), vW = rgCreate("lens velocity", VEL_FMT);
+      {
+        RGPass& p = rgAddPass("lens depth", fx.stage);
+        p.colors = {rgAtt(dW, RG_DONTCARE)}; p.reads = {depthCur};
+        p.exec = fullscreen(R.pLensDepth, -1, depthCur, -1, -1);
+      }
+      {
+        RGPass& p = rgAddPass("lens velocity", fx.stage);
+        p.colors = {rgAtt(vW, RG_DONTCARE)}; p.reads = {velCur};
+        p.exec = fullscreen(R.pLensVel, -1, -1, velCur, -1);
+      }
+      depthCur = dW; velCur = vW;
+    }
   }
-  if (showBuf > 0) {   // debug: a stage 5 buffer straight to the screen (the post chain above gets culled)
+  if (showBuf > 0) {   // debug: a buffer straight to the screen (the post chain above gets culled)
     RGPass& p = rgAddPass("buffer view", 12);
     p.colors = {rgAtt(back, RG_DONTCARE)};
-    if (showBuf == 1) { p.reads = {depth}; p.exec = fullscreen(R.pBufView, -1, depth, -1, -1); }
-    else if (showBuf == 2) { p.reads = {vel}; p.exec = fullscreen(R.pBufView, -1, -1, vel, -1); }
+    if (showBuf == 1) { p.reads = {depthCur}; p.exec = fullscreen(R.pBufView, -1, depthCur, -1, -1); }
+    else if (showBuf == 2) { p.reads = {velCur}; p.exec = fullscreen(R.pBufView, -1, -1, velCur, -1); }
     else { p.reads = {hdr}; p.exec = fullscreen(R.pBufView, -1, -1, -1, hdr); }
   } else {             // stage 12: grade and output into the swapchain image
     RGPass& p = rgAddPass("grade", 12);
@@ -979,7 +1056,10 @@ static LRESULT CALLBACK wndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
   return DefWindowProc(h, msg, wp, lp);
 }
 
-static void onCvar(int id) { if (id == CV_vsync) R.dirty = true; }
+static void onCvar(int id) {
+  if (id == CV_vsync) R.dirty = true;
+  lensOnCvar(id);
+}
 
 int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR, int) {
   {  // run from the exe's folder so touchgrass.cfg sits next to it
@@ -994,6 +1074,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR, int) {
   conSpawnBot = spawnBot;
   conPipeline = printPipeline;
   conGraph = printGraph;
+  conLens = printLens;
   fontBuild();
   conPrint("touch grass. Type help, or drag the sliders on the right.");
   conPrint("Settings save to touchgrass.cfg when the console closes.");

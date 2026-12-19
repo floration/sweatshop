@@ -35,7 +35,9 @@ struct RGPass {
   std::function<void(VkCommandBuffer, const RGPass&)> exec;
   VkRenderPass rp = 0; VkFramebuffer fb = 0; u32 w = 0, h = 0;
 };
-struct RGPhys { VkFormat fmt; VkSampleCountFlagBits samples; u32 w, h; VkImage img; VkDeviceMemory mem; VkImageView view; VkDeviceSize bytes; int busyUntil; };
+struct RGPhys { VkFormat fmt; VkSampleCountFlagBits samples; u32 w, h; VkImage img; VkDeviceMemory mem; VkImageView view; VkDeviceSize bytes; int busyUntil; int idle; };
+struct RGFb { VkFramebuffer fb; std::vector<VkImageView> views; };
+static const int RG_IDLE_FRAMES = 8;   // a pooled image nobody used for this many frames is freed (frames in flight < this)
 
 struct RGShape {   // the part of a render pass that decides pipeline compatibility
   std::vector<VkFormat> colors; VkSampleCountFlagBits samples = VK_SAMPLE_COUNT_1_BIT; bool resolve = false; VkFormat depth = VK_FORMAT_UNDEFINED;
@@ -47,9 +49,7 @@ struct RenderGraph {
   std::vector<RGPass> passes;
   std::vector<RGPhys> pool;
   std::map<std::string, VkRenderPass> rpCache;
-  std::map<std::string, VkFramebuffer> fbCache;
-  // timing of the last run of each frame slot
-  struct Stamp { int pass; std::string name; int stage; };
+  std::map<std::string, RGFb> fbCache;
 };
 static RenderGraph RG;
 
@@ -81,16 +81,27 @@ static u32 fmtBytes(VkFormat f) {
 static void rgBegin(u32 W, u32 H) {
   if (W != RG.W || H != RG.H) {   // new size: drop everything sized to the old one
     vkDeviceWaitIdle(V.dev);
-    for (auto& kv : RG.fbCache) vkDestroyFramebuffer(V.dev, kv.second, 0);
+    for (auto& kv : RG.fbCache) vkDestroyFramebuffer(V.dev, kv.second.fb, 0);
     RG.fbCache.clear();
     for (auto& p : RG.pool) { vkDestroyImageView(V.dev, p.view, 0); vkDestroyImage(V.dev, p.img, 0); vkFreeMemory(V.dev, p.mem, 0); }
     RG.pool.clear();
     RG.W = W; RG.H = H;
   }
+  // free images that have sat unused (a texture changed size or a pass went away), with their framebuffers
+  for (int k = (int)RG.pool.size() - 1; k >= 0; k--) {
+    RGPhys& p = RG.pool[k];
+    if (p.idle <= RG_IDLE_FRAMES) continue;
+    for (auto it = RG.fbCache.begin(); it != RG.fbCache.end();) {
+      bool uses = std::find(it->second.views.begin(), it->second.views.end(), p.view) != it->second.views.end();
+      if (uses) { vkDestroyFramebuffer(V.dev, it->second.fb, 0); it = RG.fbCache.erase(it); } else ++it;
+    }
+    vkDestroyImageView(V.dev, p.view, 0); vkDestroyImage(V.dev, p.img, 0); vkFreeMemory(V.dev, p.mem, 0);
+    RG.pool.erase(RG.pool.begin() + k);
+  }
   RG.tex.clear(); RG.passes.clear();
 }
 static void rgForgetFramebuffers() {   // swapchain views died: framebuffers that used them must go
-  for (auto& kv : RG.fbCache) vkDestroyFramebuffer(V.dev, kv.second, 0);
+  for (auto& kv : RG.fbCache) vkDestroyFramebuffer(V.dev, kv.second.fb, 0);
   RG.fbCache.clear();
 }
 static int rgCreate(const char* name, VkFormat fmt, VkSampleCountFlagBits samples = VK_SAMPLE_COUNT_1_BIT, float scale = 1.f) {
@@ -233,6 +244,7 @@ static void rgCompile() {
     place(p.depth.tex);
     for (int r : p.reads) place(r);
   }
+  for (auto& ph : RG.pool) ph.idle = ph.busyUntil < 0 ? ph.idle + 1 : 0;
   // 4. render passes + framebuffers
   VkImageLayout ro = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
   for (int i = 0; i < np; i++) {
@@ -265,13 +277,13 @@ static void rgCompile() {
     std::string key = kb;
     for (VkImageView v : views) { snprintf(kb, sizeof kb, ":%p", (void*)v); key += kb; }
     auto it = RG.fbCache.find(key);
-    if (it != RG.fbCache.end()) p.fb = it->second;
+    if (it != RG.fbCache.end()) p.fb = it->second.fb;
     else {
       VkFramebufferCreateInfo fc = {VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO};
       fc.renderPass = p.rp; fc.attachmentCount = (u32)views.size(); fc.pAttachments = views.data();
       fc.width = p.w; fc.height = p.h; fc.layers = 1;
       VKC(vkCreateFramebuffer(V.dev, &fc, 0, &p.fb));
-      RG.fbCache[key] = p.fb;
+      RG.fbCache[key] = {p.fb, views};
     }
   }
 }
