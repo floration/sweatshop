@@ -74,6 +74,22 @@ Console: "graph" lists the passes (and which got culled), the textures and the p
 show_buffer shows a stage 5 buffer on screen: 1 depth, 2 velocity (hue = direction, velocity_view_scale
 amplifies it), 3 the raw HDR scene, 4 HDR overexposure (red above 1.0, magenta above 16).
 
+Render guidelines
+-----------------
+Every stage that gets filled in follows these:
+  - independent, reusable modules (one shader + one POST_FX line per effect, graph-managed textures)
+  - GPU shaders wherever it makes sense
+  - no full-resolution work where lower resolution is enough (blur, bloom, DoF, luminance at half/quarter res)
+  - temporally stable from frame to frame (reproject with the velocity buffer instead of flickering)
+  - no generic static noise overlays; any noise has to come from a physical cause and move with it
+  - no excessive cinematic effects; defaults stay subtle
+  - physically motivated parameters (f-stop, focal length, shutter, ISO, Kelvin) where possible
+  - every setting is a console cvar with a sensible default
+  - extensible for future camera models
+  - a debug view (show_buffer) for each intermediate render target
+  - GPU profiling of every pass (pipeline / graph commands)
+  - no unnecessary dependencies
+
 How the grass works
 -------------------
 After GPU Gems ch. 7 ("Rendering Countless Blades of Waving Grass") and Pixelant's "Rendering millions of
