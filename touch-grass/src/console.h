@@ -208,6 +208,9 @@
   X(rig_gaze,           0.5f,   0.f,    1.f,    0.01f,  "RIG",     "gaze stabilisation: how much the head counter-tilts the bob to keep looking at the same spot (1 = fully)") \
   X(rig_stride_var,     0.06f,  0.f,    0.5f,   0.01f,  "RIG",     "step-to-step variation in timing and strength (people aren't metronomes)") \
   X(rig_lean,           1.f,    0.f,    3.f,    0.01f,  "RIG",     "leaning: forward when running and accelerating, back when stopping") \
+  X(rig_run_heave,      0.3f,   0.f,    4.f,    0.05f,  "RIG",     "running: the chest heaving with the breath (locked to the stride, 1 breath per 4 steps), deg of tilt") \
+  X(rig_run_sway,       0.3f,   0.f,    4.f,    0.05f,  "RIG",     "running: the camera swings left/right onto each planted foot, deg") \
+  X(rig_step_accent,    0.3f,   0.f,    3.f,    0.05f,  "RIG",     "footstep accent: a hard short jolt down and toward the foot on every strike (strongest running)") \
   X(rig_bank,           0.3f,   0.f,    3.f,    0.01f,  "RIG",     "turning: the camera rolls into fast turns") \
   X(rig_correct,        0.15f,  0.f,    2.f,    0.01f,  "RIG",     "the operator's re-aiming: small quick corrections every second or two, degrees") \
   X(rig_step,           1.f,    0.f,    4.f,    0.01f,  "RIG",     "footstep impulses") \

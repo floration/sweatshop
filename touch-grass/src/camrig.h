@@ -16,6 +16,8 @@
 //               recovers with a ~10 s time constant
 //   sway        postural sway while standing (rig_sway): the slow 0.1-0.5 Hz wander of a body balancing
 //   gait sway   walking shifts the body over each planted foot (rig_gait_sway), side to side at half the step rate
+//   running     the chest heaves with the breath, locked to the steps (rig_run_heave), the camera swings onto
+//               each planted foot (rig_run_sway), and every footfall lands as a hard short hit (rig_step_accent)
 //   bank        the camera rolls into fast turns (rig_bank)
 //   correction  the operator notices the framing drifting and re-aims with a small quick move every second or
 //               two (rig_correct); the springs turn each into a flick with the rig's own overshoot
@@ -29,29 +31,31 @@ struct RigProfile {
   float rotF, rotD, posF, posD, shake, step, land, wind;
   float tremF, breath, breathRate, exert, sway, gait, bank, correct;
   float bob, gaze, var, lean;
+  float heave, rsway, accent;
 };
 static const RigProfile RIG_PROFILES[] = {
-  //  name           rot Hz damp  pos Hz damp  shake step  land  wind | trem Hz breath /min exert sway gait  bank correct | bob  gaze var   lean
-  {"locked",          0,    0,    0,    0,    0,    0,    0,    0,      10,     0,     14,  0,    0,    0,    0,   0,        0,   0,   0,    0},
-  {"handheld",        9,    0.55f,6,    0.45f,0.12f,1,    1,    0.5f,   10,     0.25f, 14,  1,    0.15f,0.5f, 0.3f,0.15f,    1,   0.5f,0.06f,1},
-  {"shoulder rig",    5,    0.7f, 4,    0.6f, 0.05f,0.7f, 0.8f, 0.3f,   10,     0.15f, 14,  0.8f, 0.1f, 0.3f, 0.2f,0.1f,     0.8f,0.6f,0.05f,0.8f},
-  {"helmet cam",      18,   0.35f,14,   0.3f, 0.03f,1.8f, 1.5f, 0.8f,   10,     0.05f, 14,  1,    0.05f,1,    0.6f,0,        1.2f,0.3f,0.06f,1},
+  //  name           rot Hz damp  pos Hz damp  shake step  land  wind | trem Hz breath /min exert sway gait  bank correct | bob  gaze var   lean | heave rsway accent
+  {"locked",          0,    0,    0,    0,    0,    0,    0,    0,      10,     0,     14,  0,    0,    0,    0,   0,        0,   0,   0,    0,      0,    0,    0},
+  {"handheld",        9,    0.55f,6,    0.45f,0.12f,1,    1,    0.5f,   10,     0.25f, 14,  1,    0.15f,0.5f, 0.3f,0.15f,    1,   0.5f,0.06f,1,      0.3f, 0.3f, 0.3f},
+  {"shoulder rig",    5,    0.7f, 4,    0.6f, 0.05f,0.7f, 0.8f, 0.3f,   10,     0.15f, 14,  0.8f, 0.1f, 0.3f, 0.2f,0.1f,     0.8f,0.6f,0.05f,0.8f,   0.25f,0.2f, 0.2f},
+  {"helmet cam",      18,   0.35f,14,   0.3f, 0.03f,1.8f, 1.5f, 0.8f,   10,     0.05f, 14,  1,    0.05f,1,    0.6f,0,        1.2f,0.3f,0.06f,1,      0.4f, 0.5f, 0.6f},
   // a gimbal holds the angle but not the position: the bob comes through, its rotation doesn't
-  {"gimbal",          2.5f, 1.1f, 3,    0.9f, 0.01f,0.35f,0.4f, 0.1f,   10,     0.05f, 14,  0.5f, 0.05f,0.15f,0,   0,        0.6f,1,   0.04f,0.2f},
+  {"gimbal",          2.5f, 1.1f, 3,    0.9f, 0.01f,0.35f,0.4f, 0.1f,   10,     0.05f, 14,  0.5f, 0.05f,0.15f,0,   0,        0.6f,1,   0.04f,0.2f,   0,    0,    0.1f},
   // a fluid head on legs: stiff, only the wind gets through
-  {"tripod",          30,   1,    30,   1,    0,    0,    0,    0.15f,  10,     0,     14,  0,    0,    0,    0,   0,        0,   0,   0,    0},
+  {"tripod",          30,   1,    30,   1,    0,    0,    0,    0.15f,  10,     0,     14,  0,    0,    0,    0,   0,        0,   0,   0,    0,      0,    0,    0},
   // a sprung arm on a vest: the camera floats, lags the body and drifts on long slow swings
-  {"steadicam",       1.6f, 0.75f,2,    0.65f,0.01f,0.2f, 0.3f, 0.2f,   10,     0.03f, 14,  0.5f, 0.35f,0.4f, 0.4f,0.05f,    0.35f,0.9f,0.04f,0.4f},
-  // documentary run-and-gun: light camera, moving fast, constantly reframing
-  {"run and gun",     7,    0.4f, 7,    0.35f,0.22f,1.6f, 1.4f, 0.6f,   10,     0.4f,  16,  1.6f, 0.3f, 1,    0.5f,0.35f,    1.3f,0.4f,0.08f,1.2f},
+  {"steadicam",       1.6f, 0.75f,2,    0.65f,0.01f,0.2f, 0.3f, 0.2f,   10,     0.03f, 14,  0.5f, 0.35f,0.4f, 0.4f,0.05f,    0.35f,0.9f,0.04f,0.4f,  0.1f, 0.1f, 0},
+  // documentary run-and-gun: light camera, moving fast, constantly reframing; running, the whole body heaves
+  // with each breath and the camera swings onto every footfall with a hard hit
+  {"run and gun",     7,    0.4f, 7,    0.35f,0.22f,1.6f, 1.4f, 0.6f,   10,     0.4f,  16,  1.6f, 0.3f, 1,    0.5f,0.35f,    1.3f,0.4f,0.08f,1.2f,   1.6f, 1.2f, 1.2f},
   // braced and holding still: the tremor is tiny, the breathing is what moves the picture
-  {"braced",          12,   0.8f, 10,   0.8f, 0.04f,0.5f, 0.6f, 0.2f,   9,      0.5f,  10,  1.5f, 0.05f,0.2f, 0.1f,0.05f,    0.6f,0.6f,0.04f,0.6f},
+  {"braced",          12,   0.8f, 10,   0.8f, 0.04f,0.5f, 0.6f, 0.2f,   9,      0.5f,  10,  1.5f, 0.05f,0.2f, 0.1f,0.05f,    0.6f,0.6f,0.04f,0.6f,   0.3f, 0.2f, 0.3f},
   // tense hands: fast big tremor, quick breathing, jumpy corrections
-  {"nervous",         11,   0.4f, 8,    0.4f, 0.35f,1.2f, 1,    0.5f,   11.5f,  0.45f, 22,  1.2f, 0.25f,0.6f, 0.4f,0.6f,     1.1f,0.4f,0.1f, 1},
+  {"nervous",         11,   0.4f, 8,    0.4f, 0.35f,1.2f, 1,    0.5f,   11.5f,  0.45f, 22,  1.2f, 0.25f,0.6f, 0.4f,0.6f,     1.1f,0.4f,0.1f, 1,      0.6f, 0.5f, 0.6f},
   // no balance: big slow sway and roll, heavy lurching irregular steps, late corrections
-  {"drunk",           2,    0.3f, 1.5f, 0.3f, 0.1f, 1.4f, 1.2f, 0.5f,   8,      0.4f,  16,  0.5f, 2.5f, 2,    1.5f,0.25f,    1.4f,0.2f,0.3f, 1.5f},
+  {"drunk",           2,    0.3f, 1.5f, 0.3f, 0.1f, 1.4f, 1.2f, 0.5f,   8,      0.4f,  16,  0.5f, 2.5f, 2,    1.5f,0.25f,    1.4f,0.2f,0.3f, 1.5f,   0.6f, 1.5f, 0.4f},
   // out of breath: deep fast breathing, a slower bigger tremor, heavy feet
-  {"exhausted",       6,    0.5f, 5,    0.45f,0.3f, 1.3f, 1.2f, 0.5f,   7.5f,   1.2f,  30,  2.5f, 0.4f, 0.8f, 0.4f,0.2f,     1.4f,0.3f,0.15f,1.3f},
+  {"exhausted",       6,    0.5f, 5,    0.45f,0.3f, 1.3f, 1.2f, 0.5f,   7.5f,   1.2f,  30,  2.5f, 0.4f, 0.8f, 0.4f,0.2f,     1.4f,0.3f,0.15f,1.3f,   1.2f, 0.6f, 0.8f},
 };
 static const int NRIG = sizeof RIG_PROFILES / sizeof RIG_PROFILES[0];   // rig_mode NRIG = custom
 static bool rigApplying = false;
@@ -65,6 +69,7 @@ static void rigApplyProfile(int i) {
   cvSet(CV_rig_exertion, p.exert); cvSet(CV_rig_sway, p.sway); cvSet(CV_rig_gait_sway, p.gait); cvSet(CV_rig_bank, p.bank);
   cvSet(CV_rig_correct, p.correct);
   cvSet(CV_rig_bob, p.bob); cvSet(CV_rig_gaze, p.gaze); cvSet(CV_rig_stride_var, p.var); cvSet(CV_rig_lean, p.lean);
+  cvSet(CV_rig_run_heave, p.heave); cvSet(CV_rig_run_sway, p.rsway); cvSet(CV_rig_step_accent, p.accent);
   rigApplying = false;
 }
 static void rigOnCvar(int id) {
@@ -72,7 +77,8 @@ static void rigOnCvar(int id) {
   if (rigApplying) return;
   static const int own[] = {CV_rig_rot_freq, CV_rig_rot_damp, CV_rig_pos_freq, CV_rig_pos_damp, CV_rig_shake, CV_rig_step, CV_rig_land,
                             CV_rig_wind, CV_rig_tremor_freq, CV_rig_breath, CV_rig_breath_rate, CV_rig_exertion, CV_rig_sway,
-                            CV_rig_gait_sway, CV_rig_bank, CV_rig_correct, CV_rig_bob, CV_rig_gaze, CV_rig_stride_var, CV_rig_lean};
+                            CV_rig_gait_sway, CV_rig_bank, CV_rig_correct, CV_rig_bob, CV_rig_gaze, CV_rig_stride_var, CV_rig_lean,
+                            CV_rig_run_heave, CV_rig_run_sway, CV_rig_step_accent};
   for (int o : own) if (o == id && (int)cv[CV_rig_mode] != 0) cv[CV_rig_mode] = (float)NRIG;
 }
 static const char* rigName() { int i = (int)CV(rig_mode); return i < NRIG ? RIG_PROFILES[i].name : "custom"; }
@@ -91,6 +97,8 @@ struct RigState {
   // gait: stride phase (0..1 = two steps, left foot down at 0, right at 0.5), the gait's strength (fades in and
   // out with walking), this step's random strength and this stride's timing, steps taken, run blend, lean
   float stride = 0, gaitA = 0, stepAmp = 1, strideJit = 1, runW = 0, lean = 0; u32 stepN = 0;
+  // running: the breath heave's phase (locked to the steps), the last footstep accent (time since, strength, foot)
+  double heavePh = 0; float accT = 1, accK = 0, accFoot = 1;
   // results
   float yaw = 0, pitch = 0, roll = 0, pos[3] = {0, 0, 0};
 };
@@ -162,6 +170,9 @@ static void rigUpdate(const float eye[3], float yaw, float pitch, const float v[
       S.angV[2] += S.foot * 0.7f * D2R * k * wr * 0.15f;  // roll toward the planted foot
       S.angV[0] += S.foot * 0.3f * D2R * k * wr * 0.15f;
       S.angV[1] -= (0.4f + 0.5f * (1.f - CV(rig_gaze))) * D2R * k * wr * 0.15f;   // the nod the eyes don't catch
+      // the accent: the impact itself, too quick for the springs (added after them, below)
+      S.accT = 0.f; S.accFoot = (float)S.foot;
+      S.accK = CV(rig_step_accent) * (0.25f + 0.75f * rw) * clampf(sp / 5.f, 0.3f, 1.5f) * S.stepAmp * (1.f + 0.6f * S.exert) * (1.f - 0.5f * crouch);
     }
     float s = S.stride * 2.f - floorf(S.stride * 2.f);   // within this step: 0 = foot strike
     const float PI = 3.14159265f;
@@ -185,7 +196,28 @@ static void rigUpdate(const float eye[3], float yaw, float pitch, const float v[
     gaitR[0] = (0.5f + 0.6f * rw) * D2R * (1.f - 0.5f * gz) * sinf(2.f * PI * S.stride + 0.6f) * A;
     gaitR[1] = gz * y / 4.f + (1.f - gz) * (-0.35f * D2R) * sinf(2.f * PI * s) * A;
     gaitR[2] = -(0.6f + 0.3f * rw) * D2R * sinf(2.f * PI * S.stride) * S.gaitA * CV(rig_gait_sway);
+    // Running only (fades in with the run blend):
+    //   heave  the breathing's rise and tilt, big and locked to the feet (runners breathe in step: one breath
+    //          per 4 steps, a quicker inhale than exhale), the chest lifting the camera and tipping it up
+    //   sway   the camera swings onto each planted foot: a sine sharpened so it snaps across at the strike and
+    //          hangs over the foot through the stance (yaw, roll and a few cm sideways)
+    float ra = rw * S.gaitA * (1.f - 0.5f * crouch);
+    if (ra > 0.001f) {
+      S.heavePh += 6.2831853 * fs * 0.25 * dt;
+      if (S.heavePh > 6.2831853 * 64) S.heavePh -= 6.2831853 * 64;
+      float hp = (float)S.heavePh;
+      float hv = (sinf(hp) + 0.3f * sinf(2.f * hp - 0.6f)) * CV(rig_run_heave) * ra * (1.f + 0.8f * S.exert);
+      gaitR[1] += hv * 0.8f * D2R;
+      gaitW[1] += hv * 0.012f;
+      float sn = sinf(2.f * PI * S.stride);
+      float sharp = (sn < 0.f ? -1.f : 1.f) * powf(fabsf(sn), 0.35f);
+      float rsw = CV(rig_run_sway) * ra * sharp;
+      gaitR[0] += rsw * 0.6f * D2R;
+      gaitR[2] -= rsw * 1.0f * D2R;
+      gaitW[0] += rsw * 0.015f;
+    }
   } else { S.stride = 0.f; S.stepAmp = 1.f; }
+  S.accT += dt;
   if (onGround && !S.wasGround && S.lastVy < -1.5f) {     // landing
     float k = CV(rig_land) * clampf(-S.lastVy / 6.f, 0.f, 2.f);
     S.offV[1] -= 0.6f * k;
@@ -267,10 +299,16 @@ static void rigUpdate(const float eye[3], float yaw, float pitch, const float v[
     }
   }
   for (int i = 0; i < 3; i++) S.off[i] = clampf(S.off[i], -0.25f, 0.25f);
-  S.yaw = yaw + S.ang[0];
-  S.pitch = clampf(pitch + S.ang[1], -1.56f, 1.56f);
-  S.roll = S.ang[2];
+  // the footstep accent: a hit that peaks 20 ms after the strike and is gone in ~100 ms, straight onto the
+  // camera (the springs would round it off): down, nodding, rolling and kicking toward the planted foot
+  float acc = 0.f;
+  if (S.accK > 0.f && S.accT < 0.25f) { float x = S.accT / 0.02f; acc = S.accK * x * expf(1.f - x); }
+  S.yaw = yaw + S.ang[0] + acc * S.accFoot * 0.25f * D2R;
+  S.pitch = clampf(pitch + S.ang[1] - acc * 0.7f * D2R, -1.56f, 1.56f);
+  S.roll = S.ang[2] + acc * S.accFoot * 0.5f * D2R;
   for (int i = 0; i < 3; i++) S.pos[i] = eye[i] + S.off[i];
+  S.pos[1] -= acc * 0.012f;
+  S.pos[0] += rgtX * acc * S.accFoot * 0.004f; S.pos[2] += rgtZ * acc * S.accFoot * 0.004f;
 }
 
 // Where the camera is mounted (rig_mount), applied to the rig's result:

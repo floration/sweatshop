@@ -293,6 +293,13 @@ and wind buffeting. The human part:
   - rig_gaze                      the eyes hold their target: the head counter-tilts against the bob
   - rig_stride_var                every step a bit different in timing and strength (more when winded)
   - rig_lean                      leaning forward to accelerate and while running, back when stopping
+  - rig_run_heave                 running: the breathing's rise and tilt, big and locked to the feet (one breath
+                                  per 4 steps, quick inhale, longer exhale), growing as you get winded
+  - rig_run_sway                  running: the camera swings left/right onto each planted foot, snapping across
+                                  at the footfall and hanging over the foot through the stance
+  - rig_step_accent               every footfall lands as a hard hit (peaks 20 ms after the strike, gone in
+                                  ~100 ms, applied after the springs so it isn't rounded off): down, a nod, a
+                                  roll and a kick toward the foot. Run and gun has all three turned way up.
   - rig_gait_sway                 walking shifts the body over each planted foot (and rolls toward it)
   - rig_bank                      the camera rolls into fast turns
   - rig_correct                   the operator re-aims every second or two: small flicks with the rig's overshoot
