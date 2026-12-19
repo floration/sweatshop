@@ -165,7 +165,6 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
         MessageBoxA(g_hwnd, fmt("Vulkan could not start: %s", g_vkErr).c_str(), "nooper", MB_ICONERROR);
         return 1;
     }
-    RAWINPUTDEVICE rid = { 1, 2, 0, g_hwnd }; RegisterRawInputDevices(&rid, 1, sizeof rid);
     audioInit(); applyAudioSettings();
     if (SV.fullscreen) { SV.fullscreen = 0; toggleFullscreen(g_hwnd); }
     LARGE_INTEGER fq, last; QueryPerformanceFrequency(&fq); QueryPerformanceCounter(&last);
@@ -179,7 +178,9 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
         // pointer in game pixels (menus)
         POINT cp; GetCursorPos(&cp); ScreenToClient(g_hwnd, &cp);
         INP.ax = (cp.x - V.vpx) / V.vps; INP.ay = (cp.y - V.vpy) / V.vps;
-        // relative motion (racing): raw input, or cursor re-centering if this machine sends no raw deltas
+        // relative motion (racing): how far the Windows cursor moved since last frame (so Windows pointer speed
+        // and acceleration apply exactly as on the desktop), then it is put back in the middle of the window.
+        // Converted from screen pixels to game pixels, so the car travels exactly as far as the cursor would.
         float mdx = 0, mdy = 0;
         bool want = wantCapture() && g_active;
         RECT cr; GetClientRect(g_hwnd, &cr); POINT tl = { cr.left, cr.top }, br = { cr.right, cr.bottom };
@@ -188,10 +189,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
         if (want) {
             RECT clip = { tl.x, tl.y, br.x, br.y }; ClipCursor(&clip);
             POINT now2; GetCursorPos(&now2);
-            if (g_captured) {
-                if (g_rawSeen) { mdx = (float)g_rawdx; mdy = (float)g_rawdy; }
-                else { mdx = (float)(now2.x - center.x); mdy = (float)(now2.y - center.y); }
-            }
+            if (g_captured) { mdx = (now2.x - center.x) / V.vps; mdy = (now2.y - center.y) / V.vps; }
             SetCursorPos(center.x, center.y);
             g_captured = true;
         } else releaseCapture();

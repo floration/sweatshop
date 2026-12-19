@@ -17,13 +17,14 @@ struct SaveData {
 static SaveData SV;
 static char g_savePath[MAX_PATH] = "nooper.sav";
 static void saveDefaults() {
-    memset(&SV, 0, sizeof SV); SV.magic = 0x4E4F4F50; SV.ver = 1; SV.unlocked = 1; SV.sens = 0.5f; SV.music = 1; SV.sfxOn = 1;
+    memset(&SV, 0, sizeof SV); SV.magic = 0x4E4F4F50; SV.ver = 2; SV.unlocked = 1; SV.sens = 1.0f; SV.music = 1; SV.sfxOn = 1;
 }
 static void saveLoad() {
     saveDefaults();
     FILE* f = fopen(g_savePath, "rb"); if (!f) return;
     SaveData d; size_t n = fread(&d, 1, sizeof d, f); fclose(f);
-    if (n == sizeof d && d.magic == 0x4E4F4F50 && d.ver == 1) SV = d;
+    // version 1 stored raw-mouse sensitivity; from version 2 it is a multiplier on the Windows cursor speed
+    if (n == sizeof d && d.magic == 0x4E4F4F50 && (d.ver == 1 || d.ver == 2)) { SV = d; if (d.ver == 1) { SV.sens = 1.0f; SV.ver = 2; } }
     SV.sens = tclamp(SV.sens, 0.05f, 4.0f); SV.unlocked = tclamp(SV.unlocked, 1, NSTAGES);
 }
 static void saveWrite() {
@@ -191,9 +192,9 @@ static void sceneOptions(float dt) {
     if (g_bgWorld < 0) buildBg(0);
     memcpy(FB, g_bg, sizeof FB);
     rectBlend(0, 0, W, H, C(10, 4, 20), 0.5f);
-    panel(150, 50, 340, 250);
-    textC(W / 2, 64, "OPTIONS", 3, C(255, 220, 80), C(255, 150, 40));
-    int y = 104;
+    panel(150, 40, 340, 274);
+    textC(W / 2, 54, "OPTIONS", 3, C(255, 220, 80), C(255, 150, 40));
+    int y = 90;
     text(170, y + 6, fmt("MOUSE SPEED %.2f", SV.sens), 2, C(255, 255, 255), C(200, 200, 230));
     if (button(20, 380, y, 40, 24, "-")) { SV.sens = tmax(0.05f, SV.sens - 0.05f); saveWrite(); }
     if (button(21, 426, y, 40, 24, "+")) { SV.sens = tmin(4.0f, SV.sens + 0.05f); saveWrite(); }
@@ -206,8 +207,9 @@ static void sceneOptions(float dt) {
     y += 36;
     text(170, y + 6, "FULLSCREEN", 2, C(255, 255, 255), C(200, 200, 230));
     if (button(24, 380, y, 86, 24, SV.fullscreen ? "ON" : "OFF")) g_fsReq = true;
-    textC(W / 2, 256, "[ AND ] ALSO CHANGE MOUSE SPEED IN A RACE", 1, C(190, 180, 220), C(150, 140, 190));
-    if (button(25, W / 2 - 50, 266, 100, 24, "BACK") || INP.esc) setScene(SC_TITLE);
+    textC(W / 2, 240, "MOUSE SPEED 1.00 = EXACTLY YOUR WINDOWS POINTER SPEED", 1, C(190, 180, 220), C(150, 140, 190));
+    textC(W / 2, 252, "[ AND ] ALSO CHANGE IT DURING A RACE", 1, C(190, 180, 220), C(150, 140, 190));
+    if (button(25, W / 2 - 50, 274, 100, 24, "BACK") || INP.esc) setScene(SC_TITLE);
 }
 
 static void sceneReady(float dt) {

@@ -20,7 +20,8 @@ CONTROLS
   Steer ................... move the mouse (the cursor is locked to the window while racing)
   Start a stage ........... left click
   Pause ................... Esc   (also pauses if you alt-tab)
-  Mouse speed ............. [ and ]  during a race, or in Options
+  Mouse speed ............. uses your Windows pointer speed and acceleration as-is: the car moves exactly
+                            as far as the cursor would. [ and ] (or Options) add a multiplier on top, 1.00 = Windows
   Music on/off ............ M
   Fullscreen .............. F11 or Alt+Enter
 
