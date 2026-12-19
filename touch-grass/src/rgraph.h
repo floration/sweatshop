@@ -32,6 +32,7 @@ struct RGPass {
   std::vector<RGAtt> colors; std::vector<int> resolves; RGAtt depth;
   std::vector<int> reads;                         // textures sampled by this pass's shaders
   bool sideEffect = false, live = false;
+  VkBuffer readback = 0;                          // copy colours[0] here after the pass (host-visible, read frames later)
   std::function<void(VkCommandBuffer, const RGPass&)> exec;
   VkRenderPass rp = 0; VkFramebuffer fb = 0; u32 w = 0, h = 0;
 };
@@ -109,6 +110,11 @@ static int rgCreate(const char* name, VkFormat fmt, VkSampleCountFlagBits sample
   t.w = tmax(1u, (u32)(RG.W * scale)); t.h = tmax(1u, (u32)(RG.H * scale));
   RG.tex.push_back(t);
   return (int)RG.tex.size() - 1;
+}
+static int rgCreateSized(const char* name, VkFormat fmt, u32 w, u32 h) {   // a fixed size, e.g. a statistics grid
+  int t = rgCreate(name, fmt);
+  RG.tex[t].w = tmax(1u, w); RG.tex[t].h = tmax(1u, h);
+  return t;
 }
 static int rgImport(const char* name, VkImageView view, VkFormat fmt, VkImageLayout finalLayout) {
   int t = rgCreate(name, fmt);
@@ -231,7 +237,7 @@ static void rgCompile() {
       }
       RGPhys ph = {};
       ph.fmt = x.fmt; ph.samples = x.samples; ph.w = x.w; ph.h = x.h;
-      VkImageUsageFlags use = VK_IMAGE_USAGE_SAMPLED_BIT |
+      VkImageUsageFlags use = VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT |
         (isDepthFormat(x.fmt) ? VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT : VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT);
       ph.bytes = makeImage(x.fmt, x.w, x.h, 1, 1, x.samples, use, &ph.img, &ph.mem);
       ph.view = makeView(ph.img, x.fmt, VK_IMAGE_VIEW_TYPE_2D, 1, 1);
@@ -252,7 +258,7 @@ static void rgCompile() {
     if (!p.live) continue;
     std::vector<VkAttachmentDescription> ad;
     std::vector<VkImageView> views;
-    auto storeOp = [&](int t) { const RGTex& x = RG.tex[t]; return (x.imported || x.last > i) ? VK_ATTACHMENT_STORE_OP_STORE : VK_ATTACHMENT_STORE_OP_DONT_CARE; };
+    auto storeOp = [&](int t) { const RGTex& x = RG.tex[t]; return (x.imported || x.last > i || (p.readback && t == p.colors[0].tex)) ? VK_ATTACHMENT_STORE_OP_STORE : VK_ATTACHMENT_STORE_OP_DONT_CARE; };
     auto loadOp = [](RGLoad l) { return l == RG_CLEAR ? VK_ATTACHMENT_LOAD_OP_CLEAR : l == RG_LOAD ? VK_ATTACHMENT_LOAD_OP_LOAD : VK_ATTACHMENT_LOAD_OP_DONT_CARE; };
     for (auto& c : p.colors) {
       const RGTex& x = RG.tex[c.tex];
@@ -309,6 +315,27 @@ static int rgExecute(VkCommandBuffer cb, VkQueryPool qp, int maxStamps, int* sta
     vkCmdSetScissor(cb, 0, 1, &sc);
     if (p.exec) p.exec(cb, p);
     vkCmdEndRenderPass(cb);
+    if (p.readback && !p.colors.empty() && !RG.tex[p.colors[0].tex].imported) {
+      // GPU -> CPU: the small result image into a host buffer; the CPU reads it once this frame's fence signals
+      const RGTex& t = RG.tex[p.colors[0].tex];
+      VkImageMemoryBarrier b = {VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER};
+      b.srcQueueFamilyIndex = b.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+      b.image = RG.pool[t.phys].img; b.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
+      b.oldLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL; b.newLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
+      b.srcAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT; b.dstAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
+      vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, 0, 0, 0, 1, &b);
+      VkBufferImageCopy c = {};
+      c.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
+      c.imageExtent = {t.w, t.h, 1};
+      vkCmdCopyImageToBuffer(cb, b.image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, p.readback, 1, &c);
+      b.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL; b.newLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+      b.srcAccessMask = VK_ACCESS_TRANSFER_READ_BIT; b.dstAccessMask = VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
+      vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
+                           0, 0, 0, 0, 0, 1, &b);
+      VkMemoryBarrier hb = {VK_STRUCTURE_TYPE_MEMORY_BARRIER};
+      hb.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT; hb.dstAccessMask = VK_ACCESS_HOST_READ_BIT;
+      vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_HOST_BIT, 0, 1, &hb, 0, 0, 0, 0);
+    }
     if (qp && n + 1 < maxStamps) {
       stageOf[n] = p.stage; nameOf[n] = p.name; n++;
       vkCmdWriteTimestamp(cb, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, qp, n);

@@ -66,6 +66,18 @@ SPV(spv_lens_depth_frag, x)
 SPV(spv_lens_velocity_frag, x)
 #include "spv/lens_velocity.frag.inc"
 ;
+SPV(spv_camera_stats_frag, x)
+#include "spv/camera_stats.frag.inc"
+;
+SPV(spv_dof_coc_frag, x)
+#include "spv/dof_coc.frag.inc"
+;
+SPV(spv_dof_blur_frag, x)
+#include "spv/dof_blur.frag.inc"
+;
+SPV(spv_shutter_frag, x)
+#include "spv/shutter.frag.inc"
+;
 SPV(spv_demosaic_frag, x)
 #include "spv/demosaic.frag.inc"
 ;

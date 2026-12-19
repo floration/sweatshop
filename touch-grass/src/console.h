@@ -40,7 +40,7 @@
   X(sky_reflect,        1.f,    0.f,    3.f,    0.01f,  "LIGHT",   "stage 3: how much the sky shows in glossy reflections") \
   X(fog,                0.006f, 0.f,    0.1f,   0.0005f,"LIGHT",   "stage 4: fog density") \
   X(stage_lens,         1.f,    0.f,    1.f,    1.f,    "PIPELINE","stage 6 camera lens simulation (projection, distortion, CA, vignetting, softness)") \
-  X(stage_optics,       0.f,    0.f,    1.f,    1.f,    "PIPELINE","stage 7 optical aberrations (placeholder pass for now)") \
+  X(stage_optics,       1.f,    0.f,    1.f,    1.f,    "PIPELINE","stage 7 optics: depth of field from the focus (lens_dof)") \
   X(stage_sensor,       1.f,    0.f,    1.f,    1.f,    "PIPELINE","stage 8 image sensor (photon/shot noise, read noise, fixed pattern, hot pixels, Bayer)") \
   X(stage_exposure,     1.f,    0.f,    1.f,    1.f,    "PIPELINE","stage 9 exposure and white balance") \
   X(stage_dip,          1.f,    0.f,    1.f,    1.f,    "PIPELINE","stage 10 digital image processing (the tone curve: off = raw clipped HDR)") \
@@ -65,7 +65,7 @@
   X(lens_max_angle,     80.f,   30.f,   85.f,   1.f,    "LENS",    "widest ray angle the scene is rendered for; past it is the dark image circle edge") \
   X(lens_debug,         0.f,    0.f,    4.f,    1.f,    "LENS",    "0 off, 1 distortion grid, 2 vignetting map, 3 CA map, 4 split (left: no lens)") \
   X(sensor_profile,     0.f,    0.f,    5.f,    1.f,    "SENSOR",  "preset: 0 full frame, 1 APS-C, 2 phone, 3 action cam, 4 cheap webcam, 5 custom") \
-  X(sensor_iso,         100.f,  25.f,   51200.f,25.f,   "SENSOR",  "ISO. Same brightness either way (that's exposure_ev): higher ISO = less light, more gain") \
+  X(sensor_iso,         100.f,  25.f,   51200.f,25.f,   "SENSOR",  "ISO in manual exposure (ae_mode 0); the auto modes pick their own") \
   X(sensor_base_iso,    100.f,  25.f,   800.f,  25.f,   "SENSOR",  "the sensor's native ISO (unity: full well = ADC full scale)") \
   X(sensor_fwc,         50000.f,1000.f, 100000.f,500.f, "SENSOR",  "full well capacity in electrons (bigger photosites hold more)") \
   X(sensor_headroom,    2.f,    0.f,    8.f,    0.1f,   "SENSOR",  "stops above scene value 1.0 where the sensor saturates at base ISO and 0 EV") \
@@ -80,13 +80,43 @@
   X(sensor_hot_ppm,     20.f,   0.f,    2000.f, 1.f,    "SENSOR",  "hot pixels per million photosites") \
   X(sensor_hot_rate,    2000.f, 0.f,    50000.f,100.f,  "SENSOR",  "typical hot pixel dark current at 25 C, e-/s") \
   X(sensor_temp,        35.f,   -20.f,  80.f,   1.f,    "SENSOR",  "sensor temperature, C") \
-  X(sensor_shutter,     60.f,   1.f,    8000.f, 1.f,    "SENSOR",  "shutter time 1/N s (dark current and hot pixels build up over it)") \
+  X(sensor_shutter,     60.f,   1.f,    8000.f, 1.f,    "SENSOR",  "shutter time 1/N s in manual and shutter priority (motion blur, dark current build up over it)") \
   X(sensor_cfa,         1.f,    0.f,    1.f,    1.f,    "SENSOR",  "1 Bayer RGGB filter + demosaic (real colour noise), 0 full RGB per photosite") \
   X(sensor_res,         1.f,    0.25f,  1.f,    0.05f,  "SENSOR",  "photosites vs screen pixels (lower = faster, coarser grain like a low-res camera)") \
   X(sensor_freeze,      0.f,    0.f,    1.f,    1.f,    "SENSOR",  "1 stops the temporal noise (what's left is the fixed pattern)") \
   X(sensor_debug,       0.f,    0.f,    5.f,    1.f,    "SENSOR",  "0 off, 1 raw Bayer mosaic, 2 noise only, 3 SNR map, 4 fixed pattern only, 5 hot pixel map") \
   X(sensor_debug_gain,  8.f,    1.f,    100.f,  1.f,    "SENSOR",  "amplification for sensor_debug 2 and 4") \
-  X(exposure_ev,      0.f,    -6.f,   6.f,    0.05f,  "CAMERA",  "stage 9: exposure in stops") \
+  X(ae_mode,            1.f,    0.f,    2.f,    1.f,    "EXPOSURE","0 manual (sensor_shutter, sensor_iso, lens_fstop), 1 program auto, 2 shutter priority (auto ISO)") \
+  X(ae_meter,           0.f,    0.f,    2.f,    1.f,    "EXPOSURE","metering: 0 matrix (centre-biased, highlights held back), 1 centre-weighted, 2 spot (the AF zone)") \
+  X(ae_key,             0.18f,  0.05f,  0.5f,   0.01f,  "EXPOSURE","the grey the meter aims the scene's average at") \
+  X(ae_speed_up,        0.8f,   0.02f,  10.f,   0.01f,  "EXPOSURE","seconds to adapt when it has to brighten (stepping into shade)") \
+  X(ae_speed_down,      0.35f,  0.02f,  10.f,   0.01f,  "EXPOSURE","seconds to adapt when it has to darken (looking at the sky)") \
+  X(ae_tolerance,       0.2f,   0.f,    1.f,    0.01f,  "EXPOSURE","stops the meter may drift before exposure moves (keeps it steady)") \
+  X(ae_min_shutter,     120.f,  2.f,    1000.f, 1.f,    "EXPOSURE","slowest shutter the program uses, 1/N s, before it raises ISO") \
+  X(ae_max_iso,         6400.f, 100.f,  51200.f,100.f,  "EXPOSURE","highest ISO the auto modes go to") \
+  X(lens_nd,            0.f,    0.f,    10.f,   1.f,    "EXPOSURE","ND filter in stops: lets a slow shutter (motion blur) through in daylight, 1/60 needs ~6") \
+  X(awb_mode,          1.f,    0.f,    1.f,    1.f,    "EXPOSURE","white balance: 0 manual (wb_temp, wb_tint), 1 auto") \
+  X(awb_speed,          1.5f,   0.05f,  20.f,   0.05f,  "EXPOSURE","seconds for auto white balance to adapt") \
+  X(awb_strength,       0.85f,  0.f,    1.f,    0.01f,  "EXPOSURE","how fully auto WB neutralises the light (1 = fully, cameras keep some warmth)") \
+  X(awb_tolerance,      6.f,    0.f,    50.f,   0.5f,   "EXPOSURE","mireds the estimate may drift before WB moves") \
+  X(af_mode,            2.f,    0.f,    3.f,    1.f,    "FOCUS",   "0 manual (lens_focus), 1 contrast detect (hunts), 2 phase detect, 3 hybrid (phase then contrast)") \
+  X(af_area,            0.12f,  0.03f,  0.6f,   0.01f,  "FOCUS",   "size of the AF zone in the centre, fraction of the frame width") \
+  X(af_speed,           5.f,    0.2f,   40.f,   0.1f,   "FOCUS",   "focus motor speed, dioptres per second") \
+  X(af_step,            0.35f,  0.02f,  2.f,    0.01f,  "FOCUS",   "contrast AF: first search step, dioptres") \
+  X(af_sensitivity,     0.2f,   0.02f,  0.9f,   0.01f,  "FOCUS",   "contrast drop (fraction) that restarts focusing") \
+  X(af_retrigger,       0.25f,  0.f,    3.f,    0.01f,  "FOCUS",   "seconds a change must last before AF reacts") \
+  X(af_tolerance,       0.04f,  0.f,    0.5f,   0.005f, "FOCUS",   "phase AF dead band, dioptres") \
+  X(lens_focus,         10.f,   0.2f,   1000.f, 0.1f,   "FOCUS",   "manual focus distance in metres") \
+  X(lens_min_focus,     0.25f,  0.05f,  2.f,    0.01f,  "FOCUS",   "closest focus distance in metres") \
+  X(lens_dof,           1.f,    0.f,    1.f,    1.f,    "FOCUS",   "depth of field from focal length, aperture and focus distance") \
+  X(lens_dof_max,       24.f,   2.f,    64.f,   1.f,    "FOCUS",   "largest blur radius in pixels (at 1080p)") \
+  X(lens_dof_res,       0.5f,   0.25f,  1.f,    0.05f,  "FOCUS",   "resolution of the blur passes vs the scene") \
+  X(shutter_blur,       1.f,    0.f,    1.f,    0.01f,  "SHUTTER", "motion blur from the shutter time (1 = what that shutter really records)") \
+  X(shutter_taps,       8.f,    2.f,    24.f,   1.f,    "SHUTTER", "samples along the motion during the exposure") \
+  X(sensor_readout,     8.f,    0.f,    60.f,   0.5f,   "SHUTTER", "rolling shutter: ms to read the sensor top to bottom (0 = global shutter)") \
+  X(camera_debug,       0.f,    0.f,    3.f,    1.f,    "SHUTTER", "0 off, 1 meter + AF zones, 2 depth of field (circle of confusion), 3 shutter timing") \
+  X(camera_hud,         1.f,    0.f,    1.f,    1.f,    "SHUTTER", "viewfinder line: shutter, aperture, ISO, exposure, WB, focus") \
+  X(exposure_ev,     0.f,    -6.f,   6.f,    0.05f,  "CAMERA",  "stage 9: exposure compensation in stops (manual mode: added to shutter/aperture/ISO)") \
   X(wb_temp,            6500.f, 2000.f, 12000.f,50.f,   "CAMERA",  "stage 9: white balance in K, set like a camera (lower = bluer picture)") \
   X(wb_tint,            0.f,    -1.f,   1.f,    0.01f,  "CAMERA",  "stage 9: white balance tint (+ magenta, - green)") \
   X(grade_contrast,     1.f,    0.5f,   2.f,    0.01f,  "CAMERA",  "stage 12: contrast") \
@@ -293,6 +323,8 @@ static void (*conPipeline)() = 0;
 static void (*conGraph)() = 0;
 static void (*conLens)() = 0;
 static void (*conSensor)() = 0;
+static void (*conCamera)() = 0;
+static void (*conRefocus)() = 0;
 
 static void conPrint(const char* fmt, ...) {
   char b[512]; va_list a; va_start(a, fmt); vsnprintf(b, sizeof b, fmt, a); va_end(a);
@@ -307,7 +339,7 @@ static void conExec(const char* line) {
   if (n <= 0) return;
   conPrint("> %s", line);
   if (!_stricmp(a0, "help")) {
-    conPrint("commands: help, pipeline, graph, lens, sensor, cvars [filter], reset [name|all], save, clear, bot, quit");
+    conPrint("commands: help, pipeline, graph, lens, sensor, camera, af, cvars [filter], reset [name|all], save, clear, bot, quit");
     conPrint("<cvar> shows it, <cvar> <value> sets it. Tab completes, up/down for history.");
     conPrint("Or drag the sliders on the right (wheel nudges, right click resets).");
   } else if (!_stricmp(a0, "cvars")) {
@@ -326,6 +358,8 @@ static void conExec(const char* line) {
   else if (!_stricmp(a0, "graph")) { if (conGraph) conGraph(); }
   else if (!_stricmp(a0, "lens")) { if (conLens) conLens(); }
   else if (!_stricmp(a0, "sensor")) { if (conSensor) conSensor(); }
+  else if (!_stricmp(a0, "camera")) { if (conCamera) conCamera(); }
+  else if (!_stricmp(a0, "af")) { if (conRefocus) conRefocus(); conPrint("autofocus restarted"); }
   else if (!_stricmp(a0, "bot")) { if (conSpawnBot) conSpawnBot(); conPrint("bot respawned in front of you"); }
   else {
     int id = cvFind(a0);

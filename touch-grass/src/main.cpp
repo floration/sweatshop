@@ -154,6 +154,7 @@ static void simTick() {
 #include "rgraph.h"
 #include "lens.h"
 #include "sensor.h"
+#include "camera.h"
 
 struct UBO {
   float viewProj[16], prevViewProj[16];
@@ -164,6 +165,7 @@ struct UBO {
   float tm[4], dbg[4];
   float lens[4][4];
   float sens[4][4];
+  float cam[4][4];
 };
 static const int MAXIMG = 8, NFRAMES = 2, MAXUIV = 200000, MAXTS = 32;
 static const int PILL_VERTS = 32 * 17 * 6;
@@ -181,8 +183,8 @@ static const char* STAGE_NAME[12] = {
   "DIGITAL IMAGE PROCESSING", "VIDEO COMPRESSION SIMULATION", "COLOR GRADING & OUTPUT"};
 static const char* STAGE_NOTE[12] = {
   "scene shaders fill a Surface", "sun: wrapped diffuse, GGX, translucency", "sky light + sky reflection (placeholder)",
-  "analytic sky + distance fog", "RGBA16F color + RG16F velocity + depth", "projection, distortion, CA, vignette, softness", "placeholder",
-  "photosites: shot/read/FPN/hot pixels, Bayer", "EV + white balance gains", "ACES filmic tone curve", "placeholder", "contrast, saturation, sRGB out"};
+  "analytic sky + distance fog", "RGBA16F color + RG16F velocity + depth", "projection, distortion, CA, vignette, softness", "depth of field (autofocus)",
+  "shutter/rolling, photosites, Bayer", "auto exposure + auto WB", "ACES filmic tone curve", "placeholder", "contrast, saturation, sRGB out"};
 
 // The fullscreen post-processing framework: stages 6-11 as a list of effects, run in this order. Each is one
 // fragment shader (see shaders/post_common.glsl) and says which stage 5 buffers it reads; the render graph gives
@@ -190,13 +192,15 @@ static const char* STAGE_NOTE[12] = {
 // effect = a shader in shaders/, a line in shaders_spv.h and a line here. An effect that moves pixels around
 // (FX_WARP) also gets the depth and velocity buffers warped the same way for everything after it (lens_depth /
 // lens_velocity.frag); those passes only run if something later reads them. FX_SENSOR is the sensor's own
-// little sub-graph (photosites -> demosaic -> optional debug view), see renderFrame.
+// little sub-graph (shutter -> photosites -> demosaic -> optional debug view), FX_DOF the depth of field's
+// (CoC + downsample -> blur at lens_dof_res -> composite). Before stage 8 the camera statistics pass measures
+// the image for auto exposure / WB / AF (camera.h). See renderFrame.
 enum { PR_DEPTH = 1, PR_VEL = 2, PR_HDR = 4 };
-enum { FX_PLAIN, FX_WARP, FX_SENSOR };
+enum { FX_PLAIN, FX_WARP, FX_SENSOR, FX_DOF };
 struct PostFx { const char* name; int stage; int cvar; const u32* spv; size_t bytes; u32 reads; int kind; VkPipeline pipe; };
 static PostFx POST_FX[] = {
   {"lens",     6,  CV_stage_lens,     spv_lens_frag,     sizeof spv_lens_frag,     0,      FX_WARP,   0},
-  {"optics",   7,  CV_stage_optics,   spv_optics_frag,   sizeof spv_optics_frag,   0,      FX_PLAIN,  0},
+  {"optics",   7,  CV_stage_optics,   spv_optics_frag,   sizeof spv_optics_frag,   0,      FX_DOF,    0},
   {"sensor",   8,  CV_stage_sensor,   spv_sensor_frag,   sizeof spv_sensor_frag,   0,      FX_SENSOR, 0},
   {"exposure", 9,  CV_stage_exposure, spv_exposure_frag, sizeof spv_exposure_frag, 0,      FX_PLAIN,  0},
   {"dip",      10, CV_stage_dip,      spv_dip_frag,      sizeof spv_dip_frag,      0,      FX_PLAIN,  0},
@@ -217,6 +221,7 @@ struct Renderer {
   bool pmMailbox = false, pmImmediate = false;
   VkDescriptorSetLayout dsl, dslPost; VkPipelineLayout pl, plPost; VkDescriptorPool dpool;
   VkPipeline pSky, pGround, pGrass, pPill, pUI, pGrade, pDepthResolve, pBufView, pLensDepth, pLensVel, pSensorRaw, pDemosaic, pSensorView;
+  VkPipeline pStats, pDofCoc, pDofBlur, pShutter;
   VkSampler sLin, sNear, sPost;
   Tex grassAlb, grassNrm, font, dummy;
   VkSwapchainKHR sc = 0; VkExtent2D ext = {0, 0};
@@ -226,6 +231,7 @@ struct Renderer {
     VkDescriptorSet ds;           // set 0: UBO + textures
     VkDescriptorPool postPool;    // set 1 of every post pass, reset each frame
     VkQueryPool qp = 0; int nts = 0; int tsStage[MAXTS]; std::string tsName[MAXTS];
+    VkBuffer stats; VkDeviceMemory statsMem; float* statsMap; bool statsPending = false;   // camera measurements
   } fr[NFRAMES];
   int fi = 0; bool dirty = true;
 };
@@ -432,6 +438,7 @@ static void rendererInit(HINSTANCE hi) {
   RGShape depthS; depthS.colors = {LDEPTH_FMT};
   RGShape finalS; finalS.colors = {R.fmt};
   RGShape velS; velS.colors = {VEL_FMT};
+  RGShape statS; statS.colors = {VK_FORMAT_R32G32B32A32_SFLOAT};
   VkRenderPass rpScene = rgCompatPass(sceneS), rpPost = rgCompatPass(postS), rpDepth = rgCompatPass(depthS), rpFinal = rgCompatPass(finalS);
   VkRenderPass rpVel = rgCompatPass(velS);
   auto sceneOpt = [&](bool depthWrite, bool a2c, bool strip) {
@@ -453,6 +460,10 @@ static void rendererInit(HINSTANCE hi) {
   R.pSensorRaw = makePipeline(spv_post_vert, sizeof spv_post_vert, spv_sensor_frag, sizeof spv_sensor_frag, postOpt(rpDepth));   // Bayer mosaic into R32F
   R.pDemosaic = makePipeline(spv_post_vert, sizeof spv_post_vert, spv_demosaic_frag, sizeof spv_demosaic_frag, postOpt(rpPost));
   R.pSensorView = makePipeline(spv_post_vert, sizeof spv_post_vert, spv_sensor_view_frag, sizeof spv_sensor_view_frag, postOpt(rpPost));
+  R.pStats = makePipeline(spv_post_vert, sizeof spv_post_vert, spv_camera_stats_frag, sizeof spv_camera_stats_frag, postOpt(rgCompatPass(statS)));
+  R.pDofCoc = makePipeline(spv_post_vert, sizeof spv_post_vert, spv_dof_coc_frag, sizeof spv_dof_coc_frag, postOpt(rpPost));
+  R.pDofBlur = makePipeline(spv_post_vert, sizeof spv_post_vert, spv_dof_blur_frag, sizeof spv_dof_blur_frag, postOpt(rpPost));
+  R.pShutter = makePipeline(spv_post_vert, sizeof spv_post_vert, spv_shutter_frag, sizeof spv_shutter_frag, postOpt(rpPost));
   R.pGrade = makePipeline(spv_post_vert, sizeof spv_post_vert, spv_grade_frag, sizeof spv_grade_frag, postOpt(rpFinal));
   R.pBufView = makePipeline(spv_post_vert, sizeof spv_post_vert, spv_bufview_frag, sizeof spv_bufview_frag, postOpt(rpFinal));
   PipeOpt uo; uo.uiVerts = true; uo.blend = true; uo.rp = rpFinal; uo.layout = R.pl;
@@ -504,6 +515,8 @@ static void rendererInit(HINSTANCE hi) {
     makeBuffer(sizeof(UIV) * MAXUIV, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT, hv, &f.vb, &f.vbMem);
     VKC(vkMapMemory(V.dev, f.uboMem, 0, VK_WHOLE_SIZE, 0, (void**)&f.uboMap));
     VKC(vkMapMemory(V.dev, f.vbMem, 0, VK_WHOLE_SIZE, 0, (void**)&f.vbMap));
+    makeBuffer(CAM_STATS_W * CAM_STATS_H * 16, VK_BUFFER_USAGE_TRANSFER_DST_BIT, hv, &f.stats, &f.statsMem);
+    VKC(vkMapMemory(V.dev, f.statsMem, 0, VK_WHOLE_SIZE, 0, (void**)&f.statsMap));
     VkDescriptorSetAllocateInfo dai = {VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO};
     dai.descriptorPool = R.dpool; dai.descriptorSetCount = 1; dai.pSetLayouts = &R.dsl;
     VKC(vkAllocateDescriptorSets(V.dev, &dai, &f.ds));
@@ -552,25 +565,6 @@ static double prevTime = 0;
 static bool havePrev = false;
 static float prevPill[MAXP][4];
 static bool prevPillOk[MAXP];
-
-// Stage 9 white balance: a camera set to `kelvin` assumes light of that colour and divides it out. Blackbody colour
-// from Tanner Helland's fit, made linear; gains normalised to keep brightness, so 6500 K + 0 tint = no change.
-static void kelvinRGB(float k, float o[3]) {
-  float t = k / 100.f, r, g, b;
-  r = t <= 66 ? 255.f : 329.698727446f * powf(t - 60, -0.1332047592f);
-  g = t <= 66 ? 99.4708025861f * logf(t) - 161.1195681661f : 288.1221695283f * powf(t - 60, -0.0755148492f);
-  b = t >= 66 ? 255.f : t <= 19 ? 0.f : 138.5177312231f * logf(t - 10) - 305.0447927307f;
-  float c[3] = {r, g, b};
-  for (int i = 0; i < 3; i++) o[i] = powf(clampf(c[i], 8.f, 255.f) / 255.f, 2.2f);
-}
-static void whiteBalance(float kelvin, float tint, float g[3]) {
-  float ref[3], cam[3];
-  kelvinRGB(6500, ref); kelvinRGB(kelvin, cam);
-  for (int i = 0; i < 3; i++) g[i] = ref[i] / cam[i];
-  g[1] *= 1.f - 0.3f * tint;
-  float l = g[0] * 0.2126f + g[1] * 0.7152f + g[2] * 0.0722f;
-  for (int i = 0; i < 3; i++) g[i] = clampf(g[i] / l, 0.05f, 8.f);
-}
 
 // One line per pipeline stage: number, name, what it does now, on/off, GPU time.
 static bool stageOn(int i) {   // i = 0..11
@@ -649,7 +643,7 @@ static void sensorLines(std::vector<std::string>& out) {
   char b[200];
   const SensorState& S = gSensor;
   if (!S.on) { out.push_back("SENSOR OFF (stage_sensor 0): no photosites, no noise"); return; }
-  snprintf(b, sizeof b, "SENSOR %s: ISO %d (BASE %d, GAIN X%.2f), %s, %ux%u PHOTOSITES", sensorProfileName(), (int)CV(sensor_iso),
+  snprintf(b, sizeof b, "SENSOR %s: ISO %d (BASE %d, GAIN X%.2f), %s, %ux%u PHOTOSITES", sensorProfileName(), (int)(S.isoGain * CV(sensor_base_iso) + 0.5f),
            (int)CV(sensor_base_iso), S.isoGain, S.cfa ? "BAYER RGGB" : "RGB PER SITE",
            (u32)(R.ext.width * S.res), (u32)(R.ext.height * S.res));
   out.push_back(b);
@@ -659,7 +653,7 @@ static void sensorLines(std::vector<std::string>& out) {
   snprintf(b, sizeof b, "READ NOISE %.2f E- (%.2f UPSTREAM + %.2f ADC), MID GREY: %.0f E-, SNR %.1f (%.1f DB)", S.readSigma,
            CV(sensor_read_noise), CV(sensor_adc_noise) / S.isoGain, S.eGrey, S.snrGrey, 20.f * log10f(tmax(S.snrGrey, 1e-4f)));
   out.push_back(b);
-  snprintf(b, sizeof b, "1/%d S AT %.0f C: DARK %.3f E-, HOT PIXELS ~%.0f AT ~%.0f E- EACH%s", (int)CV(sensor_shutter), CV(sensor_temp),
+  snprintf(b, sizeof b, "1/%d S AT %.0f C: DARK %.3f E-, HOT PIXELS ~%.0f AT ~%.0f E- EACH%s", (int)(1.f / S.shutter + 0.5f), CV(sensor_temp),
            S.darkE, S.hotFrac * R.ext.width * R.ext.height * S.res * S.res, S.hotE, S.freeze > 0.5f ? "  (TEMPORAL NOISE FROZEN)" : "");
   out.push_back(b);
   double ms = passTime("sensor"), md = passTime("demosaic");
@@ -679,6 +673,53 @@ static void printSensor() {
   sensorLines(l);
   for (auto& s : l) conPrint("%s", s.c_str());
   conPrint("debug: sensor_debug 1 raw mosaic, 2 noise only, 3 SNR map, 4 fixed pattern, 5 hot pixels; sensor_freeze 1");
+}
+
+static float gFrameDt = 1.f / 60.f;   // smoothed frame time, for the readouts
+// The camera readout: what the exposure program, white balance and focus are doing.
+static const char* AE_MODE_NAME[3] = {"MANUAL", "PROGRAM", "SHUTTER PRIORITY"};
+static const char* AE_METER_NAME[3] = {"MATRIX", "CENTRE-WEIGHTED", "SPOT"};
+static const char* AF_MODE_NAME[4] = {"MANUAL FOCUS", "CONTRAST AF", "PHASE AF", "HYBRID AF"};
+static void shutterText(float t, char* b, size_t n) {
+  if (t >= 0.25f) snprintf(b, n, "%.1fS", t); else snprintf(b, n, "1/%d", (int)(1.f / t + 0.5f));
+}
+static void focusText(float d, char* b, size_t n) {
+  if (d < 0.01f) snprintf(b, n, "INF"); else snprintf(b, n, "%.2fM", 1.f / d);
+}
+static void cameraLines(std::vector<std::string>& out) {
+  const CameraState& C = CAM;
+  char b[200], sh[16], fd[16], sd[16];
+  shutterText(C.shutter, sh, sizeof sh);
+  snprintf(b, sizeof b, "%s, %s METERING: %s F/%.1f ISO %d, PICTURE GAIN %+.2f EV, METER %.3f (TARGET %+.2f EV%s)%s",
+           AE_MODE_NAME[tmin(2, (int)CV(ae_mode))], AE_METER_NAME[tmin(2, (int)CV(ae_meter))], sh, C.fstop,
+           (int)(C.isoGain * CV(sensor_base_iso) + 0.5f), log2f(C.gain), C.meterLum, C.evTarget, C.aeTracking ? ", ADAPTING" : ", HELD",
+           fabsf(C.missStops) > 0.05f ? (C.missStops > 0 ? "  OUT OF LIGHT" : "  TOO BRIGHT") : "");
+  out.push_back(b);
+  snprintf(b, sizeof b, "WHITE BALANCE %s %.0f K (LIGHT ESTIMATE %.0f K), TINT %+.2f", CV(awb_mode) > 0.5f ? "AUTO" : "MANUAL", C.wbK,
+           C.wbEstK, C.wbTint);
+  out.push_back(b);
+  focusText(C.focusD, fd, sizeof fd);
+  focusText(C.subjectD, sd, sizeof sd);
+  snprintf(b, sizeof b, "%s %s: FOCUS %s, SUBJECT %s%s, CONTRAST %.4f, %.1f MM LENS, BLUR %.1f PX/DIOPTRE (MAX %.1f PX)",
+           AF_MODE_NAME[tmin(3, (int)CV(af_mode))], CV(af_mode) > 0.5f ? AF_STATE_NAME[C.afState] : "", fd, sd,
+           C.subjectOk ? "" : " (NO DETAIL)", C.contrast, C.fMm, C.pxPerD, camDofOn() ? C.cocMax : 0.f);
+  out.push_back(b);
+  snprintf(b, sizeof b, "SHUTTER %s: MOTION BLUR OVER %.2f FRAMES, ROLLING READOUT %.1f MS = %.2f FRAMES (%s)", sh,
+           CV(shutter_blur) * C.shutter / gFrameDt, CV(sensor_readout), CV(sensor_readout) * 0.001f / gFrameDt,
+           CV(sensor_readout) > 0.f ? "ROLLING" : "GLOBAL SHUTTER");
+  out.push_back(b);
+  double ms = passTime("camera stats"), dc = passTime("dof coc"), dbl = passTime("dof blur"), dco = passTime("dof"), sht = passTime("shutter");
+  snprintf(b, sizeof b, "GPU: STATS %.3f MS, DOF %.3f MS, SHUTTER %.3f MS", tmax(ms, 0.0), tmax(dc, 0.0) + tmax(dbl, 0.0) + tmax(dco, 0.0),
+           tmax(sht, 0.0));
+  out.push_back(b);
+}
+static void printCamera() {
+  conPrint("camera: ae_mode 0 manual / 1 program / 2 shutter priority, ae_meter 0 matrix / 1 centre / 2 spot,");
+  conPrint("        awb_mode 0/1, af_mode 0 manual / 1 contrast / 2 phase / 3 hybrid, af restarts focus");
+  std::vector<std::string> l;
+  cameraLines(l);
+  for (auto& s : l) conPrint("%s", s.c_str());
+  conPrint("debug: camera_debug 1 meter + AF zones, 2 depth of field, 3 shutter timing; camera_hud 0/1");
 }
 
 static void buildUI(int W, int H, double now) {
@@ -721,6 +762,73 @@ static void buildUI(int W, int H, double now) {
     sensorLines(l);
     float y = 30.f * k + (CV(show_pipeline) > 0.5f ? 13.f * k * 13 : 0.f);
     for (auto& s : l) { uiText(10.f * k, y, rgba(150, 220, 255), s.c_str()); y += 13.f * k; }
+  }
+  int cd = (int)(CV(camera_debug) + 0.5f);
+  auto outline = [&](float x, float y, float w, float h, u32 c) {
+    uiRect(x, y, w, (float)k, c); uiRect(x, y + h - k, w, (float)k, c); uiRect(x, y, (float)k, h, c); uiRect(x + w - k, y, (float)k, h, c);
+  };
+  if (!con.open && (cd == 1 || (CV(af_mode) > 0.5f && CV(camera_hud) > 0.5f))) {   // the AF zone, like a viewfinder
+    const CameraState& C = CAM;
+    float x0 = C.zone[0] * W, y0 = C.zone[1] * H, x1 = C.zone[2] * W, y1 = C.zone[3] * H;
+    u32 zc = C.afState == AF_LOCKED ? rgba(120, 255, 120, 200) : C.afState == AF_TRACK ? rgba(120, 220, 255, 200) : rgba(255, 210, 80, 200);
+    if (cd == 1) {   // each AF cell's measured contrast
+      float cw = (x1 - x0) / CAM_AFN, ch = (y1 - y0) / CAM_AFN, mx = 1e-6f;
+      for (int i = 0; i < CAM_AFN * CAM_AFN; i++) mx = tmax(mx, CAM_LAST[CAM_GY + i / CAM_STATS_W][i % CAM_STATS_W][0]);
+      for (int i = 0; i < CAM_AFN * CAM_AFN; i++) {
+        float e = CAM_LAST[CAM_GY + i / CAM_STATS_W][i % CAM_STATS_W][0] / mx;
+        outline(x0 + (i % CAM_AFN) * cw, y0 + (i / CAM_AFN) * ch, cw, ch, rgba(255, 255, 255, (int)(30 + 200 * sqrtf(e))));
+      }
+    } else {   // corner brackets
+      float L = 10.f * k;
+      uiRect(x0, y0, L, (float)k, zc); uiRect(x0, y0, (float)k, L, zc); uiRect(x1 - L, y0, L, (float)k, zc); uiRect(x1 - k, y0, (float)k, L, zc);
+      uiRect(x0, y1 - k, L, (float)k, zc); uiRect(x0, y1 - L, (float)k, L, zc); uiRect(x1 - L, y1 - k, L, (float)k, zc); uiRect(x1 - k, y1 - L, (float)k, L, zc);
+    }
+    if (cd == 1) outline(x0, y0, x1 - x0, y1 - y0, zc);
+  }
+  if (cd == 1 && !con.open) {   // the meter grid as the camera sees it, stops around the meter reading
+    float cs = 6.f * k, gx = W - 10.f * k - cs * CAM_GX, gy = 30.f * k;
+    for (int y = 0; y < CAM_GY; y++)
+      for (int x = 0; x < CAM_GX; x++) {
+        const float* p = CAM_LAST[y][x];
+        float st = log2f(tmax(camLuma(p), 1e-5f) / tmax(CAM.meterLum, 1e-5f));
+        float v = clampf(0.5f + st / 6.f, 0.f, 1.f);
+        u32 c = st > 2.5f ? rgba(255, 60, 60) : rgba((int)(v * 255), (int)(v * 255), (int)(v * 255));
+        uiRect(gx + x * cs, gy + y * cs, cs, cs, c);
+      }
+    uiText(gx, gy + cs * CAM_GY + 4.f * k, rgba(255, 255, 255), "METER GRID: +-3 STOPS AROUND THE READING, RED = 2.5+ STOPS OVER");
+  }
+  if (cd == 3 && !con.open) {   // rolling shutter timing: when each band of rows is exposed
+    const CameraState& C = CAM;
+    float ro = CV(sensor_readout) * 0.001f, tot = ro + C.shutter, pw = 260.f * k, gx = W - 10.f * k - pw, gy = 30.f * k;
+    int bands = 18;
+    uiRect(gx - 4.f * k, gy - 4.f * k, pw + 8.f * k, bands * 8.f * k + 30.f * k, rgba(0, 0, 0, 140));
+    for (int j = 0; j < bands; j++) {
+      float t0 = ro * j / (bands - 1);
+      uiRect(gx + t0 / tot * pw, gy + j * 8.f * k, tmax(C.shutter / tot * pw, (float)k), 6.f * k, rgba(255, 210, 80));
+    }
+    char b[96], sh[16]; shutterText(C.shutter, sh, sizeof sh);
+    snprintf(b, sizeof b, "ROWS TOP->BOTTOM: %s EXPOSURE, %.1f MS READOUT", sh, CV(sensor_readout));
+    uiText(gx, gy + bands * 8.f * k + 6.f * k, rgba(255, 255, 255), b);
+  }
+  if (cd > 0 && !con.open) {
+    static const char* CD[4] = {"", "METERING + AF ZONE (CELL BRIGHTNESS = FOCUS CONTRAST)",
+                                "DEPTH OF FIELD: ORANGE IN FRONT OF FOCUS, BLUE BEHIND, GREEN SHARP", "SHUTTER TIMING"};
+    std::vector<std::string> l;
+    l.push_back(CD[tmin(3, cd)]);
+    cameraLines(l);
+    float y = H - 30.f * k - 13.f * k * (l.size() + 1) - (CV(lens_debug) > 0.5f ? 13.f * k * 6 : 0.f);
+    for (auto& s : l) { uiText(10.f * k, y, rgba(200, 255, 170), s.c_str()); y += 13.f * k; }
+  }
+  if (CV(camera_hud) > 0.5f && !con.open) {   // the viewfinder line
+    const CameraState& C = CAM;
+    char b[160], sh[16], fd[16];
+    shutterText(C.shutter, sh, sizeof sh);
+    focusText(C.focusD, fd, sizeof fd);
+    const char* af = CV(af_mode) < 0.5f ? "MF" : C.afState == AF_LOCKED ? "AF OK" : C.afState == AF_TRACK ? "AF TRACK" : "AF ...";
+    snprintf(b, sizeof b, "%s   F%.1f   ISO %d   %+.1f   %s%.0fK   %s %s%s", sh, C.fstop, (int)(C.isoGain * CV(sensor_base_iso) + 0.5f),
+             CV(ae_mode) > 0.5f ? CV(exposure_ev) - C.missStops : log2f(C.gain), CV(awb_mode) > 0.5f ? "AWB " : "", C.wbK, af, fd,
+             fabsf(C.missStops) > 0.05f && CV(ae_mode) > 0.5f ? "   !" : "");
+    uiText(W - textW(b) - 10.f * k, H - 20.f * k, rgba(255, 255, 255, 230), b);
   }
   if (CV(show_pipeline) > 0.5f && !con.open) {
     float y = 30.f * k;
@@ -781,6 +889,9 @@ static void renderFrame(double now) {
   if (r != VK_SUCCESS && r != VK_SUBOPTIMAL_KHR) return;
   vkResetFences(V.dev, 1, &f.fence);
   vkResetDescriptorPool(V.dev, f.postPool, 0);
+  // the camera measurements this slot's last frame copied back (its fence has signalled)
+  const float* camStats = f.statsPending ? f.statsMap : 0;
+  f.statsPending = false;
 
   frameNo++;
   float W = (float)R.ext.width, H = (float)R.ext.height, aspect = W / H;
@@ -824,17 +935,22 @@ static void renderFrame(double now) {
   u.w0[0] = sinf(wd); u.w0[1] = cosf(wd); u.w0[2] = CV(wind_strength); u.w0[3] = CV(wind_speed);
   u.w1[0] = CV(wind_wavelength); u.w1[1] = CV(wind_gust); u.w1[2] = CV(wind_gust_scale); u.w1[3] = CV(wind_flutter);
   u.tr[0] = CV(trample_radius); u.tr[1] = CV(trample_strength); u.tr[2] = CV(grass_saturation); u.tr[3] = CV(sky_reflect);
-  // stage 9: exposure gain and white balance gains
-  float wb[3]; whiteBalance(CV(wb_temp), CV(wb_tint), wb);
-  u.post[0][0] = powf(2.f, CV(exposure_ev)); u.post[0][1] = wb[0]; u.post[0][2] = wb[1]; u.post[0][3] = wb[2];
+  // the camera body: metering -> exposure triangle, white balance, focus (camera.h)
+  float frameDt = (float)(timeSec - prevTime);
+  if (frameDt > 0.f) gFrameDt = gFrameDt * 0.95f + tmin(frameDt, 0.1f) * 0.05f;
+  camUpdate(camStats, frameDt, CV(fov), W, H, gLens.on ? gLens.f : 0.f);
+  camUBO(frameDt, W, H, u.cam);
+  // stage 9: the picture gain the exposure works out to, and the white balance gains
+  float wb[3]; whiteBalance(CAM.wbK, CAM.wbTint, wb);
+  u.post[0][0] = CAM.gain; u.post[0][1] = wb[0]; u.post[0][2] = wb[1]; u.post[0][3] = wb[2];
   // stage 12
   u.post[1][0] = CV(grade_contrast); u.post[1][1] = CV(grade_saturation);
   u.tm[0] = (float)prevTime; u.tm[1] = (float)(timeSec - prevTime); u.tm[2] = CV(motion_wind); u.tm[3] = NEAR_Z;
   int showBuf = (int)(CV(show_buffer) + 0.5f);
   u.dbg[0] = (float)showBuf; u.dbg[1] = CV(velocity_view_scale);
   lensUBO(gLens, u.lens);
-  // the sensor counts photons for the exposure stage 9 will apply (more light = cleaner), unless that stage is off
-  gSensor = sensorSetup(CV(stage_exposure) > 0.5f ? CV(exposure_ev) : 0.f);
+  // the sensor collects the light the shutter and aperture let in, at the ISO the camera picked
+  gSensor = sensorSetup(CAM.light, CAM.isoGain * CV(sensor_base_iso), CAM.shutter);
   sensorUBO(gSensor, u.sens);
   int np = 0;
   for (int s = 0; s < MAXP; s++)
@@ -949,9 +1065,51 @@ static void renderFrame(double now) {
   }
   // stages 6-11: the post chain
   int cur = hdr, depthCur = depth, velCur = vel;   // the chain image, and the depth/velocity that match it
+  bool statsDone = false;
+  // the camera's measurements of the image on the sensor: a 32x20 RGBA32F grid copied back to the CPU
+  auto addStats = [&]() {
+    statsDone = true;
+    int st = rgCreateSized("camera stats", VK_FORMAT_R32G32B32A32_SFLOAT, CAM_STATS_W, CAM_STATS_H);
+    RGPass& p = rgAddPass("camera stats", 8);
+    p.colors = {rgAtt(st, RG_DONTCARE)}; p.reads = {cur, depthCur};
+    p.sideEffect = true; p.readback = f.stats;
+    p.exec = fullscreen(R.pStats, cur, depthCur, -1, -1);
+    f.statsPending = true;
+  };
   for (auto& fx : POST_FX) {
+    if (!statsDone && fx.stage >= 8) addStats();
     if (cv[fx.cvar] < 0.5f) continue;
-    if (fx.kind == FX_SENSOR) {   // photosites (at sensor_res) -> demosaic -> optional debug view
+    if (fx.kind == FX_DOF) {   // depth of field: CoC + downsample -> gather blur, both at lens_dof_res -> composite
+      if (!camDofOn()) continue;
+      float dr = CV(lens_dof_res);
+      int coc = rgCreate("dof coc", HDR_FMT, VK_SAMPLE_COUNT_1_BIT, dr), blr = rgCreate("dof blur", HDR_FMT, VK_SAMPLE_COUNT_1_BIT, dr);
+      int out = rgCreate(fx.name, HDR_FMT);
+      {
+        RGPass& p = rgAddPass("dof coc", fx.stage);
+        p.colors = {rgAtt(coc, RG_DONTCARE)}; p.reads = {cur, depthCur};
+        p.exec = fullscreen(R.pDofCoc, cur, depthCur, -1, -1);
+      }
+      {
+        RGPass& p = rgAddPass("dof blur", fx.stage);
+        p.colors = {rgAtt(blr, RG_DONTCARE)}; p.reads = {coc};
+        p.exec = fullscreen(R.pDofBlur, coc, -1, -1, -1);
+      }
+      {
+        RGPass& p = rgAddPass("dof", fx.stage);
+        p.colors = {rgAtt(out, RG_DONTCARE)}; p.reads = {cur, depthCur, blr};
+        p.exec = fullscreen(fx.pipe, cur, depthCur, -1, blr);
+      }
+      cur = out;
+      continue;
+    }
+    if (fx.kind == FX_SENSOR) {   // shutter -> photosites (at sensor_res) -> demosaic -> optional debug view
+      if (camShutterOn()) {
+        int sh = rgCreate("shutter", HDR_FMT);
+        RGPass& p = rgAddPass("shutter", fx.stage);
+        p.colors = {rgAtt(sh, RG_DONTCARE)}; p.reads = {cur, velCur};
+        p.exec = fullscreen(R.pShutter, cur, -1, velCur, -1);
+        cur = sh;
+      }
       float ss = gSensor.res;
       int raw = -1, out;
       if (gSensor.cfa) {
@@ -1012,6 +1170,7 @@ static void renderFrame(double now) {
       depthCur = dW; velCur = vW;
     }
   }
+  if (!statsDone) addStats();
   if (showBuf > 0) {   // debug: a buffer straight to the screen (the post chain above gets culled)
     RGPass& p = rgAddPass("buffer view", 12);
     p.colors = {rgAtt(back, RG_DONTCARE)};
@@ -1152,6 +1311,7 @@ static void onCvar(int id) {
   if (id == CV_vsync) R.dirty = true;
   lensOnCvar(id);
   sensorOnCvar(id);
+  if (id == CV_af_mode || id == CV_lens_min_focus) camRefocus();
 }
 
 int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR, int) {
@@ -1169,6 +1329,8 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR, int) {
   conGraph = printGraph;
   conLens = printLens;
   conSensor = printSensor;
+  conCamera = printCamera;
+  conRefocus = camRefocus;
   fontBuild();
   conPrint("touch grass. Type help, or drag the sliders on the right.");
   conPrint("Settings save to touchgrass.cfg when the console closes.");

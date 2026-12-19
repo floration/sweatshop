@@ -16,9 +16,9 @@
 // what turns per-photosite noise into real colour noise. Blue and red catch fewer photons (lower QE), so they are
 // noisier than green, and green has twice the photosites.
 //
-// ISO: exposure_ev (stage 9) sets the picture's brightness; ISO decides how much of it is light and how much is
-// gain. Raising ISO at the same brightness means proportionally fewer photons, so more shot noise, while
-// downstream read noise matters less. Everything is temporal except the fixed pattern and the hot pixels'
+// ISO: the exposure triangle (camera.h) decides how much light arrives (shutter, aperture) and how much gain is
+// applied (ISO). The same picture brightness at a higher ISO means proportionally fewer photons, so more shot
+// noise, while downstream read noise matters less. Everything is temporal except the fixed pattern and the hot pixels'
 // positions; sensor_freeze 1 stops the temporal part to show what is fixed.
 #pragma once
 
@@ -26,15 +26,15 @@ static const float SENSOR_QE[3] = {0.45f, 0.60f, 0.40f};   // relative quantum e
 
 struct SensorProfile {
   const char* name;
-  float fwc, baseIso, read, adc, row, bits, prnu, dsnu, col, dark, hotPpm, hotRate, width;
+  float fwc, baseIso, read, adc, row, bits, prnu, dsnu, col, dark, hotPpm, hotRate, width, readout;
 };
 static const SensorProfile SENSOR_PROFILES[] = {
-  //  name           FWC e-  base  read  adc   row   bits prnu%  dsnu  col  dark   hot   hot e-/s  width mm
-  {"full frame",     50000,  100,  1.5f, 8,    0.3f, 14,  0.5f,  0.5f, 0.2f, 0.5f, 20,   2000,     36},
-  {"APS-C",          25000,  100,  2.0f, 10,   0.4f, 14,  0.6f,  0.8f, 0.3f, 1,    40,   3000,     23.6f},
-  {"phone",          6000,   50,   1.6f, 3.5f, 0.5f, 12,  1.0f,  1.0f, 0.5f, 3,    80,   4000,     7.6f},
-  {"action cam",     5000,   100,  2.2f, 5,    0.8f, 12,  1.2f,  1.5f, 0.8f, 5,    150,  5000,     6.2f},
-  {"cheap webcam",   3500,   100,  4,    15,   2.5f, 10,  2.5f,  4,    3,    20,   600,  8000,     4.8f},
+  //  name           FWC e-  base  read  adc   row   bits prnu%  dsnu  col  dark   hot   hot e-/s  width mm  readout ms
+  {"full frame",     50000,  100,  1.5f, 8,    0.3f, 14,  0.5f,  0.5f, 0.2f, 0.5f, 20,   2000,     36,       8},
+  {"APS-C",          25000,  100,  2.0f, 10,   0.4f, 14,  0.6f,  0.8f, 0.3f, 1,    40,   3000,     23.6f,    12},
+  {"phone",          6000,   50,   1.6f, 3.5f, 0.5f, 12,  1.0f,  1.0f, 0.5f, 3,    80,   4000,     7.6f,     20},
+  {"action cam",     5000,   100,  2.2f, 5,    0.8f, 12,  1.2f,  1.5f, 0.8f, 5,    150,  5000,     6.2f,     15},
+  {"cheap webcam",   3500,   100,  4,    15,   2.5f, 10,  2.5f,  4,    3,    20,   600,  8000,     4.8f,     33},
 };
 static const int NSENSOR = sizeof SENSOR_PROFILES / sizeof SENSOR_PROFILES[0];   // sensor_profile NSENSOR = custom
 
@@ -47,6 +47,7 @@ static void sensorApplyProfile(int i) {
   cvSet(CV_sensor_adc_noise, p.adc); cvSet(CV_sensor_row_noise, p.row); cvSet(CV_sensor_bits, p.bits);
   cvSet(CV_sensor_prnu, p.prnu); cvSet(CV_sensor_dsnu, p.dsnu); cvSet(CV_sensor_column_fpn, p.col);
   cvSet(CV_sensor_dark_current, p.dark); cvSet(CV_sensor_hot_ppm, p.hotPpm); cvSet(CV_sensor_hot_rate, p.hotRate);
+  cvSet(CV_sensor_readout, p.readout);
   // the body's sensor size is the lens's image width too (crop factor); not a lens edit
   lensApplying = true; cvSet(CV_lens_sensor, p.width); lensApplying = false;
   sensorApplying = false;
@@ -56,7 +57,7 @@ static void sensorOnCvar(int id) {
   if (sensorApplying) return;
   static const int own[] = {CV_sensor_fwc, CV_sensor_base_iso, CV_sensor_read_noise, CV_sensor_adc_noise, CV_sensor_row_noise,
                             CV_sensor_bits, CV_sensor_prnu, CV_sensor_dsnu, CV_sensor_column_fpn, CV_sensor_dark_current,
-                            CV_sensor_hot_ppm, CV_sensor_hot_rate};
+                            CV_sensor_hot_ppm, CV_sensor_hot_rate, CV_sensor_readout};
   for (int o : own) if (o == id) cv[CV_sensor_profile] = (float)NSENSOR;
 }
 static const char* sensorProfileName() {
@@ -72,20 +73,22 @@ struct SensorState {
   float freeze, debug, debugGain, res;
   float shutter, tempFactor, drStops, eGrey, snrGrey;   // readouts
 };
-static SensorState sensorSetup(float exposureEv) {
+// light: how much light the exposure lets in relative to the reference (1/4000 s at f/2, see camera.h); iso and
+// shutter (s) come from the camera's exposure program (or the manual settings).
+static SensorState sensorSetup(float light, float iso, float shutterS) {
   SensorState S = {};
   S.on = CV(stage_sensor) > 0.5f;
   S.cfa = CV(sensor_cfa) > 0.5f;
-  S.isoGain = CV(sensor_iso) / CV(sensor_base_iso);
+  S.isoGain = iso / CV(sensor_base_iso);
   float fwc = CV(sensor_fwc);
-  float clipScene = powf(2.f, CV(sensor_headroom));   // scene value that fills the well at base ISO, 0 EV
-  S.K = fwc / clipScene * powf(2.f, exposureEv) / S.isoGain;
+  float clipScene = powf(2.f, CV(sensor_headroom));   // scene value that fills the well at base ISO, reference light
+  S.K = fwc / clipScene * light;
   S.clipE = fwc / tmax(S.isoGain, 1.f);                  // above base ISO the ADC clips before the well
   S.dnPerE = (powf(2.f, CV(sensor_bits)) - 1.f) / fwc * S.isoGain;
   float adcE = CV(sensor_adc_noise) / S.isoGain;
   S.readSigma = sqrtf(CV(sensor_read_noise) * CV(sensor_read_noise) + adcE * adcE);
   S.rowSigma = CV(sensor_row_noise);
-  S.shutter = 1.f / CV(sensor_shutter);
+  S.shutter = shutterS;
   S.tempFactor = powf(2.f, (CV(sensor_temp) - 25.f) / 6.3f);
   S.darkE = CV(sensor_dark_current) * S.shutter * S.tempFactor;
   S.hotE = CV(sensor_hot_rate) * S.shutter * S.tempFactor;

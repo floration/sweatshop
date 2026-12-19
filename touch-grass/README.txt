@@ -23,7 +23,7 @@ Debug console
 Left: a command line. Right: a slider for every setting.
   - drag a slider, mouse wheel over it to nudge, right click to reset it to default
   - the white tick on each slider marks the default, changed settings show in yellow
-  - commands: help, pipeline, graph, lens, sensor, cvars [filter], reset [name|all], save, clear, bot, quit
+  - commands: help, pipeline, graph, lens, sensor, camera, af, cvars [filter], reset [name|all], save, clear, bot, quit
   - <name> prints a setting, <name> <value> sets it. Tab completes, up/down is history.
 Settings are saved to touchgrass.cfg next to the exe when the console closes.
 
@@ -45,9 +45,9 @@ GPU time.
    4  Volumetrics & Atmosphere     analytic sky + distance fog                                    common.glsl
    5  HDR Scene Buffer             RGBA16F radiance, RG16F velocity, D32 depth -> R32F linear depth
    6  Camera Lens Simulation       projection/fisheye, distortion, CA, vignetting, softness      lens.frag
-   7  Optical Aberrations          own pass, placeholder (chromatic aberration, distortion)      optics.frag
+   7  Optical Aberrations          depth of field from the autofocus (thin lens, half res)       optics.frag
    8  Sensor Simulation            photosites: shot/read/FPN/hot pixels, ISO, Bayer + demosaic   sensor.frag
-   9  Exposure & White Balance     EV gain + white balance gains from K and tint                 exposure.frag
+   9  Exposure & White Balance     auto exposure (shutter/aperture/ISO) + auto white balance     exposure.frag
   10  Digital Image Processing     the tone curve (ACES fit), HDR -> display                     dip.frag
   11  Video Compression Simulation own pass, placeholder (chroma subsampling, DCT blocks)        codec.frag
   12  Color Grading & Output       contrast, saturation, sRGB out, then the UI on top            grade.frag
@@ -105,6 +105,39 @@ Performance:
   - no noise and a fixed tap pattern, so it's stable from frame to frame
   - depth and velocity get warped the same way only when a later stage actually reads them (render graph)
   - strong fisheyes stretch the centre of the render: raise render_scale for those, or lower it for speed
+
+The camera body: exposure, white balance, focus, shutter
+---------------------------------------------------------
+src/camera.h + shaders/camera_stats.frag, dof_coc/dof_blur/optics.frag, shutter.frag.
+A GPU pass measures the image on the sensor every frame (32x18 meter grid + 8x8 cells over the AF zone:
+brightness, colour, focus contrast, subject distance) into a 32x20 texture that is copied back to the CPU and
+read 2 frames later. That delay is the camera's measurement latency. The control loops run on that:
+  - auto exposure (ae_mode 1 program, 2 shutter priority, 0 manual): the meter (ae_meter matrix /
+    centre-weighted / spot) wants the scene's average at ae_key. Exposure adapts in stops, with separate
+    speeds for brightening and darkening (ae_speed_up / ae_speed_down) and a dead band (ae_tolerance) so it
+    doesn't breathe. The program splits the exposure into shutter and ISO at the lens's f-number: shutter
+    first, down to 1/ae_min_shutter, then ISO up to ae_max_iso, then slower still. "OUT OF LIGHT" /
+    "TOO BRIGHT" when it runs out. The sensor gets the matching number of photons, so a dark scene is a
+    noisy one. Reference: 1/4000 s at f/2, ISO 100 is the sunny default scene; lens_nd adds an ND filter.
+  - auto white balance: grey world on near-neutral cells, constrained to the blackbody locus (a frame full
+    of lawn can't turn magenta). Adapts in mireds (awb_speed, awb_tolerance); awb_strength < 1 keeps some
+    of the light's warmth like real cameras.
+  - autofocus (af_mode): 1 contrast detect steps the lens and climbs the contrast hill. With the 2-frame
+    latency it overshoots and comes back, and on low-contrast subjects it sweeps end to end: real focus
+    hunting. 2 phase detect knows the subject's distance and tracks it (needs detail in the AF zone).
+    3 hybrid: phase to get close, contrast to finish. af_retrigger, af_sensitivity and af_tolerance keep it
+    from refocusing on every small change; af_speed is the focus motor. "af" in the console restarts it.
+  - depth of field (stage 7): thin-lens blur circle from focal length, f-number, sensor width and the
+    focus distance. Computed at lens_dof_res as CoC + downsample, then a 48-tap scatter-as-gather blur
+    (no background bleeding onto sharp foregrounds), then a full-res composite.
+  - shutter (stage 8): the exposure time gives motion blur over exactly the time the shutter is open
+    (velocity buffer, shutter_taps). sensor_readout is the rolling shutter: rows are read top to bottom
+    over that many ms, so fast pans skew. 0 = global shutter. Each sensor profile has its own readout.
+    In daylight the auto exposure picks very fast shutters (like a real camera), so for visible motion
+    blur use ae_mode 2 with lens_nd ~6 at 1/60.
+Type "camera" for what it's doing. camera_hud 1 shows a viewfinder line and the AF zone brackets.
+Debug: camera_debug 1 meter grid + AF cells, 2 depth-of-field blur map, 3 rolling shutter timing.
+Cost: stats ~0.01 ms (640 texels), DoF 3 small passes at half res, shutter one pass.
 
 Stage 8: the sensor
 -------------------

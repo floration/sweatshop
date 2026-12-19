@@ -49,7 +49,14 @@ layout(set = 0, binding = 0) uniform U {
   vec4 sens1;     //   temporal read noise e-, row noise e-, dark current e-, hot pixel e-
   vec4 sens2;     //   PRNU (fraction), DSNU e-, column FPN e-, hot pixel fraction
   vec4 sens3;     //   Bayer on, freeze temporal noise, debug view, debug gain
+  vec4 cam0;      // camera (see src/camera.h): blur px per dioptre, focus (dioptres), max blur radius px, DoF res
+  vec4 cam1;      //   motion blur (shutter time in frames), rolling readout (frames top to bottom), taps, camera_debug
+  vec4 cam2;      //   AF zone in UV: x0, y0, x1, y1
+  vec4 cam3;      //   output width, height, 0, 0
 } u;
+
+// Signed blur circle radius in output pixels for a view depth (metres): + nearer than focus, - farther.
+float cocAt(float depth) { return clamp(u.cam0.x * (1.0 / max(depth, 0.01) - u.cam0.y), -u.cam0.z, u.cam0.z); }
 
 // Velocity buffer convention: screen-space motion in UV units, current minus previous, so the pixel at uv was at
 // uv - velocity last frame.
