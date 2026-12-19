@@ -323,9 +323,11 @@ How the grass works
 After GPU Gems ch. 7 ("Rendering Countless Blades of Waving Grass") and Pixelant's "Rendering millions of
 grass blades" write-up.
   - Textures: tools_bake_grass.ps1 takes the three lighter, unburnt blades from goochie's scan
-    (uploads\blendertc-grass-texture-7744695.png), straightens each one along its centre line and works out
-    a height field from it (rounded cross-section, a groove down the midrib, veins from the scan's brightness).
-    From that it makes the normal map and the roughness map. Output is in assets\: grass_albedo.png,
+    (uploads\blendertc-grass-texture-7744695.png) and straightens each one along its centre line for the
+    colour. The normal and roughness maps follow goochie's reference (uploads\image.png): smooth, no veins.
+    The normal twists the blade about its axis, facing out at the tip (blue), 45 degrees halfway (magenta),
+    ~63 degrees at the root (pink-red). Roughness is nearly matte (white), slightly glossier toward the
+    edges and the tip. Output is in assets\: grass_albedo.png,
     grass_normal.png, grass_roughness.png and grass_maps_preview.png (all three side by side). The game
     gets the same maps at 32x256 per blade, in src\grass_tex.inc.
   - Every blade is a textured card built in the vertex shader. There is no mesh and no per-blade data.

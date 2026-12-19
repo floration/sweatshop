@@ -3,7 +3,7 @@
 # centre line, and from the colour works out a height field (rounded cross-section, a midrib groove, and the fine
 # veins from the scan's luminance). From that it writes:
 #   assets\grass_albedo.png     colour + alpha, the 3 blades side by side
-#   assets\grass_normal.png     tangent-space normal map (OpenGL style, +Y toward the tip)
+#   assets\grass_normal.png     tangent-space normal map (the blade's twist; RGB = normal xyz scaled to max 1)
 #   assets\grass_roughness.png  roughness
 #   assets\grass_maps_preview.png  all three maps next to each other on a dark background
 #   src\grass_tex.inc           the same maps at game size (32x256 per blade), baked into the exe
@@ -128,22 +128,21 @@ public static class GrassBake {
       lsum += lum[o]; lc++;
     }
     float lmean = lc > 0 ? lsum / lc : 0.4f;
-    float[] hgt = new float[HW * HH];
-    for (int o = 0; o < HW * HH; o++) {
-      float u = Math.Max(-1f, Math.Min(1f, up[o]));
-      float prof = (float)Math.Sqrt(Math.Max(0, 1 - u * u)) * 0.55f - 0.22f * (float)Math.Exp(-(u / 0.14f) * (u / 0.14f));
-      hgt[o] = prof + det[o] * 3.0f;
-    }
+    // Normal + roughness follow goochie's reference maps (uploads\image.png): smooth, no vein detail.
+    //   normal: the blade twists along its length. Facing straight out at the tip (blue), 45 degrees about the
+    //           blade's axis halfway down (magenta), ~63 degrees at the root (pink-red), a little more on the
+    //           right-hand side of the blade than the left.
+    //   roughness: nearly matte (white), a touch glossier toward the edges and the tip.
     for (int j = 0; j < HH; j++) for (int i = 0; i < HW; i++) {
       int o = j * HW + i;
-      float hl = hgt[j * HW + Math.Max(0, i - 1)], hr = hgt[j * HW + Math.Min(HW - 1, i + 1)];
-      float ht = hgt[Math.Max(0, j - 1) * HW + i], hb = hgt[Math.Min(HH - 1, j + 1) * HW + i];
-      float dx = (hr - hl) * 0.5f * 7f, dy = (ht - hb) * 0.5f * 7f;   // dy: toward the tip
-      float nx = -dx, ny = -dy, nz = 1, l = (float)Math.Sqrt(nx * nx + ny * ny + nz * nz);
-      nrm[o * 3] = nx / l; nrm[o * 3 + 1] = ny / l; nrm[o * 3 + 2] = nz / l;
-      float u = Math.Min(1f, Math.Abs(up[o]));
-      float r = 0.58f + (lmean - lum[o]) * 0.7f + u * u * u * u * 0.14f - Math.Max(0, det[o]) * 2.0f + Math.Max(0, -det[o]) * 1.0f;
-      rgh[o] = Math.Max(0.28f, Math.Min(0.95f, r));
+      float v = (j + 0.5f) / HH;                                   // 0 = tip, 1 = root
+      float us = Math.Max(-1f, Math.Min(1f, up[o]));
+      float th = 1.1071f * (float)Math.Pow(v, 0.8) * (1f + 0.12f * us);   // atan(2) = 63.4 degrees at the root
+      th = Math.Max(0f, Math.Min(1.25f, th));
+      nrm[o * 3] = (float)Math.Sin(th); nrm[o * 3 + 1] = 0f; nrm[o * 3 + 2] = (float)Math.Cos(th);
+      float u = Math.Min(1f, Math.Abs(up[o])), tip = 1f - v;
+      float r = 0.96f - 0.2f * u * u - 0.16f * tip * tip * tip;
+      rgh[o] = Math.Max(0.6f, Math.Min(1f, r));
       thk[o] = 0.35f + 0.65f * (float)Math.Exp(-(u / 0.22f) * (u / 0.22f));
     }
   }
@@ -190,7 +189,10 @@ public static class GrassBake {
     for (int b = 0; b < nb; b++) for (int j = 0; j < HH; j++) for (int i = 0; i < HW; i++) {
       int o = j * HW + i, d = (j * AW + b * HW + i) * 4;
       for (int c = 0; c < 4; c++) pa[d + c] = B(alb[b][o * 4 + c]);
-      for (int c = 0; c < 3; c++) pn[d + c] = B(nrm[b][o * 3 + c] * 0.5f + 0.5f);
+      // the PNG uses the reference's look: the unit normal's components, scaled so the largest is 1
+      // (the game itself stores the usual x,y * 0.5 + 0.5)
+      float nmx = Math.Max(1e-4f, Math.Max(nrm[b][o * 3], Math.Max(nrm[b][o * 3 + 1], nrm[b][o * 3 + 2])));
+      for (int c = 0; c < 3; c++) pn[d + c] = B(Math.Max(0f, nrm[b][o * 3 + c]) / nmx);
       pn[d + 3] = 255;
       pr[d] = pr[d + 1] = pr[d + 2] = B(rgh[b][o]); pr[d + 3] = 255;
     }
