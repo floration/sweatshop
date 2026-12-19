@@ -367,5 +367,7 @@ shaders if the Vulkan SDK's glslc is installed (otherwise it uses the committed 
 the grass maps when the scan or the bake script has changed, builds touchgrass.exe and copies it to
 touchgrass_prebuilt.exe. Raw C++17 and Vulkan (vulkan-1.dll is loaded at run time), Win32, no libraries.
 The settings / debug font is goochie's Minecraftia (assets\minecraftia.ttf, from uploads\, baked into the exe):
-base size 8px, drawn at 12px without antialiasing. Panels, line spacing and the pipeline table size themselves
-from the font.
+drawn at its native 8px size (caps 7px, line 11px), one font pixel per screen pixel, never scaled up. The glyphs
+are read from the TTF's own outlines and sampled on its pixel grid (no GDI hinting; GDI is only a fallback).
+Panels, line spacing and the pipeline table size themselves from the font. build.bat checks it: it runs
+"touchgrass.exe --fontdump" (no window), which writes obj\font_preview.png (4x) and obj\font_info.txt.

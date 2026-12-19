@@ -901,7 +901,7 @@ static void printImage() {
 
 static void buildUI(int W, int H, double now) {
   ui.clear();
-  uiK = H >= 1400 ? 2 : 1;
+  uiK = 1;   // the font at its native pixel size, never scaled up
   int k = uiK;
   const float LHk = uiLineH() * (float)k;   // one line of debug text
   const float BOT = H - bindBarH();         // the bottom of the free screen, above the key binds
@@ -1816,11 +1816,73 @@ static void onCvar(int id) {
   rigOnCvar(id);
 }
 
+// build check (build.bat runs "touchgrass.exe --fontdump", no window): the UI font as the game draws it, 4x, into
+// obj\font_preview.png, and its metrics into obj\font_info.txt
+static void fontDump() {
+  fontBuild();
+  const char* lines[] = {"SETTINGS  drag, wheel to nudge, right click resets", "grass_length   0.12   F1 GRASS  SHIFT+F2 CLOUDS",
+                         "ABCDEFGHIJKLMNOPQRSTUVWXYZ", "abcdefghijklmnopqrstuvwxyz", "0123456789 !\"#$%&'()*+,-./:;<=>?@[\\]^_`{|}~"};
+  const int NL = 5, S = 4, LH = uiLineH();
+  int w = 4, h = NL * LH + 4;
+  for (auto l : lines) { int x = 0; for (const char* p = l; *p; p++) x += FI.adv[(u8)*p - 32]; w = tmax(w, x + 4); }
+  std::vector<u8> img((size_t)w * S * h * S, 24);
+  for (int li = 0; li < NL; li++) {
+    int x0 = 2, y0 = 2 + li * LH - FI.top + 1;
+    for (const char* p = lines[li]; *p; p++) {
+      int c = (u8)*p - 32, cx = (c % 16) * FA_CELL, cy = (c / 16) * FA_CELL;
+      for (int y = 0; y < FI.h + 2; y++) for (int x = 0; x < FI.adv[c]; x++) {
+        if (!fontAtlas[(cy + y) * FA_W + cx + x]) continue;
+        int X = x0 + x, Y = y0 + y;
+        if (X < 0 || Y < 0 || X >= w || Y >= h) continue;
+        for (int sy = 0; sy < S; sy++) for (int sx = 0; sx < S; sx++) img[(size_t)(Y * S + sy) * w * S + X * S + sx] = 255;
+      }
+      x0 += FI.adv[c];
+    }
+  }
+  // PNG, 8-bit grey, stored (uncompressed) deflate
+  int W = w * S, H = h * S;
+  std::vector<u8> raw;
+  for (int y = 0; y < H; y++) { raw.push_back(0); raw.insert(raw.end(), img.begin() + (size_t)y * W, img.begin() + (size_t)(y + 1) * W); }
+  std::vector<u8> z = {0x78, 0x01};
+  for (size_t o = 0; o < raw.size(); o += 65535) {
+    size_t n = tmin((size_t)65535, raw.size() - o);
+    z.push_back(o + n == raw.size() ? 1 : 0); z.push_back(n & 255); z.push_back(n >> 8); z.push_back(~n & 255); z.push_back((~n >> 8) & 255);
+    z.insert(z.end(), raw.begin() + o, raw.begin() + o + n);
+  }
+  u32 a = 1, b = 0;
+  for (u8 c : raw) { a = (a + c) % 65521; b = (b + a) % 65521; }
+  u32 ad = b << 16 | a;
+  for (int i = 3; i >= 0; i--) z.push_back((ad >> (i * 8)) & 255);
+  static u32 crcT[256];
+  for (u32 n = 0; n < 256; n++) { u32 c = n; for (int k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320u ^ (c >> 1) : c >> 1; crcT[n] = c; }
+  FILE* f = fopen("obj\\font_preview.png", "wb");
+  if (!f) return;
+  auto be = [&](u32 v) { u8 q[4] = {(u8)(v >> 24), (u8)(v >> 16), (u8)(v >> 8), (u8)v}; fwrite(q, 1, 4, f); };
+  auto chunk = [&](const char* t, const std::vector<u8>& d) {
+    be((u32)d.size()); fwrite(t, 1, 4, f); if (!d.empty()) fwrite(d.data(), 1, d.size(), f);
+    u32 c = 0xFFFFFFFFu;
+    for (int i = 0; i < 4; i++) c = crcT[(c ^ (u8)t[i]) & 255] ^ (c >> 8);
+    for (u8 v : d) c = crcT[(c ^ v) & 255] ^ (c >> 8);
+    be(c ^ 0xFFFFFFFFu);
+  };
+  const u8 sig[8] = {137, 80, 78, 71, 13, 10, 26, 10};
+  fwrite(sig, 1, 8, f);
+  std::vector<u8> ih = {(u8)(W >> 24), (u8)(W >> 16), (u8)(W >> 8), (u8)W, (u8)(H >> 24), (u8)(H >> 16), (u8)(H >> 8), (u8)H, 8, 0, 0, 0, 0};
+  chunk("IHDR", ih); chunk("IDAT", z); chunk("IEND", {});
+  fclose(f);
+  if (FILE* t = fopen("obj\\font_info.txt", "w")) {
+    fprintf(t, "cell height %d, cap top %d, baseline %d, cap height %d, line height %d, adv H %d i %d M %d\n", FI.h, FI.top, FI.base,
+            FI.base - FI.top, uiLineH(), FI.adv['H' - 32], FI.adv['i' - 32], FI.adv['M' - 32]);
+    fclose(t);
+  }
+}
+
 int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR, int) {
   {  // run from the exe's folder so touchgrass.cfg sits next to it
     char path[MAX_PATH]; GetModuleFileNameA(0, path, MAX_PATH);
     char* sl = strrchr(path, '\\'); if (sl) { *sl = 0; SetCurrentDirectoryA(path); }
   }
+  if (strstr(GetCommandLineA(), "--fontdump")) { fontDump(); return 0; }
   QueryPerformanceFrequency(&qpf);
   timeBeginPeriod(1);
   SetProcessDPIAware();

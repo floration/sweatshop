@@ -293,20 +293,169 @@ static void cvLoad() {
 }
 
 // ---------------------------------------------------------------------------------------------------------------
-// Font: Minecraftia (base size 8px) used at 12px, rasterised once by GDI without antialiasing into a 16x6 grid of
+// Font: Minecraftia at its native pixel size (one font pixel = one screen pixel, no scaling), into a 16x6 grid of
 // 32x32 cells. Cell 95 (char 127) is solid white and is used for every box and slider.
+// The glyphs are read straight from the TTF's outlines and sampled on the font's own pixel grid (fontFromOutlines),
+// so every pixel is exactly as drawn: GDI hinting at small sizes thins pixel fonts. GDI is only the fallback.
 static const u8 FONT_TTF[] = {
 #include "font_minecraftia.inc"
 };
-static const int FONT_PX = 12;
+static const int FONT_PX = 8;   // GDI fallback size (Minecraftia's base size)
 static const int FA_W = 512, FA_H = 192, FA_CELL = 32;
 struct FontInfo { int h, top, base; int adv[96]; };
 static FontInfo FI;
 static u8 fontAtlas[FA_W * FA_H];
 
+struct TtfEdge { float x0, y0, x1, y1; };
+struct TtfReader {
+  const u8* d; size_t N;
+  size_t head = 0, maxp = 0, hhea = 0, hmtx = 0, loca = 0, glyf = 0, cmap = 0, sub = 0;
+  int longLoca = 0, ng = 0;
+  u32 u16(size_t o) const { return o + 2 <= N ? (u32)(d[o] << 8 | d[o + 1]) : 0u; }
+  int s16(size_t o) const { return (int)(int16_t)u16(o); }
+  u32 u32_(size_t o) const { return u16(o) << 16 | u16(o + 2); }
+  int gidOf(u32 ch) const {
+    u32 sc = u16(sub + 6) / 2; size_t ends = sub + 14, starts = ends + 2 * sc + 2, deltas = starts + 2 * sc, ros = deltas + 2 * sc;
+    for (u32 s = 0; s < sc; s++) {
+      if (ch > u16(ends + 2 * s)) continue;
+      u32 st = u16(starts + 2 * s); if (ch < st) return 0;
+      u32 ro = u16(ros + 2 * s); if (!ro) return (int)((ch + u16(deltas + 2 * s)) & 0xffff);
+      u32 g = u16(ros + 2 * s + ro + 2 * (ch - st)); return g ? (int)((g + u16(deltas + 2 * s)) & 0xffff) : 0;
+    }
+    return 0;
+  }
+  size_t glyphAt(int g, size_t& len) const {
+    if (g < 0 || g >= ng) { len = 0; return 0; }
+    size_t a = longLoca ? u32_(loca + 4 * g) : u16(loca + 2 * g) * 2u, b = longLoca ? u32_(loca + 4 * g + 4) : u16(loca + 2 * g + 2) * 2u;
+    len = b > a ? b - a : 0; return glyf + a;
+  }
+  // a glyph as straight edges (quadratics split in 4), composites resolved with their offsets
+  void outline(int g, int dx, int dy, std::vector<TtfEdge>& E, int depth) const {
+    size_t len; size_t o = glyphAt(g, len);
+    if (!len || depth > 4) return;
+    int nc = s16(o);
+    if (nc < 0) {
+      size_t p = o + 10; u32 fl;
+      do {
+        fl = u16(p); int cg = (int)u16(p + 2); p += 4; int ax, ay;
+        if (fl & 1) { ax = s16(p); ay = s16(p + 2); p += 4; } else { ax = (int8_t)d[p]; ay = (int8_t)d[p + 1]; p += 2; }
+        if (fl & 8) p += 2; else if (fl & 0x40) p += 4; else if (fl & 0x80) p += 8;
+        outline(cg, dx + ((fl & 2) ? ax : 0), dy + ((fl & 2) ? ay : 0), E, depth + 1);
+      } while (fl & 0x20);
+      return;
+    }
+    std::vector<int> endPt(nc);
+    for (int i = 0; i < nc; i++) endPt[i] = (int)u16(o + 10 + 2 * i);
+    int np = nc ? endPt[nc - 1] + 1 : 0;
+    size_t p = o + 10 + 2 * nc; p += 2 + u16(p);
+    std::vector<u8> fl(np);
+    for (int i = 0; i < np;) { u8 f = d[p++]; fl[i++] = f; if (f & 8) { int rep = d[p++]; while (rep-- && i < np) fl[i++] = f; } }
+    std::vector<int> X(np), Y(np); int v = 0;
+    for (int i = 0; i < np; i++) { if (fl[i] & 2) { int b = d[p++]; v += (fl[i] & 16) ? b : -b; } else if (!(fl[i] & 16)) { v += s16(p); p += 2; } X[i] = v + dx; }
+    v = 0;
+    for (int i = 0; i < np; i++) { if (fl[i] & 4) { int b = d[p++]; v += (fl[i] & 32) ? b : -b; } else if (!(fl[i] & 32)) { v += s16(p); p += 2; } Y[i] = v + dy; }
+    int s = 0;
+    for (int c = 0; c < nc; c++) {
+      int e = endPt[c], n = e - s + 1;
+      if (n < 2) { s = e + 1; continue; }
+      std::vector<float> px, py; std::vector<bool> on;
+      for (int k = 0; k < n; k++) {
+        int i = s + k, j = s + (k + 1) % n;
+        px.push_back((float)X[i]); py.push_back((float)Y[i]); on.push_back((fl[i] & 1) != 0);
+        if (!(fl[i] & 1) && !(fl[j] & 1)) { px.push_back((X[i] + X[j]) * .5f); py.push_back((Y[i] + Y[j]) * .5f); on.push_back(true); }
+      }
+      int m = (int)px.size(), st0 = 0;
+      while (st0 < m && !on[st0]) st0++;
+      if (st0 == m) { s = e + 1; continue; }
+      float cx = px[st0], cy = py[st0];
+      for (int k = 1; k <= m; k++) {
+        int i = (st0 + k) % m;
+        if (on[i]) { E.push_back({cx, cy, px[i], py[i]}); cx = px[i]; cy = py[i]; continue; }
+        int j = (i + 1) % m; float qx = px[i], qy = py[i], ex = px[j], ey = py[j];
+        for (int t = 1; t <= 4; t++) {
+          float uu = t / 4.f, a = (1 - uu) * (1 - uu), b = 2 * uu * (1 - uu), cc = uu * uu;
+          float nx = a * cx + b * qx + cc * ex, ny = a * cy + b * qy + cc * ey;
+          E.push_back({cx, cy, nx, ny}); cx = nx; cy = ny;
+        }
+        k++;
+      }
+      s = e + 1;
+    }
+  }
+};
+static bool fontFromOutlines() {
+  TtfReader T; T.d = FONT_TTF; T.N = sizeof FONT_TTF;
+  u32 nt = T.u16(4);
+  for (u32 i = 0; i < nt; i++) {
+    size_t r = 12 + 16 * i; if (r + 16 > T.N) break;
+    size_t o = T.u32_(r + 8);
+    if (!memcmp(T.d + r, "head", 4)) T.head = o; else if (!memcmp(T.d + r, "maxp", 4)) T.maxp = o;
+    else if (!memcmp(T.d + r, "hhea", 4)) T.hhea = o; else if (!memcmp(T.d + r, "hmtx", 4)) T.hmtx = o;
+    else if (!memcmp(T.d + r, "loca", 4)) T.loca = o; else if (!memcmp(T.d + r, "glyf", 4)) T.glyf = o;
+    else if (!memcmp(T.d + r, "cmap", 4)) T.cmap = o;
+  }
+  if (!T.head || !T.maxp || !T.hhea || !T.hmtx || !T.loca || !T.glyf || !T.cmap) return false;
+  int upem = (int)T.u16(T.head + 18), nhm = (int)T.u16(T.hhea + 34), asc = T.s16(T.hhea + 4);
+  T.longLoca = T.s16(T.head + 50); T.ng = (int)T.u16(T.maxp + 4);
+  u32 ncm = T.u16(T.cmap + 2);
+  for (u32 i = 0; i < ncm; i++) {
+    u32 pl = T.u16(T.cmap + 4 + 8 * i), en = T.u16(T.cmap + 6 + 8 * i); size_t o = T.cmap + T.u32_(T.cmap + 8 + 8 * i);
+    if (T.u16(o) == 4 && (pl == 0 || (pl == 3 && en == 1))) T.sub = o;
+  }
+  if (!T.sub || upem <= 0) return false;
+  static std::vector<TtfEdge> E[95]; int advU[95];
+  for (int c = 0; c < 95; c++) {
+    E[c].clear();
+    int g = T.gidOf((u32)(c + 32));
+    T.outline(g, 0, 0, E[c], 0);
+    advU[c] = (int)T.u16(T.hmtx + 4 * (g < nhm ? g : nhm - 1));
+  }
+  // the font's pixel: the smallest pixels-per-em where every coordinate lands on a pixel line
+  float px = 0;
+  for (int k = 1; k <= 80 && px == 0; k++) {
+    float cand = k <= 40 ? (float)upem / k : (float)asc / (k - 40);
+    bool ok = cand > 4;
+    auto near_ = [&](float v) { float q = v / cand; return fabsf(q - roundf(q)) * cand <= 2.5f; };
+    for (int c = 0; c < 95 && ok; c++) {
+      ok = near_((float)advU[c]);
+      for (auto& e : E[c]) if (!near_(e.x0) || !near_(e.y0)) { ok = false; break; }
+    }
+    if (ok) px = cand;
+  }
+  if (px == 0) return false;
+  int ascPx = (int)ceilf(asc / px - .01f);
+  int top = 99, bot = -1, h = 0;
+  for (int c = 0; c < 95; c++) {
+    FI.adv[c] = tmax(1, tmin((int)lroundf(advU[c] / px), 31));
+    int cx = (c % 16) * FA_CELL, cy = (c / 16) * FA_CELL;
+    for (int r = 0; r < FA_CELL; r++) {
+      float sy = (ascPx - r - .5f) * px;
+      for (int i = 0; i < FA_CELL; i++) {
+        float sx = (i + .5f) * px; int wnd = 0;
+        for (auto& e : E[c]) {
+          if ((e.y0 <= sy) == (e.y1 <= sy)) continue;
+          float t = (sy - e.y0) / (e.y1 - e.y0), xx = e.x0 + t * (e.x1 - e.x0);
+          if (xx > sx) wnd += e.y1 > e.y0 ? 1 : -1;
+        }
+        if (wnd) {
+          fontAtlas[(cy + r) * FA_W + cx + i] = 255;
+          h = tmax(h, r + 1);
+          if (c == 'H' - 32) { top = tmin(top, r); bot = tmax(bot, r); }
+        }
+      }
+    }
+  }
+  if (bot < top) return false;
+  FI.h = h; FI.top = top; FI.base = bot + 1;
+  return true;
+}
+
 static void fontBuild() {
   FI.h = 13; FI.top = 3; FI.base = 12;
   for (int c = 0; c < 96; c++) FI.adv[c] = 7;
+  for (int y = 0; y < FA_CELL; y++) for (int x = 0; x < FA_CELL; x++) fontAtlas[(5 * FA_CELL + y) * FA_W + 15 * FA_CELL + x] = 255;
+  if (fontFromOutlines()) return;
+  memset(fontAtlas, 0, sizeof fontAtlas);   // (partial glyphs from a failed attempt)
   for (int y = 0; y < FA_CELL; y++) for (int x = 0; x < FA_CELL; x++) fontAtlas[(5 * FA_CELL + y) * FA_W + 15 * FA_CELL + x] = 255;
   const u8* d = FONT_TTF; size_t N = sizeof FONT_TTF;
   auto be16 = [&](size_t o) { return o + 2 <= N ? (u32)(d[o] << 8 | d[o + 1]) : 0u; };
@@ -377,7 +526,7 @@ static void uiRect(float x, float y, float w, float h, u32 c) {
   uiQuad(x, y, w, h, u, v, u, v, c);
 }
 // a line of text: the capitals plus room for descenders and a gap (unscaled pixels)
-static int uiLineH() { return tmax(13, (FI.base - FI.top) + 5); }
+static int uiLineH() { return tmax(8, (FI.base - FI.top) + 4); }
 static int textW(const char* s) {
   int w = 0;
   for (; *s; s++) { int c = (u8)*s - 32; if (c < 0 || c >= 95) c = '?' - 32; w += FI.adv[c]; }

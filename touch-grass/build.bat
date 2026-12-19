@@ -57,5 +57,9 @@ if errorlevel 1 (echo BUILD FAILED & exit /b 1)
 if exist touchgrass_prebuilt.exe del /q touchgrass_prebuilt.exe >nul 2>nul
 if exist touchgrass_prebuilt.exe ren touchgrass_prebuilt.exe touchgrass_oldpre%RANDOM%.exe
 copy /y touchgrass.exe touchgrass_prebuilt.exe >nul || (echo BUILD FAILED: could not copy touchgrass_prebuilt.exe & exit /b 1)
+rem Font check: the exe draws its UI font into obj\font_preview.png and exits (no window).
+if not exist obj mkdir obj
+start /wait "" touchgrass.exe --fontdump
+if exist obj\font_info.txt type obj\font_info.txt
 echo BUILD OK
 exit /b 0
