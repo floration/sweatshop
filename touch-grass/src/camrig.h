@@ -1,8 +1,8 @@
 // The physical camera: the camera is a body with mass, held to the player's head by springs, not glued to it.
 // Each rotation axis and each position axis is a damped spring (natural frequency + damping ratio) pulling the
 // camera toward the head, integrated in small substeps:
-//   theta'' = w^2 (head - theta) + 2 zeta w (head' - theta')       (relative damping: no lag while turning steadily,
-//                                                                   but inertia when a turn starts or stops)
+//   rotation: the view is the mouse's exactly (no input lag); a spring carries only the rig's own offset on top:
+//   off'' = w^2 (tremor - off) - 2 zeta w off'   plus the kicks below
 // The forces on it are physical events, not canned shake curves:
 //   footsteps   an impulse per step (vertical, plus an alternating left/right roll and yaw), stepping rate and
 //               strength from the walking speed; the spring's response is the bob
@@ -71,7 +71,7 @@ static void rigUpdate(const float eye[3], float yaw, float pitch, const float v[
   S.headYaw = y1; S.lastYaw = yaw; S.headPitch = pitch;
   if (!S.init || CV(rig_mode) < 0.5f || dt <= 0.f) {
     S.init = true;
-    S.ang[0] = (float)y1; S.ang[1] = p1; S.ang[2] = 0;
+    S.ang[0] = 0; S.ang[1] = 0; S.ang[2] = 0;
     for (int i = 0; i < 3; i++) { S.angV[i] = 0; S.off[i] = 0; S.offV[i] = 0; S.lastHeadV[i] = v[i]; }
     S.wasGround = onGround; S.lastVy = v[1];
     S.yaw = yaw; S.pitch = pitch; S.roll = 0; memcpy(S.pos, eye, sizeof S.pos);
@@ -111,12 +111,12 @@ static void rigUpdate(const float eye[3], float yaw, float pitch, const float v[
     sh * 0.4f * rigWobble(t, 0.9f, 1.7f, 2.3f, 0.5f) + wind * 1.5f * rigWobble(t, 1.9f, 3.7f, 6.1f, 4.f)};
   int n = tmax(1, (int)ceilf(dt * 480.f));
   float h = dt / n;
+  // Rotation: the view follows the mouse exactly (no input lag). The spring only carries the rig's own motion on
+  // top of it: footstep / landing kicks, tremor, breathing and wind. ang[] is that offset from the head.
+  (void)y0; (void)p0;
   for (int s = 0; s < n; s++) {
-    float f = (s + 1.f) / n;
-    float tgt[3] = {(float)(y0 + (y1 - y0) * f), p0 + (p1 - p0) * f, 0.f};
-    float tv[3] = {(float)((y1 - y0) / dt), (p1 - p0) / dt, 0.f};
     for (int i = 0; i < 3; i++) {
-      float a = wr * wr * (tgt[i] + trem[i] - S.ang[i]) + 2.f * zr * wr * (tv[i] - S.angV[i]);
+      float a = wr * wr * (trem[i] - S.ang[i]) - 2.f * zr * wr * S.angV[i];
       S.angV[i] += a * h; S.ang[i] += S.angV[i] * h;
     }
     for (int i = 0; i < 3; i++) {
@@ -126,8 +126,8 @@ static void rigUpdate(const float eye[3], float yaw, float pitch, const float v[
     }
   }
   for (int i = 0; i < 3; i++) S.off[i] = clampf(S.off[i], -0.25f, 0.25f);
-  S.yaw = (float)(S.ang[0] - S.headYaw) + yaw;   // back to the wrapped range
-  S.pitch = clampf(S.ang[1], -1.56f, 1.56f);
+  S.yaw = yaw + S.ang[0];
+  S.pitch = clampf(pitch + S.ang[1], -1.56f, 1.56f);
   S.roll = S.ang[2];
   for (int i = 0; i < 3; i++) S.pos[i] = eye[i] + S.off[i];
 }

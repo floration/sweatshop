@@ -40,6 +40,12 @@ wind strength, direction, speed, wavelength, gusts, gust size, flutter; how far 
 grass aside; sun direction, height and strength, sky light, fog, exposure; FOV, sensitivity, speed, jump,
 gravity, vsync.
 
+Input latency: the mouse is raw input (no acceleration), applied the moment it arrives. Mouse and keys are read
+after the frame has waited for the GPU and for a swapchain image, right before the camera is built, so nothing
+blocks between reading them and drawing them. One frame in flight (low_latency 1). With vsync: a 2-image FIFO
+swapchain, so no finished frame queues behind another. Without: immediate present (tears, newest frame out at
+once). The camera rig never lags the mouse: the view is exactly where you aim, its bob / shake / kicks ride on top.
+
 The render pipeline
 -------------------
 Every frame runs these 12 stages in this order. Most of the later ones are placeholders for now, ready to be

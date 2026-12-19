@@ -322,11 +322,13 @@ static bool createSwapchain() {
   VkExtent2D e = caps.currentExtent;
   if (e.width == 0xFFFFFFFF) { RECT rc; GetClientRect(hwnd, &rc); e.width = rc.right; e.height = rc.bottom; }
   if (e.width == 0 || e.height == 0) return false;
-  u32 n = tmax(3u, caps.minImageCount);
+  // Latency: with vsync, two images (one on screen, one being drawn) so no finished frame ever waits in a queue
+  // behind another; without vsync, immediate (the newest frame goes straight out), mailbox if that's missing.
+  VkPresentModeKHR pm = VK_PRESENT_MODE_FIFO_KHR;
+  if (CV(vsync) < 0.5f) pm = R.pmImmediate ? VK_PRESENT_MODE_IMMEDIATE_KHR : R.pmMailbox ? VK_PRESENT_MODE_MAILBOX_KHR : VK_PRESENT_MODE_FIFO_KHR;
+  u32 n = tmax(pm == VK_PRESENT_MODE_MAILBOX_KHR ? 3u : 2u, caps.minImageCount);
   if (caps.maxImageCount && n > caps.maxImageCount) n = caps.maxImageCount;
   if (n > (u32)MAXIMG) n = MAXIMG;
-  VkPresentModeKHR pm = VK_PRESENT_MODE_FIFO_KHR;
-  if (CV(vsync) < 0.5f) pm = R.pmMailbox ? VK_PRESENT_MODE_MAILBOX_KHR : R.pmImmediate ? VK_PRESENT_MODE_IMMEDIATE_KHR : VK_PRESENT_MODE_FIFO_KHR;
   VkCompositeAlphaFlagBitsKHR ca = VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR;
   if (!(caps.supportedCompositeAlpha & ca))
     for (u32 b = 1; b; b <<= 1) if (caps.supportedCompositeAlpha & b) { ca = (VkCompositeAlphaFlagBitsKHR)b; break; }
@@ -1064,10 +1066,34 @@ static void buildUI(int W, int H, double now) {
   if (ui.size() > (size_t)MAXUIV) ui.resize(MAXUIV / 6 * 6);
 }
 
-static void renderFrame(double now) {
-  if (R.dirty || !R.sc) { if (!createSwapchain()) return; }
+// Input and the simulation are read as late as possible: after the waits for the GPU and for a swapchain image,
+// right before the camera is built, so what's drawn is the mouse and keys of this instant (not of before a wait).
+static double gT0 = 0, gSimClock = 0;
+static void pumpMessages() {
+  MSG msg;
+  while (PeekMessage(&msg, 0, 0, 0, PM_REMOVE)) { TranslateMessage(&msg); DispatchMessage(&msg); }
+}
+static double stepSim() {
+  pumpMessages();
+  double now = nowMs();
+  int steps = 0;
+  while (now - gSimClock >= SIM_DT * 1000.0) {
+    gSimClock += SIM_DT * 1000.0;
+    simTick();
+    if (++steps > 50) { gSimClock = now; break; }
+  }
+  timeSec = (now - gT0) / 1000.0;
+  return now;
+}
+
+static void renderFrame() {
+  if (R.dirty || !R.sc) { if (!createSwapchain()) { stepSim(); return; } }
   auto& f = R.fr[R.fi];
-  vkWaitForFences(V.dev, 1, &f.fence, VK_TRUE, UINT64_MAX);
+  if (CV(low_latency) > 0.5f) {   // one frame in flight: the previous frame has to finish before this one's input
+    VkFence all[NFRAMES];
+    for (int i = 0; i < NFRAMES; i++) all[i] = R.fr[i].fence;
+    vkWaitForFences(V.dev, NFRAMES, all, VK_TRUE, UINT64_MAX);
+  } else vkWaitForFences(V.dev, 1, &f.fence, VK_TRUE, UINT64_MAX);
   if (V.timestamps && f.nts > 0) {   // GPU time per pass from the last time this frame slot ran
     uint64_t ts[MAXTS];
     if (vkGetQueryPoolResults(V.dev, f.qp, 0, f.nts + 1, sizeof ts, ts, 8, VK_QUERY_RESULT_64_BIT) == VK_SUCCESS) {
@@ -1089,8 +1115,9 @@ static void renderFrame(double now) {
   }
   u32 idx;
   VkResult r = vkAcquireNextImageKHR(V.dev, R.sc, UINT64_MAX, f.acq, 0, &idx);
-  if (r == VK_ERROR_OUT_OF_DATE_KHR) { R.dirty = true; return; }
-  if (r != VK_SUCCESS && r != VK_SUBOPTIMAL_KHR) return;
+  if (r == VK_ERROR_OUT_OF_DATE_KHR) { R.dirty = true; stepSim(); return; }
+  if (r != VK_SUCCESS && r != VK_SUBOPTIMAL_KHR) { stepSim(); return; }
+  double now = stepSim();   // the freshest mouse + keys, now that nothing else will block before the submit
   vkResetFences(V.dev, 1, &f.fence);
   vkResetDescriptorPool(V.dev, f.postPool, 0);
   // the camera measurements this slot's last frame copied back (its fence has signalled)
@@ -1825,24 +1852,18 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR, int) {
   setCapture(true);
   resetGame();
 
-  double t0 = nowMs(), simClock = t0, fpsT = t0;
+  double t0 = nowMs(), fpsT = t0;
+  gT0 = gSimClock = t0;
   hintUntil = t0 + 12000;
   int frames = 0;
   while (running && !wantQuit) {
-    MSG msg;
-    while (PeekMessage(&msg, 0, 0, 0, PM_REMOVE)) { TranslateMessage(&msg); DispatchMessage(&msg); }
+    pumpMessages();
+    if (!running || wantQuit) break;
+    if (minimized) { stepSim(); Sleep(5); continue; }
+    renderFrame();   // steps the simulation itself, after its waits
     double now = nowMs();
-    int steps = 0;
-    while (now - simClock >= SIM_DT * 1000.0) {
-      simClock += SIM_DT * 1000.0;
-      simTick();
-      if (++steps > 50) { simClock = now; break; }
-    }
-    timeSec = (now - t0) / 1000.0;
     frames++;
     if (now - fpsT >= 500) { fpsShown = (int)(frames * 1000.0 / (now - fpsT) + 0.5); frames = 0; fpsT = now; }
-    if (minimized) { Sleep(5); continue; }
-    renderFrame(now);
   }
   setCapture(false);
   if (cvDirty) cvSave();
