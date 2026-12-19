@@ -195,14 +195,15 @@ CONTROLS (the defaults: every one is an action you can rebind in OPTIONS' HOTKEY
   TAB             scores
   F1 F2 F3 F4     debug panel, weapon tuning, player panel, skeleton panel;  F5 reset match;  F6 physics VQ3 / CPM;
                   F11 fullscreen
-  GAMEPAD         (any XInput pad, found automatically) left stick moves, right stick looks (up to 240 deg/s
-                  at sensitivity 3), A jump, RT strong fire, LT weak fire, LB dash, RB / Y next / previous
-                  weapon, X last weapon, BACK scores, START menu. In menus and panels the d-pad or left stick
-                  moves, A selects, B goes back.
-  HOTKEYS         (the right-hand side of OPTIONS) every action with two binding slots, in groups, each its
+  GAMEPAD         (any XInput pad, found automatically) nothing is bound to it by default any more - bind pad
+                  buttons, triggers or stick directions in the SECONDARY slots if you want them. In menus and
+                  panels the d-pad or left stick moves, A selects, B goes back.
+  HOTKEYS         (the left side of OPTIONS) every action with two binding slots, in groups, each its
                   own dark box with the panels' red bar and red title along its top (MOVEMENT - which also
-                  names the PRIMARY / SECONDARY columns - FIRING, WEAPONS, LOOK (GAMEPAD), GAME). The debug
-                  panel keys (F1-F4) aren't listed but keep working and stay saved. The text shrinks to fit
+                  names the PRIMARY / SECONDARY columns - FIRING, WEAPONS, GAME). The SECONDARY slots start
+                  empty (older saved gamepad secondaries are cleared once). The debug panel keys (F1-F4),
+                  RESET MATCH (F5), SWITCH PHYSICS (F6) and stick look aren't listed but keep working and
+                  stay saved. The text shrinks to fit
                   the right third, the columns
                   as wide as their widest entry, an empty slot shows "-". Up/Down picks a row, Left/Right a
                   slot; Enter or a click on a slot waits for the next input from any device (a key, a mouse

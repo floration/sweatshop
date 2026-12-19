@@ -409,7 +409,7 @@ static void loadCfg() {
   FILE* f = fopen(p, "r");
   if (!f) return;
   char k[32], v[64];
-  int wver = 0;
+  int wver = 0, bver = 0;
   while (fscanf(f, "%31s %63s", k, v) == 2) {
     if (!strcmp(k, "sens")) gSens = clampf((float)atof(v), 0.1f, 30);
     else if (!strcmp(k, "fov")) gFov = clampf((float)atof(v), 60, 140);
@@ -447,6 +447,7 @@ static void loadCfg() {
       for (auto& gk : gColK) if (!strcmp(k, gk.key)) gk.v = std::max(gk.mn, std::min(gk.mx, atoi(v)));
       for (auto& gk : gCharK) if (!strcmp(k, gk.key)) gk.v = std::max(gk.mn, std::min(gk.mx, atoi(v)));
       if (!strcmp(k, "wver")) wver = atoi(v);
+      if (!strcmp(k, "bver")) bver = atoi(v);
       if (!strncmp(k, "sk_", 3)) skCfgSet(k + 3, v);
       // weapon tuning saved under older defaults is dropped, so new defaults take effect (WCFG_VER)
       if (!strncmp(k, "w_", 2) && wver == WCFG_VER)
@@ -457,7 +458,8 @@ static void loadCfg() {
             int b0 = -1, b1 = -1;
             if (sscanf(v, "%d,%d", &b0, &b1) >= 1) {
               gBind[a][0] = b0 >= -1 && b0 < IN_N ? b0 : -1;
-              gBind[a][1] = b1 >= -1 && b1 < IN_N ? b1 : -1;
+              // (configs from before bind version 2 had gamepad secondaries by default: goochie cleared them)
+              gBind[a][1] = bver >= 2 && b1 >= -1 && b1 < IN_N ? b1 : -1;
             }
           }
     }
@@ -481,6 +483,7 @@ static void saveCfg() {
   for (int L = 0; L < XH_LAYERS; L++) for (int K = 0; K < XK_N; K++) fprintf(f, "xh_%d_%d %d\n", L, K, gXh[L][K]);
   fprintf(f, "wver %d\n", WCFG_VER);
   for (auto& t : gWT) fprintf(f, "w_%s %g\n", t.key, *t.v);
+  fprintf(f, "bver 2\n");
   for (int a = 0; a < A_N; a++) fprintf(f, "bind_%s %d,%d\n", ACT[a].key, gBind[a][0], gBind[a][1]);
   skCfgSave(f);
   fclose(f);
@@ -1291,9 +1294,9 @@ static const std::vector<PanelRow> HK_ROWS = [] {
   grp("MOVEMENT", {A_FWD, A_BACK, A_LEFT, A_RIGHT, A_JUMP, A_DASH});
   grp("FIRING", {A_ATTACK1, A_ATTACK2});
   grp("WEAPONS", {A_W1, A_W1 + 1, A_W1 + 2, A_W1 + 3, A_W1 + 4, A_W1 + 5, A_WLAST, A_WNEXT, A_WPREV});
-  grp("LOOK (GAMEPAD)", {A_LOOK_UP, A_LOOK_DOWN, A_LOOK_LEFT, A_LOOK_RIGHT});
-  grp("GAME", {A_SCORES, A_MENU, A_RESET, A_PHYSICS, A_FULLSCREEN});
-  // (goochie: the debug panel keys F1-F4 aren't listed; they keep their bindings, saved and loaded as before)
+  grp("GAME", {A_SCORES, A_MENU, A_FULLSCREEN});
+  // (goochie: the debug panel keys F1-F4, RESET MATCH (F5), SWITCH PHYSICS (F6) and the gamepad look aren't
+  // listed; they keep their bindings, saved and loaded as before)
   R.push_back({0, "", HK_RESET, -1});
   return R;
 }();
