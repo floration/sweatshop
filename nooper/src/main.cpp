@@ -128,7 +128,8 @@ static void runShots() {
         startStage(si);
         LOG("stage %2d placed: %d enemies, %d pickups, overlapping pairs: %d", si + 1, (int)G.en.size(), (int)G.pk.size(), countOverlaps());
         appFrame(1 / 60.0f, 0, 0);
-        if (si == 0 || si == 7) shot(fmt("ready_%02d", si + 1).c_str());
+        if (si == 0 || si == 7 || si == 8) { for (int i = 0; i < 30; i++) appFrame(1 / 60.0f, 0, 0); }
+        if (si == 0 || si == 7 || si == 8) shot(fmt("ready_%02d", si + 1).c_str());
         setScene(SC_PLAY);
         G.bot = true; G.invincible = true;
         float t = 0; bool shotDone = false, shot2 = false;
@@ -152,6 +153,21 @@ static void runShots() {
         LOG("stage %2d %-15s cleared=%d failed=%d t=%.1f/%.0f laps=%d hits=%d bossHp=%.0f renderMs=%.2f",
             si + 1, G.sd.name, (int)G.cleared, (int)G.failed, t, G.sd.timeLimit, G.pl.lap, G.pl.hits, G.boss.hp, renderMs / tmax(1, frames / 30));
         if (si == 0) { finalizeClear(); setScene(SC_CLEAR); INP.ax = 10; appFrame(1 / 60.0f, 0, 0); for (int i = 0; i < 30; i++) appFrame(1 / 60.0f, 0, 0); shot("clear"); }
+    }
+    // handling check: push the mouse along the track for 0.25 s, then let go for 0.5 s; how far does each vehicle go after letting go?
+    for (int v = 0; v < 3; v++) {
+        startStage(v * 4); setScene(SC_PLAY); G.invincible = true; G.countdown = 0;
+        float px0 = 0, py0 = 0, moved = 0, coast = 0;
+        for (int i = 0; i < 45; i++) {
+            TFrame f = trackFrame(G.tr, G.pl.s);
+            float in = i < 15 ? 2.0f : 0.0f;
+            float ox = G.pl.x, oy = G.pl.y;
+            gameUpdate(1 / 60.0f, f.tx * in, f.ty * in);
+            float d = sqrtf((G.pl.x - ox) * (G.pl.x - ox) + (G.pl.y - oy) * (G.pl.y - oy));
+            if (i < 15) moved += d; else coast += d;
+        }
+        (void)px0; (void)py0;
+        LOG("vehicle %s: moved %.0f px while pushing 30 px of mouse, then coasted %.0f px after letting go", VEHICLE_NAMES[v], moved, coast);
     }
     // a non-invincible bot on stage 2 to see that hits and failing work
     startStage(1); setScene(SC_PLAY); G.bot = true;

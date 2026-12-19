@@ -135,7 +135,12 @@ static void sceneMap(float dt) {
         uint32_t h = hash2(x, y);
         FB[y * W + x] = shade(c, 0.9f + (h & 15) * 0.01f);
     }
-    for (int w = 0; w < 3; w++) textC(62 + w * 188 + 70, 30, WORLD_NAMES[w], 2, C(255, 255, 255), C(220, 210, 240));
+    for (int w = 0; w < 3; w++) {
+        textC(62 + w * 188 + 70, 30, WORLD_NAMES[w], 2, C(255, 255, 255), C(220, 210, 240));
+        int vx = 62 + w * 188 + 70;
+        textC(vx, 50, VEHICLE_NAMES[w], 1, C(120, 255, 200), C(60, 200, 150));
+        if (w == 1) drawBuggy((float)vx, 70, -0.3f, 1.6f); else if (w == 2) drawRocket((float)vx, 70, -0.3f, 0.6f, 1.4f); else drawCar((float)vx, 70, -0.3f, C(255, 210, 40), 1.6f);
+    }
     textC(W / 2, 8, "PICK A STAGE", 1, C(255, 220, 80), C(255, 150, 40));
     // road between nodes
     for (int i = 0; i + 1 < NSTAGES; i++) {
@@ -218,13 +223,16 @@ static void sceneReady(float dt) {
     drawHUD(g_clock);
     float a = tmin(1.0f, g_sceneT * 4);
     rectBlend(0, 0, W, H, C(10, 4, 20), 0.35f * a);
+    rectBlend(W / 2 - 200, 104, 400, 152, C(10, 4, 20), 0.6f * a);
     std::string head = G.endless ? fmt("ENDLESS LEVEL %d", G.endlessLevel) : fmt("STAGE %d", G.stage + 1);
     textC(W / 2, 112, head, 2, C(255, 220, 80), C(255, 150, 40), a);
     textC(W / 2, 132, G.sd.name, 4, C(255, 255, 255), C(210, 200, 240), a);
     std::string info = G.sd.boss ? fmt("GRAB THE GLOWING CORES TO HIT THE BOSS. %d SECONDS", (int)G.sd.timeLimit) : fmt("%d LAPS IN %d SECONDS. FOLLOW THE ARROWS", G.sd.laps, (int)G.sd.timeLimit);
     textC(W / 2, 172, info, 1, C(230, 230, 255), C(190, 190, 230), a);
     textC(W / 2, 184, "WALLS, ENEMIES AND SHOTS COST A HEART", 1, C(255, 160, 170), C(220, 120, 130), a);
-    if (fmodf(g_clock, 1.0f) < 0.7f) textC(W / 2, 204, "CLICK TO START", 2, C(255, 255, 255), C(255, 220, 120), a);
+    textC(W / 2, 200, fmt("VEHICLE: %s", VEHICLE_NAMES[G.vehicle]), 2, C(120, 255, 200), C(60, 200, 150), a);
+    textC(W / 2, 218, VEHICLE_TIPS[G.vehicle], 1, C(200, 255, 230), C(150, 220, 190), a);
+    if (fmodf(g_clock, 1.0f) < 0.7f) textC(W / 2, 236, "CLICK TO START", 2, C(255, 255, 255), C(255, 220, 120), a);
     textC(W / 2, H - 14, "ESC PAUSES", 1, C(170, 160, 200), C(130, 120, 160), a);
     if (INP.click && g_sceneT > 0.25f) { INP.click = false; setScene(SC_PLAY); }
     if (INP.esc) { musicStop(); setScene(G.endless ? SC_TITLE : SC_MAP); }

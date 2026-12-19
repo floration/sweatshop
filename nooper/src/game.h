@@ -17,7 +17,7 @@ struct Particle { float x, y, vx, vy, life, max, size, drag; uint32_t col; bool 
 struct Boss { int kind; float hp, maxhp, x, y, t, atk, atk2, ang, flash, dieT, shuffleT; int phase, step; bool alive, dying; };
 
 struct Player {
-    float x, y, s, latN, heading, r, prog, bestProg, invuln, speed, trailT, scrapeT;
+    float x, y, s, latN, heading, r, prog, bestProg, invuln, speed, trailT, scrapeT, vx, vy;
     int lap, hits;
 };
 
@@ -32,6 +32,7 @@ struct Game {
     bool cleared, failed, started; int failReason;
     int medal, bonusTime, bonusHearts;
     bool bot, invincible;
+    int vehicle; float thrust;
     uint32_t rng;
 };
 static Game G;
@@ -208,6 +209,7 @@ static void placeLapPickups(bool first) {
 static void gameStart(StageDef sd, int stage, bool endless, int endlessLevel, int carryHearts, int carryScore) {
     G = Game();
     G.sd = sd; G.stage = stage; G.endless = endless; G.endlessLevel = endlessLevel;
+    G.vehicle = tclamp(sd.world, 0, 2);
     G.rng = sd.seed * 747796405u + 2891336453u; if (!G.rng) G.rng = 1;
     trackSetup(G.tr, sd, sd.seed);
     G.time = 0; G.timeLeft = sd.timeLimit; G.countdown = 3.0f; G.started = false;
@@ -378,7 +380,7 @@ static void bossUpdate(float dt) {
 }
 
 // ---- player movement: walls slide you along and cost a heart on contact ----
-static void playerMove(float dx, float dy) {
+static bool playerMove(float dx, float dy) {
     Player& p = G.pl;
     const Track& T = G.tr;
     float len = sqrtf(dx * dx + dy * dy);
@@ -410,6 +412,43 @@ static void playerMove(float dx, float dy) {
         for (int i = 0; i < 3; i++) addP(wx, wy, rnd(-60, 60), rnd(-60, 60), 0.25f, 1.2f, 0xFF60E0FFu, true);
         if (p.invuln <= 0) playerHurt();
         else if (p.scrapeT <= 0) { sfx(SFX_SCRAPE); p.scrapeT = 0.08f; }
+    }
+    return contact;
+}
+
+// ---- vehicles: one per world, each harder to drive than the last ----
+//  0 KART:   goes exactly where the mouse goes.
+//  1 BUGGY:  the mouse sets where it WANTS to go; it catches up with a lag and slides on, so you steer ahead.
+//  2 ROCKET: the mouse is thrust. Flick to push, it drifts with almost no grip, flick back to brake. Bounces off walls.
+static const char* VEHICLE_NAMES[3] = { "KART", "DUNE BUGGY", "ROCKET" };
+static const char* VEHICLE_TIPS[3] = { "GOES EXACTLY WHERE YOUR MOUSE GOES", "HAS MOMENTUM: IT LAGS BEHIND AND SLIDES ON", "THE MOUSE IS THRUST: PUSH TO GO, PUSH BACK TO BRAKE" };
+static const float ROCKET_THRUST = 7.0f;
+static void vehicleStep(float dt, float mdx, float mdy) {
+    Player& p = G.pl;
+    int v = G.vehicle;
+    if (v == 0) { p.vx = dt > 0 ? mdx / dt : 0; p.vy = dt > 0 ? mdy / dt : 0; playerMove(mdx, mdy); return; }
+    if (v == 1) {
+        float wx = dt > 0 ? mdx / dt : 0, wy = dt > 0 ? mdy / dt : 0;
+        float k = tmin(1.0f, 5.5f * dt);
+        p.vx += (wx - p.vx) * k; p.vy += (wy - p.vy) * k;
+    } else {
+        p.vx += mdx * ROCKET_THRUST; p.vy += mdy * ROCKET_THRUST;
+        float drag = expf(-0.7f * dt); p.vx *= drag; p.vy *= drag;
+        float sp = sqrtf(p.vx * p.vx + p.vy * p.vy), vmax = 300;
+        if (sp > vmax) { p.vx *= vmax / sp; p.vy *= vmax / sp; }
+    }
+    if (playerMove(p.vx * dt, p.vy * dt)) {
+        // lose the speed going into the wall; the rocket bounces off it
+        TFrame f = trackFrame(G.tr, p.s);
+        float sg = p.latN > 0 ? 1.0f : -1.0f, nx = f.nx * sg, ny = f.ny * sg;
+        float into = p.vx * nx + p.vy * ny;
+        if (into > 0) { float b = v == 2 ? 1.6f : 1.15f; p.vx -= nx * into * b; p.vy -= ny * into * b; }
+        p.vx *= 0.85f; p.vy *= 0.85f;
+    }
+    if (v == 2) {
+        float th = sqrtf(mdx * mdx + mdy * mdy);
+        G.thrust = lerpf(G.thrust, tmin(1.0f, th / 4), tmin(1.0f, dt * 12));
+        if (th > 0.4f && rnd() < 0.8f) addP(p.x - cosf(p.heading) * 6, p.y - sinf(p.heading) * 6, -p.vx * 0.3f + rnd(-20, 20), -p.vy * 0.3f + rnd(-20, 20), 0.3f, 1.8f, 0xFF30A0FFu, true, 3);
     }
 }
 
@@ -489,7 +528,7 @@ static void gameUpdate(float dt, float mdx, float mdy) {
 
     // move
     float ox = p.x, oy = p.y;
-    playerMove(mdx, mdy);
+    vehicleStep(dt, mdx, mdy);
     float mv = sqrtf((p.x - ox) * (p.x - ox) + (p.y - oy) * (p.y - oy));
     p.speed = lerpf(p.speed, dt > 0 ? mv / dt : 0, tmin(1.0f, dt * 10));
     p.trailT -= dt;
@@ -666,4 +705,15 @@ static void botDelta(float dt, float& dx, float& dy, float speed) {
     float ex = tx - p.x, ey = ty - p.y, l = sqrtf(ex * ex + ey * ey);
     float step = speed * dt;
     if (l > 0.01f) { dx = ex / l * tmin(step, l); dy = ey / l * tmin(step, l); } else { dx = dy = 0; }
+    // turn "move by this much" into the input the current vehicle needs to do that
+    if (dt <= 0) return;
+    float vdx = dx / dt, vdy = dy / dt;
+    if (G.vehicle == 1) {
+        float k = tmin(1.0f, 5.5f * dt);
+        dx = (p.vx + (vdx - p.vx) / k) * dt; dy = (p.vy + (vdy - p.vy) / k) * dt;
+    } else if (G.vehicle == 2) {
+        dx = (vdx - p.vx * expf(-0.7f * dt)) / ROCKET_THRUST; dy = (vdy - p.vy * expf(-0.7f * dt)) / ROCKET_THRUST;
+    }
+    float m = sqrtf(dx * dx + dy * dy), cap = 60;
+    if (m > cap) { dx *= cap / m; dy *= cap / m; }
 }

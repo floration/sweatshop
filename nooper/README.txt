@@ -25,6 +25,14 @@ CONTROLS
   Music on/off ............ M
   Fullscreen .............. F11 or Alt+Enter
 
+VEHICLES (one per world, each harder to drive)
+  Green Mile - KART ......... goes exactly where your mouse goes
+  Dust Bowl  - DUNE BUGGY ... has momentum: it lags behind your mouse and slides on after you stop,
+                              so you steer a little ahead of where you want to be
+  Night Loop - ROCKET ....... the mouse is thrust, not position: push to speed up, push the other way
+                              to brake. Almost no grip, and it bounces off walls
+  Endless mode uses the vehicle of whichever world the level is in.
+
 ON THE TRACK
   Crawlers ......... purple bugs that wander along the track
   Spinners ......... rotating striped bars across the road

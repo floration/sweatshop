@@ -131,6 +131,43 @@ static void drawCar(float x, float y, float a, uint32_t body, float sc = 1, floa
     at(-4.9f, 0, ox, oy); boxRot(ox, oy, 0.7f * sc, 3.6f * sc, a, C(30, 30, 34), alpha);
     at(0, 0, ox, oy); boxRot(ox, oy, 5.2f * sc, 0.6f * sc, a, C(30, 30, 34), 0.8f * alpha);
 }
+// dune buggy: open frame, roll cage, big knobbly wheels sticking out
+static void drawBuggy(float x, float y, float a, float sc = 1, float alpha = 1) {
+    float ux = cosf(a), uy = sinf(a), vx = -uy, vy = ux;
+    auto at = [&](float al, float ac, float& ox, float& oy) { ox = x + (ux * al + vx * ac) * sc; oy = y + (uy * al + vy * ac) * sc; };
+    float ox, oy;
+    boxRot(x + 2, y + 2, 6.0f * sc, 4.6f * sc, a, C(0, 0, 0), 0.35f * alpha);
+    for (int i = 0; i < 4; i++) {
+        at(i < 2 ? 3.6f : -3.4f, (i & 1) ? 4.4f : -4.4f, ox, oy);
+        boxRot(ox, oy, 2.2f * sc, 1.5f * sc, a, C(20, 18, 16), alpha);
+        boxRot(ox, oy, 2.2f * sc, 0.4f * sc, a, C(70, 64, 56), alpha);
+    }
+    boxRot(x, y, 5.0f * sc, 2.4f * sc, a, C(236, 110, 30), alpha);
+    at(4.2f, 0, ox, oy); boxRot(ox, oy, 1.0f * sc, 3.2f * sc, a, C(60, 56, 50), alpha);
+    at(-0.6f, 0, ox, oy); boxRot(ox, oy, 2.2f * sc, 2.8f * sc, a, C(40, 36, 34), alpha);
+    at(-0.6f, 0, ox, oy); boxRot(ox, oy, 1.2f * sc, 1.6f * sc, a, C(250, 220, 120), alpha);
+    at(-4.6f, 0, ox, oy); boxRot(ox, oy, 0.8f * sc, 2.0f * sc, a, C(90, 90, 96), alpha);
+}
+// rocket: long thin dart with fins and a glowing nozzle
+static void drawRocket(float x, float y, float a, float thrust, float sc = 1, float alpha = 1) {
+    float ux = cosf(a), uy = sinf(a), vx = -uy, vy = ux;
+    auto P = [&](float al, float ac, float& ox, float& oy) { ox = x + (ux * al + vx * ac) * sc; oy = y + (uy * al + vy * ac) * sc; };
+    float ax, ay, bx, by, cx, cy, dx, dy;
+    if (thrust > 0.05f) { P(-7.5f, 0, ax, ay); glow(ax, ay, 4 + thrust * 6, C(80, 180, 255), 0.6f + thrust); }
+    P(7, 0, ax, ay); P(-6, 3, bx, by); P(-6, -3, cx, cy);
+    triBlend(ax + 2, ay + 2, bx + 2, by + 2, cx + 2, cy + 2, C(0, 0, 0), 0.35f * alpha);
+    P(-3, 2.5f, ax, ay); P(-7, 5.5f, bx, by); P(-6.5f, 1.5f, cx, cy); triBlend(ax, ay, bx, by, cx, cy, C(255, 50, 150), alpha);
+    P(-3, -2.5f, ax, ay); P(-7, -5.5f, bx, by); P(-6.5f, -1.5f, cx, cy); triBlend(ax, ay, bx, by, cx, cy, C(255, 50, 150), alpha);
+    P(7.5f, 0, ax, ay); P(-6, 2.4f, bx, by); P(-6, -2.4f, cx, cy); triBlend(ax, ay, bx, by, cx, cy, C(220, 230, 245), alpha);
+    P(7.5f, 0, ax, ay); P(1, 1.0f, bx, by); P(1, -1.0f, cx, cy); triBlend(ax, ay, bx, by, cx, cy, C(255, 60, 140), alpha);
+    P(-1, 0, dx, dy); boxRot(dx, dy, 1.6f * sc, 0.9f * sc, a, C(40, 200, 255), alpha);
+    P(-6.6f, 0, dx, dy); boxRot(dx, dy, 0.8f * sc, 1.6f * sc, a, C(60, 60, 70), alpha);
+}
+static void drawVehicle(int v, float x, float y, float a, float thrust, float sc = 1) {
+    if (v == 1) drawBuggy(x, y, a, sc);
+    else if (v == 2) drawRocket(x, y, a, thrust, sc);
+    else drawCar(x, y, a, C(255, 210, 40), sc);
+}
 static const char* HEART_ROWS[6] = { ".##.##.", "#######", "#######", ".#####.", "..###..", "...#..." };
 static void drawHeart(int x, int y, uint32_t c, bool empty) {
     for (int r = 0; r < 6; r++) for (int i = 0; i < 7; i++) if (HEART_ROWS[r][i] == '#') {
@@ -335,7 +372,7 @@ static void drawWorld(float time) {
     if (!(G.failed && G.failReason == 0)) {
         bool blink = p.invuln > 0 && fmodf(time, 0.12f) < 0.06f;
         float sc = G.shrinkT > 0 ? 0.6f : 1.0f;
-        if (!blink) drawCar(p.x, p.y, p.heading, G.sd.world == 2 ? C(60, 255, 200) : C(255, 210, 40), sc);
+        if (!blink) drawVehicle(G.vehicle, p.x, p.y, p.heading, G.thrust, sc);
         if (G.shield) { ring(p.x, p.y, 9, 1.2f, C(255, 220, 80), 0.6f + 0.2f * sinf(time * 8)); glow(p.x, p.y, 12, C(255, 200, 80), 0.25f); }
     }
     for (auto& e : G.en) if (e.type == E_CHASER) drawEnemy(e, time);
