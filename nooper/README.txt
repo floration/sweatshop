@@ -1,19 +1,22 @@
 NOOPER
 ======
 A top-down mouse racing game. Your mouse IS the steering: move it and the little car moves the same way.
-The racetrack is never the same shape for long. It bends, breathes, narrows, spins and reshapes itself
-while you drive, and the car rides along with it. Touch a wall and you lose a heart.
+The road is generated as you drive: a glowing paver lays new track out in front of you, and the old end
+crumbles away behind you, so every run is a different road. The camera follows you along it.
+Touch a wall (or the crumbled end) and you lose a heart.
 
 Raw C++17 and Vulkan, no libraries. Windows.
 Run nooper_prebuilt.exe. Progress is saved to nooper.sav next to the exe.
 
 HOW TO PLAY
-  Pick a stage on the map, click to start, wait for GO, then drive laps in the direction of the arrows.
-  Finish all the laps before the clock runs out. Three hearts per stage.
+  Pick a stage on the map, click to start, wait for GO, then follow the road.
+  A stage is a few LEGS long (yellow checkpoint lines between them); reach the checkered finish line
+  before the clock runs out. The bar at the top shows how far there is to go. Three hearts per stage.
+  Enemies, gems and perks are placed on each new stretch of road as it is laid.
   Walls, enemies, blockages and bullets each cost a heart (you blink for a moment after a hit).
   Faster finish = better medal (bronze, silver, gold).
 
-  Boss stages: no laps. Glowing CORES appear on the track ahead of you. Drive through one and it fires
+  Boss stages: no finish line, the road goes on and the boss glides along beside you. Glowing CORES appear on the track ahead of you. Drive through one and it fires
   a bolt into the boss. Empty its health bar before time runs out. Bosses get meaner at half health.
 
 CONTROLS
@@ -40,13 +43,13 @@ ON THE TRACK
   Gates ............ red barriers with a sliding gap; thread the gap
   Pulsers .......... red circles that grow and shrink
   Cones ............ sit still, just don't hit them
-  Turrets .......... towers in the infield that shoot at you
+  Turrets .......... towers beside the road that shoot at you once you get close
   Chasers .......... spiky red balls that home in from off-screen, then fizzle out
 
 PERKS (colored badges on the track)
   S  Shield ........ absorbs one hit
   Z  Slow-mo ....... enemies, bullets and the track slow down for 6 s
-  W  Wide load ..... the track gets 50% wider for 8 s
+  W  Wide load ..... the road gets 35% wider for 8 s
   M  Magnet ........ pulls gems in for 10 s
   +  Heart ......... one more heart (max 5)
   T  +8 seconds .... more time on the clock

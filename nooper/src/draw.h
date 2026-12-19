@@ -8,20 +8,21 @@ static void buildBg(int world) {
     g_bgWorld = world;
     for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) {
         uint32_t h = hash2(x, y), c;
+        // every pattern repeats exactly every W x H pixels so the ground can scroll forever
         if (world == 0) {
-            bool stripe = ((x + y * 2) / 36) & 1;
+            bool stripe = ((x + y * 2) / 40) & 1;
             c = stripe ? C(78, 146, 64) : C(68, 132, 58);
             c = shade(c, 0.93f + (h & 15) * 0.009f);
             if (h % 1301 == 0) c = (h >> 8) & 1 ? C(250, 250, 240) : C(255, 220, 70);
         } else if (world == 1) {
-            float v = sinf(x * 0.045f + sinf(y * 0.021f) * 2.5f + y * 0.09f);
+            float v = sinf(x * (TAU * 5 / W) + sinf(y * (TAU / H)) * 2.5f + y * (TAU * 5 / H));
             c = mixc(C(220, 176, 110), C(196, 146, 88), 0.5f + 0.5f * v);
             c = shade(c, 0.95f + (h & 7) * 0.012f);
             if (h % 2003 == 0) c = C(150, 110, 70);
         } else {
             // night streets between blocks
             c = shade(C(22, 18, 34), 0.9f + (h & 7) * 0.02f);
-            if ((x % 80 == 39 || y % 64 == 31) && ((x + y) / 4) % 2 == 0) c = C(70, 64, 40);
+            if ((x % 80 == 39 || y % 72 == 35) && ((x + y) / 4) % 2 == 0) c = C(70, 64, 40);
         }
         g_bg[y * W + x] = c;
     }
@@ -29,14 +30,14 @@ static void buildBg(int world) {
     memcpy(FB, g_bg, sizeof FB);
     if (world == 0) {
         for (int i = 0; i < 46; i++) {
-            float x = frange(s, 0, W), y = frange(s, 20, H), r = frange(s, 6, 12);
+            float r = frange(s, 6, 12), x = frange(s, r + 2, W - r - 6), y = frange(s, r + 2, H - r - 6);
             circleBlend(x + 3, y + 3, r, C(20, 50, 20), 0.5f);
             circleFill(x, y, r, C(38, 92, 40)); circleFill(x - r * 0.25f, y - r * 0.25f, r * 0.6f, C(56, 120, 52));
             circleFill(x - r * 0.4f, y - r * 0.4f, r * 0.25f, C(90, 160, 80));
         }
     } else if (world == 1) {
         for (int i = 0; i < 30; i++) {
-            float x = frange(s, 0, W), y = frange(s, 20, H);
+            float x = frange(s, 10, W - 12), y = frange(s, 12, H - 12);
             if (frand(s) < 0.5f) {
                 float r = frange(s, 3, 7);
                 circleBlend(x + 2, y + 2, r, C(90, 60, 30), 0.5f); circleFill(x, y, r, C(150, 120, 100)); circleFill(x - 1, y - 1, r * 0.6f, C(180, 150, 128));
@@ -48,11 +49,11 @@ static void buildBg(int world) {
         }
     } else if (world == 2) {
         // city blocks seen from above: rooftops with lit windows, AC units and the odd neon sign
-        for (int by = 0; by < H; by += 64) for (int bx = 0; bx < W; bx += 80) {
+        for (int by = 0; by < H; by += 72) for (int bx = 0; bx < W; bx += 80) {
             int nb = 1 + (int)(xrand(s) % 3);
             for (int k = 0; k < nb; k++) {
-                int w = 18 + (int)(xrand(s) % 40), hh = 16 + (int)(xrand(s) % 30);
-                int x0 = bx + 3 + (int)(xrand(s) % (uint32_t)tmax(1, 74 - w)), y0 = by + 3 + (int)(xrand(s) % (uint32_t)tmax(1, 58 - hh));
+                int w = 18 + (int)(xrand(s) % 40), hh = 16 + (int)(xrand(s) % 34);
+                int x0 = bx + 3 + (int)(xrand(s) % (uint32_t)tmax(1, 70 - w)), y0 = by + 3 + (int)(xrand(s) % (uint32_t)tmax(1, 62 - hh));
                 uint32_t roof = mixc(C(34, 30, 56), C(54, 44, 80), frand(s));
                 rectBlend(x0 + 3, y0 + 4, w, hh, C(0, 0, 0), 0.5f);
                 rectFill(x0, y0, w, hh, roof);
@@ -76,62 +77,97 @@ static TrackPal trackPal(int world) {
 }
 
 // band of the track between two lateral offsets (px from the centerline), for segments i0..i1
+// samples near the old end crumble away: pixels drop out more the closer they are to the edge
+static const int CRUMBLE = 18;
 template <class F> static void trackBand(const Track& T, int i0, int i1, float la, float ka, float lb, float kb, F f) {
+    i0 = tmax(i0, T.tail); i1 = tmin(i1, T.head - 1);
     for (int i = i0; i < i1; i++) {
         int a = i % TN, b = (i + 1) % TN;
+        // skip pieces that are entirely off screen
+        float mx = T.px[a], my = T.py[a];
+        if (mx < -60 || mx > W + 60 || my < -60 || my > H + 60) continue;
         float a0 = la + ka * T.hw[a], a1 = lb + kb * T.hw[a], b0 = la + ka * T.hw[b], b1 = lb + kb * T.hw[b];
+        int age = i - T.tail;
         rasterQuad(T.px[a] + T.nx[a] * a0, T.py[a] + T.ny[a] * a0, T.px[b] + T.nx[b] * b0, T.py[b] + T.ny[b] * b0,
-                   T.px[b] + T.nx[b] * b1, T.py[b] + T.ny[b] * b1, T.px[a] + T.nx[a] * a1, T.py[a] + T.ny[a] * a1, [&](int x, int y) { f(x, y, a); });
+                   T.px[b] + T.nx[b] * b1, T.py[b] + T.ny[b] * b1, T.px[a] + T.nx[a] * a1, T.py[a] + T.ny[a] * a1, [&](int x, int y) {
+                       if (age < CRUMBLE) { uint32_t h = hash2((x - G.camX) >> 1, (y - G.camY) >> 1); if ((int)(h % CRUMBLE) >= age) return; }
+                       f(x, y, i);
+                   });
+    }
+}
+// a line straight across the road at s, in `rows` rows of checks (or a plain stripe when rows == 0)
+static void roadStripe(const Track& T, float s, int rows, uint32_t a0, uint32_t a1) {
+    if (s < T.tail + CRUMBLE || s > T.head - 3) return;
+    for (int row = 0; row < tmax(1, rows); row++) {
+        float s0 = s - 1 + row * 1.0f, s1 = s0 + 1.0f;
+        TFrame a = trackFrame(T, s0), b = trackFrame(T, s1);
+        int nc = rows ? tmax(2, (int)(a.hw * 2 / 3.0f)) : 1;
+        for (int c = 0; c < nc; c++) {
+            float u0 = -1 + 2.0f * c / nc, u1 = -1 + 2.0f * (c + 1) / nc;
+            uint32_t col = ((row + c) & 1) ? a1 : a0;
+            rasterQuad(a.x + a.nx * u0 * a.hw, a.y + a.ny * u0 * a.hw, b.x + b.nx * u0 * b.hw, b.y + b.ny * u0 * b.hw,
+                       b.x + b.nx * u1 * b.hw, b.y + b.ny * u1 * b.hw, a.x + a.nx * u1 * a.hw, a.y + a.ny * u1 * a.hw, [&](int x, int y) { FB[y * W + x] = col; });
+        }
     }
 }
 
 static void drawTrack(const Track& T, int world, float time) {
     TrackPal P = trackPal(world);
+    int A = T.tail, B = T.head;
     // outer runoff
     if (P.neon) {
         auto fo = [&](int x, int y, int) { padd(x, y, P.outer, 0.5f); };
-        trackBand(T, 0, TN, 5, 1, 10, 1, fo); trackBand(T, 0, TN, -10, -1, -5, -1, fo);
+        trackBand(T, A, B, 5, 1, 10, 1, fo); trackBand(T, A, B, -10, -1, -5, -1, fo);
     } else {
-        auto fo = [&](int x, int y, int) { uint32_t h = hash2(x, y); FB[y * W + x] = shade(P.outer, 0.85f + (h & 15) * 0.015f); };
-        trackBand(T, 0, TN, 5, 1, 9, 1, fo); trackBand(T, 0, TN, -9, -1, -5, -1, fo);
+        auto fo = [&](int x, int y, int) { uint32_t h = hash2(x - G.camX, y - G.camY); FB[y * W + x] = shade(P.outer, 0.85f + (h & 15) * 0.015f); };
+        trackBand(T, A, B, 5, 1, 9, 1, fo); trackBand(T, A, B, -9, -1, -5, -1, fo);
     }
     // kerbs, alternating blocks
     auto fk = [&](int x, int y, int i) { FB[y * W + x] = ((i / 6) & 1) ? P.kerbA : P.kerbB; };
-    trackBand(T, 0, TN, 1, 1, 5, 1, fk); trackBand(T, 0, TN, -5, -1, -1, -1, fk);
+    trackBand(T, A, B, 1, 1, 5, 1, fk); trackBand(T, A, B, -5, -1, -1, -1, fk);
     // asphalt in lateral strips (keeps each triangle small)
     auto fa = [&](int x, int y, int) {
-        uint32_t h = hash2(x, y);
+        uint32_t h = hash2(x - G.camX, y - G.camY);
         FB[y * W + x] = shade(P.asphalt, 0.9f + (h & 15) * 0.012f + ((h >> 8) % 61 == 0 ? 0.25f : 0));
     };
     const int NS = 6;
     for (int k = 0; k < NS; k++) {
         float t0 = -1 + 2.0f * k / NS, t1 = -1 + 2.0f * (k + 1) / NS;
-        trackBand(T, 0, TN, 0, t0, 0, t1, fa);
+        trackBand(T, A, B, 0, t0, 0, t1, fa);
     }
     // edge lines
     auto fl = [&](int x, int y, int) { if (P.neon) padd(x, y, P.line, 0.8f); else FB[y * W + x] = P.line; };
-    trackBand(T, 0, TN, -1, 1, 1, 1, fl); trackBand(T, 0, TN, -1, -1, 1, -1, fl);
+    trackBand(T, A, B, -1, 1, 1, 1, fl); trackBand(T, A, B, -1, -1, 1, -1, fl);
     // dashed center line
-    for (int i = 0; i < TN; i += 16) trackBand(T, i, i + 6, -0.6f, 0, 0.6f, 0, [&](int x, int y, int) { pblend(x, y, P.line, 0.35f); });
+    for (int i = A - A % 16 + 16; i < B; i += 16) trackBand(T, i, i + 6, -0.6f, 0, 0.6f, 0, [&](int x, int y, int) { pblend(x, y, P.line, 0.35f); });
     // direction chevrons
-    for (int i = 34; i < TN - 20; i += 64) {
+    for (int i = A - A % 64 + 34; i < B - 8; i += 64) {
+        if (i < A + CRUMBLE) continue;
         TFrame f = trackFrame(T, (float)i), g = trackFrame(T, (float)i + 4);
         float lx = f.x + f.nx * 5, ly = f.y + f.ny * 5, rx = f.x - f.nx * 5, ry = f.y - f.ny * 5;
         lineThick(lx, ly, g.x, g.y, 1.5f, P.line, 0.22f); lineThick(rx, ry, g.x, g.y, 1.5f, P.line, 0.22f);
     }
-    // start / finish checker at s = 2
-    for (int row = 0; row < 2; row++) {
-        float s0 = 1.0f + row * 1.0f, s1 = s0 + 1.0f;
-        TFrame a = trackFrame(T, s0), b = trackFrame(T, s1);
-        int nc = tmax(2, (int)(a.hw * 2 / 3.0f));
-        for (int c = 0; c < nc; c++) {
-            float u0 = -1 + 2.0f * c / nc, u1 = -1 + 2.0f * (c + 1) / nc;
-            uint32_t col = ((row + c) & 1) ? C(20, 20, 24) : C(250, 250, 250);
-            rasterQuad(a.x + a.nx * u0 * a.hw, a.y + a.ny * u0 * a.hw, b.x + b.nx * u0 * b.hw, b.y + b.ny * u0 * b.hw,
-                       b.x + b.nx * u1 * b.hw, b.y + b.ny * u1 * b.hw, a.x + a.nx * u1 * a.hw, a.y + a.ny * u1 * a.hw, [&](int x, int y) { FB[y * W + x] = col; });
+    // start line, checkpoints, finish line
+    roadStripe(T, G.startS, 2, C(250, 250, 250), C(20, 20, 24));
+    if (G.sd.laps > 0) {
+        for (int k = 1; k < G.sd.laps; k++) roadStripe(T, G.startS + k * LEG, 0, C(255, 220, 80), 0);
+        roadStripe(T, G.goalS, 3, C(250, 250, 250), C(20, 20, 24));
+        if (G.goalS > T.tail && G.goalS < T.head - 2) {
+            TFrame f = trackFrame(T, G.goalS);
+            for (int sd = -1; sd <= 1; sd += 2) {
+                float x = f.x + f.nx * sd * (f.hw + 6), y = f.y + f.ny * sd * (f.hw + 6);
+                rectFill((int)x, (int)y - 14, 1, 14, C(230, 230, 230));
+                rectFill((int)x + 1, (int)y - 14, 7, 5, fmodf(time, 0.5f) < 0.25f ? C(255, 60, 60) : C(255, 220, 60));
+            }
         }
     }
-    (void)time;
+    // the paver: a glowing point where new road is being laid
+    if (T.head - 1 > T.tail) {
+        int r = (T.head - 1) % TN;
+        float x = T.px[r], y = T.py[r];
+        glow(x, y, 14 + sinf(time * 12) * 2, P.neon ? C(255, 80, 220) : C(255, 230, 140), 0.6f);
+        for (int k = 0; k < 2; k++) pblend((int)(x + rnd(-6, 6)), (int)(y + rnd(-6, 6)), C(255, 255, 220), 0.8f);
+    }
 }
 
 // ---- sprites ----
@@ -394,12 +430,19 @@ static void drawParticles() {
 
 static void drawWorld(float time) {
     if (g_bgWorld != G.sd.world) buildBg(G.sd.world);
-    memcpy(FB, g_bg, sizeof FB);
+    // the ground tile scrolls with the camera
+    int ox = ((G.camX % W) + W) % W, oy = ((G.camY % H) + H) % H;
+    for (int y = 0; y < H; y++) {
+        const uint32_t* src = g_bg + ((y - oy + H) % H) * W;
+        uint32_t* dst = FB + y * W;
+        memcpy(dst + ox, src, (W - ox) * sizeof(uint32_t));
+        if (ox) memcpy(dst, src + (W - ox), ox * sizeof(uint32_t));
+    }
     if (G.sd.world == 2) {
         for (int i = 0; i < 40; i++) {
             uint32_t h = hash2(i, 99);
             float tw = 0.5f + 0.5f * sinf(time * (1 + (h & 3)) + i);
-            glow((float)(h % W), (float)((h >> 12) % H), 3, C(180, 160, 255), tw * 0.6f);
+            glow((float)((h % W + ox) % W), (float)(((h >> 12) % H + oy) % H), 3, C(180, 160, 255), tw * 0.6f);
         }
     }
     drawTrack(G.tr, G.sd.world, time);
@@ -453,10 +496,17 @@ static void drawHUD(float time) {
         rectFill(bx, 12, (int)(bw * f), 1, C(255, 220, 200));
         for (int i = 1; i < (int)b.maxhp; i++) rectFill(bx + bw * i / (int)b.maxhp, 12, 1, 4, C(16, 10, 20));
     } else {
+        // distance to the finish, with a tick at each checkpoint
         int lap = tmin(G.pl.lap + 1, G.sd.laps);
         float lf = G.lapFlash > 0 ? G.lapFlash : 0;
         uint32_t lc = lf > 0 && fmodf(time, 0.2f) < 0.1f ? C(255, 255, 255) : YE;
-        textC(W / 2, 3, fmt("LAP %d/%d", lap, G.sd.laps), 2, lc, OR);
+        textC(W / 2, 2, fmt("LEG %d/%d", lap, G.sd.laps), 1, lc, OR);
+        int bw = 200, bx = W / 2 - bw / 2;
+        float f = tclamp(G.pl.bestProg / (float)(G.sd.laps * LEG), 0.0f, 1.0f);
+        rectFill(bx - 1, 11, bw + 2, 6, C(16, 10, 20));
+        rectFill(bx, 12, (int)(bw * f), 4, C(120, 220, 120)); rectFill(bx, 12, (int)(bw * f), 1, C(220, 255, 220));
+        for (int i = 1; i < G.sd.laps; i++) rectFill(bx + bw * i / G.sd.laps, 11, 1, 6, YE);
+        for (int i = 0; i < 4; i++) { rectFill(bx + bw - 4 + (i & 1) * 2, 12 + (i >> 1) * 2, 2, 2, (i == 0 || i == 3) ? C(250, 250, 250) : C(20, 20, 24)); }
     }
     float tl = G.timeLeft;
     uint32_t tc = tl < 10 && fmodf(time, 0.5f) < 0.25f ? C(255, 70, 70) : WH;

@@ -35,6 +35,10 @@ struct Game {
     bool bot, invincible;
     int vehicle; float thrust;
     int nj, nb; float bx[24], by[24]; float hitX, hitY;
+    // streaming road: where the stage starts/ends (absolute samples), how far content has been spawned
+    float startS, goalS; int spawnedTo; float acc[8], gemAcc, perkAcc;
+    // camera: the world is shifted by whole pixels; camX/camY add up the total for the scrolling ground
+    int camX, camY; float camAccX, camAccY, camDirX, camDirY, bossTX, bossTY;
     uint32_t rng;
 };
 static Game G;
@@ -55,9 +59,14 @@ static void enemyPos(Enemy& e);
 static void placeJoints();
 static void buildBody();
 // signed distance in pixels along the track from a to b
-static float alongPx(float a, float b) {
-    float d = cumAt(G.tr, b) - cumAt(G.tr, a), L = G.tr.len;
-    if (d > L / 2) d -= L; if (d < -L / 2) d += L; return d;
+static float alongPx(float a, float b) { return cumAt(G.tr, b) - cumAt(G.tr, a); }
+// no placing things on the start line, the finish line, or road that is about to crumble / not laid yet
+static bool zoneBlocked(float s, float r) {
+    if (s < G.tr.tail + 30 || s > G.tr.head - 4) return true;
+    float a = (s - G.startS) * SP;
+    if (a > -44 - r && a < 40 + r) return true;
+    if (G.sd.laps > 0 && fabsf(s - G.goalS) * SP < 24 + r) return true;
+    return false;
 }
 // how much room an object needs around it (px), for keeping things apart
 static float enemyRoom(const Enemy& e) {
@@ -71,8 +80,7 @@ static bool spotBlocked(float s, float latN, float r, const Enemy* skip = 0) {
     float x, y; trackAt(G.tr, s, latN, x, y);
     TFrame f = trackFrame(G.tr, s);
     if (fabsf(latN) * f.hw > f.hw - 3) return true;
-    float startAlong = alongPx(2, s);
-    if (startAlong > -44 - r && startAlong < 30 + r) return true;
+    if (zoneBlocked(s, r)) return true;
     for (auto& e : G.en) {
         if (&e == skip || !e.alive || e.type == E_TURRET || e.type == E_CHASER) continue;
         float al = fabsf(alongPx(e.s, s));
@@ -90,8 +98,7 @@ static bool spotBlocked(float s, float latN, float r, const Enemy* skip = 0) {
 }
 // for things that span the whole road (spinners, gates): nothing may sit within `reach` px along the track
 static bool spanBlocked(float s, float reach) {
-    float startAlong = alongPx(2, s);
-    if (startAlong > -44 - reach && startAlong < 30 + reach) return true;
+    if (zoneBlocked(s, reach)) return true;
     for (auto& e : G.en) {
         if (!e.alive || e.type == E_TURRET || e.type == E_CHASER) continue;
         float extra = (e.type == E_SPINNER) ? trackFrame(G.tr, e.s).hw : enemyRoom(e);
@@ -114,21 +121,26 @@ static bool enemyFits(const Enemy& e) {
     if (e.type == E_SPINNER || e.type == E_GATE) return !spanBlocked(e.s, enemyNeed(e));
     return !spotBlocked(e.s, e.lat, enemyNeed(e));
 }
-static void placeEnemies() {
-    const StageDef& d = G.sd;
-    std::vector<int> types;
-    for (int i = 0; i < d.crawlers; i++) types.push_back(E_CRAWLER);
-    for (int i = 0; i < d.spinners; i++) types.push_back(E_SPINNER);
-    for (int i = 0; i < d.gates; i++) types.push_back(E_GATE);
-    for (int i = 0; i < d.pulsers; i++) types.push_back(E_PULSER);
-    for (int i = 0; i < d.cones; i++) types.push_back(E_CONE);
-    for (int i = (int)types.size() - 1; i > 0; i--) std::swap(types[i], types[xrand(G.rng) % (i + 1)]);
-    int M = (int)types.size();
-    for (int k = 0; k < M; k++) {
+// one enemy of `type` somewhere in [s0, s1); nudged along until it has room, dropped if the stretch is full
+static void placeEnemyIn(int type, float s0, float s1) {
+    {
         Enemy e; memset(&e, 0, sizeof e);
-        e.type = types[k]; e.alive = true;
-        e.s = 46 + (TN - 76) * (k + 0.5f + frange(G.rng, -0.25f, 0.25f)) / M;
+        e.type = type; e.alive = true;
+        e.s = frange(G.rng, s0, s1);
         e.ph = frange(G.rng, 0, TAU);
+        if (type == E_TURRET) {
+            // turrets sit beside the road, never on top of another stretch of it
+            e.lat = frand(G.rng) < 0.5f ? -1.0f : 1.0f; e.fire = frange(G.rng, 1.0f, 2.5f); e.r = 7;
+            enemyPos(e);
+            for (int i = G.tr.tail; i < G.tr.head; i += 2) {
+                TFrame f = trackFrame(G.tr, (float)i);
+                float dx = e.x - f.x, dy = e.y - f.y;
+                if (dx * dx + dy * dy < (f.hw + 14) * (f.hw + 14)) return;
+            }
+            for (auto& o : G.en) if (o.type == E_TURRET && fabsf(o.s - e.s) < 40) return;
+            G.en.push_back(e);
+            return;
+        }
         switch (e.type) {
         case E_CRAWLER: e.lat = frange(G.rng, -0.4f, 0.4f); e.a = frange(G.rng, 0.2f, 0.5f); e.spd = frange(G.rng, 9, 20) * (frand(G.rng) < 0.5f ? -1.0f : 1.0f); e.r = 5; break;
         case E_SPINNER: e.a = frange(G.rng, 0, TAU); e.spd = frange(G.rng, 1.1f, 2.0f) * (frand(G.rng) < 0.5f ? -1.0f : 1.0f); break;
@@ -139,25 +151,19 @@ static void placeEnemies() {
         // nudge it along the track until it has room; give up on it if the stretch is crowded
         float baseS = e.s, baseLat = e.lat; bool ok = false;
         for (int tries = 0; tries < 24 && !ok; tries++) {
-            if (tries) { e.s = wrapS(baseS + ((tries & 1) ? 1 : -1) * ((tries + 1) / 2) * 3.0f); if (e.type == E_CONE || e.type == E_PULSER || e.type == E_CRAWLER) e.lat = tclamp(baseLat + frange(G.rng, -0.3f, 0.3f), -0.6f, 0.6f); }
+            if (tries) { e.s = baseS + ((tries & 1) ? 1 : -1) * ((tries + 1) / 2) * 3.0f; if (e.type == E_CONE || e.type == E_PULSER || e.type == E_CRAWLER) e.lat = tclamp(baseLat + frange(G.rng, -0.3f, 0.3f), -0.6f, 0.6f); }
             enemyPos(e);
             ok = enemyFits(e);
         }
-        if (!ok) continue;
+        if (!ok) return;
         G.en.push_back(e);
         // cones come in small clusters, staggered so the second one sits beside-and-behind the first
         if (e.type == E_CONE && frand(G.rng) < 0.6f) {
-            Enemy e2 = e; e2.s = wrapS(e.s + 7); e2.lat = tclamp(e.lat + (e.lat > 0 ? -0.5f : 0.5f), -0.65f, 0.65f);
+            Enemy e2 = e; e2.s = e.s + 7; e2.lat = tclamp(e.lat + (e.lat > 0 ? -0.5f : 0.5f), -0.65f, 0.65f);
             enemyPos(e2);
             if (enemyFits(e2)) G.en.push_back(e2);
         }
     }
-    for (int i = 0; i < d.turrets; i++) {
-        Enemy e; memset(&e, 0, sizeof e);
-        e.type = E_TURRET; e.alive = true; e.s = TN * (i + 0.3f) / tmax(1, d.turrets); e.fire = frange(G.rng, 1.5f, 3.0f); e.r = 7;
-        G.en.push_back(e);
-    }
-    for (auto& e : G.en) enemyPos(e);
 }
 static int pickPerk() {
     int pool[8]; int n = 0;
@@ -177,6 +183,7 @@ static bool gemLineN(float s0, int n) {
     for (int tries = 0; tries < 30; tries++) {
         float a = frange(G.rng, 0.2f, 0.55f), ph = frange(G.rng, 0, TAU), off = frange(G.rng, -0.2f, 0.2f);
         float s = s0 + ((tries & 1) ? 1 : -1) * ((tries + 1) / 2) * 7.0f;
+        if (s < G.tr.tail + 30 || s + 40 > G.tr.head - 4) continue;
         // gems 15 px apart in real space (samples bunch up on the inside of bends, so step until far enough)
         float gs[5], gl[5]; float gx = 0, gy = 0; float cur = s;
         for (int i = 0; i < n; i++) {
@@ -195,19 +202,107 @@ static bool gemLineN(float s0, int n) {
 // a single pickup somewhere in [s0, s1] ahead, on a free spot
 static bool placeFree(int type, float s0, float s1, float latMax) {
     float r = type == P_GEM ? 3.0f : type == P_CORE ? 8.0f : 7.0f;
+    s1 = tmin(s1, G.tr.head - 6.0f); s0 = tmax(s0, G.tr.tail + 30.0f);
+    if (s1 <= s0) return false;
     for (int tries = 0; tries < 40; tries++) {
         float s = frange(G.rng, s0, s1), lat = frange(G.rng, -latMax, latMax);
         if (!spotBlocked(s, lat, r)) { addPickup(type, s, lat); return true; }
     }
     return false;
 }
-// fills the stretch of track that is ahead of the player, away from where they are now
-static void placeLapPickups(bool first) {
-    float base = G.pl.s;
-    int lines = first ? 4 : 2;
-    for (int i = 0; i < lines; i++) gemLine(base + 60 + (TN - 120) * (i + frand(G.rng) * 0.6f) / lines);
-    int perks = first ? 2 : 1;
-    for (int i = 0; i < perks; i++) placeFree(pickPerk(), base + 90, base + TN - 60, 0.4f);
+// fills a freshly laid stretch of road [s0, s1) with this stage's mix: densities are "per leg"
+static const int CHUNK = 50;
+static void spawnChunk(float s0, float s1) {
+    const StageDef& d = G.sd;
+    float f = (s1 - s0) / LEG;
+    if (!d.boss) {
+        int cnt[6] = { d.crawlers, d.spinners, d.gates, d.pulsers, d.cones, d.turrets };
+        int ty[6] = { E_CRAWLER, E_SPINNER, E_GATE, E_PULSER, E_CONE, E_TURRET };
+        // big pieces first so the little ones fill in around them
+        int order[6] = { 1, 2, 3, 0, 4, 5 };
+        for (int oi = 0; oi < 6; oi++) {
+            int i = order[oi];
+            G.acc[i] += cnt[i] * f;
+            while (G.acc[i] >= 1) { G.acc[i] -= 1; placeEnemyIn(ty[i], s0, s1); }
+        }
+        G.perkAcc += 1.3f * f;
+        while (G.perkAcc >= 1) { G.perkAcc -= 1; placeFree(pickPerk(), s0, s1, 0.4f); }
+    }
+    G.gemAcc += (d.boss ? 1.5f : 3.0f) * f;
+    while (G.gemAcc >= 1) { G.gemAcc -= 1; gemLine(frange(G.rng, s0, s1 - 20)); }
+}
+
+// ---- camera: the car stays on screen with the road ahead in view by sliding the whole world ----
+static void worldShift(int dx, int dy) {
+    if (!dx && !dy) return;
+    float fx = (float)dx, fy = (float)dy;
+    trackShift(G.tr, fx, fy);
+    Player& p = G.pl;
+    p.x += fx; p.y += fy;
+    for (int j = 0; j < 2; j++) { p.jx[j] += fx; p.jy[j] += fy; }
+    for (int i = 0; i < G.nb; i++) { G.bx[i] += fx; G.by[i] += fy; }
+    G.hitX += fx; G.hitY += fy;
+    for (auto& e : G.en) { e.x += fx; e.y += fy; }
+    for (auto& q : G.pk) { q.x += fx; q.y += fy; }
+    for (auto& b : G.bu) { b.x += fx; b.y += fy; }
+    for (auto& q : G.pa) { q.x += fx; q.y += fy; }
+    for (auto& b : G.bolts) { b.x0 += fx; b.y0 += fy; }
+    G.boss.x += fx; G.boss.y += fy;
+    G.camX += dx; G.camY += dy;
+}
+static void cameraUpdate(float dt, bool snap) {
+    Player& p = G.pl;
+    float ax, ay; trackAt(G.tr, p.s + 45, 0, ax, ay);
+    float dx = ax - p.x, dy = ay - p.y, l = sqrtf(dx * dx + dy * dy);
+    if (l > 1) { dx /= l; dy /= l; } else { dx = G.camDirX; dy = G.camDirY; }
+    float kd = snap ? 1.0f : tmin(1.0f, dt * 2.2f);
+    G.camDirX += (dx - G.camDirX) * kd; G.camDirY += (dy - G.camDirY) * kd;
+    float tx = W * 0.5f - G.camDirX * 100, ty = H * 0.5f + 8 - G.camDirY * 62;
+    float ex = tx - p.x, ey = ty - p.y;
+    if (snap) { G.camAccX = ex; G.camAccY = ey; }
+    else {
+        float k = tmin(1.0f, dt * 3.5f);
+        G.camAccX += ex * k; G.camAccY += ey * k;
+        // never let the car get near the screen edge
+        float m = 56;
+        if (p.x + G.camAccX < m) G.camAccX = m - p.x;
+        if (p.x + G.camAccX > W - m) G.camAccX = W - m - p.x;
+        if (p.y + G.camAccY < m) G.camAccY = m - p.y;
+        if (p.y + G.camAccY > H - m + 10) G.camAccY = H - m + 10 - p.y;
+    }
+    int ix = (int)floorf(G.camAccX + 0.5f), iy = (int)floorf(G.camAccY + 0.5f);
+    G.camAccX -= ix; G.camAccY -= iy;
+    worldShift(ix, iy);
+    // bosses hover beside the road ahead of you
+    float px = -G.camDirY, py = G.camDirX;
+    G.bossTX = tclamp(W * 0.5f + G.camDirX * 80 + px * 85, 60.0f, W - 60.0f);
+    G.bossTY = tclamp(H * 0.5f + 8 + G.camDirY * 48 + py * 60, 64.0f, H - 52.0f);
+}
+static void spawnAhead() {
+    while (G.spawnedTo + CHUNK <= G.tr.head - 50) {
+        if (G.spawnedTo < G.goalS - 10) spawnChunk((float)G.spawnedTo, (float)(G.spawnedTo + CHUNK));
+        G.spawnedTo += CHUNK;
+    }
+}
+// lays new road ahead of the car and lets the old end crumble away behind it
+static void roadStream() {
+    Track& T = G.tr; Player& p = G.pl;
+    trackGrow(T, (int)p.s + AHEAD);
+    float back = p.s;
+    for (int j = 0; j < G.nj; j++) back = tmin(back, p.js[j] - 20);
+    int newTail = tmin((int)back - BEHIND, T.head - 40);
+    static const uint32_t DEBRIS[3] = { 0xFF544A48u, 0xFF445062u, 0xFF32161Cu };
+    while (T.tail < newTail) {
+        // a few chunks of asphalt fall off the end
+        for (int k = 0; k < 2; k++) {
+            float x, y; trackAt(T, (float)T.tail, frange(G.rng, -1, 1), x, y);
+            addP(x, y, rnd(-15, 15), rnd(-15, 15), rnd(0.4f, 0.8f), rnd(1.5f, 3.0f), DEBRIS[tclamp(G.sd.world, 0, 2)], false, 3);
+        }
+        T.tail++;
+    }
+    for (auto& e : G.en) if (e.type != E_CHASER && e.alive && e.s < T.tail + 3) { e.alive = false; burst(e.x, e.y, 6, 30, 0xFF808080u, 0.3f, false); }
+    for (auto& q : G.pk) if (!q.free && q.alive && q.s < T.tail + 3) q.alive = false;
+    spawnAhead();
 }
 
 static void gameStart(StageDef sd, int stage, bool endless, int endlessLevel, int carryHearts, int carryScore) {
@@ -222,19 +317,23 @@ static void gameStart(StageDef sd, int stage, bool endless, int endlessLevel, in
     G.shake = G.hitFlash = 0; G.chaserT = 4; G.coreT = 1.5f; G.perkT = 8; G.msgT = 0; G.endT = 0; G.lapFlash = 0;
     G.cleared = G.failed = false; G.failReason = 0; G.medal = 0; G.bot = false; G.invincible = false;
     Player& p = G.pl;
-    p.s = 2; p.latN = 0; p.r = G.vehicle == 0 ? 3.0f : G.vehicle == 1 ? 4.0f : 4.4f; p.prog = 0; p.bestProg = 0; p.invuln = 0; p.lap = 0; p.hits = 0; p.speed = 0;
+    G.startS = 56; G.goalS = sd.laps > 0 ? G.startS + sd.laps * LEG : 1e9f;
+    G.spawnedTo = (int)G.startS + 30;
+    for (int i = 0; i < 8; i++) G.acc[i] = frand(G.rng) * 0.8f;
+    G.gemAcc = 0.6f; G.perkAcc = 0.5f;
+    p.s = G.startS; p.latN = 0; p.r = G.vehicle == 0 ? 3.0f : G.vehicle == 1 ? 4.0f : 4.4f; p.prog = 0; p.bestProg = 0; p.invuln = 0; p.lap = 0; p.hits = 0; p.speed = 0;
     trackAt(G.tr, p.s, 0, p.x, p.y);
     TFrame f = trackFrame(G.tr, p.s); p.heading = atan2f(f.ty, f.tx);
     G.nj = G.vehicle == 0 ? 0 : G.vehicle == 1 ? 1 : 2;
     placeJoints(); buildBody();
     if (sd.boss) {
-        Boss& b = G.boss; b.kind = sd.boss; b.maxhp = b.hp = (float)sd.bossHp; b.alive = true; b.x = G.tr.cx; b.y = G.tr.cy;
+        Boss& b = G.boss; b.kind = sd.boss; b.maxhp = b.hp = (float)sd.bossHp; b.alive = true;
         b.atk = 2.5f; b.atk2 = 4; b.phase = 1; b.shuffleT = 9;
-        for (int i = 0; i < 2; i++) gemLine(p.s + 120 + i * 180);
-    } else {
-        placeEnemies();
-        placeLapPickups(true);
     }
+    // point the camera at the start right away, then lay content on the road already in view
+    cameraUpdate(0, true);
+    if (sd.boss) { G.boss.x = G.bossTX; G.boss.y = G.bossTY; }
+    spawnAhead();
 }
 
 // ---- damage ----
@@ -262,7 +361,7 @@ static void enemyPos(Enemy& e) {
     case E_CRAWLER: trackAt(T, e.s, tclamp(e.lat + e.a * sinf(e.ph + e.t * 2.1f), -0.8f, 0.8f), e.x, e.y); break;
     case E_SPINNER: case E_GATE: trackAt(T, e.s, 0, e.x, e.y); break;
     case E_PULSER: case E_CONE: trackAt(T, e.s, e.lat, e.x, e.y); break;
-    case E_TURRET: { float x, y; trackAt(T, e.s, 0, x, y); e.x = T.cx + (x - T.cx) * 0.58f; e.y = T.cy + (y - T.cy) * 0.58f; } break;
+    case E_TURRET: { TFrame f = trackFrame(T, e.s); float o = (T.baseW + 20) * e.lat; e.x = f.x + f.nx * o; e.y = f.y + f.ny * o; } break;
     default: break;
     }
 }
@@ -287,10 +386,10 @@ static void spawnChaser(float x, float y) {
     Enemy e; memset(&e, 0, sizeof e); e.type = E_CHASER; e.alive = true; e.x = x; e.y = y; e.r = 5; e.life = 8.5f; G.en.push_back(e);
 }
 static void spawnCrawlerNear(float ds) {
-    Enemy e; memset(&e, 0, sizeof e); e.type = E_CRAWLER; e.alive = true; e.s = wrapS(G.pl.s + ds); e.lat = frange(G.rng, -0.3f, 0.3f);
+    Enemy e; memset(&e, 0, sizeof e); e.type = E_CRAWLER; e.alive = true; e.s = G.pl.s + ds; e.lat = frange(G.rng, -0.3f, 0.3f);
     e.a = 0.4f; e.spd = (ds > 0 ? -1.0f : 1.0f) * frange(G.rng, 14, 22); e.r = 5; e.ph = frange(G.rng, 0, TAU); e.life = 14;
     float base = e.s; bool ok = false;
-    for (int t = 0; t < 12 && !ok; t++) { e.s = wrapS(base + (t & 1 ? 1 : -1) * ((t + 1) / 2) * 4.0f); enemyPos(e); ok = !spotBlocked(e.s, e.lat, 9); }
+    for (int t = 0; t < 12 && !ok; t++) { e.s = base + (t & 1 ? 1 : -1) * ((t + 1) / 2) * 4.0f; enemyPos(e); ok = !spotBlocked(e.s, e.lat, 9); }
     if (!ok) return;
     burst(e.x, e.y, 14, 50, 0xFF30C0FFu, 0.4f); G.en.push_back(e);
 }
@@ -332,21 +431,25 @@ static void bossUpdate(float dt) {
     const Track& T = G.tr;
     bool p2 = b.phase == 2;
     b.shuffleT -= dt;
-    if (b.shuffleT <= 0 && (G.sd.shuffle || b.kind == 3)) { b.shuffleT = b.kind == 3 ? 8.0f : 11.0f; trackReshape(G.tr, G.rng); say("THE TRACK SHIFTS"); }
+    if (b.shuffleT <= 0 && (G.sd.shuffle || b.kind == 3)) { b.shuffleT = b.kind == 3 ? 8.0f : 11.0f; trackReshape(G.tr, G.rng); say("THE ROAD TWISTS"); }
+    // bosses glide along beside you
+    float gk = tmin(1.0f, dt * 1.6f);
+    float hx = b.x + (G.bossTX - b.x) * gk, hy = b.y + (G.bossTY - b.y) * gk;
+    (void)T;
     if (b.kind == 1) {
-        b.x = T.cx; b.y = T.cy;
+        b.x = hx; b.y = hy;
         b.ang += (p2 ? 1.3f : 0.8f) * dt * k;
         b.atk -= dt * k;
         if (b.atk <= 0) { ringShot(b.x, b.y, p2 ? 16 : 12, p2 ? 58.0f : 46.0f, b.ang, 0xFF3070FFu); b.atk = p2 ? 1.8f : 2.5f; }
         b.atk2 -= dt * k;
         if (b.atk2 <= 0) {
             int c = 0; for (auto& e : G.en) if (e.alive && e.type == E_CRAWLER) c++;
-            if (c < 6) { spawnCrawlerNear(frange(G.rng, 100, 150)); spawnCrawlerNear(-frange(G.rng, 100, 150)); }
+            if (c < 6) { spawnCrawlerNear(frange(G.rng, 70, 110)); spawnCrawlerNear(frange(G.rng, 140, 190)); }
             b.atk2 = p2 ? 5.5f : 7.5f;
             if (p2) { float a = angToPlayer(b.x, b.y); for (int i = -1; i <= 1; i++) fireBullet(b.x, b.y, a + i * 0.18f, 70, 0xFF50B0FFu); }
         }
     } else if (b.kind == 2) {
-        b.x = T.cx; b.y = T.cy + sinf(b.t * 1.3f) * 4;
+        b.x = hx; b.y = hy + sinf(b.t * 1.3f) * 0.3f;
         b.atk -= dt * k;
         if (b.atk <= 0 && G.lz.empty()) {
             float a = angToPlayer(b.x, b.y);
@@ -365,8 +468,9 @@ static void bossUpdate(float dt) {
             sfx(SFX_SHOOT); b.atk2 = p2 ? 1.2f : 1.8f;
         }
     } else {
-        float rx = T.R0 * T.SX * 0.33f, ry = T.R0 * T.SY * 0.2f;
-        b.x = T.cx + cosf(b.t * 0.45f) * rx; b.y = T.cy + sinf(b.t * 0.7f) * ry;
+        // the King circles around his spot instead of holding still
+        b.x = hx; b.y = hy;
+        G.boss.x += cosf(b.t * 1.1f) * 0.6f; G.boss.y += sinf(b.t * 1.5f) * 0.4f;
         b.atk -= dt * k;
         if (b.atk <= 0 && G.lz.empty()) {
             int st = b.step++ % 4;
@@ -431,6 +535,8 @@ static bool playerMove(float dx, float dy) {
     for (int i = 0; i < steps; i++) {
         float nx = p.x + sx, ny = p.y + sy;
         Proj q = trackProject(T, nx, ny, (int)p.s, 14);
+        // the crumbled end of the road is a wall too
+        if (q.s < T.tail + 3) { contact = true; G.hitX = nx; G.hitY = ny; break; }
         float lim = tmax(0.8f, q.hw - p.r);
         if (fabsf(q.lat) > lim) {
             contact = true; G.hitX = nx; G.hitY = ny;
@@ -522,10 +628,11 @@ static void gameUpdate(float dt, float mdx, float mdy) {
     for (auto& q : G.pa) { q.x += q.vx * dt; q.y += q.vy * dt; float d = tmax(0.0f, 1 - q.drag * dt); q.vx *= d; q.vy *= d; q.life -= dt; }
     G.pa.erase(std::remove_if(G.pa.begin(), G.pa.end(), [](const Particle& q) { return q.life <= 0; }), G.pa.end());
 
-    // the track keeps morphing even during the countdown so you can read where it is going
-    float wideTarget = G.wideT > 0 ? 1.5f : 1.0f;
+    float wideTarget = G.wideT > 0 ? 1.35f : 1.0f;
     bool live = !G.cleared && !G.failed && G.countdown <= 0;
+    roadStream();
     trackUpdate(G.tr, dt, G.countdown > 0 ? 0.3f : k, wideTarget);
+    cameraUpdate(dt, false);
 
     // carry the car with the track so a shifting wall never teleports into you
     trackAt(G.tr, p.s, p.latN, p.x, p.y);
@@ -584,18 +691,16 @@ static void gameUpdate(float dt, float mdx, float mdy) {
         addP(p.x - cosf(p.heading) * 4, p.y - sinf(p.heading) * 4, rnd(-8, 8), rnd(-8, 8), 0.35f, 1.3f, G.sd.world == 2 ? 0xFFFF40FFu : 0xFFB0B0B0u, G.sd.world == 2, 3);
     }
 
-    // laps
+    // legs: a checkpoint every LEG samples, the finish line after the last one
     p.bestProg = tmax(p.bestProg, p.prog);
-    int lap = (int)floorf(p.prog / TN);
+    int lap = (int)floorf(p.prog / LEG);
     if (lap > p.lap) {
         p.lap = lap;
         if (!G.sd.boss) {
             if (p.lap >= G.sd.laps) { stageCleared(); return; }
             sfx(SFX_LAP); G.lapFlash = 1.2f;
-            say(p.lap == G.sd.laps - 1 ? "FINAL LAP" : "LAP");
+            say(p.lap == G.sd.laps - 1 ? "FINAL LEG" : "CHECKPOINT");
             if (G.sd.shuffle) trackReshape(G.tr, G.rng);
-            for (auto& q : G.pk) if (q.type != P_GEM) q.alive = false;
-            placeLapPickups(false);
         }
     }
 
@@ -628,7 +733,9 @@ static void gameUpdate(float dt, float mdx, float mdy) {
                 if (!laneHit) { float dx = o.x - e.x, dy = o.y - e.y; laneHit = dx * dx + dy * dy < reach * reach; }
                 if (laneHit) { e.spd = -e.spd; break; }
             }
-            e.s = wrapS(e.s + e.spd * dt * k); enemyPos(e);
+            if (e.s < G.tr.tail + 12 && e.spd < 0) e.spd = -e.spd;
+            if (e.s > G.tr.head - 6 && e.spd > 0) e.spd = -e.spd;
+            e.s = e.s + e.spd * dt * k; enemyPos(e);
             if (e.life > 0) { e.life -= dt; if (e.life <= 0) { e.alive = false; burst(e.x, e.y, 10, 40, 0xFF30C0FFu); } }
             if (bodyHitCircle(e.x, e.y, e.r)) playerHurt();
         } break;
@@ -653,7 +760,9 @@ static void gameUpdate(float dt, float mdx, float mdy) {
             if (bodyHitCircle(e.x, e.y, e.r)) playerHurt();
         } break;
         case E_TURRET: {
-            e.fire -= dt * k;
+            // only shoots once it's on screen and you are in range
+            bool inRange = e.x > 0 && e.x < W && e.y > 0 && e.y < H && (e.x - p.x) * (e.x - p.x) + (e.y - p.y) * (e.y - p.y) < 240 * 240;
+            if (inRange) e.fire -= dt * k;
             if (e.fire <= 0) { fireBullet(e.x, e.y, angToPlayer(e.x, e.y), 72, 0xFF30A0FFu, 2.5f); sfx(SFX_SHOOT); e.fire = frange(G.rng, 2.2f, 3.2f); }
         } break;
         case E_CHASER: {
@@ -676,7 +785,7 @@ static void gameUpdate(float dt, float mdx, float mdy) {
         if (G.chaserT <= 0) {
             G.chaserT = 1.0f / G.sd.chaser * frange(G.rng, 0.7f, 1.3f);
             int c = 0; for (auto& e : G.en) if (e.type == E_CHASER) c++;
-            if (c < 3) { float a = rnd(0, TAU); spawnChaser(G.tr.cx + cosf(a) * 400, G.tr.cy + sinf(a) * 230); }
+            if (c < 3) { float a = rnd(0, TAU); spawnChaser(W * 0.5f + cosf(a) * 400, H * 0.5f + sinf(a) * 230); }
         }
     }
 
@@ -721,8 +830,7 @@ static void gameUpdate(float dt, float mdx, float mdy) {
         G.perkT -= dt;
         if (G.perkT <= 0) {
             G.perkT = 12; int c = 0; for (auto& q : G.pk) if (q.type != P_GEM && q.type != P_CORE) c++;
-            if (c < 2) placeFree(pickPerk(), p.s + 80, p.s + 300, 0.4f);
-            gemLine(p.s + frange(G.rng, 100, 300));
+            if (c < 2) placeFree(pickPerk(), p.s + 80, p.s + 220, 0.4f);
         }
     }
 }

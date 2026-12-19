@@ -161,7 +161,7 @@ static void runShots() {
         StageDef d = CAMPAIGN[10]; d.cones = d.crawlers = d.spinners = d.gates = d.pulsers = d.turrets = 0; d.chaser = 0; d.world = v; d.timeLimit = 999; d.morph = 0;
         gameStart(d, 0, false, 0, 0, 0); setScene(SC_PLAY); G.invincible = true; G.countdown = 0; G.started = true;
         int frames = 0, touching = 0;
-        while (G.pl.prog < TN && frames < 60 * 60) {
+        while (G.pl.prog < LEG && frames < 60 * 60) {
             float tx, ty; trackAt(G.tr, G.pl.s + 4, 0, tx, ty);
             float ex = tx - G.pl.x, ey = ty - G.pl.y, l = sqrtf(ex * ex + ey * ey) + 1e-4f, st = 2.0f;
             int hitsBefore = G.pl.hits; float inv = G.pl.invuln;
