@@ -31,9 +31,12 @@ CONTROLS
 VEHICLES (one per world, each bigger and harder to fit through the bends)
   Green Mile - KART ......... tiny, goes exactly where your mouse goes
   Dust Bowl  - LONG TRUCK ... the cab follows your mouse and the long rigid bed drags behind it.
-                              The WHOLE truck has to stay on the road: the back cuts corners, so swing wide
+                              The back cuts corners, so swing wide
   Night City - SEMI ......... a cab towing a long trailer on a hitch. The trailer follows late and
-                              cuts every corner even harder. Any part touching a wall or a hazard hurts
+                              cuts every corner even harder
+  Only the CAB gets hurt by enemies, bullets and lasers. The bed/trailer just has to stay on the road:
+  if it grinds along a wall you get sparks and a moment to pull it off before it costs a heart.
+  Their worlds have wider roads, gentler bends and a bit less clutter to make room.
   All three still move 1:1 with your mouse (Windows speed). Shrink makes the truck/semi shorter too.
   Endless mode uses the vehicle of whichever world the level is in.
 
@@ -72,4 +75,6 @@ BUILDING
   The font ("Kerb") is hand-drawn for this game in src\font.h. Sound and music are synthesized live.
 
   Self-test: create an empty file obj\autotest and build.bat also runs "nooper.exe --shots", where bots
-  play every stage through the real simulation and screenshots go to test_results\.
+  play every stage through the real simulation and screenshots go to test_results\. It also has a
+  careful bot that CAN get hurt (it plans a second ahead and dodges) play every stage 4 times with
+  that stage's vehicle, to check each stage is actually beatable (test_results\log.txt, "mortal" lines).

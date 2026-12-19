@@ -151,9 +151,12 @@ static float trackHW(const Track& T, int i) {
 static void trackSetup(Track& T, const StageDef& sd, uint32_t seed) {
     T = Track();
     T.gs = seed * 2246822519u + 3266489917u; if (!T.gs) T.gs = 1;
-    T.baseW = sd.width; T.pulse = sd.pulse; T.wob = T.wobNow = sd.wobble; T.harm = (float)sd.harm;
-    T.clear = 2 * (sd.width * 1.3f + 9) + 4;
-    T.rmin = tmax(T.clear * 0.5f + 2, 36.0f + 6 * sd.world);
+    // the bigger the world's vehicle, the wider the road, the less it breathes and the gentler the bends
+    static const float WIDEN[3] = { 0, 4, 6 }, RMIN[3] = { 38, 58, 72 }, PULSE[3] = { 1.0f, 0.5f, 0.4f };
+    int v = tclamp(sd.world, 0, 2);
+    T.baseW = sd.width + WIDEN[v]; T.pulse = sd.pulse * PULSE[v]; T.wob = T.wobNow = sd.wobble; T.harm = (float)sd.harm;
+    T.clear = 2 * (T.baseW * 1.3f + 9) + 4;
+    T.rmin = tmax(T.clear * 0.5f + 2, RMIN[v]);
     T.gh = frange(T.gs, 0, TAU); T.gx = 0; T.gy = 0;
     // a straight run-up so the start line (and a long trailer) has room
     T.gkT = 0; T.gk = 0; T.segLeft = 80;

@@ -178,6 +178,20 @@ static void runShots() {
         LOG("vehicle %-10s: one lap down the middle of the Hairpin Hell track = %d frames, body touched a wall on %d of them", VEHICLE_NAMES[v], frames, touching);
         drawWorld(5); shot(fmt("vehicle_%d", v).c_str());
     }
+    // is every stage actually beatable? a careful bot that can get hurt plays each one a few times
+    for (int si = 0; si < NSTAGES; si++) {
+        int wins = 0; int causes[HURT_N] = {}; float tsum = 0; int hearts = 0;
+        for (int run = 0; run < 4; run++) {
+            StageDef d = CAMPAIGN[si]; d.seed += run * 7777;
+            gameStart(d, si, false, 0, 0, 0); setScene(SC_PLAY); G.bot = true;
+            float t = 0;
+            while (!G.failed && !G.cleared && t < d.timeLimit + 2) { float dx = 0, dy = 0; if (G.countdown <= 0) botDelta(1 / 60.0f, dx, dy, 120); gameUpdate(1 / 60.0f, dx, dy); t += 1 / 60.0f; }
+            if (G.cleared) { wins++; tsum += t; hearts += G.hearts; }
+            for (int c = 0; c < HURT_N; c++) causes[c] += G.hurtBy[c];
+        }
+        std::string cs; for (int c = 0; c < HURT_N; c++) if (causes[c]) cs += fmt(" %s=%d", HURT_NAMES[c], causes[c]);
+        LOG("mortal %2d %-15s %-10s won %d/4  avg time %.1f  hearts left %d  hits:%s", si + 1, CAMPAIGN[si].name, VEHICLE_NAMES[CAMPAIGN[si].world], wins, wins ? tsum / wins : 0.0f, hearts, cs.c_str());
+    }
     // a non-invincible bot on stage 2 to see that hits and failing work
     startStage(1); setScene(SC_PLAY); G.bot = true;
     for (int i = 0; i < 60 * 80 && !G.failed && !G.cleared; i++) { float dx = 0, dy = 0; if (G.countdown <= 0) botDelta(1 / 60.0f, dx, dy, 260); gameUpdate(1 / 60.0f, dx, dy); }
