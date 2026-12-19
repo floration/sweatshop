@@ -1,0 +1,425 @@
+#pragma once
+// Rendering of the world: ground, the morphing track, everything on it, bosses and the HUD.
+
+static uint32_t g_bg[W * H];
+static int g_bgWorld = -1;
+
+static void buildBg(int world) {
+    g_bgWorld = world;
+    for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) {
+        uint32_t h = hash2(x, y), c;
+        if (world == 0) {
+            bool stripe = ((x + y * 2) / 36) & 1;
+            c = stripe ? C(78, 146, 64) : C(68, 132, 58);
+            c = shade(c, 0.93f + (h & 15) * 0.009f);
+            if (h % 1301 == 0) c = (h >> 8) & 1 ? C(250, 250, 240) : C(255, 220, 70);
+        } else if (world == 1) {
+            float v = sinf(x * 0.045f + sinf(y * 0.021f) * 2.5f + y * 0.09f);
+            c = mixc(C(220, 176, 110), C(196, 146, 88), 0.5f + 0.5f * v);
+            c = shade(c, 0.95f + (h & 7) * 0.012f);
+            if (h % 2003 == 0) c = C(150, 110, 70);
+        } else {
+            c = mixc(C(14, 8, 30), C(34, 8, 46), y / (float)H);
+            if (x % 14 == 0 && y % 14 == 0) c = C(70, 36, 104);
+            if (h % 1700 == 0) c = C(200, 200, 255);
+        }
+        g_bg[y * W + x] = c;
+    }
+    uint32_t s = 777 + world * 13;
+    memcpy(FB, g_bg, sizeof FB);
+    if (world == 0) {
+        for (int i = 0; i < 46; i++) {
+            float x = frange(s, 0, W), y = frange(s, 20, H), r = frange(s, 6, 12);
+            circleBlend(x + 3, y + 3, r, C(20, 50, 20), 0.5f);
+            circleFill(x, y, r, C(38, 92, 40)); circleFill(x - r * 0.25f, y - r * 0.25f, r * 0.6f, C(56, 120, 52));
+            circleFill(x - r * 0.4f, y - r * 0.4f, r * 0.25f, C(90, 160, 80));
+        }
+    } else if (world == 1) {
+        for (int i = 0; i < 30; i++) {
+            float x = frange(s, 0, W), y = frange(s, 20, H);
+            if (frand(s) < 0.5f) {
+                float r = frange(s, 3, 7);
+                circleBlend(x + 2, y + 2, r, C(90, 60, 30), 0.5f); circleFill(x, y, r, C(150, 120, 100)); circleFill(x - 1, y - 1, r * 0.6f, C(180, 150, 128));
+            } else {
+                rectBlend((int)x + 2, (int)y - 6, 3, 14, C(90, 60, 30), 0.5f);
+                rectFill((int)x - 1, (int)y - 9, 3, 14, C(60, 130, 70)); rectFill((int)x - 4, (int)y - 5, 2, 5, C(60, 130, 70)); rectFill((int)x + 2, (int)y - 7, 2, 4, C(60, 130, 70));
+                rectFill((int)x - 4, (int)y - 1, 4, 1, C(60, 130, 70)); rectFill((int)x, (int)y - 4, 4, 1, C(60, 130, 70));
+            }
+        }
+    }
+    memcpy(g_bg, FB, sizeof FB);
+}
+
+struct TrackPal { uint32_t outer, kerbA, kerbB, line, asphalt; bool neon; };
+static TrackPal trackPal(int world) {
+    if (world == 1) return { C(170, 128, 86), C(240, 120, 30), C(252, 236, 200), C(255, 244, 214), C(98, 80, 68), false };
+    if (world == 2) return { C(90, 20, 110), C(255, 40, 200), C(40, 220, 255), C(150, 255, 255), C(28, 22, 50), true };
+    return { C(158, 150, 134), C(224, 44, 44), C(244, 244, 244), C(252, 252, 252), C(72, 74, 84), false };
+}
+
+// band of the track between two lateral offsets (px from the centerline), for segments i0..i1
+template <class F> static void trackBand(const Track& T, int i0, int i1, float la, float ka, float lb, float kb, F f) {
+    for (int i = i0; i < i1; i++) {
+        int a = i % TN, b = (i + 1) % TN;
+        float a0 = la + ka * T.hw[a], a1 = lb + kb * T.hw[a], b0 = la + ka * T.hw[b], b1 = lb + kb * T.hw[b];
+        rasterQuad(T.px[a] + T.nx[a] * a0, T.py[a] + T.ny[a] * a0, T.px[b] + T.nx[b] * b0, T.py[b] + T.ny[b] * b0,
+                   T.px[b] + T.nx[b] * b1, T.py[b] + T.ny[b] * b1, T.px[a] + T.nx[a] * a1, T.py[a] + T.ny[a] * a1, [&](int x, int y) { f(x, y, a); });
+    }
+}
+
+static void drawTrack(const Track& T, int world, float time) {
+    TrackPal P = trackPal(world);
+    // outer runoff
+    if (P.neon) {
+        auto fo = [&](int x, int y, int) { padd(x, y, P.outer, 0.5f); };
+        trackBand(T, 0, TN, 5, 1, 10, 1, fo); trackBand(T, 0, TN, -10, -1, -5, -1, fo);
+    } else {
+        auto fo = [&](int x, int y, int) { uint32_t h = hash2(x, y); FB[y * W + x] = shade(P.outer, 0.85f + (h & 15) * 0.015f); };
+        trackBand(T, 0, TN, 5, 1, 9, 1, fo); trackBand(T, 0, TN, -9, -1, -5, -1, fo);
+    }
+    // kerbs, alternating blocks
+    auto fk = [&](int x, int y, int i) { FB[y * W + x] = ((i / 6) & 1) ? P.kerbA : P.kerbB; };
+    trackBand(T, 0, TN, 1, 1, 5, 1, fk); trackBand(T, 0, TN, -5, -1, -1, -1, fk);
+    // asphalt in lateral strips (keeps each triangle small)
+    auto fa = [&](int x, int y, int) {
+        uint32_t h = hash2(x, y);
+        FB[y * W + x] = shade(P.asphalt, 0.9f + (h & 15) * 0.012f + ((h >> 8) % 61 == 0 ? 0.25f : 0));
+    };
+    const int NS = 6;
+    for (int k = 0; k < NS; k++) {
+        float t0 = -1 + 2.0f * k / NS, t1 = -1 + 2.0f * (k + 1) / NS;
+        trackBand(T, 0, TN, 0, t0, 0, t1, fa);
+    }
+    // edge lines
+    auto fl = [&](int x, int y, int) { if (P.neon) padd(x, y, P.line, 0.8f); else FB[y * W + x] = P.line; };
+    trackBand(T, 0, TN, -1, 1, 1, 1, fl); trackBand(T, 0, TN, -1, -1, 1, -1, fl);
+    // dashed center line
+    for (int i = 0; i < TN; i += 16) trackBand(T, i, i + 6, -0.6f, 0, 0.6f, 0, [&](int x, int y, int) { pblend(x, y, P.line, 0.35f); });
+    // direction chevrons
+    for (int i = 34; i < TN - 20; i += 64) {
+        TFrame f = trackFrame(T, (float)i), g = trackFrame(T, (float)i + 4);
+        float lx = f.x + f.nx * 5, ly = f.y + f.ny * 5, rx = f.x - f.nx * 5, ry = f.y - f.ny * 5;
+        lineThick(lx, ly, g.x, g.y, 1.5f, P.line, 0.22f); lineThick(rx, ry, g.x, g.y, 1.5f, P.line, 0.22f);
+    }
+    // start / finish checker at s = 2
+    for (int row = 0; row < 2; row++) {
+        float s0 = 1.0f + row * 1.0f, s1 = s0 + 1.0f;
+        TFrame a = trackFrame(T, s0), b = trackFrame(T, s1);
+        int nc = tmax(2, (int)(a.hw * 2 / 3.0f));
+        for (int c = 0; c < nc; c++) {
+            float u0 = -1 + 2.0f * c / nc, u1 = -1 + 2.0f * (c + 1) / nc;
+            uint32_t col = ((row + c) & 1) ? C(20, 20, 24) : C(250, 250, 250);
+            rasterQuad(a.x + a.nx * u0 * a.hw, a.y + a.ny * u0 * a.hw, b.x + b.nx * u0 * b.hw, b.y + b.ny * u0 * b.hw,
+                       b.x + b.nx * u1 * b.hw, b.y + b.ny * u1 * b.hw, a.x + a.nx * u1 * a.hw, a.y + a.ny * u1 * a.hw, [&](int x, int y) { FB[y * W + x] = col; });
+        }
+    }
+    (void)time;
+}
+
+// ---- sprites ----
+static void drawCar(float x, float y, float a, uint32_t body, float sc = 1, float alpha = 1) {
+    float ux = cosf(a), uy = sinf(a), vx = -uy, vy = ux;
+    auto at = [&](float al, float ac, float& ox, float& oy) { ox = x + (ux * al + vx * ac) * sc; oy = y + (uy * al + vy * ac) * sc; };
+    float ox, oy;
+    boxRot(x + 2, y + 2, 5.5f * sc, 3.6f * sc, a, C(0, 0, 0), 0.35f * alpha);
+    uint32_t tire = C(24, 24, 28);
+    for (int i = 0; i < 4; i++) { at(i < 2 ? 3.0f : -3.0f, (i & 1) ? 3.4f : -3.4f, ox, oy); boxRot(ox, oy, 1.6f * sc, 1.0f * sc, a, tire, alpha); }
+    boxRot(x, y, 5.2f * sc, 3.0f * sc, a, body, alpha);
+    at(3.4f, 0, ox, oy); boxRot(ox, oy, 1.6f * sc, 2.4f * sc, a, shade(body, 0.75f), alpha);
+    at(-0.3f, 0, ox, oy); boxRot(ox, oy, 1.4f * sc, 2.0f * sc, a, C(30, 40, 60), alpha);
+    at(0.2f, -0.8f, ox, oy); pblend((int)ox, (int)oy, C(160, 200, 255), alpha);
+    at(-4.9f, 0, ox, oy); boxRot(ox, oy, 0.7f * sc, 3.6f * sc, a, C(30, 30, 34), alpha);
+    at(0, 0, ox, oy); boxRot(ox, oy, 5.2f * sc, 0.6f * sc, a, C(30, 30, 34), 0.8f * alpha);
+}
+static const char* HEART_ROWS[6] = { ".##.##.", "#######", "#######", ".#####.", "..###..", "...#..." };
+static void drawHeart(int x, int y, uint32_t c, bool empty) {
+    for (int r = 0; r < 6; r++) for (int i = 0; i < 7; i++) if (HEART_ROWS[r][i] == '#') {
+        rectFill(x + i - 1, y + r - 1, 3, 3, C(16, 10, 20));
+    }
+    for (int r = 0; r < 6; r++) for (int i = 0; i < 7; i++) if (HEART_ROWS[r][i] == '#') {
+        uint32_t cc = empty ? C(70, 60, 70) : (r == 1 && i < 3 ? C(255, 190, 190) : c);
+        pset(x + i, y + r, cc);
+    }
+}
+
+static void drawPickup(const Pickup& q, float time) {
+    float bob = sinf(q.t * 4) * 1.0f;
+    float x = q.x, y = q.y + bob;
+    if (q.type == P_GEM) {
+        glow(x, y, 7, C(255, 200, 60), 0.25f);
+        triFill(x, y - 4, x + 3, y, x, y + 4, C(255, 196, 40)); triFill(x, y - 4, x, y + 4, x - 3, y, C(255, 232, 120));
+        pset((int)x - 1, (int)(y - 1), C(255, 255, 255));
+    } else if (q.type == P_CORE) {
+        float p = 0.5f + 0.5f * sinf(time * 8);
+        glow(x, y, 16 + p * 4, C(255, 255, 200), 0.5f);
+        ring(x, y, 7 + p * 2, 1.2f, C(255, 255, 255), 0.8f);
+        circleFill(x, y, 3.5f, C(255, 255, 255));
+        for (int i = 0; i < 4; i++) { float a = time * 3 + i * PI / 2; lineThick(x, y, x + cosf(a) * 8, y + sinf(a) * 8, 1, C(255, 240, 160), 0.6f); }
+    } else {
+        uint32_t c = PERK_COL[q.type];
+        glow(x, y, 12, c, 0.35f);
+        circleBlend(x + 1.5f, y + 1.5f, 6.5f, C(0, 0, 0), 0.35f);
+        circleFill(x, y, 6.5f, C(20, 14, 24)); circleFill(x, y, 5.5f, c); circleFill(x - 1, y - 1.5f, 3, mixc(c, C(255, 255, 255), 0.4f));
+        char s[2] = { PERK_ICON[q.type], 0 };
+        int w = textW(s, 1); text((int)x - w / 2, (int)y - 3, s, 1, C(255, 255, 255), C(230, 230, 240));
+    }
+}
+
+static void drawEnemy(const Enemy& e, float time) {
+    const Track& T = G.tr;
+    switch (e.type) {
+    case E_CRAWLER: {
+        TFrame f = trackFrame(T, e.s);
+        float dir = e.spd > 0 ? 1.0f : -1.0f, a = atan2f(f.ty * dir, f.tx * dir);
+        circleBlend(e.x + 2, e.y + 2, 5, C(0, 0, 0), 0.35f);
+        float ux = cosf(a), uy = sinf(a), vx = -uy, vy = ux;
+        for (int i = -1; i <= 1; i++) for (int sd = -1; sd <= 1; sd += 2) {
+            float w = sinf(e.t * 18 + i * 2 + sd) * 1.5f;
+            float bx = e.x + ux * i * 2.5f, by = e.y + uy * i * 2.5f;
+            lineThick(bx, by, bx + vx * sd * 6.5f + ux * w, by + vy * sd * 6.5f + uy * w, 1, C(40, 16, 50));
+        }
+        circleFill(e.x, e.y, 5, C(110, 30, 140)); circleFill(e.x - 0.8f, e.y - 1, 3.6f, C(186, 80, 214));
+        pset((int)(e.x + ux * 3 + vx * 1.5f), (int)(e.y + uy * 3 + vy * 1.5f), C(255, 255, 255));
+        pset((int)(e.x + ux * 3 - vx * 1.5f), (int)(e.y + uy * 3 - vy * 1.5f), C(255, 255, 255));
+    } break;
+    case E_SPINNER: {
+        float ax, ay, bx, by; spinnerEnds(e, ax, ay, bx, by);
+        lineThick(ax + 2, ay + 2, bx + 2, by + 2, 4, C(0, 0, 0), 0.35f);
+        lineThick(ax, ay, bx, by, 4, C(250, 204, 40));
+        for (int i = 0; i < 6; i++) {
+            float t0 = (i + 0.25f) / 6, t1 = (i + 0.6f) / 6;
+            lineThick(lerpf(ax, bx, t0), lerpf(ay, by, t0), lerpf(ax, bx, t1), lerpf(ay, by, t1), 4, C(30, 24, 20));
+        }
+        circleFill(e.x, e.y, 4, C(60, 60, 70)); circleFill(e.x, e.y, 2, C(200, 200, 210));
+    } break;
+    case E_GATE: {
+        TFrame f = trackFrame(T, e.s);
+        float gc = gateGap(e) * f.hw, gh = gateHalf(), lim = f.hw + 2;
+        float l0 = -lim, l1 = gc - gh, r0 = gc + gh, r1 = lim;
+        auto P = [&](float l, float& x, float& y) { x = f.x + f.nx * l; y = f.y + f.ny * l; };
+        float x0, y0, x1, y1;
+        float pulse = 0.6f + 0.4f * sinf(time * 10);
+        if (l1 > l0) { P(l0, x0, y0); P(l1, x1, y1); lineThick(x0 + 2, y0 + 2, x1 + 2, y1 + 2, 3.5f, C(0, 0, 0), 0.35f); lineThick(x0, y0, x1, y1, 3.5f, C(255, 70, 50)); glow(x1, y1, 6, C(255, 80, 60), pulse * 0.6f); circleFill(x1, y1, 2.2f, C(255, 230, 220)); }
+        if (r1 > r0) { P(r0, x0, y0); P(r1, x1, y1); lineThick(x0 + 2, y0 + 2, x1 + 2, y1 + 2, 3.5f, C(0, 0, 0), 0.35f); lineThick(x0, y0, x1, y1, 3.5f, C(255, 70, 50)); glow(x0, y0, 6, C(255, 80, 60), pulse * 0.6f); circleFill(x0, y0, 2.2f, C(255, 230, 220)); }
+    } break;
+    case E_PULSER: {
+        TFrame f = trackFrame(T, e.s);
+        float r = pulserR(e, f.hw);
+        circleBlend(e.x, e.y, r, C(255, 40, 70), 0.35f);
+        ring(e.x, e.y, r, 1.5f, C(255, 120, 140), 0.95f);
+        glow(e.x, e.y, r * 0.7f + 3, C(255, 60, 90), 0.6f);
+        circleFill(e.x, e.y, 2, C(255, 230, 230));
+    } break;
+    case E_CONE: {
+        circleBlend(e.x + 2, e.y + 2, 4, C(0, 0, 0), 0.4f);
+        circleFill(e.x, e.y, 4, C(255, 120, 20)); ring(e.x, e.y, 2.8f, 1, C(255, 255, 255)); circleFill(e.x - 0.5f, e.y - 0.5f, 1.2f, C(255, 200, 120));
+    } break;
+    case E_TURRET: {
+        float a = angToPlayer(e.x, e.y);
+        circleBlend(e.x + 2, e.y + 2, 7, C(0, 0, 0), 0.4f);
+        circleFill(e.x, e.y, 7, C(50, 52, 62)); circleFill(e.x, e.y, 5.5f, C(100, 104, 120));
+        lineThick(e.x, e.y, e.x + cosf(a) * 9, e.y + sinf(a) * 9, 3, C(40, 40, 48));
+        if (e.fire < 0.5f) glow(e.x + cosf(a) * 9, e.y + sinf(a) * 9, 7, C(255, 160, 60), (0.5f - e.fire) * 2);
+        circleFill(e.x, e.y, 2.5f, e.fire < 0.5f ? C(255, 200, 80) : C(255, 70, 50));
+    } break;
+    case E_CHASER: {
+        float al = e.life < 1 ? e.life : 1;
+        circleBlend(e.x + 2, e.y + 2, 5, C(0, 0, 0), 0.35f * al);
+        for (int i = 0; i < 8; i++) {
+            float a = e.t * 4 + i * TAU / 8, a2 = a + 0.3f, a3 = a - 0.3f;
+            triBlend(e.x + cosf(a) * 8, e.y + sinf(a) * 8, e.x + cosf(a2) * 4, e.y + sinf(a2) * 4, e.x + cosf(a3) * 4, e.y + sinf(a3) * 4, C(255, 60, 40), al);
+        }
+        circleBlend(e.x, e.y, 5, C(200, 30, 30), al);
+        float a = atan2f(e.vy, e.vx);
+        pblend((int)(e.x + cosf(a + 0.5f) * 2.5f), (int)(e.y + sinf(a + 0.5f) * 2.5f), C(255, 255, 255), al);
+        pblend((int)(e.x + cosf(a - 0.5f) * 2.5f), (int)(e.y + sinf(a - 0.5f) * 2.5f), C(255, 255, 255), al);
+    } break;
+    }
+}
+
+static void drawBoss(float time) {
+    Boss& b = G.boss;
+    if (!b.alive) return;
+    bool fl = b.flash > 0 && fmodf(time, 0.08f) < 0.04f;
+    float jx = b.dying ? rnd(-2, 2) : 0, jy = b.dying ? rnd(-2, 2) : 0;
+    float x = b.x + jx, y = b.y + jy;
+    float pa = angToPlayer(b.x, b.y);
+    if (b.kind == 1) {
+        circleBlend(x + 4, y + 5, 27, C(0, 0, 0), 0.35f);
+        uint32_t metal = fl ? C(255, 255, 255) : C(120, 124, 136), dark = fl ? C(230, 230, 230) : C(70, 72, 84);
+        for (int i = 0; i < 12; i++) {
+            float a = b.ang + i * TAU / 12;
+            boxRot(x + cosf(a) * 23, y + sinf(a) * 23, 4.5f, 3.4f, a, dark);
+        }
+        circleFill(x, y, 22, metal); ring(x, y, 22, 1.5f, dark);
+        for (int i = 0; i < 6; i++) { float a = -b.ang * 0.5f + i * TAU / 6; circleFill(x + cosf(a) * 14, y + sinf(a) * 14, 3, dark); }
+        circleFill(x, y, 10, C(40, 30, 36)); glow(x, y, 16, C(255, 60, 40), b.phase == 2 ? 0.9f : 0.5f);
+        circleFill(x + cosf(pa) * 3, y + sinf(pa) * 3, 4.5f, C(255, 70, 40)); circleFill(x + cosf(pa) * 3, y + sinf(pa) * 3, 2, C(255, 230, 200));
+    } else if (b.kind == 2) {
+        for (int i = 0; i < 9; i++) {
+            float a = i * TAU / 9 + sinf(time * 0.7f) * 0.2f, px = x, py = y;
+            for (int sgm = 1; sgm <= 6; sgm++) {
+                float aa = a + sinf(time * 2.5f + i + sgm * 0.7f) * 0.25f, r = 22 + sgm * 4.5f;
+                float nx = x + cosf(aa) * r, ny = y + sinf(aa) * r;
+                lineThick(px, py, nx, ny, 4.5f - sgm * 0.55f, fl ? C(255, 255, 255) : C(90, 40, 110));
+                px = nx; py = ny;
+            }
+        }
+        circleBlend(x + 4, y + 5, 26, C(0, 0, 0), 0.35f);
+        circleFill(x, y, 26, fl ? C(255, 255, 255) : C(236, 226, 206));
+        ring(x, y, 26, 2, C(120, 60, 110));
+        float ix = x + cosf(pa) * 9, iy = y + sinf(pa) * 7;
+        bool charging = false; for (auto& l : G.lz) if (l.warn > 0) charging = true;
+        circleFill(ix, iy, 11, b.phase == 2 ? C(220, 40, 90) : C(140, 60, 200));
+        circleFill(ix, iy, 5 + (charging ? 1.5f : 0), C(10, 6, 14));
+        circleFill(ix - 3, iy - 3, 2, C(255, 255, 255));
+        float blink = fmodf(time, 4.0f);
+        if (blink < 0.15f) { rectBlend((int)x - 26, (int)y - 26, 52, 52, C(90, 40, 110), 0.9f); }
+    } else {
+        circleBlend(x + 4, y + 6, 24, C(0, 0, 0), 0.35f);
+        uint32_t robe = fl ? C(255, 255, 255) : C(110, 40, 170);
+        circleFill(x, y, 22, robe); circleFill(x - 5, y - 6, 12, fl ? C(255, 255, 255) : C(150, 80, 210));
+        for (int i = 0; i < 10; i++) { float a = i * TAU / 10; circleFill(x + cosf(a) * 21, y + sinf(a) * 21 + 1, 2.5f, C(250, 250, 250)); }
+        float ex = cosf(pa) * 2, ey = sinf(pa) * 2;
+        circleFill(x - 7 + ex, y - 2 + ey, 4, C(255, 255, 255)); circleFill(x + 7 + ex, y - 2 + ey, 4, C(255, 255, 255));
+        circleFill(x - 7 + ex * 1.5f, y - 2 + ey * 1.5f, 2, C(10, 10, 10)); circleFill(x + 7 + ex * 1.5f, y - 2 + ey * 1.5f, 2, C(10, 10, 10));
+        for (int i = -6; i <= 6; i++) pset((int)x + i, (int)(y + 8 + (i * i) / 12.0f), C(20, 10, 30));
+        uint32_t gold = C(255, 200, 40), goldD = C(200, 140, 20);
+        float cy = y - 22;
+        rectFill((int)x - 13, (int)cy - 1, 27, 6, goldD); rectFill((int)x - 13, (int)cy - 1, 27, 4, gold);
+        for (int i = 0; i < 4; i++) { float px = x - 13 + i * 8.66f; triFill(px - 3, cy, px + 3, cy, px, cy - 9, gold); circleFill(px, cy - 9, 1.6f, C(255, 80, 80)); }
+        circleFill(x, cy + 1.5f, 2, C(80, 200, 255));
+    }
+    if (b.phase == 2 && !b.dying) glow(x, y, 40, C(255, 40, 60), 0.15f + 0.1f * sinf(time * 6));
+}
+
+static void drawLasers(float time) {
+    for (auto& l : G.lz) {
+        float x0 = G.boss.x, y0 = G.boss.y, x1 = x0 + cosf(l.ang) * 800, y1 = y0 + sinf(l.ang) * 800;
+        if (l.warn > 0) {
+            float f = 0.25f + 0.25f * sinf(time * 40);
+            lineThick(x0, y0, x1, y1, 1.2f, C(255, 80, 120), f + (l.warn < 0.3f ? 0.3f : 0));
+        } else {
+            lineThick(x0, y0, x1, y1, l.width + 4, C(255, 40, 120), 0.35f);
+            lineThick(x0, y0, x1, y1, l.width, C(255, 90, 170), 0.85f);
+            lineThick(x0, y0, x1, y1, l.width * 0.35f, C(255, 240, 255), 1);
+        }
+    }
+}
+
+static void drawParticles() {
+    for (auto& q : G.pa) {
+        float a = q.life / q.max;
+        if (q.add) glow(q.x, q.y, q.size * 2.2f, q.col, a);
+        else rectBlend((int)(q.x - q.size * 0.5f), (int)(q.y - q.size * 0.5f), (int)ceilf(q.size), (int)ceilf(q.size), q.col, a * 0.8f);
+    }
+}
+
+static void drawWorld(float time) {
+    if (g_bgWorld != G.sd.world) buildBg(G.sd.world);
+    memcpy(FB, g_bg, sizeof FB);
+    if (G.sd.world == 2) {
+        for (int i = 0; i < 40; i++) {
+            uint32_t h = hash2(i, 99);
+            float tw = 0.5f + 0.5f * sinf(time * (1 + (h & 3)) + i);
+            glow((float)(h % W), (float)((h >> 12) % H), 3, C(180, 160, 255), tw * 0.6f);
+        }
+    }
+    drawTrack(G.tr, G.sd.world, time);
+    for (auto& q : G.pk) drawPickup(q, time);
+    for (auto& e : G.en) if (e.type != E_CHASER) drawEnemy(e, time);
+    drawBoss(time);
+    drawLasers(time);
+    // car
+    Player& p = G.pl;
+    if (!(G.failed && G.failReason == 0)) {
+        bool blink = p.invuln > 0 && fmodf(time, 0.12f) < 0.06f;
+        float sc = G.shrinkT > 0 ? 0.6f : 1.0f;
+        if (!blink) drawCar(p.x, p.y, p.heading, G.sd.world == 2 ? C(60, 255, 200) : C(255, 210, 40), sc);
+        if (G.shield) { ring(p.x, p.y, 9, 1.2f, C(255, 220, 80), 0.6f + 0.2f * sinf(time * 8)); glow(p.x, p.y, 12, C(255, 200, 80), 0.25f); }
+    }
+    for (auto& e : G.en) if (e.type == E_CHASER) drawEnemy(e, time);
+    for (auto& b : G.bu) { glow(b.x, b.y, b.r * 2.6f, b.col, 0.7f); circleFill(b.x, b.y, b.r, b.col); circleFill(b.x - 0.5f, b.y - 0.5f, b.r * 0.5f, C(255, 255, 255)); }
+    drawParticles();
+}
+
+static void applyShake() {
+    int sx = (int)roundf(rnd(-1, 1) * G.shake * 0.5f), sy = (int)roundf(rnd(-1, 1) * G.shake * 0.5f);
+    if (sx == 0 && sy == 0) return;
+    static uint32_t tmp[W * H];
+    memcpy(tmp, FB, sizeof FB);
+    for (int y = 0; y < H; y++) {
+        int yy = tclamp(y - sy, 0, H - 1);
+        for (int x = 0; x < W; x++) FB[y * W + x] = tmp[yy * W + tclamp(x - sx, 0, W - 1)];
+    }
+}
+
+static std::string fmtTime(float t) {
+    if (t < 0) t = 0;
+    int m = (int)(t / 60); float s = t - m * 60;
+    return fmt("%d:%04.1f", m, s);
+}
+
+static void drawHUD(float time) {
+    const uint32_t WH = C(255, 255, 255), GR = C(190, 190, 210), YE = C(255, 220, 80), OR = C(255, 150, 40);
+    rectBlend(0, 0, W, 19, C(10, 6, 16), 0.55f);
+    std::string tag = G.endless ? fmt("ENDLESS %d", G.endlessLevel) : fmt("STAGE %d", G.stage + 1);
+    text(5, 3, tag, 1, YE, OR);
+    text(5, 11, G.sd.name, 1, WH, GR);
+    if (G.sd.boss) {
+        Boss& b = G.boss;
+        int bw = 200, bx = W / 2 - bw / 2;
+        textC(W / 2, 2, BOSS_NAMES[b.kind], 1, C(255, 120, 140), C(255, 60, 90));
+        rectFill(bx - 1, 11, bw + 2, 6, C(16, 10, 20));
+        float f = tmax(0.0f, b.hp) / b.maxhp;
+        rectFill(bx, 12, (int)(bw * f), 4, b.phase == 2 ? C(255, 60, 90) : C(255, 120, 60));
+        rectFill(bx, 12, (int)(bw * f), 1, C(255, 220, 200));
+        for (int i = 1; i < (int)b.maxhp; i++) rectFill(bx + bw * i / (int)b.maxhp, 12, 1, 4, C(16, 10, 20));
+    } else {
+        int lap = tmin(G.pl.lap + 1, G.sd.laps);
+        float lf = G.lapFlash > 0 ? G.lapFlash : 0;
+        uint32_t lc = lf > 0 && fmodf(time, 0.2f) < 0.1f ? C(255, 255, 255) : YE;
+        textC(W / 2, 3, fmt("LAP %d/%d", lap, G.sd.laps), 2, lc, OR);
+    }
+    float tl = G.timeLeft;
+    uint32_t tc = tl < 10 && fmodf(time, 0.5f) < 0.25f ? C(255, 70, 70) : WH;
+    textR(W - 6, 3, fmtTime(tl), 2, tc, tl < 10 ? C(255, 90, 90) : GR);
+    // hearts + shield
+    for (int i = 0; i < G.maxHearts; i++) if (i < G.hearts || i < 3) drawHeart(6 + i * 10, 24, C(255, 60, 80), i >= G.hearts);
+    if (G.shield) { circleFill(60, 27, 4, C(255, 210, 70)); text(58, 24, "S", 1, C(255, 255, 255), C(240, 240, 240)); }
+    textR(W - 6, 23, fmt("GEMS %d", G.gems), 1, YE, OR);
+    textR(W - 6, 32, fmt("SCORE %d", G.runScore + G.score), 1, WH, GR);
+    // active perks
+    struct PT { int type; float t, max; } pts[4] = { { P_SLOW, G.slowT, 6 }, { P_WIDE, G.wideT, 8 }, { P_MAGNET, G.magnetT, 10 }, { P_SHRINK, G.shrinkT, 8 } };
+    int py = H - 14;
+    for (auto& pt : pts) {
+        if (pt.t <= 0) continue;
+        uint32_t c = PERK_COL[pt.type];
+        circleFill(10, (float)py + 3, 5, c);
+        char s[2] = { PERK_ICON[pt.type], 0 }; text(8, py, s, 1, WH, WH);
+        text(19, py, PERK_NAMES[pt.type], 1, WH, GR);
+        rectFill(19, py + 9, 50, 2, C(30, 20, 40)); rectFill(19, py + 9, (int)(50 * pt.t / pt.max), 2, c);
+        py -= 16;
+    }
+    // wrong way
+    if (!G.sd.boss && G.pl.prog < G.pl.bestProg - 40 && fmodf(time, 0.6f) < 0.4f) textC(W / 2, 40, "WRONG WAY", 3, C(255, 80, 80), C(200, 30, 30));
+    if (G.msgT > 0) {
+        float a = tmin(1.0f, G.msgT * 2);
+        textC((int)G.tr.cx, (int)G.tr.cy - 8, G.msg, 2, YE, OR, a);
+    }
+    if (G.countdown > 0 && G.started == false) {
+        int n = (int)ceilf(G.countdown);
+        float f = G.countdown - floorf(G.countdown);
+        int sc = 5 + (int)(f * 3);
+        textC((int)G.tr.cx, (int)G.tr.cy - sc * 4, fmt("%d", n), sc, C(255, 255, 255), YE);
+    } else if (G.goT > 0) {
+        textC((int)G.tr.cx, (int)G.tr.cy - 24, "GO!", 6, C(120, 255, 140), C(40, 200, 80), tmin(1.0f, G.goT * 3));
+    }
+    if (G.hitFlash > 0) {
+        float a = G.hitFlash / 0.35f * 0.35f;
+        for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) {
+            float dx = (x - W / 2) / (float)(W / 2), dy = (y - H / 2) / (float)(H / 2), v = dx * dx + dy * dy;
+            if (v > 0.5f) pblend(x, y, C(255, 30, 40), a * tmin(1.0f, (v - 0.5f) * 1.5f));
+        }
+    }
+}

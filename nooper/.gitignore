@@ -1,0 +1,6 @@
+nooper.exe
+obj/
+test_results/
+uploads/
+*.log
+*.sav

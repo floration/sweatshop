@@ -1,0 +1,210 @@
+// nooper: a top-down mouse racing game. Steer a tiny car around a racetrack that keeps reshaping itself,
+// dodge crawlers, spinners, gates and boss fire, grab perks, clear stages.
+// Raw C++17 + Vulkan (loaded at runtime) + Win32 + waveOut. No external libraries.
+#include "base.h"
+#include "font.h"
+#include "audio.h"
+#include "track.h"
+#include "game.h"
+#include "draw.h"
+#include "ui.h"
+#include "vk.h"
+
+static bool g_quit = false, g_fullscreen = false, g_active = true, g_captured = false, g_rawSeen = false;
+static WINDOWPLACEMENT g_wp = { sizeof g_wp };
+static long g_rawdx = 0, g_rawdy = 0;
+static HWND g_hwnd;
+
+static void toggleFullscreen(HWND h) {
+    DWORD style = GetWindowLong(h, GWL_STYLE);
+    if (!g_fullscreen) {
+        MONITORINFO mi = { sizeof mi };
+        if (GetWindowPlacement(h, &g_wp) && GetMonitorInfo(MonitorFromWindow(h, MONITOR_DEFAULTTOPRIMARY), &mi)) {
+            SetWindowLong(h, GWL_STYLE, style & ~WS_OVERLAPPEDWINDOW);
+            SetWindowPos(h, HWND_TOP, mi.rcMonitor.left, mi.rcMonitor.top, mi.rcMonitor.right - mi.rcMonitor.left, mi.rcMonitor.bottom - mi.rcMonitor.top, SWP_NOOWNERZORDER | SWP_FRAMECHANGED);
+        }
+    } else {
+        SetWindowLong(h, GWL_STYLE, style | WS_OVERLAPPEDWINDOW);
+        SetWindowPlacement(h, &g_wp);
+        SetWindowPos(h, 0, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOOWNERZORDER | SWP_FRAMECHANGED);
+    }
+    g_fullscreen = !g_fullscreen;
+    SV.fullscreen = g_fullscreen ? 1 : 0; saveWrite();
+}
+
+static void releaseCapture() { if (g_captured) { ClipCursor(0); g_captured = false; } }
+
+static LRESULT CALLBACK WndProc(HWND h, UINT m, WPARAM wp, LPARAM lp) {
+    switch (m) {
+    case WM_CLOSE: g_quit = true; return 0;
+    case WM_ACTIVATE:
+        g_active = LOWORD(wp) != WA_INACTIVE;
+        if (!g_active) { releaseCapture(); if (g_scene == SC_PLAY) setScene(SC_PAUSE); }
+        return 0;
+    case WM_SETCURSOR: if (LOWORD(lp) == HTCLIENT) { SetCursor(0); return TRUE; } break;
+    case WM_INPUT: {
+        RAWINPUT ri; UINT sz = sizeof ri;
+        if (GetRawInputData((HRAWINPUT)lp, RID_INPUT, &ri, &sz, sizeof(RAWINPUTHEADER)) != (UINT)-1 && ri.header.dwType == RIM_TYPEMOUSE) {
+            if (!(ri.data.mouse.usFlags & MOUSE_MOVE_ABSOLUTE)) {
+                g_rawdx += ri.data.mouse.lLastX; g_rawdy += ri.data.mouse.lLastY;
+                if (ri.data.mouse.lLastX || ri.data.mouse.lLastY) g_rawSeen = true;
+            }
+        }
+    } break;
+    case WM_LBUTTONDOWN: INP.click = true; INP.held = true; return 0;
+    case WM_LBUTTONUP: INP.held = false; return 0;
+    case WM_KEYDOWN:
+        if (wp == VK_F11) { toggleFullscreen(h); return 0; }
+        if (wp == VK_ESCAPE) INP.esc = true;
+        if (wp == 'M') { SV.music = !SV.music; applyAudioSettings(); saveWrite(); }
+        if (wp < 256 && !(lp & (1 << 30))) INP.key[wp] = true;
+        return 0;
+    case WM_SYSKEYDOWN:
+        if (wp == VK_RETURN) { toggleFullscreen(h); return 0; }
+        break;
+    case WM_ERASEBKGND: return 1;
+    }
+    return DefWindowProcW(h, m, wp, lp);
+}
+
+static std::string exeDir() {
+    char p[MAX_PATH]; GetModuleFileNameA(0, p, MAX_PATH); std::string s = p; size_t k = s.find_last_of("\\/"); return k == std::string::npos ? "" : s.substr(0, k + 1);
+}
+
+// ---- --shots: scripted self-test, no window. Bots play every stage; screenshots go to test_results\ ----
+static void shot(const char* name, int scale = 2) {
+    std::string p = std::string("test_results\\") + name + ".png"; writePNG(p.c_str(), 0, 0, W, H, scale); LOG("shot %s", p.c_str());
+}
+static void runShots() {
+    g_shots = true;
+    CreateDirectoryA("test_results", 0);
+    snprintf(g_logPath, sizeof g_logPath, "test_results\\log.txt");
+    LOG("nooper self-test");
+    // font sheet
+    for (int i = 0; i < W * H; i++) FB[i] = C(40, 30, 60);
+    text(4, 4, "ABCDEFGHIJKLMNOPQRSTUVWXYZ 0123456789", 1, C(255, 255, 255), C(200, 200, 230));
+    text(4, 16, ".,:!?-+=/%'()<>*#", 1, C(255, 255, 255), C(200, 200, 230));
+    text(4, 30, "ABCDEFGHIJKLMNOPQRSTUVWXYZ", 2, C(255, 230, 90), C(255, 120, 30));
+    text(4, 50, "0123456789 .,:!?-+=/%'()<>*#", 2, C(255, 230, 90), C(255, 120, 30));
+    text(4, 72, "THE QUICK BROWN FOX JUMPS OVER", 3, C(255, 255, 255), C(200, 190, 240));
+    text(4, 100, "THE LAZY DOG. LAP 2/3 0:42.7", 3, C(255, 255, 255), C(200, 190, 240));
+    text(4, 130, "NOOPER", 9, C(255, 230, 90), C(255, 120, 30));
+    writePNG("test_results\\font.png", 0, 0, 320, 200, 3);
+    writePNG("test_results\\font_big.png", 0, 0, W, 200, 2);
+
+    INP = Input();INP.ax = 300; INP.ay = 210;
+    setScene(SC_TITLE);
+    for (int i = 0; i < 150; i++) appFrame(1 / 60.0f, 0, 0);
+    shot("title");
+    SV.unlocked = 6; SV.medal[0] = 3; SV.medal[1] = 2; SV.medal[2] = 1; SV.best[0] = 20;
+    setScene(SC_MAP);
+    { int x, y; nodePos(4, x, y); INP.ax = (float)x; INP.ay = (float)y; }
+    appFrame(1 / 60.0f, 0, 0); shot("map");
+    INP.ax = 10; INP.ay = 10;
+
+    for (int si = 0; si < NSTAGES; si++) {
+        startStage(si);
+        appFrame(1 / 60.0f, 0, 0);
+        if (si == 0 || si == 7) shot(fmt("ready_%02d", si + 1).c_str());
+        setScene(SC_PLAY);
+        G.bot = true; G.invincible = true;
+        float t = 0; bool shotDone = false, shot2 = false;
+        LARGE_INTEGER f0, f1, fq; QueryPerformanceFrequency(&fq);
+        double renderMs = 0; int frames = 0;
+        while (t < G.sd.timeLimit + 6 && !(G.cleared && G.endT > 1.7f)) {
+            float dx = 0, dy = 0;
+            if (G.countdown <= 0) botDelta(1 / 60.0f, dx, dy, 175);
+            gameUpdate(1 / 60.0f, dx, dy);
+            if (G.failed) break;
+            t += 1 / 60.0f;
+            bool want1 = !shotDone && t > 7.5f, want2 = !shot2 && G.sd.boss && t > 30;
+            if (want1 || want2 || frames % 30 == 0) {
+                QueryPerformanceCounter(&f0);
+                drawWorld(g_clock + t); drawHUD(g_clock + t);
+                QueryPerformanceCounter(&f1); renderMs += (f1.QuadPart - f0.QuadPart) * 1000.0 / fq.QuadPart; frames++;
+            } else frames++;
+            if (want1) { shot(fmt("stage_%02d", si + 1).c_str()); shotDone = true; }
+            if (want2) { shot(fmt("stage_%02d_b", si + 1).c_str()); shot2 = true; }
+        }
+        LOG("stage %2d %-15s cleared=%d failed=%d t=%.1f/%.0f laps=%d hits=%d bossHp=%.0f renderMs=%.2f",
+            si + 1, G.sd.name, (int)G.cleared, (int)G.failed, t, G.sd.timeLimit, G.pl.lap, G.pl.hits, G.boss.hp, renderMs / tmax(1, frames / 30));
+        if (si == 0) { finalizeClear(); setScene(SC_CLEAR); INP.ax = 10; appFrame(1 / 60.0f, 0, 0); for (int i = 0; i < 30; i++) appFrame(1 / 60.0f, 0, 0); shot("clear"); }
+    }
+    // a non-invincible bot on stage 2 to see that hits and failing work
+    startStage(1); setScene(SC_PLAY); G.bot = true;
+    for (int i = 0; i < 60 * 80 && !G.failed && !G.cleared; i++) { float dx = 0, dy = 0; if (G.countdown <= 0) botDelta(1 / 60.0f, dx, dy, 260); gameUpdate(1 / 60.0f, dx, dy); }
+    LOG("mortal bot stage 2: cleared=%d failed=%d reason=%d hearts=%d hits=%d laps=%d", (int)G.cleared, (int)G.failed, G.failReason, G.hearts, G.pl.hits, G.pl.lap);
+    G.endT = 2; setScene(SC_FAIL); appFrame(1 / 60.0f, 0, 0); shot("fail");
+    // endless samples
+    int lv[3] = { 6, 13, 20 };
+    for (int k = 0; k < 3; k++) {
+        startEndless(lv[k], 0, 0); setScene(SC_PLAY); G.bot = true; G.invincible = true;
+        for (int i = 0; i < 60 * 9; i++) { float dx = 0, dy = 0; if (G.countdown <= 0) botDelta(1 / 60.0f, dx, dy, 175); gameUpdate(1 / 60.0f, dx, dy); }
+        drawWorld(9); drawHUD(9); shot(fmt("endless_%02d", lv[k]).c_str());
+        LOG("endless %d: %s boss=%d laps=%d hits=%d", lv[k], G.sd.name, G.sd.boss, G.pl.lap, G.pl.hits);
+    }
+    setScene(SC_OPTIONS); INP.ax = 400; INP.ay = 110; appFrame(1 / 60.0f, 0, 0); shot("options");
+    LOG("done");
+}
+
+int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
+    fontInit(); stagesInit();
+    if (cmd && strstr(cmd, "--shots")) { saveDefaults(); runShots(); return 0; }
+    std::string dir = exeDir();
+    snprintf(g_savePath, sizeof g_savePath, "%snooper.sav", dir.c_str());
+    snprintf(g_logPath, sizeof g_logPath, "%snooper.log", dir.c_str());
+    saveLoad();
+    SetProcessDPIAware();
+    WNDCLASSW wc = {}; wc.lpfnWndProc = WndProc; wc.hInstance = hi; wc.lpszClassName = L"nooper"; wc.hCursor = LoadCursor(0, IDC_ARROW);
+    wc.hIcon = LoadIcon(0, IDI_APPLICATION);
+    RegisterClassW(&wc);
+    RECT r = { 0, 0, W * 2, H * 2 };
+    AdjustWindowRect(&r, WS_OVERLAPPEDWINDOW, FALSE);
+    g_hwnd = CreateWindowW(L"nooper", L"nooper", WS_OVERLAPPEDWINDOW | WS_VISIBLE, CW_USEDEFAULT, CW_USEDEFAULT, r.right - r.left, r.bottom - r.top, 0, 0, hi, 0);
+    if (!vkInit(hi, g_hwnd)) {
+        MessageBoxA(g_hwnd, fmt("Vulkan could not start: %s", g_vkErr).c_str(), "nooper", MB_ICONERROR);
+        return 1;
+    }
+    RAWINPUTDEVICE rid = { 1, 2, 0, g_hwnd }; RegisterRawInputDevices(&rid, 1, sizeof rid);
+    audioInit(); applyAudioSettings();
+    if (SV.fullscreen) { SV.fullscreen = 0; toggleFullscreen(g_hwnd); }
+    LARGE_INTEGER fq, last; QueryPerformanceFrequency(&fq); QueryPerformanceCounter(&last);
+    while (!g_quit) {
+        MSG msg;
+        while (PeekMessageW(&msg, 0, 0, 0, PM_REMOVE)) { TranslateMessage(&msg); DispatchMessageW(&msg); }
+        if (g_quit) break;
+        LARGE_INTEGER now; QueryPerformanceCounter(&now);
+        float dt = (float)((now.QuadPart - last.QuadPart) / (double)fq.QuadPart); last = now;
+        dt = tclamp(dt, 0.0001f, 0.05f);
+        // pointer in game pixels (menus)
+        POINT cp; GetCursorPos(&cp); ScreenToClient(g_hwnd, &cp);
+        INP.ax = (cp.x - V.vpx) / V.vps; INP.ay = (cp.y - V.vpy) / V.vps;
+        // relative motion (racing): raw input, or cursor re-centering if this machine sends no raw deltas
+        float mdx = 0, mdy = 0;
+        bool want = wantCapture() && g_active;
+        RECT cr; GetClientRect(g_hwnd, &cr); POINT tl = { cr.left, cr.top }, br = { cr.right, cr.bottom };
+        ClientToScreen(g_hwnd, &tl); ClientToScreen(g_hwnd, &br);
+        POINT center = { (tl.x + br.x) / 2, (tl.y + br.y) / 2 };
+        if (want) {
+            RECT clip = { tl.x, tl.y, br.x, br.y }; ClipCursor(&clip);
+            POINT now2; GetCursorPos(&now2);
+            if (g_captured) {
+                if (g_rawSeen) { mdx = (float)g_rawdx; mdy = (float)g_rawdy; }
+                else { mdx = (float)(now2.x - center.x); mdy = (float)(now2.y - center.y); }
+            }
+            SetCursorPos(center.x, center.y);
+            g_captured = true;
+        } else releaseCapture();
+        g_rawdx = g_rawdy = 0;
+        mdx *= SV.sens; mdy *= SV.sens;
+        appFrame(dt, mdx, mdy);
+        INP.click = false; INP.esc = false; memset(INP.key, 0, sizeof INP.key);
+        if (g_fsReq) { g_fsReq = false; toggleFullscreen(g_hwnd); }
+        if (g_quitReq) break;
+        if (IsIconic(g_hwnd)) { Sleep(16); continue; }
+        vkPresentFrame();
+    }
+    releaseCapture();
+    saveWrite();
+    return 0;
+}
