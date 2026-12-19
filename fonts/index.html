@@ -1,0 +1,993 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Genre Fonts</title>
+<style>
+@font-face{font-family:'f0_0';src:url('ttf/01-action/Breakline-Regular.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f0_1';src:url('ttf/01-action/Breakline-Bold.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f0_2';src:url('ttf/01-action/Breakline-Light.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f0_3';src:url('ttf/01-action/Breakline-Condensed.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f0_4';src:url('ttf/01-action/Breakline-Loose.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f1_0';src:url('ttf/01-action/Kickflare-Regular.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f1_1';src:url('ttf/01-action/Kickflare-Bold.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f1_2';src:url('ttf/01-action/Kickflare-Light.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f1_3';src:url('ttf/01-action/Kickflare-Condensed.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f1_4';src:url('ttf/01-action/Kickflare-Loose.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f2_0';src:url('ttf/01-action/Hardpoint-Regular.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f2_1';src:url('ttf/01-action/Hardpoint-Bold.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f2_2';src:url('ttf/01-action/Hardpoint-Light.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f2_3';src:url('ttf/01-action/Hardpoint-Condensed.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f2_4';src:url('ttf/01-action/Hardpoint-Loose.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f3_0';src:url('ttf/01-action/Overdrive-Regular.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f3_1';src:url('ttf/01-action/Overdrive-Bold.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f3_2';src:url('ttf/01-action/Overdrive-Light.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f3_3';src:url('ttf/01-action/Overdrive-Condensed.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f3_4';src:url('ttf/01-action/Overdrive-Loose.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f4_0';src:url('ttf/01-action/Rampage-Regular.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f4_1';src:url('ttf/01-action/Rampage-Bold.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f4_2';src:url('ttf/01-action/Rampage-Light.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f4_3';src:url('ttf/01-action/Rampage-Condensed.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f4_4';src:url('ttf/01-action/Rampage-Loose.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f5_0';src:url('ttf/01-action/Detonator-Regular.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f5_1';src:url('ttf/01-action/Detonator-Bold.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f5_2';src:url('ttf/01-action/Detonator-Light.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f5_3';src:url('ttf/01-action/Detonator-Condensed.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f5_4';src:url('ttf/01-action/Detonator-Loose.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f6_0';src:url('ttf/01-action/Gunmetal-Regular.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f6_1';src:url('ttf/01-action/Gunmetal-Bold.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f6_2';src:url('ttf/01-action/Gunmetal-Light.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f6_3';src:url('ttf/01-action/Gunmetal-Condensed.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f6_4';src:url('ttf/01-action/Gunmetal-Loose.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f7_0';src:url('ttf/01-action/Strikeforce-Regular.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f7_1';src:url('ttf/01-action/Strikeforce-Bold.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f7_2';src:url('ttf/01-action/Strikeforce-Light.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f7_3';src:url('ttf/01-action/Strikeforce-Condensed.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f7_4';src:url('ttf/01-action/Strikeforce-Loose.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f8_0';src:url('ttf/01-action/Ricochet-Regular.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f8_1';src:url('ttf/01-action/Ricochet-Bold.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f8_2';src:url('ttf/01-action/Ricochet-Light.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f8_3';src:url('ttf/01-action/Ricochet-Condensed.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f8_4';src:url('ttf/01-action/Ricochet-Loose.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f9_0';src:url('ttf/01-action/Blastwave-Regular.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f9_1';src:url('ttf/01-action/Blastwave-Bold.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f9_2';src:url('ttf/01-action/Blastwave-Light.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f9_3';src:url('ttf/01-action/Blastwave-Condensed.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f9_4';src:url('ttf/01-action/Blastwave-Loose.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f10_0';src:url('ttf/02-adventure/Wayfarer-Regular.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f10_1';src:url('ttf/02-adventure/Wayfarer-Bold.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f10_2';src:url('ttf/02-adventure/Wayfarer-Light.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f10_3';src:url('ttf/02-adventure/Wayfarer-Condensed.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f10_4';src:url('ttf/02-adventure/Wayfarer-Loose.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f11_0';src:url('ttf/02-adventure/CompassRose-Regular.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f11_1';src:url('ttf/02-adventure/CompassRose-Bold.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f11_2';src:url('ttf/02-adventure/CompassRose-Light.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f11_3';src:url('ttf/02-adventure/CompassRose-Condensed.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f11_4';src:url('ttf/02-adventure/CompassRose-Loose.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f12_0';src:url('ttf/02-adventure/Junglevine-Regular.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f12_1';src:url('ttf/02-adventure/Junglevine-Bold.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f12_2';src:url('ttf/02-adventure/Junglevine-Light.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f12_3';src:url('ttf/02-adventure/Junglevine-Condensed.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f12_4';src:url('ttf/02-adventure/Junglevine-Loose.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f13_0';src:url('ttf/02-adventure/TreasureMap-Regular.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f13_1';src:url('ttf/02-adventure/TreasureMap-Bold.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f13_2';src:url('ttf/02-adventure/TreasureMap-Light.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f13_3';src:url('ttf/02-adventure/TreasureMap-Condensed.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f13_4';src:url('ttf/02-adventure/TreasureMap-Loose.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f14_0';src:url('ttf/02-adventure/OldExpedition-Regular.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f14_1';src:url('ttf/02-adventure/OldExpedition-Bold.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f14_2';src:url('ttf/02-adventure/OldExpedition-Light.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f14_3';src:url('ttf/02-adventure/OldExpedition-Condensed.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f14_4';src:url('ttf/02-adventure/OldExpedition-Loose.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f15_0';src:url('ttf/02-adventure/Ruinstone-Regular.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f15_1';src:url('ttf/02-adventure/Ruinstone-Bold.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f15_2';src:url('ttf/02-adventure/Ruinstone-Light.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f15_3';src:url('ttf/02-adventure/Ruinstone-Condensed.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f15_4';src:url('ttf/02-adventure/Ruinstone-Loose.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f16_0';src:url('ttf/02-adventure/Lantern-Regular.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f16_1';src:url('ttf/02-adventure/Lantern-Bold.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f16_2';src:url('ttf/02-adventure/Lantern-Light.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f16_3';src:url('ttf/02-adventure/Lantern-Condensed.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f16_4';src:url('ttf/02-adventure/Lantern-Loose.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f17_0';src:url('ttf/02-adventure/Skyship-Regular.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f17_1';src:url('ttf/02-adventure/Skyship-Bold.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f17_2';src:url('ttf/02-adventure/Skyship-Light.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f17_3';src:url('ttf/02-adventure/Skyship-Condensed.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f17_4';src:url('ttf/02-adventure/Skyship-Loose.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f18_0';src:url('ttf/02-adventure/Tidepool-Regular.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f18_1';src:url('ttf/02-adventure/Tidepool-Bold.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f18_2';src:url('ttf/02-adventure/Tidepool-Light.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f18_3';src:url('ttf/02-adventure/Tidepool-Condensed.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f18_4';src:url('ttf/02-adventure/Tidepool-Loose.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f19_0';src:url('ttf/02-adventure/Trailmark-Regular.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f19_1';src:url('ttf/02-adventure/Trailmark-Bold.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f19_2';src:url('ttf/02-adventure/Trailmark-Light.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f19_3';src:url('ttf/02-adventure/Trailmark-Condensed.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f19_4';src:url('ttf/02-adventure/Trailmark-Loose.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f20_0';src:url('ttf/03-fantasy-rpg/Elderglyph-Regular.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f20_1';src:url('ttf/03-fantasy-rpg/Elderglyph-Bold.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f20_2';src:url('ttf/03-fantasy-rpg/Elderglyph-Light.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f20_3';src:url('ttf/03-fantasy-rpg/Elderglyph-Condensed.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f20_4';src:url('ttf/03-fantasy-rpg/Elderglyph-Loose.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f21_0';src:url('ttf/03-fantasy-rpg/Runecarver-Regular.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f21_1';src:url('ttf/03-fantasy-rpg/Runecarver-Bold.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f21_2';src:url('ttf/03-fantasy-rpg/Runecarver-Light.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f21_3';src:url('ttf/03-fantasy-rpg/Runecarver-Condensed.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f21_4';src:url('ttf/03-fantasy-rpg/Runecarver-Loose.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f22_0';src:url('ttf/03-fantasy-rpg/Kingsmark-Regular.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f22_1';src:url('ttf/03-fantasy-rpg/Kingsmark-Bold.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f22_2';src:url('ttf/03-fantasy-rpg/Kingsmark-Light.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f22_3';src:url('ttf/03-fantasy-rpg/Kingsmark-Condensed.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f22_4';src:url('ttf/03-fantasy-rpg/Kingsmark-Loose.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f23_0';src:url('ttf/03-fantasy-rpg/Grimoire-Regular.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f23_1';src:url('ttf/03-fantasy-rpg/Grimoire-Bold.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f23_2';src:url('ttf/03-fantasy-rpg/Grimoire-Light.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f23_3';src:url('ttf/03-fantasy-rpg/Grimoire-Condensed.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f23_4';src:url('ttf/03-fantasy-rpg/Grimoire-Loose.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f24_0';src:url('ttf/03-fantasy-rpg/Dragonscale-Regular.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f24_1';src:url('ttf/03-fantasy-rpg/Dragonscale-Bold.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f24_2';src:url('ttf/03-fantasy-rpg/Dragonscale-Light.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f24_3';src:url('ttf/03-fantasy-rpg/Dragonscale-Condensed.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f24_4';src:url('ttf/03-fantasy-rpg/Dragonscale-Loose.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f25_0';src:url('ttf/03-fantasy-rpg/Elvensong-Regular.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f25_1';src:url('ttf/03-fantasy-rpg/Elvensong-Bold.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f25_2';src:url('ttf/03-fantasy-rpg/Elvensong-Light.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f25_3';src:url('ttf/03-fantasy-rpg/Elvensong-Condensed.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f25_4';src:url('ttf/03-fantasy-rpg/Elvensong-Loose.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f26_0';src:url('ttf/03-fantasy-rpg/Dwarfhold-Regular.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f26_1';src:url('ttf/03-fantasy-rpg/Dwarfhold-Bold.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f26_2';src:url('ttf/03-fantasy-rpg/Dwarfhold-Light.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f26_3';src:url('ttf/03-fantasy-rpg/Dwarfhold-Condensed.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f26_4';src:url('ttf/03-fantasy-rpg/Dwarfhold-Loose.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f27_0';src:url('ttf/03-fantasy-rpg/Manaflow-Regular.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f27_1';src:url('ttf/03-fantasy-rpg/Manaflow-Bold.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f27_2';src:url('ttf/03-fantasy-rpg/Manaflow-Light.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f27_3';src:url('ttf/03-fantasy-rpg/Manaflow-Condensed.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f27_4';src:url('ttf/03-fantasy-rpg/Manaflow-Loose.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f28_0';src:url('ttf/03-fantasy-rpg/Questbook-Regular.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f28_1';src:url('ttf/03-fantasy-rpg/Questbook-Bold.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f28_2';src:url('ttf/03-fantasy-rpg/Questbook-Light.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f28_3';src:url('ttf/03-fantasy-rpg/Questbook-Condensed.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f28_4';src:url('ttf/03-fantasy-rpg/Questbook-Loose.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f29_0';src:url('ttf/03-fantasy-rpg/ArcaneSigil-Regular.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f29_1';src:url('ttf/03-fantasy-rpg/ArcaneSigil-Bold.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f29_2';src:url('ttf/03-fantasy-rpg/ArcaneSigil-Light.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f29_3';src:url('ttf/03-fantasy-rpg/ArcaneSigil-Condensed.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f29_4';src:url('ttf/03-fantasy-rpg/ArcaneSigil-Loose.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f30_0';src:url('ttf/04-horror/Bloodletter-Regular.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f30_1';src:url('ttf/04-horror/Bloodletter-Bold.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f30_2';src:url('ttf/04-horror/Bloodletter-Light.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f30_3';src:url('ttf/04-horror/Bloodletter-Condensed.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f30_4';src:url('ttf/04-horror/Bloodletter-Loose.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f31_0';src:url('ttf/04-horror/HollowAsylum-Regular.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f31_1';src:url('ttf/04-horror/HollowAsylum-Bold.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f31_2';src:url('ttf/04-horror/HollowAsylum-Light.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f31_3';src:url('ttf/04-horror/HollowAsylum-Condensed.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f31_4';src:url('ttf/04-horror/HollowAsylum-Loose.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f32_0';src:url('ttf/04-horror/Clawmark-Regular.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f32_1';src:url('ttf/04-horror/Clawmark-Bold.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f32_2';src:url('ttf/04-horror/Clawmark-Light.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f32_3';src:url('ttf/04-horror/Clawmark-Condensed.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f32_4';src:url('ttf/04-horror/Clawmark-Loose.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f33_0';src:url('ttf/04-horror/Rotwood-Regular.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f33_1';src:url('ttf/04-horror/Rotwood-Bold.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f33_2';src:url('ttf/04-horror/Rotwood-Light.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f33_3';src:url('ttf/04-horror/Rotwood-Condensed.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f33_4';src:url('ttf/04-horror/Rotwood-Loose.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f34_0';src:url('ttf/04-horror/Cryptwick-Regular.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f34_1';src:url('ttf/04-horror/Cryptwick-Bold.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f34_2';src:url('ttf/04-horror/Cryptwick-Light.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f34_3';src:url('ttf/04-horror/Cryptwick-Condensed.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f34_4';src:url('ttf/04-horror/Cryptwick-Loose.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f35_0';src:url('ttf/04-horror/StaticGhost-Regular.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f35_1';src:url('ttf/04-horror/StaticGhost-Bold.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f35_2';src:url('ttf/04-horror/StaticGhost-Light.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f35_3';src:url('ttf/04-horror/StaticGhost-Condensed.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f35_4';src:url('ttf/04-horror/StaticGhost-Loose.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f36_0';src:url('ttf/04-horror/Stitchface-Regular.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f36_1';src:url('ttf/04-horror/Stitchface-Bold.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f36_2';src:url('ttf/04-horror/Stitchface-Light.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f36_3';src:url('ttf/04-horror/Stitchface-Condensed.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f36_4';src:url('ttf/04-horror/Stitchface-Loose.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f37_0';src:url('ttf/04-horror/MorgueTag-Regular.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f37_1';src:url('ttf/04-horror/MorgueTag-Bold.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f37_2';src:url('ttf/04-horror/MorgueTag-Light.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f37_3';src:url('ttf/04-horror/MorgueTag-Condensed.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f37_4';src:url('ttf/04-horror/MorgueTag-Loose.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f38_0';src:url('ttf/04-horror/Nightcrawl-Regular.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f38_1';src:url('ttf/04-horror/Nightcrawl-Bold.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f38_2';src:url('ttf/04-horror/Nightcrawl-Light.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f38_3';src:url('ttf/04-horror/Nightcrawl-Condensed.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f38_4';src:url('ttf/04-horror/Nightcrawl-Loose.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f39_0';src:url('ttf/04-horror/LastBreath-Regular.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f39_1';src:url('ttf/04-horror/LastBreath-Bold.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f39_2';src:url('ttf/04-horror/LastBreath-Light.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f39_3';src:url('ttf/04-horror/LastBreath-Condensed.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f39_4';src:url('ttf/04-horror/LastBreath-Loose.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f40_0';src:url('ttf/05-sci-fi/Ionframe-Regular.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f40_1';src:url('ttf/05-sci-fi/Ionframe-Bold.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f40_2';src:url('ttf/05-sci-fi/Ionframe-Light.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f40_3';src:url('ttf/05-sci-fi/Ionframe-Condensed.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f40_4';src:url('ttf/05-sci-fi/Ionframe-Loose.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f41_0';src:url('ttf/05-sci-fi/Starlane-Regular.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f41_1';src:url('ttf/05-sci-fi/Starlane-Bold.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f41_2';src:url('ttf/05-sci-fi/Starlane-Light.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f41_3';src:url('ttf/05-sci-fi/Starlane-Condensed.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f41_4';src:url('ttf/05-sci-fi/Starlane-Loose.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f42_0';src:url('ttf/05-sci-fi/QuasarGrid-Regular.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f42_1';src:url('ttf/05-sci-fi/QuasarGrid-Bold.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f42_2';src:url('ttf/05-sci-fi/QuasarGrid-Light.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f42_3';src:url('ttf/05-sci-fi/QuasarGrid-Condensed.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f42_4';src:url('ttf/05-sci-fi/QuasarGrid-Loose.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f43_0';src:url('ttf/05-sci-fi/HyperionDeck-Regular.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f43_1';src:url('ttf/05-sci-fi/HyperionDeck-Bold.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f43_2';src:url('ttf/05-sci-fi/HyperionDeck-Light.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f43_3';src:url('ttf/05-sci-fi/HyperionDeck-Condensed.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f43_4';src:url('ttf/05-sci-fi/HyperionDeck-Loose.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f44_0';src:url('ttf/05-sci-fi/Voidrunner-Regular.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f44_1';src:url('ttf/05-sci-fi/Voidrunner-Bold.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f44_2';src:url('ttf/05-sci-fi/Voidrunner-Light.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f44_3';src:url('ttf/05-sci-fi/Voidrunner-Condensed.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f44_4';src:url('ttf/05-sci-fi/Voidrunner-Loose.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f45_0';src:url('ttf/05-sci-fi/NebulaSoft-Regular.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f45_1';src:url('ttf/05-sci-fi/NebulaSoft-Bold.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f45_2';src:url('ttf/05-sci-fi/NebulaSoft-Light.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f45_3';src:url('ttf/05-sci-fi/NebulaSoft-Condensed.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f45_4';src:url('ttf/05-sci-fi/NebulaSoft-Loose.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f46_0';src:url('ttf/05-sci-fi/ExoPanel-Regular.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f46_1';src:url('ttf/05-sci-fi/ExoPanel-Bold.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f46_2';src:url('ttf/05-sci-fi/ExoPanel-Light.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f46_3';src:url('ttf/05-sci-fi/ExoPanel-Condensed.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f46_4';src:url('ttf/05-sci-fi/ExoPanel-Loose.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f47_0';src:url('ttf/05-sci-fi/Telemetry-Regular.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f47_1';src:url('ttf/05-sci-fi/Telemetry-Bold.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f47_2';src:url('ttf/05-sci-fi/Telemetry-Light.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f47_3';src:url('ttf/05-sci-fi/Telemetry-Condensed.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f47_4';src:url('ttf/05-sci-fi/Telemetry-Loose.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f48_0';src:url('ttf/05-sci-fi/Ansible-Regular.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f48_1';src:url('ttf/05-sci-fi/Ansible-Bold.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f48_2';src:url('ttf/05-sci-fi/Ansible-Light.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f48_3';src:url('ttf/05-sci-fi/Ansible-Condensed.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f48_4';src:url('ttf/05-sci-fi/Ansible-Loose.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f49_0';src:url('ttf/05-sci-fi/Dyson-Regular.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f49_1';src:url('ttf/05-sci-fi/Dyson-Bold.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f49_2';src:url('ttf/05-sci-fi/Dyson-Light.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f49_3';src:url('ttf/05-sci-fi/Dyson-Condensed.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f49_4';src:url('ttf/05-sci-fi/Dyson-Loose.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f50_0';src:url('ttf/06-cyberpunk/NeonVein-Regular.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f50_1';src:url('ttf/06-cyberpunk/NeonVein-Bold.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f50_2';src:url('ttf/06-cyberpunk/NeonVein-Light.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f50_3';src:url('ttf/06-cyberpunk/NeonVein-Condensed.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f50_4';src:url('ttf/06-cyberpunk/NeonVein-Loose.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f51_0';src:url('ttf/06-cyberpunk/Chromejack-Regular.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f51_1';src:url('ttf/06-cyberpunk/Chromejack-Bold.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f51_2';src:url('ttf/06-cyberpunk/Chromejack-Light.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f51_3';src:url('ttf/06-cyberpunk/Chromejack-Condensed.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f51_4';src:url('ttf/06-cyberpunk/Chromejack-Loose.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f52_0';src:url('ttf/06-cyberpunk/Glitchmarket-Regular.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f52_1';src:url('ttf/06-cyberpunk/Glitchmarket-Bold.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f52_2';src:url('ttf/06-cyberpunk/Glitchmarket-Light.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f52_3';src:url('ttf/06-cyberpunk/Glitchmarket-Condensed.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f52_4';src:url('ttf/06-cyberpunk/Glitchmarket-Loose.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f53_0';src:url('ttf/06-cyberpunk/Netrunner-Regular.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f53_1';src:url('ttf/06-cyberpunk/Netrunner-Bold.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f53_2';src:url('ttf/06-cyberpunk/Netrunner-Light.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f53_3';src:url('ttf/06-cyberpunk/Netrunner-Condensed.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f53_4';src:url('ttf/06-cyberpunk/Netrunner-Loose.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f54_0';src:url('ttf/06-cyberpunk/KowloonRain-Regular.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f54_1';src:url('ttf/06-cyberpunk/KowloonRain-Bold.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f54_2';src:url('ttf/06-cyberpunk/KowloonRain-Light.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f54_3';src:url('ttf/06-cyberpunk/KowloonRain-Condensed.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f54_4';src:url('ttf/06-cyberpunk/KowloonRain-Loose.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f55_0';src:url('ttf/06-cyberpunk/Datastream-Regular.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f55_1';src:url('ttf/06-cyberpunk/Datastream-Bold.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f55_2';src:url('ttf/06-cyberpunk/Datastream-Light.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f55_3';src:url('ttf/06-cyberpunk/Datastream-Condensed.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f55_4';src:url('ttf/06-cyberpunk/Datastream-Loose.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f56_0';src:url('ttf/06-cyberpunk/Synthskin-Regular.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f56_1';src:url('ttf/06-cyberpunk/Synthskin-Bold.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f56_2';src:url('ttf/06-cyberpunk/Synthskin-Light.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f56_3';src:url('ttf/06-cyberpunk/Synthskin-Condensed.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f56_4';src:url('ttf/06-cyberpunk/Synthskin-Loose.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f57_0';src:url('ttf/06-cyberpunk/BlackICE-Regular.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f57_1';src:url('ttf/06-cyberpunk/BlackICE-Bold.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f57_2';src:url('ttf/06-cyberpunk/BlackICE-Light.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f57_3';src:url('ttf/06-cyberpunk/BlackICE-Condensed.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f57_4';src:url('ttf/06-cyberpunk/BlackICE-Loose.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f58_0';src:url('ttf/06-cyberpunk/Holotag-Regular.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f58_1';src:url('ttf/06-cyberpunk/Holotag-Bold.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f58_2';src:url('ttf/06-cyberpunk/Holotag-Light.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f58_3';src:url('ttf/06-cyberpunk/Holotag-Condensed.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f58_4';src:url('ttf/06-cyberpunk/Holotag-Loose.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f59_0';src:url('ttf/06-cyberpunk/Megacorp-Regular.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f59_1';src:url('ttf/06-cyberpunk/Megacorp-Bold.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f59_2';src:url('ttf/06-cyberpunk/Megacorp-Light.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f59_3';src:url('ttf/06-cyberpunk/Megacorp-Condensed.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f59_4';src:url('ttf/06-cyberpunk/Megacorp-Loose.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f60_0';src:url('ttf/07-racing/RedlineRush-Regular.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f60_1';src:url('ttf/07-racing/RedlineRush-Bold.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f60_2';src:url('ttf/07-racing/RedlineRush-Light.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f60_3';src:url('ttf/07-racing/RedlineRush-Condensed.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f60_4';src:url('ttf/07-racing/RedlineRush-Loose.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f61_0';src:url('ttf/07-racing/Pitlane-Regular.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f61_1';src:url('ttf/07-racing/Pitlane-Bold.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f61_2';src:url('ttf/07-racing/Pitlane-Light.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f61_3';src:url('ttf/07-racing/Pitlane-Condensed.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f61_4';src:url('ttf/07-racing/Pitlane-Loose.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f62_0';src:url('ttf/07-racing/ApexLine-Regular.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f62_1';src:url('ttf/07-racing/ApexLine-Bold.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f62_2';src:url('ttf/07-racing/ApexLine-Light.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f62_3';src:url('ttf/07-racing/ApexLine-Condensed.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f62_4';src:url('ttf/07-racing/ApexLine-Loose.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f63_0';src:url('ttf/07-racing/NitroBurst-Regular.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f63_1';src:url('ttf/07-racing/NitroBurst-Bold.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f63_2';src:url('ttf/07-racing/NitroBurst-Light.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f63_3';src:url('ttf/07-racing/NitroBurst-Condensed.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f63_4';src:url('ttf/07-racing/NitroBurst-Loose.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f64_0';src:url('ttf/07-racing/Checkered-Regular.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f64_1';src:url('ttf/07-racing/Checkered-Bold.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f64_2';src:url('ttf/07-racing/Checkered-Light.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f64_3';src:url('ttf/07-racing/Checkered-Condensed.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f64_4';src:url('ttf/07-racing/Checkered-Loose.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f65_0';src:url('ttf/07-racing/DriftKing-Regular.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f65_1';src:url('ttf/07-racing/DriftKing-Bold.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f65_2';src:url('ttf/07-racing/DriftKing-Light.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f65_3';src:url('ttf/07-racing/DriftKing-Condensed.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f65_4';src:url('ttf/07-racing/DriftKing-Loose.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f66_0';src:url('ttf/07-racing/TurboGrid-Regular.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f66_1';src:url('ttf/07-racing/TurboGrid-Bold.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f66_2';src:url('ttf/07-racing/TurboGrid-Light.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f66_3';src:url('ttf/07-racing/TurboGrid-Condensed.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f66_4';src:url('ttf/07-racing/TurboGrid-Loose.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f67_0';src:url('ttf/07-racing/RallyDust-Regular.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f67_1';src:url('ttf/07-racing/RallyDust-Bold.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f67_2';src:url('ttf/07-racing/RallyDust-Light.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f67_3';src:url('ttf/07-racing/RallyDust-Condensed.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f67_4';src:url('ttf/07-racing/RallyDust-Loose.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f68_0';src:url('ttf/07-racing/Slipstream-Regular.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f68_1';src:url('ttf/07-racing/Slipstream-Bold.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f68_2';src:url('ttf/07-racing/Slipstream-Light.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f68_3';src:url('ttf/07-racing/Slipstream-Condensed.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f68_4';src:url('ttf/07-racing/Slipstream-Loose.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f69_0';src:url('ttf/07-racing/Podium-Regular.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f69_1';src:url('ttf/07-racing/Podium-Bold.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f69_2';src:url('ttf/07-racing/Podium-Light.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f69_3';src:url('ttf/07-racing/Podium-Condensed.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f69_4';src:url('ttf/07-racing/Podium-Loose.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f70_0';src:url('ttf/08-sports/VarsityBlock-Regular.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f70_1';src:url('ttf/08-sports/VarsityBlock-Bold.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f70_2';src:url('ttf/08-sports/VarsityBlock-Light.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f70_3';src:url('ttf/08-sports/VarsityBlock-Condensed.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f70_4';src:url('ttf/08-sports/VarsityBlock-Loose.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f71_0';src:url('ttf/08-sports/Scoreboard-Regular.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f71_1';src:url('ttf/08-sports/Scoreboard-Bold.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f71_2';src:url('ttf/08-sports/Scoreboard-Light.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f71_3';src:url('ttf/08-sports/Scoreboard-Condensed.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f71_4';src:url('ttf/08-sports/Scoreboard-Loose.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f72_0';src:url('ttf/08-sports/JerseyNumber-Regular.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f72_1';src:url('ttf/08-sports/JerseyNumber-Bold.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f72_2';src:url('ttf/08-sports/JerseyNumber-Light.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f72_3';src:url('ttf/08-sports/JerseyNumber-Condensed.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f72_4';src:url('ttf/08-sports/JerseyNumber-Loose.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f73_0';src:url('ttf/08-sports/Fastbreak-Regular.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f73_1';src:url('ttf/08-sports/Fastbreak-Bold.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f73_2';src:url('ttf/08-sports/Fastbreak-Light.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f73_3';src:url('ttf/08-sports/Fastbreak-Condensed.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f73_4';src:url('ttf/08-sports/Fastbreak-Loose.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f74_0';src:url('ttf/08-sports/Touchline-Regular.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f74_1';src:url('ttf/08-sports/Touchline-Bold.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f74_2';src:url('ttf/08-sports/Touchline-Light.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f74_3';src:url('ttf/08-sports/Touchline-Condensed.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f74_4';src:url('ttf/08-sports/Touchline-Loose.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f75_0';src:url('ttf/08-sports/HatTrick-Regular.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f75_1';src:url('ttf/08-sports/HatTrick-Bold.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f75_2';src:url('ttf/08-sports/HatTrick-Light.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f75_3';src:url('ttf/08-sports/HatTrick-Condensed.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f75_4';src:url('ttf/08-sports/HatTrick-Loose.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f76_0';src:url('ttf/08-sports/Grandstand-Regular.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f76_1';src:url('ttf/08-sports/Grandstand-Bold.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f76_2';src:url('ttf/08-sports/Grandstand-Light.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f76_3';src:url('ttf/08-sports/Grandstand-Condensed.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f76_4';src:url('ttf/08-sports/Grandstand-Loose.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f77_0';src:url('ttf/08-sports/PenaltyBox-Regular.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f77_1';src:url('ttf/08-sports/PenaltyBox-Bold.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f77_2';src:url('ttf/08-sports/PenaltyBox-Light.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f77_3';src:url('ttf/08-sports/PenaltyBox-Condensed.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f77_4';src:url('ttf/08-sports/PenaltyBox-Loose.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f78_0';src:url('ttf/08-sports/Overtime-Regular.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f78_1';src:url('ttf/08-sports/Overtime-Bold.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f78_2';src:url('ttf/08-sports/Overtime-Light.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f78_3';src:url('ttf/08-sports/Overtime-Condensed.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f78_4';src:url('ttf/08-sports/Overtime-Loose.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f79_0';src:url('ttf/08-sports/Pennant-Regular.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f79_1';src:url('ttf/08-sports/Pennant-Bold.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f79_2';src:url('ttf/08-sports/Pennant-Light.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f79_3';src:url('ttf/08-sports/Pennant-Condensed.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f79_4';src:url('ttf/08-sports/Pennant-Loose.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f80_0';src:url('ttf/09-fighting/Knockout-Regular.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f80_1';src:url('ttf/09-fighting/Knockout-Bold.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f80_2';src:url('ttf/09-fighting/Knockout-Light.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f80_3';src:url('ttf/09-fighting/Knockout-Condensed.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f80_4';src:url('ttf/09-fighting/Knockout-Loose.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f81_0';src:url('ttf/09-fighting/ComboBreaker-Regular.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f81_1';src:url('ttf/09-fighting/ComboBreaker-Bold.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f81_2';src:url('ttf/09-fighting/ComboBreaker-Light.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f81_3';src:url('ttf/09-fighting/ComboBreaker-Condensed.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f81_4';src:url('ttf/09-fighting/ComboBreaker-Loose.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f82_0';src:url('ttf/09-fighting/IronFist-Regular.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f82_1';src:url('ttf/09-fighting/IronFist-Bold.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f82_2';src:url('ttf/09-fighting/IronFist-Light.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f82_3';src:url('ttf/09-fighting/IronFist-Condensed.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f82_4';src:url('ttf/09-fighting/IronFist-Loose.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f83_0';src:url('ttf/09-fighting/FinalRound-Regular.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f83_1';src:url('ttf/09-fighting/FinalRound-Bold.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f83_2';src:url('ttf/09-fighting/FinalRound-Light.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f83_3';src:url('ttf/09-fighting/FinalRound-Condensed.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f83_4';src:url('ttf/09-fighting/FinalRound-Loose.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f84_0';src:url('ttf/09-fighting/Brawlhaus-Regular.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f84_1';src:url('ttf/09-fighting/Brawlhaus-Bold.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f84_2';src:url('ttf/09-fighting/Brawlhaus-Light.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f84_3';src:url('ttf/09-fighting/Brawlhaus-Condensed.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f84_4';src:url('ttf/09-fighting/Brawlhaus-Loose.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f85_0';src:url('ttf/09-fighting/ShoryuInk-Regular.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f85_1';src:url('ttf/09-fighting/ShoryuInk-Bold.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f85_2';src:url('ttf/09-fighting/ShoryuInk-Light.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f85_3';src:url('ttf/09-fighting/ShoryuInk-Condensed.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f85_4';src:url('ttf/09-fighting/ShoryuInk-Loose.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f86_0';src:url('ttf/09-fighting/Versus-Regular.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f86_1';src:url('ttf/09-fighting/Versus-Bold.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f86_2';src:url('ttf/09-fighting/Versus-Light.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f86_3';src:url('ttf/09-fighting/Versus-Condensed.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f86_4';src:url('ttf/09-fighting/Versus-Loose.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f87_0';src:url('ttf/09-fighting/Uppercut-Regular.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f87_1';src:url('ttf/09-fighting/Uppercut-Bold.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f87_2';src:url('ttf/09-fighting/Uppercut-Light.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f87_3';src:url('ttf/09-fighting/Uppercut-Condensed.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f87_4';src:url('ttf/09-fighting/Uppercut-Loose.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f88_0';src:url('ttf/09-fighting/DojoSign-Regular.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f88_1';src:url('ttf/09-fighting/DojoSign-Bold.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f88_2';src:url('ttf/09-fighting/DojoSign-Light.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f88_3';src:url('ttf/09-fighting/DojoSign-Condensed.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f88_4';src:url('ttf/09-fighting/DojoSign-Loose.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f89_0';src:url('ttf/09-fighting/BloodsportArena-Regular.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f89_1';src:url('ttf/09-fighting/BloodsportArena-Bold.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f89_2';src:url('ttf/09-fighting/BloodsportArena-Light.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f89_3';src:url('ttf/09-fighting/BloodsportArena-Condensed.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f89_4';src:url('ttf/09-fighting/BloodsportArena-Loose.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f90_0';src:url('ttf/10-platformer/BouncyCastle-Regular.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f90_1';src:url('ttf/10-platformer/BouncyCastle-Bold.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f90_2';src:url('ttf/10-platformer/BouncyCastle-Light.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f90_3';src:url('ttf/10-platformer/BouncyCastle-Condensed.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f90_4';src:url('ttf/10-platformer/BouncyCastle-Loose.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f91_0';src:url('ttf/10-platformer/CoinHop-Regular.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f91_1';src:url('ttf/10-platformer/CoinHop-Bold.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f91_2';src:url('ttf/10-platformer/CoinHop-Light.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f91_3';src:url('ttf/10-platformer/CoinHop-Condensed.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f91_4';src:url('ttf/10-platformer/CoinHop-Loose.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f92_0';src:url('ttf/10-platformer/Jellybean-Regular.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f92_1';src:url('ttf/10-platformer/Jellybean-Bold.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f92_2';src:url('ttf/10-platformer/Jellybean-Light.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f92_3';src:url('ttf/10-platformer/Jellybean-Condensed.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f92_4';src:url('ttf/10-platformer/Jellybean-Loose.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f93_0';src:url('ttf/10-platformer/PipeDream-Regular.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f93_1';src:url('ttf/10-platformer/PipeDream-Bold.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f93_2';src:url('ttf/10-platformer/PipeDream-Light.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f93_3';src:url('ttf/10-platformer/PipeDream-Condensed.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f93_4';src:url('ttf/10-platformer/PipeDream-Loose.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f94_0';src:url('ttf/10-platformer/LeafLeap-Regular.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f94_1';src:url('ttf/10-platformer/LeafLeap-Bold.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f94_2';src:url('ttf/10-platformer/LeafLeap-Light.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f94_3';src:url('ttf/10-platformer/LeafLeap-Condensed.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f94_4';src:url('ttf/10-platformer/LeafLeap-Loose.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f95_0';src:url('ttf/10-platformer/Starbit-Regular.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f95_1';src:url('ttf/10-platformer/Starbit-Bold.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f95_2';src:url('ttf/10-platformer/Starbit-Light.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f95_3';src:url('ttf/10-platformer/Starbit-Condensed.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f95_4';src:url('ttf/10-platformer/Starbit-Loose.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f96_0';src:url('ttf/10-platformer/Gumdrop-Regular.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f96_1';src:url('ttf/10-platformer/Gumdrop-Bold.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f96_2';src:url('ttf/10-platformer/Gumdrop-Light.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f96_3';src:url('ttf/10-platformer/Gumdrop-Condensed.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f96_4';src:url('ttf/10-platformer/Gumdrop-Loose.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f97_0';src:url('ttf/10-platformer/SpringStep-Regular.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f97_1';src:url('ttf/10-platformer/SpringStep-Bold.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f97_2';src:url('ttf/10-platformer/SpringStep-Light.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f97_3';src:url('ttf/10-platformer/SpringStep-Condensed.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f97_4';src:url('ttf/10-platformer/SpringStep-Loose.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f98_0';src:url('ttf/10-platformer/Toybox-Regular.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f98_1';src:url('ttf/10-platformer/Toybox-Bold.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f98_2';src:url('ttf/10-platformer/Toybox-Light.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f98_3';src:url('ttf/10-platformer/Toybox-Condensed.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f98_4';src:url('ttf/10-platformer/Toybox-Loose.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f99_0';src:url('ttf/10-platformer/Cloudhop-Regular.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f99_1';src:url('ttf/10-platformer/Cloudhop-Bold.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f99_2';src:url('ttf/10-platformer/Cloudhop-Light.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f99_3';src:url('ttf/10-platformer/Cloudhop-Condensed.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f99_4';src:url('ttf/10-platformer/Cloudhop-Loose.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f100_0';src:url('ttf/11-puzzle/Blockwise-Regular.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f100_1';src:url('ttf/11-puzzle/Blockwise-Bold.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f100_2';src:url('ttf/11-puzzle/Blockwise-Light.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f100_3';src:url('ttf/11-puzzle/Blockwise-Condensed.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f100_4';src:url('ttf/11-puzzle/Blockwise-Loose.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f101_0';src:url('ttf/11-puzzle/Tangram-Regular.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f101_1';src:url('ttf/11-puzzle/Tangram-Bold.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f101_2';src:url('ttf/11-puzzle/Tangram-Light.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f101_3';src:url('ttf/11-puzzle/Tangram-Condensed.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f101_4';src:url('ttf/11-puzzle/Tangram-Loose.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f102_0';src:url('ttf/11-puzzle/Gridlock-Regular.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f102_1';src:url('ttf/11-puzzle/Gridlock-Bold.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f102_2';src:url('ttf/11-puzzle/Gridlock-Light.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f102_3';src:url('ttf/11-puzzle/Gridlock-Condensed.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f102_4';src:url('ttf/11-puzzle/Gridlock-Loose.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f103_0';src:url('ttf/11-puzzle/MatchThree-Regular.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f103_1';src:url('ttf/11-puzzle/MatchThree-Bold.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f103_2';src:url('ttf/11-puzzle/MatchThree-Light.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f103_3';src:url('ttf/11-puzzle/MatchThree-Condensed.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f103_4';src:url('ttf/11-puzzle/MatchThree-Loose.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f104_0';src:url('ttf/11-puzzle/Clueless-Regular.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f104_1';src:url('ttf/11-puzzle/Clueless-Bold.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f104_2';src:url('ttf/11-puzzle/Clueless-Light.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f104_3';src:url('ttf/11-puzzle/Clueless-Condensed.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f104_4';src:url('ttf/11-puzzle/Clueless-Loose.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f105_0';src:url('ttf/11-puzzle/Mindmaze-Regular.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f105_1';src:url('ttf/11-puzzle/Mindmaze-Bold.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f105_2';src:url('ttf/11-puzzle/Mindmaze-Light.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f105_3';src:url('ttf/11-puzzle/Mindmaze-Condensed.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f105_4';src:url('ttf/11-puzzle/Mindmaze-Loose.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f106_0';src:url('ttf/11-puzzle/Wordsmith-Regular.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f106_1';src:url('ttf/11-puzzle/Wordsmith-Bold.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f106_2';src:url('ttf/11-puzzle/Wordsmith-Light.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f106_3';src:url('ttf/11-puzzle/Wordsmith-Condensed.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f106_4';src:url('ttf/11-puzzle/Wordsmith-Loose.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f107_0';src:url('ttf/11-puzzle/Pebble-Regular.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f107_1';src:url('ttf/11-puzzle/Pebble-Bold.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f107_2';src:url('ttf/11-puzzle/Pebble-Light.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f107_3';src:url('ttf/11-puzzle/Pebble-Condensed.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f107_4';src:url('ttf/11-puzzle/Pebble-Loose.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f108_0';src:url('ttf/11-puzzle/Lightbulb-Regular.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f108_1';src:url('ttf/11-puzzle/Lightbulb-Bold.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f108_2';src:url('ttf/11-puzzle/Lightbulb-Light.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f108_3';src:url('ttf/11-puzzle/Lightbulb-Condensed.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f108_4';src:url('ttf/11-puzzle/Lightbulb-Loose.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f109_0';src:url('ttf/11-puzzle/Crossword-Regular.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f109_1';src:url('ttf/11-puzzle/Crossword-Bold.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f109_2';src:url('ttf/11-puzzle/Crossword-Light.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f109_3';src:url('ttf/11-puzzle/Crossword-Condensed.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f109_4';src:url('ttf/11-puzzle/Crossword-Loose.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f110_0';src:url('ttf/12-strategy/Warroom-Regular.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f110_1';src:url('ttf/12-strategy/Warroom-Bold.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f110_2';src:url('ttf/12-strategy/Warroom-Light.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f110_3';src:url('ttf/12-strategy/Warroom-Condensed.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f110_4';src:url('ttf/12-strategy/Warroom-Loose.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f111_0';src:url('ttf/12-strategy/FieldMarshal-Regular.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f111_1';src:url('ttf/12-strategy/FieldMarshal-Bold.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f111_2';src:url('ttf/12-strategy/FieldMarshal-Light.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f111_3';src:url('ttf/12-strategy/FieldMarshal-Condensed.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f111_4';src:url('ttf/12-strategy/FieldMarshal-Loose.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f112_0';src:url('ttf/12-strategy/EmpireLedger-Regular.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f112_1';src:url('ttf/12-strategy/EmpireLedger-Bold.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f112_2';src:url('ttf/12-strategy/EmpireLedger-Light.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f112_3';src:url('ttf/12-strategy/EmpireLedger-Condensed.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f112_4';src:url('ttf/12-strategy/EmpireLedger-Loose.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f113_0';src:url('ttf/12-strategy/Siegeworks-Regular.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f113_1';src:url('ttf/12-strategy/Siegeworks-Bold.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f113_2';src:url('ttf/12-strategy/Siegeworks-Light.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f113_3';src:url('ttf/12-strategy/Siegeworks-Condensed.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f113_4';src:url('ttf/12-strategy/Siegeworks-Loose.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f114_0';src:url('ttf/12-strategy/Hexmap-Regular.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f114_1';src:url('ttf/12-strategy/Hexmap-Bold.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f114_2';src:url('ttf/12-strategy/Hexmap-Light.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f114_3';src:url('ttf/12-strategy/Hexmap-Condensed.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f114_4';src:url('ttf/12-strategy/Hexmap-Loose.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f115_0';src:url('ttf/12-strategy/SupplyLine-Regular.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f115_1';src:url('ttf/12-strategy/SupplyLine-Bold.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f115_2';src:url('ttf/12-strategy/SupplyLine-Light.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f115_3';src:url('ttf/12-strategy/SupplyLine-Condensed.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f115_4';src:url('ttf/12-strategy/SupplyLine-Loose.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f116_0';src:url('ttf/12-strategy/Citadel-Regular.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f116_1';src:url('ttf/12-strategy/Citadel-Bold.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f116_2';src:url('ttf/12-strategy/Citadel-Light.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f116_3';src:url('ttf/12-strategy/Citadel-Condensed.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f116_4';src:url('ttf/12-strategy/Citadel-Loose.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f117_0';src:url('ttf/12-strategy/Tactician-Regular.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f117_1';src:url('ttf/12-strategy/Tactician-Bold.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f117_2';src:url('ttf/12-strategy/Tactician-Light.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f117_3';src:url('ttf/12-strategy/Tactician-Condensed.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f117_4';src:url('ttf/12-strategy/Tactician-Loose.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f118_0';src:url('ttf/12-strategy/Frontline-Regular.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f118_1';src:url('ttf/12-strategy/Frontline-Bold.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f118_2';src:url('ttf/12-strategy/Frontline-Light.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f118_3';src:url('ttf/12-strategy/Frontline-Condensed.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f118_4';src:url('ttf/12-strategy/Frontline-Loose.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f119_0';src:url('ttf/12-strategy/Dominion-Regular.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f119_1';src:url('ttf/12-strategy/Dominion-Bold.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f119_2';src:url('ttf/12-strategy/Dominion-Light.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f119_3';src:url('ttf/12-strategy/Dominion-Condensed.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f119_4';src:url('ttf/12-strategy/Dominion-Loose.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f120_0';src:url('ttf/13-simulation/Farmstead-Regular.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f120_1';src:url('ttf/13-simulation/Farmstead-Bold.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f120_2';src:url('ttf/13-simulation/Farmstead-Light.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f120_3';src:url('ttf/13-simulation/Farmstead-Condensed.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f120_4';src:url('ttf/13-simulation/Farmstead-Loose.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f121_0';src:url('ttf/13-simulation/Cityplanner-Regular.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f121_1';src:url('ttf/13-simulation/Cityplanner-Bold.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f121_2';src:url('ttf/13-simulation/Cityplanner-Light.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f121_3';src:url('ttf/13-simulation/Cityplanner-Condensed.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f121_4';src:url('ttf/13-simulation/Cityplanner-Loose.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f122_0';src:url('ttf/13-simulation/Spreadsheet-Regular.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f122_1';src:url('ttf/13-simulation/Spreadsheet-Bold.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f122_2';src:url('ttf/13-simulation/Spreadsheet-Light.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f122_3';src:url('ttf/13-simulation/Spreadsheet-Condensed.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f122_4';src:url('ttf/13-simulation/Spreadsheet-Loose.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f123_0';src:url('ttf/13-simulation/FlightDeck-Regular.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f123_1';src:url('ttf/13-simulation/FlightDeck-Bold.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f123_2';src:url('ttf/13-simulation/FlightDeck-Light.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f123_3';src:url('ttf/13-simulation/FlightDeck-Condensed.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f123_4';src:url('ttf/13-simulation/FlightDeck-Loose.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f124_0';src:url('ttf/13-simulation/CozyKitchen-Regular.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f124_1';src:url('ttf/13-simulation/CozyKitchen-Bold.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f124_2';src:url('ttf/13-simulation/CozyKitchen-Light.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f124_3';src:url('ttf/13-simulation/CozyKitchen-Condensed.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f124_4';src:url('ttf/13-simulation/CozyKitchen-Loose.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f125_0';src:url('ttf/13-simulation/StationClock-Regular.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f125_1';src:url('ttf/13-simulation/StationClock-Bold.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f125_2';src:url('ttf/13-simulation/StationClock-Light.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f125_3';src:url('ttf/13-simulation/StationClock-Condensed.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f125_4';src:url('ttf/13-simulation/StationClock-Loose.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f126_0';src:url('ttf/13-simulation/LifeSim-Regular.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f126_1';src:url('ttf/13-simulation/LifeSim-Bold.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f126_2';src:url('ttf/13-simulation/LifeSim-Light.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f126_3';src:url('ttf/13-simulation/LifeSim-Condensed.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f126_4';src:url('ttf/13-simulation/LifeSim-Loose.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f127_0';src:url('ttf/13-simulation/Tycoon-Regular.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f127_1';src:url('ttf/13-simulation/Tycoon-Bold.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f127_2';src:url('ttf/13-simulation/Tycoon-Light.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f127_3';src:url('ttf/13-simulation/Tycoon-Condensed.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f127_4';src:url('ttf/13-simulation/Tycoon-Loose.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f128_0';src:url('ttf/13-simulation/Blueprint-Regular.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f128_1';src:url('ttf/13-simulation/Blueprint-Bold.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f128_2';src:url('ttf/13-simulation/Blueprint-Light.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f128_3';src:url('ttf/13-simulation/Blueprint-Condensed.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f128_4';src:url('ttf/13-simulation/Blueprint-Loose.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f129_0';src:url('ttf/13-simulation/HarvestLedger-Regular.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f129_1';src:url('ttf/13-simulation/HarvestLedger-Bold.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f129_2';src:url('ttf/13-simulation/HarvestLedger-Light.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f129_3';src:url('ttf/13-simulation/HarvestLedger-Condensed.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f129_4';src:url('ttf/13-simulation/HarvestLedger-Loose.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f130_0';src:url('ttf/14-rhythm/Beatdrop-Regular.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f130_1';src:url('ttf/14-rhythm/Beatdrop-Bold.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f130_2';src:url('ttf/14-rhythm/Beatdrop-Light.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f130_3';src:url('ttf/14-rhythm/Beatdrop-Condensed.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f130_4';src:url('ttf/14-rhythm/Beatdrop-Loose.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f131_0';src:url('ttf/14-rhythm/Bassline-Regular.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f131_1';src:url('ttf/14-rhythm/Bassline-Bold.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f131_2';src:url('ttf/14-rhythm/Bassline-Light.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f131_3';src:url('ttf/14-rhythm/Bassline-Condensed.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f131_4';src:url('ttf/14-rhythm/Bassline-Loose.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f132_0';src:url('ttf/14-rhythm/TempoTap-Regular.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f132_1';src:url('ttf/14-rhythm/TempoTap-Bold.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f132_2';src:url('ttf/14-rhythm/TempoTap-Light.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f132_3';src:url('ttf/14-rhythm/TempoTap-Condensed.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f132_4';src:url('ttf/14-rhythm/TempoTap-Loose.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f133_0';src:url('ttf/14-rhythm/SynthPop-Regular.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f133_1';src:url('ttf/14-rhythm/SynthPop-Bold.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f133_2';src:url('ttf/14-rhythm/SynthPop-Light.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f133_3';src:url('ttf/14-rhythm/SynthPop-Condensed.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f133_4';src:url('ttf/14-rhythm/SynthPop-Loose.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f134_0';src:url('ttf/14-rhythm/GrooveMachine-Regular.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f134_1';src:url('ttf/14-rhythm/GrooveMachine-Bold.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f134_2';src:url('ttf/14-rhythm/GrooveMachine-Light.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f134_3';src:url('ttf/14-rhythm/GrooveMachine-Condensed.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f134_4';src:url('ttf/14-rhythm/GrooveMachine-Loose.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f135_0';src:url('ttf/14-rhythm/Equalizer-Regular.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f135_1';src:url('ttf/14-rhythm/Equalizer-Bold.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f135_2';src:url('ttf/14-rhythm/Equalizer-Light.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f135_3';src:url('ttf/14-rhythm/Equalizer-Condensed.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f135_4';src:url('ttf/14-rhythm/Equalizer-Loose.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f136_0';src:url('ttf/14-rhythm/VinylSpin-Regular.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f136_1';src:url('ttf/14-rhythm/VinylSpin-Bold.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f136_2';src:url('ttf/14-rhythm/VinylSpin-Light.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f136_3';src:url('ttf/14-rhythm/VinylSpin-Condensed.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f136_4';src:url('ttf/14-rhythm/VinylSpin-Loose.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f137_0';src:url('ttf/14-rhythm/Dancefloor-Regular.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f137_1';src:url('ttf/14-rhythm/Dancefloor-Bold.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f137_2';src:url('ttf/14-rhythm/Dancefloor-Light.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f137_3';src:url('ttf/14-rhythm/Dancefloor-Condensed.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f137_4';src:url('ttf/14-rhythm/Dancefloor-Loose.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f138_0';src:url('ttf/14-rhythm/Metronome-Regular.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f138_1';src:url('ttf/14-rhythm/Metronome-Bold.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f138_2';src:url('ttf/14-rhythm/Metronome-Light.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f138_3';src:url('ttf/14-rhythm/Metronome-Condensed.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f138_4';src:url('ttf/14-rhythm/Metronome-Loose.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f139_0';src:url('ttf/14-rhythm/EncoreBeat-Regular.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f139_1';src:url('ttf/14-rhythm/EncoreBeat-Bold.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f139_2';src:url('ttf/14-rhythm/EncoreBeat-Light.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f139_3';src:url('ttf/14-rhythm/EncoreBeat-Condensed.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f139_4';src:url('ttf/14-rhythm/EncoreBeat-Loose.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f140_0';src:url('ttf/15-retro-arcade/InsertCoin-Regular.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f140_1';src:url('ttf/15-retro-arcade/InsertCoin-Bold.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f140_2';src:url('ttf/15-retro-arcade/InsertCoin-Light.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f140_3';src:url('ttf/15-retro-arcade/InsertCoin-Condensed.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f140_4';src:url('ttf/15-retro-arcade/InsertCoin-Loose.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f141_0';src:url('ttf/15-retro-arcade/HiScore-Regular.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f141_1';src:url('ttf/15-retro-arcade/HiScore-Bold.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f141_2';src:url('ttf/15-retro-arcade/HiScore-Light.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f141_3';src:url('ttf/15-retro-arcade/HiScore-Condensed.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f141_4';src:url('ttf/15-retro-arcade/HiScore-Loose.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f142_0';src:url('ttf/15-retro-arcade/Cabinet-Regular.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f142_1';src:url('ttf/15-retro-arcade/Cabinet-Bold.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f142_2';src:url('ttf/15-retro-arcade/Cabinet-Light.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f142_3';src:url('ttf/15-retro-arcade/Cabinet-Condensed.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f142_4';src:url('ttf/15-retro-arcade/Cabinet-Loose.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f143_0';src:url('ttf/15-retro-arcade/Phosphor-Regular.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f143_1';src:url('ttf/15-retro-arcade/Phosphor-Bold.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f143_2';src:url('ttf/15-retro-arcade/Phosphor-Light.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f143_3';src:url('ttf/15-retro-arcade/Phosphor-Condensed.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f143_4';src:url('ttf/15-retro-arcade/Phosphor-Loose.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f144_0';src:url('ttf/15-retro-arcade/AttractMode-Regular.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f144_1';src:url('ttf/15-retro-arcade/AttractMode-Bold.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f144_2';src:url('ttf/15-retro-arcade/AttractMode-Light.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f144_3';src:url('ttf/15-retro-arcade/AttractMode-Condensed.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f144_4';src:url('ttf/15-retro-arcade/AttractMode-Loose.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f145_0';src:url('ttf/15-retro-arcade/VectorRider-Regular.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f145_1';src:url('ttf/15-retro-arcade/VectorRider-Bold.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f145_2';src:url('ttf/15-retro-arcade/VectorRider-Light.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f145_3';src:url('ttf/15-retro-arcade/VectorRider-Condensed.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f145_4';src:url('ttf/15-retro-arcade/VectorRider-Loose.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f146_0';src:url('ttf/15-retro-arcade/TwoPlayer-Regular.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f146_1';src:url('ttf/15-retro-arcade/TwoPlayer-Bold.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f146_2';src:url('ttf/15-retro-arcade/TwoPlayer-Light.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f146_3';src:url('ttf/15-retro-arcade/TwoPlayer-Condensed.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f146_4';src:url('ttf/15-retro-arcade/TwoPlayer-Loose.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f147_0';src:url('ttf/15-retro-arcade/BonusStage-Regular.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f147_1';src:url('ttf/15-retro-arcade/BonusStage-Bold.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f147_2';src:url('ttf/15-retro-arcade/BonusStage-Light.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f147_3';src:url('ttf/15-retro-arcade/BonusStage-Condensed.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f147_4';src:url('ttf/15-retro-arcade/BonusStage-Loose.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f148_0';src:url('ttf/15-retro-arcade/GameOver-Regular.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f148_1';src:url('ttf/15-retro-arcade/GameOver-Bold.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f148_2';src:url('ttf/15-retro-arcade/GameOver-Light.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f148_3';src:url('ttf/15-retro-arcade/GameOver-Condensed.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f148_4';src:url('ttf/15-retro-arcade/GameOver-Loose.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f149_0';src:url('ttf/15-retro-arcade/Joystick-Regular.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f149_1';src:url('ttf/15-retro-arcade/Joystick-Bold.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f149_2';src:url('ttf/15-retro-arcade/Joystick-Light.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f149_3';src:url('ttf/15-retro-arcade/Joystick-Condensed.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f149_4';src:url('ttf/15-retro-arcade/Joystick-Loose.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f150_0';src:url('ttf/16-western/DustyTrail-Regular.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f150_1';src:url('ttf/16-western/DustyTrail-Bold.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f150_2';src:url('ttf/16-western/DustyTrail-Light.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f150_3';src:url('ttf/16-western/DustyTrail-Condensed.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f150_4';src:url('ttf/16-western/DustyTrail-Loose.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f151_0';src:url('ttf/16-western/SaloonDoor-Regular.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f151_1';src:url('ttf/16-western/SaloonDoor-Bold.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f151_2';src:url('ttf/16-western/SaloonDoor-Light.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f151_3';src:url('ttf/16-western/SaloonDoor-Condensed.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f151_4';src:url('ttf/16-western/SaloonDoor-Loose.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f152_0';src:url('ttf/16-western/WantedPoster-Regular.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f152_1';src:url('ttf/16-western/WantedPoster-Bold.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f152_2';src:url('ttf/16-western/WantedPoster-Light.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f152_3';src:url('ttf/16-western/WantedPoster-Condensed.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f152_4';src:url('ttf/16-western/WantedPoster-Loose.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f153_0';src:url('ttf/16-western/GoldRush-Regular.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f153_1';src:url('ttf/16-western/GoldRush-Bold.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f153_2';src:url('ttf/16-western/GoldRush-Light.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f153_3';src:url('ttf/16-western/GoldRush-Condensed.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f153_4';src:url('ttf/16-western/GoldRush-Loose.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f154_0';src:url('ttf/16-western/Tumbleweed-Regular.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f154_1';src:url('ttf/16-western/Tumbleweed-Bold.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f154_2';src:url('ttf/16-western/Tumbleweed-Light.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f154_3';src:url('ttf/16-western/Tumbleweed-Condensed.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f154_4';src:url('ttf/16-western/Tumbleweed-Loose.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f155_0';src:url('ttf/16-western/SheriffStar-Regular.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f155_1';src:url('ttf/16-western/SheriffStar-Bold.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f155_2';src:url('ttf/16-western/SheriffStar-Light.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f155_3';src:url('ttf/16-western/SheriffStar-Condensed.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f155_4';src:url('ttf/16-western/SheriffStar-Loose.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f156_0';src:url('ttf/16-western/Rattlesnake-Regular.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f156_1';src:url('ttf/16-western/Rattlesnake-Bold.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f156_2';src:url('ttf/16-western/Rattlesnake-Light.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f156_3';src:url('ttf/16-western/Rattlesnake-Condensed.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f156_4';src:url('ttf/16-western/Rattlesnake-Loose.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f157_0';src:url('ttf/16-western/RailroadSpike-Regular.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f157_1';src:url('ttf/16-western/RailroadSpike-Bold.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f157_2';src:url('ttf/16-western/RailroadSpike-Light.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f157_3';src:url('ttf/16-western/RailroadSpike-Condensed.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f157_4';src:url('ttf/16-western/RailroadSpike-Loose.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f158_0';src:url('ttf/16-western/HighNoon-Regular.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f158_1';src:url('ttf/16-western/HighNoon-Bold.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f158_2';src:url('ttf/16-western/HighNoon-Light.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f158_3';src:url('ttf/16-western/HighNoon-Condensed.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f158_4';src:url('ttf/16-western/HighNoon-Loose.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f159_0';src:url('ttf/16-western/BrandingIron-Regular.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f159_1';src:url('ttf/16-western/BrandingIron-Bold.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f159_2';src:url('ttf/16-western/BrandingIron-Light.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f159_3';src:url('ttf/16-western/BrandingIron-Condensed.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'f159_4';src:url('ttf/16-western/BrandingIron-Loose.ttf') format('truetype');font-display:swap}
+:root{--bg:#15151b;--fg:#eeeae2;--dim:#8a8a96;--acc:#ffc440;--card:#1e1e27}
+body{margin:0;background:var(--bg);color:var(--fg);font-family:system-ui,sans-serif;padding:24px 16px}
+h1{margin:0 0 4px}nav a{color:var(--acc);margin-right:12px;text-decoration:none;white-space:nowrap}
+h2{color:var(--acc);margin:40px 0 12px;border-bottom:1px solid #333;padding-bottom:6px}
+.card{background:var(--card);border-radius:8px;padding:14px 16px;margin:10px 0;overflow:hidden}
+.big{font-size:46px;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:clip}
+.row{display:flex;flex-wrap:wrap;gap:8px 28px;margin-top:8px}.row div{font-size:28px}.row small{display:block;font:12px system-ui;color:var(--dim)}
+input{background:#0e0e13;color:var(--fg);border:1px solid #444;border-radius:6px;padding:6px 10px;font-size:16px;width:min(420px,100%)}
+</style></head><body>
+<h1>Genre Fonts</h1><p style="color:var(--dim)">160 fonts, 10 per genre, each in Regular, Bold, Light, Condensed and Loose.</p>
+<p><input id="t" placeholder="Type a sample..." oninput="document.querySelectorAll('.big').forEach(e=>e.textContent=this.value||e.dataset.d)"></p>
+<nav><a href="#g0">Action</a> <a href="#g1">Adventure</a> <a href="#g2">Fantasy RPG</a> <a href="#g3">Horror</a> <a href="#g4">Sci-Fi</a> <a href="#g5">Cyberpunk</a> <a href="#g6">Racing</a> <a href="#g7">Sports</a> <a href="#g8">Fighting</a> <a href="#g9">Platformer</a> <a href="#g10">Puzzle</a> <a href="#g11">Strategy</a> <a href="#g12">Simulation</a> <a href="#g13">Rhythm</a> <a href="#g14">Retro Arcade</a> <a href="#g15">Western</a> </nav>
+<h2 id="g0">Action</h2>
+<div class="card"><div class="big" style="font-family:'f0_0'" data-d="Breakline: The quick brown fox 0123456789">Breakline: The quick brown fox 0123456789</div><div class="row"><div style="font-family:'f0_0'">Level 7 Boss!<small>Regular</small></div><div style="font-family:'f0_1'">Level 7 Boss!<small>Bold</small></div><div style="font-family:'f0_2'">Level 7 Boss!<small>Light</small></div><div style="font-family:'f0_3'">Level 7 Boss!<small>Condensed</small></div><div style="font-family:'f0_4'">Level 7 Boss!<small>Loose</small></div></div></div>
+<div class="card"><div class="big" style="font-family:'f1_0'" data-d="Kickflare: The quick brown fox 0123456789">Kickflare: The quick brown fox 0123456789</div><div class="row"><div style="font-family:'f1_0'">Level 7 Boss!<small>Regular</small></div><div style="font-family:'f1_1'">Level 7 Boss!<small>Bold</small></div><div style="font-family:'f1_2'">Level 7 Boss!<small>Light</small></div><div style="font-family:'f1_3'">Level 7 Boss!<small>Condensed</small></div><div style="font-family:'f1_4'">Level 7 Boss!<small>Loose</small></div></div></div>
+<div class="card"><div class="big" style="font-family:'f2_0'" data-d="Hardpoint: The quick brown fox 0123456789">Hardpoint: The quick brown fox 0123456789</div><div class="row"><div style="font-family:'f2_0'">Level 7 Boss!<small>Regular</small></div><div style="font-family:'f2_1'">Level 7 Boss!<small>Bold</small></div><div style="font-family:'f2_2'">Level 7 Boss!<small>Light</small></div><div style="font-family:'f2_3'">Level 7 Boss!<small>Condensed</small></div><div style="font-family:'f2_4'">Level 7 Boss!<small>Loose</small></div></div></div>
+<div class="card"><div class="big" style="font-family:'f3_0'" data-d="Overdrive: The quick brown fox 0123456789">Overdrive: The quick brown fox 0123456789</div><div class="row"><div style="font-family:'f3_0'">Level 7 Boss!<small>Regular</small></div><div style="font-family:'f3_1'">Level 7 Boss!<small>Bold</small></div><div style="font-family:'f3_2'">Level 7 Boss!<small>Light</small></div><div style="font-family:'f3_3'">Level 7 Boss!<small>Condensed</small></div><div style="font-family:'f3_4'">Level 7 Boss!<small>Loose</small></div></div></div>
+<div class="card"><div class="big" style="font-family:'f4_0'" data-d="Rampage: The quick brown fox 0123456789">Rampage: The quick brown fox 0123456789</div><div class="row"><div style="font-family:'f4_0'">Level 7 Boss!<small>Regular</small></div><div style="font-family:'f4_1'">Level 7 Boss!<small>Bold</small></div><div style="font-family:'f4_2'">Level 7 Boss!<small>Light</small></div><div style="font-family:'f4_3'">Level 7 Boss!<small>Condensed</small></div><div style="font-family:'f4_4'">Level 7 Boss!<small>Loose</small></div></div></div>
+<div class="card"><div class="big" style="font-family:'f5_0'" data-d="Detonator: The quick brown fox 0123456789">Detonator: The quick brown fox 0123456789</div><div class="row"><div style="font-family:'f5_0'">Level 7 Boss!<small>Regular</small></div><div style="font-family:'f5_1'">Level 7 Boss!<small>Bold</small></div><div style="font-family:'f5_2'">Level 7 Boss!<small>Light</small></div><div style="font-family:'f5_3'">Level 7 Boss!<small>Condensed</small></div><div style="font-family:'f5_4'">Level 7 Boss!<small>Loose</small></div></div></div>
+<div class="card"><div class="big" style="font-family:'f6_0'" data-d="Gunmetal: The quick brown fox 0123456789">Gunmetal: The quick brown fox 0123456789</div><div class="row"><div style="font-family:'f6_0'">Level 7 Boss!<small>Regular</small></div><div style="font-family:'f6_1'">Level 7 Boss!<small>Bold</small></div><div style="font-family:'f6_2'">Level 7 Boss!<small>Light</small></div><div style="font-family:'f6_3'">Level 7 Boss!<small>Condensed</small></div><div style="font-family:'f6_4'">Level 7 Boss!<small>Loose</small></div></div></div>
+<div class="card"><div class="big" style="font-family:'f7_0'" data-d="Strikeforce: The quick brown fox 0123456789">Strikeforce: The quick brown fox 0123456789</div><div class="row"><div style="font-family:'f7_0'">Level 7 Boss!<small>Regular</small></div><div style="font-family:'f7_1'">Level 7 Boss!<small>Bold</small></div><div style="font-family:'f7_2'">Level 7 Boss!<small>Light</small></div><div style="font-family:'f7_3'">Level 7 Boss!<small>Condensed</small></div><div style="font-family:'f7_4'">Level 7 Boss!<small>Loose</small></div></div></div>
+<div class="card"><div class="big" style="font-family:'f8_0'" data-d="Ricochet: The quick brown fox 0123456789">Ricochet: The quick brown fox 0123456789</div><div class="row"><div style="font-family:'f8_0'">Level 7 Boss!<small>Regular</small></div><div style="font-family:'f8_1'">Level 7 Boss!<small>Bold</small></div><div style="font-family:'f8_2'">Level 7 Boss!<small>Light</small></div><div style="font-family:'f8_3'">Level 7 Boss!<small>Condensed</small></div><div style="font-family:'f8_4'">Level 7 Boss!<small>Loose</small></div></div></div>
+<div class="card"><div class="big" style="font-family:'f9_0'" data-d="Blastwave: The quick brown fox 0123456789">Blastwave: The quick brown fox 0123456789</div><div class="row"><div style="font-family:'f9_0'">Level 7 Boss!<small>Regular</small></div><div style="font-family:'f9_1'">Level 7 Boss!<small>Bold</small></div><div style="font-family:'f9_2'">Level 7 Boss!<small>Light</small></div><div style="font-family:'f9_3'">Level 7 Boss!<small>Condensed</small></div><div style="font-family:'f9_4'">Level 7 Boss!<small>Loose</small></div></div></div>
+<h2 id="g1">Adventure</h2>
+<div class="card"><div class="big" style="font-family:'f10_0'" data-d="Wayfarer: The quick brown fox 0123456789">Wayfarer: The quick brown fox 0123456789</div><div class="row"><div style="font-family:'f10_0'">Level 7 Boss!<small>Regular</small></div><div style="font-family:'f10_1'">Level 7 Boss!<small>Bold</small></div><div style="font-family:'f10_2'">Level 7 Boss!<small>Light</small></div><div style="font-family:'f10_3'">Level 7 Boss!<small>Condensed</small></div><div style="font-family:'f10_4'">Level 7 Boss!<small>Loose</small></div></div></div>
+<div class="card"><div class="big" style="font-family:'f11_0'" data-d="Compass Rose: The quick brown fox 0123456789">Compass Rose: The quick brown fox 0123456789</div><div class="row"><div style="font-family:'f11_0'">Level 7 Boss!<small>Regular</small></div><div style="font-family:'f11_1'">Level 7 Boss!<small>Bold</small></div><div style="font-family:'f11_2'">Level 7 Boss!<small>Light</small></div><div style="font-family:'f11_3'">Level 7 Boss!<small>Condensed</small></div><div style="font-family:'f11_4'">Level 7 Boss!<small>Loose</small></div></div></div>
+<div class="card"><div class="big" style="font-family:'f12_0'" data-d="Junglevine: The quick brown fox 0123456789">Junglevine: The quick brown fox 0123456789</div><div class="row"><div style="font-family:'f12_0'">Level 7 Boss!<small>Regular</small></div><div style="font-family:'f12_1'">Level 7 Boss!<small>Bold</small></div><div style="font-family:'f12_2'">Level 7 Boss!<small>Light</small></div><div style="font-family:'f12_3'">Level 7 Boss!<small>Condensed</small></div><div style="font-family:'f12_4'">Level 7 Boss!<small>Loose</small></div></div></div>
+<div class="card"><div class="big" style="font-family:'f13_0'" data-d="Treasure Map: The quick brown fox 0123456789">Treasure Map: The quick brown fox 0123456789</div><div class="row"><div style="font-family:'f13_0'">Level 7 Boss!<small>Regular</small></div><div style="font-family:'f13_1'">Level 7 Boss!<small>Bold</small></div><div style="font-family:'f13_2'">Level 7 Boss!<small>Light</small></div><div style="font-family:'f13_3'">Level 7 Boss!<small>Condensed</small></div><div style="font-family:'f13_4'">Level 7 Boss!<small>Loose</small></div></div></div>
+<div class="card"><div class="big" style="font-family:'f14_0'" data-d="Old Expedition: The quick brown fox 0123456789">Old Expedition: The quick brown fox 0123456789</div><div class="row"><div style="font-family:'f14_0'">Level 7 Boss!<small>Regular</small></div><div style="font-family:'f14_1'">Level 7 Boss!<small>Bold</small></div><div style="font-family:'f14_2'">Level 7 Boss!<small>Light</small></div><div style="font-family:'f14_3'">Level 7 Boss!<small>Condensed</small></div><div style="font-family:'f14_4'">Level 7 Boss!<small>Loose</small></div></div></div>
+<div class="card"><div class="big" style="font-family:'f15_0'" data-d="Ruinstone: The quick brown fox 0123456789">Ruinstone: The quick brown fox 0123456789</div><div class="row"><div style="font-family:'f15_0'">Level 7 Boss!<small>Regular</small></div><div style="font-family:'f15_1'">Level 7 Boss!<small>Bold</small></div><div style="font-family:'f15_2'">Level 7 Boss!<small>Light</small></div><div style="font-family:'f15_3'">Level 7 Boss!<small>Condensed</small></div><div style="font-family:'f15_4'">Level 7 Boss!<small>Loose</small></div></div></div>
+<div class="card"><div class="big" style="font-family:'f16_0'" data-d="Lantern: The quick brown fox 0123456789">Lantern: The quick brown fox 0123456789</div><div class="row"><div style="font-family:'f16_0'">Level 7 Boss!<small>Regular</small></div><div style="font-family:'f16_1'">Level 7 Boss!<small>Bold</small></div><div style="font-family:'f16_2'">Level 7 Boss!<small>Light</small></div><div style="font-family:'f16_3'">Level 7 Boss!<small>Condensed</small></div><div style="font-family:'f16_4'">Level 7 Boss!<small>Loose</small></div></div></div>
+<div class="card"><div class="big" style="font-family:'f17_0'" data-d="Skyship: The quick brown fox 0123456789">Skyship: The quick brown fox 0123456789</div><div class="row"><div style="font-family:'f17_0'">Level 7 Boss!<small>Regular</small></div><div style="font-family:'f17_1'">Level 7 Boss!<small>Bold</small></div><div style="font-family:'f17_2'">Level 7 Boss!<small>Light</small></div><div style="font-family:'f17_3'">Level 7 Boss!<small>Condensed</small></div><div style="font-family:'f17_4'">Level 7 Boss!<small>Loose</small></div></div></div>
+<div class="card"><div class="big" style="font-family:'f18_0'" data-d="Tidepool: The quick brown fox 0123456789">Tidepool: The quick brown fox 0123456789</div><div class="row"><div style="font-family:'f18_0'">Level 7 Boss!<small>Regular</small></div><div style="font-family:'f18_1'">Level 7 Boss!<small>Bold</small></div><div style="font-family:'f18_2'">Level 7 Boss!<small>Light</small></div><div style="font-family:'f18_3'">Level 7 Boss!<small>Condensed</small></div><div style="font-family:'f18_4'">Level 7 Boss!<small>Loose</small></div></div></div>
+<div class="card"><div class="big" style="font-family:'f19_0'" data-d="Trailmark: The quick brown fox 0123456789">Trailmark: The quick brown fox 0123456789</div><div class="row"><div style="font-family:'f19_0'">Level 7 Boss!<small>Regular</small></div><div style="font-family:'f19_1'">Level 7 Boss!<small>Bold</small></div><div style="font-family:'f19_2'">Level 7 Boss!<small>Light</small></div><div style="font-family:'f19_3'">Level 7 Boss!<small>Condensed</small></div><div style="font-family:'f19_4'">Level 7 Boss!<small>Loose</small></div></div></div>
+<h2 id="g2">Fantasy RPG</h2>
+<div class="card"><div class="big" style="font-family:'f20_0'" data-d="Elderglyph: The quick brown fox 0123456789">Elderglyph: The quick brown fox 0123456789</div><div class="row"><div style="font-family:'f20_0'">Level 7 Boss!<small>Regular</small></div><div style="font-family:'f20_1'">Level 7 Boss!<small>Bold</small></div><div style="font-family:'f20_2'">Level 7 Boss!<small>Light</small></div><div style="font-family:'f20_3'">Level 7 Boss!<small>Condensed</small></div><div style="font-family:'f20_4'">Level 7 Boss!<small>Loose</small></div></div></div>
+<div class="card"><div class="big" style="font-family:'f21_0'" data-d="Runecarver: The quick brown fox 0123456789">Runecarver: The quick brown fox 0123456789</div><div class="row"><div style="font-family:'f21_0'">Level 7 Boss!<small>Regular</small></div><div style="font-family:'f21_1'">Level 7 Boss!<small>Bold</small></div><div style="font-family:'f21_2'">Level 7 Boss!<small>Light</small></div><div style="font-family:'f21_3'">Level 7 Boss!<small>Condensed</small></div><div style="font-family:'f21_4'">Level 7 Boss!<small>Loose</small></div></div></div>
+<div class="card"><div class="big" style="font-family:'f22_0'" data-d="Kingsmark: The quick brown fox 0123456789">Kingsmark: The quick brown fox 0123456789</div><div class="row"><div style="font-family:'f22_0'">Level 7 Boss!<small>Regular</small></div><div style="font-family:'f22_1'">Level 7 Boss!<small>Bold</small></div><div style="font-family:'f22_2'">Level 7 Boss!<small>Light</small></div><div style="font-family:'f22_3'">Level 7 Boss!<small>Condensed</small></div><div style="font-family:'f22_4'">Level 7 Boss!<small>Loose</small></div></div></div>
+<div class="card"><div class="big" style="font-family:'f23_0'" data-d="Grimoire: The quick brown fox 0123456789">Grimoire: The quick brown fox 0123456789</div><div class="row"><div style="font-family:'f23_0'">Level 7 Boss!<small>Regular</small></div><div style="font-family:'f23_1'">Level 7 Boss!<small>Bold</small></div><div style="font-family:'f23_2'">Level 7 Boss!<small>Light</small></div><div style="font-family:'f23_3'">Level 7 Boss!<small>Condensed</small></div><div style="font-family:'f23_4'">Level 7 Boss!<small>Loose</small></div></div></div>
+<div class="card"><div class="big" style="font-family:'f24_0'" data-d="Dragonscale: The quick brown fox 0123456789">Dragonscale: The quick brown fox 0123456789</div><div class="row"><div style="font-family:'f24_0'">Level 7 Boss!<small>Regular</small></div><div style="font-family:'f24_1'">Level 7 Boss!<small>Bold</small></div><div style="font-family:'f24_2'">Level 7 Boss!<small>Light</small></div><div style="font-family:'f24_3'">Level 7 Boss!<small>Condensed</small></div><div style="font-family:'f24_4'">Level 7 Boss!<small>Loose</small></div></div></div>
+<div class="card"><div class="big" style="font-family:'f25_0'" data-d="Elvensong: The quick brown fox 0123456789">Elvensong: The quick brown fox 0123456789</div><div class="row"><div style="font-family:'f25_0'">Level 7 Boss!<small>Regular</small></div><div style="font-family:'f25_1'">Level 7 Boss!<small>Bold</small></div><div style="font-family:'f25_2'">Level 7 Boss!<small>Light</small></div><div style="font-family:'f25_3'">Level 7 Boss!<small>Condensed</small></div><div style="font-family:'f25_4'">Level 7 Boss!<small>Loose</small></div></div></div>
+<div class="card"><div class="big" style="font-family:'f26_0'" data-d="Dwarfhold: The quick brown fox 0123456789">Dwarfhold: The quick brown fox 0123456789</div><div class="row"><div style="font-family:'f26_0'">Level 7 Boss!<small>Regular</small></div><div style="font-family:'f26_1'">Level 7 Boss!<small>Bold</small></div><div style="font-family:'f26_2'">Level 7 Boss!<small>Light</small></div><div style="font-family:'f26_3'">Level 7 Boss!<small>Condensed</small></div><div style="font-family:'f26_4'">Level 7 Boss!<small>Loose</small></div></div></div>
+<div class="card"><div class="big" style="font-family:'f27_0'" data-d="Manaflow: The quick brown fox 0123456789">Manaflow: The quick brown fox 0123456789</div><div class="row"><div style="font-family:'f27_0'">Level 7 Boss!<small>Regular</small></div><div style="font-family:'f27_1'">Level 7 Boss!<small>Bold</small></div><div style="font-family:'f27_2'">Level 7 Boss!<small>Light</small></div><div style="font-family:'f27_3'">Level 7 Boss!<small>Condensed</small></div><div style="font-family:'f27_4'">Level 7 Boss!<small>Loose</small></div></div></div>
+<div class="card"><div class="big" style="font-family:'f28_0'" data-d="Questbook: The quick brown fox 0123456789">Questbook: The quick brown fox 0123456789</div><div class="row"><div style="font-family:'f28_0'">Level 7 Boss!<small>Regular</small></div><div style="font-family:'f28_1'">Level 7 Boss!<small>Bold</small></div><div style="font-family:'f28_2'">Level 7 Boss!<small>Light</small></div><div style="font-family:'f28_3'">Level 7 Boss!<small>Condensed</small></div><div style="font-family:'f28_4'">Level 7 Boss!<small>Loose</small></div></div></div>
+<div class="card"><div class="big" style="font-family:'f29_0'" data-d="Arcane Sigil: The quick brown fox 0123456789">Arcane Sigil: The quick brown fox 0123456789</div><div class="row"><div style="font-family:'f29_0'">Level 7 Boss!<small>Regular</small></div><div style="font-family:'f29_1'">Level 7 Boss!<small>Bold</small></div><div style="font-family:'f29_2'">Level 7 Boss!<small>Light</small></div><div style="font-family:'f29_3'">Level 7 Boss!<small>Condensed</small></div><div style="font-family:'f29_4'">Level 7 Boss!<small>Loose</small></div></div></div>
+<h2 id="g3">Horror</h2>
+<div class="card"><div class="big" style="font-family:'f30_0'" data-d="Bloodletter: The quick brown fox 0123456789">Bloodletter: The quick brown fox 0123456789</div><div class="row"><div style="font-family:'f30_0'">Level 7 Boss!<small>Regular</small></div><div style="font-family:'f30_1'">Level 7 Boss!<small>Bold</small></div><div style="font-family:'f30_2'">Level 7 Boss!<small>Light</small></div><div style="font-family:'f30_3'">Level 7 Boss!<small>Condensed</small></div><div style="font-family:'f30_4'">Level 7 Boss!<small>Loose</small></div></div></div>
+<div class="card"><div class="big" style="font-family:'f31_0'" data-d="Hollow Asylum: The quick brown fox 0123456789">Hollow Asylum: The quick brown fox 0123456789</div><div class="row"><div style="font-family:'f31_0'">Level 7 Boss!<small>Regular</small></div><div style="font-family:'f31_1'">Level 7 Boss!<small>Bold</small></div><div style="font-family:'f31_2'">Level 7 Boss!<small>Light</small></div><div style="font-family:'f31_3'">Level 7 Boss!<small>Condensed</small></div><div style="font-family:'f31_4'">Level 7 Boss!<small>Loose</small></div></div></div>
+<div class="card"><div class="big" style="font-family:'f32_0'" data-d="Clawmark: The quick brown fox 0123456789">Clawmark: The quick brown fox 0123456789</div><div class="row"><div style="font-family:'f32_0'">Level 7 Boss!<small>Regular</small></div><div style="font-family:'f32_1'">Level 7 Boss!<small>Bold</small></div><div style="font-family:'f32_2'">Level 7 Boss!<small>Light</small></div><div style="font-family:'f32_3'">Level 7 Boss!<small>Condensed</small></div><div style="font-family:'f32_4'">Level 7 Boss!<small>Loose</small></div></div></div>
+<div class="card"><div class="big" style="font-family:'f33_0'" data-d="Rotwood: The quick brown fox 0123456789">Rotwood: The quick brown fox 0123456789</div><div class="row"><div style="font-family:'f33_0'">Level 7 Boss!<small>Regular</small></div><div style="font-family:'f33_1'">Level 7 Boss!<small>Bold</small></div><div style="font-family:'f33_2'">Level 7 Boss!<small>Light</small></div><div style="font-family:'f33_3'">Level 7 Boss!<small>Condensed</small></div><div style="font-family:'f33_4'">Level 7 Boss!<small>Loose</small></div></div></div>
+<div class="card"><div class="big" style="font-family:'f34_0'" data-d="Cryptwick: The quick brown fox 0123456789">Cryptwick: The quick brown fox 0123456789</div><div class="row"><div style="font-family:'f34_0'">Level 7 Boss!<small>Regular</small></div><div style="font-family:'f34_1'">Level 7 Boss!<small>Bold</small></div><div style="font-family:'f34_2'">Level 7 Boss!<small>Light</small></div><div style="font-family:'f34_3'">Level 7 Boss!<small>Condensed</small></div><div style="font-family:'f34_4'">Level 7 Boss!<small>Loose</small></div></div></div>
+<div class="card"><div class="big" style="font-family:'f35_0'" data-d="Static Ghost: The quick brown fox 0123456789">Static Ghost: The quick brown fox 0123456789</div><div class="row"><div style="font-family:'f35_0'">Level 7 Boss!<small>Regular</small></div><div style="font-family:'f35_1'">Level 7 Boss!<small>Bold</small></div><div style="font-family:'f35_2'">Level 7 Boss!<small>Light</small></div><div style="font-family:'f35_3'">Level 7 Boss!<small>Condensed</small></div><div style="font-family:'f35_4'">Level 7 Boss!<small>Loose</small></div></div></div>
+<div class="card"><div class="big" style="font-family:'f36_0'" data-d="Stitchface: The quick brown fox 0123456789">Stitchface: The quick brown fox 0123456789</div><div class="row"><div style="font-family:'f36_0'">Level 7 Boss!<small>Regular</small></div><div style="font-family:'f36_1'">Level 7 Boss!<small>Bold</small></div><div style="font-family:'f36_2'">Level 7 Boss!<small>Light</small></div><div style="font-family:'f36_3'">Level 7 Boss!<small>Condensed</small></div><div style="font-family:'f36_4'">Level 7 Boss!<small>Loose</small></div></div></div>
+<div class="card"><div class="big" style="font-family:'f37_0'" data-d="Morgue Tag: The quick brown fox 0123456789">Morgue Tag: The quick brown fox 0123456789</div><div class="row"><div style="font-family:'f37_0'">Level 7 Boss!<small>Regular</small></div><div style="font-family:'f37_1'">Level 7 Boss!<small>Bold</small></div><div style="font-family:'f37_2'">Level 7 Boss!<small>Light</small></div><div style="font-family:'f37_3'">Level 7 Boss!<small>Condensed</small></div><div style="font-family:'f37_4'">Level 7 Boss!<small>Loose</small></div></div></div>
+<div class="card"><div class="big" style="font-family:'f38_0'" data-d="Nightcrawl: The quick brown fox 0123456789">Nightcrawl: The quick brown fox 0123456789</div><div class="row"><div style="font-family:'f38_0'">Level 7 Boss!<small>Regular</small></div><div style="font-family:'f38_1'">Level 7 Boss!<small>Bold</small></div><div style="font-family:'f38_2'">Level 7 Boss!<small>Light</small></div><div style="font-family:'f38_3'">Level 7 Boss!<small>Condensed</small></div><div style="font-family:'f38_4'">Level 7 Boss!<small>Loose</small></div></div></div>
+<div class="card"><div class="big" style="font-family:'f39_0'" data-d="Last Breath: The quick brown fox 0123456789">Last Breath: The quick brown fox 0123456789</div><div class="row"><div style="font-family:'f39_0'">Level 7 Boss!<small>Regular</small></div><div style="font-family:'f39_1'">Level 7 Boss!<small>Bold</small></div><div style="font-family:'f39_2'">Level 7 Boss!<small>Light</small></div><div style="font-family:'f39_3'">Level 7 Boss!<small>Condensed</small></div><div style="font-family:'f39_4'">Level 7 Boss!<small>Loose</small></div></div></div>
+<h2 id="g4">Sci-Fi</h2>
+<div class="card"><div class="big" style="font-family:'f40_0'" data-d="Ionframe: The quick brown fox 0123456789">Ionframe: The quick brown fox 0123456789</div><div class="row"><div style="font-family:'f40_0'">Level 7 Boss!<small>Regular</small></div><div style="font-family:'f40_1'">Level 7 Boss!<small>Bold</small></div><div style="font-family:'f40_2'">Level 7 Boss!<small>Light</small></div><div style="font-family:'f40_3'">Level 7 Boss!<small>Condensed</small></div><div style="font-family:'f40_4'">Level 7 Boss!<small>Loose</small></div></div></div>
+<div class="card"><div class="big" style="font-family:'f41_0'" data-d="Starlane: The quick brown fox 0123456789">Starlane: The quick brown fox 0123456789</div><div class="row"><div style="font-family:'f41_0'">Level 7 Boss!<small>Regular</small></div><div style="font-family:'f41_1'">Level 7 Boss!<small>Bold</small></div><div style="font-family:'f41_2'">Level 7 Boss!<small>Light</small></div><div style="font-family:'f41_3'">Level 7 Boss!<small>Condensed</small></div><div style="font-family:'f41_4'">Level 7 Boss!<small>Loose</small></div></div></div>
+<div class="card"><div class="big" style="font-family:'f42_0'" data-d="Quasar Grid: The quick brown fox 0123456789">Quasar Grid: The quick brown fox 0123456789</div><div class="row"><div style="font-family:'f42_0'">Level 7 Boss!<small>Regular</small></div><div style="font-family:'f42_1'">Level 7 Boss!<small>Bold</small></div><div style="font-family:'f42_2'">Level 7 Boss!<small>Light</small></div><div style="font-family:'f42_3'">Level 7 Boss!<small>Condensed</small></div><div style="font-family:'f42_4'">Level 7 Boss!<small>Loose</small></div></div></div>
+<div class="card"><div class="big" style="font-family:'f43_0'" data-d="Hyperion Deck: The quick brown fox 0123456789">Hyperion Deck: The quick brown fox 0123456789</div><div class="row"><div style="font-family:'f43_0'">Level 7 Boss!<small>Regular</small></div><div style="font-family:'f43_1'">Level 7 Boss!<small>Bold</small></div><div style="font-family:'f43_2'">Level 7 Boss!<small>Light</small></div><div style="font-family:'f43_3'">Level 7 Boss!<small>Condensed</small></div><div style="font-family:'f43_4'">Level 7 Boss!<small>Loose</small></div></div></div>
+<div class="card"><div class="big" style="font-family:'f44_0'" data-d="Voidrunner: The quick brown fox 0123456789">Voidrunner: The quick brown fox 0123456789</div><div class="row"><div style="font-family:'f44_0'">Level 7 Boss!<small>Regular</small></div><div style="font-family:'f44_1'">Level 7 Boss!<small>Bold</small></div><div style="font-family:'f44_2'">Level 7 Boss!<small>Light</small></div><div style="font-family:'f44_3'">Level 7 Boss!<small>Condensed</small></div><div style="font-family:'f44_4'">Level 7 Boss!<small>Loose</small></div></div></div>
+<div class="card"><div class="big" style="font-family:'f45_0'" data-d="Nebula Soft: The quick brown fox 0123456789">Nebula Soft: The quick brown fox 0123456789</div><div class="row"><div style="font-family:'f45_0'">Level 7 Boss!<small>Regular</small></div><div style="font-family:'f45_1'">Level 7 Boss!<small>Bold</small></div><div style="font-family:'f45_2'">Level 7 Boss!<small>Light</small></div><div style="font-family:'f45_3'">Level 7 Boss!<small>Condensed</small></div><div style="font-family:'f45_4'">Level 7 Boss!<small>Loose</small></div></div></div>
+<div class="card"><div class="big" style="font-family:'f46_0'" data-d="Exo Panel: The quick brown fox 0123456789">Exo Panel: The quick brown fox 0123456789</div><div class="row"><div style="font-family:'f46_0'">Level 7 Boss!<small>Regular</small></div><div style="font-family:'f46_1'">Level 7 Boss!<small>Bold</small></div><div style="font-family:'f46_2'">Level 7 Boss!<small>Light</small></div><div style="font-family:'f46_3'">Level 7 Boss!<small>Condensed</small></div><div style="font-family:'f46_4'">Level 7 Boss!<small>Loose</small></div></div></div>
+<div class="card"><div class="big" style="font-family:'f47_0'" data-d="Telemetry: The quick brown fox 0123456789">Telemetry: The quick brown fox 0123456789</div><div class="row"><div style="font-family:'f47_0'">Level 7 Boss!<small>Regular</small></div><div style="font-family:'f47_1'">Level 7 Boss!<small>Bold</small></div><div style="font-family:'f47_2'">Level 7 Boss!<small>Light</small></div><div style="font-family:'f47_3'">Level 7 Boss!<small>Condensed</small></div><div style="font-family:'f47_4'">Level 7 Boss!<small>Loose</small></div></div></div>
+<div class="card"><div class="big" style="font-family:'f48_0'" data-d="Ansible: The quick brown fox 0123456789">Ansible: The quick brown fox 0123456789</div><div class="row"><div style="font-family:'f48_0'">Level 7 Boss!<small>Regular</small></div><div style="font-family:'f48_1'">Level 7 Boss!<small>Bold</small></div><div style="font-family:'f48_2'">Level 7 Boss!<small>Light</small></div><div style="font-family:'f48_3'">Level 7 Boss!<small>Condensed</small></div><div style="font-family:'f48_4'">Level 7 Boss!<small>Loose</small></div></div></div>
+<div class="card"><div class="big" style="font-family:'f49_0'" data-d="Dyson: The quick brown fox 0123456789">Dyson: The quick brown fox 0123456789</div><div class="row"><div style="font-family:'f49_0'">Level 7 Boss!<small>Regular</small></div><div style="font-family:'f49_1'">Level 7 Boss!<small>Bold</small></div><div style="font-family:'f49_2'">Level 7 Boss!<small>Light</small></div><div style="font-family:'f49_3'">Level 7 Boss!<small>Condensed</small></div><div style="font-family:'f49_4'">Level 7 Boss!<small>Loose</small></div></div></div>
+<h2 id="g5">Cyberpunk</h2>
+<div class="card"><div class="big" style="font-family:'f50_0'" data-d="Neon Vein: The quick brown fox 0123456789">Neon Vein: The quick brown fox 0123456789</div><div class="row"><div style="font-family:'f50_0'">Level 7 Boss!<small>Regular</small></div><div style="font-family:'f50_1'">Level 7 Boss!<small>Bold</small></div><div style="font-family:'f50_2'">Level 7 Boss!<small>Light</small></div><div style="font-family:'f50_3'">Level 7 Boss!<small>Condensed</small></div><div style="font-family:'f50_4'">Level 7 Boss!<small>Loose</small></div></div></div>
+<div class="card"><div class="big" style="font-family:'f51_0'" data-d="Chromejack: The quick brown fox 0123456789">Chromejack: The quick brown fox 0123456789</div><div class="row"><div style="font-family:'f51_0'">Level 7 Boss!<small>Regular</small></div><div style="font-family:'f51_1'">Level 7 Boss!<small>Bold</small></div><div style="font-family:'f51_2'">Level 7 Boss!<small>Light</small></div><div style="font-family:'f51_3'">Level 7 Boss!<small>Condensed</small></div><div style="font-family:'f51_4'">Level 7 Boss!<small>Loose</small></div></div></div>
+<div class="card"><div class="big" style="font-family:'f52_0'" data-d="Glitchmarket: The quick brown fox 0123456789">Glitchmarket: The quick brown fox 0123456789</div><div class="row"><div style="font-family:'f52_0'">Level 7 Boss!<small>Regular</small></div><div style="font-family:'f52_1'">Level 7 Boss!<small>Bold</small></div><div style="font-family:'f52_2'">Level 7 Boss!<small>Light</small></div><div style="font-family:'f52_3'">Level 7 Boss!<small>Condensed</small></div><div style="font-family:'f52_4'">Level 7 Boss!<small>Loose</small></div></div></div>
+<div class="card"><div class="big" style="font-family:'f53_0'" data-d="Netrunner: The quick brown fox 0123456789">Netrunner: The quick brown fox 0123456789</div><div class="row"><div style="font-family:'f53_0'">Level 7 Boss!<small>Regular</small></div><div style="font-family:'f53_1'">Level 7 Boss!<small>Bold</small></div><div style="font-family:'f53_2'">Level 7 Boss!<small>Light</small></div><div style="font-family:'f53_3'">Level 7 Boss!<small>Condensed</small></div><div style="font-family:'f53_4'">Level 7 Boss!<small>Loose</small></div></div></div>
+<div class="card"><div class="big" style="font-family:'f54_0'" data-d="Kowloon Rain: The quick brown fox 0123456789">Kowloon Rain: The quick brown fox 0123456789</div><div class="row"><div style="font-family:'f54_0'">Level 7 Boss!<small>Regular</small></div><div style="font-family:'f54_1'">Level 7 Boss!<small>Bold</small></div><div style="font-family:'f54_2'">Level 7 Boss!<small>Light</small></div><div style="font-family:'f54_3'">Level 7 Boss!<small>Condensed</small></div><div style="font-family:'f54_4'">Level 7 Boss!<small>Loose</small></div></div></div>
+<div class="card"><div class="big" style="font-family:'f55_0'" data-d="Datastream: The quick brown fox 0123456789">Datastream: The quick brown fox 0123456789</div><div class="row"><div style="font-family:'f55_0'">Level 7 Boss!<small>Regular</small></div><div style="font-family:'f55_1'">Level 7 Boss!<small>Bold</small></div><div style="font-family:'f55_2'">Level 7 Boss!<small>Light</small></div><div style="font-family:'f55_3'">Level 7 Boss!<small>Condensed</small></div><div style="font-family:'f55_4'">Level 7 Boss!<small>Loose</small></div></div></div>
+<div class="card"><div class="big" style="font-family:'f56_0'" data-d="Synthskin: The quick brown fox 0123456789">Synthskin: The quick brown fox 0123456789</div><div class="row"><div style="font-family:'f56_0'">Level 7 Boss!<small>Regular</small></div><div style="font-family:'f56_1'">Level 7 Boss!<small>Bold</small></div><div style="font-family:'f56_2'">Level 7 Boss!<small>Light</small></div><div style="font-family:'f56_3'">Level 7 Boss!<small>Condensed</small></div><div style="font-family:'f56_4'">Level 7 Boss!<small>Loose</small></div></div></div>
+<div class="card"><div class="big" style="font-family:'f57_0'" data-d="Black ICE: The quick brown fox 0123456789">Black ICE: The quick brown fox 0123456789</div><div class="row"><div style="font-family:'f57_0'">Level 7 Boss!<small>Regular</small></div><div style="font-family:'f57_1'">Level 7 Boss!<small>Bold</small></div><div style="font-family:'f57_2'">Level 7 Boss!<small>Light</small></div><div style="font-family:'f57_3'">Level 7 Boss!<small>Condensed</small></div><div style="font-family:'f57_4'">Level 7 Boss!<small>Loose</small></div></div></div>
+<div class="card"><div class="big" style="font-family:'f58_0'" data-d="Holotag: The quick brown fox 0123456789">Holotag: The quick brown fox 0123456789</div><div class="row"><div style="font-family:'f58_0'">Level 7 Boss!<small>Regular</small></div><div style="font-family:'f58_1'">Level 7 Boss!<small>Bold</small></div><div style="font-family:'f58_2'">Level 7 Boss!<small>Light</small></div><div style="font-family:'f58_3'">Level 7 Boss!<small>Condensed</small></div><div style="font-family:'f58_4'">Level 7 Boss!<small>Loose</small></div></div></div>
+<div class="card"><div class="big" style="font-family:'f59_0'" data-d="Megacorp: The quick brown fox 0123456789">Megacorp: The quick brown fox 0123456789</div><div class="row"><div style="font-family:'f59_0'">Level 7 Boss!<small>Regular</small></div><div style="font-family:'f59_1'">Level 7 Boss!<small>Bold</small></div><div style="font-family:'f59_2'">Level 7 Boss!<small>Light</small></div><div style="font-family:'f59_3'">Level 7 Boss!<small>Condensed</small></div><div style="font-family:'f59_4'">Level 7 Boss!<small>Loose</small></div></div></div>
+<h2 id="g6">Racing</h2>
+<div class="card"><div class="big" style="font-family:'f60_0'" data-d="Redline Rush: The quick brown fox 0123456789">Redline Rush: The quick brown fox 0123456789</div><div class="row"><div style="font-family:'f60_0'">Level 7 Boss!<small>Regular</small></div><div style="font-family:'f60_1'">Level 7 Boss!<small>Bold</small></div><div style="font-family:'f60_2'">Level 7 Boss!<small>Light</small></div><div style="font-family:'f60_3'">Level 7 Boss!<small>Condensed</small></div><div style="font-family:'f60_4'">Level 7 Boss!<small>Loose</small></div></div></div>
+<div class="card"><div class="big" style="font-family:'f61_0'" data-d="Pitlane: The quick brown fox 0123456789">Pitlane: The quick brown fox 0123456789</div><div class="row"><div style="font-family:'f61_0'">Level 7 Boss!<small>Regular</small></div><div style="font-family:'f61_1'">Level 7 Boss!<small>Bold</small></div><div style="font-family:'f61_2'">Level 7 Boss!<small>Light</small></div><div style="font-family:'f61_3'">Level 7 Boss!<small>Condensed</small></div><div style="font-family:'f61_4'">Level 7 Boss!<small>Loose</small></div></div></div>
+<div class="card"><div class="big" style="font-family:'f62_0'" data-d="Apex Line: The quick brown fox 0123456789">Apex Line: The quick brown fox 0123456789</div><div class="row"><div style="font-family:'f62_0'">Level 7 Boss!<small>Regular</small></div><div style="font-family:'f62_1'">Level 7 Boss!<small>Bold</small></div><div style="font-family:'f62_2'">Level 7 Boss!<small>Light</small></div><div style="font-family:'f62_3'">Level 7 Boss!<small>Condensed</small></div><div style="font-family:'f62_4'">Level 7 Boss!<small>Loose</small></div></div></div>
+<div class="card"><div class="big" style="font-family:'f63_0'" data-d="Nitro Burst: The quick brown fox 0123456789">Nitro Burst: The quick brown fox 0123456789</div><div class="row"><div style="font-family:'f63_0'">Level 7 Boss!<small>Regular</small></div><div style="font-family:'f63_1'">Level 7 Boss!<small>Bold</small></div><div style="font-family:'f63_2'">Level 7 Boss!<small>Light</small></div><div style="font-family:'f63_3'">Level 7 Boss!<small>Condensed</small></div><div style="font-family:'f63_4'">Level 7 Boss!<small>Loose</small></div></div></div>
+<div class="card"><div class="big" style="font-family:'f64_0'" data-d="Checkered: The quick brown fox 0123456789">Checkered: The quick brown fox 0123456789</div><div class="row"><div style="font-family:'f64_0'">Level 7 Boss!<small>Regular</small></div><div style="font-family:'f64_1'">Level 7 Boss!<small>Bold</small></div><div style="font-family:'f64_2'">Level 7 Boss!<small>Light</small></div><div style="font-family:'f64_3'">Level 7 Boss!<small>Condensed</small></div><div style="font-family:'f64_4'">Level 7 Boss!<small>Loose</small></div></div></div>
+<div class="card"><div class="big" style="font-family:'f65_0'" data-d="Drift King: The quick brown fox 0123456789">Drift King: The quick brown fox 0123456789</div><div class="row"><div style="font-family:'f65_0'">Level 7 Boss!<small>Regular</small></div><div style="font-family:'f65_1'">Level 7 Boss!<small>Bold</small></div><div style="font-family:'f65_2'">Level 7 Boss!<small>Light</small></div><div style="font-family:'f65_3'">Level 7 Boss!<small>Condensed</small></div><div style="font-family:'f65_4'">Level 7 Boss!<small>Loose</small></div></div></div>
+<div class="card"><div class="big" style="font-family:'f66_0'" data-d="Turbo Grid: The quick brown fox 0123456789">Turbo Grid: The quick brown fox 0123456789</div><div class="row"><div style="font-family:'f66_0'">Level 7 Boss!<small>Regular</small></div><div style="font-family:'f66_1'">Level 7 Boss!<small>Bold</small></div><div style="font-family:'f66_2'">Level 7 Boss!<small>Light</small></div><div style="font-family:'f66_3'">Level 7 Boss!<small>Condensed</small></div><div style="font-family:'f66_4'">Level 7 Boss!<small>Loose</small></div></div></div>
+<div class="card"><div class="big" style="font-family:'f67_0'" data-d="Rally Dust: The quick brown fox 0123456789">Rally Dust: The quick brown fox 0123456789</div><div class="row"><div style="font-family:'f67_0'">Level 7 Boss!<small>Regular</small></div><div style="font-family:'f67_1'">Level 7 Boss!<small>Bold</small></div><div style="font-family:'f67_2'">Level 7 Boss!<small>Light</small></div><div style="font-family:'f67_3'">Level 7 Boss!<small>Condensed</small></div><div style="font-family:'f67_4'">Level 7 Boss!<small>Loose</small></div></div></div>
+<div class="card"><div class="big" style="font-family:'f68_0'" data-d="Slipstream: The quick brown fox 0123456789">Slipstream: The quick brown fox 0123456789</div><div class="row"><div style="font-family:'f68_0'">Level 7 Boss!<small>Regular</small></div><div style="font-family:'f68_1'">Level 7 Boss!<small>Bold</small></div><div style="font-family:'f68_2'">Level 7 Boss!<small>Light</small></div><div style="font-family:'f68_3'">Level 7 Boss!<small>Condensed</small></div><div style="font-family:'f68_4'">Level 7 Boss!<small>Loose</small></div></div></div>
+<div class="card"><div class="big" style="font-family:'f69_0'" data-d="Podium: The quick brown fox 0123456789">Podium: The quick brown fox 0123456789</div><div class="row"><div style="font-family:'f69_0'">Level 7 Boss!<small>Regular</small></div><div style="font-family:'f69_1'">Level 7 Boss!<small>Bold</small></div><div style="font-family:'f69_2'">Level 7 Boss!<small>Light</small></div><div style="font-family:'f69_3'">Level 7 Boss!<small>Condensed</small></div><div style="font-family:'f69_4'">Level 7 Boss!<small>Loose</small></div></div></div>
+<h2 id="g7">Sports</h2>
+<div class="card"><div class="big" style="font-family:'f70_0'" data-d="Varsity Block: The quick brown fox 0123456789">Varsity Block: The quick brown fox 0123456789</div><div class="row"><div style="font-family:'f70_0'">Level 7 Boss!<small>Regular</small></div><div style="font-family:'f70_1'">Level 7 Boss!<small>Bold</small></div><div style="font-family:'f70_2'">Level 7 Boss!<small>Light</small></div><div style="font-family:'f70_3'">Level 7 Boss!<small>Condensed</small></div><div style="font-family:'f70_4'">Level 7 Boss!<small>Loose</small></div></div></div>
+<div class="card"><div class="big" style="font-family:'f71_0'" data-d="Scoreboard: The quick brown fox 0123456789">Scoreboard: The quick brown fox 0123456789</div><div class="row"><div style="font-family:'f71_0'">Level 7 Boss!<small>Regular</small></div><div style="font-family:'f71_1'">Level 7 Boss!<small>Bold</small></div><div style="font-family:'f71_2'">Level 7 Boss!<small>Light</small></div><div style="font-family:'f71_3'">Level 7 Boss!<small>Condensed</small></div><div style="font-family:'f71_4'">Level 7 Boss!<small>Loose</small></div></div></div>
+<div class="card"><div class="big" style="font-family:'f72_0'" data-d="Jersey Number: The quick brown fox 0123456789">Jersey Number: The quick brown fox 0123456789</div><div class="row"><div style="font-family:'f72_0'">Level 7 Boss!<small>Regular</small></div><div style="font-family:'f72_1'">Level 7 Boss!<small>Bold</small></div><div style="font-family:'f72_2'">Level 7 Boss!<small>Light</small></div><div style="font-family:'f72_3'">Level 7 Boss!<small>Condensed</small></div><div style="font-family:'f72_4'">Level 7 Boss!<small>Loose</small></div></div></div>
+<div class="card"><div class="big" style="font-family:'f73_0'" data-d="Fastbreak: The quick brown fox 0123456789">Fastbreak: The quick brown fox 0123456789</div><div class="row"><div style="font-family:'f73_0'">Level 7 Boss!<small>Regular</small></div><div style="font-family:'f73_1'">Level 7 Boss!<small>Bold</small></div><div style="font-family:'f73_2'">Level 7 Boss!<small>Light</small></div><div style="font-family:'f73_3'">Level 7 Boss!<small>Condensed</small></div><div style="font-family:'f73_4'">Level 7 Boss!<small>Loose</small></div></div></div>
+<div class="card"><div class="big" style="font-family:'f74_0'" data-d="Touchline: The quick brown fox 0123456789">Touchline: The quick brown fox 0123456789</div><div class="row"><div style="font-family:'f74_0'">Level 7 Boss!<small>Regular</small></div><div style="font-family:'f74_1'">Level 7 Boss!<small>Bold</small></div><div style="font-family:'f74_2'">Level 7 Boss!<small>Light</small></div><div style="font-family:'f74_3'">Level 7 Boss!<small>Condensed</small></div><div style="font-family:'f74_4'">Level 7 Boss!<small>Loose</small></div></div></div>
+<div class="card"><div class="big" style="font-family:'f75_0'" data-d="Hat Trick: The quick brown fox 0123456789">Hat Trick: The quick brown fox 0123456789</div><div class="row"><div style="font-family:'f75_0'">Level 7 Boss!<small>Regular</small></div><div style="font-family:'f75_1'">Level 7 Boss!<small>Bold</small></div><div style="font-family:'f75_2'">Level 7 Boss!<small>Light</small></div><div style="font-family:'f75_3'">Level 7 Boss!<small>Condensed</small></div><div style="font-family:'f75_4'">Level 7 Boss!<small>Loose</small></div></div></div>
+<div class="card"><div class="big" style="font-family:'f76_0'" data-d="Grandstand: The quick brown fox 0123456789">Grandstand: The quick brown fox 0123456789</div><div class="row"><div style="font-family:'f76_0'">Level 7 Boss!<small>Regular</small></div><div style="font-family:'f76_1'">Level 7 Boss!<small>Bold</small></div><div style="font-family:'f76_2'">Level 7 Boss!<small>Light</small></div><div style="font-family:'f76_3'">Level 7 Boss!<small>Condensed</small></div><div style="font-family:'f76_4'">Level 7 Boss!<small>Loose</small></div></div></div>
+<div class="card"><div class="big" style="font-family:'f77_0'" data-d="Penalty Box: The quick brown fox 0123456789">Penalty Box: The quick brown fox 0123456789</div><div class="row"><div style="font-family:'f77_0'">Level 7 Boss!<small>Regular</small></div><div style="font-family:'f77_1'">Level 7 Boss!<small>Bold</small></div><div style="font-family:'f77_2'">Level 7 Boss!<small>Light</small></div><div style="font-family:'f77_3'">Level 7 Boss!<small>Condensed</small></div><div style="font-family:'f77_4'">Level 7 Boss!<small>Loose</small></div></div></div>
+<div class="card"><div class="big" style="font-family:'f78_0'" data-d="Overtime: The quick brown fox 0123456789">Overtime: The quick brown fox 0123456789</div><div class="row"><div style="font-family:'f78_0'">Level 7 Boss!<small>Regular</small></div><div style="font-family:'f78_1'">Level 7 Boss!<small>Bold</small></div><div style="font-family:'f78_2'">Level 7 Boss!<small>Light</small></div><div style="font-family:'f78_3'">Level 7 Boss!<small>Condensed</small></div><div style="font-family:'f78_4'">Level 7 Boss!<small>Loose</small></div></div></div>
+<div class="card"><div class="big" style="font-family:'f79_0'" data-d="Pennant: The quick brown fox 0123456789">Pennant: The quick brown fox 0123456789</div><div class="row"><div style="font-family:'f79_0'">Level 7 Boss!<small>Regular</small></div><div style="font-family:'f79_1'">Level 7 Boss!<small>Bold</small></div><div style="font-family:'f79_2'">Level 7 Boss!<small>Light</small></div><div style="font-family:'f79_3'">Level 7 Boss!<small>Condensed</small></div><div style="font-family:'f79_4'">Level 7 Boss!<small>Loose</small></div></div></div>
+<h2 id="g8">Fighting</h2>
+<div class="card"><div class="big" style="font-family:'f80_0'" data-d="Knockout: The quick brown fox 0123456789">Knockout: The quick brown fox 0123456789</div><div class="row"><div style="font-family:'f80_0'">Level 7 Boss!<small>Regular</small></div><div style="font-family:'f80_1'">Level 7 Boss!<small>Bold</small></div><div style="font-family:'f80_2'">Level 7 Boss!<small>Light</small></div><div style="font-family:'f80_3'">Level 7 Boss!<small>Condensed</small></div><div style="font-family:'f80_4'">Level 7 Boss!<small>Loose</small></div></div></div>
+<div class="card"><div class="big" style="font-family:'f81_0'" data-d="Combo Breaker: The quick brown fox 0123456789">Combo Breaker: The quick brown fox 0123456789</div><div class="row"><div style="font-family:'f81_0'">Level 7 Boss!<small>Regular</small></div><div style="font-family:'f81_1'">Level 7 Boss!<small>Bold</small></div><div style="font-family:'f81_2'">Level 7 Boss!<small>Light</small></div><div style="font-family:'f81_3'">Level 7 Boss!<small>Condensed</small></div><div style="font-family:'f81_4'">Level 7 Boss!<small>Loose</small></div></div></div>
+<div class="card"><div class="big" style="font-family:'f82_0'" data-d="Iron Fist: The quick brown fox 0123456789">Iron Fist: The quick brown fox 0123456789</div><div class="row"><div style="font-family:'f82_0'">Level 7 Boss!<small>Regular</small></div><div style="font-family:'f82_1'">Level 7 Boss!<small>Bold</small></div><div style="font-family:'f82_2'">Level 7 Boss!<small>Light</small></div><div style="font-family:'f82_3'">Level 7 Boss!<small>Condensed</small></div><div style="font-family:'f82_4'">Level 7 Boss!<small>Loose</small></div></div></div>
+<div class="card"><div class="big" style="font-family:'f83_0'" data-d="Final Round: The quick brown fox 0123456789">Final Round: The quick brown fox 0123456789</div><div class="row"><div style="font-family:'f83_0'">Level 7 Boss!<small>Regular</small></div><div style="font-family:'f83_1'">Level 7 Boss!<small>Bold</small></div><div style="font-family:'f83_2'">Level 7 Boss!<small>Light</small></div><div style="font-family:'f83_3'">Level 7 Boss!<small>Condensed</small></div><div style="font-family:'f83_4'">Level 7 Boss!<small>Loose</small></div></div></div>
+<div class="card"><div class="big" style="font-family:'f84_0'" data-d="Brawlhaus: The quick brown fox 0123456789">Brawlhaus: The quick brown fox 0123456789</div><div class="row"><div style="font-family:'f84_0'">Level 7 Boss!<small>Regular</small></div><div style="font-family:'f84_1'">Level 7 Boss!<small>Bold</small></div><div style="font-family:'f84_2'">Level 7 Boss!<small>Light</small></div><div style="font-family:'f84_3'">Level 7 Boss!<small>Condensed</small></div><div style="font-family:'f84_4'">Level 7 Boss!<small>Loose</small></div></div></div>
+<div class="card"><div class="big" style="font-family:'f85_0'" data-d="Shoryu Ink: The quick brown fox 0123456789">Shoryu Ink: The quick brown fox 0123456789</div><div class="row"><div style="font-family:'f85_0'">Level 7 Boss!<small>Regular</small></div><div style="font-family:'f85_1'">Level 7 Boss!<small>Bold</small></div><div style="font-family:'f85_2'">Level 7 Boss!<small>Light</small></div><div style="font-family:'f85_3'">Level 7 Boss!<small>Condensed</small></div><div style="font-family:'f85_4'">Level 7 Boss!<small>Loose</small></div></div></div>
+<div class="card"><div class="big" style="font-family:'f86_0'" data-d="Versus: The quick brown fox 0123456789">Versus: The quick brown fox 0123456789</div><div class="row"><div style="font-family:'f86_0'">Level 7 Boss!<small>Regular</small></div><div style="font-family:'f86_1'">Level 7 Boss!<small>Bold</small></div><div style="font-family:'f86_2'">Level 7 Boss!<small>Light</small></div><div style="font-family:'f86_3'">Level 7 Boss!<small>Condensed</small></div><div style="font-family:'f86_4'">Level 7 Boss!<small>Loose</small></div></div></div>
+<div class="card"><div class="big" style="font-family:'f87_0'" data-d="Uppercut: The quick brown fox 0123456789">Uppercut: The quick brown fox 0123456789</div><div class="row"><div style="font-family:'f87_0'">Level 7 Boss!<small>Regular</small></div><div style="font-family:'f87_1'">Level 7 Boss!<small>Bold</small></div><div style="font-family:'f87_2'">Level 7 Boss!<small>Light</small></div><div style="font-family:'f87_3'">Level 7 Boss!<small>Condensed</small></div><div style="font-family:'f87_4'">Level 7 Boss!<small>Loose</small></div></div></div>
+<div class="card"><div class="big" style="font-family:'f88_0'" data-d="Dojo Sign: The quick brown fox 0123456789">Dojo Sign: The quick brown fox 0123456789</div><div class="row"><div style="font-family:'f88_0'">Level 7 Boss!<small>Regular</small></div><div style="font-family:'f88_1'">Level 7 Boss!<small>Bold</small></div><div style="font-family:'f88_2'">Level 7 Boss!<small>Light</small></div><div style="font-family:'f88_3'">Level 7 Boss!<small>Condensed</small></div><div style="font-family:'f88_4'">Level 7 Boss!<small>Loose</small></div></div></div>
+<div class="card"><div class="big" style="font-family:'f89_0'" data-d="Bloodsport Arena: The quick brown fox 0123456789">Bloodsport Arena: The quick brown fox 0123456789</div><div class="row"><div style="font-family:'f89_0'">Level 7 Boss!<small>Regular</small></div><div style="font-family:'f89_1'">Level 7 Boss!<small>Bold</small></div><div style="font-family:'f89_2'">Level 7 Boss!<small>Light</small></div><div style="font-family:'f89_3'">Level 7 Boss!<small>Condensed</small></div><div style="font-family:'f89_4'">Level 7 Boss!<small>Loose</small></div></div></div>
+<h2 id="g9">Platformer</h2>
+<div class="card"><div class="big" style="font-family:'f90_0'" data-d="Bouncy Castle: The quick brown fox 0123456789">Bouncy Castle: The quick brown fox 0123456789</div><div class="row"><div style="font-family:'f90_0'">Level 7 Boss!<small>Regular</small></div><div style="font-family:'f90_1'">Level 7 Boss!<small>Bold</small></div><div style="font-family:'f90_2'">Level 7 Boss!<small>Light</small></div><div style="font-family:'f90_3'">Level 7 Boss!<small>Condensed</small></div><div style="font-family:'f90_4'">Level 7 Boss!<small>Loose</small></div></div></div>
+<div class="card"><div class="big" style="font-family:'f91_0'" data-d="Coin Hop: The quick brown fox 0123456789">Coin Hop: The quick brown fox 0123456789</div><div class="row"><div style="font-family:'f91_0'">Level 7 Boss!<small>Regular</small></div><div style="font-family:'f91_1'">Level 7 Boss!<small>Bold</small></div><div style="font-family:'f91_2'">Level 7 Boss!<small>Light</small></div><div style="font-family:'f91_3'">Level 7 Boss!<small>Condensed</small></div><div style="font-family:'f91_4'">Level 7 Boss!<small>Loose</small></div></div></div>
+<div class="card"><div class="big" style="font-family:'f92_0'" data-d="Jellybean: The quick brown fox 0123456789">Jellybean: The quick brown fox 0123456789</div><div class="row"><div style="font-family:'f92_0'">Level 7 Boss!<small>Regular</small></div><div style="font-family:'f92_1'">Level 7 Boss!<small>Bold</small></div><div style="font-family:'f92_2'">Level 7 Boss!<small>Light</small></div><div style="font-family:'f92_3'">Level 7 Boss!<small>Condensed</small></div><div style="font-family:'f92_4'">Level 7 Boss!<small>Loose</small></div></div></div>
+<div class="card"><div class="big" style="font-family:'f93_0'" data-d="Pipe Dream: The quick brown fox 0123456789">Pipe Dream: The quick brown fox 0123456789</div><div class="row"><div style="font-family:'f93_0'">Level 7 Boss!<small>Regular</small></div><div style="font-family:'f93_1'">Level 7 Boss!<small>Bold</small></div><div style="font-family:'f93_2'">Level 7 Boss!<small>Light</small></div><div style="font-family:'f93_3'">Level 7 Boss!<small>Condensed</small></div><div style="font-family:'f93_4'">Level 7 Boss!<small>Loose</small></div></div></div>
+<div class="card"><div class="big" style="font-family:'f94_0'" data-d="Leaf Leap: The quick brown fox 0123456789">Leaf Leap: The quick brown fox 0123456789</div><div class="row"><div style="font-family:'f94_0'">Level 7 Boss!<small>Regular</small></div><div style="font-family:'f94_1'">Level 7 Boss!<small>Bold</small></div><div style="font-family:'f94_2'">Level 7 Boss!<small>Light</small></div><div style="font-family:'f94_3'">Level 7 Boss!<small>Condensed</small></div><div style="font-family:'f94_4'">Level 7 Boss!<small>Loose</small></div></div></div>
+<div class="card"><div class="big" style="font-family:'f95_0'" data-d="Starbit: The quick brown fox 0123456789">Starbit: The quick brown fox 0123456789</div><div class="row"><div style="font-family:'f95_0'">Level 7 Boss!<small>Regular</small></div><div style="font-family:'f95_1'">Level 7 Boss!<small>Bold</small></div><div style="font-family:'f95_2'">Level 7 Boss!<small>Light</small></div><div style="font-family:'f95_3'">Level 7 Boss!<small>Condensed</small></div><div style="font-family:'f95_4'">Level 7 Boss!<small>Loose</small></div></div></div>
+<div class="card"><div class="big" style="font-family:'f96_0'" data-d="Gumdrop: The quick brown fox 0123456789">Gumdrop: The quick brown fox 0123456789</div><div class="row"><div style="font-family:'f96_0'">Level 7 Boss!<small>Regular</small></div><div style="font-family:'f96_1'">Level 7 Boss!<small>Bold</small></div><div style="font-family:'f96_2'">Level 7 Boss!<small>Light</small></div><div style="font-family:'f96_3'">Level 7 Boss!<small>Condensed</small></div><div style="font-family:'f96_4'">Level 7 Boss!<small>Loose</small></div></div></div>
+<div class="card"><div class="big" style="font-family:'f97_0'" data-d="Spring Step: The quick brown fox 0123456789">Spring Step: The quick brown fox 0123456789</div><div class="row"><div style="font-family:'f97_0'">Level 7 Boss!<small>Regular</small></div><div style="font-family:'f97_1'">Level 7 Boss!<small>Bold</small></div><div style="font-family:'f97_2'">Level 7 Boss!<small>Light</small></div><div style="font-family:'f97_3'">Level 7 Boss!<small>Condensed</small></div><div style="font-family:'f97_4'">Level 7 Boss!<small>Loose</small></div></div></div>
+<div class="card"><div class="big" style="font-family:'f98_0'" data-d="Toybox: The quick brown fox 0123456789">Toybox: The quick brown fox 0123456789</div><div class="row"><div style="font-family:'f98_0'">Level 7 Boss!<small>Regular</small></div><div style="font-family:'f98_1'">Level 7 Boss!<small>Bold</small></div><div style="font-family:'f98_2'">Level 7 Boss!<small>Light</small></div><div style="font-family:'f98_3'">Level 7 Boss!<small>Condensed</small></div><div style="font-family:'f98_4'">Level 7 Boss!<small>Loose</small></div></div></div>
+<div class="card"><div class="big" style="font-family:'f99_0'" data-d="Cloudhop: The quick brown fox 0123456789">Cloudhop: The quick brown fox 0123456789</div><div class="row"><div style="font-family:'f99_0'">Level 7 Boss!<small>Regular</small></div><div style="font-family:'f99_1'">Level 7 Boss!<small>Bold</small></div><div style="font-family:'f99_2'">Level 7 Boss!<small>Light</small></div><div style="font-family:'f99_3'">Level 7 Boss!<small>Condensed</small></div><div style="font-family:'f99_4'">Level 7 Boss!<small>Loose</small></div></div></div>
+<h2 id="g10">Puzzle</h2>
+<div class="card"><div class="big" style="font-family:'f100_0'" data-d="Blockwise: The quick brown fox 0123456789">Blockwise: The quick brown fox 0123456789</div><div class="row"><div style="font-family:'f100_0'">Level 7 Boss!<small>Regular</small></div><div style="font-family:'f100_1'">Level 7 Boss!<small>Bold</small></div><div style="font-family:'f100_2'">Level 7 Boss!<small>Light</small></div><div style="font-family:'f100_3'">Level 7 Boss!<small>Condensed</small></div><div style="font-family:'f100_4'">Level 7 Boss!<small>Loose</small></div></div></div>
+<div class="card"><div class="big" style="font-family:'f101_0'" data-d="Tangram: The quick brown fox 0123456789">Tangram: The quick brown fox 0123456789</div><div class="row"><div style="font-family:'f101_0'">Level 7 Boss!<small>Regular</small></div><div style="font-family:'f101_1'">Level 7 Boss!<small>Bold</small></div><div style="font-family:'f101_2'">Level 7 Boss!<small>Light</small></div><div style="font-family:'f101_3'">Level 7 Boss!<small>Condensed</small></div><div style="font-family:'f101_4'">Level 7 Boss!<small>Loose</small></div></div></div>
+<div class="card"><div class="big" style="font-family:'f102_0'" data-d="Gridlock: The quick brown fox 0123456789">Gridlock: The quick brown fox 0123456789</div><div class="row"><div style="font-family:'f102_0'">Level 7 Boss!<small>Regular</small></div><div style="font-family:'f102_1'">Level 7 Boss!<small>Bold</small></div><div style="font-family:'f102_2'">Level 7 Boss!<small>Light</small></div><div style="font-family:'f102_3'">Level 7 Boss!<small>Condensed</small></div><div style="font-family:'f102_4'">Level 7 Boss!<small>Loose</small></div></div></div>
+<div class="card"><div class="big" style="font-family:'f103_0'" data-d="Match Three: The quick brown fox 0123456789">Match Three: The quick brown fox 0123456789</div><div class="row"><div style="font-family:'f103_0'">Level 7 Boss!<small>Regular</small></div><div style="font-family:'f103_1'">Level 7 Boss!<small>Bold</small></div><div style="font-family:'f103_2'">Level 7 Boss!<small>Light</small></div><div style="font-family:'f103_3'">Level 7 Boss!<small>Condensed</small></div><div style="font-family:'f103_4'">Level 7 Boss!<small>Loose</small></div></div></div>
+<div class="card"><div class="big" style="font-family:'f104_0'" data-d="Clueless: The quick brown fox 0123456789">Clueless: The quick brown fox 0123456789</div><div class="row"><div style="font-family:'f104_0'">Level 7 Boss!<small>Regular</small></div><div style="font-family:'f104_1'">Level 7 Boss!<small>Bold</small></div><div style="font-family:'f104_2'">Level 7 Boss!<small>Light</small></div><div style="font-family:'f104_3'">Level 7 Boss!<small>Condensed</small></div><div style="font-family:'f104_4'">Level 7 Boss!<small>Loose</small></div></div></div>
+<div class="card"><div class="big" style="font-family:'f105_0'" data-d="Mindmaze: The quick brown fox 0123456789">Mindmaze: The quick brown fox 0123456789</div><div class="row"><div style="font-family:'f105_0'">Level 7 Boss!<small>Regular</small></div><div style="font-family:'f105_1'">Level 7 Boss!<small>Bold</small></div><div style="font-family:'f105_2'">Level 7 Boss!<small>Light</small></div><div style="font-family:'f105_3'">Level 7 Boss!<small>Condensed</small></div><div style="font-family:'f105_4'">Level 7 Boss!<small>Loose</small></div></div></div>
+<div class="card"><div class="big" style="font-family:'f106_0'" data-d="Wordsmith: The quick brown fox 0123456789">Wordsmith: The quick brown fox 0123456789</div><div class="row"><div style="font-family:'f106_0'">Level 7 Boss!<small>Regular</small></div><div style="font-family:'f106_1'">Level 7 Boss!<small>Bold</small></div><div style="font-family:'f106_2'">Level 7 Boss!<small>Light</small></div><div style="font-family:'f106_3'">Level 7 Boss!<small>Condensed</small></div><div style="font-family:'f106_4'">Level 7 Boss!<small>Loose</small></div></div></div>
+<div class="card"><div class="big" style="font-family:'f107_0'" data-d="Pebble: The quick brown fox 0123456789">Pebble: The quick brown fox 0123456789</div><div class="row"><div style="font-family:'f107_0'">Level 7 Boss!<small>Regular</small></div><div style="font-family:'f107_1'">Level 7 Boss!<small>Bold</small></div><div style="font-family:'f107_2'">Level 7 Boss!<small>Light</small></div><div style="font-family:'f107_3'">Level 7 Boss!<small>Condensed</small></div><div style="font-family:'f107_4'">Level 7 Boss!<small>Loose</small></div></div></div>
+<div class="card"><div class="big" style="font-family:'f108_0'" data-d="Lightbulb: The quick brown fox 0123456789">Lightbulb: The quick brown fox 0123456789</div><div class="row"><div style="font-family:'f108_0'">Level 7 Boss!<small>Regular</small></div><div style="font-family:'f108_1'">Level 7 Boss!<small>Bold</small></div><div style="font-family:'f108_2'">Level 7 Boss!<small>Light</small></div><div style="font-family:'f108_3'">Level 7 Boss!<small>Condensed</small></div><div style="font-family:'f108_4'">Level 7 Boss!<small>Loose</small></div></div></div>
+<div class="card"><div class="big" style="font-family:'f109_0'" data-d="Crossword: The quick brown fox 0123456789">Crossword: The quick brown fox 0123456789</div><div class="row"><div style="font-family:'f109_0'">Level 7 Boss!<small>Regular</small></div><div style="font-family:'f109_1'">Level 7 Boss!<small>Bold</small></div><div style="font-family:'f109_2'">Level 7 Boss!<small>Light</small></div><div style="font-family:'f109_3'">Level 7 Boss!<small>Condensed</small></div><div style="font-family:'f109_4'">Level 7 Boss!<small>Loose</small></div></div></div>
+<h2 id="g11">Strategy</h2>
+<div class="card"><div class="big" style="font-family:'f110_0'" data-d="Warroom: The quick brown fox 0123456789">Warroom: The quick brown fox 0123456789</div><div class="row"><div style="font-family:'f110_0'">Level 7 Boss!<small>Regular</small></div><div style="font-family:'f110_1'">Level 7 Boss!<small>Bold</small></div><div style="font-family:'f110_2'">Level 7 Boss!<small>Light</small></div><div style="font-family:'f110_3'">Level 7 Boss!<small>Condensed</small></div><div style="font-family:'f110_4'">Level 7 Boss!<small>Loose</small></div></div></div>
+<div class="card"><div class="big" style="font-family:'f111_0'" data-d="Field Marshal: The quick brown fox 0123456789">Field Marshal: The quick brown fox 0123456789</div><div class="row"><div style="font-family:'f111_0'">Level 7 Boss!<small>Regular</small></div><div style="font-family:'f111_1'">Level 7 Boss!<small>Bold</small></div><div style="font-family:'f111_2'">Level 7 Boss!<small>Light</small></div><div style="font-family:'f111_3'">Level 7 Boss!<small>Condensed</small></div><div style="font-family:'f111_4'">Level 7 Boss!<small>Loose</small></div></div></div>
+<div class="card"><div class="big" style="font-family:'f112_0'" data-d="Empire Ledger: The quick brown fox 0123456789">Empire Ledger: The quick brown fox 0123456789</div><div class="row"><div style="font-family:'f112_0'">Level 7 Boss!<small>Regular</small></div><div style="font-family:'f112_1'">Level 7 Boss!<small>Bold</small></div><div style="font-family:'f112_2'">Level 7 Boss!<small>Light</small></div><div style="font-family:'f112_3'">Level 7 Boss!<small>Condensed</small></div><div style="font-family:'f112_4'">Level 7 Boss!<small>Loose</small></div></div></div>
+<div class="card"><div class="big" style="font-family:'f113_0'" data-d="Siegeworks: The quick brown fox 0123456789">Siegeworks: The quick brown fox 0123456789</div><div class="row"><div style="font-family:'f113_0'">Level 7 Boss!<small>Regular</small></div><div style="font-family:'f113_1'">Level 7 Boss!<small>Bold</small></div><div style="font-family:'f113_2'">Level 7 Boss!<small>Light</small></div><div style="font-family:'f113_3'">Level 7 Boss!<small>Condensed</small></div><div style="font-family:'f113_4'">Level 7 Boss!<small>Loose</small></div></div></div>
+<div class="card"><div class="big" style="font-family:'f114_0'" data-d="Hexmap: The quick brown fox 0123456789">Hexmap: The quick brown fox 0123456789</div><div class="row"><div style="font-family:'f114_0'">Level 7 Boss!<small>Regular</small></div><div style="font-family:'f114_1'">Level 7 Boss!<small>Bold</small></div><div style="font-family:'f114_2'">Level 7 Boss!<small>Light</small></div><div style="font-family:'f114_3'">Level 7 Boss!<small>Condensed</small></div><div style="font-family:'f114_4'">Level 7 Boss!<small>Loose</small></div></div></div>
+<div class="card"><div class="big" style="font-family:'f115_0'" data-d="Supply Line: The quick brown fox 0123456789">Supply Line: The quick brown fox 0123456789</div><div class="row"><div style="font-family:'f115_0'">Level 7 Boss!<small>Regular</small></div><div style="font-family:'f115_1'">Level 7 Boss!<small>Bold</small></div><div style="font-family:'f115_2'">Level 7 Boss!<small>Light</small></div><div style="font-family:'f115_3'">Level 7 Boss!<small>Condensed</small></div><div style="font-family:'f115_4'">Level 7 Boss!<small>Loose</small></div></div></div>
+<div class="card"><div class="big" style="font-family:'f116_0'" data-d="Citadel: The quick brown fox 0123456789">Citadel: The quick brown fox 0123456789</div><div class="row"><div style="font-family:'f116_0'">Level 7 Boss!<small>Regular</small></div><div style="font-family:'f116_1'">Level 7 Boss!<small>Bold</small></div><div style="font-family:'f116_2'">Level 7 Boss!<small>Light</small></div><div style="font-family:'f116_3'">Level 7 Boss!<small>Condensed</small></div><div style="font-family:'f116_4'">Level 7 Boss!<small>Loose</small></div></div></div>
+<div class="card"><div class="big" style="font-family:'f117_0'" data-d="Tactician: The quick brown fox 0123456789">Tactician: The quick brown fox 0123456789</div><div class="row"><div style="font-family:'f117_0'">Level 7 Boss!<small>Regular</small></div><div style="font-family:'f117_1'">Level 7 Boss!<small>Bold</small></div><div style="font-family:'f117_2'">Level 7 Boss!<small>Light</small></div><div style="font-family:'f117_3'">Level 7 Boss!<small>Condensed</small></div><div style="font-family:'f117_4'">Level 7 Boss!<small>Loose</small></div></div></div>
+<div class="card"><div class="big" style="font-family:'f118_0'" data-d="Frontline: The quick brown fox 0123456789">Frontline: The quick brown fox 0123456789</div><div class="row"><div style="font-family:'f118_0'">Level 7 Boss!<small>Regular</small></div><div style="font-family:'f118_1'">Level 7 Boss!<small>Bold</small></div><div style="font-family:'f118_2'">Level 7 Boss!<small>Light</small></div><div style="font-family:'f118_3'">Level 7 Boss!<small>Condensed</small></div><div style="font-family:'f118_4'">Level 7 Boss!<small>Loose</small></div></div></div>
+<div class="card"><div class="big" style="font-family:'f119_0'" data-d="Dominion: The quick brown fox 0123456789">Dominion: The quick brown fox 0123456789</div><div class="row"><div style="font-family:'f119_0'">Level 7 Boss!<small>Regular</small></div><div style="font-family:'f119_1'">Level 7 Boss!<small>Bold</small></div><div style="font-family:'f119_2'">Level 7 Boss!<small>Light</small></div><div style="font-family:'f119_3'">Level 7 Boss!<small>Condensed</small></div><div style="font-family:'f119_4'">Level 7 Boss!<small>Loose</small></div></div></div>
+<h2 id="g12">Simulation</h2>
+<div class="card"><div class="big" style="font-family:'f120_0'" data-d="Farmstead: The quick brown fox 0123456789">Farmstead: The quick brown fox 0123456789</div><div class="row"><div style="font-family:'f120_0'">Level 7 Boss!<small>Regular</small></div><div style="font-family:'f120_1'">Level 7 Boss!<small>Bold</small></div><div style="font-family:'f120_2'">Level 7 Boss!<small>Light</small></div><div style="font-family:'f120_3'">Level 7 Boss!<small>Condensed</small></div><div style="font-family:'f120_4'">Level 7 Boss!<small>Loose</small></div></div></div>
+<div class="card"><div class="big" style="font-family:'f121_0'" data-d="Cityplanner: The quick brown fox 0123456789">Cityplanner: The quick brown fox 0123456789</div><div class="row"><div style="font-family:'f121_0'">Level 7 Boss!<small>Regular</small></div><div style="font-family:'f121_1'">Level 7 Boss!<small>Bold</small></div><div style="font-family:'f121_2'">Level 7 Boss!<small>Light</small></div><div style="font-family:'f121_3'">Level 7 Boss!<small>Condensed</small></div><div style="font-family:'f121_4'">Level 7 Boss!<small>Loose</small></div></div></div>
+<div class="card"><div class="big" style="font-family:'f122_0'" data-d="Spreadsheet: The quick brown fox 0123456789">Spreadsheet: The quick brown fox 0123456789</div><div class="row"><div style="font-family:'f122_0'">Level 7 Boss!<small>Regular</small></div><div style="font-family:'f122_1'">Level 7 Boss!<small>Bold</small></div><div style="font-family:'f122_2'">Level 7 Boss!<small>Light</small></div><div style="font-family:'f122_3'">Level 7 Boss!<small>Condensed</small></div><div style="font-family:'f122_4'">Level 7 Boss!<small>Loose</small></div></div></div>
+<div class="card"><div class="big" style="font-family:'f123_0'" data-d="Flight Deck: The quick brown fox 0123456789">Flight Deck: The quick brown fox 0123456789</div><div class="row"><div style="font-family:'f123_0'">Level 7 Boss!<small>Regular</small></div><div style="font-family:'f123_1'">Level 7 Boss!<small>Bold</small></div><div style="font-family:'f123_2'">Level 7 Boss!<small>Light</small></div><div style="font-family:'f123_3'">Level 7 Boss!<small>Condensed</small></div><div style="font-family:'f123_4'">Level 7 Boss!<small>Loose</small></div></div></div>
+<div class="card"><div class="big" style="font-family:'f124_0'" data-d="Cozy Kitchen: The quick brown fox 0123456789">Cozy Kitchen: The quick brown fox 0123456789</div><div class="row"><div style="font-family:'f124_0'">Level 7 Boss!<small>Regular</small></div><div style="font-family:'f124_1'">Level 7 Boss!<small>Bold</small></div><div style="font-family:'f124_2'">Level 7 Boss!<small>Light</small></div><div style="font-family:'f124_3'">Level 7 Boss!<small>Condensed</small></div><div style="font-family:'f124_4'">Level 7 Boss!<small>Loose</small></div></div></div>
+<div class="card"><div class="big" style="font-family:'f125_0'" data-d="Station Clock: The quick brown fox 0123456789">Station Clock: The quick brown fox 0123456789</div><div class="row"><div style="font-family:'f125_0'">Level 7 Boss!<small>Regular</small></div><div style="font-family:'f125_1'">Level 7 Boss!<small>Bold</small></div><div style="font-family:'f125_2'">Level 7 Boss!<small>Light</small></div><div style="font-family:'f125_3'">Level 7 Boss!<small>Condensed</small></div><div style="font-family:'f125_4'">Level 7 Boss!<small>Loose</small></div></div></div>
+<div class="card"><div class="big" style="font-family:'f126_0'" data-d="Life Sim: The quick brown fox 0123456789">Life Sim: The quick brown fox 0123456789</div><div class="row"><div style="font-family:'f126_0'">Level 7 Boss!<small>Regular</small></div><div style="font-family:'f126_1'">Level 7 Boss!<small>Bold</small></div><div style="font-family:'f126_2'">Level 7 Boss!<small>Light</small></div><div style="font-family:'f126_3'">Level 7 Boss!<small>Condensed</small></div><div style="font-family:'f126_4'">Level 7 Boss!<small>Loose</small></div></div></div>
+<div class="card"><div class="big" style="font-family:'f127_0'" data-d="Tycoon: The quick brown fox 0123456789">Tycoon: The quick brown fox 0123456789</div><div class="row"><div style="font-family:'f127_0'">Level 7 Boss!<small>Regular</small></div><div style="font-family:'f127_1'">Level 7 Boss!<small>Bold</small></div><div style="font-family:'f127_2'">Level 7 Boss!<small>Light</small></div><div style="font-family:'f127_3'">Level 7 Boss!<small>Condensed</small></div><div style="font-family:'f127_4'">Level 7 Boss!<small>Loose</small></div></div></div>
+<div class="card"><div class="big" style="font-family:'f128_0'" data-d="Blueprint: The quick brown fox 0123456789">Blueprint: The quick brown fox 0123456789</div><div class="row"><div style="font-family:'f128_0'">Level 7 Boss!<small>Regular</small></div><div style="font-family:'f128_1'">Level 7 Boss!<small>Bold</small></div><div style="font-family:'f128_2'">Level 7 Boss!<small>Light</small></div><div style="font-family:'f128_3'">Level 7 Boss!<small>Condensed</small></div><div style="font-family:'f128_4'">Level 7 Boss!<small>Loose</small></div></div></div>
+<div class="card"><div class="big" style="font-family:'f129_0'" data-d="Harvest Ledger: The quick brown fox 0123456789">Harvest Ledger: The quick brown fox 0123456789</div><div class="row"><div style="font-family:'f129_0'">Level 7 Boss!<small>Regular</small></div><div style="font-family:'f129_1'">Level 7 Boss!<small>Bold</small></div><div style="font-family:'f129_2'">Level 7 Boss!<small>Light</small></div><div style="font-family:'f129_3'">Level 7 Boss!<small>Condensed</small></div><div style="font-family:'f129_4'">Level 7 Boss!<small>Loose</small></div></div></div>
+<h2 id="g13">Rhythm</h2>
+<div class="card"><div class="big" style="font-family:'f130_0'" data-d="Beatdrop: The quick brown fox 0123456789">Beatdrop: The quick brown fox 0123456789</div><div class="row"><div style="font-family:'f130_0'">Level 7 Boss!<small>Regular</small></div><div style="font-family:'f130_1'">Level 7 Boss!<small>Bold</small></div><div style="font-family:'f130_2'">Level 7 Boss!<small>Light</small></div><div style="font-family:'f130_3'">Level 7 Boss!<small>Condensed</small></div><div style="font-family:'f130_4'">Level 7 Boss!<small>Loose</small></div></div></div>
+<div class="card"><div class="big" style="font-family:'f131_0'" data-d="Bassline: The quick brown fox 0123456789">Bassline: The quick brown fox 0123456789</div><div class="row"><div style="font-family:'f131_0'">Level 7 Boss!<small>Regular</small></div><div style="font-family:'f131_1'">Level 7 Boss!<small>Bold</small></div><div style="font-family:'f131_2'">Level 7 Boss!<small>Light</small></div><div style="font-family:'f131_3'">Level 7 Boss!<small>Condensed</small></div><div style="font-family:'f131_4'">Level 7 Boss!<small>Loose</small></div></div></div>
+<div class="card"><div class="big" style="font-family:'f132_0'" data-d="Tempo Tap: The quick brown fox 0123456789">Tempo Tap: The quick brown fox 0123456789</div><div class="row"><div style="font-family:'f132_0'">Level 7 Boss!<small>Regular</small></div><div style="font-family:'f132_1'">Level 7 Boss!<small>Bold</small></div><div style="font-family:'f132_2'">Level 7 Boss!<small>Light</small></div><div style="font-family:'f132_3'">Level 7 Boss!<small>Condensed</small></div><div style="font-family:'f132_4'">Level 7 Boss!<small>Loose</small></div></div></div>
+<div class="card"><div class="big" style="font-family:'f133_0'" data-d="Synth Pop: The quick brown fox 0123456789">Synth Pop: The quick brown fox 0123456789</div><div class="row"><div style="font-family:'f133_0'">Level 7 Boss!<small>Regular</small></div><div style="font-family:'f133_1'">Level 7 Boss!<small>Bold</small></div><div style="font-family:'f133_2'">Level 7 Boss!<small>Light</small></div><div style="font-family:'f133_3'">Level 7 Boss!<small>Condensed</small></div><div style="font-family:'f133_4'">Level 7 Boss!<small>Loose</small></div></div></div>
+<div class="card"><div class="big" style="font-family:'f134_0'" data-d="Groove Machine: The quick brown fox 0123456789">Groove Machine: The quick brown fox 0123456789</div><div class="row"><div style="font-family:'f134_0'">Level 7 Boss!<small>Regular</small></div><div style="font-family:'f134_1'">Level 7 Boss!<small>Bold</small></div><div style="font-family:'f134_2'">Level 7 Boss!<small>Light</small></div><div style="font-family:'f134_3'">Level 7 Boss!<small>Condensed</small></div><div style="font-family:'f134_4'">Level 7 Boss!<small>Loose</small></div></div></div>
+<div class="card"><div class="big" style="font-family:'f135_0'" data-d="Equalizer: The quick brown fox 0123456789">Equalizer: The quick brown fox 0123456789</div><div class="row"><div style="font-family:'f135_0'">Level 7 Boss!<small>Regular</small></div><div style="font-family:'f135_1'">Level 7 Boss!<small>Bold</small></div><div style="font-family:'f135_2'">Level 7 Boss!<small>Light</small></div><div style="font-family:'f135_3'">Level 7 Boss!<small>Condensed</small></div><div style="font-family:'f135_4'">Level 7 Boss!<small>Loose</small></div></div></div>
+<div class="card"><div class="big" style="font-family:'f136_0'" data-d="Vinyl Spin: The quick brown fox 0123456789">Vinyl Spin: The quick brown fox 0123456789</div><div class="row"><div style="font-family:'f136_0'">Level 7 Boss!<small>Regular</small></div><div style="font-family:'f136_1'">Level 7 Boss!<small>Bold</small></div><div style="font-family:'f136_2'">Level 7 Boss!<small>Light</small></div><div style="font-family:'f136_3'">Level 7 Boss!<small>Condensed</small></div><div style="font-family:'f136_4'">Level 7 Boss!<small>Loose</small></div></div></div>
+<div class="card"><div class="big" style="font-family:'f137_0'" data-d="Dancefloor: The quick brown fox 0123456789">Dancefloor: The quick brown fox 0123456789</div><div class="row"><div style="font-family:'f137_0'">Level 7 Boss!<small>Regular</small></div><div style="font-family:'f137_1'">Level 7 Boss!<small>Bold</small></div><div style="font-family:'f137_2'">Level 7 Boss!<small>Light</small></div><div style="font-family:'f137_3'">Level 7 Boss!<small>Condensed</small></div><div style="font-family:'f137_4'">Level 7 Boss!<small>Loose</small></div></div></div>
+<div class="card"><div class="big" style="font-family:'f138_0'" data-d="Metronome: The quick brown fox 0123456789">Metronome: The quick brown fox 0123456789</div><div class="row"><div style="font-family:'f138_0'">Level 7 Boss!<small>Regular</small></div><div style="font-family:'f138_1'">Level 7 Boss!<small>Bold</small></div><div style="font-family:'f138_2'">Level 7 Boss!<small>Light</small></div><div style="font-family:'f138_3'">Level 7 Boss!<small>Condensed</small></div><div style="font-family:'f138_4'">Level 7 Boss!<small>Loose</small></div></div></div>
+<div class="card"><div class="big" style="font-family:'f139_0'" data-d="Encore Beat: The quick brown fox 0123456789">Encore Beat: The quick brown fox 0123456789</div><div class="row"><div style="font-family:'f139_0'">Level 7 Boss!<small>Regular</small></div><div style="font-family:'f139_1'">Level 7 Boss!<small>Bold</small></div><div style="font-family:'f139_2'">Level 7 Boss!<small>Light</small></div><div style="font-family:'f139_3'">Level 7 Boss!<small>Condensed</small></div><div style="font-family:'f139_4'">Level 7 Boss!<small>Loose</small></div></div></div>
+<h2 id="g14">Retro Arcade</h2>
+<div class="card"><div class="big" style="font-family:'f140_0'" data-d="Insert Coin: The quick brown fox 0123456789">Insert Coin: The quick brown fox 0123456789</div><div class="row"><div style="font-family:'f140_0'">Level 7 Boss!<small>Regular</small></div><div style="font-family:'f140_1'">Level 7 Boss!<small>Bold</small></div><div style="font-family:'f140_2'">Level 7 Boss!<small>Light</small></div><div style="font-family:'f140_3'">Level 7 Boss!<small>Condensed</small></div><div style="font-family:'f140_4'">Level 7 Boss!<small>Loose</small></div></div></div>
+<div class="card"><div class="big" style="font-family:'f141_0'" data-d="Hi-Score: The quick brown fox 0123456789">Hi-Score: The quick brown fox 0123456789</div><div class="row"><div style="font-family:'f141_0'">Level 7 Boss!<small>Regular</small></div><div style="font-family:'f141_1'">Level 7 Boss!<small>Bold</small></div><div style="font-family:'f141_2'">Level 7 Boss!<small>Light</small></div><div style="font-family:'f141_3'">Level 7 Boss!<small>Condensed</small></div><div style="font-family:'f141_4'">Level 7 Boss!<small>Loose</small></div></div></div>
+<div class="card"><div class="big" style="font-family:'f142_0'" data-d="Cabinet: The quick brown fox 0123456789">Cabinet: The quick brown fox 0123456789</div><div class="row"><div style="font-family:'f142_0'">Level 7 Boss!<small>Regular</small></div><div style="font-family:'f142_1'">Level 7 Boss!<small>Bold</small></div><div style="font-family:'f142_2'">Level 7 Boss!<small>Light</small></div><div style="font-family:'f142_3'">Level 7 Boss!<small>Condensed</small></div><div style="font-family:'f142_4'">Level 7 Boss!<small>Loose</small></div></div></div>
+<div class="card"><div class="big" style="font-family:'f143_0'" data-d="Phosphor: The quick brown fox 0123456789">Phosphor: The quick brown fox 0123456789</div><div class="row"><div style="font-family:'f143_0'">Level 7 Boss!<small>Regular</small></div><div style="font-family:'f143_1'">Level 7 Boss!<small>Bold</small></div><div style="font-family:'f143_2'">Level 7 Boss!<small>Light</small></div><div style="font-family:'f143_3'">Level 7 Boss!<small>Condensed</small></div><div style="font-family:'f143_4'">Level 7 Boss!<small>Loose</small></div></div></div>
+<div class="card"><div class="big" style="font-family:'f144_0'" data-d="Attract Mode: The quick brown fox 0123456789">Attract Mode: The quick brown fox 0123456789</div><div class="row"><div style="font-family:'f144_0'">Level 7 Boss!<small>Regular</small></div><div style="font-family:'f144_1'">Level 7 Boss!<small>Bold</small></div><div style="font-family:'f144_2'">Level 7 Boss!<small>Light</small></div><div style="font-family:'f144_3'">Level 7 Boss!<small>Condensed</small></div><div style="font-family:'f144_4'">Level 7 Boss!<small>Loose</small></div></div></div>
+<div class="card"><div class="big" style="font-family:'f145_0'" data-d="Vector Rider: The quick brown fox 0123456789">Vector Rider: The quick brown fox 0123456789</div><div class="row"><div style="font-family:'f145_0'">Level 7 Boss!<small>Regular</small></div><div style="font-family:'f145_1'">Level 7 Boss!<small>Bold</small></div><div style="font-family:'f145_2'">Level 7 Boss!<small>Light</small></div><div style="font-family:'f145_3'">Level 7 Boss!<small>Condensed</small></div><div style="font-family:'f145_4'">Level 7 Boss!<small>Loose</small></div></div></div>
+<div class="card"><div class="big" style="font-family:'f146_0'" data-d="Two Player: The quick brown fox 0123456789">Two Player: The quick brown fox 0123456789</div><div class="row"><div style="font-family:'f146_0'">Level 7 Boss!<small>Regular</small></div><div style="font-family:'f146_1'">Level 7 Boss!<small>Bold</small></div><div style="font-family:'f146_2'">Level 7 Boss!<small>Light</small></div><div style="font-family:'f146_3'">Level 7 Boss!<small>Condensed</small></div><div style="font-family:'f146_4'">Level 7 Boss!<small>Loose</small></div></div></div>
+<div class="card"><div class="big" style="font-family:'f147_0'" data-d="Bonus Stage: The quick brown fox 0123456789">Bonus Stage: The quick brown fox 0123456789</div><div class="row"><div style="font-family:'f147_0'">Level 7 Boss!<small>Regular</small></div><div style="font-family:'f147_1'">Level 7 Boss!<small>Bold</small></div><div style="font-family:'f147_2'">Level 7 Boss!<small>Light</small></div><div style="font-family:'f147_3'">Level 7 Boss!<small>Condensed</small></div><div style="font-family:'f147_4'">Level 7 Boss!<small>Loose</small></div></div></div>
+<div class="card"><div class="big" style="font-family:'f148_0'" data-d="Game Over: The quick brown fox 0123456789">Game Over: The quick brown fox 0123456789</div><div class="row"><div style="font-family:'f148_0'">Level 7 Boss!<small>Regular</small></div><div style="font-family:'f148_1'">Level 7 Boss!<small>Bold</small></div><div style="font-family:'f148_2'">Level 7 Boss!<small>Light</small></div><div style="font-family:'f148_3'">Level 7 Boss!<small>Condensed</small></div><div style="font-family:'f148_4'">Level 7 Boss!<small>Loose</small></div></div></div>
+<div class="card"><div class="big" style="font-family:'f149_0'" data-d="Joystick: The quick brown fox 0123456789">Joystick: The quick brown fox 0123456789</div><div class="row"><div style="font-family:'f149_0'">Level 7 Boss!<small>Regular</small></div><div style="font-family:'f149_1'">Level 7 Boss!<small>Bold</small></div><div style="font-family:'f149_2'">Level 7 Boss!<small>Light</small></div><div style="font-family:'f149_3'">Level 7 Boss!<small>Condensed</small></div><div style="font-family:'f149_4'">Level 7 Boss!<small>Loose</small></div></div></div>
+<h2 id="g15">Western</h2>
+<div class="card"><div class="big" style="font-family:'f150_0'" data-d="Dusty Trail: The quick brown fox 0123456789">Dusty Trail: The quick brown fox 0123456789</div><div class="row"><div style="font-family:'f150_0'">Level 7 Boss!<small>Regular</small></div><div style="font-family:'f150_1'">Level 7 Boss!<small>Bold</small></div><div style="font-family:'f150_2'">Level 7 Boss!<small>Light</small></div><div style="font-family:'f150_3'">Level 7 Boss!<small>Condensed</small></div><div style="font-family:'f150_4'">Level 7 Boss!<small>Loose</small></div></div></div>
+<div class="card"><div class="big" style="font-family:'f151_0'" data-d="Saloon Door: The quick brown fox 0123456789">Saloon Door: The quick brown fox 0123456789</div><div class="row"><div style="font-family:'f151_0'">Level 7 Boss!<small>Regular</small></div><div style="font-family:'f151_1'">Level 7 Boss!<small>Bold</small></div><div style="font-family:'f151_2'">Level 7 Boss!<small>Light</small></div><div style="font-family:'f151_3'">Level 7 Boss!<small>Condensed</small></div><div style="font-family:'f151_4'">Level 7 Boss!<small>Loose</small></div></div></div>
+<div class="card"><div class="big" style="font-family:'f152_0'" data-d="Wanted Poster: The quick brown fox 0123456789">Wanted Poster: The quick brown fox 0123456789</div><div class="row"><div style="font-family:'f152_0'">Level 7 Boss!<small>Regular</small></div><div style="font-family:'f152_1'">Level 7 Boss!<small>Bold</small></div><div style="font-family:'f152_2'">Level 7 Boss!<small>Light</small></div><div style="font-family:'f152_3'">Level 7 Boss!<small>Condensed</small></div><div style="font-family:'f152_4'">Level 7 Boss!<small>Loose</small></div></div></div>
+<div class="card"><div class="big" style="font-family:'f153_0'" data-d="Gold Rush: The quick brown fox 0123456789">Gold Rush: The quick brown fox 0123456789</div><div class="row"><div style="font-family:'f153_0'">Level 7 Boss!<small>Regular</small></div><div style="font-family:'f153_1'">Level 7 Boss!<small>Bold</small></div><div style="font-family:'f153_2'">Level 7 Boss!<small>Light</small></div><div style="font-family:'f153_3'">Level 7 Boss!<small>Condensed</small></div><div style="font-family:'f153_4'">Level 7 Boss!<small>Loose</small></div></div></div>
+<div class="card"><div class="big" style="font-family:'f154_0'" data-d="Tumbleweed: The quick brown fox 0123456789">Tumbleweed: The quick brown fox 0123456789</div><div class="row"><div style="font-family:'f154_0'">Level 7 Boss!<small>Regular</small></div><div style="font-family:'f154_1'">Level 7 Boss!<small>Bold</small></div><div style="font-family:'f154_2'">Level 7 Boss!<small>Light</small></div><div style="font-family:'f154_3'">Level 7 Boss!<small>Condensed</small></div><div style="font-family:'f154_4'">Level 7 Boss!<small>Loose</small></div></div></div>
+<div class="card"><div class="big" style="font-family:'f155_0'" data-d="Sheriff Star: The quick brown fox 0123456789">Sheriff Star: The quick brown fox 0123456789</div><div class="row"><div style="font-family:'f155_0'">Level 7 Boss!<small>Regular</small></div><div style="font-family:'f155_1'">Level 7 Boss!<small>Bold</small></div><div style="font-family:'f155_2'">Level 7 Boss!<small>Light</small></div><div style="font-family:'f155_3'">Level 7 Boss!<small>Condensed</small></div><div style="font-family:'f155_4'">Level 7 Boss!<small>Loose</small></div></div></div>
+<div class="card"><div class="big" style="font-family:'f156_0'" data-d="Rattlesnake: The quick brown fox 0123456789">Rattlesnake: The quick brown fox 0123456789</div><div class="row"><div style="font-family:'f156_0'">Level 7 Boss!<small>Regular</small></div><div style="font-family:'f156_1'">Level 7 Boss!<small>Bold</small></div><div style="font-family:'f156_2'">Level 7 Boss!<small>Light</small></div><div style="font-family:'f156_3'">Level 7 Boss!<small>Condensed</small></div><div style="font-family:'f156_4'">Level 7 Boss!<small>Loose</small></div></div></div>
+<div class="card"><div class="big" style="font-family:'f157_0'" data-d="Railroad Spike: The quick brown fox 0123456789">Railroad Spike: The quick brown fox 0123456789</div><div class="row"><div style="font-family:'f157_0'">Level 7 Boss!<small>Regular</small></div><div style="font-family:'f157_1'">Level 7 Boss!<small>Bold</small></div><div style="font-family:'f157_2'">Level 7 Boss!<small>Light</small></div><div style="font-family:'f157_3'">Level 7 Boss!<small>Condensed</small></div><div style="font-family:'f157_4'">Level 7 Boss!<small>Loose</small></div></div></div>
+<div class="card"><div class="big" style="font-family:'f158_0'" data-d="High Noon: The quick brown fox 0123456789">High Noon: The quick brown fox 0123456789</div><div class="row"><div style="font-family:'f158_0'">Level 7 Boss!<small>Regular</small></div><div style="font-family:'f158_1'">Level 7 Boss!<small>Bold</small></div><div style="font-family:'f158_2'">Level 7 Boss!<small>Light</small></div><div style="font-family:'f158_3'">Level 7 Boss!<small>Condensed</small></div><div style="font-family:'f158_4'">Level 7 Boss!<small>Loose</small></div></div></div>
+<div class="card"><div class="big" style="font-family:'f159_0'" data-d="Branding Iron: The quick brown fox 0123456789">Branding Iron: The quick brown fox 0123456789</div><div class="row"><div style="font-family:'f159_0'">Level 7 Boss!<small>Regular</small></div><div style="font-family:'f159_1'">Level 7 Boss!<small>Bold</small></div><div style="font-family:'f159_2'">Level 7 Boss!<small>Light</small></div><div style="font-family:'f159_3'">Level 7 Boss!<small>Condensed</small></div><div style="font-family:'f159_4'">Level 7 Boss!<small>Loose</small></div></div></div>
+</body></html>
