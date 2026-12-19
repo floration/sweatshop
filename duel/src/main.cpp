@@ -31,7 +31,7 @@ enum { XK_SHAPE, XK_SIZE, XK_THICK, XK_GAP, XK_COL, XK_ALPHA, XK_N };
 enum { XS_NONE, XS_DOT, XS_CROSS, XS_X, XS_T, XS_HLINES, XS_VLINES, XS_CHEVRON, XS_BOX, XS_FBOX, XS_CIRCLE, XS_DISC, XS_N };
 static const char* XS_NAME[XS_N] = {"NONE", "DOT", "CROSS", "X", "T", "H. LINES", "V. LINES", "CHEVRON", "BOX",
                                     "FILLED BOX", "CIRCLE", "DISC"};
-static const char* XK_NAME[XK_N] = {"SHAPE", "SIZE", "THICKNESS", "GAP", "COLOUR", "OPACITY %"};
+static const char* XK_NAME[XK_N] = {"SHAPE", "SIZE", "THICKNESS", "GAP", "COLOR", "OPACITY %"};
 static const int XK_MIN[XK_N] = {0, 0, 1, 0, 0, 0}, XK_MAX[XK_N] = {XS_N - 1, 60, 12, 40, 10, 100}, XK_STEP[XK_N] = {1, 1, 1, 1, 1, 5};
 static const char* XC_NAME[11] = {"WHITE", "BLACK", "RED", "ORANGE", "YELLOW", "GREEN", "CYAN", "BLUE", "PURPLE", "PINK", "WEAPON"};
 static const int XH_LAYERS = 3;
@@ -197,7 +197,7 @@ static GradeKnob gGrade[] = {
   {"g_owidth", "OUTLINE WIDTH", 1, 6, 1, 1, 1},         // pixels
   {"g_osens", "OUTLINE DETAIL", 0, 100, 5, 55, 55},     // higher catches shallower creases and smaller steps
   {"g_odist", "OUTLINE DISTANCE", 5, 80, 5, 80, 80},    // fades out by this many hundred units
-  {"w_flat", "FLAT COLOURS", 0, 1, 1, 1, 1},             // map drawn in the flat FLOOR / WALLS / CEILING colours
+  {"w_flat", "FLAT COLORS", 0, 1, 1, 1, 1},             // map drawn in the flat FLOOR / WALLS / CEILING colours
   {"w_ao2", "AMBIENT OCCLUSION", 0, 100, 5, 25, 25},    // how much the baked soft AO lightmap darkens corners
 };
 static const char* DITHER_NAMES[] = {"BAYER 8X8", "BAYER 4X4", "BAYER 2X2", "CLUSTER DOT", "LINES", "DIAGONAL",
@@ -1134,7 +1134,7 @@ static const std::vector<PanelRow> DBG_ROWS = [] {
   add(0, nullptr, DBG_DFOG); add(0, nullptr, DBG_VFOG); add(0, nullptr, DBG_WDEPTH);
   for (int g = GR_OUTLINE; g <= GR_ODIST; g++) add(0, g == GR_OUTLINE ? "WORLD OUTLINES" : nullptr, DBG_GRADE0 + g);
   add(0, "HUD", DBG_TSHADOW); add(0, nullptr, DBG_SPEED); add(0, nullptr, DBG_FPS);
-  for (int g = GR_EXPO; g <= GR_VIG; g++) add(1, g == GR_EXPO ? "COLOUR GRADING" : nullptr, DBG_GRADE0 + g);
+  for (int g = GR_EXPO; g <= GR_VIG; g++) add(1, g == GR_EXPO ? "COLOR GRADING" : nullptr, DBG_GRADE0 + g);
   for (int g = GR_POSTER; g <= GR_HSIZE; g++) add(1, g == GR_POSTER ? "STYLIZE" : nullptr, DBG_GRADE0 + g);
   add(1, "", DBG_GRESET);
   const int order[7] = {COL_FLOOR, COL_WALL, COL_CEIL, COL_DFOG, COL_VFOG, COL_NEAR, COL_FAR};
@@ -1171,7 +1171,7 @@ static void dbgLabel(int i, char* out, size_t n) {
   }
   switch (i) {
     case DBG_GRESET: snprintf(out, n, "RESET GRADING"); break;
-    case DBG_CRESET: snprintf(out, n, "RESET COLOURS"); break;
+    case DBG_CRESET: snprintf(out, n, "RESET COLORS"); break;
     case DBG_PRACTICE:
       snprintf(out, n, !gInMatch ? "PRACTICE" : gNetMode == NM_OFF ? "RESTART PRACTICE" : "LEAVE ONLINE (PRACTICE)");
       break;
@@ -1249,7 +1249,7 @@ static void dbgInput() {
 static void drawDbg() {
   float u = maxf(1, floorf(gScrH / 360));
   gDbgH = capH(u);
-  static const char* const T[3] = {"DEBUG  (F1)", "GRADING", "COLOURS"};
+  static const char* const T[3] = {"DEBUG  (F1)", "GRADING", "COLORS"};
   panelDraw(DBG_ROWS, 3, T, 170 * u, true, dbgLabel, gDbgY, gDbgXa, gDbgXb, gDbgSel);
 }
 

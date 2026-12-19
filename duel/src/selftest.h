@@ -355,9 +355,9 @@ static int selfTest(const char* path) {
       p.health = 100;
       applyDamage(0, 1, 100, V3{0, 0, 0}, AT_RAIL);
       bool okSoak = p.health == 70;
-      fprintf(f, "      armour: hold %d worse %d noRespawn %d drop %d home %d soak %d (health %d)\n", okHold, okWorse, okNoRespawn, okDrop,
+      fprintf(f, "      armor: hold %d worse %d noRespawn %d drop %d home %d soak %d (health %d)\n", okHold, okWorse, okNoRespawn, okDrop,
               okHome, okSoak, p.health);
-      check(okHold && okWorse && okNoRespawn && okDrop && okHome && okSoak, "armour is a held powerup that drops on death");
+      check(okHold && okWorse && okNoRespawn && okDrop && okHome && okSoak, "armor is a held powerup that drops on death");
       p.armorItem = -1;
       buildItems();
     }

@@ -4,12 +4,12 @@ A 1v1 arena shooter in the Quake 3 mould. Six separate weapons with endless ammo
 timer and a STRONG fire (mouse 1) and a WEAK fire (Shift; mouse 2 is dash / walljump).
 
 Both sides wear the same shiny matcap (assets\matcap_green.png): the enemy green (turned by ENEMY HUE), you /
-friendlies turned to bright orange (hue -50 degrees, about 1, 0.55, 0.05), which is also your team colour.
-Every weapon effect is in the shooter's team colour (you orange, the enemy its matcap green turned by ENEMY HUE):
+friendlies turned to bright orange (hue -50 degrees, about 1, 0.55, 0.05), which is also your team color.
+Every weapon effect is in the shooter's team color (you orange, the enemy its matcap green turned by ENEMY HUE):
 the lightning bolt and its sparks / glow, the rail, shotgun tracers and sparks, plasma bolts and their bursts,
 rocket and grenade fire trails and glows, explosions (flash, sparks, light), muzzle flashes and the glowing tip
-of the gun players hold. Smoke stays grey; the HUD's weapon colours are unchanged. The lightning bolt and the
-rail are see-through additive glows (a team-coloured glow with a white-hot core) that blend with what's behind
+of the gun players hold. Smoke stays gray; the HUD's weapon colors are unchanged. The lightning bolt and the
+rail are see-through additive glows (a team-colored glow with a white-hot core) that blend with what's behind
 them; they write no depth, so the outline pass never draws lines around them.
 
 SHADOWS: every living player always has a round blob shadow on whatever is straight under them, however far
@@ -17,20 +17,20 @@ down. It grows from 40% to full size (1.1x the hitbox radius) as they come down 
 ground, but never fades: it's always SHADOW DARKNESS dark (5% by default), fog or not. It's drawn in the
 effects pass, which is now premultiplied (vk.h blend 3): glows still add, the shadow darkens.
 
-HUD: a picked-up item's name shows at the bottom centre (level with the bottom of the health number) and fades.
+HUD: a picked-up item's name shows at the bottom center (level with the bottom of the health number) and fades.
 The guns are listed top to bottom in the bottom-right corner (the last one level with the bottom of the health
-number) as slots with each gun's name in text, the name in the gun's own colour and a vertical bar against the slot's left edge in that colour (bar and name grey when
-not owned) and the refire line along the bottom in that colour too; the selected gun's bar and name are white and its
-refire line grey (the icons, goochie's SVGs in src\icons.h, are used for the map's
+number) as slots with each gun's name in text, the name in the gun's own color and a vertical bar against the slot's left edge in that color (bar and name gray when
+not owned) and the refire line along the bottom in that color too; the selected gun's bar and name are white and its
+refire line gray (the icons, goochie's SVGs in src\icons.h, are used for the map's
 pickups), the current one marked by a white bar at its left (that bar and each gun's line along the bottom carry
 the same solid black down-right shadow as the text); no ammo counts and no separate current-weapon name
 (the pistol's slot says RELOAD while it reloads); each slot's bottom line shows its refire timer. -shot also saves shots\duel_icons.png (4x zoom). Guns you
-haven't picked up are greyed out (0% saturation, 1x1 checkerboard dither).
+haven't picked up are grayed out (0% saturation, 1x1 checkerboard dither).
 The score at the top is just "your frags : theirs" (no names). The match clock sits in the top-left corner,
 as big as the health number: the seconds left as one number (10 minutes = 600) counting down by 1 every
 second and holding at 0. There's no
 top-left status line, frag feed or FPS / UPS readout (the bot mode and physics show in the menu and F1 panel).
-DAMAGE NUMBERS (every font size their pop passes through is rasterised up front, when the UI scale is set, so the
+DAMAGE NUMBERS (every font size their pop passes through is rasterized up front, when the UI scale is set, so the
 first hit doesn't stall the game building sizes and re-uploading the font atlas): every hit you land pops a white number off the target that flies up and out to a random side in
 an arch, falls back past where it started and fades (0.9 s). Only shotgun hits within 0.12 s add into the same
 number; every other hit, each shaft tick included, pops its own (goochie). Every number is the same small size whatever the damage (half the old size).
@@ -51,11 +51,11 @@ number; every other hit, each shaft tick included, pops its own (goochie). Every
   6  PISTOL    both   hitscan, no tracer, 25 dmg, 0.5 s. 7-round magazine, endless spare ammo: firing the last
                       round starts a 1.5 s reload. You can switch away while it reloads (it keeps reloading in
                       the holster) but you can't switch to it until it's done ("RELOAD" on its slot).
-  EXPLOSION SPARKS leave a thin trail in the team colour (~0.2 s of where they've been), fading toward the old end.
+  EXPLOSION SPARKS leave a thin trail in the team color (~0.2 s of where they've been), fading toward the old end.
   EXPLOSION KNOCKBACK (rockets and grenades, after cocainediesel's g_combat.cpp): the push is its own number, not
   the damage. Closeness to the blast goes through a soft sin(80 deg x closeness) curve, knockback = lerp(40, 110)
-  by that, speed = 1000 x knockback / 200 mass (200..550 u/s), along blast -> body centre with the up part x1.25
-  plus an extra 0.15 lift. A direct hit gets the full push. Armour doesn't reduce it.
+  by that, speed = 1000 x knockback / 200 mass (200..550 u/s), along blast -> body center with the up part x1.25
+  plus an extra 0.15 lift. A direct hit gets the full push. Armor doesn't reduce it.
   F2: KNOCKBACK MAX / MIN under ROCKET and under GRENADE (each its own), VERTICAL SCALE and EXTRA LIFT under
   EXPLOSION PUSH. Other weapons keep Quake 3 knockback.
   AMMO: every gun has endless ammo (no ammo counter). The pistol is the only one that counts rounds, for its magazine.
@@ -64,15 +64,15 @@ number; every other hit, each shaft tick included, pops its own (goochie). Every
   -> SHOTGUN); its ammo_* boxes are left out. Every gun is on the map at least once: one the map lacks takes over a
   spot of the gun with the most (here the grenade launcher spot is the SHAFT), so this map has SHAFT 1, RAIL 1,
   ROCKET 2, PLASMA 1, SHOTGUN 2 (the selftest checks it). A weapon pickup is drawn as its HUD icon, a camera-
-  facing billboard in the gun's colour (cut out of the icon atlas in world.frag), bobbing over its hex plate.
-  Gun colours (goochie): shaft (was laser) #efac28, rail #3c9f9c, rocket #ef3a0c, plasma #71ad37, shotgun #ef692f, pistol
-  #efb775. Pickup icons and plates are kept out of the post pass's posterize / dither so dark colours stay true.
+  facing billboard in the gun's color (cut out of the icon atlas in world.frag), bobbing over its hex plate.
+  Gun colors (goochie): shaft (was laser) #efac28, rail #3c9f9c, rocket #ef3a0c, plasma #71ad37, shotgun #ef692f, pistol
+  #efb775. Pickup icons and plates are kept out of the post pass's posterize / dither so dark colors stay true.
   -shot also saves shots\duel_pickup.png looking at one. Walking over one always takes it, even if you already have those
-  guns (holding just the pistol you switch to the new gun), and it respawns after 5 s. Guns you don't have are greyed out in the
-  weapon list (no colour, a 1x1 checkerboard dither). Every item sits on a glowing hexagonal plate in its colour (a weapon's plate and icon
-  are drawn in the colour the F1 colour grade turns back into the gun's own colour, game.h gradeUndo, so with the
-  grade on they look like the weapon list; the target is the list's colour as you see it, with the HUD's 12% grey
-  grain mixed in, so a little softer than the raw gun colour);
+  guns (holding just the pistol you switch to the new gun), and it respawns after 5 s. Guns you don't have are grayed out in the
+  weapon list (no color, a 1x1 checkerboard dither). Every item sits on a glowing hexagonal plate in its color (a weapon's plate and icon
+  are drawn in the color the F1 color grade turns back into the gun's own color, game.h gradeUndo, so with the
+  grade on they look like the weapon list; the target is the list's color as you see it, with the HUD's 12% gray
+  grain mixed in, so a little softer than the raw gun color);
   the plate shrinks to about a third when the item is taken and springs back to full size when it respawns and can't be selected; the wheel skips them. Death takes them.
 
 WEAPON TUNING (F2): a two-column panel with every weapon number: damage, refire, speed, splash, radius,
@@ -111,11 +111,11 @@ MOVEMENT (F6 or the menu switches VQ3 / CPM, as in DeFRaG)
   ROCKET / GRENADE TRAILS: one jointed ribbon each, thickest right behind the projectile and tapering to a
     point at the far end; once the projectile's gone the trail fades and thins out.
   LG / RAIL BEAMS: opaque, not additive glow: the lightning bolt is a solid blue jagged ribbon with a white
-    core, the rail a solid beam in the shooter's colour with a white core that thins away (the rail's spiral
+    core, the rail a solid beam in the shooter's color with a white core that thins away (the rail's spiral
     dots and the impact flares still glow).
   MUZZLE FLASH: in first person every gun's flash sits where the LG beam starts on screen.
-  BODY TRAILS: every player leaves glowing trails in their colour from six points on the body: each heel,
-    each hand, the head and the centre of the torso (found on the model's mesh at load: the heels at the back
+  BODY TRAILS: every player leaves glowing trails in their color from six points on the body: each heel,
+    each hand, the head and the center of the torso (found on the model's mesh at load: the heels at the back
     of the soles, the hands at the far ends of the T-pose arms, the head at the top, the torso a slice at ~60%
     height; they follow the animation). Each is the last 0.5 s (F3 TRAIL TIME) of where that point was, drawn as one jointed
     ribbon like the rocket trails, so it never breaks or doubles up; thin and clear at the old end, a white core
@@ -132,13 +132,13 @@ MOVEMENT (F6 or the menu switches VQ3 / CPM, as in DeFRaG)
   invisible spikes that snag you where a diagonal wall meets a straight one.
   (The CGaz-style strafe HUD under the crosshair has been removed, along with its menu toggle.)
   The rail leaves a spiral of small glowing dots around its beam (smaller than before). Where it hits, 24 fast
-  streaks (1400-3000 ups, team colour to white-hot) fly the way the shot was going: off a wall they glance off it
+  streaks (1400-3000 ups, team color to white-hot) fly the way the shot was going: off a wall they glance off it
   (the shot mirrored in the surface, in a cone, never into the wall); through a player they carry on along the shot.
 
 Rules: 100 health on spawn and health never ticks down.
 HEALTH REGEN: there are no health pickups. 5 s after your last hit, health climbs back to 100, 1 every 200 ms.
   Starting a regen plays a rising chime that carries across the whole map (you hear the enemy start healing),
-  and while regenerating, that player drops one small team-coloured plus sign per regen tick (every 200 ms)
+  and while regenerating, that player drops one small team-colored plus sign per regen tick (every 200 ms)
   that falls, stops where it lands, stays ~3 s and then shrinks away (a trail of them). Any hit stops it and restarts the 5 s wait.
 ROCKETS AND GRENADES carry a twinkling white star glint; grenades also have a fast-pulsing white halo. Your own splash hurts you for its full damage (100% self
 damage on everything) and knocks you back fully (rocket jumps).
@@ -161,10 +161,10 @@ THE MAP: "UNBALANCED BY ACID" (goochie's uploads\acidwdm2_converted.map)
   gets lightmap texels on a world-aligned 4-unit grid, each texel shoots 64 stratified cosine-weighted rays out to
   96 units, a hit darkens by (1 - distance / 96), and the result is squared, gap-filled, blurred twice and
   sampled bilinearly, so corners, creases and undersides fade in as smooth gradients. It's baked at startup on
-  every CPU core (~3 million texels, about a second). Rocket / rail flashes light it for a moment. By default the texture is swapped for flat floor / wall / ceiling colours you pick in the
+  every CPU core (~3 million texels, about a second). Rocket / rail flashes light it for a moment. By default the texture is swapped for flat floor / wall / ceiling colors you pick in the
   F1 menu (FLAT WORLD).
   Warsow items map onto this game's: electrobolt/rail -> slot 1, rocket/grenade -> 2, riotgun/plasma -> 3,
-  plus mega, red/yellow/green armour, +25 and +5 health (shards are skipped). The func_plat lift rests lowered under the floor,
+  plus mega, red/yellow/green armor, +25 and +5 health (shards are skipped). The func_plat lift rests lowered under the floor,
   so it's left out. (Aerowalk and tools\export_map.py are no longer built in; the box test room is still the
   fallback.)
   MORE LEVELS (F1 LEVEL, saved in duel.cfg): REMOVED AGAIN. goochie's three Warfork maps (JH BLUE / GREEN / RED)
@@ -172,7 +172,7 @@ THE MAP: "UNBALANCED BY ACID" (goochie's uploads\acidwdm2_converted.map)
   exe is about 6 MB again). The loader is still there for a map that comes back; how it works: compiled BSPs read
   by src/map.h bspToEnts. It reads Quake 3 IBSP and Warfork / Qfusion FBSP (q3map2's RBSP layout). The entity lump plus each
   brush entity's brushes, rebuilt from the plane lump, give the same shape as a .map, so a level is built exactly
-  like ACID: collision, flat colours, the AO bake, items, spawns, teleporters and the bot's graph. A brush collides
+  like ACID: collision, flat colors, the AO bake, items, spawns, teleporters and the bot's graph. A brush collides
   when its contents are solid or player clip, so water and fog volumes are left out. A side is drawn when the
   brush is solid and its shader isn't nodraw / hint / skip or a tool texture. Curved patches are tessellated
   (4 x 4 quads per 3 x 3 control block) into thin 4-unit triangle prisms, so they're drawn, lit and collided
@@ -184,7 +184,7 @@ THE MAP: "UNBALANCED BY ACID" (goochie's uploads\acidwdm2_converted.map)
   nav graph.
   The practice bot finds its way with a walking graph built at load: standing spots on a 32-unit grid, links
   for walking, stepping and dropping, plus stairs and running jumps tried out with the real player movement,
-  and the teleporters as one-way links. It can't route to the red armour or the lowest spawn (those take jumps
+  and the teleporters as one-way links. It can't route to the red armor or the lowest spawn (those take jumps
   it doesn't attempt), but goes everywhere else.
 
 CONTROLS (the defaults: every one is an action you can rebind in OPTIONS' HOTKEYS panel, see below)
@@ -213,8 +213,8 @@ CONTROLS (the defaults: every one is an action you can rebind in OPTIONS' HOTKEY
                   bound to.
   (start)         the game opens on the MAIN MENU (currant red, with the left and right thirds of the screen
                   black), with no match running. The DUEL title's four letters are spread evenly across
-                  the red middle third, centred. goochie's ring logo (flat concentric slanted rings, one per
-                  gun in its colour, SHAFT outermost .. PISTOL innermost, no shadow, under the grain; main.cpp
+                  the red middle third, centered. goochie's ring logo (flat concentric slanted rings, one per
+                  gun in its color, SHAFT outermost .. PISTOL innermost, no shadow, under the grain; main.cpp
                   drawWeaponLogo) is kept for the menu's bottom-right corner but hidden for now
                   (SHOW_WEAPON_LOGO in drawMenu) (equal margins at both ends; the D-U gap is 75% of the others
                   so the spacing looks balanced). The whole menu (and any F1 / F2 / F3 panel open on it) has
@@ -231,11 +231,11 @@ CONTROLS (the defaults: every one is an action you can rebind in OPTIONS' HOTKEY
                   in small letters, letter-spaced (every character, spaces too, the same extra gap) so its
                   leftmost to rightmost white pixel spans exactly the title's leftmost to rightmost white pixel
                   (font.h glyphInk gives each glyph's inked columns). The buttons are one line at the bottom
-                  of the red middle third, START • OPTIONS • QUIT (RESUME first in a match), centred across
+                  of the red middle third, START • OPTIONS • QUIT (RESUME first in a match), centered across
                   it on its white pixels, its letters' bottom as far from the bottom edge as the title's top is
                   from the top. When it's too wide for the third (in a match RESUME joins it) the letters
                   shrink until it fits with a margin. The dots between them are drawn (the font has
-                  no bullet): small white discs centred on the capitals' height, with the letters' shadow.
+                  no bullet): small white discs centered on the capitals' height, with the letters' shadow.
                   Left/Right (or Up/Down) walk the line, Enter / click uses one. START opens a list in the same
                   place, right-aligned: each line's last white pixel on the same column as the end of the
                   START • OPTIONS • QUIT line, the last line on the same bottom line: JOIN <ip> (type the address while it's picked), HOST (UDP 27960), BACK
@@ -246,9 +246,9 @@ CONTROLS (the defaults: every one is an action you can rebind in OPTIONS' HOTKEY
                   third, the settings panel in the right one (no OPTIONS title: its first heading, PLAYER, sits
                   in the title spot). The title, the eclipse and the START • OPTIONS • QUIT line
                   stay up in the middle (the hovered one underlined, else OPTIONS; clicking START, QUIT or RESUME leaves the page
-                  and does that). The crosshair preview is a world-grey disc
+                  and does that). The crosshair preview is a world-gray disc
                   beside the CROSSHAIR rows: its top level with the top of EDIT LAYER, its bottom with the
-                  bottom of COLOUR, centred across the pocket between the longest of those rows and the
+                  bottom of COLOR, centered across the pocket between the longest of those rows and the
                   panel's right edge; no title or border, but a long solid shadow down-right like the main
                   title's, in the menu red, half as long. Settings groups: PLAYER (NAME: type
                   while it's picked, Backspace deletes; letters, digits, - _ . up to 15; shown on the scoreboard
@@ -258,16 +258,16 @@ CONTROLS (the defaults: every one is an action you can rebind in OPTIONS' HOTKEY
                   / toggle anywhere on its row; the wheel steps too). The keyboard works whichever panel it last touched: Tab swaps,
                   Left on a plain row (NAME, RESET, BACK) jumps to the hotkeys, Right on a secondary binding
                   jumps back. ESC or BACK returns to the main list.
-  CROSSHAIR       (OPTIONS > CROSSHAIR) composable: three layers stacked at the centre. EDIT LAYER < 1-3 > picks
+  CROSSHAIR       (OPTIONS > CROSSHAIR) composable: three layers stacked at the center. EDIT LAYER < 1-3 > picks
                   the layer the rows below change: SHAPE (NONE, DOT, CROSS, X, T, H. LINES, V. LINES,
                   CHEVRON, BOX, FILLED BOX, CIRCLE, DISC), SIZE (arm length / half-width / radius, 0-60),
-                  THICKNESS (1-12), GAP (from the centre, 0-40; for lines, X, T and the chevron), COLOUR (WHITE,
-                  BLACK, RED, ORANGE, YELLOW, GREEN, CYAN, BLUE, PURPLE, PINK, or WEAPON = the held gun's colour)
+                  THICKNESS (1-12), GAP (from the center, 0-40; for lines, X, T and the chevron), COLOR (WHITE,
+                  BLACK, RED, ORANGE, YELLOW, GREEN, CYAN, BLUE, PURPLE, PINK, or WEAPON = the held gun's color)
                   and OPACITY %. BLACK EDGE < OFF / OUTLINE / SHADOW > puts a UI-black edge round the
                   crosshair: an outline all round, or a solid shadow down-right like the text's. EDGE THICKNESS
                   is 1 or 2 real screen pixels (not scaled). The crosshair is built as a pixel mask (main.cpp
-                  xhRaster / xhDraw): every layer is rasterised into whole pixels; the outline is every layer
-                  rasterised again grown by the thickness, minus the layers themselves. Straight pieces grow
+                  xhRaster / xhDraw): every layer is rasterized into whole pixels; the outline is every layer
+                  rasterized again grown by the thickness, minus the layers themselves. Straight pieces grow
                   as rectangles (square corners); the X's and chevron's 45-degree lines grow as turned
                   rectangles by lattice steps (0.71 px), so a 1 px outline stays one staircase step thick
                   and its corners are cut at the lines' angle; circles grow by 4-neighbour steps, one step
@@ -276,13 +276,13 @@ CONTROLS (the defaults: every one is an action you can rebind in OPTIONS' HOTKEY
                   outlined. Saved as xh_out, xh_outw and xh_<layer>_<knob> in duel.cfg.
   ESC             menu (start, options, quit); just the title and
                   the items, no game / controls explanation text. In both menus the hovered / selected
-                  item has no background bar and no colour change: a white underline (with the text's black
+                  item has no background bar and no color change: a white underline (with the text's black
                   shadow) runs the full width of its string. In the panels (OPTIONS, F1, F3) only the label is
                   underlined, never its value, typed field or key bindings.
   F1              debug menu (mouse is freed while it's open; click or Up/Down + Enter). It also opens over
                   the main menu; ESC closes it there. Three columns, sorted into groups (goochie):
-                  MATCH, WORLD, WORLD OUTLINES, HUD | GRADING: COLOUR GRADING, STYLIZE, RESET GRADING |
-                  COLOURS at the right edge. Up/Down walk the rows in that order. On every debug panel
+                  MATCH, WORLD, WORLD OUTLINES, HUD | GRADING: COLOR GRADING, STYLIZE, RESET GRADING |
+                  COLORS at the right edge. Up/Down walk the rows in that order. On every debug panel
                   (F1-F4) the titles, group headings and the bar along the top are the main menu's red
                   (#670C07, main.cpp MENU_RED).
                     MATCH:
@@ -295,14 +295,14 @@ CONTROLS (the defaults: every one is an action you can rebind in OPTIONS' HOTKEY
                                turns to face you) / JUMPER (hops on the spot, faces you). STILL and
                                JUMPER never shoot. (Moved here from the ESC menu.)
                     BOT IMMORTAL - ON: the practice bot still gets knocked back, flinches and shows every
-                               hit (damage numbers, shaft zap) but never loses health or armour, so it
+                               hit (damage numbers, shaft zap) but never loses health or armor, so it
                                never dies. Turning it on tops a hurt bot back up to 100. Saved as
                                bot_immortal. Default OFF. (Moved here from F3.)
-                    WORLD: FLAT COLOURS (on by default) draws the map untextured in three flat colours,
-                      FLOOR / WALLS / CEILING (set in the COLOURS panel; slopes count as walls). Off brings
+                    WORLD: FLAT COLORS (on by default) draws the map untextured in three flat colors,
+                      FLOOR / WALLS / CEILING (set in the COLORS panel; slopes count as walls). Off brings
                       the concrete texture back. AMBIENT OCCLUSION - how strongly the baked soft AO darkens
                       corners (default 25, 0 = completely flat).
-                    WORLD DEPTH - the map is drawn as its z-buffer: view depth as high-contrast grey, black
+                    WORLD DEPTH - the map is drawn as its z-buffer: view depth as high-contrast gray, black
                                close up rising to white far away (off by default; off = the map's textures
                                and lightmaps). Players, items and glows fade into the same ramp at their
                                distance, so it works as fog on them too.
@@ -313,17 +313,17 @@ CONTROLS (the defaults: every one is an action you can rebind in OPTIONS' HOTKEY
                                on a toggle or button it uses it). The wheel over a row steps any "< value >" row,
                                so it flips ON / OFF toggles too (not F1's LEVEL, so a stray scroll can't
                                reload the map).
-                    COLOUR GRADING (a post pass on the 3D frame; the HUD is never graded):
+                    COLOR GRADING (a post pass on the 3D frame; the HUD is never graded):
                       EXPOSURE (+-2 stops), CONTRAST and SATURATION (percent), TEMPERATURE (cool/warm),
                       TINT (green/magenta), SHADOWS / MIDTONES / HIGHLIGHTS (lift / gamma / gain),
                       SHADOW HUE + HIGHLIGHT HUE + SPLIT TONE (split toning), VIGNETTE,
                       Defaults (goochie's look): contrast 125, the rest neutral. Goochie's default look also
                       has posterize 4, dither 35 (Bayer 2x2, 1 px), halftone dot 2, outlines 40 (width 1,
-                      detail 55, distance 80), ambient occlusion 25, text shadow 1, no fog, and grey flat
-                      colours: floor 20/0/25, walls 200/5/65, ceiling 230/0/30 (hue/sat/brightness).
+                      detail 55, distance 80), ambient occlusion 25, text shadow 1, no fog, and gray flat
+                      colors: floor 20/0/25, walls 200/5/65, ceiling 230/0/30 (hue/sat/brightness).
                     STYLIZE (after the grade):
                       POSTERIZE - brightness in N bands, hue kept (0/1 off).
-                      QUANTIZE BITS - each colour channel snapped to 2^bits levels (1 = 8 colours, 2 = 64).
+                      QUANTIZE BITS - each color channel snapped to 2^bits levels (1 = 8 colors, 2 = 64).
                       DITHER - dithers into those steps; on its own it dithers to 4 levels per channel.
                       DITHER TYPE - the pattern: BAYER 8X8 / 4X4 / 2X2 (ordered), CLUSTER DOT (45-degree
                         print dots), LINES, DIAGONAL, CROSSHATCH, IGN NOISE (interleaved gradient noise),
@@ -345,10 +345,10 @@ CONTROLS (the defaults: every one is an action you can rebind in OPTIONS' HOTKEY
                       hundred units. They're drawn before STYLIZE, so dithering and halftone apply to them.
                     RESET GRADING (end of the GRADING column) puts the grading, stylize, outline and
                       WORLD knobs back to defaults. Everything is saved in duel.cfg.
-                    COLOURS (right edge; hue / saturation / brightness each, with a swatch): FLOOR /
+                    COLORS (right edge; hue / saturation / brightness each, with a swatch): FLOOR /
                       WALLS / CEILING for the flat world, then DISTANCE FOG (also the background), VOLUME
                       FOG, then DEPTH NEAR / DEPTH FAR (the z-buffer view is drawn as a blend from the near
-                      colour to the far one, default black -> white). RESET COLOURS puts them back.
+                      color to the far one, default black -> white). RESET COLORS puts them back.
                     HUD: SHOW SPEED - your horizontal speed (units per second) as a small number just
                       under the crosshair. SHOW FPS - frames per second in the top-right corner (counted
                       every half second). Both off by default, saved as show_speed / show_fps.
@@ -369,7 +369,7 @@ CONTROLS (the defaults: every one is an action you can rebind in OPTIONS' HOTKEY
                     MODEL: MODEL FORWARD / RIGHT / UP shift the drawn model (defaults forward -2, right -4:
                       the fit for this model), MODEL WIDTH % / HEIGHT % scale it (visual only; width 125% by
                       default). ENEMY HUE - turns the hue of the enemy's shiny green matcap (and its rail /
-                      trail / name colour) by this many degrees (default 0 = green). SHADOW DARKNESS % - how
+                      trail / name color) by this many degrees (default 0 = green). SHADOW DARKNESS % - how
                       dark a player's blob shadow is, at any height (default 5, steps of 1).
                     GUN IN HAND: GUN FORWARD / RIGHT / UP - moves the gun a player model holds away from its
                       hand, along the aim (Quake units, default 0 each).
@@ -382,7 +382,7 @@ CONTROLS (the defaults: every one is an action you can rebind in OPTIONS' HOTKEY
                     SKELETON FLICKER - how many rendered frames the shaft-electrocution flicker holds
                                each state before switching: N frames body, N frames skeleton, and so on
                                (1 to 30, default 2; saved as zap_frames).
-                    INVERTED BODY - ON (default): on the skeleton frames the body is still drawn, colour-
+                    INVERTED BODY - ON (default): on the skeleton frames the body is still drawn, color-
                                inverted like a photo negative. OFF: the body vanishes on those frames.
                                Either way the skeleton is drawn over everything (its own depth pass,
                                vk.h gTop), so the body and walls never hide it.
@@ -392,12 +392,12 @@ CONTROLS (the defaults: every one is an action you can rebind in OPTIONS' HOTKEY
                       line, default 10), BODY GAP (the first ring's distance from the silhouette, default -10)
                       and RING SPACING (extra distance per further ring, default 0). The defaults are
                       goochie's: SHAFT line along the FILL EDGE, NONE fill, spikes ALONG OUTLINE.
-                      ZIGZAG LINE / ZIGZAG FILL - the line's and the fill's colour, stepping (and wrapping)
-                      through WHITE, BLACK, GREY, RED, ORANGE, YELLOW, LIME, GREEN, CYAN, ELECTRIC, BLUE,
-                      PURPLE, MAGENTA, PINK, PLASMA, ROCKET, PLAYER (your colour) and ENEMY (the enemy's
-                      colour, follows ENEMY HUE), NONE (that part isn't drawn) and, for the line, SHAFT: the
-                      shaft's beam itself (the shooter's colour glow with a white core, crackling). Any other
-                      line colour is a plain solid line lying exactly on its path. Defaults: SHAFT line,
+                      ZIGZAG LINE / ZIGZAG FILL - the line's and the fill's color, stepping (and wrapping)
+                      through WHITE, BLACK, GRAY, RED, ORANGE, YELLOW, LIME, GREEN, CYAN, ELECTRIC, BLUE,
+                      PURPLE, MAGENTA, PINK, PLASMA, ROCKET, PLAYER (your color) and ENEMY (the enemy's
+                      color, follows ENEMY HUE), NONE (that part isn't drawn) and, for the line, SHAFT: the
+                      shaft's beam itself (the shooter's color glow with a white core, crackling). Any other
+                      line color is a plain solid line lying exactly on its path. Defaults: SHAFT line,
                       NONE fill.
                       ZIGZAG LINE PATH - EVERY RING (a line on each ring) or FILL EDGE (default: one line
                       around the outside of the whole fill: every ring merged, traced at each ring corner's
@@ -405,7 +405,7 @@ CONTROLS (the defaults: every one is an action you can rebind in OPTIONS' HOTKEY
                       ZIGZAG SPIKES - ALONG OUTLINE (default: spaced evenly along the outline, spiky all over)
                       or BY ANGLE (OLD) (the old way: evenly by angle around the body's middle, so the spikes
                       come out wider where the outline is far from it, like around the legs).
-                      The lines look like the shaft's beam: a wide glow in the LINE colour with a thin
+                      The lines look like the shaft's beam: a wide glow in the LINE color with a thin
                       white-hot core, glow-blended, crackling (each segment re-jittered every frame, more with
                       VIOLENCE). THICKNESS scales the glow and the core.
                       The kinks are spaced evenly along the outline's length (not by angle around the body's
@@ -423,7 +423,7 @@ CONTROLS (the defaults: every one is an action you can rebind in OPTIONS' HOTKEY
                   moved. The feet (Foot, ToeBase, Toe_End) aren't matched to anything, since the model has no real
                   toes. The shin still ends on the model's ankle. Each skeleton foot is then fitted inside its shoe
                   (the model vertices on the foot bones). It's turned so heel-to-toe runs along the shoe, scaled to
-                  82% of the shoe's length, centred, set just above the sole, and shrunk until the whole bone mesh
+                  82% of the shoe's length, centered, set just above the sole, and shrunk until the whole bone mesh
                   fits the shoe's box. -shot also saves shots\duel_skel_feet.png, zoomed in on the left foot. Fills the screen with three orthographic views, FRONT / SIDE (from the right) / TOP:
                   the model in its bind pose (MODEL: SOLID / GHOST / OFF), the skeleton's bone mesh over it
                   (SKELETON: MESH / LINES), and the bones and joints on top. The picked joint is orange, the
@@ -460,7 +460,7 @@ CONTROLS (the defaults: every one is an action you can rebind in OPTIONS' HOTKEY
                   spawn point by number (10 on this map), then FURTHEST (the spawn farthest from where you died)
                   and RANDOM. The pick is underlined and kept for later deaths (FURTHEST until you pick); once
                   the respawn delay is over, pressing a key spawns you there straight away.
-                  Dying cuts straight to TV static (random grey 2x2 blocks at 25% brightness, ~30 new frames a
+                  Dying cuts straight to TV static (random gray 2x2 blocks at 25% brightness, ~30 new frames a
                   second) behind the HUD and this list; every game sound is cut until you respawn and only a quiet
                   static hiss plays.
 
@@ -493,7 +493,7 @@ PLAYER MODEL
   (0.3-0.8 s) and then shrinks out fast over its last 0.14 s. Each keeps the angle it was born with (no
   spinning) and drags a tapered solid trail in the same red (up to ~5 drop sizes long, from its last ~0.1 s). Drops stop where they hit the world. A kill
   (game.h gibFx) bursts 260 splats out of the whole body in every direction, carried a little with the
-  knockback. The sheet's colours are squeezed into a bright red range so the grade never crushes them to black.
+  knockback. The sheet's colors are squeezed into a bright red range so the grade never crushes them to black.
   GIBS: the body's triangles exactly as drawn the frame it died are cut into chunks (by which ~9-unit cube of the
   body each triangle's middle falls in, a few dozen chunks). Each chunk flies off with the velocity the body really
   had (its own movement plus the hit's knockback, x0.8-1.3), a burst outward from the middle of the body and a
@@ -556,9 +556,9 @@ PLAYER MODEL
   Players are shaded with matcaps: enemies the shiny green one (assets\matcap_green.png, hue-rotatable with
   ENEMY HUE), friendlies (you) orange. A matcap is a picture of a lit sphere;
   the shading is hughsk's matcap.frag / matcap.glsl (github.com/hughsk/matcap): the eye ray reflected off the
-  normal in view space picks the spot on the sphere, and that texel is the colour (no texture or lights on top).
+  normal in view space picks the spot on the sphere, and that texel is the color (no texture or lights on top).
   assets\matcap_red.png (resource 106) is the enemy one. The friendly one is assets\matcap_orange.png (resource
-  105), taken from uploads\matcap_orange.png or uploads\orange.png; until that exists the game recolours the red
+  105), taken from uploads\matcap_orange.png or uploads\orange.png; until that exists the game recolors the red
   matcap to orange.
   The matcaps share one texture array with the diffuse map (layers 0 diffuse, 1 enemy, 2 friendly).
 
@@ -578,7 +578,7 @@ BUILD
   uses fits at once: at 2048x1024 a high-res screen filled it, and a new size (the item pickup message) wiped
   and rebuilt it every frame, garbling text and dropping to ~10 fps. If it ever does fill, it starts over once
   and drops that frame's already-queued text instead of drawing it garbled. -shot writes shots\duel_font.txt
-  (sizes, rows used, resets) with a pickup message on screen. -shot also saves shots\duel_textzoom.png, a 4x zoom of HUD text. Each text size is rasterised by GDI at its real pixel size the first time it's used
+  (sizes, rows used, resets) with a pickup message on screen. -shot also saves shots\duel_textzoom.png, a 4x zoom of HUD text. Each text size is rasterized by GDI at its real pixel size the first time it's used
   (no scaling) and drawn one texel per pixel. Text is always white, with a solid black shadow extruded straight down
   and to the right from every letter, the same everywhere on screen (2 pixels x the UI scale by default, stamped
   at every pixel so it's one continuous shape). All shadows of a UI layer go down before all its
