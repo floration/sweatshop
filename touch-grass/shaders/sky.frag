@@ -9,14 +9,14 @@ layout(location = 0) in vec2 vNdc;
 layout(location = 0) out vec4 outC;
 layout(location = 1) out vec2 outVel;
 void main() {
-  vec3 d = normalize(u.camFwd.xyz + u.camRight.xyz * (vNdc.x * u.camRight.w) - u.camUp.xyz * (vNdc.y * u.camUp.w));
+  vec3 d = normalize(sceneRay(vNdc));
   vec3 c = skyColor(d);
   float s = dot(d, u.sunDir.xyz);
   if (u.sky0.x > 0.5) {
     if (u.sky2.z > 0.5) {
       const float RAD = 0.004654;                       // the sun's angular radius, rad
       float ang = acos(clamp(s, -1.0, 1.0));
-      float px = 2.0 * u.camUp.w / u.fogP.z;            // a pixel's angle near the centre
+      float px = scenePixelAngle();                     // a pixel's angle near the centre
       float cov = clamp((RAD - ang) / max(px, 1e-6) + 0.5, 0.0, 1.0);
       if (cov > 0.0) {
         float mu = sqrt(max(1.0 - (ang / RAD) * (ang / RAD), 0.0));

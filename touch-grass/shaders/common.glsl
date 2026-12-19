@@ -120,9 +120,42 @@ float cocAt(float depth) { return clamp(u.cam0.x * (1.0 / max(depth, 0.01) - u.c
 
 // Velocity buffer convention: screen-space motion in UV units, current minus previous, so the pixel at uv was at
 // uv - velocity last frame.
+// ---- The scene render's projection. Rectilinear normally; with a fisheye lens it's angle space (src/lens.h):
+// scene ndc = direction * ray angle / lens3.zw, so the pixels sit where the fisheye needs them instead of the
+// middle being a few magnified pixels. viewProj stays rectilinear; these map between the two.
+bool sceneWarped() { return u.lens3.z > 0.0; }
+vec2 warpNdc(vec2 ndc) {   // rectilinear ndc -> scene render ndc
+  if (!sceneWarped()) return ndc;
+  vec2 t = ndc * vec2(u.camRight.w, u.camUp.w);
+  float r = length(t);
+  return r > 1e-7 ? t * (atan(r) / r) / u.lens3.zw : vec2(0.0);
+}
+// gl_Position for a world point (clip = viewProj * p). From the world position, so it's right on both sides of
+// the camera plane.
+vec4 sceneClip(vec3 p, vec4 clip) {
+  if (!sceneWarped()) return clip;
+  vec3 v = p - u.camPos.xyz;
+  vec2 xy = vec2(dot(v, u.camRight.xyz), -dot(v, u.camUp.xyz));
+  float r = length(xy);
+  vec2 s = r > 1e-9 ? xy / r * atan(r, dot(v, u.camFwd.xyz)) / u.lens3.zw : vec2(0.0);
+  return vec4(s * clip.w, clip.zw);
+}
+// scene render ndc -> view ray (forward component 1, so ray * linear depth = the point)
+vec3 sceneRay(vec2 ndc) {
+  vec2 t = ndc * vec2(u.camRight.w, u.camUp.w);
+  if (sceneWarped()) {
+    vec2 q = ndc * u.lens3.zw;
+    float a = length(q);
+    t = a > 1e-7 ? q / a * tan(min(a, 1.565)) : vec2(0.0);
+  }
+  return u.camFwd.xyz + u.camRight.xyz * t.x - u.camUp.xyz * t.y;
+}
+// a scene pixel's angle at the centre of the view (radians)
+float scenePixelAngle() { return 2.0 * (sceneWarped() ? u.lens3.w : atan(u.camUp.w)) / u.fogP.z; }
+
 vec2 motionVector(vec4 curClip, vec4 prevClip) {
   if (curClip.w <= 1e-5 || prevClip.w <= 1e-5) return vec2(0.0);
-  return (curClip.xy / curClip.w - prevClip.xy / prevClip.w) * 0.5;
+  return (warpNdc(curClip.xy / curClip.w) - warpNdc(prevClip.xy / prevClip.w)) * 0.5;
 }
 
 uint pcg(uint v) {

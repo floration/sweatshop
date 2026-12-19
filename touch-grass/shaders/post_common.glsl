@@ -19,8 +19,7 @@ float depthAt(vec2 uv) { return texture(sceneDepth, uv).r; }
 vec2 velocityAt(vec2 uv) { return texture(sceneVelocity, uv).rg; }
 // World-space direction through a screen position (not normalised: its forward component is 1).
 vec3 viewRay(vec2 uv) {
-  vec2 ndc = uv * 2.0 - 1.0;
-  return u.camFwd.xyz + u.camRight.xyz * (ndc.x * u.camRight.w) - u.camUp.xyz * (ndc.y * u.camUp.w);
+  return sceneRay(uv * 2.0 - 1.0);
 }
 vec3 worldPosAt(vec2 uv) { return u.camPos.xyz + viewRay(uv) * depthAt(uv); }
 float distanceAt(vec2 uv) { return length(viewRay(uv)) * depthAt(uv); }

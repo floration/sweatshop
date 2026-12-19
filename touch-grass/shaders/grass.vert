@@ -118,7 +118,7 @@ void main() {
   vTint = vec4(tint, aoB * ao);
   vLayer = layer;
   vH = s;
-  gl_Position = u.viewProj * vec4(pos, 1.0);
-  vCur = gl_Position;
+  vCur = u.viewProj * vec4(pos, 1.0);
+  gl_Position = sceneClip(pos, vCur);
   vPrev = u.prevViewProj * vec4(prevPos, 1.0);
 }

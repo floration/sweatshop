@@ -1168,6 +1168,11 @@ static void renderFrame() {
   u.sunDir[0] = cosf(sp) * sinf(sy); u.sunDir[1] = sinf(sp); u.sunDir[2] = cosf(sp) * cosf(sy); u.sunDir[3] = CV(sun_intensity);
   // the weather and what it does to the camera (env.h); rain is overcast (with volumetric clouds: the clouds are)
   envUpdate((float)(timeSec - prevTime), fw, rt, up, m.v, u.viewProj);
+  {  // the sun's spot in the scene render (fisheye lenses render in angle space)
+    float x = ENV.sunUV[0] * 2.f - 1.f, y = ENV.sunUV[1] * 2.f - 1.f;
+    lensWarpNdc(gLens, x, y);
+    ENV.sunUV[0] = x * 0.5f + 0.5f; ENV.sunUV[1] = y * 0.5f + 0.5f;
+  }
   if (!cloudsOn()) u.sunDir[3] *= ENV.sunScale;
   {  // where the head (the gun) points, for the crosshair
     float c[4];

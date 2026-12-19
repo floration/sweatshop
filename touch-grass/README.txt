@@ -117,7 +117,12 @@ Performance:
     tap, so the "ideal" profile is a single texture read
   - no noise and a fixed tap pattern, so it's stable from frame to frame
   - depth and velocity get warped the same way only when a later stage actually reads them (render graph)
-  - strong fisheyes stretch the centre of the render: raise render_scale for those, or lower it for speed
+  - fisheye lenses don't render the scene rectilinear (a 170 degree rectilinear image puts its pixels in the
+    corners and stretches the middle ~10x: jagged). The scene is rendered straight in angle space
+    (equidistant): grass, pills and the sky are projected per vertex / per pixel, the ground is found along
+    each pixel's ray, and every pass that turns a scene pixel back into a ray (fog, clouds, shafts, motion
+    vectors) uses the same mapping. So the fisheye gets about one scene pixel per output pixel everywhere.
+    render_scale still trades sharpness for speed.
 
 The sky
 -------

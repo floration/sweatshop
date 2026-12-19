@@ -33,7 +33,7 @@ void main() {
   vLocal = lp;
   vN = vec3(nz.x, n.y, nz.y);
   vPos = wp;
-  gl_Position = u.viewProj * vec4(wp, 1.0);
-  vCur = gl_Position;
+  vCur = u.viewProj * vec4(wp, 1.0);
+  gl_Position = sceneClip(wp, vCur);
   vPrev = u.prevViewProj * vec4(place(lp, pc.prev), 1.0);
 }

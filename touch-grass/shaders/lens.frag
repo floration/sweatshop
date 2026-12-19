@@ -55,7 +55,8 @@ void main() {
   col *= vig;
 
   if (dbg == 1) {   // distortion grid: straight lines in the world (rectilinear tangent space) and the image circle
-    vec2 tg = (c.uv * 2.0 - 1.0) * u.lens1.xy;   // ray tangents
+    vec2 sq = lensSensor(vUV);
+    vec2 tg = (length(sq) > 1e-7 ? normalize(sq) : vec2(0.0)) * tan(min(c.theta, 1.56));   // ray tangents
     vec2 g = abs(fract(tg * 4.0 + 0.5) - 0.5) / max(fwidth(tg * 4.0), 1e-5);
     float line = 1.0 - clamp(min(g.x, g.y), 0.0, 1.0);
     vec2 ax = abs(tg) / max(fwidth(tg), 1e-6);

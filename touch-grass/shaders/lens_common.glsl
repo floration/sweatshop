@@ -39,8 +39,8 @@ LensSample lensMap(vec2 uv, float caScale) {
   t = t < 0.0 ? tMax : min(t, tMax);
   s.theta = t;
   vec2 dir = r > 1e-7 ? q / r : vec2(0.0);
-  float tn = tan(t);
-  s.uv = vec2(tn * dir.x / u.lens1.x, tn * dir.y / u.lens1.y) * 0.5 + 0.5;
+  if (u.lens3.z > 0.0) s.uv = dir * t / u.lens3.zw * 0.5 + 0.5;   // fisheye: the scene is rendered in angle space
+  else { float tn = tan(t); s.uv = vec2(tn * dir.x / u.lens1.x, tn * dir.y / u.lens1.y) * 0.5 + 0.5; }
   return s;
 }
 // 0 on the axis, 1 in the image corners

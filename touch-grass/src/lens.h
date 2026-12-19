@@ -74,7 +74,11 @@ static float lensInv(int p, float x) {   // ideal radius / f -> ray angle, -1 if
 
 struct LensState {
   bool on; int proj; float f, k1, k2, thMax, aspect;
-  float thx, thy;            // tan(half angle) of the rectilinear scene render
+  float thx, thy;            // tan(half angle) of the rectilinear projection (viewProj, motion vectors)
+  // Fisheye lenses: the scene is not rendered rectilinear (a 170 degree rectilinear image spends its pixels on
+  // the corners and the middle comes out ~10x magnified: jagged). It's rendered in angle space instead: scene ndc
+  // = direction * ray angle / (ax, ay), equidistant, so its pixels sit where the fisheye needs them.
+  bool warp; float ax, ay;   // half extents in radians of the angle-space render
   float ca, taps, vigNat, vigOpt, soft, debug;
   float outHFov, renderHFov; // degrees, for the debug readout
 };
@@ -104,18 +108,28 @@ static LensState lensSetup(float fovDeg, float W, float H) {
     return (t < 0.f || t > L.thMax) ? L.thMax : t;
   };
   // how wide to render: the largest ray tangent along the edges and the diagonal (sampled: distortion can be wavy)
-  float rc = sqrtf(1.f + L.aspect * L.aspect), tx = 0, ty = 0;
+  // (angles capped just under 90 degrees: the render is a single forward view)
+  const float AMAX = 88.f * D2R;
+  float rc = sqrtf(1.f + L.aspect * L.aspect), tx = 0, ty = 0, ax = 0, ay = 0;
   for (int i = 1; i <= 24; i++) {
     float s = i / 24.f;
-    tx = tmax(tx, tanf(theta(s)));
-    ty = tmax(ty, tanf(theta(s * L.aspect)));
-    float tc = tanf(theta(s * rc));
+    float a0 = tmin(theta(s), AMAX), a1 = tmin(theta(s * L.aspect), AMAX), a2 = tmin(theta(s * rc), AMAX);
+    tx = tmax(tx, tanf(a0)); ty = tmax(ty, tanf(a1));
+    float tc = tanf(a2);
     tx = tmax(tx, tc / rc); ty = tmax(ty, tc * L.aspect / rc);
+    ax = tmax(ax, tmax(a0, a2 / rc)); ay = tmax(ay, tmax(a1, a2 * L.aspect / rc));
   }
   L.ca = CV(lens_ca) * 0.0005f;   // per mille red-blue -> +-scale per channel
   L.soft = CV(lens_softness) * H / 1080.f;
   float margin = 1.f + L.ca * 2.f + (L.soft * 2.f + 1.f) / W;   // room for CA and blur taps past the edge
   L.thx = tx * margin; L.thy = ty * margin;
+  L.warp = L.proj != LP_RECT;
+  L.ax = tmin(ax * margin, AMAX); L.ay = tmin(ay * margin, AMAX);
+  if (L.warp) {   // the rectilinear frustum only has to contain the view (culling, motion vectors)
+    L.thx = tanf(L.ax); L.thy = tanf(L.ay);
+    float tc = tanf(sqrtf(L.ax * L.ax + L.ay * L.ay) < AMAX ? sqrtf(L.ax * L.ax + L.ay * L.ay) : AMAX);
+    L.thx = tmax(L.thx, tc); L.thy = tmax(L.thy, tc);
+  }
   int q = (int)CV(lens_quality);
   L.taps = q <= 0 ? 3.f : q == 1 ? 7.f : 12.f;
   L.vigNat = CV(lens_vignette);
@@ -123,13 +137,21 @@ static LensState lensSetup(float fovDeg, float W, float H) {
   L.vigOpt = CV(lens_vignette_optical) * clampf(1.f - stops / 2.f, 0.f, 1.f);
   L.debug = CV(lens_debug);
   L.outHFov = 2.f * theta(1.f) / D2R;
-  L.renderHFov = 2.f * atanf(L.thx) / D2R;
+  L.renderHFov = (L.warp ? 2.f * L.ax : 2.f * atanf(L.thx)) / D2R;
   return L;
 }
 static void lensUBO(const LensState& L, float lens[4][4]) {
   float v[4][4] = {{(float)L.proj, L.f, L.k1, L.k2}, {L.thx, L.thy, L.ca, L.taps},
-                   {L.vigNat, L.vigOpt, L.soft, L.debug}, {L.thMax, L.aspect, 0, 0}};
+                   {L.vigNat, L.vigOpt, L.soft, L.debug}, {L.thMax, L.aspect, L.warp ? L.ax : 0.f, L.warp ? L.ay : 0.f}};
   memcpy(lens, v, sizeof v);
+}
+// rectilinear ndc (as viewProj gives it) -> where it is in the scene render (the same as warpNdc in common.glsl)
+static void lensWarpNdc(const LensState& L, float& x, float& y) {
+  if (!L.warp) return;
+  float tx = x * L.thx, ty = y * L.thy, r = sqrtf(tx * tx + ty * ty);
+  if (r < 1e-7f) { x = y = 0.f; return; }
+  float a = atanf(r) / r;
+  x = tx * a / L.ax; y = ty * a / L.ay;
 }
 static const char* lensProfileName() {
   int i = (int)CV(lens_profile);

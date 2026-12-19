@@ -13,7 +13,7 @@ void main() {
   vec3 d = normalize(viewRay(vUV));
   vec4 pc = u.prevViewProj * vec4(d, 0.0);
   if (pc.w <= 1e-4) { outC = cur; return; }
-  vec2 puv = pc.xy / pc.w * 0.5 + 0.5;
+  vec2 puv = warpNdc(pc.xy / pc.w) * 0.5 + 0.5;
   if (any(lessThan(puv, vec2(0.0))) || any(greaterThan(puv, vec2(1.0)))) { outC = cur; return; }
   vec2 t = 1.0 / vec2(textureSize(inColor, 0));
   vec4 mn = cur, mx = cur;

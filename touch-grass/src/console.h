@@ -226,7 +226,7 @@
   X(gravity,            18.f,   1.f,    60.f,   0.5f,   "PLAYER",  "gravity") \
   X(vsync,              0.f,    0.f,    1.f,    1.f,    "SYSTEM",  "1 = vsync (2-image swapchain, nothing queued), 0 = uncapped, no wait for the display") \
   X(low_latency,        1.f,    0.f,    1.f,    1.f,    "SYSTEM",  "1 frame in flight + input read after the GPU/display waits (0 = 2 frames in flight, a bit more fps)") \
-  X(render_scale,       1.f,    0.5f,   2.f,    0.05f,  "SYSTEM",  "scene resolution vs the screen (raise for strong fisheye, lower for speed)") \
+  X(render_scale,       1.f,    0.5f,   2.f,    0.05f,  "SYSTEM",  "scene resolution vs the screen (raise for sharper, lower for speed)") \
   X(show_fps,           1.f,    0.f,    1.f,    1.f,    "SYSTEM",  "fps and blade count in the corner") \
   X(show_binds,         1.f,    0.f,    1.f,    1.f,    "SYSTEM",  "the menu key binds along the bottom of the screen")
 
