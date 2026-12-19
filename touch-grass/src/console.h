@@ -41,7 +41,7 @@
   X(fog,                0.006f, 0.f,    0.1f,   0.0005f,"LIGHT",   "stage 4: fog density") \
   X(stage_lens,         1.f,    0.f,    1.f,    1.f,    "PIPELINE","stage 6 camera lens simulation (projection, distortion, CA, vignetting, softness)") \
   X(stage_optics,       0.f,    0.f,    1.f,    1.f,    "PIPELINE","stage 7 optical aberrations (placeholder pass for now)") \
-  X(stage_sensor,       0.f,    0.f,    1.f,    1.f,    "PIPELINE","stage 8 sensor simulation (placeholder pass for now)") \
+  X(stage_sensor,       1.f,    0.f,    1.f,    1.f,    "PIPELINE","stage 8 image sensor (photon/shot noise, read noise, fixed pattern, hot pixels, Bayer)") \
   X(stage_exposure,     1.f,    0.f,    1.f,    1.f,    "PIPELINE","stage 9 exposure and white balance") \
   X(stage_dip,          1.f,    0.f,    1.f,    1.f,    "PIPELINE","stage 10 digital image processing (the tone curve: off = raw clipped HDR)") \
   X(stage_codec,        0.f,    0.f,    1.f,    1.f,    "PIPELINE","stage 11 video compression simulation (placeholder pass for now)") \
@@ -64,7 +64,29 @@
   X(lens_quality,       1.f,    0.f,    2.f,    1.f,    "LENS",    "taps for CA + softness: 0 = 3, 1 = 7, 2 = 12 (the centre always takes 1)") \
   X(lens_max_angle,     80.f,   30.f,   85.f,   1.f,    "LENS",    "widest ray angle the scene is rendered for; past it is the dark image circle edge") \
   X(lens_debug,         0.f,    0.f,    4.f,    1.f,    "LENS",    "0 off, 1 distortion grid, 2 vignetting map, 3 CA map, 4 split (left: no lens)") \
-  X(exposure_ev,       0.f,    -6.f,   6.f,    0.05f,  "CAMERA",  "stage 9: exposure in stops") \
+  X(sensor_profile,     0.f,    0.f,    5.f,    1.f,    "SENSOR",  "preset: 0 full frame, 1 APS-C, 2 phone, 3 action cam, 4 cheap webcam, 5 custom") \
+  X(sensor_iso,         100.f,  25.f,   51200.f,25.f,   "SENSOR",  "ISO. Same brightness either way (that's exposure_ev): higher ISO = less light, more gain") \
+  X(sensor_base_iso,    100.f,  25.f,   800.f,  25.f,   "SENSOR",  "the sensor's native ISO (unity: full well = ADC full scale)") \
+  X(sensor_fwc,         50000.f,1000.f, 100000.f,500.f, "SENSOR",  "full well capacity in electrons (bigger photosites hold more)") \
+  X(sensor_headroom,    2.f,    0.f,    8.f,    0.1f,   "SENSOR",  "stops above scene value 1.0 where the sensor saturates at base ISO and 0 EV") \
+  X(sensor_read_noise,  1.5f,   0.f,    20.f,   0.05f,  "SENSOR",  "upstream read noise, e- (before the ISO gain)") \
+  X(sensor_adc_noise,   8.f,    0.f,    50.f,   0.1f,   "SENSOR",  "downstream / ADC noise at base ISO, e- (after the gain, so it fades at high ISO)") \
+  X(sensor_row_noise,   0.3f,   0.f,    10.f,   0.05f,  "SENSOR",  "temporal row noise, e- (horizontal banding)") \
+  X(sensor_bits,        14.f,   8.f,    16.f,   1.f,    "SENSOR",  "ADC bit depth") \
+  X(sensor_prnu,        0.5f,   0.f,    5.f,    0.05f,  "SENSOR",  "fixed pattern: photo response non-uniformity, % gain spread") \
+  X(sensor_dsnu,        0.5f,   0.f,    20.f,   0.05f,  "SENSOR",  "fixed pattern: dark signal non-uniformity, e- offset spread") \
+  X(sensor_column_fpn,  0.2f,   0.f,    10.f,   0.05f,  "SENSOR",  "fixed pattern: column offsets, e- (vertical banding)") \
+  X(sensor_dark_current,0.5f,   0.f,    100.f,  0.1f,   "SENSOR",  "dark current at 25 C, e-/s (doubles every 6.3 C)") \
+  X(sensor_hot_ppm,     20.f,   0.f,    2000.f, 1.f,    "SENSOR",  "hot pixels per million photosites") \
+  X(sensor_hot_rate,    2000.f, 0.f,    50000.f,100.f,  "SENSOR",  "typical hot pixel dark current at 25 C, e-/s") \
+  X(sensor_temp,        35.f,   -20.f,  80.f,   1.f,    "SENSOR",  "sensor temperature, C") \
+  X(sensor_shutter,     60.f,   1.f,    8000.f, 1.f,    "SENSOR",  "shutter time 1/N s (dark current and hot pixels build up over it)") \
+  X(sensor_cfa,         1.f,    0.f,    1.f,    1.f,    "SENSOR",  "1 Bayer RGGB filter + demosaic (real colour noise), 0 full RGB per photosite") \
+  X(sensor_res,         1.f,    0.25f,  1.f,    0.05f,  "SENSOR",  "photosites vs screen pixels (lower = faster, coarser grain like a low-res camera)") \
+  X(sensor_freeze,      0.f,    0.f,    1.f,    1.f,    "SENSOR",  "1 stops the temporal noise (what's left is the fixed pattern)") \
+  X(sensor_debug,       0.f,    0.f,    5.f,    1.f,    "SENSOR",  "0 off, 1 raw Bayer mosaic, 2 noise only, 3 SNR map, 4 fixed pattern only, 5 hot pixel map") \
+  X(sensor_debug_gain,  8.f,    1.f,    100.f,  1.f,    "SENSOR",  "amplification for sensor_debug 2 and 4") \
+  X(exposure_ev,      0.f,    -6.f,   6.f,    0.05f,  "CAMERA",  "stage 9: exposure in stops") \
   X(wb_temp,            6500.f, 2000.f, 12000.f,50.f,   "CAMERA",  "stage 9: white balance in K, set like a camera (lower = bluer picture)") \
   X(wb_tint,            0.f,    -1.f,   1.f,    0.01f,  "CAMERA",  "stage 9: white balance tint (+ magenta, - green)") \
   X(grade_contrast,     1.f,    0.5f,   2.f,    0.01f,  "CAMERA",  "stage 12: contrast") \
@@ -270,6 +292,7 @@ static void (*conSpawnBot)() = 0;
 static void (*conPipeline)() = 0;
 static void (*conGraph)() = 0;
 static void (*conLens)() = 0;
+static void (*conSensor)() = 0;
 
 static void conPrint(const char* fmt, ...) {
   char b[512]; va_list a; va_start(a, fmt); vsnprintf(b, sizeof b, fmt, a); va_end(a);
@@ -284,7 +307,7 @@ static void conExec(const char* line) {
   if (n <= 0) return;
   conPrint("> %s", line);
   if (!_stricmp(a0, "help")) {
-    conPrint("commands: help, pipeline, graph, lens, cvars [filter], reset [name|all], save, clear, bot, quit");
+    conPrint("commands: help, pipeline, graph, lens, sensor, cvars [filter], reset [name|all], save, clear, bot, quit");
     conPrint("<cvar> shows it, <cvar> <value> sets it. Tab completes, up/down for history.");
     conPrint("Or drag the sliders on the right (wheel nudges, right click resets).");
   } else if (!_stricmp(a0, "cvars")) {
@@ -302,6 +325,7 @@ static void conExec(const char* line) {
   else if (!_stricmp(a0, "pipeline")) { if (conPipeline) conPipeline(); }
   else if (!_stricmp(a0, "graph")) { if (conGraph) conGraph(); }
   else if (!_stricmp(a0, "lens")) { if (conLens) conLens(); }
+  else if (!_stricmp(a0, "sensor")) { if (conSensor) conSensor(); }
   else if (!_stricmp(a0, "bot")) { if (conSpawnBot) conSpawnBot(); conPrint("bot respawned in front of you"); }
   else {
     int id = cvFind(a0);

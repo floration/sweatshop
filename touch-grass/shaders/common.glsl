@@ -45,6 +45,10 @@ layout(set = 0, binding = 0) uniform U {
   vec4 lens1;     //   render tan(half fov) x, y, CA scale, taps
   vec4 lens2;     //   natural vignetting, optical vignetting, edge softness (px), debug view
   vec4 lens3;     //   max ray angle (rad), aspect (h / w), 0, 0
+  vec4 sens0;     // stage 8 (see src/sensor.h): e- per scene unit, clip e-, DN per e-, ISO gain
+  vec4 sens1;     //   temporal read noise e-, row noise e-, dark current e-, hot pixel e-
+  vec4 sens2;     //   PRNU (fraction), DSNU e-, column FPN e-, hot pixel fraction
+  vec4 sens3;     //   Bayer on, freeze temporal noise, debug view, debug gain
 } u;
 
 // Velocity buffer convention: screen-space motion in UV units, current minus previous, so the pixel at uv was at

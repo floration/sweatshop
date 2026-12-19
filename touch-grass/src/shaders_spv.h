@@ -66,6 +66,12 @@ SPV(spv_lens_depth_frag, x)
 SPV(spv_lens_velocity_frag, x)
 #include "spv/lens_velocity.frag.inc"
 ;
+SPV(spv_demosaic_frag, x)
+#include "spv/demosaic.frag.inc"
+;
+SPV(spv_sensor_view_frag, x)
+#include "spv/sensor_view.frag.inc"
+;
 SPV(spv_bufview_frag, x)
 #include "spv/bufview.frag.inc"
 ;

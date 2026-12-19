@@ -23,7 +23,7 @@ Debug console
 Left: a command line. Right: a slider for every setting.
   - drag a slider, mouse wheel over it to nudge, right click to reset it to default
   - the white tick on each slider marks the default, changed settings show in yellow
-  - commands: help, pipeline, graph, lens, cvars [filter], reset [name|all], save, clear, bot, quit
+  - commands: help, pipeline, graph, lens, sensor, cvars [filter], reset [name|all], save, clear, bot, quit
   - <name> prints a setting, <name> <value> sets it. Tab completes, up/down is history.
 Settings are saved to touchgrass.cfg next to the exe when the console closes.
 
@@ -46,7 +46,7 @@ GPU time.
    5  HDR Scene Buffer             RGBA16F radiance, RG16F velocity, D32 depth -> R32F linear depth
    6  Camera Lens Simulation       projection/fisheye, distortion, CA, vignetting, softness      lens.frag
    7  Optical Aberrations          own pass, placeholder (chromatic aberration, distortion)      optics.frag
-   8  Sensor Simulation            own pass, placeholder (noise, Bayer, rolling shutter)         sensor.frag
+   8  Sensor Simulation            photosites: shot/read/FPN/hot pixels, ISO, Bayer + demosaic   sensor.frag
    9  Exposure & White Balance     EV gain + white balance gains from K and tint                 exposure.frag
   10  Digital Image Processing     the tone curve (ACES fit), HDR -> display                     dip.frag
   11  Video Compression Simulation own pass, placeholder (chroma subsampling, DCT blocks)        codec.frag
@@ -105,6 +105,37 @@ Performance:
   - no noise and a fixed tap pattern, so it's stable from frame to frame
   - depth and velocity get warped the same way only when a later stage actually reads them (render graph)
   - strong fisheyes stretch the centre of the render: raise render_scale for those, or lower it for speed
+
+Stage 8: the sensor
+-------------------
+src/sensor.h (model, profiles) + shaders/sensor_common.glsl, sensor.frag, demosaic.frag, sensor_view.frag.
+There is no noise texture or overlay. Each photosite works out how many electrons it collected, and every
+noise term follows from that:
+  - photons -> electrons through the colour filter's quantum efficiency (blue and red catch fewer photons,
+    so they're noisier than green)
+  - shot noise: sqrt(electrons), for the signal and for the dark current alike
+  - read noise in two parts: upstream (before the ISO gain) and ADC (after it), so at high ISO the ADC part
+    matters less, as on real sensors; plus temporal row noise
+  - fixed pattern: PRNU (gain spread), DSNU (offset spread), column offsets. The same every frame.
+  - dark current, doubling every 6.3 C and building up over the shutter time; hot pixels are the few
+    photosites that leak much more (fixed positions, exponential spread of brightness)
+  - full well / ADC clipping and ADC bit depth
+  - colour noise: a Bayer RGGB filter, each photosite sees one colour, and Malvar-He-Cutler demosaicing
+    spreads its noise into the neighbours' missing colours (sensor_cfa 0 records RGB per photosite instead)
+ISO: exposure_ev sets how bright the picture is; sensor_iso sets how much of that is light and how much is
+gain. Raising ISO at the same brightness means fewer photons, so more shot noise. A brighter exposure_ev
+also means more photons, so a cleaner picture. Above base ISO the ADC clips before the well is full, so
+dynamic range drops.
+Profiles (sensor_profile): full frame (default), APS-C, phone, action cam, cheap webcam. Each sets the
+full well, read noise, bit depth, fixed pattern, dark current, hot pixels and the sensor width (lens_sensor).
+Type "sensor" for the profiles and what the settings work out to: electrons per unit, clip, dynamic range,
+mid-grey SNR, dark electrons, hot pixel count, GPU time.
+Debug: sensor_debug 1 raw Bayer mosaic, 2 noise only (amplified), 3 SNR map in dB, 4 fixed pattern only,
+5 hot pixel map. sensor_freeze 1 stops the temporal noise so only the fixed pattern is left.
+Performance:
+  - one hash-driven pass, one Gaussian draw per photosite plus one per row
+  - demosaic is 13 reads
+  - sensor_res below 1 runs both at lower resolution (coarser grain, like a lower-res camera)
 
 Render guidelines
 -----------------

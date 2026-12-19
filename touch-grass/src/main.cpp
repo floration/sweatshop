@@ -153,6 +153,7 @@ static void simTick() {
 #include "vkcore.h"
 #include "rgraph.h"
 #include "lens.h"
+#include "sensor.h"
 
 struct UBO {
   float viewProj[16], prevViewProj[16];
@@ -162,6 +163,7 @@ struct UBO {
   float post[4][4];
   float tm[4], dbg[4];
   float lens[4][4];
+  float sens[4][4];
 };
 static const int MAXIMG = 8, NFRAMES = 2, MAXUIV = 200000, MAXTS = 32;
 static const int PILL_VERTS = 32 * 17 * 6;
@@ -180,25 +182,28 @@ static const char* STAGE_NAME[12] = {
 static const char* STAGE_NOTE[12] = {
   "scene shaders fill a Surface", "sun: wrapped diffuse, GGX, translucency", "sky light + sky reflection (placeholder)",
   "analytic sky + distance fog", "RGBA16F color + RG16F velocity + depth", "projection, distortion, CA, vignette, softness", "placeholder",
-  "placeholder", "EV + white balance gains", "ACES filmic tone curve", "placeholder", "contrast, saturation, sRGB out"};
+  "photosites: shot/read/FPN/hot pixels, Bayer", "EV + white balance gains", "ACES filmic tone curve", "placeholder", "contrast, saturation, sRGB out"};
 
 // The fullscreen post-processing framework: stages 6-11 as a list of effects, run in this order. Each is one
 // fragment shader (see shaders/post_common.glsl) and says which stage 5 buffers it reads; the render graph gives
 // each a fresh RGBA16F target, recycles images, and leaves a switched-off effect out of the frame. Adding an
 // effect = a shader in shaders/, a line in shaders_spv.h and a line here. An effect that moves pixels around
-// (warps) also gets the depth and velocity buffers warped the same way for everything after it (lens_depth /
-// lens_velocity.frag); those passes only run if something later reads them.
+// (FX_WARP) also gets the depth and velocity buffers warped the same way for everything after it (lens_depth /
+// lens_velocity.frag); those passes only run if something later reads them. FX_SENSOR is the sensor's own
+// little sub-graph (photosites -> demosaic -> optional debug view), see renderFrame.
 enum { PR_DEPTH = 1, PR_VEL = 2, PR_HDR = 4 };
-struct PostFx { const char* name; int stage; int cvar; const u32* spv; size_t bytes; u32 reads; bool warps; VkPipeline pipe; };
+enum { FX_PLAIN, FX_WARP, FX_SENSOR };
+struct PostFx { const char* name; int stage; int cvar; const u32* spv; size_t bytes; u32 reads; int kind; VkPipeline pipe; };
 static PostFx POST_FX[] = {
-  {"lens",     6,  CV_stage_lens,     spv_lens_frag,     sizeof spv_lens_frag,     0,      true,  0},
-  {"optics",   7,  CV_stage_optics,   spv_optics_frag,   sizeof spv_optics_frag,   0,      false, 0},
-  {"sensor",   8,  CV_stage_sensor,   spv_sensor_frag,   sizeof spv_sensor_frag,   PR_VEL, false, 0},   // shutter / motion blur
-  {"exposure", 9,  CV_stage_exposure, spv_exposure_frag, sizeof spv_exposure_frag, 0,      false, 0},
-  {"dip",      10, CV_stage_dip,      spv_dip_frag,      sizeof spv_dip_frag,      0,      false, 0},
-  {"codec",    11, CV_stage_codec,    spv_codec_frag,    sizeof spv_codec_frag,    PR_VEL, false, 0},   // motion-compensated artefacts
+  {"lens",     6,  CV_stage_lens,     spv_lens_frag,     sizeof spv_lens_frag,     0,      FX_WARP,   0},
+  {"optics",   7,  CV_stage_optics,   spv_optics_frag,   sizeof spv_optics_frag,   0,      FX_PLAIN,  0},
+  {"sensor",   8,  CV_stage_sensor,   spv_sensor_frag,   sizeof spv_sensor_frag,   0,      FX_SENSOR, 0},
+  {"exposure", 9,  CV_stage_exposure, spv_exposure_frag, sizeof spv_exposure_frag, 0,      FX_PLAIN,  0},
+  {"dip",      10, CV_stage_dip,      spv_dip_frag,      sizeof spv_dip_frag,      0,      FX_PLAIN,  0},
+  {"codec",    11, CV_stage_codec,    spv_codec_frag,    sizeof spv_codec_frag,    PR_VEL, FX_PLAIN,  0},   // motion-compensated artefacts
 };
-static LensState gLens;   // this frame's lens setup, for the readouts
+static LensState gLens;     // this frame's lens setup, for the readouts
+static SensorState gSensor; // and the sensor's
 static const int NPOSTFX = sizeof POST_FX / sizeof POST_FX[0];
 
 // GPU time per stage (index = stage number, 0 = the UI pass) and per graph pass.
@@ -211,7 +216,7 @@ struct Renderer {
   VkFormat fmt;
   bool pmMailbox = false, pmImmediate = false;
   VkDescriptorSetLayout dsl, dslPost; VkPipelineLayout pl, plPost; VkDescriptorPool dpool;
-  VkPipeline pSky, pGround, pGrass, pPill, pUI, pGrade, pDepthResolve, pBufView, pLensDepth, pLensVel;
+  VkPipeline pSky, pGround, pGrass, pPill, pUI, pGrade, pDepthResolve, pBufView, pLensDepth, pLensVel, pSensorRaw, pDemosaic, pSensorView;
   VkSampler sLin, sNear, sPost;
   Tex grassAlb, grassNrm, font, dummy;
   VkSwapchainKHR sc = 0; VkExtent2D ext = {0, 0};
@@ -445,6 +450,9 @@ static void rendererInit(HINSTANCE hi) {
   for (auto& fx : POST_FX) fx.pipe = makePipeline(spv_post_vert, sizeof spv_post_vert, fx.spv, fx.bytes, postOpt(rpPost));
   R.pLensDepth = makePipeline(spv_post_vert, sizeof spv_post_vert, spv_lens_depth_frag, sizeof spv_lens_depth_frag, postOpt(rpDepth));
   R.pLensVel = makePipeline(spv_post_vert, sizeof spv_post_vert, spv_lens_velocity_frag, sizeof spv_lens_velocity_frag, postOpt(rpVel));
+  R.pSensorRaw = makePipeline(spv_post_vert, sizeof spv_post_vert, spv_sensor_frag, sizeof spv_sensor_frag, postOpt(rpDepth));   // Bayer mosaic into R32F
+  R.pDemosaic = makePipeline(spv_post_vert, sizeof spv_post_vert, spv_demosaic_frag, sizeof spv_demosaic_frag, postOpt(rpPost));
+  R.pSensorView = makePipeline(spv_post_vert, sizeof spv_post_vert, spv_sensor_view_frag, sizeof spv_sensor_view_frag, postOpt(rpPost));
   R.pGrade = makePipeline(spv_post_vert, sizeof spv_post_vert, spv_grade_frag, sizeof spv_grade_frag, postOpt(rpFinal));
   R.pBufView = makePipeline(spv_post_vert, sizeof spv_post_vert, spv_bufview_frag, sizeof spv_bufview_frag, postOpt(rpFinal));
   PipeOpt uo; uo.uiVerts = true; uo.blend = true; uo.rp = rpFinal; uo.layout = R.pl;
@@ -636,6 +644,43 @@ static void printLens() {
   conPrint("debug: lens_debug 1 grid, 2 vignetting, 3 CA, 4 split; show_buffer 1/2 shows the lens-warped depth/velocity");
 }
 
+// The sensor readout: what the settings work out to physically, and what it costs.
+static void sensorLines(std::vector<std::string>& out) {
+  char b[200];
+  const SensorState& S = gSensor;
+  if (!S.on) { out.push_back("SENSOR OFF (stage_sensor 0): no photosites, no noise"); return; }
+  snprintf(b, sizeof b, "SENSOR %s: ISO %d (BASE %d, GAIN X%.2f), %s, %ux%u PHOTOSITES", sensorProfileName(), (int)CV(sensor_iso),
+           (int)CV(sensor_base_iso), S.isoGain, S.cfa ? "BAYER RGGB" : "RGB PER SITE",
+           (u32)(R.ext.width * S.res), (u32)(R.ext.height * S.res));
+  out.push_back(b);
+  snprintf(b, sizeof b, "FULL WELL %.0f E-, CLIPS AT %.0f E-, %.1f E- PER SCENE UNIT (GREEN), %d-BIT ADC, DYNAMIC RANGE %.1f STOPS",
+           CV(sensor_fwc), S.clipE, S.K * SENSOR_QE[1], (int)CV(sensor_bits), S.drStops);
+  out.push_back(b);
+  snprintf(b, sizeof b, "READ NOISE %.2f E- (%.2f UPSTREAM + %.2f ADC), MID GREY: %.0f E-, SNR %.1f (%.1f DB)", S.readSigma,
+           CV(sensor_read_noise), CV(sensor_adc_noise) / S.isoGain, S.eGrey, S.snrGrey, 20.f * log10f(tmax(S.snrGrey, 1e-4f)));
+  out.push_back(b);
+  snprintf(b, sizeof b, "1/%d S AT %.0f C: DARK %.3f E-, HOT PIXELS ~%.0f AT ~%.0f E- EACH%s", (int)CV(sensor_shutter), CV(sensor_temp),
+           S.darkE, S.hotFrac * R.ext.width * R.ext.height * S.res * S.res, S.hotE, S.freeze > 0.5f ? "  (TEMPORAL NOISE FROZEN)" : "");
+  out.push_back(b);
+  double ms = passTime("sensor"), md = passTime("demosaic");
+  if (ms >= 0) {
+    snprintf(b, sizeof b, "GPU: SENSOR %.3f MS%s", ms + tmax(md, 0.0), md >= 0 ? " (PHOTOSITES + DEMOSAIC)" : "");
+    out.push_back(b);
+  }
+}
+static void printSensor() {
+  conPrint("sensor profiles (sensor_profile N; also sets lens_sensor, the sensor width):");
+  for (int i = 0; i < NSENSOR; i++) {
+    const SensorProfile& p = SENSOR_PROFILES[i];
+    conPrint("  %d %-13s %6.0f e- full well, %.1f + %.1f e- read noise, %d bit, %.1f mm wide", i, p.name, p.fwc, p.read, p.adc, (int)p.bits, p.width);
+  }
+  conPrint("  %d custom (any sensor_* edit)", NSENSOR);
+  std::vector<std::string> l;
+  sensorLines(l);
+  for (auto& s : l) conPrint("%s", s.c_str());
+  conPrint("debug: sensor_debug 1 raw mosaic, 2 noise only, 3 SNR map, 4 fixed pattern, 5 hot pixels; sensor_freeze 1");
+}
+
 static void buildUI(int W, int H, double now) {
   ui.clear();
   uiK = H >= 1400 ? 2 : 1;
@@ -666,6 +711,16 @@ static void buildUI(int W, int H, double now) {
     lensLines(l);
     float y = H - 30.f * k - 13.f * k * (l.size() + 1);
     for (auto& s : l) { uiText(10.f * k, y, rgba(255, 230, 120), s.c_str()); y += 13.f * k; }
+  }
+  if (CV(sensor_debug) > 0.5f && !con.open) {
+    static const char* SD[6] = {"", "RAW BAYER MOSAIC", "NOISE ONLY (X SENSOR_DEBUG_GAIN, AROUND MID GREY)",
+                                "SNR OF GREEN PHOTOSITES (BLACK 0 DB, RED 10, YELLOW 20, WHITE 40, BLUE LINES EVERY 10 DB)",
+                                "FIXED PATTERN ONLY (PRNU, DSNU, COLUMNS, DARK)", "HOT PIXEL MAP"};
+    std::vector<std::string> l;
+    l.push_back(SD[tmin(5, (int)CV(sensor_debug))]);
+    sensorLines(l);
+    float y = 30.f * k + (CV(show_pipeline) > 0.5f ? 13.f * k * 13 : 0.f);
+    for (auto& s : l) { uiText(10.f * k, y, rgba(150, 220, 255), s.c_str()); y += 13.f * k; }
   }
   if (CV(show_pipeline) > 0.5f && !con.open) {
     float y = 30.f * k;
@@ -778,6 +833,9 @@ static void renderFrame(double now) {
   int showBuf = (int)(CV(show_buffer) + 0.5f);
   u.dbg[0] = (float)showBuf; u.dbg[1] = CV(velocity_view_scale);
   lensUBO(gLens, u.lens);
+  // the sensor counts photons for the exposure stage 9 will apply (more light = cleaner), unless that stage is off
+  gSensor = sensorSetup(CV(stage_exposure) > 0.5f ? CV(exposure_ev) : 0.f);
+  sensorUBO(gSensor, u.sens);
   int np = 0;
   for (int s = 0; s < MAXP; s++)
     if (P[s].active) { u.players[np][0] = P[s].p[0]; u.players[np][1] = P[s].p[1]; u.players[np][2] = P[s].p[2]; u.players[np][3] = PR; np++; }
@@ -893,6 +951,40 @@ static void renderFrame(double now) {
   int cur = hdr, depthCur = depth, velCur = vel;   // the chain image, and the depth/velocity that match it
   for (auto& fx : POST_FX) {
     if (cv[fx.cvar] < 0.5f) continue;
+    if (fx.kind == FX_SENSOR) {   // photosites (at sensor_res) -> demosaic -> optional debug view
+      float ss = gSensor.res;
+      int raw = -1, out;
+      if (gSensor.cfa) {
+        raw = rgCreate("sensor raw", LDEPTH_FMT, VK_SAMPLE_COUNT_1_BIT, ss);
+        out = rgCreate("demosaic", HDR_FMT, VK_SAMPLE_COUNT_1_BIT, ss);
+        {
+          RGPass& p = rgAddPass("sensor", fx.stage);
+          p.colors = {rgAtt(raw, RG_DONTCARE)}; p.reads = {cur};
+          p.exec = fullscreen(R.pSensorRaw, cur, -1, -1, -1);
+        }
+        {
+          RGPass& p = rgAddPass("demosaic", fx.stage);
+          p.colors = {rgAtt(out, RG_DONTCARE)}; p.reads = {raw};
+          p.exec = fullscreen(R.pDemosaic, raw, -1, -1, -1);
+        }
+      } else {
+        out = rgCreate("sensor", HDR_FMT, VK_SAMPLE_COUNT_1_BIT, ss);
+        RGPass& p = rgAddPass("sensor", fx.stage);
+        p.colors = {rgAtt(out, RG_DONTCARE)}; p.reads = {cur};
+        p.exec = fullscreen(fx.pipe, cur, -1, -1, -1);
+      }
+      if (gSensor.debug > 0.5f) {
+        int view = rgCreate("sensor view", HDR_FMT);
+        RGPass& p = rgAddPass("sensor view", fx.stage);
+        p.colors = {rgAtt(view, RG_DONTCARE)};
+        p.reads = {out, cur};
+        if (raw >= 0) p.reads.push_back(raw);
+        p.exec = fullscreen(R.pSensorView, out, raw, -1, cur);
+        out = view;
+      }
+      cur = out;
+      continue;
+    }
     int out = rgCreate(fx.name, HDR_FMT);
     {
       RGPass& p = rgAddPass(fx.name, fx.stage);
@@ -905,7 +997,7 @@ static void renderFrame(double now) {
       p.exec = fullscreen(fx.pipe, cur, d, v, h);
     }
     cur = out;
-    if (fx.warps) {   // depth and velocity through the same lens, for whoever reads them later
+    if (fx.kind == FX_WARP) {   // depth and velocity through the same lens, for whoever reads them later
       int dW = rgCreate("lens depth", LDEPTH_FMT), vW = rgCreate("lens velocity", VEL_FMT);
       {
         RGPass& p = rgAddPass("lens depth", fx.stage);
@@ -1059,6 +1151,7 @@ static LRESULT CALLBACK wndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
 static void onCvar(int id) {
   if (id == CV_vsync) R.dirty = true;
   lensOnCvar(id);
+  sensorOnCvar(id);
 }
 
 int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR, int) {
@@ -1075,6 +1168,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR, int) {
   conPipeline = printPipeline;
   conGraph = printGraph;
   conLens = printLens;
+  conSensor = printSensor;
   fontBuild();
   conPrint("touch grass. Type help, or drag the sliders on the right.");
   conPrint("Settings save to touchgrass.cfg when the console closes.");
