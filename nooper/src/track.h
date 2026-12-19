@@ -25,7 +25,7 @@ static StageDef mkStage(const char* name, int world, int boss, int laps, float t
 
 static const int NSTAGES = 12;
 static StageDef CAMPAIGN[NSTAGES];
-static const char* WORLD_NAMES[3] = { "GREEN MILE", "DUST BOWL", "NIGHT LOOP" };
+static const char* WORLD_NAMES[3] = { "GREEN MILE", "DUST BOWL", "NIGHT CITY" };
 static const char* BOSS_NAMES[4] = { "", "GEARHEART", "THE WATCHER", "KING NOOP" };
 static void stagesInit() {
     //                     name            w  b laps time  width pulse morph wob  h  shuffle spin  cr sp ga pu co tu chaser seed

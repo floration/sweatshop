@@ -25,12 +25,13 @@ CONTROLS
   Music on/off ............ M
   Fullscreen .............. F11 or Alt+Enter
 
-VEHICLES (one per world, each harder to drive)
-  Green Mile - KART ......... goes exactly where your mouse goes
-  Dust Bowl  - DUNE BUGGY ... has momentum: it lags behind your mouse and slides on after you stop,
-                              so you steer a little ahead of where you want to be
-  Night Loop - ROCKET ....... the mouse is thrust, not position: push to speed up, push the other way
-                              to brake. Almost no grip, and it bounces off walls
+VEHICLES (one per world, each bigger and harder to fit through the bends)
+  Green Mile - KART ......... tiny, goes exactly where your mouse goes
+  Dust Bowl  - LONG TRUCK ... the cab follows your mouse and the long rigid bed drags behind it.
+                              The WHOLE truck has to stay on the road: the back cuts corners, so swing wide
+  Night City - SEMI ......... a cab towing a long trailer on a hitch. The trailer follows late and
+                              cuts every corner even harder. Any part touching a wall or a hazard hurts
+  All three still move 1:1 with your mouse (Windows speed). Shrink makes the truck/semi shorter too.
   Endless mode uses the vehicle of whichever world the level is in.
 
 ON THE TRACK
@@ -55,7 +56,7 @@ PERKS (colored badges on the track)
 STAGES
   Green Mile: First Lap, Crawlspace, Spin Cycle, boss GEARHEART
   Dust Bowl:  Shifting Sands, The Narrows, Turret Row, boss THE WATCHER
-  Night Loop: Wildline, Gauntlet, Hairpin Hell, boss KING NOOP
+  Night City: Wildline, Gauntlet, Hairpin Hell, boss KING NOOP
   Beat Gearheart to open ENDLESS: procedurally rolled stages that keep getting harder, a boss every
   4th level, hearts and score carry over.
 

@@ -18,6 +18,7 @@ struct Boss { int kind; float hp, maxhp, x, y, t, atk, atk2, ang, flash, dieT, s
 
 struct Player {
     float x, y, s, latN, heading, r, prog, bestProg, invuln, speed, trailT, scrapeT, vx, vy;
+    float jx[2], jy[2], js[2], jl[2];
     int lap, hits;
 };
 
@@ -33,6 +34,7 @@ struct Game {
     int medal, bonusTime, bonusHearts;
     bool bot, invincible;
     int vehicle; float thrust;
+    int nj, nb; float bx[24], by[24]; float hitX, hitY;
     uint32_t rng;
 };
 static Game G;
@@ -50,6 +52,8 @@ static void burst(float x, float y, int n, float spd, uint32_t col, float life =
 
 // ---- placement ----
 static void enemyPos(Enemy& e);
+static void placeJoints();
+static void buildBody();
 // signed distance in pixels along the track from a to b
 static float alongPx(float a, float b) {
     float d = cumAt(G.tr, b) - cumAt(G.tr, a), L = G.tr.len;
@@ -68,7 +72,7 @@ static bool spotBlocked(float s, float latN, float r, const Enemy* skip = 0) {
     TFrame f = trackFrame(G.tr, s);
     if (fabsf(latN) * f.hw > f.hw - 3) return true;
     float startAlong = alongPx(2, s);
-    if (startAlong > -6 - r && startAlong < 30 + r) return true;
+    if (startAlong > -44 - r && startAlong < 30 + r) return true;
     for (auto& e : G.en) {
         if (&e == skip || !e.alive || e.type == E_TURRET || e.type == E_CHASER) continue;
         float al = fabsf(alongPx(e.s, s));
@@ -87,7 +91,7 @@ static bool spotBlocked(float s, float latN, float r, const Enemy* skip = 0) {
 // for things that span the whole road (spinners, gates): nothing may sit within `reach` px along the track
 static bool spanBlocked(float s, float reach) {
     float startAlong = alongPx(2, s);
-    if (startAlong > -6 - reach && startAlong < 30 + reach) return true;
+    if (startAlong > -44 - reach && startAlong < 30 + reach) return true;
     for (auto& e : G.en) {
         if (!e.alive || e.type == E_TURRET || e.type == E_CHASER) continue;
         float extra = (e.type == E_SPINNER) ? trackFrame(G.tr, e.s).hw : enemyRoom(e);
@@ -218,9 +222,11 @@ static void gameStart(StageDef sd, int stage, bool endless, int endlessLevel, in
     G.shake = G.hitFlash = 0; G.chaserT = 4; G.coreT = 1.5f; G.perkT = 8; G.msgT = 0; G.endT = 0; G.lapFlash = 0;
     G.cleared = G.failed = false; G.failReason = 0; G.medal = 0; G.bot = false; G.invincible = false;
     Player& p = G.pl;
-    p.s = 2; p.latN = 0; p.r = 3; p.prog = 0; p.bestProg = 0; p.invuln = 0; p.lap = 0; p.hits = 0; p.speed = 0;
+    p.s = 2; p.latN = 0; p.r = G.vehicle == 0 ? 3.0f : G.vehicle == 1 ? 4.0f : 4.4f; p.prog = 0; p.bestProg = 0; p.invuln = 0; p.lap = 0; p.hits = 0; p.speed = 0;
     trackAt(G.tr, p.s, 0, p.x, p.y);
     TFrame f = trackFrame(G.tr, p.s); p.heading = atan2f(f.ty, f.tx);
+    G.nj = G.vehicle == 0 ? 0 : G.vehicle == 1 ? 1 : 2;
+    placeJoints(); buildBody();
     if (sd.boss) {
         Boss& b = G.boss; b.kind = sd.boss; b.maxhp = b.hp = (float)sd.bossHp; b.alive = true; b.x = G.tr.cx; b.y = G.tr.cy;
         b.atk = 2.5f; b.atk2 = 4; b.phase = 1; b.shuffleT = 9;
@@ -379,6 +385,41 @@ static void bossUpdate(float dt) {
     }
 }
 
+// ---- vehicles: one per world, each longer and harder to fit through the bends ----
+//  0 KART:  a tiny car, goes exactly where the mouse goes.
+//  1 TRUCK: a long rigid body; the front follows the mouse and the back is dragged behind, cutting corners.
+//  2 SEMI:  a short cab towing a long trailer on a hitch; the trailer cuts every corner even harder.
+static const char* VEHICLE_NAMES[3] = { "KART", "LONG TRUCK", "SEMI" };
+static const char* VEHICLE_TIPS[3] = { "GOES EXACTLY WHERE YOUR MOUSE GOES",
+                                       "THE WHOLE BODY HAS TO STAY ON THE ROAD. THE BACK CUTS CORNERS: SWING WIDE",
+                                       "THE TRAILER FOLLOWS LATE AND CUTS EVERY CORNER. SWING WIDE, NEVER REVERSE" };
+static float jointLen(int j) {
+    float sc = G.shrinkT > 0 ? 0.6f : 1.0f;
+    if (G.vehicle == 1) return 22 * sc;
+    return (j == 0 ? 10.0f : 30.0f) * sc;
+}
+// keeps joint j on the road; true if it had to be pushed back (a wall hit)
+static bool jointClamp(int j) {
+    Player& p = G.pl;
+    Proj q = trackProject(G.tr, p.jx[j], p.jy[j], (int)p.js[j], 16);
+    float lim = tmax(0.8f, q.hw - p.r);
+    bool hit = false;
+    if (fabsf(q.lat) > lim) { float sg = q.lat > 0 ? 1.0f : -1.0f; p.jx[j] = q.qx + q.nx * sg * lim; p.jy[j] = q.qy + q.ny * sg * lim; q.lat = sg * lim; hit = true; }
+    p.js[j] = q.s; p.jl[j] = q.lat / tmax(1.0f, q.hw);
+    return hit;
+}
+// lines the joints up behind the front along the road (stage start)
+static void placeJoints() {
+    Player& p = G.pl;
+    float s = p.s, ax = p.x, ay = p.y;
+    for (int j = 0; j < G.nj; j++) {
+        float L = jointLen(j), x = ax, y = ay;
+        for (int k = 0; k < 400; k++) { s -= 0.25f; trackAt(G.tr, s, 0, x, y); if ((x - ax) * (x - ax) + (y - ay) * (y - ay) >= L * L) break; }
+        p.jx[j] = x; p.jy[j] = y; p.js[j] = wrapS(s); p.jl[j] = 0;
+        ax = x; ay = y;
+    }
+}
+
 // ---- player movement: walls slide you along and cost a heart on contact ----
 static bool playerMove(float dx, float dy) {
     Player& p = G.pl;
@@ -392,7 +433,7 @@ static bool playerMove(float dx, float dy) {
         Proj q = trackProject(T, nx, ny, (int)p.s, 14);
         float lim = tmax(0.8f, q.hw - p.r);
         if (fabsf(q.lat) > lim) {
-            contact = true;
+            contact = true; G.hitX = nx; G.hitY = ny;
             float sg = q.lat > 0 ? 1.0f : -1.0f;
             nx = q.qx + q.nx * sg * lim; ny = q.qy + q.ny * sg * lim;
             q.lat = sg * lim;
@@ -400,15 +441,21 @@ static bool playerMove(float dx, float dy) {
         float ds = dS(p.s, q.s);
         p.prog += ds; p.s = q.s; p.latN = q.lat / tmax(1.0f, q.hw);
         p.x = nx; p.y = ny;
+        // the rest of the vehicle is dragged behind on rigid hitches; any part leaving the road is a wall hit
+        for (int j = 0; j < G.nj; j++) {
+            float ax = j == 0 ? p.x : p.jx[j - 1], ay = j == 0 ? p.y : p.jy[j - 1];
+            float ex = p.jx[j] - ax, ey = p.jy[j] - ay, el = sqrtf(ex * ex + ey * ey), L = jointLen(j);
+            if (el > 1e-4f) { p.jx[j] = ax + ex / el * L; p.jy[j] = ay + ey / el * L; }
+            if (jointClamp(j)) { contact = true; G.hitX = p.jx[j]; G.hitY = p.jy[j]; }
+        }
     }
-    if (len > 0.3f) {
+    if (len > 0.3f && G.nj == 0) {
         float h = atan2f(dy, dx), d = wrapAngle(h - p.heading);
         p.heading += d * tmin(1.0f, 0.25f + len * 0.08f);
     }
+    if (G.nj > 0) p.heading = atan2f(p.y - p.jy[0], p.x - p.jx[0]);
     if (contact) {
-        TFrame f = trackFrame(T, p.s);
-        float sg = p.latN > 0 ? 1.0f : -1.0f;
-        float wx = p.x + f.nx * sg * p.r, wy = p.y + f.ny * sg * p.r;
+        float wx = G.hitX, wy = G.hitY;
         for (int i = 0; i < 3; i++) addP(wx, wy, rnd(-60, 60), rnd(-60, 60), 0.25f, 1.2f, 0xFF60E0FFu, true);
         if (p.invuln <= 0) playerHurt();
         else if (p.scrapeT <= 0) { sfx(SFX_SCRAPE); p.scrapeT = 0.08f; }
@@ -416,40 +463,28 @@ static bool playerMove(float dx, float dy) {
     return contact;
 }
 
-// ---- vehicles: one per world, each harder to drive than the last ----
-//  0 KART:   goes exactly where the mouse goes.
-//  1 BUGGY:  the mouse sets where it WANTS to go; it catches up with a lag and slides on, so you steer ahead.
-//  2 ROCKET: the mouse is thrust. Flick to push, it drifts with almost no grip, flick back to brake. Bounces off walls.
-static const char* VEHICLE_NAMES[3] = { "KART", "DUNE BUGGY", "ROCKET" };
-static const char* VEHICLE_TIPS[3] = { "GOES EXACTLY WHERE YOUR MOUSE GOES", "HAS MOMENTUM: IT LAGS BEHIND AND SLIDES ON", "THE MOUSE IS THRUST: PUSH TO GO, PUSH BACK TO BRAKE" };
-static const float ROCKET_THRUST = 7.0f;
-static void vehicleStep(float dt, float mdx, float mdy) {
+static void vehicleStep(float dt, float mdx, float mdy) { (void)dt; playerMove(mdx, mdy); }
+
+// every point of the vehicle's body, for collisions (front, then along each section to its rear)
+static void buildBody() {
     Player& p = G.pl;
-    int v = G.vehicle;
-    if (v == 0) { p.vx = dt > 0 ? mdx / dt : 0; p.vy = dt > 0 ? mdy / dt : 0; playerMove(mdx, mdy); return; }
-    if (v == 1) {
-        float wx = dt > 0 ? mdx / dt : 0, wy = dt > 0 ? mdy / dt : 0;
-        float k = tmin(1.0f, 5.5f * dt);
-        p.vx += (wx - p.vx) * k; p.vy += (wy - p.vy) * k;
-    } else {
-        p.vx += mdx * ROCKET_THRUST; p.vy += mdy * ROCKET_THRUST;
-        float drag = expf(-0.7f * dt); p.vx *= drag; p.vy *= drag;
-        float sp = sqrtf(p.vx * p.vx + p.vy * p.vy), vmax = 300;
-        if (sp > vmax) { p.vx *= vmax / sp; p.vy *= vmax / sp; }
+    G.nb = 0;
+    G.bx[G.nb] = p.x; G.by[G.nb] = p.y; G.nb++;
+    float ax = p.x, ay = p.y;
+    for (int j = 0; j < G.nj; j++) {
+        float bx = p.jx[j], by = p.jy[j], L = sqrtf((bx - ax) * (bx - ax) + (by - ay) * (by - ay));
+        int n = tmax(1, (int)ceilf(L / 4));
+        for (int k = 1; k <= n && G.nb < 24; k++) { G.bx[G.nb] = lerpf(ax, bx, k / (float)n); G.by[G.nb] = lerpf(ay, by, k / (float)n); G.nb++; }
+        ax = bx; ay = by;
     }
-    if (playerMove(p.vx * dt, p.vy * dt)) {
-        // lose the speed going into the wall; the rocket bounces off it
-        TFrame f = trackFrame(G.tr, p.s);
-        float sg = p.latN > 0 ? 1.0f : -1.0f, nx = f.nx * sg, ny = f.ny * sg;
-        float into = p.vx * nx + p.vy * ny;
-        if (into > 0) { float b = v == 2 ? 1.6f : 1.15f; p.vx -= nx * into * b; p.vy -= ny * into * b; }
-        p.vx *= 0.85f; p.vy *= 0.85f;
-    }
-    if (v == 2) {
-        float th = sqrtf(mdx * mdx + mdy * mdy);
-        G.thrust = lerpf(G.thrust, tmin(1.0f, th / 4), tmin(1.0f, dt * 12));
-        if (th > 0.4f && rnd() < 0.8f) addP(p.x - cosf(p.heading) * 6, p.y - sinf(p.heading) * 6, -p.vx * 0.3f + rnd(-20, 20), -p.vy * 0.3f + rnd(-20, 20), 0.3f, 1.8f, 0xFF30A0FFu, true, 3);
-    }
+}
+static bool bodyHitCircle(float x, float y, float r) {
+    float rr = (r + G.pl.r) * (r + G.pl.r);
+    for (int i = 0; i < G.nb; i++) { float dx = G.bx[i] - x, dy = G.by[i] - y; if (dx * dx + dy * dy < rr) return true; }
+    return false;
+}
+static float bodySegDist(float ax, float ay, float bx, float by) {
+    float m = 1e9f; for (int i = 0; i < G.nb; i++) m = tmin(m, segDist(G.bx[i], G.by[i], ax, ay, bx, by)); return m;
 }
 
 static void collectPickup(Pickup& k) {
@@ -498,6 +533,16 @@ static void gameUpdate(float dt, float mdx, float mdy) {
         Proj q = trackProject(G.tr, p.x, p.y, (int)p.s, 8);
         float lim = tmax(0.8f, q.hw - p.r);
         if (fabsf(q.lat) > lim) { float sg = q.lat > 0 ? 1.0f : -1.0f; p.x = q.qx + q.nx * sg * lim; p.y = q.qy + q.ny * sg * lim; p.latN = sg * lim / q.hw; }
+        // trailer/body joints ride the track too, then the hitches are re-tightened
+        for (int j = 0; j < G.nj; j++) {
+            trackAt(G.tr, p.js[j], p.jl[j], p.jx[j], p.jy[j]);
+            float ax = j == 0 ? p.x : p.jx[j - 1], ay = j == 0 ? p.y : p.jy[j - 1];
+            float ex = p.jx[j] - ax, ey = p.jy[j] - ay, el = sqrtf(ex * ex + ey * ey), L = jointLen(j);
+            if (el > 1e-4f) { p.jx[j] = ax + ex / el * L; p.jy[j] = ay + ey / el * L; }
+            jointClamp(j);
+        }
+        if (G.nj > 0) p.heading = atan2f(p.y - p.jy[0], p.x - p.jx[0]);
+        buildBody();
     }
 
     if (G.countdown > 0) {
@@ -524,11 +569,13 @@ static void gameUpdate(float dt, float mdx, float mdy) {
     if (G.shrinkT > 0) G.shrinkT -= dt;
     if (p.invuln > 0) p.invuln -= dt;
     if (p.scrapeT > 0) p.scrapeT -= dt;
-    p.r = G.shrinkT > 0 ? 1.6f : 3.0f;
+    // body half-width: the bigger the vehicle, the less room on the road
+    p.r = (G.vehicle == 0 ? 3.0f : G.vehicle == 1 ? 4.0f : 4.4f) * (G.shrinkT > 0 ? 0.55f : 1.0f);
 
     // move
     float ox = p.x, oy = p.y;
     vehicleStep(dt, mdx, mdy);
+    buildBody();
     float mv = sqrtf((p.x - ox) * (p.x - ox) + (p.y - oy) * (p.y - oy));
     p.speed = lerpf(p.speed, dt > 0 ? mv / dt : 0, tmin(1.0f, dt * 10));
     p.trailT -= dt;
@@ -560,7 +607,7 @@ static void gameUpdate(float dt, float mdx, float mdy) {
         float dx = p.x - q.x, dy = p.y - q.y, d = sqrtf(dx * dx + dy * dy);
         if (q.type == P_GEM && G.magnetT > 0 && d < 80) q.free = true;
         if (q.free) { float v = 260 * dt; if (d > 0.01f) { q.x += dx / d * tmin(v, d); q.y += dy / d * tmin(v, d); } }
-        if (d < pr + (q.type == P_CORE ? 7.0f : 5.0f)) collectPickup(q);
+        if (bodyHitCircle(q.x, q.y, q.type == P_CORE ? 7.0f : 5.0f)) collectPickup(q);
     }
     G.pk.erase(std::remove_if(G.pk.begin(), G.pk.end(), [](const Pickup& q) { return !q.alive; }), G.pk.end());
 
@@ -583,29 +630,27 @@ static void gameUpdate(float dt, float mdx, float mdy) {
             }
             e.s = wrapS(e.s + e.spd * dt * k); enemyPos(e);
             if (e.life > 0) { e.life -= dt; if (e.life <= 0) { e.alive = false; burst(e.x, e.y, 10, 40, 0xFF30C0FFu); } }
-            float dx = p.x - e.x, dy = p.y - e.y; if (dx * dx + dy * dy < (e.r + pr) * (e.r + pr)) playerHurt();
+            if (bodyHitCircle(e.x, e.y, e.r)) playerHurt();
         } break;
         case E_SPINNER: {
             e.a += e.spd * dt * k;
             float ax, ay, bx, by; spinnerEnds(e, ax, ay, bx, by);
-            if (segDist(p.x, p.y, ax, ay, bx, by) < pr + 2.0f) playerHurt();
+            if (bodySegDist(ax, ay, bx, by) < pr + 2.0f) playerHurt();
         } break;
         case E_GATE: {
-            float along = cumAt(G.tr, p.s) - cumAt(G.tr, e.s);
-            if (along > G.tr.len / 2) along -= G.tr.len; if (along < -G.tr.len / 2) along += G.tr.len;
-            if (fabsf(along) < pr + 1.8f) {
-                TFrame f = trackFrame(G.tr, e.s);
-                float gc = gateGap(e) * f.hw, lat = p.latN * f.hw;
-                if (fabsf(lat - gc) > gateHalf() - pr) playerHurt();
+            TFrame f = trackFrame(G.tr, e.s);
+            float gc = gateGap(e) * f.hw;
+            for (int i = 0; i < G.nb; i++) {
+                Proj q = trackProject(G.tr, G.bx[i], G.by[i], (int)e.s, 20);
+                if (fabsf(alongPx(e.s, q.s)) < pr + 1.8f && fabsf(q.lat - gc) > gateHalf() - pr) { playerHurt(); break; }
             }
         } break;
         case E_PULSER: {
             TFrame f = trackFrame(G.tr, e.s);
-            float r = pulserR(e, f.hw), dx = p.x - e.x, dy = p.y - e.y;
-            if (dx * dx + dy * dy < (r + pr) * (r + pr)) playerHurt();
+            if (bodyHitCircle(e.x, e.y, pulserR(e, f.hw))) playerHurt();
         } break;
         case E_CONE: {
-            float dx = p.x - e.x, dy = p.y - e.y; if (dx * dx + dy * dy < (e.r + pr) * (e.r + pr)) playerHurt();
+            if (bodyHitCircle(e.x, e.y, e.r)) playerHurt();
         } break;
         case E_TURRET: {
             e.fire -= dt * k;
@@ -619,7 +664,7 @@ static void gameUpdate(float dt, float mdx, float mdy) {
             e.x += e.vx * dt; e.y += e.vy * dt;
             e.life -= dt;
             if (e.life <= 0) { e.alive = false; burst(e.x, e.y, 12, 50, 0xFF4040FFu); }
-            else if (e.life > 1 && d < e.r + pr) playerHurt();
+            else if (e.life > 1 && bodyHitCircle(e.x, e.y, e.r)) playerHurt();
         } break;
         }
     }
@@ -639,8 +684,7 @@ static void gameUpdate(float dt, float mdx, float mdy) {
     for (auto& b : G.bu) {
         b.x += b.vx * dt * k; b.y += b.vy * dt * k; b.life -= dt;
         if (b.x < -20 || b.y < -20 || b.x > W + 20 || b.y > H + 20) b.life = 0;
-        float dx = p.x - b.x, dy = p.y - b.y;
-        if (b.life > 0 && dx * dx + dy * dy < (b.r + pr) * (b.r + pr)) { b.life = 0; burst(b.x, b.y, 8, 50, b.col, 0.3f); playerHurt(); }
+        if (b.life > 0 && bodyHitCircle(b.x, b.y, b.r)) { b.life = 0; burst(b.x, b.y, 8, 50, b.col, 0.3f); playerHurt(); }
     }
     G.bu.erase(std::remove_if(G.bu.begin(), G.bu.end(), [](const Bullet& b) { return b.life <= 0; }), G.bu.end());
 
@@ -649,9 +693,12 @@ static void gameUpdate(float dt, float mdx, float mdy) {
         l.ang += l.angVel * dt * k;
         if (l.warn > 0) { l.warn -= dt * k; if (l.warn <= 0) sfx(SFX_LASER); continue; }
         l.fire -= dt * k;
-        float ux = cosf(l.ang), uy = sinf(l.ang), dx = p.x - G.boss.x, dy = p.y - G.boss.y;
-        float along = dx * ux + dy * uy, side = fabsf(dx * -uy + dy * ux);
-        if (along > 0 && side < l.width * 0.5f + pr) playerHurt();
+        float ux = cosf(l.ang), uy = sinf(l.ang);
+        for (int i = 0; i < G.nb; i++) {
+            float dx = G.bx[i] - G.boss.x, dy = G.by[i] - G.boss.y;
+            float along = dx * ux + dy * uy, side = fabsf(dx * -uy + dy * ux);
+            if (along > 0 && side < l.width * 0.5f + pr) { playerHurt(); break; }
+        }
     }
     G.lz.erase(std::remove_if(G.lz.begin(), G.lz.end(), [](const Laser& l) { return l.warn <= 0 && l.fire <= 0; }), G.lz.end());
 
@@ -705,15 +752,4 @@ static void botDelta(float dt, float& dx, float& dy, float speed) {
     float ex = tx - p.x, ey = ty - p.y, l = sqrtf(ex * ex + ey * ey);
     float step = speed * dt;
     if (l > 0.01f) { dx = ex / l * tmin(step, l); dy = ey / l * tmin(step, l); } else { dx = dy = 0; }
-    // turn "move by this much" into the input the current vehicle needs to do that
-    if (dt <= 0) return;
-    float vdx = dx / dt, vdy = dy / dt;
-    if (G.vehicle == 1) {
-        float k = tmin(1.0f, 5.5f * dt);
-        dx = (p.vx + (vdx - p.vx) / k) * dt; dy = (p.vy + (vdy - p.vy) / k) * dt;
-    } else if (G.vehicle == 2) {
-        dx = (vdx - p.vx * expf(-0.7f * dt)) / ROCKET_THRUST; dy = (vdy - p.vy * expf(-0.7f * dt)) / ROCKET_THRUST;
-    }
-    float m = sqrtf(dx * dx + dy * dy), cap = 60;
-    if (m > cap) { dx *= cap / m; dy *= cap / m; }
 }

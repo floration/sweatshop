@@ -139,7 +139,9 @@ static void sceneMap(float dt) {
         textC(62 + w * 188 + 70, 30, WORLD_NAMES[w], 2, C(255, 255, 255), C(220, 210, 240));
         int vx = 62 + w * 188 + 70;
         textC(vx, 50, VEHICLE_NAMES[w], 1, C(120, 255, 200), C(60, 200, 150));
-        if (w == 1) drawBuggy((float)vx, 70, -0.3f, 1.6f); else if (w == 2) drawRocket((float)vx, 70, -0.3f, 0.6f, 1.4f); else drawCar((float)vx, 70, -0.3f, C(255, 210, 40), 1.6f);
+        if (w == 1) drawTruck((float)vx + 12, 66, (float)vx - 7, 72);
+        else if (w == 2) drawSemi((float)vx + 18, 64, (float)vx + 9, 68, (float)vx - 15, 72, g_clock);
+        else drawCar((float)vx, 70, -0.3f, C(255, 210, 40), 1.6f);
     }
     textC(W / 2, 8, "PICK A STAGE", 1, C(255, 220, 80), C(255, 150, 40));
     // road between nodes

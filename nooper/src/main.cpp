@@ -155,19 +155,23 @@ static void runShots() {
         if (si == 0) { finalizeClear(); setScene(SC_CLEAR); INP.ax = 10; appFrame(1 / 60.0f, 0, 0); for (int i = 0; i < 30; i++) appFrame(1 / 60.0f, 0, 0); shot("clear"); }
     }
     // handling check: push the mouse along the track for 0.25 s, then let go for 0.5 s; how far does each vehicle go after letting go?
+    // same track (stage 1) for each vehicle, driven along the exact centerline: how often does the body touch a wall?
     for (int v = 0; v < 3; v++) {
-        startStage(v * 4); setScene(SC_PLAY); G.invincible = true; G.countdown = 0;
-        float px0 = 0, py0 = 0, moved = 0, coast = 0;
-        for (int i = 0; i < 45; i++) {
-            TFrame f = trackFrame(G.tr, G.pl.s);
-            float in = i < 15 ? 2.0f : 0.0f;
-            float ox = G.pl.x, oy = G.pl.y;
-            gameUpdate(1 / 60.0f, f.tx * in, f.ty * in);
-            float d = sqrtf((G.pl.x - ox) * (G.pl.x - ox) + (G.pl.y - oy) * (G.pl.y - oy));
-            if (i < 15) moved += d; else coast += d;
+        StageDef d = CAMPAIGN[10]; d.cones = d.crawlers = d.spinners = d.gates = d.pulsers = d.turrets = 0; d.chaser = 0; d.world = v; d.timeLimit = 999; d.morph = 0;
+        gameStart(d, 0, false, 0, 0, 0); setScene(SC_PLAY); G.invincible = true; G.countdown = 0; G.started = true;
+        int frames = 0, touching = 0;
+        while (G.pl.prog < TN && frames < 60 * 60) {
+            float tx, ty; trackAt(G.tr, G.pl.s + 4, 0, tx, ty);
+            float ex = tx - G.pl.x, ey = ty - G.pl.y, l = sqrtf(ex * ex + ey * ey) + 1e-4f, st = 2.0f;
+            int hitsBefore = G.pl.hits; float inv = G.pl.invuln;
+            G.pl.invuln = 0;
+            gameUpdate(1 / 60.0f, ex / l * tmin(st, l), ey / l * tmin(st, l));
+            if (G.pl.hits > hitsBefore) touching++;
+            G.pl.invuln = inv * 0;
+            frames++;
         }
-        (void)px0; (void)py0;
-        LOG("vehicle %s: moved %.0f px while pushing 30 px of mouse, then coasted %.0f px after letting go", VEHICLE_NAMES[v], moved, coast);
+        LOG("vehicle %-10s: one lap down the middle of the Hairpin Hell track = %d frames, body touched a wall on %d of them", VEHICLE_NAMES[v], frames, touching);
+        drawWorld(5); shot(fmt("vehicle_%d", v).c_str());
     }
     // a non-invincible bot on stage 2 to see that hits and failing work
     startStage(1); setScene(SC_PLAY); G.bot = true;

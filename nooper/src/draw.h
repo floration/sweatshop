@@ -19,9 +19,9 @@ static void buildBg(int world) {
             c = shade(c, 0.95f + (h & 7) * 0.012f);
             if (h % 2003 == 0) c = C(150, 110, 70);
         } else {
-            c = mixc(C(14, 8, 30), C(34, 8, 46), y / (float)H);
-            if (x % 14 == 0 && y % 14 == 0) c = C(70, 36, 104);
-            if (h % 1700 == 0) c = C(200, 200, 255);
+            // night streets between blocks
+            c = shade(C(22, 18, 34), 0.9f + (h & 7) * 0.02f);
+            if ((x % 80 == 39 || y % 64 == 31) && ((x + y) / 4) % 2 == 0) c = C(70, 64, 40);
         }
         g_bg[y * W + x] = c;
     }
@@ -44,6 +44,24 @@ static void buildBg(int world) {
                 rectBlend((int)x + 2, (int)y - 6, 3, 14, C(90, 60, 30), 0.5f);
                 rectFill((int)x - 1, (int)y - 9, 3, 14, C(60, 130, 70)); rectFill((int)x - 4, (int)y - 5, 2, 5, C(60, 130, 70)); rectFill((int)x + 2, (int)y - 7, 2, 4, C(60, 130, 70));
                 rectFill((int)x - 4, (int)y - 1, 4, 1, C(60, 130, 70)); rectFill((int)x, (int)y - 4, 4, 1, C(60, 130, 70));
+            }
+        }
+    } else if (world == 2) {
+        // city blocks seen from above: rooftops with lit windows, AC units and the odd neon sign
+        for (int by = 0; by < H; by += 64) for (int bx = 0; bx < W; bx += 80) {
+            int nb = 1 + (int)(xrand(s) % 3);
+            for (int k = 0; k < nb; k++) {
+                int w = 18 + (int)(xrand(s) % 40), hh = 16 + (int)(xrand(s) % 30);
+                int x0 = bx + 3 + (int)(xrand(s) % (uint32_t)tmax(1, 74 - w)), y0 = by + 3 + (int)(xrand(s) % (uint32_t)tmax(1, 58 - hh));
+                uint32_t roof = mixc(C(34, 30, 56), C(54, 44, 80), frand(s));
+                rectBlend(x0 + 3, y0 + 4, w, hh, C(0, 0, 0), 0.5f);
+                rectFill(x0, y0, w, hh, roof);
+                rectFill(x0, y0, w, 1, shade(roof, 1.4f)); rectFill(x0, y0, 1, hh, shade(roof, 1.2f));
+                rectFill(x0, y0 + hh - 1, w, 1, shade(roof, 0.6f)); rectFill(x0 + w - 1, y0, 1, hh, shade(roof, 0.6f));
+                for (int wy = y0 + 3; wy < y0 + hh - 2; wy += 4) for (int wx = x0 + 3; wx < x0 + w - 2; wx += 4)
+                    if (frand(s) < 0.35f) pset(wx, wy, frand(s) < 0.7f ? C(255, 220, 120) : C(120, 220, 255));
+                if (frand(s) < 0.5f) rectFill(x0 + w / 3, y0 + hh / 3, 5, 4, C(80, 80, 96));
+                if (frand(s) < 0.25f) rectFill(x0 + 2, y0 + hh - 4, tmin(w - 4, 12), 2, frand(s) < 0.5f ? C(255, 60, 200) : C(60, 230, 255));
             }
         }
     }
@@ -131,41 +149,61 @@ static void drawCar(float x, float y, float a, uint32_t body, float sc = 1, floa
     at(-4.9f, 0, ox, oy); boxRot(ox, oy, 0.7f * sc, 3.6f * sc, a, C(30, 30, 34), alpha);
     at(0, 0, ox, oy); boxRot(ox, oy, 5.2f * sc, 0.6f * sc, a, C(30, 30, 34), 0.8f * alpha);
 }
-// dune buggy: open frame, roll cage, big knobbly wheels sticking out
-static void drawBuggy(float x, float y, float a, float sc = 1, float alpha = 1) {
-    float ux = cosf(a), uy = sinf(a), vx = -uy, vy = ux;
-    auto at = [&](float al, float ac, float& ox, float& oy) { ox = x + (ux * al + vx * ac) * sc; oy = y + (uy * al + vy * ac) * sc; };
-    float ox, oy;
-    boxRot(x + 2, y + 2, 6.0f * sc, 4.6f * sc, a, C(0, 0, 0), 0.35f * alpha);
-    for (int i = 0; i < 4; i++) {
-        at(i < 2 ? 3.6f : -3.4f, (i & 1) ? 4.4f : -4.4f, ox, oy);
-        boxRot(ox, oy, 2.2f * sc, 1.5f * sc, a, C(20, 18, 16), alpha);
-        boxRot(ox, oy, 2.2f * sc, 0.4f * sc, a, C(70, 64, 56), alpha);
-    }
-    boxRot(x, y, 5.0f * sc, 2.4f * sc, a, C(236, 110, 30), alpha);
-    at(4.2f, 0, ox, oy); boxRot(ox, oy, 1.0f * sc, 3.2f * sc, a, C(60, 56, 50), alpha);
-    at(-0.6f, 0, ox, oy); boxRot(ox, oy, 2.2f * sc, 2.8f * sc, a, C(40, 36, 34), alpha);
-    at(-0.6f, 0, ox, oy); boxRot(ox, oy, 1.2f * sc, 1.6f * sc, a, C(250, 220, 120), alpha);
-    at(-4.6f, 0, ox, oy); boxRot(ox, oy, 0.8f * sc, 2.0f * sc, a, C(90, 90, 96), alpha);
+// a box from point f (front) back to point r, half-width hw; returns its angle
+static float drawSection(float fx, float fy, float rx, float ry, float extF, float extR, float hw, uint32_t col, uint32_t top, float alpha = 1) {
+    float a = atan2f(fy - ry, fx - rx), ux = cosf(a), uy = sinf(a);
+    float L = sqrtf((fx - rx) * (fx - rx) + (fy - ry) * (fy - ry));
+    float cx = (fx + rx) * 0.5f + ux * (extF - extR) * 0.5f, cy = (fy + ry) * 0.5f + uy * (extF - extR) * 0.5f, hl = L * 0.5f + (extF + extR) * 0.5f;
+    boxRot(cx, cy, hl, hw, a, col, alpha);
+    boxRot(cx, cy, hl - 1, hw - 1.2f, a, top, alpha);
+    return a;
 }
-// rocket: long thin dart with fins and a glowing nozzle
-static void drawRocket(float x, float y, float a, float thrust, float sc = 1, float alpha = 1) {
-    float ux = cosf(a), uy = sinf(a), vx = -uy, vy = ux;
-    auto P = [&](float al, float ac, float& ox, float& oy) { ox = x + (ux * al + vx * ac) * sc; oy = y + (uy * al + vy * ac) * sc; };
-    float ax, ay, bx, by, cx, cy, dx, dy;
-    if (thrust > 0.05f) { P(-7.5f, 0, ax, ay); glow(ax, ay, 4 + thrust * 6, C(80, 180, 255), 0.6f + thrust); }
-    P(7, 0, ax, ay); P(-6, 3, bx, by); P(-6, -3, cx, cy);
-    triBlend(ax + 2, ay + 2, bx + 2, by + 2, cx + 2, cy + 2, C(0, 0, 0), 0.35f * alpha);
-    P(-3, 2.5f, ax, ay); P(-7, 5.5f, bx, by); P(-6.5f, 1.5f, cx, cy); triBlend(ax, ay, bx, by, cx, cy, C(255, 50, 150), alpha);
-    P(-3, -2.5f, ax, ay); P(-7, -5.5f, bx, by); P(-6.5f, -1.5f, cx, cy); triBlend(ax, ay, bx, by, cx, cy, C(255, 50, 150), alpha);
-    P(7.5f, 0, ax, ay); P(-6, 2.4f, bx, by); P(-6, -2.4f, cx, cy); triBlend(ax, ay, bx, by, cx, cy, C(220, 230, 245), alpha);
-    P(7.5f, 0, ax, ay); P(1, 1.0f, bx, by); P(1, -1.0f, cx, cy); triBlend(ax, ay, bx, by, cx, cy, C(255, 60, 140), alpha);
-    P(-1, 0, dx, dy); boxRot(dx, dy, 1.6f * sc, 0.9f * sc, a, C(40, 200, 255), alpha);
-    P(-6.6f, 0, dx, dy); boxRot(dx, dy, 0.8f * sc, 1.6f * sc, a, C(60, 60, 70), alpha);
+static void wheelsAt(float x, float y, float a, float spread, uint32_t tire = 0xFF1C1A18u) {
+    float vx = -sinf(a), vy = cosf(a);
+    boxRot(x + vx * spread, y + vy * spread, 1.8f, 1.0f, a, tire); boxRot(x - vx * spread, y - vy * spread, 1.8f, 1.0f, a, tire);
 }
-static void drawVehicle(int v, float x, float y, float a, float thrust, float sc = 1) {
-    if (v == 1) drawBuggy(x, y, a, sc);
-    else if (v == 2) drawRocket(x, y, a, thrust, sc);
+// long truck: cab up front, long flatbed with a tarp load behind it, three axles
+static void drawTruck(float fx, float fy, float rx, float ry) {
+    float a = atan2f(fy - ry, fx - rx), ux = cosf(a), uy = sinf(a);
+    float L = sqrtf((fx - rx) * (fx - rx) + (fy - ry) * (fy - ry));
+    boxRot((fx + rx) * 0.5f + 2, (fy + ry) * 0.5f + 2, L * 0.5f + 3, 4.2f, a, C(0, 0, 0), 0.35f);
+    wheelsAt(fx - ux * 1.5f, fy - uy * 1.5f, a, 3.8f);
+    wheelsAt(rx + ux * 4.0f, ry + uy * 4.0f, a, 3.8f); wheelsAt(rx + ux * 0.5f, ry + uy * 0.5f, a, 3.8f);
+    float hx = fx - ux * 5.5f, hy = fy - uy * 5.5f;
+    drawSection(hx, hy, rx, ry, 0, 3, 4.3f, C(90, 60, 30), C(196, 140, 70));
+    for (int i = 1; i < 6; i++) { float t = i / 6.0f; boxRot(lerpf(hx, rx, t), lerpf(hy, ry, t), 0.4f, 3.4f, a, C(120, 80, 40)); }
+    drawSection(fx, fy, hx, hy, 3, -0.5f, 4.1f, C(120, 30, 20), C(230, 70, 40));
+    boxRot(fx + ux * 0.8f, fy + uy * 0.8f, 1.0f, 2.6f, a, C(30, 40, 60));
+    pset((int)(fx + ux * 2.6f - uy * 2.4f), (int)(fy + uy * 2.6f + ux * 2.4f), C(255, 250, 200));
+    pset((int)(fx + ux * 2.6f + uy * 2.4f), (int)(fy + uy * 2.6f - ux * 2.4f), C(255, 250, 200));
+}
+// semi: tractor cab on a hitch, long box trailer behind
+static void drawSemi(float fx, float fy, float hx, float hy, float rx, float ry, float time) {
+    float ta = atan2f(hy - ry, hx - rx), tux = cosf(ta), tuy = sinf(ta);
+    float ca = atan2f(fy - hy, fx - hx), cux = cosf(ca), cuy = sinf(ca);
+    float TL = sqrtf((hx - rx) * (hx - rx) + (hy - ry) * (hy - ry));
+    boxRot((hx + rx) * 0.5f + 2, (hy + ry) * 0.5f + 2, TL * 0.5f + 3, 4.4f, ta, C(0, 0, 0), 0.4f);
+    boxRot((fx + hx) * 0.5f + 2, (fy + hy) * 0.5f + 2, 7, 4, ca, C(0, 0, 0), 0.4f);
+    // trailer
+    wheelsAt(rx + tux * 4.5f, ry + tuy * 4.5f, ta, 4.0f); wheelsAt(rx + tux * 1.0f, ry + tuy * 1.0f, ta, 4.0f);
+    drawSection(hx + tux * 1.5f, hy + tuy * 1.5f, rx, ry, 0, 2, 4.7f, C(30, 40, 90), C(70, 90, 170));
+    float sx = hx, sy = hy;
+    for (int i = 0; i < 3; i++) { float t = 0.2f + i * 0.3f; boxRot(lerpf(sx, rx, t), lerpf(sy, ry, t), 2.0f, 2.9f, ta, C(255, 60, 200), 0.85f); }
+    float blink = fmodf(time, 0.6f) < 0.3f ? 1.0f : 0.3f;
+    glow(rx - tux * 2 - tuy * 3, ry - tuy * 2 + tux * 3, 4, C(255, 40, 40), 0.6f * blink);
+    glow(rx - tux * 2 + tuy * 3, ry - tuy * 2 - tux * 3, 4, C(255, 40, 40), 0.6f * blink);
+    // tractor
+    wheelsAt(hx + cux * 1.0f, hy + cuy * 1.0f, ca, 3.9f); wheelsAt(fx - cux * 1.5f, fy - cuy * 1.5f, ca, 3.9f);
+    drawSection(fx, fy, hx, hy, 3, 2, 4.4f, C(20, 120, 110), C(60, 230, 200));
+    boxRot(fx + cux * 1.0f, fy + cuy * 1.0f, 1.2f, 2.8f, ca, C(20, 30, 50));
+    boxRot(hx + cux * 1.5f, hy + cuy * 1.5f, 0.6f, 3.0f, ca, C(200, 210, 220));
+    glow(fx + cux * 4 - cuy * 2.4f, fy + cuy * 4 + cux * 2.4f, 5, C(255, 250, 200), 0.5f);
+    glow(fx + cux * 4 + cuy * 2.4f, fy + cuy * 4 - cux * 2.4f, 5, C(255, 250, 200), 0.5f);
+}
+static void drawVehicle(int v, float x, float y, float a, float time, float sc = 1) {
+    Player& p = G.pl;
+    if (v == 1) drawTruck(x, y, p.jx[0], p.jy[0]);
+    else if (v == 2) drawSemi(x, y, p.jx[0], p.jy[0], p.jx[1], p.jy[1], time);
     else drawCar(x, y, a, C(255, 210, 40), sc);
 }
 static const char* HEART_ROWS[6] = { ".##.##.", "#######", "#######", ".#####.", "..###..", "...#..." };
@@ -372,7 +410,7 @@ static void drawWorld(float time) {
     if (!(G.failed && G.failReason == 0)) {
         bool blink = p.invuln > 0 && fmodf(time, 0.12f) < 0.06f;
         float sc = G.shrinkT > 0 ? 0.6f : 1.0f;
-        if (!blink) drawVehicle(G.vehicle, p.x, p.y, p.heading, G.thrust, sc);
+        if (!blink) drawVehicle(G.vehicle, p.x, p.y, p.heading, time, sc);
         if (G.shield) { ring(p.x, p.y, 9, 1.2f, C(255, 220, 80), 0.6f + 0.2f * sinf(time * 8)); glow(p.x, p.y, 12, C(255, 200, 80), 0.25f); }
     }
     for (auto& e : G.en) if (e.type == E_CHASER) drawEnemy(e, time);
