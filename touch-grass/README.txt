@@ -34,6 +34,29 @@ wind strength, direction, speed, wavelength, gusts, gust size, flutter; how far 
 grass aside; sun direction, height and strength, sky light, fog, exposure; FOV, sensitivity, speed, jump,
 gravity, vsync.
 
+The render pipeline
+-------------------
+Every frame runs these 12 stages in this order. Most of the later ones are placeholders for now, ready to be
+filled in one at a time. Type "pipeline" in the console, or set show_pipeline 1, to see each stage with its
+GPU time.
+   1  Geometry & Material          scene shaders fill a Surface (albedo, normal, roughness...)   lighting.glsl
+   2  Physically Based Lighting    sun: wrapped diffuse, GGX specular, translucency               lighting.glsl
+   3  GI & Reflections             sky hemisphere light + sky reflection (placeholder)           lighting.glsl
+   4  Volumetrics & Atmosphere     analytic sky + distance fog                                    common.glsl
+   5  HDR Scene Buffer             RGBA16F linear radiance + R16F view distance, 4x MSAA resolved
+   6  Camera Lens Simulation       own pass, placeholder (DoF, bloom, flares, vignetting)        lens.frag
+   7  Optical Aberrations          own pass, placeholder (chromatic aberration, distortion)      optics.frag
+   8  Sensor Simulation            own pass, placeholder (noise, Bayer, rolling shutter)         sensor.frag
+   9  Exposure & White Balance     EV gain + white balance gains from K and tint                 exposure.frag
+  10  Digital Image Processing     the tone curve (ACES fit), HDR -> display                     dip.frag
+  11  Video Compression Simulation own pass, placeholder (chroma subsampling, DCT blocks)        codec.frag
+  12  Color Grading & Output       contrast, saturation, sRGB out, then the UI on top            grade.frag
+Stages 1-4 share one scene pass and write HDR radiance (no tone mapping) into the stage 5 buffer. Each stage
+from 6 to 11 is its own fullscreen pass. They hand the image along between two RGBA16F buffers and can each
+be switched off (stage_lens, stage_optics, stage_sensor, stage_exposure, stage_dip, stage_codec). A stage
+that is off is skipped completely. Stage 12 always runs. Every post stage can also read the scene's view
+distance (for depth of field and the like).
+
 How the grass works
 -------------------
 After GPU Gems ch. 7 ("Rendering Countless Blades of Waving Grass") and Pixelant's "Rendering millions of

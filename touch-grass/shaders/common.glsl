@@ -1,10 +1,25 @@
-// Shared by every shader: the per-frame uniforms, hashing/noise, sky, fog and tonemapping.
+// Shared by every shader: the per-frame uniforms, hashing/noise, and the sky / atmosphere model.
+//
+// THE PIPELINE (see README.txt). Every frame goes through these stages, in this order:
+//   1  Geometry & Material Rendering    scene pass: each scene shader fills a Surface        (lighting.glsl)
+//   2  Physically Based Lighting        scene pass: directLight()                            (lighting.glsl)
+//   3  Global Illumination & Reflections scene pass: indirectLight()                         (lighting.glsl)
+//   4  Volumetrics & Atmospheric Effects scene pass: atmosphere(), skyColor()               (this file)
+//   5  HDR Scene Buffer                 RGBA16F linear radiance + R16F view distance, MSAA resolved
+//   6  Camera Lens Simulation           post pass lens.frag
+//   7  Optical Aberrations              post pass optics.frag
+//   8  Sensor Simulation                post pass sensor.frag
+//   9  Exposure & White Balance         post pass exposure.frag
+//  10  Digital Image Processing         post pass dip.frag      (tone curve: HDR -> display)
+//  11  Video Compression Simulation     post pass codec.frag
+//  12  Color Grading & Output           final pass grade.frag -> swapchain, then the UI on top
+// Stages 6-11 can each be switched off (stage_* cvars); a switched-off stage costs nothing.
 layout(set = 0, binding = 0) uniform U {
   mat4 viewProj;
   vec4 camPos;    // xyz, time (s)
   vec4 camRight;  // xyz, tan(half fov x)
   vec4 camUp;     // xyz, tan(half fov y)
-  vec4 camFwd;    // xyz, exposure
+  vec4 camFwd;    // xyz, frame number
   vec4 sunDir;    // xyz toward the sun, intensity
   vec4 sunCol;    // rgb, ambient
   vec4 fogP;      // density, screen w, screen h, player count
@@ -15,8 +30,12 @@ layout(set = 0, binding = 0) uniform U {
   vec4 gE;        // blade select (-1 mix), brightness, tile size, field half size
   vec4 w0;        // wind dir x, wind dir z, strength, speed
   vec4 w1;        // wavelength, gust, gust scale, flutter
-  vec4 tr;        // trample radius, trample strength, saturation, 0
+  vec4 tr;        // trample radius, trample strength, saturation, sky reflections
   vec4 players[8];// feet xyz, radius (0 = none)
+  vec4 post0;     // stage 9:  exposure (linear multiplier), white balance gain r, g, b
+  vec4 post1;     // stage 12: contrast, saturation, 0, 0
+  vec4 post2;     // stages 6-8 (reserved)
+  vec4 post3;     // stages 10-11 (reserved)
 } u;
 
 uint pcg(uint v) {
@@ -35,6 +54,9 @@ float vnoise(vec2 p) {
 }
 float fbm(vec2 p) { return vnoise(p) * 0.55 + vnoise(p * 2.07 + 13.1) * 0.3 + vnoise(p * 4.13 + 7.7) * 0.15; }
 
+// ---- Stage 4: volumetrics & atmosphere -------------------------------------------------------------------------
+// For now: an analytic sky gradient with a sun glow, and exponential distance fog toward it.
+// Later: physically based sky (Rayleigh/Mie), aerial perspective, height fog, froxel volumetric light/shadows.
 const vec3 ZENITH = vec3(0.16, 0.34, 0.78);
 const vec3 HORIZON = vec3(0.62, 0.74, 0.86);
 const vec3 BELOW = vec3(0.30, 0.34, 0.30);
@@ -47,14 +69,9 @@ vec3 skyColor(vec3 d) {
   return c * (0.35 + 0.65 * clamp(u.sunDir.w / 3.0, 0.0, 2.0));
 }
 
-vec3 applyFog(vec3 c, vec3 wp) {
+vec3 atmosphere(vec3 c, vec3 wp) {
   vec3 d = wp - u.camPos.xyz;
   float dist = length(d);
   float f = 1.0 - exp(-dist * u.fogP.x);
   return mix(c, skyColor(d / max(dist, 1e-4)), f);
-}
-
-vec3 tonemap(vec3 c) {
-  c *= u.camFwd.w;
-  return clamp((c * (2.51 * c + 0.03)) / (c * (2.43 * c + 0.59) + 0.14), 0.0, 1.0);   // ACES fit
 }

@@ -33,4 +33,28 @@ SPV(spv_ui_vert, x)
 SPV(spv_ui_frag, x)
 #include "spv/ui.frag.inc"
 ;
+SPV(spv_post_vert, x)
+#include "spv/post.vert.inc"
+;
+SPV(spv_lens_frag, x)
+#include "spv/lens.frag.inc"
+;
+SPV(spv_optics_frag, x)
+#include "spv/optics.frag.inc"
+;
+SPV(spv_sensor_frag, x)
+#include "spv/sensor.frag.inc"
+;
+SPV(spv_exposure_frag, x)
+#include "spv/exposure.frag.inc"
+;
+SPV(spv_dip_frag, x)
+#include "spv/dip.frag.inc"
+;
+SPV(spv_codec_frag, x)
+#include "spv/codec.frag.inc"
+;
+SPV(spv_grade_frag, x)
+#include "spv/grade.frag.inc"
+;
 #undef SPV
