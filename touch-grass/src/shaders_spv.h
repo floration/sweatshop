@@ -66,6 +66,42 @@ SPV(spv_lens_depth_frag, x)
 SPV(spv_lens_velocity_frag, x)
 #include "spv/lens_velocity.frag.inc"
 ;
+SPV(spv_bloom_prefilter_frag, x)
+#include "spv/bloom_prefilter.frag.inc"
+;
+SPV(spv_bloom_down_frag, x)
+#include "spv/bloom_down.frag.inc"
+;
+SPV(spv_bloom_up_frag, x)
+#include "spv/bloom_up.frag.inc"
+;
+SPV(spv_sharpen_frag, x)
+#include "spv/sharpen.frag.inc"
+;
+SPV(spv_codec_encode_frag, x)
+#include "spv/codec_encode.frag.inc"
+;
+SPV(spv_codec_dct_rows_frag, x)
+#include "spv/codec_dct_rows.frag.inc"
+;
+SPV(spv_codec_dct_cols_frag, x)
+#include "spv/codec_dct_cols.frag.inc"
+;
+SPV(spv_codec_idct_cols_frag, x)
+#include "spv/codec_idct_cols.frag.inc"
+;
+SPV(spv_codec_idct_rows_frag, x)
+#include "spv/codec_idct_rows.frag.inc"
+;
+SPV(spv_codec_decode_frag, x)
+#include "spv/codec_decode.frag.inc"
+;
+SPV(spv_codec_view_frag, x)
+#include "spv/codec_view.frag.inc"
+;
+SPV(spv_copy_frag, x)
+#include "spv/copy.frag.inc"
+;
 SPV(spv_camera_stats_frag, x)
 #include "spv/camera_stats.frag.inc"
 ;

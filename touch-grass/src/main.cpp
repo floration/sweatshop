@@ -155,6 +155,7 @@ static void simTick() {
 #include "lens.h"
 #include "sensor.h"
 #include "camera.h"
+#include "process.h"
 
 struct UBO {
   float viewProj[16], prevViewProj[16];
@@ -166,8 +167,9 @@ struct UBO {
   float lens[4][4];
   float sens[4][4];
   float cam[4][4];
+  float dip[5][4], cod[2][4], grd[5][4];
 };
-static const int MAXIMG = 8, NFRAMES = 2, MAXUIV = 200000, MAXTS = 32;
+static const int MAXIMG = 8, NFRAMES = 2, MAXUIV = 200000, MAXTS = 96;
 static const int PILL_VERTS = 32 * 17 * 6;
 static const float NEAR_Z = 0.03f;
 // Frame buffer formats. Everything up to stage 11 is floating point; only the swapchain is 8-bit.
@@ -184,7 +186,8 @@ static const char* STAGE_NAME[12] = {
 static const char* STAGE_NOTE[12] = {
   "scene shaders fill a Surface", "sun: wrapped diffuse, GGX, translucency", "sky light + sky reflection (placeholder)",
   "analytic sky + distance fog", "RGBA16F color + RG16F velocity + depth", "projection, distortion, CA, vignette, softness", "depth of field (autofocus)",
-  "shutter/rolling, photosites, Bayer", "auto exposure + auto WB", "ACES filmic tone curve", "placeholder", "contrast, saturation, sRGB out"};
+  "shutter/rolling, photosites, Bayer", "auto exposure + auto WB", "bloom, halation, GT7 tone map, sharpen", "Y'CbCr, chroma sub., DCT, I/P frames",
+  "lift/gamma/gain, split tone, dither"};
 
 // The fullscreen post-processing framework: stages 6-11 as a list of effects, run in this order. Each is one
 // fragment shader (see shaders/post_common.glsl) and says which stage 5 buffers it reads; the render graph gives
@@ -196,15 +199,16 @@ static const char* STAGE_NOTE[12] = {
 // (CoC + downsample -> blur at lens_dof_res -> composite). Before stage 8 the camera statistics pass measures
 // the image for auto exposure / WB / AF (camera.h). See renderFrame.
 enum { PR_DEPTH = 1, PR_VEL = 2, PR_HDR = 4 };
-enum { FX_PLAIN, FX_WARP, FX_SENSOR, FX_DOF };
+// FX_DIP: bloom mip chain -> curve -> sharpen; FX_CODEC: the encoder/decoder chain with its reference frame.
+enum { FX_PLAIN, FX_WARP, FX_SENSOR, FX_DOF, FX_DIP, FX_CODEC };
 struct PostFx { const char* name; int stage; int cvar; const u32* spv; size_t bytes; u32 reads; int kind; VkPipeline pipe; };
 static PostFx POST_FX[] = {
   {"lens",     6,  CV_stage_lens,     spv_lens_frag,     sizeof spv_lens_frag,     0,      FX_WARP,   0},
   {"optics",   7,  CV_stage_optics,   spv_optics_frag,   sizeof spv_optics_frag,   0,      FX_DOF,    0},
   {"sensor",   8,  CV_stage_sensor,   spv_sensor_frag,   sizeof spv_sensor_frag,   0,      FX_SENSOR, 0},
   {"exposure", 9,  CV_stage_exposure, spv_exposure_frag, sizeof spv_exposure_frag, 0,      FX_PLAIN,  0},
-  {"dip",      10, CV_stage_dip,      spv_dip_frag,      sizeof spv_dip_frag,      0,      FX_PLAIN,  0},
-  {"codec",    11, CV_stage_codec,    spv_codec_frag,    sizeof spv_codec_frag,    PR_VEL, FX_PLAIN,  0},   // motion-compensated artefacts
+  {"dip",      10, CV_stage_dip,      spv_dip_frag,      sizeof spv_dip_frag,      0,      FX_DIP,    0},
+  {"codec",    11, CV_stage_codec,    spv_codec_frag,    sizeof spv_codec_frag,    PR_VEL, FX_CODEC,  0},   // motion-compensated prediction
 };
 static LensState gLens;     // this frame's lens setup, for the readouts
 static SensorState gSensor; // and the sensor's
@@ -222,6 +226,8 @@ struct Renderer {
   VkDescriptorSetLayout dsl, dslPost; VkPipelineLayout pl, plPost; VkDescriptorPool dpool;
   VkPipeline pSky, pGround, pGrass, pPill, pUI, pGrade, pDepthResolve, pBufView, pLensDepth, pLensVel, pSensorRaw, pDemosaic, pSensorView;
   VkPipeline pStats, pDofCoc, pDofBlur, pShutter;
+  VkPipeline pBloomPre, pBloomDown, pBloomUp, pSharpen, pCodecEnc, pDctR, pDctC, pIdctC, pIdctR, pCodecDec, pCodecView, pCopy;
+  Tex codecHist; u32 histW = 0, histH = 0; bool histOk = false;   // stage 11's reference frame (persists across frames)
   VkSampler sLin, sNear, sPost;
   Tex grassAlb, grassNrm, font, dummy;
   VkSwapchainKHR sc = 0; VkExtent2D ext = {0, 0};
@@ -464,6 +470,20 @@ static void rendererInit(HINSTANCE hi) {
   R.pDofCoc = makePipeline(spv_post_vert, sizeof spv_post_vert, spv_dof_coc_frag, sizeof spv_dof_coc_frag, postOpt(rpPost));
   R.pDofBlur = makePipeline(spv_post_vert, sizeof spv_post_vert, spv_dof_blur_frag, sizeof spv_dof_blur_frag, postOpt(rpPost));
   R.pShutter = makePipeline(spv_post_vert, sizeof spv_post_vert, spv_shutter_frag, sizeof spv_shutter_frag, postOpt(rpPost));
+  VkRenderPass rp32 = rgCompatPass(statS);   // RGBA32F: the codec's transform coefficients
+  auto fsPipe = [&](const u32* spv, size_t bytes, VkRenderPass rp) { return makePipeline(spv_post_vert, sizeof spv_post_vert, spv, bytes, postOpt(rp)); };
+  R.pBloomPre = fsPipe(spv_bloom_prefilter_frag, sizeof spv_bloom_prefilter_frag, rpPost);
+  R.pBloomDown = fsPipe(spv_bloom_down_frag, sizeof spv_bloom_down_frag, rpPost);
+  R.pBloomUp = fsPipe(spv_bloom_up_frag, sizeof spv_bloom_up_frag, rpPost);
+  R.pSharpen = fsPipe(spv_sharpen_frag, sizeof spv_sharpen_frag, rpPost);
+  R.pCodecEnc = fsPipe(spv_codec_encode_frag, sizeof spv_codec_encode_frag, rp32);
+  R.pDctR = fsPipe(spv_codec_dct_rows_frag, sizeof spv_codec_dct_rows_frag, rp32);
+  R.pDctC = fsPipe(spv_codec_dct_cols_frag, sizeof spv_codec_dct_cols_frag, rp32);
+  R.pIdctC = fsPipe(spv_codec_idct_cols_frag, sizeof spv_codec_idct_cols_frag, rp32);
+  R.pIdctR = fsPipe(spv_codec_idct_rows_frag, sizeof spv_codec_idct_rows_frag, rp32);
+  R.pCodecDec = fsPipe(spv_codec_decode_frag, sizeof spv_codec_decode_frag, rpPost);
+  R.pCodecView = fsPipe(spv_codec_view_frag, sizeof spv_codec_view_frag, rpPost);
+  R.pCopy = fsPipe(spv_copy_frag, sizeof spv_copy_frag, rpPost);
   R.pGrade = makePipeline(spv_post_vert, sizeof spv_post_vert, spv_grade_frag, sizeof spv_grade_frag, postOpt(rpFinal));
   R.pBufView = makePipeline(spv_post_vert, sizeof spv_post_vert, spv_bufview_frag, sizeof spv_bufview_frag, postOpt(rpFinal));
   PipeOpt uo; uo.uiVerts = true; uo.blend = true; uo.rp = rpFinal; uo.layout = R.pl;
@@ -494,9 +514,9 @@ static void rendererInit(HINSTANCE hi) {
   dpi.maxSets = NFRAMES; dpi.poolSizeCount = 2; dpi.pPoolSizes = ps;
   VKC(vkCreateDescriptorPool(V.dev, &dpi, 0, &R.dpool));
   for (auto& f : R.fr) {
-    VkDescriptorPoolSize pps = {VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 32 * 4};
+    VkDescriptorPoolSize pps = {VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 128 * 4};   // up to 128 fullscreen passes a frame
     VkDescriptorPoolCreateInfo ppi = {VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO};
-    ppi.maxSets = 32; ppi.poolSizeCount = 1; ppi.pPoolSizes = &pps;
+    ppi.maxSets = 128; ppi.poolSizeCount = 1; ppi.pPoolSizes = &pps;
     VKC(vkCreateDescriptorPool(V.dev, &ppi, 0, &f.postPool));
     if (V.timestamps) {
       VkQueryPoolCreateInfo qi = {VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO};
@@ -542,7 +562,8 @@ static VkDescriptorSet fullscreenSet(Renderer::Frame& f, int color, int depth, i
   VkDescriptorImageInfo di[4];
   VkWriteDescriptorSet wd[4] = {};
   for (int i = 0; i < 4; i++) {
-    bool exact = t[i] >= 0 && (isDepthFormat(RG.tex[t[i]].fmt) || RG.tex[t[i]].fmt == LDEPTH_FMT);   // depth: never filtered
+    // depth and 32-bit float data (codec coefficients): never filtered (RGBA32F needn't support linear filtering)
+    bool exact = t[i] >= 0 && (isDepthFormat(RG.tex[t[i]].fmt) || RG.tex[t[i]].fmt == LDEPTH_FMT || RG.tex[t[i]].fmt == VK_FORMAT_R32G32B32A32_SFLOAT);
     di[i] = {exact ? R.sNear : R.sPost, t[i] >= 0 ? rgView(t[i]) : R.dummy.view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
     wd[i].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET; wd[i].dstSet = s; wd[i].dstBinding = i; wd[i].descriptorCount = 1;
     wd[i].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER; wd[i].pImageInfo = &di[i];
@@ -722,6 +743,41 @@ static void printCamera() {
   conPrint("debug: camera_debug 1 meter + AF zones, 2 depth of field, 3 shutter timing; camera_hud 0/1");
 }
 
+// Stages 10-12 readout.
+static const char* TM_NAME[4] = {"GT7 (POLYPHONY DIGITAL)", "ACES FIT", "VIDEO KNEE", "HARD CLIP"};
+static void imageLines(std::vector<std::string>& out) {
+  char b[220];
+  double bl = 0;
+  for (auto& pm : passMs) if (pm.first.compare(0, 5, "bloom") == 0) bl += pm.second;
+  snprintf(b, sizeof b, "TONE CURVE %s: SCENE 1.0 = %.0f CD/M2, TARGET %.0f CD/M2; BLOOM %.3f (%d LEVELS), HALATION %.2f ABOVE %.1f",
+           TM_NAME[tmin(3, (int)CV(tm_curve))], CV(tm_scene_nits), CV(tm_target_nits), CV(bloom_strength), (int)CV(bloom_levels),
+           CV(halation_strength), CV(halation_threshold));
+  out.push_back(b);
+  snprintf(b, sizeof b, "SHARPEN %.2f AT %.1f PX, CORING %.3f, HALO %.2f   GPU: BLOOM %.3f MS, CURVE %.3f MS, SHARPEN %.3f MS",
+           CV(sharpen_amount), CV(sharpen_radius), CV(sharpen_coring), CV(sharpen_halo), bl, tmax(passTime("dip"), 0.0), tmax(passTime("sharpen"), 0.0));
+  out.push_back(b);
+  if (CV(stage_codec) < 0.5f) { out.push_back("CODEC OFF (stage_codec 0)"); return; }
+  double cm = 0;
+  for (auto& pm : passMs) if (pm.first.compare(0, 5, "codec") == 0) cm += pm.second;
+  snprintf(b, sizeof b, "CODEC %s: Q %d, %s, %d-BIT, GOP %d, %s FRAME %u, QUANTISER X%.2f, MOTION %.2f RAD/S, DEBLOCK %.2f   GPU %.3f MS",
+           codecProfileName(), (int)CV(codec_quality), CHROMA_NAME[tmin(3, (int)CV(codec_chroma))], (int)CV(codec_bits), (int)CV(codec_gop),
+           CODEC.key ? "I" : "P", CODEC.frame, CODEC.qScale, CODEC.motion, CV(codec_deblock), cm);
+  out.push_back(b);
+}
+static void printImage() {
+  conPrint("image processing: tm_curve 0 GT7 / 1 ACES / 2 video knee / 3 clip, bloom_*, halation_*, sharpen_*;");
+  conPrint("codec profiles (codec_profile N):");
+  for (int i = 0; i < NCODEC; i++) {
+    const CodecProfile& p = CODEC_PROFILES[i];
+    conPrint("  %d %-17s quality %2.0f, %s, gop %3.0f, %2.0f bit", i, p.name, p.quality, CHROMA_NAME[(int)p.chroma], p.gop, p.bits);
+  }
+  conPrint("  %d custom (any codec_* edit)", NCODEC);
+  std::vector<std::string> l;
+  imageLines(l);
+  for (auto& s : l) conPrint("%s", s.c_str());
+  conPrint("debug: dip_debug 1 bloom, 2 halation, 3 tone curve plot, 4 sharpening; codec_debug 1 blocks, 2 prediction error, 3 chroma");
+}
+
 static void buildUI(int W, int H, double now) {
   ui.clear();
   uiK = H >= 1400 ? 2 : 1;
@@ -818,6 +874,17 @@ static void buildUI(int W, int H, double now) {
     cameraLines(l);
     float y = H - 30.f * k - 13.f * k * (l.size() + 1) - (CV(lens_debug) > 0.5f ? 13.f * k * 6 : 0.f);
     for (auto& s : l) { uiText(10.f * k, y, rgba(200, 255, 170), s.c_str()); y += 13.f * k; }
+  }
+  if ((CV(dip_debug) > 0.5f || CV(codec_debug) > 0.5f) && !con.open) {
+    static const char* DD[5] = {"", "BLOOM ONLY", "HALATION ONLY (X4)", "TONE CURVE: X = SCENE STOPS AROUND MID GREY, Y = OUTPUT (BLUE = CLIP)", "SHARPENING DETAIL"};
+    static const char* CDD[4] = {"", "CODEC BLOCKS: 8X8 TRANSFORM, 16X16 MACROBLOCKS (GREEN I FRAME, BLUE-RED P QUANTISER)",
+                                 "CODEC PREDICTION ERROR", "CODEC CHROMA ONLY"};
+    std::vector<std::string> l;
+    if (CV(dip_debug) > 0.5f) l.push_back(DD[tmin(4, (int)CV(dip_debug))]);
+    if (CV(codec_debug) > 0.5f) l.push_back(CDD[tmin(3, (int)CV(codec_debug))]);
+    imageLines(l);
+    float y = 30.f * k + (CV(show_pipeline) > 0.5f ? 13.f * k * 13 : 0.f) + (CV(sensor_debug) > 0.5f ? 13.f * k * 7 : 0.f);
+    for (auto& s : l) { uiText(10.f * k, y, rgba(255, 190, 230), s.c_str()); y += 13.f * k; }
   }
   if (CV(camera_hud) > 0.5f && !con.open) {   // the viewfinder line
     const CameraState& C = CAM;
@@ -956,6 +1023,29 @@ static void renderFrame(double now) {
   for (int s = 0; s < MAXP; s++)
     if (P[s].active) { u.players[np][0] = P[s].p[0]; u.players[np][1] = P[s].p[1]; u.players[np][2] = P[s].p[2]; u.players[np][3] = PR; np++; }
   u.fogP[3] = (float)np;
+  // stages 10-12: this frame's codec decisions (I or P frame, quantiser from the rate control) and the parameters
+  bool codecRun = CV(stage_codec) > 0.5f && showBuf == 0;
+  {
+    static float pyaw = gYaw, ppitch = gPitch;
+    float dy = gYaw - pyaw;
+    if (dy > 3.14159265f) dy -= 6.2831853f;
+    if (dy < -3.14159265f) dy += 6.2831853f;
+    float turn = sqrtf(dy * dy + (gPitch - ppitch) * (gPitch - ppitch)) / tmax(frameDt, 1e-4f);
+    float travel = sqrtf(m.v[0] * m.v[0] + m.v[1] * m.v[1] + m.v[2] * m.v[2]);
+    pyaw = gYaw; ppitch = gPitch;
+    if (codecRun) {
+      if (R.histW != R.ext.width || R.histH != R.ext.height) {   // the reference frame, sized to the screen
+        vkDeviceWaitIdle(V.dev);
+        if (R.codecHist.img) { vkDestroyImageView(V.dev, R.codecHist.view, 0); vkDestroyImage(V.dev, R.codecHist.img, 0); vkFreeMemory(V.dev, R.codecHist.mem, 0); }
+        makeImage(HDR_FMT, R.ext.width, R.ext.height, 1, 1, VK_SAMPLE_COUNT_1_BIT, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT,
+                  &R.codecHist.img, &R.codecHist.mem);
+        R.codecHist.view = makeView(R.codecHist.img, HDR_FMT, VK_IMAGE_VIEW_TYPE_2D, 1, 1);
+        R.histW = R.ext.width; R.histH = R.ext.height; R.histOk = false;
+      }
+      codecUpdate(turn + travel * 0.15f, frameDt, frameNo, R.histOk);   // motion in "rad/s" (travel at ~7 m per rad)
+    }
+  }
+  processUBO(u.dip, u.cod, u.grd);
   memcpy(f.uboMap, &u, sizeof u);
   memcpy(prevVP, u.viewProj, sizeof prevVP);
   prevTime = timeSec;
@@ -1079,6 +1169,81 @@ static void renderFrame(double now) {
   for (auto& fx : POST_FX) {
     if (!statsDone && fx.stage >= 8) addStats();
     if (cv[fx.cvar] < 0.5f) continue;
+    if (fx.kind == FX_DIP) {   // bloom mip chain (down, then up) -> bloom + halation + tone curve -> sharpening
+      static const char* DN[8] = {"bloom 1/2", "bloom 1/4", "bloom 1/8", "bloom 1/16", "bloom 1/32", "bloom 1/64", "bloom 1/128", "bloom 1/256"};
+      static const char* UN[8] = {"bloom up 1/2", "bloom up 1/4", "bloom up 1/8", "bloom up 1/16", "bloom up 1/32", "bloom up 1/64", "bloom up 1/128", ""};
+      int bloom = -1, hal = -1;
+      if (bloomOn()) {
+        int n = (int)clampf(CV(bloom_levels), 2.f, 8.f), down[8], prev = cur;
+        for (int i = 0; i < n; i++) {
+          down[i] = rgCreate(DN[i], HDR_FMT, VK_SAMPLE_COUNT_1_BIT, 1.f / (float)(2 << i));
+          RGPass& p = rgAddPass(DN[i], fx.stage);
+          p.colors = {rgAtt(down[i], RG_DONTCARE)}; p.reads = {prev};
+          p.exec = fullscreen(i == 0 ? R.pBloomPre : R.pBloomDown, prev, -1, -1, -1);
+          prev = down[i];
+        }
+        int up = down[n - 1];
+        for (int i = n - 2; i >= 0; i--) {
+          int o = rgCreate(UN[i], HDR_FMT, VK_SAMPLE_COUNT_1_BIT, 1.f / (float)(2 << i));
+          RGPass& p = rgAddPass(UN[i], fx.stage);
+          p.colors = {rgAtt(o, RG_DONTCARE)}; p.reads = {up, down[i]};
+          p.exec = fullscreen(R.pBloomUp, up, -1, -1, down[i]);
+          up = o;
+        }
+        bloom = up; hal = down[1];
+      }
+      int d = rgCreate("dip", HDR_FMT);
+      {
+        RGPass& p = rgAddPass("dip", fx.stage);
+        p.colors = {rgAtt(d, RG_DONTCARE)}; p.reads = {cur};
+        if (bloom >= 0) { p.reads.push_back(bloom); p.reads.push_back(hal); }
+        p.exec = fullscreen(fx.pipe, cur, -1, hal, bloom);
+      }
+      cur = d;
+      if (sharpenOn()) {
+        int s = rgCreate("sharpen", HDR_FMT);
+        RGPass& p = rgAddPass("sharpen", fx.stage);
+        p.colors = {rgAtt(s, RG_DONTCARE)}; p.reads = {cur};
+        p.exec = fullscreen(R.pSharpen, cur, -1, -1, -1);
+        cur = s;
+      }
+      continue;
+    }
+    if (fx.kind == FX_CODEC) {   // encoder -> decoder; the decoded frame is kept as the next frame's reference
+      if (!codecRun) continue;
+      const VkFormat F32 = VK_FORMAT_R32G32B32A32_SFLOAT;
+      int hist = rgImport("codec reference", R.codecHist.view, HDR_FMT, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+      int hr = CODEC.histOk ? hist : -1;
+      auto step = [&](const char* name, VkPipeline pipe, VkFormat fmt, int in, bool pred) {
+        int o = rgCreate(name, fmt);
+        RGPass& p = rgAddPass(name, fx.stage);
+        p.colors = {rgAtt(o, RG_DONTCARE)}; p.reads = {in};
+        if (pred) { p.reads.push_back(velCur); if (hr >= 0) p.reads.push_back(hr); }
+        p.exec = fullscreen(pipe, in, -1, pred ? velCur : -1, pred ? hr : -1);
+        return o;
+      };
+      int res = step("codec encode", R.pCodecEnc, F32, cur, true);
+      int dr = step("codec dct rows", R.pDctR, F32, res, false);
+      int dc = step("codec dct cols", R.pDctC, F32, dr, false);
+      int ic = step("codec idct cols", R.pIdctC, F32, dc, false);
+      int ir = step("codec idct rows", R.pIdctR, F32, ic, true);
+      int dec = step("codec decode", R.pCodecDec, HDR_FMT, ir, false);
+      {
+        RGPass& p = rgAddPass("codec reference", fx.stage);
+        p.colors = {rgAtt(hist, RG_DONTCARE)}; p.reads = {dec};
+        p.exec = fullscreen(R.pCopy, dec, -1, -1, -1);
+      }
+      R.histOk = true;
+      cur = dec;
+      if (CV(codec_debug) > 0.5f) {
+        int v = rgCreate("codec view", HDR_FMT);
+        RGPass& p = rgAddPass("codec view", fx.stage);
+        p.colors = {rgAtt(v, RG_DONTCARE)}; p.reads = {dec, ir};
+        p.exec = fullscreen(R.pCodecView, dec, -1, -1, ir);
+        cur = v;
+      }
+      continue;
+    }
     if (fx.kind == FX_DOF) {   // depth of field: CoC + downsample -> gather blur, both at lens_dof_res -> composite
       if (!camDofOn()) continue;
       float dr = CV(lens_dof_res);
@@ -1312,6 +1477,7 @@ static void onCvar(int id) {
   lensOnCvar(id);
   sensorOnCvar(id);
   if (id == CV_af_mode || id == CV_lens_min_focus) camRefocus();
+  codecOnCvar(id);
 }
 
 int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR, int) {
@@ -1331,6 +1497,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR, int) {
   conSensor = printSensor;
   conCamera = printCamera;
   conRefocus = camRefocus;
+  conImage = printImage;
   fontBuild();
   conPrint("touch grass. Type help, or drag the sliders on the right.");
   conPrint("Settings save to touchgrass.cfg when the console closes.");

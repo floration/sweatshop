@@ -53,6 +53,18 @@ layout(set = 0, binding = 0) uniform U {
   vec4 cam1;      //   motion blur (shutter time in frames), rolling readout (frames top to bottom), taps, camera_debug
   vec4 cam2;      //   AF zone in UV: x0, y0, x1, y1
   vec4 cam3;      //   output width, height, 0, 0
+  vec4 dip0;      // stage 10 (see src/process.h): tone curve, scene 1.0 in 100 cd/m2, GT7 target in 100 cd/m2, knee
+  vec4 dip1;      //   GT7 alpha, grey point, linear section, toe strength
+  vec4 dip2;      //   bloom strength, halation strength, halation threshold, highlight desaturation
+  vec4 dip3;      //   sharpen amount, radius px, coring, halo limit
+  vec4 dip4;      //   debug view, bloom levels, 0, 0
+  vec4 cod0;      // stage 11: quantiser scale, chroma mode, keyframe, bits
+  vec4 cod1;      //   previous decoded frame valid, deblocking, debug view, 0
+  vec4 grd0;      // stage 12: contrast, saturation, vibrance, dither
+  vec4 grd1;      //   lift, gamma, gain, 0
+  vec4 grd2;      //   shadow toning offset rgb
+  vec4 grd3;      //   highlight toning offset rgb
+  vec4 grd4;      //   warm/cool + tint gains rgb
 } u;
 
 // Signed blur circle radius in output pixels for a view depth (metres): + nearer than focus, - farther.

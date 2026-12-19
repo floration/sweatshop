@@ -23,7 +23,7 @@ Debug console
 Left: a command line. Right: a slider for every setting.
   - drag a slider, mouse wheel over it to nudge, right click to reset it to default
   - the white tick on each slider marks the default, changed settings show in yellow
-  - commands: help, pipeline, graph, lens, sensor, camera, af, cvars [filter], reset [name|all], save, clear, bot, quit
+  - commands: help, pipeline, graph, lens, sensor, camera, af, image, cvars [filter], reset [name|all], save, clear, bot, quit
   - <name> prints a setting, <name> <value> sets it. Tab completes, up/down is history.
 Settings are saved to touchgrass.cfg next to the exe when the console closes.
 
@@ -48,9 +48,9 @@ GPU time.
    7  Optical Aberrations          depth of field from the autofocus (thin lens, half res)       optics.frag
    8  Sensor Simulation            photosites: shot/read/FPN/hot pixels, ISO, Bayer + demosaic   sensor.frag
    9  Exposure & White Balance     auto exposure (shutter/aperture/ISO) + auto white balance     exposure.frag
-  10  Digital Image Processing     the tone curve (ACES fit), HDR -> display                     dip.frag
-  11  Video Compression Simulation own pass, placeholder (chroma subsampling, DCT blocks)        codec.frag
-  12  Color Grading & Output       contrast, saturation, sRGB out, then the UI on top            grade.frag
+  10  Digital Image Processing     bloom, halation, GT7 tone map + rolloff, sharpening           dip.frag
+  11  Video Compression Simulation Y'CbCr, chroma subsampling, 8x8 DCT, I/P frames, rate control codec_*.frag
+  12  Color Grading & Output       lift/gamma/gain, split toning, vibrance, dither, then the UI   grade.frag
 Stages 1-4 share one scene pass (4x MSAA) and write into the stage 5 buffers:
   - HDR framebuffer: RGBA16F linear radiance, no tone mapping. Everything up to stage 11 stays floating point.
   - velocity buffer: RG16F screen motion per pixel (UV units, now minus last frame). Covers the camera, the
@@ -105,6 +105,40 @@ Performance:
   - no noise and a fixed tap pattern, so it's stable from frame to frame
   - depth and velocity get warped the same way only when a later stage actually reads them (render graph)
   - strong fisheyes stretch the centre of the render: raise render_scale for those, or lower it for speed
+
+Stages 10-12: image processing, compression, grade
+--------------------------------------------------
+src/process.h + shaders/bloom_*.frag, tonemap.glsl, dip.frag, sharpen.frag, codec_*.frag, grade.frag.
+Type "image" for the current settings, the codec profiles and GPU times.
+Stage 10 (scene light in, display out), in the order a camera does it:
+  - bloom: a mip chain (Call of Duty AW 13-tap down, Karis-weighted first level so specks can't flicker,
+    tent up), mixed in by energy (it moves light, doesn't add it). bloom_strength, bloom_levels.
+  - halation: highlights above halation_threshold get a small red/orange halo, like light that went
+    through the sensor stack and bounced back. halation_strength.
+  - tone curve with highlight rolloff, tm_curve:
+      0 GT7. Port of Polyphony Digital's gt7_tone_mapping.cpp (SIGGRAPH 2025 course supplemental, MIT
+        licence, credited in tonemap.glsl): per-channel toe/linear/shoulder curve blended with an ICtCp
+        version that keeps hue and fades chroma near the peak. SDR mode, 250 cd/m2 target (tm_target_nits),
+        scene 1.0 = tm_scene_nits. The tm_gt7_* settings are its curve parameters.
+      1 ACES fit, 2 video camera knee (tm_knee), 3 hard clip. tm_highlight_desat fades highlights to white
+        for 1 and 2.
+  - sharpening: unsharp mask on gamma-encoded luma, with coring (sharpen_coring, so noise isn't sharpened)
+    and a halo limit (sharpen_halo).
+Stage 11, a real block codec running as encoder + decoder each frame:
+  - Y'CbCr at codec_bits (banding), chroma subsampling codec_chroma 4:4:4 / 4:2:2 / 4:2:0 / 4:1:1
+  - 8x8 DCT, quantised with the JPEG tables scaled by codec_quality (blocking, ringing, mosquito noise)
+  - keyframes every codec_gop frames. In between, P frames encode only the difference from the last
+    decoded frame, moved by one motion vector per 16x16 macroblock. What the quantiser drops stays wrong
+    until the next keyframe: smearing, and blocks that drag with motion.
+  - rate control: P frames get coarser the faster the camera moves (codec_motion_cost, codec_rate_speed),
+    like a fixed bitrate running out on a fast pan. Keyframes get more bits.
+  - decoder: bilinear chroma upsampling, deblocking filter (codec_deblock)
+  - codec_profile: camera file (default, subtle), broadcast, streaming, phone video call, old webcam
+Stage 12, the grade: warm/cool + tint, lift/gamma/gain, contrast around mid grey, split toning (hue +
+amount for shadows and highlights), saturation, vibrance, then an 8x8 ordered dither into the 8-bit output.
+Debug: dip_debug 1 bloom, 2 halation, 3 tone curve plot (scene stops vs output), 4 sharpening detail;
+codec_debug 1 block grid + frame type/quantiser, 2 prediction error, 3 chroma only.
+Cost: bloom ~13 small passes, codec 7 full-res passes of 8 taps each (~0.3-0.6 ms at 1080p on a mid GPU).
 
 The camera body: exposure, white balance, focus, shutter
 ---------------------------------------------------------

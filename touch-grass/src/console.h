@@ -44,7 +44,7 @@
   X(stage_sensor,       1.f,    0.f,    1.f,    1.f,    "PIPELINE","stage 8 image sensor (photon/shot noise, read noise, fixed pattern, hot pixels, Bayer)") \
   X(stage_exposure,     1.f,    0.f,    1.f,    1.f,    "PIPELINE","stage 9 exposure and white balance") \
   X(stage_dip,          1.f,    0.f,    1.f,    1.f,    "PIPELINE","stage 10 digital image processing (the tone curve: off = raw clipped HDR)") \
-  X(stage_codec,        0.f,    0.f,    1.f,    1.f,    "PIPELINE","stage 11 video compression simulation (placeholder pass for now)") \
+  X(stage_codec,        1.f,    0.f,    1.f,    1.f,    "PIPELINE","stage 11 video compression: Y'CbCr, chroma subsampling, DCT blocks, I/P frames") \
   X(show_pipeline,      0.f,    0.f,    1.f,    1.f,    "PIPELINE","list the 12 stages with GPU times in the corner") \
   X(show_buffer,        0.f,    0.f,    4.f,    1.f,    "PIPELINE","look at a frame buffer: 0 final, 1 depth, 2 velocity, 3 raw HDR scene, 4 HDR overexposure") \
   X(motion_wind,        1.f,    0.f,    1.f,    1.f,    "PIPELINE","velocity buffer includes the grass moving in the wind (0 = camera/objects only)") \
@@ -119,8 +119,46 @@
   X(exposure_ev,     0.f,    -6.f,   6.f,    0.05f,  "CAMERA",  "stage 9: exposure compensation in stops (manual mode: added to shutter/aperture/ISO)") \
   X(wb_temp,            6500.f, 2000.f, 12000.f,50.f,   "CAMERA",  "stage 9: white balance in K, set like a camera (lower = bluer picture)") \
   X(wb_tint,            0.f,    -1.f,   1.f,    0.01f,  "CAMERA",  "stage 9: white balance tint (+ magenta, - green)") \
-  X(grade_contrast,     1.f,    0.5f,   2.f,    0.01f,  "CAMERA",  "stage 12: contrast") \
-  X(grade_saturation,   1.f,    0.f,    2.f,    0.01f,  "CAMERA",  "stage 12: saturation") \
+  X(tm_curve,           0.f,    0.f,    3.f,    1.f,    "PROCESS", "stage 10 tone curve: 0 GT7 (Polyphony), 1 ACES fit, 2 video camera knee, 3 hard clip") \
+  X(tm_scene_nits,      250.f,  25.f,   2000.f, 5.f,    "PROCESS", "what scene value 1.0 is in cd/m2 going into the curve (250 = SDR paper white)") \
+  X(tm_target_nits,     250.f,  80.f,   1000.f, 5.f,    "PROCESS", "GT7: the display's peak / SDR paper white in cd/m2") \
+  X(tm_gt7_alpha,       0.25f,  0.01f,  0.99f,  0.01f,  "PROCESS", "GT7 curve: shoulder (how hard highlights roll off)") \
+  X(tm_gt7_gray,        0.538f, 0.1f,   1.f,    0.001f, "PROCESS", "GT7 curve: grey point where the toe ends") \
+  X(tm_gt7_linear,      0.444f, 0.1f,   0.95f,  0.001f, "PROCESS", "GT7 curve: linear section, fraction of peak where the shoulder starts") \
+  X(tm_gt7_toe,         1.28f,  1.f,    3.f,    0.01f,  "PROCESS", "GT7 curve: toe strength (shadow contrast)") \
+  X(tm_knee,            0.8f,   0.4f,   0.98f,  0.01f,  "PROCESS", "video knee: encoded level where highlight rolloff starts") \
+  X(tm_highlight_desat, 0.6f,   0.f,    1.f,    0.01f,  "PROCESS", "ACES/knee: highlights fade to white as they roll off (GT7 does its own)") \
+  X(bloom_strength,     0.04f,  0.f,    0.5f,   0.005f, "PROCESS", "bloom: share of light scattered wide by lens and sensor (energy conserving)") \
+  X(bloom_levels,       6.f,    2.f,    8.f,    1.f,    "PROCESS", "bloom: mip levels, each doubles the reach") \
+  X(halation_strength,  0.1f,   0.f,    2.f,    0.01f,  "PROCESS", "halation: red glow around strong highlights (light bouncing off the sensor stack)") \
+  X(halation_threshold, 2.f,    0.f,    20.f,   0.1f,   "PROCESS", "halation: scene brightness (after exposure) where it starts") \
+  X(sharpen_amount,     0.5f,   0.f,    3.f,    0.01f,  "PROCESS", "in-camera sharpening (unsharp mask on luma)") \
+  X(sharpen_radius,     1.f,    0.5f,   3.f,    0.05f,  "PROCESS", "sharpening radius in pixels") \
+  X(sharpen_coring,     0.015f, 0.f,    0.1f,   0.001f, "PROCESS", "detail smaller than this isn't sharpened (keeps noise down)") \
+  X(sharpen_halo,       0.3f,   0.f,    2.f,    0.01f,  "PROCESS", "how far edges may overshoot (0 = no halos)") \
+  X(dip_debug,          0.f,    0.f,    4.f,    1.f,    "PROCESS", "0 off, 1 bloom only, 2 halation only, 3 tone curve plot, 4 sharpening detail") \
+  X(codec_profile,      0.f,    0.f,    5.f,    1.f,    "CODEC",   "0 camera file, 1 broadcast, 2 streaming, 3 phone video call, 4 old webcam, 5 custom") \
+  X(codec_quality,      90.f,   1.f,    100.f,  1.f,    "CODEC",   "quantiser quality, JPEG scale (lower = blockier)") \
+  X(codec_chroma,       2.f,    0.f,    3.f,    1.f,    "CODEC",   "chroma subsampling: 0 4:4:4, 1 4:2:2, 2 4:2:0, 3 4:1:1") \
+  X(codec_gop,          30.f,   1.f,    600.f,  1.f,    "CODEC",   "frames per keyframe (1 = every frame intra; long = smearing builds up)") \
+  X(codec_motion_cost,  0.3f,   0.f,    5.f,    0.01f,  "CODEC",   "rate control: how much coarser P frames get per rad/s of motion") \
+  X(codec_rate_speed,   0.5f,   0.02f,  5.f,    0.01f,  "CODEC",   "rate control reaction time in seconds") \
+  X(codec_bits,         8.f,    6.f,    10.f,   1.f,    "CODEC",   "bits per Y'CbCr sample (banding)") \
+  X(codec_deblock,      0.5f,   0.f,    1.f,    0.01f,  "CODEC",   "deblocking filter strength") \
+  X(codec_debug,        0.f,    0.f,    3.f,    1.f,    "CODEC",   "0 off, 1 block grid + quantiser, 2 prediction error, 3 chroma only") \
+  X(grade_contrast,     1.f,    0.5f,   2.f,    0.01f,  "GRADE",   "stage 12: contrast around mid grey") \
+  X(grade_saturation,   1.f,    0.f,    2.f,    0.01f,  "GRADE",   "stage 12: saturation") \
+  X(grade_vibrance,     0.f,    -1.f,   1.f,    0.01f,  "GRADE",   "stage 12: saturation that spares already saturated colours") \
+  X(grade_lift,         0.f,    -0.2f,  0.2f,   0.002f, "GRADE",   "stage 12: lift (shadows)") \
+  X(grade_gamma,        1.f,    0.5f,   2.f,    0.01f,  "GRADE",   "stage 12: gamma (midtones)") \
+  X(grade_gain,         1.f,    0.5f,   2.f,    0.01f,  "GRADE",   "stage 12: gain (highlights)") \
+  X(grade_temp,         0.f,    -1.f,   1.f,    0.01f,  "GRADE",   "stage 12: warm (+) / cool (-) grade") \
+  X(grade_tint,         0.f,    -1.f,   1.f,    0.01f,  "GRADE",   "stage 12: magenta (+) / green (-) grade") \
+  X(grade_shadow_hue,   210.f,  0.f,    360.f,  1.f,    "GRADE",   "stage 12: split toning, shadow hue in degrees") \
+  X(grade_shadow_amt,   0.f,    0.f,    0.2f,   0.002f, "GRADE",   "stage 12: split toning, shadow amount") \
+  X(grade_highlight_hue,40.f,   0.f,    360.f,  1.f,    "GRADE",   "stage 12: split toning, highlight hue in degrees") \
+  X(grade_highlight_amt,0.f,    0.f,    0.2f,   0.002f, "GRADE",   "stage 12: split toning, highlight amount") \
+  X(grade_dither,       1.f,    0.f,    1.f,    1.f,    "GRADE",   "stage 12: 8x8 ordered dither before the 8-bit output (no banding, fixed pattern)") \
   X(fov,                90.f,   50.f,   130.f,  1.f,    "PLAYER",  "horizontal field of view in degrees") \
   X(sens,               2.f,    0.1f,   20.f,   0.05f,  "PLAYER",  "mouse sensitivity (quake units)") \
   X(move_speed,         6.f,    1.f,    20.f,   0.1f,   "PLAYER",  "run speed in m/s (shift sprints)") \
@@ -324,6 +362,7 @@ static void (*conGraph)() = 0;
 static void (*conLens)() = 0;
 static void (*conSensor)() = 0;
 static void (*conCamera)() = 0;
+static void (*conImage)() = 0;
 static void (*conRefocus)() = 0;
 
 static void conPrint(const char* fmt, ...) {
@@ -339,7 +378,7 @@ static void conExec(const char* line) {
   if (n <= 0) return;
   conPrint("> %s", line);
   if (!_stricmp(a0, "help")) {
-    conPrint("commands: help, pipeline, graph, lens, sensor, camera, af, cvars [filter], reset [name|all], save, clear, bot, quit");
+    conPrint("commands: help, pipeline, graph, lens, sensor, camera, af, image, cvars [filter], reset [name|all], save, clear, bot, quit");
     conPrint("<cvar> shows it, <cvar> <value> sets it. Tab completes, up/down for history.");
     conPrint("Or drag the sliders on the right (wheel nudges, right click resets).");
   } else if (!_stricmp(a0, "cvars")) {
@@ -359,6 +398,7 @@ static void conExec(const char* line) {
   else if (!_stricmp(a0, "lens")) { if (conLens) conLens(); }
   else if (!_stricmp(a0, "sensor")) { if (conSensor) conSensor(); }
   else if (!_stricmp(a0, "camera")) { if (conCamera) conCamera(); }
+  else if (!_stricmp(a0, "image")) { if (conImage) conImage(); }
   else if (!_stricmp(a0, "af")) { if (conRefocus) conRefocus(); conPrint("autofocus restarted"); }
   else if (!_stricmp(a0, "bot")) { if (conSpawnBot) conSpawnBot(); conPrint("bot respawned in front of you"); }
   else {
