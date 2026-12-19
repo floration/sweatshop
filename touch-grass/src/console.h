@@ -1,4 +1,4 @@
-// Cvars, the Determination UI font, the per-category menus (F keys), and the debug console (`): a command line on the left and a slider for
+// Cvars, the Minecraftia UI font, the per-category menus (F keys), and the debug console (`): a command line on the left and a slider for
 // every cvar on the right. Everything is saved to touchgrass.cfg next to the exe.
 #pragma once
 
@@ -292,11 +292,12 @@ static void cvLoad() {
 }
 
 // ---------------------------------------------------------------------------------------------------------------
-// Font: Determination at its 12px base size, rasterised once by GDI (no antialiasing) into a 16x6 grid of 32x32 cells.
-// Cell 95 (char 127) is solid white and is used for every box and slider.
+// Font: Minecraftia (base size 8px) used at 12px, rasterised once by GDI without antialiasing into a 16x6 grid of
+// 32x32 cells. Cell 95 (char 127) is solid white and is used for every box and slider.
 static const u8 FONT_TTF[] = {
-#include "font_determination.inc"
+#include "font_minecraftia.inc"
 };
+static const int FONT_PX = 12;
 static const int FA_W = 512, FA_H = 192, FA_CELL = 32;
 struct FontInfo { int h, top, base; int adv[96]; };
 static FontInfo FI;
@@ -325,7 +326,7 @@ static void fontBuild() {
   }
   DWORD nf = 0;
   if (!face[0] || !AddFontMemResourceEx((void*)FONT_TTF, (DWORD)N, 0, &nf)) return;
-  HFONT f = CreateFontW(-12, 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET, OUT_TT_PRECIS, CLIP_DEFAULT_PRECIS, NONANTIALIASED_QUALITY, DEFAULT_PITCH | FF_DONTCARE, face);
+  HFONT f = CreateFontW(-FONT_PX, 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET, OUT_TT_PRECIS, CLIP_DEFAULT_PRECIS, NONANTIALIASED_QUALITY, DEFAULT_PITCH | FF_DONTCARE, face);
   if (!f) return;
   HDC dc = CreateCompatibleDC(0);
   BITMAPINFO bi = {}; bi.bmiHeader.biSize = sizeof bi.bmiHeader; bi.bmiHeader.biWidth = 64; bi.bmiHeader.biHeight = -64;
@@ -374,6 +375,8 @@ static void uiRect(float x, float y, float w, float h, u32 c) {
   float u = (15 * FA_CELL + 16) / (float)FA_W, v = (5 * FA_CELL + 16) / (float)FA_H;
   uiQuad(x, y, w, h, u, v, u, v, c);
 }
+// a line of text: the capitals plus room for descenders and a gap (unscaled pixels)
+static int uiLineH() { return tmax(13, (FI.base - FI.top) + 5); }
 static int textW(const char* s) {
   int w = 0;
   for (; *s; s++) { int c = (u8)*s - 32; if (c < 0 || c >= 95) c = '?' - 32; w += FI.adv[c]; }
@@ -443,7 +446,8 @@ static int menuFromKey(WPARAM vk, bool shift) {
   int m = s + (shift ? MENU_KEYS : 0);
   return m < menuCount ? m : -1;
 }
-static float bindBarH() { return CV(show_binds) > 0.5f ? (float)(2 * 15 + 8) * uiK : 0.f; }
+static int uiLineH();
+static float bindBarH() { return CV(show_binds) > 0.5f ? (float)(2 * (uiLineH() + 2) + 8) * uiK : 0.f; }
 // the binds along the bottom: first bank on one row, the SHIFT bank on the next. The open menu is highlighted.
 static void bindBarDraw(int W, int H) {
   if (CV(show_binds) < 0.5f) return;
@@ -459,12 +463,13 @@ static void bindBarDraw(int W, int H) {
     }
     if (!cnt) continue;
     float gap = tmax(6.f * k, tmin(22.f * k, (W - 20.f * k - total) / tmax(1, cnt - 1)));
-    float x = 10.f * k, y = y0 + 5.f * k + row * 15.f * k + 2 * k;
+    float lh = (float)(uiLineH() + 2) * k;
+    float x = 10.f * k, y = y0 + 5.f * k + row * lh + 2 * k;
     for (int m = row * MENU_KEYS; m < tmin(menuCount, (row + 1) * MENU_KEYS); m++) {
       char b[16]; menuBind(m, b, sizeof b);
       bool on = con.open && con.menu == m;
       float w = textW(b) + 4 * k + textW(menuName[m]);
-      if (on) uiRect(x - 3 * k, y - 3 * k, w + 6 * k, 14.f * k, rgba(130, 190, 90, 120));
+      if (on) uiRect(x - 3 * k, y - 3 * k, w + 6 * k, lh, rgba(130, 190, 90, 120));
       x += uiText(x, y, rgba(255, 230, 140), b) + 4 * k;
       x += uiText(x, y, on ? rgba(255, 255, 255) : rgba(200, 210, 190), menuName[m]) + gap;
     }
@@ -568,13 +573,15 @@ static void conKey(WPARAM k) {
 struct UiMouse { float x, y; bool down, pressed, rpressed; int wheel; };
 
 static void conDraw(int W, int H, const UiMouse& m, double now, const char* stats) {
-  int k = uiK, LH = 13 * k;
+  int k = uiK, LH = uiLineH() * k;
   H -= (int)bindBarH();   // the key binds keep the bottom of the screen
   // ---- slider panel, right side, full height
-  float PW = tmin(W * 0.45f, 470.f * k), px = W - PW;
+  static float longest = 0;   // the widest cvar name, so names never run into their sliders
+  if (longest <= 0) for (int i = 0; i < CV_COUNT; i++) longest = tmax(longest, (float)textW(CVDEF[i].name) / uiK);
+  float nameW = (longest + 10.f) * k, valW = (float)textW("51200") + 12.f * k;
+  float PW = tmin(W * 0.5f, nameW + valW + 300.f * k), px = W - PW;
   uiRect(px, 0, PW, (float)H, rgba(8, 12, 8, 215));
   uiRect(px, 0, (float)k, (float)H, rgba(120, 170, 90, 200));
-  float nameW = 150.f * k, valW = 54.f * k;
   float bx = px + 12 * k + nameW, bw = PW - nameW - valW - 30 * k;
   int rowH = LH + 3 * k;
   // rows: group headers + cvars

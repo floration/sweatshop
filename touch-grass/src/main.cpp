@@ -901,6 +901,8 @@ static void buildUI(int W, int H, double now) {
   ui.clear();
   uiK = H >= 1400 ? 2 : 1;
   int k = uiK;
+  const float LHk = uiLineH() * (float)k;   // one line of debug text
+  const float BOT = H - bindBarH();         // the bottom of the free screen, above the key binds
   float cx = floorf(W * 0.5f), cy = floorf(H * 0.5f);
   {  // the crosshair sits where the head aims, which the camera rig may have swayed off centre
     float s = 1.f;   // render UV -> output (the lens renders wider than it shows); near the centre this is enough
@@ -931,8 +933,8 @@ static void buildUI(int W, int H, double now) {
     std::vector<std::string> l;
     l.push_back(LD[tmin(4, (int)CV(lens_debug))]);
     lensLines(l);
-    float y = H - 30.f * k - 13.f * k * (l.size() + 1);
-    for (auto& s : l) { uiText(10.f * k, y, rgba(255, 230, 120), s.c_str()); y += 13.f * k; }
+    float y = BOT - 30.f * k - LHk * (l.size() + 1);
+    for (auto& s : l) { uiText(10.f * k, y, rgba(255, 230, 120), s.c_str()); y += LHk; }
   }
   if (CV(sensor_debug) > 0.5f && !con.open) {
     static const char* SD[6] = {"", "RAW BAYER MOSAIC", "NOISE ONLY (X SENSOR_DEBUG_GAIN, AROUND MID GREY)",
@@ -941,8 +943,8 @@ static void buildUI(int W, int H, double now) {
     std::vector<std::string> l;
     l.push_back(SD[tmin(5, (int)CV(sensor_debug))]);
     sensorLines(l);
-    float y = 30.f * k + (CV(show_pipeline) > 0.5f ? 13.f * k * 13 : 0.f);
-    for (auto& s : l) { uiText(10.f * k, y, rgba(150, 220, 255), s.c_str()); y += 13.f * k; }
+    float y = 30.f * k + (CV(show_pipeline) > 0.5f ? LHk * 13 : 0.f);
+    for (auto& s : l) { uiText(10.f * k, y, rgba(150, 220, 255), s.c_str()); y += LHk; }
   }
   int cd = (int)(CV(camera_debug) + 0.5f);
   auto outline = [&](float x, float y, float w, float h, u32 c) {
@@ -998,8 +1000,8 @@ static void buildUI(int W, int H, double now) {
     l.push_back(CD[tmin(3, cd)]);
     cameraLines(l);
     weatherLines(l);
-    float y = H - 30.f * k - 13.f * k * (l.size() + 1) - (CV(lens_debug) > 0.5f ? 13.f * k * 6 : 0.f);
-    for (auto& s : l) { uiText(10.f * k, y, rgba(200, 255, 170), s.c_str()); y += 13.f * k; }
+    float y = BOT - 30.f * k - LHk * (l.size() + 1) -(CV(lens_debug) > 0.5f ? LHk * 6 : 0.f);
+    for (auto& s : l) { uiText(10.f * k, y, rgba(200, 255, 170), s.c_str()); y += LHk; }
   }
   if ((CV(dip_debug) > 0.5f || CV(codec_debug) > 0.5f) && !con.open) {
     static const char* DD[5] = {"", "BLOOM ONLY", "HALATION ONLY (X4)", "TONE CURVE: X = SCENE STOPS AROUND MID GREY, Y = OUTPUT (BLUE = CLIP)", "SHARPENING DETAIL"};
@@ -1009,8 +1011,8 @@ static void buildUI(int W, int H, double now) {
     if (CV(dip_debug) > 0.5f) l.push_back(DD[tmin(4, (int)CV(dip_debug))]);
     if (CV(codec_debug) > 0.5f) l.push_back(CDD[tmin(3, (int)CV(codec_debug))]);
     imageLines(l);
-    float y = 30.f * k + (CV(show_pipeline) > 0.5f ? 13.f * k * 13 : 0.f) + (CV(sensor_debug) > 0.5f ? 13.f * k * 7 : 0.f);
-    for (auto& s : l) { uiText(10.f * k, y, rgba(255, 190, 230), s.c_str()); y += 13.f * k; }
+    float y = 30.f * k + (CV(show_pipeline) > 0.5f ? LHk * 13 : 0.f) + (CV(sensor_debug) > 0.5f ? LHk * 7 : 0.f);
+    for (auto& s : l) { uiText(10.f * k, y, rgba(255, 190, 230), s.c_str()); y += LHk; }
   }
   if (CV(camera_hud) > 0.5f && !con.open) {   // the viewfinder line
     const CameraState& C = CAM;
@@ -1021,21 +1023,28 @@ static void buildUI(int W, int H, double now) {
     snprintf(b, sizeof b, "%s   F%.1f   ISO %d   %+.1f   %s%.0fK   %s %s%s", sh, C.fstop, (int)(C.isoGain * CV(sensor_base_iso) + 0.5f),
              CV(ae_mode) > 0.5f ? CV(exposure_ev) - C.missStops : log2f(C.gain), CV(awb_mode) > 0.5f ? "AWB " : "", C.wbK, af, fd,
              fabsf(C.missStops) > 0.05f && CV(ae_mode) > 0.5f ? "   !" : "");
-    uiText(W - textW(b) - 10.f * k, H - 20.f * k, rgba(255, 255, 255, 230), b);
+    uiText(W - textW(b) - 10.f * k, BOT - 20.f * k, rgba(255, 255, 255, 230), b);
   }
   if (CV(show_pipeline) > 0.5f && !con.open) {
     float y = 30.f * k;
-    uiRect(4.f * k, y - 6.f * k, 520.f * k, 13.f * k * 12 + 10.f * k, rgba(0, 0, 0, 120));
+    // columns sized from the font: stage name, ON/OFF, GPU time, note
+    float c1 = 0, c3 = 0;
+    for (int i = 0; i < 12; i++) {
+      char num[48]; snprintf(num, sizeof num, "%2d %s", i + 1, STAGE_NAME[i]);
+      c1 = tmax(c1, (float)textW(num)); c3 = tmax(c3, (float)textW(STAGE_NOTE[i]));
+    }
+    float x1 = 10.f * k + c1 + 12.f * k, x2 = x1 + textW("OFF") + 12.f * k, x3 = x2 + textW("00.000 MS") + 12.f * k;
+    uiRect(4.f * k, y - 6.f * k, x3 + c3 + 2.f * k, LHk * 12 + 10.f * k, rgba(0, 0, 0, 120));
     for (int i = 0; i < 12; i++) {
       char tm[32];
       bool off = !stageInfo(i, tm, sizeof tm);
       char num[48]; snprintf(num, sizeof num, "%2d %s", i + 1, STAGE_NAME[i]);
       u32 c = off ? rgba(130, 130, 130) : rgba(255, 255, 255);
       uiText(10.f * k, y, c, num);
-      uiText(10.f * k + 230.f * k, y, off ? rgba(200, 90, 80) : rgba(140, 220, 120), off ? "OFF" : "ON");
-      uiText(10.f * k + 260.f * k, y, c, tm);
-      uiText(10.f * k + 320.f * k, y, rgba(170, 180, 165), STAGE_NOTE[i]);
-      y += 13.f * k;
+      uiText(x1, y, off ? rgba(200, 90, 80) : rgba(140, 220, 120), off ? "OFF" : "ON");
+      uiText(x2, y, c, tm);
+      uiText(x3, y, rgba(170, 180, 165), STAGE_NOTE[i]);
+      y += LHk;
     }
   }
   if (now < hintUntil && !con.open) {

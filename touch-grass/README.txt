@@ -355,4 +355,6 @@ Run build.bat. It finds Visual Studio / Build Tools with vswhere (falls back to 
 shaders if the Vulkan SDK's glslc is installed (otherwise it uses the committed SPIR-V in src\spv), rebakes
 the grass maps when the scan or the bake script has changed, builds touchgrass.exe and copies it to
 touchgrass_prebuilt.exe. Raw C++17 and Vulkan (vulkan-1.dll is loaded at run time), Win32, no libraries.
-The UI font is Determination (assets\determination.ttf, baked into the exe).
+The settings / debug font is goochie's Minecraftia (assets\minecraftia.ttf, from uploads\, baked into the exe):
+base size 8px, drawn at 12px without antialiasing. Panels, line spacing and the pipeline table size themselves
+from the font.

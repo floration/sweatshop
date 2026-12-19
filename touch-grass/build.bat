@@ -6,11 +6,12 @@ cd /d "%~dp0"
 rem The vendored Vulkan headers come from a sibling project the first time (they are committed afterwards).
 if not exist vkheaders\vulkan\vulkan_core.h if exist ..\murk\vkheaders xcopy /e /i /q /y ..\murk\vkheaders vkheaders >nul
 if not exist vkheaders\vulkan\vulkan_core.h (echo BUILD FAILED: vkheaders missing & exit /b 1)
-rem The UI font (Determination) is baked into the exe: assets\determination.ttf becomes src\font_determination.inc
+rem The settings / debug UI font (Minecraftia, goochie's pick) is baked into the exe: assets\minecraftia.ttf becomes
+rem src\font_minecraftia.inc
 if not exist assets mkdir assets
-if not exist assets\determination.ttf if exist ..\mindfuck-sp\assets\determination.ttf copy /y ..\mindfuck-sp\assets\determination.ttf assets\determination.ttf >nul
-if not exist src\font_determination.inc powershell -NoProfile -Command "$b=[IO.File]::ReadAllBytes('assets\determination.ttf'); $s=New-Object Text.StringBuilder; for($i=0;$i -lt $b.Length;$i++){ [void]$s.Append($b[$i]).Append(','); if($i %% 32 -eq 31){ [void]$s.Append([char]10) } }; [IO.File]::WriteAllText('src\font_determination.inc', $s.ToString())"
-if not exist src\font_determination.inc (echo BUILD FAILED: font missing & exit /b 1)
+if not exist assets\minecraftia.ttf if exist uploads\Minecraftia-Regular.ttf copy /y uploads\Minecraftia-Regular.ttf assets\minecraftia.ttf >nul
+if not exist src\font_minecraftia.inc powershell -NoProfile -Command "$b=[IO.File]::ReadAllBytes('assets\minecraftia.ttf'); $s=New-Object Text.StringBuilder; for($i=0;$i -lt $b.Length;$i++){ [void]$s.Append($b[$i]).Append(','); if($i %% 32 -eq 31){ [void]$s.Append([char]10) } }; [IO.File]::WriteAllText('src\font_minecraftia.inc', $s.ToString())"
+if not exist src\font_minecraftia.inc (echo BUILD FAILED: font missing & exit /b 1)
 rem Grass blade maps (albedo, normal, roughness) from the scan in uploads\, only when the scan or the script changed.
 powershell -NoProfile -ExecutionPolicy Bypass -File tools_bake_grass.ps1 || (echo BUILD FAILED: grass texture bake & exit /b 1)
 set "GLSLC="
