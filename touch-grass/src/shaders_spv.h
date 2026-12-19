@@ -57,4 +57,10 @@ SPV(spv_codec_frag, x)
 SPV(spv_grade_frag, x)
 #include "spv/grade.frag.inc"
 ;
+SPV(spv_depth_resolve_frag, x)
+#include "spv/depth_resolve.frag.inc"
+;
+SPV(spv_bufview_frag, x)
+#include "spv/bufview.frag.inc"
+;
 #undef SPV

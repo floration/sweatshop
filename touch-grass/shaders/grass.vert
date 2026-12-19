@@ -17,6 +17,27 @@ layout(location = 4) out vec3 vB;
 layout(location = 5) out vec4 vTint;     // rgb tint, ambient occlusion
 layout(location = 6) flat out float vLayer;
 layout(location = 7) out float vH;        // 0 base .. 1 tip
+layout(location = 8) out vec4 vCur;       // clip position now and last frame, for the velocity buffer
+layout(location = 9) out vec4 vPrev;
+
+// The time-dependent part of the tip displacement: waves, gusts, flutter.
+vec3 windAt(vec2 xz, vec3 fdir, float hA, float hB, float t, out float gust) {
+  vec2 wd = u.w0.xy;
+  float k = 6.2831853 / max(u.w1.x, 0.01);
+  float wave = 0.55 + 0.45 * sin((dot(xz, wd) - t * u.w0.w) * k + hA * 0.6);
+  gust = smoothstep(0.35, 0.8, fbm((xz - wd * t * u.w0.w) / max(u.w1.z, 0.01)));
+  vec2 wv = wd * (u.w0.z * wave + u.w1.y * gust);
+  return vec3(wv.x, 0.0, wv.y) + fdir * (u.w1.w * sin(t * (6.0 + hB * 5.0) + hA * 40.0) * (0.3 + u.w0.z + gust * u.w1.y));
+}
+// A point on the blade's centre line at height fraction s, for tip displacement D (in blade lengths).
+vec3 bladeAt(vec3 base, vec3 D, float len, float s, out vec3 tang) {
+  float dlen = length(D);
+  if (dlen > 0.92) D *= 0.92 / dlen;
+  D *= len;
+  float hv = sqrt(max(len * len - dot(D, D) * 0.75, 0.04 * len * len));
+  tang = normalize(vec3(0.0, hv, 0.0) + D * (2.0 * s));
+  return base + vec3(0.0, hv * s, 0.0) + D * (s * s);
+}
 
 void main() {
   uint i = uint(gl_InstanceIndex);
@@ -45,17 +66,8 @@ void main() {
   float len = u.gA.x * (1.0 + (hB * 2.0 - 1.0) * u.gA.y) * fadeIn;
   float layer = u.gE.x < 0.0 ? min(floor(hC * 3.0), 2.0) : u.gE.x;
 
-  // tip displacement: random lean, wind, gusts, flutter, players
+  // tip displacement: random lean and players (still), wind, gusts and flutter (moving)
   vec3 D = fdir * ((hD * 2.0 - 1.0) * u.gB.w);
-  vec2 wd = u.w0.xy;
-  float t = u.camPos.w;
-  float k = 6.2831853 / max(u.w1.x, 0.01);
-  float wave = 0.55 + 0.45 * sin((dot(xz, wd) - t * u.w0.w) * k + hA * 0.6);
-  float gust = fbm((xz - wd * t * u.w0.w) / max(u.w1.z, 0.01));
-  gust = smoothstep(0.35, 0.8, gust);
-  vec2 wv = wd * (u.w0.z * wave + u.w1.y * gust);
-  D += vec3(wv.x, 0.0, wv.y);
-  D += fdir * (u.w1.w * sin(t * (6.0 + hB * 5.0) + hA * 40.0) * (0.3 + u.w0.z + gust * u.w1.y));
   float ao = 1.0;
   for (int p = 0; p < 8; p++) {
     vec4 pl = u.players[p];
@@ -72,21 +84,26 @@ void main() {
     float sh = smoothstep(pl.w * 2.2, pl.w * 0.4, dl) * clamp(1.0 - pl.y / 2.0, 0.0, 1.0);
     ao *= 1.0 - 0.55 * sh;
   }
-  float dlen = length(D);
-  if (dlen > 0.92) D *= 0.92 / dlen;
-  D *= len;
-  float hv = sqrt(max(len * len - dot(D, D) * 0.75, 0.04 * len * len));
+  float gust;
+  vec3 Dnow = D + windAt(xz, fdir, hA, hB, u.camPos.w, gust);
 
   int segs = int(pc.lod.x);
   int vi = gl_VertexIndex;
   float side = float(vi & 1);
   float s = float(vi >> 1) / float(segs);
   vec3 base = vec3(xz.x, 0.0, xz.y);
-  vec3 c = base + vec3(0.0, hv * s, 0.0) + D * (s * s);
-  vec3 tang = normalize(vec3(0.0, hv, 0.0) + D * (2.0 * s));
+  vec3 tang;
+  vec3 c = bladeAt(base, Dnow, len, s, tang);
   float w = u.gA.z * wideK;
-  vec3 pos = c + rdir * ((side - 0.5) * w);
+  vec3 across = rdir * ((side - 0.5) * w);
+  vec3 pos = c + across;
   vec3 n = normalize(cross(rdir, tang));
+  // where this vertex was last frame (the wind evaluated at last frame's time), for motion vectors
+  vec3 prevPos = pos;
+  if (u.tm.z > 0.5) {
+    float g2; vec3 t2;
+    prevPos = bladeAt(base, D + windAt(xz, fdir, hA, hB, u.tm.x, g2), len, s, t2) + across;
+  }
 
   // colour variation: per blade, and big soft lawn patches
   float lawnP = fbm(xz * 0.12 + 3.7) - 0.5;
@@ -102,4 +119,6 @@ void main() {
   vLayer = layer;
   vH = s;
   gl_Position = u.viewProj * vec4(pos, 1.0);
+  vCur = gl_Position;
+  vPrev = u.prevViewProj * vec4(prevPos, 1.0);
 }

@@ -23,7 +23,7 @@ Debug console
 Left: a command line. Right: a slider for every setting.
   - drag a slider, mouse wheel over it to nudge, right click to reset it to default
   - the white tick on each slider marks the default, changed settings show in yellow
-  - commands: help, cvars [filter], reset [name|all], save, clear, bot, quit
+  - commands: help, pipeline, graph, cvars [filter], reset [name|all], save, clear, bot, quit
   - <name> prints a setting, <name> <value> sets it. Tab completes, up/down is history.
 Settings are saved to touchgrass.cfg next to the exe when the console closes.
 
@@ -43,7 +43,7 @@ GPU time.
    2  Physically Based Lighting    sun: wrapped diffuse, GGX specular, translucency               lighting.glsl
    3  GI & Reflections             sky hemisphere light + sky reflection (placeholder)           lighting.glsl
    4  Volumetrics & Atmosphere     analytic sky + distance fog                                    common.glsl
-   5  HDR Scene Buffer             RGBA16F linear radiance + R16F view distance, 4x MSAA resolved
+   5  HDR Scene Buffer             RGBA16F radiance, RG16F velocity, D32 depth -> R32F linear depth
    6  Camera Lens Simulation       own pass, placeholder (DoF, bloom, flares, vignetting)        lens.frag
    7  Optical Aberrations          own pass, placeholder (chromatic aberration, distortion)      optics.frag
    8  Sensor Simulation            own pass, placeholder (noise, Bayer, rolling shutter)         sensor.frag
@@ -51,11 +51,28 @@ GPU time.
   10  Digital Image Processing     the tone curve (ACES fit), HDR -> display                     dip.frag
   11  Video Compression Simulation own pass, placeholder (chroma subsampling, DCT blocks)        codec.frag
   12  Color Grading & Output       contrast, saturation, sRGB out, then the UI on top            grade.frag
-Stages 1-4 share one scene pass and write HDR radiance (no tone mapping) into the stage 5 buffer. Each stage
-from 6 to 11 is its own fullscreen pass. They hand the image along between two RGBA16F buffers and can each
-be switched off (stage_lens, stage_optics, stage_sensor, stage_exposure, stage_dip, stage_codec). A stage
-that is off is skipped completely. Stage 12 always runs. Every post stage can also read the scene's view
-distance (for depth of field and the like).
+Stages 1-4 share one scene pass (4x MSAA) and write into the stage 5 buffers:
+  - HDR framebuffer: RGBA16F linear radiance, no tone mapping. Everything up to stage 11 stays floating point.
+  - velocity buffer: RG16F screen motion per pixel (UV units, now minus last frame). Covers the camera, the
+    pills and the grass swaying in the wind (motion_wind 0 leaves the wind out).
+  - depth buffer: D32 reverse-Z. A resolve pass turns it into R32F linear depth in metres, keeping the
+    nearest sample per pixel.
+Stages 6-11 are post effects: each is one fullscreen shader, listed in POST_FX in main.cpp with the stage 5
+buffers it reads (shaders/post_common.glsl has the helpers: depthAt, velocityAt, worldPosAt, sceneHDR).
+Each can be switched off (stage_lens, stage_optics, stage_sensor, stage_exposure, stage_dip, stage_codec).
+Stage 12 always runs.
+
+The render graph (src/rgraph.h) wires it all up. Every frame the passes declare what they write and read;
+the graph then
+  - drops passes nobody needs (a switched-off stage isn't in the frame at all; the depth resolve only runs
+    when something reads depth),
+  - gives every texture an image from a pool and reuses images once a texture is finished with,
+  - builds and caches the render passes and framebuffers, picks load/store ops (an MSAA buffer that is only
+    resolved is never written to memory), and puts the barriers between passes,
+  - times every pass on the GPU.
+Console: "graph" lists the passes (and which got culled), the textures and the pooled images with GPU ms.
+show_buffer shows a stage 5 buffer on screen: 1 depth, 2 velocity (hue = direction, velocity_view_scale
+amplifies it), 3 the raw HDR scene, 4 HDR overexposure (red above 1.0, magenta above 16).
 
 How the grass works
 -------------------

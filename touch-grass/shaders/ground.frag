@@ -4,8 +4,10 @@
 #include "lighting.glsl"
 // Soil and thatch under the lawn: dark, so gaps between blades read as depth, not holes.
 layout(location = 0) in vec3 vPos;
+layout(location = 1) in vec4 vCur;
+layout(location = 2) in vec4 vPrev;
 layout(location = 0) out vec4 outC;
-layout(location = 1) out float outDist;
+layout(location = 1) out vec2 outVel;
 void main() {
   vec2 p = vPos.xz;
   float n = fbm(p * 1.7) * 0.6 + fbm(p * 9.0) * 0.4;
@@ -18,5 +20,5 @@ void main() {
   }
   s.shadow = s.ao * 0.6;   // mostly under grass
   outC = vec4(shadeScene(s, vPos), 1.0);
-  outDist = length(vPos - u.camPos.xyz);
+  outVel = motionVector(vCur, vPrev);
 }

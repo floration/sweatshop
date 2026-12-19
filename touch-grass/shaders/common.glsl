@@ -5,17 +5,20 @@
 //   2  Physically Based Lighting        scene pass: directLight()                            (lighting.glsl)
 //   3  Global Illumination & Reflections scene pass: indirectLight()                         (lighting.glsl)
 //   4  Volumetrics & Atmospheric Effects scene pass: atmosphere(), skyColor()               (this file)
-//   5  HDR Scene Buffer                 RGBA16F linear radiance + R16F view distance, MSAA resolved
+//   5  HDR Scene Buffer                 the G-buffer the post chain reads: RGBA16F radiance, RG16F velocity
+//                                       (both MSAA resolved), D32 depth resolved to R32F linear depth
 //   6  Camera Lens Simulation           post pass lens.frag
 //   7  Optical Aberrations              post pass optics.frag
 //   8  Sensor Simulation                post pass sensor.frag
 //   9  Exposure & White Balance         post pass exposure.frag
 //  10  Digital Image Processing         post pass dip.frag      (tone curve: HDR -> display)
 //  11  Video Compression Simulation     post pass codec.frag
-//  12  Color Grading & Output           final pass grade.frag -> swapchain, then the UI on top
-// Stages 6-11 can each be switched off (stage_* cvars); a switched-off stage costs nothing.
+//  12  Color Grading & Output           final pass grade.frag -> swapchain, then the UI pass on top
+// The passes and textures are wired by the render graph (src/rgraph.h); stages 6-11 can each be switched off
+// (stage_* cvars) and a switched-off stage is not in the graph at all.
 layout(set = 0, binding = 0) uniform U {
   mat4 viewProj;
+  mat4 prevViewProj;  // last frame's, for motion vectors
   vec4 camPos;    // xyz, time (s)
   vec4 camRight;  // xyz, tan(half fov x)
   vec4 camUp;     // xyz, tan(half fov y)
@@ -36,7 +39,16 @@ layout(set = 0, binding = 0) uniform U {
   vec4 post1;     // stage 12: contrast, saturation, 0, 0
   vec4 post2;     // stages 6-8 (reserved)
   vec4 post3;     // stages 10-11 (reserved)
+  vec4 tm;        // last frame's time (s), frame dt, grass wind in velocity (0/1), near plane (m)
+  vec4 dbg;       // show_buffer mode, velocity view scale, 0, 0
 } u;
+
+// Velocity buffer convention: screen-space motion in UV units, current minus previous, so the pixel at uv was at
+// uv - velocity last frame.
+vec2 motionVector(vec4 curClip, vec4 prevClip) {
+  if (curClip.w <= 1e-5 || prevClip.w <= 1e-5) return vec2(0.0);
+  return (curClip.xy / curClip.w - prevClip.xy / prevClip.w) * 0.5;
+}
 
 uint pcg(uint v) {
   uint s = v * 747796405u + 2891336453u;

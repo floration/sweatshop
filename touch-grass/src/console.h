@@ -46,6 +46,9 @@
   X(stage_dip,          1.f,    0.f,    1.f,    1.f,    "PIPELINE","stage 10 digital image processing (the tone curve: off = raw clipped HDR)") \
   X(stage_codec,        0.f,    0.f,    1.f,    1.f,    "PIPELINE","stage 11 video compression simulation (placeholder pass for now)") \
   X(show_pipeline,      0.f,    0.f,    1.f,    1.f,    "PIPELINE","list the 12 stages with GPU times in the corner") \
+  X(show_buffer,        0.f,    0.f,    4.f,    1.f,    "PIPELINE","look at a frame buffer: 0 final, 1 depth, 2 velocity, 3 raw HDR scene, 4 HDR overexposure") \
+  X(motion_wind,        1.f,    0.f,    1.f,    1.f,    "PIPELINE","velocity buffer includes the grass moving in the wind (0 = camera/objects only)") \
+  X(velocity_view_scale,20.f,   1.f,    200.f,  1.f,    "PIPELINE","show_buffer 2: how much to amplify motion vectors") \
   X(exposure_ev,        0.f,    -6.f,   6.f,    0.05f,  "CAMERA",  "stage 9: exposure in stops") \
   X(wb_temp,            6500.f, 2000.f, 12000.f,50.f,   "CAMERA",  "stage 9: white balance in K, set like a camera (lower = bluer picture)") \
   X(wb_tint,            0.f,    -1.f,   1.f,    0.01f,  "CAMERA",  "stage 9: white balance tint (+ magenta, - green)") \
@@ -249,6 +252,7 @@ static Console con;
 static bool wantQuit = false;
 static void (*conSpawnBot)() = 0;
 static void (*conPipeline)() = 0;
+static void (*conGraph)() = 0;
 
 static void conPrint(const char* fmt, ...) {
   char b[512]; va_list a; va_start(a, fmt); vsnprintf(b, sizeof b, fmt, a); va_end(a);
@@ -263,7 +267,7 @@ static void conExec(const char* line) {
   if (n <= 0) return;
   conPrint("> %s", line);
   if (!_stricmp(a0, "help")) {
-    conPrint("commands: help, pipeline, cvars [filter], reset [name|all], save, clear, bot, quit");
+    conPrint("commands: help, pipeline, graph, cvars [filter], reset [name|all], save, clear, bot, quit");
     conPrint("<cvar> shows it, <cvar> <value> sets it. Tab completes, up/down for history.");
     conPrint("Or drag the sliders on the right (wheel nudges, right click resets).");
   } else if (!_stricmp(a0, "cvars")) {
@@ -279,6 +283,7 @@ static void conExec(const char* line) {
   else if (!_stricmp(a0, "clear")) con.log.clear();
   else if (!_stricmp(a0, "quit") || !_stricmp(a0, "exit")) wantQuit = true;
   else if (!_stricmp(a0, "pipeline")) { if (conPipeline) conPipeline(); }
+  else if (!_stricmp(a0, "graph")) { if (conGraph) conGraph(); }
   else if (!_stricmp(a0, "bot")) { if (conSpawnBot) conSpawnBot(); conPrint("bot respawned in front of you"); }
   else {
     int id = cvFind(a0);

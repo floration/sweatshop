@@ -3,11 +3,18 @@
 #include "common.glsl"
 // A capsule built from gl_VertexIndex: NU around, NV+1 bands from top pole to bottom pole, the middle band is the
 // straight cylinder part. 6 vertices per quad.
-layout(push_constant) uniform PC { vec4 pos; vec4 col; vec4 size; } pc;   // pos: feet xyz, yaw; size: radius, height
+layout(push_constant) uniform PC { vec4 pos; vec4 col; vec4 size; vec4 prev; } pc;   // pos: feet xyz, yaw; size: radius, height; prev: last frame's pos
 layout(location = 0) out vec3 vPos;
 layout(location = 1) out vec3 vN;
 layout(location = 2) out vec3 vLocal;
+layout(location = 3) out vec4 vCur;
+layout(location = 4) out vec4 vPrev;
 const int NU = 32, NV = 16;
+vec3 place(vec3 lp, vec4 feetYaw) {   // local +z faces the yaw direction
+  float cy = cos(feetYaw.w), sy = sin(feetYaw.w);
+  vec2 rz = mat2(cy, -sy, sy, cy) * lp.xz;
+  return feetYaw.xyz + vec3(rz.x, lp.y + pc.size.y * 0.5, rz.y);
+}
 void main() {
   int q = gl_VertexIndex / 6, c = gl_VertexIndex % 6;
   int iu = q % NU, iv = q / NU;
@@ -20,14 +27,13 @@ void main() {
   float ph = float(bu) / float(NU) * 6.2831853;
   vec3 n = vec3(sin(th) * cos(ph), cos(th), sin(th) * sin(ph));
   vec3 lp = n * r + vec3(0.0, yo, 0.0);
+  vec3 wp = place(lp, pc.pos);
   float cy = cos(pc.pos.w), sy = sin(pc.pos.w);
-  // local +z faces the yaw direction
-  mat2 rot = mat2(cy, -sy, sy, cy);
-  vec2 rz = rot * lp.xz;
-  vec2 nz = rot * n.xz;
-  vec3 wp = pc.pos.xyz + vec3(rz.x, lp.y + pc.size.y * 0.5, rz.y);
-  vLocal = vec3(lp.x, lp.y, lp.z);
+  vec2 nz = mat2(cy, -sy, sy, cy) * n.xz;
+  vLocal = lp;
   vN = vec3(nz.x, n.y, nz.y);
   vPos = wp;
   gl_Position = u.viewProj * vec4(wp, 1.0);
+  vCur = gl_Position;
+  vPrev = u.prevViewProj * vec4(place(lp, pc.prev), 1.0);
 }

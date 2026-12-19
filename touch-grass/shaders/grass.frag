@@ -13,8 +13,10 @@ layout(location = 4) in vec3 vB;
 layout(location = 5) in vec4 vTint;
 layout(location = 6) flat in float vLayer;
 layout(location = 7) in float vH;
+layout(location = 8) in vec4 vCur;
+layout(location = 9) in vec4 vPrev;
 layout(location = 0) out vec4 outC;      // HDR radiance, alpha = coverage
-layout(location = 1) out float outDist;  // view distance
+layout(location = 1) out vec2 outVel;    // motion vector
 
 void main() {
   // ---- Stage 1: geometry & material
@@ -45,5 +47,5 @@ void main() {
 
   // ---- Stages 2-4
   outC = vec4(shadeScene(s, vPos), clamp(a, 0.0, 1.0));
-  outDist = length(vPos - u.camPos.xyz);
+  outVel = motionVector(vCur, vPrev);
 }

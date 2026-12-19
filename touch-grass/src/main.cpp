@@ -4,6 +4,7 @@
 // textured blade cards from a scanned blade (albedo + generated normal and roughness), instanced per tile with
 // distance LOD, alpha-to-coverage on 4x MSAA, sine-wave + gust wind, players push the grass aside.
 // The debug console (` or F1) has a slider for every grass, wind and light setting.
+// Rendering goes through a render graph (rgraph.h) that follows the 12-stage camera pipeline in README.txt.
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include <windows.h>
@@ -148,182 +149,77 @@ static void simTick() {
 }
 
 // ---------------------------------------------------------------------------------------------------------------
-// Vulkan
-#define VK_INST(X) \
-  X(vkDestroyInstance) X(vkEnumeratePhysicalDevices) X(vkGetPhysicalDeviceQueueFamilyProperties) \
-  X(vkGetPhysicalDeviceSurfaceSupportKHR) X(vkGetPhysicalDeviceSurfaceCapabilitiesKHR) \
-  X(vkGetPhysicalDeviceSurfaceFormatsKHR) X(vkGetPhysicalDeviceSurfacePresentModesKHR) \
-  X(vkGetPhysicalDeviceMemoryProperties) X(vkGetPhysicalDeviceProperties) X(vkGetPhysicalDeviceFeatures) \
-  X(vkGetPhysicalDeviceFormatProperties) X(vkCreateWin32SurfaceKHR) X(vkCreateDevice) X(vkGetDeviceProcAddr)
-#define VK_DEV(X) \
-  X(vkGetDeviceQueue) X(vkCreateSwapchainKHR) X(vkDestroySwapchainKHR) X(vkGetSwapchainImagesKHR) \
-  X(vkCreateImageView) X(vkDestroyImageView) X(vkCreateImage) X(vkDestroyImage) X(vkGetImageMemoryRequirements) \
-  X(vkBindImageMemory) X(vkFreeMemory) X(vkCreateRenderPass) X(vkCreateFramebuffer) X(vkDestroyFramebuffer) \
-  X(vkCreateShaderModule) X(vkDestroyShaderModule) X(vkCreatePipelineLayout) X(vkCreateGraphicsPipelines) \
-  X(vkCreateCommandPool) X(vkAllocateCommandBuffers) X(vkFreeCommandBuffers) X(vkCreateSemaphore) X(vkDestroySemaphore) \
-  X(vkCreateFence) X(vkWaitForFences) X(vkResetFences) X(vkAcquireNextImageKHR) X(vkBeginCommandBuffer) \
-  X(vkEndCommandBuffer) X(vkResetCommandBuffer) X(vkCmdBeginRenderPass) X(vkCmdEndRenderPass) X(vkCmdBindPipeline) \
-  X(vkCmdBindVertexBuffers) X(vkCmdSetViewport) X(vkCmdSetScissor) X(vkCmdPushConstants) X(vkCmdDraw) \
-  X(vkQueueSubmit) X(vkQueuePresentKHR) X(vkQueueWaitIdle) X(vkDeviceWaitIdle) X(vkCreateBuffer) X(vkDestroyBuffer) \
-  X(vkGetBufferMemoryRequirements) X(vkAllocateMemory) X(vkBindBufferMemory) X(vkMapMemory) \
-  X(vkCreateDescriptorSetLayout) X(vkCreateDescriptorPool) X(vkAllocateDescriptorSets) X(vkUpdateDescriptorSets) \
-  X(vkCmdBindDescriptorSets) X(vkCreateSampler) X(vkCmdPipelineBarrier) X(vkCmdCopyBufferToImage) \
-  X(vkCreateQueryPool) X(vkCmdResetQueryPool) X(vkCmdWriteTimestamp) X(vkGetQueryPoolResults)
-
-static PFN_vkGetInstanceProcAddr vkGetInstanceProcAddr;
-static PFN_vkCreateInstance vkCreateInstance;
-#define VKDECL(f) static PFN_##f f;
-VK_INST(VKDECL)
-VK_DEV(VKDECL)
-
-static void fatal(const char* m) { MessageBoxA(0, m, "touch grass", MB_ICONERROR); ExitProcess(1); }
-#define VKC(x) do { if ((x) != VK_SUCCESS) fatal("Vulkan call failed: " #x); } while (0)
+// Vulkan + the render graph
+#include "vkcore.h"
+#include "rgraph.h"
 
 struct UBO {
-  float viewProj[16];
+  float viewProj[16], prevViewProj[16];
   float camPos[4], camRight[4], camUp[4], camFwd[4], sunDir[4], sunCol[4], fogP[4];
   float gA[4], gB[4], gC[4], gD[4], gE[4], w0[4], w1[4], tr[4];
   float players[8][4];
   float post[4][4];
+  float tm[4], dbg[4];
 };
-struct Tex { VkImage img; VkDeviceMemory mem; VkImageView view; };
-struct Target { VkImage img = 0; VkDeviceMemory mem = 0; VkImageView view = 0; };
-static const int MAXIMG = 8, NFRAMES = 2, MAXUIV = 200000, MAXTS = 16;
+static const int MAXIMG = 8, NFRAMES = 2, MAXUIV = 200000, MAXTS = 32;
 static const int PILL_VERTS = 32 * 17 * 6;
+static const float NEAR_Z = 0.03f;
+// Frame buffer formats. Everything up to stage 11 is floating point; only the swapchain is 8-bit.
+static const VkFormat DEPTH_FMT = VK_FORMAT_D32_SFLOAT;          // scene depth, reverse Z, MSAA
+static const VkFormat HDR_FMT = VK_FORMAT_R16G16B16A16_SFLOAT;   // radiance and every post stage's image
+static const VkFormat VEL_FMT = VK_FORMAT_R16G16_SFLOAT;         // motion vectors
+static const VkFormat LDEPTH_FMT = VK_FORMAT_R32_SFLOAT;         // resolved linear depth
 
-// ---- The pipeline -------------------------------------------------------------------------------------------------
-//  scene pass (stages 1-4 in the scene shaders, see lighting.glsl) -> HDR scene buffer (stage 5)
-//  -> post stages 6-11, each its own fullscreen pass ping-ponging between two RGBA16F images, skipped when off
-//  -> stage 12 grade/output pass into the swapchain, UI drawn on top in the same pass.
-enum PostStage { ST_LENS, ST_OPTICS, ST_SENSOR, ST_EXPOSURE, ST_DIP, ST_CODEC, NPOST };
-static const int STAGE_CV[NPOST] = {CV_stage_lens, CV_stage_optics, CV_stage_sensor, CV_stage_exposure, CV_stage_dip, CV_stage_codec};
-enum { GT_SCENE = NPOST, GT_FINAL, NGT };   // GPU timing groups: one per post stage, plus scene and final
+// ---- The pipeline --------------------------------------------------------------------------------------------------
 static const char* STAGE_NAME[12] = {
   "GEOMETRY & MATERIAL", "PHYSICALLY BASED LIGHTING", "GLOBAL ILLUMINATION & REFLECTIONS", "VOLUMETRICS & ATMOSPHERE",
   "HDR SCENE BUFFER", "CAMERA LENS SIMULATION", "OPTICAL ABERRATIONS", "SENSOR SIMULATION", "EXPOSURE & WHITE BALANCE",
   "DIGITAL IMAGE PROCESSING", "VIDEO COMPRESSION SIMULATION", "COLOR GRADING & OUTPUT"};
 static const char* STAGE_NOTE[12] = {
   "scene shaders fill a Surface", "sun: wrapped diffuse, GGX, translucency", "sky light + sky reflection (placeholder)",
-  "analytic sky + distance fog", "RGBA16F radiance + R16F distance, 4x MSAA resolved", "placeholder", "placeholder",
+  "analytic sky + distance fog", "RGBA16F color + RG16F velocity + depth", "placeholder", "placeholder",
   "placeholder", "EV + white balance gains", "ACES filmic tone curve", "placeholder", "contrast, saturation, sRGB out"};
-static double gpuMs[NGT];
-static bool gpuRan[NGT];
+
+// The fullscreen post-processing framework: stages 6-11 as a list of effects, run in this order. Each is one
+// fragment shader (see shaders/post_common.glsl) and says which stage 5 buffers it reads; the render graph gives
+// each a fresh RGBA16F target, recycles images, and leaves a switched-off effect out of the frame. Adding an
+// effect = a shader in shaders/, a line in shaders_spv.h and a line here.
+enum { PR_DEPTH = 1, PR_VEL = 2, PR_HDR = 4 };
+struct PostFx { const char* name; int stage; int cvar; const u32* spv; size_t bytes; u32 reads; VkPipeline pipe; };
+static PostFx POST_FX[] = {
+  {"lens",     6,  CV_stage_lens,     spv_lens_frag,     sizeof spv_lens_frag,     PR_DEPTH | PR_HDR, 0},   // depth of field, bloom
+  {"optics",   7,  CV_stage_optics,   spv_optics_frag,   sizeof spv_optics_frag,   0, 0},
+  {"sensor",   8,  CV_stage_sensor,   spv_sensor_frag,   sizeof spv_sensor_frag,   PR_VEL, 0},              // shutter / motion blur
+  {"exposure", 9,  CV_stage_exposure, spv_exposure_frag, sizeof spv_exposure_frag, 0, 0},
+  {"dip",      10, CV_stage_dip,      spv_dip_frag,      sizeof spv_dip_frag,      0, 0},
+  {"codec",    11, CV_stage_codec,    spv_codec_frag,    sizeof spv_codec_frag,    PR_VEL, 0},              // motion-compensated artefacts
+};
+static const int NPOSTFX = sizeof POST_FX / sizeof POST_FX[0];
+
+// GPU time per stage (index = stage number, 0 = the UI pass) and per graph pass.
+static double stageMs[13];
+static bool stageRan[13];
 static bool gpuTimed = false;
+static std::vector<std::pair<std::string, double>> passMs;
 
 struct Renderer {
-  VkInstance inst; VkSurfaceKHR surf; VkPhysicalDevice pd; VkDevice dev; VkQueue q; u32 qf;
-  VkPhysicalDeviceMemoryProperties mp; VkFormat fmt; VkSampleCountFlagBits msaa = VK_SAMPLE_COUNT_1_BIT;
-  bool aniso = false; float maxAniso = 1;
+  VkFormat fmt;
   bool pmMailbox = false, pmImmediate = false;
-  bool timestamps = false; float tsPeriod = 1;
-  VkRenderPass rpScene, rpPost, rpFinal;
   VkDescriptorSetLayout dsl, dslPost; VkPipelineLayout pl, plPost; VkDescriptorPool dpool;
-  VkPipeline pSky, pGround, pGrass, pPill, pUI, pPost[NPOST], pGrade;
+  VkPipeline pSky, pGround, pGrass, pPill, pUI, pGrade, pDepthResolve, pBufView;
   VkSampler sLin, sNear, sPost;
-  Tex grassAlb, grassNrm, font;
-  VkCommandPool pool;
+  Tex grassAlb, grassNrm, font, dummy;
   VkSwapchainKHR sc = 0; VkExtent2D ext = {0, 0};
-  u32 nimg = 0; VkImage imgs[MAXIMG]; VkImageView views[MAXIMG]; VkFramebuffer fbs[MAXIMG]; VkSemaphore done[MAXIMG];
-  // stage 5 and the post chain
-  Target colMS, depMS, distMS, hdr, dist, ping[2];
-  VkFramebuffer fbScene = 0, fbPing[2] = {0, 0};
-  VkDescriptorSet setHdr, setPing[2];
+  u32 nimg = 0; VkImage imgs[MAXIMG]; VkImageView views[MAXIMG]; VkSemaphore done[MAXIMG];
   struct Frame {
-    VkCommandBuffer cb; VkFence fence; VkSemaphore acq; VkBuffer ubo, vb; VkDeviceMemory uboMem, vbMem; u8* uboMap; u8* vbMap; VkDescriptorSet ds;
-    VkQueryPool qp; int nts; int tsWhat[MAXTS];
+    VkCommandBuffer cb; VkFence fence; VkSemaphore acq; VkBuffer ubo, vb; VkDeviceMemory uboMem, vbMem; u8* uboMap; u8* vbMap;
+    VkDescriptorSet ds;           // set 0: UBO + textures
+    VkDescriptorPool postPool;    // set 1 of every post pass, reset each frame
+    VkQueryPool qp = 0; int nts = 0; int tsStage[MAXTS]; std::string tsName[MAXTS];
   } fr[NFRAMES];
   int fi = 0; bool dirty = true;
 };
 static Renderer R;
-static const VkFormat DEPTH_FMT = VK_FORMAT_D32_SFLOAT, HDR_FMT = VK_FORMAT_R16G16B16A16_SFLOAT, DIST_FMT = VK_FORMAT_R16_SFLOAT;
-
-static u32 memType(u32 bits, VkMemoryPropertyFlags want) {
-  for (u32 i = 0; i < R.mp.memoryTypeCount; i++)
-    if ((bits & (1u << i)) && (R.mp.memoryTypes[i].propertyFlags & want) == want) return i;
-  fatal("no suitable Vulkan memory type");
-  return 0;
-}
-static VkShaderModule shaderModule(const u32* code, size_t bytes) {
-  VkShaderModuleCreateInfo ci = {VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO};
-  ci.codeSize = bytes; ci.pCode = code;
-  VkShaderModule m; VKC(vkCreateShaderModule(R.dev, &ci, 0, &m));
-  return m;
-}
-static void makeBuffer(VkDeviceSize size, VkBufferUsageFlags use, VkMemoryPropertyFlags props, VkBuffer* b, VkDeviceMemory* m) {
-  VkBufferCreateInfo bi = {VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO};
-  bi.size = size; bi.usage = use;
-  VKC(vkCreateBuffer(R.dev, &bi, 0, b));
-  VkMemoryRequirements mr; vkGetBufferMemoryRequirements(R.dev, *b, &mr);
-  VkMemoryAllocateInfo ai = {VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO};
-  ai.allocationSize = mr.size; ai.memoryTypeIndex = memType(mr.memoryTypeBits, props);
-  VKC(vkAllocateMemory(R.dev, &ai, 0, m));
-  VKC(vkBindBufferMemory(R.dev, *b, *m, 0));
-}
-static void makeImage(VkFormat fmt, u32 w, u32 h, u32 mips, u32 layers, VkSampleCountFlagBits samples, VkImageUsageFlags use,
-                      VkImage* img, VkDeviceMemory* mem) {
-  VkImageCreateInfo ii = {VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO};
-  ii.imageType = VK_IMAGE_TYPE_2D; ii.format = fmt; ii.extent = {w, h, 1}; ii.mipLevels = mips; ii.arrayLayers = layers;
-  ii.samples = samples; ii.tiling = VK_IMAGE_TILING_OPTIMAL; ii.usage = use; ii.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
-  VKC(vkCreateImage(R.dev, &ii, 0, img));
-  VkMemoryRequirements mr; vkGetImageMemoryRequirements(R.dev, *img, &mr);
-  VkMemoryAllocateInfo ai = {VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO};
-  ai.allocationSize = mr.size; ai.memoryTypeIndex = memType(mr.memoryTypeBits, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
-  VKC(vkAllocateMemory(R.dev, &ai, 0, mem));
-  VKC(vkBindImageMemory(R.dev, *img, *mem, 0));
-}
-static VkImageView makeView(VkImage img, VkFormat fmt, VkImageViewType vt, VkImageAspectFlags aspect, u32 mips, u32 layers) {
-  VkImageViewCreateInfo vi = {VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO};
-  vi.image = img; vi.viewType = vt; vi.format = fmt;
-  vi.subresourceRange = {aspect, 0, mips, 0, layers};
-  VkImageView v; VKC(vkCreateImageView(R.dev, &vi, 0, &v));
-  return v;
-}
-
-// Uploads a texture: levels[m] holds mip m of every layer, layer after layer.
-static void uploadTex(Tex& t, VkFormat fmt, u32 w, u32 h, u32 layers, const std::vector<std::vector<u8>>& levels, u32 bpp) {
-  u32 mips = (u32)levels.size();
-  makeImage(fmt, w, h, mips, layers, VK_SAMPLE_COUNT_1_BIT, VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT, &t.img, &t.mem);
-  size_t total = 0; for (auto& l : levels) total += l.size();
-  VkBuffer sb; VkDeviceMemory sm;
-  makeBuffer(total, VK_BUFFER_USAGE_TRANSFER_SRC_BIT, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT, &sb, &sm);
-  u8* map; VKC(vkMapMemory(R.dev, sm, 0, VK_WHOLE_SIZE, 0, (void**)&map));
-  std::vector<VkBufferImageCopy> cp;
-  size_t off = 0;
-  for (u32 m = 0; m < mips; m++) {
-    memcpy(map + off, levels[m].data(), levels[m].size());
-    VkBufferImageCopy c = {};
-    c.bufferOffset = off;
-    c.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, m, 0, layers};
-    c.imageExtent = {tmax(1u, w >> m), tmax(1u, h >> m), 1};
-    cp.push_back(c);
-    off += levels[m].size();
-  }
-  (void)bpp;
-  VkCommandBufferAllocateInfo cai = {VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO};
-  cai.commandPool = R.pool; cai.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY; cai.commandBufferCount = 1;
-  VkCommandBuffer cb; VKC(vkAllocateCommandBuffers(R.dev, &cai, &cb));
-  VkCommandBufferBeginInfo bi = {VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};
-  bi.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
-  VKC(vkBeginCommandBuffer(cb, &bi));
-  VkImageMemoryBarrier b = {VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER};
-  b.srcQueueFamilyIndex = b.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-  b.image = t.img; b.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, mips, 0, layers};
-  b.oldLayout = VK_IMAGE_LAYOUT_UNDEFINED; b.newLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
-  b.dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
-  vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, 0, 0, 0, 1, &b);
-  vkCmdCopyBufferToImage(cb, sb, t.img, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, (u32)cp.size(), cp.data());
-  b.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL; b.newLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-  b.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT; b.dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
-  vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, 0, 0, 0, 0, 0, 1, &b);
-  VKC(vkEndCommandBuffer(cb));
-  VkSubmitInfo si = {VK_STRUCTURE_TYPE_SUBMIT_INFO};
-  si.commandBufferCount = 1; si.pCommandBuffers = &cb;
-  VKC(vkQueueSubmit(R.q, 1, &si, 0));
-  vkQueueWaitIdle(R.q);
-  vkFreeCommandBuffers(R.dev, R.pool, 1, &cb);
-  vkDestroyBuffer(R.dev, sb, 0); vkFreeMemory(R.dev, sm, 0);
-  t.view = makeView(t.img, fmt, layers > 1 ? VK_IMAGE_VIEW_TYPE_2D_ARRAY : VK_IMAGE_VIEW_TYPE_2D, VK_IMAGE_ASPECT_COLOR_BIT, mips, layers);
-}
 
 // Grass mip chains. Colour is averaged weighted by alpha (no dark fringes); alpha is rescaled per mip so the blade
 // keeps the same coverage at the 0.5 threshold (otherwise distant blades thin away to nothing).
@@ -375,110 +271,16 @@ static void grassMips(std::vector<std::vector<u8>>& alb, std::vector<std::vector
   }
 }
 
-struct PipeOpt {
-  bool uiVerts = false, depthTest = false, depthWrite = false, blend = false, a2c = false, strip = false;
-  VkCullModeFlags cull = VK_CULL_MODE_NONE;
-  VkRenderPass rp = 0; VkSampleCountFlagBits samples = VK_SAMPLE_COUNT_1_BIT; VkPipelineLayout layout = 0; int colors = 1;
-};
-static PipeOpt sceneOpt(bool depthWrite, bool a2c = false, bool strip = false) {
-  PipeOpt o; o.depthTest = true; o.depthWrite = depthWrite; o.a2c = a2c; o.strip = strip;
-  o.rp = R.rpScene; o.samples = R.msaa; o.layout = R.pl; o.colors = 2;
-  return o;
-}
-static PipeOpt postOpt(VkRenderPass rp) { PipeOpt o; o.rp = rp; o.layout = R.plPost; return o; }
-static VkPipeline makePipeline(const u32* vs, size_t vsz, const u32* fs, size_t fsz, PipeOpt o) {
-  VkShaderModule vm = shaderModule(vs, vsz), fm = shaderModule(fs, fsz);
-  VkPipelineShaderStageCreateInfo st[2] = {{VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO}, {VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO}};
-  st[0].stage = VK_SHADER_STAGE_VERTEX_BIT; st[0].module = vm; st[0].pName = "main";
-  st[1].stage = VK_SHADER_STAGE_FRAGMENT_BIT; st[1].module = fm; st[1].pName = "main";
-  VkVertexInputBindingDescription vb = {0, sizeof(UIV), VK_VERTEX_INPUT_RATE_VERTEX};
-  VkVertexInputAttributeDescription va[2] = {{0, 0, VK_FORMAT_R32G32B32A32_SFLOAT, 0}, {1, 0, VK_FORMAT_R8G8B8A8_UNORM, 16}};
-  VkPipelineVertexInputStateCreateInfo vii = {VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO};
-  if (o.uiVerts) { vii.vertexBindingDescriptionCount = 1; vii.pVertexBindingDescriptions = &vb; vii.vertexAttributeDescriptionCount = 2; vii.pVertexAttributeDescriptions = va; }
-  VkPipelineInputAssemblyStateCreateInfo ia = {VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO};
-  ia.topology = o.strip ? VK_PRIMITIVE_TOPOLOGY_TRIANGLE_STRIP : VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST;
-  VkPipelineViewportStateCreateInfo vp = {VK_STRUCTURE_TYPE_PIPELINE_VIEWPORT_STATE_CREATE_INFO};
-  vp.viewportCount = 1; vp.scissorCount = 1;
-  VkPipelineRasterizationStateCreateInfo rs = {VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO};
-  rs.polygonMode = VK_POLYGON_MODE_FILL; rs.cullMode = o.cull; rs.frontFace = VK_FRONT_FACE_COUNTER_CLOCKWISE; rs.lineWidth = 1;
-  VkPipelineMultisampleStateCreateInfo msi = {VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO};
-  msi.rasterizationSamples = o.samples; msi.alphaToCoverageEnable = o.a2c ? VK_TRUE : VK_FALSE;
-  VkPipelineDepthStencilStateCreateInfo ds = {VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO};
-  ds.depthTestEnable = o.depthTest; ds.depthWriteEnable = o.depthWrite; ds.depthCompareOp = VK_COMPARE_OP_GREATER_OR_EQUAL;   // reverse Z
-  VkPipelineColorBlendAttachmentState ba[2] = {};
-  ba[0].colorWriteMask = ba[1].colorWriteMask = 0xF;
-  if (o.blend) {
-    ba[0].blendEnable = VK_TRUE;
-    ba[0].srcColorBlendFactor = VK_BLEND_FACTOR_SRC_ALPHA; ba[0].dstColorBlendFactor = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA; ba[0].colorBlendOp = VK_BLEND_OP_ADD;
-    ba[0].srcAlphaBlendFactor = VK_BLEND_FACTOR_ONE; ba[0].dstAlphaBlendFactor = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA; ba[0].alphaBlendOp = VK_BLEND_OP_ADD;
-  }
-  VkPipelineColorBlendStateCreateInfo cb = {VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO};
-  cb.attachmentCount = (u32)o.colors; cb.pAttachments = ba;
-  VkDynamicState dyn[2] = {VK_DYNAMIC_STATE_VIEWPORT, VK_DYNAMIC_STATE_SCISSOR};
-  VkPipelineDynamicStateCreateInfo dy = {VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO};
-  dy.dynamicStateCount = 2; dy.pDynamicStates = dyn;
-  VkGraphicsPipelineCreateInfo gp = {VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO};
-  gp.stageCount = 2; gp.pStages = st; gp.pVertexInputState = &vii; gp.pInputAssemblyState = &ia; gp.pViewportState = &vp;
-  gp.pRasterizationState = &rs; gp.pMultisampleState = &msi; gp.pDepthStencilState = &ds; gp.pColorBlendState = &cb;
-  gp.pDynamicState = &dy; gp.layout = o.layout; gp.renderPass = o.rp;
-  VkPipeline p; VKC(vkCreateGraphicsPipelines(R.dev, 0, 1, &gp, 0, &p));
-  vkDestroyShaderModule(R.dev, vm, 0); vkDestroyShaderModule(R.dev, fm, 0);
-  return p;
-}
-
-static void makeTarget(Target& t, VkFormat f, VkSampleCountFlagBits s, VkImageUsageFlags use, VkImageAspectFlags asp) {
-  makeImage(f, R.ext.width, R.ext.height, 1, 1, s, use, &t.img, &t.mem);
-  t.view = makeView(t.img, f, VK_IMAGE_VIEW_TYPE_2D, asp, 1, 1);
-}
-static void freeTarget(Target& t) {
-  if (!t.view) return;
-  vkDestroyImageView(R.dev, t.view, 0); vkDestroyImage(R.dev, t.img, 0); vkFreeMemory(R.dev, t.mem, 0);
-  t = Target();
-}
-static VkFramebuffer makeFB(VkRenderPass rp, const VkImageView* att, u32 n) {
-  VkFramebufferCreateInfo fc = {VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO};
-  fc.renderPass = rp; fc.attachmentCount = n; fc.pAttachments = att; fc.width = R.ext.width; fc.height = R.ext.height; fc.layers = 1;
-  VkFramebuffer fb; VKC(vkCreateFramebuffer(R.dev, &fc, 0, &fb));
-  return fb;
-}
-static void postSet(VkDescriptorSet s, VkImageView color) {
-  VkDescriptorImageInfo di[2] = {{R.sPost, color, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL}, {R.sPost, R.dist.view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL}};
-  VkWriteDescriptorSet wd[2] = {};
-  for (int i = 0; i < 2; i++) {
-    wd[i].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET; wd[i].dstSet = s; wd[i].dstBinding = i; wd[i].descriptorCount = 1;
-    wd[i].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER; wd[i].pImageInfo = &di[i];
-  }
-  vkUpdateDescriptorSets(R.dev, 2, wd, 0, 0);
-}
-static void destroyTargets() {
-  for (u32 i = 0; i < R.nimg; i++) { vkDestroyFramebuffer(R.dev, R.fbs[i], 0); vkDestroyImageView(R.dev, R.views[i], 0); vkDestroySemaphore(R.dev, R.done[i], 0); }
+static void destroySwapViews() {
+  rgForgetFramebuffers();
+  for (u32 i = 0; i < R.nimg; i++) { vkDestroyImageView(V.dev, R.views[i], 0); vkDestroySemaphore(V.dev, R.done[i], 0); }
   R.nimg = 0;
-  if (R.fbScene) { vkDestroyFramebuffer(R.dev, R.fbScene, 0); R.fbScene = 0; }
-  for (int i = 0; i < 2; i++) if (R.fbPing[i]) { vkDestroyFramebuffer(R.dev, R.fbPing[i], 0); R.fbPing[i] = 0; }
-  freeTarget(R.colMS); freeTarget(R.depMS); freeTarget(R.distMS); freeTarget(R.hdr); freeTarget(R.dist);
-  freeTarget(R.ping[0]); freeTarget(R.ping[1]);
-}
-// Stage 5 and the post chain's images, sized to the window.
-static void createTargets() {
-  VkImageUsageFlags msU = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSIENT_ATTACHMENT_BIT;
-  VkImageUsageFlags rtU = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT;
-  makeTarget(R.colMS, HDR_FMT, R.msaa, msU, VK_IMAGE_ASPECT_COLOR_BIT);
-  makeTarget(R.depMS, DEPTH_FMT, R.msaa, VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSIENT_ATTACHMENT_BIT, VK_IMAGE_ASPECT_DEPTH_BIT);
-  makeTarget(R.distMS, DIST_FMT, R.msaa, msU, VK_IMAGE_ASPECT_COLOR_BIT);
-  makeTarget(R.hdr, HDR_FMT, VK_SAMPLE_COUNT_1_BIT, rtU, VK_IMAGE_ASPECT_COLOR_BIT);
-  makeTarget(R.dist, DIST_FMT, VK_SAMPLE_COUNT_1_BIT, rtU, VK_IMAGE_ASPECT_COLOR_BIT);
-  for (int i = 0; i < 2; i++) makeTarget(R.ping[i], HDR_FMT, VK_SAMPLE_COUNT_1_BIT, rtU, VK_IMAGE_ASPECT_COLOR_BIT);
-  VkImageView sa[5] = {R.colMS.view, R.depMS.view, R.distMS.view, R.hdr.view, R.dist.view};
-  R.fbScene = makeFB(R.rpScene, sa, 5);
-  for (int i = 0; i < 2; i++) R.fbPing[i] = makeFB(R.rpPost, &R.ping[i].view, 1);
-  postSet(R.setHdr, R.hdr.view);
-  for (int i = 0; i < 2; i++) postSet(R.setPing[i], R.ping[i].view);
 }
 
 static bool createSwapchain() {
-  vkDeviceWaitIdle(R.dev);
+  vkDeviceWaitIdle(V.dev);
   VkSurfaceCapabilitiesKHR caps;
-  VKC(vkGetPhysicalDeviceSurfaceCapabilitiesKHR(R.pd, R.surf, &caps));
+  VKC(vkGetPhysicalDeviceSurfaceCapabilitiesKHR(V.pd, V.surf, &caps));
   VkExtent2D e = caps.currentExtent;
   if (e.width == 0xFFFFFFFF) { RECT rc; GetClientRect(hwnd, &rc); e.width = rc.right; e.height = rc.bottom; }
   if (e.width == 0 || e.height == 0) return false;
@@ -491,26 +293,24 @@ static bool createSwapchain() {
   if (!(caps.supportedCompositeAlpha & ca))
     for (u32 b = 1; b; b <<= 1) if (caps.supportedCompositeAlpha & b) { ca = (VkCompositeAlphaFlagBitsKHR)b; break; }
   VkSwapchainCreateInfoKHR ci = {VK_STRUCTURE_TYPE_SWAPCHAIN_CREATE_INFO_KHR};
-  ci.surface = R.surf; ci.minImageCount = n; ci.imageFormat = R.fmt; ci.imageColorSpace = VK_COLOR_SPACE_SRGB_NONLINEAR_KHR;
+  ci.surface = V.surf; ci.minImageCount = n; ci.imageFormat = R.fmt; ci.imageColorSpace = VK_COLOR_SPACE_SRGB_NONLINEAR_KHR;
   ci.imageExtent = e; ci.imageArrayLayers = 1; ci.imageUsage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT;
   ci.imageSharingMode = VK_SHARING_MODE_EXCLUSIVE; ci.preTransform = caps.currentTransform; ci.compositeAlpha = ca;
   ci.presentMode = pm; ci.clipped = VK_TRUE; ci.oldSwapchain = R.sc;
   VkSwapchainKHR ns;
-  VKC(vkCreateSwapchainKHR(R.dev, &ci, 0, &ns));
-  destroyTargets();
-  if (R.sc) vkDestroySwapchainKHR(R.dev, R.sc, 0);
+  VKC(vkCreateSwapchainKHR(V.dev, &ci, 0, &ns));
+  destroySwapViews();
+  if (R.sc) vkDestroySwapchainKHR(V.dev, R.sc, 0);
   R.sc = ns; R.ext = e;
   u32 cnt = 0;
-  vkGetSwapchainImagesKHR(R.dev, R.sc, &cnt, 0);
+  vkGetSwapchainImagesKHR(V.dev, R.sc, &cnt, 0);
   if (cnt > (u32)MAXIMG) fatal("too many swapchain images");
-  vkGetSwapchainImagesKHR(R.dev, R.sc, &cnt, R.imgs);
+  vkGetSwapchainImagesKHR(V.dev, R.sc, &cnt, R.imgs);
   R.nimg = cnt;
-  createTargets();
   for (u32 i = 0; i < cnt; i++) {
-    R.views[i] = makeView(R.imgs[i], R.fmt, VK_IMAGE_VIEW_TYPE_2D, VK_IMAGE_ASPECT_COLOR_BIT, 1, 1);
-    R.fbs[i] = makeFB(R.rpFinal, &R.views[i], 1);
+    R.views[i] = makeView(R.imgs[i], R.fmt, VK_IMAGE_VIEW_TYPE_2D, 1, 1);
     VkSemaphoreCreateInfo si = {VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO};
-    VKC(vkCreateSemaphore(R.dev, &si, 0, &R.done[i]));
+    VKC(vkCreateSemaphore(V.dev, &si, 0, &R.done[i]));
   }
   R.dirty = false;
   return true;
@@ -526,115 +326,75 @@ static void rendererInit(HINSTANCE hi) {
   app.pApplicationName = "touch grass"; app.apiVersion = VK_API_VERSION_1_0;
   VkInstanceCreateInfo ici = {VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO};
   ici.pApplicationInfo = &app; ici.enabledExtensionCount = 2; ici.ppEnabledExtensionNames = iext;
-  if (vkCreateInstance(&ici, 0, &R.inst) != VK_SUCCESS) fatal("Could not create a Vulkan instance.");
-#define VKLOADI(f) f = (PFN_##f)vkGetInstanceProcAddr(R.inst, #f); if (!f) fatal("missing Vulkan function " #f);
+  if (vkCreateInstance(&ici, 0, &V.inst) != VK_SUCCESS) fatal("Could not create a Vulkan instance.");
+#define VKLOADI(f) f = (PFN_##f)vkGetInstanceProcAddr(V.inst, #f); if (!f) fatal("missing Vulkan function " #f);
   VK_INST(VKLOADI)
   VkWin32SurfaceCreateInfoKHR sci = {VK_STRUCTURE_TYPE_WIN32_SURFACE_CREATE_INFO_KHR};
   sci.hinstance = hi; sci.hwnd = hwnd;
-  VKC(vkCreateWin32SurfaceKHR(R.inst, &sci, 0, &R.surf));
+  VKC(vkCreateWin32SurfaceKHR(V.inst, &sci, 0, &V.surf));
 
-  u32 n = 0; vkEnumeratePhysicalDevices(R.inst, &n, 0);
-  std::vector<VkPhysicalDevice> pds(n); vkEnumeratePhysicalDevices(R.inst, &n, pds.data());
+  u32 n = 0; vkEnumeratePhysicalDevices(V.inst, &n, 0);
+  std::vector<VkPhysicalDevice> pds(n); vkEnumeratePhysicalDevices(V.inst, &n, pds.data());
   int bestScore = -1;
   for (auto pd : pds) {
     VkPhysicalDeviceProperties pp; vkGetPhysicalDeviceProperties(pd, &pp);
     u32 qn = 0; vkGetPhysicalDeviceQueueFamilyProperties(pd, &qn, 0);
     std::vector<VkQueueFamilyProperties> qp(qn); vkGetPhysicalDeviceQueueFamilyProperties(pd, &qn, qp.data());
     for (u32 i = 0; i < qn; i++) {
-      VkBool32 pres = 0; vkGetPhysicalDeviceSurfaceSupportKHR(pd, i, R.surf, &pres);
+      VkBool32 pres = 0; vkGetPhysicalDeviceSurfaceSupportKHR(pd, i, V.surf, &pres);
       if ((qp[i].queueFlags & VK_QUEUE_GRAPHICS_BIT) && pres) {
         int s = pp.deviceType == VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU ? 2 : 1;
-        if (s > bestScore) { bestScore = s; R.pd = pd; R.qf = i; }
+        if (s > bestScore) { bestScore = s; V.pd = pd; V.qf = i; }
         break;
       }
     }
   }
   if (bestScore < 0) fatal("No Vulkan GPU that can draw to a window was found.");
-  vkGetPhysicalDeviceMemoryProperties(R.pd, &R.mp);
-  VkPhysicalDeviceProperties pp; vkGetPhysicalDeviceProperties(R.pd, &pp);
-  VkPhysicalDeviceFeatures feat; vkGetPhysicalDeviceFeatures(R.pd, &feat);
-  VkSampleCountFlags sc = pp.limits.framebufferColorSampleCounts & pp.limits.framebufferDepthSampleCounts;
-  R.msaa = (sc & VK_SAMPLE_COUNT_4_BIT) ? VK_SAMPLE_COUNT_4_BIT : (sc & VK_SAMPLE_COUNT_2_BIT) ? VK_SAMPLE_COUNT_2_BIT : VK_SAMPLE_COUNT_1_BIT;
-  if (R.msaa == VK_SAMPLE_COUNT_1_BIT) fatal("This GPU has no multisampling, which the grass needs.");
-  R.aniso = feat.samplerAnisotropy != 0; R.maxAniso = tmin(8.f, pp.limits.maxSamplerAnisotropy);
+  vkGetPhysicalDeviceMemoryProperties(V.pd, &V.mp);
+  vkGetPhysicalDeviceProperties(V.pd, &V.props);
+  const VkPhysicalDeviceLimits& lim = V.props.limits;
+  VkPhysicalDeviceFeatures feat; vkGetPhysicalDeviceFeatures(V.pd, &feat);
+  // MSAA count the scene can use: colour + depth attachments, and the depth must be readable by the resolve pass
+  VkSampleCountFlags sc = lim.framebufferColorSampleCounts & lim.framebufferDepthSampleCounts & lim.sampledImageDepthSampleCounts;
+  V.msaa = (sc & VK_SAMPLE_COUNT_4_BIT) ? VK_SAMPLE_COUNT_4_BIT : (sc & VK_SAMPLE_COUNT_2_BIT) ? VK_SAMPLE_COUNT_2_BIT : VK_SAMPLE_COUNT_1_BIT;
+  if (V.msaa == VK_SAMPLE_COUNT_1_BIT) fatal("This GPU has no multisampling, which the grass needs.");
+  if (!formatHas(DEPTH_FMT, VK_FORMAT_FEATURE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT))
+    fatal("This GPU can't sample a 32-bit float depth buffer.");
+  V.aniso = feat.samplerAnisotropy != 0; V.maxAniso = tmin(8.f, lim.maxSamplerAnisotropy);
 
   float prio = 1;
   VkDeviceQueueCreateInfo qci = {VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO};
-  qci.queueFamilyIndex = R.qf; qci.queueCount = 1; qci.pQueuePriorities = &prio;
+  qci.queueFamilyIndex = V.qf; qci.queueCount = 1; qci.pQueuePriorities = &prio;
   const char* dext[1] = {"VK_KHR_swapchain"};
   VkPhysicalDeviceFeatures en = {};
-  en.samplerAnisotropy = R.aniso ? VK_TRUE : VK_FALSE;
+  en.samplerAnisotropy = V.aniso ? VK_TRUE : VK_FALSE;
   VkDeviceCreateInfo dci = {VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO};
   dci.queueCreateInfoCount = 1; dci.pQueueCreateInfos = &qci; dci.enabledExtensionCount = 1; dci.ppEnabledExtensionNames = dext;
   dci.pEnabledFeatures = &en;
-  VKC(vkCreateDevice(R.pd, &dci, 0, &R.dev));
-#define VKLOADD(f) f = (PFN_##f)vkGetDeviceProcAddr(R.dev, #f); if (!f) fatal("missing Vulkan function " #f);
+  VKC(vkCreateDevice(V.pd, &dci, 0, &V.dev));
+#define VKLOADD(f) f = (PFN_##f)vkGetDeviceProcAddr(V.dev, #f); if (!f) fatal("missing Vulkan function " #f);
   VK_DEV(VKLOADD)
-  vkGetDeviceQueue(R.dev, R.qf, 0, &R.q);
+  vkGetDeviceQueue(V.dev, V.qf, 0, &V.q);
 
-  u32 fn = 0; vkGetPhysicalDeviceSurfaceFormatsKHR(R.pd, R.surf, &fn, 0);
-  std::vector<VkSurfaceFormatKHR> fs(fn); vkGetPhysicalDeviceSurfaceFormatsKHR(R.pd, R.surf, &fn, fs.data());
+  u32 fn = 0; vkGetPhysicalDeviceSurfaceFormatsKHR(V.pd, V.surf, &fn, 0);
+  std::vector<VkSurfaceFormatKHR> fs(fn); vkGetPhysicalDeviceSurfaceFormatsKHR(V.pd, V.surf, &fn, fs.data());
   R.fmt = VK_FORMAT_UNDEFINED;
   for (auto& f : fs) if (f.format == VK_FORMAT_B8G8R8A8_SRGB || f.format == VK_FORMAT_R8G8B8A8_SRGB) { R.fmt = f.format; break; }
   if (R.fmt == VK_FORMAT_UNDEFINED) fatal("This GPU can't present an sRGB swapchain.");
-  u32 pmn = 0; vkGetPhysicalDeviceSurfacePresentModesKHR(R.pd, R.surf, &pmn, 0);
-  std::vector<VkPresentModeKHR> pms(pmn); vkGetPhysicalDeviceSurfacePresentModesKHR(R.pd, R.surf, &pmn, pms.data());
+  u32 pmn = 0; vkGetPhysicalDeviceSurfacePresentModesKHR(V.pd, V.surf, &pmn, 0);
+  std::vector<VkPresentModeKHR> pms(pmn); vkGetPhysicalDeviceSurfacePresentModesKHR(V.pd, V.surf, &pmn, pms.data());
   for (auto m : pms) { if (m == VK_PRESENT_MODE_MAILBOX_KHR) R.pmMailbox = true; if (m == VK_PRESENT_MODE_IMMEDIATE_KHR) R.pmImmediate = true; }
-
   {
-    VkPhysicalDeviceProperties pp2; vkGetPhysicalDeviceProperties(R.pd, &pp2);
-    u32 qn = 0; vkGetPhysicalDeviceQueueFamilyProperties(R.pd, &qn, 0);
-    std::vector<VkQueueFamilyProperties> qp(qn); vkGetPhysicalDeviceQueueFamilyProperties(R.pd, &qn, qp.data());
-    R.timestamps = qp[R.qf].timestampValidBits > 0 && pp2.limits.timestampPeriod > 0;
-    R.tsPeriod = pp2.limits.timestampPeriod;
+    u32 qn = 0; vkGetPhysicalDeviceQueueFamilyProperties(V.pd, &qn, 0);
+    std::vector<VkQueueFamilyProperties> qp(qn); vkGetPhysicalDeviceQueueFamilyProperties(V.pd, &qn, qp.data());
+    V.timestamps = qp[V.qf].timestampValidBits > 0 && lim.timestampPeriod > 0;
+    V.tsPeriod = lim.timestampPeriod;
   }
+  VkCommandPoolCreateInfo cpi = {VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO};
+  cpi.flags = VK_COMMAND_POOL_CREATE_RESET_COMMAND_BUFFER_BIT; cpi.queueFamilyIndex = V.qf;
+  VKC(vkCreateCommandPool(V.dev, &cpi, 0, &V.pool));
 
-  // Render passes. Every pass waits for earlier passes' colour writes and shader reads, and hands its colour
-  // output on to the next pass's fragment shaders.
-  VkSubpassDependency dep[2] = {};
-  dep[0].srcSubpass = VK_SUBPASS_EXTERNAL; dep[0].dstSubpass = 0;
-  dep[0].srcStageMask = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT | VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT;
-  dep[0].dstStageMask = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT | VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT;
-  dep[0].srcAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT | VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
-  dep[0].dstAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT | VK_ACCESS_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_SHADER_READ_BIT |
-                         VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT | VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_READ_BIT;
-  dep[1].srcSubpass = 0; dep[1].dstSubpass = VK_SUBPASS_EXTERNAL;
-  dep[1].srcStageMask = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT; dep[1].dstStageMask = VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT;
-  dep[1].srcAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT; dep[1].dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
-  VkAttachmentDescription base = {};
-  base.samples = VK_SAMPLE_COUNT_1_BIT; base.loadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE; base.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
-  base.stencilLoadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE; base.stencilStoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
-  base.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED; base.finalLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-  VkRenderPassCreateInfo rpi = {VK_STRUCTURE_TYPE_RENDER_PASS_CREATE_INFO};
-  rpi.subpassCount = 1; rpi.dependencyCount = 2; rpi.pDependencies = dep;
-  {  // scene (stages 1-4) -> stage 5: MSAA radiance + depth + distance, resolved to RGBA16F + R16F
-    VkAttachmentDescription ad[5] = {base, base, base, base, base};
-    ad[0].format = HDR_FMT; ad[1].format = DEPTH_FMT; ad[2].format = DIST_FMT; ad[3].format = HDR_FMT; ad[4].format = DIST_FMT;
-    for (int i = 0; i < 3; i++) {
-      ad[i].samples = R.msaa; ad[i].loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR; ad[i].storeOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
-      ad[i].finalLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
-    }
-    ad[1].finalLayout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
-    VkAttachmentReference cr[2] = {{0, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL}, {2, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL}};
-    VkAttachmentReference rr[2] = {{3, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL}, {4, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL}};
-    VkAttachmentReference dr = {1, VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL};
-    VkSubpassDescription sp = {};
-    sp.pipelineBindPoint = VK_PIPELINE_BIND_POINT_GRAPHICS; sp.colorAttachmentCount = 2; sp.pColorAttachments = cr;
-    sp.pResolveAttachments = rr; sp.pDepthStencilAttachment = &dr;
-    rpi.attachmentCount = 5; rpi.pAttachments = ad; rpi.pSubpasses = &sp;
-    VKC(vkCreateRenderPass(R.dev, &rpi, 0, &R.rpScene));
-  }
-  {  // one post stage: RGBA16F in, RGBA16F out
-    VkAttachmentDescription ad = base; ad.format = HDR_FMT;
-    VkAttachmentReference cr = {0, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL};
-    VkSubpassDescription sp = {};
-    sp.pipelineBindPoint = VK_PIPELINE_BIND_POINT_GRAPHICS; sp.colorAttachmentCount = 1; sp.pColorAttachments = &cr;
-    rpi.attachmentCount = 1; rpi.pAttachments = &ad; rpi.pSubpasses = &sp;
-    VKC(vkCreateRenderPass(R.dev, &rpi, 0, &R.rpPost));
-    ad.format = R.fmt; ad.finalLayout = VK_IMAGE_LAYOUT_PRESENT_SRC_KHR;   // stage 12 + UI -> swapchain
-    VKC(vkCreateRenderPass(R.dev, &rpi, 0, &R.rpFinal));
-  }
-
+  // Layouts. Set 0 (every pass): UBO, grass albedo, grass normal/roughness, font. Push constants up to 64 bytes.
   VkDescriptorSetLayoutBinding lb[4] = {
     {0, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, 1, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0},
     {1, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, 0},
@@ -642,90 +402,94 @@ static void rendererInit(HINSTANCE hi) {
     {3, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, 0}};
   VkDescriptorSetLayoutCreateInfo dli = {VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO};
   dli.bindingCount = 4; dli.pBindings = lb;
-  VKC(vkCreateDescriptorSetLayout(R.dev, &dli, 0, &R.dsl));
-  VkPushConstantRange pcr = {VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, 48};
+  VKC(vkCreateDescriptorSetLayout(V.dev, &dli, 0, &R.dsl));
+  VkPushConstantRange pcr = {VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, 64};
   VkPipelineLayoutCreateInfo pli = {VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO};
   pli.setLayoutCount = 1; pli.pSetLayouts = &R.dsl; pli.pushConstantRangeCount = 1; pli.pPushConstantRanges = &pcr;
-  VKC(vkCreatePipelineLayout(R.dev, &pli, 0, &R.pl));
-  // post stages: set 0 as above, set 1 = the previous stage's image + the scene distance
-  VkDescriptorSetLayoutBinding pb[2] = {
-    {0, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, 0},
-    {1, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, 0}};
-  dli.bindingCount = 2; dli.pBindings = pb;
-  VKC(vkCreateDescriptorSetLayout(R.dev, &dli, 0, &R.dslPost));
+  VKC(vkCreatePipelineLayout(V.dev, &pli, 0, &R.pl));
+  // Set 1 (fullscreen passes): chain image, depth, velocity, HDR scene (see post_common.glsl)
+  VkDescriptorSetLayoutBinding pb[4];
+  for (int i = 0; i < 4; i++) pb[i] = {(u32)i, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, 0};
+  dli.bindingCount = 4; dli.pBindings = pb;
+  VKC(vkCreateDescriptorSetLayout(V.dev, &dli, 0, &R.dslPost));
   VkDescriptorSetLayout two[2] = {R.dsl, R.dslPost};
   pli.setLayoutCount = 2; pli.pSetLayouts = two;
-  VKC(vkCreatePipelineLayout(R.dev, &pli, 0, &R.plPost));
+  VKC(vkCreatePipelineLayout(V.dev, &pli, 0, &R.plPost));
 
+  // Pipelines, against render passes shaped like the graph's (rgCompatPass).
+  RGShape sceneS; sceneS.colors = {HDR_FMT, VEL_FMT}; sceneS.samples = V.msaa; sceneS.resolve = true; sceneS.depth = DEPTH_FMT;
+  RGShape postS; postS.colors = {HDR_FMT};
+  RGShape depthS; depthS.colors = {LDEPTH_FMT};
+  RGShape finalS; finalS.colors = {R.fmt};
+  VkRenderPass rpScene = rgCompatPass(sceneS), rpPost = rgCompatPass(postS), rpDepth = rgCompatPass(depthS), rpFinal = rgCompatPass(finalS);
+  auto sceneOpt = [&](bool depthWrite, bool a2c, bool strip) {
+    PipeOpt o; o.depthTest = true; o.depthWrite = depthWrite; o.a2c = a2c; o.strip = strip;
+    o.rp = rpScene; o.samples = V.msaa; o.layout = R.pl; o.colors = 2;
+    return o;
+  };
+  auto postOpt = [&](VkRenderPass rp) { PipeOpt o; o.rp = rp; o.layout = R.plPost; return o; };
   // stages 1-4 (scene)
-  R.pSky    = makePipeline(spv_sky_vert, sizeof spv_sky_vert, spv_sky_frag, sizeof spv_sky_frag, sceneOpt(false));
-  R.pGround = makePipeline(spv_ground_vert, sizeof spv_ground_vert, spv_ground_frag, sizeof spv_ground_frag, sceneOpt(true));
+  R.pSky    = makePipeline(spv_sky_vert, sizeof spv_sky_vert, spv_sky_frag, sizeof spv_sky_frag, sceneOpt(false, false, false));
+  R.pGround = makePipeline(spv_ground_vert, sizeof spv_ground_vert, spv_ground_frag, sizeof spv_ground_frag, sceneOpt(true, false, false));
   R.pGrass  = makePipeline(spv_grass_vert, sizeof spv_grass_vert, spv_grass_frag, sizeof spv_grass_frag, sceneOpt(true, true, true));
-  R.pPill   = makePipeline(spv_pill_vert, sizeof spv_pill_vert, spv_pill_frag, sizeof spv_pill_frag, sceneOpt(true));
-  // stages 6-11
-  const u32* pf[NPOST] = {spv_lens_frag, spv_optics_frag, spv_sensor_frag, spv_exposure_frag, spv_dip_frag, spv_codec_frag};
-  size_t pfs[NPOST] = {sizeof spv_lens_frag, sizeof spv_optics_frag, sizeof spv_sensor_frag, sizeof spv_exposure_frag, sizeof spv_dip_frag, sizeof spv_codec_frag};
-  for (int i = 0; i < NPOST; i++) R.pPost[i] = makePipeline(spv_post_vert, sizeof spv_post_vert, pf[i], pfs[i], postOpt(R.rpPost));
-  // stage 12 and the UI
-  R.pGrade = makePipeline(spv_post_vert, sizeof spv_post_vert, spv_grade_frag, sizeof spv_grade_frag, postOpt(R.rpFinal));
-  PipeOpt uo; uo.uiVerts = true; uo.blend = true; uo.rp = R.rpFinal; uo.layout = R.pl;
+  R.pPill   = makePipeline(spv_pill_vert, sizeof spv_pill_vert, spv_pill_frag, sizeof spv_pill_frag, sceneOpt(true, false, false));
+  // stage 5 depth resolve, stages 6-11, stage 12, buffer view, UI
+  R.pDepthResolve = makePipeline(spv_post_vert, sizeof spv_post_vert, spv_depth_resolve_frag, sizeof spv_depth_resolve_frag, postOpt(rpDepth));
+  for (auto& fx : POST_FX) fx.pipe = makePipeline(spv_post_vert, sizeof spv_post_vert, fx.spv, fx.bytes, postOpt(rpPost));
+  R.pGrade = makePipeline(spv_post_vert, sizeof spv_post_vert, spv_grade_frag, sizeof spv_grade_frag, postOpt(rpFinal));
+  R.pBufView = makePipeline(spv_post_vert, sizeof spv_post_vert, spv_bufview_frag, sizeof spv_bufview_frag, postOpt(rpFinal));
+  PipeOpt uo; uo.uiVerts = true; uo.blend = true; uo.rp = rpFinal; uo.layout = R.pl;
   R.pUI = makePipeline(spv_ui_vert, sizeof spv_ui_vert, spv_ui_frag, sizeof spv_ui_frag, uo);
-
-  VkCommandPoolCreateInfo cpi = {VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO};
-  cpi.flags = VK_COMMAND_POOL_CREATE_RESET_COMMAND_BUFFER_BIT; cpi.queueFamilyIndex = R.qf;
-  VKC(vkCreateCommandPool(R.dev, &cpi, 0, &R.pool));
 
   // Textures
   std::vector<std::vector<u8>> la, ln;
   grassMips(la, ln);
-  uploadTex(R.grassAlb, VK_FORMAT_R8G8B8A8_SRGB, GRASS_W, GRASS_H, GRASS_LAYERS, la, 4);
-  uploadTex(R.grassNrm, VK_FORMAT_R8G8B8A8_UNORM, GRASS_W, GRASS_H, GRASS_LAYERS, ln, 4);
+  uploadTex(R.grassAlb, VK_FORMAT_R8G8B8A8_SRGB, GRASS_W, GRASS_H, GRASS_LAYERS, la);
+  uploadTex(R.grassNrm, VK_FORMAT_R8G8B8A8_UNORM, GRASS_W, GRASS_H, GRASS_LAYERS, ln);
   std::vector<std::vector<u8>> lf(1, std::vector<u8>(fontAtlas, fontAtlas + sizeof fontAtlas));
-  uploadTex(R.font, VK_FORMAT_R8_UNORM, FA_W, FA_H, 1, lf, 1);
+  uploadTex(R.font, VK_FORMAT_R8_UNORM, FA_W, FA_H, 1, lf);
+  std::vector<std::vector<u8>> ld(1, std::vector<u8>(4, 0));
+  uploadTex(R.dummy, VK_FORMAT_R8G8B8A8_UNORM, 1, 1, 1, ld);   // bound where a pass doesn't read a buffer
   VkSamplerCreateInfo smi = {VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO};
   smi.magFilter = smi.minFilter = VK_FILTER_LINEAR; smi.mipmapMode = VK_SAMPLER_MIPMAP_MODE_LINEAR;
   smi.addressModeU = smi.addressModeV = smi.addressModeW = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
-  smi.maxLod = 16; smi.anisotropyEnable = R.aniso ? VK_TRUE : VK_FALSE; smi.maxAnisotropy = R.aniso ? R.maxAniso : 1.f;
-  VKC(vkCreateSampler(R.dev, &smi, 0, &R.sLin));
+  smi.maxLod = 16; smi.anisotropyEnable = V.aniso ? VK_TRUE : VK_FALSE; smi.maxAnisotropy = V.aniso ? V.maxAniso : 1.f;
+  VKC(vkCreateSampler(V.dev, &smi, 0, &R.sLin));
   smi.magFilter = smi.minFilter = VK_FILTER_NEAREST; smi.mipmapMode = VK_SAMPLER_MIPMAP_MODE_NEAREST; smi.anisotropyEnable = VK_FALSE; smi.maxAnisotropy = 1;
-  VKC(vkCreateSampler(R.dev, &smi, 0, &R.sNear));
-  smi.magFilter = smi.minFilter = VK_FILTER_LINEAR; smi.maxLod = 0;
-  VKC(vkCreateSampler(R.dev, &smi, 0, &R.sPost));
+  smi.maxLod = 0;
+  VKC(vkCreateSampler(V.dev, &smi, 0, &R.sNear));
+  smi.magFilter = smi.minFilter = VK_FILTER_LINEAR;
+  VKC(vkCreateSampler(V.dev, &smi, 0, &R.sPost));
 
-  VkDescriptorPoolSize ps[2] = {{VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, NFRAMES}, {VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, NFRAMES * 3 + 6}};
+  VkDescriptorPoolSize ps[2] = {{VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, NFRAMES}, {VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, NFRAMES * 3}};
   VkDescriptorPoolCreateInfo dpi = {VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO};
-  dpi.maxSets = NFRAMES + 3; dpi.poolSizeCount = 2; dpi.pPoolSizes = ps;
-  VKC(vkCreateDescriptorPool(R.dev, &dpi, 0, &R.dpool));
-  {
-    VkDescriptorSetLayout l3[3] = {R.dslPost, R.dslPost, R.dslPost};
-    VkDescriptorSet s3[3];
-    VkDescriptorSetAllocateInfo dai = {VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO};
-    dai.descriptorPool = R.dpool; dai.descriptorSetCount = 3; dai.pSetLayouts = l3;
-    VKC(vkAllocateDescriptorSets(R.dev, &dai, s3));
-    R.setHdr = s3[0]; R.setPing[0] = s3[1]; R.setPing[1] = s3[2];
-  }
+  dpi.maxSets = NFRAMES; dpi.poolSizeCount = 2; dpi.pPoolSizes = ps;
+  VKC(vkCreateDescriptorPool(V.dev, &dpi, 0, &R.dpool));
   for (auto& f : R.fr) {
-    f.nts = 0;
-    if (R.timestamps) {
+    VkDescriptorPoolSize pps = {VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 32 * 4};
+    VkDescriptorPoolCreateInfo ppi = {VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO};
+    ppi.maxSets = 32; ppi.poolSizeCount = 1; ppi.pPoolSizes = &pps;
+    VKC(vkCreateDescriptorPool(V.dev, &ppi, 0, &f.postPool));
+    if (V.timestamps) {
       VkQueryPoolCreateInfo qi = {VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO};
       qi.queryType = VK_QUERY_TYPE_TIMESTAMP; qi.queryCount = MAXTS;
-      VKC(vkCreateQueryPool(R.dev, &qi, 0, &f.qp));
+      VKC(vkCreateQueryPool(V.dev, &qi, 0, &f.qp));
     }
     VkCommandBufferAllocateInfo cai = {VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO};
-    cai.commandPool = R.pool; cai.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY; cai.commandBufferCount = 1;
-    VKC(vkAllocateCommandBuffers(R.dev, &cai, &f.cb));
+    cai.commandPool = V.pool; cai.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY; cai.commandBufferCount = 1;
+    VKC(vkAllocateCommandBuffers(V.dev, &cai, &f.cb));
     VkFenceCreateInfo fci = {VK_STRUCTURE_TYPE_FENCE_CREATE_INFO}; fci.flags = VK_FENCE_CREATE_SIGNALED_BIT;
-    VKC(vkCreateFence(R.dev, &fci, 0, &f.fence));
+    VKC(vkCreateFence(V.dev, &fci, 0, &f.fence));
     VkSemaphoreCreateInfo si = {VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO};
-    VKC(vkCreateSemaphore(R.dev, &si, 0, &f.acq));
+    VKC(vkCreateSemaphore(V.dev, &si, 0, &f.acq));
     VkMemoryPropertyFlags hv = VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT;
     makeBuffer(sizeof(UBO), VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT, hv, &f.ubo, &f.uboMem);
     makeBuffer(sizeof(UIV) * MAXUIV, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT, hv, &f.vb, &f.vbMem);
-    VKC(vkMapMemory(R.dev, f.uboMem, 0, VK_WHOLE_SIZE, 0, (void**)&f.uboMap));
-    VKC(vkMapMemory(R.dev, f.vbMem, 0, VK_WHOLE_SIZE, 0, (void**)&f.vbMap));
+    VKC(vkMapMemory(V.dev, f.uboMem, 0, VK_WHOLE_SIZE, 0, (void**)&f.uboMap));
+    VKC(vkMapMemory(V.dev, f.vbMem, 0, VK_WHOLE_SIZE, 0, (void**)&f.vbMap));
     VkDescriptorSetAllocateInfo dai = {VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO};
     dai.descriptorPool = R.dpool; dai.descriptorSetCount = 1; dai.pSetLayouts = &R.dsl;
-    VKC(vkAllocateDescriptorSets(R.dev, &dai, &f.ds));
+    VKC(vkAllocateDescriptorSets(V.dev, &dai, &f.ds));
     VkDescriptorBufferInfo dbi = {f.ubo, 0, sizeof(UBO)};
     VkDescriptorImageInfo di[3] = {{R.sLin, R.grassAlb.view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL},
                                    {R.sLin, R.grassNrm.view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL},
@@ -734,8 +498,27 @@ static void rendererInit(HINSTANCE hi) {
     for (int i = 0; i < 4; i++) { wd[i].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET; wd[i].dstSet = f.ds; wd[i].dstBinding = i; wd[i].descriptorCount = 1; }
     wd[0].descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER; wd[0].pBufferInfo = &dbi;
     for (int i = 1; i < 4; i++) { wd[i].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER; wd[i].pImageInfo = &di[i - 1]; }
-    vkUpdateDescriptorSets(R.dev, 4, wd, 0, 0);
+    vkUpdateDescriptorSets(V.dev, 4, wd, 0, 0);
   }
+}
+
+// Set 1 for a fullscreen pass: graph textures (or -1 for "not read", which binds a dummy).
+static VkDescriptorSet fullscreenSet(Renderer::Frame& f, int color, int depth, int vel, int hdr) {
+  VkDescriptorSetAllocateInfo dai = {VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO};
+  dai.descriptorPool = f.postPool; dai.descriptorSetCount = 1; dai.pSetLayouts = &R.dslPost;
+  VkDescriptorSet s;
+  VKC(vkAllocateDescriptorSets(V.dev, &dai, &s));
+  int t[4] = {color, depth, vel, hdr};
+  VkDescriptorImageInfo di[4];
+  VkWriteDescriptorSet wd[4] = {};
+  for (int i = 0; i < 4; i++) {
+    bool exact = t[i] >= 0 && (isDepthFormat(RG.tex[t[i]].fmt) || RG.tex[t[i]].fmt == LDEPTH_FMT);   // depth: never filtered
+    di[i] = {exact ? R.sNear : R.sPost, t[i] >= 0 ? rgView(t[i]) : R.dummy.view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
+    wd[i].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET; wd[i].dstSet = s; wd[i].dstBinding = i; wd[i].descriptorCount = 1;
+    wd[i].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER; wd[i].pImageInfo = &di[i];
+  }
+  vkUpdateDescriptorSets(V.dev, 4, wd, 0, 0);
+  return s;
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -746,6 +529,12 @@ static double timeSec = 0;
 
 struct TileDraw { float x0, z0, idx, count, segs, dist; };
 static u32 frameNo = 0;
+// last frame's camera and pills, for the velocity buffer
+static float prevVP[16];
+static double prevTime = 0;
+static bool havePrev = false;
+static float prevPill[MAXP][4];
+static bool prevPillOk[MAXP];
 
 // Stage 9 white balance: a camera set to `kelvin` assumes light of that colour and divides it out. Blackbody colour
 // from Tanner Helland's fit, made linear; gains normalised to keep brightness, so 6500 K + 0 tint = no change.
@@ -767,12 +556,17 @@ static void whiteBalance(float kelvin, float tint, float g[3]) {
 }
 
 // One line per pipeline stage: number, name, what it does now, on/off, GPU time.
+static bool stageOn(int i) {   // i = 0..11
+  if (i >= 5 && i <= 10) return cv[POST_FX[i - 5].cvar] > 0.5f;
+  return true;
+}
 static bool stageInfo(int i, char* t, size_t n) {   // returns on/off, writes the GPU time (or "") into t
   t[0] = 0;
-  int g = i < 5 ? GT_SCENE : i < 11 ? i - 5 : GT_FINAL;
-  bool on = i < 5 || i == 11 || cv[STAGE_CV[i - 5]] > 0.5f;
-  if (i >= 1 && i <= 4) snprintf(t, n, "(scene)");
-  else if (on && gpuTimed && gpuRan[g]) snprintf(t, n, "%.2f MS", gpuMs[g]);
+  int st = i + 1;
+  bool on = stageOn(i);
+  if (st >= 2 && st <= 4) snprintf(t, n, "(scene)");
+  else if (on && gpuTimed && stageRan[st]) snprintf(t, n, "%.2f MS", stageMs[st]);
+  else if (on && st == 5) snprintf(t, n, "(resolve)");
   return on;
 }
 static void pipelineLine(int i, char* b, size_t n) {
@@ -784,6 +578,15 @@ static void printPipeline() {
   conPrint("the pipeline, in render order (stages 1-4 share the scene pass, times in GPU ms):");
   for (int i = 0; i < 12; i++) { char b[160]; pipelineLine(i, b, sizeof b); conPrint("%s", b); }
   conPrint("switch stages 6-11 with stage_lens, stage_optics, stage_sensor, stage_exposure, stage_dip, stage_codec");
+  conPrint("type graph to see the render graph's passes and textures");
+}
+static void printGraph() {
+  rgDescribe(conPrint);
+  if (gpuTimed) {
+    std::string s = "  GPU ms:";
+    for (auto& pm : passMs) { char b[64]; snprintf(b, sizeof b, "  %s %.2f", pm.first.c_str(), pm.second); s += b; }
+    conPrint("%s", s.c_str());
+  }
 }
 
 static void buildUI(int W, int H, double now) {
@@ -802,6 +605,12 @@ static void buildUI(int W, int H, double now) {
   char stats[96];
   snprintf(stats, sizeof stats, "%d FPS  %.2fM BLADES", fpsShown, bladesShown / 1e6);
   if (CV(show_fps) > 0.5f && !con.open) uiText(10.f * k, 10.f * k, rgba(255, 255, 255), stats);
+  int sb = (int)(CV(show_buffer) + 0.5f);
+  if (sb > 0 && !con.open) {
+    static const char* BN[5] = {"", "DEPTH BUFFER", "VELOCITY BUFFER", "RAW HDR SCENE", "HDR OVEREXPOSURE (RED > 1, MAGENTA > 16)"};
+    char b[96]; snprintf(b, sizeof b, "SHOW_BUFFER %d: %s", sb, BN[sb]);
+    uiText(cx - textW(b) / 2, 10.f * k, rgba(255, 230, 120), b);
+  }
   if (CV(show_pipeline) > 0.5f && !con.open) {
     float y = 30.f * k;
     uiRect(4.f * k, y - 6.f * k, 520.f * k, 13.f * k * 12 + 10.f * k, rgba(0, 0, 0, 120));
@@ -835,26 +644,32 @@ static void buildUI(int W, int H, double now) {
 static void renderFrame(double now) {
   if (R.dirty || !R.sc) { if (!createSwapchain()) return; }
   auto& f = R.fr[R.fi];
-  vkWaitForFences(R.dev, 1, &f.fence, VK_TRUE, UINT64_MAX);
-  if (R.timestamps && f.nts > 0) {   // GPU time per stage from the last time this frame slot ran
+  vkWaitForFences(V.dev, 1, &f.fence, VK_TRUE, UINT64_MAX);
+  if (V.timestamps && f.nts > 0) {   // GPU time per pass from the last time this frame slot ran
     uint64_t ts[MAXTS];
-    if (vkGetQueryPoolResults(R.dev, f.qp, 0, f.nts + 1, sizeof ts, ts, 8, VK_QUERY_RESULT_64_BIT) == VK_SUCCESS) {
-      bool ran[NGT] = {};
+    if (vkGetQueryPoolResults(V.dev, f.qp, 0, f.nts + 1, sizeof ts, ts, 8, VK_QUERY_RESULT_64_BIT) == VK_SUCCESS) {
+      double sum[13] = {}; bool ran[13] = {};
+      std::vector<std::pair<std::string, double>> pm;
       for (int i = 0; i < f.nts; i++) {
-        int w = f.tsWhat[i];
-        double ms = (double)(ts[i + 1] - ts[i]) * R.tsPeriod * 1e-6;
-        gpuMs[w] = gpuRan[w] ? gpuMs[w] * 0.9 + ms * 0.1 : ms;
-        ran[w] = true;
+        double ms = (double)(ts[i + 1] - ts[i]) * V.tsPeriod * 1e-6;
+        int s = f.tsStage[i];
+        sum[s] += ms; ran[s] = true;
+        double old = -1;
+        for (auto& o : passMs) if (o.first == f.tsName[i]) old = o.second;
+        pm.push_back({f.tsName[i], old >= 0 ? old * 0.9 + ms * 0.1 : ms});
       }
-      memcpy(gpuRan, ran, sizeof ran);
+      for (int s = 0; s < 13; s++) if (ran[s]) stageMs[s] = stageRan[s] ? stageMs[s] * 0.9 + sum[s] * 0.1 : sum[s];
+      memcpy(stageRan, ran, sizeof ran);
+      passMs.swap(pm);
       gpuTimed = true;
     }
   }
   u32 idx;
-  VkResult r = vkAcquireNextImageKHR(R.dev, R.sc, UINT64_MAX, f.acq, 0, &idx);
+  VkResult r = vkAcquireNextImageKHR(V.dev, R.sc, UINT64_MAX, f.acq, 0, &idx);
   if (r == VK_ERROR_OUT_OF_DATE_KHR) { R.dirty = true; return; }
   if (r != VK_SUCCESS && r != VK_SUBOPTIMAL_KHR) return;
-  vkResetFences(R.dev, 1, &f.fence);
+  vkResetFences(V.dev, 1, &f.fence);
+  vkResetDescriptorPool(V.dev, f.postPool, 0);
 
   frameNo++;
   float W = (float)R.ext.width, H = (float)R.ext.height, aspect = W / H;
@@ -866,16 +681,18 @@ static void renderFrame(double now) {
   float rt[3] = {-cosf(gYaw), 0, sinf(gYaw)};
   float up[3] = {rt[1] * fw[2] - rt[2] * fw[1], rt[2] * fw[0] - rt[0] * fw[2], rt[0] * fw[1] - rt[1] * fw[0]};
   float thx = tanf(CV(fov) * 0.5f * 3.14159265f / 180.f), thy = thx / aspect;
-  float fx = 1.f / thx, fy = 1.f / thy, nearZ = 0.03f;
+  float fx = 1.f / thx, fy = 1.f / thy;
   auto dot3 = [](const float* a, const float* b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; };
   // reverse-Z infinite projection, Vulkan clip space (y down)
   float row[4][4] = {
     {fx * rt[0], fx * rt[1], fx * rt[2], -fx * dot3(rt, eye)},
     {-fy * up[0], -fy * up[1], -fy * up[2], fy * dot3(up, eye)},
-    {0, 0, 0, nearZ},
+    {0, 0, 0, NEAR_Z},
     {fw[0], fw[1], fw[2], -dot3(fw, eye)}};
   UBO u = {};
   for (int c = 0; c < 4; c++) for (int rr = 0; rr < 4; rr++) u.viewProj[c * 4 + rr] = row[rr][c];
+  if (!havePrev) { memcpy(prevVP, u.viewProj, sizeof prevVP); prevTime = timeSec; havePrev = true; }
+  memcpy(u.prevViewProj, prevVP, sizeof prevVP);
   u.camPos[0] = eye[0]; u.camPos[1] = eye[1]; u.camPos[2] = eye[2]; u.camPos[3] = (float)timeSec;
   memcpy(u.camRight, rt, 12); u.camRight[3] = thx;
   memcpy(u.camUp, up, 12); u.camUp[3] = thy;
@@ -898,11 +715,16 @@ static void renderFrame(double now) {
   u.post[0][0] = powf(2.f, CV(exposure_ev)); u.post[0][1] = wb[0]; u.post[0][2] = wb[1]; u.post[0][3] = wb[2];
   // stage 12
   u.post[1][0] = CV(grade_contrast); u.post[1][1] = CV(grade_saturation);
+  u.tm[0] = (float)prevTime; u.tm[1] = (float)(timeSec - prevTime); u.tm[2] = CV(motion_wind); u.tm[3] = NEAR_Z;
+  int showBuf = (int)(CV(show_buffer) + 0.5f);
+  u.dbg[0] = (float)showBuf; u.dbg[1] = CV(velocity_view_scale);
   int np = 0;
   for (int s = 0; s < MAXP; s++)
     if (P[s].active) { u.players[np][0] = P[s].p[0]; u.players[np][1] = P[s].p[1]; u.players[np][2] = P[s].p[2]; u.players[np][3] = PR; np++; }
   u.fogP[3] = (float)np;
   memcpy(f.uboMap, &u, sizeof u);
+  memcpy(prevVP, u.viewProj, sizeof prevVP);
+  prevTime = timeSec;
 
   // Grass tiles: frustum cull (side planes + behind), then instance count from the nearest point's LOD.
   static std::vector<TileDraw> tiles;
@@ -945,95 +767,116 @@ static void renderFrame(double now) {
   buildUI((int)W, (int)H, now);
   memcpy(f.vbMap, ui.data(), ui.size() * sizeof(UIV));
 
+  // ---- The frame's render graph -----------------------------------------------------------------------------------
+  VkShaderStageFlags pcs = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT;
+  rgBegin(R.ext.width, R.ext.height);
+  int back   = rgImport("backbuffer", R.views[idx], R.fmt, VK_IMAGE_LAYOUT_PRESENT_SRC_KHR);
+  int colMS  = rgCreate("scene MS", HDR_FMT, V.msaa);
+  int velMS  = rgCreate("velocity MS", VEL_FMT, V.msaa);
+  int depMS  = rgCreate("depth MS", DEPTH_FMT, V.msaa);
+  int hdr    = rgCreate("HDR scene", HDR_FMT);
+  int vel    = rgCreate("velocity", VEL_FMT);
+  int depth  = rgCreate("depth", LDEPTH_FMT);
+  {  // stages 1-4 -> stage 5: everything drawn once into MSAA radiance + velocity + depth, colour resolved at the end
+    RGPass& p = rgAddPass("scene", 1);
+    p.colors = {rgAtt(colMS, RG_CLEAR), rgAtt(velMS, RG_CLEAR)};
+    p.resolves = {hdr, vel};
+    p.depth = rgDepth(depMS, RG_CLEAR, 0.f);   // reverse Z: 0 is infinitely far
+    p.exec = [&](VkCommandBuffer cb, const RGPass&) {
+      vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, R.pl, 0, 1, &f.ds, 0, 0);
+      vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, R.pPill);
+      for (int s = 0; s < MAXP; s++) {
+        Player& pl = P[s];
+        if (!pl.active) { prevPillOk[s] = false; continue; }
+        float cur[4] = {pl.p[0], pl.p[1], pl.p[2], pl.yaw};
+        if (!prevPillOk[s]) memcpy(prevPill[s], cur, sizeof cur);
+        if (s != me) {
+          float h = PH + (CROUCH_H - PH) * pl.crouch;
+          float pc[16] = {cur[0], cur[1], cur[2], cur[3], pl.col[0], pl.col[1], pl.col[2], 1, PR, h, 0, 0,
+                          prevPill[s][0], prevPill[s][1], prevPill[s][2], prevPill[s][3]};
+          vkCmdPushConstants(cb, R.pl, pcs, 0, sizeof pc, pc);
+          vkCmdDraw(cb, PILL_VERTS, 1, 0, 0);
+        }
+        memcpy(prevPill[s], cur, sizeof cur); prevPillOk[s] = true;
+      }
+      if (!tiles.empty()) {   // grass, nearest tiles first
+        vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, R.pGrass);
+        for (const TileDraw& t : tiles) {
+          float pc[8] = {t.x0, t.z0, t.idx, maxN, t.segs, 0, 0, 0};
+          vkCmdPushConstants(cb, R.pl, pcs, 0, sizeof pc, pc);
+          vkCmdDraw(cb, (u32)(2 * (t.segs + 1)), (u32)t.count, 0, 0);
+        }
+      }
+      vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, R.pGround);
+      vkCmdDraw(cb, 6, 1, 0, 0);
+      vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, R.pSky);
+      vkCmdDraw(cb, 3, 1, 0, 0);
+    };
+  }
+  // A fullscreen pass: binds set 0 + a set 1 of graph textures, draws one triangle.
+  auto fullscreen = [&f](VkPipeline pipe, int c, int d, int v, int h) {
+    return [&f, pipe, c, d, v, h](VkCommandBuffer cb, const RGPass&) {
+      VkDescriptorSet sets[2] = {f.ds, fullscreenSet(f, c, d, v, h)};
+      vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, pipe);
+      vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, R.plPost, 0, 2, sets, 0, 0);
+      vkCmdDraw(cb, 3, 1, 0, 0);
+    };
+  };
+  {  // stage 5: the MSAA depth resolved to linear depth (only runs if a later pass reads depth)
+    RGPass& p = rgAddPass("depth resolve", 5);
+    p.colors = {rgAtt(depth, RG_DONTCARE)};
+    p.reads = {depMS};
+    p.exec = fullscreen(R.pDepthResolve, depMS, -1, -1, -1);
+  }
+  // stages 6-11: the post chain
+  int cur = hdr;
+  for (auto& fx : POST_FX) {
+    if (cv[fx.cvar] < 0.5f) continue;
+    int out = rgCreate(fx.name, HDR_FMT);
+    RGPass& p = rgAddPass(fx.name, fx.stage);
+    p.colors = {rgAtt(out, RG_DONTCARE)};
+    p.reads = {cur};
+    int d = -1, v = -1, h = -1;
+    if (fx.reads & PR_DEPTH) { d = depth; p.reads.push_back(depth); }
+    if (fx.reads & PR_VEL) { v = vel; p.reads.push_back(vel); }
+    if (fx.reads & PR_HDR) { h = hdr; p.reads.push_back(hdr); }
+    p.exec = fullscreen(fx.pipe, cur, d, v, h);
+    cur = out;
+  }
+  if (showBuf > 0) {   // debug: a stage 5 buffer straight to the screen (the post chain above gets culled)
+    RGPass& p = rgAddPass("buffer view", 12);
+    p.colors = {rgAtt(back, RG_DONTCARE)};
+    if (showBuf == 1) { p.reads = {depth}; p.exec = fullscreen(R.pBufView, -1, depth, -1, -1); }
+    else if (showBuf == 2) { p.reads = {vel}; p.exec = fullscreen(R.pBufView, -1, -1, vel, -1); }
+    else { p.reads = {hdr}; p.exec = fullscreen(R.pBufView, -1, -1, -1, hdr); }
+  } else {             // stage 12: grade and output into the swapchain image
+    RGPass& p = rgAddPass("grade", 12);
+    p.colors = {rgAtt(back, RG_DONTCARE)};
+    p.reads = {cur};
+    p.exec = fullscreen(R.pGrade, cur, -1, -1, -1);
+  }
+  {  // the UI, on top of the finished picture
+    RGPass& p = rgAddPass("ui", 0);
+    p.colors = {rgAtt(back, RG_LOAD)};
+    p.sideEffect = true;
+    p.exec = [&](VkCommandBuffer cb, const RGPass&) {
+      if (ui.empty()) return;
+      vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, R.pUI);
+      vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, R.pl, 0, 1, &f.ds, 0, 0);
+      VkDeviceSize off = 0;
+      vkCmdBindVertexBuffers(cb, 0, 1, &f.vb, &off);
+      vkCmdDraw(cb, (u32)ui.size(), 1, 0, 0);
+    };
+  }
+  rgCompile();
+
   VkCommandBuffer cb = f.cb;
   vkResetCommandBuffer(cb, 0);
   VkCommandBufferBeginInfo bi = {VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};
   bi.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
   VKC(vkBeginCommandBuffer(cb, &bi));
-  f.nts = 0;
-  if (R.timestamps) {
-    vkCmdResetQueryPool(cb, f.qp, 0, MAXTS);
-    vkCmdWriteTimestamp(cb, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, f.qp, 0);
-  }
-  auto stamp = [&](int what) {
-    if (!R.timestamps || f.nts + 1 >= MAXTS) return;
-    f.tsWhat[f.nts++] = what;
-    vkCmdWriteTimestamp(cb, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, f.qp, f.nts);
-  };
-  // Stages 1-4: the scene pass.
-  VkClearValue cv2[5] = {};
-  cv2[1].depthStencil.depth = 0.f;
-  cv2[2].color.float32[0] = 1e4f;
-  VkRenderPassBeginInfo rbi = {VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO};
-  rbi.renderPass = R.rpScene; rbi.framebuffer = R.fbScene; rbi.renderArea = {{0, 0}, R.ext};
-  rbi.clearValueCount = 5; rbi.pClearValues = cv2;
-  vkCmdBeginRenderPass(cb, &rbi, VK_SUBPASS_CONTENTS_INLINE);
-  VkViewport vpt = {0, 0, W, H, 0, 1};
-  VkRect2D scis = {{0, 0}, R.ext};
-  vkCmdSetViewport(cb, 0, 1, &vpt);
-  vkCmdSetScissor(cb, 0, 1, &scis);
-  vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, R.pl, 0, 1, &f.ds, 0, 0);
-  VkShaderStageFlags pcs = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT;
-  // pills
-  vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, R.pPill);
-  for (int s = 0; s < MAXP; s++) {
-    if (!P[s].active || s == me) continue;
-    float h = PH + (CROUCH_H - PH) * P[s].crouch;
-    float pc[12] = {P[s].p[0], P[s].p[1], P[s].p[2], P[s].yaw, P[s].col[0], P[s].col[1], P[s].col[2], 1, PR, h, 0, 0};
-    vkCmdPushConstants(cb, R.pl, pcs, 0, sizeof pc, pc);
-    vkCmdDraw(cb, PILL_VERTS, 1, 0, 0);
-  }
-  // grass, nearest tiles first
-  if (!tiles.empty()) {
-    vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, R.pGrass);
-    for (const TileDraw& t : tiles) {
-      float pc[8] = {t.x0, t.z0, t.idx, maxN, t.segs, 0, 0, 0};
-      vkCmdPushConstants(cb, R.pl, pcs, 0, sizeof pc, pc);
-      vkCmdDraw(cb, (u32)(2 * (t.segs + 1)), (u32)t.count, 0, 0);
-    }
-  }
-  vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, R.pGround);
-  vkCmdDraw(cb, 6, 1, 0, 0);
-  vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, R.pSky);
-  vkCmdDraw(cb, 3, 1, 0, 0);
-  vkCmdEndRenderPass(cb);   // stage 5: the HDR scene buffer is resolved
-  stamp(GT_SCENE);
-
-  // Stages 6-11: each switched-on stage reads the previous image and writes the other ping-pong image.
-  int cur = -1;   // -1 = the HDR scene buffer
-  rbi.clearValueCount = 0; rbi.pClearValues = 0;
-  for (int st = 0; st < NPOST; st++) {
-    if (cv[STAGE_CV[st]] < 0.5f) continue;
-    int dst = cur == 0 ? 1 : 0;
-    rbi.renderPass = R.rpPost; rbi.framebuffer = R.fbPing[dst];
-    vkCmdBeginRenderPass(cb, &rbi, VK_SUBPASS_CONTENTS_INLINE);
-    vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, R.pPost[st]);
-    VkDescriptorSet sets[2] = {f.ds, cur < 0 ? R.setHdr : R.setPing[cur]};
-    vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, R.plPost, 0, 2, sets, 0, 0);
-    vkCmdDraw(cb, 3, 1, 0, 0);
-    vkCmdEndRenderPass(cb);
-    stamp(st);
-    cur = dst;
-  }
-
-  // Stage 12: grade and output into the swapchain image, then the UI on top.
-  rbi.renderPass = R.rpFinal; rbi.framebuffer = R.fbs[idx];
-  vkCmdBeginRenderPass(cb, &rbi, VK_SUBPASS_CONTENTS_INLINE);
-  vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, R.pGrade);
-  {
-    VkDescriptorSet sets[2] = {f.ds, cur < 0 ? R.setHdr : R.setPing[cur]};
-    vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, R.plPost, 0, 2, sets, 0, 0);
-  }
-  vkCmdDraw(cb, 3, 1, 0, 0);
-  if (!ui.empty()) {
-    vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, R.pUI);
-    vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, R.pl, 0, 1, &f.ds, 0, 0);
-    VkDeviceSize off = 0;
-    vkCmdBindVertexBuffers(cb, 0, 1, &f.vb, &off);
-    vkCmdDraw(cb, (u32)ui.size(), 1, 0, 0);
-  }
-  vkCmdEndRenderPass(cb);
-  stamp(GT_FINAL);
+  if (V.timestamps) vkCmdResetQueryPool(cb, f.qp, 0, MAXTS);
+  f.nts = rgExecute(cb, V.timestamps ? f.qp : 0, MAXTS, f.tsStage, f.tsName);
   VKC(vkEndCommandBuffer(cb));
 
   VkPipelineStageFlags ws = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
@@ -1041,11 +884,11 @@ static void renderFrame(double now) {
   si.waitSemaphoreCount = 1; si.pWaitSemaphores = &f.acq; si.pWaitDstStageMask = &ws;
   si.commandBufferCount = 1; si.pCommandBuffers = &cb;
   si.signalSemaphoreCount = 1; si.pSignalSemaphores = &R.done[idx];
-  VKC(vkQueueSubmit(R.q, 1, &si, f.fence));
+  VKC(vkQueueSubmit(V.q, 1, &si, f.fence));
   VkPresentInfoKHR pi = {VK_STRUCTURE_TYPE_PRESENT_INFO_KHR};
   pi.waitSemaphoreCount = 1; pi.pWaitSemaphores = &R.done[idx];
   pi.swapchainCount = 1; pi.pSwapchains = &R.sc; pi.pImageIndices = &idx;
-  r = vkQueuePresentKHR(R.q, &pi);
+  r = vkQueuePresentKHR(V.q, &pi);
   if (r == VK_ERROR_OUT_OF_DATE_KHR || r == VK_SUBOPTIMAL_KHR) R.dirty = true;
   R.fi = (R.fi + 1) % NFRAMES;
 }
@@ -1150,6 +993,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR, int) {
   cvChanged = onCvar;
   conSpawnBot = spawnBot;
   conPipeline = printPipeline;
+  conGraph = printGraph;
   fontBuild();
   conPrint("touch grass. Type help, or drag the sliders on the right.");
   conPrint("Settings save to touchgrass.cfg when the console closes.");
@@ -1189,7 +1033,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR, int) {
   }
   setCapture(false);
   if (cvDirty) cvSave();
-  if (R.dev) vkDeviceWaitIdle(R.dev);
+  if (V.dev) vkDeviceWaitIdle(V.dev);
   timeEndPeriod(1);
   return 0;
 }
