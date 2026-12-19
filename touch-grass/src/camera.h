@@ -123,14 +123,19 @@ static void camMeasure(const float* st /* CAM_STATS_W * CAM_STATS_H * 4 */) {
   C.hiLum = lums[(size_t)(lums.size() * 0.97f)];
   // AF zone
   float zl = 0, ctr = 0;
-  std::vector<float> dio;
+  std::vector<float> dio, all;
   for (int i = 0; i < CAM_AFN * CAM_AFN; i++) {
     const float* p = st + (CAM_GY * CAM_STATS_W + i) * 4;
     ctr += p[0]; zl += p[1];
+    all.push_back(p[2]);
     if (p[0] > 0.002f) dio.push_back(p[2]);   // phase detection needs texture in the cell
+    else if (p[3] > p[2] * 1.15f + 0.02f) dio.push_back(p[3]);   // or an outline: a silhouette's edge stays visible to it out of focus
   }
   C.zoneLum = tmax(zl / (CAM_AFN * CAM_AFN), 1e-5f);
   C.contrast = ctr / (CAM_AFN * CAM_AFN);
+  // a plain surface filling the zone (a pill close up): phase pixels still pick up its faint shading, so the zone's
+  // own distance is the best guess (the measure above runs on the defocused image, which washes that shading out)
+  if (dio.size() < 3) dio = all;
   C.subjectOk = dio.size() >= 3;
   if (C.subjectOk) {   // nearest-biased: what the AF zone's subject is, not the background behind it
     std::sort(dio.begin(), dio.end());
@@ -299,6 +304,8 @@ static void camUpdate(const float* stats, float dt, float fovDeg, float W, float
   C.pxPerD = A * fm / tmax(1.f - fm * C.focusD, 0.05f) / sw * W;
   float lim = CV(lens_dof_max) * H / 1080.f;
   C.cocMax = tmin(lim, C.pxPerD * tmax(C.focusD, 1.f / 0.3f - C.focusD));   // nearest ~0.3 m .. infinity
+  if (CV(lens_dof) < 0.5f) C.cocMax = 0.f;
+  if (CV(lens_sweet) > 0.f) C.cocMax = tmax(C.cocMax, CV(lens_sweet_blur) * H / 1080.f);   // the Lensbaby's blur ring
 }
 static void camUBO(float dt, float W, float H, float c[4][4]) {
   const CameraState& C = CAM;
@@ -306,11 +313,11 @@ static void camUBO(float dt, float W, float H, float c[4][4]) {
   bool sens = CV(stage_sensor) > 0.5f;
   float blur = sens ? CV(shutter_blur) * C.shutter / dt : 0.f;
   float roll = sens ? CV(sensor_readout) * 0.001f / dt : 0.f;
-  float v[4][4] = {{C.pxPerD, C.focusD, C.cocMax, CV(lens_dof_res)},
+  float v[4][4] = {{CV(lens_dof) > 0.5f ? C.pxPerD : 0.f, C.focusD, C.cocMax, CV(lens_dof_res)},
                    {blur, roll, CV(shutter_taps), CV(camera_debug)},
                    {C.zone[0], C.zone[1], C.zone[2], C.zone[3]},
                    {W, H, 0, 0}};
   memcpy(c, v, sizeof v);
 }
-static bool camDofOn() { return CV(lens_dof) > 0.5f && CAM.cocMax > 0.5f; }
+static bool camDofOn() { return (CV(lens_dof) > 0.5f || CV(lens_sweet) > 0.f) && CAM.cocMax > 0.5f; }
 static bool camShutterOn() { return CV(stage_sensor) > 0.5f && (CV(shutter_blur) > 0.f || CV(sensor_readout) > 0.f); }

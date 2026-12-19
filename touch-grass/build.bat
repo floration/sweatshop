@@ -63,5 +63,12 @@ rem Font check: the exe draws its UI font into obj\font_preview.png and exits (n
 if not exist obj mkdir obj
 start /wait "" touchgrass.exe --fontdump
 if exist obj\font_info.txt type obj\font_info.txt
+rem Render tests (developer only): if obj\shots.txt has lines, the exe renders each into obj\shots\<name>.png in a
+rem window that is never shown, and writes obj\shots\log.txt (fps, GPU ms per pass, warnings). See main.cpp runShots.
+if exist obj\shots.txt for %%A in (obj\shots.txt) do if %%~zA GTR 2 (
+  echo Running render tests
+  start /wait "" touchgrass.exe --shots
+  if exist obj\shots\log.txt type obj\shots\log.txt
+)
 echo BUILD OK
 exit /b 0

@@ -193,6 +193,7 @@ struct UBO {
   float sky2[3][4];
   float shadowVP[16];
   float shd[3][4], ss[2][4], gi[2][4], brdf[4], mat[3][4], vol[2][4];
+  float opt[2][4], lk[6][4], osdL[4], osdS[8][4];   // look.h
 };
 static const int MAXIMG = 8, NFRAMES = 2, MAXUIV = 200000, MAXTS = 96;
 static const int PILL_VERTS = 32 * 17 * 6;
@@ -212,7 +213,7 @@ static const char* STAGE_NOTE[12] = {
   "metal/rough Surface, SSS, emissive, glass", "sun: GGX+Smith+multiscatter, PCSS map, contact", "IBL, SSR, screen-space GI (multi-bounce)",
   "sky, clouds, aerial persp., fog march, IBL", "RGBA16F color + RG16F velocity + depth", "projection, distortion, CA, vignette, softness", "DoF; lens dirt, bloom, halation (pre-sensor)",
   "shutter/rolling, photosites, Bayer", "auto exposure + auto WB", "GT7 tone map, sharpen", "Y'CbCr, chroma sub., DCT, I/P frames",
-  "lift/gamma/gain, split tone, dither"};
+  "format (tape/film/pixels, OSD), grade, dither"};
 
 // The fullscreen post-processing framework: stages 6-11 as a list of effects, run in this order. Each is one
 // fragment shader (see shaders/post_common.glsl) and says which stage 5 buffers it reads; the render graph gives
@@ -263,6 +264,7 @@ struct Renderer {
   VkImage iblImg = 0; VkDeviceMemory iblMem = 0; VkImageView iblArray = 0, iblLayer[IBL_LAYERS];   // the sky capture + levels
   VkSampler sRepeat = 0, sIbl = 0, sShadow = 0;
   VkPipeline pShadowPill = 0, pShadowGrass = 0, pGlass = 0, pSceneHist = 0, pGi = 0, pVolLight = 0;   // shadows.h
+  VkPipeline pLook = 0, pStreak = 0, pStreakApply = 0;                                               // look.h
   VkSampler sLin, sNear, sPost;
   Tex grassAlb, grassNrm, font, dummy;
   VkSwapchainKHR sc = 0; VkExtent2D ext = {0, 0};
@@ -275,8 +277,13 @@ struct Renderer {
     VkBuffer stats; VkDeviceMemory statsMem; float* statsMap; bool statsPending = false;   // camera measurements
   } fr[NFRAMES];
   int fi = 0; bool dirty = true;
+  bool canCapture = false; VkBuffer capBuf = 0; VkDeviceMemory capMem = 0; u8* capMap = 0; VkDeviceSize capSize = 0;   // --shots
 };
 static Renderer R;
+// --shots (build.bat test mode): the next frame is copied out of the swapchain into shotPath (PNG)
+static bool shotWant = false;
+static std::string shotPath;
+static std::vector<u8> shotRgb; static int shotW = 0, shotH = 0;   // the last frame taken
 
 // Grass mip chains. Colour is averaged weighted by alpha (no dark fringes); alpha is rescaled per mip so the blade
 // keeps the same coverage at the 0.5 threshold (otherwise distant blades thin away to nothing).
@@ -354,6 +361,8 @@ static bool createSwapchain() {
   VkSwapchainCreateInfoKHR ci = {VK_STRUCTURE_TYPE_SWAPCHAIN_CREATE_INFO_KHR};
   ci.surface = V.surf; ci.minImageCount = n; ci.imageFormat = R.fmt; ci.imageColorSpace = VK_COLOR_SPACE_SRGB_NONLINEAR_KHR;
   ci.imageExtent = e; ci.imageArrayLayers = 1; ci.imageUsage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT;
+  R.canCapture = (caps.supportedUsageFlags & VK_IMAGE_USAGE_TRANSFER_SRC_BIT) != 0;   // the --shots test mode copies frames out
+  if (R.canCapture) ci.imageUsage |= VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
   ci.imageSharingMode = VK_SHARING_MODE_EXCLUSIVE; ci.preTransform = caps.currentTransform; ci.compositeAlpha = ca;
   ci.presentMode = pm; ci.clipped = VK_TRUE; ci.oldSwapchain = R.sc;
   VkSwapchainKHR ns;
@@ -552,6 +561,9 @@ static void rendererInit(HINSTANCE hi) {
     R.pGi = fsPipe(spv_gi_frag, sizeof spv_gi_frag, rpPost);
     R.pVolLight = fsPipe(spv_vol_light_frag, sizeof spv_vol_light_frag, rpPost);
   }
+  R.pLook = fsPipe(spv_look_frag, sizeof spv_look_frag, rpPost);
+  R.pStreak = fsPipe(spv_streak_frag, sizeof spv_streak_frag, rpPost);
+  R.pStreakApply = fsPipe(spv_streak_apply_frag, sizeof spv_streak_apply_frag, rpPost);
 
   // Textures
   std::vector<std::vector<u8>> la, ln;
@@ -723,6 +735,7 @@ static double prevTime = 0;
 static bool havePrev = false;
 static float prevPill[MAXP][4];
 static bool prevPillOk[MAXP];
+#include "look.h"
 
 // One line per pipeline stage: number, name, what it does now, on/off, GPU time.
 static bool stageOn(int i) {   // i = 0..11
@@ -971,8 +984,20 @@ static void printImage() {
   conPrint("debug: dip_debug 1 bloom, 2 halation, 3 tone curve plot, 4 sharpening; codec_debug 1 blocks, 2 prediction error, 3 chroma");
 }
 
+static bool gShots = false;   // --shots: the pictures without the UI, just a label for the contact sheet
+static std::string shotLabel;
 static void buildUI(int W, int H, double now) {
   ui.clear();
+  if (gShots) {
+    if (!shotLabel.empty()) {
+      uiK = 4;
+      float w = (float)textW(shotLabel.c_str()), lh = (float)(uiLineH() * uiK);
+      uiRect(0, (float)H - lh - 16, w + 24, lh + 16, rgba(0, 0, 0, 200));
+      uiText(12, (float)H - lh - 6, rgba(255, 235, 150), shotLabel.c_str(), false);
+      uiK = 1;
+    }
+    return;
+  }
   uiK = 1;   // the font at its native pixel size, never scaled up
   int k = uiK;
   const float LHk = uiLineH() * (float)k;   // one line of debug text
@@ -984,7 +1009,8 @@ static void buildUI(int W, int H, double now) {
     cx = floorf(W * (0.5f + (gAimUV[0] - 0.5f) * s));
     cy = floorf(H * (0.5f + (gAimUV[1] - 0.5f) * s));
   }
-  if (!con.open) {
+  bool aimShown = !rigDetached() && !(gLens.on && gLens.proj == LP_PLANET);   // no crosshair off the head's view
+  if (!con.open && aimShown) {
     u32 c = rgba(255, 255, 255, 220);
     uiRect(cx - k, cy - k, 2.f * k, 2.f * k, c);
     uiRect(cx - 8.f * k, cy - 0.5f * k, 4.f * k, (float)k, c);
@@ -1121,9 +1147,15 @@ static void buildUI(int W, int H, double now) {
       y += LHk;
     }
   }
+  if (now < presetToastUntil && !con.open) {   // which camera preset just came on (look.h)
+    float y = 30.f * k + (CV(show_pipeline) > 0.5f ? LHk * 13 : 0.f);
+    float w = (float)textW(presetToast);
+    uiRect(cx - w / 2 - 6.f * k, y - 5.f * k, w + 12.f * k, LHk + 6.f * k, rgba(0, 0, 0, 150));
+    uiText(cx - w / 2, y, rgba(255, 235, 150), presetToast);
+  }
   if (now < hintUntil && !con.open) {
     const char* h1 = "WASD move   SPACE jump   SHIFT sprint   CTRL crouch";
-    const char* h2 = "` console   F keys: menus (below)   F11 fullscreen   ESC free the mouse   CTRL+Q quit";
+    const char* h2 = "` console   F keys: menus (below)   1-9 0 - = camera presets (again: next)   BACKSPACE default camera   F11 fullscreen   ESC free the mouse";
     float hy = H - bindBarH();
     uiText(cx - textW(h1) / 2, hy - 46.f * k, rgba(255, 255, 255), h1);
     uiText(cx - textW(h2) / 2, hy - 30.f * k, rgba(255, 255, 255), h2);
@@ -1156,6 +1188,42 @@ static double stepSim() {
   }
   timeSec = (now - gT0) / 1000.0;
   return now;
+}
+
+// PNG, 8-bit grey (ch 1) or RGB (ch 3), stored (uncompressed) deflate: for the build's checks
+static bool writePng(const char* path, int W, int H, int ch, const u8* px) {
+  std::vector<u8> raw;
+  raw.reserve((size_t)(W * ch + 1) * H);
+  for (int y = 0; y < H; y++) { raw.push_back(0); raw.insert(raw.end(), px + (size_t)y * W * ch, px + (size_t)(y + 1) * W * ch); }
+  std::vector<u8> z = {0x78, 0x01};
+  for (size_t o = 0; o < raw.size(); o += 65535) {
+    size_t n = tmin((size_t)65535, raw.size() - o);
+    z.push_back(o + n == raw.size() ? 1 : 0); z.push_back(n & 255); z.push_back(n >> 8); z.push_back(~n & 255); z.push_back((~n >> 8) & 255);
+    z.insert(z.end(), raw.begin() + o, raw.begin() + o + n);
+  }
+  u32 a = 1, b = 0;
+  for (u8 c : raw) { a = (a + c) % 65521; b = (b + a) % 65521; }
+  u32 ad = b << 16 | a;
+  for (int i = 3; i >= 0; i--) z.push_back((ad >> (i * 8)) & 255);
+  static u32 crcT[256];
+  for (u32 n = 0; n < 256; n++) { u32 c = n; for (int k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320u ^ (c >> 1) : c >> 1; crcT[n] = c; }
+  FILE* f = fopen(path, "wb");
+  if (!f) return false;
+  auto be = [&](u32 v) { u8 q[4] = {(u8)(v >> 24), (u8)(v >> 16), (u8)(v >> 8), (u8)v}; fwrite(q, 1, 4, f); };
+  auto chunk = [&](const char* t, const std::vector<u8>& d) {
+    be((u32)d.size()); fwrite(t, 1, 4, f); if (!d.empty()) fwrite(d.data(), 1, d.size(), f);
+    u32 c = 0xFFFFFFFFu;
+    for (int i = 0; i < 4; i++) c = crcT[(c ^ (u8)t[i]) & 255] ^ (c >> 8);
+    for (u8 v : d) c = crcT[(c ^ v) & 255] ^ (c >> 8);
+    be(c ^ 0xFFFFFFFFu);
+  };
+  const u8 sig[8] = {137, 80, 78, 71, 13, 10, 26, 10};
+  fwrite(sig, 1, 8, f);
+  std::vector<u8> ih = {(u8)(W >> 24), (u8)(W >> 16), (u8)(W >> 8), (u8)W, (u8)(H >> 24), (u8)(H >> 16), (u8)(H >> 8), (u8)H, 8,
+                        (u8)(ch == 3 ? 2 : 0), 0, 0, 0};
+  chunk("IHDR", ih); chunk("IDAT", z); chunk("IEND", {});
+  fclose(f);
+  return true;
 }
 
 static void renderFrame() {
@@ -1203,6 +1271,9 @@ static void renderFrame() {
   float head[3] = {m.p[0], m.p[1] + eyeH, m.p[2]};
   // the camera body on its mount follows the head through springs (camrig.h); the aim stays the head's
   rigUpdate(head, gYaw, gPitch, m.v, m.onGround, timeSec, (float)(timeSec - prevTime));
+  rigMount(m.p, gYaw, gPitch, clampf((float)(timeSec - prevTime), 0.f, 0.1f));   // chest / low / security camera
+  bool planet = CV(stage_lens) > 0.5f && (int)CV(lens_projection) == LP_PLANET;
+  if (planet) RIG.pitch = -1.5703f;   // the little planet is centred on the ground below
   float eye[3] = {RIG.pos[0], RIG.pos[1], RIG.pos[2]};
   float cp = cosf(RIG.pitch);
   float fw[3] = {cp * sinf(RIG.yaw), sinf(RIG.pitch), cp * cosf(RIG.yaw)};
@@ -1292,6 +1363,8 @@ static void renderFrame() {
   if (frameDt > 0.f) gFrameDt = gFrameDt * 0.95f + tmin(frameDt, 0.1f) * 0.05f;
   camUpdate(camStats, frameDt, CV(fov), W, H, gLens.on ? gLens.f : 0.f);
   camUBO(frameDt, W, H, u.cam);
+  lookUpdate(frameDt, timeSec);
+  lookUBO(CAM.shutter, W, H, u.opt, u.lk, u.osdL, u.osdS);
   // stage 9: the picture gain the exposure works out to, and the white balance gains
   float wb[3]; whiteBalance(CAM.wbK, CAM.wbTint, wb);
   u.post[0][0] = CAM.gain; u.post[0][1] = wb[0]; u.post[0][2] = wb[1]; u.post[0][3] = wb[2];
@@ -1341,8 +1414,8 @@ static void renderFrame() {
   if (dirtRun) envFlow(frameDt, R.mapW, R.mapH);
   envUBO(frameDt, dirtRun, u.env);
   // bloom + halation are scattered light: they're applied at the end of the optics, before the sensor clips
-  bool glareBloom = CV(stage_dip) > 0.5f && bloomOn();
-  u.dip[4][2] = CAM.gain; u.dip[4][3] = glareBloom ? 1.f : 0.f;
+  bool glareBloom = (CV(stage_dip) > 0.5f && bloomOn()) || streakOn() || smearOn();
+  u.dip[4][2] = CAM.gain; u.dip[4][3] = CV(stage_dip) > 0.5f && bloomOn() ? 1.f : 0.f;
   bool lensReset = ENV.wipe;
   if (dirtRun) ENV.wipe = false;
   memcpy(f.uboMap, &u, sizeof u);
@@ -1533,7 +1606,7 @@ static void renderFrame() {
         if (!pl.active) { prevPillOk[s] = false; continue; }
         float cur[4] = {pl.p[0], pl.p[1], pl.p[2], pl.yaw};
         if (!prevPillOk[s]) memcpy(prevPill[s], cur, sizeof cur);
-        if (s != me) {
+        if (s != me || rigDetached()) {   // your own pill too when the camera isn't on you
           float h = PH + (CROUCH_H - PH) * pl.crouch;
           float pc[16] = {cur[0], cur[1], cur[2], cur[3], pl.col[0], pl.col[1], pl.col[2], 1, PR, h, 0, 0,
                           prevPill[s][0], prevPill[s][1], prevPill[s][2], prevPill[s][3]};
@@ -1705,6 +1778,36 @@ static void renderFrame() {
       if (surfT >= 0) p.reads.push_back(surfT);
       p.exec = fullscreen(R.pLensDirt, cur, surfT, down[1], upT);
       cur = out;
+      if (streakOn() || smearOn()) {   // look.h: anamorphic streaks, CCD smear (streak.frag chains at 1/4 res)
+        float tx = 4.f / R.ext.width, ty = 4.f / R.ext.height;   // one 1/4 res texel in UV
+        auto chain = [&](const char* const nm[3], bool vert) {
+          int in = down[1];
+          for (int s = 0; s < 3; s++) {
+            int o = rgCreate(nm[s], HDR_FMT, VK_SAMPLE_COUNT_1_BIT, 0.25f);
+            RGPass& q = rgAddPass(nm[s], 7);
+            q.colors = {rgAtt(o, RG_DONTCARE)}; q.reads = {in};
+            auto base = fullscreen(R.pStreak, in, -1, -1, -1);
+            float st = s == 0 ? 1.f : s == 1 ? 9.f : 81.f;
+            float pc[4] = {vert ? 0.f : tx * st, vert ? ty * st : 0.f, vert ? 1.f : 0.f, 0.f};
+            q.exec = [base, pc](VkCommandBuffer cb, const RGPass& rp) {
+              vkCmdPushConstants(cb, R.plPost, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof pc, pc);
+              base(cb, rp);
+            };
+            in = o;
+          }
+          return in;
+        };
+        static const char* SN[3] = {"streak 1", "streak 2", "streak 3"};
+        static const char* MN[3] = {"smear 1", "smear 2", "smear 3"};
+        int st = streakOn() ? chain(SN, false) : -1, sm = smearOn() ? chain(MN, true) : -1;
+        int o = rgCreate("streaks", HDR_FMT);
+        RGPass& q = rgAddPass("streaks", 7);
+        q.colors = {rgAtt(o, RG_DONTCARE)}; q.reads = {cur};
+        if (st >= 0) q.reads.push_back(st);
+        if (sm >= 0) q.reads.push_back(sm);
+        q.exec = fullscreen(R.pStreakApply, cur, st, sm, -1);
+        cur = o;
+      }
     }
     // the camera's measurements of the image on the sensor: a 32x20 RGBA32F grid copied back to the CPU
     int st = rgCreateSized("camera stats", VK_FORMAT_R32G32B32A32_SFLOAT, CAM_STATS_W, CAM_STATS_H);
@@ -1855,6 +1958,29 @@ static void renderFrame() {
     }
   }
   if (!statsDone) addStats();
+  if (lookOn() && showBuf == 0) {   // stage 12: the recording medium (look.h); look_fps holds frames in "look hold"
+    if (LOOK.holdW != R.ext.width || LOOK.holdH != R.ext.height) {
+      makePersistent(LOOK.hold, HDR_FMT, R.ext.width, R.ext.height);
+      LOOK.holdW = R.ext.width; LOOK.holdH = R.ext.height; LOOK.holdOk = false;
+    }
+    int hold = rgImport("look hold", LOOK.hold.view, HDR_FMT, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+    bool holdUse = CV(look_fps) > 0.5f;
+    if (!holdUse || LOOK.newFrame || !LOOK.holdOk) {
+      int lo = rgCreate("look", HDR_FMT);
+      {
+        RGPass& p = rgAddPass("look", 12);
+        p.colors = {rgAtt(lo, RG_DONTCARE)}; p.reads = {cur, velCur};
+        p.exec = fullscreen(R.pLook, cur, -1, velCur, -1);
+      }
+      if (holdUse) {
+        RGPass& p = rgAddPass("look hold", 12);
+        p.colors = {rgAtt(hold, RG_DONTCARE)}; p.reads = {lo};
+        p.exec = fullscreen(R.pCopy, lo, -1, -1, -1);
+        LOOK.holdOk = true;
+      }
+      cur = lo;
+    } else cur = hold;
+  } else LOOK.holdOk = false;
   if (showBuf > 0) {   // debug: a buffer straight to the screen (the post chain above gets culled)
     RGPass& p = rgAddPass("buffer view", 12);
     p.colors = {rgAtt(back, RG_DONTCARE)};
@@ -1889,6 +2015,29 @@ static void renderFrame() {
   VKC(vkBeginCommandBuffer(cb, &bi));
   if (V.timestamps) vkCmdResetQueryPool(cb, f.qp, 0, MAXTS);
   f.nts = rgExecute(cb, V.timestamps ? f.qp : 0, MAXTS, f.tsStage, f.tsName);
+  bool cap = shotWant && R.canCapture;
+  if (cap) {   // --shots: copy the finished frame (UI included) into a host buffer
+    VkDeviceSize sz = (VkDeviceSize)R.ext.width * R.ext.height * 4;
+    if (sz != R.capSize) {
+      if (R.capBuf) { vkDestroyBuffer(V.dev, R.capBuf, 0); vkFreeMemory(V.dev, R.capMem, 0); }
+      makeBuffer(sz, VK_BUFFER_USAGE_TRANSFER_DST_BIT, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT, &R.capBuf, &R.capMem);
+      VKC(vkMapMemory(V.dev, R.capMem, 0, VK_WHOLE_SIZE, 0, (void**)&R.capMap));
+      R.capSize = sz;
+    }
+    VkImageMemoryBarrier b = {VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER};
+    b.srcAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT; b.dstAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
+    b.oldLayout = VK_IMAGE_LAYOUT_PRESENT_SRC_KHR; b.newLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
+    b.srcQueueFamilyIndex = b.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+    b.image = R.imgs[idx]; b.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
+    vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, 0, 0, 0, 1, &b);
+    VkBufferImageCopy rc = {};
+    rc.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
+    rc.imageExtent = {R.ext.width, R.ext.height, 1};
+    vkCmdCopyImageToBuffer(cb, R.imgs[idx], VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, R.capBuf, 1, &rc);
+    b.srcAccessMask = VK_ACCESS_TRANSFER_READ_BIT; b.dstAccessMask = 0;
+    b.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL; b.newLayout = VK_IMAGE_LAYOUT_PRESENT_SRC_KHR;
+    vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, 0, 0, 0, 0, 0, 1, &b);
+  }
   VKC(vkEndCommandBuffer(cb));
 
   VkPipelineStageFlags ws = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
@@ -1903,6 +2052,19 @@ static void renderFrame() {
   r = vkQueuePresentKHR(V.q, &pi);
   if (r == VK_ERROR_OUT_OF_DATE_KHR || r == VK_SUBOPTIMAL_KHR) R.dirty = true;
   R.fi = (R.fi + 1) % NFRAMES;
+  if (cap) {
+    vkQueueWaitIdle(V.q);
+    u32 w = R.ext.width, h = R.ext.height;
+    std::vector<u8> rgb((size_t)w * h * 3);
+    bool bgr = R.fmt == VK_FORMAT_B8G8R8A8_SRGB;
+    for (size_t i = 0; i < (size_t)w * h; i++) {
+      const u8* s = R.capMap + i * 4;
+      rgb[i * 3 + 0] = bgr ? s[2] : s[0]; rgb[i * 3 + 1] = s[1]; rgb[i * 3 + 2] = bgr ? s[0] : s[2];
+    }
+    writePng(shotPath.c_str(), (int)w, (int)h, 3, rgb.data());
+    shotRgb.swap(rgb); shotW = (int)w; shotH = (int)h;
+    shotWant = false;
+  }
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -1987,6 +2149,8 @@ static LRESULT CALLBACK wndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
     else if (wp == 'Q' && (GetKeyState(VK_CONTROL) & 0x8000)) running = false;
     else if (wp == VK_F11 || (wp == VK_RETURN && (GetKeyState(VK_MENU) & 0x8000))) { fullscreen = !fullscreen; applyWindowMode(); }
     else if (con.open && con.menu < 0) conKey(wp);
+    else if (presetCatFromKey(wp) >= 0) { if (!(lp & (1 << 30))) presetKey(presetCatFromKey(wp)); }   // camera presets (look.h)
+    else if (wp == VK_BACK) { if (!(lp & (1 << 30))) presetApply(-1); }
   }
     if (wp < 256 && !con.open) keys[wp] = true;
     if (msg == WM_SYSKEYDOWN && wp != VK_F4) return 0;
@@ -2071,16 +2235,114 @@ static void fontDump() {
   }
 }
 
+// ---------------------------------------------------------------------------------------------------------------
+// Test mode (build.bat runs "touchgrass.exe --shots" when obj\shots.txt has lines): renders into a window that is
+// never shown (no focus taken, no input read: the PC stays the user's) and saves a frame per line to
+// obj\shots\<name>.png, plus obj\shots\log.txt (average fps, GPU ms per pass, anything the console printed).
+// A line: <name> <settings...>, settings as in presets ("cvar value" pairs), plus
+//   preset N    apply camera preset N (1 = the first, as "presets" lists them)
+//   yaw D / pitch D   where the player looks (degrees)     walk S   walk forward at S (0..1) the whole time
+//   warm MS     how long to run before the frame is taken (default 2500; auto exposure, AF, history settle)
+static DWORD WINAPI shotWatchdog(LPVOID) { Sleep(15 * 60 * 1000); ExitProcess(3); return 0; }
+static void runShots() {
+  CreateDirectoryA("obj", 0); CreateDirectoryA("obj\\shots", 0);
+  FILE* in = fopen("obj\\shots.txt", "r");
+  if (!in) return;
+  FILE* log = fopen("obj\\shots\\log.txt", "w");
+  // contact sheets: every shot at a quarter size, 4 x 3 per sheet (obj\shots\sheet_N.png, ~4.7 MB each)
+  const int SC = 4, SR = 3, TW = 480, TH = 270, SW = SC * TW, SH = SR * TH;
+  std::vector<u8> sheet((size_t)SW * SH * 3, 0);
+  int slot = 0, sheetNo = 0;
+  auto flushSheet = [&]() {
+    if (!slot) return;
+    char p[64]; snprintf(p, sizeof p, "obj\\shots\\sheet_%d.png", ++sheetNo);
+    writePng(p, SW, (slot + SC - 1) / SC * TH, 3, sheet.data());
+    std::fill(sheet.begin(), sheet.end(), (u8)0); slot = 0;
+  };
+  char line[2048];
+  while (fgets(line, sizeof line, in) && running) {
+    char name[96];
+    int n0 = 0;
+    if (sscanf(line, "%95s%n", name, &n0) != 1 || name[0] == '#') continue;
+    for (int i = 0; i < CV_COUNT; i++) cvSet(i, CVDEF[i].def);
+    presetCur = -1; presetSavedTime = -2.f;
+    resetGame();
+    RIG.init = false; MOUNT.anchored = false; CAM.init = false; LOOK.holdOk = false;
+    float walk = 0.f; double warm = 2500;
+    const char* s = line + n0;
+    char k[64]; float v; int n = 0;
+    con.log.clear();
+    size_t logStart = 0;
+    while (sscanf(s, "%63s %f%n", k, &v, &n) == 2) {
+      if (!strcmp(k, "preset")) presetApply((int)v - 1);
+      else if (!strcmp(k, "yaw")) gYaw = v * 3.14159265f / 180.f;
+      else if (!strcmp(k, "pitch")) gPitch = v * 3.14159265f / 180.f;
+      else if (!strcmp(k, "walk")) walk = v;
+      else if (!strcmp(k, "warm")) warm = v;
+      else { int id = cvFind(k); if (id < 0) conPrint("shots: no cvar %s", k); else cvSet(id, v); }
+      s += n;
+    }
+    if (presetCur >= 0) {
+      char b[128];
+      snprintf(b, sizeof b, "%c %s: %s", PRESET_KEY[PRESETS[presetCur].cat], PRESET_CAT[PRESETS[presetCur].cat], PRESETS[presetCur].name);
+      shotLabel = b;
+    } else shotLabel = name;
+    presetToastUntil = 0;
+    double t0 = nowMs();
+    int frames = 0;
+    while (nowMs() - t0 < warm && running) {
+      if (walk > 0.f) { P[me].v[0] = sinf(gYaw) * walk * CV(move_speed); P[me].v[2] = cosf(gYaw) * walk * CV(move_speed); }
+      pumpMessages();
+      renderFrame();
+      frames++;
+    }
+    double el = nowMs() - t0;
+    shotPath = std::string("obj\\shots\\") + name + ".png";
+    shotW = 0;
+    shotWant = true;
+    for (int tries = 0; tries < 20 && shotWant && running; tries++) renderFrame();
+    if (log) {
+      fprintf(log, "%s: %s, %.0f fps over %.1f s, look %s\n", name, shotWant ? "NO FRAME" : "ok", frames * 1000.0 / tmax(el, 1.0), el / 1000.0,
+              presetName());
+      std::string pm = "   GPU ms:";
+      double tot = 0;
+      for (auto& p : passMs) { char b[64]; snprintf(b, sizeof b, " %s %.2f", p.first.c_str(), p.second); pm += b; tot += p.second; }
+      fprintf(log, "   GPU total %.2f ms\n%s\n", tot, pm.c_str());
+      for (size_t i = logStart; i < con.log.size(); i++) fprintf(log, "   console: %s\n", con.log[i].c_str());
+      fflush(log);
+    }
+    if (!shotWant && shotW > 0) {   // box-filter the frame into the sheet
+      int ox = slot % SC * TW, oy = slot / SC * TH;
+      for (int y = 0; y < TH; y++)
+        for (int x = 0; x < TW; x++) {
+          int x0 = x * shotW / TW, x1 = tmax(x0 + 1, (x + 1) * shotW / TW), y0 = y * shotH / TH, y1 = tmax(y0 + 1, (y + 1) * shotH / TH);
+          u32 acc[3] = {0, 0, 0}, cnt = 0;
+          for (int yy = y0; yy < y1; yy++)
+            for (int xx = x0; xx < x1; xx++) { const u8* p = &shotRgb[((size_t)yy * shotW + xx) * 3]; acc[0] += p[0]; acc[1] += p[1]; acc[2] += p[2]; cnt++; }
+          u8* d = &sheet[((size_t)(oy + y) * SW + ox + x) * 3];
+          for (int c = 0; c < 3; c++) d[c] = (u8)(acc[c] / cnt);
+        }
+      if (++slot == SC * SR) flushSheet();
+    }
+    shotWant = false;
+  }
+  flushSheet();
+  fclose(in);
+  if (log) fclose(log);
+}
+
 int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR, int) {
   {  // run from the exe's folder so touchgrass.cfg sits next to it
     char path[MAX_PATH]; GetModuleFileNameA(0, path, MAX_PATH);
     char* sl = strrchr(path, '\\'); if (sl) { *sl = 0; SetCurrentDirectoryA(path); }
   }
   if (strstr(GetCommandLineA(), "--fontdump")) { fontDump(); return 0; }
+  bool shots = strstr(GetCommandLineA(), "--shots") != 0;
   QueryPerformanceFrequency(&qpf);
   timeBeginPeriod(1);
   SetProcessDPIAware();
-  cvLoad();
+  if (shots) { for (int i = 0; i < CV_COUNT; i++) cv[i] = CVDEF[i].def; CreateThread(0, 0, shotWatchdog, 0, 0, 0); }   // never the user's cfg
+  else cvLoad();
   menusBuild();
   cvChanged = onCvar;
   conSpawnBot = spawnBot;
@@ -2095,6 +2357,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR, int) {
   conChill = envChill;
   conWeather = printWeather;
   conSky = printSky;
+  conPreset = presetCommand;
   fontBuild();
   conPrint("touch grass. Type help, or drag the sliders on the right.");
   conPrint("Settings save to touchgrass.cfg when the console closes.");
@@ -2103,6 +2366,16 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR, int) {
   wc.style = CS_OWNDC; wc.lpfnWndProc = wndProc; wc.hInstance = hi; wc.lpszClassName = "touchgrass";
   wc.hCursor = LoadCursor(0, IDC_ARROW); wc.hIcon = LoadIcon(0, IDI_APPLICATION);
   RegisterClassA(&wc);
+  if (shots) {   // a window that's never shown: no focus, no input, nothing on the user's screen
+    fullscreen = false; gShots = true;
+    hwnd = CreateWindowExA(WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, "touchgrass", "touch grass test", WS_POPUP, 0, 0, 1280, 720, 0, 0, hi, 0);
+    rendererInit(hi);
+    gT0 = gSimClock = nowMs();
+    runShots();
+    if (V.dev) vkDeviceWaitIdle(V.dev);
+    timeEndPeriod(1);
+    return 0;
+  }
   hwnd = CreateWindowA("touchgrass", "touch grass", WS_OVERLAPPEDWINDOW, winRect.left, winRect.top, winRect.right - winRect.left,
                        winRect.bottom - winRect.top, 0, 0, hi, 0);
   RAWINPUTDEVICE rid = {1, 2, 0, hwnd};

@@ -137,3 +137,51 @@ static void rigUpdate(const float eye[3], float yaw, float pitch, const float v[
   S.roll = S.ang[2];
   for (int i = 0; i < 3; i++) S.pos[i] = eye[i] + S.off[i];
 }
+
+// Where the camera is mounted (rig_mount), applied to the rig's result:
+//   1 chest   a body camera clipped 33 cm under the eyes, 15 cm out: it points where the torso faces (the head's
+//             turn, a quarter of its up/down look), still on the rig's springs
+//   2 low     held at the hip, 0.8 m up (a skate filmer riding behind): aimed like the head
+//   3 pole    a security camera on a pole rig_mount_height up, behind you: a pan/tilt head turns it toward you at a
+//             motor's speed. Walk out of its view (28 m) and the next camera along picks you up.
+struct MountState { int last = 0; bool anchored = false; float pos[3] = {0, 0, 0}, yaw = 0, pitch = 0; int camNo = 3; };
+static MountState MOUNT;
+static bool rigDetached() { return (int)CV(rig_mount) == 3; }
+static void rigMount(const float feet[3], float headYaw, float headPitch, float dt) {
+  RigState& S = RIG;
+  MountState& M = MOUNT;
+  int m = (int)CV(rig_mount);
+  if (m != M.last) { M.anchored = false; M.last = m; }
+  float fx = sinf(headYaw), fz = cosf(headYaw);
+  if (m == 1) {
+    S.pos[1] -= 0.33f; S.pos[0] += fx * 0.15f; S.pos[2] += fz * 0.15f;
+    S.pitch = clampf(S.pitch - headPitch * 0.75f - 0.05f, -1.5f, 1.5f);
+  } else if (m == 2) {
+    S.pos[1] += feet[1] + 0.8f - (S.pos[1] - S.off[1]);
+    S.pos[0] += fx * 0.25f; S.pos[2] += fz * 0.25f;
+  } else if (m == 3) {
+    float tg[3] = {feet[0], feet[1] + 1.1f, feet[2]};
+    float dx = tg[0] - M.pos[0], dz = tg[2] - M.pos[2];
+    if (!M.anchored || sqrtf(dx * dx + dz * dz) > 28.f) {
+      float lim = 49.f;
+      M.pos[0] = clampf(feet[0] - fx * 7.f - fz * 3.f, -lim, lim);
+      M.pos[2] = clampf(feet[2] - fz * 7.f + fx * 3.f, -lim, lim);
+      M.pos[1] = CV(rig_mount_height);
+      dx = tg[0] - M.pos[0]; dz = tg[2] - M.pos[2];
+      M.yaw = atan2f(dx, dz); M.pitch = atan2f(tg[1] - M.pos[1], sqrtf(dx * dx + dz * dz));
+      if (M.anchored) M.camNo = M.camNo % 16 + 1;
+      M.anchored = true;
+    }
+    M.pos[1] = CV(rig_mount_height);
+    float ay = atan2f(dx, dz), ap = atan2f(tg[1] - M.pos[1], sqrtf(dx * dx + dz * dz));
+    float ey = ay - M.yaw;
+    while (ey > 3.14159265f) ey -= 6.2831853f;
+    while (ey < -3.14159265f) ey += 6.2831853f;
+    float ep = ap - M.pitch;
+    const float RATE = 45.f * 3.14159265f / 180.f;   // the pan/tilt motor's top speed, eased in near the target
+    M.yaw += clampf(ey * 3.f, -RATE, RATE) * dt;
+    M.pitch += clampf(ep * 3.f, -RATE, RATE) * dt;
+    memcpy(S.pos, M.pos, sizeof S.pos);
+    S.yaw = M.yaw; S.pitch = M.pitch; S.roll = 0;
+  }
+}

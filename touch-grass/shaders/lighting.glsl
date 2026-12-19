@@ -365,9 +365,34 @@ vec3 lightDebug(Surface s, int m) {
   return vec3(0.0);
 }
 
+// The on-camera flash (flash, flash_gn; src/look.h): a xenon point light 6 cm above the lens. Irradiance falls off
+// with the square of the distance; u.opt1.z is it at 1 m, already divided by this frame's shutter time (a flash
+// gives a fixed amount of light per picture, whatever the shutter, so the shutter only changes the ambient). The
+// beam covers about the lens's view and fades past it. No shadow test: a flash beside the lens throws its shadows
+// straight behind what it lights, where the camera doesn't see them.
+vec3 flashLight(Surface s, vec3 P, vec3 V) {
+  if (u.opt1.z <= 0.0) return vec3(0.0);
+  vec3 Lv = u.camPos.xyz + u.camUp.xyz * 0.06 - P;
+  float d2 = max(dot(Lv, Lv), 0.01);
+  vec3 L = Lv * inversesqrt(d2);
+  float nl = dot(s.N, L);
+  if (nl <= 0.0 && s.trans <= 0.0) return vec3(0.0);
+  float beam = smoothstep(0.25, 0.75, dot(-L, u.camFwd.xyz));
+  vec3 E = vec3(1.0, 0.97, 0.94) * u.opt1.z / d2 * beam;
+  vec3 H = normalize(L + V);
+  float nlc = max(nl, 0.0), nv = max(dot(s.N, V), 1e-4), nh = max(dot(s.N, H), 0.0), vh = max(dot(H, V), 0.0);
+  float r = max(s.rough, 0.045);
+  vec3 f0 = mix(vec3(0.04), s.albedo, s.metal);
+  vec3 F = F_Schlick(f0, vh);
+  vec3 spec = D_GGX(nh, r) * V_SmithGGX(nv, nlc, r) * F * nlc * s.spec;
+  vec3 dif = s.albedo * (1.0 - s.metal) * (1.0 - F) * max((nl + s.wrap) / (1.0 + s.wrap), 0.0);
+  dif += s.albedo * (1.0 - s.metal) * s.trans * max(-nl, 0.0) * 0.6 * s.transTint;
+  return (dif + spec) * E * sqrt(clamp(s.ao, 0.0, 1.0));   // crevices seen from the lens are only half hidden from a light beside it
+}
+
 vec3 shadeScene(Surface s, vec3 P) {
   vec3 V = normalize(u.camPos.xyz - P);
-  vec3 c = directLight(s, P, V) + indirectLight(s, P, V) + s.emissive;
+  vec3 c = directLight(s, P, V) + indirectLight(s, P, V) + s.emissive + flashLight(s, P, V);
   int dbg = int(u.brdf0.w + 0.5);
   if (dbg > 0) return lightDebug(s, dbg);
   return atmosphere(c, P);

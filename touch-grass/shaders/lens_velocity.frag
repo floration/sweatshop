@@ -14,5 +14,8 @@ void main() {
   vec2 vs = velocityAt(s0.uv);
   float det = determinant(J);
   vec2 vo = abs(det) > 1e-10 ? inverse(J) * vs : vec2(0.0);
-  outC = vec4(vo * s0.valid, 0.0, 0.0);
+  // the little planet's sky ring past the widest rendered ray isn't from the scene render (and the mapping is flat
+  // there, so its Jacobian would blow the motion up): the sky model's colour has no motion
+  float ring = int(u.lens0.x + 0.5) == LP_PLANET ? smoothstep(u.lens3.x - 0.06, u.lens3.x - 0.05, s0.raw) : 0.0;
+  outC = vec4(vo * s0.valid * (1.0 - ring), 0.0, 0.0);
 }

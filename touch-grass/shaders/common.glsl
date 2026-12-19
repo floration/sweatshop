@@ -98,6 +98,16 @@ layout(set = 0, binding = 0) uniform U {
   vec4 glassP;    //   glass pill feet xyz, props on
   vec4 vol0;      // volumetric fog march: on, steps, distance (m), noise amount
   vec4 vol1;      //   noise size (m), noise drift (m/s), 0, 0
+  vec4 opt0;      // optics extras (src/look.h): anamorphic squeeze, streak strength, Petzval swirl, sweet spot radius
+  vec4 opt1;      //   sweet spot blur (px), CCD smear, flash: irradiance x m^2 (0 = off), sweet spot on
+  vec4 lk0;       // stage 12 recording format (src/look.h): format, lines, frame aspect (0 = screen), interlace
+  vec4 lk1;       //   luma TVL, chroma TVL, chroma delay (fraction of the width), tape noise sigma (encoded luma)
+  vec4 lk2;       //   tracking, dropout chance per line per frame, grain, grain size (px)
+  vec4 lk3;       //   gate weave x, y (px, this frame), flicker gain, gate corner radius
+  vec4 lk4;       //   mono, palette, levels, dither
+  vec4 lk5;       //   OSD style, recorded frame seed, split debug, OSD pixel size (px)
+  vec4 osdL;      //   OSD string lengths: top left, top right, bottom left, bottom right
+  vec4 osdS[8];   //   the 4 strings, 24 characters each, 3 per float (8 bits each)
 } u;
 // the physical sky's tables (persistent images, written by the sky passes before the scene)
 layout(set = 0, binding = 4) uniform sampler2D skyTransLUT;   // transmittance (r, mu)
@@ -138,6 +148,15 @@ vec3 envBRDF(vec3 f0, float rough, float nv) { vec2 AB = envBRDFab(rough, nv); r
 
 // Signed blur circle radius in output pixels for a view depth (metres): + nearer than focus, - farther.
 float cocAt(float depth) { return clamp(u.cam0.x * (1.0 / max(depth, 0.01) - u.cam0.y), -u.cam0.z, u.cam0.z); }
+// The same at a screen position: a Lensbaby's sweet spot adds blur that grows away from the middle of the frame
+// whatever the depth (its tilted, uncorrected optics), so the depth of field passes blur it too.
+float cocAtUV(vec2 uv, float depth) {
+  float c = cocAt(depth);
+  if (u.opt1.w < 0.5) return c;
+  float r = length((uv - 0.5) * vec2(u.cam3.x / u.cam3.y, 1.0)) * 2.0;   // 1 = top/bottom edge
+  float e = u.opt1.x * pow(smoothstep(u.opt0.w, u.opt0.w + 0.9, r), 1.5);
+  return abs(c) >= e ? c : -e;   // counted as background blur: it doesn't spill over the sharp middle
+}
 
 // Velocity buffer convention: screen-space motion in UV units, current minus previous, so the pixel at uv was at
 // uv - velocity last frame.

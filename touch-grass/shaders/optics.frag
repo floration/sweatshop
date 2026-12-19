@@ -10,7 +10,7 @@
 void main() {
   vec3 sharp = texture(inColor, vUV).rgb;
   vec4 b = texture(sceneHDR, vUV);
-  float c = cocAt(depthAt(vUV));
+  float c = cocAtUV(vUV, depthAt(vUV));
   float t = smoothstep(0.6, 1.8, max(abs(c), b.a));
   vec3 col = mix(sharp, b.rgb, t);
   if (int(u.cam1.w + 0.5) == 2) {   // debug: blur circle, orange = in front of focus, blue = behind, grey = sharp

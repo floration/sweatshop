@@ -21,6 +21,16 @@ Controls
                    Shift+F6 PROCESS  Shift+F7 CODEC  Shift+F8 GRADE  Shift+F9 PLAYER  Shift+F10 SYSTEM
                    Shift+F12 SHADOWS  Ctrl+F1 SHADING  Ctrl+F2 VOLUMETRIC
                  The binds are always shown along the bottom of the screen (show_binds 0 hides them).
+                   Ctrl+F3 LOOK (the recording format)
+  1-9 0 - =      camera presets (press the same key again for its next variant):
+                   1 Skate: VX1000 + death lens        2 Police POV: chest-mounted body cam
+                   3 Surveillance: CCTV on a pole       4 Vintage digital: CCD digicam / early VGA
+                   5 Old video: VHS / Hi8 / MiniDV      6 Landscape: ultra-wide / telephoto
+                   7 Cinematic: anamorphic / spherical  8 Vintage film: 35mm / 16mm / Super 8
+                   9 Experimental: tiny planet / Lensbaby / Petzval
+                   0 Nightlife: direct flash point-and-shoot (sets night; leaving puts the time back)
+                   - Documentary: handheld / ENG camera = Retro gaming: Game Boy Camera / pixel camera
+  Backspace      back to the default camera   (console: "presets" lists them, "presets N" applies one)
   Esc            free the mouse (click to grab it again)
   F11 / Alt+Enter  fullscreen / window
   Ctrl+Q         quit
@@ -30,7 +40,7 @@ Debug console
 Left: a command line. Right: a slider for every setting.
   - drag a slider, mouse wheel over it to nudge, right click to reset it to default
   - the white tick on each slider marks the default, changed settings show in yellow
-  - commands: help, pipeline, graph, lens, sensor, camera, af, image, sky, weather, wipe, chill, cvars [filter], reset [name|all], save, clear, bot, quit
+  - commands: help, pipeline, graph, lens, sensor, camera, af, image, sky, weather, wipe, chill, presets [n], cvars [filter], reset [name|all], save, clear, bot, quit
   - <name> prints a setting, <name> <value> sets it. Tab completes, up/down is history.
 Settings are saved to touchgrass.cfg next to the exe when the console closes.
 
@@ -295,6 +305,30 @@ amount for shadows and highlights), saturation, vibrance, then an 8x8 ordered di
 Debug: dip_debug 1 bloom, 2 halation, 3 tone curve plot (scene stops vs output), 4 sharpening detail;
 codec_debug 1 block grid + frame type/quantiser, 2 prediction error, 3 chroma only.
 Cost: bloom ~13 small passes (shared with the lens dirt), codec 7 full-res passes of 8 taps each (~0.3-0.6 ms at 1080p on a mid GPU).
+
+Camera presets and the LOOK stage (src/look.h, shaders/look.frag, streak*.frag)
+-------------------------------------------------------------------------------
+A preset resets every camera setting (lens, sensor, exposure, focus, shutter, camera, rig, process, codec,
+grade, look) to default and then sets its own list, so presets never inherit each other's leftovers. Adding
+one = a line in PRESETS (look.h).
+The LOOK stage (Ctrl+F3, runs before the grade) is the recording medium:
+  - look_aspect: crop to 4:3, 1.85, 2.39... with black bars; look_fps: the recorder's frame rate (frames held)
+  - look_format 1 pixels (look_lines tall, look_palette 1 Game Boy, 2 greys, 3 N levels, Bayer dither)
+  - 2 analog tape: luma / chroma bandwidth in TV lines (look_luma_tvl, look_chroma_tvl), chroma delay,
+    SNR in dB, tracking errors + head-switch band, dropouts, interlacing (look_interlace, fields from velocity)
+  - 3 digital video (scan lines + interlace, DV codec from the CODEC stage), 4 film: grain in stops
+    (look_grain, look_grain_size), gate weave, exposure flicker, rounded gate corners
+  - look_osd: 1 camcorder REC + date, 2 CCTV camera/clock, 3 body cam UTC, 4 date imprint, 5 tape PLAY counter
+  - look_debug 1: split view (left: before)
+Optics added for the presets: lens_projection 5 little planet (stereographic, camera turned to the ground),
+lens_anamorphic (squeezed oval bokeh) + lens_streak (blue horizontal streaks off highlights), lens_swirl
+(Petzval cat's-eye swirl), lens_sweet + lens_sweet_blur (Lensbaby sweet spot), sensor_smear (CCD vertical
+smear), flash + flash_gn (on-camera flash from its guide number, a real point light in the shading), and
+rig_mount (1 chest, 2 low/hip, 3 security camera on a pole at rig_mount_height that pans to follow you).
+
+Render tests (developer): put lines in obj\shots.txt ("name preset 5 yaw 30 cvar value ...") and build.bat
+runs touchgrass.exe --shots, which renders each into obj\shots\name.png in a window that's never shown and
+writes obj\shots\log.txt (fps, GPU ms per pass, console warnings). Empty the file to skip it.
 
 The camera body: exposure, white balance, focus, shutter
 ---------------------------------------------------------

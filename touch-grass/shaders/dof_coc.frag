@@ -13,5 +13,5 @@ void main() {
     c += texture(inColor, vUV + o).rgb;
     dmin = min(dmin, depthAt(vUV + o));
   }
-  outC = vec4(c * 0.25, cocAt(dmin));
+  outC = vec4(c * 0.25, cocAtUV(vUV, dmin));
 }

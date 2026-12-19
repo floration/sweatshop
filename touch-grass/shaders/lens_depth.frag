@@ -7,5 +7,6 @@
 // (writes post_common's outC; only .r lands in the R32F target)
 void main() {
   LensSample s = lensMap(vUV, 1.0);
-  outC = vec4(s.valid > 0.0 ? depthAt(s.uv) : 1e5);
+  bool ring = int(u.lens0.x + 0.5) == LP_PLANET && s.raw > u.lens3.x - 0.05;   // the planet's sky ring: sky depth
+  outC = vec4(s.valid > 0.0 && !ring ? depthAt(s.uv) : 1e5);
 }

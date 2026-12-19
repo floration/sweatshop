@@ -16,8 +16,12 @@
 // New camera models: add a projection here and in lens_common.glsl, or a profile to LENS_PROFILES.
 #pragma once
 
-enum LensProj { LP_RECT, LP_EQUIDIST, LP_EQUISOLID, LP_STEREO, LP_ORTHO, LP_COUNT };
-static const char* LENS_PROJ_NAME[LP_COUNT] = {"rectilinear", "equidistant fisheye", "equisolid fisheye", "stereographic", "orthographic"};
+// LP_PLANET, the "little planet": a stereographic projection of the whole sphere around the camera, centred on the
+// ground straight below. The camera is turned to look straight down (main.cpp), the scene is rendered in angle
+// space as wide as it goes (88 degrees off the axis), and every ray past that - the horizon and the sky, which ring
+// the planet - is the sky model's own colour for that direction (lens.frag).
+enum LensProj { LP_RECT, LP_EQUIDIST, LP_EQUISOLID, LP_STEREO, LP_ORTHO, LP_PLANET, LP_COUNT };
+static const char* LENS_PROJ_NAME[LP_COUNT] = {"rectilinear", "equidistant fisheye", "equisolid fisheye", "stereographic", "orthographic", "little planet"};
 
 // Presets. Selecting one (lens_profile) copies its values into the lens_* settings; editing any of those
 // afterwards switches the profile to "custom". focal 0 = follow the player's fov setting.
@@ -57,7 +61,7 @@ static float lensFwd(int p, float t) {   // ray angle -> ideal radius / f
   switch (p) {
   case LP_EQUIDIST: return t;
   case LP_EQUISOLID: return 2.f * sinf(t * 0.5f);
-  case LP_STEREO: return 2.f * tanf(t * 0.5f);
+  case LP_STEREO: case LP_PLANET: return 2.f * tanf(t * 0.5f);
   case LP_ORTHO: return sinf(t);
   default: return tanf(t);
   }
@@ -66,7 +70,7 @@ static float lensInv(int p, float x) {   // ideal radius / f -> ray angle, -1 if
   switch (p) {
   case LP_EQUIDIST: return x;
   case LP_EQUISOLID: return x * 0.5f <= 1.f ? 2.f * asinf(x * 0.5f) : -1.f;
-  case LP_STEREO: return 2.f * atanf(x * 0.5f);
+  case LP_STEREO: case LP_PLANET: return 2.f * atanf(x * 0.5f);
   case LP_ORTHO: return x <= 1.f ? asinf(x) : -1.f;
   default: return atanf(x);
   }
@@ -98,7 +102,10 @@ static LensState lensSetup(float fovDeg, float W, float H) {
   L.k1 = CV(lens_k1); L.k2 = CV(lens_k2);
   L.thMax = CV(lens_max_angle) * D2R;
   float edge = tmax(lensDistort(L, 1.f), 0.05f);
-  if (CV(lens_focal) > 0.f) L.f = CV(lens_focal) / (CV(lens_sensor) * 0.5f);
+  if (L.proj == LP_PLANET) {   // the horizon (90 degrees from the nadir) at ~0.8 of the half height at fov 90
+    L.thMax = 88.f * D2R;
+    L.f = 0.24f / tanf(clampf(fovDeg, 30.f, 150.f) * 0.5f * D2R);
+  } else if (CV(lens_focal) > 0.f) L.f = CV(lens_focal) / (CV(lens_sensor) * 0.5f);
   else {   // keep the player's horizontal fov exactly at the left/right edge
     float a = tmin(fovDeg * 0.5f * D2R, L.proj == LP_ORTHO ? 89.f * D2R : 89.5f * D2R);
     L.f = edge / tmax(lensFwd(L.proj, a), 1e-4f);

@@ -53,8 +53,8 @@
   X(motion_wind,        1.f,    0.f,    1.f,    1.f,    "PIPELINE","velocity buffer includes the grass moving in the wind (0 = camera/objects only)") \
   X(velocity_view_scale,20.f,   1.f,    200.f,  1.f,    "PIPELINE","show_buffer 2: how much to amplify motion vectors") \
   X(lens_profile,       1.f,    0.f,    6.f,    1.f,    "LENS",    "preset: 0 ideal, 1 35mm prime, 2 16mm wide zoom, 3 action cam, 4 10mm fisheye, 5 cheap webcam, 6 custom") \
-  X(lens_projection,    0.f,    0.f,    4.f,    1.f,    "LENS",    "0 rectilinear, 1 equidistant fisheye, 2 equisolid fisheye, 3 stereographic, 4 orthographic") \
-  X(lens_focal,         0.f,    0.f,    60.f,   0.5f,   "LENS",    "focal length in mm (0 = follow the fov setting)") \
+  X(lens_projection,    0.f,    0.f,    5.f,    1.f,    "LENS",    "0 rectilinear, 1 equidistant fisheye, 2 equisolid fisheye, 3 stereographic, 4 orthographic, 5 little planet (looks straight down)") \
+  X(lens_focal,         0.f,    0.f,    600.f,  0.5f,   "LENS",    "focal length in mm (0 = follow the fov setting)") \
   X(lens_sensor,        36.f,   4.f,    50.f,   0.1f,   "LENS",    "sensor width in mm (36 full frame, 23.6 APS-C, 6.2 phone/action cam)") \
   X(lens_k1,            0.01f,  -0.5f,  0.5f,   0.005f, "LENS",    "radial distortion r^2 term (+ barrel, - pincushion)") \
   X(lens_k2,            0.f,    -0.5f,  0.5f,   0.005f, "LENS",    "radial distortion r^4 term (moustache distortion with k1 of the other sign)") \
@@ -67,6 +67,11 @@
   X(lens_quality,       1.f,    0.f,    2.f,    1.f,    "LENS",    "taps for CA + softness: 0 = 3, 1 = 7, 2 = 12 (the centre always takes 1)") \
   X(lens_max_angle,     80.f,   30.f,   85.f,   1.f,    "LENS",    "widest ray angle the scene is rendered for; past it is the dark image circle edge") \
   X(lens_debug,         0.f,    0.f,    4.f,    1.f,    "LENS",    "0 off, 1 distortion grid, 2 vignetting map, 3 CA map, 4 split (left: no lens)") \
+  X(lens_anamorphic,    1.f,    1.f,    2.f,    0.01f,  "LENS",    "anamorphic squeeze (1 spherical, 1.33, 1.5, 2): oval bokeh, taller by the squeeze") \
+  X(lens_streak,        0.f,    0.f,    3.f,    0.01f,  "LENS",    "horizontal flare streaks from bright light (an anamorphic's cylinder elements), blue") \
+  X(lens_swirl,         0.f,    0.f,    1.f,    0.01f,  "LENS",    "Petzval swirl: out-of-focus discs squashed toward the edges along the radius, so the bokeh circles round") \
+  X(lens_sweet,         0.f,    0.f,    0.8f,   0.01f,  "LENS",    "Lensbaby sweet spot: radius of the sharp area (fraction of the frame height, 0 = off)") \
+  X(lens_sweet_blur,    16.f,   0.f,    40.f,   0.5f,   "LENS",    "blur outside the sweet spot, px at 1080p in the corners") \
   X(sensor_profile,     0.f,    0.f,    5.f,    1.f,    "SENSOR",  "preset: 0 full frame, 1 APS-C, 2 phone, 3 action cam, 4 cheap webcam, 5 custom") \
   X(sensor_iso,         100.f,  25.f,   51200.f,25.f,   "SENSOR",  "ISO in manual exposure (ae_mode 0); the auto modes pick their own") \
   X(sensor_base_iso,    100.f,  25.f,   800.f,  25.f,   "SENSOR",  "the sensor's native ISO (unity: full well = ADC full scale)") \
@@ -85,6 +90,7 @@
   X(sensor_temp,        35.f,   -20.f,  80.f,   1.f,    "SENSOR",  "sensor temperature, C") \
   X(sensor_shutter,     60.f,   1.f,    8000.f, 1.f,    "SENSOR",  "shutter time 1/N s in manual and shutter priority (motion blur, dark current build up over it)") \
   X(sensor_cfa,         1.f,    0.f,    1.f,    1.f,    "SENSOR",  "1 Bayer RGGB filter + demosaic (real colour noise), 0 full RGB per photosite") \
+  X(sensor_smear,       0.f,    0.f,    2.f,    0.01f,  "SENSOR",  "CCD vertical smear: charge from bright light leaks into its whole column during readout (0 = CMOS)") \
   X(sensor_res,         1.f,    0.25f,  1.f,    0.05f,  "SENSOR",  "photosites vs screen pixels (lower = faster, coarser grain like a low-res camera)") \
   X(sensor_freeze,      0.f,    0.f,    1.f,    1.f,    "SENSOR",  "1 stops the temporal noise (what's left is the fixed pattern)") \
   X(sensor_debug,       0.f,    0.f,    5.f,    1.f,    "SENSOR",  "0 off, 1 raw Bayer mosaic, 2 noise only, 3 SNR map, 4 fixed pattern only, 5 hot pixel map") \
@@ -122,6 +128,8 @@
   X(exposure_ev,     0.f,    -6.f,   6.f,    0.05f,  "CAMERA",  "stage 9: exposure compensation in stops (manual mode: added to shutter/aperture/ISO)") \
   X(wb_temp,            6500.f, 2000.f, 12000.f,50.f,   "CAMERA",  "stage 9: white balance in K, set like a camera (lower = bluer picture)") \
   X(wb_tint,            0.f,    -1.f,   1.f,    0.01f,  "CAMERA",  "stage 9: white balance tint (+ magenta, - green)") \
+  X(flash,              0.f,    0.f,    1.f,    1.f,    "CAMERA",  "on-camera flash: a point light just above the lens, fired every frame (inverse square falloff)") \
+  X(flash_gn,           12.f,   2.f,    60.f,   0.5f,   "CAMERA",  "flash guide number, m at ISO 100 (right exposure at GN / f-number metres)") \
   X(sky_model,          1.f,    0.f,    1.f,    1.f,    "SKY",     "0 the old gradient sky, 1 physical atmosphere (Rayleigh + Mie + ozone, multiple scattering)") \
   X(sky_rayleigh,       1.f,    0.f,    5.f,    0.01f,  "SKY",     "air density (Rayleigh: the blue, and the red sunsets); 1 = Earth") \
   X(sky_mie,            1.f,    0.f,    20.f,   0.05f,  "SKY",     "aerosols / turbidity (Mie: the white glow round the sun and at the horizon); 1 = clear day") \
@@ -183,6 +191,8 @@
   X(lens_dirt_debug,    0.f,    0.f,    1.f,    1.f,    "LENS DIRT","show the lens surface: blue water, cyan film, yellow dust, white fog") \
   X(rig_mode,           1.f,    0.f,    5.f,    1.f,   "RIG",     "camera mount: 0 locked to the head, 1 handheld, 2 shoulder rig, 3 helmet cam, 4 gimbal, 5 custom") \
   X(rig_drag,           1.f,    0.f,    1.f,    1.f,    "RIG",     "1 the camera's mass drags behind the mouse (spring lag + overshoot), 0 the view follows the mouse exactly") \
+  X(rig_mount,          0.f,    0.f,    3.f,    1.f,    "RIG",     "where the camera is: 0 at the eyes, 1 chest (body cam), 2 low at the hip (skate filmer), 3 a fixed security camera on a pole that follows you") \
+  X(rig_mount_height,   4.5f,   1.f,    15.f,   0.1f,   "RIG",     "rig_mount 3: the security camera's height, m") \
   X(rig_rot_freq,      9.f,    1.f,    40.f,   0.1f,   "RIG",     "rotation spring natural frequency, Hz (low = heavy, laggy camera)") \
   X(rig_rot_damp,       0.55f,  0.05f,  2.f,    0.01f,  "RIG",     "rotation damping ratio (1 = critical, below overshoots)") \
   X(rig_pos_freq,       6.f,    1.f,    40.f,   0.1f,   "RIG",     "position spring natural frequency, Hz") \
@@ -286,7 +296,29 @@
   X(vol_res,            0.5f,   0.25f,  1.f,    0.25f,  "VOLUMETRIC","resolution of the fog march vs the scene") \
   X(fog_noise,          0.5f,   0.f,    1.f,    0.01f,  "VOLUMETRIC","how uneven the ground fog is (0 = smooth height fog)") \
   X(fog_noise_size,     14.f,   1.f,    200.f,  0.5f,   "VOLUMETRIC","size of the fog's patches, m") \
-  X(fog_drift,          0.6f,   0.f,    10.f,   0.05f,  "VOLUMETRIC","how fast the fog drifts with the wind, m/s")
+  X(fog_drift,          0.6f,   0.f,    10.f,   0.05f,  "VOLUMETRIC","how fast the fog drifts with the wind, m/s") \
+  X(look_format,        0.f,    0.f,    4.f,    1.f,    "LOOK",    "stage 12 recording medium: 0 off, 1 digital pixels (low res, palette), 2 analog tape, 3 digital tape (DV), 4 film") \
+  X(look_lines,         0.f,    0.f,    2160.f, 1.f,    "LOOK",    "vertical resolution of the format, lines (0 = the screen's)") \
+  X(look_aspect,        0.f,    0.f,    3.f,    0.001f, "LOOK",    "frame aspect ratio, black bars outside (0 = the screen's; 1.333 4:3, 1.85, 2.39)") \
+  X(look_fps,           0.f,    0.f,    60.f,   1.f,    "LOOK",    "recording frame rate: frames are held between (0 = every rendered frame; 24 film, 18 Super 8)") \
+  X(look_interlace,     0.f,    0.f,    1.f,    1.f,    "LOOK",    "interlaced video: odd lines are a field half a frame older (combing on motion)") \
+  X(look_luma_tvl,      0.f,    0.f,    1200.f, 10.f,   "LOOK",    "horizontal luma resolution, TV lines per picture height (VHS 240, Hi8 400, DV 500, 0 = full)") \
+  X(look_chroma_tvl,    0.f,    0.f,    600.f,  5.f,    "LOOK",    "horizontal colour resolution, TV lines (VHS ~30: the colour smears sideways)") \
+  X(look_chroma_delay,  0.f,    0.f,    2.f,    0.01f,  "LOOK",    "colour lagging the picture to the right, % of the width (tape timing)") \
+  X(look_snr,           0.f,    0.f,    60.f,   0.5f,   "LOOK",    "tape signal to noise ratio, dB (VHS ~42, Hi8 ~45; colour gets 4 dB worse; 0 = no tape noise)") \
+  X(look_tracking,      0.f,    0.f,    4.f,    0.01f,  "LOOK",    "tape timebase wobble + head switching noise at the bottom of the frame") \
+  X(look_dropouts,      0.f,    0.f,    20.f,   0.1f,   "LOOK",    "tape dropouts (oxide missing: white streaks) per second") \
+  X(look_grain,         0.f,    0.f,    0.3f,   0.001f, "LOOK",    "film grain: density noise, stronger in the shadows (35mm ~0.02, 16mm ~0.04, Super 8 ~0.08)") \
+  X(look_grain_size,    1.f,    0.2f,   4.f,    0.01f,  "LOOK",    "film grain size, px at 1080p (grows as the film format shrinks)") \
+  X(look_weave,         0.f,    0.f,    8.f,    0.05f,  "LOOK",    "gate weave: the film frame shifting in the gate, px at 1080p") \
+  X(look_flicker,       0.f,    0.f,    0.3f,   0.005f, "LOOK",    "exposure flicker between film frames, stops") \
+  X(look_gate_round,    0.f,    0.f,    0.25f,  0.005f, "LOOK",    "rounded corners of the film gate (Super 8), fraction of the height") \
+  X(look_mono,          0.f,    0.f,    1.f,    0.01f,  "LOOK",    "monochrome (1 = black and white)") \
+  X(look_palette,       0.f,    0.f,    3.f,    1.f,    "LOOK",    "colour palette: 0 full, 1 Game Boy Camera (4 greens), 2 four greys, 3 look_levels per RGB channel") \
+  X(look_levels,        6.f,    2.f,    32.f,   1.f,    "LOOK",    "look_palette 3: levels per channel") \
+  X(look_dither,        1.f,    0.f,    1.f,    0.01f,  "LOOK",    "ordered (Bayer 4x4) dither before the palette, on the format's own pixels") \
+  X(look_osd,           0.f,    0.f,    5.f,    1.f,    "LOOK",    "burned-in text: 0 none, 1 camcorder REC + date, 2 CCTV camera + timestamp, 3 body cam, 4 date imprint, 5 tape playback") \
+  X(look_debug,         0.f,    0.f,    1.f,    1.f,    "LOOK",    "1 split: left half without the look")
 
 enum CvarId {
 #define CV_ENUM(n, d, lo, hi, st, g, h) CV_##n,
@@ -697,6 +729,7 @@ static void (*conChill)() = 0;
 static void (*conWeather)() = 0;
 static void (*conSky)() = 0;
 static void (*conRefocus)() = 0;
+static void (*conPreset)(const char* arg) = 0;
 
 static void conPrint(const char* fmt, ...) {
   char b[512]; va_list a; va_start(a, fmt); vsnprintf(b, sizeof b, fmt, a); va_end(a);
@@ -711,7 +744,7 @@ static void conExec(const char* line) {
   if (n <= 0) return;
   conPrint("> %s", line);
   if (!_stricmp(a0, "help")) {
-    conPrint("commands: help, pipeline, graph, lens, sensor, camera, af, image, sky, weather, wipe, chill, cvars [filter], reset [name|all], save, clear, bot, quit");
+    conPrint("commands: help, pipeline, graph, lens, sensor, camera, af, image, sky, weather, wipe, chill, presets [n], cvars [filter], reset [name|all], save, clear, bot, quit");
     conPrint("<cvar> shows it, <cvar> <value> sets it. Tab completes, up/down for history.");
     conPrint("Or drag the sliders on the right (wheel nudges, right click resets).");
   } else if (!_stricmp(a0, "cvars")) {
@@ -738,6 +771,7 @@ static void conExec(const char* line) {
   else if (!_stricmp(a0, "sky")) { if (conSky) conSky(); }
   else if (!_stricmp(a0, "af")) { if (conRefocus) conRefocus(); conPrint("autofocus restarted"); }
   else if (!_stricmp(a0, "bot")) { if (conSpawnBot) conSpawnBot(); conPrint("bot respawned in front of you"); }
+  else if (!_stricmp(a0, "preset") || !_stricmp(a0, "presets")) { if (conPreset) conPreset(n > 1 ? a1 : ""); }
   else {
     int id = cvFind(a0);
     if (id < 0) { conPrint("unknown command %s (try help)", a0); return; }

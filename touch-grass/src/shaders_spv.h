@@ -180,4 +180,13 @@ SPV(spv_gi_frag, x)
 SPV(spv_vol_light_frag, x)
 #include "spv/vol_light.frag.inc"
 ;
+SPV(spv_look_frag, x)
+#include "spv/look.frag.inc"
+;
+SPV(spv_streak_frag, x)
+#include "spv/streak.frag.inc"
+;
+SPV(spv_streak_apply_frag, x)
+#include "spv/streak_apply.frag.inc"
+;
 #undef SPV

@@ -53,6 +53,14 @@ void main() {
   float vOpt = 1.0 - u.lens2.y * pow(smoothstep(0.45, 1.1, rn), 1.5);
   float vig = vNat * vOpt;
   col *= vig;
+  if (proj == LP_PLANET) {   // past the widest rendered ray: the sky model's own light in that direction
+    float w = smoothstep(u.lens3.x - 0.05, u.lens3.x, c.raw);
+    if (w > 0.0) {
+      float t = min(c.raw, 3.14);
+      vec3 d = normalize(u.camFwd.xyz * cos(t) + (u.camRight.xyz * c.dir.x - u.camUp.xyz * c.dir.y) * sin(t));
+      col = mix(col, skyColor(d), w);
+    }
+  }
 
   if (dbg == 1) {   // distortion grid: straight lines in the world (rectilinear tangent space) and the image circle
     vec2 sq = lensSensor(vUV);
