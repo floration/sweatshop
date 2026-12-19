@@ -45,7 +45,9 @@ Input latency: the mouse is raw input (no acceleration), applied the moment it a
 after the frame has waited for the GPU and for a swapchain image, right before the camera is built, so nothing
 blocks between reading them and drawing them. One frame in flight (low_latency 1). With vsync: a 2-image FIFO
 swapchain, so no finished frame queues behind another. Without: immediate present (tears, newest frame out at
-once). The camera rig never lags the mouse: the view is exactly where you aim, its bob / shake / kicks ride on top.
+once). The camera rig drags behind the mouse by default (rig_drag 1, RIG menu: the camera body's mass on its
+spring mount, with the mount's overshoot; the crosshair shows where you really aim). rig_drag 0 puts the view
+exactly where you aim, with only the bob / shake / kicks on top.
 
 The render pipeline
 -------------------

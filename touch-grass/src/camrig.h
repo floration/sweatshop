@@ -1,8 +1,8 @@
 // The physical camera: the camera is a body with mass, held to the player's head by springs, not glued to it.
 // Each rotation axis and each position axis is a damped spring (natural frequency + damping ratio) pulling the
 // camera toward the head, integrated in small substeps:
-//   rotation: the view is the mouse's exactly (no input lag); a spring carries only the rig's own offset on top:
-//   off'' = w^2 (tremor - off) - 2 zeta w off'   plus the kicks below
+//   rotation: off'' = w^2 (tremor - off) - 2 zeta w off'   plus the kicks below; with rig_drag 1 (default) the
+//   head's turns come off the offset, so the camera's mass drags behind the mouse; rig_drag 0 = no drag
 // The forces on it are physical events, not canned shake curves:
 //   footsteps   an impulse per step (vertical, plus an alternating left/right roll and yaw), stepping rate and
 //               strength from the walking speed; the spring's response is the bob
@@ -111,10 +111,16 @@ static void rigUpdate(const float eye[3], float yaw, float pitch, const float v[
     sh * 0.4f * rigWobble(t, 0.9f, 1.7f, 2.3f, 0.5f) + wind * 1.5f * rigWobble(t, 1.9f, 3.7f, 6.1f, 4.f)};
   int n = tmax(1, (int)ceilf(dt * 480.f));
   float h = dt / n;
-  // Rotation: the view follows the mouse exactly (no input lag). The spring only carries the rig's own motion on
-  // top of it: footstep / landing kicks, tremor, breathing and wind. ang[] is that offset from the head.
-  (void)y0; (void)p0;
+  // Rotation: ang[] is the camera's offset from the head; the spring pulls it to the tremor / breathing / wind
+  // target, kicked by footsteps and landings.
+  //   rig_drag 1 (default): the camera body has inertia: when the head turns, the camera is left behind (the
+  //     head's turn comes off the offset, spread over the substeps) and the spring drags it after the mouse, with
+  //     the overshoot of the mount's damping. The crosshair stays where the head aims.
+  //   rig_drag 0: the view is exactly the mouse's (no drag); the spring only carries the rig's own motion.
+  bool drag = CV(rig_drag) > 0.5f;
+  float turn[2] = {(float)(y1 - y0) / n, (p1 - p0) / n};
   for (int s = 0; s < n; s++) {
+    if (drag) { S.ang[0] -= turn[0]; S.ang[1] -= turn[1]; }
     for (int i = 0; i < 3; i++) {
       float a = wr * wr * (trem[i] - S.ang[i]) - 2.f * zr * wr * S.angV[i];
       S.angV[i] += a * h; S.ang[i] += S.angV[i] * h;
