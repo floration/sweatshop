@@ -1292,8 +1292,8 @@ static const std::vector<PanelRow> HK_ROWS = [] {
     for (int a : ids) { R.push_back({0, first ? h : nullptr, a, -1}); first = false; }
   };
   grp("MOVEMENT", {A_FWD, A_BACK, A_LEFT, A_RIGHT, A_JUMP, A_DASH});
-  grp("FIRING", {A_ATTACK1, A_ATTACK2});
-  grp("WEAPONS", {A_W1, A_W1 + 1, A_W1 + 2, A_W1 + 3, A_W1 + 4, A_W1 + 5, A_WLAST, A_WNEXT, A_WPREV});
+  grp("GUNPLAY", {A_ATTACK1, A_ATTACK2, A_WLAST, A_WNEXT, A_WPREV});
+  grp("WEAPONS", {A_W1, A_W1 + 1, A_W1 + 2, A_W1 + 3, A_W1 + 4, A_W1 + 5});
   grp("GAME", {A_SCORES, A_MENU, A_FULLSCREEN});
   // (goochie: the debug panel keys F1-F4, RESET MATCH (F5), SWITCH PHYSICS (F6) and the gamepad look aren't
   // listed; they keep their bindings, saved and loaded as before)

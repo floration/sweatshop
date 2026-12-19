@@ -200,7 +200,7 @@ CONTROLS (the defaults: every one is an action you can rebind in OPTIONS' HOTKEY
                   panels the d-pad or left stick moves, A selects, B goes back.
   HOTKEYS         (the left side of OPTIONS) every action with two binding slots, in groups, each its
                   own dark box with the panels' red bar and red title along its top (MOVEMENT - which also
-                  names the PRIMARY / SECONDARY columns - FIRING, WEAPONS, GAME). The SECONDARY slots start
+                  names the PRIMARY / SECONDARY columns - GUNPLAY (FIRE, ALT FIRE, LAST / NEXT / PREVIOUS WEAPON), WEAPONS, GAME). The SECONDARY slots start
                   empty (older saved gamepad secondaries are cleared once). The debug panel keys (F1-F4),
                   RESET MATCH (F5), SWITCH PHYSICS (F6) and stick look aren't listed but keep working and
                   stay saved. The text shrinks to fit
