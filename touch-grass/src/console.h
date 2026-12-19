@@ -1,0 +1,404 @@
+// Cvars, the Determination UI font, and the debug console (` or F1): a command line on the left and a slider for
+// every cvar on the right. Everything is saved to touchgrass.cfg next to the exe.
+#pragma once
+
+// name, default, min, max, step, group, help
+#define CVARS(X) \
+  X(grass_length,       0.12f,  0.01f,  1.5f,   0.005f, "GRASS",   "blade length in metres") \
+  X(grass_length_var,   0.08f,  0.f,    1.f,    0.01f,  "GRASS",   "length variance as a fraction of the length (0 = all the same)") \
+  X(grass_width,        0.022f, 0.002f, 0.1f,   0.001f, "GRASS",   "blade card width in metres") \
+  X(grass_density,      900.f,  0.f,    4000.f, 10.f,   "GRASS",   "blades per square metre up close") \
+  X(grass_lod_dist,     9.f,    1.f,    100.f,  0.5f,   "GRASS",   "full density out to this many metres, then it thins out") \
+  X(grass_lod_min,      0.04f,  0.005f, 1.f,    0.005f, "GRASS",   "thinnest density far away (fraction)") \
+  X(grass_far_width,    3.f,    1.f,    8.f,    0.1f,   "GRASS",   "how much thinned-out blades widen to keep the lawn covered") \
+  X(grass_lean,         0.25f,  0.f,    0.9f,   0.01f,  "GRASS",   "random lean of each blade") \
+  X(grass_mow,          0.f,    0.f,    0.6f,   0.01f,  "GRASS",   "cut this much off the blade texture's tip (fresh mowed look)") \
+  X(grass_blade,        -1.f,   -1.f,   2.f,    1.f,    "GRASS",   "blade texture: -1 mixes all three, 0/1/2 uses just one") \
+  X(grass_tint_var,     0.15f,  0.f,    1.f,    0.01f,  "GRASS",   "per-blade colour variation") \
+  X(grass_patch,        0.18f,  0.f,    1.f,    0.01f,  "GRASS",   "big soft colour patches across the lawn") \
+  X(grass_bright,       1.f,    0.2f,   3.f,    0.01f,  "GRASS",   "albedo brightness") \
+  X(grass_saturation,   1.f,    0.f,    2.f,    0.01f,  "GRASS",   "albedo saturation") \
+  X(grass_ao,           0.65f,  0.f,    1.f,    0.01f,  "GRASS",   "darkening toward the roots") \
+  X(grass_translucency, 0.6f,   0.f,    2.f,    0.01f,  "GRASS",   "sunlight coming through the blades from behind") \
+  X(grass_spec,         0.5f,   0.f,    3.f,    0.01f,  "GRASS",   "specular strength") \
+  X(grass_normal,       1.f,    0.f,    3.f,    0.01f,  "GRASS",   "normal map strength") \
+  X(grass_roughness,    1.f,    0.2f,   2.f,    0.01f,  "GRASS",   "roughness map scale") \
+  X(grass_show,         1.f,    0.f,    1.f,    1.f,    "GRASS",   "draw the grass at all") \
+  X(wind_strength,      0.22f,  0.f,    1.5f,   0.01f,  "WIND",    "steady wind bend") \
+  X(wind_dir,           30.f,   0.f,    360.f,  1.f,    "WIND",    "wind direction in degrees") \
+  X(wind_speed,         2.5f,   0.f,    20.f,   0.1f,   "WIND",    "how fast the waves and gusts travel, m/s") \
+  X(wind_wavelength,    5.f,    0.5f,   40.f,   0.1f,   "WIND",    "distance between wind waves, m") \
+  X(wind_gust,          0.3f,   0.f,    1.5f,   0.01f,  "WIND",    "gust strength") \
+  X(wind_gust_scale,    10.f,   1.f,    80.f,   0.5f,   "WIND",    "gust size, m") \
+  X(wind_flutter,       0.06f,  0.f,    0.5f,   0.01f,  "WIND",    "fast per-blade flutter") \
+  X(trample_radius,     0.35f,  0.f,    3.f,    0.01f,  "TRAMPLE", "extra radius around a pill that pushes grass aside, m") \
+  X(trample_strength,   0.8f,   0.f,    2.f,    0.01f,  "TRAMPLE", "how hard pills push the grass flat") \
+  X(sun_yaw,            35.f,   0.f,    360.f,  1.f,    "LIGHT",   "sun direction in degrees") \
+  X(sun_pitch,          35.f,   1.f,    90.f,   0.5f,   "LIGHT",   "sun height in degrees") \
+  X(sun_intensity,      3.f,    0.f,    10.f,   0.05f,  "LIGHT",   "sun strength") \
+  X(ambient,            0.55f,  0.f,    3.f,    0.01f,  "LIGHT",   "sky light") \
+  X(fog,                0.006f, 0.f,    0.1f,   0.0005f,"LIGHT",   "fog density") \
+  X(exposure,           1.f,    0.1f,   4.f,    0.01f,  "LIGHT",   "exposure") \
+  X(fov,                90.f,   50.f,   130.f,  1.f,    "PLAYER",  "horizontal field of view in degrees") \
+  X(sens,               2.f,    0.1f,   20.f,   0.05f,  "PLAYER",  "mouse sensitivity (quake units)") \
+  X(move_speed,         6.f,    1.f,    20.f,   0.1f,   "PLAYER",  "run speed in m/s (shift sprints)") \
+  X(jump,               5.5f,   0.f,    20.f,   0.1f,   "PLAYER",  "jump speed") \
+  X(gravity,            18.f,   1.f,    60.f,   0.5f,   "PLAYER",  "gravity") \
+  X(vsync,              0.f,    0.f,    1.f,    1.f,    "SYSTEM",  "1 = vsync, 0 = uncapped") \
+  X(show_fps,           1.f,    0.f,    1.f,    1.f,    "SYSTEM",  "fps and blade count in the corner")
+
+enum CvarId {
+#define CV_ENUM(n, d, lo, hi, st, g, h) CV_##n,
+  CVARS(CV_ENUM)
+#undef CV_ENUM
+  CV_COUNT
+};
+struct CvarDef { const char* name; float def, lo, hi, step; const char* group; const char* help; };
+static const CvarDef CVDEF[CV_COUNT] = {
+#define CV_DEF(n, d, lo, hi, st, g, h) {#n, d, lo, hi, st, g, h},
+  CVARS(CV_DEF)
+#undef CV_DEF
+};
+static float cv[CV_COUNT];
+#define CV(n) cv[CV_##n]
+static bool cvDirty = false;            // unsaved changes
+static void (*cvChanged)(int id) = 0;   // side effects (vsync rebuilds the swapchain)
+
+static void cvSet(int id, float v) {
+  const CvarDef& d = CVDEF[id];
+  if (!(v == v)) return;
+  if (v < d.lo) v = d.lo;
+  if (v > d.hi) v = d.hi;
+  if (d.step >= 1.f) v = floorf(v + 0.5f);
+  if (cv[id] == v) return;
+  cv[id] = v; cvDirty = true;
+  if (cvChanged) cvChanged(id);
+}
+static int cvFind(const char* n) {
+  for (int i = 0; i < CV_COUNT; i++) if (!_stricmp(CVDEF[i].name, n)) return i;
+  return -1;
+}
+static void cvFormat(int id, char* b, size_t n) {
+  const CvarDef& d = CVDEF[id];
+  float v = cv[id];
+  if (d.step >= 1.f) snprintf(b, n, "%d", (int)v);
+  else if (d.step >= 0.1f) snprintf(b, n, "%.1f", v);
+  else if (d.step >= 0.01f) snprintf(b, n, "%.2f", v);
+  else snprintf(b, n, "%.4g", v);
+}
+static void cvSave() {
+  FILE* f = fopen("touchgrass.cfg", "w");
+  if (!f) return;
+  fprintf(f, "// touch grass settings. Same commands as the console (` or F1).\n");
+  for (int i = 0; i < CV_COUNT; i++) { char b[32]; cvFormat(i, b, sizeof b); fprintf(f, "%s %s\n", CVDEF[i].name, b); }
+  fclose(f);
+  cvDirty = false;
+}
+static void cvLoad() {
+  for (int i = 0; i < CV_COUNT; i++) cv[i] = CVDEF[i].def;
+  FILE* f = fopen("touchgrass.cfg", "r");
+  if (!f) return;
+  char line[256];
+  while (fgets(line, sizeof line, f)) {
+    char k[64]; float v;
+    if (sscanf(line, "%63s %f", k, &v) != 2) continue;
+    int id = cvFind(k);
+    if (id >= 0) { cv[id] = v; const CvarDef& d = CVDEF[id]; if (cv[id] < d.lo) cv[id] = d.lo; if (cv[id] > d.hi) cv[id] = d.hi; }
+  }
+  fclose(f);
+  cvDirty = false;
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Font: Determination at its 12px base size, rasterised once by GDI (no antialiasing) into a 16x6 grid of 32x32 cells.
+// Cell 95 (char 127) is solid white and is used for every box and slider.
+static const u8 FONT_TTF[] = {
+#include "font_determination.inc"
+};
+static const int FA_W = 512, FA_H = 192, FA_CELL = 32;
+struct FontInfo { int h, top, base; int adv[96]; };
+static FontInfo FI;
+static u8 fontAtlas[FA_W * FA_H];
+
+static void fontBuild() {
+  FI.h = 13; FI.top = 3; FI.base = 12;
+  for (int c = 0; c < 96; c++) FI.adv[c] = 7;
+  for (int y = 0; y < FA_CELL; y++) for (int x = 0; x < FA_CELL; x++) fontAtlas[(5 * FA_CELL + y) * FA_W + 15 * FA_CELL + x] = 255;
+  const u8* d = FONT_TTF; size_t N = sizeof FONT_TTF;
+  auto be16 = [&](size_t o) { return o + 2 <= N ? (u32)(d[o] << 8 | d[o + 1]) : 0u; };
+  auto be32 = [&](size_t o) { return be16(o) << 16 | be16(o + 2); };
+  wchar_t face[64] = {0};
+  u32 nt = be16(4);
+  for (u32 i = 0; i < nt; i++) {
+    size_t r = 12 + 16 * i;
+    if (r + 16 > N || memcmp(d + r, "name", 4)) continue;
+    size_t t = be32(r + 8); u32 cnt = be16(t + 2), so = be16(t + 4); int best = 0;
+    for (u32 k = 0; k < cnt; k++) {
+      size_t e = t + 6 + 12 * k; u32 plat = be16(e), nid = be16(e + 6), ln = be16(e + 8), of = be16(e + 10);
+      if (nid != 1) continue;
+      size_t s = t + so + of; if (s + ln > N) continue;
+      if (plat == 3 || plat == 0) { int m = 0; for (u32 q = 0; q + 1 < ln && m < 63; q += 2) face[m++] = (wchar_t)be16(s + q); face[m] = 0; best = 2; }
+      else if (plat == 1 && best < 1) { int m = 0; for (u32 q = 0; q < ln && m < 63; q++) face[m++] = d[s + q]; face[m] = 0; best = 1; }
+    }
+  }
+  DWORD nf = 0;
+  if (!face[0] || !AddFontMemResourceEx((void*)FONT_TTF, (DWORD)N, 0, &nf)) return;
+  HFONT f = CreateFontW(-12, 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET, OUT_TT_PRECIS, CLIP_DEFAULT_PRECIS, NONANTIALIASED_QUALITY, DEFAULT_PITCH | FF_DONTCARE, face);
+  if (!f) return;
+  HDC dc = CreateCompatibleDC(0);
+  BITMAPINFO bi = {}; bi.bmiHeader.biSize = sizeof bi.bmiHeader; bi.bmiHeader.biWidth = 64; bi.bmiHeader.biHeight = -64;
+  bi.bmiHeader.biPlanes = 1; bi.bmiHeader.biBitCount = 32;
+  void* bits = 0;
+  HBITMAP bm = CreateDIBSection(dc, &bi, DIB_RGB_COLORS, &bits, 0, 0);
+  if (!bm || !bits) { DeleteDC(dc); DeleteObject(f); return; }
+  HGDIOBJ ob = SelectObject(dc, bm), of_ = SelectObject(dc, f);
+  SetTextColor(dc, RGB(255, 255, 255)); SetBkColor(dc, RGB(0, 0, 0)); SetBkMode(dc, OPAQUE);
+  TEXTMETRICW tm; GetTextMetricsW(dc, &tm);
+  FI.h = tmin((int)tm.tmHeight, 32);
+  int top = 99, bot = 0;
+  for (int c = 0; c < 95; c++) {
+    memset(bits, 0, 64 * 64 * 4);
+    wchar_t wc = (wchar_t)(c + 32);
+    TextOutW(dc, 0, 0, &wc, 1); GdiFlush();
+    SIZE sz = {}; GetTextExtentPoint32W(dc, &wc, 1, &sz);
+    int adv = tmin((int)sz.cx, 31), right = 0;
+    const u32* p = (const u32*)bits;
+    int cx = (c % 16) * FA_CELL, cy = (c / 16) * FA_CELL;
+    for (int y = 0; y < 32; y++)
+      for (int x = 0; x < 32; x++)
+        if (p[y * 64 + x] & 0xffffff) {
+          fontAtlas[(cy + y) * FA_W + cx + x] = 255;
+          right = tmax(right, x + 1);
+          if (c == 'H' - 32) { top = tmin(top, y); bot = tmax(bot, y); }
+        }
+    if (right) adv = tmax(adv, right + 1);   // wide glyphs (M, W) never run into the next one
+    FI.adv[c] = adv;
+  }
+  if (top < bot) { FI.top = top; FI.base = bot + 1; }
+  SelectObject(dc, of_); SelectObject(dc, ob); DeleteObject(bm); DeleteObject(f); DeleteDC(dc);
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// UI geometry (pixels, top-left origin), drawn last over everything.
+struct UIV { float x, y, u, v; u32 c; };
+static std::vector<UIV> ui;
+static int uiK = 1;   // pixel scale for text
+static inline u32 rgba(int r, int g, int b, int a = 255) { return (u32)r | (u32)g << 8 | (u32)b << 16 | (u32)a << 24; }
+static void uiQuad(float x, float y, float w, float h, float u0, float v0, float u1, float v1, u32 c) {
+  UIV a = {x, y, u0, v0, c}, b = {x + w, y, u1, v0, c}, d = {x + w, y + h, u1, v1, c}, e = {x, y + h, u0, v1, c};
+  ui.push_back(a); ui.push_back(b); ui.push_back(d); ui.push_back(a); ui.push_back(d); ui.push_back(e);
+}
+static void uiRect(float x, float y, float w, float h, u32 c) {
+  float u = (15 * FA_CELL + 16) / (float)FA_W, v = (5 * FA_CELL + 16) / (float)FA_H;
+  uiQuad(x, y, w, h, u, v, u, v, c);
+}
+static int textW(const char* s) {
+  int w = 0;
+  for (; *s; s++) { int c = (u8)*s - 32; if (c < 0 || c >= 95) c = '?' - 32; w += FI.adv[c]; }
+  return w * uiK;
+}
+// y = top of the capitals
+static float uiText(float x, float y, u32 col, const char* s, bool shadow = true) {
+  x = floorf(x); y = floorf(y - FI.top * uiK);
+  float x0 = x;
+  for (int pass = shadow ? 0 : 1; pass < 2; pass++) {
+    float px = x0 + (pass ? 0 : uiK), py = y + (pass ? 0 : uiK);
+    u32 c = pass ? col : rgba(0, 0, 0, (col >> 24) * 3 / 4);
+    for (const char* p = s; *p; p++) {
+      int ch = (u8)*p - 32; if (ch < 0 || ch >= 95) ch = '?' - 32;
+      if (ch) {
+        float u0 = (ch % 16) * FA_CELL / (float)FA_W, v0 = (ch / 16) * FA_CELL / (float)FA_H;
+        float gw = (float)FI.adv[ch], gh = (float)FI.h;
+        uiQuad(px, py, gw * uiK, gh * uiK, u0, v0, u0 + gw / FA_W, v0 + gh / FA_H, c);
+      }
+      px += FI.adv[ch] * uiK;
+    }
+  }
+  return (float)textW(s);
+}
+static void uiTextf(float x, float y, u32 col, const char* fmt, ...) {
+  char b[512]; va_list a; va_start(a, fmt); vsnprintf(b, sizeof b, fmt, a); va_end(a);
+  uiText(x, y, col, b);
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Console
+struct Console {
+  bool open = false;
+  std::vector<std::string> log, hist;
+  std::string input;
+  int histPos = -1;
+  int scroll = 0;          // slider list scroll (rows)
+  int logScroll = 0;
+  int drag = -1;           // cvar being dragged
+  double openedAt = 0;
+};
+static Console con;
+static bool wantQuit = false;
+static void (*conSpawnBot)() = 0;
+
+static void conPrint(const char* fmt, ...) {
+  char b[512]; va_list a; va_start(a, fmt); vsnprintf(b, sizeof b, fmt, a); va_end(a);
+  con.log.push_back(b);
+  if (con.log.size() > 400) con.log.erase(con.log.begin(), con.log.begin() + 100);
+  con.logScroll = 0;
+}
+
+static void conExec(const char* line) {
+  char a0[64] = "", a1[64] = "";
+  int n = sscanf(line, "%63s %63s", a0, a1);
+  if (n <= 0) return;
+  conPrint("> %s", line);
+  if (!_stricmp(a0, "help")) {
+    conPrint("commands: help, cvars [filter], reset [name|all], save, clear, bot, quit");
+    conPrint("<cvar> shows it, <cvar> <value> sets it. Tab completes, up/down for history.");
+    conPrint("Or drag the sliders on the right (wheel nudges, right click resets).");
+  } else if (!_stricmp(a0, "cvars")) {
+    for (int i = 0; i < CV_COUNT; i++) {
+      if (n > 1 && !strstr(CVDEF[i].name, a1)) continue;
+      char b[32]; cvFormat(i, b, sizeof b);
+      conPrint("  %-20s %s", CVDEF[i].name, b);
+    }
+  } else if (!_stricmp(a0, "reset")) {
+    if (n < 2 || !_stricmp(a1, "all")) { for (int i = 0; i < CV_COUNT; i++) cvSet(i, CVDEF[i].def); conPrint("everything back to defaults"); }
+    else { int id = cvFind(a1); if (id < 0) conPrint("no cvar %s", a1); else { cvSet(id, CVDEF[id].def); char b[32]; cvFormat(id, b, sizeof b); conPrint("%s = %s", CVDEF[id].name, b); } }
+  } else if (!_stricmp(a0, "save")) { cvSave(); conPrint("saved touchgrass.cfg"); }
+  else if (!_stricmp(a0, "clear")) con.log.clear();
+  else if (!_stricmp(a0, "quit") || !_stricmp(a0, "exit")) wantQuit = true;
+  else if (!_stricmp(a0, "bot")) { if (conSpawnBot) conSpawnBot(); conPrint("bot respawned in front of you"); }
+  else {
+    int id = cvFind(a0);
+    if (id < 0) { conPrint("unknown command %s (try help)", a0); return; }
+    if (n > 1) cvSet(id, (float)atof(a1));
+    const CvarDef& d = CVDEF[id];
+    char b[32], df[32]; cvFormat(id, b, sizeof b);
+    float keep = cv[id]; cv[id] = d.def; cvFormat(id, df, sizeof df); cv[id] = keep;
+    conPrint("%s = %s  (default %s, %g..%g)  %s", d.name, b, df, d.lo, d.hi, d.help);
+  }
+}
+
+static void conComplete() {
+  std::vector<int> m;
+  for (int i = 0; i < CV_COUNT; i++) if (!_strnicmp(CVDEF[i].name, con.input.c_str(), con.input.size())) m.push_back(i);
+  if (m.empty()) return;
+  if (m.size() == 1) { con.input = std::string(CVDEF[m[0]].name) + " "; return; }
+  std::string pre = CVDEF[m[0]].name;
+  for (int id : m) { size_t k = 0; while (k < pre.size() && CVDEF[id].name[k] == pre[k]) k++; pre.resize(k); }
+  if (pre.size() > con.input.size()) con.input = pre;
+  else { std::string s; for (int id : m) { s += CVDEF[id].name; s += "  "; } conPrint("%s", s.c_str()); }
+}
+
+static void conChar(unsigned c) {
+  if (c == '`' || c == '~') return;
+  if (c == '\r') { if (!con.input.empty()) { con.hist.push_back(con.input); conExec(con.input.c_str()); } con.input.clear(); con.histPos = -1; return; }
+  if (c == '\b') { if (!con.input.empty()) con.input.pop_back(); return; }
+  if (c == '\t') { conComplete(); return; }
+  if (c >= 32 && c < 127 && con.input.size() < 120) con.input += (char)c;
+}
+static void conKey(WPARAM k) {
+  if (k == VK_UP && !con.hist.empty()) {
+    con.histPos = con.histPos < 0 ? (int)con.hist.size() - 1 : tmax(0, con.histPos - 1);
+    con.input = con.hist[con.histPos];
+  } else if (k == VK_DOWN && con.histPos >= 0) {
+    con.histPos++;
+    if (con.histPos >= (int)con.hist.size()) { con.histPos = -1; con.input.clear(); } else con.input = con.hist[con.histPos];
+  } else if (k == VK_PRIOR) con.logScroll += 5;
+  else if (k == VK_NEXT) con.logScroll = tmax(0, con.logScroll - 5);
+}
+
+// Mouse state handed in by the window code (pixels).
+struct UiMouse { float x, y; bool down, pressed, rpressed; int wheel; };
+
+static void conDraw(int W, int H, const UiMouse& m, double now, const char* stats) {
+  int k = uiK, LH = 13 * k;
+  // ---- slider panel, right side, full height
+  float PW = tmin(W * 0.45f, 470.f * k), px = W - PW;
+  uiRect(px, 0, PW, (float)H, rgba(8, 12, 8, 215));
+  uiRect(px, 0, (float)k, (float)H, rgba(120, 170, 90, 200));
+  float nameW = 150.f * k, valW = 54.f * k;
+  float bx = px + 12 * k + nameW, bw = PW - nameW - valW - 30 * k;
+  int rowH = LH + 3 * k;
+  // rows: group headers + cvars
+  struct Row { int id; const char* hdr; };
+  static std::vector<Row> rows;
+  rows.clear();
+  const char* g = "";
+  for (int i = 0; i < CV_COUNT; i++) {
+    if (strcmp(g, CVDEF[i].group)) { g = CVDEF[i].group; rows.push_back({-1, g}); }
+    rows.push_back({i, 0});
+  }
+  float top = 10.f * k + LH + 8 * k;
+  int vis = (int)((H - top - 40 * k) / rowH);
+  int maxScroll = tmax(0, (int)rows.size() - vis);
+  bool overPanel = m.x >= px;
+  if (overPanel && m.wheel && con.drag < 0) {
+    // wheel over a slider nudges it, anywhere else scrolls the list
+    int r = (int)((m.y - top) / rowH) + con.scroll;
+    bool onBar = m.x >= bx - 4 * k && m.x <= bx + bw + valW && r >= 0 && r < (int)rows.size() && rows[r].id >= 0 && m.y >= top;
+    if (onBar) { int id = rows[r].id; cvSet(id, cv[id] + CVDEF[id].step * (m.wheel > 0 ? 1 : -1)); }
+    else con.scroll = tmax(0, tmin(maxScroll, con.scroll - m.wheel * 3));
+  }
+  con.scroll = tmin(con.scroll, maxScroll);
+  uiText(px + 12 * k, 10.f * k, rgba(200, 240, 160), "SETTINGS");
+  uiText(px + 12 * k + textW("SETTINGS  "), 10.f * k, rgba(140, 160, 130), "drag, wheel to nudge, right click resets");
+  if (!m.down) con.drag = -1;
+  int hover = -1;
+  for (int r = con.scroll; r < (int)rows.size() && r < con.scroll + vis; r++) {
+    float y = top + (r - con.scroll) * rowH;
+    if (rows[r].id < 0) { uiText(px + 12 * k, y + 3 * k, rgba(200, 240, 160), rows[r].hdr); continue; }
+    int id = rows[r].id;
+    const CvarDef& d = CVDEF[id];
+    bool rowHover = overPanel && m.y >= y && m.y < y + rowH;
+    if (rowHover) { hover = id; uiRect(px + 4 * k, y, PW - 8 * k, (float)rowH, rgba(255, 255, 255, 18)); }
+    bool changed = cv[id] != d.def;
+    uiText(px + 12 * k, y + 3 * k, changed ? rgba(255, 230, 140) : rgba(220, 225, 215), d.name);
+    float t = (cv[id] - d.lo) / (d.hi - d.lo);
+    float by = y + rowH * 0.5f - 2 * k;
+    uiRect(bx, by, bw, 4.f * k, rgba(60, 70, 60, 255));
+    uiRect(bx, by, bw * t, 4.f * k, con.drag == id ? rgba(255, 230, 140) : rgba(130, 190, 90));
+    float dt = (d.def - d.lo) / (d.hi - d.lo);
+    uiRect(bx + bw * dt - k * 0.5f, by - 2 * k, (float)k, 8.f * k, rgba(255, 255, 255, 90));
+    uiRect(bx + bw * t - 2 * k, by - 3 * k, 4.f * k, 10.f * k, rgba(240, 240, 230));
+    char b[32]; cvFormat(id, b, sizeof b);
+    uiText(px + PW - 12 * k - textW(b), y + 3 * k, rgba(220, 225, 215), b);
+    if (rowHover && m.pressed && m.x >= bx - 6 * k && m.x <= bx + bw + 6 * k) con.drag = id;
+    if (rowHover && m.rpressed) cvSet(id, d.def);
+  }
+  if (con.drag >= 0) {
+    const CvarDef& d = CVDEF[con.drag];
+    float t = tmax(0.f, tmin(1.f, (m.x - bx) / bw));
+    float v = d.lo + t * (d.hi - d.lo);
+    v = roundf(v / d.step) * d.step;
+    cvSet(con.drag, v);
+  }
+  // help line for the hovered cvar
+  int showId = con.drag >= 0 ? con.drag : hover;
+  if (showId >= 0) {
+    uiRect(px, H - 30.f * k, PW, 30.f * k, rgba(0, 0, 0, 160));
+    uiText(px + 12 * k, H - 21.f * k, rgba(200, 210, 190), CVDEF[showId].help);
+  }
+  if (maxScroll > 0) {
+    float sh = (H - top - 40 * k) * vis / (float)rows.size();
+    float sy = top + (H - top - 40 * k - sh) * con.scroll / (float)maxScroll;
+    uiRect(W - 4.f * k, sy, 2.f * k, sh, rgba(130, 190, 90, 160));
+  }
+
+  // ---- command line, top left
+  float cw = px - 20.f * k, ch = tmin((float)H * 0.45f, 26.f * LH);
+  uiRect(0, 0, cw, ch, rgba(8, 12, 8, 200));
+  uiRect(0, ch, cw, (float)k, rgba(120, 170, 90, 200));
+  int lines = (int)((ch - LH * 2.5f) / LH);
+  int maxLS = tmax(0, (int)con.log.size() - lines);
+  if (!overPanel && m.wheel && m.y < ch) con.logScroll = tmax(0, tmin(maxLS, con.logScroll + m.wheel * 3));
+  con.logScroll = tmin(con.logScroll, maxLS);
+  int first = tmax(0, (int)con.log.size() - lines - con.logScroll);
+  for (int i = 0; i < lines && first + i < (int)con.log.size(); i++) {
+    const std::string& s = con.log[first + i];
+    uiText(10.f * k, 8.f * k + i * LH, s.size() > 1 && s[0] == '>' ? rgba(170, 200, 150) : rgba(220, 225, 215), s.c_str());
+  }
+  float iy = ch - LH - 6.f * k;
+  uiText(10.f * k, iy, rgba(255, 230, 140), "]");
+  float tw = uiText(10.f * k + textW("] "), iy, rgba(255, 255, 255), con.input.c_str());
+  if (fmod(now, 1000.0) < 550) uiRect(10.f * k + textW("] ") + tw + k, iy - k, 6.f * k, 11.f * k, rgba(255, 255, 255, 200));
+  if (stats && stats[0]) uiText(cw - 10.f * k - textW(stats), iy, rgba(140, 160, 130), stats);
+}

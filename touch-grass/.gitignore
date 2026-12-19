@@ -1,0 +1,6 @@
+*.log
+*.cfg
+touchgrass.exe
+touchgrass_old*.exe
+obj/
+uploads/
