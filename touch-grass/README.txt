@@ -42,7 +42,8 @@ GPU time.
    1  Geometry & Material          scene shaders fill a Surface (albedo, normal, roughness...)   lighting.glsl
    2  Physically Based Lighting    sun: wrapped diffuse, GGX specular, translucency               lighting.glsl
    3  GI & Reflections             sky hemisphere light + sky reflection (placeholder)           lighting.glsl
-   4  Volumetrics & Atmosphere     physical sky (Rayleigh/Mie/ozone), fog, haze + light shafts    sky_*.frag, volumetrics.frag
+   4  Volumetrics & Atmosphere     physical sky, volumetric clouds + shadows, aerial perspective, sky_*, cloud*, ibl_*,
+                                   fog, haze, shafts, sky IBL                                     volumetrics.frag
    5  HDR Scene Buffer             RGBA16F radiance, RG16F velocity, D32 depth -> R32F linear depth
    6  Camera Lens Simulation       projection/fisheye, distortion, CA, vignetting, softness      lens.frag
    7  Optical Aberrations          DoF; then shutter, lens dirt + bloom + halation (pre-sensor)  optics.frag, lens_dirt.frag
@@ -124,6 +125,38 @@ capped by sky_sun_clamp for HDR headroom), the sun's colour on everything (worke
 same model: it reddens at sunset and goes out when the planet shadows it), sky light on surfaces, sky
 reflections, the fog's colour and the weather haze. sun_pitch now goes to -10 for twilight.
 sky_model 0 brings back the old gradient sky. sky_debug 1 shows the tables. sky_altitude lifts the camera.
+
+Sun, clouds, fog and sky lighting
+---------------------------------
+src/clouds.h + shaders/clouds_common.glsl, cloud_shadow, clouds, cloud_resolve, ibl_capture, ibl_filter,
+volumetrics.frag. "sky" shows the time, coverage, the sun through the clouds and the GPU times.
+  - the sun: sky_time puts it where it is at that hour (solar declination + hour angle from sky_latitude and
+    sky_day); sky_time_speed runs the clock. Its light is what the atmosphere lets through, times the cloud
+    shadow at each point. It's a disc (sun_size): smooth surfaces get a sphere-light highlight, not a
+    pinpoint.
+  - volumetric clouds: a cloud layer (cloud_bottom..cloud_top) following the planet's curve, shaped by a
+    tiling 3D Perlin-Worley / Worley noise made at startup, cut by coverage (which varies region to region),
+    eroded by detail. Lit by the sun at the cloud's height through the atmosphere (pink after sunset on the
+    ground), self-shadowed, dual-lobe phase (silver linings), multiple scattering octaves, sky light from
+    above and ground bounce from below. Ray marched at cloud_res with a jittered start each frame and
+    accumulated over frames with reprojection + neighbourhood clamping: stable, and it converges. Far clouds
+    fade into the haze.
+  - cloud shadows: a 256x256 map of sunlight through the layer around you (snapped to its texels so it
+    doesn't crawl): on the ground and everything else, on the air's glow, on the ground in the sky capture.
+    Sunbeams come through the gaps (the light shafts see the clouds).
+  - dynamic weather (weather_dynamic, on by default): coverage drifts on its own around cloud_coverage;
+    heavy cover rains (it sets env_rain and env_humidity, which feed the lens drops, haze and aerosols).
+    weather_dynamic 0 to set the rain by hand. The cloud field drifts with the wind (cloud_wind).
+  - aerial perspective + fog: the stage 4 composite adds the air between you and every surface: the
+    atmosphere's own Rayleigh/Mie scattering (the same coefficients as the sky), exponential ground fog
+    (fog per metre at the ground, fog_height, fog_phase_g) integrated exactly along the ray, and the
+    weather haze. All lit by the sun through the clouds and by the sky.
+  - IBL: every frame the sky + clouds are captured into a 128x64 equirect map, prefiltered for GGX roughness
+    in 4 levels and convolved to irradiance. Surfaces get their sky light from the irradiance (so a face
+    toward a bright part of the sky is brighter) and reflections from the prefiltered levels with a split-sum
+    BRDF. sky_ibl 0 goes back to the simple sky light.
+  - debug: sky_debug 1 (all the tables, the cloud shadow map, the IBL capture + irradiance), cloud_debug 1
+    clouds only, 2 cloud shadows on the ground.
 
 Weather, the lens surface, volumetrics, the camera rig
 ------------------------------------------------------

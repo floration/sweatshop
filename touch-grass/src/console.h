@@ -38,7 +38,10 @@
   X(sun_intensity,      3.f,    0.f,    10.f,   0.05f,  "LIGHT",   "sun strength") \
   X(ambient,            0.55f,  0.f,    3.f,    0.01f,  "LIGHT",   "sky light") \
   X(sky_reflect,        1.f,    0.f,    3.f,    0.01f,  "LIGHT",   "stage 3: how much the sky shows in glossy reflections") \
-  X(fog,                0.006f, 0.f,    0.1f,   0.0005f,"LIGHT",   "stage 4: fog density") \
+  X(fog,                0.0015f,0.f,    0.1f,   0.0001f,"LIGHT",   "stage 4: ground fog extinction per metre at ground level (height fog with the physical sky)") \
+  X(fog_height,         40.f,   2.f,    2000.f, 1.f,    "LIGHT",   "ground fog scale height, metres (density halves every 0.69x this)") \
+  X(fog_phase_g,        0.6f,   0.f,    0.95f,  0.01f,  "LIGHT",   "ground fog forward scattering (glow toward the sun)") \
+  X(sun_size,           1.f,    0.f,    10.f,   0.05f,  "LIGHT",   "the sun's angular size vs the real one (0.53 deg): disc and soft specular highlights") \
   X(stage_lens,         1.f,    0.f,    1.f,    1.f,    "PIPELINE","stage 6 camera lens simulation (projection, distortion, CA, vignetting, softness)") \
   X(stage_optics,       1.f,    0.f,    1.f,    1.f,    "PIPELINE","stage 7 optics: depth of field from the focus (lens_dof)") \
   X(stage_sensor,       1.f,    0.f,    1.f,    1.f,    "PIPELINE","stage 8 image sensor (photon/shot noise, read noise, fixed pattern, hot pixels, Bayer)") \
@@ -130,7 +133,29 @@
   X(sky_ambient,        1.f,    0.f,    4.f,    0.01f,  "SKY",     "sky light on the scene (1 = what the sky actually sends)") \
   X(sky_sun_disc,       1.f,    0.f,    1.f,    1.f,    "SKY",     "draw the sun's disc") \
   X(sky_sun_clamp,      5000.f, 50.f,   60000.f,50.f,   "SKY",     "cap on the sun disc's radiance (the real one is ~15000x the sun's illuminance: HDR headroom)") \
-  X(sky_debug,          0.f,    0.f,    1.f,    1.f,    "SKY",     "show the sky's lookup tables (transmittance, sky view, sky light)") \
+  X(sky_debug,          0.f,    0.f,    1.f,    1.f,    "SKY",     "show the sky's tables: transmittance, sky view, sky light, cloud shadows, IBL capture + irradiance") \
+  X(sky_ibl,            1.f,    0.f,    1.f,    1.f,    "SKY",     "image based lighting from the sky + clouds (diffuse irradiance, prefiltered GGX reflections)") \
+  X(sky_time,           -1.f,   -1.f,   24.f,   0.05f,  "SKY",     "time of day in hours (moves the sun from latitude and day); -1 = set sun_pitch/sun_yaw by hand") \
+  X(sky_time_speed,     0.f,    0.f,    600.f,  1.f,    "SKY",     "game hours per real minute (0 = the clock stands still)") \
+  X(sky_latitude,       45.f,   -90.f,  90.f,   0.5f,   "SKY",     "latitude, degrees") \
+  X(sky_day,            172.f,  1.f,    365.f,  1.f,    "SKY",     "day of the year (172 = midsummer)") \
+  X(clouds,             1.f,    0.f,    1.f,    1.f,    "CLOUDS",  "volumetric clouds") \
+  X(cloud_coverage,     0.45f,  0.f,    1.f,    0.01f,  "CLOUDS",  "how much of the sky is cloud (the weather moves it around this)") \
+  X(cloud_density,      0.03f,  0.001f, 0.3f,   0.001f, "CLOUDS",  "extinction per metre in a cloud's densest part (0.03 = ~130 m visibility inside)") \
+  X(cloud_bottom,       1500.f, 100.f,  8000.f, 50.f,   "CLOUDS",  "cloud base, metres above the ground") \
+  X(cloud_top,          4000.f, 200.f,  12000.f,50.f,   "CLOUDS",  "cloud tops, metres above the ground") \
+  X(cloud_detail,       1.f,    0.f,    2.f,    0.01f,  "CLOUDS",  "edge erosion by the detail noise") \
+  X(cloud_wind,         10.f,   0.f,    80.f,   0.5f,   "CLOUDS",  "wind at cloud height, m/s (plus the ground wind's strength, along wind_dir)") \
+  X(cloud_shadows,      1.f,    0.f,    1.f,    0.01f,  "CLOUDS",  "cloud shadows on the ground, the air and the sky light") \
+  X(cloud_shadow_extent,8000.f, 1000.f, 40000.f,100.f,  "CLOUDS",  "metres covered by the cloud shadow map around the camera") \
+  X(cloud_res,          0.25f,  0.125f, 1.f,    0.125f, "CLOUDS",  "resolution of the cloud ray march vs the scene (it's accumulated over frames)") \
+  X(cloud_steps,        48.f,   8.f,    192.f,  1.f,    "CLOUDS",  "ray march steps through the cloud layer") \
+  X(cloud_light_steps,  6.f,    1.f,    16.f,   1.f,    "CLOUDS",  "steps toward the sun from each sample (self shadowing)") \
+  X(cloud_max_dist,     60.f,   5.f,    300.f,  1.f,    "CLOUDS",  "how far out clouds are drawn, km") \
+  X(cloud_history,      0.9f,   0.f,    0.98f,  0.01f,  "CLOUDS",  "temporal accumulation (0 = this frame only, noisy)") \
+  X(cloud_debug,        0.f,    0.f,    2.f,    1.f,    "CLOUDS",  "1 clouds only (transmittance as alpha over black), 2 cloud shadow on the ground only") \
+  X(weather_dynamic,    1.f,    0.f,    1.f,    1.f,    "CLOUDS",  "weather changes by itself: coverage drifts, heavy cover rains (drives env_rain, env_humidity)") \
+  X(weather_speed,      1.f,    0.f,    50.f,   0.1f,   "CLOUDS",  "how fast the weather changes (1: a front every ~10 minutes)") \
   X(env_rain,          0.f,    0.f,    1.f,    0.01f,  "WEATHER", "rain: 0 dry .. 1 downpour (overcast, drops on the lens, haze)") \
   X(env_humidity,       0.55f,  0.05f,  1.f,    0.01f,  "WEATHER", "relative humidity (haze, drying, dew point)") \
   X(env_air_temp,       18.f,   -20.f,  45.f,   0.5f,   "WEATHER", "air temperature in C") \

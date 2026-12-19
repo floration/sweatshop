@@ -26,7 +26,7 @@ float smudgeAt(vec2 uv) {   // grease: a fixed pattern of wiped streaks and fing
   float f = fbm(uv * a * 2.3 + vec2(3.7, 1.3));
   float streak = fbm(vec2((uv.x * a.x + uv.y * 0.35) * 9.0, uv.y * 1.2) + 11.0);
   float pr = length((uv - vec2(0.68, 0.62)) * a);
-  float print = smoothstep(0.25, 0.0, pr) * (0.6 + 0.4 * sin(pr * 160.0));
+  float print = (1.0 - smoothstep(0.0, 0.25, pr)) * (0.6 + 0.4 * sin(pr * 160.0));
   return clamp(smoothstep(0.45, 0.8, f) * 0.8 + smoothstep(0.55, 0.85, streak) * 0.5 + print * 0.6, 0.0, 1.0);
 }
 void main() {

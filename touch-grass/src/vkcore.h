@@ -136,6 +136,61 @@ static void uploadTex(Tex& t, VkFormat fmt, u32 w, u32 h, u32 layers, const std:
   vkDestroyBuffer(V.dev, sb, 0); vkFreeMemory(V.dev, sm, 0);
   t.view = makeView(t.img, fmt, layers > 1 ? VK_IMAGE_VIEW_TYPE_2D_ARRAY : VK_IMAGE_VIEW_TYPE_2D, mips, layers);
 }
+// A 3D texture (one mip), uploaded once.
+static void uploadTex3D(Tex& t, VkFormat fmt, u32 w, u32 h, u32 d, const std::vector<u8>& data) {
+  VkImageCreateInfo ii = {VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO};
+  ii.imageType = VK_IMAGE_TYPE_3D; ii.format = fmt; ii.extent = {w, h, d}; ii.mipLevels = 1; ii.arrayLayers = 1;
+  ii.samples = VK_SAMPLE_COUNT_1_BIT; ii.tiling = VK_IMAGE_TILING_OPTIMAL;
+  ii.usage = VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT; ii.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+  VKC(vkCreateImage(V.dev, &ii, 0, &t.img));
+  VkMemoryRequirements mr; vkGetImageMemoryRequirements(V.dev, t.img, &mr);
+  VkMemoryAllocateInfo ai = {VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO};
+  ai.allocationSize = mr.size; ai.memoryTypeIndex = memType(mr.memoryTypeBits, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
+  VKC(vkAllocateMemory(V.dev, &ai, 0, &t.mem));
+  VKC(vkBindImageMemory(V.dev, t.img, t.mem, 0));
+  VkBuffer sb; VkDeviceMemory sm;
+  makeBuffer(data.size(), VK_BUFFER_USAGE_TRANSFER_SRC_BIT, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT, &sb, &sm);
+  u8* map; VKC(vkMapMemory(V.dev, sm, 0, VK_WHOLE_SIZE, 0, (void**)&map));
+  memcpy(map, data.data(), data.size());
+  VkCommandBufferAllocateInfo cai = {VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO};
+  cai.commandPool = V.pool; cai.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY; cai.commandBufferCount = 1;
+  VkCommandBuffer cb; VKC(vkAllocateCommandBuffers(V.dev, &cai, &cb));
+  VkCommandBufferBeginInfo bi = {VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};
+  bi.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
+  VKC(vkBeginCommandBuffer(cb, &bi));
+  VkImageMemoryBarrier b = {VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER};
+  b.srcQueueFamilyIndex = b.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+  b.image = t.img; b.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
+  b.oldLayout = VK_IMAGE_LAYOUT_UNDEFINED; b.newLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+  b.dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+  vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, 0, 0, 0, 1, &b);
+  VkBufferImageCopy c = {};
+  c.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
+  c.imageExtent = {w, h, d};
+  vkCmdCopyBufferToImage(cb, sb, t.img, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &c);
+  b.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL; b.newLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+  b.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT; b.dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
+  vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, 0, 0, 0, 0, 0, 1, &b);
+  VKC(vkEndCommandBuffer(cb));
+  VkSubmitInfo si = {VK_STRUCTURE_TYPE_SUBMIT_INFO};
+  si.commandBufferCount = 1; si.pCommandBuffers = &cb;
+  VKC(vkQueueSubmit(V.q, 1, &si, 0));
+  vkQueueWaitIdle(V.q);
+  vkFreeCommandBuffers(V.dev, V.pool, 1, &cb);
+  vkDestroyBuffer(V.dev, sb, 0); vkFreeMemory(V.dev, sm, 0);
+  VkImageViewCreateInfo vi = {VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO};
+  vi.image = t.img; vi.viewType = VK_IMAGE_VIEW_TYPE_3D; vi.format = fmt;
+  vi.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
+  VKC(vkCreateImageView(V.dev, &vi, 0, &t.view));
+}
+// A view of one layer (or all) of a 2D array image.
+static VkImageView makeLayerView(VkImage img, VkFormat fmt, u32 base, u32 count, bool array) {
+  VkImageViewCreateInfo vi = {VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO};
+  vi.image = img; vi.viewType = array ? VK_IMAGE_VIEW_TYPE_2D_ARRAY : VK_IMAGE_VIEW_TYPE_2D; vi.format = fmt;
+  vi.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, base, count};
+  VkImageView v; VKC(vkCreateImageView(V.dev, &vi, 0, &v));
+  return v;
+}
 
 // Graphics pipeline for a render pass "shape" (see rgCompatPass in rgraph.h). Vertex input is only used by the UI
 // (UIV, from console.h).

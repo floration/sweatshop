@@ -47,7 +47,8 @@ static void skyUpdate(float sunY) {
   SkyState& S = SKY;
   S.mieScale = skyMieScale();
   float k[6] = {CV(sky_rayleigh), S.mieScale, CV(sky_ozone), CV(sky_ground_albedo), CV(sky_model), 0};
-  for (int i = 0; i < 6; i++) if (fabsf(k[i] - S.key[i]) > 1e-4f * tmax(1.f, fabsf(k[i]))) S.rebuild = true;
+  // (0.5% steps: the weather nudges the aerosols every frame; rebuilding for less would gain nothing visible)
+  for (int i = 0; i < 6; i++) if (fabsf(k[i] - S.key[i]) > 5e-3f * tmax(1.f, fabsf(k[i]))) S.rebuild = true;
   if (S.rebuild) memcpy(S.key, k, sizeof k);
   skySunTransmittance(sunY, S.sunT);
 }

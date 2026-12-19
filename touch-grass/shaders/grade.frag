@@ -28,10 +28,25 @@ vec3 skyDebug(vec3 g) {
     vec3 c = texture(skyViewLUT, vec2(q.x, 1.0 - q.y)).rgb * u.sky0.y * 2.0;
     return pow(c / (1.0 + c), vec3(1.0 / 2.2));
   }
-  q = (px - vec2(o.x - sV.x, o.y + sT.y + sV.y + 20.0 * k)) / vec2(sV.x, 24.0 * k);
+  float y = o.y + sT.y + sV.y + 20.0 * k;
+  q = (px - vec2(o.x - sV.x, y)) / vec2(sV.x, 24.0 * k);
   if (all(greaterThanEqual(q, vec2(0.0))) && all(lessThan(q, vec2(1.0)))) {
     vec3 c = skyAmbient(q.x < 0.5 ? -1.0 : 1.0) * 2.0;
     return pow(c / (1.0 + c), vec3(1.0 / 2.2));
+  }
+  y += 34.0 * k;
+  vec2 sS = vec2(160.0) * k;   // cloud shadow map (white = sunlit)
+  q = (px - vec2(o.x - sS.x, y)) / sS;
+  if (u.cld1.w > 0.5 && all(greaterThanEqual(q, vec2(0.0))) && all(lessThan(q, vec2(1.0)))) return vec3(texture(cloudShadowMap, q).r);
+  y += sS.y + 10.0 * k;
+  vec2 sI = vec2(256.0, 128.0) * k;   // IBL: the capture, then the irradiance
+  for (int l = 0; l < 2; l++) {
+    q = (px - vec2(o.x - sI.x, y)) / sI;
+    if (u.cld5.y > 0.5 && all(greaterThanEqual(q, vec2(0.0))) && all(lessThan(q, vec2(1.0)))) {
+      vec3 c = texture(iblMap, vec3(q, l == 0 ? 0.0 : 5.0)).rgb * 2.0;
+      return pow(c / (1.0 + c), vec3(1.0 / 2.2));
+    }
+    y += sI.y + 10.0 * k;
   }
   return g;
 }

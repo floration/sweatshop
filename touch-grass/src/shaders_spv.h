@@ -78,6 +78,21 @@ SPV(spv_sky_view_frag, x)
 SPV(spv_sky_ambient_frag, x)
 #include "spv/sky_ambient.frag.inc"
 ;
+SPV(spv_cloud_shadow_frag, x)
+#include "spv/cloud_shadow.frag.inc"
+;
+SPV(spv_clouds_frag, x)
+#include "spv/clouds.frag.inc"
+;
+SPV(spv_cloud_resolve_frag, x)
+#include "spv/cloud_resolve.frag.inc"
+;
+SPV(spv_ibl_capture_frag, x)
+#include "spv/ibl_capture.frag.inc"
+;
+SPV(spv_ibl_filter_frag, x)
+#include "spv/ibl_filter.frag.inc"
+;
 SPV(spv_lens_sim_frag, x)
 #include "spv/lens_sim.frag.inc"
 ;

@@ -159,6 +159,7 @@ static void simTick() {
 #include "env.h"
 #include "camrig.h"
 #include "sky.h"
+#include "clouds.h"
 
 struct UBO {
   float viewProj[16], prevViewProj[16];
@@ -173,6 +174,7 @@ struct UBO {
   float dip[5][4], cod[2][4], grd[5][4];
   float env[6][4];
   float sky[4][4];
+  float cld[6][4];
 };
 static const int MAXIMG = 8, NFRAMES = 2, MAXUIV = 200000, MAXTS = 96;
 static const int PILL_VERTS = 32 * 17 * 6;
@@ -190,7 +192,7 @@ static const char* STAGE_NAME[12] = {
   "DIGITAL IMAGE PROCESSING", "VIDEO COMPRESSION SIMULATION", "COLOR GRADING & OUTPUT"};
 static const char* STAGE_NOTE[12] = {
   "scene shaders fill a Surface", "sun: wrapped diffuse, GGX, translucency", "sky light + sky reflection (placeholder)",
-  "sky, fog, volumetric haze + light shafts", "RGBA16F color + RG16F velocity + depth", "projection, distortion, CA, vignette, softness", "DoF; lens dirt, bloom, halation (pre-sensor)",
+  "sky, clouds, aerial persp., fog, shafts, IBL", "RGBA16F color + RG16F velocity + depth", "projection, distortion, CA, vignette, softness", "DoF; lens dirt, bloom, halation (pre-sensor)",
   "shutter/rolling, photosites, Bayer", "auto exposure + auto WB", "GT7 tone map, sharpen", "Y'CbCr, chroma sub., DCT, I/P frames",
   "lift/gamma/gain, split tone, dither"};
 
@@ -238,6 +240,10 @@ struct Renderer {
   Tex lensMap[2]; u32 mapW = 0, mapH = 0;                         // the lens surface simulation (ping-pong)
   VkPipeline pSkyTrans, pSkyMs, pSkyView, pSkyAmb;
   Tex skyTrans, skyMs, skyView, skyAmb;                           // the sky's tables (persistent, in set 0)
+  VkPipeline pCloudShadow, pClouds, pCloudResolve, pIblCapture, pIblFilter;
+  Tex cloudNoiseT, cloudShadowT, cloudHist[2];                    // noise (3D), shadow map, on-screen history (ping-pong)
+  VkImage iblImg = 0; VkDeviceMemory iblMem = 0; VkImageView iblArray = 0, iblLayer[IBL_LAYERS];   // the sky capture + levels
+  VkSampler sRepeat = 0, sIbl = 0;
   VkSampler sLin, sNear, sPost;
   Tex grassAlb, grassNrm, font, dummy;
   VkSwapchainKHR sc = 0; VkExtent2D ext = {0, 0};
@@ -428,16 +434,13 @@ static void rendererInit(HINSTANCE hi) {
 
   // Layouts. Set 0 (every pass): UBO, grass albedo, grass normal/roughness, font, sky transmittance / sky view /
   // sky light tables. Push constants up to 64 bytes.
-  VkDescriptorSetLayoutBinding lb[7] = {
-    {0, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, 1, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0},
-    {1, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, 0},
-    {2, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, 0},
-    {3, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, 0},
-    {4, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, 0},
-    {5, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, 0},
-    {6, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, 0}};
+  // sky light tables, cloud noise (3D), cloud shadow map, IBL (2D array). Push constants up to 64 bytes.
+  const u32 NSET0 = 10;
+  VkDescriptorSetLayoutBinding lb[NSET0];
+  for (u32 i = 0; i < NSET0; i++) lb[i] = {i, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, 0};
+  lb[0] = {0, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, 1, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0};
   VkDescriptorSetLayoutCreateInfo dli = {VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO};
-  dli.bindingCount = 7; dli.pBindings = lb;
+  dli.bindingCount = NSET0; dli.pBindings = lb;
   VKC(vkCreateDescriptorSetLayout(V.dev, &dli, 0, &R.dsl));
   VkPushConstantRange pcr = {VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, 64};
   VkPipelineLayoutCreateInfo pli = {VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO};
@@ -506,6 +509,11 @@ static void rendererInit(HINSTANCE hi) {
   R.pSkyMs = fsPipe(spv_sky_multiscatter_frag, sizeof spv_sky_multiscatter_frag, rpPost);
   R.pSkyView = fsPipe(spv_sky_view_frag, sizeof spv_sky_view_frag, rpPost);
   R.pSkyAmb = fsPipe(spv_sky_ambient_frag, sizeof spv_sky_ambient_frag, rpPost);
+  R.pCloudShadow = fsPipe(spv_cloud_shadow_frag, sizeof spv_cloud_shadow_frag, rpPost);
+  R.pClouds = fsPipe(spv_clouds_frag, sizeof spv_clouds_frag, rpPost);
+  R.pCloudResolve = fsPipe(spv_cloud_resolve_frag, sizeof spv_cloud_resolve_frag, rpPost);
+  R.pIblCapture = fsPipe(spv_ibl_capture_frag, sizeof spv_ibl_capture_frag, rpPost);
+  R.pIblFilter = fsPipe(spv_ibl_filter_frag, sizeof spv_ibl_filter_frag, rpPost);
   R.pGrade = makePipeline(spv_post_vert, sizeof spv_post_vert, spv_grade_frag, sizeof spv_grade_frag, postOpt(rpFinal));
   R.pBufView = makePipeline(spv_post_vert, sizeof spv_post_vert, spv_bufview_frag, sizeof spv_bufview_frag, postOpt(rpFinal));
   PipeOpt uo; uo.uiVerts = true; uo.blend = true; uo.rp = rpFinal; uo.layout = R.pl;
@@ -538,7 +546,22 @@ static void rendererInit(HINSTANCE hi) {
   };
   skyImg(R.skyTrans, SKY_TRANS_W, SKY_TRANS_H); skyImg(R.skyMs, SKY_MS_W, SKY_MS_W);
   skyImg(R.skyView, SKY_VIEW_W, SKY_VIEW_H); skyImg(R.skyAmb, 2, 1);
-  VkDescriptorPoolSize ps[2] = {{VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, NFRAMES}, {VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, NFRAMES * 6}};
+  skyImg(R.cloudShadowT, CLOUD_SHADOW, CLOUD_SHADOW);
+  {  // the IBL capture: one 2D array, a view per layer to render into, an array view to sample
+    makeImage(HDR_FMT, IBL_W, IBL_H, 1, IBL_LAYERS, VK_SAMPLE_COUNT_1_BIT, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT,
+              &R.iblImg, &R.iblMem);
+    for (u32 i = 0; i < IBL_LAYERS; i++) R.iblLayer[i] = makeLayerView(R.iblImg, HDR_FMT, i, 1, false);
+    R.iblArray = makeLayerView(R.iblImg, HDR_FMT, 0, IBL_LAYERS, true);
+  }
+  {  // cloud noise: generated once (src/clouds.h)
+    std::vector<u8> n = cloudNoise();
+    uploadTex3D(R.cloudNoiseT, VK_FORMAT_R8G8B8A8_UNORM, CLOUD_NOISE, CLOUD_NOISE, CLOUD_NOISE, n);
+  }
+  smi.addressModeU = smi.addressModeV = smi.addressModeW = VK_SAMPLER_ADDRESS_MODE_REPEAT;
+  VKC(vkCreateSampler(V.dev, &smi, 0, &R.sRepeat));
+  smi.addressModeV = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;   // equirect: wraps around, not over the poles
+  VKC(vkCreateSampler(V.dev, &smi, 0, &R.sIbl));
+  VkDescriptorPoolSize ps[2] = {{VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, NFRAMES}, {VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, NFRAMES * 9}};
   VkDescriptorPoolCreateInfo dpi = {VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO};
   dpi.maxSets = NFRAMES; dpi.poolSizeCount = 2; dpi.pPoolSizes = ps;
   VKC(vkCreateDescriptorPool(V.dev, &dpi, 0, &R.dpool));
@@ -571,13 +594,14 @@ static void rendererInit(HINSTANCE hi) {
     VKC(vkAllocateDescriptorSets(V.dev, &dai, &f.ds));
     VkDescriptorBufferInfo dbi = {f.ubo, 0, sizeof(UBO)};
     VkImageLayout ro = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-    VkDescriptorImageInfo di[6] = {{R.sLin, R.grassAlb.view, ro}, {R.sLin, R.grassNrm.view, ro}, {R.sNear, R.font.view, ro},
-                                   {R.sPost, R.skyTrans.view, ro}, {R.sPost, R.skyView.view, ro}, {R.sPost, R.skyAmb.view, ro}};
-    VkWriteDescriptorSet wd[7] = {};
-    for (int i = 0; i < 7; i++) { wd[i].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET; wd[i].dstSet = f.ds; wd[i].dstBinding = i; wd[i].descriptorCount = 1; }
+    VkDescriptorImageInfo di[NSET0 - 1] = {{R.sLin, R.grassAlb.view, ro}, {R.sLin, R.grassNrm.view, ro}, {R.sNear, R.font.view, ro},
+                                   {R.sPost, R.skyTrans.view, ro}, {R.sPost, R.skyView.view, ro}, {R.sPost, R.skyAmb.view, ro},
+                                   {R.sRepeat, R.cloudNoiseT.view, ro}, {R.sPost, R.cloudShadowT.view, ro}, {R.sIbl, R.iblArray, ro}};
+    VkWriteDescriptorSet wd[NSET0] = {};
+    for (u32 i = 0; i < NSET0; i++) { wd[i].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET; wd[i].dstSet = f.ds; wd[i].dstBinding = i; wd[i].descriptorCount = 1; }
     wd[0].descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER; wd[0].pBufferInfo = &dbi;
-    for (int i = 1; i < 7; i++) { wd[i].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER; wd[i].pImageInfo = &di[i - 1]; }
-    vkUpdateDescriptorSets(V.dev, 7, wd, 0, 0);
+    for (u32 i = 1; i < NSET0; i++) { wd[i].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER; wd[i].pImageInfo = &di[i - 1]; }
+    vkUpdateDescriptorSets(V.dev, NSET0, wd, 0, 0);
   }
 }
 
@@ -602,7 +626,8 @@ static VkDescriptorSet fullscreenSet(Renderer::Frame& f, int color, int depth, i
   for (int i = 0; i < 4; i++) {
     // depth and 32-bit float data (codec coefficients): never filtered (RGBA32F needn't support linear filtering)
     bool exact = t[i] >= 0 && (isDepthFormat(RG.tex[t[i]].fmt) || RG.tex[t[i]].fmt == LDEPTH_FMT || RG.tex[t[i]].fmt == VK_FORMAT_R32G32B32A32_SFLOAT);
-    di[i] = {exact ? R.sNear : R.sPost, t[i] >= 0 ? rgView(t[i]) : R.dummy.view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
+    bool eq = t[i] >= 0 && RG.tex[t[i]].name.compare(0, 4, "ibl ") == 0;   // equirect maps wrap around in azimuth
+    di[i] = {exact ? R.sNear : eq ? R.sIbl : R.sPost, t[i] >= 0 ? rgView(t[i]) : R.dummy.view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
     wd[i].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET; wd[i].dstSet = s; wd[i].dstBinding = i; wd[i].descriptorCount = 1;
     wd[i].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER; wd[i].pImageInfo = &di[i];
   }
@@ -805,10 +830,20 @@ static void printSky() {
   conPrint("sun at %.1f deg: %.0f%% of its light reaches the camera, colour %.2f %.2f %.2f (~%.0f K); aerosols x%.2f (sky_mie with humidity/rain)",
            CV(sun_pitch), l * 100.f, t[0] / tmax(l, 1e-6f), t[1] / tmax(l, 1e-6f), t[2] / tmax(l, 1e-6f),
            l > 1e-4f ? kelvinOf(t) : 0.f, SKY.mieScale);
-  double g = 0;
-  for (auto& pm : passMs) if (pm.first.compare(0, 4, "sky ") == 0) g += pm.second;
-  conPrint("GPU: sky tables %.3f ms (transmittance + multiple scattering only when the atmosphere changes)", g);
-  conPrint("debug: sky_debug 1 shows the tables");
+  double g = 0, gc = 0, gi = 0;
+  for (auto& pm : passMs) {
+    if (pm.first.compare(0, 4, "sky ") == 0) g += pm.second;
+    if (pm.first.compare(0, 5, "cloud") == 0) gc += pm.second;
+    if (pm.first.compare(0, 4, "ibl ") == 0) gi += pm.second;
+  }
+  if (CV(sky_time) >= 0.f)
+    conPrint("time %02d:%02d, latitude %.1f, day %d (sky_time_speed %.0f game h per real min)", (int)CV(sky_time),
+             (int)(fmodf(CV(sky_time), 1.f) * 60.f), CV(sky_latitude), (int)CV(sky_day), CV(sky_time_speed));
+  conPrint("clouds %s: coverage %.0f%% (%s), base %.0f m, tops %.0f m, sun through the layer ~%.0f%%, wind %.1f m/s",
+           cloudsOn() ? "on" : "off", CLD.coverage * 100.f, CV(weather_dynamic) > 0.5f ? "dynamic weather" : "fixed",
+           CV(cloud_bottom), CV(cloud_top), CLD.sunVisCam * 100.f, CV(cloud_wind) * (0.5f + CV(wind_strength)));
+  conPrint("GPU: sky tables %.3f ms, clouds + shadows %.3f ms, IBL %.3f ms", g, gc, gi);
+  conPrint("debug: sky_debug 1 shows the tables, cloud_debug 1 clouds only / 2 cloud shadows");
 }
 static void printWeather() {
   conPrint("weather: env_rain, env_humidity, env_air_temp, env_dust, env_haze, wind_*; lens: lens_smudge, wipe, chill;");
@@ -1089,11 +1124,13 @@ static void renderFrame(double now) {
   memcpy(u.camRight, rt, 12); u.camRight[3] = thx;
   memcpy(u.camUp, up, 12); u.camUp[3] = thy;
   memcpy(u.camFwd, fw, 12); u.camFwd[3] = (float)(frameNo & 0xFFFFFF);
+  // the time of day (the sun's position), the weather's drift and the clouds' wind (clouds.h)
+  cloudsUpdate((float)(timeSec - prevTime), eye);
   float sy = CV(sun_yaw) * 3.14159265f / 180.f, sp = CV(sun_pitch) * 3.14159265f / 180.f;
   u.sunDir[0] = cosf(sp) * sinf(sy); u.sunDir[1] = sinf(sp); u.sunDir[2] = cosf(sp) * cosf(sy); u.sunDir[3] = CV(sun_intensity);
-  // the weather and what it does to the camera (env.h); rain is overcast
+  // the weather and what it does to the camera (env.h); rain is overcast (with volumetric clouds: the clouds are)
   envUpdate((float)(timeSec - prevTime), fw, rt, up, m.v, u.viewProj);
-  u.sunDir[3] *= ENV.sunScale;
+  if (!cloudsOn()) u.sunDir[3] *= ENV.sunScale;
   {  // where the head (the gun) points, for the crosshair
     float c[4];
     for (int r = 0; r < 4; r++) c[r] = u.viewProj[0 * 4 + r] * aimDir[0] + u.viewProj[1 * 4 + r] * aimDir[1] + u.viewProj[2 * 4 + r] * aimDir[2];
@@ -1108,7 +1145,11 @@ static void renderFrame(double now) {
     u.sunDir[0] /= n; u.sunDir[2] /= n;
   }
   skyUBO(u.sky);
-  u.fogP[0] = CV(fog); u.fogP[1] = W; u.fogP[2] = H;
+  if (cloudsOn()) u.sky[0][1] = CV(sun_intensity);   // the clouds darken the sky themselves
+  cloudsUBO(frameNo, u.cld);
+  if (!CLD.histOk) u.cld[3][3] = 0.f;
+  // the physical sky's fog is ground fog in the stage 4 composite (volumetrics.frag), not in the scene shaders
+  u.fogP[0] = skyOn() ? 0.f : CV(fog); u.fogP[1] = W; u.fogP[2] = H;
   u.gA[0] = CV(grass_length); u.gA[1] = CV(grass_length_var); u.gA[2] = CV(grass_width); u.gA[3] = CV(grass_density);
   u.gB[0] = CV(grass_lod_dist); u.gB[1] = CV(grass_lod_min); u.gB[2] = CV(grass_far_width); u.gB[3] = CV(grass_lean);
   u.gC[0] = CV(grass_mow); u.gC[1] = CV(grass_tint_var); u.gC[2] = CV(grass_patch); u.gC[3] = CV(grass_ao);
@@ -1255,7 +1296,37 @@ static void renderFrame(double now) {
       SKY.rebuild = false;
     }
     { RGPass& p = rgAddPass("sky view", 4); p.colors = {rgAtt(tV, RG_DONTCARE)}; p.reads = {tM}; p.exec = fullscreen(R.pSkyView, tM, -1, -1, -1); }
+    if (cloudsOn()) {   // sunlight through the cloud layer, for the scene, the air and the sky capture (clouds.h)
+      int tS = imp("cloud shadow", R.cloudShadowT, CLOUD_SHADOW, CLOUD_SHADOW);
+      RGPass& p = rgAddPass("cloud shadow", 4); p.colors = {rgAtt(tS, RG_DONTCARE)}; p.exec = fullscreen(R.pCloudShadow, -1, -1, -1, -1);
+    }
     { RGPass& p = rgAddPass("sky ambient", 4); p.colors = {rgAtt(tA, RG_DONTCARE)}; p.exec = fullscreen(R.pSkyAmb, -1, -1, -1, -1); }
+    if (iblOn()) {   // image based lighting: capture the sky + clouds, prefilter for GGX, convolve to irradiance
+      static const char* IBLN[IBL_LAYERS] = {"ibl capture", "ibl rough 0.25", "ibl rough 0.5", "ibl rough 0.75", "ibl rough 1", "ibl irradiance"};
+      int L[IBL_LAYERS];
+      for (u32 i = 0; i < IBL_LAYERS; i++) {
+        L[i] = rgImport(IBLN[i],R.iblLayer[i], HDR_FMT, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+        RG.tex[L[i]].w = IBL_W; RG.tex[L[i]].h = IBL_H;
+      }
+      { RGPass& p = rgAddPass("ibl capture", 4); p.colors = {rgAtt(L[0], RG_DONTCARE)}; p.exec = fullscreen(R.pIblCapture, -1, -1, -1, -1); }
+      auto filt = [&](const char* name, int src, int dst, float rough, float irr) {
+        RGPass& p = rgAddPass(name, 4);
+        p.colors = {rgAtt(dst, RG_DONTCARE)}; p.reads = {src};
+        auto base = fullscreen(R.pIblFilter, src, -1, -1, -1);
+        p.exec = [base, rough, irr](VkCommandBuffer cb, const RGPass& rp) {
+          float pc[4] = {rough, irr, 0, 0};
+          vkCmdPushConstants(cb, R.plPost, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof pc, pc);
+          base(cb, rp);
+        };
+      };
+      // each level blurs the one before by the extra roughness: GGX alphas (rough^2) add roughly in quadrature
+      for (int k = 1; k <= 4; k++) {
+        float a1 = (0.25f * k) * (0.25f * k), a0 = (0.25f * (k - 1)) * (0.25f * (k - 1));
+        float inc = sqrtf(sqrtf(tmax(a1 * a1 - a0 * a0, 1e-6f)));
+        filt(IBLN[k], L[k - 1], L[k], inc, 0.f);
+      }
+      filt(IBLN[5], L[2], L[5], 1.f, 1.f);
+    }
   }
   {  // stages 1-4 -> stage 5: everything drawn once into MSAA radiance + velocity + depth, colour resolved at the end
     RGPass& p = rgAddPass("scene", 1);
@@ -1301,19 +1372,47 @@ static void renderFrame(double now) {
   }
   // stages 6-11: the post chain
   int cur = hdr, depthCur = depth, velCur = vel;   // the chain image, and the depth/velocity that match it
-  if (CV(vol_strength) > 0.f && ENV.sigma > 0.f) {   // stage 4: light scattered by the air (env.h)
+  int cloudsT = -1;
+  if (cloudsOn()) {   // stage 4: the clouds on screen at cloud_res, accumulated over frames (clouds.h)
+    float cr = rs * CV(cloud_res);
+    u32 cw = tmax(8u, (u32)(R.ext.width * cr)), ch = tmax(8u, (u32)(R.ext.height * cr));
+    if (cw != CLD.histW || ch != CLD.histH) {
+      for (auto& t : R.cloudHist) makePersistent(t, HDR_FMT, cw, ch);
+      CLD.histW = cw; CLD.histH = ch; CLD.histOk = false;
+      u.cld[3][3] = 0.f; memcpy(f.uboMap, &u, sizeof u);
+    }
+    int raw = rgCreateSized("clouds", HDR_FMT, cw, ch);
+    {
+      RGPass& p = rgAddPass("clouds", 4);
+      p.colors = {rgAtt(raw, RG_DONTCARE)};
+      p.exec = fullscreen(R.pClouds, -1, -1, -1, -1);
+    }
+    int hr = rgImport("clouds history a", R.cloudHist[CLD.histParity].view, HDR_FMT, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+    int hw = rgImport("clouds history b", R.cloudHist[1 - CLD.histParity].view, HDR_FMT, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+    for (int t : {hr, hw}) { RG.tex[t].w = cw; RG.tex[t].h = ch; }
+    CLD.histParity = 1 - CLD.histParity;
+    RGPass& p = rgAddPass("clouds resolve", 4);
+    p.colors = {rgAtt(hw, RG_DONTCARE)}; p.reads = {raw};
+    if (CLD.histOk) p.reads.push_back(hr);
+    p.exec = fullscreen(R.pCloudResolve, raw, -1, -1, CLD.histOk ? hr : -1);
+    CLD.histOk = true;
+    cloudsT = hw;
+  } else CLD.histOk = false;
+  if (skyOn() || (CV(vol_strength) > 0.f && ENV.sigma > 0.f)) {   // stage 4: clouds, aerial perspective, fog, haze
     int sh = -1;
     if (ENV.sunOn > 0.f && CV(vol_shafts) > 0.f) {
       sh = rgCreate("vol shafts", HDR_FMT, VK_SAMPLE_COUNT_1_BIT, rs * 0.5f);
       RGPass& p = rgAddPass("vol shafts", 4);
       p.colors = {rgAtt(sh, RG_DONTCARE)}; p.reads = {depth};
-      p.exec = fullscreen(R.pVolShafts, -1, depth, -1, -1);
+      if (cloudsT >= 0) p.reads.push_back(cloudsT);
+      p.exec = fullscreen(R.pVolShafts, -1, depth, -1, cloudsT);
     }
     int vo = rgCreate("volumetrics", HDR_FMT, VK_SAMPLE_COUNT_1_BIT, rs);
     RGPass& p = rgAddPass("volumetrics", 4);
     p.colors = {rgAtt(vo, RG_DONTCARE)}; p.reads = {hdr, depth};
     if (sh >= 0) p.reads.push_back(sh);
-    p.exec = fullscreen(R.pVol, hdr, depth, sh, -1);
+    if (cloudsT >= 0) p.reads.push_back(cloudsT);
+    p.exec = fullscreen(R.pVol, hdr, depth, sh, cloudsT);
     cur = vo;
   }
   bool statsDone = false;
