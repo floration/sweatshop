@@ -189,4 +189,13 @@ SPV(spv_streak_frag, x)
 SPV(spv_streak_apply_frag, x)
 #include "spv/streak_apply.frag.inc"
 ;
+SPV(spv_taa_frag, x)
+#include "spv/taa.frag.inc"
+;
+SPV(spv_taa_sharpen_frag, x)
+#include "spv/taa_sharpen.frag.inc"
+;
+SPV(spv_fxaa_frag, x)
+#include "spv/fxaa.frag.inc"
+;
 #undef SPV

@@ -199,6 +199,7 @@ struct UBO {
   float shadowVP[16];
   float shd[3][4], ss[2][4], gi[2][4], brdf[4], mat[3][4], vol[2][4];
   float opt[2][4], lk[6][4], osdL[4], osdS[8][4];   // look.h
+  float taa[4];                                     // video.h: TAA jitter
 };
 static const int MAXIMG = 8, NFRAMES = 2, MAXUIV = 200000, MAXTS = 96;
 static const int PILL_VERTS = 32 * 17 * 6;
@@ -270,6 +271,7 @@ struct Renderer {
   VkSampler sRepeat = 0, sIbl = 0, sShadow = 0;
   VkPipeline pShadowPill = 0, pShadowGrass = 0, pGlass = 0, pSceneHist = 0, pGi = 0, pVolLight = 0;   // shadows.h
   VkPipeline pLook = 0, pStreak = 0, pStreakApply = 0;                                               // look.h
+  VkPipeline pTaa = 0, pTaaSharpen = 0, pFxaa = 0; Tex taaHist[2];                                   // video.h
   VkSampler sLin, sNear, sPost;
   Tex grassAlb, grassNrm, font, dummy;
   VkSwapchainKHR sc = 0; VkExtent2D ext = {0, 0};
@@ -285,6 +287,7 @@ struct Renderer {
   bool canCapture = false; VkBuffer capBuf = 0; VkDeviceMemory capMem = 0; u8* capMap = 0; VkDeviceSize capSize = 0;   // --shots
 };
 static Renderer R;
+#include "video.h"
 // --shots (build.bat test mode): the next frame is copied out of the swapchain into shotPath (PNG)
 static bool shotWant = false;
 static std::string shotPath;
@@ -429,7 +432,8 @@ static void rendererInit(HINSTANCE hi) {
   VkPhysicalDeviceFeatures feat; vkGetPhysicalDeviceFeatures(V.pd, &feat);
   // MSAA count the scene can use: colour + depth attachments, and the depth must be readable by the resolve pass
   VkSampleCountFlags sc = lim.framebufferColorSampleCounts & lim.framebufferDepthSampleCounts & lim.sampledImageDepthSampleCounts;
-  V.msaa = (sc & VK_SAMPLE_COUNT_4_BIT) ? VK_SAMPLE_COUNT_4_BIT : (sc & VK_SAMPLE_COUNT_2_BIT) ? VK_SAMPLE_COUNT_2_BIT : VK_SAMPLE_COUNT_1_BIT;
+  V.msaaOk = sc;
+  V.msaa = videoMsaaWanted();
   if (V.msaa == VK_SAMPLE_COUNT_1_BIT) fatal("This GPU has no multisampling, which the grass needs.");
   if (!formatHas(DEPTH_FMT, VK_FORMAT_FEATURE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT))
     fatal("This GPU can't sample a 32-bit float depth buffer.");
@@ -492,25 +496,15 @@ static void rendererInit(HINSTANCE hi) {
   VKC(vkCreatePipelineLayout(V.dev, &pli, 0, &R.plPost));
 
   // Pipelines, against render passes shaped like the graph's (rgCompatPass).
-  RGShape sceneS; sceneS.colors = {HDR_FMT, VEL_FMT}; sceneS.samples = V.msaa; sceneS.resolve = true; sceneS.depth = DEPTH_FMT;
+  buildScenePipes();
   RGShape postS; postS.colors = {HDR_FMT};
   RGShape depthS; depthS.colors = {LDEPTH_FMT};
   RGShape finalS; finalS.colors = {R.fmt};
   RGShape velS; velS.colors = {VEL_FMT};
   RGShape statS; statS.colors = {VK_FORMAT_R32G32B32A32_SFLOAT};
-  VkRenderPass rpScene = rgCompatPass(sceneS), rpPost = rgCompatPass(postS), rpDepth = rgCompatPass(depthS), rpFinal = rgCompatPass(finalS);
+  VkRenderPass rpPost = rgCompatPass(postS), rpDepth = rgCompatPass(depthS), rpFinal = rgCompatPass(finalS);
   VkRenderPass rpVel = rgCompatPass(velS);
-  auto sceneOpt = [&](bool depthWrite, bool a2c, bool strip) {
-    PipeOpt o; o.depthTest = true; o.depthWrite = depthWrite; o.a2c = a2c; o.strip = strip;
-    o.rp = rpScene; o.samples = V.msaa; o.layout = R.pl; o.colors = 2;
-    return o;
-  };
   auto postOpt = [&](VkRenderPass rp) { PipeOpt o; o.rp = rp; o.layout = R.plPost; return o; };
-  // stages 1-4 (scene)
-  R.pSky    = makePipeline(spv_sky_vert, sizeof spv_sky_vert, spv_sky_frag, sizeof spv_sky_frag, sceneOpt(false, false, false));
-  R.pGround = makePipeline(spv_ground_vert, sizeof spv_ground_vert, spv_ground_frag, sizeof spv_ground_frag, sceneOpt(true, false, false));
-  R.pGrass  = makePipeline(spv_grass_vert, sizeof spv_grass_vert, spv_grass_frag, sizeof spv_grass_frag, sceneOpt(true, true, true));
-  R.pPill   = makePipeline(spv_pill_vert, sizeof spv_pill_vert, spv_pill_frag, sizeof spv_pill_frag, sceneOpt(true, false, false));
   // stage 5 depth resolve, stages 6-11, stage 12, buffer view, UI
   R.pDepthResolve = makePipeline(spv_post_vert, sizeof spv_post_vert, spv_depth_resolve_frag, sizeof spv_depth_resolve_frag, postOpt(rpDepth));
   for (auto& fx : POST_FX) fx.pipe = makePipeline(spv_post_vert, sizeof spv_post_vert, fx.spv, fx.bytes, postOpt(rpPost));
@@ -569,6 +563,9 @@ static void rendererInit(HINSTANCE hi) {
   R.pLook = fsPipe(spv_look_frag, sizeof spv_look_frag, rpPost);
   R.pStreak = fsPipe(spv_streak_frag, sizeof spv_streak_frag, rpPost);
   R.pStreakApply = fsPipe(spv_streak_apply_frag, sizeof spv_streak_apply_frag, rpPost);
+  R.pTaa = fsPipe(spv_taa_frag, sizeof spv_taa_frag, rpPost);
+  R.pTaaSharpen = fsPipe(spv_taa_sharpen_frag, sizeof spv_taa_sharpen_frag, rpPost);
+  R.pFxaa = fsPipe(spv_fxaa_frag, sizeof spv_fxaa_frag, rpPost);
 
   // Textures
   std::vector<std::vector<u8>> la, ln;
@@ -1239,6 +1236,14 @@ static void renderFrame() {
     for (int i = 0; i < NFRAMES; i++) all[i] = R.fr[i].fence;
     vkWaitForFences(V.dev, NFRAMES, all, VK_TRUE, UINT64_MAX);
   } else vkWaitForFences(V.dev, 1, &f.fence, VK_TRUE, UINT64_MAX);
+  videoUpdateMsaa();   // video.h: a new MSAA count rebuilds the scene pipelines
+  if (CV(fps_max) > 0.5f && !gShots) {   // frame cap: waits here, before this frame's input is read
+    static double next = 0;
+    double now = nowMs(), per = 1000.0 / CV(fps_max);
+    if (next - now > per || next < now - per) next = now;   // first frame, or after a stall: no catching up
+    while (now < next) { if (next - now > 1.5) Sleep(1); else YieldProcessor(); now = nowMs(); }
+    next += per;
+  }
   if (V.timestamps && f.nts > 0) {   // GPU time per pass from the last time this frame slot ran
     uint64_t ts[MAXTS];
     if (vkGetQueryPoolResults(V.dev, f.qp, 0, f.nts + 1, sizeof ts, ts, 8, VK_QUERY_RESULT_64_BIT) == VK_SUCCESS) {
@@ -1423,6 +1428,7 @@ static void renderFrame() {
   u.dip[4][2] = CAM.gain; u.dip[4][3] = CV(stage_dip) > 0.5f && bloomOn() ? 1.f : 0.f;
   bool lensReset = ENV.wipe;
   if (dirtRun) ENV.wipe = false;
+  videoJitter(frameNo, tmax(1u, (u32)(R.ext.width * CV(render_scale))), tmax(1u, (u32)(R.ext.height * CV(render_scale))), u.taa);
   memcpy(f.uboMap, &u, sizeof u);
   memcpy(prevVP, u.viewProj, sizeof prevVP);
   prevTime = timeSec;
@@ -1729,6 +1735,44 @@ static void renderFrame() {
     if (cloudsT >= 0) p.reads.push_back(cloudsT);
     p.exec = fullscreen(R.pVol, hdr, depth, sh, cloudsT);
     cur = vo;
+  }
+  // stage 5 anti-aliasing (video.h): on the finished scene, before the camera, so grain and codec blocks aren't touched
+  if (taaOn() && showBuf == 0) {
+    u32 tw = RG.tex[hdr].w, th = RG.tex[hdr].h;
+    if (tw != VID.taaW || th != VID.taaH) {
+      for (auto& t : R.taaHist) makePersistent(t, HDR_FMT, tw, th);
+      VID.taaW = tw; VID.taaH = th; VID.taaOk = false;
+    }
+    int hr = rgImport("taa history a", R.taaHist[VID.taaParity].view, HDR_FMT, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+    int hw = rgImport("taa history b", R.taaHist[1 - VID.taaParity].view, HDR_FMT, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+    for (int t : {hr, hw}) { RG.tex[t].w = tw; RG.tex[t].h = th; }
+    VID.taaParity = 1 - VID.taaParity;
+    {
+      RGPass& p = rgAddPass("taa", 5);
+      p.colors = {rgAtt(hw, RG_DONTCARE)}; p.reads = {cur, depth, vel};
+      if (VID.taaOk) p.reads.push_back(hr);
+      auto base = fullscreen(R.pTaa, cur, depth, vel, VID.taaOk ? hr : -1);
+      float pc[4] = {VID.taaOk ? 1.f : 0.f, CV(taa_blend), 0.f, 0.f};
+      p.exec = [base, pc, pcs](VkCommandBuffer cb, const RGPass& rp) { vkCmdPushConstants(cb, R.plPost, pcs, 0, sizeof pc, pc); base(cb, rp); };
+    }
+    VID.taaOk = true;
+    cur = hw;
+    if (CV(taa_sharpen) > 0.f) {
+      int o = rgCreate("taa sharpen", HDR_FMT, VK_SAMPLE_COUNT_1_BIT, rs);
+      RGPass& p = rgAddPass("taa sharpen", 5);
+      p.colors = {rgAtt(o, RG_DONTCARE)}; p.reads = {cur};
+      auto base = fullscreen(R.pTaaSharpen, cur, -1, -1, -1);
+      float pc[4] = {CV(taa_sharpen), 0.f, 0.f, 0.f};
+      p.exec = [base, pc, pcs](VkCommandBuffer cb, const RGPass& rp) { vkCmdPushConstants(cb, R.plPost, pcs, 0, sizeof pc, pc); base(cb, rp); };
+      cur = o;
+    }
+  } else VID.taaOk = false;
+  if (fxaaOn() && showBuf == 0) {
+    int o = rgCreate("fxaa", HDR_FMT, VK_SAMPLE_COUNT_1_BIT, rs);
+    RGPass& p = rgAddPass("fxaa", 5);
+    p.colors = {rgAtt(o, RG_DONTCARE)}; p.reads = {cur};
+    p.exec = fullscreen(R.pFxaa, cur, -1, -1, -1);
+    cur = o;
   }
   bool statsDone = false;
   // Between the optics and the sensor, in the order the light goes through them:
@@ -2152,7 +2196,7 @@ static LRESULT CALLBACK wndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
     else if (menu >= 0) { if (!(lp & (1 << 30))) openMenu(menu); }
     else if (wp == VK_ESCAPE) { if (con.open) toggleConsole(); setCapture(false); }
     else if (wp == 'Q' && (GetKeyState(VK_CONTROL) & 0x8000)) running = false;
-    else if (wp == VK_F11 || (wp == VK_RETURN && (GetKeyState(VK_MENU) & 0x8000))) { fullscreen = !fullscreen; applyWindowMode(); }
+    else if (wp == VK_F11 || (wp == VK_RETURN && (GetKeyState(VK_MENU) & 0x8000))) { cvSet(CV_display_mode, fullscreen ? 0.f : 1.f); }
     else if (con.open && con.menu < 0) conKey(wp);
     else if (presetCatFromKey(wp) >= 0) { if (!(lp & (1 << 30))) presetKey(presetCatFromKey(wp)); }   // camera presets (look.h)
     else if (wp == VK_BACK) { if (!(lp & (1 << 30))) presetApply(-1); }
@@ -2173,6 +2217,8 @@ static LRESULT CALLBACK wndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
 
 static void onCvar(int id) {
   if (id == CV_vsync) R.dirty = true;
+  if (id == CV_display_mode && hwnd && !gShots && fullscreen != (CV(display_mode) > 0.5f)) { fullscreen = !fullscreen; applyWindowMode(); }
+  videoOnCvar(id);
   lensOnCvar(id);
   sensorOnCvar(id);
   if (id == CV_af_mode || id == CV_lens_min_focus) camRefocus();
@@ -2381,6 +2427,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR, int) {
   SetProcessDPIAware();
   if (shots) { for (int i = 0; i < CV_COUNT; i++) cv[i] = CVDEF[i].def; CreateThread(0, 0, shotWatchdog, 0, 0, 0); }   // never the user's cfg
   else cvLoad();
+  fullscreen = CV(display_mode) > 0.5f;
   menusBuild();
   cvChanged = onCvar;
   conSpawnBot = spawnBot;

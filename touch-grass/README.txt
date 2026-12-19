@@ -19,7 +19,7 @@ Controls
                    F1 GRASS  F2 WIND  F3 TRAMPLE  F4 LIGHT  F5 PIPELINE  F6 LENS  F7 SENSOR  F8 EXPOSURE
                    F9 FOCUS  F10 SHUTTER  F12 CAMERA
                    Shift+F1 SKY  Shift+F2 CLOUDS  Shift+F3 WEATHER  Shift+F4 LENS DIRT  Shift+F5 RIG
-                   Shift+F6 PROCESS  Shift+F7 CODEC  Shift+F8 GRADE  Shift+F9 PLAYER  Shift+F10 SYSTEM
+                   Shift+F6 PROCESS  Shift+F7 CODEC  Shift+F8 GRADE  Shift+F9 PLAYER  Shift+F10 VIDEO
                    Shift+F12 SHADOWS  Ctrl+F1 SHADING  Ctrl+F2 VOLUMETRIC
                  The binds are always shown along the bottom of the screen (show_binds 0 hides them).
                    Ctrl+F3 LOOK (the recording format)
@@ -53,6 +53,30 @@ lawn patches, brightness, saturation, root darkening, translucency, specular, no
 wind strength, direction, speed, wavelength, gusts, gust size, flutter; how far and hard pills push the
 grass aside; sun direction, height and strength, sky light, fog, exposure; FOV, sensitivity, speed, jump,
 gravity, vsync.
+
+Video settings and anti-aliasing (Shift+F10 VIDEO, src/video.h)
+----------------------------------------------------------------
+  quality        0 low, 1 medium, 2 high (default), 3 ultra: sets grass density + LOD distance, shadow map size
+                 and taps, contact shadows, reflections, GI, cloud and fog march resolution/steps, MSAA and AA
+                 together. Changing any of those by hand turns it to 4 (custom). Rough GPU cost at 720p on a
+                 3090 Ti: low 1.6 ms, medium 3.0, high 4.8, ultra 10.
+  display_mode   0 window, 1 borderless fullscreen (same as F11 / Alt+Enter, and saved)
+  vsync, fps_max frame cap (0 = none); the cap waits before input is read, so it adds no lag
+  low_latency, render_scale
+  msaa           scene multisampling 0 = 2x, 1 = 4x, 2 = 8x (falls back to what the GPU has). Switches live:
+                 the 4 scene pipelines are rebuilt and the render graph makes the new targets.
+  aa             anti-aliasing on top of MSAA, run on the finished scene (stage 5) before the camera chain, so
+                 grain, codec blocks and the OSD stay crisp:
+                   0 none
+                   1 FXAA (fxaa.frag): finds edges by local luma contrast, walks along them, blends across.
+                     One frame, ~0.03 ms. Doesn't fix sub-pixel shimmer.
+                   2 TAA (taa.frag, default): the scene is rendered a sub-pixel step off each frame (Halton 2,3
+                     over 8 frames; only gl_Position moves, motion vectors stay unjittered) and blended into a
+                     history: reprojected by the velocity of the nearest surface in 3x3, Catmull-Rom resampled,
+                     variance-clipped to the new frame's colours in YCoCg (no ghosting), blended in tone-mapped
+                     space (no firefly smears), more of the new frame when things move fast. ~0.04 ms.
+  taa_blend      share of each new frame (lower = steadier, higher = sharper in motion)
+  taa_sharpen    contrast-adaptive sharpen after TAA (on a copy, so the history never compounds it)
 
 Input latency: the mouse is raw input (no acceleration), applied the moment it arrives. Mouse and keys are read
 after the frame has waited for the GPU and for a swapchain image, right before the camera is built, so nothing

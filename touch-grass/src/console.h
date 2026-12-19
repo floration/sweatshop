@@ -259,11 +259,18 @@
   X(walk_speed,         1.5f,   0.5f,   4.f,    0.1f,   "PLAYER",  "walking speed in m/s (hold Alt)") \
   X(jump,               5.5f,   0.f,    20.f,   0.1f,   "PLAYER",  "jump speed") \
   X(gravity,            18.f,   1.f,    60.f,   0.5f,   "PLAYER",  "gravity") \
-  X(vsync,              0.f,    0.f,    1.f,    1.f,    "SYSTEM",  "1 = vsync (2-image swapchain, nothing queued), 0 = uncapped, no wait for the display") \
-  X(low_latency,        1.f,    0.f,    1.f,    1.f,    "SYSTEM",  "1 frame in flight + input read after the GPU/display waits (0 = 2 frames in flight, a bit more fps)") \
-  X(render_scale,       1.f,    0.5f,   2.f,    0.05f,  "SYSTEM",  "scene resolution vs the screen (raise for sharper, lower for speed)") \
-  X(show_fps,           1.f,    0.f,    1.f,    1.f,    "SYSTEM",  "fps and blade count in the corner") \
-  X(show_binds,         1.f,    0.f,    1.f,    1.f,    "SYSTEM",  "the menu key binds along the bottom of the screen") \
+  X(quality,            2.f,    0.f,    4.f,    1.f,    "VIDEO",   "graphics quality: 0 low, 1 medium, 2 high, 3 ultra, 4 custom (sets grass, shadows, GI, reflections, clouds, fog, AA)") \
+  X(display_mode,       1.f,    0.f,    1.f,    1.f,    "VIDEO",   "0 window, 1 borderless fullscreen (F11 / Alt+Enter toggle it)") \
+  X(vsync,              0.f,    0.f,    1.f,    1.f,    "VIDEO",   "1 = vsync (2-image swapchain, nothing queued), 0 = uncapped, no wait for the display") \
+  X(fps_max,            0.f,    0.f,    500.f,  1.f,    "VIDEO",   "frame rate cap (0 = none); waits before reading input, so it adds no lag") \
+  X(low_latency,        1.f,    0.f,    1.f,    1.f,    "VIDEO",   "1 frame in flight + input read after the GPU/display waits (0 = 2 frames in flight, a bit more fps)") \
+  X(render_scale,       1.f,    0.5f,   2.f,    0.05f,  "VIDEO",   "scene resolution vs the screen (raise for sharper, lower for speed)") \
+  X(aa,                 2.f,    0.f,    2.f,    1.f,    "VIDEO",   "anti-aliasing after MSAA: 0 none, 1 FXAA (edges, cheap), 2 TAA (edges + shimmer: grass, specular; a little softer)") \
+  X(msaa,               1.f,    0.f,    2.f,    1.f,    "VIDEO",   "multisampling for the scene (grass coverage): 0 = 2x, 1 = 4x, 2 = 8x") \
+  X(taa_blend,          0.1f,   0.03f,  0.5f,   0.01f,  "VIDEO",   "TAA: how much of each new frame goes in (lower = smoother and steadier, higher = sharper in motion)") \
+  X(taa_sharpen,        0.3f,   0.f,    1.f,    0.01f,  "VIDEO",   "TAA: sharpening after the resolve (gives back the detail the history softens)") \
+  X(show_fps,           1.f,    0.f,    1.f,    1.f,    "VIDEO",   "fps and blade count in the corner") \
+  X(show_binds,         1.f,    0.f,    1.f,    1.f,    "VIDEO",   "the menu key binds along the bottom of the screen") \
   X(shadows,            1.f,    0.f,    1.f,    1.f,    "SHADOWS", "sun shadow map (pills, props and grass cast; everything receives)") \
   X(shadow_res,         2048.f, 512.f,  4096.f, 512.f,  "SHADOWS", "shadow map resolution (texels per side)") \
   X(shadow_range,       30.f,   5.f,    120.f,  1.f,    "SHADOWS", "half size of the area around you the map covers, m (smaller = sharper)") \

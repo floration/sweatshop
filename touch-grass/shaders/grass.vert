@@ -119,6 +119,6 @@ void main() {
   vLayer = layer;
   vH = s;
   vCur = u.viewProj * vec4(pos, 1.0);
-  gl_Position = pc.lod.y > 0.5 ? u.shadowVP * vec4(pos, 1.0) : sceneClip(pos, vCur);
+  gl_Position = pc.lod.y > 0.5 ? u.shadowVP * vec4(pos, 1.0) : jitterClip(sceneClip(pos, vCur));
   vPrev = u.prevViewProj * vec4(prevPos, 1.0);
 }

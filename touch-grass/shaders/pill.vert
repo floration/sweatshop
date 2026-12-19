@@ -36,6 +36,6 @@ void main() {
   vN = vec3(nz.x, n.y, nz.y);
   vPos = wp;
   vCur = u.viewProj * vec4(wp, 1.0);
-  gl_Position = pc.size.z > 0.5 ? u.shadowVP * vec4(wp, 1.0) : sceneClip(wp, vCur);
+  gl_Position = pc.size.z > 0.5 ? u.shadowVP * vec4(wp, 1.0) : jitterClip(sceneClip(wp, vCur));
   vPrev = u.prevViewProj * vec4(place(lp, pc.prev), 1.0);
 }

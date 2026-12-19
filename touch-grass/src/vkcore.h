@@ -37,6 +37,7 @@ struct VkCore {
   VkPhysicalDeviceMemoryProperties mp; VkPhysicalDeviceProperties props;
   VkCommandPool pool;
   VkSampleCountFlagBits msaa = VK_SAMPLE_COUNT_1_BIT;
+  VkSampleCountFlags msaaOk = 0;   // the counts the scene can use (msaa cvar picks among them, video.h)
   bool aniso = false; float maxAniso = 1;
   bool timestamps = false; float tsPeriod = 1;
 };

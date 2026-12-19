@@ -108,6 +108,7 @@ layout(set = 0, binding = 0) uniform U {
   vec4 lk5;       //   OSD style, recorded frame seed, split debug, OSD pixel size (px)
   vec4 osdL;      //   OSD string lengths: top left, top right, bottom left, bottom right
   vec4 osdS[8];   //   the 4 strings, 24 characters each, 3 per float (8 bits each)
+  vec4 taa;       // TAA (src/video.h): this frame's sub-pixel jitter (scene NDC), unused, unused
 } u;
 // the physical sky's tables (persistent images, written by the sky passes before the scene)
 layout(set = 0, binding = 4) uniform sampler2D skyTransLUT;   // transmittance (r, mu)
@@ -172,6 +173,9 @@ vec2 warpNdc(vec2 ndc) {   // rectilinear ndc -> scene render ndc
 }
 // gl_Position for a world point (clip = viewProj * p). From the world position, so it's right on both sides of
 // the camera plane.
+// TAA: the scene render moves a fraction of a pixel every frame (a Halton pattern) so the history sees every
+// part of each pixel. Only gl_Position moves: the motion vectors come from the unjittered positions.
+vec4 jitterClip(vec4 c) { return vec4(c.xy + u.taa.xy * c.w, c.zw); }
 vec4 sceneClip(vec3 p, vec4 clip) {
   if (!sceneWarped()) return clip;
   vec3 v = p - u.camPos.xyz;

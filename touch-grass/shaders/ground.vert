@@ -17,7 +17,7 @@ void main() {
   }
   vec2 p = c[gl_VertexIndex] * u.gE.w;
   vPos = vec3(p.x, 0.0, p.y);
-  gl_Position = u.viewProj * vec4(vPos, 1.0);
-  vCur = gl_Position;
+  vCur = u.viewProj * vec4(vPos, 1.0);
+  gl_Position = jitterClip(vCur);
   vPrev = u.prevViewProj * vec4(vPos, 1.0);
 }
