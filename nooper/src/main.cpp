@@ -118,45 +118,41 @@ static void runShots() {
     setScene(SC_TITLE);
     for (int i = 0; i < 150; i++) appFrame(1 / 60.0f, 0, 0);
     shot("title");
-    SV.unlocked = 6; SV.medal[0] = 3; SV.medal[1] = 2; SV.medal[2] = 1; SV.best[0] = 20;
-    setScene(SC_MAP);
-    { int x, y; nodePos(4, x, y); INP.ax = (float)x; INP.ay = (float)y; }
-    appFrame(1 / 60.0f, 0, 0); shot("map");
-    INP.ax = 10; INP.ay = 10;
-
-    for (int si = 0; si < NSTAGES; si++) {
-        startStage(si);
-        LOG("stage %2d placed: %d enemies, %d pickups, overlapping pairs: %d", si + 1, (int)G.en.size(), (int)G.pk.size(), countOverlaps());
-        appFrame(1 / 60.0f, 0, 0);
-        bool readyShot = si == 0 || si == 4 || si == 8 || si == 10;
-        if (readyShot) { for (int i = 0; i < 30; i++) appFrame(1 / 60.0f, 0, 0); shot(fmt("ready_%02d", si + 1).c_str()); }
-        setScene(SC_PLAY);
-        G.bot = true; G.invincible = true;
-        float t = 0; bool shotDone = false, shot2 = false;
+    // one long run with an invincible bot: every section, boss, world change and upgrade in a row.
+    // The timer is logged but can't end it, so it shows whether the clock would have held up.
+    startRun();
+    LOG("run placed: %d enemies, %d pickups, overlapping pairs: %d", (int)G.en.size(), (int)G.pk.size(), countOverlaps());
+    for (int i = 0; i < 30; i++) appFrame(1 / 60.0f, 0, 0);
+    shot("ready");
+    setScene(SC_PLAY);
+    G.bot = true; G.invincible = true;
+    {
+        float t = 0, secT = 0, lowest = 999; int lastSec = -1, shotSec = -1, bannerShots = 0;
         LARGE_INTEGER f0, f1, fq; QueryPerformanceFrequency(&fq);
-        double renderMs = 0; int frames = 0;
-        while (t < G.sd.timeLimit + 6 && !(G.cleared && G.endT > 1.7f)) {
+        double renderMs = 0; int frames = 0, drawn = 0;
+        while (t < 60 * 16 && G.section < 18) {
             float dx = 0, dy = 0;
             if (G.countdown <= 0) botDelta(1 / 60.0f, dx, dy, 175);
+            if (G.timeLeft < 2) { lowest = tmin(lowest, G.timeLeft); G.timeLeft = 30; LOG("   (clock ran out in section %d, topped up for the test)", G.section + 1); }
+            lowest = tmin(lowest, G.timeLeft);
             gameUpdate(1 / 60.0f, dx, dy);
-            if (G.failed) break;
-            t += 1 / 60.0f;
-            bool want1 = !shotDone && t > 7.5f, want2 = !shot2 && G.sd.boss && t > 30;
-            if (want1 || want2 || frames % 30 == 0) {
+            t += 1 / 60.0f; secT += 1 / 60.0f; frames++;
+            if (G.section != lastSec) {
+                if (lastSec >= 0) LOG("section %2d done in %.1fs, clock low %.1f", lastSec + 1, secT, lowest);
+                LOG("section %2d %-15s world %d boss %d ride %-14s t=%.0f clock %.1f hearts %d score %d", G.section + 1, G.sd.name, G.sd.world, G.sd.boss, vehName(G.vehicle), t, G.timeLeft, G.hearts, G.score);
+                lastSec = G.section; secT = 0; lowest = 999;
+            }
+            if (G.bannerT < 2.4f && G.bannerT > 2.0f && bannerShots < 8 && G.section > 0 && G.section != shotSec) {
+                drawWorld(g_clock + t); drawHUD(g_clock + t); shot(fmt("banner_%02d", G.section + 1).c_str()); bannerShots++; shotSec = G.section;
+            }
+            if (secT > 8 && secT < 8 + 1 / 59.0f) { drawWorld(g_clock + t); drawHUD(g_clock + t); shot(fmt("section_%02d", G.section + 1).c_str()); }
+            if (frames % 30 == 0) {
                 QueryPerformanceCounter(&f0);
                 drawWorld(g_clock + t); drawHUD(g_clock + t);
-                QueryPerformanceCounter(&f1); renderMs += (f1.QuadPart - f0.QuadPart) * 1000.0 / fq.QuadPart; frames++;
-            } else frames++;
-            if (want1) { shot(fmt("stage_%02d", si + 1).c_str()); shotDone = true; }
-            if (want2) { shot(fmt("stage_%02d_b", si + 1).c_str()); shot2 = true; }
+                QueryPerformanceCounter(&f1); renderMs += (f1.QuadPart - f0.QuadPart) * 1000.0 / fq.QuadPart; drawn++;
+            }
         }
-        LOG("stage %2d %-15s cleared=%d failed=%d t=%.1f/%.0f laps=%d hits=%d bossHp=%.0f renderMs=%.2f",
-            si + 1, G.sd.name, (int)G.cleared, (int)G.failed, t, G.sd.timeLimit, G.pl.lap, G.pl.hits, G.boss.hp, renderMs / tmax(1, frames / 30));
-        if (G.failed) {
-            LOG("   stuck? s=%.1f latN=%.2f nextCP=%d at s=%.0f tail=%d head=%d offroad=%d", G.pl.s, G.pl.latN, G.cpNext, cpS(G.cpNext), G.tr.tail, G.tr.head, (int)G.offroad);
-            drawWorld(1); drawHUD(1); shot(fmt("stuck_%02d", si + 1).c_str());
-        }
-        if (si == 0) { finalizeClear(); setScene(SC_CLEAR); INP.ax = 10; appFrame(1 / 60.0f, 0, 0); for (int i = 0; i < 30; i++) appFrame(1 / 60.0f, 0, 0); shot("clear"); }
+        LOG("run end: section %d, t=%.0f, checkpoints %d, hits %d, score %d, renderMs=%.2f", G.section + 1, t, G.cpNext, G.pl.hits, G.score, renderMs / tmax(1, drawn));
     }
     // handling check: push the mouse along the track for 0.25 s, then let go for 0.5 s; how far does each vehicle go after letting go?
     // same track (stage 1) for each vehicle, driven along the exact centerline: how often does the body touch a wall?
@@ -164,7 +160,7 @@ static void runShots() {
     for (int v = 0; v < 10; v++) {
         StageDef d = CAMPAIGN[10]; d.cones = d.crawlers = d.spinners = d.gates = d.pulsers = d.turrets = 0; d.chaser = 0; d.world = v < 2 ? 0 : v < 4 ? 1 : 2; d.veh = v; d.timeLimit = 999; d.morph = 0;
         bentShot = false;
-        gameStart(d, 0, false, 0, 0, 0); setScene(SC_PLAY); G.invincible = true; G.countdown = 0; G.started = true;
+        gameStart(d, 0); setScene(SC_PLAY); G.invincible = true; G.countdown = 0; G.started = true; G.timeLeft = 999;
         int frames = 0, touching = 0;
         while (G.pl.prog < LEG && frames < 60 * 60) {
             float tx, ty; trackAt(G.tr, G.pl.s + 4, 0, tx, ty);
@@ -183,34 +179,20 @@ static void runShots() {
         LOG("vehicle %-14s: one leg down the middle of the Hairpin Hell road = %d frames, hurt on %d of them, smashed %d", vehName(v), frames, touching, G.smashed);
         drawWorld(5); shot(fmt("vehicle_%d", v).c_str());
     }
-    // is every stage actually beatable? a careful bot that can get hurt plays each one a few times
-    for (int si = 0; si < NSTAGES; si++) {
-        int wins = 0; int causes[HURT_N] = {}; float tsum = 0; int hearts = 0, smashSum = 0;
+    // how far does a careful bot that can get hurt get? a few whole runs at two paces
+    for (int pace = 0; pace < 2; pace++) {
+        float spd = pace ? 160.0f : 120.0f;
         for (int run = 0; run < 4; run++) {
-            StageDef d = CAMPAIGN[si]; d.seed += run * 7777;
-            gameStart(d, si, false, 0, 0, 0); setScene(SC_PLAY); G.bot = true;
+            StageDef d = runSection(0); d.seed += run * 7777;
+            gameStart(d, 0); setScene(SC_PLAY); G.bot = true;
             float t = 0;
-            while (!G.failed && !G.cleared && t < d.timeLimit + 2) { float dx = 0, dy = 0; if (G.countdown <= 0) botDelta(1 / 60.0f, dx, dy, 120); gameUpdate(1 / 60.0f, dx, dy); t += 1 / 60.0f; }
-            if (G.cleared) { wins++; tsum += t; hearts += G.hearts; }
-            for (int c = 0; c < HURT_N; c++) causes[c] += G.hurtBy[c];
-            smashSum += G.smashed;
+            while (!G.failed && t < 60 * 15) { float dx = 0, dy = 0; if (G.countdown <= 0) botDelta(1 / 60.0f, dx, dy, spd); gameUpdate(1 / 60.0f, dx, dy); t += 1 / 60.0f; }
+            std::string cs; for (int c = 0; c < HURT_N; c++) if (G.hurtBy[c]) cs += fmt(" %s=%d", HURT_NAMES[c], G.hurtBy[c]);
+            LOG("mortal run pace %.0f #%d: reached section %2d (%s) ride %-14s %s after %.0fs, score %d, smashed %d, hits:%s", spd, run + 1, G.section + 1, G.sd.name,
+                vehName(G.vehicle), G.failed ? (G.failReason ? "TIME UP" : "WRECKED") : "still going", t, G.score, G.smashed, cs.c_str());
         }
-        std::string cs; for (int c = 0; c < HURT_N; c++) if (causes[c]) cs += fmt(" %s=%d", HURT_NAMES[c], causes[c]);
-        LOG("mortal %2d %-15s %-14s won %d/4  avg time %.1f  hearts left %d  smashed %d  hits:%s", si + 1, CAMPAIGN[si].name, vehName(CAMPAIGN[si].veh), wins, wins ? tsum / wins : 0.0f, hearts, smashSum, cs.c_str());
     }
-    // a non-invincible bot on stage 2 to see that hits and failing work
-    startStage(1); setScene(SC_PLAY); G.bot = true;
-    for (int i = 0; i < 60 * 80 && !G.failed && !G.cleared; i++) { float dx = 0, dy = 0; if (G.countdown <= 0) botDelta(1 / 60.0f, dx, dy, 260); gameUpdate(1 / 60.0f, dx, dy); }
-    LOG("mortal bot stage 2: cleared=%d failed=%d reason=%d hearts=%d hits=%d laps=%d", (int)G.cleared, (int)G.failed, G.failReason, G.hearts, G.pl.hits, G.pl.lap);
-    G.endT = 2; setScene(SC_FAIL); appFrame(1 / 60.0f, 0, 0); shot("fail");
-    // endless samples
-    int lv[3] = { 6, 13, 20 };
-    for (int k = 0; k < 3; k++) {
-        startEndless(lv[k], 0, 0); setScene(SC_PLAY); G.bot = true; G.invincible = true;
-        for (int i = 0; i < 60 * 9; i++) { float dx = 0, dy = 0; if (G.countdown <= 0) botDelta(1 / 60.0f, dx, dy, 175); gameUpdate(1 / 60.0f, dx, dy); }
-        drawWorld(9); drawHUD(9); shot(fmt("endless_%02d", lv[k]).c_str());
-        LOG("endless %d: %s boss=%d laps=%d hits=%d", lv[k], G.sd.name, G.sd.boss, G.pl.lap, G.pl.hits);
-    }
+    G.endT = 2; recordRun(); setScene(SC_FAIL); appFrame(1 / 60.0f, 0, 0); shot("fail");
     setScene(SC_OPTIONS); INP.ax = 400; INP.ay = 110; appFrame(1 / 60.0f, 0, 0); shot("options");
     LOG("done");
 }

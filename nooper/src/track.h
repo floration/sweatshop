@@ -35,8 +35,8 @@ static const char* WORLD_NAMES[3] = { "GREEN MILE", "DUST BOWL", "NIGHT CITY" };
 static const char* BOSS_NAMES[4] = { "", "GEARHEART", "THE WATCHER", "KING NOOP" };
 static void stagesInit() {
     //                     name            w  b legs time width pulse morph wob  h  shuffle spin  cr sp ga pu co tu chaser seed
-    CAMPAIGN[0]  = mkStage("FIRST LAP",     0, 0, 2,  50, 23, 0.00f, 0.00f, 0.20f, 3, false, 0.00f, 0, 0, 0, 0, 6, 0, 0.00f, 101);
-    CAMPAIGN[1]  = mkStage("CRAWLSPACE",    0, 0, 3,  66, 21, 0.08f, 0.15f, 0.24f, 3, false, 0.00f, 5, 0, 0, 0, 4, 0, 0.00f, 202);
+    CAMPAIGN[0]  = mkStage("FIRST LAP",     0, 0, 2,  50, 23, 0.00f, 0.00f, 0.20f, 3, false, 0.00f, 0, 0, 0, 0, 4, 0, 0.00f, 101);
+    CAMPAIGN[1]  = mkStage("CRAWLSPACE",    0, 0, 3,  66, 21, 0.08f, 0.15f, 0.24f, 3, false, 0.00f, 4, 0, 0, 0, 2, 0, 0.00f, 202);
     CAMPAIGN[2]  = mkStage("SPIN CYCLE",    0, 0, 3,  66, 21, 0.10f, 0.25f, 0.26f, 4, false, 0.00f, 2, 4, 2, 0, 0, 0, 0.00f, 303);
     CAMPAIGN[3]  = mkStage("GEARHEART",     0, 1, 0, 100, 22, 0.05f, 0.20f, 0.20f, 3, false, 0.00f, 0, 0, 0, 0, 0, 0, 0.00f, 404, 8);
     CAMPAIGN[4]  = mkStage("SHIFTING SANDS",1, 0, 3,  64, 20, 0.12f, 0.45f, 0.30f, 4, true,  0.00f, 3, 0, 1, 3, 3, 0, 0.00f, 505);
@@ -81,9 +81,18 @@ static StageDef endlessStage(int n) {
     return r;
 }
 
+// The arcade run is one long road cut into sections. The first 12 are hand-tuned (every 4th is a boss),
+// after that they are rolled with rising difficulty. The world changes after each boss, the ride upgrades as you go.
+static StageDef runSection(int n) {
+    if (n < NSTAGES) return CAMPAIGN[n];
+    StageDef d = endlessStage(n + 1);
+    d.veh = tmin(9, 7 + (n - 11) / 3);
+    return d;
+}
+
 struct Track {
     float cx = 320, cy = 170;                 // screen anchor for messages
-    float baseW = 20, pulse = 0, pulseT = 0, wideMul = 1, wob = 0.25f, wobNow = 0.25f, harm = 3, clock = 0;
+    float baseW = 20, baseWT = 20, pulse = 0, pulseT = 0, wideMul = 1, wob = 0.25f, wobNow = 0.25f, harm = 3, clock = 0;
     float px[TN], py[TN], nx[TN], ny[TN], hw[TN], cum[TN], born[TN];
     int tail = 0, head = 0;                   // absolute sample range [tail, head)
     // the road layer: position, heading, curvature, target curvature, samples left in this piece
@@ -157,16 +166,20 @@ static float trackHW(const Track& T, int i) {
     float grow = 1 - (1 - age) * (1 - age);
     return tmax(7.0f, T.baseW * T.wideMul * (1 + T.pulse * sinf(0.0368f * i - T.pulseT * 1.9f))) * grow;
 }
-static void trackSetup(Track& T, const StageDef& sd, uint32_t seed) {
-    T = Track();
-    T.gs = seed * 2246822519u + 3266489917u; if (!T.gs) T.gs = 1;
+// road shape for a section; the width eases over, new bends use the new rules right away
+static void trackRetune(Track& T, const StageDef& sd) {
     // the bigger the vehicle, the wider the road, the less it breathes and the gentler the bends
     int v = tclamp(sd.veh, 0, 9);
     float widen = tclamp(v - 1, 0, 5) * 1.4f, rmin = 38.0f + 6.0f * tmin(v, 7);
     float pulseK = v <= 1 ? 1.0f : v <= 3 ? 0.5f : 0.4f;
-    T.baseW = sd.width + widen; T.pulse = sd.pulse * pulseK; T.wob = T.wobNow = sd.wobble; T.harm = (float)sd.harm;
-    T.clear = 2 * (T.baseW * 1.3f + 9) + 4;
+    T.baseWT = sd.width + widen; T.pulse = sd.pulse * pulseK; T.wob = T.wobNow = sd.wobble; T.harm = (float)sd.harm;
+    T.clear = 2 * (tmax(T.baseW, T.baseWT) * 1.3f + 9) + 4;
     T.rmin = tmax(T.clear * 0.5f + 2, rmin);
+}
+static void trackSetup(Track& T, const StageDef& sd, uint32_t seed) {
+    T = Track();
+    T.gs = seed * 2246822519u + 3266489917u; if (!T.gs) T.gs = 1;
+    trackRetune(T, sd); T.baseW = T.baseWT; trackRetune(T, sd);
     T.gh = frange(T.gs, 0, TAU); T.gx = 0; T.gy = 0;
     // a straight run-up so the start line (and a long trailer) has room
     T.gkT = 0; T.gk = 0; T.segLeft = 80;
@@ -179,6 +192,7 @@ static void trackReshape(Track& T, uint32_t& s) { T.wobNow = tmin(0.42f, T.wob *
 static void trackUpdate(Track& T, float dt, float k, float wideTarget) {
     T.clock += dt;
     T.pulseT += dt * k;
+    T.baseW += (T.baseWT - T.baseW) * tmin(1.0f, dt * 0.5f);
     T.wideMul += (wideTarget - T.wideMul) * tmin(1.0f, dt * 4);
     for (int i = T.tail; i < T.head; i++) T.hw[i % TN] = trackHW(T, i);
 }

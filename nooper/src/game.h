@@ -23,7 +23,7 @@ struct Player {
 };
 
 struct Game {
-    StageDef sd; int stage; bool endless; int endlessLevel;
+    StageDef sd;   // the current section of the run
     Track tr; Player pl; Boss boss;
     std::vector<Enemy> en; std::vector<Pickup> pk; std::vector<Bullet> bu; std::vector<Laser> lz; std::vector<Bolt> bolts; std::vector<Particle> pa;
     float time, timeLeft, countdown; int hearts, maxHearts, gems, score, runScore;
@@ -40,7 +40,10 @@ struct Game {
     bool rearScrape; float strain, scrapeX, scrapeY;
     bool offroad;
     // checkpoint rings along the road: next one to hit, how many, spacing (samples), time each one adds
-    int cpNext, cpCount; float cpGap, cpBonus, cpFlash;
+    int cpNext, cpCount; float cpGap, cpBonus, cpFlash, cpNextS;
+    // the run: which section of the road you're on, its checkpoints, the big banners between sections
+    int section, secCps, secCpDone; bool musicReq;
+    float bannerT, ghostT, flashT; char banner[48], banner2[64];
     // streaming road: where the stage starts/ends (absolute samples), how far content has been spawned
     float startS, goalS; int spawnedTo; float acc[8], gemAcc, perkAcc;
     // camera: the world is shifted by whole pixels; camX/camY add up the total for the scrolling ground
@@ -146,9 +149,10 @@ static void burst(float x, float y, int n, float spd, uint32_t col, float life =
 static void enemyPos(Enemy& e);
 static void placeJoints();
 static void buildBody();
+static float jointLen(int j);
 // signed distance in pixels along the track from a to b
 static float alongPx(float a, float b) { return cumAt(G.tr, b) - cumAt(G.tr, a); }
-static float cpS(int i) { return G.startS + (i + 1) * G.cpGap; }
+static float cpS(int i) { return G.cpNextS + (i - G.cpNext) * G.cpGap; }
 // no placing things on the start line, the finish line, or road that is about to crumble / not laid yet
 static bool zoneBlocked(float s, float r) {
     if (s < G.tr.tail + 30 || s > G.tr.head - 4) return true;
@@ -404,14 +408,82 @@ static void roadStream() {
     spawnAhead();
 }
 
-static void gameStart(StageDef sd, int stage, bool endless, int endlessLevel, int carryHearts, int carryScore) {
+// ---- the run: sections, bosses, upgrades ----
+static const float TIME_MAX = 60;
+static void bossBegin() {
+    Boss& b = G.boss; b = Boss();
+    b.kind = G.sd.boss; b.maxhp = b.hp = (float)G.sd.bossHp; b.alive = true;
+    b.atk = 2.5f; b.atk2 = 4; b.phase = 1; b.shuffleT = 9;
+    b.x = G.bossTX; b.y = G.bossTY;
+    G.coreT = 1.5f; G.perkT = 8;
+    burst(b.x, b.y, 60, 160, 0xFF6040FFu, 0.8f, true, 2.2f);
+}
+// a section is a run of checkpoints (each tops up the clock), or a boss to beat
+static void sectionSetup() {
+    const StageDef& d = G.sd;
+    G.secCpDone = 0;
+    if (d.boss) { G.secCps = 0; bossBegin(); G.timeLeft = tmin(TIME_MAX, tmax(G.timeLeft, d.timeLimit * 0.6f)); }
+    else { G.secCps = tmax(1, d.laps * 3); G.cpBonus = floorf(d.timeLimit * 0.6f / G.secCps + 0.5f); }
+}
+// the new ride rolls out of the old one: the cab stays put and the new body is laid back along where the old one was
+static void upgradeVehicle(int v) {
+    Player& p = G.pl;
+    float ox[12], oy[12]; int n = 0;
+    ox[n] = p.x; oy[n] = p.y; n++;
+    for (int j = 0; j < G.nj; j++) { ox[n] = p.jx[j]; oy[n] = p.jy[j]; n++; }
+    float dx = -cosf(p.heading), dy = -sinf(p.heading);
+    G.vehicle = v; G.nj = vehJoints(v);
+    float ax = p.x, ay = p.y; int k = 1;
+    for (int j = 0; j < G.nj; j++) {
+        while (k < n) {
+            float ex = ox[k] - ax, ey = oy[k] - ay, l = sqrtf(ex * ex + ey * ey);
+            if (l > 2) { dx = ex / l; dy = ey / l; break; }
+            k++;
+        }
+        float L = jointLen(j);
+        ax += dx * L; ay += dy * L;
+        p.jx[j] = ax; p.jy[j] = ay; p.js[j] = p.s; p.jl[j] = 0;
+        while (k < n && (ox[k] - ax) * dx + (oy[k] - ay) * dy <= 0) k++;
+    }
+    p.r = vehRadius(v) * (G.shrinkT > 0 ? 0.55f : 1.0f);
+    buildBody();
+    G.ghostT = tmax(G.ghostT, 1.5f); p.invuln = tmax(p.invuln, 1.5f);
+    G.hearts = tmin(G.maxHearts, G.hearts + 1);
+    for (int i = 0; i < G.nb; i += 2) burst(G.bx[i], G.by[i], 6, 70, 0xFF60FFFFu, 0.5f);
+    sfx(SFX_PERK);
+}
+static void sectionDone() {
+    Player& p = G.pl;
+    bool wasBoss = G.sd.boss != 0; int oldWorld = G.sd.world;
+    G.section++;
+    G.sd = runSection(G.section);
+    trackRetune(G.tr, G.sd);
+    if (!wasBoss) { G.score += 200; G.hearts = tmin(G.maxHearts, G.hearts + 1); }
+    bool up = G.sd.veh > G.vehicle;
+    if (up) upgradeVehicle(G.sd.veh);
+    // a new world after every boss: the scenery swaps in a flash, and you get a moment to drive out of anything
+    if (G.sd.world != oldWorld) { buildBg(G.sd.world); G.ghostT = tmax(G.ghostT, 2.0f); G.flashT = 0.5f; }
+    // after a boss the checkpoints pick up again just ahead of you
+    if (wasBoss) G.cpNextS = tmax(G.cpNextS, p.s + G.cpGap * 0.8f);
+    sectionSetup();
+    if (up) snprintf(G.banner, sizeof G.banner, "UPGRADE! %s", vehName(G.vehicle));
+    else if (G.sd.boss) snprintf(G.banner, sizeof G.banner, "WARNING!");
+    else snprintf(G.banner, sizeof G.banner, "SECTION %d", G.section + 1);
+    if (G.sd.boss) snprintf(G.banner2, sizeof G.banner2, "%s APPROACHES. GRAB THE CORES TO HIT IT", BOSS_NAMES[G.sd.boss]);
+    else if (up) snprintf(G.banner2, sizeof G.banner2, "SECTION %d: %s", G.section + 1, G.sd.name);
+    else snprintf(G.banner2, sizeof G.banner2, "%s", G.sd.name);
+    G.bannerT = 3.2f; G.musicReq = true;
+    sfx(G.sd.boss ? SFX_LASERWARN : SFX_LAP);
+}
+
+static void gameStart(StageDef sd, int section = 0) {
     G = Game();
-    G.sd = sd; G.stage = stage; G.endless = endless; G.endlessLevel = endlessLevel;
+    G.sd = sd; G.section = section;
     G.vehicle = tclamp(sd.veh, 0, 9);
     G.rng = sd.seed * 747796405u + 2891336453u; if (!G.rng) G.rng = 1;
     trackSetup(G.tr, sd, sd.seed);
-    G.time = 0; G.timeLeft = sd.timeLimit; G.countdown = 3.0f; G.started = false;
-    G.maxHearts = 5; G.hearts = carryHearts > 0 ? carryHearts : 3; G.gems = 0; G.score = 0; G.runScore = carryScore;
+    G.time = 0; G.timeLeft = 25; G.countdown = 3.0f; G.started = false;
+    G.maxHearts = 5; G.hearts = 3; G.gems = 0; G.score = 0; G.runScore = 0;
     G.shield = 0; G.slowT = G.wideT = G.magnetT = G.shrinkT = 0;
     G.shake = G.hitFlash = 0; G.chaserT = 4; G.coreT = 1.5f; G.perkT = 8; G.msgT = 0; G.endT = 0; G.lapFlash = 0;
     G.cleared = G.failed = false; G.failReason = 0; G.medal = 0; G.bot = false; G.invincible = false;
@@ -420,10 +492,9 @@ static void gameStart(StageDef sd, int stage, bool endless, int endlessLevel, in
     // a long road train needs its whole length of road behind the start line
     float bodyLen = 0; for (int j = 0; j < vehJoints(G.vehicle); j++) bodyLen += vehJointLen(G.vehicle, j);
     G.startS = tmax(56.0f, bodyLen / SP + 10);
-    // arcade timer: start with part of the clock, every checkpoint ring tops it up
-    G.cpGap = LEG / 3.0f; G.cpCount = tmax(0, sd.laps * 3); G.cpNext = 0;
-    G.goalS = sd.laps > 0 ? cpS(G.cpCount - 1) : 1e9f;
-    if (!sd.boss && G.cpCount > 1) { G.timeLeft = sd.timeLimit * 0.35f; G.cpBonus = floorf(sd.timeLimit * 0.65f / (G.cpCount - 1) + 0.5f); }
+    // arcade timer: a short clock to start with, every checkpoint ring tops it up. The road never ends.
+    G.cpGap = LEG / 3.0f; G.cpCount = 1 << 30; G.cpNext = 0; G.cpNextS = G.startS + G.cpGap;
+    G.goalS = 1e9f;
     G.spawnedTo = (int)G.startS + 30;
     for (int i = 0; i < 8; i++) G.acc[i] = frand(G.rng) * 0.8f;
     G.gemAcc = 0.6f; G.perkAcc = 0.5f;
@@ -432,13 +503,9 @@ static void gameStart(StageDef sd, int stage, bool endless, int endlessLevel, in
     TFrame f = trackFrame(G.tr, p.s); p.heading = atan2f(f.ty, f.tx);
     G.nj = vehJoints(G.vehicle);
     placeJoints(); buildBody();
-    if (sd.boss) {
-        Boss& b = G.boss; b.kind = sd.boss; b.maxhp = b.hp = (float)sd.bossHp; b.alive = true;
-        b.atk = 2.5f; b.atk2 = 4; b.phase = 1; b.shuffleT = 9;
-    }
     // point the camera at the start right away, then lay content on the road already in view
     cameraUpdate(0, true);
-    if (sd.boss) { G.boss.x = G.bossTX; G.boss.y = G.bossTY; }
+    sectionSetup();
     spawnAhead();
 }
 
@@ -531,7 +598,8 @@ static void bossUpdate(float dt) {
         if (rnd() < 0.5f) { burst(b.x + rnd(-24, 24), b.y + rnd(-24, 24), 12, 120, rnd() < 0.5f ? 0xFF40C0FFu : 0xFF40FFFFu, 0.6f, true, 2); G.shake = tmax(G.shake, 3.0f); }
         if (b.dieT > 2.2f && b.alive) {
             b.alive = false; burst(b.x, b.y, 160, 220, 0xFFFFFFFFu, 1.0f, true, 2.5f); G.shake = 12;
-            G.cleared = true; G.endT = 0; sfx(SFX_CLEAR); musicStop();
+            G.score += 1000; G.timeLeft = tmin(TIME_MAX, G.timeLeft + 10); G.hearts = tmin(G.maxHearts, G.hearts + 1); sfx(SFX_CLEAR);
+            sectionDone();
         }
         return;
     }
@@ -635,7 +703,7 @@ static bool playerMove(float dx, float dy) {
     for (int i = 0; i < steps; i++) {
         float nx = p.x + sx, ny = p.y + sy;
         // scenery blocks you; slide along it if you can
-        if (solidAt(nx, ny, p.r, p.s)) {
+        if (G.ghostT <= 0 && solidAt(nx, ny, p.r, p.s)) {
             bump = true; G.hitX = nx; G.hitY = ny;
             if (!solidAt(nx, p.y, p.r, p.s)) ny = p.y;
             else if (!solidAt(p.x, ny, p.r, p.s)) nx = p.x;
@@ -649,7 +717,7 @@ static bool playerMove(float dx, float dy) {
             float ax = j == 0 ? p.x : p.jx[j - 1], ay = j == 0 ? p.y : p.jy[j - 1];
             float ex = p.jx[j] - ax, ey = p.jy[j] - ay, el = sqrtf(ex * ex + ey * ey), L = jointLen(j);
             if (el > 1e-4f) { p.jx[j] = ax + ex / el * L; p.jy[j] = ay + ey / el * L; }
-            if (pushOut(p.jx[j], p.jy[j], p.r, p.s)) { G.rearScrape = true; G.scrapeX = p.jx[j]; G.scrapeY = p.jy[j]; }
+            if (G.ghostT <= 0 && pushOut(p.jx[j], p.jy[j], p.r, p.s)) { G.rearScrape = true; G.scrapeX = p.jx[j]; G.scrapeY = p.jy[j]; }
         }
     }
     p.prog = tmax(p.prog, p.s - G.startS);
@@ -737,10 +805,6 @@ static void smash(Enemy& e) {
     if (G.msgT <= 0.6f) say("FLATTENED! +30");
 }
 
-static void stageCleared() {
-    G.cleared = true; G.endT = 0; sfx(SFX_CLEAR); musicStop();
-}
-
 static void gameUpdate(float dt, float mdx, float mdy) {
     Player& p = G.pl;
     float k = slowK();
@@ -814,18 +878,21 @@ static void gameUpdate(float dt, float mdx, float mdy) {
         addP(p.x - cosf(p.heading) * 4, p.y - sinf(p.heading) * 4, rnd(-8, 8), rnd(-8, 8), 0.35f, 1.3f, G.sd.world == 2 ? 0xFFFF40FFu : 0xFFB0B0B0u, G.sd.world == 2, 3);
     }
 
-    // checkpoint rings: drive through the next one (any part of the vehicle) for more time; the last is the finish
+    if (G.ghostT > 0) G.ghostT -= dt;
+    if (G.bannerT > 0) G.bannerT -= dt;
+    if (G.flashT > 0) G.flashT -= dt;
+    // checkpoint rings: drive through the next one (any part of the vehicle) for more time; the last of a section starts the next
     p.bestProg = tmax(p.bestProg, p.prog);
-    if (!G.sd.boss && G.cpNext < G.cpCount) {
+    if (!G.sd.boss) {
         float cs = cpS(G.cpNext);
         TFrame f = trackFrame(G.tr, cs);
         if (cs < G.tr.head - 2 && bodyHitCircle(f.x, f.y, f.hw + 4, true)) {
-            G.cpNext++; p.lap = G.cpNext;
-            if (G.cpNext >= G.cpCount) { stageCleared(); return; }
-            G.timeLeft += G.cpBonus; G.cpFlash = 1.0f; G.lapFlash = 1.2f; G.score += 50;
+            G.cpNext++; G.cpNextS += G.cpGap; G.secCpDone++; p.lap = G.cpNext;
+            G.timeLeft = tmin(TIME_MAX, G.timeLeft + G.cpBonus); G.cpFlash = 1.0f; G.lapFlash = 1.2f; G.score += 50;
             sfx(SFX_LAP); burst(f.x, f.y, 30, 120, 0xFF60FFFFu, 0.6f);
-            say(G.cpNext == G.cpCount - 1 ? "FINAL STRETCH" : fmt("CHECKPOINT +%d", (int)G.cpBonus).c_str());
-            if (G.sd.shuffle) trackReshape(G.tr, G.rng);
+            say(fmt("CHECKPOINT +%d", (int)G.cpBonus).c_str());
+            if (G.secCpDone >= G.secCps) sectionDone();
+            else if (G.sd.shuffle) trackReshape(G.tr, G.rng);
         }
     }
 
@@ -960,16 +1027,6 @@ static void gameUpdate(float dt, float mdx, float mdy) {
     }
 }
 
-static int medalFor(float timeLeft, float limit) {
-    float f = timeLeft / limit;
-    return f >= 0.33f ? 3 : f >= 0.16f ? 2 : 1;
-}
-static void finalizeClear() {
-    G.bonusTime = (int)(G.timeLeft * 10);
-    G.bonusHearts = G.hearts * 200;
-    G.score += G.bonusTime + G.bonusHearts;
-    G.medal = medalFor(G.timeLeft, G.sd.timeLimit);
-}
 
 // ---- autopilot (used by the title screen demo and the --shots self-test) ----
 // Picks a lane (lateral offset) that dodges what's ahead, swings wide in bends with a long vehicle,

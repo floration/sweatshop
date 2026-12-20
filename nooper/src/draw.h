@@ -156,11 +156,13 @@ static void drawTrack(const Track& T, int world, float time) {
     }
     // start line, checkpoints, finish line
     roadStripe(T, G.startS, 2, C(250, 250, 250), C(20, 20, 24));
-    if (G.sd.laps > 0) {
-        // checkpoint gates: two glowing posts and a beam of light across the road; the next one pulses
-        for (int i = G.cpNext; i < G.cpCount - 1; i++) {
+    if (!G.sd.boss) {
+        // checkpoint gates: two glowing posts and a beam of light across the road; the next one pulses.
+        // The last one of a section also gets a checkered line.
+        for (int i = G.cpNext; i < G.cpNext + 8; i++) {
             float cs = cpS(i);
             if (cs < T.tail + CRUMBLE || cs > T.head - 3) continue;
+            if (G.secCpDone + (i - G.cpNext) + 1 == G.secCps) roadStripe(T, cs, 3, C(250, 250, 250), C(20, 20, 24));
             TFrame f = trackFrame(T, cs);
             bool next = i == G.cpNext;
             float pu = next ? 0.75f + 0.25f * sinf(time * 8) : 0.35f;
@@ -173,15 +175,6 @@ static void drawTrack(const Track& T, int world, float time) {
                 glow(px, py, 9, c, 0.5f * pu);
             }
             if (next) textC((int)f.x, (int)f.y - (int)f.hw - 16, fmt("+%d", (int)G.cpBonus), 1, C(200, 255, 255), C(80, 200, 220), pu);
-        }
-        roadStripe(T, G.goalS, 3, C(250, 250, 250), C(20, 20, 24));
-        if (G.goalS > T.tail && G.goalS < T.head - 2) {
-            TFrame f = trackFrame(T, G.goalS);
-            for (int sd = -1; sd <= 1; sd += 2) {
-                float x = f.x + f.nx * sd * (f.hw + 6), y = f.y + f.ny * sd * (f.hw + 6);
-                rectFill((int)x, (int)y - 14, 1, 14, C(230, 230, 230));
-                rectFill((int)x + 1, (int)y - 14, 7, 5, fmodf(time, 0.5f) < 0.25f ? C(255, 60, 60) : C(255, 220, 60));
-            }
         }
     }
     // the paver: a glowing point where new road is being laid
@@ -556,9 +549,9 @@ static std::string fmtTime(float t) {
 static void drawHUD(float time) {
     const uint32_t WH = C(255, 255, 255), GR = C(190, 190, 210), YE = C(255, 220, 80), OR = C(255, 150, 40);
     rectBlend(0, 0, W, 19, C(10, 6, 16), 0.55f);
-    std::string tag = G.endless ? fmt("ENDLESS %d", G.endlessLevel) : fmt("STAGE %d", G.stage + 1);
-    text(5, 3, tag, 1, YE, OR);
+    text(5, 3, fmt("SECTION %d", G.section + 1), 1, YE, OR);
     text(5, 11, G.sd.name, 1, WH, GR);
+    text(5, 34, vehName(G.vehicle), 1, C(120, 255, 200), C(60, 200, 150));
     if (G.sd.boss) {
         Boss& b = G.boss;
         int bw = 200, bx = W / 2 - bw / 2;
@@ -572,17 +565,17 @@ static void drawHUD(float time) {
         // checkpoints passed, and a pip for each one
         float lf = G.lapFlash > 0 ? G.lapFlash : 0;
         uint32_t lc = lf > 0 && fmodf(time, 0.2f) < 0.1f ? C(255, 255, 255) : YE;
-        bool last = G.cpNext >= G.cpCount - 1;
-        textC(W / 2, 2, last ? std::string("FINISH!") : fmt("CHECKPOINT %d/%d", G.cpNext + 1, G.cpCount - 1), 1, lc, OR);
-        int n = G.cpCount, pw = tmin(14, 220 / tmax(1, n)), bx = W / 2 - n * pw / 2;
+        bool last = G.secCpDone >= G.secCps - 1;
+        textC(W / 2, 2, last ? std::string("SECTION END AHEAD") : fmt("CHECKPOINT %d/%d", G.secCpDone + 1, G.secCps), 1, lc, OR);
+        int n = G.secCps, pw = tmin(14, 220 / tmax(1, n)), bx = W / 2 - n * pw / 2;
         for (int i = 0; i < n; i++) {
-            bool done = i < G.cpNext, isNext = i == G.cpNext;
+            bool done = i < G.secCpDone, isNext = i == G.secCpDone;
             uint32_t c = done ? C(80, 255, 255) : isNext ? (fmodf(time, 0.5f) < 0.25f ? C(255, 255, 255) : C(80, 160, 180)) : C(50, 50, 70);
             if (i == n - 1) { rectFill(bx + i * pw + 1, 11, pw - 2, 6, C(16, 10, 20)); for (int q = 0; q < 4; q++) rectFill(bx + i * pw + 2 + (q & 1) * 3, 12 + (q >> 1) * 2, 3, 2, ((q == 0 || q == 3) ^ done) ? C(250, 250, 250) : C(20, 20, 24)); }
             else { rectFill(bx + i * pw + 1, 11, pw - 2, 6, C(16, 10, 20)); rectFill(bx + i * pw + 2, 12, pw - 4, 4, c); }
         }
         // where's the next ring? an arrow at the screen edge when it's out of view
-        if (G.cpNext < G.cpCount) {
+        {
             float cs = cpS(G.cpNext);
             if (cs < G.tr.head - 2) {
                 TFrame f = trackFrame(G.tr, cs);
@@ -611,7 +604,7 @@ static void drawHUD(float time) {
     for (int i = 0; i < G.maxHearts; i++) if (i < G.hearts || i < 3) drawHeart(6 + i * 10, 24, C(255, 60, 80), i >= G.hearts);
     if (G.shield) { circleFill(60, 27, 4, C(255, 210, 70)); text(58, 24, "S", 1, C(255, 255, 255), C(240, 240, 240)); }
     textR(W - 6, 23, fmt("GEMS %d", G.gems), 1, YE, OR);
-    textR(W - 6, 32, fmt("SCORE %d", G.runScore + G.score), 1, WH, GR);
+    textR(W - 6, 32, fmt("SCORE %d", G.score), 1, WH, GR);
     // active perks
     struct PT { int type; float t, max; } pts[4] = { { P_SLOW, G.slowT, 6 }, { P_WIDE, G.wideT, 8 }, { P_MAGNET, G.magnetT, 10 }, { P_SHRINK, G.shrinkT, 8 } };
     int py = H - 14;
@@ -636,6 +629,16 @@ static void drawHUD(float time) {
         textC((int)G.tr.cx, (int)G.tr.cy - sc * 4, fmt("%d", n), sc, C(255, 255, 255), YE);
     } else if (G.goT > 0) {
         textC((int)G.tr.cx, (int)G.tr.cy - 24, "GO!", 6, C(120, 255, 140), C(40, 200, 80), tmin(1.0f, G.goT * 3));
+    }
+    // between sections: a big banner (section name, upgrades, boss warnings), and a white flash when the world changes
+    if (G.flashT > 0) rectBlend(0, 0, W, H, C(255, 255, 255), tmin(1.0f, G.flashT / 0.5f) * 0.7f);
+    if (G.bannerT > 0 && !G.failed) {
+        float a = tmin(1.0f, G.bannerT * 2) * tmin(1.0f, (3.2f - G.bannerT) * 5);
+        bool warn = G.sd.boss && strncmp(G.banner, "WARNING", 7) == 0;
+        uint32_t c0 = warn ? (fmodf(time, 0.3f) < 0.15f ? C(255, 80, 90) : C(255, 255, 255)) : C(255, 255, 140);
+        rectBlend(0, 58, W, 50, C(10, 4, 20), 0.55f * a);
+        textC(W / 2, 64, G.banner, 3, c0, warn ? C(200, 30, 50) : C(255, 160, 40), a);
+        textC(W / 2, 92, G.banner2, 1, WH, GR, a);
     }
     if (G.hitFlash > 0) {
         float a = G.hitFlash / 0.35f * 0.35f;
