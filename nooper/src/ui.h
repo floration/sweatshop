@@ -138,10 +138,14 @@ static void sceneMap(float dt) {
     for (int w = 0; w < 3; w++) {
         textC(62 + w * 188 + 70, 30, WORLD_NAMES[w], 2, C(255, 255, 255), C(220, 210, 240));
         int vx = 62 + w * 188 + 70;
-        textC(vx, 50, VEHICLE_NAMES[w], 1, C(120, 255, 200), C(60, 200, 150));
-        if (w == 1) drawTruck((float)vx + 12, 66, (float)vx - 7, 72);
-        else if (w == 2) drawSemi((float)vx + 18, 64, (float)vx + 9, 68, (float)vx - 15, 72, g_clock);
-        else drawCar((float)vx, 70, -0.3f, C(255, 210, 40), 1.6f);
+        static const char* RIDES[3] = { "BIKE, THEN A CAR", "TRUCK, THEN A BUS", "SEMI, THEN ROAD TRAINS" };
+        textC(vx, 50, RIDES[w], 1, C(120, 255, 200), C(60, 200, 150));
+        // the two rides of this world, parked side by side
+        for (int k = 0; k < 2; k++) {
+            int v = (w == 2 && k == 1) ? CAMPAIGN[NSTAGES - 1].veh : CAMPAIGN[w * 4 + k * 2].veh;
+            float len = 0; for (int j = 0; j < vehJoints(v); j++) len += vehJointLen(v, j);
+            drawVehiclePreview(v, vx + len * 0.5f + 3, 64.0f + k * 12, 0, g_clock, v <= 1 ? 1.5f : 1.0f);
+        }
     }
     textC(W / 2, 8, "PICK A STAGE", 1, C(255, 220, 80), C(255, 150, 40));
     // road between nodes
@@ -182,6 +186,12 @@ static void sceneMap(float dt) {
     if (d.crawlers) feats += "CRAWLERS  "; if (d.spinners) feats += "SPINNERS  "; if (d.gates) feats += "GATES  "; if (d.pulsers) feats += "PULSERS  ";
     if (d.cones) feats += "CONES  "; if (d.turrets) feats += "TURRETS  "; if (d.chaser > 0) feats += "CHASERS  "; if (d.shuffle) feats += "RESHAPES";
     if (!d.boss) text(152, 291, feats.empty() ? "A GENTLE WARM-UP" : feats, 1, C(200, 190, 230), C(160, 150, 200));
+    {
+        std::string ride = fmt("RIDE: %s", vehName(d.veh));
+        text(152, 305, ride, 1, C(120, 255, 200), C(60, 200, 150));
+        float len = 0; for (int j = 0; j < vehJoints(d.veh); j++) len += vehJointLen(d.veh, j);
+        drawVehiclePreview(d.veh, 152 + textW(ride, 1) + 14 + len, 309, 0, g_clock, d.veh <= 1 ? 1.4f : 1.0f);
+    }
     if (si < SV.unlocked) {
         if (SV.medal[si]) { drawMedal(470, 266, SV.medal[si], 7); textR(460, 300, fmt("BEST %s LEFT", fmtTime(SV.best[si]).c_str()), 1, C(255, 255, 255), C(200, 200, 220)); }
         if (hoverStage < 0) textR(490, 310, "CLICK A STAGE", 1, C(180, 170, 210), C(140, 130, 170));
@@ -232,9 +242,14 @@ static void sceneReady(float dt) {
     std::string info = G.sd.boss ? fmt("GRAB THE GLOWING CORES TO HIT THE BOSS. %d SECONDS", (int)G.sd.timeLimit) : fmt("DRIVE ANYWHERE. HIT %d CHECKPOINTS FOR TIME, THEN THE FINISH", G.cpCount - 1);
     textC(W / 2, 172, info, 1, C(230, 230, 255), C(190, 190, 230), a);
     textC(W / 2, 184, "THE ROAD IS FAST, OFF ROAD IS SLOW. ENEMIES AND SHOTS COST A HEART", 1, C(255, 160, 170), C(220, 120, 130), a);
-    textC(W / 2, 200, fmt("VEHICLE: %s", VEHICLE_NAMES[G.vehicle]), 2, C(120, 255, 200), C(60, 200, 150), a);
-    textC(W / 2, 218, VEHICLE_TIPS[G.vehicle], 1, C(200, 255, 230), C(150, 220, 190), a);
-    if (fmodf(g_clock, 1.0f) < 0.7f) textC(W / 2, 236, "CLICK TO START", 2, C(255, 255, 255), C(255, 220, 120), a);
+    // did the ride just get bigger?
+    int prevVeh = G.endless ? endlessVeh(tmax(1, G.endlessLevel - 1)) : G.stage > 0 ? CAMPAIGN[G.stage - 1].veh : G.vehicle;
+    bool upgrade = G.vehicle > prevVeh && (G.endless ? G.endlessLevel > 1 : G.stage > 0);
+    std::string vn = fmt(upgrade ? "UPGRADE! NEW RIDE: %s" : "RIDE: %s", vehName(G.vehicle));
+    textC(W / 2, 198, vn, 2, upgrade ? C(255, 255, 120) : C(120, 255, 200), upgrade ? C(255, 180, 40) : C(60, 200, 150), a);
+    textC(W / 2, 215, vehTip(G.vehicle), 1, C(200, 255, 230), C(150, 220, 190), a);
+    if (G.nj > 0) textC(W / 2, 225, "ONLY THE CAB GETS HIT. THE REST JUST HAS TO CLEAR THE SCENERY", 1, C(200, 255, 230), C(150, 220, 190), a);
+    if (fmodf(g_clock, 1.0f) < 0.7f) textC(W / 2, 238, "CLICK TO START", 2, C(255, 255, 255), C(255, 220, 120), a);
     textC(W / 2, H - 14, "ESC PAUSES", 1, C(170, 160, 200), C(130, 120, 160), a);
     if (INP.click && g_sceneT > 0.25f) { INP.click = false; setScene(SC_PLAY); }
     if (INP.esc) { musicStop(); setScene(G.endless ? SC_TITLE : SC_MAP); }

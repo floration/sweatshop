@@ -33,17 +33,20 @@ CONTROLS
   Music on/off ............ M
   Fullscreen .............. F11 or Alt+Enter
 
-VEHICLES (one per world, each bigger and harder to fit through the bends)
-  Green Mile - KART ......... tiny, goes exactly where your mouse goes
-  Dust Bowl  - LONG TRUCK ... the cab follows your mouse and the long rigid bed drags behind it.
-                              The back cuts corners, so mind the rocks and cacti
-  Night City - SEMI ......... a cab towing a long trailer on a hitch. The trailer follows late and
-                              cuts every corner even harder: it swings into buildings on tight turns
-  Only the CAB gets hurt by enemies, bullets and lasers. If the bed/trailer grinds against scenery you
+VEHICLES (you start on a bike and get a bigger ride as you go)
+  Stages 1-2   BIKE ............ tiny, goes exactly where your mouse goes
+  Stages 3-4   CAR ............. a little wider; runs over cones
+  Stages 5-6   TRUCK ........... long rigid bed dragged behind the cab; also flattens crawlers
+  Stages 7-8   BUS ............. longer still, swing wide on the bends
+  Stage 9      SEMI ............ cab towing a trailer on a hitch; also flattens chasers
+  Stages 10-12 ROAD TRAIN ...... 2, then 3, then 4 trailers. Every trailer cuts the corner a bit more
+  The ready screen shouts UPGRADE! whenever you get a new ride.
+  Anything your vehicle is big enough to flatten is worth +30 instead of costing a heart.
+  Only the CAB gets hurt by enemies, bullets and lasers. If a bed/trailer grinds against scenery you
   get sparks and a moment to pull it free before it costs a heart.
-  Their worlds have wider roads, gentler bends and a bit less clutter to make room.
-  All three still move 1:1 with your mouse (Windows speed). Shrink makes the truck/semi shorter too.
-  Endless mode uses the vehicle of whichever world the level is in.
+  Bigger rides get wider roads, gentler bends and a bit less clutter to make room.
+  Everything still moves 1:1 with your mouse (Windows speed). Shrink makes long rigs shorter too.
+  Endless mode upgrades you every two levels, up to a road train with 6 trailers.
 
 ON THE TRACK
   Crawlers ......... purple bugs that wander along the track

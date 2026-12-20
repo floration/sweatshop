@@ -236,36 +236,86 @@ static void drawTruck(float fx, float fy, float rx, float ry) {
     pset((int)(fx + ux * 2.6f - uy * 2.4f), (int)(fy + uy * 2.6f + ux * 2.4f), C(255, 250, 200));
     pset((int)(fx + ux * 2.6f + uy * 2.4f), (int)(fy + uy * 2.6f - ux * 2.4f), C(255, 250, 200));
 }
-// semi: tractor cab on a hitch, long box trailer behind
-static void drawSemi(float fx, float fy, float hx, float hy, float rx, float ry, float time) {
+// bike: two thin wheels, a frame and a rider in a helmet
+static void drawBike(float x, float y, float a, float sc = 1) {
+    float ux = cosf(a), uy = sinf(a), vx = -uy, vy = ux;
+    auto at = [&](float al, float ac, float& ox, float& oy) { ox = x + (ux * al + vx * ac) * sc; oy = y + (uy * al + vy * ac) * sc; };
+    float ox, oy;
+    boxRot(x + 1.5f, y + 1.5f, 4.2f * sc, 1.4f * sc, a, C(0, 0, 0), 0.35f);
+    at(3.2f, 0, ox, oy); boxRot(ox, oy, 1.6f * sc, 0.7f * sc, a, C(24, 24, 28));
+    at(-3.2f, 0, ox, oy); boxRot(ox, oy, 1.6f * sc, 0.7f * sc, a, C(24, 24, 28));
+    boxRot(x, y, 2.8f * sc, 0.6f * sc, a, C(255, 70, 90));
+    at(2.4f, 0, ox, oy); boxRot(ox, oy, 0.4f * sc, 2.2f * sc, a, C(200, 200, 210));
+    at(-0.6f, 0, ox, oy); circleFill(ox, oy, 1.7f * sc, C(40, 60, 160)); circleFill(ox, oy, 1.1f * sc, C(255, 220, 60));
+    at(3.6f, 0, ox, oy); pset((int)ox, (int)oy, C(255, 250, 200));
+}
+// city bus: one long box with a row of windows down each side and a roof stripe
+static void drawBus(float fx, float fy, float rx, float ry) {
+    float a = atan2f(fy - ry, fx - rx), ux = cosf(a), uy = sinf(a), vx = -uy, vy = ux;
+    float L = sqrtf((fx - rx) * (fx - rx) + (fy - ry) * (fy - ry));
+    boxRot((fx + rx) * 0.5f + 2, (fy + ry) * 0.5f + 2, L * 0.5f + 3.5f, 4.6f, a, C(0, 0, 0), 0.35f);
+    wheelsAt(fx - ux * 2.5f, fy - uy * 2.5f, a, 4.2f); wheelsAt(rx + ux * 3.0f, ry + uy * 3.0f, a, 4.2f);
+    drawSection(fx, fy, rx, ry, 3.5f, 3.0f, 4.6f, C(150, 90, 10), C(250, 180, 40));
+    float sx = fx - ux * 2.5f, sy = fy - uy * 2.5f, ex = rx + ux * 1.5f, ey = ry + uy * 1.5f;
+    for (int i = 0; i < 8; i++) {
+        float t = (i + 0.5f) / 8, cx = lerpf(sx, ex, t), cy = lerpf(sy, ey, t);
+        for (int sd = -1; sd <= 1; sd += 2) boxRot(cx + vx * sd * 3.0f, cy + vy * sd * 3.0f, 1.2f, 0.7f, a, C(40, 60, 90));
+    }
+    boxRot((sx + ex) * 0.5f, (sy + ey) * 0.5f, L * 0.5f - 1, 0.7f, a, C(255, 240, 200));
+    boxRot(fx + ux * 2.4f, fy + uy * 2.4f, 0.9f, 3.4f, a, C(30, 40, 60));
+    pset((int)(fx + ux * 3.4f - uy * 3.4f), (int)(fy + uy * 3.4f + ux * 3.4f), C(255, 250, 200));
+    pset((int)(fx + ux * 3.4f + uy * 3.4f), (int)(fy + uy * 3.4f - ux * 3.4f), C(255, 250, 200));
+}
+// one box trailer from its hitch point h back to its rear axle r
+static const uint32_t TRAILER_STRIPE[6] = { 0xFFC83CFFu, 0xFFFFC040u, 0xFF40E080u, 0xFF4080FFu, 0xFF40FFFFu, 0xFFFF60C0u };
+static void drawTrailer(float hx, float hy, float rx, float ry, float nose, int idx, bool last, float time) {
     float ta = atan2f(hy - ry, hx - rx), tux = cosf(ta), tuy = sinf(ta);
-    float ca = atan2f(fy - hy, fx - hx), cux = cosf(ca), cuy = sinf(ca);
-    float TL = sqrtf((hx - rx) * (hx - rx) + (hy - ry) * (hy - ry));
-    boxRot((hx + rx) * 0.5f + 2, (hy + ry) * 0.5f + 2, TL * 0.5f + 3, 4.4f, ta, C(0, 0, 0), 0.4f);
-    boxRot((fx + hx) * 0.5f + 2, (fy + hy) * 0.5f + 2, 7, 4, ca, C(0, 0, 0), 0.4f);
-    // trailer
+    float sx = hx - tux * nose, sy = hy - tuy * nose;
+    float TL = sqrtf((sx - rx) * (sx - rx) + (sy - ry) * (sy - ry));
+    boxRot((sx + rx) * 0.5f + 2, (sy + ry) * 0.5f + 2, TL * 0.5f + 2, 4.4f, ta, C(0, 0, 0), 0.4f);
     wheelsAt(rx + tux * 4.5f, ry + tuy * 4.5f, ta, 4.0f); wheelsAt(rx + tux * 1.0f, ry + tuy * 1.0f, ta, 4.0f);
-    // tractor first, the trailer's nose sits on top of its fifth wheel
+    // a dolly drawbar to the trailer in front
+    if (nose > 3.5f) { lineThick(hx, hy, sx, sy, 1.2f, C(50, 50, 60)); wheelsAt(sx - tux * 1.5f, sy - tuy * 1.5f, ta, 4.0f); }
+    drawSection(sx, sy, rx, ry, 0, 2, 4.7f, C(90, 96, 120), C(200, 206, 222));
+    for (int i = 0; i < 8; i++) { float t = (i + 0.5f) / 8; boxRot(lerpf(sx, rx, t), lerpf(sy, ry, t), 0.5f, 3.6f, ta, C(150, 156, 176)); }
+    boxRot((sx + rx) * 0.5f, (sy + ry) * 0.5f, TL * 0.5f - 2, 0.8f, ta, TRAILER_STRIPE[idx % 6]);
+    if (last) {
+        float blink = fmodf(time, 0.6f) < 0.3f ? 1.0f : 0.3f;
+        glow(rx - tux * 2 - tuy * 3, ry - tuy * 2 + tux * 3, 4, C(255, 40, 40), 0.6f * blink);
+        glow(rx - tux * 2 + tuy * 3, ry - tuy * 2 - tux * 3, 4, C(255, 40, 40), 0.6f * blink);
+    }
+}
+// semi / road train: tractor cab from the front point to the fifth wheel (joint 0), then a trailer per joint after that
+static void drawRoadTrain(float fx, float fy, const float* jx, const float* jy, int nj, float time) {
+    float hx = jx[0], hy = jy[0];
+    float ca = atan2f(fy - hy, fx - hx), cux = cosf(ca), cuy = sinf(ca);
+    boxRot((fx + hx) * 0.5f + 2, (fy + hy) * 0.5f + 2, 7, 4, ca, C(0, 0, 0), 0.4f);
+    // the back trailers first so the ones in front overlap their drawbars
+    for (int j = nj - 1; j >= 2; j--) drawTrailer(jx[j - 1], jy[j - 1], jx[j], jy[j], 6.0f, j - 1, j == nj - 1, time);
+    // tractor, then the first trailer's nose sits on top of its fifth wheel
     wheelsAt(hx + cux * 1.0f, hy + cuy * 1.0f, ca, 3.9f); wheelsAt(fx - cux * 1.5f, fy - cuy * 1.5f, ca, 3.9f);
     drawSection(fx, fy, hx, hy, 3, 2.5f, 4.4f, C(20, 120, 110), C(60, 230, 200));
     boxRot(fx + cux * 1.0f, fy + cuy * 1.0f, 1.2f, 2.8f, ca, C(20, 30, 50));
     circleFill(hx, hy, 2.0f, C(60, 60, 70));
     glow(fx + cux * 4 - cuy * 2.4f, fy + cuy * 4 + cux * 2.4f, 5, C(255, 250, 200), 0.5f);
     glow(fx + cux * 4 + cuy * 2.4f, fy + cuy * 4 - cux * 2.4f, 5, C(255, 250, 200), 0.5f);
-    // trailer: a long silver box with a neon stripe
-    drawSection(hx + tux * 3.0f, hy + tuy * 3.0f, rx, ry, 0, 2, 4.7f, C(90, 96, 120), C(200, 206, 222));
-    float sx = hx + tux * 3.0f, sy = hy + tuy * 3.0f;
-    for (int i = 0; i < 8; i++) { float t = (i + 0.5f) / 8; boxRot(lerpf(sx, rx, t), lerpf(sy, ry, t), 0.5f, 3.6f, ta, C(150, 156, 176)); }
-    boxRot((sx + rx) * 0.5f, (sy + ry) * 0.5f, TL * 0.5f - 2, 0.8f, ta, C(255, 60, 200));
-    float blink = fmodf(time, 0.6f) < 0.3f ? 1.0f : 0.3f;
-    glow(rx - tux * 2 - tuy * 3, ry - tuy * 2 + tux * 3, 4, C(255, 40, 40), 0.6f * blink);
-    glow(rx - tux * 2 + tuy * 3, ry - tuy * 2 - tux * 3, 4, C(255, 40, 40), 0.6f * blink);
+    if (nj >= 2) drawTrailer(hx, hy, jx[1], jy[1], -3.0f, 0, nj == 2, time);
+}
+static void drawVehicleJ(int v, float x, float y, float a, const float* jx, const float* jy, float time, float sc = 1) {
+    if (v == 0) drawBike(x, y, a, sc);
+    else if (v == 1) drawCar(x, y, a, C(255, 210, 40), sc);
+    else if (v == 2) drawTruck(x, y, jx[0], jy[0]);
+    else if (v == 3) drawBus(x, y, jx[0], jy[0]);
+    else drawRoadTrain(x, y, jx, jy, vehJoints(v), time);
 }
 static void drawVehicle(int v, float x, float y, float a, float time, float sc = 1) {
-    Player& p = G.pl;
-    if (v == 1) drawTruck(x, y, p.jx[0], p.jy[0]);
-    else if (v == 2) drawSemi(x, y, p.jx[0], p.jy[0], p.jx[1], p.jy[1], time);
-    else drawCar(x, y, a, C(255, 210, 40), sc);
+    drawVehicleJ(v, x, y, a, G.pl.jx, G.pl.jy, time, sc);
+}
+// a vehicle parked in a straight line pointing along angle a (menus)
+static void drawVehiclePreview(int v, float x, float y, float a, float time, float sc = 1) {
+    float jx[10], jy[10], ax = x, ay = y;
+    for (int j = 0; j < vehJoints(v); j++) { float L = vehJointLen(v, j); ax -= cosf(a) * L; ay -= sinf(a) * L; jx[j] = ax; jy[j] = ay; }
+    drawVehicleJ(v, x, y, a, jx, jy, time, sc);
 }
 static const char* HEART_ROWS[6] = { ".##.##.", "#######", "#######", ".#####.", "..###..", "...#..." };
 static void drawHeart(int x, int y, uint32_t c, bool empty) {

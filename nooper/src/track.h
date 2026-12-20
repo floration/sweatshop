@@ -16,6 +16,7 @@ struct StageDef {
     int harm; bool shuffle; float spin;
     int crawlers, spinners, gates, pulsers, cones, turrets;
     float chaser; uint32_t seed; int bossHp;
+    int veh;   // vehicle tier: 0 bike, 1 car, 2 truck, 3 bus, 4 semi, 5+ road train with (veh - 3) trailers
 };
 
 static StageDef mkStage(const char* name, int world, int boss, int laps, float time, float width, float pulse, float morph, float wobble, int harm,
@@ -43,10 +44,14 @@ static void stagesInit() {
     CAMPAIGN[6]  = mkStage("TURRET ROW",    1, 0, 3,  62, 19, 0.10f, 0.35f, 0.28f, 4, true,  0.00f, 2, 1, 2, 0, 2, 3, 0.00f, 707);
     CAMPAIGN[7]  = mkStage("THE WATCHER",   1, 2, 0, 100, 20, 0.10f, 0.30f, 0.24f, 4, false, 0.00f, 0, 0, 0, 0, 0, 0, 0.00f, 808, 10);
     CAMPAIGN[8]  = mkStage("WILDLINE",      2, 0, 3,  60, 18, 0.15f, 0.60f, 0.32f, 5, true,  0.12f, 3, 2, 1, 2, 0, 1, 0.12f, 909);
-    CAMPAIGN[9]  = mkStage("GAUNTLET",      2, 0, 4,  80, 17, 0.15f, 0.45f, 0.30f, 5, true,  0.06f, 4, 3, 2, 2, 2, 2, 0.10f, 1010);
+    CAMPAIGN[9]  = mkStage("GAUNTLET",      2, 0, 4,  80, 17, 0.15f, 0.45f, 0.30f, 5, true,  0.06f, 4, 2, 2, 2, 2, 2, 0.10f, 1010);
     CAMPAIGN[10] = mkStage("HAIRPIN HELL",  2, 0, 3,  66, 16, 0.20f, 0.50f, 0.40f, 7, true,  0.00f, 3, 2, 2, 2, 2, 1, 0.08f, 1111);
     CAMPAIGN[11] = mkStage("KING NOOP",     2, 3, 0, 120, 19, 0.15f, 0.55f, 0.30f, 5, true,  0.08f, 0, 0, 0, 0, 0, 0, 0.00f, 1212, 12);
+    // the ride gets bigger as you go: bike, car, truck, bus, semi, then more and more trailers
+    static const int VEH[NSTAGES] = { 0, 0, 1, 1, 2, 2, 3, 3, 4, 5, 6, 7 };
+    for (int i = 0; i < NSTAGES; i++) CAMPAIGN[i].veh = VEH[i];
 }
+static int endlessVeh(int n) { return tmin(9, (n - 1) / 2); }
 
 // Endless mode: stage n (1-based) is rolled from its number. Every 4th is a boss.
 static StageDef endlessStage(int n) {
@@ -61,15 +66,19 @@ static StageDef endlessStage(int n) {
     if (n % 4 == 0) {
         int kind = ((n / 4 - 1) % 3) + 1;
         int cycle = (n - 1) / 12;
-        return mkStage(BOSS_NAMES[kind], world, kind, 0, 110, 21 - 3 * d, 0.1f + 0.1f * d, 0.2f + 0.4f * d, 0.22f + 0.1f * d, 3 + (int)(d * 3),
+        StageDef b = mkStage(BOSS_NAMES[kind], world, kind, 0, 110, 21 - 3 * d, 0.1f + 0.1f * d, 0.2f + 0.4f * d, 0.22f + 0.1f * d, 3 + (int)(d * 3),
                        d > 0.4f, d > 0.6f ? 0.06f : 0, 0, 0, 0, 0, 0, 0, 0, s, 8 + kind * 2 + cycle * 3);
+        b.veh = endlessVeh(n);
+        return b;
     }
     int budget = 3 + (int)(d * 9);
     int c[6] = { 0, 0, 0, 0, 0, 0 };
     for (int i = 0; i < budget; i++) c[xrand(s) % 6]++;
     if (d < 0.2f) c[5] = 0;
-    return mkStage(name, world, 0, 3, 60 + 4 * d, 22 - 6 * d, 0.05f + 0.2f * d * frand(s), 0.1f + 0.5f * d, 0.22f + 0.16f * d * frand(s), 3 + (int)(d * 4 * frand(s) + 0.5f),
+    StageDef r = mkStage(name, world, 0, 3, 60 + 4 * d, 22 - 6 * d, 0.05f + 0.2f * d * frand(s), 0.1f + 0.5f * d, 0.22f + 0.16f * d * frand(s), 3 + (int)(d * 4 * frand(s) + 0.5f),
                    d > 0.25f && frand(s) < 0.6f, d > 0.5f && frand(s) < 0.4f ? 0.08f : 0, c[0], c[1], c[2], c[3], c[4], c[5], d > 0.4f ? 0.08f * d : 0, s);
+    r.veh = endlessVeh(n);
+    return r;
 }
 
 struct Track {
@@ -151,12 +160,13 @@ static float trackHW(const Track& T, int i) {
 static void trackSetup(Track& T, const StageDef& sd, uint32_t seed) {
     T = Track();
     T.gs = seed * 2246822519u + 3266489917u; if (!T.gs) T.gs = 1;
-    // the bigger the world's vehicle, the wider the road, the less it breathes and the gentler the bends
-    static const float WIDEN[3] = { 0, 4, 6 }, RMIN[3] = { 38, 58, 72 }, PULSE[3] = { 1.0f, 0.5f, 0.4f };
-    int v = tclamp(sd.world, 0, 2);
-    T.baseW = sd.width + WIDEN[v]; T.pulse = sd.pulse * PULSE[v]; T.wob = T.wobNow = sd.wobble; T.harm = (float)sd.harm;
+    // the bigger the vehicle, the wider the road, the less it breathes and the gentler the bends
+    int v = tclamp(sd.veh, 0, 9);
+    float widen = tclamp(v - 1, 0, 5) * 1.4f, rmin = 38.0f + 6.0f * tmin(v, 7);
+    float pulseK = v <= 1 ? 1.0f : v <= 3 ? 0.5f : 0.4f;
+    T.baseW = sd.width + widen; T.pulse = sd.pulse * pulseK; T.wob = T.wobNow = sd.wobble; T.harm = (float)sd.harm;
     T.clear = 2 * (T.baseW * 1.3f + 9) + 4;
-    T.rmin = tmax(T.clear * 0.5f + 2, RMIN[v]);
+    T.rmin = tmax(T.clear * 0.5f + 2, rmin);
     T.gh = frange(T.gs, 0, TAU); T.gx = 0; T.gy = 0;
     // a straight run-up so the start line (and a long trailer) has room
     T.gkT = 0; T.gk = 0; T.segLeft = 80;

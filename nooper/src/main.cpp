@@ -128,8 +128,8 @@ static void runShots() {
         startStage(si);
         LOG("stage %2d placed: %d enemies, %d pickups, overlapping pairs: %d", si + 1, (int)G.en.size(), (int)G.pk.size(), countOverlaps());
         appFrame(1 / 60.0f, 0, 0);
-        if (si == 0 || si == 7 || si == 8) { for (int i = 0; i < 30; i++) appFrame(1 / 60.0f, 0, 0); }
-        if (si == 0 || si == 7 || si == 8) shot(fmt("ready_%02d", si + 1).c_str());
+        bool readyShot = si == 0 || si == 4 || si == 8 || si == 10;
+        if (readyShot) { for (int i = 0; i < 30; i++) appFrame(1 / 60.0f, 0, 0); shot(fmt("ready_%02d", si + 1).c_str()); }
         setScene(SC_PLAY);
         G.bot = true; G.invincible = true;
         float t = 0; bool shotDone = false, shot2 = false;
@@ -161,8 +161,9 @@ static void runShots() {
     // handling check: push the mouse along the track for 0.25 s, then let go for 0.5 s; how far does each vehicle go after letting go?
     // same track (stage 1) for each vehicle, driven along the exact centerline: how often does the body touch a wall?
     bool bentShot = false;
-    for (int v = 0; v < 3; v++) {
-        StageDef d = CAMPAIGN[10]; d.cones = d.crawlers = d.spinners = d.gates = d.pulsers = d.turrets = 0; d.chaser = 0; d.world = v; d.timeLimit = 999; d.morph = 0;
+    for (int v = 0; v < 10; v++) {
+        StageDef d = CAMPAIGN[10]; d.cones = d.crawlers = d.spinners = d.gates = d.pulsers = d.turrets = 0; d.chaser = 0; d.world = v < 2 ? 0 : v < 4 ? 1 : 2; d.veh = v; d.timeLimit = 999; d.morph = 0;
+        bentShot = false;
         gameStart(d, 0, false, 0, 0, 0); setScene(SC_PLAY); G.invincible = true; G.countdown = 0; G.started = true;
         int frames = 0, touching = 0;
         while (G.pl.prog < LEG && frames < 60 * 60) {
@@ -172,19 +173,19 @@ static void runShots() {
             G.pl.invuln = 0;
             gameUpdate(1 / 60.0f, ex / l * tmin(st, l), ey / l * tmin(st, l));
             if (G.pl.hits > hitsBefore) touching++;
-            if (v == 2 && !bentShot) {
+            if ((v == 4 || v == 7 || v == 9) && !bentShot && frames > 60) {
                 float a0 = atan2f(G.pl.y - G.pl.jy[0], G.pl.x - G.pl.jx[0]), a1 = atan2f(G.pl.jy[0] - G.pl.jy[1], G.pl.jx[0] - G.pl.jx[1]);
-                if (fabsf(wrapAngle(a0 - a1)) > 0.6f) { bentShot = true; drawWorld(5); shot("semi_bend"); }
+                if (fabsf(wrapAngle(a0 - a1)) > 0.6f) { bentShot = true; drawWorld(5); shot(fmt("bend_%d", v).c_str()); }
             }
             G.pl.invuln = inv * 0;
             frames++;
         }
-        LOG("vehicle %-10s: one lap down the middle of the Hairpin Hell track = %d frames, body touched a wall on %d of them", VEHICLE_NAMES[v], frames, touching);
+        LOG("vehicle %-14s: one leg down the middle of the Hairpin Hell road = %d frames, hurt on %d of them, smashed %d", vehName(v), frames, touching, G.smashed);
         drawWorld(5); shot(fmt("vehicle_%d", v).c_str());
     }
     // is every stage actually beatable? a careful bot that can get hurt plays each one a few times
     for (int si = 0; si < NSTAGES; si++) {
-        int wins = 0; int causes[HURT_N] = {}; float tsum = 0; int hearts = 0;
+        int wins = 0; int causes[HURT_N] = {}; float tsum = 0; int hearts = 0, smashSum = 0;
         for (int run = 0; run < 4; run++) {
             StageDef d = CAMPAIGN[si]; d.seed += run * 7777;
             gameStart(d, si, false, 0, 0, 0); setScene(SC_PLAY); G.bot = true;
@@ -192,9 +193,10 @@ static void runShots() {
             while (!G.failed && !G.cleared && t < d.timeLimit + 2) { float dx = 0, dy = 0; if (G.countdown <= 0) botDelta(1 / 60.0f, dx, dy, 120); gameUpdate(1 / 60.0f, dx, dy); t += 1 / 60.0f; }
             if (G.cleared) { wins++; tsum += t; hearts += G.hearts; }
             for (int c = 0; c < HURT_N; c++) causes[c] += G.hurtBy[c];
+            smashSum += G.smashed;
         }
         std::string cs; for (int c = 0; c < HURT_N; c++) if (causes[c]) cs += fmt(" %s=%d", HURT_NAMES[c], causes[c]);
-        LOG("mortal %2d %-15s %-10s won %d/4  avg time %.1f  hearts left %d  hits:%s", si + 1, CAMPAIGN[si].name, VEHICLE_NAMES[CAMPAIGN[si].world], wins, wins ? tsum / wins : 0.0f, hearts, cs.c_str());
+        LOG("mortal %2d %-15s %-14s won %d/4  avg time %.1f  hearts left %d  smashed %d  hits:%s", si + 1, CAMPAIGN[si].name, vehName(CAMPAIGN[si].veh), wins, wins ? tsum / wins : 0.0f, hearts, smashSum, cs.c_str());
     }
     // a non-invincible bot on stage 2 to see that hits and failing work
     startStage(1); setScene(SC_PLAY); G.bot = true;
