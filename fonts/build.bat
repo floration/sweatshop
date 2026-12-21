@@ -14,7 +14,7 @@ where cl >nul 2>nul || goto gcc
 :msvc
 echo Building with Visual C++
 if not exist obj mkdir obj
-cl /nologo /std:c++17 /O2 /MT /EHsc /W3 /wd4244 /wd4305 /wd4267 /wd4996 /D_CRT_SECURE_NO_WARNINGS /Foobj\ /Fefontsmith.exe src\main.cpp
+cl /nologo /std:c++17 /O2 /fp:fast /MT /EHsc /W3 /wd4244 /wd4305 /wd4267 /wd4996 /D_CRT_SECURE_NO_WARNINGS /Foobj\ /Fefontsmith.exe src\main.cpp
 goto done
 :gcc
 where g++ >nul 2>nul || goto none
