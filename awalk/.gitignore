@@ -1,0 +1,8 @@
+awalk.exe
+obj/
+test_results/
+*.log
+*.sav
+*.cfg
+*.tmp
+uploads/

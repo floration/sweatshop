@@ -1,0 +1,93 @@
+HEATLINE
+========
+
+Street racing and police chases on the public roads of Verano County. Pick a
+side: outrace the field and the cops, or drive the cruiser and shut the race
+down. Every car can be upgraded, tuned and painted, and climbing the levels
+takes you from old boxy coupes to modern electric hypercars.
+
+Run awalk_prebuilt.exe. Windows 10 or 11 and a graphics card with Vulkan 1.3
+drivers. Nothing to install. Progress saves to awalk.sav next to the exe.
+
+
+CONTROLS
+
+                  Keyboard             Gamepad
+  Steer           A D or arrows        Left stick
+  Gas, brake      W S or up, down      Triggers
+  Nitro           Shift                A
+  Handbrake       Space                B or RB
+  Weapons 1 to 4  1 2 3 4              D-pad
+  Look back       Q                    X
+  Camera          C                    Y
+  Pause           Esc                  Start
+  Full screen     F11 or Alt+Enter
+
+Menus work with the mouse, arrows and Enter, a gamepad, or a touch screen.
+On a Windows tablet, turn on TOUCH CONTROLS in OPTIONS for on-screen pads.
+AUTO GAS in OPTIONS holds the throttle for you.
+
+
+HOW TO DRIVE
+
+  Drift       Tap the brake while turning. Drifts fill the nitro.
+  Nitro       Also fills from near misses and from driving in the oncoming
+              lane (outlaws only).
+  Shortcuts   Dirt roads cut across the big bends. An arrow shows as you
+              come up on one, and they are drawn thin on the mini map.
+  Damage      In pursuits, ramming, spikes and crashes wear down BODYWORK.
+              At zero you are out.
+
+
+EVENTS
+
+  Outlaw (21) Race, Hot Pursuit (a race with police in it), Duel,
+              Time Attack, Getaway
+  Police (15) Hot Pursuit (bust the whole field), Interceptor (one suspect),
+              Rapid Response (reach the call, every crash adds 3 seconds)
+
+  Outlaw weapons: spike strip, EMP, jammer, turbo
+  Police weapons: spike strip, EMP, roadblock, helicopter
+
+Regions: Dry Lakes (desert), Redwood National (forest), Mount Sorrel
+(mountains, with snow), Paloma Coast and Rust Canyon, at dawn, midday,
+sunset, night and in storms. QUICK RACE lets you mix any event, region,
+weather and car class on 50 different roads.
+
+
+GARAGE
+
+  CARS   16 cars in five classes, each with a police version. Higher levels
+         unlock newer and faster classes.
+  PARTS  Engine, turbo, gearbox, tires, suspension, nitro, armor, weight.
+         Five stages each. Electric cars get their own parts.
+  TUNE   Gearing, grip or drift balance, wings, steering, nitro jets, ride
+         height, brakes. Free, and every setting is a trade.
+  STYLE  Paint, finish, wheels, spoilers, aero kits, arches, stripes.
+  GEAR   Upgrade your four weapons.
+
+
+BUILDING
+
+Run build.bat. It finds the Visual Studio Build Tools through vswhere, or uses
+g++ if there are none, builds awalk.exe and copies it to awalk_prebuilt.exe.
+Shaders are in shaders/ and are embedded in the exe as SPIR-V. If the Vulkan
+SDK's glslc is found they are recompiled first; otherwise the committed ones
+are used.
+
+If obj/autotest exists, each line in it is run as awalk.exe --test=<line> after
+the build. These draw offscreen and write to test_results/. Useful names: ui,
+tall, audio, action, roads, cars0-2, spots0-4, world0-5, bot0-6.
+
+  src/main.cpp    window, input, main loop, self tests
+  src/game.h      menus, garage, HUD
+  src/scene.h     drawing the race, particles, cameras
+  src/sim.h       driving, AI, police, weapons, rules
+  src/track.h     roads, land and scenery
+  src/cars.h      the cars; src/carmesh.h builds their bodies
+  src/career.h    events, levels, money, saves
+  src/audio.h     synthesized engines, effects and music
+  src/render.h    Vulkan renderer
+  src/ui.h        2D drawing and the hand-drawn "Slipstream" font
+
+C++17, Win32 and Vulkan. No libraries. All cars, makers and places are made up.
