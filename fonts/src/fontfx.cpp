@@ -23,6 +23,7 @@
 // ------------------------------------------------------------------ text as a signed distance field
 struct Field {
     int nx = 0, ny = 0; float x0 = 0, y0 = 0, cell = 1, width = 1; std::vector<float> f;
+    struct Letter { float l, r, shift; }; std::vector<Letter> let;       // letter effects: where each letter sits, and how far it is moved in the field
     float at(float x, float y) const {
         float u = (x - x0) / cell, v = (y - y0) / cell;
         u = u < 0 ? 0 : (u > nx - 1.001f ? nx - 1.001f : u); v = v < 0 ? 0 : (v > ny - 1.001f ? ny - 1.001f : v);
@@ -74,8 +75,14 @@ static inline float dot(vec3 a, vec3 b) { return a.x * b.x + a.y * b.y + a.z * b
 static inline float length(vec2 a) { return std::sqrt(dot(a, a)); }
 static inline vec3 normalize(vec3 a) { return a * (1 / std::sqrt(dot(a, a))); }
 static thread_local float uPx = 0.02f, uW = 4;
+static inline vec2 operator/(vec2 a, double s) { return a / (float)s; }
+static inline float sqrt(float a) { return std::sqrt(a); }
+static thread_local int uN = 0;
 static inline float sd(vec2 p) { return g_field->at(p.x, p.y); }
+static inline vec4 letter(int i) { const Field::Letter& l = g_field->let[i]; return vec4(l.l, l.r, l.shift, 0); }
+static inline float ltr(int i, vec2 p) { vec4 l = letter(i); return p.x < l.x - 0.28f || p.x > l.y + 0.28f ? -0.28f : sd(p + vec2(l.z, 0)); }
 #include "fx.glsl"
+#include "fx2.glsl"
 typedef vec4 (*Fn)(vec2, float);
 }
 #define E(n) { #n, fx::fx_##n }
@@ -84,6 +91,10 @@ static const struct { const char* id; fx::Fn fn; } FNS[] = {
     E(gold), E(chrome), E(rust), E(diamond), E(stone), E(wood), E(glass), E(holofoil), E(steel), E(marble), E(leather), E(candy),
     E(neon), E(laser), E(hologram), E(arcane), E(galaxy), E(godrays), E(glitch), E(arcade), E(pixels), E(datarain), E(vhs), E(blueprint),
     E(blood), E(ghost), E(slashed), E(shadows), E(comic), E(jelly), E(longshadow), E(extrude), E(sticker), E(rainbow), E(chalk), E(speed),
+    E(wave), E(bounce), E(shake), E(typewriter), E(flip), E(popin), E(swing), E(drop), E(slam), E(ticker), E(heartbeat), E(scramble),
+    E(blast), E(shatter), E(letterbombs), E(fireworks), E(confetti), E(vaporize), E(blackhole), E(shockwave), E(splat), E(supernova), E(crumble), E(balloon),
+    E(sunset), E(colorcycle), E(tiedye), E(camo), E(heatmap), E(oilslick), E(disco), E(rgbedge), E(police), E(cottoncandy), E(watercolor), E(paintbox),
+    E(bluefire), E(witchfire), E(shadowflame), E(dragonfire), E(inferno), E(burnaway), E(embers), E(fireballs), E(candles), E(sparkler), E(hotiron), E(ringfire),
 };
 #undef E
 
@@ -138,13 +149,15 @@ struct TTF {
     }
 };
 
-static Field makeField(const std::string& path, const std::string& text) {
-    TTF f(path); std::vector<std::vector<Pt>> cs; float x = 0; int prev = 0;
-    for (char ch : text) { int g = f.glyph((uint8_t)ch); auto it = f.kern.find((uint32_t)prev << 16 | (uint32_t)g); if (prev && it != f.kern.end()) x += it->second; f.outline(g, x, cs); x += f.adv(g); prev = g; }
-    struct Seg { Pt a, b; }; std::vector<Seg> S; float mn = 1e9f, mx = -1e9f;
-    for (auto& c : cs) for (size_t i = 0; i < c.size(); i++) { Pt a = c[i], b = c[(i + 1) % c.size()]; S.push_back({ { a.x / 700, a.y / 700 }, { b.x / 700, b.y / 700 } }); mn = std::min(mn, a.x / 700); mx = std::max(mx, a.x / 700); }
-    for (Seg& s : S) { s.a.x -= mn; s.b.x -= mn; }
-    Field F; F.cell = 1 / 80.f; F.width = mx - mn; F.x0 = -1.3f; F.y0 = -1.1f; F.nx = (int)((F.width + 2.6f) / F.cell) + 1; F.ny = (int)(3.4f / F.cell) + 1; F.f.resize((size_t)F.nx * F.ny);
+static Field makeField(const std::string& path, const std::string& text, bool letters) {
+    TTF f(path); std::vector<std::vector<Pt>> cs; std::vector<int> own; float x = 0; int prev = 0, nl = 0;
+    for (char ch : text) { int g = f.glyph((uint8_t)ch); auto it = f.kern.find((uint32_t)prev << 16 | (uint32_t)g); if (prev && it != f.kern.end()) x += it->second; f.outline(g, x, cs); if (cs.size() > own.size()) own.resize(cs.size(), nl++); x += f.adv(g); prev = g; }
+    struct Seg { Pt a, b; }; std::vector<Seg> S; float mn = 1e9f, mx = -1e9f; Field F; F.let.assign(nl, { 1e9f, -1e9f, 0 });
+    for (size_t k = 0; k < cs.size(); k++) for (Pt q : cs[k]) { Field::Letter& L = F.let[own[k]]; L.l = std::min(L.l, q.x / 700); L.r = std::max(L.r, q.x / 700); mn = std::min(mn, q.x / 700); mx = std::max(mx, q.x / 700); }
+    // letter effects move letters on their own, so their field keeps the letters 0.6 further apart
+    for (int i = 0; i < nl; i++) { F.let[i].l -= mn; F.let[i].r -= mn; F.let[i].shift = letters ? 0.6f * i : 0; }
+    for (size_t k = 0; k < cs.size(); k++) { auto& c = cs[k]; float o = F.let[own[k]].shift - mn; for (size_t i = 0; i < c.size(); i++) { Pt a = c[i], b = c[(i + 1) % c.size()]; S.push_back({ { a.x / 700 + o, a.y / 700 }, { b.x / 700 + o, b.y / 700 } }); } }
+    F.cell = 1 / 80.f; F.width = mx - mn; F.x0 = -1.3f; F.y0 = -1.1f; F.nx = (int)((F.width + (nl ? F.let.back().shift : 0) + 2.6f) / F.cell) + 1; F.ny = (int)(3.4f / F.cell) + 1; F.f.resize((size_t)F.nx * F.ny);
     std::vector<float> cr;
     for (int j = 0; j < F.ny; j++) {
         float y = F.y0 + (j + 0.013f) * F.cell; cr.clear();
@@ -217,14 +230,14 @@ static void writeGIF(const std::string& path, std::vector<Img> fr, int delay) {
 }
 
 // ------------------------------------------------------------------ driver
-struct Fx { std::string id, name, group, font, text, src; fx::Fn fn; Field field; };
+struct Fx { std::string id, name, group, font, text, src; fx::Fn fn; Field field; bool letters = false; };
 static std::vector<std::string> split(const std::string& s, char c) { std::vector<std::string> o(1); for (char k : s) if (k == c) o.push_back(""); else if (k != '\r') o.back() += k; return o; }
 static void rep(std::string& s, const std::string& a, const std::string& b) { size_t p = s.find(a); if (p == std::string::npos) { fprintf(stderr, "template is missing %s\n", a.c_str()); exit(1); } s.replace(p, a.size(), b); }
 
 static const int TW = 300, TH = 132, COLS = 3, FRAMES = 24; static const float LOOP = 2.4f;
 static void tile(Img& m, int ox, int oy, const Fx& e, int frame) {
     float cap = std::min(58.f, (TW - 56) / (e.field.width + 0.1f)), T = frame * LOOP / FRAMES;
-    g_field = &e.field; fx::uPx = 1 / cap; fx::uW = e.field.width;
+    g_field = &e.field; fx::uPx = 1 / cap; fx::uW = e.field.width; fx::uN = (int)e.field.let.size();
     float x0 = (TW - e.field.width * cap) / 2, k = std::max(0.f, (T - LOOP * 0.75f) / (LOOP * 0.25f));       // last quarter fades into the start, so the loop is seamless
     for (int y = 0; y < TH; y++) for (int x = 0; x < TW; x++) {
         fx::vec2 p((x + 0.5f - x0) / cap, (TH / 2.f - y - 0.5f) / cap + 0.5f);
@@ -242,10 +255,11 @@ template <class F> static void parallel(int n, F f) {
 
 int main() {
     auto t0 = std::chrono::steady_clock::now(); namespace fs = std::filesystem;
-    std::string src = slurp("src/fx.glsl"), common = src.substr(0, src.find("//@ ")); std::vector<Fx> E;
+    std::string src = slurp("src/fx.glsl") + slurp("src/fx2.glsl"), common = src.substr(0, src.find("//@ ")); std::vector<Fx> E;
     for (size_t p = src.find("//@ "); p != std::string::npos;) {
         size_t nl = src.find('\n', p), q = src.find("//@ ", nl); auto h = split(src.substr(p + 4, nl - p - 4), '|');
-        Fx e; if (h.size() != 5) { fprintf(stderr, "bad header at effect %d\n", (int)E.size()); return 1; }
+        Fx e; if (h.size() == 6 && h[5] == "L") { e.letters = true; h.pop_back(); }
+        if (h.size() != 5) { fprintf(stderr, "bad header at effect %d\n", (int)E.size()); return 1; }
         e.id = h[0]; e.name = h[1]; e.group = h[2]; e.font = h[3]; e.text = h[4]; e.src = src.substr(nl + 1, q == std::string::npos ? q : q - nl - 1); e.fn = nullptr;
         for (auto& f : FNS) if (e.id == f.id) e.fn = f.fn;
         if (!e.fn) { fprintf(stderr, "effect %s is not in FNS\n", e.id.c_str()); return 1; }
@@ -256,7 +270,7 @@ int main() {
     for (size_t i = 1; i < man.size(); i++) { auto c = split(man[i], '\t'); if (c.size() < 9) continue; if (c[4] == "Regular") { file[c[3]] = c[5]; fonts += (fonts.size() > 1 ? ",[\"" : "[\"") + c[3] + "\",\"" + c[1] + "\",\"" + c[5].substr(0, c[5].size() - 11) + "\"]"; } }
     fonts += "]";
     for (auto& e : E) if (!file.count(e.font)) { fprintf(stderr, "%s wants unknown font %s\n", e.id.c_str(), e.font.c_str()); return 1; }
-    parallel((int)E.size(), [&](int i) { E[i].field = makeField(file[E[i].font], E[i].text); });
+    parallel((int)E.size(), [&](int i) { E[i].field = makeField(file.at(E[i].font), E[i].text, E[i].letters); });
 
     std::error_code ec; fs::create_directories("effects/shaders"); fs::create_directories("obj");
     std::vector<std::string> groups; for (auto& e : E) if (std::find(groups.begin(), groups.end(), e.group) == groups.end()) groups.push_back(e.group);
@@ -271,12 +285,16 @@ int main() {
     const std::string head = "#version 300 es\nprecision highp float;\nprecision highp int;\n"
         "uniform sampler2D uSdf;   // signed distance to the letter edge in cap heights, positive inside (float texture, linear filter)\n"
         "uniform vec4 uBox;        // area the texture covers, in cap heights: left, bottom, width, height\n"
-        "uniform float uPx, uW, uTime;\nin vec2 vP;               // position in cap heights\nout vec4 oCol;\nfloat sd(vec2 p) { return texture(uSdf, (p - uBox.xy) / uBox.zw).r; }\n";
+        "uniform float uPx, uW, uTime;\nin vec2 vP;               // position in cap heights\nout vec4 oCol;\nfloat sd(vec2 p) { return texture(uSdf, (p - uBox.xy) / uBox.zw).r; }\n"
+        "// Letter effects only: number of letters (no spaces) and for each one its left edge, right edge and how far right\n"
+        "// it is moved in uSdf. Their uSdf has the letters 0.6 cap heights further apart than the text, so shift = 0.6 * index.\n"
+        "uniform int uN;\nuniform vec4 uL[24];\nvec4 letter(int i) { return uL[i]; }\n"
+        "float ltr(int i, vec2 p) { vec4 l = uL[i]; return p.x < l.x - 0.28 || p.x > l.y + 0.28 ? -0.28 : sd(p + vec2(l.z, 0.0)); }\n";
     std::string js = "[";
     auto esc = [](const std::string& s) { std::string o = "\""; for (char c : s) { if (c == '\r') continue; if (c == '\n') o += "\\n"; else { if (c == '"' || c == '\\') o += '\\'; o += c; } } return o + "\""; };
     for (auto& e : E) {
         spill("effects/shaders/" + e.id + ".frag", head + common + e.src + "void main() { oCol = fx_" + e.id + "(vP, uTime); }\n");
-        js += (js.size() > 1 ? ",\n{" : "{") + std::string("id:") + esc(e.id) + ",name:" + esc(e.name) + ",group:" + esc(e.group) + ",font:" + esc(e.font) + ",text:" + esc(e.text) + ",src:" + esc(e.src) + "}";
+        js += (js.size() > 1 ? ",\n{" : "{") + std::string("id:") + esc(e.id) + ",name:" + esc(e.name) + ",group:" + esc(e.group) + ",font:" + esc(e.font) + ",text:" + esc(e.text) + ",letters:" + (e.letters ? "true" : "false") + ",src:" + esc(e.src) + "}";
     }
     js += "]";
     std::string html = slurp("src/effects_template.html");

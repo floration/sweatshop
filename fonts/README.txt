@@ -19,7 +19,7 @@ languages, fractions, curly quotes, dashes, currency and (c) (r) TM.
 Some display fonts are all caps or small caps: lowercase keys give capitals.
 
 EFFECTS
-48 animated text effects that work with any of the fonts.
+96 animated text effects that work with any of the fonts.
 
   effects.html                    open in a browser: type text, pick a font and cut,
                                   click an effect to enlarge it, then save a PNG with a
@@ -35,13 +35,25 @@ Light and digital: neon laser hologram arcane galaxy godrays glitch arcade pixel
                    datarain vhs blueprint
 Horror and fun:    blood ghost slashed shadows comic jelly longshadow extrude sticker
                    rainbow chalk speed
+Motion:            wave bounce shake typewriter flip popin swing drop slam ticker
+                   heartbeat scramble
+Explosions:        blast shatter letterbombs fireworks confetti vaporize blackhole
+                   shockwave splat supernova crumble balloon
+Colors:            sunset colorcycle tiedye camo heatmap oilslick disco rgbedge police
+                   cottoncandy watercolor paintbox
+More fire:         bluefire witchfire shadowflame dragonfire inferno burnaway embers
+                   fireballs candles sparkler hotiron ringfire
+Motion and Explosions restart every 2.4 seconds: start uTime at 0 to play one once.
 
 Using a shader in a game: render the text to a signed distance texture (distance to
 the letter edge in cap heights, positive inside), draw a quad larger than the text,
 pass vP in cap heights (0 = baseline, 1 = cap line) and set the uniforms described at
 the top of the file. The output is premultiplied: blend ONE, ONE_MINUS_SRC_ALPHA.
-All effects live in src/fx.glsl. src/fontfx.cpp compiles that same file as C++ to draw
-the previews. A new effect needs a "//@" header there and an entry in FNS in fontfx.cpp.
+Shaders that use ltr() move letters one by one. They also need uN and uL, and a texture
+with the letters set 0.6 cap heights further apart (the file header explains it).
+All effects live in src/fx.glsl and src/fx2.glsl. src/fontfx.cpp compiles those same
+files as C++ to draw the previews. A new effect needs a "//@" header (ending in |L if it
+uses ltr) and an entry in FNS in fontfx.cpp.
 
 HOW THE FONTS ARE MADE
 Every glyph is a hand-written stroke skeleton (src/skeletons.h, src/glyphs.h), with

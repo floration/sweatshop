@@ -85,6 +85,55 @@ float drip(vec2 p, float cw, float len, float t) {
 }
 vec3 heatRamp(float h) { return vec3(clamp(h * 2.3, 0.0, 1.0), clamp(h * 1.8 - 0.45, 0.0, 1.0), clamp(h * 2.4 - 1.6, 0.0, 1.0)); }
 float glow(float d, float r) { return exp(-max(-d, 0.0) / r); }
+float sq(float x) { return x * x; }
+vec2 rot(vec2 v, float a) { return vec2(v.x * cos(a) + v.y * sin(a), v.y * cos(a) - v.x * sin(a)); }
+// middle of letter i (letter effects only, see letter() and ltr() in the header)
+vec2 mid(int i) { return vec2((letter(i).x + letter(i).y) * 0.5, 0.5); }
+// letter distance shrunk by s, without the outside turning into "nearly inside" when s is small
+float shrunk(float d, float s) { return d < -0.12 ? -1.0 : d * s; }
+// plain two-colour letter with a dark outline
+vec4 face(float d, float y, vec3 top, vec3 bot) {
+    vec3 c = mix(bot, top, clamp(y, 0.0, 1.0)) + vec3(0.18) * smoothstep(0.03, 0.0, d);
+    return over(lay(c, ink(d)), lay(bot * 0.16, ink(d + 0.05)));
+}
+// ring of n dots flying out from the origin, r = how far they got
+float burst(vec2 o, float r, float n, float size, float seed) {
+    float a = (atan(o.y, o.x) / 6.2831853 + 0.5) * n, id = floor(a), h = h21(vec2(id, seed)), k = ((id + 0.3 + 0.4 * h21(vec2(id, seed + 3.0))) / n - 0.5) * 6.2831853;
+    return smoothstep(size, size * 0.3, length(o - vec2(cos(k), sin(k)) * (r * (0.4 + 0.6 * h))));
+}
+// ball of fire that cools to smoke as age goes 0 to 1
+vec4 fireball(vec2 o, float r, float age, float t) {
+    float n = fbm(o * (2.6 / r) + vec2(0.0, -t * 1.5)), h = 1.05 - length(o) / r + (n - 0.5) * 1.3, a = smoothstep(0.0, 0.30, h) * smoothstep(1.0, 0.45, age);
+    vec3 c = mix(heatRamp(clamp(h * 1.3 + 0.35 - age * 1.1, 0.0, 1.0)), vec3(0.16, 0.13, 0.13) * (0.6 + n), smoothstep(0.25, 0.8, age + 0.25 - h * 0.3));
+    return lay(c, a);
+}
+// text broken into triangles s wide that fly away from c. k = how far, fall = how far they dropped. Returns distance, random id, source position
+vec4 shards(vec2 p, vec2 c, float k, float s, float fall) {
+    vec4 r = vec4(-1.0, 0.0, p.x, p.y);
+    vec2 b = floor((c + (p - c + vec2(0.0, fall)) / (1.0 + k)) / s);
+    for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) for (int j = 0; j < 2; j++) {
+        float f = float(j);
+        vec2 q = b + vec2(float(x), float(y));
+        float h = h21(q + vec2(f * 17.0, f * 5.0)), g = h21(q + vec2(3.0 + f * 9.0, 41.0));
+        vec2 m = (q + vec2(0.333 + 0.334 * f, 0.667 - 0.334 * f)) * s;
+        vec2 o = c + (m - c) * (1.0 + k) + vec2(h - 0.5, g - 0.5) * (s * 0.9 * k) - vec2(0.0, fall);
+        vec2 v = m + rot(p - o, (h * 2.0 - 1.0) * k * 3.5);
+        vec2 l = v / s - q;
+        if (l.x < 0.0 || l.x > 1.0 || l.y < 0.0 || l.y > 1.0 || (l.x > l.y) != (j == 1)) continue;
+        float d = sd(v);
+        if (d > r.x) r = vec4(d, h, v.x, v.y);
+    }
+    return r;
+}
+// flames licking up from the letters: heat, noise, distance
+vec3 flame(vec2 p, float t) {
+    float n = fbm(vec2(p.x * 3.0, p.y * 2.2 - t * 1.9)), m = vn(vec2(p.x * 7.0, p.y * 3.0 - t * 3.6)), h = 0.0;
+    for (int i = 0; i < 14; i++) {
+        float k = float(i) / 13.0;
+        h = max(h, smoothstep(-0.05, 0.05, sd(p - vec2((n - 0.5) * 0.55 * k, k * 0.72))) * (1.0 - k) * (0.30 + 1.15 * m * (0.5 + n)));
+    }
+    return vec3(h, n, sd(p));
+}
 
 //@ fire|Fire|Elements|Knockout|FIRE
 vec4 fx_fire(vec2 p, float t) {
@@ -437,7 +486,7 @@ vec4 fx_laser(vec2 p, float t) {
 vec4 fx_hologram(vec2 p, float t) {
     float row = floor(p.y * 26.0), st = floor(t * 10.0), jit = step(0.92, h21(vec2(row, st))) * (h21(vec2(st, row)) - 0.5) * 0.22;
     vec2 q = p + vec2(jit, 0.0);
-    float d = sd(q), sc = 0.62 + 0.38 * sin(p.y * 105.0 - t * 13.09), band = exp(-pow((fract(p.y * 0.55 + t * 0.4166) - 0.5) * 9.0, 2.0));
+    float d = sd(q), sc = 0.62 + 0.38 * sin(p.y * 105.0 - t * 13.09), band = exp(-sq((fract(p.y * 0.55 + t * 0.4166) - 0.5) * 9.0));
     vec3 c = vec3(0.15, 0.85, 1.0);
     float a = ink(d) * (0.30 + 0.30 * p.y) + smoothstep(0.022, 0.004, abs(d)) * 0.9 + 0.35 * ink(sd(q + vec2(0.035, 0.0))) * (1.0 - ink(d));
     float cone = smoothstep(0.0, -0.35, p.y) * smoothstep(-0.75, -0.35, p.y) * smoothstep(uW * 0.62, uW * 0.25, abs(p.x - uW * 0.5));
@@ -503,7 +552,7 @@ vec4 fx_arcade(vec2 p, float t) {
     float px = 1.0 / 21.0;
     vec2 c = p - vec2(uW * 0.5, 0.5);
     vec2 q = p + c * (dot(c, c) * 0.004);
-    float d = sd(q), sl = 0.55 + 0.45 * cos(q.y * 6.2832 * 21.0), roll = 0.12 * exp(-pow((fract(q.y * 0.5 + t * 0.4166) - 0.5) * 8.0, 2.0));
+    float d = sd(q), sl = 0.55 + 0.45 * cos(q.y * 6.2832 * 21.0), roll = 0.12 * exp(-sq((fract(q.y * 0.5 + t * 0.4166) - 0.5) * 8.0));
     float m = fract(q.x / px);
     vec3 mask = vec3(0.65) + 0.6 * vec3(step(m, 0.333), step(0.333, m) * step(m, 0.667), step(0.667, m));
     vec3 col = mix(vec3(1.0, 0.75, 0.15), vec3(0.35, 1.0, 0.45), clamp(q.y, 0.0, 1.0));
@@ -593,7 +642,7 @@ vec4 fx_ghost(vec2 p, float t) {
 }
 //@ slashed|Slashed|Horror and fun|Uppercut|SLASHED
 vec4 fx_slashed(vec2 p, float t) {
-    float u = fract(t * 0.4166), op = smoothstep(0.12, 0.2, u) * smoothstep(1.0, 0.85, u), fl = exp(-pow((u - 0.13) * 26.0, 2.0));
+    float u = fract(t * 0.4166), op = smoothstep(0.12, 0.2, u) * smoothstep(1.0, 0.85, u), fl = exp(-sq((u - 0.13) * 26.0));
     float s = 0.0, off = 0.0, line = 0.0;
     for (int i = -1; i <= 1; i++) {
         float x = p.x - uW * 0.5 - float(i) * uW * 0.27, k = (x - (p.y - 0.5) * 0.62) / 1.18;

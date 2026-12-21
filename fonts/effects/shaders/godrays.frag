@@ -7,6 +7,12 @@ uniform float uPx, uW, uTime;
 in vec2 vP;               // position in cap heights
 out vec4 oCol;
 float sd(vec2 p) { return texture(uSdf, (p - uBox.xy) / uBox.zw).r; }
+// Letter effects only: number of letters (no spaces) and for each one its left edge, right edge and how far right
+// it is moved in uSdf. Their uSdf has the letters 0.6 cap heights further apart than the text, so shift = 0.6 * index.
+uniform int uN;
+uniform vec4 uL[24];
+vec4 letter(int i) { return uL[i]; }
+float ltr(int i, vec2 p) { vec4 l = uL[i]; return p.x < l.x - 0.28 || p.x > l.y + 0.28 ? -0.28 : sd(p + vec2(l.z, 0.0)); }
 // Text effects. This one file is compiled three ways: as C++ (fontfx.cpp draws the previews), as WebGL2 (effects.html)
 // and as the standalone shaders in effects/shaders. So: plain vec maths only, no swizzles, every number a float literal.
 //
@@ -94,6 +100,55 @@ float drip(vec2 p, float cw, float len, float t) {
 }
 vec3 heatRamp(float h) { return vec3(clamp(h * 2.3, 0.0, 1.0), clamp(h * 1.8 - 0.45, 0.0, 1.0), clamp(h * 2.4 - 1.6, 0.0, 1.0)); }
 float glow(float d, float r) { return exp(-max(-d, 0.0) / r); }
+float sq(float x) { return x * x; }
+vec2 rot(vec2 v, float a) { return vec2(v.x * cos(a) + v.y * sin(a), v.y * cos(a) - v.x * sin(a)); }
+// middle of letter i (letter effects only, see letter() and ltr() in the header)
+vec2 mid(int i) { return vec2((letter(i).x + letter(i).y) * 0.5, 0.5); }
+// letter distance shrunk by s, without the outside turning into "nearly inside" when s is small
+float shrunk(float d, float s) { return d < -0.12 ? -1.0 : d * s; }
+// plain two-colour letter with a dark outline
+vec4 face(float d, float y, vec3 top, vec3 bot) {
+    vec3 c = mix(bot, top, clamp(y, 0.0, 1.0)) + vec3(0.18) * smoothstep(0.03, 0.0, d);
+    return over(lay(c, ink(d)), lay(bot * 0.16, ink(d + 0.05)));
+}
+// ring of n dots flying out from the origin, r = how far they got
+float burst(vec2 o, float r, float n, float size, float seed) {
+    float a = (atan(o.y, o.x) / 6.2831853 + 0.5) * n, id = floor(a), h = h21(vec2(id, seed)), k = ((id + 0.3 + 0.4 * h21(vec2(id, seed + 3.0))) / n - 0.5) * 6.2831853;
+    return smoothstep(size, size * 0.3, length(o - vec2(cos(k), sin(k)) * (r * (0.4 + 0.6 * h))));
+}
+// ball of fire that cools to smoke as age goes 0 to 1
+vec4 fireball(vec2 o, float r, float age, float t) {
+    float n = fbm(o * (2.6 / r) + vec2(0.0, -t * 1.5)), h = 1.05 - length(o) / r + (n - 0.5) * 1.3, a = smoothstep(0.0, 0.30, h) * smoothstep(1.0, 0.45, age);
+    vec3 c = mix(heatRamp(clamp(h * 1.3 + 0.35 - age * 1.1, 0.0, 1.0)), vec3(0.16, 0.13, 0.13) * (0.6 + n), smoothstep(0.25, 0.8, age + 0.25 - h * 0.3));
+    return lay(c, a);
+}
+// text broken into triangles s wide that fly away from c. k = how far, fall = how far they dropped. Returns distance, random id, source position
+vec4 shards(vec2 p, vec2 c, float k, float s, float fall) {
+    vec4 r = vec4(-1.0, 0.0, p.x, p.y);
+    vec2 b = floor((c + (p - c + vec2(0.0, fall)) / (1.0 + k)) / s);
+    for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) for (int j = 0; j < 2; j++) {
+        float f = float(j);
+        vec2 q = b + vec2(float(x), float(y));
+        float h = h21(q + vec2(f * 17.0, f * 5.0)), g = h21(q + vec2(3.0 + f * 9.0, 41.0));
+        vec2 m = (q + vec2(0.333 + 0.334 * f, 0.667 - 0.334 * f)) * s;
+        vec2 o = c + (m - c) * (1.0 + k) + vec2(h - 0.5, g - 0.5) * (s * 0.9 * k) - vec2(0.0, fall);
+        vec2 v = m + rot(p - o, (h * 2.0 - 1.0) * k * 3.5);
+        vec2 l = v / s - q;
+        if (l.x < 0.0 || l.x > 1.0 || l.y < 0.0 || l.y > 1.0 || (l.x > l.y) != (j == 1)) continue;
+        float d = sd(v);
+        if (d > r.x) r = vec4(d, h, v.x, v.y);
+    }
+    return r;
+}
+// flames licking up from the letters: heat, noise, distance
+vec3 flame(vec2 p, float t) {
+    float n = fbm(vec2(p.x * 3.0, p.y * 2.2 - t * 1.9)), m = vn(vec2(p.x * 7.0, p.y * 3.0 - t * 3.6)), h = 0.0;
+    for (int i = 0; i < 14; i++) {
+        float k = float(i) / 13.0;
+        h = max(h, smoothstep(-0.05, 0.05, sd(p - vec2((n - 0.5) * 0.55 * k, k * 0.72))) * (1.0 - k) * (0.30 + 1.15 * m * (0.5 + n)));
+    }
+    return vec3(h, n, sd(p));
+}
 
 vec4 fx_godrays(vec2 p, float t) {
     vec2 c = vec2(uW * (0.5 + 0.38 * sin(t * 1.309 * 2.0)), 0.62);

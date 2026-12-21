@@ -56,7 +56,7 @@ function program(e) {
   for (const [k, s] of [[gl.VERTEX_SHADER, VS], [gl.FRAGMENT_SHADER, source(e)]]) { const sh = gl.createShader(k); gl.shaderSource(sh, s); gl.compileShader(sh); if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) { e.err = gl.getShaderInfoLog(sh); console.error(e.id, e.err); return e.prog = null; } gl.attachShader(pr, sh); }
   gl.bindAttribLocation(pr, 0, 'a'); gl.linkProgram(pr);
   if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) { e.err = gl.getProgramInfoLog(pr); return e.prog = null; }
-  pr.u = {}; for (const n of ['uView','uBox','uPx','uW','uTime','uSdf']) pr.u[n] = gl.getUniformLocation(pr, n);
+  pr.u = {}; for (const n of ['uView','uBox','uPx','uW','uTime','uSdf','uN','uL']) pr.u[n] = gl.getUniformLocation(pr, n);
   return e.prog = pr;
 }
 // exact distance transform (Felzenszwalb and Huttenlocher), one row or column at a time
@@ -67,16 +67,19 @@ function edt1(f, o, st, n, v, z, g) {
   for (let q = 0, j = 0; q < n; q++) { while (z[j+1] < q) j++; const r = v[j]; f[o + q*st] = g[r] + (q - r)*(q - r); }
 }
 const cache = new Map();
-async function field(font, cut, text) {
-  const key = font + '|' + cut + '|' + text; if (cache.has(key)) return cache.get(key);
+async function field(font, cut, text, letters) {
+  const key = font + '|' + cut + '|' + text + (letters ? '|L' : ''); if (cache.has(key)) return cache.get(key);
   const job = (async () => {
     const f = FONTS.find(x => x[0] === font), fam = 'F' + FONTS.indexOf(f) + cut;
     const ff = new FontFace(fam, `url('${f[2]}${cut}.ttf')`); await ff.load(); document.fonts.add(ff);
     const cap = 80, c = document.createElement('canvas'); let x = c.getContext('2d', {willReadFrequently:true});
     const fs = cap / 0.7; x.font = `${fs}px ${fam}`;
     const m = x.measureText(text), left = -m.actualBoundingBoxLeft, w = Math.max(8, m.actualBoundingBoxRight + m.actualBoundingBoxLeft), pad = Math.round(1.3*cap);
-    c.width = Math.ceil(w) + 2*pad; c.height = Math.ceil(3.4*cap); const base = c.height - Math.round(1.1*cap);
-    x = c.getContext('2d', {willReadFrequently:true}); x.font = `${fs}px ${fam}`; x.fillText(text, pad - left, base);
+    // letter effects get their letters 0.6 cap heights further apart, so each one can move without dragging in its neighbour
+    const L = [], put = []; let str = '';
+    for (const ch of text) { str += ch; const b = x.measureText(ch), at = x.measureText(str).width - b.width - left; if (b.actualBoundingBoxRight + b.actualBoundingBoxLeft < 1) continue; const s = letters ? 0.6*(L.length/4) : 0; put.push([ch, at + s*cap]); L.push((at - b.actualBoundingBoxLeft)/cap, (at + b.actualBoundingBoxRight)/cap, s, 0); }
+    c.width = Math.ceil(w + (letters && L.length ? L[L.length-2]*cap : 0)) + 2*pad; c.height = Math.ceil(3.4*cap); const base = c.height - Math.round(1.1*cap);
+    x = c.getContext('2d', {willReadFrequently:true}); x.font = `${fs}px ${fam}`; if (letters) for (const [ch, at] of put) x.fillText(ch, pad + at, base); else x.fillText(text, pad - left, base);
     const W = c.width, H = c.height, px = x.getImageData(0,0,W,H).data, A = new Float64Array(W*H), B = new Float64Array(W*H);
     for (let i = 0; i < W*H; i++) { const a = px[i*4+3]/255; if (a >= 1) { A[i] = 0; B[i] = 1e12; } else if (a <= 0) { A[i] = 1e12; B[i] = 0; } else { const d = 0.5 - a; A[i] = d > 0 ? d*d : 0; B[i] = d < 0 ? d*d : 0; } }
     const n = Math.max(W,H), v = new Uint16Array(n), z = new Float64Array(n+1), g = new Float64Array(n);
@@ -86,7 +89,7 @@ async function field(font, cut, text) {
     const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.R16F, W, H, 0, gl.RED, gl.FLOAT, out);
     for (const [a,b] of [[gl.TEXTURE_MIN_FILTER,gl.LINEAR],[gl.TEXTURE_MAG_FILTER,gl.LINEAR],[gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE],[gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, a, b);
-    return {t, w: w/cap, box: [-pad/cap, -(H-base)/cap, W/cap, H/cap]};
+    return {t, w: w/cap, L, box: [-pad/cap, -(H-base)/cap, W/cap, H/cap]};
   })();
   cache.set(key, job);
   if (cache.size > 160) { const k = cache.keys().next().value, old = cache.get(k); cache.delete(k); old.then(o => gl.deleteTexture(o.t), () => {}); }
@@ -100,9 +103,10 @@ function draw(e, F, W, H, time) {
   gl.viewport(0, cv.height - H, W, H); gl.enable(gl.SCISSOR_TEST); gl.scissor(0, cv.height - H, W, H); gl.clearColor(0,0,0,0); gl.clear(gl.COLOR_BUFFER_BIT);
   gl.useProgram(p); gl.bindTexture(gl.TEXTURE_2D, F.t); gl.uniform1i(p.u.uSdf, 0);
   gl.uniform4f(p.u.uView, F.w/2 - W/k/2, 0.5 - H/k/2, W/k, H/k); gl.uniform4f(p.u.uBox, ...F.box); gl.uniform1f(p.u.uPx, 1/k); gl.uniform1f(p.u.uW, F.w); gl.uniform1f(p.u.uTime, time);
+  if (F.L.length) { gl.uniform1i(p.u.uN, F.L.length/4); gl.uniform4fv(p.u.uL, F.L); }
   gl.drawArrays(gl.TRIANGLES, 0, 3); return true;
 }
-const want = e => [$('font').value || e.font, $('cut').value, $('text').value || e.text];
+const want = e => [$('font').value || e.font, $('cut').value, $('text').value || e.text, e.letters];
 function blit(e, canvas, time, bg) {
   const key = want(e).join('|');
   if (e.key !== key) { e.key = key; field(...want(e)).then(F => { if (e.key === key) e.F = F; }, () => {}); }
@@ -134,9 +138,26 @@ function start() {
 // build.bat opens effects.html#test in a headless browser: every shader has to compile and leave ink on the canvas
 async function test() {
   const bad = [];
-  for (const e of FX) { try { const F = await field(e.font, 'Regular', e.text); if (!draw(e, F, 300, 132, 5)) { bad.push(e.id + ': ' + e.err); continue; } const b = new Uint8Array(300*132*4); gl.readPixels(0, cv.height-132, 300, 132, gl.RGBA, gl.UNSIGNED_BYTE, b); let n = 0; for (let i = 0; i < b.length; i += 4) if (b[i] + b[i+1] + b[i+2] + b[i+3] > 60) n++; if (n < 800 || gl.getError()) bad.push(e.id + ': drew ' + n + ' pixels'); } catch (x) { bad.push(e.id + ': ' + x); } }
+  for (const e of FX) { try { const F = await field(e.font, 'Regular', e.text, e.letters); if (!draw(e, F, 300, 132, 6)) { bad.push(e.id + ': ' + e.err); continue; } const b = new Uint8Array(300*132*4); gl.readPixels(0, cv.height-132, 300, 132, gl.RGBA, gl.UNSIGNED_BYTE, b); let n = 0; for (let i = 0; i < b.length; i += 4) if (b[i] + b[i+1] + b[i+2] + b[i+3] > 60) n++; if (n < 800 || gl.getError()) bad.push(e.id + ': drew ' + n + ' pixels'); } catch (x) { bad.push(e.id + ': ' + x); } }
   document.body.innerHTML = '<pre id="r"></pre>'; $('r').textContent = bad.length ? 'FXTEST BAD ' + bad.join('\n') : 'FXTEST OK ' + FX.length;
 }
-if (!gl) $('main').textContent = 'This page needs WebGL 2, which this browser does not offer.';
+// effects.html#gridtest opens the page as usual, scrolls through every group and reports which cards really drew
+async function gridtest() {
+  let err = ''; addEventListener('error', v => err += v.message + ' '); start();
+  const inked = c => { const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 0; i < d.length; i += 16) if (Math.abs(d[i]-d[0]) + Math.abs(d[i+1]-d[1]) + Math.abs(d[i+2]-d[2]) > 40) n++; return n > 60; };
+  const bad = [];
+  for (const h of document.querySelectorAll('h2')) {
+    const es = FX.filter(e => e.group === h.textContent); h.scrollIntoView(); let left = es;
+    for (let i = 0; i < 80 && left.length; i++) { await new Promise(r => setTimeout(r, 100)); left = left.filter(e => !(e.c && inked(e.c))); }
+    for (const e of left) bad.push(e.id + ' vis=' + e.vis + ' field=' + !!e.F + ' prog=' + !!e.prog);
+  }
+  // the two save buttons, with the download itself replaced by a look at the picture
+  const saved = []; save = (c, name) => saved.push(name + (inked(c) ? '' : ' EMPTY'));
+  FX.find(e => e.id === 'wave').c.parentNode.click(); $('png').click(); $('sheet').click(); $('close').click();
+  if (saved.join() !== 'wave.png,wave-4x6.png') bad.push('saving gave: ' + saved.join());
+  const p = document.createElement('pre'); p.id = 'r'; p.textContent = bad.length || err ? 'GRID BAD ' + err + bad.join('\n') : 'GRID OK ' + FX.length; document.body.prepend(p);
+}
+if (gl && location.hash === '#gridtest') gridtest();
+else if (!gl) $('main').textContent = 'This page needs WebGL 2, which this browser does not offer.';
 else if (location.hash === '#test') test(); else start();
 </script></body></html>
