@@ -1,0 +1,88 @@
+GG3D22D
+=======
+Turns 3D models into 2D game sprites. Two tabs, each with its own model, animations and
+settings:
+
+  Main            the Sprite Baker from ../experiments: a rigged character plus animation
+                  files become 4/8/16/32-direction sprite sheets.
+  2D Viewmodels   first-person arms and guns become screen-ready 2D viewmodel sheets, like
+                  the pre-rendered guns in late-90s shooters.
+
+Run gg3d22d_prebuilt.exe. It is a single file and works offline. It uses the WebView2
+runtime that comes with Windows 10 and 11; without it, the app opens in an Edge window.
+
+
+THE WINDOW
+----------
+Left    Source and View: what goes in, and where the camera sees it from.
+Middle  Live preview, playback, animation table, log.
+Right   Look and Output: canvas, light, pixel art, files, and the Bake buttons.
+Click a group title to fold it. Files can be dropped anywhere in the window. Settings are
+remembered between runs; models are not.
+
+
+2D VIEWMODELS
+-------------
+1. Load a model (FBX / GLB / GLTF). Any of these work:
+     arms + gun in one file     the usual viewmodel export
+     just a gun                 it is auto placed at the bottom right
+     a whole character          cut down to its arms, with the eye at its head
+   "Load sample rifle" gives you something to play with.
+2. Add animation files, one per action. No animations? Pick a built-in move (still, idle
+   sway, walk bob, fire kick, draw, holster) and press Add move.
+3. Place the gun in the preview:  drag = move, Shift+drag = rotate, wheel = distance.
+4. Bake to folder or ZIP.
+
+Weapon in hand      attach a separate gun file to a hand bone, then move/rotate/scale it.
+                    The gun file's own animations are not used.
+Hide parts          arms only, single meshes, or single bones.
+First-person camera horizontal FOV, which bone or object the eye sits on, whether it
+                    follows that through the animation, model axes, near clip.
+Gun placement       offsets in % of gun size, pitch/yaw/roll, scale, left-handed mirror,
+                    auto place.
+Muzzle & shells     the muzzle is found by itself (barrel tip) or taken from an object in
+                    the file. Muzzle flash can light the gun, or light it and draw a flash.
+                    The Flash column sets how many frames of each animation get it.
+Canvas              game screen size, and "Stretched to 4:3" for 320x200-style pixels.
+Sheet               keep full screen frames, or trim to the gun (per animation, or one box
+                    for all). Frames wrap into rows; 0 columns = automatic.
+
+
+MAIN
+----
+Same settings and output as the original: directions, elevation, facing offset, framing,
+padding, zoom, sprite size, supersampling, shading, pixel art, palette, root motion.
+New: a Reflections slider (0 = as before), for GLB models with metal that renders black.
+
+
+OUTPUT
+------
+<your folder>/output/<name>/
+  idle.png, fire.png ...   one sheet per animation
+                             Main: rows = directions, columns = frames
+                             Viewmodels: frames left to right, then down
+  frames/<anim>/...        every frame as its own PNG
+  metadata.json            timing, sheet coordinates and pivot for every frame, plus settings
+  preview.gif, previews/   GIFs
+  contact_sheet.png        every frame at a glance
+  qc_report.txt            quality checks
+
+To draw a viewmodel frame in a game: copy (x, y, w, h) from the sheet to the screen at
+(screenX, screenY). Those, and the per-frame muzzle and eject points, are in pixels of the
+chosen game screen. Frames with a baked flash have "muzzleFlash": true.
+
+
+BUILD
+-----
+build.bat finds Visual Studio (or its Build Tools), falls back to g++, builds gg3d22d.exe,
+runs the self test and copies the result to gg3d22d_prebuilt.exe. The test runs in four
+off-screen windows at once and leaves screenshots in test_results\. "build.bat notest"
+skips it.
+
+src/main.cpp      window, folder dialog, loopback file server
+src/webview.h     WebView2 hosting without the SDK
+web/              the app: state, rig, render, viewmodel, bake, encode, app (UI), selftest
+web/vendor/       three.js 0.160.0 (MIT license, see LICENSE there)
+
+Stack: C++17 / Win32 shell around the original JavaScript + three.js baker, so the FBX and
+GLTF loading and the baked results stay the same as before.

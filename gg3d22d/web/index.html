@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>gg3d22d</title>
+<link rel="stylesheet" href="/style.css">
+<script type="importmap">{"imports":{"three":"/vendor/three.module.min.js","three/addons/":"/vendor/"}}</script>
+</head>
+<body class="main">
+<header>
+  <h1>gg3d22d</h1>
+  <nav>
+    <button class="tab on" data-ws="main">Main</button>
+    <button class="tab" data-ws="vm">2D Viewmodels</button>
+  </nav>
+  <span id="tagline"></span>
+</header>
+
+<!-- ============ LEFT: what goes in and where it sits ============ -->
+<aside id="left">
+  <h2>Source</h2>
+  <details open><summary>Model</summary>
+    <label class="file"><span class="only-main">Base model (FBX / GLB / GLTF)</span><span class="only-vm">Arms + gun, or just a gun (FBX / GLB / GLTF)</span><input type="file" id="inBase" accept=".fbx,.glb,.gltf"></label>
+    <label class="file">Animation files, one per action<input type="file" id="inAnims" accept=".fbx,.glb,.gltf" multiple></label>
+    <label class="file">Loose textures / .bin files (only if not embedded)<input type="file" id="inExtra" multiple></label>
+    <div class="row only-vm"><button id="sample">Load sample rifle</button></div>
+    <div class="row"><label for="charName">Name</label><input type="text" id="charName" value="character" data-nosave></div>
+    <div id="modelInfo" class="info"></div>
+  </details>
+  <details class="only-vm" id="gWeapon"><summary>Weapon in hand</summary>
+    <label class="file">Separate gun file (only if the arms have no gun)<input type="file" id="inWeapon" accept=".fbx,.glb,.gltf"></label>
+    <div class="row"><label for="wpNode">Attach to</label><select id="wpNode" data-nosave></select></div>
+    <div class="row xyz"><label>Move %</label><input type="number" id="wpX" value="0" step="1" title="X"><input type="number" id="wpY" value="0" step="1" title="Y"><input type="number" id="wpZ" value="0" step="1" title="Z"></div>
+    <div class="row xyz"><label>Rotate</label><input type="number" id="wpRX" value="0" step="5" title="X"><input type="number" id="wpRY" value="0" step="5" title="Y"><input type="number" id="wpRZ" value="0" step="5" title="Z"></div>
+    <div class="row"><label for="wpScale">Scale</label><input type="number" id="wpScale" value="1" min="0.001" step="0.05"><button id="wpRemove">Remove</button></div>
+  </details>
+  <details class="only-vm" id="gParts"><summary>Hide parts</summary>
+    <div class="row"><label for="vmArms">Arms only</label><input type="checkbox" id="vmArms" data-nosave><span class="hint">cuts a full character down to arms</span></div>
+    <div class="hint">For anything else, untick meshes or shrink single bones away.</div>
+    <div id="meshList"></div>
+    <div class="row"><select id="boneSel" data-nosave></select><button id="boneHide">Hide bone</button></div>
+    <div id="boneChips"></div>
+  </details>
+
+  <h2>View</h2>
+  <details class="only-main" open><summary>Directions &amp; camera</summary>
+    <div class="row"><label for="dirs">Directions</label><select id="dirs"><option>4</option><option selected>8</option><option>16</option><option>32</option></select></div>
+    <div class="row"><label for="elev">Elevation</label><input type="range" id="elevR" min="0" max="89" step="0.5" value="30"><input type="number" id="elev" class="short" min="0" max="89" step="0.01" value="30"></div>
+    <div class="presets"><button data-e="0">Side 0</button><button data-e="26.57">2:1 pixel iso</button><button data-e="30">Iso 30</button><button data-e="35.26">True iso</button><button data-e="45">45</button><button data-e="60">Top-ish 60</button></div>
+    <div class="row"><label for="facing">Facing offset</label><input type="number" id="facing" value="0" step="1"></div>
+    <div class="hint">South = character faces the camera. Use the offset (degrees) if your model faces another way.</div>
+  </details>
+  <details class="only-main" open><summary>Framing</summary>
+    <div class="row"><label for="framing">Scale</label><select id="framing"><option value="shared" selected>Shared by all</option><option value="anim">Per animation</option></select></div>
+    <div class="row"><label for="padding">Padding %</label><input type="number" id="padding" value="4" min="0" max="50" step="1"></div>
+    <div class="row"><label for="zoom">Zoom</label><input type="number" id="zoom" value="1" min="0.1" max="4" step="0.05"></div>
+  </details>
+  <details class="only-vm" open><summary>First-person camera</summary>
+    <div class="row"><label for="vmFov">FOV</label><input type="range" id="vmFovR" min="20" max="120" step="1" value="65"><input type="number" id="vmFov" class="short" min="10" max="140" step="1" value="65" title="Horizontal field of view, in degrees"></div>
+    <div class="row"><label for="vmCam">Eye at</label><select id="vmCam" data-nosave></select></div>
+    <div class="row"><label for="vmFollow">Eye follows it</label><select id="vmFollow"><option value="none">No, stay still</option><option value="pos">Move only</option><option value="full">Move and turn</option></select></div>
+    <div class="row"><label for="vmHideCam">Hide eye bone</label><input type="checkbox" id="vmHideCam" data-nosave><span class="hint">stops the head blocking the view</span></div>
+    <div class="row"><label for="vmFwd">Model faces</label><select id="vmFwd"><option>+z</option><option>-z</option><option>+x</option><option>-x</option><option>+y</option><option>-y</option></select><label for="vmUp">up</label><select id="vmUp"><option>+y</option><option>+z</option><option>+x</option><option>-y</option><option>-z</option><option>-x</option></select></div>
+    <div class="row"><label for="vmNear">Near clip %</label><input type="number" id="vmNear" value="1" min="0.01" max="50" step="0.5"></div>
+  </details>
+  <details class="only-vm" open><summary>Gun placement</summary>
+    <div class="hint">Drag in the preview to move, Shift+drag to rotate, wheel for distance. Moves are % of gun size.</div>
+    <div class="row"><label for="vmX">Right</label><input type="range" id="vmXR" min="-100" max="100" step="0.5" value="0"><input type="number" id="vmX" class="short" value="0" step="0.5"></div>
+    <div class="row"><label for="vmY">Up</label><input type="range" id="vmYR" min="-100" max="100" step="0.5" value="0"><input type="number" id="vmY" class="short" value="0" step="0.5"></div>
+    <div class="row"><label for="vmZ">Forward</label><input type="range" id="vmZR" min="-100" max="200" step="0.5" value="0"><input type="number" id="vmZ" class="short" value="0" step="0.5"></div>
+    <div class="row xyz"><label>Pitch, yaw, roll</label><input type="number" id="vmRX" value="0" step="1" title="Pitch"><input type="number" id="vmRY" value="0" step="1" title="Yaw"><input type="number" id="vmRZ" value="0" step="1" title="Roll"></div>
+    <div class="row"><label for="vmScale">Scale</label><input type="number" id="vmScale" value="1" min="0.01" step="0.05"></div>
+    <div class="row"><label for="vmMirror">Left-handed</label><input type="checkbox" id="vmMirror"></div>
+    <div class="row"><button id="vmAuto">Auto place</button><button id="vmReset">Reset</button></div>
+  </details>
+  <details class="only-vm" open><summary>Muzzle &amp; shells</summary>
+    <div class="row"><label for="mzNode">Muzzle at</label><select id="mzNode" data-nosave></select></div>
+    <div class="row xyz"><label>Nudge px</label><input type="number" id="mzX" value="0" step="1" title="Right"><input type="number" id="mzY" value="0" step="1" title="Down"></div>
+    <div class="row"><label for="ejNode">Shells eject at</label><select id="ejNode" data-nosave></select></div>
+    <div class="row"><label for="mzFlash">Muzzle flash</label><select id="mzFlash"><option value="off">Off</option><option value="light">Light on gun only</option><option value="full">Light + flash</option></select></div>
+    <div class="row"><label for="mzSize">Flash size %</label><input type="range" id="mzSize" min="4" max="100" step="1" value="30"><input type="color" id="mzColor" value="#ffb040"></div>
+    <div class="row"><label for="mzLight">Flash light</label><input type="range" id="mzLight" min="0" max="12" step="0.1" value="3"></div>
+    <div class="hint">Set how many frames flash in the animation table. Both points are saved per frame in metadata.json.</div>
+  </details>
+</aside>
+
+<!-- ============ MIDDLE: preview and animations ============ -->
+<main>
+  <div id="viewWrap"><canvas id="view"></canvas><div id="viewMsg"></div></div>
+  <div class="bar" id="transport">
+    <select id="pvAnim" data-nosave></select>
+    <button id="play">Play</button>
+    <input type="range" id="pvFrame" min="0" max="0" value="0" data-nosave>
+    <span id="pvLabel" class="hint"></span>
+    <span class="gap"></span>
+    <label>Backdrop <select id="pvBg"><option value="checker">checker</option><option value="dark">dark</option><option value="light">light</option><option value="magenta">magenta</option><option value="scene" class="only-vm">game scene</option></select></label>
+    <label><input type="checkbox" id="pvGuides" checked> Guides</label>
+  </div>
+  <div class="bar" id="animBar">
+    <b>Animations</b>
+    <label for="fps">Sample rate</label><input type="number" id="fps" class="short" value="10" min="1" max="60"><button id="applyFps">Apply to all</button>
+    <span class="gap"></span>
+    <span class="only-vm">No animations? <select id="procSel" data-nosave></select> <button id="procAdd">Add move</button></span>
+  </div>
+  <div id="animPanel">
+    <table><thead><tr><th>Export</th><th>Name</th><th>Source</th><th>Length</th><th>Frames</th><th>ms/frame</th><th>Loop</th><th class="only-vm">Flash</th><th>Root motion</th><th>Tracks</th><th></th></tr></thead><tbody id="animBody"></tbody></table>
+    <div id="animEmpty" class="hint">No animations yet.</div>
+  </div>
+  <div id="log"></div>
+</main>
+
+<!-- ============ RIGHT: how it looks and what comes out ============ -->
+<aside id="right">
+  <h2>Look</h2>
+  <details open><summary>Canvas</summary>
+    <div class="row only-main"><label for="res">Sprite size</label><select id="res"><option>64</option><option selected>128</option><option>256</option><option>512</option></select></div>
+    <div class="row only-vm"><label for="vmPreset">Game screen</label><select id="vmPreset" data-nosave><option value="">Custom</option><option>320x200</option><option>320x240</option><option>512x384</option><option>640x400</option><option>640x480</option><option>800x600</option><option>640x360</option><option>1280x720</option></select></div>
+    <div class="row only-vm"><label>Width, height</label><input type="number" id="vmW" value="640" min="16" max="2048"><input type="number" id="vmH" value="480" min="16" max="2048"></div>
+    <div class="row only-vm"><label for="vmAspect">Pixels</label><select id="vmAspect"><option value="sq">Square</option><option value="43">Stretched to 4:3</option></select></div>
+    <div class="row"><label for="ss">Supersampling</label><select id="ss"><option value="1">1x</option><option value="2">2x</option><option value="4" selected>4x</option></select></div>
+  </details>
+  <details open><summary>Shading &amp; light</summary>
+    <div class="row"><label for="shading">Shading</label><select id="shading"><option value="lit">Lit (original)</option><option value="toon">Toon (3 bands)</option><option value="unlit">Unlit (texture)</option></select></div>
+    <div class="row"><label for="ambient">Ambient</label><input type="range" id="ambient" min="0" max="4" step="0.05" value="1.2"></div>
+    <div class="row"><label for="keyI">Key light</label><input type="range" id="keyI" min="0" max="8" step="0.05" value="2.6"></div>
+    <div class="row"><label for="keyAngle">Key angle</label><input type="range" id="keyAngle" min="-180" max="180" step="1" value="-40"></div>
+    <div class="row"><label for="reflect">Reflections</label><input type="range" id="reflect" min="0" max="3" step="0.05" value="0" title="Metal in GLB / GLTF files needs some of this, or it renders black"></div>
+    <div class="row"><label for="opaque">Force opaque</label><input type="checkbox" id="opaque" checked><span class="hint">fixes see-through FBX materials</span></div>
+  </details>
+  <details open><summary>Pixel art &amp; palette</summary>
+    <div class="row"><label for="pixel">Pixel-art mode</label><input type="checkbox" id="pixel"></div>
+    <div class="row px"><label for="ps">Pixel size</label><select id="ps"><option>1</option><option selected>2</option><option>4</option><option>8</option></select></div>
+    <div class="row px"><label for="down">Downscale</label><select id="down"><option value="nearest" selected>Nearest neighbor</option><option value="smooth">Area average</option></select></div>
+    <div class="row px"><label for="hardAlpha">Hard alpha</label><input type="checkbox" id="hardAlpha" checked></div>
+    <div class="row px"><label for="outline">Outline</label><input type="checkbox" id="outline"><input type="color" id="outlineColor" value="#140c1c"></div>
+    <div class="row"><label for="palette">Palette colors</label><select id="palette"><option value="0" selected>Off</option><option>4</option><option>8</option><option>16</option><option>32</option><option>64</option><option>128</option><option>256</option></select></div>
+    <div class="hint">One palette is shared by every frame of every animation.</div>
+  </details>
+
+  <h2>Output</h2>
+  <details class="only-vm" open><summary>Sheet</summary>
+    <div class="row"><label for="vmTrim">Trim empty space</label><select id="vmTrim"><option value="screen">No, full screen</option><option value="anim">Per animation</option><option value="shared">Same box for all</option></select></div>
+    <div class="row"><label for="vmCols">Columns</label><input type="number" id="vmCols" value="0" min="0" max="64"><span class="hint">0 = auto</span></div>
+  </details>
+  <details open><summary>Files</summary>
+    <div class="checks"><label><input type="checkbox" id="wFrames" checked> Frame PNGs</label><label><input type="checkbox" id="wGifs" checked> GIF previews</label><label><input type="checkbox" id="wContact" checked> Contact sheet</label></div>
+    <div class="row"><label for="outDir">Subfolder</label><input type="text" id="outDir" value="output"></div>
+    <div class="row"><label>Save in</label><button id="pickDir">Choose folder</button></div>
+    <div id="outRoot" class="info"></div>
+  </details>
+  <div id="bakeBox">
+    <div class="row"><button class="hot" id="bakeDir">Bake to folder</button><button class="hot" id="bakeZip">Bake to ZIP</button></div>
+    <progress id="prog" value="0" max="1"></progress>
+    <div class="info" id="progText"></div>
+    <button id="openOut" hidden>Open output folder</button>
+  </div>
+</aside>
+<script type="module" src="/app.js"></script>
+</body>
+</html>
