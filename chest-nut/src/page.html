@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>chest nut</title>
+<link rel="icon" id="icon" href="data:,">
+<style>
+/*CSS*/
+</style>
+</head>
+<body>
+<header>
+  <h1><img id="logo" alt=""> Chest Nut</h1>
+  <div id="next"><span id="nextText">Next chest 1:00</span><i><b id="nextBar"></b></i></div>
+  <div id="open">Tab open 0m</div>
+  <button id="mute" aria-pressed="false">Sound on</button>
+</header>
+<main>
+  <section id="yard" aria-label="Chests">
+    <canvas id="field"></canvas>
+    <div id="count"><b id="num">(0)</b><span id="numText">chests waiting</span></div>
+    <div id="away" role="status"></div>
+    <div id="haul" hidden></div>
+    <div id="acts">
+      <button id="pop1">Pop 1</button>
+      <button id="popAll" class="go">Pop them all</button>
+    </div>
+  </section>
+  <aside>
+    <nav role="tablist">
+      <button role="tab" data-tab="stash" aria-selected="true">Stash</button>
+      <button role="tab" data-tab="peen" aria-selected="false">E-peen</button>
+      <button role="tab" data-tab="brags" aria-selected="false">Brags</button>
+    </nav>
+    <div class="pane" id="stash">
+      <div id="grid"></div>
+      <div id="info"></div>
+    </div>
+    <div class="pane" id="peen" hidden>
+      <div id="rank"></div>
+      <div id="build">
+        <canvas id="tower" aria-label="Your monument"></canvas>
+        <div id="pieces"></div>
+      </div>
+    </div>
+    <div class="pane" id="brags" hidden>
+      <div id="stats"></div>
+      <div class="row"><button id="card">Save brag card</button><button id="copy">Copy brag</button></div>
+      <div id="bragList"></div>
+      <div class="row"><button id="exp">Copy save code</button><button id="imp">Load save code</button><button id="wipe">Start over</button></div>
+    </div>
+  </aside>
+</main>
+<div id="toasts" role="status"></div>
+<div id="asleep" hidden><p>Chest Nut is open in another tab. That one gets the chests.</p><button id="wake">Use this tab instead</button></div>
+<script>
+/*JS*/
+</script>
+</body>
+</html>
