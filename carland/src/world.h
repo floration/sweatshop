@@ -5,7 +5,7 @@
 //   here     160 m chunks, meshed on worker threads at two levels of detail, with collision and physics data. Roads ride a
 //            smooth "base" height and the terrain is cut and filled to meet them; motorways run above on their own decks
 #pragma once
-#include "roads.h"
+#include "town.h"
 #include <thread>
 #include <mutex>
 #include <condition_variable>
@@ -161,7 +161,7 @@ static vec3 groundColor(double x, double z, const Bio& b, float h, float base, f
         // town blocks are bright play-mat lawns between the roads
         vec3 u = mix(V(0.1f, 0.3f, 0.2f), V(0.14f, 0.36f, 0.22f), vnoise(x / 30.0, z / 30.0, g_seed + 71));   // deep green lawns
         // and the busy districts are paved, each in its own shade
-        Zone zn = zoneAt(x, z, b); float gr = 0.9f + 0.2f * vnoise(x / 18.0, z / 18.0, g_seed + 72);
+        Zone zn = townZone(x, z, b); float gr = 0.9f + 0.2f * vnoise(x / 18.0, z / 18.0, g_seed + 72);
         if (zn == Z_DOWNTOWN) { u = V(0.33f, 0.33f, 0.34f) * gr; sf = SF_CONCRETE; } else if (zn == Z_SHOPS) { u = V(0.42f, 0.38f, 0.33f) * gr; sf = SF_CONCRETE; } else if (zn == Z_WORKS) { u = V(0.31f, 0.28f, 0.24f) * gr; sf = SF_DIRT; }
         else if (zn == Z_FLATS) u = mix(u, V(0.33f, 0.34f, 0.27f), 0.45f);
         c = mix(c, u, uw);
@@ -373,6 +373,11 @@ static void buildChunk(ChunkData& cd) {
     auto rampFlat = [&](float lx, float lz, float h) { for (const Ramp& r : ramps) { float s, t; rampLocal(r, lx, lz, s, t);
             float ds = s < -RUNUP ? -RUNUP - s : s > r.len + 2 ? s - r.len - 2 : 0, dtt = tmax(0.0f, fabsf(t) - (r.wid * 0.5f + RAMP_TAPER + 1)), dd = sqrtf(ds * ds + dtt * dtt);
             if (dd < FLAT) h = lerpf(r.y, h, smooth(0, FLAT, dd)); } return h; };
+    // ---- the lots around here, from every superblock that reaches into this chunk
+    std::vector<Face*> faces; piecesIn(ox - 60, oz - 60, ox + CHUNK + 60, oz + CHUNK + 60, &faces, 0); std::vector<const Lot*> lots;
+    for (Face* f : faces) { makeLots(*f); for (const Lot& l : f->lots) { float lx = (float)(l.c.x - ox), lz = (float)(l.c.z - oz), r = len2d(l.hx, l.hz) + 6; if (lx < -r || lz < -r || lx > CHUNK + r || lz > CHUNK + r) continue;
+        bool ok = true; for (const Pad& p : pads) if (len2d(lx - p.x, lz - p.z) < p.r + len2d(l.hx, l.hz) * 0.8f) ok = false; if (ok) lots.push_back(&l); } }
+    auto inLot = [&](const Lot& l, float lx, float lz, float m, float* v = 0) { float dx = lx - (float)(l.c.x - ox), dz = lz - (float)(l.c.z - oz), c = cosf(l.yaw), s = sinf(l.yaw), a = dx * c + dz * s, b = -dx * s + dz * c; if (v) *v = b; return fabsf(a) < l.hx + m && fabsf(b) < l.hz + m; };
     // ---- terrain grid (with a one-cell border for normals)
     const int N = fine ? FINE_N : COARSE_N; const float step = (float)CHUNK / N; const int G = N + 3;
     std::vector<float> hh(G * G), rd(G * G); std::vector<vec3> colg(G * G); std::vector<u8> sfg(G * G); float minH = 1e9f;
@@ -381,7 +386,9 @@ static void buildChunk(ChunkData& cd) {
         Bio b = bioAt(wx, wz); float base = baseH(wx, wz, b), raw = base + detailH(wx, wz, b);
         float d, h = shapeLand(lx, lz, raw, d);
         if (!ramps.empty()) h = rampFlat(lx, lz, h);
-        hh[j * G + i] = h; rd[j * G + i] = d; int sf; colg[j * G + i] = groundColor(wx, wz, b, h, base, d, &sf); sfg[j * G + i] = (u8)sf;
+        hh[j * G + i] = h; rd[j * G + i] = d; int sf; colg[j * G + i] = groundColor(wx, wz, b, h, base, d, &sf);
+        for (const Lot* l : lots) if (l->kind == LT_STORE && inLot(*l, lx, lz, 1.5f)) { colg[j * G + i] = V(0.21f, 0.21f, 0.22f); sf = SF_CONCRETE; break; }   // a car park
+        sfg[j * G + i] = (u8)sf;
         if (i >= 1 && j >= 1 && i <= N + 1 && j <= N + 1) minH = tmin(minH, h);
     }
     MB mb; mb.v = &cd.verts;
@@ -490,94 +497,52 @@ static void buildChunk(ChunkData& cd) {
         if (p.type == POI_GARAGE) { float gx = lx + 12, gz = lz + 14; if (gx >= 0 && gx < CHUNK && gz >= 0 && gz < CHUNK) garageBuilding(mb, gx, gz, p.y, bx, lamps); }
         if (p.type == POI_VISTA && lx >= 0 && lx < CHUNK && lz >= 0 && lz < CHUNK) vistaSign(mb, lx + 4, p.y, lz + 4);
     }
-    // ---- towns: each grid square whose middle is in this chunk is built up according to its zone
-    int gi0, gj0, gi1, gj1; gridRange(ox, oz, ox + CHUNK, oz + CHUNK, gi0, gj0, gi1, gj1);
-    for (int lj = gj0; lj <= gj1; lj++) for (int li = gi0; li <= gi1; li++) {
-        DP mid = gridToWorld(li + 0.5, lj + 0.5); if (mid.x < ox || mid.x >= ox + CHUNK || mid.z < oz || mid.z >= oz + CHUNK) continue;
-        Bio b = bioAt(mid.x, mid.z); if (b.urban <= SUB_T || baseH(mid.x, mid.z, b) < 1) continue; Zone zone = zoneAt(mid.x, mid.z, b); int mi = fmodi(li, MW_GAP), mj = fmodi(lj, MW_GAP);
-        if (mi == MW_AT || mi == MW_AT - 1 || mj == MW_AT || mj == MW_AT - 1 || cloverSquare(li >> 3, lj >> 3)) zone = Z_PARK;   // just trees beside the motorways
-        u32 s = hash2(li, lj, g_seed + 80) | 1;
-        // each building or tree gets its own dice, since how many it rolls depends on the detail level and the layout mustn't
-        u32 subS = 1; auto sub = [&]() -> u32& { subS = rnd32(s) | 1; return subS; };
-        // the square is the bent quad between its four corners; u,v run 0..1 across it
-        DP P00 = latPos(li, lj), P10 = latPos(li + 1, lj), P01 = latPos(li, lj + 1), P11 = latPos(li + 1, lj + 1);
-        auto bil = [&](float u, float v) { double x = (P00.x * (1 - u) + P10.x * u) * (1 - v) + (P01.x * (1 - u) + P11.x * u) * v, z = (P00.z * (1 - u) + P10.z * u) * (1 - v) + (P01.z * (1 - u) + P11.z * u) * v; return V((float)(x - ox), 0, (float)(z - oz)); };
-        vec3 bc = bil(0.5f, 0.5f);
-        // each side's street as it really runs, sampled at a fraction f along it: point, and the normal pointing into this block
-        static const int SIDE_E[4][3] = { { 0, 0, 0 }, { 0, 1, 0 }, { 0, 0, 1 }, { 1, 0, 1 } };   // di, dj, dir
-        std::vector<DP> sp[4]; int sk[4];
-        for (int sd = 0; sd < 4; sd++) { int ei = li + SIDE_E[sd][0], ej = lj + SIDE_E[sd][1], ed = SIDE_E[sd][2]; sk[sd] = ledgeKind(ei, ej, ed); if (sk[sd]) ledgePts(ei, ej, ed, sp[sd]); }
-        float sl[4]; for (int sd = 0; sd < 4; sd++) sl[sd] = sk[sd] ? (float)lineLen(sp[sd]) : 0;
-        auto sideAt = [&](int sd, float f, vec3& P, vec3& N, float& endD) {
-            const std::vector<DP>& p = sp[sd]; int n = (int)p.size() - 1; float fi = f * n; int i = (int)clampf(floorf(fi), 0, (float)n - 1); float t = fi - i;
-            P = V((float)(p[i].x + (p[i + 1].x - p[i].x) * t - ox), 0, (float)(p[i].z + (p[i + 1].z - p[i].z) * t - oz)); vec3 T = norm(V((float)(p[i + 1].x - p[i].x), 0, (float)(p[i + 1].z - p[i].z)));
-            N = V(-T.z, 0, T.x); if (dot(N, bc - P) < 0) N = -N;
-            int ai = li + SIDE_E[sd][0], aj = lj + SIDE_E[sd][1], bi2 = ai + (SIDE_E[sd][2] == 0), bj2 = aj + (SIDE_E[sd][2] == 1); float L = sl[sd];
-            endD = 1e9f; if (latRound(ai, aj)) endD = f * L - roundR(ai, aj); if (latRound(bi2, bj2)) endD = tmin(endD, (1 - f) * L - roundR(bi2, bj2)); };
-        // a plot: half sizes hx (along the street) and hz, turned by yaw. It has to clear every road, stay in this square, and miss the plots already taken
-        struct Plot { vec3 c, ax, az; float hx, hz; }; std::vector<Plot> taken;
-        auto claim = [&](vec3 c, float yaw, float hx, float hz, float gap) {
-            Plot p = { V(c.x, 0, c.z), V(cosf(yaw), 0, sinf(yaw)), V(-sinf(yaw), 0, cosf(yaw)), hx, hz };
-            for (int e = 0; e < 4; e++) { float len = e < 2 ? hx : hz; int n = (int)(len / 4) + 1; for (int k = 0; k <= n; k++) { float a = -len + 2 * len * k / n; vec3 q = e < 2 ? p.c + p.ax * a + p.az * (e ? hz : -hz) : p.c + p.az * a + p.ax * (e == 3 ? hx : -hx); if (!roadClear(q.x, q.z, gap)) return false; } }
-            if (!roadClear(c.x, c.z, gap)) return false;
-            for (int k = 0; k < 4; k++) { vec3 q = p.c + p.ax * ((k & 1) ? hx : -hx) + p.az * ((k & 2) ? hz : -hz); double u, v; worldToGrid(ox + q.x, oz + q.z, u, v); u -= li; v -= lj;
-                if (u < (sk[2] ? -0.3 : 0.01) || u > (sk[3] ? 1.3 : 0.99) || v < (sk[0] ? -0.3 : 0.01) || v > (sk[1] ? 1.3 : 0.99)) return false; }
-            for (const Plot& o : taken) { vec3 d = o.c - p.c; bool apart = false; for (int k = 0; k < 4 && !apart; k++) { vec3 a = k == 0 ? p.ax : k == 1 ? p.az : k == 2 ? o.ax : o.az;
-                    float r = p.hx * fabsf(dot(p.ax, a)) + p.hz * fabsf(dot(p.az, a)) + o.hx * fabsf(dot(o.ax, a)) + o.hz * fabsf(dot(o.az, a)); if (fabsf(dot(d, a)) > r + 0.6f) apart = true; } if (!apart) return false; }
-            taken.push_back(p); return true; };
-        // the ground a plot stands on: its downhill corner, so on a slope it's dug in rather than left hanging
-        auto footing = [&](const Plot& p) { float y = 1e9f; for (int k = 0; k < 4; k++) { vec3 q = p.c + p.ax * ((k & 1) ? p.hx : -p.hx) + p.az * ((k & 2) ? p.hz : -p.hz); y = tmin(y, groundAtL(q.x, q.z)); } return y; };
-        // anything built between begin and end is turned to match the plot: mesh, collision boxes and lights alike
+    // ---- towns: whatever stands on each lot whose middle is in this chunk
+    for (const Lot* lp : lots) {
+        const Lot& l = *lp; vec3 lc = V((float)(l.c.x - ox), 0, (float)(l.c.z - oz)); if (lc.x < 0 || lc.x >= CHUNK || lc.z < 0 || lc.z >= CHUNK) continue;
+        u32 s = l.seed | 1; vec3 AX = V(cosf(l.yaw), 0, sinf(l.yaw)), AZ = V(-sinf(l.yaw), 0, cosf(l.yaw));   // along the street, and back from it
+        // the ground a building stands on: its downhill corner, so on a slope it's dug in rather than left hanging
+        auto footing = [&](vec3 c, float hx, float hz) { float y = 1e9f; for (int k = 0; k < 4; k++) { vec3 q = c + AX * ((k & 1) ? hx : -hx) + AZ * ((k & 2) ? hz : -hz); y = tmin(y, groundAtL(q.x, q.z)); } return y; };
+        // anything built between begin and end is turned to match the lot: mesh, collision boxes and lights alike
         size_t bn = 0, ln = 0; float cyaw = 0; vec3 cpos = V(0, 0, 0);
         auto begin = [&](vec3 c, float yaw) { mb.turn(c.x, c.z, yaw); cyaw = yaw; cpos = c; bn = cd.boxes.size(); ln = cd.lamps.size(); };
         auto end = [&]() { mb.unturn(); float c = cosf(cyaw), sn = sinf(cyaw); auto rot = [&](float& x, float& z) { float dx = x - cpos.x, dz = z - cpos.z; x = cpos.x + dx * c - dz * sn; z = cpos.z + dx * sn + dz * c; };
             for (size_t k = bn; k < cd.boxes.size(); k++) { Box2& q = cd.boxes[k]; float hx = (q.x1 - q.x0) * 0.5f, hz = (q.z1 - q.z0) * 0.5f, x = (q.x0 + q.x1) * 0.5f, z = (q.z0 + q.z1) * 0.5f; rot(x, z); q.x0 = x - hx; q.x1 = x + hx; q.z0 = z - hz; q.z1 = z + hz; q.c = c; q.s = sn; }
             for (size_t k = ln; k < cd.lamps.size(); k++) rot(cd.lamps[k].x, cd.lamps[k].z); };
-        // the turn that points a building's front (its -z side) at a street, given the way from the street into the plot
-        auto facing = [](vec3 N) { return atan2f(-N.x, N.z); };
-        float dense = smooth(CITY_T, CITY_T + 0.12f, b.urban);
-        if (zone == Z_PARK) {   // trees in clumps, with open lawns between
-            for (int k = 0; k < (fine ? 34 : 12); k++) { vec3 q = bil(rnd01(s), rnd01(s)); float r1 = rnd01(s), r2 = rnd01(s), sc = 0.9f + rnd01(s) * 0.6f; if (mapAt(MAP_GROVE, ox + q.x, oz + q.z, b.w) < 0.42f + r1 * 0.2f || !roadClear(q.x, q.z, 2.5f)) continue;
-                float gy = groundAtL(q.x, q.z); u32& ts = sub(); if (r2 < 0.3f) palm(mb, q.x, gy, q.z, sc, ts, cc, !fine); else if (r2 < 0.42f) pine(mb, q.x, gy, q.z, sc * 0.8f, ts, cc, !fine, false); else tree(mb, q.x, gy, q.z, sc, ts, cc, !fine); }
-        } else if (zone == Z_DOWNTOWN || zone == Z_WORKS) {   // big things filling the block: towers, or sheds and yards
-            bool works = zone == Z_WORKS; int split = works ? (rnd01(s) < 0.45f ? 1 : 2) : dense > 0.65f && rnd01(s) < 0.6f ? 1 : (rnd01(s) < 0.5f ? 2 : 4);
-            vec3 U = norm(bil(1, 0.5f) - bil(0, 0.5f)); float yaw = atan2f(U.z, U.x);
-            for (int q = 0; q < split; q++) {
-                float cu = split == 1 ? 0.5f : (q & 1) ? 0.69f : 0.31f, cv = split < 4 ? 0.5f : (q & 2) ? 0.69f : 0.31f; vec3 q0 = bil(cu, cv); float hx = (split == 1 ? 29.0f : 14.0f) - rnd01(s) * 2, hz = (split < 4 ? 29.0f : 14.0f) - rnd01(s) * 2; if (works) { hx *= 0.85f; hz *= 0.6f + rnd01(s) * 0.25f; }
-                bool ok = false; for (int tr = 0; tr < 4 && !ok; tr++) { ok = claim(q0, yaw, hx, hz, 1.5f); if (!ok) { hx *= 0.8f; hz *= 0.8f; } }
-                if (!ok || hx < 4 || hz < 4) { if (roadClear(q0.x, q0.z, 3)) tree(mb, q0.x, groundAtL(q0.x, q0.z), q0.z, 1.1f, sub(), cc, !fine); continue; }   // no room: a tree instead
-                float y = footing(taken.back()); begin(q0, yaw);
-                float th = 16 + rnd01(s) * 22; th += (0.25f + dense * dense) * (30 + rnd01(s) * 130) * (split == 1 ? 1.1f : 0.8f) * (hx * hz > 200 ? 1.0f : 0.6f);
-                if (works) warehouse(mb, q0.x, q0.z, y, hx, hz, sub(), bx, !fine); else tower(mb, q0.x, q0.z, y, hx, hz, th, sub(), bx, lamps, !fine);
-                end();
-            }
-            if (works) for (int k = 0; k < 5; k++) {   // the yard: silos and stacks of containers
-                vec3 q = bil(0.15f + rnd01(s) * 0.7f, 0.15f + rnd01(s) * 0.7f); float kind = rnd01(s), a = yaw + (rnd01(s) < 0.5f ? 0 : PI * 0.5f); static const vec3 BOXC[5] = { {0.62f,0.2f,0.14f}, {0.15f,0.33f,0.5f}, {0.72f,0.5f,0.15f}, {0.2f,0.42f,0.3f}, {0.55f,0.55f,0.53f} };
-                if (kind < 0.35f) { if (!claim(q, yaw, 3, 3, 1.5f)) continue; float y = footing(taken.back()), h = 9 + rnd01(s) * 6; mb.prism(V(q.x, y - 1, q.z), h + 1, 2.7f, 2.7f, fine ? 12 : 6, col3(0.72f, 0.71f, 0.67f), 12, false); mb.prism(V(q.x, y + h, q.z), 1.6f, 2.8f, 0.3f, fine ? 12 : 6, col3(0.55f, 0.55f, 0.55f), 12, true); if (cc) { Circ c = { q.x, q.z, 2.7f }; cc->push_back(c); } }
-                else { if (!claim(q, a, 6.1f, 1.3f, 1.5f)) continue; float y = footing(taken.back()); int n = 1 + (int)(rnd01(s) * 2.6f); begin(q, a); for (int m = 0; m < n; m++) { C3 bc2 = jitterC(BOXC[rnd32(s) % 5], s, 0.15f); mb.box(q.x, q.z, y + m * 2.6f - (m ? 0 : 1), y + m * 2.6f + 2.55f, 6.1f, 1.22f, 0, bc2, 8, bc2, 5); } if (bx) { Box2 k2 = { q.x - 6.1f, q.z - 1.22f, q.x + 6.1f, q.z + 1.22f, y + n * 2.6f }; bx->push_back(k2); } end(); }
-            }
-        } else for (int side = 0; side < 4; side++) {   // buildings in a row along each street, facing it
-            if (!sk[side]) continue; float L = sl[side], at = 12 + rnd01(s) * 5, rhw = roadHW(sk[side]);
-            while (at < L - 10) {
-                float hx, hz, set, hgt = 0; if (zone == Z_SHOPS) { hx = 5 + rnd01(s) * 4; hz = 6 + rnd01(s) * 3; set = 1.2f; hgt = 6 + rnd01(s) * 8 + dense * rnd01(s) * 14; }
-                else if (zone == Z_FLATS) { hx = 8 + rnd01(s) * 5; hz = 6 + rnd01(s) * 2; set = 3.5f; hgt = 11 + rnd01(s) * 9 + dense * rnd01(s) * 16; }
-                else { hx = 5.2f + rnd01(s) * 1.6f; hz = 4 + rnd01(s); set = 6 + rnd01(s) * 2; }
-                float mid2 = at + hx; at = mid2 + hx + (zone == Z_SHOPS ? 0.8f + (rnd01(s) < 0.2f ? 6 : 0) : zone == Z_FLATS ? 4 + rnd01(s) * 4 : 6 + rnd01(s) * 5); if (mid2 + hx > L - 6) break; if (rnd01(s) < (zone == Z_SUBURB ? 0.1f : 0.05f)) continue;
-                vec3 P, N; float endD; sideAt(side, mid2 / L, P, N, endD); if (endD < 8) continue; vec3 hp = P + N * (rhw + set + hz); float yaw = facing(N); if (!claim(hp, yaw, hx, hz, 0.8f)) continue;
-                float y = footing(taken.back()); begin(hp, yaw); int wall = zone == Z_FLATS || rnd01(s) < 0.6f ? 21 : 6; if (zone == Z_SUBURB) house(mb, hp.x, hp.z, y, hx, hz, 0, sub(), bx, !fine); else tower(mb, hp.x, hp.z, y, hx, hz, hgt, sub(), bx, lamps, !fine, wall, zone == Z_SHOPS ? 1.0f : 0.06f); end();
-                if (zone != Z_SHOPS && rnd01(s) < 0.6f) { vec3 tp = hp + N * (hz + 4) + V(-N.z, 0, N.x) * ((rnd01(s) - 0.5f) * 8); float ts = 0.8f + rnd01(s) * 0.4f; if (claim(tp, 0, 0.6f, 0.6f, 2)) tree(mb, tp.x, groundAtL(tp.x, tp.z), tp.z, ts, sub(), cc, !fine); }
-            }
+        static const vec3 BOXC[5] = { {0.62f,0.2f,0.14f}, {0.15f,0.33f,0.5f}, {0.72f,0.5f,0.15f}, {0.2f,0.42f,0.3f}, {0.55f,0.55f,0.53f} };
+        if (l.kind == LT_STORE) {   // a big shop at the back of the lot, its sign over the doors, and painted bays out front
+            float bd = storeDepth(l); vec3 c = lc + AZ * (l.hz - bd); float y = footing(c, l.hx, bd); C3 wall = jitterC(FACADES[rnd32(s) % 6], s, 0.15f), trim = jitterC(BOXC[rnd32(s) % 5], s, 0.2f), roof = col3(0.26f, 0.26f, 0.27f);
+            begin(c, l.yaw); mb.box(c.x, c.z, y - 3, y + l.h, l.hx, bd, 0, wall, 5, roof, 5); mb.box(c.x, c.z - bd - 0.6f, y + l.h - 1.7f, y + l.h + 0.5f, l.hx, 0.6f, 0, trim, 5, trim, 5, true); mb.quadN(V(c.x - l.hx * 0.7f, y + 0.1f, c.z - bd - 0.05f), V(c.x + l.hx * 0.7f, y + 0.1f, c.z - bd - 0.05f), V(c.x + l.hx * 0.7f, y + 3, c.z - bd - 0.05f), V(c.x - l.hx * 0.7f, y + 3, c.z - bd - 0.05f), V(0, 0, -1), col3(0.9f, 0.8f, 0.58f), 18);
+            mb.box(c.x, c.z - bd - 1.3f, y + l.h - 1.4f, y + l.h + 0.1f, l.hx * 0.4f, 0.1f, 0, col3(1, 0.6f, 0.2f), 20, trim, 5); if (bx) { Box2 k = { c.x - l.hx, c.z - bd, c.x + l.hx, c.z + bd, y + l.h }; bx->push_back(k); } if (lamps) { Lamp k = { c.x, y + 4.5f, c.z - bd - 3, 1 }; lamps->push_back(k); } end();
+            if (fine) { float z0 = -l.hz + 2, z1 = l.hz - 2 * bd - 6; int n = (int)(l.hx * 2 / 2.9f); for (int k = 0; k <= n; k++) for (int q = 0; q < 2; q++) { float u = -l.hx + 0.3f + k * 2.9f, v0 = q ? z1 - 4.6f : z0, v1 = q ? z1 : z0 + 4.6f; if (u > l.hx - 0.2f || (q && z1 - z0 < 14)) continue; if (!q && fabsf(u) < 4) continue;   /* a gap to drive in by */
+                vec3 a = lc + AX * u + AZ * v0, b2 = lc + AX * u + AZ * v1; a.y = groundAtL(a.x, a.z) + 0.13f; b2.y = groundAtL(b2.x, b2.z) + 0.13f; vec3 w = AX * 0.1f; mb.quadN(a - w, b2 - w, b2 + w, a + w, V(0, 1, 0), col3(0.85f, 0.85f, 0.82f), 4); } }
         }
-        if (zone == Z_FLATS || zone == Z_SUBURB) for (int k = 0; k < 3; k++) { vec3 q = bil(0.25f + rnd01(s) * 0.5f, 0.25f + rnd01(s) * 0.5f); float ts = 0.9f + rnd01(s) * 0.5f; if (claim(q, 0, 1, 1, 3)) tree(mb, q.x, groundAtL(q.x, q.z), q.z, ts, sub(), cc, !fine); }
-        if (fine) for (int side = 0; side < 4; side++) {   // street lights along the pavement
-            int k = sk[side]; if (!hasPavement(k)) continue; int n = k == RD_LANE ? 1 : 3;
-            for (int q = 0; q < n; q++) { vec3 P, N; float endD; sideAt(side, n == 1 ? 0.5f : 0.22f + q * 0.28f, P, N, endD); if (endD < 12) continue; vec3 l = P + N * (k == RD_LANE ? roadHW(k) + 0.7f : roadHW(k) - 1.2f); if (kerbClear(l.x, l.z, 0.4f)) streetLamp(mb, l.x, groundAtL(l.x, l.z), l.z, -N.x, -N.z, cc, lamps); }
-        }
+        else if (l.kind == LT_SILO) { float y = footing(lc, l.hx, l.hz); mb.prism(V(lc.x, y - 1, lc.z), l.h + 1, 2.7f, 2.7f, fine ? 12 : 6, col3(0.72f, 0.71f, 0.67f), 12, false); mb.prism(V(lc.x, y + l.h, lc.z), 1.6f, 2.8f, 0.3f, fine ? 12 : 6, col3(0.55f, 0.55f, 0.55f), 12, true); if (cc) { Circ c = { lc.x, lc.z, 2.7f }; cc->push_back(c); } }
+        else { float y = footing(lc, l.hx, l.hz); begin(lc, l.yaw);
+            if (l.kind == LT_HOUSE) house(mb, lc.x, lc.z, y, l.hx, l.hz, 0, s, bx, !fine);
+            else if (l.kind == LT_SHED) warehouse(mb, lc.x, lc.z, y, l.hx, l.hz, s, bx, !fine);
+            else if (l.kind == LT_BOXES) { int n = 1 + (int)(rnd01(s) * 2.6f); for (int m = 0; m < n; m++) { C3 bc2 = jitterC(BOXC[rnd32(s) % 5], s, 0.15f); mb.box(lc.x, lc.z, y + m * 2.6f - (m ? 0 : 1), y + m * 2.6f + 2.55f, 6.1f, 1.22f, 0, bc2, 8, bc2, 5); } if (bx) { Box2 k = { lc.x - 6.1f, lc.z - 1.22f, lc.x + 6.1f, lc.z + 1.22f, y + n * 2.6f }; bx->push_back(k); } }
+            else if (l.kind == LT_TOWER) tower(mb, lc.x, lc.z, y, l.hx, l.hz, l.h, s, bx, lamps, !fine);
+            else { int wall = l.kind == LT_FLATS || rnd01(s) < 0.6f ? 21 : 6; tower(mb, lc.x, lc.z, y, l.hx, l.hz, l.h, s, bx, lamps, !fine, wall, l.kind == LT_SHOP ? 1.0f : 0.06f); }
+            end(); }
     }
-    // roundabout islands: a kerbed lawn with flowers round a fountain (or one big tree)
-    for (int j = gj0; j <= gj1; j++) for (int i = gi0; i <= gi1; i++) {
-        if (!latRound(i, j)) continue; DP c = latPos(i, j); float lx = (float)(c.x - ox), lz = (float)(c.z - oz); if (lx < 0 || lx >= CHUNK || lz < 0 || lz >= CHUNK) continue;
-        float ir = roundR(i, j) - roadHW(latLevel(i, j) == 2 ? RD_STREET : RD_LANE) - 0.3f, y = roadY(c.x, c.z); u32 s = hash2(i, j, g_seed + 46) | 1; const int SG = 28;
+    // ---- trees in town: clumps in the parks and beside the motorways, back gardens in the suburbs, the odd one elsewhere
+    if (urbanW(bioAt(ox + 80, oz + 80)) > 0 || !lots.empty()) for (int j = 0; j < 16; j++) for (int i = 0; i < 16; i++) {
+        u32 s = hash2(cx * 16 + i, cz * 16 + j, g_seed + 81) | 1; float lx = (i + rnd01(s)) * 10, lz = (j + rnd01(s)) * 10, r1 = rnd01(s), r2 = rnd01(s), sc = 0.8f + rnd01(s) * 0.6f; if (!fine && r2 * 7 - floorf(r2 * 7) > 0.5f) continue; if (r1 > 0.75f) continue;
+        Bio b = bioAt(ox + lx, oz + lz); if (b.urban <= SUB_T) continue; Zone zn = townZone(ox + lx, oz + lz, b); float clump = smooth(0.42f, 0.6f, mapAt(MAP_GROVE, ox + lx, oz + lz, b.w)), dens = zn == Z_PARK ? 0.05f + 0.7f * clump : zn == Z_SUBURB ? 0.16f + 0.2f * clump : zn == Z_FLATS ? 0.12f : 0.03f; if (mwKeepOut(ox + lx, oz + lz)) dens = 0.45f * clump;
+        if (r1 > dens || !roadClear(lx, lz, 2.5f)) continue; bool ok = true; for (const Lot* l : lots) if (inLot(*l, lx, lz, 1.6f)) { ok = false; break; } if (!ok) continue; float gy = groundAtL(lx, lz); if (gy < 1.2f) continue;
+        if (r2 < 0.3f) palm(mb, lx, gy, lz, sc, s, cc, !fine); else if (r2 < 0.42f) pine(mb, lx, gy, lz, sc * 0.8f, s, cc, !fine, false); else tree(mb, lx, gy, lz, sc, s, cc, !fine);
+    }
+    if (fine) for (const RoadLine& r : lines) {   // street lights along the pavement, one side then the other
+        if (!hasPavement(r.kind) || r.ring) continue; float step2 = r.kind == RD_LANE ? 58.0f : 40.0f, next = 24, acc = 0; int sd = 1;
+        for (size_t k = 1; k < r.p.size(); k++) { float L = (float)dist2d(r.p[k - 1], r.p[k]); while (next < acc + L) { DP p = mixDP(r.p[k - 1], r.p[k], (next - acc) / L); vec3 T = V((float)(r.p[k].x - r.p[k - 1].x) / L, 0, (float)(r.p[k].z - r.p[k - 1].z) / L), N = V(-T.z, 0, T.x) * (float)sd; next += step2; sd = -sd;
+                vec3 l = V((float)(p.x - ox), 0, (float)(p.z - oz)) + N * (r.kind == RD_LANE ? r.hw + 0.7f : r.hw - 1.2f); if (l.x < 0 || l.x >= CHUNK || l.z < 0 || l.z >= CHUNK || !kerbClear(l.x, l.z, 0.4f)) continue; bool ok = true; for (const Lot* q : lots) if (inLot(*q, l.x, l.z, 0.2f)) { ok = false; break; } if (ok) streetLamp(mb, l.x, groundAtL(l.x, l.z), l.z, -N.x, -N.z, cc, lamps); }
+            acc += L; }
+    }
+    // roundabout islands: a kerbed lawn with flowers round a fountain (or one big tree). A cul-de-sac's turning circle has a small one
+    for (const Face* f : faces) for (size_t fi = 0; fi < f->n.size(); fi++) {
+        const FNode& fnode = f->n[fi]; if (!fnode.on || !fnode.round) continue; DP c = fnode.p; float lx = (float)(c.x - ox), lz = (float)(c.z - oz); if (lx < 0 || lx >= CHUNK || lz < 0 || lz >= CHUNK) continue;
+        int i = (int)floor(c.x), j = (int)floor(c.z); float ir = fnode.R - roadHW(fnode.R > 15 ? RD_STREET : RD_LANE) - 0.3f, y = roadY(c.x, c.z); u32 s = hash2(i, j, g_seed + 46) | 1; const int SG = 28;
         // the kerb and lawn follow the road's slope round the ring (towns are hilly)
         float ry[SG + 1]; for (int k = 0; k <= SG; k++) { float a = k * 2 * PI / SG; ry[k] = roadY(c.x + cosf(a) * ir, c.z + sinf(a) * ir); }
         for (int k = 0; k < SG; k++) { float a0 = k * 2 * PI / SG, a1 = (k + 1) * 2 * PI / SG; vec3 p0 = V(lx + cosf(a0) * ir, 0, lz + sinf(a0) * ir), p1 = V(lx + cosf(a1) * ir, 0, lz + sinf(a1) * ir);
@@ -587,7 +552,8 @@ static void buildChunk(ChunkData& cd) {
         if (cc) { Circ k = { lx, lz, ir }; cc->push_back(k); }
         static const vec3 FL[4] = { { 0.9f, 0.2f, 0.2f }, { 0.95f, 0.8f, 0.15f }, { 0.95f, 0.5f, 0.75f }, { 0.95f, 0.95f, 0.95f } };
         int nf = fine ? 10 : 4; for (int k = 0; k < nf; k++) { float a = k * 2 * PI / nf + rnd01(s) * 0.3f, rr = ir * (0.62f + rnd01(s) * 0.2f); mb.blob(V(lx + cosf(a) * rr, y + 0.45f, lz + sinf(a) * rr), 0.7f, 0.45f, 0.7f, colv(FL[k % 4]), 15, s); }
-        if (hash2(i, j, g_seed + 47) % 3) {   // the fountain
+        if (ir < 5) tree(mb, lx, y + 0.2f, lz, 0.9f, s, 0, !fine);
+        else if (hash2(i, j, g_seed + 47) % 3) {   // the fountain
             mb.prism(V(lx, y + 0.2f, lz), 0.6f, 3.2f, 3.2f, 16, col3(0.75f, 0.74f, 0.7f), 5, true);
             mb.prism(V(lx, y + 0.72f, lz), 0.02f, 2.9f, 2.9f, 16, col3(0.25f, 0.55f, 0.8f), 2, true);
             mb.prism(V(lx, y + 0.7f, lz), 1.8f, 0.35f, 0.25f, 8, col3(0.75f, 0.74f, 0.7f), 5, false);
@@ -620,7 +586,7 @@ static void buildChunk(ChunkData& cd) {
             float lx = 30 + rnd01(rs) * 100, lz = 30 + rnd01(rs) * 100;
             if (roadClear(lx, lz, 16)) { float y = groundAtL(lx, lz); house(mb, lx, lz, y, 6, 5, 0, rs, bx, !fine);
                 float bxl = lx + 20, bzl = lz + 4; if (roadClear(bxl, bzl, 10)) { float by = groundAtL(bxl, bzl); C3 red = col3(0.58f, 0.16f, 0.12f); mb.box(bxl, bzl, by - 1, by + 7, 7, 5, 0, red, 8, red, 8); mb.gable(bxl, bzl, by + 7, by + 11, 7, 5, false, col3(0.3f, 0.3f, 0.32f), 9, red, 8); if (bx) { Box2 b = { bxl - 7, bzl - 5, bxl + 7, bzl + 5, by + 11 }; bx->push_back(b); }
-                    if (fine) { mb.prism(V(bxl + 10, by - 0.5f, bzl - 2), 13, 2.6f, 2.6f, 10, col3(0.75f, 0.75f, 0.72f), 12, false); mb.prism(V(bxl + 10, by + 12.5f, bzl - 2), 2.2f, 2.7f, 0.3f, 10, col3(0.6f, 0.6f, 0.62f), 12, false); if (cc) { Circ c = { bxl + 10, bzl - 2, 2.6f }; cc->push_back(c); } } } }
+                    if (fine && roadClear(bxl + 10, bzl - 2, 4)) { mb.prism(V(bxl + 10, by - 0.5f, bzl - 2), 13, 2.6f, 2.6f, 10, col3(0.75f, 0.75f, 0.72f), 12, false); mb.prism(V(bxl + 10, by + 12.5f, bzl - 2), 2.2f, 2.7f, 0.3f, 10, col3(0.6f, 0.6f, 0.62f), 12, false); if (cc) { Circ c = { bxl + 10, bzl - 2, 2.6f }; cc->push_back(c); } } } }
         }
     }
     // ---- knockable props (fine level only; the game draws and simulates them)
@@ -658,7 +624,7 @@ struct World {
     // job system
     struct Job { int cx, cz, lod; u32 gen; };
     std::vector<Job> jobs; std::vector<ChunkData*> done; std::unordered_set<u64> pendingFine, pendingCoarse, pendingTile;
-    std::mutex mx; std::condition_variable cv; std::vector<std::thread> threads; std::atomic<bool> quit; std::atomic<int> pcx, pcz; u32 gen;
+    std::mutex mx; std::condition_variable cv, idle; int active = 0; std::vector<std::thread> threads; std::atomic<bool> quit; std::atomic<int> pcx, pcz; u32 gen;
     Renderer* R;
     void start(Renderer* r, int most = 6) {
         R = r; quit = false; gen = 1; pcx = pcz = 0; int n = (int)std::thread::hardware_concurrency(); n = tmax(1, tmin(n - 1, most));
@@ -671,13 +637,15 @@ struct World {
             Job j;
             { std::unique_lock<std::mutex> l(mx); cv.wait(l, [this]() { return quit || !jobs.empty(); }); if (quit) return;
               int bi = 0; float bd = 1e9f; int px = pcx, pz = pcz; for (size_t i = 0; i < jobs.size(); i++) { float d = (float)((jobs[i].cx - px) * (jobs[i].cx - px) + (jobs[i].cz - pz) * (jobs[i].cz - pz)) + (jobs[i].lod == 0 ? -6.0f : 0) + (jobs[i].lod == 2 ? 40.0f : 0); if (d < bd) { bd = d; bi = (int)i; } }
-              j = jobs[bi]; jobs[bi] = jobs.back(); jobs.pop_back(); }
+              j = jobs[bi]; jobs[bi] = jobs.back(); jobs.pop_back(); active++; }
             ChunkData* cd = new ChunkData(); cd->cx = j.cx; cd->cz = j.cz; cd->lod = j.lod; cd->gen = j.gen;
             if (j.lod == 2) { cd->lod = 0; buildChunk(*cd); cd->lod = 2; cd->verts.clear(); cd->verts.shrink_to_fit(); }
             else buildChunk(*cd);
-            { std::lock_guard<std::mutex> l(mx); done.push_back(cd); }
+            { std::lock_guard<std::mutex> l(mx); done.push_back(cd); active--; } idle.notify_all();
         }
     }
+    // drop the queue and wait for the chunks being built right now. Call before changing g_seed: half a chunk from each of two worlds crashes
+    void settle() { std::unique_lock<std::mutex> l(mx); jobs.clear(); idle.wait(l, [this]() { return active == 0; }); }
     void enqueue(int cx, int cz, int lod) { Job j = { cx, cz, lod, gen }; { std::lock_guard<std::mutex> l(mx); jobs.push_back(j); } cv.notify_one(); }
     void clearAll() {
         { std::lock_guard<std::mutex> l(mx); jobs.clear(); for (ChunkData* d : done) delete d; done.clear(); gen++; }

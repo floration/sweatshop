@@ -8,7 +8,7 @@
 enum { RC_DEADEND, RC_LOOSE, RC_NOBACK, RC_CUTOFF, RC_CROSS, RC_TOUCH, RC_LOWBRIDGE, RC_SHARP, RC_STEEP, RC_BLOCKED, RC_COUNT };
 static const char* RC_NAME[RC_COUNT] = { "dead ends", "loose ends", "one-way streets", "cut-off nodes", "crossings without a junction", "roads touching", "low bridges", "sharp junctions (<35 deg)", "steep roads", "things standing on a road" };
 struct RoadCheck {
-    int bad[RC_COUNT] = {}, corners = 0, streets = 0, ramps = 0, chunks = 0, things = 0; double kmStreet = 0, kmMotor = 0;
+    int bad[RC_COUNT] = {}, corners = 0, culs = 0, streets = 0, ramps = 0, chunks = 0, things = 0; double kmStreet = 0, kmMotor = 0;
     float minAngle = 180, minClear = 1e9f, gradeS = 0, gradeM = 0, gradeR = 0; std::vector<std::string> notes;
     void fail(int what, double x, double z, const char* fmt, ...) {
         bad[what]++; if (bad[what] > 3) return; char b[256], c[400]; va_list a; va_start(a, fmt); vsnprintf(b, sizeof b, fmt, a); va_end(a);
@@ -25,15 +25,15 @@ static double segSeg(DP a, DP b, DP c, DP d, double& s, double& t) {
 static void checkArea(double cx, double cz, double R, bool solid, RoadCheck& C) {
     GraphCache gc; struct E { GEdge e; NodeId from; std::vector<DP> p; }; std::vector<E> es; std::unordered_set<u64> seen; std::vector<GEdge> ed;
     int i0, j0, i1, j1; gridRange(cx - R, cz - R, cx + R, cz + R, i0, j0, i1, j1); std::vector<NodeId> nodes;
-    for (int j = j0; j <= j1; j++) for (int i = i0; i <= i1; i++) if (cornerAt(i, j).deg) { NodeId n = { 1, i, j }; nodes.push_back(n); }
+    nodesIn(cx - R, cz - R, cx + R, cz + R, nodes);
     for (int axis = 0; axis < 2; axis++) { int a0 = axis ? j0 : i0, a1 = axis ? j1 : i1, c0 = axis ? i0 : j0, c1 = axis ? i1 : j1;
-        for (int line = fdiv(c0, MW_GAP); mwLine(line) <= c1; line++) { if (mwLine(line) < c0) continue; for (int g = fdiv(a0, MW_GAP) * 8; slotPos(g) <= a1; g++) if (slotPos(g) >= a0) for (int s = -1; s <= 1; s += 2) nodes.push_back(mwNode(axis, line, s, g)); } }
+        for (int line = fdiv(c0, MW_GAP); mwLine(line) <= c1; line++) { if (mwLine(line) < c0) continue; for (int g = fdiv(a0, MW_GAP) * 8; slotPos(axis, line, g) <= a1; g++) if (slotPos(axis, line, g) >= a0) for (int s = -1; s <= 1; s += 2) nodes.push_back(mwNode(axis, line, s, g)); } }
     // the graph against the geometry
     for (const NodeId& n : nodes) {
-        DP np = nodePos(n); edgesOf(n, ed); std::vector<float> ang; if (n.t == 1) { C.corners++; if (cornerAt(n.i, n.j).deg < 2) C.fail(RC_DEADEND, np.x, np.z, "corner %d,%d", n.i, n.j); }
+        DP np = nodePos(n); edgesOf(n, ed); std::vector<float> ang; float RR = 0; if (n.t) { C.corners++; Corner c = cornerOf(n); if (c.deg < 2) { if (c.round && c.deg == 1) C.culs++; else C.fail(RC_DEADEND, np.x, np.z, "type %d node %d,%d", n.t, n.i, n.j); } }   /* a road may only end in a cul-de-sac's turning circle */
         for (const GEdge& e : ed) {
             E q; q.e = e; q.from = n; edgePts(e, q.p, false); fillY(q.p); DP a = q.p.front(), b = q.p.back(), tp = nodePos(e.to);
-            auto loose = [&](NodeId m, DP mp, DP at) { double d = dist2d(mp, at); if (m.t == 1 && latRound(m.i, m.j)) return fabs(d - roundR(m.i, m.j)) > 1.0; return d > (e.hwy ? 2.6 : 0.5) || fabsf(at.y - (m.t == 1 ? roadY(mp.x, mp.z) : mp.y)) > (e.hwy ? 0.8f : 0.3f); };
+            auto loose = [&](NodeId m, DP mp, DP at) { double d = dist2d(mp, at); float r; if (isRound(m, r)) return fabs(d - r) > 1.0; return d > (e.hwy ? 2.6 : 0.5) || fabsf(at.y - (m.t ? roadY(mp.x, mp.z) : mp.y)) > (e.hwy ? 0.8f : 0.3f); };
             if (loose(n, np, a)) C.fail(RC_LOOSE, a.x, a.z, "kind %d starts %.1f m from its node, %.1f m up", e.kind, dist2d(np, a), a.y - np.y);
             if (loose(e.to, tp, b)) C.fail(RC_LOOSE, b.x, b.z, "kind %d ends %.1f m from its node, %.1f m up", e.kind, dist2d(tp, b), b.y - tp.y);
             if (!e.hwy) { std::vector<GEdge> back; edgesOf(e.to, back); bool ok = false; for (const GEdge& r : back) if (r.to == n && !r.hwy) ok = true; if (!ok) C.fail(RC_NOBACK, np.x, np.z, "corner %d,%d", n.i, n.j);
@@ -44,7 +44,7 @@ static void checkArea(double cx, double cz, double R, bool solid, RoadCheck& C) 
             if (e.hwy) { (e.kind == RD_MOTORWAY ? C.kmMotor : C.kmStreet) += e.kind == RD_MOTORWAY ? e.len / 1000 : 0; if (e.kind == RD_SLIP) C.ramps++; } else { C.streets++; C.kmStreet += e.len / 1000; }
             es.push_back(q);
         }
-        if (n.t == 1 && !latRound(n.i, n.j) && ang.size() > 1) { std::sort(ang.begin(), ang.end()); for (size_t k = 0; k < ang.size(); k++) { float g = k + 1 < ang.size() ? ang[k + 1] - ang[k] : ang[0] + 2 * PI - ang[k]; g /= DEGR; C.minAngle = tmin(C.minAngle, g); if (g < 35) C.fail(RC_SHARP, np.x, np.z, "%.0f degrees, corner %d,%d swing %.2f diagonals %d%d%d%d", g, n.i, n.j, cornerAt(n.i, n.j).swing, ledgeKind(n.i, n.j, 2) != 0, ledgeKind(n.i - 1, n.j - 1, 2) != 0, ledgeKind(n.i, n.j - 1, 3) != 0, ledgeKind(n.i - 1, n.j, 3) != 0); } }
+        if (n.t && !isRound(n, RR) && ang.size() > 1) { std::sort(ang.begin(), ang.end()); for (size_t k = 0; k < ang.size(); k++) { float g = k + 1 < ang.size() ? ang[k + 1] - ang[k] : ang[0] + 2 * PI - ang[k]; g /= DEGR; C.minAngle = tmin(C.minAngle, g); if (g < 35) C.fail(RC_SHARP, np.x, np.z, "%.0f degrees, type %d node %d,%d with %d roads", g, n.t, n.i, n.j, (int)ang.size()); } }
     }
     // every road against every other one near it
     struct S { int e, k; }; std::unordered_map<u64, std::vector<S>> grid; const double G = 40; std::unordered_set<u64> pairs, hit;
@@ -80,9 +80,9 @@ static void runRoadChecks() {
     for (u32 sd : seeds) {
         g_seed = sd; struct Job { double x, z; RoadCheck c; }; std::vector<Job> jobs(8); u32 s = sd * 2654435761u | 1; for (size_t k = 0; k < jobs.size(); k++) { jobs[k].x = k ? (rnd01(s) - 0.5f) * 80000.0 : 0; jobs[k].z = k ? (rnd01(s) - 0.5f) * 80000.0 : 0; }
         std::atomic<int> next(0); std::vector<std::thread> th; for (int t = 0; t < 4; t++) th.push_back(std::thread([&]() { for (int k; (k = next++) < (int)jobs.size();) checkArea(jobs[k].x, jobs[k].z, 2000, true, jobs[k].c); })); for (auto& t : th) t.join();
-        RoadCheck A; for (Job& j : jobs) { const RoadCheck& c = j.c; int n = 0; for (int q = 0; q < RC_COUNT; q++) { A.bad[q] += c.bad[q]; n += c.bad[q]; } A.corners += c.corners; A.streets += c.streets; A.ramps += c.ramps; A.chunks += c.chunks; A.things += c.things; A.kmStreet += c.kmStreet; A.kmMotor += c.kmMotor;
+        RoadCheck A; for (Job& j : jobs) { const RoadCheck& c = j.c; int n = 0; for (int q = 0; q < RC_COUNT; q++) { A.bad[q] += c.bad[q]; n += c.bad[q]; } A.corners += c.corners; A.culs += c.culs; A.streets += c.streets; A.ramps += c.ramps; A.chunks += c.chunks; A.things += c.things; A.kmStreet += c.kmStreet; A.kmMotor += c.kmMotor;
             A.minAngle = tmin(A.minAngle, c.minAngle); A.minClear = tmin(A.minClear, c.minClear); A.gradeS = tmax(A.gradeS, c.gradeS); A.gradeM = tmax(A.gradeM, c.gradeM); A.gradeR = tmax(A.gradeR, c.gradeR); for (const std::string& w : c.notes) if (A.notes.size() < 24) A.notes.push_back(w); total += n; }
-        LOG("road check, seed %u: 8 areas of 4 km, %d junctions, %d streets (%.0f km), %.0f km of motorway, %d slip roads, %d chunks with %d solid things", sd, A.corners, A.streets, A.kmStreet, A.kmMotor, A.ramps, A.chunks, A.things);
+        LOG("road check, seed %u: 8 areas of 4 km, %d junctions, %d cul-de-sacs, %d streets (%.0f km), %.0f km of motorway, %d slip roads, %d chunks with %d solid things", sd, A.corners, A.culs, A.streets, A.kmStreet, A.kmMotor, A.ramps, A.chunks, A.things);
         LOG("   sharpest junction %.0f deg, lowest bridge %.1f m, steepest street %.0f%%, motorway %.0f%%, slip road %.0f%%", A.minAngle, A.minClear, A.gradeS * 100, A.gradeM * 100, A.gradeR * 100);
         for (int q = 0; q < RC_COUNT; q++) if (A.bad[q]) LOG("   PROBLEM: %d %s", A.bad[q], RC_NAME[q]); for (const std::string& w : A.notes) LOG("%s", w.c_str());
     }

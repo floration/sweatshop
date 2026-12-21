@@ -136,11 +136,15 @@ static const Junc& juncAt(NodeId n) {
     u64 k = nkey(n); auto it = g_junc.find(k); if (it != g_junc.end()) return it->second;
     if (g_junc.size() > 20000) g_junc.clear();
     GraphCache gc; Junc j = {}; j.p = nodePos(n); j.off = (hash2(n.i, n.j, g_seed + 900) % 1000) / 1000.0f * LCYC; j.ax[0] = V(1, 0, 0); j.ax[1] = V(0, 0, 1);
-    if (n.t == 1 && latLevel(n.i, n.j) && !latRound(n.i, n.j)) {
-        const Corner c = cornerAt(n.i, n.j); std::vector<GEdge> ed; edgesOf(n, ed); std::vector<DP> pts; struct Arm { float a, w; }; std::vector<Arm> arms;
-        DP u = gridToWorld(n.i + 0.05, n.j + 0.05 * c.swing), v = gridToWorld(n.i - 0.05 * c.swing, n.j + 0.05); j.ax[0] = norm(V((float)(u.x - c.p.x), 0, (float)(u.z - c.p.z))); j.ax[1] = norm(V((float)(v.x - c.p.x), 0, (float)(v.z - c.p.z)));
-        for (const GEdge& e : ed) if (!e.hwy) { edgePts(e, pts); DP q = pts[tmin((size_t)2, pts.size() - 1)]; Arm r = { atan2f((float)(q.z - c.p.z), (float)(q.x - c.p.x)), roadHW(e.kind) - roadEdgeW(e.kind) }; arms.push_back(r); }
-        j.lit = arms.size() >= 3; j.stop = c.wide + 5; std::sort(arms.begin(), arms.end(), [](const Arm& a, const Arm& b) { return a.a < b.a; });
+    // lights go where main roads meet, at the foot of the slip roads, where a street crosses an avenue, and at some downtown corners.
+    // Side streets that only join an avenue, and everything in the suburbs, do without
+    const Corner c = n.t ? cornerOf(n) : Corner(); bool want = n.t && c.town && !c.round && c.deg >= 3; std::vector<GEdge> ed; if (want) edgesOf(n, ed); bool slip = false; for (const GEdge& e : ed) if (e.hwy) slip = true;
+    if (n.t == 2 && !slip) want = want && c.deg >= 4 && hash2(n.i * 5 + n.k, n.j, g_seed + 901) % 10 < 7; if (n.t == 3) { Zone zn = faceGet(n.i, n.j, n.k & 3).zone; want = want && c.deg >= 4 && (c.wide > 10 || (zn == Z_DOWNTOWN && hash2(n.k, n.i + n.j, g_seed + 902) % 10 < 6)); }
+    if (n.t == 2 && slip && c.town) want = true;
+    if (want) {
+        std::vector<DP> pts; struct Arm { float a, w; }; std::vector<Arm> arms; float wide = 0;
+        for (const GEdge& e : ed) if (!e.hwy) { edgePts(e, pts); size_t k = 1; while (k + 1 < pts.size() && dist2d(pts[k], c.p) < 9) k++; DP q = pts[k]; Arm r = { atan2f((float)(q.z - c.p.z), (float)(q.x - c.p.x)), roadHW(e.kind) - roadEdgeW(e.kind) }; arms.push_back(r); if (r.w > wide) { wide = r.w; j.ax[0] = V(cosf(r.a), 0, sinf(r.a)); j.ax[1] = V(-j.ax[0].z, 0, j.ax[0].x); } }
+        j.lit = true; j.stop = c.wide + 5; std::sort(arms.begin(), arms.end(), [](const Arm& a, const Arm& b) { return a.a < b.a; });
         // a post in the corner between two streets, just clear of both; two of them, as far round from each other as they come
         int m = (int)arms.size(); std::vector<DP> spot; for (int k = 0; k < m && j.lit; k++) { const Arm &a = arms[k], &b = arms[(k + 1) % m]; float gap = b.a - a.a; if (gap <= 0) gap += 2 * PI; if (gap < 0.9f) continue;
             float half = tmin(gap * 0.5f, PI * 0.5f), d = (tmax(a.w, b.w) + 1.3f) / sinf(half), th = a.a + gap * 0.5f; DP q = { c.p.x + cosf(th) * d, c.p.z + sinf(th) * d }; q.y = roadY(q.x, q.z); spot.push_back(q); }
@@ -155,20 +159,24 @@ static int axisOf(const Junc& j, vec3 d) { return fabsf(dot(d, j.ax[0])) > fabsf
 static bool redAhead(Agent& a, float& stopDist) {
     vec3 f = a.car.fwd(); f.y = 0; f = norm(f); double wx = wX(a.car.p.x), wz = wZ(a.car.p.z); float spd = a.car.speed();
     for (const GEdge& e : a.edges) {
-        if (e.to.t != 1) continue; DP p = nodePos(e.to); float dx = (float)(p.x - wx), dz = (float)(p.z - wz); float along = dx * f.x + dz * f.z, lat = fabsf(dx * f.z - dz * f.x);
+        if (!e.to.t) continue; DP p = nodePos(e.to); float dx = (float)(p.x - wx), dz = (float)(p.z - wz); float along = dx * f.x + dz * f.z, lat = fabsf(dx * f.z - dz * f.x);
         if (along < 7 || lat > 16) continue; if (along > 60 || fabsf(p.y - a.car.p.y) > 6) return false;
-        const Junc& j = juncAt(e.to); if (!j.lit) return false; int st = lightState(j, axisOf(j, f)); if (st == 0) return false;
+        const Junc& j = juncAt(e.to); if (!j.lit) { if (along < 45) continue; return false; } int st = lightState(j, axisOf(j, f)); if (st == 0) return false;
         float sd = along - j.stop; if (st == 1 && sd < spd * spd / (2 * 5.0f)) return false;   // too close to stop on amber: carry on through
         stopDist = sd; return sd > -3;
     }
     return false;
 }
+// the junctions with lights within 330 m or so of a place, looked up again only once it has moved a way
+static const std::vector<NodeId>& litNear(double x, double z) {
+    static std::vector<NodeId> lit; static double lx = 1e18, lz = 0; static u32 seed; if (seed == g_seed && fabs(x - lx) < 60 && fabs(z - lz) < 60) return lit;
+    GraphCache gc; seed = g_seed; lx = x; lz = z; lit.clear(); std::vector<NodeId> ns; nodesIn(x - 320, z - 320, x + 320, z + 320, ns); for (const NodeId& n : ns) if (juncAt(n).lit) lit.push_back(n); return lit;
+}
 static void drawSignals() {
-    double cx = g_ox + g_camL.x, cz = g_oz + g_camL.z; int ci, cj; cornerNear(cx, cz, ci, cj);
+    double cx = g_ox + g_camL.x, cz = g_oz + g_camL.z;
     C3 pole = col3(0.07f, 0.07f, 0.08f); static const vec3 LC[3] = { {0.25f, 1.0f, 0.45f}, {1.0f, 0.7f, 0.12f}, {1.0f, 0.12f, 0.06f} };
-    for (int dj = -3; dj <= 3; dj++) for (int di = -3; di <= 3; di++) {
-        NodeId n = { 1, ci + di, cj + dj }; DP np = latPos(n.i, n.j); if (len2d((float)(np.x - cx), (float)(np.z - cz)) > 240) continue;
-        const Junc& j = juncAt(n); if (!j.lit) continue;
+    for (const NodeId& n : litNear(cx, cz)) {
+        const Junc& j = juncAt(n); if (len2d((float)(j.p.x - cx), (float)(j.p.z - cz)) > 240) continue;
         for (int c = 0; c < j.nposts; c++) {
             vec3 base = toLocal(j.posts[c].x, j.posts[c].y - 0.2f, j.posts[c].z) - g_camL; quat q = qyaw(yawOf(j.ax[0]));
             obox(base + V(0, 2.8f, 0), q, V(0.09f, 2.8f, 0.09f), pole, 12);
@@ -277,9 +285,8 @@ static void heatUpdate(float dt) {
     if (!copsOn() || g_state != ST_DRIVE) return; Heat& H = g_heat; double x = pWX(), z = pWZ(); float spd = g_pc.speed();
     float limit = bioAt(x, z).urban > SUB_T ? 26.0f : 36.0f;
     if (spd > limit && copSees(g_pc.p, 70)) { H.speedT += dt; if (H.speedT > 1.2f) { offence("SPEEDING", 0.6f); H.speedT = -4; } } else if (H.speedT > 0) H.speedT = 0; else H.speedT = tmin(0.0f, H.speedT + dt);
-    int li, lj; cornerNear(x, z, li, lj); NodeId n = { 1, li, lj }; DP p = latPos(li, lj);
-    if ((p.x - x) * (p.x - x) + (p.z - z) * (p.z - z) < 9 * 9 && fabsf(p.y - g_pc.p.y) < 5 && nkey(n) != H.lastJ) { H.lastJ = nkey(n); const Junc& j = juncAt(n);
-        if (j.lit && spd > 7 && lightState(j, axisOf(j, g_pc.v)) == 2) offence("RAN A RED LIGHT", 1.0f); }
+    for (const NodeId& n : litNear(x, z)) { const Junc& j = juncAt(n); DP p = j.p; if ((p.x - x) * (p.x - x) + (p.z - z) * (p.z - z) > 9 * 9 || fabsf(p.y - g_pc.p.y) > 5 || nkey(n) == H.lastJ) continue; H.lastJ = nkey(n);
+        if (spd > 7 && lightState(j, axisOf(j, g_pc.v)) == 2) offence("RAN A RED LIGHT", 1.0f); break; }
 }
 // a light bar on the roof: red and blue, flashing in a chase
 static void drawCopLights(const Agent& a) {

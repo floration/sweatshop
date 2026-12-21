@@ -115,19 +115,19 @@ static Zone zoneAt(double x, double z, const Bio& b) {
     if (core > 0.79f) return Z_DOWNTOWN;
     if (mapAt(MAP_WORKS, x, z, b.w) > 0.6f) return Z_WORKS;
     if (trade > (b.urban > CITY_T ? 0.53f : 0.66f)) return Z_SHOPS;
-    return b.urban > CITY_T ? Z_FLATS : Z_SUBURB;
+    return b.urban > CITY_T + 0.03f ? Z_FLATS : Z_SUBURB;
 }
-// how big the blocks between the roads want to be here: 0 is 80 m, and each step doubles it (5 is 2560 m)
+// how big the superblocks between the main roads want to be here: 0 is one 960 m square, and each step doubles it
 static int wantBlock(double x, double z) {
     Bio b = bioAt(x, z); float h = baseH(x, z, b);
-    if (h < -14) return 5; if (h < 1) return 4;
-    if (b.urban > SUB_T) switch (zoneAt(x, z, b)) { case Z_DOWNTOWN: return 0; case Z_SHOPS: return b.urban > CITY_T ? 0 : 1; case Z_FLATS: return b.urban > CITY_T + 0.05f ? 0 : 1; case Z_PARK: return 2; default: return 1; }
-    if (b.urban > SUB_T - 0.045f) return 2;   // the edge of town
+    if (h < -14) return 2; if (h < 1) return 1;
+    if (b.urban > SUB_T - 0.045f) return 0;
     float lone = mapAt(MAP_EMPTY, x, z, b.w);
-    if (b.mount > 0.5f || b.desert > 0.6f) return lone > 0.47f ? 4 : 3;
-    if (b.farm > 0.6f) return lone < 0.45f ? 2 : 3;
-    return lone > 0.6f ? 4 : 3;
+    if (b.mount > 0.5f || b.desert > 0.6f) return lone > 0.5f ? 2 : 1;
+    if (b.farm > 0.5f) return lone > 0.56f ? 1 : 0;   // farmland: a road along every section line
+    return lone > 0.58f ? 2 : 1;
 }
+static Zone townZone(double x, double z, const Bio& b);   // zoneAt, but in town it goes superblock by superblock (roads.h)
 
 // ------------------------------------------------------------------ names
 static std::string makeName(u32 h) {
@@ -142,7 +142,7 @@ static std::string makeName(u32 h) {
 static std::string townName(double x, double z) { return makeName(hash2((int)floor(x / 2560.0), (int)floor(z / 2560.0), g_seed + 900)); }
 static std::string regionName(double x, double z) {
     Bio b = bioAt(x, z); std::string base = makeName(hash2((int)floor(x / 4200.0), (int)floor(z / 4200.0), g_seed + 901)); float bh = baseH(x, z, b);
-    if (b.urban > SUB_T) return townName(x, z) + " " + ZONE_NAME[zoneAt(x, z, b)];
+    if (b.urban > SUB_T) return townName(x, z) + " " + ZONE_NAME[townZone(x, z, b)];
     if (bh < 6 && b.cont < 0.4f) return base + " COAST";
     if (b.mount > 0.45f) return (hash2((int)floor(x / 4200.0), 7, g_seed) & 1) ? "MOUNT " + base : base + " RANGE";
     if (b.desert > 0.5f) return (hash2((int)floor(z / 4200.0), 9, g_seed) & 1) ? base + " DESERT" : base + " FLATS";

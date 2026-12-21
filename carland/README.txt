@@ -15,7 +15,7 @@ THE CITY SANDBOX
     light, hitting cars or pedestrians, or ramming them, a pursuit starts. 1 to 5 stars, more cops the hotter it
     gets, sirens, flashing lights. Stop near a cop for 2 s and you're BUSTED (a fine). Keep 170 m clear of every
     cop for 10 s and you ESCAPE (cash and rep). Ducking into a garage also ends it.
-  - Traffic stops at red lights. Town crossroads have signals on a 22 s cycle.
+  - Traffic stops at red lights. The busier town junctions have signals on a 22 s cycle.
   - Damage. Crashes dent the bodywork where they hit, and the car loses power as it gets battered. Smoke under half
     health, fire near the end, and at zero it's totalled and towed back to the road. Garages repair for free.
     Rivals only dent in a race.
@@ -123,16 +123,19 @@ HANDLING (the sphere handling from the "car" prototype)
   Power, gearing, top speed, grip and drive layout (FWD / RWD / AWD) come from each car and its upgrades. Dirt,
   sand, grass and snow have less grip, and AWD copes best off the tarmac.
 
-THE WORLD (src/maps.h, src/roads.h, src/world.h)
+THE WORLD (src/maps.h, src/roads.h, src/town.h, src/world.h)
   Noise maps    Everything about a place is read off a table of named noise maps (MAP_LAND, MAP_MOUNT, MAP_URBAN...):
                 sea, mountains, climate, farmland, woods, towns. They share a warp that bends their edges into bays and
                 tongues. A relief map then eases the cliffs out, so any road that follows the land stays drivable.
   Zoning        Towns are zoned by maps of their own: DOWNTOWN, MARKET, HEIGHTS (flats), WORKS (industry), PARK and
-                OUTSKIRTS. The zone sets how close together the streets are and what gets built. The HUD names it.
-  Roads         The land is tiled with square blocks, small in town and big in the country, on a grid bent by noise. A
-                road runs wherever two blocks meet, so there are no dead ends and every road joins the rest.
-                City streets, suburban lanes, four-lane avenues every 640 m through town, and country roads.
-  Motorways     Every 3.8 km or so, both ways: two one-way carriageways, always bridged over what they cross, with
+                OUTSKIRTS. Each superblock takes the zone most of it is in, which picks its street pattern and what
+                gets built. The HUD names it.
+  Roads         Laid out in layers, the way US road maps are. First the main roads, about 960 m apart: dead straight
+                "section line" roads over farmland, winding and sparser in hills and woods, and in town the avenues,
+                knocked out of line, with old highways cutting across at an angle. Then each superblock between them is
+                filled in by itself, at its own angle and with its own pattern (see TOWNS). A main road gathers up the
+                streets from both sides and makes the junctions. A road only ever ends in a cul-de-sac.
+  Motorways     Every 5.8 km or so, both ways: two one-way carriageways, always bridged over what they cross, with
                 barriers, piers, lamps and signs. Slip roads join them to the streets at interchanges, and
                 cloverleafs join them to each other. Traffic, police, races and the GPS all use them.
   Road check    The self test checks 48 areas of 4 km in six worlds (src/roadtest.h) for dead ends, places you can't
@@ -142,10 +145,17 @@ THE WORLD (src/maps.h, src/roads.h, src/world.h)
   places they were about have moved.
 
 TOWNS
-  Town streets are laid out like a kids' play-mat city rather than a strict grid: every junction swirls its streets the
-  same way, so the roads between them bend into S-curves and sweepers. Some blocks merge into longer ones, and a few
-  junctions are roundabouts with a lawn, flowers and a fountain (or a big tree) in the middle. Some city blocks have a
-  diagonal street cut across them.
+  Street patterns are taken from American cities, one per superblock, so two neighbors rarely line up:
+    DOWNTOWN   tight square blocks, all turned to one angle that has nothing to do with the avenues (like Denver or
+               Minneapolis, whose old grids follow the river and the railroad), packed with towers
+    MARKET     smaller blocks square to a main road, shops wall to wall
+    HEIGHTS    long narrow blocks of apartment buildings
+    WORKS      a few big blocks: sheds, silos and stacks of containers in yards
+    OUTSKIRTS  mostly curving lanes, loops and cul-de-sacs with only a few ways in; some older, plain grids
+  Lots are then parcelled out along both sides of every street (src/town.h). The avenues get the commercial strip:
+  stores at the back of their own parking lots, small shops up at the road, and gaps. Houses face the lanes and fan out
+  round the end of a cul-de-sac. The odd junction inside a neighborhood is a roundabout with a lawn, flowers and a
+  fountain or a big tree. Traffic lights stand where main roads meet and at the busier crossings, not on every corner.
   Towns are hilly: the streets roll up and down over crests a few hundred metres apart (around 4% on average, with the
   odd steep bit to catch air over). Towers dig into the slope and the roundabout islands tilt with the road.
   g_townHill (src/maps.h) sets how big the hills are.
@@ -153,8 +163,8 @@ TOWNS
 CITY CIRCUITS
   Circuit races in town are found in the street network, not drawn freehand. For each race the generator walks about
   100 random closed loops over the town streets (no street or junction used twice, round the roundabouts properly),
-  then checks each one: closed, no crossings or overlapping sections, no impossible turns, no straight much over 150 m.
-  The survivors are scored on corner count (aim 18-25) and variety (25%), shape (20%), straight lengths (20%),
+  then checks each one: closed, no crossings or overlapping sections, no impossible turns, no straight much over 230 m.
+  The survivors are scored on corner count (aim 13-22) and variety (25%), shape (20%), straight lengths (20%),
   left/right balance (15%), corner radius variety (10%) and flow (10%, fewer hairpins and repeats). The best one wins.
   The knobs live in CityGenCfg (src/roads.h) and TrackGenCfg (src/game.h). It's all seeded, so a world's circuits are
   always the same.

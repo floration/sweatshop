@@ -694,9 +694,9 @@ static void drawMapArea(float x, float y, float w, float h, double cx, double cz
     // track generator debug: the street graph's junctions, every candidate loop (grey ok, red rejected), and the chosen
     // circuit coloured by corner (red tight < 20 m, orange medium < 45 m, lime sweeping, white straight) with arrows
     if (g_tdbg.on && full) {
-        if (mpp < 4) { GraphCache gc; int i0, i1, j0, j1; gridRange(cx - halfW, cz - halfH, cx + halfW, cz + halfH, i0, j0, i1, j1);
-            if ((long long)(i1 - i0) * (j1 - j0) < 6000) for (int j = j0; j <= j1; j++) for (int i = i0; i <= i1; i++) { if (!latLevel(i, j)) continue; DP q = latPos(i, j); float sx, sy; S(q.x, q.z, sx, sy); if (sx < l || sy < t || sx > r || sy > b) continue;
-                if (latRound(i, j)) { U.disc(sx, sy, roundR(i, j) / mpp + 1.5f * S1, C(0.3f, 0.8f, 1, 0.5f), 16); } U.disc(sx, sy, 2.0f * S1, C(0.3f, 0.8f, 1, 0.9f), 8); } }
+        if (mpp < 4) { GraphCache gc; std::vector<NodeId> ns; nodesIn(cx - halfW, cz - halfH, cx + halfW, cz + halfH, ns);
+            for (const NodeId& n : ns) { DP q = nodePos(n); float sx, sy; S(q.x, q.z, sx, sy); if (sx < l || sy < t || sx > r || sy > b) continue; float R;
+                if (isRound(n, R)) U.disc(sx, sy, R / mpp + 1.5f * S1, C(0.3f, 0.8f, 1, 0.5f), 16); U.disc(sx, sy, 2.0f * S1, C(0.3f, 0.8f, 1, 0.9f), 8); } }
         for (size_t c = 0; c < g_tdbg.cand.size(); c++) poly(g_tdbg.cand[c], 0, g_tdbg.candOk[c] ? C(0, 0, 0, 0.16f) : C(1, 0.15f, 0.1f, 0.22f), 1.0f * S1);
         if (g_tdbg.has) { const TrackEval& ev = g_tdbg.best; const std::vector<DP>& P = ev.pts; int m = (int)P.size(); std::vector<int> cls(m, 0);
             for (const TrackCorner& c : ev.cs) { int k = c.radius < 20 ? 1 : c.radius < 45 ? 2 : 3; for (int v = c.v0; v != c.v1; v = (v + 1) % m) cls[v] = k; }
@@ -842,7 +842,7 @@ static void homeSpawn(double& x, double& z, float& yaw) {
     NodeId n; if (nearestNode(0, 0, n)) { DP q = nodePos(n); x = q.x; z = q.z; } else { x = z = 0; } yaw = 0;
 }
 static void newWorld(u32 seed) {
-    endRace(); newSave(seed); g_seed = seed; WLD.clearAll();
+    endRace(); WLD.settle(); if (g_gps.th.joinable()) g_gps.th.join(); newSave(seed); g_seed = seed; WLD.clearAll();   /* nothing may still be reading the old world when the seed changes */
     F.meshes.clear(); F.dyn.clear(); F.glow.clear(); F.dynShadowN = 0;   /* this frame's draw list still points at the chunks clearAll just freed */
     g_ag.clear(); g_debris.clear(); g_peds.clear(); g_heat = Heat();                      /* the old world's traffic, cops and wreckage don't carry over */
     g_known.clear(); g_pois.clear(); clearWaypoint(); g_tod = SV.tod; g_chain.pts = 0;
@@ -1315,9 +1315,9 @@ static void driveTo(double x, double z, float tod, int frames) {
 }
 // drive the player's car along a motorway: up a slip road, along, through a cloverleaf and off again, on autopilot
 static void motorwayTest() {
-    bool nr = g_noir; g_noir = false; cfg.timeMode = 1; GraphCache gc; int I = -1, L = MW_AT, axis = 0, line = 0;
-    for (int k = 0; k < 40 && I < 0; k++) { axis = k & 1; line = (k >> 2) * ((k & 2) ? 1 : -1); if (interchange(axis, line, 16)) I = 16; else if (interchange(axis, line, 32)) I = 32; } if (I < 0) { LOG("motorway test: no interchange found"); return; } L = line * MW_GAP + MW_AT;
-    NodeId a = { 1, axis == 0 ? I : L - 1, axis == 0 ? L - 1 : I }; DP ap = nodePos(a); LOG("interchange at %.0f, %.0f (%s)", ap.x, ap.z, regionName(ap.x, ap.z).c_str());
+    bool nr = g_noir; g_noir = false; cfg.timeMode = 1; GraphCache gc; int col = -1, axis = 0, line = 0;
+    for (int k = 0; k < 40 && col < 0; k++) { axis = k & 1; line = (k >> 2) * ((k & 2) ? 1 : -1); if (interchange(axis, line, 2)) col = 2; else if (interchange(axis, line, 4)) col = 4; } if (col < 0) { LOG("motorway test: no interchange found"); return; } double I = crossPos(axis, line, col);
+    NodeId a = slipNode(axis, line, col, -1); DP ap = nodePos(a); LOG("interchange at %.0f, %.0f (%s)", ap.x, ap.z, regionName(ap.x, ap.z).c_str());
     // photographs from the air
     auto photo = [&](DP p, float ang, float d, float h, const char* nm) { beginLoad(p.x, p.z, 0, ST_DRIVE, p.y); pumpWorld(p.x, p.z, 40); for (int i = 0; i < 300 && g_state == ST_LOADING; i++) runFrames(1, 1.0f / 60); g_showroom.on = true; g_showroom.ang = ang; g_showroom.d = d; g_showroom.h = h; g_stT = 1; runFrames(3, 1.0f / 60); shot(nm); g_showroom.on = false; };
     DP deck = mwBeside(axis, line, 1, I, MW_OFF); photo(deck, 0.7f, 150, 110, "interchange_air"); photo(mwBeside(axis, line, 1, I + 5, MW_OFF), 2.4f, 28, 9, "motorway_side");
@@ -1329,7 +1329,7 @@ static void motorwayTest() {
     std::vector<GEdge> es; edgesTo(vis, nkey(b), es); Path P; std::vector<float> lim; edgesToPath(es, P, &lim); double by[8] = {}; for (const GEdge& e : es) by[e.kind] += e.len; LOG("motorway drive: %.1f km, %.1f on motorways, %.1f on slip roads, %d pieces", P.length() / 1000, by[RD_MOTORWAY] / 1000, by[RD_SLIP] / 1000, (int)es.size());
     DP q0 = P.p[0], q1 = P.p[2]; beginLoad(q0.x, q0.z, yawOf(V((float)(q1.x - q0.x), 0, (float)(q1.z - q0.z))), ST_DRIVE, q0.y); pumpWorld(q0.x, q0.z, 40); for (int i = 0; i < 300 && g_state == ST_LOADING; i++) runFrames(1, 1.0f / 60);
     Driver me = { 0, 0.85f, 0, 25, 0, 0 }; float off = 0, offY = 0, stuck = 0, top = 0; int resets = 0, last = -1, carsUp = 0; double wx = 0, wz = 0; bool did[4] = {}; int f = 0;
-    for (; f < 60 * 420 && me.idx < (int)P.p.size() - 4; f++) {
+    for (; f < 60 * 600 && me.idx < (int)P.p.size() - 4; f++) {
         pumpMsgs(); memset(g_key, 0, sizeof g_key); memset(g_hit, 0, sizeof g_hit); g_pad.ok = true; g_pad.btn = g_pad.prev = 0; float hereLim = lim[me.idx], ahead = lim[tmin((int)lim.size() - 1, me.idx + 14)]; me.limit = tmin(hereLim, ahead); me.lane = laneFor(hereLim);
         CarInput ai = drivePath(g_pc, me, P, g_ox, g_oz, false); g_pad.rt = ai.throttle; g_pad.lt = ai.brake; g_pad.lx = clampf(ai.steer, -1, 1); frame(1.0f / 60); if (f % 8 == 0) R.draw(F); g_heat.heat = 0; g_heat.pursuit = false;
         DP on = P.at(P.project(pWX(), pWZ(), me.idx)); float d = len2d((float)(on.x - pWX()), (float)(on.z - pWZ())), dy = g_pc.p.y - on.y; if (d > off) { off = d; wx = pWX(); wz = pWZ(); } offY = tmax(offY, fabsf(dy)); top = tmax(top, g_pc.speed());
@@ -1467,7 +1467,7 @@ static void runShots() {
     endRace(); g_state = ST_DRIVE; revealAround(pWX(), pWZ(), 2600); pumpWorld(pWX(), pWZ(), 30); for (int i = 0; i < 300; i++) { WLD.update(pWX(), pWZ(), 64); pumpMsgs(); Sleep(10); if (WLD.pendingTile.empty()) break; }
     LOG("tiles %d explored %d known %d", (int)WLD.tiles.size(), (int)WLD.explored.size(), (int)g_known.size());
     setWaypoint(pWX() + 2500, pWZ() - 1800, "TEST WAYPOINT"); for (int i = 0; i < 400 && (g_gps.busy || g_gps.pts.empty()); i++) { Sleep(10); gpsUpdate(0.01f); } LOG("gps route: %d points", (int)g_gps.pts.size());
-    openMap(); g_mapMpp = 4; g_stT = 1; runFrames(3, 1.0f / 60); shot("map");
+    openMap(); g_mapMpp = 4; g_stT = 1; runFrames(1, 1.0f / 60); g_toasts.clear(); runFrames(2, 1.0f / 60); shot("map");
     { GraphCache gc; bool done = false; for (int r = 0; r < 4 && !done; r++) for (int j = -r; j <= r && !done; j++) for (int i = -r; i <= r && !done; i++) { Poi p; if (!poiAt(i, j, p) || p.type != POI_RACE || p.raceKind != RK_CIRCUIT) continue;
           RaceDef rd; g_tdbg.has = false; if (!buildRace(p, rd) || !g_tdbg.has) continue; done = true; revealAround(g_tdbg.start.x, g_tdbg.start.z, 1200);
           for (int k = 0; k < 300; k++) { WLD.update(g_tdbg.start.x, g_tdbg.start.z, 64); pumpMsgs(); Sleep(10); if (WLD.pendingTile.empty()) break; }
@@ -1475,7 +1475,7 @@ static void runShots() {
           g_tdbg.on = true; openMap(); g_mapX = (x0 + x1) / 2; g_mapZ = (z0 + z1) / 2; g_mapMpp = (float)tmax((x1 - x0) / 420.0, (z1 - z0) / 300.0) / S1; g_stT = 1; runFrames(3, 1.0f / 60); shot("track_debug"); g_tdbg.on = false; g_state = ST_DRIVE; } }
     // the whole region: the motorways, the towns and what's between them
     g_state = ST_DRIVE; clearWaypoint(); revealAround(0, 0, 5200); for (int k = 0; k < 6000 && !WLD.pendingTile.empty(); k++) { WLD.update(pWX(), pWZ(), 64); pumpMsgs(); Sleep(10); }
-    openMap(); g_mapX = 1200; g_mapZ = 0; g_mapMpp = 8; g_stT = 1; runFrames(3, 1.0f / 60); shot("map_region"); g_mapX = 700; g_mapZ = 340; g_mapMpp = 1.6f; runFrames(3, 1.0f / 60); shot("map_cloverleaf"); g_state = ST_DRIVE; }
+    openMap(); g_toasts.clear(); g_mapX = 1200; g_mapZ = 0; g_mapMpp = 8; g_stT = 1; runFrames(3, 1.0f / 60); shot("map_region"); g_mapX = 700; g_mapZ = 340; g_mapMpp = 1.6f; runFrames(3, 1.0f / 60); shot("map_cloverleaf"); g_state = ST_DRIVE; }
     if (part("garage")) { GraphCache gc; Poi gp; if (poiAt(0, 0, gp)) { beginLoad(gp.x, gp.z, 0, ST_DRIVE); pumpWorld(gp.x, gp.z, 30); for (int i = 0; i < 200 && g_state == ST_LOADING; i++) runFrames(1, 1.0f / 60); SV.money = 60000; openGarage(gp); g_gar.tab = 0; g_gar.sel[0] = 4; g_stT = 1; runFrames(20, 1.0f / 60); shot("garage");
         g_gar.sel[0] = 0; g_gar.ang = atan2f(-1.0f, -1.0f) + 0.75f; runFrames(20, 1.0f / 60); shot("garage_hatch"); g_gar.sel[0] = 7; g_gar.ang = atan2f(-1.0f, -1.0f) + 0.75f; runFrames(20, 1.0f / 60); shot("garage_super");
         g_gar.sel[0] = 2; g_gar.ang = atan2f(-1.0f, -1.0f) + 2.2f; runFrames(20, 1.0f / 60); shot("garage_pickup");
@@ -1492,15 +1492,15 @@ static void runShots() {
           g_showroom.on = false; }
       SV.car = saveCar; SV.cars[SV.car].t = saveT; setPlayerCar(); }
     // 7a) town hills: how steep the streets get
-    if (part("town")) { GraphCache gc; float maxG = 0, sumG = 0, lo = 1e9f, hi = -1e9f; int n = 0, steep = 0; double hx0 = 0, hz0 = 0; float hyaw = 0; std::vector<DP> pts, rs;
-      for (int j = -12; j <= 12; j++) for (int i = -12; i <= 12; i++) for (int dir = 0; dir < 2; dir++) { if (!ledgeKind(i, j, dir)) continue; ledgePts(i, j, dir, pts); resampleDP(pts, 10, rs);
-          for (size_t k = 1; k < rs.size(); k++) { float y0 = roadY(rs[k - 1].x, rs[k - 1].z), y1 = roadY(rs[k].x, rs[k].z), g = fabsf(y1 - y0) / 10; if (g > maxG && g < 0.14f && k >= 3 && abs(i) < 6 && abs(j) < 6) { DP lowP = y0 < y1 ? rs[k - 3] : rs[k], hiP = y0 < y1 ? rs[k] : rs[k - 3]; hx0 = lowP.x; hz0 = lowP.z; hyaw = yawOf(V((float)(hiP.x - lowP.x), 0, (float)(hiP.z - lowP.z))); }
-              maxG = tmax(maxG, g); sumG += g; n++; if (g > 0.12f) steep++; lo = tmin(lo, y1); hi = tmax(hi, y1); } }
+    if (part("town")) { GraphCache gc; float maxG = 0, sumG = 0, lo = 1e9f, hi = -1e9f; int n = 0, steep = 0; double hx0 = 0, hz0 = 0; float hyaw = 0; std::vector<DP> pts, rs; std::vector<NodeId> ns; std::vector<GEdge> ed; nodesIn(-1000, -1000, 1000, 1000, ns);
+      for (const NodeId& nd : ns) { edgesOf(nd, ed); for (const GEdge& e : ed) { if (e.hwy || e.rev) continue; edgePts(e, pts, false); resampleDP(pts, 10, rs);
+          for (size_t k = 1; k < rs.size(); k++) { float y0 = roadY(rs[k - 1].x, rs[k - 1].z), y1 = roadY(rs[k].x, rs[k].z), g = fabsf(y1 - y0) / 10; if (g > maxG && g < 0.14f && k >= 3 && fabs(rs[k].x) < 500 && fabs(rs[k].z) < 500) { DP lowP = y0 < y1 ? rs[k - 3] : rs[k], hiP = y0 < y1 ? rs[k] : rs[k - 3]; hx0 = lowP.x; hz0 = lowP.z; hyaw = yawOf(V((float)(hiP.x - lowP.x), 0, (float)(hiP.z - lowP.z))); }
+              maxG = tmax(maxG, g); sumG += g; n++; if (g > 0.12f) steep++; lo = tmin(lo, y1); hi = tmax(hi, y1); } } }
       LOG("town streets: %d samples, mean grade %.1f%%, max grade %.1f%%, heights %.0f..%.0f m, %d over 12%%", n, n ? sumG / n * 100 : 0.0f, maxG * 100, lo, hi, steep);
       g_tod = 15.5f; beginLoad(hx0, hz0, hyaw, ST_DRIVE); pumpWorld(hx0, hz0, 30); for (int k = 0; k < 300 && g_state == ST_LOADING; k++) runFrames(1, 1.0f / 60); runFrames(30, 1.0f / 60); shot("town_hill");
       // the living city: people on the pavements, traffic at the lights, then the police
       g_tod = 13.0f; runFrames(420, 1.0f / 60);
-      { int lit = 0, li, lj; cornerNear(pWX(), pWZ(), li, lj); for (int dj = -4; dj <= 4; dj++) for (int di = -4; di <= 4; di++) { NodeId nn = { 1, li + di, lj + dj }; if (juncAt(nn).lit) lit++; }
+      { int lit = (int)litNear(pWX(), pWZ()).size();
         int traffic = 0, cops = 0; for (Agent& a : g_ag) { if (a.role == ROLE_TRAFFIC) traffic++; if (a.role == ROLE_COP) cops++; }
         LOG("street life: %d people, %d traffic, %d patrol cops, %d lit junctions near, %d tree sprites drawn", (int)g_peds.size(), traffic, cops, lit, g_spriteCount); }
       if (!g_peds.empty()) { Ped& p = g_peds[0]; vec3 f = g_pc.fwd(); p.x = pWX() + f.x * 9 + g_pc.right().x * 3; p.z = pWZ() + f.z * 9 + g_pc.right().z * 3; p.ox = p.x; p.oz = p.z; p.st = PD_WALK; }
@@ -1514,9 +1514,17 @@ static void runShots() {
         LOG("pursuit: %d stars, %d cops chasing, nearest %.0f m, bust %.1f lost %.1f", heatStars(), chasing, nd, g_heat.bustT, g_heat.lostT); }
       shot("pursuit"); runFrames(240, 1.0f / 60); LOG("pursuit later: pursuit %d, busts %d, escapes %d", (int)g_heat.pursuit, SV.busts, SV.escapes); stopPursuit(); g_pc.repair(); }
     // 7b) a roundabout, driven into
-    if (part("town")) { GraphCache gc; bool found = false; for (int r = 0; r < 20 && !found; r++) for (int j = -r; j <= r && !found; j++) for (int i = -r; i <= r && !found; i++) {
-          if (abs(i) != r && abs(j) != r) continue; if (!latLevel(i, j) || !latRound(i, j)) continue; int dir = ledgeKind(i, j, 0) ? 0 : ledgeKind(i, j, 1) ? 1 : -1; if (dir < 0) continue;
-          std::vector<DP> pts; ledgePts(i, j, dir, pts); DP c = latPos(i, j), a = pts[pts.size() * 4 / 5]; found = true; LOG("roundabout at lattice %d,%d (%.0f, %.0f)", i, j, c.x, c.z);
+    if (part("town")) { GraphCache gc; std::vector<NodeId> ns; std::vector<GEdge> ed; std::vector<DP> pts; nodesIn(-4500, -4500, 4500, 4500, ns); int kinds[2] = {};
+      // from the air: each kind of neighborhood, and a cul-de-sac
+      static const char* AIR[Z_COUNT] = { 0 }; AIR[Z_DOWNTOWN] = "air_downtown"; AIR[Z_SHOPS] = "air_shops"; AIR[Z_FLATS] = "air_flats"; AIR[Z_SUBURB] = "air_suburbs"; AIR[Z_WORKS] = "air_works"; bool nr = g_noir; g_noir = false; cfg.timeMode = 1; g_tod = 14;
+      auto photo = [&](DP p, float ang, float d, float h, const char* nm) { beginLoad(p.x, p.z, 0, ST_DRIVE); pumpWorld(p.x, p.z, 40); for (int i = 0; i < 300 && g_state == ST_LOADING; i++) runFrames(1, 1.0f / 60); g_showroom.on = true; g_showroom.ang = ang; g_showroom.d = d; g_showroom.h = h; g_stT = 1; runFrames(3, 1.0f / 60); shot(nm); g_showroom.on = false; };
+      std::sort(ns.begin(), ns.end(), [](NodeId a, NodeId b) { DP p = nodePos(a), q = nodePos(b); return p.x * p.x + p.z * p.z < q.x * q.x + q.z * q.z; });
+      for (const NodeId& n : ns) { if (n.t != 3) continue; Face& f = faceGet(n.i, n.j, n.k & 3); if (!AIR[f.zone] || f.n.size() < 14 || (f.zone == Z_SUBURB && !patternFor(f).lanes)) continue; DP c = nodePos(n); if (dist2d(c, f.c) > 200) continue; const char* nm = AIR[f.zone]; AIR[f.zone] = 0; bool dt = f.zone == Z_DOWNTOWN; photo(c, 0.6f, dt ? 330.0f : 190.0f, dt ? 300.0f : 130.0f, nm); }
+      for (const NodeId& n : ns) { float R; if (!isRound(n, R) || R > 11) continue; photo(nodePos(n), 0.6f, 60, 32, "cul_de_sac"); break; }
+      for (const NodeId& n : ns) { if (n.t != 3) continue; Face& f = faceGet(n.i, n.j, n.k & 3); makeLots(f); const Lot* st = 0; for (const Lot& l : f.lots) if (l.kind == LT_STORE) { st = &l; break; } if (!st) continue; DP p = st->c; photo(p, st->yaw - PI * 0.5f + 0.4f, 62, 24, "store"); break; }
+      g_noir = nr; cfg.timeMode = 0;
+      for (const NodeId& n : ns) { float R; if (isRound(n, R)) kinds[R < 11]++; } LOG("round ends: %d roundabouts, %d cul-de-sacs within 4.5 km", kinds[0], kinds[1]);
+      bool found = false; for (const NodeId& n : ns) { float R; if (found || !isRound(n, R) || R < 11) continue; edgesOf(n, ed); if (ed.empty()) continue; edgePts(ed[0], pts, false); DP c = nodePos(n), a = pts[pts.size() / 2]; found = true; LOG("roundabout at %.0f, %.0f", c.x, c.z);
           beginLoad(a.x, a.z, yawOf(V((float)(c.x - a.x), 0, (float)(c.z - a.z))), ST_DRIVE); pumpWorld(a.x, a.z, 30); for (int k = 0; k < 300 && g_state == ST_LOADING; k++) runFrames(1, 1.0f / 60);
           g_key['W'] = true; runFrames(150, 1.0f / 60); g_key['W'] = false; shot("roundabout"); g_cam.mode = 3; runFrames(5, 1.0f / 60); g_cam.mode = 0; } }
     // 8) the debug menu: blow up the traffic, break the car, teleport to a waypoint
