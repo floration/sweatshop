@@ -3,7 +3,8 @@
 #pragma once
 #include "world.h"
 
-enum BodyStyle { BS_HATCH, BS_SEDAN, BS_PICKUP, BS_MUSCLE, BS_COUPE, BS_SUPER };
+enum BodyStyle { BS_HATCH, BS_SEDAN, BS_PICKUP, BS_MUSCLE, BS_COUPE, BS_SUPER, BS_CAB,   // the cars
+                 BS_BIKE, BS_VAN, BS_AMBO, BS_BOX, BS_SCHOOL, BS_BUS, BS_FIRE, BS_SEMI };   // and the rest (vehicles.h); from BS_BOX on they're heavy
 struct CarSpec {
     const char* name; const char* blurb; int price;
     float mass, kw, redline, topKmh; int drive; float grip; int style; float len, wid, hgt, wheelR; int cyl; bool wing; vec3 paint;
@@ -17,8 +18,24 @@ static const CarSpec CARS[] = {
     { "KESTREL GT",   "A front-engined grand tourer with a sweet straight six.",     55000,  1380, 300, 7800, 284, 1, 1.12f, BS_COUPE,  4.5f, 1.88f, 1.28f, 0.35f, 6, true,  {0.75f, 0.08f, 0.1f} },
     { "VANTOR R",     "Twin-turbo, four-wheel drive, and very hard to embarrass.",   95000,  1480, 445, 8000, 316, 2, 1.18f, BS_COUPE,  4.6f, 1.96f, 1.26f, 0.36f, 6, true,  {0.05f, 0.05f, 0.06f} },
     { "ZEPHYR X",     "A twelve-cylinder wedge. The fastest thing on any road.",     240000, 1300, 720, 9000, 362, 1, 1.25f, BS_SUPER,  4.6f, 2.02f, 1.12f, 0.36f, 12, true, {0.8f, 0.76f, 0.66f} },
+    // the working fleet: never race rivals, but you can own and drive them all (saves know vehicles by their place in this list: only add at the end)
+    { "HORNET 750",   "A V-twin motorcycle. Leans, squirts through gaps, hates trucks.", 12000, 290, 62,  9200, 208, 1, 1.02f, BS_BIKE,  2.1f, 0.76f, 1.55f, 0.32f, 2, false, {0.5f, 0.05f, 0.05f} },
+    { "CHECKER CAB",  "Meter's running. A tough old taxi with a big lazy six.",      6500,   1480, 112, 5600, 178, 1, 1.00f, BS_CAB,    4.9f, 1.86f, 1.52f, 0.34f, 6, false, {0.9f, 0.62f, 0.07f} },
+    { "PARCEL VAN",   "A walk-in delivery van. Tall, boxy and always late.",         7500,   2600, 135, 5000, 152, 1, 0.94f, BS_VAN,    5.6f, 2.05f, 2.45f, 0.38f, 6, false, {0.33f, 0.19f, 0.09f} },
+    { "AMBULANCE",    "Quick for its size. H runs the siren, and traffic pulls over.", 24000, 3200, 260, 5200, 188, 1, 1.02f, BS_AMBO,  6.0f, 2.10f, 2.70f, 0.40f, 8, false, {0.88f, 0.86f, 0.8f} },
+    { "MULE BOX TRUCK", "Moves houses, one box at a time.",                          16000,  5600, 230, 3800, 138, 1, 0.88f, BS_BOX,    7.4f, 2.35f, 3.25f, 0.47f, 6, false, {0.06f, 0.3f, 0.32f} },
+    { "SCHOOL BUS",   "Ten metres of yellow. Nobody argues with it.",                18000,  7600, 260, 3200, 128, 1, 0.84f, BS_SCHOOL, 10.0f, 2.45f, 3.05f, 0.50f, 6, false, {0.92f, 0.55f, 0.05f} },
+    { "CITY BUS",     "The downtown express, and you decide where it stops.",        22000,  9600, 300, 3000, 122, 1, 0.84f, BS_BUS,    11.4f, 2.50f, 3.05f, 0.50f, 6, false, {0.05f, 0.3f, 0.22f} },
+    { "LADDER 9",     "A fire engine. 13 tons, a siren on H, and right of way.",     60000,  13000, 520, 3000, 142, 1, 0.86f, BS_FIRE,  9.8f, 2.50f, 3.15f, 0.54f, 8, false, {0.55f, 0.04f, 0.035f} },
+    { "LONGHAUL 18",  "An eighteen wheeler. The trailer follows. Mostly.",           75000,  15000, 600, 2800, 148, 1, 0.84f, BS_SEMI,  7.0f, 2.50f, 3.35f, 0.52f, 8, false, {0.08f, 0.16f, 0.42f} },
 };
-static const int NCARS = sizeof CARS / sizeof CARS[0];
+static const int NCARS = sizeof CARS / sizeof CARS[0], NRACE = 8;   // the first eight are the racers
+static inline bool isHeavy(int id) { return CARS[id].style >= BS_BOX; }
+static inline bool isSpecial(int id) { return CARS[id].style >= BS_BIKE; }
+static inline float noseOf(int id) { return CARS[id].len / 2; }
+static const float HITCH_Z = 2.2f, HITCH_Y = 1.15f, TRAIL_L = 8.76f, TRAIL_BACK = 10.2f, TRAIL_FRONT = 0.9f;   // the eighteen wheeler: the hitch behind the cab's middle, its height, then hitch to axles, to the back doors, and the overhang in front
+static inline float tailOf(int id) { return CARS[id].style == BS_SEMI ? HITCH_Z + TRAIL_BACK : CARS[id].len / 2; }   // from the middle to the very back, trailer and all
+static float wheelbaseOf(const CarSpec& s);   // vehicles.h
 enum Upg { UP_ENGINE, UP_TIRES, UP_WEIGHT, UP_GEARBOX, UP_NITRO, UP_COUNT };
 static const char* UPG_NAME[UP_COUNT] = { "ENGINE", "TYRES", "WEIGHT", "GEARBOX", "NITRO" };
 static const char* UPG_DESC[UP_COUNT] = { "+15% power a level", "+7% grip a level", "-5% weight a level", "+4% top speed, quicker shifts", "+3.5 s of nitrous a level (SHIFT)" };
@@ -28,12 +45,13 @@ static const vec3 PAINTS[] = { {0.85f,0.82f,0.74f}, {0.92f,0.92f,0.92f}, {0.08f,
 static const int NPAINTS = sizeof PAINTS / sizeof PAINTS[0];
 
 struct Tune { int up[UP_COUNT]; };
-struct CarStats { float mass, kw, redline, peak, gears[6], fin, drag, down, grip, cgH, wheelbase, track, wheelR, Ls, k, c, steerMax, brake, nitroCap; int drive, ng; vec3 I; float shift; };
+struct CarStats { float mass, kw, redline, peak, gears[6], fin, drag, down, grip, cgH, wheelbase, track, wheelR, Ls, k, c, steerMax, brake, nitroCap; int drive, ng; vec3 I; float shift, brakeK, trL; bool bike; };   // brakeK: trucks stop slower. trL: hitch to trailer axles, 0 for no trailer
 static CarStats statsFor(int id, const Tune& t) {
     const CarSpec& s = CARS[id]; CarStats o; memset(&o, 0, sizeof o);
     o.mass = s.mass * (1 - 0.05f * t.up[UP_WEIGHT]); o.kw = s.kw * (1 + 0.15f * t.up[UP_ENGINE]); o.redline = s.redline; o.peak = s.redline * 0.86f;
     o.grip = s.grip * (1 + 0.07f * t.up[UP_TIRES]); o.drive = s.drive; o.wheelR = s.wheelR; o.cgH = s.style == BS_PICKUP ? 0.62f : s.style == BS_SUPER ? 0.4f : 0.48f;
-    o.wheelbase = s.len * 0.6f; o.track = s.wid - 0.16f; o.Ls = s.style == BS_PICKUP ? 0.36f : 0.28f;
+    o.wheelbase = wheelbaseOf(s); o.track = s.wid - 0.16f; o.Ls = s.style == BS_PICKUP ? 0.36f : 0.28f; o.brakeK = 1;
+    if (s.style >= BS_BIKE) { bool heavy = s.style >= BS_BOX; o.bike = s.style == BS_BIKE; o.cgH = o.bike ? 0.5f : heavy ? 0.92f : 0.66f; o.track = o.bike ? 0.04f : s.wid - 0.28f; if (heavy) { o.Ls = 0.36f; o.brakeK = 0.62f; } if (s.style == BS_SEMI) o.trL = TRAIL_L; }
     float top = s.topKmh / 3.6f * (1 + 0.04f * t.up[UP_GEARBOX]) * (1 + 0.04f * t.up[UP_ENGINE]);
     o.drag = o.kw * 1000 * 0.82f / (top * top * top); o.down = o.mass * 9.81f * 0.35f / (60.0f * 60.0f) * (s.wing ? 1.6f : 1.0f);
     static const float G6[6] = { 3.4f, 2.15f, 1.55f, 1.2f, 0.98f, 0.82f }; o.ng = 6; for (int i = 0; i < 6; i++) o.gears[i] = G6[i];
@@ -51,7 +69,9 @@ static int perfIndex(int id, const Tune& t) {
 static const char* piClass(int pi) { return pi < 300 ? "D" : pi < 450 ? "C" : pi < 600 ? "B" : pi < 750 ? "A" : pi < 900 ? "S" : "X"; }
 
 // ------------------------------------------------------------------ models
-struct CarModel { std::vector<Vtx> body, wheel; size_t tailA, tailB, headA, headB; float len, wid, hgt, wheelR, track, wheelbase; float wheelX = 0; };
+struct Axle { float z; bool dual; int src; bool trailer; };   // src: which of the four physical wheels it copies the spin and bounce of (0 front, 2 back)
+struct CarModel { std::vector<Vtx> body, wheel; size_t tailA, tailB, headA, headB; float len, wid, hgt, wheelR, track, wheelbase; float wheelX = 0;
+    std::vector<Vtx> trailer, rider; size_t trTailA = 0, trTailB = 0; std::vector<Axle> axles; float dualX = 0; bool bike = false; };   // vehicles.h: no axles listed means the usual four wheels
 // what each upgrade level bolts onto the car, so you can see what you're buying
 static const char* UPG_LOOK[UP_COUNT][3] = {
     { "bonnet vents and twin exhausts", "a bonnet scoop", "a supercharger through the bonnet and quad exhausts" },
@@ -60,6 +80,8 @@ static const char* UPG_LOOK[UP_COUNT][3] = {
     { "a front splitter", "a rear diffuser", "a big rear wing" },
     { "twin bonnet stripes", "stripes over the roof and boot", "side stripes" },
 };
+#include "vehicles.h"
+static const char* upgLook(int id, int u, int level) { return CARS[id].style == BS_BIKE ? UPG_LOOK_BIKE[u][level] : isSpecial(id) ? UPG_LOOK_BIG[u][level] : UPG_LOOK[u][level]; }
 static void buildCarModelProc(int id, vec3 paint, const Tune& tn, CarModel& m) {
     const CarSpec& s = CARS[id]; m.body.clear(); m.wheel.clear(); MB mb; mb.v = &m.body;
     int uE = tn.up[UP_ENGINE], uT = tn.up[UP_TIRES], uW = tn.up[UP_WEIGHT], uG = tn.up[UP_GEARBOX], uN = tn.up[UP_NITRO];
@@ -248,6 +270,7 @@ static void buildCarModelProc(int id, vec3 paint, const Tune& tn, CarModel& m) {
 // of the finished body. The wheels are the procedural ones.
 #include "car142.h"
 static void buildCarModel(int id, vec3 paint, const Tune& tn, CarModel& m) {
+    if (isSpecial(id)) { buildVehicle(id, paint, tn, m); return; }
     buildCarModelProc(id, paint, tn, m);   // for the wheels (the old procedural body is thrown away)
     const CarSpec& s = CARS[id]; m.body.clear(); MB mb; mb.v = &m.body;
     int uE = tn.up[UP_ENGINE], uW = tn.up[UP_WEIGHT], uG = tn.up[UP_GEARBOX], uN = tn.up[UP_NITRO];
@@ -338,6 +361,10 @@ static void buildCarModel(int id, vec3 paint, const Tune& tn, CarModel& m) {
           for (int i = 0; i < N; i++) { float a0 = 2 * PI * i / N, a1 = 2 * PI * (i + 1) / N; vec3 d0 = V(cosf(a0), sinf(a0), 0), d1 = V(cosf(a1), sinf(a1), 0), c = V(x, y, 0);
               mb.quadN(c + d0 * er + V(0, 0, za), c + d1 * er + V(0, 0, za), c + d1 * er + V(0, 0, zb), c + d0 * er + V(0, 0, zb), norm(d0 + d1), chrome, 12);
               mb.tri(c + V(0, 0, zb - 0.01f), c + d0 * (er * 0.78f) + V(0, 0, zb - 0.01f), c + d1 * (er * 0.78f) + V(0, 0, zb - 0.01f), V(0, 0, 1), dark, 13); } } }
+    // ---- the taxi's checkers and its roof sign
+    if (s.style == BS_CAB) { VB v; v.b.v = &m.body; float za = Zf(Lb * 0.24f), zb = Zf(Lb * 0.76f), q = 0.08f, y = belt - 0.27f; int n = (int)((zb - za) / q);
+        for (int sd = -1; sd <= 1; sd += 2) for (int i = 0; i < n; i++) for (int j = 0; j < 2; j++) v.side((float)sd, hw + 0.006f, za + i * q, za + (i + 1) * q, y + j * q, y + (j + 1) * q, (i + j) & 1 ? dark : col3(0.93f, 0.91f, 0.84f), 13);
+        float z = Zf((zr0 + zr1) * 0.5f); v.box(0, z, roof - 0.01f, roof + 0.2f, 0.36f, 0.1f, col3(1.0f, 0.78f, 0.35f), 14); v.text(V(0, roof + 0.1f, z - 0.106f), V(0, 0, -1), 0.13f, "TAXI", dark, 13); v.text(V(0, roof + 0.1f, z + 0.106f), V(0, 0, 1), 0.13f, "TAXI", dark, 13); }
     // ---- the lamps last, each kind in one run, so the game can light them
     m.headA = m.body.size(); emitClass(4); m.headB = m.body.size();
     m.tailA = m.body.size(); emitClass(6); m.tailB = m.body.size();
@@ -401,10 +428,14 @@ struct Car {
     vec3 dbgTakeoffW; float dbgLandDot;   // for the self test
     float hp; int nd; vec3 dentP[8]; float dentK[8];   // damage: health, and dents pressed into the body (car-local)
     float driftT, boostT, boostEvt, landEvt, heave, heaveV; vec3 skidLast[4]; bool skidOn[4];
+    float trYaw, trRate, trSlope; vec3 trUp;   // the trailer: its own heading, swinging from the hitch
+    vec3 hitch() const { return p + qrot(q, V(0, HITCH_Y - st.cgH, HITCH_Z)); }
+    quat trailerQ() const { vec3 f = norm(fwdOfYaw(trYaw) + V(0, trSlope, 0)); return basisQ(f, trUp - f * dot(trUp, f)); }
     void init(int carId, const Tune& t, vec3 color) { id = carId; tune = t; paint = color; st = statsFor(id, t); reset(V(0, 0, 0), 0); nitro = st.nitroCap; repair(); }
     void repair() { hp = 100; nd = 0; st.kw = statsFor(id, tune).kw; }
     void reset(vec3 pos, float yawR) {
         p = pos; v = w = V(0, 0, 0); q = vq = qyaw(yawR); steer = 0; rpm = 900; shiftT = 0; gear = 1; for (int i = 0; i < 4; i++) { wheelRot[i] = 0; comp[i] = 0; slip[i] = 0; contact[i] = false; } skid = 0; onRoad = true; revLimit = false; nitroOn = false; braking = false; airT = 0; upsideT = 0; lastHit = 0; wheelsDown = 0;
+        trYaw = -yawR; trRate = trSlope = 0; trUp = V(0, 1, 0);
         yaw = -yawR; yawRate = 0; driftDir = 1; assistRamp = 1; hbTimer = 0; tumbleTime = 0; flipAngle = 0; axPrev = 0; beta = 0; pitchA = pitchV = rollA = rollV = 0; landSpeed = 0;
         grounded = true; inAir = tumbling = drifting = reverseGear = wrecked = false; flipsLanded = 0; groundN = prevN = V(0, 1, 0); surfW = V(0, 0, 0);
         driftT = boostT = boostEvt = landEvt = heave = heaveV = 0; for (int i = 0; i < 4; i++) { skidOn[i] = false; skidLast[i] = pos; } dbgTakeoffW = V(0, 0, 0); dbgLandDot = 1;
@@ -438,6 +469,15 @@ static void sphereStep(Car& c, const World& world, double orgX, double orgZ, vec
     if (c.grounded) { c.groundN = n; c.airT = 0; } else { c.airT += dt; c.groundN = norm(mix(c.groundN, V(0, 1, 0), expo(2, dt))); }
 }
 
+// the trailer is towed: its nose goes where the hitch goes, its wheels only roll the way they point, so it cuts the
+// corners, swings out when you do, and folds up if you reverse it crooked. Its back end rides its own bit of ground
+static void trailerStep(Car& c, const World& world, double orgX, double orgZ, float dt) {
+    vec3 h = c.hitch(), vh = c.v + cross(c.w, h - c.p), f = fwdOfYaw(c.trYaw), left = V(f.z, 0, -f.x);
+    c.trRate = clampf(dot(vh, left) / c.st.trL, -3, 3); vec3 cf = c.fwd(); float cy = atan2f(-cf.x, -cf.z);
+    c.trYaw = wrapAngle(cy + clampf(wrapAngle(c.trYaw + c.trRate * dt - cy), -1.35f, 1.35f)); f = fwdOfYaw(c.trYaw);
+    vec3 r = h - f * c.st.trL; GroundHit g; groundAt(world, orgX + r.x, orgZ + r.z, g, h.y - HITCH_Y + c.st.cgH); float k = expo(10, dt);
+    c.trSlope = lerpf(c.trSlope, clampf((h.y - g.h - HITCH_Y) / c.st.trL, -0.5f, 0.5f), k); c.trUp = norm(mix(c.trUp, g.n, k));
+}
 // org: world position of local (0,0,0)
 static void carStep(Car& c, const CarInput& in, const World& world, double orgX, double orgZ, float dt) {
     const CarParams& P = g_cp; CarStats& S = c.st; const float g = 9.81f;
@@ -497,7 +537,7 @@ static void carStep(Car& c, const CarInput& in, const World& world, double orgX,
     else if (c.shiftT <= 0 && !c.revLimit) drive = tmin(throttle * kw * 1000 / (S.mass * tmax(wheelV, 4.0f)), throttle * g * 1.6f);
     c.braking = brake > 0.1f || in.hand > 0.5f;
     float aero = S.drag / S.mass;   // decel = aero * v^2, set so each car tops out at its listed speed
-    float brakeTotal = brake * P.brakeDecel * clampf(gripK, 0.55f, 1.3f), brakeF = brakeTotal * P.brakeBias, brakeR = brakeTotal * (1 - P.brakeBias);
+    float brakeTotal = brake * P.brakeDecel * S.brakeK * clampf(gripK, 0.55f, 1.3f), brakeF = brakeTotal * P.brakeBias, brakeR = brakeTotal * (1 - P.brakeBias);
     // ---- loads (per unit mass) with longitudinal load transfer
     float L = S.wheelbase, a = L * (1 - P.weightFront), b = L * P.weightFront;
     float Nf = tmax(g * P.weightFront - c.axPrev * P.loadTransfer, g * 0.08f), Nr = tmax(g * (1 - P.weightFront) + c.axPrev * P.loadTransfer, g * 0.08f);
@@ -663,6 +703,9 @@ static void carStep(Car& c, const CarInput& in, const World& world, double orgX,
     }
     c.wheelsDown = down; c.skid = skid / 4;
     float tp = wheelsOn ? clampf(tax * 0.004f, -0.07f, 0.07f) : 0, tr = wheelsOn ? clampf(-tay * 0.0045f, -0.085f, 0.085f) : 0;
+    if (S.bike) tr = wheelsOn ? clampf(atanf(tay / g) * 0.9f, -0.9f, 0.9f) * smooth(1.5f, 7.0f, speed) : 0;   // a bike leans INTO the corner, as far as the corner asks
+    else if (S.wheelbase > 4) { tp *= 0.5f; tr *= 0.7f; }
+    if (S.trL > 0) trailerStep(c, world, orgX, orgZ, dt);
     c.pitchV += ((tp - c.pitchA) * 110 - c.pitchV * 13) * dt; c.pitchA += c.pitchV * dt;
     c.rollV += ((tr - c.rollA) * 110 - c.rollV * 13) * dt; c.rollA += c.rollV * dt;
     c.heaveV += (-c.heave * 170 - c.heaveV * 11) * dt; c.heave = clampf(c.heave + c.heaveV * dt, -0.28f, 0.2f);
@@ -670,29 +713,38 @@ static void carStep(Car& c, const CarInput& in, const World& world, double orgX,
     if (c.up().y < 0.2f) c.upsideT += dt; else c.upsideT = 0;
     c.lastHit += dt;
 }
-// footprint circles for bumping into things: three along the length
-static void carCircles(const Car& c, vec3 out[3], float& r) {
-    r = CARS[c.id].wid * 0.5f; float hl = CARS[c.id].len * 0.5f - r; vec3 f = c.fwd(); f.y = 0; f = norm(f);
-    out[0] = c.p + f * hl; out[1] = c.p; out[2] = c.p - f * hl;
+// footprint circles for bumping into things: three along the length of a car, more down a long truck, then the trailer's
+struct Rings { vec3 p[20]; int n, nc; float r; };   // the first nc are the vehicle itself, the rest its trailer
+static void carCircles(const Car& c, Rings& o) {
+    float r = o.r = CARS[c.id].wid * 0.5f, hl = CARS[c.id].len * 0.5f - r; vec3 f = c.fwd(); f.y = 0; f = norm(f); o.nc = isHeavy(c.id) ? (int)clampf(ceilf(2 * hl / (r * 1.35f)) + 1, 3, 9) : 3;
+    for (int i = 0; i < o.nc; i++) o.p[i] = c.p + f * (hl - 2 * hl * i / (o.nc - 1)); o.n = o.nc;
+    if (c.st.trL > 0) { vec3 h = c.hitch(), b = norm(fwdOfYaw(c.trYaw) + V(0, c.trSlope, 0)); h.y += c.st.cgH - HITCH_Y; float z0 = -TRAIL_FRONT + r, z1 = TRAIL_BACK - r; const int K = 7; for (int i = 0; i < K; i++) o.p[o.n++] = h - b * (z0 + (z1 - z0) * i / (K - 1)); }
 }
-// returns the impact speed of the worst hit (for sounds and sparks)
-static float collideStatic(Car& c, const World& w, double orgX, double orgZ) {
-    vec3 cs[3]; float r; carCircles(c, cs, r); float worst = 0;
+// how a point on ring k is moving: the trailer turns about its hitch, not with the cab
+static vec3 ringVel(const Car& c, const Rings& o, int k, vec3 at) { if (k < o.nc) return c.v + cross(c.w, at - c.p); vec3 h = c.hitch(); return c.v + cross(c.w, h - c.p) + cross(V(0, c.trRate, 0), at - h); }
+// returns the impact speed of the worst hit (for sounds and sparks). slack trims the outline: the traffic's long trucks get
+// some so they don't hang up on every lamp post they turn past, and their trailers clear corners
+static float collideStatic(Car& c, const World& w, double orgX, double orgZ, float slack = 0) {
+    Rings cs; carCircles(c, cs); float r = cs.r - slack; float worst = 0; const int nk = slack > 0 ? cs.nc : cs.n;
     int ccx = (int)floor((orgX + c.p.x) / CHUNK), ccz = (int)floor((orgZ + c.p.z) / CHUNK);
     for (int dz = -1; dz <= 1; dz++) for (int dx = -1; dx <= 1; dx++) {
         auto it = w.chunks.find(ckey(ccx + dx, ccz + dz)); if (it == w.chunks.end() || it->second.lod != 0 || !it->second.data) continue; const ChunkData* d = it->second.data;
         float ox = (float)((ccx + dx) * (double)CHUNK - orgX), oz = (float)((ccz + dz) * (double)CHUNK - orgZ);
-        for (int k = 0; k < 3; k++) {
-            float px = cs[k].x - ox, pz = cs[k].z - oz; if (px < -60 || pz < -60 || px > CHUNK + 60 || pz > CHUNK + 60) continue;   /* a big building can overhang its own chunk by this much */
+        for (int k = 0; k < nk; k++) {
+            float px = cs.p[k].x - ox, pz = cs.p[k].z - oz; if (px < -60 || pz < -60 || px > CHUNK + 60 || pz > CHUNK + 60) continue;   /* a big building can overhang its own chunk by this much */
             auto resolve = [&](float nx, float nz, float pen) {
-                vec3 n = V(nx, 0, nz); c.p += n * pen; vec3 at = cs[k] - n * r; vec3 ra = at - c.p; vec3 vp = c.v + cross(c.w, ra); float vn = dot(vp, n); if (vn >= 0) return;
+                vec3 n = V(nx, 0, nz);
+                if (k >= cs.nc) {   /* the trailer: what pushes it sideways swings it round the hitch, what pushes along it stops the truck */
+                    vec3 h = c.hitch(), f = fwdOfYaw(c.trYaw), left = V(f.z, 0, -f.x); float back = tmax(dot(h - cs.p[k], f), 2.0f), al = fabsf(dot(n, f)); c.trYaw = wrapAngle(c.trYaw - clampf(dot(n, left) * pen / back, -0.1f, 0.1f)); c.p += n * (pen * (0.25f + 0.75f * al));
+                    float vn = dot(c.v, n); if (vn < 0) { c.v -= n * (vn * al); worst = tmax(worst, -vn * al); } return; }
+                c.p += n * pen; vec3 at = cs.p[k] - n * r; vec3 ra = at - c.p; vec3 vp = c.v + cross(c.w, ra); float vn = dot(vp, n); if (vn >= 0) return;
                 float den = 1.0f / c.st.mass + dot(n, cross(c.invI(cross(ra, n)), ra)); float j = -(1.25f) * vn / den; c.applyImpulse(at, n * j);
                 vec3 vt = vp - n * vn; float vtl = len(vt); if (vtl > 0.01f) { float jt = tmin(j * 0.3f, vtl * c.st.mass * 0.5f); c.applyImpulse(at, vt * (-jt / vtl)); }
                 worst = tmax(worst, -vn);
             };
             for (const Wall& wl : d->walls) {   // crash barriers, for cars on the same deck
                 if (fabsf(c.p.y - wl.y) > 1.8f) continue; float ex = wl.bx - wl.ax, ez = wl.bz - wl.az, l2 = ex * ex + ez * ez, t = l2 > 1e-6f ? clampf(((px - wl.ax) * ex + (pz - wl.az) * ez) / l2, 0, 1) : 0;
-                float ddx = px - wl.ax - ex * t, ddz = pz - wl.az - ez * t, dd = ddx * ddx + ddz * ddz, rr = r + 0.16f; if (dd >= rr * rr || dd < 1e-6f) continue; float l = sqrtf(dd); resolve(ddx / l, ddz / l, rr - l); carCircles(c, cs, r); px = cs[k].x - ox; pz = cs[k].z - oz; }
+                float ddx = px - wl.ax - ex * t, ddz = pz - wl.az - ez * t, dd = ddx * ddx + ddz * ddz, rr = r + 0.16f; if (dd >= rr * rr || dd < 1e-6f) continue; float l = sqrtf(dd); resolve(ddx / l, ddz / l, rr - l); carCircles(c, cs); px = cs.p[k].x - ox; pz = cs.p[k].z - oz; }
             for (const Circ& ci : d->circs) { if (c.p.y - 0.4f > ci.y1) continue; float ddx = px - ci.x, ddz = pz - ci.z; float dd = ddx * ddx + ddz * ddz, rr = r + ci.r; if (dd >= rr * rr || dd < 1e-6f) continue; float l = sqrtf(dd); resolve(ddx / l, ddz / l, rr - l); }
             for (const Box2& b : d->boxes) {
                 // turn the point into the box's own axes, and the push back out of them
@@ -701,7 +753,7 @@ static float collideStatic(Car& c, const World& w, double orgX, double orgZ) {
                 float ddx = lx - clampf(lx, -hx, hx), ddz = lz - clampf(lz, -hz, hz), dd = ddx * ddx + ddz * ddz;
                 if (dd > 1e-6f) { if (dd >= r * r) continue; float l = sqrtf(dd); push(ddx / l, ddz / l, r - l); }
                 else { float e0 = lx + hx, e1 = hx - lx, e2 = lz + hz, e3 = hz - lz; float mn = tmin(tmin(e0, e1), tmin(e2, e3)); if (mn == e0) push(-1, 0, e0 + r); else if (mn == e1) push(1, 0, e1 + r); else if (mn == e2) push(0, -1, e2 + r); else push(0, 1, e3 + r); }
-                carCircles(c, cs, r); px = cs[k].x - ox; pz = cs[k].z - oz;
+                carCircles(c, cs); px = cs.p[k].x - ox; pz = cs.p[k].z - oz;
             }
         }
     }
@@ -709,18 +761,20 @@ static float collideStatic(Car& c, const World& w, double orgX, double orgZ) {
     return worst;
 }
 static float collideCars(Car& a, Car& b) {
-    vec3 ca[3], cb[3]; float ra, rb; carCircles(a, ca, ra); carCircles(b, cb, rb); float worst = 0;
-    if (fabsf(a.p.y - b.p.y) > 2.5f) return 0;
-    for (int i = 0; i < 3; i++) for (int j = 0; j < 3; j++) {
-        vec3 d = ca[i] - cb[j]; d.y = 0; float l2 = d.x * d.x + d.z * d.z, rr = ra + rb; if (l2 >= rr * rr || l2 < 1e-6f) continue;
+    Rings ca, cb; carCircles(a, ca); carCircles(b, cb); float worst = 0, ra = ca.r, rb = cb.r;
+    for (int i = 0; i < ca.n; i++) for (int j = 0; j < cb.n; j++) {
+        vec3 d = ca.p[i] - cb.p[j]; if (fabsf(d.y) > 2.5f) continue; d.y = 0; float l2 = d.x * d.x + d.z * d.z, rr = ra + rb; if (l2 >= rr * rr || l2 < 1e-6f) continue;
         float l = sqrtf(l2); vec3 n = d * (1.0f / l); float pen = rr - l; float ma = a.st.mass, mb = b.st.mass;
-        a.p += n * (pen * mb / (ma + mb)); b.p -= n * (pen * ma / (ma + mb));
-        vec3 at = (ca[i] + cb[j]) * 0.5f; vec3 r1 = at - a.p, r2 = at - b.p; vec3 vrel = (a.v + cross(a.w, r1)) - (b.v + cross(b.w, r2)); float vn = dot(vrel, n); if (vn >= 0) continue;
+        vec3 pa = n * (pen * mb / (ma + mb)), pb = n * (-pen * ma / (ma + mb)); a.p += pa; b.p += pb; if (ca.n + cb.n > 6) { for (int k = 0; k < ca.n; k++) ca.p[k] += pa; for (int k = 0; k < cb.n; k++) cb.p[k] += pb; }   /* long ones touch in several places at once: only push them apart once */
+        vec3 at = (ca.p[i] + cb.p[j]) * 0.5f; bool ta = i >= ca.nc, tb = j >= cb.nc; vec3 r1 = ta ? V(0, 0, 0) : at - a.p, r2 = tb ? V(0, 0, 0) : at - b.p; vec3 vrel = ringVel(a, ca, i, at) - ringVel(b, cb, j, at); float vn = dot(vrel, n); if (vn >= 0) continue;   /* a knock on a trailer shoves the truck but doesn't spin it */
         float den = 1 / ma + 1 / mb + dot(n, cross(a.invI(cross(r1, n)), r1)) + dot(n, cross(b.invI(cross(r2, n)), r2)); float jm = -1.3f * vn / den;
-        a.applyImpulse(at, n * jm); b.applyImpulse(at, n * -jm); worst = tmax(worst, -vn); a.lastHit = b.lastHit = 0;
+        a.applyImpulse(a.p + r1, n * jm); b.applyImpulse(b.p + r2, n * -jm); worst = tmax(worst, -vn); a.lastHit = b.lastHit = 0;
     }
     return worst;
 }
+
+// how much of a crash each side feels: the lighter one gets the worst of it (1 each for two of the same weight)
+static float crashShare(const Car& me, const Car& other) { return clampf(2 * other.st.mass / (me.st.mass + other.st.mass), 0.1f, 1.6f); }
 
 // ------------------------------------------------------------------ following a path (racers and traffic)
 struct Path {
@@ -755,7 +809,7 @@ static CarInput drivePath(Car& c, Driver& d, const Path& path, double orgX, doub
     CarInput in = { 0, 0, 0, 0, false }; int n = (int)path.p.size(); if (n < 3) { in.brake = 1; return in; }
     double wx = orgX + c.p.x, wz = orgZ + c.p.z; d.idx = path.nearestL(wx, wz, d.idx, 40, loop);
     float spd = c.speed(), here = path.s[d.idx];
-    float look = 7 + spd * 0.55f; DP tp = path.at(loop ? fmodf(here + look, path.length()) : here + look);
+    float look = 7 + spd * 0.55f + tmax(0.0f, c.st.wheelbase - 3.2f) * 0.8f; DP tp = path.at(loop ? fmodf(here + look, path.length()) : here + look);
     // keep to a lane: offset to the right of the path direction
     DP ta = path.at(here + look - 2), tb = path.at(here + look + 2); double ddx = tb.x - ta.x, ddz = tb.z - ta.z, dl = sqrt(ddx * ddx + ddz * ddz) + 1e-6; double sx = -ddz / dl, sz = ddx / dl;
     double tx = tp.x + sx * d.lane, tz = tp.z + sz * d.lane;

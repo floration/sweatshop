@@ -65,7 +65,7 @@ if exist obj\autotest (
   if not exist test_results mkdir test_results
   rem The parts don't depend on each other, so they run side by side (five at a time, at low priority), each with its own log.
   if exist test_results\log*.txt del /q test_results\log*.txt
-  powershell -NoProfile -Command "$run = @(); foreach ($n in 'roads','race','motorway','checkpoints','town','map','lands','worlds','stunts','garage') { while (@($run | Where-Object { -not $_.HasExited }).Count -ge 5) { Start-Sleep -Milliseconds 200 }; $p = Start-Process -FilePath .\carland.exe -ArgumentList ('--shots=' + $n) -PassThru; try { $p.PriorityClass = 'BelowNormal' } catch {}; $run += $p }; foreach ($p in $run) { if (-not $p.WaitForExit(420000)) { $p.Kill(); Write-Host 'SELF TEST: a part hung and was stopped' } }"
+  powershell -NoProfile -Command "$run = @(); foreach ($n in 'roads','race','motorway','fleet','checkpoints','town','map','lands','worlds','stunts','garage') { while (@($run | Where-Object { -not $_.HasExited }).Count -ge 5) { Start-Sleep -Milliseconds 200 }; $p = Start-Process -FilePath .\carland.exe -ArgumentList ('--shots=' + $n) -PassThru; try { $p.PriorityClass = 'BelowNormal' } catch {}; $run += $p }; foreach ($p in $run) { if (-not $p.WaitForExit(420000)) { $p.Kill(); Write-Host 'SELF TEST: a part hung and was stopped' } }"
   type test_results\log_*.txt
 )
 echo BUILD OK

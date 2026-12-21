@@ -7,11 +7,11 @@
 static const int NRANK = 5;
 static const char* RANK_NAME[NRANK] = { "ROOKIE", "STREET RACER", "PRO", "ACE", "LEGEND" };
 static const int RANK_REP[NRANK] = { 0, 800, 2500, 6000, 12000 };
-static const int CAR_RANK[8] = { 0, 0, 1, 1, 2, 2, 3, 4 };
+static const int CAR_RANK[NCARS] = { 0, 0, 1, 1, 2, 2, 3, 4,   0, 0, 0, 1, 0, 0, 1, 2, 2 };   // the working fleet is easy to get into; the big rigs take a little standing
 static int rankOf(int rep) { int r = 0; for (int i = 0; i < NRANK; i++) if (rep >= RANK_REP[i]) r = i; return r; }
 static int myRank() { return rankOf(SV.rep); }
 static int tierRank(int tier) { return tier <= 2 ? 0 : tier <= 4 ? 1 : tier <= 6 ? 2 : tier <= 8 ? 3 : 4; }   // the rank an event of this tier needs
-static int carRank(int id) { return CAR_RANK[tmin(id, 7)]; }
+static int carRank(int id) { return CAR_RANK[id]; }
 enum { CHL_BLITZ, CHL_CIRCUIT, CHL_CHECK, CHL_ESCAPE, CHL_ESCAPE3, CHL_SMASH, CHL_DRIVE, CHL_WIN10, NCHAL };
 struct Challenge { const char* name; const char* desc; int rep, cash; };
 static const Challenge CHAL[NCHAL] = {
@@ -53,7 +53,7 @@ static void dentCar(Car& c, vec3 at, float impact) {
     int w = 0; for (int i = 1; i < 8; i++) if (c.dentK[i] < c.dentK[w]) w = i; c.dentP[w] = l; c.dentK[w] = k;
 }
 static void damageCar(Car& c, vec3 at, float impact, bool invuln) {
-    if (impact < 3.5f) return; dentCar(c, at, impact); if (invuln) return;
+    if (isHeavy(c.id)) impact *= 0.7f; if (impact < 3.5f) return; dentCar(c, at, impact); if (invuln) return;   /* trucks take some stopping */
     c.hp = tmax(0.0f, c.hp - (impact - 3.5f) * 1.5f); c.st.kw = statsFor(c.id, c.tune).kw * (0.55f + 0.45f * clampf(c.hp / 60, 0, 1));
 }
 static vec3 bonnet(const Car& c) { return c.p + c.fwd() * (CARS[c.id].len * 0.36f) + c.up() * 0.55f; }
@@ -162,7 +162,7 @@ static bool redAhead(Agent& a, float& stopDist) {
         if (!e.to.t) continue; DP p = nodePos(e.to); float dx = (float)(p.x - wx), dz = (float)(p.z - wz); float along = dx * f.x + dz * f.z, lat = fabsf(dx * f.z - dz * f.x);
         if (along < 7 || lat > 16) continue; if (along > 60 || fabsf(p.y - a.car.p.y) > 6) return false;
         const Junc& j = juncAt(e.to); if (!j.lit) { if (along < 45) continue; return false; } int st = lightState(j, axisOf(j, f)); if (st == 0) return false;
-        float sd = along - j.stop; if (st == 1 && sd < spd * spd / (2 * 5.0f)) return false;   // too close to stop on amber: carry on through
+        float sd = along - j.stop - tmax(0.0f, noseOf(a.car.id) - 2.4f); if (st == 1 && sd < spd * spd / (2 * 5.0f)) return false;   // too close to stop on amber: carry on through
         stopDist = sd; return sd > -3;
     }
     return false;
@@ -299,6 +299,15 @@ static void drawCopLights(const Agent& a) {
         float dd = len(top); if (dd < 140) { Light L; L.pos = top + u * 0.6f; L.radius = 16; L.col = redOn ? V(3.5f, 0.3f, 0.2f) : V(0.4f, 0.8f, 3.5f); F.lights.push_back(L); } }
 }
 
+// the same for the fire engine and the ambulance, red and white, with a siren you can hear coming
+static void drawBeacons(const Car& c, bool on) {
+    float y, z, hw; if (!beaconOf(c.id, y, z, hw)) return; vec3 u = c.up(), r = c.right(), top = c.p + u * (y - c.st.cgH) - c.fwd() * z - g_camL; bool a = fmodf(g_t * 5.0f, 2.0f) < 1;
+    obox(top + u * 0.03f, c.vq, V(hw, 0.04f, 0.14f), col3(0.5f, 0.5f, 0.52f), 12);
+    for (int s = -1; s <= 1; s += 2) { bool lit = on && (s > 0) == a; obox(top + r * (s * hw * 0.6f) + u * 0.14f, c.vq, V(hw * 0.36f, 0.075f, 0.12f), lit ? col3(1, 0.12f, 0.06f) : col3(0.35f, 0.04f, 0.04f), lit ? 14 : 13); if (lit) glowDisc(top + g_camL + r * (s * hw * 0.6f) + u * 0.16f, 1.0f, V(1, 0.12f, 0.05f), 50); }
+    bool wh = on && fmodf(g_t * 7.0f, 2.0f) < 1; obox(top + u * 0.14f, c.vq, V(hw * 0.18f, 0.075f, 0.12f), wh ? col3(1, 0.95f, 0.85f) : col3(0.5f, 0.48f, 0.44f), wh ? 14 : 13);
+    if (on && len(top) < 140) { Light L; L.pos = top + u * 0.8f + r * (a ? hw : -hw); L.radius = 18; L.col = V(3.6f, 0.4f, 0.2f); F.lights.push_back(L); }
+}
+
 // ------------------------------------------------------------------ people on the pavements (billboard sprites)
 struct Ped { double x, z, ox, oz; float y, dx, dz, u, leg, spd, phase, t, roll, rollV; vec3 v; int st; u32 look; };
 enum { PD_WALK, PD_DIVE, PD_FLY, PD_DOWN, PD_RUN };
@@ -314,6 +323,11 @@ static bool spawnPed() {
     for (const Ped& o : g_peds) if (fabs(o.x - x) + fabs(o.z - z) < 3) return false;
     Ped p = Ped(); p.x = p.ox = x; p.z = p.oz = z; p.dx = sx; p.dz = sz; p.leg = rnd(8, 26); p.u = rnd(-p.leg, p.leg) * 0.5f; p.spd = (rnd() < 0.5f ? -1.0f : 1.0f) * rnd(1.1f, 1.6f);
     p.phase = rnd(0, 6); p.st = PD_WALK; p.look = (u32)(rnd() * 1e9f); p.y = roadY(x, z); g_peds.push_back(p); return true;
+}
+// off the bike: the rider goes over the bars, tumbles, gets up and legs it
+static void throwRider(const Car& c) {
+    if (!c.st.bike) return; Ped p = Ped(); p.x = p.ox = wX(c.p.x); p.z = p.oz = wZ(c.p.z); p.y = c.p.y + 0.4f; float s = c.speed(); vec3 d = s > 1 ? c.v * (1 / s) : c.fwd(); p.dx = d.x; p.dz = d.z; p.leg = 10; p.spd = 1.4f;
+    p.look = (u32)(rnd() * 1e9f); p.st = PD_FLY; p.v = c.v * 0.7f + V(rnd(-1, 1), 5.5f, rnd(-1, 1)); p.rollV = (rnd() < 0.5f ? -1.0f : 1.0f) * 7; if (g_peds.size() > 28) g_peds.pop_back(); g_peds.insert(g_peds.begin(), p);
 }
 static void pedUpdate(float dt) {
     int want = cfg.peds ? 30 : 0;
@@ -338,8 +352,8 @@ static void pedUpdate(float dt) {
             if (p.st == PD_DIVE && fabsf(p.roll) > PI * 0.45f) p.rollV = 0;
         } else if (p.st == PD_DOWN) { if (p.t > 1.6f) { p.roll *= expf(-dt * 6); if (p.t > 2.3f) { p.roll = 0; p.st = PD_RUN; p.t = 0; } } }
         // hit anyway: knocked flying, then back on their feet and off
-        if (p.st != PD_FLY && p.st != PD_DOWN) for (const Car* c : cars) { float spd = c->speed(); if (spd < 2.5f) continue; vec3 cs[3]; float r; carCircles(*c, cs, r);
-            vec3 q = toLocal(p.x, p.y, p.z); if (fabsf(q.y - c->p.y) > 2.5f) continue; int k = 0; for (; k < 3; k++) { float ex = q.x - cs[k].x, ez = q.z - cs[k].z; if (ex * ex + ez * ez < (r + 0.35f) * (r + 0.35f)) break; } if (k == 3) continue;
+        if (p.st != PD_FLY && p.st != PD_DOWN) for (const Car* c : cars) { float spd = c->speed(); if (spd < 2.5f) continue; Rings cs; carCircles(*c, cs); float r = cs.r;
+            vec3 q = toLocal(p.x, p.y, p.z); if (fabsf(q.y - c->p.y) > 2.5f) continue; int k = 0; for (; k < cs.n; k++) { float ex = q.x - cs.p[k].x, ez = q.z - cs.p[k].z; if (ex * ex + ez * ez < (r + 0.35f) * (r + 0.35f)) break; } if (k == cs.n) continue;
             vec3 vh = V(c->v.x, 0, c->v.z); p.v = vh * 0.7f + V(0, 3.5f + spd * 0.12f, 0) + V(rnd(-1.5f, 1.5f), 0, rnd(-1.5f, 1.5f)); p.st = PD_FLY; p.t = 0; p.rollV = (rnd() < 0.5f ? -1.0f : 1.0f) * (4 + spd * 0.2f);
             float l = len(vh); if (l > 0.1f) { p.dx = vh.x / l; p.dz = vh.z / l; }
             A.at(S_BUMP, q - g_cam.pos, F.r, 0.35f, 1.4f); if (c == &g_pc) offence("HIT A PEDESTRIAN", 1.5f); break; }

@@ -3,7 +3,8 @@ CARLAND - an endless procedural driving game
 
 A world that is a pure function of its seed: cities, suburbs, desert, mountains, forest, farmland and coast, joined
 by a real road network. Drive anywhere. Earn money from races, time trials, speed traps, vista points, discoveries and
-skill chains (drift, big air, flips, near misses, top speed), and spend it on eight cars and their upgrades.
+skill chains (drift, big air, flips, near misses, top speed), and spend it on 17 vehicles, from a
+motorcycle to an 18 wheeler, and their upgrades.
 
 THE CITY SANDBOX
   The city is the game. Races happen out on the open streets, and you can ignore them and roam anywhere.
@@ -28,13 +29,28 @@ THE CITY SANDBOX
   - Settings: POLICE on/off, PEDESTRIANS on/off, TRAFFIC off/normal/heavy.
 
 THE CARS
-  Every body is goochie's Volvo 142 (uploads/Volvo_142.fbx), baked down to ~2700 triangles by tools/fbx_to_car.py
-  (headless Blender: split by material, symmetric decimate, written to src/car142.h). Each of the 8 cars reshapes it:
+  Eight racers, then the working fleet below. The racers' bodies (and the cab's) are goochie's Volvo 142
+  (uploads/Volvo_142.fbx), baked down to ~2700 triangles by tools/fbx_to_car.py
+  (headless Blender: split by material, symmetric decimate, written to src/car142.h). Each car reshapes it:
   the length is warped so the arches sit on that car's axles, scaled to its width, wheel size and height, then the
   body style reworks it: fastback roofs on the GTs and the Zephyr (which also keeps a wing), a short tail on the
   hatches, a cut-down cabin and load bed on the pickup. Upgrades (scoops, stripes, carbon panels, wings, exhausts) sit
   on a height map of the reshaped body; the wheels are still procedural. To re-bake after editing the FBX:
     blender -b -P tools/fbx_to_car.py -- uploads/Volvo_142.fbx src/car142.h
+
+THE WORKING FLEET (src/vehicles.h)
+  Nine more to meet in traffic, buy in the garage, upgrade, paint, drive and race. They're all built in code.
+    HORNET 750      a V-twin motorcycle with a rider. It leans into corners. Wreck it and the rider goes over the bars.
+    CHECKER CAB     a taxi                            PARCEL VAN      a step van
+    AMBULANCE       lights and a siren                MULE BOX TRUCK  a delivery truck with a roller door
+    SCHOOL BUS      yellow, of course                 CITY BUS        slow and very hard to stop
+    LADDER 9        a fire engine: ladder, lights and a siren
+    LONGHAUL 18     an 18 wheeler. The trailer swings on its hitch, cuts corners and can jackknife, so turn in late.
+  - Weight counts: a truck shoves a sedan aside and hardly feels it, and a bike comes off worst.
+  - Siren: in the ambulance or the fire engine, H turns it on and off. Traffic ahead slows and pulls over for you.
+    Some of the ones in traffic are on a call too, and they don't stop for red lights.
+  - Traffic depends on where you are: 18 wheelers mostly on the motorways, cabs and city buses in town, vans, trucks
+    and bikes anywhere. Rival racers still drive the eight racers.
 
 THE PALETTE
   Everything is printed in goochie's 39-ink base palette (muted ochres, oxbloods, slate blues, sage greens, a cream
@@ -83,7 +99,8 @@ CONTROLS
                     teleport on the map or to your waypoint, fill / infinite nitro, god mode, super jump,
                     launch forward, max upgrades, unlock all cars, skip time. On the map, T teleports to the
                     cursor at any time.
-  H                 horn                               Esc pause / settings
+  H                 horn (the siren in an ambulance or fire engine)
+  Esc               pause / settings
   F11 / Alt+Enter   fullscreen
   Gamepad (XInput): left stick steer, RT throttle, LT brake/reverse, A handbrake, B nitro, X enter, RB reset,
                     Y camera, Back map, Start pause.
@@ -181,7 +198,8 @@ UPGRADES YOU CAN SEE
     WEIGHT   a carbon bonnet, then a carbon roof, then a carbon boot and wing
     GEARBOX  a front splitter, then a rear diffuser, then a big rear wing
     NITRO    bonnet stripes, then stripes over the roof and boot, then side stripes
-  Rival racers show their upgrades too.
+  Rival racers show their upgrades too. The bike, vans, trucks and buses have parts of their own; the garage says what
+  each level adds.
 
 BUILD
   build.bat finds Visual Studio Build Tools via vswhere (falls back to g++), builds carland.exe and copies it to
@@ -193,7 +211,7 @@ BUILD
   The text is set in Park Lane (fonts/parklane.ttf, baked into the exe as src/font_parklane.inc; build.bat regenerates
   that when it's missing). GDI rasterises it anti-aliased at each text size the HUD uses, and each glyph is stored as
   a few merged rectangles. The hand-drawn "Redline" pixel font (src/font_redline.h) is the fallback.
-  Developer test: create obj\autotest and build.bat runs the self test, in ten parts side by side
-  ("carland.exe --shots=roads", race, motorway, checkpoints, town, map, lands, worlds, stunts, garage; plain --shots
+  Developer test: create obj\autotest and build.bat runs the self test, in eleven parts, five at a time
+  ("carland.exe --shots=roads", race, motorway, fleet, checkpoints, town, map, lands, worlds, stunts, garage; plain --shots
   does the lot in one go). It checks the road network, drives an 11 km motorway trip and two whole races on autopilot,
   drag-tests every car, jumps the stunt ramps, and writes screenshots and logs to test_results\. About a minute.

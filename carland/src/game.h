@@ -129,6 +129,7 @@ struct Agent {
     // (agents are always made as Agent(), so these start at zero)
     bool finished; float finishT, prog, lastS; int lap, idx; NodeId node; GEdge edge; bool hasEdge; float nearT; bool nearMissed;
     std::vector<GEdge> edges; float stuckT, life; NodeId prevNode; float baseSkill;
+    bool siren;    // an ambulance or fire engine on a call: lights, siren, and it doesn't stop for reds
     float burnT;   // blown up from the debug menu: burning wreck, wheels off
 };
 static Car g_pc; static int g_pmodel; static std::vector<Agent> g_ag;
@@ -368,7 +369,7 @@ static bool buildRace(const Poi& p, RaceDef& rd) {
     float vavg = 21 + rd.tier * 2.6f; rd.par = total / vavg;
     rd.nopp = rd.kind == RK_BLITZ ? 0 : 5; int target = 115 + rd.tier * 80; rd.oppPI = target;
     for (int i = 0; i < rd.nopp; i++) {
-        u32 r = hash2(p.ci * 7 + i, p.cj, g_seed + 600 + i); int bestC = 0; for (int c = 0; c < NCARS; c++) { Tune z; memset(&z, 0, sizeof z); if (perfIndex(c, z) <= target + 40) bestC = c; }
+        u32 r = hash2(p.ci * 7 + i, p.cj, g_seed + 600 + i); int bestC = 0; for (int c = 0; c < NRACE; c++) { Tune z; memset(&z, 0, sizeof z); if (perfIndex(c, z) <= target + 40) bestC = c; }
         int c = bestC; if (r % 3 == 0 && c > 0) c--; Tune t; memset(&t, 0, sizeof t);
         for (int k = 0; k < 12 && perfIndex(c, t) < target - 30 + (int)(r % 60); k++) { int u = (r >> (k * 2)) % 4; if (t.up[u] < 3) t.up[u]++; else if (t.up[(u + 1) % 4] < 3) t.up[(u + 1) % 4]++; }
         rd.oppCar[i] = c; rd.oppTune[i] = t; rd.oppPaint[i] = PAINTS[(r >> 8) % NPAINTS]; snprintf(rd.oppName[i], 24, "%s", personName(r).c_str());
@@ -483,14 +484,22 @@ static void glowGate(vec3 cLocal, vec3 dir, float hw, vec3 col, int strength) {
 // wheels (and other bits) thrown off a wrecked car
 struct Debris { vec3 p, v, w; quat q; int model; bool left; float life; };
 static std::vector<Debris> g_debris;
+static bool g_noRider;   // the garage: the bike stands there on its own
 static void drawCar(const Car& c, int model, bool night, bool player, float burnt = 0, bool noWheels = false) {
     if (model < 0 || model >= (int)g_models.size()) return;   /* no model yet (e.g. before the first car is placed) */
     const CarModel& m = g_models[model]; float cg = c.st.cgH; vec3 base = c.p - g_camL;
     bool brake = (c.braking || (c.gear < 0)) && burnt <= 0; float keep = 1 - burnt * 0.88f;
+    if (m.bike) base = base - c.up() * cg;   /* a bike leans about its tyres, not its middle */
+    auto put = [&](const std::vector<Vtx>& vs, vec3 o, quat q, float y0, size_t tA, size_t tB) {   /* the undented bits: a rider, a trailer */
+        for (size_t i = 0; i < vs.size(); i++) { Vtx v = vs[i]; vec3 p = o + qrot(q, V(v.x, v.y - y0, v.z)), n = qrot(q, V(v.nx / 127.0f, v.ny / 127.0f, v.nz / 127.0f)); v.x = p.x; v.y = p.y; v.z = p.z; v.nx = (i8)(n.x * 127); v.ny = (i8)(n.y * 127); v.nz = (i8)(n.z * 127);
+            if (i >= tA && i < tB && (brake || night) && burnt <= 0) { v.r = brake ? 120 : 75; v.g = brake ? 12 : 5; v.b = brake ? 7 : 3; }
+            if (burnt > 0) { v.r = (u8)(v.r * keep + 12 * burnt); v.g = (u8)(v.g * keep + 9 * burnt); v.b = (u8)(v.b * keep + 8 * burnt); if (v.m == 10 || v.m == 11 || v.m == 14) v.m = 13; } F.dyn.push_back(v); } };
+    bool towing = !m.trailer.empty(); vec3 hitch = c.hitch() - g_camL; quat tq = towing ? c.trailerQ() : c.q; if (towing) put(m.trailer, hitch, tq, HITCH_Y, m.trTailA, m.trTailB);
+    if (!m.rider.empty() && burnt <= 0 && !g_noRider) put(m.rider, base, c.vq, -c.heave * 0.5f, 0, 0);
     for (size_t i = 0; i < m.body.size(); i++) {
         Vtx v = m.body[i]; vec3 mp = V(v.x, v.y, v.z);
         for (int k = 0; k < c.nd; k++) { vec3 e = mp - c.dentP[k]; float d2 = dot(e, e); if (d2 > 1.3f) continue; float f = 1 - d2 / 1.3f; vec3 in = V(c.dentP[k].x, 0, c.dentP[k].z); float il = len(in); if (il > 0.01f) mp = mp - in * (c.dentK[k] * f * f / il); mp.y -= c.dentK[k] * 0.35f * f * f; }
-        vec3 lp = V(mp.x, mp.y - cg + c.heave, mp.z); vec3 p = base + qrot(c.vq, lp); vec3 n = qrot(c.vq, V(v.nx / 127.0f, v.ny / 127.0f, v.nz / 127.0f));
+        vec3 lp = V(mp.x, m.bike ? mp.y + c.heave * 0.5f : mp.y - cg + c.heave, mp.z); vec3 p = base + qrot(c.vq, lp); vec3 n = qrot(c.vq, V(v.nx / 127.0f, v.ny / 127.0f, v.nz / 127.0f));
         v.x = p.x; v.y = p.y; v.z = p.z; v.nx = (i8)(n.x * 127); v.ny = (i8)(n.y * 127); v.nz = (i8)(n.z * 127);
         if (i >= m.tailA && i < m.tailB && (brake || night) && burnt <= 0) { v.r = brake ? 120 : 75; v.g = brake ? 12 : 5; v.b = brake ? 7 : 3; }
         if (burnt > 0) { v.r = (u8)(v.r * keep + 12 * burnt); v.g = (u8)(v.g * keep + 9 * burnt); v.b = (u8)(v.b * keep + 8 * burnt); if (v.m == 10 || v.m == 11 || v.m == 14) v.m = 13; }
@@ -500,28 +509,33 @@ static void drawCar(const Car& c, int model, bool night, bool player, float burn
         vec3 u = c.up(); for (int k = 0; k < 3; k++) glowDisc(c.p + u * (0.4f + k * 0.5f) + V(rnd(-0.5f, 0.5f), rnd(0, 0.4f), rnd(-0.5f, 0.5f)), (1.4f - k * 0.3f) * (0.8f + rnd() * 0.4f) * burnt, V(1.0f, 0.45f + k * 0.1f, 0.1f), 40);
         return;
     }
-    for (int w = 0; w < 4 && !noWheels; w++) {
-        vec3 wl = c.wheelLocal(w); float cy = wl.y - (c.st.Ls - c.comp[w]); vec3 ctr = V(m.wheelX > 0 ? (wl.x < 0 ? -m.wheelX : m.wheelX) : wl.x, cy, wl.z); bool left = (w & 1) == 0; float st = w < 2 ? c.steer : 0;
+    auto wheel = [&](vec3 o, quat q, vec3 ctr, bool left, int w, float st) {
         float ca = cosf(-c.wheelRot[w]), sa = sinf(-c.wheelRot[w]), cs = cosf(-st), ss = sinf(-st);
         for (const Vtx& v0 : m.wheel) {
             vec3 p = V(left ? -v0.x : v0.x, v0.y, v0.z), n = V(left ? -v0.nx / 127.0f : v0.nx / 127.0f, v0.ny / 127.0f, v0.nz / 127.0f);
             p = V(p.x, p.y * ca - p.z * sa, p.y * sa + p.z * ca); n = V(n.x, n.y * ca - n.z * sa, n.y * sa + n.z * ca);
             p = V(p.x * cs + p.z * ss, p.y, -p.x * ss + p.z * cs); n = V(n.x * cs + n.z * ss, n.y, -n.x * ss + n.z * cs);
-            vec3 wp = base + qrot(c.q, ctr + p); vec3 wn = qrot(c.q, n); Vtx v = v0; v.x = wp.x; v.y = wp.y; v.z = wp.z; v.nx = (i8)(wn.x * 127); v.ny = (i8)(wn.y * 127); v.nz = (i8)(wn.z * 127); F.dyn.push_back(v);
+            vec3 wp = o + qrot(q, ctr + p); vec3 wn = qrot(q, n); Vtx v = v0; v.x = wp.x; v.y = wp.y; v.z = wp.z; v.nx = (i8)(wn.x * 127); v.ny = (i8)(wn.y * 127); v.nz = (i8)(wn.z * 127); F.dyn.push_back(v);
         }
-    }
+    };
+    if (!noWheels && m.axles.empty()) for (int w = 0; w < 4; w++) { vec3 wl = c.wheelLocal(w); float cy = wl.y - (c.st.Ls - c.comp[w]); wheel(base, c.q, V(m.wheelX > 0 ? (wl.x < 0 ? -m.wheelX : m.wheelX) : wl.x, cy, wl.z), (w & 1) == 0, w, w < 2 ? c.steer : 0); }
+    if (!noWheels) for (const Axle& a : m.axles) {   // the odd ones: two wheels in line, or a row of axles with pairs of tyres
+        if (m.bike) { wheel(base, c.vq, V(0, m.wheelR, a.z), false, a.src, a.src < 2 ? c.steer * 0.6f : 0); continue; }
+        for (int sd = 0; sd < 2; sd++) { int w = a.src + sd; float x = sd ? 1.0f : -1.0f, y = a.trailer ? m.wheelR - HITCH_Y : c.wheelLocal(w).y - (c.st.Ls - c.comp[w]);
+            for (int k = 0; k < (a.dual ? 2 : 1); k++) wheel(a.trailer ? hitch : base, a.trailer ? tq : c.q, V(x * (m.wheelX - k * m.dualX), y, a.z), !sd, w, a.src < 2 ? c.steer : 0); } }
     // lights
-    float hl = m.len / 2, hw = m.wid / 2; vec3 f = c.fwd(), r = c.right(), u = c.up();
-    vec3 fl = c.p + f * (hl + 0.05f) + u * (0.62f - cg) , rl = c.p - f * (hl + 0.05f) + u * (0.8f - cg);
+    LampP L = lampsOf(c.id); float hl = m.len / 2; vec3 f = c.fwd(), r = c.right(), u = c.up(); if (m.bike) { u = qrot(c.vq, V(0, 1, 0)); r = qrot(c.vq, V(1, 0, 0)); }
+    vec3 mid = m.bike ? c.p - c.up() * cg + u * cg : c.p, fl = mid + f * L.hz + u * (L.hy - cg), rl = mid - f * L.tz + u * (L.ty - cg), rr = r; if (towing) { rl = c.hitch() + qrot(tq, V(0, L.ty - HITCH_Y, L.tz)); rr = qrot(tq, V(1, 0, 0)); }
+    int s0 = m.bike ? 1 : -1;   /* one lamp or two */
     if (night) {
-        for (int s = -1; s <= 1; s += 2) { glowDisc(fl + r * (s * (hw - 0.3f)), 0.4f, V(1.0f, 0.88f, 0.68f), 14); glowDisc(rl + r * (s * (hw - 0.28f)), brake ? 0.3f : 0.2f, V(0.8f, 0.06f, 0.03f), brake ? 9 : 4); }
+        for (int s = s0; s <= 1; s += 2) { glowDisc(fl + r * (s * L.hx), 0.4f, V(1.0f, 0.88f, 0.68f), 14); glowDisc(rl + rr * (s * L.tx), brake ? 0.3f : 0.2f, V(0.8f, 0.06f, 0.03f), brake ? 9 : 4); }
         if (!player || g_cam.mode < 2) {   // the beams, as soft cones in the air
-            for (int s = -1; s <= 1; s += 2) { vec3 o = fl + r * (s * (hw - 0.3f)) - g_camL; vec3 e = o + f * 22 - u * 1.2f; vec3 side = r * 3.5f; u8 m2 = 2;
+            for (int s = s0; s <= 1; s += 2) { vec3 o = fl + r * (s * L.hx) - g_camL; vec3 e = o + f * 22 - u * 1.2f; vec3 side = r * 3.5f; u8 m2 = 2;
                 pushV(F.glow, o, V(0, 1, 0), 0.32f, 0.29f, 0.24f, m2); pushV(F.glow, e - side, V(0, 1, 0), 0, 0, 0, m2); pushV(F.glow, e + side, V(0, 1, 0), 0, 0, 0, m2);
                 pushV(F.glow, o, V(0, 1, 0), 0.32f, 0.29f, 0.24f, m2); pushV(F.glow, e - u * 1.5f, V(0, 1, 0), 0, 0, 0, m2); pushV(F.glow, e + u * 1.5f, V(0, 1, 0), 0, 0, 0, m2); }
         }
-    } else if (brake) for (int s = -1; s <= 1; s += 2) glowDisc(rl + r * (s * (hw - 0.28f)), 0.22f, V(0.8f, 0.08f, 0.04f), 5);
-    if (c.nitroOn || c.boostT > 0) for (int s = -1; s <= 1; s += 2) { vec3 ex = c.p - f * (hl + 0.1f) + r * (s * 0.4f) + u * (0.3f - cg); glowDisc(ex - f * 0.4f, 0.45f + rnd() * 0.2f, V(0.3f, 0.5f, 1.0f), 60); glowDisc(ex - f * 1.0f, 0.3f, V(0.6f, 0.4f, 1.0f), 30); }
+    } else if (brake) for (int s = s0; s <= 1; s += 2) glowDisc(rl + rr * (s * L.tx), 0.22f, V(0.8f, 0.08f, 0.04f), 5);
+    if (c.nitroOn || c.boostT > 0) for (int s = s0; s <= 1; s += 2) { vec3 ex = c.p - f * (hl + 0.1f) + r * (s * (m.bike ? 0.19f : 0.4f)) + u * (0.3f - cg); glowDisc(ex - f * 0.4f, 0.45f + rnd() * 0.2f, V(0.3f, 0.5f, 1.0f), 60); glowDisc(ex - f * 1.0f, 0.3f, V(0.6f, 0.4f, 1.0f), 30); }
 }
 // ------------------------------------------------------------------ skid marks: rubber (or ruts) laid down wherever a tyre slides
 struct SkidQ { vec3 a, b, c, d, n; C3 col; };
