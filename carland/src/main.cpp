@@ -1084,7 +1084,7 @@ static void stDrive(float dt) {
     if (!g_paused && !g_dbgOpen && hitAny(VK_F1)) { g_dbgOpen = true; g_dsel = 0; A.ui(S_UI2, 0.4f); g_hit[VK_F1] = false; }
     if (g_dbgOpen) {}
     else if (!g_paused) {
-        if (hitAny(VK_ESCAPE) || padHit(PAD_START)) { g_paused = true; g_psel = 0; g_settings = false; A.ui(S_UI2, 0.4f); }
+        if (hitAny(VK_ESCAPE) || padHit(PAD_START)) { g_paused = true; g_psel = 0; g_settings = g_careerOpen = false; A.ui(S_UI2, 0.4f); g_hit[VK_ESCAPE] = false; }   /* use the key up: the menu is drawn this same frame, and Esc closes it */
         else if (hitAny('M') || padHit(PAD_BACK)) { openMap(); }
         else if (hitAny('C') || padHit(PAD_Y)) { g_cam.mode = (g_cam.mode + 1) % 4; }
         else if (hitAny('R') || padHit(PAD_RB)) resetPlayer("CAR RESET");
@@ -1594,6 +1594,10 @@ static void runShots() {
     if (part("town")) { g_state = ST_DRIVE; beginLoad(hx, hz, hy, ST_DRIVE); pumpWorld(hx, hz, 30); for (int i = 0; i < 300 && g_state == ST_LOADING; i++) runFrames(1, 1.0f / 60);
       cfg.traffic = 1; g_key['W'] = true; runFrames(60 * 6, 1.0f / 60); g_key['W'] = false; runFrames(30, 1.0f / 60);
       auto pick = [&](int idx) { g_dsel = idx; pumpMsgs(); memset(g_hit, 0, sizeof g_hit); g_hit[VK_RETURN] = true; frame(1.0f / 60); R.draw(F); };
+      { auto press = [&](int k) { pumpMsgs(); memset(g_hit, 0, sizeof g_hit); g_hit[k] = true; frame(1.0f / 60); R.draw(F); runFrames(3, 1.0f / 60); }; g_paused = false;
+        press(VK_ESCAPE); bool opened = g_paused; shot("pause_menu"); press(VK_ESCAPE); bool closed = !g_paused; press(VK_ESCAPE); bool again = g_paused; g_psel = 0; press(VK_RETURN); bool resumed = !g_paused;
+        press('M'); bool map = g_state == ST_MAP; press(VK_ESCAPE); bool back = g_state == ST_DRIVE && !g_paused; press(VK_F1); bool dbg = g_dbgOpen; press(VK_ESCAPE); bool dbgShut = !g_dbgOpen && !g_paused;
+        LOG("esc menu: opens %d, closes %d, opens again %d, resume %d; map opens %d, esc leaves it %d; debug menu opens %d, esc closes it %d%s", opened, closed, again, resumed, map, back, dbg, dbgShut, opened && closed && again && resumed && map && back && dbg && dbgShut ? "" : " PROBLEM"); g_paused = false; g_state = ST_DRIVE; }
       g_dbgOpen = true; runFrames(3, 1.0f / 60); shot("debug_menu");
       int nearby = 0; for (Agent& a : g_ag) if (len(a.car.p - g_pc.p) < 160) nearby++;
       pick(4); runFrames(40, 1.0f / 60); shot("debug_kaboom"); int burning = 0; for (Agent& a : g_ag) if (a.burnT > 0) burning++;
