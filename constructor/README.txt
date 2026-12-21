@@ -8,7 +8,7 @@ Run constructor_prebuilt.exe (Windows 10/11, any graphics card with Vulkan 1.3).
 It opens on the demo yard: a stud-framed shed with OSB, drywall, a window and a 2x10 roof; a 20' block wall
 on a footing; a deck on piers; a reinforced concrete portal; and a small steel frame with block on top.
 
-Esc > CHOOSE A SITE has thirty-two sites to wreck:
+Esc > CHOOSE A SITE has thirty-three sites to wreck:
   DEMO YARD                the above
   TWO-STORY HOUSE          24' x 20', two floors of 2x4 framing, a bearing wall, a 20' block chimney
   STEEL OFFICE BUILDING    three stories of bolted W12 / HSS steel, 6" concrete floors, a glass front
@@ -42,7 +42,10 @@ Esc > CHOOSE A SITE has thirty-two sites to wreck:
   STRIP MALL               block walls, a concrete bond beam, storefront glass, a steel and corrugated roof
   TIMBER TRESTLE           oak bents 24' high, glulam stringers, rails, and a flatcar of pine logs
   CONCRETE APARTMENTS      five stories of concrete frame with brick infill and windows
-  32-STORY SKYSCRAPER     460' to the tip: 7,000 pieces of W14 columns spliced floor by floor,
+  MIDRISE APARTMENTS      seven furnished stories, 8,271 pieces and 3,470 tonnes: concrete frame and slabs,
+                          brick outside, stud partitions, oak floors, balconies, stairs, an elevator shaft, a
+                          lobby, and apartments with kitchens, bathrooms, beds, sofas and TVs
+  32-STORY SKYSCRAPER     460' to the tip: 6,200 pieces of W14 columns spliced floor by floor,
                           W24 girders, composite slabs, steel spandrels carrying a glass
                           curtain wall, and antenna masts. Blowing the ground-floor columns
                           brings the whole thing down (frames get heavy while it falls)
@@ -99,7 +102,10 @@ first), further out they push. Press V for the stress view to see how hard every
 Speed: the contact search and the contact solver run on all CPU cores (the solver splits the contacts into
 colors that share no moving body), box manifolds are trimmed to their 4 best points, and every box is drawn
 as one GPU instance instead of 36 rebuilt vertices. Bringing down the high-rise (about 5,000 pieces of
-debris) runs at roughly 7-12 ms a frame, simulation and drawing together.
+debris) averages 6-9 ms a frame of simulation. The midrise and the skyscraper leave about 11,000 loose
+pieces and average 17-27 ms while they come down, with the odd frame at 35-50. The frame solver eliminates
+most pieces exactly and iterates only on a small core, so a failure runs through a whole building at once
+instead of creeping. At most about 12,000 pieces exist at a time; past that, rubble stops breaking smaller.
 
 
 CONTROLS
@@ -160,4 +166,5 @@ src\audio.h     the synthesizer and mixer
 Developer checks (obj\ is never committed): create an empty file obj\selftest and build.bat also runs a
 windowless test that builds every site, lets it settle, drives the machines, burns, cuts and blows things
 up, and prints what stood and what fell. Create obj\takeshots and it renders a screenshot tour into
-obj\shots\ from a window parked off the edge of the desktop.
+obj\shots\ from a window parked off the edge of the desktop. The parts run side by side, the timing ones
+alone, and everything they print ends up in obj\tests.txt.

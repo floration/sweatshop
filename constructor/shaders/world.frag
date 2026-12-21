@@ -35,7 +35,7 @@ void main() {
     int ia = fa == 0 ? 1 : 0, ib = fa == 2 ? 1 : 2;
     vec2 uv = vec2(L[ia], L[ib]); float edge = min(H[ia] - abs(L[ia]), H[ib] - abs(L[ib]));
     float pr1 = hash(ivec3(sd, 1, 0)), pr2 = hash(ivec3(sd, 2, 0)), pr3 = hash(ivec3(sd, 3, 0));
-    bool solid = (mat >= 2 && mat <= 10) || (mat >= 22 && mat <= 35);
+    bool solid = (mat >= 2 && mat <= 10) || (mat >= 22 && mat <= 39);
     float alpha = 1.0; bool additive = false; bool blended = mat == 9 || mat == 11 || mat == 12 || mat == 15;
     if (mat == 1) {          // the dirt pad: packed earth, tire ruts, gravel
         col *= 0.8 + 0.3 * vnoise(wp.xz * 0.6, 3) + 0.12 * h1(wp.xz * 30.0, 4);
@@ -159,6 +159,22 @@ void main() {
     } else if (mat == 35) {  // copper: bright where new, blotches of green patina
         float pt = smoothstep(0.45, 0.7, vnoise(uv * 4.0 + vec2(pr1 * 10.0), 93)); col = mix(col, vec3(0.38, 0.62, 0.52), pt); spec = mix(1.0, 0.2, pt); shin = 40.0;
         if (ab > 0.01) glow = vec3(1.0, 0.3, 0.08) * ab * ab * 1.5;
+    } else if (mat == 36) {  // upholstery: soft weave, darker toward the seams
+        vec2 q = abs(uv) / vec2(H[ia], H[ib]); col *= 1.0 - 0.25 * pow(max(q.x, q.y), 6.0);
+        col *= 0.88 + 0.1 * step(0.5, fract((uv.x + uv.y) * 90.0)) + 0.08 * vnoise(uv * 14.0, 94);
+        if (ab > 0.01) { float cr = vnoise(uv * 30.0 + t * 0.8, 95); glow = vec3(1.0, 0.35, 0.06) * ab * ab * 3.5 * smoothstep(0.4, 0.8, cr); }
+    } else if (mat == 37) {  // strip flooring: 3" boards with staggered ends
+        if (fa == 2) { float bw = 0.0762, r = floor((L.y + H.y) / bw), al = (L.x + H.x) / 1.1 + hash(ivec3(int(r), sd, 96)); col *= 0.8 + 0.32 * hash(ivec3(int(r), int(floor(al)), 97));
+            col *= 0.93 + 0.1 * vnoise(vec2(L.x * 2.0, L.y * 90.0), 98); if (fract((L.y + H.y) / bw) < 0.05 || fract(al) < 0.004) col *= 0.55; spec = 0.25; shin = 50.0; }
+        if (ab > 0.01) { float cr = vnoise(uv * 38.0 + t * 0.6, 99); glow = vec3(1.0, 0.32, 0.06) * ab * ab * 3.0 * smoothstep(0.45, 0.8, cr); }
+    } else if (mat == 38) {  // casework: doors, cabinets, table tops; a wide front gets door lines and pulls
+        col *= 0.93 + 0.08 * vnoise(vec2(L.x * 40.0, L.y * 4.0) + pr1 * 9.0, 100); spec = 0.2; shin = 40.0;
+        if (min(H[ia], H[ib]) > 0.12 && min(H.y, H.z) > 0.12) {
+            float n0 = max(1.0, floor(2.0 * H[ia] / 0.42 + 0.5)); float cw = 2.0 * H[ia] / n0, cx = fract((uv.x + H[ia]) / cw) * cw; float dx = min(cx, cw - cx), dy = H[ib] - abs(uv.y);
+            float d = min(dx, dy); if (d < 0.004) col *= 0.45; else if (d > 0.05 && d < 0.056) col *= 0.75; }
+        if (ab > 0.01) { float cr = vnoise(uv * 34.0 + t * 0.6, 101); glow = vec3(1.0, 0.32, 0.06) * ab * ab * 3.0 * smoothstep(0.45, 0.8, cr); }
+    } else if (mat == 39) {  // enamel, porcelain, screens: smooth and shiny
+        col *= 0.97 + 0.03 * vnoise(uv * 6.0, 102); spec = 0.9; shin = 80.0; if (edge > 0.012 && edge < 0.016) col *= 0.85;
     } else if (mat == 18) {  // rubber, tracks
         col *= 0.8 + 0.3 * step(0.5, fract(L.x * 7.0)); spec = 0.1;
     } else if (mat == 19) {  // wire rope

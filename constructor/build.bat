@@ -54,17 +54,15 @@ exit /b 1
 if errorlevel 1 (echo BUILD FAILED & exit /b 1)
 call :unlock constructor_prebuilt.exe
 copy /y constructor.exe constructor_prebuilt.exe >nul || (echo BUILD FAILED: could not copy constructor_prebuilt.exe & exit /b 1)
-rem Developer self-test: only runs when obj\selftest exists (obj\ is never committed). Builds the demo site with no window,
-rem lets it settle, drives the dozer, starts a fire and sets off charges, and prints what stood and what fell.
-if exist obj\selftest (
-  start "" /wait constructor.exe --selftest
-  type obj\selftest.txt
-)
-rem Developer screenshots: only when obj\takeshots exists. Renders a tour of the demo site into obj\shots\ from a window
+rem Developer tests: only when obj\selftest or obj\takeshots exists (obj\ is never committed). The exe runs the parts itself,
+rem independent ones side by side, and gathers what they print into obj\tests.txt. Screenshots go to obj\shots\ from windows
 rem parked off the edge of the desktop (never activated, nothing is sent to the keyboard or mouse).
-if exist obj\takeshots (
-  start "" /wait constructor.exe --shots
-  type obj\shots.txt
+set "TESTS="
+if exist obj\selftest set "TESTS=1"
+if exist obj\takeshots set "TESTS=1"
+if defined TESTS (
+  start "" /wait constructor.exe --runtests
+  echo Test results are in obj\tests.txt
 )
 echo BUILD OK
 exit /b 0
