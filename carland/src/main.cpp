@@ -536,7 +536,8 @@ static void setSky() {
     Sky s = skyAt(todNow()); F.fogCol = s.fog; F.skyTop = s.top; F.night = s.night; F.sun = s.sun; F.amb = s.amb; F.sunCol = s.sunCol; F.ground = s.ground;
     F.shadowK = s.sun.y > 0.03f ? 1.0f : 0.0f; F.exposure = s.exposure; F.clouds = 0.45f + 0.25f * sinf(g_t * 0.01f);
     F.fogD = 1350; F.drawDist = (World::COARSE_R - 0.6f) * CHUNK; F.vignette = 0.38f; F.sat = 1.1f; F.bloom = 0.45f; F.palette = PALETTE_K[cfg.palette]; F.vertexLit = cfg.light ? 0.0f : 1.0f;
-    if (g_noir) { F.fogD = 950; F.vignette = 0.75f; F.sat = 1.18f; F.bloom = 0.6f; F.clouds = 0.25f; }
+    F.normal = (float)cfg.gfx; if (cfg.gfx) { F.palette = 0; F.vertexLit = 0; F.vignette = 0.12f; F.sat = 1.06f; F.bloom = 0.22f; }
+    if (noirOn()) { F.fogD = 950; F.vignette = 0.75f; F.sat = 1.18f; F.bloom = 0.6f; F.clouds = 0.25f; }
     F.shadowR = 95; F.shadowC = g_pc.p + g_pc.fwd() * 25 - g_camL;
 }
 static void addWorld() {
@@ -832,10 +833,13 @@ static int menu(const char* const* items, const std::string* vals, int n, int& s
     }
     if (keys && menuOk()) chosen = sel; if (chosen >= 0) A.ui(S_UI2, 0.4f); return chosen;
 }
-static const char* SET_N[] = { "VOLUME", "MUSIC", "FULLSCREEN", "VSYNC", "RESOLUTION", "UNITS", "SPEED BLUR", "CAMERA SHAKE", "TRAFFIC", "TIME OF DAY", "POLICE", "PEDESTRIANS", "PALETTE", "LIGHTING", "BACK" };
-static const int NSET = 15;
+static const char* SET_N[] = { "GRAPHICS", "VOLUME", "MUSIC", "FULLSCREEN", "VSYNC", "RESOLUTION", "UNITS", "SPEED BLUR", "CAMERA SHAKE", "TRAFFIC", "TIME OF DAY", "POLICE", "PEDESTRIANS", "PALETTE", "LIGHTING", "BACK" };
+static const int NSET = 16;
+static int settingRows(float y) { return (int)clampf((U.H - 34.0f * S1 - y) / (27.0f * S1), 4, (float)NSET); }   // as many as fit; the rest scroll
 static void settingChange(int i, int d) {
-    switch (i) {
+    if (cfg.gfx && (i == 5 || i == 13 || i == 14)) { A.ui(S_LOSE, 0.2f); return; }   /* resolution, palette and lighting belong to the retro look */
+    switch (i - 1) {
+    case -1: cfg.gfx ^= 1; R.targetLines = wantLines(); R.dirty = true; break;
     case 0: cfg.volume = (int)clampf((float)(cfg.volume + d * 10), 0, 100); break; case 1: cfg.music = (int)clampf((float)(cfg.music + d * 10), 0, 100); break;
     case 2: cfg.fullscreen ^= 1; setFullscreen(cfg.fullscreen != 0); break; case 3: cfg.vsync ^= 1; R.vsync = cfg.vsync != 0; break;
     case 4: cfg.res = (cfg.res + 4 + d) % 4; R.targetLines = RES_LINES[cfg.res]; R.dirty = true; break; case 5: cfg.units ^= 1; break; case 6: cfg.blur ^= 1; break; case 7: cfg.shake ^= 1; break;
@@ -845,11 +849,11 @@ static void settingChange(int i, int d) {
     A.ui(S_UI, 0.3f); saveCfg();
 }
 static bool settingsPage(float x, float y, float w) {   // true when closed
-    std::string v[NSET]; char b[32]; snprintf(b, sizeof b, "%d%%", cfg.volume); v[0] = b; snprintf(b, sizeof b, "%d%%", cfg.music); v[1] = b; v[2] = cfg.fullscreen ? "ON" : "OFF"; v[3] = cfg.vsync ? "ON" : "OFF"; v[4] = RES_NAME[cfg.res];
+    std::string vals[NSET], *v = vals + 1; char b[32]; vals[0] = cfg.gfx ? "NORMAL" : "RETRO"; snprintf(b, sizeof b, "%d%%", cfg.volume); v[0] = b; snprintf(b, sizeof b, "%d%%", cfg.music); v[1] = b; v[2] = cfg.fullscreen ? "ON" : "OFF"; v[3] = cfg.vsync ? "ON" : "OFF"; v[4] = RES_NAME[cfg.res];
     v[5] = cfg.units ? "MPH" : "KM/H"; v[6] = cfg.blur ? "ON" : "OFF"; v[7] = cfg.shake ? "ON" : "OFF"; v[8] = TRAFFIC_NAME[cfg.traffic]; v[9] = TIME_NAME[cfg.timeMode];
-    v[10] = cfg.cops ? "ON" : "OFF"; v[11] = cfg.peds ? "ON" : "OFF"; v[12] = PALETTE_NAME[cfg.palette]; v[13] = cfg.light ? "PER PIXEL" : "PER VERTEX";
-    U.text(x, y - 34.0f * S1, "SETTINGS", WHITE, 3 * S1);
-    int c = menu(SET_N, v, NSET, g_ssel, x, y, w, 27.0f * S1, true);
+    v[10] = cfg.cops ? "ON" : "OFF"; v[11] = cfg.peds ? "ON" : "OFF"; v[12] = PALETTE_NAME[cfg.palette]; v[13] = cfg.light ? "PER PIXEL" : "PER VERTEX"; if (cfg.gfx) v[4] = v[12] = v[13] = "RETRO ONLY"; else if (g_noir) v[9] = "ALWAYS NIGHT";
+    U.text(x, y - 40.0f * S1, "SETTINGS", WHITE, 3 * S1); static int top;
+    int c = menu(SET_N, vals, NSET, g_ssel, x, y, w, 27.0f * S1, true, 0, settingRows(y), &top);
     if (menuLeft()) settingChange(g_ssel, -1); if (menuRight()) settingChange(g_ssel, 1);
     if (c >= 0 && c < NSET - 1) settingChange(c, 1);
     if (c == NSET - 1 || menuBack()) { g_ssel = 0; return true; }
@@ -904,10 +908,10 @@ static void stTitle(float dt) {
     // the menu is a printed poster down the left side
     float x = 60.0f * S1, y = U.H * 0.18f; float tw = (float)Ui::width("CARLAND", 9 * S1), colW = tmax(U.W * 0.42f, x + tmax(tw, 340.0f * S1) + 50.0f * S1);
     U.paper(-10.0f * S1, -10.0f * S1, colW + 10.0f * S1, U.H + 20.0f * S1, C(0, 0, 0, 0)); U.rect(colW - 14.0f * S1, 0, 6.0f * S1, U.H, inkOf(ORANGE));
+    if (g_settings) { if (settingsPage(x, 74.0f * S1, 380.0f * S1)) g_settings = false; return; }
     decoSun(x + tw * 0.74f, y + 36.0f * S1, 62.0f * S1, 18);
     U.text(x, y, "CARLAND", ORANGE, 9 * S1); U.text(x + 4.0f * S1, y + 96.0f * S1, "AN ENDLESS WORLD TO DRIVE", GREY, 2 * S1);
     U.rect(x, y + 124.0f * S1, tmax(tw, 340.0f * S1), 3.0f * S1, INKP); U.rect(x, y + 130.0f * S1, tmax(tw, 340.0f * S1), (float)S1, INKP);
-    if (g_settings) { if (settingsPage(x, y + 190.0f * S1, 380.0f * S1)) g_settings = false; return; }
     std::vector<const char*> it; std::vector<int> act; if (g_haveSave) { it.push_back("CONTINUE"); act.push_back(0); } it.push_back(g_newConfirm ? "NEW WORLD: SURE?" : "NEW WORLD"); act.push_back(1); it.push_back("CRUISE"); act.push_back(4); it.push_back("SETTINGS"); act.push_back(2); it.push_back("QUIT"); act.push_back(3);
     if (g_tsel >= (int)it.size()) g_tsel = 0; int prev = g_tsel;
     int c2 = menu(it.data(), 0, (int)it.size(), g_tsel, x, y + 160.0f * S1, 340.0f * S1, 40.0f * S1, true); if (g_tsel != prev) g_newConfirm = false;
@@ -945,7 +949,7 @@ static void careerPage() {
 }
 static void pauseMenu() {
     U.rect(0, 0, U.W, U.H, C(0, 0, 0, 0.55f)); float x = U.W / 2 - 190.0f * S1, y = U.H * 0.3f;
-    if (g_settings) { float yy = tmin(y, U.H - NSET * 27.0f * S1 - 40.0f * S1); U.paper(x - 30.0f * S1, yy - 70.0f * S1, 440.0f * S1, NSET * 27.0f * S1 + 96.0f * S1, ORANGE); if (settingsPage(x, yy, 380.0f * S1)) g_settings = false; return; }
+    if (g_settings) { float yy = 74.0f * S1; U.paper(x - 30.0f * S1, yy - 60.0f * S1, 440.0f * S1, settingRows(yy) * 27.0f * S1 + 76.0f * S1, ORANGE); if (settingsPage(x, yy, 380.0f * S1)) g_settings = false; return; }
     if (g_careerOpen) { careerPage(); if (menuBack() || menuOk() || g_mbHit[0]) { g_careerOpen = false; A.ui(S_UI, 0.3f); } return; }
     std::vector<const char*> it; std::vector<int> act; it.push_back("RESUME"); act.push_back(0); it.push_back("WORLD MAP"); act.push_back(1); it.push_back("RESET CAR"); act.push_back(2);
     if (!g_cruise) { it.push_back("CAREER"); act.push_back(9); }
@@ -1441,11 +1445,12 @@ static void runShots() {
       LOG("races built %d of %d", ok, tried); }
     // 3) the title over the home town
     double hx, hz; float hy; { GraphCache gc; homeSpawn(hx, hz, hy); }
-    if (part("lands")) { beginLoad(hx, hz, hy, ST_TITLE); pumpWorld(hx, hz, 40); g_tod = 10.5f; runFrames(30, 1.0f / 60); g_stT = 1; runFrames(2, 1.0f / 60); shot("title");
+    if (part("lands")) { beginLoad(hx, hz, hy, ST_TITLE); pumpWorld(hx, hz, 40); g_tod = 10.5f; runFrames(30, 1.0f / 60); g_stT = 1; runFrames(2, 1.0f / 60); shot("title"); g_settings = true; runFrames(2, 1.0f / 60); shot("title_settings"); g_settings = false;
     // 4) driving in every kind of land, at different times of day
     struct B { int kind; const char* name; float tod; }; B bs[] = { {0, "city_noon", 12.5f}, {1, "suburbs_morning", 8.5f}, {2, "desert_afternoon", 15.5f}, {3, "mountains_day", 11.0f}, {4, "forest_evening", 17.6f}, {5, "farmland_day", 13.0f}, {6, "coast_sunset", 18.3f}, {0, "city_night", 22.5f} };
     for (const B& b : bs) { double x, z; if (!findBiome(b.kind, x, z)) { LOG("no %s found", b.name); continue; } LOG("%s at %.0f %.0f: %s", b.name, x, z, regionName(x, z).c_str()); driveTo(x, z, b.tod, 90); shot(b.name);
         if (b.kind == 0) { char nm[64]; snprintf(nm, sizeof nm, "%s_pixel", b.name); cfg.light = 1; runFrames(2, 1.0f / 60); shot(nm); cfg.light = 0; runFrames(2, 1.0f / 60); }   /* the same view lit per pixel, to compare */
+        { char nm[64]; snprintf(nm, sizeof nm, "%s_normal", b.name); settingChange(0, 1); runFrames(4, 1.0f / 60); shot(nm); bool full = R.W == R.OW && R.H == R.OH && F.normal > 0.5f; settingChange(0, 1); runFrames(4, 1.0f / 60); LOG("  graphics: normal %s, back to retro at %d lines%s", full ? "full size" : "NOT full size", R.H, full && R.H < R.OH ? "" : " PROBLEM"); }
         LOG("  agents %d, chunks %d, meshes drawn %d", (int)g_ag.size(), (int)WLD.chunks.size(), (int)F.meshes.size()); }
     // 5) traffic and an autopilot drive through the home town
     driveTo(hx, hz, 9.0f, 30);
@@ -1597,7 +1602,8 @@ static void runShots() {
       { auto press = [&](int k) { pumpMsgs(); memset(g_hit, 0, sizeof g_hit); g_hit[k] = true; frame(1.0f / 60); R.draw(F); runFrames(3, 1.0f / 60); }; g_paused = false;
         press(VK_ESCAPE); bool opened = g_paused; shot("pause_menu"); press(VK_ESCAPE); bool closed = !g_paused; press(VK_ESCAPE); bool again = g_paused; g_psel = 0; press(VK_RETURN); bool resumed = !g_paused;
         press('M'); bool map = g_state == ST_MAP; press(VK_ESCAPE); bool back = g_state == ST_DRIVE && !g_paused; press(VK_F1); bool dbg = g_dbgOpen; press(VK_ESCAPE); bool dbgShut = !g_dbgOpen && !g_paused;
-        LOG("esc menu: opens %d, closes %d, opens again %d, resume %d; map opens %d, esc leaves it %d; debug menu opens %d, esc closes it %d%s", opened, closed, again, resumed, map, back, dbg, dbgShut, opened && closed && again && resumed && map && back && dbg && dbgShut ? "" : " PROBLEM"); g_paused = false; g_state = ST_DRIVE; }
+        LOG("esc menu: opens %d, closes %d, opens again %d, resume %d; map opens %d, esc leaves it %d; debug menu opens %d, esc closes it %d%s", opened, closed, again, resumed, map, back, dbg, dbgShut, opened && closed && again && resumed && map && back && dbg && dbgShut ? "" : " PROBLEM");
+        g_state = ST_DRIVE; g_paused = g_settings = true; settingChange(0, 1); g_ssel = 0; runFrames(4, 1.0f / 60); shot("pause_settings"); g_ssel = NSET - 1; runFrames(2, 1.0f / 60); shot("pause_settings_end"); settingChange(0, 1); g_ssel = 0; g_settings = g_paused = false; runFrames(3, 1.0f / 60); }
       g_dbgOpen = true; runFrames(3, 1.0f / 60); shot("debug_menu");
       int nearby = 0; for (Agent& a : g_ag) if (len(a.car.p - g_pc.p) < 160) nearby++;
       pick(4); runFrames(40, 1.0f / 60); shot("debug_kaboom"); int burning = 0; for (Agent& a : g_ag) if (a.burnT > 0) burning++;
@@ -1622,7 +1628,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
     bool shots = strstr(cmd, "--shots") != 0; bool windowed = strstr(cmd, "--windowed") != 0 || shots;
     chooseDataDir(); char lp[MAX_PATH]; if (shots) { CreateDirectoryA((std::string(g_dir) + "test_results").c_str(), 0); const char* pn = strstr(cmd, "--shots="); if (pn) sscanf(pn + 8, "%23s", g_part); snprintf(lp, MAX_PATH, "%stest_results\\log%s%s.txt", g_dir, g_part[0] ? "_" : "", g_part); } else snprintf(lp, MAX_PATH, "%scarland.log", g_data);
     g_log = fopen(lp, "w"); g_quiet = shots;
-    loadCfg(); int keepFs = cfg.fullscreen; if (windowed) cfg.fullscreen = 0;
+    loadCfg(); if (shots) cfg.gfx = 0; int keepFs = cfg.fullscreen; if (windowed) cfg.fullscreen = 0;
     g_haveSave = !shots && loadSave(); if (!g_haveSave) newSave((u32)(GetTickCount() % 1000000)); g_seed = SV.seed; g_tod = SV.tod;
     { HMODULE u = GetModuleHandleA("user32.dll"); typedef BOOL(WINAPI * DpiFn)(); DpiFn f = u ? (DpiFn)GetProcAddress(u, "SetProcessDPIAware") : 0; if (f) f(); }
     WNDCLASSA wc = {}; wc.lpfnWndProc = wndProc; wc.hInstance = hi; wc.hCursor = LoadCursor(0, IDC_ARROW); wc.lpszClassName = "carland"; wc.hIcon = LoadIcon(0, IDI_APPLICATION); RegisterClassA(&wc);
@@ -1631,7 +1637,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
     if (shots) SetWindowPos(g_wnd, HWND_BOTTOM, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW);   // the self test stays out of the way
     if (cfg.fullscreen) setFullscreen(true);
     timeBeginPeriod(1); loadPixFont(); padInit();
-    R.init(g_wnd, hi, cfg.vsync != 0 && !shots, RES_LINES[shots ? 0 : cfg.res]); WLD.start(&R, g_part[0] ? 2 : 6);
+    R.init(g_wnd, hi, cfg.vsync != 0 && !shots, shots ? RES_LINES[0] : wantLines()); WLD.start(&R, g_part[0] ? 2 : 6);
     pumpMsgs();
     if (shots) { runShots(); WLD.stop(); R.shutdown(); if (g_log) fclose(g_log); return 0; }
     A.init(cfg.volume / 100.0f, cfg.music / 100.0f);

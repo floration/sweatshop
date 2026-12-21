@@ -10,6 +10,7 @@ layout(location=0) out vec4 o;
 const float GAMMA = 1.15;
 void main() {
     vec2 uv = gl_FragCoord.xy / p.a.xy;
+    if (p.b.x > 0.5) { vec4 u = texture(ui, uv); o = vec4(texelFetch(fb, ivec2(gl_FragCoord.xy), 0).rgb * (1.0 - u.a) + u.rgb, 1.0); return; }   // normal graphics: already full size, and a sharp UI
     ivec2 sz = textureSize(fb, 0);
     float x = uv.x * float(sz.x) - 0.5;
     int xb = clamp(int(floor(x)), 0, max(sz.x - 2, 0));

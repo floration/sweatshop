@@ -52,6 +52,13 @@ THE WORKING FLEET (src/vehicles.h)
   - Traffic depends on where you are: 18 wheelers mostly on the motorways, cabs and city buses in town, vans, trucks
     and bikes anywhere. Rival racers still drive the eight racers.
 
+NORMAL GRAPHICS
+  SETTINGS > GRAPHICS switches between RETRO (the default: everything in the next four sections) and NORMAL. NORMAL
+  draws at the window's full resolution in true colours, lit per pixel, with smoothed edges (FXAA in place of the RDP
+  pass), a sharp UI, light bloom and hardly any vignette. It also swaps the permanent noir night for a real day and
+  night, so SETTINGS > TIME OF DAY works. RESOLUTION, PALETTE and LIGHTING only apply to RETRO and keep their values.
+  The self-test saves a _normal twin of each land's screenshot.
+
 THE PALETTE
   Everything is printed in goochie's 39-ink base palette (muted ochres, oxbloods, slate blues, sage greens, a cream
   and a near-black). The post pass maps each pixel to its nearest two inks and ordered-dithers between them; the UI's
@@ -74,7 +81,7 @@ THE N64 LOOK (the pipeline from crabfox and carpet)
   shadows and fog are still per pixel, not per vertex like crabfox's.
 
 JAZZ NOIR
-  It's always night (the clock runs 9 pm to 3 am). An inky navy sky over a crimson haze, amber and red-orange windows,
+  In RETRO graphics it's always night (the clock runs 9 pm to 3 am). An inky navy sky over a crimson haze, amber and red-orange windows,
   palm trees, teal light catching the stone, and a cool moon throwing long shadows; teal shadows and warm highlights in
   the grade, with film grain and a heavy vignette. The cars are 1940s-50s coupes, sedans and streamliners: rounded
   hulls, teardrop fenders with the headlamps in their noses, domed glasshouses, chrome grilles, bumpers and side spears,

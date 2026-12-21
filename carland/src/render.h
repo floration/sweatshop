@@ -25,7 +25,7 @@ struct FrameDesc {
     float time; vec3 r, u, f; float tx, ty; vec3 camTex;      // camera basis, tan half fov, wrapped world position for texturing
     vec3 fogCol, skyTop; float fogD, night; vec3 sun; float amb; vec3 sunCol; float shadowK; vec3 ground; float clouds;
     vec3 shadowC; float shadowR; float drawDist;
-    float fade, vignette, sat, exposure, blur, bloom; vec3 flashCol; float flash; float palette = 1; float vertexLit = 1;
+    float fade, vignette, sat, exposure, blur, bloom; vec3 flashCol; float flash; float palette = 1; float vertexLit = 1; float normal = 0;   /* normal: 1 = none of the N64 passes */
     vec3 hlPos[2], hlDir[2]; float hlOn;
     std::vector<Light> lights; std::vector<Vtx> dyn, glow; std::vector<UiV> ui; std::vector<MeshDraw> meshes;
     size_t dynShadowN;   // only the first this many dynamic vertices cast shadows (billboard sprites don't)
@@ -227,7 +227,7 @@ struct Renderer {
         VkDescriptorImageInfo di[NB]; for (int i = 0; i < NB; i++) { di[i].sampler = sampLin; di[i].imageView = i == 0 ? color.v : bloom[i - 1].v; di[i].imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
             VkWriteDescriptorSet x = { VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET }; x.dstSet = dsDown[i]; x.dstBinding = 0; x.descriptorCount = 1; x.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER; x.pImageInfo = &di[i]; w[nw++] = x; }
         vkUpdateDescriptorSets(dev, nw, w, 0, 0);
-        VkDescriptorImageInfo ni[3] = { { samp, final_.v, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL }, { samp, rdp.v, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL }, { sampLin, uiL.v, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL } };
+        VkDescriptorImageInfo ni[3] = { { sampLin, final_.v, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL }, { samp, rdp.v, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL }, { sampLin, uiL.v, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL } };
         VkWriteDescriptorSet nw3[3]; for (int i = 0; i < 3; i++) { VkWriteDescriptorSet x = { VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET }; x.dstSet = i == 0 ? dsRdp : dsVi; x.dstBinding = i == 2 ? 1 : 0; x.descriptorCount = 1; x.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER; x.pImageInfo = &ni[i]; nw3[i] = x; }
         vkUpdateDescriptorSets(dev, 3, nw3, 0, 0);
         dirty = false; LOG("swapchain %ux%u, internal %dx%d x%d, ui layer %dx%d", e.width, e.height, W, H, scale, UW, UH); return true;
@@ -318,7 +318,7 @@ struct Renderer {
             VkRenderingAttachmentInfo ca = { VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO }; ca.imageView = final_.v; ca.imageLayout = CA; ca.loadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE; ca.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
             VkRenderingInfo ri = { VK_STRUCTURE_TYPE_RENDERING_INFO }; ri.renderArea.extent.width = W; ri.renderArea.extent.height = H; ri.layerCount = 1; ri.colorAttachmentCount = 1; ri.pColorAttachments = &ca; vkCmdBeginRendering(c, &ri);
             VkViewport vp = { 0, 0, (float)W, (float)H, 0, 1 }; VkRect2D sr = { {0, 0}, {(u32)W, (u32)H} }; vkCmdSetViewport(c, 0, 1, &vp); vkCmdSetScissor(c, 0, 1, &sr);
-            float pc[16] = { (float)W, (float)H, f.time, f.fade, f.exposure, f.bloom, f.vignette, f.sat, f.flashCol.x, f.flashCol.y, f.flashCol.z, f.flash, f.blur, f.palette, 0, 0 };
+            float pc[16] = { (float)W, (float)H, f.time, f.fade, f.exposure, f.bloom, f.vignette, f.sat, f.flashCol.x, f.flashCol.y, f.flashCol.z, f.flash, f.blur, f.palette, f.normal, 0 };
             vkCmdBindPipeline(c, VK_PIPELINE_BIND_POINT_GRAPHICS, pPost); vkCmdBindDescriptorSets(c, VK_PIPELINE_BIND_POINT_GRAPHICS, plPost, 0, 1, &dsPost, 0, 0); vkCmdPushConstants(c, plPost, VK_SHADER_STAGE_FRAGMENT_BIT, 0, 64, pc); vkCmdDraw(c, 3, 1, 0, 0);
             vkCmdEndRendering(c);
         }
@@ -335,9 +335,10 @@ struct Renderer {
             vkCmdEndRendering(c);
         };
         bar(c, final_.i, CA, RO, CO, CW, FS, SR);
-        { float pc[16] = { (float)W, (float)H }; pass(rdp, false, pRdp, plDown, &dsRdp, pc, false); bar(c, rdp.i, CA, RO, CO, CW, FS, SR); }   // the RDP: 16-bit dither
+        const float plain = f.normal > 0.5f && W == OW && H == OH ? 1.0f : 0.0f;
+        { float pc[16] = { (float)W, (float)H, plain }; pass(rdp, false, pRdp, plDown, &dsRdp, pc, false); bar(c, rdp.i, CA, RO, CO, CW, FS, SR); }   // the RDP: 16-bit dither
         pass(uiL, true, pUi, plUi, 0, 0, true); bar(c, uiL.i, CA, RO, CO, CW, FS, SR);                                                       // the paper UI layer
-        { float pc[16] = { (float)OW, (float)OH, (float)W, (float)H }; pass(out, false, pVi, plTwo, &dsVi, pc, false); }                        // the VI: scale up, lay the UI over
+        { float pc[16] = { (float)OW, (float)OH, (float)W, (float)H, plain }; pass(out, false, pVi, plTwo, &dsVi, pc, false); }                        // the VI: scale up, lay the UI over
         bar(c, out.i, CA, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, CO, CW, VK_PIPELINE_STAGE_2_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_READ_BIT);
         bool shot = shotPath[0] != 0; if (shot) { VkBufferImageCopy bc = {}; bc.imageSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT; bc.imageSubresource.layerCount = 1; bc.imageExtent.width = OW; bc.imageExtent.height = OH; bc.imageExtent.depth = 1; vkCmdCopyImageToBuffer(c, out.i, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, readback.b, 1, &bc); }
         bar(c, scImg[im], VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_PIPELINE_STAGE_2_TRANSFER_BIT, 0, VK_PIPELINE_STAGE_2_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT);

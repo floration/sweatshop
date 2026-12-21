@@ -39,12 +39,15 @@ void main() {
     // grade: a touch of contrast, warm highlights, cool shadows
     float l = dot(col, vec3(0.299, 0.587, 0.114)); col = mix(vec3(l), col, p.b.w);
     col = col * col * (3.0 - 2.0 * col) * 0.25 + col * 0.75;
-    col *= mix(vec3(0.82, 0.98, 1.08), vec3(1.1, 0.98, 0.84), smoothstep(0.08, 0.7, l));   // noir: teal shadows, amber light
-    col = max(col - 0.012, 0.0) * 1.012;                                                     // crush the blacks a touch
+    if (p.d.z < 0.5) {   // the retro look only: normal graphics keep their true colours
+        col *= mix(vec3(0.82, 0.98, 1.08), vec3(1.1, 0.98, 0.84), smoothstep(0.08, 0.7, l));   // noir: teal shadows, amber light
+        col = max(col - 0.012, 0.0) * 1.012;                                                     // crush the blacks a touch
+    }
     vec2 dv = uv - 0.5; col *= 1.0 - p.b.z * dot(dv, dv) * 1.6;
     col = mix(col, p.c.rgb, p.c.a);
     col *= 1.0 - p.a.w;
     col = pow(clamp(col, 0.0, 1.0), vec3(1.0 / 2.2));
+    if (p.d.z > 0.5) col += (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5) / 255.0;   // under one step of noise, so skies don't band
     if (p.d.y > 0.001) {   // the base palette: every pixel is printed in the nearest two of its inks, ordered-dithered between them
         float bd = 1e9, bd2 = 1e9; vec3 c1 = col, c2 = col;
         for (int i = 0; i < NPAL; i++) { vec3 q = PAL[i] / 255.0; vec3 e = (col - q) * vec3(0.30, 0.59, 0.11) * 3.0; vec3 e2 = col - q; float d = dot(e, e) + dot(e2, e2) * 0.35;
