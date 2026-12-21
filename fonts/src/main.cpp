@@ -796,7 +796,7 @@ static void writeIndex() {
         "h2{color:var(--acc);margin:40px 0 12px;border-bottom:1px solid #333;padding-bottom:6px}\n.card{background:var(--card);border-radius:8px;padding:14px 16px;margin:10px 0;overflow:hidden}\n"
         ".big{font-size:52px;line-height:1.25;overflow-wrap:anywhere;font-kerning:normal}.row{display:flex;flex-wrap:wrap;gap:8px 28px;margin-top:8px}.row div{font-size:30px}.row small{display:block;font:12px system-ui;color:var(--dim)}\n"
         "input{background:#0e0e13;color:var(--fg);border:1px solid #444;border-radius:6px;padding:8px 10px;font-size:16px;width:min(420px,90%%)}\n</style></head><body>\n"
-        "<h1>Genre Fonts</h1><p style=\"color:var(--dim)\">%d fonts, 10 per genre, each in Regular, Bold, Light, Condensed and Loose.</p>\n"
+        "<h1>Genre Fonts</h1><p style=\"color:var(--dim)\">%d fonts, 10 per genre, each in Regular, Bold, Light, Condensed and Loose. <a style=\"color:inherit\" href=\"effects.html\">See them with effects</a></p>\n"
         "<p><input id=\"t\" aria-label=\"Sample text\" placeholder=\"Type a sample...\" oninput=\"document.querySelectorAll('.s').forEach(e=>e.textContent=this.value||e.dataset.d)\"></p>\n<nav>", (int)g_styles.size());
     for (int g = 0; g < 16; g++) fprintf(f, "<a href=\"#g%d\">%s</a> ", g, GENRES[g]);
     fprintf(f, "</nav>\n");

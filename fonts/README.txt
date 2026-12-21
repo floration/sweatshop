@@ -18,7 +18,32 @@ Character set: 219 characters. ASCII, the accented letters of Western European
 languages, fractions, curly quotes, dashes, currency and (c) (r) TM.
 Some display fonts are all caps or small caps: lowercase keys give capitals.
 
-HOW THEY ARE MADE
+EFFECTS
+48 animated text effects that work with any of the fonts.
+
+  effects.html                    open in a browser: type text, pick a font and cut,
+                                  click an effect to enlarge it, then save a PNG with a
+                                  transparent background, save a 24-frame sprite sheet,
+                                  or copy the shader. effects.html#gold=Hello links to one.
+  effects/*.gif, 00-all.png       previews
+  effects/shaders/<effect>.frag   one standalone GLSL ES 3.00 shader per effect
+
+Elements:          fire ice magma water storm smoke slime sand moss snow aurora bubbles
+Materials:         gold chrome rust diamond stone wood glass holofoil steel marble
+                   leather candy
+Light and digital: neon laser hologram arcane galaxy godrays glitch arcade pixels
+                   datarain vhs blueprint
+Horror and fun:    blood ghost slashed shadows comic jelly longshadow extrude sticker
+                   rainbow chalk speed
+
+Using a shader in a game: render the text to a signed distance texture (distance to
+the letter edge in cap heights, positive inside), draw a quad larger than the text,
+pass vP in cap heights (0 = baseline, 1 = cap line) and set the uniforms described at
+the top of the file. The output is premultiplied: blend ONE, ONE_MINUS_SRC_ALPHA.
+All effects live in src/fx.glsl. src/fontfx.cpp compiles that same file as C++ to draw
+the previews. A new effect needs a "//@" header there and an entry in FNS in fontfx.cpp.
+
+HOW THE FONTS ARE MADE
 Every glyph is a hand-written stroke skeleton (src/skeletons.h, src/glyphs.h), with
 separate hand-drawn alphabets for blackletter, runic, techno, starship and pixel
 fonts (src/alternates.h, src/bitmaps.h). src/styles.h lists the 160 fonts: each picks
@@ -37,8 +62,10 @@ Type design rules it follows:
   - all 5 cuts of a font share the same line height
 
 BUILD
-  build.bat   finds Visual Studio Build Tools (or g++), builds fontsmith.exe,
-              regenerates ttf/, manifest.tsv and index.html, then loads every font
-              through Windows GDI+ to check it and draws the specimen sheets.
-              Takes under half a minute. Prints BUILD OK.
+  build.bat   finds Visual Studio Build Tools (or g++), builds fontsmith.exe
+              and fontfx.exe. If the font sources changed it regenerates ttf/,
+              manifest.tsv and index.html, loads every font through Windows GDI+ to
+              check it and draws the specimen sheets. Then it draws the effect previews,
+              writes the shaders and effects.html, and compiles every shader in headless
+              Edge or Chrome if there is one. Under a minute. Prints BUILD OK.
 To add or change a font, edit src/styles.h and run build.bat again.

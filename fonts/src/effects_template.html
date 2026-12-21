@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Font effects</title>
+<style>
+@font-face{font-family:Head;src:url('ttf/09-fighting/Uppercut-Regular.ttf')}
+:root{--bg:#0e0e13;--card:#19191f;--line:#33333f;--fg:#eeeae2;--dim:#9a9aa6;--acc:#ffc440}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px system-ui,sans-serif}
+header{position:sticky;top:0;z-index:2;background:var(--bg);border-bottom:1px solid var(--line);padding:12px 16px}
+h1{font:400 30px Head,sans-serif;margin:0 0 10px;color:var(--acc)}
+h2{font-size:15px;color:var(--acc);margin:24px 0 10px}
+.bar{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center}
+input,select,button{background:var(--card);color:var(--fg);border:1px solid var(--line);border-radius:6px;padding:7px 10px;font:inherit}
+input[type=color]{padding:2px;width:42px;height:35px}
+input[type=range]{padding:0;width:110px}
+button{cursor:pointer}button:hover{border-color:var(--acc)}
+:focus-visible{outline:2px solid var(--acc);outline-offset:1px}
+label{display:flex;gap:6px;align-items:center;color:var(--dim)}
+main{padding:0 16px 40px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:10px}
+.card{padding:0;overflow:hidden;text-align:left;display:block;width:100%}
+.card canvas{display:block;width:100%;height:auto}
+.card span{display:block;padding:6px 10px;color:var(--dim);background:var(--card)}
+dialog{background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:10px;padding:14px;width:min(1100px,96vw)}
+dialog::backdrop{background:#000b}
+dialog canvas{width:100%;height:auto;display:block;border-radius:6px;margin-bottom:12px}
+#msg{color:var(--dim)}
+</style></head><body>
+<header><h1>Font effects</h1>
+<div class="bar">
+<input id="text" maxlength="24" placeholder="Type your text" aria-label="Text">
+<select id="font" aria-label="Font"><option value="">Each effect's own font</option></select>
+<select id="cut" aria-label="Version"><option>Regular</option><option>Bold</option><option>Light</option><option>Condensed</option><option>Loose</option></select>
+<label>Speed <input id="speed" type="range" min="0" max="2" step="0.05" value="1"></label>
+<label>Background <input id="bg" type="color" value="#191921"></label>
+</div></header>
+<main id="main"></main>
+<dialog id="dlg"><canvas id="big" width="1600" height="560"></canvas>
+<div class="bar"><strong id="dn"></strong><button id="png">Save PNG</button><button id="sheet">Save sprite sheet</button><button id="glsl">Copy shader</button><button id="close">Close</button><span id="msg" role="status"></span></div></dialog>
+<script>
+const HEAD = /*HEAD*/"";
+const COMMON = /*COMMON*/"";
+const FX = /*EFFECTS*/[];
+const FONTS = /*FONTS*/[];
+const $ = id => document.getElementById(id);
+const VS = `#version 300 es
+in vec2 a; uniform vec4 uView; out vec2 vP;
+void main(){ vP = uView.xy + (a*0.5+0.5)*uView.zw; gl_Position = vec4(a,0.0,1.0); }`;
+const cv = document.createElement('canvas'), gl = cv.getContext('webgl2', {premultipliedAlpha:true, preserveDrawingBuffer:true});
+const linear = gl && gl.getExtension('OES_texture_float_linear');
+if (gl) { const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1,3,-1,-1,3]), gl.STATIC_DRAW); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0,2,gl.FLOAT,false,0,0); }
+const source = e => HEAD + COMMON + e.src + `void main() { oCol = fx_${e.id}(vP, uTime); }\n`;
+function program(e) {
+  if (e.prog !== undefined) return e.prog;
+  const pr = gl.createProgram();
+  for (const [k, s] of [[gl.VERTEX_SHADER, VS], [gl.FRAGMENT_SHADER, source(e)]]) { const sh = gl.createShader(k); gl.shaderSource(sh, s); gl.compileShader(sh); if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) { e.err = gl.getShaderInfoLog(sh); console.error(e.id, e.err); return e.prog = null; } gl.attachShader(pr, sh); }
+  gl.bindAttribLocation(pr, 0, 'a'); gl.linkProgram(pr);
+  if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) { e.err = gl.getProgramInfoLog(pr); return e.prog = null; }
+  pr.u = {}; for (const n of ['uView','uBox','uPx','uW','uTime','uSdf']) pr.u[n] = gl.getUniformLocation(pr, n);
+  return e.prog = pr;
+}
+// exact distance transform (Felzenszwalb and Huttenlocher), one row or column at a time
+function edt1(f, o, st, n, v, z, g) {
+  for (let i = 0; i < n; i++) g[i] = f[o + i*st];
+  let k = 0; v[0] = 0; z[0] = -1e20; z[1] = 1e20;
+  for (let q = 1; q < n; q++) { let s; do { const r = v[k]; s = (g[q] + q*q - g[r] - r*r) / (2*q - 2*r); } while (s <= z[k] && --k > -1); k++; v[k] = q; z[k] = s; z[k+1] = 1e20; }
+  for (let q = 0, j = 0; q < n; q++) { while (z[j+1] < q) j++; const r = v[j]; f[o + q*st] = g[r] + (q - r)*(q - r); }
+}
+const cache = new Map();
+async function field(font, cut, text) {
+  const key = font + '|' + cut + '|' + text; if (cache.has(key)) return cache.get(key);
+  const job = (async () => {
+    const f = FONTS.find(x => x[0] === font), fam = 'F' + FONTS.indexOf(f) + cut;
+    const ff = new FontFace(fam, `url('${f[2]}${cut}.ttf')`); await ff.load(); document.fonts.add(ff);
+    const cap = 80, c = document.createElement('canvas'); let x = c.getContext('2d', {willReadFrequently:true});
+    const fs = cap / 0.7; x.font = `${fs}px ${fam}`;
+    const m = x.measureText(text), left = -m.actualBoundingBoxLeft, w = Math.max(8, m.actualBoundingBoxRight + m.actualBoundingBoxLeft), pad = Math.round(1.3*cap);
+    c.width = Math.ceil(w) + 2*pad; c.height = Math.ceil(3.4*cap); const base = c.height - Math.round(1.1*cap);
+    x = c.getContext('2d', {willReadFrequently:true}); x.font = `${fs}px ${fam}`; x.fillText(text, pad - left, base);
+    const W = c.width, H = c.height, px = x.getImageData(0,0,W,H).data, A = new Float64Array(W*H), B = new Float64Array(W*H);
+    for (let i = 0; i < W*H; i++) { const a = px[i*4+3]/255; if (a >= 1) { A[i] = 0; B[i] = 1e12; } else if (a <= 0) { A[i] = 1e12; B[i] = 0; } else { const d = 0.5 - a; A[i] = d > 0 ? d*d : 0; B[i] = d < 0 ? d*d : 0; } }
+    const n = Math.max(W,H), v = new Uint16Array(n), z = new Float64Array(n+1), g = new Float64Array(n);
+    for (const D of [A,B]) { for (let i = 0; i < W; i++) edt1(D,i,W,H,v,z,g); for (let j = 0; j < H; j++) edt1(D,j*W,1,W,v,z,g); }
+    const out = new Float32Array(W*H);
+    for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) { const s = j*W+i; out[(H-1-j)*W+i] = (Math.sqrt(B[s]) - Math.sqrt(A[s])) / cap; }
+    const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.R16F, W, H, 0, gl.RED, gl.FLOAT, out);
+    for (const [a,b] of [[gl.TEXTURE_MIN_FILTER,gl.LINEAR],[gl.TEXTURE_MAG_FILTER,gl.LINEAR],[gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE],[gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, a, b);
+    return {t, w: w/cap, box: [-pad/cap, -(H-base)/cap, W/cap, H/cap]};
+  })();
+  cache.set(key, job);
+  if (cache.size > 160) { const k = cache.keys().next().value, old = cache.get(k); cache.delete(k); old.then(o => gl.deleteTexture(o.t), () => {}); }
+  return job;
+}
+// draws one effect into the shared WebGL canvas
+function draw(e, F, W, H, time) {
+  const p = program(e); if (!p) return false;
+  const k = Math.min(H*0.44, W*0.82/F.w);
+  if (cv.width < W || cv.height < H) { cv.width = Math.max(cv.width, W); cv.height = Math.max(cv.height, H); }
+  gl.viewport(0, cv.height - H, W, H); gl.enable(gl.SCISSOR_TEST); gl.scissor(0, cv.height - H, W, H); gl.clearColor(0,0,0,0); gl.clear(gl.COLOR_BUFFER_BIT);
+  gl.useProgram(p); gl.bindTexture(gl.TEXTURE_2D, F.t); gl.uniform1i(p.u.uSdf, 0);
+  gl.uniform4f(p.u.uView, F.w/2 - W/k/2, 0.5 - H/k/2, W/k, H/k); gl.uniform4f(p.u.uBox, ...F.box); gl.uniform1f(p.u.uPx, 1/k); gl.uniform1f(p.u.uW, F.w); gl.uniform1f(p.u.uTime, time);
+  gl.drawArrays(gl.TRIANGLES, 0, 3); return true;
+}
+const want = e => [$('font').value || e.font, $('cut').value, $('text').value || e.text];
+function blit(e, canvas, time, bg) {
+  const key = want(e).join('|');
+  if (e.key !== key) { e.key = key; field(...want(e)).then(F => { if (e.key === key) e.F = F; }, () => {}); }
+  if (!e.F) return;
+  const x = canvas.getContext('2d'), W = canvas.width, H = canvas.height;
+  if (!draw(e, e.F, W, H, time)) return;
+  if (bg) { x.fillStyle = bg; x.fillRect(0,0,W,H); } else x.clearRect(0,0,W,H);
+  x.drawImage(cv, 0, 0, W, H, 0, 0, W, H);
+}
+let now = 5, last = 0, open = null;
+function save(c, name) { c.toBlob(b => { const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); }); }
+function start() {
+  for (const g of [...new Set(FONTS.map(f => f[1]))]) { const o = document.createElement('optgroup'); o.label = g; for (const f of FONTS.filter(f => f[1] === g)) o.append(new Option(f[0], f[0])); $('font').append(o); }
+  const io = new IntersectionObserver(es => es.forEach(v => v.target.fx.vis = v.isIntersecting), {rootMargin:'100px'});
+  for (const g of [...new Set(FX.map(e => e.group))]) {
+    const h = document.createElement('h2'), d = document.createElement('div'); h.textContent = g; d.className = 'grid'; $('main').append(h, d);
+    for (const e of FX.filter(e => e.group === g)) { const b = document.createElement('button'), c = document.createElement('canvas'), s = document.createElement('span'); b.className = 'card'; c.width = 480; c.height = 211; s.textContent = e.name; b.append(c, s); b.fx = e; e.c = c; b.onclick = () => { open = e; $('dn').textContent = e.name; $('msg').textContent = ''; $('dlg').showModal(); }; d.append(b); io.observe(b); }
+  }
+  $('dlg').onclose = () => open = null; $('close').onclick = () => $('dlg').close();
+  $('png').onclick = () => { const c = document.createElement('canvas'); c.width = 1600; c.height = 560; blit(open, c, now); save(c, open.id + '.png'); };
+  $('sheet').onclick = () => { const o = document.createElement('canvas'), c = document.createElement('canvas'); c.width = 512; c.height = 224; o.width = 2048; o.height = 1344; for (let i = 0; i < 24; i++) { blit(open, c, 4.8 + i*0.1); o.getContext('2d').drawImage(c, (i%4)*512, (i>>2)*224); } save(o, open.id + '-4x6.png'); $('msg').textContent = '4 columns, 6 rows, 10 frames a second'; };
+  $('glsl').onclick = () => navigator.clipboard.writeText(source(open)).then(() => $('msg').textContent = 'Shader copied', () => $('msg').textContent = 'Could not copy. It is in effects/shaders/' + open.id + '.frag');
+  // links: effects.html#gold opens that effect, #gold=Hello with that text, #Materials=Hello jumps to a group
+  let [k, txt] = decodeURIComponent(location.hash.slice(1)).split('='); if (txt) $('text').value = txt.slice(0, 24);
+  const hit = FX.find(e => e.id === k), grp = [...document.querySelectorAll('h2')].find(h => h.textContent === k);
+  if (hit) hit.c.parentNode.click(); else if (grp) { grp.style.scrollMarginTop = '120px'; grp.scrollIntoView(); }
+  requestAnimationFrame(function tick(t) { now += Math.min(0.1, (t - last)/1000) * $('speed').value; last = t; const bg = $('bg').value; if (open) blit(open, $('big'), now, bg); else for (const e of FX) if (e.vis) blit(e, e.c, now, bg); requestAnimationFrame(tick); });
+}
+// build.bat opens effects.html#test in a headless browser: every shader has to compile and leave ink on the canvas
+async function test() {
+  const bad = [];
+  for (const e of FX) { try { const F = await field(e.font, 'Regular', e.text); if (!draw(e, F, 300, 132, 5)) { bad.push(e.id + ': ' + e.err); continue; } const b = new Uint8Array(300*132*4); gl.readPixels(0, cv.height-132, 300, 132, gl.RGBA, gl.UNSIGNED_BYTE, b); let n = 0; for (let i = 0; i < b.length; i += 4) if (b[i] + b[i+1] + b[i+2] + b[i+3] > 60) n++; if (n < 800 || gl.getError()) bad.push(e.id + ': drew ' + n + ' pixels'); } catch (x) { bad.push(e.id + ': ' + x); } }
+  document.body.innerHTML = '<pre id="r"></pre>'; $('r').textContent = bad.length ? 'FXTEST BAD ' + bad.join('\n') : 'FXTEST OK ' + FX.length;
+}
+if (!gl) $('main').textContent = 'This page needs WebGL 2, which this browser does not offer.';
+else if (location.hash === '#test') test(); else start();
+</script></body></html>
