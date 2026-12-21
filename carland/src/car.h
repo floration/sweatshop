@@ -426,7 +426,7 @@ static void sphereStep(Car& c, const World& world, double orgX, double orgZ, vec
     float sp = len(c.v); if (sp > P.maxSpeed) c.v = c.v * (P.maxSpeed / sp);
     c.p += c.v * dt; c.grounded = false; c.landSpeed = 0;
     float cosG = cosf(P.groundAngle * DEGR);
-    GroundHit g; groundAt(world, orgX + c.p.x, orgZ + c.p.z, g); vec3 n = g.n;
+    GroundHit g; groundAt(world, orgX + c.p.x, orgZ + c.p.z, g, c.p.y); vec3 n = g.n;
     float d = (c.p.y - g.h) * n.y, pen = R - d;
     if (pen > 0) {
         c.p += n * pen; float vn = dot(c.v, n);
@@ -443,7 +443,7 @@ static void carStep(Car& c, const CarInput& in, const World& world, double orgX,
     const CarParams& P = g_cp; CarStats& S = c.st; const float g = 9.81f;
     // bumps since the last step (walls, other cars) changed c.w: on the wheels that becomes a yaw kick
     if (!c.inAir && !c.tumbling) c.yawRate = clampf(dot(c.w, c.groundN), -6, 6);
-    GroundHit gs; groundAt(world, orgX + c.p.x, orgZ + c.p.z, gs); c.onRoad = gs.road;
+    GroundHit gs; groundAt(world, orgX + c.p.x, orgZ + c.p.z, gs, c.p.y); c.onRoad = gs.road;
     float gripK = S.grip * SURF_GRIP[(int)clampf((float)gs.surf, 0, 6)]; if (S.drive == 2 && !gs.road) gripK *= 1.12f;   // all-wheel drive keeps its feet off the tarmac
     // ---- touchdown: on the wheels if the body is upright enough, otherwise a crash landing
     if (c.grounded && c.inAir) {
@@ -623,7 +623,7 @@ static void carStep(Car& c, const CarInput& in, const World& world, double orgX,
         // right as it lands (within +-35%), so committed flips land and half-hearted ones still need a save
         float wl = len(c.w);
         if (P.flipAssist > 0 && wl > 2.0f && c.airT > 0.15f) {
-            GroundHit gb; groundAt(world, orgX + c.p.x, orgZ + c.p.z, gb); float h0 = c.p.y - S.cgH - gb.h, vy = c.v.y;
+            GroundHit gb; groundAt(world, orgX + c.p.x, orgZ + c.p.z, gb, c.p.y); float h0 = c.p.y - S.cgH - gb.h, vy = c.v.y;
             float tl = (vy + sqrtf(tmax(vy * vy + 2 * P.gravity * tmax(h0, 0.0f), 0.0f))) / P.gravity;
             if (tl > 0.12f && tl < 3.0f) {
                 vec3 ax = c.w * (1 / wl), bp = by - ax * dot(by, ax), up0 = V(0, 1, 0) - ax * dot(V(0, 1, 0), ax);
@@ -651,7 +651,7 @@ static void carStep(Car& c, const CarInput& in, const World& world, double orgX,
     float rearSpd = hb > 0.5f ? 0 : vx + (wheelsOn ? wheelspin * 25.0f * sgnf(drive) : throttle * 20.0f);
     float side = smooth(6 * DEGR, 22 * DEGR, fabsf(beta)) * smooth(3, 8, speed);
     for (int i = 0; i < 4; i++) {
-        bool front = i < 2; vec3 wa = c.p + qrot(c.q, c.wheelLocal(i)); GroundHit gw; groundAt(world, orgX + wa.x, orgZ + wa.z, gw);
+        bool front = i < 2; vec3 wa = c.p + qrot(c.q, c.wheelLocal(i)); GroundHit gw; groundAt(world, orgX + wa.x, orgZ + wa.z, gw, c.p.y);
         float x = S.Ls + S.wheelR - (wa.y - gw.h) * gw.n.y; bool on = wheelsOn && x > -0.15f;
         c.contact[i] = on; if (on) down++;
         c.comp[i] = lerpf(c.comp[i], on ? clampf(x, 0, S.Ls) : 0.0f, expo(on ? 30.0f : 6.0f, dt));
@@ -683,19 +683,24 @@ static float collideStatic(Car& c, const World& w, double orgX, double orgZ) {
         auto it = w.chunks.find(ckey(ccx + dx, ccz + dz)); if (it == w.chunks.end() || it->second.lod != 0 || !it->second.data) continue; const ChunkData* d = it->second.data;
         float ox = (float)((ccx + dx) * (double)CHUNK - orgX), oz = (float)((ccz + dz) * (double)CHUNK - orgZ);
         for (int k = 0; k < 3; k++) {
-            float px = cs[k].x - ox, pz = cs[k].z - oz; if (px < -12 || pz < -12 || px > CHUNK + 12 || pz > CHUNK + 12) continue;
+            float px = cs[k].x - ox, pz = cs[k].z - oz; if (px < -60 || pz < -60 || px > CHUNK + 60 || pz > CHUNK + 60) continue;   /* a big building can overhang its own chunk by this much */
             auto resolve = [&](float nx, float nz, float pen) {
                 vec3 n = V(nx, 0, nz); c.p += n * pen; vec3 at = cs[k] - n * r; vec3 ra = at - c.p; vec3 vp = c.v + cross(c.w, ra); float vn = dot(vp, n); if (vn >= 0) return;
                 float den = 1.0f / c.st.mass + dot(n, cross(c.invI(cross(ra, n)), ra)); float j = -(1.25f) * vn / den; c.applyImpulse(at, n * j);
                 vec3 vt = vp - n * vn; float vtl = len(vt); if (vtl > 0.01f) { float jt = tmin(j * 0.3f, vtl * c.st.mass * 0.5f); c.applyImpulse(at, vt * (-jt / vtl)); }
                 worst = tmax(worst, -vn);
             };
-            for (const Circ& ci : d->circs) { float ddx = px - ci.x, ddz = pz - ci.z; float dd = ddx * ddx + ddz * ddz, rr = r + ci.r; if (dd >= rr * rr || dd < 1e-6f) continue; float l = sqrtf(dd); resolve(ddx / l, ddz / l, rr - l); }
+            for (const Wall& wl : d->walls) {   // crash barriers, for cars on the same deck
+                if (fabsf(c.p.y - wl.y) > 1.8f) continue; float ex = wl.bx - wl.ax, ez = wl.bz - wl.az, l2 = ex * ex + ez * ez, t = l2 > 1e-6f ? clampf(((px - wl.ax) * ex + (pz - wl.az) * ez) / l2, 0, 1) : 0;
+                float ddx = px - wl.ax - ex * t, ddz = pz - wl.az - ez * t, dd = ddx * ddx + ddz * ddz, rr = r + 0.16f; if (dd >= rr * rr || dd < 1e-6f) continue; float l = sqrtf(dd); resolve(ddx / l, ddz / l, rr - l); carCircles(c, cs, r); px = cs[k].x - ox; pz = cs[k].z - oz; }
+            for (const Circ& ci : d->circs) { if (c.p.y - 0.4f > ci.y1) continue; float ddx = px - ci.x, ddz = pz - ci.z; float dd = ddx * ddx + ddz * ddz, rr = r + ci.r; if (dd >= rr * rr || dd < 1e-6f) continue; float l = sqrtf(dd); resolve(ddx / l, ddz / l, rr - l); }
             for (const Box2& b : d->boxes) {
-                if (px < b.x0 - r || px > b.x1 + r || pz < b.z0 - r || pz > b.z1 + r) continue; if (c.p.y - 0.4f > b.y1) continue;
-                float qx = clampf(px, b.x0, b.x1), qz = clampf(pz, b.z0, b.z1); float ddx = px - qx, ddz = pz - qz; float dd = ddx * ddx + ddz * ddz;
-                if (dd > 1e-6f) { if (dd >= r * r) continue; float l = sqrtf(dd); resolve(ddx / l, ddz / l, r - l); }
-                else { float e0 = px - b.x0, e1 = b.x1 - px, e2 = pz - b.z0, e3 = b.z1 - pz; float mn = tmin(tmin(e0, e1), tmin(e2, e3)); if (mn == e0) resolve(-1, 0, e0 + r); else if (mn == e1) resolve(1, 0, e1 + r); else if (mn == e2) resolve(0, -1, e2 + r); else resolve(0, 1, e3 + r); }
+                // turn the point into the box's own axes, and the push back out of them
+                float mx = (b.x0 + b.x1) * 0.5f, mz = (b.z0 + b.z1) * 0.5f, hx = (b.x1 - b.x0) * 0.5f, hz = (b.z1 - b.z0) * 0.5f, wx = px - mx, wz = pz - mz, lx = wx * b.c + wz * b.s, lz = wz * b.c - wx * b.s;
+                if (fabsf(lx) > hx + r || fabsf(lz) > hz + r || c.p.y - 0.4f > b.y1) continue; auto push = [&](float nx, float nz, float pen) { resolve(nx * b.c - nz * b.s, nx * b.s + nz * b.c, pen); };
+                float ddx = lx - clampf(lx, -hx, hx), ddz = lz - clampf(lz, -hz, hz), dd = ddx * ddx + ddz * ddz;
+                if (dd > 1e-6f) { if (dd >= r * r) continue; float l = sqrtf(dd); push(ddx / l, ddz / l, r - l); }
+                else { float e0 = lx + hx, e1 = hx - lx, e2 = lz + hz, e3 = hz - lz; float mn = tmin(tmin(e0, e1), tmin(e2, e3)); if (mn == e0) push(-1, 0, e0 + r); else if (mn == e1) push(1, 0, e1 + r); else if (mn == e2) push(0, -1, e2 + r); else push(0, 1, e3 + r); }
                 carCircles(c, cs, r); px = cs[k].x - ox; pz = cs[k].z - oz;
             }
         }
@@ -723,9 +728,9 @@ struct Path {
     void finish() { s.resize(p.size()); for (size_t i = 0; i < p.size(); i++) s[i] = i ? s[i - 1] + (float)sqrt((p[i].x - p[i - 1].x) * (p[i].x - p[i - 1].x) + (p[i].z - p[i - 1].z) * (p[i].z - p[i - 1].z)) : 0; }
     float length() const { return s.empty() ? 0 : s.back(); }
     // nearest index to a point, looking near a previous guess
-    int nearest(double x, double z, int guess, int window) const {
+    int nearest(double x, double z, int guess, int window, float y = NOY) const {   // y tells a road apart from the one it crosses on a bridge
         int n = (int)p.size(), best = tmin(tmax(guess, 0), n - 1); double bd = 1e30; int a = tmax(0, guess - window), b = tmin(n - 1, guess + window);
-        for (int i = a; i <= b; i++) { double d = (p[i].x - x) * (p[i].x - x) + (p[i].z - z) * (p[i].z - z); if (d < bd) { bd = d; best = i; } } return best;
+        for (int i = a; i <= b; i++) { double d = (p[i].x - x) * (p[i].x - x) + (p[i].z - z) * (p[i].z - z); if (y != NOY && p[i].y != NOY && fabsf(p[i].y - y) > 3.5f) d += 2500; if (d < bd) { bd = d; best = i; } } return best;
     }
     double d2(int i, double x, double z) const { return (p[i].x - x) * (p[i].x - x) + (p[i].z - z) * (p[i].z - z); }
     // on a loop, the end and the start are the same place: look across the seam too
@@ -735,7 +740,7 @@ struct Path {
         else if (i < window + 2) { int j = nearest(x, z, n - 1, window); if (d2(j, x, z) < d2(i, x, z) - 1) i = j; }
         return i;
     }
-    DP at(float dist) const { if (p.empty()) { DP z = { 0, 0 }; return z; } if (dist <= 0) return p[0]; if (dist >= s.back()) return p.back(); int lo = 0, hi = (int)s.size() - 1; while (hi - lo > 1) { int mi = (lo + hi) / 2; if (s[mi] <= dist) lo = mi; else hi = mi; } double t = (dist - s[lo]) / tmax(s[hi] - s[lo], 0.001f); DP r = { p[lo].x + (p[hi].x - p[lo].x) * t, p[lo].z + (p[hi].z - p[lo].z) * t }; return r; }
+    DP at(float dist) const { if (p.empty()) { DP z = { 0, 0 }; return z; } if (dist <= 0) return p[0]; if (dist >= s.back()) return p.back(); int lo = 0, hi = (int)s.size() - 1; while (hi - lo > 1) { int mi = (lo + hi) / 2; if (s[mi] <= dist) lo = mi; else hi = mi; } double t = (dist - s[lo]) / tmax(s[hi] - s[lo], 0.001f); DP r = { p[lo].x + (p[hi].x - p[lo].x) * t, p[lo].z + (p[hi].z - p[lo].z) * t }; if (p[lo].y != NOY && p[hi].y != NOY) r.y = lerpf(p[lo].y, p[hi].y, (float)t); return r; }
     // distance along the path of a point, using the segment around index i
     float project(double x, double z, int i) const {
         int n = (int)p.size(); if (n < 2) return 0; float best = s[tmin(tmax(i, 0), n - 1)]; double bd = 1e30;

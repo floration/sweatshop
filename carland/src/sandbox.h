@@ -127,44 +127,53 @@ static void drawSprites() {
 }
 
 // ------------------------------------------------------------------ traffic lights at the town crossroads
-struct Junc { bool lit; DP p; float off; };
+// ax: the directions its two crossing streets run in. stop: from the middle to the stop line. posts: where the lights stand
+struct Junc { bool lit; DP p; float off, stop; vec3 ax[2]; int nposts; DP posts[2]; };
 static std::unordered_map<u64, Junc> g_junc; static u32 g_juncSeed;
 static const float LCYC = 22;
 static const Junc& juncAt(NodeId n) {
     if (g_juncSeed != g_seed) { g_junc.clear(); g_juncSeed = g_seed; }
     u64 k = nkey(n); auto it = g_junc.find(k); if (it != g_junc.end()) return it->second;
     if (g_junc.size() > 20000) g_junc.clear();
-    Junc j; j.p = nodePos(n); j.lit = false; j.off = (hash2(n.i, n.j, g_seed + 900) % 1000) / 1000.0f * LCYC;
-    if (n.t == 1 && latLevel(n.i, n.j) && !latRound(n.i, n.j) && bioAt(j.p.x, j.p.z).urban > SUB_T) { std::vector<GEdge> ed; edgesOf(n, ed); int streets = 0; for (const GEdge& e : ed) if (!e.hwy) streets++; j.lit = streets >= 3; }
+    GraphCache gc; Junc j = {}; j.p = nodePos(n); j.off = (hash2(n.i, n.j, g_seed + 900) % 1000) / 1000.0f * LCYC; j.ax[0] = V(1, 0, 0); j.ax[1] = V(0, 0, 1);
+    if (n.t == 1 && latLevel(n.i, n.j) && !latRound(n.i, n.j)) {
+        const Corner c = cornerAt(n.i, n.j); std::vector<GEdge> ed; edgesOf(n, ed); std::vector<DP> pts; struct Arm { float a, w; }; std::vector<Arm> arms;
+        DP u = gridToWorld(n.i + 0.05, n.j + 0.05 * c.swing), v = gridToWorld(n.i - 0.05 * c.swing, n.j + 0.05); j.ax[0] = norm(V((float)(u.x - c.p.x), 0, (float)(u.z - c.p.z))); j.ax[1] = norm(V((float)(v.x - c.p.x), 0, (float)(v.z - c.p.z)));
+        for (const GEdge& e : ed) if (!e.hwy) { edgePts(e, pts); DP q = pts[tmin((size_t)2, pts.size() - 1)]; Arm r = { atan2f((float)(q.z - c.p.z), (float)(q.x - c.p.x)), roadHW(e.kind) - roadEdgeW(e.kind) }; arms.push_back(r); }
+        j.lit = arms.size() >= 3; j.stop = c.wide + 5; std::sort(arms.begin(), arms.end(), [](const Arm& a, const Arm& b) { return a.a < b.a; });
+        // a post in the corner between two streets, just clear of both; two of them, as far round from each other as they come
+        int m = (int)arms.size(); std::vector<DP> spot; for (int k = 0; k < m && j.lit; k++) { const Arm &a = arms[k], &b = arms[(k + 1) % m]; float gap = b.a - a.a; if (gap <= 0) gap += 2 * PI; if (gap < 0.9f) continue;
+            float half = tmin(gap * 0.5f, PI * 0.5f), d = (tmax(a.w, b.w) + 1.3f) / sinf(half), th = a.a + gap * 0.5f; DP q = { c.p.x + cosf(th) * d, c.p.z + sinf(th) * d }; q.y = roadY(q.x, q.z); spot.push_back(q); }
+        if (!spot.empty()) { j.posts[0] = spot[0]; j.nposts = 1; double bd = 1; for (const DP& q : spot) { double d = dist2d(q, spot[0]); if (d > bd) { bd = d; j.posts[1] = q; j.nposts = 2; } } }
+    }
     return g_junc[k] = j;
 }
-// 0 green, 1 amber, 2 red for traffic moving along the x axis (0) or the z axis (1)
+// 0 green, 1 amber, 2 red for traffic moving along the first street (0) or the one across it (1)
 static int lightState(const Junc& j, int axis) { float t = fmodf(g_t + j.off, LCYC); if (axis == 0) return t < 9 ? 0 : t < 11 ? 1 : 2; return t < 11 ? 2 : t < 20 ? 0 : 1; }
-static int axisOf(vec3 d) { return fabsf(d.x) > fabsf(d.z) ? 0 : 1; }
+static int axisOf(const Junc& j, vec3 d) { return fabsf(dot(d, j.ax[0])) > fabsf(dot(d, j.ax[1])) ? 0 : 1; }
 // is the next junction on this car's route showing it red? stopDist: metres to the stop line
 static bool redAhead(Agent& a, float& stopDist) {
     vec3 f = a.car.fwd(); f.y = 0; f = norm(f); double wx = wX(a.car.p.x), wz = wZ(a.car.p.z); float spd = a.car.speed();
     for (const GEdge& e : a.edges) {
         if (e.to.t != 1) continue; DP p = nodePos(e.to); float dx = (float)(p.x - wx), dz = (float)(p.z - wz); float along = dx * f.x + dz * f.z, lat = fabsf(dx * f.z - dz * f.x);
-        if (along < 7 || lat > 16) continue; if (along > 60) return false;
-        const Junc& j = juncAt(e.to); if (!j.lit) return false; int st = lightState(j, axisOf(f)); if (st == 0) return false;
-        float sd = along - 13; if (st == 1 && sd < spd * spd / (2 * 5.0f)) return false;   // too close to stop on amber: carry on through
+        if (along < 7 || lat > 16) continue; if (along > 60 || fabsf(p.y - a.car.p.y) > 6) return false;
+        const Junc& j = juncAt(e.to); if (!j.lit) return false; int st = lightState(j, axisOf(j, f)); if (st == 0) return false;
+        float sd = along - j.stop; if (st == 1 && sd < spd * spd / (2 * 5.0f)) return false;   // too close to stop on amber: carry on through
         stopDist = sd; return sd > -3;
     }
     return false;
 }
 static void drawSignals() {
-    double cx = g_ox + g_camL.x, cz = g_oz + g_camL.z; int ci = (int)floor(cx / LAT + 0.5), cj = (int)floor(cz / LAT + 0.5);
+    double cx = g_ox + g_camL.x, cz = g_oz + g_camL.z; int ci, cj; cornerNear(cx, cz, ci, cj);
     C3 pole = col3(0.07f, 0.07f, 0.08f); static const vec3 LC[3] = { {0.25f, 1.0f, 0.45f}, {1.0f, 0.7f, 0.12f}, {1.0f, 0.12f, 0.06f} };
     for (int dj = -3; dj <= 3; dj++) for (int di = -3; di <= 3; di++) {
         NodeId n = { 1, ci + di, cj + dj }; DP np = latPos(n.i, n.j); if (len2d((float)(np.x - cx), (float)(np.z - cz)) > 240) continue;
         const Junc& j = juncAt(n); if (!j.lit) continue;
-        for (int c = 0; c < 2; c++) {   // two posts on opposite corners
-            float sx = c ? -9.5f : 9.5f, sz = c ? -9.5f : 9.5f; double px = j.p.x + sx, pz = j.p.z + sz; float gy = roadY(px, pz) - 0.2f;
-            vec3 base = toLocal(px, gy, pz) - g_camL; quat q = qyaw(0);
+        for (int c = 0; c < j.nposts; c++) {
+            vec3 base = toLocal(j.posts[c].x, j.posts[c].y - 0.2f, j.posts[c].z) - g_camL; quat q = qyaw(yawOf(j.ax[0]));
             obox(base + V(0, 2.8f, 0), q, V(0.09f, 2.8f, 0.09f), pole, 12);
             vec3 head = base + V(0, 5.3f, 0); obox(head, q, V(0.32f, 0.55f, 0.32f), pole, 13);
-            for (int ax = 0; ax < 2; ax++) { int st = lightState(j, ax); vec3 off = ax == 0 ? V(c ? 0.34f : -0.34f, 0.15f, 0) : V(0, 0.15f, c ? 0.34f : -0.34f);
+            for (int f = 0; f < 4; f++) { int ax = f & 1, st = lightState(j, ax); vec3 off = j.ax[ax] * (f & 2 ? 0.34f : -0.34f) + V(0, 0.15f, 0);   // a lamp facing each way
                 glowDisc(head + off + g_camL, 0.32f, LC[st], 34); obox(head + off, q, V(0.05f, 0.13f, 0.05f), colv(LC[st]), 14); }
         }
     }
@@ -194,21 +203,24 @@ static bool spawnCop(bool pursuit) {
     int id = heatStars() >= 3 ? 6 : 1; Tune t; memset(&t, 0, sizeof t); t.up[UP_ENGINE] = 2; t.up[UP_TIRES] = 2; vec3 paint = V(0.035f, 0.04f, 0.055f);
     a.car.init(id, t, paint); a.model = modelFor(id, paint, t);
     float yw = yawOf(V((float)(q.x - p.x), 0, (float)(q.z - p.z))); int idx = a.path.nearest(p.x, p.z, 0, (int)a.path.p.size()); float lane = laneFor(a.lim[idx]);
-    placeCar(a.car, p.x + cosf(yw) * lane, p.z + sinf(yw) * lane, yw);
+    placeCar(a.car, p.x + cosf(yw) * lane, p.z + sinf(yw) * lane, yw, p.y);
     a.drv.idx = idx; a.drv.lane = lane; a.drv.skill = 0.9f; a.drv.limit = a.lim[idx]; a.baseSkill = 0.95f; a.chasing = pursuit; snprintf(a.name, sizeof a.name, "POLICE"); g_ag.push_back(a); return true;
 }
 // a road route from the cop to wherever the player is now
 static void copRoute(Agent& a) {
     GraphCache gc; NodeId s, t; a.routed = false;
-    if (!nearestNode(wX(a.car.p.x), wZ(a.car.p.z), s) || !nearestNode(pWX(), pWZ(), t) || s == t) return;
-    std::unordered_map<u64, Visit> vis; vec3 d = g_pc.p - a.car.p; search(s, len2d(d.x, d.z) * 2.5 + 600, vis, 0, &t, 5000); if (!vis.count(nkey(t))) return;
+    double wx = wX(a.car.p.x), wz = wZ(a.car.p.z); if (!nearestNode(wx, wz, s, a.car.p.y) || !nearestNode(pWX(), pWZ(), t, g_pc.p.y) || s == t) return;
+    bool up = s.t == 0 || t.t == 0; std::unordered_map<u64, Visit> vis; vec3 d = g_pc.p - a.car.p; search(s, len2d(d.x, d.z) * 2.5 + (up ? 5000 : 600), vis, 0, &t, 5000); if (!vis.count(nkey(t))) return;   /* motorway junctions are a long way apart */
     std::vector<GEdge> es; edgesTo(vis, nkey(t), es); a.edges = es; edgesToPath(es, a.path, &a.lim); if (a.path.p.size() < 3) return;
-    a.drv.idx = a.path.nearest(wX(a.car.p.x), wZ(a.car.p.z), 0, (int)a.path.p.size()); a.routed = true;
+    if (s.t == 0) { std::vector<DP> pre; mwTo(wx, wz, s, pre); a.path.p.insert(a.path.p.begin(), pre.begin(), pre.end()); a.lim.insert(a.lim.begin(), pre.size(), speedLimit(RD_MOTORWAY)); a.path.finish(); }
+    a.drv.idx = a.path.nearest(wx, wz, 0, (int)a.path.p.size(), a.car.p.y); a.routed = true;
 }
 // back to patrolling the streets from wherever the chase left it
 static void repatrol(Agent& a) {
-    GraphCache gc; NodeId n; if (!nearestNode(wX(a.car.p.x), wZ(a.car.p.z), n)) return; a.edges.clear(); NodeId e, ep; walkEdges(n, n, false, 5, a.edges, e, ep); a.node = e; a.prevNode = ep;
-    edgesToPath(a.edges, a.path, &a.lim); a.drv.idx = a.path.nearest(wX(a.car.p.x), wZ(a.car.p.z), 0, (int)a.path.p.size()); a.routed = false;
+    GraphCache gc; NodeId n; if (!nearestNode(wX(a.car.p.x), wZ(a.car.p.z), n, a.car.p.y)) return; a.edges.clear(); NodeId e, ep;
+    if (n.t == 0) { MwRef r = mwRef(n.i); n.j -= r.side; }   // up on a motorway: start from the junction it last passed, so its route runs through where it is
+    walkEdges(n, n, false, 5, a.edges, e, ep); a.node = e; a.prevNode = ep;
+    edgesToPath(a.edges, a.path, &a.lim); a.drv.idx = a.path.nearest(wX(a.car.p.x), wZ(a.car.p.z), 0, (int)a.path.p.size(), a.car.p.y); a.routed = false;
 }
 static CarInput chaseInput(Agent& a, float dt) {
     (void)dt; vec3 d = g_pc.p - a.car.p; float dist = len2d(d.x, d.z);
@@ -238,7 +250,7 @@ static void copUpdate(float dt) {
     if (!copsOn() && H.pursuit) stopPursuit();
     for (size_t i = 0; i < g_ag.size();) {
         Agent& a = g_ag[i]; if (a.role != ROLE_COP) { i++; continue; }
-        vec3 d = a.car.p - g_pc.p; float dist = len2d(d.x, d.z); if (a.burnT > 0) a.burnT += dt;
+        vec3 d = a.car.p - g_pc.p; float dist = len(d); if (a.burnT > 0) a.burnT += dt;
         if (a.car.hp <= 0 && a.burnT <= 0) { a.burnT = 0.001f; sparks(a.car.p, V(0, 1, 0), 30); A.at(S_HIT, a.car.p - g_cam.pos, F.r, 0.8f); for (int k = 0; k < 20; k++) spawnPart(0, a.car.p + V(rnd(-1, 1), rnd(0, 1), rnd(-1, 1)), V(rnd(-2, 2), rnd(2, 6), rnd(-2, 2)), rnd(1.5f, 3), rnd(1, 1.6f), V(0.22f, 0, 0)); if (H.pursuit) toast("COP CAR WRECKED", "", ORANGE, 0, 1.6f); }
         bool gone = (a.burnT > 9 && dist > 60) || a.burnT > 25 || dist > (H.pursuit ? 700.0f : 520.0f) || (a.stuckT > 14 && dist > 80) || (a.car.upsideT > 4 && dist > 60) || a.car.p.y < -20 || (have >= want && dist > 220);
         if (gone) { g_ag[i] = g_ag.back(); g_ag.pop_back(); continue; }
@@ -265,9 +277,9 @@ static void heatUpdate(float dt) {
     if (!copsOn() || g_state != ST_DRIVE) return; Heat& H = g_heat; double x = pWX(), z = pWZ(); float spd = g_pc.speed();
     float limit = bioAt(x, z).urban > SUB_T ? 26.0f : 36.0f;
     if (spd > limit && copSees(g_pc.p, 70)) { H.speedT += dt; if (H.speedT > 1.2f) { offence("SPEEDING", 0.6f); H.speedT = -4; } } else if (H.speedT > 0) H.speedT = 0; else H.speedT = tmin(0.0f, H.speedT + dt);
-    int li = (int)floor(x / LAT + 0.5), lj = (int)floor(z / LAT + 0.5); NodeId n = { 1, li, lj }; DP p = latPos(li, lj);
-    if ((p.x - x) * (p.x - x) + (p.z - z) * (p.z - z) < 9 * 9 && nkey(n) != H.lastJ) { H.lastJ = nkey(n); const Junc& j = juncAt(n);
-        if (j.lit && spd > 7 && lightState(j, axisOf(g_pc.v)) == 2) offence("RAN A RED LIGHT", 1.0f); }
+    int li, lj; cornerNear(x, z, li, lj); NodeId n = { 1, li, lj }; DP p = latPos(li, lj);
+    if ((p.x - x) * (p.x - x) + (p.z - z) * (p.z - z) < 9 * 9 && fabsf(p.y - g_pc.p.y) < 5 && nkey(n) != H.lastJ) { H.lastJ = nkey(n); const Junc& j = juncAt(n);
+        if (j.lit && spd > 7 && lightState(j, axisOf(j, g_pc.v)) == 2) offence("RAN A RED LIGHT", 1.0f); }
 }
 // a light bar on the roof: red and blue, flashing in a chase
 static void drawCopLights(const Agent& a) {
@@ -287,9 +299,9 @@ static std::vector<Ped> g_peds;
 static bool spawnPed() {
     int pcx = (int)floor(pWX() / CHUNK), pcz = (int)floor(pWZ() / CHUNK); int cx = pcx + (int)(rnd() * 3) - 1, cz = pcz + (int)(rnd() * 3) - 1;
     auto it = WLD.chunks.find(ckey(cx, cz)); if (it == WLD.chunks.end() || it->second.lod != 0 || !it->second.data) return false; const ChunkData* d = it->second.data; if (d->segs.empty()) return false;
-    const RSeg& s = d->segs[(size_t)(rnd() * d->segs.size()) % d->segs.size()]; if (s.kind < 3) return false;
+    const RSeg& s = d->segs[(size_t)(rnd() * d->segs.size()) % d->segs.size()]; if (!hasPavement(s.kind)) return false;
     float L = len2d(s.bx - s.ax, s.bz - s.az); if (L < 4) return false; float t = rnd(), sx = (s.bx - s.ax) / L, sz = (s.bz - s.az) / L, side = rnd() < 0.5f ? -1.0f : 1.0f;
-    float off = s.hw - roadEdge2(s.kind) * 0.5f; double bx = cx * (double)CHUNK, bz = cz * (double)CHUNK;
+    float off = s.hw - roadEdgeW(s.kind) * 0.5f; double bx = cx * (double)CHUNK, bz = cz * (double)CHUNK;
     double x = bx + s.ax + (s.bx - s.ax) * t - sz * off * side, z = bz + s.az + (s.bz - s.az) * t + sx * off * side;
     float dd = len2d((float)(x - pWX()), (float)(z - pWZ())); if (dd < 45 || dd > 170) return false; if (bioAt(x, z).urban < SUB_T) return false;
     for (const Ped& o : g_peds) if (fabs(o.x - x) + fabs(o.z - z) < 3) return false;
@@ -307,7 +319,7 @@ static void pedUpdate(float dt) {
             float sp = p.st == PD_RUN ? 4.2f : fabsf(p.spd); p.phase += dt * sp * 3.2f;
             if (p.st == PD_WALK) { p.u += p.spd * dt; if (fabsf(p.u) > p.leg * 0.5f) { p.spd = -p.spd; p.u = clampf(p.u, -p.leg * 0.5f, p.leg * 0.5f); } p.x = p.ox + p.dx * p.u; p.z = p.oz + p.dz * p.u; }
             else { p.x += p.dx * sp * dt; p.z += p.dz * sp * dt; if (p.t > 3) { p.st = PD_WALK; p.ox = p.x; p.oz = p.z; p.u = 0; p.leg = rnd(6, 14); } }
-            GroundHit g; groundAt(WLD, p.x, p.z, g); p.y = g.h;
+            GroundHit g; groundAt(WLD, p.x, p.z, g, p.y); p.y = g.h;
             // cars bearing down: jump out of the way
             for (const Car* c : cars) { float spd = c->speed(); if (spd < 4) continue; vec3 rel = lp - c->p; if (fabsf(rel.y) > 3) continue; vec3 vh = V(c->v.x, 0, c->v.z) * (1 / spd);
                 float along = dot(rel, vh), lat = rel.x * vh.z - rel.z * vh.x; if (along < -1 || along > spd * 0.9f + 4 || fabsf(lat) > 2.6f) continue;
@@ -315,7 +327,7 @@ static void pedUpdate(float dt) {
                 p.v = side * rnd(5.5f, 7.0f) + vh * 1.0f + V(0, 3.2f, 0); p.st = PD_DIVE; p.t = 0; p.rollV = -sd * 5.5f; p.dx = side.x; p.dz = side.z; break; }
         } else if (p.st == PD_DIVE || p.st == PD_FLY) {
             p.v.y -= 20 * dt; p.x += p.v.x * dt; p.z += p.v.z * dt; p.y += p.v.y * dt; p.roll += p.rollV * dt;
-            GroundHit g; groundAt(WLD, p.x, p.z, g); if (p.y <= g.h && p.v.y < 0) { p.y = g.h; p.v = V(0, 0, 0); p.st = PD_DOWN; p.t = 0; p.roll = p.roll > 0 ? PI * 0.5f : -PI * 0.5f; }
+            GroundHit g; groundAt(WLD, p.x, p.z, g, p.y); if (p.y <= g.h && p.v.y < 0) { p.y = g.h; p.v = V(0, 0, 0); p.st = PD_DOWN; p.t = 0; p.roll = p.roll > 0 ? PI * 0.5f : -PI * 0.5f; }
             if (p.st == PD_DIVE && fabsf(p.roll) > PI * 0.45f) p.rollV = 0;
         } else if (p.st == PD_DOWN) { if (p.t > 1.6f) { p.roll *= expf(-dt * 6); if (p.t > 2.3f) { p.roll = 0; p.st = PD_RUN; p.t = 0; } } }
         // hit anyway: knocked flying, then back on their feet and off

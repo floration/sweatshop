@@ -123,14 +123,32 @@ HANDLING (the sphere handling from the "car" prototype)
   Power, gearing, top speed, grip and drive layout (FWD / RWD / AWD) come from each car and its upgrades. Dirt,
   sand, grass and snow have less grip, and AWD copes best off the tarmac.
 
+THE WORLD (src/maps.h, src/roads.h, src/world.h)
+  Noise maps    Everything about a place is read off a table of named noise maps (MAP_LAND, MAP_MOUNT, MAP_URBAN...):
+                sea, mountains, climate, farmland, woods, towns. They share a warp that bends their edges into bays and
+                tongues. A relief map then eases the cliffs out, so any road that follows the land stays drivable.
+  Zoning        Towns are zoned by maps of their own: DOWNTOWN, MARKET, HEIGHTS (flats), WORKS (industry), PARK and
+                OUTSKIRTS. The zone sets how close together the streets are and what gets built. The HUD names it.
+  Roads         The land is tiled with square blocks, small in town and big in the country, on a grid bent by noise. A
+                road runs wherever two blocks meet, so there are no dead ends and every road joins the rest.
+                City streets, suburban lanes, four-lane avenues every 640 m through town, and country roads.
+  Motorways     Every 3.8 km or so, both ways: two one-way carriageways, always bridged over what they cross, with
+                barriers, piers, lamps and signs. Slip roads join them to the streets at interchanges, and
+                cloverleafs join them to each other. Traffic, police, races and the GPS all use them.
+  Road check    The self test checks 48 areas of 4 km in six worlds (src/roadtest.h) for dead ends, places you can't
+                reach or leave, crossings with no junction, low bridges, sharp junctions, steep roads, and anything
+                standing on a carriageway.
+  Saves from before this keep their cars, money and career. The map, finds and race results start again, because the
+  places they were about have moved.
+
 TOWNS
-  Town streets are laid out like a kids' play-mat city rather than a grid: every junction is nudged off the grid
-  and swirls its streets the same way, so the roads between them bend into S-curves and sweepers. Some blocks merge
-  into longer loops, and many junctions are roundabouts with a lawn, flowers and a fountain (or a big tree) in the
-  middle. The blocks are grassy, and about one city block in five has a diagonal street cut across it.
+  Town streets are laid out like a kids' play-mat city rather than a strict grid: every junction swirls its streets the
+  same way, so the roads between them bend into S-curves and sweepers. Some blocks merge into longer ones, and a few
+  junctions are roundabouts with a lawn, flowers and a fountain (or a big tree) in the middle. Some city blocks have a
+  diagonal street cut across them.
   Towns are hilly: the streets roll up and down over crests a few hundred metres apart (around 4% on average, with the
   odd steep bit to catch air over). Towers dig into the slope and the roundabout islands tilt with the road.
-  g_townHill (src/world.h) sets how big the hills are.
+  g_townHill (src/maps.h) sets how big the hills are.
 
 CITY CIRCUITS
   Circuit races in town are found in the street network, not drawn freehand. For each race the generator walks about
@@ -138,7 +156,7 @@ CITY CIRCUITS
   then checks each one: closed, no crossings or overlapping sections, no impossible turns, no straight much over 150 m.
   The survivors are scored on corner count (aim 18-25) and variety (25%), shape (20%), straight lengths (20%),
   left/right balance (15%), corner radius variety (10%) and flow (10%, fewer hairpins and repeats). The best one wins.
-  The knobs live in CityGenCfg (src/world.h) and TrackGenCfg (src/game.h). It's all seeded, so a world's circuits are
+  The knobs live in CityGenCfg (src/roads.h) and TrackGenCfg (src/game.h). It's all seeded, so a world's circuits are
   always the same.
   Debug menu (F1): TRACK DEBUG ON MAP draws the junctions, roundabouts, every candidate loop (red = rejected) and the
   last built circuit coloured by corner (red tight < 20 m, orange < 45 m, green sweeping) with direction arrows and
@@ -165,6 +183,7 @@ BUILD
   The text is set in Park Lane (fonts/parklane.ttf, baked into the exe as src/font_parklane.inc; build.bat regenerates
   that when it's missing). GDI rasterises it anti-aliased at each text size the HUD uses, and each glyph is stored as
   a few merged rectangles. The hand-drawn "Redline" pixel font (src/font_redline.h) is the fallback.
-  Developer test: create obj\autotest and build.bat runs "carland.exe --shots". It drag-tests and drift-tests every
-  car, jumps one of each kind of stunt ramp, builds races, drives through each kind of land, runs traffic and a whole race on autopilot, and writes
-  screenshots and a log to test_results\.
+  Developer test: create obj\autotest and build.bat runs the self test, in ten parts side by side
+  ("carland.exe --shots=roads", race, motorway, checkpoints, town, map, lands, worlds, stunts, garage; plain --shots
+  does the lot in one go). It checks the road network, drives an 11 km motorway trip and two whole races on autopilot,
+  drag-tests every car, jumps the stunt ramps, and writes screenshots and logs to test_results\. About a minute.

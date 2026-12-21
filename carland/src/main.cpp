@@ -66,7 +66,7 @@ enum { ST_TITLE, ST_LOADING, ST_DRIVE, ST_MAP, ST_GARAGE, ST_CARD, ST_RESULTS };
 static int g_state = ST_LOADING, g_after = ST_TITLE; static float g_stT;
 static bool g_paused, g_settings, g_newConfirm; static int g_psel, g_ssel, g_tsel;
 static int S1 = 2;   // HUD pixel scale
-static double g_loadX, g_loadZ; static float g_loadYaw; static bool g_loadKeepCar;
+static double g_loadX, g_loadZ; static float g_loadYaw, g_loadY; static bool g_loadKeepCar;
 static float g_saveT, g_poiTimer, g_helpT; static bool g_shots;
 static float g_steerK, g_wreckT; static int g_lastGear = 1; static bool g_lastNitro;
 static float UX() { return g_cursor.x / R.uiK; } static float UY() { return g_cursor.y / R.uiK; }   // window pixels to the UI layer's
@@ -79,22 +79,22 @@ static void timeStr(char* o, size_t n, float t) { if (t < 0) t = 0; int m = (int
 
 // ------------------------------------------------------------------ placing cars
 static void settleCar(Car& c) { for (int i = 0; i < 4; i++) c.comp[i] = c.st.Ls * 0.38f; }
-static void placeCar(Car& c, double wx, double wz, float yaw) {
-    GroundHit g; groundAt(WLD, wx, wz, g); c.reset(toLocal(wx, g.h + c.st.cgH + 0.05f, wz), yaw); settleCar(c);
+static void placeCar(Car& c, double wx, double wz, float yaw, float y = NOY) {   // y: roughly how high, where there's a bridge and a road under it
+    GroundHit g; g_farRoad = y; groundAt(WLD, wx, wz, g, y); g_farRoad = NOY; c.reset(toLocal(wx, g.h + c.st.cgH + 0.05f, wz), yaw); settleCar(c);
 }
 static void setPlayerCar() { int id = SV.car; vec3 p = g_pc.p; quat q = g_pc.q; g_pc.init(id, SV.cars[id].t, paintOf(id)); g_pc.p = p; g_pc.q = q; settleCar(g_pc); g_pmodel = modelFor(id, paintOf(id), SV.cars[id].t); }
-static float roadEdge(int kind) { return kind >= 3 ? (kind == 3 ? 2.8f : 1.6f) : 1.0f; }
-// the nearest piece of road to a point, in the lane that goes the way you were facing
-static bool roadSpot(double x, double z, float prefYaw, double& ox, double& oz, float& yaw) {
-    float best = 1e9f; bool ok = false; int cx = (int)floor(x / CHUNK), cz = (int)floor(z / CHUNK);
+// the nearest piece of road to a point, in the lane that goes the way you were facing. y: the height you're at (street
+// level if left out) and oy the road's, so a car on a bridge goes back on the bridge and one under it stays under
+static bool roadSpot(double x, double z, float prefYaw, double& ox, double& oz, float& yaw, float& oy, float y = NOY) {
+    if (y == NOY) y = roadY(x, z); float best = 1e9f; bool ok = false; int cx = (int)floor(x / CHUNK), cz = (int)floor(z / CHUNK);
     for (int dz = -1; dz <= 1; dz++) for (int dx = -1; dx <= 1; dx++) {
         auto it = WLD.chunks.find(ckey(cx + dx, cz + dz)); if (it == WLD.chunks.end() || it->second.lod != 0 || !it->second.data) continue; const ChunkData* d = it->second.data;
         double bx = (cx + dx) * (double)CHUNK, bz = (cz + dz) * (double)CHUNK;
-        for (const RSeg& s : d->segs) { float t; float dd = segDist((float)(x - bx), (float)(z - bz), s, t); if (dd >= best) continue; float L = len2d(s.bx - s.ax, s.bz - s.az); if (L < 0.5f) continue;
-            best = dd; double px = bx + s.ax + (s.bx - s.ax) * t, pz = bz + s.az + (s.bz - s.az) * t; float y0 = yawOf(V(s.bx - s.ax, 0, s.bz - s.az)); if (fabsf(wrapAngle(y0 - prefYaw)) > PI / 2) y0 = wrapAngle(y0 + PI);
-            float lane = (s.hw - roadEdge(s.kind)) * 0.45f; ox = px + cosf(y0) * lane; oz = pz + sinf(y0) * lane; yaw = y0; ok = true; }
+        for (const RSeg& s : d->segs) { float t; float dd = segDist((float)(x - bx), (float)(z - bz), s, t), sy = lerpf(s.ay, s.by, t); dd += 4 * tmax(0.0f, fabsf(sy - y) - 1.5f); if (dd >= best) continue; float L = len2d(s.bx - s.ax, s.bz - s.az); if (L < 0.5f) continue;
+            best = dd; double px = bx + s.ax + (s.bx - s.ax) * t, pz = bz + s.az + (s.bz - s.az) * t; float y0 = yawOf(V(s.bx - s.ax, 0, s.bz - s.az)); if (!isRaised(s.kind) && fabsf(wrapAngle(y0 - prefYaw)) > PI / 2) y0 = wrapAngle(y0 + PI);   /* motorways are one way */
+            float lane = isRaised(s.kind) ? 0.0f : (s.hw - roadEdgeW(s.kind)) * 0.45f; oy = sy; ox = px + cosf(y0) * lane; oz = pz + sinf(y0) * lane; yaw = y0; ok = true; }
     }
-    if (!ok) { GraphCache gc; NodeId n; if (nearestNode(x, z, n)) { DP p = nodePos(n); ox = p.x; oz = p.z; yaw = prefYaw; ok = true; } }
+    if (!ok) { GraphCache gc; NodeId n; if (nearestNode(x, z, n)) { DP p = nodePos(n); ox = p.x; oz = p.z; oy = NOY; yaw = prefYaw; ok = true; } }
     return ok;
 }
 
@@ -115,10 +115,10 @@ static float raceProg(double wx, double wz, int& idx, float& lastS, int& lap) {
     if (loop) { float L = P.length(); if (lastS > L * 0.75f && s < L * 0.25f) lap++; else if (lastS < L * 0.25f && s > L * 0.75f) lap--; }
     lastS = s; return lap * P.length() + s - g_race.S0;
 }
-static void raceSpot(float s, float lat, double& x, double& z, float& yaw) {
+static void raceSpot(float s, float lat, double& x, double& z, float& yaw, float& y) {
     const Path& P = g_race.d.path; float L = P.length(); if (g_race.d.loop) { s = fmodf(s, L); if (s < 0) s += L; }
     DP a = P.at(s), b = P.at(s + 3); if (b.x == a.x && b.z == a.z) { a = P.at(s - 3); b = P.at(s); }
-    yaw = yawOf(V((float)(b.x - a.x), 0, (float)(b.z - a.z))); x = a.x + cosf(yaw) * lat; z = a.z + sinf(yaw) * lat;
+    yaw = yawOf(V((float)(b.x - a.x), 0, (float)(b.z - a.z))); x = a.x + cosf(yaw) * lat; z = a.z + sinf(yaw) * lat; y = a.y;
 }
 static void removeRole(int role) { for (size_t i = 0; i < g_ag.size();) { if (g_ag[i].role == role) { g_ag[i] = g_ag.back(); g_ag.pop_back(); } else i++; } }
 static void startRace() {
@@ -130,10 +130,10 @@ static void startRace() {
     for (size_t i = 0; i < g_ag.size();) { vec3 d = g_ag[i].car.p - g_pc.p; if (len2d(d.x, d.z) < 260) { g_ag[i] = g_ag.back(); g_ag.pop_back(); } else i++; }
     int slots = g_race.d.nopp + 1, pslot = tmin(4, slots - 1); int oi = 0;
     for (int s = 0; s < slots; s++) {
-        float ss = g_race.S0 - 7 - (s / 2) * 8.5f, lat = (s % 2) ? 2.2f : -2.2f; double x, z; float yaw; raceSpot(ss, lat, x, z, yaw);
-        if (s == pslot) { placeCar(g_pc, x, z, yaw); continue; }
+        float ss = g_race.S0 - 7 - (s / 2) * 8.5f, lat = (s % 2) ? 2.2f : -2.2f; double x, z; float yaw, y; raceSpot(ss, lat, x, z, yaw, y);
+        if (s == pslot) { placeCar(g_pc, x, z, yaw, y); continue; }
         Agent a = Agent(); a.role = ROLE_RACER; int i = oi++; a.car.init(g_race.d.oppCar[i], g_race.d.oppTune[i], g_race.d.oppPaint[i]); a.model = modelFor(g_race.d.oppCar[i], g_race.d.oppPaint[i], g_race.d.oppTune[i]);
-        placeCar(a.car, x, z, yaw); a.path = P; a.drv.idx = P.nearest(x, z, 0, (int)P.p.size()); a.drv.lane = lat; a.drv.limit = 99; a.baseSkill = 0.86f + g_race.d.tier * 0.012f + (i % 3) * 0.015f; a.drv.skill = a.baseSkill;
+        placeCar(a.car, x, z, yaw, y); a.path = P; a.drv.idx = P.nearest(x, z, 0, (int)P.p.size()); a.drv.lane = lat; a.drv.limit = 99; a.baseSkill = 0.86f + g_race.d.tier * 0.012f + (i % 3) * 0.015f; a.drv.skill = a.baseSkill;
         snprintf(a.name, sizeof a.name, "%s", g_race.d.oppName[i]); a.idx = a.drv.idx; a.lastS = P.s[a.idx]; a.lap = 0; a.prog = -10; g_ag.push_back(a);
     }
     g_race.pIdx = P.nearest(pWX(), pWZ(), 0, (int)P.p.size()); g_race.pLastS = P.s[g_race.pIdx]; g_race.pLap = 0; g_race.pProg = -10;
@@ -168,27 +168,28 @@ static void walkEdges(NodeId from, NodeId prev, bool hasPrev, int count, std::ve
     for (int k = 0; k < count; k++) {
         edgesOf(cur, ed); ok.clear(); for (const GEdge& e : ed) if (!(hp && e.to == pv)) ok.push_back(e); if (ok.empty()) ok = ed; if (ok.empty()) break;
         int pick = (int)(rnd() * ok.size()) % (int)ok.size();
-        for (size_t i = 0; i < ok.size(); i++) if (ok[i].kind <= 2 && rnd() < 0.35f) { pick = (int)i; break; }   // traffic likes to stay on the big roads
+        for (size_t i = 0; i < ok.size(); i++) if ((ok[i].kind <= RD_MOTORWAY || ok[i].kind == RD_AVENUE) && rnd() < 0.35f) { pick = (int)i; break; }   // traffic likes to stay on the big roads
         out.push_back(ok[pick]); pv = cur; hp = true; cur = ok[pick].to;
     }
     end = cur; endPrev = pv;
 }
-static float laneFor(float lim) { return lim > 30 ? 4.4f : lim > 20 ? 2.5f : lim > 14 ? 2.6f : 1.9f; }
+// how far right of the centre line to drive, going by the speed limit: motorway, country road, avenue (outer lane), slip road (one lane), street, suburban street
+static float laneFor(float lim) { return lim > 30 ? 1.8f : lim > 20 ? 2.5f : lim > 18 ? 5.0f : lim > 16 ? 0.0f : lim > 14 ? 2.6f : 1.9f; }
 static bool spawnTraffic() {
     GraphCache gc; vec3 f = g_pc.fwd(); float yaw = yawOf(V(f.x, 0, f.z)); float ang = rnd() < 0.6f ? yaw + rnd(-0.7f, 0.7f) : rnd(0, 2 * PI); float r = rnd(170, 380);
-    double x = pWX() + sinf(ang) * r, z = pWZ() - cosf(ang) * r; NodeId n; if (!nearestNode(x, z, n)) return false;
-    DP np = nodePos(n); if (len2d((float)(np.x - pWX()), (float)(np.z - pWZ())) < 140) return false;
+    double x = pWX() + sinf(ang) * r, z = pWZ() - cosf(ang) * r; NodeId n; bool mw = rnd() < 0.5f && motorwayNear(x, z, 260, rnd() < 0.5f ? -1 : 1, n); if (!mw && !nearestNode(x, z, n)) return false;
+    DP np = nodePos(n); if (!mw && len2d((float)(np.x - pWX()), (float)(np.z - pWZ())) < 140) return false;
     Agent a = Agent(); a.role = ROLE_TRAFFIC; NodeId e, ep; walkEdges(n, n, false, 5, a.edges, e, ep); if (a.edges.empty()) return false; a.node = e; a.prevNode = ep;
     edgesToPath(a.edges, a.path, &a.lim); if (a.path.p.size() < 8) return false;
-    float s = rnd(0, tmin(60.0f, a.path.length() * 0.3f)); DP p = a.path.at(s);
-    for (Agent& o : g_ag) { vec3 d = o.car.p - toLocal(p.x, 0, p.z); if (len2d(d.x, d.z) < 14) return false; }
-    if (len2d((float)(p.x - pWX()), (float)(p.z - pWZ())) < 120) return false;
+    float s = rnd(0, tmin(60.0f, a.path.length() * 0.3f)); if (mw) s = a.path.s[a.path.nearest(x, z, 0, (int)a.path.p.size())]; DP p = a.path.at(s);   /* motorway junctions are far apart: join level with the chosen spot */
+    for (Agent& o : g_ag) { vec3 d = o.car.p - toLocal(p.x, 0, p.z); if (len2d(d.x, d.z) < (mw ? 25 : 14)) return false; }
+    { float dp = len2d((float)(p.x - pWX()), (float)(p.z - pWZ())); if (dp < 120 || dp > 480) return false; }
     static const int POOL[10] = { 0, 0, 0, 1, 1, 1, 2, 2, 3, 4 }; int id = POOL[(int)(rnd() * 10) % 10]; if (rnd() < 0.04f) id = 5 + (int)(rnd() * 2);
     vec3 paint = PAINTS[(int)(rnd() * NPAINTS) % NPAINTS]; Tune t; memset(&t, 0, sizeof t);
     a.car.init(id, t, paint); a.model = modelFor(id, paint, t);
     int idx = a.path.nearest(p.x, p.z, 0, (int)a.path.p.size()); float lim = a.lim[idx]; float lane = laneFor(lim);
     DP q = a.path.at(s + 3); float yw = yawOf(V((float)(q.x - p.x), 0, (float)(q.z - p.z)));
-    placeCar(a.car, p.x + cosf(yw) * lane, p.z + sinf(yw) * lane, yw); a.baseSkill = rnd(0.78f, 0.98f); a.car.v = a.car.fwd() * (lim * a.baseSkill * 0.7f);
+    placeCar(a.car, p.x + cosf(yw) * lane, p.z + sinf(yw) * lane, yw, p.y); a.baseSkill = rnd(0.78f, 0.98f); a.car.v = a.car.fwd() * (lim * a.baseSkill * 0.7f);
     a.drv.idx = idx; a.drv.lane = lane; a.drv.skill = 0.72f; a.drv.limit = lim; a.life = 0; snprintf(a.name, sizeof a.name, "TRAFFIC");
     g_ag.push_back(a); return true;
 }
@@ -197,7 +198,7 @@ static void extendTraffic(Agent& a) {
     double acc = 0; size_t drop = 0; for (size_t i = 0; i < a.edges.size(); i++) { if (acc + a.edges[i].len < here - 30) { acc += a.edges[i].len; drop = i + 1; } else break; }
     a.edges.erase(a.edges.begin(), a.edges.begin() + drop);
     NodeId e, ep; walkEdges(a.node, a.prevNode, true, 3, a.edges, e, ep); a.node = e; a.prevNode = ep;
-    edgesToPath(a.edges, a.path, &a.lim); a.drv.idx = a.path.nearest(wx, wz, 0, (int)a.path.p.size());
+    edgesToPath(a.edges, a.path, &a.lim); a.drv.idx = a.path.nearest(wx, wz, 0, (int)a.path.p.size(), a.car.p.y);
 }
 static void trafficUpdate(float dt) {
     int want = cfg.traffic == 0 ? 0 : cfg.traffic == 2 ? (g_race.on ? 12 : 26) : (g_race.on ? 6 : 14); int have = 0;
@@ -248,7 +249,7 @@ static CarInput agentInput(Agent& a, float dt, bool frozen) {
 }
 static void respawnRacer(Agent& a) {
     const Path& P = a.path; int i = a.drv.idx; double x, z; float yaw; float s = P.s[i]; DP p = P.at(s), q = P.at(s + 3); yaw = yawOf(V((float)(q.x - p.x), 0, (float)(q.z - p.z))); x = p.x; z = p.z;
-    placeCar(a.car, x, z, yaw); a.stuckT = 0;
+    placeCar(a.car, x, z, yaw, p.y); a.stuckT = 0;
 }
 #include "sandbox.h"
 // how far ahead of the player (metres, roughly) a rival is: along the route, or by checkpoints on a free-route race
@@ -264,11 +265,11 @@ static float raceGap(const Agent& a) {
 struct Gps { std::thread th; std::mutex m; std::atomic<bool> busy; bool fresh, failed; std::vector<DP> got; std::vector<DP> pts; int idx; float reT, offT; };
 static Gps g_gps;
 static void gpsRequest() {
-    if (!SV.hasWp || g_gps.busy) return; if (g_gps.th.joinable()) g_gps.th.join(); g_gps.busy = true; double fx = pWX(), fz = pWZ(), tx = SV.wpx, tz = SV.wpz;
-    g_gps.th = std::thread([fx, fz, tx, tz]() {
+    if (!SV.hasWp || g_gps.busy) return; if (g_gps.th.joinable()) g_gps.th.join(); g_gps.busy = true; double fx = pWX(), fz = pWZ(), tx = SV.wpx, tz = SV.wpz; float fy = g_pc.p.y;
+    g_gps.th = std::thread([fx, fz, fy, tx, tz]() {
         GraphCache gc; NodeId a, b; std::vector<DP> out; bool ok = false;
-        if (nearestNode(fx, fz, a) && nearestNode(tx, tz, b)) { std::unordered_map<u64, Visit> vis; double dd = sqrt((tx - fx) * (tx - fx) + (tz - fz) * (tz - fz)); search(a, dd * 3 + 3000, vis, 0, &b, 60000);
-            if (a == b) { ok = true; out.push_back(nodePos(a)); } else if (vis.count(nkey(b))) { std::vector<GEdge> es; edgesTo(vis, nkey(b), es); Path p; edgesToPath(es, p, 0); out = p.p; ok = true; } }
+        if (nearestNode(fx, fz, a, fy) && nearestNode(tx, tz, b)) { std::unordered_map<u64, Visit> vis; double dd = sqrt((tx - fx) * (tx - fx) + (tz - fz) * (tz - fz)); search(a, dd * 6 + 9000, vis, 0, &b, 60000, true);   /* the quickest way, so long trips take the motorway */
+            if (a == b) { ok = true; out.push_back(nodePos(a)); } else if (vis.count(nkey(b))) { std::vector<GEdge> es; edgesTo(vis, nkey(b), es); Path p; edgesToPath(es, p, 0); if (a.t == 0) mwTo(fx, fz, a, out); out.insert(out.end(), p.p.begin(), p.p.end()); ok = true; } }
         DP t = { tx, tz }; out.push_back(t);
         { std::lock_guard<std::mutex> l(g_gps.m); g_gps.got = out; g_gps.fresh = true; g_gps.failed = !ok; } g_gps.busy = false; });
 }
@@ -304,6 +305,7 @@ static void poiUpdate(float dt) {
     g_near = 0; g_nearD = 1e9f;
     for (const Poi& p : g_pois) {
         float d = (float)sqrt((p.x - x) * (p.x - x) + (p.z - z) * (p.z - z)); u64 k = poiKey(p.ci, p.cj);
+        if (fabsf(p.y - g_pc.p.y) > 6) continue;   // on the bridge above it, or under the one it's on
         if (p.type == POI_TRAP && d < 16 && !g_trapCool.count(k)) {
             g_trapCool[k] = 6; float v = g_pc.speed() * 3.6f; int best = SV.traps.count(k) ? SV.traps[k] : 0; char b[64], s2[96]; snprintf(b, sizeof b, "SPEED TRAP  %d %s", (int)kmh(g_pc.speed()), spdUnit());
             if ((int)v > best) { int pay = (int)(tmax(0.0f, v - 90) * 9) - (int)(tmax(0.0f, (float)best - 90) * 9); pay = pay / 10 * 10; SV.traps[k] = (int)v;
@@ -333,10 +335,10 @@ static CarInput playerInput(float dt) {
     return in;
 }
 static void resetPlayer(const char* why) {
-    double ox, oz; float yaw, py = yawOf(g_pc.fwd());
-    if (g_race.on && g_race.phase >= 1) { raceSpot(g_race.d.path.s[g_race.pIdx], 0, ox, oz, yaw); }
-    else if (!roadSpot(pWX(), pWZ(), py, ox, oz, yaw)) return;
-    placeCar(g_pc, ox, oz, yaw); g_chain.pts = 0; if (why) toast(why, "", GREY, 0, 1.6f);
+    double ox, oz; float yaw, oy, py = yawOf(g_pc.fwd());
+    if (g_race.on && g_race.phase >= 1) { raceSpot(g_race.d.path.s[g_race.pIdx], 0, ox, oz, yaw, oy); }
+    else if (!roadSpot(pWX(), pWZ(), py, ox, oz, yaw, oy, g_pc.p.y)) return;
+    placeCar(g_pc, ox, oz, yaw, oy); g_chain.pts = 0; if (why) toast(why, "", GREY, 0, 1.6f);
     if (g_pc.hp <= 0) { g_pc.repair(); toast("CAR TOTALLED", "a fresh one, towed in", GREY, 0, 2.0f); }
 }
 static vec3 g_camDir = { 0, 0, -1 };
@@ -351,7 +353,7 @@ static void camFollow(float dt, bool snap) {
     float speed = c.speed(); int m = g_cam.mode; vec3 pos, look; float fov = 1.08f + clampf((speed - 8) / 60, 0, 1) * 0.24f + kick;
     if (m <= 1) {
         float dist = (m ? 10.0f : 6.6f) + clampf(speed / 60, 0, 1) * 1.0f, h = m ? 3.4f : 2.1f; pos = c.p - g_camDir * dist + V(0, h, 0); look = c.p + V(0, 0.9f, 0) + g_camDir * 3;
-        float gy = groundY(pos.x, pos.z) + 0.8f; if (pos.y < gy) pos.y = gy;
+        float gy = groundY(pos.x, pos.z, c.p.y + 1) + 0.8f; if (pos.y < gy) pos.y = gy;
         if (!snap) { float ky = 1 - expf(-dt * 8); pos.y = lerpf(g_cam.pos.y, pos.y, ky); if (pos.y < gy) pos.y = gy; }
     } else { vec3 u = c.up(); if (m == 2) { pos = c.p + u * (CARS[c.id].hgt - c.st.cgH - 0.05f) + f * 0.2f; look = pos + f * 10 - u * 0.6f; } else { pos = c.p + f * (CARS[c.id].len * 0.5f + 0.05f) + u * (0.62f - c.st.cgH); look = pos + f * 10; } fov += 0.08f; }
     if (cfg.shake) { float s = g_cam.shake + clampf((speed - 40) / 40, 0, 1) * 0.025f; pos += V(rnd(-1, 1), rnd(-1, 1), rnd(-1, 1)) * (s * 0.12f); }
@@ -364,7 +366,7 @@ static void carEffects(const Car& c, float dt) {
         if (sl < 0.3f && !dusty) continue;
         float chance = (sl > 0.3f ? sl * (c.onRoad ? 26 : 11) : 0) + (dusty ? spd * 0.12f : 0); if (rnd() > chance * dt) continue;
         vec3 wp = c.p + qrot(c.q, c.wheelLocal(w)) - c.up() * (c.st.Ls * 0.62f + c.st.wheelR * 0.8f);
-        GroundHit g; groundAt(WLD, wX(wp.x), wZ(wp.z), g); vec3 col = V(0.85f, 0, 0); float size = 0.7f;
+        GroundHit g; groundAt(WLD, wX(wp.x), wZ(wp.z), g, c.p.y); vec3 col = V(0.85f, 0, 0); float size = 0.7f;
         if (g.surf == SF_ROAD || g.surf == SF_CONCRETE) col = V(0.9f, 0, 0); else if (g.surf == SF_SAND) { col = V(0.8f, 1, 0); size = 0.75f; } else if (g.surf == SF_DIRT) { col = V(0.62f, 1, 0); size = 0.7f; } else if (g.surf == SF_SNOW) { col = V(0.98f, 0, 0); size = 0.7f; } else { col = V(0.6f, 0.6f, 0); size = 0.55f; }
         if (sl < 0.3f) size *= 0.7f;   // plain dust trails stay low and thin; slides throw the big clouds
         spawnPart(g.road ? 0 : 1, wp + V(0, 0.2f, 0), c.v * 0.15f + V(rnd(-0.8f, 0.8f), rnd(0.4f, 1.4f), rnd(-0.8f, 0.8f)), rnd(1.2f, 2.4f), size, col);
@@ -404,7 +406,7 @@ static void propsUpdate(float dt) {
         PropDyn& p = it->second; p.t += dt; vec3 d = p.p - g_pc.p; if (len2d(d.x, d.z) > 450) { it = g_pdyn.erase(it); continue; }   // far behind you: back where it was
         p.v.y -= 18 * dt; p.p += p.v * dt; float wl = len(p.w); if (wl > 1e-4f) p.q = qnorm(qmul(qaxis(p.w * (1 / wl), wl * dt), p.q));
         float rest = p.kind == PR_HAY ? 0.72f : p.kind == PR_BARREL ? 0.42f : 0.2f;   // roughly lying on its side
-        float gy = groundY(p.p.x, p.p.z) + rest;
+        float gy = groundY(p.p.x, p.p.z, p.p.y) + rest;
         if (p.p.y < gy) { p.p.y = gy; if (p.v.y < 0) p.v.y *= -0.3f; float f = expf(-dt * 4); p.v.x *= f; p.v.z *= f; p.w = p.w * expf(-dt * 3); if (len(p.v) < 0.3f) p.v = V(0, 0, 0); }
         ++it;
     }
@@ -421,10 +423,12 @@ static void physics(float dt, const CarInput& pin, bool frozen) {
     std::vector<float> dist(g_ag.size()); for (size_t i = 0; i < g_ag.size(); i++) { vec3 d = g_ag[i].car.p - g_pc.p; dist[i] = len2d(d.x, d.z); }
     std::vector<float> aw(g_ag.size(), 0.0f); std::vector<vec3> aat(g_ag.size()); int hitWho = -1; float hitWhoW = 0;   // each car's hardest knock this frame, for dents
     auto knock = [&](size_t i, float w, vec3 at) { if (w > aw[i]) { aw[i] = w; aat[i] = at; } };
+    std::vector<float> far_(g_ag.size(), NOY);   // cars out past the fully loaded chunks run on their route's own height, so they don't fall off bridges
+    for (size_t i = 0; i < g_ag.size(); i++) { const Agent& a = g_ag[i]; if (dist[i] < 200 || a.path.p.size() < 3) continue; double wx = wX(a.car.p.x), wz = wZ(a.car.p.z); if (a.path.d2(a.drv.idx, wx, wz) < 400) far_[i] = a.path.at(a.path.project(wx, wz, a.drv.idx)).y; }
     while (g_acc >= h && n < 10) {
         g_acc -= h; n++;
         if (!frozen) { carStep(g_pc, pin, WLD, g_ox, g_oz, h); float w = collideStatic(g_pc, WLD, g_ox, g_oz); if (w > worst) { worst = w; hitAt = g_pc.p + g_pc.fwd() * (CARS[g_pc.id].len * 0.45f); } }
-        for (size_t i = 0; i < g_ag.size(); i++) { Agent& a = g_ag[i]; if (frozen && a.role == ROLE_RACER) continue; carStep(a.car, ins[i], WLD, g_ox, g_oz, h); if (dist[i] < 110 && (n & 1)) { float w = collideStatic(a.car, WLD, g_ox, g_oz); knock(i, w, a.car.p + a.car.fwd() * (CARS[a.car.id].len * 0.45f)); } }
+        for (size_t i = 0; i < g_ag.size(); i++) { Agent& a = g_ag[i]; if (frozen && a.role == ROLE_RACER) continue; g_farRoad = far_[i]; carStep(a.car, ins[i], WLD, g_ox, g_oz, h); g_farRoad = NOY; if (dist[i] < 110 && (n & 1)) { float w = collideStatic(a.car, WLD, g_ox, g_oz); knock(i, w, a.car.p + a.car.fwd() * (CARS[a.car.id].len * 0.45f)); } }
         for (size_t i = 0; i < g_ag.size(); i++) { if (dist[i] > 12) continue; float w = collideCars(g_pc, g_ag[i].car); vec3 at = (g_pc.p + g_ag[i].car.p) * 0.5f; knock(i, w, at); if (w > hitWhoW) { hitWhoW = w; hitWho = (int)i; } if (w > worst) { worst = w; hitAt = at; } }
         for (size_t i = 0; i < g_ag.size(); i++) for (size_t j = i + 1; j < g_ag.size(); j++) { vec3 d = g_ag[i].car.p - g_ag[j].car.p; if (d.x * d.x + d.z * d.z < 64) { float w = collideCars(g_ag[i].car, g_ag[j].car); vec3 at = (g_ag[i].car.p + g_ag[j].car.p) * 0.5f; knock(i, w, at); knock(j, w, at); } }
     }
@@ -555,7 +559,7 @@ static void addParticles() {
 static void addChevrons(const std::vector<DP>& pts, int from, int count, vec3 col, int strength, int every) {
     int n = (int)pts.size(); for (int i = tmax(from, 1); i < tmin(n - 1, from + count); i++) {
         if (i % every) continue; DP a = pts[i - 1], b = pts[i + 1]; vec3 d = V((float)(b.x - a.x), 0, (float)(b.z - a.z)); if (len(d) < 0.1f) continue; d = norm(d); vec3 s = V(-d.z, 0, d.x);
-        vec3 c = toLocal(pts[i].x, 0, pts[i].z); GroundHit g; groundAt(WLD, pts[i].x, pts[i].z, g); c.y = g.h + 0.18f; float fadeK = 1 - clampf((float)(i - from) / count, 0, 1); vec3 cc = col * (0.3f + 0.7f * fadeK);
+        vec3 c = toLocal(pts[i].x, 0, pts[i].z); GroundHit g; bool near_ = groundAt(WLD, pts[i].x, pts[i].z, g, pts[i].y != NOY ? pts[i].y + 1 : NOY); c.y = (near_ || pts[i].y == NOY ? g.h : pts[i].y) + 0.18f; float fadeK = 1 - clampf((float)(i - from) / count, 0, 1); vec3 cc = col * (0.3f + 0.7f * fadeK);
         for (int sd = -1; sd <= 1; sd += 2) { vec3 tip = c + d * 1.2f, back = c - d * 0.6f + s * (1.6f * sd); vec3 tip2 = tip - d * 0.9f, back2 = back - d * 0.9f; vec3 q[4] = { tip - g_camL, back - g_camL, back2 - g_camL, tip2 - g_camL }; u8 m = (u8)strength;
             pushV(F.glow, q[0], V(0, 1, 0), cc.x, cc.y, cc.z, m); pushV(F.glow, q[1], V(0, 1, 0), cc.x, cc.y, cc.z, m); pushV(F.glow, q[2], V(0, 1, 0), cc.x, cc.y, cc.z, m);
             pushV(F.glow, q[0], V(0, 1, 0), cc.x, cc.y, cc.z, m); pushV(F.glow, q[2], V(0, 1, 0), cc.x, cc.y, cc.z, m); pushV(F.glow, q[3], V(0, 1, 0), cc.x, cc.y, cc.z, m); }
@@ -573,15 +577,15 @@ static void addMarkers() {
     if (SV.hasWp && !g_race.on && g_gps.pts.size() > 2) addChevrons(g_gps.pts, g_gps.idx + 2, 60, V(0.3f, 0.8f, 1.0f), 22, 3);
     if (freeRace()) {   // a tall beacon on the next checkpoint, a dim one on the one after: the roads between are yours to pick
         int n = (int)g_race.d.cpts.size();
-        for (int k = 1; k >= 0; k--) { int c = g_race.nextCp + k; if (c >= n) continue; const DP& p = g_race.d.cpts[c]; vec3 b = toLocal(p.x, roadY(p.x, p.z), p.z); bool fin = c == n - 1;
+        for (int k = 1; k >= 0; k--) { int c = g_race.nextCp + k; if (c >= n) continue; const DP& p = g_race.d.cpts[c]; vec3 b = toLocal(p.x, p.y != NOY ? p.y : roadY(p.x, p.z), p.z); bool fin = c == n - 1;
             vec3 col = fin ? V(1, 1, 1) : V(1.0f, 0.6f, 0.15f); glowBeam(b, k ? 1.4f : 3.0f, k ? 70.0f : 220.0f, col, k ? 6 : 24);
             if (!k) { glowRing(b + V(0, 0.2f, 0), 17.0f, 19.0f, col, 26, g_t * 0.8f); glowRing(b + V(0, 0.2f, 0), 9.0f, 10.0f, col, 14, -g_t * 0.6f); } }
-        if (g_race.phase == 0) { double x, z; float yaw; raceSpot(g_race.S0, 0, x, z, yaw); glowGate(toLocal(x, groundY((float)(x - g_ox), (float)(z - g_oz)), z), dirFrom(yaw, 0), 9, V(0.3f, 1.0f, 0.4f), 22); }
+        if (g_race.phase == 0) { double x, z; float yaw, y; raceSpot(g_race.S0, 0, x, z, yaw, y); glowGate(toLocal(x, y, z), dirFrom(yaw, 0), 9, V(0.3f, 1.0f, 0.4f), 22); }
     } else if (g_race.on) {
         const Path& P = g_race.d.path; addChevrons(P.p, g_race.pIdx + 3, 50, V(1.0f, 0.55f, 0.12f), 20, 4);
-        if (g_race.nextCp < (int)g_race.cps.size()) { float s = g_race.S0 + g_race.cps[g_race.nextCp]; double x, z; float yaw; raceSpot(s, 0, x, z, yaw); bool fin = g_race.nextCp == (int)g_race.cps.size() - 1;
-            glowGate(toLocal(x, groundY((float)(x - g_ox), (float)(z - g_oz)), z), dirFrom(yaw, 0), 9, fin ? V(1, 1, 1) : V(1.0f, 0.6f, 0.15f), 26); }
-        if (g_race.phase == 0) { double x, z; float yaw; raceSpot(g_race.S0, 0, x, z, yaw); glowGate(toLocal(x, groundY((float)(x - g_ox), (float)(z - g_oz)), z), dirFrom(yaw, 0), 9, V(0.3f, 1.0f, 0.4f), 22); }
+        if (g_race.nextCp < (int)g_race.cps.size()) { float s = g_race.S0 + g_race.cps[g_race.nextCp]; double x, z; float yaw, y; raceSpot(s, 0, x, z, yaw, y); bool fin = g_race.nextCp == (int)g_race.cps.size() - 1;
+            glowGate(toLocal(x, y, z), dirFrom(yaw, 0), 9, fin ? V(1, 1, 1) : V(1.0f, 0.6f, 0.15f), 26); }
+        if (g_race.phase == 0) { double x, z; float yaw, y; raceSpot(g_race.S0, 0, x, z, yaw, y); glowGate(toLocal(x, y, z),dirFrom(yaw, 0), 9, V(0.3f, 1.0f, 0.4f), 22); }
     }
 }
 static void addCars(bool night) {
@@ -619,7 +623,7 @@ static bool clipSeg(float& x0, float& y0, float& x1, float& y1, float l, float t
 static void clipRect(float x, float y, float w, float h, float l, float t, float r, float b, Col c) { float x0 = tmax(x, l), y0 = tmax(y, t), x1 = tmin(x + w, r), y1 = tmin(y + h, b); if (x1 > x0 && y1 > y0) U.rect(x0, y0, x1 - x0, y1 - y0, c); }
 // maps are printed: the land as pale washes on the paper, the roads in ink, the big roads in vermillion
 static Col tileCol(u32 c, float k) { (void)k; return lerpc(PAPER2, C((c & 255) / 255.0f, ((c >> 8) & 255) / 255.0f, ((c >> 16) & 255) / 255.0f, 1), 0.2f); }
-static Col roadCol(int kind) { return kind == 2 ? C(0.74f, 0.17f, 0.08f) : kind == 1 ? C(0.08f, 0.07f, 0.06f) : kind == 3 ? C(0.42f, 0.36f, 0.28f) : C(0.25f, 0.22f, 0.18f); }
+static Col roadCol(int kind) { return isRaised(kind) ? C(0.74f, 0.17f, 0.08f) : kind == 1 ? C(0.08f, 0.07f, 0.06f) : kind == 3 ? C(0.42f, 0.36f, 0.28f) : C(0.25f, 0.22f, 0.18f); }
 static void poiIcon(float x, float y, int type, float s, Col c) {
     Col k = C(0, 0, 0, c.a * 0.8f);
     if (type == POI_RACE) { U.rect(x - s * 0.7f, y - s, s * 0.22f, s * 2, k); U.rect(x - s * 0.6f, y - s * 1.0f, s * 0.15f, s * 2, c); U.tri(x - s * 0.5f, y - s, x + s * 0.9f, y - s * 0.55f, x - s * 0.5f, y - s * 0.1f, c); }
@@ -671,14 +675,18 @@ static void drawMapArea(float x, float y, float w, float h, double cx, double cz
     else { for (u64 k : WLD.explored) { int i = ckx(k), j = ckz(k); if (i < c0x || i > c1x || j < c0z || j > c1z) continue; auto it = WLD.tiles.find(k); if (it == WLD.tiles.end()) { if (full) WLD.requestTile(k); continue; } vis.push_back(std::make_pair(k, &it->second)); } }
     for (auto& v : vis) { int i = ckx(v.first), j = ckz(v.first); float sx, sy; S(i * (double)CHUNK, j * (double)CHUNK, sx, sy);
         if (tilePx < 10) clipRect(sx, sy, tilePx + 0.5f, tilePx + 0.5f, l, t, r, b, tileCol(v.second->col[5], 0.55f));
+        else if (tilePx < 30) for (int q = 0; q < 4; q++) { float cw = tilePx / 2; clipRect(sx + (q % 2) * cw, sy + (q / 2) * cw, cw + 0.5f, cw + 0.5f, l, t, r, b, tileCol(v.second->col[(q % 2) * 2 + (q / 2) * 8 + 5 * (q == 0)], 0.55f)); }
         else for (int q = 0; q < 16; q++) { float cw = tilePx / 4; clipRect(sx + (q % 4) * cw, sy + (q / 4) * cw, cw + 0.5f, cw + 0.5f, l, t, r, b, tileCol(v.second->col[q], 0.55f)); } }
     for (auto& v : vis) { int i = ckx(v.first), j = ckz(v.first); const std::vector<float>& rd = v.second->roads; double ox = i * (double)CHUNK, oz = j * (double)CHUNK;
         for (size_t q = 0; q + 4 < rd.size() + 0; q += 5) { int kind = (int)rd[q + 4];
             if (kind == 9) { if (tilePx < 5) continue; float x0, y0; S(ox + (rd[q] + rd[q + 2]) * 0.5, oz + (rd[q + 1] + rd[q + 3]) * 0.5, x0, y0); if (x0 < l + 4 || y0 < t + 4 || x0 > r - 4 || y0 > b - 4) continue;
                 U.disc(x0, y0, 2.6f * S1, BLACK, 8); U.disc(x0, y0, 1.8f * S1, ORANGE, 8); continue; }   // a stunt ramp
-            if (kind >= 3 && tilePx < 14) continue; if (kind == 4 && tilePx < 30) continue;
-            float x0, y0, x1, y1; S(ox + rd[q], oz + rd[q + 1], x0, y0); S(ox + rd[q + 2], oz + rd[q + 3], x1, y1); if (!clipSeg(x0, y0, x1, y1, l, t, r, b)) continue;
-            float wd = kind == 2 ? 3.0f : kind == 1 ? 2.2f : 1.4f; wd = tmax(wd * S1 * 0.6f, (kind <= 2 ? 19.0f : 12.0f) / mpp); wd = tmin(wd, 10.0f * S1); U.line(x0, y0, x1, y1, wd, roadCol(kind)); } }
+            if ((kind == RD_STREET && tilePx < 14) || (kind == RD_LANE && tilePx < 14) || (kind == RD_SLIP && tilePx < 9) || (kind == RD_AVENUE && tilePx < 6)) continue;   /* the small streets come in as you zoom */
+            // short pieces that carry straight on from each other are drawn as one, so a big map stays within what the screen can take
+            float sx0 = rd[q], sz0 = rd[q + 1]; while (q + 9 < rd.size() && rd[q + 9] == rd[q + 4] && rd[q + 5] == rd[q + 2] && rd[q + 6] == rd[q + 3] && len2d(rd[q + 7] - sx0, rd[q + 8] - sz0) < 5.0f * S1 * mpp) q += 5;
+            float x0, y0, x1, y1; S(ox + sx0, oz + sz0, x0, y0); S(ox + rd[q + 2], oz + rd[q + 3], x1, y1); if (!clipSeg(x0, y0, x1, y1, l, t, r, b)) continue;
+            float wd = kind == RD_MOTORWAY ? 2.6f : kind == RD_COUNTRY || kind == RD_AVENUE ? 2.2f : kind == RD_SLIP ? 1.6f : 1.4f; wd = tmin(tmax(wd * S1 * 0.6f, roadHW(kind) * 1.9f / mpp), 24.0f * S1);
+            float ex = x1 - x0, ey = y1 - y0, el = sqrtf(ex * ex + ey * ey); if (el < 0.01f) continue; ex *= wd * 0.22f / el; ey *= wd * 0.22f / el; U.line(x0 - ex, y0 - ey, x1 + ex, y1 + ey, wd, roadCol(kind)); } }   /* a little long, to close the outside of the bends */
     if (full && exploredOnly) drawFog(x, y, w, h, cx, cz, mpp);
     // route
     auto poly = [&](const std::vector<DP>& pts, int from, Col c, float wd) { for (size_t i = (size_t)tmax(from, 0) + 1; i < pts.size(); i++) { float x0, y0, x1, y1; S(pts[i - 1].x, pts[i - 1].z, x0, y0); S(pts[i].x, pts[i].z, x1, y1); if (clipSeg(x0, y0, x1, y1, l, t, r, b)) U.line(x0, y0, x1, y1, wd, c); } };
@@ -686,7 +694,7 @@ static void drawMapArea(float x, float y, float w, float h, double cx, double cz
     // track generator debug: the street graph's junctions, every candidate loop (grey ok, red rejected), and the chosen
     // circuit coloured by corner (red tight < 20 m, orange medium < 45 m, lime sweeping, white straight) with arrows
     if (g_tdbg.on && full) {
-        if (mpp < 4) { GraphCache gc; int i0 = (int)floor((cx - halfW) / LAT) - 1, i1 = (int)floor((cx + halfW) / LAT) + 1, j0 = (int)floor((cz - halfH) / LAT) - 1, j1 = (int)floor((cz + halfH) / LAT) + 1;
+        if (mpp < 4) { GraphCache gc; int i0, i1, j0, j1; gridRange(cx - halfW, cz - halfH, cx + halfW, cz + halfH, i0, j0, i1, j1);
             if ((long long)(i1 - i0) * (j1 - j0) < 6000) for (int j = j0; j <= j1; j++) for (int i = i0; i <= i1; i++) { if (!latLevel(i, j)) continue; DP q = latPos(i, j); float sx, sy; S(q.x, q.z, sx, sy); if (sx < l || sy < t || sx > r || sy > b) continue;
                 if (latRound(i, j)) { U.disc(sx, sy, roundR(i, j) / mpp + 1.5f * S1, C(0.3f, 0.8f, 1, 0.5f), 16); } U.disc(sx, sy, 2.0f * S1, C(0.3f, 0.8f, 1, 0.9f), 8); } }
         for (size_t c = 0; c < g_tdbg.cand.size(); c++) poly(g_tdbg.cand[c], 0, g_tdbg.candOk[c] ? C(0, 0, 0, 0.16f) : C(1, 0.15f, 0.1f, 0.22f), 1.0f * S1);
@@ -828,7 +836,7 @@ static bool settingsPage(float x, float y, float w) {   // true when closed
 }
 
 // ------------------------------------------------------------------ loading and starting
-static void beginLoad(double x, double z, float yaw, int after) { g_loadX = x; g_loadZ = z; g_loadYaw = yaw; g_after = after; g_state = ST_LOADING; g_stT = 0; g_ox = floor(x); g_oz = floor(z); g_ag.clear(); g_parts.clear(); g_debris.clear(); g_wreckT = 0; g_pdyn.clear(); g_skids.clear(); g_skidHead = 0; g_race.on = false; g_acc = 0; }
+static void beginLoad(double x, double z, float yaw, int after, float y = NOY) { g_loadY = y; g_loadX = x; g_loadZ = z; g_loadYaw = yaw; g_after = after; g_state = ST_LOADING; g_stT = 0; g_ox = floor(x); g_oz = floor(z); g_ag.clear(); g_parts.clear(); g_debris.clear(); g_wreckT = 0; g_pdyn.clear(); g_skids.clear(); g_skidHead = 0; g_race.on = false; g_acc = 0; }
 static void homeSpawn(double& x, double& z, float& yaw) {
     GraphCache gc; Poi p; if (poiAt(0, 0, p) && p.type == POI_GARAGE) { x = p.x; z = p.z; yaw = yawOf(V(-1, 0, -1)); return; }
     NodeId n; if (nearestNode(0, 0, n)) { DP q = nodePos(n); x = q.x; z = q.z; } else { x = z = 0; } yaw = 0;
@@ -840,7 +848,7 @@ static void newWorld(u32 seed) {
     g_known.clear(); g_pois.clear(); clearWaypoint(); g_tod = SV.tod; g_chain.pts = 0;
     double x, z; float yaw; homeSpawn(x, z, yaw); SV.px = x; SV.pz = z; SV.yaw = yaw; LOG("new world, seed %u, home at %.0f %.0f", seed, x, z);
 }
-static void savePos() { SV.px = pWX(); SV.pz = pWZ(); SV.yaw = yawOf(g_pc.fwd()); SV.tod = g_tod; }
+static void savePos() { SV.px = pWX(); SV.pz = pWZ(); SV.py = g_pc.p.y; SV.yaw = yawOf(g_pc.fwd()); SV.tod = g_tod; }
 // a deco sun: a mustard disc with ink rays fanning out above it, like the jazz-age posters
 static void decoSun(float cx, float cy, float r, int n) {
     for (int i = 0; i < n; i++) { float a = PI + PI * (i + 0.5f) / n, d = PI / n * 0.32f, r1 = r * 1.15f, r2 = r * (i % 2 ? 1.55f : 1.8f);
@@ -851,7 +859,7 @@ static void stLoading(float dt) {
     int miss = WLD.update(g_loadX, g_loadZ, 16);
     int fine = 0; int cx = (int)floor(g_loadX / CHUNK), cz = (int)floor(g_loadZ / CHUNK); for (int dz = -2; dz <= 2; dz++) for (int dx = -2; dx <= 2; dx++) { auto it = WLD.chunks.find(ckey(cx + dx, cz + dz)); if (it != WLD.chunks.end() && it->second.lod == 0) fine++; }
     if (miss == 0 && fine >= 20 && g_stT > 0.3f) {
-        setPlayerCar(); placeCar(g_pc, g_loadX, g_loadZ, g_loadYaw); camFollow(0, true); g_poiTimer = 0; refreshPois(g_loadX, g_loadZ);
+        setPlayerCar(); placeCar(g_pc, g_loadX, g_loadZ, g_loadYaw, g_loadY); camFollow(0, true); g_poiTimer = 0; refreshPois(g_loadX, g_loadZ);
         if (g_after == ST_DRIVE && SV.hasWp) gpsRequest();
         g_state = g_after; g_stT = 0; return;
     }
@@ -868,7 +876,7 @@ static void startNewWorld(u32 seed) {   // the title's NEW WORLD (the self test 
     newWorld(seed); g_haveSave = true; writeSave(); beginLoad(SV.px, SV.pz, SV.yaw, ST_DRIVE); g_helpT = 16; toast("WELCOME TO CARLAND", "find races, win money, buy faster cars", ORANGE, 1, 5); }
 static void stTitle(float dt) {
     // the world turns slowly behind the menu
-    static float ang = 2.2f; ang += dt * 0.08f; vec3 c = g_pc.p; vec3 pos = c + V(sinf(ang) * 8, 2.0f, cosf(ang) * 8); float gy = groundY(pos.x, pos.z) + 1; if (pos.y < gy) pos.y = gy;
+    static float ang = 2.2f; ang += dt * 0.08f; vec3 c = g_pc.p; vec3 pos = c + V(sinf(ang) * 8, 2.0f, cosf(ang) * 8); float gy = groundY(pos.x, pos.z, c.y + 1) + 1; if (pos.y < gy) pos.y = gy;
     vec3 cf = norm(c - pos), cr = norm(cross(cf, V(0, 1, 0))); setCamera(pos, c + V(0, 1.0f, 0) - cr * 2.8f, 0.95f); sceneCommon(true); WLD.update(pWX(), pWZ(), 4);
     if (cfg.timeMode == 0) { g_tod += dt * 24.0f / (16 * 60) * 3; if (g_tod >= 24) g_tod -= 24; }
     A.eng[0].gain = 0.06f; A.eng[0].rpm = 900; A.eng[0].load = 0; A.eng[0].cyl = CARS[g_pc.id].cyl;
@@ -886,8 +894,8 @@ static void stTitle(float dt) {
     U.textf(x, U.H - 30.0f * S1, DIM, S1, 0, "F11 FULLSCREEN    F12 SCREENSHOT    %s", g_pad.ok ? "GAMEPAD READY" : "KEYBOARD OR XINPUT GAMEPAD");
     if (g_tsel < (int)act.size() && act[g_tsel] == 4) U.text(x + 350.0f * S1, y + 160.0f * S1 + g_tsel * 40.0f * S1 + 6.0f * S1, "free roam: no events, no career", GREY, S1);
     if (c2 < 0) return; int a = act[c2]; g_cruise = a == 4;
-    if (a == 4) { if (!g_haveSave) { u32 seed = (u32)(GetTickCount() * 2654435761u) % 1000000; newWorld(seed); g_haveSave = true; writeSave(); } beginLoad(SV.px, SV.pz, SV.yaw, ST_DRIVE); g_tod = SV.tod; toast("CRUISE", "the whole city, no clock and no rivals", CYAN, 1, 4); }
-    if (a == 0) { beginLoad(SV.px, SV.pz, SV.yaw, ST_DRIVE); g_tod = SV.tod; }
+    if (a == 4) { if (!g_haveSave) { u32 seed = (u32)(GetTickCount() * 2654435761u) % 1000000; newWorld(seed); g_haveSave = true; writeSave(); } beginLoad(SV.px, SV.pz, SV.yaw, ST_DRIVE, SV.py); g_tod = SV.tod; toast("CRUISE", "the whole city, no clock and no rivals", CYAN, 1, 4); }
+    if (a == 0) { beginLoad(SV.px, SV.pz, SV.yaw, ST_DRIVE, SV.py); g_tod = SV.tod; }
     else if (a == 1) { if (g_haveSave && !g_newConfirm) { g_newConfirm = true; return; } g_newConfirm = false; u32 seed = (u32)(GetTickCount() * 2654435761u) ^ (u32)GetCurrentProcessId(); seed %= 1000000; startNewWorld(seed); }
     else if (a == 2) { g_settings = true; g_ssel = 0; }
     else if (a == 3) g_quit = true;
@@ -939,8 +947,8 @@ static void pauseMenu() {
 // ------------------------------------------------------------------ debug menu (F1)
 static void teleportTo(double x, double z) {   // to the nearest road if there's one close by, otherwise right on the spot
     GraphCache gc; double ox = x, oz = z; float yaw = yawOf(g_pc.fwd());
-    double rx, rz; float ry; if (roadSpot(x, z, yaw, rx, rz, ry) && (rx - x) * (rx - x) + (rz - z) * (rz - z) < 400.0 * 400.0) { ox = rx; oz = rz; yaw = ry; }
-    endRace(); g_tpPick = false; A.ui(S_GO, 0.4f); beginLoad(ox, oz, yaw, ST_DRIVE);
+    double rx, rz; float ry, oy = NOY, y = NOY; if (roadSpot(x, z, yaw, rx, rz, ry, oy) && (rx - x) * (rx - x) + (rz - z) * (rz - z) < 400.0 * 400.0) { ox = rx; oz = rz; yaw = ry; y = oy; }
+    endRace(); g_tpPick = false; A.ui(S_GO, 0.4f); beginLoad(ox, oz, yaw, ST_DRIVE, y);
 }
 static void blowUp(Car& c, int model) {   // bang, fire, smoke, the wheels come off and it goes up in the air
     vec3 at = c.p; A.at(S_HIT, at - g_cam.pos, F.r, 1.0f); A.at(S_BUMP, at - g_cam.pos, F.r, 0.8f); sparks(at, V(0, 1, 0), 50);
@@ -993,7 +1001,7 @@ static void debugMenu() {
 // ------------------------------------------------------------------ driving
 static void driveUpdate(float dt) {
     if (g_infNitro) g_pc.nitro = g_pc.st.nitroCap;
-    for (Agent& a : g_ag) if (a.role == ROLE_RACER && a.burnT > 0 && (a.burnT += dt) > 5) { a.burnT = 0; placeCar(a.car, wX(a.car.p.x), wZ(a.car.p.z), yawOf(a.car.fwd())); }
+    for (Agent& a : g_ag) if (a.role == ROLE_RACER && a.burnT > 0 && (a.burnT += dt) > 5) { a.burnT = 0; placeCar(a.car, wX(a.car.p.x), wZ(a.car.p.z), yawOf(a.car.fwd()), a.car.p.y); }
     if (cfg.timeMode == 0) { g_tod += dt * 24.0f / (16 * 60); if (g_tod >= 24) g_tod -= 24; }
     float& wreckT = g_wreckT; CarInput in = playerInput(dt); bool frozen = g_race.on && g_race.phase == 0;
     if (g_heat.freezeT > 0) { in.throttle = 0; in.brake = 1; in.nitro = false; }   // pulled over
@@ -1014,7 +1022,7 @@ static void driveUpdate(float dt) {
             g_cam.shake = 1.4f; chainBank(true); toast("WRECKED", "land on your wheels", RED, 1, 1.8f); } }
     for (size_t i = 0; i < g_debris.size();) { Debris& d = g_debris[i]; d.life += dt; if (d.life > 7) { g_debris[i] = g_debris.back(); g_debris.pop_back(); continue; }
         d.v.y -= 22 * dt; d.p += d.v * dt; float wl = len(d.w); if (wl > 1e-4f) d.q = qnorm(qmul(qaxis(d.w * (1 / wl), wl * dt), d.q));
-        float gy = groundY(d.p.x, d.p.z) + 0.3f; if (d.p.y < gy) { d.p.y = gy; if (d.v.y < 0) d.v.y *= -0.35f; d.v.x *= 0.82f; d.v.z *= 0.82f; d.w = d.w * 0.8f; }
+        float gy = groundY(d.p.x, d.p.z, d.p.y) + 0.3f; if (d.p.y < gy) { d.p.y = gy; if (d.v.y < 0) d.v.y *= -0.35f; d.v.x *= 0.82f; d.v.z *= 0.82f; d.w = d.w * 0.8f; }
         i++; }
     if (wreckT > 0) { wreckT -= dt; if (rnd() < dt * 30) spawnPart(0, g_pc.p + V(rnd(-0.6f, 0.6f), 0.5f, rnd(-0.6f, 0.6f)), V(rnd(-1, 1), rnd(2, 4), rnd(-1, 1)), rnd(1.5f, 2.5f), 1.2f, V(0.2f, 0, 0));
         if (wreckT <= 0) { wreckT = 0; resetPlayer(0); } }
@@ -1026,12 +1034,12 @@ static void driveUpdate(float dt) {
     g_pc.landEvt = 0; for (Agent& a : g_ag) a.car.landEvt = 0;
     if (g_pc.boostEvt > 0) { A.ui(S_NITRO, 0.35f, 1.2f); chainAdd("DRIFT BOOST", g_pc.boostEvt * 70, CH_DRIFT); g_pc.boostEvt = 0; }
     // water and wrecks
-    GroundHit g; groundAt(WLD, pWX(), pWZ(), g); static bool wet; bool inWater = g.h < -0.2f && g_pc.p.y < 0.4f;
+    GroundHit g; groundAt(WLD, pWX(), pWZ(), g, g_pc.p.y); static bool wet; bool inWater = g.h < -0.2f && g_pc.p.y < 0.4f;
     if (inWater) { g_pc.v = g_pc.v * (1 - clampf(dt * 2.5f, 0, 1)); if (!wet) { A.ui(S_SPLASH, 0.5f); for (int i = 0; i < 30; i++) spawnPart(3, g_pc.p + V(0, 0.5f, 0), V(rnd(-4, 4), rnd(3, 8), rnd(-4, 4)), rnd(0.6f, 1.2f), 0.2f, V(1, 1, 1)); } }
     wet = inWater; static float sinkT; if (inWater && g_pc.p.y < -0.5f) sinkT += dt; else sinkT = 0;
     if (sinkT > 1.5f) { sinkT = 0; resetPlayer("FISHED OUT OF THE WATER"); }
     if (g_pc.upsideT > 2.5f && g_pc.speed() < 3) resetPlayer("BACK ON YOUR WHEELS");
-    if (g_pc.p.y < groundY(g_pc.p.x, g_pc.p.z) - 6) resetPlayer("CAR RESET");
+    if (g_pc.p.y < groundY(g_pc.p.x, g_pc.p.z, g_pc.p.y) - 6) resetPlayer("CAR RESET");
     raceUpdate(dt); trafficUpdate(dt); poiUpdate(dt); gpsUpdate(dt); if (!g_race.on || g_race.phase > 0) chainUpdate(dt);
     if (!g_race.on) { copUpdate(dt); heatUpdate(dt); } else { removeRole(ROLE_COP); A.sirenK = 0; }
     pedUpdate(dt); damageSmoke(g_pc, dt); for (Agent& a : g_ag) { vec3 d = a.car.p - g_pc.p; if (len2d(d.x, d.z) < 150) damageSmoke(a.car, dt); }
@@ -1305,10 +1313,46 @@ static void driveTo(double x, double z, float tod, int frames) {
     beginLoad(sx, sz, yaw, ST_DRIVE); pumpWorld(sx, sz, 40); g_tod = tod; cfg.timeMode = 0;
     for (int i = 0; i < 200 && g_state == ST_LOADING; i++) runFrames(1, 1.0f / 60); g_stT = 1; runFrames(frames, 1.0f / 60);
 }
+// drive the player's car along a motorway: up a slip road, along, through a cloverleaf and off again, on autopilot
+static void motorwayTest() {
+    bool nr = g_noir; g_noir = false; cfg.timeMode = 1; GraphCache gc; int I = -1, L = MW_AT, axis = 0, line = 0;
+    for (int k = 0; k < 40 && I < 0; k++) { axis = k & 1; line = (k >> 2) * ((k & 2) ? 1 : -1); if (interchange(axis, line, 16)) I = 16; else if (interchange(axis, line, 32)) I = 32; } if (I < 0) { LOG("motorway test: no interchange found"); return; } L = line * MW_GAP + MW_AT;
+    NodeId a = { 1, axis == 0 ? I : L - 1, axis == 0 ? L - 1 : I }; DP ap = nodePos(a); LOG("interchange at %.0f, %.0f (%s)", ap.x, ap.z, regionName(ap.x, ap.z).c_str());
+    // photographs from the air
+    auto photo = [&](DP p, float ang, float d, float h, const char* nm) { beginLoad(p.x, p.z, 0, ST_DRIVE, p.y); pumpWorld(p.x, p.z, 40); for (int i = 0; i < 300 && g_state == ST_LOADING; i++) runFrames(1, 1.0f / 60); g_showroom.on = true; g_showroom.ang = ang; g_showroom.d = d; g_showroom.h = h; g_stT = 1; runFrames(3, 1.0f / 60); shot(nm); g_showroom.on = false; };
+    DP deck = mwBeside(axis, line, 1, I, MW_OFF); photo(deck, 0.7f, 150, 110, "interchange_air"); photo(mwBeside(axis, line, 1, I + 5, MW_OFF), 2.4f, 28, 9, "motorway_side");
+    DP cl = mwBeside(0, 0, 1, MW_AT, MW_OFF); photo(cl, 0.9f, 210, 170, "cloverleaf_air"); photo(cl, 0.35f, 90, 26, "cloverleaf_low");
+    { double x, z; if (findBiome(3, x, z)) { int k = 0; (void)k; } for (int q = 0; q < 4000; q++) { int ax = q & 1, ln = (q >> 1) % 9 - 4, pos = (q / 18) * 5 - 500; DP m = mwCentre(ax, ln, pos); Bio b = bioAt(m.x, m.z); if (b.mount > 0.7f && b.urban < SUB_T - 0.05f && baseH(m.x, m.z, b) > 5) { photo(mwBeside(ax, ln, 1, pos, MW_OFF), 1.1f, 60, 26, "motorway_mountains"); break; } } }
+    g_noir = nr; cfg.timeMode = 0;
+    // then the drive: to a corner far off the other motorway, by the quickest way
+    double tx = ap.x + 5200, tz = ap.z + 5200; NodeId b; if (!nearestNode(tx, tz, b)) return; std::unordered_map<u64, Visit> vis; search(a, 90000, vis, 0, &b, 60000, true); if (!vis.count(nkey(b))) { LOG("motorway test: NO ROUTE"); return; }
+    std::vector<GEdge> es; edgesTo(vis, nkey(b), es); Path P; std::vector<float> lim; edgesToPath(es, P, &lim); double by[8] = {}; for (const GEdge& e : es) by[e.kind] += e.len; LOG("motorway drive: %.1f km, %.1f on motorways, %.1f on slip roads, %d pieces", P.length() / 1000, by[RD_MOTORWAY] / 1000, by[RD_SLIP] / 1000, (int)es.size());
+    DP q0 = P.p[0], q1 = P.p[2]; beginLoad(q0.x, q0.z, yawOf(V((float)(q1.x - q0.x), 0, (float)(q1.z - q0.z))), ST_DRIVE, q0.y); pumpWorld(q0.x, q0.z, 40); for (int i = 0; i < 300 && g_state == ST_LOADING; i++) runFrames(1, 1.0f / 60);
+    Driver me = { 0, 0.85f, 0, 25, 0, 0 }; float off = 0, offY = 0, stuck = 0, top = 0; int resets = 0, last = -1, carsUp = 0; double wx = 0, wz = 0; bool did[4] = {}; int f = 0;
+    for (; f < 60 * 420 && me.idx < (int)P.p.size() - 4; f++) {
+        pumpMsgs(); memset(g_key, 0, sizeof g_key); memset(g_hit, 0, sizeof g_hit); g_pad.ok = true; g_pad.btn = g_pad.prev = 0; float hereLim = lim[me.idx], ahead = lim[tmin((int)lim.size() - 1, me.idx + 14)]; me.limit = tmin(hereLim, ahead); me.lane = laneFor(hereLim);
+        CarInput ai = drivePath(g_pc, me, P, g_ox, g_oz, false); g_pad.rt = ai.throttle; g_pad.lt = ai.brake; g_pad.lx = clampf(ai.steer, -1, 1); frame(1.0f / 60); if (f % 8 == 0) R.draw(F); g_heat.heat = 0; g_heat.pursuit = false;
+        DP on = P.at(P.project(pWX(), pWZ(), me.idx)); float d = len2d((float)(on.x - pWX()), (float)(on.z - pWZ())), dy = g_pc.p.y - on.y; if (d > off) { off = d; wx = pWX(); wz = pWZ(); } offY = tmax(offY, fabsf(dy)); top = tmax(top, g_pc.speed());
+        if (g_pc.speed() < 1) stuck += 1.0f / 60; else stuck = 0; if (stuck > 5) { stuck = 0; resets++;
+            if (resets == 1) { R.draw(F); shot("drive_stuck"); for (Agent& g : g_ag) { vec3 e = g.car.p - g_pc.p; if (len(e) < 40) LOG("    a car %.1f, %.1f, %.1f away, role %d, %.1f m/s, stuck %.1f", e.x, e.y, e.z, g.role, g.car.speed(), g.stuckT); }
+                if (const ChunkData* cd = WLD.fineAt(pWX(), pWZ())) { float lx = (float)(pWX() - cd->cx * (double)CHUNK), lz = (float)(pWZ() - cd->cz * (double)CHUNK); for (const Circ& c : cd->circs) if (len2d(c.x - lx, c.z - lz) < 6) LOG("    a post at %.1f, %.1f radius %.2f top %.1f", c.x - lx, c.z - lz, c.r, c.y1); for (const Wall& w : cd->walls) if (len2d((w.ax + w.bx) * 0.5f - lx, (w.az + w.bz) * 0.5f - lz) < 9) LOG("    a barrier %.1f, %.1f to %.1f, %.1f at %.1f", w.ax - lx, w.az - lz, w.bx - lx, w.bz - lz, w.y);
+                    for (const Box2& b : cd->boxes) if (len2d((b.x0 + b.x1) * 0.5f - lx, (b.z0 + b.z1) * 0.5f - lz) < 40) LOG("    a building at %.1f, %.1f, top %.1f", (b.x0 + b.x1) * 0.5f - lx, (b.z0 + b.z1) * 0.5f - lz, b.y1); } }
+            LOG("  stuck at %.0f, %.0f, y %.1f (route %.1f), piece kind limit %.0f: reset", pWX(), pWZ(), g_pc.p.y, on.y, hereLim); resetPlayer(0); }
+        int kind = hereLim > 30 ? 1 : hereLim == 17 ? 2 : 0; if (kind == 2 && !did[0] && last == 0 && me.idx > 6) { did[0] = true; } if (did[0] && !did[1] && kind == 2 && P.p[me.idx].y - roadY(P.p[me.idx].x, P.p[me.idx].z) > 4) { did[1] = true; R.draw(F); shot("drive_slip"); } if (kind == 1 && !did[2] && g_pc.speed() > 28) { did[2] = true; R.draw(F); shot("drive_motorway"); } if (did[2] && !did[3] && kind == 2) { did[3] = true; R.draw(F); shot("drive_junction"); }
+        if (kind == 1 && f % 60 == 0) for (Agent& g : g_ag) if (g.role == ROLE_TRAFFIC && fabsf(g.car.p.y - g_pc.p.y) < 4 && !g.lim.empty() && g.lim[tmin((int)g.lim.size() - 1, g.drv.idx)] > 30) carsUp++;
+        last = kind;
+    }
+    g_pad.ok = false; g_pad.lx = g_pad.rt = g_pad.lt = 0;
+    LOG("motorway drive: %s after %.0f s, top %.0f km/h, worst %.1f m off the line (at %.0f, %.0f), %.1f m off its height, %d resets, %d motorway cars seen", me.idx >= (int)P.p.size() - 4 ? "arrived" : "DID NOT ARRIVE", f / 60.0f, top * 3.6f, off, wx, wz, offY, resets, carsUp);
+}
+#include "roadtest.h"
+static char g_part[24];   // which part of the self test to run (--shots=name): build.bat runs them side by side. Empty: all of it
+static bool part(const char* n) { return !g_part[0] || !strcmp(g_part, n); }
 static void runShots() {
-    LOG("== CARLAND self test =="); g_shots = true; cfg.traffic = 1; cfg.timeMode = 0;
+    LOG("== CARLAND self test: %s ==", g_part[0] ? g_part : "everything"); g_shots = true; cfg.traffic = 1; cfg.timeMode = 0;
+    if (part("roads")) runRoadChecks();
     // 0) new worlds: grow a few random ones from the title the way NEW WORLD does, and drive off in each
-    { newWorld(4242); beginLoad(SV.px, SV.pz, SV.yaw, ST_TITLE); for (int f = 0; f < 60 * 40 && g_state == ST_LOADING; f++) runFrames(1, 1.0f / 60);   /* boot to the title like the game does */
+    if (part("worlds")) { newWorld(4242); beginLoad(SV.px, SV.pz, SV.yaw, ST_TITLE); for (int f = 0; f < 60 * 40 && g_state == ST_LOADING; f++) runFrames(1, 1.0f / 60);   /* boot to the title like the game does */
       u32 seeds[] = { 7, 131071, 999983, 524287, 31337, 271828, 161803, 86753 };
       for (u32 sd : seeds) { g_state = ST_TITLE; g_stT = 0; runFrames(45, 1.0f / 60);   /* sit on the title over the last world while it streams, like the real menu */
           LOG("new world test: seed %u", sd); startNewWorld(sd); R.draw(F);   /* the button fires mid-frame: this frame still gets drawn */
@@ -1318,7 +1362,8 @@ static void runShots() {
       g_state = ST_TITLE; }
     newWorld(4242);
     // 1) physics: a drag run and a stop on an empty world (the ground there is just the road height field)
-    { World empty; Car c; Tune t; memset(&t, 0, sizeof t);
+    if (part("motorway")) motorwayTest();
+    if (part("worlds")) { World empty; Car c; Tune t; memset(&t, 0, sizeof t);
         for (int id = 0; id < NCARS; id++) { c.init(id, t, CARS[id].paint); GroundHit g; groundAt(empty, 0, 0, g); c.reset(V(0, g.h + c.st.cgH + 0.1f, 0), 0); settleCar(c); float t100 = -1, top = 0; CarInput in = { 0, 1, 0, 0, false };
             for (int s = 0; s < 120 * 40; s++) { carStep(c, in, empty, 0, 0, 1.0f / 120); float v = c.speed() * 3.6f; if (t100 < 0 && v >= 100) t100 = s / 120.0f; top = tmax(top, v); }
             CarInput br = { 0, 0, 1, 0, false }; float v0 = c.speed(); int s2 = 0; for (; s2 < 120 * 20 && c.speed() > 1; s2++) carStep(c, br, empty, 0, 0, 1.0f / 120);
@@ -1329,14 +1374,15 @@ static void runShots() {
             for (int s = 0; s < 120 * 3; s++) { carStep(c, s < 60 ? yank : hold, empty, 0, 0, 1.0f / 120); maxB = tmax(maxB, fabsf(c.beta)); if (c.drifting) drT++; }
             LOG("   drift: max slip %.0f deg, drifting %.1fs of 3, speed after %.0f km/h, upright %d", maxB / DEGR, drT / 120.0f, c.speed() * 3.6f, c.up().y > 0.8f ? 1 : 0); } }
     // 2) races: generate a few and check they hold together
-    { GraphCache gc; int ok = 0, tried = 0; for (int j = -3; j <= 3; j++) for (int i = -3; i <= 3; i++) { Poi p; if (!poiAt(i, j, p) || p.type != POI_RACE) continue; tried++; RaceDef rd; DWORD t0 = GetTickCount(); g_tdbg.has = false; bool b = buildRace(p, rd); if (b) ok++;
+    if (part("worlds")) { GraphCache gc; int ok = 0, tried = 0; for (int j = -3; j <= 3; j++) for (int i = -3; i <= 3; i++) { Poi p; if (!poiAt(i, j, p) || p.type != POI_RACE) continue; tried++; RaceDef rd; DWORD t0 = GetTickCount(); g_tdbg.has = false; bool b = buildRace(p, rd); if (b) ok++;
         if (g_tdbg.has && b && rd.kind == RK_CIRCUIT) { const TrackEval& ev = g_tdbg.best; LOG("   circuit gen: %d loops %d valid, score %.2f, %d corners (%dL %dR), longest straight %.0f m, hairpins %d, scores c%.2f s%.2f st%.2f lr%.2f r%.2f f%.2f",
             g_tdbg.tried, g_tdbg.valid, ev.score, ev.corners, ev.lefts, ev.rights, ev.longest, ev.hairpins, ev.sCorner, ev.sShape, ev.sStraight, ev.sLR, ev.sRadius, ev.sFlow); }
         if (rd.kind == RK_CIRCUIT) { std::string w; for (auto& kv : g_tdbg.why) { char b[48]; snprintf(b, sizeof b, " %s x%d", kv.first.c_str(), kv.second); w += b; } LOG("   rejected:%s", w.c_str()); }
         LOG("race at cell %d,%d: %s %s len %.0f laps %d reward %d par %.0fs opp %d (%ums)", i, j, b ? rd.name : "FAILED", RACE_KIND[p.raceKind], b ? rd.len : 0.0, b ? rd.laps : 0, b ? rd.reward : 0, b ? rd.par : 0.0f, b ? rd.nopp : 0, GetTickCount() - t0); }
       LOG("races built %d of %d", ok, tried); }
     // 3) the title over the home town
-    double hx, hz; float hy; homeSpawn(hx, hz, hy); beginLoad(hx, hz, hy, ST_TITLE); pumpWorld(hx, hz, 40); g_tod = 10.5f; runFrames(30, 1.0f / 60); g_stT = 1; runFrames(2, 1.0f / 60); shot("title");
+    double hx, hz; float hy; { GraphCache gc; homeSpawn(hx, hz, hy); }
+    if (part("lands")) { beginLoad(hx, hz, hy, ST_TITLE); pumpWorld(hx, hz, 40); g_tod = 10.5f; runFrames(30, 1.0f / 60); g_stT = 1; runFrames(2, 1.0f / 60); shot("title");
     // 4) driving in every kind of land, at different times of day
     struct B { int kind; const char* name; float tod; }; B bs[] = { {0, "city_noon", 12.5f}, {1, "suburbs_morning", 8.5f}, {2, "desert_afternoon", 15.5f}, {3, "mountains_day", 11.0f}, {4, "forest_evening", 17.6f}, {5, "farmland_day", 13.0f}, {6, "coast_sunset", 18.3f}, {0, "city_night", 22.5f} };
     for (const B& b : bs) { double x, z; if (!findBiome(b.kind, x, z)) { LOG("no %s found", b.name); continue; } LOG("%s at %.0f %.0f: %s", b.name, x, z, regionName(x, z).c_str()); driveTo(x, z, b.tod, 90); shot(b.name);
@@ -1345,9 +1391,9 @@ static void runShots() {
     // 5) traffic and an autopilot drive through the home town
     driveTo(hx, hz, 9.0f, 30);
     { int stuck = 0; float dmax = 0; for (int i = 0; i < 60 * 25; i++) { pumpMsgs(); frame(1.0f / 60); if (i % 4 == 0) R.draw(F); } for (Agent& a : g_ag) { if (a.stuckT > 4) stuck++; dmax = tmax(dmax, len(a.car.p - g_pc.p)); } LOG("traffic after 25s: %d cars, %d stuck, farthest %.0f m", (int)g_ag.size(), stuck, dmax); }
-    shot("traffic");
+    shot("traffic"); }
     // 5b) stunt ramps: find one of each kind near home, line up 45 m back and hit it flat out
-    { int want[4] = { RP_KICKER, RP_CURL, RP_TWIST_L, RP_TABLE }; int total = 0, scanned = 0; double fx = 0, fz = 0; findBiome(5, fx, fz); int fcx = (int)floor(fx / CHUNK), fcz = (int)floor(fz / CHUNK);
+    if (part("stunts")) { int want[4] = { RP_KICKER, RP_CURL, RP_TWIST_L, RP_TABLE }; int total = 0, scanned = 0; double fx = 0, fz = 0; findBiome(5, fx, fz); int fcx = (int)floor(fx / CHUNK), fcz = (int)floor(fz / CHUNK);
       for (int wk = 0; wk < 4; wk++) {
         bool got = false; int gcx = 0, gcz = 0; Ramp gr = {};
         double dsx = 0, dsz = 0; findBiome(2, dsx, dsz); int ccx[2] = { fcx, (int)floor(dsx / CHUNK) }, ccz[2] = { fcz, (int)floor(dsz / CHUNK) };
@@ -1379,7 +1425,7 @@ static void runShots() {
           if (g_pc.boostT > 0.3f) boosts++; if (i == 230) shot("drift"); }
       memset(g_key, 0, sizeof g_key); LOG("drift test: nitro refilled to %.2f of %.1f (was %.1f), boost frames %d, skid quads %d, props knocked so far %d", g_pc.nitro, g_pc.st.nitroCap, maxN, boosts, (int)g_skids.size(), (int)g_pdyn.size()); }
     // 6) a race, with the player's car on autopilot
-    { GraphCache* gc = new GraphCache(); Poi rp; bool have = false; for (int r2 = 0; r2 < 6 && !have; r2++) for (int j = -r2; j <= r2 && !have; j++) for (int i = -r2; i <= r2 && !have; i++) { Poi p; if (poiAt(i, j, p) && p.type == POI_RACE && p.raceKind != RK_BLITZ) { rp = p; have = true; } } delete gc;
+    if (part("race")) { GraphCache* gc = new GraphCache(); Poi rp; bool have = false; for (int r2 = 0; r2 < 6 && !have; r2++) for (int j = -r2; j <= r2 && !have; j++) for (int i = -r2; i <= r2 && !have; i++) { Poi p; if (poiAt(i, j, p) && p.type == POI_RACE && p.raceKind != RK_BLITZ) { rp = p; have = true; } } delete gc;
       if (have && buildRace(rp, g_card)) {
         beginLoad(rp.x, rp.z, 0, ST_DRIVE); pumpWorld(rp.x, rp.z, 40); for (int i = 0; i < 200 && g_state == ST_LOADING; i++) runFrames(1, 1.0f / 60);
         GraphCache gc2; buildRace(rp, g_card); g_state = ST_CARD; g_stT = 1; runFrames(2, 1.0f / 60); shot("event_card");
@@ -1397,7 +1443,7 @@ static void runShots() {
         if (g_state == ST_RESULTS) { g_stT = 1; runFrames(3, 1.0f / 60); shot("results"); for (const ResRow& r : g_res) LOG("  %-12s fin %d time %.1f prog %.0f", r.name, (int)r.fin, r.time, r.prog); }
       } else LOG("no race found for the race test"); }
     // 6b) a free-route checkpoint race: the autopilot takes the suggested roads, the rivals their own
-    { Poi rp; bool have = false; { GraphCache gc; for (int r2 = 0; r2 < 8 && !have; r2++) for (int j = -r2; j <= r2 && !have; j++) for (int i = -r2; i <= r2 && !have; i++) { Poi p; if (poiAt(i, j, p) && p.type == POI_RACE && p.raceKind == RK_CHECKPOINT) { rp = p; have = true; } } }
+    if (part("checkpoints")) { Poi rp; bool have = false; { GraphCache gc; for (int r2 = 0; r2 < 8 && !have; r2++) for (int j = -r2; j <= r2 && !have; j++) for (int i = -r2; i <= r2 && !have; i++) { Poi p; if (poiAt(i, j, p) && p.type == POI_RACE && p.raceKind == RK_CHECKPOINT) { rp = p; have = true; } } }
       if (have) { GraphCache gc; have = buildRace(rp, g_card); }
       if (have) {
         beginLoad(rp.x, rp.z, 0, ST_DRIVE); pumpWorld(rp.x, rp.z, 40); for (int i = 0; i < 200 && g_state == ST_LOADING; i++) runFrames(1, 1.0f / 60);
@@ -1417,7 +1463,8 @@ static void runShots() {
         if (g_state == ST_RESULTS) { g_stT = 1; runFrames(3, 1.0f / 60); shot("checkpoint_results"); }
       } else LOG("no checkpoint race found"); }
     // 7) map, garage
-    endRace(); g_state = ST_DRIVE; revealAround(pWX(), pWZ(), 1500); pumpWorld(pWX(), pWZ(), 30); for (int i = 0; i < 300; i++) { WLD.update(pWX(), pWZ(), 64); pumpMsgs(); Sleep(10); if (WLD.pendingTile.empty()) break; }
+    if (part("map")) { driveTo(hx, hz, 9.0f, 10);
+    endRace(); g_state = ST_DRIVE; revealAround(pWX(), pWZ(), 2600); pumpWorld(pWX(), pWZ(), 30); for (int i = 0; i < 300; i++) { WLD.update(pWX(), pWZ(), 64); pumpMsgs(); Sleep(10); if (WLD.pendingTile.empty()) break; }
     LOG("tiles %d explored %d known %d", (int)WLD.tiles.size(), (int)WLD.explored.size(), (int)g_known.size());
     setWaypoint(pWX() + 2500, pWZ() - 1800, "TEST WAYPOINT"); for (int i = 0; i < 400 && (g_gps.busy || g_gps.pts.empty()); i++) { Sleep(10); gpsUpdate(0.01f); } LOG("gps route: %d points", (int)g_gps.pts.size());
     openMap(); g_mapMpp = 4; g_stT = 1; runFrames(3, 1.0f / 60); shot("map");
@@ -1426,7 +1473,10 @@ static void runShots() {
           for (int k = 0; k < 300; k++) { WLD.update(g_tdbg.start.x, g_tdbg.start.z, 64); pumpMsgs(); Sleep(10); if (WLD.pendingTile.empty()) break; }
           double x0 = 1e18, x1 = -1e18, z0 = 1e18, z1 = -1e18; for (const DP& q : g_tdbg.best.pts) { x0 = tmin(x0, q.x); x1 = tmax(x1, q.x); z0 = tmin(z0, q.z); z1 = tmax(z1, q.z); }
           g_tdbg.on = true; openMap(); g_mapX = (x0 + x1) / 2; g_mapZ = (z0 + z1) / 2; g_mapMpp = (float)tmax((x1 - x0) / 420.0, (z1 - z0) / 300.0) / S1; g_stT = 1; runFrames(3, 1.0f / 60); shot("track_debug"); g_tdbg.on = false; g_state = ST_DRIVE; } }
-    { GraphCache gc; Poi gp; if (poiAt(0, 0, gp)) { beginLoad(gp.x, gp.z, 0, ST_DRIVE); pumpWorld(gp.x, gp.z, 30); for (int i = 0; i < 200 && g_state == ST_LOADING; i++) runFrames(1, 1.0f / 60); SV.money = 60000; openGarage(gp); g_gar.tab = 0; g_gar.sel[0] = 4; g_stT = 1; runFrames(20, 1.0f / 60); shot("garage");
+    // the whole region: the motorways, the towns and what's between them
+    g_state = ST_DRIVE; clearWaypoint(); revealAround(0, 0, 5200); for (int k = 0; k < 6000 && !WLD.pendingTile.empty(); k++) { WLD.update(pWX(), pWZ(), 64); pumpMsgs(); Sleep(10); }
+    openMap(); g_mapX = 1200; g_mapZ = 0; g_mapMpp = 8; g_stT = 1; runFrames(3, 1.0f / 60); shot("map_region"); g_mapX = 700; g_mapZ = 340; g_mapMpp = 1.6f; runFrames(3, 1.0f / 60); shot("map_cloverleaf"); g_state = ST_DRIVE; }
+    if (part("garage")) { GraphCache gc; Poi gp; if (poiAt(0, 0, gp)) { beginLoad(gp.x, gp.z, 0, ST_DRIVE); pumpWorld(gp.x, gp.z, 30); for (int i = 0; i < 200 && g_state == ST_LOADING; i++) runFrames(1, 1.0f / 60); SV.money = 60000; openGarage(gp); g_gar.tab = 0; g_gar.sel[0] = 4; g_stT = 1; runFrames(20, 1.0f / 60); shot("garage");
         g_gar.sel[0] = 0; g_gar.ang = atan2f(-1.0f, -1.0f) + 0.75f; runFrames(20, 1.0f / 60); shot("garage_hatch"); g_gar.sel[0] = 7; g_gar.ang = atan2f(-1.0f, -1.0f) + 0.75f; runFrames(20, 1.0f / 60); shot("garage_super");
         g_gar.sel[0] = 2; g_gar.ang = atan2f(-1.0f, -1.0f) + 2.2f; runFrames(20, 1.0f / 60); shot("garage_pickup");
         { bool nr = g_noir; int tm = cfg.timeMode; g_noir = false; cfg.timeMode = 1; g_lineup = 1; runFrames(10, 1.0f / 60); shot("lineup_side"); g_lineup = 2; runFrames(10, 1.0f / 60); shot("lineup_34");
@@ -1436,13 +1486,13 @@ static void runShots() {
         static const char* PN[UP_COUNT] = { "upg_engine", "upg_tyres", "upg_weight", "upg_aero", "upg_nitro" };
         for (int u = 0; u < UP_COUNT; u++) { g_gar.sel[1] = u; runFrames(90, 1.0f / 60); shot(PN[u]); } } }
     // 6b) the cars, photographed
-    { int saveCar = SV.car; Tune saveT = SV.cars[SV.car].t; float ang[3] = { 0.6f, 2.4f, -1.2f }; g_state = ST_DRIVE; g_paused = false; g_dbgOpen = false;
+    if (part("garage")) { int saveCar = SV.car; Tune saveT = SV.cars[SV.car].t; float ang[3] = { 0.6f, 2.4f, -1.2f }; g_state = ST_DRIVE; g_paused = false; g_dbgOpen = false;
       for (int c = 0; c < NCARS; c++) { SV.car = c; setPlayerCar(); g_pc.v = V(0, 0, 0); runFrames(20, 1.0f / 60); g_showroom.on = true; g_showroom.d = 6.2f; g_showroom.h = 1.1f;
           for (int a = 0; a < (c == 0 || c == 5 ? 3 : 1); a++) { g_showroom.ang = yawOf(g_pc.fwd()) + ang[a]; runFrames(2, 1.0f / 60); char nm[32]; snprintf(nm, sizeof nm, "car_%d_%d", c, a); shot(nm); }
           g_showroom.on = false; }
       SV.car = saveCar; SV.cars[SV.car].t = saveT; setPlayerCar(); }
     // 7a) town hills: how steep the streets get
-    { GraphCache gc; float maxG = 0, sumG = 0, lo = 1e9f, hi = -1e9f; int n = 0, steep = 0; double hx0 = 0, hz0 = 0; float hyaw = 0; std::vector<DP> pts, rs;
+    if (part("town")) { GraphCache gc; float maxG = 0, sumG = 0, lo = 1e9f, hi = -1e9f; int n = 0, steep = 0; double hx0 = 0, hz0 = 0; float hyaw = 0; std::vector<DP> pts, rs;
       for (int j = -12; j <= 12; j++) for (int i = -12; i <= 12; i++) for (int dir = 0; dir < 2; dir++) { if (!ledgeKind(i, j, dir)) continue; ledgePts(i, j, dir, pts); resampleDP(pts, 10, rs);
           for (size_t k = 1; k < rs.size(); k++) { float y0 = roadY(rs[k - 1].x, rs[k - 1].z), y1 = roadY(rs[k].x, rs[k].z), g = fabsf(y1 - y0) / 10; if (g > maxG && g < 0.14f && k >= 3 && abs(i) < 6 && abs(j) < 6) { DP lowP = y0 < y1 ? rs[k - 3] : rs[k], hiP = y0 < y1 ? rs[k] : rs[k - 3]; hx0 = lowP.x; hz0 = lowP.z; hyaw = yawOf(V((float)(hiP.x - lowP.x), 0, (float)(hiP.z - lowP.z))); }
               maxG = tmax(maxG, g); sumG += g; n++; if (g > 0.12f) steep++; lo = tmin(lo, y1); hi = tmax(hi, y1); } }
@@ -1450,7 +1500,7 @@ static void runShots() {
       g_tod = 15.5f; beginLoad(hx0, hz0, hyaw, ST_DRIVE); pumpWorld(hx0, hz0, 30); for (int k = 0; k < 300 && g_state == ST_LOADING; k++) runFrames(1, 1.0f / 60); runFrames(30, 1.0f / 60); shot("town_hill");
       // the living city: people on the pavements, traffic at the lights, then the police
       g_tod = 13.0f; runFrames(420, 1.0f / 60);
-      { int lit = 0; double cx = pWX(), cz = pWZ(); for (int dj = -4; dj <= 4; dj++) for (int di = -4; di <= 4; di++) { NodeId nn = { 1, (int)floor(cx / LAT + 0.5) + di, (int)floor(cz / LAT + 0.5) + dj }; if (juncAt(nn).lit) lit++; }
+      { int lit = 0, li, lj; cornerNear(pWX(), pWZ(), li, lj); for (int dj = -4; dj <= 4; dj++) for (int di = -4; di <= 4; di++) { NodeId nn = { 1, li + di, lj + dj }; if (juncAt(nn).lit) lit++; }
         int traffic = 0, cops = 0; for (Agent& a : g_ag) { if (a.role == ROLE_TRAFFIC) traffic++; if (a.role == ROLE_COP) cops++; }
         LOG("street life: %d people, %d traffic, %d patrol cops, %d lit junctions near, %d tree sprites drawn", (int)g_peds.size(), traffic, cops, lit, g_spriteCount); }
       if (!g_peds.empty()) { Ped& p = g_peds[0]; vec3 f = g_pc.fwd(); p.x = pWX() + f.x * 9 + g_pc.right().x * 3; p.z = pWZ() + f.z * 9 + g_pc.right().z * 3; p.ox = p.x; p.oz = p.z; p.st = PD_WALK; }
@@ -1464,13 +1514,13 @@ static void runShots() {
         LOG("pursuit: %d stars, %d cops chasing, nearest %.0f m, bust %.1f lost %.1f", heatStars(), chasing, nd, g_heat.bustT, g_heat.lostT); }
       shot("pursuit"); runFrames(240, 1.0f / 60); LOG("pursuit later: pursuit %d, busts %d, escapes %d", (int)g_heat.pursuit, SV.busts, SV.escapes); stopPursuit(); g_pc.repair(); }
     // 7b) a roundabout, driven into
-    { GraphCache gc; bool found = false; for (int r = 0; r < 20 && !found; r++) for (int j = -r; j <= r && !found; j++) for (int i = -r; i <= r && !found; i++) {
+    if (part("town")) { GraphCache gc; bool found = false; for (int r = 0; r < 20 && !found; r++) for (int j = -r; j <= r && !found; j++) for (int i = -r; i <= r && !found; i++) {
           if (abs(i) != r && abs(j) != r) continue; if (!latLevel(i, j) || !latRound(i, j)) continue; int dir = ledgeKind(i, j, 0) ? 0 : ledgeKind(i, j, 1) ? 1 : -1; if (dir < 0) continue;
           std::vector<DP> pts; ledgePts(i, j, dir, pts); DP c = latPos(i, j), a = pts[pts.size() * 4 / 5]; found = true; LOG("roundabout at lattice %d,%d (%.0f, %.0f)", i, j, c.x, c.z);
           beginLoad(a.x, a.z, yawOf(V((float)(c.x - a.x), 0, (float)(c.z - a.z))), ST_DRIVE); pumpWorld(a.x, a.z, 30); for (int k = 0; k < 300 && g_state == ST_LOADING; k++) runFrames(1, 1.0f / 60);
           g_key['W'] = true; runFrames(150, 1.0f / 60); g_key['W'] = false; shot("roundabout"); g_cam.mode = 3; runFrames(5, 1.0f / 60); g_cam.mode = 0; } }
     // 8) the debug menu: blow up the traffic, break the car, teleport to a waypoint
-    { g_state = ST_DRIVE; double hx, hz; float hy; homeSpawn(hx, hz, hy); beginLoad(hx, hz, hy, ST_DRIVE); pumpWorld(hx, hz, 30); for (int i = 0; i < 300 && g_state == ST_LOADING; i++) runFrames(1, 1.0f / 60);
+    if (part("town")) { g_state = ST_DRIVE; beginLoad(hx, hz, hy, ST_DRIVE); pumpWorld(hx, hz, 30); for (int i = 0; i < 300 && g_state == ST_LOADING; i++) runFrames(1, 1.0f / 60);
       cfg.traffic = 1; g_key['W'] = true; runFrames(60 * 6, 1.0f / 60); g_key['W'] = false; runFrames(30, 1.0f / 60);
       auto pick = [&](int idx) { g_dsel = idx; pumpMsgs(); memset(g_hit, 0, sizeof g_hit); g_hit[VK_RETURN] = true; frame(1.0f / 60); R.draw(F); };
       g_dbgOpen = true; runFrames(3, 1.0f / 60); shot("debug_menu");
@@ -1495,23 +1545,24 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
     SetUnhandledExceptionFilter(crashLog);
     GetModuleFileNameA(0, g_dir, MAX_PATH); { char* s = strrchr(g_dir, '\\'); if (s) s[1] = 0; }
     bool shots = strstr(cmd, "--shots") != 0; bool windowed = strstr(cmd, "--windowed") != 0 || shots;
-    chooseDataDir(); char lp[MAX_PATH]; if (shots) { CreateDirectoryA((std::string(g_dir) + "test_results").c_str(), 0); snprintf(lp, MAX_PATH, "%stest_results\\log.txt", g_dir); } else snprintf(lp, MAX_PATH, "%scarland.log", g_data);
+    chooseDataDir(); char lp[MAX_PATH]; if (shots) { CreateDirectoryA((std::string(g_dir) + "test_results").c_str(), 0); const char* pn = strstr(cmd, "--shots="); if (pn) sscanf(pn + 8, "%23s", g_part); snprintf(lp, MAX_PATH, "%stest_results\\log%s%s.txt", g_dir, g_part[0] ? "_" : "", g_part); } else snprintf(lp, MAX_PATH, "%scarland.log", g_data);
     g_log = fopen(lp, "w"); g_quiet = shots;
     loadCfg(); int keepFs = cfg.fullscreen; if (windowed) cfg.fullscreen = 0;
     g_haveSave = !shots && loadSave(); if (!g_haveSave) newSave((u32)(GetTickCount() % 1000000)); g_seed = SV.seed; g_tod = SV.tod;
     { HMODULE u = GetModuleHandleA("user32.dll"); typedef BOOL(WINAPI * DpiFn)(); DpiFn f = u ? (DpiFn)GetProcAddress(u, "SetProcessDPIAware") : 0; if (f) f(); }
     WNDCLASSA wc = {}; wc.lpfnWndProc = wndProc; wc.hInstance = hi; wc.hCursor = LoadCursor(0, IDC_ARROW); wc.lpszClassName = "carland"; wc.hIcon = LoadIcon(0, IDI_APPLICATION); RegisterClassA(&wc);
     RECT rc = { 0, 0, 1600, 900 }; AdjustWindowRect(&rc, WS_OVERLAPPEDWINDOW, FALSE);
-    g_wnd = CreateWindowA("carland", "CARLAND", WS_OVERLAPPEDWINDOW | WS_VISIBLE, 60, 60, rc.right - rc.left, rc.bottom - rc.top, 0, 0, hi, 0);
+    g_wnd = CreateWindowA("carland", "CARLAND", WS_OVERLAPPEDWINDOW | (shots ? 0 : WS_VISIBLE), 60, 60, rc.right - rc.left, rc.bottom - rc.top, 0, 0, hi, 0);
+    if (shots) SetWindowPos(g_wnd, HWND_BOTTOM, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW);   // the self test stays out of the way
     if (cfg.fullscreen) setFullscreen(true);
     timeBeginPeriod(1); loadPixFont(); padInit();
-    R.init(g_wnd, hi, cfg.vsync != 0, RES_LINES[shots ? 0 : cfg.res]); WLD.start(&R);
+    R.init(g_wnd, hi, cfg.vsync != 0 && !shots, RES_LINES[shots ? 0 : cfg.res]); WLD.start(&R, g_part[0] ? 2 : 6);
     pumpMsgs();
     if (shots) { runShots(); WLD.stop(); R.shutdown(); if (g_log) fclose(g_log); return 0; }
     A.init(cfg.volume / 100.0f, cfg.music / 100.0f);
-    if (!g_haveSave) { double x, z; float y; homeSpawn(x, z, y); SV.px = x; SV.pz = z; SV.yaw = y; }
+    if (!g_haveSave || g_rehome) { double x, z; float y; homeSpawn(x, z, y); SV.py = NOY; SV.px = x; SV.pz = z; SV.yaw = y; }
     for (u64 k : SV.found) { (void)k; } rebuildKnown();
-    beginLoad(SV.px, SV.pz, SV.yaw, ST_TITLE);
+    beginLoad(SV.px, SV.pz, SV.yaw, ST_TITLE, SV.py);
     LARGE_INTEGER fq, last; QueryPerformanceFrequency(&fq); QueryPerformanceCounter(&last);
     while (!g_quit) {
         memset(g_hit, 0, sizeof g_hit); g_mbHit[0] = g_mbHit[1] = false; g_wheel = 0; g_cursorMoved = false;
