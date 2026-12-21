@@ -6,7 +6,7 @@ layout(set = 0, binding = 0) uniform View {
     vec4 sun, sunCol, ambCol, misc;        // sun.w ambient, sunCol.w shadow strength, misc.zw atlas size
     vec4 spotPos, spotDir, spotCol, clouds;
     vec4 lp[16]; vec4 lc[16];
-    vec4 mat[160];                         // 40 materials x 4
+    vec4 mat[288];                         // 72 materials x 4
     vec4 post[8];
 } U;
 layout(set = 0, binding = 1) uniform sampler2DShadow shadowMap;

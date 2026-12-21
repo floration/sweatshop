@@ -17,7 +17,7 @@ static const int FAMS = sizeof(FAM) / sizeof(FAM[0]), F_PIX = 4, F_SDF = 4, F_UV
 static const Family UFAM = { "User", .42f, .42f, 0, 1, 1, 0, 0, FX_NONE, 0 };
 static const float SU = 3.2f, SO = 5.6f, SPREAD = 6;   // pixels per grid unit, cell origin, distance range
 static const int SDF_Y = 192, ICO_Y = SDF_Y + ((FAMS + 2) * 96 + 63) / 64 * 40, PIX_X = 1024, PICO_Y = 50;
-static const int T_DISC = 32, T_PUFF = 33, T_RING = 34, T_SPARK = 35;   // engine textures in the third atlas row
+static const int T_DISC = 96, T_PUFF = 97, T_RING = 98, T_SPARK = 99, T_LEAFLET = 100, T_FLAKE = 101, T_CHIP = 102;   // engine textures in the last atlas row
 
 typedef std::vector<std::vector<vec3>> Strokes;
 static u8 g_pix[2][95][12]; static u8 g_pw[4][95]; static float g_vmin[3][95], g_vmax[3][95];
@@ -80,7 +80,8 @@ static void initFontDefaults() {   // the built-in pixel font comes from the str
 static void bakeAll() {
     for (int f = 0; f < 4; f++) for (int c = 0; c < 95; c++) bakePixGlyph(f, c);
     static bool once = false; if (!once) { once = true; for (int f = 0; f < FAMS; f++) for (int c = 0; c < 95; c++) { int x, y; famCell(f, c, x, y); rasterField(parseStrokes(VESPER[c]), FAM[f], x, y, 32, 40, SU, SO, c); } for (int c = 0; c < 95; c++) extents(VESPER[c], g_vmin[0][c], g_vmax[0][c]);
-        for (int y = 0; y < 64; y++) for (int x = 0; x < 64; x++) { float dx = (x - 31.5f) / 32, dy = (y - 31.5f) / 32, r = sqrtf(dx * dx + dy * dy); float n = tnoise(x / 8.f, y / 8.f, 8, 9); put(x, 128 + y, 255, 255, 255, (u8)(255 * smooth(1, .1f, r))); put(64 + x, 128 + y, 255, 255, 255, (u8)(200 * smooth(.95f, .2f, r + n * .45f))); put(128 + x, 128 + y, 255, 255, 255, (u8)(255 * smooth(.18f, 0, fabsf(r - .78f)))); put(192 + x, 128 + y, 255, 255, 255, (u8)(255 * clampf(.05f / (fabsf(dx * dy) * 6 + .04f) - .12f, 0, 1) * smooth(1, .3f, r))); } }
+        for (int y = 0; y < 64; y++) for (int x = 0; x < 64; x++) { float dx = (x - 31.5f) / 32, dy = (y - 31.5f) / 32, r = sqrtf(dx * dx + dy * dy); float n = tnoise(x / 8.f, y / 8.f, 8, 9); int bx, by; slotXY(T_DISC, bx, by); by += y; put(x, by, 255, 255, 255, (u8)(255 * smooth(1, .1f, r))); put(64 + x, by, 255, 255, 255, (u8)(200 * smooth(.95f, .2f, r + n * .45f))); put(128 + x, by, 255, 255, 255, (u8)(255 * smooth(.18f, 0, fabsf(r - .78f)))); put(192 + x, by, 255, 255, 255, (u8)(255 * clampf(.05f / (fabsf(dx * dy) * 6 + .04f) - .12f, 0, 1) * smooth(1, .3f, r)));
+            float u = (dx + dy) * .7071f, v = (dy - dx) * .7071f, b = .42f * (1 - u * u), a = atan2f(dy, dx), q = fabsf(sinf(a * 3)) * r; put(256 + x, by, 255, 255, 255, (u8)(255 * smooth(b, b - .08f, fabsf(v)) * (fabsf(v) < .035f ? .55f : 1))); put(320 + x, by, 255, 255, 255, (u8)(255 * smooth(.14f, .05f, q) * smooth(.98f, .9f, r))); put(384 + x, by, 255, 255, 255, fabsf(dx) < .7f && fabsf(dy) < .42f ? 255 : 0); } }
     for (int u = 0; u < 2; u++) for (int c = 0; c < 95; c++) bakeVecGlyph(u, c); for (int i = 0; i < ICON_COUNT; i++) bakeIcon(i); for (int i = 0; i < IMGS; i++) imageToAtlas(i); R.touchAtlas(0, ATLAS_H);
 }
 static std::string fontName(int f) { static const char* PN[2] = { "Vesper Pixel", "Vesper Pixel Bold" }; if (f < 2) return PN[f]; if (f < F_PIX) return P.pixName[f - 2]; if (f < F_UVEC) return FAM[f - F_SDF].name; return P.vecName[f - F_UVEC]; }
@@ -114,7 +115,7 @@ struct Gfx {
         r = floorf(tmin(r, tmin(w, h) * .5f)); auto at = [&](float yy) { return mixc(t, b, yy / h); };
         for (int i = 0; i < (int)r; i++) { float in = r - sqrtf(tmax(0.f, r * r - (r - i - .5f) * (r - i - .5f))); in = floorf(in + .5f); rect(x + in, y + i, w - 2 * in, 1, at((float)i)); rect(x + in, y + h - 1 - i, w - 2 * in, 1, at(h - 1 - i)); } grad(x, y + r, w, h - 2 * r, at(r), at(h - r));
     }
-    void image(float x, float y, float w, float h, int slot, Col c = C(255, 255, 255)) { float u = (slot % 16) * 64.f, v = (slot / 16) * 64.f; quad(x, y, x + w, y + h, u, v, u + 63.999f, v + 63.999f, c, c, 1); }
+    void image(float x, float y, float w, float h, int slot, Col c = C(255, 255, 255)) { int sx, sy; slotXY(slot, sx, sy); float u = (float)sx, v = (float)sy; quad(x, y, x + w, y + h, u, v, u + 63.999f, v + 63.999f, c, c, 1); }
     void icon(float x, float y, int i, Col c, int k = 1) { x = floorf(x); y = floorf(y); float u = PIX_X + i % 100 * 10.f, v = PICO_Y + i / 100 * 10.f; quad(x, y, x + 9 * k, y + 9 * k, u, v, u + 9, v + 9, c, c, 1); }
     void bigIcon(float x, float y, float s, int i, Col c, Col c2, float weight = 0, float soft = 0) { float u = i % 64 * 32.f, v = ICO_Y + i / 64 * 32.f, k = s / 24; x -= 4 * k; y -= 4 * k; quad(x, y, x + 32 * k, y + 32 * k, u + .5f, v + .5f, u + 31.5f, v + 31.5f, c, c2, 2, clampi((int)(128 + weight * 127), 0, 255), clampi((int)(soft * 255), 0, 255)); }
     int textW(const std::string& s, int f = 0) { int w = 0; for (char ch : s) { int c = (u8)ch - 32; if (c >= 0 && c < 95) w += g_pw[f][c] + 1; } return w ? w - 1 : 0; }

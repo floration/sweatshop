@@ -22,7 +22,7 @@ void main() {
     int model = int(m2.x + 0.5); float t = U.cam.w; bool trans = (vM.z & 1u) != 0u;
     vec4 base = vC * m0;
     if (vM.y > 0u) {
-        uint s = vM.y - 1u; vec2 org = vec2(float(s % 16u), float(s / 16u)) * 64.0;
+        uint s = vM.y - 1u; vec2 org = s < 32u ? vec2(float(s % 16u), float(s / 16u)) * 64.0 : vec2(float(s % 32u) * 64.0, 1856.0 + float(s / 32u - 1u) * 64.0);
         vec2 uv = fract(vUV * max(m3.x, 0.01));
         base *= texelFetch(atlasN, ivec2(org + min(uv * 64.0, vec2(63.0))), 0);
     }

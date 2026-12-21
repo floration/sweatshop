@@ -34,15 +34,28 @@ THE TABS
   Animate   Clips and keys on a timeline. Space plays. Dragging a part drops a key at the playhead.
   Image     Draw 64 x 64 textures, fill them with generated patterns, bring in a picture, save a PNG.
   Font      30 typefaces from one hand-drawn alphabet. Four of them (My Pixels A and B, My Strokes A
-            and B) are yours to redraw. The Icons page has 170 icons you can also redraw.
-  Shader    32 material slots built from 12 kinds of shading, with sliders. This is a material editor:
+            and B) are yours to redraw. The Icons page has 192 icons you can also redraw.
+  Shader    64 material slots (eight left empty for you) built from 12 kinds of shading, with sliders. This is a material editor:
             you do not type shader code in it. To write your own, edit shaders\ and rebuild.
   UI        Lay out HUDs and menus from panels, labels, icons, bars, buttons, sliders, toggles, maps.
             Any font, any icon, with outline, shadow, glow, wave, shake and gradient. Labels can show
             live values such as {score} or {speed}.
-  Render    Nine film looks (Twilight 1959, Hard noir, VHS tape, Comic ink ...) and every slider in them.
-  Assets    117 models in nine packs: basics, surreal, horror, platformer, shooter, racing, RPG, space
-            and detective.
+  Render    32 film looks (Twilight 1959, Hard noir, VHS tape, Comic ink, Night vision, Blueprint ...)
+            and every slider in them.
+  Assets    370 models in 17 packs: basics, surreal, horror, platformer, shooter, racing, RPG, space,
+            detective, small town, home, western, underwater, carnival, winter, nature and laboratory.
+
+PRESETS
+  Scene     New from a template: 12 starting scenes. Add a ready-made set: 38 groups such as a campfire,
+            a kitchen or a gas station. Scene settings: 26 moods (sky, sun, fog, weather) and the film looks.
+            With a light or particles selected: 18 lights and 23 particle effects.
+  Animate   Add a ready-made clip: 17 that work on any model, and 18 motions for people (run, dance, sit ...).
+  Image     Start from a texture copies any stock texture into the slot you are drawing on.
+  Shader    Start from a preset copies any stock material into the open slot.
+  UI        22 screens, 28 ready-made widgets, 26 text styles, and 14 color themes for one widget or the
+            whole screen.
+  Opened a project from an older version? Assets > Bring in missing defaults adds the new models, scenes,
+  screens, materials and textures it does not have yet and leaves yours alone.
 
 DEMO SCENES
   Doorway            surreal walk, third person       Lantern Vale     village quest, from above
@@ -50,6 +63,9 @@ DEMO SCENES
   Cloud Steps        platformer                       Rain on Fifth    detective story, third person
   Sector Nine        shooter                          Shadow Line      side-scrolling platformer
   Midnight Circuit   three-lap race                   Blank Stage      an empty floor to start from
+  Main Street        small-town mystery               Closed Carnival  ticket hunt after dark
+  Dry Gulch          western shooter                  White Station    survival in the snow, from above
+  Sunken Road        walk on the sea bed              Night Lab        first-person escape
 
 FILES
   twilight_project.twp   your project, saved next to the exe. The save before it is kept as .bak.

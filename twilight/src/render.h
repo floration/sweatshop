@@ -10,7 +10,7 @@
 #include "base.h"
 #include "shaders_spv.h"
 
-static const int ATLAS_W = 2048, ATLAS_H = 2048, MAT_TOTAL = 40;
+static const int ATLAS_W = 2048, ATLAS_H = 2048, MAT_TOTAL = 72;
 
 struct Vtx { float x, y, z; i8 nx, ny, nz, pad; u8 r, g, b, a; float u, v; u8 mat, tex, flags, pad2; };
 struct UiV { float x, y, u, v; u8 r, g, b, a; u8 mode, p1, p2, p3; };

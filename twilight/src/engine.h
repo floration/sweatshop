@@ -17,14 +17,15 @@ static const char* BEH_P[B_COUNT][4] = {
     {"Kind","Rate","Size","Life"}, {"Range",0,0,0}, {"Rise","Range","Needs key",0}, {"Damage",0,0,0}, {"Move X","Move Y","Move Z","Seconds"}, {"Order",0,0,0}, {"Power",0,0,0}, {"Bounce","Friction",0,0}, {"Shots/sec","Range","Damage","Health"}, {"Health","Drops",0,0}, {"Range","Action","Target tag","Once"} };
 static const float BEH_D[B_COUNT][4] = { {0,0,0,0},{6,8,100,0},{90,0,0,0},{0.25f,1,0,0},{0,1,0,0},{2.5f,12,2,10},{8,2,0,0},{-1,0,0,0},{0,20,0.3f,1.5f},{2.5f,0,0,0},{3,3,0,0},{25,0,0,0},{0,2,0,3},{0,0,0,0},{14,0,0,0},{0.3f,3,0,0},{1,14,10,3},{1,0,0,0},{2,0,1,1} };
 static const char* PICK_N[] = { "Score", "Health", "Ammo", "Key" };
-static const char* PART_N[] = { "Smoke", "Fire", "Sparks", "Dust", "Bubbles", "Magic" };
+static const char* PART_N[] = { "Smoke", "Fire", "Sparks", "Dust", "Bubbles", "Magic", "Snowfall", "Fireflies", "Falling leaves", "Confetti", "Steam", "Drips", "Fountain", "Electric", "Portal", "Ash" };
+static const int PARTS = 16;
 static const char* TRIG_N[] = { "Show text", "Toggle tag", "Teleport", "Load scene" };
 enum { CAM_THIRD, CAM_FIRST, CAM_TOP, CAM_SIDE, CAM_RACE, CAM_SPACE, CAM_COUNT };
 static const char* CAM_N[] = { "Third person", "First person", "Top down", "Side scroller", "Racing", "Space flight" };
 static const char* WEATHER_N[] = { "Clear", "Rain", "Snow", "Dust motes", "Embers" };
 static const char* MUSIC_N[] = { "Silence", "Uneasy", "Noir jazz", "Chase", "Deep space", "Music box", "Quest" };
-static const char* GENRE_N[] = { "Basics", "Surreal", "Horror", "Platformer", "Shooter", "Racing", "RPG", "Space", "Detective", "My models" };
-enum { G_BASIC, G_SURREAL, G_HORROR, G_PLATFORM, G_SHOOTER, G_RACING, G_RPG, G_SPACE, G_NOIR, G_MINE, G_COUNT };
+static const char* GENRE_N[] = { "Basics", "Surreal", "Horror", "Platformer", "Shooter", "Racing", "RPG", "Space", "Detective", "Small town", "Home", "Western", "Underwater", "Carnival", "Winter", "Nature", "Laboratory", "My models" };
+enum { G_BASIC, G_SURREAL, G_HORROR, G_PLATFORM, G_SHOOTER, G_RACING, G_RPG, G_SPACE, G_NOIR, G_TOWN, G_HOME, G_WEST, G_SEA, G_FAIR, G_WINTER, G_NATURE, G_LAB, G_MINE, G_COUNT };
 
 enum { W_PANEL, W_LABEL, W_BUTTON, W_ICON, W_IMAGE, W_BAR, W_SLIDER, W_TOGGLE, W_COUNTER, W_MINIMAP, W_DIALOG, W_COUNT };
 static const char* WID_N[] = { "Panel", "Label", "Button", "Icon", "Image", "Bar", "Slider", "Toggle", "Counter", "Minimap", "Dialog" };
@@ -57,7 +58,7 @@ struct Post {  // floats only
 struct Widget { int type = W_LABEL; std::string text; float x = 0, y = 0, w = 100, h = 20; int anchor = 0, icon = 0, image = 0, frame = 0, action = 0, bind = 0; float round = 6, border = 1; u8 bg[4] = { 20,20,24,200 }, line[4] = { 200,200,200,255 }; TextStyle st; bool hide = false; };
 struct Screen { std::string name; std::vector<Widget> w; };
 struct Scene { std::string name; int genre = 0, cam = 0, hud = -1; std::vector<Entity> ents; Env env; Post post; };
-static const int MATS = 32, IMGS = 32;
+static const int MATS = 64, IMGS = 96;
 struct Project {
     std::vector<Material> mats; std::vector<Image> imgs; std::vector<Model> models; std::vector<Screen> screens; std::vector<Scene> scenes; int start = 0;
     u8 pix[2][95][12]; std::string pixName[2]; std::string vec[2][95]; std::string vecName[2]; std::vector<std::string> icons;
@@ -99,12 +100,15 @@ static void ioScreen(Ar& a, Screen& s) {
     a.io(s.name); a.vecOf(s.w, [&](Widget& w) { a.io(w.type); a.io(w.text); a.fl(&w.x, 4); a.io(w.anchor); a.io(w.icon); a.io(w.image); a.io(w.frame); a.io(w.action); a.io(w.bind); a.io(w.round); a.io(w.border); a.by(w.bg, 4); a.by(w.line, 4); ioStyle(a, w.st); a.io(w.hide); });
 }
 static void ioProject(Ar& a, Project& p) {
-    int ver = 1; a.io(ver); if (ver != 1) { a.bad = true; return; }
+    int ver = 2; a.io(ver); if (ver < 1 || ver > 2) { a.bad = true; return; }
     a.vecOf(p.mats, [&](Material& m) { ioMat(a, m); }); a.vecOf(p.imgs, [&](Image& m) { a.io(m.name); a.img(m.px); });
     a.vecOf(p.models, [&](Model& m) { ioModel(a, m); }); a.vecOf(p.screens, [&](Screen& s) { ioScreen(a, s); }); a.vecOf(p.scenes, [&](Scene& s) { ioScene(a, s); }); a.io(p.start);
     for (int f = 0; f < 2; f++) { a.io(p.pixName[f]); a.by(&p.pix[f][0][0], 95 * 12); a.io(p.vecName[f]); for (int i = 0; i < 95; i++) a.io(p.vec[f][i]); a.nl(); }
     a.vecOf(p.icons, [&](std::string& s) { a.io(s); });
+    if (ver == 1) { for (Model& m : p.models) if (m.genre >= 9) m.genre = G_MINE; for (Scene& s : p.scenes) if (s.genre >= 9) s.genre = G_MINE; }   // version 1 had nine packs
 }
+static void stockMaterials(Project& p); static void stockImages(Project& p);
+static Project& stockBits() { static Project s; if (s.mats.empty()) { stockMaterials(s); stockImages(s); } return s; }   // the untouched default materials and images
 static void sanitize(Project& p);
 static std::string saveString() { Ar a(true); a.s.reserve(1 << 20); a.s = "TWILIGHT\n"; ioProject(a, P); return a.s; }
 static bool loadString(const std::string& s) {   // leaves P alone when the data is bad
@@ -112,6 +116,7 @@ static bool loadString(const std::string& s) {   // leaves P alone when the data
     bool ok = !a.bad && q->scenes.size() && q->models.size(); if (ok) { sanitize(*q); P = *q; } delete q; return ok;
 }
 static void sanitize(Project& p) {
+    if (p.mats.size() < (size_t)MATS || p.imgs.size() < (size_t)IMGS) { Project& d = stockBits(); while (p.mats.size() < (size_t)MATS) p.mats.push_back(d.mats[p.mats.size()]); while (p.imgs.size() < (size_t)IMGS) p.imgs.push_back(d.imgs[p.imgs.size()]); }   // older projects gain the newer slots
     p.mats.resize(MATS); p.imgs.resize(IMGS); int nm = (int)p.models.size(), ns = (int)p.screens.size();
     auto idx = [](int& v, int n, int dflt) { if (v < 0 || v >= n) v = dflt; };
     for (Material& m : p.mats) idx(m.model, SH_COUNT, 0);
@@ -123,7 +128,7 @@ static void sanitize(Project& p) {
     for (Screen& s : p.screens) for (Widget& w : s.w) { idx(w.type, W_COUNT, W_LABEL); idx(w.anchor, 9, 0); idx(w.icon, ICON_COUNT, 0); idx(w.image, IMGS, 0); idx(w.frame, FR_COUNT, 0); idx(w.action, 6, 0); idx(w.bind, 10, 0); w.st.size = clampf(w.st.size, 4, 200); }
     for (Scene& s : p.scenes) { idx(s.cam, CAM_COUNT, 0); idx(s.hud, ns, -1); s.env.fov = clampf(s.env.fov, 20, 120); for (Entity& e : s.ents) { idx(e.model, nm, -1); idx(e.beh, B_COUNT, 0); idx(e.clip, e.model >= 0 ? (int)p.models[e.model].clips.size() : 0, -1); } }
     idx(p.start, (int)p.scenes.size(), 0);
-    if ((int)p.icons.size() != ICON_COUNT) { p.icons.clear(); for (int i = 0; i < ICON_COUNT; i++) p.icons.push_back(ICONS[i].s); }
+    p.icons.resize(tmin((int)p.icons.size(), ICON_COUNT)); while ((int)p.icons.size() < ICON_COUNT) p.icons.push_back(ICONS[p.icons.size()].s);   // new icons go on the end, so redrawn ones survive
 }
 
 // ------------------------------------------------------------------ primitive meshes, all inside a 1x1x1 box around the origin
@@ -173,9 +178,16 @@ static void buildPrims() {
 
 // ------------------------------------------------------------------ posing and drawing models
 static const Track* findTrack(const Clip& c, int part) { for (const Track& t : c.tracks) if (t.part == part) return &t; return 0; }
+// slope through a key: flat at turning points, even through steady motion, so spins do not pulse. Full turns wrap around.
+static float keySlope(const std::vector<Key>& k, size_t i, int c, int a) {
+    auto g = [&](size_t j) { return c == 0 ? k[j].pos[a] : c == 1 ? k[j].rot[a] : k[j].scl[a]; }; size_t n = k.size(); if (n < 2) return 0; auto d = [&](size_t j) { return (g(j + 1) - g(j)) / tmax(1e-4f, k[j + 1].t - k[j].t); };
+    float turn = fabsf(g(n - 1) - g(0)); bool wrap = c == 1 && turn > 300 && fabsf(turn - floorf(turn / 360 + .5f) * 360) < .5f; if (!wrap && (i == 0 || i == n - 1)) return 0; float p = d(i ? i - 1 : n - 2), q = d(i < n - 1 ? i : 0); return p * q <= 0 ? 0 : 2 * p * q / (p + q);
+}
 static Key sampleTrack(const Track* t, float time) {
     Key r = { time, V(0,0,0), V(0,0,0), V(1,1,1) }; if (!t || t->keys.empty()) return r; const std::vector<Key>& k = t->keys;
-    if (time <= k[0].t) { r = k[0]; return r; } for (size_t i = 0; i + 1 < k.size(); i++) if (time < k[i + 1].t) { float f = smooth(k[i].t, k[i + 1].t, time); r.pos = mix(k[i].pos, k[i + 1].pos, f); r.rot = mix(k[i].rot, k[i + 1].rot, f); r.scl = mix(k[i].scl, k[i + 1].scl, f); return r; }
+    if (time <= k[0].t) { r = k[0]; return r; } for (size_t i = 0; i + 1 < k.size(); i++) if (time < k[i + 1].t) {
+        float h = tmax(1e-4f, k[i + 1].t - k[i].t), f = clampf((time - k[i].t) / h, 0, 1), f2 = f * f, f3 = f2 * f, w = 3 * f2 - 2 * f3, m0 = (f3 - 2 * f2 + f) * h, m1 = (f3 - f2) * h;
+        for (int c = 0; c < 3; c++) { const vec3& p = c == 0 ? k[i].pos : c == 1 ? k[i].rot : k[i].scl; const vec3& q = c == 0 ? k[i + 1].pos : c == 1 ? k[i + 1].rot : k[i + 1].scl; vec3& o = c == 0 ? r.pos : c == 1 ? r.rot : r.scl; for (int a = 0; a < 3; a++) { o[a] = lerpf(p[a], q[a], w); if (p[a] != q[a]) o[a] += keySlope(k, i, c, a) * m0 + keySlope(k, i + 1, c, a) * m1; } } return r; }
     r = k.back(); return r;
 }
 static float clipTime(const Clip& c, float t) { return c.loop ? fmodf(fmodf(t, c.len) + c.len, c.len) : clampf(t, 0, c.len); }
@@ -200,7 +212,7 @@ static float rayBox(vec3 o, vec3 d, const Xf& x, vec3 lo, vec3 hi) {
     for (int a = 0; a < 3; a++) { if (fabsf(ld[a]) < 1e-9f) { if (lo2[a] < lo[a] || lo2[a] > hi[a]) return -1; continue; } float u = (lo[a] - lo2[a]) / ld[a], v = (hi[a] - lo2[a]) / ld[a]; if (u > v) std::swap(u, v); t0 = tmax(t0, u); t1 = tmin(t1, v); } return t0 <= t1 ? t0 : -1;
 }
 
-static const int M_FX = 32, M_FXGLOW = 33, M_GRID = 34;   // materials the engine keeps for itself
+static const int M_FX = MATS, M_FXGLOW = MATS + 1, M_GRID = MATS + 2;   // materials the engine keeps for itself
 static bool matTransparent(int i) { if (i >= MATS) return i != M_GRID; const Material& m = P.mats[i]; return m.model == SH_GHOST || m.model == SH_GLASS || m.model == SH_HOLO || m.model == SH_WATER || m.tint[3] < 0.99f; }
 struct TransChunk { float d; u32 at, n; };
 static std::vector<TransChunk> g_chunks; static std::vector<Vtx> g_transTmp;
@@ -246,8 +258,9 @@ static void fillGlobals(Frame& f, const Env& e, const Post& p, float time) {
 }
 
 // ------------------------------------------------------------------ image generators
-enum { IG_CLEAR, IG_NOISE, IG_CHECKER, IG_BRICK, IG_WOOD, IG_STONE, IG_STATIC, IG_GRADIENT, IG_STRIPES, IG_TILES, IG_SPIRAL, IG_GRASS, IG_METAL, IG_DOTS, IG_ROAD, IG_WALLPAPER, IG_BARK, IG_EYE, IG_COUNT };
-static const char* IGEN_N[] = { "Clear", "Noise", "Checker", "Brick", "Wood", "Stone", "Static", "Gradient", "Stripes", "Tiles", "Spiral", "Grass", "Metal", "Dots", "Road", "Wallpaper", "Bark", "Eye" };
+enum { IG_CLEAR, IG_NOISE, IG_CHECKER, IG_BRICK, IG_WOOD, IG_STONE, IG_STATIC, IG_GRADIENT, IG_STRIPES, IG_TILES, IG_SPIRAL, IG_GRASS, IG_METAL, IG_DOTS, IG_ROAD, IG_WALLPAPER, IG_BARK, IG_EYE, IG_HEX, IG_SCALES, IG_WAVES, IG_CLOUDS, IG_CAMO, IG_MARBLE, IG_CIRCUIT, IG_STARS, IG_CRACKS, IG_RUST, IG_PLAID, IG_ZIGZAG, IG_SHINGLE, IG_PARQUET, IG_LEAVES, IG_FLOWERS, IG_TARGET, IG_WEAVE, IG_BOOKS, IG_MOSAIC, IG_COUNT };
+static const char* IGEN_N[] = { "Clear", "Noise", "Checker", "Brick", "Wood", "Stone", "Static", "Gradient", "Stripes", "Tiles", "Spiral", "Grass", "Metal", "Dots", "Road", "Wallpaper", "Bark", "Eye", "Honeycomb", "Scales", "Waves", "Clouds", "Camouflage", "Marble", "Circuit", "Stars", "Cracks", "Rust", "Plaid", "Zigzag", "Shingles", "Parquet", "Leaves", "Flowers", "Target", "Basket weave", "Books", "Mosaic" };
+static float genMore(int kind, int x, int y, float n, float w, float r, u32 seed);
 static void genImage(Image& im, int kind, const u8* A, const u8* B, u32 seed) {   // blends from color A to color B
     for (int y = 0; y < 64; y++) for (int x = 0; x < 64; x++) {
         float n = tnoise(x / 8.f, y / 8.f, 8, seed) * .5f + tnoise(x / 4.f, y / 4.f, 16, seed + 1) * .3f + tnoise(x / 2.f, y / 2.f, 32, seed + 2) * .2f, w = hashf(x, y, seed), k = 0; float dx = x - 31.5f, dy = y - 31.5f, r = sqrtf(dx * dx + dy * dy), a = atan2f(dy, dx) / (2 * PI) + .5f;
@@ -269,8 +282,34 @@ static void genImage(Image& im, int kind, const u8* A, const u8* B, u32 seed) { 
         case IG_WALLPAPER: { int u = x % 16; float yy = fabsf((float)(y % 32) - 16), c = fabsf((float)u - 8); k = u == 0 ? .7f : (yy + c * 1.6f < 9 && yy + c * 1.6f > 6) || (yy < 2 && c < 2) ? 1.f : .1f * n; break; }
         case IG_BARK: k = tnoise(x / 4.f, y / 16.f, 16, seed) * .7f + w * .3f; k = k < .35f ? 0 : k; break;
         case IG_EYE: k = r < 7 ? 0 : r < 17 ? .35f + .25f * hashf((int)(a * 40), 1, seed) : r < 18.5f ? .1f : 1 - .1f * n; if (r < 7 && dx < -1 && dy < -1 && r < 5) k = 1; break;
-        default: break; }
+        default: k = genMore(kind, x, y, n, w, r, seed); break; }
         k = clampf(k, 0, 1); u8* p = im.px + (y * 64 + x) * 4; for (int c = 0; c < 4; c++) p[c] = (u8)(A[c] + (B[c] - A[c]) * k + .5f);
     }
 }
-static void imageToAtlas(int i) { int ox = (i % 16) * 64, oy = (i / 16) * 64; for (int y = 0; y < 64; y++) memcpy(&R.atlasPx[((size_t)(oy + y) * ATLAS_W + ox) * 4], P.imgs[i].px + y * 256, 256); R.touchAtlas(oy, oy + 64); }
+static float genMore(int kind, int x, int y, float n, float w, float r, u32 seed) {   // the second batch of patterns; all but Target tile
+    auto worley = [&](int per, float& d1, float& d2) { d1 = d2 = 9; float gx = x * per / 64.f, gy = y * per / 64.f; for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) { int cx = (int)gx + i, cy = (int)gy + j, mx = (cx + per) % per, my = (cy + per) % per; float qx = cx + hashf(mx, my, seed) - gx, qy = cy + hashf(mx, my, seed + 7) - gy, d = sqrtf(qx * qx + qy * qy); if (d < d1) { d2 = d1; d1 = d; } else if (d < d2) d2 = d; } };
+    switch (kind) {
+    case IG_HEX: { float d1 = 99, d2 = 99; int id = 0; for (int cy = y / 16 - 1; cy <= y / 16 + 1; cy++) for (int cx = x / 16 - 1; cx <= x / 16 + 2; cx++) { float qx = cx * 16 + ((cy & 1) ? 0.f : 8.f) - x, qy = cy * 16 + 8.f - y, d = sqrtf(qx * qx + qy * qy); if (d < d1) { d2 = d1; d1 = d; id = (cx & 3) + (cy & 3) * 4; } else if (d < d2) d2 = d; } return d2 - d1 < 1.8f ? 1 : .1f + .35f * hashf(id, 2, seed); }
+    case IG_SCALES: { int row = y / 8; float u = (x + (row & 1) * 8) % 16 - 7.5f, v = y % 8 + .5f, q = sqrtf(u * u + v * v); return fabsf(q - 7.6f) < 1 ? 1 : q < 7.6f ? .1f + v * .05f : .5f; }
+    case IG_WAVES: { float k = .5f + .5f * sinf((y + 2.5f * sinf(x * 2 * PI / 32)) * 2 * PI / 16); return k * k * (.8f + .2f * w); }
+    case IG_CLOUDS: return smooth(.38f, .68f, tnoise(x / 16.f, y / 16.f, 4, seed) * .55f + tnoise(x / 8.f, y / 8.f, 8, seed + 1) * .3f + tnoise(x / 4.f, y / 4.f, 16, seed + 2) * .15f);
+    case IG_CAMO: { float q = tnoise(x / 12.8f, y / 12.8f, 5, seed) * .7f + n * .3f; return q < .4f ? 0 : q < .56f ? .45f : 1; }
+    case IG_MARBLE: { float s = 1 - fabsf(sinf((x + y) * PI / 32 + tnoise(x / 16.f, y / 16.f, 4, seed) * 7 + n * 3)); return s * s * s * .9f + .12f * n; }
+    case IG_CIRCUIT: { int u = x % 8, v = y % 8; float h = hashf(x / 8, y / 8, seed); bool on = h < .4f ? v == 3 : h < .75f ? u == 3 : h < .9f ? (u == 3 && v < 4) || (v == 3 && u > 2) : (u - 3) * (u - 3) + (v - 3) * (v - 3) < 6; return on ? 1 : .1f * n; }
+    case IG_STARS: return w > .985f ? 1 : w > .97f ? .45f : .12f * n;
+    case IG_CRACKS: { float a, b; worley(5, a, b); return tmax(1 - smooth(.02f, .13f, b - a + (n - .5f) * .06f), .25f * n); }
+    case IG_RUST: return smooth(.42f, .62f, n) * .85f + .15f * w;
+    case IG_PLAID: return (x % 32 < 12 ? .4f : 0) + (y % 32 < 12 ? .4f : 0) + (x % 32 == 22 || y % 32 == 22 ? .35f : 0) + ((x + y) & 1) * .06f;
+    case IG_ZIGZAG: return ((y + abs(x % 16 - 8)) / 8) & 1 ? 1.f : 0.f;
+    case IG_SHINGLE: { int row = y / 8, xx = (x + (row & 1) * 8) % 64; return xx % 16 == 0 || y % 8 == 7 ? 1 : .1f + .35f * hashf(xx / 16, row, seed) + .15f * w; }
+    case IG_PARQUET: { int cx = x / 8, cy = y / 8, u = x % 8, v = y % 8, d = ((cx - cy) % 4 + 4) % 4; bool m = (d != 2 && v == 0) || (d != 1 && u == 0); if (d == 1) cx--; if (d == 2) cy--; return m ? 1 : .08f + .45f * hashf(cx & 7, cy & 7, seed) + .12f * (d < 2 ? hashf(x / 3, y, seed) : hashf(x, y / 3, seed)); }
+    case IG_LEAVES: { float k = .1f * n; for (int i = 0; i < 16; i++) { float a = hashf(i, 3, seed) * 6.28f, qx = x - hashf(i, 1, seed) * 64, qy = y - hashf(i, 2, seed) * 64; qx -= 64 * floorf(qx / 64 + .5f); qy -= 64 * floorf(qy / 64 + .5f); float u = qx * cosf(a) + qy * sinf(a), v = -qx * sinf(a) + qy * cosf(a); if (u * u / 64 + v * v / 11 < 1) k = fabsf(v) < .6f ? .35f : .55f + .45f * hashf(i, 4, seed); } return k; }
+    case IG_FLOWERS: { float u = (x + y / 32 * 16) % 32 - 15.5f, v = y % 32 - 15.5f, q = sqrtf(u * u + v * v); return q < 2.6f ? .45f : q < 6.5f + 3 * cosf(5 * atan2f(v, u)) ? 1 : .08f * n; }
+    case IG_TARGET: return r > 31 ? 0.f : ((int)(r / 6.3f) & 1) ? 1.f : 0.f;
+    case IG_WEAVE: return .1f + .75f * sinf(((((x / 8 + y / 8) & 1) ? y : x) % 8 + .5f) / 8 * PI) + .1f * w;
+    case IG_BOOKS: { int sh = y / 32, u = x / 5 + sh * 20, v = y % 32; float k = v < 3 ? .05f : v < 4 + 9 * hashf(u, 1, seed) ? 0 : x % 5 == 0 ? .1f : .3f + .7f * hashf(u, 2, seed); return v > 14 && v < 17 && k > .25f ? k * .6f : k; }
+    case IG_MOSAIC: return x % 8 == 0 || y % 8 == 0 ? 0 : .25f + .75f * hashf(x / 8, y / 8, seed);
+    default: return 0; }
+}
+static void slotXY(int i, int& x, int& y) { if (i < 32) { x = i % 16 * 64; y = i / 16 * 64; } else { x = i % 32 * 64; y = 1856 + (i / 32 - 1) * 64; } }   // two rows on top, the rest under the icons
+static void imageToAtlas(int i) { int ox, oy; slotXY(i, ox, oy); for (int y = 0; y < 64; y++) memcpy(&R.atlasPx[((size_t)(oy + y) * ATLAS_W + ox) * 4], P.imgs[i].px + y * 256, 256); R.touchAtlas(oy, oy + 64); }

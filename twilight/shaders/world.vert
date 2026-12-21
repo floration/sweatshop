@@ -14,7 +14,9 @@ layout(location = 5) out vec3 vW;
 void main() {
     uint m = inM.x; vec4 p2 = U.mat[m * 4u + 2u];
     vec3 w = inPos; float t = U.cam.w;
-    if (p2.w > 0.0) w += inN.xyz * p2.w * sin(t * 3.0 + w.y * 4.0 + w.x * 2.0 + w.z) * 0.08;
+    // cloth and plants (shading type 10) lean sideways together, so thin stalks keep their shape; everything else swells in and out
+    if (p2.w > 0.0 && int(p2.x + 0.5) == 10) w.xz += vec2(sin(t * 1.7 + w.y * 1.6 + w.x * 0.6), 0.6 * cos(t * 1.3 + w.y * 1.3 + w.z * 0.6)) * p2.w * 0.05;
+    else if (p2.w > 0.0) w += inN.xyz * p2.w * sin(t * 3.0 + w.y * 4.0 + w.x * 2.0 + w.z) * 0.08;
     vW = w; vRel = w - U.cam.xyz;
     gl_Position = U.vp * vec4(vRel, 1.0);
     vN = inN.xyz; vC = inC; vUV = inUV + p2.yz * t; vM = inM;
