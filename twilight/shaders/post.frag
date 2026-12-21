@@ -1,5 +1,6 @@
 #version 450
 #include "common.glsl"
+layout(set = 0, binding = 6) uniform sampler2D bloomTex;
 layout(location = 0) in vec2 uv;
 layout(location = 0) out vec4 o;
 float n1(float x) { float i = floor(x), f = fract(x); return mix(h12(vec2(i, 1.7)), h12(vec2(i + 1.0, 1.7)), f * f * (3.0 - 2.0 * f)); }
@@ -35,11 +36,7 @@ void main() {
         float dl = texture(sceneTex, q + vec2(px.x, 0)).a, dr = texture(sceneTex, q - vec2(px.x, 0)).a, du = texture(sceneTex, q + vec2(0, px.y)).a, dd = texture(sceneTex, q - vec2(0, px.y)).a;
         float e = abs(dl + dr + du + dd - 4.0 * depth) / max(depth, 0.5); col *= 1.0 - P6.x * smoothstep(0.06, 0.18, e);
     }
-    if (P2.x > 0.0) {
-        vec3 b = vec3(0);
-        for (int i = 0; i < 20; i++) { float a = float(i) * 2.39996; float r = (1.5 + float(i) * 0.8) * k270; vec3 s = texture(sceneTex, q + vec2(cos(a), sin(a)) * r * px).rgb; b += max(s - P2.y, 0.0) / (1.0 + float(i) * 0.12); }
-        col += b * P2.x * 0.09;
-    }
+    if (P2.x > 0.0) col += texture(bloomTex, q).rgb * P2.x;
     col *= P0.x;
     col = (col * (2.51 * col + 0.03)) / (col * (2.43 * col + 0.59) + 0.14);
     col = clamp(col, 0.0, 1.0);
