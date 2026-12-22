@@ -40,7 +40,8 @@ struct PluckStr {
     float modalMass() const { return g.mu * g.L * 0.5f; }
     void tension() { float e = 0; for (int k = 0; k < b.n; k++) { float x = kn[k] * b.s[k] / b.w[k]; e += x * x; } float dT = EAc * e * 0.25f, r = tmin(0.5f * dT / g.T, 0.03f); if (damp != dampT) { damp += (dampT - damp) * 0.25f; if (fabsf(damp - dampT) < 0.5f) damp = dampT; } b.retune(r, damp); }
     // the string is dragged aside by h metres at beta*L and let go
-    void release() { damp = dampT = 0; float h = pVel, ca = cosf(pAng), sa = sinf(pAng); int pn = plane(); for (int i = 0; i < N; i++) { float n = i + 1.0f, x = 2 * h / (n * n * PI * PI * pBeta * (1 - pBeta)) * sinf(n * PI * pBeta) * expf(-::sq(n * PI * pW / g.L) * 0.5f); b.s[i] += b.w[i] * x * ca; b.s[pn + i] += b.w[pn + i] * x * sa; } b.act = b.n; }
+    float slip = 0;   // seconds the fingertip or pick takes to let the string go: a gentle pluck rolls off and leaves out the high modes
+    void release() { damp = dampT = 0; float h = pVel, ca = cosf(pAng), sa = sinf(pAng); int pn = plane(); for (int i = 0; i < N; i++) { float n = i + 1.0f, x = 2 * h / (n * n * PI * PI * pBeta * (1 - pBeta)) * sinf(n * PI * pBeta) * expf(-::sq(n * PI * pW / g.L) * 0.5f - ::sq(b.w[i] * slip) * 0.5f); b.s[i] += b.w[i] * x * ca; b.s[pn + i] += b.w[pn + i] * x * sa; } b.act = b.n; }
     float pullForce(float h) const { return g.T * h / (g.L * (1 - pBeta) * pBeta) * (1 - pBeta); }
 };
 
@@ -68,9 +69,10 @@ struct Fretted : Part {
         else if (e.type == EV_OFF) { for (auto& s : st) if (s.on && fabsf(s.note - e.a) < 0.01f) { s.on = false; s.dampT = 38; s.age = clock; } }
         else if (e.type == EV_PANIC) { for (auto& s : st) { s.on = false; s.b.clear(); s.pull = 0; } }
     }
-    float hMax = 0.0032f, beta0 = 0.18f, width = 0.0015f, noiseK = 1;
+    float hMax = 0.0032f, beta0 = 0.18f, width = 0.0015f, noiseK = 1, slip0 = 1.2e-4f;
     void pluck(PluckStr& s, float v) {   // no two plucks land in the same place, at the same angle or with the same bite
-        s.pBeta = clampf((beta0 * (1 + 0.07f * rndG(rs))) * scale / s.g.L, 0.03f, 0.48f); s.pW = width * (1.5f - 0.75f * v) * (1 + 0.12f * rndG(rs)); s.pAng = 0.45f + 0.18f * rndG(rs); s.pVel = hMax * (0.12f + 0.88f * v * v) * (1 + 0.05f * rndG(rs)) * tmin(1.0f, sqrtf(s.g.L / scale) * 1.05f);
+        // velocity: pulled further, nearer the bridge, let go faster. At 0.7 everything sits where it was matched with the recordings
+        s.slip = slip0 * tmax(0.0f, 0.7f - v) / 0.7f; s.pBeta = clampf((beta0 * (1.25f - 0.357f * v) * (1 + 0.07f * rndG(rs))) * scale / s.g.L, 0.03f, 0.48f); s.pW = width * (1.5f - 0.75f * v) * (1 + 0.12f * rndG(rs)); s.pAng = 0.45f + 0.18f * rndG(rs); s.pVel = hMax * 0.551f * (0.08f + 0.92f * powf(v / 0.7f, 1.8f)) * (1 + 0.05f * rndG(rs)) * tmin(1.0f, sqrtf(s.g.L / scale) * 1.05f);
         s.pullN = (int)(SR * lerpf(0.006f, 0.0025f, v)); s.pull = s.pullN; s.F0 = s.pullForce(s.pVel) * cosf(s.pAng); s.nzA = noiseK * s.F0 * 0.05f; s.b.act = s.b.n;
     }
     // returns the static pull and the scrape as force at the bridge; advances the pick
@@ -97,7 +99,7 @@ struct Acoustic : Fretted {
     Bank body, echo; float xb[CHUNK] = {};   // echo: the same body moved only by the played strings, so the idle strings can answer it without a feedback loop
     float gain = 1, rest = 1; int idle = 0; Biquad shp;   // rest: how firmly the hands lie on the strings that aren't playing
     Acoustic(u32 seed, const Mat& mm, int type = BOX_STEEL) {
-        const BoxSpec& X = BOX[type]; rest = type == BOX_UPRIGHT ? 14.0f : 1.0f; Mat m = mm; for (int i = 0; i <= AG_GAIN; i++) m[i] = mm[X.mat + i]; rs = seedOf(seed, X.seed); mt = m; setup(X.st, X.ns, X.scale, X.frets, m[AG_QTE], m[AG_QVE]); beta0 = m[AG_POS]; width = m[AG_WIDTH]; hMax = X.hMax; noiseK = m[AG_NOISE];
+        const BoxSpec& X = BOX[type]; rest = type == BOX_UPRIGHT ? 14.0f : 1.0f; slip0 = type == BOX_UPRIGHT ? 6.0e-4f : type == BOX_NYLON ? 1.6e-4f : 1.2e-4f; Mat m = mm; for (int i = 0; i <= AG_GAIN; i++) m[i] = mm[X.mat + i]; rs = seedOf(seed, X.seed); mt = m; setup(X.st, X.ns, X.scale, X.frets, m[AG_QTE], m[AG_QVE]); beta0 = m[AG_POS]; width = m[AG_WIDTH]; hMax = X.hMax; noiseK = m[AG_NOISE];
         struct Md { float f, q, g, rad; }; std::vector<Md> md; const float a = X.a, b = X.b, Dx = 180, Dy = 60, H = 60, rho = X.rho, S = a * b * 0.92f; auto F = [&](float m, float n) { return sqrtf(Dy * powf(m / a, 4) + 2 * H * sq(m * n / (a * b)) + Dx * powf(n / b, 4)); }; const float f11 = F(1, 1);
         const float Q = m[AG_BODYQ], tilt = m[AG_TILT];
         auto plate = [&](float base, float drive, float mass, int maxM, float radK) { for (int i = 1; i <= maxM; i++) for (int n = 1; n <= maxM; n++) { float f = base * powf(F((float)i, (float)n) / f11, 0.86f) * (1 + 0.025f * rndG(rs)); if (f > 9000) continue; float sh = sinf(i * PI * (0.53f + 0.008f * rndG(rs))) * sinf(n * PI * (0.36f + 0.01f * rndG(rs))) + 0.06f * rndG(rs);
@@ -119,7 +121,7 @@ struct Acoustic : Fretted {
         clock += N; float F[CHUNK] = {}, Fon[CHUNK] = {}, ex[CHUNK], sc[CHUNK], zero[CHUNK] = {}; bool live = false;
         for (auto& s : st) {
             bool held = s.pull > 0; pickStep(s, ex, sc, N); memset(ex, 0, sizeof ex); const float* f[2] = { sc, s.on ? zero : xb };
-            if (held && s.pull == 0) for (int k = 0; k < body.n; k++) if (body.live(k)) body.s[k] += s.F0 * body.in[0][k] * SR / body.w[k];
+            if (held && s.pull == 0) for (int k = 0; k < body.n; k++) if (body.live(k)) body.s[k] += s.F0 * body.in[0][k] * SR / body.w[k] * expf(-sq(body.w[k] * s.slip) * 0.5f);
             // (above) the pull had already bent the top; letting go releases that too. Below: fingers and palm quieten what isn't played
             if (s.pull > 0) s.dampT = 250; else if (s.on) s.dampT = 0; else if (s.dampT == 0) s.dampT = rest; else if (s.dampT > rest * 1.5f && clock - s.age > SR / 2) { int i = (int)(&s - &st[0]); if (s.fret > 0) rebuild(i, 0, sp[i].note); s.dampT = rest; }
             s.tension(); float g[CHUNK] = {}; float* fo[1] = { g }; s.b.run(f, fo, N); for (int i = 0; i < N; i++) { g[i] += ex[i] + sc[i] * 0.8f; F[i] += g[i]; if (s.on || s.pull > 0) Fon[i] += g[i]; } if ((clock & 1023) < N) s.b.prune(1e-9f); live |= s.on || s.pull > 0;
@@ -161,7 +163,7 @@ struct Amp {
 struct Electric : Fretted {
     bool bass; Amp amp; Biquad coil; float dead0 = 0.0006f, dcx = 0, gain = 1, pup = 0.06f, sens = 1; int idle = 0; AmpSet as;
     Electric(bool isBass, u32 seed, const Mat& m) : bass(isBass) {
-        rs = seedOf(seed, isBass ? 202 : 201); mt = m; int o = isBass ? BG_QTE - EG_QTE : 0; setup(isBass ? BAS : ELE, isBass ? 4 : 6, isBass ? 0.864f : 0.648f, 22, m[EG_QTE + o], m[EG_QVE + o]); beta0 = m[EG_POS + o]; width = m[EG_WIDTH + o]; hMax = isBass ? 0.0045f : 0.0024f; pup = m[EG_PUP + o]; noiseK = isBass ? 0.15f : 0.5f;
+        rs = seedOf(seed, isBass ? 202 : 201); mt = m; int o = isBass ? BG_QTE - EG_QTE : 0; setup(isBass ? BAS : ELE, isBass ? 4 : 6, isBass ? 0.864f : 0.648f, 22, m[EG_QTE + o], m[EG_QVE + o]); beta0 = m[EG_POS + o]; width = m[EG_WIDTH + o]; hMax = isBass ? 0.0045f : 0.0024f; pup = m[EG_PUP + o]; noiseK = isBass ? 0.15f : 0.5f; if (isBass) slip0 = 2.5e-4f;
         float Lc = isBass ? 5.0f : 3.4f, Cc = isBass ? 700e-12f : 560e-12f; coil.lp(1.0f / (TAU * sqrtf(Lc * Cc)), isBass ? 1.1f : 1.9f); amp.init(isBass, m[EG_LOW + o], m[EG_PRES + o], m[EG_ROLL + o], seed); gain = m[EG_GAIN + o]; as.drive = m[EG_DRIVE + o]; as.bass = m[EG_BASS + o]; as.mid = m[EG_MID + o]; as.treble = m[EG_TREB + o]; dead0 = m[EG_DEAD + o]; amp.apply(as); for (int i = 0; i < ns; i++) rebuild(i, 0, sp[i].note);
     }
     void rebuild(int i, float fr, float nt) override {
@@ -207,7 +209,7 @@ struct Piano : Part {
             int k = (int)(e.a + 0.5f) - 21; while (k < 0) k += 12; while (k > 87) k -= 12; Vo* v = 0; for (auto& x : vo) if (x.act && x.key == k) v = &x; if (!v) { int old = 0x7fffffff; for (auto& x : vo) { if (!x.act) { v = &x; break; } int a = x.age + (x.down ? 1 << 28 : 0); if (a < old) { old = a; v = &x; } } build(*v, k); }
             v->act = true; v->down = true; v->age = clock; v->quietN = 0; v->b.act = v->b.n; v->b.retune(0, 0); v->damp = 0;
             // hammer: 9 g of felt-covered wood in the middle of the keyboard, stiffer and lighter towards the top; felt hardens as it compresses
-            static const float KK[3] = { 15, 39, 75 }, Mh[3] = { 4.9e-3f, 2.97e-3f, 2.2e-3f }, Kh[3] = { 8.60f, 9.65f, 12.0f }, Ph[3] = { 2.3f, 2.5f, 3.0f }; float kf = (float)k, vel = clampf(e.b, 0.02f, 1); Tip t = { ip(KK, Mh, 3, kf), powf(10, ip(KK, Kh, 3, kf)) * mt[PN_HARD] * (1 + 0.08f * rndG(rs)), ip(KK, Ph, 3, kf), -0.10f }; float v0 = (0.35f + 5.2f * powf(vel, 1.7f)) * (1 + 0.02f * rndG(rs));
+            static const float KK[3] = { 15, 39, 75 }, Mh[3] = { 4.9e-3f, 2.97e-3f, 2.2e-3f }, Kh[3] = { 8.60f, 9.65f, 12.0f }, Ph[3] = { 2.3f, 2.5f, 3.0f }; float kf = (float)k, vel = clampf(e.b, 0.02f, 1); Tip t = { ip(KK, Mh, 3, kf), powf(10, ip(KK, Kh, 3, kf)) * mt[PN_HARD] * powf(vel / 0.7f, 0.8f) * (1 + 0.08f * rndG(rs)), ip(KK, Ph, 3, kf), -0.10f }; float v0 = (0.35f + 5.2f * powf(vel, 1.7f)) * (1 + 0.02f * rndG(rs));
             StrGeo g = geo(k); float m = g.mu * g.L * 0.5f; int N = 0; std::vector<float> w, s, gg; float al = kf < 39 ? 0.12f : lerpf(0.12f, 0.065f, clampf((kf - 39) / 36, 0, 1)); float f0 = noteHz(21.0f + k), B = strB(g); while (N < 160 && f0 * (N + 1) < 40000) { float h = N + 1.0f; w.push_back(TAU * f0 * h * sqrtf(1 + B * h * h)); s.push_back(3); gg.push_back(sq(sinf(h * PI * al)) * expf(-sq(h * PI * 0.003f / g.L)) / m); N++; }
             v->hN = contactSolve(w.data(), s.data(), gg.data(), N, t, v0, v->F, 640, 4); v->hP = 0; knA = tmax(knA, mt[PN_KNOCK] * v0 * 3.0f);
         } else if (e.type == EV_OFF) { for (auto& x : vo) if (x.act && x.key == (int)(e.a + 0.5f) - 21) x.down = false; }
@@ -236,13 +238,13 @@ struct Tine : Part {
             int k = clampi((int)(e.a + 0.5f), 28, 100); Vo* v = 0; for (auto& x : vo) if (x.act && x.key == k) v = &x; if (!v) { int old = 0x7fffffff; for (auto& x : vo) { if (!x.act) { v = &x; break; } if (x.age < old) { old = x.age; v = &x; } } memset(v->c, 0, sizeof v->c); memset(v->s, 0, sizeof v->s); }
             u32 ks = seedOf(k, 77); float f = noteHz((float)k) * powf(2, rndG(ks) * 1.5f / 1200), hi = (k - 28) / 72.0f; static const float R[5] = { 1, 6.27f, 17.55f, 1.0016f, 34.4f }; const float od = mt[RH_ODEC], bl = clampf(mt[RH_BELL] * expf(mt[RH_BELLHI] * (hi - 0.35f)), 0.01f, 8.0f); const float D[5] = { mt[RH_DEC] * (0.9f + 1.5f * hi), (9 + 30 * hi) * od, (26 + 50 * hi) * od, mt[RH_DEC] * (0.45f + 2 * hi), 70 * od }; float m = lerpf(3.2e-3f, 0.6e-3f, sqrtf(hi)); const float ph[5] = { 0.55f, 0.75f * bl, 0.55f * bl, 0.30f, 0.3f * bl };
             float w[5], sg[5], g[5]; v->n = 0; for (int i = 0; i < 5; i++) { float ff = f * R[i] * (i == 1 || i == 2 ? 1 + 0.012f * rndG(ks) : 1); if (ff > SR * 0.42f) { v->cr[i] = v->sr[i] = 0; v->w[i] = 1; v->in[i] = 0; w[i] = TAU * ff; sg[i] = 100; g[i] = 0; continue; } v->w[i] = w[i] = TAU * ff; sg[i] = D[i]; float r = expf(-D[i] * TS); v->cr[i] = r * cosf(w[i] * TS); v->sr[i] = r * sinf(w[i] * TS); v->in[i] = ph[i] * TS / m; g[i] = ph[i] * ph[i] / m; }
-            float vel = clampf(e.b, 0.02f, 1); Tip t = { 0.011f * (1 - 0.5f * hi), 2.2e6f * mt[RH_HARD] * powf(10, hi * 1.2f), 1.9f, -0.2f }; v->hN = contactSolve(w, sg, g, 5, t, 0.15f + 1.5f * vel * vel, v->F, 512, 4); v->hP = 0; v->key = k; v->act = v->down = true; v->age = clock; v->dm = 1; v->off = mt[RH_OFF] * expf(mt[RH_OFFHI] * (hi - 0.35f)) * (1 + 0.15f * rndG(ks)); v->kd = 1.0f;
+            float vel = clampf(e.b, 0.02f, 1); Tip t = { 0.011f * (1 - 0.5f * hi), 2.2e6f * mt[RH_HARD] * powf(10, hi * 1.2f) * powf(vel / 0.7f, 0.6f), 1.9f, -0.2f }; v->hN = contactSolve(w, sg, g, 5, t, 0.15f + 1.5f * vel * vel, v->F, 512, 4); v->hP = 0; v->key = k; v->act = v->down = true; v->age = clock; v->dm = 1; v->off = mt[RH_OFF] * expf(mt[RH_OFFHI] * (hi - 0.35f)) * (1 + 0.15f * rndG(ks)); v->kd = 1.0f;
         } else if (e.type == EV_OFF) { for (auto& v : vo) if (v.act && v.key == (int)(e.a + 0.5f)) v.down = false; } else if (e.type == EV_PEDAL) ped = e.a > 0.5f; else if (e.type == EV_PANIC) { for (auto& v : vo) v.act = false; }
     }
     bool chunk(float* const* o, int N) override {
         clock += N; float e[CHUNK] = {}; bool live = false; const float ig = 1 / mt[RH_GAP]; for (auto& v : vo) { if (!v.act) continue; live = true; float dm = (v.down || ped) ? 1 : 0.9990f; float en = 0; for (int i = 0; i < N; i++) { float F = v.hP < v.hN ? v.F[v.hP++] : 0, x = 0, vl = 0; for (int k = 0; k < 5; k++) { float c = (v.c[k] + F * v.in[k]) * dm, s = v.s[k] * dm; v.c[k] = v.cr[k] * c - v.sr[k] * s; v.s[k] = v.cr[k] * s + v.sr[k] * c; vl += v.c[k]; x += v.s[k] / v.w[k]; }
             // the pole piece is a blunt wedge: flux falls off quickly on either side, so big swings bend the wave
             float u = (x + v.off) * ig, q = 1 + u * u; e[i] += -vl * 2 * u / (q * q) * 0.35f; en += vl * vl; } if (en < 1e-9f && v.hP >= v.hN) v.act = false; }
-        for (int i = 0; i < N; i++) e[i] = coil.run(hpf.hp(e[i])); float p[CHUNK] = {}; amp.run(e, p, N); float pk = 0; for (int i = 0; i < N; i++) { o[0][i] = p[i] * gain; pk = tmax(pk, fabsf(p[i])); } if (live || pk > 1e-3f) idle = 0; else idle++; return idle < 400;
+        const float pad = 0.35f; for (int i = 0; i < N; i++) e[i] = coil.run(hpf.hp(e[i])) * pad; float p[CHUNK] = {}; amp.run(e, p, N); float pk = 0; for (int i = 0; i < N; i++) { o[0][i] = p[i] * gain / pad;   /* the pad leaves the amp room for hard notes */ pk = tmax(pk, fabsf(p[i])); } if (live || pk > 1e-3f) idle = 0; else idle++; return idle < 400;
     }
 };

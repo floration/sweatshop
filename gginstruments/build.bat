@@ -20,6 +20,9 @@ for %%f in (shaders\*.vert shaders\*.frag) do (
   "%GLSLC%" --target-env=vulkan1.3 -O -mfmt=c -o "src\spv\%%~nxf.inc" "%%f" || goto shaderfail
 )
 :compiler
+rem if someone is running the program its file can't be overwritten, but it can be renamed: their session carries on undisturbed
+if exist obj\inuse_*.exe del /q obj\inuse_*.exe >nul 2>nul
+for %%f in (gginstruments.exe gginstruments_prebuilt.exe) do if exist %%f (2>nul (>>%%f (call )) || (echo %%f is in use, moving the old one aside & move /y %%f obj\inuse_%%~nf_%RANDOM%.exe >nul))
 where cl >nul 2>nul && goto msvc
 set "VSI=%ProgramFiles(x86)%\Microsoft Visual Studio\Installer"
 if not exist "%VSI%\vswhere.exe" goto gcc
@@ -48,13 +51,19 @@ if errorlevel 1 (echo BUILD FAILED & exit /b 1)
 set "FITARGS="
 if exist fit.req set /p FITARGS=<fit.req
 if exist fit.req (start "" /wait gginstruments.exe --fit %FITARGS% & type obj\fit.txt & del fit.req)
-rem study.req: what each bowed or blown note does over time
-if exist study.req (start "" /wait gginstruments.exe --study & type obj\study.txt & del study.req)
-rem the comparison and the demo mixes don't touch each other's files, so they run side by side; shots.req measures speed and runs alone
+rem study.req: what each bowed or blown note does over time, or with "wires" in it, how soft strokes reach the snare wires
+set "STUDY="
+if exist study.req set /p STUDY=<study.req
+if exist study.req (start "" /wait gginstruments.exe --study %STUDY% & type obj\study.txt & del study.req)
+rem dynamics.req: every instrument from soft to hard, next to real soft and loud takes
+rem these reports and the demo mixes don't touch each other's files, so they run side by side; shots.req measures speed and runs alone
 set "JOBS="
-if exist compare.req set "JOBS='--compare'"
-if exist mixes.req if defined JOBS (set "JOBS=%JOBS%,'--mixes'") else set "JOBS='--mixes'"
+if exist compare.req set "JOBS=,'--compare'"
+if exist dynamics.req set "JOBS=%JOBS%,'--dynamics'"
+if exist mixes.req set "JOBS=%JOBS%,'--mixes'"
+if defined JOBS set "JOBS=%JOBS:~1%"
 if defined JOBS powershell -NoProfile -Command "$p = %JOBS% | ForEach-Object { Start-Process .\gginstruments.exe $_ -PassThru }; $p | Wait-Process"
+if exist dynamics.req (type obj\dynamics.txt & del dynamics.req)
 if exist compare.req (type obj\compare.txt & del compare.req)
 if exist mixes.req (type obj\mixes.txt & del mixes.req)
 if exist shots.req (start "" /wait gginstruments.exe --shots & type obj\shots.txt & del shots.req)

@@ -103,7 +103,9 @@ struct ProbeBank {
 // angular frequency w, decay sig and phi^2/m at the contact point. Both sides move, so the contact time, the bounces and the
 // brightness all come out of the materials. F receives the force at 48 kHz; the return value is its length.
 struct Tip { float M, K, p, loss; };
+static thread_local int t_finer = 1;   // for checking: a blow worked out in finer steps has to sound the same, or it is the arithmetic that's being heard
 static int contactSolve(const float* w, const float* sig, const float* g, int n, Tip t, float v0, float* F, int maxN, int os = 4) {
+    os *= t_finer;
     static thread_local std::vector<float> c, s, cr, sr, gd, gw; const int given = n; n = (n + 7) & ~7; for (auto* v : { &c, &s, &cr, &sr, &gd, &gw }) v->assign(n, 0); const float dt = TS / os; const float wmax = 0.9f * PI / dt;
     for (int k = 0; k < given; k++) if (g[k] > 0 && w[k] < wmax) { float r = expf(-sig[k] * dt); cr[k] = r * cosf(w[k] * dt); sr[k] = r * sinf(w[k] * dt); gd[k] = g[k] * dt; gw[k] = 1.0f / w[k]; }
     float x = 0, v = v0, u = 0, pu = 0; int away = 0, last = 0; memset(F, 0, maxN * sizeof(float));
