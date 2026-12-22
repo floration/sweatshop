@@ -47,7 +47,7 @@ struct Renderer {
     static const int FIF = 2, MAXUP = 72, MIPS = 6; static const VkDeviceSize ENT_BYTES = 24 << 20, UI_BYTES = 6 << 20, UPSZ = CV + 512;
     struct Buf { VkBuffer b; VkDeviceMemory m; u8* p; VkDeviceSize size; }; struct Img { VkImage i; VkDeviceMemory m; VkImageView v; };
     HMODULE dll; VkInstance inst; VkPhysicalDevice pd; VkDevice dev; VkQueue q; u32 qf; VkSurfaceKHR surf; VkPhysicalDeviceProperties props; VkPhysicalDeviceMemoryProperties mp; HWND hwnd;
-    VkSwapchainKHR sc = 0; VkFormat scFmt; VkExtent2D scExt = {}, in = {}; std::vector<VkImage> scImg; std::vector<VkImageView> scView; std::vector<VkSemaphore> semDone; bool dirty = false, vsync = true; int pixel = 2;
+    VkSwapchainKHR sc = 0; VkFormat scFmt; VkExtent2D scExt = {}, in = {}; std::vector<VkImage> scImg; std::vector<VkImageView> scView; std::vector<VkSemaphore> semDone; bool dirty = false, vsync = true; int pixel = 1;
     VkCommandPool pool[FIF]; VkCommandBuffer cb[FIF]; VkFence fence[FIF]; VkSemaphore semAcq[FIF]; int fr = 0; u64 frameNo = 0;
     Buf entB[FIF], uiB[FIF], ubo[FIF], upB[FIF], readback = {}; Img depth = {}, scene = {}, vol, coarse, light, tex; VkImageView sceneM0 = 0; char shotPath[512] = ""; bool canGrab = false;
     VkPipelineLayout pl; VkDescriptorSetLayout dsl; VkDescriptorPool dpool; VkDescriptorSet ds[FIF]; VkSampler sNear, sLight, sLin; VkPipeline pWorld, pEnt, pTrans, pPost, pUi, pLight;

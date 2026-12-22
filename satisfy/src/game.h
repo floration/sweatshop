@@ -6,7 +6,7 @@
 #include <map>
 
 struct Input { bool key[256], pressed[256]; bool lmb, rmb, lmbHit, rmbHit, captured; int wheel; float mdx, mdy, mx, my; void endFrame() { memset(pressed, 0, sizeof pressed); lmbHit = rmbHit = false; wheel = 0; mdx = mdy = 0; } };
-struct Settings { float sens = 1, fov = 78, vol = 0.7f, music = 0.6f; int pixel = 2, vsync = 1, full = 0, bob = 1; };
+struct Settings { float sens = 1, fov = 78, vol = 0.7f, music = 0.6f; int pixel = 1, vsync = 1, full = 0, bob = 1; };
 
 struct Mach { u8 type, dir; int x, y, z; Stack s[30]; float t, t2, pow; u16 recipe; int net, boreY, boreI, state; bool alive; };
 struct Elev { int x, z; float y, v; int dir; };
