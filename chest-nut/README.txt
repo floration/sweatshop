@@ -68,7 +68,8 @@ ART, FONT AND COLORS
   tools\junk.py, body and monster parts in tools\guts.py ("-- wear_food" ...).
   More gems, jewels, playing cards (face down), scrolls and books are in
   tools\library.py ("-- wear_gem wear_jewel wear_card wear_scroll wear_book").
-  30 mythical cubes, boxes and small chests are in tools\cubes.py ("-- wear_cube").
+  30 mythical cubes, boxes and small chests are in tools\cubes.py ("-- wear_cube"),
+  30 dolls (porcelain, voodoo, straw and so on) in tools\dolls.py ("-- wear_doll").
   Click the good ones, then "Copy my picks" (src\picks.js).
   Drop a .ttf, .otf or .zip on the page to try another font until you reload, or
   run "build.bat fonts" to put every font from uploads\ in that list.

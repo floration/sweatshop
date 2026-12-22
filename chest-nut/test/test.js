@@ -70,8 +70,8 @@ ready.then(async ok => {
     devGo('items'); toggleDev(true); pickPage.querySelector('[data-pick]').click();
     const wait = setInterval(() => { for (let i = 0; i < 1.5e7; i++) busy = (busy * 31 + i) | 0; }, 10);
     await Promise.all([...pickPage.querySelectorAll('img')].map(i => i.decode())); clearInterval(wait);
-    const some = { items2: 'dagger sword bigsword', items3: 'ring amulet belt mat', items4: 'helmet shoes', items5: 'smallshield largeshield', items6: 'food spice dust organic', items7: 'ingot scrap mech craft', items8: 'body monster', items9: 'leather metal', items11: 'robe', items12: 'cube',items10: 'gem jewel card scroll book' }[scene];
-    if (scene === 'items11' || scene === 'items12') pickPage.querySelector('[data-big="3"]').click();
+    const some = { items2: 'dagger sword bigsword', items3: 'ring amulet belt mat', items4: 'helmet shoes', items5: 'smallshield largeshield', items6: 'food spice dust organic', items7: 'ingot scrap mech craft', items8: 'body monster', items9: 'leather metal', items11: 'robe', items12: 'cube', items13: 'doll',items10: 'gem jewel card scroll book' }[scene];
+    if (/^items1[123]$/.test(scene)) pickPage.querySelector('[data-big="3"]').click();
     if (some) { devEl.style.cssText = 'top:0;left:0;width:1000px;max-height:none'; for (const e of pickPage.querySelectorAll('[data-group]')) e.hidden = !some.split(' ').includes(e.dataset.group); }
   }
   if (scene === 'pull') {                               // dev items in the bag, worn, on the ground and one on the cursor
