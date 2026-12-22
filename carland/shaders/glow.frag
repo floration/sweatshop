@@ -12,9 +12,9 @@ void main() {
         // smoke: c.r carries the alpha (it interpolates, so puffs fade at the rim), c.g the grey level, c.b a warm tint
         // max: at a multisampled rim these come out a hair under zero, and a power of that is NaN, which the bloom blows up into a white blob
         vec3 g = pow(max(c, vec3(0.0)), vec3(1.0 / 2.2));
-        float a = g.r * float(mat - 128) / 127.0;
+        float s = clamp(c.r, 0.0, 1.0), a = s * s * (3.0 - 2.0 * s) * float(mat - 128) / 127.0;   // soft all the way out, so the puff's eight corners never show
         vec3 tint = mix(vec3(g.g), vec3(0.75, 0.6, 0.42) * g.g * 1.3, g.b);
-        vec3 light = v.sunCol.rgb * 0.5 + mix(v.fogCol.rgb, v.skyTop.rgb, 0.5) * v.sun.w * 1.2 + vec3(0.04);
+        vec3 light = v.sunCol.rgb * 0.14 + mix(v.fogCol.rgb, v.skyTop.rgb, 0.5) * v.sun.w * 0.7 + vec3(0.03);   // it isn't shadowed, so keep it dim enough not to glow in the shade
         vec3 col = mix(tint * light, horizonCol(rel / max(d, 1e-3)), f);
         o = vec4(col * a, a);
     }

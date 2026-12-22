@@ -59,7 +59,7 @@ static void damageCar(Car& c, vec3 at, float impact, bool invuln) {
 static vec3 bonnet(const Car& c) { return c.p + c.fwd() * (CARS[c.id].len * 0.36f) + c.up() * 0.55f; }
 static void damageSmoke(const Car& c, float dt) {
     if (c.hp > 55) return; float k = (55 - c.hp) / 55; vec3 at = bonnet(c);
-    if (rnd() < dt * (4 + 18 * k)) spawnPart(0, at + V(rnd(-0.3f, 0.3f), 0, rnd(-0.3f, 0.3f)), c.v * 0.4f + V(rnd(-0.5f, 0.5f), rnd(1, 2.5f), rnd(-0.5f, 0.5f)), rnd(1.0f, 2.0f), 0.5f + k * 0.4f, V(0.6f - k * 0.4f, 0, 0));
+    if (rnd() < dt * (2 + 8 * k)) spawnPart(0, at + V(rnd(-0.3f, 0.3f), 0, rnd(-0.3f, 0.3f)), c.v * 0.4f + V(rnd(-0.5f, 0.5f), rnd(1, 2.5f), rnd(-0.5f, 0.5f)), rnd(0.8f, 1.5f), 0.3f + k * 0.3f, V(0.6f - k * 0.4f, 0, 0));
 }
 static void damageFire(const Car& c) { if (c.hp < 20 && c.hp > 0) glowDisc(bonnet(c) + V(rnd(-0.2f, 0.2f), rnd(0, 0.3f), rnd(-0.2f, 0.2f)), 0.5f + rnd() * 0.3f, V(1.0f, 0.45f, 0.1f), 30); }
 
@@ -259,7 +259,7 @@ static void copUpdate(float dt) {
     for (size_t i = 0; i < g_ag.size();) {
         Agent& a = g_ag[i]; if (a.role != ROLE_COP) { i++; continue; }
         vec3 d = a.car.p - g_pc.p; float dist = len(d); if (a.burnT > 0) a.burnT += dt;
-        if (a.car.hp <= 0 && a.burnT <= 0) { a.burnT = 0.001f; sparks(a.car.p, V(0, 1, 0), 30); A.at(S_HIT, a.car.p - g_cam.pos, F.r, 0.8f); for (int k = 0; k < 20; k++) spawnPart(0, a.car.p + V(rnd(-1, 1), rnd(0, 1), rnd(-1, 1)), V(rnd(-2, 2), rnd(2, 6), rnd(-2, 2)), rnd(1.5f, 3), rnd(1, 1.6f), V(0.22f, 0, 0)); if (H.pursuit) toast("COP CAR WRECKED", "", ORANGE, 0, 1.6f); }
+        if (a.car.hp <= 0 && a.burnT <= 0) { a.burnT = 0.001f; sparks(a.car.p, V(0, 1, 0), 30); A.at(S_HIT, a.car.p - g_cam.pos, F.r, 0.8f); for (int k = 0; k < 10; k++) spawnPart(0, a.car.p + V(rnd(-1, 1), rnd(0, 1), rnd(-1, 1)), V(rnd(-2, 2), rnd(2, 6), rnd(-2, 2)), rnd(1.2f, 2.2f), rnd(0.8f, 1.2f), V(0.22f, 0, 0)); if (H.pursuit) toast("COP CAR WRECKED", "", ORANGE, 0, 1.6f); }
         bool gone = (a.burnT > 9 && dist > 60) || a.burnT > 25 || dist > (H.pursuit ? 700.0f : 520.0f) || (a.stuckT > 14 && dist > 80) || (a.car.upsideT > 4 && dist > 60) || a.car.p.y < -20 || (have >= want && dist > 220);
         if (gone) { g_ag[i] = g_ag.back(); g_ag.pop_back(); continue; }
         bool live = a.burnT <= 0 && a.car.hp > 0; a.chasing = H.pursuit && live;

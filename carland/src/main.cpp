@@ -379,13 +379,13 @@ static void carEffects(const Car& c, float dt) {
     float spd = c.speed();
     for (int w = 0; w < 4; w++) {
         if (!c.contact[w]) continue; float sl = c.slip[w]; bool dusty = !c.onRoad && spd > 6;
-        if (sl < 0.3f && !dusty) continue;
-        float chance = (sl > 0.3f ? sl * (c.onRoad ? 26 : 11) : 0) + (dusty ? spd * 0.12f : 0); if (rnd() > chance * dt) continue;
+        if (sl < 0.4f && !dusty) continue;
+        float chance = (sl > 0.4f ? sl * (c.onRoad ? 10 : 5) : 0) + (dusty ? spd * 0.05f : 0); if (rnd() > chance * dt) continue;
         vec3 wp = c.p + qrot(c.q, c.wheelLocal(w)) - c.up() * (c.st.Ls * 0.62f + c.st.wheelR * 0.8f);
         GroundHit g; groundAt(WLD, wX(wp.x), wZ(wp.z), g, c.p.y); vec3 col = V(0.85f, 0, 0); float size = 0.7f;
         if (g.surf == SF_ROAD || g.surf == SF_CONCRETE) col = V(0.9f, 0, 0); else if (g.surf == SF_SAND) { col = V(0.8f, 1, 0); size = 0.75f; } else if (g.surf == SF_DIRT) { col = V(0.62f, 1, 0); size = 0.7f; } else if (g.surf == SF_SNOW) { col = V(0.98f, 0, 0); size = 0.7f; } else { col = V(0.6f, 0.6f, 0); size = 0.55f; }
-        if (sl < 0.3f) size *= 0.7f;   // plain dust trails stay low and thin; slides throw the big clouds
-        spawnPart(g.road ? 0 : 1, wp + V(0, 0.2f, 0), c.v * 0.15f + V(rnd(-0.8f, 0.8f), rnd(0.4f, 1.4f), rnd(-0.8f, 0.8f)), rnd(1.2f, 2.4f), size, col);
+        size *= sl < 0.4f ? 0.45f : 0.65f;   // plain dust trails stay lower and thinner than a slide's
+        spawnPart(g.road ? 0 : 1, wp + V(0, 0.1f, 0), c.v * 0.15f + V(rnd(-0.6f, 0.6f), rnd(0.2f, 0.9f), rnd(-0.6f, 0.6f)), rnd(0.7f, 1.4f), size, col);
     }
 }
 static void partsUpdate(float dt) {
@@ -408,7 +408,7 @@ static void knockProps(Car& c, bool player) {
             float lift = p.kind == PR_HAY ? 0.12f : 0.2f; pd.v = c.v * (p.kind == PR_HAY ? 0.95f : 1.25f) + n * (2 + spd * 0.15f) + V(rnd(-1, 1), 2 + spd * lift, rnd(-1, 1));
             pd.w = V(rnd(-1, 1), rnd(-1, 1), rnd(-1, 1)) * (2 + spd * 0.35f); g_pdyn[key] = pd;
             c.v = c.v * (1 - PROP_MASS[p.kind] * clampf(1400 / c.st.mass, 0.1f, 1.6f));
-            if (p.kind == PR_HAY) for (int q = 0; q < 14; q++) spawnPart(1, pp + V(rnd(-0.6f, 0.6f), rnd(-0.3f, 0.6f), rnd(-0.6f, 0.6f)), c.v * 0.4f + V(rnd(-2, 2), rnd(1, 4), rnd(-2, 2)), rnd(0.6f, 1.4f), 0.35f, V(0.85f, 1, 0));
+            if (p.kind == PR_HAY) for (int q = 0; q < 7; q++) spawnPart(1, pp + V(rnd(-0.6f, 0.6f), rnd(-0.3f, 0.6f), rnd(-0.6f, 0.6f)), c.v * 0.4f + V(rnd(-2, 2), rnd(1, 4), rnd(-2, 2)), rnd(0.6f, 1.4f), 0.35f, V(0.85f, 1, 0));
             if (player) { static const char* NM[PR_COUNT] = { "CONE", "BARREL", "HAY BALE", "HYDRANT", "TRASH CAN", "MAILBOX", "PARKING METER", "BENCH", "STOP SIGN", "MAILBOX", "PICKET FENCE", "FARM FENCE", "SCARECROW" }; static const float PTS[PR_COUNT] = { 30, 60, 90, 120, 50, 90, 60, 80, 80, 50, 25, 25, 150 };
                 A.at(S_BUMP, pp - g_cam.pos, F.r, p.kind == PR_CONE ? 0.25f : p.kind == PR_HAY ? 0.55f : 0.45f, p.kind == PR_CONE ? 1.6f : p.kind == PR_HAY ? 0.7f : p.kind >= PR_HBOX ? 1.5f : 1.1f); chainAdd(NM[p.kind], PTS[p.kind], CH_SMASH); if (!g_cruise) SV.smashed++; }
         }
@@ -420,7 +420,7 @@ static void propsUpdate(float dt) {
     knockProps(g_pc, true); for (Agent& a : g_ag) { vec3 d = a.car.p - g_pc.p; if (len2d(d.x, d.z) < 120) knockProps(a.car, false); }
     // steam from the manholes
     { int cx = (int)floor(pWX() / CHUNK), cz = (int)floor(pWZ() / CHUNK); for (int dz = -1; dz <= 1; dz++) for (int dx = -1; dx <= 1; dx++) { auto c = WLD.chunks.find(ckey(cx + dx, cz + dz)); if (c == WLD.chunks.end() || c->second.lod != 0 || !c->second.data) continue;
-        for (const vec3& v : c->second.data->vents) { vec3 p = toLocal((cx + dx) * (double)CHUNK + v.x, v.y, (cz + dz) * (double)CHUNK + v.z); if (len2d(p.x - g_pc.p.x, p.z - g_pc.p.z) < 110 && rnd() < dt * 5) spawnPart(0, p + V(rnd(-0.2f, 0.2f), 0.15f, rnd(-0.2f, 0.2f)), V(rnd(0, 0.5f), rnd(1.2f, 2.0f), rnd(-0.1f, 0.3f)), rnd(1.8f, 3.0f), 0.45f, V(0.95f, 0, 0)); } } }
+        for (const vec3& v : c->second.data->vents) { vec3 p = toLocal((cx + dx) * (double)CHUNK + v.x, v.y, (cz + dz) * (double)CHUNK + v.z); if (len2d(p.x - g_pc.p.x, p.z - g_pc.p.z) < 80 && rnd() < dt * 2.5f) spawnPart(0, p + V(rnd(-0.2f, 0.2f), 0.1f, rnd(-0.2f, 0.2f)), V(rnd(0, 0.4f), rnd(0.7f, 1.2f), rnd(-0.1f, 0.2f)), rnd(1.4f, 2.2f), 0.25f, V(0.95f, 0, 0)); } } }
     for (auto it = g_pdyn.begin(); it != g_pdyn.end();) {
         PropDyn& p = it->second; p.t += dt; vec3 d = p.p - g_pc.p; if (len2d(d.x, d.z) > 450) { it = g_pdyn.erase(it); continue; }   // far behind you: back where it was
         if (p.kind == PR_HYDRANT && p.t < 25) { int n = (int)(dt * 130 * tmin(1.0f, (25 - p.t) / 5) + rnd()); for (int k = 0; k < n; k++) spawnPart(3, p.home + V(rnd(-0.1f, 0.1f), 0.2f, rnd(-0.1f, 0.1f)), V(rnd(-1.1f, 1.1f), rnd(8, 12), rnd(-1.1f, 1.1f)), rnd(1.3f, 2.0f), 0.2f, V(0, 0, 0)); }   // the water main it stood on
@@ -572,7 +572,7 @@ static void addParticles() {
         const Part& p = g_parts[o.second]; float k = p.life / p.max;
         if (p.kind == 2) { glowDisc(p.p, 0.09f, V(1.0f, 0.65f, 0.25f) * (1 - k), 70); continue; }
         if (p.kind == 3) { glowDisc(p.p, 0.2f, V(0.6f, 0.75f, 0.85f), 8); continue; }
-        float sz = p.size * (1 + k * 2.8f), a = (1 - k) * (1 - k) * (p.kind == 0 ? 0.3f : 0.45f); vec3 c = p.p - g_camL; vec3 rr = F.r * sz, uu = F.u * sz; u8 m = (u8)(128 + clampf(a, 0, 1) * 127); const int S = 8;
+        float sz = p.size * (1 + k * 2.8f), a = (1 - k) * (1 - k) * (p.kind == 0 ? 0.18f : 0.22f); vec3 c = p.p - g_camL; vec3 rr = F.r * sz, uu = F.u * sz; u8 m = (u8)(128 + clampf(a, 0, 1) * 127); const int S = 8;
         for (int i = 0; i < S; i++) { float a0 = i * 2 * PI / S, a1 = (i + 1) * 2 * PI / S; vec3 p0 = c + rr * cosf(a0) + uu * sinf(a0), p1 = c + rr * cosf(a1) + uu * sinf(a1);
             pushV(F.glow, c, V(0, 1, 0), 1, p.col.x, p.col.y, m); pushV(F.glow, p0, V(0, 1, 0), 0, p.col.x, p.col.y, m); pushV(F.glow, p1, V(0, 1, 0), 0, p.col.x, p.col.y, m); }
     }
@@ -983,7 +983,7 @@ static void teleportTo(double x, double z) {   // to the nearest road if there's
 }
 static void blowUp(Car& c, int model) {   // bang, fire, smoke, the wheels come off and it goes up in the air
     vec3 at = c.p; A.at(S_HIT, at - g_cam.pos, F.r, 1.0f); A.at(S_BUMP, at - g_cam.pos, F.r, 0.8f); sparks(at, V(0, 1, 0), 50); throwRider(c);
-    for (int i = 0; i < 40; i++) spawnPart(0, at + V(rnd(-1.2f, 1.2f), rnd(0, 1.2f), rnd(-1.2f, 1.2f)), c.v * 0.3f + V(rnd(-3, 3), rnd(2, 7), rnd(-3, 3)), rnd(1.6f, 3.2f), rnd(1.0f, 1.8f), V(0.22f, 0, 0));
+    for (int i = 0; i < 20; i++) spawnPart(0, at + V(rnd(-1.2f, 1.2f), rnd(0, 1.2f), rnd(-1.2f, 1.2f)), c.v * 0.3f + V(rnd(-3, 3), rnd(2, 7), rnd(-3, 3)), rnd(1.2f, 2.4f), rnd(0.8f, 1.3f), V(0.22f, 0, 0));
     for (int i = 0; i < 24; i++) spawnPart(2, at + V(rnd(-1, 1), rnd(0, 1), rnd(-1, 1)), V(rnd(-9, 9), rnd(4, 14), rnd(-9, 9)), rnd(0.5f, 1.2f), 0.1f, V(1, 0.5f, 0.1f));
     for (int w = 0; w < 4; w += c.st.bike ? 2 : 1) { Debris d; d.p = c.p + qrot(c.q, c.wheelLocal(w)); vec3 out = norm(d.p - c.p); d.v = c.v * 0.6f + out * rnd(4, 8) + V(rnd(-2, 2), rnd(6, 11), rnd(-2, 2));
         d.w = V(rnd(-12, 12), rnd(-12, 12), rnd(-12, 12)); d.q = c.q; d.model = model; d.left = (w & 1) == 0; d.life = 0; g_debris.push_back(d); }
@@ -1045,7 +1045,7 @@ static void driveUpdate(float dt) {
     if (g_forceWreck) { g_forceWreck = false; g_pc.wrecked = true; }
     if (g_pc.wrecked) { g_pc.wrecked = false;
         if (wreckT <= 0) { wreckT = 1.9f; vec3 at = g_pc.p; A.at(S_HIT, at - g_cam.pos, F.r, 1.0f); A.at(S_BUMP, at - g_cam.pos, F.r, 0.8f); sparks(at, V(0, 1, 0), 60);
-            for (int i = 0; i < 50; i++) spawnPart(0, at + V(rnd(-1.2f, 1.2f), rnd(0, 1.2f), rnd(-1.2f, 1.2f)), g_pc.v * 0.3f + V(rnd(-3, 3), rnd(2, 7), rnd(-3, 3)), rnd(1.6f, 3.2f), rnd(1.0f, 1.8f), V(0.22f, 0, 0));
+            for (int i = 0; i < 22; i++) spawnPart(0, at + V(rnd(-1.2f, 1.2f), rnd(0, 1.2f), rnd(-1.2f, 1.2f)), g_pc.v * 0.3f + V(rnd(-3, 3), rnd(2, 7), rnd(-3, 3)), rnd(1.2f, 2.4f), rnd(0.8f, 1.3f), V(0.22f, 0, 0));
             for (int i = 0; i < 24; i++) spawnPart(2, at + V(rnd(-1, 1), rnd(0, 1), rnd(-1, 1)), V(rnd(-9, 9), rnd(4, 14), rnd(-9, 9)), rnd(0.5f, 1.2f), 0.1f, V(1, 0.5f, 0.1f));
             for (int w = 0; w < 4; w += g_pc.st.bike ? 2 : 1) {   // the wheels come off
                 Debris d; d.p = g_pc.p + qrot(g_pc.q, g_pc.wheelLocal(w)); vec3 out = norm(d.p - g_pc.p); d.v = g_pc.v * 0.6f + out * rnd(4, 8) + V(rnd(-2, 2), rnd(6, 11), rnd(-2, 2));
@@ -1055,13 +1055,13 @@ static void driveUpdate(float dt) {
         d.v.y -= 22 * dt; d.p += d.v * dt; float wl = len(d.w); if (wl > 1e-4f) d.q = qnorm(qmul(qaxis(d.w * (1 / wl), wl * dt), d.q));
         float gy = groundY(d.p.x, d.p.z, d.p.y) + 0.3f; if (d.p.y < gy) { d.p.y = gy; if (d.v.y < 0) d.v.y *= -0.35f; d.v.x *= 0.82f; d.v.z *= 0.82f; d.w = d.w * 0.8f; }
         i++; }
-    if (wreckT > 0) { wreckT -= dt; if (rnd() < dt * 30) spawnPart(0, g_pc.p + V(rnd(-0.6f, 0.6f), 0.5f, rnd(-0.6f, 0.6f)), V(rnd(-1, 1), rnd(2, 4), rnd(-1, 1)), rnd(1.5f, 2.5f), 1.2f, V(0.2f, 0, 0));
+    if (wreckT > 0) { wreckT -= dt; if (rnd() < dt * 14) spawnPart(0, g_pc.p + V(rnd(-0.6f, 0.6f), 0.5f, rnd(-0.6f, 0.6f)), V(rnd(-1, 1), rnd(2, 4), rnd(-1, 1)), rnd(1.2f, 2.0f), 0.8f, V(0.2f, 0, 0));
         if (wreckT <= 0) { wreckT = 0; resetPlayer(0); } }
     if (g_pc.gear != g_lastGear) { if (g_pc.gear > g_lastGear && g_lastGear > 0) A.ui(S_SHIFT, 0.25f); g_lastGear = g_pc.gear; }
     if (g_pc.nitroOn && !g_lastNitro) A.ui(S_NITRO, 0.4f); g_lastNitro = g_pc.nitroOn;
     rebase(); carEffects(g_pc, dt); skidUpdate(g_pc); for (Agent& a : g_ag) { vec3 d = a.car.p - g_pc.p; if (len2d(d.x, d.z) < 120) { carEffects(a.car, dt); skidUpdate(a.car); } } partsUpdate(dt); propsUpdate(dt);
     // landings thump, drift exits boost
-    if (g_pc.landEvt > 4.5f) { float k = g_pc.landEvt; g_cam.shake = tmax(g_cam.shake, clampf((k - 4.5f) * 0.07f, 0, 0.9f)); A.ui(S_BUMP, clampf(k / 16, 0.15f, 0.7f), 0.8f); if (k > 9) for (int i = 0; i < 16; i++) spawnPart(1, g_pc.p + V(rnd(-1.2f, 1.2f), -0.3f, rnd(-1.2f, 1.2f)), V(rnd(-3, 3), rnd(0.5f, 2), rnd(-3, 3)), rnd(0.6f, 1.2f), 0.5f, V(0.7f, 1, 0)); }
+    if (g_pc.landEvt > 4.5f) { float k = g_pc.landEvt; g_cam.shake = tmax(g_cam.shake, clampf((k - 4.5f) * 0.07f, 0, 0.9f)); A.ui(S_BUMP, clampf(k / 16, 0.15f, 0.7f), 0.8f); if (k > 9) for (int i = 0; i < 8; i++) spawnPart(1, g_pc.p + V(rnd(-1.2f, 1.2f), -0.3f, rnd(-1.2f, 1.2f)), V(rnd(-3, 3), rnd(0.3f, 1.2f), rnd(-3, 3)), rnd(0.5f, 0.9f), 0.35f, V(0.7f, 1, 0)); }
     g_pc.landEvt = 0; for (Agent& a : g_ag) a.car.landEvt = 0;
     if (g_pc.boostEvt > 0) { A.ui(S_NITRO, 0.35f, 1.2f); chainAdd("DRIFT BOOST", g_pc.boostEvt * 70, CH_DRIFT); g_pc.boostEvt = 0; }
     // water and wrecks

@@ -208,7 +208,7 @@ TOWNS
 
 THE SMALL STUFF (src/details.h)
   25 kinds of detail, placed by the seed like everything else and drawn within about 320 m of you:
-    on the road    crosswalks with stop lines (traffic stops short of them), manholes (some steam), patches and tar cracks
+    on the road    crosswalks with stop lines (traffic stops short of them), manholes (a few steam), patches and tar cracks
     sidewalks      hydrants (hit one and it bursts into a fountain), trash cans, mailboxes, parking meters, benches,
                    bus shelters, phone booths, stop signs
     lots           parked cars, garden fences and hedges, driveways and front paths, swimming pools
