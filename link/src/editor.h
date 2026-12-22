@@ -39,7 +39,7 @@ static bool snapPut(const Snap& s) {
     for (auto& r : P.rooms) for (auto& o : r.objs) if (o.def >= (int)P.actors.size()) o.def = 0;
     return true;
 }
-static void pend(int kind, int idx) { if ((U.lp || U.rp || U.wheel || !U.keys.empty() || !U.chars.empty()) && !(U.ctrl && !U.keys.empty())) { g_pend = snapOf(kind, idx); g_pendOn = true; } }
+static void pend(int kind, int idx) { if (U.lp || U.rp || U.wheel || ((!U.keys.empty() || !U.chars.empty()) && !(U.ctrl && !U.keys.empty()))) { g_pend = snapOf(kind, idx); g_pendOn = true; } }
 static void touch() { g_unsaved = true; if (!g_pendOn) return; g_pendOn = false; g_undo.push_back(std::move(g_pend)); g_redo.clear();
     // 200 steps, or fewer when they are big: whole-map copies add up
     size_t sum = 0, k = g_undo.size(); while (k > 0) { const Snap& s = g_undo[k - 1]; size_t b = 2000; for (auto& r : s.rooms) b += r.col.size() * 13 + 200; for (auto& q : s.spr) b += q.cells.size() * sizeof(SCell); b += s.tiles.size() * sizeof(Tile); if (sum + b > (128u << 20) || g_undo.size() - k >= 200) break; sum += b; k--; }
@@ -285,7 +285,7 @@ static void tabWorld() {
     static int act = 0, ax, ay, objDx, objDy;   // 1 painting, 2 box, 3 picking up, 4 dragging a thing
     if (U.lp && !in && !act) { int n = P.roomAt(R0.map, (vx + (U.mx - VX) / z) >> 3, (vy + (U.my - VY) / z) >> 3); if (n >= 0) { g_room = n; g_obj = -1; } return; }
     int st = g_snap ? 2 : 1, cx = (mxw >> 3) / st * st, cy = (myw >> 3) / st * st;
-    if (in) U.tip = g_layer == 4 ? "Left: pick and drag. Right click: add an actor. T: play from here." : g_layer == 3 ? "Left paints, right clears. T: play from here." : "Left paints, right drag picks tiles up, wheel zooms, middle drag pans. T: play from here.";
+    if (in) U.tip = g_layer == 4 ? "Left: pick and drag, with Ctrl it snaps to the tiles. Right click: add an actor. T: play from here." : g_layer == 3 ? "Left paints, right clears. T: play from here." : "Left paints, right drag picks tiles up, wheel zooms, middle drag pans. T: play from here.";
     if (in && g_layer < 3) { bool own; auto v = cellPals({ R0.L[g_layer][(size_t)(myw >> 3) * R0.w + (mxw >> 3)] }, own); if (!v.empty()) U.tip = palNames(v, own) + ". Left paints, right drag picks up, wheel zooms, middle drag pans. T: play from here."; }
     if (g_layer < 3) {
         if (U.lp && in) { act = g_tool == TL_RECT ? 2 : 1; ax = cx; ay = cy; if (g_tool == TL_FILL) { act = 0; Cell c0 = R0.L[g_layer][(size_t)(myw >> 3) * R0.w + (mxw >> 3)]; std::vector<u8> seen(R0.col.size()); std::vector<int> q = { (myw >> 3) * R0.w + (mxw >> 3) }; seen[q[0]] = 1; touch(); std::vector<int> all; while (!q.empty()) { int k = q.back(); q.pop_back(); all.push_back(k); int kx = k % R0.w, ky = k / R0.w; for (int d = 0; d < 4; d++) { int nx = kx + DX[d], ny = ky + DY[d]; if (R0.in(nx, ny) && !seen[ny * R0.w + nx] && R0.L[g_layer][(size_t)ny * R0.w + nx] == c0) { seen[ny * R0.w + nx] = 1; q.push_back(ny * R0.w + nx); } } } for (int k : all) putCell(R0, k % R0.w, k / R0.w, brushAt(k % R0.w - ax, k / R0.w - ay)); } }
@@ -300,7 +300,9 @@ static void tabWorld() {
         if (in) { box(rx + cx * 8 * z, ry + cy * 8 * z, st * 8 * z, st * 8 * z, 0xFFFFFF); if (U.l || U.r) { int c = U.r ? (int)C_OPEN : g_colPick; bool ch = false; for (int j = 0; j < st; j++) for (int i = 0; i < st; i++) if (R0.in(cx + i, cy + j)) { u8& q = R0.col[(size_t)(cy + j) * R0.w + cx + i]; if (q != c) { if (!ch) touch(); ch = true; q = (u8)c; } } } }
     } else {
         if (U.lp) { int best = -1, bd = 1 << 20; for (size_t i = 0; i < R0.objs.size(); i++) { Obj& b = R0.objs[i]; int x0 = b.type == O_ACTOR ? b.x - 8 : b.x, y0 = b.type == O_ACTOR ? b.y - 16 : b.y, w = b.type == O_ACTOR ? 16 : b.w, h = b.type == O_ACTOR ? 17 : b.h; if (mxw >= x0 - 1 && myw >= y0 - 1 && mxw <= x0 + w && myw <= y0 + h) { int d = w * h; if (d <= bd) { bd = d; best = (int)i; } } } g_obj = best; if (best >= 0) { act = 4; objDx = R0.objs[best].x - mxw; objDy = R0.objs[best].y - myw; ax = mxw; ay = myw; } }
-        if (act == 4) { if (g_obj >= 0 && g_obj < (int)R0.objs.size() && (abs(mxw - ax) > 1 || abs(myw - ay) > 1 || !g_pendOn)) { Obj& b = R0.objs[g_obj]; int nx = mxw + objDx, ny = myw + objDy; if (b.type != O_ACTOR && g_snap) { nx = (nx + 4) & ~7; ny = (ny + 4) & ~7; } nx = tclamp(nx, 0, R0.w * 8); ny = tclamp(ny, 0, R0.h * 8); if (nx != b.x || ny != b.y) { touch(); b.x = nx; b.y = ny; } } if (!U.l) act = 0; }
+        if (act == 4) { if (g_obj >= 0 && g_obj < (int)R0.objs.size() && (abs(mxw - ax) > 1 || abs(myw - ay) > 1 || !g_pendOn)) { Obj& b = R0.objs[g_obj]; int nx = mxw + objDx, ny = myw + objDy; if (U.ctrl) {   // onto the tile grid: actors stand in the middle of a tile with their feet at its bottom
+                int g = st * 8, ax0 = b.type == O_ACTOR ? 8 : 0, ay0 = b.type == O_ACTOR ? 16 : 0; auto snap = [&](int v, int off, int size) { v = (int)floorf((v - off) / (float)g + .5f) * g; while (v + 16 > size) v -= g; return tmax(0, v) + off; }; nx = snap(nx, ax0, R0.w * 8); ny = snap(ny, ay0, R0.h * 8);
+            } else if (b.type != O_ACTOR && g_snap) { nx = (nx + 4) & ~7; ny = (ny + 4) & ~7; } nx = tclamp(nx, 0, R0.w * 8); ny = tclamp(ny, 0, R0.h * 8); if (nx != b.x || ny != b.y) { touch(); b.x = nx; b.y = ny; } } if (!U.l) act = 0; }
         if (U.rp && in) { Obj n; n.def = g_addDef; n.x = mxw; n.y = myw; touch(); R0.objs.push_back(n); g_obj = (int)R0.objs.size() - 1; }
         if (key(VK_DELETE) && g_obj >= 0 && g_obj < (int)R0.objs.size()) { touch(); R0.objs.erase(R0.objs.begin() + g_obj); g_obj = -1; }
     }

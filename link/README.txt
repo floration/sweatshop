@@ -127,6 +127,7 @@ THE EDITOR (F1)
             T starts playing right where the mouse is.
             OBJECTS: actors, signs, warps and the start point. Click one to change who it is, what it says
             or where it leads (AIM IT, then click the spot). Right click adds an actor, Del removes one.
+            Drag one to move it, with Ctrl held it snaps to the 16 px tiles (8 px with SNAP 16 PX off).
   MAP       Drag rooms around, make, copy, resize, rename and delete them. Rooms that touch are joined.
             The MAP number keeps separate places (outside, indoors, caves) apart.
   SPRITES   Every sprite and its frames. 4 colors per 8x8 tile plus see-through; keys 0 to 4 pick one.
