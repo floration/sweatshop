@@ -47,7 +47,9 @@ CONTROLS
   Wheel                  zoom          Shift + wheel  brush size       Ctrl + wheel  pressure
   Middle or Space drag   move the view F              fit the canvas
   [ ]                    smaller, larger
-  , .                    turn a flat brush by hand (switch off "Flat tools turn with stroke" first)
+  Alt + wheel, or , .    turn the tool, also in the middle of a stroke. The Angle slider does the same, and every tool keeps its own.
+                         With "Flat tools turn with stroke" on, the angle counts from square to the stroke: 90 paints with the edge.
+                         Off, the tool holds that angle, as for calligraphy. Stamps and stencils turn too.
   W                      show what is still wet
   B                      show the brush, or just its outline
   There is no undo, like in real life. Wipe wet paint with the Rag, scrape it off, or let it dry and paint over it. Save often.

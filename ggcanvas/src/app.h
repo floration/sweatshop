@@ -169,7 +169,7 @@ struct App {
         F0[0] = (T.tube.water * rest + T.medium.water * m + (T.turps ? 0 : th)) * k; F0[1] = (T.tube.solv * rest + T.medium.solv * m + (T.turps ? th : 0)) * k; F0[2] = (T.tube.oil * rest + T.medium.oil * m) * k; F0[3] = (T.tube.poly * rest + T.medium.poly * m) * k;
         F1[0] = (T.tube.gum * rest + T.medium.gum * m) * k; F1[1] = 0; F1[2] = 0; for (int i = 0; i < NPIG; i++) F1[2] += P[i]; F1[3] = 0;
     }
-    void reload(bool wipe) { ink = 1; Op o = {}; if (wipe) { o.k = Op::WIPE; ops.push_back(o); } if (dips(tool)) { o.k = Op::DIP; ops.push_back(o); } }
+    void reload(bool wipe) { ink = 1; Op o = {}; if (wipe) { o.k = Op::WIPE; ops.push_back(o); } if (dips(tool)) { o.k = Op::DIP; o.f = contentAng; ops.push_back(o); } } // a dip keeps the angle of its moment: by the time it runs, a stroke may have turned the brush
     void wash(bool turps) { Op o = {}; o.k = Op::RINSE; o.f = turps ? 1.0f : 0.0f; ops.push_back(o); }
 
     void fillStatic() {
@@ -187,7 +187,14 @@ struct App {
     }
 
     // ---- strokes ---------------------------------------------------------------------------------------------------
-    void setTool(int n) { if (tool == n) return; tool = n; contentAng = angle; if (n < T_RAG) reload(true); }
+    void setTool(int n) { if (tool == n) return; tool = n; contentAng = angle = turn[n]; if (n < T_RAG) reload(true); }
+    // How far each tool is turned in the hand, clockwise. Flat tools that follow the stroke are turned by this much from square to it;
+    // everything else simply stands at this angle. Works during a stroke too.
+    float turn[NTOOL] = {};
+    void turnBy(float d) { float& t = turn[tool]; t += d; if (t > 3.1417f) t -= 6.2831853f; if (t < -3.1417f) t += 6.2831853f; angle += d; }
+    void setFollow(bool on) { follow = on; if (!on && !st.on) angle = turn[tool]; }
+    // The shortest way from the angle now to one square to the stroke. Hair tools look the same from both sides, so no wrist turns them right round.
+    float toSquare(v2 dir) const { float d = atan2f(-dir.x, dir.y) + turn[tool] - angle; while (d > 1.5708f) d -= 3.14159265f; while (d < -1.5708f) d += 3.14159265f; return d; }
     // What this bit of the stroke does to the head: a curve throws weight on the outer side, drag gathers it, no wrist is level
     Pose pose(v2 dir, float travel, float speed) {
         const float R = radius(); float ca = cosf(angle), sa = sinf(angle); Pose q;
@@ -199,7 +206,7 @@ struct App {
         q.bow = (sa * dir.x - ca * dir.y) * gone * (.08f + .10f * quick); q.gather = clampv(gone * (.18f + .55f * quick) + .14f * Hairs::wave(w * .55f + st.phase * 2.3f), 0.0f, 1.0f); return q;
     }
     void addStep(v2 p, float P, float travel, v2 dir, float speed) {
-        if (hand == 2 && penTwist >= 0) angle = penTwist; else if (follow && st.moved && TOOL[tool].aspect < 1) { float want = atan2f(-dir.x, dir.y), d = want - angle; while (d > 3.14159265f) d -= 6.2831853f; while (d < -3.14159265f) d += 6.2831853f; if (d > 1.5708f) d -= 3.14159265f; if (d < -1.5708f) d += 3.14159265f; angle += d * tmin(1.0f, travel / (radius() * (hand ? 1.5f : .5f))); }
+        if (hand == 2 && penTwist >= 0) angle = penTwist + turn[tool]; else if (follow && st.moved && TOOL[tool].aspect < 1) { angle += toSquare(dir) * tmin(1.0f, travel / (radius() * (hand ? 1.5f : .5f))); }
         if (tool < T_RAG && fabsf(angle - contentAng) > .06f) { Op o = {}; o.k = Op::TURN; o.f = angle - contentAng; contentAng = angle; ops.push_back(o); }
         Op o = {}; o.k = Op::STEP; o.s = { p.x, p.y, angle, clampv(P, .02f, 1.0f), travel, dir.x, dir.y, speed, st.region, tool, seed++, st.land, pose(dir, travel, speed) }; outfit(o.s); st.land = false; ops.push_back(o); modified = true;
     }
@@ -220,6 +227,7 @@ struct App {
     void strokeBegin(v2 c, float P, int r) {
         ruled = false; if (ruler && r == 0 && !oneShot(tool)) { v2 d = rulB - rulA; float l = len(d); if (l > 5) { d = d * (1 / l); v2 e = c - rulA; float along = e.x * d.x + e.y * d.y, off = fabsf(e.x * d.y - e.y * d.x); if (off < 100 && along > -60 && along < l + 60) { ruled = true; rulD = d; rulO = c; } } }
         st.on = st.land = true; st.region = r; st.last = st.prev = st.mid = c; st.dist = st.left = st.hold = 0; st.P = P * (crafty(tool) ? 1.0f : hand == 1 ? .06f : .5f); st.moved = false; st.dir = {}; st.turn = st.spd = 0; u32 k = (u32)seed * 2654435761u; st.roll = ((k >> 8 & 0xff) / 255.0f - .5f) * 1.1f; st.phase = (k >> 16 & 0xff) / 40.0f;
+        if (!follow || TOOL[tool].aspect >= 1) angle = turn[tool];
         if (oneShot(tool)) return; if (tool == T_NIB && redip) ink = 1; if (tool == T_COMB) reload(true); if (redip && r == 0 && dips(tool)) reload(false); if (TOOL[tool].aspect >= 1) addStep(c, st.P, 1, { 0, 1 }, 0);
     }
     float spacing() { float R = radius(); return clampv(R * TOOL[tool].aspect * .22f, tmin(1.0f, R * .5f), 3.5f); }
@@ -228,18 +236,19 @@ struct App {
         while (st.left + L >= sp) { float g = sp - st.left; a = a + d * g; L -= g; st.left = 0; st.dist += sp; float want = hand == 1 ? P * (1.15f - .60f * clampv(st.spd / 450, 0.0f, 1.0f) + .16f * Hairs::wave(st.dist / R * .7f + st.phase * 1.7f)) : P; st.P += (want - st.P) * tmin(1.0f, sp / (hand == 1 ? tmax(18.0f, R * (1.0f + .5f * sinf(st.phase))) : 18.0f)); addStep(a, st.P * (1 - .2f * clampv(speed / 600, 0.0f, 1.0f)), sp, d, speed); } st.left += L;
     }
     void strokeMove(v2 c, float P, float dt) {
-        c = guide(c); if (!st.on || len(c - st.prev) < .75f * nudge()) return; if (oneShot(tool)) { st.prev = c; st.moved = st.moved || len(c - st.last) > 8; return; } st.hold = 0; if (!st.moved) { v2 d = c - st.last; if (len(d) < 2 * nudge()) return; st.moved = true; if (follow && TOOL[tool].aspect < 1) { float e = atan2f(-d.x, d.y) - angle; while (e > 1.5708f) e -= 3.14159265f; while (e < -1.5708f) e += 3.14159265f; angle += e; e = angle - contentAng; if (tool < T_RAG) { Op o = {}; o.k = Op::TURN; o.f = e; ops.push_back(o); } contentAng = angle; } }
+        c = guide(c); if (!st.on || len(c - st.prev) < .75f * nudge()) return; if (oneShot(tool)) { st.prev = c; st.moved = st.moved || len(c - st.last) > 8; return; } st.hold = 0; if (!st.moved) { v2 d = c - st.last; if (len(d) < 2 * nudge()) return; st.moved = true; if (follow && TOOL[tool].aspect < 1) { angle += toSquare(d); float e = angle - contentAng; if (tool < T_RAG) { Op o = {}; o.k = Op::TURN; o.f = e; ops.push_back(o); } contentAng = angle; } }
         // quadratic smoothing through the midpoints of the pointer samples
         v2 m = (st.prev + c) * .5f, p0 = st.mid; int n = clampv((int)(len(m - p0) / 6), 1, 24); for (int i = 1; i <= n; i++) { float t2 = (float)i / n, u = 1 - t2; v2 q = p0 * (u * u) + st.prev * (2 * u * t2) + m * (t2 * t2); walk(st.last, q, P, dt / n); st.last = q; } st.mid = m; st.prev = c;
     }
-    float pressAngle() const { v2 d = st.prev - st.last; return st.moved && tool != T_TAPE ? atan2f(d.x, -d.y) : 0.0f; }
+    // Stamps, stencils and sheets: as turned, or pointing the way they are dragged
+    float pressAngle() const { if (tool == T_TAPE || tool == T_PRINT || tool == T_FOLD) return 0; v2 d = st.prev - st.last; return st.on && st.moved ? atan2f(d.x, -d.y) : turn[tool]; }
     // idle: seconds since the pointer last moved. A quick stroke leaves the canvas while still moving, so it thins out.
     void strokeEnd(float P, float idle = 0) {
         if (!st.on) return; ruled = false;
         if (oneShot(tool)) {
             // dragging lays tape from end to end, and turns everything else
-            st.on = false; v2 d = st.prev - st.last; if (tool == T_TAPE && !st.moved) d = { 0, 0 }; if (tool == T_TAPE && len(d) < 20) return; if ((tool == T_PRINT || tool == T_FOLD) && st.region) return;
-            craftOp(st.last, st.prev, pressAngle(), st.region); return;
+            const float ang = pressAngle(); st.on = false; v2 d = st.prev - st.last; if (tool == T_TAPE && !st.moved) d = { 0, 0 }; if (tool == T_TAPE && len(d) < 20) return; if ((tool == T_PRINT || tool == T_FOLD) && st.region) return;
+            craftOp(st.last, st.prev, ang, st.region); return;
         }
         if (hand == 1) {
             const float R = radius(), sp = spacing(); float keep = angle;
@@ -361,7 +370,7 @@ struct App {
             if (o.k == Op::DIP && !dips(tool)) continue; Renderer::sync(c);
             switch (o.k) {
             case Op::WIPE: case Op::DIP: case Op::RINSE: case Op::TURN: {
-                u.i[0] = o.k == Op::WIPE ? 0 : o.k == Op::DIP ? 1 : o.k == Op::RINSE ? 2 : 3; u.i[3] = tmin(tool, (int)T_FINGER); u.a[0] = o.k == Op::DIP ? contentAng : o.f; u.a[1] = o.f; vk.bind(c, vk.pBrush); vk.push(c, u); vkCmdDispatch(c, BRUSH / 8, BRUSH / 8, 1);
+                u.i[0] = o.k == Op::WIPE ? 0 : o.k == Op::DIP ? 1 : o.k == Op::RINSE ? 2 : 3; u.i[3] = tmin(tool, (int)T_FINGER); u.a[0] = u.a[1] = o.f; vk.bind(c, vk.pBrush); vk.push(c, u); vkCmdDispatch(c, BRUSH / 8, BRUSH / 8, 1);
                 if (o.k == Op::TURN) { Renderer::syncCS(c); u.i[0] = 4; vk.push(c, u); vkCmdDispatch(c, BRUSH / 8, BRUSH / 8, 1); } break; }
             case Op::INIT: { // new paper under the paint of a marbled print; blank canvases are made in frame()
                 touchRect(0, 0, SHAPEW[shapeId], SHAPEH[shapeId]); u.i[0] = 1; vk.bind(c, vk.pInit); const int C = Renderer::CH; for (int i = 0; i < (int)vk.ck.size(); i++) if (vk.ck[i].region == 0 && here(i)) { u.j[0] = i % vk.CX * C; u.j[1] = i / vk.CX * C; vk.push(c, u); vkCmdDispatch(c, C / 8, C / 8, 1); } relight(); break; }
