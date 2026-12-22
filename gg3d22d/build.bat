@@ -25,14 +25,14 @@ where cl >nul 2>nul || goto gcc
 echo Building with Visual C++
 if exist gg3d22d.exe del /q gg3d22d.exe
 rc /nologo /i . /fo obj\app.res src\app.rc || (echo BUILD FAILED: resources & exit /b 1)
-cl /nologo /std:c++17 /O2 /MT /EHsc /W3 /utf-8 /Isrc /Foobj\ /Fegg3d22d.exe src\main.cpp obj\app.res /link /SUBSYSTEM:WINDOWS user32.lib gdi32.lib shell32.lib ole32.lib advapi32.lib shlwapi.lib ws2_32.lib bcrypt.lib uuid.lib || (echo BUILD FAILED & exit /b 1)
+cl /nologo /std:c++17 /O2 /MT /EHsc /W3 /utf-8 /Isrc /Foobj\ /Fegg3d22d.exe src\main.cpp obj\app.res /link /SUBSYSTEM:WINDOWS user32.lib gdi32.lib shell32.lib ole32.lib advapi32.lib shlwapi.lib ws2_32.lib bcrypt.lib dwmapi.lib uuid.lib || (echo BUILD FAILED & exit /b 1)
 goto built
 :gcc
 where g++ >nul 2>nul || goto none
 echo Building with g++
 if exist gg3d22d.exe del /q gg3d22d.exe
 windres -I . -O coff -o obj\app.o src\app.rc || (echo BUILD FAILED: resources & exit /b 1)
-g++ -std=c++17 -O2 -static -mwindows -municode -Isrc -o gg3d22d.exe src/main.cpp obj/app.o -luser32 -lgdi32 -lshell32 -lole32 -ladvapi32 -lshlwapi -lws2_32 -lbcrypt -luuid || (echo BUILD FAILED & exit /b 1)
+g++ -std=c++17 -O2 -static -mwindows -municode -Isrc -o gg3d22d.exe src/main.cpp obj/app.o -luser32 -lgdi32 -lshell32 -lole32 -ladvapi32 -lshlwapi -lws2_32 -lbcrypt -ldwmapi -luuid || (echo BUILD FAILED & exit /b 1)
 goto built
 :none
 echo No C++ compiler found. Install "Desktop development with C++" from the Visual Studio Build Tools.

@@ -7,9 +7,10 @@ import { getFraming, layoutFor, applyCamera, setupScene, renderBase, finishFrame
 import { vmPrepare, vmPose, vmApplyCamera, vmAutoPlace, vmAutoPlaceHand, vmScreenSpan, vmGuess, vmHideFlash, vmArmsOnly, PROC, PROC_NAME } from './viewmodel.js';
 import { sampleRifle } from './sample.js';
 import { bake } from './bake.js';
+import { look, drawn, initLook } from './look.js';
 
 // ---------------------------------------------------------------- settings: one set of controls, one set of values per tab
-const controls = [...document.querySelectorAll('input[id],select[id]')].filter(e => e.type !== 'file' && !['vmPreset', 'boneSel', 'procSel', 'pvFrame', 'pvAnim'].includes(e.id));
+const controls = [...document.querySelectorAll('input[id],select[id]')].filter(e => e.type !== 'file' && !e.closest('#look') && !['vmPreset', 'boneSel', 'procSel', 'pvFrame', 'pvAnim'].includes(e.id));
 const readCtl = e => e.type === 'checkbox' ? e.checked : e.value;
 const writeCtl = (e, v) => { if (e.type === 'checkbox') e.checked = !!v; else e.value = v; };
 const readAll = () => Object.fromEntries(controls.map(e => [e.id, readCtl(e)]));
@@ -28,7 +29,7 @@ let saveT = 0;
 function saveSoon() {
   clearTimeout(saveT); saveT = setTimeout(() => {
     S.values = readAll(); const strip = v => Object.fromEntries(controls.filter(e => !('nosave' in e.dataset)).map(e => [e.id, v[e.id]]));
-    api('settings', JSON.stringify({ tab: S.id, main: strip(WS.main.values), vm: strip(WS.vm.values) })).catch(() => {});
+    api('settings', JSON.stringify({ look, tab: S.id, main: strip(WS.main.values), vm: strip(WS.vm.values) })).catch(() => {});
   }, 500);
 }
 
@@ -45,7 +46,7 @@ function showTab() {
   document.body.classList.remove('main', 'vm'); document.body.classList.add(S.id);
   document.querySelectorAll('.tab').forEach(b => { b.classList.toggle('on', b.dataset.ws === S.id); });
   $('tagline').textContent = TAGLINE[S.id];
-  $('modelInfo').textContent = S.info; $('play').textContent = 'Play';
+  $('modelInfo').textContent = S.info; $('pvLabel').textContent = ''; $('pvFrame').max = $('pvFrame').value = 0; $('play').textContent = 'Play';
   fillNodes(); writeAll(S.values); refreshParts(); refreshAnimUI(); showEmpty(); paintView(); requestPreview();
 }
 const showEmpty = () => { $('viewMsg').textContent = S.model ? '' : S.id === 'vm' ? 'Load first-person arms, a gun, or a whole character.\nOr press "Load sample rifle" to look around.' : 'Load a base model to begin.\nYou can also drop files anywhere in this window.'; };
@@ -270,9 +271,9 @@ function paintView() {
   const P = S.P, cv = $('view'), dpr = window.devicePixelRatio || 1;
   const W = Math.max(1, Math.round(cv.clientWidth * dpr)), H = Math.max(1, Math.round(cv.clientHeight * dpr));
   if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
-  const ctx = cv.getContext('2d'); ctx.fillStyle = '#121316'; ctx.fillRect(0, 0, W, H);
+  const ctx = cv.getContext('2d'); ctx.fillStyle = drawn.field; ctx.fillRect(0, 0, W, H);
   if (!P.finals) return;
-  const c = P.c, n = P.finals.length, lab = c.vm ? 0 : 16 * dpr;
+  const c = P.c, n = P.finals.length, lab = c.vm ? 0 : Math.round((look.size + 4) * dpr);
   let best = 0, bc = 1;
   for (let cols = 1; cols <= n; cols++) { const rows = Math.ceil(n / cols); const s = Math.min((W - 8) / cols, ((H - 8) / rows - lab) * c.aspect); if (s > best) { best = s; bc = cols; } }
   let cell = Math.floor(best); if (cell >= c.w) cell = c.w * Math.floor(cell / c.w);
@@ -289,7 +290,7 @@ function paintView() {
     } else { ctx.fillStyle = bg === 'checker' ? checker : bg === 'dark' ? '#202024' : bg === 'light' ? '#d8d8dc' : '#ff00ff'; ctx.fillRect(x, y, cell, ch); }
     ctx.imageSmoothingEnabled = cell < c.w;
     ctx.drawImage(P.finals[i], x, y, cell, ch);
-    if (!c.vm) { ctx.fillStyle = '#9b9a94'; ctx.font = `${12 * dpr}px Determination, sans-serif`; ctx.fillText(`${DIR_NAMES[c.dirs][i]} ${(i * 360 / c.dirs).toFixed(c.dirs > 8 ? 1 : 0)}`, x + 2, y - 4 * dpr); }
+    if (!c.vm) { ctx.fillStyle = drawn.dim; ctx.font = `${look.size * dpr}px ${drawn.font}`; ctx.fillText(`${DIR_NAMES[c.dirs][i]} ${(i * 360 / c.dirs).toFixed(c.dirs > 8 ? 1 : 0)}`, x + 2, y - 4 * dpr); }
     if (!guides) continue;
     ctx.lineWidth = 1;
     const kx = cell / c.w, ky = ch / c.h, cross = (px, py, r, col) => { if (px < 0 || py < 0 || px > c.w || py > c.h) return; px = Math.round(x + px * kx) + 0.5; py = Math.round(y + py * ky) + 0.5; ctx.strokeStyle = col; ctx.beginPath(); ctx.moveTo(px - r, py); ctx.lineTo(px + r, py); ctx.moveTo(px, py - r); ctx.lineTo(px, py + r); ctx.stroke(); };
@@ -429,11 +430,13 @@ $('openOut').onclick = () => api('open?path=' + encodeURIComponent(lastRoot)).ca
 (async () => {
   const info = await (await api('info', null, 'GET')).json();
   showRoot(info.outRoot);
+  let saved = null;
   try {
     const s = JSON.parse(await (await api('settings', null, 'GET')).text() || '{}');
-    if (!info.test) { Object.assign(WS.main.values, s.main); Object.assign(WS.vm.values, s.vm); if (s.tab === 'vm') setWS('vm'); }
+    if (!info.test) { saved = s.look; Object.assign(WS.main.values, s.main); Object.assign(WS.vm.values, s.vm); if (s.tab === 'vm') setWS('vm'); }
   } catch (e) { log('Saved settings could not be read; using defaults.', 'warn'); }
-  await document.fonts.load('12px Determination');
+  await document.fonts.load('12px Determination'); // the contact sheet always uses it
+  await initLook(saved, paintView, saveSoon);
   showTab();
   log('Ready. 1) load a model, 2) add animations, 3) check the preview, 4) bake.');
   if (info.test) (await import('./selftest.js')).run(info.test);

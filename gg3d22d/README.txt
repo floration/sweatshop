@@ -21,6 +21,15 @@ Click a group title to fold it. Files can be dropped anywhere in the window. Set
 remembered between runs; models are not.
 
 
+SETTINGS (top right)
+--------------------
+Theme   Charcoal, Midnight, Jungle, Black, Light or Gray 95, or pick your own background,
+        panel, text and accent colors.
+Font    Determination, Minecraftia, W95font, MS Sans Serif, any font installed on the PC,
+        or a font file. Text size 8 to 24; the layout scales with it.
+Changes show right away and are remembered. They never affect baked files.
+
+
 2D VIEWMODELS
 -------------
 1. Load a model (FBX / GLB / GLTF). Any of these work:
@@ -75,13 +84,14 @@ chosen game screen. Frames with a baked flash have "muzzleFlash": true.
 BUILD
 -----
 build.bat finds Visual Studio (or its Build Tools), falls back to g++, builds gg3d22d.exe,
-runs the self test and copies the result to gg3d22d_prebuilt.exe. The test runs in four
+runs the self test and copies the result to gg3d22d_prebuilt.exe. The test runs in five
 off-screen windows at once and leaves screenshots in test_results\. "build.bat notest"
 skips it.
 
 src/main.cpp      window, folder dialog, loopback file server
 src/webview.h     WebView2 hosting without the SDK
-web/              the app: state, rig, render, viewmodel, bake, encode, app (UI), selftest
+web/              the app: state, rig, render, viewmodel, bake, encode, app (UI),
+                  look (themes and fonts), selftest
 web/vendor/       three.js 0.160.0 (MIT license, see LICENSE there)
 
 Stack: C++17 / Win32 shell around the original JavaScript + three.js baker, so the FBX and

@@ -16,9 +16,11 @@
 #include <shobjidl.h>
 #include <shlwapi.h>
 #include <bcrypt.h>
+#include <dwmapi.h>
 #include <algorithm>
 #include <atomic>
 #include <mutex>
+#include <set>
 #include <string>
 #include <thread>
 #include <vector>
@@ -35,7 +37,8 @@ static std::mutex g_mx;                 // guards g_outRoot
 static std::string g_token, g_host;
 static std::atomic<int> g_exit{0};
 static WebView g_web;
-enum { WM_PICK = WM_APP + 1, WM_SHOT, WM_DONE };
+static COLORREF g_bg = RGB(20, 20, 23);
+enum { WM_PICK = WM_APP + 1, WM_SHOT, WM_DONE, WM_FRAME };
 
 // ------------------------------------------------------------------ small helpers
 static std::wstring wide(const std::string& s) {
@@ -147,6 +150,17 @@ static void reply(SOCKET s, int code, const char* type, const char* data, size_t
 }
 static void reply(SOCKET s, int code, const std::string& t, const char* type = "text/plain; charset=utf-8") { reply(s, code, type, t.data(), t.size()); }
 
+static int CALLBACK addFont(const LOGFONTW* f, const TEXTMETRICW*, DWORD type, LPARAM l) {
+    if (f->lfFaceName[0] != L'@' && type != RASTER_FONTTYPE) ((std::set<std::wstring>*)l)->insert(f->lfFaceName); // browsers cannot draw old .fon fonts
+    return 1;
+}
+static std::string installedFonts() {
+    std::set<std::wstring> names; LOGFONTW q{}; q.lfCharSet = DEFAULT_CHARSET;
+    HDC dc = GetDC(nullptr); EnumFontFamiliesExW(dc, &q, (FONTENUMPROCW)addFont, (LPARAM)&names, 0); ReleaseDC(nullptr, dc);
+    std::string o = "["; for (const std::wstring& n : names) { if (o.size() > 1) o += ','; o += jsonStr(utf8(n)); }
+    return o + "]";
+}
+
 struct Shot { std::wstring path; HANDLE done; };
 static void api(SOCKET s, Request& r) {
     std::string cmd = r.path.substr(5);
@@ -156,7 +170,14 @@ static void api(SOCKET s, Request& r) {
         if (r.method == "POST") { writeFile(g_data + L"\\settings.json", r.body); return reply(s, 200, "ok"); }
         std::string t; readFile(g_data + L"\\settings.json", t); return reply(s, 200, t, "application/json");
     }
+    if (cmd == "fonts") return reply(s, 200, installedFonts(), "application/json");
+    if (cmd == "font") { // the one font the user loaded from a file
+        if (r.method == "POST") return writeFile(g_data + L"\\userfont.bin", r.body) ? reply(s, 200, "ok") : reply(s, 500, "Could not write the settings folder");
+        std::string d; if (!readFile(g_data + L"\\userfont.bin", d)) return reply(s, 404, "No font");
+        return reply(s, 200, d, "application/octet-stream");
+    }
     if (r.method != "POST") return reply(s, 405, "POST only");
+    if (cmd == "frame") { PostMessageW(g_wnd, WM_FRAME, query(r.query, "dark") == "1", (LPARAM)strtoul(query(r.query, "bg").c_str(), nullptr, 16)); return reply(s, 200, "ok"); }
     if (cmd == "pick") {
         std::wstring p; SendMessageW(g_wnd, WM_PICK, 0, (LPARAM)&p);
         if (!p.empty()) { { std::lock_guard<std::mutex> l(g_mx); g_outRoot = p; } writeFile(g_data + L"\\outdir.txt", utf8(p)); }
@@ -238,9 +259,13 @@ static LRESULT CALLBACK proc(HWND h, UINT m, WPARAM w, LPARAM l) {
     case WM_SIZE: if (w != SIZE_MINIMIZED) g_web.resize(h); return 0;
     case WM_MOVE: g_web.moved(); return 0;
     case WM_SETFOCUS: g_web.focus(); return 0;
-    case WM_ERASEBKGND: { RECT r; GetClientRect(h, &r); HBRUSH b = CreateSolidBrush(RGB(20, 20, 23)); FillRect((HDC)w, &r, b); DeleteObject(b); return 1; }
+    case WM_ERASEBKGND: { RECT r; GetClientRect(h, &r); HBRUSH b = CreateSolidBrush(g_bg); FillRect((HDC)w, &r, b); DeleteObject(b); return 1; }
     case WM_DPICHANGED: { RECT* r = (RECT*)l; SetWindowPos(h, nullptr, r->left, r->top, r->right - r->left, r->bottom - r->top, SWP_NOZORDER | SWP_NOACTIVATE); return 0; }
     case WM_GETMINMAXINFO: ((MINMAXINFO*)l)->ptMinTrackSize = {980, 600}; return 0;
+    case WM_FRAME: { // follow the theme: dark or light title bar (attribute 20), and the color shown while resizing
+        g_bg = RGB((l >> 16) & 255, (l >> 8) & 255, l & 255); BOOL dark = w != 0;
+        DwmSetWindowAttribute(h, 20, &dark, sizeof dark); SetWindowPos(h, nullptr, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED); return 0;
+    }
     case WM_PICK: *(std::wstring*)l = pickFolder(); return 0;
     case WM_SHOT: { Shot* j = (Shot*)l; HANDLE e = j->done; g_web.capture(j->path, [e] { SetEvent(e); }); return 0; }
     case WM_TIMER: g_exit = 3; writeFile(report(), "FAIL  timed out\n"); DestroyWindow(h); return 0;

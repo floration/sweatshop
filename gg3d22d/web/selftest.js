@@ -2,6 +2,7 @@
 // Exercises both tabs end to end, saves screenshots of the UI, and reports pass/fail back to the exe.
 import { $, S, api } from './state.js';
 import { switchTab, loadBase, loadAnims, loadSample, loadWeapon, addProc, runBake, settled } from './app.js';
+import { THEMES, look, palette, contrast, setTheme, setFont, setSize, loadFontFile, capOffset, initLook } from './look.js';
 
 const lines = []; let fails = 0;
 const ok = (cond, what) => { lines.push((cond ? 'ok    ' : 'FAIL  ') + what); if (!cond) fails++; };
@@ -18,6 +19,36 @@ const refused = async p => { try { await api('write?path=' + encodeURIComponent(
 const uiFits = () => { for (const id of ['left', 'right']) ok($(id).scrollWidth <= $(id).clientWidth, `ui: ${S.id} tab, ${id} panel has no sideways overflow`); };
 
 const PARTS = {
+  async look() { // the Settings window
+    const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+    for (const [id, t] of Object.entries(THEMES)) {
+      const p = palette(t), low = Math.min(contrast(p.fg, p.panel), contrast(p.fg, p.box), contrast(p.fg, p.field), contrast(p.fg, p.btn), contrast(p.dim, p.box), contrast(p.dim, p.panel), contrast(p.dim, p.bg), contrast(p.acct, p.panel), contrast(p.onacc, p.acc), contrast(p.err, p.field), contrast(p.ok, p.field), contrast(p.warn, p.field));
+      ok(low >= 4.5, `look: ${id} text is readable (lowest contrast ${low.toFixed(1)})`);
+    }
+    await switchTab('vm'); await loadSample();
+    $('openLook').onclick(); ok($('look').open, 'look: Settings opens'); await shot('ui_look');
+    ok($('lkFont').options.length > 10 && [...$('lkFont').options].some(o => o.value === 'Arial'), `look: lists installed fonts (${$('lkFont').options.length})`);
+    document.querySelector('#themes [data-t=light]').click(); ok(css('--panel') === THEMES.light.panel && css('color-scheme') === 'light', 'look: light theme applies'); await shot('ui_look_light');
+    $('lk_acc').value = '#c03080'; $('lk_acc').oninput(); ok(look.theme === 'custom' && css('--acc') === '#c03080', 'look: changing a color makes a custom theme');
+    await wait(700); const s = (await (await api('settings', null, 'GET')).json()).look; ok(s.theme === 'custom' && s.colors.acc === '#c03080', 'look: choices are saved');
+    ok(!await loadFontFile(new File(['nope'], 'bad.ttf')) && look.font === 'Determination', 'look: a broken font file is refused');
+    ok(await loadFontFile(new File([await (await fetch('/minecraftia.ttf')).arrayBuffer()], 'My Font.ttf')) && look.font === 'user' && $('lkFont').selectedOptions[0].text === 'My Font' && (await (await api('font', null, 'GET')).arrayBuffer()).byteLength > 1000, 'look: a font file loads and is kept');
+    ok(Math.abs(capOffset('UserFont').off) < 0.13, 'look: a loaded font file is centered too');
+    $('look').close();
+    for (const [f, n, t] of [['W95font', 12, 'win95'], ['MS Sans Serif Pixel', 13, 'jungle'], ['Minecraftia', 8, 'midnight'], ['Arial', 18, 'black']]) {
+      setTheme(t); setFont(f); setSize(n); await wait(100); await settled();
+      ok(document.fonts.check(`${n}px "${f}"`), `look: ${f} is available`); const co = capOffset(f).off; ok(Math.abs(co) < 0.13, `look: ${f} sits in the middle of its line (off by ${co.toFixed(2)} em)`); uiFits(); ok(document.documentElement.scrollHeight <= innerHeight && $('viewWrap').clientHeight > 200, `look: layout holds at ${n}px`); await shot('ui_look_' + t);
+    }
+    await switchTab('main'); await settled(); uiFits(); ok(!$('pvLabel').textContent, 'tabs: an empty tab shows no frame info'); await shot('ui_look_main_big');
+    // what a restart does: start from the default look, then hand it the saved one
+    $('lk_acc').value = '#c03080'; $('lk_acc').oninput(); setFont('user'); setSize(14); await wait(700);
+    const kept = (await (await api('settings', null, 'GET')).json()).look; $('lkReset').onclick(); look.userFont = '';
+    for (const o of [...document.fonts]) if (o.family.replace(/"/g, '') === 'UserFont') document.fonts.delete(o);
+    await initLook(kept, () => {}, () => {});
+    ok(look.theme === 'custom' && css('--acc') === '#c03080' && look.size === 14 && look.font === 'user' && look.userFont === 'My Font' && $('lkFont').value === 'user' && [...document.fonts].some(o => o.family.replace(/"/g, '') === 'UserFont'), 'look: colors, size and font file come back after a restart');
+    await initLook({ theme: 'nope', font: 'No Such Font', size: 'x', colors: 5 }, () => {}, () => {}); ok(look.font === 'Determination' && look.size === 12, 'look: a missing font or damaged settings fall back safely');
+    $('lkReset').onclick(); ok(look.theme === 'charcoal' && look.font === 'Determination' && look.size === 12, 'look: reset goes back to the default');
+  },
   async main() { // the original baker, with the paladin from experiments\uploads
     await shot('ui_main_empty');
     ok(await refused('../x.txt') && await refused('a/../../x.txt') && await refused('C:/x.txt') && await refused('a\\b.txt'), 'files: writes outside the output folder are refused');

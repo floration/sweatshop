@@ -14,7 +14,23 @@
     <button class="tab" data-ws="vm">2D Viewmodels</button>
   </nav>
   <span id="tagline"></span>
+  <button id="openLook">Settings</button>
 </header>
+
+<dialog id="look" aria-label="Settings">
+  <h2>Theme</h2>
+  <div id="themes"></div>
+  <div id="lkColors">
+    <label>Background<input type="color" id="lk_bg"></label><label>Panels<input type="color" id="lk_panel"></label>
+    <label>Text<input type="color" id="lk_fg"></label><label>Accent<input type="color" id="lk_acc"></label>
+  </div>
+  <h2>Font</h2>
+  <div class="row"><label for="lkFont">Font</label><select id="lkFont"></select></div>
+  <div class="row"><label for="lkSizeR">Text size</label><input type="range" id="lkSizeR" min="8" max="24" step="1"><input type="number" id="lkSize" class="short" min="8" max="24" step="1"></div>
+  <div class="hint" id="lkHint"></div>
+  <label class="file">Use a font file (TTF / OTF / WOFF)<input type="file" id="lkFile" accept=".ttf,.otf,.woff,.woff2"></label>
+  <div id="lkFoot"><button id="lkReset">Reset to default</button><button id="lkClose">Close</button></div>
+</dialog>
 
 <!-- ============ LEFT: what goes in and where it sits ============ -->
 <aside id="left">
