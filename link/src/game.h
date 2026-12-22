@@ -344,7 +344,6 @@ static void drawPlayer(int x, int y) {
     if (p.air) { int id = spr("ZinkJump" + d); drawSprite(id, id < 0 ? 0 : tmin(P.sprites[id].frames - 1, p.air * P.sprites[id].frames / tmax(1, p.airLen)), x, y - (int)p.z); return; }
     if (p.hop || p.bonk) { drawSprite(spr("ZinkJump" + d), 0, x, y - (int)p.z); return; }
     int id = spr((p.swim ? "ZinkSwim" : "ZinkWalk") + d); if (id < 0) return; int n = P.sprites[id].frames;
-    if (p.swim) for (int s = -1; s <= 1; s += 2) drawSprite(spr("WaterWing"), 0, x + s * 9, y - 1 + (int)((g_tick / 14 + (s > 0)) & 1));
     drawSprite(id, p.swim ? (int)(g_tick / 14 % n) : p.moving ? (p.anim / tmax(1, w)) % n : 0, x, y);
 }
 // the status bar: always there, over everything else, never over the world
