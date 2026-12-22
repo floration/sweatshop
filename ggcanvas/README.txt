@@ -135,8 +135,9 @@ WHAT IT SIMULATES
              gets dirty. Stiffness, hair, size, pressure and load all count. A light dry brush only hits the high threads.
   Bristles   The Bristles slider sets how many hairs a brush has, from 8 to 3072. Few leave separate lines and hold less paint,
              many are finer and lay an even coat. Stiffness sets how much they bend: soft hairs trail behind and reach into
-             the weave, stiff ones cut furrows and push wet paint away. Every brush keeps its own, and both sliders snap to
-             what is usual for it. The usual number grows with the size of the brush, a number you set stays.
+             the weave, stiff ones cut furrows and push wet paint away. Bristle size is the thickness of one hair in mm: fine
+             ones draw thin lines, coarse ones broad streaks. It goes from one cell of the grid up to what still fits in the
+             ferrule, so the more bristles, the finer they are. Every brush keeps its own, and the sliders snap to what is usual for it. The usual number grows with the size of the brush, a number you set stays.
   Hairs      All nine brushes are made of separate hairs, usually up to 1600. Pressing brings more of them
              down and bends them, friction makes the tips trail behind, and they swing round when the stroke turns. As the
              paint runs out they gather into tufts and the stroke splits. The brush on screen shows those same hairs.

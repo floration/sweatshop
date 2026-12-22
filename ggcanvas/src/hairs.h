@@ -33,18 +33,23 @@ struct Hairs {
     static bool has(int t) { return t <= T_STIPPLER; } float made = 0; // the grid these hairs were made for
     // How many hairs a brush of this kind and size has when nobody asks for another number
     static int natural(int t, float r) { const HairKind& K = HAIR[t]; return tmin((int)(clampv(TOOL[t].aspect < 1 ? K.per * r : K.per * r * r, K.lo, K.hi) * more()), USUAL); }
-    // want: number of hairs, 0 for the usual one. st: stiffness from 0 to 1, below 0 for the usual one.
-    void make(int t, float r, int want = 0, float st = -1) {
-        stiff = st < 0 ? TOOL[t].stiff : st; if (t == tool && fabsf(r - R) < .01f && made == g_Z && asked == want) return; made = g_Z; asked = want; tool = t; R = r; rs = 4242 + t * 77; const HairKind& K = HAIR[t]; const float asp = TOOL[t].aspect; bool flat = asp < 1; const int usual = natural(t, R), n = want ? clampv(want, 4, (int)MAXN) : usual; h.assign(n, H()); len_ = tmin(K.length * R, 230.0f);
+    // Half the thickness of a hair in units, for n hairs. More hairs than usual have to be finer to fit; fewer are hardly any
+    // thicker, so they leave gaps.
+    static float usualWid(int t, float r, int n) { const float asp = TOOL[t].aspect, area = asp < 1 ? 4 * r * r * asp : 3.14f * r * r, u = (float)natural(t, r), few = u / n; return clampv(.42f * sqrtf(area / u) * (few > 1 ? powf(few, .15f) : sqrtf(few)) + .25f / g_Z, .5f / g_Z, 3.0f); }
+    // the thinnest the grid can show, and the thickest of which n still fit in the ferrule
+    static float leastWid() { return tmax(.125f, .5f / g_Z); }
+    static float mostWid(int t, float r, int n) { const int u = natural(t, r); return tmax(leastWid() * 1.2f, tmin(tmin(5.0f, r * .3f), 5 * usualWid(t, r, u) * u / n)); }
+    // want: number of hairs, 0 for the usual one. st: stiffness from 0 to 1, below 0 for the usual one. mm: thickness of a hair, 0 for the usual one.
+    float thick = 0;
+    void make(int t, float r, int want = 0, float st = -1, float mm = 0) {
+        stiff = st < 0 ? TOOL[t].stiff : st; if (t == tool && fabsf(r - R) < .01f && made == g_Z && asked == want && thick == mm) return; made = g_Z; asked = want; thick = mm; tool = t; R = r; rs = 4242 + t * 77; const HairKind& K = HAIR[t]; const float asp = TOOL[t].aspect; bool flat = asp < 1; const int usual = natural(t, R), n = want ? clampv(want, 4, (int)MAXN) : usual; h.assign(n, H()); len_ = tmin(K.length * R, 230.0f);
         int nc = tmax(5, t == T_FAN ? 13 : (int)(n / (11 * more()))); std::vector<v2> c(nc); std::vector<float> ct(nc); auto spot = [&]() { if (flat) { v2 q = { rnd() * 2 - 1, rnd() * 2 - 1 }; if (t == T_FILBERT) q.y *= sqrtf(tmax(0.0f, 1 - q.x * q.x * .8f)); q.y *= asp; return q; } float a = rnd() * 6.2832f, m = sqrtf(rnd()); return v2{ cosf(a) * m, sinf(a) * m }; };
         for (int i = 0; i < nc; i++) { c[i] = spot(); if (t == T_FAN) c[i].x = (i + .5f + (rnd() - .5f) * .7f) / nc * 2 - 1; ct[i] = rnd(); }
         for (auto& q : h) {
             q.u = spot(); int b = 0; float bd = 1e9f; for (int i = 0; i < nc; i++) { v2 e = q.u - c[i]; if (flat) e.y *= .5f; float d = e.x * e.x + e.y * e.y; if (d < bd) { bd = d; b = i; } } q.cu = c[b]; q.r1 = rnd(); q.r2 = rnd(); float m = flat ? fabsf(q.u.x) : len(q.u);
             q.thr = K.rag * (.75f * ct[b] + .45f * q.r1) + K.dome * (flat ? m * m * m : powf(m, 1.6f)); if (t == T_FLAT || t == T_HAKE) q.thr += .10f * powf(m, 10.0f); if (t == T_ANGLED) q.thr += .60f * powf(tmax(0.0f, .5f + .5f * q.u.x), .8f) - .12f; if (rnd() < .025f && K.dome < .2f) { q.u = q.u * 1.12f; q.cu = q.u; q.thr *= .4f; }
         }
-        float area = flat ? 4 * R * R * asp : 3.14f * R * R; 
-        // more hairs than usual have to be finer to fit; fewer are hardly any thicker, so they leave gaps
-        const float few = (float)usual / n; wid = clampv(.42f * sqrtf(area / usual) * (few > 1 ? powf(few, .15f) : sqrtf(few)) + .25f / g_Z, .5f / g_Z, 3.0f);
+        wid = mm > 0 ? clampv(mm * 2.5f, leastWid(), mostWid(t, R, n)) : usualWid(t, R, n);
     }
     float ca = 1, sa = 0; void aim(float a) { ang = a; ca = cosf(a); sa = sinf(a); }
     static float wave(float x) { x *= .15915f; x -= floorf(x); return x < .5f ? 16 * x * (.5f - x) : -16 * (x - .5f) * (1 - x); }

@@ -231,6 +231,15 @@ struct Test {
         auto mb = [](const char* f) { WIN32_FILE_ATTRIBUTE_DATA d = {}; GetFileAttributesExA(f, GetFileExInfoStandard, &d); return d.nFileSizeLow / 1048576.0; }; const double d = apart(p, j, m); ok(s1 && s2 && r1 && r2 && w == w1 && h == h1 && w == SHAPEW.cells(a.shapeId, g_B) && d < 2.5, "a painting of %d x %d: PNG %.1f MB in %.1f s, JPG %.1f MB in %.1f s, %.2f of 255 apart", w, h, mb(P), t1, mb(J), t2, d); DeleteFileA(P);
         ok(!a.exportPng("test_results/no_such_folder/x.jpg"), "a place that is not there is reported"); ui.fit(); ui.m = { 1130, 867 }; shot("45_export_button");
     }
+    // The largest brush this grid allows, dragged fast: as usual, then with the longest list of hairs, then with the thickest that fit
+    void makingSpeed() {
+        const float D = tmin(48.0f, App::mmMax()), W = SHAPEW[0], H = SHAPEH[0]; static const struct { int n; float mm; } V[3] = { { 0, 0 }, { 3072, 0 }, { 3072, 2 } };
+        for (auto& e : V) {
+            a.bristles[T_FLAT] = e.n; a.thick[T_FLAT] = e.mm; fresh(0, 0); paint(OIL, { 5 }, T_FLAT, D, 1, .1f); run(.2); a.testing = false; a.strokeBegin({ W * .1f, H * .45f }, .9f, 0); double q = nowSec(), worst = 0;
+            for (int i = 1; i <= 50; i++) { a.strokeMove({ W * (.5f - .4f * cosf(i * .06f)), H * (.45f + .27f * sinf(i * .12f)) }, .9f, 1 / 60.0f); double b = nowSec(); a.frame(1 / 60.0f, {}, false); worst = tmax(worst, nowSec() - b); }
+            vkDeviceWaitIdle(a.vk.dev); LOG("       fast drag, %.0f mm, %d hairs of %.2f mm: %.1f ms a frame, %.0f at worst, %d steps left waiting", D, (int)a.hairs.h.size(), a.hairs.wid * .4f, (nowSec() - q) * 1000 / 50, worst * 1000, (int)a.ops.size()); a.strokeEnd(.6f); a.testing = true; a.ops.clear();
+        } a.bristles[T_FLAT] = 0; a.thick[T_FLAT] = 0;
+    }
     // Brushes made with other numbers of bristles, soft and stiff
     void making() {
         LOG("-- bristle count and stiffness"); auto head = [&](int n, float k) { a.bristles[T_FLAT] = n; a.stiff[T_FLAT] = k < 0 ? TOOL[T_FLAT].stiff : k; }; auto high = [&](int x, int y) { return at(x, y, 4, 0) + at(x, y, 4, 1) + at(x, y, 4, 2) + at(x, y, 4, 3) + at(x, y, 5, 0) + at(x, y, 5, 2); };
@@ -244,8 +253,12 @@ struct Test {
         const Got ds = draw(0, .05f, 5, .25f), dh = draw(0, 1, 5, .25f); LOG("       light on rough paper: soft covers %.0f%%, stiff %.0f%%", ds.cover * 100, dh.cover * 100); ok(ds.cover > dh.cover, "soft hairs reach further into the pits of rough paper");
         // each brush keeps its own make
         head(20, .3f); a.setTool(T_MOP); a.frame(1 / 60.0f, {}, false); ok(!a.bristles[T_MOP] && a.stiff[T_MOP] == TOOL[T_MOP].stiff, "other brushes are as they were");
-        // the longest list of hairs, as fast as a hand can drag it
-        { a.testing = false; for (int n : { 0, 3072 }) { head(n, -1); fresh(0, 0); paint(OIL, { 5 }, T_FLAT, 48, 1, .1f); run(.2); a.strokeBegin({ 150, 500 }, .6f, 0); double q = nowSec(); for (int i = 1; i <= 120; i++) { a.strokeMove({ 750 - 600 * cosf(i * .06f), 500 + 300 * sinf(i * .12f) }, .6f, 1 / 60.0f); a.frame(1 / 60.0f, {}, false); } vkDeviceWaitIdle(a.vk.dev); LOG("       fast drag, 48 mm, %d hairs: %.1f ms a frame, %d steps left waiting", (int)a.hairs.h.size(), (nowSec() - q) * 1000 / 120, (int)a.ops.size()); a.strokeEnd(.6f); a.testing = true; settle(); a.testing = false; } a.testing = true; }
+        // thickness: the same 14 hairs, thin and thick
+        { auto size = [&](int n, float mm) { a.thick[T_FLAT] = mm; return draw(n, -1, 3, .5f); }; const Got thin = size(14, .1f); const float w0 = a.hairs.wid * .4f; const Got fat = size(14, 1.6f); const float w1 = a.hairs.wid * .4f; const Got full = size(3000, 2); const float w2 = a.hairs.wid * .4f; a.thick[T_FLAT] = 0;
+          ok(fabsf(w0 - tmax(.1f, .2f / g_Z)) < .01f && fabsf(w1 - 1.6f) < .01f, "bristles are as thick as asked for (%.2f, %.2f mm)", w0, w1); ok(fat.cover > thin.cover * 1.6f, "thick bristles leave broader streaks (%.0f%% covered, thin ones %.0f%%)", fat.cover * 100, thin.cover * 100); ok(w2 < 1.2f && w2 > 0, "3000 of them only fit when finer (%.2f mm)", w2);
+          for (const Got* g : { &thin, &fat, &full }) ok(fabs(g->lost - g->on) < .02 * g->on && g->on > 1000, "no paint is lost: %d hairs gave up %.0f, the canvas gained %.0f", g->n, g->lost, g->on); }
+        makingSpeed();
+        fresh(0, 0); { static const int M[4] = { 12, 40, 150, 0 }; static const float T[3] = { .1f, .6f, 1.8f }; for (int j = 0; j < 4; j++) for (int i = 0; i < 3; i++) { head(M[j], -1); a.thick[T_FLAT] = T[i]; paint(OIL, { j % 2 ? 5 : 10 }, T_FLAT, 24, 1.0f); const float x = 70 + i * 490.0f, y = 150 + j * 270.0f; stroke({ { x, y + 25 }, { x + 130, y - 25 }, { x + 270, y + 25 }, { x + 400, y } }, .55f); } ui.fit(); head(24, -1); a.thick[T_FLAT] = 1.8f; ui.m = { 640, 500 }; screen("93_bristle_size"); a.thick[T_FLAT] = 0; screen("94_bristle_size_usual"); }
         // to look at: down the sheet more bristles, across it stiffer ones
         fresh(0, 0); static const int N[5] = { 12, 40, 150, 0, 3000 }; static const float K[3] = { .05f, .5f, 1 }; for (int j = 0; j < 5; j++) for (int i = 0; i < 3; i++) { head(N[j], K[i]); paint(OIL, { j % 2 ? 5 : 10 }, T_FLAT, 24, 1.0f); const float x = 70 + i * 490.0f, y = 130 + j * 220.0f; stroke({ { x, y + 25 }, { x + 130, y - 25 }, { x + 270, y + 25 }, { x + 400, y } }, .55f); }
         ui.fit(); head(12, 1); ui.m = { 640, 500 }; screen("90_bristles_few"); head(3000, .05f); screen("91_bristles_many"); head(0, -1); a.setTool(T_KNIFE); screen("92_no_bristles"); a.setTool(T_FLAT);
@@ -342,7 +355,7 @@ struct Test {
     static const int NGROUP = 14;
     int go(int g) {
         double t0 = nowSec(); ui.W = 1600; ui.H = 900; a.vk.setScreen(1600, 900); a.testing = true; run(.1);
-        switch (g) { case 0: picture(); break; case 1: swatchOil(); break; case 2: swatchWater(); break; case 3: conserve(); break; case 4: mixing(); break; case 5: oilTime(); break; case 6: waterTime(); break; case 7: rim(); break; case 8: grains(); break; case 9: runs(); break; case 10: surface(); break; case 11: files(); exports(); break; case 12: brushes(); turning(); break; case 13: shapes(); break; case 16: everyGrid(); break; case 17: gridSpeed(); break; case 18: slider(); break; case 19: colors(); break; case 20: tools(); break; case 21: bigger(); break; case 23: masks(); break; case 24: wetWork(); break; case 25: marbling(); break; case 26: onDry(); break; case 27: drawing(); craftScreens(); break; case 28: presses(); break; case 29: showpiece(); break; case 31: closeUp(); break; case 32: making(); break; default: speed(); }
+        switch (g) { case 0: picture(); break; case 1: swatchOil(); break; case 2: swatchWater(); break; case 3: conserve(); break; case 4: mixing(); break; case 5: oilTime(); break; case 6: waterTime(); break; case 7: rim(); break; case 8: grains(); break; case 9: runs(); break; case 10: surface(); break; case 11: files(); exports(); break; case 12: brushes(); turning(); break; case 13: shapes(); break; case 16: everyGrid(); break; case 17: gridSpeed(); break; case 18: slider(); break; case 19: colors(); break; case 20: tools(); break; case 21: bigger(); break; case 23: masks(); break; case 24: wetWork(); break; case 25: marbling(); break; case 26: onDry(); break; case 27: drawing(); craftScreens(); break; case 28: presses(); break; case 29: showpiece(); break; case 31: closeUp(); break; case 32: making(); break; case 33: makingSpeed(); break; default: speed(); }
         if (a.vk.complaints) ok(false, "Vulkan validation complained %d times", a.vk.complaints); LOG("       group %d: %d checks, %d failed, validation %s, %.0f s", g, n, fails, a.vk.check ? "on" : "off", nowSec() - t0); return fails;
     }
 };

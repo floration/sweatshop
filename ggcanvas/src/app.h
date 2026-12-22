@@ -49,7 +49,7 @@ struct App {
     // it settles down, eases off when quick and lifts away at the end. 2: a pen, which brings its own pressure.
     int hand = 0;
     // The make of each brush: how many bristles (0: the usual number for its kind and size) and how stiff they are, 0 to 1
-    int bristles[NTOOL] = {}; float stiff[NTOOL];
+    int bristles[NTOOL] = {}; float stiff[NTOOL], thick[NTOOL] = {}; // thick: mm across one bristle, 0 for the usual
     // Paint is held between the hairs, so a sparse head holds less of it and a dense one more
     float belly() { const float b = TOOL[tool].belly; return !Hairs::has(tool) || !bristles[tool] ? b : b * clampv(powf((float)bristles[tool] / Hairs::natural(tool, radius()), .4f), .35f, 1.4f); }
     // 0: dripping full, 1: nothing on the hairs
@@ -366,7 +366,7 @@ struct App {
             if (o.k == Op::STEP) {
                 Step& s = o.s; float r = R + 2; bool hairy = Hairs::has(s.tool); if (hairy) r = tmin(R * 1.35f + 10, BRUSH / 2 / g_Z - 1);
                 if (hairy) {
-                    hairs.make(s.tool, R, bristles[s.tool], stiff[s.tool]); hairs.pose = s.pose; int base = steps * Renderer::HMAX, n = hairs.step({ s.x, s.y }, s.ang, s.P, s.travel, s.land, dry, (HairSeg*)vk.hairB[vk.fr].p + base); if (!n) { steps++; continue; }
+                    hairs.make(s.tool, R, bristles[s.tool], stiff[s.tool], thick[s.tool]); hairs.pose = s.pose; int base = steps * Renderer::HMAX, n = hairs.step({ s.x, s.y }, s.ang, s.P, s.travel, s.land, dry, (HairSeg*)vk.hairB[vk.fr].p + base); if (!n) { steps++; continue; }
                     if (++stamp > 65535) { stamp = 1; Renderer::sync(c); vkCmdFillBuffer(c, vk.hairMap.b, 0, VK_WHOLE_SIZE, 0); Renderer::sync(c); } Push q = {}; q.i[0] = base; q.i[1] = n; q.i[2] = stamp; vk.bind(c, vk.pHair); vk.push(c, q); vkCmdDispatch(c, (n + 31) / 32, 1, 1); Renderer::syncCS(c); u.j[3] = stamp;
                 }
                 // from here on in cells
