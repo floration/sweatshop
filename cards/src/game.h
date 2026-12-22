@@ -196,34 +196,35 @@ static std::vector<std::string> rulesText(const State& s) {
     v.push_back(m.kind == FREE ? "U undo   H hint   R restart   N new" : "U undo   H hint   R restart   N new   Space stock"); v.push_back("T colors   B card back   M sound   F11 full screen"); return v;
 }
 
-// ---- the winning cascade. Copies are kept as part << 8 | hue, not as colors, so the rainbow keeps flowing after they land ----
+// ---- the winning cascade. Copies are kept as part << 14 | phase << 8 | hue, not as colors, so the rainbow keeps flowing after they land ----
 enum { R_FACE = 1, R_INK, R_EDGE };
-static u16 g_rain[W * H]; static u32 g_rainPal[4][256];
-static float lumOf(u32 c) { auto f = [](u32 v) { return powf(v / 255.f, 2.2f); }; return .2126f * f(c >> 16 & 255) + .7152f * f(c >> 8 & 255) + .0722f * f(c & 255); }
+static u16 g_rain[W * H]; static u32 g_rainPal[256];
+// Card, print and border share one full-strength rainbow. Print and border sit across the color wheel from their card and
+// sweep quickly to either side of that, but never reach the card's own hue, so the suit and number always show.
+static int rainOffset(u16 r, int fast) { if (r >> 14 == R_FACE) return 0; int p = ((r >> 8) - fast) & 63; return 128 + (p < 32 ? p - 16 : 48 - p) * 3; }
+static u32 rainColor(u16 r, int flow, int fast) { return g_rainPal[((r & 255) - flow + rainOffset(r, fast)) & 255]; }
+static int rainFlow() { return (int)(G.now * 110); }
+static int rainFast() { return (int)(G.now * 70); }
 static void initRain() {
     for (int i = 0; i < 256; i++) {
-        float h = i / 256.f * 6; auto ch = [&](float o) { float d = fmodf(h + o, 6.f); return (u32)(tclamp(fabsf(d - 3) - 1, 0.f, 1.f) * 255); }; u32 pure = ch(0) << 16 | ch(4) << 8 | ch(2);
-        // cards are bright and their print is dark whatever the hue, so the suit and number always read
-        u32 face = pure; for (float t = .15f; lumOf(face = mix(pure, 0xFFFFFF, t)) < .5f; t += .02f) {}
-        u32 ink = pure; for (float t = 0; lumOf(ink = mix(pure, 0, t)) > .045f; t += .02f) {}
-        g_rainPal[R_FACE][i] = face; g_rainPal[R_INK][i] = ink; g_rainPal[R_EDGE][i] = mix(face, 0, .5f);
+        float h = i / 256.f * 6; auto ch = [&](float o) { float d = fmodf(h + o, 6.f); return (u32)(tclamp(fabsf(d - 3) - 1, 0.f, 1.f) * 255); }; g_rainPal[i] = ch(0) << 16 | ch(4) << 8 | ch(2);
     }
 }
 static void rainCard(int x, int y, int cell, int hue) {
     const u32* s = &g_sheet[g_theme][(cell / 14) * CH * SHW + (cell % 14) * CW];
     for (int j = 0; j < CH; j++) for (int i = 0; i < CW; i++) {
         if ((unsigned)(x + i) >= (unsigned)W || (unsigned)(y + j) >= (unsigned)H) continue; bool edge = i < 2 || j < 2 || i >= CW - 2 || j >= CH - 2; int part = edge ? R_EDGE : s[j * SHW + i] == g_face[g_theme] ? R_FACE : R_INK;
-        g_rain[(y + j) * W + x + i] = (u16)(part << 8 | ((hue + (part == R_INK ? 128 : 0)) & 255));   // the print runs half a rainbow ahead of its card
+        g_rain[(y + j) * W + x + i] = (u16)(part << 14 | (((i + j) * 3 + (part == R_EDGE ? 32 : 0)) & 63) << 8 | (hue & 255));
     }
 }
 // over: only the rainbow cards, on top of whatever is drawn already
 static void drawCascade(bool over) {
     static u16 keep[W * H]; memcpy(keep, g_rain, sizeof keep); for (auto& b : G.fly) rainCard((int)floorf(b.x), (int)floorf(b.y), b.cell, b.hue);
-    int flow = (int)(G.now * 110); for (int i = 0; i < W * H; i++) { u16 r = g_rain[i]; if (r) FB[i] = g_rainPal[r >> 8][(r - flow) & 255]; else if (!over) FB[i] = g_trail[i]; }
+    int flow = rainFlow(), fast = rainFast(); for (int i = 0; i < W * H; i++) { u16 r = g_rain[i]; if (r) FB[i] = rainColor(r, flow, fast); else if (!over) FB[i] = g_trail[i]; }
     memcpy(g_rain, keep, sizeof keep);
 }
 static void startCascade() {
-    memset(g_rain, 0, sizeof g_rain); if (!g_rainPal[R_FACE][0]) initRain();
+    memset(g_rain, 0, sizeof g_rain); if (!g_rainPal[0]) initRain();
     G.win = 2; G.acc = 0; G.launched = 0; G.launch.clear(); G.fly.clear(); memcpy(g_trail, FB, sizeof FB); sfx(S_WIN);
     for (int k = 12; k >= 0; k--) for (int f = P_FOUND; f < P_COL; f++) if ((int)G.s.p[f].size() > k) G.launch.push_back({ f, k });
 }
