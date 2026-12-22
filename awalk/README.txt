@@ -34,8 +34,10 @@ HOW TO DRIVE
               brake to just slow down. Drifts fill the nitro.
   Nitro       Also fills from near misses and from driving in the oncoming
               lane (outlaws only).
-  Shortcuts   Dirt roads cut across the big bends. An arrow shows as you
-              come up on one, and they are drawn thin on the mini map.
+  Shortcuts   Narrow dirt tracks cut across the big bends. They are
+              slippery, with rocks to weave between (look for the orange
+              markers), so they only pay if you drive them clean. An arrow
+              shows as you come up on one, and they are thin on the mini map.
   Damage      In pursuits, ramming, spikes and crashes wear down BODYWORK.
               At zero you are out.
 
@@ -92,7 +94,8 @@ are used.
 If obj/autotest exists, each line in it is run as awalk.exe --test=<line> after
 the build. These draw offscreen and write to test_results/. Useful names: ui,
 tall, audio, action, roads, cars0-2, spots0-4, world0-5, bot0-6, ace00-22 (a clean
-driver; first digit is the difficulty, second is which third of the events).
+driver; first digit is the difficulty, second is which third of the events),
+cuts0-2 (what the shortcuts are worth).
 
   src/main.cpp    window, input, main loop, self tests
   src/game.h      menus, garage, HUD
