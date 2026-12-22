@@ -858,13 +858,39 @@ function onItems(e) {
   if (e.ctrlKey || e.metaKey) { if (s) return say('Take it off first'); take(it); sellItem(it); save(); return; }
   if (e.shiftKey) { if (!s) quickUse(it); return; }
   if (s) { delete S.gear[s]; grown(); } else take(it);
-  held = it; dragFrom = [e.clientX, e.clientY]; clink(it); bagDirty = true;
+  held = it; pulled = null; dragFrom = [e.clientX, e.clientY]; clink(it); bagDirty = true;
   moveHeld(e);
 }
 $('bag').addEventListener('pointerdown', onItems);
 $('doll').addEventListener('pointerdown', onItems);
+// Dev panel, Items tab: drag a picture out and it is a real item, let go over the panel and it is gone again.
+let pull = null, pulled = null, pickStill = false;            // the picture being pressed, the item that came out of it
+const overDev = e => !devEl.hidden && inside(e, devEl);
+pickPage.addEventListener('pointerdown', e => {
+  const b = e.target.closest('[data-pick]');
+  if (b && !e.button && !held && e.pointerType !== 'touch') pull = { id: b.dataset.pick, x: e.clientX, y: e.clientY };      // a finger scrolls the list, it can press and hold instead
+});
+pickPage.addEventListener('contextmenu', e => {               // straight into the bag
+  const b = e.target.closest('[data-pick]');
+  if (!b) return;
+  e.preventDefault(); pull = null;
+  if (held) return;
+  const it = fromPick(b.dataset.pick);
+  if (collect(it)) { toast('+1 ' + nameOf(it), 0, artOf(it).url); save(); } else say('Your bag is full');
+});
+pickPage.addEventListener('click', e => { if (pickStill) e.stopImmediatePropagation(); }, true);     // the end of a drag is not a click
+function pullOut(e) {
+  if (!pull) return;
+  if (!(e.buttons & 1)) { pull = null; return; }
+  if (Math.hypot(e.clientX - pull.x, e.clientY - pull.y) < 6) return;
+  setArm(null);
+  held = pulled = fromPick(pull.id); dragFrom = [pull.x, pull.y]; pull = null; clink(held); bagDirty = true;
+}
 addEventListener('pointerup', e => {                          // dragging works as well as click, click
-  if (held && dragFrom && Math.hypot(e.clientX - dragFrom[0], e.clientY - dragFrom[1]) > cell / 2) {
+  pull = null;
+  if (held && overDev(e)) {
+    if (held === pulled) { held = null; bagDirty = true; moveHeld(e); pickStill = true; setTimeout(() => { pickStill = false; }); }
+  } else if (held && dragFrom && Math.hypot(e.clientX - dragFrom[0], e.clientY - dragFrom[1]) > cell / 2) {
     putDown(e); swallow = inside(e, $('tools')); setTimeout(() => { swallow = false; });
   }
   dragFrom = null;
@@ -893,7 +919,7 @@ function moveHeld(e) {
   if (!held) { h.hidden = true; const g = $('ghost'); if (g) g.remove(); return; }
   const a = artOf(held);
   if (h.src !== a.url) h.src = a.url;
-  h.style.left = e.clientX + 'px'; h.style.top = e.clientY + 'px'; h.hidden = false;
+  h.style.left = e.clientX + 'px'; h.style.top = e.clientY + 'px'; h.hidden = false; h.classList.toggle('over', overDev(e));
   let g = $('ghost');
   if (!g) { g = document.createElement('div'); g.id = 'ghost'; $('bag').append(g); }
   if (inside(e, $('bag'))) {
@@ -903,10 +929,10 @@ function moveHeld(e) {
     g.style.cssText = `left:${x * cell}px;top:${y * cell}px;width:${w * cell}px;height:${hh * cell}px;box-shadow:inset 0 0 0 4px ${blockers(S.bag, held, x, y).length < 2 ? '#8ab350' : '#bc4042'}`;
   } else g.hidden = true;
 }
-addEventListener('pointermove', e => { lastMove = e; moveHeld(e); });
+addEventListener('pointermove', e => { lastMove = e; pullOut(e); moveHeld(e); });
 let lastMove = null;
 addEventListener('keydown', e => {
-  if (e.key === 'Escape') { setArm(null); if (held) { keep(held); held = null; $('held').hidden = true; } }
+  if (e.key === 'Escape') { setArm(null); if (held) { if (held !== pulled) keep(held); held = null; $('held').hidden = true; bagDirty = true; } }
   if (e.code === 'Space' && !e.target.closest('button')) { e.preventDefault(); if (!e.repeat) popAny(); }
 });
 $('sell').onclick = e => { if (swallow) return; if (held) { putDown(e); moveHeld(e); } else say('Pick up an item, then click here'); };

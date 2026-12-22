@@ -1,5 +1,5 @@
 // The Items tab of the dev panel: every art/l_<group>_<name>.png (tools/loot.py, tools/wear.py) on bag cells,
-// to pick favorites from. None of these are in the game yet. Group, title, bag cells across and down.
+// to pick favorites from. Chests don't drop these yet, but they can be dragged into the bag (gear.js, game.js). Group, title, bag cells across and down.
 const PICKS_KEY = 'chestnut.picks', PICK_GROUPS = [
   ['dagger', 'Daggers', 1, 2], ['sword', 'Swords', 1, 3], ['bigsword', 'Big swords', 2, 3], ['leather', 'Leather armor', 2, 3], ['metal', 'Metal armor', 2, 3], ['robe', 'Robes', 2, 3],
   ['helmet', 'Helmets', 2, 2], ['ring', 'Rings', 1, 1], ['amulet', 'Amulets', 1, 1], ['belt', 'Belts', 2, 1], ['shoes', 'Shoes', 2, 2], ['smallshield', 'Small shields', 2, 2], ['largeshield', 'Large shields', 2, 3],
@@ -20,7 +20,7 @@ function drawPicks(over) {
   for (const b of pickPage.querySelectorAll('[data-only]')) b.setAttribute('aria-pressed', b.dataset.only === pickOnly);
   for (const e of pickPage.querySelectorAll('[data-group]')) e.hidden = pickOnly !== '' && e.dataset.group !== pickOnly;
   for (const b of pickPage.querySelectorAll('[data-pick]')) b.setAttribute('aria-pressed', picks.has(b.dataset.pick));
-  pickPage.querySelector('p').textContent = over ? pickName(over) : picks.size ? `${picks.size} of ${pickable.length} picked` : 'Click the ones you like.';
+  pickPage.querySelector('p').textContent = over ? pickName(over) : picks.size ? `${picks.size} of ${pickable.length} picked` : 'Drag one into your bag, or right click it. Click to mark the ones you like.';
 }
 pickPage.addEventListener('pointerover', e => drawPicks(e.target.closest('[data-pick]')?.dataset.pick));
 pickPage.addEventListener('pointerleave', () => drawPicks());

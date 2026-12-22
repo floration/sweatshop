@@ -42,6 +42,16 @@ const BASES = [
 ].map(([id, name, kind, w, h]) => ({ id, name, kind, w, h }));
 const BASE = Object.fromEntries(BASES.map(b => [b.id, b]));
 
+// Everything in the dev panel's Items tab (picks.js) can be pulled into the game too: what you can wear is
+// plain gear, the rest are common trinkets. They are not in BASES or ITEMS, so chests never drop them.
+const PICK_KIND = { dagger: 'weapon', sword: 'weapon', bigsword: 'weapon', leather: 'body', metal: 'body', robe: 'body', helmet: 'head', ring: 'ring', amulet: 'neck', belt: 'belt', shoes: 'feet', smallshield: 'off', largeshield: 'off' };
+for (const [g, , w, h] of PICK_GROUPS) for (const id of pickable) if (id.startsWith(`l_${g}_`)) {
+  const name = pickName(id).replace(/(^| )[a-z]/g, c => c.toUpperCase()), kind = PICK_KIND[g];
+  if (kind) BASE[id] = { id, name, kind, w, h };
+  else ITEM[id] = { id, name, rar: 0, flavor: 'Fell out of the dev panel.', url: url(id), w, h };
+}
+const fromPick = id => BASE[id] ? { t: 'g', id, n: 1, r: 0, a: [], s: 0, l: 1 } : { t: 'm', id, n: 1 };
+
 // key, front name, back name, text (# is the number), size at level 1, biggest allowed value
 const AFFIX = [
   ['cm', 'Long', 'of Length', '+# cm e-peen', 5, 1e9],
@@ -77,8 +87,8 @@ const ORB = Object.fromEntries(ORBS.map(o => [o.id, o]));
 
 // ---- an item: { t: g gear, m trinket, o orb, c coins;  id;  n stack;  r rarity;  a [[affix, value]];  s seed;  l level }
 // Pictures are used at their own size everywhere.
-const artOf = it => { const n = it.t === 'm' ? 'i_' + it.id : it.t === 'c' ? 'o_coin' : it.t + '_' + it.id; return { img: pic(n), url: url(n) }; };
-const sizeOf = it => it.t === 'g' ? [BASE[it.id].w, BASE[it.id].h] : [1, 1];
+const artOf = it => { const n = it.id?.startsWith('l_') ? it.id : it.t === 'm' ? 'i_' + it.id : it.t === 'c' ? 'o_coin' : it.t + '_' + it.id; return { img: pic(n), url: url(n) }; };
+const sizeOf = it => it.t === 'g' ? [BASE[it.id].w, BASE[it.id].h] : it.t === 'm' ? [ITEM[it.id].w || 1, ITEM[it.id].h || 1] : [1, 1];
 const rarOf = it => it.t === 'g' ? it.r : it.t === 'm' ? ITEM[it.id].rar : it.t === 'o' ? ORB[it.id].rar : 0;
 const colorOf = it => it.t === 'c' ? COIN_COLOR : it.t === 'o' ? ORB_COLOR : RARITY[rarOf(it)].color;
 function nameOf(it) {

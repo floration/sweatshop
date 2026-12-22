@@ -112,6 +112,7 @@ aside::after { content: ''; position: absolute; inset: -22px; pointer-events: no
 #tools button { flex: 1 1 auto; padding-left: 2px; padding-right: 2px; }
 #hint { color: var(--dim); margin-top: 6px; width: 100%; line-height: 24px; font-size: calc(21px * var(--k)); flex: none; text-shadow: 0 1px 0 #000000; }
 #held { position: fixed; pointer-events: none; z-index: 8; transform: translate(-50%, -50%); }
+#held.over { z-index: 12; }      /* above the dev panel while it is being pulled out of there */
 body.arm #right { cursor: crosshair; }
 #altar { flex: 1 1 0; min-height: 0; width: 100%; }
 
@@ -2010,7 +2011,11 @@ const pics = {};
 const url = name => 'data:image/png;base64,' + FILES[name];
 for (const name in FILES) if (!name.startsWith('l_')) { pics[name] = new Image(); pics[name].src = url(name); }
 const artReady = Promise.all(Object.values(pics).map(p => p.decode()));   // nothing is drawn before this. l_ is only for the dev panel (picks.js), the game doesn't wait for it
-const pic = name => { if (!pics[name]) throw new Error('no art called ' + name); return pics[name]; };
+const pic = name => {
+  if (!pics[name] && name.startsWith('l_') && FILES[name]) { const p = pics[name] = new Image(); p.onload = () => { bagDirty = dirty = true; }; p.src = url(name); }     // pulled out of the dev panel: drawn once it is there
+  if (!pics[name]) throw new Error('no art called ' + name);
+  return pics[name];
+};
 for (const name of ['frame', 'rim', 'rimhot', 'rimoff', 'rope', 't_slab', 't_plate', 't_plateoff', 't_ember', 't_cell32', 't_cell40', 't_page', 'crest', 'gargoyle', 'gargsmall', 'skull', 'skullfull', 'vial', 'vialfull'])
   document.documentElement.style.setProperty('--' + name, `url(${url(name)})`);
 
@@ -2309,7 +2314,7 @@ fxPage.addEventListener('click', e => {
 applyFx(); drawFx();
 
 // The Items tab of the dev panel: every art/l_<group>_<name>.png (tools/loot.py, tools/wear.py) on bag cells,
-// to pick favorites from. None of these are in the game yet. Group, title, bag cells across and down.
+// to pick favorites from. Chests don't drop these yet, but they can be dragged into the bag (gear.js, game.js). Group, title, bag cells across and down.
 const PICKS_KEY = 'chestnut.picks', PICK_GROUPS = [
   ['dagger', 'Daggers', 1, 2], ['sword', 'Swords', 1, 3], ['bigsword', 'Big swords', 2, 3], ['leather', 'Leather armor', 2, 3], ['metal', 'Metal armor', 2, 3], ['robe', 'Robes', 2, 3],
   ['helmet', 'Helmets', 2, 2], ['ring', 'Rings', 1, 1], ['amulet', 'Amulets', 1, 1], ['belt', 'Belts', 2, 1], ['shoes', 'Shoes', 2, 2], ['smallshield', 'Small shields', 2, 2], ['largeshield', 'Large shields', 2, 3],
@@ -2330,7 +2335,7 @@ function drawPicks(over) {
   for (const b of pickPage.querySelectorAll('[data-only]')) b.setAttribute('aria-pressed', b.dataset.only === pickOnly);
   for (const e of pickPage.querySelectorAll('[data-group]')) e.hidden = pickOnly !== '' && e.dataset.group !== pickOnly;
   for (const b of pickPage.querySelectorAll('[data-pick]')) b.setAttribute('aria-pressed', picks.has(b.dataset.pick));
-  pickPage.querySelector('p').textContent = over ? pickName(over) : picks.size ? `${picks.size} of ${pickable.length} picked` : 'Click the ones you like.';
+  pickPage.querySelector('p').textContent = over ? pickName(over) : picks.size ? `${picks.size} of ${pickable.length} picked` : 'Drag one into your bag, or right click it. Click to mark the ones you like.';
 }
 pickPage.addEventListener('pointerover', e => drawPicks(e.target.closest('[data-pick]')?.dataset.pick));
 pickPage.addEventListener('pointerleave', () => drawPicks());
@@ -2519,6 +2524,16 @@ const BASES = [
 ].map(([id, name, kind, w, h]) => ({ id, name, kind, w, h }));
 const BASE = Object.fromEntries(BASES.map(b => [b.id, b]));
 
+// Everything in the dev panel's Items tab (picks.js) can be pulled into the game too: what you can wear is
+// plain gear, the rest are common trinkets. They are not in BASES or ITEMS, so chests never drop them.
+const PICK_KIND = { dagger: 'weapon', sword: 'weapon', bigsword: 'weapon', leather: 'body', metal: 'body', robe: 'body', helmet: 'head', ring: 'ring', amulet: 'neck', belt: 'belt', shoes: 'feet', smallshield: 'off', largeshield: 'off' };
+for (const [g, , w, h] of PICK_GROUPS) for (const id of pickable) if (id.startsWith(`l_${g}_`)) {
+  const name = pickName(id).replace(/(^| )[a-z]/g, c => c.toUpperCase()), kind = PICK_KIND[g];
+  if (kind) BASE[id] = { id, name, kind, w, h };
+  else ITEM[id] = { id, name, rar: 0, flavor: 'Fell out of the dev panel.', url: url(id), w, h };
+}
+const fromPick = id => BASE[id] ? { t: 'g', id, n: 1, r: 0, a: [], s: 0, l: 1 } : { t: 'm', id, n: 1 };
+
 // key, front name, back name, text (# is the number), size at level 1, biggest allowed value
 const AFFIX = [
   ['cm', 'Long', 'of Length', '+# cm e-peen', 5, 1e9],
@@ -2554,8 +2569,8 @@ const ORB = Object.fromEntries(ORBS.map(o => [o.id, o]));
 
 // ---- an item: { t: g gear, m trinket, o orb, c coins;  id;  n stack;  r rarity;  a [[affix, value]];  s seed;  l level }
 // Pictures are used at their own size everywhere.
-const artOf = it => { const n = it.t === 'm' ? 'i_' + it.id : it.t === 'c' ? 'o_coin' : it.t + '_' + it.id; return { img: pic(n), url: url(n) }; };
-const sizeOf = it => it.t === 'g' ? [BASE[it.id].w, BASE[it.id].h] : [1, 1];
+const artOf = it => { const n = it.id?.startsWith('l_') ? it.id : it.t === 'm' ? 'i_' + it.id : it.t === 'c' ? 'o_coin' : it.t + '_' + it.id; return { img: pic(n), url: url(n) }; };
+const sizeOf = it => it.t === 'g' ? [BASE[it.id].w, BASE[it.id].h] : it.t === 'm' ? [ITEM[it.id].w || 1, ITEM[it.id].h || 1] : [1, 1];
 const rarOf = it => it.t === 'g' ? it.r : it.t === 'm' ? ITEM[it.id].rar : it.t === 'o' ? ORB[it.id].rar : 0;
 const colorOf = it => it.t === 'c' ? COIN_COLOR : it.t === 'o' ? ORB_COLOR : RARITY[rarOf(it)].color;
 function nameOf(it) {
@@ -3475,13 +3490,39 @@ function onItems(e) {
   if (e.ctrlKey || e.metaKey) { if (s) return say('Take it off first'); take(it); sellItem(it); save(); return; }
   if (e.shiftKey) { if (!s) quickUse(it); return; }
   if (s) { delete S.gear[s]; grown(); } else take(it);
-  held = it; dragFrom = [e.clientX, e.clientY]; clink(it); bagDirty = true;
+  held = it; pulled = null; dragFrom = [e.clientX, e.clientY]; clink(it); bagDirty = true;
   moveHeld(e);
 }
 $('bag').addEventListener('pointerdown', onItems);
 $('doll').addEventListener('pointerdown', onItems);
+// Dev panel, Items tab: drag a picture out and it is a real item, let go over the panel and it is gone again.
+let pull = null, pulled = null, pickStill = false;            // the picture being pressed, the item that came out of it
+const overDev = e => !devEl.hidden && inside(e, devEl);
+pickPage.addEventListener('pointerdown', e => {
+  const b = e.target.closest('[data-pick]');
+  if (b && !e.button && !held && e.pointerType !== 'touch') pull = { id: b.dataset.pick, x: e.clientX, y: e.clientY };      // a finger scrolls the list, it can press and hold instead
+});
+pickPage.addEventListener('contextmenu', e => {               // straight into the bag
+  const b = e.target.closest('[data-pick]');
+  if (!b) return;
+  e.preventDefault(); pull = null;
+  if (held) return;
+  const it = fromPick(b.dataset.pick);
+  if (collect(it)) { toast('+1 ' + nameOf(it), 0, artOf(it).url); save(); } else say('Your bag is full');
+});
+pickPage.addEventListener('click', e => { if (pickStill) e.stopImmediatePropagation(); }, true);     // the end of a drag is not a click
+function pullOut(e) {
+  if (!pull) return;
+  if (!(e.buttons & 1)) { pull = null; return; }
+  if (Math.hypot(e.clientX - pull.x, e.clientY - pull.y) < 6) return;
+  setArm(null);
+  held = pulled = fromPick(pull.id); dragFrom = [pull.x, pull.y]; pull = null; clink(held); bagDirty = true;
+}
 addEventListener('pointerup', e => {                          // dragging works as well as click, click
-  if (held && dragFrom && Math.hypot(e.clientX - dragFrom[0], e.clientY - dragFrom[1]) > cell / 2) {
+  pull = null;
+  if (held && overDev(e)) {
+    if (held === pulled) { held = null; bagDirty = true; moveHeld(e); pickStill = true; setTimeout(() => { pickStill = false; }); }
+  } else if (held && dragFrom && Math.hypot(e.clientX - dragFrom[0], e.clientY - dragFrom[1]) > cell / 2) {
     putDown(e); swallow = inside(e, $('tools')); setTimeout(() => { swallow = false; });
   }
   dragFrom = null;
@@ -3510,7 +3551,7 @@ function moveHeld(e) {
   if (!held) { h.hidden = true; const g = $('ghost'); if (g) g.remove(); return; }
   const a = artOf(held);
   if (h.src !== a.url) h.src = a.url;
-  h.style.left = e.clientX + 'px'; h.style.top = e.clientY + 'px'; h.hidden = false;
+  h.style.left = e.clientX + 'px'; h.style.top = e.clientY + 'px'; h.hidden = false; h.classList.toggle('over', overDev(e));
   let g = $('ghost');
   if (!g) { g = document.createElement('div'); g.id = 'ghost'; $('bag').append(g); }
   if (inside(e, $('bag'))) {
@@ -3520,10 +3561,10 @@ function moveHeld(e) {
     g.style.cssText = `left:${x * cell}px;top:${y * cell}px;width:${w * cell}px;height:${hh * cell}px;box-shadow:inset 0 0 0 4px ${blockers(S.bag, held, x, y).length < 2 ? '#8ab350' : '#bc4042'}`;
   } else g.hidden = true;
 }
-addEventListener('pointermove', e => { lastMove = e; moveHeld(e); });
+addEventListener('pointermove', e => { lastMove = e; pullOut(e); moveHeld(e); });
 let lastMove = null;
 addEventListener('keydown', e => {
-  if (e.key === 'Escape') { setArm(null); if (held) { keep(held); held = null; $('held').hidden = true; } }
+  if (e.key === 'Escape') { setArm(null); if (held) { if (held !== pulled) keep(held); held = null; $('held').hidden = true; bagDirty = true; } }
   if (e.code === 'Space' && !e.target.closest('button')) { e.preventDefault(); if (!e.repeat) popAny(); }
 });
 $('sell').onclick = e => { if (swallow) return; if (held) { putDown(e); moveHeld(e); } else say('Pick up an item, then click here'); };

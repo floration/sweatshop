@@ -73,6 +73,16 @@ ready.then(async ok => {
     const some = { items2: 'dagger sword bigsword', items3: 'ring amulet belt mat', items4: 'helmet shoes', items5: 'smallshield largeshield', items6: 'food spice dust organic', items7: 'ingot scrap mech craft', items8: 'body monster', items9: 'leather metal robe', items10: 'gem jewel card scroll book' }[scene];
     if (some) { devEl.style.cssText = 'top:0;left:0;width:1000px;max-height:none'; for (const e of pickPage.querySelectorAll('[data-group]')) e.hidden = !some.split(' ').includes(e.dataset.group); }
   }
+  if (scene === 'pull') {                               // dev items in the bag, worn, on the ground and one on the cursor
+    devGo('items'); toggleDev(true);
+    const of = (g, i) => fromPick(pickable.filter(k => k.startsWith(`l_${g}_`))[i]), wait = setInterval(() => { for (let i = 0; i < 1.5e7; i++) busy = (busy * 31 + i) | 0; }, 10);
+    for (const [s, g] of [['weapon', 'bigsword'], ['off', 'smallshield'], ['head', 'helmet'], ['neck', 'amulet'], ['body', 'metal'], ['ring1', 'ring'], ['feet', 'shoes'], ['belt', 'belt']]) S.gear[s] = of(g, 7);
+    for (const g of ['robe', 'book', 'sword', 'dagger', 'largeshield', 'gem', 'jewel', 'card', 'scroll', 'skull', 'vial', 'food', 'monster']) stow(S.bag, of(g, 5));
+    for (const g of ['robe', 'helmet', 'book', 'skull', 'vial']) lay(of(g, 9), 0, 0, true);
+    for (const g of G) artOf(g.it); showBag(); showHero();
+    await Promise.all([...Object.values(pics), ...pickPage.querySelectorAll('img')].map(i => i.decode())); clearInterval(wait);
+    step(30); showHero(); held = pulled = of('leather', 4); moveHeld({ clientX: 640, clientY: 420 });
+  }
   if (scene === 'gear') {
     const d = document.createElement('div');
     d.style.cssText = 'position:fixed;inset:0;z-index:9;background:#2b2223;padding:10px;display:flex;flex-wrap:wrap;gap:14px;align-items:center;align-content:flex-start';
@@ -250,6 +260,30 @@ ready.then(async ok => {
     const evil = parse('{"tower":[],"bag":[{"t":"g","id":"<b>","n":1},{"t":"m","id":"constructor","n":1},{"t":"m","id":"duck","n":"<i>"}],"gear":{"head":{"t":"g","id":"plng","n":1,"a":[]}}}');
     check('odd items dropped', !evil.bag.length && !evil.gear.head);
     let bad = 0; for (const t of ['null', '{}', '[]', 'x']) try { parse(t); } catch { bad++; } check('junk saves rejected', bad === 4);
+
+    {
+      // pulling things out of the dev panel
+      S.bag = []; S.gear = {}; G = []; relabel(); held = null; devGo('items'); toggleDev(true); showBag();
+      const card = g => pickPage.querySelector(`[data-pick^="l_${g}_"]`), mid = el => { const r = el.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; };
+      const fire = (el, type, [x, y], more) => el.dispatchEvent(new PointerEvent(type, { clientX: x, clientY: y, button: 0, buttons: type === 'pointerup' ? 0 : 1, bubbles: true, cancelable: true, pointerId: 1, ...more }));
+      const start = g => { const b = card(g); b.scrollIntoView({ block: 'center' }); const p = mid(b); fire(b, 'pointerdown', p); fire(b, 'pointermove', [p[0] + 9, p[1]]); return [b, p]; };
+      const drag = (g, to) => { start(g); fire(document.body, 'pointermove', to); fire(document.body, 'pointerup', to); return held; };
+      const bagTo = (x, y) => { const r = $('bag').getBoundingClientRect(); return [r.left + x * cell, r.top + y * cell]; };
+      const [b, p] = start('sword'); const seen = held && held.id === b.dataset.pick && +getComputedStyle($('held')).zIndex > +getComputedStyle(devEl).zIndex && !$('held').hidden;
+      fire(b, 'pointerup', p); b.click(); check('a dev item comes along over the panel, letting go there drops it', seen && !held && !S.bag.length && !G.length && $('held').hidden && !picks.size);
+      drag('sword', bagTo(5.5, 3.5)); const sw = S.bag[0]; check('dragging a dev item to the bag puts it there', !held && S.bag.length === 1 && sw.t === 'g' && sw.x === 5 && sw.y === 2 && !picks.size);
+      drag('book', bagTo(8, 3)); drag('gem', bagTo(0.5, 0.5)); drag('gem', bagTo(0.5, 0.5)); check('books take 2 x 2, gems stack', S.bag.length === 3 && sizeOf(S.bag[1]).join() === '2,2' && S.bag[2].n === 2 && tidy(S.bag));
+      const slots = { dagger: 'weapon', metal: 'body', helmet: 'head', ring: 'ring1', amulet: 'neck', belt: 'belt', shoes: 'feet', largeshield: 'off' };
+      for (const g in slots) drag(g, mid(slotEls[slots[g]])); check('dev gear can be worn', !held && Object.entries(slots).every(([g, s]) => S.gear[s]?.id === card(g).dataset.pick));
+      drag('vial', mid(slotEls.head)); check('a vial is not a hat', held && held.t === 'm' && S.gear.head.t === 'g'); held = null;
+      devEl.style.left = '-500px'; drag('skull', [cv.getBoundingClientRect().left + FW * 0.9, 300]); devEl.style.left = ''; check('dev items can go on the ground', G.length === 1 && G[0].it.id === card('skull').dataset.pick);
+      const n = S.bag.length; fire(card('robe'), 'contextmenu', [0, 0]); check('right click sends one straight to the bag', S.bag.length === n + 1);
+      down(5.5, 2.5); const lifted = held === sw; dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })); check('once in the bag it is yours, Escape puts it back', lifted && !held && S.bag.includes(sw));
+      const back = parse(packed()); check('dev items survive a reload', back.bag.length === S.bag.length && Object.keys(back.gear).length === 8 && back.ground.length === 1);
+      check('every dev item has a name, size and picture', pickable.every(k => { const it = fromPick(k), g = PICK_GROUPS.find(g => k.startsWith(`l_${g[0]}_`)); return nameOf(it) && !nameOf(it).includes('undefined') && sizeOf(it).join() === g.slice(2).join() && cleanItem(it) && tipBody(it); }));
+      check('chests still only drop the real loot', !BASES.some(b => b.id.startsWith('l_')) && !BY_RAR.flat().some(i => i.id.startsWith('l_')));
+      $('toasts').innerHTML = ''; toggleDev(false); devGo('fonts');
+    }
 
     // holding the button on the tower: however fast it pops, there is always a stack
     for (const [name, grip] of [['', 0], [' with 100 grip', 100]]) for (const [where, y] of [['bottom', () => H - FOOT - CH / 2], ['middle', () => H / 2], ['top', () => mouth + 20]]) for (const dt of [0.016, 0.033]) {

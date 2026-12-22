@@ -104,6 +104,7 @@ aside::after { content: ''; position: absolute; inset: -22px; pointer-events: no
 #tools button { flex: 1 1 auto; padding-left: 2px; padding-right: 2px; }
 #hint { color: var(--dim); margin-top: 6px; width: 100%; line-height: 24px; font-size: calc(21px * var(--k)); flex: none; text-shadow: 0 1px 0 #000000; }
 #held { position: fixed; pointer-events: none; z-index: 8; transform: translate(-50%, -50%); }
+#held.over { z-index: 12; }      /* above the dev panel while it is being pulled out of there */
 body.arm #right { cursor: crosshair; }
 #altar { flex: 1 1 0; min-height: 0; width: 100%; }
 

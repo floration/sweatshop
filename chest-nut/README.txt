@@ -50,7 +50,11 @@ ART, FONT AND COLORS
   Dither has 12 patterns, a dot size, 11 color sets (1-bit, handheld, CGA, blood
   and so on), separate dots for red, green and blue, and shimmer. New patterns
   and sets are one line each in FX_DITHERS and FX_SETS.
-  Its Items tab shows a selection of things that are not in the game yet: gems,
+  Its Items tab shows a selection of things that chests don't drop yet. Drag one
+  into your bag, onto a slot or onto the ground, or right click it to send it
+  straight to the bag. Gear can be worn (common, no bonuses, orbs work on it), the
+  rest stacks like trinkets, and all of it is saved. Let go over the panel to drop
+  the idea. There are gems,
   skulls, coins, vials and materials (tools\loot.py, render with "-- loot") and
   blades, armor, robes, helmets, jewelry, belts, shoes and shields at their real
   bag size (tools\wear.py, the blades in tools\arms.py and more of everything in
