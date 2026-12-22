@@ -125,6 +125,9 @@ static void clearCov(const IRect& r0) {
     for (int y = r.y0; y < r.y1; y++) { size_t o = (size_t)y * g_doc.w + r.x0; memset(&A.covA[o], 0, r.w()); memset(&A.covB[o], 0, r.w()); memset(&A.sdist[o], 0, r.w()); }
 }
 static inline void blendInto(u32& dc, u32& df, u32 c, u32 f, int cov) {
+    if (!CA(c)) {   // the transparent colour: paints see-through (as much as the brush covers)
+        if (cov <= 0) return; int na = CA(dc) * (255 - cov) / 255; dc = na ? withA(dc, na) : 0; if (!na) df = 0; return;
+    }
     int sa = CA(c) * cov / 255; if (sa <= 0) return;
     int da = CA(dc);
     if (sa >= 255 || da == 0) { dc = withA(c, sa); df = f; return; }

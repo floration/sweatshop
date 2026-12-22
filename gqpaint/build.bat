@@ -57,10 +57,13 @@ exit /b 1
 if errorlevel 1 (echo BUILD FAILED & exit /b 1)
 copy /y gqpaint.exe gqpaint_prebuilt.exe >nul || (echo BUILD FAILED: could not copy gqpaint_prebuilt.exe & exit /b 1)
 rem Developer self test: only runs when obj\autotest exists (obj\ is never committed). Screenshots go to test_results\.
+rem The interface scale / button check (--uitest) and the lab tools check (--labtest) run next to it, with their own logs.
 if exist obj\autotest (
   if not exist test_results mkdir test_results
-  start /wait "" gqpaint.exe --selftest
+  powershell -NoProfile -Command "$p = '--selftest','--uitest','--labtest' | ForEach-Object { Start-Process .\gqpaint.exe $_ -PassThru }; $p | Wait-Process"
   type test_results\selftest.log
+  type test_results\uitest.log
+  type test_results\labtest.log
 )
 echo BUILD OK
 exit /b 0

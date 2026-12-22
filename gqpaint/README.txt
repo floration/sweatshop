@@ -2,12 +2,23 @@ GQPaint
 =======
 A fork of ggpaint (../ggpaint). What's different here:
 - Ctrl + / Ctrl - make the whole interface bigger or smaller: 100%, 125%, 150%, 175%, 200%, 225%,
-  250%, 300%, 350%, 400% (as far as the window has room for; the layout needs 640 x 420 UI pixels).
+  250%, 300%, 350%, 400% (as far as the window has room for; the layout needs 800 x 460 UI pixels,
+  so 150% in a 1280 x 720 window, 225% at 1920 x 1080, 300% at 2560 x 1440).
+  When space gets tight the toolbox gets wider and the colours, patterns and shaders wrap onto more rows.
   The picture stays the same size on screen; Ctrl+wheel, Ctrl+0 and Ctrl+1 still zoom the picture.
   The size is remembered in %APPDATA%\gqpaint\gqpaint.ini. Until you change it, it follows the
   monitor's DPI like before.
-- Every tool has its own toolbox button. The Fire tool's three kinds used to be picked in the options
-  box; now Blowtorch, Flames and Lava are three buttons in the last rows (then the Laser Pointer).
+- The Lab: 185 extra tools, each with its own button between the toolbox and the canvas. Point at a
+  button for its name and what it does (all of them are listed in LAB_TOOLS.txt). They are grouped under
+  headers when there's room and packed together when there isn't; at big interface sizes the mouse wheel
+  scrolls them. The options boxes show the picked tool's icon, a strength bar to drag, its size and, for
+  some, a variant button to click through. Left button uses the foreground colour, right the background.
+  Every use is one undo step. Q lists them by name, PgUp / PgDn step through them, the dice at the end
+  of the toolbox picks one at random.
+- Every other tool has its own toolbox button too. The Fire tool's three kinds used to be picked in the
+  options box; now Blowtorch, Flames and Lava are three buttons in the last rows (then the Laser Pointer).
+- Self tests (build.bat runs them side by side when obj\autotest exists): --selftest, --uitest (clicks every
+  button at every interface size) and --labtest (runs and undoes every lab tool, rewrites LAB_TOOLS.txt).
 Run gqpaint_prebuilt.exe. Everything below is ggpaint's manual and applies here too.
 
 A paint program in the spirit of the classic one, laid out after goochie's concept image

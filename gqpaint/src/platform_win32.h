@@ -133,6 +133,7 @@ static LRESULT CALLBACK ggWndProc(HWND h, UINT m, WPARAM wp, LPARAM lp) {
     return DefWindowProcW(h, m, wp, lp);
 }
 
+static bool g_testWindow = false;
 static bool platInit(int w, int h, const char* title) {
     g_hinst = GetModuleHandleW(0);
     QueryPerformanceFrequency(&g_qpf); QueryPerformanceCounter(&g_qp0);
@@ -147,11 +148,13 @@ static bool platInit(int w, int h, const char* title) {
     RECT wa; SystemParametersInfoW(SPI_GETWORKAREA, 0, &wa, 0);
     w = tmin(w, (int)(wa.right - wa.left)); h = tmin(h, (int)(wa.bottom - wa.top));
     int x = wa.left + (wa.right - wa.left - w) / 2, y = wa.top + (wa.bottom - wa.top - h) / 2;
-    g_hwnd = CreateWindowExW(WS_EX_APPWINDOW | WS_EX_ACCEPTFILES, L"ggpaint", widen(title).c_str(),
+    // the self test's window sits past the edge of the desktop and never takes the focus
+    if (g_testWindow) x = GetSystemMetrics(SM_XVIRTUALSCREEN) + GetSystemMetrics(SM_CXVIRTUALSCREEN) + 100;
+    g_hwnd = CreateWindowExW((g_testWindow ? WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW : WS_EX_APPWINDOW) | WS_EX_ACCEPTFILES, L"ggpaint", widen(title).c_str(),
                              WS_POPUP | WS_THICKFRAME | WS_MINIMIZEBOX | WS_MAXIMIZEBOX | WS_SYSMENU | WS_CLIPCHILDREN, x, y, w, h, 0, 0, g_hinst, 0);
     if (!g_hwnd) return false;
     SetWindowPos(g_hwnd, 0, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_FRAMECHANGED);
-    ShowWindow(g_hwnd, SW_SHOW); UpdateWindow(g_hwnd);
+    ShowWindow(g_hwnd, g_testWindow ? SW_SHOWNOACTIVATE : SW_SHOW); UpdateWindow(g_hwnd);
     g_alive = true;
     return true;
 }

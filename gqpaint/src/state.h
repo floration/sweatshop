@@ -15,17 +15,18 @@ enum Tool {
     T_BOMB, T_MARKER, T_TWIRL, T_GRASS,      // the concept's swirl icon is a twirl deform    // grass: blades that sway in the wind
     T_POSSESSED, T_DRIFT, T_PAINTBALL, T_FIRE,   // the possessed marker, the drift car, the paintball gun, fire (torch / flames / lava)
     T_LASER,                                 // the laser pointer (the 10th row, ours)
+    T_LAB,                                   // whichever lab tool is picked (lab.h); each one has a button in the Lab panel
     T_COUNT
 };
 static const char* const* TOOL_ICONS[T_COUNT] = {
     IC_POLYSEL, IC_RECTSEL, IC_ELLSEL, IC_FREESEL, IC_ERASER, IC_FILL, IC_GRADIENT, IC_BALL, IC_PICKER, IC_ZOOM, 0, IC_TREE,
     IC_PENCIL, IC_BRUSH, IC_CALLIG, IC_STAMP, IC_AIRBRUSH, IC_TEXT, IC_PIXSORT, IC_DRAIN, IC_LINE, IC_CURVE, IC_POLYGON, IC_PLANE,
-    IC_RECT, IC_ELLIPSE, IC_RRECT, IC_BUBBLE, IC_BOMB, IC_MARKER, IC_REPLACE /* the concept sprite (a swirl) is what's drawn */, IC_GRASS, IC_POSSESSED, IC_DRIFT, IC_PAINTBALL, IC_FIRE, IC_LASER };
+    IC_RECT, IC_ELLIPSE, IC_RRECT, IC_BUBBLE, IC_BOMB, IC_MARKER, IC_REPLACE /* the concept sprite (a swirl) is what's drawn */, IC_GRASS, IC_POSSESSED, IC_DRIFT, IC_PAINTBALL, IC_FIRE, IC_LASER, IC_LAB };
 static const char* TOOL_NAMES[T_COUNT] = {
     "Polygon Select", "Select", "Ellipse Select", "Free-Form Select", "Eraser", "Fill With Color", "Gradient", "Bouncy Ball",
     "Pick Color", "Magnifier", "Shader Brush", "Tree", "Pencil", "Brush", "Calligraphy Pen", "Clone Stamp",
     "Spray Can", "Text", "Pixel Sort", "Pixel Drain", "Line", "Curve", "Polygon", "Bottle Rocket",
-    "Rectangle", "Ellipse", "Rounded Rectangle", "Speech Bubble", "Bomb", "Marker", "Twirl", "Grass", "Possessed Marker", "Drift Car", "Paintball Gun", "Fire", "Laser Pointer" };
+    "Rectangle", "Ellipse", "Rounded Rectangle", "Speech Bubble", "Bomb", "Marker", "Twirl", "Grass", "Possessed Marker", "Drift Car", "Paintball Gun", "Fire", "Laser Pointer", "Lab" };
 static const char* TOOL_HINTS[T_COUNT] = {
     "Click corners to select a polygon; double-click or click the first corner to close it.",
     "Drag to select a rectangle. Drag a selection to move it, Ctrl+drag to copy it.",
@@ -57,7 +58,8 @@ static const char* TOOL_HINTS[T_COUNT] = {
     "Grab the car by its front passenger tire and fling it around: it slides, spins and drifts, leaving tire marks in your color / pattern / shader. Click away from the car to put it there.",
     "Click to shoot paintballs at the picture: they burst into splats that drip, in your color / pattern / shader. Right-click shoots the background color.",
     "Fire, three ways (pick below): a blowtorch that scorches the picture and burns holes in it, flames that flicker for real, and lava that flows down and melts through the colors.",
-    "Press where the pointer is and drag to aim: the beam bounces off the canvas edges (and off lines you've drawn, if you like) and shimmers. Let go to keep it." };
+    "Press where the pointer is and drag to aim: the beam bounces off the canvas edges (and off lines you've drawn, if you like) and shimmers. Let go to keep it.",
+    "The lab tools: each has its own button between the toolbox and the canvas." };
 
 // what the screen shader gets every frame (std140 layout, see shaders/screen.frag)
 struct UBOData {
@@ -107,6 +109,7 @@ static const char* POSS_SIGILS[6][9] = {
     { "....k....", "...k.k...", "kkkkkkkkk", ".k.k.k.k.", "..k...k..", ".k.k.k.k.", ".k..k..k.", "k.k...k.k", "kk.....kk" },
     { ".....kk..", "....kk...", "...kk....", "..kkkkk..", "....kk...", "...kk....", "..kk.....", ".kk......", ".k......." },
     { "k.k...k.k", ".k.k.k.k.", "kk.kkk.kk", ".kk.k.kk.", "k.kk.kk.k", ".kk.k.kk.", "kk.kkk.kk", ".k.k.k.k.", "k.k...k.k" } };
+static int g_lab = 0, g_labSizeTmp = 24, g_labStrength = 50;   // the Lab: which of its tools, that tool's size, strength 0..100 (lab.h)
 static int g_treeSize = 180, g_treeShape = 1;   // tree height; 0 slim, 1 oak, 2 wide, 3 weeping
 static const float BALL_SQUISH[4] = { 0.f, 0.5f, 1.f, 1.6f };
 static const char* BALL_SQUISH_NAMES[4] = { "no squash (a hard ball)", "a little squash", "cartoon squash", "jelly" };
@@ -134,7 +137,7 @@ static int* toolSizePtr(int t) {
     case T_TWIRL: return &g_twirlSize;
     case T_ERASER: return &g_eraserSize; case T_AIRBRUSH: return &g_airSize; case T_MARKER: return &g_markerSize; case T_SHADER: return &g_shaderSize; case T_BOMB: return &g_bombSize;
     case T_DRAIN: return &g_drainSize; case T_PLANE: return &g_planeSize; case T_GRASS: return &g_grassSize; case T_BALL: return &g_ballSize; case T_TREE: return &g_treeSize; case T_POSSESSED: return &g_possSize; case T_DRIFT: return &g_driftSize; case T_PAINTBALL: return &g_pbSize;
-    case T_LASER: return &g_laserSize;
+    case T_LASER: return &g_laserSize; case T_LAB: return &g_labSizeTmp;
     case T_FIRE: return g_fireMode == 0 ? &g_torchSize : g_fireMode == 1 ? &g_flameSize : &g_lavaSize;
     case T_LINE: case T_CURVE: case T_POLYGON: case T_RECT: case T_ELLIPSE: case T_RRECT: case T_BUBBLE: return &g_lineWidth;
     }

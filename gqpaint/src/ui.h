@@ -167,6 +167,9 @@ static Icon IC_DRAIN = { "................", "................", "..mmmmmmmmmmmm
 // a bottle rocket, nose to the right: red tube with a white band, yellow cone, a stick under it, sparks out the back
 static Icon IC_PLANE = { "................", "................", "................", "................", "................", "....kkkkkkkkkk..", ".y..krrwrrrryyk.", "..oykrrwrrrryyyk",
                          "..oykrrwrrrryyyk", ".y..krrwrrrryyk.", "....kkkkkkkkkk..", "BBBBBBBBB.......", "................", "................", "................", "................" };
+// the lab: a flask of something purple
+static Icon IC_LAB = { "................", "......kkkk......", ".......kk.......", ".......kk.......", ".......kk.......", "......kwwk......", ".....kwwwwk.....", "....kwwwwwwk....",
+                       "...kwmmmmmmwk...", "..kmmmpmmmmmmk..", "..kmmmmmmpmmmk..", ".kmmpmmmmmmmmmk.", ".kmmmmmmmpmmmmk.", ".kmmmmmmmmmmmmk.", "..kkkkkkkkkkkk..", "................" };
 // grass: a tuft of blades leaning in the wind
 static Icon IC_GRASS = { "................", "............e...", "..e.........e...", "..e....e...e....", "...e...e...e..e.", "...e...e..ee..e.", "...e..ee..e..e..", "..ee..e...e..e..",
                          "..E...E..EE.Ee..", ".EE..EE..E..E...", ".E...E..EE.EE...", ".E..EE..E..E....", "EE..E..EE.EE....", "E..EE.EE..E.....", "EEEEEEEEEEEEEEEE", "................" };

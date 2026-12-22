@@ -6,11 +6,16 @@
 // Every position below is measured from the concept (uploads/image.png, 1280 x 720); things anchored to the
 // right or bottom edge keep the concept's distance to that edge when the window is another size.
 struct Layout {
-    IRect title, capMin, capMax, capClose, menu, tools, optA, optB, frame, view, hsb, vsb, layers, layList, layOpacity, palArea, fgbg, modeBox, status, st1, st2, st3;
+    IRect title, capMin, capMax, capClose, menu, tools, optA, optB, labs, labSb, frame, view, hsb, vsb, layers, layList, layOpacity, palArea, fgbg, modeBox, status, st1, st2, st3;
     IRect layBtn[6];
+    int toolCols = 4, toolRows = 10;        // the toolbox gets wider when the window (in UI pixels) is short
+    int palN = 64, wellN = 32;              // colours / 32 px wells per row; they wrap when the window is narrow
+    int palY = 0, patY = 0, fxY = 0;
 };
 static Layout LY;
 static const int PAL_X = 35;
+static const int TOOL_BUTTONS = 40;         // cells in use, see toolButton()
+static const int TOOL_DICE = 39;            // the last cell: picks a random lab tool
 struct MenuItem { const char* label; int id; IRect r; int tx; };
 enum { M_NEW, M_OPEN, M_RECENT, M_SAVE, M_SAVEAS, M_SAVEGIF, M_SEP, M_UNDO, M_REDO, M_FLIPH, M_FLIPV, M_ROTL, M_ROTR, M_OPTIONS, M_PRINT, M_HELP };
 static MenuItem g_menu[] = { { "New", M_NEW }, { "Open..", M_OPEN }, { "Recent", M_RECENT }, { "Save", M_SAVE }, { "Save As..", M_SAVEAS }, { "Save GIF..", M_SAVEGIF }, { "|", M_SEP },
@@ -20,6 +25,7 @@ static const int NMENU = sizeof g_menu / sizeof g_menu[0];
 // concept text columns ("Save GIF.." is new, so everything after it moves right by its width)
 static const int MENU_X[NMENU] = { 10, 44, 85, 131, 167, 0, 222, 234, 269, 304, 339, 375, 424, 473, 484, 529, 560 };
 static const int LAYERS_W = 50;   // the layers panel is not in the concept; it sits right of the canvas frame
+static void labPanelLayout(int x0, int y0, int h, int maxW);   // the Lab panel (after lab.h): sets LY.labs / LY.labSb
 
 static void doLayout() {
     LY.title = mkRect(4, 4, UW - 8, 18);
@@ -33,15 +39,30 @@ static void doLayout() {
         int w = textWidth(g_menu[i].label) - 1;
         g_menu[i].tx = x; g_menu[i].r = mkRect(x - 6, 24, w + 12, 16); end = x + w - 1;
     }
-    int fy1 = UH - 148;                                    // canvas frame bottom (exclusive): concept rows 42..571
+    // Colours, patterns and shaders wrap onto more rows when the window is too narrow for them (a big interface scale).
+    // A full-size window gets the concept's single block: colours at UH - 138, patterns at UH - 106, shaders at UH - 72.
+    int room = UW - PAL_X - 4;
+    LY.palN = tclamp(room / 16, 16, 64); LY.wellN = tclamp(room / 32, 8, 32);
+    if (UH < 460) { LY.palN = 64; LY.wellN = 32; }         // no height to wrap into: let the rows run off the edge
+    int palH = (64 + LY.palN - 1) / LY.palN * 32, patH = (NPATTERNS + LY.wellN - 1) / LY.wellN * 32, fxH = (FX_COUNT + LY.wellN) / LY.wellN * 32;
+    LY.fxY = UH - 40 - fxH; LY.patY = LY.fxY - 2 - patH; LY.palY = LY.patY - palH;
+    int fy1 = LY.palY - 10;                                // canvas frame bottom (exclusive): concept rows 42..571
+    LY.toolCols = 4;                                       // as many columns as it takes for the options boxes to fit under the tools
+    while (LY.toolCols < 13 && 50 + (TOOL_BUTTONS + LY.toolCols - 1) / LY.toolCols * 25 + 7 + 66 > fy1 - 4) LY.toolCols++;
+    LY.toolRows = (TOOL_BUTTONS + LY.toolCols - 1) / LY.toolCols;
     LY.layers = mkRect(UW - 4 - LAYERS_W, 42, LAYERS_W, fy1 - 42);
-    LY.frame = mkRect(114, 42, LY.layers.x0 - 2 - 114, fy1 - 42);
+    // the Lab panel (a button for every lab tool) sits between the toolbox and the canvas frame
+    int lx0 = 8 + LY.toolCols * 25 + 5;
+    labPanelLayout(lx0, 44, fy1 - 2 - 44, tmax(50, (LY.layers.x0 - 2 - lx0) / 4));
+    int fx0 = (LY.labSb.empty() ? LY.labs.x1 : LY.labSb.x1) + 5;
+    LY.frame = mkRect(fx0, 42, LY.layers.x0 - 2 - fx0, fy1 - 42);
     IRect F = LY.frame;
     LY.vsb = mkRect(F.x1 - 18, F.y0 + 2, 16, F.h() - 20);
     LY.hsb = mkRect(F.x0 + 1, F.y1 - 18, F.w() - 19, 16);   // its left button tucks under the frame's inner line, as in the concept
     LY.view = mkRect(F.x0 + 2, F.y0 + 2, F.w() - 20, F.h() - 20);
-    LY.tools = mkRect(8, 50, 100, 250);   // 10 rows of 4 (the concept had 9; the last row is ours)
-    LY.optA = mkRect(8, 307, 47, 66); LY.optB = mkRect(61, 307, 47, 66);
+    LY.tools = mkRect(8, 50, LY.toolCols * 25, LY.toolRows * 25);   // normally 10 rows of 4 (the concept had 9; the last row is ours)
+    int oy = LY.tools.y1 + 7;
+    LY.optA = mkRect(8, oy, 47, 66); LY.optB = mkRect(61, oy, 47, 66);
     // layers panel: title, list, opacity, buttons
     IRect L = LY.layers;
     // narrow: just wide enough for the eye and the preview; the buttons are the same 18 x 18, in those two columns
@@ -49,18 +70,17 @@ static void doLayout() {
     for (int i = 0; i < 6; i++) LY.layBtn[i] = mkRect(bx + (i % 2) * 21, by + (i / 2) * 21, 18, 18);
     LY.layOpacity = mkRect(L.x0 + 4, by - 22, L.w() - 8, 18);
     LY.layList = mkRect(L.x0 + 2, L.y0 + 22, L.w() - 4, LY.layOpacity.y0 - 16 - (L.y0 + 22));
-    int pr = UH - 138;                                     // first palette row (concept y 582)
+    int pr = LY.palY;                                      // first palette row (concept y 582)
     LY.palArea = mkRect(0, fy1, UW, UH - 29 - fy1);
     LY.fgbg = mkRect(4, pr, 31, 32); LY.modeBox = mkRect(4, pr + 32, 31, 32);
     LY.status = mkRect(0, UH - 29, UW, 29);
-    int w1 = tclamp(UW - 886, 120, 394);
+    int w1 = tclamp(UW - 251, 120, 394);   // the hint gets all the room the other two panels leave
     LY.st1 = mkRect(8, UH - 25, w1, 21); LY.st2 = mkRect(LY.st1.x1 + 2, UH - 25, 115, 21); LY.st3 = mkRect(LY.st2.x1 + 2, UH - 25, 116, 21);
 }
-static IRect toolCell(int i) { return mkRect(8 + (i % 4) * 25, 50 + (i / 4) * 25, 25, 25); }
+static IRect toolCell(int i) { return mkRect(8 + (i % LY.toolCols) * 25, 50 + (i / LY.toolCols) * 25, 25, 25); }
 // Toolbox buttons: cells 0..34 are tools 0..34; the fire tool's three kinds each get their own button,
 // then the laser. mode = which fire (0 blowtorch, 1 flames, 2 lava), -1 for every other tool.
 struct ToolButton { int tool, mode; };
-static const int TOOL_CELLS = 40;
 static ToolButton toolButton(int cell) {
     if (cell < T_FIRE) return { cell, -1 };
     switch (cell) { case 35: return { T_FIRE, 0 }; case 36: return { T_FIRE, 1 }; case 37: return { T_FIRE, 2 }; case 38: return { T_LASER, -1 }; }
@@ -73,9 +93,9 @@ static std::string toolButtonHint(const ToolButton& b) {
     static const char* names[3] = { "Blowtorch", "Flames", "Lava" };
     return std::string(names[b.mode]) + ". " + FIRE_MODE_NAMES[b.mode];
 }
-static IRect palCell(int i) { int c = i % 64, r = i / 64; return mkRect(PAL_X + c * 16, UH - 138 + r * 16, 16, 16); }
-static IRect patCell(int i) { return mkRect(PAL_X + i * 32, UH - 106, 32, 32); }                       // i = 0..13
-static IRect fxCell(int i) { return mkRect(PAL_X + i * 32, UH - 72, 32, 32); }   // own row under the patterns: 0 = no shader, 1..FX_COUNT
+static IRect palCell(int i) { int c = i % 64, r = i / 64; return mkRect(PAL_X + (c % LY.palN) * 16, LY.palY + (c / LY.palN * 2 + r) * 16, 16, 16); }   // wrapped in pairs of rows
+static IRect patCell(int i) { return mkRect(PAL_X + (i % LY.wellN) * 32, LY.patY + i / LY.wellN * 32, 32, 32); }
+static IRect fxCell(int i) { return mkRect(PAL_X + (i % LY.wellN) * 32, LY.fxY + i / LY.wellN * 32, 32, 32); }  // own row under the patterns: 0 = no shader, 1..FX_COUNT
 
 // ---------------------------------------------------------------- view ----------------------------------------------------------------
 static float viewW() { return (float)LY.view.w() * g_scale; }
@@ -121,7 +141,7 @@ struct ToolState {
     double airAcc = 0;
 };
 static ToolState TS;
-enum Capture { CAP_NONE, CAP_CANVAS, CAP_PAN, CAP_HSB, CAP_VSB, CAP_OPACITY, CAP_UI, CAP_LAYERDRAG, CAP_OVERSPRAY };
+enum Capture { CAP_NONE, CAP_CANVAS, CAP_PAN, CAP_HSB, CAP_VSB, CAP_OPACITY, CAP_UI, CAP_LAYERDRAG, CAP_OVERSPRAY, CAP_LABSTR };
 static int g_cap = CAP_NONE; static float g_capGrab = 0; static DocShape g_capShape; static bool g_recentOpen = false;
 static int g_hoverLayer = -1;
 struct Particle { float x, y, vx, vy, life; u32 c; };
@@ -190,8 +210,9 @@ static void dripsFinish();
 static void treeFinishNow();
 static void pbFlush();
 static void lavaFinish();
+static void labFinish();
 static void finishPending() {
-    treeFinishNow(); pbFlush(); lavaFinish();
+    treeFinishNow(); pbFlush(); lavaFinish(); labFinish();
     commitText(); finishCurve(); finishPoly(true); finishPolySel(true);
     if (g_dripping) dripsFinish();
     if (g_act.on) actEnd();
@@ -215,12 +236,12 @@ static bool saveTo(const std::string& path) {
     std::string err;
     std::string e = fileExt(path);
     if (e == "gif") {   // an export: the document keeps its own name and stays unsaved
-        if (!saveImageFile(path, g_doc, (float)g_fxTime, err)) { msgBox("GGPaint", "Could not save " + fileName(path) + ": " + err); return false; }
+        if (!saveImageFile(path, g_doc, (float)g_fxTime, err)) { msgBox("GQPaint", "Could not save " + fileName(path) + ": " + err); return false; }
         g_lastDir = fileDir(path); saveConfig();
         toast(docAnimated(g_doc) ? fmt("Saved %s: %d frames at %d fps, loops seamlessly", fileName(path).c_str(), gifFrames(g_gifFps), g_gifFps) : "Saved " + fileName(path) + " (no shader paint, so one frame)", 6);
         return true;
     }
-    if (!saveImageFile(path, g_doc, (float)g_fxTime, err)) { msgBox("GGPaint", "Could not save " + fileName(path) + ": " + err); return false; }
+    if (!saveImageFile(path, g_doc, (float)g_fxTime, err)) { msgBox("GQPaint", "Could not save " + fileName(path) + ": " + err); return false; }
     g_doc.path = path; g_doc.modified = false; addRecent(path); g_lastDir = fileDir(path); saveConfig();
     if (e != "ggp" && (g_doc.layers.size() > 1 || docHasFx())) toast("Saved " + fileName(path) + " (flattened; save as .ggp to keep layers and animated paint)", 5);
     else toast("Saved " + fileName(path));
@@ -246,13 +267,13 @@ static void save(std::function<void()> then) {
 static void confirmDiscard(std::function<void()> then) {
     finishPending();
     if (!g_doc.modified) { then(); return; }
-    pushDialog(new MsgDialog("GGPaint", "Save changes to " + docName() + "?", { "Yes", "No", "Cancel" }, [then](int r) {
+    pushDialog(new MsgDialog("GQPaint", "Save changes to " + docName() + "?", { "Yes", "No", "Cancel" }, [then](int r) {
         if (r == 0) save(then); else if (r == 1) then();
     }));
 }
 static void openPath(const std::string& p) {
     Doc d; std::string err;
-    if (!loadImageFile(p, d, err)) { msgBox("GGPaint", "Could not open " + fileName(p) + ": " + err); g_recent.erase(std::remove(g_recent.begin(), g_recent.end(), p), g_recent.end()); saveConfig(); return; }
+    if (!loadImageFile(p, d, err)) { msgBox("GQPaint", "Could not open " + fileName(p) + ": " + err); g_recent.erase(std::remove(g_recent.begin(), g_recent.end(), p), g_recent.end()); saveConfig(); return; }
     g_doc = d; resetUndo(); afterDocChange(); addRecent(p); g_lastDir = fileDir(p); saveConfig();
     toast(fmt("Opened %s (%d x %d, %d layer%s)", fileName(p).c_str(), d.w, d.h, (int)d.layers.size(), d.layers.size() == 1 ? "" : "s"));
 }
@@ -432,6 +453,92 @@ static void drawMenu() {
         bool hot = en && hovering(m.r) && !topDialog(), dn = open || (hot && g_m.down[0] && m.r.has(g_m.pressX, g_m.pressY));
         if (dn) bevelThin(m.r.x0, m.r.y0, m.r.w(), m.r.h(), true); else if (hot) bevelThin(m.r.x0, m.r.y0, m.r.w(), m.r.h(), false);
         drawText(m.tx + (dn ? 1 : 0), 27 + (dn ? 1 : 0), m.label, en ? C_TEXT : C_GRAYTEXT);   // concept: caps at y 27, disabled = plain 808080
+    }
+}
+static inline int cxToUI(float cx); static inline int cyToUI(float cy); static void antsLine(int x0, int y0, int x1, int y1, int phase);
+#include "lab.h"
+// ---- the Lab panel: every lab tool has its own 25 x 25 button between the toolbox and the canvas ----
+// It takes as many columns (6 to 10) as it needs to show every button at once, grouped by set under headers. If that
+// doesn't fit, the headers go and the buttons pack together; if even that doesn't fit (a small window or a big UI
+// size) the wheel scrolls it, and a thin bar on its right shows where you are.
+static const int LABP_CELL = 25, LABP_HEAD = 15;   // header: caps 3..11, descenders to 14
+struct LabGroup { std::string label; int first, count, y; };   // y: the header's top, in panel content coordinates
+static std::vector<LabGroup> g_labGroups;
+static std::vector<int> g_labCellX, g_labCellY;                 // each tool's button, in panel content coordinates
+static int g_labCols = 4, g_labContentH = 0, g_labScroll = 0, g_labRevealed = -1;
+static bool g_labPacked = false;                                // no headers
+static void labGroupsBuild() {
+    labRegister(); if (!g_labGroups.empty()) return;
+    for (size_t k = 0; k < g_labSets.size(); k++) {
+        const LabSet& S = g_labSets[k];
+        if (!g_labGroups.empty() && k > 0 && !strcmp(g_labSets[k - 1].name, S.name)) {   // same name as the set before: same group
+            LabGroup& G = g_labGroups.back(); G.count += S.count;
+            size_t d = G.label.find(' '); G.label = G.label.substr(0, 1) + "-" + std::string(1, S.letter) + G.label.substr(d);
+            continue;
+        }
+        g_labGroups.push_back({ std::string(1, S.letter) + "  " + S.name, S.first, S.count, 0 });
+    }
+}
+static int labPanelHeight(int cols) { int h = 0; for (auto& G : g_labGroups) h += LABP_HEAD + (G.count + cols - 1) / cols * LABP_CELL; return h; }
+static void labPanelLayout(int x0, int y0, int h, int maxW) {
+    labGroupsBuild();
+    int n = labCount(), maxCols = tclamp(maxW / LABP_CELL, 1, 10), cols = 0; g_labPacked = false;
+    for (int c = tmin(6, maxCols); c <= maxCols && !cols; c++) if (labPanelHeight(c) <= h) cols = c;   // at least 6: room for the group names
+    if (!cols) { g_labPacked = true; cols = maxCols; }
+    g_labCols = cols; g_labContentH = g_labPacked ? (n + cols - 1) / cols * LABP_CELL : labPanelHeight(cols);
+    LY.labs = mkRect(x0, y0, cols * LABP_CELL, h);
+    LY.labSb = g_labContentH > h ? mkRect(LY.labs.x1 + 2, y0, 6, h) : IRect();
+    g_labCellX.assign(n, 0); g_labCellY.assign(n, 0);
+    if (g_labPacked) for (int i = 0; i < n; i++) { g_labCellX[i] = i % cols * LABP_CELL; g_labCellY[i] = i / cols * LABP_CELL; }
+    else {
+        int y = 0;
+        for (auto& G : g_labGroups) {
+            G.y = y; y += LABP_HEAD;
+            for (int k = 0; k < G.count; k++) { g_labCellX[G.first + k] = (k % cols) * LABP_CELL; g_labCellY[G.first + k] = y + (k / cols) * LABP_CELL; }
+            y += (G.count + cols - 1) / cols * LABP_CELL;
+        }
+    }
+    g_labScroll = tclamp(g_labScroll, 0, tmax(0, g_labContentH - h));
+    g_labRevealed = -1;
+}
+static void labPanelScrollBy(int d) { g_labScroll = tclamp(g_labScroll + d, 0, tmax(0, g_labContentH - LY.labs.h())); }
+static IRect labCellRect(int i) { return mkRect(LY.labs.x0 + g_labCellX[i], LY.labs.y0 + g_labCellY[i] - g_labScroll, LABP_CELL, LABP_CELL); }
+static int labPanelHit(int mx, int my) {
+    if (!LY.labs.has(mx, my)) return -1;
+    for (int i = 0; i < (int)g_labCellX.size(); i++) if (labCellRect(i).has(mx, my)) return i;
+    return -1;
+}
+static void labPanelReveal(int i) {
+    int cy = g_labCellY[i], h = LY.labs.h(), head = g_labPacked ? 0 : LABP_HEAD;
+    if (cy - head < g_labScroll) labPanelScrollBy(cy - head - g_labScroll);
+    else if (cy + LABP_CELL > g_labScroll + h) labPanelScrollBy(cy + LABP_CELL - h - g_labScroll);
+}
+static void labPick(int i) { finishPending(); labSelect(i); setTool(T_LAB); }
+static void drawLabPanel() {
+    if (g_labCellX.empty()) return;
+    if (g_labRevealed != g_lab) { g_labRevealed = g_lab; labPanelReveal(g_lab); }   // picked with Q, PgUp / PgDn or the dice: scroll it into view
+    IRect oc = g_clip; setClip(LY.labs);
+    if (!g_labPacked) for (auto& G : g_labGroups) {
+        int hy = LY.labs.y0 + G.y - g_labScroll;
+        if (hy + LABP_HEAD < LY.labs.y0 || hy >= LY.labs.y1) continue;
+        int tx = drawText(LY.labs.x0 + 1, hy + 3, fitText(G.label, LY.labs.w() - 8), C_TEXT);
+        if (tx + 4 < LY.labs.x1) etchedH(tx + 4, hy + 7, LY.labs.x1 - tx - 4);
+    }
+    for (int i = 0; i < labCount(); i++) {
+        IRect c = labCellRect(i); if (c.y1 <= LY.labs.y0 || c.y0 >= LY.labs.y1) continue;
+        bool on = g_tool == T_LAB && g_lab == i; int o = on ? 1 : 0;
+        if (on) {
+            for (int y = c.y0 + 1; y < c.y1 - 1; y++) for (int x = c.x0 + 1; x < c.x1 - 1; x++) pset(x, y, ((x + y) & 1) ? C_WHITE : C_FACE);
+            bevelToolDown(c.x0, c.y0, c.w(), c.h());
+        } else bevelTool(c.x0, c.y0, c.w(), c.h());
+        drawLabIcon(c.x0 + 4 + o, c.y0 + 4 + o, i);
+    }
+    g_clip = oc;
+    if (!LY.labSb.empty()) {   // where you are: a sunken track with a raised thumb
+        IRect t = LY.labSb; fillRect(t.x0, t.y0, t.w(), t.h(), C_FACE); bevelSunken(t.x0, t.y0, t.w(), t.h());
+        int track = t.h() - 4, th = tmax(10, track * LY.labs.h() / tmax(1, g_labContentH));
+        int ty = t.y0 + 2 + (track - th) * g_labScroll / tmax(1, g_labContentH - LY.labs.h());
+        fillRect(t.x0 + 2, ty, t.w() - 4, th, C_FACE); bevelThin(t.x0 + 2, ty, t.w() - 4, th, false);
     }
 }
 // ---- spray can overspray: a strip at the bottom of the right options box; click or drag to set 0..100 ----
@@ -659,6 +766,19 @@ static std::vector<OptItem> buildOptions() {
                 }
             }, [k]() { g_grassDensity = k; }, k == 0 ? "Sparse grass" : k == 1 ? "Some grass" : k == 2 ? "Thick grass" : "Lush lawn" });
         adjust(bx, sz, 4, 120, "Height"); break;
+    case T_LAB: {
+        // left: the tool's icon (big; click for the picker) and the strength bar; right: size, and the variant if it has any
+        v.push_back({ mkRect(ax, y0, IW, 40), false, [](const IRect& r, bool) { drawLabIcon(r.x0 + (r.w() - 32) / 2, r.y0 + 4, g_lab, 2); },
+                      []() { labOpenPicker(); }, fmt("Lab %d: %s. Click to see all %d by name (Q)", g_lab + 1, labCur().name, labCount()) });
+        v.push_back({ labStrengthBar(), false, [](const IRect& r, bool) { labDrawStrength(r); }, nullptr, fmt("Strength %d%%: drag to change", g_labStrength) });
+        adjust(bx, sz, 1, 400, "Size");
+        const LabTool& T = labCur(); int nv = labVariantCount(T);
+        if (nv) v.push_back({ mkRect(bx, y0 + 42, IW, 22), true, [](const IRect& r, bool) {
+                optBg(r, true); std::string s = labVariantName(labCur(), g_labVar[g_lab]); while (s.size() > 1 && textWidth(s) > r.w() - 2) s.pop_back();
+                drawTextCentered(r.x0, r.y0, r.w(), r.h(), s, C_WHITE); },
+            [nv]() { g_labVar[g_lab] = (u8)((g_labVar[g_lab] + 1) % nv); }, fmt("%s (click for the next of %d)", labVariantName(T, g_labVar[g_lab]).c_str(), nv) });
+        break;
+    }
     case T_LINE: case T_CURVE: scales(ax); adjust(bx, sz, 1, 100, "Width"); smoothItem(bx); break;
     case T_RECT: case T_ELLIPSE: case T_RRECT: case T_BUBBLE: case T_POLYGON:
         for (int k = 0; k < 3; k++)
@@ -705,13 +825,17 @@ static void clickOptions(int mx, int my) { for (auto& it : buildOptions()) if (i
 static std::string optionsHint(int mx, int my) { for (auto& it : buildOptions()) if (it.r.has(mx, my)) return it.hint; return ""; }
 // toolbox: 4 x 9 buttons of 25 x 25 at (8, 50), white / 808080 / black bevel, the concept's own icons
 static void drawToolbox() {
-    for (int i = 0; i < TOOL_CELLS; i++) {
+    for (int i = 0; i < LY.toolCols * LY.toolRows; i++) {
         IRect c = toolCell(i); ToolButton tb = toolButton(i); const char* const* icon = toolButtonIcon(tb); bool has = icon != nullptr;
         bool on = has && toolButtonOn(tb); int o = on ? 1 : 0;
         if (on) {
             for (int y = c.y0 + 1; y < c.y1 - 1; y++) for (int x = c.x0 + 1; x < c.x1 - 1; x++) pset(x, y, ((x + y) & 1) ? C_WHITE : C_FACE);
             bevelToolDown(c.x0, c.y0, c.w(), c.h());
         } else bevelTool(c.x0, c.y0, c.w(), c.h());
+        if (i == TOOL_DICE) {
+            fillRect(c.x0 + 5, c.y0 + 5, 14, 14, C_WHITE); rectOutline(c.x0 + 5, c.y0 + 5, 14, 14, C_DARK);
+            static const int pp[5][2] = { { 8, 8 }, { 15, 8 }, { 12, 12 }, { 8, 15 }, { 15, 15 } }; for (auto& p : pp) fillRect(c.x0 + p[0], c.y0 + p[1], 2, 2, C_DARK);
+        }
         if (!has) continue;
         IRect old = g_clip; setClip(mkRect(c.x0 + 1, c.y0 + 1, 23, 23));
         if (tb.mode < 0 && tb.tool < 36 && SK_TOOL[tb.tool]) blitKeyed(c.x0 + 1 + o, c.y0 + 1 + o, SK_TOOL[tb.tool], 22, 22);
@@ -979,7 +1103,8 @@ static void drawAll() {
     drawTitle(); drawMenu();
     IRect F = LY.frame;
     etchedH(4, F.y0, F.x0 - 5); etchedH(4, F.y1 - 2, F.x0 - 5);  // left panel's top and bottom lines (x 4..112)
-    drawToolbox();
+    drawToolbox(); drawLabPanel();
+    vline(LY.labs.x0 - 3, F.y0 + 4, F.h() - 8, C_SHADOW); vline(LY.labs.x0 - 2, F.y0 + 4, F.h() - 8, C_LIGHT);   // etched: toolbox | lab panel
     float tot, vis, pos;
     scrollInfo(true, tot, vis, pos); drawScrollbar(LY.hsb, true, tot, vis, pos);
     scrollInfo(false, tot, vis, pos); drawScrollbar(LY.vsb, false, tot, vis, pos);
@@ -2544,6 +2669,7 @@ static void planesFinishNow() {   // before undo / save: every plane flies the r
     g_planes.clear();
 }
 static void drawToolOverlays(int phase) {
+    labDrawOverlay(phase);
     if (g_sortDrag) {
         IRect b = sortBox(); int ux0 = cxToUI((float)b.x0), uy0 = cyToUI((float)b.y0), ux1 = cxToUI((float)b.x1), uy1 = cyToUI((float)b.y1);
         antsLine(ux0, uy0, ux1, uy0, phase); antsLine(ux1, uy0, ux1, uy1, phase); antsLine(ux1, uy1, ux0, uy1, phase); antsLine(ux0, uy1, ux0, uy0, phase);
@@ -2631,6 +2757,7 @@ static void toolDown(int btn, float cx, float cy, bool dbl) {
     if (g_tool == T_GRASS) { grassDown(btn, cx, cy); return; }
     if (g_tool == T_BALL) { ballDrop(btn, cx, cy); TS.btn = -1; return; }
     if (g_tool == T_TREE) { treePlant(btn, cx, cy); TS.btn = -1; return; }
+    if (g_tool == T_LAB) { labDown(btn, cx, cy); return; }
     if (g_tool == T_POSSESSED) { possessedStart(btn, cx, cy); return; }
     if (g_tool == T_TWIRL) { twirlStart(btn, cx, cy); return; }
     if (g_tool == T_DRIFT) { driftDown(btn, cx, cy); return; }
@@ -2710,6 +2837,7 @@ static void toolMove(float cx, float cy) {
     int px = (int)floorf(cx), py = (int)floorf(cy); bool shift = (platMods() & MOD_SHIFT) != 0;
     if (TS.polyOn) { auto& P = TS.poly; P[P.size() - 2] = floorf(cx) + .5f; P[P.size() - 1] = floorf(cy) + .5f; polyRender(false); return; }
     if (TS.btn < 0) return;
+    if (g_tool == T_LAB) { labMove(cx, cy); return; }
     if (isSelTool(g_tool)) {
         if (TS.selMode == 3) selMoveTo((int)lroundf(cx - TS.grabX), (int)lroundf(cy - TS.grabY));
         else if (TS.selMode == 1) { TS.ex = px; TS.ey = py; if (shift) { int d = tmax(abs(TS.ex - TS.sx), abs(TS.ey - TS.sy)); TS.ex = TS.sx + (TS.ex < TS.sx ? -d : d); TS.ey = TS.sy + (TS.ey < TS.sy ? -d : d); } }
@@ -2772,6 +2900,7 @@ static void toolMove(float cx, float cy) {
 static void toolUp(int btn, float cx, float cy) {
     if (btn != TS.btn) return;
     TS.btn = -1;
+    if (g_tool == T_LAB) { labUp(cx, cy); return; }
     if (g_tool == T_DRIFT) { g_car.held = false; return; }   // let go: it coasts on, still marking, until it stops
     if (g_tool == T_PAINTBALL) { g_pbHeld = false; return; }   // balls still in the air land, drips run, then the step ends
     if (g_tool == T_LASER) { if (laserMine()) actEnd(); g_lzPts.clear(); return; }
@@ -2833,7 +2962,10 @@ static void updateCanvasMouse() {
 static void updateHover() {
     g_hoverHint.clear(); g_hoverLayer = -1;
     if (topDialog()) return;
-    for (int i = 0; i < TOOL_CELLS; i++) { ToolButton tb = toolButton(i); if (toolButtonIcon(tb) && toolCell(i).has(g_m.x, g_m.y)) { g_hoverHint = toolButtonHint(tb); return; } }
+    for (int i = 0; i < TOOL_BUTTONS; i++) { ToolButton tb = toolButton(i); if (toolButtonIcon(tb) && toolCell(i).has(g_m.x, g_m.y)) { g_hoverHint = toolButtonHint(tb); return; } }
+    if (toolCell(TOOL_DICE).has(g_m.x, g_m.y)) { g_hoverHint = "Surprise me: picks a random lab tool"; return; }
+    { int li = labPanelHit(g_m.x, g_m.y); if (li >= 0) { g_hoverHint = fmt("%s: %s", g_labTools[li]->name, g_labTools[li]->hint); return; } }
+    if (!LY.labSb.empty() && LY.labSb.has(g_m.x, g_m.y)) { g_hoverHint = "The wheel scrolls the lab tools"; return; }
     if (fxCell(0).has(g_m.x, g_m.y)) { g_hoverHint = "No shader: paint plain colors (and patterns)."; return; }
     for (int i = 1; i <= FX_COUNT; i++) if (fxCell(i).has(g_m.x, g_m.y)) { g_hoverHint = std::string("Shader paint: ") + FX_NAMES[i] + ". Works with patterns: the shader goes where the pattern is set."; return; }
     for (int i = 0; i < NPATTERNS; i++) if (patCell(i).has(g_m.x, g_m.y)) { g_hoverHint = i ? "Pattern: paints the foreground color where the pattern is set and the background color elsewhere." : "Solid: no pattern."; return; }
@@ -2845,7 +2977,7 @@ static void updateHover() {
     static const char* lb[6] = { "New layer", "Duplicate layer", "Delete layer", "Move layer up", "Move layer down", "Merge down" };
     for (int i = 0; i < 6; i++) if (LY.layBtn[i].has(g_m.x, g_m.y)) { g_hoverHint = lb[i]; return; }
     if (LY.layList.has(g_m.x, g_m.y)) g_hoverHint = "Click a layer to paint on it. Eye: show/hide. The slider below sets the picked layer's opacity.";
-    if (TS.overView) g_hoverHint = std::string(TOOL_NAMES[g_tool]) + ": " + TOOL_HINTS[g_tool];
+    if (TS.overView) g_hoverHint = g_tool == T_LAB ? std::string(labCur().name) + ": " + labCur().hint : std::string(TOOL_NAMES[g_tool]) + ": " + TOOL_HINTS[g_tool];
 }
 static void setCursorForPos() {
     if (topDialog() || !TS.overView) { platSetCursor(CUR_ARROW); return; }
@@ -2906,6 +3038,7 @@ static void appMouseMove(int x, int y) {
     case CAP_CANVAS: toolMove(TS.mcx, TS.mcy); break;
     case CAP_UI: break;
     case CAP_OVERSPRAY: oversprayAt(g_m.x); break;
+    case CAP_LABSTR: labStrengthAt(g_m.x); break;
     default:
         if (TS.overView && (TS.polyOn)) toolMove(TS.mcx, TS.mcy);
     }
@@ -2959,7 +3092,10 @@ static void appMouseButton(int b, bool down, int x, int y, bool dbl) {
         }
         if (b == 0) {
             // setTool finishes any fire still going before the mode changes
-            for (int i = 0; i < TOOL_CELLS; i++) { ToolButton tb = toolButton(i); if (toolButtonIcon(tb) && toolCell(i).has(mx, my)) { setTool(tb.tool); if (tb.mode >= 0) g_fireMode = tb.mode; return; } }
+            for (int i = 0; i < TOOL_BUTTONS; i++) { ToolButton tb = toolButton(i); if (toolButtonIcon(tb) && toolCell(i).has(mx, my)) { setTool(tb.tool); if (tb.mode >= 0) g_fireMode = tb.mode; return; } }
+            { int li = labPanelHit(mx, my); if (li >= 0) { labPick(li); return; } }
+            if (toolCell(TOOL_DICE).has(mx, my)) { labPick((int)(rndf() * labCount())); toast(labCur().name, 2.0); return; }
+            if (g_tool == T_LAB && labStrengthBar().has(mx, my)) { labStrengthAt(mx); g_cap = CAP_LABSTR; return; }
             if (g_tool == T_AIRBRUSH && oversprayBar().has(mx, my)) { oversprayAt(mx); g_cap = CAP_OVERSPRAY; return; }
             if (LY.optA.has(mx, my) || LY.optB.has(mx, my)) { clickOptions(mx, my); g_cap = CAP_UI; return; }
             g_cap = CAP_UI;   // buttons fire on release
@@ -2984,6 +3120,7 @@ static void appWheel(float dy, float dx, int x, int y) {
     g_m.x = x / g_scale; g_m.y = y / g_scale;
     if (Dialog* d = topDialog()) { d->wheel(dy); return; }
     if (LY.layList.has(g_m.x, g_m.y)) { int tot = (int)g_doc.layers.size() * LROW, vis = LY.layList.h() - 4; g_layScroll = tclamp(g_layScroll - (int)(dy * LROW), 0, tmax(0, tot - vis)); return; }
+    if (LY.labs.has(g_m.x, g_m.y) || (!LY.labSb.empty() && LY.labSb.has(g_m.x, g_m.y))) { labPanelScrollBy(-(int)lroundf(dy * LABP_CELL * 2)); return; }
     if (!LY.view.has(g_m.x, g_m.y)) return;
     int mods = platMods();
     if (mods & MOD_CTRL) { if (dy) zoomStep(dy > 0 ? 1 : -1, (float)x, (float)y); return; }
@@ -3002,10 +3139,10 @@ static void appWheel(float dy, float dx, int x, int y) {
 }
 // ---- interface scale (Ctrl +/-) ----
 static float uiScaleWanted() { return g_uiScale > 0 ? g_uiScale : (float)tmax(1, (platDpi() + 24) / 96); }
-// the biggest of the steps up to `want` that still leaves the layout its minimum 640 x 420 UI pixels
+// the biggest of the steps up to `want` that still leaves the layout its minimum 800 x 460 UI pixels
 static float uiScaleFor(int w, int h, float want) {
     float best = 1.f;
-    for (int i = 0; i < UI_SCALE_COUNT; i++) if (UI_SCALES[i] <= want + 1e-3f && w / UI_SCALES[i] >= 640.f && h / UI_SCALES[i] >= 420.f) best = UI_SCALES[i];
+    for (int i = 0; i < UI_SCALE_COUNT; i++) if (UI_SCALES[i] <= want + 1e-3f && w / UI_SCALES[i] >= 800.f && h / UI_SCALES[i] >= 460.f) best = UI_SCALES[i];
     return best;
 }
 static void uiScaleStep(int dir) {
@@ -3058,6 +3195,7 @@ static void appKey(int k, bool down, int mods) {
         if (TS.curveStage) { finishCurve(); return; }
         if (TS.selMode == 4) { finishPolySel(false); return; }
         if (g_dripping) { dripsFinish(); actEnd(); return; }   // the spray is already down; Esc just finishes the drips at once
+        if (g_labOn) g_labOn = g_labHeld = g_labLinger = false;
         if (g_act.on) { actCancel(); TS.btn = -1; TS.gradLine = false; g_cap = CAP_NONE; return; }
         deselect(); return;
     case K_ENTER: if (TS.polyOn) finishPoly(true); else if (TS.selMode == 4) finishPolySel(true); else if (TS.curveStage) finishCurve(); return;
@@ -3068,6 +3206,8 @@ static void appKey(int k, bool down, int mods) {
     case K_DOWN: nudge(0, shift ? 10 : 1); return;
     case K_LBRACKET: case K_RBRACKET: { int* s = toolSizePtr(g_tool); if (s) { int d = *s >= 20 ? 5 : 1; *s = tclamp(*s + (k == K_RBRACKET ? d : -d), 1, 200); } return; }
     case K_F1: runMenu(M_HELP); return;
+    case 'Q': labOpenPicker(); return;
+    case K_PGUP: case K_PGDN: labPick(g_lab + (k == K_PGDN ? 1 : -1)); toast(fmt("Lab %d: %s", g_lab + 1, labCur().name), 1.5); return;
     case 'X': std::swap(g_fg, g_bg); return;
     case 'P': setTool(T_PENCIL); return; case 'B': setTool(T_BRUSH); return; case 'E': setTool(T_ERASER); return; case 'F': setTool(T_FILL); return;
     case 'I': setTool(T_PICKER); return; case 'T': setTool(T_TEXT); return; case 'L': setTool(T_LINE); return; case 'R': setTool(T_RECT); return;
@@ -3107,7 +3247,7 @@ static void appUpdate() {
     float sc = uiScaleFor(w, h, uiScaleWanted());
     int uw = (int)ceilf(w / sc), uh = (int)ceilf(h / sc);
     if (uw != UW || uh != UH || sc != g_scale || w != g_winW || h != g_winH) { float oz = g_zoom; g_scale = sc; g_winW = w; g_winH = h; uiResize(uw, uh); doLayout(); g_zoom = oz; clampPan(); }
-    sprayFrame(dt); dripsSettle(dt); bombsUpdate(dt); drainFrame(dt); planesUpdate(dt); treeUpdate(dt); possessedFrame(dt); twirlFrame(dt); driftFrame(dt); pbFrame(dt); torchFrame(dt); lavaFrame(dt); appUpdateParticles(dt);
+    sprayFrame(dt); dripsSettle(dt); bombsUpdate(dt); drainFrame(dt); planesUpdate(dt); treeUpdate(dt); possessedFrame(dt); twirlFrame(dt); driftFrame(dt); pbFrame(dt); torchFrame(dt); lavaFrame(dt); labFrame(dt); appUpdateParticles(dt);
     updateCanvasMouse(); updateHover(); setCursorForPos();
     static std::string lastTitle; std::string t = (g_doc.modified ? "*" : "") + docName() + " - GQPaint"; if (t != lastTitle) { platSetTitle(t); lastTitle = t; }
     drawAll();

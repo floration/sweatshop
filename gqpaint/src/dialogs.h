@@ -179,7 +179,7 @@ static std::string parentDir(const std::string& d) {
 struct FileDialog : Dialog {
     bool save; std::string dir; std::vector<DirEntry> items; int sel = -1, scroll = 0, type = 0; TextField name;
     std::function<void(const std::string&)> done; double lastClick = 0; int lastIdx = -1;
-    static const char* typeName(bool save, int t) { if (!save) return "All pictures (*.png;*.bmp;*.ggp)"; return t == 0 ? "PNG (*.png)" : t == 1 ? "GGPaint with layers + shaders (*.ggp)" : t == 2 ? "Bitmap (*.bmp)" : "Looping GIF, shaders animated (*.gif)"; }
+    static const char* typeName(bool save, int t) { if (!save) return "All pictures (*.png;*.bmp;*.ggp)"; return t == 0 ? "PNG (*.png)" : t == 1 ? "GQPaint with layers + shaders (*.ggp)" : t == 2 ? "Bitmap (*.bmp)" : "Looping GIF, shaders animated (*.gif)"; }
     static const char* typeExt(int t) { return t == 0 ? "png" : t == 1 ? "ggp" : t == 2 ? "bmp" : "gif"; }
     FileDialog(bool s, const std::string& start, const std::string& defName, std::function<void(const std::string&)> cb) {
         save = s; done = cb; w = 600; h = 420; title = s ? "Save As" : "Open";
@@ -454,14 +454,18 @@ struct OptionsDialog : Dialog {
 };
 
 static const char* HELP_TEXT =
-    "GGPaint: a paint program with layers and shader paints.\n"
+    "GQPaint: a paint program with layers and shader paints.\n"
+    "\n"
+    "Interface size: Ctrl + and Ctrl - make all the buttons and text bigger or smaller.\n"
+    "\n"
+    "Lab tools: the buttons between the toolbox and the canvas. Point at one to see what it does; the wheel scrolls them if they don't all fit. Q lists them by name, PgUp / PgDn step through them, the dice picks one at random.\n"
     "\n"
     "Shader paints: pick one in the bottom row (Rainbow, Waves, Fire, ...). Every tool then paints with it and the paint stays animated in the picture. Click the selected one again, or the box at the left of that row, for plain colour. Patterns (left part of that row) work the same way.\n"
     "\n"
     "Layers are on the right: eye = show/hide, double-click a name to rename it, the slider sets the layer opacity.\n"
     "\n"
     "Keys: Ctrl+N new, Ctrl+O open, Ctrl+S save, Ctrl+Shift+S save as, Ctrl+Z undo, Ctrl+Y redo, Ctrl+A select all, Ctrl+D deselect, Ctrl+C / X / V copy / cut / paste, Del delete selection, arrows nudge a selection.\n"
-    "Ctrl+wheel or Ctrl +/- zoom, Ctrl+0 zoom to fit, Ctrl+1 actual size, Space or middle drag to pan, [ and ] brush size, X swap colours, Ctrl+Shift+N new layer, Ctrl+E merge down.\n"
+    "Ctrl+wheel zoom, Ctrl+0 zoom to fit, Ctrl+1 actual size, Space or middle drag to pan, [ and ] brush size, X swap colours, Ctrl+Shift+N new layer, Ctrl+E merge down.\n"
     "Tools: P pencil, B brush, E eraser, F fill, I pick colour, T text, L line, R rectangle, O ellipse, S select, M shader brush, G gradient, A airbrush, Z magnifier.\n"
     "\n"
     "Save as .ggp to keep layers and animated paint. PNG and BMP save a flat picture with the shaders frozen in time. "

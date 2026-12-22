@@ -15,7 +15,7 @@ static void frame(bool shot = false) {
 }
 static void fatal(const std::string& m) {
 #ifdef _WIN32
-    MessageBoxA(0, m.c_str(), "GGPaint", MB_OK | MB_ICONERROR);
+    MessageBoxA(0, m.c_str(), "GQPaint", MB_OK | MB_ICONERROR);
 #else
     fprintf(stderr, "GGPaint: %s\n", m.c_str());
 #endif
@@ -265,6 +265,52 @@ static void drag(std::vector<float> pts, int b = 0) {
     frames(1);
 }
 static void typeText(const char* s) { for (; *s; s++) { if (*s == '\n') appKey(K_ENTER, true, 0); else appChar((u8)*s); } }
+// Ctrl +/- at several window sizes: every button, well and box must be on screen and clear of the others, and every
+// toolbox button must pick its tool with a simulated click. Quick: "--uitest" runs only this.
+static void uiTest() {
+#ifdef _WIN32
+    static const int sizes[4][2] = { { 1280, 720 }, { 1920, 1080 }, { 1366, 768 }, { 2560, 1440 } };
+    for (auto& s : sizes) {
+        SetWindowPos(g_hwnd, 0, 0, 0, s[0], s[1], SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE); frames(3);
+        for (int i = 0; i < 12; i++) { appKey(K_MINUS, true, MOD_CTRL); frames(1); }
+        check(g_scale == 1.f, "Ctrl - goes back down to 100%");
+        float last = 0;
+        while (g_scale > last) {
+            last = g_scale; std::string bad; IRect scr = mkRect(4, 0, UW - 8, UH), V = LY.view;
+            std::vector<IRect> rs;
+            for (int i = 0; i < TOOL_BUTTONS; i++) rs.push_back(toolCell(i));
+            rs.push_back(LY.labs); if (!LY.labSb.empty()) rs.push_back(LY.labSb);
+            rs.push_back(LY.optA); rs.push_back(LY.optB); rs.push_back(LY.frame); rs.push_back(LY.layers); rs.push_back(LY.fgbg); rs.push_back(LY.modeBox); rs.push_back(LY.status);
+            for (int i = 0; i < 128; i++) rs.push_back(palCell(i));
+            for (int i = 0; i < NPATTERNS; i++) rs.push_back(patCell(i));
+            for (int i = 0; i <= FX_COUNT; i++) rs.push_back(fxCell(i));
+            for (size_t a = 0; a < rs.size(); a++) {
+                if (rs[a].y1 > scr.y1 || rs[a].x0 < 0 || rs[a].x1 > UW) bad += fmt(" off%d", (int)a);
+                for (size_t b = a + 1; b < rs.size(); b++) if (rs[a].x0 < rs[b].x1 && rs[b].x0 < rs[a].x1 && rs[a].y0 < rs[b].y1 && rs[b].y0 < rs[a].y1) bad += fmt(" %d/%d", (int)a, (int)b);
+            }
+            int wrong = 0;
+            for (int i = 0; i < TOOL_BUTTONS; i++) { ToolButton b = toolButton(i); if (!toolButtonIcon(b)) continue; uiClick(toolCell(i)); if (!toolButtonOn(b)) wrong++; }
+            int labWrong = 0;   // every lab tool's button, scrolled into view with the wheel when it has to be
+            for (int i = 0; i < labCount(); i++) {
+                int mx = (int)((LY.labs.x0 + 12) * g_scale), my = (int)((LY.labs.y0 + 12) * g_scale);
+                for (int k = 0; k < 60 && (labCellRect(i).y0 < LY.labs.y0 || labCellRect(i).y1 > LY.labs.y1); k++) appWheel(labCellRect(i).y0 < LY.labs.y0 ? 0.5f : -0.5f, 0, mx, my);
+                IRect c = labCellRect(i); int x = (int)((c.x0 + 12) * g_scale), y = (int)((c.y0 + 12) * g_scale);
+                setTool(T_PENCIL); appMouseButton(0, true, x, y, false); appMouseButton(0, false, x, y, false);
+                if (g_tool != T_LAB || g_lab != i) labWrong++;
+            }
+            check(labWrong == 0, "interface: every lab tool's button picks its tool");
+            LOG("ui %dx%d at %g: %dx%d UI px, view %dx%d, toolbox %d columns, lab %d columns%s%s%s", s[0], s[1], g_scale, UW, UH, V.w(), V.h(), LY.toolCols, g_labCols,
+                g_labPacked ? " packed" : "", LY.labSb.empty() ? "" : " scrolls", bad.substr(0, 300).c_str());
+            check(bad.empty(), "interface: nothing overlaps or runs off the window"); check(wrong == 0, "interface: every tool button picks its tool");
+            uiClick(palCell(63)); check(g_fg == g_pal[63], "interface: the last colour can be clicked");
+            uiClick(palCell(0)); g_toast.clear(); labPick(7); frames(1);
+            shotPng(fmt("ui_%dx%d_%d.png", s[0], s[1], (int)lroundf(g_scale * 100)).c_str());
+            appKey(K_PLUS, true, MOD_CTRL); frames(2);
+        }
+    }
+    SetWindowPos(g_hwnd, 0, 0, 0, 1280, 720, SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE); g_uiScale = 0; g_toast.clear(); setTool(T_PENCIL); frames(3);
+#endif
+}
 static void runSelftest() {
     skinGen();
     frames(3);
@@ -1314,17 +1360,63 @@ static void runSelftest() {
     LOG("selftest done, %d failures", g_fails);
 }
 
+// "--labtest": runs every lab tool on a test picture with a scripted stroke (no window needed), checks it changes
+// something and that one undo puts it all back, and writes test_results/lab_sheet.png (10 per row) + labtest.log.
+// It also writes LAB_TOOLS.txt, the list of all the lab tools, from their names and hints.
+static int labTest() {
+    g_logf = fopen("test_results/labtest.log", "w"); g_cfgPath.clear();
+    fontInit(); labRegister(); const int TW = 240, TH = 180, N = labCount(), COLS = 10, ROWS = (N + COLS - 1) / COLS, LBL = 14, SW = COLS * TW;
+    std::vector<u32> sheet((size_t)SW * ROWS * (TH + LBL), HEX(0x202020)); int still = 0, broken = 0;
+    for (int i = 0; i < N; i++) {
+        docNew(TW, TH, HEX(0xFFFFFF)); selClearMask(); g_fg = HEX(0x1030C0); g_bg = HEX(0xFFFFFF); g_fx = 0; g_pattern = 0;
+        { Layer& L = activeLayer();
+          for (int y = 0; y < TH; y++) for (int x = 0; x < TW; x++) {
+            u32 c = RGBA(40 + x * 180 / TW, 90 + y * 120 / TH, 200 - x * 120 / TW);
+            float dx = x - 80.f, dy = y - 80.f; if (dx * dx + dy * dy < 40 * 40) c = RGBA(230, 60, 40);
+            if (x > 140 && x < 210 && y > 40 && y < 130) c = (((x / 10) + (y / 10)) & 1) ? RGBA(250, 230, 60) : RGBA(30, 30, 40);
+            if (y > 150) c = RGBA(60 + (x * 7 % 40), 140, 60);
+            L.col[(size_t)y * TW + x] = c;
+          } }
+        std::vector<u32> before = activeLayer().col, beforeFx = activeLayer().fx; double t0 = platTime(); int k = g_labTools[i]->kind;
+        if (k == LK_BOX) labRunScripted(i, 50, 40, 190, 140); else if (k == LK_CLICK) labRunScripted(i, 120, 90, 121, 90); else labRunScripted(i, 40, 90, 200, 90);
+        double ms = (platTime() - t0) * 1000; int changed = 0;
+        for (size_t p = 0; p < before.size(); p++) if (before[p] != activeLayer().col[p] || beforeFx[p] != activeLayer().fx[p]) changed++;
+        std::vector<u32> flat; flatten(g_doc, flat, 0.f);
+        int ox = (i % COLS) * TW, oy = (i / COLS) * (TH + LBL);
+        for (int y = 0; y < TH; y++) for (int x = 0; x < TW; x++) sheet[(size_t)(oy + LBL + y) * SW + ox + x] = withA(flat[(size_t)y * TW + x], 255);
+        std::string lab = fmt("%d %s", i + 1, g_labTools[i]->name);
+        ltext((float)ox + 2, (float)oy + 3, 1.6f, lab.c_str(), [&](int x, int y) { if (x >= ox && x < ox + TW && y >= oy && y < oy + LBL) sheet[(size_t)y * SW + x] = HEX(0xFFFFFF); });
+        bool undone = changed && doUndo() && activeLayer().col == before && activeLayer().fx == beforeFx;
+        if (!changed) still++; else if (!undone) broken++;
+        LOG("%3d %-28s %7.1f ms %6d px%s", i + 1, g_labTools[i]->name, ms, changed, !changed ? "  <-- NOTHING CHANGED" : undone ? "" : "  <-- UNDO BROKEN");
+    }
+    std::vector<u8> png; pngEncode(sheet.data(), SW, ROWS * (TH + LBL), png); writeFileSafe("test_results/lab_sheet.png", png);
+    check(still == 0, fmt("all %d lab tools do something", N).c_str()); check(broken == 0, "one undo takes back any lab tool");
+    std::string out = "GQPaint's lab tools\n===================\nEach one has its own button between the toolbox and the canvas.\n"; const char* group = "";
+    for (auto& S : g_labSets) {
+        if (strcmp(group, S.name)) { group = S.name; out += std::string("\n") + group + "\n" + std::string(strlen(group), '-') + "\n"; }
+        for (int i = S.first; i < S.first + S.count; i++) out += fmt("%3d. ", i + 1) + g_labTools[i]->name + ": " + g_labTools[i]->hint + "\n";
+    }
+    std::vector<u8> t(out.begin(), out.end()); writeFileSafe("LAB_TOOLS.txt", t);
+    LOG("labtest done, %d failures", g_fails); if (g_logf) fclose(g_logf); return g_fails ? 2 : 0;
+}
+
 static int ggMain(int argc, char** argv) {
-    bool selftest = false; std::string open;
-    for (int i = 1; i < argc; i++) { if (!strcmp(argv[i], "--selftest")) selftest = true; else open = argv[i]; }
-    if (selftest) g_logf = fopen("test_results/selftest.log", "w");
+    for (int i = 1; i < argc; i++) if (!strcmp(argv[i], "--labtest")) return labTest();
+    bool selftest = false, uiOnly = false; std::string open;
+    for (int i = 1; i < argc; i++) { if (!strcmp(argv[i], "--selftest")) selftest = true; else if (!strcmp(argv[i], "--uitest")) selftest = uiOnly = true; else open = argv[i]; }
+#ifdef _WIN32
+    g_testWindow = selftest;
+#endif
+    if (selftest) g_logf = fopen(uiOnly ? "test_results/uitest.log" : "test_results/selftest.log", "w");
     if (!platInit(1280, 720, "untitled - GQPaint")) { fatal("Could not open a window."); return 1; }
     appInit();
     if (!vkInit()) { fatal(std::string("Vulkan could not start: ") + g_vkErr); return 1; }
     if (selftest) {
         g_cfgPath.clear();   // never touch the user's settings from a test run
         g_animate = true; g_fxSpeed = 1; g_smooth = true;
-        runSelftest(); if (g_logf) fclose(g_logf); platQuit(); return g_fails ? 2 : 0;
+        if (uiOnly) uiTest(); else runSelftest();
+        if (g_logf) fclose(g_logf); platQuit(); return g_fails ? 2 : 0;
     }
     if (!open.empty()) openPath(open);
     while (!g_quitNow && platPump()) frame();
