@@ -48,7 +48,7 @@ static LRESULT CALLBACK proc(HWND h, UINT m, WPARAM w, LPARAM l) {
     case WM_SYSCHAR: if (w == VK_RETURN) return 0; break;
     case WM_SYSKEYDOWN: if (w == VK_RETURN) { if (!(l >> 30 & 1)) fullscreen(); return 0; } if (w == VK_F10) return 0; break;
     case WM_KEYDOWN: {
-        bool rep = l >> 30 & 1; int k = (int)w & 255; if (!rep || k == VK_BACK || (k >= VK_LEFT && k <= VK_DOWN)) U.keys.push_back(k); if (k == VK_SHIFT) U.shift = true; if (k == VK_CONTROL) U.ctrl = true; U.held[k] = true; if (rep) return 0;
+        bool rep = l >> 30 & 1; int k = (int)w & 255; if (!rep || k == VK_BACK || (k == VK_DELETE && U.focus) || (k >= VK_LEFT && k <= VK_DOWN)) U.keys.push_back(k); if (k == VK_SHIFT) U.shift = true; if (k == VK_CONTROL) U.ctrl = true; U.held[k] = true; if (rep) return 0;
         if (k == VK_F11) fullscreen(); if (k == VK_ESCAPE && !g_edOn) { if (g_tune) { g_tune = false; setView(); vkComputeViewport(); } else if (g_full) fullscreen(); }
         if (k == VK_F2) { if (g_edOn) { g_tune = true; edPlay(); } else g_tune = !g_tune; U.hot = 0; setView(); vkComputeViewport(); U.keys.clear(); U.lp = U.rp = false; return 0; }
         if (k == VK_F1) { if (g_edOn) edPlay(); else edOpen(); vkComputeViewport(); U.keys.clear(); U.lp = U.rp = false; return 0; }

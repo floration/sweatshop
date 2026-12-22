@@ -39,7 +39,7 @@ static bool snapPut(const Snap& s) {
     for (auto& r : P.rooms) for (auto& o : r.objs) if (o.def >= (int)P.actors.size()) o.def = 0;
     return true;
 }
-static void pend(int kind, int idx) { if (U.lp || U.rp || U.wheel || ((!U.keys.empty() || !U.chars.empty()) && !(U.ctrl && !U.keys.empty()))) { g_pend = snapOf(kind, idx); g_pendOn = true; } }
+static void pend(int kind, int idx) { if (U.lp || U.rp || U.wheel || ((!U.keys.empty() || !U.chars.empty()) && !(U.ctrl && !U.keys.empty() && !(U.focus && (pressed('V') || pressed('X') || pressed(VK_BACK) || pressed(VK_DELETE)))))) { g_pend = snapOf(kind, idx); g_pendOn = true; } }
 static void touch() { g_unsaved = true; if (!g_pendOn) return; g_pendOn = false; g_undo.push_back(std::move(g_pend)); g_redo.clear();
     // 200 steps, or fewer when they are big: whole-map copies add up
     size_t sum = 0, k = g_undo.size(); while (k > 0) { const Snap& s = g_undo[k - 1]; size_t b = 2000; for (auto& r : s.rooms) b += r.col.size() * 13 + 200; for (auto& q : s.spr) b += q.cells.size() * sizeof(SCell); b += s.tiles.size() * sizeof(Tile); if (sum + b > (128u << 20) || g_undo.size() - k >= 200) break; sum += b; k--; }
@@ -200,7 +200,7 @@ static void putCell(Room& R, int x, int y, const Cell& c) {
     if (g_layer == 0) R.col[k] = P.tiles[c.t].col; else R.col[k] = c.t && P.tiles[c.t].col ? P.tiles[c.t].col : P.tiles[R.L[0][k].t].col;
 }
 static Cell brushAt(int x, int y) { if (g_tool == TL_ERASE || g_brush.c.empty()) return Cell(); int bx = ((x % g_brush.w) + g_brush.w) % g_brush.w, by = ((y % g_brush.h) + g_brush.h) % g_brush.h; return g_brush.c[(size_t)by * g_brush.w + bx]; }
-static const size_t SAY_MAX = 2000; static const char* SAY_TIP = "Enter: done, Shift+Enter: new page, Delete: clear. :143/16: before a page: frame 143, inverts every 16";
+static const size_t SAY_MAX = 2000; static const char* SAY_TIP = "Enter: done, Shift+Enter: new page, Ctrl+A: pick all. :143/16: before a page: frame 143, inverts every 16";
 // what the game makes of a text: how many boxes, and the first page that needs more than one
 static std::string sayNote(const std::string& s) {
     if (s.find_first_not_of(" \n") == std::string::npos) return ""; size_t a = 0; int page = 1;

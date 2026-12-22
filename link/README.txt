@@ -115,6 +115,8 @@ THE EDITOR (F1)
   Ctrl+S saves everything to link_world.txt next to the exe. The game loads that file from then on;
   delete it to get the built-in world back. Ctrl+Z and Ctrl+Y undo and redo.
   Hover anything and the bottom line says what it does. Drag a number sideways or roll the wheel on it.
+  Text boxes: click to put the cursor somewhere, drag to pick text, arrows, Home and End move (with Shift they
+  pick, with Ctrl they go by words), Ctrl+A picks all, Ctrl+C, Ctrl+X and Ctrl+V copy, cut and paste.
 
   WORLD     Layers GROUND, DETAIL and OVER (keys 1 2 3), COLLIDE (4) and OBJECTS (5).
             Tools: PEN (B), BOX (R), FILL (F), RUB (E), PAL (P: change only the palette).
