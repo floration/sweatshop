@@ -150,6 +150,13 @@ static void putCell(Room& R, int x, int y, const Cell& c) {
     if (g_layer == 0) R.col[k] = P.tiles[c.t].col; else R.col[k] = c.t && P.tiles[c.t].col ? P.tiles[c.t].col : P.tiles[R.L[0][k].t].col;
 }
 static Cell brushAt(int x, int y) { if (g_tool == TL_ERASE || g_brush.c.empty()) return Cell(); int bx = ((x % g_brush.w) + g_brush.w) % g_brush.w, by = ((y % g_brush.h) + g_brush.h) % g_brush.h; return g_brush.c[(size_t)by * g_brush.w + bx]; }
+static const size_t SAY_MAX = 2000; static const char* SAY_TIP = "Enter when done, Shift+Enter starts a new page, Delete clears it";
+// what the game makes of a text: how many boxes, and the first page that needs more than one
+static std::string sayNote(const std::string& s) {
+    if (s.find_first_not_of(" \n") == std::string::npos) return ""; size_t a = 0; int page = 1;
+    while (a <= s.size()) { size_t e = tmin(s.find('\n', a), s.size()); int n = (int)sayLines(s.substr(a, e - a)).size() / SAY_ROWS; if (n > 1) return sf(e - a == s.size() ? "Too long for one box: takes %d" : "Page %d is long: takes %d boxes", e - a == s.size() ? n : page, n); a = e + 1; page++; }
+    int n = (int)sayLines(s).size() / SAY_ROWS; return n > 1 ? sf("%d pages", n) : "";
+}
 static void objPanel(Room& R, int x, int y) {
     if (P.actors.empty()) { label(x, y, "Make an actor in the ACTORS tab first."); return; }
     g_addDef = tclamp(g_addDef, 0, (int)P.actors.size() - 1); int add = -1;
@@ -173,7 +180,7 @@ static void objPanel(Room& R, int x, int y) {
         static const char* ST[3] = { "CIRCLE", "FADE", "CUT" }; if (int d = pick(x, y, 161, "EFFECT", ST[tclamp(o.style, 0, 2)])) { o.style = (o.style + d + 3) % 3; ch = true; } y += 13;
         if (btn(x, y, 80, g_aimRoom >= 0 ? "CLICK A SPOT" : "AIM IT", g_aimRoom >= 0, "Then click where it leads, in any room (use MAP to reach other maps)")) { g_aimRoom = g_aimRoom >= 0 ? -1 : g_room; g_aimObj = g_obj; } if (btn(x + 81, y, 80, "GO THERE") && r >= 0) { g_room = r; g_obj = -1; centerOn(r); return; } y += 13;
     }
-    if (o.type == O_SIGN || o.type == O_ACTOR && P.actors[o.def].kind == K_NPC) { label(x, y + 1, "SAYS"); label(x + 40, y + 1, sf("%d letters", (int)o.text.size())); y += 12; ch |= edit(x, y, 161, 9, o.text, 400, "Click and type. Blank: the actor's usual line.", "Click to type, Enter when done, Delete clears it"); y += 94; const char* w = o.text.size() > 81 ? "More than one page in the game" : ""; label(x, y, w); }
+    if (o.type == O_SIGN || o.type == O_ACTOR && P.actors[o.def].kind == K_NPC) { label(x, y + 1, "SAYS"); label(x + 40, y + 1, sf("%d letters", (int)o.text.size())); y += 12; ch |= edit(x, y, 161, 9, o.text, SAY_MAX, "Click and type. Blank: the actor's usual line.", SAY_TIP); y += 94; label(x, y, sayNote(o.text)); }
     if (ch) touch();
 }
 static void tabWorld() {
@@ -377,42 +384,45 @@ static void tabActors() {
     label(x, y, "SPRITES", K_HI); label(x + 62, y, "click one to change it"); y += 12;
     for (int d = 0; d < 4; d++) { static const int O[4] = { DIR_S, DIR_N, DIR_E, DIR_W }; int q = O[d], xx = x + d * 58; bool o = over(xx, y, 56, 74); fill(xx, y, 56, 74, o ? K_HOV : K_BG); int id = P.sprite(a.spr[q]); { Clip c(xx, y, 56, 63); if (id >= 0) { const Sprite& s = P.sprites[id]; int k = s.fw <= 3 && s.fh <= 3 ? 2 : 1; drawSprite(id, g_tick / tmax(1, s.delay) % s.frames, xx + 28 + (s.ox - s.fw * 4) * k, y + 32 + (s.oy - s.fh * 4) * k, k, a.pal); } } label(xx + (56 - textW(DIR_NAME[q])) / 2, y + 64, DIR_NAME[q]); if (o) { U.tip = a.spr[q].empty() ? "No sprite" : a.spr[q]; if (U.lp) openPop(POP_SPRITE, [q](int i) { g_pend = snapOf(T_ACTORS, 0); g_pendOn = true; touch(); std::string n = i ? P.sprites[i - 1].name : ""; Actor& b = P.actors[g_actor]; b.spr[q] = n; if (q == DIR_S && n.size() > 1 && n.back() == 'S') { std::string base = n.substr(0, n.size() - 1); static const char* E = "SNEW"; for (int j = 1; j < 4; j++) if (P.sprite(base + E[j]) >= 0) b.spr[j] = base + E[j]; } }); } } y += 78;
     if (btn(x, y, 114, "SAME ALL ROUND", false, "Use the south sprite for every direction")) { for (int d = 1; d < 4; d++) a.spr[d] = a.spr[0]; ch = true; } if (btn(x + 116, y, 114, "EDIT THE SPRITE") && P.sprite(a.spr[0]) >= 0) { g_spr = P.sprite(a.spr[0]); g_frame = 0; g_tab = T_SPRITES; } y += 17;
-    if (a.kind == K_NPC) { label(x, y, "USUAL LINE", K_HI); label(x + 78, y, "(rooms can override it)"); y += 12; ch |= edit(x, y, w, 4, a.text, 400, "Click and type"); } if (ch) touch();
+    if (a.kind == K_NPC) { label(x, y, "USUAL LINE", K_HI); label(x + 78, y, "(rooms can override it)"); y += 12; ch |= edit(x, y, w, 7, a.text, SAY_MAX, "Click and type", SAY_TIP); label(x, y + 74, sayNote(a.text)); } if (ch) touch();
     // where it is
-    x = 396; y = 18; label(x, y, "PLACED IN", K_HI); label(x + 70, y, "click to go there"); y += 12; int row = 0; for (size_t r = 0; r < P.rooms.size(); r++) for (size_t i = 0; i < P.rooms[r].objs.size(); i++) { const Obj& o = P.rooms[r].objs[i]; if (o.type != O_ACTOR || o.def != g_actor || row >= 24) continue; bool h = over(x, y + row * 13, 240, 12); fill(x, y + row * 13, 240, 12, h ? K_HOV : K_BTN); Clip c(x, y + row * 13, 240, 12); label(x + 3, y + row * 13 + 1, P.rooms[r].name, K_TXT); label(x + 84, y + row * 13 + 1, fitText(o.text, 150)); if (h && U.lp) { g_room = (int)r; g_obj = (int)i; g_layer = 4; g_tab = T_WORLD; centerOn(g_room); } row++; } if (!row) label(x, y + 2, "Nowhere yet. Add it with + ACTOR in WORLD, layer OBJECTS.");
+    x = 396; y = 18; label(x, y, "PLACED IN", K_HI); label(x + 70, y, "click to go there"); y += 12; int row = 0; for (size_t r = 0; r < P.rooms.size(); r++) for (size_t i = 0; i < P.rooms[r].objs.size(); i++) { const Obj& o = P.rooms[r].objs[i]; if (o.type != O_ACTOR || o.def != g_actor || row >= 24) continue; bool h = over(x, y + row * 13, 240, 12); fill(x, y + row * 13, 240, 12, h ? K_HOV : K_BTN); Clip c(x, y + row * 13, 240, 12); label(x + 3, y + row * 13 + 1, P.rooms[r].name, K_TXT); std::string one = o.text; std::replace(one.begin(), one.end(), '\n', ' '); label(x + 84, y + row * 13 + 1, fitText(one, 150)); if (h && U.lp) { g_room = (int)r; g_obj = (int)i; g_layer = 4; g_tab = T_WORLD; centerOn(g_room); } row++; } if (!row) label(x, y + 2, "Nowhere yet. Add it with + ACTOR in WORLD, layer OBJECTS.");
 }
 
 // ---- FRAMES: the border round the talk box and the bag ----
-static int g_frSize = -1; static bool g_frBag = false;
+static int g_frSize = -1, g_frFor = 0;   // the size shown, and which box is being dressed: people, signs, the bag
+static float Settings::* const FR_SET[3] = { &Settings::frameTalk, &Settings::frameSign, &Settings::frameBag };
 static int frameSize(int id) { return id < FRAME_AT[1] ? 0 : id < FRAME_AT[2] ? 1 : 2; }
 static const int FR_X = 4, FR_Y = 32, FR_W = 342;   // where the thumbnails are
 static void framePos(int id, int& x, int& y) { int s = frameSize(id), k = id - FRAME_AT[s], p = FRAME_PX[s] + 4, cols = FR_W / p; x = FR_X + k % cols * p; y = FR_Y + k / cols * p; }
 static void tabFrames() {
-    pend(T_FRAMES, 0); fill(0, 13, W, H, K_PAN); bool ch = false; int cur = (int)P.set.frame, hov = -1; if (g_frSize < 0) g_frSize = frameSize(cur);
-    auto choose = [&](int id) { id = (id + FRAME_N) % FRAME_N; g_frSize = frameSize(id); if (id == cur) return; cur = id; P.set.frame = (float)id; ch = true; };
+    pend(T_FRAMES, 0); fill(0, 13, W, H, K_PAN); bool ch = false; const int px = 366, py = 32;
+    static const char* FN[3] = { "NPC", "SIGN", "BAG" }; static const char* FT[3] = { "The frame round what people say", "The frame round what signs say", "The frame round the inventory" };
+    for (int i = 0; i < 3; i++) if (btn(px + 156 + i * 34, 17, 32, FN[i], g_frFor == i, FT[i])) { g_frFor = i; g_frSize = -1; }
+    float& set = P.set.*FR_SET[g_frFor]; int cur = (int)set, hov = -1; if (g_frSize < 0) g_frSize = frameSize(cur);
+    auto choose = [&](int id) { id = (id + FRAME_ALL) % FRAME_ALL; g_frSize = frameSize(id); if (id == cur) return; cur = id; set = (float)id; ch = true; };
     static const char* SN[3] = { "BIG, 48 PX", "MEDIUM, 32 PX", "SMALL, 24 PX" }; for (int s = 0; s < 3; s++) if (btn(FR_X + s * 114, 17, 112, SN[s], g_frSize == s, "The three sizes on the frame sheet. All of them stretch to fit.")) g_frSize = s;
     if (key(VK_LEFT)) choose(cur - 1); if (key(VK_RIGHT)) choose(cur + 1);
     for (int id = FRAME_AT[g_frSize]; id < FRAME_AT[g_frSize + 1]; id++) {
         int x, y, n = FRAME_PX[g_frSize]; framePos(id, x, y); bool o = over(x, y, n + 4, n + 4); fill(x, y, n + 4, n + 4, id == cur ? K_HI : o ? 0xFFFFFF : K_PAN); fill(x + 1, y + 1, n + 2, n + 2, 0x4A7A9A); frameBox(x + 2, y + 2, n, n, id);
-        if (o) { hov = id; U.tip = sf("Frame %d. Click to use it.", id + 1); if (U.lp) { U.focus = 0; sfx(SFX_CLICK); choose(id); } }
+        if (o) { hov = id; U.tip = id == FRAME_FX ? sf("Frame %d, animated: frame %d, light and dark trade places every 16 frames.", id + 1, FRAME_FXOF + 1) : sf("Frame %d. Click to use it.", id + 1); if (U.lp) { U.focus = 0; sfx(SFX_CLICK); choose(id); } }
     }
     // the preview: the real boxes over the room you were editing. The mouse on a frame tries it on
-    const int px = 366, py = 32; int show = hov >= 0 ? hov : cur; label(px, 18, hov >= 0 && hov != cur ? "TRYING ON" : "PREVIEW", K_HI); label(px + 62, 18, sf("frame %d of %d", show + 1, FRAME_N), K_TXT);
-    if (btn(px + 156, 17, 48, "TALK", !g_frBag)) g_frBag = false; if (btn(px + 206, 17, 50, "BAG", g_frBag)) g_frBag = true;
+    int show = hov >= 0 ? hov : cur; label(px, 18, hov >= 0 && hov != cur ? "TRYING ON" : "PREVIEW", K_HI); label(px + 62, 18, sf("frame %d of %d", show + 1, FRAME_ALL), K_TXT);
     fill(px - 1, py - 1, GW + 2, PH + 2, K_HOV); fill(px, py, GW, PH, 0); { Clip c(px, py, GW, PH); const Room& r = P.rooms[g_room]; int ox = px + (GW - tmin(GW, r.w * 8)) / 2; for (int l = 0; l < 3; l++) drawLayer(r, l, ox, py);
-        float was = P.set.frame; P.set.frame = (float)show; static const std::vector<std::string> T = { "Hello! This is how people", "talk in this frame.", "Three lines fit on a page." };
-        if (g_frBag) drawInv(px + 8, py + (PH - INV_BH) / 2); else drawSay(px + 8, py + PH - SAY_BH - 2, T, 0, 999, true); P.set.frame = was; }
+        static const std::vector<std::string> T[2] = { { "Hello! This is how people", "talk in this frame.", "Three lines fit on a page." }, { "This is how signs look", "in this frame.", "Three lines fit on a page." } };
+        if (g_frFor == 2) drawInv(px + 8, py + (PH - INV_BH) / 2, show); else drawSay(px + 8, py + PH - SAY_BH - 2, T[g_frFor], 0, 999, true, show); }
     int y = py + PH + 8, d = pick(px, y, 150, "FRAME", sf("%d", cur + 1), "The arrow keys step through them too"); if (d) choose(cur + d);
     bool flip = P.set.frameFlip > .5f; if (toggle(px + 156, y, 100, "INVERT", flip, "Light parts take the ink color and dark parts the paper color")) { P.set.frameFlip = flip; ch = true; }
     y += 18; label(px, y, "PAPER", K_HI); label(px + 134, y, "INK", K_HI); u32 a = (u32)P.set.paper, b = (u32)P.set.ink; if (rgbEdit(px, y + 12, 122, a, 1)) { P.set.paper = (float)a; ch = true; } if (rgbEdit(px + 134, y + 12, 122, b, 2)) { P.set.ink = (float)b; ch = true; }
-    y += 66; label(px, y, "Paper colors the light parts, ink the dark ones."); label(px, y + 11, "Text takes whichever stands out."); if (btn(px, y + 26, 150, "DEFAULT FRAME", false, "Back to the frame the game comes with")) { choose(FRAME_DEFAULT); if (P.set.frameFlip > .5f) { P.set.frameFlip = 0; ch = true; } }
+    y += 66; label(px, y, "Paper colors the light parts, ink the dark ones."); label(px, y + 11, "Text takes whichever stands out."); if (btn(px, y + 26, 150, "DEFAULT FRAME", false, "Back to the frame the game comes with for this box")) { choose(FRAME_DEF[g_frFor]); if (P.set.frameFlip > .5f) { P.set.frameFlip = 0; ch = true; } }
     if (ch) touch();
 }
 
 // ---- SETTINGS ----
 static void tabSet() {
     pend(T_SET, 0); fill(0, 13, W, H, K_PAN); int n = 0; bool ch = false; for (auto& d : SETS) { if (!d.label) continue; int x = 4 + n / 19 * 214, y = 18 + n % 19 * 13; ch |= num(x, y, 210, d.label, P.set.*d.p, d.lo, d.hi, d.step); n++; }
-    int y = 271; label(4, y, "PAPER", K_HI); label(120, y, "INK", K_HI); u32 a = (u32)P.set.paper, b = (u32)P.set.ink; if (rgbEdit(4, y + 12, 108, a, 1)) { P.set.paper = (float)a; ch = true; } if (rgbEdit(120, y + 12, 108, b, 2)) { P.set.ink = (float)b; ch = true; } BoxInk k = frameBox(240, y + 6, 224, 48); text8(250, y + 18, "The quick brown fox jumps", k.fg); text8(250, y + 28, "over 12 lazy dogs!", k.fg); label(474, y + 12, "More frames in"); label(474, y + 23, "the FRAMES tab.");
+    int y = 271; label(4, y, "PAPER", K_HI); label(120, y, "INK", K_HI); u32 a = (u32)P.set.paper, b = (u32)P.set.ink; if (rgbEdit(4, y + 12, 108, a, 1)) { P.set.paper = (float)a; ch = true; } if (rgbEdit(120, y + 12, 108, b, 2)) { P.set.ink = (float)b; ch = true; } BoxInk k = frameBox(240, y + 6, 224, 48, (int)P.set.frameTalk); text8(250, y + 18, "The quick brown fox jumps", k.fg); text8(250, y + 28, "over 12 lazy dogs!", k.fg); label(474, y + 12, "More frames in"); label(474, y + 23, "the FRAMES tab.");
     if (btn(434, 18, 200, "RESET EVERY NUMBER")) { P.set = Settings(); ch = true; } static const char* TX[] = { "Walking follows the 16-bit game:", "1.5 px a frame as 2,1,2,1 and", "1 px per axis on diagonals.", "", "HALF GRID ASSIST at 1 adds the", "first game's pull to the 8 px grid.", "", "Times are in frames, 60 a second.", "", "SWING FRAME 1 to 3: how long each", "sword picture stays up.", "", "START ON THE DEV MAP at 0 puts", "you back in the village." }; for (int i = 0; i < 14; i++) label(434, 38 + i * 11, TX[i]); if (ch) touch();
 }
 

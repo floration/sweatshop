@@ -249,8 +249,8 @@ static void drawSlots() {
     }
 }
 static const int INV_BH = 96;
-static void drawInv(int x, int y) {
-    const Inventory& v = g_inv; BoxInk bi = frameBox(x, y, GW - 16, INV_BH); u32 pa = bi.bg, ink = bi.fg;
+static void drawInv(int x, int y, int frame) {
+    const Inventory& v = g_inv; BoxInk bi = frameBox(x, y, GW - 16, INV_BH, frame); u32 pa = bi.bg, ink = bi.fg;
     int gx = x + 9, gy = y + 10;
     for (int i = 0; i < INV_N; i++) { int cx = gx + i % INV_W * 19, cy = gy + i / INV_W * 19; int id = v.item[i]; slotShade(cx, cy + 12, equipped(id) ? 0xFFD866 : mix(ink, pa, 180)); if (id >= 0) icon(id, cx + 1, cy); }   // yellow: it's on a slot
     { int cx = gx + v.cur % INV_W * 19 - 1, cy = gy + v.cur / INV_W * 19 - 1; u32 c = g_tick >> 3 & 1 ? 0xE02840 : 0xFF8090; box(cx - 1, cy - 1, 22, 22, c); box(cx, cy, 20, 20, c); }

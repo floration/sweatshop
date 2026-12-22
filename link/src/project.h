@@ -77,7 +77,9 @@ struct Actor {
 };
 
 // frames for text boxes, in the order of goochie's sheet: 4 of 48 px, 39 of 32 px, 100 of 24 px. FRAME_PAGE: the page with a folded corner
-static const int FRAME_N = 143, FRAME_AT[4] = { 0, 4, 43, FRAME_N }, FRAME_PX[3] = { 48, 32, 24 }, FRAME_PAGE = 21, FRAME_DEFAULT = 33;   // the editor counts from 1: this is its frame 34, goochie's pick
+// After those comes one that isn't on the sheet: FRAME_FX is FRAME_FXOF with light and dark trading places every 16 frames.
+static const int FRAME_N = 143, FRAME_FX = FRAME_N, FRAME_FXOF = 101, FRAME_ALL = FRAME_N + 1, FRAME_AT[4] = { 0, 4, 43, FRAME_ALL }, FRAME_PX[3] = { 48, 32, 24 }, FRAME_PAGE = 21;
+static const int FRAME_DEF[3] = { 70, 101, 27 };   // people, signs, the bag. The editor counts from 1, so there these are 71, 102 and 28
 
 // ---- settings: every number the player and the screen use ----
 struct Settings {
@@ -88,7 +90,7 @@ struct Settings {
     float knock = 3, knockTime = 10, iframes = 60, hearts = 3, ledgeWait = 20;
     float slide = 5, warpTime = 24, textSpeed = 2, talkReach = 10, animWalk = 7;
     float jumpDist = 24, jumpTime = 16, jumpHigh = 13, raftSpeed = 1, hoverTime = 60, devStart = 1;
-    float paper = 0xEDEDED, ink = 0x111111, frame = FRAME_DEFAULT, frameFlip = 0;
+    float paper = 0xEDEDED, ink = 0x111111, frameTalk = (float)FRAME_DEF[0], frameSign = (float)FRAME_DEF[1], frameBag = (float)FRAME_DEF[2], frameFlip = 0;
 };
 struct SetDef { const char* key; float Settings::* p; float lo, hi, step; const char* label; };
 static const SetDef SETS[] = {
@@ -109,7 +111,7 @@ static const SetDef SETS[] = {
     { "raftspeed", &Settings::raftSpeed, .125f, 4, .125f, "RAFT SPEED" }, { "hovertime", &Settings::hoverTime, 1, 600, 1, "CLOUD TIME" },
     { "devstart", &Settings::devStart, 0, 1, 1, "START ON THE DEV MAP" },
     { "paper", &Settings::paper, 0, 16777215, 1, 0 }, { "ink", &Settings::ink, 0, 16777215, 1, 0 },
-    { "frame", &Settings::frame, 0, FRAME_N - 1, 1, 0 }, { "frameflip", &Settings::frameFlip, 0, 1, 1, 0 },   /* no label: these have a tab of their own */
+    { "frametalk", &Settings::frameTalk, 0, FRAME_ALL - 1, 1, 0 }, { "framesign", &Settings::frameSign, 0, FRAME_ALL - 1, 1, 0 }, { "framebag", &Settings::frameBag, 0, FRAME_ALL - 1, 1, 0 }, { "frameflip", &Settings::frameFlip, 0, 1, 1, 0 },   /* no label: these have a tab of their own */
 };
 static const int SET_N = sizeof SETS / sizeof SETS[0];
 

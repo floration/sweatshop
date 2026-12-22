@@ -127,12 +127,19 @@ THE EDITOR (F1)
   PALETTES  All palettes, 4 colors each. A change shows everywhere at once.
             WHOLE GAME PALETTE at the top recolors everything at once (see below).
   ACTORS    Kinds of people, enemies, items and props: sprites, behavior, speed, health, damage, usual line.
-  FRAMES    The border round the talk box and the bag: 143 of them in three sizes. The preview shows the real boxes over
-            the room you were editing. Hold the mouse on a frame to try it on, click to keep it, left and right step
-            through them. INVERT trades light and dark, PAPER and INK color them. Saved with the world.
+            What people and signs say: Enter when done, Shift+Enter starts a new page. Pages are numbered with a line
+            between them, and each opens a new box in the game. The note under the text tells when one is too long.
+  FRAMES    The borders. NPC, SIGN and BAG each have their own (71, 102 and 28 to begin with): pick which one to change
+            above the preview, which shows the real box over the room you were editing. 143 frames in three sizes, and
+            number 144, last of the small ones, is animated: frame 102 with light and dark trading places every 16
+            frames. Hold the mouse on a frame to try it on, click to keep it, left and right step through them.
+            INVERT trades light and dark, PAPER and INK color them all. Saved with the world.
   SETTINGS  Walking, dashing, jumping, sword, knockback, slide speed, text speed, paper and ink colors.
 
   To make your saved world the built-in one, copy link_world.txt over data\world.txt and build.
+
+SPEED
+  Everything runs at 60 frames a second, on faster monitors too (src\pace.h).
 
 MOVEMENT
   From the two articles it was modeled on: 1.5 px a frame as 2,1,2,1 (north and west start on the 2),

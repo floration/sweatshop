@@ -27,7 +27,7 @@ struct Game {
     std::vector<Ent> ents; std::vector<Plank> planks; std::vector<Fx> fx; Player p;
     float camX = 0, camY = 0;          // world pixels
     float sx0 = 0, sy0 = 0, sx1 = 0, sy1 = 0; int px0 = 0, py0 = 0, px1 = 0, py1 = 0, slideLen = 1;
-    Obj warp; std::string say; std::vector<std::string> lines; int line = 0, shown = 0, sayT = 0; bool sayTop = false;
+    Obj warp; std::string say; std::vector<std::string> lines; int line = 0, shown = 0, sayT = 0; bool sayTop = false, saySign = false;
     int shake = 0; bool walked = true, dry = true, drown = false;   // drown: M_FALL is into water; walked: on foot since you last touched the ground; dry: on land a step ago
     Raft raft;
 };
@@ -103,7 +103,13 @@ static std::vector<std::string> wrap(const std::string& s, size_t cols) {
     flush(); if (!line.empty() || v.empty()) v.push_back(line); return v;
 }
 static const int SAY_COLS = 27, SAY_ROWS = 3;
-static void startTalk(const std::string& s) { G.say = s; G.lines = wrap(s, SAY_COLS); G.line = 0; G.shown = 0; G.sayT = 0; G.mode = M_TALK; G.p.moving = false; float cx, cy; camTarget(G.R, G.p.x, G.p.y, cx, cy); G.sayTop = G.R.y * 8 + G.p.y - cy > 78; sfx(SFX_PAGE); }
+// a line break starts a new page. Every page is filled up to whole boxes of SAY_ROWS lines; blank pages are left out
+static std::vector<std::string> sayLines(const std::string& s) {
+    std::vector<std::string> v; size_t a = 0;
+    while (a <= s.size()) { size_t e = tmin(s.find('\n', a), s.size()); std::string pg = s.substr(a, e - a); a = e + 1; if (pg.find_first_not_of(' ') == std::string::npos) continue; for (auto& l : wrap(pg, SAY_COLS)) v.push_back(l); while (v.size() % SAY_ROWS) v.push_back(""); }
+    if (v.empty()) v.resize(SAY_ROWS); return v;
+}
+static void startTalk(const std::string& s, bool sign = false) { G.say = s; G.saySign = sign; G.lines = sayLines(s); G.line = 0; G.shown = 0; G.sayT = 0; G.mode = M_TALK; G.p.moving = false; float cx, cy; camTarget(G.R, G.p.x, G.p.y, cx, cy); G.sayTop = G.R.y * 8 + G.p.y - cy > 78; sfx(SFX_PAGE); }
 static int pageLen() { int n = 0; for (int i = 0; i < SAY_ROWS && G.line + i < (int)G.lines.size(); i++) n += (int)G.lines[G.line + i].size(); return n; }
 // the reach goes over one counter, like it should
 static bool tryTalk() {
@@ -112,7 +118,7 @@ static bool tryTalk() {
     int x0 = cx + (DX[p.dir] > 0 ? 0 : DX[p.dir] < 0 ? -reach : -5), x1 = cx + (DX[p.dir] > 0 ? reach : DX[p.dir] < 0 ? 0 : 5), y0 = cy + (DY[p.dir] > 0 ? 0 : DY[p.dir] < 0 ? -reach : -5), y1 = cy + (DY[p.dir] > 0 ? reach : DY[p.dir] < 0 ? 0 : 5);
     for (size_t i = 0; i < G.ents.size(); i++) { Ent& e = G.ents[i]; if (e.kind != K_NPC || e.text.empty()) continue; const Actor& a = P.actors[e.def]; if (e.x + a.bw / 2 > x0 && e.x - a.bw / 2 < x1 && e.y > y0 && e.y - a.bh < y1) { int d = abs(e.x - cx) + abs(e.y - cy); if (d < bd) { bd = d; best = (int)i; } } }
     if (best >= 0) { if (P.actors[G.ents[best].def].ai != AI_STILL) G.ents[best].dir = opposite(p.dir); startTalk(G.ents[best].text); return true; }
-    for (auto& o : G.R.objs) if (o.type == O_SIGN && !o.text.empty() && o.x + o.w > x0 && o.x < x1 && o.y + o.h > y0 && o.y < y1 && p.dir != DIR_S) { startTalk(o.text); return true; }
+    for (auto& o : G.R.objs) if (o.type == O_SIGN && !o.text.empty() && o.x + o.w > x0 && o.x < x1 && o.y + o.h > y0 && o.y < y1 && p.dir != DIR_S) { startTalk(o.text, true); return true; }
     return false;
 }
 
@@ -363,8 +369,8 @@ static void drawBar() {
 }
 // the box people talk in; more: a blinking arrow under the last line. The editor's FRAMES tab draws it too
 static const int SAY_BH = 48;
-static void drawSay(int bx, int by, const std::vector<std::string>& lines, int line, int shown, bool more) {
-    const int bw = GW - 16; BoxInk b = frameBox(bx, by, bw, SAY_BH); int n = shown;
+static void drawSay(int bx, int by, const std::vector<std::string>& lines, int line, int shown, bool more, int frame) {
+    const int bw = GW - 16; BoxInk b = frameBox(bx, by, bw, SAY_BH, frame); int n = shown;
     for (int i = 0; i < SAY_ROWS && line + i < (int)lines.size(); i++) { const std::string& s = lines[line + i]; int k = tmin(n, (int)s.size()); text8(bx + 12, by + 9 + i * 10, s.substr(0, k), b.fg); n -= k; }
     if (more && (g_tick >> 4 & 1)) for (int j = 0; j < 3; j++) fill(bx + bw / 2 - 3 + j, by + SAY_BH - 10 + j, 6 - j * 2, 1, b.fg);
 }
@@ -382,8 +388,8 @@ static void drawGame() {
       for (auto& f : G.fx) drawSprite(f.spr, tmin(f.t / tmax(1, P.sprites[f.spr].delay), P.sprites[f.spr].frames - 1), ox + (int)f.x, oy + (int)f.y);
       if (slide) drawLayer(G.old, 2, G.old.x * 8 - cx, G.old.y * 8 - cy); drawLayer(G.R, 2, ox, oy); }
     if (G.mode == M_DEAD && G.t > 20) { static const int D[4] = { 0, 90, 170, 230 }; tint(0, 0, GW, GH, 0, D[tmin(3, (G.t - 20) / 24)]); int id = spr("ZinkDeath"); if (id >= 0) drawPlayer(ox + G.p.x, oy + G.p.y); }
-    if (G.mode == M_INV) { int up = tmax(0, 8 - G.t); drawInv(8, BAR + (PH - INV_BH) / 2 + up * up * 2); }
-    if (G.mode == M_TALK) drawSay(8, G.sayTop ? BAR + 2 : GH - SAY_BH - 2, G.lines, G.line, G.shown, G.shown >= pageLen() && G.line + SAY_ROWS < (int)G.lines.size());
+    if (G.mode == M_INV) { int up = tmax(0, 8 - G.t); drawInv(8, BAR + (PH - INV_BH) / 2 + up * up * 2, (int)P.set.frameBag); }
+    if (G.mode == M_TALK) drawSay(8, G.sayTop ? BAR + 2 : GH - SAY_BH - 2, G.lines, G.line, G.shown, G.shown >= pageLen() && G.line + SAY_ROWS < (int)G.lines.size(), (int)(G.saySign ? P.set.frameSign : P.set.frameTalk));
     if (G.mode == M_WARP) {
         int n = tmax(1, (int)P.set.warpTime); float k = G.t <= n ? 1 - G.t / (float)n : (G.t - n) / (float)n;
         if (G.warp.style == 1) { int lv = (int)(k * 4.99f); tint(0, 0, GW, GH, 0, 256 - lv * 64); }

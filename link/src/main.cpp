@@ -9,6 +9,7 @@ static const unsigned char WORLD[] = {
 #include "gfx.h"
 #include "audio.h"
 #include "vk.h"
+#include "pace.h"
 #include "game.h"
 #include "devmap.h"
 #include "packs.h"
@@ -42,7 +43,7 @@ static LRESULT CALLBACK proc(HWND h, UINT m, WPARAM w, LPARAM l) {
     case WM_MBUTTONDOWN: U.m = U.mp = true; SetCapture(h); return 0;
     case WM_MBUTTONUP: U.m = false; if (!U.l && !U.r) ReleaseCapture(); return 0;
     case WM_MOUSEWHEEL: U.wheel += (short)HIWORD(w) > 0 ? 1 : -1; return 0;
-    case WM_CHAR: if (w >= 32 && w < 127 && !U.ctrl) U.chars += (char)w; return 0;
+    case WM_CHAR: if (w == 13 && U.shift && !(l >> 30 & 1)) U.chars += '\n'; if (w >= 32 && w < 127 && !U.ctrl) U.chars += (char)w; return 0;
     case WM_SYSCHAR: if (w == VK_RETURN) return 0; break;
     case WM_SYSKEYDOWN: if (w == VK_RETURN) { if (!(l >> 30 & 1)) fullscreen(); return 0; } if (w == VK_F10) return 0; break;
     case WM_KEYDOWN: {
@@ -76,7 +77,14 @@ static void testWindow(HINSTANCE hi) {
     HWND h = CreateWindowA("STATIC", "", WS_POPUP, 0, 0, 1280, 720, 0, 0, hi, 0); bool ok = h && vkInit(hi, h); LOG("%s vulkan starts %s", ok ? "ok  " : "FAIL", g_vkErr); if (!ok) return;
     newGame(); drawGame(); for (int i = 0; i < 10; i++) vkPresentFrame(); LOG("%s game is shown at %gx, %d,%d in 1280x720", V.vps == 5 && V.vpx == 0 && V.vpy == 0 ? "ok  " : "FAIL", V.vps, (int)V.vpx, (int)V.vpy);
     edOpen(); vkComputeViewport(); edFrame(); for (int i = 0; i < 10; i++) vkPresentFrame(); LOG("%s editor is shown at %gx", V.vps == 2 ? "ok  " : "FAIL", V.vps);
-    for (int k = 0; k < 6; k++) { SetWindowPos(h, 0, 0, 0, 300 + k * 330, 200 + k * 170, SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE); vkRecreate(); vkPresentFrame(); vkPresentFrame(); } LOG("%s resizing, now %ux%u at %gx", V.ext.width ? "ok  " : "FAIL", V.ext.width, V.ext.height, V.vps); vkDeviceWaitIdle(V.dev);
+    for (int k = 0; k < 6; k++) { SetWindowPos(h, 0, 0, 0, 300 + k * 330, 200 + k * 170, SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE); vkRecreate(); vkPresentFrame(); vkPresentFrame(); } LOG("%s resizing, now %ux%u at %gx", V.ext.width ? "ok  " : "FAIL", V.ext.width, V.ext.height, V.vps);
+    // the frame limit: the real loop's wait for three seconds, then worked out for a minute on monitors of all kinds
+    { timeBeginPeriod(1); Pace p; int st = 0, n = 0; double t0 = clockNow(), t = t0; for (; t - t0 < 3; n++) { paceWait(p); st += p.steps(clockNow()); drawGame(); vkPresentFrame(); t = clockNow(); } timeEndPeriod(1); LOG("note   %.2f pictures and %.2f steps a second here", n / (t - t0), st / (t - t0)); LOG("%s never more than 60 pictures a second", n / (t - t0) < 60.8 ? "ok  " : "FAIL"); }
+    for (double hz : { 30., 50., 59.94, 60., 75., 120., 144., 240. }) {
+        Pace p; double t = 0, slot = 0; int st = 0, n = 0, twice = 0; while (t < 60) { t = tmax(t, p.next) + .0002; int k = p.steps(t); st += k; twice += k > 1; n++; slot = tmax(ceil(t * hz), slot + 1); t = tmax(t, (slot - 1) / hz); }
+        bool ok = fabs(st / t - 60) < .2 && n / t < 60.1 && (hz < 59 || !twice); LOG("%s on %g Hz: %.2f steps, %.2f pictures a second, %d double steps", ok ? "ok  " : "FAIL", hz, st / t, n / t, twice);
+    }
+    vkDeviceWaitIdle(V.dev);
 }
 static LONG WINAPI crashed(EXCEPTION_POINTERS* e) {
     LOG("CRASH %08lX at +%llX", e->ExceptionRecord->ExceptionCode, (unsigned long long)((char*)e->ExceptionRecord->ExceptionAddress - (char*)GetModuleHandleA(0)));
@@ -102,19 +110,15 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
     g_hwnd = CreateWindowA("link_game", "Link", WS_OVERLAPPEDWINDOW, wa.left + tmax(0, (ww - w) / 2), wa.top + tmax(0, (wh - h) / 2), w, h, 0, 0, hi, 0);
     if (!g_hwnd || !vkInit(hi, g_hwnd)) { MessageBoxA(0, g_vkErr[0] ? g_vkErr : "Could not open a window.", "Link needs Vulkan", MB_OK | MB_ICONERROR); return 1; }
     ShowWindow(g_hwnd, SW_SHOW); timeBeginPeriod(1); initAudio(); newGame();
-    LARGE_INTEGER fq, t0; QueryPerformanceFrequency(&fq); QueryPerformanceCounter(&t0); double acc = 0;
+    Pace pace;
     while (g_run) {
-        MSG m; while (PeekMessageA(&m, 0, 0, 0, PM_REMOVE)) { TranslateMessage(&m); DispatchMessageA(&m); } if (!g_run) break;
-        LARGE_INTEGER t1; QueryPerformanceCounter(&t1); double dt = (t1.QuadPart - t0.QuadPart) / (double)fq.QuadPart; t0 = t1; acc += tmin(dt, .1);
-        // screens within a hair of 60 Hz step once per refresh, so motion stays even
-        if (fabs(acc - 1 / 60.) < .0015) acc = 1 / 60.;
-        bool was = g_edOn, step = false;
-        while (acc >= 1 / 60. - 1e-9) { acc -= 1 / 60.; g_tick++; step = true; if (!g_edOn) { readPad(); g_pad.ap = g_padAp; g_pad.bp = g_padBp; g_padAp = g_padBp = false; g_pad.inv = g_padInv; g_padInv = false; for (int i = 0; i < SLOT_N; i++) { g_pad.sp[i] = g_padSp[i]; g_padSp[i] = false; } gameTick(); } }
+        paceWait(pace); MSG m; while (PeekMessageA(&m, 0, 0, 0, PM_REMOVE)) { TranslateMessage(&m); DispatchMessageA(&m); } if (!g_run) break;
+        bool was = g_edOn;
+        for (int n = pace.steps(clockNow()); n > 0; n--) { g_tick++; if (!g_edOn) { readPad(); g_pad.ap = g_padAp; g_pad.bp = g_padBp; g_padAp = g_padBp = false; g_pad.inv = g_padInv; g_padInv = false; for (int i = 0; i < SLOT_N; i++) { g_pad.sp[i] = g_padSp[i]; g_padSp[i] = false; } gameTick(); } }
         if (g_edOn) { edFrame(); U.keys.clear(); U.chars.clear(); U.lp = U.rp = U.mp = false; U.wheel = 0; U.pmx = U.mx; U.pmy = U.my; }
-        else { if (step) drawGame(); U.keys.clear(); U.chars.clear(); U.lp = U.rp = U.mp = false; U.wheel = 0; }
+        else { drawGame(); U.keys.clear(); U.chars.clear(); U.lp = U.rp = U.mp = false; U.wheel = 0; }
         if (was != g_edOn) { vkComputeViewport(); g_padAp = g_padBp = g_padInv = false; memset(g_padSp, 0, sizeof g_padSp); drawGame(); }
-        if (IsIconic(g_hwnd)) Sleep(16); else vkPresentFrame();
-        if (dt < .001) Sleep(1);
+        if (!IsIconic(g_hwnd)) vkPresentFrame();
     }
     vkDeviceWaitIdle(V.dev); timeEndPeriod(1); return 0;
 }

@@ -31,21 +31,28 @@ static int pick(int x, int y, int w, const std::string& s, const std::string& v,
     bool o = over(x, y, w, 11); fill(x, y, w, 11, o ? K_HOV : K_BTN); int lw = s.empty() ? 0 : textW(s) + 4; text(x + 11, y + 1, s, K_DIM); std::string t = fitText(v, w - 22 - lw); text(x + w - 11 - textW(t), y + 1, t, K_TXT); text(x + 2, y + 1, "<", o ? K_HI : K_DIM); text(x + w - 7, y + 1, ">", o ? K_HI : K_DIM); if (o && tip) U.tip = tip;
     if (o && U.lp) { U.focus = 0; sfx(SFX_CLICK); return U.mx < x + w / 3 ? -1 : 1; } if (o && U.wheel) return U.wheel > 0 ? -1 : 1; return 0;
 }
-// typing: click to focus, Enter or a click elsewhere to finish. rows > 1 wraps
+// typing: click to focus, Enter or a click elsewhere to finish. rows > 1 wraps, and there Shift+Enter (a line break in
+// U.chars) starts a new page: pages get a number each and a line between them
 static bool edit(int x, int y, int w, int rows, std::string& s, size_t maxLen, const char* hint = "", const char* tip = 0) {
     int id = 1000 + ++U.id, h = rows * 10 + 2; bool o = over(x, y, w, h), f = U.focus == id, ch = false; if (U.lp) { if (o) { U.focus = id; f = true; } else if (f) { U.focus = 0; f = false; } } if (o && tip) U.tip = tip;
     if (f) {
-        for (char c : U.chars) if (s.size() < maxLen) { s += c; ch = true; }
-        for (int k : U.keys) { if (k == VK_BACK && !s.empty()) { s.pop_back(); ch = true; } if (k == VK_RETURN || k == VK_ESCAPE) { U.focus = 0; } if (k == VK_DELETE) { s.clear(); ch = true; } }
+        bool brk = false; for (char c : U.chars) { if (c == '\n') { if (rows == 1) continue; brk = true; } if (s.size() < maxLen) { s += c; ch = true; } }
+        for (int k : U.keys) { if (k == VK_BACK && !s.empty()) { s.pop_back(); ch = true; } if ((k == VK_RETURN && !brk) || k == VK_ESCAPE) { U.focus = 0; } if (k == VK_DELETE) { s.clear(); ch = true; } }
         U.keys.clear(); U.chars.clear();
     }
     fill(x, y, w, h, f ? 0x0E1420 : 0x181C24); box(x, y, w, h, f ? K_HI : o ? K_HOV : K_BTN); Clip c(x + 1, y + 1, w - 2, h - 2);
-    std::vector<std::string> ln(1); std::string word; auto put = [&](const std::string& q) { if (rows > 1 && textW(ln.back() + q) > w - 8 && !ln.back().empty()) ln.push_back(""); ln.back() += q; };
-    if (rows > 1) { for (char q : s) { word += q; if (q == ' ') { put(word); word.clear(); } } put(word); } else ln[0] = s;
-    int first = tmax(0, (int)ln.size() - rows); if (!f) first = 0; int sx = rows == 1 && f ? tmin(0, w - 8 - textW(s)) : 0;
+    int gut = rows > 1 && s.find('\n') != std::string::npos ? 14 : 0;   // room for the page numbers
+    std::vector<std::string> ln(1); std::vector<int> pg(1, 1), at(1, 0); int page = 1; std::string word;   // pg: the page a line starts, or 0; at: how far down it is
+    auto down = [&](int p) { at.push_back(at.back() + (p ? 14 : 10)); ln.push_back(""); pg.push_back(p); };
+    auto put = [&](const std::string& q) { if (textW(ln.back() + q) > w - 8 - gut && !ln.back().empty()) down(0); ln.back() += q; };
+    if (rows > 1) { for (char q : s) { if (q == '\n') { put(word); word.clear(); down(++page); continue; } word += q; if (q == ' ') { put(word); word.clear(); } } put(word); } else ln[0] = s;
+    int n = (int)ln.size(), first = 0; if (f) while (at[n - 1] + 10 - at[first] > rows * 10) first++; int sx = rows == 1 && f ? tmin(0, w - 8 - textW(s)) : gut;
     if (s.empty() && !f) text(x + 3, y + 1, hint, 0x4A5364);
-    for (int i = 0; i < rows && first + i < (int)ln.size(); i++) text(x + 3 + sx, y + 1 + i * 10, ln[first + i], K_TXT);
-    if (f && (GetTickCount64() / 350 & 1)) { int i = (int)ln.size() - 1 - first; fill(x + 3 + sx + textW(ln.back()), y + 2 + i * 10, 1, 8, K_HI); }
+    for (int i = first; i < n && at[i] + 10 - at[first] <= rows * 10; i++) {
+        int yy = y + 1 + at[i] - at[first]; text(x + 3 + sx, yy, ln[i], K_TXT); if (!gut || !pg[i]) continue;
+        text(x + 3, yy, sf("%d", pg[i]), K_HI); if (i > first) fill(x + 1, yy - 3, w - 2, 1, K_DIM);
+    }
+    if (f && (GetTickCount64() / 350 & 1)) fill(x + 3 + sx + textW(ln.back()), y + 2 + at[n - 1] - at[first], 1, 8, K_HI);
     return ch;
 }
 // a scrolling list; returns the row clicked or -1
