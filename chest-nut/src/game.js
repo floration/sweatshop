@@ -411,7 +411,7 @@ function resize() {
   const first = !W;
   W = w; H = h; dpr = d;
   cv.width = uv.width = Math.round(w * d); cv.height = uv.height = Math.round(h * d);
-  box = w > 560 ? 'chest' : 'small'; CW = pic(box + 0).width; CH = pic(box + 0).height - 2;
+  box = w > 560 ? 'chest' : 'small'; CW = pic(box + 0).width; CH = pic(box + 0).height + 1;      // one pixel of air above each chest
   [SPINE, FOOT] = box === 'chest' ? [30, 94] : [20, 62];
   FW = W - CW - SPINE * 2 - 2;
   $('yard').style.setProperty('--shaft', W - FW + 'px');
@@ -725,7 +725,7 @@ function frame(dt) {
     c.jig = Math.max(0, c.jig - dt * 7);
     floor = c.y;
     const q = Math.round(c.jig * 7);
-    if (c.y > -CH) ux.drawImage(boxPic(c), FW + SPINE - (q >> 1), Math.round(c.y) + q, CW + q, CH - q);
+    if (c.y > -CH) ux.drawImage(boxPic(c), FW + SPINE - (q >> 1), Math.round(c.y) + 1 + q, CW + q, CH - 1 - q);
     if (i === over && mouse.x < W) { ux.strokeStyle = '#c27638'; ux.lineWidth = 2; ux.strokeRect(FW + SPINE - 1, Math.round(c.y) + 1, CW + 2, CH - 2); }
   });
   ux.fillStyle = '#000000'; ux.globalAlpha = 0.3;               // the skull's shadow on whatever is coming out
