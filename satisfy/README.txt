@@ -51,22 +51,39 @@ overheat. At 5 you can't run, at 10 you stop healing, at 0 it kills you.
   Flask           3 planks make 2. Right click water to fill one, hold right
                   click to drink it. You keep the flask.
   Furnace         Flask and ice makes a Water Flask.
+  Canteen         Iron. Five drinks in one slot, filled to the top in one go.
   Condenser       A machine that fills flasks anywhere. Chests have some too.
 
 Body heat (the bar over your health; the white mark is you). The top right shows
 the air: 14 C in the first layer, -14 in the Frostvein, 46 in the Furnace, 40 in
 the Gullet. Bare skin copes with 5 to 32. Too cold makes you hungry and slow to
 dig, too hot makes you thirsty, and both ends kill.
-  Cold            Padded Coat, Glowcap Tea, or stand by a torch or a furnace.
-  Heat            Cooling Vest, Ice Water, or stand in water.
+  Cold            Padded Coat, Glowcap Tea, Hot Broth, or a torch or furnace.
+  Campfire        3 logs and 4 stone. +30 C within 4 blocks, and it cooks.
+  Heat            Cooling Vest, Ice Water, Frozen Apple, or stand in water.
+  Frost Lantern   -22 C within 4 blocks. No power needed.
   Climate Unit    A machine that holds 20 C for 10 blocks around it.
 
 Diet (three small bars by the hotbar, bigger in the bag).
-  Protein         Meat, steak, pie. Under 15 you hit 20% softer.
-  Grain           Bread, potatoes, pie. Under 15 you can't run.
-  Greens          Apples (from leaves), stew, tea, pie. Under 15 you heal at
-                  half speed.
+  Protein         Meat, steak, broth. Under 15 you hit 20% softer.
+  Grain           Bread, potatoes. Under 15 you can't run.
+  Greens          Apples (from leaves), juice, salad, stew, tea. Under 15 you
+                  heal at half speed.
+  All three       Miner's Pie and Ration Bars.
   All over 50     You hit and dig 10% harder and heal 50% faster.
+
+
+GEAR
+
+Three slots in the bag, next to your armor. Shift-click gear to put it on, or
+right click with it in your hand. It only works while worn.
+  Padded Coat     Warm down to -20 C.
+  Cooling Vest    Cool up to 50 C.
+  Climate Suit    Both in one slot, up to 57 C. Made from a coat and a vest.
+  Hydration Pack  Drinks from your canteen or water flasks by itself.
+  Still Mask      You get thirsty half as fast.
+  Lunchbox        Eats cooked food from your bag, picking what you're short of.
+  Thermos         Warming and cooling drinks last twice as long.
 
 
 THE HOLE

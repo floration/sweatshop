@@ -7,7 +7,7 @@ int Game::spawnMob(int type, vec3 p) {
 }
 void Game::spawnTick(float dt) {
     spawnT -= dt; if (spawnT > 0 || hp <= 0) return; spawnT = 0.55f; if (boss >= 0) return; int hostile = 0, passive = 0; for (auto& m : mobs) (MD[m.type].strata == -1 ? passive : hostile)++; bool surf = depth() < 12; float day = dayLight();
-    auto dark = [&](iv3 c) { for (int k = -7; k <= 7; k++) for (int j = -5; j <= 5; j++) for (int i = -7; i <= 7; i++) { u8 b = w.get(c.x + i, c.y + j, c.z + k); if (b == TORCH || b == LAMP) return false; } return true; };
+    auto dark = [&](iv3 c) { for (int k = -7; k <= 7; k++) for (int j = -5; j <= 5; j++) for (int i = -7; i <= 7; i++) { u8 b = w.get(c.x + i, c.y + j, c.z + k); if (b == TORCH || b == LAMP || b == CAMPFIRE) return false; } return true; };
     if (surf) {
         bool night = day < 0.25f; if (passive < 7 && !night && rnd() < 0.5f) for (int t = 0; t < 8; t++) { int x = rndi(240) + 8, z = rndi(240) + 8; int y = w.top[z * 256 + x] + 1; if (w.get(x, y - 1, z) != GRASS || fabsf(x - pos.x) + fabsf(z - pos.z) < 18) continue; spawnMob(rndi(3) ? M_PIG : M_BIRD, V(x + 0.5f, (float)y, z + 0.5f)); break; }
         if (night && hostile < 7 && rnd() < 0.7f) for (int t = 0; t < 10; t++) { float an = rnd(0, 2 * PI), r = rnd(16, 34); int x = ifloor(pos.x + cosf(an) * r), z = ifloor(pos.z + sinf(an) * r); if (x < 3 || z < 3 || x > 252 || z > 252) continue; int y = w.top[z * 256 + x] + 1; iv3 c = { x, y, z }; if (w.solid(x, y, z) || w.solid(x, y + 1, z) || !dark(c)) continue; spawnMob(rndi(2) ? M_NSLIME : M_ZOMBIE, V(x + 0.5f, (float)y, z + 0.5f)); break; }
