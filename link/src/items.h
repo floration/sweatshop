@@ -206,7 +206,7 @@ static void startJump(int ix, int iy) {
 static void airTick() {
     Player& p = G.p; float t = tmin(1.f, p.air / (float)p.airLen); int n = (int)roundf(p.airN * t); p.x = p.airX + p.airDx * n; p.y = p.airY + p.airDy * n; if (p.drop) { p.x = p.airX + (int)roundf((p.dropX - p.airX) * t); p.y = p.airY + (int)roundf((p.dropY - p.airY) * t); } p.z = sinf(t * 3.14159f) * P.set.jumpHigh * (p.bounce ? .5f : 1);
     if (++p.air <= p.airLen) return;
-    p.air = 0; p.z = 0; if (p.bounce) { p.bounce = p.drop = false; return; }   // on the ground: holes, water and ice take over from here
+    p.air = 0; p.z = 0; p.slx = p.drop ? 0 : p.airDx; p.sly = p.drop ? 0 : p.airDy; if (p.bounce) { p.bounce = p.drop = false; return; }   // on the ground: holes, water and ice take over from here
     // inside something solid: bounce back the way you came to the first spot with room, 8 px at least. Ground you pass over
     // on the way there catches you
     int m = p.airN; if (airFits(m)) return;

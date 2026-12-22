@@ -15,6 +15,7 @@ struct Player {
     int hp = 12, inv = 0, kb = 0, kdx = 0, kdy = 0, swing = 0, anim = 0, ruby = 0; bool moving = false, swim = false;
     int charge = 0, dash = 0, bonk = 0, ledge = 0, hop = 0, hopLen = 0, hopDir = 0; float z = 0;
     int hover = 0;                  // steps left on the cloud
+    int slx = 0, sly = 0;           // the way you were last moving, each -1 to 1: ice keeps you going that way
     int safeX = 128, safeY = 100, safeRoom = 0;   // where falling in a hole or drowning puts you back: the last ground you stood on
     int air = 0, airLen = 1, airN = 0, airX = 0, airY = 0, airDx = 0, airDy = 0, buf[3] = {}, dropX = 0, dropY = 0; bool bounce = false, drop = false;   // drop: the bounce ends on the ground at dropX, dropY; a jump: airN px from airX, airY; buf: slot presses waiting for a landing
     std::vector<int> hits;
@@ -86,7 +87,7 @@ static void setSafe(int x, int y) {
     Player& p = G.p; p.safeRoom = G.room; p.safeX = x; p.safeY = y; if (firm(x, y)) return; int w = (int)P.set.boxW, h = (int)P.set.boxH, best = 99999;
     for (int b = h; b <= G.R.h * 8; b += 2) for (int a = w / 2; a <= G.R.w * 8 - w / 2; a += 2) { int e = abs(a - x) + abs(b - y); if (e < best && firm(a, b) && playerFits(G.R, a, b, false)) { best = e; p.safeX = a; p.safeY = b; } }
 }
-static void enterAt(int room, int x, int y, int dir) { loadRoom(room); Player& p = G.p; p.x = x; p.y = y; p.dir = dir; setSafe(x, y); p.swim = false; p.ax = p.ay = p.vx = p.vy = 0; p.dash = p.charge = p.bonk = p.hop = p.kb = p.swing = p.ledge = p.air = p.hover = 0; p.z = 0; camTarget(G.R, x, y, G.camX, G.camY); G.mode = M_PLAY; G.t = 0; }
+static void enterAt(int room, int x, int y, int dir) { loadRoom(room); Player& p = G.p; p.x = x; p.y = y; p.dir = dir; setSafe(x, y); p.swim = false; p.ax = p.ay = p.vx = p.vy = 0; p.dash = p.charge = p.bonk = p.hop = p.kb = p.swing = p.ledge = p.air = p.hover = p.slx = p.sly = 0; p.z = 0; camTarget(G.R, x, y, G.camX, G.camY); G.mode = M_PLAY; G.t = 0; }
 static void toSafe() { Player& p = G.p; if (p.safeRoom != G.room) enterAt(p.safeRoom, p.safeX, p.safeY, p.dir); else { p.x = p.safeX; p.y = p.safeY; } }
 static void newGame() {
     G = Game(); G.p.hp = (int)P.set.hearts * 4;
@@ -203,12 +204,12 @@ static void playerTick() {
     if (p.hp <= 0 && !p.kb) { die(); return; }
     int under = colAt(G.R, p.x, p.y - 3);
     if (p.hop) {   // in the air off a ledge
-        p.hop++; float t = p.hop / (float)p.hopLen; p.z = sinf(tmin(t, 1.f) * 3.14159f) * 10; int d = p.hopDir; if (p.hop & 1) { p.x += DX[d]; p.y += DY[d]; } p.x += DX[d]; p.y += DY[d];
+        p.hop++; float t = p.hop / (float)p.hopLen; p.z = sinf(tmin(t, 1.f) * 3.14159f) * 10; int d = p.hopDir; p.slx = DX[d]; p.sly = DY[d]; if (p.hop & 1) { p.x += DX[d]; p.y += DY[d]; } p.x += DX[d]; p.y += DY[d];
         if (p.hop >= p.hopLen) { p.hop = 0; p.z = 0; for (int k = 0; k < 16 && !playerFits(G.R, p.x, p.y, false); k++) { p.x += DX[d]; p.y += DY[d]; } if (!playerFits(G.R, p.x, p.y, false)) toSafe(); }
         return;
     }
-    if (p.kb > 0) { p.kb--; for (int i = 0; i < (int)S.knock; i++) { if (p.kdx) stepPx(p.kdx, 0); if (p.kdy) stepPx(0, p.kdy); } return; }
-    if (p.bonk > 0) { int n = (int)S.bonkTime, i = n - p.bonk, m = (int)(S.bonkBack * (i + 1) / tmax(1, n)) - (int)(S.bonkBack * i / tmax(1, n)); p.z = sinf((i + 1) / (float)tmax(1, n) * 3.14159f) * 14; for (int k = 0; k < m; k++) stepPx(-DX[p.dir], -DY[p.dir]); if (--p.bonk == 0) p.z = 0; return; }
+    if (p.kb > 0) { p.kb--; p.slx = p.kdx; p.sly = p.kdy; for (int i = 0; i < (int)S.knock; i++) { if (p.kdx) stepPx(p.kdx, 0); if (p.kdy) stepPx(0, p.kdy); } return; }
+    if (p.bonk > 0) { p.slx = -DX[p.dir]; p.sly = -DY[p.dir]; int n = (int)S.bonkTime, i = n - p.bonk, m = (int)(S.bonkBack * (i + 1) / tmax(1, n)) - (int)(S.bonkBack * i / tmax(1, n)); p.z = sinf((i + 1) / (float)tmax(1, n) * 3.14159f) * 14; for (int k = 0; k < m; k++) stepPx(-DX[p.dir], -DY[p.dir]); if (--p.bonk == 0) p.z = 0; return; }
     bool over = p.hover && (under == C_PIT || under == C_WATER); if (over || (p.hover && (under == C_ICE || under == C_GRASS))) under = C_OPEN;
     if (under == C_PIT && !onPlank(p.x, p.y - 3)) plankTick();
     if (under == C_PIT && onPlank(p.x, p.y - 3)) under = C_OPEN;
@@ -228,21 +229,29 @@ static void playerTick() {
     if (p.dash) {
         if ((ix || iy) && !(ix == DX[p.dir] && iy == DY[p.dir])) p.dash = 0;
         else {
-            p.dash++; p.moving = true; p.anim += 3; float v = under == C_GRASS ? S.dash * .75f : S.dash; p.ax += v; int n = (int)p.ax; p.ax -= n; int room = G.room; if (p.dash % 8 == 1) { addFx("DirtShockWave", (float)p.x - DX[p.dir] * 6, (float)p.y, 0, 0, 9); sfx(SFX_DASH); }
+            p.dash++; p.slx = DX[p.dir]; p.sly = DY[p.dir]; p.moving = true; p.anim += 3; float v = under == C_GRASS ? S.dash * .75f : S.dash; p.ax += v; int n = (int)p.ax; p.ax -= n; int room = G.room; if (p.dash % 8 == 1) { addFx("DirtShockWave", (float)p.x - DX[p.dir] * 6, (float)p.y, 0, 0, 9); sfx(SFX_DASH); }
             p.hits.clear(); swordHits();
             for (int i = 0; i < n; i++) if (!stepPx(DX[p.dir], DY[p.dir])) { if (G.mode != M_PLAY || G.room != room) return; if (offPlank(p.x + DX[p.dir], p.y + DY[p.dir])) p.dash = 0; else if (!cornerNudge(p.dir)) { p.dash = 0; p.bonk = (int)S.bonkTime; G.shake = 10; sfx(SFX_BONK); } break; }
             return;
         }
     }
-    if (g_pad.b && !sw) { if (ix || iy) p.dir = iy > 0 ? DIR_S : iy < 0 ? DIR_N : ix > 0 ? DIR_E : DIR_W; p.moving = true; p.anim += 3; if (++p.charge % 8 == 1) { addFx("DirtShockWave", (float)p.x - DX[p.dir] * 6, (float)p.y, 0, 0, 9); sfx(SFX_DASH); } if (p.charge > S.dashCharge) { p.dash = 1; p.charge = 0; p.ax = 0; } return; }
+    if (g_pad.b && !sw && under != C_ICE) { if (ix || iy) p.dir = iy > 0 ? DIR_S : iy < 0 ? DIR_N : ix > 0 ? DIR_E : DIR_W; p.moving = true; p.anim += 3; if (++p.charge % 8 == 1) { addFx("DirtShockWave", (float)p.x - DX[p.dir] * 6, (float)p.y, 0, 0, 9); sfx(SFX_DASH); } if (p.charge > S.dashCharge) { p.dash = 1; p.charge = 0; p.ax = 0; } return; }
     p.charge = 0;
     // turning: keep facing the way you were while that key is still down
     if (ix || iy) { bool keep = (DX[p.dir] && DX[p.dir] == ix) || (DY[p.dir] && DY[p.dir] == iy); if (!keep) p.dir = iy > 0 ? DIR_S : iy < 0 ? DIR_N : ix > 0 ? DIR_E : DIR_W; }
     p.moving = ix || iy; if (p.moving) p.anim++; else p.anim = 0;
-    if (under == C_ICE) {   // ice: speed follows the keys slowly
-        float top = ix && iy ? S.diag : S.walk; p.vx += (ix * top - p.vx) * S.iceGrip; p.vy += (iy * top - p.vy) * S.iceGrip; if (fabsf(p.vx) < .02f) p.vx = 0; if (fabsf(p.vy) < .02f) p.vy = 0;
-        bool st = false; if (p.vx) { addWalk(p.ax, p.vx, p.vx > 0 ? 1 : -1, 0, false, st); if (G.mode != M_PLAY) return; } if (p.vy) addWalk(p.ay, p.vy, 0, p.vy > 0 ? 1 : -1, false, st); p.lastIn = -1; return;
+    if (under == C_ICE) {   // ice: you slide the way you came on until there is ground under you. The keys only turn you; stopped by something, they push you off again
+        if (!p.slx && !p.sly) { p.slx = ix; p.sly = iy; }
+        p.moving = false; p.anim = 0; p.lastIn = -1; if (!p.slx && !p.sly) { p.ax = 0; return; }
+        p.ax += p.slx && p.sly ? S.iceSpeed * .7071f : S.iceSpeed; int n = (int)p.ax, room = G.room; p.ax -= n;
+        for (int i = 0; i < n && colAt(G.R, p.x, p.y - 3) == C_ICE; i++) {
+            bool one = !p.slx || !p.sly; int d = p.sly > 0 ? DIR_S : p.sly < 0 ? DIR_N : p.slx > 0 ? DIR_E : DIR_W;
+            if (p.slx && !stepPx(p.slx, 0)) { if (G.mode != M_PLAY || G.room != room) return; if (one && cornerNudge(d)) return; p.slx = 0; }
+            if (p.sly && !stepPx(0, p.sly)) { if (G.mode != M_PLAY || G.room != room) return; if (one && cornerNudge(d)) return; p.sly = 0; }
+        }
+        return;
     }
+    p.slx = ix; p.sly = iy;
     p.vx = ix * S.walk; p.vy = iy * S.walk;
     // the 2,1,2,1 step of the original: north and west start on the long step, south and east on the short one, and a change of direction starts over
     if (in != p.lastIn) { p.lastIn = in; p.ax = ix < 0 ? .5f : 0; p.ay = iy < 0 ? .5f : 0; if (ix && iy) p.ax = p.ay = 0; }

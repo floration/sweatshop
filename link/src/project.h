@@ -73,7 +73,7 @@ struct Actor {
 
 // ---- settings: every number the player and the screen use ----
 struct Settings {
-    float walk = 1.5f, diag = 1.0f, slow = 1.25f, slowDiag = 0.83f, stairs = 0.6875f, swim = 0.75f, iceGrip = 0.04f;
+    float walk = 1.5f, diag = 1.0f, slow = 1.25f, slowDiag = 0.83f, stairs = 0.6875f, swim = 0.75f, iceSpeed = 2;
     float boxW = 12, boxH = 10, nudge = 8, gridAssist = 0;
     float dash = 4, dashCharge = 30, bonkTime = 36, bonkBack = 51;
     float swing1 = 4, swing2 = 5, swing3 = 7, swordReach = 15, swordWide = 28, swordDmg = 1;
@@ -86,7 +86,7 @@ struct SetDef { const char* key; float Settings::* p; float lo, hi, step; const 
 static const SetDef SETS[] = {
     { "walk", &Settings::walk, .25f, 6, .0625f, "WALK SPEED" }, { "diag", &Settings::diag, .25f, 6, .0625f, "DIAGONAL, PER AXIS" },
     { "slow", &Settings::slow, .1f, 6, .0625f, "GRASS SPEED" }, { "slowdiag", &Settings::slowDiag, .1f, 6, .01f, "GRASS DIAGONAL" },
-    { "stairs", &Settings::stairs, .1f, 6, .0625f, "STAIRS SPEED" }, { "swim", &Settings::swim, .1f, 6, .0625f, "SWIM SPEED" }, { "icegrip", &Settings::iceGrip, .005f, 1, .005f, "ICE GRIP" },
+    { "stairs", &Settings::stairs, .1f, 6, .0625f, "STAIRS SPEED" }, { "swim", &Settings::swim, .1f, 6, .0625f, "SWIM SPEED" }, { "icespeed", &Settings::iceSpeed, .25f, 6, .125f, "ICE SPEED" },
     { "boxw", &Settings::boxW, 4, 16, 1, "BODY WIDTH" }, { "boxh", &Settings::boxH, 4, 16, 1, "BODY HEIGHT" },
     { "nudge", &Settings::nudge, 0, 16, 1, "CORNER NUDGE, PX" }, { "grid", &Settings::gridAssist, 0, 1, 1, "HALF GRID ASSIST" },
     { "dash", &Settings::dash, 1, 8, .25f, "DASH SPEED" }, { "dashcharge", &Settings::dashCharge, 0, 60, 1, "DASH CHARGE" },

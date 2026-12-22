@@ -49,14 +49,20 @@ WHOLE-GAME PALETTES
   name shown).
 
 THE DEV MAP
-  The game starts on the dev map for now: one test room for every item in the bag, side by side.
+  The game starts on the dev map for now. First comes DEV FIELD, 40 x 22 tiles with a bit of everything: woods,
+  bushes, tall grass, a hill with ledges and steps, ice, water, holes, rocks, signs, people and two slimes. The view
+  follows you and stops at the edges. Its way out, in the south east, leads to one test room for every item in
+  the bag, side by side.
   The village is untouched. To start there again, open the editor (F1), SETTINGS, START ON THE DEV MAP: 0.
   Or in WORLD go to any village room and press T.
   The rooms are on map 99 and can be edited like any other. One that's missing is made again at the next start.
   Items are in src\items.h, their rooms in src\devmap.h. A new item without a room of its own gets an empty one.
 
   Walk off the edge of a room and the screen slides to the next one. Doors close to a circle.
-  Cut bushes, swim (with the wings), climb ladders, slip on ice, don't fall in holes. Pushing against a corner nudges
+  On ice you slide the way you stepped on until you reach ground again. The keys turn you but don't steer, and there
+  is no dashing. A hop sends you off in a new direction. If something stops you, a direction key pushes you off again.
+  ICE SPEED is in the editor's SETTINGS.
+  Cut bushes, swim (with the wings), climb ladders, don't fall in holes. Pushing against a corner nudges
   you around it. The top 16 px of the screen are a black bar with hearts, rubies and item slots; the world
   gets the 256x128 under it, so one screen of a room is 32 x 16 cells of 8 px. Bigger rooms scroll.
   There are 25 rooms: a village road, woods, a ridge, a lake, a snowfield, six interiors,
