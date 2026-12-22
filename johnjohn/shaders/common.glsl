@@ -21,8 +21,9 @@ float cells(vec3 p) {
 float won() { return pc.fwd.w > 5.0 ? 1.0 : 0.0; }
 float pulse() { return pc.fwd.w - won() * 10.0; }
 float fever() { return pc.right.w; }
-float lampLvl() { return floor(pc.up.w / 10.0); }
-float rain() { return pc.up.w - lampLvl() * 10.0; }
+float deep() { return floor(pc.up.w / 100.0) / 9.0; }   // up.w also carries 100 * (0..9) for how far into the Depths you are
+float lampLvl() { return floor(mod(pc.up.w, 100.0) / 10.0); }
+float rain() { return mod(pc.up.w, 10.0); }
 float tanX() { return 1.0 / length(vec3(pc.vp[0][0], pc.vp[1][0], pc.vp[2][0])); }
 float tanY() { return 1.0 / length(vec3(pc.vp[0][1], pc.vp[1][1], pc.vp[2][1])); }
 
@@ -51,5 +52,5 @@ vec3 skyColor(vec3 d) {
     float beat = pu * (1.0 + fv);
     col += vec3(1.0, 0.25, 0.2) * pow(s, 60.0) * (1.2 + beat * 1.5) * (1.0 - rn * 0.6) + vec3(0.6, 0.12, 0.1) * pow(s, 6.0) * (0.35 + beat * 0.4);
     col += vec3(0.2, 0.02, 0.02) * beat * 0.3;
-    return col;
+    return mix(col, vec3(0.085, 0.012, 0.018) * (1.0 + beat * 0.7), deep());
 }

@@ -35,7 +35,7 @@ static void writePng(const char* path, const u8* rgb, int w, int h) {
     chunk("IHDR", ih, 13); chunk("IDAT", z.data(), z.size()); chunk("IEND", 0, 0); fclose(f);
 }
 struct Cam { vec3 pos, r, u, f; float tx, ty, zn, zf; };
-struct Env { float time, pulse, won, fever, rain; int lamp; };
+struct Env { float time, pulse, won, fever, rain; int lamp; float deep; };
 
 #define VK_GLOBAL(X) X(vkCreateInstance) X(vkEnumerateInstanceVersion)
 #define VK_INST(X) X(vkDestroyInstance) X(vkEnumeratePhysicalDevices) X(vkGetPhysicalDeviceProperties) X(vkGetPhysicalDeviceFeatures2) X(vkGetPhysicalDeviceQueueFamilyProperties) X(vkGetPhysicalDeviceMemoryProperties) \
@@ -46,7 +46,7 @@ struct Env { float time, pulse, won, fever, rain; int lamp; };
  X(vkCreateBuffer) X(vkDestroyBuffer) X(vkGetBufferMemoryRequirements) X(vkBindBufferMemory) X(vkAllocateMemory) X(vkFreeMemory) X(vkMapMemory) X(vkCreateImage) X(vkDestroyImage) X(vkGetImageMemoryRequirements) X(vkBindImageMemory) \
  X(vkCreateImageView) X(vkDestroyImageView) X(vkCreateSampler) X(vkCreateShaderModule) X(vkDestroyShaderModule) X(vkCreatePipelineLayout) X(vkCreateGraphicsPipelines) \
  X(vkCreateDescriptorSetLayout) X(vkCreateDescriptorPool) X(vkAllocateDescriptorSets) X(vkUpdateDescriptorSets) X(vkCmdBindPipeline) X(vkCmdBindDescriptorSets) X(vkCmdBindVertexBuffers) \
- X(vkCmdDraw) X(vkCmdPushConstants) X(vkCmdSetViewport) X(vkCmdSetScissor) X(vkCmdBeginRendering) X(vkCmdEndRendering) X(vkCmdPipelineBarrier2) X(vkCmdCopyBufferToImage) X(vkCmdCopyImageToBuffer)
+ X(vkCmdDraw) X(vkCmdPushConstants) X(vkCmdSetViewport) X(vkCmdSetScissor) X(vkCmdBeginRendering) X(vkCmdEndRendering) X(vkCmdPipelineBarrier2) X(vkCmdCopyBufferToImage) X(vkCmdCopyImageToBuffer) X(vkCmdCopyBuffer)
 #define X(n) static PFN_##n n;
 VK_GLOBAL(X) VK_INST(X) VK_DEV(X)
 #undef X
@@ -66,6 +66,7 @@ struct Renderer {
     VkPipelineLayout pl3d, plUi; VkDescriptorSetLayout dslUi; VkDescriptorPool dpool; VkDescriptorSet dsUi; VkSampler samp;
     VkPipeline pSky, pVox, pLiq, pUi;
     struct Dead { Buf b; u64 at; }; std::vector<Dead> graveyard;
+    struct Copy { Buf from; VkBuffer to; }; std::vector<Copy> copies; size_t staticVerts = 0;   // chunk meshes on their way to GPU memory, recorded at the start of the next frame
     static const VkFormat DF = VK_FORMAT_D32_SFLOAT;
     static const VkDeviceSize DYN_BYTES = 32 * 1024 * 1024, UI_BYTES = 4 * 1024 * 1024;
     int fontCW, fontCH, fontAdv; static const int FONT_W = 512, FONT_H = 256;
@@ -74,11 +75,11 @@ struct Renderer {
         for (u32 i = 0; i < mp.memoryTypeCount; i++) if ((bits >> i & 1) && (mp.memoryTypes[i].propertyFlags & f) == f) return i;
         fatal("No suitable GPU memory type"); return 0;
     }
-    Buf makeBuf(VkDeviceSize size, VkBufferUsageFlags use) {
+    Buf makeBuf(VkDeviceSize size, VkBufferUsageFlags use, bool onGpu = false) {
         Buf b = {}; b.size = size; VkBufferCreateInfo ci = { VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO }; ci.size = size; ci.usage = use; VKC(vkCreateBuffer(dev, &ci, 0, &b.b));
         VkMemoryRequirements r; vkGetBufferMemoryRequirements(dev, b.b, &r); VkMemoryAllocateInfo ai = { VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO }; ai.allocationSize = r.size;
-        ai.memoryTypeIndex = memType(r.memoryTypeBits, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
-        VKC(vkAllocateMemory(dev, &ai, 0, &b.m)); VKC(vkBindBufferMemory(dev, b.b, b.m, 0)); VKC(vkMapMemory(dev, b.m, 0, VK_WHOLE_SIZE, 0, (void**)&b.p)); return b;
+        ai.memoryTypeIndex = memType(r.memoryTypeBits, onGpu ? VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT : VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
+        VKC(vkAllocateMemory(dev, &ai, 0, &b.m)); VKC(vkBindBufferMemory(dev, b.b, b.m, 0)); if (!onGpu) VKC(vkMapMemory(dev, b.m, 0, VK_WHOLE_SIZE, 0, (void**)&b.p)); return b;
     }
     void freeBuf(Buf& b) { if (b.b) { vkDestroyBuffer(dev, b.b, 0); vkFreeMemory(dev, b.m, 0); } memset(&b, 0, sizeof b); }
     Img makeImg(int w, int h, VkFormat f, VkImageUsageFlags use, VkImageAspectFlags asp) {
@@ -210,11 +211,11 @@ struct Renderer {
         dirty = false; return true;
     }
 
-    // Chunk meshes live in their own host-visible buffers; old ones are freed once no frame in flight can use them.
+    // Chunk meshes live in GPU memory, copied there by the next frame; old ones are freed once no frame in flight can use them.
     void uploadMesh(GpuMesh& g, const std::vector<VV>& v) {
         if (g.buf) { Buf b = { (VkBuffer)g.buf, (VkDeviceMemory)g.mem, 0, 0 }; Dead d = { b, frameNo }; graveyard.push_back(d); g.buf = g.mem = 0; }
         g.count = (u32)v.size(); if (v.empty()) return;
-        Buf b = makeBuf(v.size() * sizeof(VV), VK_BUFFER_USAGE_VERTEX_BUFFER_BIT); memcpy(b.p, v.data(), v.size() * sizeof(VV)); g.buf = (void*)b.b; g.mem = (void*)b.m;
+        Buf s = makeBuf(v.size() * sizeof(VV), VK_BUFFER_USAGE_TRANSFER_SRC_BIT); memcpy(s.p, v.data(), v.size() * sizeof(VV)); Buf b = makeBuf(s.size, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT, true); Copy cp = { s, b.b }; copies.push_back(cp); g.buf = (void*)b.b; g.mem = (void*)b.m;
     }
     void freeMesh(GpuMesh& g) { if (g.buf) { Buf b = { (VkBuffer)g.buf, (VkDeviceMemory)g.mem, 0, 0 }; Dead d = { b, frameNo }; graveyard.push_back(d); } g.buf = g.mem = 0; g.count = 0; }
 
@@ -226,7 +227,7 @@ struct Renderer {
         p.vp[12] = -dr * ix; p.vp[13] = -du * iy; p.vp[14] = -df * A + B; p.vp[15] = -df;
         p.cam[0] = c.pos.x; p.cam[1] = c.pos.y; p.cam[2] = c.pos.z; p.cam[3] = time;
         p.right[0] = c.r.x; p.right[1] = c.r.y; p.right[2] = c.r.z; p.right[3] = clampf(e.fever, 0, 1);
-        p.up[0] = c.u.x; p.up[1] = c.u.y; p.up[2] = c.u.z; p.up[3] = clampf(e.rain, 0, 0.99f) + 10.0f * e.lamp;
+        p.up[0] = c.u.x; p.up[1] = c.u.y; p.up[2] = c.u.z; p.up[3] = clampf(e.rain, 0, 0.99f) + 10.0f * e.lamp + 100.0f * floorf(clampf(e.deep, 0, 1) * 9 + 0.5f);
         p.fwd[0] = c.f.x; p.fwd[1] = c.f.y; p.fwd[2] = c.f.z; p.fwd[3] = pulse + won * 10.0f;
     }
 
@@ -241,6 +242,11 @@ struct Renderer {
         frameNo++;
         for (size_t i = 0; i < graveyard.size();) { if (graveyard[i].at + FIF + 1 <= frameNo) { freeBuf(graveyard[i].b); graveyard[i] = graveyard.back(); graveyard.pop_back(); } else i++; }
         VkCommandBuffer c = cb[fr]; VKC(vkResetCommandPool(dev, pool[fr], 0)); VkCommandBufferBeginInfo bb = { VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO }; bb.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT; VKC(vkBeginCommandBuffer(c, &bb));
+        if (!copies.empty()) {
+            for (auto& k : copies) { VkBufferCopy rg = { 0, 0, k.from.size }; vkCmdCopyBuffer(c, k.from.b, k.to, 1, &rg); Dead d = { k.from, frameNo }; graveyard.push_back(d); } copies.clear();
+            VkMemoryBarrier2 mb = { VK_STRUCTURE_TYPE_MEMORY_BARRIER_2 }; mb.srcStageMask = VK_PIPELINE_STAGE_2_COPY_BIT; mb.srcAccessMask = VK_ACCESS_2_TRANSFER_WRITE_BIT; mb.dstStageMask = VK_PIPELINE_STAGE_2_VERTEX_INPUT_BIT; mb.dstAccessMask = VK_ACCESS_2_VERTEX_ATTRIBUTE_READ_BIT;
+            VkDependencyInfo di = { VK_STRUCTURE_TYPE_DEPENDENCY_INFO }; di.memoryBarrierCount = 1; di.pMemoryBarriers = &mb; vkCmdPipelineBarrier2(c, &di);
+        }
         bar(c, scImg[img], VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, 0, VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT);
         bar(c, depth.i, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL, VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT, VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT, VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT, VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT | VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_READ_BIT, VK_IMAGE_ASPECT_DEPTH_BIT);
         VkRenderingAttachmentInfo ca = { VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO }; ca.imageView = scView[img]; ca.imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL; ca.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR; ca.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
@@ -251,10 +257,13 @@ struct Renderer {
         Push p; makePush(p, cam, env); VkDeviceSize zero = 0;
         vkCmdBindPipeline(c, VK_PIPELINE_BIND_POINT_GRAPHICS, pSky); vkCmdPushConstants(c, pl3d, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof p, &p); vkCmdDraw(c, 3, 1, 0, 0);
         vkCmdBindPipeline(c, VK_PIPELINE_BIND_POINT_GRAPHICS, pVox);
-        for (Chunk* ch : chunks) if (ch->mesh[0].count) { VkBuffer b = (VkBuffer)ch->mesh[0].buf; vkCmdBindVertexBuffers(c, 0, 1, &b, &zero); vkCmdDraw(c, ch->mesh[0].count, 1, 0, 0); }
+        // nearest chunks first, and the half of the world the camera is in before the half it hides: the material shader is too dear to waste
         size_t nd = tmin(dyn.size() + dynLiq.size(), (size_t)(DYN_BYTES / sizeof(VV))); size_t n1 = tmin(dyn.size(), nd), n2 = nd - n1;
         if (n1) memcpy(dynB[fr].p, dyn.data(), n1 * sizeof(VV)); if (n2) memcpy(dynB[fr].p + n1 * sizeof(VV), dynLiq.data(), n2 * sizeof(VV));
         if (n1) { vkCmdBindVertexBuffers(c, 0, 1, &dynB[fr].b, &zero); vkCmdDraw(c, (u32)n1, 1, 0, 0); }
+        const bool below = cam.pos.y < 22; staticVerts = 0; auto far_ = [&](const Chunk* ch) { float dx = ch->cx * 16 + 8 - cam.pos.x, dz = ch->cz * 16 + 8 - cam.pos.z; return dx * dx + dz * dz > 72 * 72; };   // too far to see through any hole
+        for (int half = 0; half < 2; half++) for (Chunk* ch : chunks) if (ch->mesh[0].count) { bool caves = (half == 0) == below; u32 at = caves ? ch->split : 0, num = caves ? ch->mesh[0].count - ch->split : ch->split; if (!num || (half == 1 && far_(ch))) continue; staticVerts += num;
+            VkBuffer b = (VkBuffer)ch->mesh[0].buf; vkCmdBindVertexBuffers(c, 0, 1, &b, &zero); vkCmdDraw(c, num, 1, at, 0); }
         vkCmdBindPipeline(c, VK_PIPELINE_BIND_POINT_GRAPHICS, pLiq);
         for (Chunk* ch : chunks) if (ch->mesh[1].count) { VkBuffer b = (VkBuffer)ch->mesh[1].buf; vkCmdBindVertexBuffers(c, 0, 1, &b, &zero); vkCmdDraw(c, ch->mesh[1].count, 1, 0, 0); }
         if (n2) { vkCmdBindVertexBuffers(c, 0, 1, &dynB[fr].b, &zero); vkCmdDraw(c, (u32)n2, 1, (u32)n1, 0); }

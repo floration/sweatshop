@@ -57,7 +57,7 @@ void main() {
     vec3 n = normalize(nIn);
     float t = pc.cam.w, pu = pulse(), fv = fever();
     vec3 toCam = pc.cam.xyz - wpIn; float d = length(toCam); vec3 v = toCam / max(d, 1e-4); wp = wpIn;
-    if (d < 0.95 && type != 33u && (type < 48u || type > 50u) && (type != 14u || exFlat == 200u)) wp = vec3(dot(toCam, pc.right.xyz), dot(toCam, pc.up.xyz), dot(toCam, pc.fwd.xyz)) * (type == 51u ? 7.0 : 4.5) + 5.0;
+    if (d < 0.95 && type != 33u && type != 52u && (type < 48u || type > 50u) && (type != 14u || exFlat == 200u)) wp = vec3(dot(toCam, pc.right.xyz), dot(toCam, pc.up.xyz), dot(toCam, pc.fwd.xyz)) * (type == 51u ? 7.0 : 4.5) + 5.0;
     vec3 alb = vec3(1.0); float wet = 0.5, emit = 0.0, alpha = 1.0, vein = 0.0, slimeK = 1.0, refl = 0.0, maggotK = 0.0;
     vec3 an = abs(nIn);
     vec2 uv = an.x > 0.5 ? wp.zy : (an.y > 0.5 ? wp.xz : wp.xy);
@@ -69,7 +69,7 @@ void main() {
     if (type == 47u) { o = vec4(vec3(0.7, 0.9, 0.3) * (1.2 + 0.4 * sin(t * 6.0 + wp.x * 9.0)), 0.75); return; }
 
     // relief
-    if (d < 40.0 && type != 13u && type != 21u && type != 12u && type != 14u && type != 32u && type != 33u && (type < 48u || type > 50u)) {
+    if (d < 40.0 && type != 13u && type != 21u && type != 12u && type != 14u && type != 32u && type != 33u && type != 35u && type != 52u && (type < 48u || type > 50u)) {
         vec3 T = normalize(cross(n, abs(n.y) < 0.9 ? vec3(0, 1, 0) : vec3(1, 0, 0))), B = cross(n, T);
         float e = 0.035, h0 = bumpH(type, wp), hT = bumpH(type, wp + T * e), hB = bumpH(type, wp + B * e);
         float k = 0.06 * (1.0 - d / 40.0);
@@ -138,10 +138,40 @@ void main() {
     } else if (type == 10u) {   // gristle
         alb = vec3(0.72, 0.80, 0.84) * (0.85 + 0.15 * sin(dot(wp, vec3(3.0, 9.0, 4.0)) + fbm(wp * 2.0) * 4.0));
         alb = mix(alb, vec3(0.85, 0.55, 0.6), smoothstep(0.2, 0.6, fbm(wp * 0.5)) * 0.45); wet = 1.2;
-    } else if (type == 11u) {   // pus: bubbling glow
-        float c = cells(wp * 3.0 + vec3(0.0, t * 0.25, 0.0));
-        alb = mix(vec3(0.96, 0.95, 0.45), vec3(0.6, 0.68, 0.12), smoothstep(0.2, 0.6, c));
-        emit = 0.6 + 0.2 * sin(t * 2.0 + wp.x); wet = 1.6;
+    } else if (type == 11u) {   // pus: a taut sac of it, clotted inside, capillaries over the top
+        vec3 nn = normalize(nIn), q = wp * 2.2 - nn * 0.35 + vec3(0.0, t * 0.06, 0.0); float c = cells(q * 1.3), face = max(dot(nn, v), 0.0);
+        alb = mix(vec3(0.97, 0.92, 0.62), vec3(0.72, 0.66, 0.22), smoothstep(0.15, 0.7, c)); alb = mix(alb, vec3(0.50, 0.42, 0.12), smoothstep(0.35, 0.7, vnoise(q * 1.7 + 4.0)) * 0.6);
+        alb = mix(vec3(0.80, 0.22, 0.18), alb, smoothstep(0.15, 0.65, face)); alb = mix(alb, vec3(0.62, 0.05, 0.08), smoothstep(0.07, 0.0, abs(fbm(wp * 1.7))) * 0.75);
+        alb = mix(alb, vec3(0.55, 0.16, 0.10), smoothstep(0.1, 0.6, vnoise(wp * 1.1 + 9.0)) * 0.45); alb *= vec3(0.70, 0.62, 0.55);
+        emit = (0.16 + 0.05 * sin(t * 2.0 + wp.x)) * smoothstep(0.1, 0.8, face); wet = 2.2; slimeK = 0.9;
+    } else if (type == 36u) {   // boil: stretched skin over a ripe head
+        vec3 nn = normalize(nIn), pole = exFlat == 200u ? normalize(v + vec3(0.0, 0.35, 0.0)) : vec3(0.0, 1.0, 0.0); float a = acos(clamp(dot(nn, pole), -1.0, 1.0)) + vnoise(nn * 2.3 + float(exFlat)) * 0.16, th = 0.62 + pu * 0.08;
+        alb = mix(vec3(0.72, 0.10, 0.14), vec3(0.80, 0.42, 0.40), smoothstep(1.0, 1.7, a)); alb = mix(alb, vec3(0.42, 0.05, 0.16), smoothstep(0.09, 0.0, abs(vnoise(nn * 4.0) + 0.4 * vnoise(nn * 9.0))) * 0.8);
+        float mot = vnoise(nn * 5.0 + 2.0) * 0.6 + vnoise(nn * 13.0) * 0.4; alb = mix(alb, vec3(0.34, 0.05, 0.10), smoothstep(0.0, 0.6, mot) * 0.65); alb = mix(alb, vec3(0.86, 0.58, 0.50), smoothstep(0.15, 0.6, -mot) * 0.55); alb *= 1.0 - 0.45 * smoothstep(0.35, 0.6, vnoise(nn * 26.0));
+        vec3 head = mix(vec3(0.90, 0.86, 0.62), vec3(0.80, 0.74, 0.28), smoothstep(0.1, 0.6, cells(nn * 3.0 + 7.0 + vec3(0.0, t * 0.05, 0.0)))); float hk = smoothstep(th + 0.06, th - 0.22, a + mot * 0.12); alb = mix(alb, head, hk); alb = mix(alb, vec3(0.20, 0.10, 0.04), smoothstep(0.13, 0.08, a));
+        emit = hk * 0.10 + pu * 0.05; wet = 1.7; slimeK = 0.8;
+    } else if (type == 35u) {   // egg: lit from inside, with the grub turning over in it
+        vec3 nn = normalize(nIn), sd = normalize(cross(vec3(0.02, 1.0, 0.01), v)), up = cross(v, sd); float id = float(exFlat) * 0.37, face = max(dot(nn, v), 0.0); vec2 q = vec2(dot(nn, sd), dot(nn, up)) * 1.25;
+        float an2 = id + sin(t * 0.7 + id * 5.0) * 0.5 + smoothstep(0.7, 1.0, sin(t * 2.3 + id * 9.0)) * 0.5; q = mat2(cos(an2), -sin(an2), sin(an2), cos(an2)) * q; float ba = atan(q.y, q.x), br = length(q), along = clamp((ba + 2.6) / 4.6, 0.0, 1.0);
+        float body = abs(br - 0.42) - (0.20 - 0.11 * along) * (0.92 + 0.08 * sin(ba * 13.0)); if (ba < -2.6 || ba > 2.0) body = 0.4; body = min(body, length(q - vec2(-0.40, -0.26)) - 0.26);
+        float eyeS = length(q - vec2(-0.47, -0.19)) - 0.055; alb = mix(vec3(0.95, 0.42, 0.16), vec3(0.62, 0.10, 0.06), smoothstep(0.9, 0.2, face)); alb *= vec3(0.80, 0.66, 0.60); emit = 0.40 * smoothstep(0.1, 0.8, face) + pu * 0.15;
+        float bk = smoothstep(0.05, -0.05, body); alb = mix(alb, vec3(0.40, 0.09, 0.07) * (0.8 + 0.35 * sin(ba * 13.0)), bk * 0.9); emit *= 1.0 - bk * 0.6; alb = mix(alb, vec3(0.02, 0.0, 0.0), smoothstep(0.02, -0.02, eyeS));
+        alb = mix(alb, vec3(0.45, 0.02, 0.05), smoothstep(0.07, 0.0, abs(vnoise(nn * 2.6 + id) + 0.5 * vnoise(nn * 6.0 + id))) * 0.85); wet = 3.2; slimeK = 0.3; refl = 0.12;
+    } else if (type == 53u) {   // the hide of something enormous: skin grown over meat, rotting off it
+        vec3 q = wp * 0.55; float k = fbm(q * 0.5 + 3.0), s = sin(dot(q, vec3(0.3, 1.0, 0.25)) * 9.0 + fbm2(q) * 6.0);
+        alb = mix(vec3(0.40, 0.03, 0.05), vec3(0.72, 0.18, 0.17), 0.5 + 0.5 * s); alb = mix(alb, vec3(0.90, 0.80, 0.62), smoothstep(0.62, 0.8, vnoise(q * 1.7 + 9.0)) * 0.7); vec3 sk = mix(vec3(0.68, 0.42, 0.38), vec3(0.42, 0.22, 0.30), smoothstep(-0.2, 0.4, fbm(q * 1.3))); alb = mix(alb, sk, smoothstep(0.02, 0.08, k)); alb = mix(alb, vec3(0.25, 0.0, 0.03), smoothstep(0.05, 0.0, abs(k - 0.03)) * 0.8);
+        vein = veins(q * 1.4); wet = 1.8; maggotK = smoothstep(-0.12, -0.2, k);
+    } else if (type == 52u) {   // Great Eye. exFlat: how badly it is hurt
+        vec3 nn = normalize(nIn), c = wpIn - nn * 5.6; float hu = float(exFlat) / 255.0;
+        vec3 dart = vec3(vnoise(vec3(floor(t * 1.3), 4.0, 1.0)), 0.0, vnoise(vec3(floor(t * 1.3), 2.0, 9.0))) * 0.05, g = normalize(normalize(pc.cam.xyz - c) + dart), up = normalize(vec3(0.02, 1.0, 0.01) - g * g.y), sd = cross(up, g);
+        float r = acos(clamp(dot(nn, g), -1.0, 1.0)); vec2 q = vec2(dot(nn, sd), dot(nn, up)); float az = atan(q.y, q.x);
+        alb = mix(vec3(0.94, 0.88, 0.76), vec3(0.88, 0.46, 0.38), clamp(smoothstep(0.7, 1.6, r) + hu * 0.6, 0.0, 1.0)); alb = mix(alb, vec3(0.80, 0.72, 0.36), smoothstep(0.1, 0.5, fbm(nn * 2.0 + 4.0)) * 0.6);
+        float v1 = abs(fbm(nn * 3.2)), v2 = abs(vnoise(nn * 14.0) + 0.4 * vnoise(nn * 33.0)), v3 = abs(vnoise(nn * 6.0 + 3.0)); float vk = smoothstep(0.035, 0.0, v1) + smoothstep(0.10, 0.0, v2) * (0.35 + hu * 0.6) + smoothstep(0.05, 0.0, v3) * 0.6; alb = mix(alb, mix(vec3(0.70, 0.02, 0.05), vec3(0.95, 0.05, 0.08), pu), clamp(vk, 0.0, 1.0) * smoothstep(0.42, 0.75, r));
+        float dil = 0.15 + pu * 0.03 + smoothstep(22.0, 7.0, d) * 0.09, fib = sin(az * 90.0 + vnoise(nn * 30.0) * 4.0) * 0.5 + sin(az * 37.0 + r * 30.0) * 0.5; vec3 ir = mix(vec3(0.75, 0.48, 0.10), vec3(0.24, 0.34, 0.16), smoothstep(0.2, 0.40, r)) * (0.75 + 0.35 * fib); ir = mix(ir, vec3(0.45, 0.02, 0.02), hu * 0.6); ir = mix(ir, vec3(0.03, 0.02, 0.02), smoothstep(0.36, 0.44, r));
+        alb = mix(alb, ir, smoothstep(0.46, 0.43, r)); alb = mix(alb, vec3(0.004), smoothstep(dil + 0.012, dil, r + 0.012 * vnoise(vec3(az * 3.0, 1.0, 2.0)))); wet = 3.2; slimeK = 0.25; refl = 0.22;
+        float ph = fract(t * 0.11), bl = max(1.0 - smoothstep(0.006, 0.035, abs(ph - 0.5)), hu > 0.55 ? 0.35 : 0.0), top = mix(0.62 + 0.03 * sin(t * 0.7), -0.15, bl), bot = mix(-0.60, -0.17, bl), cv = q.x * q.x * 0.35, lid = max(q.y - (top - cv), (bot + cv) - q.y); if (r > 1.6) lid = max(lid, 0.2);
+        if (lid > 0.0) { alb = mix(vec3(0.80, 0.10, 0.14), mix(vec3(0.72, 0.42, 0.38), vec3(0.45, 0.16, 0.20), smoothstep(-0.2, 0.5, fbm(wp * 0.8))), smoothstep(0.01, 0.06, lid)); alb *= 1.0 - 0.45 * smoothstep(0.6, 1.0, sin(lid * 60.0 + vnoise(nn * 8.0) * 2.0)); n = normalize(n - up * cos(lid * 60.0 + vnoise(nn * 8.0) * 2.0) * 0.25); wet = 1.6; refl = 0.0; vein = veins(wp) * 0.8; }
+        else alb *= 0.45 + 0.55 * smoothstep(0.0, -0.10, lid);
     } else if (type == 12u) {   // hair strands, greasy
         float s = fract((wp.x * 13.0 + wp.z * 7.0) * 0.55 + vnoise(wp * 3.0) * 0.4);
         if (s > 0.42 - ex * 0.22) discard;
@@ -251,10 +281,10 @@ void main() {
         emit = 0.16 + pu * 0.12; wet = 2.2;
     } else if (type == 25u) {   // nerve: fibres with signals racing up them
         float fib = sin(dot(wp, vec3(7.0, 1.0, 5.0)) + vnoise(wp * 3.0) * 3.0);
-        alb = mix(vec3(0.62, 0.50, 0.36), vec3(0.80, 0.66, 0.48), 0.5 + 0.5 * fib);
+        alb = mix(vec3(0.50, 0.22, 0.20), vec3(0.80, 0.52, 0.44), 0.5 + 0.5 * fib);
         alb = mix(alb, vec3(0.45, 0.12, 0.2), smoothstep(0.6, 0.9, abs(fib)) * 0.35);
         float sig = pow(0.5 + 0.5 * sin(wp.y * 3.0 - t * 9.0 + wp.x * 0.5), 12.0);
-        emit = 0.06 + sig * 1.1; alb = mix(alb, vec3(1.0, 0.95, 0.7), sig * 0.5); wet = 1.6;
+        emit = 0.05 + sig * 0.7; alb = mix(alb, vec3(1.0, 0.80, 0.68), sig * 0.4 * step(0.0, fib + 0.3)); wet = 1.6;
     } else if (type == 26u) {   // liver: dark, glossy lobes
         alb = vec3(0.36, 0.06, 0.06) * (0.8 + 0.3 * vnoise(wp * 1.2));
         alb = mix(alb, vec3(0.5, 0.4, 0.1), smoothstep(0.7, 0.85, vnoise(wp * 3.0)) * 0.4); wet = 2.0;
@@ -307,6 +337,7 @@ void main() {
     float lam = 0.85 * lr / (1.0 + 0.03 * d * d / lr);
     vec3 gl = vec3(1.0, 0.82, 0.35) * glow * glow * 0.95;
     vec3 lit = (amb + sunc * sun) * light * aot + vec3(1.0, 0.55, 0.42) * lam * (0.35 + 0.65 * max(dot(n, v), 0.0)) * aot + gl * aot;
+    lit += vec3(0.26, 0.055, 0.05) * deep() * (0.45 + 0.55 * hemi) * (0.8 + pu * 0.9) * aot;   // down there the meat itself glows with each beat
     vec3 col = alb * lit + alb * emit;
     col += alb * alb * vec3(0.45, 0.04, 0.04) * (0.25 + 0.4 * light) * (1.0 - sun * 0.5);   // light soaking through meat
     vec3 h = normalize(L + v);
@@ -316,7 +347,7 @@ void main() {
     col += gl * pow(max(dot(n, v), 0.0), 30.0) * wet * 0.3;
     if (refl > 0.01) { float fr = 0.06 + 0.94 * pow(1.0 - max(dot(n, v), 0.0), 4.0); vec3 rd = reflect(-v, n); rd.y = abs(rd.y); col = mix(col, skyColor(rd) * (0.3 + 0.9 * light), clamp(refl * fr, 0.0, 0.9)); }
     // fog
-    float fogD = mix(105.0, 70.0, max(fv, rn * 0.8));
+    float fogD = mix(105.0, 70.0, max(fv, rn * 0.8)); fogD = mix(fogD, 44.0, deep());
     float f = 1.0 - exp(-pow(d / fogD, 2.2) * 2.2);
     if (f > 0.004) col = mix(col, skyColor(-v), clamp(f, 0.0, 1.0));
     col = col / (1.0 + col * 0.12);

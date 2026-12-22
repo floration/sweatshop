@@ -8,12 +8,13 @@ A first-person open world made entirely of meat. Four biomes of it:
   THE TUMOR FIELDS  cysts full of pus, stacks of eyes, glowing nerve stalks, Maws
 Everything breathes and throbs to the world's heartbeat. The ground is soft, lumpy flesh: skin tears open
 over raw muscle, boils ripen, maggots work the wounds, blood stands in the hollows and sinew hangs from
-every overhang. Eyes blink and track you. GULLETS, toothed throats, drop straight down to pools of bile.
+every overhang. Eyes blink and track you. GULLETS, toothed throats, swallow you down into THE DEPTHS.
+GREAT EYES the size of houses stare up out of the skin, and a COLOSSUS as tall as a hill never stops walking.
 Blood wraps whatever it hits, kills burst into organs, flies swarm and sometimes it rains blood. Every seven minutes the world gets
 a FEVER: its heart races, the sky burns, the ground seizes and things crawl out to eat you.
 
 Chew it apart, eat it to stay alive, fleshcraft weapons and organs, and grow creatures out of blocks to
-work and guard it for you. Follow THE FLESH WANTS (top right) - 16 goals ending with the Sovereign Brain.
+work and guard it for you. Follow THE FLESH WANTS (top right) - 20 goals ending with the Sovereign Brain.
 
 Run johnjohn_prebuilt.exe (Windows 10/11, a graphics driver with Vulkan 1.3).
 Start a fresh world with:  johnjohn_prebuilt.exe -new   (or CTRL+N in game)
@@ -23,6 +24,8 @@ CONTROLS
   WASD             move            SHIFT sprint        SPACE jump / swim up
   E                eat (flesh, fat, muscle, liver, eyes, intestine, blood, marrow, sinew, maggots)
   V                puke on purpose (costs some gut, burns monsters in front of you)
+  G                squeeze out whatever is growing in your arm
+  SPACE on Sinew   climb hanging sinew like a rope
   F                fly on/off (SPACE up, CTRL down)
   Left mouse       hold to chew a block; on a monster: attack; on a creature: hold to dismantle it
   Right mouse      place the selected block; on a creature: feed it Ichor to grow it
@@ -44,7 +47,22 @@ GOBS
 Mouths in the ground that open as you come near. Feed one 4 raw meat and it burps up something useful.
 Don't stand on it: it bites. It also eats any monster that walks over it.
 
+THE DEPTHS
+Jump down a Gullet and the throat closes, squeezes and passes you down whole. At the bottom are caverns of
+gut and maggots over lakes of blood, lit by eggs you can see the grubs moving in. They hatch when you come
+close. Each Gullet has a nest near its foot, and THE MOTHER sits in it: she bites, spits herself at you and
+keeps hatching young. Kill her for Hearts, Ichor, Teeth and a Womb. She stays dead. Climb the rope of sinew
+in the Gullet to get back out.
+
+BOILS, GROWTHS, GREAT EYES
+Boils burst when chewed or stepped on (stepping on one throws you into the air) and hurt whatever is near.
+Pus, grub bites, ticks and time put things under your skin. You can see them come up on your arm. Ripe ones
+drain your health until you squeeze them out with G. A Great Eye takes a lot of hitting before it bursts.
+
 THINGS THAT HUNT YOU
+  Grub      hatches from eggs, humps along the floor and jumps at your face
+  Mother    300 hp, never leaves her nest, reaches further than she looks
+  Colossus  can't be fought. Doesn't hunt you either, but don't be under its feet
   Tick      hops out of dark caves (and everywhere during a fever or blood rain), swells as it feeds
   Leech     swims in blood and bile, latches on when you're in it
   Maw       a walking mouth full of teeth and eyes. Fever and the Tumor Fields. 70 hp, bites hard
@@ -83,10 +101,11 @@ glowing Nerve threads hide in the deep; Nerves also grow as stalks in the Tumor 
 
 "johnjohn.exe --shots" renders a fixed screenshot tour (biomes, monsters, a Gullet, a Gob, a farm, menus)
 into shots\ without opening a window, then runs a save test and a speed test and writes the results to
-johnjohn.log. Your own save is not touched. build.bat runs it once when a file named shots.req exists.
+johnjohn.log. On the way it also tests being swallowed, climbing out, killing the Mother, bursting an eye,
+squeezing the arm and the Colossus walking. Your own save is not touched. build.bat runs it once when a file named shots.req exists.
 
 The world saves to johnjohn.sav next to the exe on exit, on F5 and every two minutes.
-Saves from the previous version are upgraded when loaded; areas you already changed keep their old terrain.
+Saves from the last two versions are upgraded when loaded; areas you already changed keep their old terrain.
 (Saves from the very first version are not compatible; it starts a new world.)
 
 BUILDING
