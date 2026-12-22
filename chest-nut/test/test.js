@@ -15,7 +15,7 @@ ready.then(async ok => {
   const stuff = () => { for (const it of ITEMS) { S.found[it.id] = 1; stow(S.bag, { t: 'm', id: it.id, n: Math.ceil(60 / [1, 2, 4, 10, 40, 200][it.rar]) }); } for (const o of ORBS) stow(S.bag, { t: 'o', id: o.id, n: 4 }); };
   const at = (el, x, y) => { const r = el.getBoundingClientRect(); return { clientX: r.left + x, clientY: r.top + y, button: 0, bubbles: true, pointerId: 1 }; };
   S.mute = true;
-  const post = /^fx\d$/.test(scene) && Object.keys(FX_PRESETS)[scene[2]];
+  const post = /^fx\d+$/.test(scene) && Object.keys(FX_PRESETS)[scene.slice(2)];
   if (post) { fxPreset(post); if (scene === 'fx1') { devGo('post'); toggleDev(true); } }
   if (post || ['many', 'huge', 'few', 'phone', 'wide', 'tip', 'fonts'].includes(scene)) {
     S.wait = scene === 'huge' ? 900 : 539; S.gold = 11; S.lvl = 12; dress(); stuff();
@@ -104,10 +104,19 @@ ready.then(async ok => {
       const on = () => Object.values(fxLayer).filter(d => !d.hidden).length, hit = () => { const r = $('popAll').getBoundingClientRect(); return document.elementFromPoint(r.left + 20, r.top + 20) === $('popAll'); };
       check('post effects start off', on() === 0 && !fxClock);
       const turn = (k, v) => { const i = fxPage.querySelector(`[data-fx=${k}]`); i.value = v; i.dispatchEvent(new Event('input', { bubbles: true })); return i; };
-      const dead = FX_SET.filter(([k, , rest, lo, hi]) => !/size|cut|tintc/.test(k) && (turn(k, hi), !on() || (turn(k, rest), on()))).map(f => f[0]);
+      const dead = FX_SET.filter(([k, , rest, lo, hi]) => !/size|cut|tintc|dpat|dsplit|dmove/.test(k) && (turn(k, hi), !on() || (turn(k, rest), on()))).map(f => f[0]);
       check('every post slider does something and goes away again' + (dead.length ? ': ' + dead : ''), !dead.length);
       const known = new Set(Object.keys(FX_REST)), odd = Object.entries(FX_PRESETS).filter(([n, p]) => { fxPreset(n); return Object.keys(p).some(k => !known.has(k)) || !hit() || (n !== 'Off') !== on() > 0; }).map(p => p[0]);
       check('post presets work and let clicks through' + (odd.length ? ': ' + odd : ''), !odd.length);
+      {
+        const flat = FX_DITHERS.filter((d, p) => { const r = [...fxRanks(p)].sort((a, b) => a - b); return r.some((v, i) => Math.abs(v - (i + 0.5) / r.length) > 1e-4); }).map(d => d[0]);
+        check(`${FX_DITHERS.length} dither patterns, all even, no two alike` + (flat.length ? ': ' + flat : ''), !flat.length && new Set(FX_DITHERS.map((d, p) => fxTile(p, 0))).size === FX_DITHERS.length);
+        const lum = h => 0.3 * parseInt(h.slice(1, 3), 16) + 0.59 * parseInt(h.slice(3, 5), 16) + 0.11 * parseInt(h.slice(5), 16);
+        check('color sets go from dark to light', FX_SETS.slice(1).every(s => s.slice(2).every((h, i) => lum(h) > lum(s[i + 1]))));
+        fxPreset('Off'); turn('dither', 1); const looks = new Set(FX_DITHERS.map((d, p) => { turn('dpat', p); return fxLayer.dither.style.backgroundImage; })); turn('dmove', 5);
+        check('picking a pattern changes it, shimmer runs the clock', looks.size === FX_DITHERS.length && (fxStill || fxClock > 0));
+        fxPreset('Off'); check('and it all stops again', !fxClock && on() === 0);
+      }
       fxPreset('Dungeon'); check('post settings are saved', JSON.parse(localStorage.getItem(FX_KEY)).vig === FX_PRESETS.Dungeon.vig);
       fxPage.querySelector('[data-fxon]').click(); check('compare hides it all', on() === 0 && FX.vig > 0 && !fxClock);
       turn('hue', 40).dispatchEvent(new Event('dblclick', { bubbles: true })); check('double click resets a slider', FX.hue === 0);

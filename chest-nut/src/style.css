@@ -216,6 +216,8 @@ nav button.new::after { content: '!'; color: #c27638; margin-left: 4px; }
 #dev [data-page=post] label { grid-template-columns: 96px 1fr 44px; flex: none; padding-right: 6px; }
 #dev [data-page=post] input { min-width: 0; margin: 0; }
 #dev output { min-height: 18px; }
+#dev [data-page=post] .pick { grid-template-columns: 96px 1fr; margin: 2px 0; }
+#dev select { min-width: 0; font: inherit; padding: 2px 4px; color: #edf5f4; background: #303842; border: 1px solid #5b6073; }
 
 /* post processing, see fx.js */
 .fx { position: fixed; inset: 0; z-index: 10; pointer-events: none; }

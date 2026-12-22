@@ -40,6 +40,9 @@ ART, FONT AND COLORS
   Its Post tab has post processing for the whole game, items and text included:
   color, bloom, color split, vignette, scanlines, dither, grain and so on, with
   presets (src\fx.js). All off by default, and never on the dev panel itself.
+  Dither has 12 patterns, a dot size, 11 color sets (1-bit, handheld, CGA, blood
+  and so on), separate dots for red, green and blue, and shimmer. New patterns
+  and sets are one line each in FX_DITHERS and FX_SETS.
   Drop a .ttf, .otf or .zip on the page to try another font until you reload, or
   run "build.bat fonts" to put every font from uploads\ in that list.
   Every color comes from tools\palette.txt. The build stops if a source file uses
