@@ -325,7 +325,7 @@ def _():
 def _(): relief(lambda X, Y: smax(ell(X, Y, 0, .1, .56, .72, .6), cap(X, Y, 0, .5, .08, .95, .3, .05, .4), ell(X, Y, 0, -.6, .85, .36, .45), k=.08) + .03 * np.sin(X * 14) * (Y < -.3), 'redcloth', -1, 1, -.98, 1, rough=.04); both(lambda s: ball(s * .22, .12, .13, 'black', .52, (1.2, .8, .4))); [path([(-.05 + .02 * (i % 2), y, .6), (.06, y - .05, .6)], .02, 'black') for i, y in enumerate((-.1, -.2, -.3))]
 @wear('helmet', 'pharaoh')
 def _():
-    stripe = lambda X, Y: np.hypot(X, Y - .3) * 7 % 1 < .5; f = lambda X, Y: np.where(np.abs(X) < .5 + .32 * np.clip(.7 - Y, 0, 1.5), smax(ell(X, Y, 0, .1, .75, .82, .55), ell(X, Y, 0, -.5, .95, .5, .4), k=.06), -9); relief(lambda X, Y: f(X, Y), 'gold plate', res=90); relief(lambda X, Y: np.where(stripe(X, Y), f(X, Y) + .03, -9), 'lapis', res=100); ball(0, -.12, .42, 'black', .18, (.95, 1.25, .95)); box(0, .38, .92, .12, 'gold', .2, .55, .04); path(bend([(0, .4, .65), (.0, .62, .8), (0, .78, .7)]), .09, 'gold', .06); ball(0, .8, .1, 'gold', .74)
+    stripe = lambda X, Y: np.hypot(X, Y - .3) * 7 % 1 < .5; f = lambda X, Y: np.where(np.abs(X) < .5 + .32 * np.clip(.7 - Y, 0, 1.5), smax(ell(X, Y, 0, .1, .75, .82, .55), ell(X, Y, 0, -.5, .95, .5, .4), k=.06), -9); relief(lambda X, Y: f(X, Y), 'gold plate', res=90); relief(lambda X, Y: np.where(stripe(X, Y), f(X, Y) + .03, -9), 'lapis', res=100); ball(0, -.12, .42, 'black', .42, (.95, 1.25, .7)); box(0, .38, .92, .12, 'gold', .2, .55, .04); path(bend([(0, .4, .65), (.0, .62, .8), (0, .78, .7)]), .09, 'gold', .06); ball(0, .8, .1, 'gold', .74)
 @wear('helmet', 'turban')
 def _(): relief(lambda X, Y: ell(X, Y, 0, 0, .8, .62, .6) + .07 * np.abs(np.sin((Y + .5 * np.abs(X)) * 11)), 'white cloth', res=90, rough=.03); ball(0, .55, .22, 'redcloth', .1); cutgem('ruby', 0, .02, .2, .66); ring(0, .02, .2, .05, 'gold', .66); [leaf(0, .15, .13, .8, a, m, .7) for a, m in ((-14, 'turq'), (12, 'feather'))]
 @wear('helmet', 'bishop')
@@ -333,7 +333,7 @@ def _(): slab([(-.55, -.7), (.55, -.7), (.68, .1), (0, .98), (-.68, .1)], 'white
 @wear('helmet', 'iron_mask')
 def _(): relief(lambda X, Y: smax(ell(X, Y, 0, 0, .62, .88, .6), cap(X, Y, 0, .15, 0, -.18, .08, .13, .72), k=.04) - .1 * dent(X, Y, 0, -.42, .24, .05), 'iron', res=90, rough=.04); both(lambda s: relief(lambda X, Y: ell(X, Y, s * .26, .16, .16, .09, .05), 'black', -.6, .6, -.2, .4, 90, z=.52)); [box(x, -.44, .05, .17, 'black', .04, .56, 0) for x in (-.18, -.09, 0, .09, .18)]; [ball(.58 * math.cos(a), .82 * math.sin(a), .05, 'bronze', .12) for a in np.linspace(0, 6.283, 15)[:-1]]; box(0, .56, .9, .1, 'dark plate', .1, .46, .02)
 @wear('helmet', 'barbute')
-def _(): relief(lambda X, Y: ell(X, Y, 0, -.05, .62, .9, .7), 'plate', res=90, rough=.03); relief(lambda X, Y: np.where(((np.abs(X) < .1) & (Y < .05)) | ((np.abs(X) < .46) & (np.abs(Y - .08 + .2 * np.abs(X)) < .13)), ell(X, Y, 0, -.05, .62, .9, .7) + .02, -9), 'black', -.7, .7, -.98, .4, 110); path([(0, .86, .1), (0, .6, .5), (0, .25, .7)], .05, 'gold'); [ball(s * x, y, .04, 'gold', z) for s in (-1, 1) for x, y, z in ((.5, .35, .4), (.55, -.35, .3), (.42, -.62, .3))]
+def _(): relief(lambda X, Y: ell(X, Y, 0, -.05, .62, .9, .7), 'plate', res=90, rough=.03); relief(lambda X, Y: np.where(((np.abs(X) < .1) & (Y < .05)) | ((np.abs(X) < .46) & (np.abs(Y - .08 + .2 * np.abs(X)) < .13)), ell(X, Y, 0, -.05, .62, .9, .7) + .1, -9), 'black', -.7, .7, -.98, .4, 110); path([(0, .86, .1), (0, .6, .5), (0, .25, .7)], .05, 'gold'); [ball(s * x, y, .04, 'gold', z) for s in (-1, 1) for x, y, z in ((.5, .35, .4), (.55, -.35, .3), (.42, -.62, .3))]
 @wear('helmet', 'frog_mouth')
 def _(): lathe([(.7, -.9), (.62, -.5), (.6, .05)], 'plate', 36); relief(lambda X, Y: np.where(Y > .05, ell(X, Y, 0, .02, .6, .72, .58), -9), 'plate', res=90); box(0, .06, 1.1, .1, 'black', .3, .5, .02); slab([(-.62, -.02), (.62, -.02), (.0, -.5)], 'plate', .2, .62, .05); [ball(x, -.78, .05, 'gold', .66 - .5 * x * x) for x in (-.45, -.15, .15, .45)]; path([(0, .1, .65), (0, .72, .2)], .05, 'gold')
 @wear('helmet', 'pointed_officer')
@@ -388,7 +388,7 @@ def _(): relief(moonz, 'pearl', z=.28, s=.55, at=(-.05, 0)); [sub(At(x, y, .33) 
 @round_shield('red_spiral', 'white cloth')
 def _(): paint('redcloth', lambda X, Y: np.sin(ANG(X, Y) * 3 + RAD(X, Y) * 7) > 0); boss('iron', .22); rivets(12, .86, .045, 'steel', .13)
 @round_shield('wagon_wheel', 'black', 'wood', .11)
-def _(): around(8, lambda: rod((0, .1, .3), (0, .82, .16), .07, 'wood')); ball(0, 0, .22, 'darkwood', .28, (1, 1, .7)); ball(0, 0, .1, 'iron', .42); rivets(8, .86, .05, 'iron', .15, .39)
+def _(): around(8, lambda: rod((0, .1, .4), (0, .82, .28), .07, 'wood')); ball(0, 0, .22, 'darkwood', .28, (1, 1, .7)); ball(0, 0, .1, 'iron', .42); rivets(8, .86, .05, 'iron', .15, .39)
 @round_shield('checkered', 'gold cloth', 'blackiron')
 def _(): paint('black cloth', lambda X, Y: (np.floor(X * 3.4) + np.floor(Y * 3.4)) % 2 == 0); boss('gold', .2)
 @round_shield('spider_web', 'darkstone', 'blackiron')
@@ -457,7 +457,7 @@ def _(z): field(z, 'lava', lambda X, Y: (np.abs(np.sin(X * 4 + 1.6 * np.sin(Y * 
 @large('iron_gate', ROUNDTOP, 'iron', 'black')
 def _(z): [rod((x, -1.3, .42), (x, 1.32 - .9 * abs(x) ** 2.4, .42), .055, 'iron') for x in (-.6, -.3, 0, .3, .6)]; [box(0, y, 1.55, .13, 'iron', .1, .46, .02) for y in (-.8, 0, .75)]; [ball(x, y, .05, 'steel', .53) for x in (-.6, -.3, 0, .3, .6) for y in (-.8, 0, .75)]; box(0, 0, .42, .5, 'bronze', .12, .52, .05); ball(0, .06, .08, 'black', .58, (1, 1, .3)); slab([(-.03, .03), (.03, .03), (.07, -.15), (-.07, -.15)], 'black', .02, .59, 0)
 @large('beetle', OVAL, 'dark plate', 'green plate', .06)
-def _(z): path([(0, .7, .42), (0, -1.3, .3)], .035, 'black'); field(z, 'dark plate', lambda X, Y: Y > .72 + .15 * X * X, .06, .09); both(lambda s: (path(bend([(s * .15, 1.2, .3), (s * .5, 1.3, .3), (s * .3, 1.46, .3)]), .08, 'blackiron', .015), [ball(s * x, y, .1, 'gold', .4, (1, 1, .3)) for x, y in ((.36, .4), (.45, -.15), (.33, -.7))])); shine(-.4, .3, .5, 1.4)
+def _(z): path([(0, .7, .42), (0, -1.3, .3)], .035, 'black'); field(z, 'dark plate', lambda X, Y: Y > .72 + .15 * X * X, .06, .09); both(lambda s: (path(bend([(s * .15, 1.2, .3), (s * .5, 1.3, .3), (s * .3, 1.46, .3)]), .08, 'blackiron', .015), [ball(s * x, y, .1, 'gold', .4, (1, 1, .3)) for x, y in ((.36, .4), (.45, -.15), (.33, -.7))]))
 @large('feathered_wing', NOTCH, 'gold plate', 'redcloth')
 def _(z): [sub(At(-.5 + i * .16, .82 + .02 * i, .42 + .05 * r + .008 * i) @ Rot(178 + i * 6, 'Z'), lambda L=L * (1 - .05 * i), m=m: (ridge([(0, .07, .03), (L * .4, .12, .05), (L * .85, .1, .05), (L, .01, .01)], m), rod((0, 0, .04), (0, L * .9, .06), .015, 'gray cloth'))) for r, m, L in ((0, 'gray cloth', 1.75), (1, 'feather', 1.15), (2, 'white', .6)) for i in range(6)]; path(bend([(-.62, .8, .55), (-.1, .98, .58), (.45, .85, .55)]), .09, 'gold')
 @large('orange_stripes', TOWER, 'wood', 'orange cloth')

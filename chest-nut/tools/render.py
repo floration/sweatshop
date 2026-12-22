@@ -93,10 +93,15 @@ SPEC = {
     'relic': ('#f4c060', '#80501c', .85, .36, 4, .3, 0),      # the worn gold of the chest tower
     'gilt': ('#dca548', '#80501c', .5, .4, 5, .3, 0),         # the same for flat pieces: real metal only mirrors the dark there
 }
+CLAY = False                                  # equipment is made of painted clay: matte, lumpy, thumbed, dirt in the dents. See knead()
 def M(name):
-    if name in bpy.data.materials: return bpy.data.materials[name]
     c, c2, metal, rough, scale, bump, glow = SPEC[name]
-    m = bpy.data.materials.new(name); m.use_nodes = True
+    clay = CLAY and name != 'black' and glow < .1 and (rough >= .2 or metal > .2); key = name + ' clay' * clay
+    if key in bpy.data.materials: return bpy.data.materials[key]
+    if clay:
+        k = 1 - .3 * metal; c, c2 = ['#' + ''.join(f'{int(int(h[i:i + 2], 16) * q):02x}' for i in (1, 3, 5)) for h, q in ((c, k), (c2, k * .8))]
+        metal, rough, scale, bump = metal * .3, max(rough, .46), scale * .7, max(.45, bump * 1.3)
+    m = bpy.data.materials.new(key); m.use_nodes = True
     N, L = m.node_tree.nodes, m.node_tree.links
     p = next(n for n in N if n.type == 'BSDF_PRINCIPLED')
     geo = N.new('ShaderNodeNewGeometry')
@@ -114,6 +119,8 @@ def M(name):
     x = N.new('ShaderNodeMix'); x.data_type = 'RGBA'; x.blend_type = 'MULTIPLY'; x.inputs[0].default_value = 1
     L.new(r.outputs[0], x.inputs[6]); L.new(g.outputs[0], x.inputs[7]); L.new(x.outputs[2], p.inputs['Base Color'])
     p.inputs['Metallic'].default_value = metal; p.inputs['Roughness'].default_value = rough
+    if name == 'black': p.inputs['Specular IOR Level'].default_value = 0; p.inputs['Base Color'].default_value = (0, 0, 0, 1); L.remove(p.inputs['Base Color'].links[0])      # a hole: any sheen on it turns gray
+    if clay: p.inputs['Specular IOR Level'].default_value = .4
     if bump:
         b = N.new('ShaderNodeBump'); b.inputs['Strength'].default_value = bump; b.inputs['Distance'].default_value = .06
         L.new(t.outputs[0], b.inputs['Height']); L.new(b.outputs[0], p.inputs['Normal'])
@@ -126,7 +133,19 @@ def put(ob, mat, smooth=True):
     bpy.context.scene.collection.objects.link(ob)
     ob.parent = G; ob.data.materials.append(M(mat))
     ob.data.polygons.foreach_set('use_smooth', [smooth] * len(ob.data.polygons))
+    if CLAY and ob.data.materials[0].name.endswith(' clay'): ob['clay'] = 1
     return ob
+def knead():                                  # once an item is built: rounder edges, and nothing stays quite straight
+    t = bpy.data.textures.get('lumps')
+    if not t: t = bpy.data.textures.new('lumps', 'CLOUDS'); t.noise_scale = .34; t.noise_depth = 1
+    for ob in bpy.context.scene.objects:
+        if not ob.get('clay'): continue
+        sheet_ = ob['clay'] == 2; ob['clay'] = 0; n = len(ob.data.polygons); w = next((m for m in ob.modifiers if m.type == 'BEVEL'), None)
+        if w: w.width = max(w.width * 1.5, .02); w.segments = 3; ob.data.polygons.foreach_set('use_smooth', [True] * n)
+        if n < 60: s = ob.modifiers.new('s', 'SUBSURF'); s.subdivision_type = 'SIMPLE'; s.levels = s.render_levels = 3
+        d = ob.modifiers.new('d', 'DISPLACE'); d.texture = t; d.texture_coords = 'GLOBAL'; d.mid_level = .5
+        if sheet_: d.direction = 'Z'; d.strength = .11      # all sheets move alike, so what lies on one stays on it
+        else: v = np.empty(len(ob.data.vertices) * 3, np.float32); ob.data.vertices.foreach_get('co', v); d.strength = min(.11, float(np.ptp(v.reshape(-1, 3), 0).min()) * .4)      # thin tips would tear
 def mesh(v, f, mat, smooth=True):
     me = bpy.data.meshes.new('m'); me.from_pydata([tuple(map(float, p)) for p in v], [], f); me.update()
     me.validate()
@@ -209,7 +228,9 @@ def relief(fn, mat, x0=-1, x1=1, y0=-1, y1=1, res=80, z=0, at=(0, 0), s=1, rough
     f = np.stack([ids[:-1, :-1], ids[:-1, 1:], ids[1:, 1:], ids[1:, :-1]], -1)[q]
     v = np.stack([X * s + at[0], Y * s + at[1], np.maximum(Z, cut) * s + z], -1).reshape(-1, 3)
     used = np.unique(f); re_ = np.zeros(nx * ny, int); re_[used] = np.arange(len(used))
-    return mesh(v[used], re_[f].tolist(), mat)
+    ob = mesh(v[used], re_[f].tolist(), mat)
+    if CLAY: ob['clay'] = 2                  # holes too
+    return ob
 
 def smax(*a, k=.06):
     m = np.max(a, 0); return m + k * np.log(sum(np.exp((x - m) / k) for x in a))
@@ -858,8 +879,9 @@ def scene_setup():
     for col, e, ang, d in (((1, .93, .82), 4.2, 12, (.55, -.8, -.75)), ((1, .4, .15), 1.1, 30, (-.9, .55, -.35)), ((.5, .6, 1), .5, 30, (-.6, -.3, -1))):
         l = bpy.data.lights.new('sun', 'SUN'); l.color = col; l.energy = e; l.angle = math.radians(ang); o = bpy.data.objects.new('sun', l); o.rotation_mode = 'QUATERNION'; o.rotation_quaternion = Vector(d).to_track_quat('-Z', 'Y'); s.collection.objects.link(o)
 
+EQUIPMENT = 'dagger sword bigsword leather metal robe helmet ring amulet belt shoes smallshield largeshield'.split()
 def sheet(things, name, dither, scale, WID=1280):
-    global G, IN_CELL
+    global G, IN_CELL, CLAY
     scene_setup(); random.seed(7)
     pad = 24
     x = y = pad; row = 0; at = {}
@@ -873,8 +895,8 @@ def sheet(things, name, dither, scale, WID=1280):
         px, py = at[k]
         # item sheets: a 1 x 1 cell (32 px) runs -1..1, bigger gear is 32 px a unit
         u = scale(k); IN_CELL = u < .6; G.location = ((px + w / 2) / PX, -(py + h / 2) / PX, 0); G.scale = (u, u, u)
-        f()
-    cam = bpy.data.cameras.new('c'); cam.type = 'ORTHO'; cam.ortho_scale = max(WID, HEI) / PX; cam.clip_end = 100
+        CLAY = k.startswith('g_') or k.split('_')[1:2] and k.split('_')[1] in EQUIPMENT and k.startswith('l_'); f(); CLAY and knead(); CLAY = False
+    cam =bpy.data.cameras.new('c'); cam.type = 'ORTHO'; cam.ortho_scale = max(WID, HEI) / PX; cam.clip_end = 100
     o = bpy.data.objects.new('c', cam); o.location = (WID / 2 / PX, -HEI / 2 / PX, 30); s.collection.objects.link(o); s.camera = o
     r = s.render; r.resolution_x, r.resolution_y, r.resolution_percentage = WID * SS, HEI * SS, 100
     if hasattr(r.image_settings, 'media_type'): r.image_settings.media_type = 'IMAGE'
@@ -971,7 +993,7 @@ def floor():
 _f = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'loot.py'); exec(compile(open(_f, encoding='utf-8').read(), _f, 'exec'))
 for _g in ('gem', 'skull', 'coin', 'vial', 'mat'):      # one group at a time, "loot" for all; they can be rendered side by side
     if not WANT or 'loot' in WANT or 'loot_' + _g in WANT: sheet({k: v for k, v in LOOT.items() if k.startswith(f'l_{_g}_')}, 'loot_' + _g, .035, lambda k: .5)
-for _n in ('wear.py', 'arms.py', 'more.py', 'pantry.py', 'junk.py', 'guts.py'): _f = os.path.join(ROOT, 'tools', _n); exec(compile(open(_f, encoding='utf-8').read(), _f, 'exec'))
+for _n in ('wear.py', 'arms.py', 'more.py', 'pantry.py', 'junk.py', 'guts.py', 'armory.py'): _f = os.path.join(ROOT, 'tools', _n); exec(compile(open(_f, encoding='utf-8').read(), _f, 'exec'))
 for _g in CELLS:                  # one group at a time, "wear" for all
     if not WANT or 'wear' in WANT or 'wear_' + _g in WANT:
         for _p in os.listdir(ART):                                        # pictures of things that are no longer made

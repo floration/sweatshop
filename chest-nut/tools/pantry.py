@@ -21,15 +21,15 @@ def many(f, n=9, w=.62, y0=-.55, h=.95, s=1, turn=180, seed=1):          # a loo
     for i in range(n): k = i / n; do(lambda: f(i), w * (1 - .8 * k) * ((i * .618) % 1 * 2 - 1), y0 + h * k, s, q.uniform(-turn, turn), .5 * (1 - k) + q.uniform(0, .12))
 def three(f, s=.6): do(lambda: f(0), 0, .32, s); do(lambda: f(1), -.42, -.36, s, 0, .2); do(lambda: f(2), .42, -.38, s, 0, .3)
 def tip(f, a=32, y=0, b=0): sub(At(0, y, 0) @ LEAN(a, b), f)              # seen a bit from above
-def dome(fill, r, y, h=.3, seed=1, crumbs=26, c=.09):                    # the heaped top of whatever a vessel holds
+def topping(fill, r, y, h=.3, seed=1, crumbs=26, c=.09):                    # the heaped top of whatever a vessel holds
     ball(0, y, r, fill, 0, (1, h, 1), .06); q = random.Random(seed)
     for _ in range(crumbs): a, k = q.uniform(0, 6.283), math.sqrt(q.random()) * .85; ball(r * k * math.cos(a), y + r * h * math.sqrt(1 - k * k), c * q.uniform(.6, 1.1), fill, r * k * math.sin(a))
-def bowl(mat, fill, **k): tip(lambda: (lathe([(.34, -.62), (.4, -.5), (.72, -.12), (.82, .12)], mat, 32), ring(0, .12, .8, .06, mat, tilt=90), dome(fill, .72, .12, **k)), 36, -.02)
-def dish(mat, fill, **k): tip(lambda: (lathe([(.5, -.22), (.88, 0), (.9, .06)], mat, 32), ring(0, .06, .88, .045, mat, tilt=90), dome(fill, .62, .04, **{'h': .62, **k})), 34, -.12)
-def sack(mat, fill, **k): tip(lambda: (lathe([(.5, -.95), (.74, -.7), (.76, -.3), (.62, .08)], mat, 28), ring(0, .08, .64, .13, mat, tilt=90), ring(0, .02, .7, .05, mat, tilt=84), dome(fill, .58, .14, **{'h': .5, **k})), 26, .12)
+def bowl(mat, fill, **k): tip(lambda: (lathe([(.34, -.62), (.4, -.5), (.72, -.12), (.82, .12)], mat, 32), ring(0, .12, .8, .06, mat, tilt=90), topping(fill, .72, .12, **k)), 36, -.02)
+def dish(mat, fill, **k): tip(lambda: (lathe([(.5, -.22), (.88, 0), (.9, .06)], mat, 32), ring(0, .06, .88, .045, mat, tilt=90), topping(fill, .62, .04, **{'h': .62, **k})), 34, -.12)
+def sack(mat, fill, **k): tip(lambda: (lathe([(.5, -.95), (.74, -.7), (.76, -.3), (.62, .08)], mat, 28), ring(0, .08, .64, .13, mat, tilt=90), ring(0, .02, .7, .05, mat, tilt=84), topping(fill, .58, .14, **{'h': .5, **k})), 26, .12)
 def jar(fill, top='wood', label=None, lvl=.12): flask([(.52, -.88), (.6, -.8), (.6, .22), (.46, .38), (.46, .5)], fill, lvl, top=top); label and box(0, -.36, .7, .4, label, .04, .65, .01)
-def pot(mat, fill, lid=False): lathe([(.36, -.88), (.62, -.55), (.66, -.2), (.5, .15), (.42, .25), (.5, .4)], mat, 28); (lathe([(.52, .4), (.4, .56), (.12, .64), (.1, .78)], mat, 24) if lid else tip(lambda: dome(fill, .44, 0, .5), 26, .4))
-def mortar(mat, fill): tip(lambda: (lathe([(.5, -.8), (.36, -.55), (.6, -.3), (.7, .12)], mat, 28), ring(0, .12, .67, .08, mat, tilt=90), dome(fill, .58, .1, .3), rod((.1, .1, .1), (.62, .95, -.1), .1, mat, .15), ball(.64, .98, .17, mat, -.1)), 34, -.05)
+def pot(mat, fill, lid=False): lathe([(.36, -.88), (.62, -.55), (.66, -.2), (.5, .15), (.42, .25), (.5, .4)], mat, 28); (lathe([(.52, .4), (.4, .56), (.12, .64), (.1, .78)], mat, 24) if lid else tip(lambda: topping(fill, .44, 0, .5), 26, .4))
+def mortar(mat, fill): tip(lambda: (lathe([(.5, -.8), (.36, -.55), (.6, -.3), (.7, .12)], mat, 28), ring(0, .12, .67, .08, mat, tilt=90), topping(fill, .58, .1, .3), rod((.1, .1, .1), (.62, .95, -.1), .1, mat, .15), ball(.64, .98, .17, mat, -.1)), 34, -.05)
 def scoop(mat, fill): do(lambda: (relief(lambda X, Y: ell(X, Y, -.32, 0, .58, .46, .2), mat), ball(-.32, .02, .44, fill, .14, (1.05, .75, .6), .1), [ball(-.32 + .36 * math.cos(i * 2.4) * math.sqrt(i / 14), .02 + .28 * math.sin(i * 2.4) * math.sqrt(i / 14), .08, fill, .38 - .012 * i) for i in range(14)], rod((.2, 0, .08), (1.1, 0, .05), .09, mat, .12)), 0, 0, .95, 35)
 def packet(fill, mat='paper'): do(lambda: (slab([(-.78, -.78), (.78, -.78), (.78, .78), (-.78, .78)], mat, .05, 0, .02), slab([(-.78, -.78), (.78, -.78), (0, -.2)], mat, .05, .06, .01), slab([(-.78, -.78), (-.78, .78), (-.2, 0)], mat, .05, .05, .01), ball(.1, .1, .42, fill, .1, (1, 1, .5), .15), [ball(.1 + .4 * math.cos(i * 2.4), .1 + .4 * math.sin(i * 2.4), .08, fill, .14) for i in range(9)]), 0, -.05, .86, 45)
 def pouch(mat, fill, tie='gold'):                                       # lying down, spilling
@@ -183,7 +183,7 @@ dust('shadow_dust', lambda: flask(ROUND, 'soot', -.05, top='blackiron'))
 dust('frost_dust', lambda: (dish('ice', 'frost', h=.75), do(lambda: around(6, lambda: (rod((0, 0), (0, .9), .07, 'white'), [rod((0, .5), (s * .28, .75), .05, 'white') for s in (-1, 1)])), .4, .48, .42, 0, .8)))
 dust('ember_dust', lambda: bowl('blackiron', 'ember', crumbs=36))
 dust('volcanic_ash', lambda: (mound('soot', h=1.15, w=.95), ball(0, .32, .16, 'lava', .1, (1.2, .5, 1)), [path(bend([(0, .35, .15), (x * .5, -.1, .45), (x, y, .75)]), .05, 'lava') for x, y in ((-.35, -.5), (.1, -.6), (.42, -.45))]))
-dust('gunpowder_keg', lambda: tip(lambda: (lathe([(.54, -.85), (.66, -.35), (.56, .15)], 'wood', 14, smooth=False), [ring(0, y, r, .05, 'iron', tilt=90) for y, r in ((-.62, .6), (-.1, .64))], dome('soot', .5, .15, .45)), 28, .15))
+dust('gunpowder_keg', lambda: tip(lambda: (lathe([(.54, -.85), (.66, -.35), (.56, .15)], 'wood', 14, smooth=False), [ring(0, y, r, .05, 'iron', tilt=90) for y, r in ((-.62, .6), (-.1, .64))], topping('soot', .5, .15, .45)), 28, .15))
 dust('flash_powder', lambda: (packet('chalk', 'black cloth'), spark('staryellow', ((.05, .1, .42), (.6, .55, .2)))))
 dust('blood_powder', lambda: urn('obsidian', 'red', 'blood dust'))
 dust('dried_blood', lambda: mortar('white', 'blood dust'))
@@ -206,7 +206,7 @@ dust('flour', lambda: sack('white cloth', 'chalk', crumbs=8))
 dust('sugar', lambda: (dish('chalk', 'white', h=.4), [sub(At(x, y, .7) @ LEAN(30, a), lambda: box(0, 0, .4, .4, 'white', .4, 0, .03)) for x, y, a in ((-.26, .12, -30), (.26, .08, 20), (0, .46, -10))]))
 dust('sawdust', lambda: (mound('sand', h=.6, w=.95, n=80), do(lambda: slab([(-.7, 0), (.7, 0), (.7, .3), (-.7, .3)] , 'wood', .2), .1, .2, .8, 28), [ring(x, y, .1, .035, 'wood', .7, 50) for x, y in ((-.4, -.45), (.3, -.5), (0, -.3))]))
 dust('pollen', lambda: (do(lambda: ([leaf(0, 0, .26, .8, a, 'cream', .02) for a in range(0, 360, 60)], ball(0, 0, .3, 'sunny', .15, bump=.2)), 0, .15, .95), [ball(x, y, .085, 'sunny', .4) for x, y in ((-.7, -.6), (-.4, -.78), (0, -.7), (.35, -.8), (.68, -.6), (.15, -.9), (-.2, -.9))]))
-dust('snuff_box', lambda: tip(lambda: (box(0, -.25, 1.3, .4, 'gold', .9, 0, .06), box(0, -.03, 1.1, .04, 'cinnamon', .7, 0, .01), dome('cinnamon', .34, -.02, .4), sub(At(0, .0, -.45) @ Rot(-70, 'X'), lambda: (box(0, 0, 1.3, .1, 'gold', .9, .45, .04), ball(0, -.08, .2, 'ruby', .45, (1, .4, 1))))), 36, -.1, -18))
+dust('snuff_box', lambda: tip(lambda: (box(0, -.25, 1.3, .4, 'gold', .9, 0, .06), box(0, -.03, 1.1, .04, 'cinnamon', .7, 0, .01), topping('cinnamon', .34, -.02, .4), sub(At(0, .0, -.45) @ Rot(-70, 'X'), lambda: (box(0, 0, 1.3, .1, 'gold', .9, .45, .04), ball(0, -.08, .2, 'ruby', .45, (1, .4, 1))))), 36, -.1, -18))
 
 # ------------------------------------------------------------------ organic
 def flower(mat, n, w, h, core='sunny', r=.22, y=.28, layers=1, stem=True, s=1):

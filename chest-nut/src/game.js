@@ -537,7 +537,6 @@ function pop(i) {
   const x = FW + SPINE + CW / 2, y = clamp(c.y + CH / 2, mouth, H);
   for (let k = 0; k < 9 && bits.length < 500; k++)
     bits.push({ x, y, vx: -rnd(420) + 120, vy: -rnd(340) - 40, s: 3 + Math.floor(rnd(5)), c: pick(CHEST_BITS[c.pal]), t: 0.4 + rnd(0.5) });
-  if (bits.length < 500) bits.push({ x, y, vx: -rnd(260) - 40, vy: -rnd(260) - 120, img: pic(`small${c.pal}o`), t: 0.7 });    // the empty one tumbles off
   loot(c.pal === 4, x, y);
   fill();
   return true;
@@ -728,7 +727,6 @@ function frame(dt) {
     const b = bits[i];
     b.t -= dt; b.vy += 1100 * dt; b.x += b.vx * dt; b.y += b.vy * dt;
     if (b.t <= 0) { bits[i] = bits[bits.length - 1]; bits.pop(); continue; }
-    if (b.img) { ux.drawImage(b.img, Math.round(b.x - b.img.width / 2), Math.round(b.y - b.img.height / 2)); continue; }
     ux.fillStyle = b.c; ux.fillRect(b.x | 0, b.y | 0, b.s, b.s);
   }
 

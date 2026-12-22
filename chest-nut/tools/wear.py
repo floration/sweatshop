@@ -140,8 +140,8 @@ def torso(sleeve=.0, hem=-1.2, waist=.1, neck=.36, flare=0., extra=None):      #
         if extra: b = b + extra(X, Y)
         return b - 3 * np.maximum(neck - np.hypot(X, (Y - 1.22) * .9), 0)
     return z
-def pads(mat, r=.29, x=.68, y=.8, n=1, rim=None, step=.17):               # shoulder plates, n of them down the arm
-    for s in (-1, 1):                                                     # each is a dome with its lower edge cut off in a curve, the next one comes out from under it
+def pads(mat, r=.29, x=.68, y=.8, n=1, rim=None, step=.17, sides=(-1, 1)): # shoulder plates, n of them down the arm
+    for s in sides:                                                    # each is a dome with its lower edge cut off in a curve, the next one comes out from under it
         for i in range(n)[::-1]:
             k = r * (1.06 - .1 * i); cx, cy = s * (x + .015 * i), y - i * step - .06; low = lambda X, k=k: -.1 + .1 * (X / k) ** 2; f = lambda X, Y, k=k: ell(X, Y, 0, 0, k, k * 1.02, .3)
             relief(lambda X, Y: np.where(Y > low(X), f(X, Y), -9), mat, -.4, .4, -.2, .4, 80, z=.24 - .05 * i, at=(cx, cy), rough=.02)
@@ -293,7 +293,7 @@ def slit(y, w=.46, h=.1, x=.27): both(lambda s: box(s * x, y, w, h, 'black', .08
 def crest(mat, y0=.55, n=11, h=.34, w=.05):                                # a brush from the brow over the top
     for i in range(n): t = i / (n - 1); x = 0; rod((0, .1 + t * .62, .7 - .4 * t * t), (0, .34 + t * .66, .78 - .5 * t), .11, mat, .05)
 @wear('helmet', 'nose_guard')
-def _(): helm('plate'); relief(lambda X, Y: np.where((Y < -.1) & (np.abs(X) < .47), .02, -9), 'black', -.7, .7, -.8, .1, 60, z=.66); brow('bronze', -.06); box(0, -.32, .14, .56, 'bronze', .12, .74, .03); box(0, .35, .1, .8, 'bronze', .1, .64, .03); [ball(x, -.06, .04, 'gold', .71) for x in (-.5, -.3, .3, .5)]
+def _(): helm('plate'); relief(lambda X, Y: np.where((Y < -.1) & (np.abs(X) < .47), .02, -9), 'black', -.7, .7, -.8, .1, 60, z=.76); brow('bronze', -.06); box(0, -.32, .14, .56, 'bronze', .12, .84, .03); box(0, .35, .1, .8, 'bronze', .1, .64, .03); [ball(x, -.06, .04, 'gold', .71) for x in (-.5, -.3, .3, .5)]
 @wear('helmet', 'great_helm')
 def _():
     lathe([(.6, -.82), (.64, 0), (.6, .62), (.02, .74)], 'plate', 36); slit(.12, .44, .08, .28); box(0, -.12, .13, 1.4, 'iron', .1, .6, .03); box(0, .12, .13, .3, 'iron', .1, .62, .03); [ball(s * (.2 + .13 * i), -.3 - .15 * j, .035, 'black', .58 - .05 * i) for s in (-1, 1) for i in range(3) for j in range(3)]; ring(0, .62, .59, .05, 'iron', tilt=85); ring(0, -.8, .6, .05, 'iron', tilt=85)
@@ -307,7 +307,7 @@ def _():
     box(0, -.12, .09, .34, 'bronze', .1, .74, .02); [rod((math.sin(a) * .1, .3 + math.cos(a) * .28, .5 - abs(a) * .1), (math.sin(a) * .72, .3 + math.cos(a) * .66, .35), .075, 'redcloth', .1) for a in np.linspace(-1.25, 1.25, 17)]; path([(math.sin(a) * .52, .2 + math.cos(a) * .42, .52) for a in np.linspace(-1.35, 1.35, 13)], .04, 'gold')
 @wear('helmet', 'visored_knight')
 def _():
-    helm('plate'); relief(lambda X, Y: np.where(np.abs(Y + .16) < .36 - .3 * np.abs(X) ** 2, .32 * (1 - np.abs(X) / .66) + .1, -9), 'plate', -.66, .66, -.7, .3, 70, z=.45, rough=.02); slit(.02, .4, .055, .26); both(lambda s: [box(s * (.12 + .1 * i), -.28, .035, .2, 'black', .06, .78 - .05 * i, 0) for i in range(3)]); both(lambda s: ball(s * .6, -.05, .09, 'gold', .35))
+    helm('plate'); relief(lambda X, Y: np.where(np.abs(Y + .16) < .36 - .3 * np.abs(X) ** 2, .32 * (1 - np.abs(X) / .66) + .1, -9), 'plate', -.66, .66, -.7, .3, 70, z=.45, rough=.02); both(lambda s: box(s * .24, .0, .36, .085, 'black', .16, .82, .02)); both(lambda s: [box(s * (.12 + .11 * i), -.27, .05, .2, 'black', .14, .82 - .05 * i, 0) for i in range(3)]); both(lambda s: ball(s * .6, -.05, .09, 'gold', .35))
     path([(0, .7, .1), (.12, .92, .05), (.42, .9, 0), (.7, .62, 0), (.8, .3, 0)], .15, 'redcloth', .05)
 @wear('helmet', 'horned_skull')
 def _(): skull('oldbone', 0, -.12, .84, .1); both(lambda s: (ball(s * .4, .3, .17, 'blackiron', .2), path([(s * .4, .32, .25), (s * .68, .32, .28), (s * .86, .52, .25), (s * .82, .92, .2)], .14, 'darkleather', .015)))
@@ -332,7 +332,7 @@ def _():
     for x, c in ((-.42, 'emerald'), (0, 'ruby'), (.42, 'sapphire')): cutgem(c, x, -.3, .15, .6 - .25 * abs(x))
 @wear('helmet', 'bucket_of_spikes')
 def _():
-    helm('iron'); relief(lambda X, Y: np.where((np.abs(X) < .5) & (np.abs(Y + .2) < .1), .02, -9), 'black', -.7, .7, -.8, .3, 60, z=.68); brow('blackiron', .02)
+    helm('iron'); relief(lambda X, Y: np.where((np.abs(X) < .5) & (np.abs(Y + .2) < .1), .02, -9), 'black', -.7, .7, -.8, .3, 60, z=.78); brow('blackiron', .02)
     for a, r, k in ((0, .74, .24), (-38, .72, .24), (38, .72, .24), (-74, .68, .24), (74, .68, .24)): t = math.radians(a); rod((math.sin(t) * .5, math.cos(t) * .62, .25), (math.sin(t) * .92, math.cos(t) * .97, .25), .1, 'steel', .008)
     rod((0, .36, .55), (0, .5, 1.0), .1, 'steel', .01); [ball(x, .02, .04, 'steel', .72) for x in (-.45, -.22, 0, .22, .45)]
 
