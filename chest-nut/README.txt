@@ -46,6 +46,7 @@ RULES
   - Gear gets one bonus per rarity step. Some bonuses do nothing at all.
   - E-peen = (monument + cm on your gear) x (girth and % on your gear).
   - Each different shiny trinket makes new monument pieces 5% taller.
+  - When something leaves the ground, the other labels slide closer to their items.
   - Labels that don't fit are buried, worst first, and come up as you clear the
     pile. The ground holds 600 things; past that the worst get sold.
   - One tab collects at a time. Opening a second one puts the first to sleep.

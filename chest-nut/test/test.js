@@ -100,13 +100,27 @@ devReady.then(async ok => {
     check('labels never overlap', clean && labelsOk() && shown > 30);
     log.push(`     ${shown} labels showing, ${G.length - shown} buried, level ${S.lvl}`);
     const before = shown, g0 = rows.flat()[0], coins0 = S.coins;
-    cv.dispatchEvent(new PointerEvent('pointerdown', at(cv, g0.lab.x + 5, g0.lab.y + 5))); cv.dispatchEvent(new PointerEvent('pointerup', at(cv, 0, 0))); step(2);
+    cv.dispatchEvent(new PointerEvent('pointerdown', at(cv, g0.lab.x + 5, g0.lab.y + 5))); cv.dispatchEvent(new PointerEvent('pointerup', at(cv, 0, 0))); step(20);
     check('clicking a label picks it up', !G.includes(g0) && (S.bag.length === 1 || S.coins > coins0));
     check('buried drops surface', shown >= before - 3 && labelsOk());
     showUI(2e9); const n = total(); $('grab').click(); step(3);
     check('grab loses nothing', total() === n && tidy(S.bag) && G.every(g => g.it.t === 'g'));
     sortBag(); check('sort loses nothing', total() === n && tidy(S.bag));
     S.filter = 2; relabel(); step(3); check('filter hides the rest', rows.flat().every(g => rarOf(g.it) >= 2)); S.filter = 0; relabel(); step(3);
+
+    // labels close up around the items that are left
+    {
+      mouse.x = -99; G = []; relabel();
+      for (let i = 0; i < 24; i++) { lay({ t: 'm', id: ITEMS[i].id, n: 1 }, 0, 0, true); const g = G[G.length - 1]; g.x = 0.5; g.y = 0.5; }
+      step(3);
+      const far = () => rows.flat().reduce((n, g) => n + strayed(g), 0), near = rows.flat().sort((a, b) => strayed(a) - strayed(b));
+      near.slice(0, 12).forEach(lift);
+      const was = far(), left = shown; step(40);
+      check(`labels move back to their items (${Math.round(was / left)} to ${Math.round(far() / left)} px away)`, shown === left && far() < was * 0.7 && labelsOk());
+      const spots = () => rows.flat().map(g => [g.lab.x, g.lab.y]).join(' '), rest = spots(); settle(); check('then they stay put', spots() === rest);
+      const pet = near[23]; mouse.x = pet.lab.x + 5; mouse.y = pet.lab.y + 5; const px = pet.lab.x, py = pet.lab.y;
+      near.slice(12, 20).forEach(lift); step(40); check('the label under the mouse waits', pet.lab.x === px && pet.lab.y === py); mouse.x = -99;
+    }
 
     // moving things with the pointer
     S.bag = []; G = []; relabel(); S.gear = {}; cachedStats = null;

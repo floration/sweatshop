@@ -1401,7 +1401,7 @@ function lay(it, sx, sy, now) {
   }
 }
 function drop(it, x = FW * 0.5, y = H * 0.4) { lay(it, x, y); }
-function lift(g) { unlabel(g); const i = G.indexOf(g); if (i >= 0) G.splice(i, 1); refill = true; }
+function lift(g) { unlabel(g); const i = G.indexOf(g); if (i >= 0) G.splice(i, 1); refill = true; settleIn = settleIn || SETTLE; }
 function pickUp(g) {
   if (collect(g.it)) { lift(g); return true; }
   return say('Your bag is full');
@@ -1411,6 +1411,8 @@ function pickUp(g) {
 // nearest free one, upwards first, so a big haul piles up. What doesn't fit stays buried
 // until there is room, best things on top.
 let rows = [], small = false, refill = false, shown = 0;
+const SETTLE = 0.25;                                    // seconds between a pickup and the pile closing up
+let settleIn = 0;
 const hideAt = [0, 1, 2];
 const visible = it => S.filter === 0 || (it.t === 'c' ? S.filter < 2 : rarOf(it) >= hideAt[S.filter]);
 const BIG = 24, TINY = 15;                              // nominal label text sizes
@@ -1426,7 +1428,7 @@ function relabel() {
   small = small ? n > room * 0.6 : n > room;
   rows = Array.from({ length: Math.max(1, Math.floor((H - TOP - FLOOR_BAR) / rowH())) }, () => []);
   for (const g of G) g.lab = null;
-  shown = 0; refill = true;
+  shown = 0; refill = true; settleIn = 0;
   relabelled = n;
 }
 let relabelled = 0;
@@ -1473,7 +1475,25 @@ function landed(g) {
     low = G.find(o => o.lab && rarOf(o.it) < r) || null;
   }
 }
-function unbury() {
+// Something left the pile: labels that had to sit away from their item look for a closer spot,
+// farthest first, until nobody can improve. The one under the mouse stays put.
+const strayed = g => Math.abs(g.lab.y + rowH() / 2 - g.y * H) + Math.abs(g.lab.x + g.lab.w / 2 - g.x * FW);
+function settle() {
+  const hot = mouse.mode === 'pop' ? null : labelAt(mouse.x, mouse.y);
+  for (let pass = 0, moved = true; moved && pass < 6; pass++) {
+    moved = false;
+    const all = rows.flat().filter(g => g !== hot).map(g => [strayed(g), g]).sort((a, b) => b[0] - a[0]);
+    for (const [, g] of all) {
+      const old = g.lab;
+      unlabel(g); place(g);                                 // its old spot is free again, so this never ends up worse
+      if (g.lab.x === old.x && g.lab.y === old.y) { g.lab = Object.assign(old, { row: g.lab.row }); continue; }
+      moved = true;
+      if (!calm) { g.lab.dx = old.x + (old.dx || 0) - g.lab.x; g.lab.dy = old.y + (old.dy || 0) - g.lab.y; }
+    }
+  }
+}
+function unbury(dt) {
+  if (settleIn > 0) { settleIn -= dt; if (settleIn > 0) return; settleIn = 0; settle(); }
   if (!refill) return;
   refill = false;
   const n = G.reduce((k, g) => k + (g.t >= 1 && visible(g.it) ? 1 : 0), 0);
@@ -1497,7 +1517,7 @@ function frame(dt) {
   }
   if (haul.n && !chain.on && mouse.mode !== 'pop' && performance.now() - haul.at > 1300) showHaul();
   if (!small && G.length - relabelled > 20) { const n = G.filter(g => g.t >= 1 && visible(g.it)).length; if (n > roomFor()) relabel(); }
-  unbury();
+  unbury(dt);
 
   cx.setTransform(dpr, 0, 0, dpr, 0, 0);
   cx.imageSmoothingEnabled = false;
@@ -1550,9 +1570,16 @@ function frame(dt) {
   const h = rowH() - 2, base = Math.round((h + capPx(small ? TINY : BIG)) / 2);
   for (const row of rows) for (const g of row) {
     const l = g.lab, r = rarOf(g.it), col = colorOf(g.it);
-    if (r >= 4) { cx.fillStyle = col; cx.fillRect(l.x - 2, l.y - 2, l.w + 4, h + 4); }
-    cx.fillStyle = g === hot ? '#3b3059' : INK; cx.fillRect(l.x, l.y, l.w, h);
-    cx.fillStyle = col; cx.fillText(l.text, l.x + (small ? 5 : 8), l.y + base);
+    let x = l.x, y = l.y;
+    if (l.dx || l.dy) {                                       // sliding over to a closer spot
+      const k = Math.exp(-dt * 18);
+      l.dx *= k; l.dy *= k;
+      if (Math.abs(l.dx) + Math.abs(l.dy) < 1) l.dx = l.dy = 0;
+      x += Math.round(l.dx); y += Math.round(l.dy);
+    }
+    if (r >= 4) { cx.fillStyle = col; cx.fillRect(x - 2, y - 2, l.w + 4, h + 4); }
+    cx.fillStyle = g === hot ? '#3b3059' : INK; cx.fillRect(x, y, l.w, h);
+    cx.fillStyle = col; cx.fillText(l.text, x + (small ? 5 : 8), y + base);
   }
   cv.style.cursor = held ? 'grabbing' : hot || mouse.x >= FW ? 'pointer' : 'default';
   if (flash > 0) { flash -= dt; cx.strokeStyle = COIN_COLOR; cx.lineWidth = Math.max(0, flash) * 80 + 1; cx.strokeRect(0, 0, FW, H); }   // a gold frame that thins out
