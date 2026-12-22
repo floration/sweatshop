@@ -5,41 +5,41 @@ const SLOTS = {   // slot id: name, kind of gear, place on the doll in cells (x 
   ring1: ['Ring', 'ring', 3, 0.35, 1, 1], ring2: ['Ring', 'ring', 3, 1.75, 1, 1],
   hands: ['Hands', 'hands', 2.5, 3.2, 2, 2], feet: ['Feet', 'feet', 7.5, 3.2, 2, 2], belt: ['Belt', 'belt', 5, 5.8, 2, 1],
 };
-// The last number, if there is one, is how thick a frame to cut off around the icon.
-// The first 23 ids are older than these icons, save files use them.
+// The picture is art/g_<id>.png, 32 pixels per bag cell. Some ids are older than what they name
+// now, save files use them.
 const BASES = [
-  ['plng', 'Spiky Ball Stick', 'weapon', 2, 3, '3/15'],
-  ['self', 'Very Long Stick', 'weapon', 2, 3, '3/16'],
-  ['foam', 'Overcompensator', 'weapon', 2, 3, '3/9'],
-  ['bagu', 'Stale Loaf', 'weapon', 2, 2, '3/41'],
-  ['shiv', 'Regular Sword', 'weapon', 2, 2, '3/10'],
-  ['bow', 'Bow, No Refunds', 'weapon', 2, 3, '3/11'],
-  ['axe', 'Borrowed Axe', 'weapon', 2, 2, '2/38'],
-  ['axe2', 'Axe With a Spare', 'weapon', 2, 3, '1/18', 5],
-  ['shov', 'Shovel', 'weapon', 2, 3, '3/56'],
-  ['rod', 'Fishing Rod', 'weapon', 2, 3, '3/55'],
-  ['lid', 'Pot Lid', 'off', 2, 2, '2/23'],
-  ['pizz', 'Shield', 'off', 2, 2, '3/12'],
-  ['lapt', 'Unread Book', 'off', 2, 2, '3/20'],
-  ['door', 'Entire Door', 'off', 2, 3, '2/30'],
-  ['cone', 'Horny Helmet', 'head', 2, 2, '2/20'],
-  ['buck', 'Bucket With a View', 'head', 2, 2, '3/13'],
-  ['prop', 'Crusty Crusader Hat', 'head', 2, 2, '2/22'],
-  ['gogg', 'Viking Goggles', 'head', 2, 2, '2/21'],
-  ['robe', 'Framed Chainmail', 'body', 2, 3, '1/24'],
-  ['vest', 'Cowhide, Mostly Cow', 'body', 2, 3, '2/11'],
-  ['cbox', 'Just a Barrel', 'body', 2, 3, '1/15', 4],
-  ['mitt', 'Left Gauntlet', 'hands', 2, 2, '3/14'],
-  ['fing', 'Arm Tube', 'hands', 2, 2, '1/21', 5],
-  ['fann', 'Fanny Pack', 'belt', 2, 1, '3/33'],
-  ['cord', 'Coin Purse', 'belt', 2, 1, '3/8'],
-  ['clog', 'Fish Slippers', 'feet', 2, 2, '3/47'],
-  ['sand', 'Shoebox', 'feet', 2, 2, '2/60'],
-  ['cand', 'Ring, Probably Glass', 'ring', 1, 1, '3/64'],
-  ['zipt', 'Square Ring', 'ring', 1, 1, '2/13'],
-  ['lany', 'Compass on a Hook', 'neck', 1, 1, '2/45'],
-  ['cloc', 'Wall Clock on a Chain', 'neck', 1, 1, '1/33'],
-].map(([id, name, kind, w, h, art, inset]) => ({ id, name, kind, w, h, art, inset }));
+  ['plng', 'Spiky Ball Stick', 'weapon', 2, 3],
+  ['self', 'Very Long Stick', 'weapon', 2, 3],
+  ['foam', 'Overcompensator', 'weapon', 2, 3],
+  ['bagu', 'Stale Loaf', 'weapon', 2, 2],
+  ['shiv', 'Regular Sword', 'weapon', 2, 2],
+  ['bow', 'Bow, No Refunds', 'weapon', 2, 3],
+  ['axe', 'Borrowed Axe', 'weapon', 2, 2],
+  ['axe2', 'Axe With a Spare', 'weapon', 2, 3],
+  ['shov', 'Shovel', 'weapon', 2, 3],
+  ['rod', 'Fishing Rod', 'weapon', 2, 3],
+  ['lid', 'Pot Lid', 'off', 2, 2],
+  ['pizz', 'Shield', 'off', 2, 2],
+  ['lapt', 'Unread Book', 'off', 2, 2],
+  ['door', 'Entire Door', 'off', 2, 3],
+  ['cone', 'Horny Helmet', 'head', 2, 2],
+  ['buck', 'Bucket With a View', 'head', 2, 2],
+  ['prop', 'Crusty Crusader Hat', 'head', 2, 2],
+  ['gogg', 'Viking Goggles', 'head', 2, 2],
+  ['robe', 'Breezy Chainmail', 'body', 2, 3],
+  ['vest', 'Cowhide, Mostly Cow', 'body', 2, 3],
+  ['cbox', 'Just a Barrel', 'body', 2, 3],
+  ['mitt', 'Left Gauntlet', 'hands', 2, 2],
+  ['fing', 'Arm Tube', 'hands', 2, 2],
+  ['fann', 'Fanny Pack', 'belt', 2, 1],
+  ['cord', 'Coin Purse', 'belt', 2, 1],
+  ['clog', 'Fish Slippers', 'feet', 2, 2],
+  ['sand', 'Shoebox', 'feet', 2, 2],
+  ['cand', 'Ring, Probably Glass', 'ring', 1, 1],
+  ['zipt', 'Square Ring', 'ring', 1, 1],
+  ['lany', 'Compass on a Hook', 'neck', 1, 1],
+  ['cloc', 'Wall Clock on a Chain', 'neck', 1, 1],
+].map(([id, name, kind, w, h]) => ({ id, name, kind, w, h }));
 const BASE = Object.fromEntries(BASES.map(b => [b.id, b]));
 
 // key, front name, back name, text (# is the number), size at level 1, biggest allowed value
@@ -69,25 +69,15 @@ const UNIQUE = {
   hands: ['Hands of the Snack God', 'Permanently orange.'], feet: ['Boots of Not Going Outside', 'Zero miles on them.'], belt: ['The Load Bearer', 'Do not remove.'],
 };
 const ORBS = [
-  ['redo', 'Orb of Do-Over', 2, 'Rerolls every bonus on a piece of gear.', '1/62', 58],
-  ['more', 'Shard of Extra', 3, 'Raises gear one rarity and adds a bonus. Stops at legendary.', '3/6', 30],
-  ['yolo', 'Orb of Bad Ideas', 4, 'Two rarities up, or it turns into a toadstool. Coin flip.', '1/57', 12],
-].map(([id, name, rar, flavor, art, weight]) => ({ id, name, rar, flavor, art, weight }));
+  ['redo', 'Orb of Do-Over', 2, 'Rerolls every bonus on a piece of gear.', 58],
+  ['more', 'Shard of Extra', 3, 'Raises gear one rarity and adds a bonus. Stops at legendary.', 30],
+  ['yolo', 'Orb of Bad Ideas', 4, 'Two rarities up, or it turns into a toadstool. Coin flip.', 12],
+].map(([id, name, rar, flavor, weight]) => ({ id, name, rar, flavor, weight }));
 const ORB = Object.fromEntries(ORBS.map(o => [o.id, o]));
-const COINS = icon('3/4');
 
 // ---- an item: { t: g gear, m trinket, o orb, c coins;  id;  n stack;  r rarity;  a [[affix, value]];  s seed;  l level }
-// Pictures are used at their own size everywhere: gear that is 2 x 2 or more is drawn double.
-const artCache = {};
-function artOf(it) {
-  const key = it.t + it.id;
-  if (!artCache[key]) {
-    let img = it.t === 'm' ? ITEM[it.id].img : it.t === 'c' ? COINS : it.t === 'o' ? icon(ORB[it.id].art) : null;
-    if (!img) { const b = BASE[it.id]; img = b.inset ? cut(icon(b.art), b.inset) : icon(b.art); if (b.h > 1) img = grow(img, 2); }
-    artCache[key] = { img, url: img.toDataURL() };
-  }
-  return artCache[key];
-}
+// Pictures are used at their own size everywhere.
+const artOf = it => { const n = it.t === 'm' ? 'i_' + it.id : it.t === 'c' ? 'o_coin' : it.t + '_' + it.id; return { img: pic(n), url: url(n) }; };
 const sizeOf = it => it.t === 'g' ? [BASE[it.id].w, BASE[it.id].h] : [1, 1];
 const rarOf = it => it.t === 'g' ? it.r : it.t === 'm' ? ITEM[it.id].rar : it.t === 'o' ? ORB[it.id].rar : 0;
 const colorOf = it => it.t === 'c' ? COIN_COLOR : it.t === 'o' ? ORB_COLOR : RARITY[rarOf(it)].color;
@@ -135,13 +125,10 @@ function cleanItem(o) {
   return it;
 }
 
-// You: someone in a hood, with your hat, weapon and off hand. 56 x 56, shown at a multiple.
-const FACE = icon('3/36');
+// You: a dead thing in a hood, with your hat, weapon and off hand. 136 x 168.
 function drawHero(g, gear) {
-  const small = s => { const b = BASE[gear[s].id]; return b.inset ? cut(icon(b.art), b.inset) : icon(b.art); };
-  g.clearRect(0, 0, 56, 56);
-  g.drawImage(FACE, 12, 24);
-  if (gear.head) g.drawImage(small('head'), 12, 14);
-  if (gear.weapon) g.drawImage(small('weapon'), -3, 24);
-  if (gear.off) g.drawImage(small('off'), 29, 25);
+  const at = (s, x, y) => { if (gear[s]) { const p = artOf(gear[s]).img; g.drawImage(p, Math.round(x - p.width / 2), Math.round(y - p.height / 2)); } };
+  tile(g, pic('t_ember'), 0, 0, 136, 168);
+  g.drawImage(pic('reaper'), 0, 0);
+  at('head', 68, 64); at('weapon', 24, 110); at('off', 106, 122);
 }

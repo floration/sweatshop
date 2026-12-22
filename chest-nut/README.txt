@@ -26,11 +26,13 @@ CONTROLS
   Gamble        gold for a random piece of gear
 
 ART, FONT AND COLORS
-  All pictures, frames and buttons are from "Free Medieval Fantasy UI Pack" by
-  Kibyra (free for personal and commercial use, no redistributing the files as
-  they are). The build reads uploads\Free_Medieval_Fantasy_UI_Pack.zip, moves the
-  icons named in src\ onto the palette and embeds only those. "build.bat look"
-  draws numbered sheets in obj\look1.png to look3.png for picking others.
+  Everything is prerendered 3D, the way 1997 did it: tools\render.py models every
+  chest, skull, gargoyle, stone frame and item in Blender, then dithers the
+  renders onto the palette and saves them in art\. The build embeds art\ as is,
+  so Blender is only needed to change a picture:
+    blender -b -P tools\render.py -- items       (or chests, ui, tiles)
+  The vial in the header fills up until the next chest. The skull fills with
+  blood until the next level.
   The font is Optimus Princeps SemiBold (DEFAULT_FONT at the top of src\dev.js).
   F1 or the Dev button changes size, spacing and capitals while the game runs.
   Drop a .ttf, .otf or .zip on the page to try another font until you reload, or
@@ -57,5 +59,4 @@ NOTES
   first version carry over.
   Edit the files in src\, then run build.bat: it folds them into index.html,
   runs test\test.js in headless Chrome or Edge, and puts screenshots in
-  obj\shots\. Trinkets live in src\data.js, gear in src\gear.js, art in
-  src\art.js.
+  obj\shots\. Trinkets live in src\data.js, gear in src\gear.js.

@@ -111,14 +111,14 @@ function showTab() {
     const c = document.createElement('canvas'); c.width = c.height = 32;
     const g = c.getContext('2d'); g.imageSmoothingEnabled = false;
     if (lvl === 'none') g.globalAlpha = 0.45;
-    g.drawImage(CHESTS[lvl === 'gold' ? 4 : 0].shut, 0, 2, 32, 29);
+    g.drawImage(pic(lvl === 'gold' ? 'small4' : 'small0'), 0, 4, 32, 25);
     $('icon').href = c.toDataURL();
   }
 }
 function showClock() {
   const left = Math.ceil((CHEST_MS - S.acc) / 1000);
   $('nextText').textContent = `Next chest ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`;
-  $('nextBar').style.width = S.acc / CHEST_MS * 100 + '%';
+  $('nextBar').style.clipPath = `inset(${(57 - 47 * S.acc / CHEST_MS).toFixed(1)}px 0 0)`;     // the vial fills over a minute
   $('open').textContent = 'Tab open ' + span(S.openMs);
 }
 let awayGain = 0, awayTimer = 0;
@@ -390,7 +390,9 @@ function checkBrags() {
 
 // ---------------------------------------------------------------- the ground and the chest tower
 const cv = $('field'), cx = cv.getContext('2d');
-let W = 0, H = 0, dpr = 0, FW = 0, back = null, CS = 3, CW = 60, CH = 45, flash = 0;
+let W = 0, H = 0, dpr = 0, FW = 0, back = null, box = 'chest', CW = 60, CH = 45, flash = 0;
+const SPINE = 20;                                      // the backbone between the ground and the chests, plus some air
+const boxPic = (c, open) => pic(box + c.pal + (open ? 'o' : ''));
 let stack = [];                                        // chests you can see, bottom one first
 const bits = [], chain = { on: false, t: 0, n: 0 };
 const mouse = { x: -99, y: -99, mode: '', t: 0, n: 0 };
@@ -403,9 +405,9 @@ function resize() {
   const first = !W;
   W = w; H = h; dpr = d;
   cv.width = Math.round(w * d); cv.height = Math.round(h * d);
-  CS = w > 700 ? 3 : 2; CW = CHEST.width * CS; CH = CHEST.height * CS;
-  FW = W - CW - 16;
-  $('yard').style.setProperty('--shaft', CW + 16 + 'px');
+  box = w > 560 ? 'chest' : 'small'; CW = pic(box + 0).width; CH = pic(box + 0).height - 2;
+  FW = W - CW - SPINE - 6;
+  $('yard').style.setProperty('--shaft', W - FW + 'px');
   cell = innerWidth >= 1700 && innerHeight >= 900 ? 40 : 32; document.documentElement.style.setProperty('--c', cell + 'px');
   drawBack();
   stack = [];
@@ -414,31 +416,21 @@ function resize() {
   relabel(); bagDirty = true;
 }
 function drawBack() {
-  const w = Math.ceil(W / 2), h = Math.ceil(H / 2), f = Math.floor(FW / 2);
-  let seed = 11;
-  const r = n => (seed = (seed * 16807) % 2147483647) % n;
-  // floorboards out of the pack's plank tile, laid three times: lit, dim and dark
-  const board = crop(WOOD, 2, 2, 20, 20), shift = Array.from({ length: Math.ceil(h / 20) }, () => r(60));
-  const [lit, dim, dark] = [0.68, 0.52, 0.4].map(k => {
-    const c = blank(w, h), g = c.getContext('2d'), b = shade(board, k);
-    shift.forEach((s, i) => {
-      for (let x = -s; x < w; x += 20) g.drawImage(b, x, i * 20);
-      g.fillStyle = INK;
-      for (let x = -s; x < w; x += 100) g.fillRect(x, i * 20, 1, 20);
-    });
-    return g.getImageData(0, 0, w, h);
-  });
-  const to = new Uint32Array(lit.data.buffer), a = new Uint32Array(dim.data.buffer), b = new Uint32Array(dark.data.buffer);
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-    const d = Math.hypot((x - f / 2) / f, (y - h * 0.55) / h) + (r(100) - 50) / 900;
-    if (d > 0.3) to[y * w + x] = (d > 0.48 ? b : a)[y * w + x];
-  }
-  back = blank(w, h);
+  back = blank(W, H);
   const g = back.getContext('2d');
-  g.putImageData(lit, 0, 0);
-  g.fillStyle = INK; g.fillRect(f, 0, w - f, h);                             // the shaft the chests stand in
-  const post = crop(DARK, 1, 2, 3, 20);
-  for (let y = 0; y < h; y += 20) g.drawImage(post, f, y);
+  tile(g, pic('t_floor'), 0, 0, W, H);
+  // torchlight: every palette color at every brightness is looked up once, steps are dithered
+  const STEPS = 24, at = new Map(RGB.map((_, i) => [bits32(i), i])), dim = [];
+  for (let s = 0; s <= STEPS; s++) { const k = s / STEPS * 1.1; dim.push(RGB.map(c => bits32(nearest(c[0] * k * 1.06, c[1] * k * 0.98, c[2] * k * 0.9)))); }
+  const im = g.getImageData(0, 0, W, H), px = new Uint32Array(im.data.buffer);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const d = Math.hypot((x - FW / 2) / (FW * 0.62), (y - H * 0.55) / (H * 0.62)), i = y * W + x;
+    const k = x >= FW ? 0.24 : Math.max(0.2, 0.92 - d * d * 0.75);
+    px[i] = dim[Math.max(0, Math.min(STEPS, Math.floor(k * STEPS + BAYER[(y & 3) * 4 + (x & 3)] / 16)))][at.get(px[i])];
+  }
+  g.putImageData(im, 0, 0);
+  const s = pic('spine');
+  for (let y = 0; y < H; y += s.height) g.drawImage(s, FW, y);
 }
 
 // the tower always reaches out of the top of the screen if there are enough chests
@@ -457,10 +449,10 @@ function pop(i) {
   if (!c || S.wait <= 0) return false;
   stack.splice(i, 1);
   popSound();
-  const x = FW + 8 + CW / 2, y = clamp(c.y + CH / 2, 10, H);
+  const x = FW + SPINE + CW / 2, y = clamp(c.y + CH / 2, 10, H);
   for (let k = 0; k < 9 && bits.length < 500; k++)
     bits.push({ x, y, vx: -rnd(420) + 120, vy: -rnd(340) - 40, s: 3 + Math.floor(rnd(5)), c: pick(CHEST_BITS[c.pal]), t: 0.4 + rnd(0.5) });
-  if (bits.length < 500) bits.push({ x, y, vx: -rnd(260) - 40, vy: -rnd(260) - 120, img: CHESTS[c.pal].open, t: 0.7 });    // the empty one tumbles off
+  if (bits.length < 500) bits.push({ x, y, vx: -rnd(260) - 40, vy: -rnd(260) - 120, img: pic(`small${c.pal}o`), t: 0.7 });    // the empty one tumbles off
   loot(c.pal === 4, x, y);
   fill();
   return true;
@@ -604,7 +596,7 @@ function frame(dt) {
 
   cx.setTransform(dpr, 0, 0, dpr, 0, 0);
   cx.imageSmoothingEnabled = false;
-  cx.drawImage(back, 0, 0, back.width * 2, back.height * 2);
+  cx.drawImage(back, 0, 0);
 
   // things lying on the ground, then the ones in the air
   for (const g of [...G]) {
@@ -634,16 +626,18 @@ function frame(dt) {
     if (c.y >= rest) { if (c.vy > 60) c.jig = Math.min(1, c.vy / 900); c.y = rest; c.vy = 0; }
     c.jig = Math.max(0, c.jig - dt * 7);
     floor = c.y;
-    const q = Math.round(c.jig * 2 * CS);
-    if (c.y > -CH) cx.drawImage(CHESTS[c.pal].shut, FW + 8 - (q >> 1), Math.round(c.y) + q, CW + q, CH - q);
-    if (i === over && mouse.x < W) { cx.strokeStyle = COIN_COLOR; cx.lineWidth = 3; cx.strokeRect(FW + 8 - 1.5, Math.round(c.y) + 1.5, CW + 3, CH - 3); }
+    const q = Math.round(c.jig * 7);
+    if (c.y > -CH) cx.drawImage(boxPic(c), FW + SPINE - (q >> 1), Math.round(c.y) + q, CW + q, CH - q);
+    if (i === over && mouse.x < W) { cx.strokeStyle = '#c27638'; cx.lineWidth = 2; cx.strokeRect(FW + SPINE - 1, Math.round(c.y) + 1, CW + 2, CH - 2); }
   });
+  const maw = pic(box === 'chest' ? 'maw' : 'mawsmall');       // the thing that spits them out
+  cx.drawImage(maw, Math.round(FW + SPINE + CW / 2 - maw.width / 2), -Math.round(maw.height * 0.12));
 
   for (let i = bits.length - 1; i >= 0; i--) {
     const b = bits[i];
     b.t -= dt; b.vy += 1100 * dt; b.x += b.vx * dt; b.y += b.vy * dt;
     if (b.t <= 0) { bits[i] = bits[bits.length - 1]; bits.pop(); continue; }
-    if (b.img) { cx.drawImage(b.img, Math.round(b.x - b.img.width), Math.round(b.y - b.img.height), b.img.width * 2, b.img.height * 2); continue; }
+    if (b.img) { cx.drawImage(b.img, Math.round(b.x - b.img.width / 2), Math.round(b.y - b.img.height / 2)); continue; }
     cx.fillStyle = b.c; cx.fillRect(b.x | 0, b.y | 0, b.s, b.s);
   }
 
@@ -848,7 +842,7 @@ function showBag() {
   for (const s in SLOTS) {
     const it = S.gear[s], d = slotEls[s];
     if (it) d.innerHTML = `<img src="${artOf(it).url}" alt="${nameOf(it)}">`; else d.innerHTML = `<span>${SLOTS[s][0]}</span>`;
-    d.style.background = it ? RARITY[rarOf(it)].back : '';
+    d.style.setProperty('--rb', it ? RARITY[rarOf(it)].back : 'transparent');
     d.classList.toggle('fits', !!held && held.t === 'g' && BASE[held.id].kind === SLOTS[s][1]);
   }
   put($('coinText'), 'textContent', `${fmt(S.coins)} gold`);
@@ -902,16 +896,16 @@ function make(p) {
 // the monument, one drawn block per piece, newest on top
 const tw = $('tower'), tx = tw.getContext('2d');
 let fall = 0, scroll = 0;
-const SEG = 44, SHELF = RARITY.map((r, i) => i ? dye(WOOD, r.color, null) : WOOD);
-const HOUSE = icon('3/34'), TREE = icon('3/44');
+const SEG = 44;
 // what is behind the monument, from the ground up to space
-const SKY = ['#d1a36d', '#c77158', '#a76896', '#7b407e', '#5b3568', '#3a2a53', '#231f42', '#1a1f3d', '#010b12'];
+const SKY = ['#8c3638', '#672240', '#61234a', '#3a1935', '#3a2a53', '#231f42', '#1a1f3d', '#010b12', '#010b12'];
 const segCache = {};
 function segment(id) {
   if (segCache[id]) return segCache[id];
   const p = PIECE[id], c = blank(108, SEG), g = c.getContext('2d'), its = Object.keys(p.cost).map(k => ITEM[k]);
   const three = its.length === 1 ? [0, 0, 0] : its.length === 2 ? [0, 1, 0] : [1, 0, 2];
-  plate(g, SHELF[p.rar], 0, SEG - 12, 108, 12, 3);
+  g.drawImage(pic('shelf'), 0, SEG - 14);
+  g.fillStyle = INK; g.fillRect(50, SEG - 10, 8, 6); g.fillStyle = RARITY[p.rar].color; g.fillRect(51, SEG - 9, 6, 4);
   three.forEach((k, i) => { const t = trim(its[k].img); g.drawImage(t, 19 + i * 35 - (t.width >> 1), SEG - 12 - t.height); });   // standing on the shelf
   return segCache[id] = c;
 }
@@ -926,12 +920,13 @@ function drawTower(dt) {
   const t = Math.min(1, Math.log10(1 + up / 1000) / 4);   // goes dark on the way to space
   for (let i = 0; i < 6; i++) {
     tx.fillStyle = SKY[Math.min(SKY.length - 1, Math.round(t * (SKY.length - 1) + (5 - i) * 0.35))];
-    tx.fillRect(0, Math.floor(h * i / 6), w, h);
+    const y = Math.floor(h * i / 6);
+    tx.fillRect(0, y, w, h);
+    if (i) for (const [up, gap] of [[2, 2], [4, 2], [6, 4], [10, 8]]) for (let x = up % 4; x < w; x += gap) tx.fillRect(x, y - up, 1, 1);   // bands melt into each other
   }
   if (t > 0.5) { tx.fillStyle = PAPER; for (let i = 0; i < 40; i++) tx.fillRect((i * 37) % w, ((i * 53 + cam * 0.3) | 0) % h, 2, 2); }
   const g = h - 18 + cam;
-  tx.drawImage(TREE, -8, g - 30); tx.drawImage(HOUSE, w - 22, g - 30);
-  plate(tx, WOOD, -4, g, w + 8, 24, 3);
+  tx.drawImage(pic('graves'), 0, g - 20);
   for (let i = 0; i < n; i++) {
     let y = g - (i + 1) * SEG;
     if (y > h || y < -SEG * 4) continue;
@@ -959,11 +954,10 @@ for (const b of document.querySelectorAll('[data-tab]')) b.onclick = () => {
 };
 const put = (el, k, v) => { if (el[k] !== v) el[k] = v; };
 
-const ATTR_ICONS = ['3/1', '3/27', '3/14', '3/7'];
-const attrEls = ATTRS.map(([k, name, what], i) => {
+const attrEls = ATTRS.map(([k, name, what]) => {
   const d = document.createElement('div');
   d.className = 'attr';
-  d.innerHTML = `<img src="${icon(ATTR_ICONS[i]).toDataURL()}" alt=""><span>${name}</span><b></b><button aria-label="Add a point to ${name}">+</button><small>${what}</small>`;
+  d.innerHTML = `<img src="${url('v_' + k)}" alt=""><span>${name}</span><b></b><button aria-label="Add a point to ${name}">+</button><small>${what}</small>`;
   d.querySelector('button').onclick = e => {
     const n = Math.min(S.pts, e.shiftKey ? S.pts : 1);
     if (!n) return;
@@ -978,13 +972,13 @@ function showHero() {
   put($('lvl'), 'textContent', `Level ${S.lvl}`);
   put($('title'), 'textContent', RANKS[rankAt(peen())][1]);
   put($('size'), 'textContent', `${tall(peen())} e-peen`);
-  $('xp').querySelector('u').style.width = S.xp / need * 100 + '%';
-  put($('xp').lastChild, 'textContent', S.pts ? `${S.pts} point${S.pts > 1 ? 's' : ''} to spend` : `${fmt(S.xp)} / ${fmt(need)} XP`);
-  $('xp').lastChild.style.color = S.pts ? 'var(--husk)' : '';
+  $('xpBlood').style.clipPath = `inset(${(92 - 86 * S.xp / need).toFixed(1)}px 0 0)`;    // blood rises up the skull
+  put($('xp'), 'textContent', S.pts ? `${S.pts} point${S.pts > 1 ? 's' : ''} to spend` : `${fmt(S.xp)} / ${fmt(need)} XP`);
+  $('xp').style.color = S.pts ? 'var(--husk)' : '';
   ATTRS.forEach(([k], i) => {
     const b = attrEls[i].querySelector('button'), num = attrEls[i].querySelector('b');
     put(num, 'textContent', String(t[k]));
-    num.style.color = t[k] > S.attr[k] ? '#7cb6cb' : '';
+    num.style.color = t[k] > S.attr[k] ? '#231f42' : '';
  b.disabled = !S.pts; b.classList.toggle('go', S.pts > 0);
   });
   const lines = [['E-peen bonus', `+${t.pct + t.girth}%`], ['Second drop', `${t.dbl}%`], ['Golden chests', `${(GOLD_CHANCE * 100 * (1 + t.gc / 100)).toFixed(1)}%`], ['XP bonus', `+${t.xp}%`],
@@ -1030,7 +1024,7 @@ function showPeen() {
   });
 }
 
-const GOT = icon('3/25').toDataURL(), LOCKED = icon('3/30').toDataURL();
+const GOT = url('brag_on'), LOCKED = url('brag_off');
 const bragEls = BRAGS.map(b => {
   const d = document.createElement('div');
   d.innerHTML = `<img alt=""><span>${b.name}</span><small>${b.how}</small>`;
@@ -1062,24 +1056,22 @@ function drawCard() {
   const c = document.createElement('canvas'); c.width = 800; c.height = 450;
   const g = c.getContext('2d'), r = RANKS[rankAt(peen())];
   g.imageSmoothingEnabled = false;
-  g.fillStyle = '#2b2223'; g.fillRect(0, 0, 800, 450);
-  plate(g, grow(WOOD, 4), 500, 0, 300, 450, 12);
-  g.fillStyle = INK; g.fillRect(516, 91, 268, 268);
-  const hero = blank(56, 56);
+  tile(g, pic('t_slab'), 0, 0, 800, 450);
+  const hero = blank(136, 168);
   drawHero(hero.getContext('2d'), S.gear);
-  g.drawImage(hero, 538, 113, 224, 224);
-  plate(g, grow(trim(icon('2/14')), 2), 0, 0, 500, 450, 14);
-  g.fillStyle = '#2b2223'; g.fillRect(14, 14, 472, 422);
+  g.drawImage(hero, 500, 57, 272, 336);
+  border(g, pic('rope'), 492, 49, 288, 352, 8);
+  border(g, pic('frame'), 0, 0, 800, 450, 22);
   const line = (s, x, y, size, col) => { g.font = gameFont(size / DEV.size); g.fillStyle = col; g.fillText(cased(s), x, y, 460); };
-  g.drawImage(CHEST, 30, 34, CHEST.width * 2, CHEST.height * 2);
-  line('Chest Nut', 100, 68, 36, PAPER);
-  line(tall(peen()), 32, 180, 84, '#d3b56a');
-  line(r[1], 32, 232, 36, PAPER);
-  line('Taller than', 32, 272, 24, '#cbad91');
-  line(r[2], 32, 300, 24, '#cbad91');
-  line(`Level ${S.lvl}`, 32, 356, 24, '#8ab350');
-  line(`${fmt(S.popped)} chests popped`, 32, 384, 24, '#8ab350');
-  line(`(${S.maxWait}) at once`, 32, 412, 24, '#8ab350');
+  g.drawImage(pic('small0'), 34, 34);
+  line('Chest Nut', 106, 68, 36, PAPER);
+  line(tall(peen()), 40, 180, 84, '#d3b56a');
+  line(r[1], 40, 232, 36, PAPER);
+  line('Taller than', 40, 272, 24, '#cbad91');
+  line(r[2], 40, 300, 24, '#cbad91');
+  line(`Level ${S.lvl}`, 40, 350, 24, '#c77158');
+  line(`${fmt(S.popped)} chests popped`, 40, 378, 24, '#c77158');
+  line(`(${S.maxWait}) at once`, 40, 406, 24, '#c77158');
   return c;
 }
 $('card').onclick = () => drawCard().toBlob(b => {
@@ -1150,8 +1142,8 @@ function loop(now) {
 function start() {
   store.set(OWNER, me);
   load();
-  $('logo').src = grow(CHEST, 2).toDataURL();
-  $('coinPic').src = icon('3/7').toDataURL();
+  $('logo').src = url('small0');
+  $('coinPic').src = url('o_coin');
   resize();
   unpackGround(); relabel();
   showMute();
@@ -1172,4 +1164,4 @@ function start() {
   try { navigator.locks.request('chestnut.' + me, () => new Promise(() => {})).catch(() => {}); } catch {}
   requestAnimationFrame(loop);
 }
-devReady.then(start);
+const ready = Promise.all([devReady, artReady]).then(([ok]) => { start(); return ok; });

@@ -1,4 +1,4 @@
-// Everything you can find, build and brag about. Icons are 'sheet/number', see src/art.js.
+// Everything you can find, build and brag about.
 // Colors: only ones from tools/palette.txt. The build stops on any other.
 const RARITY = [   // back: what a slot is filled with behind the item
   { name: 'junk',      color: '#af9280', back: '#382a21', weight: 58 },
@@ -12,45 +12,45 @@ const INK = '#161314', PAPER = '#edf5f4', COIN_COLOR = '#dcd483', ORB_COLOR = '#
 const GOLD_WEIGHTS = [0, 0, 78, 17, 4.5, 0.5];   // golden chests never drop junk
 const GOLD_CHANCE = 0.02, SHINY_CHANCE = 0.006, SMUSH = 5, CHEST_MS = 60000, START_CHESTS = 100;
 
-// id, name, rarity, flavor, icon. The ids are what save files use, so they never change,
-// even where a different thing goes by that id now.
+// id, name, rarity, flavor. The picture is art/i_<id>.png. The ids are what save files use, so
+// they never change, even where a different thing goes by that id now.
 const ITEMS = [
-  ['fork', 'Free Hay', 0, 'Technically it is wheat. Nobody checked.', '3/45'],
-  ['sock', 'Left Bookend', 0, 'The right one is out there somewhere.', '2/33'],
-  ['batt', 'Empty Bottle', 0, 'Someone got here first.', '2/18'],
-  ['butt', 'Spare Cog', 0, 'Whatever it came out of is broken now.', '3/35'],
-  ['rcpt', 'Long Receipt', 0, 'One gum. Four feet of coupons.', '3/32'],
-  ['pebb', 'Questionable Toadstool', 0, 'Do not lick it again.', '3/48'],
-  ['bcap', 'Broken Heart', 0, 'Sorry, try again.', '3/2'],
-  ['mold', 'Blank Sign', 0, 'It means nothing.', '3/54'],
+  ['fork', 'Free Hay', 0, 'Technically it is wheat. Nobody checked.'],
+  ['sock', 'Left Bookend', 0, 'The right one is out there somewhere.'],
+  ['batt', 'Empty Bottle', 0, 'Someone got here first.'],
+  ['butt', 'Spare Cog', 0, 'Whatever it came out of is broken now.'],
+  ['rcpt', 'Long Receipt', 0, 'One gum. Four feet of coupons.'],
+  ['pebb', 'Questionable Toadstool', 0, 'Do not lick it again.'],
+  ['bcap', 'Broken Heart', 0, 'Sorry, try again.'],
+  ['mold', 'Blank Sign', 0, 'It means nothing.'],
 
-  ['duck', 'Someone\'s Beer', 1, 'They are coming back for it.', '3/42'],
-  ['key', 'Big Key', 1, 'Opens nothing. The chests were unlocked.', '3/29'],
-  ['marb', 'Cloudy Crystal Ball', 1, 'It sees another chest within the minute.', '3/21'],
-  ['sprg', 'Useless Lock', 1, 'It had one job.', '3/31'],
-  ['tape', 'Angry Quill', 1, 'Per my last scroll.', '3/58'],
-  ['dice', 'Floor Steak', 1, 'Five hour rule.', '3/46'],
-  ['soup', 'Mystery Potion', 1, 'The label says POTION?', '3/19'],
+  ['duck', 'Someone\'s Beer', 1, 'They are coming back for it.'],
+  ['key', 'Big Key', 1, 'Opens nothing. The chests were unlocked.'],
+  ['marb', 'Cloudy Crystal Ball', 1, 'It sees another chest within the minute.'],
+  ['sprg', 'Useless Lock', 1, 'It had one job.'],
+  ['tape', 'Angry Quill', 1, 'Per my last scroll.'],
+  ['dice', 'Floor Steak', 1, 'Five hour rule.'],
+  ['soup', 'Mystery Potion', 1, 'The label says POTION?'],
 
-  ['toot', 'Big Ruby', 2, 'Tastes like glass.', '3/5'],
-  ['disc', 'Stuck Hourglass', 2, 'You have been here a while.', '3/59'],
-  ['eye', 'Map of Here', 2, 'You are here. That is all it knows.', '3/37'],
-  ['hat', 'Pocket Anvil', 2, 'Goodbye, pocket.', '3/38'],
-  ['trop', 'Tiny Trophy', 2, 'For participation in being alive.', '1/53'],
-  ['magn', 'Shot Heart', 2, 'Cupid was aiming for someone else.', '3/3'],
+  ['toot', 'Big Ruby', 2, 'Tastes like glass.'],
+  ['disc', 'Stuck Hourglass', 2, 'You have been here a while.'],
+  ['eye', 'Map of Here', 2, 'You are here. That is all it knows.'],
+  ['hat', 'Pocket Anvil', 2, 'Goodbye, pocket.'],
+  ['trop', 'Tiny Trophy', 2, 'For participation in being alive.'],
+  ['magn', 'Shot Heart', 2, 'Cupid was aiming for someone else.'],
 
-  ['skul', 'Some Guy\'s Skull', 3, 'He is not using it.', '3/57'],
-  ['lava', 'Loose Fire', 3, 'Put it back.', '3/22'],
-  ['lasr', 'Bit of Lightning', 3, 'Struck twice. Kept the receipt.', '3/24'],
-  ['vhs', 'Forever Icicle', 3, 'Has not melted since you opened the tab.', '3/23'],
+  ['skul', 'Some Guy\'s Skull', 3, 'He is not using it.'],
+  ['lava', 'Loose Fire', 3, 'Put it back.'],
+  ['lasr', 'Bit of Lightning', 3, 'Struck twice. Kept the receipt.'],
+  ['vhs', 'Forever Icicle', 3, 'Has not melted since you opened the tab.'],
 
-  ['scis', 'Dragon Head', 4, 'The rest is still looking for it.', '3/61'],
-  ['moon', 'An Actual Star', 4, 'They want it back.', '3/25'],
-  ['crwn', 'Actual Crown', 4, 'King of leaving tabs open.', '3/63'],
+  ['scis', 'Dragon Head', 4, 'The rest is still looking for it.'],
+  ['moon', 'An Actual Star', 4, 'They want it back.'],
+  ['crwn', 'Actual Crown', 4, 'King of leaving tabs open.'],
 
-  ['sok2', 'The Other Bookend', 5, 'It was in a chest this whole time.', '2/34'],
-  ['gnut', 'A Smaller, Better Chest', 5, 'It was inside the chest. You nutted.', '3/53'],
-].map(([id, name, rar, flavor, art], i) => ({ i, id, name, rar, flavor, img: icon(art), url: icon(art).toDataURL() }));
+  ['sok2', 'The Other Bookend', 5, 'It was in a chest this whole time.'],
+  ['gnut', 'A Smaller, Better Chest', 5, 'It was inside the chest. You nutted.'],
+].map(([id, name, rar, flavor], i) => ({ i, id, name, rar, flavor, img: pic('i_' + id), url: url('i_' + id) }));
 const ITEM = Object.fromEntries(ITEMS.map(it => [it.id, it]));
 const BY_RAR = RARITY.map((_, r) => ITEMS.filter(it => it.rar === r));
 

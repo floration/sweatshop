@@ -1,5 +1,5 @@
 // Only bundled into obj/test.html, never into the game. The scene comes from the #hash.
-devReady.then(async ok => {
+ready.then(async ok => {
   const scene = location.hash.slice(1), log = [], check = (n, c) => log.push((c ? 'ok   ' : 'FAIL ') + n);
   const click = t => document.querySelector(`[data-tab=${t}]`).click();
   const step = n => { for (let i = 0; i < n; i++) frame(0.016); };
@@ -60,7 +60,7 @@ devReady.then(async ok => {
     const d = document.createElement('div');
     d.style.cssText = 'position:fixed;inset:0;z-index:9;background:#2b2223;padding:10px;display:flex;flex-wrap:wrap;gap:14px;align-items:center;align-content:flex-start';
     const all = BASES.map(b => ({ t: 'g', id: b.id })).concat(ORBS.map(o => ({ t: 'o', id: o.id })), ITEMS.map(i => ({ t: 'm', id: i.id })), { t: 'c' });
-    d.innerHTML = all.map(i => `<img src="${artOf(i).url}" style="width:96px">`).concat(CHESTS.map(c => `<img src="${c.shut.toDataURL()}" style="width:72px"><img src="${c.open.toDataURL()}" style="width:72px">`)).join(''); document.body.append(d);
+    d.innerHTML = all.map(i => `<img src="${artOf(i).url}">`).join(''); document.body.append(d);
   }
   bagDirty = dirty = true; showUI(1e9);
   if (scene === 'self') {
@@ -71,17 +71,15 @@ devReady.then(async ok => {
         const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
         for (let i = 0; i < d.length; i += 4) if (d[i + 3]) { const h = '#' + [d[i], d[i + 1], d[i + 2]].map(v => v.toString(16).padStart(2, '0')).join(''); if (d[i + 3] < 255 || !known.has(h)) odd.add(what + ' ' + h); }
       };
-      scan('ground', back); for (const k in SHEET) scan(k, icon(k)); CHESTS.forEach(c => { scan('chest', c.shut); scan('open chest', c.open); });
-      for (const b of BASES) scan(b.id, artOf({ t: 'g', id: b.id }).img);
-      for (const o of ORBS) scan(o.id, artOf({ t: 'o', id: o.id }).img);
-      scan('coin', artOf({ t: 'c', id: 'coin' }).img); PIECES.forEach(p => scan(p.id, segment(p.id)));
+      scan('ground', back); for (const k in FILES) { const p = pic(k), c = blank(p.width, p.height); c.getContext('2d').drawImage(p, 0, 0); scan(k, c); }
+      PIECES.forEach(p => scan(p.id, segment(p.id)));
       drawHero($('body').getContext('2d'), S.gear); scan('portrait', $('body')); drawTower(0); scan('tower', tw);
       check('all art is on the palette' + (odd.size ? ': ' + [...odd].slice(0, 8).join(', ') : ''), !odd.size);
     }
     for (const f of fontList) log.push(`     ${f.bad ? 'BROKEN ' : ''}${f.id} = ${f.name}, capitals ${f.cap.toFixed(2)}${f.missing ? ', missing ' + f.missing : ''}`);
     { const start = DEV.font, one = fontList[fontList.length - 1]; await choose(one); check('picking a font sticks', gameFace.pick === one && JSON.parse(localStorage.getItem(DEV_KEY)).font === one.id); await choose(fontList.find(f => f.id === start) || fontList[0]); }
     check('30 trinkets, no two look alike', ITEMS.length === 30 && new Set(ITEMS.map(i => i.url)).size === 30);
-    check('gear fits its cells', BASES.every(b => { const a = artOf({ t: 'g', id: b.id }).img; return a.width <= b.w * 32 && a.height <= b.h * 32; }));
+    check('gear fits its cells', BASES.every(b => { const a = artOf({ t: 'g', id: b.id }).img; return a.width === b.w * 32 && a.height === b.h * 32; }));
     check('every trinket is used by a piece', ITEMS.every(i => PIECES.some(p => p.cost[i.id])));
     check('every slot has gear', Object.values(SLOTS).every(s => BASES.some(b => b.kind === s[1] && b.w <= s[4] && b.h <= s[5])));
     check('starts with 100', S.wait === 100 && document.title.startsWith('(100)'));
@@ -111,15 +109,16 @@ devReady.then(async ok => {
     // labels close up around the items that are left
     {
       mouse.x = -99; G = []; relabel();
-      for (let i = 0; i < 24; i++) { lay({ t: 'm', id: ITEMS[i].id, n: 1 }, 0, 0, true); const g = G[G.length - 1]; g.x = 0.5; g.y = 0.5; }
+      for (let i = 0; i < 16; i++) { lay({ t: 'm', id: ITEMS[i].id, n: 1 }, 0, 0, true); const g = G[G.length - 1]; g.x = 0.5; g.y = 0.5; }
       step(3);
       const far = () => rows.flat().reduce((n, g) => n + strayed(g), 0), near = rows.flat().sort((a, b) => strayed(a) - strayed(b));
-      near.slice(0, 12).forEach(lift);
+      check('the whole test pile is labelled', near.length === 16);     // a buried one would come up and skew the distances
+      near.slice(0, 8).forEach(lift);
       const was = far(), left = shown; step(40);
       check(`labels move back to their items (${Math.round(was / left)} to ${Math.round(far() / left)} px away)`, shown === left && far() < was * 0.7 && labelsOk());
       const spots = () => rows.flat().map(g => [g.lab.x, g.lab.y]).join(' '), rest = spots(); settle(); check('then they stay put', spots() === rest);
-      const pet = near[23]; mouse.x = pet.lab.x + 5; mouse.y = pet.lab.y + 5; const px = pet.lab.x, py = pet.lab.y;
-      near.slice(12, 20).forEach(lift); step(40); check('the label under the mouse waits', pet.lab.x === px && pet.lab.y === py); mouse.x = -99;
+      const pet = near[15]; mouse.x = pet.lab.x + 5; mouse.y = pet.lab.y + 5; const px = pet.lab.x, py = pet.lab.y;
+      near.slice(8, 13).forEach(lift); step(40); check('the label under the mouse waits', pet.lab.x === px && pet.lab.y === py); mouse.x = -99;
     }
 
     // moving things with the pointer

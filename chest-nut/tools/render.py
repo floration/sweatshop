@@ -1,0 +1,773 @@
+# Renders all of Chest Nut's art the way 1997 did it: 3D models, one light, crushed onto a small palette.
+#   blender -b -P tools/render.py -- [items] [chests] [ui] [tiles]      (no words = everything)
+# Writes art/<name>.png (8-bit, palette from tools/palette.txt) and review sheets in obj/.
+# Everything is modelled in the picture plane: x right, y up, z toward the viewer.
+import bpy, sys, os, re, math, random, zlib, struct
+import numpy as np
+from mathutils import Vector, Matrix, Quaternion
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+ART, OBJ = os.path.join(ROOT, 'art'), os.path.join(ROOT, 'obj')
+os.makedirs(ART, exist_ok=True); os.makedirs(OBJ, exist_ok=True)
+WANT = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
+PX, SS = 32, 3                       # pixels per unit in the finished art, supersampling
+rng = random.Random(7)
+
+# ------------------------------------------------------------------ palette and png
+HEX = re.findall(r'#[0-9a-f]{6}', open(os.path.join(ROOT, 'tools', 'palette.txt')).read())
+PAL = np.array([[int(h[i:i + 2], 16) for i in (1, 3, 5)] for h in HEX], float) / 255
+
+def lab(c):
+    c = np.clip(c, 0, 1)
+    l = np.where(c <= 0.04045, c / 12.92, ((c + 0.055) / 1.055) ** 2.4)
+    m = np.array([[0.4124, 0.3576, 0.1805], [0.2126, 0.7152, 0.0722], [0.0193, 0.1192, 0.9505]]) / np.array([[0.9505], [1], [1.089]])
+    x = l @ m.T
+    f = np.where(x > 0.008856, np.cbrt(np.maximum(x, 1e-9)), 7.787 * x + 16 / 116)
+    return np.stack([116 * f[..., 1] - 16, 500 * (f[..., 0] - f[..., 1]), 200 * (f[..., 1] - f[..., 2])], -1)
+PLAB = lab(PAL)
+B2 = np.array([[0, 2], [3, 1]])
+BAYER = B2
+for _ in range(2): BAYER = np.block([[4 * BAYER + B2[i, j] for j in (0, 1)] for i in (0, 1)])
+BAYER = (BAYER + 0.5) / 64 - 0.5
+
+def quantize(rgb, strength):
+    h, w = rgb.shape[:2]
+    d = np.tile(BAYER, (h // 8 + 1, w // 8 + 1))[:h, :w, None] * strength
+    L = lab(rgb + d).reshape(-1, 3)
+    out = np.empty(len(L), np.uint8)
+    for i in range(0, len(L), 20000):
+        out[i:i + 20000] = (((L[i:i + 20000, None] - PLAB[None]) ** 2) * [1.0, 0.8, 0.8]).sum(-1).argmin(1)
+    return out.reshape(h, w)
+
+def save(name, idx, alpha=None):
+    idx = idx.copy(); n = len(PAL)
+    if alpha is not None: idx[~alpha] = n
+    h, w = idx.shape
+    chunk = lambda t, d: struct.pack('>I', len(d)) + t + d + struct.pack('>I', zlib.crc32(t + d))
+    plte = b''.join(bytes(int(round(v * 255)) for v in c) for c in PAL) + (b'\0\0\0' if alpha is not None else b'')
+    raw = b''.join(b'\0' + r.tobytes() for r in idx)
+    data = b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', struct.pack('>IIBBBBB', w, h, 8, 3, 0, 0, 0)) + chunk(b'PLTE', plte)
+    if alpha is not None: data += chunk(b'tRNS', b'\xff' * n + b'\0')
+    open(os.path.join(ART, name + '.png'), 'wb').write(data + chunk(b'IDAT', zlib.compress(raw, 9)) + chunk(b'IEND', b''))
+
+# ------------------------------------------------------------------ noise
+def fbm(n, beta=2.0, seed=0, low=1):        # tiling noise, 0 to 1
+    r = np.random.default_rng(seed)
+    f = np.hypot(np.fft.fftfreq(n)[:, None] * n, np.fft.fftfreq(n)[None] * n)
+    s = np.fft.fft2(r.standard_normal((n, n))) * np.where(f < low, 0, 1 / np.maximum(f, 1) ** (beta / 2))
+    v = np.real(np.fft.ifft2(s)); v = (v - v.mean()) / v.std()
+    return np.clip(v * 0.18 + 0.5, 0, 1)
+NOISE = [fbm(512, 2.4, i, 2) - 0.5 for i in range(4)]
+def noise(x, y, scale=1.0, k=0):            # sampled at any points
+    u, v = (x * scale * 64) % 512, (y * scale * 64) % 512
+    a, b = np.floor(u).astype(int) % 512, np.floor(v).astype(int) % 512
+    fu, fv = u - np.floor(u), v - np.floor(v)
+    N = NOISE[k]
+    return (N[b, a] * (1 - fu) + N[b, (a + 1) % 512] * fu) * (1 - fv) + (N[(b + 1) % 512, a] * (1 - fu) + N[(b + 1) % 512, (a + 1) % 512] * fu) * fv
+
+# ------------------------------------------------------------------ materials
+def lin(h): return [(c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4) for c in (int(h[i:i + 2], 16) / 255 for i in (1, 3, 5))] + [1]
+# color, darker color, metal, rough, texture scale, bump, glow
+SPEC = {
+    'stone': ('#99908a', '#4a4442', 0, .85, 3, .5, 0), 'darkstone': ('#6a6466', '#2a2628', 0, .8, 3, .5, 0), 'mossy': ('#8a8c78', '#3e4a38', 0, .9, 3, .5, 0),
+    'iron': ('#8d9098', '#3a3838', .8, .42, 4, .35, 0), 'steel': ('#d5dae2', '#7d838f', .9, .26, 3, .1, 0), 'gold': ('#ffd070', '#a06a20', .9, .3, 3, .15, 0),
+    'bronze': ('#d09050', '#5a3418', .85, .38, 4, .35, 0), 'copper': ('#6fae98', '#7a4a2a', .6, .5, 3, .3, 0), 'rust': ('#a86038', '#4a2818', .4, .75, 4, .5, 0),
+    'wood': ('#9a6638', '#4a2c16', 0, .7, 2, .35, 0), 'darkwood': ('#6a4830', '#2c1a10', 0, .7, 2, .4, 0), 'ashwood': ('#8a7a74', '#3a3030', 0, .75, 2, .4, 0),
+    'greenwood': ('#6a8048', '#26341c', 0, .75, 2, .4, 0), 'bluewood': ('#4a7890', '#16303c', 0, .7, 2, .4, 0), 'goldwood': ('#e8c050', '#8a5a18', .6, .35, 2, .2, 0),
+    'bone': ('#e8dcb8', '#8a7450', 0, .5, 4, .3, 0), 'oldbone': ('#a89c84', '#4a3e30', 0, .6, 4, .35, 0), 'bloodbone': ('#b01c24', '#40060c', 0, .22, 4, .3, .04),
+    'leather': ('#8a5a38', '#38200f', 0, .6, 5, .4, 0), 'cloth': ('#4a5048', '#181a1a', 0, .95, 4, .3, 0), 'redcloth': ('#8a2028', '#300c10', 0, .9, 4, .3, 0),
+    'flesh': ('#c83038', '#6a1018', 0, .3, 4, .3, 0), 'fat': ('#ecd0b8', '#c08070', 0, .4, 4, .2, 0), 'bread': ('#d89850', '#7a4018', 0, .75, 4, .4, 0),
+    'paper': ('#dcc094', '#8a6640', 0, .9, 3, .2, 0), 'ink': ('#1a1418', '#0c0a0c', 0, .4, 3, 0, 0), 'black': ('#0c0a0c', '#050405', 0, .9, 3, 0, 0),
+    'straw': ('#e8c468', '#8a6424', 0, .8, 5, .2, 0), 'mushroom': ('#d02830', '#6a1018', 0, .35, 4, .1, 0), 'white': ('#f0ece0', '#a8a090', 0, .5, 4, .1, 0),
+    'fish': ('#a8c0cc', '#40586a', .4, .25, 6, .3, 0), 'foam': ('#f8f0dc', '#c8b890', 0, .7, 5, .2, 0), 'feather': ('#e0e0e4', '#80848e', 0, .7, 8, .3, 0),
+    'glass': ('#7a9098', '#2c3a42', .1, .08, 2, 0, 0), 'red': ('#b81828', '#480410', 0, .08, 3, 0, .09), 'green': ('#40a020', '#0c3a08', 0, .08, 3, 0, .09),
+    'blue': ('#3070c8', '#0c1848', 0, .08, 3, 0, .09), 'yellow': ('#d09828', '#6a3808', 0, .08, 3, 0, .09), 'purple': ('#8840a0', '#280c40', 0, .08, 3, 0, .09),
+    'ice': ('#b8e0f0', '#3a70a0', 0, .12, 2, .1, .1), 'emerald': ('#38b048', '#083a14', .2, .12, 2, 0, .05), 'ruby': ('#d02038', '#480410', .2, .12, 2, 0, .05),
+    'eye': ('#ff3018', '#ff3018', 0, .5, 1, 0, 6), 'flame': ('#ff7a18', '#d03008', 0, .6, 2, 0, 1.4), 'flame2': ('#ffd050', '#ff9a20', 0, .6, 2, 0, 2), 'bolt': ('#b8f0f0', '#60b0d8', 0, .3, 2, 0, 1),
+    'dragon': ('#b83428', '#481010', 0, .4, 8, .7, 0), 'staryellow': ('#ffd860', '#d09020', .3, .3, 2, .1, .3), 'chain': ('#9aa0a8', '#2a2a2e', .8, .35, 4, .2, 0),
+    'blackiron': ('#55555c', '#1c1a1c', .75, .45, 4, .4, 0),
+}
+def M(name):
+    if name in bpy.data.materials: return bpy.data.materials[name]
+    c, c2, metal, rough, scale, bump, glow = SPEC[name]
+    m = bpy.data.materials.new(name); m.use_nodes = True
+    N, L = m.node_tree.nodes, m.node_tree.links
+    p = next(n for n in N if n.type == 'BSDF_PRINCIPLED')
+    geo = N.new('ShaderNodeNewGeometry')
+    mp = N.new('ShaderNodeMapping'); L.new(geo.outputs['Position'], mp.inputs['Vector'])
+    if 'wood' in name: mp.inputs['Scale'].default_value = (0.35, 2.2, 1)
+    t = N.new('ShaderNodeTexNoise'); t.inputs['Scale'].default_value = scale; t.inputs['Detail'].default_value = 8; t.inputs['Roughness'].default_value = .65
+    L.new(mp.outputs[0], t.inputs['Vector'])
+    r = N.new('ShaderNodeValToRGB'); r.color_ramp.elements[0].position = .32; r.color_ramp.elements[1].position = .66
+    r.color_ramp.elements[0].color = lin(c2); r.color_ramp.elements[1].color = lin(c)
+    L.new(t.outputs[0], r.inputs[0])
+    ao = N.new('ShaderNodeAmbientOcclusion'); ao.inputs['Distance'].default_value = .35; ao.samples = 8
+    g = N.new('ShaderNodeValToRGB'); g.color_ramp.elements[0].position = .25; g.color_ramp.elements[1].position = .85
+    g.color_ramp.elements[0].color = (.12, .09, .08, 1) if glow < .1 else (.6, .6, .6, 1)
+    L.new(ao.outputs['AO'], g.inputs[0])
+    x = N.new('ShaderNodeMix'); x.data_type = 'RGBA'; x.blend_type = 'MULTIPLY'; x.inputs[0].default_value = 1
+    L.new(r.outputs[0], x.inputs[6]); L.new(g.outputs[0], x.inputs[7]); L.new(x.outputs[2], p.inputs['Base Color'])
+    p.inputs['Metallic'].default_value = metal; p.inputs['Roughness'].default_value = rough
+    if bump:
+        b = N.new('ShaderNodeBump'); b.inputs['Strength'].default_value = bump; b.inputs['Distance'].default_value = .06
+        L.new(t.outputs[0], b.inputs['Height']); L.new(b.outputs[0], p.inputs['Normal'])
+    if glow: L.new(x.outputs[2], p.inputs['Emission Color']); p.inputs['Emission Strength'].default_value = glow
+    return m
+
+# ------------------------------------------------------------------ shapes
+G = None                                     # the empty everything new hangs on
+def put(ob, mat, smooth=True):
+    bpy.context.scene.collection.objects.link(ob)
+    ob.parent = G; ob.data.materials.append(M(mat))
+    ob.data.polygons.foreach_set('use_smooth', [smooth] * len(ob.data.polygons))
+    return ob
+def mesh(v, f, mat, smooth=True):
+    me = bpy.data.meshes.new('m'); me.from_pydata([tuple(map(float, p)) for p in v], [], f); me.update()
+    me.validate()
+    return put(bpy.data.objects.new('m', me), mat, smooth)
+def bevel(ob, w, seg=2):
+    if w: b = ob.modifiers.new('b', 'BEVEL'); b.width = w; b.segments = seg; b.limit_method = 'ANGLE'
+    return ob
+def spin(ob, deg, axis='Z'): ob.matrix_basis = Matrix.Rotation(math.radians(deg), 4, axis) @ ob.matrix_basis; return ob
+def lathe(prof, mat, seg=32, x=0, y=0, z=0, smooth=True, squash=1):
+    v, f, n = [], [], len(prof)
+    for r, yy in prof:
+        for k in range(seg): a = 2 * math.pi * (k + .5) / seg; v.append((x + r * math.cos(a), y + yy, z + r * math.sin(a) * squash))
+    for i in range(n - 1):
+        for k in range(seg): j = (k + 1) % seg; f.append((i * seg + k, (i + 1) * seg + k, (i + 1) * seg + j, i * seg + j))
+    f.append(tuple(range(seg))); f.append(tuple(range((n - 1) * seg, n * seg))[::-1])
+    ob = mesh(v, f, mat, smooth)
+    if smooth: ob.data.polygons[-1].use_smooth = ob.data.polygons[-2].use_smooth = False
+    return ob
+def ball(x, y, r, mat, z=0, s=(1, 1, 1), bump=0):
+    v, f, U, V = [], [], 32, 20
+    for i in range(V + 1):
+        b = math.pi * i / V
+        for k in range(U): a = 2 * math.pi * k / U; v.append((math.sin(b) * math.cos(a), math.cos(b), math.sin(b) * math.sin(a)))
+    v = np.array(v)
+    if bump: v *= (1 + bump * noise(v[:, 0] + x * 3, v[:, 1] + v[:, 2] * .7 + y * 5, 1.2))[:, None]
+    v = v * np.array(s) * r + [x, y, z]
+    for i in range(V):
+        for k in range(U): j = (k + 1) % U; f.append((i * U + k, i * U + j, (i + 1) * U + j, (i + 1) * U + k))
+    return mesh(v, f, mat)
+def rod(p, q, r0, mat, r1=None, seg=14, smooth=True):
+    p, q = Vector(p if len(p) == 3 else (*p, 0)), Vector(q if len(q) == 3 else (*q, 0)); d = q - p
+    ob = lathe([(r0, 0), (r0 if r1 is None else max(r1, .001), d.length)], mat, seg, smooth=smooth)
+    ob.matrix_basis = Matrix.Translation(p) @ Vector((0, 1, 0)).rotation_difference(d).to_matrix().to_4x4()
+    return ob
+def path(pts, r, mat, r1=None):              # a bent, tapering tube
+    n = len(pts) - 1; r1 = r if r1 is None else r1
+    for i in range(n):
+        a, b = r + (r1 - r) * i / n, r + (r1 - r) * (i + 1) / n
+        rod(pts[i], pts[i + 1], a, mat, b)
+        ball(*pts[i][:2], a, mat, pts[i][2] if len(pts[i]) > 2 else 0)
+def arc(cx, cy, r, a0, a1, n=14, z=0, ry=None): return [(cx + r * math.cos(math.radians(a0 + (a1 - a0) * i / n)), cy + (ry or r) * math.sin(math.radians(a0 + (a1 - a0) * i / n)), z) for i in range(n + 1)]
+def ring(x, y, R, r, mat, z=0, tilt=0, axis='X', sy=1):
+    v, f, U, V = [], [], 40, 12
+    for i in range(U):
+        a = 2 * math.pi * i / U
+        for k in range(V): b = 2 * math.pi * k / V; w = R + r * math.cos(b); v.append((w * math.cos(a), w * math.sin(a) * sy, r * math.sin(b)))
+    for i in range(U):
+        for k in range(V): f.append((i * V + k, ((i + 1) % U) * V + k, ((i + 1) % U) * V + (k + 1) % V, i * V + (k + 1) % V))
+    ob = mesh(v, f, mat)
+    ob.matrix_basis = Matrix.Translation((x, y, z)) @ Matrix.Rotation(math.radians(tilt), 4, axis)
+    return ob
+def box(x, y, w, h, mat, d=.3, z=0, bev=.03, rot=0):
+    v = [(sx * w / 2, sy * h / 2, sz * d / 2) for sx in (-1, 1) for sy in (-1, 1) for sz in (-1, 1)]
+    ob = mesh(v, [(0, 1, 3, 2), (4, 6, 7, 5), (0, 4, 5, 1), (2, 3, 7, 6), (0, 2, 6, 4), (1, 5, 7, 3)], mat, False)
+    ob.matrix_basis = Matrix.Translation((x, y, z)) @ Matrix.Rotation(math.radians(rot), 4, 'Z')
+    return bevel(ob, bev)
+def slab(pts, mat, d=.15, z=0, bev=.03):
+    n = len(pts)
+    a = sum(pts[i][0] * pts[(i + 1) % n][1] - pts[(i + 1) % n][0] * pts[i][1] for i in range(n))
+    if a < 0: pts = pts[::-1]
+    v = [(x, y, z + d / 2) for x, y in pts] + [(x, y, z - d / 2) for x, y in pts]
+    f = [tuple(range(n)), tuple(range(n, 2 * n))[::-1]] + [(i, n + i, n + (i + 1) % n, (i + 1) % n) for i in range(n)]
+    return bevel(mesh(v, f, mat, False), bev)
+def ridge(rows, mat, z=0, x=0):              # a blade: rows of (y, half width, ridge height)
+    v, f = [], []
+    for y, w, h in rows: v += [(x - w, y, z), (x, y, z + h), (x + w, y, z)]
+    for i in range(len(rows) - 1):
+        a, b = i * 3, i * 3 + 3
+        f += [(a, a + 1, b + 1, b), (a + 1, a + 2, b + 2, b + 1)]
+    return mesh(v, f, mat, False)
+def gem(mat, x=0, y=0, r=.5, h=.8, seg=6, z=0): return lathe([(.02, -h), (r, -h * .45), (r, h * .45), (r * .55, h), (.02, h)], mat, seg, x, y, z, smooth=False)
+def relief(fn, mat, x0=-1, x1=1, y0=-1, y1=1, res=80, z=0, at=(0, 0), s=1, rough=.0, cut=0.0):
+    nx, ny = int((x1 - x0) * res), int((y1 - y0) * res)
+    X, Y = np.meshgrid(np.linspace(x0, x1, nx), np.linspace(y0, y1, ny))
+    Z = fn(X, Y)
+    if rough: Z = Z + rough * noise(X * s + at[0] * 3.7, Y * s + at[1] * 3.1, 1.3) * 2
+    keep = Z > cut
+    ids = np.arange(nx * ny).reshape(ny, nx)
+    q = keep[:-1, :-1] | keep[1:, :-1] | keep[:-1, 1:] | keep[1:, 1:]
+    f = np.stack([ids[:-1, :-1], ids[:-1, 1:], ids[1:, 1:], ids[1:, :-1]], -1)[q]
+    v = np.stack([X * s + at[0], Y * s + at[1], np.maximum(Z, cut) * s + z], -1).reshape(-1, 3)
+    used = np.unique(f); re_ = np.zeros(nx * ny, int); re_[used] = np.arange(len(used))
+    return mesh(v[used], re_[f].tolist(), mat)
+
+def smax(*a, k=.06):
+    m = np.max(a, 0); return m + k * np.log(sum(np.exp((x - m) / k) for x in a))
+def ell(X, Y, cx, cy, rx, ry, h, z=0):
+    d = ((X - cx) / rx) ** 2 + ((Y - cy) / ry) ** 2
+    return z + h * np.sqrt(np.maximum(1 - d, 0)) - 1.5 * np.maximum(d - 1, 0)
+def cap(X, Y, x0, y0, x1, y1, r0, r1, h, z=0):      # tapered limb
+    dx, dy = x1 - x0, y1 - y0
+    t = np.clip(((X - x0) * dx + (Y - y0) * dy) / (dx * dx + dy * dy), 0, 1)
+    d = np.hypot(X - x0 - dx * t, Y - y0 - dy * t) / (r0 + (r1 - r0) * t)
+    return z + h * np.sqrt(np.maximum(1 - d * d, 0)) - 1.5 * np.maximum(d * d - 1, 0)
+def dent(X, Y, cx, cy, rx, ry, p=4): return np.exp(-np.abs((X - cx) / rx) ** p - np.abs((Y - cy) / ry) ** p)
+
+def skullz(X, Y):
+    A = np.abs(X)
+    z = smax(ell(X, Y, 0, .3, .74, .67, .8), ell(X, Y, 0, -.2, .5, .5, .68), ell(A, Y, .47, -.13, .2, .17, .55), ell(X, Y, 0, -.66, .37, .32, .56), k=.05)
+    z += .1 * dent(A, Y, .3, .2, .25, .06, 2)                                    # brow
+    z -= .62 * dent(A, Y + .18 * (A - .29), .29, -.01, .19, .17)                 # sockets
+    z -= .36 * dent(X, Y, 0, -.3, .045 + .09 * np.clip((-.16 - Y) / .25, 0, 1), .13)   # nose
+    z -= .3 * dent(A, Y, .47, -.52, .13, .16, 2)                                 # under the cheeks
+    teeth = dent(X, Y, 0, -.62, .3, .13, 6)
+    z -= teeth * (.07 * (np.abs(np.cos(X * math.pi / .125)) ** 6) + .16 * np.exp(-((Y + .62) / .022) ** 2))
+    return z - .05 * np.exp(-((X - .25 - .12 * np.sin(Y * 14)) / .012) ** 2) * (Y > .35)      # a crack
+def skull(mat, x=0, y=0, s=1, z=0, eyes=None, rot=0):
+    res = min(90, max(30, int(150 * s)))
+    ob = relief(skullz, mat, res=res, at=(x, y), s=s, z=z, rough=.02)
+    ball(x - .29 * s, y - .02 * s, .17 * s, 'black', z + .1 * s); ball(x + .29 * s, y - .02 * s, .17 * s, 'black', z + .1 * s)
+    if eyes: ball(x - .29 * s, y - .02 * s, .085 * s, eyes, z + .32 * s); ball(x + .29 * s, y - .02 * s, .085 * s, eyes, z + .32 * s)
+    return ob
+def horn(x, y, mat, s=1, side=1, r=.13, z=.2, curl=1):
+    pts = [(x + side * s * (.0 + .42 * math.sin(t * 1.5)), y + s * (.75 * t - .18 * curl * math.sin(t * 3.1)), z + .1 * s * math.sin(t * 3)) for t in np.linspace(0, 1, 9)]
+    path(pts, r * s, mat, .015 * s)
+
+def heartz(X, Y):
+    A = np.abs(X) * 1.02
+    return smax(ell(A, Y, .4, .28, .46, .46, .5), cap(A, Y, .3, .2, .0, -.72, .5, .1, .48), k=.05)
+
+def chest(wood, metal, open_=False, s=1, x=0, y=0, eyes=None, inside=None):
+    global G
+    old = G
+    G = bpy.data.objects.new('chest', None); bpy.context.scene.collection.objects.link(G); G.parent = old
+    G.matrix_basis = Matrix.Translation((x, y, 0)) @ Matrix.Scale(s, 4) @ Matrix.Rotation(math.radians(20), 4, 'X')
+    for i in range(3): box(0, -.68 + i * .24, 2.04, .225, wood, 1.2, 0, .03)
+    for sx in (-1, 1):
+        box(sx * .98, -.45, .16, .82, metal, 1.3, 0, .04); box(sx * .5, -.45, .13, .8, metal, 1.27, 0, .03)
+        for yy in (-.72, -.2): ball(sx * .98, yy, .045, metal, .66); ball(sx * .5, yy, .04, metal, .65)
+    box(0, -.82, 2.16, .1, metal, 1.32, 0, .03); box(0, -.07, 2.16, .1, metal, 1.32, 0, .03)
+    lid = bpy.data.objects.new('lid', None); bpy.context.scene.collection.objects.link(lid); lid.parent = G; body = G; G = lid
+    lid.matrix_basis = Matrix.Translation((0, 0, -.6)) @ Matrix.Rotation(math.radians(-68 if open_ else 0), 4, 'X') @ Matrix.Translation((0, 0, .6))
+    def half(x0, x1, r, mat, n=10, gap=0):
+        v, f = [], []
+        for i in range(n + 1):
+            a = math.pi * i / n
+            for xx in (x0, x1): v.append((xx, r * .78 * math.sin(a) + .02, r * math.cos(a)))
+        for i in range(n): f.append((2 * i, 2 * i + 1, 2 * i + 3, 2 * i + 2))
+        f.append(tuple(range(0, 2 * n + 2, 2))[::-1]); f.append(tuple(range(1, 2 * n + 2, 2)))
+        f.append((0, 2 * n, 2 * n + 1, 1))
+        mesh(v, f, mat, False)
+    half(-1, 1, .6, wood, 7)
+    for sx in (-1, 1): half(sx * .98 - .09, sx * .98 + .09, .66, metal, 14); half(sx * .5 - .07, sx * .5 + .07, .635, metal, 14)
+    G = body
+    if open_:
+        box(0, -.03, 1.8, .06, 'black', 1.1, 0, 0)
+        if inside:
+            for i in range(40): ball(rng.uniform(-.8, .8), rng.uniform(-.02, .12), .1, inside, rng.uniform(-.3, .55), (1, .5, 1))
+    else:
+        box(0, -.12, .42, .46, metal, .14, .66, .05)
+        skull(metal if not eyes else 'bone', 0, -.12, .25, .74, eyes)
+    G = old
+
+# ------------------------------------------------------------------ the things you find. 1 x 1 cells run -1 to 1
+def bottle(mat, neck=.16, r=.55, x=0, cork=True, fill=.55, scale=1):
+    prof = lambda k: [(.03, -.85), (r * .8 * k, -.85), (r * k, -.6), (r * k, -.25), (r * .75 * k, .08), (neck * k, .3), (neck * k, .62)]
+    s = scale
+    lathe([(a * s, b * s) for a, b in prof(1)], 'glass', 28, x)
+    if mat: lathe([(a * 1.03 * s, b * s) for a, b in prof(1) if b < fill - .3] , mat, 28, x)
+    ring(x, .62 * s, neck * 1.15 * s, .05 * s, 'glass', tilt=80)
+    if cork: lathe([(neck * .85 * s, .6 * s), (neck * 1.05 * s, .9 * s)], 'wood', 14, x)
+    ball(x - r * .5 * s, -.3 * s, .09 * s, 'white', r * .82 * s, (.6, 1.6, .3))
+def i_fork():
+    for i in range(46):
+        a = rng.uniform(-1, 1); z = rng.uniform(-.2, .25)
+        rod((a * .32, -.95, z), (a * .1, -.15, z), .035, 'straw'); rod((a * .1, -.15, z), (a * .75, .62 + rng.uniform(-.1, .1), z), .035, 'straw')
+        ball(a * .78, .72 + rng.uniform(-.1, .12), .075, 'straw', z, (.8, 1.9, .8))
+    ring(0, -.15, .2, .07, 'leather', tilt=80)
+def bookend(mat, side, eyes=None, base='darkwood'):
+    box(side * .6, 0, .22, 1.7, base, .9, 0, .04); box(-side * .1, -.85, 1.5, .2, base, .9, 0, .04)
+    skull(mat, -side * .15, -.05, .72, 0, eyes)
+def i_sock(): bookend('oldbone', -1)
+def i_sok2(): bookend('gold', 1, 'eye', 'blackiron')
+def i_batt(): bottle(None)
+def i_butt():
+    n = 9; pts = []
+    for i in range(n):
+        for da, r in ((-14, .66), (-9, .93), (9, .93), (14, .66)): a = math.radians(i * 360 / n + da); pts.append((r * math.cos(a), r * math.sin(a)))
+    slab(pts, 'rust', .3, 0, .04); ring(0, 0, .42, .08, 'iron', .15); ball(0, 0, .3, 'black', .1, (1, 1, .3))
+def i_rcpt():
+    box(0, 0, 1.05, 1.5, 'paper', .1)
+    for y in (-.78, .78): rod((-.72, y, .1), (.72, y, .1), .16, 'paper'); [ball(x, y, .11, 'darkwood', .1) for x in (-.78, .78)]
+    for i in range(5): box(-.05 + .06 * (i % 2), .5 - i * .17, .7 - .1 * (i % 3), .045, 'ink', .02, .07, 0)
+    lathe([(.2, 0), (.2, .1)], 'red', 20).matrix_basis = Matrix.Translation((.25, -.45, .02)) @ Matrix.Rotation(math.pi / 2, 4, 'X')
+def i_pebb():
+    for x, y, s in ((0, -.1, 1), (-.62, -.5, .5), (.6, -.45, .6)):
+        lathe([(.22 * s, -.85 * s if s == 1 else -.45), (.15 * s, 0), (.2 * s, .2 * s)], 'white', 20, x, y)
+        lathe([(.1 * s, .16 * s), (.62 * s, .1 * s), (.6 * s, .28 * s), (.42 * s, .58 * s), (.02, .75 * s)], 'mushroom', 28, x, y)
+        for a, b in ((-.3, .32), (.22, .42), (.05, .22), (.42, .2)): ball(x + a * s, y + b * s, .075 * s, 'white', .5 * s)
+def i_bcap():
+    crack = lambda X, Y: .5 * np.exp(-((X - .1 * np.sign(np.sin(Y * 13)) * (1 - np.abs(((Y * 13 / math.pi) % 1) * 2 - 1))) / .05) ** 2)
+    relief(lambda X, Y: heartz(X, Y) - crack(X, Y), 'flesh', rough=.03)
+def i_mold():
+    rod((0, -1), (0, .8), .1, 'darkwood')
+    for i, y in enumerate((.42, .1, -.2)): box(rng.uniform(-.05, .05), y, 1.7, .29, 'wood', .16, .1, .04, rng.uniform(-3, 3))
+    for x in (-.65, .65): ball(x, .42, .05, 'iron', .2); ball(x, -.2, .05, 'iron', .2)
+def i_duck():
+    ring(.58, -.15, .33, .1, 'darkwood', sy=1.2)
+    lathe([(.52, -.9), (.5, .5)], 'wood', 12, -.1, smooth=False)
+    for y in (-.75, .3): lathe([(.56, y - .07), (.56, y + .07)], 'iron', 32, -.1)
+    for i in range(18): ball(-.1 + rng.uniform(-.42, .42), .58 + rng.uniform(-.06, .16), rng.uniform(.14, .2), 'foam', rng.uniform(-.2, .4))
+    ball(-.5, .35, .12, 'foam', .4, (.8, 1.7, .7))
+def i_key():
+    ring(0, .55, .3, .09, 'bronze'); rod((0, .25), (0, -.9), .085, 'bronze')
+    for y, w in ((-.8, .42), (-.55, .3)): box(w / 2, y, w, .13, 'bronze', .12)
+    ring(0, .2, .1, .05, 'bronze', tilt=80); skull('bronze', 0, .55, .22, 0)
+def i_marb():
+    ball(0, .15, .68, 'purple'); ball(-.25, .42, .1, 'white', .6, (1.4, .8, .3)); ball(.15, 0, .16, 'ice', .62, (1, 1, .3))
+    lathe([(.6, -.95), (.62, -.8), (.35, -.65), (.45, -.45)], 'bronze', 28)
+def i_sprg():
+    path([(-.32, 0, 0), (-.32, .4, 0)] + arc(0, .45, .32, 180, 20, 10), .09, 'steel')
+    box(0, -.4, 1.15, .9, 'rust', .5, 0, .08); ball(0, -.33, .13, 'black', .25, (1, 1, .3)); box(0, -.52, .1, .28, 'black', .05, .26, 0)
+    for x in (-.45, .45):
+        for y in (-.72, -.08): ball(x, y, .06, 'iron', .25)
+def i_tape():
+    lathe([(.36, -.92), (.42, -.7), (.36, -.45), (.15, -.35), (.17, -.2)], 'glass', 24, .4); lathe([(.4, -.9), (.43, -.68), (.38, -.5)], 'ink', 24, .4)
+    g = ridge([(-.95, .015, .02), (-.5, .03, .03), (-.4, .16, .06), (.1, .28, .1), (.6, .24, .08), (.95, .02, .02)], 'feather', .3); g.matrix_basis = Matrix.Translation((-.2, 0, 0)) @ Matrix.Rotation(math.radians(-28), 4, 'Z')
+    s = rod((0, -.95, .36), (0, .9, .42), .022, 'white'); s.matrix_basis = g.matrix_basis @ s.matrix_basis
+def i_dice():
+    relief(lambda X, Y: smax(ell(X, Y, -.1, .1, .75, .58, .38), ell(X, Y, .3, -.25, .5, .45, .36), k=.06), 'fat', rough=.02)
+    relief(lambda X, Y: smax(ell(X, Y, -.1, .1, .64, .47, .42), ell(X, Y, .3, -.25, .39, .34, .4), k=.06) - .05 * np.exp(-(np.sin(X * 9 + Y * 14) / .2) ** 2), 'flesh', rough=.05, z=.03)
+    ring(-.35, .2, .14, .07, 'bone', .42)
+def i_soup(): bottle('green'); skull('bone', 0, -.45, .24, .5)
+def i_toot(): spin(gem('ruby', r=.68, h=.88, seg=7), 12)
+def i_disc():
+    for y in (-.85, .85): lathe([(.62, y - .09), (.62, y + .09)], 'darkwood', 28)
+    lathe([(.42, -.75), (.46, -.45), (.08, 0), (.46, .45), (.42, .75)], 'glass', 28); lathe([(.44, -.76), (.47, -.48), (.05, -.2)], 'straw', 28)
+    for x in (-.55, .55): rod((x, -.8, .1), (x, .8, .1), .05, 'bronze')
+def i_eye():
+    slab([(-.9, .6), (-.4, .68), (.1, .58), (.85, .7), (.92, .1), (.82, -.62), (.2, -.55), (-.3, -.68), (-.85, -.58), (-.8, 0)], 'paper', .08)
+    for y in (-.62, .64): rod((-.85, y), (.88, y), .08, 'paper')
+    path([(-.6, -.3, .06), (-.35, .1, .06), (0, -.05, .06), (.2, .3, .06)], .03, 'ink')
+    for r in (45, -45): box(.45, .28, .36, .08, 'red', .03, .07, 0, r)
+    for x, y in ((-.5, .35), (-.35, .38), (.45, -.3), (.6, -.25), (.3, -.32)): slab([(x - .09, y - .07), (x + .09, y - .07), (x, y + .11)], 'ink', .02, .06, 0)
+def i_hat():
+    slab([(-.95, .5), (.95, .5), (.95, .2), (.4, .05), (.28, -.35), (.6, -.6), (.6, -.8), (-.6, -.8), (-.6, -.6), (-.28, -.35), (-.35, 0), (-.95, .38)], 'blackiron', .7, 0, .05)
+    box(.1, .52, 1.6, .08, 'iron', .75, 0, .03)
+def i_trop():
+    for s in (-1, 1): ring(s * .52, .42, .24, .06, 'gold')
+    lathe([(.1, -.45), (.1, -.2), (.35, 0), (.52, .35), (.56, .85), (.48, .85), (.4, .4)], 'gold', 28); box(0, -.72, .95, .46, 'darkstone', .7, 0, .06); box(0, -.7, .5, .2, 'gold', .05, .38, .01)
+def i_magn():
+    relief(heartz, 'flesh', rough=.03)
+    rod((-.95, -.45, .42), (.75, .5, .55), .05, 'wood'); a = ridge([(0, .16, .02), (.12, .15, .08), (.4, .01, .01)], 'steel'); a.matrix_basis = Matrix.Translation((.7, .47, .55)) @ Matrix.Rotation(math.radians(-61), 4, 'Z')
+    for k in (0, .12): slab([(-.95 + k, -.45), (-.85 + k, -.2), (-.72 + k, -.32)], 'feather', .04, .45, 0); slab([(-.95 + k, -.45), (-.7 + k, -.5), (-.72 + k, -.32)], 'feather', .04, .45, 0)
+def i_skul(): skull('bone', 0, 0, 1)
+def flamez(k):
+    return lambda X, Y: k * .5 * np.sqrt(np.maximum(1 - (np.abs(X - .16 * np.sin(Y * 4 + 1) * (Y + .9)) / (k * .62 * np.clip((1 - Y / (k * 1.0)) / 1.6, 0, 1) ** .7 * np.clip((Y + 1) / .35, 0.02, 1) ** .5 + 1e-4)) ** 2, 0)) - .01
+def i_lava():
+    relief(flamez(1), 'flame', rough=.02); relief(flamez(.68), 'flame2', z=.3, at=(0, -.25))
+    for s in (-1, 1): relief(flamez(.6), 'flame', at=(s * .45, -.4), s=.75, z=.1)
+def i_lasr(): slab([(.25, .95), (-.6, .0), (-.1, .05), (-.4, -.95), (.65, .22), (.12, .2), (.55, .9)], 'bolt', .2, 0, .06); slab([(-.65, .8), (-.85, .35), (-.62, .42), (-.7, .1), (-.4, .55), (-.58, .52)], 'bolt', .1, 0, .03)
+def i_vhs():
+    for x, y, r, h, a in ((0, 0, .32, .95, -20), (-.45, -.25, .2, .6, 18), (.45, -.35, .2, .55, -42)): o = lathe([(.02, -h), (r, h * .35), (r * .7, h * .75), (.02, h * .9)], 'ice', 5, smooth=False); o.matrix_basis = Matrix.Translation((x, y, 0)) @ Matrix.Rotation(math.radians(a), 4, 'Z')
+def dragonz(X, Y):
+    A = np.abs(X)
+    z = smax(ell(X, Y, 0, .2, .55, .5, .6), ell(X, Y, 0, -.35, .36, .5, .85), ell(A, Y, .42, .12, .2, .16, .6), ell(A, Y, .16, -.72, .15, .12, .85), k=.05)
+    z += .12 * dent(A, Y - .35 * (A - .3), .3, .25, .24, .05, 2) - .22 * dent(A, Y - .35 * (A - .3), .28, .1, .13, .07) - .15 * dent(A, Y, .14, -.72, .05, .05)
+    return z + .025 * np.sin(X * 34) * np.sin(Y * 34)
+def i_scis():
+    for s in (-1, 1): horn(s * .3, .45, 'bone', .75, s, .16, .2); slab([(s * .5, .2), (s * .98, .5), (s * .75, .1), (s * .9, -.15), (s * .5, -.05)], 'dragon', .1, .1, .02); ball(s * .28, .1, .085, 'yellow', .5); rod((s * .22, -.82, .7), (s * .24, -1, .7), .05, 'bone', .005)
+    relief(dragonz, 'dragon', rough=.02)
+def i_moon():
+    v, f = [(0, 0, .38)], []
+    for i in range(10): a = math.radians(90 + i * 36); r = .95 if i % 2 == 0 else .42; v.append((r * math.cos(a), r * math.sin(a), 0))
+    for i in range(10): f.append((0, 1 + i, 1 + (i + 1) % 10))
+    mesh(v, f, 'staryellow', False)
+def i_crwn():
+    lathe([(.82, -.75), (.84, -.2)], 'gold', 40, squash=.7)
+    for x, h, w in ((-.8, .5, .2), (-.45, .45, .27), (0, .75, .3), (.45, .45, .27), (.8, .5, .2)): slab([(x - w, -.3), (x + w, -.3), (x * 1.1, h)], 'gold', .12, .6 - abs(x) * .55, .03); ball(x * 1.1, h, .09, 'gold', .6 - abs(x) * .55)
+    slab([(-.2, .3), (-.2, -.2), (.2, -.2), (.2, .3)], 'gold', .1, .55, .03)
+    for x, m in ((-.5, 'emerald'), (0, 'ruby'), (.5, 'blue')): ball(x, -.5, .13, m, .5 if x else .58)
+def i_gnut(): chest('goldwood', 'gold', True, .86, 0, -.12, inside='gold')
+
+# gear: 2 x 3 cells run -1..1 by -1.5..1.5, 2 x 2 are square, 2 x 1 are half as tall
+def grip(y0, y1, r=.075, mat='leather'):
+    rod((0, y0), (0, y1), r, mat)
+    for i in range(int((y1 - y0) / .13)): ring(0, y0 + .06 + i * .13, r, .02, 'darkwood', tilt=78)
+def g_plng():
+    rod((0, -1.4), (0, .5), .085, 'darkwood'); grip(-1.35, -.75, .1); ball(0, -1.4, .13, 'iron'); lathe([(.15, .25), (.2, .45), (.12, .6)], 'iron')
+    ball(0, .85, .42, 'iron', bump=.1)
+    for i in range(16):
+        t = math.acos(1 - 2 * (i + .5) / 16); p = i * 2.4; d = Vector((math.sin(t) * math.cos(p), math.sin(t) * math.sin(p), math.cos(t))); c = Vector((0, .85, 0)); rod(c + d * .36, c + d * .66, .1, 'steel', .005, 8, False)
+def g_self():
+    rod((0, -1.45), (0, .6), .06, 'wood'); grip(-.5, .1, .075); lathe([(.07, .45), (.12, .6), (.08, .75)], 'bronze'); ridge([(.7, .06, .05), (.85, .24, .12), (1.45, .005, .005)], 'steel')
+    for s in (-1, 1): slab([(0, .58), (s * .3, .48), (s * .4, .3), (s * .1, .42)], 'redcloth', .06, 0, .01)
+def g_foam():
+    ridge([(-.6, .2, .09), (.9, .17, .08), (1.45, .005, .005)], 'steel'); box(0, .1, .06, 1.3, 'iron', .02, .1, 0)
+    path([(-.62, -.55, 0), (-.35, -.68, .02), (0, -.68, .05), (.35, -.68, .02), (.62, -.55, 0)], .08, 'bronze'); grip(-1.2, -.7, .08); skull('bronze', 0, -.68, .2, .08, 'eye'); ball(0, -1.3, .13, 'ruby')
+def g_bagu():
+    ball(0, 0, .95, 'bread', 0, (1, .55, .5), .08)
+    for i in range(4): o = ball(0, 0, .3, 'paper', 0, (.35, 1.1, .3)); o.matrix_basis = Matrix.Translation((-.52 + i * .35, .08, .37)) @ Matrix.Rotation(math.radians(-24), 4, 'Z')
+def diag(fn, a=-45):
+    global G
+    old = G; G = bpy.data.objects.new('d', None); bpy.context.scene.collection.objects.link(G); G.parent = old; G.matrix_basis = Matrix.Rotation(math.radians(a), 4, 'Z'); fn(); G = old
+def g_shiv():
+    def f(): ridge([(-.4, .15, .07), (.8, .12, .06), (1.2, .005, .005)], 'steel'); box(0, -.45, .7, .13, 'iron', .16, 0, .04); grip(-.98, -.5, .07); ball(0, -1.08, .12, 'iron')
+    diag(f)
+def g_bow():
+    path([(-.25 - .72 * math.cos(math.radians(t)) + .55, 1.35 * math.sin(math.radians(t)), 0) for t in np.linspace(-90, 90, 19)], .07, 'darkwood'); rod((.3, -1.35), (.3, 1.35), .015, 'white')
+    grp = grip; rod((-.42, -.25), (-.42, .25), .1, 'leather'); rod((-.75, 0, .1), (.6, 0, .1), .03, 'wood'); slab([(-.72, .13), (-1, 0), (-.72, -.13)], 'steel', .06, .1, .01); slab([(.4, .02), (.62, .14), (.7, .14), (.55, 0), (.7, -.14), (.62, -.14)], 'feather', .03, .12, 0)
+def g_axe():
+    def f(): rod((0, -1.2), (0, .95), .075, 'wood'); grip(-1.1, -.55, .085); slab([(-.08, .85), (.3, .95), (.62, 1.1), (.72, .65), (.6, .2), (.3, .42), (-.08, .5), (-.25, .6), (-.25, .78)], 'iron', .2, 0, .06); slab([(.55, 1.1), (.72, 1.08), (.8, .65), (.68, .2), (.55, .22), (.62, .65)], 'steel', .1, 0, .04)
+    diag(f)
+def g_axe2():
+    rod((0, -1.45), (0, 1.2), .08, 'darkwood'); grip(-1.3, -.6, .09)
+    for s in (-1, 1): slab([(0, .95), (s * .35, 1), (s * .75, 1.3), (s * .9, .75), (s * .75, .15), (s * .35, .5), (0, .55)], 'iron', .2, 0, .06); slab([(s * .7, 1.32), (s * .82, 1.22), (s * .97, .75), (s * .82, .2), (s * .7, .14), (s * .82, .75)], 'steel', .1, 0, .04)
+    skull('bone', 0, .76, .28, .08); ridge([(1.15, .08, .06), (1.45, .005, .005)], 'steel')
+def g_shov():
+    rod((0, -1.2), (0, .5), .07, 'wood'); path([(-.2, -1.25, 0), (-.2, -1.42, 0), (.2, -1.42, 0), (.2, -1.25, 0), (-.2, -1.25, 0)], .05, 'darkwood')
+    relief(lambda X, Y: .16 - .1 * (X / .4) ** 2 - .6 * np.maximum(np.abs(X) - .4 * np.clip((1.42 - Y) / .5, 0, 1) ** .5, 0) * 9 - 9 * np.maximum(.42 - Y, 0) + .1 * np.exp(-(X / .07) ** 2) * (Y < .9), 'iron', -.6, .6, .3, 1.5, rough=.03)
+def g_rod():
+    path([(.35, -1.4, 0), (.15, -.4, 0), (-.1, .6, 0), (-.35, 1.4, 0)], .07, 'wood', .02); rod((.36, -1.42), (.24, -.85), .1, 'leather'); ring(.33, -.55, .16, .07, 'bronze', .1); ball(.33, -.55, .08, 'iron', .1)
+    rod((-.35, 1.4), (.6, -.1), .012, 'white'); path(arc(.68, -.25, .1, 160, 370, 8), .025, 'steel'); ball(.55, .0, .09, 'red')
+def g_lid():
+    lathe([(.9, 0), (.92, .1), (.02, .22)], 'wood', 40).matrix_basis = Matrix.Rotation(math.pi / 2, 4, 'X')
+    for x in (-.5, -.17, .17, .5): box(x, 0, .025, 1.7 * math.sqrt(1 - x * x), 'black', .03, .17, 0)
+    ring(0, 0, .9, .085, 'iron', .08); ball(0, 0, .28, 'iron', .15, (1, 1, .8))
+    for i in range(10): a = i * .628; ball(.9 * math.cos(a), .9 * math.sin(a), .055, 'steel', .17)
+def shieldz(X, Y, k=1): w = .8 * np.where(Y > .1, 1, np.sqrt(np.clip(1 - ((.1 - Y) / 1.05) ** 2, 0, 1))) * k; return .28 - .12 * X ** 2 - 12 * np.maximum(np.abs(X) - w, 0) - 12 * np.maximum(Y - .88 * k, 0)
+def g_pizz():
+    relief(shieldz, 'iron', rough=.02); relief(lambda X, Y: shieldz(X, Y, .87) + .03, 'redcloth', rough=.03); box(0, .05, .13, 1.5, 'steel', .1, .3, .02); box(0, .3, 1.35, .13, 'steel', .1, .27, .02); skull('bone', 0, .3, .3, .3)
+def g_lapt():
+    box(.05, 0, 1.35, 1.7, 'paper', .36, -.05, .02); box(0, 0, 1.45, 1.8, 'leather', .1, .2, .04); box(-.7, 0, .16, 1.8, 'leather', .5, 0, .06)
+    for x in (-.55, .55):
+        for y in (-.72, .72): slab([(x + .17 * np.sign(x), y + .17 * np.sign(y)), (x - .2 * np.sign(x), y + .17 * np.sign(y)), (x + .17 * np.sign(x), y - .2 * np.sign(y))], 'bronze', .06, .26, .02)
+    skull('bone', .02, .08, .42, .22, 'eye')
+    for y in (-.4, .45): box(.68, y, .28, .14, 'bronze', .12, .2, .03)
+def g_door():
+    box(0, 0, 1.8, 2.9, 'stone', .3, -.12, .08)
+    for x in (-.52, -.17, .17, .52): box(x, -.05, .33, 2.55, 'darkwood', .2, .1, .03)
+    for y in (-.85, .75): box(0, y, 1.38, .17, 'iron', .1, .22, .03); [ball(x, y, .05, 'steel', .28) for x in (-.52, -.17, .17, .52)]
+    skull('iron', 0, 0, .34, .2); ring(0, -.32, .15, .045, 'iron', .3)
+def helm(mat, rim='bronze'): relief(lambda X, Y: np.where(Y > -.05, ell(X, Y, 0, -.05, .62, .8, .7), .7 * np.sqrt(np.maximum(1 - (X / .62) ** 2, 0)) - 9 * np.maximum(-.72 - Y, 0) - 1.5 * np.maximum((X / .62) ** 2 - 1, 0)), mat, rough=.03)
+def bigh(x0, y0, s, k=1): path([(s * (x0 + k * .35 * math.sin(t * 1.7)), y0 + k * (.62 * t * t + .02), .2 - .1 * t) for t in np.linspace(0, 1, 9)], .15 * k, 'bone', .02)
+def g_cone():
+    helm('blackiron'); box(0, .02, 1.24, .15, 'bronze', .1, .68, .03); box(0, .3, .1, 1.0, 'bronze', .1, .66, .03); box(0, -.32, .16, .6, 'bronze', .1, .72, .03)
+    for s in (-1, 1): bigh(.56, .15, s, 1.1); ball(s * .3, -.22, .16, 'black', .6, (1, .55, .5)); ball(s * .3, -.22, .05, 'eye', .69); ball(s * .5, .02, .05, 'gold', .62)
+def g_buck():
+    helm('steel'); box(0, -.02, 1.1, .1, 'black', .1, .68, 0); box(0, .1, .1, 1.5, 'iron', .1, .68, .03)
+    for s in (-1, 1):
+        for i in range(3):
+            for k in range(3): ball(s * (.16 + k * .13), -.25 - i * .13, .035, 'black', .68 - k * .06)
+    ring(0, -.72, .6, .06, 'iron', tilt=85)
+def g_prop():
+    lathe([(.6, -.8), (.64, .0), (.6, .62), (.02, .7)], 'iron', 36); box(0, .08, 1.16, .1, 'black', .1, .56, 0); box(0, -.1, .15, 1.4, 'gold', .12, .6, .03); box(0, .2, 1.1, .12, 'gold', .12, .56, .03)
+    for s in (-1, 1):
+        for i in range(4): ball(s * .25, -.2 - i * .13, .035, 'black', .58)
+def g_gogg():
+    helm('iron'); relief(lambda X, Y: .1 - 9 * np.maximum(np.abs(np.hypot((np.abs(X) - .29) / 1, Y + .15) - .24) - .08, 0), 'bronze', -.7, .7, -.6, .3, z=.6)
+    for s in (-1, 1): ball(s * .29, -.15, .19, 'black', .58, (1, 1, .4)); bigh(.56, .2, s, .85)
+    box(0, .4, .12, .9, 'bronze', .1, .62, .03)
+def shirtz(X, Y):
+    A = np.abs(X)
+    z = smax(ell(X, Y, 0, .1, .68, 1.6, .5) - 9 * np.maximum(-1.2 - Y, 0) - 9 * np.maximum(Y - 1.05, 0), cap(A, Y, .5, .85, .82, .15, .3, .2, .36), k=.04)
+    return z - 3 * np.maximum(.38 - np.hypot(X, (Y - 1.22) * .9), 0)
+def g_robe():
+    relief(lambda X, Y: shirtz(X, Y) + .035 * np.sin(X * 26 + math.pi * np.floor(Y * 8)) * np.abs(np.sin(Y * 8 * math.pi)), 'chain', -1.1, 1.1, -1.4, 1.4, 90); box(0, -.35, 1.3, .16, 'leather', .2, .42, .04); box(0, -.35, .24, .26, 'bronze', .1, .54, .04)
+def g_vest():
+    relief(shirtz, 'leather', -1.1, 1.1, -1.4, 1.4, rough=.05)
+    for y in (.5, .15, -.2, -.55, -.9): rod((-.13, y, .52), (.13, y - .12, .52), .025, 'paper'); rod((.13, y, .52), (-.13, y - .12, .52), .025, 'paper')
+    for s in (-1, 1): [ball(s * .4, y, .05, 'iron', .42) for y in (.6, .2, -.2, -.6, -1)]; ball(s * .66, .85, .24, 'iron', .25, (1.2, .8, .7))
+def g_cbox():
+    n = 14
+    lathe([(.68, -1.2), (.85, -.5), (.88, 0), (.85, .5), (.68, 1.2)], 'wood', n, smooth=False)
+    for y, r in ((-1.08, .74), (-.5, .88), (.5, .88), (1.08, .74)): lathe([(r, y - .08), (r + .01, y + .08)], 'iron', 36)
+    skull('oldbone', 0, 0, .36, .78)
+    for s in (-1, 1): path([(s * .5, 1.1, .3), (s * .45, 1.4, .2)], .07, 'leather')
+def g_mitt():
+    lathe([(.52, -.95), (.4, -.45), (.34, -.2)], 'steel', 24, squash=.7); ring(0, -.93, .5, .05, 'bronze', tilt=82); box(0, .1, .72, .6, 'steel', .4, 0, .1)
+    for i in range(4):
+        x = -.27 + i * .18
+        for k in range(3): box(x, .45 + k * .17 - (.07 if i in (0, 3) else 0), .16, .16, 'steel' if k % 2 else 'iron', .34 - k * .05, .02, .04)
+    for k in range(2): box(.45 + k * .1, .12 + k * .16, .18, .2, 'iron', .3, .05, .05, -30)
+def g_fing():
+    lathe([(.52, -.9), (.36, .9)], 'iron', 28)
+    for i in range(5): y = -.75 + i * .38; r = .53 - i * .038; lathe([(r + .04, y - .13), (r - .01, y + .15)], 'steel' if i % 2 else 'iron', 28)
+    for y in (-.4, .4): box(0, y, .95, .09, 'leather', .2, .42, .02); box(.05, y, .16, .16, 'bronze', .08, .53, .03)
+def g_fann():
+    box(0, 0, 1.95, .2, 'leather', .15, -.1, .03); box(0, -.05, .95, .62, 'leather', .4, .05, .14); box(0, .1, .97, .3, 'darkwood', .44, .06, .1); box(0, -.05, .16, .2, 'bronze', .1, .3, .03); box(.8, 0, .2, .3, 'bronze', .12, 0, .04)
+def g_cord():
+    box(0, .12, 1.95, .13, 'leather', .12, -.15, .03); ball(0, -.1, .36, 'leather', 0, (1.1, .95, .8), .1); lathe([(.12, .18), (.24, .42)], 'leather', 16); ring(0, .2, .13, .04, 'bronze', tilt=80)
+    for x, y in ((-.55, -.36), (-.42, -.4), (.52, -.38)): ball(x, y, .1, 'gold', .1, (1, .45, 1))
+def g_clog():
+    for x, y, m in ((-.05, .4, 1), (.05, -.45, 1)):
+        relief(lambda X, Y: smax(ell(X, Y, -.12, 0, .7, .3, .3), k=.05) + .02 * np.sin(X * 30) * np.sin(Y * 30), 'fish', -1, 1, -.5, .5, at=(x, y)); slab([(x + .5, y), (x + .92, y + .3), (x + .78, y), (x + .92, y - .3)], 'fish', .08, .05, .02); ball(x - .6, y + .07, .07, 'white', .22); ball(x - .6, y + .07, .035, 'black', .29)
+        slab([(x - .15, y + .25), (x + .2, y + .42), (x + .25, y + .2)], 'fish', .06, .05, .01)
+        ball(x + .05, y, .22, 'black', .22, (1.2, .7, .4))
+def g_sand():
+    for i in range(4): box(0, -.6 + i * .4, 1.7, .37, 'wood', .5, 0, .03)
+    for s in (-1, 1): box(s * .78, 0, .2, 1.75, 'darkwood', .6, 0, .03); [ball(s * .78, y, .045, 'iron', .32) for y in (-.7, 0, .7)]
+    box(0, 0, 1.9, .2, 'darkwood', .58, 0, .03, 45)
+def g_cand(): ring(0, -.2, .58, .11, 'gold'); lathe([(.12, .3), (.26, .5)], 'gold', 12); o = lathe([(.03, .35), (.3, .62), (.2, .85), (.02, .87)], 'ice', 7, smooth=False)
+def g_zipt():
+    for a in range(4): spin(box(0, .62, 1.55, .3, 'blackiron', .3, 0, .05), a * 90)
+    for a in range(4): spin(ball(.62, .62, .12, 'bronze', .15), a * 90)
+def g_lany():
+    ring(0, .78, .15, .05, 'bronze'); lathe([(.68, 0), (.7, .12), (.6, .2)], 'bronze', 32).matrix_basis = Matrix.Translation((0, -.1, 0)) @ Matrix.Rotation(math.pi / 2, 4, 'X'); ball(0, -.1, .56, 'paper', .16, (1, 1, .1))
+    for r, m in ((-35, 'red'), (145, 'ink')): o = ridge([(0, .1, .05), (.48, .004, .01)], m, .24); o.matrix_basis = Matrix.Translation((0, -.1, 0)) @ Matrix.Rotation(math.radians(r), 4, 'Z')
+def g_cloc():
+    for s in (-1, 1): [ring(s * (.12 + .16 * i), .55 + .13 * i, .08, .03, 'gold', tilt=50 * (i % 2)) for i in range(4)]
+    lathe([(.7, 0), (.72, .14), (.6, .22)], 'gold', 32).matrix_basis = Matrix.Translation((0, -.2, 0)) @ Matrix.Rotation(math.pi / 2, 4, 'X'); ball(0, -.2, .57, 'white', .18, (1, 1, .1))
+    box(0, 0, .07, .4, 'ink', .04, .27, 0); box(.13, -.2, .3, .07, 'ink', .04, .27, 0); [ball(.45 * math.cos(i * math.pi / 2), -.2 + .45 * math.sin(i * math.pi / 2), .05, 'ink', .23) for i in range(4)]
+def o_redo(): ball(0, 0, .62, 'blue'); ring(0, 0, .74, .13, 'darkstone'); path([(.42 * t * math.cos(t * 7), .42 * t * math.sin(t * 7), .62) for t in np.linspace(.1, 1, 16)], .045, 'ice'); [ball(.75 * math.cos(a), .75 * math.sin(a), .09, 'bronze', .12) for a in np.linspace(0, 6.28, 7)]
+def o_more(): spin(gem('emerald', r=.55, h=.95, seg=6), -14); spin(gem('emerald', .5, -.55, .2, .35, 5), 20)
+def o_yolo(): ball(0, .1, .7, 'red'); skull('bone', 0, .1, .42, .38, 'eye'); lathe([(.6, -.95), (.55, -.75), (.35, -.62), (.45, -.45)], 'blackiron', 28)
+def o_coin():
+    for x, z, n in ((-.45, .1, 4), (.05, -.2, 7), (.5, .15, 3), (0, .5, 2)): [lathe([(.32, 0), (.32, .13)], 'gold', 20, x + rng.uniform(-.04, .04), -.9 + i * .16 + (0 if z < .4 else -.05), z) for i in range(n)]
+def attr(mat): return lambda: bottle(mat, .17, .6, fill=.75)
+def brag(mat, eyes): return lambda: skull(mat, 0, 0, .95, 0, eyes)
+def rune(): ring(0, 0, .8, .1, 'bronze')
+
+ITEMS = {}
+for k, v in list(globals().items()):
+    if k[:2] in ('i_', 'o_') and callable(v): ITEMS[k] = (32, 32, v)
+SIZE = {'2x3': 'plng self foam bow axe2 shov rod door robe vest cbox', '2x2': 'bagu shiv axe lid pizz lapt cone buck prop gogg mitt fing clog sand', '2x1': 'fann cord', '1x1': 'cand zipt lany cloc'}
+for k, names in SIZE.items():
+    w, h = int(k[0]) * 32, int(k[2]) * 32
+    for n in names.split(): ITEMS['g_' + n] = (w, h, globals()['g_' + n])
+for n, m in (('girth', 'red'), ('luck', 'green'), ('grip', 'blue'), ('greed', 'yellow')): ITEMS['v_' + n] = (32, 32, attr(m))
+ITEMS['brag_on'] = (32, 32, brag('gold', 'eye')); ITEMS['brag_off'] = (32, 32, brag('blackiron', None))
+
+# ------------------------------------------------------------------ the furniture. Here 1 unit is 32 px straight
+UI = {}
+def ui(w, h):
+    def wrap(f): UI[f.__name__[2:]] = (w, h, f); return f
+    return wrap
+def frame_ring(size, t, prof, mat, rough=.03):       # a square ring whose height follows prof(0 outside .. 1 inside)
+    s = size / 2
+    def f(X, Y): e = (s - np.maximum(np.abs(X), np.abs(Y))) / t; return np.where((e > 0) & (e < 1), prof(np.clip(e, 0, 1), X, Y), -1)
+    return relief(f, mat, -s, s, -s, s, 64, rough=rough)
+@ui(108, 108)
+def u_frame():        # slice 22: stone blocks held by iron, a skull on each corner
+    S, T = 3.375, .6875
+    def p(e, X, Y):
+        a = np.where(np.abs(X) > np.abs(Y), Y, X); b = np.abs(((a + 1) % 1) - .5)
+        return .36 * np.sqrt(np.clip(1 - (2 * e - 1) ** 6, 0, 1)) - .2 * np.exp(-((.5 - b) / .035) ** 2) + .1 * np.exp(-((e - .5) / .12) ** 2)
+    frame_ring(S, T, p, 'darkstone', .1)
+    c = S / 2 - T / 2
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            box(sx * c, sy * c, .68, .68, 'blackiron', .5, .1, .1); skull('bone', sx * c, sy * c, .32, .36)
+    for k in range(4):
+        for t in (-.5, .5): spin(ball(t, c, .07, 'bronze', .42), k * 90)
+@ui(48, 48)
+def u_rim():          # slice 8, around buttons
+    frame_ring(1.5, .24, lambda e, X, Y: .2 * np.sin(np.clip(e, 0, 1) * math.pi) ** .6, 'bronze', .05)
+    for sx in (-1, 1):
+        for sy in (-1, 1): ball(sx * .62, sy * .62, .125, 'iron', .12)
+@ui(48, 48)
+def u_rimhot():
+    frame_ring(1.5, .24, lambda e, X, Y: .2 * np.sin(np.clip(e, 0, 1) * math.pi) ** .6, 'flame', .02)
+    for sx in (-1, 1):
+        for sy in (-1, 1): ball(sx * .62, sy * .62, .125, 'flame2', .12)
+@ui(48, 48)
+def u_rimoff():
+    frame_ring(1.5, .24, lambda e, X, Y: .2 * np.sin(np.clip(e, 0, 1) * math.pi) ** .6, 'darkstone', .05)
+@ui(48, 48)
+def u_rope():         # slice 8, twisted bronze with claws at the corners
+    c = .75 - .125
+    for k in range(4):
+        for i in range(-3, 4): o = ball(0, 0, .1, 'bronze', .1, (1.2, .6, .8)); o.matrix_basis = Matrix.Rotation(k * math.pi / 2, 4, 'Z') @ Matrix.Translation((i * .2, c, .05)) @ Matrix.Rotation(math.radians(38), 4, 'Z')
+        o = slab([(c - .14, c + .12), (c + .12, c + .12), (c + .12, c - .14), (c - .02, c - .02)], 'iron', .2, .16, .03); spin(o, k * 90)
+@ui(84, 100)
+def u_skull(): skull('oldbone', 0, .05, 1.3); [rod((s * .55, -1.45, 0), (s * .72, -.5, 0), .09, 'blackiron', .05) for s in (-1, 1)]
+@ui(84, 100)
+def u_skullfull(): skull('bloodbone', 0, .05, 1.3, eyes='eye'); [rod((s * .55, -1.45, 0), (s * .72, -.5, 0), .09, 'blackiron', .05) for s in (-1, 1)]
+def bigvial(mat):
+    lathe([(.03, -.95), (.4, -.95), (.55, -.72), (.55, -.4), (.42, -.12), (.2, .1), (.2, .62)], mat, 32); ring(0, .62, .23, .06, 'glass', tilt=80); lathe([(.17, .6), (.21, .92)], 'wood', 14)
+    ball(-.27, -.5, .1, 'white', .47, (.55, 1.9, .3)); ring(0, .08, .23, .05, 'bronze', tilt=80); ring(0, -.93, .4, .07, 'bronze', tilt=80)
+@ui(44, 64)
+def u_vial(): bigvial('glass')
+@ui(44, 64)
+def u_vialfull(): bigvial('green')
+def facez(X, Y):      # upper half of a demon's head, the mouth is open below y = 0
+    A = np.abs(X)
+    z = smax(ell(X, Y, 0, .55, 1.35, .75, .8), ell(A, Y, 1.35, .1, .42, .62, .6), ell(X, Y, 0, .35, .36, .4, 1.15), ell(A, Y, .85, .28, .45, .3, .95), ell(X, Y, 0, .02, 1.3, .22, .7), k=.07)
+    z += .28 * dent(A, Y - .45 * (A - .6), .62, .66, .5, .1, 2) - .55 * dent(A, Y - .4 * (A - .6), .6, .47, .26, .12) - .25 * dent(A, Y, .17, .22, .09, .07)
+    z -= .1 * np.exp(-(np.sin(Y * 12 + A * 5) / .25) ** 2) * dent(X, Y, 0, 1, .7, .25, 4)
+    return z
+@ui(144, 104)
+def u_maw():
+    relief(facez, 'stone', -1.95, 1.95, -.7, 1.4, 60, rough=.07, at=(0, -.35))
+    for s in (-1, 1):
+        ball(s * .6, .13, .12, 'eye', .5); path([(s * (1.0 + .75 * math.sin(t * 1.6)), .6 + .9 * t * t - .05, .2) for t in np.linspace(0, 1, 9)], .24, 'oldbone', .03)
+        for x, l in ((.35, .4), (.7, .5), (1.08, .85)): rod((s * x, -.4, .55), (s * x * .97, -.4 - l, .55), .13, 'bone', .01)
+    rod((0, -.45, .5), (0, -.7, .5), .09, 'bone', .01)
+@ui(176, 72)
+def u_crest():        # a winged skull for the top of a panel
+    for s in (-1, 1):
+        for i in range(6):
+            a = math.radians(12 + i * 13); L = 2.55 - i * .32
+            o = ridge([(0, .06, .03), (.5, .16, .08), (L * .8, .14, .06), (L, .01, .01)], 'blackiron' if i % 2 else 'iron', .05 * (6 - i)); o.matrix_basis = Matrix.Translation((s * .25, -.55, 0)) @ Matrix.Rotation(-s * (math.pi / 2 - a), 4, 'Z')
+    skull('bone', 0, 0, .98, .3, 'eye'); [horn(s * .5, .35, 'blackiron', .75, s, .16, .5) for s in (-1, 1)]
+def gargz(X, Y):
+    A = np.abs(X); z = []
+    z.append(ell(X, Y, 0, .15, .72, .95, .8)); z.append(ell(A, Y, .62, .72, .38, .34, .75)); z.append(cap(A, Y, .85, .6, .95, -.35, .24, .19, .75)); z.append(cap(A, Y, .95, -.35, .5, -1.25, .2, .17, .95))
+    z.append(cap(A, Y, .4, -.75, 1.12, -.25, .3, .3, 1.0)); z.append(cap(A, Y, 1.12, -.3, 1.0, -1.3, .24, .16, .95)); z.append(ell(A, Y, 1.05, -1.42, .3, .15, 1.1)); z.append(ell(A, Y, .48, -1.4, .2, .16, 1.15))
+    z = smax(*z, k=.05)
+    z += .08 * dent(A, Y, .25, .45, .28, .2, 2) - .06 * np.exp(-(X / .04) ** 2) * (np.abs(Y - .1) < .6) - .04 * np.exp(-(np.sin(Y * 13) / .3) ** 2) * dent(X, Y, 0, -.1, .4, .35)
+    return z
+def gheadz(X, Y):
+    A = np.abs(X)
+    z = smax(ell(X, Y, 0, .15, .5, .5, .6), ell(X, Y, 0, -.25, .32, .3, .9), ell(A, Y, .36, -.02, .2, .16, .65), ell(X, Y, 0, -.55, .27, .17, .7), k=.04)
+    return z + .2 * dent(A, Y - .5 * (A - .25), .25, .2, .24, .06, 2) - .35 * dent(A, Y - .4 * (A - .25), .24, .06, .13, .07) - .2 * dent(A, Y, .1, -.2, .05, .05) - .28 * dent(X, Y - .5 * X * X, 0, -.45, .24, .045)
+@ui(224, 176)
+def u_gargoyle():
+    for s in (-1, 1):
+        tip, root = (s * 2.2, 2.35), (s * .5, .95)
+        pts = [root, tip, (s * 3.35, .9), (s * 2.75, .55), (s * 2.7, -.35), (s * 2.1, -.1), (s * 1.75, -.95), (s * 1.3, -.4), (s * .7, -.3)]
+        slab(pts, 'darkstone', .12, -.25, .03)
+        path([(*root, -.05), (s * 1.3, 1.75, -.05), (*tip, -.05)], .15, 'stone', .07)
+        for q in (pts[2], pts[4], pts[6]): path([(*tip, -.1), ((tip[0] * .55 + q[0] * .45) + s * .16, tip[1] * .55 + q[1] * .45, -.1), (*q, -.1)], .09, 'stone', .025)
+        rod((*tip, 0), (s * 2.3, 2.7, 0), .08, 'bone', .01)
+        for x, y in ((1.05, -1.42), (.48, -1.4)): [rod((s * x + k * .11, y - .05, 1.0), (s * x + k * .15, y - .24, 1.05), .055, 'bone', .008) for k in (-1, 0, 1)]
+        horn(s * .3, 1.75, 'oldbone', .95, s, .17, .9); slab([(s * .42, 1.5), (s * .95, 1.85), (s * .8, 1.45), (s * .45, 1.25)], 'stone', .12, .75, .03)
+        ball(s * .24, 1.44, .085, 'eye', 1.42); rod((s * .13, .98, 1.45), (s * .14, .75, 1.45), .05, 'bone', .006)
+    relief(gargz, 'stone', -1.5, 1.5, -1.7, 1.35, 60, rough=.07); relief(gheadz, 'stone', -.8, .8, -.8, .8, 75, rough=.05, at=(0, 1.38), z=.75)
+    box(0, -2.05, 3.7, 1.0, 'darkstone', 1.6, 0, .1); box(0, -1.68, 3.95, .22, 'stone', 1.9, 0, .06); [skull('oldbone', x, -2.15, .3, .8) for x in (-1.2, 0, 1.2)]
+@ui(16, 32)
+def u_spine():        # stacks into a backbone
+    for y in (-.25, .25): ball(0, y, .19, 'oldbone', 0, (1.05, .95, .9)); rod((-.24, y + .06, .02), (.24, y + .06, .02), .055, 'oldbone'); ball(0, y - .02, .07, 'bone', .16)
+    rod((0, -.6), (0, .6), .1, 'black')
+@ui(108, 14)
+def u_shelf(): box(0, 0, 3.34, .4, 'stone', .8, 0, .05); [ball(x, 0, .07, 'bronze', .4) for x in (-1.45, 1.45)]
+@ui(132, 40)
+def u_graves():
+    relief(lambda X, Y: .3 - .5 * np.maximum(Y + .35 - .12 * np.sin(X * 3), 0) * 4, 'mossy', -2.2, 2.2, -.7, .3, 60, rough=.15)
+    for x, h, r in ((-1.75, .5, 8), (1.7, .6, -6)): o = slab([(-.24, -.5), (.24, -.5), (.24, h - .2), (.12, h - .02), (-.12, h - .02), (-.24, h - .2)], 'stone', .16, .1, .04); o.matrix_basis = Matrix.Translation((x, 0, 0)) @ Matrix.Rotation(math.radians(r), 4, 'Z')
+@ui(136, 168)
+def u_reaper():
+    def hood(X, Y):
+        A = np.abs(X); z = smax(ell(X, Y, 0, .75, .88, 1.15, 1.0), ell(X, Y, 0, -2.2, 2.0, 2.0, .9), cap(X, Y, 0, 1.6, .25, 2.2, .3, .05, .5), k=.1)
+        z += (.09 * np.sin(X * 9 + np.sin(Y * 2) * 1.5) + .05 * np.sin(X * 19 + Y * 3)) * np.clip(.2 - Y * .4, .15, 1)
+        return z - 1.6 * dent(X, Y, 0, .55, .52, .72, 6)
+    relief(hood, 'cloth', -2.1, 2.1, -2.6, 2.4, 50, rough=.05); box(0, .55, 1.5, 1.9, 'black', .02, .05, 0); skull('oldbone', 0, .45, .62, .1, 'eye')
+    path([(-.75, -.75, 1.0), (0, -1.05, 1.15), (.75, -.75, 1.0)], .06, 'bronze'); skull('gold', 0, -1.1, .26, 1.1)
+for n, (w, m, e) in enumerate((('wood', 'iron', None), ('ashwood', 'blackiron', None), ('greenwood', 'copper', None), ('bluewood', 'steel', None), ('goldwood', 'gold', 'eye'))):
+    for o in (0, 1):
+        UI[f'chest{n}{"o" if o else ""}'] = (96, 88 if not o else 100, (lambda w=w, m=m, e=e, o=o: chest(w, m, bool(o), 1.3, 0, .12 if not o else -.35, e)))
+        UI[f'small{n}{"o" if o else ""}'] = (64, 58 if not o else 68, (lambda w=w, m=m, e=e, o=o: chest(w, m, bool(o), .86, 0, .08 if not o else -.23, e)))
+
+SMALL = {'mawsmall': .66, 'gargsmall': .7}
+UI['mawsmall'] = (96, 70, u_maw); UI['gargsmall'] = (158, 124, u_gargoyle)
+
+# ------------------------------------------------------------------ one big render per sheet, then cut up
+def scene_setup():
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    s = bpy.context.scene; s.render.engine = 'CYCLES'; c = s.cycles
+    try:
+        p = bpy.context.preferences.addons['cycles'].preferences; p.compute_device_type = 'OPTIX'; p.get_devices()
+        for d in p.devices: d.use = d.type == 'OPTIX'
+        c.device = 'GPU'
+    except Exception as e: print('cpu', e)
+    c.samples = 96; c.use_denoising = False; c.max_bounces = 4; s.render.film_transparent = True; s.view_settings.view_transform = 'Standard'
+    w = bpy.data.worlds.new('w'); s.world = w; w.use_nodes = True; bg = next(n for n in w.node_tree.nodes if n.type == 'BACKGROUND'); bg.inputs[0].default_value = (.5, .55, .7, 1); bg.inputs[1].default_value = .35
+    for col, e, ang, d in (((1, .93, .82), 4.2, 12, (.55, -.8, -.75)), ((1, .4, .15), 1.1, 30, (-.9, .55, -.35)), ((.5, .6, 1), .5, 30, (-.6, -.3, -1))):
+        l = bpy.data.lights.new('sun', 'SUN'); l.color = col; l.energy = e; l.angle = math.radians(ang); o = bpy.data.objects.new('sun', l); o.rotation_mode = 'QUATERNION'; o.rotation_quaternion = Vector(d).to_track_quat('-Z', 'Y'); s.collection.objects.link(o)
+
+def sheet(things, name, dither, scale):
+    global G
+    scene_setup(); random.seed(7)
+    WID, pad = 1280, 24
+    x = y = pad; row = 0; at = {}
+    for k, (w, h, f) in sorted(things.items(), key=lambda t: -t[1][1]):
+        if x + w + pad > WID: x = pad; y += row + pad; row = 0
+        at[k] = (x, y); x += w + pad; row = max(row, h)
+    HEI = y + row + pad
+    s = bpy.context.scene
+    for k, (w, h, f) in things.items():
+        G = bpy.data.objects.new(k, None); s.collection.objects.link(G)
+        px, py = at[k]
+        # item sheets: a 1 x 1 cell (32 px) runs -1..1, bigger gear is 32 px a unit
+        u = scale(k); G.location = ((px + w / 2) / PX, -(py + h / 2) / PX, 0); G.scale = (u, u, u)
+        f()
+    cam = bpy.data.cameras.new('c'); cam.type = 'ORTHO'; cam.ortho_scale = max(WID, HEI) / PX; cam.clip_end = 100
+    o = bpy.data.objects.new('c', cam); o.location = (WID / 2 / PX, -HEI / 2 / PX, 30); s.collection.objects.link(o); s.camera = o
+    r = s.render; r.resolution_x, r.resolution_y, r.resolution_percentage = WID * SS, HEI * SS, 100
+    if hasattr(r.image_settings, 'media_type'): r.image_settings.media_type = 'IMAGE'
+    r.image_settings.file_format = 'PNG'; r.image_settings.color_mode = 'RGBA'; r.image_settings.color_depth = '16'; r.filepath = os.path.join(OBJ, 'raw_' + name + '.png')
+    bpy.ops.render.render(write_still=True)
+    im = bpy.data.images.load(r.filepath); im.colorspace_settings.name = 'Non-Color'; im.alpha_mode = 'STRAIGHT'
+    a = np.empty(WID * SS * HEI * SS * 4, np.float32); im.pixels.foreach_get(a); a = a.reshape(HEI * SS, WID * SS, 4)[::-1].astype(float)
+    pre = np.concatenate([a[..., :3] * a[..., 3:], a[..., 3:]], -1).reshape(HEI, SS, WID, SS, 4).mean((1, 3))
+    rgb = pre[..., :3] / np.maximum(pre[..., 3:], 1e-4)
+    # a touch of sharpening, small icons go soft otherwise
+    blur = sum(np.roll(rgb, d, (0, 1)) for d in ((0, 1), (0, -1), (1, 0), (-1, 0))) / 4; solid = pre[..., 3] > .95
+    inner = solid & np.roll(solid, 1, 0) & np.roll(solid, -1, 0) & np.roll(solid, 1, 1) & np.roll(solid, -1, 1)
+    rgb = np.where(inner[..., None], rgb + (rgb - blur) * .45, rgb)
+    look = np.full((HEI, WID), HEX.index('#362a30'), np.uint8)
+    for k, (w, h, f) in things.items():
+        px, py = at[k]; cut = pre[py:py + h, px:px + w]; q = quantize(rgb[py:py + h, px:px + w], dither); m = cut[..., 3] > .5
+        if k.startswith(('chest', 'small')): ys, xs = np.nonzero(m); b = slice(ys.min(), ys.max() + 1), slice(xs.min(), xs.max() + 1); save(k, q[b], m[b])   # no margin, they stack
+        else: save(k, q, m)
+        look[py:py + h, px:px + w] = np.where(m, q, look[py:py + h, px:px + w])
+    old, globals()['ART'] = ART, OBJ; save('sheet_' + name, look); globals()['ART'] = old
+    print('SHEET', name, len(things), WID, HEI)
+
+# ------------------------------------------------------------------ tiling surfaces, lit from the same side
+def blurp(h, s):
+    n = h.shape[0]; f = np.hypot(np.fft.fftfreq(n)[:, None], np.fft.fftfreq(h.shape[1])[None]); return np.real(np.fft.ifft2(np.fft.fft2(h) * np.exp(-2 * (math.pi * f * s) ** 2)))
+def lit(h, col, bump=1.0, ao=1.0, amb=.35):
+    gx, gy = (np.roll(h, -1, 1) - np.roll(h, 1, 1)) * bump, (np.roll(h, -1, 0) - np.roll(h, 1, 0)) * bump
+    n = 1 / np.sqrt(gx ** 2 + gy ** 2 + 1); l = np.clip((-.0 + gx * .5 + gy * .62 + .62) * n, 0, 2)
+    o = np.clip(1 - ao * np.maximum(blurp(h, 5) - h, 0) - ao * .5 * np.maximum(blurp(h, 14) - h, 0), .1, 1.1)
+    return np.clip(col * (amb + l * (1 - amb) * 1.35)[..., None] * o[..., None], 0, 1)
+def hexc(h): return np.array([int(h[i:i + 2], 16) for i in (1, 3, 5)]) / 255
+def mix(a, b, t): return hexc(a) * (1 - t[..., None]) + hexc(b) * t[..., None]
+def cracks(n, seed, w=.012, f=2):
+    a = fbm(n, 2.6, seed, f); return np.exp(-((a - .5) / w) ** 2) * (fbm(n, 2.5, seed + 9, 2) > .52)
+def tiles():
+    n = 256; grit = fbm(n, 1.0, 3, 6) - .5; big = fbm(n, 2.6, 4, 1)
+    h = big * 14 + grit * 3.2 - cracks(n, 5) * 5; pits = np.maximum(fbm(n, 1.6, 8, 8) - .62, 0) * 22; h -= pits
+    save('t_slab', quantize(lit(h - grit * 1.5, mix('#2c2729', '#575052', fbm(n, 2, 6, 2)), .5, .10), .07))                     # dark wall stone
+    save('t_plate', quantize(lit(h * .4, mix('#3a2e2c', '#64524a', fbm(n, 2, 16, 2)), .42, .1), .05))            # buttons
+    save('t_plateoff', quantize(lit(h * .4, mix('#1e1a1c', '#3a3334', fbm(n, 2, 16, 2)), .42, .1), .05))
+    e = fbm(n, 2.4, 21, 2); save('t_ember', quantize(np.clip(mix('#8a3414', '#e8963c', np.clip((e - .2) * 1.7, 0, 1)) * (1 + grit[..., None] * .3), 0, 1), .08))
+    # flagstones
+    n = 512; r = np.random.default_rng(3); Y, X = np.mgrid[:n, :n]; best = np.full((n, n), 1e9); sec = best.copy(); own = np.zeros((n, n), int)
+    warp = (fbm(n, 2.6, 31, 2) - .5) * 26; warp2 = (fbm(n, 2.6, 32, 2) - .5) * 26; k = 0
+    for i in range(7):
+        for j in range(7):
+            cx, cy = ((j + .5 * (i % 2) + r.uniform(-.2, .2)) * n / 7, (i + r.uniform(-.2, .2)) * n / 7)
+            dx, dy = np.abs((X + warp - cx + n / 2) % n - n / 2), np.abs((Y + warp2 - cy + n / 2) % n - n / 2); d = (dx ** 3 + dy ** 3) ** (1 / 3)
+            closer = d < best; sec = np.where(closer, best, np.minimum(sec, d)); own = np.where(closer, k, own); best = np.minimum(best, d); k += 1
+    gap = np.clip((sec - best) / 7, 0, 1); tone = r.uniform(0, 1, k)[own]; tilt = r.uniform(-.05, .05, (k, 2))
+    grit = fbm(n, 1.1, 33, 8) - .5
+    h = np.sqrt(gap) * 9 + (fbm(n, 2.4, 34, 3) - .5) * 18 * gap + grit * 1.2 - cracks(n, 35, .01) * 5 * gap
+    col = mix('#4a4341', '#86796e', np.clip(tone * .55 + fbm(n, 2, 36, 2) * .5, 0, 1)); moss = np.clip((fbm(n, 2.3, 37, 3) - .55) * 6, 0, 1) * (1 - gap * .7); col = col * (1 - moss[..., None] * .7) + hexc('#4a5a34') * moss[..., None] * .7
+    blood = np.clip((fbm(n, 2.8, 41, 2) - .7) * 9, 0, 1)[..., None]; col = col * (1 - blood * .75) + hexc('#5a1014') * blood * .75
+    save('t_floor', quantize(lit(h, col * (.35 + .65 * gap[..., None]), .42, .06), .07))
+    # recessed bag cells
+    for c in (32, 40):
+        m = c * 8; Y, X = np.mgrid[:m, :m]; u, v = X % c, Y % c; e = np.minimum(np.minimum(u, c - 1 - u), np.minimum(v, c - 1 - v))
+        g = fbm(m, 1.2, 50, 6) - .5; h = np.where(e < 1, 5, 0) + g * 3 + (fbm(m, 2.4, 51, 3) - .5) * 6
+        L = lit(h, mix('#1c181a', '#332c2e', fbm(m, 2, 52, 2)), .4, .12); L *= np.where((u < 5) | (v < 5), .62, 1)[..., None]; L = np.where((e < 1)[..., None], L * 1.5 + .03, L)
+        save(f't_cell{c}', quantize(L, .045))
+    # an old page: slice 32, burnt and torn around the edge
+    n = 320; wrap = lambda a: np.pad(a, 32, 'wrap')       # the middle 256 repeat
+    fib = wrap(fbm(256, 1.7, 60, 5)) - .5; wr = wrap(fbm(256, 2.9, 61, 2)); cr = wrap(cracks(256, 62, .008, 3))
+    Y, X = np.mgrid[:n, :n]; e = np.minimum(np.minimum(X, n - 1 - X), np.minimum(Y, n - 1 - Y)) + (wrap(fbm(256, 2.7, 63, 4)) - .5) * 30
+    col = mix('#bc9a6c', '#d8b888', np.clip(wr * 1.1, 0, 1)); col *= (1 - .14 * np.clip((wrap(fbm(256, 2.6, 64, 2)) - .55) * 5, 0, 1))[..., None]
+    col *= np.clip(.25 + e / 22, .12, 1)[..., None] ** np.array([.8, 1.1, 1.4]); h = wr * 16 + fib * 3 - cr * 3 - 6 * np.exp(-((e - 6) / 2.5) ** 2)
+    save('t_page', quantize(lit(h, col, .075, .015, .6), .035), e > 6)
+    print('TILES done')
+
+if not WANT or 'items' in WANT: sheet(ITEMS, 'items', .035, lambda k: .5 if ITEMS[k][0] == 32 else 1)
+isbox = lambda k: k.startswith(('chest', 'small'))
+if not WANT or 'chests' in WANT: sheet({k: v for k, v in UI.items() if isbox(k)}, 'chests', .06, lambda k: 1)
+if not WANT or 'ui' in WANT: sheet({k: v for k, v in UI.items() if not isbox(k)}, 'ui', .06, lambda k: SMALL.get(k, 1))
+if not WANT or 'tiles' in WANT: tiles()

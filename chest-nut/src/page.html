@@ -12,7 +12,8 @@
 <body>
 <header>
   <h1><img id="logo" alt=""> Chest Nut</h1>
-  <div id="next"><span id="nextText">Next chest 1:00</span><i><b id="nextBar"></b></i></div>
+  <div id="perch"></div>
+  <div id="next"><i><b id="nextBar"></b></i><span id="nextText">Next chest 1:00</span></div>
   <div id="open">Tab open 0m</div>
   <button id="mute" aria-pressed="false">Sound on</button>
   <button id="devBtn" title="Try fonts (F1)">Dev</button>
@@ -25,8 +26,8 @@
       <button role="tab" data-tab="brags" aria-selected="false">Brags</button>
     </nav>
     <div class="pane" id="hero">
-      <div id="who"><canvas id="body" width="56" height="56" aria-label="You"></canvas><div><b id="lvl"></b><p id="title"></p><p id="size"></p></div></div>
-      <div id="xp"><i><u></u></i><span></span></div>
+      <div id="who"><canvas id="body" width="136" height="168" aria-label="You"></canvas><div><b id="lvl"></b><p id="title"></p><p id="size"></p><div id="skull"><i id="xpBlood"></i></div></div></div>
+      <div id="xp"></div>
       <div id="attrs"></div>
       <div id="sheet"></div>
     </div>
@@ -64,7 +65,9 @@
       <button id="use">Use</button><button id="sell">Sell</button><button id="sort">Sort</button><button id="gamble">Gamble</button>
     </div>
     <p id="hint"></p>
+    <div id="altar"></div>
   </aside>
+  <div id="crest"></div>
 </main>
 <div id="tip" hidden></div>
 <img id="held" alt="" hidden>
