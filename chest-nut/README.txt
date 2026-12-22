@@ -51,7 +51,10 @@ ART, FONT AND COLORS
   skulls, coins, vials and materials (tools\loot.py, render with "-- loot") and
   blades, armor, robes, helmets, jewelry, belts, shoes and shields at their real
   bag size (tools\wear.py, the blades in tools\arms.py and more of everything in
-  tools\more.py; "-- wear", or one kind such as "-- wear_robe").
+  tools\more.py; "-- wear", or one kind such as "-- wear_robe"). Another 533
+  materials in ten kinds: food, spices, dust and organic things are in
+  tools\pantry.py, metals, scrap, mechanical parts and craft goods in
+  tools\junk.py, body and monster parts in tools\guts.py ("-- wear_food" ...).
   Click the good ones, then "Copy my picks" (src\picks.js).
   Drop a .ttf, .otf or .zip on the page to try another font until you reload, or
   run "build.bat fonts" to put every font from uploads\ in that list.

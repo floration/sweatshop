@@ -3,7 +3,8 @@
 const PICKS_KEY = 'chestnut.picks', PICK_GROUPS = [
   ['dagger', 'Daggers', 1, 2], ['sword', 'Swords', 1, 3], ['bigsword', 'Big swords', 2, 3], ['leather', 'Leather armor', 2, 3], ['metal', 'Metal armor', 2, 3], ['robe', 'Robes', 2, 3],
   ['helmet', 'Helmets', 2, 2], ['ring', 'Rings', 1, 1], ['amulet', 'Amulets', 1, 1], ['belt', 'Belts', 2, 1], ['shoes', 'Shoes', 2, 2], ['smallshield', 'Small shields', 2, 2], ['largeshield', 'Large shields', 2, 3],
-  ['gem', 'Gems', 1, 1], ['skull', 'Skulls', 1, 1], ['coin', 'Coins', 1, 1], ['vial', 'Vials', 1, 1], ['mat', 'Materials', 1, 1]];
+  ['gem', 'Gems', 1, 1], ['skull', 'Skulls', 1, 1], ['coin', 'Coins', 1, 1], ['vial', 'Vials', 1, 1], ['mat', 'Materials', 1, 1],
+  ['food', 'Food', 1, 1], ['spice', 'Spices', 1, 1], ['dust', 'Dust', 1, 1], ['ingot', 'Metals', 1, 1], ['scrap', 'Scrap', 1, 1], ['mech', 'Mechanical parts', 1, 1], ['organic', 'Organic', 1, 1], ['craft', 'Craft goods', 1, 1], ['body', 'Body parts', 1, 1], ['monster', 'Monster parts', 1, 1]];
 const pickable = Object.keys(FILES).filter(k => k.startsWith('l_')), pickName = k => k.split('_').slice(2).join(' ');
 let picks = new Set(), pickBig = 2, pickOnly = '';     // pickOnly: the one group on show, or all
 try { const o = JSON.parse(localStorage.getItem(PICKS_KEY)); if (o) { picks = new Set([].concat(o.picks).filter(k => pickable.includes(k))); if (o.big === 1 || o.big === 3) pickBig = o.big; } } catch {}

@@ -64,11 +64,11 @@ ready.then(async ok => {
     }
     document.body.append(d);
   }
-  if (/^items/.test(scene)) {                           // items: everything from the top; items2 to 5: some groups in full
+  if (/^items/.test(scene)) {                           // items: everything from the top; items2 to 8: some groups in full
     devGo('items'); toggleDev(true); pickPage.querySelector('[data-pick]').click();
     const wait = setInterval(() => { for (let i = 0; i < 1.5e7; i++) busy = (busy * 31 + i) | 0; }, 10);
     await Promise.all([...pickPage.querySelectorAll('img')].map(i => i.decode())); clearInterval(wait);
-    const some = { items2: 'dagger sword bigsword', items3: 'ring amulet belt mat', items4: 'helmet shoes', items5: 'smallshield largeshield' }[scene];
+    const some = { items2: 'dagger sword bigsword', items3: 'ring amulet belt mat', items4: 'helmet shoes', items5: 'smallshield largeshield', items6: 'food spice dust organic', items7: 'ingot scrap mech craft', items8: 'body monster' }[scene];
     if (some) { devEl.style.cssText = 'top:0;left:0;width:1000px;max-height:none'; for (const e of pickPage.querySelectorAll('[data-group]')) e.hidden = !some.split(' ').includes(e.dataset.group); }
   }
   if (scene === 'gear') {
@@ -143,7 +143,7 @@ ready.then(async ok => {
       const cells = [...pickPage.querySelectorAll('[data-pick]')], one = cells[3], size = pickable.filter(k => { const g = PICK_GROUPS.find(g => k.startsWith(`l_${g[0]}_`)), b = atob(FILES[k].slice(0, 44)); return !g || b.charCodeAt(19) !== 32 * g[2] || b.charCodeAt(23) !== 32 * g[3]; });      // straight from the PNG header
       const none = !pickPage.querySelector('img[src]'); devGo('items'); check('the dev items only load when their tab is opened', none && !pickPage.querySelector('img:not([src])') && !Object.keys(pics).some(k => k.startsWith('l_'))); devGo('fonts');
       one.click(); const on = picks.size === 1 && one.getAttribute('aria-pressed') === 'true' && JSON.parse(localStorage.getItem(PICKS_KEY)).picks[0] === one.dataset.pick; one.click();
-      check(`${pickable.length} items to pick from, all the size of their cells, no two alike` + (size.length ? ': ' + size : ''), pickable.length > 400 && PICK_GROUPS.every(g => pickable.filter(k => k.startsWith(`l_${g[0]}_`)).length >= 8) && cells.length === pickable.length && !size.length && new Set(pickable.map(k => FILES[k])).size === pickable.length);
+      check(`${pickable.length} items to pick from, all the size of their cells, no two alike` + (size.length ? ': ' + size : ''), pickable.length > 1000 && PICK_GROUPS.every(g => pickable.filter(k => k.startsWith(`l_${g[0]}_`)).length >= 8) && cells.length === pickable.length && !size.length && new Set(pickable.map(k => FILES[k])).size === pickable.length);
       check('picking an item sticks, picking it again undoes it', on && !picks.size);
       const press = g => { pickPage.querySelector(`[data-only="${g}"]`).click(); return [...pickPage.querySelectorAll('.cells')].filter(e => !e.hidden).map(e => e.dataset.group).join(); };
       check('one kind of item at a time, or all', press('robe') === 'robe' && press('') === PICK_GROUPS.map(g => g[0]).join());

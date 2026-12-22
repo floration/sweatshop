@@ -971,7 +971,7 @@ def floor():
 _f = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'loot.py'); exec(compile(open(_f, encoding='utf-8').read(), _f, 'exec'))
 for _g in ('gem', 'skull', 'coin', 'vial', 'mat'):      # one group at a time, "loot" for all; they can be rendered side by side
     if not WANT or 'loot' in WANT or 'loot_' + _g in WANT: sheet({k: v for k, v in LOOT.items() if k.startswith(f'l_{_g}_')}, 'loot_' + _g, .035, lambda k: .5)
-for _n in ('wear.py', 'arms.py', 'more.py'): _f = os.path.join(ROOT, 'tools', _n); exec(compile(open(_f, encoding='utf-8').read(), _f, 'exec'))
+for _n in ('wear.py', 'arms.py', 'more.py', 'pantry.py', 'junk.py', 'guts.py'): _f = os.path.join(ROOT, 'tools', _n); exec(compile(open(_f, encoding='utf-8').read(), _f, 'exec'))
 for _g in CELLS:                  # one group at a time, "wear" for all
     if not WANT or 'wear' in WANT or 'wear_' + _g in WANT:
         for _p in os.listdir(ART):                                        # pictures of things that are no longer made
