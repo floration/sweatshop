@@ -11,8 +11,8 @@ ART, OBJ = os.path.join(ROOT, 'art'), os.path.join(ROOT, 'obj')
 sys.path.insert(0, os.path.join(ROOT, 'tools')); sys.dont_write_bytecode = True; import skull as skulls
 IN_CELL = False                      # true while drawing something at half size
 os.makedirs(ART, exist_ok=True); os.makedirs(OBJ, exist_ok=True)
-def go_easy():                       # somebody is using this computer: a quarter of the processor at most, and at the lowest priority
-    n = os.cpu_count() or 4; few = min(n, max(2, n // 4))
+def go_easy():                       # somebody is using this computer: half of the processor, 10 threads at most, and at the lowest priority
+    n = os.cpu_count() or 4; few = min(10, max(1, n // 2))
     if os.name == 'nt':
         import ctypes; from ctypes import wintypes; k = ctypes.WinDLL('kernel32', use_last_error=True); k.GetCurrentProcess.restype = wintypes.HANDLE
         k.SetPriorityClass.argtypes = (wintypes.HANDLE, wintypes.DWORD); k.SetProcessAffinityMask.argtypes = (wintypes.HANDLE, ctypes.c_size_t)

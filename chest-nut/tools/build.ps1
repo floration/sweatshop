@@ -1,7 +1,7 @@
 # Folds src/ into one index.html, then checks it in a headless browser (own profile, no window).
 $ErrorActionPreference = 'Stop'
-# Somebody is using this computer: everything started from here stays on a quarter of the processor, and even there anything else goes first.
-$cores = [Environment]::ProcessorCount; $few = [Math]::Min($cores, [Math]::Max(2, [int][Math]::Floor($cores / 4)))
+# Somebody is using this computer: everything started from here stays on half of the processor, 10 threads at most, and even there anything else goes first.
+$cores = [Environment]::ProcessorCount; $few = [Math]::Min(10, [Math]::Max(1, [int][Math]::Floor($cores / 2)))
 $me = [Diagnostics.Process]::GetCurrentProcess(); $me.PriorityClass = 'Idle'
 if ($cores -lt 63) { $me.ProcessorAffinity = [IntPtr][long]((([long]1 -shl $few) - 1) -shl ($cores - $few)) }      # the last ones; browsers inherit both
 Write-Host "using $few of $cores threads, lowest priority, cores mask $($me.ProcessorAffinity)"
@@ -107,8 +107,8 @@ function Wait-Page($r) {
   Remove-Item -Recurse -Force $r.prof -ErrorAction SilentlyContinue
 }
 
-# The self test and the screenshots don't depend on each other, so two or three browsers go at once, never more.
-$most = [Math]::Max(2, [Math]::Min(3, [int]($few / 2)))
+# The self test and the screenshots don't depend on each other, so up to four browsers go at once, never more.
+$most = [Math]::Max(1, [Math]::Min(4, [int][Math]::Floor($few / 2)))
 $old = Join-Path $shots '*.png'
 Remove-Item $old -ErrorAction SilentlyContinue
 $jobs = New-Object Collections.Queue
