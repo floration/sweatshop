@@ -4,7 +4,7 @@
 #include "data.h"
 
 static const int TX = 16, NLAYER = 512;
-enum { L_WHITE = 0, L_NOISE, L_FUR, L_SCALE, L_METAL, L_GLOW, L_SOFTDOT, L_BONE, L_EYE, L_BELT, L_RING, L_HEARTI, L_FOODI, L_SHIELD, L_DIAMOND, L_TOOTH, L_FONT = 16, L_BLOCK = 128, L_TOP = 256, L_ITEM = 384 };
+enum { L_WHITE = 0, L_NOISE, L_FUR, L_SCALE, L_METAL, L_GLOW, L_SOFTDOT, L_BONE, L_EYE, L_BELT, L_RING, L_HEARTI, L_FOODI, L_SHIELD, L_DIAMOND, L_TOOTH, L_FONT = 16, L_THERMO = 112, L_BLOCK = 128, L_TOP = 256, L_ITEM = 384 };
 static u32 g_tex[NLAYER][256]; static int g_glyphW[128];
 
 struct Cv { u32* p; void px(int x, int y, u32 c) { if (x >= 0 && y >= 0 && x < 16 && y < 16) p[y * 16 + x] = c; }
@@ -41,7 +41,7 @@ static void buildFont() {
 }
 
 static void paintBlock(int b) {
-    const BlockDef& d = BD[b]; u32 a = hexc(d.col), z = hexc(d.col2); Cv s = { g_tex[L_BLOCK + b] }, t = { g_tex[L_TOP + b] }; u32 K = rgba(20, 18, 22); bool top = false; u32 seed = b * 31 + 5;
+    const BlockDef& d = BD[b]; u32 a = hexc(d.col), z = hexc(d.col2); Cv s = { g_tex[L_BLOCK + b] }, t = { g_tex[L_TOP + b] }; u32 K = rgba(20, 18, 22), W = rgba(255, 255, 255); bool top = false; u32 seed = b * 31 + 5;
     auto stoneOf = [&](int st) { return std::pair<u32, u32>(hexc(BD[st].col), hexc(BD[st].col2)); };
     if (b == GRASS) { s.grain(hexc(0x7a5537), hexc(0x5e3f28), 9); for (int x = 0; x < 16; x++) { int h = 3 + hash3(x, 0, 0, 5) % 3; for (int y = 0; y < h; y++) s.px(x, y, mixc(z, a, hashf(x, y, 0, 6))); } t.grain(a, z, 3); top = true; }
     else if (b == TILLED) { s.grain(hexc(0x7a5537), hexc(0x5e3f28), 9); t.grain(a, z, 12); for (int i = 0; i < 16; i++) for (int k = 0; k < 4; k++) t.px(i, k * 4 + 3, shade(z, 0.7f)); top = true; }
@@ -87,6 +87,8 @@ static void paintBlock(int b) {
     else if (b == PYLON) { s.rect(7, 4, 2, 12, a); s.rect(4, 14, 8, 2, a); s.line(4, 6, 11, 6, a); s.disc(8, 3, 2.4f, z); }
     else if (b == SOLAR) { s.rect(0, 0, 16, 16, a); for (int i = 0; i < 16; i += 5) { s.rect(i, 0, 1, 16, z); s.rect(0, i, 16, 1, z); } }
     else if (b == TURRET) { s.rect(5, 9, 6, 7, a); s.rect(3, 4, 9, 6, shade(a, 1.2f)); s.rect(9, 6, 7, 2, hexc(0x40444a)); s.rect(5, 6, 2, 2, z); }
+    else if (b == CONDENSER) { s.rect(0, 0, 16, 16, a); s.frame(shade(a, 1.35f), shade(a, 0.55f)); memcpy(t.p, s.p, 1024); s.rect(3, 3, 10, 10, K); s.disc(8, 9, 3.2f, z); s.line(8, 3, 8, 6, z); s.px(7, 5, z); s.px(9, 5, z); s.px(7, 8, W); for (int i = 3; i < 13; i += 3) t.rect(3, i, 10, 1, K); t.disc(8, 8, 2.4f, z); top = true; }
+    else if (b == CLIMATE) { s.rect(0, 0, 16, 16, a); s.frame(shade(a, 1.2f), shade(a, 0.55f)); memcpy(t.p, s.p, 1024); s.rect(2, 3, 6, 10, hexc(0x3a90e0)); s.rect(8, 3, 6, 10, z); for (int y = 4; y < 13; y += 2) s.rect(2, y, 12, 1, K); t.disc(8, 8, 5.4f, K); t.line(4, 8, 12, 8, a); t.line(8, 4, 8, 12, a); t.disc(8, 8, 1.6f, a); top = true; }
     else s.grain(a, z, seed);
     if (!top) memcpy(t.p, s.p, 1024);
 }
@@ -116,6 +118,9 @@ static void paintItem(int id) {
     else if (id == I_DYNAMITE) { c.rect(4, 6, 3, 8, a); c.rect(7, 5, 3, 9, a); c.rect(10, 6, 3, 8, a); c.rect(3, 9, 11, 2, hexc(0xe8d8b0)); c.line(8, 4, 10, 2, hexc(0xe8d8b0)); c.px(11, 1, hexc(0xffd040)); } else if (id == I_MEGABOMB) { c.disc(8, 8, 5.5f, hexc(0x3a3a44)); c.rect(3, 7, 10, 2, a); for (int y = 0; y < 4; y++) c.rect(6 + y / 2, 12 + y, 4 - y, 1, a); c.line(8, 3, 11, 1, hexc(0xe8d8b0)); }
     else if (d.kind == K_GUN) { c.rect(2, 7, 10, 3, dk); c.rect(9, 5, 5, 6, a); c.rect(3, 6, 6, 2, a); c.rect(3, 10, 3, 4, wood); c.rect(13, 6, 2, 4, mixc(a, W, 0.6f)); if (id == I_RIMESTAFF || id == I_BONERANG) { memset(c.p, 0, 1024); if (id == I_RIMESTAFF) { handle(3, 14, 9, 7); c.disc(11, 4, 3, a); c.px(10, 3, W); } else { c.line(3, 12, 4, 4, a); c.line(4, 4, 12, 3, a); c.line(4, 12, 5, 5, a); c.line(5, 5, 12, 4, a); c.disc(4, 12, 1.6f, a); c.disc(12, 4, 1.6f, a); } } }
     else if (id == I_ELEVATOR) { c.rect(1, 10, 14, 3, a); c.rect(1, 12, 14, 1, dk); c.rect(2, 3, 1, 7, a); c.rect(13, 3, 1, 7, a); c.line(8, 2, 6, 4, hexc(0x60ff90)); c.line(8, 2, 10, 4, hexc(0x60ff90)); c.line(8, 8, 6, 6, hexc(0xff7050)); c.line(8, 8, 10, 6, hexc(0xff7050)); }
+    else if (id == I_FLASK || (id >= I_WATER && id <= I_ICEWATER)) { u32 skin = hexc(0xa87444); c.disc(8, 10, 5, skin); c.rect(6, 2, 4, 5, skin); c.rect(6, 1, 4, 2, hexc(0xe0c890)); c.line(11, 5, 13, 8, hexc(0x6b4a2c)); if (id != I_FLASK) { c.disc(8, 10, 3, a); c.px(7, 9, W); if (id == I_ICEWATER) { c.rect(8, 10, 2, 2, W); } if (id == I_TEA) { c.px(12, 2, W); c.px(13, 3, W); c.px(12, 4, W); } } else c.disc(8, 10, 2.6f, shade(skin, 0.6f)); }
+    else if (id == I_APPLE) { c.disc(6.2f, 9, 4.2f, a); c.disc(9.8f, 9, 4.2f, a); c.line(8, 5, 9, 2, hexc(0x6b4a2c)); c.line(9, 3, 12, 3, hexc(0x60a040)); c.px(5, 7, W); }
+    else if (id == I_COAT || id == I_VEST) { c.rect(4, 3, 8, 11, a); if (id == I_COAT) { c.rect(1, 3, 3, 8, a); c.rect(12, 3, 3, 8, a); c.rect(3, 2, 10, 2, hexc(0xf0e8d8)); c.rect(1, 10, 3, 2, hexc(0xf0e8d8)); c.rect(12, 10, 3, 2, hexc(0xf0e8d8)); c.rect(3, 13, 10, 2, hexc(0xf0e8d8)); c.line(8, 4, 8, 12, dk); } else { c.rect(6, 2, 4, 4, 0); c.line(5, 6, 5, 12, W); c.line(10, 6, 10, 12, W); c.line(5, 9, 10, 9, W); } }
     else if (d.kind == K_POTION) { c.disc(8, 10, 4.6f, hexc(0xd8f0f4)); c.disc(8, 10.6f, 3.6f, a); c.rect(6, 2, 4, 5, hexc(0xd8f0f4)); c.rect(6, 1, 4, 2, wood); c.px(6, 9, W); }
     else if (d.kind == K_RELIC) { c.disc(8, 8, 6, hexc(0x3a3040)); c.disc(8, 8, 4.6f, a); int v = d.val; if (v == 0) { for (int i = 0; i < 3; i++) c.line(5 + i * 2, 5, 6 + i * 2, 11, W); } else if (v == 7) { c.rect(4, 8, 8, 3, hexc(0xffd040)); c.px(4, 6, hexc(0xffd040)); c.px(8, 5, hexc(0xffd040)); c.px(11, 6, hexc(0xffd040)); c.rect(4, 7, 8, 1, hexc(0xffd040)); } else { c.disc(8, 8, 2.5f, mixc(a, K, 0.5f)); c.px(6, 5, W); c.px(7, 5, W); } }
     else c.disc(8, 8, 5, a);
@@ -136,6 +141,7 @@ static void buildArt() {
     c.p = g_tex[L_BELT]; memcpy(c.p, g_tex[L_WHITE], 1024); c.p = g_tex[L_RING]; for (int y = 0; y < 16; y++) for (int x = 0; x < 16; x++) { float r = sqrtf((x - 7.5f) * (x - 7.5f) + (y - 7.5f) * (y - 7.5f)); if (r < 7.8f && r > 5.6f) c.px(x, y, W); }
     u32 K = rgba(24, 20, 26); c.p = g_tex[L_HEARTI]; c.disc(5, 6, 3.4f, hexc(0xe83048)); c.disc(11, 6, 3.4f, hexc(0xe83048)); for (int y = 7; y < 14; y++) c.rect(2 + (y - 7), y, 12 - (y - 7) * 2, 1, hexc(0xe83048)); c.light(); c.outline(K);
     c.p = g_tex[L_FOODI]; c.disc(6, 6, 4.2f, hexc(0xc8702c)); c.line(9, 9, 13, 13, hexc(0xf0e8d8)); c.line(9, 10, 12, 13, hexc(0xf0e8d8)); c.light(); c.outline(K);
+    c.p = g_tex[L_THERMO]; c.rect(6, 1, 4, 10, W); c.disc(8, 11.5f, 3.4f, W); c.rect(7, 4, 2, 8, hexc(0xe04030)); c.disc(8, 11.5f, 2.2f, hexc(0xe04030)); c.outline(K);
     c.p = g_tex[L_SHIELD]; for (int y = 2; y < 14; y++) { int w = y < 8 ? 5 : 5 - (y - 8); if (w > 0) c.rect(8 - w, y, w * 2, 1, hexc(0x9aa8b8)); } c.light(); c.outline(K);
     c.p = g_tex[L_DIAMOND]; for (int y = 0; y < 16; y++) for (int x = 0; x < 16; x++) { int r = abs(x * 2 - 15) + abs(y * 2 - 15); if (r <= 14 && r > 6) c.px(x, y, W); }
     c.p = g_tex[L_TOOTH]; for (int y = 0; y < 16; y++) c.rect(y / 2, y, 16 - y, 1, W);

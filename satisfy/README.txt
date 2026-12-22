@@ -19,7 +19,7 @@ CONTROLS
   Left mouse      Dig, hit, shoot
   Right mouse     Place, eat, drink, plant (hold to eat)
   1 to 0, wheel   Hotbar
-  E               Use: chests, machines, beds, altars
+  E               Use: chests, machines, beds, altars. Drink from open water
   Tab             Bag and crafting
   F               3x3 digging (needs a Silver Pick)
   Q               Grapple
@@ -43,9 +43,35 @@ copper, build a furnace and an anvil. Your best pick is used for digging even
 when you hold something else.
 
 
+STAYING ALIVE
+
+Water (blue bar). A full one lasts about 20 minutes, less if you run or
+overheat. At 5 you can't run, at 10 you stop healing, at 0 it kills you.
+  Drink           Look at water and press E.
+  Flask           3 planks make 2. Right click water to fill one, hold right
+                  click to drink it. You keep the flask.
+  Furnace         Flask and ice makes a Water Flask.
+  Condenser       A machine that fills flasks anywhere. Chests have some too.
+
+Body heat (the bar over your health; the white mark is you). The top right shows
+the air: 14 C in the first layer, -14 in the Frostvein, 46 in the Furnace, 40 in
+the Gullet. Bare skin copes with 5 to 32. Too cold makes you hungry and slow to
+dig, too hot makes you thirsty, and both ends kill.
+  Cold            Padded Coat, Glowcap Tea, or stand by a torch or a furnace.
+  Heat            Cooling Vest, Ice Water, or stand in water.
+  Climate Unit    A machine that holds 20 C for 10 blocks around it.
+
+Diet (three small bars by the hotbar, bigger in the bag).
+  Protein         Meat, steak, pie. Under 15 you hit 20% softer.
+  Grain           Bread, potatoes, pie. Under 15 you can't run.
+  Greens          Apples (from leaves), stew, tea, pie. Under 15 you heal at
+                  half speed.
+  All over 50     You hit and dig 10% harder and heal 50% faster.
+
+
 THE HOLE
 
-  0      The Overburden    copper       OLD MOLE
+  0     The Overburden    copper       OLD MOLE
   400    The Rot Gardens   iron         SPOREMOTHER
   1000   The Frostvein     silver       RIME WORM
   1800   The Bone Beds     gold         THE FOSSIL KING
