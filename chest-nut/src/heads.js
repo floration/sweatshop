@@ -67,14 +67,14 @@ l_helmet_raider_goggles item 0,0 skull 0,0 behind mask *
 l_helmet_ram_horns item 0,0 skull 0,0 behind mask *
 l_helmet_raven_beak item 0,0 skull 0,0 behind mask *
 l_helmet_samurai item 0,0 skull 0,0 behind mask *
-l_helmet_silver_wings item 0,-16 skull 0,8 behind mask -
+l_helmet_silver_wings item 0,-18 skull 0,8 behind mask -
 l_helmet_spartan item 0,0 skull 0,6 opening mask *
 l_helmet_stag_antlers item 0,0 skull 0,0 behind mask *
 l_helmet_steel_skull item 0,0 skull 0,0 behind mask *
 l_helmet_thorn_crown item 0,-22 skull 0,4 behind mask -
 l_helmet_tricorn item 0,-20 skull 0,8 behind mask -
 l_helmet_turban item 0,-20 skull 0,8 behind mask -
-l_helmet_visored_knight item 0,0 skull 0,0 behind mask *
+l_helmet_visored_knight item 0,-3 skull 0,0 behind mask *
 l_helmet_witch_hat item 0,-30 skull 0,10 behind mask -
 l_helmet_wizard_hat item 0,-30 skull 0,10 behind mask -
 l_helmet_wolf_pelt item 0,0 skull 0,0 behind mask *

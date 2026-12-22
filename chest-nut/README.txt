@@ -34,6 +34,8 @@ ART, FONT AND COLORS
     blender -b -P tools\render.py -- items   (or chests, ui, props, tiles, floor)
   The ground is one tilted tile plus props (crates, barrels, rocks, dirt), which
   scatter() in src\game.js spreads out for any window size.
+  Items that would stick out of their cells are shrunk to fit. "-- refit wear"
+  redraws only those, tools\edges.py lists what touches an edge.
   The skull is sculpted in tools\skull.py; "-- skulls" renders a quick close-up
   to obj\raw_skulls.png.
   The vial in the header fills up until the next chest. The skull fills with

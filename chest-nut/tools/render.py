@@ -835,11 +835,23 @@ def scene_setup():
         l = bpy.data.lights.new('sun', 'SUN'); l.color = col; l.energy = e; l.angle = math.radians(ang); o = bpy.data.objects.new('sun', l); o.rotation_mode = 'QUATERNION'; o.rotation_quaternion = Vector(d).to_track_quat('-Z', 'Y'); s.collection.objects.link(o)
 
 EQUIPMENT = 'dagger sword bigsword leather metal robe helmet ring amulet belt shoes smallshield largeshield'.split()
+def fit_cells(things, roots, scale):          # items that stick out of their cells are made smaller and moved back in, so nothing gets cut off
+    bpy.context.view_layer.update(); dg = bpy.context.evaluated_depsgraph_get(); done = set()
+    for k, (w, h, f) in things.items():
+        if not k.startswith('l_'): continue
+        root, u = roots[k], scale(k); inv = root.matrix_world.inverted(); lo, hi = np.full(2, 9.), np.full(2, -9.); half = np.array((w, h)) / 2 / PX / u
+        for o in root.children_recursive:
+            if o.type != 'MESH' or not len(o.data.vertices): continue
+            me = o.evaluated_get(dg).data; v = np.empty(len(me.vertices) * 3, np.float32); me.vertices.foreach_get('co', v); m = np.array(inv @ o.matrix_world); p = v.reshape(-1, 3) @ m[:2, :3].T + m[:2, 3]; lo = np.minimum(lo, p.min(0)); hi = np.maximum(hi, p.max(0))
+        if (np.maximum(-lo, hi) <= half + .02 / u).all(): continue
+        room = half - .035 / u; ks = np.minimum(1, 2 * room / (hi - lo)); ks = np.minimum(ks, ks.min() * 1.1)      # squeezed by a tenth at most, or it would shrink too much
+        lo, hi = lo * ks, hi * ks; d = np.maximum(-room - lo, 0) - np.maximum(hi - room, 0); root.location += Vector((d[0] * u, d[1] * u, 0)); root.scale = (u * ks[0], u * ks[1], u * ks.min()); done.add(k); print('FIT', k, ks.round(2), d.round(2))
+    return done
 def sheet(things, name, dither, scale, WID=1280):
     global G, IN_CELL, CLAY
     scene_setup(); random.seed(7)
     pad = 24
-    x = y = pad; row = 0; at = {}
+    x = y = pad; row = 0; at = {}; roots = {}
     for k, (w, h, f) in sorted(things.items(), key=lambda t: -t[1][1]):
         if x + w + pad > WID: x = pad; y += row + pad; row = 0
         at[k] = (x, y); x += w + pad; row = max(row, h)
@@ -850,7 +862,11 @@ def sheet(things, name, dither, scale, WID=1280):
         px, py = at[k]
         # item sheets: a 1 x 1 cell (32 px) runs -1..1, bigger gear is 32 px a unit
         u = scale(k); IN_CELL = u < .6; G.location = ((px + w / 2) / PX, -(py + h / 2) / PX, 0); G.scale = (u, u, u)
-        CLAY = k.startswith('g_') or k.startswith('l_') and k.split('_')[1] in EQUIPMENT; f(); CLAY and knead(); CLAY = False
+        CLAY = k.startswith('g_') or k.startswith('l_') and k.split('_')[1] in EQUIPMENT; f(); CLAY and knead(); CLAY = False; roots[k] = G
+    done = fit_cells(things, roots, scale); skip = {k for k in things if k not in done} if 'refit' in WANT else set()      # "-- refit wear_metal": only what had to be fitted, the rest keeps its picture
+    if len(skip) == len(things): print('SHEET', name, 'everything fits'); return
+    for k in skip:
+        for ob in roots[k].children_recursive: ob.hide_render = True
     cam =bpy.data.cameras.new('c'); cam.type = 'ORTHO'; cam.ortho_scale = max(WID, HEI) / PX; cam.clip_end = 100
     o = bpy.data.objects.new('c', cam); o.location = (WID / 2 / PX, -HEI / 2 / PX, 30); s.collection.objects.link(o); s.camera = o
     r = s.render; r.resolution_x, r.resolution_y, r.resolution_percentage = WID * SS, HEI * SS, 100
@@ -867,6 +883,7 @@ def sheet(things, name, dither, scale, WID=1280):
     rgb = np.where(inner[..., None], rgb + (rgb - blur) * .45, rgb)
     look = np.full((HEI, WID), HEX.index('#362a30'), np.uint8)
     for k, (w, h, f) in things.items():
+        if k in skip: continue
         px, py = at[k]; cut = pre[py:py + h, px:px + w]; q = quantize(rgb[py:py + h, px:px + w], dither); m = cut[..., 3] > .5
         if k.startswith(('chest', 'small', 'p_')): ys, xs = np.nonzero(m); b = slice(ys.min(), ys.max() + 1), slice(xs.min(), xs.max() + 1); save(k, q[b], m[b])   # no margin, they stack
         else: save(k, q, m)
