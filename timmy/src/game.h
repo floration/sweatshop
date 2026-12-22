@@ -296,7 +296,7 @@ static void addFx(int k, float x, float y, Col c, float life, float a = 0, float
     Fx f = {k, x, y, vx, vy, 0, life, a, c, {0}}; G.fx.push_back(f);
 }
 static void addText(float x, float y, const char* s, Col c) { if (g_headless) return; addFx(FX_TEXT, x, y, c, 1.1f, 0, 0, -30); if (!G.fx.empty()) snprintf(G.fx.back().txt, 16, "%s", s); }
-static const int BCOL[B_COUNT] = {0xE0282C, 0x2A8AE6, 0x4CB32E, 0xFFD21C, 0xFF6FAE, 0x3A3844, 0xF4F4F8, 0x9098A8, 0xD8D8E0, 0xC47C44, 0x7C38C8, 0xF07820, 0x2C3A9C, 0x847C94, 0x50D0F0, 0x90ECB8, 0x8C8878, 0xE83038, 0x1FA398, 0x6C38A0, 0x9A6A3A, 0xD8B048, 0xE4CC94, 0x5C3C22, 0x28C0B0, 0xFF9C7C, 0x4468C0, 0x64A848, 0x4A5070, 0xB83440, 0xA8B890, 0x30606C, 0xD89838, 0x9C8CE0, 0xA8488C, 0xE8B830, 0x7C6448, 0xC8C4D8, 0x8C6C48};
+static const int BCOL[B_COUNT] = {0xE0282C, 0x2A8AE6, 0x4CB32E, 0xFFD21C, 0xFF6FAE, 0x3A3844, 0xF4F4F8, 0x9098A8, 0xD8D8E0, 0xC47C44, 0x7C38C8, 0xF07820, 0x2C3A9C, 0x847C94, 0x50D0F0, 0x90ECB8, 0x8C8878, 0xE83038, 0x1FA398, 0x6C38A0, 0x9A6A3A, 0xD8B048, 0xE4CC94, 0x5C3C22, 0xF08018, 0x90CC34, 0x3440B8, 0x5E0A14, 0x58C4D8, 0x28C0B0, 0xFF9C7C, 0x4468C0, 0x64A848, 0x4A5070, 0xB83440, 0xA8B890, 0x30606C, 0xD89838, 0x9C8CE0, 0xA8488C, 0xE8B830, 0x7C6448, 0xC8C4D8, 0x8C6C48};
 
 // ---------------------------------------------------------------- balloons
 static float hpOf(int type, int mods) {
@@ -325,6 +325,7 @@ static int kidsOf(int type, int* out) {  // everyone inside, front to back. At m
 }
 // Lives lost = every layer still left, but one balloon never takes more than 20 and one blimp never more than 50: a single slip
 // late in the game should hurt, not end it. Bosses take everything.
+static bool canGrow(const Balloon& b) { return rung(b.type) >= 0 && rung(b.type) < rung(b.maxType); }  // back up the ladder, never past where it came in
 static int leakCost(int type, float hp) { return isBoss(type) ? 9999 : tmin(layersLeft(type, hp), isBlimp(type) ? 50 : 20); }
 static Balloon mkBalloon(int type, int mods, int path, float s) {
     if (misFlag(MF_DARK)) mods |= MOD_CAMO;
@@ -342,7 +343,7 @@ static double payOf(double v) { return misFlag(MF_PURSE) ? 0 : G.mission >= 0 ? 
 static void earn(double v) { v = payOf(v); G.cash += v; G.earned += v; }
 static bool hitB(int i, const St& s, int src);
 static void popFx(const Balloon& b, int type) {
-    snd(type == B_MINNOW || type == B_JELLY ? SFX_MINNOW : type == B_WHALE || type == B_LEVIATHAN || type == B_TURTLE || type == B_EEL || type == B_LANTERN ? SFX_WHALE : type == B_CLAY || type == B_STONE ? SFX_CLAY : type == B_GLASS ? SFX_GLASS : type == B_COFFIN ? SFX_COFFIN : isBoss(type) ? SFX_BOSSDIE : SFX_POP, b.x, isBlimp(type) ? 1.8f : isSpecial(type) ? 1.4f : 1 + rankOf(type) * 0.07f);
+    snd(type == B_MINNOW || type == B_JELLY ? SFX_MINNOW : type == B_WHALE || type == B_LEVIATHAN || type == B_TURTLE || type == B_EEL || type == B_LANTERN ? SFX_WHALE : type == B_CLAY || type == B_STONE ? SFX_CLAY : type == B_GLASS ? SFX_GLASS : type == B_COFFIN ? SFX_COFFIN : isBoss(type) ? SFX_BOSSDIE : SFX_POP, b.x, isBlimp(type) ? 1.8f : isSpecial(type) ? 1.4f : 1 + (rung(type) >= 0 ? rung(type) : rankOf(type)) * 0.07f);
     if (g_headless) return;
     Col c = rgb(BCOL[type]); bool big = isBlimp(type);
     addFx(FX_POP, b.x, b.y, c, big ? 0.35f : 0.14f, BD[type].r * (big ? 1.9f : 1.35f));
@@ -410,7 +411,7 @@ static void popAt(int i, float over, int src) {
 static void hurt(int i, float dmg, int src) {
     Balloon& b = G.b[i]; if (b.dead) return; if (b.shade) dmg *= 0.5f; if (G.markT > 0 && isBlimp(b.type)) dmg *= 1.5f;
     if (src >= 0) G.dmgBy[G.tw[src].type] += tmin(dmg, b.hp + 4);
-    if (b.type > B_PINK) {
+    if (rung(b.type) < 0) {
         if (b.type == B_STONE) dmg = tmax(dmg - 1, tmin(dmg, 0.5f));
         b.hp -= dmg;
         if (b.hp <= 0) popAt(i, -b.hp, src);
@@ -422,7 +423,7 @@ static void hurt(int i, float dmg, int src) {
         dmg = -b.hp; bool cash = b.grown <= 0; if (b.grown > 0) b.grown--;
         countPop(src, b.type, b, cash); modPop(b, src);
         if (b.type == B_RED) { b.dead = true; return; }
-        b.type--; b.hp = b.maxHp = 1; b.regT = 0;
+        b.type = LADDER[rung(b.type) - 1]; b.hp = b.maxHp = 1; b.regT = 0;
     }
 }
 // everything a hit can do. Returns false if it bounced off.
@@ -767,7 +768,7 @@ static void specialStep(int i) {
     } else if (b.type == B_MEDIC) {
         b.bcd = 2.4f; int n = 0;
         for (auto& o : G.b) if (!o.dead && !isBoss(o.type) && o.type != B_MEDIC && len2(o.x - b.x, o.y - b.y) < 120 * 120 && n < 6) {
-            if (o.type < o.maxType && o.type < B_PINK) { o.type++; o.grown++; }  // a layer that grew back pays nothing
+            if (canGrow(o)) { o.type = LADDER[rung(o.type) + 1]; o.grown++; }  // a layer that grew back pays nothing
             else if (o.hp < o.maxHp) o.hp = tmin(o.maxHp, o.hp + (isBlimp(o.type) ? o.maxHp * 0.05f : 4)); else continue;
             n++; addFx(FX_BOLT, b.x, b.y, rgb(0x70F0A0), 0.2f, 0, o.x, o.y);
         }
@@ -935,7 +936,7 @@ static void step() {
         float L = G.path[b.path].len; pathAt(b.path, b.s, b.x, b.y);
         if (b.jit != 0) { float x2, y2; pathAt(b.path, b.s + 6, x2, y2); float dx = x2 - b.x, dy = y2 - b.y, d = sqrtf(len2(dx, dy)); if (d > 0.01f) { b.x -= dy / d * b.jit; b.y += dx / d * b.jit; } }
         b.hidden = inTun(m, b.s, L) ||(b.type == B_EEL && b.shut);
-        if ((b.mods & MOD_REGROW) && b.type < b.maxType && b.type < B_PINK) { b.regT += DT; if (b.regT > 2.2f) { b.regT = 0; b.type++; b.grown++; } }
+        if ((b.mods & MOD_REGROW) && canGrow(b)) { b.regT += DT; if (b.regT > 2.2f) { b.regT = 0; b.type = LADDER[rung(b.type) + 1]; b.grown++; } }
         if (isBoss(b.type)) { bossStep(i); if (G.b[i].dead) continue; } else if (b.type > B_CLAY) specialStep(i);
         if (G.b[i].s >= L - 2) {
             Balloon& c = G.b[i]; c.dead = true; int e = leakCost(c.type, tmin(c.hp, hpOf(c.type, c.mods & ~MOD_BLOAT))); G.lives -= e; G.lastLeak = e; G.leakT = 0.6f; G.shake = tmax(G.shake, 0.3f); snd(SFX_LEAK, c.x); addText(m.baseX, m.baseY - 50, fmt("-%d", tmin(e, G.livesMax)).c_str(), rgb(0xFF7080));

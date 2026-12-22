@@ -264,6 +264,21 @@ bot games were played again. The tables above are from before this change. The f
 - **Vows** cost the bots about what they did before: three random ones on Easy win 53 of 60.
 - The six were checked one hit at a time: each takes exactly as many hits as the handbook says.
 
+## Five more layers
+
+The ladder went from six colors to eleven. The new ones replace other balloons in 11 of the 150 rounds, with about as many hits.
+All bot games were played again: the five mixed builds win exactly as often as in the "after" row above, on every setting,
+and every mission plan ends as before.
+
+| Attack | What changed |
+|---|---|
+| Venom Lime came out as Bile Yellow, Clot Crimson as Blood Red and Ghost Cyan nearly white once the palette was done with them | new colors, compared side by side at real size |
+| The tear that shows the next layer looked like fingers, then like glued-on paper | a split with a black gap and a stretched lip |
+| An undying cyan could grow back layers forever for money | regrown layers pay nothing, checked |
+| Does each open into the right one? | checked one hit at a time: 7, 8, 9, 10 and 11 hits |
+
+- **Heroes on Hard,** wins of 15: The Headsman and Nana Midnight 9 each, so Nana has her lead back. The others 3 to 7, nobody 0. Tallow is now the weakest, with 3.
+
 ## Still open
 
 - **The Blind Mine** is the hardest map: no bot wins it on Normal. Since the new plain balloons none wins **Hellmouth** (once Lava Crater) either.

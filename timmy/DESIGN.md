@@ -68,6 +68,20 @@ Six more plain ones fill the gaps between those ten. Each shows what it is on it
 They take the place of other balloons in the rounds, with about as many hits in all, so rounds got more varied and not longer.
 Missions keep the rounds they were measured with, so the new ones don't show up there.
 
+**The ladder.** Eleven colors sit one inside the other: red, blue, green, yellow, pink, violet, and then these five. Each hit
+takes one layer. From orange on the skin is split, and the split shows the color inside, so you can read what comes next:
+
+| Balloon | In code | First round | Layers | Speed | Job |
+|---|---|---|---|---|---|
+| Ember Orange | ORANGE | 21 | 7 | 118 | a longer job than violet, but a calm one |
+| Venom Lime | LIME | 25 | 8 | 146 | the same length in more of a hurry |
+| Midnight Indigo | INDIGO | 29 | 9 | 102 | slow, until it pops and the lime one runs: don't stop shooting |
+| Clot Crimson | CRIMSON | 34 | 10 | 156 | arrives with the Plague Doctors, who can put its layers back |
+| Ghost Cyan | CYAN | 39 | 11 | 168 | the whole ladder in one skin, nearly as fast as pink |
+
+Undying balloons and Plague Doctors climb back up the whole ladder, but never past the color a balloon came in with.
+Layers that grew back pay nothing. The pop sounds higher the further up the ladder it is.
+
 Special balloons each break one habit. They arrive one at a time from round 12, with a hint the first time.
 
 | Special | In code | Round | Look | Habit it breaks | Answer |
