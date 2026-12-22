@@ -375,16 +375,18 @@ static void camFollow(float dt, bool snap) {
     if (cfg.shake) { float s = g_cam.shake + clampf((speed - 40) / 40, 0, 1) * 0.025f; pos += V(rnd(-1, 1), rnd(-1, 1), rnd(-1, 1)) * (s * 0.12f); }
     g_cam.shake = tmax(0.0f, g_cam.shake - dt * 2.5f); g_cam.pos = pos; g_cam.look = look; g_cam.fov = fov;
 }
+// tyre smoke and dust, only from the player's car, and only the back wheels. On tarmac it takes a proper drift: pulling
+// away hard, braking and cornering leave marks but no smoke
+static int g_tyrePuffs;
 static void carEffects(const Car& c, float dt) {
-    float spd = c.speed();
-    for (int w = 0; w < 4; w++) {
-        if (!c.contact[w]) continue; float sl = c.slip[w]; bool dusty = !c.onRoad && spd > 6;
-        if (sl < 0.4f && !dusty) continue;
-        float chance = (sl > 0.4f ? sl * (c.onRoad ? 10 : 5) : 0) + (dusty ? spd * 0.05f : 0); if (rnd() > chance * dt) continue;
+    float spd = c.speed(); bool drift = spd > 7 && fabsf(c.beta) > 0.26f, dusty = !c.onRoad && spd > 8; if (!drift && !dusty) return;
+    for (int w = 2; w < 4; w++) {
+        if (!c.contact[w]) continue; float sl = drift ? c.slip[w] : 0;
+        float chance = sl * (c.onRoad ? 7 : 4) + (dusty ? spd * 0.04f : 0); if (rnd() > chance * dt) continue; g_tyrePuffs++;
         vec3 wp = c.p + qrot(c.q, c.wheelLocal(w)) - c.up() * (c.st.Ls * 0.62f + c.st.wheelR * 0.8f);
         GroundHit g; groundAt(WLD, wX(wp.x), wZ(wp.z), g, c.p.y); vec3 col = V(0.85f, 0, 0); float size = 0.7f;
         if (g.surf == SF_ROAD || g.surf == SF_CONCRETE) col = V(0.9f, 0, 0); else if (g.surf == SF_SAND) { col = V(0.8f, 1, 0); size = 0.75f; } else if (g.surf == SF_DIRT) { col = V(0.62f, 1, 0); size = 0.7f; } else if (g.surf == SF_SNOW) { col = V(0.98f, 0, 0); size = 0.7f; } else { col = V(0.6f, 0.6f, 0); size = 0.55f; }
-        size *= sl < 0.4f ? 0.45f : 0.65f;   // plain dust trails stay lower and thinner than a slide's
+        size *= sl < 0.4f ? 0.4f : 0.5f;   // plain dust trails stay lower and thinner than a slide's
         spawnPart(g.road ? 0 : 1, wp + V(0, 0.1f, 0), c.v * 0.15f + V(rnd(-0.6f, 0.6f), rnd(0.2f, 0.9f), rnd(-0.6f, 0.6f)), rnd(0.7f, 1.4f), size, col);
     }
 }
@@ -1059,7 +1061,7 @@ static void driveUpdate(float dt) {
         if (wreckT <= 0) { wreckT = 0; resetPlayer(0); } }
     if (g_pc.gear != g_lastGear) { if (g_pc.gear > g_lastGear && g_lastGear > 0) A.ui(S_SHIFT, 0.25f); g_lastGear = g_pc.gear; }
     if (g_pc.nitroOn && !g_lastNitro) A.ui(S_NITRO, 0.4f); g_lastNitro = g_pc.nitroOn;
-    rebase(); carEffects(g_pc, dt); skidUpdate(g_pc); for (Agent& a : g_ag) { vec3 d = a.car.p - g_pc.p; if (len2d(d.x, d.z) < 120) { carEffects(a.car, dt); skidUpdate(a.car); } } partsUpdate(dt); propsUpdate(dt);
+    rebase(); carEffects(g_pc, dt); skidUpdate(g_pc); for (Agent& a : g_ag) { vec3 d = a.car.p - g_pc.p; if (len2d(d.x, d.z) < 120) skidUpdate(a.car); } partsUpdate(dt); propsUpdate(dt);
     // landings thump, drift exits boost
     if (g_pc.landEvt > 4.5f) { float k = g_pc.landEvt; g_cam.shake = tmax(g_cam.shake, clampf((k - 4.5f) * 0.07f, 0, 0.9f)); A.ui(S_BUMP, clampf(k / 16, 0.15f, 0.7f), 0.8f); if (k > 9) for (int i = 0; i < 8; i++) spawnPart(1, g_pc.p + V(rnd(-1.2f, 1.2f), -0.3f, rnd(-1.2f, 1.2f)), V(rnd(-3, 3), rnd(0.3f, 1.2f), rnd(-3, 3)), rnd(0.5f, 0.9f), 0.35f, V(0.7f, 1, 0)); }
     g_pc.landEvt = 0; for (Agent& a : g_ag) a.car.landEvt = 0;
@@ -1494,9 +1496,10 @@ static void runShots() {
       }
       LOG("ramps seen while searching: %d (first search covered %d chunks of farmland)", total, scanned);
       // a handbrake drift on the spot, to see the skid marks, the camera swing and the exit boost
-      resetPlayer(0); for (int i = 0; i < 30; i++) runFrames(1, 1.0f / 60); int boosts = 0; float maxN = g_pc.nitro; g_pc.nitro = 0;
-      for (int i = 0; i < 60 * 6; i++) { pumpMsgs(); memset(g_hit, 0, sizeof g_hit); g_key['W'] = true; g_key[VK_SPACE] = i > 150 && i < 175; g_key['A'] = i > 150 && i < 250; frame(1.0f / 60); R.draw(F);
+      resetPlayer(0); for (int i = 0; i < 30; i++) runFrames(1, 1.0f / 60); int boosts = 0; float maxN = g_pc.nitro; g_pc.nitro = 0; g_tyrePuffs = 0; int launch = 0; bool tarmac = g_pc.onRoad;
+      for (int i = 0; i < 60 * 6; i++) { if (i == 150) launch = g_tyrePuffs; pumpMsgs(); memset(g_hit, 0, sizeof g_hit); g_key['W'] = true; g_key[VK_SPACE] = i > 150 && i < 175; g_key['A'] = i > 150 && i < 250; frame(1.0f / 60); R.draw(F);
           if (g_pc.boostT > 0.3f) boosts++; if (i == 230) shot("drift"); }
+      LOG("tyre smoke: %d puffs flooring it from a stop (on the road: %d), %d in the drift after it%s", launch, tarmac, g_tyrePuffs - launch, tarmac && launch ? " PROBLEM" : "");
       memset(g_key, 0, sizeof g_key); LOG("drift test: nitro refilled to %.2f of %.1f (was %.1f), boost frames %d, skid quads %d, props knocked so far %d", g_pc.nitro, g_pc.st.nitroCap, maxN, boosts, (int)g_skids.size(), (int)g_pdyn.size()); }
     // 6) a race, with the player's car on autopilot
     if (part("race")) { GraphCache* gc = new GraphCache(); Poi rp; bool have = false; for (int r2 = 0; r2 < 6 && !have; r2++) for (int j = -r2; j <= r2 && !have; j++) for (int i = -r2; i <= r2 && !have; i++) { Poi p; if (poiAt(i, j, p) && p.type == POI_RACE && p.raceKind != RK_BLITZ) { rp = p; have = true; } } delete gc;

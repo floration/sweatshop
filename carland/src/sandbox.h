@@ -58,8 +58,8 @@ static void damageCar(Car& c, vec3 at, float impact, bool invuln) {
 }
 static vec3 bonnet(const Car& c) { return c.p + c.fwd() * (CARS[c.id].len * 0.36f) + c.up() * 0.55f; }
 static void damageSmoke(const Car& c, float dt) {
-    if (c.hp > 55) return; float k = (55 - c.hp) / 55; vec3 at = bonnet(c);
-    if (rnd() < dt * (2 + 8 * k)) spawnPart(0, at + V(rnd(-0.3f, 0.3f), 0, rnd(-0.3f, 0.3f)), c.v * 0.4f + V(rnd(-0.5f, 0.5f), rnd(1, 2.5f), rnd(-0.5f, 0.5f)), rnd(0.8f, 1.5f), 0.3f + k * 0.3f, V(0.6f - k * 0.4f, 0, 0));
+    if (c.hp > 30) return; float k = (30 - c.hp) / 30; vec3 at = bonnet(c);   // only a car that's nearly done for
+    if (rnd() < dt * (1.5f + 4 * k)) spawnPart(0, at + V(rnd(-0.3f, 0.3f), 0, rnd(-0.3f, 0.3f)), c.v * 0.4f + V(rnd(-0.5f, 0.5f), rnd(1, 2.5f), rnd(-0.5f, 0.5f)), rnd(0.7f, 1.3f), 0.2f + k * 0.2f, V(0.6f - k * 0.4f, 0, 0));
 }
 static void damageFire(const Car& c) { if (c.hp < 20 && c.hp > 0) glowDisc(bonnet(c) + V(rnd(-0.2f, 0.2f), rnd(0, 0.3f), rnd(-0.2f, 0.2f)), 0.5f + rnd() * 0.3f, V(1.0f, 0.45f, 0.1f), 30); }
 

@@ -17,8 +17,8 @@ THE CITY SANDBOX
     gets, sirens, flashing lights. Stop near a cop for 2 s and you're BUSTED (a fine). Keep 170 m clear of every
     cop for 10 s and you ESCAPE (cash and rep). Ducking into a garage also ends it.
   - Traffic stops at red lights. The busier town junctions have signals on a 22 s cycle.
-  - Damage. Crashes dent the bodywork where they hit, and the car loses power as it gets battered. Smoke under half
-    health, fire near the end, and at zero it's totalled and towed back to the road. Garages repair for free.
+  - Damage. Crashes dent the bodywork where they hit, and the car loses power as it gets battered. A little smoke
+    under 30% health, fire near the end, and at zero it's totalled and towed back to the road. Garages repair for free.
     Rivals only dent in a race.
   - Pedestrians (flat billboard sprites in coats, hats and dresses) walk the pavements and dive out of your way.
   - Trees and palms are flat camera-facing billboards in a poster style, and they sway in the wind.
