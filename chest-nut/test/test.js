@@ -167,12 +167,13 @@ ready.then(async ok => {
       G = keep; const t = performance.now(); drawBack(); check(`the ground is always laid out the same (${Math.round(performance.now() - t)} ms)`, was === JSON.stringify(props.map(p => [p.name, p.x, p.y])));
     }
     $('popAll').click();
-    let clean = true;
+    let clean = true; const tall1 = rowH(), rows1 = rows.length;
     for (let i = 0; i < 4000 && S.wait; i++) { frame(0.016); if (i % 50 === 0) clean = clean && labelsOk(); }
     step(60);
     check('pop all empties it', S.wait === 0 && S.gold === 0 && !stack.length && S.popped === 539);
     check('drops are on the ground', G.length === 539);
-    check('labels never overlap', clean && labelsOk() && shown > 30);
+    check('labels never overlap', clean && labelsOk());
+    check(`a big pile keeps its text size (${tall1} px rows) and fills every row, the rest is buried`, rowH() === tall1 && rows.length === rows1 && rows.every(r => r.length));
     log.push(`     ${shown} labels showing, ${G.length - shown} buried, level ${S.lvl}`);
     const before = shown, g0 = rows.flat()[0], coins0 = S.coins;
     cv.dispatchEvent(new PointerEvent('pointerdown', at(cv, g0.lab.x + 5, g0.lab.y + 5))); cv.dispatchEvent(new PointerEvent('pointerup', at(cv, 0, 0))); step(20);

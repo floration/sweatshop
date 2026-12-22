@@ -1924,28 +1924,23 @@ function pickUp(g) {
 // Loot labels. Each one wants to sit on its item; if that spot is taken it moves to the
 // nearest free one, upwards first, so a big haul piles up. What doesn't fit stays buried
 // until there is room, best things on top.
-let rows = [], small = false, refill = false, shown = 0;
+let rows = [], refill = false, shown = 0;
 const SETTLE = 0.25;                                    // seconds between a pickup and the pile closing up
 let settleIn = 0;
 const hideAt = [0, 1, 2];
 const visible = it => S.filter === 0 || (it.t === 'c' ? S.filter < 2 : rarOf(it) >= hideAt[S.filter]);
-const BIG = 24, TINY = 15;                              // nominal label text sizes
+const BIG = 24;                                         // nominal label text size, the same however much lies around
 const rowOf = px => Math.round(px * DEV.size) + 5;
-const rowH = () => rowOf(small ? TINY : BIG);
-const labelFont = () => { cx.font = gameFont(small ? TINY : BIG); cx.letterSpacing = DEV.space + 'px'; };
+const rowH = () => rowOf(BIG);
+const labelFont = () => { cx.font = gameFont(BIG); cx.letterSpacing = DEV.space + 'px'; };
 // the dev panel changed how text looks: measure and lay out every label again
 function restyle() { if (W) { relabel(); bagDirty = dirty = true; } }
 function labelText(it) { return (it.n > 1 && it.t !== 'c' ? it.n + 'x ' : '') + nameOf(it); }
-const roomFor = () => FW / (160 * DEV.size) * (H - TOP - FLOOR_BAR) / rowOf(BIG);     // about how many full-size labels fit
 function relabel() {
-  const n = G.filter(g => g.t >= 1 && visible(g.it)).length, room = roomFor();
-  small = small ? n > room * 0.6 : n > room;
   rows = Array.from({ length: Math.max(1, Math.floor((H - TOP - FLOOR_BAR) / rowH())) }, () => []);
   for (const g of G) g.lab = null;
   shown = 0; refill = true; settleIn = 0;
-  relabelled = n;
 }
-let relabelled = 0;
 function unlabel(g) {
   if (!g.lab) return;
   const row = rows[g.lab.row]; row.splice(row.indexOf(g), 1);
@@ -1953,7 +1948,7 @@ function unlabel(g) {
 }
 function place(g) {
   labelFont();
-  const text = cased(labelText(g.it)), w = Math.ceil(cx.measureText(text).width) + (small ? 9 : 14);
+  const text = cased(labelText(g.it)), w = Math.ceil(cx.measureText(text).width) + 14;
   if (w > FW - 12) return false;
   const px = g.x * FW, want = clamp(Math.floor((g.y * H - TOP) / rowH()), 0, rows.length - 1);
   let best = null, cost = 1e9;
@@ -2010,9 +2005,6 @@ function unbury(dt) {
   if (settleIn > 0) { settleIn -= dt; if (settleIn > 0) return; settleIn = 0; settle(); }
   if (!refill) return;
   refill = false;
-  const n = G.reduce((k, g) => k + (g.t >= 1 && visible(g.it) ? 1 : 0), 0);
-  if (small && n < roomFor() * 0.6) relabel();
-  refill = false;
   const wait = G.filter(g => g.t >= 1 && !g.lab && visible(g.it)).sort((a, b) => rarOf(b.it) - rarOf(a.it));
   let miss = 0;
   for (const g of wait) if (!place(g) && ++miss > 12) break;
@@ -2030,7 +2022,6 @@ function frame(dt) {
     while (mouse.n >= 1) { mouse.n--; pop(chestAt(mouse.y)); }
   }
   if (haul.n && !chain.on && mouse.mode !== 'pop' && performance.now() - haul.at > 1300) showHaul();
-  if (!small && G.length - relabelled > 20) { const n = G.filter(g => g.t >= 1 && visible(g.it)).length; if (n > roomFor()) relabel(); }
   unbury(dt);
 
   for (const g of [ux, cx]) { g.setTransform(dpr, 0, 0, dpr, 0, 0); g.imageSmoothingEnabled = false; }
@@ -2097,7 +2088,7 @@ function frame(dt) {
   // labels
   const hot = mouse.mode !== 'pop' ? labelAt(mouse.x, mouse.y) : null;
   labelFont(); cx.textAlign = 'left'; cx.textBaseline = 'alphabetic';
-  const h = rowH() - 2, base = Math.round((h + capPx(small ? TINY : BIG)) / 2);
+  const h = rowH() - 2, base = Math.round((h + capPx(BIG)) / 2);
   for (const row of rows) for (const g of row) {
     const l = g.lab, r = rarOf(g.it), col = colorOf(g.it);
     let x = l.x, y = l.y;
@@ -2109,7 +2100,7 @@ function frame(dt) {
     }
     if (r >= 4) { cx.fillStyle = col; cx.fillRect(x - 2, y - 2, l.w + 4, h + 4); }
     cx.fillStyle = g === hot ? '#3b3059' : INK; cx.fillRect(x, y, l.w, h);
-    cx.fillStyle = col; cx.fillText(l.text, x + (small ? 5 : 8), y + base);
+    cx.fillStyle = col; cx.fillText(l.text, x + 8, y + base);
   }
   cv.style.cursor = held ? 'grabbing' : hot || mouse.x >= FW ? 'pointer' : 'default';
   if (flash > 0) { flash -= dt; ux.strokeStyle = COIN_COLOR; ux.lineWidth = Math.max(0, flash) * 80 + 1; ux.strokeRect(0, 0, FW, H); }   // a gold frame that thins out
