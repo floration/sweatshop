@@ -22,7 +22,7 @@ float H(vec2 c, vec4 lim) { return H_(clamp(c, lim.xy + 0.5 * big, lim.zw - 0.5 
 // Seen from very close, one cell covers many pixels, and what lies between the cells is worked out here (near runs from 0 to 1).
 // First the direction of the edge that passes by is found, then the 36 cells around are averaged far along it but hardly across it,
 // so a slanted edge comes out as a line and not as a staircase. At last the edge is drawn as sharp as before, by moving the color
-// towards what lies on its own side. Only the view does this: the paint itself stays on its cells.
+// towards what lies on its own side. Only the view and enlarged pictures do this: the paint itself stays on its cells.
 float near = 0.0;
 bool wide(vec2 c) { if (g.use.z == 0) return true; ivec2 q = ivec2(floor(c - 0.5)), a = clamp(q - 2, ivec2(lim_.xy), ivec2(lim_.zw) - 1) >> 7, b = clamp(q + 3, ivec2(lim_.xy), ivec2(lim_.zw) - 1) >> 7; return have(a) && (a == b || (have(b) && have(ivec2(a.x, b.y)) && have(ivec2(b.x, a.y)))); }
 void between(vec2 c, out vec4 s, out vec4 hh, out vec2 sl) {
@@ -74,7 +74,8 @@ vec3 area(vec2 c, int r, float px) {
 }
 void main() {
     vec2 p = gl_FragCoord.xy; vec3 col; bool plain = pc.a.x > 0.5;
-    if (plain) col = shade(p + vec2(g.reg[0].xy) + pc.a.yz, 0); // a strip of the picture for a PNG, starting at pc.a.yz
+    // a piece of the picture for a file, starting at pixel pc.a.yz, with pc.a.w pixels to a cell each way
+    if (plain) { near = pc.a.w > 1.5 ? 1.0 : 0.0; col = shade((p + pc.a.yz) / pc.a.w + vec2(g.reg[0].xy), 0); }
     else {
         vec2 c = (p - g.cv.yz) / g.cv.x, e = vec2(g.reg[0].zw - g.reg[0].xy) / Z, q = (p - g.pv.yz) / g.pv.x, pe = vec2(g.reg[1].zw - g.reg[1].xy) / Z;
         // neutral grey wall, the colour painters pick so it does not fool the eye

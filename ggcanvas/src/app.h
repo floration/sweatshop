@@ -442,19 +442,32 @@ struct App {
     void relight() { std::fill(stale.begin(), stale.end(), (u8)1); }
 
     // ---- files -----------------------------------------------------------------------------------------------------
-    // The canvas as a picture, always one pixel for each cell, however large. It is drawn and written in strips, with the chunks of
-    // each brought to the card in turn. A name that ends in .jpg gives a JPEG, any other a PNG.
+    // The canvas as a picture, never less than one pixel for each cell, however large. It is drawn and written in strips, with the
+    // chunks of each brought to the card in turn. A name that ends in .jpg gives a JPEG, any other a PNG. per: 2, 4 or 8 pixels to a
+    // cell each way, filled in between the cells as in the close view. No side gets longer than 65535 pixels, which is what a JPEG can
+    // hold. told hears how far it is, from 0 to 1, and answers false to break it off.
+    std::function<bool(float)> told; bool canPic(int per) const { return per == 1 || (picW() * per <= 65535 && picH() * per <= 65535); }
     int picW() const { return SHAPEW.cells(shapeId, g_B); } int picH() const { return SHAPEH.cells(shapeId, g_B); }
-    bool exportPng(const char* path) { try { return drawPng(path); } catch (const std::bad_alloc&) { LOG("       out of memory while exporting"); return false; } }
-    bool drawPng(const char* path) {
-        const int C = Renderer::CH, w = picW(), h = picH(), rows = vk.roomFor() > (size_t)vk.CX * 6 ? 4 : 1, S = rows * C; PicOut out(path, w, h); if (!out.f) return false; std::vector<u8> rgb((size_t)w * tmin(S, h) * 3), px; bool ok = true;
-        Renderer::Img m = vk.makeImg(w, tmin(S, h), 1, Renderer::CF, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT); vk.now([&](VkCommandBuffer c) { Renderer::layout(c, m.i, VK_IMAGE_LAYOUT_UNDEFINED, Renderer::GEN); });
+    bool exportPng(const char* path, int per = 1) { try { return canPic(per) && drawPng(path, per); } catch (const std::bad_alloc&) { LOG("       out of memory while exporting"); return false; } }
+    bool drawPng(const char* path, int per) {
+        const int C = Renderer::CH, w = picW() * per, h = picH() * per, rows = vk.roomFor() > (size_t)vk.CX * 6 ? 4 : 1, S = rows * C * per; PicOut out(path, w, h); if (!out.f) return false;
+        // Each strip is drawn in pieces of up to TW x TH pixels, so enlarged pictures take little memory as well. TH is a multiple of 8.
+        const int TW = per > 1 ? tmin(w, 4096) : w, TH = tmin(per > 1 ? clampv((96 << 20) / (w * 3), 64, 1024) & ~7 : S, h); std::vector<u8> rgb((size_t)w * TH * 3), px; bool ok = true;
+        Renderer::Img m = vk.makeImg(TW, TH, 1, Renderer::CF, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT); vk.now([&](VkCommandBuffer c) { Renderer::layout(c, m.i, VK_IMAGE_LAYOUT_UNDEFINED, Renderer::GEN); });
         for (int y0 = 0; y0 < h && ok; y0 += S) {
-            globals(); G.scr[2] = 0; memcpy(vk.ubo[vk.fr].p, &G, sizeof G); vk.tick++; std::vector<int> there, look; for (int j = y0 / C; j < tmin(vk.CY, y0 / C + rows); j++) for (int i = 0; i < vk.CX; i++) { const int k = j * vk.CX + i; if (vk.ck[k].region == 0 && vk.painted(k)) there.push_back(k); }
-            vk.need(there, back); for (int j = y0 / C; j < tmin(vk.CY, y0 / C + rows); j++) for (int i = 0; i < vk.CX; i++) { const int k = j * vk.CX + i; if (vk.ck[k].region == 0 && !vk.ck[k].parked) look.push_back(k); } vk.needLook(look, back);
+            globals(); G.scr[2] = 0; memcpy(vk.ubo[vk.fr].p, &G, sizeof G); vk.tick++; std::vector<int> there, look; const int r0 = y0 / per / C; auto each = [&](int more, auto f) { for (int j = tmax(0, r0 - more); j < tmin(vk.CY, r0 + rows + more); j++) for (int i = 0; i < vk.CX; i++) { const int k = j * vk.CX + i; if (vk.ck[k].region == 0) f(k); } };
+            // filling in between cells also looks at the chunks above and below; when there is no room for those, the seam is just softer
+            int more = per > 1 ? 1 : 0; for (;; more = 0) { there.clear(); each(more, [&](int k) { if (vk.painted(k)) there.push_back(k); }); if (vk.need(there, back) || !more) break; }
+            each(more, [&](int k) { if (!vk.ck[k].parked) look.push_back(k); }); vk.needLook(look, back);
             u32* L = (u32*)vk.tileB[vk.fr].p; int n = 0; for (int k : look) tilesOf(k, [&](int i) { L[n++] = (u32)(i % TX) | (u32)(i / TX) << 16; });
-            vk.now([&](VkCommandBuffer c) { Push u = {}; if (n) { vk.bind(c, vk.pResolve); vk.push(c, u); vkCmdDispatch(c, n, TC / 8, TC / 8); } Renderer::sync(c); vk.draw(c, m, {}, true, 0, y0); }); vk.layerIO(m, 0, px, false, 4);
-            const int n1 = tmin(S, h - y0); parFor(n1, [&](int y) { u8* o = &rgb[(size_t)y * w * 3]; const u8* p = &px[(size_t)y * w * 4]; for (int x = 0; x < w; x++, o += 3, p += 4) { o[0] = p[0]; o[1] = p[1]; o[2] = p[2]; } }); ok = out.rows(rgb.data(), n1);
+            vk.now([&](VkCommandBuffer c) { Push u = {}; if (n) { vk.bind(c, vk.pResolve); vk.push(c, u); vkCmdDispatch(c, n, TC / 8, TC / 8); } Renderer::sync(c); });
+            for (int y1 = y0; y1 < tmin(h, y0 + S) && ok; y1 += TH) {
+                const int n1 = tmin(TH, tmin(h, y0 + S) - y1); for (int x0 = 0; x0 < w; x0 += TW) {
+                    vk.now([&](VkCommandBuffer c) { vk.draw(c, m, {}, true, x0, y1, per); Renderer::sync(c); }); vk.layerIO(m, 0, px, false, 4);
+                    const int w1 = tmin(TW, w - x0); parFor(n1, [&](int y) { u8* o = &rgb[((size_t)y * w + x0) * 3]; const u8* p = &px[(size_t)y * TW * 4]; for (int x = 0; x < w1; x++, o += 3, p += 4) { o[0] = p[0]; o[1] = p[1]; o[2] = p[2]; } });
+                }
+                ok = out.rows(rgb.data(), n1) && (!told || told((float)(y1 + n1) / h));
+            }
         }
         vk.freeImg(m); return ok && out.done();
     }

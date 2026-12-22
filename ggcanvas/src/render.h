@@ -273,11 +273,11 @@ struct Renderer {
     void bind(VkCommandBuffer c, VkPipeline p, bool gfx = false) { VkPipelineBindPoint bp = gfx ? VK_PIPELINE_BIND_POINT_GRAPHICS : VK_PIPELINE_BIND_POINT_COMPUTE; vkCmdBindPipeline(c, bp, p); vkCmdBindDescriptorSets(c, bp, pl, 0, 1, &ds[fr], 0, 0); }
     void push(VkCommandBuffer c, const Push& p) { vkCmdPushConstants(c, pl, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT | VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof p, &p); }
     void waitFrame() { VKC(vkWaitForFences(dev, 1, &fence[fr], VK_TRUE, UINT64_MAX)); }
-    // plain: only the canvas, cell for pixel, starting at cell x0, y0
-    void draw(VkCommandBuffer c, const Img& to, const std::vector<UiV>& ui, bool plain, int x0 = 0, int y0 = 0) {
+    // plain: only the canvas, with per pixels to a cell each way, starting at pixel x0, y0
+    void draw(VkCommandBuffer c, const Img& to, const std::vector<UiV>& ui, bool plain, int x0 = 0, int y0 = 0, int per = 1) {
         u32* tb = (u32*)tableB[fr].p; for (size_t i = 0; i < ck.size(); i++) tb[i] = ck[i].look;
         VkRenderingAttachmentInfo ca = { VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO }; ca.imageView = to.v; ca.imageLayout = GEN; ca.loadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE; ca.storeOp = VK_ATTACHMENT_STORE_OP_STORE; VkRenderingInfo ri = { VK_STRUCTURE_TYPE_RENDERING_INFO }; ri.renderArea.extent = { (u32)to.w, (u32)to.h }; ri.layerCount = 1; ri.colorAttachmentCount = 1; ri.pColorAttachments = &ca; vkCmdBeginRendering(c, &ri);
-        VkViewport vp = { 0, 0, (float)to.w, (float)to.h, 0, 1 }; VkRect2D sr = { { 0, 0 }, ri.renderArea.extent }; vkCmdSetViewport(c, 0, 1, &vp); vkCmdSetScissor(c, 0, 1, &sr); Push p = {}; p.a[0] = plain ? 1.0f : 0.0f; p.a[1] = (float)x0; p.a[2] = (float)y0; bind(c, pView, true); push(c, p); vkCmdDraw(c, 3, 1, 0, 0);
+        VkViewport vp = { 0, 0, (float)to.w, (float)to.h, 0, 1 }; VkRect2D sr = { { 0, 0 }, ri.renderArea.extent }; vkCmdSetViewport(c, 0, 1, &vp); vkCmdSetScissor(c, 0, 1, &sr); Push p = {}; p.a[0] = plain ? 1.0f : 0.0f; p.a[1] = (float)x0; p.a[2] = (float)y0; p.a[3] = (float)per; bind(c, pView, true); push(c, p); vkCmdDraw(c, 3, 1, 0, 0);
         size_t n = tmin(ui.size(), (size_t)(UI_BYTES / sizeof(UiV))); if (n && !plain) { memcpy(uiB[fr].p, ui.data(), n * sizeof(UiV)); p.a[0] = (float)to.w; p.a[1] = (float)to.h; bind(c, pUi, true); push(c, p); VkDeviceSize z = 0; vkCmdBindVertexBuffers(c, 0, 1, &uiB[fr].b, &z); vkCmdDraw(c, (u32)n, 1, 0, 0); }
         vkCmdEndRendering(c);
     }

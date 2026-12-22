@@ -11,7 +11,8 @@ RESOLUTION
   It starts at 0.1 mm, or at 0.2 mm on cards with less than 6 GB and graphics built into the processor.
 
   Zoomed in past the size of a cell, the view fills in what lies between the cells: it follows the edges of the paint, so they come
-  out as smooth lines instead of stairs. That is only how it is drawn. The paint, and exported pictures, stay one pixel to a cell.
+  out as smooth lines instead of stairs. That is only how it is drawn, the paint stays on its cells. Exported pictures can do the
+  same at 2x, 4x and 8x.
 
 CANVAS SIZE
   The New canvas page has six sizes: Half (154 x 115 mm), Normal (307 x 230), 1.5x, 2x (614 x 461), 3x and 4x (1229 x 922), each as
@@ -54,9 +55,12 @@ CONTROLS
   B                      show the brush, or just its outline
   There is no undo, like in real life. Wipe wet paint with the Rag, scrape it off, or let it dry and paint over it. Save often.
   Ctrl+S / Ctrl+O        save, open. Saving also writes a PNG. A painting keeps its wetness.
-                         Pictures always come out at full size, one pixel for each cell, up to about 32000 pixels wide. The
-                         largest take a minute or two to write, and some programs cannot open pictures that big.
-  Ctrl+E                 export just the picture, as a PNG (exact) or a JPG (smaller file). Pick the type in the dialog.
+                         Pictures always come out at full size, one pixel for each cell or more, never less.
+  Ctrl+E                 export just the picture, as a PNG (exact) or a JPG (smaller file), at 1x, 2x, 4x or 8x. 1x is one pixel to a
+                         cell. The others draw smooth edges between the cells, which adds pixels but no new paint detail.
+                         A normal 0.1 mm canvas is 24576 x 18432 pixels at 8x. No side can pass 65535 pixels, so very fine grids stop
+                         at 2x or 4x. The largest take minutes and gigabytes, and some programs cannot open them.
+                         The title bar shows how far it is, and Esc stops it.
   Right-drag             lay the ruler (on the canvas). Strokes that start near its edge follow it. The Ruler box puts it away.
   Ctrl+N                 new canvas: 8 surfaces and the marbling bath, six sizes, three shapes
   Ctrl + / Ctrl -        interface size
