@@ -17,7 +17,7 @@ static const float CELLMM[] = { .5f, .4f, .3f, .2f, .15f, .1f, .075f, .05f, .04f
 struct App {
     Renderer vk; Glob G = {};
     // materials in hand
-    int type = OIL, tool = T_FLAT, support = 0, shapeId = 0, lamp = 0; float parts[16] = {}; float thin = 0, med = 0, load = .7f, press = .55f, size[NTOOL]; bool redip = true, follow = true, dampView = false;
+    int type = OIL, tool = T_FLAT, support = 0, shapeId = 0, lamp = 0; float parts[NPIG] = {}; float thin = 0, med = 0, load = .7f, press = .55f, size[NTOOL]; bool redip = true, follow = true, dampView = false;
     float tilt = 0, lightAng = 225, lightHt = 42;
     // time
     double studio = 0, timeScale = 1, skip = 0, skipDone = 0; u32 frameNo = 0; float dtAcc = 0; double sims[8] = {};
@@ -29,7 +29,7 @@ struct App {
     struct Slot { std::vector<int> dried; bool valid = false, weighed = false; } slot[2];
     std::vector<Op> ops; std::vector<int> hist, snapUse; int histPos = 0; std::vector<int> freeSnaps; bool modified = false;
     // brush
-    float brushSum[21] = {}; float angle = 0, contentAng = 0; int seed = 1;
+    float brushSum[NPIG + 5] = {}; float angle = 0, contentAng = 0; int seed = 1;
     struct { bool on = false; int region = 0; v2 last, prev, mid; float dist = 0, P = 0, left = 0, hold = 0; bool moved = false, land = false; v2 dir = {}; float turn = 0, roll = 0, phase = 0, spd = 0; } st; Hairs hairs; int stamp = 0;
     // Who holds the brush. 0: a script, even pressure. 1: a mouse, which has no pressure of its own, so the arm supplies it:
     // it settles down, eases off when quick and lifts away at the end. 2: a pen, which brings its own pressure.
@@ -45,6 +45,19 @@ struct App {
     static float mmMax() { float half = BRUSH / 2 / g_Z; return half > 125 ? 49.0f : floorf((half - 4) / 1.15f * .4f * 2) / 2; }
     float radius() { return clampv(size[tool] * 2.5f, 2.0f * (g_Z > 3.5f ? .375f : 1.0f), tmin(124.0f, mmMax() * 2.5f + .01f)); }
 
+    // ---- the second 16 pigments ------------------------------------------------------------------------------------
+    bool noRoom = false; // a color was refused; the interface says so
+    int dipping() const { int m = 0; for (int i = 0; i < NPIG; i++) if (parts[i] > 0) m |= 1 << (i >> 2); return m; }
+    // The first time one of them is picked, the painting gets its second image. Older steps of undo stay valid, as far as they fit.
+    void moreColors() {
+        if (vk.addExtra()) { trimSnaps(); return; } noRoom = true; use &= 15; float left = 0; for (int i = NBASE; i < NPIG; i++) parts[i] = 0; for (float p : parts) left += p; if (left <= 0) parts[10] = 1;
+    }
+    void trimSnaps() {
+        const int most = tmax(1, vk.maxSnaps); while ((int)hist.size() > most) { if (histPos) { hist.erase(hist.begin()); histPos--; } else hist.pop_back(); } if ((int)vk.snaps.size() <= most) return;
+        VKC(vkDeviceWaitIdle(vk.dev)); std::vector<Renderer::Img> s, x; std::vector<int> u; for (int& h : hist) { s.push_back(vk.snaps[h]); x.push_back(vk.snapsX[h]); u.push_back(snapUse[h]); vk.snaps[h] = {}; vk.snapsX[h] = {}; h = (int)s.size() - 1; }
+        for (auto& m : vk.snaps) vk.freeImg(m); for (auto& m : vk.snapsX) vk.freeImg(m); vk.snaps = s; vk.snapsX = x; snapUse = u; freeSnaps.clear();
+    }
+
     // ---- the grid --------------------------------------------------------------------------------------------------
     void tilesReset() { wake.assign(NTILE, 0); wet.assign(NTILE, 0); water.assign(NTILE, 0); touch.assign(NTILE, 0); slot[0].valid = slot[1].valid = false; all = true; }
     void forget() { hist.clear(); histPos = 0; freeSnaps.clear(); for (size_t i = 0; i < vk.snaps.size(); i++) freeSnaps.push_back((int)i); }
@@ -54,12 +67,12 @@ struct App {
     // False if the card had no room for it after all; a painting that was to be kept is then back on its old grid.
     bool setGrid(float z, int block, bool keep) {
         st.on = false; if (keep) while (!ops.empty()) frame(1 / 60.0f, {}, false);
-        vkDeviceWaitIdle(vk.dev); const int b0 = g_B; const float z0 = g_Z; bool made = true; std::vector<std::vector<u8>> ls(NLAYER); const bool mod = modified; const double clock = studio; const float easel = tilt;
+        vkDeviceWaitIdle(vk.dev); const int b0 = g_B; const float z0 = g_Z; bool made = true; std::vector<std::vector<u8>> ls(NALL); const bool mod = modified; const double clock = studio; const float easel = tilt;
         // whichever of the two versions is smaller is the one that waits in memory
-        if (keep) { for (int l = 0; l < NLAYER; l++) if (!Renderer::idle(l, use)) { vk.layerIO(vk.canvas, l, ls[l], false); if (block < b0) regrid(ls[l], b0, block, shapeId); } }
-        vk.makeGrid(z, block); if (g_B != block) { made = false; if (keep) { block = b0; vk.makeGrid(z0, b0); if (g_B != b0) fatal("The graphics card ran out of memory"); } } hairs.tool = -1; memset(brushSum, 0, sizeof brushSum); tilesReset(); for (float& s : size) s = clampv(s, mmMin(), mmMax()); ops.clear(); newCanvas(support, shapeId);
+        if (!keep) use = 0; else for (int l = 0; l < NALL; l++) if (!Renderer::idle(l, use)) { vk.paintIO(l, ls[l], false); if (block < b0) regrid(ls[l], b0, block, shapeId); }
+        const bool more = (use >> 4) != 0; vk.makeGrid(z, block); if (g_B != block || (more && !vk.addExtra())) { made = false; if (keep) { block = b0; vk.makeGrid(z0, b0); if (g_B != b0 || (more && !vk.addExtra())) fatal("The graphics card ran out of memory"); } } hairs.tool = -1; memset(brushSum, 0, sizeof brushSum); tilesReset(); for (float& s : size) s = clampv(s, mmMin(), mmMax()); ops.clear(); newCanvas(support, shapeId);
         if (!keep) { Op o = {}; o.k = Op::INIT; o.s.region = 1; ops.push_back(o); reload(true); return made; }
-        ops.clear(); modified = mod; studio = clock; tilt = easel; for (int l = 0; l < NLAYER; l++) if (!ls[l].empty()) { if (block > b0) regrid(ls[l], b0, block, shapeId); vk.layerIO(vk.canvas, l, ls[l], true); ls[l] = {}; }
+        ops.clear(); modified = mod; studio = clock; tilt = easel; for (int l = 0; l < NALL; l++) if (!ls[l].empty()) { if (block > b0) regrid(ls[l], b0, block, shapeId); vk.paintIO(l, ls[l], true); ls[l] = {}; }
         for (int i = 0; i < NTILE; i++) wet[i] = water[i] = 1; wakeAll(); reload(true); return made;
     }
 
@@ -71,26 +84,26 @@ struct App {
     void newCanvas(int s, int sh) { slot[0].valid = slot[1].valid = false; support = s; shapeId = sh; tilt = 0; Op o = {}; o.k = Op::INIT; o.s.region = 0; ops.push_back(o); forget(); studio = 0; skip = 0; all = true; modified = false; wet.assign(NTILE, 0); water.assign(NTILE, 0); }
 
     // One micrometre of the paint being dipped into: tube, then medium, then thinner
-    void recipe(float P[16], float F0[4], float F1[4]) {
-        const PaintType& T = TYPE[type]; float tot = 0, fill = 0; for (int i = 0; i < 16; i++) { tot += parts[i]; fill += parts[i] * PIG[i].fill; } if (tot <= 0) { fill = tot = 1; }
+    void recipe(float P[NPIG], float F0[4], float F1[4]) {
+        const PaintType& T = TYPE[type]; float tot = 0, fill = 0; for (int i = 0; i < NPIG; i++) { tot += parts[i]; fill += parts[i] * PIG[i].fill; } if (tot <= 0) { fill = tot = 1; }
         float pig = T.tube.pig * fill / tot, rest = (1 - pig) / (1 - T.tube.pig), m = med, vol = (1 + m) / (1 - thin), th = vol * thin, k = 1 / vol;
-        for (int i = 0; i < 16; i++) P[i] = fill > 0 ? pig * parts[i] * PIG[i].fill / fill * k : 0;
+        for (int i = 0; i < NPIG; i++) P[i] = fill > 0 ? pig * parts[i] * PIG[i].fill / fill * k : 0;
         F0[0] = (T.tube.water * rest + T.medium.water * m + (T.turps ? 0 : th)) * k; F0[1] = (T.tube.solv * rest + T.medium.solv * m + (T.turps ? th : 0)) * k; F0[2] = (T.tube.oil * rest + T.medium.oil * m) * k; F0[3] = (T.tube.poly * rest + T.medium.poly * m) * k;
-        F1[0] = (T.tube.gum * rest + T.medium.gum * m) * k; F1[1] = 0; F1[2] = 0; for (int i = 0; i < 16; i++) F1[2] += P[i]; F1[3] = 0;
+        F1[0] = (T.tube.gum * rest + T.medium.gum * m) * k; F1[1] = 0; F1[2] = 0; for (int i = 0; i < NPIG; i++) F1[2] += P[i]; F1[3] = 0;
     }
-    void reload(bool wipe) { Op o = {}; if (wipe) { o.k = Op::WIPE; ops.push_back(o); } o.k = Op::DIP; ops.push_back(o); }
+    void reload(bool wipe) { Op o = {}; if (wipe) { o.k = Op::WIPE; ops.push_back(o); } if (dips(tool)) { o.k = Op::DIP; ops.push_back(o); } }
     void wash(bool turps) { Op o = {}; o.k = Op::RINSE; o.f = turps ? 1.0f : 0.0f; ops.push_back(o); }
 
     void fillStatic() {
-        for (int i = 0; i < 16; i++) { for (int b = 0; b < 8; b++) G.K[i * 2 + b / 4][b & 3] = PIG[i].K[b]; G.pg[i][0] = PIG[i].s; G.pg[i][1] = PIG[i].n; G.pg[i][2] = settleSpeed(PIG[i]); G.pg[i][3] = PIG[i].stain; G.drier[i / 4][i & 3] = PIG[i].drier; }
+        for (int i = 0; i < NPIG; i++) { for (int b = 0; b < 8; b++) G.K[i * 2 + b / 4][b & 3] = PIG[i].K[b]; G.pg[i][0] = PIG[i].s; G.pg[i][1] = PIG[i].n; G.pg[i][2] = settleSpeed(PIG[i]); G.pg[i][3] = PIG[i].stain; G.drier[i / 4][i & 3] = PIG[i].drier; }
     }
     void fillGlob() {
         for (int j = 0; j < 3; j++) for (int b = 0; b < 8; b++) G.W[j * 2 + b / 4][b & 3] = g_W[j][b];
         for (int r = 0; r < 2; r++) { const Support& s = r ? PALETTE : SUPPORT[support]; float a[4] = { s.cap, s.soak, s.pin, s.relief }, b[4] = { s.kind, s.pitch, s.oilCap, s.wick }; memcpy(G.sup[r * 2], a, 16); memcpy(G.sup[r * 2 + 1], b, 16); memcpy(G.supR[r * 2], s.R, 32); }
         int rg[2][4] = { { 0, 0, SHAPEW.cells(shapeId, g_B), SHAPEH.cells(shapeId, g_B) }, { 24 * g_B, 0, 32 * g_B, 10 * g_B } }; memcpy(G.reg, rg, sizeof rg); G.scr[3] = g_Z;
-        float gr[4] = { (float)BRUSH, (float)TC, (float)vk.canvas.w, (float)vk.canvas.h }; memcpy(G.grid, gr, 16); for (int i = 0; i < 16; i++) if (parts[i] > 0) use |= 1 << (i >> 2); G.use[0] = use; G.use[1] = TX; G.use[2] = vk.surfI.mips > 1;
+        float gr[4] = { (float)BRUSH, (float)TC, (float)vk.canvas.w, (float)vk.canvas.h }; memcpy(G.grid, gr, 16); use |= dipping(); G.use[0] = use; G.use[1] = TX; G.use[2] = vk.surfI.mips > 1;
         float ta = tilt * 3.14159265f / 180; G.sim[0] = sinf(ta); G.sim[1] = cosf(ta); G.sim[2] = (float)studio; G.sim[3] = (float)(frameNo & 0xffff);
-        float P[16], F0[4], F1[4]; recipe(P, F0, F1); memcpy(G.loadP, P, 64); memcpy(G.loadF0, F0, 16); memcpy(G.loadF1, F1, 16);
+        float P[NPIG], F0[4], F1[4]; recipe(P, F0, F1); memcpy(G.loadP, P, sizeof G.loadP); memcpy(G.loadF0, F0, 16); memcpy(G.loadF1, F1, 16);
         const Tool& T = TOOL[tool]; float b0[4] = { radius() * g_Z, T.aspect, T.stiff, T.hair }, b1[4] = { T.contrast, T.tip, T.belly, T.film }, b2[4] = { load, T.scoop, T.mix, TYPE[type].turps ? 1.0f : 0.0f }; memcpy(G.br0, b0, 16); memcpy(G.br1, b1, 16); memcpy(G.br2, b2, 16);
         float a = lightAng * 3.14159265f / 180, e = lightHt * 3.14159265f / 180; G.light[0] = cosf(a) * cosf(e); G.light[1] = sinf(a) * cosf(e); G.light[2] = sinf(e); G.light[3] = 1; G.scr[2] = dampView ? 1.0f : 0.0f;
     }
@@ -112,7 +125,7 @@ struct App {
     }
     // A stroke may start a little off the edge of the canvas, as real ones do
     void strokeBegin(v2 c, float P, int r) { st.on = st.land = true; st.region = r; st.last = st.prev = st.mid = c; st.dist = st.left = st.hold = 0; st.P = P * (hand == 1 ? .06f : .5f); st.moved = false; st.dir = {}; st.turn = st.spd = 0; u32 k = (u32)seed * 2654435761u; st.roll = ((k >> 8 & 0xff) / 255.0f - .5f) * 1.1f; st.phase = (k >> 16 & 0xff) / 40.0f; Op o = {}; if (r == 0 && !noUndo) { o.k = Op::SNAP; ops.push_back(o); }
-        if (redip && r == 0 && tool < T_RAG) reload(false); if (TOOL[tool].aspect >= 1) addStep(c, st.P, 1, { 0, 1 }, 0);
+        if (tool == T_COMB) reload(true); if (redip && r == 0 && dips(tool)) reload(false); if (TOOL[tool].aspect >= 1) addStep(c, st.P, 1, { 0, 1 }, 0);
     }
     float spacing() { float R = radius(); return clampv(R * TOOL[tool].aspect * .22f, tmin(1.0f, R * .5f), 3.5f); }
     void walk(v2 a, v2 b, float P, float dt) {
@@ -141,15 +154,19 @@ struct App {
         } if (!st.moved) { for (int i = 0; i < 4; i++) addStep(st.last, P, 2, { 0, 1 }, 0); } else walk(st.last, st.prev, st.P, .05f); st.on = false; }
 
     // ---- undo ------------------------------------------------------------------------------------------------------
-    int snapSlot() { if (!freeSnaps.empty()) { int i = freeSnaps.back(); freeSnaps.pop_back(); return i; } if ((int)vk.snaps.size() < vk.maxSnaps) { Renderer::Img m; if (vk.tryImg(m, vk.canvas.w, vk.canvas.h, NLAYER, Renderer::HF, VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT, false)) { vk.snaps.push_back(m); fresh.push_back(m.i); return (int)vk.snaps.size() - 1; } vk.maxSnaps = (int)vk.snaps.size(); } return -1; }
+    int snapSlot() { if (!freeSnaps.empty()) { int i = freeSnaps.back(); freeSnaps.pop_back(); return i; } if ((int)vk.snaps.size() < vk.maxSnaps) { Renderer::Img m; if (vk.tryImg(m, vk.canvas.w, vk.canvas.h, NLAYER, Renderer::HF, VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT, false)) { vk.snaps.push_back(m); vk.snapsX.push_back({}); fresh.push_back(m.i); return (int)vk.snaps.size() - 1; } vk.maxSnaps = (int)vk.snaps.size(); } return -1; }
     std::vector<VkImage> fresh;
     void ready(VkCommandBuffer c) { for (VkImage i : fresh) Renderer::layout(c, i, VK_IMAGE_LAYOUT_UNDEFINED, Renderer::GEN); fresh.clear(); }
-    void keepIn(VkCommandBuffer c, int s) { ready(c); vk.copyAll(c, vk.canvas, vk.snaps[s], use); if ((int)snapUse.size() <= s) snapUse.resize(s + 1); snapUse[s] = use; hist.push_back(s); }
+    // False if there was no room for it. Rather than leave a hole in the history, all of it is dropped then.
+    bool keepIn(VkCommandBuffer c, int s) {
+        const bool more = (use >> 4) != 0; if (more && !vk.snapsX[s].i) { if (!vk.tryImg(vk.snapsX[s], vk.canvas.w, vk.canvas.h, NMORE, Renderer::HF, VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT, false)) { ready(c); forget(); return false; } fresh.push_back(vk.snapsX[s].i); }
+        ready(c); vk.copyAll(c, vk.canvas, vk.snaps[s], use); if (more) vk.copyAll(c, vk.extra, vk.snapsX[s], use, NLAYER); if ((int)snapUse.size() <= s) snapUse.resize(s + 1); snapUse[s] = use; hist.push_back(s); return true;
+    }
     void snapshot(VkCommandBuffer c) {
         while ((int)hist.size() > histPos) { freeSnaps.push_back(hist.back()); hist.pop_back(); } int s = (int)hist.size() < tmax(1, vk.maxSnaps - 1) ? snapSlot() : -1; if (s < 0) { if (hist.empty()) return; s = hist[0]; hist.erase(hist.begin()); } keepIn(c, s); histPos = (int)hist.size();
     }
-    void restore(VkCommandBuffer c, int s) { vk.copyAll(c, vk.snaps[s], vk.canvas, snapUse[s]); vk.clearIdle(c, vk.canvas, snapUse[s], use); all = true; for (int i = 0; i < NTILE; i++) wake[i] = t + 1; }
-    void undo(VkCommandBuffer c) { if (!histPos) return; if (histPos == (int)hist.size()) { int s = snapSlot(); if (s >= 0) { keepIn(c, s); Renderer::sync(c); } } restore(c, hist[--histPos]); }
+    void restore(VkCommandBuffer c, int s) { vk.copyAll(c, vk.snaps[s], vk.canvas, snapUse[s]); vk.clearIdle(c, vk.canvas, snapUse[s], use); if (vk.extraOn) { if (snapUse[s] >> 4) vk.copyAll(c, vk.snapsX[s], vk.extra, snapUse[s], NLAYER); vk.clearIdle(c, vk.extra, snapUse[s], use, NLAYER); } all = true; for (int i = 0; i < NTILE; i++) wake[i] = t + 1; }
+    void undo(VkCommandBuffer c) { if (!histPos) return; if (histPos == (int)hist.size()) { int s = snapSlot(); if (s >= 0) { if (!keepIn(c, s)) return; Renderer::sync(c); } } restore(c, hist[--histPos]); }
     void redo(VkCommandBuffer c) { if (histPos + 1 >= (int)hist.size()) return; restore(c, hist[++histPos]); }
     void queue(Op::K k) { Op o = {}; o.k = k; ops.push_back(o); }
 
@@ -172,10 +189,10 @@ struct App {
                 const float cx = s.x * g_Z, cy = s.y * g_Z, rc = r * g_Z; int x0 = (int)floorf(cx - rc), y0 = (int)floorf(cy - rc), n = ((int)(rc * 2) + 2) / 8 + 1; float a[4] = { cx, cy, s.ang, s.P }, b[4] = { s.dx, s.dy, s.travel, s.speed }; memcpy(u.a, a, 16); memcpy(u.b, b, 16); u.i[0] = (int)floorf(cx); u.i[1] = (int)floorf(cy); u.i[2] = s.region; u.i[3] = s.tool; u.j[0] = x0; u.j[1] = y0; u.j[2] = s.seed; if (!hairy) memcpy(&u.j[3], &s.pose.lean, 4);
                 vk.bind(c, vk.pStroke); vk.push(c, u); vkCmdDispatch(c, n, n, 1); Renderer::syncCS(c); touchBox(s.x, s.y, r); if (++steps % 6 == 0 && s.tool < T_RAG) capillary(c); continue;
             }
-            Renderer::sync(c);
+            if (o.k == Op::DIP && !dips(tool)) continue; Renderer::sync(c);
             switch (o.k) {
             case Op::WIPE: case Op::DIP: case Op::RINSE: case Op::TURN: {
-                u.i[0] = o.k == Op::WIPE ? 0 : o.k == Op::DIP ? 1 : o.k == Op::RINSE ? 2 : 3; u.i[3] = tmin(tool, (int)T_SPONGE); u.a[0] = o.k == Op::DIP ? contentAng : o.f; u.a[1] = o.f; vk.bind(c, vk.pBrush); vk.push(c, u); vkCmdDispatch(c, BRUSH / 8, BRUSH / 8, 1);
+                u.i[0] = o.k == Op::WIPE ? 0 : o.k == Op::DIP ? 1 : o.k == Op::RINSE ? 2 : 3; u.i[3] = tmin(tool, (int)T_FINGER); u.a[0] = o.k == Op::DIP ? contentAng : o.f; u.a[1] = o.f; vk.bind(c, vk.pBrush); vk.push(c, u); vkCmdDispatch(c, BRUSH / 8, BRUSH / 8, 1);
                 if (o.k == Op::TURN) { Renderer::syncCS(c); u.i[0] = 4; vk.push(c, u); vkCmdDispatch(c, BRUSH / 8, BRUSH / 8, 1); } break; }
             case Op::INIT: { int r = o.s.region; u.i[2] = r; u.j[0] = G.reg[r][0]; u.j[1] = G.reg[r][1]; vk.bind(c, vk.pInit); vk.push(c, u); vkCmdDispatch(c, (G.reg[r][2] - G.reg[r][0] + 7) / 8, (G.reg[r][3] - G.reg[r][1] + 7) / 8, 1); all = true; break; }
             case Op::SNAP: snapshot(c); break; case Op::UNDO: undo(c); break; case Op::REDO: redo(c); break; default: break; }
@@ -187,7 +204,7 @@ struct App {
 
     // dt: seconds of real time since the last frame. ui may be empty.
     void frame(float dt, const std::vector<UiV>& ui, bool present) {
-        vk.waitFrame(); int f = vk.fr; readStats(f); fillGlob(); G.scr[0] = (float)vk.scr.w; G.scr[1] = (float)vk.scr.h; memcpy(vk.ubo[f].p, &G, sizeof G); t += dt; frameNo++;
+        if (!vk.extraOn && (dipping() | use) >> 4) moreColors(); vk.waitFrame(); int f = vk.fr; readStats(f); fillGlob(); G.scr[0] = (float)vk.scr.w; G.scr[1] = (float)vk.scr.h; memcpy(vk.ubo[f].p, &G, sizeof G); t += dt; frameNo++;
         double sim = dt * timeScale; if (skip > 0) { double s = tmin(skip, tmax(1.0, skipDone * .22)); skip -= s; skipDone += s; sim = s; if (skip < 1e-6) skip = 0; } else skipDone = 0; studio += sim; dtAcc += (float)sim;
         VkCommandBuffer c = vk.cb[f]; vk.begin(f); Renderer::sync(c); vkCmdFillBuffer(c, vk.stat.b, 0, VK_WHOLE_SIZE, 0); Renderer::sync(c); const bool brushed = !ops.empty(); runOps(c); Renderer::sync(c);
         bool fast = timeScale > 1.5 || skip > 0, slowTurn = frameNo % 16 == 0 || fast; u32* L = (u32*)vk.tileB[f].p; std::vector<int> flow, dryW, dryO, res; std::vector<u8> act(NTILE, 0);
@@ -211,11 +228,11 @@ struct App {
         if (present || !ui.empty()) vk.draw(c, vk.scr, ui, false); Renderer::sync(c); vk.finish(present);
     }
     void readStats(int f) {
-        // the first 32 numbers are what the brush holds, then one for each tile
-        if (!slot[f].valid) return; const u32* w = (const u32*)vk.statR[f].p, *s = w + 32;
+        // the first 64 numbers are what the brush holds, then one for each tile
+        if (!slot[f].valid) return; const u32* w = (const u32*)vk.statR[f].p, *s = w + STAT0;
         for (int i : slot[f].dried) if (wake[i] < t + 1.4) { wet[i] = (s[i] & 1) != 0; water[i] = (s[i] & 4) != 0; } else if (s[i] & 4) water[i] = true;
         for (int i = 0; i < NTILE; i++) if (s[i] & 2) { int x = i % TX, y = i / TX; for (int b = tmax(0, y - 1); b <= tmin(TY - 1, y + 1); b++) for (int a = tmax(0, x - 1); a <= tmin(TX - 1, x + 1); a++) { int k = b * TX + a; wake[k] = tmax(wake[k], t + .3); if (!wet[k]) wet[k] = true; } }
-        if (slot[f].weighed) for (int i = 0; i < 21; i++) brushSum[i] = w[i] * .25f; slot[f].valid = false;
+        if (slot[f].weighed) for (int i = 0; i < NPIG + 5; i++) brushSum[i] = w[i] * .25f; slot[f].valid = false;
     }
     void wakeAll() { for (int i = 0; i < NTILE; i++) wake[i] = t + 4; }
     void relight() { all = true; }
@@ -228,10 +245,11 @@ struct App {
     struct Head { char tag[8]; int ver, w, h, layers, support, shape, type; float tilt; double studio; };
     bool save(const char* path) {
         // each layer is split into its 8 byte planes, which pack better, and side by side. (Version 1 packed all 8 as one.)
-        // Version 3 adds the size of the cells, as cells per unit.
-        Head h = { "GGCANV", 3, vk.canvas.w, vk.canvas.h, NLAYER, support, shapeId, type, tilt, studio }; std::string tmp = std::string(path) + ".tmp"; FILE* f = fopen(tmp.c_str(), "wb"); if (!f) return false; fwrite(&h, sizeof h, 1, f); fwrite(&g_Z, 4, 1, f); std::vector<u8> px;
-        std::vector<u8> none; for (int l = 0; l < NLAYER; l++) { size_t n = (size_t)h.w * h.h; if (Renderer::idle(l, use)) { if (none.empty()) { std::vector<u8> o(n, 0); none = pack(o.data(), n); } u32 sz = (u32)none.size(); for (int k = 0; k < 8; k++) { fwrite(&sz, 4, 1, f); fwrite(none.data(), 1, sz, f); } continue; }
-            vk.layerIO(vk.canvas, l, px, false); std::vector<u8> z[8]; parFor(8, [&](int k) { std::vector<u8> pl(n); for (size_t i = 0; i < n; i++) pl[i] = px[i * 8 + k]; z[k] = pack(pl.data(), n); }); for (auto& q : z) { u32 sz = (u32)q.size(); fwrite(&sz, 4, 1, f); fwrite(q.data(), 1, sz, f); } }
+        // Version 3 adds the size of the cells, as cells per unit. Version 4 has 8 more layers, and is used only when a painting
+        // has pigments 16 to 31 in it.
+        const int nl = use >> 4 && vk.extraOn ? NALL : NLAYER; Head h = { "GGCANV", nl > NLAYER ? 4 : 3, vk.canvas.w, vk.canvas.h, nl, support, shapeId, type, tilt, studio }; std::string tmp = std::string(path) + ".tmp"; FILE* f = fopen(tmp.c_str(), "wb"); if (!f) return false; fwrite(&h, sizeof h, 1, f); fwrite(&g_Z, 4, 1, f); std::vector<u8> px;
+        std::vector<u8> none; for (int l = 0; l < nl; l++) { size_t n = (size_t)h.w * h.h; if (Renderer::idle(l, use)) { if (none.empty()) { std::vector<u8> o(n, 0); none = pack(o.data(), n); } u32 sz = (u32)none.size(); for (int k = 0; k < 8; k++) { fwrite(&sz, 4, 1, f); fwrite(none.data(), 1, sz, f); } continue; }
+            vk.paintIO(l, px, false); std::vector<u8> z[8]; parFor(8, [&](int k) { std::vector<u8> pl(n); for (size_t i = 0; i < n; i++) pl[i] = px[i * 8 + k]; z[k] = pack(pl.data(), n); }); for (auto& q : z) { u32 sz = (u32)q.size(); fwrite(&sz, 4, 1, f); fwrite(q.data(), 1, sz, f); } }
         bool ok = !ferror(f); ok = fclose(f) == 0 && ok; if (ok) ok = MoveFileExA(tmp.c_str(), path, MOVEFILE_REPLACE_EXISTING) != 0; if (!ok) DeleteFileA(tmp.c_str()); else modified = false; return ok;
     }
     static bool blank(const std::vector<u8>& px) { const u64* q = (const u64*)px.data(); for (size_t i = 0; i < px.size() / 8; i++) if (q[i]) return false; return true; }
@@ -253,18 +271,19 @@ struct App {
         px.swap(out);
     }
     bool open(const char* path) {
-        FILE* f = fopen(path, "rb"); if (!f) return false; Head h; bool ok = fread(&h, sizeof h, 1, f) == 1 && !memcmp(h.tag, "GGCANV", 7) && h.ver >= 1 && h.ver <= 3 && h.w >= BLKX * 16 && h.w <= BLKX * 512 && h.w % BLKX == 0 && h.h == h.w / BLKX * BLKY && h.layers == NLAYER && h.support >= 0 && h.support < NSUPPORT && h.shape >= 0 && h.shape < 3 && h.type >= 0 && h.type < NTYPE;
-        float fz = ok ? (float)h.w / UW : 1; if (ok && h.ver == 3) ok = fread(&fz, 4, 1, f) == 1 && fz > .3f && fz < 25;
+        FILE* f = fopen(path, "rb"); if (!f) return false; Head h; bool ok = fread(&h, sizeof h, 1, f) == 1 && !memcmp(h.tag, "GGCANV", 7) && h.ver >= 1 && h.ver <= 4 && h.w >= BLKX * 16 && h.w <= BLKX * 512 && h.w % BLKX == 0 && h.h == h.w / BLKX * BLKY && h.layers == (h.ver == 4 ? NALL : NLAYER) && h.support >= 0 && h.support < NSUPPORT && h.shape >= 0 && h.shape < 3 && h.type >= 0 && h.type < NTYPE;
+        float fz = ok ? (float)h.w / UW : 1; if (ok && h.ver >= 3) ok = fread(&fz, 4, 1, f) == 1 && fz > .3f && fz < 25;
         // everything is read and checked before the painting on the easel is touched
-        const size_t N = ok ? (size_t)h.w * h.h : 0; const int parts_ = ok && h.ver >= 2 ? 8 : 1; const size_t M = N * 8 / parts_; std::vector<std::vector<u8>> z(NLAYER * parts_); for (auto& q : z) { if (!ok) break; u32 sz; ok = fread(&sz, 4, 1, f) == 1 && sz < M + M / 8 + 64; if (ok) { q.resize(sz); ok = fread(q.data(), 1, sz, f) == sz; } } fclose(f); if (!ok) return false;
+        const int nl = ok ? h.layers : 0; const size_t N = ok ? (size_t)h.w * h.h : 0; const int parts_ = ok && h.ver >= 2 ? 8 : 1; const size_t M = N * 8 / parts_; std::vector<std::vector<u8>> z(nl * parts_); for (auto& q : z) { if (!ok) break; u32 sz; ok = fread(&sz, 4, 1, f) == 1 && sz < M + M / 8 + 64; if (ok) { q.resize(sz); ok = fread(q.data(), 1, sz, f) == sz; } } fclose(f); if (!ok) return false;
         // Unpacked, a very fine painting can be bigger than the memory at hand. Such a one is checked first and unpacked again, layer by layer.
-        std::vector<std::vector<u8>> ls(NLAYER); std::atomic<bool> good(true); const bool huge = N * 8 * NLAYER > 2600000000ull;
+        std::vector<std::vector<u8>> ls(nl); std::atomic<bool> good(true); const bool huge = N * 8 * nl > 2600000000ull;
         auto layers = [&](int a, int b) { for (int l = a; l < b; l++) ls[l].resize(N * 8); parFor((b - a) * parts_, [&](int q) { const int i = a * parts_ + q; std::vector<u8> pl(M); if (!unpack(z[i], pl.data(), M)) { good = false; return; } u8* d = ls[i / parts_].data(); int k0 = i % parts_, n = parts_ == 8 ? 1 : 8; for (int k = 0; k < n; k++) for (size_t j = 0; j < N; j++) d[j * 8 + k0 + k] = pl[k * N + j]; }); };
-        if (huge) for (int l = 0; l < NLAYER && good; l++) { layers(l, l + 1); ls[l] = {}; } else layers(0, NLAYER); if (!good) return false;
+        if (huge) for (int l = 0; l < nl && good; l++) { layers(l, l + 1); ls[l] = {}; } else layers(0, nl); if (!good) return false;
         // A sheet of the same size goes on the grid in use. Otherwise the grid is changed to the painting's own, or as near as the card can go.
         const int b0 = h.w / BLKX; const float sheet = b0 / fz; shapeId = h.shape; if (fabsf(sheet / (g_B / g_Z) - 1) > .04f) { int b = tmin(b0, vk.blockMax()); setGrid(fz * b / b0, b, false); }
+        if (nl > NLAYER) while (!vk.addExtra()) { int b = g_B - (g_B > 64 ? 32 : 8); if (b < 24) fatal("Not enough graphics memory for this painting"); setGrid(fz * b / b0, b, false); } else if (vk.extraOn) vk.now([&](VkCommandBuffer c) { Renderer::clear(c, vk.extra); }); trimSnaps();
         ops.clear(); newCanvas(h.support, h.shape); ops.clear(); use = 0; type = h.type; thin = TYPE[type].thin; med = 0; tilt = h.tilt; studio = h.studio;
-        for (int l = 0; l < NLAYER; l++) { if (huge) layers(l, l + 1); const bool none = blank(ls[l]); if (!none) for (int k = 0; k < 4; k++) if (Renderer::idle(l, ~(1 << k))) use |= 1 << k; if (b0 != g_B) regrid(ls[l], b0, g_B, h.shape); vk.layerIO(vk.canvas, l, ls[l], true); ls[l] = {}; }
+        for (int l = 0; l < nl; l++) { if (huge) layers(l, l + 1); const bool none = blank(ls[l]); if (!none) for (int k = 0; k < 8; k++) if (Renderer::idle(l, ~(1 << k))) use |= 1 << k; if (b0 != g_B) regrid(ls[l], b0, g_B, h.shape); vk.paintIO(l, ls[l], true); ls[l] = {}; }
         for (int i = 0; i < NTILE; i++) wet[i] = water[i] = true; slot[0].valid = slot[1].valid = false; wakeAll(); reload(true); return true;
     }
 };

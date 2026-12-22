@@ -6,7 +6,10 @@
 
 struct Pigment { const char* name; const char* code; float K[8]; float s, n; float size, dens; float stain, drier, fill; };
 // s: scattering strength; n: refractive index; size: grain diameter um; dens: g/cm3; fill: how much of it a tube holds
-static const Pigment PIG[16] = {
+// Files store pigments by their place in this list, so new ones go at the end. The first 16 are always at hand; the rest take
+// extra graphics memory, which is only asked for once one of them is used.
+static const int NPIG = 32, NBASE = 16;
+static const Pigment PIG[NPIG] = {
     { "Titanium White", "PW6", { .022f, .0011f, .0005f, .0004f, .0004f, .0004f, .0004f, .0004f }, 4.4f, 2.70f, 0.3f, 4.2f, .25f, 0.7f, 1.0f },
     { "Zinc White", "PW4", { .004f, .0004f, .0003f, .0002f, .0002f, .0002f, .0002f, .0002f }, 3.2f, 2.00f, 0.3f, 5.6f, .20f, 0.8f, 1.0f },
     { "Cadmium Yellow", "PY35", { 2.2f, 2.0f, .7f, .013f, .003f, .002f, .0015f, .0015f }, 2.8f, 2.40f, 0.6f, 4.8f, .30f, 0.7f, 1.0f },
@@ -22,7 +25,25 @@ static const Pigment PIG[16] = {
     { "Phthalo Blue", "PB15", { .6f, .15f, .35f, 1.6f, 5.5f, 9.0f, 9.5f, 8.5f }, 2.0f, 1.60f, 0.1f, 1.6f, .95f, 0.9f, 0.3f },
     { "Phthalo Green", "PG7", { 3.0f, 1.6f, .35f, .3f, 1.8f, 6.5f, 8.5f, 7.0f }, 2.0f, 1.60f, 0.1f, 2.0f, .95f, 0.9f, 0.3f },
     { "Viridian", "PG18", { 1.0f, .55f, .12f, .12f, .5f, 1.0f, .9f, .55f }, 0.9f, 1.90f, 4.0f, 3.4f, .10f, 0.9f, 1.0f },
-    { "Ivory Black", "PBk9", { 3.2f, 3.0f, 2.9f, 2.8f, 2.7f, 2.6f, 2.55f, 2.5f }, 0.8f, 1.70f, 3.0f, 2.3f, .30f, 0.5f, 0.8f } };
+    { "Ivory Black", "PBk9", { 3.2f, 3.0f, 2.9f, 2.8f, 2.7f, 2.6f, 2.55f, 2.5f }, 0.8f, 1.70f, 3.0f, 2.3f, .30f, 0.5f, 0.8f },
+    { "Nickel Yellow", "PY53", { 1.3f, .55f, .15f, .015f, .008f, .007f, .006f, .006f }, 3.2f, 2.40f, 0.8f, 4.5f, .20f, 0.8f, 1.0f },
+    { "Naples Yellow", "PBr24", { .55f, .32f, .19f, .09f, .035f, .018f, .014f, .012f }, 3.2f, 2.40f, 0.9f, 4.4f, .20f, 0.8f, 1.0f },
+    { "Indian Yellow", "PY150", { 2.6f, 2.2f, 1.5f, .35f, .035f, .006f, .003f, .002f }, 0.6f, 1.65f, 0.2f, 1.6f, .75f, 0.8f, 0.6f },
+    { "Cadmium Orange", "PO20", { 3.4f, 3.4f, 3.0f, 1.2f, .09f, .008f, .004f, .003f }, 2.7f, 2.50f, 0.7f, 4.8f, .30f, 0.7f, 1.0f },
+    { "Pyrrole Red", "PR254", { 2.6f, 2.2f, 3.4f, 4.2f, 3.0f, .10f, .008f, .004f }, 4.0f, 1.85f, 0.3f, 1.6f, .60f, 0.8f, 0.6f },
+    { "Quinacridone Magenta", "PR122", { .55f, .28f, 1.1f, 3.4f, 3.3f, .55f, .03f, .01f }, 1.8f, 1.70f, 0.2f, 1.5f, .80f, 0.8f, 0.5f },
+    { "Dioxazine Violet", "PV23", { 1.3f, .7f, 2.6f, 6.5f, 8.0f, 7.0f, 2.6f, .45f }, 1.5f, 1.65f, 0.1f, 1.5f, .90f, 0.8f, 0.3f },
+    { "Cobalt Violet", "PV14", { .06f, .10f, .35f, .75f, .70f, .25f, .06f, .03f }, 2.4f, 1.75f, 5.0f, 3.8f, .05f, 1.8f, 1.0f },
+    { "Cerulean Blue", "PB35", { .16f, .05f, .04f, .12f, .42f, .75f, .60f, .35f }, 3.0f, 1.84f, 2.8f, 4.2f, .10f, 1.6f, 1.0f },
+    { "Cobalt Turquoise", "PG50", { .30f, .12f, .035f, .06f, .35f, .70f, .80f, .60f }, 3.0f, 1.90f, 2.0f, 4.5f, .10f, 1.6f, 1.0f },
+    { "Prussian Blue", "PB27", { .9f, .35f, .7f, 1.8f, 4.0f, 6.5f, 8.0f, 8.0f }, 0.9f, 1.56f, 0.1f, 1.8f, .85f, 1.6f, 0.4f },
+    { "Chromium Oxide", "PG17", { 1.5f, 1.3f, .7f, .28f, .42f, 1.0f, 1.1f, .9f }, 3.0f, 2.50f, 0.8f, 5.2f, .20f, 0.9f, 1.0f },
+    { "Green Gold", "PY129", { 2.6f, 2.3f, 1.5f, .28f, .13f, .25f, .40f, .35f }, 0.7f, 1.65f, 0.2f, 1.6f, .75f, 0.9f, 0.6f },
+    { "Raw Umber", "PBr7", { 1.2f, 1.1f, .95f, .75f, .55f, .46f, .42f, .40f }, 1.6f, 2.20f, 2.5f, 3.4f, .25f, 2.3f, 1.0f },
+    { "Venetian Red", "PR101", { 2.2f, 2.1f, 1.9f, 1.5f, .62f, .16f, .10f, .09f }, 3.0f, 2.70f, 0.8f, 5.0f, .25f, 1.2f, 1.0f },
+    { "Mars Black", "PBk11", { 3.4f, 3.3f, 3.2f, 3.1f, 2.95f, 2.8f, 2.7f, 2.65f }, 2.0f, 2.40f, 0.5f, 5.0f, .40f, 1.0f, 0.9f } };
+// The way the tubes are laid out on the bench: eight to a row, light to dark and round the color wheel
+static const int SHELF[NPIG] = { 0, 1, 17, 16, 3, 2, 18, 4,   19, 5, 20, 30, 6, 7, 21, 23,   22, 10, 11, 26, 12, 24, 25, 13,   14, 27, 28, 8, 9, 29, 31, 15 };
 // Stokes: v = 2/9 (rho_p - rho_w) g r^2 / mu, in um/s
 static float settleSpeed(const Pigment& p) { float r = p.size * 0.5e-6f; return 2.0f / 9.0f * (p.dens - 1) * 1000 * 9.81f * r * r / 0.001f * 1e6f; }
 
@@ -52,20 +73,34 @@ static const int NSUPPORT = 8;
 static const Support PALETTE = { "Glass", 0, 0, 260, 0, 2, 9, 0, 0, { .56f, .58f, .59f, .60f, .60f, .60f, .60f, .60f }, "" };
 
 struct Tool { const char* name; float aspect, stiff, hair, contrast, tip, belly, film, scoop, mix, mm; const char* note; };
-enum { T_ROUND, T_FLAT, T_FILBERT, T_FAN, T_RIGGER, T_MOP, T_KNIFE, T_SPONGE, T_RAG, T_SPRAY, T_DRYER, T_TUBE, NTOOL };
+// Same order as in shape.glsl. Up to T_STIPPLER they have hairs, up to T_FINGER they carry paint, from T_SPRAY on they never touch.
+enum { T_ROUND, T_FLAT, T_FILBERT, T_FAN, T_RIGGER, T_MOP, T_ANGLED, T_HAKE, T_STIPPLER, T_KNIFE, T_COMB, T_SQUEEGEE, T_ROLLER, T_SPONGE, T_FINGER, T_RAG, T_PASTEL, T_SPRAY, T_DRYER, T_TUBE, T_AIRBRUSH, T_SPATTER, NTOOL };
 static const Tool TOOL[NTOOL] = {
-    { "Round sable", 1, .25f, 2.0f, .30f, 220, 4000, 85, .45f, .35f, 6, "Soft and pointed. Line width follows pressure." },
-    { "Hog flat", .28f, .85f, 2.6f, .85f, 300, 3600, 135, .8f, .6f, 16, "Stiff bristles that leave furrows and drag wet paint." },
+    { "Round", 1, .25f, 2.0f, .30f, 220, 4000, 85, .45f, .35f, 6, "Sable, soft and pointed. Line width follows pressure." },
+    { "Flat", .28f, .85f, 2.6f, .85f, 300, 3600, 135, .8f, .6f, 16, "Stiff hog bristles that leave furrows and drag wet paint." },
     { "Filbert", .36f, .6f, 2.2f, .55f, 280, 3200, 110, .65f, .5f, 14, "Rounded flat. Soft ends to each stroke." },
     { "Fan", .2f, .5f, 2.4f, .8f, 90, 250, 34, .6f, .55f, 24, "Splayed thin hairs for blending and grass." },
     { "Rigger", 1, .2f, 1.6f, .15f, 250, 12000, 70, .4f, .3f, 2, "Long and thin, holds enough for one long line." },
-    { "Wash mop", 1, .08f, 3.0f, .15f, 260, 4200, 150, .35f, .22f, 22, "Very soft squirrel, a flood of water in one go." },
-    { "Palette knife", .16f, 1, 3.0f, 0, 1400, 2600, 420, .95f, .18f, 18, "Steel. Lays thick flat slabs and scrapes back." },
+    { "Mop", 1, .08f, 3.0f, .15f, 260, 4200, 150, .35f, .22f, 22, "Very soft squirrel, a flood of water in one go." },
+    { "Angled", .26f, .6f, 2.2f, .5f, 260, 3000, 105, .6f, .45f, 12, "Hairs cut on a slant. Light: a fine line from the long corner. Hard: the full width." },
+    { "Hake", .15f, .1f, 2.4f, .45f, 220, 2600, 110, .35f, .2f, 38, "Wide, soft goat hair for skies, big washes and blending." },
+    { "Stippler", 1, .92f, 3.2f, .9f, 170, 800, 70, .5f, .4f, 16, "Short, dense and cut flat. Dab with it for foliage and broken color." },
+    { "Knife", .16f, 1, 3.0f, 0, 1400, 2600, 420, .95f, .18f, 18, "Steel palette knife. Lays thick flat slabs and scrapes back." },
+    { "Comb", .10f, 1, 1.0f, 0, 30000, 0, 24, 1, .02f, 20, "Teeth that scratch lines through wet paint, down to what is under it. Carries no paint." },
+    { "Squeegee", .10f, 1, 3.0f, 0, 900, 1800, 95, .9f, .3f, 42, "A long rubber blade. Drags wet paint into wide, streaked veils." },
+    { "Roller", .34f, .35f, 4.0f, .55f, 130, 900, 48, .3f, .15f, 34, "Foam roller: an even coat with a fine orange-peel stipple." },
     { "Sponge", 1, .4f, 7.0f, 1.0f, 260, 1500, 70, .5f, .3f, 24, "Blotchy, broken texture." },
-    { "Rag", 1, .5f, 4, 0, 0, 0, 0, 1, 0, 20, "Lifts whatever is still wet, or re-wetted." },
-    { "Mist bottle", 1, 0, 1, 0, 0, 0, 0, 0, 0, 40, "Droplets of water, or turpentine when using oil." },
-    { "Hair dryer", 1, 0, 1, 0, 0, 0, 0, 0, 0, 50, "Drives off water. Oil barely notices." },
-    { "Tube squeeze", 1, 0, 1, 0, 0, 0, 0, 0, 0, 7, "A fat bead of paint straight on the surface." } };
+    { "Finger", 1, .3f, 8.0f, .1f, 60, 0, 22, .5f, .55f, 13, "Smudges wet paint and pastel. Stays dirty until you rinse it." },
+    { "Rag", 1, .5f, 4, 0, 0, 0, 0, 1, 0, 20, "Lifts whatever is still wet, or re-wetted. Dusts off pastel." },
+    { "Pastel", 1, 1, 1, 0, 0, 0, 0, 0, 0, 9, "A dry stick of the chosen color. Catches on the tooth of the surface. Smudge it, or wet it." },
+    { "Mist", 1, 0, 1, 0, 0, 0, 0, 0, 0, 40, "Spray bottle: droplets of water, or turpentine when using oil." },
+    { "Dryer", 1, 0, 1, 0, 0, 0, 0, 0, 0, 50, "Hair dryer. Drives off water. Oil barely notices." },
+    { "Tube", 1, 0, 1, 0, 0, 0, 0, 0, 0, 7, "Squeezes a fat bead of paint straight on the surface." },
+    { "Airbrush", 1, 0, 1, 0, 0, 0, 0, 0, 0, 18, "A soft cone of fine mist. Never touches the surface." },
+    { "Spatter", 1, 0, 1, 0, 0, 0, 0, 0, 0, 44, "Paint flicked off a toothbrush: specks and a few big drops." } };
+static bool dips(int t) { return t < T_RAG && t != T_COMB && t != T_FINGER; }
+// tools that do nothing while they are held still
+static bool idleHeld(int t) { return t == T_FLAT || t == T_ANGLED || t == T_HAKE || (t >= T_KNIFE && t <= T_ROLLER) || t == T_PASTEL; }
 
 // ---- color -------------------------------------------------------------------------------------------------------
 static float gaussLobe(float x, float a, float mu, float s1, float s2) { float t = (x - mu) / (x < mu ? s1 : s2); return a * expf(-0.5f * t * t); }
@@ -107,11 +142,11 @@ static float g_WD65[3][8];
 struct RGB { float r, g, b; };
 static u32 packRGB(RGB c) { auto e = [](float v) { v = clampv(v, 0.0f, 1.0f); v = v < .0031308f ? v * 12.92f : 1.055f * powf(v, 1 / 2.4f) - .055f; return (u32)(v * 255 + .5f); }; return e(c.r) | e(c.g) << 8 | e(c.b) << 16 | 0xff000000u; }
 // The same Kubelka-Munk the shaders run, for swatches: um of each pigment in a binder of index nm over a flat white or black
-static RGB paintColor(const float* um, float nm, float ground, bool glossy = true) {
+static RGB paintColor(const float (&um)[NPIG], float nm, float ground, bool glossy = true) {
     static const float LAM[8] = { 1.146f, 1.098f, 1.055f, 1.018f, .983f, .953f, .924f, .899f }; float sc = 0; RGB o = {};
-    for (int i = 0; i < 16; i++) { float m = PIG[i].n / nm; m *= m; float L = (m - 1) / (m + 2); sc += um[i] * PIG[i].s * (L * L + .004f); }
+    for (int i = 0; i < NPIG; i++) { if (um[i] <= 0) continue; float m = PIG[i].n / nm; m *= m; float L = (m - 1) / (m + 2); sc += um[i] * PIG[i].s * (L * L + .004f); }
     for (int b = 0; b < 8; b++) {
-        float K = 0, S = sc * LAM[b]; for (int i = 0; i < 16; i++) K += um[i] * PIG[i].K[b];
+        float K = 0, S = sc * LAM[b]; for (int i = 0; i < NPIG; i++) K += um[i] * PIG[i].K[b];
         float q = sqrtf(K * (K + 2 * S)), c = q < 1e-3f ? 1 : q / tanhf(tmin(q, 12.0f)), R = clampv((S - ground * (S + K) + ground * c) / (S + K - ground * S + c), 0.0f, 1.0f), k2 = glossy ? .52f : 0;
         R = .96f * (1 - k2) * R / (1 - k2 * R); o.r += R * g_W[0][b]; o.g += R * g_W[1][b]; o.b += R * g_W[2][b];
     }

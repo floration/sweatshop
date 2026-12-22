@@ -1,5 +1,6 @@
 #version 460
-// brush.comp - what happens inside the brush head. Layers 0-5: tip, 6-11: belly, 12-23: scratch.
+// brush.comp - what happens inside the brush head. Layers 0-5: tip, 6-11: belly, 12-23: scratch. The second 16 pigments follow in
+// the same order: 24-27 tip, 28-31 belly, 32-39 scratch.
 #define COMPUTE
 #include "common.glsl"
 #include "shape.glsl"
@@ -7,17 +8,17 @@ layout(local_size_x = 8, local_size_y = 8) in;
 // pc.i.x: 0 wipe, 1 dip, 2 rinse, 3 turn into scratch, 4 scratch back, 5 capillary pair, 6 weigh; pc.i.w: tool
 void main() {
     ivec2 c = ivec2(gl_GlobalInvocationID.xy); int m = pc.i.x; seed(c, int(g.sim.w) * 64 + pc.j.x * 8 + pc.i.y * 2 + pc.i.z);
-    if (m == 0) { for (int l = 0; l < 12; l++) imageStore(B, ivec3(c, l), vec4(0)); return; }
+    if (m == 0) { for (int l = 0; l < 12; l++) imageStore(B, ivec3(c, l), vec4(0)); if (NG > 4) for (int l = 24; l < 32; l++) imageStore(B, ivec3(c, l), vec4(0)); return; }
     if (m == 1) {
         vec2 d = vec2(c) + 0.5 - float(BH); float ca = cos(pc.a.x), sa = sin(pc.a.x); vec2 u = vec2(ca * d.x + sa * d.y, -sa * d.x + ca * d.y);
         // hairs hold paint over the whole patch they can sweep, a bit more than the ferrule covers
-        vec2 e = pc.i.w <= T_MOP ? u / 1.12 : u; if (pc.i.w == T_FLAT || pc.i.w == T_FILBERT || pc.i.w == T_FAN) e.y *= 0.64;
+        vec2 e = pc.i.w <= T_STIPPLER ? u / 1.12 : u; if (flatHead(pc.i.w)) e.y *= 0.64;
         float s = shape(pc.i.w, e / (g.br0.x + Z), 1.0); if (s <= 0.0) return;
         float n = 0.65 + 0.7 * bristle(pc.i.w, u / Z);
         for (int k = 0; k < 2; k++) {
             int o = k * 6; vec4 a = imageLoad(B, ivec3(c, o + 4)), b = imageLoad(B, ivec3(c, o + 5));
             float want = (k == 0 ? g.br1.y : g.br1.z) * g.br2.x * n, add = max(0.0, want - wetH(a, b)); if (add <= 0.0) continue;
-            for (int i = 0; i < 4; i++) bs(c, o + i, imageLoad(B, ivec3(c, o + i)) + g.loadP[i] * add);
+            for (int i = 0; i < NG; i++) if (USED(i)) bs(c, bk(o, i), imageLoad(B, ivec3(c, bk(o, i))) + g.loadP[i] * add);
             bs(c, o + 4, a + g.loadF0 * add); bs(c, o + 5, b + g.loadF1 * add);
         }
         return;
@@ -27,7 +28,7 @@ void main() {
         for (int o = 0; o < 12; o += 6) {
             vec4 a = imageLoad(B, ivec3(c, o + 4)), b = imageLoad(B, ivec3(c, o + 5)); float h = wetH(a, b); if (h <= 0.0) continue;
             float oily = clamp((a.z + a.y * 0.5) / h * 2.5, 0.0, 1.0), keep = pc.a.y < 0.5 ? mix(0.03, 0.9, oily) : mix(0.8, 0.03, oily);
-            for (int i = 0; i < 4; i++) imageStore(B, ivec3(c, o + i), imageLoad(B, ivec3(c, o + i)) * keep);
+            for (int i = 0; i < NG; i++) imageStore(B, ivec3(c, bk(o, i)), imageLoad(B, ivec3(c, bk(o, i))) * keep);
             a *= keep; b *= keep; float damp = o == 0 ? 25.0 : 60.0; if (pc.a.y < 0.5) a.x = max(a.x, damp); else a.y = max(a.y, damp);
             imageStore(B, ivec3(c, o + 4), a); imageStore(B, ivec3(c, o + 5), b);
         }
@@ -38,9 +39,10 @@ void main() {
         float t = -tan(pc.a.x * 0.5), s = sin(pc.a.x); ivec2 q = c - BH;
         q.x -= int(round(t * float(q.y))); q.y -= int(round(s * float(q.x))); q.x -= int(round(t * float(q.y))); q += BH;
         bool ok = all(greaterThanEqual(q, ivec2(0))) && all(lessThan(q, ivec2(BS)));
-        for (int l = 0; l < 12; l++) imageStore(B, ivec3(c, l + 12), ok ? imageLoad(B, ivec3(q, l)) : vec4(0)); return;
+        for (int l = 0; l < 12; l++) imageStore(B, ivec3(c, l + 12), ok ? imageLoad(B, ivec3(q, l)) : vec4(0));
+        if (NG > 4) for (int l = 24; l < 32; l++) imageStore(B, ivec3(c, l + 8), ok ? imageLoad(B, ivec3(q, l)) : vec4(0)); return;
     }
-    if (m == 4) { for (int l = 0; l < 12; l++) imageStore(B, ivec3(c, l), imageLoad(B, ivec3(c, l + 12))); return; }
+    if (m == 4) { for (int l = 0; l < 12; l++) imageStore(B, ivec3(c, l), imageLoad(B, ivec3(c, l + 12))); if (NG > 4) for (int l = 24; l < 32; l++) imageStore(B, ivec3(c, l), imageLoad(B, ivec3(c, l + 8))); return; }
     if (m == 5) {
         // paint creeping sideways between hairs, faster when thin; pc.j.y: how many cells apart the pair is, as in flow.comp
         int sd = pc.j.y; ivec2 ax = pc.i.y == 0 ? ivec2(sd, 0) : ivec2(0, sd); int k = (pc.i.y == 0 ? c.x : c.y) / sd; if (((k + pc.i.z) & 1) != 0) return; ivec2 e = c + ax; if (any(greaterThanEqual(e, ivec2(BS)))) return;
@@ -48,15 +50,16 @@ void main() {
             vec4 a = imageLoad(B, ivec3(c, o + 4)), b = imageLoad(B, ivec3(c, o + 5)), a2 = imageLoad(B, ivec3(e, o + 4)), b2 = imageLoad(B, ivec3(e, o + 5));
             float h = wetH(a, b), h2 = wetH(a2, b2); if (min(h, h2) < 1.0) continue; float mu, tau; rheo(a + a2, b + b2, mu, tau);
             float f = 0.02 + 0.18 / (1.0 + tau / 3.0);
-            for (int l = 0; l < 6; l++) { if (l < 4 && !USED(l)) continue; vec4 v = imageLoad(B, ivec3(c, o + l)), w = imageLoad(B, ivec3(e, o + l)), x = (v - w) * f; bs(c, o + l, v - x); bs(e, o + l, w + x); }
+            for (int l = 0; l < NG; l++) { if (!USED(l)) continue; int y = bk(o, l); vec4 v = imageLoad(B, ivec3(c, y)), w = imageLoad(B, ivec3(e, y)), x = (v - w) * f; bs(c, y, v - x); bs(e, y, w + x); }
+            vec4 xa = (a - a2) * f, xb = (b - b2) * f; bs(c, o + 4, a - xa); bs(e, o + 4, a2 + xa); bs(c, o + 5, b - xb); bs(e, o + 5, b2 + xb);
         }
         return;
     }
     // totals in quarter micrometres per unit area; counted in fewer steps on the fine grid so 32 bits still hold a soaked mop
     float q4 = 4.0 / (Z * Z);
     for (int o = 0; o < 12; o += 6) {
-        for (int i = 0; i < 4; i++) { if (!USED(i)) continue; vec4 v = imageLoad(B, ivec3(c, o + i)); for (int k = 0; k < 4; k++) if (v[k] > 0.0) atomicAdd(stat[i * 4 + k], uint(v[k] * q4 + hash3(c, uint(pc.i.y) + uint(i * 4 + k)))); }
+        for (int i = 0; i < NG; i++) { if (!USED(i)) continue; vec4 v = imageLoad(B, ivec3(c, bk(o, i))); for (int k = 0; k < 4; k++) if (v[k] > 0.0) atomicAdd(stat[i * 4 + k], uint(v[k] * q4 + hash3(c, uint(pc.i.y) + uint(i * 4 + k)))); }
         vec4 a = imageLoad(B, ivec3(c, o + 4)), b = imageLoad(B, ivec3(c, o + 5));
-        for (int k = 0; k < 4; k++) if (a[k] > 0.0) atomicAdd(stat[16 + k], uint(a[k] * q4 + hash3(c, uint(pc.i.y) + 40u + uint(k)))); if (b.x > 0.0) atomicAdd(stat[20], uint(b.x * q4 + hash3(c, uint(pc.i.y) + 50u)));
+        for (int k = 0; k < 4; k++) if (a[k] > 0.0) atomicAdd(stat[NPIG + k], uint(a[k] * q4 + hash3(c, uint(pc.i.y) + 40u + uint(k)))); if (b.x > 0.0) atomicAdd(stat[NPIG + 4], uint(b.x * q4 + hash3(c, uint(pc.i.y) + 50u)));
     }
 }

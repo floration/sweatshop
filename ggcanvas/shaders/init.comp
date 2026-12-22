@@ -5,7 +5,7 @@
 layout(local_size_x = 8, local_size_y = 8) in;
 void main() {
     ivec2 p = pc.j.xy + ivec2(gl_GlobalInvocationID.xy); int r = region(p); if (r != pc.i.z) return; seed(p, 5);
-    for (int l = 0; l < L_R; l++) cs(p, l, vec4(0));
+    for (int l = 0; l < L_R; l++) cs(p, l, vec4(0)); if (NG > 4) for (int l = 0; l < 8; l++) imageStore(X, ivec3(p, l), vec4(0));
     vec4 s = g.sup[r * 2 + 1];
     // heights are stored with a 400 um offset so valleys stay positive
     float h = supportH((vec2(p - g.reg[r].xy) + 0.5) / Z, s.x, s.y, g.sup[r * 2].w);

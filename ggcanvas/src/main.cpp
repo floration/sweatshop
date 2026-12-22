@@ -55,7 +55,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
     RECT c; GetClientRect(g_w, &c); u->W = c.right; u->H = c.bottom; ShowWindow(g_w, big ? SW_SHOWMAXIMIZED : SW_SHOW); u->say("F1 lists the controls"); double last = nowSec();
     while (g_run) {
         MSG m; while (PeekMessageA(&m, 0, 0, 0, PM_REMOVE)) { if (m.message == WM_QUIT) g_run = false; TranslateMessage(&m); DispatchMessageA(&m); } if (!g_run) break; if (IsIconic(g_w)) { Sleep(30); last = nowSec(); continue; }
-        double n = nowSec(); float dt = (float)clampv(n - last, .0005, .05); last = n; u->shift = GetKeyState(VK_SHIFT) < 0; if (a->st.on && n - g_last > .05 && a->tool != T_FLAT && a->tool != T_KNIFE) { a->addStep(a->st.last, a->st.P, .3f, { 0, 1 }, 0); }
+        double n = nowSec(); float dt = (float)clampv(n - last, .0005, .05); last = n; u->shift = GetKeyState(VK_SHIFT) < 0; if (a->st.on && n - g_last > .05 && !idleHeld(a->tool)) { a->addStep(a->st.last, a->st.P, .3f, { 0, 1 }, 0); }
         // a new grid takes a moment to make, so the message about it is shown first
         if (u->wantGrid && !--u->wantGrid) { u->changeGrid(); last = nowSec(); } u->build(); a->vk.setScreen(u->W, u->H); a->frame(dt, u->v, true); if (u->wantSave) { u->wantSave = false; saveIt(); last = nowSec(); } if (u->wantOpen) { u->wantOpen = false; openIt(); last = nowSec(); }
     }

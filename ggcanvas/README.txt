@@ -1,6 +1,6 @@
 ggcanvas
 ========
-A paint and canvas simulator for Windows. Every spot of the canvas (0.5 to 0.01 mm wide) holds real amounts of 16 pigments, water,
+A paint and canvas simulator for Windows. Every spot of the canvas (0.5 to 0.01 mm wide) holds real amounts of 32 pigments, water,
 turpentine, oil, acrylic and gum, and those are what flow, mix, dry and get lit. There are no preset "watercolor effects".
 
 Run ggcanvas_prebuilt.exe, or build it yourself. Needs a graphics card with Vulkan 1.3.
@@ -45,6 +45,37 @@ CONTROLS
   F1                     help
   Bottom bar: run time faster, or wait 10 minutes, a day or a week. Tilt the easel, move the lamp, change the kind of light.
 
+COLORS
+  32 tubes, each a real pigment with its own code on the label.
+  Whites and yellows   Titanium White, Zinc White, Naples Yellow, Nickel Yellow, Hansa Yellow, Cadmium Yellow, Indian Yellow,
+                       Yellow Ochre
+  Oranges to violets   Cadmium Orange, Cadmium Red, Pyrrole Red, Venetian Red, Alizarin Crimson, Quinacridone Rose, Quinacridone
+                       Magenta, Cobalt Violet, Dioxazine Violet
+  Blues and greens     Ultramarine, Cobalt Blue, Prussian Blue, Phthalo Blue, Cerulean Blue, Cobalt Turquoise, Phthalo Green,
+                       Viridian, Chromium Oxide, Green Gold
+  Earths and blacks    Burnt Sienna, Burnt Umber, Raw Umber, Mars Black, Ivory Black
+  Sixteen of them (Naples, Nickel and Indian Yellow, Cadmium Orange, Pyrrole and Venetian Red, Quinacridone Magenta, Cobalt and
+  Dioxazine Violet, Prussian and Cerulean Blue, Cobalt Turquoise, Chromium Oxide, Green Gold, Raw Umber, Mars Black) need about
+  half as much graphics memory again, plus some speed. It is taken when you first pick one of them, which may cause a short pause,
+  and given back when you start a new canvas at another resolution. If the card has no room, the program says so.
+
+TOOLS
+  Brushes    Round, Flat, Filbert, Fan, Rigger, Mop
+             Angled     a light touch draws a thin line with the long corner, a firm one paints the full width
+             Hake       wide and very soft, for skies and big washes
+             Stippler   short, dense and cut flat, for dabbing foliage and broken color
+  Blades     Knife
+             Comb       scratches lines through wet paint down to what is under it
+             Squeegee   drags wet paint into wide veils
+  Others     Sponge, Rag, Mist, Dryer, Tube
+             Roller     an even coat
+             Finger     smudges wet paint and pastel. Stays dirty until you rinse it with Water or Turps.
+             Pastel     a dry stick of the chosen color. It catches on the tooth of the surface, is dry at once, smudges, dusts off
+                        with the rag, and turns into paint when you go over it with a wet brush.
+             Airbrush   a soft cone of mist
+             Spatter    specks and drops flicked off a toothbrush
+  Pastel, Tube, Airbrush and Spatter use the tubes you picked and never run out.
+
 WHAT IT SIMULATES
   Color      Pigments absorb and scatter in 8 bands of the spectrum (Kubelka-Munk). Yellow and blue make green because of
              what each absorbs. Phthalo swamps a mix, zinc white is more see-through than titanium, thin layers let the
@@ -58,7 +89,7 @@ WHAT IT SIMULATES
              days, faster with umber than with black. A lean layer over a fat one cracks.
   Brushes    The brush holds paint in its tip and belly and swaps it with the canvas, so it runs out, picks up wet color and
              gets dirty. Stiffness, hair, size, pressure and load all count. A light dry brush only hits the high threads.
-  Hairs      Round, flat, filbert, fan, rigger and mop are made of up to 1600 separate hairs. Pressing brings more of them
+  Hairs      All nine brushes are made of up to 1600 separate hairs. Pressing brings more of them
              down and bends them, friction makes the tips trail behind, and they swing round when the stroke turns. As the
              paint runs out they gather into tufts and the stroke splits. The brush on screen shows those same hairs.
   Strokes    The head changes shape as it moves: a curve throws weight on its outer side, speed draws it narrow, and it is
@@ -70,7 +101,8 @@ WHAT IT SIMULATES
 HOW FAR TO TRUST IT
   The pigment curves were fitted by hand to how each pigment is known to look, not measured from samples. Each hair
   bends by a simple rule, not a full elastic rod, hairs do not push each other aside, and a big brush has fewer of them than
-  a real one. Paint sits in the brush as a whole, not on each hair. Knife, sponge and rag are still fixed shapes. Where beads and runs start is seeded at random spots. The
+  a real one. Paint sits in the brush as a whole, not on each hair. All other tools
+  are fixed shapes, and paint the comb scratches out sticks to it instead of piling up beside the groove. Where beads and runs start is seeded at random spots. The
   drying times are typical ones for normal room air. Your picture is one size of grid, so detail smaller than a
   cell is not there. At 0.01 mm a cell is finer than a hair, but the hairs are still drawn as simple strands.
 

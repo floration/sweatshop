@@ -10,17 +10,21 @@ const float PI = 3.14159265;
 #define BH (int(g.grid.x) / 2)
 #define TC int(g.grid.y)
 #define USED(k) (((g.use.x >> (k)) & 1) != 0)
+// Pigments come in groups of 4. The first 4 groups live in the main image, the other 4 in a second one that is only made once a
+// painting uses any of them. Every pass exists twice, for 4 and for 8 groups, so nobody pays for tubes that stay closed.
+layout(constant_id = 0) const int NG = 4;
+const int NPIG = 32, STAT0 = 64; // stat: brush totals first, then a flag word for each tile
 
 layout(std140, binding = 0) uniform Glob {
-    vec4 K[32];      // absorption per um of pigment, 8 wavelength bands, two vec4 per pigment
-    vec4 pg[16];     // scattering strength, refractive index, Stokes settling speed um/s, staining
-    vec4 drier[4];   // how much each pigment speeds up (or slows) the curing of oil
+    vec4 K[64];      // absorption per um of pigment, 8 wavelength bands, two vec4 per pigment
+    vec4 pg[32];     // scattering strength, refractive index, Stokes settling speed um/s, staining
+    vec4 drier[8];   // how much each pigment speeds up (or slows) the curing of oil
     vec4 W[6];       // 8 bands -> linear sRGB under the chosen lamp
     vec4 sup[4];     // per region: capacity um, soak rate, pin height, relief | kind, pitch, oil soak, wick speed
     vec4 supR[4];    // bare support reflectance, 8 bands per region
     ivec4 reg[2];    // region rectangles: 0 canvas, 1 palette
     vec4 sim;        // sin tilt, cos tilt, time, frame
-    vec4 loadP[4];   // one um of the paint now being dipped into
+    vec4 loadP[8];   // one um of the paint now being dipped into
     vec4 loadF0, loadF1;
     vec4 br0;        // radius in cells, aspect, stiffness, bristle size
     vec4 br1;        // bristle contrast, tip capacity, belly capacity, film thickness
@@ -54,6 +58,7 @@ layout(binding = 3, rgba16f) uniform image2D SURF;
 layout(binding = 4, rgba16f) uniform image2D HGT;
 layout(std430, binding = 5) readonly buffer TL { uint tiles[]; };
 layout(std430, binding = 6) buffer ST { uint stat[]; };
+layout(binding = 12, rgba16f) uniform image2DArray X; // pigment groups 4 to 7: wet in layers 0-3, dry in 4-7
 layout(push_constant) uniform PC { vec4 a; vec4 b; ivec4 i; ivec4 j; } pc;
 
 // Layers of the canvas image
@@ -76,6 +81,13 @@ vec4 half4(vec4 v) {
 }
 void cs(ivec2 p, int l, vec4 v) { imageStore(C, ivec3(p, l), half4(v)); }
 void bs(ivec2 c, int l, vec4 v) { imageStore(B, ivec3(c, l), half4(v)); }
+// pigment group k, wherever it is kept: wet and dry on the canvas, and in the brush (o: 0 tip, 6 belly, 12 and 18 scratch)
+vec4 wl(ivec2 p, int k) { return k < 4 ? cl(p, k) : imageLoad(X, ivec3(p, k - 4)); }
+void ws(ivec2 p, int k, vec4 v) { if (k < 4) cs(p, k, v); else imageStore(X, ivec3(p, k - 4), half4(v)); }
+vec4 dl(ivec2 p, int k) { return k < 4 ? cl(p, L_D + k) : imageLoad(X, ivec3(p, k)); }
+void ds(ivec2 p, int k, vec4 v) { if (k < 4) cs(p, L_D + k, v); else imageStore(X, ivec3(p, k), half4(v)); }
+int bk(int o, int k) { return k < 4 ? o + k : 20 + o / 6 * 4 + k; }
+vec4 stains(int k) { return vec4(g.pg[k * 4].w, g.pg[k * 4 + 1].w, g.pg[k * 4 + 2].w, g.pg[k * 4 + 3].w); }
 
 // Half floats lose tiny changes, so a change below one step is applied as one whole step, at random, equally often.
 float sto(float v, float d, float r) {
@@ -119,9 +131,9 @@ vec4 km(vec4 K, vec4 S, vec4 Rg) {
     vec4 c = mix(q / tanh(clamp(q, vec4(1e-3), vec4(12.0))), vec4(1.0), lessThan(q, vec4(1e-3)));
     return clamp((S - Rg * (S + K) + Rg * c) / (S + K - Rg * S + c), 0.0, 1.0);
 }
-void layer(vec4 p[4], vec4 a, float gum, float ps, inout vec4 r0, inout vec4 r1, out float voids) {
+void layer(vec4 p[NG], vec4 a, float gum, float ps, inout vec4 r0, inout vec4 r1, out float voids) {
     vec4 k0 = vec4(0), k1 = vec4(0); float sc = 0.0, nm = medium(a, gum, ps, voids);
-    for (int i = 0; i < 4; i++) addKS(p[i], i * 4, nm, k0, k1, sc);
+    for (int i = 0; i < NG; i++) addKS(p[i], i * 4, nm, k0, k1, sc);
     // linseed oil is slightly yellow; a wet acrylic emulsion is milky and clears as it dries
     k0 += a.z * vec4(0.0012, 0.0005, 0.0001, 0.0);
     sc += a.w * 0.03 * a.x / (sum4(a) + ps + 1e-3);

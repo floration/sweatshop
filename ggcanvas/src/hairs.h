@@ -8,13 +8,16 @@ struct HairSeg { int16_t ax, ay, bx, by; float v, w; }; // one hair lying on the
 struct HairKind { float per, lo, hi, length, conv, splay, clump, rag, dome, ferr; };
 // per: hairs per unit of radius (flat kinds) or of area (round kinds); length: free hair in radii; conv, splay: footprint at no and full pressure;
 // clump: how strongly hairs stick in tufts; rag: uneven lengths; dome: how much shorter the outer hairs are; ferr: ferrule width
-static const HairKind HAIR[6] = {
+static const HairKind HAIR[T_STIPPLER + 1] = {
     { 1.1f, 70, 700, 3.6f, .45f, .62f, .25f, .07f, .62f, .36f },   // round sable
     { 9.0f, 90, 950, 2.1f, .72f, .42f, .58f, .10f, .34f, .74f },   // hog flat
     { 10.f, 90, 950, 2.3f, .68f, .42f, .42f, .10f, .42f, .66f },   // filbert
     { 5.0f, 70, 500, 1.9f, .84f, .24f, .88f, .16f, .16f, .20f },   // fan
     { 5.0f, 24, 120, 9.0f, .50f, .55f, .15f, .05f, .55f, .60f },   // rigger
-    { .42f, 200, 1000, 2.5f, .60f, .46f, .30f, .06f, .50f, .42f } }; // mop
+    { .42f, 200, 1000, 2.5f, .60f, .46f, .30f, .06f, .50f, .42f },   // mop
+    { 9.0f, 90, 950, 2.1f, .74f, .36f, .30f, .04f, .01f, .70f },     // angled
+    { 8.0f, 120, 1000, 1.7f, .82f, .26f, .45f, .12f, .12f, .82f },   // hake
+    { .55f, 200, 1000, 1.4f, .80f, .24f, .60f, .26f, .10f, .80f } }; // stippler
 
 // How the whole head is bent out of shape. lean: weight on one side (-1..1 across the hairs); bow: how far the outer hairs
 // trail behind the middle, in radii along the brush's y; gather: how much drag pulls the head together (0..1)
@@ -26,14 +29,14 @@ struct Hairs {
     static float more() { return g_Z > 3.5f ? 2.6f : g_Z > 1.2f ? 1.6f : 1.0f; }
     static const int MAXN = 1664; struct H { v2 u, cu; float thr, r1, r2; v2 T, r; bool on; }; std::vector<H> h; int tool = -1; float R = 0, len_ = 0, wid = 1; v2 lag = {}, at = {}; float P = 0, ang = 0, walked = 0; int touching = 0; unsigned rs = 1;
     float rnd() { rs = rs * 1664525u + 1013904223u; return ((rs >> 8) & 0xffff) / 65536.0f; }
-    static bool has(int t) { return t <= T_MOP; } float made = 0; // the grid these hairs were made for
+    static bool has(int t) { return t <= T_STIPPLER; } float made = 0; // the grid these hairs were made for
     void make(int t, float r) {
         if (t == tool && fabsf(r - R) < .01f && made == g_Z) return; made = g_Z; tool = t; R = r; rs = 4242 + t * 77; const HairKind& K = HAIR[t]; const float asp = TOOL[t].aspect; bool flat = asp < 1; int n = (int)(clampv(flat ? K.per * R : K.per * R * R, K.lo, K.hi) * more()); n = tmin(n, MAXN); h.assign(n, H()); len_ = tmin(K.length * R, 230.0f);
         int nc = tmax(5, t == T_FAN ? 13 : (int)(n / (11 * more()))); std::vector<v2> c(nc); std::vector<float> ct(nc); auto spot = [&]() { if (flat) { v2 q = { rnd() * 2 - 1, rnd() * 2 - 1 }; if (t == T_FILBERT) q.y *= sqrtf(tmax(0.0f, 1 - q.x * q.x * .8f)); q.y *= asp; return q; } float a = rnd() * 6.2832f, m = sqrtf(rnd()); return v2{ cosf(a) * m, sinf(a) * m }; };
         for (int i = 0; i < nc; i++) { c[i] = spot(); if (t == T_FAN) c[i].x = (i + .5f + (rnd() - .5f) * .7f) / nc * 2 - 1; ct[i] = rnd(); }
         for (auto& q : h) {
             q.u = spot(); int b = 0; float bd = 1e9f; for (int i = 0; i < nc; i++) { v2 e = q.u - c[i]; if (flat) e.y *= .5f; float d = e.x * e.x + e.y * e.y; if (d < bd) { bd = d; b = i; } } q.cu = c[b]; q.r1 = rnd(); q.r2 = rnd(); float m = flat ? fabsf(q.u.x) : len(q.u);
-            q.thr = K.rag * (.75f * ct[b] + .45f * q.r1) + K.dome * (flat ? m * m * m : powf(m, 1.6f)); if (t == T_FLAT) q.thr += .10f * powf(m, 10.0f); if (rnd() < .025f && K.dome < .2f) { q.u = q.u * 1.12f; q.cu = q.u; q.thr *= .4f; }
+            q.thr = K.rag * (.75f * ct[b] + .45f * q.r1) + K.dome * (flat ? m * m * m : powf(m, 1.6f)); if (t == T_FLAT || t == T_HAKE) q.thr += .10f * powf(m, 10.0f); if (t == T_ANGLED) q.thr += .60f * powf(tmax(0.0f, .5f + .5f * q.u.x), .8f) - .12f; if (rnd() < .025f && K.dome < .2f) { q.u = q.u * 1.12f; q.cu = q.u; q.thr *= .4f; }
         }
         float area = flat ? 4 * R * R * asp : 3.14f * R * R; wid = clampv(.42f * sqrtf(area / n) + .25f / g_Z, .5f / g_Z, 3.0f);
     }
