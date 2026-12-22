@@ -87,7 +87,8 @@ SPEC = {
     'ice': ('#b8e0f0', '#3a70a0', 0, .12, 2, .1, .1), 'emerald': ('#38b048', '#083a14', .2, .12, 2, 0, .05), 'ruby': ('#d02038', '#480410', .2, .12, 2, 0, .05),
     'eye': ('#ff3018', '#ff3018', 0, .5, 1, 0, 6), 'flame': ('#ff7a18', '#d03008', 0, .6, 2, 0, 1.4), 'flame2': ('#ffd050', '#ff9a20', 0, .6, 2, 0, 2), 'bolt': ('#b8f0f0', '#60b0d8', 0, .3, 2, 0, 1),
     'dragon': ('#b83428', '#481010', 0, .4, 8, .7, 0), 'staryellow': ('#ffd860', '#d09020', .3, .3, 2, .1, .3), 'chain': ('#9aa0a8', '#2a2a2e', .8, .35, 4, .2, 0),
-    'dirt': ('#54402f', '#261a12', 0, 1, 4, .45, 0), 'rock': ('#8c8480', '#46403e', 0, .9, 3, .9, 0), 'crate': ('#94683c', '#50341c', 0, .75, 2.5, .5, 0),
+    'jewel0': ('#30060e', '#30060e', 0, .25, 1, 0, .02), 'jewel1': ('#780c1e', '#780c1e', 0, .25, 1, 0, .05), 'jewel2': ('#c01430', '#c01430', 0, .25, 1, 0, .1), 'jewel3': ('#ff5068', '#ff5068', 0, .25, 1, 0, .2),
+'dirt': ('#54402f', '#261a12', 0, 1, 4, .45, 0), 'rock': ('#8c8480', '#46403e', 0, .9, 3, .9, 0), 'crate': ('#94683c', '#50341c', 0, .75, 2.5, .5, 0),
     'blackiron': ('#55555c', '#1c1a1c', .75, .45, 4, .4, 0),
 }
 def M(name):
@@ -619,15 +620,27 @@ def u_maw():          # no lower jaw, the chests fall out where it was
     for s in (-1, 1):
         column([(s * x, y) for x, y in ((1.875, -2.344), (1.86, -1.75), (1.74, -1.1), (1.5, -.5), (1.15, 0), (.8, .4))], .47, .36, -.6)
         path([(s * (1.05 + 1.05 * math.sin(t * 1.5)), 1.5 - .25 * math.sin(t * 3.1) + .85 * t * t, .75) for t in np.linspace(0, 1, 10)], .3, 'oldbone', .03)
-        for x, l, z in ((.42, .62, 1.75), (.7, .36, 1.35)): rod((s * x, -.32, z), (s * x * 1.02, -.42 - l, z + .06), .13, 'bone', .01)
 for i in range(6): UI[f'vert{i}'] = (36, 30, (lambda i=i: vertebra(0, 0, (15 + i) / 32)))
 @ui(150, 56)
-def u_pelvis():       # a skull with a fan of blades, like u_crest; the spines end behind the blades
+def u_pelvis():       # a jewel in a setting with a fan of blades, like u_crest; the spines end behind the blades
     for s in (-1, 1):
         column([(s * 1.875, .875), (s * 1.875, .4), (s * 1.84, -.1)], .64, .56)
         for i, (a, L) in enumerate(((3, 2.02), (15, 2.12), (27, 2.0), (39, 1.7), (52, 1.35))):
             o = ridge([(0, .06, .03), (.45, .16, .08), (L * .78, .14, .06), (L, .01, .01)], 'blackiron' if i % 2 else 'iron', .05 * (5 - i)); o.matrix_basis = Matrix.Translation((s * .2, -.5, .75)) @ Matrix.Rotation(-s * math.radians(90 - a), 4, 'Z')
-    skull('bone', 0, -.1, .72, 1.1, bold=True)
+    y0, wide = -.08, .86; setting = At(0, y0, 1.1) @ Matrix.Diagonal((wide, 1, 1, 1))
+    def jewel():
+        ball(0, 0, .74, 'blackiron', -.1, (1, 1, .35)); ring(0, 0, .62, .11, 'bronze', .12); ring(0, 0, .76, .05, 'iron', .04)
+        n = 8; rings = [(.58, .1, 0), (.55, .22, .5), (.4, .4, 0), (.27, .46, .5)]; v = [(r * math.cos((k + o + .5) * 2 * math.pi / n), r * math.sin((k + o + .5) * 2 * math.pi / n), z) for r, z, o in rings for k in range(n)]; f = [tuple(range(3 * n, 4 * n))]
+        for i in range(3):
+            for k in range(n):       # every second ring is turned by half a facet
+                a, b, c, d = i * n + k, i * n + (k + 1) % n, (i + 1) * n + k, (i + 1) * n + (k + 1) % n
+                f += [(a, b, c), (b, d, c)] if not i % 2 else [(a, d, c), (a, b, d)]
+        for i, q in enumerate(f):    # a cut stone flashes: neighbors differ, lighter toward the lower right where the light comes out again
+            x, y = np.mean([v[p][:2] for p in q], 0) if i else (0, 0); t = .42 if not i else .5 + .75 * (x - y) + (.22 if i % 2 else -.22)
+            mesh([v[p] for p in q], [tuple(range(len(q)))], 'jewel' + str(int(np.clip(t * 4, 0, 3))), False)
+        slab([(-.24, .06), (-.1, .24), (.04, .24), (-.2, -.08)], 'white', .02, .47, 0)
+        for k in range(4): a = math.radians(45 + 90 * k); path([(.68 * math.cos(a), .68 * math.sin(a), .16), (.55 * math.cos(a), .55 * math.sin(a), .32), (.46 * math.cos(a), .46 * math.sin(a), .36)], .075, 'bronze', .04)
+    sub(setting, jewel)
 @ui(176, 72)
 def u_crest():        # a winged skull for the top of a panel
     for s in (-1, 1):
