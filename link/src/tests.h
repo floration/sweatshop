@@ -163,7 +163,7 @@ static void runTests(const std::string& part, const std::string& out, const Proj
         // from one room into the next and back
         { g_inv.slot[0] = IT_PLANK; at("DEV PLANK", 390, 100, DIR_E); tick(70, dirPad(DIR_E)); check(G.R.name == "DEV HOP SHOES", "the rooms are joined"); tick(120, dirPad(DIR_W)); check(G.R.name == "DEV PLANK", "both ways"); }
         { edOpen(); g_undo.clear(); g_tab = T_MAP; eshot("51_map"); edPlay(); check(equipped(IT_PLANK) && equipped(IT_SHOES), "the bag survives the editor"); }
-        { at("DEV PLANK", 40, 88, DIR_N); Pad a; a.a = a.ap = true; tick(1, a); check(G.mode == M_TALK, "the sign can be read"); tick(200); shot("54_sign"); at("DEV HOP SHOES", 200, 30, DIR_N); shot("52_slots_low"); g_padNames = true; tick(1, bag); tick(20); shot("53_bag_pad"); g_padNames = false; }
+        { at("DEV PLANK", 40, 88, DIR_N); Pad a; a.a = a.ap = true; tick(1, a); check(G.mode == M_TALK, "the sign can be read"); tick(200); shot("54_sign"); at("DEV HOP SHOES", 200, 30, DIR_N); shot("52_slots_low"); }
         { Room& r = P.rooms[P.room("DEV PLANK")]; r.L[1][5].t = 77; P.rooms.erase(P.rooms.begin() + P.room("DEV HOP SHOES")); syncDevMap(); check(P.rooms[P.room("DEV PLANK")].L[1][5].t == 77 && P.room("DEV HOP SHOES") >= 0, "a deleted room comes back, an edited one is left alone"); }
     }
     if (part == "play" || part == "edit") P.set.devStart = 0;   // these are about the village

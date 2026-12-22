@@ -17,7 +17,8 @@ PLAYING
 
 ITEMS
   Three slots at the right of the black bar, and a bag of 6x4. In the bag, move the cursor onto an item and press a slot's
-  button to put it there; press it again to take it off. Z uses the first free slot. The game waits meanwhile.
+  button to put it there; press it again to take it off. Equipped items are yellow in the bag. Z uses the first
+  free slot. Tab closes it. The game waits meanwhile.
   Some items work by themselves while they are equipped, others when you press their slot's button.
     PLANK        always on. Lies down on the first tile (16 px) of any hole you walk into and stays there
                  until you are back on the ground. Its open sides hold you, so you can't walk along a trench

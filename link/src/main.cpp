@@ -49,7 +49,7 @@ static LRESULT CALLBACK proc(HWND h, UINT m, WPARAM w, LPARAM l) {
         if (k == VK_F11) fullscreen(); if (k == VK_ESCAPE && g_full && !g_edOn) fullscreen();
         if (k == VK_F1) { if (g_edOn) edPlay(); else edOpen(); vkComputeViewport(); U.keys.clear(); U.lp = U.rp = false; return 0; }
         if (!g_edOn) { if (k == 'Z' || k == 'J' || k == VK_SPACE || k == VK_RETURN) g_padAp = true; if (k == 'X' || k == 'K' || k == VK_SHIFT) g_padBp = true; if (k == 'M') g_mute = !g_mute; if (k == 'P') { setSwap(g_swap + 1); sfx(SFX_CLICK); }
-            for (int i = 0; i < SLOT_N; i++) if (k == "CVB"[i] || k == '1' + i) g_padSp[i] = true; if (k == VK_TAB || k == 'I') g_padInv = true; g_padNames = false; }
+            for (int i = 0; i < SLOT_N; i++) if (k == "CVB"[i] || k == '1' + i) g_padSp[i] = true; if (k == VK_TAB || k == 'I') g_padInv = true; }
         return 0; }
     case WM_KEYUP: { int k = (int)w & 255; U.held[k] = false; if (k == VK_SHIFT) U.shift = false; if (k == VK_CONTROL) U.ctrl = false; return 0; }
     }
@@ -66,8 +66,7 @@ static void readPad() {
     g_pad.up = K(VK_UP, 'W') || (b & 1); g_pad.down = K(VK_DOWN, 'S') || (b & 2); g_pad.left = K(VK_LEFT, 'A') || (b & 4); g_pad.right = K(VK_RIGHT, 'D') || (b & 8);
     if (g_pad.up && g_pad.down) g_pad.up = g_pad.down = false; if (g_pad.left && g_pad.right) g_pad.left = g_pad.right = false;
     g_pad.a = K('Z', 'J') || U.held[VK_SPACE] || (b & 0x1000); g_pad.b = K('X', 'K') || U.held[VK_SHIFT] || (b & 0x2000);
-    unsigned hit = b & ~last; last = b; if (hit & 0x1000) g_padAp = true; if (hit & 0x2000) g_padBp = true; if (hit & 0x10) g_padInv = true; if (hit & 0x20) setSwap(g_swap + 1); if (hit) g_padNames = true;
-    static const unsigned SB[3] = { 0x4000, 0x8000, 0x200 }; for (int i = 0; i < SLOT_N; i++) if (hit & SB[i]) g_padSp[i] = true;   // X, Y, right shoulder
+    unsigned hit = b & ~last; last = b; if (hit & 0x1000) g_padAp = true; if (hit & 0x2000) g_padBp = true; if (hit & 0x10) g_padInv = true; if (hit & 0x20) setSwap(g_swap + 1);    static const unsigned SB[3] = { 0x4000, 0x8000, 0x200 }; for (int i = 0; i < SLOT_N; i++) if (hit & SB[i]) g_padSp[i] = true;   // X, Y, right shoulder
 }
 
 static bool readFile(const std::string& p, std::string& o) { FILE* f = fopen(p.c_str(), "rb"); if (!f) return false; char b[4096]; size_t n; while ((n = fread(b, 1, sizeof b, f)) > 0) o.append(b, n); fclose(f); return true; }

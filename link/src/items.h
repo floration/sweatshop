@@ -11,11 +11,9 @@ static const ItemDef ITEMS[IT_N] = {
     { "CLOUD", "Float over holes & water for 1 second.", "IconCloud", true },
     { "WATER WINGS", "Swim without drowning.", "IconWings", false },
 };
-static const int INV_W = 6, INV_H = 4, INV_N = INV_W * INV_H, SLOT_N = 3, SLOT_W = 28, SLOT_X = GW - SLOT_N * SLOT_W, TILE = 16;   // a slot: its button's letter, then the item
+static const int INV_W = 6, INV_H = 4, INV_N = INV_W * INV_H, SLOT_N = 3, SLOT_W = 18, SLOT_X = GW - SLOT_N * SLOT_W, TILE = 16;   // no button names anywhere on the screen: goochie doesn't want them
 struct Inventory { int item[INV_N], slot[SLOT_N], cur = 0, flash[SLOT_N] = {}, rep = 0; Inventory() { for (int& i : item) i = -1; for (int& i : slot) i = -1; } };
 static Inventory g_inv;                 // apart from G: dying or starting over keeps it
-static bool g_padNames = false;         // the last press came from a gamepad
-static const char* slotKey(int i) { static const char* K[2][SLOT_N] = { { "C", "V", "B" }, { "X", "Y", "R" } }; return K[g_padNames][i]; }
 static int slotOf(int id) { for (int i = 0; i < SLOT_N; i++) if (id >= 0 && g_inv.slot[i] == id) return i; return -1; }
 static bool equipped(int id) { return slotOf(id) >= 0; }
 
@@ -245,18 +243,17 @@ static void cellBox(int x, int y, u32 paper, u32 ink) { fill(x + 1, y, 16, 18, i
 static void icon(int id, int x, int y, int k = 1) { int s = spr(ITEMS[id].icon); if (s < 0) return; const Sprite& q = P.sprites[s]; drawSprite(s, 0, x + (8 - q.fw * 4 + q.ox) * k, y + (8 - q.fh * 4 + q.oy) * k, k); }
 static void drawSlots() {
     for (int i = 0; i < SLOT_N; i++) {
-        int x = SLOT_X + i * SLOT_W + 10, id = g_inv.slot[i]; u32 c = id >= 0 ? (u32)P.set.paper : 0x505050; if (g_inv.flash[i] > 0) { g_inv.flash[i]--; c = 0xFFD866; }
-        text8(x - 9, 4, slotKey(i), 0xFFFFFF); fill(x + 1, 0, 14, 16, c); fill(x, 1, 16, 14, c);
+        int x = SLOT_X + i * SLOT_W + 2, id = g_inv.slot[i]; u32 c = id >= 0 ? (u32)P.set.paper : 0x505050; if (g_inv.flash[i] > 0) { g_inv.flash[i]--; c = 0xFFD866; }
+        fill(x + 1, 0, 14, 16, c); fill(x, 1, 16, 14, c);
         if (id >= 0) icon(id, x, 0); else fill(x + 1, 1, 14, 14, 0);
     }
 }
 static void drawInv() {
-    const Inventory& v = g_inv; u32 pa = (u32)P.set.paper, ink = (u32)P.set.ink; int up = tmax(0, 8 - G.t), x = 8, y = BAR + (PH - 109) / 2 + up * up * 2; paperBox(x, y, GW - 16, 109, pa, ink);
+    const Inventory& v = g_inv; u32 pa = (u32)P.set.paper, ink = (u32)P.set.ink; int up = tmax(0, 8 - G.t), x = 8, y = BAR + (PH - 93) / 2 + up * up * 2; paperBox(x, y, GW - 16, 93, pa, ink);
     int gx = x + 9, gy = y + 8;
-    for (int i = 0; i < INV_N; i++) { int cx = gx + i % INV_W * 19, cy = gy + i / INV_W * 19; cellBox(cx, cy, pa, mix(ink, pa, 110)); int id = v.item[i]; if (id < 0) continue; icon(id, cx + 1, cy + 1); int s = slotOf(id); if (s >= 0) { fill(cx + 9, cy + 8, 9, 10, ink); text8(cx + 10, cy + 9, slotKey(s), pa); } }
+    for (int i = 0; i < INV_N; i++) { int cx = gx + i % INV_W * 19, cy = gy + i / INV_W * 19; int id = v.item[i]; cellBox(cx, cy, equipped(id) ? 0xFFD866 : pa, mix(ink, pa, 110)); if (id >= 0) icon(id, cx + 1, cy + 1); }   // yellow: it's on a slot
     { int cx = gx + v.cur % INV_W * 19 - 1, cy = gy + v.cur / INV_W * 19 - 1; u32 c = g_tick >> 3 & 1 ? 0xE02840 : 0xFF8090; box(cx - 1, cy - 1, 22, 22, c); box(cx, cy, 20, 20, c); }
     int tx = gx + 120, id = v.item[v.cur];
     if (id >= 0) { const ItemDef& d = ITEMS[id]; icon(id, tx, gy, 2); text8(tx + 38, gy + 6, d.active ? "PRESS" : "ALWAYS", ink); text8(tx + 38, gy + 16, d.active ? "TO USE" : "ON", ink); text8(tx, gy + 36, d.name, 0xC02038); std::vector<std::string> l = wrap(d.what, 13); for (size_t i = 0; i < l.size() && i < 4; i++) text8(tx, gy + 47 + (int)i * 10, l[i], ink); }
     else text8(tx, gy + 36, "EMPTY", mix(ink, pa, 110));
-    std::string h = std::string(slotKey(0)) + " " + slotKey(1) + " " + slotKey(2) + ": equip"; text8(gx, gy + 84, h, ink); h = g_padNames ? "START: back" : "TAB: back"; text8(tx, gy + 84, h, ink);
 }
