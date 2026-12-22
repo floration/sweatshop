@@ -47,8 +47,10 @@ ART, FONT AND COLORS
   Dither has 12 patterns, a dot size, 11 color sets (1-bit, handheld, CGA, blood
   and so on), separate dots for red, green and blue, and shimmer. New patterns
   and sets are one line each in FX_DITHERS and FX_SETS.
-  Its Items tab shows a selection of one-cell gems, skulls, coins, vials and
-  materials (tools\loot.py, render with "-- loot") that are not in the game yet.
+  Its Items tab shows a selection of things that are not in the game yet: gems,
+  skulls, coins, vials and materials (tools\loot.py, render with "-- loot") and
+  blades, armor, robes, helmets, jewelry, belts, shoes and shields at their real
+  bag size (tools\wear.py, "-- wear", or one kind such as "-- wear_robe").
   Click the good ones, then "Copy my picks" (src\picks.js).
   Drop a .ttf, .otf or .zip on the page to try another font until you reload, or
   run "build.bat fonts" to put every font from uploads\ in that list.

@@ -64,7 +64,11 @@ ready.then(async ok => {
     }
     document.body.append(d);
   }
-  if (scene === 'items') { devGo('items'); toggleDev(true); pickPage.querySelector('[data-pick=l_gem_ruby_round]').click(); }
+  if (/^items/.test(scene)) {                           // items: everything from the top; items2 to 4: some groups in full
+    devGo('items'); toggleDev(true); pickPage.querySelector('[data-pick]').click();
+    const some = { items2: 'dagger sword bigsword ring amulet belt', items3: 'leather metal robe', items4: 'helmet shoes smallshield largeshield' }[scene];
+    if (some) { devEl.style.cssText = 'top:0;left:0;width:1000px;max-height:none'; for (const e of pickPage.querySelectorAll('[data-group]')) e.hidden = !some.split(' ').includes(e.dataset.group); }
+  }
   if (scene === 'gear') {
     const d = document.createElement('div');
     d.style.cssText = 'position:fixed;inset:0;z-index:9;background:#2b2223;padding:10px;display:flex;flex-wrap:wrap;gap:14px;align-items:center;align-content:flex-start';
@@ -132,10 +136,12 @@ ready.then(async ok => {
       S.gear = old; showHero();
     }
     {
-      const cells = [...pickPage.querySelectorAll('[data-pick]')], one = cells[3], size = pickable.filter(k => pic(k).width !== 32 || pic(k).height !== 32);
+      const cells = [...pickPage.querySelectorAll('[data-pick]')], one = cells[3], size = pickable.filter(k => { const g = PICK_GROUPS.find(g => k.startsWith(`l_${g[0]}_`)); return !g || pic(k).width !== 32 * g[2] || pic(k).height !== 32 * g[3]; });
       one.click(); const on = picks.size === 1 && one.getAttribute('aria-pressed') === 'true' && JSON.parse(localStorage.getItem(PICKS_KEY)).picks[0] === one.dataset.pick; one.click();
-      check(`${pickable.length} items to pick from, all one cell, no two alike` + (size.length ? ': ' + size : ''), pickable.length > 100 && cells.length === pickable.length && !size.length && new Set(pickable.map(k => FILES[k])).size === pickable.length);
+      check(`${pickable.length} items to pick from, all the size of their cells, no two alike` + (size.length ? ': ' + size : ''), pickable.length > 250 && PICK_GROUPS.every(g => pickable.filter(k => k.startsWith(`l_${g[0]}_`)).length >= 8) && cells.length === pickable.length && !size.length && new Set(pickable.map(k => FILES[k])).size === pickable.length);
       check('picking an item sticks, picking it again undoes it', on && !picks.size);
+      const press = g => { pickPage.querySelector(`[data-only="${g}"]`).click(); return [...pickPage.querySelectorAll('.cells')].filter(e => !e.hidden).map(e => e.dataset.group).join(); };
+      check('one kind of item at a time, or all', press('robe') === 'robe' && press('') === PICK_GROUPS.map(g => g[0]).join());
     }
     check('30 trinkets, no two look alike', ITEMS.length === 30 && new Set(ITEMS.map(i => FILES['i_' + i.id])).size === 30);
     check('gear fits its cells', BASES.every(b => { const a = artOf({ t: 'g', id: b.id }).img; return a.width === b.w * 32 && a.height === b.h * 32; }));

@@ -971,6 +971,7 @@ def floor():
 _f = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'loot.py'); exec(compile(open(_f, encoding='utf-8').read(), _f, 'exec'))
 for _g in ('gem', 'skull', 'coin', 'vial', 'mat'):      # one group at a time, "loot" for all; they can be rendered side by side
     if not WANT or 'loot' in WANT or 'loot_' + _g in WANT: sheet({k: v for k, v in LOOT.items() if k.startswith(f'l_{_g}_')}, 'loot_' + _g, .035, lambda k: .5)
+_f = os.path.join(ROOT, 'tools', 'wear.py'); exec(compile(open(_f, encoding='utf-8').read(), _f, 'exec'))
 if 'skulls' in WANT:              # just to look at while sculpting, big and at the sizes the game uses. Goes to obj/
     keep, ART = ART, OBJ
     look = {'look_a': (300, 330, lambda: skull('oldbone', s=4.6, bold=False)), 'look_b': (300, 330, lambda: skull('bone', s=4.6, turn=-35, gape=14, bold=False)), 'look_c': (300, 330, lambda: skull('steel', s=4.6, bold=False)), 'look_d': (200, 220, lambda: skull('bone', s=3, bold=True))}
