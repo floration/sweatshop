@@ -142,8 +142,9 @@ POPLOT   wasd move, shift run, space jump, hold left to fire the SMG, r reload.
 SPIRES   wasd move, space jump (again in the air to double jump), shift ski, left fire (hold to keep firing).
 MOONS    mouse look, wasd walk round your moon, shift run, hold space jetpack (wasd steers it),
          left throw a knife (hold to keep throwing).
-PUNCHBOWL  wasd move, shift run, space jump, c crouch, left punch, hold right to block (only while the
-         glove is home; the line under the crosshair is full when it is).
+PUNCHBOWL  wasd move, shift run, space dash the way you're pressing (on the ground or in the air; there's no
+         jump), c crouch, left punch, hold right to block (only while the glove is home). Two lines under the
+         crosshair: the glove, full when it's home, and the dash, which takes as long as a full punch to come back.
 CTF      as murk, plus: 1 / 2 (or q, wheel) the class's two weapons, G grenade, hold space jetpack
          (soldier), space leap (tank), shift ski and e grapple (scout only). N opens the loadout panel
          (a green CRT terminal with the class spinning on a turntable, a blurb, stat bars and its

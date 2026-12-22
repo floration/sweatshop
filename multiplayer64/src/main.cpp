@@ -163,7 +163,7 @@ static const char* HOWTO[MODE_COUNT][2] = {
     { "wasd move  shift run  space jump (again in the air)  left swing the bat  e grapple", "knock them off the train. the ground is doing 80 km/h: hook it and it drags you off. crates are steps" },
     { "wasd move  shift run  space jump  hold left to fire the smg  r reload", "pop balloons: white 1, red 5, teal 10, the gold one 50. a bullet goes through as many as it meets" },
     { "wasd walk round your moon  shift run  hold space: jetpack (wasd steers it)  left throw knives", "near a moon it pulls you down onto it; out in space, space boosts you forward. one knife kills" },
-    { "wasd move  shift run  space jump  left punch  hold right to block", "the glove has to come back before you can punch or block again. knock them into the acid" },
+    { "wasd move  shift run  space dash (in the air too)  left punch  hold right to block", "the glove has to come back before you can punch or block again. knock them into the acid" },
 };
 
 static const char* glyph(char ch) {   // the big block letters on the warning tape's plate
@@ -415,6 +415,7 @@ static void hud(const Player& p, float scopeTan, bool spectating) {
                 u.textf(W - 14 * k, H - 36 * k, ASH, k, 2, "THROWING KNIVES"); u.textf(cx, H - 22 * k, fade(ASH, .8f), k, 1, "%s   %.0f m/s   %.0f fps", p.grounded ? "on a moon" : p.home >= 0 ? "falling" : "adrift", len(p.vel), g_fps);
             } else if (md == MODE_FIST) {   // one thin line under the crosshair: full when the glove is home. Blocking puts brackets round the crosshair
                 float rl = p.fistS == 0 ? 1.0f : p.fistS == 1 ? 0.0f : clampf(1 - len(delta(p.fistP, G.eye(p))) / tmax(1.0f, T(T_B_REACH)), 0, 1), bw = 40.0f * k; u.rect(cx - bw / 2, cy + 16 * k, bw, 2.0f * k, fade(ASH, .3f)); u.rect(cx - bw / 2, cy + 16 * k, bw * rl, 2.0f * k, rl >= 1 ? AMBER : BONE);
+                { float dl = clampf(1 - p.dashCd / tmax(.05f, G.fistCycle()), 0, 1); u.rect(cx - bw / 2, cy + 20 * k, bw, (float)k, fade(ASH, .3f)); u.rect(cx - bw / 2, cy + 20 * k, bw * dl, (float)k, dl >= 1 ? AMBER : BONE); }   // and a thinner one for the dash
                 if (p.guard) for (int s = -1; s <= 1; s += 2) { float bx = cx + s * 13 * k; u.rect(bx, cy - 9 * k, (float)k, 18.0f * k, AMBER); u.rect(s > 0 ? bx - 3 * k : bx, cy - 9 * k, 4.0f * k, (float)k, AMBER); u.rect(s > 0 ? bx - 3 * k : bx, cy + 8 * k, 4.0f * k, (float)k, AMBER); }
                 u.textf(cx, H - 22 * k, fade(ASH, .8f), k, 1, "%.0f fps", g_fps);
             } else if (md == MODE_TRAIN) {

@@ -90,8 +90,17 @@ void fistStep(float dt) {
 }
 
 // ---- people
+float fistCycle() const { return T(T_B_REACH) / tmax(1.0f, T(T_B_SPEED)) + T(T_B_REACH) / tmax(1.0f, T(T_B_BACK)) + T(T_B_COOL); }   // a full punch: out, back, and the wait. The dash has the same cooldown
+void fistDash(int i, const Cmd& c) {   // space: a burst the way you're pressing (ahead if you aren't), on the ground or in the air
+    Player& p = pl[i]; if (!p.alive || phase || p.dashCd > 0) return; vec3 f = dirFrom(c.yaw, 0), r = V(cosf(c.yaw), 0, sinf(c.yaw)), d = f * c.fwd + r * c.side; d = len(d) > .1f ? norm(d) : f;
+    float s = tmax(T(T_B_DASH), p.vel.x * d.x + p.vel.z * d.z);   // it replaces how you were moving, so it can turn a knockback round, but never slows you down
+    p.vel = V(d.x * s, p.grounded ? 2.2f : tmax(p.vel.y, 0.0f), d.z * s); p.grounded = false; p.dashCd = fistCycle();   // on the ground a small hop, or your feet would brake it; in the air it stops your fall but doesn't lift you
+    if (i == me) { if (au) au->ui(S_DASH, .5f, 1.15f); shake = tmax(shake, .2f); } else sound(S_DASH, p.pos, .7f, 12, 1.1f);
+    for (int k = 0; k < 10; k++) { Part q = {}; q.p = p.pos + V(rnd(-.25f, .25f), rnd(.05f, .9f), rnd(-.25f, .25f)); q.v = d * -rnd(1, 4) + V(rnd(-.6f, .6f), rnd(0, .8f), rnd(-.6f, .6f)); q.life = rnd(.25f, .55f); q.size = .14f; q.grow = 1.2f; q.grav = 0; q.col = V(.70f, .66f, .78f); q.a = .3f; q.heat = .2f; parts.push_back(q); }
+}
 void fistMove(int i, Cmd c, float dt) {
     Player& p = pl[i]; c.hook = c.reel = c.reload = c.ski = false; c.weapon = W_RIFLE; c.stance = tmin(c.stance, 1);
+    if (c.jump) fistDash(i, c); c.jump = false;   // no jump here: space is the dash
     if (c.fire) throwFist(i);
     p.guard = c.scope && p.fistS == 0; if (p.guard) { c.sprint = false; float k = T(T_B_WALK), l = sqrtf(c.fwd * c.fwd + c.side * c.side); if (l > 1) k /= l; c.fwd *= k; c.side *= k; }   // only with the glove home
     c.scope = false; move(i, c, dt); p.scoped = p.aiming = false;
@@ -111,14 +120,15 @@ void fistBot(int i, float dt) {
         vec3 h = norm(V(d.x, 0, d.z)); if (L > T(T_B_REACH) * .7f) want = h; else if (L < 3.5f) want = h * -.7f;
         if (b.strafeT <= 0) { b.strafeT = rnd(.4f, 1.3f); b.strafe = rnd() < .25f ? 0.0f : (rnd() < .5f ? -1.0f : 1.0f); } want = want + V(-h.z, 0, h.x) * (b.strafe * .7f);
     }
+    bool dodge = false; static const float SAVE[3] = { 1.2f, 3.0f, 7.0f };   // SAVE: how quickly they think to dash back when knocked off, per second
     for (int j = 0; j < MAXP; j++) { const Player& q = pl[j]; if (j == i || !q.used || !q.alive || q.fistS != 1 || b.cool > 0) continue; vec3 d = delta(p.pos + V(0, 1, 0), q.fistP); float l = len(d); if (l > T(T_B_REACH) || dot(d * (1 / tmax(l, .1f)), q.fistD) < .95f) continue;   // one coming at us: maybe get the glove up in time
-        b.cool = .5f; if (rnd() < GUARD[skill]) b.hookT = .45f; }
+        b.cool = .5f; if (rnd() < GUARD[skill]) b.hookT = .45f; else if (p.grounded && off < isleR * .55f && p.dashCd <= 0 && rnd() < GUARD[skill]) { vec3 s = V(-q.fistD.z, 0, q.fistD.x); want = dot(s, in) < 0 ? s * -1.0f : s; dodge = true; } }   // or dash out of its way, on the inland side
     if (L < T(T_B_REACH) && rnd() < dt * .2f) b.hookT = rnd(.4f, 1.0f);   // and now and then just in case
     float edge = smooth(isleR * .45f, isleR * .8f, off); want = want * (1 - edge) + in * (edge * 1.6f); if (!p.grounded) want = in;   // stay off the rim; in the air, fight to get back
     float wl = len(want); if (wl > 1) want = want * (1 / wl);
     float mt = 5.5f * dt; Cmd c; memset(&c, 0, sizeof c); c.yaw = wrapAngle(p.yaw + clampf(wrapAngle(wy - p.yaw), -mt, mt)); c.pitch = clampf(p.pitch + clampf(wp - p.pitch, -mt, mt), -1.2f, 1.2f);
     vec3 f = dirFrom(c.yaw, 0), r = V(cosf(c.yaw), 0, sinf(c.yaw)); c.fwd = dot(want, f); c.side = dot(want, r); c.scope = b.hookT > 0; c.fire = fire && !c.scope && p.fistS == 0 && now >= p.nextFire;
-    if (p.grounded && off < isleR * .6f && rnd() < dt * .2f) c.jump = true;
+    if (p.dashCd <= 0) { float outw = -(p.vel.x * in.x + p.vel.z * in.z); if (dodge) c.jump = true; else if (!p.grounded) c.jump = off > isleR * .6f && outw > 2 && rnd() < dt * SAVE[skill]; else c.jump = off < isleR * .45f && L > 5 && rnd() < dt * .2f; }
     if (c.fire) { b.onT = 0; b.offY += rnd(-1, 1) * E0[skill] * T(T_BOTAIM) * .7f; b.offP += rnd(-1, 1) * E0[skill] * T(T_BOTAIM) * .3f; }
     fistMove(i, c, dt);
 }

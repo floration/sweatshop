@@ -17,7 +17,7 @@ enum PId {
     T_R_TIME, T_R_RATE, T_R_REACH, T_R_PUSH, T_R_LIFT, T_R_WIND, T_R_FOG,
     T_L_TIME, T_L_RATE, T_L_FOG, T_L_PUSH,
     T_O_TIME, T_O_SIZE, T_O_MOONS, T_O_RADIUS, T_O_GRAV, T_O_REACH, T_O_WALK, T_O_JET, T_O_FUEL, T_O_REFUEL, T_O_KSPEED, T_O_RATE, T_O_FOG,
-    T_B_TIME, T_B_SIZE, T_B_GROW, T_B_REACH, T_B_SPEED, T_B_BACK, T_B_COOL, T_B_PUSH, T_B_LIFT, T_B_ARC, T_B_WALK, T_B_FOG,
+    T_B_TIME, T_B_SIZE, T_B_GROW, T_B_REACH, T_B_SPEED, T_B_BACK, T_B_COOL, T_B_PUSH, T_B_LIFT, T_B_ARC, T_B_WALK, T_B_FOG, T_B_DASH,
     T_COUNT
 };
 static Param P[T_COUNT] = {
@@ -142,6 +142,7 @@ static Param P[T_COUNT] = {
     { "block arc (deg)",     180, 180, 20, 360, 10, "%.0f", G_FIST, true },
     { "blocking walk x",     .6f, .6f, .1f, 1, .05f, "%.2f", G_FIST, true },
     { "fog distance",        42, 42, 10, 200, 2, "%.0f", G_FIST, true },
+    { "dash speed",          13, 13, 2, 22, .5f, "%.1f", G_FIST, true },   // its cooldown is a full punch's: out, back and the punch cooldown
 };
 static inline float T(int i) { return P[i].v; }
 static inline bool TB(int i) { return P[i].v > .5f; }
