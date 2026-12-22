@@ -420,18 +420,25 @@ function drawBack() {
   const g = back.getContext('2d');
   let seed = 11;
   const r = n => (seed = (seed * 16807) % 2147483647) % n;
-  g.fillStyle = '#2b2116'; g.fillRect(0, 0, w, h);
+  g.fillStyle = '#382a21'; g.fillRect(0, 0, w, h);
   const patch = (c, n, big) => { g.fillStyle = c; for (let i = 0; i < n; i++) { let x = r(w), y = r(h); for (let k = 0; k < big; k++) { g.fillRect(x, y, 3 + r(7), 1 + r(3)); x += r(7) - 3; y += r(5) - 2; } } };
   const area = w * h / 1000;
-  patch('#241b12', area * 0.8, 26); patch('#33281a', area * 0.6, 18); patch('#2a2b18', area * 0.5, 22); patch('#343a1e', area * 0.25, 9);
-  for (let i = 0; i < area * 3; i++) { g.fillStyle = ['#7a3d1c', '#8f5a22', '#5c2a18', '#6b5a24'][r(4)]; const x = r(w), y = r(h); g.fillRect(x, y, 2, 1); g.fillRect(x + r(2), y + 1, 1, 1); }
-  for (let i = 0; i < area * 0.5; i++) { const x = r(w), y = r(h), s = 2 + r(3); g.fillStyle = '#17110b'; g.fillRect(x, y + 1, s + 1, s); g.fillStyle = '#5a5248'; g.fillRect(x, y, s, s); g.fillStyle = '#756b5c'; g.fillRect(x, y, s - 1, 1); }
-  const v = g.createRadialGradient(f / 2, h * 0.55, h * 0.2, f / 2, h * 0.55, Math.max(f, h) * 0.75);
-  v.addColorStop(0, 'rgba(255,170,80,.10)'); v.addColorStop(0.5, 'rgba(0,0,0,.12)'); v.addColorStop(1, 'rgba(8,4,2,.62)');
-  g.fillStyle = v; g.fillRect(0, 0, w, h);
-  g.fillStyle = '#0f0705'; g.fillRect(f, 0, w - f, h);                       // the shaft the chests stand in
-  for (let y = 0; y < h; y += 12) { g.fillStyle = '#1b0e09'; g.fillRect(f + 1, y, w, 11); }
-  g.fillStyle = '#7a4a30'; g.fillRect(f, 0, 1, h);
+  patch('#2b2223', area * 0.8, 26); patch('#453624', area * 0.6, 18); patch('#2b2b2b', area * 0.5, 22); patch('#324b38', area * 0.2, 9);
+  for (let i = 0; i < area * 3; i++) { g.fillStyle = ['#6f4b2b', '#986131', '#5b2c2d', '#614e27'][r(4)]; const x = r(w), y = r(h); g.fillRect(x, y, 2, 1); g.fillRect(x + r(2), y + 1, 1, 1); }
+  for (let i = 0; i < area * 0.5; i++) { const x = r(w), y = r(h), s = 2 + r(3); g.fillStyle = INK; g.fillRect(x, y + 1, s + 1, s); g.fillStyle = '#614c4f'; g.fillRect(x, y, s, s); g.fillStyle = '#765d5f'; g.fillRect(x, y, s - 1, 1); }
+  // darker toward the edges by stepping each color down to a darker one from the palette, no blending
+  const im = g.getImageData(0, 0, w, h), px = new Uint32Array(im.data.buffer), bits32 = c => (0xff000000 | parseInt(c.slice(5) + c.slice(3, 5) + c.slice(1, 3), 16)) >>> 0;
+  const darker = new Map([['#382a21', '#2b2223', '#161314'], ['#453624', '#382a21', '#2b2223'], ['#2b2223', '#161314', '#161314'], ['#2b2b2b', '#161314', '#161314'], ['#324b38', '#283c3d', '#2b2b2b'],
+    ['#6f4b2b', '#453624', '#382a21'], ['#986131', '#6f4b2b', '#453624'], ['#5b2c2d', '#382a21', '#2b2223'], ['#614e27', '#453624', '#382a21'],
+    ['#614c4f', '#4b3b40', '#362a30'], ['#765d5f', '#614c4f', '#4b3b40']].map(([a, b, c]) => [bits32(a), [bits32(b), bits32(c)]]));
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const d = Math.hypot((x - f / 2) / f, (y - h * 0.55) / h) + (r(100) - 50) / 900 + Math.sin(x * 0.09 + Math.sin(y * 0.07) * 2) * 0.02, to = d > 0.42 ? darker.get(px[y * w + x]) : null;
+    if (to) px[y * w + x] = to[d > 0.6 ? 1 : 0];
+  }
+  g.putImageData(im, 0, 0);
+  g.fillStyle = '#000000'; g.fillRect(f, 0, w - f, h);                       // the shaft the chests stand in
+  for (let y = 0; y < h; y += 12) { g.fillStyle = INK; g.fillRect(f + 1, y, w, 11); }
+  g.fillStyle = '#6f4b2b'; g.fillRect(f, 0, 1, h);
 }
 
 // the tower always reaches out of the top of the screen if there are enough chests
@@ -494,7 +501,7 @@ const rowH = () => rowOf(small ? TINY : BIG);
 const labelFont = () => { cx.font = gameFont(small ? TINY : BIG); cx.letterSpacing = DEV.space + 'px'; };
 // the dev panel changed how text looks: measure and lay out every label again
 function restyle() { if (W) { relabel(); bagDirty = dirty = true; } }
-function labelText(it) { return (it.n > 1 && it.t !== 'c' ? it.n + '\u00d7 ' : '') + nameOf(it); }
+function labelText(it) { return (it.n > 1 && it.t !== 'c' ? it.n + 'x ' : '') + nameOf(it); }
 const roomFor = () => FW / (160 * DEV.size) * (H - TOP - FLOOR_BAR) / rowOf(BIG);     // about how many full-size labels fit
 function relabel() {
   const n = G.filter(g => g.t >= 1 && visible(g.it)).length, room = roomFor();
@@ -589,11 +596,12 @@ function frame(dt) {
     const x = t < 1 ? g.sx + (gx - g.sx) * t : gx, y = t < 1 ? g.sy + (gy - g.sy) * t - Math.sin(t * Math.PI) * 170 : gy;
     const r = rarOf(g.it);
     if (t >= 1 && r >= 4) {                                   // light beam on the really good stuff
-      const w = 10 + Math.sin(performance.now() / 200 + g.spin) * 3, l = cx.createLinearGradient(0, gy - 260, 0, gy);
-      l.addColorStop(0, 'transparent'); l.addColorStop(1, RARITY[r].color);
-      cx.globalAlpha = 0.45; cx.fillStyle = l; cx.fillRect(gx - w / 2, gy - 260, w, 260); cx.globalAlpha = 1;
+      const w = 9 + Math.sin(performance.now() / 200 + g.spin) * 3;
+      for (const [k, c] of [[1, RARITY[r].back], [0.45, RARITY[r].color]]) {
+        cx.fillStyle = c; cx.beginPath(); cx.moveTo(gx, gy - 260 * (0.4 + 0.6 * k)); cx.lineTo(gx + w * k, gy); cx.lineTo(gx - w * k, gy); cx.fill();
+      }
     }
-    if (t >= 1) { cx.fillStyle = 'rgba(0,0,0,.35)'; cx.fillRect(Math.round(x - a.width * z / 2 + 2), Math.round(y + a.height * z / 2 - 5), a.width * z - 4, 6); }
+    if (t >= 1) { cx.fillStyle = INK; cx.fillRect(Math.round(x - a.width * z / 2 + 2), Math.round(y + a.height * z / 2 - 5), a.width * z - 4, 6); }
     cx.drawImage(a, Math.round(x - a.width * z / 2), Math.round(y - a.height * z / 2), a.width * z, a.height * z);
   }
 
@@ -608,7 +616,7 @@ function frame(dt) {
     floor = c.y;
     const q = Math.round(c.jig * 2 * CS);
     if (c.y > -CH) cx.drawImage(CHESTS[c.pal].big, FW + 8 - (q >> 1), Math.round(c.y) + q, CW + q, CH - q);
-    if (i === over && mouse.x < W) { cx.fillStyle = 'rgba(255,236,203,.22)'; cx.fillRect(FW + 8, Math.round(c.y), CW, CH); }
+    if (i === over && mouse.x < W) { cx.strokeStyle = COIN_COLOR; cx.lineWidth = 3; cx.strokeRect(FW + 8 - 1.5, Math.round(c.y) + 1.5, CW + 3, CH - 3); }
   });
 
   for (let i = bits.length - 1; i >= 0; i--) {
@@ -623,13 +631,13 @@ function frame(dt) {
   labelFont(); cx.textAlign = 'left'; cx.textBaseline = 'alphabetic';
   const h = rowH() - 2, base = Math.round((h + capPx(small ? TINY : BIG)) / 2);
   for (const row of rows) for (const g of row) {
-    const l = g.lab, r = rarOf(g.it), col = g.it.t === 'c' ? '#ffe9a8' : g.it.t === 'o' ? '#ffa04a' : RARITY[r].color;
+    const l = g.lab, r = rarOf(g.it), col = colorOf(g.it);
     if (r >= 4) { cx.fillStyle = col; cx.fillRect(l.x - 2, l.y - 2, l.w + 4, h + 4); }
-    cx.fillStyle = g === hot ? '#4a3a6a' : 'rgba(6,3,2,.86)'; cx.fillRect(l.x, l.y, l.w, h);
+    cx.fillStyle = g === hot ? '#3b3059' : INK; cx.fillRect(l.x, l.y, l.w, h);
     cx.fillStyle = col; cx.fillText(l.text, l.x + (small ? 5 : 8), l.y + base);
   }
   cv.style.cursor = held ? 'grabbing' : hot || mouse.x >= FW ? 'pointer' : 'default';
-  if (flash > 0) { flash -= dt; cx.fillStyle = `rgba(255,220,150,${Math.max(0, flash) * 0.8})`; cx.fillRect(0, 0, FW, H); }
+  if (flash > 0) { flash -= dt; cx.strokeStyle = COIN_COLOR; cx.lineWidth = Math.max(0, flash) * 80 + 1; cx.strokeRect(0, 0, FW, H); }   // a gold frame that thins out
 
   const hid = G.reduce((n, g) => n + (g.t >= 1 && !g.lab ? 1 : 0), 0);
   put($('numText'), 'textContent', (S.wait === 1 ? 'chest waiting' : S.wait ? 'chests waiting' : 'All popped. Go browse.') + (hid ? ` / ${hid} drops buried` : ''));
@@ -782,7 +790,7 @@ function moveHeld(e) {
     const [w, hh] = sizeOf(held); let [x, y] = bagSpot(e, held);
     x = clamp(x, 0, COLS - w); y = clamp(y, 0, ROWS - hh);
     g.hidden = false;
-    g.style.cssText = `left:${x * cell}px;top:${y * cell}px;width:${w * cell}px;height:${hh * cell}px;background:${blockers(S.bag, held, x, y).length < 2 ? 'rgba(180,207,69,.35)' : 'rgba(221,70,50,.4)'}`;
+    g.style.cssText = `left:${x * cell}px;top:${y * cell}px;width:${w * cell}px;height:${hh * cell}px;box-shadow:inset 0 0 0 4px ${blockers(S.bag, held, x, y).length < 2 ? '#8ab350' : '#bc4042'}`;
   } else g.hidden = true;
 }
 addEventListener('pointermove', e => { lastMove = e; moveHeld(e); });
@@ -808,12 +816,12 @@ function showBag() {
   const z = cell / CELL, rc = it => RARITY[rarOf(it)].color;
   $('bag').innerHTML = S.bag.map(it => {
     const [w, h] = sizeOf(it), n = it.n > 9999 ? Math.floor(it.n / 1000) + 'k' : it.n;
-    return `<div class="it" style="--rc:${it === arm ? '#ffffff' : rc(it)};left:${it.x * cell}px;top:${it.y * cell}px;width:${w * cell}px;height:${h * cell}px"><img src="${artOf(it).url}" alt="">${it.t !== 'g' ? `<em>${n}</em>` : ''}</div>`;
+    return `<div class="it" style="--rc:${it === arm ? '#ffffff' : rc(it)};--rb:${RARITY[rarOf(it)].back};left:${it.x * cell}px;top:${it.y * cell}px;width:${w * cell}px;height:${h * cell}px"><img src="${artOf(it).url}" alt="">${it.t !== 'g' ? `<em>${n}</em>` : ''}</div>`;
   }).join('');
   for (const s in SLOTS) {
     const it = S.gear[s], d = slotEls[s];
     if (it) { const a = artOf(it); d.innerHTML = `<img src="${a.url}" alt="${nameOf(it)}" style="width:${a.img.width * z}px;height:${a.img.height * z}px">`; } else d.innerHTML = `<span>${SLOTS[s][0]}</span>`;
-    d.style.background = it ? `color-mix(in srgb, ${rc(it)} 22%, #0f0705)` : '';
+    d.style.background = it ? RARITY[rarOf(it)].back : '';
     d.classList.toggle('fits', !!held && held.t === 'g' && BASE[held.id].kind === SLOTS[s][1]);
   }
   put($('coins'), 'textContent', `${fmt(S.coins)} gold`);
@@ -823,7 +831,7 @@ function showBag() {
 }
 
 function tipBody(it, worn, keys) {
-  const r = rarOf(it), out = [`<h3 style="color:${it.t === 'o' ? '#ffa04a' : it.t === 'c' ? '#ffe9a8' : RARITY[r].color}">${nameOf(it)}</h3>`];
+  const r = rarOf(it), out = [`<h3 style="color:${colorOf(it)}">${nameOf(it)}</h3>`];
   if (worn) out.unshift('<p class="d">Wearing</p>');
   if (it.t === 'g') {
     const b = BASE[it.id];
@@ -867,21 +875,22 @@ function make(p) {
 // the monument, one drawn block per piece, newest on top
 const PX = 2, tw = $('tower'), tx = tw.getContext('2d');
 let fall = 0, scroll = 0;
-const SEG = 20, SHADE = ['#8d6a4a', '#5f8f33', '#357fae', '#8f4bb0', '#c98a1c', '#b53c34'];
+const SEG = 20, SHADE = [['#8b6d4c', '#af9280', '#5a402f'], ['#497d2d', '#8ab350', '#2b561d'], ['#5279af', '#7cb6cb', '#314780'], ['#786397', '#9188b4', '#534071'], ['#cb9551', '#dcd483', '#986131'], ['#bc4042', '#c77158', '#8c3638']];
+// what is behind the monument, from the ground up to space
+const SKY = ['#d1a36d', '#c77158', '#a76896', '#7b407e', '#5b3568', '#3a2a53', '#231f42', '#1a1f3d', '#010b12'];
 const segCache = {};
 function segment(id) {
   if (segCache[id]) return segCache[id];
   const p = PIECE[id], c = document.createElement('canvas'); c.width = 54; c.height = SEG;
   const g = c.getContext('2d'), its = Object.keys(p.cost).map(k => ITEM[k]);
   const three = its.length === 1 ? [0, 0, 0] : its.length === 2 ? [0, 1, 0] : [1, 0, 2];
-  g.fillStyle = '#2a1510'; g.fillRect(0, 13, 54, 7);
-  g.fillStyle = SHADE[p.rar]; g.fillRect(1, 14, 52, 5);
-  g.fillStyle = 'rgba(255,255,255,.35)'; g.fillRect(1, 14, 52, 1);
-  g.fillStyle = 'rgba(0,0,0,.25)'; g.fillRect(1, 18, 52, 1);
+  g.fillStyle = INK; g.fillRect(0, 13, 54, 7);
+  g.fillStyle = SHADE[p.rar][0]; g.fillRect(1, 14, 52, 5);
+  g.fillStyle = SHADE[p.rar][1]; g.fillRect(1, 14, 52, 1);
+  g.fillStyle = SHADE[p.rar][2]; g.fillRect(1, 18, 52, 1);
   three.forEach((k, i) => g.drawImage(its[k].img, 3 + i * 17, 0));
   return segCache[id] = c;
 }
-const mix = (a, b, t) => `rgb(${a.map((v, i) => Math.round(v + (b[i] - v) * t)).join()})`;
 function drawTower(dt) {
   const w = 66, h = Math.max(60, Math.round(tw.clientHeight / PX));
   if (tw.width !== w || tw.height !== h) { tw.width = w; tw.height = h; }
@@ -892,14 +901,13 @@ function drawTower(dt) {
   const up = n ? S.cm * (cam / Math.max(1, n * SEG)) : 0;
   const t = Math.min(1, Math.log10(1 + up / 1000) / 4);   // goes dark on the way to space
   for (let i = 0; i < 6; i++) {
-    const k = Math.min(1, t + (5 - i) * 0.03);
-    tx.fillStyle = mix([243, 205, 141], [22, 16, 48], k);
+    tx.fillStyle = SKY[Math.min(SKY.length - 1, Math.round(t * (SKY.length - 1) + (5 - i) * 0.35))];
     tx.fillRect(0, Math.floor(h * i / 6), w, h);
   }
-  if (t > 0.5) { tx.fillStyle = '#ffeccb'; for (let i = 0; i < 30; i++) tx.fillRect((i * 37) % w, ((i * 53 + cam * 0.3) | 0) % h, 1, 1); }
+  if (t > 0.5) { tx.fillStyle = PAPER; for (let i = 0; i < 30; i++) tx.fillRect((i * 37) % w, ((i * 53 + cam * 0.3) | 0) % h, 1, 1); }
   const g = h - 10 + cam;
-  tx.fillStyle = '#6d3f22'; tx.fillRect(0, g, w, 20);
-  tx.fillStyle = '#8c5a2e'; tx.fillRect(0, g, w, 2);
+  tx.fillStyle = '#5a402f'; tx.fillRect(0, g, w, 20);
+  tx.fillStyle = '#8b6d4c'; tx.fillRect(0, g, w, 2);
   for (let i = 0; i < n; i++) {
     let y = g - (i + 1) * SEG;
     if (y > h || y < -SEG * 4) continue;
@@ -950,7 +958,7 @@ function showHero() {
   $('xp').lastChild.style.color = S.pts ? 'var(--husk)' : '';
   ATTRS.forEach(([k], i) => {
     put(attrEls[i].children[1], 'textContent', String(t[k]));
-    attrEls[i].children[1].style.color = t[k] > S.attr[k] ? '#9fb4ff' : '';
+    attrEls[i].children[1].style.color = t[k] > S.attr[k] ? '#7cb6cb' : '';
     const b = attrEls[i].children[2]; b.disabled = !S.pts; b.classList.toggle('go', S.pts > 0);
   });
   const lines = [['E-peen bonus', `+${t.pct + t.girth}%`], ['Second drop', `${t.dbl}%`], ['Golden chests', `${(GOLD_CHANCE * 100 * (1 + t.gc / 100)).toFixed(1)}%`], ['XP bonus', `+${t.xp}%`],
@@ -1026,21 +1034,21 @@ function drawCard() {
   const c = document.createElement('canvas'); c.width = 800; c.height = 450;
   const g = c.getContext('2d'), r = RANKS[rankAt(peen())];
   g.imageSmoothingEnabled = false;
-  g.fillStyle = '#33190f'; g.fillRect(0, 0, 800, 450);
-  g.fillStyle = '#0f0705'; g.fillRect(500, 0, 300, 450);
+  g.fillStyle = '#2b2223'; g.fillRect(0, 0, 800, 450);
+  g.fillStyle = INK; g.fillRect(500, 0, 300, 450);
   const hero = document.createElement('canvas'); hero.width = 75; hero.height = 92;
   drawHero(hero.getContext('2d'), S.gear);
   g.drawImage(hero, 500, 40, 300, 368);
   const line = (s, x, y, size, col) => { g.font = gameFont(size / DEV.size); g.fillStyle = col; g.fillText(cased(s), x, y, 460); };
   g.drawImage(ITEM.gnut.img, 30, 26, 56, 56);
-  line('Chest Nut', 100, 68, 36, '#ffeccb');
-  line(tall(peen()), 32, 180, 84, '#ffc63d');
-  line(r[1], 32, 232, 36, '#ffeccb');
-  line('Taller than', 32, 272, 24, '#d3ae88');
-  line(r[2], 32, 300, 24, '#d3ae88');
-  line(`Level ${S.lvl}`, 32, 356, 24, '#b4cf45');
-  line(`${fmt(S.popped)} chests popped`, 32, 384, 24, '#b4cf45');
-  line(`(${S.maxWait}) at once`, 32, 412, 24, '#b4cf45');
+  line('Chest Nut', 100, 68, 36, PAPER);
+  line(tall(peen()), 32, 180, 84, '#d3b56a');
+  line(r[1], 32, 232, 36, PAPER);
+  line('Taller than', 32, 272, 24, '#cbad91');
+  line(r[2], 32, 300, 24, '#cbad91');
+  line(`Level ${S.lvl}`, 32, 356, 24, '#8ab350');
+  line(`${fmt(S.popped)} chests popped`, 32, 384, 24, '#8ab350');
+  line(`(${S.maxWait}) at once`, 32, 412, 24, '#8ab350');
   return c;
 }
 $('card').onclick = () => drawCard().toBlob(b => {

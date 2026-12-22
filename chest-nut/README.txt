@@ -25,15 +25,13 @@ CONTROLS
                 Ctrl click sells. Escape puts back what you are holding.
   Gamble        gold for a random piece of gear
 
-PICKING A FONT
-  F1 or the Dev button opens the font list. Click one, or flip through with the
-  up and down arrows, and the running game changes right away. Size, spacing and
-  capitals are in there too. "Copy my pick" copies the settings as text.
-  Every font is scaled to the same capital height, so you compare looks, not size.
-  More fonts: put .ttf, .otf or .zip files in uploads\ and run build.bat, or drop
-  them on the page to try them until you reload.
-  The game's default is DEFAULT_FONT at the top of src\dev.js.
-  Roman Victory is a personal-use demo with no real numbers in it.
+FONT AND COLORS
+  The font is Optimus Princeps SemiBold (DEFAULT_FONT at the top of src\dev.js).
+  F1 or the Dev button changes size, spacing and capitals while the game runs.
+  Drop a .ttf, .otf or .zip on the page to try another font until you reload, or
+  run "build.bat fonts" to put every font from uploads\ in that list.
+  Every color comes from tools\palette.txt. The build stops if a source file uses
+  any other, and the self test checks the drawn art pixel by pixel.
 
 RULES
   - Chests only arrive while the tab is open. A background tab counts, and so
@@ -53,4 +51,4 @@ NOTES
   first version carry over.
   Edit the files in src\, then run build.bat: it folds them into index.html,
   runs test\test.js in headless Chrome or Edge, and puts screenshots in
-  obj\shots\. The old "Conker" pixel font lives in src\font.js, gear in src\gear.js.
+  obj\shots\. Gear lives in src\gear.js.

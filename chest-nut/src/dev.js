@@ -1,8 +1,9 @@
 // Dev panel: try fonts on the running game. F1 or the Dev button.
-// FONT_FILES is filled in by tools/build.ps1 with every font found in uploads/ (gzip, base64).
+// FONT_FILES is filled in by tools/build.ps1 (gzip, base64): the default font, or with
+// "build.bat fonts" every font found in uploads/.
 const FONT_FILES = /*FONTS*/[];
-const DEV_KEY = 'chestnut.dev', DEFAULT_FONT = 'Indira_K.ttf';
-const NEEDED = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789.,:!?\'"-+/%()=\u00d7';
+const DEV_KEY = 'chestnut.dev', DEFAULT_FONT = 'OptimusPrincepsSemiBold.ttf';
+const NEEDED = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789.,:!?\'"-+/%()=';
 const DEV = { font: DEFAULT_FONT, size: 1, caps: 0, space: 0 };
 try { const o = JSON.parse(localStorage.getItem(DEV_KEY)); if (o) { if (typeof o.font === 'string') DEV.font = o.font; for (const k of ['size', 'caps', 'space']) if (Number.isFinite(o[k])) DEV[k] = o[k]; } } catch {}
 const saveDev = () => { try { localStorage.setItem(DEV_KEY, JSON.stringify(DEV)); } catch {} };
@@ -202,9 +203,7 @@ addEventListener('drop', async e => {
 });
 
 const devReady = (async () => {
-  const ok = await fontReady;
   for (const [id, from, z] of FONT_FILES) try { await addFont(id, from, await unpack(z)); } catch (e) { console.error('font', id, e); }
-  await addFont('Conker', 'the old pixel font', buildConker());
   await useFont(fontList.find(f => f.id === DEV.font)) || await useFont(fontList.find(f => f.id === DEFAULT_FONT)) || await useFont(fontList.find(f => !f.bad));
-  return ok;
+  return !!gameFace;
 })();

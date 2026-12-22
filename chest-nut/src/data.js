@@ -1,19 +1,21 @@
 // Everything you can find, build and brag about, plus the pixel art.
-const RARITY = [
-  { name: 'junk',      color: '#c9b396', weight: 58 },
-  { name: 'decent',    color: '#9fd050', weight: 26 },
-  { name: 'rare',      color: '#5cc0f0', weight: 11 },
-  { name: 'epic',      color: '#d68cf5', weight: 4 },
-  { name: 'legendary', color: '#ffbe3c', weight: 0.9 },
-  { name: 'mythic',    color: '#ff7468', weight: 0.1 },
+// Colors: only ones from tools/palette.txt. The build stops on any other.
+const RARITY = [   // back: what a slot is filled with behind the item
+  { name: 'junk',      color: '#af9280', back: '#382a21', weight: 58 },
+  { name: 'decent',    color: '#8ab350', back: '#164619', weight: 26 },
+  { name: 'rare',      color: '#7cb6cb', back: '#0d3c42', weight: 11 },
+  { name: 'epic',      color: '#9188b4', back: '#3a2a53', weight: 4 },
+  { name: 'legendary', color: '#d3b56a', back: '#614e27', weight: 0.9 },
+  { name: 'mythic',    color: '#d0627f', back: '#61234a', weight: 0.1 },
 ];
+const INK = '#161314', PAPER = '#edf5f4', COIN_COLOR = '#dcd483', ORB_COLOR = '#c27638';
 const GOLD_WEIGHTS = [0, 0, 78, 17, 4.5, 0.5];   // golden chests never drop junk
 const GOLD_CHANCE = 0.02, SHINY_CHANCE = 0.006, SMUSH = 5, CHEST_MS = 60000, START_CHESTS = 100;
 
 const PAL = {
-  k: '#2a1510', w: '#fff6e0', g: '#aab0b8', G: '#5d636e', r: '#dd4632', R: '#8e2320', o: '#f08c2c',
-  y: '#ffd440', Y: '#c98a1c', n: '#94522a', N: '#5a2d18', t: '#e0ab70', e: '#74bd3c', E: '#3a7a2c',
-  b: '#429fe4', B: '#24548f', p: '#c56be0', P: '#7a3a9c', c: '#8fe6ea', q: '#ff9ec0',
+  k: INK, w: PAPER, g: '#abb0be', G: '#5b6073', r: '#bc4042', R: '#8c3638', o: '#c27638',
+  y: '#dcd483', Y: '#ac9846', n: '#7c573c', N: '#453624', t: '#d1a36d', e: '#8ab350', E: '#497d2d',
+  b: '#5279af', B: '#314780', p: '#9e6192', P: '#5b3568', c: '#91b3c0', q: '#dd90a7',
 };
 
 // id, name, rarity, flavor, art (12 x 12, the dark outline is added in code)
@@ -165,11 +167,11 @@ const CHEST_SMALL = [
   '.oooooooo.', 'olmllllmlo', 'owmwwwwmwo', 'oooohhoooo', 'olmlkklmlo', 'owmwwwwmwo', 'odmddddmdo', 'oooooooooo'];
 // wood, dark, light, metal, metal highlight. Index 4 is the golden chest.
 const CHEST_PALS = [
-  ['#9a5429', '#73391c', '#c07a3e', '#8b8f98', '#d9dde2'],
-  ['#7c3a22', '#592515', '#a35732', '#b98a3a', '#f0c96a'],
-  ['#5f7a35', '#435a25', '#86a34c', '#8a6a48', '#c9a777'],
-  ['#3f6f86', '#2b5064', '#62979f', '#a9a294', '#e6e0d0'],
-  ['#f5b92e', '#c98518', '#ffe27a', '#d8412f', '#ffb0a0'],
+  ['#986131', '#6f4b2b', '#c27638', '#878ba3', '#ced4da'],
+  ['#6f4b2b', '#453624', '#986131', '#ac9846', '#dcd483'],
+  ['#576e44', '#445d3e', '#869764', '#8b6d4c', '#cbad91'],
+  ['#38657e', '#1b4a56', '#659bb1', '#a8996b', '#c0c497'],
+  ['#d3b56a', '#cb9551', '#dcd483', '#bc4042', '#dd90a7'],
 ];
 
 function paint(rows, pal, outline) {
@@ -192,7 +194,7 @@ function paint(rows, pal, outline) {
 
 // Item art centred on a 14 x 14 canvas.
 for (const it of ITEMS) {
-  const s = paint(it.art, PAL, '#2a1510'), c = document.createElement('canvas');
+  const s = paint(it.art, PAL, INK), c = document.createElement('canvas');
   c.width = c.height = 14;
   // trim the empty left margin the drawings are padded with, then centre
   const pad = Math.min(...it.art.map(r => r.search(/[^.]/)).filter(v => v >= 0));
@@ -201,6 +203,6 @@ for (const it of ITEMS) {
   it.url = c.toDataURL();
 }
 const CHESTS = CHEST_PALS.map(([w, d, l, m, h]) => {
-  const pal = { o: '#2a1510', k: '#2a1510', w, d, l, m, h };
+  const pal = { o: INK, k: INK, w, d, l, m, h };
   return { big: paint(CHEST_ART, pal), small: paint(CHEST_SMALL, pal) };
 });

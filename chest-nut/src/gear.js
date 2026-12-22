@@ -4,8 +4,8 @@
 //   p c x y x y.. polygon  l x y x y w c     line        a colour of '.' erases
 // A, a and z are the item's own colour, its shade and its highlight.
 const CELL = 15;
-const TINTS = [['#dd4632', '#8e2320', '#ff8a6a'], ['#429fe4', '#24548f', '#9ad4ff'], ['#74bd3c', '#3a7a2c', '#b8ec7c'], ['#c56be0', '#7a3a9c', '#eab0ff'],
-  ['#ffd440', '#c98a1c', '#fff2a0'], ['#ff9ec0', '#c25a86', '#ffd6e4'], ['#e8dcc8', '#a4937c', '#ffffff'], ['#3fb8a4', '#1f6f68', '#9df0dc']];
+const TINTS = [['#bc4042', '#8c3638', '#c77158'], ['#5279af', '#314780', '#7cb6cb'], ['#68a53c', '#497d2d', '#adc165'], ['#9e6192', '#5b3568', '#c181a6'],
+  ['#d3b56a', '#986131', '#dcd483'], ['#dd90a7', '#c05b8c', '#ebbecf'], ['#cbad91', '#927870', '#edf5f4'], ['#46917d', '#205856', '#7bb293']];
 
 const SLOTS = {   // slot id: name, kind of gear, place on the doll in cells (x y w h)
   weapon: ['Weapon', 'weapon', 0, 1.5, 2, 3], off: ['Off hand', 'off', 10, 1.5, 2, 3],
@@ -96,7 +96,7 @@ function shapes(art, w, h, tint) {
   }
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
     let col = px[y * W + x];
-    if (!col && ((x && px[y * W + x - 1]) || (x < W - 1 && px[y * W + x + 1]) || (y && px[(y - 1) * W + x]) || (y < H - 1 && px[(y + 1) * W + x]))) col = '#1a0c08';
+    if (!col && ((x && px[y * W + x - 1]) || (x < W - 1 && px[y * W + x + 1]) || (y && px[(y - 1) * W + x]) || (y < H - 1 && px[(y + 1) * W + x]))) col = INK;
     if (col) { g.fillStyle = col; g.fillRect(x, y, 1, 1); }
   }
   return c;
@@ -115,6 +115,7 @@ function artOf(it) {
 }
 const sizeOf = it => it.t === 'g' ? [BASE[it.id].w, BASE[it.id].h] : [1, 1];
 const rarOf = it => it.t === 'g' ? it.r : it.t === 'm' ? ITEM[it.id].rar : it.t === 'o' ? ORB[it.id].rar : 0;
+const colorOf = it => it.t === 'c' ? COIN_COLOR : it.t === 'o' ? ORB_COLOR : RARITY[rarOf(it)].color;
 function nameOf(it) {
   if (it.t === 'c') return `${it.n} gold`;
   if (it.t === 'm') return ITEM[it.id].name;
