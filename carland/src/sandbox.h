@@ -166,7 +166,9 @@ static void drawTree(const Sprite& s, vec3 rel, bool lod) {
     }
 }
 static std::vector<Sprite> g_treeRow;   // the self-test's row of one of each, drawn instead of the world's trees; positions are local
+static bool g_bushRow; static vec3 g_bushAt[BU_COUNT];   // and one of each bush, on top of the world
 static void drawSprites() {
+    if (g_bushRow) { MB mb; mb.v = &F.dyn; for (int k = 0; k < BU_COUNT; k++) { u32 s = 4321 + k * 977; bush(mb, k, g_bushAt[k] - g_camL, 1.2f, s); } return; }
     if (!g_treeRow.empty()) { g_spriteCount = (int)g_treeRow.size(); for (const Sprite& s : g_treeRow) drawTree(s, V(s.x, s.y, s.z) - g_camL, false); return; }
     g_spriteCount = 0; const size_t BUDGET = 660000; double cwx = g_ox + g_camL.x, cwz = g_oz + g_camL.z; vec3 fh = V(F.f.x, 0, F.f.z); float fl = len(fh); if (fl > 0.05f) fh = fh * (1 / fl);
     for (auto& kv : WLD.chunks) {

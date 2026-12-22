@@ -225,8 +225,13 @@ THE SMALL STUFF (src/details.h)
   it: redwoods, birches and spruces in the forests, spruces on the mountains, palms on the coast, joshua trees in the
   desert, fruit trees and poplars round the farms. In parks and out in the wild they gather in stands of mostly one kind.
   (test_results\tree_types.png has one of each; trees_*.png show them growing.)
-  The self test counts every kind (of detail, and of tree), notes a PROBLEM if any is missing or if street furniture stands on a road, and photographs one
-  of each (test_results\detail_01..25.png, all together in details_sheet.png).
+  And fourteen kinds of bush (src/bushes.h): boxwood balls, clipped cones, hydrangeas, roses, lavender, azaleas,
+  forsythia, juniper, holly with berries, burning bush, ferns, pampas grass, sagebrush and agave. Each house plants two
+  kinds along its walls; in the parks and the country they grow in thickets, mostly one kind to a drift: ferns under the
+  forest trees, juniper on the hills, pampas grass by the sea, sagebrush and agave in the desert. You can drive through
+  them. (test_results\bush_types.png has one of each.)
+  The self test counts every kind (of detail, tree and bush), notes a PROBLEM if any is missing or if street furniture
+  stands on a road, and photographs one of each (test_results\detail_01..25.png, all together in details_sheet.png).
 
 CITY CIRCUITS
   Circuit races in town are found in the street network, not drawn freehand. For each race the generator walks about
