@@ -1,5 +1,5 @@
 // demo.h - a landscape in the wet, layered TV-painter style, made only with the program's own tools: every mark is a brush
-// stroke of mixed oil paint. Layers are left to dry in between. Runs with --test=14.
+// stroke of mixed oil paint. Layers are left to dry in between. Runs with --test=15.
 #pragma once
 #include "test.h"
 

@@ -99,7 +99,7 @@ struct UI {
     u32 onBrush(bool& any) { float tot = 0, ps = 0, um[16]; for (int i = 0; i < 21; i++) { tot += a.brushSum[i]; if (i < 16) ps += a.brushSum[i]; } any = tot > 1 && ps > 0; for (int i = 0; i < 16; i++) um[i] = tot > 0 ? a.brushSum[i] / tot * 130 : 0; return packRGB(paintColor(um, 1.45f, .9f)); }
     // The brush itself: the same hairs that are painting, drawn from ferrule to tip.
     void brushView(v2 at, float k) {
-        Hairs& H = a.hairs; float R = a.radius(); H.make(a.tool, R); const HairKind& K = HAIR[a.tool]; bool on = a.st.on; float dry = a.dryness(); if (!on) { H.at = {}; H.P = 0; H.aim(a.angle); H.lag = {}; }
+        Hairs& H = a.hairs; float R = a.radius(); H.make(a.tool, R); const HairKind& K = HAIR[a.tool]; bool on = a.st.on; float dry = a.dryness(); if (!on) { H.at = {}; H.P = 0; H.pose = Pose(); H.aim(a.angle); H.lag = {}; }
         const v2 up = { .40f, -.9165f }, n = { .9165f, .40f }; bool flat = TOOL[a.tool].aspect < 1; float L = H.len_ * k, high = L * (on ? .80f - .30f * H.P : .92f); v2 F = at + H.lag * k + up * high; bool any; u32 paint = onBrush(any);
         static const u32 HC[6] = { rgba(126, 68, 34), rgba(226, 206, 164), rgba(208, 178, 124), rgba(214, 190, 146), rgba(110, 58, 32), rgba(92, 78, 70) }; u32 hc = HC[a.tool]; float ca = cosf(a.angle), sa = sinf(a.angle), hw = tmax((flat ? tmax(fabsf(ca * n.x + sa * n.y), .26f) : 1.0f) * R * K.ferr * k, 2.2f * s);
         // soft shadow on the canvas, away from the lamp

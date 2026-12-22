@@ -62,8 +62,8 @@ start "" /wait ggcanvas.exe --test
 type test_results\ggcanvas.log
 goto ship
 :demo
-start "" /wait ggcanvas.exe --test=14
-type test_results\part14.log
+start "" /wait ggcanvas.exe --test=15
+type test_results\part15.log
 :ship
 if exist paintings\happy_little_trees.ggcanvas for %%s in (paintings\happy_little_trees.ggcanvas ggcanvas.exe) do echo %%s: %%~zs bytes
 call :unlock ggcanvas_prebuilt.exe

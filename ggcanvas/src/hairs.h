@@ -10,13 +10,18 @@ struct HairKind { float per, lo, hi, length, conv, splay, clump, rag, dome, ferr
 // clump: how strongly hairs stick in tufts; rag: uneven lengths; dome: how much shorter the outer hairs are; ferr: ferrule width
 static const HairKind HAIR[6] = {
     { 1.1f, 70, 700, 3.6f, .45f, .62f, .25f, .07f, .62f, .36f },   // round sable
-    { 9.0f, 90, 950, 2.1f, .96f, .10f, .58f, .09f, .05f, .86f },   // hog flat
-    { 10.f, 90, 950, 2.3f, .90f, .14f, .42f, .10f, .34f, .72f },   // filbert
-    { 5.0f, 70, 500, 1.9f, .94f, .12f, .88f, .16f, .10f, .20f },   // fan
+    { 9.0f, 90, 950, 2.1f, .72f, .42f, .58f, .10f, .34f, .74f },   // hog flat
+    { 10.f, 90, 950, 2.3f, .68f, .42f, .42f, .10f, .42f, .66f },   // filbert
+    { 5.0f, 70, 500, 1.9f, .84f, .24f, .88f, .16f, .16f, .20f },   // fan
     { 5.0f, 24, 120, 9.0f, .50f, .55f, .15f, .05f, .55f, .60f },   // rigger
     { .42f, 200, 1000, 2.5f, .60f, .46f, .30f, .06f, .50f, .42f } }; // mop
 
+// How the whole head is bent out of shape. lean: weight on one side (-1..1 across the hairs); bow: how far the outer hairs
+// trail behind the middle, in radii along the brush's y; gather: how much drag pulls the head together (0..1)
+struct Pose { float lean = 0, bow = 0, gather = 0; };
+
 struct Hairs {
+    Pose pose; float lift(float thr, v2 u) const { return clampv(thr - pose.lean * u.x * .46f + fabsf(pose.lean) * .14f, 0.0f, .96f); }
     static const int MAXN = 1024; struct H { v2 u, cu; float thr, r1, r2; v2 T, r; bool on; }; std::vector<H> h; int tool = -1; float R = 0, len_ = 0, wid = 1; v2 lag = {}, at = {}; float P = 0, ang = 0, walked = 0; int touching = 0; unsigned rs = 1;
     float rnd() { rs = rs * 1664525u + 1013904223u; return ((rs >> 8) & 0xffff) / 65536.0f; }
     static bool has(int t) { return t <= T_MOP; }
@@ -32,18 +37,20 @@ struct Hairs {
     }
     float ca = 1, sa = 0; void aim(float a) { ang = a; ca = cosf(a); sa = sinf(a); }
     static float wave(float x) { x *= .15915f; x -= floorf(x); return x < .5f ? 16 * x * (.5f - x) : -16 * (x - .5f) * (1 - x); }
-    v2 rest(const H& q, float dry) const { const HairKind& K = HAIR[tool]; float k = K.clump * (.15f + .85f * dry); v2 u = q.u + (q.cu - q.u) * k; float sp = (K.conv + K.splay * P) * R; if (tool == T_FAN) u.y += .1f - .3f * u.x * u.x; u = u * sp; return at + v2{ ca * u.x - sa * u.y, sa * u.x + ca * u.y }; }
+    v2 rest(const H& q, float dry) const { const HairKind& K = HAIR[tool]; float k = K.clump * (.15f + .85f * dry); v2 u = q.u + (q.cu - q.u) * k; float sp = (K.conv + K.splay * P) * R; if (tool == T_FAN) u.y += .1f - .3f * u.x * u.x;
+        // the loaded side spreads, the light side closes up, and drag draws everything toward the middle
+        u.x *= (1 - .34f * pose.gather) * (1 + .16f * pose.lean * (u.x > 0 ? 1 : -1)); u.y += pose.bow * (u.x * u.x - .3f); u = u * sp; return at + v2{ ca * u.x - sa * u.y, sa * u.x + ca * u.y }; }
     // Moves the brush to c and lets the hairs follow. dry: 0 dripping, 1 empty. Returns how many hairs touch; out holds where.
     int step(v2 c, float a, float press, float travel, bool land, float dry, HairSeg* out) {
         const float stiff = TOOL[tool].stiff; at = c; aim(a); P = press; walked += travel; if (land) { lag = {}; for (auto& q : h) q.on = false; } v2 sum = {}; int n = 0; touching = 0;
         for (auto& q : h) {
-            v2 r = q.r = rest(q, dry); float d = (P - q.thr) / (1 - q.thr); if (d <= 0) { q.T = r + (q.T - r) * .5f; q.on = false; continue; }
+            v2 r = q.r = rest(q, dry); float th = lift(q.thr, q.u), d = (P - th) / (1 - th); if (d <= 0) { q.T = r + (q.T - r) * .5f; q.on = false; continue; }
             float b = len_ * tmin(.8f, .72f * sqrtf(d) * (1.25f - stiff)) * (.82f + .36f * q.r2); if (!q.on) { v2 o = r - at; float l = len(o); q.T = r + lag * (.8f + .4f * q.r2) + (l > .1f ? o * (b * .12f / l) : v2{}); q.on = true; }
             v2 e = q.T - r; float l = len(e); if (l > b) q.T = r + e * (b / l); sum = sum + (q.T - r); touching++;
         }
         if (!touching) return 0; v2 mean = sum * (1.0f / touching); lag = land ? mean : lag + (mean - lag) * tmin(1.0f, .15f + travel * .12f); v2 org = { floorf(c.x), floorf(c.y) }; auto fx = [](float x) { return (int16_t)clampv(x * 64, -32000.0f, 32000.0f); };
         for (auto& q : h) if (q.on) {
-            v2 r = q.r, t = q.T - lag, e = r - q.T; float l = len(e), d = (P - q.thr) / (1 - q.thr), laid = tmin(1.2f, R * .2f) + len_ * d * .30f * (1.3f - stiff); if (l < .5f) { e = r - at; l = len(e) + 1e-3f; } e = e * (laid / l);
+            v2 r = q.r, t = q.T - lag, e = r - q.T; float l = len(e), th = lift(q.thr, q.u), d = (P - th) / (1 - th), laid = tmin(1.2f, R * .2f) + len_ * d * .30f * (1.3f - stiff); if (l < .5f) { e = r - at; l = len(e) + 1e-3f; } e = e * (laid / l);
             // a hair is never quite straight, so its track wanders a little as it goes
             float w = .5f * wave(walked * .021f + q.r1 * 40) + .35f * wave(walked * .053f + q.r2 * 40); v2 s = { -e.y * w / laid, e.x * w / laid }, A = t + s - org - e * (.5f + .9f * wave(walked * (1.1f + q.r1)) / laid), B = A + e; float body = clampv(.50f + .85f * d + .22f * (q.r1 - .5f), .25f, 1.0f);
             out[n++] = { fx(A.x), fx(A.y), fx(B.x), fx(B.y), body, wid * (.75f + .5f * q.r2) };

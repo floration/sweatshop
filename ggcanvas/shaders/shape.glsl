@@ -11,6 +11,7 @@ float shape(int t, vec2 q, float P) {
     if (t == T_FAN) { q.y += 0.3 * q.x * q.x - 0.1; float y = q.y / (a * mix(0.5, 1.0, P)); return max(1.0 - pow(abs(q.x), 8.0), 0.0) * max(1.0 - y * y, 0.0); }
     float y = q.y / (a * mix(0.4, 1.0, P));
     if (t == T_FILBERT) { float x = q.x / mix(0.75, 1.0, P); return 1.0 - pow(abs(x), 3.0) - y * y; }
+    if (t == T_KNIFE) return 1.0 - pow(abs(q.x), 7.0) - y * y;
     return max(1.0 - pow(abs(q.x), 14.0), 0.0) * max(1.0 - y * y, 0.0);
 }
 float bristle(int t, vec2 u) {

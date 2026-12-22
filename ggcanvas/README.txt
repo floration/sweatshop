@@ -40,6 +40,10 @@ WHAT IT SIMULATES
   Hairs      Round, flat, filbert, fan, rigger and mop are made of up to 1000 separate hairs. Pressing brings more of them
              down and bends them, friction makes the tips trail behind, and they swing round when the stroke turns. As the
              paint runs out they gather into tufts and the stroke splits. The brush on screen shows those same hairs.
+  Strokes    The head changes shape as it moves: a curve throws weight on its outer side, speed draws it narrow, and it is
+             never held perfectly level. A mouse has no pressure, so the arm is made up for it: the brush settles down,
+             eases off when quick and lifts away at the end, a little past where you let go. A click is a short dab. The
+             Pressure slider sets how hard on the whole. A pen uses its own pressure instead.
   Surfaces   Cotton duck, portrait linen, raw linen, chalk gesso panel, cold press, rough, hot press, xuan rice paper.
 
 HOW FAR TO TRUST IT

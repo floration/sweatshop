@@ -132,11 +132,25 @@ struct Test {
         ui.fit(); ui.zoom = 2.4f; ui.pan = { 700 - 350 * 2.4f, 480 - 400 * 2.4f }; ui.m = { 700, 480 }; { ui.build(); a.frame(1 / 60.0f, ui.v, false); a.vk.grab("test_results/19_flat_closeup.png", a.vk.scr); } a.strokeEnd(.6f); settle();
         paint(OIL, { 5 }, T_ROUND, 10, 1.0f, .1f); a.strokeBegin({ 330, 300 }, .8f, 0); for (int i = 1; i <= 30; i++) { a.strokeMove({ 330 + i * 5.0f, 300 + 20 * sinf(i * .2f) }, .8f, 1 / 60.0f); a.frame(1 / 60.0f, {}, false); } ui.pan = { 700 - 480 * 2.4f, 480 - 294 * 2.4f }; { ui.build(); a.frame(1 / 60.0f, ui.v, false); a.vk.grab("test_results/20_round_closeup.png", a.vk.scr); } a.strokeEnd(.8f); settle();
     }
+    // the same hand as with the mouse: one even setting, and the shape has to come from the movement
+    void shapes() {
+        LOG("-- stroke shapes"); fresh(3, 0); a.hand = 1; static const int TL[6] = { T_ROUND, T_FLAT, T_FILBERT, T_FAN, T_MOP, T_KNIFE }; static const float MM[6] = { 8, 18, 18, 22, 18, 18 };
+        auto drag = [&](v2 p, float sec, auto f) { a.strokeBegin(p, .55f, 0); int n = (int)(sec * 60); for (int i = 1; i <= n; i++) { a.strokeMove(f((float)i / n), .55f, 1 / 60.0f); a.frame(1 / 60.0f, {}, false); } a.strokeEnd(.55f); settle(); };
+        for (int t = 0; t < 6; t++) {
+            float y = 100 + t * 185.0f; auto load = [&]() { paint(OIL, { 10 }, TL[t], MM[t], .9f, .08f); };
+            load(); drag({ 70, y }, .25f, [&](float g) { return v2{ 70 + 280 * g, y }; }); load(); drag({ 470, y }, 1.6f, [&](float g) { return v2{ 470 + 400 * g, y - 45 * sinf(g * 6.283f) }; }); load(); drag({ 960, y + 30 }, 1.2f, [&](float g) { return v2{ 960 + 170 * g, y + 30 - 60 * g * g }; });
+            load(); for (int i = 0; i < 3; i++) { a.strokeBegin({ 1230 + i * 110.0f, y - 10 }, .55f, 0); a.strokeEnd(.55f, .1f); settle(); }
+        }
+        png("21_stroke_shapes"); read(); auto wide = [&](int x) { return widthAt(x, 210, 360, 10); }; float s = 0, m = 0, e = 0; int x0 = 0, x1 = 0; for (int x = 5; x < 465; x++) if (wide(x) > 2) { if (!x0) x0 = x; x1 = x; } s = wide(x0 + 5); m = wide((x0 + x1) / 2); e = wide(x1 - 5);
+        ok(s < m * .8f && e < m * .8f, "a quick flat stroke opens and closes (%.0f, %.0f, %.0f cells wide)", s, m, e); float lo = 1e9f, hi = 0; for (int x = 520; x < 830; x += 5) { float w = wide(x); lo = tmin(lo, w); hi = tmax(hi, w); } ok(hi > lo * 1.2f, "its width changes through a curve (%.0f to %.0f cells)", lo, hi);
+        // two dabs in the same spot of the hand should not be copies: compare which cells each one covers
+        int diff = 0, both = 0; for (int y = 200; y < 380; y++) for (int x = -52; x < 52; x++) { bool p = at(1230 + x, y, 2, 2) > .5f, q = at(1340 + x, y, 2, 2) > .5f; diff += p != q; both += p || q; } ok(diff > both * .1f, "no two dabs are alike (%d of %d cells differ)", diff, both); a.hand = 0;
+    }
 
-    static const int NGROUP = 13;
+    static const int NGROUP = 14;
     int go(int g) {
         double t0 = nowSec(); ui.W = 1600; ui.H = 900; a.vk.setScreen(1600, 900); a.vk.maxSnaps = 3; a.testing = true; run(.1);
-        switch (g) { case 0: picture(); break; case 1: swatchOil(); break; case 2: swatchWater(); break; case 3: conserve(); break; case 4: mixing(); break; case 5: oilTime(); break; case 6: waterTime(); break; case 7: rim(); break; case 8: grains(); break; case 9: runs(); break; case 10: surface(); break; case 11: files(); break; case 12: brushes(); break; default: speed(); }
+        switch (g) { case 0: picture(); break; case 1: swatchOil(); break; case 2: swatchWater(); break; case 3: conserve(); break; case 4: mixing(); break; case 5: oilTime(); break; case 6: waterTime(); break; case 7: rim(); break; case 8: grains(); break; case 9: runs(); break; case 10: surface(); break; case 11: files(); break; case 12: brushes(); break; case 13: shapes(); break; default: speed(); }
         if (a.vk.complaints) ok(false, "Vulkan validation complained %d times", a.vk.complaints); LOG("       group %d: %d checks, %d failed, validation %s, %.0f s", g, n, fails, a.vk.check ? "on" : "off", nowSec() - t0); return fails;
     }
 };
@@ -144,7 +158,7 @@ struct Test {
 static int testAll() {
     char me[MAX_PATH]; GetModuleFileNameA(0, me, MAX_PATH); const int N = Test::NGROUP; std::vector<HANDLE> live; int bad = 0, next = 0; double t0 = nowSec();
     // longest groups first, so none of them is left running alone at the end
-    static const int ORDER[Test::NGROUP] = { 0, 7, 9, 8, 5, 4, 6, 3, 12, 2, 10, 1, 11 };
+    static const int ORDER[Test::NGROUP] = { 0, 7, 9, 8, 5, 4, 6, 3, 12, 13, 2, 10, 1, 11 };
     for (int g = 0; g <= N; g++) { char p[64]; snprintf(p, 64, "test_results/part%d.log", g); DeleteFileA(p); }
     auto launch = [&](int g) { char c[MAX_PATH + 40]; snprintf(c, sizeof c, "\"%s\" --test=%d", me, g); STARTUPINFOA si = { sizeof si }; PROCESS_INFORMATION pi; if (!CreateProcessA(0, c, 0, 0, FALSE, 0, 0, 0, &si, &pi)) { LOG(" FAIL  could not start group %d", g); bad++; return; } CloseHandle(pi.hThread); live.push_back(pi.hProcess); };
     auto reap = [&]() { DWORD w = WaitForMultipleObjects((DWORD)live.size(), live.data(), FALSE, 180000); if (w >= live.size()) { LOG(" FAIL  a test group hung"); w = 0; TerminateProcess(live[0], 9); WaitForSingleObject(live[0], 5000); } DWORD e = 1; GetExitCodeProcess(live[w], &e); if (e) bad++; CloseHandle(live[w]); live.erase(live.begin() + w); };

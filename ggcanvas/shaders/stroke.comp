@@ -47,7 +47,9 @@ void main() {
     if (t <= T_MOP) {
         // hairs: firm where one lies, less in a gap with hairs on both sides
         s = hairAt(c); for (int k = 0; k < 8; k++) { ivec2 o = ivec2(round(vec2(cos(float(k & 3) * 0.7854), sin(float(k & 3) * 0.7854)) * (k < 4 ? 1.0 : 2.3))); near = max(near, min(hairAt(c + o), hairAt(c - o))); } if (max(s, near) <= 0.0) return;
-    } else { s = shape(t, u / R, P); if (s <= 0.0) return; s = min(s, 1.0); }
+    } else {
+        // a blade held a little askew bites on one side; the other side lifts when the hand is light
+        s = shape(t, u / R, P); if (t == T_KNIFE) s *= smoothstep(0.0, 0.45, 0.42 + (P - 0.45) * 0.9 + 1.1 * intBitsToFloat(pc.j.w) * u.x / R); if (s <= 0.0) return; s = min(s, 1.0); }
 
     vec4 a = cl(p, L_F0), b = cl(p, L_F1), base = cl(p, L_BASE), df = cl(p, L_DF);
     vec4 ta = imageLoad(B, ivec3(c, 4)), tb = imageLoad(B, ivec3(c, 5)), ba = imageLoad(B, ivec3(c, 10)), bb = imageLoad(B, ivec3(c, 11));

@@ -3,7 +3,7 @@
 #include "hairs.h"
 #include "render.h"
 
-struct Step { float x, y, ang, P, travel, dx, dy, speed; int region, tool, seed; bool land; };
+struct Step { float x, y, ang, P, travel, dx, dy, speed; int region, tool, seed; bool land; Pose pose; };
 struct Op { enum K { WIPE, DIP, RINSE, INIT, SNAP, UNDO, REDO, STEP, TURN } k; Step s; float f; };
 static const int PALX = 1536, PALW = 512, PALH = 640;
 static const int SHAPEW[3] = { 1536, 1152, 864 }, SHAPEH[3] = { 1152, 1152, 1152 }; static const char* SHAPENAME[3] = { "Landscape", "Square", "Portrait" };
@@ -21,7 +21,10 @@ struct App {
     std::vector<Op> ops; std::vector<int> hist; int histPos = 0; std::vector<int> freeSnaps; bool modified = false;
     // brush
     float brushSum[21] = {}; float angle = 0, contentAng = 0; int seed = 1;
-    struct { bool on = false; int region = 0; v2 last, prev, mid; float dist = 0, P = 0, left = 0, hold = 0; bool moved = false, land = false; } st; Hairs hairs; int stamp = 0;
+    struct { bool on = false; int region = 0; v2 last, prev, mid; float dist = 0, P = 0, left = 0, hold = 0; bool moved = false, land = false; v2 dir = {}; float turn = 0, roll = 0, phase = 0, spd = 0; } st; Hairs hairs; int stamp = 0;
+    // Who holds the brush. 0: a script, even pressure. 1: a mouse, which has no pressure of its own, so the arm supplies it:
+    // it settles down, eases off when quick and lifts away at the end. 2: a pen, which brings its own pressure.
+    int hand = 0;
     // 0: dripping full, 1: nothing on the hairs
     float dryness() { float tot = 0; for (float q : brushSum) tot += q; const Tool& T = TOOL[tool]; float area = 3.14159f * radius() * radius() * (T.aspect < 1 ? T.aspect * 1.8f : 1.2f); return clampv(1 - tot / (area * (T.tip + T.belly) * .55f + 1), 0.0f, 1.0f); }
     bool testing = false, noUndo = false;
@@ -62,25 +65,47 @@ struct App {
 
     // ---- strokes ---------------------------------------------------------------------------------------------------
     void setTool(int n) { if (tool == n) return; tool = n; contentAng = angle; if (n < T_RAG) reload(true); }
+    // What this bit of the stroke does to the head: a curve throws weight on the outer side, drag gathers it, no wrist is level
+    Pose pose(v2 dir, float travel, float speed) {
+        const float R = radius(); float ca = cosf(angle), sa = sinf(angle); Pose q;
+        if (st.moved) { if (len(st.dir) > .5f) { float bend = atan2f(st.dir.x * dir.y - st.dir.y * dir.x, st.dir.x * dir.x + st.dir.y * dir.y) * R / tmax(travel, .5f); st.turn += (clampv(bend, -2.0f, 2.0f) - st.turn) * tmin(1.0f, travel / (R * .5f)); } st.dir = dir; st.spd += (speed - st.spd) * tmin(1.0f, travel / 25); }
+        float gone = tmin(1.0f, st.dist / (R * 1.5f)), quick = clampv(st.spd / 350, 0.0f, 1.0f), w = st.dist / R;
+        q.lean = clampv(st.roll * (hand ? 1.0f : .35f) + .22f * Hairs::wave(w * .9f + st.phase) + .8f * st.turn * (ca * dir.y - sa * dir.x), -1.0f, 1.0f);
+        q.bow = (sa * dir.x - ca * dir.y) * gone * (.08f + .10f * quick); q.gather = clampv(gone * (.18f + .55f * quick) + .14f * Hairs::wave(w * .55f + st.phase * 2.3f), 0.0f, 1.0f); return q;
+    }
     void addStep(v2 p, float P, float travel, v2 dir, float speed) {
-        if (follow && st.moved && TOOL[tool].aspect < 1) { float want = atan2f(-dir.x, dir.y), d = want - angle; while (d > 3.14159265f) d -= 6.2831853f; while (d < -3.14159265f) d += 6.2831853f; if (d > 1.5708f) d -= 3.14159265f; if (d < -1.5708f) d += 3.14159265f; angle += d * tmin(1.0f, travel / (radius() * .5f)); }
+        if (follow && st.moved && TOOL[tool].aspect < 1) { float want = atan2f(-dir.x, dir.y), d = want - angle; while (d > 3.14159265f) d -= 6.2831853f; while (d < -3.14159265f) d += 6.2831853f; if (d > 1.5708f) d -= 3.14159265f; if (d < -1.5708f) d += 3.14159265f; angle += d * tmin(1.0f, travel / (radius() * (hand ? 1.5f : .5f))); }
         if (tool < T_RAG && fabsf(angle - contentAng) > .06f) { Op o = {}; o.k = Op::TURN; o.f = angle - contentAng; contentAng = angle; ops.push_back(o); }
-        Op o = {}; o.k = Op::STEP; o.s = { p.x, p.y, angle, clampv(P, .02f, 1.0f), travel, dir.x, dir.y, speed, st.region, tool, seed++, st.land }; st.land = false; ops.push_back(o); modified = true;
+        Op o = {}; o.k = Op::STEP; o.s = { p.x, p.y, angle, clampv(P, .02f, 1.0f), travel, dir.x, dir.y, speed, st.region, tool, seed++, st.land, pose(dir, travel, speed) }; st.land = false; ops.push_back(o); modified = true;
     }
     // A stroke may start a little off the edge of the canvas, as real ones do
-    void strokeBegin(v2 c, float P, int r) { st.on = st.land = true; st.region = r; st.last = st.prev = st.mid = c; st.dist = st.left = st.hold = 0; st.P = P * .5f; st.moved = false; Op o = {}; if (r == 0 && !noUndo) { o.k = Op::SNAP; ops.push_back(o); }
+    void strokeBegin(v2 c, float P, int r) { st.on = st.land = true; st.region = r; st.last = st.prev = st.mid = c; st.dist = st.left = st.hold = 0; st.P = P * (hand == 1 ? .06f : .5f); st.moved = false; st.dir = {}; st.turn = st.spd = 0; u32 k = (u32)seed * 2654435761u; st.roll = ((k >> 8 & 0xff) / 255.0f - .5f) * 1.1f; st.phase = (k >> 16 & 0xff) / 40.0f; Op o = {}; if (r == 0 && !noUndo) { o.k = Op::SNAP; ops.push_back(o); }
         if (redip && r == 0 && tool < T_RAG) reload(false); if (TOOL[tool].aspect >= 1) addStep(c, st.P, 1, { 0, 1 }, 0);
     }
     void walk(v2 a, v2 b, float P, float dt) {
         float L = len(b - a); if (L < 1e-3f) return; v2 d = (b - a) * (1 / L); float R = radius(), sp = clampv(R * TOOL[tool].aspect * .22f, 1.0f, 3.5f), speed = L * .2f / tmax(dt, .001f);
-        while (st.left + L >= sp) { float g = sp - st.left; a = a + d * g; L -= g; st.left = 0; st.dist += sp; st.P += (P - st.P) * tmin(1.0f, sp / 18); addStep(a, st.P * (1 - .2f * clampv(speed / 600, 0.0f, 1.0f)), sp, d, speed); } st.left += L;
+        while (st.left + L >= sp) { float g = sp - st.left; a = a + d * g; L -= g; st.left = 0; st.dist += sp; float want = hand == 1 ? P * (1.15f - .60f * clampv(st.spd / 450, 0.0f, 1.0f) + .16f * Hairs::wave(st.dist / R * .7f + st.phase * 1.7f)) : P; st.P += (want - st.P) * tmin(1.0f, sp / (hand == 1 ? tmax(18.0f, R * (1.0f + .5f * sinf(st.phase))) : 18.0f)); addStep(a, st.P * (1 - .2f * clampv(speed / 600, 0.0f, 1.0f)), sp, d, speed); } st.left += L;
     }
     void strokeMove(v2 c, float P, float dt) {
         if (!st.on || len(c - st.prev) < .75f) return; st.hold = 0; if (!st.moved) { v2 d = c - st.last; if (len(d) < 2) return; st.moved = true; if (follow && TOOL[tool].aspect < 1) { float e = atan2f(-d.x, d.y) - angle; while (e > 1.5708f) e -= 3.14159265f; while (e < -1.5708f) e += 3.14159265f; angle += e; e = angle - contentAng; if (tool < T_RAG) { Op o = {}; o.k = Op::TURN; o.f = e; ops.push_back(o); } contentAng = angle; } }
         // quadratic smoothing through the midpoints of the pointer samples
         v2 m = (st.prev + c) * .5f, p0 = st.mid; int n = clampv((int)(len(m - p0) / 6), 1, 24); for (int i = 1; i <= n; i++) { float t2 = (float)i / n, u = 1 - t2; v2 q = p0 * (u * u) + st.prev * (2 * u * t2) + m * (t2 * t2); walk(st.last, q, P, dt / n); st.last = q; } st.mid = m; st.prev = c;
     }
-    void strokeEnd(float P) { if (!st.on) return; if (!st.moved) { for (int i = 0; i < 4; i++) addStep(st.last, P, 2, { 0, 1 }, 0); } else walk(st.last, st.prev, st.P, .05f); st.on = false; }
+    // idle: seconds since the pointer last moved. A quick stroke leaves the canvas while still moving, so it thins out.
+    void strokeEnd(float P, float idle = 0) {
+        if (!st.on) return;
+        if (hand == 1) {
+            const float R = radius(), sp = clampv(R * TOOL[tool].aspect * .22f, 1.0f, 3.5f); float keep = angle;
+            if (st.moved) {
+                walk(st.last, st.prev, P, .05f + idle); v2 p = st.prev, d = st.dir; float away = st.spd * expf(-idle * 14), L = tmin(R * (.15f + 1.9f * clampv(away / 350, 0.0f, 1.0f)), 110.0f), P0 = st.P; int n = tmax(3, (int)(L / sp));
+                for (int i = 1; i <= n; i++) { float g = (float)i / n; p = p + d * (L / n); st.dist += L / n; addStep(p, P0 * powf(1 - g, .8f), L / n, d, st.spd); }
+            } else {
+                // a dab: down, a short pull, up
+                bool flat = TOOL[tool].aspect < 1; if (flat && follow) angle += st.roll * .8f; v2 d = { -sinf(angle), cosf(angle) }; if (d.y < 0) d = d * -1.0f; float L = R * (flat ? .55f : .4f) * (1 + .5f * sinf(st.phase * 3)); int n = clampv((int)(L / sp), 6, 24);
+                for (int i = 0; i <= n; i++) { float g = (float)i / n; addStep(st.last + d * (L * g), P * 1.1f * powf(sinf(3.14159f * (.12f + .86f * g)), .7f), L / n, d, 60); st.dist += L / n; } angle = keep;
+            }
+            st.on = false; return;
+        } if (!st.moved) { for (int i = 0; i < 4; i++) addStep(st.last, P, 2, { 0, 1 }, 0); } else walk(st.last, st.prev, st.P, .05f); st.on = false; }
 
     // ---- undo ------------------------------------------------------------------------------------------------------
     int snapSlot() { if (!freeSnaps.empty()) { int i = freeSnaps.back(); freeSnaps.pop_back(); return i; } if ((int)vk.snaps.size() < vk.maxSnaps) { Renderer::Img m; if (vk.tryImg(m, SW, SH, NLAYER, Renderer::HF, VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT, false)) { vk.snaps.push_back(m); fresh.push_back(m.i); return (int)vk.snaps.size() - 1; } vk.maxSnaps = (int)vk.snaps.size(); } return -1; }
@@ -104,10 +129,10 @@ struct App {
             if (o.k == Op::STEP) {
                 Step& s = o.s; float r = R + 2; bool hairy = Hairs::has(s.tool); if (hairy) r = tmin(R * 1.35f + 10, 127.0f);
                 if (hairy) {
-                    hairs.make(s.tool, R); int base = steps * Renderer::HMAX, n = hairs.step({ s.x, s.y }, s.ang, s.P, s.travel, s.land, dry, (HairSeg*)vk.hairB[vk.fr].p + base); if (!n) { steps++; continue; }
+                    hairs.make(s.tool, R); hairs.pose = s.pose; int base = steps * Renderer::HMAX, n = hairs.step({ s.x, s.y }, s.ang, s.P, s.travel, s.land, dry, (HairSeg*)vk.hairB[vk.fr].p + base); if (!n) { steps++; continue; }
                     if (++stamp > 65535) { stamp = 1; Renderer::sync(c); vkCmdFillBuffer(c, vk.hairMap.b, 0, VK_WHOLE_SIZE, 0); Renderer::sync(c); } Push q = {}; q.i[0] = base; q.i[1] = n; q.i[2] = stamp; vk.bind(c, vk.pHair); vk.push(c, q); vkCmdDispatch(c, (n + 31) / 32, 1, 1); Renderer::syncCS(c); u.j[3] = stamp;
                 }
-                int x0 = (int)floorf(s.x - r), y0 = (int)floorf(s.y - r), n = ((int)(r * 2) + 2) / 8 + 1; float a[4] = { s.x, s.y, s.ang, s.P }, b[4] = { s.dx, s.dy, s.travel, s.speed }; memcpy(u.a, a, 16); memcpy(u.b, b, 16); u.i[0] = (int)floorf(s.x); u.i[1] = (int)floorf(s.y); u.i[2] = s.region; u.i[3] = s.tool; u.j[0] = x0; u.j[1] = y0; u.j[2] = s.seed;
+                int x0 = (int)floorf(s.x - r), y0 = (int)floorf(s.y - r), n = ((int)(r * 2) + 2) / 8 + 1; float a[4] = { s.x, s.y, s.ang, s.P }, b[4] = { s.dx, s.dy, s.travel, s.speed }; memcpy(u.a, a, 16); memcpy(u.b, b, 16); u.i[0] = (int)floorf(s.x); u.i[1] = (int)floorf(s.y); u.i[2] = s.region; u.i[3] = s.tool; u.j[0] = x0; u.j[1] = y0; u.j[2] = s.seed; if (!hairy) memcpy(&u.j[3], &s.pose.lean, 4);
                 vk.bind(c, vk.pStroke); vk.push(c, u); vkCmdDispatch(c, n, n, 1); Renderer::syncCS(c); touchBox(s.x, s.y, r); if (++steps % 6 == 0 && s.tool < T_RAG) capillary(c); continue;
             }
             Renderer::sync(c);
