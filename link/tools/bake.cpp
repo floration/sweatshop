@@ -2,7 +2,7 @@
 //   src\art.inc     tiles, sprites, palettes, paper frame and font as one packed blob (not committed)
 //   data\world.txt  the first world, put together from the packs' example layouts (only when it's missing)
 #include "img.h"
-#include "../src/project.h"
+#include "../src/kinds.h"
 #include <functional>
 static const std::string Z = "assets\\zink\\Legend_of_Zink_Asset_Pack\\", I = "assets\\ice\\LOZ_Ice_Zone_Asset_Pack_Update\\";
 static Project P; static FontArt F;
@@ -247,7 +247,10 @@ int main(int argc, char**) {
     sprites(); ownArt();
     printf("%d palettes, %d sprites\n", (int)P.pals.size(), (int)P.sprites.size());
     if (P.pals.size() > (size_t)PACK_PAL) { printf("bake: too many palettes\n"); return 1; }
-    if (!bakePacks()) return 1; if (P.pals.size() >= (size_t)PAL_MAX) { printf("bake: too many palettes\n"); return 1; }
+    if (!bakePacks()) return 1;
+    // developer tool: pictures of every sheet with a 16 px grid, thicker every 5 tiles
+    if (GetFileAttributesA("obj\\dump_sheets") != INVALID_FILE_ATTRIBUTES) { CreateDirectoryA("test_results", 0); for (int s = 0; s < SHEET_N; s++) for (int y = 0, j = 0; y < g_sheet[s].h; y += 400, j++) for (int x = 0, i = 0; x < g_sheet[s].w; x += 480, i++) savePNG(sf("test_results\\sheet_%02d_%d%d.png", s, i, j), g_sheet[s], x, y, std::min(480, g_sheet[s].w - x), std::min(400, g_sheet[s].h - y), 3, 16); }
+    if (P.pals.size() >= (size_t)PAL_MAX) { printf("bake: too many palettes\n"); return 1; }
     // paper frame: the 32px sheet's page with the folded corner, at 112,144
     Img fr; if (!loadPNG("uploads\\frames_1-bit.png", fr) && !loadPNG("assets\\frames_1-bit.png", fr)) { printf("bake: no frames_1-bit.png\n"); return 1; }
     for (int y = 0; y < 32; y++) for (int x = 0; x < 32; x++) { u32 c = fr.at(112 + x, 144 + y); F.paper[y * 32 + x] = c != CLEAR && lum(c) > 1200 ? 1 : 0; }

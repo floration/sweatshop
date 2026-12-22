@@ -14,7 +14,7 @@ typedef uint8_t u8; typedef uint16_t u16; typedef uint32_t u32;
 
 // ---- art: an 8x8 tile holds 0 (see-through) or 1-4 (a slot in its palette) ----
 struct Pal { u32 c[4] = { 0, 0, 0, 0 }; std::string name; bool dirty = false; };   // 0xRRGGBB
-struct Tile { u8 px[64] = {}; u16 pal = 0; u8 col = 0; bool dirty = false; };
+struct Tile { u8 px[64] = {}; u16 pal = 0; u8 col = 0, kind = 255; bool dirty = false; };   // kind: 255 is what kinds.h says
 struct SCell { u8 px[64] = {}; u16 pal = 0; };
 static const int PAL_MAX = 1000, PACK_PAL = 254;   // the later packs' palettes start at 254: worlds saved before them may hold their own up to 253
 struct Sprite {
@@ -29,10 +29,11 @@ struct Sprite {
 struct Sheet { const char* name; int first, cols, rows; };
 // tile 0 is "nothing"
 // new sheets go at the end, so the tile numbers in saved worlds stay right
-enum { SH_FIELD, SH_ICE, SH_EXTRA, SH_ISLE, SH_INDOOR, SH_MOVING, SH_GREEN, SH_GB200, SH_CABIN, SH_WOODS, SH_GOODS, SH_AGES, SH_AGEGB, SHEET_N };
+enum { SH_FIELD, SH_ICE, SH_EXTRA, SH_ISLE, SH_INDOOR, SH_MOVING, SH_GREEN, SH_GB200, SH_CABIN, SH_WOODS, SH_GOODS, SH_AGES, SH_AGEGB, SH_BASIC, SH_MEUS, SH_MONO, SH_SHADE, SHEET_N };
 static const Sheet SHEETS[SHEET_N] = { { "FIELD", 1, 100, 54 }, { "ICE", 5401, 80, 48 }, { "EXTRA", 9241, 32, 64 }, { "ISLE", 11289, 44, 40 }, { "INDOOR", 13049, 34, 42 }, { "MOVING", 14477, 16, 20 }, { "GREEN", 14797, 30, 88 },
-    { "GB200", 17437, 40, 40 }, { "CABIN", 19037, 50, 20 }, { "WOODS", 20037, 44, 34 }, { "GOODS", 21533, 42, 14 }, { "AGES", 22121, 50, 202 }, { "AGEGB", 32221, 48, 72 } };
-static const int TILE_N = 32221 + 48 * 72;
+    { "GB200", 17437, 40, 40 }, { "CABIN", 19037, 50, 20 }, { "WOODS", 20037, 44, 34 }, { "GOODS", 21533, 42, 14 }, { "AGES", 22121, 50, 202 }, { "AGEGB", 32221, 48, 72 },
+    { "BASIC", 35677, 20, 18 }, { "MEUS", 36037, 50, 24 }, { "MONO", 37237, 36, 16 }, { "SHADE", 37813, 12, 18 } };
+static const int TILE_N = 37813 + 12 * 18;
 static const int PIT_TILES = 9241 + 32 * 63;   // 16 pit tiles in the last row of EXTRA, by which sides are ground: 1 N, 2 S, 4 E, 8 W
 struct TileAnim { int first = 0, w = 1, h = 1, frames = 2, step = 1, delay = 12; };   // step: how many tile ids to the next frame
 
@@ -144,6 +145,7 @@ static std::string saveText(const Project& P) {
     for (auto& d : SETS) o += sf("set %s %.8g\n", d.key, (double)(P.set.*d.p));
     for (size_t i = 0; i < P.pals.size(); i++) if (P.pals[i].dirty) o += sf("pal %d %s %06X %06X %06X %06X\n", (int)i, enc(P.pals[i].name).c_str(), P.pals[i].c[0], P.pals[i].c[1], P.pals[i].c[2], P.pals[i].c[3]);
     for (size_t i = 0; i < P.tiles.size(); i++) if (P.tiles[i].dirty) o += sf("tile %d %d %d ", (int)i, P.tiles[i].pal, P.tiles[i].col) + pxText(P.tiles[i].px) + "\n";
+    for (size_t i = 0; i < P.tiles.size();) { size_t j = i; while (j < P.tiles.size() && P.tiles[j].kind == P.tiles[i].kind) j++; if (P.tiles[i].kind != 255) o += sf("kind %d %d %d\n", (int)i, (int)(j - i), P.tiles[i].kind); i = j; }
     for (auto& a : P.anims) o += sf("anim %d %d %d %d %d %d\n", a.first, a.w, a.h, a.frames, a.step, a.delay);
     for (auto& s : P.sprites) if (s.dirty) {
         o += sf("sprite %s %d %d %d %d %d %d %d", enc(s.name).c_str(), s.fw, s.fh, s.ox, s.oy, s.delay, (int)s.loop, s.frames);
@@ -183,6 +185,7 @@ static bool loadText(Project& P, const std::string& t) {
         if (k == "set" && w.size() > 2) { for (auto& d : SETS) if (w[1] == d.key) P.set.*d.p = std::min(d.hi, std::max(d.lo, (float)atof(w[2].c_str()))); }
         else if (k == "pal" && w.size() > 6) { int i = I(1); if (i < 0 || i >= PAL_MAX) continue; if (i >= (int)P.pals.size()) P.pals.resize(i + 1); P.pals[i].name = S(2); for (int c = 0; c < 4; c++) P.pals[i].c[c] = (u32)strtoul(w[3 + c].c_str(), 0, 16) & 0xFFFFFF; P.pals[i].dirty = true; }
         else if (k == "tile" && w.size() > 4) { int i = I(1); if (i < 1 || i >= (int)P.tiles.size()) continue; Tile& T = P.tiles[i]; T.pal = PN(2); T.col = U8(3) < C_N ? U8(3) : 0; pxRead(w[4], T.px); T.dirty = true; }
+        else if (k == "kind" && w.size() > 3) { for (int i = std::max(1, I(1)), e2 = std::min((int)P.tiles.size(), I(1) + std::min(TILE_N, I(2))); i < e2; i++) P.tiles[i].kind = U8(3); }
         else if (k == "anim" && w.size() > 6) { TileAnim a; a.first = I(1); a.w = std::max(1, I(2)); a.h = std::max(1, I(3)); a.frames = std::max(1, I(4)); a.step = I(5); a.delay = std::max(1, I(6)); P.anims.push_back(a); }
         else if (k == "sprite" && w.size() > 8) {
             Sprite s; s.name = S(1); s.fw = std::min(16, std::max(1, I(2))); s.fh = std::min(16, std::max(1, I(3))); s.ox = I(4); s.oy = I(5); s.delay = std::max(1, I(6)); s.loop = I(7) != 0; s.frames = std::min(64, std::max(1, I(8))); s.dirty = true;

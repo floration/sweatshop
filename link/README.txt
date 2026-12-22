@@ -60,7 +60,7 @@ THE DEV MAP
   Items are in src\items.h, their rooms in src\devmap.h. A new item without a room of its own gets an empty one.
 
 THE ISLAND AND THE GREEN PLACES
-  Five teleporter pads on DEV FIELD, just south of where you start, each with a pad to come back:
+  Six teleporter pads on DEV FIELD, just south of where you start, each with a pad to come back:
     ISLAND      100 x 56 tiles in one scrolling piece: desert, dark woods, a market, a castle on its own isle, purple
                 fields. All 32 doors open. Behind them are shops, a museum, a throne room, caves and five boss rooms.
                 The ALPACA STOPS are joined in a ring by pads. Bring the raft or the wings for the far bits and the
@@ -71,9 +71,21 @@ THE ISLAND AND THE GREEN PLACES
                 RUINS with a golem in them. Nothing in the shops can be bought yet; read what's on the counters.
     AGES COAST  in color: beach, meadows, a lake, sand bars to sail to, an old plaza with holes in its floor, and
                 the SUNKEN SHRINE behind the door in the cliff. Bring the raft or the wings.
-  These rooms are on maps 100 to 103 and are added to whatever world you have, saved ones too. Edit them like any
-  other. A deleted one comes back at the next start. They are put together in tools\packs_world.h and
-  tools\packs_more.h.
+    THE ARCHIVE a hall of pads. The top row leads to 14 galleries, one per kind of tile (walls take two), with every tile
+                of every pack laid out to walk round and collide with. The bottom row leads to scenes made of them:
+                  BIT TOWN         houses, a hedge maze, and a hole into the CRYSTAL CAVERN. Two houses are open:
+                                   GREEN MANOR (with an upstairs) and TIMBER HALL
+                  CRYSTAL CAVERN   a 35 x 35 cave after its pack's own map
+                  GIANT WOODS      trees you walk behind
+                  THE CRYPTS       the same stone in gray, blue, gold and red
+                  SHADE HALL       panels, pits and doorways in black and white
+                  AGES HARBOR      piers, ponds and paving. FOUR GREEN SHORE is the same idea in green
+                  PYRAMID FIELD    tombs, a keep, a row of everything else
+                  SKULL KEEP       a temple with two dungeons in it
+                  ICE HALLS        a palace, then GLITTER CAVE, FROST HALL and LEAF HALL
+  These rooms are on maps 100 to 104 and are added to whatever world you have, saved ones too. Edit them like any
+  other. A deleted one comes back at the next start. They are put together in tools\packs_world.h,
+  tools\packs_more.h and tools\scenes.h.
 
 GETTING AROUND
   Walk off the edge of a room and the screen slides to the next one. Doors close to a circle.
@@ -94,7 +106,10 @@ THE EDITOR (F1)
 
   WORLD     Layers GROUND, DETAIL and OVER (keys 1 2 3), COLLIDE (4) and OBJECTS (5).
             Tools: PEN (B), BOX (R), FILL (F), RUB (E), PAL (P: change only the palette).
-            Pick tiles from the sheets on the left, drag for a block. Right drag in the room picks up tiles.
+            Pick tiles on the left, drag for a block. Right drag in the room picks up tiles.
+            BY KIND puts all packs together on 13 pages: GROUND, WATER, PLANTS, CLIFFS, HOLES, HOUSES, FENCES,
+            WALLS, FLOORS, DECOR, THINGS, ITEMS and OTHER. BY PACK shows each pack's own sheet. Switching
+            keeps the tile you had. Gaps between things on a page leave the room as it was.
             X and Y mirror. AUTO WALLS sets the collision along with the tile. C shows collision, H a grid.
             Wheel zooms, middle drag or arrows pan, Home centers. Click a dimmed room to edit it.
             T starts playing right where the mouse is.
@@ -104,7 +119,8 @@ THE EDITOR (F1)
             The MAP number keeps separate places (outside, indoors, caves) apart.
   SPRITES   Every sprite and its frames. 4 colors per 8x8 tile plus see-through; keys 0 to 4 pick one.
             Add, copy, reorder, flip and shift frames, set the delay and the foot point, make new sprites.
-  TILES     Draw on the tile sheets, set each tile's usual collision, animate tiles.
+  TILES     Draw on the tile sheets, set each tile's usual collision, animate tiles. KIND moves the picked tiles to
+            another page; that is saved with the world. The built-in pages are in src\kinds.h.
   PALETTES  All palettes, 4 colors each. A change shows everywhere at once.
             WHOLE GAME PALETTE at the top recolors everything at once (see below).
   ACTORS    Kinds of people, enemies, items and props: sprites, behavior, speed, health, damage, usual line.
@@ -131,6 +147,8 @@ BUILDING
     200_GB_Zelda-Style_-_Tileset__Sprites_16x16.zip, gameboys_march_2k18.zip, Ages_Past_-_Land__Sea.zip,
     Ages_Past_-_Land__Sea_GBS_Optimizations.zip, Top-down_Gameboy_Asset_Pack.png, Tileset.png,
     RetroAdventure_PetricakeGames_PNG.png, ForestTiles.png
+  and for THE ARCHIVE, on top of all those, these four (the .rar is unpacked with the tar that comes with Windows):
+    GBStudioBasicTiles.zip, Meus_Tiles.zip, Unity_Black_White.zip, GB_Adventure_Environment_-_Demo.rar
   tools\bake.cpp turns them into src\art.inc and src\packs.inc. To look at new art first, make a file obj\look_only
   with lines like "3 uploads\Tileset.png" (zoom, then a png or a folder): the next build.bat only draws those with a
   16 px grid to test_results\look_*.png (tools\look.cpp). data\world.txt is only regenerated when it's missing.
@@ -140,4 +158,7 @@ CREDITS
   The island: the 8-bit adventure pack, after its own sample map. The green places: RPG fantasy tilesets and the
   Game Boy outdoor assets. MOSSWOOD: 200+ GB Zelda-Style, Top-down Gameboy Asset Pack, RetroAdventure by Petricake
   Games, ForestTiles, Tileset and gameboys march 2k18. AGES COAST: Ages Past - Land & Sea.
+  BIT TOWN: Bit Tiles by Marceles (https://marceles.itch.io/), CC BY 4.0, recolored to this game's greens.
+  CRYSTAL CAVERN and GIANT WOODS: Meus Tiles. The crypts: Unity Black White. SHADE HALL: GB Adventure Environment
+  (demo).
   Font: Zelda DX.

@@ -1,0 +1,95 @@
+#pragma once
+// What every tile of every pack is, so the editor can show all the ground, all the water, all the walls... together.
+// A sheet starts as one kind and the later entries paint over it. Positions are in 16 px tiles on the sheet (halves are 8 px).
+// A tile moved by hand in the editor's TILES tab carries its own kind, which is saved with the world.
+#include "project.h"
+enum { KD_GROUND, KD_WATER, KD_PLANTS, KD_CLIFFS, KD_HOLES, KD_HOUSES, KD_FENCES, KD_WALLS, KD_FLOORS, KD_DECOR, KD_THINGS, KD_ITEMS, KD_OTHER, KD_N };
+static const char* KIND_TAB[KD_N] = { "GROUND", "WATER", "PLANTS", "CLIFFS", "HOLES", "HOUSES", "FENCES", "WALLS", "FLOORS", "DECOR", "THINGS", "ITEMS", "OTHER" };
+static const char* KIND_TIP[KD_N] = { "Grass, sand, snow, dirt, paths", "Water, shores, waterfalls, ice, bridges", "Trees, bushes, flowers, logs, mushrooms", "Cliffs, rocks, cave mouths, crystals", "Pits and holes", "Houses, shops, temples, castles, roofs", "Fences, signs, posts, ladders", "Indoor and dungeon walls, doors, stairs, windows", "Indoor floors, patterns, carpets", "Furniture, rugs, banners", "Pots, chests, blocks, torches, statues, switches", "Tools, clothes, food, treasure", "Scraps, and the empty rows for your own tiles" };
+struct KindRect { u8 s; float x, y, w, h; u8 k; };
+#define G_ KD_GROUND
+#define W_ KD_WATER
+#define P_ KD_PLANTS
+#define C_ KD_CLIFFS
+#define H_ KD_HOLES
+#define B_ KD_HOUSES
+#define F_ KD_FENCES
+#define A_ KD_WALLS
+#define L_ KD_FLOORS
+#define D_ KD_DECOR
+#define T_ KD_THINGS
+#define I_ KD_ITEMS
+#define O_ KD_OTHER
+static const KindRect KINDS[] = {
+    { SH_FIELD, 0, 0, 50, 27, A_ }, { SH_FIELD, 0, 0, 10, 14, C_ }, { SH_FIELD, 7, 10, 1, 3, G_ }, { SH_FIELD, 6, 11, 1, 1, G_ }, { SH_FIELD, 5, 12, 2, 1, G_ }, { SH_FIELD, 8, 10, 2, 3, P_ }, { SH_FIELD, 0, 14, 3, 1, G_ }, { SH_FIELD, 3, 14, 2, 1, F_ }, { SH_FIELD, 5, 13, 3, 2, F_ }, { SH_FIELD, 8, 13, 5, 2, W_ },
+    { SH_FIELD, 10, 0, 16, 6, B_ }, { SH_FIELD, 17, 0, 4, 1, P_ }, { SH_FIELD, 11, 0, 1, 1, H_ }, { SH_FIELD, 21, 0, 1, 1, H_ }, { SH_FIELD, 22, 0, 1, 1, C_ }, { SH_FIELD, 23, 0, 1, 1, T_ }, { SH_FIELD, 24, 0, 2, 1, P_ }, { SH_FIELD, 17, 4, 2, 2, T_ }, { SH_FIELD, 26, 0, 3, 6, C_ }, { SH_FIELD, 29, 0, 3, 3, C_ }, { SH_FIELD, 29, 3, 1, 3, G_ }, { SH_FIELD, 30, 3, 2, 5, T_ }, { SH_FIELD, 31, 3, 1, 1, G_ }, { SH_FIELD, 31, 7, 1, 1, G_ },
+    { SH_FIELD, 10, 6, 4, 6, P_ }, { SH_FIELD, 14, 6, 7, 3, G_ }, { SH_FIELD, 14, 9, 2, 3, G_ }, { SH_FIELD, 21, 6, 4, 4, B_ }, { SH_FIELD, 25, 6, 1, 4, F_ }, { SH_FIELD, 26, 6, 2, 2, C_ }, { SH_FIELD, 28, 6, 2, 2, H_ }, { SH_FIELD, 26, 8, 4, 3, T_ }, { SH_FIELD, 21, 10, 5, 1, T_ }, { SH_FIELD, 16, 9, 3, 3, F_ }, { SH_FIELD, 19, 9, 1, 1, C_ }, { SH_FIELD, 19, 10, 1, 1, F_ }, { SH_FIELD, 19, 11, 1, 1, F_ }, { SH_FIELD, 15, 11, 1, 1, F_ }, { SH_FIELD, 20, 9, 1, 3, P_ }, { SH_FIELD, 10, 12, 3, 1, P_ }, { SH_FIELD, 13, 12, 8, 3, W_ },
+    { SH_FIELD, 21, 11, 3, 3, C_ }, { SH_FIELD, 24, 11, 1, 1, T_ }, { SH_FIELD, 24, 12, 1, 2, F_ }, { SH_FIELD, 25, 11, 1, 3, D_ }, { SH_FIELD, 0, 15, 21, 12, W_ }, { SH_FIELD, 42, 0, 2, 4, F_ }, { SH_FIELD, 41, 4, 3, 2, L_ }, { SH_FIELD, 32, 6, 8, 1, D_ }, { SH_FIELD, 42, 6, 2, 1, F_ }, { SH_FIELD, 30, 8, 2, 3, D_ }, { SH_FIELD, 32, 7, 12, 9, B_ }, { SH_FIELD, 42, 9, 1, 2, A_ }, { SH_FIELD, 43, 9, 1, 2, L_ }, { SH_FIELD, 42, 11, 2, 5, T_ },
+    { SH_FIELD, 30, 14, 2, 3, L_ }, { SH_FIELD, 32, 16, 9, 2, D_ }, { SH_FIELD, 32, 18, 7, 9, D_ }, { SH_FIELD, 30, 25, 6, 2, A_ }, { SH_FIELD, 38, 26, 3, 1, T_ }, { SH_FIELD, 42, 16, 4, 2, T_ }, { SH_FIELD, 41, 18, 5, 9, L_ }, { SH_FIELD, 46, 20, 4, 6, T_ }, { SH_FIELD, 48, 6, 2, 4, T_ },
+    { SH_ICE, 0, 0, 40, 24, A_ }, { SH_ICE, 0, 0, 10, 12, C_ }, { SH_ICE, 5, 10, 3, 2, G_ }, { SH_ICE, 8, 10, 2, 3, P_ }, { SH_ICE, 0, 12, 3, 1, P_ }, { SH_ICE, 3, 12, 1, 1, H_ }, { SH_ICE, 4, 12, 1, 1, C_ }, { SH_ICE, 5, 12, 1, 1, T_ }, { SH_ICE, 6, 12, 2, 1, P_ }, { SH_ICE, 10, 0, 6, 3, W_ }, { SH_ICE, 10, 3, 3, 3, C_ }, { SH_ICE, 13, 3, 3, 3, W_ }, { SH_ICE, 14, 6, 2, 2, W_ }, { SH_ICE, 16, 0, 7, 5, B_ }, { SH_ICE, 16, 5, 4, 2, T_ }, { SH_ICE, 16, 7, 3, 2, B_ }, { SH_ICE, 20, 5, 5, 3, L_ }, { SH_ICE, 19, 7, 1, 1, G_ }, { SH_ICE, 10, 6, 4, 4, P_ }, { SH_ICE, 14, 8, 1, 1, C_ }, { SH_ICE, 14, 9, 1, 1, F_ }, { SH_ICE, 15, 8, 1, 5, F_ }, { SH_ICE, 10, 10, 4, 3, F_ }, { SH_ICE, 14, 10, 1, 3, G_ }, { SH_ICE, 13, 12, 1, 1, G_ },
+    { SH_ICE, 16, 9, 3, 4, B_ }, { SH_ICE, 19, 8, 7, 5, B_ }, { SH_ICE, 26, 8, 3, 3, L_ }, { SH_ICE, 27, 11, 3, 3, L_ }, { SH_ICE, 26, 11, 1, 3, L_ }, { SH_ICE, 0, 13, 6, 6, C_ }, { SH_ICE, 3, 13, 3, 3, H_ }, { SH_ICE, 3, 16, 3, 3, T_ }, { SH_ICE, 0, 19, 2, 2, C_ }, { SH_ICE, 2, 19, 2, 2, H_ }, { SH_ICE, 4, 19, 2, 1, T_ }, { SH_ICE, 4, 20, 1, 1, T_ }, { SH_ICE, 5, 19, 1, 1, F_ }, { SH_ICE, 5, 20, 1, 1, G_ }, { SH_ICE, 0, 21, 6, 3, W_ }, { SH_ICE, 13, 19, 4, 1, D_ }, { SH_ICE, 18, 13, 4, 7, D_ }, { SH_ICE, 17, 19, 1, 1, L_ }, { SH_ICE, 16, 20, 5, 4, D_ }, { SH_ICE, 27, 14, 3, 10, F_ },
+    { SH_ICE, 30, 4, 7, 4, T_ }, { SH_ICE, 33, 8, 4, 2, T_ }, { SH_ICE, 33, 10, 2, 1, T_ }, { SH_ICE, 36, 10, 4, 7, L_ }, { SH_ICE, 34, 17, 2, 2, T_ }, { SH_ICE, 36, 17, 4, 4, T_ }, { SH_ICE, 30, 21, 4, 2, T_ },
+    { SH_EXTRA, 0, 0, 16, 32, O_ }, { SH_EXTRA, 0, 0, 4, 1, P_ }, { SH_EXTRA, 4, 0, 4, 1, T_ }, { SH_EXTRA, 8, 0, 4, 2, A_ }, { SH_EXTRA, 12, 0, 4, 1, T_ }, { SH_EXTRA, 0, 2, 2, 1, T_ }, { SH_EXTRA, 2, 2, 8, 1, H_ }, { SH_EXTRA, 10, 2, 4, 1, T_ }, { SH_EXTRA, 14, 2, 2, 1, A_ }, { SH_EXTRA, 0, 3, 16, 1, A_ }, { SH_EXTRA, 6, 3, 4, 1, T_ }, { SH_EXTRA, 10, 3, 2, 1, H_ }, { SH_EXTRA, 0, 4, 4, 1, A_ }, { SH_EXTRA, 4, 4, 12, 1, T_ }, { SH_EXTRA, 0, 5, 16, 2, T_ }, { SH_EXTRA, 0, 5, 2, 1, P_ }, { SH_EXTRA, 2, 5, 2, 1, F_ }, { SH_EXTRA, 4, 6, 8, 1, H_ },
+    { SH_EXTRA, 0, 7, 16, 2, A_ }, { SH_EXTRA, 0, 9, 16, 4, T_ }, { SH_EXTRA, 8, 9, 2, 1, P_ }, { SH_EXTRA, 12, 9, 4, 1, A_ }, { SH_EXTRA, 0, 10, 12, 1, A_ }, { SH_EXTRA, 12, 10, 2, 1, P_ }, { SH_EXTRA, 6, 11, 2, 1, F_ }, { SH_EXTRA, 0, 31.5f, 8, .5f, H_ },
+    { SH_ISLE, 0, 0, 22, 20, B_ }, { SH_ISLE, 0, 0, 5, 9, G_ }, { SH_ISLE, 5, 0, 2, 6, P_ }, { SH_ISLE, 7, 0, 1, 6, C_ }, { SH_ISLE, 7, 1, 1, 1, F_ }, { SH_ISLE, 7, 2, 1, 1, P_ }, { SH_ISLE, 7, 4, 1, 1, F_ }, { SH_ISLE, 7, 5, 1, 1, P_ }, { SH_ISLE, 8, 0, 3, 6, W_ }, { SH_ISLE, 11, 0, 2, 2, W_ }, { SH_ISLE, 11, 2, 2, 1, G_ }, { SH_ISLE, 11, 3, 2, 2, W_ }, { SH_ISLE, 13, 0, 2, 3, P_ }, { SH_ISLE, 13, 3, 1, 2, C_ }, { SH_ISLE, 14, 4, 1, 2, F_ }, { SH_ISLE, 21, 2, 1, 3, F_ }, { SH_ISLE, 3, 6, 2, 3, P_ }, { SH_ISLE, 5, 6, 3, 1, W_ }, { SH_ISLE, 5, 7, 1, 1, W_ }, { SH_ISLE, 6, 7, 1, 1, G_ }, { SH_ISLE, 7, 7, 1, 1, C_ }, { SH_ISLE, 5, 8, 2, 1, G_ }, { SH_ISLE, 7, 8, 2, 1, F_ },
+    { SH_ISLE, 8, 6, 2, 2, W_ }, { SH_ISLE, 9, 8, 1, 1, G_ }, { SH_ISLE, 10, 6, 5, 3, G_ }, { SH_ISLE, 18, 7, 1, 2, T_ }, { SH_ISLE, 19, 8, 1, 1, T_ }, { SH_ISLE, 20, 8, 1, 1, G_ }, { SH_ISLE, 18, 9, 3, 2, G_ }, { SH_ISLE, 19, 11, 2, 2, F_ }, { SH_ISLE, 20, 13, 1, 1, F_ }, { SH_ISLE, 17, 12, 2, 1, G_ }, { SH_ISLE, 0, 9, 9, 4, C_ }, { SH_ISLE, 0, 13, 1, 1, C_ }, { SH_ISLE, 1, 13, 3, 2, F_ }, { SH_ISLE, 6, 12, 3, 3, G_ }, { SH_ISLE, 9, 9, 5, 9, H_ }, { SH_ISLE, 14, 9, 1, 3, T_ }, { SH_ISLE, 13, 11, 2, 1, T_ }, { SH_ISLE, 14, 14, 3, 2, C_ }, { SH_ISLE, 17, 15, 2, 1, G_ }, { SH_ISLE, 19, 15, 1, 1, T_ }, { SH_ISLE, 14, 16, 1, 2, P_ }, { SH_ISLE, 18, 16, 1, 2, P_ }, { SH_ISLE, 0, 18, 4, 1, P_ }, { SH_ISLE, 4, 18, 5, 1, T_ }, { SH_ISLE, 15, 18, 3, 1, T_ },
+    { SH_INDOOR, 0, 0, 17, 21, A_ }, { SH_INDOOR, 0, 0, 2, 3, L_ }, { SH_INDOOR, 2, 0, 6, 3, H_ }, { SH_INDOOR, 7, 1, 1, 1, W_ }, { SH_INDOOR, 8, 0, 4, 1, T_ }, { SH_INDOOR, 8, 1, 2, 2, W_ }, { SH_INDOOR, 10, 1, 2, 2, T_ }, { SH_INDOOR, 15, 2, 1, 1, L_ }, { SH_INDOOR, 16, 2, 1, 2, D_ }, { SH_INDOOR, 8, 3, 1, 3, T_ }, { SH_INDOOR, 9, 3, 7, 1, L_ }, { SH_INDOOR, 10, 3, 2, 1, T_ }, { SH_INDOOR, 9, 4, 1, 1, F_ }, { SH_INDOOR, 10, 4, 3, 1, D_ }, { SH_INDOOR, 13, 4, 4, 1, L_ }, { SH_INDOOR, 9, 5, 2, 1, T_ }, { SH_INDOOR, 11, 5, 6, 2, D_ }, { SH_INDOOR, 0, 6, 10, 3, L_ }, { SH_INDOOR, 2, 6, 6, 3, H_ }, { SH_INDOOR, 7, 8, 1, 1, L_ }, { SH_INDOOR, 10, 6, 6, 3, H_ }, { SH_INDOOR, 15, 7, 2, 3, D_ },
+    { SH_INDOOR, 3, 11, 1, 1, L_ }, { SH_INDOOR, 0, 12, 2, 3, L_ }, { SH_INDOOR, 5, 12, 2, 3, L_ }, { SH_INDOOR, 7, 12, 6, 3, H_ }, { SH_INDOOR, 12, 13, 1, 1, L_ }, { SH_INDOOR, 13, 12, 3, 8, D_ }, { SH_INDOOR, 0, 18, 6, 3, H_ }, { SH_INDOOR, 5, 19, 1, 2, L_ }, { SH_INDOOR, 11, 19, 2, 2, L_ },
+    { SH_MOVING, 0, 0, 8, 6, W_ }, { SH_MOVING, 0, 6, 8, 4, P_ },
+    { SH_GREEN, 0, 0, 15, 44, O_ }, { SH_GREEN, 0, 0, 3, 2, G_ }, { SH_GREEN, 3, 0, 3, 2, C_ }, { SH_GREEN, 6, 0, 7, 2, B_ }, { SH_GREEN, 13, 0, 2, 4, H_ }, { SH_GREEN, 0, 2, 5, 4, P_ }, { SH_GREEN, 5, 2, 8, 3, G_ }, { SH_GREEN, 13, 4, 2, 8, P_ }, { SH_GREEN, 7, 5, 6, 2, L_ }, { SH_GREEN, 4, 5, 3, 2, F_ }, { SH_GREEN, 4, 7, 2, 2.5f, F_ }, { SH_GREEN, 0, 6, 4, 3.5f, C_ }, { SH_GREEN, 6, 7, 2, 2, A_ }, { SH_GREEN, 6, 9, 2, 3, L_ }, { SH_GREEN, 8, 7, 5, 5, G_ }, { SH_GREEN, 12, 10, 1, 2, T_ }, { SH_GREEN, 0, 9.5f, 6, 2.5f, G_ }, { SH_GREEN, 0, 12, 15, 2, L_ },
+    { SH_GREEN, 0, 14, 4, 2.5f, G_ }, { SH_GREEN, 4, 14, 6, 2.5f, B_ }, { SH_GREEN, 10, 14, 2, 1.5f, T_ }, { SH_GREEN, 10, 15.5f, 2, 2.5f, A_ }, { SH_GREEN, 0, 16.5f, 2, 1.5f, G_ }, { SH_GREEN, 2, 16.5f, 6.5f, 1.5f, F_ }, { SH_GREEN, 8.5f, 17, 2.5f, 2, D_ }, { SH_GREEN, 0, 18, 4, 3, G_ }, { SH_GREEN, 4, 18, 2, 3, P_ }, { SH_GREEN, 6, 18, 2.5f, 3, T_ }, { SH_GREEN, 7.5f, 18, 1, 1, C_ }, { SH_GREEN, 8.5f, 19, 3.5f, 2, A_ }, { SH_GREEN, 0, 21, 6, 1.5f, P_ }, { SH_GREEN, 1, 21, 3, 1.5f, C_ }, { SH_GREEN, 6, 21, 6, 1.5f, T_ }, { SH_GREEN, 0, 22.5f, 11, 6, D_ }, { SH_GREEN, 3, 27, 6, 1.5f, A_ }, { SH_GREEN, 9, 25, 2, 3.5f, A_ }, { SH_GREEN, 0, 28.5f, 11, .5f, L_ },
+    { SH_GREEN, 0, 40, 4, 3, C_ }, { SH_GREEN, 4, 40, 10, 1, P_ }, { SH_GREEN, 0, 43, 4, 1, G_ }, { SH_GREEN, 4, 43, 4, 1, F_ }, { SH_GREEN, 8, 43, 4, 1, T_ },
+    { SH_GB200, 0, 0, 20, 20, T_ }, { SH_GB200, 0, 0, 5, 2, L_ }, { SH_GB200, 5, 0, 6, 2, A_ }, { SH_GB200, 11, 0, 3, 4, A_ }, { SH_GB200, 14, 0, 3, 3, L_ }, { SH_GB200, 17, 0, 3, 6, F_ }, { SH_GB200, 0, 2, 7, 2, G_ }, { SH_GB200, 7, 2, 4, 2, A_ }, { SH_GB200, 0, 4, 2, 3, A_ }, { SH_GB200, 2, 4, 4, 1, H_ }, { SH_GB200, 6, 4, 3, 1, P_ }, { SH_GB200, 9, 4, 8, 2, A_ }, { SH_GB200, 14, 3, 3, 1, A_ }, { SH_GB200, 1, 5, 8, 1, P_ }, { SH_GB200, 1, 6, 4, 1, F_ }, { SH_GB200, 5, 6, 5, 1, L_ }, { SH_GB200, 8, 7, 2, 4, L_ }, { SH_GB200, 0, 7, 4, 3, G_ }, { SH_GB200, 4, 7, 4, 4, H_ }, { SH_GB200, 12, 7, 3, 3, P_ }, { SH_GB200, 16, 7, 1, 5, P_ }, { SH_GB200, 17, 6, 3, 2, A_ },
+    { SH_GB200, 17, 8, 3, 4, F_ }, { SH_GB200, 17, 11, 1, 1, A_ }, { SH_GB200, 0, 10, 4, 4, F_ }, { SH_GB200, 13, 11, 4, 2, P_ }, { SH_GB200, 0, 14, 4, 2, L_ }, { SH_GB200, 4, 14, 5, 6, I_ }, { SH_GB200, 9, 14, 4, 4, A_ }, { SH_GB200, 13, 14, 4, 1, F_ }, { SH_GB200, 17, 14, 3, 2, D_ }, { SH_GB200, 0, 16, 3, 4, D_ }, { SH_GB200, 13, 16, 7, 4, D_ }, { SH_GB200, 9, 18, 3, 2, F_ }, { SH_GB200, 12, 19, 2, 1, F_ },
+    { SH_CABIN, 0, 0, 25, 10, B_ }, { SH_CABIN, 15, 0, 5.5f, 3, P_ }, { SH_CABIN, 20.5f, 0, 2, 2, H_ }, { SH_CABIN, 22.5f, 0, 2.5f, 3, G_ }, { SH_CABIN, 0, 3.5f, 10, 4.5f, D_ }, { SH_CABIN, 11.5f, 4, 2, 2, L_ }, { SH_CABIN, 11.5f, 6.5f, 1.5f, 1, L_ }, { SH_CABIN, 14, 3.5f, 2.5f, 1.5f, T_ }, { SH_CABIN, 16.5f, 3.5f, 2, 1, A_ }, { SH_CABIN, 18.5f, 3.5f, 2, 1, P_ }, { SH_CABIN, 20.5f, 3.5f, 2, 2, F_ }, { SH_CABIN, 16.5f, 4.5f, 4, 1, G_ }, { SH_CABIN, 0, 6.5f, 2, 1.5f, H_ }, { SH_CABIN, 2.5f, 6.5f, 1, 1, L_ }, { SH_CABIN, 6, 7.5f, 1.5f, 1.5f, H_ }, { SH_CABIN, 7.5f, 7.5f, 2, 2.5f, A_ }, { SH_CABIN, 10, 8.5f, 1, 1.5f, C_ }, { SH_CABIN, 13.5f, 6, 2.5f, 4, H_ }, { SH_CABIN, 16.5f, 5.5f, 4, 3, L_ },
+    { SH_WOODS, 0, 0, 22, 17, G_ }, { SH_WOODS, 0, 0, 6, 4, P_ }, { SH_WOODS, 0, 0, 1, 1, G_ }, { SH_WOODS, 0, 3, 1, 1, C_ }, { SH_WOODS, 6, 0, 5, 3, F_ }, { SH_WOODS, 11, 3, 1, 1, H_ }, { SH_WOODS, 3, 4, 3, 3, H_ }, { SH_WOODS, 6, 4, 6, 3, C_ }, { SH_WOODS, 0, 7, 1, 3, P_ }, { SH_WOODS, 2, 8, 1, 1, C_ }, { SH_WOODS, 4, 8, 1, 1, C_ }, { SH_WOODS, 6, 7, 6, 3, P_ }, { SH_WOODS, 12, 0, 4, 3, P_ }, { SH_WOODS, 16, 0, 2.5f, 3, C_ }, { SH_WOODS, 18.5f, 0, 2.5f, 3.5f, P_ }, { SH_WOODS, 12, 3, 2.5f, 4, P_ }, { SH_WOODS, 12, 4.5f, 1.5f, 1, C_ }, { SH_WOODS, 14, 3.5f, 1.5f, 3, G_ }, { SH_WOODS, 15.5f, 3, 3, 2, W_ }, { SH_WOODS, 18.5f, 3.5f, 2.5f, 3, P_ }, { SH_WOODS, 15, 6, 2.5f, 2, P_ }, { SH_WOODS, 17.5f, 6, 4, 2.5f, C_ },
+    { SH_WOODS, 0, 10, 3, 3, P_ }, { SH_WOODS, 7, 10, 3, 3, P_ }, { SH_WOODS, 10, 10, 3, 3, B_ }, { SH_WOODS, 13, 10, 1, 1, A_ }, { SH_WOODS, 14, 10, 2, 1, D_ }, { SH_WOODS, 16, 10, 1, 1, T_ }, { SH_WOODS, 17, 10, 1, 1, C_ }, { SH_WOODS, 18, 10, 1, 1, F_ }, { SH_WOODS, 13, 11, 2, 2, B_ }, { SH_WOODS, 15, 11, 2, 2, P_ }, { SH_WOODS, 17, 11, 1, 2, T_ }, { SH_WOODS, 18, 11, 1, 2, D_ }, { SH_WOODS, 0, 13, 2, 3, P_ }, { SH_WOODS, 2, 13, 2, 2, C_ }, { SH_WOODS, 4, 13, 3, 3, C_ }, { SH_WOODS, 7, 13, 2, 2, H_ }, { SH_WOODS, 7, 15, 1, 1, A_ }, { SH_WOODS, 8, 15, 1, 1, P_ }, { SH_WOODS, 9, 13, 3, 3, C_ }, { SH_WOODS, 12, 13, 1, 2, T_ }, { SH_WOODS, 13, 13, 2, 2, B_ }, { SH_WOODS, 15, 13, 2, 2, P_ }, { SH_WOODS, 17, 13, 2, 2, T_ }, { SH_WOODS, 12, 15, 4, 1, P_ }, { SH_WOODS, 16, 15, 3, 1, F_ },
+    { SH_GOODS, 0, 0, 21, 7, I_ }, { SH_GOODS, 0, 0, 7, 7, L_ }, { SH_GOODS, 3, 0, 4, 4, A_ }, { SH_GOODS, 0, 3, 3, 3, A_ },
+    { SH_AGES, 0, 0, 25, 75, W_ }, { SH_AGES, 1, 26, 13, 5, G_ }, { SH_AGES, 11, 32, 5, 3, G_ }, { SH_AGES, 0, 37, 22, 4, C_ }, { SH_AGES, 1, 47, 11, 4, C_ }, { SH_AGES, 0, 75, 25, 26, L_ }, { SH_AGES, 1, 79, 4, 4, C_ }, { SH_AGES, 15, 85, 10, 16, G_ }, { SH_AGES, 15, 84, 4, 1, H_ }, { SH_AGES, 0, 89, 15, 9, G_ },
+    { SH_AGEGB, 0, 0, 24, 36, W_ }, { SH_AGEGB, 0, 13.5f, 12, 4, G_ }, { SH_AGEGB, 13, 13, 9, 3, C_ }, { SH_AGEGB, 0, 21, 24, 8, L_ }, { SH_AGEGB, 0, 21.5f, 3, 3, C_ }, { SH_AGEGB, 3, 21, 1, 1, C_ }, { SH_AGEGB, 6, 25, 9, 3, G_ }, { SH_AGEGB, 15, 29, 4, 1, H_ }, { SH_AGEGB, 0, 28.5f, 9.5f, 4, G_ },
+    { SH_BASIC, 0, 0, 10, 9, G_ }, { SH_BASIC, 0, 0, 4.5f, 4, G_ }, { SH_BASIC, 4.5f, 0, 2, 2, G_ }, { SH_BASIC, 6.5f, 0, 1, 1, T_ }, { SH_BASIC, 6.5f, 1, 2.5f, 2, F_ }, { SH_BASIC, 4, 2.5f, 2, 2, C_ }, { SH_BASIC, 6, 2.5f, .5f, 1, P_ }, { SH_BASIC, 6, 3.5f, 1, 1, T_ }, { SH_BASIC, 0, 4, 1, 1, C_ }, { SH_BASIC, 2, 4, 1, 1.5f, T_ }, { SH_BASIC, 3, 4.5f, 4, 1, P_ }, { SH_BASIC, 7, 3, 2.5f, 6, B_ }, { SH_BASIC, 0, 6, 6, 2, P_ }, { SH_BASIC, 6, 4.5f, 1, 3, P_ }, { SH_BASIC, 0, 8, 1, 1, F_ }, { SH_BASIC, 1, 8.5f, 1.5f, .5f, P_ }, { SH_BASIC, 6.5f, 8.5f, .5f, .5f, G_ },
+    { SH_MEUS, 0, 0, 25, 12, C_ }, { SH_MEUS, 0, 0, 15, 7.5f, P_ }, { SH_MEUS, 15, 5, 2.5f, 2.5f, A_ }, { SH_MEUS, 0, 7.5f, 4, 1.5f, W_ }, { SH_MEUS, 0, 10, 1, 1, H_ },
+    { SH_MONO, 0, 0, 18, 8, A_ }, { SH_MONO, 0, 0, 8, 2, L_ }, { SH_MONO, 1, 2, 2, 1, L_ }, { SH_MONO, 3, 2, 1, 2, T_ }, { SH_MONO, 8, 0, 1, 2, T_ }, { SH_MONO, 10, 0, 1, 2, T_ }, { SH_MONO, 7, 2, 1, 1, H_ }, { SH_MONO, 8, 3, 2, 1, L_ }, { SH_MONO, 13, 0, 2, 2, L_ }, { SH_MONO, 15, 0, 1.5f, 2, F_ }, { SH_MONO, 14, 2, 1, 1, H_ }, { SH_MONO, 15, 3, 2, 1, L_ }, { SH_MONO, 17, 0, 1, 4, T_ }, { SH_MONO, 0, 4, 4.5f, 2.5f, L_ }, { SH_MONO, 4.5f, 4, 3, 3.5f, T_ }, { SH_MONO, 7.5f, 4, 2.5f, 2.5f, L_ }, { SH_MONO, 12, 4, 1.5f, 3.5f, T_ },
+    { SH_SHADE, 0, 0, 6, 9, A_ }, { SH_SHADE, 0, 0, 3, 5, L_ }, { SH_SHADE, 0, 5, 1, 1, G_ }, { SH_SHADE, 3, 3, 3, 3, H_ },
+};
+#undef G_
+#undef W_
+#undef P_
+#undef C_
+#undef H_
+#undef B_
+#undef F_
+#undef A_
+#undef L_
+#undef D_
+#undef T_
+#undef I_
+#undef O_
+static const int KINDS_N = sizeof KINDS / sizeof KINDS[0];
+// which entry each tile falls under
+static const std::vector<u16>& kindOwner() {
+    static std::vector<u16> v; if (!v.empty()) return v; v.assign(TILE_N, 0);
+    for (int i = 0; i < KINDS_N; i++) { const KindRect& r = KINDS[i]; const Sheet& S = SHEETS[r.s]; int x0 = (int)(r.x * 2), y0 = (int)(r.y * 2), x1 = std::min(S.cols, (int)((r.x + r.w) * 2)), y1 = std::min(S.rows, (int)((r.y + r.h) * 2)); for (int y = y0; y < y1; y++) for (int x = x0; x < x1; x++) v[S.first + y * S.cols + x] = (u16)i; }
+    return v;
+}
+static int kindOf(const Project& P, int t) { return P.tiles[t].kind < KD_N ? P.tiles[t].kind : KINDS[kindOwner()[t]].k; }
+
+// ---- a page: all the tiles of one kind, pack by pack ----
+struct KindPage { int cols = 0, rows = 0, kind = -1, ver = -1, wide = 0; std::vector<u16> t; std::vector<std::pair<int, int>> names; };   // names: row, sheet
+static bool blankIn(const Project& P, int t) { for (u8 v : P.tiles[t].px) if (v) return false; return true; }
+// wide: how many cells to a row. gap: cells left free round each piece. mine: with EXTRA's empty rows, which are there to be drawn on
+static void layPage(const Project& P, KindPage& G, int kind, int wide, int gap, bool mine) {
+    G = KindPage(); G.kind = kind; G.wide = wide; G.cols = wide; const std::vector<u16>& own = kindOwner(); struct Piece { int x0, y0, x1, y1; std::vector<int> t; }; int top = 0; std::vector<std::vector<u16>> rows;
+    auto put = [&](int x, int y, u16 t) { while ((int)rows.size() <= y) rows.push_back({}); if ((int)rows[y].size() <= x) rows[y].resize(x + 1, 0); rows[y][x] = t; };
+    for (int s = 0; s < SHEET_N; s++) {
+        const Sheet& S = SHEETS[s]; std::vector<u8> in((size_t)S.cols * S.rows); bool any = false; for (size_t i = 0; i < in.size(); i++) { int t = S.first + (int)i; in[i] = kindOf(P, t) == kind && ((mine && s == SH_EXTRA) || !blankIn(P, t)); any |= in[i] != 0; } if (!any) continue;
+        // things that touch on the sheet stay together
+        std::vector<Piece> ps; for (int i = 0; i < (int)in.size(); i++) { if (in[i] != 1) continue; Piece p{ 9999, 9999, 0, 0, {} }; std::vector<int> q{ i }; in[i] = 2; int o = P.tiles[S.first + i].kind == 255 ? own[S.first + i] : -1;
+            while (!q.empty()) { int k = q.back(); q.pop_back(); int x = k % S.cols, y = k / S.cols; p.t.push_back(k); p.x0 = std::min(p.x0, x); p.y0 = std::min(p.y0, y); p.x1 = std::max(p.x1, x); p.y1 = std::max(p.y1, y); for (int b = -1; b <= 1; b++) for (int a = -1; a <= 1; a++) { int xx = x + a, yy = y + b; if (xx < 0 || yy < 0 || xx >= S.cols || yy >= S.rows) continue; int n = yy * S.cols + xx; if (in[n] == 1 && (P.tiles[S.first + n].kind == 255 ? own[S.first + n] : -1) == o) { in[n] = 2; q.push_back(n); } } }
+            p.x0 &= ~1; p.y0 &= ~1; p.x1 |= 1; p.y1 |= 1; ps.push_back(p); }
+        // rows of them, tall ones first, under the pack's name
+        std::stable_sort(ps.begin(), ps.end(), [](const Piece& a, const Piece& b) { return a.y1 - a.y0 > b.y1 - b.y0; }); G.names.push_back({ top, s }); top += 2 + gap; int x = 0, line = 0;
+        for (auto& p : ps) { int w = p.x1 - p.x0 + 1, h = p.y1 - p.y0 + 1; if (x && x + w > wide) { top += line + gap; x = line = 0; } for (int k : p.t) put(x + k % S.cols - p.x0, top + k / S.cols - p.y0, (u16)(S.first + k)); G.cols = std::max(G.cols, x + w); x += w + gap; line = std::max(line, h); } top += line + gap;
+    }
+    G.rows = std::max(top, 2); G.t.assign((size_t)G.cols * G.rows, 0); for (int y = 0; y < (int)rows.size() && y < G.rows; y++) std::copy(rows[y].begin(), rows[y].end(), G.t.begin() + (size_t)y * G.cols);
+}

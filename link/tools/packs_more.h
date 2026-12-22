@@ -25,7 +25,7 @@ static bool moreSheets() {
     std::set<u32> gc; addColors(g_sheet[SH_GREEN], gc); for (int s : { SH_GB200, SH_CABIN, SH_WOODS, SH_GOODS, SH_AGEGB }) recolor(g_sheet[s], gc);
     static const char* N[6] = { "GB 200", "CABIN", "WOODS", "GOODS", "AGES", "AGES GB" }; for (int i = 0; i < 6; i++) bakeSheet(SH_GB200 + i, N[i]);
     // collision: mostly light or middle green is ground, black is a hole; on AGES water is water and the rest ground
-    for (int s = SH_GB200; s < SHEET_N; s++) for (int y = 0; y < SHEETS[s].rows * 8; y += 8) for (int x = 0; x < SHEETS[s].cols * 8; x += 8) {
+    for (int s = SH_GB200; s <= SH_AGEGB; s++) for (int y = 0; y < SHEETS[s].rows * 8; y += 8) for (int x = 0; x < SHEETS[s].cols * 8; x += 8) {
         int lo = 0, dk = 0, wa = 0, n = 0; for (int i = 0; i < 64; i++) { u32 c = g_sheet[s].at(x + i % 8, y + i / 8); if (c == CLEAR) continue; n++; int l = lum(c); lo += l > 1200; dk += l < 400; wa += c == 0x1E7AA1 || c == 0x155773; }
         P.tiles[tileId(s, x, y)].col = (u8)(!n ? C_OPEN : s == SH_AGES ? (wa > n / 2 ? C_WATER : dk > 44 ? C_PIT : C_OPEN) : dk > 52 ? C_PIT : lo > n * 3 / 4 && dk < 12 ? C_OPEN : C_SOLID); }
     rect(SH_AGES, 176, 592, 208, 64, C_SOLID); rect(SH_GOODS, ITEMS_X, 0, 224, 112, C_SOLID); r16(SH_GB200, 0, 0, 5, 7, C_OPEN); r16(SH_GB200, 5, 2, 2, 2, C_OPEN); r16(SH_GB200, 7, 2, 3, 2, C_OPEN); r16(SH_GB200, 5, 6, 5, 1, C_OPEN); r16(SH_GB200, 8, 7, 2, 4, C_OPEN); rect(SH_CABIN, 184, 64, 32, 32, C_OPEN);
@@ -143,8 +143,8 @@ static void mosswood() {
       gb(h, 16, 13, 1, 1, 1, 1); gb(h, 17, 13, 1, 1, 30, 1); gb(h, 13, 15, 1, 1, 14, 1); gb(h, 13, 15, 1, 1, 18, 1); gb(h, 14, 6, 1, 1, 1, 3); gb(h, 14, 6, 1, 1, 30, 3); gb(h, 15, 14, 1, 1, 18, 13); h.sign(18, 13, "Here lies the last person who read this sign.");
       h.who("GREEN GOLEM", 16, 3); h.who("GREEN BONES", 3, 10); h.who("GREEN BONES", 28, 10); h.who("GREEN KNIGHT", 9, 13); h.who("GREEN GHOST", 24, 13); h.who("GREEN BAT", 7, 7); h.who("GREEN BAT", 25, 7); for (int x : { 2, 3, 28, 29 }) h.who("GREEN GEM", x, 1); h.who("CHEESE", 15, 1); h.who("BREAD", 17, 1); h.out(16, 480, 366); h.done(); }
 }
-static void moreRooms() {
-    if (!moreSheets()) return;
+static bool moreRooms() {
+    if (!moreSheets()) return false;
     for (auto& q : { std::pair<const char*, const char*>("GREEN LASS", "ISLE LASS"), { "GREEN MONK", "ISLE MONK" }, { "GREEN GUARD", "ISLE GUARD G" }, { "GREEN RABBIT", "BROWN RABBIT" }, { "GREEN MAID", "ISLE MOTHER" }, { "GREEN TEEN", "ISLE TEEN" }, { "GREEN WITCH", "ISLE OLD LADY" }, { "GREEN BLOB", "GREEN SLIME" }, { "GREEN SPIDER", "BLUE SPIDER" }, { "GREEN BAT", "BATSEYE" }, { "GREEN GHOST", "PHANTOM" }, { "GREEN BONES", "SKELETON" }, { "GREEN KNIGHT", "SKELLY KNIGHT" }, { "GREEN GOLEM", "GOLEM" } }) greenActor(q.first, q.second);
-    goodsActors(); mosswood(); coast();
+    goodsActors(); mosswood(); coast(); return true;
 }

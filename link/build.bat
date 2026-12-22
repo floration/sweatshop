@@ -10,7 +10,14 @@ rem so uploads\, assets\ and the baked src\art.inc are all in .gitignore.
 if not exist assets mkdir assets
 if not exist assets\zink if exist uploads\Legend_of_Zink_Asset_Pack.zip powershell -NoProfile -Command "Expand-Archive -Force -LiteralPath 'uploads\Legend_of_Zink_Asset_Pack.zip' -DestinationPath 'assets\zink'"
 if not exist assets\ice if exist uploads\LOZ_Ice_Zone_Update.zip powershell -NoProfile -Command "Expand-Archive -Force -LiteralPath 'uploads\LOZ_Ice_Zone_Update.zip' -DestinationPath 'assets\ice'"
-for %%z in (8bitadventure RPG_fantasy_tilesets gb_assets gameboys_march_2k18 200_GB_Zelda-Style_-_Tileset__Sprites_16x16 Ages_Past_-_Land__Sea Ages_Past_-_Land__Sea_GBS_Optimizations) do if not exist assets\%%z if exist uploads\%%z.zip powershell -NoProfile -Command "Expand-Archive -Force -LiteralPath 'uploads\%%z.zip' -DestinationPath 'assets\%%z'"
+for %%z in (8bitadventure RPG_fantasy_tilesets gb_assets gameboys_march_2k18 200_GB_Zelda-Style_-_Tileset__Sprites_16x16 Ages_Past_-_Land__Sea Ages_Past_-_Land__Sea_GBS_Optimizations GBStudioBasicTiles Meus_Tiles Unity_Black_White) do if not exist assets\%%z if exist uploads\%%z.zip powershell -NoProfile -Command "Expand-Archive -Force -LiteralPath 'uploads\%%z.zip' -DestinationPath 'assets\%%z'"
+rem one file in there has a letter in its name that plain file functions trip over
+if exist assets\Meus_Tiles if not exist assets\Meus_Tiles\untitled3.png powershell -NoProfile -Command "Get-ChildItem 'assets\Meus_Tiles\sem*.png' | Select-Object -First 1 | ForEach-Object { [IO.File]::Copy($_.FullName, (Join-Path $_.DirectoryName 'untitled3.png')) }"
+rem the one .rar: the tar that comes with Windows 10 and later reads those
+if not exist assets\GB_Adventure_Environment_-_Demo if exist uploads\GB_Adventure_Environment_-_Demo.rar (
+  mkdir assets\GB_Adventure_Environment_-_Demo
+  "%SystemRoot%\System32\tar.exe" -xf uploads\GB_Adventure_Environment_-_Demo.rar -C assets\GB_Adventure_Environment_-_Demo || (rmdir assets\GB_Adventure_Environment_-_Demo & echo NOTE: could not unpack the .rar)
+)
 set "PACKS="
 if exist assets\zink if exist assets\ice if exist uploads\frames_1-bit.png if exist uploads\Zeldadx.fon set "PACKS=1"
 if not defined PACKS if not exist src\art.inc (echo BUILD FAILED: the art is missing. Put the two asset pack zips, frames_1-bit.png and Zeldadx.fon in uploads\ - see README.txt & exit /b 1)
@@ -65,7 +72,7 @@ copy /y link.exe link_prebuilt.exe >nul || (echo BUILD FAILED: could not copy to
 if exist obj\autotest (
   rem developer self test, five independent parts at once. The full path matters: plain link.exe can be Microsoft's linker
   if exist test_results\log_*.txt del test_results\log_*.txt
-  powershell -NoProfile -Command "$p = 'play','items','isle','rooms','edit','fuzz','mash','hops','window' | %% { Start-Process '%~dp0link.exe' ('--shots ' + $_) -PassThru }; $p | Wait-Process -Timeout 120 -ErrorAction SilentlyContinue; $p | ? { !$_.HasExited } | %% { 'TIMED OUT'; $_.Kill() }; Get-ChildItem test_results\log_*.txt | %% { '== ' + $_.Name; Get-Content $_ | ? { $_ -notmatch '^ok     |^ok     and' } }"
+  powershell -NoProfile -Command "$p = 'play','items','isle','rooms','kinds','edit','fuzz','mash','hops','window' | %% { Start-Process '%~dp0link.exe' ('--shots ' + $_) -PassThru }; $p | Wait-Process -Timeout 120 -ErrorAction SilentlyContinue; $p | ? { !$_.HasExited } | %% { 'TIMED OUT'; $_.Kill() }; Get-ChildItem test_results\log_*.txt | %% { '== ' + $_.Name; Get-Content $_ | ? { $_ -notmatch '^ok     |^ok     and' } }"
 )
 echo BUILD OK
 exit /b 0

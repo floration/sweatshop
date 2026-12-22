@@ -1,10 +1,12 @@
 #pragma once
 // The dev editor (F1): world, room map, sprites, tiles, palettes, actors and settings. It changes P directly;
 // Ctrl+S writes link_world.txt next to the exe and the game loads that in place of the built-in world.
+#include "kinds.h"
 enum { T_WORLD, T_MAP, T_SPRITES, T_TILES, T_PALS, T_ACTORS, T_SET, T_N };
 static const char* TAB_NAME[T_N] = { "WORLD", "MAP", "SPRITES", "TILES", "PALETTES", "ACTORS", "SETTINGS" };
 static bool g_edOn = false, g_unsaved = false; static int g_tab = T_WORLD; static std::string g_savePath = "link_world.txt", g_msg; static unsigned g_msgT = 0;
 static int g_room = 0;                                   // the room being edited
+extern int g_kindVer;
 static void say(const std::string& s) { g_msg = s; g_msgT = g_tick; }
 
 // ---- undo: a copy of whatever the tab edits is taken when a click or key could start a change, and kept if one happens ----
@@ -16,7 +18,8 @@ static Snap snapOf(int kind, int idx) {
     case T_WORLD: s.rooms.push_back(P.rooms[idx]); break;
     case T_MAP: s.rooms = P.rooms; break;
     case T_SPRITES: s.spr.push_back(P.sprites[idx]); break;
-    case T_TILES: s.tiles.assign(P.tiles.begin() + SHEETS[idx].first, P.tiles.begin() + SHEETS[idx].first + SHEETS[idx].cols * SHEETS[idx].rows); s.anims = P.anims; break;
+    case T_TILES: if (idx < 0) { s.tiles = P.tiles; s.anims = P.anims; break; }   // from a page that has tiles of many sheets
+        s.tiles.assign(P.tiles.begin() + SHEETS[idx].first, P.tiles.begin() + SHEETS[idx].first + SHEETS[idx].cols * SHEETS[idx].rows); s.anims = P.anims; break;
     case T_PALS: s.pals = P.pals; break;
     case T_ACTORS: s.actors = P.actors; s.rooms = P.rooms; break;
     case T_SET: s.set = P.set; break;
@@ -28,7 +31,7 @@ static bool snapPut(const Snap& s) {
     case T_WORLD: if (s.idx >= (int)P.rooms.size()) return false; P.rooms[s.idx] = s.rooms[0]; g_room = s.idx; break;
     case T_MAP: P.rooms = s.rooms; g_room = tclamp(g_room, 0, (int)P.rooms.size() - 1); break;
     case T_SPRITES: if (s.idx >= (int)P.sprites.size()) return false; { std::string n = P.sprites[s.idx].name; P.sprites[s.idx] = s.spr[0]; P.sprites[s.idx].name = n; P.sprites[s.idx].dirty = true; } break;   // actors know it by its name, so that stays
-    case T_TILES: std::copy(s.tiles.begin(), s.tiles.end(), P.tiles.begin() + SHEETS[s.idx].first); P.anims = s.anims; buildAnims(); break;
+    case T_TILES: std::copy(s.tiles.begin(), s.tiles.end(), P.tiles.begin() + (s.idx < 0 ? 0 : SHEETS[s.idx].first)); P.anims = s.anims; buildAnims(); g_kindVer++; break;
     case T_PALS: if (s.pals.size() < P.pals.size()) { auto keep = P.pals; P.pals = s.pals; P.pals.insert(P.pals.end(), keep.begin() + s.pals.size(), keep.end()); } else P.pals = s.pals; break;   // a palette that's in use never goes away
     case T_ACTORS: P.actors = s.actors; P.rooms = s.rooms; g_room = tclamp(g_room, 0, (int)P.rooms.size() - 1); break;
     case T_SET: P.set = s.set; break;
@@ -88,18 +91,47 @@ static bool rgbEdit(int x, int y, int w, u32& c, int which) {   // which: the he
 // ---- the tile picker, shared by WORLD and TILES ----
 struct Brush { int w = 2, h = 2; std::vector<Cell> c; }; static Brush g_brush;
 static int g_sheet = 0, g_selX = 6, g_selY = 5, g_selW = 2, g_selH = 2, g_brPal = 0, g_brFl = 0; static int g_shX[SHEET_N] = {}, g_shY[SHEET_N] = {}; static bool g_snap = true;
-static void brushFromSel() { g_brush.w = g_selW; g_brush.h = g_selH; g_brush.c.assign((size_t)g_selW * g_selH, Cell()); for (int y = 0; y < g_selH; y++) for (int x = 0; x < g_selW; x++) { int xx = g_brFl & F_FLIPX ? g_selW - 1 - x : x, yy = g_brFl & F_FLIPY ? g_selH - 1 - y : y; Cell& c = g_brush.c[(size_t)yy * g_selW + xx]; c.t = (u16)(SHEETS[g_sheet].first + (g_selY + y) * SHEETS[g_sheet].cols + g_selX + x); c.pal = (u16)g_brPal; c.fl = (u8)g_brFl; } }
+// Two ways to look at the tiles: BY KIND puts the same sort of thing from every pack on one page (kinds.h), BY PACK shows the sheets as they are
+static bool g_byKind = true, g_gaps = false; int g_kindVer = 0; static int g_kind = KD_GROUND, g_kdX[KD_N] = {}, g_kdY[KD_N] = {};
+static KindPage g_page;
+static bool blankTile(int t) { return blankIn(P, t); }
+static bool onPage(int t) { return !blankTile(t) || (t >= SHEETS[SH_EXTRA].first && t < SHEETS[SH_EXTRA].first + SHEETS[SH_EXTRA].cols * SHEETS[SH_EXTRA].rows); }   // EXTRA's empty rows are there to be drawn on
+static void makePage(int kind, int wide) {
+    layPage(P, g_page, kind, wide, 0, true); g_page.ver = g_kindVer;
+}
+// the tile at a place of the page or sheet that's open, 0 where there is none
+static int pageCols() { return g_byKind ? g_page.cols : SHEETS[g_sheet].cols; }
+static int pageRows() { return g_byKind ? g_page.rows : SHEETS[g_sheet].rows; }
+static int tileOn(int x, int y) { if (x < 0 || y < 0 || x >= pageCols() || y >= pageRows()) return 0; return g_byKind ? g_page.t[(size_t)y * g_page.cols + x] : SHEETS[g_sheet].first + y * SHEETS[g_sheet].cols + x; }
+static bool findOnPage(int t) { for (size_t i = 0; i < g_page.t.size(); i++) if (t && g_page.t[i] == t) { g_selX = (int)i % g_page.cols; g_selY = (int)i / g_page.cols; return true; } return false; }
+static void usePage(int wide) {   // keeps the picked tile when the page is laid out again
+    if (g_page.kind == g_kind && g_page.wide == wide && g_page.ver == g_kindVer) return; bool same = g_page.kind == g_kind; int t = same ? tileOn(g_selX, g_selY) : 0; makePage(g_kind, wide); if (same && !findOnPage(t)) { g_selX = 0; g_selY = 2; g_selW = g_selH = 2; }
+    g_selX = tclamp(g_selX, 0, g_page.cols - 1); g_selY = tclamp(g_selY, 0, g_page.rows - 1); g_selW = tmin(g_selW, g_page.cols - g_selX); g_selH = tmin(g_selH, g_page.rows - g_selY);
+}
+static void openKind(int k, int wide) { g_byKind = true; g_kind = k; usePage(wide); g_selX = 0; g_selY = 2; g_selW = g_selH = 2; g_selH = tmin(g_selH, tmax(1, g_page.rows - 2)); }
+// opens the page a tile is on and picks it there, w x h
+static void showTile(int t, int w, int h) {
+    if (t <= 0) return; if (g_byKind) { g_kind = kindOf(P, t); usePage(g_page.wide ? g_page.wide : 20); if (!findOnPage(t)) return; } else { for (int s = 0; s < SHEET_N; s++) if (t >= SHEETS[s].first) g_sheet = s; int r = t - SHEETS[g_sheet].first; g_selX = r % SHEETS[g_sheet].cols; g_selY = r / SHEETS[g_sheet].cols; }
+    g_selW = tmin(w, pageCols() - g_selX); g_selH = tmin(h, pageRows() - g_selY); (g_byKind ? g_kdX[g_kind] : g_shX[g_sheet]) = g_selX * 8 - 70; (g_byKind ? g_kdY[g_kind] : g_shY[g_sheet]) = g_selY * 8 - 90;
+}
+static void brushFromSel() { g_gaps = true; g_brush.w = g_selW; g_brush.h = g_selH; g_brush.c.assign((size_t)g_selW * g_selH, Cell()); for (int y = 0; y < g_selH; y++) for (int x = 0; x < g_selW; x++) { int t = tileOn(g_selX + x, g_selY + y); if (!t) continue; int xx = g_brFl & F_FLIPX ? g_selW - 1 - x : x, yy = g_brFl & F_FLIPY ? g_selH - 1 - y : y; Cell& c = g_brush.c[(size_t)yy * g_selW + xx]; c.t = (u16)t; c.pal = (u16)g_brPal; c.fl = (u8)g_brFl; } }
 static bool sheetPicker(int x, int y, int w, int h, int maxSel) {
-    bool ch = false; const int n = w < 250 ? 3 : 5, tabs = (SHEET_N + n - 1) / n * 13; for (int i = 0; i < SHEET_N; i++) { if (btn(x + i % n * (w / n), y + i / n * 13, w / n - 1, SHEETS[i].name, g_sheet == i)) { g_sheet = i; g_selX = g_selY = 0; g_selW = g_selH = 2; ch = true; } }
-    y += tabs; h -= tabs; const Sheet& S = SHEETS[g_sheet]; int &sx = g_shX[g_sheet], &sy = g_shY[g_sheet]; fill(x, y, w, h, 0x0A0A12); Clip c(x, y, w, h); static int drag = 0, ax, ay; bool o = over(x, y, w, h);
+    bool ch = false; const int n = w < 250 ? 3 : 5, wide = w / 16 * 2;
+    if (btn(x, y, w / 2 - 1, "BY KIND", g_byKind, "The same sort of tiles from every pack together") && !g_byKind) { int t = tileOn(g_selX, g_selY); g_kind = kindOf(P, t); usePage(wide); if (!findOnPage(t)) openKind(g_kind, wide); ch = true; }
+    if (btn(x + w / 2, y, w - w / 2, "BY PACK", !g_byKind, "Every pack's own sheet") && g_byKind) { int t = tileOn(g_selX, g_selY); g_byKind = false; if (t) showTile(t, g_selW, g_selH); else { g_selX = g_selY = 0; g_selW = g_selH = 2; } ch = true; }
+    y += 14; h -= 14; const int all = g_byKind ? (int)KD_N : (int)SHEET_N, tabs = (all + n - 1) / n * 13;
+    for (int i = 0; i < all; i++) if (btn(x + i % n * (w / n), y + i / n * 13, w / n - 1, g_byKind ? KIND_TAB[i] : SHEETS[i].name, (g_byKind ? g_kind : g_sheet) == i, g_byKind ? KIND_TIP[i] : 0)) { if (g_byKind) openKind(i, wide); else { g_sheet = i; g_selX = g_selY = 0; g_selW = g_selH = 2; } ch = true; }
+    if (g_byKind) { int c = g_page.cols; usePage(wide); ch |= c != g_page.cols; }
+    y += tabs; h -= tabs; struct { int cols, rows; } S = { pageCols(), pageRows() }; int &sx = g_byKind ? g_kdX[g_kind] : g_shX[g_sheet], &sy = g_byKind ? g_kdY[g_kind] : g_shY[g_sheet]; fill(x, y, w, h, 0x0A0A12); Clip c(x, y, w, h); static int drag = 0, ax, ay; bool o = over(x, y, w, h);
     if (o && U.wheel) { if (U.shift) sx -= U.wheel * 24; else sy -= U.wheel * 24; } if (o && (U.rp || U.mp)) { drag = 2; } if (drag == 2) { sx -= U.mx - U.pmx; sy -= U.my - U.pmy; if (!U.r && !U.m) drag = 0; }
     sx = tclamp(sx, 0, tmax(0, S.cols * 8 - w)); sy = tclamp(sy, 0, tmax(0, S.rows * 8 - h));
-    for (int cy = sy / 8; cy < S.rows && cy * 8 < sy + h; cy++) for (int cx = sx / 8; cx < S.cols && cx * 8 < sx + w; cx++) { Cell q; q.t = (u16)(S.first + cy * S.cols + cx); drawCell(q, x + cx * 8 - sx, y + cy * 8 - sy, 1, false); }
+    for (int cy = sy / 8; cy < S.rows && cy * 8 < sy + h; cy++) for (int cx = sx / 8; cx < S.cols && cx * 8 < sx + w; cx++) { Cell q; q.t = (u16)tileOn(cx, cy); if (q.t) drawCell(q, x + cx * 8 - sx, y + cy * 8 - sy, 1, false); }
+    if (g_byKind) for (auto& q : g_page.names) { int yy = y + q.first * 8 - sy; if (yy > y - 16 && yy < y + h) { fill(x, yy + 1, w, 13, K_BTN); label(x + 4, yy + 3, SHEETS[q.second].name, K_HI); } }
     int st = g_snap ? 2 : 1, mx = tclamp((U.mx - x + sx) / 8, 0, S.cols - 1) / st * st, my = tclamp((U.my - y + sy) / 8, 0, S.rows - 1) / st * st;
     if (o && U.lp) { drag = 1; ax = mx; ay = my; U.focus = 0; }
     if (drag == 1) { g_selX = tmin(ax, mx); g_selY = tmin(ay, my); g_selW = tmin(maxSel, tmin(abs(mx - ax) + st, S.cols - g_selX)); g_selH = tmin(maxSel, tmin(abs(my - ay) + st, S.rows - g_selY)); if (!U.l) { drag = 0; } ch = true; }
     box(x + g_selX * 8 - sx - 1, y + g_selY * 8 - sy - 1, g_selW * 8 + 2, g_selH * 8 + 2, g_tick >> 4 & 1 ? 0xFFFFFF : K_HI);
-    if (o) { int t = S.first + (U.my - y + sy) / 8 * S.cols + (U.mx - x + sx) / 8; if (t > 0 && t < TILE_N) U.tip = sf("Tile %d, %s. Drag to pick a block, right drag or wheel to look around.", t, COL_NAME[P.tiles[t].col]); }
+    if (o) { int t = tileOn((U.mx - x + sx) / 8, (U.my - y + sy) / 8), s = 0; for (int i = 0; i < SHEET_N; i++) if (t >= SHEETS[i].first) s = i; if (t > 0 && t < TILE_N) U.tip = sf("%s tile %d, %s, %s. Drag to pick a block, right drag or wheel to look around.", SHEETS[s].name, t, KIND_TAB[kindOf(P, t)], COL_NAME[P.tiles[t].col]); }
     return ch;
 }
 
@@ -112,7 +144,7 @@ static int g_aimRoom = -1, g_aimObj = -1;   // choosing where a warp leads
 static void centerOn(int r) { const Room& q = P.rooms[r]; g_vx0 = q.x * 8 + q.w * 4 - VW / 2.f / g_zoom; g_vy0 = q.y * 8 + q.h * 4 - VH / 2.f / g_zoom; }
 static void drawCol(int c, int x, int y, int k) { if (!c) return; int s = 8 * k; if (c >= C_NW && c <= C_SE) { for (int j = 0; j < s; j++) { int n = c == C_NW || c == C_NE ? s - j : j + 1; tint(c == C_NW || c == C_SW ? x : x + s - n, y + j, n, 1, COL_RGB[c], 150); } } else { tint(x, y, s, s, COL_RGB[c], 120); if (c >= C_LEDGE_S && c <= C_LEDGE_W) { int d = c - C_LEDGE_S; fill(x + s / 2 + DX[d] * s / 4 - 1, y + s / 2 + DY[d] * s / 4 - 1, 2, 2, 0xFFFFFF); fill(x + s / 2 - 1, y + s / 2 - 1, 2, 2, 0xFFFFFF); } } }
 static void putCell(Room& R, int x, int y, const Cell& c) {
-    if (!R.in(x, y)) return; size_t k = (size_t)y * R.w + x;
+    if (!R.in(x, y) || (g_gaps && !c.t && g_tool != TL_ERASE && g_tool != TL_COLOR)) return; size_t k = (size_t)y * R.w + x;   // the gaps between things on a page leave the room alone
     if (g_tool == TL_COLOR) { R.L[g_layer][k].pal = (u16)g_brPal; return; }
     R.L[g_layer][k] = c; if (!g_autoCol || g_layer == 2) return;
     if (g_layer == 0) R.col[k] = P.tiles[c.t].col; else R.col[k] = c.t && P.tiles[c.t].col ? P.tiles[c.t].col : P.tiles[R.L[0][k].t].col;
@@ -199,7 +231,7 @@ static void tabWorld() {
         if (act == 1) { touch(); for (int j = 0; j < bh; j++) for (int i = 0; i < bw; i++) putCell(R0, cx + i, cy + j, brushAt(cx + i - ax, cy + j - ay)); if (!U.l) act = 0; }
         else if (act == 2 || act == 3) { int x0 = tclamp(tmin(ax, cx), 0, R0.w - 1), y0 = tclamp(tmin(ay, cy), 0, R0.h - 1), x1 = tclamp(tmax(ax, cx) + st, 1, R0.w), y1 = tclamp(tmax(ay, cy) + st, 1, R0.h); box(rx + x0 * 8 * z, ry + y0 * 8 * z, (x1 - x0) * 8 * z, (y1 - y0) * 8 * z, act == 2 ? 0xFFFFFF : 0x60C8FF);
             if (act == 2 && !U.l) { touch(); for (int j = y0; j < y1; j++) for (int i = x0; i < x1; i++) putCell(R0, i, j, brushAt(i - x0, j - y0)); act = 0; }
-            if (act == 3 && !U.r) { g_brush.w = x1 - x0; g_brush.h = y1 - y0; g_brush.c.clear(); for (int j = y0; j < y1; j++) for (int i = x0; i < x1; i++) g_brush.c.push_back(R0.L[g_layer][(size_t)j * R0.w + i]); if (g_tool == TL_ERASE || g_tool == TL_COLOR) g_tool = TL_PAINT; act = 0; int t = g_brush.c[0].t; for (int s = 0; s < SHEET_N; s++) if (t >= SHEETS[s].first) { g_sheet = s; } if (t) { int rel = t - SHEETS[g_sheet].first; g_selX = rel % SHEETS[g_sheet].cols; g_selY = rel / SHEETS[g_sheet].cols; g_selW = tmin(g_brush.w, SHEETS[g_sheet].cols - g_selX); g_selH = tmin(g_brush.h, SHEETS[g_sheet].rows - g_selY); g_shX[g_sheet] = g_selX * 8 - 70; g_shY[g_sheet] = g_selY * 8 - 90; } } }
+            if (act == 3 && !U.r) { g_brush.w = x1 - x0; g_brush.h = y1 - y0; g_brush.c.clear(); for (int j = y0; j < y1; j++) for (int i = x0; i < x1; i++) g_brush.c.push_back(R0.L[g_layer][(size_t)j * R0.w + i]); if (g_tool == TL_ERASE || g_tool == TL_COLOR) g_tool = TL_PAINT; act = 0; g_gaps = false; showTile(g_brush.c[0].t, g_brush.w, g_brush.h); } }
         else if (in) { if (g_tool == TL_PAINT) for (int j = 0; j < bh; j++) for (int i = 0; i < bw; i++) if (R0.in(cx + i, cy + j)) drawCell(brushAt(i, j), rx + (cx + i) * 8 * z, ry + (cy + j) * 8 * z, z); box(rx + cx * 8 * z, ry + cy * 8 * z, bw * 8 * z, bh * 8 * z, 0xFFFFFF); }
     } else if (g_layer == 3) {
         if (in) { box(rx + cx * 8 * z, ry + cy * 8 * z, st * 8 * z, st * 8 * z, 0xFFFFFF); if (U.l || U.r) { int c = U.r ? (int)C_OPEN : g_colPick; bool ch = false; for (int j = 0; j < st; j++) for (int i = 0; i < st; i++) if (R0.in(cx + i, cy + j)) { u8& q = R0.col[(size_t)(cy + j) * R0.w + cx + i]; if (q != c) { if (!ch) touch(); ch = true; q = (u8)c; } } } }
@@ -295,18 +327,20 @@ static void tabSprites() {
 
 // ---- TILES ----
 static void tabTiles() {
-    pend(T_TILES, g_sheet); fill(0, 13, W, H, K_PAN); sheetPicker(3, 16, 330, H - 30, 40); const Sheet& S = SHEETS[g_sheet]; int cw = tmin(g_selW, 6), ch = tmin(g_selH, 6), first = S.first + g_selY * S.cols + g_selX; auto T = [&](int a, int b) -> Tile& { return P.tiles[first + b * S.cols + a]; };
+    pend(T_TILES, g_byKind ? -1 : g_sheet); fill(0, 13, W, H, K_PAN); sheetPicker(3, 16, 330, H - 30, 40); int cw = tmin(g_selW, 6), ch = tmin(g_selH, 6), first = tileOn(g_selX, g_selY), sheet = 0; for (int s = 0; s < SHEET_N; s++) if (first >= SHEETS[s].first) sheet = s;
+    static Tile none; none = Tile(); auto T = [&](int a, int b) -> Tile& { int t = tileOn(g_selX + a, g_selY + b); return t ? P.tiles[t] : none; };   // none: a gap on the page, drawing there goes nowhere
     static int palFor = -1; if (palFor != first) { palFor = first; g_pal = T(0, 0).pal; }
     int x = 338, k = tmin(12, tmin(160 / (cw * 8), 160 / (ch * 8))); PixView V; V.cw = cw; V.ch = ch; V.px = [&](int a, int b) { return T(a, b).px; }; V.pal = [&](int a, int b) -> u16& { return T(a, b).pal; }; fill(x, 16, 164, 164, K_BG); if (pixelCanvas(V, x + 2, 18, k)) for (int b = 0; b < ch; b++) for (int a = 0; a < cw; a++) T(a, b).dirty = true;
     pixelPanel(506, 16, 131); label(506, 82, sf("Tile %d, %dx%d", first, g_selW, g_selH)); toggle(506, 94, 131, "SNAP 16 PX", g_snap);
     // tiled preview
-    { Clip c(506, 110, 131, 70); fill(506, 110, 131, 70, 0); for (int yy = 0; yy < 9; yy++) for (int xx = 0; xx < 17; xx++) { Cell q; q.t = (u16)(first + yy % ch * S.cols + xx % cw); drawCell(q, 506 + xx * 8, 110 + yy * 8); } }
+    { Clip c(506, 110, 131, 70); fill(506, 110, 131, 70, 0); for (int yy = 0; yy < 9; yy++) for (int xx = 0; xx < 17; xx++) { Cell q; q.t = (u16)tileOn(g_selX + xx % cw, g_selY + yy % ch); if (q.t) drawCell(q, 506 + xx * 8, 110 + yy * 8); } }
     int y = 186; label(x, y, "USUAL COLLISION", K_HI); label(x + 112, y, "used by AUTO WALLS in WORLD"); y += 12;
     for (int i = 0; i < C_N; i++) { int xx = x + i % 4 * 75, yy = y + i / 4 * 13; bool on = true; for (int b = 0; b < g_selH; b++) for (int a = 0; a < g_selW; a++) on &= T(a, b).col == i; if (btn(xx, yy, 73, COL_NAME[i], on)) { touch(); for (int b = 0; b < g_selH; b++) for (int a = 0; a < g_selW; a++) { T(a, b).col = (u8)i; T(a, b).dirty = true; } } } y += 58;
-    label(x, y, "A cut BUSH becomes the 16x16 tile to its right."); y += 16; label(x, y, "ANIMATION", K_HI); y += 12; int ai = first < TILE_N ? g_animOf[first] : -1;
-    if (ai < 0) { label(x, y + 1, "These tiles stand still."); if (btn(x + 150, y, 149, "ANIMATE", false, "The next frames are the blocks to the right, by default")) { touch(); TileAnim a; a.first = first; a.w = g_selW; a.h = g_selH; a.step = g_selW; a.frames = 2; P.anims.push_back(a); buildAnims(); } }
-    else { TileAnim& a = P.anims[ai]; bool c = num(x, y, 98, "FRAMES", a.frames, 2, 16) | num(x + 100, y, 98, "DELAY", a.delay, 1, 240, 1, "Ticks per frame; 60 a second") | num(x + 200, y, 99, "STEP", a.step, -4000, 4000, 1, sf("Tiles from one frame to the next. One row down is %d", S.cols).c_str()); y += 13; label(x, y + 1, sf("%dx%d tiles from tile %d", a.w, a.h, a.first)); if (c) { touch(); buildAnims(); } if (btn(x + 200, y, 99, "STOP ANIMATING")) { touch(); P.anims.erase(P.anims.begin() + ai); buildAnims(); } }
-    y = H - 36; label(x, y, "EXTRA has empty rows for your own tiles."); label(x, y + 11, "Changing a tile changes it in every room.");
+    label(x, y, "A cut BUSH becomes the 16x16 tile to its right."); y += 16; label(x, y, "ANIMATION", K_HI); y += 12; int ai = first ? g_animOf[first] : -1;
+    if (ai < 0) { label(x, y + 1, "These tiles stand still."); if (btn(x + 150, y, 149, "ANIMATE", false, "The next frames are the blocks to the right, by default") && first) { touch(); TileAnim a; a.first = first; a.w = g_selW; a.h = g_selH; a.step = g_selW; a.frames = 2; P.anims.push_back(a); buildAnims(); } }
+    else { TileAnim& a = P.anims[ai]; bool c = num(x, y, 98, "FRAMES", a.frames, 2, 16) | num(x + 100, y, 98, "DELAY", a.delay, 1, 240, 1, "Ticks per frame; 60 a second") | num(x + 200, y, 99, "STEP", a.step, -4000, 4000, 1, sf("Tiles from one frame to the next. One row down is %d", SHEETS[sheet].cols).c_str()); y += 13; label(x, y + 1, sf("%dx%d tiles from tile %d", a.w, a.h, a.first)); if (c) { touch(); buildAnims(); } if (btn(x + 200, y, 99, "STOP ANIMATING")) { touch(); P.anims.erase(P.anims.begin() + ai); buildAnims(); } }
+    y = H - 50; if (int d = pick(x, y, 299, "KIND", KIND_TAB[kindOf(P, first)], "Which page of BY KIND these tiles are on. Saved with the world")) if (first) { touch(); int k = (kindOf(P, first) + d + KD_N) % KD_N; for (int b = 0; b < g_selH; b++) for (int a = 0; a < g_selW; a++) T(a, b).kind = (u8)k; int w = g_selW, h = g_selH; g_kindVer++; if (g_byKind) showTile(first, w, h); }
+    y = H - 36; label(x, y, "OTHER ends with empty rows for your own tiles."); label(x, y + 11, "Changing a tile changes it in every room.");
 }
 
 // ---- PALETTES ----
