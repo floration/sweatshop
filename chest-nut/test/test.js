@@ -1,5 +1,10 @@
 // Only bundled into obj/test.html, never into the game. The scene comes from the #hash.
+// The test browser's clock leaps ahead whenever the page has nothing to do, and waiting for pictures
+// counts as nothing. So each tick costs it some real time until the game is up.
+let busy = 0;
+const hold = setInterval(() => { for (let i = 0; i < 1.5e7; i++) busy = (busy * 31 + i) | 0; }, 10);
 ready.then(async ok => {
+  clearInterval(hold);
   const scene = location.hash.slice(1), log = [], check = (n, c) => log.push((c ? 'ok   ' : 'FAIL ') + n);
   const click = t => document.querySelector(`[data-tab=${t}]`).click();
   const step = n => { for (let i = 0; i < n; i++) frame(0.016); };
@@ -27,7 +32,8 @@ ready.then(async ok => {
     const c = drawCard(); c.style.cssText = 'position:fixed;left:0;top:0;z-index:9'; document.body.append(c); }
   if (scene === 'fonts') { await choose(fontList.find(f => f.id === DEFAULT_FONT)); toggleDev(true); devList.scrollTop = 0; step(20); }
   if (scene === 'fits') {
-    // every font, at every tab: does any text spill out of its box?
+    // every font, at every tab: does any text spill out of its box? Frames reach past their box on purpose, so they are off here.
+    document.head.insertAdjacentHTML('beforeend', '<style>*::before, *::after { display: none !important; }</style>');
     const was = DEV.font;
     for (let i = 0; i < 60; i++) { popAny(); step(1); } step(60);
     for (const f of fontList.filter(f => !f.bad)) {
@@ -35,7 +41,7 @@ ready.then(async ok => {
       const bad = new Set();
       for (const t of ['hero', 'peen', 'brags']) {
         click(t); bagDirty = dirty = true; showUI(1e9);
-        for (const e of document.querySelectorAll('button, .attr, #sheet, #stats, .pane, #right, #right h2, header, #who, .slot span')) {
+        for (const e of document.querySelectorAll('button, .attr, #sheet, #stats, .pane, #shelf, #right h2, header, #who, .slot span')) {
           if (e.closest('#dev') || !e.offsetParent) continue;
           if (e.scrollWidth > e.clientWidth + 1) bad.add(e.id || e.className || e.textContent.slice(0, 16));
         }
@@ -74,12 +80,25 @@ ready.then(async ok => {
         for (let i = 0; i < d.length; i += 4) if (d[i + 3]) { const h = '#' + [d[i], d[i + 1], d[i + 2]].map(v => v.toString(16).padStart(2, '0')).join(''); if (d[i + 3] < 255 || !known.has(h)) odd.add(what + ' ' + h); }
       };
       scan('ground', back); for (const k in FILES) { const p = pic(k), c = blank(p.width, p.height); c.getContext('2d').drawImage(p, 0, 0); scan(k, c); }
-      PIECES.forEach(p => scan(p.id, segment(p.id)));
-      drawHero($('body').getContext('2d'), S.gear); scan('portrait', $('body')); drawTower(0); scan('tower', tw);
+      PIECES.forEach(p => ['shelf', 'items'].forEach(k => scan(p.id, segment(p.id, k))));
+      drawHero($('body').getContext('2d'), S.gear); scan('portrait', $('body')); drawTower(0); scan('tower', sky);
       check('all art is on the palette' + (odd.size ? ': ' + [...odd].slice(0, 8).join(', ') : ''), !odd.size);
     }
     for (const f of fontList) log.push(`     ${f.bad ? 'BROKEN ' : ''}${f.id} = ${f.name}, capitals ${f.cap.toFixed(2)}${f.missing ? ', missing ' + f.missing : ''}`);
     { const start = DEV.font, one = fontList[fontList.length - 1]; await choose(one); check('picking a font sticks', gameFace.pick === one && JSON.parse(localStorage.getItem(DEV_KEY)).font === one.id); await choose(fontList.find(f => f.id === start) || fontList[0]); }
+    {
+      // post effects sit at z-index -1: text and items have to be above that, art below, whatever they are inside of
+      const zOf = (e, pseudo) => { let z = 0; const s = getComputedStyle(e, pseudo); if (s.position !== 'static' && s.zIndex !== 'auto') z = +s.zIndex; for (let p = pseudo ? e : e.parentElement; p && p !== document.body; p = p.parentElement) { const q = getComputedStyle(p); if ((q.position !== 'static' && q.zIndex !== 'auto') || q.transform !== 'none' || q.opacity !== '1' || q.filter !== 'none' || q.isolation === 'isolate') z = q.zIndex === 'auto' ? 0 : +q.zIndex; } return z; };
+      const saved = [S.gear, S.bag]; S.gear = {}; S.bag = []; for (const s in SLOTS) S.gear[s] = makeGear(1, 1, BASES.find(b => b.kind === SLOTS[s][1]).id); stow(S.bag, { t: 'm', id: 'fork', n: 3 }); showBag();
+      const low = new Set(), walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+      while (walk.nextNode()) { const e = walk.currentNode.parentElement; if (walk.currentNode.data.trim() && !e.closest('script, style, #dev') && zOf(e) < 0) low.add(e.id || e.className || e.tagName); }
+      for (const e of document.querySelectorAll('#bag img, .slot img, .piece img, #coinPic, #field, #tower, #worn, #held')) if (zOf(e) < 0) low.add(e.id || 'item');
+      check('post effects stay under all text and items' + (low.size ? ': ' + [...low] : ''), !low.size && document.querySelectorAll('.slot img').length === Object.keys(SLOTS).length);
+      const high = [['#ground'], ['#sky'], ['#body'], ['#skull'], ['#crest'], ['#altar'], ['#logo'], ['#next i'], ['aside', '::after'], ['#left', '::before'], ['header', '::after'], ['#bag', '::before'], ['#bag', '::after'], ['.slot', '::before'], ['.slot', '::after']].filter(([q, p]) => zOf(document.querySelector(q), p) >= -1).map(p => p.join(''));
+      for (const b of document.querySelectorAll('header button, main button')) if (zOf(b, '::before') >= -1) high.push('button ' + (b.id || b.textContent));
+      check('post effects reach all the interface art' + (high.length ? ': ' + high : ''), !high.length);
+      [S.gear, S.bag] = saved; showBag();
+    }
     {
       const on = () => Object.values(fxLayer).filter(d => !d.hidden).length, hit = () => { const r = $('popAll').getBoundingClientRect(); return document.elementFromPoint(r.left + 20, r.top + 20) === $('popAll'); };
       check('post effects start off', on() === 0 && !fxClock);
@@ -93,7 +112,7 @@ ready.then(async ok => {
       turn('hue', 40).dispatchEvent(new Event('dblclick', { bubbles: true })); check('double click resets a slider', FX.hue === 0);
       check('font sliders ignore post sliders', !('hue' in DEV) && !('undefined' in DEV)); fxPreset('Off');
     }
-    check('30 trinkets, no two look alike', ITEMS.length === 30 && new Set(ITEMS.map(i => i.url)).size === 30);
+    check('30 trinkets, no two look alike', ITEMS.length === 30 && new Set(ITEMS.map(i => FILES['i_' + i.id])).size === 30);
     check('gear fits its cells', BASES.every(b => { const a = artOf({ t: 'g', id: b.id }).img; return a.width === b.w * 32 && a.height === b.h * 32; }));
     check('every trinket is used by a piece', ITEMS.every(i => PIECES.some(p => p.cost[i.id])));
     check('every slot has gear', Object.values(SLOTS).every(s => BASES.some(b => b.kind === s[1] && b.w <= s[4] && b.h <= s[5])));
@@ -178,4 +197,5 @@ ready.then(async ok => {
     log.push(...out);
     const pre = document.createElement('pre'); pre.id = 'selftest'; pre.textContent = '\nSELFTEST\n' + log.join('\n') + '\nENDTEST\n'; document.body.append(pre);
   }
+  console.log('SCENE DONE');      // tools/build.ps1 wants to see this, or the picture is of a page that wasn't up yet
 });

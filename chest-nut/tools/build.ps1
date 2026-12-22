@@ -81,11 +81,24 @@ function Start-Page($scene, $size, $ms, $extra) {
     "--user-data-dir=`"$prof`"", "--window-size=$size", "--virtual-time-budget=$ms") + $extra + "`"$url#$scene`""
   $out = Join-Path $obj "$scene.out"
   $p = Start-Process $browser $a -PassThru -NoNewWindow -RedirectStandardOutput $out -RedirectStandardError "$out.err"
-  [pscustomobject]@{ scene = $scene; proc = $p; prof = $prof; err = "$out.err" }
+  [pscustomobject]@{ scene = $scene; proc = $p; prof = $prof; err = "$out.err"; out = $out; began = Get-Date; job = @($scene, $size, $ms, $extra) }
 }
+# Now and then a browser delivers its picture and then forgets to quit, so the result counts, not the exit.
+function Test-Written($r) {
+  if ($r.scene -eq 'self') { return [bool](Select-String -Path $r.out -Pattern '^ENDTEST' -Quiet -ErrorAction SilentlyContinue) }
+  [bool](Select-String -Path $r.err -Pattern 'bytes written to file' -Quiet -ErrorAction SilentlyContinue)
+}
+$tries = @{}
 function Wait-Page($r) {
-  if (-not $r.proc.WaitForExit(2000)) { $r.proc.Kill(); Write-Host "$($r.scene) timed out" }
-  Select-String -Path $r.err -Pattern 'CONSOLE' -ErrorAction SilentlyContinue | Where-Object { $_.Line -notmatch 'willReadFrequently' } | Select-Object -First 5 | ForEach-Object { Write-Host "[$($r.scene)] $($_.Line)" }
+  if (-not $r.proc.HasExited) { try { $r.proc.Kill() } catch {} }     # it may be on its way out already
+  # The browser runs on a sped up clock that can run out before the pictures are decoded: then it goes again.
+  $first = Select-String -Path $r.err -Pattern 'SCENE DONE|bytes written to file' | Select-Object -First 1
+  if (-not (Test-Written $r) -or -not $first -or $first.Line -notmatch 'SCENE DONE') {
+    $tries[$r.scene]++
+    if ($tries[$r.scene] -lt 4) { $jobs.Enqueue($r.job) } else { Write-Host "FAIL $($r.scene) never got going"; $script:late = $true }
+    return
+  }
+  Select-String -Path $r.err -Pattern 'CONSOLE' -ErrorAction SilentlyContinue | Where-Object { $_.Line -notmatch 'willReadFrequently|SCENE DONE' } | Select-Object -First 5 | ForEach-Object { Write-Host "[$($r.scene)] $($_.Line)" }
   Remove-Item -Recurse -Force $r.prof -ErrorAction SilentlyContinue
 }
 
@@ -106,16 +119,16 @@ $clock = [Diagnostics.Stopwatch]::StartNew()
 $going = @()
 while ($jobs.Count -or $going.Count) {
   while ($jobs.Count -and $going.Count -lt $most) { $j = $jobs.Dequeue(); $going += Start-Page $j[0] $j[1] $j[2] $j[3] }
-  $done = @($going | Where-Object { $_.proc.HasExited -or ((Get-Date) - $_.proc.StartTime).TotalSeconds -gt 60 })
+  $done = @($going | Where-Object { $age = ((Get-Date) - $_.began).TotalSeconds; $_.proc.HasExited -or $age -gt 25 -or ($age -gt 3 -and (Test-Written $_)) })     # they take 2 to 4
   foreach ($r in $done) { Wait-Page $r }
   $going = @($going | Where-Object { $done -notcontains $_ })
   if (-not $done.Count) { Start-Sleep -Milliseconds 50 }
 }
-Write-Host ("21 pages, $most at a time, {0:n0} s" -f $clock.Elapsed.TotalSeconds)
+Write-Host ("21 pages, $most at a time, {0:n0} s, went again: $(@($tries.Keys | ForEach-Object { "$_ x$($tries[$_])" }) -join ', ')" -f $clock.Elapsed.TotalSeconds)
 
-$dom = [IO.File]::ReadAllText((Join-Path $obj 'self.out'))
+$dom = Get-Content (Join-Path $obj 'self.out') -Raw -Encoding UTF8      # unlike ReadAllText, fine with a browser still holding it
 $m = [regex]::Match($dom, '<pre id="selftest">\s*SELFTEST([\s\S]*?)ENDTEST')
 if (-not $m.Success) { Write-Host 'Self test did not finish.'; exit 1 }
 Write-Host $m.Groups[1].Value
-if ($m.Groups[1].Value -match 'FAIL') { exit 1 }
+if ($late -or $m.Groups[1].Value -match 'FAIL') { exit 1 }
 Write-Host 'BUILD OK'

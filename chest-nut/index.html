@@ -25,20 +25,32 @@ body[data-caps="2"] { font-variant-caps: small-caps; }
 canvas, img { image-rendering: pixelated; }
 #field { image-rendering: auto; }
 
+/* Post processing (fx.js) sits at z-index -1 and works on whatever is below it. So everything carved,
+   framed or painted goes to -2 and lower, mostly as ::before and ::after, and text and items stay at 0
+   where it can't touch them. Nothing on the way up may start a stacking context (z-index, transform,
+   opacity, filter ...), or its art comes up along with the text. */
+#ground, header::after, #bag::after { z-index: -3; }
+aside::after { z-index: -4; }
+button::before, .slot::before, .slot::after, #left::before, #bag::before, #perch, #crest, #altar, #logo, #next i, #body, #sky, #skull, .attr img, #bragList img, #rank i { z-index: -2; }
+#altar, #logo, #next i, #body, #skull, .attr img, #bragList img, #rank i { position: relative; }
+
 /* carved stone in a bronze rim; the rim glows under the mouse */
 button {
-  font: inherit; text-transform: inherit; letter-spacing: inherit; color: #cfcf79; cursor: pointer; white-space: nowrap;
-  background: var(--t_plate) padding-box; border: 8px solid var(--line); border-image: var(--rim) 8 repeat; padding: 0 8px 2px;
+  --face: var(--t_plate); --edge: var(--rim);
+  position: relative; font: inherit; text-transform: inherit; letter-spacing: inherit; color: #cfcf79; cursor: pointer; white-space: nowrap;
+  background: none; border: 8px solid transparent; padding: 0 8px 2px;
   text-shadow: 0 2px 0 #000000, 0 -1px 0 #000000, 1px 0 0 #000000, -1px 0 0 #000000;
 }
-button:hover:not(:disabled) { border-image-source: var(--rimhot); color: #ffffff; }
-button:active:not(:disabled) { padding: 2px 8px 0; background-image: var(--t_plateoff); }
-button:disabled { color: #765d5f; background-image: var(--t_plateoff); border-image-source: var(--rimoff); cursor: default; }
+button::before { content: ''; position: absolute; inset: -8px; background: var(--face) padding-box; border: 8px solid var(--line); border-image: var(--edge) 8 repeat; }
+button:hover:not(:disabled) { --edge: var(--rimhot); color: #ffffff; }
+button:active:not(:disabled) { padding: 2px 8px 0; --face: var(--t_plateoff); }
+button:disabled { color: #765d5f; --face: var(--t_plateoff); --edge: var(--rimoff); cursor: default; }
 button:focus-visible { outline: 2px solid #c27638; }
-button.go { background-image: var(--t_ember); color: #ffffff; text-shadow: 0 2px 0 #000000, 0 -1px 0 #000000, 1px 0 0 #000000, -1px 0 0 #000000, 1px 2px 0 #000000, -1px 2px 0 #000000; }
-button.go:disabled { background-image: var(--t_plateoff); color: #765d5f; }
+button.go { --face: var(--t_ember); color: #ffffff; text-shadow: 0 2px 0 #000000, 0 -1px 0 #000000, 1px 0 0 #000000, -1px 0 0 #000000, 1px 2px 0 #000000, -1px 2px 0 #000000; }
+button.go:disabled { --face: var(--t_plateoff); color: #765d5f; }
 
-header { position: relative; display: flex; align-items: center; gap: 24px; padding: 0 16px; min-height: 68px; flex: none; flex-wrap: wrap; border-bottom: 2px solid #000000; box-shadow: inset 0 -3px 0 #4b3b40, inset 0 -5px 0 #161314; }
+header { position: relative; display: flex; align-items: center; gap: 24px; padding: 0 16px; min-height: 68px; flex: none; flex-wrap: wrap; }
+header::after { content: ''; position: absolute; inset: 0; pointer-events: none; border-bottom: 2px solid #000000; box-shadow: inset 0 -3px 0 #4b3b40, inset 0 -5px 0 #161314; }
 h1 { font-size: calc(40px * var(--k)); line-height: 44px; font-weight: 400; display: flex; align-items: center; gap: 14px; margin-right: auto; color: var(--gold); text-shadow: 0 2px 0 #6f4b2b, 0 4px 0 #000000, 2px 3px 0 #000000; }
 h1 img { flex: none; }
 #next { display: flex; align-items: center; gap: 6px; }
@@ -49,21 +61,26 @@ h1 img { flex: none; }
 #perch { display: none; }
 
 main { position: relative; flex: 1; min-height: 0; display: flex; }
-aside { flex: none; display: flex; flex-direction: column; min-height: 0; border: 22px solid #362a30; border-image: var(--frame) 22 repeat; }
-#left { position: relative; width: 370px; background: var(--t_slab) padding-box; }
-#right { width: calc(var(--c) * 12 + 64px); padding: 4px 10px 0; overflow-y: auto; scrollbar-width: none; align-items: center; user-select: none; background: var(--t_slab) padding-box; }
-#crest { position: absolute; right: calc((var(--c) * 12 + 64px) / 2 - 88px); top: -14px; width: 176px; height: 72px; background: var(--crest); pointer-events: none; z-index: 1; }
+aside { position: relative; flex: none; display: flex; flex-direction: column; min-height: 0; border: 22px solid transparent; }
+aside::after { content: ''; position: absolute; inset: -22px; pointer-events: none; border: 22px solid #362a30; border-image: var(--frame) 22 repeat; background: var(--t_slab) padding-box; }
+#left { width: 370px; }
+#right { width: calc(var(--c) * 12 + 64px); }
+#shelf { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 4px 10px 0; overflow-y: auto; scrollbar-width: none; align-items: center; user-select: none; }
+#crest { position: absolute; right: calc((var(--c) * 12 + 64px) / 2 - 88px); top: -14px; width: 176px; height: 72px; background: var(--crest); pointer-events: none; }
 
 /* the ground */
-#yard { position: relative; flex: 1; min-width: 0; overflow: hidden; background: #161314; user-select: none; }
-#field { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; }
+#yard { position: relative; flex: 1; min-width: 0; overflow: hidden; user-select: none; }
+#field, #ground { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; }
 #count { position: absolute; left: 14px; top: 8px; pointer-events: none; text-shadow: 2px 2px 0 #000000, -1px 0 0 #000000, 0 -1px 0 #000000; }
 #count b { display: block; font-weight: 400; font-size: calc(64px * var(--k)); line-height: 60px; }
 #acts { position: absolute; right: calc(var(--shaft, 76px) + 22px); top: 12px; }
 #floor { position: absolute; left: 6px; right: calc(var(--shaft, 76px) + 4px); bottom: 10px; display: flex; flex-wrap: wrap; gap: 4px; justify-content: center; }
 .pane button { -webkit-text-stroke: 0; }
 #floor button { padding-left: 1px; padding-right: 1px; font-size: calc(21px * var(--k)); }
-#away, #toasts div, #tip > div { background: var(--t_plateoff) padding-box; border: 8px solid var(--line); border-image: var(--rope) 8 repeat; }
+/* These lie on top of labels and items, so they can't go under the effects. Their board gets the color and lens part itself. */
+#away, #toasts div, #tip > div { border: 8px solid transparent; }
+#toasts div, #tip > div { position: relative; isolation: isolate; }
+#away::before, #toasts div::before, #tip > div::before { content: ''; position: absolute; inset: -8px; z-index: -1; filter: var(--fxall, none); background: var(--t_plateoff) padding-box; border: 8px solid var(--line); border-image: var(--rope) 8 repeat; }
 #away {
   position: absolute; left: calc(50% - var(--shaft, 76px) / 2); top: 108px; transform: translate(-50%, -16px); opacity: 0; pointer-events: none;
   padding: 4px 14px 6px; text-align: center; transition: opacity .25s, transform .25s; width: max-content; max-width: 76%;
@@ -75,17 +92,19 @@ aside { flex: none; display: flex; flex-direction: column; min-height: 0; border
 @keyframes in { from { transform: translateY(16px); opacity: 0; } }
 
 /* right: gear on top, bag below */
-#right h2 { position: relative; z-index: 2; font-weight: 400; font-size: calc(24px * var(--k)); line-height: 34px; display: flex; justify-content: space-between; width: 100%; flex: none; text-shadow: 0 2px 0 #000000, 1px 0 0 #000000, -1px 0 0 #000000; color: var(--dim); }
+#right h2 { font-weight: 400; font-size: calc(24px * var(--k)); line-height: 34px; display: flex; justify-content: space-between; width: 100%; flex: none; text-shadow: 0 2px 0 #000000, 1px 0 0 #000000, -1px 0 0 #000000; color: var(--dim); }
 #coins { color: var(--gold); display: flex; align-items: center; gap: 4px; }
 #doll { position: relative; width: calc(var(--c) * 12); height: calc(var(--c) * 6.8); margin: 20px 0 20px; flex: none; touch-action: none; }
-.slot { position: absolute; display: grid; place-items: center; background: repeating-conic-gradient(var(--rb, transparent) 0 25%, transparent 0 50%) 0 0 / 2px 2px, var(--t_plateoff); }
+.slot { position: absolute; display: grid; place-items: center; }
+.slot::before { content: ''; position: absolute; inset: 0; background: repeating-conic-gradient(var(--rb, transparent) 0 25%, transparent 0 50%) 0 0 / 2px 2px, var(--t_plateoff); }
 .slot::after { content: ''; position: absolute; inset: -6px; border: 8px solid; border-image: var(--rope) 8 repeat; pointer-events: none; }
 .slot.fits::after { border-image-source: var(--rimhot); }
 .slot span { font-size: calc(15px * var(--k)); line-height: 14px; color: #927870; text-align: center; text-shadow: 0 1px 0 #000000; }
 .slot img, #bag img { position: absolute; pointer-events: none; }
 .slot img { left: 50%; top: 50%; transform: translate(-50%, -50%); }
-#bag { position: relative; flex: none; width: calc(var(--c) * 12); height: calc(var(--c) * 8); touch-action: none; background: var(--t_cell32); }
-@media (min-width: 1700px) and (min-height: 900px) { #bag { background: var(--t_cell40); } }
+#bag { position: relative; flex: none; width: calc(var(--c) * 12); height: calc(var(--c) * 8); touch-action: none; }
+#bag::after { content: ''; position: absolute; inset: 0; pointer-events: none; background: var(--t_cell32); }
+@media (min-width: 1700px) and (min-height: 900px) { #bag::after { background: var(--t_cell40); } }
 #bag::before { content: ''; position: absolute; inset: -9px; border: 8px solid; border-image: var(--rope) 8 repeat; pointer-events: none; }
 #bag .it { position: absolute; pointer-events: none; background: repeating-conic-gradient(var(--rb) 0 25%, transparent 0 50%) 0 0 / 2px 2px; box-shadow: inset 0 0 0 1px var(--rb); }
 #bag .it img { left: 50%; top: 50%; transform: translate(-50%, -50%); }
@@ -108,14 +127,16 @@ body.arm #right { cursor: crosshair; }
 /* left: a page out of an old book, written on in ink */
 #left::before { content: ''; position: absolute; inset: 38px -4px -4px; border: 32px solid; border-image: var(--t_page) 32 fill repeat; pointer-events: none; }
 nav { position: relative; display: flex; flex: none; }
-nav button { flex: 1; font-size: calc(20px * var(--k)); background-image: var(--t_plateoff); color: #af9280; padding: 0 0 2px; }
+nav button { flex: 1; font-size: calc(20px * var(--k)); --face: var(--t_plateoff); color: #af9280; padding: 0 0 2px; }
 nav button:active:not(:disabled) { padding: 0 0 2px; }
-nav button[aria-selected=true] { background-image: var(--t_plate); color: #cfcf79; }
+nav button[aria-selected=true] { --face: var(--t_plate); color: #cfcf79; }
 nav button.new::after { content: '!'; color: #c27638; margin-left: 4px; }
 .pane { --cream: #000000; --dim: #382a21; --husk: #0c2e0e; --gold: #672240; color: var(--cream); -webkit-text-stroke: 0.4px; position: relative; flex: 1; min-height: 0; overflow-y: auto; padding: 16px 20px 16px 18px; margin: 6px 0; scrollbar-width: thin; scrollbar-color: #6f4b2b transparent; }
 #who { display: flex; gap: 12px; align-items: flex-start; }
-#who canvas { box-sizing: content-box; width: 136px; height: 168px; flex: none; border: 8px solid var(--line); border-image: var(--rope) 8 repeat; background: #161314; }
-#who > div { flex: 1; min-width: 0; }
+#me { position: relative; flex: none; width: 152px; height: 184px; }
+#body { display: block; box-sizing: content-box; border: 8px solid var(--line); border-image: var(--rope) 8 repeat; background: #161314; }
+#worn { position: absolute; left: 8px; top: 8px; }
+#whoText { flex: 1; min-width: 0; }
 #who b { display: block; font-weight: 400; font-size: calc(36px * var(--k)); line-height: 36px; }
 #who p { line-height: 24px; }
 #title { color: var(--dim); }
@@ -140,7 +161,8 @@ nav button.new::after { content: '!'; color: #c27638; margin-left: 4px; }
 #rank i u { display: block; height: 6px; background: #8c3638; box-shadow: inset 0 2px 0 #bc4042; }
 #rank small { font-size: inherit; color: var(--dim); display: block; }
 #build { flex: 1; min-height: 260px; display: flex; gap: 10px; }
-#tower { width: 132px; height: 100%; flex: none; touch-action: none; outline: 2px solid #161314; }
+#towerBox { position: relative; width: 132px; flex: none; outline: 2px solid #161314; }
+#tower, #sky { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; }
 #pieces { flex: 1; overflow-y: auto; scrollbar-width: none; display: flex; flex-direction: column; gap: 6px; }
 .piece { padding: 0 0 8px; flex: none; border-bottom: 2px solid #8b6d4c; }
 .piece h3 { font-weight: 400; line-height: 24px; }
@@ -159,7 +181,7 @@ nav button.new::after { content: '!'; color: #c27638; margin-left: 4px; }
 #asleep { position: fixed; inset: 0; z-index: 10; background: #161314 var(--t_slab); display: flex; flex-direction: column; gap: 20px; align-items: center; justify-content: center; text-align: center; padding: 20px; }
 
 /* gargoyles sit wherever there is room */
-@media (min-width: 1400px) { #perch { display: block; position: absolute; z-index: 2; left: calc(50% - 178px); top: 1px; width: 158px; height: 124px; background: var(--gargsmall); pointer-events: none; } }
+@media (min-width: 1400px) { #perch { display: block; position: absolute; left: calc(50% - 178px); top: 1px; width: 158px; height: 124px; background: var(--gargsmall); pointer-events: none; } }
 @media (min-width: 1700px) { #left { width: 440px; } #perch { left: calc(50% - 250px); } }
 @media (min-height: 890px) { #altar { background: var(--gargsmall) bottom center no-repeat; } }
 @media (min-width: 1700px) and (max-height: 989px) { #altar { background: none; } }
@@ -182,6 +204,7 @@ nav button.new::after { content: '!'; color: #c27638; margin-left: 4px; }
 #dev .bar { display: flex; align-items: center; gap: 10px; margin: 0 -10px; padding: 6px 10px; background: #2b2b2b; cursor: move; touch-action: none; }
 #dev .bar span { flex: 1; color: #abb0be; }
 #dev button { background: #303842; border: 0; border-image: none; text-shadow: none; padding: 5px 9px; color: inherit; }
+#dev button::before { display: none; }
 #dev button:hover:not(:disabled) { background: #4d4f75; }
 #dev button[aria-pressed=true] { background: #314780; color: #ffffff; }
 #dev .list { overflow-y: auto; flex: 0 1 auto; display: flex; flex-direction: column; gap: 2px; outline: none; scrollbar-color: #5b6073 transparent; }
@@ -204,7 +227,7 @@ nav button.new::after { content: '!'; color: #c27638; margin-left: 4px; }
 #dev output { min-height: 18px; }
 
 /* post processing, see fx.js */
-.fx { position: fixed; inset: 0; z-index: 10; pointer-events: none; }
+.fx { position: fixed; inset: 0; z-index: -1; pointer-events: none; }
 #fx-dither, #fx-grain { image-rendering: pixelated; }
 #fx-mask { mix-blend-mode: multiply; background: repeating-linear-gradient(90deg, #c23457 0 1px, #4e8f55 1px 2px, #3d5ba1 2px 3px); }
 #fx-scan { background: repeating-linear-gradient(0deg, #000000 0 calc(var(--h) / 2), transparent calc(var(--h) / 2) var(--h)); }
@@ -236,7 +259,7 @@ nav button.new::after { content: '!'; color: #c27638; margin-left: 4px; }
       <button role="tab" data-tab="brags" aria-selected="false">Brags</button>
     </nav>
     <div class="pane" id="hero">
-      <div id="who"><canvas id="body" width="136" height="168" aria-label="You"></canvas><div><b id="lvl"></b><p id="title"></p><p id="size"></p><div id="skull"><i id="xpBlood"></i></div></div></div>
+      <div id="who"><div id="me"><canvas id="body" width="136" height="168" aria-label="You"></canvas><canvas id="worn" width="136" height="168"></canvas></div><div id="whoText"><b id="lvl"></b><p id="title"></p><p id="size"></p><div id="skull"><i id="xpBlood"></i></div></div></div>
       <div id="xp"></div>
       <div id="attrs"></div>
       <div id="sheet"></div>
@@ -244,7 +267,7 @@ nav button.new::after { content: '!'; color: #c27638; margin-left: 4px; }
     <div class="pane" id="peen" hidden>
       <div id="rank"></div>
       <div id="build">
-        <canvas id="tower" aria-label="Your monument"></canvas>
+        <div id="towerBox"><canvas id="sky"></canvas><canvas id="tower" aria-label="Your monument"></canvas></div>
         <div id="pieces"></div>
       </div>
     </div>
@@ -256,6 +279,7 @@ nav button.new::after { content: '!'; color: #c27638; margin-left: 4px; }
     </div>
   </aside>
   <section id="yard" aria-label="Loot on the ground, and the chest tower">
+    <canvas id="ground"></canvas>
     <canvas id="field"></canvas>
     <div id="count"><b id="num">(0)</b><span id="numText">chests waiting</span></div>
     <div id="away" role="status"></div>
@@ -267,7 +291,7 @@ nav button.new::after { content: '!'; color: #c27638; margin-left: 4px; }
       <button id="sellFloor" title="Sells everything still on the ground">Sell rest</button>
     </div>
   </section>
-  <aside id="right">
+  <aside id="right"><div id="shelf">
     <h2><span>Inventory</span><span id="coins"><img id="coinPic" alt=""><span id="coinText"></span></span></h2>
     <div id="doll"></div>
     <div id="bag" aria-label="Bag"></div>
@@ -276,7 +300,7 @@ nav button.new::after { content: '!'; color: #c27638; margin-left: 4px; }
     </div>
     <p id="hint"></p>
     <div id="altar"></div>
-  </aside>
+  </div></aside>
   <div id="crest"></div>
 </main>
 <div id="tip" hidden></div>
@@ -671,8 +695,8 @@ function border(g, src, x, y, w, h, s) {
 // chests: oak, ash, green, blue, and the golden one. Bits are what flies off when they pop.
 const CHEST_BITS = [['#986131', '#6f4b2b', '#878ba3'], ['#765d5f', '#4b3b40', '#5b6073'], ['#576e44', '#445d3e', '#7e652a'], ['#4f8098', '#2a576a', '#ced4da'], ['#d3b56a', '#dcd483', '#bc4042']];
 
-// Post processing, the Post tab of the dev panel. Layers over the whole page, under the panel;
-// none of them exist for the mouse. A layer whose sliders are all at rest is not drawn at all.
+// Post processing, the Post tab of the dev panel. Layers over the interface art but under text and
+// items (see the z-index note in style.css); none of them exist for the mouse. A layer whose sliders are all at rest is not drawn at all.
 const FX_KEY = 'chestnut.fx';
 // key, name, at rest, min, max, step, unit
 const FX_LIST = [
@@ -770,6 +794,8 @@ function applyFx() {
     const f = fxSvg.querySelector('filter'), id = 'fxf' + (fxLens.n = (fxLens.n || 0) + 1);     // a new name each time, or the browser keeps the old look
     f.innerHTML = lens; f.id = id; L.lens.style.backdropFilter = `url(#${id})`;
   }
+  // what popups use on their own board
+  document.documentElement.style.setProperty('--fxall', FX.on && [...c, lens && L.lens.style.backdropFilter].filter(Boolean).join(' ') || 'none');
   show('tint', FX.tint); L.tint.style.opacity = FX.tint; L.tint.style.background = PALETTE[FX.tintc];
   show('mask', FX.mask); L.mask.style.opacity = FX.mask;
   show('scan', FX.scan); L.scan.style.opacity = FX.scan; L.scan.style.setProperty('--h', FX.scansize + 'px');
@@ -1077,11 +1103,15 @@ function cleanItem(o) {
 
 // You: a dead thing in a hood, with your hat, weapon and off hand. 136 x 168.
 function drawHero(g, gear) {
-  const at = (s, x, y) => { if (gear[s]) { const p = artOf(gear[s]).img; g.drawImage(p, Math.round(x - p.width / 2), Math.round(y - p.height / 2)); } };
   tile(g, pic('t_ember'), 0, 0, 136, 168);
   g.drawImage(pic('reaper'), 0, 0);
+  dressUp(g, gear);
+}
+function dressUp(g, gear) {
+  const at = (s, x, y) => { if (gear[s]) { const p = artOf(gear[s]).img; g.drawImage(p, Math.round(x - p.width / 2), Math.round(y - p.height / 2)); } };
   at('head', 68, 64); at('weapon', 24, 110); at('off', 106, 122);
 }
+function wearOn(g, gear) { g.clearRect(0, 0, 136, 168); dressUp(g, gear); }     // just the gear, on its own canvas over the portrait
 
 const $ = id => document.getElementById(id);
 const KEY = 'chestnut.save', OWNER = 'chestnut.owner';
@@ -1474,7 +1504,8 @@ function checkBrags() {
 }
 
 // ---------------------------------------------------------------- the ground and the chest tower
-const cv = $('field'), cx = cv.getContext('2d');
+// Two canvases: the scenery, which post processing works on, and over it the items and labels, which it leaves alone.
+const cv = $('field'), cx = cv.getContext('2d'), uv = $('ground'), ux = uv.getContext('2d');
 let W = 0, H = 0, dpr = 0, FW = 0, back = null, box = 'chest', CW = 60, CH = 45, flash = 0;
 const SPINE = 20;                                      // the backbone between the ground and the chests, plus some air
 const boxPic = (c, open) => pic(box + c.pal + (open ? 'o' : ''));
@@ -1489,7 +1520,7 @@ function resize() {
   if (w === W && h === H && d === dpr) return;
   const first = !W;
   W = w; H = h; dpr = d;
-  cv.width = Math.round(w * d); cv.height = Math.round(h * d);
+  cv.width = uv.width = Math.round(w * d); cv.height = uv.height = Math.round(h * d);
   box = w > 560 ? 'chest' : 'small'; CW = pic(box + 0).width; CH = pic(box + 0).height - 2;
   FW = W - CW - SPINE - 6;
   $('yard').style.setProperty('--shaft', W - FW + 'px');
@@ -1679,9 +1710,9 @@ function frame(dt) {
   if (!small && G.length - relabelled > 20) { const n = G.filter(g => g.t >= 1 && visible(g.it)).length; if (n > roomFor()) relabel(); }
   unbury(dt);
 
-  cx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  cx.imageSmoothingEnabled = false;
-  cx.drawImage(back, 0, 0);
+  for (const g of [ux, cx]) { g.setTransform(dpr, 0, 0, dpr, 0, 0); g.imageSmoothingEnabled = false; }
+  cx.clearRect(0, 0, W, H);
+  ux.drawImage(back, 0, 0);
 
   // things lying on the ground, then the ones in the air
   for (const g of [...G]) {
@@ -1712,18 +1743,18 @@ function frame(dt) {
     c.jig = Math.max(0, c.jig - dt * 7);
     floor = c.y;
     const q = Math.round(c.jig * 7);
-    if (c.y > -CH) cx.drawImage(boxPic(c), FW + SPINE - (q >> 1), Math.round(c.y) + q, CW + q, CH - q);
-    if (i === over && mouse.x < W) { cx.strokeStyle = '#c27638'; cx.lineWidth = 2; cx.strokeRect(FW + SPINE - 1, Math.round(c.y) + 1, CW + 2, CH - 2); }
+    if (c.y > -CH) ux.drawImage(boxPic(c), FW + SPINE - (q >> 1), Math.round(c.y) + q, CW + q, CH - q);
+    if (i === over && mouse.x < W) { ux.strokeStyle = '#c27638'; ux.lineWidth = 2; ux.strokeRect(FW + SPINE - 1, Math.round(c.y) + 1, CW + 2, CH - 2); }
   });
   const maw = pic(box === 'chest' ? 'maw' : 'mawsmall');       // the thing that spits them out
-  cx.drawImage(maw, Math.round(FW + SPINE + CW / 2 - maw.width / 2), -Math.round(maw.height * 0.12));
+  ux.drawImage(maw,Math.round(FW + SPINE + CW / 2 - maw.width / 2), -Math.round(maw.height * 0.12));
 
   for (let i = bits.length - 1; i >= 0; i--) {
     const b = bits[i];
     b.t -= dt; b.vy += 1100 * dt; b.x += b.vx * dt; b.y += b.vy * dt;
     if (b.t <= 0) { bits[i] = bits[bits.length - 1]; bits.pop(); continue; }
-    if (b.img) { cx.drawImage(b.img, Math.round(b.x - b.img.width / 2), Math.round(b.y - b.img.height / 2)); continue; }
-    cx.fillStyle = b.c; cx.fillRect(b.x | 0, b.y | 0, b.s, b.s);
+    if (b.img) { ux.drawImage(b.img, Math.round(b.x - b.img.width / 2), Math.round(b.y - b.img.height / 2)); continue; }
+    ux.fillStyle = b.c; ux.fillRect(b.x | 0, b.y | 0, b.s, b.s);
   }
 
   // labels
@@ -1744,7 +1775,7 @@ function frame(dt) {
     cx.fillStyle = col; cx.fillText(l.text, x + (small ? 5 : 8), y + base);
   }
   cv.style.cursor = held ? 'grabbing' : hot || mouse.x >= FW ? 'pointer' : 'default';
-  if (flash > 0) { flash -= dt; cx.strokeStyle = COIN_COLOR; cx.lineWidth = Math.max(0, flash) * 80 + 1; cx.strokeRect(0, 0, FW, H); }   // a gold frame that thins out
+  if (flash > 0) { flash -= dt; ux.strokeStyle = COIN_COLOR; ux.lineWidth = Math.max(0, flash) * 80 + 1; ux.strokeRect(0, 0, FW, H); }   // a gold frame that thins out
 
   const hid = G.reduce((n, g) => n + (g.t >= 1 && !g.lab ? 1 : 0), 0);
   put($('numText'), 'textContent', (S.wait === 1 ? 'chest waiting' : S.wait ? 'chests waiting' : 'All popped. Go browse.') + (hid ? ` / ${hid} drops buried` : ''));
@@ -1979,24 +2010,26 @@ function make(p) {
 }
 
 // the monument, one drawn block per piece, newest on top
-const tw = $('tower'), tx = tw.getContext('2d');
+const tw = $('tower'), ix = tw.getContext('2d'), sky = $('sky'), tx = sky.getContext('2d');      // items on tower, everything else on sky
 let fall = 0, scroll = 0;
 const SEG = 44;
 // what is behind the monument, from the ground up to space
 const SKY = ['#8c3638', '#672240', '#61234a', '#3a1935', '#3a2a53', '#231f42', '#1a1f3d', '#010b12', '#010b12'];
 const segCache = {};
-function segment(id) {
-  if (segCache[id]) return segCache[id];
+function segment(id, part) {                        // part: 'shelf' or 'items'
+  if (segCache[id + part]) return segCache[id + part];
   const p = PIECE[id], c = blank(108, SEG), g = c.getContext('2d'), its = Object.keys(p.cost).map(k => ITEM[k]);
   const three = its.length === 1 ? [0, 0, 0] : its.length === 2 ? [0, 1, 0] : [1, 0, 2];
-  g.drawImage(pic('shelf'), 0, SEG - 14);
-  g.fillStyle = INK; g.fillRect(50, SEG - 10, 8, 6); g.fillStyle = RARITY[p.rar].color; g.fillRect(51, SEG - 9, 6, 4);
-  three.forEach((k, i) => { const t = trim(its[k].img); g.drawImage(t, 19 + i * 35 - (t.width >> 1), SEG - 12 - t.height); });   // standing on the shelf
-  return segCache[id] = c;
+  if (part === 'shelf') {
+    g.drawImage(pic('shelf'), 0, SEG - 14);
+    g.fillStyle = INK; g.fillRect(50, SEG - 10, 8, 6); g.fillStyle = RARITY[p.rar].color; g.fillRect(51, SEG - 9, 6, 4);
+  } else three.forEach((k, i) => { const t = trim(its[k].img); g.drawImage(t, 19 + i * 35 - (t.width >> 1), SEG - 12 - t.height); });   // standing on the shelf
+  return segCache[id + part] = c;
 }
 function drawTower(dt) {
   const w = 132, h = Math.max(60, Math.round(tw.clientHeight));
-  if (tw.width !== w || tw.height !== h) { tw.width = w; tw.height = h; }
+  if (tw.width !== w || tw.height !== h) { tw.width = sky.width = w; tw.height = sky.height = h; }
+  ix.clearRect(0, 0, w, h);
   fall = Math.max(0, fall - dt * 3.5);
   const n = S.tower.length, over = Math.max(0, n * SEG + 60 - h);
   scroll = clamp(scroll, 0, over);
@@ -2017,7 +2050,7 @@ function drawTower(dt) {
     if (y > h || y < -SEG * 4) continue;
     if (i === n - 1) y -= Math.round(fall * fall * 160);
     const lean = Math.round(Math.sin(i * 1.7) * 4);
-    tx.drawImage(segment(S.tower[i]), 12 + lean, Math.round(y));
+    tx.drawImage(segment(S.tower[i], 'shelf'), 12 + lean, Math.round(y)); ix.drawImage(segment(S.tower[i], 'items'), 12 + lean, Math.round(y));
   }
 }
 tw.addEventListener('wheel', e => { scroll -= e.deltaY / 2; e.preventDefault(); }, { passive: false });
@@ -2053,7 +2086,7 @@ const attrEls = ATTRS.map(([k, name, what]) => {
 });
 function showHero() {
   const t = stats(), need = xpNeed(S.lvl);
-  drawHero($('body').getContext('2d'), S.gear);
+  drawHero($('body').getContext('2d'), {}); wearOn($('worn').getContext('2d'), S.gear);
   put($('lvl'), 'textContent', `Level ${S.lvl}`);
   put($('title'), 'textContent', RANKS[rankAt(peen())][1]);
   put($('size'), 'textContent', `${tall(peen())} e-peen`);

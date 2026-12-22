@@ -26,7 +26,7 @@
       <button role="tab" data-tab="brags" aria-selected="false">Brags</button>
     </nav>
     <div class="pane" id="hero">
-      <div id="who"><canvas id="body" width="136" height="168" aria-label="You"></canvas><div><b id="lvl"></b><p id="title"></p><p id="size"></p><div id="skull"><i id="xpBlood"></i></div></div></div>
+      <div id="who"><div id="me"><canvas id="body" width="136" height="168" aria-label="You"></canvas><canvas id="worn" width="136" height="168"></canvas></div><div id="whoText"><b id="lvl"></b><p id="title"></p><p id="size"></p><div id="skull"><i id="xpBlood"></i></div></div></div>
       <div id="xp"></div>
       <div id="attrs"></div>
       <div id="sheet"></div>
@@ -34,7 +34,7 @@
     <div class="pane" id="peen" hidden>
       <div id="rank"></div>
       <div id="build">
-        <canvas id="tower" aria-label="Your monument"></canvas>
+        <div id="towerBox"><canvas id="sky"></canvas><canvas id="tower" aria-label="Your monument"></canvas></div>
         <div id="pieces"></div>
       </div>
     </div>
@@ -46,6 +46,7 @@
     </div>
   </aside>
   <section id="yard" aria-label="Loot on the ground, and the chest tower">
+    <canvas id="ground"></canvas>
     <canvas id="field"></canvas>
     <div id="count"><b id="num">(0)</b><span id="numText">chests waiting</span></div>
     <div id="away" role="status"></div>
@@ -57,7 +58,7 @@
       <button id="sellFloor" title="Sells everything still on the ground">Sell rest</button>
     </div>
   </section>
-  <aside id="right">
+  <aside id="right"><div id="shelf">
     <h2><span>Inventory</span><span id="coins"><img id="coinPic" alt=""><span id="coinText"></span></span></h2>
     <div id="doll"></div>
     <div id="bag" aria-label="Bag"></div>
@@ -66,7 +67,7 @@
     </div>
     <p id="hint"></p>
     <div id="altar"></div>
-  </aside>
+  </div></aside>
   <div id="crest"></div>
 </main>
 <div id="tip" hidden></div>

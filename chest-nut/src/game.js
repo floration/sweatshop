@@ -389,7 +389,8 @@ function checkBrags() {
 }
 
 // ---------------------------------------------------------------- the ground and the chest tower
-const cv = $('field'), cx = cv.getContext('2d');
+// Two canvases: the scenery, which post processing works on, and over it the items and labels, which it leaves alone.
+const cv = $('field'), cx = cv.getContext('2d'), uv = $('ground'), ux = uv.getContext('2d');
 let W = 0, H = 0, dpr = 0, FW = 0, back = null, box = 'chest', CW = 60, CH = 45, flash = 0;
 const SPINE = 20;                                      // the backbone between the ground and the chests, plus some air
 const boxPic = (c, open) => pic(box + c.pal + (open ? 'o' : ''));
@@ -404,7 +405,7 @@ function resize() {
   if (w === W && h === H && d === dpr) return;
   const first = !W;
   W = w; H = h; dpr = d;
-  cv.width = Math.round(w * d); cv.height = Math.round(h * d);
+  cv.width = uv.width = Math.round(w * d); cv.height = uv.height = Math.round(h * d);
   box = w > 560 ? 'chest' : 'small'; CW = pic(box + 0).width; CH = pic(box + 0).height - 2;
   FW = W - CW - SPINE - 6;
   $('yard').style.setProperty('--shaft', W - FW + 'px');
@@ -594,9 +595,9 @@ function frame(dt) {
   if (!small && G.length - relabelled > 20) { const n = G.filter(g => g.t >= 1 && visible(g.it)).length; if (n > roomFor()) relabel(); }
   unbury(dt);
 
-  cx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  cx.imageSmoothingEnabled = false;
-  cx.drawImage(back, 0, 0);
+  for (const g of [ux, cx]) { g.setTransform(dpr, 0, 0, dpr, 0, 0); g.imageSmoothingEnabled = false; }
+  cx.clearRect(0, 0, W, H);
+  ux.drawImage(back, 0, 0);
 
   // things lying on the ground, then the ones in the air
   for (const g of [...G]) {
@@ -627,18 +628,18 @@ function frame(dt) {
     c.jig = Math.max(0, c.jig - dt * 7);
     floor = c.y;
     const q = Math.round(c.jig * 7);
-    if (c.y > -CH) cx.drawImage(boxPic(c), FW + SPINE - (q >> 1), Math.round(c.y) + q, CW + q, CH - q);
-    if (i === over && mouse.x < W) { cx.strokeStyle = '#c27638'; cx.lineWidth = 2; cx.strokeRect(FW + SPINE - 1, Math.round(c.y) + 1, CW + 2, CH - 2); }
+    if (c.y > -CH) ux.drawImage(boxPic(c), FW + SPINE - (q >> 1), Math.round(c.y) + q, CW + q, CH - q);
+    if (i === over && mouse.x < W) { ux.strokeStyle = '#c27638'; ux.lineWidth = 2; ux.strokeRect(FW + SPINE - 1, Math.round(c.y) + 1, CW + 2, CH - 2); }
   });
   const maw = pic(box === 'chest' ? 'maw' : 'mawsmall');       // the thing that spits them out
-  cx.drawImage(maw, Math.round(FW + SPINE + CW / 2 - maw.width / 2), -Math.round(maw.height * 0.12));
+  ux.drawImage(maw,Math.round(FW + SPINE + CW / 2 - maw.width / 2), -Math.round(maw.height * 0.12));
 
   for (let i = bits.length - 1; i >= 0; i--) {
     const b = bits[i];
     b.t -= dt; b.vy += 1100 * dt; b.x += b.vx * dt; b.y += b.vy * dt;
     if (b.t <= 0) { bits[i] = bits[bits.length - 1]; bits.pop(); continue; }
-    if (b.img) { cx.drawImage(b.img, Math.round(b.x - b.img.width / 2), Math.round(b.y - b.img.height / 2)); continue; }
-    cx.fillStyle = b.c; cx.fillRect(b.x | 0, b.y | 0, b.s, b.s);
+    if (b.img) { ux.drawImage(b.img, Math.round(b.x - b.img.width / 2), Math.round(b.y - b.img.height / 2)); continue; }
+    ux.fillStyle = b.c; ux.fillRect(b.x | 0, b.y | 0, b.s, b.s);
   }
 
   // labels
@@ -659,7 +660,7 @@ function frame(dt) {
     cx.fillStyle = col; cx.fillText(l.text, x + (small ? 5 : 8), y + base);
   }
   cv.style.cursor = held ? 'grabbing' : hot || mouse.x >= FW ? 'pointer' : 'default';
-  if (flash > 0) { flash -= dt; cx.strokeStyle = COIN_COLOR; cx.lineWidth = Math.max(0, flash) * 80 + 1; cx.strokeRect(0, 0, FW, H); }   // a gold frame that thins out
+  if (flash > 0) { flash -= dt; ux.strokeStyle = COIN_COLOR; ux.lineWidth = Math.max(0, flash) * 80 + 1; ux.strokeRect(0, 0, FW, H); }   // a gold frame that thins out
 
   const hid = G.reduce((n, g) => n + (g.t >= 1 && !g.lab ? 1 : 0), 0);
   put($('numText'), 'textContent', (S.wait === 1 ? 'chest waiting' : S.wait ? 'chests waiting' : 'All popped. Go browse.') + (hid ? ` / ${hid} drops buried` : ''));
@@ -894,24 +895,26 @@ function make(p) {
 }
 
 // the monument, one drawn block per piece, newest on top
-const tw = $('tower'), tx = tw.getContext('2d');
+const tw = $('tower'), ix = tw.getContext('2d'), sky = $('sky'), tx = sky.getContext('2d');      // items on tower, everything else on sky
 let fall = 0, scroll = 0;
 const SEG = 44;
 // what is behind the monument, from the ground up to space
 const SKY = ['#8c3638', '#672240', '#61234a', '#3a1935', '#3a2a53', '#231f42', '#1a1f3d', '#010b12', '#010b12'];
 const segCache = {};
-function segment(id) {
-  if (segCache[id]) return segCache[id];
+function segment(id, part) {                        // part: 'shelf' or 'items'
+  if (segCache[id + part]) return segCache[id + part];
   const p = PIECE[id], c = blank(108, SEG), g = c.getContext('2d'), its = Object.keys(p.cost).map(k => ITEM[k]);
   const three = its.length === 1 ? [0, 0, 0] : its.length === 2 ? [0, 1, 0] : [1, 0, 2];
-  g.drawImage(pic('shelf'), 0, SEG - 14);
-  g.fillStyle = INK; g.fillRect(50, SEG - 10, 8, 6); g.fillStyle = RARITY[p.rar].color; g.fillRect(51, SEG - 9, 6, 4);
-  three.forEach((k, i) => { const t = trim(its[k].img); g.drawImage(t, 19 + i * 35 - (t.width >> 1), SEG - 12 - t.height); });   // standing on the shelf
-  return segCache[id] = c;
+  if (part === 'shelf') {
+    g.drawImage(pic('shelf'), 0, SEG - 14);
+    g.fillStyle = INK; g.fillRect(50, SEG - 10, 8, 6); g.fillStyle = RARITY[p.rar].color; g.fillRect(51, SEG - 9, 6, 4);
+  } else three.forEach((k, i) => { const t = trim(its[k].img); g.drawImage(t, 19 + i * 35 - (t.width >> 1), SEG - 12 - t.height); });   // standing on the shelf
+  return segCache[id + part] = c;
 }
 function drawTower(dt) {
   const w = 132, h = Math.max(60, Math.round(tw.clientHeight));
-  if (tw.width !== w || tw.height !== h) { tw.width = w; tw.height = h; }
+  if (tw.width !== w || tw.height !== h) { tw.width = sky.width = w; tw.height = sky.height = h; }
+  ix.clearRect(0, 0, w, h);
   fall = Math.max(0, fall - dt * 3.5);
   const n = S.tower.length, over = Math.max(0, n * SEG + 60 - h);
   scroll = clamp(scroll, 0, over);
@@ -932,7 +935,7 @@ function drawTower(dt) {
     if (y > h || y < -SEG * 4) continue;
     if (i === n - 1) y -= Math.round(fall * fall * 160);
     const lean = Math.round(Math.sin(i * 1.7) * 4);
-    tx.drawImage(segment(S.tower[i]), 12 + lean, Math.round(y));
+    tx.drawImage(segment(S.tower[i], 'shelf'), 12 + lean, Math.round(y)); ix.drawImage(segment(S.tower[i], 'items'), 12 + lean, Math.round(y));
   }
 }
 tw.addEventListener('wheel', e => { scroll -= e.deltaY / 2; e.preventDefault(); }, { passive: false });
@@ -968,7 +971,7 @@ const attrEls = ATTRS.map(([k, name, what]) => {
 });
 function showHero() {
   const t = stats(), need = xpNeed(S.lvl);
-  drawHero($('body').getContext('2d'), S.gear);
+  drawHero($('body').getContext('2d'), {}); wearOn($('worn').getContext('2d'), S.gear);
   put($('lvl'), 'textContent', `Level ${S.lvl}`);
   put($('title'), 'textContent', RANKS[rankAt(peen())][1]);
   put($('size'), 'textContent', `${tall(peen())} e-peen`);

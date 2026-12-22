@@ -127,8 +127,12 @@ function cleanItem(o) {
 
 // You: a dead thing in a hood, with your hat, weapon and off hand. 136 x 168.
 function drawHero(g, gear) {
-  const at = (s, x, y) => { if (gear[s]) { const p = artOf(gear[s]).img; g.drawImage(p, Math.round(x - p.width / 2), Math.round(y - p.height / 2)); } };
   tile(g, pic('t_ember'), 0, 0, 136, 168);
   g.drawImage(pic('reaper'), 0, 0);
+  dressUp(g, gear);
+}
+function dressUp(g, gear) {
+  const at = (s, x, y) => { if (gear[s]) { const p = artOf(gear[s]).img; g.drawImage(p, Math.round(x - p.width / 2), Math.round(y - p.height / 2)); } };
   at('head', 68, 64); at('weapon', 24, 110); at('off', 106, 122);
 }
+function wearOn(g, gear) { g.clearRect(0, 0, 136, 168); dressUp(g, gear); }     // just the gear, on its own canvas over the portrait
