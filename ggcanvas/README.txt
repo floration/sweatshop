@@ -10,20 +10,29 @@ RESOLUTION
   0.04, 0.03, 0.02, 0.015 or 0.01 mm. It is also on the New canvas page, which shows what each one takes.
   It starts at 0.1 mm, or at 0.2 mm on cards with less than 6 GB and graphics built into the processor.
 
-  Halving the cell size takes four times the memory. A full sheet of 307 x 230 mm at 0.01 mm would need over 100 GB. So when the
-  card has no room for all of it, you get a smaller piece of canvas. On a 24 GB card:
-    0.05 mm and up   full sheet
-    0.04 mm          about 246 x 184 mm
-    0.02 mm          about 123 x 92 mm
-    0.01 mm          about 61 x 46 mm
-  The painting moves along when the sheet keeps its size. When it would shrink, a new canvas is offered
-  instead. Going coarser loses detail for good, and going finer adds none to what is already painted.
+CANVAS SIZE
+  The New canvas page has six sizes: Half (154 x 115 mm), Normal (307 x 230), 1.5x, 2x (614 x 461), 3x and 4x (1229 x 922), each as
+  landscape, square or portrait. A canvas can be about 32000 cells wide at most. So the normal size goes down to 0.01 mm,
+  2x to about 0.02 mm and 4x to about 0.04 mm. Ask for more and you get the largest one that works.
+
+MEMORY
+  Only the parts of the canvas with paint on them take graphics memory; bare canvas costs next to nothing. One painted square
+  centimeter takes about 2 MB at 0.1 mm, 8 MB at 0.05 mm and 200 MB at 0.01 mm, more with extra colors and special tools.
+  When the card is full, the parts you have not touched for longest move to the computer's own memory. They come back when you
+  paint there or zoom in on them, and make up for the drying they missed. That gives a short pause now and then, up to about a
+  second on the finest grid. When that memory runs out too, the program says so and the stroke does not land.
+  A marbling bath moves all at once, so it has to fit on the card as a whole.
+  Graphics cards that cannot do this keep the whole canvas in memory, and get a smaller one at fine resolutions.
+
+  The painting moves along when you change the resolution and the sheet keeps its size. When it would shrink, a new canvas is
+  offered instead. Going coarser loses detail for good, and going finer adds none to what is already painted.
   Very fine cells also limit the brush: up to 49 mm wide at 0.05 mm, 16 mm at 0.02 mm, 8 mm at 0.01 mm. In return, brushes can be
   as thin as 0.3 mm at 0.05 mm and below.
 
   When more paint is wet than the card can handle in a frame, parts of the canvas take turns, each making up for the time it
   missed. Paint behaves much the same at every size, but how far thin paint runs down a tilted canvas differs.
   From the command line: ggcanvas_prebuilt.exe --res=0.05  (--coarse is 0.2, --fine is 0.1)
+  --cap=2000 lets the painting use 2000 MB of graphics memory at most. --dense keeps the whole canvas in memory, as on older cards.
   Paintings open at any resolution, those from earlier versions too. This version's files do not open in older versions.
 
 CONTROLS
@@ -40,8 +49,9 @@ CONTROLS
   B                      show the brush, or just its outline
   There is no undo, like in real life. Wipe wet paint with the Rag, scrape it off, or let it dry and paint over it. Save often.
   Ctrl+S / Ctrl+O        save, open. Saving also writes a PNG. A painting keeps its wetness.
+                         A picture over 16384 pixels wide is written at half size, as most programs open nothing larger.
   Right-drag             lay the ruler (on the canvas). Strokes that start near its edge follow it. The Ruler box puts it away.
-  Ctrl+N                 new canvas: 8 surfaces and the marbling bath
+  Ctrl+N                 new canvas: 8 surfaces and the marbling bath, six sizes, three shapes
   Ctrl + / Ctrl -        interface size
   F1                     help
   Bottom bar: run time faster, or wait 10 minutes, a day or a week. Tilt the easel, choose which
@@ -156,6 +166,7 @@ BUILDING
   src\app.h         strokes, time, files                src\ui.h      interface
   src\hairs.h       the brush hairs                     shaders\hair.comp  hairs pressed on the surface
   src\render.h      Vulkan                             src\font.h    "Reed", the hand-made typeface
-  shaders\flow.comp paint moving      shaders\dry.comp    drying, soaking, settling, cracking
+  src\chunks.h      memory for the painted parts only, and moving them off the card
+  shaders\flow.comp paint moving     shaders\dry.comp    drying, soaking, settling, cracking
   shaders\stroke.comp brush on canvas shaders\resolve.comp paint to color     shaders\view.frag lighting
   shaders\craft.comp the special tools   shaders\warp.comp  marbling         src\test_craft.h  their tests

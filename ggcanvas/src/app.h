@@ -8,15 +8,19 @@ struct Step { float x, y, ang, P, travel, dx, dy, speed; int region, tool, seed;
 struct Op { enum K { WIPE, DIP, RINSE, INIT, STEP, TURN, CRAFT, LAY } k; Step s; float f; };
 // Canvas and palette in units: a number of blocks, whose size depends on the grid (see base.h)
 struct Blocks { float k[3]; float units(int i, float z, int b) const { return k[i] * b / z; } int cells(int i, int b) const { return (int)(k[i] * b + .5f); } float operator[](int i) const { return units(i, g_Z, g_B); } };
-static const Blocks SHAPEW = { { 24, 18, 13.5f } }, SHAPEH = { { 18, 18, 18 } }, PALETTE_ = { { 24, 8, 10 } }; static const char* SHAPENAME[3] = { "Landscape", "Square", "Portrait" };
-#define PALX (PALETTE_[0])
-#define PALW (PALETTE_[1])
-#define PALH (PALETTE_[2])
+static const Blocks SHAPEW = { { 24, 18, 13.5f } }, SHAPEH = { { 18, 18, 18 } }; static const char* SHAPENAME[3] = { "Landscape", "Square", "Portrait" };
+// The palette's place in the picture, in units. It keeps its size when the canvas is larger.
+#define PALX (g_L.px / g_Z)
+#define PALY (g_L.py / g_Z)
+#define PALW (8 * g_L.P / g_Z)
+#define PALH (10 * g_L.P / g_Z)
+// canvas sizes on offer, as multiples of the normal one, which is 307 mm wide
+static const float SHEETS[] = { .5f, 1, 1.5f, 2, 3, 4 }; static const int NSHEET = 6;
 // the cell sizes on offer, in millimeters
 static const float CELLMM[] = { .5f, .4f, .3f, .2f, .15f, .1f, .075f, .05f, .04f, .03f, .02f, .015f, .01f }; static const int NCELLMM = 13;
 
 struct App {
-    Renderer vk; Glob G = {};
+    typedef Renderer::Chunk Chunk_; Renderer vk; Glob G = {};
     // materials in hand
     int type = OIL, tool = T_FLAT, support = 0, shapeId = 0, lamp = 0; float parts[NPIG] = {}; float thin = 0, med = 0, load = .7f, press = .55f, size[NTOOL]; bool redip = true, follow = true, dampView = false;
     float tilt = 0, tiltDir = 90, lightAng = 225, lightHt = 42; // tiltDir: which way is down, 90 is toward you, 0 to the right
@@ -29,7 +33,10 @@ struct App {
     // time
     double studio = 0, timeScale = 1, skip = 0, skipDone = 0; u32 frameNo = 0; float dtAcc = 0; double sims[8] = {};
     // tiles that need work
-    double t = 0; std::vector<double> wake; std::vector<u8> wet, water, touch; bool all = true;
+    double t = 0; std::vector<double> wake; std::vector<u8> wet, water, touch, stale; // stale: the picture of it has to be made again, when there is time
+    // Chunks of the painting (see chunks.h). mk: marked for this frame; due: waits in the computer's memory and has to be drawn again;
+    // back: came to the card since the last frame.
+    std::vector<u8> mk, due; std::vector<int> back;
     // How many cells may be moved in one frame. When more are wet, tiles take turns, each making up for the time it missed.
     // This follows what the graphics card can do: down when frames come late, up when there is time to spare.
     double budget = 12e6; int turns = 1; int use = 0; // use: groups of 4 pigments seen so far, a bit each
@@ -45,7 +52,7 @@ struct App {
     float dryness() { float tot = 0; for (float q : brushSum) tot += q; const Tool& T = TOOL[tool]; float area = 3.14159f * radius() * radius() * (T.aspect < 1 ? T.aspect * 1.8f : 1.2f); return clampv(1 - tot / (area * (T.tip + T.belly) * .55f + 1), 0.0f, 1.0f); }
     bool testing = false;
 
-    int regionAt(v2 c) { if (c.x >= 0 && c.y >= 0 && c.x < SHAPEW[shapeId] && c.y < SHAPEH[shapeId]) return 0; if (c.x >= PALX && c.y >= 0 && c.x < PALX + PALW && c.y < PALH) return 1; return -1; }
+    int regionAt(v2 c) { if (c.x >= 0 && c.y >= 0 && c.x < SHAPEW[shapeId] && c.y < SHAPEH[shapeId]) return 0; if (c.x >= PALX && c.y >= PALY && c.x < PALX + PALW && c.y < PALY + PALH) return 1; return -1; }
     // Finer grids can draw finer brushes, but the patch of cells that stands for the brush has its limits.
     static float nudge() { return tmin(1.0f, 2 / g_Z); } // on fine grids, small distances count too
     static float mmMin() { return g_Z > 3.5f ? .3f : 1.0f; }
@@ -53,38 +60,98 @@ struct App {
     float radius() { return clampv(size[tool] * 2.5f, 2.0f * (g_Z > 3.5f ? .375f : 1.0f), tmin(124.0f, mmMax() * 2.5f + .01f)); }
 
     // ---- the second 16 pigments ------------------------------------------------------------------------------------
-    bool noRoom = false; // a color was refused; the interface says so
+    int noRoom = 0; // something was refused, and the interface says so. 1: a color or tool, 2: a stroke or press, 3: the marbling bath
     int dipping() const { int m = 0; for (int i = 0; i < NPIG; i++) if (parts[i] > 0) m |= 1 << (i >> 2); return m; }
     static int layersFor(int m) { return m >> 8 & 3 ? NMOST : m >> 4 & 15 ? NMORE : 0; }
     // The first time one of them is picked, the painting gets its second image.
     void moreColors(int layers) {
-        if (vk.addExtra(layers)) return; noRoom = true; const bool some = vk.extraOn; use &= (some ? 255 : 15) | USE_TECH; float left = 0; for (int i = some ? 32 : NBASE; i < NPIG; i++) parts[i] = 0; for (float p : parts) left += p; if (left <= 0) parts[10] = 1;
+        if (vk.addExtra(layers)) return; noRoom = 1; const bool some = vk.extraOn; use &= (some ? 255 : 15) | USE_TECH; float left = 0; for (int i = some ? 32 : NBASE; i < NPIG; i++) parts[i] = 0; for (float p : parts) left += p; if (left <= 0) parts[10] = 1;
     }
     // The special tools, metals, glowing paint and the marbling bath need the technique image. If there is no room, they do nothing.
     void special() {
         if (vk.techOn > 1) return; bool want = support == BATH || (use | dipping()) >> 8 & 3; for (const Op& o : ops) want = want || ((o.k == Op::STEP || o.k == Op::CRAFT) && crafty(o.s.tool)); if (!want) return;
-        if (vk.addTech(2)) { all = true; return; }
-        noRoom = true; ops.erase(std::remove_if(ops.begin(), ops.end(), [](const Op& o) { return (o.k == Op::STEP || o.k == Op::CRAFT) && crafty(o.s.tool); }), ops.end()); for (int i = 32; i < NPIG; i++) parts[i] = 0; use &= 255 | USE_TECH; if (!dipping()) parts[10] = 1; if (support == BATH) { support = 0; Op o = {}; o.k = Op::INIT; ops.push_back(o); }
+        if (vk.addTech(2)) { relight(); return; }
+        noRoom = 1; ops.erase(std::remove_if(ops.begin(), ops.end(), [](const Op& o) { return (o.k == Op::STEP || o.k == Op::CRAFT) && crafty(o.s.tool); }), ops.end()); for (int i = 32; i < NPIG; i++) parts[i] = 0; use &= 255 | USE_TECH; if (!dipping()) parts[10] = 1; if (support == BATH) { support = 0; Op o = {}; o.k = Op::INIT; ops.push_back(o); }
     }
 
     // ---- the grid --------------------------------------------------------------------------------------------------
-    void tilesReset() { wake.assign(NTILE, 0); wet.assign(NTILE, 0); water.assign(NTILE, 0); touch.assign(NTILE, 0); slot[0].valid = slot[1].valid = false; all = true; }
+    void tilesReset() { wake.assign(NTILE, 0); wet.assign(NTILE, 0); water.assign(NTILE, 0); touch.assign(NTILE, 0); stale.assign(NTILE, 1); due.assign(vk.ck.size(), 0); mk.assign(vk.ck.size(), 0); back.clear(); slot[0].valid = slot[1].valid = false; }
+    int chunkOf(int tile) const { const int n = Renderer::CH / TC; return tile / TX / n * vk.CX + tile % TX / n; }
+    bool here(int k) const { return !vk.ck[k].parked && vk.haveOf(vk.ck[k]) != 0; }
+    template <class F> void tilesOf(int k, F f) const { const int n = Renderer::CH / TC; for (int y = 0; y < n; y++) for (int x = 0; x < n; x++) f((k / vk.CX * n + y) * TX + k % vk.CX * n + x); }
     // Would the painting on the easel still have the same size in millimeters?
     bool sameSheet(float z) { float f = vk.blockFor(z) / z, g = g_B / g_Z; return fabsf(f / g - 1) < .04f; }
+    // On the marbling bath one drop moves the film everywhere, so all of it has to be on the card at once
+    bool bathFits(int b, int shape) const { return !vk.sparse || (size_t)(Renderer::up(SHAPEW.cells(shape, b)) / Renderer::CH) * (Renderer::up(18 * b) / Renderer::CH) * (NALL + 3) < vk.capU * 9 / 10; }
+
+    // A painting outside the graphics card: how it is laid out, and its chunks
+    struct Sheet { Lay L = {}; std::vector<Renderer::Held> h; int cx() const { return Renderer::up(L.w) / Renderer::CH; } int cy() const { return Renderer::up(L.h) / Renderer::CH; } };
+    struct Cells { int x, y, w, h; };
+    static Cells place(const Lay& l, int r, int shape) { return r ? Cells{ l.px, l.py, 8 * l.P, 10 * l.P } : Cells{ 0, 0, SHAPEW.cells(shape, l.B), SHAPEH.cells(shape, l.B) }; }
+    // The globals as the next commands will see them, for work done between frames
+    void globals() { VKC(vkDeviceWaitIdle(vk.dev)); fillGlob(); memcpy(vk.ubo[vk.fr].p, &G, sizeof G); vk.clock = studio; }
+    // Copies the painting off the card. move: what waits in the computer's memory is taken, not copied; the grid is about to go.
+    void sheetOf(Sheet& s, bool move) {
+        globals(); s.L = g_L; s.h.clear(); s.h.resize(vk.ck.size()); std::vector<int> ks; for (int k = 0; k < (int)vk.ck.size(); k++) if (vk.ck[k].region >= 0 && here(k)) ks.push_back(k); std::vector<Renderer::Held> o; vk.pull(ks, o); for (size_t i = 0; i < ks.size(); i++) s.h[ks[i]] = std::move(o[i]);
+        for (size_t k = 0; k < vk.ck.size(); k++) if (vk.ck[k].parked) { if (move) { s.h[k] = std::move(vk.ck[k].held); vk.ck[k].parked = false; vk.ck[k].held = {}; } else s.h[k] = vk.ck[k].held; }
+    }
+    // Brings chunk k of a new grid over from an old one. Thicknesses stay what they are, so the painting holds as much paint as before.
+    // Where the old painting has no chunk there is bare canvas: no paint, and a height of 0, which is filled in on the card.
+    static void recast(const Sheet& s, const Lay& to, int shape, int k, Renderer::Held& out) {
+        const int C = Renderer::CH, cx = s.cx(), nx = Renderer::up(to.w) / C, tx = k % nx * C, ty = k / nx * C; const size_t U = (size_t)C * C * 8;
+        for (int r = 0; r < 2; r++) {
+            const Cells A = place(s.L, r, shape), B = place(to, r, shape); const int x0 = tmax(tx, B.x), x1 = tmin(tx + C, B.x + B.w), y0 = tmax(ty, B.y), y1 = tmin(ty + C, B.y + B.h); if (x0 >= x1 || y0 >= y1) continue;
+            // for every cell of the new grid, the cells of the old one it takes from, and how much of each: the two nearest when
+            // going finer, all that it covers when going coarser
+            struct Mix { int at, n; std::vector<float> k; }; const int from = r ? s.L.P : s.L.B, into = r ? to.P : to.B; const double q = (double)from / into; auto mixes = [&](int a0, int a1, int first, int origin, int count) { std::vector<Mix> m(a1 - a0); for (int i = a0; i < a1; i++) {
+                Mix& e = m[i - a0]; const int c = i - origin; if (from <= into) { double f = (c + .5) * q - .5; int j = (int)floor(f); float g = (float)(f - j); int a = clampv(j, 0, count - 1), b = clampv(j + 1, 0, count - 1); e.at = a; e.k = a == b || g == 0 ? std::vector<float>{ 1 } : std::vector<float>{ 1 - g, g }; }
+                else { double lo = c * q, hi = lo + q; int a = clampv((int)floor(lo + 1e-6), 0, count - 1), b = clampv((int)ceil(hi - 1e-6), a + 1, count); e.at = a; float sum = 0; for (int j = a; j < b; j++) { float w = (float)(tmin(hi, j + 1.0) - tmax(lo, (double)j)); e.k.push_back(w); sum += w; } for (float& w : e.k) w /= sum; }
+                e.at += first; e.n = (int)e.k.size(); } return m; };
+            const std::vector<Mix> mx = mixes(x0, x1, A.x, B.x, A.w), my = mixes(y0, y1, A.y, B.y, A.h); const int sx0 = mx.front().at, sx1 = mx.back().at + mx.back().n, sy0 = my.front().at, sy1 = my.back().at + my.back().n, w = sx1 - sx0;
+            u64 any = 0; for (int j = sy0 / C; j <= (sy1 - 1) / C; j++) for (int i = sx0 / C; i <= (sx1 - 1) / C; i++) { const Renderer::Held& h = s.h[(size_t)j * cx + i]; any |= h.mask; if (h.mask) out.since = tmax(out.since, h.since); } if (!any) continue;
+            std::vector<float> row((size_t)w * 4), pres(w);
+            for (int l = 0; l < NALL; l++) {
+                if (!(any >> l & 1)) continue; const bool ground = l >= 11 && l < 14; std::vector<u8> px(U, 0); bool some = false; // ground: height and color of the surface
+                for (int y = y0; y < y1; y++) {
+                    std::fill(row.begin(), row.end(), 0.0f); if (ground) std::fill(pres.begin(), pres.end(), 0.0f); const Mix& v = my[y - y0];
+                    for (int j = 0; j < v.n; j++) { const int sy = v.at + j; for (int i = sx0 / C; i <= (sx1 - 1) / C; i++) { const Renderer::Held& h = s.h[(size_t)(sy / C) * cx + i]; const u16* p = (const u16*)h.layer(l); if (!p) continue; const int a = tmax(sx0, i * C), b = tmin(sx1, (i + 1) * C); p += ((size_t)(sy % C) * C + a - i * C) * 4; float* o = &row[(size_t)(a - sx0) * 4]; for (int c = 0; c < (b - a) * 4; c++) if (p[c]) o[c] += v.k[j] * halfToFloat(p[c]); if (ground) for (int c = a; c < b; c++) pres[c - sx0] += v.k[j]; } }
+                    u16* d = (u16*)px.data() + ((size_t)(y - ty) * C + x0 - tx) * 4; for (int x = x0; x < x1; x++, d += 4) { const Mix& h = mx[x - x0]; const float* p = &row[(size_t)(h.at - sx0) * 4]; float f = 1; if (ground) { float there = 0; for (int j = 0; j < h.n; j++) there += h.k[j] * pres[h.at - sx0 + j]; if (there < .5f) continue; if (there < .9999f) f = 1 / there; } for (int c = 0; c < 4; c++) { float t = 0; for (int j = 0; j < h.n; j++) t += h.k[j] * p[j * 4 + c]; if (t > 0) { d[c] = floatToHalf(t * f); some = true; } } }
+                }
+                if (some) { out.mask |= 1ull << l; out.z.insert(out.z.end(), px.begin(), px.end()); }
+            }
+        }
+    }
+    // Nothing but untouched support: no paint, no technique, nothing sealed or cured into the surface
+    static bool isBare(const Renderer::Held& e) { if (e.mask & ~(7ull << 11)) return false; const u16* p = (const u16*)e.layer(11); if (p) for (int i = 0; i < Renderer::CH * Renderer::CH; i++) { const float w = halfToFloat(p[i * 4 + 3]); if (p[i * 4 + 1] || p[i * 4 + 2] || (w > 0 && fabsf(w - .75f) > .001f && fabsf(w - .15f) > .001f)) return false; } return true; }
+    // Puts a painting on the easel, whatever grid it was made on. What does not fit on the card waits in the computer's memory.
+    void adopt(Sheet& s) {
+        globals(); vk.tick++; const bool same = !memcmp(&s.L, &g_L, sizeof(Lay)) && s.h.size() == vk.ck.size(); const int n = (int)vk.ck.size();
+        for (int a = 0, e = 0; a < n; a = e) {
+            for (e = tmin(a + 128, n); e < n && vk.ck[e].g != e;) e++; // groups stay whole
+            std::vector<Renderer::Held> h(e - a); parFor((int)h.size(), [&](int i) { if (vk.ck[a + i].region < 0) return; if (same) h[i] = std::move(s.h[a + i]); else { recast(s, g_L, shapeId, a + i, h[i]); if (isBare(h[i])) h[i] = {}; } });
+            std::vector<int> ks; for (int i = 0; i < (int)h.size(); i++) if (h[i].mask) { vk.ck[a + i].held = std::move(h[i]); vk.ck[a + i].parked = true; ks.push_back(a + i); } if (ks.empty()) continue; if (!vk.sparse || vk.usedMB() * 8 + (double)vk.groups(ks).size() * vk.grp * vk.chunkUnits() <= vk.capU * .8) vk.need(ks, back);
+            for (int k : ks) tilesOf(k, [&](int i) { wet[i] = water[i] = 1; wake[i] = t + 4; });
+        }
+        relight();
+    }
+    // Megabytes the painting takes, on the card and beside it
+    void weigh(double& on, double& beside) const { on = beside = 0; for (auto& c : vk.ck) { if (c.region < 0) continue; if (c.parked) beside += c.held.z.size() / 1048576.0; else on += Renderer::unitsIn(vk.haveOf(c)) / 8.0; } }
     // Changes the size of the cells. keep: the painting moves over to the new grid; otherwise the easel gets a blank canvas.
     // False if the card had no room for it after all; a painting that was to be kept is then back on its old grid.
     bool setGrid(float z, int block, bool keep) {
         st.on = false; if (keep) while (!ops.empty()) frame(1 / 60.0f, {}, false);
-        vkDeviceWaitIdle(vk.dev); const int b0 = g_B; const float z0 = g_Z; bool made = true; std::vector<std::vector<u8>> ls(NALL); const bool mod = modified; const double clock = studio; const float easel = tilt;
-        // whichever of the two versions is smaller is the one that waits in memory
-        if (!keep) use = 0; else for (int l = 0; l < NALL; l++) if (!Renderer::idle(l, use)) { vk.paintIO(l, ls[l], false); if (block < b0) regrid(ls[l], b0, block, shapeId); }
+        vkDeviceWaitIdle(vk.dev); const int b0 = g_B; const float z0 = g_Z; bool made = true; Sheet old; const bool mod = modified; const double clock = studio; const float easel = tilt;
+        if (keep) {
+            // both versions are in memory for a moment, and of the new one whatever does not fit on the card stays there
+            double on, beside; weigh(on, beside); const double grown = (on + beside) * (z / z0) * (z / z0), over = vk.sparse ? tmax(0.0, grown - vk.capU / 8.0 * .8) : grown; if (Renderer::freeRamMB() < on + over + 2000 || (support == BATH && !bathFits(block, shapeId))) return false;
+            sheetOf(old, true);
+        } else use = 0;
         const int more = layersFor(use), lev = keep ? vk.techOn : 0; auto room = [&]() { return (!more || vk.addExtra(more)) && (lev < 2 || vk.addTech(2)); };
-        vk.makeGrid(z, block); if (g_B != block || !room()) { made = false; if (keep) { block = b0; vk.makeGrid(z0, b0); if (g_B != b0 || !room()) fatal("The graphics card ran out of memory"); } }
+        vk.makeGrid(z, block); if (g_B != block || !room()) { made = false; if (keep) { block = b0; vk.makeGrid(z0, b0); if (g_B != b0 || !room()) fatal("The graphics card ran out of memory"); } } if (g_B < 64 * g_Z * vk.sheetS * .94f) vk.sheetS = g_B / g_Z / 64; // as large as it came out
         // the memory of older coats is a luxury, and the first thing to go
-        if (vk.techOn < 2 && (!vk.roomy() || !vk.addTech(1))) { use &= ~USE_TECH; for (int l = FTECH; l < NALL; l++) ls[l] = {}; } const int techIs = vk.techOn; hairs.tool = -1; memset(brushSum, 0, sizeof brushSum); tilesReset(); for (float& s : size) s = clampv(s, mmMin(), mmMax()); ops.clear(); newCanvas(support, shapeId);
+        if (vk.techOn < 2 && (!vk.roomy() || !vk.addTech(1))) use &= ~USE_TECH; const int techIs = vk.techOn; hairs.tool = -1; memset(brushSum, 0, sizeof brushSum); tilesReset(); for (float& s : size) s = clampv(s, mmMin(), mmMax()); ops.clear(); newCanvas(support, shapeId);
         if (!keep) { Op o = {}; o.k = Op::INIT; o.s.region = 1; ops.push_back(o); reload(true); return made; }
-        vk.techOn = techIs; vk.passes(); ops.clear(); modified = mod; studio = clock; tilt = easel; for (int l = 0; l < NALL; l++) if (!ls[l].empty()) { if (block > b0) regrid(ls[l], b0, block, shapeId); vk.paintIO(l, ls[l], true); ls[l] = {}; }
-        for (int i = 0; i < NTILE; i++) wet[i] = water[i] = 1; wakeAll(); reload(true); return made;
+        vk.techOn = techIs; vk.passes(); ops.clear(); modified = mod; studio = clock; tilt = easel; adopt(old); reload(true); return made;
     }
 
     void start() {
@@ -92,7 +159,7 @@ struct App {
         opt[T_PENCIL] = opt[T_PASTE] = 1; if (vk.roomy()) vk.addTech(1); fillStatic(); for (int i = 0; i < 2; i++) vk.waitFrame(); newCanvas(0, 0); Op o = {}; o.k = Op::INIT; o.s.region = 1; ops.push_back(o); reload(true);
     }
     void setType(int n) { type = n; thin = TYPE[n].thin; med = 0; reload(true); }
-    void newCanvas(int s, int sh) { if (vk.techOn > 1) { vk.techOn = 1; vk.passes(); } slot[0].valid = slot[1].valid = false; support = s; shapeId = sh; tilt = 0; Op o = {}; o.k = Op::INIT; o.s.region = 0; ops.push_back(o); studio = 0; skip = 0; all = true; modified = false; wet.assign(NTILE, 0); water.assign(NTILE, 0); }
+    void newCanvas(int s, int sh) { if (s == BATH && !bathFits(g_B, sh)) { s = 0; noRoom = 3; } if (vk.techOn > 1) { vk.techOn = 1; vk.passes(); } slot[0].valid = slot[1].valid = false; support = s; shapeId = sh; tilt = 0; Op o = {}; o.k = Op::INIT; o.s.region = 0; ops.push_back(o); studio = 0; skip = 0; relight(); modified = false; wet.assign(NTILE, 0); water.assign(NTILE, 0); }
 
     // One micrometre of the paint being dipped into: tube, then medium, then thinner
     void recipe(float P[NPIG], float F0[4], float F1[4]) {
@@ -111,8 +178,8 @@ struct App {
     void fillGlob() {
         for (int j = 0; j < 3; j++) for (int b = 0; b < 8; b++) G.W[j * 2 + b / 4][b & 3] = g_W[j][b];
         for (int r = 0; r < 2; r++) { const Support& s = r ? PALETTE : SUPPORT[support]; float a[4] = { s.cap, s.soak, s.pin, s.relief }, b[4] = { s.kind, s.pitch, s.oilCap, s.wick }; memcpy(G.sup[r * 2], a, 16); memcpy(G.sup[r * 2 + 1], b, 16); memcpy(G.supR[r * 2], s.R, 32); }
-        int rg[2][4] = { { 0, 0, SHAPEW.cells(shapeId, g_B), SHAPEH.cells(shapeId, g_B) }, { 24 * g_B, 0, 32 * g_B, 10 * g_B } }; memcpy(G.reg, rg, sizeof rg); G.scr[3] = g_Z;
-        float gr[4] = { (float)BRUSH, (float)TC, (float)vk.canvas.w, (float)vk.canvas.h }; memcpy(G.grid, gr, 16); use |= dipping() | (vk.techOn ? USE_TECH : 0); G.use[0] = use; G.use[1] = TX; G.use[2] = vk.surfI.mips > 1;
+        int rg[2][4] = { { 0, 0, SHAPEW.cells(shapeId, g_B), SHAPEH.cells(shapeId, g_B) }, { g_L.px, g_L.py, g_L.px + 8 * g_L.P, g_L.py + 10 * g_L.P } }; memcpy(G.reg, rg, sizeof rg); G.scr[3] = g_Z;
+        float gr[4] = { (float)BRUSH, (float)TC, (float)vk.canvas.w, (float)vk.canvas.h }; memcpy(G.grid, gr, 16); use |= dipping() | (vk.techOn ? USE_TECH : 0); G.use[0] = use; G.use[1] = TX; G.use[2] = vk.surfM.mips > 1; G.use[3] = vk.CX;
         float ta = tilt * 3.14159265f / 180; auto tidy = [](float v) { return fabsf(v) < 1e-5f ? 0.0f : v; }; float tl[4] = { tidy(sinf(ta) * cosf(tiltDir * 3.14159265f / 180)), tidy(sinf(ta) * sinf(tiltDir * 3.14159265f / 180)), cosf(ta), LAMPUV[lamp] }; memcpy(G.tl, tl, 16); G.ex[0] = support == BATH ? 1.0f : 0.0f; G.sim[0] = sinf(ta); G.sim[1] = cosf(ta); G.sim[2] = (float)studio; G.sim[3] = (float)(frameNo & 0xffff);
         float P[NPIG], F0[4], F1[4]; recipe(P, F0, F1); memcpy(G.loadP, P, sizeof G.loadP); memcpy(G.loadF0, F0, 16); memcpy(G.loadF1, F1, 16);
         const Tool& T = TOOL[tool]; float b0[4] = { radius() * g_Z, T.aspect, T.stiff, T.hair }, b1[4] = { T.contrast, T.tip, T.belly, T.film }, b2[4] = { load, T.scoop, T.mix, TYPE[type].turps ? 1.0f : 0.0f }; memcpy(G.br0, b0, 16); memcpy(G.br1, b1, 16); memcpy(G.br2, b2, 16);
@@ -188,11 +255,53 @@ struct App {
         } if (!st.moved) { for (int i = 0; i < 4; i++) addStep(st.last, P, 2, { 0, 1 }, 0); } else walk(st.last, st.prev, st.P, .05f); st.on = false; }
 
     // ---- one frame -------------------------------------------------------------------------------------------------
-    void touchRect(float x0, float y0, float x1, float y1) { auto T = [](float q) { return (int)floorf(q * g_Z / TC); }; for (int j = tmax(0, T(y0)); j <= tmin(TY - 1, T(y1)); j++) for (int i = tmax(0, T(x0)); i <= tmin(TX - 1, T(x1)); i++) { int k = j * TX + i; touch[k] = true; wet[k] = true; wake[k] = t + 1.5; } }
+    void touchRect(float x0, float y0, float x1, float y1) { auto T = [](float q) { return (int)floorf(q * g_Z / TC); }; for (int j = tmax(0, T(y0)); j <= tmin(TY - 1, T(y1)); j++) for (int i = tmax(0, T(x0)); i <= tmin(TX - 1, T(x1)); i++) { int k = j * TX + i; if (!here(chunkOf(k))) continue; touch[k] = true; wet[k] = true; wake[k] = t + 1.5; } }
     void touchBox(float x, float y, float r) { touchRect(x - r, y - r, x + r, y + r); }
     // A box in units, cut to a region and turned into cells and groups of 8
     struct Box { int x, y, w, h; int gx() const { return (w + 7) / 8; } int gy() const { return (h + 7) / 8; } };
     Box cells(float x0, float y0, float x1, float y1, int r) const { const int* g = G.reg[r]; int a = clampv((int)floorf(x0 * g_Z), g[0], g[2]), b = clampv((int)floorf(y0 * g_Z), g[1], g[3]), c = clampv((int)ceilf(x1 * g_Z), g[0], g[2]), d = clampv((int)ceilf(y1 * g_Z), g[1], g[3]); return { a, b, c - a, d - b }; }
+    // ---- which chunks of the painting a frame needs on the card
+    void mark(int k, std::vector<int>& ks) { if (mk[k] || vk.ck[k].region < 0) return; const int g = vk.ck[k].g; for (int i = g; i < g + vk.ck[g].gn; i++) if (!mk[i]) { mk[i] = 1; ks.push_back(i); } }
+    void markBox(float x0, float y0, float x1, float y1, int r, std::vector<int>& ks) { const float m = 7; const Box b = cells(x0 - m, y0 - m, x1 + m, y1 + m, r); if (b.w <= 0 || b.h <= 0) return; const int C = Renderer::CH; for (int j = b.y / C; j <= (b.y + b.h - 1) / C; j++) for (int i = b.x / C; i <= (b.x + b.w - 1) / C; i++) mark(j * vk.CX + i, ks); }
+    void markPainted(std::vector<int>& ks) { for (int k = 0; k < (int)vk.ck.size(); k++) if (vk.ck[k].region == 0 && vk.painted(k)) mark(k, ks); }
+    // What one op reaches; the same sizes as in runOps and what it calls
+    void reach(const Op& o, std::vector<int>& ks) {
+        const Step& s = o.s; const float W = SHAPEW[shapeId], H = SHAPEH[shapeId]; auto disc = [&](float r) { markBox(s.x - r, s.y - r, s.x + r, s.y + r, s.region, ks); };
+        if (o.k == Op::STEP) { if (support == BATH && s.region == 0) markBox(0, 0, W, H, 0, ks); else if (s.region >= 0) disc(s.tool == T_STYLUS ? clampv(s.R, 6.0f, 60.0f) * 1.75f + 6 + s.travel : crafty(s.tool) ? s.R + 2 : Hairs::has(s.tool) ? radius() * 1.35f + 10 : radius() + 2); }
+        else if (o.k == Op::LAY) markBox(0, 0, W, H, 0, ks); else if (o.k == Op::INIT) markPainted(ks);
+        else if (o.k == Op::CRAFT) switch (s.tool) {
+        case T_TAPE: markBox(tmin(s.x, s.dx) - s.R, tmin(s.y, s.dy) - s.R, tmax(s.x, s.dx) + s.R, tmax(s.y, s.dy) + s.R, s.region, ks); break;
+        case T_FOLD: { std::vector<int> p; markPainted(p); for (int k : p) mk[k] = 0; for (int k : p) mark(k, ks); const float C = Renderer::CH / g_Z; for (int k : p) { const float x = k % vk.CX * C, y = k / vk.CX * C; if (s.opt == 0) markBox(W - x - C, y, W - x, y + C, 0, ks); else markBox(x, H - y - C, x + C, H - y, 0, ks); } break; }
+        case T_PRINT: markBox(s.x - PALW / 2 - 1, s.y - PALH / 2 - 1, s.x + PALW / 2 + 1, s.y + PALH / 2 + 1, 0, ks); markBox(PALX, PALY, PALX + PALW, PALY + PALH, 1, ks); break;
+        case T_PEEL: markPainted(ks); break; default: disc(s.R * 1.45f + 2); }
+    }
+    // How many of the waiting ops this frame can run, and the chunks they need. What could never fit is dropped.
+    size_t plan(std::vector<int>& ks, int most) {
+        const size_t room = vk.roomFor(); size_t n = 0; int steps = 0;
+        while (n < ops.size() && steps < most) {
+            const Op& o = ops[n]; if (o.k == Op::INIT && o.f <= 0) break; const size_t had = ks.size(); reach(o, ks); if (o.k == Op::STEP || o.k == Op::CRAFT) steps++;
+            if (vk.sparse && ks.size() > had && ks.size() > room * 7 / 10) { const bool alone = ks.size() - had > room * 95 / 100; if (alone || had) { while (ks.size() > had) { mk[ks.back()] = 0; ks.pop_back(); } } if (alone) { noRoom = 2; ops.erase(ops.begin() + n); continue; } if (had) break; }
+            n++; if (o.k == Op::LAY) break;
+        }
+        return n;
+    }
+    // The chunks on screen, when the view is close enough to show single cells
+    void inView(std::vector<int>& ks) {
+        for (int r = 0; r < 2; r++) { const float* v = r ? G.pv : G.cv; if (v[0] <= 0 || g_Z / v[0] > 2.5f) continue; const float ox = r ? PALX : 0, oy = r ? PALY : 0; const Box b = cells(ox - v[1] / v[0], oy - v[2] / v[0], ox + (vk.scr.w - v[1]) / v[0], oy + (vk.scr.h - v[2]) / v[0], r); if (b.w <= 0 || b.h <= 0) continue; const int C = Renderer::CH; for (int j = b.y / C; j <= (b.y + b.h - 1) / C; j++) for (int i = b.x / C; i <= (b.x + b.w - 1) / C; i++) ks.push_back(j * vk.CX + i); }
+    }
+    void blankRegion(int r) { vk.wipe(r); for (int i = 0; i < NTILE; i++) { const int k = chunkOf(i); if (vk.ck[k].region != r) continue; wet[i] = water[i] = touch[i] = 0; wake[i] = 0; stale[i] = 1; due[k] = 0; } }
+    // Brings what this frame works on to the card. Returns how many ops can run.
+    size_t gather(bool fast, bool drawn) {
+        std::fill(mk.begin(), mk.end(), 0); std::vector<int> ks, more; const size_t n0 = vk.roomFor(); size_t n = plan(ks, mostSteps()); for (auto& c : vk.ck) c.hot = false; for (int i = 0; i < NTILE; i++) if (wet[i] && water[i]) vk.ck[chunkOf(i)].hot = true;
+        if (!vk.need(ks, back)) { noRoom = 2; ops.erase(ops.begin(), ops.begin() + n); n = 0; st.on = false; }
+        // wet paint that may move, and its neighbours. What is on the card already comes first.
+        auto ring = [&](int i, auto f) { const int x = i % TX, y = i / TX; for (int b = tmax(0, y - 1); b <= tmin(TY - 1, y + 1); b++) for (int a = tmax(0, x - 1); a <= tmin(TX - 1, x + 1); a++) f(chunkOf(b * TX + a)); }; std::vector<int> live; for (int i = 0; i < NTILE; i++) if (wet[i] && (water[i] || wake[i] > t || fast)) live.push_back(i);
+        for (int i : live) ring(i, [&](int k) { if (here(k)) mark(k, more); }); auto room = [&]() { return !vk.sparse || ks.size() + more.size() < n0 * 9 / 10; }; for (int i : live) ring(i, [&](int k) { if (!mk[k] && room()) mark(k, more); });
+        std::vector<int> see; if (drawn && vk.sparse && vk.surfM.mips > 1) { inView(see); if (see.size() * 6 > vk.capU) see.clear(); for (int k : see) if (vk.ck[k].parked && room()) mark(k, more); }
+        // parked chunks whose picture is out of date take turns while nobody paints
+        if (ops.empty() && !st.on) { int q = 0; for (int k = 0; k < (int)due.size() && q < 48; k++) if (due[k]) { if (!vk.ck[k].parked) due[k] = 0; else if (ks.size() + more.size() + 48 < n0 && !mk[k]) { mark(k, more); q++; } } }
+        vk.need(more, back); if (!see.empty()) { int fresh = 0; std::vector<int> s; for (int k : see) if (!vk.ck[k].parked && (vk.ck[k].look || ++fresh <= 256)) s.push_back(k); vk.needLook(s, back); } vk.gone.clear(); return n;
+    }
     // One pass of a special tool over such a box
     void craft(VkCommandBuffer c, const Step& s, float x0, float y0, float x1, float y1) {
         Box b = cells(x0, y0, x1, y1, s.region); if (b.w <= 0 || b.h <= 0 || !vk.pCraft) return; Push u = {}; const bool two = s.tool == T_TAPE; float a[4] = { s.x * g_Z, s.y * g_Z, s.ang, s.P }, e[4] = { two ? s.dx * g_Z : s.dx, two ? s.dy * g_Z : s.dy, s.travel, s.R * g_Z }; memcpy(u.a, a, 16); memcpy(u.b, e, 16);
@@ -201,14 +310,14 @@ struct App {
     void pressOn(VkCommandBuffer c, Step s) {
         const float W = SHAPEW[shapeId], H = SHAPEH[shapeId]; switch (s.tool) {
         case T_TAPE: craft(c, s, tmin(s.x, s.dx) - s.R, tmin(s.y, s.dy) - s.R, tmax(s.x, s.dx) + s.R, tmax(s.y, s.dy) + s.R); break; case T_FOLD: craft(c, s, 0, 0, W, H); break;
-        case T_PRINT: craft(c, s, s.x - PALW / 2 - 1, s.y - PALH / 2 - 1, s.x + PALW / 2 + 1, s.y + PALH / 2 + 1); touchRect(PALX, 0, PALX + PALW - 1, PALH - 1); break;
+        case T_PRINT: craft(c, s, s.x - PALW / 2 - 1, s.y - PALH / 2 - 1, s.x + PALW / 2 + 1, s.y + PALH / 2 + 1); touchRect(PALX, PALY, PALX + PALW - 1, PALY + PALH - 1); break;
         case T_PEEL: s.R = 9999; craft(c, s, 0, 0, W, H); break; default: { float r = s.R * 1.45f + 2; craft(c, s, s.x - r, s.y - r, s.x + r, s.y + r); } }
     }
     // Shifts whole films of paint about (see warp.comp), one layer after the other. x0..y1: the part of the canvas that moves.
     void warp(VkCommandBuffer c, Push u, float x0, float y0, float x1, float y1, float reach, bool clear) {
         if (!vk.techOn) return; Box b = cells(x0, y0, x1, y1, 0), q = cells(x0 - reach, y0 - reach, x1 + reach, y1 + reach, 0); if (b.w <= 0 || b.h <= 0) return; u.j[0] = b.x; u.j[1] = b.y;
         auto layer = [&](const Renderer::Img& m, int img, int l, int what) { Renderer::sync(c); VkImageCopy r = {}; r.srcSubresource = { VK_IMAGE_ASPECT_COLOR_BIT, 0, (u32)l, 1 }; r.dstSubresource = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1 }; r.srcOffset = r.dstOffset = { q.x, q.y, 0 }; r.extent = { (u32)q.w, (u32)q.h, 1 }; vkCmdCopyImage(c, m.i, Renderer::GEN, vk.scratch.i, Renderer::GEN, 1, &r); Renderer::sync(c); u.i[1] = l; u.i[2] = img; u.j[2] = clear ? -1 : what; vk.bind(c, vk.pWarp); vk.push(c, u); vkCmdDispatch(c, b.gx(), b.gy(), 1); };
-        for (int k = 0; k < 10; k++) if (use >> k & 1) { if (k < 4) layer(vk.canvas, 0, k, k); else if (vk.extraOn && (k < 8 || vk.extra.layers > NMORE)) layer(vk.extra, 1, k < 8 ? k - 4 : k, k); } layer(vk.canvas, 0, 4, 100); layer(vk.canvas, 0, 5, 101); Renderer::sync(c); touchRect(x0, y0, x1, y1);
+        for (int k = 0; k < 10; k++) if (use >> k & 1) { if (k < 4) layer(vk.canvas, 0, k, k); else if (vk.extraOn && (k < 8 || vk.xLayers > NMORE)) layer(vk.extra, 1, k < 8 ? k - 4 : k, k); } layer(vk.canvas, 0, 4, 100); layer(vk.canvas, 0, 5, 101); Renderer::sync(c); touchRect(x0, y0, x1, y1);
     }
     float dropAt = 0;
     // On the marbling bath brushes and cups let drops fall, and everything pointed stirs
@@ -224,10 +333,12 @@ struct App {
     }
     int without = 0; // timing test only: 1 leaves out the flow, 2 the drying, 4 the colors
     void tileGroup(VkCommandBuffer c, VkPipeline p, int off, int n, Push u, int y, int z) { if (!n || (without && ((p == vk.pFlow && (without & 1)) || (p == vk.pDry && (without & 2)) || (p == vk.pResolve && (without & 4))))) return; u.i[0] = off; vk.bind(c, p); vk.push(c, u); vkCmdDispatch(c, n, y, z); }
-    int runOps(VkCommandBuffer c) {
-        // big brushes on fine grids cover many cells a step, so fewer of their steps fit in a frame
-        size_t k = 0; int steps = 0; const float dry = dryness(), wide = tmax(1.0f, 2 * radius() * g_Z); const int most = testing ? Renderer::HSTEPS : clampv((int)(5e7f / (wide * wide)), 16, 220);
-        for (; k < ops.size() && steps < most; k++) {
+    // big brushes on fine grids cover many cells a step, so fewer of their steps fit in a frame
+    int mostSteps() { const float wide = tmax(1.0f, 2 * radius() * g_Z); return testing ? Renderer::HSTEPS : clampv((int)(5e7f / (wide * wide)), 16, 220); }
+    // Runs up to n of the waiting ops
+    int runOps(VkCommandBuffer c, size_t n) {
+        size_t k = 0; int steps = 0; const float dry = dryness(); const int most = mostSteps();
+        for (; k < n && steps < most; k++) {
             Op& o = ops[k]; Push u = {}; const float R = radius();
             if (o.k == Op::STEP && support == BATH && o.s.region == 0) { float_(c, o.s); steps += 3; continue; }
             if (o.k == Op::STEP && o.s.tool == T_STYLUS) { if (o.s.region == 0) stir(c, o.s); steps += 3; continue; }
@@ -252,7 +363,8 @@ struct App {
             case Op::WIPE: case Op::DIP: case Op::RINSE: case Op::TURN: {
                 u.i[0] = o.k == Op::WIPE ? 0 : o.k == Op::DIP ? 1 : o.k == Op::RINSE ? 2 : 3; u.i[3] = tmin(tool, (int)T_FINGER); u.a[0] = o.k == Op::DIP ? contentAng : o.f; u.a[1] = o.f; vk.bind(c, vk.pBrush); vk.push(c, u); vkCmdDispatch(c, BRUSH / 8, BRUSH / 8, 1);
                 if (o.k == Op::TURN) { Renderer::syncCS(c); u.i[0] = 4; vk.push(c, u); vkCmdDispatch(c, BRUSH / 8, BRUSH / 8, 1); } break; }
-            case Op::INIT: { int r = o.s.region; u.i[0] = o.f > 0; if (o.f > 0) { touchRect(0, 0, SHAPEW[shapeId], SHAPEH[shapeId]); } u.i[2] = r; u.j[0] = G.reg[r][0]; u.j[1] = G.reg[r][1]; vk.bind(c, vk.pInit); vk.push(c, u); vkCmdDispatch(c, (G.reg[r][2] - G.reg[r][0] + 7) / 8, (G.reg[r][3] - G.reg[r][1] + 7) / 8, 1); all = true; break; }
+            case Op::INIT: { // new paper under the paint of a marbled print; blank canvases are made in frame()
+                touchRect(0, 0, SHAPEW[shapeId], SHAPEH[shapeId]); u.i[0] = 1; vk.bind(c, vk.pInit); const int C = Renderer::CH; for (int i = 0; i < (int)vk.ck.size(); i++) if (vk.ck[i].region == 0 && here(i)) { u.j[0] = i % vk.CX * C; u.j[1] = i / vk.CX * C; vk.push(c, u); vkCmdDispatch(c, C / 8, C / 8, 1); } relight(); break; }
             default: break; }
             Renderer::sync(c);
         }
@@ -262,18 +374,32 @@ struct App {
 
     // dt: seconds of real time since the last frame. ui may be empty.
     void frame(float dt, const std::vector<UiV>& ui, bool present) {
-        if (layersFor(dipping() | use) > vk.moreLayers()) moreColors(layersFor(dipping() | use)); special(); vk.waitFrame(); int f = vk.fr; readStats(f); fillGlob(); G.scr[0] = (float)vk.scr.w; G.scr[1] = (float)vk.scr.h; memcpy(vk.ubo[f].p, &G, sizeof G); t += dt; frameNo++;
-        double sim = dt * timeScale; if (skip > 0) { double s = tmin(skip, tmax(1.0, skipDone * .22)); skip -= s; skipDone += s; sim = s; if (skip < 1e-6) skip = 0; } else skipDone = 0; studio += sim; dtAcc += (float)sim;
-        VkCommandBuffer c = vk.cb[f]; vk.begin(f); Renderer::sync(c); vkCmdFillBuffer(c, vk.stat.b, 0, VK_WHOLE_SIZE, 0); Renderer::sync(c); const bool brushed = !ops.empty(); runOps(c); Renderer::sync(c);
-        bool fast = timeScale > 1.5 || skip > 0, slowTurn = frameNo % 16 == 0 || fast; u32* L = (u32*)vk.tileB[f].p; std::vector<int> flow, dryW, dryO, res; std::vector<u8> act(NTILE, 0);
-        for (int i = 0; i < NTILE; i++) if (wet[i] && (water[i] || wake[i] > t || fast)) { int x = i % TX, y = i / TX; for (int b = tmax(0, y - 1); b <= tmin(TY - 1, y + 1); b++) for (int a = tmax(0, x - 1); a <= tmin(TX - 1, x + 1); a++) act[b * TX + a] = 1; }
+        if (layersFor(dipping() | use) > vk.moreLayers()) moreColors(layersFor(dipping() | use)); special(); vk.waitFrame(); int f = vk.fr; readStats(f); fillGlob(); G.scr[0] = (float)vk.scr.w; G.scr[1] = (float)vk.scr.h; memcpy(vk.ubo[f].p, &G, sizeof G); t += dt; frameNo++; vk.tick++; vk.clock = studio;
+        while (!ops.empty() && ops[0].k == Op::INIT && ops[0].f <= 0) { blankRegion(ops[0].s.region); ops.erase(ops.begin()); }
+        const double before = studio; double sim = dt * timeScale; if (skip > 0) { double s = tmin(skip, tmax(1.0, skipDone * .22)); skip -= s; skipDone += s; sim = s; if (skip < 1e-6) { skip = 0; for (int i = 0; i < NTILE; i++) if (wet[i] && vk.ck[chunkOf(i)].parked) due[chunkOf(i)] = 1; } } else skipDone = 0; studio += sim; dtAcc += (float)sim;
+        bool fast = timeScale > 1.5 || skip > 0, slowTurn = frameNo % 16 == 0 || fast; u32* L = (u32*)vk.tileB[f].p; std::vector<int> flow, dryW, dryO, res, ret; std::vector<u8> act(NTILE, 0); const size_t nOps = gather(fast, present || !ui.empty());
+        auto put = [&](const std::vector<int>& v, int off) { for (size_t i = 0; i < v.size(); i++) L[off + i] = (u32)(v[i] % TX) | (u32)(v[i] / TX) << 16; };
+        // Chunks that came back missed some drying; owed says how much, for tiles a to a + n of ret
+        struct Owed { int a, n; double s; }; std::vector<Owed> owed; std::sort(back.begin(), back.end(), [&](int p, int q) { const double x = vk.ck[p].held.since, y = vk.ck[q].held.since; return x != y ? x < y : p < q; }); back.erase(std::unique(back.begin(), back.end()), back.end());
+        for (int k : back) { Chunk_& q = vk.ck[k]; if (q.parked) continue; const double s = q.held.since >= 0 ? tmax(0.0, before - q.held.since) : 0; q.held.since = -1; const int a = (int)ret.size(); tilesOf(k, [&](int i) { ret.push_back(i); touch[i] = 1; if (s > 0) { wet[i] = 1; wake[i] = tmax(wake[i], t + .3); } }); if (s <= 0) continue; if (!owed.empty() && owed.back().s == s) owed.back().n += (int)ret.size() - a; else owed.push_back({ a, (int)ret.size() - a, s }); } back.clear();
+        VkCommandBuffer c = vk.cb[f]; vk.begin(f); Renderer::sync(c); vkCmdFillBuffer(c, vk.stat.b, 0, VK_WHOLE_SIZE, 0); Renderer::sync(c); const bool brushed = nOps > 0;
+        if (!ret.empty()) {
+            // heights first: how fast paint dries depends on where its edge is
+            put(ret, NTILE * 4); Push u = {}; const int G8 = TC / 8; tileGroup(c, vk.pResolve, NTILE * 4, (int)ret.size(), u, G8, G8); Renderer::syncCS(c); int n = 0; for (const Owed& o : owed) for (double left = o.s, done = 0; left > 1e-3;) { const double d = tmin(left, tmax(2.0, done * .3)); left -= d; done += d; u.a[0] = (float)d; u.i[3] = (int)(frameNo * 64 + n++); tileGroup(c, vk.pDry, NTILE * 4 + o.a, o.n, u, G8, G8); Renderer::syncCS(c); }
+        }
+        runOps(c, nOps); Renderer::sync(c);
+        for (int i = 0; i < NTILE; i++) if (wet[i] && here(chunkOf(i)) && (water[i] || wake[i] > t || fast)) { int x = i % TX, y = i / TX; for (int b = tmax(0, y - 1); b <= tmin(TY - 1, y + 1); b++) for (int a = tmax(0, x - 1); a <= tmin(TX - 1, x + 1); a++) { const int k = b * TX + a; act[k] = here(chunkOf(k)); } }
         // Too much wet paint for one frame: tiles take turns. On finer grids drying, and the colors of tiles no tool is touching,
         // are always done for half the tiles at a time. Whoever waited gets the time of all the frames since its last turn.
         if (!testing) budget = clampv(budget * (dt > .021f ? .93 : dt < .0178f ? 1.03 : 1.0), 2e6, 8e7);
         double busy = 0; for (u8 q : act) busy += q; busy *= (double)TC * TC; turns = testing || fast ? 1 : clampv((int)ceil(busy / budget), 1, 8); const int turns2 = fast ? 1 : tmax(turns, g_Z > 1.2f ? 2 : 1);
         for (int i = 7; i > 0; i--) sims[i] = sims[i - 1]; sims[0] = sim; auto since = [&](int n) { double s = 0; for (int i = 0; i < n; i++) s += sims[i]; return s; };
-        for (int i = 0; i < NTILE; i++) { const int id = i % TX + i / TX + (int)(frameNo & 0xffffff); const bool now2 = id % turns2 == 0; if (act[i] && id % turns == 0) flow.push_back(i); if (water[i] || act[i]) { if (now2) dryW.push_back(i); } else if (wet[i] && slowTurn) dryO.push_back(i); if (all || touch[i] || ((act[i] || water[i]) && now2) || (wet[i] && slowTurn)) res.push_back(i); touch[i] = 0; } all = false;
-        auto put = [&](const std::vector<int>& v, int off) { for (size_t i = 0; i < v.size(); i++) L[off + i] = (u32)(v[i] % TX) | (u32)(v[i] / TX) << 16; }; put(flow, 0); put(dryW, NTILE); put(dryO, NTILE * 2); put(res, NTILE * 3);
+        int spare = (int)((testing ? 268435456.0 : 24e6) / ((double)TC * TC)); // on a very large sheet a change of light takes a few frames to reach all of it
+        for (int i = 0; i < NTILE; i++) {
+            const int k = chunkOf(i), id = i % TX + i / TX + (int)(frameNo & 0xffffff); const Chunk_& q = vk.ck[k]; if (q.region < 0) continue; const bool now2 = id % turns2 == 0, on = here(k); if (act[i] && id % turns == 0) flow.push_back(i); if (on && (water[i] || act[i])) { if (now2) dryW.push_back(i); } else if (on && wet[i] && slowTurn) dryO.push_back(i);
+            bool r = touch[i] || (on && (((act[i] || water[i]) && now2) || (wet[i] && slowTurn))); if (!r && stale[i] && spare > 0) { r = true; spare--; } touch[i] = 0; if (!r) continue; stale[i] = 0; if (q.parked) due[k] = 1; else res.push_back(i);
+        }
+        put(flow, 0); put(dryW, NTILE); put(dryO, NTILE * 2); put(res, NTILE * 3);
         // On finer grids every third round is followed by some between ever closer neighbours (see flow.comp). Those short steps would
         // carry a run further than it should go, so a.y shortens all of them to make up for it. It also evens out strides that are not
         // quite one unit long.
@@ -282,7 +408,7 @@ struct App {
         for (int k = 0; k < it && !flow.empty(); k++) for (int sd = S; sd > 0; sd >>= 1) { if (sd < S && k % 3 != 2) continue; u.j[0] = sd; for (int p = 0; p < 4; p++) { int q = (k & 1) ? 3 - p : p; u.i[1] = (q >> 1) ^ (k >> 1 & 1); u.i[2] = q & 1; u.i[3] = (int)(frameNo * 64 + turn++); tileGroup(c, vk.pFlow, 0, (int)flow.size(), u, G8, G8 / 2); Renderer::syncCS(c); } }
         u.i[3] = (int)frameNo; u.a[0] = (float)dryT; tileGroup(c, vk.pDry, NTILE, (int)dryW.size(), u, G8, G8); if (slowTurn) { u.a[0] = dtAcc; tileGroup(c, vk.pDry, NTILE * 2, (int)dryO.size(), u, G8, G8); dtAcc = 0; } Renderer::syncCS(c);
         tileGroup(c, vk.pResolve, NTILE * 3, (int)res.size(), u, G8, G8); if (brushed) { Push b = {}; b.i[0] = 6; b.i[1] = (int)frameNo; vk.bind(c, vk.pBrush); vk.push(c, b); vkCmdDispatch(c, BRUSH / 8, BRUSH / 8, 1); } Renderer::sync(c); vk.shrink(c, res); slot[f].weighed = brushed;
-        slot[f].dried = dryW; if (slowTurn) slot[f].dried.insert(slot[f].dried.end(), dryO.begin(), dryO.end()); slot[f].valid = true; VkBufferCopy bc = { 0, 0, vk.stat.size }; vkCmdCopyBuffer(c, vk.stat.b, vk.statR[f].b, 1, &bc);
+        slot[f].dried = dryW; if (!owed.empty()) slot[f].dried.insert(slot[f].dried.end(), ret.begin(), ret.end()); if (slowTurn) slot[f].dried.insert(slot[f].dried.end(), dryO.begin(), dryO.end()); slot[f].valid = true; VkBufferCopy bc = { 0, 0, vk.stat.size }; vkCmdCopyBuffer(c, vk.stat.b, vk.statR[f].b, 1, &bc);
         if (present || !ui.empty()) vk.draw(c, vk.scr, ui, false); Renderer::sync(c); vk.finish(present);
     }
     void readStats(int f) {
@@ -293,60 +419,74 @@ struct App {
         if (slot[f].weighed) for (int i = 0; i < NPIG + 5; i++) brushSum[i] = w[i] * .25f; slot[f].valid = false;
     }
     void wakeAll() { for (int i = 0; i < NTILE; i++) wake[i] = t + 4; }
-    void relight() { all = true; }
+    void relight() { std::fill(stale.begin(), stale.end(), (u8)1); }
 
     // ---- files -----------------------------------------------------------------------------------------------------
-    bool exportPng(const char* path, int shrink = 1) {
-        Renderer::Img m = vk.makeImg(SHAPEW.cells(shapeId, g_B), SHAPEH.cells(shapeId, g_B), 1, Renderer::CF, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT); VKC(vkDeviceWaitIdle(vk.dev)); fillGlob(); G.scr[2] = 0; memcpy(vk.ubo[vk.fr].p, &G, sizeof G);
-        vk.now([&](VkCommandBuffer c) { Renderer::layout(c, m.i, VK_IMAGE_LAYOUT_UNDEFINED, Renderer::GEN); vk.draw(c, m, {}, true); }); bool ok = vk.grab(path, m, shrink); vk.freeImg(m); return ok;
+    // The canvas as a picture, one pixel for each cell, or for squares of shrink x shrink cells. It is drawn in strips, with the
+    // chunks of each brought to the card in turn. Pictures wider than 16384 pixels are more than most programs open: they come out at half size.
+    bool exportPng(const char* path, int shrink = 1) { try { return drawPng(path, shrink); } catch (const std::bad_alloc&) { LOG("       out of memory while exporting"); return false; } }
+    bool drawPng(const char* path, int shrink) {
+        const int C = Renderer::CH, w = SHAPEW.cells(shapeId, g_B), h = SHAPEH.cells(shapeId, g_B), rows = vk.roomFor() > (size_t)vk.CX * 6 ? 4 : 1, S = rows * C; if (w > 16384) shrink = tmax(shrink, 2); const int ow = w / shrink, oh = h / shrink; std::vector<u8> rgb((size_t)ow * oh * 3), px;
+        Renderer::Img m = vk.makeImg(w, tmin(S, h), 1, Renderer::CF, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT); vk.now([&](VkCommandBuffer c) { Renderer::layout(c, m.i, VK_IMAGE_LAYOUT_UNDEFINED, Renderer::GEN); });
+        for (int y0 = 0; y0 < h; y0 += S) {
+            globals(); G.scr[2] = 0; memcpy(vk.ubo[vk.fr].p, &G, sizeof G); vk.tick++; std::vector<int> there, look; for (int j = y0 / C; j < tmin(vk.CY, y0 / C + rows); j++) for (int i = 0; i < vk.CX; i++) { const int k = j * vk.CX + i; if (vk.ck[k].region == 0 && vk.painted(k)) there.push_back(k); }
+            vk.need(there, back); for (int j = y0 / C; j < tmin(vk.CY, y0 / C + rows); j++) for (int i = 0; i < vk.CX; i++) { const int k = j * vk.CX + i; if (vk.ck[k].region == 0 && !vk.ck[k].parked) look.push_back(k); } vk.needLook(look, back);
+            u32* L = (u32*)vk.tileB[vk.fr].p; int n = 0; for (int k : look) tilesOf(k, [&](int i) { L[n++] = (u32)(i % TX) | (u32)(i / TX) << 16; });
+            vk.now([&](VkCommandBuffer c) { Push u = {}; if (n) { vk.bind(c, vk.pResolve); vk.push(c, u); vkCmdDispatch(c, n, TC / 8, TC / 8); } Renderer::sync(c); vk.draw(c, m, {}, true, 0, y0); }); vk.layerIO(m, 0, px, false, 4);
+            parFor(tmin(S, h - y0) / shrink, [&](int y) { if (y0 / shrink + y >= oh) return; u8* o = &rgb[((size_t)(y0 / shrink + y) * ow) * 3]; for (int x = 0; x < ow; x++) for (int k = 0; k < 3; k++) { int t = 0; for (int j = 0; j < shrink; j++) for (int i = 0; i < shrink; i++) t += px[((size_t)(y * shrink + j) * w + x * shrink + i) * 4 + k]; o[x * 3 + k] = (u8)((t + shrink * shrink / 2) / (shrink * shrink)); } });
+        }
+        vk.freeImg(m); return writePng(path, rgb.data(), ow, oh);
     }
     struct Head { char tag[8]; int ver, w, h, layers, support, shape, type; float tilt; double studio; };
     // When the computer runs out of memory halfway, saving leaves the old file as it was, and opening the painting on the easel
-    bool save(const char* path) { try { return write(path); } catch (const std::bad_alloc&) { LOG("       out of memory while saving"); return false; } }
+    bool save(const char* path) { try { return write(path); } catch (const std::bad_alloc&) { LOG("       out of memory while saving"); DeleteFileA((std::string(path) + ".tmp").c_str()); return false; } }
     bool open(const char* path) { try { return load_(path); } catch (const std::bad_alloc&) { LOG("       out of memory while opening"); return false; } }
     bool write(const char* path) {
-        // each layer is split into its 8 byte planes, which pack better, and side by side. (Version 1 packed all 8 as one.)
-        // Version 3 adds the size of the cells, as cells per unit. Version 4 has 8 more layers, and is used only when a painting
-        // has pigments 16 to 31 in it. Version 5 has them all, and says up front which are in use.
-        const bool full = vk.techOn || use >> 8 & 3; const int nl = full ? NALL : use >> 4 & 15 && vk.extraOn ? NLAYER + NMORE : NLAYER; const int inUse[2] = { use, vk.techOn }; Head h = { "GGCANV", full ? 5 : nl > NLAYER ? 4 : 3, vk.canvas.w, vk.canvas.h, nl, support, shapeId, type, tilt, studio }; std::string tmp = std::string(path) + ".tmp"; FILE* f = fopen(tmp.c_str(), "wb"); if (!f) return false; fwrite(&h, sizeof h, 1, f); fwrite(&g_Z, 4, 1, f); if (full) fwrite(inUse, 4, 2, f); std::vector<u8> px;
-        std::vector<u8> none; for (int l = 0; l < nl; l++) { size_t n = (size_t)h.w * h.h; if (Renderer::idle(l, use)) { if (none.empty()) { std::vector<u8> o(n, 0); none = pack(o.data(), n); } u32 sz = (u32)none.size(); for (int k = 0; k < 8; k++) { fwrite(&sz, 4, 1, f); fwrite(none.data(), 1, sz, f); } continue; }
-            vk.paintIO(l, px, false); std::vector<u8> z[8]; parFor(8, [&](int k) { std::vector<u8> pl(n); for (size_t i = 0; i < n; i++) pl[i] = px[i * 8 + k]; z[k] = pack(pl.data(), n); }); for (auto& q : z) { u32 sz = (u32)q.size(); fwrite(&sz, 4, 1, f); fwrite(q.data(), 1, sz, f); } }
-        bool ok = !ferror(f); ok = fclose(f) == 0 && ok; if (ok) ok = MoveFileExA(tmp.c_str(), path, MOVEFILE_REPLACE_EXISTING) != 0; if (!ok) DeleteFileA(tmp.c_str()); else modified = false; return ok;
-    }
-    static bool blank(const std::vector<u8>& px) { const u64* q = (const u64*)px.data(); for (size_t i = 0; i < px.size() / 8; i++) if (q[i]) return false; return true; }
-    // Brings a layer from one grid to another; from and to are cells per block. Thicknesses stay what they are, so the painting
-    // holds as much paint as before. Canvas and palette lie side by side in the image and must not bleed into each other.
-    static void regrid(std::vector<u8>& px, int from, int to, int shape) {
-        const int w = BLKX * from, W = BLKX * to; std::vector<u8> out((size_t)W * BLKY * to * 8); if (blank(px)) { px.swap(out); return; } const u16* s = (const u16*)px.data(); u16* d = (u16*)out.data();
-        // for every cell of the new grid, the cells of the old one it takes from, and how much of each: the two nearest when
-        // going finer, all that it covers when going coarser
-        struct Mix { int at, n; std::vector<float> k; }; const double q = (double)from / to; auto mixes = [&](int first, int count, int newCount) { std::vector<Mix> m(newCount); for (int i = 0; i < newCount; i++) {
-            Mix& e = m[i]; if (from <= to) { double f = (i + .5) * q - .5; int j = (int)floor(f); float g = (float)(f - j); int a = clampv(j, 0, count - 1), b = clampv(j + 1, 0, count - 1); e.at = a; e.k = a == b ? std::vector<float>{ 1 } : std::vector<float>{ 1 - g, g }; }
-            else { double lo = i * q, hi = lo + q; int a = clampv((int)floor(lo + 1e-6), 0, count - 1), b = clampv((int)ceil(hi - 1e-6), a + 1, count); e.at = a; float sum = 0; for (int j = a; j < b; j++) { float k = (float)(tmin(hi, j + 1.0) - tmax(lo, (double)j)); e.k.push_back(k); sum += k; } for (float& k : e.k) k /= sum; }
-            e.at += first; e.n = (int)e.k.size(); } return m; };
-        for (int r = 0; r < 2; r++) {
-            auto cells = [&](int b, int& x0, int& cw, int& ch) { x0 = r ? 24 * b : 0; cw = r ? 8 * b : SHAPEW.cells(shape, b); ch = r ? 10 * b : SHAPEH.cells(shape, b); }; int x0, cw, ch, X0, CW, CH; cells(from, x0, cw, ch); cells(to, X0, CW, CH); std::vector<Mix> mx = mixes(x0, cw, CW), my = mixes(0, ch, CH);
-            parFor(CH, [&](int y) { std::vector<float> row((size_t)cw * 4, 0.0f); const Mix& v = my[y]; for (int j = 0; j < v.n; j++) { const u16* p = s + ((size_t)(v.at + j) * w + x0) * 4; for (int i = 0; i < cw * 4; i++) if (p[i]) row[i] += v.k[j] * halfToFloat(p[i]); }
-                u16* o = d + ((size_t)y * W + X0) * 4; for (int x = 0; x < CW; x++) { const Mix& h = mx[x]; const float* p = &row[(size_t)(h.at - x0) * 4]; for (int c = 0; c < 4; c++) { float t = 0; for (int j = 0; j < h.n; j++) t += h.k[j] * p[j * 4 + c]; o[x * 4 + c] = floatToHalf(t); } } });
+        // Since version 6 only the painted chunks are in the file. For each: where it is, which layers hold anything (a bit each), until
+        // when it has dried, and those layers, split into their 8 byte planes, which pack better.
+        // Versions 1 to 5 had whole layers of canvas and palette. (1 packed all 8 bytes as one, 3 added the size of the cells as cells
+        // per unit, 4 had 8 more layers, 5 has them all and says up front which are in use.)
+        globals(); const int inUse[2] = { use, vk.techOn }; Head h = { "GGCANV", 6, g_L.w, g_L.h, NALL, support, shapeId, type, tilt, studio }; std::string tmp = std::string(path) + ".tmp"; FILE* f = fopen(tmp.c_str(), "wb"); if (!f) return false; struct Shut { FILE*& f; ~Shut() { if (f) fclose(f); } } shut{ f }; fwrite(&h, sizeof h, 1, f); fwrite(inUse, 4, 2, f); fwrite(&g_L, sizeof g_L, 1, f);
+        std::vector<int> all; for (int k = 0; k < (int)vk.ck.size(); k++) if (vk.ck[k].region >= 0 && vk.painted(k)) all.push_back(k); const size_t batch = 64;
+        for (size_t a = 0; a < all.size(); a += batch) {
+            const std::vector<int> ks(all.begin() + a, all.begin() + tmin(all.size(), a + batch)); std::vector<int> card; vk.clock = studio; for (int k : ks) if (!vk.ck[k].parked) card.push_back(k); std::vector<Renderer::Held> got; vk.pull(card, got); std::vector<const Renderer::Held*> hs; for (size_t i = 0, j = 0; i < ks.size(); i++) hs.push_back(vk.ck[ks[i]].parked ? &vk.ck[ks[i]].held : &got[j++]);
+            std::vector<std::vector<u8>> z(ks.size() * 8); parFor((int)z.size(), [&](int q) { const Renderer::Held& e = *hs[q / 8]; const size_t n = e.z.size() / 8; if (!n) return; std::vector<u8> pl(n); for (size_t i = 0; i < n; i++) pl[i] = e.z[i * 8 + (q & 7)]; z[q] = pack(pl.data(), n); });
+            for (size_t i = 0; i < ks.size(); i++) { if (!hs[i]->mask) continue; const u32 at = (u32)ks[i]; fwrite(&at, 4, 1, f); fwrite(&hs[i]->mask, 8, 1, f); fwrite(&hs[i]->since, 8, 1, f); for (int k = 0; k < 8; k++) { const std::vector<u8>& q = z[i * 8 + k]; u32 sz = (u32)q.size(); fwrite(&sz, 4, 1, f); fwrite(q.data(), 1, sz, f); } }
         }
-        px.swap(out);
+        const u32 end = ~0u; fwrite(&end, 4, 1, f); bool ok = !ferror(f); ok = fclose(f) == 0 && ok; f = 0; if (ok) ok = MoveFileExA(tmp.c_str(), path, MOVEFILE_REPLACE_EXISTING) != 0; if (!ok) DeleteFileA(tmp.c_str()); else modified = false; return ok;
     }
+    // Everything is read and checked before the painting on the easel is touched.
     bool load_(const char* path) {
-        FILE* f = fopen(path, "rb"); if (!f) return false; Head h; bool ok = fread(&h, sizeof h, 1, f) == 1 && !memcmp(h.tag, "GGCANV", 7) && h.ver >= 1 && h.ver <= 5 && h.w >= BLKX * 16 && h.w <= BLKX * 512 && h.w % BLKX == 0 && h.h == h.w / BLKX * BLKY && h.layers == (h.ver == 5 ? NALL : h.ver == 4 ? NLAYER + NMORE : NLAYER) && h.support >= 0 && h.support < NSUPPORT && h.shape >= 0 && h.shape < 3 && h.type >= 0 && h.type < NTYPE;
-        float fz = ok ? (float)h.w / UW : 1; if (ok && h.ver >= 3) ok = fread(&fz, 4, 1, f) == 1 && fz > .3f && fz < 25;
-        int had[2] = { h.ver == 4 ? 255 : 15, 0 }; if (ok && h.ver == 5) ok = fread(had, 4, 2, f) == 2 && had[0] >= 0 && had[0] < USE_TECH * 2 && had[1] >= 0 && had[1] <= 2;
-        // everything is read and checked before the painting on the easel is touched
-        const int nl = ok ? h.layers : 0; const size_t N = ok ? (size_t)h.w * h.h : 0; const int parts_ = ok && h.ver >= 2 ? 8 : 1; const size_t M = N * 8 / parts_; std::vector<std::vector<u8>> z(nl * parts_); for (auto& q : z) { if (!ok) break; u32 sz; ok = fread(&sz, 4, 1, f) == 1 && sz < M + M / 8 + 64; if (ok) { q.resize(sz); ok = fread(q.data(), 1, sz, f) == sz; } } fclose(f); if (!ok) return false;
-        // Unpacked, a very fine painting can be bigger than the memory at hand. Such a one is checked first and unpacked again, layer by layer.
-        std::vector<std::vector<u8>> ls(nl); std::atomic<bool> good(true); const bool huge = N * 8 * nl > 1200000000ull;
-        auto layers = [&](int a, int b) { for (int l = a; l < b; l++) ls[l].resize(N * 8); parFor((b - a) * parts_, [&](int q) { const int i = a * parts_ + q; std::vector<u8> pl(M); if (!unpack(z[i], pl.data(), M)) { good = false; return; } u8* d = ls[i / parts_].data(); int k0 = i % parts_, n = parts_ == 8 ? 1 : 8; for (int k = 0; k < n; k++) for (size_t j = 0; j < N; j++) d[j * 8 + k0 + k] = pl[k * N + j]; }); };
-        if (huge) for (int l = 0; l < nl && good; l++) { layers(l, l + 1); ls[l] = {}; } else layers(0, nl); if (!good) return false;
+        FILE* f = fopen(path, "rb"); if (!f) return false; struct Shut { FILE* f; ~Shut() { fclose(f); } } shut{ f }; Head h; bool ok = fread(&h, sizeof h, 1, f) == 1 && !memcmp(h.tag, "GGCANV", 7) && h.ver >= 1 && h.ver <= 6 && h.support >= 0 && h.support < NSUPPORT && h.shape >= 0 && h.shape < 3 && h.type >= 0 && h.type < NTYPE; if (!ok) return false;
+        int had[2] = { h.ver == 4 ? 255 : 15, 0 }; auto inUse = [&]() { return fread(had, 4, 2, f) == 2 && had[0] >= 0 && had[0] < USE_TECH * 2 && had[1] >= 0 && had[1] <= 2; }; Sheet s; if (h.ver == 6 ? !inUse() || !readChunks(f, h, s) : !readLayers(f, h, inUse, s)) return false;
+        const Lay L = s.L; u64 any = 0; for (auto& e : s.h) any |= e.mask;
         // A sheet of the same size goes on the grid in use. Otherwise the grid is changed to the painting's own, or as near as the card can go.
-        const int b0 = h.w / BLKX; const float sheet = b0 / fz; shapeId = h.shape; if (fabsf(sheet / (g_B / g_Z) - 1) > .04f) { int b = tmin(b0, vk.blockMax()); setGrid(fz * b / b0, b, false); }
-        if (vk.extraOn) vk.now([&](VkCommandBuffer c) { Renderer::clear(c, vk.extra); }); const int more = layersFor(had[0]); if (more || had[1] > 1) while ((more && !vk.addExtra(more)) || (had[1] > 1 && !vk.addTech(2))) { int b = g_B - (g_B > 64 ? 32 : 8); if (b < 24) fatal("Not enough graphics memory for this painting"); setGrid(fz * b / b0, b, false); }
-        if (had[1] == 1 && !vk.techOn && vk.roomy()) vk.addTech(1); if (vk.techOn) vk.now([&](VkCommandBuffer c) { Renderer::clear(c, vk.tech); });
-        ops.clear(); newCanvas(h.support, h.shape); if (had[1] > 1) vk.addTech(2); ops.clear(); use = h.ver == 5 ? had[0] & 1023 : 0; type = h.type; thin = TYPE[type].thin; med = 0; tilt = h.tilt; studio = h.studio;
-        for (int l = 0; l < nl; l++) { if (l >= NLAYER && (l < FTECH ? l - NLAYER >= vk.moreLayers() : !vk.techOn)) { ls[l] = {}; continue; } if (huge) layers(l, l + 1); const bool none = blank(ls[l]); if (!none) for (int k = 0; k < 8; k++) if (Renderer::idle(l, ~(1 << k))) use |= 1 << k; if (b0 != g_B) regrid(ls[l], b0, g_B, h.shape); vk.paintIO(l, ls[l], true); ls[l] = {}; }
-        for (int i = 0; i < NTILE; i++) wet[i] = water[i] = true; slot[0].valid = slot[1].valid = false; wakeAll(); reload(true); return true;
+        const float sheet = L.B / L.z; float size_ = sheet / 64; for (float q : SHEETS) if (fabsf(size_ / q - 1) < .05f) size_ = q; shapeId = h.shape; if (fabsf(sheet / (g_B / g_Z) - 1) > .04f) { vk.sheetS = size_; const int b = tmin(L.B, vk.blockFor(L.z)); setGrid(L.z * b / L.B, b, false); }
+        const int more = layersFor(had[0]); if (more || had[1] > 1) while ((more && !vk.addExtra(more)) || (had[1] > 1 && !vk.addTech(2))) { int b = g_B - (g_B > 64 ? 32 : 8); if (b < 24) fatal("Not enough graphics memory for this painting"); setGrid(L.z * b / L.B, b, false); }
+        if (had[1] == 1 && !vk.techOn && vk.roomy()) vk.addTech(1); st.on = false; ops.clear(); newCanvas(h.support, h.shape); if (had[1] > 1) vk.addTech(2); ops.clear(); blankRegion(0); blankRegion(1); use = h.ver >= 5 ? had[0] & 1023 : 0; for (int l = 0; l < NALL; l++) if (any >> l & 1) for (int k = 0; k < 10; k++) if (Renderer::idle(l, ~(1 << k))) use |= 1 << k;
+        type = h.type; thin = TYPE[type].thin; med = 0; tilt = h.tilt; studio = h.studio; adopt(s); reload(true); return true;
+    }
+    // Version 6: chunk by chunk
+    bool readChunks(FILE* f, const Head& h, Sheet& s) {
+        Lay& l = s.L; const int C = Renderer::CH; if (fread(&l, sizeof l, 1, f) != 1 || !(l.z > .3f && l.z < 25) || l.B < 8 || l.P < 8 || l.B > 4096 || l.P > 4096 || l.px < 0 || l.py < 0 || l.w > 32768 || l.h > 32768 || l.w % C || l.h % C || l.w < 24 * l.B || l.h < 18 * l.B || l.px + 8 * l.P > l.w || l.py + 10 * l.P > l.h) return false;
+        s.h.resize((size_t)s.cx() * s.cy()); struct Packed { u32 at; std::vector<u8> z[8]; }; std::vector<Packed> ps; std::atomic<bool> good(true);
+        // so much at a time that all processor cores have something to unpack
+        auto unpackAll = [&]() { parFor((int)ps.size(), [&](int i) { Renderer::Held& e = s.h[ps[i].at]; const size_t n = e.z.size() / 8; std::vector<u8> pl(n); for (int k = 0; k < 8; k++) { if (!unpack(ps[i].z[k], pl.data(), n)) { good = false; return; } for (size_t j = 0; j < n; j++) e.z[j * 8 + k] = pl[j]; } }); ps.clear(); return (bool)good; };
+        for (;;) {
+            u32 at; if (fread(&at, 4, 1, f) != 1) return false; if (at == ~0u) break; if (at >= s.h.size() || s.h[at].mask) return false; Renderer::Held& e = s.h[at]; if (fread(&e.mask, 8, 1, f) != 1 || fread(&e.since, 8, 1, f) != 1 || !e.mask || e.mask >> NALL) return false; if (!(e.since >= 0 && e.since <= h.studio)) e.since = h.studio;
+            size_t n = 0; for (u64 m = e.mask; m; m &= m - 1) n++; e.z.resize(n * Renderer::UNIT); const size_t M = e.z.size() / 8; ps.push_back({}); ps.back().at = at; for (auto& q : ps.back().z) { u32 sz; if (fread(&sz, 4, 1, f) != 1 || sz > M + M / 8 + 64) return false; q.resize(sz); if (fread(q.data(), 1, sz, f) != sz) return false; } if (ps.size() == 256 && !unpackAll()) return false;
+        }
+        return unpackAll();
+    }
+    // Versions 1 to 5: whole layers, with the palette beside the canvas. Chunks that hold nothing but bare support are left out.
+    template <class F> bool readLayers(FILE* f, const Head& h, F inUse, Sheet& s) {
+        bool ok = h.w >= BLKX * 16 && h.w <= BLKX * 512 && h.w % BLKX == 0 && h.h == h.w / BLKX * BLKY && h.layers == (h.ver == 5 ? NALL : h.ver == 4 ? NLAYER + NMORE : NLAYER); float fz = ok ? (float)h.w / UW : 1; if (ok && h.ver >= 3) ok = fread(&fz, 4, 1, f) == 1 && fz > .3f && fz < 25; if (ok && h.ver == 5) ok = inUse(); if (!ok) return false;
+        const int b = h.w / BLKX, C = Renderer::CH, parts_ = h.ver >= 2 ? 8 : 1; s.L = { fz, b, b, 24 * b, 0, h.w, h.h }; const int cx = s.cx(), cy = s.cy(); s.h.resize((size_t)cx * cy); const size_t N = (size_t)h.w * h.h, M = N * 8 / parts_, U = Renderer::UNIT; std::vector<u8> px(N * 8);
+        for (int l = 0; l < h.layers; l++) {
+            std::vector<u8> z[8]; for (int k = 0; k < parts_; k++) { u32 sz; if (fread(&sz, 4, 1, f) != 1 || sz >= M + M / 8 + 64) return false; z[k].resize(sz); if (fread(z[k].data(), 1, sz, f) != sz) return false; }
+            std::atomic<bool> good(true); parFor(parts_, [&](int q) { std::vector<u8> pl(M); if (!unpack(z[q], pl.data(), M)) { good = false; return; } const int n = parts_ == 8 ? 1 : 8; for (int k = 0; k < n; k++) for (size_t j = 0; j < N; j++) px[j * 8 + q + k] = pl[k * N + j]; }); if (!good) return false;
+            parFor(cx * cy, [&](int k) { const int x0 = k % cx * C, y0 = k / cx * C, w = tmin(C, h.w - x0), n = tmin(C, h.h - y0); std::vector<u8> u(U, 0); for (int y = 0; y < n; y++) memcpy(&u[(size_t)y * C * 8], &px[((size_t)(y0 + y) * h.w + x0) * 8], (size_t)w * 8); if (Renderer::zero(u.data())) return; Renderer::Held& e = s.h[k]; e.mask |= 1ull << l; e.z.insert(e.z.end(), u.begin(), u.end()); e.since = h.studio; });
+        }
+        parFor(cx * cy, [&](int k) { if (isBare(s.h[k])) s.h[k] = {}; }); return true;
     }
 };

@@ -39,9 +39,11 @@ static double nowSec() { static LARGE_INTEGER f; LARGE_INTEGER t; if (!f.QuadPar
 
 // Lengths on the surface are kept in units of 0.2 mm everywhere in the program. Only the graphics card sees cells: g_Z to a unit.
 // 2 is the normal grid (0.1 mm cells), 0.4 the coarsest (0.5 mm), 20 the finest (0.01 mm).
-// The painting is laid out in square blocks, 24 x 18 for the canvas and 8 x 10 for the palette beside it. A block is 64 units
-// (12.8 mm) wide, or less where a very fine grid of the full size would not fit on the graphics card. g_B is its size in cells.
+// The painting is laid out in square blocks, 24 x 18 for the canvas and 8 x 10 for the palette. A block of the normal sheet is 64
+// units (12.8 mm) wide; larger sheets have larger blocks. g_B is its size in cells. Blocks of the palette have a size of their own.
 static float g_Z = 2; static int g_B = 128;
+// Where things are in the image, in cells: P is the size of a palette block, px and py the palette's corner, w and h the whole image
+struct Lay { float z; int B, P, px, py, w, h; }; static Lay g_L = {};
 static int g_stride() { return 1 << tmax(0, (int)floorf(log2f(g_Z) + .5f)); } // cells that flow pairs up over about one unit
 
 struct HalfTable { std::vector<float> f; HalfTable() : f(65536) { for (u32 h = 0; h < 65536; h++) { u32 e = h >> 10 & 31, m = h & 1023; float v = e == 0 ? ldexpf((float)m, -24) : e == 31 ? 65504.0f : ldexpf((float)(m | 1024), (int)e - 25); f[h] = h & 0x8000 ? -v : v; } } };

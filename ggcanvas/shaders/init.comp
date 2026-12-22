@@ -1,17 +1,31 @@
 #version 460
-// init.comp - stretches a fresh support over one region.
+// init.comp - stretches a fresh support, over one chunk of 128 x 128 cells or over a whole region.
 #define COMPUTE
 #include "common.glsl"
 layout(local_size_x = 8, local_size_y = 8) in;
+// pc.i.x: 0 blank; 1 slides new paper under paint that is already there (a marbled print); 2 fills in only cells that have no surface yet
+// pc.i.y: which parts to blank: 1 main image, 2 pigments 16 to 31, 4 pigments 32 on, 8 techniques, 16 copying room, 32 the picture; pc.i.z: region; pc.j.xy: first cell
 void main() {
-    ivec2 p = pc.j.xy + ivec2(gl_GlobalInvocationID.xy); int r = region(p); if (r != pc.i.z) return; seed(p, 5);
-    // pc.i.x: 1 slides new paper under paint that is already there (a marbled print)
-    bool keep = pc.i.x == 1; for (int l = keep ? L_D : 0; l < L_R; l++) cs(p, l, vec4(0)); if (NG > 4) for (int l = 0; l < (NG > 8 ? 12 : 8); l++) if (!keep || (l > 3 && l < 8) || l > 9) imageStore(X, ivec3(p, l), vec4(0));
-    if (TECH > 0) for (int l = 0; l < 10; l++) imageStore(Q, ivec3(p, l), vec4(0));
-    vec4 s = g.sup[r * 2 + 1];
+    ivec2 p = pc.j.xy + ivec2(gl_GlobalInvocationID.xy); int r = region(p), m = pc.i.x, w = pc.i.y; seed(p, 5); const vec4 O = vec4(0);
+    if (m == 0) {
+        // cells beside the canvas are blanked as well, as new memory holds whatever was in it before
+        if ((w & 1) != 0) for (int l = 0; l < L_R + 2; l++) imageStore(C, ivec3(p, l), O);
+        if (NG > 4 && (w & 2) != 0) for (int l = 0; l < 8; l++) imageStore(X, ivec3(p, l), O);
+        if (NG > 8 && (w & 4) != 0) for (int l = 8; l < 12; l++) imageStore(X, ivec3(p, l), O);
+        if (TECH > 0 && (w & 8) != 0) for (int l = 0; l < 10; l++) imageStore(Q, ivec3(p, l), O);
+        if ((w & 16) != 0) imageStore(SCR, p, O);
+        if ((w & 32) != 0) { imageStore(SURF, p, O); imageStore(HGT, p, O); }
+        if ((w & 1) == 0) return;
+    }
+    if (r < 0 || r != pc.i.z) return;
+    if (m == 2 && cl(p, L_BASE).x > 0.0) return;
+    if (m == 1) {
+        if (cl(p, L_BASE).x <= 0.0) return;
+        for (int l = L_D; l < L_R; l++) cs(p, l, O);
+        if (NG > 4) for (int l = 4; l < 8; l++) imageStore(X, ivec3(p, l), O);
+        if (NG > 8) for (int l = 10; l < 12; l++) imageStore(X, ivec3(p, l), O);
+        if (TECH > 0) for (int l = 0; l < 10; l++) imageStore(Q, ivec3(p, l), O);
+    }
     // heights are stored with a 400 um offset so valleys stay positive
-    float h = supportH((vec2(p - g.reg[r].xy) + 0.5) / Z, s.x, s.y, g.sup[r * 2].w);
-    cs(p, L_BASE, vec4(400.0 + h, 0, 0, r == 1 ? 0.15 : 0.75));
-    float t = 1.0 + (vnoise(vec2(p) / Z * 0.45) - 0.5) * (s.x < 0.5 || s.x > 2.5 ? 0.06 : 0.02);
-    cs(p, L_R, min(g.supR[r * 2] * t, vec4(0.97))); cs(p, L_R + 1, min(g.supR[r * 2 + 1] * t, vec4(0.97)));
+    vec4 base, r0, r1; bare(p, r, base, r0, r1); cs(p, L_BASE, base); cs(p, L_R, r0); cs(p, L_R + 1, r1);
 }

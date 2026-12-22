@@ -38,7 +38,7 @@ layout(std140, binding = 0) uniform Glob {
     vec4 light;      // direction to the lamp, specular strength
     vec4 scr;        // width, height, dampness overlay, cells per unit
     vec4 grid;       // in cells: side of the brush patch, side of a work tile, width and height of the whole image
-    ivec4 use;       // which groups of 4 pigments were ever used (one bit each), tiles in a row, picture has mips
+    ivec4 use;       // which groups of 4 pigments were ever used (one bit each), tiles in a row, picture has mips, chunks in a row
     vec4 tl;         // gravity along x, along y and into the sheet (1 in all), ultraviolet in the lamp
     vec4 ex;         // 1 when the canvas is a marbling bath
 } g;
@@ -171,6 +171,12 @@ void glow(vec4 p[NG], inout vec4 e, inout float pearl) {
 }
 float supportH(vec2 p, float kind, float pitch, float relief);
 float bareH(ivec2 p, int r) { return 400.0 + supportH((vec2(p - g.reg[r].xy) + 0.5) / Z, g.sup[r * 2 + 1].x, g.sup[r * 2 + 1].y, g.sup[r * 2].w); }
+// The untouched support. Most of a big canvas has no memory behind it: reads there give 0, and as a real surface always stands
+// about 400 um high, a height of 0 means bare canvas that looks like this.
+void bare(ivec2 p, int r, out vec4 base, out vec4 r0, out vec4 r1) {
+    float kind = g.sup[r * 2 + 1].x, t = 1.0 + (vnoise(vec2(p) / Z * 0.45) - 0.5) * (kind < 0.5 || kind > 2.5 ? 0.06 : 0.02);
+    base = vec4(max(bareH(p, r), 1.0), 0, 0, r == 1 ? 0.15 : 0.75); r0 = min(g.supR[r * 2] * t, vec4(0.97)); r1 = min(g.supR[r * 2 + 1] * t, vec4(0.97));
+}
 // Turns a finished film into part of the permanent surface. Its colour is folded into the reflectance underneath.
 void cure(ivec2 p, inout vec4 base, inout vec4 r0, inout vec4 r1, inout vec4 pg[NG], vec4 a, float gum, float ps, float crack) {
     float h = sum4(a) + gum + ps; if (h < 1e-4) return;

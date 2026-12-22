@@ -35,6 +35,7 @@ void main() {
     float ha = wetH(A0, A1), hb = wetH(B0, B1), dt = pc.a.x;
     vec4 DA = cl(a, L_DF), DB = cl(b, L_DF);
     if (max(ha, hb) < 0.05 && max(DA.y, DB.y) < 0.05) return;
+    if (min(cl(a, L_BASE).x, cl(b, L_BASE).x) <= 0.0) return; // no memory behind one of them right now: what flowed there would be lost
     float cap = g.sup[r * 2].x, rnd = hash3(a, uint(pc.i.w)); bool moved = false;
     vec4 MA = vec4(0), MB = vec4(0), QA = vec4(0), QB = vec4(0); float leak = 1.0; bool wax = false;
     if (TECH > 1) {

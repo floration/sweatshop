@@ -3,10 +3,13 @@
 #define COMPUTE
 #include "common.glsl"
 layout(local_size_x = 8, local_size_y = 8) in;
-void main() {
-    uint t = tiles[pc.i.x + int(gl_WorkGroupID.x)]; ivec2 p = ivec2(t & 0xffffu, t >> 16) * TC +ivec2(gl_WorkGroupID.yz * 8u + gl_LocalInvocationID.xy);
-    int r = region(p); if (r < 0) return;
-    vec4 a = cl(p, L_F0), b = cl(p, L_F1), df = cl(p, L_DF), base = cl(p, L_BASE), r0 = cl(p, L_R), r1 = cl(p, L_R + 1);
+// The same picture at a quarter of the size, which the whole canvas always has. It is what is seen from far off.
+layout(binding = 18, rgba16f) uniform writeonly image2D SURFM;
+layout(binding = 19, rgba16f) uniform writeonly image2D HGTM;
+shared vec4 gs[64], gh[64];
+bool look(ivec2 p, out vec4 os, out vec4 oh) {
+    os = oh = vec4(0); int r = region(p); if (r < 0) return false;
+    vec4 a = cl(p, L_F0), b = cl(p, L_F1), df = cl(p, L_DF), base = cl(p, L_BASE), r0 = cl(p, L_R), r1 = cl(p, L_R + 1); if (base.x <= 0.0) bare(p, r, base, r0, r1);
     float h = wetH(a, b), cap = max(g.sup[r * 2].x, 1.0), damp = clamp(df.y / cap, 0.0, 1.0), por = base.w, voids, gloss = (1.0 - base.w) * 0.5;
     vec4 q[NG], E = vec4(0), V = vec4(0), M = vec4(0); float dv = df.x + df.w; if (TECH > 1) { E = ql(p, Q_E); V = ql(p, Q_V); M = ql(p, Q_M); if (M.z > 0.0) { float w = smoothstep(0.5, 5.0, M.z); por *= 1.0 - 0.7 * w; gloss = mix(gloss, 0.45, w); } }
     if (dv > 0.0) {
@@ -36,6 +39,16 @@ void main() {
     if (M.w > 0.0) { r0 = mix(r0, vec4(0.9), 0.8); r1 = mix(r1, vec4(0.9), 0.8); gloss = 0.8; top += 160.0 * M.w; }
     vec3 c = vec3(dot(r0, g.W[0]) + dot(r1, g.W[1]), dot(r0, g.W[2]) + dot(r1, g.W[3]), dot(r0, g.W[4]) + dot(r1, g.W[5]));
     // gloss runs from 0 to 1, and on from there to 2 as metal takes over
-    imageStore(SURF, p, vec4(max(c, vec3(0)) + E.rgb * g.tl.w, gloss * (1.0 - E.w) + 2.0 * E.w));
-    imageStore(HGT, p, vec4(base.x + dv + h + top + V.x, h, a.x + a.y + df.y, TECH > 1 ? V.z : 0.0));
+    os = vec4(max(c, vec3(0)) + E.rgb * g.tl.w, gloss * (1.0 - E.w) + 2.0 * E.w);
+    oh = vec4(base.x + dv + h + top + V.x, h, a.x + a.y + df.y, TECH > 1 ? V.z : 0.0); return true;
+}
+void main() {
+    uint t = tiles[pc.i.x + int(gl_WorkGroupID.x)]; ivec2 p = ivec2(t & 0xffffu, t >> 16) * TC + ivec2(gl_WorkGroupID.yz * 8u + gl_LocalInvocationID.xy);
+    vec4 s, h; const bool in_ = look(p, s, h); if (in_) { imageStore(SURF, p, s); imageStore(HGT, p, h); }
+    if (g.use.z == 0) return;
+    const uint k = gl_LocalInvocationIndex; gs[k] = s; gh[k] = h; barrier();
+    if ((gl_LocalInvocationID.x & 3u) != 0u || (gl_LocalInvocationID.y & 3u) != 0u) return;
+    // cells beside the canvas have a height of 0 and do not count
+    vec4 ms = vec4(0), mh = vec4(0); float n = 0.0; for (uint y = 0u; y < 4u; y++) for (uint x = 0u; x < 4u; x++) { uint i = k + y * 8u + x; if (gh[i].x > 0.0) { ms += gs[i]; mh += gh[i]; n += 1.0; } }
+    if (n > 0.0) { imageStore(SURFM, p >> 2, ms / n); imageStore(HGTM, p >> 2, mh / n); }
 }
