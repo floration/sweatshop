@@ -220,6 +220,62 @@ struct Voice {
                 float g = tmin(1.0f, t * at); bl[i] = (o + sd) * g; br[i] = (o - sd) * g; t += DT;
             }
             if (t > hold + dec * (9 + logf(tmax(1.0f, dr)))) live = false; } break;
+        case K_TKICK: {
+            // two falls stacked: a slow one for the punch and a very fast one for the snap, plus a pinged click and a puff of noise
+            const float f0 = q[0] * hitTune, sw = q[1] * 2 * k[1], sp = q[2] * oct(k[9], 2), sn = q[3] * 2 * k[6], dec = p.d * oct(k[2], 2.5f), hold = k[3] < 0.5f ? q[11] * 2 * k[3] : q[11] + (k[3] - 0.5f) * 0.5f, dr = tmax(0.5f, q[7] * oct(k[5], 3)), ck = q[4] * 2 * k[7], cw = tmin(q[5] * oct(k[8], 1.5f) * DT, 0.4f) * SR * TAU;
+            const float nz = (q[9] + tmax(0.0f, k[10] - 0.5f) * 1.2f) * tmin(1.0f, 2 * k[10]), nd = q[10] * oct(k[11], 2.5f), at = 1 / tmax(p.a, 0.0003f); const int dirt = (int)q[8]; const float norm = dirt == 0 ? 1 / tanhf(dr) : dirt == 1 ? tmax(1.0f, 1 / dr) : dr > 1.3f ? 1.0f : 1 / sinf(dr * 1.2f);
+            const SvfC lp = svfc(p.cut * oct(k[4], 3), 0.25f + p.res), nc = svfc(1400, 0.1f);
+            for (int i = 0; i < n; i++) {
+                ph[0] += tmin(f0 * exp2f(sw * expf(-t * sp) + sn * expf(-t * 340)) * DT, 0.4f); ph[0] -= floorf(ph[0]); float y = sinf(TAU * ph[0]) * (t < hold ? 1.0f : expf(-(t - hold) / dec)) * dr, nn = noise(); y = norm * (dirt == 0 ? tanhf(y) : dirt == 1 ? clampf(y, -1, 1) : sinf(y * 1.2f));
+                f[1].run(nn, nc); float hn = f[1].hp(nn, nc), ce = expf(-t / q[6]); y += (hn * 0.35f + f[1].lp * 0.8f) * nz * expf(-t / nd) + (sinf(cw * t) * 0.75f + hn * 0.35f * ce) * ck * ce; f[0].run(y, lp); bl[i] = f[0].lp * tmin(1.0f, t * at); t += DT;
+            }
+            if (t > hold + dec * (9 + logf(tmax(1.0f, dr))) + nd * 9) live = false; } break;
+        case K_TSNARE: {
+            const float f0 = q[0] * hitTune, tl = q[1] * 2 * k[1], td = q[2] * oct(k[6], 2.5f), dec = p.d * oct(k[2], 2.5f), nl = q[3] * 2 * k[7], sn = q[4] * 2 * k[3], gap = q[6] * oct(k[10], 1.5f), t0 = gap * (q[5] - 1), cr = bend01(q[8], k[5]), dr = 1 + 9 * cr * cr, tail = q[10] + tmax(0.0f, k[9] - 0.5f) * 0.5f - tmax(0.0f, 0.5f - k[9]) * 2 * q[10], tld = p.fe * oct(k[9], 1), wd = bend01(q[11], k[11]), at = 1 / tmax(p.a, 0.0002f), hold = 1 + q[9] * q[9] * 22;
+            const SvfC band = svfc(p.cut * oct(k[4], 2) * powf(hitTune, 0.6f), 0.15f + p.res * 0.85f), lc = svfc(q[7] * oct(k[8], 2.5f), 0.3f), sc = svfc(1500, 0.2f); st = wd > 0.001f; const float gn = (1 - 0.25f * cr) / tanhf(dr);
+            for (int i = 0; i < n; i++) {
+                ph[0] += f0 * (1 + 1.3f * expf(-t * 120)) * DT; ph[0] -= floorf(ph[0]); ph[1] += f0 * 1.62f * (1 + 0.6f * expf(-t * 160)) * DT; ph[1] -= floorf(ph[1]); float nn = noise();
+                float e = (t < t0 ? expf(-fmodf(t, gap) / (gap * 0.35f)) * 0.8f : expf(-(t - t0) / dec)) + tail * expf(-t / tld), sx = expf(-t * 1100); f[0].run(nn, band); f[1].run(nn * 0.55f + f[0].bp * band.k * 1.1f, lc); float h = f[1].hp(nn * 0.55f + f[0].bp * band.k * 1.1f, lc);
+                float y = h * (nl * e + sn * sx) + (sinf(TAU * ph[0]) + 0.4f * sinf(TAU * ph[1])) * tl * 0.62f * expf(-t / td) * tmin(1.0f, t * 4000); y = tanhf(y * dr) * gn;
+                if (hold > 1.01f) { x[2] -= 1; if (x[2] <= 0) { x[2] += hold; x[3] = y; } y = x[3]; }
+                float g = tmin(1.0f, t * at), sd = 0; if (st) { float m = noise(); f[2].run(m, sc); sd = f[2].hp(m, sc) * nl * e * wd * 0.45f; } bl[i] = (y + sd) * g; br[i] = (y - sd) * g; t += DT;
+            }
+            if (t > t0 + 9 * tmax(tmax(dec, tl > 0.001f ? td : 0), tail > 0.0005f ? tld : 0)) live = false; } break;
+        case K_THAT: {
+            static const float HF[6] = { 205.3f, 304.4f, 369.6f, 522.7f, 540.0f, 800.0f };
+            const float me = bend01(q[0], k[6]), rt = q[1] * hitTune, dec = p.d * oct(k[2], 3), ck = q[2] * 2 * k[3], spl = bend01(q[3], k[7]), sd_ = q[4] * oct(k[10], 2), cr = bend01(q[7], k[9]), hold = 1 + cr * cr * 9, wd = bend01(q[8], k[11]), at = 1 / tmax(p.a * oct(k[1], 2) + tmax(0.0f, k[1] - 0.5f) * 0.06f, 0.0002f); const int mk = (int)q[6];
+            const SvfC band = svfc(p.cut * oct(k[4], 1.3f), bend01(p.res, k[5])), lc = svfc(q[5] * oct(k[8], 1.5f), 0.3f); st = wd > 0.001f;
+            for (int i = 0; i < n; i++) {
+                float m = 0, nn = noise(); if (mk == 0) for (int j = 0; j < 6; j++) { ph[j] += HF[j] * rt * 6.2f * DT; ph[j] -= floorf(ph[j]); m += ph[j] < 0.5f ? 0.3f : -0.3f; }
+                else { ph[0] += (mk == 1 ? 5200 : 3170) * rt * DT; ph[0] -= floorf(ph[0]); ph[1] += (mk == 1 ? 7351 : 4730) * rt * DT; ph[1] -= floorf(ph[1]); ph[2] += 1871 * rt * DT; ph[2] -= floorf(ph[2]); m = mk == 1 ? sinf(TAU * ph[0] + 2.5f * sinf(TAU * ph[1]) + 1.2f * sinf(TAU * ph[2])) : (ph[0] < 0.5f ? 0.9f : -0.9f) * (ph[1] < 0.5f ? 1 : -1) * (ph[2] < 0.35f ? 1 : -0.6f); }
+                float e = (expf(-t / dec) * (1 - spl) + spl * expf(-t / sd_)) * tmin(1.0f, t * at), s = (m * me + nn * (1 - me)) * e + (nn * 0.6f + 0.5f * sinf(TAU * 6200 * t)) * ck * 0.8f * expf(-t * 2200);
+                f[0].run(s, band); s = f[0].bp * band.k * 1.2f + s * 0.55f; f[1].run(s, lc); s = f[1].hp(s, lc); f[2].run(s, lc); s = f[2].hp(s, lc);
+                if (hold > 1.01f) { x[2] -= 1; if (x[2] <= 0) { x[2] += hold; x[3] = s; } s = x[3]; }
+                float sd = 0; if (st) { float w = noise() * e; f[3].run(w, lc); sd = f[3].hp(w, lc) * wd * 0.35f; } bl[i] = (s + sd) * 1.3f; br[i] = (s - sd) * 1.3f; t += DT;
+            }
+            if (t > 9 * tmax(dec, spl > 0.0005f ? sd_ : 0) + 1 / at) live = false; } break;
+        case K_FINGER: {
+            const float dec = p.d * oct(k[2], 2.5f), gap = q[4] * oct(k[8], 2), l1 = 2 * k[1], ck = q[5] * 2 * k[3], air = q[6] * 2 * k[6] + tmax(0.0f, k[6] - 0.5f) * 0.3f, tail = q[7] * 2 * k[7] + tmax(0.0f, k[7] - 0.5f) * 0.4f, tld = q[8] * oct(k[9], 2), wd = bend01(q[9], k[11]), dr = q[10] * oct(k[10], 3), at = 1 / tmax(p.a, 0.0002f), norm = 1 / tanhf(tmax(dr, 0.3f)), re = bend01(p.res, k[5]); const int nb = tmax(1, (int)q[3]);
+            const SvfC a = svfc(q[0] * hitTune, re), b = svfc(q[1] * hitTune * oct(k[4], 1.2f), re * 0.9f), hc = svfc(6500, 0.2f), lc = svfc(q[0] * hitTune * 0.6f, 0.3f); st = wd > 0.001f; const float gain = 1.6f + 1.8f * re;
+            for (int i = 0; i < n; i++) {
+                // the slide of the finger is a small burst or two, the slap on the palm is the last and loudest
+                float nn = noise(), e = 0, es = 0; for (int j = 0; j < nb; j++) { float u = t - gap * j * (1 + 0.13f * (j & 1)); if (u >= 0) { float z = expf(-u / dec) * (j == nb - 1 ? 1.0f : 0.45f); e += z; es += j & 1 ? -z : z; } } e += tail * expf(-t / tld);
+                float s = nn * e; f[0].run(s, a); f[1].run(s, b); f[2].run(s, hc); float y = (f[0].bp * a.k * l1 + f[1].bp * b.k * q[2]) * gain + f[2].hp(s, hc) * air + nn * ck * 0.5f * expf(-t * 2600); f[3].run(y, lc); y = tanhf(f[3].hp(y, lc) * dr) * norm;
+                float sd = 0; if (st) { float w = noise() * (es + tail * expf(-t / tld)); f[4].run(w, a); sd = f[4].bp * a.k * gain * wd * 0.6f; } float g = tmin(1.0f, t * at); bl[i] = (y + sd) * g; br[i] = (y - sd) * g; t += DT;
+            }
+            if (t > gap * nb * 1.2f + 9 * tmax(dec, tail > 0.0005f ? tld : 0)) live = false; } break;
+        case K_BELL: {
+            // the 808 recipe is two squares a rough fifth apart through a bandpass. Everything else here is that recipe going wrong on purpose
+            const float F1 = F * exp2f(q[0] / 12), r2 = q[1] * oct(k[3], 0.5f), sq = bend01(q[3], k[6]), dec = p.d * oct(k[2], 2.5f), pn = bend01(q[4], k[1]), fm = q[5] * 2 * k[7] + tmax(0.0f, k[7] - 0.5f) * 5, bd = q[7] + (k[8] - 0.5f) * 4, wob = (q[9] + tmax(0.0f, k[9] - 0.5f) * 200) * tmin(1.0f, 2 * k[9]) / 1200, dr = q[10] * oct(k[10], 3), wd = bend01(q[11], k[11]), norm = 1 / tanhf(tmax(dr, 0.3f)), rise = tmax(p.a, 0.0004f);
+            const SvfC band = svfc(p.cut * oct(k[4], 2.5f) * powf(F / 554, 0.5f), bend01(p.res, k[5])); st = wd > 0.001f;
+            for (int i = 0; i < n; i++) {
+                float b = exp2f(bd * expf(-t * 16) + wob * sinf(TAU * 5.6f * t)), i1 = tmin(F1 * b * DT, 0.4f), i2 = tmin(i1 * r2, 0.4f), e = t < rise ? (p.a > 0.05f ? (t / rise) * (t / rise) : t / rise) : pn * expf(-(t - rise) * 75) + (1 - pn) * expf(-(t - rise) / dec), mod = 0, o[2] = { 0, 0 };
+                if (fm > 0) { ph[4] += i1 * q[6]; ph[4] -= floorf(ph[4]); mod = fm * (0.3f + 0.7f * expf(-t / (dec * 0.6f))) * sinf(TAU * ph[4]) / TAU; }
+                for (int c2 = 0; c2 < (st ? 2 : 1); c2++) { const float dt_ = c2 ? 1.0065f : 1; for (int j = 0; j < 2; j++) { float in_ = (j ? i2 : i1) * dt_, &P_ = ph[c2 * 2 + j]; P_ += in_; if (P_ >= 1) P_ -= 1; float z = fract(P_ + mod); o[c2] += lerpf(sinf(TAU * z), osc(1, z, tmin(in_, 0.4f), 0.5f) * 0.62f, sq) * (j ? q[2] : 1); } }
+                const float k2 = 1 / (1 + q[2]); float s = o[0] * k2 * e + (q[8] > 0 ? noise() * q[8] * expf(-t * 500) : 0); s = tanhf(s * dr) * norm; f[0].run(s, band); s = f[0].bp * band.k * 1.25f + s * 0.28f;
+                float sd = 0; if (st) { sd = tanhf(o[1] * k2 * e * dr) * norm - tanhf(o[0] * k2 * e * dr) * norm; f[1].run(sd, band); sd = (f[1].bp * band.k * 1.25f + sd * 0.28f) * 0.5f * wd; } bl[i] = s + sd; br[i] = s - sd; t += DT;
+            }
+            if (t > rise + dec * (9 + logf(tmax(1.0f, dr)))) live = false; } break;
         }
         for (int i = 0; i < n; i++) { if (choke) { chokeG *= 0.990f; if (chokeG < 0.002f) live = false; } float g = lev * chokeG; L[i] += bl[i] * gl * g; R[i] += (st ? br[i] : bl[i]) * gr * g; }
         if (t > 60) live = false;

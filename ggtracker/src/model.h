@@ -88,14 +88,14 @@ static const CurveDef CURVE[CV_COUNT] = {
 static inline bool filtOn(const Filt& f) { return f.cut[0] || f.cut[1]; }
 
 // ------------------------------------------------------------------ instruments
-enum { K_KICK, K_SNARE, K_HAT, K_BLIP, K_SWEEP, K_SUB, K_FM, K_KS, K_MODAL, K_ORGAN, K_VOX, K_808, K_COUNT };
-enum { CAT_DRUM, CAT_PERC, CAT_BASS, CAT_KEYS, CAT_POLY, CAT_LEAD, CAT_PLUCK, CAT_MALLET, CAT_FX, CAT_808, CAT_COUNT };
-static const char* CATNAME[CAT_COUNT] = { "DRUMS", "PERCUSSION", "BASS", "KEYS", "POLY + PADS", "LEADS", "PLUCKS", "MALLETS + BELLS", "NOISES", "808S" };
-static const u32 CATCOL[CAT_COUNT] = { 0xE8563F, 0xF0A33A, 0x8F6BE8, 0x4FA7E0, 0x3FC1A0, 0xE86AA6, 0xA8CC4A, 0xF2DC6B, 0xA9AEB8, 0xD25CF0 };
+enum { K_KICK, K_SNARE, K_HAT, K_BLIP, K_SWEEP, K_SUB, K_FM, K_KS, K_MODAL, K_ORGAN, K_VOX, K_808, K_TKICK, K_TSNARE, K_THAT, K_FINGER, K_BELL, K_COUNT };
+enum { CAT_DRUM, CAT_PERC, CAT_BASS, CAT_KEYS, CAT_POLY, CAT_LEAD, CAT_PLUCK, CAT_MALLET, CAT_FX, CAT_808, CAT_TKICK, CAT_TSNARE, CAT_THAT, CAT_FINGER, CAT_BELL, CAT_COUNT };
+static const char* CATNAME[CAT_COUNT] = { "DRUMS", "PERCUSSION", "BASS", "KEYS", "POLY + PADS", "LEADS", "PLUCKS", "MALLETS + BELLS", "NOISES", "808S", "KICKS", "SNARES", "CLOSED HATS", "SNAPS", "COWBELLS" };
+static const u32 CATCOL[CAT_COUNT] = { 0xE8563F, 0xF0A33A, 0x8F6BE8, 0x4FA7E0, 0x3FC1A0, 0xE86AA6, 0xA8CC4A, 0xF2DC6B, 0xA9AEB8, 0xD25CF0, 0xF05A4A, 0x4FB4F0, 0x5FD6A8, 0xF58FB8, 0xF0B040 };
 // the tabs over the instrument list. A new genre is a name here, its drawers in catGenre and its sounds in PRE
 enum { G_TRAP, G_BASICS, G_COUNT };
 static const char* GENRE[G_COUNT] = { "TRAP", "BASICS" };
-static inline int catGenre(int cat) { return cat == CAT_808 ? G_TRAP : G_BASICS; }
+static inline int catGenre(int cat) { return cat >= CAT_808 ? G_TRAP : G_BASICS; }
 static const char* KNOBNAME[K_COUNT][KNOBS] = {
     { "TUNE", "CLICK", "DECAY", "SWEEP", "DRIVE", "NOISE", "SPEED", "HOLD" },
     { "TUNE", "BODY", "DECAY", "RING", "TONE", "RESO", "NOISE", "SPREAD" },
@@ -109,6 +109,11 @@ static const char* KNOBNAME[K_COUNT][KNOBS] = {
     { "TUNE", "ATTACK", "CLICK", "RELEASE", "TONE", "DIRT", "SHAPE", "ROTOR" },
     { "TUNE", "ATTACK", "BREATH", "RELEASE", "TONE", "RESO", "VOWEL", "VIBRATO" },
     { "TUNE", "PUNCH", "DECAY", "HOLD", "TONE", "DRIVE", "SHAPE", "WIDTH", "CLICK", "SPEED", "GRIT", "DROP" },
+    { "TUNE", "PUNCH", "DECAY", "HOLD", "TONE", "DRIVE", "SNAP", "CLICK", "CLICK HZ", "SPEED", "NOISE", "AIR" },
+    { "TUNE", "BODY", "DECAY", "SNAP", "TONE", "CRUNCH", "RING", "NOISE", "LOW CUT", "TAIL", "SPREAD", "WIDTH" },
+    { "TUNE", "ATTACK", "DECAY", "CLICK", "TONE", "RESO", "METAL", "SPLASH", "LOW CUT", "CRUNCH", "LOOSE", "WIDTH" },
+    { "TUNE", "BODY", "DECAY", "CLICK", "TONE", "RESO", "AIR", "TAIL", "SPREAD", "LOOSE", "DRIVE", "WIDTH" },
+    { "TUNE", "PUNCH", "DECAY", "GAP", "TONE", "RESO", "SHAPE", "METAL", "BEND", "WOBBLE", "DRIVE", "WIDTH" },
 };
 // a, d, s, r = envelope (seconds, level); cut, res, fe, fd = filter (Hz, 0..1, envelope octaves, envelope seconds)
 // q depends on the kind:
@@ -124,6 +129,11 @@ static const char* KNOBNAME[K_COUNT][KNOBS] = {
 //   ORGAN  drawbars 16 5 8 4 2.6 2 1.6 1.3 1, click
 //   VOX    vowel, breath, vibrato cents, voices
 //   808    punch octaves, punch speed, click, drive, shape, hold seconds, saw, grit, width above 500 Hz, drop semitones, kind of dirt (0 warm 1 clipped 2 folded 3 tube)
+//   TKICK  end Hz, punch octaves, punch speed, snap octaves (a much faster fall), click, click Hz, click decay, drive, kind of dirt, noise, noise decay, hold
+//   TSNARE tone Hz, tone level, tone decay, noise, snap, bursts, burst gap, low cut Hz, crunch, sample-and-hold, tail, width. fe = tail decay
+//   THAT   metal share, pitch, click, splash, splash decay, low cut Hz, metal (0 808 squares 1 FM 2 ring), sample-and-hold, width
+//   FINGER peak Hz 1, peak Hz 2, level 2, bursts, gap, click, air, tail, tail decay, width, drive
+//   BELL   semitones, ratio of the second tone, its level, square share, punch, FM, FM ratio, bend octaves, strike noise, wobble cents, drive, width
 struct Preset { const char* name; u8 cat, kind, poly, lo, range; float lev, a, d, s, r, cut, res, fe, fd, q[12]; };
 static const Preset PRE[] = {
     { "KICK", CAT_DRUM, K_KICK, 0, 48, 12, 0.90f, 0, 0.16f, 0, 0, 0, 0, 0, 0, { 48, 2.3f, 42, 0.35f, 1.5f, 0.05f, 0.01f } },
@@ -223,8 +233,109 @@ static const Preset PRE[] = {
     { "808 REESE", CAT_808, K_808, 1, 33, 24, 0.75f, 0.002f, 0.90f, 0, 0, 1600, 0.2f, 0, 0, { 0.7f, 45, 0.1f, 2.2f, 0.15f, 0.25f, 0.8f, 0, 0.9f, 0, 0 } },
     { "808 GLIDE", CAT_808, K_808, 1, 33, 24, 0.80f, 0, 1.00f, 0, 0, 3200, 0, 0, 0, { 0.9f, 50, 0.2f, 3.2f, 0.12f, 0.20f, 0, 0, 0.3f, 0, 0 } },
     { "808 METAL", CAT_808, K_808, 1, 33, 24, 0.80f, 0, 0.50f, 0, 0, 7000, 0, 0, 0, { 2.2f, 40, 0.7f, 5.0f, 0.40f, 0.05f, 0, 0.10f, 0.6f, 0, 2 } },
+
+    { "KICK TIGHT", CAT_TKICK, K_TKICK, 0, 48, 12, 0.90f, 0, 0.07f, 0, 0, 8000, 0, 0, 0, { 54, 1.8f, 48, 1.0f, 0.25f, 2800, 0.003f, 1.6f, 0, 0.03f, 0.010f, 0.02f } },
+    { "KICK SNAPPY", CAT_TKICK, K_TKICK, 0, 48, 12, 0.90f, 0, 0.09f, 0, 0, 14000, 0, 0, 0, { 50, 2.2f, 75, 2.6f, 0.45f, 3600, 0.002f, 2.0f, 0, 0.10f, 0.006f, 0.01f } },
+    { "KICK WHIP", CAT_TKICK, K_TKICK, 0, 48, 12, 0.85f, 0, 0.10f, 0, 0, 12000, 0, 0, 0, { 46, 4.2f, 60, 2.4f, 0.20f, 5000, 0.002f, 2.6f, 0, 0.03f, 0.005f, 0.02f } },
+    { "KICK SLAP", CAT_TKICK, K_TKICK, 0, 48, 12, 0.85f, 0, 0.06f, 0, 0, 12000, 0, 0, 0, { 60, 1.6f, 60, 2.0f, 0.50f, 1500, 0.004f, 2.2f, 0, 0.45f, 0.012f, 0.01f } },
+    { "KICK CLICKY", CAT_TKICK, K_TKICK, 0, 48, 12, 0.85f, 0, 0.11f, 0, 0, 16000, 0, 0, 0, { 49, 1.6f, 45, 1.5f, 1.10f, 4200, 0.003f, 1.6f, 0, 0.02f, 0.004f, 0.01f } },
+    { "KICK TICK", CAT_TKICK, K_TKICK, 0, 48, 12, 0.85f, 0, 0.08f, 0, 0, 18000, 0, 0, 0, { 52, 1.2f, 40, 0.4f, 1.30f, 7500, 0.0013f, 1.2f, 0, 0, 0.004f, 0 } },
+    { "KICK PECK", CAT_TKICK, K_TKICK, 0, 48, 12, 0.85f, 0, 0.09f, 0, 0, 12000, 0, 0, 0, { 51, 1.4f, 45, 1.0f, 0.90f, 1900, 0.008f, 1.8f, 0, 0.02f, 0.004f, 0.01f } },
+    { "KICK THUMP", CAT_TKICK, K_TKICK, 0, 48, 12, 1.00f, 0.001f, 0.09f, 0, 0, 700, 0, 0, 0, { 61, 1.0f, 28, 0, 0, 2000, 0.003f, 2.4f, 0, 0.12f, 0.020f, 0.05f } },
+    { "KICK THUD", CAT_TKICK, K_TKICK, 0, 48, 12, 1.05f, 0.001f, 0.055f, 0, 0, 500, 0, 0, 0, { 62, 0.9f, 35, 0, 0, 2000, 0.003f, 2.2f, 0, 0.30f, 0.025f, 0.03f } },
+    { "KICK PILLOW", CAT_TKICK, K_TKICK, 0, 48, 12, 1.05f, 0.007f, 0.14f, 0, 0, 260, 0, 0, 0, { 50, 0.6f, 24, 0, 0, 2000, 0.003f, 1.0f, 0, 0.10f, 0.030f, 0.01f } },
+    { "KICK CHEST", CAT_TKICK, K_TKICK, 0, 48, 12, 0.90f, 0, 0.10f, 0, 0, 2200, 0, 0, 0, { 68, 1.3f, 32, 0.6f, 0.10f, 1200, 0.004f, 3.2f, 0, 0.04f, 0.010f, 0.07f } },
+    { "KICK ROUND", CAT_TKICK, K_TKICK, 0, 48, 12, 0.95f, 0.001f, 0.25f, 0, 0, 4000, 0, 0, 0, { 41, 1.9f, 42, 0, 0.04f, 2000, 0.003f, 0.9f, 0, 0, 0.010f, 0.01f } },
+    { "KICK BOOMY", CAT_TKICK, K_TKICK, 0, 48, 12, 0.90f, 0, 0.45f, 0, 0, 3000, 0, 0, 0, { 43, 1.6f, 34, 0.5f, 0.15f, 2400, 0.003f, 1.8f, 0, 0.02f, 0.010f, 0.05f } },
+    { "KICK KNOCKER", CAT_TKICK, K_TKICK, 0, 48, 12, 0.85f, 0, 0.08f, 0, 0, 7000, 0, 0, 0, { 57, 1.5f, 50, 0.8f, 0.80f, 780, 0.014f, 2.2f, 0, 0.05f, 0.006f, 0.02f } },
+    { "KICK CARDBOARD", CAT_TKICK, K_TKICK, 0, 48, 12, 0.90f, 0, 0.05f, 0, 0, 3000, 0.2f, 0, 0, { 88, 0.5f, 60, 0, 0.60f, 390, 0.022f, 1.4f, 0, 0.35f, 0.018f, 0.01f } },
+    { "KICK CRUNCH", CAT_TKICK, K_TKICK, 0, 48, 12, 0.75f, 0, 0.09f, 0, 0, 9000, 0, 0, 0, { 53, 2.0f, 45, 1.2f, 0.40f, 3000, 0.003f, 9.0f, 1, 0.40f, 0.025f, 0.02f } },
+    { "KICK FRIED", CAT_TKICK, K_TKICK, 0, 48, 12, 0.75f, 0, 0.13f, 0, 0, 10000, 0, 0, 0, { 48, 2.4f, 36, 1.0f, 0.30f, 3200, 0.003f, 7.5f, 2, 0.15f, 0.020f, 0.04f } },
+    { "KICK DUSTY", CAT_TKICK, K_TKICK, 0, 48, 12, 1.40f, 0, 0.12f, 0, 0, 2600, 0.15f, 0, 0, { 56, 1.2f, 40, 0.3f, 0.15f, 1500, 0.004f, 2.4f, 0, 0.55f, 0.045f, 0.02f } },
+    { "KICK STOMP", CAT_TKICK, K_TKICK, 0, 48, 12, 0.90f, 0, 0.13f, 0, 0, 5000, 0, 0, 0, { 58, 1.8f, 26, 0.5f, 0.35f, 600, 0.010f, 3.5f, 0, 0.60f, 0.030f, 0.03f } },
+    { "KICK WAREHOUSE", CAT_TKICK, K_TKICK, 0, 48, 12, 0.80f, 0, 0.16f, 0, 0, 9000, 0, 0, 0, { 47, 2.2f, 42, 1.4f, 0.50f, 2600, 0.004f, 3.0f, 0, 0.20f, 0.015f, 0.03f } },
+
+    { "SNARE TIGHT", CAT_TSNARE, K_TSNARE, 0, 48, 12, 0.90f, 0, 0.035f, 0, 0, 3400, 0.1f, 0.10f, 0, { 210, 0.60f, 0.035f, 0.80f, 0.5f, 1, 0, 700, 0.15f, 0, 0, 0.15f } },
+    { "SNARE SNAPPY", CAT_TSNARE, K_TSNARE, 0, 48, 12, 0.90f, 0, 0.040f, 0, 0, 4800, 0.1f, 0.10f, 0, { 240, 0.45f, 0.025f, 0.70f, 1.3f, 1, 0, 1200, 0.25f, 0, 0, 0.2f } },
+    { "SNARE QUICK", CAT_TSNARE, K_TSNARE, 0, 48, 12, 0.90f, 0, 0.020f, 0, 0, 5200, 0.1f, 0.10f, 0, { 260, 0.40f, 0.018f, 0.85f, 0.9f, 1, 0, 1500, 0.10f, 0, 0, 0.1f } },
+    { "SNARE BLIP", CAT_TSNARE, K_TSNARE, 0, 48, 12, 0.90f, 0, 0.010f, 0, 0, 3000, 0.5f, 0.10f, 0, { 380, 0.80f, 0.012f, 0.60f, 0.8f, 1, 0, 900, 0.10f, 0, 0, 0 } },
+    { "SNARE CRISP", CAT_TSNARE, K_TSNARE, 0, 48, 12, 0.90f, 0, 0.055f, 0, 0, 8500, 0.15f, 0.10f, 0, { 230, 0.30f, 0.030f, 0.80f, 0.8f, 1, 0, 2800, 0.05f, 0, 0, 0.35f } },
+    { "SNARE POP", CAT_TSNARE, K_TSNARE, 0, 48, 12, 0.90f, 0, 0.028f, 0, 0, 2600, 0.1f, 0.10f, 0, { 330, 1.10f, 0.045f, 0.35f, 0.6f, 1, 0, 1200, 0.10f, 0, 0, 0.1f } },
+    { "SNARE WOOD", CAT_TSNARE, K_TSNARE, 0, 48, 12, 0.85f, 0, 0.022f, 0, 0, 1500, 0.55f, 0.10f, 0, { 440, 0.90f, 0.022f, 0.70f, 0.7f, 1, 0, 500, 0.20f, 0, 0, 0.1f } },
+    { "SNARE RIMSHOT", CAT_TSNARE, K_TSNARE, 0, 48, 12, 0.80f, 0, 0.045f, 0, 0, 3800, 0.2f, 0.10f, 0, { 510, 1.00f, 0.060f, 0.55f, 1.4f, 1, 0, 1000, 0.30f, 0, 0, 0.15f } },
+    { "SNARE CRUNCH", CAT_TSNARE, K_TSNARE, 0, 48, 12, 0.75f, 0, 0.050f, 0, 0, 2800, 0.2f, 0.10f, 0, { 200, 0.70f, 0.050f, 0.90f, 0.8f, 1, 0, 500, 0.85f, 0, 0, 0.2f } },
+    { "SNARE GRAVEL", CAT_TSNARE, K_TSNARE, 0, 48, 12, 0.80f, 0, 0.050f, 0, 0, 2200, 0.15f, 0.10f, 0, { 190, 0.55f, 0.040f, 0.90f, 0.5f, 1, 0, 400, 0.50f, 0.75f, 0, 0.15f } },
+    { "SNARE BITE", CAT_TSNARE, K_TSNARE, 0, 48, 12, 0.80f, 0, 0.035f, 0, 0, 4200, 0.6f, 0.10f, 0, { 280, 0.50f, 0.030f, 0.90f, 1.2f, 1, 0, 1000, 0.60f, 0.40f, 0, 0.2f } },
+    { "SNARE FAT", CAT_TSNARE, K_TSNARE, 0, 48, 12, 0.85f, 0, 0.085f, 0, 0, 1800, 0.1f, 0.10f, 0, { 158, 1.10f, 0.090f, 0.65f, 0.4f, 1, 0, 350, 0.30f, 0, 0, 0.15f } },
+    { "SNARE BLOCK", CAT_TSNARE, K_TSNARE, 0, 48, 12, 0.85f, 0, 0.110f, 0, 0, 4500, 0.05f, 0.10f, 0, { 195, 0.75f, 0.070f, 0.85f, 0.7f, 1, 0, 900, 0.20f, 0, 0, 0.3f } },
+    { "SNARE ROLLER", CAT_TSNARE, K_TSNARE, 0, 48, 12, 0.85f, 0, 0.026f, 0, 0, 6500, 0.3f, 0.10f, 0, { 185, 0.35f, 0.030f, 0.90f, 0.3f, 1, 0, 1800, 0.05f, 0, 0, 0.1f } },
+    { "SNARE ACCENT", CAT_TSNARE, K_TSNARE, 0, 48, 12, 1.05f, 0, 0.075f, 0, 0, 4000, 0.1f, 0.22f, 0, { 215, 0.90f, 0.070f, 0.95f, 1.5f, 1, 0, 700, 0.35f, 0, 0.12f, 0.45f } },
+    { "SNARE ACCENT CLAP", CAT_TSNARE, K_TSNARE, 0, 48, 12, 1.05f, 0, 0.080f, 0, 0, 1700, 0.4f, 0.20f, 0, { 205, 0.60f, 0.050f, 1.10f, 0.9f, 3, 0.010f, 700, 0.30f, 0, 0.10f, 0.6f } },
+    { "SNARE ACCENT BIG", CAT_TSNARE, K_TSNARE, 0, 48, 12, 0.65f, 0, 0.120f, 0, 0, 3000, 0.1f, 0.35f, 0, { 175, 1.00f, 0.110f, 0.90f, 1.2f, 1, 0, 500, 0.45f, 0, 0.15f, 0.5f } },
+    { "SNARE GHOST", CAT_TSNARE, K_TSNARE, 0, 48, 12, 0.32f, 0.001f, 0.030f, 0, 0, 2600, 0.1f, 0.10f, 0, { 205, 0.70f, 0.030f, 0.65f, 0.1f, 1, 0, 600, 0, 0, 0, 0.1f } },
+    { "SNARE GHOST SOFT", CAT_TSNARE, K_TSNARE, 0, 48, 12, 0.32f, 0.008f, 0.050f, 0, 0, 5000, 0, 0.10f, 0, { 190, 0.15f, 0.030f, 0.85f, 0, 1, 0, 1500, 0, 0, 0, 0.3f } },
+    { "SNARE GHOST DRY", CAT_TSNARE, K_TSNARE, 0, 48, 12, 0.34f, 0, 0.013f, 0, 0, 1300, 0.35f, 0.10f, 0, { 290, 0.35f, 0.012f, 1.00f, 0.4f, 1, 0, 700, 0.10f, 0, 0, 0 } },
+
+    { "HAT TIGHT", CAT_THAT, K_THAT, 0, 48, 12, 0.95f, 0, 0.016f, 0, 0, 7800, 0.3f, 0, 0, { 0.80f, 0.92f, 0.3f, 0, 0.05f, 5200, 0, 0, 0.1f } },
+    { "HAT SNAPPY", CAT_THAT, K_THAT, 0, 48, 12, 0.80f, 0, 0.010f, 0, 0, 12000, 0.2f, 0, 0, { 0.35f, 1.2f, 1.2f, 0.10f, 0.03f, 7500, 0, 0, 0.1f } },
+    { "HAT RAZOR", CAT_THAT, K_THAT, 0, 48, 12, 1.00f, 0, 0.009f, 0, 0, 14000, 0.3f, 0, 0, { 0.20f, 1.6f, 1.0f, 0, 0.03f, 10500, 0, 0, 0.15f } },
+    { "HAT TICK", CAT_THAT, K_THAT, 0, 48, 12, 0.95f, 0, 0.003f, 0, 0, 8000, 0.4f, 0, 0, { 0.70f, 1.3f, 1.5f, 0, 0.02f, 5000, 1, 0, 0 } },
+    { "HAT CLICKY", CAT_THAT, K_THAT, 0, 48, 12, 0.60f, 0, 0.022f, 0, 0, 6500, 0.3f, 0, 0, { 0.60f, 0.9f, 2.2f, 0, 0.04f, 4200, 0, 0, 0.05f } },
+    { "HAT NEEDLE", CAT_THAT, K_THAT, 0, 48, 12, 0.85f, 0, 0.018f, 0, 0, 12500, 0.7f, 0, 0, { 0.95f, 1.9f, 0.5f, 0, 0.04f, 8500, 1, 0, 0.1f } },
+    { "HAT 808", CAT_THAT, K_THAT, 0, 48, 12, 0.90f, 0, 0.040f, 0, 0, 8800, 0.3f, 0, 0, { 1.00f, 1.0f, 0.1f, 0, 0.05f, 6800, 0, 0, 0 } },
+    { "HAT CRISP", CAT_THAT, K_THAT, 0, 48, 12, 0.85f, 0, 0.028f, 0, 0, 13500, 0.1f, 0, 0, { 0.30f, 1.5f, 0.6f, 0, 0.05f, 10000, 0, 0, 0.3f } },
+    { "HAT DRY", CAT_THAT, K_THAT, 0, 48, 12, 0.85f, 0, 0.014f, 0, 0, 6500, 0.1f, 0, 0, { 0, 1.0f, 0.2f, 0, 0.04f, 3500, 0, 0, 0 } },
+    { "HAT PAPER", CAT_THAT, K_THAT, 0, 48, 12, 0.80f, 0.003f, 0.024f, 0, 0, 5000, 0.35f, 0, 0, { 0, 1.0f, 0, 0, 0.04f, 3000, 0, 0.35f, 0.1f } },
+    { "HAT SPLASHY", CAT_THAT, K_THAT, 0, 48, 12, 0.80f, 0, 0.018f, 0, 0, 8500, 0.15f, 0, 0, { 0.45f, 1.15f, 0.8f, 0.30f, 0.09f, 5500, 0, 0, 0.5f } },
+    { "HAT SPLASH LONG", CAT_THAT, K_THAT, 0, 48, 12, 0.75f, 0, 0.020f, 0, 0, 7200, 0.1f, 0, 0, { 0.40f, 1.2f, 0.6f, 0.38f, 0.17f, 5000, 0, 0, 0.6f } },
+    { "HAT SIZZLE", CAT_THAT, K_THAT, 0, 48, 12, 0.85f, 0.002f, 0.050f, 0, 0, 13000, 0.5f, 0, 0, { 0.15f, 1.7f, 0.1f, 0.20f, 0.11f, 9000, 2, 0, 0.5f } },
+    { "HAT LOOSE", CAT_THAT, K_THAT, 0, 48, 12, 0.80f, 0.001f, 0.040f, 0, 0, 6200, 0.25f, 0, 0, { 0.75f, 0.85f, 0.4f, 0.22f, 0.10f, 4500, 0, 0, 0.2f } },
+    { "HAT FOIL", CAT_THAT, K_THAT, 0, 48, 12, 0.85f, 0, 0.020f, 0, 0, 9000, 0.4f, 0, 0, { 0.85f, 1.45f, 0.8f, 0.12f, 0.06f, 6000, 2, 0.15f, 0.25f } },
+    { "HAT COIN", CAT_THAT, K_THAT, 0, 48, 12, 0.75f, 0, 0.034f, 0, 0, 5400, 0.85f, 0, 0, { 1.00f, 0.72f, 0.6f, 0, 0.05f, 3800, 1, 0, 0 } },
+    { "HAT GRIT", CAT_THAT, K_THAT, 0, 48, 12, 0.80f, 0, 0.025f, 0, 0, 7500, 0.3f, 0, 0, { 0.55f, 1.0f, 0.7f, 0, 0.05f, 4000, 0, 0.65f, 0.1f } },
+    { "HAT BITS", CAT_THAT, K_THAT, 0, 48, 12, 0.80f, 0, 0.030f, 0, 0, 5500, 0.2f, 0, 0, { 0.80f, 1.25f, 0.4f, 0, 0.05f, 2800, 2, 0.95f, 0 } },
+    { "HAT WIDE", CAT_THAT, K_THAT, 0, 48, 12, 0.80f, 0, 0.026f, 0, 0, 8000, 0.1f, 0, 0, { 0.35f, 1.0f, 0.5f, 0.08f, 0.06f, 5500, 0, 0, 1.0f } },
+    { "HAT GHOST", CAT_THAT, K_THAT, 0, 48, 12, 0.30f, 0.002f, 0.013f, 0, 0, 9000, 0.1f, 0, 0, { 0.30f, 1.0f, 0, 0, 0.04f, 6000, 0, 0, 0.1f } },
+
+    { "SNAP DRY", CAT_FINGER, K_FINGER, 0, 48, 12, 0.90f, 0, 0.012f, 0, 0, 0, 0.55f, 0, 0, { 1900, 3300, 0.5f, 2, 0.007f, 0.5f, 0.10f, 0, 0.05f, 0, 1.0f } },
+    { "SNAP CLEAN", CAT_FINGER, K_FINGER, 0, 48, 12, 0.90f, 0, 0.018f, 0, 0, 0, 0.75f, 0, 0, { 2300, 4600, 0.35f, 1, 0, 0.3f, 0.05f, 0, 0.05f, 0, 0.8f } },
+    { "SNAP TIGHT", CAT_FINGER, K_FINGER, 0, 48, 12, 0.90f, 0, 0.006f, 0, 0, 0, 0.45f, 0, 0, { 2600, 5200, 0.7f, 1, 0, 0.9f, 0.15f, 0, 0.05f, 0, 1.2f } },
+    { "SNAP CLICKY", CAT_FINGER, K_FINGER, 0, 48, 12, 0.85f, 0, 0.008f, 0, 0, 0, 0.70f, 0, 0, { 3200, 7000, 0.6f, 2, 0.004f, 1.8f, 0.20f, 0, 0.05f, 0.1f, 1.0f } },
+    { "SNAP FAT", CAT_FINGER, K_FINGER, 0, 48, 12, 0.90f, 0, 0.022f, 0, 0, 0, 0.50f, 0, 0, { 1150, 2100, 0.8f, 2, 0.009f, 0.5f, 0.10f, 0.05f, 0.06f, 0.15f, 2.0f } },
+    { "SNAP DOUBLE", CAT_FINGER, K_FINGER, 0, 48, 12, 0.85f, 0, 0.012f, 0, 0, 0, 0.65f, 0, 0, { 2100, 3700, 0.5f, 2, 0.034f, 0.6f, 0.10f, 0, 0.05f, 0.2f, 1.0f } },
+    { "SNAP CROWD", CAT_FINGER, K_FINGER, 0, 48, 12, 0.85f, 0, 0.018f, 0, 0, 0, 0.45f, 0, 0, { 1800, 3000, 0.8f, 5, 0.008f, 0.4f, 0.25f, 0.12f, 0.08f, 0.9f, 1.0f } },
+    { "SNAP CRUSHED", CAT_FINGER, K_FINGER, 0, 48, 12, 0.80f, 0, 0.020f, 0, 0, 0, 0.60f, 0, 0, { 1700, 2900, 0.6f, 2, 0.008f, 0.7f, 0.20f, 0, 0.05f, 0.1f, 5.0f } },
+    { "SNAP ROOM", CAT_FINGER, K_FINGER, 0, 48, 12, 0.85f, 0, 0.012f, 0, 0, 0, 0.60f, 0, 0, { 2000, 3500, 0.5f, 2, 0.007f, 0.5f, 0.10f, 0.08f, 0.07f, 0.3f, 1.0f } },
+    { "SNAP HALL", CAT_FINGER, K_FINGER, 0, 48, 12, 0.80f, 0, 0.014f, 0, 0, 0, 0.65f, 0, 0, { 2200, 4000, 0.4f, 2, 0.008f, 0.5f, 0.10f, 0.03f, 0.08f, 0.2f, 1.0f } },
+    { "SNAP CAVE", CAT_FINGER, K_FINGER, 0, 48, 12, 0.80f, 0, 0.016f, 0, 0, 0, 0.70f, 0, 0, { 1400, 2500, 0.5f, 2, 0.010f, 0.4f, 0.05f, 0, 0.08f, 0.2f, 1.2f } },
+    { "SNAP ECHO", CAT_FINGER, K_FINGER, 0, 48, 12, 0.85f, 0, 0.010f, 0, 0, 0, 0.75f, 0, 0, { 2500, 4300, 0.4f, 1, 0, 0.7f, 0.05f, 0, 0.05f, 0, 1.0f } },
+    { "SNAP QUIET", CAT_FINGER, K_FINGER, 0, 48, 12, 0.30f, 0, 0.009f, 0, 0, 0, 0.65f, 0, 0, { 1500, 2700, 0.3f, 1, 0, 0.1f, 0.05f, 0, 0.05f, 0.1f, 0.8f } },
+    { "SNAP WHISPER", CAT_FINGER, K_FINGER, 0, 48, 12, 0.28f, 0.003f, 0.020f, 0, 0, 0, 0.20f, 0, 0, { 2800, 5500, 0.9f, 1, 0, 0, 0.45f, 0.05f, 0.05f, 0.4f, 0.8f } },
+    { "SNAP FAR AWAY", CAT_FINGER, K_FINGER, 0, 48, 12, 0.34f, 0.001f, 0.014f, 0, 0, 0, 0.60f, 0, 0, { 1600, 2700, 0.4f, 2, 0.008f, 0.1f, 0, 0, 0.05f, 0.2f, 0.8f } },
+
+    { "COWBELL 808", CAT_BELL, K_BELL, 1, 69, 24, 0.80f, 0, 0.13f, 0, 0, 2400, 0.35f, 0, 0, { 0, 1.481f, 1.0f, 1.0f, 0.55f, 0, 1, 0, 0, 0, 1.0f, 0 } },
+    { "COWBELL 808 SHORT", CAT_BELL, K_BELL, 1, 69, 24, 0.80f, 0, 0.045f, 0, 0, 2400, 0.35f, 0, 0, { 0, 1.481f, 1.0f, 1.0f, 0.45f, 0, 1, 0, 0, 0, 1.0f, 0 } },
+    { "COWBELL 808 LONG", CAT_BELL, K_BELL, 1, 69, 24, 0.75f, 0, 0.38f, 0, 0, 2200, 0.35f, 0, 0, { 0, 1.481f, 1.0f, 1.0f, 0.35f, 0, 1, 0, 0, 0, 1.0f, 0.1f } },
+    { "COWBELL 808 DARK", CAT_BELL, K_BELL, 1, 69, 24, 0.95f, 0.001f, 0.15f, 0, 0, 750, 0.20f, 0, 0, { 0, 1.481f, 0.8f, 0.8f, 0.40f, 0, 1, 0, 0, 0, 1.0f, 0 } },
+    { "COWBELL 808 HOT", CAT_BELL, K_BELL, 1, 69, 24, 0.65f, 0, 0.16f, 0, 0, 3200, 0.45f, 0, 0, { 0, 1.481f, 1.0f, 1.0f, 0.50f, 0, 1, 0, 0.15f, 0, 5.0f, 0.1f } },
+    { "COWBELL PHONK", CAT_BELL, K_BELL, 1, 69, 24, 0.65f, 0, 0.20f, 0, 0, 2800, 0.30f, 0, 0, { 0, 1.500f, 0.9f, 1.0f, 0.40f, 0, 1, 0.03f, 0.05f, 0, 3.0f, 0.3f } },
+    { "COWBELL DRIFT", CAT_BELL, K_BELL, 1, 69, 24, 0.60f, 0, 0.26f, 0, 0, 3600, 0.25f, 0, 0, { -12, 1.500f, 1.0f, 1.0f, 0.30f, 0, 1, 0.05f, 0.10f, 12, 9.0f, 0.4f } },
+    { "COWBELL STUDIO", CAT_BELL, K_BELL, 1, 69, 24, 0.75f, 0, 0.09f, 0, 0, 2000, 0.25f, 0, 0, { 0, 1.512f, 0.6f, 0.15f, 0.45f, 1.3f, 2.76f, 0, 0.45f, 0, 1.2f, 0.1f } },
+    { "COWBELL TIN", CAT_BELL, K_BELL, 1, 69, 24, 0.75f, 0, 0.05f, 0, 0, 4200, 0.55f, 0, 0, { 7, 1.710f, 0.9f, 0.5f, 0.50f, 1.8f, 1.41f, 0, 0.40f, 0, 1.5f, 0.1f } },
+    { "COWBELL GLASS", CAT_BELL, K_BELL, 1, 69, 24, 0.75f, 0, 0.45f, 0, 0, 5000, 0.10f, 0, 0, { 12, 2.760f, 0.45f, 0, 0.30f, 0.6f, 3.5f, 0, 0.08f, 0, 0.8f, 0.4f } },
+    { "COWBELL BENT", CAT_BELL, K_BELL, 1, 69, 24, 0.75f, 0, 0.22f, 0, 0, 2400, 0.35f, 0, 0, { 0, 1.481f, 1.0f, 1.0f, 0.30f, 0, 1, 1.20f, 0, 0, 1.5f, 0.1f } },
+    { "COWBELL UPSIDE", CAT_BELL, K_BELL, 1, 69, 24, 0.75f, 0, 0.20f, 0, 0, 2600, 0.40f, 0, 0, { 0, 0.749f, 0.9f, 0.7f, 0.20f, 0.5f, 2.0f, -1.5f, 0, 0, 1.5f, 0.2f } },
+    { "COWBELL WOBBLE", CAT_BELL, K_BELL, 1, 69, 24, 0.75f, 0, 0.50f, 0, 0, 1900, 0.40f, 0, 0, { 0, 1.335f, 1.0f, 0.6f, 0.20f, 0, 1, 0, 0, 70, 1.2f, 0.4f } },
+    { "COWBELL SWARM", CAT_BELL, K_BELL, 1, 69, 24, 0.65f, 0, 0.30f, 0, 0, 3000, 0.20f, 0, 0, { 0, 1.481f, 1.0f, 1.0f, 0.25f, 0, 1, 0, 0, 18, 1.5f, 1.0f } },
+    { "COWBELL ROBOT", CAT_BELL, K_BELL, 1, 69, 24, 1.60f, 0, 0.16f, 0, 0, 2600, 0.50f, 0, 0, { 0, 1.414f, 1.0f, 1.0f, 0.30f, 2.6f, 0.5f, 0, 0, 0, 2.0f, 0.1f } },
+    { "COWBELL SHATTER", CAT_BELL, K_BELL, 1, 69, 24, 0.70f, 0, 0.18f, 0, 0, 5500, 0.45f, 0, 0, { 5, 1.870f, 1.0f, 0.7f, 0.50f, 4.5f, 1.93f, 0, 0.80f, 0, 3.0f, 0.5f } },
+    { "COWBELL SUBMARINE", CAT_BELL, K_BELL, 1, 69, 24, 0.95f, 0.004f, 0.40f, 0, 0, 900, 0.55f, 0, 0, { -5, 1.498f, 0.7f, 0.3f, 0.10f, 0.4f, 1.5f, -0.15f, 0, 25, 1.0f, 0.3f } },
+    { "COWBELL HAUNTED", CAT_BELL, K_BELL, 1, 69, 24, 0.36f, 0.002f, 0.25f, 0, 0, 1800, 0.30f, 0, 0, { 0, 1.189f, 0.9f, 0.5f, 0.20f, 0, 1, 0, 0, 30, 1.0f, 0.3f } },
+    { "COWBELL REVERSE", CAT_BELL, K_BELL, 1, 69, 24, 0.80f, 0.160f, 0.03f, 0, 0, 2400, 0.35f, 0, 0, { 0, 1.481f, 1.0f, 1.0f, 0, 0, 1, 0, 0, 0, 1.5f, 0.2f } },
+    { "COWBELL DEMON", CAT_BELL, K_BELL, 1, 69, 24, 0.65f, 0, 0.35f, 0, 0, 1500, 0.40f, 0, 0, { -24, 1.414f, 1.0f, 0.8f, 0.20f, 1.5f, 0.5f, 0.30f, 0.20f, 20, 7.0f, 0.5f } },
 };
 static const int NPRE = sizeof PRE / sizeof PRE[0];
+static_assert(sizeof PRE / sizeof PRE[0] < 256, "instrument numbers are bytes");
 static int findPre(const char* n) { for (int i = 0; i < NPRE; i++) if (!strcmp(PRE[i].name, n)) return i; return -1; }
 
 // the glide, filters and effects some sounds come with. Filters are { LP, HP } amounts, { LP, HP } resonance, { LP, HP } curves.
@@ -246,8 +357,34 @@ static const Kit KITS[] = {
     { "808 REESE", 0, {}, { { FX_PHASER, { 50, 160, 110 } }, { FX_WIDE, { 100, 30, 0 } } } },
     { "808 GLIDE", 0.55f, {}, { { FX_DRIVE, { 60, 140, 150 } } } },
     { "808 METAL", 0, { { 80, 0 }, { 190, 0 }, { CV_METAL, 0 } }, { { FX_REVERB, { 150, 60, 90 }, { { 0, 129 } } }, { FX_CRUSH, { 60, 70, 110 } } } },
+
+    { "KICK FRIED", 0, {}, { { FX_CRUSH, { 110, 70, 160 } } } },
+    { "KICK DUSTY", 0, {}, { { FX_TAPE, { 20, 130, 90 } } } },
+    { "KICK STOMP", 0, {}, { { FX_REVERB, { 60, 150, 70 }, { { 60, 101 } } } } },
+    { "KICK WAREHOUSE", 0, {}, { { FX_REVERB, { 200, 110, 130 }, { { 40, 101 } } } } },
+    { "SNARE BITE", 0, {}, { { FX_CRUSH, { 150, 50, 200 } } } },
+    { "SNARE ACCENT", 0, {}, { { FX_REVERB, { 90, 90, 50 }, { { 0, 129 } } } } },
+    { "SNARE ACCENT CLAP", 0, {}, { { FX_REVERB, { 120, 80, 70 }, { { 0, 129 } } } } },
+    { "SNARE ACCENT BIG", 0, {}, { { FX_REVERB, { 205, 80, 140 }, { { 0, 115 } } } } },
+    { "SNAP CRUSHED", 0, {}, { { FX_CRUSH, { 160, 90, 230 } } } },
+    { "SNAP ROOM", 0, {}, { { FX_REVERB, { 70, 110, 110 }, { { 0, 129 } } } } },
+    { "SNAP HALL", 0, {}, { { FX_REVERB, { 205, 70, 150 }, { { 0, 129 } } } } },
+    { "SNAP CAVE", 0, {}, { { FX_DELAY, { 200, 110, 90 }, { { 70, 115 } } }, { FX_REVERB, { 240, 130, 190 }, { { 0, 115 } } } } },
+    { "SNAP ECHO", 0, {}, { { FX_DELAY, { 115, 140, 130 }, { { 40, 129 } } } } },
+    { "SNAP FAR AWAY", 0, { { 70, 0 }, { 0, 0 }, { 0, 0 } }, { { FX_REVERB, { 190, 140, 220 }, { { 0, 129 } } } } },
+    { "COWBELL PHONK", 0, {}, { { FX_DRIVE, { 90, 170, 160 } }, { FX_REVERB, { 120, 90, 60 }, { { 0, 129 } } } } },
+    { "COWBELL DRIFT", 0, { { 45, 0 }, { 60, 0 }, { CV_LADDER, 0 } }, { { FX_DRIVE, { 60, 170, 200 } }, { FX_CRUSH, { 70, 60, 120 } }, { FX_DELAY, { 140, 90, 50 }, { { 50, 115 } } } } },
+    { "COWBELL GLASS", 0, {}, { { FX_REVERB, { 200, 50, 110 } } } },
+    { "COWBELL SWARM", 0, {}, { { FX_CHORUS, { 110, 190, 200 } } } },
+    { "COWBELL ROBOT", 0, { { 90, 0 }, { 90, 0 }, { CV_COMBP, 0 } }, { { FX_RING, { 95, 0, 130 } } } },
+    { "COWBELL SHATTER", 0, {}, { { FX_CRUSH, { 130, 120, 200 } }, { FX_WIDE, { 150, 40, 0 } } } },
+    { "COWBELL SUBMARINE", 0, { { 95, 0 }, { 150, 0 }, { CV_PHASE, 0 } }, { { FX_CHORUS, { 50, 170, 160 } }, { FX_REVERB, { 210, 170, 130 } } } },
+    { "COWBELL HAUNTED", 0, { { 75, 0 }, { 120, 0 }, { CV_VOWEL, 0 } }, { { FX_DELAY, { 90, 150, 110 } }, { FX_REVERB, { 240, 90, 180 } } } },
+    { "COWBELL REVERSE", 0, {}, { { FX_REVERB, { 150, 80, 80 } } } },
+    { "COWBELL DEMON", 0, { { 60, 0 }, { 160, 0 }, { CV_SCREAM, 0 } }, { { FX_PHASER, { 60, 180, 120 } }, { FX_REVERB, { 190, 110, 90 }, { { 0, 101 } } } } },
 };
 static inline bool is808(int inst) { return PRE[inst].kind == K_808; }
+static inline bool hasKit(int inst) { return catGenre(PRE[inst].cat) != G_BASICS; }
 static Kit kitOf(int inst) { for (const Kit& k : KITS) if (!strcmp(k.name, PRE[inst].name)) return k; Kit z; memset(&z, 0, sizeof z); return z; }
 
 static Node emptyNode() { Node n; memset(&n, 0, sizeof n); n.vel = 80; n.chance = 100; n.rep = 1; n.len = 1; n.n = 1; n.note[0] = 60; return n; }
@@ -256,10 +393,10 @@ static void setInst(const Project& P, Circle& c, int inst) {
     c.inst = (u8)inst; c.poly = PRE[inst].poly; c.lo = (u8)tonicNear(P, PRE[inst].lo); c.range = PRE[inst].range; snprintf(c.name, sizeof c.name, "%s", PRE[inst].name);
     for (int i = 0; i < KNOBS; i++) c.k[i] = 0.5f;
 }
-// the 808s bring their own effects, and one that's swapped away takes them along unless they've been changed
+// genre sounds bring their own effects, and one that's swapped away takes them along unless they've been changed
 static void applyKit(Circle& c, int old) {
-    if (!is808(c.inst) && !is808(old)) return; Kit was = kitOf(old), k = kitOf(c.inst); c.mono = c.lowmono = is808(c.inst); c.glide = k.glide;
-    if (is808(c.inst) || !memcmp(c.fx, was.fx, sizeof c.fx)) memcpy(c.fx, k.fx, sizeof c.fx); if (is808(c.inst) || !memcmp(&c.flt, &was.flt, sizeof c.flt)) c.flt = k.flt;
+    const bool own = hasKit(c.inst); if (!own && !hasKit(old)) return; Kit was = kitOf(old), k = kitOf(c.inst); c.mono = is808(c.inst); c.lowmono = is808(c.inst) || PRE[c.inst].kind == K_TKICK; c.glide = k.glide;
+    if (own || !memcmp(c.fx, was.fx, sizeof c.fx)) memcpy(c.fx, k.fx, sizeof c.fx); if (own || !memcmp(&c.flt, &was.flt, sizeof c.flt)) c.flt = k.flt;
 }
 static Circle newCircle(const Project& P, int inst, float x, float y) {
     Circle c; memset(&c, 0, sizeof c); c.used = 1; c.x = x; c.y = y; c.vol = 0.75f; setInst(P, c, inst); c.r = c.poly ? 170.0f : 105.0f; c.mono = inst == findPre("ACID");

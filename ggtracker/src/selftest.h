@@ -101,6 +101,26 @@ static void testMono() {
     }
     int n = 0, nw = 0; float w = -200; for (int i = 0; i < NPRE; i++) if (is808(i)) { fputs(row[i].c_str(), tlog); n++; nw += wide[i] > -25; w = tmax(w, worst[i]); } check(n == 20, "twenty 808s"); check(w < -30, F("all of them are mono down low, panned or not (worst %.1f dB)", w)); check(nw >= 8, F("and %d of them are wide up high", nw));
 }
+// the trap drums: how loud, how long, how bright, and which other one of its kind each is closest to (energy in 8 bands over 3 spans of time)
+static void testDrums() {
+    struct Row { float peak, len, bright, v[24]; std::vector<float> pcm; }; std::vector<Row> R_(NPRE); const int N = SR * 6 / 5;
+    crew(NPRE, [&](int i) {
+        if (PRE[i].cat <= CAT_808) return; Row& r = R_[i]; r.pcm.resize(N * 2 + 256); Engine* e = new Engine(); e->init(); Cmd m = {}; m.a = m.b = -1; m.c = i; m.nd = emptyNode(); e->preview(m); for (int k = 0; k < N; k += 128) e->render(&r.pcm[k * 2], 128); delete e;
+        Svf f[8] = {}; SvfC c[8]; for (int b = 0; b < 8; b++) c[b] = svfc(60 * exp2f(b * 1.1f), 0.4f); double en[24] = {}, all = 0, hz = 0, tot = 0; r.peak = 0; for (int k = 0; k < N; k++) r.peak = tmax(r.peak, fabsf(r.pcm[k * 2])); float env = 0;
+        for (int k = 0; k < N; k++) { float s = r.pcm[k * 2]; env = tmax(fabsf(s), env * 0.998f); if (env > r.peak * 0.0316f) r.len = (float)k / SR; int span = k < SR * 0.012f ? 0 : k < SR * 0.06f ? 1 : 2; for (int b = 0; b < 8; b++) { f[b].run(s, c[b]); double z = f[b].bp * c[b].k; z *= z; en[span * 8 + b] += z; all += z; hz += z * b; } tot += s * s; }
+        r.bright = 60 * exp2f((float)(hz / tmax(all, 1e-12)) * 1.1f); for (int b = 0; b < 24; b++) r.v[b] = (float)(10 * log10(en[b] / tmax(all, 1e-12) + 1e-5));
+    });
+    fprintf(tlog, "\ntrap drums            peak   -30 dB at   middle of it   nearest\n"); std::vector<short> pcm; float least = 99; int count[CAT_COUNT] = {}; bool same = false; for (int i = 0; i < NPRE; i++) for (int j = 0; j < i; j++) same |= !strcmp(PRE[i].name, PRE[j].name);
+    for (int cat = CAT_TKICK; cat <= CAT_BELL; cat++) {
+        const int step = (int)(SR * (cat == CAT_BELL ? 0.42f : 0.30f)); std::vector<float> mix; for (int i = 0; i < NPRE; i++) {
+            if (PRE[i].cat != cat) continue; Row& r = R_[i]; size_t at = (size_t)count[cat]++ * step * 2; if (mix.size() < at + N * 2) mix.resize(at + N * 2); for (int k = 0; k < N * 2; k++) mix[at + k] += r.pcm[k] * 1.4f * tmin(1.0f, (N * 2 - k) / 9600.0f);
+            int near_ = -1; float best = 1e9f; for (int j = 0; j < NPRE; j++) if (j != i && PRE[j].cat == cat) { float d = 0; for (int b = 0; b < 24; b++) d += (r.v[b] - R_[j].v[b]) * (r.v[b] - R_[j].v[b]); d = sqrtf(d / 24); if (d < best) { best = d; near_ = j; } }
+            least = tmin(least, best); fprintf(tlog, "  %-18s  %.3f   %5.0f ms     %6.0f Hz    %4.1f dB  %s\n", PRE[i].name, r.peak, r.len * 1000, r.bright, best, PRE[near_].name);
+        }
+        for (float v : mix) pcm.push_back((short)(clampf(v, -1, 1) * 32700));
+    }
+    check(count[CAT_TKICK] == 20 && count[CAT_TSNARE] == 20 && count[CAT_THAT] == 20 && count[CAT_FINGER] == 15 && count[CAT_BELL] == 20, "20 kicks, 20 snares, 20 hats, 15 snaps, 20 cowbells"); check(!same, "no two sounds share a name"); check(least > 1, F("no two are the same sound (closest pair %.1f dB apart)", least)); check(writeWav("test_results\\drums.wav", pcm), F("a WAV with all of them, %.1f s", pcm.size() / 2.0 / SR));
+}
 // counts and times the hits of one circle with a node on its first step (or on all of them)
 static void testSpin() {
     auto hits = [](int div, int turn, bool all, float bpm, float sec, double& uneven) {
@@ -163,7 +183,10 @@ static int selftest() {
         static const int ST[6] = { 0, 3, 6, 8, 11, 14 }, NT[6] = { 33, 33, 36, 33, 40, 38 }; for (int k = 0; k < 3; k++) for (int i = 0; i < 6; i++) put(P.c[k], 0, ST[i], 90, NT[(i + k) % 6], i % 3 ? 1.0f : 3.0f); selC = 0; tab = 1; g_refit = true; tick(2); float fy = -1; for (float y = TOP + 200; y < LH - BOT; y += 4) { at(LW - RIGHTW + 20, y); if (g_hint.find("LP: takes the highs out of this circle") == 0) { fy = y; break; } } check(fy > 0, "a circle has an LP slider");
         click(LW - RIGHTW + 60, fy + 4); check(P.c[0].flt.cut[0] > 60 && !P.c[0].flt.cut[1], "it can be turned"); click(LW - RIGHTW + 200, fy + 4); check(g_pop.open && g_pop.items.size() == CV_COUNT, "the curve list opens"); shot("18_curves"); in.lp = false; g_pop.open = false; tick(); P.c[0].flt.type[0] = CV_COMBP; P.c[0].flt.res[0] = 200; P.c[0].flt.cut[0] = 110; pos.playing = true; pos.seq = 0; pos.run = pos.tick = 100; lev[0] = lev[1] = lev[2] = 0.3f; tick(); shot("19_trap_808s"); pos.playing = false; memset(lev, 0, sizeof lev);
         P.c[0].p[0].s[0].flt.cut[1] = 120; P.c[0].p[0].s[0].flt.type[1] = CV_VOWEL; selS = 0; tab = 0; tick(); shot("20_node_filter"); Project q; bool ok = saveProject(P, "test_results\\trap.ggt") && loadProject(q, "test_results\\trap.ggt"); check(ok && !memcmp(&q.c[0], &P.c[0], sizeof(Circle) - sizeof P.c[0].p) && !memcmp(&q.c[0].p[0].s[0].flt, &P.c[0].p[0].s[0].flt, sizeof(Filt)) && !memcmp(q.c[2].fx, P.c[2].fx, sizeof q.c[2].fx), "filters and effects are saved and loaded");
-        tab = 1; selS = -1; tick(); applyKit(P.c[0], P.c[0].inst); int old = P.c[0].inst; P.c[0].inst = (u8)findPre("KICK"); applyKit(P.c[0], old); check(!fxAny(P.c[0].fx) && !filtOn(P.c[0].flt) && !P.c[0].lowmono, "swapping an 808 away takes its own effects along"); P = was; undoL = keep; genre = G_BASICS; openCat = CAT_DRUM; fresh(); tick();
+        tab = 1; selS = -1; tick(); applyKit(P.c[0], P.c[0].inst); int old = P.c[0].inst; P.c[0].inst = (u8)findPre("KICK"); applyKit(P.c[0], old); check(!fxAny(P.c[0].fx) && !filtOn(P.c[0].flt) && !P.c[0].lowmono, "swapping an 808 away takes its own effects along");
+        // the other drawers: each opens and fits above the song, and a small beat out of all of them
+        openCat = -1; tick(); for (int k = CAT_TKICK; k <= CAT_BELL; k++) { click(60, TOP + 45 + 19 * (k - CAT_808) + 8.0f); check(openCat == k, F("%s opens", CATNAME[k])); int n = 0; for (int i = 0; i < NPRE; i++) n += PRE[i].cat == k; check(TOP + 45 + 19 * 6 + 16 * n + 3 < LH - BOT, "  and fits"); if (k < CAT_BELL) { click(60, TOP + 45 + 19 * (k - CAT_808) + 8.0f); } }
+        newSong(); static const char* B[5] = { "KICK SNAPPY", "SNARE ACCENT", "HAT SPLASHY", "SNAP HALL", "COWBELL PHONK" }; for (int k = 0; k < 5; k++) { int i = findPre(B[k]); P.c.push_back(newCircle(P, i, k < 4 ? -330.0f + 220 * k : 0.0f, k < 4 ? 180.0f : -120.0f)); P.seq[0].pat[k] = 0; for (int s = k == 1 ? 8 : k == 3 ? 4 : 0; s < 16; s += k == 0 ? 6 : k == 1 ? 16 : k == 2 ? 2 : k == 3 ? 8 : 3) put(P.c[k], 0, s, 85, k == 4 ? s == 6 ? 72 : s == 9 ? 76 : 69 : 60); } g_refit = true; selC = 4; tab = 1; tick(2); shot("21_trap_drums"); P = was; undoL = keep; genre = G_BASICS; openCat = CAT_DRUM; fresh(); tick();
     }
     { std::string f = "test_results\\roundtrip.ggt", f2 = "test_results\\roundtrip2.ggt"; Project q; bool ok = saveProject(P, f.c_str()) && loadProject(q, f.c_str()) && saveProject(q, f2.c_str()); std::string s[2]; for (int i = 0; i < 2; i++) { FILE* z = fopen(i ? f2.c_str() : f.c_str(), "rb"); int c; if (z) { while ((c = fgetc(z)) != EOF) s[i] += (char)c; fclose(z); } } check(ok && s[0].size() > 500 && s[0] == s[1], "save, load, save again gives the same file"); }
     {   // a song saved before steps had lengths: 16 in a bar, 12 in a bar, and one that has to stay squeezed (24 in 2 bars is 1/8T, 6 in a bar is 1/4T, 3 in a bar has no name)
@@ -171,6 +194,6 @@ static int selftest() {
         Project q; bool ok = loadProject(q, "test_results\\old.ggt") && q.c.size() == 1; check(ok && q.c[0].unlocked && q.c[0].p[0].turn == SPIN16 && q.c[0].p[1].turn == 11 && q.c[0].p[2].turn == 1, "old songs load with the same timing"); if (ok) for (int i = 0; i < 3; i++) check(turnLen(q.c[0].p[i]) == BAR && q.c[0].p[i].s[0].on, "  still one bar");
     }
     newSong(); tick(); shot("09_empty"); undo(); g_refit = true; TW = 1150; TH = 720; shot("10_smallest"); TW = 2560; TH = 1440; g_refit = true; shot("11_big"); TW = 1920; TH = 1080; g_refit = true; shot("12_1080p"); testSound();
-    testFilters(); testMono(); testSpin(); testBlocks(); testLive();
+    testFilters(); testMono(); testDrums(); testSpin(); testBlocks(); testLive();
     fprintf(tlog, "\n%s (%d failed)\n", tfails ? "SELFTEST FAILED" : "SELFTEST PASSED", tfails); fclose(tlog); return tfails ? 1 : 0;
 }

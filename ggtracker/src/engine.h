@@ -107,11 +107,14 @@ static void fastFloats() { _mm_setcsr(_mm_getcsr() | 0x8040); }
 // ------------------------------------------------------------------ export
 struct Bounce { Project P; int seq; char path[MAX_PATH]; volatile LONG done, ok, busy; volatile float prog; };
 static double songSeconds(const Project& P, int seq) { double bars = 0; if (P.track.empty()) bars = P.seq[seq].bars; else for (const Block& b : P.track) bars += P.seq[b.seq].bars * b.rep; return bars * 4 * 60 / P.bpm; }
+static bool writeWav(const char* path, const std::vector<short>& pcm) {
+    FILE* f = fopen(path, "wb"); if (!f) return false; u32 data = (u32)(pcm.size() * 2), riff = 36 + data, sr = SR, br = SR * 4, fl = 16; u16 tag = 1, ch = 2, ba = 4, bits = 16;
+    fwrite("RIFF", 1, 4, f); fwrite(&riff, 4, 1, f); fwrite("WAVEfmt ", 1, 8, f); fwrite(&fl, 4, 1, f); fwrite(&tag, 2, 1, f); fwrite(&ch, 2, 1, f); fwrite(&sr, 4, 1, f); fwrite(&br, 4, 1, f); fwrite(&ba, 2, 1, f); fwrite(&bits, 2, 1, f); fwrite("data", 1, 4, f); fwrite(&data, 4, 1, f); fwrite(pcm.data(), 2, pcm.size(), f);
+    bool ok = !ferror(f); fclose(f); return ok;
+}
 static bool bounceWav(const Project& P, int seq, const char* path, volatile float* prog) {
     Engine* e = new Engine(); e->init(); e->P = P; e->stopAtEnd = true; e->play(true, seq, 0); std::vector<short> pcm; static const int N = 1024; float t[N * 2]; double total = songSeconds(P, seq) * SR; int quiet = 0; size_t cap = (size_t)(total + SR * 12);
     while (pcm.size() / 2 < cap) { e->render(t, N); float pk = 0; for (int i = 0; i < N * 2; i++) { pk = tmax(pk, fabsf(t[i])); pcm.push_back((short)(clampf(t[i], -1, 1) * 32700)); } if (prog) *prog = (float)tmin(1.0, pcm.size() / 2 / (total + 1)); if (!e->playing) { quiet = pk < 0.0004f ? quiet + N : 0; if (quiet > SR / 3) break; } }
-    delete e; FILE* f = fopen(path, "wb"); if (!f) return false; u32 data = (u32)(pcm.size() * 2), riff = 36 + data, sr = SR, br = SR * 4, fl = 16; u16 tag = 1, ch = 2, ba = 4, bits = 16;
-    fwrite("RIFF", 1, 4, f); fwrite(&riff, 4, 1, f); fwrite("WAVEfmt ", 1, 8, f); fwrite(&fl, 4, 1, f); fwrite(&tag, 2, 1, f); fwrite(&ch, 2, 1, f); fwrite(&sr, 4, 1, f); fwrite(&br, 4, 1, f); fwrite(&ba, 2, 1, f); fwrite(&bits, 2, 1, f); fwrite("data", 1, 4, f); fwrite(&data, 4, 1, f); fwrite(pcm.data(), 2, pcm.size(), f);
-    bool ok = !ferror(f); fclose(f); return ok;
+    delete e; return writeWav(path, pcm);
 }
 static DWORD WINAPI bounceThread(LPVOID p) { Bounce* b = (Bounce*)p; fastFloats(); b->ok = bounceWav(b->P, b->seq, b->path, &b->prog); b->done = 1; return 0; }

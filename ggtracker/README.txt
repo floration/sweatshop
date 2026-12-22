@@ -22,9 +22,15 @@ THE MAP
   On a node              drag to move it, Shift-drag up or down for loudness, right-click to erase
 
 SOUNDS BY GENRE (left side)
-  The tabs over the instruments are genres. TRAP is the first, with twenty 808s: short, boomy, mellow, distorted, crushed,
-  spacey. Each is a preset with twelve knobs (PUNCH, DECAY, HOLD, DRIVE, SHAPE, WIDTH, GRIT...) and many bring effects and
-  filters along, all of which can be changed or taken off. BASICS has the drums, keys, synths and noises from before.
+  The tabs over the instruments are genres. TRAP is the first. Click a drawer to open it:
+    808S (20)          short, boomy, mellow, distorted, crushed, spacey
+    KICKS (20)         snappy, clicky, thumpy, crunchy
+    SNARES (20)        mostly short and quick, plus three accents and three ghosts
+    CLOSED HATS (20)   snappy, clicky, dry, splashy, gritty
+    SNAPS (15)         finger snaps: dry, with rooms and echoes, quiet
+    COWBELLS (20)      five 808 ones, then phonk, glass, wobbling, reversed, haunted and worse. They play tunes
+  Each is a preset with twelve knobs and many bring effects and filters along, all of which can be changed or taken off.
+  BASICS has the drums, keys, synths and noises from before.
   808s ring for as long as their DECAY says. A longer node holds them up longer, and a new note cuts off the last one.
   Turn GLIDE up for slides. LOWS MONO (on for every 808) keeps everything under 500 Hz in the middle, whatever the effects
   and the pan do. Above that they can be as wide as you like.
