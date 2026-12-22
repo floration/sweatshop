@@ -7,9 +7,9 @@ layout(local_size_x = 8, local_size_y = 8) in;
 // pc.a: centre xy in cells, angle, pressure; pc.b: direction xy, travel in units, speed mm/s; pc.i: brush origin xy, region, tool; pc.j: first cell xy, seed
 
 layout(std430, binding = 11) readonly buffer HM { uint contact[]; };
-float hairAt(ivec2 c) { if (any(lessThan(c, ivec2(0))) || any(greaterThanEqual(c, ivec2(256 * ZI)))) return 0.0; uint v = contact[c.y * 256 * ZI + c.x]; return (v >> 16) == uint(pc.j.w) ? float(v & 0xffffu) / 65535.0 : 0.0; }
+float hairAt(ivec2 c) { if (any(lessThan(c, ivec2(0))) || any(greaterThanEqual(c, ivec2(BS)))) return 0.0; uint v = contact[c.y * BS + c.x]; return (v >> 16) == uint(pc.j.w) ? float(v & 0xffffu) / 65535.0 : 0.0; }
 void addPaint(ivec2 p, float v) {
-    for (int i = 0; i < 4; i++) cs(p, L_P + i, cl(p, L_P + i) + g.loadP[i] * v);
+    for (int i = 0; i < 4; i++) if (USED(i)) cs(p, L_P + i, cl(p, L_P + i) + g.loadP[i] * v);
     cs(p, L_F0, cl(p, L_F0) + g.loadF0 * v); cs(p, L_F1, cl(p, L_F1) + g.loadF1 * v);
 }
 void special(ivec2 p, vec2 u, int t, float P, float R) {
@@ -42,11 +42,11 @@ void main() {
     int t = pc.i.w; vec2 d = vec2(p) + 0.5 - pc.a.xy; float P = pc.a.w, R = g.br0.x, ca = cos(pc.a.z), sa = sin(pc.a.z), travel = pc.b.z;
     vec2 u = vec2(ca * d.x + sa * d.y, -sa * d.x + ca * d.y);
     if (t >= T_SPRAY) { special(p, u, t, P, R); return; }
-    ivec2 c = p - pc.i.xy + 128 * ZI; if (any(lessThan(c, ivec2(0))) || any(greaterThanEqual(c, ivec2(256 * ZI)))) return;
+    ivec2 c = p - pc.i.xy + BH; if (any(lessThan(c, ivec2(0))) || any(greaterThanEqual(c, ivec2(BS)))) return;
     float s, near = 0.0;
     if (t <= T_MOP) {
-        // hairs: firm where one lies, less in a gap with hairs on both sides
-        s = hairAt(c); for (int k = 0; k < 4 + 4 * ZI; k++) { ivec2 o = ivec2(round(vec2(cos(float(k & 3) * 0.7854), sin(float(k & 3) * 0.7854)) * (k < 4 ? 1.0 : k < 8 ? 2.3 : 4.4))); near = max(near, min(hairAt(c + o), hairAt(c - o))); } if (max(s, near) <= 0.0) return;
+        // hairs: firm where one lies, less in a gap with hairs on both sides. The rings reach about 0.4 mm on every grid.
+        s = hairAt(c); int rings = max(1, int(round(log2(Z))) + 2); for (int k = 0; k < rings * 4; k++) { ivec2 o = ivec2(round(vec2(cos(float(k & 3) * 0.7854), sin(float(k & 3) * 0.7854)) * (k < 4 ? 1.0 : k < 8 ? 2.3 : 4.4 * float(1 << ((k >> 2) - 2))))); near = max(near, min(hairAt(c + o), hairAt(c - o))); } if (max(s, near) <= 0.0) return;
     } else {
         // a blade held a little askew bites on one side; the other side lifts when the hand is light
         s = shape(t, u / R, P); if (t == T_KNIFE) s *= smoothstep(0.0, 0.45, 0.42 + (P - 0.45) * 0.9 + 1.1 * intBitsToFloat(pc.j.w) * u.x / R); if (s <= 0.0) return; s = min(s, 1.0); }
@@ -83,7 +83,7 @@ void main() {
     float refuse = h > 2.0 ? clamp(max(oT * wC, wT * oC) * 1.6, 0.0, 1.0) : 0.0;
 
     if (t == T_RAG) {
-        float f = 1.0 - k * 0.85 * soft; if (h > 0.0) { for (int l = 0; l < 6; l++) cs(p, l, cl(p, l) * f); }
+        float f = 1.0 - k * 0.85 * soft; if (h > 0.0) { for (int l = 0; l < 6; l++) if (l > 3 || USED(l)) cs(p, l, cl(p, l) * f); }
         float wetD = clamp((a.x + df.y) / 15.0, 0.0, 1.0) * k * 0.35; if (wetD > 0.0 && df.w > 0.0) {
             float left = 0.0; for (int i = 0; i < 4; i++) { vec4 q = cl(p, L_D + i); vec4 st = vec4(g.pg[i * 4].w, g.pg[i * 4 + 1].w, g.pg[i * 4 + 2].w, g.pg[i * 4 + 3].w); q *= 1.0 - wetD * (1.0 - 0.9 * st); left += sum4(q); cs(p, L_D + i, q); }
             df.x *= 1.0 - wetD; df.w = left;
@@ -99,7 +99,7 @@ void main() {
     float scrub = df.w > 0.0 ? k * (0.03 + 0.25 * stiff * P) * clamp((a.x + ta.x) / 40.0, 0.0, 1.0) : 0.0; float loose = 0.0;
     float back = (1.0 - exp(-travel * 0.02)) * 0.2;
     for (int i = 0; i < 4; i++) {
-        vec4 q = cl(p, i), tq = imageLoad(B, ivec3(c, i)), bq = imageLoad(B, ivec3(c, i + 6));
+        if (!USED(i)) continue; vec4 q = cl(p, i), tq = imageLoad(B, ivec3(c, i)), bq = imageLoad(B, ivec3(c, i + 6));
         vec4 m = tq * fd - q * fu, up4 = vec4(0);
         if (scrub > 0.001) { vec4 dq = cl(p, L_D + i), st = vec4(g.pg[i * 4].w, g.pg[i * 4 + 1].w, g.pg[i * 4 + 2].w, g.pg[i * 4 + 3].w); up4 = dq * scrub * (1.0 - 0.9 * st); loose += sum4(up4); if (sum4(up4) > 0.0) cs(p, L_D + i, dq - up4); }
         if (any(notEqual(m, vec4(0))) || sum4(up4) > 0.0) cs(p, i, q + m + up4);

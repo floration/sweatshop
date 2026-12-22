@@ -9,7 +9,7 @@ void main() {
     ivec2 c = ivec2(gl_GlobalInvocationID.xy); int m = pc.i.x; seed(c, int(g.sim.w) * 64 + pc.j.x * 8 + pc.i.y * 2 + pc.i.z);
     if (m == 0) { for (int l = 0; l < 12; l++) imageStore(B, ivec3(c, l), vec4(0)); return; }
     if (m == 1) {
-        vec2 d = vec2(c) + 0.5 - 128.0 * Z; float ca = cos(pc.a.x), sa = sin(pc.a.x); vec2 u = vec2(ca * d.x + sa * d.y, -sa * d.x + ca * d.y);
+        vec2 d = vec2(c) + 0.5 - float(BH); float ca = cos(pc.a.x), sa = sin(pc.a.x); vec2 u = vec2(ca * d.x + sa * d.y, -sa * d.x + ca * d.y);
         // hairs hold paint over the whole patch they can sweep, a bit more than the ferrule covers
         vec2 e = pc.i.w <= T_MOP ? u / 1.12 : u; if (pc.i.w == T_FLAT || pc.i.w == T_FILBERT || pc.i.w == T_FAN) e.y *= 0.64;
         float s = shape(pc.i.w, e / (g.br0.x + Z), 1.0); if (s <= 0.0) return;
@@ -35,28 +35,28 @@ void main() {
     }
     if (m == 3) {
         // a turn built from three integer shears only shuffles cells, so no paint is gained or lost
-        float t = -tan(pc.a.x * 0.5), s = sin(pc.a.x); ivec2 q = c - 128 * ZI;
-        q.x -= int(round(t * float(q.y))); q.y -= int(round(s * float(q.x))); q.x -= int(round(t * float(q.y))); q += 128 * ZI;
-        bool ok = all(greaterThanEqual(q, ivec2(0))) && all(lessThan(q, ivec2(256 * ZI)));
+        float t = -tan(pc.a.x * 0.5), s = sin(pc.a.x); ivec2 q = c - BH;
+        q.x -= int(round(t * float(q.y))); q.y -= int(round(s * float(q.x))); q.x -= int(round(t * float(q.y))); q += BH;
+        bool ok = all(greaterThanEqual(q, ivec2(0))) && all(lessThan(q, ivec2(BS)));
         for (int l = 0; l < 12; l++) imageStore(B, ivec3(c, l + 12), ok ? imageLoad(B, ivec3(q, l)) : vec4(0)); return;
     }
     if (m == 4) { for (int l = 0; l < 12; l++) imageStore(B, ivec3(c, l), imageLoad(B, ivec3(c, l + 12))); return; }
     if (m == 5) {
         // paint creeping sideways between hairs, faster when thin; pc.j.y: how many cells apart the pair is, as in flow.comp
-        int sd = pc.j.y; ivec2 ax = pc.i.y == 0 ? ivec2(sd, 0) : ivec2(0, sd); int k = (pc.i.y == 0 ? c.x : c.y) / sd; if (((k + pc.i.z) & 1) != 0) return; ivec2 e = c + ax; if (any(greaterThanEqual(e, ivec2(256 * ZI)))) return;
+        int sd = pc.j.y; ivec2 ax = pc.i.y == 0 ? ivec2(sd, 0) : ivec2(0, sd); int k = (pc.i.y == 0 ? c.x : c.y) / sd; if (((k + pc.i.z) & 1) != 0) return; ivec2 e = c + ax; if (any(greaterThanEqual(e, ivec2(BS)))) return;
         for (int o = 0; o < 12; o += 6) {
             vec4 a = imageLoad(B, ivec3(c, o + 4)), b = imageLoad(B, ivec3(c, o + 5)), a2 = imageLoad(B, ivec3(e, o + 4)), b2 = imageLoad(B, ivec3(e, o + 5));
             float h = wetH(a, b), h2 = wetH(a2, b2); if (min(h, h2) < 1.0) continue; float mu, tau; rheo(a + a2, b + b2, mu, tau);
             float f = 0.02 + 0.18 / (1.0 + tau / 3.0);
-            for (int l = 0; l < 6; l++) { vec4 v = imageLoad(B, ivec3(c, o + l)), w = imageLoad(B, ivec3(e, o + l)), x = (v - w) * f; bs(c, o + l, v - x); bs(e, o + l, w + x); }
+            for (int l = 0; l < 6; l++) { if (l < 4 && !USED(l)) continue; vec4 v = imageLoad(B, ivec3(c, o + l)), w = imageLoad(B, ivec3(e, o + l)), x = (v - w) * f; bs(c, o + l, v - x); bs(e, o + l, w + x); }
         }
         return;
     }
     // totals in quarter micrometres per unit area; counted in fewer steps on the fine grid so 32 bits still hold a soaked mop
     float q4 = 4.0 / (Z * Z);
     for (int o = 0; o < 12; o += 6) {
-        for (int i = 0; i < 4; i++) { vec4 v = imageLoad(B, ivec3(c, o + i)); for (int k = 0; k < 4; k++) if (v[k] > 0.0) atomicAdd(stat[600 + i * 4 + k], uint(v[k] * q4 + hash3(c, uint(pc.i.y) + uint(i * 4 + k)))); }
+        for (int i = 0; i < 4; i++) { if (!USED(i)) continue; vec4 v = imageLoad(B, ivec3(c, o + i)); for (int k = 0; k < 4; k++) if (v[k] > 0.0) atomicAdd(stat[i * 4 + k], uint(v[k] * q4 + hash3(c, uint(pc.i.y) + uint(i * 4 + k)))); }
         vec4 a = imageLoad(B, ivec3(c, o + 4)), b = imageLoad(B, ivec3(c, o + 5));
-        for (int k = 0; k < 4; k++) if (a[k] > 0.0) atomicAdd(stat[616 + k], uint(a[k] * q4 + hash3(c, uint(pc.i.y) + 40u + uint(k)))); if (b.x > 0.0) atomicAdd(stat[620], uint(b.x * q4 + hash3(c, uint(pc.i.y) + 50u)));
+        for (int k = 0; k < 4; k++) if (a[k] > 0.0) atomicAdd(stat[16 + k], uint(a[k] * q4 + hash3(c, uint(pc.i.y) + 40u + uint(k)))); if (b.x > 0.0) atomicAdd(stat[20], uint(b.x * q4 + hash3(c, uint(pc.i.y) + 50u)));
     }
 }

@@ -6,14 +6,17 @@ layout(local_size_x = 32) in;
 struct Seg { int a, b; float v, w; };
 layout(std430, binding = 10) readonly buffer HB { Seg seg[]; };
 layout(std430, binding = 11) buffer HM { uint contact[]; };
-vec2 un(int k) { return vec2((k << 16) >> 16, k >> 16) / 64.0 * Z; }
+// 1/64 of a unit, or 1/256 on grids so fine that 1/64 would show
+vec2 un(int k) { return vec2((k << 16) >> 16, k >> 16) / (Z > 4.5 ? 256.0 : 64.0) * Z; }
 // pc.i: first hair, hair count, stamp of this step. The stamp sits in the high bits, so older steps never need clearing.
 void main() {
-    uint i = gl_GlobalInvocationID.x; if (i >= uint(pc.i.y)) return; Seg s = seg[uint(pc.i.x) + i]; s.w *= Z; int S = 256 * ZI; vec2 a = un(s.a) + 128.0 * Z, b = un(s.b) + 128.0 * Z, d = b - a; float L2 = max(dot(d, d), 1e-3);
+    uint i = gl_GlobalInvocationID.x; if (i >= uint(pc.i.y)) return; Seg s = seg[uint(pc.i.x) + i]; s.w *= Z; int S = BS; vec2 a = un(s.a) + float(BH), b = un(s.b) + float(BH), d = b - a; float L2 = max(dot(d, d), 1e-3);
     ivec2 lo = max(ivec2(floor(min(a, b) - s.w - 0.5)), ivec2(0)), hi = min(ivec2(ceil(max(a, b) + s.w)), ivec2(S - 1));
-    for (int y = lo.y; y <= hi.y; y++) for (int x = lo.x; x <= hi.x; x++) {
+    // only the stretch of each row that the hair crosses is walked, not its whole bounding box
+    float slant = abs(d.y) > 1e-2 ? d.x / d.y : 0.0, half_ = abs(d.y) > 1e-2 ? (s.w + 0.35) * sqrt(L2) / abs(d.y) + 1.0 : 1e6;
+    for (int y = lo.y; y <= hi.y; y++) { float mid = a.x + slant * (float(y) + 0.5 - a.y) - 0.5; int x0 = int(max(float(lo.x), floor(mid - half_))), x1 = int(min(float(hi.x), ceil(mid + half_))); for (int x = x0; x <= x1; x++) {
         vec2 p = vec2(x, y) + 0.5 - a; float t = clamp(dot(p, d) / L2, 0.0, 1.0), q = length(p - d * t) / (s.w + 0.35); if (q >= 1.0) continue;
         // the tip barely brushes the surface; the bend carries the pressure
         float v = s.v * (1.0 - q * q) * (0.12 + 0.88 * smoothstep(0.0, 0.7, t)); atomicMax(contact[y * S + x], uint(pc.i.z) << 16 | uint(clamp(v, 0.0, 1.0) * 65535.0));
-    }
+    } }
 }

@@ -38,8 +38,11 @@ static void fatal(const char* f, ...) {
 static double nowSec() { static LARGE_INTEGER f; LARGE_INTEGER t; if (!f.QuadPart) QueryPerformanceFrequency(&f); QueryPerformanceCounter(&t); return (double)t.QuadPart / f.QuadPart; }
 
 // Lengths on the surface are kept in units of 0.2 mm everywhere in the program. Only the graphics card sees cells: g_Z to a unit.
-// 2 is the normal grid (0.1 mm cells), 1 the coarse one for small graphics cards.
-static int g_Z = 2;
+// 2 is the normal grid (0.1 mm cells), 0.4 the coarsest (0.5 mm), 20 the finest (0.01 mm).
+// The painting is laid out in square blocks, 24 x 18 for the canvas and 8 x 10 for the palette beside it. A block is 64 units
+// (12.8 mm) wide, or less where a very fine grid of the full size would not fit on the graphics card. g_B is its size in cells.
+static float g_Z = 2; static int g_B = 128;
+static int g_stride() { return 1 << tmax(0, (int)floorf(log2f(g_Z) + .5f)); } // cells that flow pairs up over about one unit
 
 struct HalfTable { std::vector<float> f; HalfTable() : f(65536) { for (u32 h = 0; h < 65536; h++) { u32 e = h >> 10 & 31, m = h & 1023; float v = e == 0 ? ldexpf((float)m, -24) : e == 31 ? 65504.0f : ldexpf((float)(m | 1024), (int)e - 25); f[h] = h & 0x8000 ? -v : v; } } };
 static float halfToFloat(u16 h) { static const HalfTable t; return t.f[h]; }
@@ -73,13 +76,15 @@ struct Deflate {
         static const u8 ord[19] = { 16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15 }; bits(last, 1); bits(2, 2); bits(286 - 257, 5); bits(30 - 1, 5); bits(15, 4); for (u8 k : ord) bits(C[k], 3); for (u8 l : all) bits(cc[l], C[l]);
         for (u32 t : T) if (t & 0x80000000u) { int s = lenSym(t >> 16 & 511, eb, ev); bits(cl[s], L[s]); bits(ev, eb); s = distSym((t & 0xffff) + 1, eb, ev); bits(cd[s], D[s]); bits(ev, eb); } else bits(cl[t], L[t]); bits(cl[256], L[256]);
     }
-    std::vector<u8>& run(const std::vector<u8>& d) {
-        std::vector<int> head(1 << 15, -40000); std::vector<u32> T; size_t n = d.size(), i = 0;
+    // One stretch of the data. All but the last end in an empty stored block, which fills up the byte, so stretches can be packed
+    // on several cores and simply put one after the other.
+    std::vector<u8>& run(const u8* d, size_t n, bool last) {
+        std::vector<int> head(1 << 15, -40000); std::vector<u32> T; size_t i = 0;
         while (i < n) {
             size_t m = 0; int c = 0; if (i + 4 <= n) { u32 k; memcpy(&k, &d[i], 4); u32 h = (k * 2654435761u) >> 17; c = head[h]; head[h] = (int)i; if ((long long)i - c <= 32768) while (m < 258 && i + m < n && d[c + m] == d[i + m]) m++; }
             if (m >= 4) { T.push_back(0x80000000u | (u32)m << 16 | (u32)(i - c - 1)); i += m; } else T.push_back(d[i++]); if (T.size() >= 120000 && i < n) { block(T, false); T.clear(); }
         }
-        block(T, true); if (nb) bits(0, 8 - nb); return o;
+        block(T, last); if (!last) bits(0, 3); if (nb) bits(0, 8 - nb); if (!last) for (u8 b : { 0, 0, 255, 255 }) o.push_back(b); return o;
     }
 };
 
@@ -93,7 +98,8 @@ static bool writePng(const char* path, const u8* rgb, int w, int h) {
             long long sum = 0; for (int x = 0; x < S; x++) { int l = x >= 3 ? q[x - 3] : 0, u = up ? up[x] : 0, c = up && x >= 3 ? up[x - 3] : 0, g = f == 1 ? l : u; if (f == 4) { int pl = abs(u - c), pu = abs(l - c), pc = abs(l + u - 2 * c); g = pl <= pu && pl <= pc ? l : pu <= pc ? u : c; } t[x] = (u8)(q[x] - g); sum += abs((int8_t)t[x]); }
             if (best < 0 || sum < best) { best = sum; out[0] = (u8)f; memcpy(out + 1, t.data(), S); } } });
     u32 a = 1, b = 0; for (size_t i = 0; i < raw.size();) { size_t e = tmin(raw.size(), i + 5000); for (; i < e; i++) { a += raw[i]; b += a; } a %= 65521; b %= 65521; }
-    Deflate df; df.o = { 0x78, 0x01 }; std::vector<u8>& z = df.run(raw);
+    const size_t CH = 1 << 20; std::vector<std::vector<u8>> zs((raw.size() + CH - 1) / CH); parFor((int)zs.size(), [&](int k) { Deflate df; size_t o = k * CH; zs[k] = df.run(&raw[o], tmin(CH, raw.size() - o), k + 1 == (int)zs.size()); });
+    std::vector<u8> z = { 0x78, 0x01 }; for (auto& q : zs) z.insert(z.end(), q.begin(), q.end());
     u32 ad = (b << 16) | a; for (int i = 3; i >= 0; i--) z.push_back((u8)(ad >> (i * 8)));
     FILE* f = fopen(path, "wb"); if (!f) return false;
     auto be = [&](u32 v) { u8 x[4] = { (u8)(v >> 24), (u8)(v >> 16), (u8)(v >> 8), (u8)v }; fwrite(x, 1, 4, f); };
@@ -118,6 +124,6 @@ static bool unpack(const std::vector<u8>& s, u8* d, size_t n) {
     size_t p = 0, i = 0; auto var = [&](u32& v) { v = 0; for (int sh = 0; sh < 35; sh += 7) { if (p >= s.size()) return false; u8 b = s[p++]; v |= (u32)(b & 127) << sh; if (!(b & 128)) return true; } return false; };
     for (;;) {
         u32 l, m, q; if (!var(l) || l > n - i || l > s.size() - p) return false; if (l) memcpy(d + i, s.data() + p, l); i += l; p += l;
-        if (!var(m)) return false; if (!m) return i == n; if (!var(q) || m > n - i || !q || q > i) return false; for (u32 k = 0; k < m; k++, i++) d[i] = d[i - q];
+        if (!var(m)) return false; if (!m) return i == n; if (!var(q) || m > n - i || !q || q > i) return false; if (q == 1) { memset(d + i, d[i - 1], m); i += m; } else if (q >= m) { memcpy(d + i, d + i - q, m); i += m; } else for (u32 k = 0; k < m; k++, i++) d[i] = d[i - q];
     }
 }

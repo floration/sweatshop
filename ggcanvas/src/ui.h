@@ -13,7 +13,17 @@ struct UI {
     App& a; Font font; std::vector<UiV> v; float s = 1, user = 1, built = 0; int W = 1600, H = 900;
     v2 m = {}; bool down = false, click = false, right = false, shift = false; int act = 0, hot = 0, id = 0; const char* tip = 0; bool help = false, fresh = false; std::string msg; double msgT = -9; float zoom = 0; v2 pan = {}; int newSup = 0, newShape = 0; bool overPanel = false;
     bool wantSave = false, wantOpen = false;
+    // Resolution: cell is the place of the slider in the list of cell sizes. wantGrid counts the frames until the change is made.
+    float cell = -1; bool cellMoved = false; int wantGrid = 0; bool gridKeep = false; float gridZ = 2;
     UI(App& x) : a(x) {}
+    static int cellNow() { int k = 0; for (int i = 1; i < NCELLMM; i++) if (fabsf(logf(CELLMM[i] * g_Z * 5)) < fabsf(logf(CELLMM[k] * g_Z * 5))) k = i; return k; }
+    float cellZ() { return .2f / CELLMM[clampv((int)(cell + .5f), 0, NCELLMM - 1)]; }
+    void askNew() { fresh = true; newSup = a.support; newShape = a.shapeId; cell = (float)cellNow(); cellMoved = false; }
+    void askGrid(bool keep) { gridZ = cellZ(); gridKeep = keep; wantGrid = 3; fresh = false; say("Changing to %.3g mm cells...", .2f / gridZ); }
+    void changeGrid() {
+        if (!gridKeep) { a.support = newSup; a.shapeId = newShape; } bool ok = a.setGrid(gridZ, a.vk.blockFor(gridZ), gridKeep); fit(); cell = (float)cellNow();
+        if (ok) say(gridKeep ? "The painting is now on %.3g mm cells" : "New canvas, %.3g mm cells", .2f / g_Z); else say(gridKeep ? "Not enough graphics memory. It stays at %.3g mm." : "Low on graphics memory, so the sheet is smaller. %.3g mm cells", .2f / g_Z);
+    }
 
     void scale() { float k = clampv(tmin(W / 1600.0f, H / 900.0f) * user, .7f, 3.0f); s = k; if (fabsf(k - built) > .01f) { built = k; font.build(10.4f * k, 12.5f * k, 21 * k); a.vk.setFont(font.bits, font.W, font.H); } }
     void quad(v2 p0, v2 p1, v2 p2, v2 p3, v2 u0, v2 u1, v2 u2, v2 u3, u32 c, float b0, float b1, float b2, float b3) { v2 p[4] = { p0, p1, p2, p3 }, u[4] = { u0, u1, u2, u3 }; for (int i : { 0, 1, 2, 0, 2, 3 }) v.push_back({ p[i].x, p[i].y, u[i].x, u[i].y, c, { b0, b1, b2, b3 } }); }
@@ -35,10 +45,10 @@ struct UI {
     void fit() { Rect c = center(); float w = (float)SHAPEW[a.shapeId], h = (float)SHAPEH[a.shapeId]; zoom = tmin((c.w - 44 * s) / w, (c.h - 44 * s) / h); pan = { c.x + (c.w - w * zoom) / 2, c.y + (c.h - h * zoom) / 2 }; }
     Rect palRect() { float w = 330 * s; return { W - 343 * s, 252 * s, w, w * PALH / PALW }; }
     // Screen point to painting cell
-    int pick(v2 p, v2& c) { if (palRect().has(p)) { c = toCellLocked(p, 1); return 1; } if (overPanel) return -1; c = toCellLocked(p, 0); const float M = 100; return c.x > -M && c.y > -M && c.x < SHAPEW[a.shapeId] + M && c.y < SHAPEH[a.shapeId] + M ? 0 : -1; }
+    int pick(v2 p, v2& c) { if (palRect().has(p)) { c = toCellLocked(p, 1); return 1; } if (overPanel) return -1; c = toCellLocked(p, 0); const float M = SHAPEH[a.shapeId] / 11.5f; return c.x > -M && c.y > -M && c.x < SHAPEW[a.shapeId] + M && c.y < SHAPEH[a.shapeId] + M ? 0 : -1; }
     // While a stroke is running it stays on the surface it started on, even past the edge
     v2 toCellLocked(v2 p, int region) { Rect r = palRect(); if (region == 1) return { PALX + (p.x - r.x) * PALW / r.w, (p.y - r.y) * PALW / r.w }; return { (p.x - pan.x) / zoom, (p.y - pan.y) / zoom }; }
-    void zoomAt(v2 p, float k) { float z = clampv(zoom * k, .2f, 20.0f); pan = p - (p - pan) * (z / zoom); zoom = z; }
+    void zoomAt(v2 p, float k) { float z = clampv(zoom * k, .2f, 20.0f * tmax(1.0f, g_Z / 2)); pan = p - (p - pan) * (z / zoom); zoom = z; }
 
     void icon(int t, Rect r, u32 c) {
         float x = r.x + 13 * s, y = r.y + r.h / 2, k = s;
@@ -51,13 +61,16 @@ struct UI {
     void left() {
         Rect p = { 0, 0, 226 * s, (float)H }; box(p, C_PANEL); float x = 12 * s, w = 202 * s, y = 32 * s; text(x, y, "ggcanvas", C_TEXT, 2); y += 24 * s; text(x, y, "Paint", C_DIM, 1); y += 8 * s; float hw = (w - 6 * s) / 2, bh = 26 * s;
         for (int i = 0; i < NTYPE; i++) { Rect r = { x + (i & 1) * (hw + 6 * s), y + (i / 2) * (bh + 5 * s), hw, bh }; if (button(r, TYPE[i].name, a.type == i, TYPE[i].note)) a.setType(i); } y += 3 * (bh + 5 * s) + 15 * s; text(x, y, "Tool", C_DIM, 1); y += 8 * s;
-        for (int i = 0; i < NTOOL; i++) { Rect r = { x, y + i * 24.5f * s, w, 23 * s }; int k = ++id; bool on = a.tool == i; if (hit(r, k)) a.setTool(i); if (hot == k) tip = TOOL[i].note; if (on || hot == k) box(r, on ? C_PICK : C_BTN, 4 * s); icon(i, r, on ? C_INK : C_DIM); text(r.x + 30 * s, r.y + r.h / 2 + font.px[0] * .48f, TOOL[i].name, on ? C_INK : C_TEXT); char b[24]; snprintf(b, 24, "%.0f mm", a.size[i]); text(r.x + r.w - font.width(0, b) - 6 * s, r.y + r.h / 2 + font.px[0] * .48f, b, on ? C_INK : C_DIM); }
-        y += NTOOL * 24.5f * s + 10 * s; char b[64]; float sh = 36 * s; const PaintType& T = TYPE[a.type]; snprintf(b, 64, "%.0f mm", a.size[a.tool]); slider({ x, y, w, sh - 6 * s }, "Size", b, a.size[a.tool], 1, 49, 1.7f, "Real width in millimeters. [ and ] keys."); y += sh;
+        for (int i = 0; i < NTOOL; i++) { Rect r = { x, y + i * 24.5f * s, w, 23 * s }; int k = ++id; bool on = a.tool == i; if (hit(r, k)) a.setTool(i); if (hot == k) tip = TOOL[i].note; if (on || hot == k) box(r, on ? C_PICK : C_BTN, 4 * s); icon(i, r, on ? C_INK : C_DIM); text(r.x + 30 * s, r.y + r.h / 2 + font.px[0] * .48f, TOOL[i].name, on ? C_INK : C_TEXT); char b[24]; snprintf(b, 24, a.size[i] < 2.95f && a.size[i] != floorf(a.size[i]) ? "%.1f mm" : "%.0f mm", a.size[i]); text(r.x + r.w - font.width(0, b) - 6 * s, r.y + r.h / 2 + font.px[0] * .48f, b, on ? C_INK : C_DIM); }
+        y += NTOOL * 24.5f * s + 10 * s; char b[64]; float sh = 36 * s; const PaintType& T = TYPE[a.type]; snprintf(b, 64, a.size[a.tool] < 2.95f && a.size[a.tool] != floorf(a.size[a.tool]) ? "%.1f mm" : "%.0f mm", a.size[a.tool]); slider({ x, y, w, sh - 6 * s }, "Size", b, a.size[a.tool], App::mmMin(), App::mmMax(), 1.7f, "Real width in millimeters. [ and ] keys."); y += sh;
         snprintf(b, 64, "%.0f%%", a.press * 100); slider({ x, y, w, sh - 6 * s }, "Pressure", b, a.press, .03f, 1, 1, "How hard the mouse presses. A pen uses its own pressure."); y += sh; bool re = false;
         snprintf(b, 64, "%.0f%%", a.load * 100); re |= slider({ x, y, w, sh - 6 * s }, "Paint on brush", b, a.load, .05f, 1.6f, 1, "A loaded brush lays thick paint, a starved one skips over the weave."); y += sh;
         snprintf(b, 64, "%.0f%%", a.thin * 100); re |= slider({ x, y, w, sh - 6 * s }, T.thinner, b, a.thin, 0, .97f, .6f, "Share of thinner by volume. Thin paint runs, levels, and shows what is under it."); y += sh;
         snprintf(b, 64, "%.0f%%", a.med * 100); re |= slider({ x, y, w, sh - 6 * s }, T.mediumName, b, a.med, 0, 3, 1.6f, a.type == OIL ? "Extra oil: glassy, transparent, slow. Keep later layers at least this fat, or they crack." : "Extra binder: glossier and more transparent."); y += sh; if (re && a.tool < T_RAG) dipLater = true;
         check({ x, y, w, 20 * s }, "Dip again for every stroke", a.redip, "Tops the brush up. It does not clean it."); y += 22 * s; check({ x, y, w, 20 * s }, "Flat tools turn with stroke", a.follow, "Off: hold the angle, for calligraphy edges."); y += 22 * s; check({ x, y, w, 20 * s }, "Show wetness", a.dampView, "Blue is water or solvent, orange is open oil or binder."); y += 22 * s; check({ x, y, w, 20 * s }, "Show the brush", showBrush, "Off: only an outline, when the brush is in the way. B key.");
+        // Resolution. Let go of the slider and the painting moves to the new grid, or, if the sheet would shrink, a new canvas is offered.
+        y += 32 * s; if (cell < 0 || (!cellMoved && !wantGrid && !fresh)) cell = (float)cellNow(); snprintf(b, 64, "%.3g mm", .2f / cellZ()); if (slider({ x, y, w, sh - 6 * s }, "Resolution", b, cell, 0, NCELLMM - 1, 1, "Size of one cell of the simulation. Finer shows more and costs more. Very fine ones get a smaller sheet.")) cellMoved = true;
+        if (wantGrid) cellMoved = false; if (cellMoved && !down && !fresh) { cellMoved = false; cell = floorf(cell + .5f); if ((int)cell != cellNow()) { if (a.sameSheet(cellZ())) askGrid(true); else { float c = cell; askNew(); cell = c; } } }
     }
     bool showBrush = true;
     bool dipLater = false; int lastTube = 10; double skipShown = 0;
@@ -87,7 +100,7 @@ struct UI {
         static const struct { const char* n; double k; } SPD[4] = { { "1x", 1 }, { "10x", 10 }, { "60x", 60 }, { "1 h/s", 3600 } }; for (auto& q : SPD) { if (button({ x, y, 46 * s, bh }, q.n, a.timeScale == q.k, "How fast the studio clock runs. At 1x a wash dries in about ten minutes and oil in days.")) a.timeScale = q.k; x += 50 * s; } x += 12 * s; text(x, y + 18 * s, "Wait", C_DIM); x += 38 * s;
         static const struct { const char* n; double k; } SK[3] = { { "10 min", 600 }, { "1 day", 86400 }, { "1 week", 604800 } }; for (auto& q : SK) { if (button({ x, y, 62 * s, bh }, q.n, false, "Leave it alone and come back later.")) a.skip += q.k; x += 66 * s; }
         float rx = x0 + w - 14 * s; const char* BT[6] = { "Help", "Save", "Open", "Redo", "Undo", "New" }; const char* TP[6] = { "Every control on one page (F1).", "Saves the painting, still wet, plus a PNG (Ctrl+S).", "Open a saved painting (Ctrl+O).", "Ctrl+Y", "Ctrl+Z. Not very physical, but kind.", "Stretch a new canvas (Ctrl+N)." };
-        y += 40 * s; float bw = 50 * s; for (int i = 0; i < 6; i++) { rx -= bw; if (button({ rx, y, bw - 4 * s, bh }, BT[i], false, TP[i])) { if (i == 0) help = true; if (i == 1) wantSave = true; if (i == 2) wantOpen = true; if (i == 3) a.queue(Op::REDO); if (i == 4) a.queue(Op::UNDO); if (i == 5) { fresh = true; newSup = a.support; newShape = a.shapeId; } } }
+        y += 40 * s; float bw = 50 * s; for (int i = 0; i < 6; i++) { rx -= bw; if (button({ rx, y, bw - 4 * s, bh }, BT[i], false, TP[i])) { if (i == 0) help = true; if (i == 1) wantSave = true; if (i == 2) wantOpen = true; if (i == 3) a.queue(Op::REDO); if (i == 4) a.queue(Op::UNDO); if (i == 5) askNew(); } }
         x = x0 + 14 * s; float sw = (rx - x - 128 * s - 4 * 12 * s) / 3; snprintf(b, 96, a.tilt < 1 ? "flat" : "%.0f deg", a.tilt); if (slider({ x, y - 4 * s, sw, 34 * s }, "Easel", b, a.tilt, 0, 90, 1, "Tip the canvas up and thin paint runs down it.")) a.wakeAll(); x += sw + 12 * s;
         snprintf(b, 96, "%.0f deg", a.lightHt); slider({ x, y - 4 * s, sw, 34 * s }, "Lamp height", b, a.lightHt, 8, 85, 1, "Low, raking light shows every ridge."); x += sw + 12 * s; snprintf(b, 96, "%.0f deg", a.lightAng); slider({ x, y - 4 * s, sw, 34 * s }, "Lamp side", b, a.lightAng, 0, 360, 1, "Where the light comes from."); x += sw + 12 * s;
         if (button({ x, y, 124 * s, bh }, LAMP[a.lamp], false, "Change the lamp. Colors that match in one light may not in another.")) { a.lamp = (a.lamp + 1) % 4; setLamp(a.lamp); a.relight(); }
@@ -127,10 +140,12 @@ struct UI {
         if (button({ r.x + r.w - 128 * s, r.y + r.h - 46 * s, 100 * s, 28 * s }, "Paint", true)) help = false;
     }
     void newPage() {
-        box({ 0, 0, (float)W, (float)H }, rgba(20, 19, 18, 190)); Rect r = { W / 2 - 330 * s, H / 2 - 230 * s, 660 * s, 460 * s }; box(r, C_PANEL, 8 * s); float x = r.x + 26 * s, y = r.y + 40 * s; text(x, y, "New canvas", C_TEXT, 2); y += 20 * s; float w = 608 * s;
+        box({ 0, 0, (float)W, (float)H }, rgba(20, 19, 18, 190)); Rect r = { W / 2 - 330 * s, H / 2 - 241 * s, 660 * s, 482 * s }; box(r, C_PANEL, 8 * s); float x = r.x + 26 * s, y = r.y + 40 * s; text(x, y, "New canvas", C_TEXT, 2); y += 20 * s; float w = 608 * s;
         for (int i = 0; i < NSUPPORT; i++) { Rect q = { x, y + i * 33 * s, w, 30 * s }; int k = ++id; if (hit(q, k)) newSup = i; bool on = newSup == i; box(q, on ? C_PICK : hot == k ? C_HOT : C_BTN, 4 * s); float R3[3] = {}; for (int j = 0; j < 3; j++) for (int b = 0; b < 8; b++) R3[j] += g_W[j][b] * SUPPORT[i].R[b]; box({ q.x + 6 * s, q.y + 6 * s, 28 * s, 18 * s }, packRGB({ R3[0], R3[1], R3[2] }), 2 * s); float ty = q.y + q.h / 2 + font.px[0] * .48f; text(q.x + 44 * s, ty, SUPPORT[i].name, on ? C_INK : C_TEXT); text(q.x + 206 * s, ty, SUPPORT[i].note, on ? C_INK : C_DIM); }
-        y += NSUPPORT * 33 * s + 12 * s; for (int i = 0; i < 3; i++) { char b[64]; snprintf(b, 64, "%s %d x %d mm", SHAPENAME[i], SHAPEW[i] / 5, SHAPEH[i] / 5); if (button({ x + i * 204 * s, y, 200 * s, 28 * s }, b, newShape == i)) newShape = i; }
-        y += 46 * s; if (a.modified) text(x, y + 18 * s, "The current painting has not been saved.", C_PICK); if (button({ x + w - 226 * s, y, 96 * s, 28 * s }, "Cancel")) fresh = false; if (button({ x + w - 122 * s, y, 122 * s, 28 * s }, "Stretch it", true)) { a.newCanvas(newSup, newShape); fresh = false; fit(); }
+        y += NSUPPORT * 33 * s + 10 * s; const float z = cellZ(); const int blk = a.vk.blockFor(z); { char b[160], q[24]; snprintf(q, 24, "%.3g mm", .2f / z); slider({ x, y, 300 * s, 32 * s }, "Resolution", q, cell, 0, NCELLMM - 1, 1);
+            const bool less = blk / z < 61; float half = clampv((int)(32 * z + .5f) * 8, 64, 1024) / 2 / z, mm = half > 125 ? 49 : (half - 4) / 1.15f * .4f; snprintf(b, 160, "%.1f million cells, %.1f GB, brushes up to %.0f mm", 1e-6 * SHAPEW.cells(newShape, blk) * SHAPEH.cells(newShape, blk), (Renderer::paintMB(blk) + Renderer::undoMB(blk)) / 1024, mm); text(x + 322 * s, y + 12 * s, b, C_DIM); text(x + 322 * s, y + 30 * s, less ? "Smaller sheet, to fit your graphics card" : "Full size sheet", less ? C_PICK : C_DIM); }
+        y += 48 * s; for (int i = 0; i < 3; i++) { char b[64]; snprintf(b, 64, "%s %.0f x %.0f mm", SHAPENAME[i], SHAPEW.units(i, z, blk) / 5, SHAPEH.units(i, z, blk) / 5); if (button({ x + i * 204 * s, y, 200 * s, 28 * s }, b, newShape == i)) newShape = i; }
+        y += 46 * s; if (a.modified) text(x, y + 18 * s, "The current painting has not been saved.", C_PICK); if (button({ x + w - 226 * s, y, 96 * s, 28 * s }, "Cancel")) fresh = false; if (button({ x + w - 122 * s, y, 122 * s, 28 * s }, "Stretch it", true)) { if (clampv((int)(cell + .5f), 0, NCELLMM - 1) != cellNow()) askGrid(false); else { a.newCanvas(newSup, newShape); fresh = false; fit(); } }
     }
     void build() {
         scale(); v.clear(); id = 0; hot = 0; tip = 0; if (zoom <= 0) fit(); overPanel = m.x < 226 * s || m.x > W - 356 * s || m.y > H - 96 * s; if (!down) act = 0; bool modal = help || fresh, ck = click, rk = right; v2 mm = m; if (modal) { click = right = false; m = { -9999, -9999 }; } bool h0 = help, f0 = fresh;

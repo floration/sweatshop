@@ -4,7 +4,7 @@
 #pragma once
 #include "paint.h"
 
-struct HairSeg { int16_t ax, ay, bx, by; float v, w; }; // one hair lying on the surface: tip, bend (1/64 unit), firmness, half width (units)
+struct HairSeg { int16_t ax, ay, bx, by; float v, w; }; // one hair lying on the surface: tip, bend (1/64 unit; 1/256 on very fine grids), firmness, half width (units)
 struct HairKind { float per, lo, hi, length, conv, splay, clump, rag, dome, ferr; };
 // per: hairs per unit of radius (flat kinds) or of area (round kinds); length: free hair in radii; conv, splay: footprint at no and full pressure;
 // clump: how strongly hairs stick in tufts; rag: uneven lengths; dome: how much shorter the outer hairs are; ferr: ferrule width
@@ -23,12 +23,12 @@ struct Pose { float lean = 0, bow = 0, gather = 0; };
 struct Hairs {
     Pose pose; float lift(float thr, v2 u) const { return clampv(thr - pose.lean * u.x * .46f + fabsf(pose.lean) * .14f, 0.0f, .96f); }
     // the fine grid has room for more and thinner hairs
-    static float more() { return g_Z > 1 ? 1.6f : 1.0f; }
+    static float more() { return g_Z > 3.5f ? 2.6f : g_Z > 1.2f ? 1.6f : 1.0f; }
     static const int MAXN = 1664; struct H { v2 u, cu; float thr, r1, r2; v2 T, r; bool on; }; std::vector<H> h; int tool = -1; float R = 0, len_ = 0, wid = 1; v2 lag = {}, at = {}; float P = 0, ang = 0, walked = 0; int touching = 0; unsigned rs = 1;
     float rnd() { rs = rs * 1664525u + 1013904223u; return ((rs >> 8) & 0xffff) / 65536.0f; }
-    static bool has(int t) { return t <= T_MOP; }
+    static bool has(int t) { return t <= T_MOP; } float made = 0; // the grid these hairs were made for
     void make(int t, float r) {
-        if (t == tool && fabsf(r - R) < .01f) return; tool = t; R = r; rs = 4242 + t * 77; const HairKind& K = HAIR[t]; const float asp = TOOL[t].aspect; bool flat = asp < 1; int n = (int)(clampv(flat ? K.per * R : K.per * R * R, K.lo, K.hi) * more()); h.assign(n, H()); len_ = tmin(K.length * R, 230.0f);
+        if (t == tool && fabsf(r - R) < .01f && made == g_Z) return; made = g_Z; tool = t; R = r; rs = 4242 + t * 77; const HairKind& K = HAIR[t]; const float asp = TOOL[t].aspect; bool flat = asp < 1; int n = (int)(clampv(flat ? K.per * R : K.per * R * R, K.lo, K.hi) * more()); n = tmin(n, MAXN); h.assign(n, H()); len_ = tmin(K.length * R, 230.0f);
         int nc = tmax(5, t == T_FAN ? 13 : (int)(n / (11 * more()))); std::vector<v2> c(nc); std::vector<float> ct(nc); auto spot = [&]() { if (flat) { v2 q = { rnd() * 2 - 1, rnd() * 2 - 1 }; if (t == T_FILBERT) q.y *= sqrtf(tmax(0.0f, 1 - q.x * q.x * .8f)); q.y *= asp; return q; } float a = rnd() * 6.2832f, m = sqrtf(rnd()); return v2{ cosf(a) * m, sinf(a) * m }; };
         for (int i = 0; i < nc; i++) { c[i] = spot(); if (t == T_FAN) c[i].x = (i + .5f + (rnd() - .5f) * .7f) / nc * 2 - 1; ct[i] = rnd(); }
         for (auto& q : h) {
@@ -50,7 +50,7 @@ struct Hairs {
             float b = len_ * tmin(.8f, .72f * sqrtf(d) * (1.25f - stiff)) * (.82f + .36f * q.r2); if (!q.on) { v2 o = r - at; float l = len(o); q.T = r + lag * (.8f + .4f * q.r2) + (l > .1f ? o * (b * .12f / l) : v2{}); q.on = true; }
             v2 e = q.T - r; float l = len(e); if (l > b) q.T = r + e * (b / l); sum = sum + (q.T - r); touching++;
         }
-        if (!touching) return 0; v2 mean = sum * (1.0f / touching); lag = land ? mean : lag + (mean - lag) * tmin(1.0f, .15f + travel * .12f); v2 org = { floorf(c.x * g_Z) / g_Z, floorf(c.y * g_Z) / g_Z }; auto fx = [](float x) { return (int16_t)clampv(x * 64, -32000.0f, 32000.0f); };
+        if (!touching) return 0; v2 mean = sum * (1.0f / touching); lag = land ? mean : lag + (mean - lag) * tmin(1.0f, .15f + travel * .12f); v2 org = { floorf(c.x * g_Z) / g_Z, floorf(c.y * g_Z) / g_Z }; const float fine = g_Z > 4.5f ? 256.0f : 64.0f; auto fx = [&](float x) { return (int16_t)clampv(x * fine, -32000.0f, 32000.0f); };
         for (auto& q : h) if (q.on) {
             v2 r = q.r, t = q.T - lag, e = r - q.T; float l = len(e), th = lift(q.thr, q.u), d = (P - th) / (1 - th), laid = tmin(1.2f, R * .2f) + len_ * d * .30f * (1.3f - stiff); if (l < .5f) { e = r - at; l = len(e) + 1e-3f; } e = e * (laid / l);
             // a hair is never quite straight, so its track wanders a little as it goes

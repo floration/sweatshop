@@ -1,18 +1,30 @@
 ggcanvas
 ========
-A paint and canvas simulator for Windows. Every spot of the canvas (0.1 mm wide) holds real amounts of 16 pigments, water,
+A paint and canvas simulator for Windows. Every spot of the canvas (0.5 to 0.01 mm wide) holds real amounts of 16 pigments, water,
 turpentine, oil, acrylic and gum, and those are what flow, mix, dry and get lit. There are no preset "watercolor effects".
 
 Run ggcanvas_prebuilt.exe, or build it yourself. Needs a graphics card with Vulkan 1.3.
 
 RESOLUTION
-  The canvas is 4096 x 2304 cells (with the palette), 0.1 mm each, and a painting is saved as a PNG of up to 3072 x 2304.
-  That takes 1.3 GB of graphics memory, plus 1 GB for each step of undo. Cards with less than 6 GB, and graphics built into the
-  processor, get the coarse grid instead: 0.2 mm cells, a quarter of the memory and work. You can choose yourself:
-    ggcanvas_prebuilt.exe --coarse     if a wet canvas stutters
-    ggcanvas_prebuilt.exe --fine       to try the fine grid anyway
-  Paintings open on either grid, and so do those saved by earlier versions, but opening an old one adds no detail to it.
-  Paint behaves nearly the same on both. Thin paint runs somewhat further down a tilted canvas on the fine one.
+  The Resolution slider, bottom left, sets the size of one cell of the simulation: 0.5, 0.4, 0.3, 0.2, 0.15, 0.1, 0.075, 0.05,
+  0.04, 0.03, 0.02, 0.015 or 0.01 mm. It is also on the New canvas page, which shows what each one takes.
+  It starts at 0.1 mm, or at 0.2 mm on cards with less than 6 GB and graphics built into the processor.
+
+  Halving the cell size takes four times the memory. A full sheet of 307 x 230 mm at 0.01 mm would need over 100 GB. So when the
+  card has no room for all of it, you get a smaller piece of canvas. On a 24 GB card:
+    0.05 mm and up   full sheet
+    0.04 mm          about 246 x 184 mm
+    0.02 mm          about 123 x 92 mm
+    0.01 mm          about 61 x 46 mm
+  The painting moves along when the sheet keeps its size (this clears undo). When it would shrink, a new canvas is offered
+  instead. Going coarser loses detail for good, and going finer adds none to what is already painted.
+  Very fine cells also limit the brush: up to 49 mm wide at 0.05 mm, 16 mm at 0.02 mm, 8 mm at 0.01 mm. In return, brushes can be
+  as thin as 0.3 mm at 0.05 mm and below.
+
+  When more paint is wet than the card can handle in a frame, parts of the canvas take turns, each making up for the time it
+  missed. Paint behaves much the same at every size, but how far thin paint runs down a tilted canvas differs.
+  From the command line: ggcanvas_prebuilt.exe --res=0.05  (--coarse is 0.2, --fine is 0.1)
+  Paintings open at any resolution, those from earlier versions too. This version's files do not open in older versions.
 
 CONTROLS
   Left drag              paint, on the canvas or on the glass palette (pen pressure works)
@@ -59,7 +71,8 @@ HOW FAR TO TRUST IT
   The pigment curves were fitted by hand to how each pigment is known to look, not measured from samples. Each hair
   bends by a simple rule, not a full elastic rod, hairs do not push each other aside, and a big brush has fewer of them than
   a real one. Paint sits in the brush as a whole, not on each hair. Knife, sponge and rag are still fixed shapes. Where beads and runs start is seeded at random spots. The
-  drying times are typical ones for normal room air. Your picture is one size of grid, so detail under 0.1 mm is not there.
+  drying times are typical ones for normal room air. Your picture is one size of grid, so detail smaller than a
+  cell is not there. At 0.01 mm a cell is finer than a hair, but the hairs are still drawn as simple strands.
 
 BUILDING
   build.bat needs Visual Studio Build Tools (or g++). With the Vulkan SDK installed it also recompiles the shaders in
@@ -67,7 +80,7 @@ BUILDING
   If obj\autotest exists, the build also runs the self-test in a hidden window: it paints known things and measures them
   (paint conserved, drying times, mixing, beading, dry brush and so on). Pictures and a log land in test_results\.
 
-  "only 8 9" in that file runs just those groups. The word demo paints the mountain landscape in src\demo.h instead: a few
+  "only 8 9" in that file runs just those groups; hundreds stand for other resolutions (616 is group 16 at 0.01 mm). The word demo paints the mountain landscape in src\demo.h instead: a few
   thousand scripted strokes with the program's own brushes, saved as paintings\happy_little_trees_fine.ggcanvas.
 
   src\paint.h       pigments, paints, surfaces, tools, lamps: the numbers to play with

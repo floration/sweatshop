@@ -19,10 +19,11 @@ float runSite(vec2 p) {
     return m;
 }
 // pc.a: seconds this pass stands for, share of a full downhill step; pc.i: tile list offset, axis, parity, seed; pc.j.x: stride.
-// Paint can only move one pair per pass, which on a fine grid would make everything sluggish. So most passes pair cells one
-// whole unit apart (stride Z) and carry paint as far as it really goes; the others pair direct neighbours and sort out the detail.
+// Paint can only move one pair per pass, which on a fine grid would make everything sluggish. So most passes pair cells about one
+// whole unit apart (the power of two nearest Z) and carry paint as far as it really goes; the others halve that distance again and
+// again, down to direct neighbours, and sort out the detail.
 void main() {
-    uint t = tiles[pc.i.x + int(gl_WorkGroupID.x)]; ivec2 tc = ivec2(t & 0xffffu, t >> 16), o = tc * 64 * ZI; int sd = pc.j.x; float dr = float(sd) / Z;
+    uint t = tiles[pc.i.x + int(gl_WorkGroupID.x)]; ivec2 tc = ivec2(t & 0xffffu, t >> 16), o = tc * TC; int sd = pc.j.x; float dr = float(sd) / Z;
     ivec2 q = ivec2(gl_WorkGroupID.zy * 8u + gl_LocalInvocationID.xy); q.x = (q.x / sd) * 2 * sd + q.x % sd + pc.i.z * sd;
     ivec2 a = o + (pc.i.y == 0 ? q : q.yx), b = a + (pc.i.y == 0 ? ivec2(sd, 0) : ivec2(0, sd));
     int r = region(a); if (r < 0 || region(b) != r) return; seed(a, pc.i.w);
@@ -39,7 +40,7 @@ void main() {
         if (abs(f) > 0.002) {
             // in unsized paper the ink itself rides along between the fibres
             float ride = clamp(g.sup[r * 2 + 1].w * 0.35, 0.0, 1.0) * abs(f) / max(f > 0.0 ? DA.y : DB.y, 0.05);
-            if (ride > 0.002) { ivec2 s = f > 0.0 ? a : b, d2 = f > 0.0 ? b : a; for (int l = 0; l < 6; l++) { vec4 u = cl(s, l), m = u * ride; if (any(greaterThan(m, vec4(0)))) { cs(s, l, u - m); cs(d2, l, cl(d2, l) + m); } } A0 = cl(a, L_F0); A1 = cl(a, L_F1); B0 = cl(b, L_F0); B1 = cl(b, L_F1); ha = wetH(A0, A1); hb = wetH(B0, B1); }
+            if (ride > 0.002) { ivec2 s = f > 0.0 ? a : b, d2 = f > 0.0 ? b : a; for (int l = 0; l < 6; l++) { if (l < 4 && !USED(l)) continue; vec4 u = cl(s, l), m = u * ride; if (any(greaterThan(m, vec4(0)))) { cs(s, l, u - m); cs(d2, l, cl(d2, l) + m); } } A0 = cl(a, L_F0); A1 = cl(a, L_F1); B0 = cl(b, L_F0); B1 = cl(b, L_F1); ha = wetH(A0, A1); hb = wetH(B0, B1); }
             DA.y -= f; DB.y += f; cs(a, L_DF, DA); cs(b, L_DF, DB); moved = moved || abs(f) > 0.02;
         }
     }
@@ -88,9 +89,9 @@ void main() {
         float so = min(wa + A0.y / (ha + 1e-3), wb + B0.y / (hb + 1e-3)); if (hr > 4.0 && so > 0.55 && mix_ == 0.0) mix_ = min(0.2, dt * 0.06 / (0.04 * dr * dr)) * so * so;
         if (f > 0.0 || mix_ > 1e-6) {
             float x = mix_ * min(ha, hb), fa = (ab ? f : 0.0) + x / max(ha, 1e-3), fb = (ab ? 0.0 : f) + x / max(hb, 1e-3);
-            for (int l = 0; l < 6; l++) { vec4 u = cl(a, l), v = cl(b, l), m = u * fa - v * fb; if (any(notEqual(m, vec4(0)))) { cs(a, l, u - m); cs(b, l, v + m); } }
+            for (int l = 0; l < 6; l++) { if (l < 4 && !USED(l)) continue; vec4 u = l == 4 ? A0 : l == 5 ? A1 : cl(a, l), v = l == 4 ? B0 : l == 5 ? B1 : cl(b, l), m = u * fa - v * fb; if (any(notEqual(m, vec4(0)))) { cs(a, l, u - m); cs(b, l, v + m); } }
             moved = moved || vol > 0.03;
         }
     }
-    if (moved) atomicOr(stat[tc.y * 32 + tc.x], 2u);
+    if (moved) atomicOr(stat[32 + tc.y * g.use.y + tc.x], 2u);
 }

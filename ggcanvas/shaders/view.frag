@@ -5,12 +5,16 @@ layout(binding = 7) uniform sampler2D surf;
 layout(binding = 8) uniform sampler2D hgt;
 layout(location = 0) out vec4 o;
 layout(push_constant) uniform PC { vec4 a; } pc;
-#define SZ (vec2(2048.0, 1152.0) * Z)
-float H(vec2 c, vec4 lim) { return textureLod(hgt, clamp(c, lim.xy + 0.5, lim.zw - 0.5) / SZ, 0.0).x; }
+#define SZ g.grid.zw
+// Seen from far off, a pixel covers many cells of a very fine grid; then smaller copies of the picture are looked at (lod).
+float lod = 0.0, big = 1.0;
+float H(vec2 c, vec4 lim) { return textureLod(hgt, clamp(c, lim.xy + 0.5 * big, lim.zw - 0.5 * big) / SZ, lod).x; }
 vec3 shade(vec2 c, int r) {
-    vec4 lim = vec4(g.reg[r]); c = clamp(c, lim.xy + 0.5, lim.zw - 0.5);
-    vec4 s = textureLod(surf, c / SZ, 0.0), hh = textureLod(hgt, c / SZ, 0.0);
-    vec2 sl = vec2(H(c + vec2(0.8, 0), lim) - H(c - vec2(0.8, 0), lim), H(c + vec2(0, 0.8), lim) - H(c - vec2(0, 0.8), lim)) / (1.6 * CELL_UM);
+    vec4 lim = vec4(g.reg[r]); c = clamp(c, lim.xy + 0.5 * big, lim.zw - 0.5 * big);
+    vec4 s = textureLod(surf, c / SZ, lod), hh = textureLod(hgt, c / SZ, lod);
+    // light wanders a little inside the paint before it comes back out, so the very finest relief is softened
+    float e = max(0.8, 0.4 * sqrt(2.0 * Z)); if (lod > 0.0) e = max(e, 0.8 * big);
+    vec2 sl = vec2(H(c + vec2(e, 0), lim) - H(c - vec2(e, 0), lim), H(c + vec2(0, e), lim) - H(c - vec2(0, e), lim)) / (2.0 * e * CELL_UM);
     vec3 n = normalize(vec3(-sl, 1.0)), L = g.light.xyz;
     float lit = max(dot(n, L), 0.0) / L.z, sh = 1.0, lx = length(L.xy);
     if (lx > 0.05) { vec2 d = L.xy / lx; float rise = L.z / lx * CELL_UM; for (int i = 1; i <= 12; i++) { float t = Z * 11.0 * pow(float(i) / 12.0, 1.3); sh = min(sh, 1.0 - clamp((H(c + d * t, lim) - hh.x - t * rise) / 60.0, 0.0, 1.0)); } }
@@ -24,9 +28,9 @@ vec3 shade(vec2 c, int r) {
     return col;
 }
 vec3 area(vec2 c, int r, float px) {
-    if (px < 1.15) return shade(c, r);
+    lod = 0.0; big = 1.0; if (px < 1.15) return shade(c, r);
     // enough samples that no cell under the pixel is skipped
-    int n = clamp(int(ceil(px / 1.7)), 2, 4); vec3 s = vec3(0); for (int i = 0; i < n * n; i++) s += shade(c + ((vec2(i % n, i / n) + 0.5) / float(n) - 0.5) * px, r); return s / float(n * n);
+    int n = clamp(int(ceil(px / 1.7)), 2, 4); if (g.use.z > 0 && px > 3.4) { n = 2; lod = min(log2(px / 2.0), 4.0); big = exp2(ceil(lod)); } vec3 s = vec3(0); for (int i = 0; i < n * n; i++) s += shade(c + ((vec2(i % n, i / n) + 0.5) / float(n) - 0.5) * px, r); return s / float(n * n);
 }
 void main() {
     vec2 p = gl_FragCoord.xy; vec3 col; bool full = pc.a.x > 0.5;
@@ -35,7 +39,7 @@ void main() {
         vec2 c = (p - g.cv.yz) / g.cv.x, e = vec2(g.reg[0].zw - g.reg[0].xy) / Z, q = (p - g.pv.yz) / g.pv.x, pe = vec2(g.reg[1].zw - g.reg[1].xy) / Z;
         // neutral grey wall, the colour painters pick so it does not fool the eye
         col = vec3(0.165, 0.163, 0.16) * (1.0 - 0.25 * length(p / g.scr.xy - vec2(0.45, 0.4)));
-        vec2 d = max(abs(c - e * 0.5 - vec2(10.0, 14.0) * 1.2) - e * 0.5, 0.0); col *= 1.0 - 0.55 * exp(-length(d) / 26.0);
+        float f = pe.x / 512.0; vec2 d = max(abs(c - e * 0.5 - vec2(10.0, 14.0) * 1.2 * f) - e * 0.5, 0.0); col *= 1.0 - 0.55 * exp(-length(d) / (26.0 * f));
         if (all(greaterThanEqual(c, vec2(0))) && all(lessThan(c, e))) col = area(c * Z + vec2(g.reg[0].xy), 0, Z / g.cv.x);
         if (all(greaterThanEqual(q, vec2(0))) && all(lessThan(q, pe))) col = area(q * Z + vec2(g.reg[1].xy), 1, Z / g.pv.x);
     }

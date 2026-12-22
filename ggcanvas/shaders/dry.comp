@@ -26,7 +26,7 @@ float crackLine(vec2 p) {
     return d2 - d1;
 }
 void main() {
-    uint t = tiles[pc.i.x + int(gl_WorkGroupID.x)]; ivec2 tc = ivec2(t & 0xffffu, t >> 16), p = tc * 64 * ZI + ivec2(gl_WorkGroupID.yz * 8u + gl_LocalInvocationID.xy);
+    uint t = tiles[pc.i.x + int(gl_WorkGroupID.x)]; ivec2 tc = ivec2(t & 0xffffu, t >> 16), p = tc * TC + ivec2(gl_WorkGroupID.yz * 8u + gl_LocalInvocationID.xy);
     int r = region(p); if (r < 0) return; seed(p, pc.i.w);
     vec4 a = cl(p, L_F0), b = cl(p, L_F1), df = cl(p, L_DF); float h = wetH(a, b), dt = pc.a.x;
     if (h <= 0.0 && df.y <= 0.0) return;
@@ -43,7 +43,7 @@ void main() {
 
     // evaporation: solids slow it down, and the thin rim of a puddle loses water fastest, which pulls pigment outward
     h = wetH(a, b); float vol = (a.x + a.y) / max(h, 1e-3), slow = mix(0.25, 1.0, vol), rim = 0.0;
-    if (h > 0.5 && a.x > 0.0) for (int k = 0; k < 3; k++) { int s = (k * 2 + 1) * ZI; float w = 1.0 / float(k + 1); rim += w * (float(imageLoad(HGT, p + ivec2(s, 0)).y < 0.5) + float(imageLoad(HGT, p - ivec2(s, 0)).y < 0.5) + float(imageLoad(HGT, p + ivec2(0, s)).y < 0.5) + float(imageLoad(HGT, p - ivec2(0, s)).y < 0.5)); }
+    if (h > 0.5 && a.x > 0.0) for (int k = 0; k < 3; k++) { int s = max(1, int(round(float(k * 2 + 1) * Z))); float w = 1.0 / float(k + 1); rim += w * (float(imageLoad(HGT, p + ivec2(s, 0)).y < 0.5) + float(imageLoad(HGT, p - ivec2(s, 0)).y < 0.5) + float(imageLoad(HGT, p + ivec2(0, s)).y < 0.5) + float(imageLoad(HGT, p - ivec2(0, s)).y < 0.5)); }
     a.x -= sto(a.x, 0.15 * air * dt * slow * (1.0 + rim * 3.0), n2);
     a.y -= sto(a.y, 0.2 * air * dt * slow, n0);
     if (df.y > 0.0) df.y -= sto(df.y, 0.05 * dt * (1.0 - smoothstep(1.0, 10.0, h) * 0.8), n1);
@@ -51,12 +51,12 @@ void main() {
     h = wetH(a, b);
 
     if (h > 0.0) {
-        for (int i = 0; i < 4; i++) P[i] = cl(p, L_P + i);
-        for (int i = 0; i < 4; i++) D[i] = cl(p, L_D + i);
+        for (int i = 0; i < 4; i++) P[i] = USED(i) ? cl(p, L_P + i) : vec4(0);
+        for (int i = 0; i < 4; i++) D[i] = USED(i) && (df.w > 0.0) ? cl(p, L_D + i) : vec4(0);
         float wf = a.x / max(h, 1e-3), phi = b.z / max(h, 1e-3);
         // grains sink through watery paint at their Stokes speed and roll into the hollows; staining ones grab the fibres anywhere
         if (wf > 0.5 && a.x > 1.0) {
-            int z = ZI; float mean = 0.25 * (cl(p + ivec2(3, 1) * z, L_BASE).x + cl(p + ivec2(-3, -1) * z, L_BASE).x + cl(p + ivec2(-1, 3) * z, L_BASE).x + cl(p + ivec2(1, -3) * z, L_BASE).x);
+            ivec2 z = ivec2(round(vec2(3, 1) * Z)), y = ivec2(-z.y, z.x); float mean = 0.25 * (cl(p + z, L_BASE).x + cl(p - z, L_BASE).x + cl(p + y, L_BASE).x + cl(p - y, L_BASE).x);
             float rel = (base.x - mean) / max(g.sup[r * 2].w, 8.0), valley = exp(clamp(-rel * 7.0, -3.5, 1.5));
             float hind = clamp(1.0 - phi / 0.12, 0.0, 1.0) * smoothstep(0.5, 0.8, wf), wet = smoothstep(3.0, 40.0, a.x);
             for (int i = 0; i < 16; i++) {
@@ -103,9 +103,9 @@ void main() {
     }
     if (h > 0.0 || pig) { cs(p, L_F0, a); cs(p, L_F1, b); }
     cs(p, L_DF, df);
-    if (pig) for (int i = 0; i < 4; i++) cs(p, L_P + i, P[i]);
-    if (dep) for (int i = 0; i < 4; i++) cs(p, L_D + i, D[i]);
+    if (pig) for (int i = 0; i < 4; i++) if (USED(i)) cs(p, L_P + i, P[i]);
+    if (dep) for (int i = 0; i < 4; i++) if (USED(i)) cs(p, L_D + i, D[i]);
     if (curedNow) { cs(p, L_BASE, base); cs(p, L_R, r0); cs(p, L_R + 1, r1); }
     uint fl = (h > 0.0 || df.y > 0.0 ? 1u : 0u) | (a.x > 0.5 || a.y > 0.5 || df.y > 0.3 ? 4u : 0u);
-    if (fl != 0u) atomicOr(stat[tc.y * 32 + tc.x], fl);
+    if (fl != 0u) atomicOr(stat[32 + tc.y * g.use.y + tc.x], fl);
 }
