@@ -10,12 +10,26 @@ import { vmPrepare, vmPose } from './viewmodel.js';
 function setProgress(v, text) { $('prog').value = v; if (text !== undefined) $('progText').textContent = text; }
 const mkCanvas = (w, h) => { const cv = document.createElement('canvas'); cv.width = w; cv.height = h; return cv; };
 
+// A rendered frame waiting to be written: { img, x, y, w, h } = an image at (x, y) of a w x h frame.
+const whole = img => ({ img, x: 0, y: 0, w: img.width, h: img.height });
+// Viewmodels are mostly empty screen. Keeping only the used part makes long bakes at 1080p and up fit in memory.
+function pack(img) {
+  const b = pixelBounds([whole(img)], 1, 0) || { x: 0, y: 0, w: 1, h: 1 }, out = new ImageData(b.w, b.h), W = img.width;
+  for (let y = 0; y < b.h; y++) { const s = ((b.y + y) * W + b.x) * 4; out.data.set(img.data.subarray(s, s + b.w * 4), y * b.w * 4); }
+  return { img: out, x: b.x, y: b.y, w: W, h: img.height };
+}
+function unpack(p) {
+  if (p.img.width === p.w && p.img.height === p.h) return p.img;
+  const out = new ImageData(p.w, p.h), n = p.img.width * 4;
+  for (let y = 0; y < p.img.height; y++) out.data.set(p.img.data.subarray(y * n, (y + 1) * n), ((p.y + y) * p.w + p.x) * 4);
+  return out;
+}
 // smallest box (in art pixels) holding every visible pixel of the given frames
-function pixelBounds(images, alphaMin, grow) {
+function pixelBounds(packs, alphaMin, grow) {
   let x0 = Infinity, y0 = Infinity, x1 = -1, y1 = -1, W = 0, H = 0;
-  for (const im of images) {
-    const w = im.width, h = im.height, d = im.data; W = w; H = h;
-    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (d[(y * w + x) * 4 + 3] >= alphaMin) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+  for (const p of packs) {
+    const w = p.img.width, h = p.img.height, d = p.img.data; W = p.w; H = p.h;
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (d[(y * w + x) * 4 + 3] >= alphaMin) { const X = x + p.x, Y = y + p.y; if (X < x0) x0 = X; if (X > x1) x1 = X; if (Y < y0) y0 = Y; if (Y > y1) y1 = Y; }
   }
   if (x1 < 0) return null;
   x0 = Math.max(0, x0 - grow); y0 = Math.max(0, y0 - grow); x1 = Math.min(W - 1, x1 + grow); y1 = Math.min(H - 1, y1 + grow);
@@ -75,7 +89,7 @@ export async function bake(zip) {
           if (S.rootBone) S.rootBone.getWorldPosition(hip);
           for (let d = 0; d < c.dirs; d++) {
             const th = dirAngle(d, c);
-            bases[d][f] = renderBase(th, c);
+            bases[d][f] = (vm ? pack : whole)(renderBase(th, c));
             if (S.rootBone && !vm) {
               const ct = Math.cos(th), st = Math.sin(th), sx = hip.x * ct + hip.z * st, zr = -hip.x * st + hip.z * ct;
               hips[d][f] = { x: (L.px + sx / L.wpp) * c.ps, y: (L.py - (-zr * sp) / L.wpp) * c.ps };
@@ -91,7 +105,7 @@ export async function bake(zip) {
 
     // ---- shared palette
     if (c.palette) { setProgress(0.6, 'Building palette ...'); await yieldUI(); }
-    const pal = makePalette(c, R.flatMap(r => r.bases.flat()), 200000);
+    const pal = makePalette(c, R.flatMap(r => r.bases.flat().map(p => p.img)), 200000);
 
     // ---- cell: the part of the frame that lands in the sheet (all of it, unless a viewmodel is trimmed)
     const full = { x: 0, y: 0, w: c.w, h: c.h };
@@ -140,7 +154,7 @@ export async function bake(zip) {
     let doneB = 0;
     for (const r of R) {
       const { a, L, ts, cell } = r, N = ts.length;
-      const cols = vm ? Math.min(N, c.cols || Math.max(1, Math.floor(4096 / cell.w))) : N, rows = vm ? Math.ceil(N / cols) : c.dirs;
+      const cols = vm ? Math.min(N, c.cols || Math.max(1, Math.floor(4096 / cell.w), Math.ceil(N * cell.h / 16384))) : N, rows = vm ? Math.ceil(N / cols) : c.dirs;
       const sheet = mkCanvas(cols * cell.w, rows * cell.h), sx = sheet.getContext('2d');
       const pivot = { x: L.pivotX - cell.x, y: L.pivotY - cell.y };
       const am = { name: a.name, sheet: `${a.slug}.png`, loop: a.loop, rootMotion: a.mode === 'auto' ? autoMode(a) : a.mode, frameCount: N, directionCount: c.dirs,
@@ -161,7 +175,7 @@ export async function bake(zip) {
         gx.fillStyle = '#2a2a33'; gx.fillRect(0, 0, gcv.width, gcv.height);
         gx.imageSmoothingEnabled = !c.pixel;
         for (let d = 0; d < c.dirs; d++) {
-          const fin = finishFrame(r.bases[d][f], pal, c);
+          const fin = finishFrame(unpack(r.bases[d][f]), pal, c);
           const X = (vm ? f % cols : f) * cell.w, Y = (vm ? Math.floor(f / cols) : d) * cell.h;
           sx.drawImage(fin.canvas, cell.x, cell.y, cell.w, cell.h, X, Y, cell.w, cell.h);
           const file = `frames/${a.slug}/${vm ? a.slug : DIRN[d]}_${pad3(f)}.png`;

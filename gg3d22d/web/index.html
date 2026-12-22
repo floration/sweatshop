@@ -102,6 +102,18 @@
 
 <!-- ============ MIDDLE: preview and animations ============ -->
 <main>
+  <div class="bar only-vm" id="resBar">
+    <label for="vmPreset"><b>Game res</b></label>
+    <select id="vmPreset" data-nosave><option value="">Custom</option>
+      <optgroup label="4:3"><option>320x200</option><option>320x240</option><option>512x384</option><option>640x400</option><option>640x480</option><option>800x600</option><option>1024x768</option><option>1280x960</option><option>1600x1200</option></optgroup>
+      <optgroup label="16:9"><option>320x180</option><option>480x270</option><option>640x360</option><option>960x540</option><option>1280x720</option><option>1600x900</option><option>1920x1080</option><option>2560x1440</option><option>3840x2160</option></optgroup>
+      <optgroup label="16:10"><option>1280x800</option><option>1680x1050</option><option>1920x1200</option></optgroup>
+      <optgroup label="Ultrawide"><option>2560x1080</option><option>3440x1440</option></optgroup>
+    </select>
+    <input type="number" id="vmW" class="short" value="640" min="16" max="3840" title="Width"><span class="hint">x</span><input type="number" id="vmH" class="short" value="480" min="16" max="3840" title="Height">
+    <label>Pixels <select id="vmAspect"><option value="sq">Square</option><option value="43">Stretched to 4:3</option></select></label>
+    <span class="hint" id="resHint" title="FOV, gun placement and muzzle nudge are remembered for each game res until you load another model">Each res keeps its own placement</span>
+  </div>
   <div id="viewWrap"><canvas id="view"></canvas><div id="viewMsg"></div></div>
   <div class="bar" id="transport">
     <select id="pvAnim" data-nosave></select>
@@ -130,9 +142,6 @@
   <h2>Look</h2>
   <details open><summary>Canvas</summary>
     <div class="row only-main"><label for="res">Sprite size</label><select id="res"><option>64</option><option selected>128</option><option>256</option><option>512</option></select></div>
-    <div class="row only-vm"><label for="vmPreset">Game screen</label><select id="vmPreset" data-nosave><option value="">Custom</option><option>320x200</option><option>320x240</option><option>512x384</option><option>640x400</option><option>640x480</option><option>800x600</option><option>640x360</option><option>1280x720</option></select></div>
-    <div class="row only-vm"><label>Width, height</label><input type="number" id="vmW" value="640" min="16" max="2048"><input type="number" id="vmH" value="480" min="16" max="2048"></div>
-    <div class="row only-vm"><label for="vmAspect">Pixels</label><select id="vmAspect"><option value="sq">Square</option><option value="43">Stretched to 4:3</option></select></div>
     <div class="row"><label for="ss">Supersampling</label><select id="ss"><option value="1">1x</option><option value="2">2x</option><option value="4" selected>4x</option></select></div>
   </details>
   <details open><summary>Shading &amp; light</summary>

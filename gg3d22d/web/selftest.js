@@ -20,6 +20,32 @@ const refused = async p => { try { await api('write?path=' + encodeURIComponent(
 const uiFits = () => { for (const id of ['left', 'right']) ok($(id).scrollWidth <= $(id).clientWidth, `ui: ${S.id} tab, ${id} panel has no sideways overflow`); };
 
 const PARTS = {
+  async res() { // the game resolution picker
+    await switchTab('vm'); await loadSample(); await settled();
+    const pick = async v => { await set('vmPreset', v); await wait(100); await settled(); };
+    ok($('vmPreset').value === '640x480', 'res: picker shows the current resolution'); await shot('ui_res_640x480');
+    await set('vmX', '10'); await pick('1920x1080');
+    const cv = S.P.finals[0]; ok(cv.width === 1920 && cv.height === 1080 && $('vmW').value === '1920', 'res: preview renders at the picked resolution');
+    ok($('vmX').value === '10', 'res: a new resolution starts from the current placement');
+    await set('vmX', '-12'); await set('vmY', '14'); await set('vmFov', '80'); uiFits(); await shot('ui_res_1920x1080'); const h = hash();
+    await pick('640x480'); ok($('vmX').value === '10' && $('vmXR').value === '10' && $('vmY').value === '0' && $('vmFov').value === '65', 'res: going back restores that placement');
+    await pick('1920x1080'); ok($('vmX').value === '-12' && $('vmY').value === '14' && $('vmFov').value === '80' && hash() === h, 'res: each resolution keeps its own placement');
+    $('vmW').value = '1000'; $('vmW').dispatchEvent(new Event('input')); $('vmW').dispatchEvent(new Event('change')); await wait(100); await settled();
+    ok($('vmPreset').value === '' && S.P.finals[0].width === 1000 && $('vmX').value === '-12', 'res: a typed size works');
+    await switchTab('main'); await switchTab('vm'); await pick('640x480'); ok($('vmX').value === '10', 'res: placements survive switching tabs');
+    const bad = []; for (const o of [...$('vmPreset').options]) if (o.value) { await pick(o.value); const f = S.P.finals[0]; if (`${f.width}x${f.height}` !== o.value || opaque().cover < 0.02 || $('vmPreset').value !== o.value) bad.push(o.value); }
+    ok(!bad.length, 'res: every listed resolution renders ' + bad.join(', '));
+    await loadSample(); await pick('640x480'); ok($('vmX').value === '0', 'res: a new model starts fresh');
+    await switchTab('main'); ok(!$('resBar').offsetParent && $('viewWrap').clientHeight > 200, 'res: the picker is only in the viewmodels tab');
+  },
+  async hd() { // speed and a full bake at 1080p
+    await switchTab('vm'); await loadSample(); await set('vmPreset', '1920x1080'); await wait(100); await settled();
+    let t = performance.now(); await settled(); const full = performance.now() - t;
+    S.P.playing = true; t = performance.now(); await settled(); const quick = performance.now() - t; S.P.playing = false; lines.push(`info  1080p preview: ${full.toFixed(0)} ms, ${quick.toFixed(0)} ms while moving`);
+    await set('charName', 'rifle_1080'); await set('wFrames', false); t = performance.now(); const r = await runBake(false);
+    ok(r && r.meta.settings.screenWidth === 1920 && r.meta.animations.length === 5 && inBounds(r.meta) && !r.meta.qc.errors.length, `res: 1080p bake (${((performance.now() - t) / 1000).toFixed(1)}s)`);
+    ok(r && r.meta.animations.every(a => a.frames.every(f => f.screenX >= 0 && f.screenX + f.w <= 1920 && f.screenY + f.h <= 1080)), 'res: 1080p cells stay on the screen');
+  },
   async look() { // the Settings window
     const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
     for (const [id, t] of Object.entries(THEMES)) {

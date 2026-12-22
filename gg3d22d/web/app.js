@@ -36,6 +36,15 @@ function syncUI() {
 }
 const writeAll = v => { for (const e of controls) if (v[e.id] !== undefined) writeCtl(e, v[e.id]); syncUI(); };
 const setCtl = (id, v) => { writeCtl($(id), v); syncUI(); };
+// Every game resolution keeps its own view of the gun. A resolution seen for the first time starts from the current one.
+const PLACE = ['vmFov', 'vmX', 'vmY', 'vmZ', 'vmRX', 'vmRY', 'vmRZ', 'vmScale', 'mzX', 'mzY'];
+const resKey = () => `${$('vmW').value}x${$('vmH').value} ${$('vmAspect').value}`;
+function resChanged() {
+  const key = resKey(); if (key === S.resKey) return;
+  S.places.set(S.resKey, PLACE.map(id => $(id).value)); S.resKey = key;
+  const p = S.places.get(key); if (p) PLACE.forEach((id, i) => { $(id).value = p[i]; });
+  onSetting();
+}
 let saveT = 0;
 function saveSoon() {
   clearTimeout(saveT); saveT = setTimeout(() => {
@@ -58,7 +67,7 @@ function showTab() {
   document.querySelectorAll('.tab').forEach(b => { b.classList.toggle('on', b.dataset.ws === S.id); });
   $('tagline').textContent = TAGLINE[S.id];
   $('modelInfo').textContent = S.info; $('pvLabel').textContent = ''; $('pvFrame').max = $('pvFrame').value = 0; $('play').textContent = 'Play';
-  fillNodes(); writeAll(S.values); refreshParts(); refreshAnimUI(); showEmpty(); paintView(); requestPreview();
+  fillNodes(); writeAll(S.values); S.resKey = resKey(); refreshParts(); refreshAnimUI(); showEmpty(); paintView(); requestPreview();
 }
 const showEmpty = () => { $('viewMsg').textContent = S.model ? '' : S.id === 'vm' ? 'Load first-person arms, a gun, or a whole character.\nOr press "Load sample rifle" to look around.' : 'Load a base model to begin.\nYou can also drop files anywhere in this window.'; };
 document.querySelectorAll('.tab').forEach(b => { b.onclick = () => switchTab(b.dataset.ws); });
@@ -130,6 +139,7 @@ function installBase(obj, clips, fileName) {
   if (!n.skinned && S.id === 'main') log('No skinned mesh found: animations will only move rigid parts.', 'warn');
   fillNodes();
   if (S.id === 'vm') {
+    S.places.clear(); S.resKey = resKey();
     const g = vmGuess();
     setCtl('vmCam', g.cam); setCtl('vmHideCam', g.isHead); setCtl('vmFollow', g.isHead ? 'pos' : g.cam ? 'full' : 'none');
     setCtl('mzNode', g.muzzle || (g.isHead ? 'none' : '')); setCtl('ejNode', g.eject); setCtl('wpNode', g.hand);
@@ -257,6 +267,7 @@ export async function settled() { await requestPreview(); while (pvBusy || pvDir
 async function drawPreview() {
   if (!S.model || flags.baking) { if (!S.model) { S.P.finals = null; paintView(); } return; }
   const P = S.P, c = cfg(); setupScene(c);
+  if (c.vm && (drag || P.playing) && c.w * c.h > 8e5) c.ss = 1; // stay responsive at big resolutions; full quality once it stops
   if (c.vm) vmPrepare(c); else vmHideFlash();
   const a = previewAnim();
   const fan = S.anims.filter(x => x.include); if (a && !fan.includes(a)) fan.push(a);
@@ -338,7 +349,7 @@ $('view').addEventListener('pointermove', e => {
   else { const k = vmScreenSpan(cfg()); nudge('vmX', dx * k * ($('vmMirror').checked ? -1 : 1)); nudge('vmY', -dy * k); }
   requestPreview(); saveSoon();
 });
-for (const t of ['pointerup', 'pointercancel']) $('view').addEventListener(t, () => { drag = null; });
+for (const t of ['pointerup', 'pointercancel']) $('view').addEventListener(t, () => { if (drag) { drag = null; requestPreview(); } });
 $('view').addEventListener('wheel', e => { if (S.id !== 'vm' || !S.vm) return; e.preventDefault(); nudge('vmZ', e.deltaY < 0 ? 2 : -2); requestPreview(); saveSoon(); }, { passive: false });
 
 // ---------------------------------------------------------------- animation table
@@ -397,13 +408,14 @@ addEventListener('drop', async e => {
 let deb = 0;
 const onSetting = () => { syncUI(); saveSoon(); clearTimeout(deb); deb = setTimeout(requestPreview, 60); };
 for (const [n, r] of PAIRS) $(r).addEventListener('input', () => { $(n).value = $(r).value; });
-$('vmPreset').addEventListener('input', () => { const [w, h] = $('vmPreset').value.split('x'); if (!h) return; $('vmW').value = w; $('vmH').value = h; $('vmAspect').value = h === '200' || h === '400' ? '43' : 'sq'; onSetting(); });
+$('vmPreset').addEventListener('input', () => { const [w, h] = $('vmPreset').value.split('x'); if (!h) return; $('vmW').value = w; $('vmH').value = h; $('vmAspect').value = h === '200' || h === '400' ? '43' : 'sq'; resChanged(); });
+for (const id of ['vmW', 'vmH', 'vmAspect']) $(id).addEventListener('change', resChanged); // once a typed number is done, not on every digit
 for (const e of controls) e.addEventListener('input', onSetting);
 document.querySelectorAll('.presets button').forEach(b => { b.onclick = () => { $('elev').value = b.dataset.e; onSetting(); }; });
 $('pvAnim').addEventListener('change', () => { S.P.anim = +$('pvAnim').value; S.P.frame = 0; requestPreview(); });
 $('pvFrame').addEventListener('input', () => { S.P.frame = +$('pvFrame').value; requestPreview(); });
 $('pvBg').addEventListener('input', paintView); $('pvGuides').addEventListener('input', paintView);
-$('play').onclick = () => { S.P.playing = !S.P.playing; $('play').textContent = S.P.playing ? 'Pause' : 'Play'; };
+$('play').onclick = () => { S.P.playing = !S.P.playing; $('play').textContent = S.P.playing ? 'Pause' : 'Play'; if (!S.P.playing) requestPreview(); };
 $('applyFps').onclick = () => { const fps = Math.max(1, +$('fps').value || 10); for (const a of S.anims) if (a.proc !== 'still') a.frames = Math.min(256, Math.max(1, Math.round(a.raw.duration * fps))); S.framingKey = ''; refreshAnimUI(); requestPreview(); };
 
 $('vmAuto').onclick = async () => { if (!S.model) return; await idle(); for (const id of ['vmRX', 'vmRY', 'vmRZ']) $(id).value = 0; $('vmScale').value = 1; place(); onSetting(); };

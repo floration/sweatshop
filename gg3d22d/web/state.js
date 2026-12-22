@@ -53,6 +53,7 @@ function makeWS(id) {
     height: 1, radius: 1, origMat: new Map(), matCache: new Map(), shadeKey: '', info: '',
     anims: [], animId: 0, curClip: null, curAction: null, extra: new Map(), framing: null, framingKey: '', poseTime: 0,
     collapse: new Set(), hideBones: new Set(), weapon: null, hold: null, weaponAuto: 1, weaponLen: 1, vm: null, vmKey: '',
+    places: new Map(), resKey: '', // viewmodels: gun placement per game resolution
     P: { playing: false, frame: 0, last: 0, finals: null, L: null, c: null },
   };
 }
@@ -76,7 +77,7 @@ export function cfg() {
     outDir: $('outDir').value.trim() || 'output', wFrames: $('wFrames').checked, wGifs: $('wGifs').checked, wContact: $('wContact').checked,
   };
   if (vm) Object.assign(c, {
-    screenW: clamp(num('vmW', 640) | 0, 16, 2048), screenH: clamp(num('vmH', 480) | 0, 16, 2048), stretch: $('vmAspect').value === '43',
+    screenW: clamp(num('vmW', 640) | 0, 16, 3840), screenH: clamp(num('vmH', 480) | 0, 16, 3840), stretch: $('vmAspect').value === '43',
     fov: clamp(num('vmFov', 65), 10, 140), near: clamp(num('vmNear', 1), 0.01, 50), camNode: $('vmCam').value, follow: $('vmFollow').value,
     fwd: $('vmFwd').value, up: $('vmUp').value, hideCam: $('vmHideCam').checked,
     ox: num('vmX'), oy: num('vmY'), oz: num('vmZ'), rx: num('vmRX'), ry: num('vmRY'), rz: num('vmRZ'), scale: Math.max(0.01, num('vmScale', 1)), mirror: $('vmMirror').checked,

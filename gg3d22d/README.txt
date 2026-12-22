@@ -52,7 +52,10 @@ Gun placement       offsets in % of gun size, pitch/yaw/roll, scale, left-handed
 Muzzle & shells     the muzzle is found by itself (barrel tip) or taken from an object in
                     the file. Muzzle flash can light the gun, or light it and draw a flash.
                     The Flash column sets how many frames of each animation get it.
-Canvas              game screen size, and "Stretched to 4:3" for 320x200-style pixels.
+Game res            above the preview: 320x200 up to 3840x2160, or type your own. "Stretched
+                    to 4:3" is for 320x200-style pixels. Each res keeps its own FOV, gun
+                    placement and muzzle nudge until another model is loaded. Bakes use the
+                    picked res; change the name between bakes to keep more than one.
 Sheet               keep full screen frames, or trim to the gun (per animation, or one box
                     for all). Frames wrap into rows; 0 columns = automatic.
 
@@ -93,7 +96,7 @@ chosen game screen. Frames with a baked flash have "muzzleFlash": true.
 BUILD
 -----
 build.bat finds Visual Studio (or its Build Tools), falls back to g++, builds gg3d22d.exe,
-runs the self test and copies the result to gg3d22d_prebuilt.exe. The test runs in five
+runs the self test and copies the result to gg3d22d_prebuilt.exe. The test runs in seven
 off-screen windows at once and leaves screenshots in test_results\. "build.bat notest"
 skips it.
 

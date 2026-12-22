@@ -156,4 +156,4 @@ function buildZip(files) {
 }
 const toBytes = async d => d instanceof Blob ? new Uint8Array(await d.arrayBuffer()) : typeof d === 'string' ? new TextEncoder().encode(d) : d;
 class ZipOut { constructor() { this.files = []; } async write(path, data) { this.files.push({ path, bytes: await toBytes(data) }); } }
-const canvasBlob = cv => new Promise(r => cv.toBlob(r, 'image/png'));
+const canvasBlob = cv => new Promise((r, no) => cv.toBlob(b => b ? r(b) : no(new Error(`a ${cv.width}x${cv.height} image is too large to save. Use fewer frames, a smaller game res, or trim empty space.`)), 'image/png'));
