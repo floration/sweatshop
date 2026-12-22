@@ -31,19 +31,23 @@ HOW IT WORKS
   Comb          liquid runs through, ice can't
   Pads          hold a door open; the green kind locks down for good
   Belts, ramps  push and slope
+  Magnets       pull or push liquid metal; ice doesn't feel them
+  Portals       come in pairs; most of a blob has to be on one to go through
+  Cracked floor holds for a moment once touched, then drops away
+  Shutters      open and close on a clock; blue and pink take turns
 
-  16 boards in 4 worlds: Cast, Pigment, Cryo, Alloy. Finish 3 boards in a
-  world to open the next.
+  64 boards in 8 worlds: Cast, Pigment, Cryo, Alloy, Flux, Warp, Brittle,
+  Pulse. Finish 3 boards in a world to open the next.
   Gold: under the gold time with at most 5% lost. Silver: within one and a
-  half times that, at most 20% lost. Bronze: finished. There are 14 trophies.
-  Progress is kept in mercury.sav.
+  half times that, at most 20% lost. Bronze: finished. There are 20 trophies.
+  Progress is kept in mercury.sav. Saves from the 16 board version still work.
 
 
 BUILDING
   Run build.bat. It finds Visual Studio Build Tools (or uses g++), compiles
   the shaders into src\spv when a shader compiler is around, builds
   mercury.exe, runs the self test and copies it to mercury_prebuilt.exe.
-  In the self test a bot has to finish all 16 boards, and a scripted player
+  In the self test a bot has to finish all 64 boards, and a scripted player
   goes through the menus.
   Create an empty file called shots.req first to also render pictures into
   shots\ without opening a window.

@@ -13,7 +13,7 @@ void main() {
     } else if (kind == 1) { // a side
         int ty = int(T.s.x); bool dark = ty == T_WALL || ty == T_POST; s.alb = dark ? vec3(0.022, 0.024, 0.030) : vec3(0.30, 0.31, 0.33); s.emi = vec3(0); s.gloss = 0.9; s.metal = 0; float h = p.y - c.r * 4 + 2; // c.r: this side's top edge
         if (dark) s.emi = u.thC.rgb * smoothstep(0.02, 0.0, abs(h + 0.10)) * 0.55; else { s.alb *= 0.7 + 0.3 * smoothstep(0.0, -0.05, h); s.emi = u.thC.rgb * smoothstep(0.012, 0.0, abs(h + 0.19)) * 0.8; }
-        if (ty == T_DOOR) { float w = (p.x + p.z + p.y) * 2; float q = smoothstep(0.1, 0.0, abs(fract(w) - 0.5) - 0.2); vec3 k = T.s.z < 0.5 ? vec3(1, .55, .05) : T.s.z < 1.5 ? vec3(.7, .3, 1) : vec3(.2, 1, .5); s.alb = mix(vec3(0.05), k * 0.7, q); s.emi = k * q * 0.25; }
+        if (ty == T_DOOR) { float w = (p.x + p.z + p.y) * 2; float q = smoothstep(0.1, 0.0, abs(fract(w) - 0.5) - 0.2); vec3 k = doorColor(T.s.z); s.alb = mix(vec3(0.05), k * 0.7, q); s.emi = k * q * 0.25; }
         n = normalize(n + vec3(0, 0.6, 0) * smoothstep(-0.03, 0.0, h));
     } else { s.alb = c.rgb; s.emi = c.rgb * c.a * 4; s.gloss = 0.8; s.metal = 1; } // metal fittings
     float ao = kind == 2 ? 0.9 : contact(p, n0), nl = dot(n0, u.sun.xyz), sh = nl > 0 ? shadow(p, n0, gl_FragCoord.xy) : 0; vec3 col = light(p, n, s.alb * (1 - s.metal * 0.7), sh, ao) + s.emi;

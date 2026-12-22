@@ -5,7 +5,8 @@ layout(std430, set = 0, binding = 0) readonly buffer UB { mat4 vp; mat4 rot; vec
 layout(std430, set = 0, binding = 1) readonly buffer TB { Tile t[]; } tb;
 layout(set = 0, binding = 2) uniform sampler2D blobTex;
 
-const int T_VOID = 0, T_FLOOR = 1, T_WALL = 2, T_POST = 3, T_GRATE = 4, T_COMB = 5, T_DYE = 6, T_WASH = 7, T_COLD = 8, T_HEAT = 9, T_PAD = 10, T_DOOR = 11, T_GATE = 12, T_BELT = 13, T_GOAL = 14, T_RAMP = 15;
+const int T_VOID = 0, T_FLOOR = 1, T_WALL = 2, T_POST = 3, T_GRATE = 4, T_COMB = 5, T_DYE = 6, T_WASH = 7, T_COLD = 8, T_HEAT = 9, T_PAD = 10, T_DOOR = 11, T_GATE = 12, T_BELT = 13, T_GOAL = 14, T_RAMP = 15, T_PORTAL = 16, T_MAGNET = 17, T_CRUMBLE = 18;
+vec3 doorColor(float id) { return id < 0.5 ? vec3(1, .55, .05) : id < 1.5 ? vec3(.7, .3, 1) : id < 2.5 ? vec3(.2, 1, .5) : id < 3.5 ? vec3(.25, .65, 1) : vec3(1, .28, .42); }   // 3 and 4 are the shutters
 const float PI = 3.14159265;
 
 float hash(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
@@ -93,7 +94,7 @@ Surf tileTop(Tile T, ivec2 c, vec2 f, int same, bool cheap) {
     float d = 9; if ((same & 1) == 0) d = min(d, f.y); if ((same & 2) == 0) d = min(d, 1 - f.x); if ((same & 4) == 0) d = min(d, 1 - f.y); if ((same & 8) == 0) d = min(d, f.x);
     vec2 w = vec2(c) + f;
     if (ty == T_WALL) { s.alb = vec3(0.022, 0.024, 0.030); s.gloss = 0.95; float wd = cheap ? 0.02 : max(0.02, fwidth(d) * 1.3), q = smoothstep(wd, 0.0, abs(d - 0.13)); s.emi = u.thC.rgb * q * 0.85 * (0.02 / wd * 0.6 + 0.4); }
-    else if (ty == T_DOOR) { s.alb = vec3(0.05); float q = smoothstep(0.1, 0.0, abs(fract((w.x + w.y) * 2.0) - 0.5) - 0.2); vec3 k = T.s.z < 0.5 ? vec3(1, .55, .05) : T.s.z < 1.5 ? vec3(.7, .3, 1) : vec3(.2, 1, .5); s.alb = mix(s.alb, k * 0.7, q); s.emi = k * q * 0.25; }
+    else if (ty == T_DOOR) { s.alb = vec3(0.05); float q = smoothstep(0.1, 0.0, abs(fract((w.x + w.y) * 2.0) - 0.5) - 0.2); vec3 k = doorColor(T.s.z); s.alb = mix(s.alb, k * 0.7, q); s.emi = k * q * 0.25; }
     else if (ty == T_DYE || ty == T_WASH) {
         vec3 k = ty == T_WASH ? vec3(.75, .9, 1) : maskColor(mask); float in1 = smoothstep(0.08, 0.10, d), rim = smoothstep(0.03, 0.0, abs(d - 0.09));
         float rip = sin(w.x * 7 + time * 1.6 + 1.6 * sin(w.y * 5 + time)) * sin(w.y * 8 - time * 1.3); if (ty == T_WASH) rip = sin(length(fract(w * 0.5) - 0.5) * 34 - time * 5) * 0.8;
@@ -103,7 +104,7 @@ Surf tileTop(Tile T, ivec2 c, vec2 f, int same, bool cheap) {
     else if (ty == T_HEAT) {
         float in1 = smoothstep(0.05, 0.08, d), cz = sin(w.y * PI * 8 + 1.5 * sin(w.x * PI)); float coil = smoothstep(0.35, 0.85, cz); float p = 0.8 + 0.2 * sin(time * 2.3 + w.x); s.alb = mix(s.alb, vec3(0.05, 0.04, 0.04), in1); s.emi = (vec3(1, .17, .015) * coil * 3.0 * p + vec3(1, .25, .03) * 0.10) * in1; s.gloss = mix(s.gloss, 0.4, in1); }
     else if (ty == T_PAD) {
-        vec3 k = T.s.z < 0.5 ? vec3(1, .55, .05) : T.s.z < 1.5 ? vec3(.7, .3, 1) : vec3(.2, 1, .5); float in1 = smoothstep(0.05, 0.07, d); float r1 = smoothstep(0.03, 0.0, abs(d - 0.17)); s.alb = mix(s.alb, vec3(0.09, 0.095, 0.10), in1); s.emi = k * (r1 * (0.7 + 2.0 * st) + in1 * 0.18 * st); }
+        vec3 k = doorColor(T.s.z); float in1 = smoothstep(0.05, 0.07, d); float r1 = smoothstep(0.03, 0.0, abs(d - 0.17)); s.alb = mix(s.alb, vec3(0.09, 0.095, 0.10), in1); s.emi = k * (r1 * (0.7 + 2.0 * st) + in1 * 0.18 * st); }
     else if (ty == T_BELT) {
         int di = int(T.s.z); vec2 q = di == 0 ? vec2(f.x, 1 - f.y) : di == 1 ? vec2(f.y, f.x) : di == 2 ? vec2(f.x, f.y) : vec2(f.y, 1 - f.x); float ch = fract(q.y * 2 - time * 3.0 + abs(q.x - 0.5) * 1.3); float a = smoothstep(0.0, 0.08, ch) * smoothstep(0.42, 0.34, ch) * smoothstep(0.48, 0.40, abs(q.x - 0.5)); s.alb = mix(vec3(0.07, 0.075, 0.085), u.thC.rgb, a * 0.6); s.emi = u.thC.rgb * a * 0.55; s.gloss = 0.55; }
     else if (ty == T_GATE) { vec3 k = maskColor(mask); s.alb = mix(s.alb, k * 0.5, 0.65); s.emi = k * 0.12; }
@@ -111,6 +112,15 @@ Surf tileTop(Tile T, ivec2 c, vec2 f, int same, bool cheap) {
         vec3 k = maskColor(mask); float pr = min(st, 1), done = st > 1.5 ? 1.0 : 0.0; float r1 = smoothstep(0.045, 0.0, abs(d - 0.10)), pulse = 0.65 + 0.35 * sin(time * 3 - min(d, 1.0) * 9); s.alb = mix(vec3(0.045, 0.05, 0.06), k * 0.5, 0.25 + 0.5 * done);
         float rings = smoothstep(0.35, 0.5, abs(fract(min(d, 1.0) * 5 - time * 0.6) - 0.5)); s.emi = k * (r1 * (1.6 + 2.0 * pr) + rings * (0.10 + 0.5 * pr) * pulse + done * 0.9); if (mask == 0) s.emi *= vec3(.75, .9, 1.1); s.gloss = 0.92; }
     else if (ty == T_COMB) { s.alb *= 0.55; }
+    else if (ty == T_PORTAL) {   // a whirl round the middle of its two by two patch
+        vec2 v = f - vec2((same & 2) != 0 ? 1 : 0, (same & 4) != 0 ? 1 : 0); float r = length(v) + 1e-3, in1 = smoothstep(0.05, 0.08, d); vec3 k = T.s.z < 0.5 ? vec3(.5, .32, 1) : vec3(1, .5, .12);
+        float arm = 0.5 + 0.5 * sin(atan(v.y, v.x) * 3 + 7 * log(r + 0.12) + time * 4); arm = pow(arm, 3); s.alb = mix(s.alb, vec3(0.012, 0.012, 0.02), in1); s.emi = k * in1 * (arm * smoothstep(1.15, 0.2, r) * 1.3 + 0.9 * exp(-r * r * 14)) * (0.35 + 0.65 * st) + k * smoothstep(0.035, 0.0, abs(d - 0.08)) * 1.8; s.gloss = 0.9; }
+    else if (ty == T_MAGNET) {   // rings run inward for a pull, outward for a push, with a minus or a plus in the middle
+        bool push = T.s.z > 0.5; vec3 k = push ? vec3(1, .30, .10) : vec3(.45, .80, 1); float r = length(g), disc = smoothstep(0.47, 0.45, r), q = 0.5 + 0.5 * cos((r * 5 - (push ? time : -time) * 1.3) * 2 * PI); q = pow(q, 4) * smoothstep(0.17, 0.24, r) * smoothstep(0.47, 0.36, r);
+        float bars = smoothstep(0.12, 0.11, abs(g.x)) * smoothstep(0.035, 0.025, abs(g.y)); if (push) bars = max(bars, smoothstep(0.12, 0.11, abs(g.y)) * smoothstep(0.035, 0.025, abs(g.x))); s.alb = mix(s.alb, vec3(0.03), disc); s.emi = k * (q * 0.9 + bars * 2.2 + smoothstep(0.025, 0.0, abs(r - 0.445)) * 1.2); }
+    else if (ty == T_CRUMBLE) {   // sandy plates; the cracks open up and glow before it goes
+        vec2 q = w * 2.6; q += 0.35 * vec2(noise(q * 1.3), noise(q * 1.3 + 9)); vec2 i0 = floor(q), fr = fract(q); float d1 = 9, d2 = 9; for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) { vec2 o = vec2(x, y); float e = length(o + vec2(hash(i0 + o), hash(i0 + o + 31)) - fr); if (e < d1) { d2 = d1; d1 = e; } else d2 = min(d2, e); }
+        float cr = smoothstep(0.05 + 0.14 * st, 0.01, d2 - d1); s.alb = vec3(0.40, 0.30, 0.19) * (0.75 + 0.35 * hash(i0)) * (1 - 0.85 * cr) * (1 - 0.35 * st); s.emi = vec3(1, .35, .06) * cr * st * 1.6; s.gloss = 0.25; s.alb *= 1 - 0.5 * line; }
     else if (ty == T_RAMP) { vec2 k = abs(T.h.y) > abs(T.h.z) ? vec2(f.x, sign(T.h.y)) : vec2(f.y, sign(T.h.z)); float q = smoothstep(0.08, 0.02, abs(fract(k.x * 4) - 0.5) - 0.02); s.alb *= 1 - 0.35 * q; }
     return s;
 }

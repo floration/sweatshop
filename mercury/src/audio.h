@@ -5,7 +5,7 @@
 #include <mmsystem.h>
 #undef S_OK   // windows.h has its own
 
-enum Snd { S_MOVE, S_OK, S_BACK, S_SPLIT, S_JOIN, S_MIX, S_DYE, S_WASH, S_FREEZE, S_THAW, S_DOOR, S_PAD, S_GOAL, S_WIN, S_FAIL, S_DROP, S_TROPHY, S_START, S_TICK, S_COUNT };
+enum Snd { S_MOVE, S_OK, S_BACK, S_SPLIT, S_JOIN, S_MIX, S_DYE, S_WASH, S_FREEZE, S_THAW, S_DOOR, S_PAD, S_GOAL, S_WIN, S_FAIL, S_DROP, S_TROPHY, S_START, S_TICK, S_WARP, S_CRUMBLE, S_COUNT };
 
 struct Audio {
     static const int RATE = 44100, N = 441, BUFS = 5; struct Voice { const std::vector<float>* s; double pos, rate; float l, r; };
@@ -34,20 +34,23 @@ struct Audio {
         make(S_FAIL, 1.6f, [&](float t) { return bell(t, 311.1f, 3) + bell(t - 0.16f, 233.1f, 3) + 0.8f * bell(t - 0.34f, 155.6f, 2.5f); });
         make(S_DROP, 0.5f, [&](float t) { return blip(t, 1400, 260, 11, 0.12f); }); make(S_TROPHY, 1.6f, [&](float t) { return bell(t, 1174.7f, 3.5f) + bell(t - 0.10f, 1568, 3) + 0.6f * bell(t - 0.10f, 2349, 4); }); echo(S_TROPHY, 0.21f, 0.25f, 2);
         a = 0; make(S_START, 1.4f, [&](float t) { a += (n() - a) * (0.01f + 0.12f * t); return a * sinf(PI * t / 1.4f) * 1.2f + 0.35f * bell(t - 0.5f, 523.25f, 4) + 0.35f * bell(t - 0.5f, 783.99f, 4); }); make(S_TICK, 0.05f, [&](float t) { return sinf(T * 1760 * t) * expf(-t * 90); });
+        make(S_WARP, 0.9f, [&](float t) { return blip(t, 180, 1500, 6, 0.16f) * 0.8f + 0.5f * sinf(T * 330 * t + 5 * sinf(T * 7 * t)) * sinf(PI * t / 0.9f) + 0.5f * bell(t - 0.16f, 1174.7f, 5); }); echo(S_WARP, 0.13f, 0.35f, 3);
+        a = 0; hit = 0; make(S_CRUMBLE, 0.7f, [&](float t) { if (rnd01(cr) < 0.004f * expf(-t * 4)) hit = 1; hit *= 0.990f; float x = n(); a += (x - a) * 0.22f; return a * (hit + 0.5f * expf(-t * 12)) + sinf(T * (110 - 50 * t) * t) * expf(-t * 9) * 0.5f; });
     }
     static DWORD WINAPI thread(LPVOID p) { ((Audio*)p)->run(); return 0; }
     void run() { while (!quit) { WaitForSingleObject(ev, 50); for (int i = 0; i < BUFS && !quit; i++) if (hdr[i].dwFlags & WHDR_DONE) { mix(buf[i]); hdr[i].dwFlags &= ~WHDR_DONE; waveOutWrite(dev, &hdr[i], sizeof(WAVEHDR)); } } }
     void mix(short* o) {
         static float m[N * 2]; const float T = 2 * PI;
         // four chords per world, as semitones over A2; pads drift between them while a sparse glassy line picks notes out
-        static const int CH[4][4][4] = { { {0,7,12,16},{-4,8,12,15},{-7,5,12,17},{-2,7,10,14} }, { {0,7,10,15},{3,10,14,19},{-4,7,12,15},{-2,5,10,14} }, { {0,7,14,19},{-5,7,11,14},{-3,9,12,16},{2,9,14,17} }, { {-3,4,9,12},{-7,5,9,16},{0,7,12,16},{-5,2,11,14} } };
-        const float bpm[4] = { 84, 92, 72, 96 }; int w = world & 3; mv += (volMus - mv) * 0.05f; rl += (roll - rl) * 0.12f; il += (ice - il) * 0.1f; br += (bright - br) * 0.01f;
+        static const int CH[8][4][4] = { { {0,7,12,16},{-4,8,12,15},{-7,5,12,17},{-2,7,10,14} }, { {0,7,10,15},{3,10,14,19},{-4,7,12,15},{-2,5,10,14} }, { {0,7,14,19},{-5,7,11,14},{-3,9,12,16},{2,9,14,17} }, { {-3,4,9,12},{-7,5,9,16},{0,7,12,16},{-5,2,11,14} },
+            { {-2,5,8,15},{-4,8,12,15},{1,5,8,17},{-5,3,10,13} }, { {0,4,11,18},{2,9,13,18},{-3,4,11,16},{-1,6,11,14} }, { {-5,2,7,14},{0,3,10,14},{-2,5,10,12},{-7,5,8,12} }, { {0,7,10,17},{0,5,10,15},{-2,5,8,15},{-4,3,10,15} } };
+        const float bpm[8] = { 84, 92, 72, 96, 88, 76, 80, 104 }; int w = world & 7; mv += (volMus - mv) * 0.05f; rl += (roll - rl) * 0.12f; il += (ice - il) * 0.1f; br += (bright - br) * 0.01f;
         for (int i = 0; i < N; i++) {
             beat += bpm[w] / 60.0 / RATE; int step = (int)(beat * 4), bar4 = (int)(beat / 8) & 3; const int* c = CH[w][bar4]; float L = 0, R = 0;
             for (int k = 0; k < 4; k++) { float f = 110 * powf(2, c[k] / 12.0f); if (i == 0) pf[k] += (f - pf[k]) * 0.06f; for (int d = 0; d < 2; d++) { double& p = ph[k * 2 + d]; p += pf[k] * (d ? 1.003f : 0.998f) / RATE; if (p > 1) p -= 1; float x = (float)p, s = sinf(T * x) + 0.35f * sinf(T * 2 * x) + 0.12f * sinf(T * 3 * x); (d ? L : R) += s * 0.045f; } }
-            if (step != lastStep) { lastStep = step; static const int PAT[4][16] = { {1,0,0,1,0,0,1,0,0,0,1,0,0,1,0,0}, {1,0,1,0,0,1,0,1,0,0,1,0,1,0,0,1}, {1,0,0,0,0,0,1,0,0,0,0,1,0,0,0,0}, {1,1,0,1,0,1,1,0,1,0,0,1,0,1,1,0} }; if (PAT[w][step & 15] && rnd01(r) < 0.55f + 0.4f * br) { Pluck& q = pl[plN++ % 10]; int k = (int)(rnd01(r) * 4); q.f = 440 * powf(2, (c[k] + (rnd01(r) < 0.3f ? 12 : 0)) / 12.0f); q.p = 0; q.a = 0.07f + 0.05f * rnd01(r); q.pan = rnd01(r); } }
+            if (step != lastStep) { lastStep = step; static const int PAT[8][16] = { {1,0,0,1,0,0,1,0,0,0,1,0,0,1,0,0}, {1,0,1,0,0,1,0,1,0,0,1,0,1,0,0,1}, {1,0,0,0,0,0,1,0,0,0,0,1,0,0,0,0}, {1,1,0,1,0,1,1,0,1,0,0,1,0,1,1,0}, {1,0,0,1,1,0,0,1,0,0,1,1,0,0,1,0}, {1,0,0,0,1,0,0,1,0,0,0,1,0,0,1,0}, {1,0,1,1,0,0,0,0,1,0,1,0,0,0,0,1}, {1,0,1,0,1,0,1,0,1,0,1,0,1,1,1,0} }; if (PAT[w][step & 15] && rnd01(r) < 0.55f + 0.4f * br) { Pluck& q = pl[plN++ % 10]; int k = (int)(rnd01(r) * 4); q.f = 440 * powf(2, (c[k] + (rnd01(r) < 0.3f ? 12 : 0)) / 12.0f); q.p = 0; q.a = 0.07f + 0.05f * rnd01(r); q.pan = rnd01(r); } }
             for (Pluck& q : pl) if (q.a > 0.0004f) { q.p += 1.0 / RATE; float t = (float)q.p, s = sinf(T * fmodf(q.f * t, 1.0f) + 1.6f * expf(-t * 7) * sinf(T * fmodf(q.f * 2 * t, 1.0f))) * expf(-t * 3.2f) * q.a; L += s * (1 - q.pan * 0.8f); R += s * (0.2f + q.pan * 0.8f); if (t > 2.5f) q.a = 0; }
-            { float kick = (float)(beat - floor(beat)) * 60 / bpm[w]; if (w != 2) { float s = sinf(T * (44 * kick + 5 * (1 - expf(-kick * 28)))) * expf(-kick * 9) * 0.13f * br; L += s; R += s; } }
+            { float kick = (float)(beat - floor(beat)) * 60 / bpm[w]; if (w != 2 && w != 5) { float s = sinf(T * (44 * kick + 5 * (1 - expf(-kick * 28)))) * expf(-kick * 9) * 0.13f * br; L += s; R += s; } }
             float eL = dl[dp], eR = dr2[dp]; dl[dp] = R * 0.6f + eR * 0.45f; dr2[dp] = L * 0.6f + eL * 0.45f; dp = (dp + 1) % dl.size(); lpL += (L + eL * 0.6f - lpL) * (0.12f + 0.3f * br); lpR += (R + eR * 0.6f - lpR) * (0.12f + 0.3f * br);
             // the mercury: heavy liquid rumble that brightens with speed; frozen, it scrapes
             float x = n(); n1 += (x - n1) * (0.010f + 0.05f * rl); n2 += (n1 - n2) * (0.010f + 0.05f * rl); n3 += (x - n3) * 0.35f; n4 += (n3 - n4) * 0.12f; float wob = 0.75f + 0.25f * sinf((float)fmod(beat * 9, 6.2831853)); float liq = (n1 - n2 * 0.3f) * rl * 2.0f * wob * (1 - il), scr = (n3 - n4) * rl * 0.35f * il; float s = (liq + scr) * volSfx * 0.8f;
