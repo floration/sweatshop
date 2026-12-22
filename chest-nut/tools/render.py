@@ -620,12 +620,13 @@ def u_maw():          # no lower jaw, the chests fall out where it was
         path([(s * (1.05 + 1.05 * math.sin(t * 1.5)), 1.5 - .25 * math.sin(t * 3.1) + .85 * t * t, .75) for t in np.linspace(0, 1, 10)], .3, 'oldbone', .03)
         for x, l, z in ((.42, .62, 1.75), (.7, .36, 1.35)): rod((s * x, -.32, z), (s * x * 1.02, -.42 - l, z + .06), .13, 'bone', .01)
 for i in range(6): UI[f'vert{i}'] = (36, 30, (lambda i=i: vertebra(0, 0, (15 + i) / 32)))
-@ui(150, 48)
-def u_pelvis():
+@ui(150, 56)
+def u_pelvis():       # a skull with a fan of blades, like u_crest; the spines end behind the blades
     for s in (-1, 1):
-        column([(s * 1.875, .75)] + [(s * (1.125 + .75 * math.cos(a)), .5 - .75 * math.sin(a)) for a in np.linspace(0, math.pi / 2, 12)], .64, .56)
-        shared('sacrum', skulls.bone('sacrum', OBJ), 'oldbone').matrix_basis = Matrix.Translation((s * .75, -.25, .1)) @ Matrix.Rotation(-s * math.pi / 2, 4, 'Z') @ Matrix.Scale(.74, 4)
-    skull('bone', 0, 0, .72, .7, bold=True)
+        column([(s * 1.875, .875), (s * 1.875, .4), (s * 1.84, -.1)], .64, .56)
+        for i, (a, L) in enumerate(((3, 2.02), (15, 2.12), (27, 2.0), (39, 1.7), (52, 1.35))):
+            o = ridge([(0, .06, .03), (.45, .16, .08), (L * .78, .14, .06), (L, .01, .01)], 'blackiron' if i % 2 else 'iron', .05 * (5 - i)); o.matrix_basis = Matrix.Translation((s * .2, -.5, .75)) @ Matrix.Rotation(-s * math.radians(90 - a), 4, 'Z')
+    skull('bone', 0, -.1, .72, 1.1, bold=True)
 @ui(176, 72)
 def u_crest():        # a winged skull for the top of a panel
     for s in (-1, 1):
