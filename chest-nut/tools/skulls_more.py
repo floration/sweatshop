@@ -236,9 +236,17 @@ def Kblank(mat, x=0, y=0, s=1, z=0, nod=6, turn=0, gape=3, bold=None, jaw=True):
     for e in (-1, 1): ball(e * .28 - lean * .1, -.01, .23, 'black', .2, (1, .9, .95))
     G = old
 def Kbuild(name, f):
-    global skull, Know, Kcount
+    global skull, Know, Kcount, G
+    old = G; G = fit = bpy.data.objects.new('fit', None); bpy.context.scene.collection.objects.link(G); G.parent = old
     q = random.Random(name); Know = dict(KFLAW.get(name, {}), name=name); Kcount = 0; t = Know.get('tilt') or (q.uniform(-7, 7), q.choice((-1, 1)) * q.uniform(5, 13), q.choice((-1, 1)) * q.uniform(4, 9))
     skull = Kblank
     try: sub(Rot(t[2], 'Z') @ Rot(t[1], 'Y') @ Rot(t[0], 'X') @ Matrix.Scale(Know.get('size', .96), 4), f)
-    finally: skull = Kplain
+    finally: skull = Kplain; G = old
+    # nothing may stick out of the cell (-1 to 1): what does is made smaller and moved back in
+    bpy.context.view_layer.update(); inv = fit.matrix_world.inverted(); lo, hi, room = np.full(2, 9.), np.full(2, -9.), .95
+    for o in fit.children_recursive:
+        if o.type != 'MESH': continue
+        v = np.empty(len(o.data.vertices) * 3, np.float32); o.data.vertices.foreach_get('co', v); m = np.array(inv @ o.matrix_world); p = v.reshape(-1, 3) @ m[:2, :3].T + m[:2, 3]; lo = np.minimum(lo, p.min(0)); hi = np.maximum(hi, p.max(0))
+    k = min(1, 2 * room / (hi - lo).max()); lo, hi = lo * k, hi * k; d = np.maximum(-room - lo, 0) - np.maximum(hi - room, 0)
+    if k < 1 or np.abs(d).max() > 0: print('FIT', name, round(k, 2), d.round(2)); fit.matrix_basis = At(d[0], d[1], 0) @ Matrix.Scale(k, 4)
 for _k in [k for k in WEAR if k.startswith('l_skull_')]: WEAR[_k] = (32, 32, lambda n=_k[8:], f=WEAR[_k][2]: Kbuild(n, f))
