@@ -10,7 +10,7 @@ struct DustReq { vec3 p, d; int mat; float amt, spread; u32 col; };
 static std::vector<DustReq> g_dust;
 struct ChipReq { vec3 p, v; int mat; u32 col; float s; };
 static std::vector<ChipReq> g_chipReq;
-struct ItemState { int type = -1; bool live = false; float area = 0, broken = 0, paid = 0, mass = 0; vec3 at; vec3 lastHit; int hits = 0; float age = 0; bool wrecked = false; int spill = 0; };
+struct ItemState { int type = -1; bool live = false; float area = 0, broken = 0, paid = 0, mass = 0; vec3 at; vec3 lastHit; int hits = 0; float age = 0; bool wrecked = false; int spill = 0; float jet = -1, jetT = 0; std::vector<std::pair<int, int>> water; };   // water: pieces of it and how many neighbours hold each
 static std::vector<ItemState> IT;
 
 struct Node { vec3 lo, hi; int l, n; };   // n > 0: leaf holding n pieces from l; n == 0: children at l and l + 1
@@ -365,18 +365,51 @@ static void explode(vec3 c, float E, float R) {
     for (T& k : t) { Body& b = BD[k.b]; if (!b.used || b.serial != k.serial) continue; float f = 1 / (1 + k.d * k.d * 1.6f), Eb = E * f * f; vec3 dir = norm(k.p - c + V(0, .35f, 0) * tmax(k.d, .3f)); float a = b.rad * b.rad * 2; float J = tmin(cbrtf(E * E) * .05f * f * tmin(a, 3.f), b.m * 22 * f); if (n++ < 40 && b.item >= 0) smash(k.b, k.p, dir, Eb, J, .6f); else if (!b.fixed) { wake(b); b.v += dir * (J * b.im); b.w += rndDir() * (4 * f); } }
 }
 
-// Slices a body along a plane (the saw). Only pieces within r of c are cut.
-static float sliceBody(int bi, vec3 c, vec3 n, float r) {
-    Body& B = BD[bi]; if (!B.used || B.item < 0) return 0; Xf T = B.xf(); vec3 lc = inv(T, c), ln = tmul(B.R, n); float d = dot(ln, lc), area = 0; std::vector<int> hit; query(B, lc - V(r, r, r), lc + V(r, r, r), [&](int id) { if (boxDist(PC[id], lc) < r) hit.push_back(id); }); bool ch = false; int mat = -1; Piece tmp;
+// Slices a body along a plane. The saw cuts the pieces within r of c; the sword hands over the list of pieces it got through.
+static float sliceBody(int bi, vec3 c, vec3 n, float r, const std::vector<int>* only = 0, std::vector<int>* born = 0) {
+    Body& B = BD[bi]; if (!B.used || B.item < 0) return 0; Xf T = B.xf(); vec3 lc = inv(T, c), ln = tmul(B.R, n); float d = dot(ln, lc), area = 0; std::vector<int> hit, near; if (only) hit = *only; else query(B, lc - V(r, r, r), lc + V(r, r, r), [&](int id) { if (boxDist(PC[id], lc) < r) hit.push_back(id); }); bool ch = false; int mat = -1; Piece tmp;
     for (int id : hit) {
-        if (g_freeP.size() < 500) break; int k = clipPiece(PC[id], ln, d, tmp); if (k != 1) continue; Piece a = tmp; if (clipPiece(PC[id], -ln, -d, tmp) != 1) continue; Piece b = tmp; if (tmin(a.vol, b.vol) < 1e-8f) continue; int ia = allocPiece(), ib = allocPiece(); if (ia < 0 || ib < 0) break;
+        if (PC[id].mat == M_WATER) continue; if (g_freeP.size() < 500) break; int k = clipPiece(PC[id], ln, d, tmp); if (k != 1) continue; Piece a = tmp; if (clipPiece(PC[id], -ln, -d, tmp) != 1) continue; Piece b = tmp; if (tmin(a.vol, b.vol) < 1e-8f) continue; int ia = allocPiece(), ib = allocPiece(); if (ia < 0 || ib < 0) break;
         a.live = b.live = true; a.body = b.body = bi; float lo = PC[id].lo.y + .03f; a.anchored = PC[id].anchored && a.lo.y < lo; b.anchored = PC[id].anchored && b.lo.y < lo; area += surfArea(a) + surfArea(b) - surfArea(PC[id]); a.bonds.clear(); b.bonds.clear(); a.vb = b.vb = -1; PC[ia] = a; PC[ib] = b; mat = a.mat;
         auto bonds = PC[id].bonds; for (Bond& o : bonds) { int s[2] = { ia, ib }; bool got = false; for (int q : s) { vec3 p, nn; float ar = touchArea(PC[q], PC[o.o], p, nn); if (ar < 1e-7f) continue; vec3 oc = PC[o.o].com; if ((dot(ln, oc) - d) * (dot(ln, PC[q].com) - d) < 0 && fabsf(dot(ln, o.n)) > .9f) continue; addBond(q, o.o, o.str * tmin(1.f, ar / o.area), ar, p, nn); PC[q].bonds.back().cap = o.cap; PC[o.o].bonds.back().cap = o.cap; got = true; } if (!got) { int q = dot(ln, o.p) < d ? ia : ib; addBond(q, o.o, o.str, o.area, o.p, o.n); PC[q].bonds.back().cap = o.cap; PC[o.o].bonds.back().cap = o.cap; } }
-        size_t k2 = std::find(B.pc.begin(), B.pc.end(), id) - B.pc.begin(); B.pc[k2] = ia; B.pc.push_back(ib); freePiece(id); ch = true;
+        size_t k2 = std::find(B.pc.begin(), B.pc.end(), id) - B.pc.begin(); B.pc[k2] = ia; B.pc.push_back(ib); freePiece(id); ch = true; near.push_back(ia); near.push_back(ib);
     }
+    if (!only) { near.clear(); for (int id : B.pc) if (boxDist(PC[id], lc) < r) near.push_back(id); } float rs = only ? 1e9f : r * 1.1f;
     // seams that lie in the cut
-    std::vector<std::pair<int, int>> cut; for (int id : B.pc) if (boxDist(PC[id], lc) < r) for (Bond& b : PC[id].bonds) if (b.o > id && (dot(ln, PC[id].com) - d) * (dot(ln, PC[b.o].com) - d) < 0 && len(b.p - lc) < r * 1.1f) cut.push_back({ id, b.o }); for (auto& x : cut) dropBond(x.first, x.second);
-    if (ch || !cut.empty()) { bool fx = B.fixed; int item = B.item; if (fx) B.stress = true; splitBody(bi, 0); IT[item].broken += area * .5f; IT[item].lastHit = c; IT[item].hits++; } (void)mat; return area;
+    std::vector<std::pair<int, int>> cut; for (int id : near) for (Bond& b : PC[id].bonds) if ((only || b.o > id) && (dot(ln, PC[id].com) - d) * (dot(ln, PC[b.o].com) - d) < 0 && len(b.p - lc) < rs && (!only || fabsf(dot(ln, b.p) - d) < .02f)) cut.push_back({ id, b.o }); for (auto& x : cut) dropBond(x.first, x.second);
+    if (ch || !cut.empty()) { bool fx = B.fixed; int item = B.item; if (fx) B.stress = true; splitBody(bi, born); IT[item].broken += area * .5f; IT[item].lastHit = c; IT[item].hits++; } (void)mat; return area;
+}
+
+// A sword stroke: the blade sweeps the plane through o with normal n, moving along `edge` in front of f. What it meets is taken in the
+// order it gets there; every square centimeter costs energy by material, and when there is none left the blade is stuck.
+struct Slash { float area = 0, spent = 0; bool stopped = false; vec3 stop, first; int stopMat = -1, stopBody = 0, firstMat = -1, cuts = 0, wires = 0; bool metalCut = false; u32 col = 0xffffffff; struct Hit { int body, serial, mat; vec3 p; }; std::vector<Hit> brittle; };
+static std::vector<std::string>* g_slashLog = 0;   // self-test: why a piece in the plane was left alone
+static void slashNote(const char* why, const Piece& p, float a0, float a1, float x, float y) { if (!g_slashLog || g_slashLog->size() > 40) return; char b[200]; snprintf(b, sizeof b, "%s: %s %.4f..%.4f, %d corners %d faces, %.4f %.4f", why, MT[p.mat].name, a0, a1, (int)p.v.size(), (int)p.f.size(), x, y); g_slashLog->push_back(b); }
+static Slash slashWorld(vec3 o, vec3 f, vec3 n, vec3 edge, float reach, float E) {
+    struct C { float s; int body, piece, mat; float cost; vec3 p; }; std::vector<C> c; Slash S; Piece tmp; const float W = .80f;   // half the arc, as a tangent
+    for (int i = 1; i < MAXB; i++) {
+        Body& b = BD[i]; if (!b.used || b.item < 0 || b.held) continue; vec3 q = vmax(vmax(b.lo - o, o - b.hi), V(0, 0, 0)); if (len2(q) > reach * reach) continue;
+        Xf T = b.xf(); vec3 lo = inv(T, o), ln = tmul(b.R, n), lf = tmul(b.R, f), le = tmul(b.R, edge), h = V(reach, reach, reach); float d = dot(ln, lo);
+        query(b, lo - h, lo + h, [&](int id) {
+            const Piece& p = PC[id]; float a0 = 1e9f, a1 = -1e9f; for (vec3 v : p.v) { float k = dot(ln, v) - d; a0 = tmin(a0, k); a1 = tmax(a1, k); } if (a0 > -1e-4f || a1 < 1e-4f) return;
+            int cr = clipPiece(p, ln, d, tmp); if (cr != 1) { slashNote("clip", p, a0, a1, (float)cr, 0); return; } const Face* cf = 0; for (const Face& x : tmp.f) if (dot(x.nrm, ln) > .99f && fabsf(dot(ln, tmp.v[tmp.ix[x.s]]) - d) < 1e-4f) cf = &x; if (!cf || cf->n < 3) { float bn = -1, bd = 0; for (const Face& x : tmp.f) if (dot(x.nrm, ln) > bn) { bn = dot(x.nrm, ln); bd = x.d - d; } slashNote("no face", p, a0, a1, bn, bd); return; }
+            { float ck = dot(ln, tmp.com) - d; if (ck > 0 || ck < a0) slashNote("center outside", p, a0, a1, ck, tmp.vol * 1e6f); }
+            vec3 m = V(0, 0, 0), s = m; vec3 v0 = tmp.v[tmp.ix[cf->s]]; float near_ = 1e9f; vec3 np = v0; for (int k = 0; k < cf->n; k++) { vec3 v = tmp.v[tmp.ix[cf->s + k]]; m += v; if (k > 1) s += cross(tmp.v[tmp.ix[cf->s + k - 1]] - v0, v - v0); } m = m * (1.f / cf->n);
+            for (int k = 0; k <= cf->n; k++) { vec3 v = k < cf->n ? mix(tmp.v[tmp.ix[cf->s + k]], m, .25f) : m; vec3 z = v - lo; float fw = dot(z, lf), sd = fabsf(dot(z, le)), l = len(z); if (fw < .05f || sd > fw * W || l > reach) continue; if (l < near_) { near_ = l; np = v; } }
+            if (near_ > 1e8f) { slashNote("out of the arc", p, a0, a1, dot(m - lo, lf), dot(m - lo, le)); return; } float ar = len(s) * .5f * 1e4f, k = cutCost(p.mat); vec3 z = np - lo; c.push_back({ dot(z, le) / len(z) + len(z) * .15f, i, id, p.mat, k >= 1e8f ? k : k < 0 ? 14.f : ar * k, T * np });
+        });
+    }
+    std::sort(c.begin(), c.end(), [](const C& a, const C& b) { return a.s < b.s; }); std::vector<std::pair<int, std::vector<int>>> by;
+    for (C& x : c) {
+        if (S.firstMat < 0 && x.mat != M_WATER) { S.firstMat = x.mat; S.first = x.p; S.col = PC[x.piece].col; } if (x.cost > E - S.spent) { S.stopped = true; S.stop = x.p; S.stopMat = x.mat; S.stopBody = x.body; break; } S.spent += x.cost;
+        if (cutCost(x.mat) < 0) { bool dup = S.brittle.size() > 7; for (auto& h : S.brittle) if (h.body == x.body && len(h.p - x.p) < .25f) dup = true; if (!dup) S.brittle.push_back({ x.body, BD[x.body].serial, x.mat, x.p }); continue; }
+        S.cuts++; if (metal(x.mat)) { if (x.cost < 4 && x.mat == M_STEEL) S.wires++; else S.metalCut = true; } auto k = by.begin(); while (k != by.end() && k->first != x.body) ++k; if (k == by.end()) { by.push_back({ x.body, {} }); k = by.end() - 1; } k->second.push_back(x.piece);
+    }
+    for (auto& g : by) {
+        std::vector<int> born; S.area += sliceBody(g.first, o, n, reach, &g.second, &born); if (born.size() < 2 && !born.empty() && BD[born[0]].used && !BD[born[0]].fixed) { Body& b = BD[born[0]]; wake(b); b.v += edge * tmin(.9f, 7 * b.im); continue; }
+        for (int k : born) { Body& b = BD[k]; if (!b.used || b.fixed) continue; wake(b); float sd = dot(n, b.x - o) > 0 ? 1.f : -1.f, m = tmin(1.f, 5 * b.im); b.v += n * (sd * .45f * m) + edge * (.55f * m); }   // the halves come apart, the upper one slides off
+    }
+    vec3 r = V(reach, reach, reach); wakeBox(o - r, o + r); return S;
 }
 
 // Load paths: weight flows through the bonds to the ground like current through resistors. Bonds that carry too much let go.

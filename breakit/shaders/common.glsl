@@ -20,7 +20,7 @@ layout(set = 0, binding = 7) uniform sampler2D tScene;
 layout(set = 0, binding = 8) uniform sampler2D tDepth;
 
 const int M_GLASS = 0, M_PAPER = 1, M_CERAMIC = 2, M_TERRA = 3, M_SOIL = 4, M_LEAF = 5, M_WOOD = 6, M_LACQUER = 7, M_PLASTIC = 8, M_PAINT = 9, M_STEEL = 10, M_RUBBER = 11, M_BRICK = 12, M_CONCRETE = 13, M_PLASTER = 14,
-  M_SHINGLE = 15, M_SIDING = 16, M_FABRIC = 17, M_ALU = 18, M_PCB = 19, M_CRT = 20, M_FLOOR = 21, M_LIGHT = 22, M_ASPHALT = 23, M_GRASS = 24, M_SKIN = 25, M_FOLIAGE = 26, M_BARK = 27, M_CORRUG = 28, M_BLOCK = 29;
+  M_SHINGLE = 15, M_SIDING = 16, M_FABRIC = 17, M_ALU = 18, M_PCB = 19, M_CRT = 20, M_FLOOR = 21, M_LIGHT = 22, M_ASPHALT = 23, M_GRASS = 24, M_SKIN = 25, M_FOLIAGE = 26, M_BARK = 27, M_CORRUG = 28, M_BLOCK = 29, M_MELON = 30, M_WATER = 31, M_IRON = 32;
 
 float hash(vec2 p) { vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 float vnoise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y); }

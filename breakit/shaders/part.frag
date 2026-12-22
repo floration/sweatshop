@@ -15,5 +15,6 @@ void main() {
   if (k == 1) { float g = smoothstep(1., 0., abs(vUv.x)) * smoothstep(1., .5, abs(vUv.y)); oC = vec4(vC.rgb * vC.a * g, 0.); return; }
   if (k == 3) { float g = pow(max(0., 1. - r), 2.2); float st = 1. + .8 * sin(atan(vUv.y, vUv.x) * 7. + vM.z * 30.) * step(.5, vM.w); oC = vec4(vC.rgb * vC.a * g * st, 0.); return; }
   if (r > 1.) discard; vec3 X = normalize(cross(vec3(0., 1., 0.), V)), Y = cross(V, X), N = normalize(X * vUv.x + Y * vUv.y + V * sqrt(max(0., 1. - r * r)));   // a drop
-  float F = .04 + .96 * pow(1. - max(dot(N, V), 0.), 5.); vec3 c = envSpec(reflect(-V, N), .05) * F + toLin(vC.rgb) * envDiff(N) * .6 + vL * pow(max(dot(N, normalize(V + U.sun.xyz)), 0.), 200.) * .8; float a = vC.a * smoothstep(1., .85, r); oC = vec4(c * a, a * mix(.45, 1., F));
+  float clear = smoothstep(.45, .8, min(vC.r, min(vC.g, vC.b))), F = .03 + .35 * pow(1. - max(dot(N, V), 0.), 4.), back = pow(max(dot(-V, U.sun.xyz), 0.), 6.); vec3 body = toLin(vC.rgb) * (envDiff(N) * mix(.6, .30, clear) + vL * (.05 + .35 * back)); float lens = smoothstep(.2, -.9, vUv.y) * .5 + .5;   // water lights up at the far side of the drop and is see-through elsewhere
+  vec3 c = body * mix(1., lens, clear) + envSpec(reflect(-V, N), .1) * F + vL * pow(max(dot(N, normalize(V + U.sun.xyz)), 0.), 120.) * .6; float a = vC.a * smoothstep(1., .55, r); oC = vec4(c * a, a * mix(.9, .28, clear));
 }

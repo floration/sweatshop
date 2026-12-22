@@ -35,7 +35,7 @@ struct Build {
         Piece p; for (int j = 0; j < 2; j++) for (int i = 0; i < n; i++) { float a = i * TAU / n, r = j ? r1 : r0; p.v.push_back(T * (c + R * V(cosf(a) * r * sx, j ? h : -h, sinf(a) * r * sz))); }
         auto nrm = [&](int i) { float a = i * TAU / n; return T.R * (R * norm(V(cosf(a) / sx, (r0 - r1) / (2 * h), sinf(a) / sz))); };
         for (int i = 0; i < n; i++) { int k = (i + 1) % n; Face f; f.s = (u16)p.ix.size(); f.n = 4; f.inside = 0; int q[4] = { i, k, n + k, n + i }; for (int z = 0; z < 4; z++) { p.ix.push_back((u8)q[z]); p.cn.push_back(nrm(q[z] % n)); } p.f.push_back(f); }
-        for (int j = 0; j < 2; j++) { Face f; f.s = (u16)p.ix.size(); f.n = (u8)n; f.inside = 0; for (int i = 0; i < n; i++) { p.ix.push_back((u8)(j * n + (j ? n - 1 - i : i))); p.cn.push_back(V(0, 0, 0)); } p.f.push_back(f); }
+        for (int j = 0; j < 2; j++) { Face f; f.s = (u16)p.ix.size(); f.n = (u8)n; f.inside = 0; for (int i = 0; i < n; i++) { p.ix.push_back((u8)(j * n + (j ? i : n - 1 - i))); p.cn.push_back(V(0, 0, 0)); } p.f.push_back(f); }
         return add(p);
     }
     // Hollow turned shape. o: outer profile, i: inner profile, same count.
@@ -237,23 +237,43 @@ static void buildHouse(Build& b) {
     fur(22); shell(M_CERAMIC, rgb(.96f, .96f, .95f), V(3.9f, y2 + .28f, -2.7f), V(.75f, .27f, .38f), .010f, 0, false); fur(23); shell(M_LACQUER, rgb(.45f, .28f, .16f), V(1.2f, y2 + .95f, -3.05f), V(.55f, .94f, .28f), .009f, 1); b.group = 0;
 }
 
-struct ObjDef { const char* name; int unlock, pay; void (*build)(Build&); vec3 half; const char* note; };
-static const ObjDef OBJ[] = {
-    { "Glass bottle",    0,     5,     buildBottle,  { .04f, .27f, .04f }, "Empty. You checked." },
-    { "Dinner plates",   20,    14,    buildPlates,  { .14f, .08f, .14f }, "Seven of them. Nobody's coming over." },
-    { "Flower pot",      45,    22,    buildPot,     { .15f, .45f, .15f }, "Terracotta. The geranium has seen things." },
-    { "Bottle crate",    90,    36,    buildCrate,   { .30f, .62f, .30f }, "Nailed pine with four bottles inside." },
-    { "Patio door",      170,   60,    buildDoor,    { .58f, 2.2f, .25f }, "Two square metres of glass." },
-    { "Old TV",          320,   100,   buildTV,      { .32f, .90f, .25f }, "The tube is under vacuum." },
-    { "Toilet",          550,   160,   buildToilet,  { .22f, .80f, .36f }, "Full tank." },
-    { "Office copier",   900,   260,   buildPrinter, { .30f, .85f, .36f }, "PC LOAD LETTER." },
-    { "Upright piano",   1800,  480,   buildPiano,   { .77f, 1.24f, .31f }, "Every string is still tuned. For now." },
-    { "Vending machine", 3600,  900,   buildVending, { .46f, 1.81f, .40f }, "Ate your dollar in March." },
-    { "Brick wall",      6000,  1400,  buildWall,    { 1.57f, 2.13f, .13f }, "380 bricks, real mortar." },
-    { "Sedan",           11000, 2800,  buildCar,     { 2.33f, 1.42f, .95f }, "It won't need its inspection." },
-    { "House",           45000, 16000, buildHouse,   { 5.7f, 8.5f, 5.3f }, "Two floors, furnished, up to code." },
+#include "objects2.h"
+
+enum { O_BOTTLE, O_MELON, O_PLATES, O_GNOME, O_POT, O_TOWER, O_CRATE, O_GUITAR, O_DOOR, O_FISH, O_TV, O_MATS, O_COOLER, O_TOILET, O_PC, O_COPIER, O_DUMMY, O_WASHER, O_PIANO, O_ARCADE, O_VENDING, O_HYDRANT, O_BOOTH, O_WALL, O_GREEN, O_CAR, O_CAMPER, O_HOUSE, NOBJ };
+static const u8 OLD_OBJ[13] = { O_BOTTLE, O_PLATES, O_POT, O_CRATE, O_DOOR, O_TV, O_TOILET, O_COPIER, O_PIANO, O_VENDING, O_WALL, O_CAR, O_HOUSE };   // the first release's numbering, for its save files
+// goal: share of all surface that has to be torn open for a wreck. mat: what it lands with. ph, pr: height and radius of the shop photo.
+struct ObjDef { const char* name; int unlock, pay; void (*build)(Build&); vec3 half; float goal; int mat; float ph, pr; const char* note; };
+static const ObjDef OBJ[NOBJ] = {
+    { "Glass bottle",     0,     5,     buildBottle,  { .04f, .27f, .04f },   .16f, M_GLASS,   .135f, .145f, "Empty. You checked." },
+    { "Watermelon",       10,    8,     buildMelon,   { .20f, .29f, .15f },   .42f, M_MELON,   .140f, .200f, "Ripe. Thump it and find out." },
+    { "Dinner plates",    20,    14,    buildPlates,  { .14f, .08f, .14f },   .14f, M_CERAMIC, .035f, .150f, "Seven of them. Nobody's coming over." },
+    { "Garden gnome",     32,    18,    buildGnome,   { .12f, .43f, .13f },   .30f, M_CERAMIC, .205f, .235f, "He saw you coming and kept smiling." },
+    { "Flower pot",       45,    22,    buildPot,     { .15f, .45f, .15f },   .30f, M_CERAMIC, .220f, .240f, "Terracotta. The geranium has seen things." },
+    { "Champagne tower",  65,    29,    buildTower,   { .20f, .49f, .20f },   .15f, M_GLASS,   .225f, .270f, "Ten glasses, poured by a professional." },
+    { "Bottle crate",     90,    36,    buildCrate,   { .30f, .62f, .30f },   .15f, M_WOOD,    .300f, .420f, "Nailed pine with four bottles inside." },
+    { "Acoustic guitar",  130,   48,    buildGuitar,  { .21f, 1.18f, .28f },  .20f, M_WOOD,    .580f, .600f, "Someone was about to play that song again." },
+    { "Patio door",       170,   60,    buildDoor,    { .58f, 2.2f, .25f },   .16f, M_WOOD,    1.10f, 1.15f, "Two square meters of glass." },
+    { "Fish tank",        240,   80,    buildFish,    { .36f, .97f, .20f },   .12f, M_WOOD,    .480f, .580f, "Thirty liters. The fish moved out last week." },
+    { "Old TV",           320,   100,   buildTV,      { .32f, .90f, .25f },   .12f, M_WOOD,    .420f, .560f, "The tube is under vacuum." },
+    { "Straw mats",       380,   115,   buildMats,    { .62f, 1.02f, .18f },  .16f, M_WOOD,    .510f, .680f, "Rolled, soaked and pegged up. Bring the katana." },
+    { "Water cooler",     450,   135,   buildCooler,  { .24f, 1.39f, .16f },  .16f, M_PLASTIC, .690f, .730f, "The office gossip ends here." },
+    { "Toilet",           550,   160,   buildToilet,  { .22f, .80f, .36f },   .50f, M_WOOD,    .400f, .500f, "Full tank." },
+    { "Gaming PC",        700,   205,   buildPC,      { .67f, 1.27f, .33f },  .16f, M_WOOD,    .720f, .760f, "Updating. Do not turn off." },
+    { "Office copier",    900,   260,   buildPrinter, { .30f, .85f, .36f },   .22f, M_WOOD,    .425f, .560f, "PC LOAD LETTER." },
+    { "Crash test dummy", 1150,  320,   buildDummy,   { .32f, 1.76f, .25f },  .32f, M_PLASTIC, .880f, .920f, "This is the job he trained for." },
+    { "Washing machine",  1450,  390,   buildWasher,  { .31f, .88f, .34f },   .17f, M_PAINT,   .440f, .560f, "Mid-cycle. There's a concrete block in there." },
+    { "Upright piano",    1800,  480,   buildPiano,   { .77f, 1.24f, .31f },  .25f, M_WOOD,    .620f, .920f, "Every string is still tuned. For now." },
+    { "Arcade machine",   2600,  680,   buildArcade,  { .33f, 1.83f, .43f },  .18f, M_WOOD,    .910f, 1.00f, "Three lives left. It has one." },
+    { "Vending machine",  3600,  900,   buildVending, { .46f, 1.81f, .40f },  .13f, M_WOOD,    .905f, 1.05f, "Ate your dollar in March." },
+    { "Fire hydrant",     4300,  1050,  buildHydrant, { .30f, .77f, .30f },   .17f, M_CONCRETE, .380f, .450f, "Cast iron, and still connected." },
+    { "Phone booth",      5000,  1200,  buildBooth,   { .48f, 2.42f, .48f },  .13f, M_PAINT,   1.20f, 1.30f, "It's for you." },
+    { "Brick wall",       6000,  1400,  buildWall,    { 1.57f, 2.13f, .13f }, .45f, M_WOOD,    1.06f, 1.55f, "380 bricks, real mortar." },
+    { "Greenhouse",       8000,  1900,  buildGreen,   { 1.39f, 2.40f, 1.09f }, .12f, M_GLASS,  1.15f, 1.75f, "People in these shouldn't. You can." },
+    { "Sedan",            11000, 2800,  buildCar,     { 2.33f, 1.42f, .95f }, .12f, M_WOOD,    .710f, 1.85f, "It won't need its inspection." },
+    { "Camper",           20000, 5200,  buildCamper,  { 2.97f, 2.40f, 1.24f }, .07f, M_PAINT,  1.15f, 2.35f, "Sleeps two. Slept." },
+    { "House",            45000, 16000, buildHouse,   { 5.7f, 8.5f, 5.3f },   .28f, M_WOOD,    4.25f, 6.40f, "Two floors, furnished, up to code." },
 };
-static const int NOBJ = sizeof OBJ / sizeof OBJ[0];
+static_assert(NOBJ <= 32, "owned objects are bits of one number");
 
 // Builds an object at a spot on the lot and returns its item index.
 static int spawnItem(int type, vec3 at, float yaw) {
@@ -268,5 +288,6 @@ static int spawnItem(int type, vec3 at, float yaw) {
     }
     int maxg = 0; for (int id : b.ids) { PC[id].item = it; IT[it].area += surfArea(PC[id]) * .5f; IT[it].mass += PC[id].vol * MT[PC[id].mat].rho; maxg = tmax(maxg, PC[id].group); }
     for (int g = 0; g <= maxg; g++) { std::vector<int> v; for (int id : b.ids) if (PC[id].group == g) v.push_back(id); if (v.empty()) continue; int bi = allocBody(); if (bi < 0) { for (int id : v) freePiece(id); continue; } Body& B = BD[bi]; B.item = it; B.pc = v; B.q = qaxis(V(0, 1, 0), yaw); B.R = qmat(B.q); B.x = at; B.lc = V(0, 0, 0); rebuild(bi); std::vector<int> born; splitBody(bi, &born); for (int k : born) if (BD[k].fixed) solveLoads(k, true); }
+    for (int id : b.ids) if (PC[id].live && PC[id].mat == M_WATER) IT[it].water.push_back({ id, (int)PC[id].bonds.size() });
     (void)big; return it;
 }

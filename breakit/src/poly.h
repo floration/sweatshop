@@ -4,7 +4,7 @@
 
 enum MatId {
     M_GLASS, M_PAPER, M_CERAMIC, M_TERRA, M_SOIL, M_LEAF, M_WOOD, M_LACQUER, M_PLASTIC, M_PAINT, M_STEEL, M_RUBBER, M_BRICK, M_CONCRETE, M_PLASTER,
-    M_SHINGLE, M_SIDING, M_FABRIC, M_ALU, M_PCB, M_CRT, M_FLOOR, M_LIGHT, M_ASPHALT, M_GRASS, M_SKIN, M_FOLIAGE, M_BARK, M_CORRUG, M_BLOCK, M_COUNT
+    M_SHINGLE, M_SIDING, M_FABRIC, M_ALU, M_PCB, M_CRT, M_FLOOR, M_LIGHT, M_ASPHALT, M_GRASS, M_SKIN, M_FOLIAGE, M_BARK, M_CORRUG, M_BLOCK, M_MELON, M_WATER, M_IRON, M_COUNT
 };
 enum { SHARP = 1, HARD = 2 };
 // crack: how far a crack runs per cube root of a joule (0 = does not crack). dent: same for bending. minE: joules it shrugs off.
@@ -41,8 +41,18 @@ static const Mat MT[M_COUNT] = {
     { "bark",      700, 0,      1e9f, .1f,   1,    0,     .8f,  0,    9,    2500, .05f,   0 },
     { "corrugate",7800, 0,      1e9f, .1f,   1,    0,     .4f,  .05f, 9,    5100, .006f,  0 },
     { "block",    2100, 0,      1e9f, .1f,   1,    0,     .7f,  .03f, 9,    3000, .04f,   0 },
+    { "melon",     950, .130f,  4,    .05f,  1,    0,     .5f,  .04f, .20f, 260,  .3f,    16 },
+    { "water",    1000, 0,      1e9f, .1f,   1,    0,     .3f,  0,    .05f, 200, .5f,    0 },
+    { "cast iron",7200, .0085f, 90,   .08f,  1,    0,     .4f,  .06f, 2.2f, 4600, .0035f, 9 },
 };
-static inline bool metal(int m) { return m == M_PAINT || m == M_STEEL || m == M_ALU; }
+// What a sharp edge spends on a square centimeter of cut, in joules. 0: passes through (water), negative: it shatters instead, 1e9: the blade stops.
+static float cutCost(int m) {
+    switch (m) {
+    case M_MELON: return .10f; case M_PAPER: case M_LEAF: return .2f; case M_FABRIC: return .7f; case M_SOIL: return .8f; case M_WATER: return 0;
+    case M_PLASTIC: case M_PLASTER: return 2.f; case M_RUBBER: case M_PCB: return 3.f; case M_ALU: return 4.f; case M_WOOD: case M_LACQUER: case M_FLOOR: case M_SIDING: return 4.5f; case M_SHINGLE: return 5.f; case M_PAINT: return 26.f; case M_STEEL: return 60.f;
+    case M_GLASS: case M_CERAMIC: case M_CRT: case M_LIGHT: case M_TERRA: return -1; default: return 1e9f; }
+}
+static inline bool metal(int m) { return m == M_PAINT || m == M_STEEL || m == M_ALU || m == M_IRON; }
 
 struct Face { u16 s; u8 n, inside; vec3 nrm; float d; };
 struct Bond { int o; float str, cap, flow, area; vec3 p, n; };

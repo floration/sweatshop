@@ -37,6 +37,9 @@ Surf surface(int m, vec3 o, vec3 on, vec3 wp, uvec4 d, vec3 col, float wear, out
     case M_BARK: tl = L_BARK; ts = .7; tb = 1.6; tg = 1; break;
     case M_CORRUG: tl = L_CORRUG; tp = o; ts = 1.2; break;
     case M_BLOCK: tl = L_BLOCK; tp = o; ts = 1.2; tb = 1.2; break;
+    case M_IRON: tl = inside ? L_AGG : L_FINE; ts = inside ? .12 : .10; tb = inside ? 1.4 : 1.1; break;
+    case M_MELON: if (inside) { tl = L_SOIL; ts = .09; tb = .55; } break;
+    case M_WATER: break;
     case M_CRT: case M_LIGHT: case M_LEAF: case M_FOLIAGE: case M_GLASS: break;
     default: tl = L_ASPHALT; tp = wp; ts = 1.15; tb = 1.25; break;
   }
@@ -71,6 +74,16 @@ Surf surface(int m, vec3 o, vec3 on, vec3 wp, uvec4 d, vec3 col, float wear, out
   else if (m == M_CORRUG) { s.alb = col * a.rgb * 1.6; s.rough = .5; s.metal = .25; s.ao = n.w; }
   else if (m == M_BLOCK) { s.alb = col * a.rgb * 1.6; float gr = fbm(vec2(o.x + o.z, o.y * .35) * 1.3); s.alb *= mix(1.05, .62, smoothstep(.45, .8, gr) * smoothstep(7., 0., o.y)); s.rough = .92; s.ao = n.w; }
   else if (m == M_FOLIAGE) { s.alb = col; s.rough = .6; }
+  else if (m == M_WATER) { s.alb = col * .3; s.rough = .04; }
+  else if (m == M_IRON) {   // cast iron: thick paint over a rough casting, bright grey grains where it snapped
+    float ch = vnoise(p.xy * 38. + p.z * 23.) * .5 + vnoise(p.yz * 95. + p.x * 61.) * .5, w = inside ? 1. : smoothstep(.66, .72, ch * .8 + wear * .6 - .06); s.alb = mix(col * mix(.85, 1.1, a.r), vec3(.40, .39, .38) * a.rgb * 1.7, w); s.metal = inside ? .85 : w * .6; s.rough = mix(.38, inside ? .55 : .8, w); s.coat = (1. - w) * .5; s.ao = n.w;
+  }
+  else if (m == M_MELON) {   // built around (0, .142, 0) with half axes .185 .142 .142, so every shard knows how deep it was
+    vec3 q = o - vec3(0., .142, 0.); float e = length(q / vec3(.185, .142, .142)); if (e > 1.35) { s.alb = vec3(.72, .07, .06); s.rough = .25; }
+    else if (!inside) { float an = atan(q.y, q.z) / PI * 5.5, wob = .55 * (vnoise(vec2(q.x * 42., an * 2.)) - .5) + .35 * (vnoise(vec2(q.x * 110., an * 5.)) - .5), st = abs(fract(an + wob * .8) - .5) * 2., dk = smoothstep(.44, .62, st); vec3 lt = mix(vec3(.24, .40, .12), vec3(.36, .50, .20), vnoise(vec2(q.x * 160., an * 14.))); s.alb = mix(lt, vec3(.018, .075, .022), dk); float sc = smoothstep(.94, .99, abs(q.x) / .185); s.alb = mix(s.alb, vec3(.26, .20, .10), sc); s.rough = .32; s.coat = .35; }
+    else { float w = .02 * (vnoise(q.yz * 60.) - .5), k = e + w; vec3 fl = mix(vec3(.86, .10, .075), vec3(.62, .030, .035), smoothstep(.2, .75, vnoise(q.xy * 55. + q.z * 47.))) * (.75 + .5 * a.r); s.alb = mix(fl, vec3(.88, .42, .32), smoothstep(.80, .87, k)); s.alb = mix(s.alb, vec3(.78, .84, .58), smoothstep(.865, .905, k)); s.alb = mix(s.alb, vec3(.06, .17, .045), smoothstep(.962, .975, k));
+      vec3 c = q / vec3(.019, .015, .015), ci = floor(c), cf = fract(c) - .5; float h = hash(ci.xy + ci.z * 17.3); vec3 sd = (cf - (vec3(hash(ci.yz + ci.x * 5.), hash(ci.zx + ci.y * 9.), h) - .5) * .4) * vec3(.9, 1.7, 1.2); float seed = smoothstep(.30, .25, length(sd)) * step(.60, h) * smoothstep(.34, .42, k) * smoothstep(.80, .74, k); s.alb = mix(s.alb, h > .92 ? vec3(.75, .62, .42) : vec3(.022, .014, .010), seed); s.rough = mix(.24, .5, smoothstep(.87, .93, k)); s.coat = .5 * (1. - smoothstep(.85, .92, k)); }
+  }
   else {   // the lot itself
     vec2 q = wp.xz; vec4 a2 = texture(tAlb, vec3(q * .21 + .37, float(L_ASPHALT))); float big = fbm(q * .16), mid = fbm(q * .9 + 4.); s.alb = a.rgb * mix(.72, 1.28, big) * mix(.88, 1.12, a2.a) * 1.12; s.rough = clamp(n.z + .02, .5, 1.); s.ao = n.w; float aa = fwidth(q.x) + fwidth(q.y);
     // resurfaced patches, sealed cracks, oil under the bays

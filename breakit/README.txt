@@ -11,7 +11,7 @@ wasd                move              shift  run        space  jump
 mouse               look
 left mouse          punch, swing, fire. hold it to keep going. throws what you are carrying
 right mouse         pick up / put down (up to 48 kg)
-1-9 or wheel        tools
+0-9 or wheel        tools (0 is the tenth)
 r                   turn the saw blade between upright and flat. while placing: turn the object
 q                   another one of whatever you ordered last. left mouse puts it down, shift keeps placing
 tab                 shop              c  clear the rubble away
@@ -26,9 +26,17 @@ MONEY
 You are paid for the surface you tear open: cracks, dents, seams that let go. Most of an object's worth comes in as you go,
 the last fifth when it is WRECKED. You pay for an object once, then order as many as you like for free.
 
-THINGS TO BREAK       glass bottle, dinner plates, flower pot, bottle crate, patio door, old TV, toilet, office copier,
-                      upright piano, vending machine, brick wall, sedan, house
-THINGS TO DO IT WITH  hands, claw hammer, baseball bat, sledgehammer, cut-off saw, shotgun, dynamite, rocket launcher, tank
+THINGS TO BREAK       glass bottle, watermelon, dinner plates, garden gnome, flower pot, champagne tower, bottle crate,
+                      acoustic guitar, patio door, fish tank, old TV, straw mats, water cooler, toilet, gaming PC, office copier,
+                      crash test dummy, washing machine, upright piano, arcade machine, vending machine, fire hydrant,
+                      phone booth, brick wall, greenhouse, sedan, camper, house
+THINGS TO DO IT WITH  hands, claw hammer, baseball bat, sledgehammer, katana, cut-off saw, shotgun, dynamite,
+                      rocket launcher, tank
+
+THE KATANA
+It cuts in the direction your mouse is moving when you click; hold still and it alternates by itself. The blade really passes
+through things: every square centimeter costs energy by material, so it goes through straw, melon and plastic, gets stuck in
+thick wood, shatters glass, and rings off steel and stone.
 
 HOW THINGS BREAK
 Nothing is pre-broken. Every object is built out of convex parts with real sizes and densities, joined by seams with a strength.
@@ -37,7 +45,7 @@ its grain, sheet metal dents, and seams that get more than they can take let go.
 its own rigid body. In walls and houses the weight is worked out as it flows through every joint to the ground, so if you take
 out enough of the ground floor the rest comes down by itself.
 Sound is made the same way: every knock and crack is a set of ringing modes picked from the material, the size and the energy.
-The piano's strings are tuned.
+The strings of the piano and the guitar are tuned. Water stays in its glass, tank or bottle until something lets it out.
 
 SETTINGS AND SAVING
 Volume, mouse speed, view angle, render scale, vertical sync and full screen are in the pause menu. If it runs slowly, lower the
@@ -47,11 +55,13 @@ Needs a graphics card with Vulkan 1.3. If it won't start, breakit.log says why.
 
 SOURCE
 src/poly.h     materials, convex pieces, bonds, Voronoi cutting      src/phys.h   rigid bodies, contacts, breaking, load paths
-src/objects.h  the thirteen objects, with prices and pay             src/scene.h  the lot, hands, tools (prices, energy), tank
+src/objects.h  the objects, with prices and pay                      src/scene.h  the lot, hands, tools (prices, energy), tank
+src/objects2.h how the newer fifteen are built
 src/game.h     you, tools, money, shop, HUD                          src/fx.h     dust, sparks, chips, drawing the world
 src/audio.h    sound                                                 src/render.h Vulkan
 src/ui.h       interface and its own hand-drawn letters              src/main.cpp window, input, loop
-src/selftest.h breakit.exe --test small big house tools tank plays every object and tool by script in hidden windows and
-               leaves a log and screenshots in test_results. build.bat runs it when obj\autotest.txt holds the part names.
+src/selftest.h breakit.exe --test start obj0-14 obj14-28 calm0-28 cut0-28 hold swing carry tank plays every object and tool by
+               script in hidden windows, four at a time, and leaves a log and screenshots in test_results. The numbers pick
+               objects. build.bat runs it when obj\autotest.txt holds the part names.
 shaders/       GLSL. With the Vulkan SDK installed build.bat recompiles them into src/spv, otherwise it uses what is there.
 vkheaders/     Khronos' own declaration of the Vulkan API (Apache 2.0 / MIT)
