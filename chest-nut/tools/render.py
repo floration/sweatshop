@@ -641,15 +641,23 @@ def u_pelvis():       # a jewel in a setting with a fan of blades, like u_crest;
     # what the chests stand on (y = 1, where the spines start to bend): an iron plate filling the whole bend down to the jewel, with bronze scrollwork and small stones
     edge = [(1.72, 1), (1.7, .65), (1.46, .08), (1.08, -.4), (.6, -.95)]; slab(edge + [(-x, y) for x, y in edge[::-1]], 'blackiron', .1, .45, .02)
     rod((-1.7, .94, .64), (1.7, .94, .64), .075, 'bronze'); rod((-1.6, .8, .56), (1.6, .8, .56), .035, 'bronze'); [ball(x, .94, .05, 'gold', .7) for x in np.linspace(-1.35, 1.35, 10)]
-    def stone(x, y, r): ball(x, y, r * 1.25, 'blackiron', .6, (1, 1, .4)); ring(x, y, r * 1.12, r * .3, 'bronze', .72); sub(At(x, y, .72) @ Matrix.Scale(r, 4), lambda: cut(ngon(6, 1), 'ruby', .5))
-    stone(0, .32, .27); stone(0, -.2, .11)
+    def scarab():      # 2 tall, head up
+        ball(0, -.25, .62, 'copper', .1, (.86, 1.1, .6)); ball(0, .42, .42, 'copper', .12, (1.12, .62, .7)); ball(0, .78, .22, 'copper', .1, (1.2, .8, .8))
+        rod((0, .16, .5), (0, -.85, .42), .05, 'black'); rod((-.46, .18, .38), (.46, .18, .38), .05, 'black')
+        for s in (-1, 1):
+            for pts in (((.4, .45), (.78, .62), (.72, 1.0)), ((.5, -.05), (.95, .02), (1.08, -.28)), ((.42, -.5), (.82, -.62), (.86, -1.02))): path([(s * x, y, .05) for x, y in pts], .085, 'copper', .06)
+    def moth():        # wings 2 wide
+        for s in (-1, 1):
+            slab([(s * x, y) for x, y in ((.08, .3), (.45, .62), (.98, .7), (.9, .34), (.62, .02), (.1, .0))], 'bone', .1, .12, .03); slab([(s * x, y) for x, y in ((.08, .08), (.6, .04), (.72, -.24), (.5, -.52), (.24, -.42), (.08, -.15))], 'oldbone', .1, .02, .03)
+            ball(s * .6, .4, .11, 'black', .17, (1, 1, .3)); ball(s * .46, -.2, .09, 'black', .07, (1, 1, .3)); path([(s * .05, .5, .2), (s * .16, .72, .2), (s * .3, .84, .2)], .035, 'bone', .02)
+        ball(0, -.2, .3, 'leather', .15, (.45, 1.35, .6)); [box(0, y, .24, .05, 'black', .1, .3, 0) for y in (-.12, -.28, -.44)]; ball(0, .28, .2, 'leather', .2, (.95, 1.1, .7)); skull('bone', 0, .3, .16, .34)
+    def bug(f, x, y, size, turn=0): sub(At(x, y, .66) @ Rot(turn, 'Z') @ Matrix.Scale(size, 4), f)
+    bug(moth, 0, .34, .52)
     def curl(s, x, y, R, a, turns=1.35, way=1, r=.055): path([(s * (x + R * (1 - .8 * t) * math.cos(a + way * t * turns * 6.283)), y + R * (1 - .8 * t) * math.sin(a + way * t * turns * 6.283), .6) for t in np.linspace(0, 1, 22)], r, 'bronze', r * .7)
     for s in (-1, 1):
-        stone(s * .98, .46, .19); stone(s * .56, -.28, .16); stone(s * 1.02, -.08, .11)
-        curl(s, .56, .5, .2, 2.6, way=-1); curl(s, .56, .1, .19, -2.4); curl(s, 1.38, .56, .13, 3.0, 1.1, -1, .045)
-        path([(s * x, y, .6) for x, y in ((.36, .3), (.52, .3), (.66, .29), (.8, .24), (.92, .14), (1.08, .13), (1.24, .24))], .05, 'bronze', .035)      # the branch the curls grow from
-        path([(s * x, y, .6) for x, y in ((.78, -.12), (.84, -.26), (.8, -.42), (.7, -.54))], .045, 'bronze', .03)
-        for x, y in ((.22, .7), (.8, .7), (1.2, .7), (.24, -.05), (.8, .02)): ball(s * x, y, .05, 'gold', .62)
+        bug(scarab, s * 1.06, .42, .3, s * 12); bug(scarab, s * .52, -.24, .22, s * 38)
+        curl(s, .67, .56, .15, 2.6, way=-1); curl(s, .7, .16, .15, -2.4); curl(s, .2, -.12, .13, 1.2, way=-1, r=.045); curl(s, .92, -.12, .13, 2.0, r=.045)
+        for x, y in ((.24, .72), (1.36, .68), (.44, .1)): ball(s * x, y, .05, 'gold', .62)
 def pelvisjewel():
     for s in (-1, 1):
         for i, (a, L) in enumerate(((3, 2.02), (15, 2.12), (27, 2.0), (39, 1.7), (52, 1.35))):
