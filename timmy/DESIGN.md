@@ -208,6 +208,30 @@ Macaque helps the others. Together they can win Easy on every map.
 - **You always see what is next:** on the title screen, after a game, and on every locked tower and upgrade.
 - **Missions lend the whole troop.** Their rules were balanced around all fourteen towers.
 
+## Vows: rules you add yourself
+
+The difficulty decides how hard a game is. Vows decide in what way. Before a game you swear to any number of twenty, on a
+screen next to the map picker, and they hold until that game is over. They open together with the missions, at 72 bones.
+
+| Money | | Troop | | Camp | | Balloons | |
+|---|---|---|---|---|---|---|---|
+| Rotten Coin: +2% on every price each round | +35% | Flesh Only: no machines | +20% | Forsaken: no hero | +25% | Haste: 20% faster | +30% |
+| Grave Tax: a tenth of your savings each round | +10% | Iron Only: only machines | +25% | Small Camp: ten towers | +15% | Thick Hide: beasts and bosses +40% health | +25% |
+| Blood Price: selling pays nothing | +5% | Drawn Lots: six random towers | +25% | Long Night: 25% less reach | +20% | Plague: every second one has a modifier | +10% |
+| Empty Purse: half the start, half the bonus | +30% | One of Each | +15% | Last Candle: one life | +30% | Broken Bell: pauses only every tenth round | +15% |
+| Full Coffin: start with $3,000 | -40% | Stunted: no fourth upgrades | +20% | The Toll: loses the cheapest tower every fifth round | +15% | Heavy Air: 15% slower | -40% |
+
+- **Each one breaks a habit.** Inflation punishes saving up, the tax punishes hoarding, the lots punish always building the
+  same thing. A vow that only made numbers bigger would be another difficulty.
+- **The percentage is extra bones per round,** so a harder game also opens the troop sooner. It follows what the vow costs the bots.
+- **Mercies** go the other way. They earn fewer bones, and a win gives no medal, no record and no star.
+- **Every vow you win with gets a star** in the color of the setting, so there is something to come back for.
+- **Drawn Lots is random, not cruel:** each draw has a cheap fighter, something that can learn to pop iron, and something that
+  can learn true sight, if the player has any.
+- Pairs that cancel out replace each other: flesh and iron, haste and heavy air, empty purse and full coffin.
+- The screen warns when nobody left could see shrouded balloons.
+- Missions keep their own rules and ignore vows.
+
 ## Missions
 
 Short games, 7 to 20 rounds, each with one odd rule. Finishing one unlocks something for every game from then on. Two open

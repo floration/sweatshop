@@ -349,6 +349,32 @@ static const StepDef STEP[] = {
     {378, 0, 1u << T_BOAT | 1u << T_MAGE | 1u << T_PLANE, "Fourth upgrades: third troop"},
     {440, 1u << T_TITAN, 0, "Dread Gorilla"}, {480, 0, 0, "Nana Midnight", H_NANA}, {520, 0, 1u << T_MILL | 1u << T_FRUIT | 1u << T_DRUMS | 1u << T_TITAN | 1u << T_HOUND | 1u << T_JAR | 1u << T_HOOK, "Fourth upgrades: everyone"}};
 static const int NSTEP = sizeof STEP / sizeof *STEP, MISSION_BONES = 72;
+// ---------------------------------------------------------------- vows: rules a player adds to a game of their own free will
+// Settings and saves know vows by these numbers, and the screen shows five to a column: money, troop, camp, balloons.
+enum { V_INFLATE, V_TAX, V_NOSELL, V_POOR, V_RICH, V_FLESH, V_IRON, V_LOTS, V_ONE, V_STUNT, V_ALONE, V_SMALL, V_SHORT, V_GLASS, V_TOLL, V_FAST, V_HIDE, V_PLAGUE, V_RUSH, V_SLOW, NVOW };
+struct VowDef { const char* name; int pct; const char* desc; int clash = -1; };  // pct: how many more bones a round earns. Below zero it is a mercy. clash: the one it can't be sworn with
+static const VowDef VOW[NVOW] = {
+    {"Rotten Coin", 35, "Inflation: every round makes everything 2% more expensive."},
+    {"Grave Tax", 10, "After every round, a tenth of the money you saved is gone."},
+    {"Blood Price", 5, "Selling a tower pays nothing."},
+    {"Empty Purse", 30, "Start with half the money. Finished rounds pay half their bonus.", V_RICH},
+    {"Full Coffin", -40, "A mercy: start with $3,000.", V_POOR},
+    {"Flesh Only", 20, "Apes and monkeys only. Nothing with wheels, wings, walls or a lid.", V_IRON},
+    {"Iron Only", 25, "Machines, boats and buildings only. Your hero may stay.", V_FLESH},
+    {"Drawn Lots", 25, "Six towers, drawn at random for every game. That is all you get."},
+    {"One of Each", 15, "Never two of the same tower on the map."},
+    {"Stunted", 20, "Upgrades stop at the third, so there are no legends either."},
+    {"Forsaken", 25, "No hero comes."},
+    {"Small Camp", 15, "Room for ten towers, your hero included."},
+    {"Long Night", 20, "Towers reach 25% less."},
+    {"Last Candle", 30, "One life."},
+    {"The Toll", 15, "After every fifth round the dark eats your cheapest tower."},
+    {"Haste", 30, "Everything on the path is 20% faster.", V_SLOW},
+    {"Thick Hide", 25, "Beasts and bosses have 40% more health."},
+    {"Plague", 10, "From round 5 on, every second balloon brings an extra modifier."},
+    {"Broken Bell", 15, "Rounds run into each other. A pause, and a saved game, only after every tenth."},
+    {"Heavy Air", -40, "A mercy: everything on the path is 15% slower.", V_FAST}};
+static const uint32_t MACHINES = 1u << T_TACK | 1u << T_CANNON | 1u << T_BOAT | 1u << T_PLANE | 1u << T_MILL | 1u << T_DRUMS | 1u << T_FRUIT | 1u << T_JAR;
 struct Spawn { float t; uint8_t type, mods; };
 static int typeOf(char c) {
     static const char* L = "rbgypcwftksxzmuhodWJCTSPEL1234567"; const char* p = strchr(L, c); return p && c ? (int)(p - L) : -1;

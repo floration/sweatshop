@@ -1,7 +1,8 @@
 GRIM TROOP
 ==========
 Something breathed into the balloons, and they are drifting toward the camp. The troop has darts.
-A balloon-popping tower defense with 17 towers, 6 heroes, 12 maps, 8 missions, 18 balloons, 8 beasts and 7 bosses.
+A balloon-popping tower defense with 17 towers, 6 heroes, 12 maps, 8 missions, 20 vows, 18 balloons,
+8 beasts and 7 bosses.
 
 Run grimtroop_prebuilt.exe (64-bit Windows, a graphics driver with Vulkan 1.3). Nothing to install.
 
@@ -33,6 +34,16 @@ BONES
   Every finished round earns bones: 2 on Easy, 3 on Normal, up to 7 on Oblivion. You keep them when you lose.
   Bones open the other towers and heroes one by one, the fourth upgrades, and the missions. Nothing is spent, only the total counts.
   520 bones open all of it. The title screen shows what comes next.
+
+VOWS
+  Extra rules for a normal game, on top of the difficulty. "Vows" on the map screen, open from 72 bones on.
+  Swear as many of the twenty as you like, or let the game pick three. Some of them:
+    Rotten Coin: inflation, everything gets 2% more expensive every round
+    Flesh Only and Iron Only: only the animals, or only the machines
+    Drawn Lots: six random towers, different every game
+    Forsaken: no hero      Last Candle: one life      Broken Bell: a pause only after every tenth round
+  Hard vows earn more bones per round. Two are mercies that make it easier: fewer bones, and no medal for winning.
+  Every vow you win with gets a star in the color of the difficulty. In a game, point at the map's name to see your vows.
 
 MISSIONS
   Eight short games with one odd rule each. The first two open at 72 bones, and every one you finish opens the next.
@@ -78,8 +89,8 @@ BUILDING
   shaders\prim  lights every shape      shaders\post  dither, scanlines and the 128-color palette
   src\test.h    the self-test
 
-  Self-test: put a line like shots0+sound0+balance into obj\autotest.txt and build. Parts: shots0-7 draw every screen
-  without a window (4 also checks the mission rules and saves, 7 the heroes), sound0-6 measure the sounds and tunes, balance lets bots
+  Self-test: put a line like shots0+sound0+balance into obj\autotest.txt and build. Parts: shots0-8 draw every screen
+  without a window (4 also checks the mission rules and saves, 7 the heroes, 8 the vows), vows plays 312 games with them, sound0-6 measure the sounds and tunes, balance lets bots
   play 997 games and three careers from zero bones, and tries 200 made-up plans on every mission. Results go to
   test_results\.
 

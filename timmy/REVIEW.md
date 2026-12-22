@@ -218,6 +218,29 @@ Widow's Fork. The table counts wins on Hard out of 15. The captain's games are t
   and use the abilities the moment they can, which a person may do better or worse.
 - Having no hero loses every one of those Hard games, so a hero is more of a must than a bonus there.
 
+## Vows
+
+Attacked with 312 bot games on Bonewood Clearing: six plans on Normal and Hard with each vow, the same with none, and 60
+handfuls of three on Easy. With nothing sworn the six win 6 on Normal and 2 on Hard.
+
+| Attack | What changed |
+|---|---|
+| Rotten Coin paid 25% but cost four of six Normal wins and both on Hard | 35% |
+| Forsaken paid 15% and cost three on Normal and both on Hard | 25% |
+| Empty Purse paid 20% and cost both on Hard | 30% |
+| One of Each and Stunted paid 25% and cost next to nothing | 15% and 20% |
+| Long Night cost nothing at 15% less reach | 25% less, now it costs two on Normal |
+| Plague on one balloon in four cost nothing, and on every second one still doesn't | every second one, and only 10% |
+| Drawn Lots could hand out a troop that can't win | three of the six are chosen by what they can do. 2,000 draws at three stages of the game: none without a starter or an answer to iron |
+| The Toll's warning would have hidden the warning before a boss | the boss goes first, the skull over the doomed tower stays |
+| Swearing off everyone who can see | the screen says so in red |
+| A mercy as a shortcut to medals | no medal, record or star with one |
+
+- Three random vows on Easy: 52 of 60 won, so a surprise is no trap there.
+- Every bot game without vows ends exactly as before. Saves and settings from before vows still load.
+- **Open question:** Blood Price only matters to people who sell, and bots never do. Its 5% is a guess. The bots also spend
+  everything at once, so Grave Tax is probably harder on people than it looks here.
+
 ## Still open
 
 - **The Blind Mine** is the hardest map: no bot wins it on Normal. **Lava Crater** (now Hellmouth) is next: one does, none on Hard.

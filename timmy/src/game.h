@@ -37,6 +37,7 @@ struct Game {
     std::vector<Tower> tw; std::vector<Balloon> b, born; std::vector<Burst> bursts;std::vector<Proj> pr; std::vector<Fx> fx; std::vector<Spawn> q; size_t qi = 0; float rt = 0; PathLine path[2]; int nPath = 1; uint32_t ids = 1; Rng rng;
     float cdCry = 0, cdRally = 0, rallyT = 0; long long pops = 0; double earned = 0; int lastLeak = 0; float time = 0, bannerT = 0, shake = 0, leakT = 0; int spawnAlt = 0; double lastIncome = 0;
     double dmgBy[T_COUNT] = {}; int mission = -1; bool jars = false; float bulk = 1, back = 0.7f;
+    uint32_t vows = 0, draw = 0;  // what was sworn before this game, and which towers the lots gave
     int hero = -1; float vigilT = 0, massT = 0, robT = 0, markT = 0;  // which hero this game has, -1 until one is placed, and how long the abilities of the others still last
 };
 static Game G;
@@ -58,12 +59,25 @@ static bool heroOpen(int k) { return lent() || g_bones >= HE[k].bones; }
 static int heroKind() { return G.hero >= 0 ? G.hero : heroOpen(g_heroPick) ? g_heroPick : H_MARROW; }
 static int baseCost(int t) { return t == T_HERO ? HE[heroKind()].cost : TD[t].cost; }
 static int bonesPerRound() { return lent() ? 3 : 2 + G.diff; }
-static bool towerAllowed(int t) { return towerOpen(t) && !(G.mission >= 0 && (MI[G.mission].ban >> t & 1)); }
+// Vows. g_vows is what the player has picked for the next game, G.vows what this one is played with.
+static uint32_t g_vows = 0, g_drawSeed = 1;
+static bool vow(int v) { return G.vows >> v & 1; }
+static int vowPct(uint32_t m) { int p = 0; for (int v = 0; v < NVOW; v++) if (m >> v & 1) p += VOW[v].pct; return tmax(p, -60); }
+static int vowCount(uint32_t m) { int n = 0; for (int v = 0; v < NVOW; v++) n += m >> v & 1; return n; }
+static bool vowMercy(uint32_t m) { for (int v = 0; v < NVOW; v++) if ((m >> v & 1) && VOW[v].pct < 0) return true; return false; }
+static bool kindBanned(uint32_t vows, int t) { if (t == T_HERO) return vows >> V_ALONE & 1; const bool mach = MACHINES >> t & 1; return mach ? vows >> V_FLESH & 1 : vows >> V_IRON & 1; }
+static bool vowBans(int t) { return kindBanned(G.vows, t) || (vow(V_LOTS) && t != T_HERO && !(G.draw >> t & 1)); }
+static int bonesGain(int round) { const int b = bonesPerRound() * (100 + vowPct(G.vows)); return b * round / 100 - b * (round - 1) / 100; }  // the odd halves add up over the rounds
+static bool towerAllowed(int t) { return towerOpen(t) && !(G.mission >= 0 && (MI[G.mission].ban >> t & 1)) && !vowBans(t); }
 static bool misFlag(int f) { return G.mission >= 0 && (MI[G.mission].flags & f); }
 static int misDone() { int n = 0; for (int i = 0; i < NMIS; i++) n += unlocked(i); return n; }
 static bool missionsOpen() { return g_bones >= MISSION_BONES || g_unl; }
 static bool misOpen(int i) { return missionsOpen() && i < 2 + misDone(); }  // two to choose from at first, and every one you finish opens another
-static bool roomLeft() { if (G.mission < 0 || !MI[G.mission].maxTowers) return true; int n = 0; for (auto& t : G.tw) n += t.alive; return n < MI[G.mission].maxTowers; }
+static int maxTowers() { return G.mission >= 0 ? MI[G.mission].maxTowers : vow(V_SMALL) ? 10 : 0; }  // 0: no limit
+static bool roomLeft() { if (!maxTowers()) return true; int n = 0; for (auto& t : G.tw) n += t.alive; return n < maxTowers(); }
+static bool oneTaken(int type) { if (vow(V_ONE)) for (auto& t : G.tw) if (t.alive && t.type == type) return true; return false; }
+static int tierCap(int t) { return vow(V_STUNT) ? tmin(3, topTier(t)) : topTier(t); }
+static float costMul() { return DD[G.diff].cost * (vow(V_INFLATE) ? 1 + 0.02f * G.round : 1); }
 
 static bool lvl(const Tower& t, int p, int n) { return t.up[p] >= n; }
 
@@ -135,7 +149,7 @@ static bool canPlace(int type, float x, float y) {
 static int drumsDiscount(float x, float y, float& mul) {
     mul = G.bulk; for (auto& t : G.tw) if (t.alive && t.type == T_DRUMS && lvl(t, 1, 2) && len2(t.x - x, t.y - y) < t.s.range * t.s.range) mul = tmin(mul, 0.88f); return mul < 1;
 }
-static int costOf(int base, float x, float y) { float m; drumsDiscount(x, y, m); return (int)(base * DD[G.diff].cost * m / 5 + 0.5f) * 5; }
+static int costOf(int base, float x, float y) { float m; drumsDiscount(x, y, m); return (int)(base * costMul() * m / 5 + 0.5f) * 5; }
 
 // ---------------------------------------------------------------- tower stats from upgrades
 // The third path, then the fifth upgrades. Runs after the first two paths, so a number here is the final word.
@@ -257,9 +271,10 @@ static St baseStats(const Tower& t) {
     }
     return s;
 }
+static float reachMul() { return misFlag(MF_DARK) ? 0.85f : vow(V_SHORT) ? 0.75f : 1; }
 static void refreshStats() {
     G.jars = false; G.bulk = 1; G.back = 0.7f;
-    for (auto& t : G.tw) if (t.alive) { t.s = baseStats(t); t.buffed = false; if (t.type == T_JAR) G.jars = true; if (t.type == T_FRUIT) { G.bulk = tmin(G.bulk, t.s.bulk); G.back = tmax(G.back, t.s.back); } if (misFlag(MF_DARK) && t.s.range < 1000) t.s.range *= 0.85f; }
+    for (auto& t : G.tw) if (t.alive) { t.s = baseStats(t); t.buffed = false; if (t.type == T_JAR) G.jars = true; if (t.type == T_FRUIT) { G.bulk = tmin(G.bulk, t.s.bulk); G.back = tmax(G.back, t.s.back); } if (t.s.range < 1000) t.s.range *= reachMul(); }
     const Tower* candle = 0; if (G.hero == H_TALLOW) for (auto& t : G.tw) if (t.alive && t.type == T_HERO) candle = &t;
     for (auto& t : G.tw) if (t.alive && t.type != T_DRUMS && t.type != T_FRUIT) {
         float br = 1, bg = 1, be = 0, bp = 1; int bd = 0; bool si = false, any = false;
@@ -273,7 +288,7 @@ static void refreshStats() {
         if (t.s.dmg > 0) t.s.dmg += bd;
     }
 }
-static int sellValue(const Tower& t) { return (int)(t.spent * G.back); }
+static int sellValue(const Tower& t) { return vow(V_NOSELL) ? 0 : (int)(t.spent * G.back); }
 
 // ---------------------------------------------------------------- effects (only for the eyes)
 static void addFx(int k, float x, float y, Col c, float life, float a = 0, float vx = 0, float vy = 0) {
@@ -287,7 +302,8 @@ static const int BCOL[B_COUNT] = {0xE0282C, 0x2A8AE6, 0x4CB32E, 0xFFD21C, 0xFF6F
 static float hpOf(int type, int mods) {
     const float deep = tmax(0.f, G.round - 90.f);  // past the Last Breath health climbs about twice as fast
     float h = BD[type].hp; if (G.mission >= 0) { const MisDef& m = MI[G.mission]; if (isBoss(type)) return G.mission == UN_FIVE_B ? m.bossMin * powf((float)tmax(1, G.round), 1.5f) : m.bossMin; if (isBlimp(type)) h *= m.hp; }  // missions are short, so their bosses are measured for them
-    if (isBoss(type)) return (G.round > 90 ? tmax(h, 20000.f) : h) * DD[G.diff].bossHp * (G.round > 60 ? 1 + (G.round - 60) * 0.12f + deep * 0.12f : 1);
+    if (vow(V_HIDE) && isBlimp(type) && !isBoss(type)) h *= 1.4f;
+    if (isBoss(type)) return (vow(V_HIDE) ? 1.4f : 1.f) * (G.round > 90 ? tmax(h, 20000.f) : h) * DD[G.diff].bossHp * (G.round > 60 ? 1 + (G.round - 60) * 0.12f + deep * 0.12f : 1);
     if ((mods & MOD_ARMOR) && canArmor(type)) h *= 2;
     if (isBlimp(type)) h *= DD[G.diff].hp;
     if (isBlimp(type) && G.round > 60) h *= 1 + (G.round - 60) * 0.06f + deep * 0.08f;
@@ -296,8 +312,8 @@ static float hpOf(int type, int mods) {
 }
 // On the two hardest settings some small balloons bring a modifier nobody planned for. Not before round 20, and never gold.
 static int extraMod(int type, int mods) {
-    float p = DD[G.diff].extra; if (p <= 0 || G.round < 20 || isBlimp(type) || G.rng.f() >= p) return mods;
-    static const int m[] = {MOD_CAMO, MOD_REGROW, MOD_BLOAT, MOD_WRATH, MOD_CHAIN, MOD_CURSE}; return mods | m[G.rng.u() % 6];
+    const bool late = G.round >= 20; const float p = (late ? DD[G.diff].extra : 0) + (vow(V_PLAGUE) && G.round >= 5 ? 0.5f : 0); if (p <= 0 || isBlimp(type) || G.rng.f() >= p) return mods;
+    static const int m[] = {MOD_CAMO, MOD_REGROW, MOD_BLOAT, MOD_WRATH, MOD_CHAIN, MOD_CURSE}; return mods | (late ? m[G.rng.u() % 6] : m[1 + G.rng.u() % 5]);  // the plague shrouds nobody before round 20: too few towers can see by then
 }
 static int layersLeft(int type, float hp) {
     int kids = 0; if (BD[type].kid >= 0) kids += BD[type].kidN * layersLeft(BD[type].kid, BD[BD[type].kid].hp); if (BD[type].kid2 >= 0) kids += BD[type].kid2N * layersLeft(BD[type].kid2, BD[BD[type].kid2].hp);
@@ -759,9 +775,19 @@ static void specialStep(int i) {
 }
 
 // ---------------------------------------------------------------- round flow
+// Drawn Lots: six of the towers this player could have. One that is affordable at once and fights, one that can learn to pop iron, one
+// that can learn true sight, so no draw is lost before it starts. The rest is luck.
+static uint32_t drawLots(uint32_t vows, int map, uint32_t seed) {
+    Rng r; r.s = seed * 2654435761u + 99; for (int i = 0; i < 5; i++) r.u(); uint32_t can = 0, got = 0; int n = 0;
+    for (int t = 0; t < T_COUNT; t++) if (t != T_HERO && towerOpen(t) && !kindBanned(vows, t) && !(t == T_BOAT && MD[map].water.empty())) can |= 1u << t;
+    static const uint32_t need[] = {1u << T_DART | 1u << T_TACK, 1u << T_CANNON | 1u << T_MAGE | 1u << T_RANG | 1u << T_SNIPER, 1u << T_DART | 1u << T_SNIPER | 1u << T_BOAT | 1u << T_PLANE | 1u << T_MAGE | 1u << T_DRUMS | 1u << T_JAR};
+    auto one = [&](uint32_t from) { int c = 0; for (int t = 0; t < T_COUNT; t++) c += from >> t & 1; if (!c) return; int k = (int)((r.u() >> 8) % c); for (int t = 0; t < T_COUNT; t++) if ((from >> t & 1) && k-- == 0) { got |= 1u << t; n++; } };
+    for (uint32_t m : need) if (!(got & m)) one(can & m); while (n < 6 && (can & ~got)) one(can & ~got); return got;
+}
 static void startGame(int map, int diff, int mission = -1) {
     G = Game(); if (mission >= 0) { map = MI[mission].map; diff = 1; G.mission = mission; }
     G.map = map; G.diff = diff; G.cash = 700; G.lives = G.livesMax = DD[diff].lives; G.rng.s = 1234567 + map * 77; if (mission >= 0) { G.cash = MI[mission].cash * (double)g_help; G.lives = G.livesMax = MI[mission].lives; } buildPaths();
+    if (mission < 0 && g_vows) { G.vows = g_vows; if (vow(V_POOR)) G.cash = 350; if (vow(V_RICH)) G.cash = 3000; if (vow(V_GLASS)) G.lives = G.livesMax = 1; if (vow(V_LOTS)) G.draw = drawLots(G.vows, map, g_drawSeed); }
 }
 static int finalRound() { return G.mission >= 0 ? MI[G.mission].rounds : DD[G.diff].rounds; }
 static bool startRound() {
@@ -773,28 +799,33 @@ static int levelNeed(int lv) { static const int n[] = {0, 2, 5, 9, 13, 18, 23, 2
 static int tollVictim() { int v = -1; for (int i = 0; i < (int)G.tw.size(); i++) if (G.tw[i].alive && G.tw[i].type != T_HERO && (v < 0 || G.tw[i].spent < G.tw[v].spent)) v = i; return v; }
 static void removeTower(int ti) { G.tw[ti].alive = false; for (auto& p : G.pr) if (p.src == ti) p.dead = true; for (auto& b : G.b) if (b.dotSrc == ti) b.dotSrc = -1; for (auto& u : G.bursts) if (u.src == ti) u.src = -1; }
 static void payRound() {
-    double inc = 130 + G.round * 2; float intr = 0, cap = 0; int heal = 0; double side = 0;
+    double inc = (130 + G.round * 2) * (vow(V_POOR) ? 0.5 : 1); const double tax = vow(V_TAX) ? floor(tmax(0., G.cash) * 0.1) : 0; float intr = 0, cap = 0; int heal = 0; double side = 0;
     for (auto& t : G.tw) if (t.alive) { side += t.s.income; intr = tmax(intr, t.s.interest); cap = tmax(cap, t.s.cap); heal += t.s.lives; }
-    side += tmin((double)cap, G.cash * intr); inc += side; earn(inc); G.lastIncome = payOf(inc); g_bones = tmin(g_bones + bonesPerRound(), 9999999);
+    side += tmin((double)cap, G.cash * intr); inc += side; G.cash -= tax; earn(inc); G.lastIncome = payOf(inc) - tax; g_bones = tmin(g_bones + bonesGain(G.round), 9999999);
     if (heal && DD[G.diff].heal) G.lives = tmin(G.livesMax, G.lives + heal);
     for (auto& t : G.tw) if (t.alive && t.type == T_HERO) { t.xp += 1; while (t.lv < 10 && t.xp >= levelNeed(t.lv)) { t.lv++; refreshStats(); snd(SFX_LEVEL, t.x); addText(t.x, t.y - 26, fmt("Level %d", t.lv).c_str(), rgb(0xFFE060)); } }
 }
+static int tollEvery() { return misFlag(MF_TOLL) ? 2 : vow(V_TOLL) ? 5 : 0; }
+static bool tollAfter(int round) { return tollEvery() && round % tollEvery() == 0 && round < finalRound(); }
+static bool noPause() { return G.round < finalRound() && (misFlag(MF_RUSH) || (vow(V_RUSH) && G.round % 10)); }  // this round runs straight into the next
+static void takeToll() {
+    if (tollAfter(G.round)) { int v = tollVictim(); if (v >= 0) { Tower& t = G.tw[v]; addFx(FX_PUFF, t.x, t.y, rgb(0x1C1020), 1.2f, 60); addFx(FX_RING, t.x, t.y, rgb(0x9C1414), 0.8f, 70); addText(t.x, t.y - 24, "Eaten", rgb(0xFF5040)); snd(SFX_TOLL, t.x); removeTower(v); refreshStats(); } }
+}
 static void endRound() {
-    G.active = false; payRound();
-    if (misFlag(MF_TOLL) && G.round % 2 == 0 && G.round < finalRound()) { int v = tollVictim(); if (v >= 0) { Tower& t = G.tw[v]; addFx(FX_PUFF, t.x, t.y, rgb(0x1C1020), 1.2f, 60); addFx(FX_RING, t.x, t.y, rgb(0x9C1414), 0.8f, 70); addText(t.x, t.y - 24, "Eaten", rgb(0xFF5040)); snd(SFX_TOLL, t.x); removeTower(v); refreshStats(); } }
+    G.active = false; payRound(); takeToll();
     G.pr.erase(std::remove_if(G.pr.begin(), G.pr.end(), [](const Proj& p) { return p.kind != PK_SPIKES; }), G.pr.end());
     if (G.round == finalRound() && !G.won) { G.won = true; snd(SFX_WIN); } else snd(SFX_ROUND);
 }
 static int placeTower(int type, float x, float y) {
     if (type == T_HERO) for (auto& t : G.tw) if (t.alive && t.type == T_HERO) return -1;
-    if (!towerAllowed(type) || !roomLeft()) return -1;
+    if (!towerAllowed(type) || !roomLeft() || oneTaken(type)) return -1;
     int c = costOf(baseCost(type), x, y); if (G.cash < c || !canPlace(type, x, y)) return -1;
     Tower t; if (type == T_HERO) { G.hero = heroKind(); if (G.hero == H_AXE) t.tgt = 3; }  // from here on this game has its hero, sold or not
     t.type = type; t.x = x; t.y = y; t.spent = c; if (facesYou(type)) t.ang = PI / 2; G.cash -= c; G.tw.push_back(t); refreshStats(); snd(SFX_PLACE, x); return (int)G.tw.size() - 1;
 }
 // Two of the three paths at most, and only one of them past the second upgrade.
 static bool upAllowed(const Tower& t, int p) {
-    if (t.type == T_HERO || t.horror || (p == 2 && !thirdOpen(t.type)) || t.up[p] >= topTier(t.type)) return false; int o1 = t.up[(p + 1) % 3], o2 = t.up[(p + 2) % 3];
+    if (t.type == T_HERO || t.horror || (p == 2 && !thirdOpen(t.type)) || t.up[p] >= tierCap(t.type)) return false; int o1 = t.up[(p + 1) % 3], o2 = t.up[(p + 2) % 3];
     return !(t.up[p] == 0 && o1 > 0 && o2 > 0) && !(t.up[p] >= 2 && tmax(o1, o2) > 2);
 }
 static bool fifthTaken(int type, int p) { for (auto& t : G.tw) if (t.alive && t.type == type && t.up[p] >= 5) return true; return false; }  // one of each on the map
@@ -874,8 +905,8 @@ static void step() {
     if (G.active) {
         G.rt += DT; while (G.qi < G.q.size() && G.q[G.qi].t <= G.rt) { auto& q = G.q[G.qi++]; int p = G.nPath > 1 ? (G.spawnAlt++ & 1) : 0; G.b.push_back(mkBalloon(q.type, extraMod(q.type, q.mods), p, 0.5f)); announce(q.type); }
     }
-    if (G.active && misFlag(MF_RUSH) && G.round < finalRound() && G.qi >= G.q.size() && !G.q.empty() && G.rt > G.q.back().t + 3) {  // no bell: paid on the run, and on it goes
-        payRound(); G.round++; G.q = buildRound(G.round, G.mission); G.qi = 0; G.rt = 0; G.bannerT = 4; snd(SFX_START);
+    if (G.active && noPause() && G.qi >= G.q.size() && !G.q.empty() && G.rt > G.q.back().t + 3) {  // no bell: paid on the run, and on it goes
+        payRound(); takeToll(); G.round++; G.q = buildRound(G.round, G.mission); G.qi = 0; G.rt = 0; G.bannerT = 4; snd(SFX_START);
     }
     // balloons drift on
     const MapDef& m = MD[G.map]; linkChains(); lanternLight();
@@ -886,7 +917,7 @@ static void step() {
             if (G.b[i].dotCd <= 0) { G.b[i].dotCd += G.b[i].dot >= 4 ? 0.5f : 1; hurt(i, G.b[i].dot, G.b[i].dotSrc); }
             if (G.b[i].dead) continue;
         }
-        Balloon& b = G.b[i]; float v = BD[b.type].speed * DD[G.diff].speed; if (G.mission >= 0) v *= MI[G.mission].speed; if (G.round > 60) v *= 1 + tmin(0.5f, (G.round - 60) * 0.01f);
+        Balloon& b = G.b[i]; float v = BD[b.type].speed * DD[G.diff].speed; if (G.mission >= 0) v *= MI[G.mission].speed; if (vow(V_FAST)) v *= 1.2f; if (vow(V_SLOW)) v *= 0.85f; if (G.round > 60) v *= 1 + tmin(0.5f, (G.round - 60) * 0.01f);
         if (isBoss(b.type)) v *= tclamp(G.path[b.path].len / 2300, 0.45f, 1.f);  // bosses take about as long on a short road as on a long one
         if (b.slowT > 0) b.slowT -= DT; if (b.glueT > 0) b.glueT -= DT; if (b.vulnT > 0) b.vulnT -= DT;
         v *= tmin(b.slowT > 0 ? b.slow : 1.f, b.glueT > 0 ? b.glue : 1.f); if (b.dashT > 0) { b.dashT -= DT; v *= 2.8f; } if (b.cloakT > 0) b.cloakT -= DT;
@@ -920,5 +951,5 @@ static void step() {
     if (!G.bursts.empty()) stepBursts();
     G.pr.erase(std::remove_if(G.pr.begin(), G.pr.end(), [](const Proj& p) { return p.dead; }), G.pr.end());
     G.b.erase(std::remove_if(G.b.begin(), G.b.end(), [](const Balloon& b) { return b.dead; }), G.b.end());
-    if (G.active && G.qi >= G.q.size() && G.b.empty() && !(misFlag(MF_RUSH) && G.round < finalRound())) endRound();
+    if (G.active && G.qi >= G.q.size() && G.b.empty() && !noPause()) endRound();
 }
