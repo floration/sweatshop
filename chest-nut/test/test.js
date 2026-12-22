@@ -74,7 +74,11 @@ ready.then(async ok => {
     if (/^items1[1-5]$/.test(scene)) pickPage.querySelector('[data-big="3"]').click();
     if (some) { devEl.style.cssText = 'top:0;left:0;width:1000px;max-height:none'; for (const e of pickPage.querySelectorAll('[data-group]')) e.hidden = !some.split(' ').includes(e.dataset.group); }
   }
-  if (scene === 'pull') {                               // dev items in the bag, worn, on the ground and one on the cursor
+  if (/^chests/.test(scene)) {                          // the chest viewer, chests2: all of them at triple size
+    devGo('chests'); toggleDev(true);
+    if (scene === 'chests2') { rackPage.querySelector('[data-big="3"]').click(); devEl.style.cssText = 'top:0;left:0;width:1200px;max-height:none'; }
+  }
+  if (scene === 'pull') {                              // dev items in the bag, worn, on the ground and one on the cursor
     devGo('items'); toggleDev(true);
     const of = (g, i) => fromPick(pickable.filter(k => k.startsWith(`l_${g}_`))[i]), wait = setInterval(() => { for (let i = 0; i < 1.5e7; i++) busy = (busy * 31 + i) | 0; }, 10);
     for (const [s, g] of [['weapon', 'bigsword'], ['off', 'smallshield'], ['head', 'helmet'], ['neck', 'amulet'], ['body', 'metal'], ['ring1', 'ring'], ['feet', 'shoes'], ['belt', 'belt']]) S.gear[s] = of(g, 7);
@@ -228,6 +232,19 @@ ready.then(async ok => {
       const look = n => { S.wait = n; stack.length = bits.length = 0; for (let i = 0; i < 90; i++) frame(0.03); return [strip(0, mouth), strip(mouth, 60)]; };
       const none = look(0), full = look(539);
       check(`chests only show below the skull's teeth (line at ${mouth})`, mouth > 40 && mouth < big('maw').height - LIFT && none[0] === full[0] && none[1] !== full[1]);
+    }
+    {
+      const odd = CHEST_LOOKS.filter(l => [['chest', 'chest0'], ['small', 'small0']].some(([k, o]) => { const p = pic(k + l), q = pic(o); return p.width > q.width || p.width < q.width * 0.9 || Math.abs(p.height - q.height) > 1; }));
+      check(`${CHEST_LOOKS.length} chests, all fit the tower at both sizes${odd.length ? ': ' + odd.map(l => `${l} ${pic('chest' + l).width}x${pic('chest' + l).height} ${pic('small' + l).width}x${pic('small' + l).height}`).join(', ') : ''}`, CHEST_LOOKS.length === 35 && new Set(CHEST_LOOKS.map(l => FILES['chest' + l])).size === 35 && !odd.length);
+      check('every chest has bits to throw', CHEST_LOOKS.every(l => bitsOf(l).length > 8));
+      S.wait = 539; S.gold = 3; stack = []; const seen = new Set(); let again = 0;
+      for (let i = 0; i < 40; i++) { stack = []; fill(); stack.forEach((c, k) => { seen.add(c.pal); if (k && c.pal !== GOLDEN && stack.slice(Math.max(0, k - 6), k).some(d => d.pal === c.pal)) again++; }); }
+      check(`the tower mixes them all (${seen.size} seen, ${again} repeats close by)`, seen.size >= 34 && !again);
+      const b = l => rackPage.querySelector(`[data-look="${l}"]`), hit = (l, type) => b(l).dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true })), plain = () => new Set(stack.filter(c => c.pal !== GOLDEN).map(c => c.pal));
+      hit('_coffin', 'click'); let ok = b('_coffin').classList.contains('off') && !plain().has('_coffin') && JSON.parse(localStorage.getItem(RACK_KEY)).off.join() === '_coffin';
+      hit('_mimic', 'contextmenu'); ok &&= [...plain()].join() === '_mimic' && chestOff.size === 33; hit('_mimic', 'contextmenu'); ok &&= !chestOff.size && plain().size > 5;
+      hit(GOLDEN, 'click'); hit(GOLDEN, 'contextmenu'); check('chests can be switched off, shown alone and back on, golden stays', ok && !chestOff.size);
+      S.gold = 0; stack = []; fill();
     }
     S.last += 1e7; tick(); check('clock going backwards is harmless', S.wait === 539);
     S.last = Date.now();

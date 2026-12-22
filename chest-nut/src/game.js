@@ -398,7 +398,7 @@ let W = 0, H = 0, dpr = 0, FW = 0, back = null, box = 'chest', CW = 60, CH = 45,
 let LIFT = 0;                                          // how far the skull reaches up over the top bar
 let SPINE = 30, FOOT = 94;                            // width of the backbone on either side of the chests, height of the ornament they stand on
 const big = name => pic(box === 'chest' ? name : name + 'small');
-const boxPic = (c, open) => pic(box + c.pal + (open ? 'o' : ''));
+const boxPic = c => pic(box + c.pal);
 let stack = [];                                        // chests you can see, bottom one first
 const bits = [], chain = { on: false, t: 0, n: 0 };
 const mouse = { x: -99, y: -99, mode: '', t: 0, n: 0 };
@@ -533,12 +533,12 @@ let mouth = 0;                                       // where the chests come ou
 // the tower always reaches out of the top of the screen if there are enough chests
 function fill() {
   const want = Math.min(S.wait, Math.ceil(H / CH) + 3);
-  let gold = S.gold - stack.filter(c => c.pal === 4).length;
+  let gold = S.gold - stack.filter(c => c.pal === GOLDEN).length;
   while (stack.length > want) stack.pop();
   while (stack.length < want) {
     const top = stack[stack.length - 1], isGold = gold > 0 && Math.random() < gold / (S.wait - stack.length);
     if (isGold) gold--;
-    stack.push({ y: Math.min(-CH, top ? top.y - CH : 0), vy: top ? top.vy : 0, pal: isGold ? 4 : roll([60, 25, 9, 6]), jig: 0 });
+    stack.push({ y: Math.min(-CH, top ? top.y - CH : 0), vy: top ? top.vy : 0, pal: isGold ? GOLDEN : newLook(stack.slice(-6).map(c => c.pal)), jig: 0 });
   }
 }
 function pop(i) {
@@ -548,8 +548,8 @@ function pop(i) {
   popSound();
   const x = FW + SPINE + CW / 2, y = clamp(c.y + CH / 2, mouth, H);
   for (let k = 0; k < 9 && bits.length < 500; k++)
-    bits.push({ x, y, vx: -rnd(420) + 120, vy: -rnd(340) - 40, s: 3 + Math.floor(rnd(5)), c: pick(CHEST_BITS[c.pal]), t: 0.4 + rnd(0.5) });
-  loot(c.pal === 4, x, y);
+    bits.push({ x, y, vx: -rnd(420) + 120, vy: -rnd(340) - 40, s: 3 + Math.floor(rnd(5)), c: pick(bitsOf(c.pal)), t: 0.4 + rnd(0.5) });
+  loot(c.pal === GOLDEN, x, y);
   fill();
   return true;
 }
@@ -725,7 +725,7 @@ function frame(dt) {
     c.jig = Math.max(0, c.jig - dt * 7);
     floor = c.y;
     const q = Math.round(c.jig * 7);
-    if (c.y > -CH) ux.drawImage(boxPic(c), FW + SPINE - (q >> 1), Math.round(c.y) + 1 + q, CW + q, CH - 1 - q);
+    if (c.y > -CH) { const p = boxPic(c), w = Math.min(p.width, CW), h = Math.min(p.height, CH - 1); ux.drawImage(p, FW + SPINE + (CW - w >> 1) - (q >> 1), Math.round(c.y) + CH - h + q, w + q, h - q); }      // some are a little narrower
     if (i === over && mouse.x < W) { ux.strokeStyle = '#c27638'; ux.lineWidth = 2; ux.strokeRect(FW + SPINE - 1, Math.round(c.y) + 1, CW + 2, CH - 2); }
   });
   ux.fillStyle = '#000000'; ux.globalAlpha = 0.3;               // the skull's shadow on whatever is coming out

@@ -49,5 +49,23 @@ function border(g, src, x, y, w, h, s) {
   g.restore();
 }
 
-// chests: oak, ash, green, blue, and the golden one. Bits are what flies off when they pop.
-const CHEST_BITS = [['#986131', '#6f4b2b', '#878ba3'], ['#765d5f', '#4b3b40', '#5b6073'], ['#576e44', '#445d3e', '#7e652a'], ['#4f8098', '#2a576a', '#ced4da'], ['#d3b56a', '#dcd483', '#bc4042']];
+// Chests: every art/chest<look>.png, with a smaller one for narrow screens. Looks 0 to 3 are plain wood, 4 is the
+// golden one, the rest have names (tools/chests_more.py). They only look different, what drops is the same.
+const GOLDEN = '4', CHEST_LOOKS = Object.keys(FILES).filter(k => /^chest(\d|_[a-z]+)$/.test(k)).map(k => k.slice(5)).sort();
+const chestName = look => ['Oak', 'Ash', 'Moss', 'Blue', 'Golden'][look] || look[1].toUpperCase() + look.slice(2);
+const chestOff = new Set();      // looks kept out of the tower, see the Chests tab (racks.js)
+const chestBits = {};
+function bitsOf(look) {          // what flies off when one pops: colors from all over its picture, minus the darkest
+  if (!chestBits[look]) {
+    const p = pic('chest' + look), c = blank(p.width, p.height), g = c.getContext('2d'); g.drawImage(p, 0, 0);
+    const d = g.getImageData(0, 0, c.width, c.height).data, all = [];
+    for (let i = 0; i < d.length; i += 4 * 37) if (d[i + 3] && d[i] + d[i + 1] + d[i + 2] > 150) all.push('#' + [d[i], d[i + 1], d[i + 2]].map(v => v.toString(16).padStart(2, '0')).join(''));
+    chestBits[look] = all;
+  }
+  return chestBits[look];
+}
+// Any look that is switched on, but not one of the last few in the stack again.
+function newLook(near) {
+  const on = CHEST_LOOKS.filter(l => l !== GOLDEN && !chestOff.has(l)), free = on.filter(l => !near.includes(l)), from = free.length ? free : on.length ? on : ['0'];
+  return from[Math.floor(Math.random() * from.length)];
+}

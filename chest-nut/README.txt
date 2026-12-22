@@ -54,6 +54,10 @@ ART, FONT AND COLORS
   on the skull: move either one, put the skull behind, in the openings or in
   front, and brush away parts of it. Changes stay in that browser. Copy gives one
   line per helmet that goes into the list at the top of src\heads.js as it is.
+  Its Chests tab shows all 35 chests the tower is made of. Click one to keep it
+  out of the tower, right click to fill the tower with only that one. The first
+  five are in tools\render.py, 30 more in tools\chests_more.py ("-- chests" draws
+  them all, "-- chest_coffin chest_mimic" just those). They only look different.
   Its Items tab shows a selection of things that chests don't drop yet. Drag one
   into your bag, onto a slot or onto the ground, or right click it to send it
   straight to the bag. Gear can be worn (common, no bonuses, orbs work on it), the

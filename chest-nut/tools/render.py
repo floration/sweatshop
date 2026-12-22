@@ -721,9 +721,8 @@ UI['reaperbare'] = (136, 168, lambda: u_reaper(True))
 @ui(48, 64)
 def u_reaperhead(): skull('bone', 0, -.06, .88, 0, nod=6, gape=0, bold=False)      # src/heads.js puts it under, in or in front of each helmet
 for n, (w, m, e) in enumerate((('wood', 'iron', None), ('ashwood', 'blackiron', None), ('greenwood', 'copper', None), ('bluewood', 'steel', None), ('goldwood', 'gold', 'bone'))):
-    for o in (0, 1):
-        UI[f'chest{n}{"o" if o else ""}'] = (96, 88 if not o else 100, (lambda w=w, m=m, e=e, o=o: chest(w, m, bool(o), 1.3, 0, .12 if not o else -.35, e)))
-        UI[f'small{n}{"o" if o else ""}'] = (64, 58 if not o else 68, (lambda w=w, m=m, e=e, o=o: chest(w, m, bool(o), .86, 0, .08 if not o else -.23, e)))
+    UI[f'chest{n}'] = (96, 88, (lambda w=w, m=m, e=e: chest(w, m, False, 1.3, 0, .12, e)))
+    UI[f'small{n}'] = (64, 58, (lambda w=w, m=m, e=e: chest(w, m, False, .86, 0, .08, e)))      # 30 more in chests_more.py
 
 # ------------------------------------------------------------------ things standing around on the ground
 # Built upright (y is up, the ground is y = 0), then turned to the floor's view: 45 degrees around, seen from 30 degrees up.
@@ -987,7 +986,10 @@ if 'skulls' in WANT:              # just to look at while sculpting, big and at 
     sheet(look, 'skulls', .05, lambda k: 1); ART = keep
 if not WANT or 'items' in WANT: sheet(ITEMS, 'items', .035, lambda k: .5 if ITEMS[k][0] == 32 else 1)
 isbox = lambda k: k.startswith(('chest', 'small'))
+_f = os.path.join(ROOT, 'tools', 'chests_more.py'); exec(compile(open(_f, encoding='utf-8').read(), _f, 'exec'))
 if not WANT or 'chests' in WANT: sheet({k: v for k, v in UI.items() if isbox(k)}, 'chests', .06, lambda k: 1)
+_some = {k: v for k, v in UI.items() if isbox(k) and 'chest_' + k.split('_')[-1] in WANT}      # "-- chest_coffin chest_mimic": just those, much quicker
+if _some: sheet(_some, 'chests_some', .06, lambda k: 1)
 if not WANT or 'frame' in WANT or 'tiles' in WANT: trims()
 if not WANT or 'hero' in WANT: sheet({k: UI[k] for k in ('reaper', 'reaperbare', 'reaperhead')}, 'hero', .06, lambda k: 1)
 if 'tower' in WANT: sheet({k: v for k, v in UI.items() if k.startswith(('maw', 'pelvis', 'vert'))}, 'tower', .06, lambda k: SMALL.get(k, 1))      # just the chest tower's bones
