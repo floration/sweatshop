@@ -193,7 +193,7 @@ static void setInst(const Project& P, Circle& c, int inst) {
     for (int i = 0; i < KNOBS; i++) c.k[i] = 0.5f;
 }
 static Circle newCircle(const Project& P, int inst, float x, float y) {
-    static Circle c; memset(&c, 0, sizeof c); c.used = 1; c.x = x; c.y = y; c.vol = 0.75f; setInst(P, c, inst); c.r = c.poly ? 170.0f : 105.0f; c.mono = inst == findPre("ACID");
+    Circle c; memset(&c, 0, sizeof c); c.used = 1; c.x = x; c.y = y; c.vol = 0.75f; setInst(P, c, inst); c.r = c.poly ? 170.0f : 105.0f; c.mono = inst == findPre("ACID");
     if (c.mono) c.glide = 0.25f;
     for (int p = 0; p < PATS; p++) { c.p[p].div = 16; c.p[p].turn = 1; for (int s = 0; s < STEPS; s++) c.p[p].s[s] = emptyNode(); }
     return c;

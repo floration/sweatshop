@@ -34,14 +34,14 @@ where cl >nul 2>nul || goto gcc
 echo Building with Visual C++
 if not exist obj mkdir obj
 call :unlock ggtracker.exe
-cl /nologo /std:c++17 /O2 /fp:fast /MT /EHsc /W3 /wd4244 /wd4305 /wd4267 /wd4996 /wd4838 /D_CRT_SECURE_NO_WARNINGS /Ivkheaders /Foobj\ /Feggtracker.exe src\main.cpp /link /SUBSYSTEM:WINDOWS user32.lib gdi32.lib winmm.lib comdlg32.lib
+cl /nologo /std:c++17 /O2 /fp:fast /MT /EHsc /W3 /wd4244 /wd4305 /wd4267 /wd4996 /wd4838 /D_CRT_SECURE_NO_WARNINGS /Ivkheaders /Foobj\ /Feggtracker.exe src\main.cpp /link /SUBSYSTEM:WINDOWS user32.lib gdi32.lib ole32.lib comdlg32.lib
 goto done
 :gcc
 where g++ >nul 2>nul || goto none
 echo Building with g++
 if not exist obj mkdir obj
 call :unlock ggtracker.exe
-g++ -std=c++17 -O2 -static -mwindows -Ivkheaders -o ggtracker.exe src/main.cpp -lwinmm -lgdi32 -luser32 -lcomdlg32
+g++ -std=c++17 -O2 -static -mwindows -Ivkheaders -o ggtracker.exe src/main.cpp -lole32 -lgdi32 -luser32 -lcomdlg32
 goto done
 :unlock
 rem A running copy keeps its exe locked, but Windows still lets it be renamed: move it into obj\ so the build can write a new one.

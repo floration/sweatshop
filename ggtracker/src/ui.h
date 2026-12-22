@@ -1,7 +1,7 @@
 // ui.h - input state and the few widgets everything is made of: buttons, bar sliders, pop-up lists, name fields.
 #pragma once
 #include "draw.h"
-#include "engine.h"
+#include "audio.h"
 #include <functional>
 
 struct Input { float px, py, wheel; bool ld, rd, md, lp, lr, rp, rr, mp; std::vector<int> keys; std::string chars; };

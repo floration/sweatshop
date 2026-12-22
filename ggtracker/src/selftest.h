@@ -1,6 +1,8 @@
 // selftest.h - "ggtracker.exe --selftest" (build.bat runs it when obj\autotest exists): drives the real interface with made-up
 // input, silently and with the window hidden, writes screenshots to test_results\ and measures every instrument and effect.
 #pragma once
+#include <algorithm>
+#include <thread>
 
 static FILE* tlog; static int tfails;
 static void check(bool ok, const char* what) { fprintf(tlog, "%s  %s\n", ok ? "ok  " : "FAIL", what); fflush(tlog); if (!ok) tfails++; }
@@ -36,24 +38,50 @@ static void onClock(int c, int step, int note, float& x, float& y) { u8 L[32]; i
 struct Level { float peak, rms, tail; bool bad; };
 static Level measure(Engine* e, float sec) { Level m = {}; float b[1024]; double sum = 0; int n = 0, N = (int)(sec * SR / 512); for (int k = 0; k < N; k++) { e->render(b, 512); float pk = 0; for (int i = 0; i < 1024; i++) { if (!(b[i] == b[i])) m.bad = true; pk = tmax(pk, fabsf(b[i])); sum += b[i] * b[i]; n++; } m.peak = tmax(m.peak, pk); m.tail = pk; } m.rms = (float)sqrt(sum / n); return m; }
 
+// each instrument and each effect is a job of its own, spread over half the cores
+struct Job { std::string log; std::vector<std::string> bad; };
+static std::string str(const char* fmt, ...) { char b[200]; va_list a; va_start(a, fmt); vsnprintf(b, sizeof b, fmt, a); va_end(a); return b; }
+static void instJob(int i, Job& j) {
+    Engine* e = new Engine(); e->init(); Cmd m = {}; m.a = m.b = -1; m.c = i; m.nd = emptyNode(); e->preview(m); Level l = measure(e, 1), t = measure(e, 8); j.log += str("  %-14s  %.3f   %.4f  %.5f\n", PRE[i].name, l.peak, l.rms, t.tail);
+    if (l.bad || t.bad || l.peak < 0.03f || l.peak > 0.99f || t.tail > 0.01f) j.bad.push_back(str("%s sounds right", PRE[i].name)); delete e;
+    // every knob at both ends
+    for (int k = 0; k < KNOBS * 2; k++) {
+        Project q; blankProject(q); q.c.push_back(newCircle(q, i, 0, 0)); q.c[0].k[k / 2] = (float)(k & 1); Engine* z = new Engine(); z->init(); z->P = q; Cmd c = {}; c.a = 0; c.b = -1; c.c = -1; c.nd = emptyNode(); c.nd.note[0] = q.c[0].lo; c.nd.len = 4; z->preview(c); Level u = measure(z, 0.7f); const char* kn = KNOBNAME[PRE[i].kind][k / 2];
+        if (u.bad || u.peak > 1) j.bad.push_back(str("%s survives knob %s at %d", PRE[i].name, kn, k & 1)); if (u.peak < 0.002f) j.log += str("     quiet: %s with %s at %d (%.4f)\n", PRE[i].name, kn, k & 1, u.peak); delete z;
+    }
+}
+static void fxJob(int t, Job& j) {
+    for (int v = 0; v < 3; v++) {
+        Project q; demoProject(q); for (Circle& c : q.c) memset(c.fx, 0, sizeof c.fx); setFx(q.mfx[0], t); if (v) for (u8& p : q.mfx[0].p) p = v == 1 ? 0 : 255; Engine* e = new Engine(); e->init(); e->P = q; e->play(false, 1, 0); Level l = measure(e, 3); j.log += str("  %-14s  %.3f   %.4f  %s\n", FXD[t].name, l.peak, l.rms, v ? v == 1 ? "all at 0" : "all at max" : "");
+        if (l.bad || l.peak > 1) j.bad.push_back(str("%s stays sane", FXD[t].name)); if (!v && l.rms < 0.02f) j.bad.push_back(str("%s can be heard", FXD[t].name)); delete e;
+    }
+}
 static void testSound() {
-    LARGE_INTEGER fq, a, b; QueryPerformanceFrequency(&fq); fprintf(tlog, "\ninstrument        peak    rms     after 9 s\n");
-    for (int i = 0; i < NPRE; i++) {
-        Engine* e = new Engine(); e->init(); Cmd m = {}; m.a = m.b = -1; m.c = i; m.nd = emptyNode(); e->preview(m); Level l = measure(e, 1), t = measure(e, 8); fprintf(tlog, "  %-14s  %.3f   %.4f  %.5f\n", PRE[i].name, l.peak, l.rms, t.tail);
-        if (l.bad || t.bad || l.peak < 0.03f || l.peak > 0.99f || t.tail > 0.01f) check(false, F("%s sounds right", PRE[i].name)); delete e;
-        // every knob at both ends
-        for (int k = 0; k < KNOBS * 2; k++) { Project q; blankProject(q); q.c.push_back(newCircle(q, i, 0, 0)); q.c[0].k[k / 2] = (float)(k & 1); Engine* z = new Engine(); z->init(); z->P = q; Cmd c = {}; c.a = 0; c.b = -1; c.c = -1; c.nd = emptyNode(); c.nd.note[0] = q.c[0].lo; c.nd.len = 4; z->preview(c); Level u = measure(z, 0.7f); if (u.bad || u.peak > 1) check(false, F("%s survives knob %s at %d", PRE[i].name, KNOBNAME[PRE[i].kind][k / 2], k & 1)); if (u.peak < 0.002f) fprintf(tlog, "     quiet: %s with %s at %d (%.4f)\n", PRE[i].name, KNOBNAME[PRE[i].kind][k / 2], k & 1, u.peak); delete z; }
-    }
-    fprintf(tlog, "\neffect            peak    rms\n");
-    for (int t = 0; t < FX_COUNT; t++) for (int v = 0; v < 3; v++) {
-        Project q; demoProject(q); for (Circle& c : q.c) memset(c.fx, 0, sizeof c.fx); setFx(q.mfx[0], t); if (v) for (u8& p : q.mfx[0].p) p = v == 1 ? 0 : 255; Engine* e = new Engine(); e->init(); e->P = q; e->play(false, 1, 0); Level l = measure(e, 3); fprintf(tlog, "  %-14s  %.3f   %.4f  %s\n", FXD[t].name, l.peak, l.rms, v ? v == 1 ? "all at 0" : "all at max" : ""); if (l.bad || l.peak > 1) check(false, F("%s stays sane", FXD[t].name)); if (!v && l.rms < 0.02f) check(false, F("%s can be heard", FXD[t].name)); delete e;
-    }
+    LARGE_INTEGER fq, a, b; QueryPerformanceFrequency(&fq); std::vector<Job> job(NPRE + FX_COUNT); volatile LONG next = 0; std::vector<std::thread> pool; int nt = tmax(1, (int)std::thread::hardware_concurrency() / 2);
+    for (int k = 0; k < nt; k++) pool.emplace_back([&] { fastFloats(); for (;;) { int i = InterlockedIncrement(&next) - 1; if (i >= (int)job.size()) return; if (i < NPRE) instJob(i, job[i]); else fxJob(i - NPRE, job[i]); } }); for (auto& t : pool) t.join();
+    for (int i = 0; i < (int)job.size(); i++) { if (!i) fprintf(tlog, "\ninstrument        peak    rms     after 9 s\n"); if (i == NPRE) fprintf(tlog, "\neffect            peak    rms\n"); fputs(job[i].log.c_str(), tlog); for (auto& s : job[i].bad) check(false, s.c_str()); }
     { Project q; demoProject(q); Engine* e = new Engine(); e->init(); e->P = q; e->play(true, 0, 0); QueryPerformanceCounter(&a); Level l = measure(e, 30); QueryPerformanceCounter(&b); double load = (b.QuadPart - a.QuadPart) / (double)fq.QuadPart / 30; fprintf(tlog, "\nstarter song: peak %.3f rms %.4f, uses %.1f%% of one core\n", l.peak, l.rms, load * 100); check(!l.bad && l.peak < 1 && l.rms > 0.03f && load < 0.5, "the starter song plays"); delete e; }
     { Project q; demoProject(q); q.track.clear(); volatile float pr = 0; bool ok = bounceWav(q, 1, "test_results\\bounce.wav", &pr); FILE* f = fopen("test_results\\bounce.wav", "rb"); long n = 0; if (f) { fseek(f, 0, SEEK_END); n = ftell(f); fclose(f); } double s = (n - 44) / (double)(SR * 4), w = songSeconds(q, 1); fprintf(tlog, "wav: %.2f s for %.2f s of music\n", s, w); check(ok && s >= w - 0.05 && s < w + 12, "a WAV comes out at the right length"); }
 }
 
+// how long 10 ms blocks of the starter song take: it's the slowest one that makes sound break up, not the average
+static void testBlocks() {
+    LARGE_INTEGER fq, a, b; QueryPerformanceFrequency(&fq); Project q; demoProject(q); Engine* e = new Engine(); e->init(); e->P = q; e->play(true, 0, 0); std::vector<double> ms; float o[960];
+    for (int i = 0; i < 6000; i++) { if (i == 5000) e->stop(); QueryPerformanceCounter(&a); e->render(o, 480); QueryPerformanceCounter(&b); ms.push_back((b.QuadPart - a.QuadPart) * 1000.0 / fq.QuadPart); } delete e;
+    double tailAvg = 0; for (int i = 5000; i < 6000; i++) tailAvg += ms[i] / 1000; std::sort(ms.begin(), ms.end()); fprintf(tlog, "10 ms blocks: middle %.2f ms, 99%% under %.2f ms, slowest %.2f ms, fading out after stop %.2f ms\n", ms[3000], ms[5940], ms.back(), tailAvg);
+}
+// the real sound device, at volume 0, with the interface drawing and the song being edited the whole time
+static void testLive() {
+    Project q; demoProject(q); q.master = 0; P = q; A.start(q); if (!A.ok) { fprintf(tlog, "no sound device here, live output not tried\n"); return; }
+    float l[MAXC + 1]; Cmd c = {}; c.type = CMD_PLAY; c.a = 1; A.send(c); Sleep(500); A.drops = 0; A.worst = 0; A.least = 1 << 20; LONG n0 = A.blocks; Pos a = A.where(q.bpm, l); double t0 = GetTickCount64() / 1000.0; int fr = 0; double back = 0, last = a.tick;
+    while (GetTickCount64() / 1000.0 - t0 < 8) { tick(); q.c[0].pan = 0.1f * sinf(fr * 0.1f); A.setProject(q); Pos p = A.where(q.bpm, l); if (p.tick < last && last - p.tick < BAR / 2) back = tmax(back, last - p.tick); last = p.tick; fr++; Sleep(8); }
+    double sec = GetTickCount64() / 1000.0 - t0; fprintf(tlog, "live: %.1f s, %ld blocks, %ld dropouts, slowest block %.2f ms, %d frames drawn, hand jumped back at most %.2f ticks\n", sec, A.blocks - n0, A.drops, (double)A.worst, fr, back);
+    double speed = (A.blocks - n0) * 0.01 / sec; fprintf(tlog, "queue never below %.0f ms of 80, running at %.3fx speed\n", A.least / 48.0, speed); check(A.drops == 0 && A.least >= 2400, "no dropouts, with plenty in hand"); check(speed > 0.98 && speed < 1.02, "right speed");
+    A.stall = 50; Sleep(400); fprintf(tlog, "with a faked 50 ms hiccup: %ld dropouts, queue down to %.0f ms\n", A.drops, A.least / 48.0); check(A.drops == 0 && A.stall == 0 && A.least < 2400, "a 50 ms hiccup can't be heard"); check(back < 0.5, "the hand never jumps back"); c.type = CMD_STOP; A.send(c); Sleep(200); check(!A.where(q.bpm, l).playing, "and it stops"); A.stop();
+}
+
 static int selftest() {
-    tlog = fopen("test_results\\selftest.log", "wb"); if (!tlog) return 1; check(g.fontOk && g.capH == 9, "Determination loads at 12 px"); fprintf(tlog, "%d instruments\n", NPRE);
+    tlog = fopen("test_results\\selftest.log", "wb"); if (!tlog) return 1; fastFloats(); check(g.fontOk && g.capH == 9, "Determination loads at 12 px"); fprintf(tlog, "%d instruments\n", NPRE);
     at(640, 60); tick(2); shot("01_start");
     pos.playing = true; g_want = true; pos.seq = cur = 2; pos.block = 2; pos.rep = 1; pos.tick = 230; g_song = true; for (int i = 0; i < 7; i++) lev[i] = 0.3f; shot("02_playing"); pos.playing = g_want = g_song = false; pos.block = -1; memset(lev, 0, sizeof lev);
     float x, y;
@@ -73,7 +101,6 @@ static int selftest() {
     setFx(P.c[2].fx[0], FX_CRUSH); setFx(P.c[2].fx[1], FX_DELAY); setFx(P.c[2].fx[2], FX_TAPE); setFx(P.c[2].fx[3], FX_LP); shot("07_full_rack"); selC = 5; tab = 1; for (int i = 0; i < 4; i++) setFx(P.c[5].fx[i], FX_PHASER); shot("08_tallest_panel");
     { std::string f = "test_results\\roundtrip.ggt", f2 = "test_results\\roundtrip2.ggt"; Project q; bool ok = saveProject(P, f.c_str()) && loadProject(q, f.c_str()) && saveProject(q, f2.c_str()); std::string s[2]; for (int i = 0; i < 2; i++) { FILE* z = fopen(i ? f2.c_str() : f.c_str(), "rb"); int c; if (z) { while ((c = fgetc(z)) != EOF) s[i] += (char)c; fclose(z); } } check(ok && s[0].size() > 500 && s[0] == s[1], "save, load, save again gives the same file"); }
     newSong(); tick(); shot("09_empty"); undo(); g_refit = true; TW = 1150; TH = 720; shot("10_smallest"); TW = 2560; TH = 1440; g_refit = true; shot("11_big"); TW = 1920; TH = 1080; g_refit = true; shot("12_1080p"); testSound();
-    // the live output, with an empty song so it makes no sound
-    { Project q; blankProject(q); A.start(q); if (!A.ok) fprintf(tlog, "no sound device here, live output not tried\n"); else { float l[MAXC + 1]; Cmd c = {}; c.type = CMD_PLAY; A.send(c); Sleep(400); Pos a = A.where(q.bpm, l); Sleep(1000); Pos b = A.where(q.bpm, l); double t = b.tick - a.tick; fprintf(tlog, "live clock: %.1f ticks in a second at 120 bpm (96 is right)\n", t); check(a.playing && b.playing && t > 88 && t < 106, "the live clock keeps time"); c.type = CMD_STOP; A.send(c); Sleep(150); check(!A.where(q.bpm, l).playing, "and stops"); A.stop(); } }
+    testBlocks(); testLive();
     fprintf(tlog, "\n%s (%d failed)\n", tfails ? "SELFTEST FAILED" : "SELFTEST PASSED", tfails); fclose(tlog); return tfails ? 1 : 0;
 }

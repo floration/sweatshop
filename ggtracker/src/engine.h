@@ -1,9 +1,9 @@
-// engine.h - the clock, the mixer and the sound card. Voices play into their node's effects (if the node has any), then into
+// engine.h - the clock, the mixer and the WAV export. Voices play into their node's effects (if the node has any), then into
 // their circle's effects, then into the song's effects and a limiter.
 #pragma once
 #include "fx.h"
 #include <windows.h>
-#include <mmsystem.h>
+#include <xmmintrin.h>
 
 struct Cmd { int type, a, b, c; Node nd; };          // PREVIEW a = circle (or -1), b = pattern << 8 | step (or -1), c = instrument
 enum { CMD_PLAY, CMD_STOP, CMD_QUEUE, CMD_PREVIEW };
@@ -95,40 +95,8 @@ struct Engine {
     Pos pos() const { Pos p; p.playing = playing; p.seq = seq; p.block = trackMode ? block : -1; p.rep = rep; p.queued = queued; p.tick = tmax(0.0, seqTick - tickLeft * bps() * PPB / SR); return p; }
 };
 
-// The live output: a waveOut stream fed from a thread. The UI hands over a copy of the song whenever something changes.
-struct Audio {
-    static const int FR = 480, NB = 5, HIST = 32;
-    Engine* e; CRITICAL_SECTION cs; HWAVEOUT wo; WAVEHDR hdr[NB]; short buf[NB][FR * 2]; float tmp[FR * 2]; HANDLE ev, th; volatile bool quit; bool ok; Project* pend; std::vector<Cmd> q; int next;
-    struct H { u64 at; Pos p; float lv[MAXC + 1]; } hist[HIST]; u64 made; LARGE_INTEGER stamp, freq; float scope[FR], peak;
-
-    void start(const Project& s) {
-        InitializeCriticalSection(&cs); e = new Engine(); e->init(); e->P = s; pend = 0; quit = ok = false; next = 0; made = 0; memset(hist, 0, sizeof hist); memset(scope, 0, sizeof scope); peak = 0; QueryPerformanceFrequency(&freq); QueryPerformanceCounter(&stamp);
-        WAVEFORMATEX f = {}; f.wFormatTag = WAVE_FORMAT_PCM; f.nChannels = 2; f.nSamplesPerSec = SR; f.wBitsPerSample = 16; f.nBlockAlign = 4; f.nAvgBytesPerSec = SR * 4; ev = CreateEventA(0, FALSE, FALSE, 0);
-        if (waveOutOpen(&wo, WAVE_MAPPER, &f, (DWORD_PTR)ev, 0, CALLBACK_EVENT) != MMSYSERR_NOERROR) return; ok = true;
-        for (int i = 0; i < NB; i++) { memset(&hdr[i], 0, sizeof hdr[i]); hdr[i].lpData = (LPSTR)buf[i]; hdr[i].dwBufferLength = sizeof buf[i]; waveOutPrepareHeader(wo, &hdr[i], sizeof hdr[i]); fill(i); }
-        th = CreateThread(0, 0, thread, this, 0, 0); SetThreadPriority(th, THREAD_PRIORITY_TIME_CRITICAL);
-    }
-    static DWORD WINAPI thread(LPVOID p) { ((Audio*)p)->run(); return 0; }
-    void run() { while (!quit) { WaitForSingleObject(ev, 20); while (!quit && (hdr[next].dwFlags & WHDR_DONE)) { fill(next); next = (next + 1) % NB; } } }
-    void apply() {
-        std::vector<Cmd> l; Project* np; EnterCriticalSection(&cs); np = pend; pend = 0; l.swap(q); LeaveCriticalSection(&cs); if (np) { std::swap(e->P, *np); delete np; }
-        for (const Cmd& c : l) { if (c.type == CMD_PLAY) e->play(c.a != 0, c.b, c.c); else if (c.type == CMD_STOP) e->stop(); else if (c.type == CMD_QUEUE) e->queued = c.a; else e->preview(c); }
-    }
-    void fill(int i) {
-        apply(); Pos p = e->pos(); e->render(tmp, FR); float pk = 0; for (int k = 0; k < FR * 2; k++) { pk = tmax(pk, fabsf(tmp[k])); buf[i][k] = (short)(clampf(tmp[k], -1, 1) * 32700); }
-        EnterCriticalSection(&cs); H& h = hist[(made / FR) % HIST]; h.at = made; h.p = p; memcpy(h.lv, e->level, sizeof h.lv); made += FR; for (int k = 0; k < FR; k++) scope[k] = (tmp[k * 2] + tmp[k * 2 + 1]) * 0.5f; peak = tmax(pk, peak * 0.93f); QueryPerformanceCounter(&stamp); LeaveCriticalSection(&cs);
-        hdr[i].dwFlags &= ~WHDR_DONE; waveOutWrite(wo, &hdr[i], sizeof hdr[i]);
-    }
-    void setProject(const Project& s) { if (!ok) return; Project* n = new Project(s); EnterCriticalSection(&cs); Project* o = pend; pend = n; LeaveCriticalSection(&cs); delete o; }
-    void send(const Cmd& c) { if (!ok) return; EnterCriticalSection(&cs); if (q.size() < 256) q.push_back(c); LeaveCriticalSection(&cs); }
-    // where the music is as heard right now, not as rendered: the buffers in flight are taken off
-    Pos where(float bpm, float* lv) {
-        Pos p; memset(&p, 0, sizeof p); p.block = p.queued = -1; if (!ok) return p; LARGE_INTEGER now; QueryPerformanceCounter(&now); EnterCriticalSection(&cs);
-        double at = (double)made - NB * FR + tmin(0.06, (double)(now.QuadPart - stamp.QuadPart) / freq.QuadPart) * SR; int n = (int)tmin<u64>(HIST, made / FR); u64 last = made / FR; const H* h = 0; for (int i = 0; i < n; i++) { h = &hist[(last - 1 - i) % HIST]; if ((double)h->at <= at) break; }
-        int newest = (int)((last - 1) % HIST); if (h) { p = h->p; if (p.playing) p.tick += tmax(0.0, at - (double)h->at) * bpm / 60 * PPB / SR; memcpy(lv, h->lv, sizeof h->lv); p.queued = hist[newest].p.queued; } LeaveCriticalSection(&cs); return p;
-    }
-    void stop() { if (!ok) return; quit = true; SetEvent(ev); WaitForSingleObject(th, 1000); waveOutReset(wo); for (int i = 0; i < NB; i++) waveOutUnprepareHeader(wo, &hdr[i], sizeof hdr[i]); waveOutClose(wo); }
-};
+// fading tails must not turn into denormal numbers, which are very slow. Every thread that renders calls this first
+static void fastFloats() { _mm_setcsr(_mm_getcsr() | 0x8040); }
 
 // ------------------------------------------------------------------ export
 struct Bounce { Project P; int seq; char path[MAX_PATH]; volatile LONG done, ok, busy; volatile float prog; };
@@ -140,4 +108,4 @@ static bool bounceWav(const Project& P, int seq, const char* path, volatile floa
     fwrite("RIFF", 1, 4, f); fwrite(&riff, 4, 1, f); fwrite("WAVEfmt ", 1, 8, f); fwrite(&fl, 4, 1, f); fwrite(&tag, 2, 1, f); fwrite(&ch, 2, 1, f); fwrite(&sr, 4, 1, f); fwrite(&br, 4, 1, f); fwrite(&ba, 2, 1, f); fwrite(&bits, 2, 1, f); fwrite("data", 1, 4, f); fwrite(&data, 4, 1, f); fwrite(pcm.data(), 2, pcm.size(), f);
     bool ok = !ferror(f); fclose(f); return ok;
 }
-static DWORD WINAPI bounceThread(LPVOID p) { Bounce* b = (Bounce*)p; b->ok = bounceWav(b->P, b->seq, b->path, &b->prog); b->done = 1; return 0; }
+static DWORD WINAPI bounceThread(LPVOID p) { Bounce* b = (Bounce*)p; fastFloats(); b->ok = bounceWav(b->P, b->seq, b->path, &b->prog); b->done = 1; return 0; }
