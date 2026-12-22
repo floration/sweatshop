@@ -112,6 +112,21 @@ sides and aim ahead of you, so change direction. A monster about to swing, shoot
 pounce, dive or burst out of the ground glows pale first: step back or dodge.
 Bosses break through walls you hide behind for more than a few seconds.
 
+There are 50 kinds: four on the surface at night and five or six in each layer.
+  Hounds, rats    Come in threes.
+  Crabs, officers Armored in front. Get behind them, or hit them as they swing.
+  Mimics          Look like a block of ore until you are close.
+  Bloaters,       Run up to you, swell and explode. Back off, or shoot them
+  Bomblings       first.
+  Wisps           Vanish and come back somewhere else around you.
+  Restless Bones  Get up once more unless you smash the heap.
+  Menders         Repair the others. Shoot them first.
+  Drift Slimes,   Burst into two smaller monsters.
+  Brood Sacs
+  Spitcaps,       Rooted to the spot, but they shoot.
+  Blooms, Tongues
+Some bites chill you, overheat you or drink your water.
+
 Gilded monsters turn up now and then below 60. They have three times the health,
 hit harder and drop bars and flasks.
 

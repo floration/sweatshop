@@ -48,7 +48,9 @@ static int runTests(char part) {
     // death
     if (pA) { g.spawnT = 1e9f; g.hp = 5; g.invuln = 0; g.hurtPlayer(500, g.pos + V(1, 0, 0)); ck(g.screen == SC_DEAD, "death"); sim(1.5f); settle(); g_in.mx = -50; shot("32_dead.png"); g.respawn(); ck(g.screen == SC_NONE && g.hp > 50, "respawn"); sim(1); ck(g.depth() < 10, "respawn is on the surface"); }
     // frame time, looking across the surface
-    if (pC) { settle(); g.yaw = 0.6f; g.pitch = -0.1f; g.dayT = 0.2f; for (int px = 2; px >= 1; px--) { g_r.pixel = px; g_r.dirty = true; frames(200); double lo = 1e9, hi = 0; for (int k = 0; k < 10; k++) { QueryPerformanceCounter(&a); frames(100); QueryPerformanceCounter(&b); lo = tmin(lo, ms() / 100); hi = tmax(hi, ms() / 100); } LOG("     %.2f to %.2f ms per frame at pixel size %d, 1600x900", lo, hi, px); } shot("33_surface.png"); }
+    if (pC) { settle(); g.yaw = 0.6f; g.pitch = -0.1f; g.dayT = 0.2f; for (int px = 2; px >= 1; px--) { g_r.pixel = px; g_r.dirty = true; frames(200); double lo = 1e9, hi = 0; for (int k = 0; k < 10; k++) { QueryPerformanceCounter(&a); frames(100); QueryPerformanceCounter(&b); lo = tmin(lo, ms() / 100); hi = tmax(hi, ms() / 100); } LOG("     %.2f to %.2f ms per frame at pixel size %d, 1600x900", lo, hi, px); }
+        // our own share of a frame, empty and then with twelve of the most detailed monsters in view
+        for (int crowd = 0; crowd < 2; crowd++) { if (crowd) for (int i = 0; i < 12; i++) { int k = g.spawnMob(i & 1 ? M_BROODSAC : M_GUTHOUND, g.pos + dirFrom(g.yaw + (i % 6 - 2.5f) * 0.12f, 0) * (6.0f + i)); g.mobs[k].yaw = g.yaw + PI; } frames(50); g_r.waited = 0; QueryPerformanceCounter(&a); frames(500); QueryPerformanceCounter(&b); LOG("     %s: %.2f ms per frame, of which %.2f ms is the game's own work and the rest waiting for the graphics card", crowd ? "12 monsters" : "no monsters", ms() / 500, (ms() - g_r.waited) / 500); } g.mobs.clear(); shot("33_surface.png"); }
     // the font, every letter
     if (pC) { g.toasts.clear(); g.screen = SC_NONE; g_fontSheet = true; frames(3); render("34_font.png", 0.016f); g_fontSheet = false; } return bad;
 }

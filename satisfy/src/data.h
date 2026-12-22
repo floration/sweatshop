@@ -76,10 +76,17 @@ static const GunDef GUNS[] = {
     { I_PRISM, 22, 0.12f, P_PRISM, 70, false }, { I_CINDER, 95, 0.65f, P_FIRE, 30, false }, { I_RIVET, 38, 0.09f, P_RIVET, 80, false } };
 
 // Monsters. shape picks the body and the brain.
-enum Shape { SH_SLIME, SH_WALKER, SH_BAT, SH_SPIDER, SH_WORM, SH_EYE, SH_GOLEM, SH_PIG, SH_BIRD, SH_BMOLE, SH_BSPORE, SH_BWORM, SH_BKING, SH_BPRISM, SH_BFORE, SH_BHUNGER };
-struct MobDef { const char* name; int shape; float hp, dmg, speed, size; u32 c1, c2; int strata; int shot; u16 drop; float dropP; };
+enum Shape { SH_SLIME, SH_WALKER, SH_BAT, SH_SPIDER, SH_WORM, SH_EYE, SH_GOLEM, SH_PIG, SH_BIRD, SH_BMOLE, SH_BSPORE, SH_BWORM, SH_BKING, SH_BPRISM, SH_BFORE, SH_BHUNGER, SH_CRAB, SH_HOUND, SH_JELLY, SH_CUBE, SH_PLANT, SH_WISP };
+// Newer bodies borrow the way an older one moves and fights.
+static inline int brainOf(int sh) { return sh == SH_CRAB || sh == SH_PLANT ? SH_WALKER : sh == SH_HOUND ? SH_SPIDER : sh == SH_JELLY ? SH_EYE : sh == SH_CUBE ? SH_SLIME : sh == SH_WISP ? SH_BAT : sh; }
+// What makes one special: comes in threes, blows up, vanishes and reappears, has armor in front, bursts into two others (kid),
+// poses as an ore block, gets up again once, repairs its friends, and bites that chill, overheat or dry you out.
+enum Trait { T_PACK = 1, T_BOOM = 2, T_BLINK = 4, T_SHIELD = 8, T_SPLIT = 16, T_MIMIC = 32, T_RISE = 64, T_HEAL = 128, T_CHILL = 256, T_HEAT = 512, T_DRY = 1024 };
+struct MobDef { const char* name; int shape; float hp, dmg, speed, size; u32 c1, c2; int strata; int shot; u16 drop; float dropP; int trait, kid; };
 enum { M_PIG, M_BIRD, M_NSLIME, M_ZOMBIE, M_SLIME, M_BAT, M_CRAWLER, M_SPORELING, M_FUNGOID, M_PUFFER, M_FROSTWALK, M_ICEBAT, M_SKELETON, M_BONEWORM, M_FOSSILITE,
     M_SHARDLING, M_GAZER, M_CRYSGOLEM, M_MAGMASLIME, M_IMP, M_LAVAWORM, M_DRONE, M_SENTRY, M_SCRAPPER, M_LEECH, M_WATCHER, M_MAW,
+    M_GLOOMHOUND, M_WILLOWISP, M_ROCKCRAB, M_MINERAT, M_OREMIMIC, M_SPITCAP, M_BLOATER, M_DEWTICK, M_FROSTHOUND, M_DRIFT, M_SLEETLING, M_RIMEJELLY, M_GRAVECRAB, M_RISER,
+    M_PRISMWISP, M_GEOMIMIC, M_BLOOM, M_EMBERHOUND, M_BOMBLING, M_SLAGCRAB, M_GUARD, M_MENDER, M_GUTHOUND, M_TONGUE, M_BROODSAC,
     M_BOSS, M_COUNT = M_BOSS + 8 };
 static const MobDef MD[M_COUNT] = {
     { "Hog",            SH_PIG,    18, 0,  1.6f, 0.9f,  0xd98a86, 0xa85f5c, -1, -1, I_MEAT, 1 },
@@ -109,6 +116,31 @@ static const MobDef MD[M_COUNT] = {
     { "Gulletworm",     SH_WORM,   760, 66, 8.0f, 1.2f, 0xc04060, 0xffe0d0, 7, -1, I_FANG, 1 },
     { "Watcher",        SH_EYE,    560, 60, 5.2f, 1.2f, 0xf0dcd0, 0xc01840, 7, P_ACID, I_GEL, 1 },
     { "Swallower",      SH_SLIME,  900, 72, 5.6f, 1.6f, 0x8a1c3c, 0xffd0a0, 7, -1, I_GEL, 1 },
+    { "Gloom Hound",    SH_HOUND,  24, 8,  4.4f, 0.9f,  0x34304a, 0x9ab0ff, -2, -1, I_FANG, 0.4f, T_PACK },
+    { "Will-o'-Wisp",   SH_WISP,   24, 10, 4.8f, 0.6f,  0x80ffd0, 0x40a0ff, -2, -1, I_COAL, 1, T_BLINK },
+    { "Rock Crab",      SH_CRAB,   34, 9,  2.4f, 0.9f,  0x8a8680, 0xd88a50, 0, -1, STONE, 1, T_SHIELD },
+    { "Mine Rat",       SH_HOUND,  10, 5,  4.4f, 0.5f,  0x6a5648, 0xe0a0a0, 0, -1, I_MEAT, 0.4f, T_PACK },
+    { "Ore Mimic",      SH_CUBE,   40, 11, 3.4f, 0.95f, 0xd9793f, 0xffe0a0, 0, -1, I_ORE, 1, T_MIMIC },
+    { "Spitcap",        SH_PLANT,  48, 12, 0,    1.0f,  0x5a8a4a, 0xc060d0, 1, P_SPORE, I_MUSHROOM, 1 },
+    { "Bloater",        SH_JELLY,  30, 26, 3.0f, 1.0f,  0x9ac050, 0xe8ff70, 1, -1, I_GEL, 1, T_BOOM },
+    { "Dew Tick",       SH_SPIDER, 40, 11, 4.4f, 0.7f,  0x3c6a60, 0x70e0ff, 1, -1, I_FANG, 0.7f, T_DRY },
+    { "Frost Hound",    SH_HOUND,  48, 14, 5.2f, 1.0f,  0xb8d4e8, 0x40a0ff, 2, -1, I_FANG, 0.5f, T_PACK | T_CHILL },
+    { "Drift Slime",    SH_SLIME,  86, 17, 3.6f, 1.2f,  0xe4f2fc, 0x88b8dc, 2, -1, I_GEL, 1, T_SPLIT, M_SLEETLING },
+    { "Sleetling",      SH_SLIME,  32, 11, 4.4f, 0.6f,  0xa0d0f0, 0x5080b0, 2, -1, I_GEL, 0.5f, T_CHILL },
+    { "Rime Jelly",     SH_JELLY,  70, 17, 2.8f, 1.1f,  0x90d8ff, 0xe0f8ff, 2, P_ICE, I_CRYSTAL, 0.5f },
+    { "Grave Crab",     SH_CRAB,   150, 25, 3.0f, 1.2f, 0xd8ccaa, 0x7a4a38, 3, -1, I_BONE, 1, T_SHIELD },
+    { "Restless Bones", SH_WALKER, 90, 23, 3.7f, 0.95f, 0xc8b890, 0x6a3a30, 3, -1, I_BONE, 1, T_RISE },
+    { "Prism Wisp",     SH_WISP,   130, 28, 5.8f, 0.7f, 0xff90f0, 0x90d0ff, 4, -1, I_CRYSTAL, 1, T_BLINK },
+    { "Geode Mimic",    SH_CUBE,   230, 34, 4.4f, 0.95f, 0x3f74e8, 0xffd0ff, 4, -1, I_ORE + 4, 1, T_MIMIC },
+    { "Crystal Bloom",  SH_PLANT,  180, 27, 0,   1.2f,  0x7a50c0, 0xff9cf4, 4, P_PRISM, I_CRYSTAL, 1 },
+    { "Ember Hound",    SH_HOUND,  150, 32, 6.0f, 1.1f, 0x3a2420, 0xff8020, 5, -1, I_COAL, 1, T_PACK | T_HEAT },
+    { "Bombling",       SH_WALKER, 170, 70, 4.2f, 0.75f, 0x5a4a44, 0xffa030, 5, -1, I_DYNAMITE, 0.35f, T_BOOM },
+    { "Slag Crab",      SH_CRAB,   320, 40, 3.5f, 1.3f, 0x4a322c, 0xff6a18, 5, -1, I_COAL, 1, T_SHIELD | T_HEAT },
+    { "Safety Officer", SH_WALKER, 460, 54, 3.2f, 1.15f, 0x707c84, 0xf0c030, 6, -1, I_GEAR, 1, T_SHIELD },
+    { "Mender",         SH_EYE,    230, 34, 4.6f, 0.8f, 0xb8c8c0, 0x50ff90, 6, -1, I_CIRCUIT, 1, T_HEAL },
+    { "Gut Hound",      SH_HOUND,  380, 56, 6.8f, 1.2f, 0xa03048, 0xffe0a0, 7, -1, I_FANG, 1, T_PACK | T_DRY },
+    { "Tongue",         SH_PLANT,  620, 60, 0,   1.5f,  0xd05068, 0xffc0a0, 7, P_ACID, I_GEL, 1 },
+    { "Brood Sac",      SH_JELLY,  560, 60, 3.0f, 1.6f, 0xb04060, 0xffb060, 7, -1, I_GEL, 1, T_SPLIT, M_GUTHOUND },
     { "OLD MOLE",        SH_BMOLE,   620,   16, 7.0f, 3.0f, 0x5a4636, 0xe0a090, 0, P_ROCK, 0, 0 },
     { "SPOREMOTHER",     SH_BSPORE,  1150,  20, 3.4f, 3.4f, 0xc24a7c, 0x60ffa8, 1, P_SPORE, 0, 0 },
     { "RIME WORM",       SH_BWORM,   1900,  28, 11.0f, 1.9f, 0xa8e0ff, 0x3a70b0, 2, P_ICE, 0, 0 },

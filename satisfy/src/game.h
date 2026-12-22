@@ -13,7 +13,8 @@ struct Elev { int x, z; float y, v; int dir; };
 struct Drop { vec3 p, v; Stack s; float age; };
 struct Mob { int type; vec3 p, v; float hp, maxhp, t, t2, hurt, yaw, slow, anim, atk; int state, phase, count; bool ground, blocked; vec3 seg[26]; int nseg; float life; bool gilded;
     // mem: seconds it still hunts you after losing sight; wind: time left in the wind-up before an attack (act says which); actT: time left in a dash
-    float mem, look, wind, actT, dive, stuck, sideT, fleeT; int act, flank, side; bool sight; vec3 last, dash; };
+    float mem, look, wind, actT, dive, stuck, sideT, fleeT; int act, flank, side; bool sight; vec3 last, dash; bool rose; float down; };
+static bool asleep(const Mob& m) { return (MD[m.type].trait & T_MIMIC) && !m.state; }
 struct Proj { vec3 p, v; int kind; float dmg, life; bool enemy; int pierce; float size; int lastHit; };
 struct Part { vec3 p, v; float life, max, size, grav; u32 c; u16 layer; bool glow, solid; };
 struct Num { vec3 p; float t; int v; u32 c; };

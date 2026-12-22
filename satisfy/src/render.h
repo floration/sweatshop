@@ -173,9 +173,11 @@ struct Renderer {
     }
     bool ready = false;
     // Waits for this frame's buffers; must come before queueChunk.
-    bool beginFrame() { if (dirty && !makeSwap()) return false; if (!ready) { VKC(vkWaitForFences(dev, 1, &fence[fr], VK_TRUE, UINT64_MAX)); ups.clear(); ready = true; } return true; }
+    // waited: milliseconds spent standing still for the graphics card or the desktop, so the test can tell our own cost apart
+    double waited = 0; static double tick() { LARGE_INTEGER t, f; QueryPerformanceCounter(&t); QueryPerformanceFrequency(&f); return t.QuadPart * 1000.0 / f.QuadPart; }
+    bool beginFrame() { if (dirty && !makeSwap()) return false; if (!ready) { double t0 = tick(); VKC(vkWaitForFences(dev, 1, &fence[fr], VK_TRUE, UINT64_MAX)); waited += tick() - t0; ups.clear(); ready = true; } return true; }
     void frame(const Uni& U, const std::vector<EV>& ent, const std::vector<EV>& trans, const std::vector<UiV>& ui, bool world) {
-        u32 img; VkResult ar = vkAcquireNextImageKHR(dev, sc, UINT64_MAX, semAcq[fr], VK_NULL_HANDLE, &img); if (ar == VK_ERROR_OUT_OF_DATE_KHR) { dirty = true; return; } if (ar < 0) VKC(ar);
+        u32 img; double t0 = tick(); VkResult ar = vkAcquireNextImageKHR(dev, sc, UINT64_MAX, semAcq[fr], VK_NULL_HANDLE, &img); waited += tick() - t0; if (ar == VK_ERROR_OUT_OF_DATE_KHR) { dirty = true; return; } if (ar < 0) VKC(ar);
         VKC(vkResetFences(dev, 1, &fence[fr])); ready = false; frameNo++; VkCommandBuffer c = cb[fr]; begin(c, pool[fr]); memcpy(ubo[fr].p, &U, sizeof U); const auto T = VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT; const auto CS = VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT; const auto FS = VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT;
         const VkAccessFlags2 RW = VK_ACCESS_2_SHADER_STORAGE_READ_BIT | VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT;
         if (!ups.empty()) {
@@ -209,7 +211,7 @@ struct Renderer {
         else bar(c, scImg[img], CA, VK_IMAGE_LAYOUT_PRESENT_SRC_KHR, CO, CW, VK_PIPELINE_STAGE_2_NONE, 0);
         VKC(vkEndCommandBuffer(c)); VkSemaphoreSubmitInfo wsi = { VK_STRUCTURE_TYPE_SEMAPHORE_SUBMIT_INFO }; wsi.semaphore = semAcq[fr]; wsi.stageMask = CO; VkSemaphoreSubmitInfo ssi = { VK_STRUCTURE_TYPE_SEMAPHORE_SUBMIT_INFO }; ssi.semaphore = semDone[img]; ssi.stageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT; VkCommandBufferSubmitInfo cbi = { VK_STRUCTURE_TYPE_COMMAND_BUFFER_SUBMIT_INFO }; cbi.commandBuffer = c;
         VkSubmitInfo2 si = { VK_STRUCTURE_TYPE_SUBMIT_INFO_2 }; si.waitSemaphoreInfoCount = 1; si.pWaitSemaphoreInfos = &wsi; si.commandBufferInfoCount = 1; si.pCommandBufferInfos = &cbi; si.signalSemaphoreInfoCount = 1; si.pSignalSemaphoreInfos = &ssi; VKC(vkQueueSubmit2(q, 1, &si, fence[fr]));
-        VkPresentInfoKHR pi = { VK_STRUCTURE_TYPE_PRESENT_INFO_KHR }; pi.waitSemaphoreCount = 1; pi.pWaitSemaphores = &semDone[img]; pi.swapchainCount = 1; pi.pSwapchains = &sc; pi.pImageIndices = &img; VkResult r = vkQueuePresentKHR(q, &pi); if (r == VK_ERROR_OUT_OF_DATE_KHR || r == VK_SUBOPTIMAL_KHR) dirty = true; else if (r < 0) VKC(r);
+        VkPresentInfoKHR pi = { VK_STRUCTURE_TYPE_PRESENT_INFO_KHR }; pi.waitSemaphoreCount = 1; pi.pWaitSemaphores = &semDone[img]; pi.swapchainCount = 1; pi.pSwapchains = &sc; pi.pImageIndices = &img; t0 = tick(); VkResult r = vkQueuePresentKHR(q, &pi); waited += tick() - t0; if (r == VK_ERROR_OUT_OF_DATE_KHR || r == VK_SUBOPTIMAL_KHR) dirty = true; else if (r < 0) VKC(r);
         if (grab) { VKC(vkWaitForFences(dev, 1, &fence[fr], VK_TRUE, UINT64_MAX)); int W = scExt.width, H = scExt.height; std::vector<u8> rgb((size_t)W * H * 3); bool bgr = scFmt == VK_FORMAT_B8G8R8A8_UNORM; for (size_t i = 0; i < (size_t)W * H; i++) { const u8* s = readback.p + i * 4; rgb[i * 3] = bgr ? s[2] : s[0]; rgb[i * 3 + 1] = s[1]; rgb[i * 3 + 2] = bgr ? s[0] : s[2]; } writePng(shotPath, rgb.data(), W, H); shotPath[0] = 0; }
         fr = (fr + 1) % FIF;
     }
