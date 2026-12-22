@@ -2,8 +2,8 @@
 // The dev editor (F1): world, room map, sprites, tiles, palettes, actors and settings. It changes P directly;
 // Ctrl+S writes link_world.txt next to the exe and the game loads that in place of the built-in world.
 #include "kinds.h"
-enum { T_WORLD, T_MAP, T_SPRITES, T_TILES, T_PALS, T_ACTORS, T_SET, T_N };
-static const char* TAB_NAME[T_N] = { "WORLD", "MAP", "SPRITES", "TILES", "PALETTES", "ACTORS", "SETTINGS" };
+enum { T_WORLD, T_MAP, T_SPRITES, T_TILES, T_PALS, T_ACTORS, T_FRAMES, T_SET, T_N };
+static const char* TAB_NAME[T_N] = { "WORLD", "MAP", "SPRITES", "TILES", "PALETTES", "ACTORS", "FRAMES", "SETTINGS" };
 static bool g_edOn = false, g_unsaved = false; static int g_tab = T_WORLD; static std::string g_savePath = "link_world.txt", g_msg; static unsigned g_msgT = 0;
 static int g_room = 0;                                   // the room being edited
 extern int g_kindVer;
@@ -22,7 +22,7 @@ static Snap snapOf(int kind, int idx) {
         s.tiles.assign(P.tiles.begin() + SHEETS[idx].first, P.tiles.begin() + SHEETS[idx].first + SHEETS[idx].cols * SHEETS[idx].rows); s.anims = P.anims; break;
     case T_PALS: s.pals = P.pals; break;
     case T_ACTORS: s.actors = P.actors; s.rooms = P.rooms; break;
-    case T_SET: s.set = P.set; break;
+    case T_FRAMES: case T_SET: s.set = P.set; break;
     }
     return s;
 }
@@ -34,7 +34,7 @@ static bool snapPut(const Snap& s) {
     case T_TILES: std::copy(s.tiles.begin(), s.tiles.end(), P.tiles.begin() + (s.idx < 0 ? 0 : SHEETS[s.idx].first)); P.anims = s.anims; buildAnims(); g_kindVer++; break;
     case T_PALS: if (s.pals.size() < P.pals.size()) { auto keep = P.pals; P.pals = s.pals; P.pals.insert(P.pals.end(), keep.begin() + s.pals.size(), keep.end()); } else P.pals = s.pals; break;   // a palette that's in use never goes away
     case T_ACTORS: P.actors = s.actors; P.rooms = s.rooms; g_room = tclamp(g_room, 0, (int)P.rooms.size() - 1); break;
-    case T_SET: P.set = s.set; break;
+    case T_FRAMES: case T_SET: P.set = s.set; break;
     }
     for (auto& r : P.rooms) for (auto& o : r.objs) if (o.def >= (int)P.actors.size()) o.def = 0;
     return true;
@@ -382,10 +382,37 @@ static void tabActors() {
     x = 396; y = 18; label(x, y, "PLACED IN", K_HI); label(x + 70, y, "click to go there"); y += 12; int row = 0; for (size_t r = 0; r < P.rooms.size(); r++) for (size_t i = 0; i < P.rooms[r].objs.size(); i++) { const Obj& o = P.rooms[r].objs[i]; if (o.type != O_ACTOR || o.def != g_actor || row >= 24) continue; bool h = over(x, y + row * 13, 240, 12); fill(x, y + row * 13, 240, 12, h ? K_HOV : K_BTN); Clip c(x, y + row * 13, 240, 12); label(x + 3, y + row * 13 + 1, P.rooms[r].name, K_TXT); label(x + 84, y + row * 13 + 1, fitText(o.text, 150)); if (h && U.lp) { g_room = (int)r; g_obj = (int)i; g_layer = 4; g_tab = T_WORLD; centerOn(g_room); } row++; } if (!row) label(x, y + 2, "Nowhere yet. Add it with + ACTOR in WORLD, layer OBJECTS.");
 }
 
+// ---- FRAMES: the border round the talk box and the bag ----
+static int g_frSize = -1; static bool g_frBag = false;
+static int frameSize(int id) { return id < FRAME_AT[1] ? 0 : id < FRAME_AT[2] ? 1 : 2; }
+static const int FR_X = 4, FR_Y = 32, FR_W = 342;   // where the thumbnails are
+static void framePos(int id, int& x, int& y) { int s = frameSize(id), k = id - FRAME_AT[s], p = FRAME_PX[s] + 4, cols = FR_W / p; x = FR_X + k % cols * p; y = FR_Y + k / cols * p; }
+static void tabFrames() {
+    pend(T_FRAMES, 0); fill(0, 13, W, H, K_PAN); bool ch = false; int cur = (int)P.set.frame, hov = -1; if (g_frSize < 0) g_frSize = frameSize(cur);
+    auto choose = [&](int id) { id = (id + FRAME_N) % FRAME_N; g_frSize = frameSize(id); if (id == cur) return; cur = id; P.set.frame = (float)id; ch = true; };
+    static const char* SN[3] = { "BIG, 48 PX", "MEDIUM, 32 PX", "SMALL, 24 PX" }; for (int s = 0; s < 3; s++) if (btn(FR_X + s * 114, 17, 112, SN[s], g_frSize == s, "The three sizes on the frame sheet. All of them stretch to fit.")) g_frSize = s;
+    if (key(VK_LEFT)) choose(cur - 1); if (key(VK_RIGHT)) choose(cur + 1);
+    for (int id = FRAME_AT[g_frSize]; id < FRAME_AT[g_frSize + 1]; id++) {
+        int x, y, n = FRAME_PX[g_frSize]; framePos(id, x, y); bool o = over(x, y, n + 4, n + 4); fill(x, y, n + 4, n + 4, id == cur ? K_HI : o ? 0xFFFFFF : K_PAN); fill(x + 1, y + 1, n + 2, n + 2, 0x4A7A9A); frameBox(x + 2, y + 2, n, n, id);
+        if (o) { hov = id; U.tip = sf("Frame %d. Click to use it.", id + 1); if (U.lp) { U.focus = 0; sfx(SFX_CLICK); choose(id); } }
+    }
+    // the preview: the real boxes over the room you were editing. The mouse on a frame tries it on
+    const int px = 366, py = 32; int show = hov >= 0 ? hov : cur; label(px, 18, hov >= 0 && hov != cur ? "TRYING ON" : "PREVIEW", K_HI); label(px + 62, 18, sf("frame %d of %d", show + 1, FRAME_N), K_TXT);
+    if (btn(px + 156, 17, 48, "TALK", !g_frBag)) g_frBag = false; if (btn(px + 206, 17, 50, "BAG", g_frBag)) g_frBag = true;
+    fill(px - 1, py - 1, GW + 2, PH + 2, K_HOV); fill(px, py, GW, PH, 0); { Clip c(px, py, GW, PH); const Room& r = P.rooms[g_room]; int ox = px + (GW - tmin(GW, r.w * 8)) / 2; for (int l = 0; l < 3; l++) drawLayer(r, l, ox, py);
+        float was = P.set.frame; P.set.frame = (float)show; static const std::vector<std::string> T = { "Hello! This is how people", "talk in this frame.", "Three lines fit on a page." };
+        if (g_frBag) drawInv(px + 8, py + (PH - INV_BH) / 2); else drawSay(px + 8, py + PH - SAY_BH - 2, T, 0, 999, true); P.set.frame = was; }
+    int y = py + PH + 8, d = pick(px, y, 150, "FRAME", sf("%d", cur + 1), "The arrow keys step through them too"); if (d) choose(cur + d);
+    bool flip = P.set.frameFlip > .5f; if (toggle(px + 156, y, 100, "INVERT", flip, "Light parts take the ink color and dark parts the paper color")) { P.set.frameFlip = flip; ch = true; }
+    y += 18; label(px, y, "PAPER", K_HI); label(px + 134, y, "INK", K_HI); u32 a = (u32)P.set.paper, b = (u32)P.set.ink; if (rgbEdit(px, y + 12, 122, a, 1)) { P.set.paper = (float)a; ch = true; } if (rgbEdit(px + 134, y + 12, 122, b, 2)) { P.set.ink = (float)b; ch = true; }
+    y += 66; label(px, y, "Paper colors the light parts, ink the dark ones."); label(px, y + 11, "Text takes whichever stands out."); if (btn(px, y + 26, 150, "THE FIRST ONE", false, "Back to the page with the folded corner")) { choose(FRAME_PAGE); if (P.set.frameFlip > .5f) { P.set.frameFlip = 0; ch = true; } }
+    if (ch) touch();
+}
+
 // ---- SETTINGS ----
 static void tabSet() {
     pend(T_SET, 0); fill(0, 13, W, H, K_PAN); int n = 0; bool ch = false; for (auto& d : SETS) { if (!d.label) continue; int x = 4 + n / 19 * 214, y = 18 + n % 19 * 13; ch |= num(x, y, 210, d.label, P.set.*d.p, d.lo, d.hi, d.step); n++; }
-    int y = 271; label(4, y, "PAPER", K_HI); label(120, y, "INK", K_HI); u32 a = (u32)P.set.paper, b = (u32)P.set.ink; if (rgbEdit(4, y + 12, 108, a, 1)) { P.set.paper = (float)a; ch = true; } if (rgbEdit(120, y + 12, 108, b, 2)) { P.set.ink = (float)b; ch = true; } paperBox(240, y + 6, 220, 42, a, b); text8(250, y + 13, "The quick brown fox jumps", b); text8(250, y + 23, "over 12 lazy dogs!", b);
+    int y = 271; label(4, y, "PAPER", K_HI); label(120, y, "INK", K_HI); u32 a = (u32)P.set.paper, b = (u32)P.set.ink; if (rgbEdit(4, y + 12, 108, a, 1)) { P.set.paper = (float)a; ch = true; } if (rgbEdit(120, y + 12, 108, b, 2)) { P.set.ink = (float)b; ch = true; } BoxInk k = frameBox(240, y + 6, 224, 48); text8(250, y + 18, "The quick brown fox jumps", k.fg); text8(250, y + 28, "over 12 lazy dogs!", k.fg); label(474, y + 12, "More frames in"); label(474, y + 23, "the FRAMES tab.");
     if (btn(434, 18, 200, "RESET EVERY NUMBER")) { P.set = Settings(); ch = true; } static const char* TX[] = { "Walking follows the 16-bit game:", "1.5 px a frame as 2,1,2,1 and", "1 px per axis on diagonals.", "", "HALF GRID ASSIST at 1 adds the", "first game's pull to the 8 px grid.", "", "Times are in frames, 60 a second.", "", "SWING FRAME 1 to 3: how long each", "sword picture stays up.", "", "START ON THE DEV MAP at 0 puts", "you back in the village." }; for (int i = 0; i < 14; i++) label(434, 38 + i * 11, TX[i]); if (ch) touch();
 }
 
@@ -399,8 +426,8 @@ static void edFrame() {
     refreshSwap(); U.id = 0; U.tip.clear(); CX0 = CY0 = 0; CX1 = W; CY1 = H; fill(0, 0, W, H, K_BG); U.eat = g_pop != POP_NONE; bool popWas = g_pop != POP_NONE;
     if (ctrlKey('S')) saveWorld(); if (ctrlKey('Z')) { U.focus = 0; undoStep(g_undo, g_redo, "undo"); } if (ctrlKey('Y')) { U.focus = 0; undoStep(g_redo, g_undo, "redo"); }
     std::vector<int> keys = U.keys; std::string chars = U.chars; if (popWas) { U.keys.clear(); U.chars.clear(); }
-    int tab = g_tab; switch (tab) { case T_WORLD: tabWorld(); break; case T_MAP: tabMap(); break; case T_SPRITES: tabSprites(); break; case T_TILES: tabTiles(); break; case T_PALS: tabPals(); break; case T_ACTORS: tabActors(); break; case T_SET: tabSet(); break; }
-    fill(0, 0, W, 13, K_LINE); int x = 2; for (int i = 0; i < T_N; i++) { int w = textW(TAB_NAME[i]) + 10; if (btn(x, 1, w, TAB_NAME[i], g_tab == i)) { g_tab = i; if (i == T_WORLD) centerOn(g_room); } x += w + 2; }
+    int tab = g_tab; switch (tab) { case T_WORLD: tabWorld(); break; case T_MAP: tabMap(); break; case T_SPRITES: tabSprites(); break; case T_TILES: tabTiles(); break; case T_PALS: tabPals(); break; case T_ACTORS: tabActors(); break; case T_FRAMES: tabFrames(); break; case T_SET: tabSet(); break; }
+    fill(0, 0, W, 13, K_LINE); int x = 2; for (int i = 0; i < T_N; i++) { int w = textW(TAB_NAME[i]) + 6; if (btn(x, 1, w, TAB_NAME[i], g_tab == i)) { g_tab = i; if (i == T_WORLD) centerOn(g_room); } x += w + 2; }
     if (btn(W - 182, 1, 38, "UNDO", false, "Ctrl+Z")) undoStep(g_undo, g_redo, "undo"); if (btn(W - 142, 1, 38, "REDO", false, "Ctrl+Y")) undoStep(g_redo, g_undo, "redo"); if (btn(W - 100, 1, 48, g_unsaved ? "SAVE *" : "SAVE", g_unsaved, "Ctrl+S: writes link_world.txt next to the game")) saveWorld(); if (btn(W - 50, 1, 48, "PLAY", false, "F1: back to the game")) { edPlay(); return; }
     if (popWas && g_pop) { U.eat = false; U.keys = keys; U.chars = chars; drawPop(); } else if (g_pop && !popWas) g_popNew = true;
     CX0 = CY0 = 0; CX1 = W; CY1 = H; fill(0, H - 12, W, 12, K_LINE); bool m = !g_msg.empty() && g_tick - g_msgT < 180; text(4, H - 11, fitText(m ? g_msg : U.tip.empty() ? "F1 plays, Ctrl+S saves, Ctrl+Z undoes. Hover anything for help." : U.tip, W - 8), m ? K_HI : K_DIM);

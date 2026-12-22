@@ -76,6 +76,9 @@ struct Actor {
     std::string text;
 };
 
+// frames for text boxes, in the order of goochie's sheet: 4 of 48 px, 39 of 32 px, 100 of 24 px. FRAME_PAGE: the page with a folded corner
+static const int FRAME_N = 143, FRAME_AT[4] = { 0, 4, 43, FRAME_N }, FRAME_PX[3] = { 48, 32, 24 }, FRAME_PAGE = 21;
+
 // ---- settings: every number the player and the screen use ----
 struct Settings {
     float walk = 1.5f, diag = 1.0f, slow = 1.25f, slowDiag = 0.83f, stairs = 0.6875f, swim = 0.75f, iceSpeed = 2;
@@ -85,7 +88,7 @@ struct Settings {
     float knock = 3, knockTime = 10, iframes = 60, hearts = 3, ledgeWait = 20;
     float slide = 5, warpTime = 24, textSpeed = 2, talkReach = 10, animWalk = 7;
     float jumpDist = 24, jumpTime = 16, jumpHigh = 13, raftSpeed = 1, hoverTime = 60, devStart = 1;
-    float paper = 0xEDEDED, ink = 0x111111;
+    float paper = 0xEDEDED, ink = 0x111111, frame = FRAME_PAGE, frameFlip = 0;
 };
 struct SetDef { const char* key; float Settings::* p; float lo, hi, step; const char* label; };
 static const SetDef SETS[] = {
@@ -106,6 +109,7 @@ static const SetDef SETS[] = {
     { "raftspeed", &Settings::raftSpeed, .125f, 4, .125f, "RAFT SPEED" }, { "hovertime", &Settings::hoverTime, 1, 600, 1, "CLOUD TIME" },
     { "devstart", &Settings::devStart, 0, 1, 1, "START ON THE DEV MAP" },
     { "paper", &Settings::paper, 0, 16777215, 1, 0 }, { "ink", &Settings::ink, 0, 16777215, 1, 0 },
+    { "frame", &Settings::frame, 0, FRAME_N - 1, 1, 0 }, { "frameflip", &Settings::frameFlip, 0, 1, 1, 0 },   /* no label: these have a tab of their own */
 };
 static const int SET_N = sizeof SETS / sizeof SETS[0];
 
@@ -237,7 +241,9 @@ static std::vector<u8> rleUnpack(const u8* p, size_t n) {
     while (i < n) { int c = p[i++]; if (c & 128) { o.insert(o.end(), c & 127, p[i]); i++; } else { o.insert(o.end(), p + i, p + i + c); i += c; } }
     return o;
 }
-struct FontArt { u8 rows[256][9] = {}; u8 paper[32 * 32] = {}; };   // paper: 0 outside, 1 paper, 2 ink
+// a frame off goochie's sheet: n x n, stretched by repeating what lies between its corners. px: 0 outside, 1 light, 2 dark
+struct Frame { int n = 0, c = 8; bool dark = false; std::vector<u8> px; };   // dark: its inside is, so the text on it is light
+struct FontArt { u8 rows[256][9] = {}; Frame frames[FRAME_N]; };
 struct Wr { std::vector<u8> d; void b(int v) { d.push_back((u8)v); } void w(u32 v) { b(v); b(v >> 8); b(v >> 16); b(v >> 24); } void s(const std::string& t) { b((int)t.size()); d.insert(d.end(), t.begin(), t.end()); } void px(const u8* p) { for (int i = 0; i < 64; i += 2) b(p[i] | p[i + 1] << 4); } };
 struct Rd { const std::vector<u8>& d; size_t p = 0; int b() { return p < d.size() ? d[p++] : 0; } u32 w() { u32 v = b(); v |= b() << 8; v |= b() << 16; v |= (u32)b() << 24; return v; } u16 h() { int v = b(); return (u16)(v | b() << 8); } std::string s() { int n = b(); std::string t; while (n--) t += (char)b(); return t; } void px(u8* o) { for (int i = 0; i < 64; i += 2) { int v = b(); o[i] = v & 15; o[i + 1] = v >> 4; } } };
 static std::vector<u8> packArt(const Project& P, const FontArt& F) {
@@ -245,7 +251,7 @@ static std::vector<u8> packArt(const Project& P, const FontArt& F) {
     w.w((u32)P.tiles.size()); for (auto& t : P.tiles) { w.b(t.pal); w.b(t.pal >> 8); w.b(t.col); w.px(t.px); }
     w.w((u32)P.sprites.size()); for (auto& s : P.sprites) { w.s(s.name); w.b(s.fw); w.b(s.fh); w.w((u32)s.ox); w.w((u32)s.oy); w.b(s.delay); w.b(s.loop); w.b(s.frames); for (auto& c : s.cells) { w.b(c.pal); w.b(c.pal >> 8); w.px(c.px); } }
     for (auto& r : F.rows) for (u8 v : r) w.b(v);
-    for (u8 v : F.paper) w.b(v);
+    for (auto& f : F.frames) { w.b(f.n); w.b(f.c); w.b(f.dark); for (u8 v : f.px) w.b(v); }
     return rlePack(w.d);
 }
 static void unpackArt(Project& P, FontArt& F, const u8* p, size_t n) {
@@ -254,5 +260,5 @@ static void unpackArt(Project& P, FontArt& F, const u8* p, size_t n) {
     P.tiles.resize(r.w()); for (auto& t : P.tiles) { t.pal = r.h(); t.col = r.b(); r.px(t.px); t.dirty = false; }
     P.sprites.resize(r.w()); for (auto& s : P.sprites) { s.name = r.s(); s.fw = r.b(); s.fh = r.b(); s.ox = (int)r.w(); s.oy = (int)r.w(); s.delay = r.b(); s.loop = r.b() != 0; s.frames = r.b(); s.dirty = false; s.cells.resize((size_t)s.fw * s.fh * s.frames); for (auto& c : s.cells) { c.pal = r.h(); r.px(c.px); } }
     for (auto& q : F.rows) for (u8& v : q) v = r.b();
-    for (u8& v : F.paper) v = r.b();
+    for (auto& f : F.frames) { f.n = r.b(); f.c = r.b(); f.dark = r.b() != 0; f.px.resize((size_t)f.n * f.n); for (u8& v : f.px) v = r.b(); }
 }

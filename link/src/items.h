@@ -248,12 +248,13 @@ static void drawSlots() {
         slotShade(x - 1, 10, c); if (id >= 0) icon(id, x, -1);
     }
 }
-static void drawInv() {
-    const Inventory& v = g_inv; u32 pa = (u32)P.set.paper, ink = (u32)P.set.ink; int up = tmax(0, 8 - G.t), x = 8, y = BAR + (PH - 93) / 2 + up * up * 2; paperBox(x, y, GW - 16, 93, pa, ink);
-    int gx = x + 9, gy = y + 8;
+static const int INV_BH = 96;
+static void drawInv(int x, int y) {
+    const Inventory& v = g_inv; BoxInk bi = frameBox(x, y, GW - 16, INV_BH); u32 pa = bi.bg, ink = bi.fg;
+    int gx = x + 9, gy = y + 10;
     for (int i = 0; i < INV_N; i++) { int cx = gx + i % INV_W * 19, cy = gy + i / INV_W * 19; int id = v.item[i]; slotShade(cx, cy + 12, equipped(id) ? 0xFFD866 : mix(ink, pa, 180)); if (id >= 0) icon(id, cx + 1, cy); }   // yellow: it's on a slot
     { int cx = gx + v.cur % INV_W * 19 - 1, cy = gy + v.cur / INV_W * 19 - 1; u32 c = g_tick >> 3 & 1 ? 0xE02840 : 0xFF8090; box(cx - 1, cy - 1, 22, 22, c); box(cx, cy, 20, 20, c); }
     int tx = gx + 120, id = v.item[v.cur];
-    if (id >= 0) { const ItemDef& d = ITEMS[id]; icon(id, tx, gy, 2); text8(tx + 38, gy + 6, d.active ? "PRESS" : "ALWAYS", ink); text8(tx + 38, gy + 16, d.active ? "TO USE" : "ON", ink); text8(tx, gy + 36, d.name, 0xC02038); std::vector<std::string> l = wrap(d.what, 13); for (size_t i = 0; i < l.size() && i < 4; i++) text8(tx, gy + 47 + (int)i * 10, l[i], ink); }
+    if (id >= 0) { const ItemDef& d = ITEMS[id]; icon(id, tx, gy, 2); text8(tx + 38, gy + 6, d.active ? "PRESS" : "ALWAYS", ink); text8(tx + 38, gy + 16, d.active ? "TO USE" : "ON", ink); text8(tx, gy + 36, d.name, bi.dark ? 0xFF8090 : 0xC02038); std::vector<std::string> l = wrap(d.what, 13); for (size_t i = 0; i < l.size() && i < 4; i++) text8(tx, gy + 47 + (int)i * 10, l[i], ink); }
     else text8(tx, gy + 36, "EMPTY", mix(ink, pa, 110));
 }

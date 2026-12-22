@@ -61,12 +61,17 @@ static void drawSprite(int id, int frame, int x, int y, int k = 1, int pal = 0, 
 }
 static int animFrame(const Sprite& s, int t) { int f = t / tmax(1, s.delay); return s.loop ? f % s.frames : tmin(f, s.frames - 1); }
 
-// ---- goochie's paper frame as a stretchy box ----
-static void paperBox(int x, int y, int w, int h, u32 paper, u32 ink) {
+// ---- goochie's frames as stretchy boxes. Heights and widths of 16 more than a multiple of 16 keep the patterns whole ----
+struct BoxInk { u32 bg, fg; bool dark; };   // the color inside the box, the one to write in, and whether the inside is the darker
+static int lumOf(u32 c) { return (int)(c >> 16 & 255) * 3 + (int)(c >> 8 & 255) * 6 + (int)(c & 255); }
+static BoxInk frameBox(int x, int y, int w, int h, int id = -1) {
+    u32 paper = (u32)P.set.paper, ink = (u32)P.set.ink; if (P.set.frameFlip > .5f) { u32 t = paper; paper = ink; ink = t; }
+    const Frame& f = g_font.frames[tclamp(id < 0 ? (int)P.set.frame : id, 0, FRAME_N - 1)]; int n = f.n, c = f.c, m = n - 2 * c; if (m < 1) return { paper, ink, false };
     for (int j = 0; j < h; j++) for (int i = 0; i < w; i++) {
-        int sx = i < 8 ? i : i >= w - 8 ? 32 - (w - i) : 8 + (i - 8) % 16, sy = j < 8 ? j : j >= h - 8 ? 32 - (h - j) : 8 + (j - 8) % 16;
-        int v = g_font.paper[sy * 32 + sx]; if (v) dot(x + i, y + j, v == 1 ? paper : ink);
+        int sx = i < c ? i : i >= w - c ? n - (w - i) : c + (i - c) % m, sy = j < c ? j : j >= h - c ? n - (h - j) : c + (j - c) % m;
+        int v = f.px[(size_t)sy * n + sx]; if (v) dot(x + i, y + j, v == 1 ? paper : ink);
     }
+    BoxInk b = { f.dark ? ink : paper, f.dark ? paper : ink, false }; b.dark = lumOf(b.bg) < lumOf(b.fg); return b;
 }
 
 // ---- PNG writer (stored deflate) for --shots ----

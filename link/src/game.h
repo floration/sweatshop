@@ -361,6 +361,13 @@ static void drawBar() {
     for (int i = 0; i < hearts; i++) if (hid >= 0) { const Sprite& s = P.sprites[hid]; drawSprite(hid, tclamp(G.p.hp - i * 4, 0, 4), 2 + s.ox + i * step, s.oy); }
     text8(x, 4, n, 0xFFFFFF); if (id >= 0) drawSprite(id, 0, x - 6, 5 + P.sprites[id].oy); drawSlots();
 }
+// the box people talk in; more: a blinking arrow under the last line. The editor's FRAMES tab draws it too
+static const int SAY_BH = 48;
+static void drawSay(int bx, int by, const std::vector<std::string>& lines, int line, int shown, bool more) {
+    const int bw = GW - 16; BoxInk b = frameBox(bx, by, bw, SAY_BH); int n = shown;
+    for (int i = 0; i < SAY_ROWS && line + i < (int)lines.size(); i++) { const std::string& s = lines[line + i]; int k = tmin(n, (int)s.size()); text8(bx + 12, by + 9 + i * 10, s.substr(0, k), b.fg); n -= k; }
+    if (more && (g_tick >> 4 & 1)) for (int j = 0; j < 3; j++) fill(bx + bw / 2 - 3 + j, by + SAY_BH - 10 + j, 6 - j * 2, 1, b.fg);
+}
 static void drawGame() {
     refreshSwap();
     CX0 = CY0 = 0; CX1 = GW; CY1 = GH; fill(0, 0, GW, GH, 0); int cx = (int)floorf(G.camX), cy = (int)floorf(G.camY) - BAR; if (G.shake) cy += (G.shake >> 1 & 1) ? 1 : -1;
@@ -375,12 +382,8 @@ static void drawGame() {
       for (auto& f : G.fx) drawSprite(f.spr, tmin(f.t / tmax(1, P.sprites[f.spr].delay), P.sprites[f.spr].frames - 1), ox + (int)f.x, oy + (int)f.y);
       if (slide) drawLayer(G.old, 2, G.old.x * 8 - cx, G.old.y * 8 - cy); drawLayer(G.R, 2, ox, oy); }
     if (G.mode == M_DEAD && G.t > 20) { static const int D[4] = { 0, 90, 170, 230 }; tint(0, 0, GW, GH, 0, D[tmin(3, (G.t - 20) / 24)]); int id = spr("ZinkDeath"); if (id >= 0) drawPlayer(ox + G.p.x, oy + G.p.y); }
-    if (G.mode == M_INV) drawInv();
-    if (G.mode == M_TALK) {
-        int bx = 8, bw = GW - 16, bh = 42, by = G.sayTop ? BAR + 4 : GH - bh - 4; u32 pa = (u32)P.set.paper, ink = (u32)P.set.ink; paperBox(bx, by, bw, bh, pa, ink); int n = G.shown;
-        for (int i = 0; i < SAY_ROWS && G.line + i < (int)G.lines.size(); i++) { const std::string& s = G.lines[G.line + i]; int k = tmin(n, (int)s.size()); text8(bx + 9, by + 7 + i * 10, s.substr(0, k), ink); n -= k; }
-        if (G.shown >= pageLen() && G.line + SAY_ROWS < (int)G.lines.size() && (g_tick >> 4 & 1)) for (int j = 0; j < 4; j++) fill(bx + bw / 2 - 4 + j, by + bh - 7 + j, 8 - j * 2, 1, ink);
-    }
+    if (G.mode == M_INV) { int up = tmax(0, 8 - G.t); drawInv(8, BAR + (PH - INV_BH) / 2 + up * up * 2); }
+    if (G.mode == M_TALK) drawSay(8, G.sayTop ? BAR + 2 : GH - SAY_BH - 2, G.lines, G.line, G.shown, G.shown >= pageLen() && G.line + SAY_ROWS < (int)G.lines.size());
     if (G.mode == M_WARP) {
         int n = tmax(1, (int)P.set.warpTime); float k = G.t <= n ? 1 - G.t / (float)n : (G.t - n) / (float)n;
         if (G.warp.style == 1) { int lv = (int)(k * 4.99f); tint(0, 0, GW, GH, 0, 256 - lv * 64); }

@@ -229,6 +229,33 @@ static void ownArt() {
 
 #include "packs.h"
 
+// ---- the frame sheet: light and dark pixels, no see-through ones, so what is outside of a frame has to be worked out ----
+static void frame(const Img& im, int id, int px, int py, int n, bool square, int corner) {
+    Frame& f = F.frames[id]; f.n = n; f.c = corner; f.px.assign((size_t)n * n, 0); auto lit = [&](int x, int y) { return lum(im.at(px + x, py + y)) > 1200; };
+    std::vector<int> l(n, n), r(n, -1), t(n, n), b(n, -1); int L = n, R = -1, T = n, B = -1;
+    for (int y = 0; y < n; y++) for (int x = 0; x < n; x++) if (lit(x, y)) { l[y] = std::min(l[y], x); r[y] = std::max(r[y], x); t[x] = std::min(t[x], y); b[x] = std::max(b[x], y); L = std::min(L, x); R = std::max(R, x); T = std::min(T, y); B = std::max(B, y); }
+    // outside: beyond the first and last light pixel of its row and of its column. Empty rows, and striped borders, go by the whole frame.
+    // For ragged edges (ropes, stamps, crossed beams...) being beyond one of the two is enough
+    static const std::set<int> RAGGED = { 0, 1, 2, 4, 11, 12, 14, 15, 25, 28, 30, 36, 40, 41, 42, 95, 96, 117, 118, 121, 124, 125, 126, 130, 131, 132, 133, 134, 135 }; bool ragged = RAGGED.count(id) > 0;
+    for (int i = 0; i < n; i++) { if (square || r[i] < 0) { l[i] = L; r[i] = R; } if (square || b[i] < 0) { t[i] = T; b[i] = B; } }
+    for (int y = 0; y < n; y++) for (int x = 0; x < n; x++) { bool ir = x >= l[y] && x <= r[y], ic = y >= t[x] && y <= b[x], in = (ragged ? ir && ic : ir || ic) && x >= L && x <= R && y >= T && y <= B; f.px[(size_t)y * n + x] = lit(x, y) ? 1 : in ? 2 : 0; }
+    // a hole that isn't joined to the outside is part of the frame
+    std::vector<int> q; auto go = [&](int x, int y) { if (x >= 0 && y >= 0 && x < n && y < n && f.px[(size_t)y * n + x] == 0) { f.px[(size_t)y * n + x] = 3; q.push_back(y * n + x); } };
+    for (int i = 0; i < n; i++) { go(i, 0); go(i, n - 1); go(0, i); go(n - 1, i); } while (!q.empty()) { int k = q.back(), x = k % n, y = k / n; q.pop_back(); go(x + 1, y); go(x - 1, y); go(x, y + 1); go(x, y - 1); }
+    for (auto& v : f.px) v = v == 0 ? 2 : v == 3 ? 0 : v;
+    f.dark = !lit(n / 2, n / 2);
+}
+static bool frames(const Img& im) {
+    if (im.w < 328 || im.h < 480) { printf("bake: frames_1-bit.png is not the sheet this expects\n"); return false; }
+    int id = 0; for (int i = 0; i < 4; i++) frame(im, id++, 16 + i * 56, 16, 48, i == 3, 8);
+    for (int y = 0; y < 6; y++) for (int x = 0; x < (y < 3 ? 7 : 6); x++) frame(im, id++, 16 + x * 32, 80 + y * 32, 32, y == 0 && x >= 3 && x <= 5, x == 6 && y == 2 ? 12 : 8);
+    static const int N[8] = { 13, 13, 13, 13, 12, 10, 13, 13 }; for (int y = 0; y < 8; y++) for (int x = 0; x < N[y]; x++) frame(im, id++, 16 + x * 24, 288 + y * 24, 24, y == 7 && x >= 10, 8);
+    // the page with the folded corner: a dark line round the fold
+    Frame& p = F.frames[FRAME_PAGE]; for (auto& v : p.px) if (v == 2) v = 0;
+    for (int y = 20; y < 31; y++) { int last = -1, fold = 0; for (int x = 0; x < 32; x++) if (p.px[y * 32 + x]) last = x; for (int x = 20; x < 31; x++) if (!p.px[y * 32 + x] && x < last) fold = 1; for (int x = 20; x < 31; x++) if (!p.px[y * 32 + x] && (x < last || !fold && y < 27)) p.px[y * 32 + x] = 2; }
+    printf("frames: %d\n", id); return id == FRAME_N;
+}
+
 int main(int argc, char**) {
     CoInitializeEx(0, COINIT_MULTITHREADED);
     if (!loadPNG(Z + "Tiles\\tileBaseTileset.png", g_sheet[0]) || !loadPNG(I + "Tiles\\tileIceZoneTileset.png", g_sheet[1])) { printf("bake: the art packs aren't in assets\\ (put both zips in uploads\\)\n"); return 1; }
@@ -251,11 +278,9 @@ int main(int argc, char**) {
     // developer tool: pictures of every sheet with a 16 px grid, thicker every 5 tiles
     if (GetFileAttributesA("obj\\dump_sheets") != INVALID_FILE_ATTRIBUTES) { CreateDirectoryA("test_results", 0); for (int s = 0; s < SHEET_N; s++) for (int y = 0, j = 0; y < g_sheet[s].h; y += 400, j++) for (int x = 0, i = 0; x < g_sheet[s].w; x += 480, i++) savePNG(sf("test_results\\sheet_%02d_%d%d.png", s, i, j), g_sheet[s], x, y, std::min(480, g_sheet[s].w - x), std::min(400, g_sheet[s].h - y), 3, 16); }
     if (P.pals.size() >= (size_t)PAL_MAX) { printf("bake: too many palettes\n"); return 1; }
-    // paper frame: the 32px sheet's page with the folded corner, at 112,144
+    // the frames, three sizes of them
     Img fr; if (!loadPNG("uploads\\frames_1-bit.png", fr) && !loadPNG("assets\\frames_1-bit.png", fr)) { printf("bake: no frames_1-bit.png\n"); return 1; }
-    for (int y = 0; y < 32; y++) for (int x = 0; x < 32; x++) { u32 c = fr.at(112 + x, 144 + y); F.paper[y * 32 + x] = c != CLEAR && lum(c) > 1200 ? 1 : 0; }
-    for (int y = 20; y < 31; y++) { int last = -1, fold = 0; for (int x = 0; x < 32; x++) if (F.paper[y * 32 + x]) last = x; for (int x = 20; x < 31; x++) if (!F.paper[y * 32 + x] && x < last) fold = 1; for (int x = 20; x < 31; x++) if (!F.paper[y * 32 + x] && (x < last || !fold && y < 27)) F.paper[y * 32 + x] = 2; }
-    for (int y = 0; y < 32; y++) { for (int x = 0; x < 32; x++) printf("%c", ".#o"[F.paper[y * 32 + x]]); printf("\n"); }
+    if (!frames(fr)) return 1;
     FonFont fon; if (!loadFon("uploads\\Zeldadx.fon", fon, false) && !loadFon("assets\\Zeldadx.fon", fon, false)) { printf("bake: no Zeldadx.fon\n"); return 1; }
     for (int c = 0; c < 256; c++) for (int y = 0; y < 9; y++) F.rows[c][y] = fon.g[c].rows[y];
     auto blob = packArt(P, F); FILE* f = fopen("src\\art.inc", "wb"); if (!f) return 1;

@@ -127,6 +127,9 @@ THE EDITOR (F1)
   PALETTES  All palettes, 4 colors each. A change shows everywhere at once.
             WHOLE GAME PALETTE at the top recolors everything at once (see below).
   ACTORS    Kinds of people, enemies, items and props: sprites, behavior, speed, health, damage, usual line.
+  FRAMES    The border round the talk box and the bag: 143 of them in three sizes. The preview shows the real boxes over
+            the room you were editing. Hold the mouse on a frame to try it on, click to keep it, left and right step
+            through them. INVERT trades light and dark, PAPER and INK color them. Saved with the world.
   SETTINGS  Walking, dashing, jumping, sword, knockback, slide speed, text speed, paper and ink colors.
 
   To make your saved world the built-in one, copy link_world.txt over data\world.txt and build.
@@ -157,7 +160,7 @@ BUILDING
   16 px grid to test_results\look_*.png (tools\look.cpp). data\world.txt is only regenerated when it's missing.
 
 CREDITS
-  Tiles and characters: Legend of Zink Asset Pack and its Ice Zone Update. Paper frame: frames 1-bit.
+  Tiles and characters: Legend of Zink Asset Pack and its Ice Zone Update. Text frames: frames 1-bit.
   The island: the 8-bit adventure pack, after its own sample map. The green places: RPG fantasy tilesets and the
   Game Boy outdoor assets. MOSSWOOD: 200+ GB Zelda-Style, Top-down Gameboy Asset Pack, RetroAdventure by Petricake
   Games, ForestTiles, Tileset and gameboys march 2k18. AGES COAST: Ages Past - Land & Sea.
