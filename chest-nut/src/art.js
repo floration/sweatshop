@@ -14,7 +14,7 @@ const pic = name => {
   if (!pics[name]) throw new Error('no art called ' + name);
   return pics[name];
 };
-for (const name of ['frame', 'rim', 'rimhot', 'rimoff', 'rope', 't_slab', 't_plate', 't_plateoff', 't_ember', 't_cell40', 't_bag16', 't_bag20', 't_page', 'crest', 'gargoyle', 'gargsmall', 'skull', 'skullfull', 'vial', 'vialfull'])
+for (const name of ['frame', 'rim', 'rimhot', 'rimoff', 'rope', 't_slab', 't_plate', 't_plateoff', 't_ember', 't_cell40', 't_bag16', 't_bag20', 'crest', 'gargoyle', 'gargsmall', 'skull', 'skullfull', 'vial', 'vialfull'])
   document.documentElement.style.setProperty('--' + name, `url(${url(name)})`);
 
 function nearest(r, g, b) {
@@ -47,6 +47,51 @@ function border(g, src, x, y, w, h, s) {
   for (let v = s; v < h - s; v += m) { const n = Math.min(m, h - s - v); g.drawImage(src, 0, s, s, n, x, y + v, s, n); g.drawImage(src, s + m, s, s, n, x + w - s, y + v, s, n); }
   for (const [a, u] of [[0, 0], [s + m, w - s]]) for (const [b, v] of [[0, 0], [s + m, h - s]]) g.drawImage(src, a, b, s, s, x + u, y + v, s, s);
   g.restore();
+}
+
+// The page behind the character: drawn in one piece at the size of its panel, so its burnt edge never repeats and has no joins.
+// The fire ate rounded bites out of it from all sides. From the hole inward: a thin black crust, dark brown, then a scorch that
+// fades out, wide in some places and narrow in others. The clean middle of art/t_page.png is the paper itself.
+const CHAR = ['#000000', '#161314', '#161314', '#2b2223', '#382a21', '#453624', '#5a402f', '#6f4b2b', '#7c573c', '#8b6d4c'].map(c => bits32(PALETTE.indexOf(c)));
+const hash2 = (x, y) => { let h = Math.imul(x, 374761393) + Math.imul(y, 668265263) | 0; h = Math.imul(h ^ h >>> 13, 1274126177); return ((h ^ h >>> 16) >>> 0) / 4294967296; };
+function lumps(x, y, s) {          // smooth noise, 0 to 1, one lump is s pixels
+  x /= s; y /= s;
+  const i = Math.floor(x), j = Math.floor(y), u = x - i, v = y - j, a = u * u * (3 - 2 * u), b = v * v * (3 - 2 * v);
+  return (hash2(i, j) * (1 - a) + hash2(i + 1, j) * a) * (1 - b) + (hash2(i, j + 1) * (1 - a) + hash2(i + 1, j + 1) * a) * b;
+}
+function drawPage(c, w, h) {
+  c.width = w; c.height = h;
+  const g = c.getContext('2d'), t = pic('t_page'), m = t.width - 64, bites = [];
+  for (let y = 0; y < h; y += m) for (let x = 0; x < w; x += m) g.drawImage(t, 32, 32, m, m, x, y, m, m);
+  let k = 0; const r01 = () => hash2(++k, 77);
+  for (const [len, put] of [[w, p => [p, 0, 0, -1]], [h, p => [w, p, 1, 0]], [w, p => [p, h, 0, 1]], [h, p => [0, p, -1, 0]]])
+    for (let p = r01() * 20; p < len; p += 13 + r01() * 34) {
+      const [x, y, ox, oy] = put(p), r = 9 + r01() ** 2 * 34, deep = 2 + r01() ** 2.5 * (ox ? 7 : 12);      // less at the sides, the writing starts close to them
+      bites.push([x + ox * (r - deep), y + oy * (r - deep), r]);
+    }
+  for (const [x, y] of [[0, 0], [w, 0], [w, h], [0, h]]) bites.push([x, y, 11 + r01() * 9]);
+  const img = g.getImageData(0, 0, w, h), px = new Uint32Array(img.data.buffer), rim = 46;
+  const near = [];          // bites sorted into strips, so a pixel only looks at those around it
+  for (const b of bites) for (let q = Math.floor((b[1] - b[2] - rim) / 32); q <= Math.floor((b[1] + b[2] + rim) / 32); q++) (near[q + 9] ||= []).push(b);
+  for (let y = 0; y < h; y++) {
+    const row = near[(y >> 5) + 9] || [], ey = Math.min(y, h - 1 - y);
+    for (let x = 0; x < w; x++) {
+      if (ey > rim && x === rim) x = Math.max(x, w - rim);
+      let e = Math.min(x, w - 1 - x, ey) - 1;
+      for (const [bx, by, r] of row) { const dx = x - bx, dy = y - by, far = r + e; if (far > 0 && dx * dx + dy * dy < far * far) e = Math.sqrt(dx * dx + dy * dy) - r; }
+      e += (lumps(x, y, 9) - 0.5) * 3 + (lumps(x, y, 3) - 0.5) * 2;
+      const i = y * w + x;
+      if (e < 0) { px[i] = 0; continue; }
+      const crust = 1.5 + lumps(x + 500, y, 15) * 3, wide = 7 + lumps(x, y + 900, 38) ** 2 * (13 + 17 * Math.max(0, 1 - ey / 70)), s =(e - crust) / wide;
+      const at = s < 0 ? (e < 1 ? 0 : 1) : 2 + Math.sqrt(s) * (CHAR.length - 2) + (BAYER[(y & 3) * 4 + (x & 3)] / 16 - 0.5) * 1.3 + (lumps(x, y, 5) - 0.5) * 1.2;
+      if (at < CHAR.length) px[i] = CHAR[Math.max(0, Math.floor(at))];
+    }
+  }
+  g.putImageData(img, 0, 0);
+}
+function layPage() {               // follows the panel's size
+  const c = document.getElementById('sheetPaper');
+  new ResizeObserver(() => { const w = c.clientWidth, h = c.clientHeight; if (w && h && (w !== c.width || h !== c.height)) drawPage(c, w, h); }).observe(c);
 }
 
 // Chests: every art/chest<look>.png, with a smaller one for narrow screens. Looks 0 to 3 are plain wood, 4 is the

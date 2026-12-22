@@ -1356,4 +1356,4 @@ function start() {
   try { navigator.locks.request('chestnut.' + me, () => new Promise(() => {})).catch(() => {}); } catch {}
   requestAnimationFrame(loop);
 }
-const ready = Promise.all([devReady, artReady]).then(([ok]) => { start(); return ok; });
+const ready = Promise.all([devReady, artReady]).then(([ok]) => { layPage(); start(); return ok; });
