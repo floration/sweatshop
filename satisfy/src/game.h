@@ -11,7 +11,9 @@ struct Settings { float sens = 1, fov = 78, vol = 0.7f, music = 0.6f; int pixel 
 struct Mach { u8 type, dir; int x, y, z; Stack s[30]; float t, t2, pow; u16 recipe; int net, boreY, boreI, state; bool alive; };
 struct Elev { int x, z; float y, v; int dir; };
 struct Drop { vec3 p, v; Stack s; float age; };
-struct Mob { int type; vec3 p, v; float hp, maxhp, t, t2, hurt, yaw, slow, anim, atk; int state, phase, count; bool ground, blocked; vec3 seg[26]; int nseg; float life; bool gilded; };
+struct Mob { int type; vec3 p, v; float hp, maxhp, t, t2, hurt, yaw, slow, anim, atk; int state, phase, count; bool ground, blocked; vec3 seg[26]; int nseg; float life; bool gilded;
+    // mem: seconds it still hunts you after losing sight; wind: time left in the wind-up before an attack (act says which); actT: time left in a dash
+    float mem, look, wind, actT, dive, stuck, sideT, fleeT; int act, flank, side; bool sight; vec3 last, dash; };
 struct Proj { vec3 p, v; int kind; float dmg, life; bool enemy; int pierce; float size; int lastHit; };
 struct Part { vec3 p, v; float life, max, size, grav; u32 c; u16 layer; bool glow, solid; };
 struct Num { vec3 p; float t; int v; u32 c; };
@@ -30,6 +32,7 @@ struct Game {
 
     // healT: seconds until the next healing flask. safePos: where you last stood on firm ground, for going back after a death.
     // The hole's craving: what, how many (0 = fed today), the day it was picked, how often it has been fed, and seconds of blessing left.
+    float volleyT = 0;   // monsters take turns: no two may start an attack within this time of each other
     float healT = 0, burnT = 0, bless = 0; vec3 safePos; int crId = 0, crN = 0, crDay = -1, fedN = 0;
     static u32 key(int x, int y, int z) { return (u32)x | (u32)z << 8 | (u32)y << 16; }
     Mach* machAt(int x, int y, int z) { if ((unsigned)x > 255 || (unsigned)z > 255 || y < 0) return 0; auto i = mmap.find(key(x, y, z)); return i == mmap.end() ? 0 : &ms[i->second]; }

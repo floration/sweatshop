@@ -107,6 +107,11 @@ you back down to where you fell.
 
 Magma crust burns your feet unless you wear a Cooling Vest or Climate Suit.
 
+Monsters hunt by sight and remember where you went. They come from different
+sides and aim ahead of you, so change direction. A monster about to swing, shoot,
+pounce, dive or burst out of the ground glows pale first: step back or dodge.
+Bosses break through walls you hide behind for more than a few seconds.
+
 Gilded monsters turn up now and then below 60. They have three times the health,
 hit harder and drop bars and flasks.
 

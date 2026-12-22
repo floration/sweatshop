@@ -3,7 +3,7 @@
 // then c measures frame time once they are done, so nothing else is using the graphics card.
 #pragma once
 static int runParts() {
-    char exe[MAX_PATH], cl[MAX_PATH + 32]; GetModuleFileNameA(0, exe, MAX_PATH); const int NP = 14; static const char PT[] = "nefhklmdgjbai"; HANDLE h[NP] = {}; int bad = 0;
+    char exe[MAX_PATH], cl[MAX_PATH + 32]; GetModuleFileNameA(0, exe, MAX_PATH); const int NP = 16; static const char PT[] = "nefhklmpogjbdai"; HANDLE h[NP] = {}; int bad = 0;
     // longest first, and never more at once than the processor has room for
     const int room = clampi((int)std::thread::hardware_concurrency() - 2, 2, 13); auto running = [&]() { int n = 0; for (HANDLE q : h) if (q && WaitForSingleObject(q, 0) == WAIT_TIMEOUT) n++; return n; }; LOG("     up to %d test parts at once", room);
     for (int i = 0; PT[i]; i++) { while (running() >= room) Sleep(20); snprintf(cl, sizeof cl, "\"%s\" --test=%c", exe, PT[i]); STARTUPINFOA si = { sizeof si }; PROCESS_INFORMATION pi = {}; if (CreateProcessA(0, cl, 0, 0, FALSE, 0, 0, 0, &si, &pi)) { h[i] = pi.hProcess; CloseHandle(pi.hThread); } else { LOG("FAIL could not start part %c", PT[i]); bad++; } }
