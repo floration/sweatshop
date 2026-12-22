@@ -1560,12 +1560,14 @@ static void runShots() {
           g_showroom.on = false; }
       SV.car = saveCar; SV.cars[SV.car].t = saveT; setPlayerCar(); }
     // 7a) town hills: how steep the streets get
-    if (part("town")) { GraphCache gc; float maxG = 0, sumG = 0, lo = 1e9f, hi = -1e9f; int n = 0, steep = 0; double hx0 = 0, hz0 = 0; float hyaw = 0; std::vector<DP> pts, rs; std::vector<NodeId> ns; std::vector<GEdge> ed; nodesIn(-1000, -1000, 1000, 1000, ns);
+    if (part("town")) { GraphCache gc; float maxG = 0, hillG = 0, sumG = 0, lo = 1e9f, hi = -1e9f; int n = 0, steep = 0; double hx0 = 0, hz0 = 0; float hyaw = 0; std::vector<DP> pts, rs; std::vector<NodeId> ns; std::vector<GEdge> ed; nodesIn(-1000, -1000, 1000, 1000, ns);
       for (const NodeId& nd : ns) { edgesOf(nd, ed); for (const GEdge& e : ed) { if (e.hwy || e.rev) continue; edgePts(e, pts, false); resampleDP(pts, 10, rs);
-          for (size_t k = 1; k < rs.size(); k++) { float y0 = roadY(rs[k - 1].x, rs[k - 1].z), y1 = roadY(rs[k].x, rs[k].z), g = fabsf(y1 - y0) / 10; if (g > maxG && g < 0.14f && k >= 3 && fabs(rs[k].x) < 500 && fabs(rs[k].z) < 500) { DP lowP = y0 < y1 ? rs[k - 3] : rs[k], hiP = y0 < y1 ? rs[k] : rs[k - 3]; hx0 = lowP.x; hz0 = lowP.z; hyaw = yawOf(V((float)(hiP.x - lowP.x), 0, (float)(hiP.z - lowP.z))); }
+          for (size_t k = 1; k < rs.size(); k++) { float y0 = roadY(rs[k - 1].x, rs[k - 1].z), y1 = roadY(rs[k].x, rs[k].z), g = fabsf(y1 - y0) / 10; if (g > hillG && g < 0.14f && k >= 3 && fabs(rs[k].x) < 700 && fabs(rs[k].z) < 700) { hillG = g; DP lowP = y0 < y1 ? rs[k - 3] : rs[k], hiP = y0 < y1 ? rs[k] : rs[k - 3]; hx0 = lowP.x; hz0 = lowP.z; hyaw = yawOf(V((float)(hiP.x - lowP.x), 0, (float)(hiP.z - lowP.z))); }
               maxG = tmax(maxG, g); sumG += g; n++; if (g > 0.12f) steep++; lo = tmin(lo, y1); hi = tmax(hi, y1); } } }
       LOG("town streets: %d samples, mean grade %.1f%%, max grade %.1f%%, heights %.0f..%.0f m, %d over 12%%", n, n ? sumG / n * 100 : 0.0f, maxG * 100, lo, hi, steep);
-      g_tod = 15.5f; beginLoad(hx0, hz0, hyaw, ST_DRIVE); pumpWorld(hx0, hz0, 30); for (int k = 0; k < 300 && g_state == ST_LOADING; k++) runFrames(1, 1.0f / 60); runFrames(30, 1.0f / 60); shot("town_hill");
+      g_tod = 15.5f; beginLoad(hx0, hz0, hyaw, ST_DRIVE); pumpWorld(hx0, hz0, 30); for (int k = 0; k < 300 && g_state == ST_LOADING; k++) runFrames(1, 1.0f / 60);
+      for (int k = 0; k < 4; k++) { double rx = 0, rz = 0; float ry = 0, oy = 0; roadSpot(pWX(), pWZ(), hyaw, rx, rz, ry, oy); LOG("town hill: car at %.1f, %.1f (asked for %.1f, %.1f), %.1f m from its lane, %.1f m/s, %.2f m above the ground", pWX(), pWZ(), hx0, hz0, sqrt((rx - pWX()) * (rx - pWX()) + (rz - pWZ()) * (rz - pWZ())), g_pc.speed(), g_pc.p.y - groundY(g_pc.p.x, g_pc.p.z)); if (!k) runFrames(30, 1.0f / 60); }
+      shot("town_hill");
       // the living city: people on the pavements, traffic at the lights, then the police
       g_tod = 13.0f; runFrames(420, 1.0f / 60);
       { int lit = (int)litNear(pWX(), pWZ()).size();
@@ -1598,6 +1600,11 @@ static void runShots() {
           photo(c.p, ang, k < 4 ? 34.0f : 62.0f, k < 4 ? 44.0f : 58.0f, nm); }
         settingChange(0, 1); runFrames(3, 1.0f / 60); }
       for (const NodeId& n : ns) { if (n.t != 3) continue; Face& f = faceGet(n.i, n.j, n.k & 3); makeLots(f); const Lot* st = 0; for (const Lot& l : f.lots) if (l.kind == LT_STORE) { st = &l; break; } if (!st) continue; DP p = st->c; photo(p, st->yaw - PI * 0.5f + 0.4f, 62, 24, "store"); break; }
+      // buildings on the steepest plots of each sort nearby, in normal graphics, seen from across the slope
+      { settingChange(0, 1); static const char* SN[4] = { "slope_house", "slope_flats", "slope_tower", "slope_store" }; static const u8 SK[4] = { LT_HOUSE, LT_FLATS, LT_TOWER, LT_STORE }; Lot best[4]; float bg[4] = {};
+        for (const NodeId& n : ns) { if (n.t != 3 || (n.k >> 2)) continue; Face& f = faceGet(n.i, n.j, n.k & 3); makeLots(f); for (const Lot& l : f.lots) for (int k = 0; k < 4; k++) if (l.kind == SK[k]) { float g = len2d(roadY(l.c.x + 8, l.c.z) - roadY(l.c.x - 8, l.c.z), roadY(l.c.x, l.c.z + 8) - roadY(l.c.x, l.c.z - 8)) / 16; if (g > bg[k]) { bg[k] = g; best[k] = l; } } }
+        for (int k = 0; k < 4; k++) if (bg[k] > 0) { LOG("%s: on a %.0f%% slope at %.0f, %.0f", SN[k], bg[k] * 100, best[k].c.x, best[k].c.z); photo(best[k].c, best[k].yaw - PI * 0.5f + 0.5f, k == 0 ? 34.0f : k == 3 ? 58.0f : 72.0f, k == 0 ? 11.0f : k == 3 ? 20.0f : 46.0f, SN[k]); }
+        settingChange(0, 1); runFrames(3, 1.0f / 60); }
       g_noir = nr; cfg.timeMode = 0;
       for (const NodeId& n : ns) { float R; if (isRound(n, R)) kinds[R < 11]++; } LOG("round ends: %d roundabouts, %d cul-de-sacs within 4.5 km", kinds[0], kinds[1]);
       bool found = false; for (const NodeId& n : ns) { float R; if (found || !isRound(n, R) || R < 11) continue; edgesOf(n, ed); if (ed.empty()) continue; edgePts(ed[0], pts, false); DP c = nodePos(n), a = pts[pts.size() / 2]; found = true; LOG("roundabout at %.0f, %.0f", c.x, c.z);

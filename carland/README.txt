@@ -190,7 +190,11 @@ TOWNS
   round the end of a cul-de-sac. The odd junction inside a neighborhood is a roundabout with a lawn, flowers and a
   fountain or a big tree. Traffic lights stand where main roads meet and at the busier crossings, not on every corner.
   Towns are hilly: the streets roll up and down over crests a few hundred metres apart (around 4% on average, with the
-  odd steep bit to catch air over). Towers dig into the slope and the roundabout islands tilt with the road.
+  odd steep bit to catch air over), and the roundabout islands tilt with the road.
+  The ground is graded for every building: each plot is cut and filled to a nearly level terrace that meets its street,
+  with a bank down or up to the next one. Floors sit at the highest ground along the walls, so nothing is buried; a
+  concrete foundation shows under the low side, and houses get front steps. Farmyards and garages are leveled the same
+  way. The self test measures the ground along every wall it builds and fails if any building is cut into it.
   g_townHill (src/maps.h) sets how big the hills are.
 
 CITY CIRCUITS
