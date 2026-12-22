@@ -1,7 +1,7 @@
 POP TROOP
 =========
 Balloons are floating toward the camp, and they are after the bananas. The troop has darts.
-A balloon-popping tower defense with 14 towers, a captain, 6 maps, 10 balloons, 4 blimps and 4 bosses.
+A balloon-popping tower defense with 14 towers, a captain, 6 maps, 18 balloons, 6 blimps and 4 bosses.
 
 Run poptroop_prebuilt.exe (64-bit Windows, a graphics driver with Vulkan 1.3). Nothing to install.
 

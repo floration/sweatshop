@@ -6,8 +6,9 @@ enum { DT_SHARP, DT_BLAST, DT_HEAT, DT_COLD, DT_ZAP };
 static const char* DT_NAME[] = {"Sharp", "Blast", "Heat", "Cold", "Pops anything"};
 
 // ---------------------------------------------------------------- balloons
-enum { B_RED, B_BLUE, B_GREEN, B_YELLOW, B_PINK, B_BLACK, B_WHITE, B_METAL, B_STRIPED, B_CLAY, B_MINNOW, B_WHALE, B_STINGRAY, B_LEVIATHAN,
-       B_FOGHORN, B_PHANTOM, B_GLUTTON, B_KING, B_COUNT };
+enum { B_RED, B_BLUE, B_GREEN, B_YELLOW, B_PINK, B_BLACK, B_WHITE, B_METAL, B_STRIPED, B_CLAY,
+       B_SLICK, B_ROCKET, B_ZAPPER, B_SMOKE, B_BUBBLER, B_MEDIC, B_STONE, B_DECOY,  // the specials: each one breaks a habit
+       B_MINNOW, B_JELLY, B_WHALE, B_TURTLE, B_STINGRAY, B_LEVIATHAN, B_FOGHORN, B_PHANTOM, B_GLUTTON, B_KING, B_COUNT };
 enum { MOD_CAMO = 1, MOD_REGROW = 2, MOD_ARMOR = 4 };
 struct BalloonDef { const char* name; float hp, speed, r; int kid, kidN, kid2, kid2N; int immune; const char* note; };
 static const BalloonDef BD[B_COUNT] = {
@@ -21,8 +22,18 @@ static const BalloonDef BD[B_COUNT] = {
     {"Metal", 1, 72, 18, B_BLACK, 2, -1, 0, 1 << DT_SHARP | 1 << DT_COLD, "Sharp and cold things bounce off. Bring a bang or some magic."},
     {"Striped", 1, 120, 20, B_BLACK, 2, B_WHITE, 2, 0, "The stripes tell you what's inside: two black balloons and two white ones."},
     {"Clay", 10, 128, 21, B_STRIPED, 2, -1, 0, 0, "Takes ten hits, or one big one, and cracks as it goes. Two striped ones inside."},
+    {"Slick", 1, 108, 17, B_PINK, 2, -1, 0, 1 << DT_COLD, "Covered in oil. Cold and sap slide right off."},
+    {"Rocket", 4, 78, 17, B_YELLOW, 2, -1, 0, 0, "Takes four hits. The first one lights its fuse, and off it goes."},
+    {"Zapper", 1, 96, 17, B_PINK, 2, -1, 0, 0, "Popping it shocks every tower close by for a moment."},
+    {"Smoke", 1, 100, 17, B_PINK, 2, -1, 0, 0, "Leaves a cloud when it pops. For a while, everything in it counts as camo."},
+    {"Bubbler", 1, 92, 17, B_PINK, 2, -1, 0, 0, "Blows bubbles around its friends. A bubble soaks up one hit, no matter how big."},
+    {"Medic", 1, 84, 17, B_PINK, 2, -1, 0, 0, "Patches up everything near it: a lost layer, a cracked clay, even a blimp."},
+    {"Stone", 20, 56, 20, B_METAL, 2, -1, 0, 0, "Every hit does 1 less damage. Hits of 1 only do half."},
+    {"Decoy", 20, 52, 19, B_BLUE, 3, -1, 0, 0, "Towers can't help aiming at the target, while the others walk past."},
     {"Minnow", 200, 58, 40, B_CLAY, 4, -1, 0, 0, "The smallest blimp. Four clays inside."},
+    {"Jellyfish", 350, 36, 40, B_CLAY, 2, -1, 0, 0, "Drops pairs of pink balloons as it drifts along, until it runs out."},
     {"Whale", 700, 26, 58, B_MINNOW, 4, -1, 0, 0, "Huge and slow. Four Minnows inside."},
+    {"Turtle", 900, 25, 52, B_MINNOW, 3, -1, 0, 0, "Hides in its shell now and then. Only blasts and acid get through properly."},
     {"Stingray", 220, 125, 30, B_CLAY, 4, -1, 0, 1 << DT_SHARP | 1 << DT_BLAST, "Fast, always camo, and neither sharp things nor blasts work."},
     {"Leviathan", 4000, 19, 74, B_WHALE, 4, -1, 0, 0, "The big one. Four Whales inside."},
     {"Foghorn", 85, 30, 46, B_YELLOW, 12, -1, 0, 0, "At every quarter of its health it sounds its horns and stuns the towers near it. Spread them out."},
@@ -32,6 +43,11 @@ static const BalloonDef BD[B_COUNT] = {
 };
 static bool isBlimp(int t) { return t >= B_MINNOW; }
 static bool isBoss(int t) { return t >= B_FOGHORN; }
+static bool isSpecial(int t) { return t >= B_SLICK && t <= B_DECOY; }
+static bool canArmor(int t) { return t == B_METAL || t == B_CLAY || isBlimp(t); }
+static const char* SPECIAL_TIP[] = {  // what to do about it, for the handbook
+    "Just pop it. Don't lean on slowing alone.", "Hit it hard, once, or wait until many towers can reach it.", "Pop it from far away. Don't crowd the path.", "Have camo sight where you do most of your popping.",
+    "Many small hits beat one big one. Acid ignores bubbles.", "Pop it first: set a tower to Strong.", "Bring damage per hit: javelins, snipers, coconuts.", "Things that don't aim are never fooled: tacks, spikes, blasts."};
 
 // ---------------------------------------------------------------- towers
 enum { T_DART, T_TACK, T_RANG, T_CANNON, T_SNOW, T_SAP, T_SNIPER, T_BOAT, T_PLANE, T_MAGE, T_MILL, T_DRUMS, T_FRUIT, T_TITAN, T_HERO, T_COUNT };
@@ -120,26 +136,27 @@ static const DiffDef DD[3] = {
 
 // ---------------------------------------------------------------- rounds
 // token: [+][type][mods]count/seconds between. '+' starts together with the group before it instead of after it.
-// types r b g y p by color, c black, w white, f metal, t striped, k clay, W Minnow, C Whale, S Stingray, P Leviathan, 1-4 bosses.
+// types r b g y p by color, c black, w white, f metal, t striped, k clay, W Minnow, J Jellyfish, C Whale, T Turtle, S Stingray, P Leviathan,
+// s Slick, x Rocket, z Zapper, m Smoke, u Bubbler, h Medic, o Stone, d Decoy, 1-4 bosses.
 // mods: ? camo, ~ regrow, # armored
 struct RoundDef { const char* s; const char* hint; };
 static const RoundDef RD[60] = {
     {"r14/.9", "Red ones. One hit each."}, {"r26/.55", 0}, {"r14/.6 b6/.8", "Blue ones have a red one inside."}, {"r16/.5 +b12/.9", 0}, {"b26/.5", 0},
     {"g5/1 b20/.55", "Green next: three layers."}, {"g14/.65 +b14/.9", 0}, {"r36/.2 g16/.55", "A rush, then something tougher."}, {"g30/.5", 0}, {"b70/.2", "Lots of blue ones, close together."},
-    {"y6/1 g20/.5", "Yellow ones are fast."}, {"y14/.7 +g14/.8", 0}, {"g?5/1.2 y12/.6 g25/.4", "Camo balloons are coming. You need a tower with camo sight."}, {"y26/.45 p4/1", "Pink ones are faster still."}, {"1 +g24/.9", "The Foghorn! Don't put every tower in one spot."},
-    {"c4/1.2 y22/.5", "Black balloons: blasts don't work."}, {"y~12/.7 g~16/.5", "Heart shapes grow back. Finish them off."}, {"f3/1.8 p14/.6", "Metal: sharp things bounce off."}, {"w6/1 p18/.45", "White balloons are fireproof."}, {"c9/.8 +w9/.8", 0},
-    {"p46/.28", "All pink. Watch for gaps in your defense."}, {"g?22/.5 p?6/.8", "More camo."}, {"f12/.8 c8/.7", 0}, {"t3/2 w12/.6", "Striped: two black and two white ones inside."}, {"p~28/.35 c~9/.6", 0},
-    {"t9/1 f9/.8", 0}, {"r60/.06 b60/.06 g60/.06 y50/.07 p40/.08", "Every color at once."}, {"k2/3 t9/1", "Clay takes ten hits."}, {"c?16/.5 w?16/.5", "Camo, and mixed."}, {"2 +y?16/1.2", "The Phantom! It vanishes. Bring camo sight."},
-    {"k7/1.4 t9/.8", 0}, {"f#13/.6 w26/.35", "Armored metal takes two hits."}, {"W1 k4/1.2", "First blimp: a Minnow. 200 hits."}, {"t~18/.6", 0}, {"p90/.1 k7/1", 0},
-    {"W2/4 f22/.4", 0}, {"k?7/1 t?10/.7", "Camo clay."}, {"k18/.8", 0}, {"W3/3 +t22/.7", 0}, {"C1", "A Whale, with four Minnows inside."},
-    {"k#11/.9 +c44/.3", 0}, {"W5/2", 0}, {"t55/.25", 0}, {"S2/3 k14/.7", "Stingrays: fast, camo, and sharp or blast won't help."}, {"3 +k12/2.5", "The Glutton! It eats its escort to heal."},
-    {"W5/1.5 k22/.5", 0}, {"C2/6", 0}, {"S6/1.5", "Six Stingrays."}, {"k~45/.35", 0}, {"C2/5 +W6/2", 0},
-    {"W#9/1.2", 0}, {"k#45/.3", 0}, {"C4/4", 0}, {"S10/1 +t60/.2", 0}, {"P1", "The Leviathan. Four Whales inside."},
-    {"W18/.7", 0}, {"C#4/3 +S8/1.5", 0}, {"P1 +C4/5", 0}, {"k#70/.15 +W12/1.2", 0}, {"4 +W8/5", "King Helium. He keeps changing material, so mix your damage."},
+    {"y6/1 g20/.5", "Yellow ones are fast."}, {"y14/.7 +g14/.8 +d2/5", "Decoys: every tower aims at the target first."}, {"g?5/1.2 y12/.6 g25/.4", "Camo balloons are coming. You need a tower with camo sight."}, {"y26/.45 p4/1", "Pink ones are faster still."}, {"1 +g24/.9", "The Foghorn! Don't put every tower in one spot."},
+    {"c4/1.2 y22/.5", "Black balloons: blasts don't work."}, {"y~12/.7 g~16/.5", "Heart shapes grow back. Finish them off."}, {"f3/1.8 p14/.6", "Metal: sharp things bounce off."}, {"w6/1 p18/.45", "White balloons are fireproof."}, {"c7/.9 +w7/.9 +s5/1.3", "Slicks: cold and sap slide right off."},
+    {"p46/.28", "All pink. Watch for gaps in your defense."}, {"g?22/.5 p?6/.8", "More camo."}, {"f11/.8 c4/.7 x6/1.4", "Rockets: the first hit lights the fuse."}, {"t3/2 w12/.6", "Striped: two black and two white ones inside."}, {"p~26/.35 +m4/2.4 c~7/.6", "Smoke: pop it, and its neighbors turn camo for a while."},
+    {"t7/1.1 +z5/1.8 f9/.8", "Zappers shock towers close to them. Pop them from afar."}, {"r60/.06 b60/.06 g60/.06 y50/.07 p40/.08", "Every color at once."}, {"k2/3 t9/1", "Clay takes ten hits."}, {"c?16/.5 w?16/.5", "Camo, and mixed."}, {"2 +y?16/1.2", "The Phantom! It vanishes. Bring camo sight."},
+    {"k7/1.4 +u3/3.2 t8/.8", "Bubblers: a bubble soaks up one hit, big or small."}, {"f#13/.6 w26/.35", "Armored metal takes two hits."}, {"W1 k4/1.2", "First blimp: a Minnow. 200 hits."}, {"t~16/.7 +h4/2.6", "Medics patch up everything near them. Pop them first."}, {"p80/.1 o4/2.2", "Stone shrugs off small hits. Bring big ones."},
+    {"J2/8 f20/.4", "Jellyfish: they drop balloons until you pop them."}, {"k?7/1 t?10/.7", "Camo clay."}, {"k14/.9 +s12/1 +x6/2", 0}, {"W3/3 +t20/.7 +d3/4", 0}, {"C1", "A Whale, with four Minnows inside."},
+    {"k#10/.9 +c36/.3 +u5/2.4", 0}, {"T1 W2/3", "A Turtle. In its shell, use blasts or acid."}, {"t46/.3 +z8/1.7", 0}, {"S2/3 k14/.7", "Stingrays: fast, camo, and sharp or blast won't help."}, {"3 +k12/2.5", "The Glutton! It eats its escort to heal."},
+    {"W5/1.5 k18/.6 +o6/1.6", 0}, {"C2/6 +h5/2.4", 0}, {"S6/1.5", "Six Stingrays."}, {"k~38/.4 +m8/1.8", 0}, {"C2/5 +J4/3", 0},
+    {"W#9/1.2", 0}, {"k#38/.35 +d5/2.5 +u5/2.5", 0}, {"C3/5 +T2/7", 0}, {"S10/1 +x40/.3", 0}, {"P1", "The Leviathan. Four Whales inside."},
+    {"W16/.8 +h7/1.8", 0}, {"C#4/3 +S8/1.5", 0}, {"P1 +T4/5", 0}, {"k#60/.18 +o20/.6 +J8/1.6", 0}, {"4 +W8/5", "King Helium. He keeps changing material, so mix your damage."},
 };
 struct Spawn { float t; uint8_t type, mods; };
 static int typeOf(char c) {
-    static const char* L = "rbgypcwftkWCSP1234"; const char* p = strchr(L, c); return p && c ? (int)(p - L) : -1;
+    static const char* L = "rbgypcwftksxzmuhodWJCTSP1234"; const char* p = strchr(L, c); return p && c ? (int)(p - L) : -1;
 }
 static std::vector<Spawn> buildRound(int n) {  // n from 1
     std::string s; std::vector<Spawn> out;
@@ -148,6 +165,7 @@ static std::vector<Spawn> buildRound(int n) {  // n from 1
         int k = n - 60; Rng r; r.s = n * 7919u + 13; r.u(); r.u();
         s = fmt("k#%d/.12 +W#%d/.9 +C%s%d/3", 40 + k * 8, 6 + k * 2, k > 5 ? "#" : "", 2 + k / 2);
         if (k % 2) s += fmt(" +S%d/.8", 8 + k * 2);
+        if (k % 2 == 0) s += fmt(" +T%d/4 +J%d/3 +h%d/1.5 +u%d/1.5", 1 + k / 3, 2 + k / 2, 4 + k / 2, 4 + k / 2);
         if (k % 3 == 0 || k > 12) s += fmt(" +P%d/8", 1 + k / 5);
         if (n % 15 == 0) s += fmt(" +%d", 1 + (n / 15) % 4);
     }

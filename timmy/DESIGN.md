@@ -42,6 +42,21 @@ Every item below has a **job** (why it exists) and a **hole** (what it can't do)
 | Striped | black and white bands | holds two black and two white balloons, so it tests mixed damage, and it says so |
 | Clay | fired clay, cracks at each quarter, 10 health | first sponge: tests damage per hit, not number of hits |
 
+Special balloons each break one habit. They arrive one at a time from round 12, with a hint the first time.
+
+| Special | Round | Look | Habit it breaks | Answer |
+|---|---|---|---|---|
+| Decoy | 12 | red with a bullseye, 20 health | trusting towers to aim: they pick it first | tacks, spikes and blasts, which don't aim |
+| Slick | 20 | purple, dripping oil | leaning on slows: cold and sap slide off | plain popping power |
+| Rocket | 23 | orange, fins and a porthole, 4 health | weak first hits: one lights the fuse and it dashes | one hard hit, or many towers in reach |
+| Smoke | 25 | gray in a ring of puffs | camo sight in one spot: its cloud hides others for 2.5 s | camo sight where you pop most |
+| Zapper | 26 | dark blue with a bolt | crowding the path: popping it shocks nearby towers for 1.5 s | long range |
+| Bubbler | 31 | light blue with bubbles | few big hits: a bubble soaks up one hit of any size | many small hits, acid |
+| Medic | 34 | mint with a green cross | slow chip damage: heals and regrows its neighbors | aim at Strong and pop it first |
+| Stone | 35 | rock with moss, 20 health | many weak hits: each does 1 less, hits of 1 do half | damage per hit |
+
+Bubbler and Stone ask for opposite things on purpose. A shocked tower can't be shocked again for 5 seconds.
+
 Mods, readable on any of them: **Camo** (green blotches: needs camo sight), **Regrow** (heart-shaped: grows layers back,
 punishes chip damage), **Armored** (steel bands: double health on metal, clay and blimps).
 
@@ -50,7 +65,9 @@ Blimps are sea creatures. They point where they are going, and burn holes appear
 | Blimp | Look | Job |
 |---|---|---|
 | Minnow | small, teal | first big single target |
+| Jellyfish | coral, trailing tentacles, pink balloons inside | drops pairs of pink balloons as it goes: kill it early or face a crowd |
 | Whale | navy blue, tail flukes, a spout | slow, carries 4 Minnows: tests sustained damage |
+| Turtle | green shell, flippers | hides in its shell, where only blasts and acid work fully: tests timing and mix |
 | Stingray | dark delta wing, jet tail | fast, camo, shrugs off sharp and blast: tests preparation |
 | Leviathan | dark red, spines and teeth | carries 4 Whales: the late-game exam |
 
@@ -110,6 +127,7 @@ A jungle band: marimba, wooden flute, brass, plucked bass, congas, shaker. All o
 
 - Pop: pitch rises with the layer, so a chain plays a little run. It is the most frequent sound, so it is the shortest.
 - "Tink" for an immune hit is deliberately dry and unlike a pop: it has to say "this isn't working".
+- Special balloons that act have their own sound: a shock, a puff, a bubble, a soft heal, a fizzing fuse.
 - Every blimp and boss makes a noise as it enters: engines, a jet, a tearing hull, a real foghorn.
 - Losing a life is wood breaking over a low drum. The cannon is drier and shorter, so the two can't be confused.
 - Music: a march for the title, three grooves shared between the maps in different keys, speeds and lead instruments, and a

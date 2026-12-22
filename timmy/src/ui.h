@@ -70,7 +70,7 @@ static void bgJungle() {
 }
 static void screenTitle() {
     bgJungle(); music(4, 138, 0, 1);
-    for (int i = 0; i < 22; i++) { float sp = 14 + (i * 7 % 11) * 3.f, y = 800 - fmodf(g_t * sp + i * 137.f, 940), x = fmodf(i * 211.7f + 60, 640) + sinf(g_t * 0.6f + i) * 16; if (x > 320) x += 640; Push p(at(x, y, 0, 1.3f + (i % 3) * 0.35f)); drawBalloon(i % 10, i % 9 == 7 ? MOD_REGROW : i % 9 == 4 ? MOD_CAMO : 0, BD[i % 10].r, (float)i, g_t); }
+    for (int i = 0; i < 22; i++) { float sp = 14 + (i * 7 % 11) * 3.f, y = 800 - fmodf(g_t * sp + i * 137.f, 940), x = fmodf(i * 211.7f + 60, 640) + sinf(g_t * 0.6f + i) * 16; if (x > 320) x += 640; Push p(at(x, y, 0, 1.3f + (i % 3) * 0.35f)); int bt = i * 5 % B_MINNOW; drawBalloon(bt, i % 9 == 7 ? MOD_REGROW : i % 9 == 4 ? MOD_CAMO : 0, BD[bt].r, (float)i, g_t); }
     { Push p(at(640, 500, 0, 2.4f)); drawCamp(0, 0, 1, g_t, 0); }
     static const int row[9][3] = {{T_SAP, 455, 478}, {T_SNOW, 825, 478}, {T_MAGE, 318, 482}, {T_RANG, 950, 505}, {T_DART, 435, 602}, {T_SNIPER, 845, 602}, {T_CANNON, 318, 628}, {T_TITAN, 975, 628}, {T_HERO, 640, 642}};  // back row first
     for (int i = 0; i < 9; i++) { Push p(at((float)row[i][1], (float)row[i][2], 0, row[i][0] == T_TITAN ? 1.8f : 2.15f)); drawTower(row[i][0], i % 3, (i + 1) % 3, -PI / 2 + sinf(g_t * 0.8f + i) * 0.22f, 0, g_t, 5, (float)i, true); }
@@ -78,7 +78,7 @@ static void screenTitle() {
     if (g_hasSave) { if (button(500, 274, 280, 52, "Continue", C_GO, 20)) { if (loadGame()) enterGame(); else { dropSave(); say("That save could not be read"); } } }
     else if (button(500, 274, 280, 52, "Play", C_GO, 20)) g_scr = SC_MAPS;
     if (g_hasSave && button(64, 274, 200, 44, "New game", C_BLUE, 15)) g_scr = SC_MAPS;
-    if (button(64, g_hasSave ? 330.f : 274.f, 200, 44, "How to play", C_ORANGE, 15)) { g_scr = SC_BOOK; g_back = SC_TITLE; g_bookTab = 3; }
+    if (button(64, g_hasSave ? 330.f : 274.f, 200, 44, "How to play", C_ORANGE, 15)) { g_scr = SC_BOOK; g_back = SC_TITLE; g_bookTab = 4; }
     if (button(1016, 274, 200, 44, "Fullscreen", C_BLUE, 15)) g_fsReq = true; if (button(1016, 330, 200, 44, "Quit", C_RED, 15)) g_quitReq = true;
     panel(20, 624, 244, 80); slider(36, 640, 208, "Sound", g_volSfx); slider(36, 672, 208, "Music", g_volMus);
 }
@@ -103,15 +103,17 @@ static void screenMaps() {
 }
 static void screenBook() {
     bgJungle(); if (button(24, 22, 110, 38, "Back", C_ORANGE, 14) || IN.key[VK_ESCAPE]) { g_scr = g_back; return; }
-    static const char* tabs[] = {"Balloons", "Blimps and bosses", "Towers", "How to play"}; for (int i = 0; i < 4; i++) if (button(170 + i * 264.f, 22, 252, 38, tabs[i], g_bookTab == i ? C_GO : C_OFF, 13)) g_bookTab = i;
+    static const char* tabs[] = {"Balloons", "Special balloons", "Blimps and bosses", "Towers", "How to play"}; for (int i = 0; i < 5; i++) if (button(160 + i * 218.f, 22, 208, 38, tabs[i], g_bookTab == i ? C_GO : C_OFF, 13)) g_bookTab = i;
     panel(40, 78, 1200, 620);
     if (g_bookTab == 0) {
         for (int i = 0; i < 10; i++) { float x = 66 + (i % 2) * 590.f, y = 96 + (i / 2) * 92.f; { Push p(at(x + 34, y + 38, 0, i >= B_STRIPED ? 1.55f : 1.75f)); drawBalloon(i, 0, BD[i].r, (float)i, g_t); } text(x + 92, y + 8, BD[i].name, 15, BROWN, -1, 1.3f); textBox(x + 92, y + 32, 460, BD[i].note, 11, BROWN); }
         static const char* mn[] = {"Camo", "Regrow", "Armored"}; static const char* md[] = {"Only towers with camo sight aim at it. Look for goggles, scopes and lamps, or a Drum Kit with a spotlight.", "Heart-shaped. Grows its layers back if you leave it alone.", "Metal, clay and blimps with steel bands have double health."};
         for (int i = 0; i < 3; i++) { float x = 66 + i * 392.f, y = 578; { Push p(at(x + 34, y + 44, 0, 1.6f)); drawBalloon(i == 2 ? B_METAL : i == 1 ? B_GREEN : B_RED, 1 << i, 16, (float)i, g_t); } text(x + 82, y + 8, mn[i], 14, BROWN, -1, 1.3f); textBox(x + 82, y + 30, 290, md[i], 10.5f, BROWN); }
     } else if (g_bookTab == 1) {
-        for (int i = 0; i < 8; i++) { int t = B_MINNOW + i; float x = 66 + (i % 2) * 590.f, y = 94 + (i / 2) * 150.f; { Push p(at(x + 80, y + (t == B_KING ? 84 : 72), 0, t == B_STINGRAY ? 1.5f : t == B_KING ? 0.66f : 60.0f / BD[t].r)); drawBalloon(t, t == B_STINGRAY ? MOD_CAMO : 0, BD[t].r, (float)i, g_t, 1, t == B_KING ? 4 - ((int)(g_t * 0.7f) & 3) : 4); } text(x + 170, y + 20, BD[t].name, 15, BROWN, -1, 1.3f); float h = textBox(x + 170, y + 44, 390, BD[t].note, 11, BROWN); static const char* rd[] = {"round 15", "round 30", "round 45", "round 60"}; text(x + 170, y + 50 + h, isBoss(t) ? fmt("Boss, %s. Ends the game if it reaches the camp.", rd[t - B_FOGHORN]).c_str() : fmt("%s health", money(BD[t].hp).c_str() + 1).c_str(), 11, K(0xB02818), -1, 1.2f); }
+        for (int i = 0; i < 8; i++) { int t = B_SLICK + i; float x = 66 + (i % 2) * 590.f, y = 94 + (i / 2) * 150.f; { Push p(at(x + 66, y + 66, 0, 46.0f / BD[t].r)); drawBalloon(t, 0, BD[t].r, (float)i, g_t); } text(x + 142, y + 20, BD[t].name, 16, BROWN, -1, 1.3f); float h = textBox(x + 142, y + 46, 410, BD[t].note, 11.5f, BROWN); textBox(x + 142, y + 52 + h, 410, SPECIAL_TIP[i], 11.5f, K(C_MOSS)); }
     } else if (g_bookTab == 2) {
+        for (int i = 0; i < 10; i++) { int t = B_MINNOW + i; float x = 66 + (i % 2) * 590.f, y = 90 + (i / 2) * 119.f; { Push p(at(x + 80, y + (t == B_KING ? 70 : 58), 0, t == B_STINGRAY ? 1.3f : t == B_KING ? 0.54f : 46.0f / BD[t].r)); drawBalloon(t, t == B_STINGRAY ? MOD_CAMO : 0, BD[t].r, (float)i, g_t, 1, t == B_KING ? 4 - ((int)(g_t * 0.7f) & 3) : t == B_TURTLE && fmodf(g_t, 6.5f) > 4 ? 0 : 4); } text(x + 170, y + 10, BD[t].name, 15, BROWN, -1, 1.3f); float h = textBox(x + 170, y + 34, 390, BD[t].note, 11, BROWN) - 10; static const char* rd[] = {"round 15", "round 30", "round 45", "round 60"}; text(x + 170, y + 50 + h, isBoss(t) ? fmt("Boss, %s. Ends the game if it reaches the camp.", rd[t - B_FOGHORN]).c_str() : fmt("%s health", money(BD[t].hp).c_str() + 1).c_str(), 11, K(0xB02818), -1, 1.2f); }
+    } else if (g_bookTab == 3) {
         for (int i = 0; i < T_COUNT; i++) { float x = 60 + (i % 3) * 392.f, y = 92 + (i / 3) * 120.f; { Push p(at(x + 40, y + 48, 0, i == T_TITAN ? 1.3f : 1.6f)); drawTower(i, 0, 0, -PI / 2, 0, g_t, 1, 0, true); if (i == T_PLANE) drawPlane(0, 0, -PI / 2, g_t); } text(x + 86, y + 6, TD[i].name, 14, BROWN, -1, 1.3f); text(x + 372, y + 7, money(TD[i].cost).c_str(), 11, K(0x945C08), 1, 1.2f); float h = textBox(x + 86, y + 28, 290, TD[i].desc, 10.5f, BROWN); textBox(x + 86, y + 30 + h, 290, TD[i].tip, 10.5f, K(C_MOSS)); }
     } else {
         static const char* L[] = {"Balloons follow the path to the camp. Every layer that gets there costs a life, at most 20 for a balloon and 50 for a blimp.", "Click a tower in the sidebar, then click the map. Right click cancels. Hold Shift to place several.", "Click a placed tower to upgrade it, sell it, or change what it aims at. Each tower has two paths: both go to 2, only one goes past it.", "Sharp things bounce off metal. Blasts do nothing to black. Fire does nothing to white. Camo balloons need a tower with camo sight.", "If you hear a dry tink and see a white spark, that shot did nothing.", "Blimps are the big ones with a health bar. Some upgrades hit them extra hard. A boss comes every 15 rounds.", "Money: one dollar for every layer popped (less after round 45), plus a bonus after each round.", "Captain Marmo levels up without cash. From level 3 she has Horn Blast, from level 6 Rally.", "The game saves between rounds.",

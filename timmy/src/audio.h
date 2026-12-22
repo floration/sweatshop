@@ -63,6 +63,12 @@ static void sfxVoices(int id, float p) {
     case SFX_CLICK: vo(W_MARIMBA, 784, 784, 0.06f, 0.24f); break;
     case SFX_NO: vo(W_MARIMBA, 196, 190, 0.09f, 0.4f); vo(W_MARIMBA, 147, 142, 0.14f, 0.42f, 0.10f); break;
     case SFX_START: { static const float n[] = {60, 67, 72}; for (int i = 0; i < 3; i++) { vo(W_BRASS, hz(n[i]), hz(n[i]), i == 2 ? 0.3f : 0.10f, 0.24f, i * 0.11f, 0.8f); vo(W_CONGA, 200 + i * 40.f, 120, 0.12f, 0.24f, i * 0.11f); } } break;
+    // the specials: a crackle, a soft whump, a wet blip, two rising notes, a hiss that climbs
+    case SFX_SHOCK: for (int i = 0; i < 3; i++) { vo(W_SAW, 2600 - i * 500.f, 300, 0.05f, 0.15f, i * 0.045f); vo(W_NOISE, 8000, 3500, 0.03f, 0.16f, i * 0.045f); } vo(W_SINE, 110, 60, 0.18f, 0.3f); break;
+    case SFX_PUFF: vo(W_NOISE, 900, 260, 0.35f, 0.40f, 0, 1.4f); vo(W_SINE, 150, 70, 0.14f, 0.3f); break;
+    case SFX_BUBBLE: vo(W_SINE, 620 * p, 1500 * p, 0.07f, 0.26f, 0, 1); vo(W_SINE, 900 * p, 2100 * p, 0.05f, 0.16f, 0.05f, 1); break;
+    case SFX_HEAL: vo(W_FLUTE, 659, 659, 0.12f, 0.18f, 0, 1); vo(W_FLUTE, 988, 988, 0.2f, 0.18f, 0.09f, 1); break;
+    case SFX_FUSE: vo(W_NOISE, 1500, 7000, 0.45f, 0.30f, 0, 0.4f); vo(W_SAW, 180, 620, 0.4f, 0.10f, 0, 0.4f); break;
     case SFX_ROUND: { static const float n[] = {72, 79, 84}; for (int i = 0; i < 3; i++) vo(W_MARIMBA, hz(n[i]), hz(n[i]), 0.35f, 0.28f, i * 0.09f); } break;
     }
 }

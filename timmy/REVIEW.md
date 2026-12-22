@@ -2,6 +2,9 @@
 
 `DESIGN.md` makes claims. This is the attempt to break them, done again from scratch after the game was re-themed.
 
+**Added since:** eight special balloons, the Jellyfish and the Turtle. The two reviewers have not seen them. The author
+checked them in screenshots and with the same 108 bot games; the balance numbers below are the new ones.
+
 **How it was done.** Two AI reviewers worked separately from the author, changed no files, and were told to find what is
 wrong. One had the code and the rules, the other the pictures and the words. Bots then played 108 full games: 72 with
 mixed builds, 36 with a single kind of tower. The author looked through the screenshots after the fixes.
@@ -12,7 +15,9 @@ The re-theme was meant to change what you see and hear, not how the game plays.
 
 - The author compared the rules code with the old version word by word. Only names, colors, comments and the scraps that
   fly off a pop differ. (The code reviewer had no access to the old version, so this check is the author's own.)
-- The 108 bot games end the same as before the re-theme, in every cell of the table: same rounds, same boss health left.
+- The 108 bot games ended the same as before the re-theme, in every cell of the table: same rounds, same boss health left.
+
+The special balloons came later and do change how the game plays.
 
 ## Rules and code
 
@@ -61,16 +66,18 @@ Wins out of six maps. The bots buy from a fixed list and never react, so a perso
 |---|---|---|---|
 | Cannons, mages, a Titan | 6 | 5 | 0 |
 | Lemurs, Tack Drums, sap, Spike Mills | 6 | 3 | 0 |
-| Fruit Market first | 6 | 3 | 1 |
+| Fruit Market first | 6 | 3 | 0 |
 | Gunboats and Crop Dusters | 6 | 4 | 3 |
-| **Total** | **24 of 24** | **15 of 24** | **4 of 24** |
+| **Total** | **24 of 24** | **15 of 24** | **3 of 24** |
+
+Before the special balloons the totals were 24, 15 and 4: Fruit Market first lost its one Hard win, on Copper Canyon.
 
 Twelve towers tried alone on Normal, on three maps each: none wins. The best, the Mandrill Mage, ends at round 30.
 
 ## Still open
 
 - **Lava Crater** is the hardest map by far: no bot wins it above Easy.
-- **Gunboats are strong** where there is water: three of the four Hard wins.
+- **Gunboats are strong** where there is water: they have all three Hard wins.
 - **Round 30 is a wall.** Many lost games end at The Phantom. Bring camo sight.
 - **The five plain balloons differ mainly by color**, which is hard on color-blind players. Speed and size help a little.
 - **Crowded corners** make towers overlap, so the smaller upgrade details are easiest to see in the side panel.
