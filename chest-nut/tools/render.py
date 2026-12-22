@@ -1,5 +1,5 @@
 # Renders all of Chest Nut's art the way 1997 did it: 3D models, one light, crushed onto a small palette.
-#   blender -b -P tools/render.py -- [items] [chests] [ui] [frame] [hero] [props] [tiles] [floor]      (no words = everything)
+#   blender -b -P tools/render.py -- [items] [loot] [chests] [ui] [frame] [hero] [props] [tiles] [floor]      (no words = everything)
 # Writes art/<name>.png (8-bit, palette from tools/palette.txt) and review sheets in obj/.
 # Everything is modelled in the picture plane: x right, y up, z toward the viewer.
 import bpy, sys, os, re, math, random, zlib, struct
@@ -930,7 +930,10 @@ def floor():
         y = sy + t * .61; u, v = np.floor(sx + 2 * y).astype(int) % n, np.floor(2 * y - sx).astype(int) % n; hit = todo & (h[v, u] >= t); out[hit] = c[v[hit], u[hit]]; todo &= ~hit
     save('t_floor', quantize(out.reshape(n // 2, q, n, q, 3).mean((1, 3)), .06)); print('FLOOR done', round(float(h.min()), 1), round(float(h.max()), 1))
 
-if 'skulls' in WANT:                 # just to look at while sculpting, big and at the sizes the game uses. Goes to obj/
+_f = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'loot.py'); exec(compile(open(_f, encoding='utf-8').read(), _f, 'exec'))
+for _g in ('gem', 'skull', 'coin', 'vial', 'mat'):      # one group at a time, "loot" for all; they can be rendered side by side
+    if not WANT or 'loot' in WANT or 'loot_' + _g in WANT: sheet({k: v for k, v in LOOT.items() if k.startswith(f'l_{_g}_')}, 'loot_' + _g, .035, lambda k: .5)
+if 'skulls' in WANT:              # just to look at while sculpting, big and at the sizes the game uses. Goes to obj/
     keep, ART = ART, OBJ
     look = {'look_a': (300, 330, lambda: skull('oldbone', s=4.6, bold=False)), 'look_b': (300, 330, lambda: skull('bone', s=4.6, turn=-35, gape=14, bold=False)), 'look_c': (300, 330, lambda: skull('steel', s=4.6, bold=False)), 'look_d': (200, 220, lambda: skull('bone', s=3, bold=True))}
     for i, (m, s) in enumerate((('oldbone', 1.3), ('bone', .98), ('bone', .62), ('gold', .5), ('blackiron', .5), ('bone', .5), ('bone', .32), ('iron', .32), ('oldbone', .3), ('gold', .26))): look[f'look{i}'] = (int(s * 64) + 8, int(s * 68) + 8, lambda m=m, s=s: skull(m, s=s))

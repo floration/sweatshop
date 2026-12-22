@@ -9,7 +9,7 @@ function Read-Text($p) { [IO.File]::ReadAllText((Join-Path $root $p)) }
 # Only colors from tools\palette.txt are allowed in the game.
 $palette = [regex]::Matches((Read-Text 'tools\palette.txt'), '#[0-9a-f]{6}') | ForEach-Object { $_.Value }
 $bad = 0
-foreach ($f in 'style.css', 'page.html', 'dev.js', 'art.js', 'fx.js', 'data.js', 'gear.js', 'game.js') {
+foreach ($f in 'style.css', 'page.html', 'dev.js', 'art.js', 'fx.js', 'picks.js', 'data.js', 'gear.js', 'game.js') {
   $n = 0
   foreach ($l in (Read-Text "src\$f") -split "`n") {
     $n++
@@ -55,7 +55,7 @@ foreach ($f in Get-ChildItem (Join-Path $root 'uploads') -File | Sort-Object @{ 
   $zip.Dispose()
 }
 if (-not $seen[[IO.Path]::GetFileNameWithoutExtension($use).ToLower()]) { Write-Host "$use is not in uploads"; exit 1 }
-$js = (@('dev', 'art', 'fx', 'data', 'gear', 'game') | ForEach-Object { Read-Text "src\$_.js" }) -join "`n"
+$js = (@('dev', 'art', 'fx', 'picks', 'data', 'gear', 'game') | ForEach-Object { Read-Text "src\$_.js" }) -join "`n"
 
 # Everything in art\ goes in as it is: tools\render.py already put it on the palette.
 $data = Get-ChildItem (Join-Path $root 'art') -Filter *.png | Sort-Object Name | ForEach-Object { "'$($_.BaseName)':'" + [Convert]::ToBase64String([IO.File]::ReadAllBytes($_.FullName)) + "'" }
@@ -110,7 +110,7 @@ Remove-Item $old -ErrorAction SilentlyContinue
 $jobs = New-Object Collections.Queue
 $jobs.Enqueue(@('self', '1280,800', 3000, @('--dump-dom')))
 foreach ($s in @(@('start', '1280,800', 3000), @('few', '1440,900', 3000), @('many', '1440,900', 3000), @('huge', '1280,800', 3000), @('wide', '1920,1000', 3000),
-    @('tip', '1440,900', 3000), @('air', '1440,900', 3000), @('peen', '1280,800', 3000), @('brags', '1280,800', 3000), @('card', '1280,800', 2000), @('gear', '1280,800', 2000),
+    @('tip', '1440,900', 3000), @('air', '1440,900', 3000), @('peen', '1280,800', 3000), @('brags', '1280,800', 3000), @('card', '1280,800', 2000), @('gear', '1280,800', 2000), @('items', '1280,1500', 2000),
     @('fonts', '1440,900', 3000), @('fits', '1366,768', 6000), @('sheet', '1700,2720', 4000), @('phone', '500,1700', 3000),
     @('fx1', '1440,900', 3000), @('fx2', '1440,900', 3000), @('fx3', '1440,900', 3000), @('fx4', '1440,900', 3000), @('fx5', '1440,900', 3000),
     @('fx6', '1440,900', 3000), @('fx7', '1440,900', 3000), @('fx8', '1440,900', 3000), @('fx9', '1440,900', 3000), @('fx10', '1440,900', 3000), @('fx11', '1440,900', 3000))) {     # one per post preset

@@ -64,6 +64,7 @@ ready.then(async ok => {
     }
     document.body.append(d);
   }
+  if (scene === 'items') { devGo('items'); toggleDev(true); pickPage.querySelector('[data-pick=l_gem_ruby_round]').click(); }
   if (scene === 'gear') {
     const d = document.createElement('div');
     d.style.cssText = 'position:fixed;inset:0;z-index:9;background:#2b2223;padding:10px;display:flex;flex-wrap:wrap;gap:14px;align-items:center;align-content:flex-start';
@@ -127,6 +128,12 @@ ready.then(async ok => {
       const hood = look({}), hats = BASES.filter(b => b.kind === 'head').map(b => look(hat(b.id))), off = look({});
       check('any helmet takes the hood down, taking it off puts it back', hats.length === 4 && hats.every(h => h !== hood && h === hats[0]) && off === hood);
       S.gear = old; showHero();
+    }
+    {
+      const cells = [...pickPage.querySelectorAll('[data-pick]')], one = cells[3], size = pickable.filter(k => pic(k).width !== 32 || pic(k).height !== 32);
+      one.click(); const on = picks.size === 1 && one.getAttribute('aria-pressed') === 'true' && JSON.parse(localStorage.getItem(PICKS_KEY)).picks[0] === one.dataset.pick; one.click();
+      check(`${pickable.length} items to pick from, all one cell, no two alike` + (size.length ? ': ' + size : ''), pickable.length > 100 && cells.length === pickable.length && !size.length && new Set(pickable.map(k => FILES[k])).size === pickable.length);
+      check('picking an item sticks, picking it again undoes it', on && !picks.size);
     }
     check('30 trinkets, no two look alike', ITEMS.length === 30 && new Set(ITEMS.map(i => FILES['i_' + i.id])).size === 30);
     check('gear fits its cells', BASES.every(b => { const a = artOf({ t: 'g', id: b.id }).img; return a.width === b.w * 32 && a.height === b.h * 32; }));
