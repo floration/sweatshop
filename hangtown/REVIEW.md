@@ -1,6 +1,31 @@
 # HANGTOWN: adversarial review
 
-22 December 2026. Nothing in the game was changed; this is only the list.
+22 December 2026. The list below is the review as it was written, before any fixes. Line numbers refer to the code as it was then.
+
+## What was done about it
+
+- **1 music:** fixed. Every level asks for its own style and tune.
+- **2, 3 lost scores:** leaving a run any way at all records its score, and every gate records it too. One run has one line in the list.
+- **4 dash:** the recharge never gets shorter than 0.45 s, twice the time a dash protects you.
+- **5, 6 farming:** after a minute of standing threat, small kills pay less and less, down to nothing. A twin that was called back pays nothing.
+- **7 to 9, 11 bosses:** the swarm arrives shut, the king's guards travel with him, orbs count damage after the shield, a revived twin stays in step.
+- **10 shield:** rings, beams, dives and bites are halved, not erased. Blocking wears the guard down until it breaks for 1.5 s.
+- **12, 19 models:** seven new boss models. The storm has an eye that opens, the swarm a heart, and the twins' cores and the maw's throat are visible.
+- **13, 14 weapons:** rifle, missiles and shotgun hit harder. The revolver stops at 6 clicks a second and puts the rest into damage.
+- **15, 16 upgrades:** fire rate, magazine and burst rounds do something for the shield. The shop says bosses toughen with you.
+- **17 stage 1:** wasps join in the second minute, and gold enemies appear after the boss.
+- **18 length:** the campaign is saved at each gate and can be carried on. Its length was not changed.
+- **20 hits:** shots are tested against the model itself as well as the ball round it. Bosses have a smaller ball.
+- **21 rope:** ropes catch on trees, cars and lamps; you still pass through them. Roof solids follow the roof. Waterfalls still can't be hooked.
+- **22 to 26:** triangles, menu text, "endless is open", the death screen and the README are corrected.
+- **27 long lines:** the source is formatted, with the style in `.clang-format`.
+- **28, 29:** saves are written beside the old file and swapped in. An endless boss with no room is tried again.
+- **30 leftovers:** removed. `--gate` now opens the gate.
+- **31 tests:** 16 new checks. `run_tests.bat` runs the whole suite in six parts side by side, in about 15 seconds.
+
+Still not checked: nobody has played the fixed game by hand, and it has not been looked at on screen or run with the validation layer.
+
+# The review
 
 How it was checked: all of `src/` and `shaders/` was read (except the generated `shaders_spv.h`), the game's own self-test was
 run, and a throwaway headless program drove the real game code to test suspicions and draw every model.

@@ -3,3 +3,4 @@
 *.bmp
 hangtown.exe
 obj/
+test_results/
