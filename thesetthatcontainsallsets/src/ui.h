@@ -108,8 +108,6 @@ static float panelBegin(const string& key, float x, float y, float w, float h) {
 static void panelEnd(float yEnd) { float& s = scrolls[scKey], total = yEnd + s - scY + 14, most = std::max(0.f, total - scH); if (over(scX, scY, scW, scH) && I.wheel) { s -= I.wheel * 60; I.wheel = 0; again = true; } float o = s; s = clampf(s, 0, most); if (o != s) again = true; if (most > 0) { float bh = scH * scH / total; rect(scX + scW - 5, scY + (scH - bh) * s / most, 3, bh, 0xFF4a5364); } clipPop(); }
 
 // ---- color picking
-static void toHSV(C3 c, float& h, float& s, float& v) { float mx = std::max(c.r, std::max(c.g, c.b)), mn = std::min(c.r, std::min(c.g, c.b)), d = mx - mn; v = mx; s = mx > 0 ? d / mx : 0; if (d < 1e-5f) { h = 0; return; } h = mx == c.r ? (c.g - c.b) / d : mx == c.g ? 2 + (c.b - c.r) / d : 4 + (c.r - c.g) / d; h = fract(h / 6); }
-static C3 fromHSV(float h, float s, float v) { auto f = [&](float n) { float k = fmodf(n + fract(h) * 6, 6); return v - v * s * std::max(0.f, std::min(std::min(k, 4 - k), 1.f)); }; return { f(5), f(3), f(1) }; }
 struct HSVs { float h = 0, s = 0, v = 0; u32 last = 1; };
 static std::map<u32, HSVs> pickers;
 static bool picker(const string& name, u32& col, float x, float& y, float w) {      // col is 0xRRGGBB

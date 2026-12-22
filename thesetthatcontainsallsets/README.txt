@@ -1,7 +1,7 @@
 THE SET THAT CONTAINS ALL SETS
 
-16 tilesets, 16 fonts, 16 sound effects and 16 instruments for each of 12 console styles:
-arcade, nes, snes, n64, wii, ps1, ps2, ps3, psx, gameboy, ds, dreamcast. 768 pieces in all.
+16 tilesets, 16 fonts, 16 color palettes, 16 sound effects and 16 instruments for each of 12 console styles:
+arcade, nes, snes, n64, wii, ps1, ps2, ps3, psx, gameboy, ds, dreamcast. 960 pieces in all.
 
 Run thesetthatcontainsallsets_prebuilt.exe to view and edit everything (Windows, nothing to install).
 Or open index.html in a browser to look at everything, try the fonts, click the sounds and play the instruments.
@@ -24,12 +24,15 @@ An orange dot marks anything you have changed. Every change is redrawn or played
                       import a sheet you edited somewhere else. PS3 normal and gloss maps can be viewed, not painted.
   Fonts, Text         type anything to see it. The sliders on the right reshape the whole alphabet.
   Fonts, Letters      redraw one letter: click pixels in pixel fonts, drag points in the others.
+  Palettes, Edit      click a color to change it, drag it to move it. The picture shows a tileset in only those colors.
+                      Recolor tileset redraws that tileset from the palette. Import reads .gpl, .hex and .pal files.
+                      The same palettes are under the brush color in Paint (not on Game Boy).
   Sounds, Edit        stacked layers. Drag the colored bars to move or stretch them, the sliders change the selected one.
   Instruments, Edit   the same, plus a piano: use the mouse or the keys A W S E D F T G Y H U J K O L P.
   Song                click to place notes, drag right to hold them, right-click to remove them.
 
   Vary makes a small change to everything, Random makes something new, Reset brings back the original.
-  Copy and Paste also work between consoles. Export saves one item as PNG, TTF or WAV.
+  Copy and Paste also work between consoles. Export saves one item as PNG, TTF, GPL or WAV.
 
   Ctrl+S save     Ctrl+Z undo     Ctrl+Y redo     Ctrl+C, Ctrl+V copy and paste an item
   Space play      Page Up, Page Down previous and next item     Esc back to all 16
@@ -44,6 +47,7 @@ FOLDERS
   <console>/tilesets/          tile sheets (PNG)
   <console>/tilesets/scenes/   an example room or level built from each sheet
   <console>/fonts/             .ttf, a colored glyph sheet .png, and a BMFont .fnt that describes the sheet
+  <console>/palettes/          each palette as .gpl, .hex and a .png of swatches
   <console>/sfx/               one-shot WAVs
   <console>/instruments/       a WAV of each instrument on middle C, plus <console>.sf2 with all 16
   <console>/demo.wav           a short song using that console's instruments
@@ -87,6 +91,16 @@ them at the size index.html shows (or 2x, 3x...) with smoothing off. The others 
 Some are capitals only; their lowercase keys give capitals.
 
 
+COLOR PALETTES
+
+Every color is one that console can really show. The .gpl files open in Aseprite, GIMP, Krita and Inkscape.
+  gameboy                              4 colors, dark to light, in different tints
+  nes                                  13 colors: one shared, then 4 groups of 3, what a background can use at once
+  arcade, snes, n64, ps1, psx, ds      16 colors: one dark, then 5 ramps of shadow, color, highlight
+  wii, ps2, ps3, dreamcast             32 colors: dark, light, then 6 ramps of 5 shades
+previews/<console>_palettes.png shows each one on a scene.
+
+
 INSTRUMENTS
 
 The .sf2 loads in any SoundFont player or DAW. Programs 0-15 are the 16 instruments and bank 128 is a drum kit.
@@ -106,6 +120,7 @@ edits.txt. Files you put in those folders yourself do not.
 
   src/themes.h      the 192 tileset recipes
   src/fonts_data.h  the 192 font recipes
+  src/palettes.h    the 192 palettes, and the code that shades, recolors and saves them
   src/audio_data.h  the sound, instrument and song recipes
   src/tiles.h, font.h, audio.h, main.cpp   the code that uses them
   src/edits.h       reads, checks and writes edits.txt

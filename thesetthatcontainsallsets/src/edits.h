@@ -4,10 +4,11 @@
 #include "tiles.h"
 #include "font.h"
 #include "audio.h"
+#include "palettes.h"
 #include <memory>
 
-enum { K_TILE, K_FONT, K_SFX, K_INST, K_SONG, K_LEVEL, NK };
-static const char* K_ID[NK] = { "tile", "font", "sfx", "inst", "song", "level" };
+enum { K_TILE, K_FONT, K_PAL, K_SFX, K_INST, K_SONG, K_LEVEL, NK };          // everything before K_SONG comes in sixteens, K_SFX to K_SONG make noise
+static const char* K_ID[NK] = { "tile", "font", "palette", "sfx", "inst", "song", "level" };
 struct Paint { std::map<int, u32> px; int id = 0; };          // pixels laid over a generated sheet
 typedef std::shared_ptr<Paint> PaintP;
 static std::atomic<int> g_paintId{ 1 };
@@ -91,10 +92,11 @@ static const char* LV_OK = ".ABwW[-]P/HoGgtcbskpqnfSVRNLEX?123DTUF~=^";
 static string cleanLevel(string s) { s.resize(360, '.'); for (char& c : s) if (!c || !strchr(LV_OK, c)) c = '.'; return s; }
 static bool pathOk(const string& s) { int pts = 0; auto w = words(s); if (w.empty() || w.size() > 60) return false; for (auto& t : w) { if (t == "/") { if (!pts) return false; pts = 0; continue; } if (t.size() < 2 || t.size() > 3 || t[0] < '0' || t[0] > '8' || !strchr("012345678abcdefghiyz", t[1]) || (t.size() == 3 && t[2] != '~')) return false; pts++; } return pts > 0; }
 static bool glyphOk(const string& s, int c) { if (is2D(c)) { Bits b; return bitsParse(s, b); } size_t b = s.find('|'); if (b == string::npos) return false; float w = (float)atof(s.c_str()); return w >= 0 && w <= 1.8f && pathOk(s.substr(b + 1)); }
-static string cleanRec(int k, int c, int i, const string& r) { switch (k) { case K_TILE: return cleanTile(r, c); case K_FONT: return cleanFont(r, c); case K_SFX: return cleanSound(r, c, false); case K_INST: return cleanSound(r, c, !isDrum(i)); case K_SONG: return cleanSong(r, c); default: return cleanLevel(r); } }
+static string cleanPal(const string& rec, int c) { auto p = palColors(rec); if (rec.find('|') == string::npos) p.clear(); if ((int)p.size() > palMax(c)) p.resize(palMax(c)); while ((int)p.size() < (c == GB ? 4 : 2)) p.push_back(0); for (u32& q : p) q = palSnap(c, q); return palText(cleanName(rec.substr(0, rec.find('|'))), p); }
+static string cleanRec(int k, int c, int i, const string& r) { switch (k) { case K_PAL: return cleanPal(r, c); case K_TILE: return cleanTile(r, c); case K_FONT: return cleanFont(r, c); case K_SFX: return cleanSound(r, c, false); case K_INST: return cleanSound(r, c, !isDrum(i)); case K_SONG: return cleanSong(r, c); default: return cleanLevel(r); } }
 
 static int sheetPixels(int c) { if (is2D(c)) return 256 * 192; int R = texStyle(c).size; return R * 8 * R * 4; }
-static void initStore() { for (int c = 0; c < NCON; c++) { for (int i = 0; i < 16; i++) { DEF[K_TILE][c][i].rec = THEMES[c][i]; DEF[K_FONT][c][i].rec = FONTS[c][i]; DEF[K_SFX][c][i].rec = SFX[c][i]; DEF[K_INST][c][i].rec = INSTR[c][i]; } DEF[K_SONG][c][0].rec = SONGS[c]; DEF[K_LEVEL][c][0].rec = defaultLevel(); for (int k = 0; k < NK; k++) for (int i = 0; i < slots(k, c); i++) DEF[k][c][i].rec = cleanRec(k, c, i, DEF[k][c][i].rec); } for (int k = 0; k < NK; k++) for (int c = 0; c < NCON; c++) for (int i = 0; i < 16; i++) IT[k][c][i] = DEF[k][c][i]; }
+static void initStore() { for (int c = 0; c < NCON; c++) { for (int i = 0; i < 16; i++) { DEF[K_TILE][c][i].rec = THEMES[c][i]; DEF[K_FONT][c][i].rec = FONTS[c][i]; DEF[K_PAL][c][i].rec = palDefault(c, i); DEF[K_SFX][c][i].rec = SFX[c][i]; DEF[K_INST][c][i].rec = INSTR[c][i]; } DEF[K_SONG][c][0].rec = SONGS[c]; DEF[K_LEVEL][c][0].rec = defaultLevel(); for (int k = 0; k < NK; k++) for (int i = 0; i < slots(k, c); i++) DEF[k][c][i].rec = cleanRec(k, c, i, DEF[k][c][i].rec); } for (int k = 0; k < NK; k++) for (int c = 0; c < NCON; c++) for (int i = 0; i < 16; i++) IT[k][c][i] = DEF[k][c][i]; }
 static string editsText(const Store& s) {
     string o = "# Changes made in the editor, on top of the built-in recipes. One line per change: kind console number what value\n";
     for (int k = 0; k < NK; k++) for (int c = 0; c < NCON; c++) for (int i = 0; i < slots(k, c); i++) {
@@ -133,6 +135,7 @@ static Img emitTile(const string& root, int c, int i, const ItemState& st, const
     savePNG(d + "scenes/" + b + ".png", sc); return sc;
 }
 static void emitFont(const string& root, int c, int i, const ItemState& st) { FontSpec f = parseFont(st.rec, c, i); f.gl = st.gl; writeFont(f, root + CON_DIR[c] + "/fonts/" + itemFile(st, i)); }
+static void emitPal(const string& root, int c, int i, const ItemState& st) { auto p = palColors(st.rec); string b = root + CON_DIR[c] + "/palettes/" + itemFile(st, i), g = palGpl(itemName(st), p), h = palHex(p); writeFile(b + ".gpl", g.data(), g.size()); writeFile(b + ".hex", h.data(), h.size()); savePNG(b + ".png", palImage(p)); }
 static void emitSfx(const string& root, int c, int i, const ItemState& st) { Snd r, l = renderShot(c, split(st.rec, '|')[1], i + 1, conStereo(c) ? &r : 0); saveWav(root + CON_DIR[c] + "/sfx/" + itemFile(st, i) + ".wav", l, conStereo(c) ? &r : 0, conRate(c)); }
 static Snd instWav(const Sample& s, int c) { Snd w = s.x; trimEnd(w, 0); if (s.loop) { size_t f = (size_t)(conRate(c) * .12f); for (size_t k = 0; k < f && k < w.size(); k++) w[w.size() - 1 - k] *= (float)k / f; } return w; }
 static void emitInstruments(const string& root, int c, const ItemState* st, const ItemState& song) {  // all 16, the SoundFont and the demo
@@ -143,7 +146,7 @@ static string jsS(const string& s) { string r = "\""; for (char c : s) { if (c =
 static string manifestText(const Store& s) {
     string m = "const SETS=[\n"; for (int c = 0; c < NCON; c++) {
         m += string("{dir:") + jsS(CON_DIR[c]) + ",name:" + jsS(CON_NAME[c]) + ",flat:" + (is2D(c) ? "1" : "0") + ",tile:" + std::to_string(is2D(c) ? 16 : texStyle(c).size) + ",rate:" + std::to_string(conRate(c));
-        static const char* nm[4] = { "tiles","fonts","sfx","inst" }; for (int k = 0; k < 4; k++) { m += string(",\n ") + nm[k] + ":["; for (int i = 0; i < 16; i++) m += "[" + jsS(itemName(s[k][c][i])) + "," + jsS(itemFile(s[k][c][i], i)) + "],"; m += "]"; }
+        m += ",\n colors:["; for (int i = 0; i < 16; i++) { const string& r = s[K_PAL][c][i].rec; m += jsS(r.substr(r.find('|') + 1)) + ","; } m += "]"; static const char* nm[5] = { "tiles","fonts","pals","sfx","inst" }; for (int k = 0; k < K_SONG; k++) { m += string(",\n ") + nm[k] + ":["; for (int i = 0; i < 16; i++) m += "[" + jsS(itemName(s[k][c][i])) + "," + jsS(itemFile(s[k][c][i], i)) + "],"; m += "]"; }
         m += ",\n px:["; for (int i = 0; i < 16; i++) m += std::to_string(fontPx(parseFont(s[K_FONT][c][i].rec, c, i))) + ","; m += "]},\n"; }
     m += "];\nconst TEX=["; for (auto t : TEX_NAMES) m += jsS(t) + ","; return m + "];\n";
 }

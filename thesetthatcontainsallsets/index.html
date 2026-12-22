@@ -20,6 +20,7 @@ main{padding:0 20px 90px;max-width:1500px;margin:auto}
 .flat img,.lofi img{image-rendering:pixelated}
 .card a{color:#9fc4ff}
 .row{display:flex;justify-content:space-between;gap:8px;margin-top:6px}
+.sw{display:grid}.sw button{height:34px;padding:0;border:0;border-radius:0}.sw button:hover{outline:2px solid #fff;z-index:1}
 .fonts .card{overflow:hidden}
 .fonts p{margin:4px 0;white-space:nowrap;overflow:hidden;line-height:1.35}
 .dim{color:#98a2b2}
@@ -53,6 +54,7 @@ function show(s){S=s;inst=0;if(demo)demo.pause();location.hash=s.dir;[...nav.chi
  M.append($('h2','','Fonts'));const inp=$('input');inp.setAttribute('aria-label','Text to try in every font');inp.placeholder='Type here to try every font';M.append(inp);const fg=$('div','grid fonts'),ps=[];
  s.fonts.forEach((f,i)=>{const c=$('div','card'),p=$('p','',f[0]),q=$('p','dim','Sphinx of black quartz 0123'),n=font(s,i),px=s.flat?s.px[i]:0;p.style.font=`${px?px*Math.max(2,Math.floor(40/px)):42}px ${n}`;q.style.font=`${px?px*Math.max(1,Math.floor(24/px)):23}px ${n}`;const r=$('div','row');r.append($('span','',f[0]+(px?`, ${px}px`:'')));const a=$('a','','TTF');a.href=`${s.dir}/fonts/${f[1]}.ttf`;a.download='';r.append(a);c.append(p,q,r);fg.append(c);ps.push([p,f[0]])});
  inp.oninput=()=>ps.forEach(([p,n])=>p.textContent=inp.value||n);M.append(fg);
+ M.append($('h2','','Color palettes'));const pg=$('div','grid');s.pals.forEach((p,i)=>{const c=$('div','card'),w=$('div','sw'),cs=s.colors[i].split(' '),r=$('div','row'),lb=$('span','',p[0]);w.style.gridTemplateColumns=`repeat(${cs.length<5?4:cs.length==13?13:8},1fr)`;for(const h of cs){const b=$('button');b.style.background='#'+h;b.title='#'+h;b.setAttribute('aria-label','Copy #'+h);b.onclick=()=>{navigator.clipboard?.writeText('#'+h).catch(()=>{});lb.textContent='#'+h;clearTimeout(lb.t);lb.t=setTimeout(()=>lb.textContent=p[0],1500)};w.append(b)}const ls=$('span');for(const x of['gpl','hex','png']){const a=$('a','',x.toUpperCase());a.href=`${s.dir}/palettes/${p[1]}.${x}`;a.download='';ls.append(a,' ')}r.append(lb,ls);c.append(w,r);pg.append(c)});M.append(pg,$('p','dim','Click a color to copy it.'));
  M.append($('h2','','Sound effects'));const sg=$('div','snd');for(const x of s.sfx){const b=$('button','',x[0]);b.onclick=()=>play(`${s.dir}/sfx/${x[1]}.wav`);sg.append(b)}M.append(sg);
  M.append($('h2','','Instruments'));const ig=$('div','snd'),bs=s.inst.map((x,i)=>{const b=$('button',i?'':'on',x[0]);b.onclick=()=>{inst=i;bs.forEach((q,j)=>q.classList.toggle('on',i==j));note(0)};ig.append(b);return b});M.append(ig);
  const k=$('div','keys');[..."awsedftgyhujkolp;"].forEach((c,i)=>{const e=$('div',[1,3,6,8,10].includes(i%12)?'b':'',c);e.dataset.n=i;e.onpointerdown=()=>note(i);k.append(e)});M.append(k,$('p','dim','Play with the mouse or the letter keys.'))}

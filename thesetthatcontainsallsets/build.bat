@@ -66,6 +66,7 @@ if exist obj\shot if exist "%EDGE%" (
 )
 if exist previews copy /y obj\ed_snes_tiles_scene.png previews\editor_level.png >nul
 if exist previews copy /y obj\ed_snes_tiles_paint.png previews\editor_paint.png >nul
+if exist previews copy /y obj\ed_snes_palettes_edit.png previews\editor_palette.png >nul
 if exist previews copy /y obj\ed_snes_inst_edit.png previews\editor_instrument.png >nul
 copy /y %NAME%.exe %NAME%_prebuilt.exe >nul || (echo BUILD FAILED: could not copy the prebuilt exe & exit /b 1)
 echo BUILD OK
