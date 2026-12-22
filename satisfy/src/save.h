@@ -4,7 +4,7 @@
 #pragma once
 #include "game.h"
 
-static u32 g_saveVer = 4;   // the self-test sets 2 or 3 to write an old-style save
+static const u32 SAVE_NOW = 5; static u32 g_saveVer = SAVE_NOW;   // 5 added the hole's craving. The self-test sets 2 or 3 to write an old-style save
 static const u32 SAVE_MAGIC = 0x53415400,SAVE_TAIL = 0x4c494154, SAVE_SEALED = 0x4b4f5653;
 static u32 saveSum(const u8* p, size_t n) { u32 h = 2166136261u; for (size_t i = 0; i < n; i++) h = (h ^ p[i]) * 16777619u; return h; }
 
@@ -26,14 +26,14 @@ bool Game::load() {
 }
 bool Game::loadFrom(const std::string& path) {
     std::vector<u8> d; FILE* f = fopen(path.c_str(), "rb"); if (!f) return false; fseek(f, 0, SEEK_END); long sz = ftell(f); fseek(f, 0, SEEK_SET); if (sz < 16 || sz > 1000000000) { fclose(f); return false; } d.resize(sz); bool ok = fread(d.data(), 1, sz, f) == (size_t)sz; fclose(f); if (!ok) return false;
-    u32 h[2], end[2]; memcpy(h, d.data(), 8); int ver = (int)(h[0] - SAVE_MAGIC); if (ver < 2 || ver > 4) return false; memcpy(end, d.data() + sz - 8, 8); size_t n = sz, at = 8; bool sealed = end[1] == SAVE_SEALED; if (sealed) { n -= 8; if (saveSum(d.data(), n) != end[0]) return false; }
+    u32 h[2], end[2]; memcpy(h, d.data(), 8); int ver = (int)(h[0] - SAVE_MAGIC); if (ver < 2 || ver > (int)SAVE_NOW) return false; memcpy(end, d.data() + sz - 8, 8); size_t n = sz, at = 8; bool sealed = end[1] == SAVE_SEALED; if (sealed) { n -= 8; if (saveSum(d.data(), n) != end[0]) return false; }
     auto rd = [&](void* p, size_t k) { if (!ok || k > n - at) { ok = false; return; } memcpy(p, d.data() + at, k); at += k; }; auto cnt = [&](size_t each) -> u32 { u32 k = 0; rd(&k, 4); if (!ok || k > (n - at) / each) { ok = false; return 0; } return k; };
     newGame(h[1]); bannerT = 0; fields([&](void* p, size_t k) { rd(p, k); }, ver); ms.resize(cnt(sizeof(Mach))); if (ms.size()) rd(ms.data(), ms.size() * sizeof(Mach)); el.resize(cnt(sizeof(Elev))); if (el.size()) rd(el.data(), el.size() * sizeof(Elev)); crops.resize(cnt(sizeof(iv3))); if (crops.size()) rd(crops.data(), crops.size() * sizeof(iv3));
     for (int i = 0; i < LAYERS * 64; i++) if (w.grid[i]) { delete w.grid[i]; w.grid[i] = 0; w.loaded--; }
     while (ok) { int i = 0; rd(&i, 4); if (!ok || i == -1) break; if (i < 0 || i >= LAYERS * 64) { ok = false; break; } u32 k = cnt(1); w.packed[i].resize(k); if (k) rd(w.packed[i].data(), k); }
     if (ok && sealed) { u32 t = 0; rd(&t, 4); if (t != SAVE_TAIL) ok = false; rd(&held, sizeof held); drops.resize(cnt(sizeof(Drop))); if (drops.size()) rd(drops.data(), drops.size() * sizeof(Drop)); }
     if (!ok) { newGame(1); started = false; screen = SC_TITLE; return false; }
-    repair(); if (ver == 3) for (int id : { I_COAT, I_VEST }) for (auto& s : inv) if (s.n && s.id == id && !wears(id)) wear(s); if (!sealed) w.computeTop(); curStrata = strata(); screen = SC_NONE; if (hp <= 0) respawn(); else { preload(); unstick(); if (boxHit(pos, 0.3f, 1.75f)) goHome(); }
+    repair(); if (ver == 3) for (int id : { I_COAT, I_VEST }) for (auto& s : inv) if (s.n && s.id == id && !wears(id)) wear(s); if (!sealed) w.computeTop(); curStrata = strata(); screen = SC_NONE; safePos = pos; if (hp <= 0) respawn(); else { preload(); unstick(); if (boxHit(pos, 0.3f, 1.75f)) goHome(); }
     if (held.n) { int l = give(held.id, held.n); if (l) spill(eye(), held.id, l); held.n = held.id = 0; } return true;
 }
 // A save from an older build has no checksum, so nothing read from a file is trusted: every number is put back in range.
@@ -42,6 +42,7 @@ void Game::repair() {
     auto st = [](Stack& s, int mx) { if (!s.n || s.id == 0 || s.id >= I_COUNT || !ID[s.id].stack || ID[s.id].kind == K_RELIC) { s.n = 0; s.id = 0; } else s.n = (u16)tmin((int)s.n, mx ? mx : ID[s.id].stack); }; auto flag = [](void* b) { u8 v; memcpy(&v, b, 1); v = v ? 1 : 0; memcpy(b, &v, 1); };
     for (auto& t : w.top) t = (i16)clampi(t, 0, WTOP - 1); vec3 home = V(128.5f, 0, 137.5f); int y = SURF + 46; while (y > 5 && !w.solid(128, y - 1, 137)) y--; home.y = (float)y; place(spawn, home); place(pos, spawn); place(recallPos, spawn); vel = V(0, 0, 0);
     num(yaw, -PI, PI, 0); num(pitch, -1.55f, 1.55f, 0); num(food, 0, 100, 50); num(water, 0, 100, 50); num(body, 30, 44, 37); for (float& n : nut) num(n, 0, 100, 45); num(warmT, 0, 300, 0); num(coolT, 0, 300, 0); num(dayT, 0, 1, 0); num(digPot, 0, 300, 0); num(stonePot, 0, 300, 0); if (!(played >= 0 && played < 1e9)) played = 0; flag(&hasRecall); flag(&wide); for (auto& e : ever) flag(&e);
+    num(bless, 0, 480, 0); fedN = clampi(fedN, 0, 999999); crN = clampi(crN, 0, 99); if (crId <= 0 || crId >= I_COUNT || !ID[crId].stack || ID[crId].kind == K_RELIC) { crId = crN = 0; crDay = -1; }
     sel = clampi(sel, 0, 9); life = clampi(life, 0, 20); bossDead &= 255; relics &= 255; deaths = clampi(deaths, 0, 999999); days = clampi(days, 0, 999999); maxDepth = clampi(maxDepth, 0, SURF); num(hp, 0, (float)maxHp(), (float)maxHp());
     for (auto& s : inv) st(s, 0); st(held, 0); for (int i = 0; i < 3; i++) { st(armor[i], 1); if (armor[i].n && ID[armor[i].id].kind != K_HELM + i) { armor[i].n = 0; armor[i].id = 0; } st(gear[i], 1); if (gear[i].n && ID[gear[i].id].kind != K_GEAR) { gear[i].n = 0; gear[i].id = 0; } }
     for (size_t i = 0; i < el.size();) { Elev& e = el[i]; if (e.x < 1 || e.z < 1 || e.x > 254 || e.z > 254 || !(e.y >= 1 && e.y <= SURF + 40) || !(fabsf(e.v) < 100)) { el.erase(el.begin() + i); continue; } e.dir = clampi(e.dir, -1, 1); i++; }

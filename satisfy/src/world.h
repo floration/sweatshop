@@ -184,7 +184,8 @@ struct World {
     // Straight-line block picking.
     bool ray(vec3 o, vec3 d, float maxT, iv3& hit, iv3& prev, float& t, bool soft) {
         iv3 c = ::fl(o); prev = c; t = 0; float inv[3] = { 1 / (fabsf(d.x) < 1e-6f ? 1e-6f : d.x), 1 / (fabsf(d.y) < 1e-6f ? 1e-6f : d.y), 1 / (fabsf(d.z) < 1e-6f ? 1e-6f : d.z) };
-        for (int i = 0; i < 400 && t <= maxT; i++) { int f = fl(c.x, c.y, c.z); if ((f & F_SOLID) || (soft && (f & (F_MODEL | F_CROSS)))) { hit = c; return true; }
+        for (int i = 0; i < 400 && t <= maxT; i++) { int f = fl(c.x, c.y, c.z); if ((f & F_SOLID) || (soft && i && (f & (F_MODEL | F_CROSS)))) { hit = c; return true; }   // i: a ladder or plant your head is inside doesn't block your reach
+
             float tx = (c.x + (inv[0] > 0) - o.x) * inv[0], ty = (c.y + (inv[1] > 0) - o.y) * inv[1], tz = (c.z + (inv[2] > 0) - o.z) * inv[2]; prev = c;
             if (tx < ty && tx < tz) { t = tx; c.x += inv[0] > 0 ? 1 : -1; } else if (ty < tz) { t = ty; c.y += inv[1] > 0 ? 1 : -1; } else { t = tz; c.z += inv[2] > 0 ? 1 : -1; } }
         return false;

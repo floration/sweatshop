@@ -27,7 +27,7 @@ struct Scene {
             quad(a + dz, a + dx + dz, a + dx + dy + dz, a + dy + dz, b.z, L_WHITE, c); quad(a + dx - dz, a - dz, a + dy - dz, a + dx + dy - dz, -b.z, L_WHITE, c); u32 k = shade(c, 0.8f) | 0xff000000; if (e(x - 1, y)) quad(a - dz, a + dz, a + dy + dz, a + dy - dz, -b.x, L_WHITE, k); if (e(x + 1, y)) quad(a + dx + dz, a + dx - dz, a + dx + dy - dz, a + dx + dy + dz, b.x, L_WHITE, k); if (e(x, y - 1)) quad(a + dy + dz, a + dx + dy + dz, a + dx + dy - dz, a + dy - dz, b.y, L_WHITE, c); if (e(x, y + 1)) quad(a - dz, a + dx - dz, a + dx + dz, a + dz, -b.y, L_WHITE, k); }
     }
     void item(const Basis& b, float s, int id, bool thick) { if (isCubeItem(id)) box(b, 0, 0, 0, s * 0.32f, s * 0.32f, s * 0.32f, L_BLOCK + id, 0xffffffff, L_TOP + id, id == GRASS ? (u32)L_BLOCK + DIRT : 0xffff); else if (thick) sprite3d(b, s, layerOf(id)); else quad(xf(b, -s / 2, -s / 2, 0), xf(b, s / 2, -s / 2, 0), xf(b, s / 2, s / 2, 0), xf(b, -s / 2, s / 2, 0), V(0, 1, 0), layerOf(id), 0xffffffff); }
-    u32 tint(const Mob& m, u32 rgb) { return mixc(hexc(rgb), rgba(255, 120, 110), clampf(m.hurt, 0, 1) * 0.75f); }
+    u32 tint(const Mob& m, u32 rgb) { return mixc(m.gilded ? mixc(hexc(rgb), hexc(0xffc828), 0.7f) : hexc(rgb), rgba(255, 120, 110), clampf(m.hurt, 0, 1) * 0.75f); }
     void glowBox(const Basis& b, float cx, float cy, float cz, float hx, float hy, float hz, u32 col) { u32 f = flags; flags |= 0x8000; box(b, cx, cy, cz, hx, hy, hz, L_GLOW, col); flags = f; }
 
     void humanoid(const Mob& m, const Basis& b, float s, u32 c1, u32 c2, u32 skin, bool skull, bool armsUp) {

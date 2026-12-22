@@ -23,7 +23,7 @@ CONTROLS
   Tab             Bag and crafting
   F               3x3 digging (needs a Silver Pick)
   Q               Grapple
-  H               Drink a healing flask
+  H               Drink a healing flask (one every 8 seconds)
   C               Call the nearest elevator
   R, F            On an elevator: ride up, ride down (again to stop)
   X               On an elevator: pack it up
@@ -31,8 +31,10 @@ CONTROLS
   F11             Full screen
   F12             Save a screenshot
 
-In the bag: Shift-click moves a stack, right-click splits it, clicking outside
-the window drops it.
+In the bag: Shift-click moves a stack or puts on armor and gear, right-click
+splits it, clicking outside the window drops it. Sort tidies everything but the
+hotbar. In a chest, Stash matching puts away whatever the chest already holds
+some of.
 
 
 GETTING STARTED
@@ -100,7 +102,21 @@ THE HOLE
 Each layer ends in a sealed floor with an arena and an altar. The gold marker
 points to it when you are close. Wake the boss, kill it, and the seal breaks.
 Every boss drops a weapon or bombs and a relic with a permanent effect.
-If you die you keep everything and wake up at your bed.
+If you die you keep everything and wake up at your bed. A Recall Flask then takes
+you back down to where you fell.
+
+Magma crust burns your feet unless you wear a Cooling Vest or Climate Suit.
+
+Gilded monsters turn up now and then below 60. They have three times the health,
+hit harder and drop bars and flasks.
+
+
+FEEDING THE HOLE
+
+Craft an Offering Bowl (12 stone, 3 gel, at a workbench). Every day the hole
+craves something different. Look at the bowl to see what, and press E to feed it.
+It pays in bars and supplies, and for 8 minutes you dig 20% faster and ore often
+drops double. Every fifth offering adds 10 max health.
 
 
 MACHINES

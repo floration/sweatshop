@@ -3,8 +3,10 @@
 // then c measures frame time once they are done, so nothing else is using the graphics card.
 #pragma once
 static int runParts() {
-    char exe[MAX_PATH], cl[MAX_PATH + 32]; GetModuleFileNameA(0, exe, MAX_PATH); const int NP = 9; static const char PT[] = "abdefghij"; HANDLE h[NP] = {}; int bad = 0;
-    for (int i = 0; i < NP; i++) { snprintf(cl, sizeof cl, "\"%s\" --test=%c", exe, PT[i]); STARTUPINFOA si = { sizeof si }; PROCESS_INFORMATION pi = {}; if (CreateProcessA(0, cl, 0, 0, FALSE, 0, 0, 0, &si, &pi)) { h[i] = pi.hProcess; CloseHandle(pi.hThread); } else { LOG("FAIL could not start part %c", PT[i]); bad++; } }
+    char exe[MAX_PATH], cl[MAX_PATH + 32]; GetModuleFileNameA(0, exe, MAX_PATH); const int NP = 14; static const char PT[] = "nefhklmdgjbai"; HANDLE h[NP] = {}; int bad = 0;
+    // longest first, and never more at once than the processor has room for
+    const int room = clampi((int)std::thread::hardware_concurrency() - 2, 2, 13); auto running = [&]() { int n = 0; for (HANDLE q : h) if (q && WaitForSingleObject(q, 0) == WAIT_TIMEOUT) n++; return n; }; LOG("     up to %d test parts at once", room);
+    for (int i = 0; PT[i]; i++) { while (running() >= room) Sleep(20); snprintf(cl, sizeof cl, "\"%s\" --test=%c", exe, PT[i]); STARTUPINFOA si = { sizeof si }; PROCESS_INFORMATION pi = {}; if (CreateProcessA(0, cl, 0, 0, FALSE, 0, 0, 0, &si, &pi)) { h[i] = pi.hProcess; CloseHandle(pi.hThread); } else { LOG("FAIL could not start part %c", PT[i]); bad++; } }
     for (int i = 0; i < NP; i++) if (h[i]) { DWORD ec = 99; WaitForSingleObject(h[i], INFINITE); GetExitCodeProcess(h[i], &ec); CloseHandle(h[i]); if (ec) { LOG("FAIL part %c ended with %d", PT[i], (int)ec); bad++; } char p[MAX_PATH], b[4096]; snprintf(p, sizeof p, "%ssatisfy_%c.log", g_dir, PT[i]); FILE* f = fopen(p, "r"); if (f) { while (fgets(b, sizeof b, f)) { b[strcspn(b, "\r\n")] = 0; LOG("%s", b); } fclose(f); } }
     return bad;
 }
