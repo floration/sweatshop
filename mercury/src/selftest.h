@@ -1,7 +1,7 @@
 // selftest.h - --selftest: the bot plays every board with the same controls a player has. Any board it can't finish fails the build.
 // Boards don't depend on each other, so a few threads share them out.
 #pragma once
-#include "sim.h"
+#include "surface.h"
 #include <thread>
 #include <atomic>
 
@@ -17,6 +17,9 @@ static bool testRest(std::string& out) {   // a blob left alone must sit still, 
 static bool testBoard(int i, std::string& out) {   // on failure, a picture of the board every second goes to obj\traceNN.txt
     auto& L = levels(); Sim w; w.load(L[i]); Bot b; b.start(L[i].bot); int steps = 0, splits = 0, joins = 0; std::string log; bool sane = true;
     for (; steps < 120 * 75 && !w.won && !w.failed; steps++) { b.drive(w, Sim::DT); w.step(); for (auto& e : w.ev) { if (e.type == E_SPLIT) splits++; if (e.type == E_JOIN) joins++; if (e.type != E_SPLIT && e.type != E_JOIN && e.type != E_LOST) { static const char* N[] = { "split","join","mix","dye","wash","freeze","thaw","door","pad","goal","lost","win","fail","bump" }; char t[48]; snprintf(t, sizeof t, " %.1f:%s%d", w.time, N[e.type], e.a); if (log.size() < 300) log += t; } } w.ev.clear(); if (w.live + w.lost + w.taken != w.total) sane = false; if (!b.op && steps > 120 * 40) break; }
+    // keep going after the win, drawing included: every drop a basin took has to end up in a basin
+    int stray = 0; if (w.won) { static thread_local Surface sf; for (int k = 0; k < 300; k++) { w.wantX = w.wantZ = 0; w.step(); w.ev.clear(); for (auto& a : w.p) if (!(fabsf(a.p.x) < 100 && fabsf(a.p.y) < 100 && fabsf(a.p.z) < 100)) stray = 9999; if (stray) break; if (k % 2 == 0) sf.build(w, 0.5f); } if (!stray) for (auto& a : w.p) if (a.state == 2) { float d = 99; for (auto& g : w.goals) d = tmin(d, hypotf(g.c.x - a.p.x, g.c.z - a.p.z)); stray += !(d < 1); } }
+    if (stray) { char s[80]; snprintf(s, sizeof s, " %d CAPTURED DROPS WENT ASTRAY", stray); log += s; sane = false; }
     char t[600]; bool ok = w.won && sane; snprintf(t, sizeof t, "%s %2d %-14s %5.1fs (par %4.1f)  delivered %3.0f%%  lost %d  splits %d joins %d%s |%s\n", ok ? "ok  " : "FAIL", i + 1, L[i].name, w.time, L[i].par, w.delivered() * 100, w.lost, splits, joins, sane ? "" : "  PARTICLES MISCOUNTED", log.c_str()); out = t;
     if (!ok) { snprintf(t, sizeof t, "obj\\trace%02d.txt", i + 1); FILE* f = fopen(t, "w"); if (f) { Sim v; v.load(L[i]); Bot c; c.start(L[i].bot); for (int k = 1; k < steps && k < 120 * 26; k++) { c.drive(v, Sim::DT); v.step(); v.ev.clear(); if (k % 120 == 0) { fprintf(f, "    t=%d op %c %.1f,%.1f\n", k / 120, c.op ? c.op : '-', c.a[0], c.a[1]); dumpSim(v, f); } } fclose(f); } } return ok;
 }

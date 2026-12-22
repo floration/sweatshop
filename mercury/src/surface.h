@@ -18,7 +18,7 @@ struct Surface {
         if (f.empty()) { f.assign((size_t)NX * NY * NZ, 0); vi.assign(f.size(), -1); mark.assign((size_t)BX * BY * BZ, 0); }
         for (int b : blocks) { int bx = b % BX * B, bz = b / BX % BZ * B, by = b / (BX * BZ) * B; for (int y = by; y < by + B; y++) for (int z = bz; z < bz + B; z++) { memset(&f[id(bx, y, z)], 0, B * sizeof(float)); memset(&vi[id(bx, y, z)], 0xff, B * sizeof(int)); } mark[b] = 0; }
         blocks.clear(); tris.clear(); verts.clear(); pos.clear(); cl.clear(); fr.clear(); hh.assign(54 * 54, -1); hn.clear(); hmap.assign((size_t)HN * HN * 4, 0); for (size_t i = 0; i < hmap.size(); i += 4) hmap[i] = -5;
-        std::vector<float> wt; for (const Particle& a : s.p) { if (!a.state) continue; float w = a.boost; if (a.state == 2) { w *= 1 - smooth(0.35f, 1.1f, a.cap); if (w <= 0.01f) continue; } vec3 q = mixv(a.q, a.p, alpha); if (q.y < -2.4f || q.x < -0.5f || q.z < -0.5f || q.x > 20 || q.z > 20 || q.y > 2.7f) continue;
+        std::vector<float> wt; for (const Particle& a : s.p) { if (!a.state) continue; float w = a.boost; if (a.state == 2) { w *= 1 - smooth(0.35f, 1.1f, a.cap); if (w <= 0.01f) continue; } vec3 q = mixv(a.q, a.p, alpha); if (!(q.y >= -2.4f && q.x >= -0.5f && q.z >= -0.5f && q.x <= 20 && q.z <= 20 && q.y <= 2.7f)) continue;   // written so a NaN is skipped too
             int i = (int)pos.size(); pos.push_back(q); cl.push_back(a.col); fr.push_back(a.grp >= 0 ? 1.0f : 0.0f); wt.push_back(w); int h = ifloor((q.z + 1) / 0.4f) * 54 + ifloor((q.x + 1) / 0.4f); hn.push_back(hh[h]); hh[h] = i; }
         const float K2 = KR * KR;
         for (size_t i = 0; i < pos.size(); i++) {

@@ -8,7 +8,7 @@
 enum TileType { T_VOID, T_FLOOR, T_WALL, T_POST, T_GRATE, T_COMB, T_DYE, T_WASH, T_COLD, T_HEAT, T_PAD, T_DOOR, T_GATE, T_BELT, T_GOAL, T_RAMP };
 enum EvType { E_SPLIT, E_JOIN, E_MIX, E_DYE, E_WASH, E_FREEZE, E_THAW, E_DOOR, E_PAD, E_GOAL, E_LOST, E_WIN, E_FAIL, E_BUMP };
 struct Tile { u8 type, mask, id, dir; float base, h, gx, gz, st; int goal; };
-struct Particle { vec3 p, q, v, col, tint; int mask, grp, comp, state; float delay, cap, boost; bool touch, wet; };   // state: 0 gone, 1 live, 2 taken by a goal
+struct Particle { vec3 p, q, v, col, tint; int mask, grp, comp, state, basin; float delay, cap, boost; bool touch, wet; };   // state: 0 gone, 1 live, 2 taken by a goal
 struct Comp { vec3 c, v; int n, mask, grp; bool solid; };
 struct Ice { std::vector<int> id; std::vector<vec3> rest; float q[4]; };
 struct Goal { int mask; vec3 c; float cx, cz; int have, need, tiles; float t; bool done; };
@@ -156,8 +156,8 @@ struct Sim {
         for (const Particle& a : p) if (a.state == 1) { int cx = ifloor(a.p.x), cz = ifloor(a.p.z); if (in(cx, cz) && at(cx, cz).type == T_GATE) at(cx, cz).st = 1; }
         bool all = !goals.empty(); int stillNeed = 0;
         for (size_t i = 0; i < goals.size(); i++) { Goal& g = goals[i]; if (!g.done && !failed) { g.t = clampf(g.t + (g.have >= g.need ? dt / 1.1f : -dt * 1.5f), 0, 1); if (g.t >= 1) { g.done = true; int got = 0; std::vector<bool> take(nc, false); for (int c = 0; c < nc; c++) take[c] = onGoal[i * nc + c] > comps[c].n * 0.35f;
-                    for (Particle& a : p) if (a.state == 1 && a.mask == g.mask && take[a.comp]) { a.state = 2; a.cap = 0; a.comp = (int)i; got++; if (a.grp >= 0) { ice[a.grp].id.clear(); ice[a.grp].rest.clear(); } } live -= got; taken += got; joinQuiet = 0.3f; Event e = { E_GOAL, g.c, (int)i }; ev.push_back(e); } } if (!g.done) { all = false; stillNeed += g.need; } }
-        for (Particle& a : p) if (a.state == 2 && a.cap < 1.2f) { a.cap += dt; const Goal& g = goals[a.comp]; vec3 d = g.c - a.p; float s = smooth(0, 1, a.cap); a.q = a.p; a.p += V(d.x * s * 0.045f - d.z * s * 0.03f, (g.c.y - 0.25f - a.p.y) * s * 0.03f, d.z * s * 0.045f + d.x * s * 0.03f); }
+                    for (Particle& a : p) if (a.state == 1 && a.mask == g.mask && take[a.comp]) { a.state = 2; a.cap = 0; a.basin = (int)i; got++; if (a.grp >= 0) { ice[a.grp].id.clear(); ice[a.grp].rest.clear(); } } live -= got; taken += got; joinQuiet = 0.3f; Event e = { E_GOAL, g.c, (int)i }; ev.push_back(e); } } if (!g.done) { all = false; stillNeed += g.need; } }
+        for (Particle& a : p) if (a.state == 2 && a.cap < 1.2f) { a.cap += dt; const Goal& g = goals[a.basin]; vec3 d = g.c - a.p; float s = smooth(0, 1, a.cap); a.q = a.p; a.p += V(d.x * s * 0.045f - d.z * s * 0.03f, (g.c.y - 0.25f - a.p.y) * s * 0.03f, d.z * s * 0.045f + d.x * s * 0.03f); }
         if (all && !won) { won = true; Event e = { E_WIN, goals[0].c, 0 }; ev.push_back(e); } if (!won && !failed && live < stillNeed) { failed = true; Event e = { E_FAIL, V(0, 0, 0), 0 }; ev.push_back(e); }
     }
     float delivered() const { return total ? taken / (float)total : 0; }
