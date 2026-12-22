@@ -1,0 +1,6 @@
+wrap.exe
+obj/
+shots/
+shots.req
+*.log
+*.sav
