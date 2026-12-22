@@ -1,0 +1,213 @@
+#pragma once
+#include "art.h"
+#include "audio.h"
+// Screens, sidebar, input and the save file.
+struct Input { float mx = 0, my = 0; bool click = false, up = false, rclick = false, shift = false, key[256] = {}; };
+static Input IN;
+enum { SC_TITLE, SC_MAPS, SC_PLAY, SC_BOOK };
+static int g_scr = SC_TITLE, g_back = SC_TITLE; static bool g_pause = false, g_quitReq = false, g_fsReq = false; static float g_t = 0;
+static int g_sel = -1, g_place = -1, g_speed = 1, g_pickMap = 0, g_pickDiff = 0, g_bookTab = 0; static bool g_auto = false, g_dragging = false; static float g_msgT = 0; static std::string g_msg; static int g_sellAsk = -1; static bool g_goAsk = false;
+static int g_best[NMAPS][3] = {}; static bool g_medal[NMAPS][3] = {}; static bool g_hasSave = false; static std::string g_dir;
+static const Col CREAM = 0xFFE4F4FF, PLUM = 0xFF4A2A40;  // panel paper and text ink (0xAABBGGRR)
+
+// ---------------------------------------------------------------- saving
+static void saveSettings() {
+    if (g_dir.empty()) return; FILE* f = fopen((g_dir + "timmy.cfg").c_str(), "w"); if (!f) return;
+    fprintf(f, "v1 %f %f %d\n", (float)g_volSfx, (float)g_volMus, (int)g_auto); for (int m = 0; m < NMAPS; m++) for (int d = 0; d < 3; d++) fprintf(f, "%d %d ", g_best[m][d], (int)g_medal[m][d]); fclose(f);
+}
+static void loadSettings() {
+    FILE* f = fopen((g_dir + "timmy.cfg").c_str(), "r"); if (!f) return; float a, b; int c;
+    if (fscanf(f, "v1 %f %f %d", &a, &b, &c) == 3) { g_volSfx = tclamp(a, 0.f, 1.f); g_volMus = tclamp(b, 0.f, 1.f); g_auto = c != 0; for (int m = 0; m < NMAPS; m++) for (int d = 0; d < 3; d++) { int x, y; if (fscanf(f, "%d %d", &x, &y) == 2) { g_best[m][d] = x; g_medal[m][d] = y != 0; } } }
+    fclose(f);
+}
+static void saveGame() {  // only ever called between rounds
+    if (g_dir.empty()) return; FILE* f = fopen((g_dir + "timmy.sav").c_str(), "w"); if (!f) return; int n = 0; for (auto& t : G.tw) n += t.alive;
+    fprintf(f, "v1 %d %d %d %f %d %d %lld %f %f %d\n", G.map, G.diff, G.round, G.cash, G.cake, (int)G.won, G.pops, G.cdTantrum, G.cdSugar, n);
+    for (auto& t : G.tw) if (t.alive) fprintf(f, "%d %f %f %d %d %d %d %f %lld %d\n", t.type, t.x, t.y, t.up[0], t.up[1], t.tgt, t.lv, t.xp, t.pops, t.spent);
+    fclose(f); g_hasSave = true;
+}
+static bool loadGame() {
+    FILE* f = fopen((g_dir + "timmy.sav").c_str(), "r"); if (!f) return false; int m, d, r, ck, w, n; double cash; long long pops; float c1, c2; bool ok = false;
+    if (fscanf(f, "v1 %d %d %d %lf %d %d %lld %f %f %d", &m, &d, &r, &cash, &ck, &w, &pops, &c1, &c2, &n) == 10 && m >= 0 && m < NMAPS && d >= 0 && d < 3 && r >= 0 && ck > 0 && n >= 0 && n < 2000) {
+        startGame(m, d); G.round = r; G.cash = cash; G.cake = tmin(ck, G.cakeMax); G.won = G.wonShown = w != 0; G.pops = pops; G.cdTantrum = c1; G.cdSugar = c2; ok = true;
+        for (int i = 0; i < n; i++) { Tower t; if (fscanf(f, "%d %f %f %d %d %d %d %f %lld %d", &t.type, &t.x, &t.y, &t.up[0], &t.up[1], &t.tgt, &t.lv, &t.xp, &t.pops, &t.spent) != 10 || t.type < 0 || t.type >= T_COUNT) { ok = false; break; } for (int k = 0; k < 2; k++) t.up[k] = tclamp(t.up[k], 0, 4); t.lv = tclamp(t.lv, 1, 10); t.tgt = tclamp(t.tgt, 0, 3); G.tw.push_back(t); }
+        refreshStats();
+    }
+    fclose(f); return ok;
+}
+static void dropSave() { if (!g_dir.empty()) DeleteFileA((g_dir + "timmy.sav").c_str()); g_hasSave = false; }
+static void noteBest() { g_best[G.map][G.diff] = tmax(g_best[G.map][G.diff], G.round); if (G.won) g_medal[G.map][G.diff] = true; saveSettings(); }
+
+// ---------------------------------------------------------------- widgets
+static bool over(float x, float y, float w, float h) { return IN.mx >= x && IN.my >= y && IN.mx < x + w && IN.my < y + h; }
+static void panel(float x, float y, float w, float h, Col a = CREAM, float r = 12) { boxShadow(x + w / 2 + 2, y + h / 2 + 5, w / 2, h / 2, r, 0.35f, 6); box(x + w / 2, y + h / 2, w / 2, h / 2, r, a, a, M_DOTS, 2.2f); }
+static bool button(float x, float y, float w, float h, const char* s, int col, float size = 14, bool on = true) {
+    bool hv = on && over(x, y, w, h); Col c = on ? K(col) : K(0xA8A0AC); float dn = hv ? 1.5f : 0;
+    box(x + w / 2, y + h / 2 + 3, w / 2, h / 2, 10, dark(c, 0.45f), dark(c, 0.45f), 0, 2); box(x + w / 2, y + h / 2 + dn - 1, w / 2, h / 2 - 1, 10, light(c, hv ? 0.28f : 0.12f), c, M_PLASTIC, 0);
+    if (s && *s) text(x + w / 2, y + h / 2 - size / 2 + dn - 1, s, size, K(0xFFFFFF), 0, 1.25f, 1.6f);
+    if (hv && IN.click) { IN.click = false; snd(SFX_CLICK); return true; } return false;
+}
+static void coin(float x, float y, float r) { ell(x, y, r, r, K(0xFFE060), K(0xF0A828), M_PLASTIC, 1.4f); text(x, y - r * 0.55f, "$", r * 1.1f, K(0x9C6010), 0, 1.2f); }
+static void say(const std::string& s) { g_msg = s; g_msgT = 2.2f; snd(SFX_NO); }
+static bool slider(float x, float y, float w, const char* name, volatile float& v) {
+    text(x, y, name, 12, PLUM, -1, 1.15f); float bx = x + 90, bw = w - 90; box(bx + bw / 2, y + 6, bw / 2, 4, 4, K(0xC8B8C4), K(0xC8B8C4), 0, 1.5f); box(bx + bw * v / 2, y + 6, bw * v / 2, 4, 4, K(0xF5679F), K(0xF5679F)); ell(bx + bw * v, y + 6, 9, 9, K(0xFFFFFF), K(0xE0D8E8), M_PLASTIC, 1.8f);
+    static const void* held = 0; if (over(bx - 10, y - 8, bw + 20, 28) && IN.click) held = (const void*)&v; if (IN.up && held == (const void*)&v) { held = 0; snd(SFX_POP); saveSettings(); } if (held == (const void*)&v) v = tclamp((IN.mx - bx) / bw, 0.f, 1.f); return held == (const void*)&v;
+}
+static void playMapMusic() { const MapDef& m = MD[G.map]; music(m.tune, m.bpm, m.key, m.lead); }
+static void enterGame() { g_scr = SC_PLAY; g_pause = false; g_sel = g_place = -1; g_speed = 1; g_dragging = false; playMapMusic(); }
+
+// ---------------------------------------------------------------- title, map picker, picture book
+static void bgSky() {
+    box(640, 360, 640, 360, 0, K(0xFFD0DC), K(0xFFEFD0)); for (int i = 0; i < 12; i++) { Prim& p = tri(640 + cosf(i * TAU / 12 + g_t * 0.05f) * 560, 420 + sinf(i * TAU / 12 + g_t * 0.05f) * 560, 90, 560, K(0xFFFFFF, 0.22f), K(0xFFFFFF, 0.22f), 0, 0, i * TAU / 12 + g_t * 0.05f - PI / 2); (void)p; }
+}
+static void screenTitle() {
+    bgSky(); music(4, 150, 0, 1);
+    for (int i = 0; i < 22; i++) { float sp = 14 + (i * 7 % 11) * 3.f, y = 800 - fmodf(g_t * sp + i * 137.f, 940), x = fmodf(i * 211.7f + 60, 640) + sinf(g_t * 0.6f + i) * 16; if (x > 320) x += 640; Push p(at(x, y, 0, 1.3f + (i % 3) * 0.35f)); drawBalloon(i % 10, i % 9 == 7 ? MOD_PATCH : 0, BD[i % 10].r, (float)i, g_t); }
+    { Push p(at(640, 512, 0, 3.0f)); drawCake(0, 0, 1, g_t, 0); }
+    static const int row[] = {T_ARMY, T_JACK, T_TEDDY, T_BUNNY, T_TIMMY, T_DUCK, T_YOYO, T_REX, T_CANNON}; for (int i = 0; i < 9; i++) { float a = PI + (i + 0.5f) * PI / 9 - 0.02f; Push p(at(640 + cosf(a) * 330 , 640 + sinf(a) * 215 + (i % 2) * 8, 0, 1.85f)); drawTower(row[i], i % 3, (i + 1) % 3, -PI / 2 + sinf(g_t * 0.8f + i) * 0.35f, 0, g_t, 5, (float)i, true); }
+    text(646, 78, "TIMMY", 130, K(0x7A2A50), 0, 1.65f, 12, 0, 0.6f + g_t); text(640, 70, "TIMMY", 130, K(0xFFFFFF), 0, 1.65f, 5, K(0xFFC0D4), 0.6f + g_t); text(640, 244, "The balloons want his cake. His toys disagree.", 19, PLUM, 0, 1.2f);
+    if (g_hasSave) { if (button(500, 282, 280, 52, "Continue", 0x4FB84A, 20)) { if (loadGame()) enterGame(); else { dropSave(); say("That save could not be read"); } } }
+    else if (button(500, 282, 280, 52, "Play", 0x4FB84A, 20)) g_scr = SC_MAPS;
+    if (g_hasSave && button(64, 282, 200, 44, "New game", 0x3D8BEA, 15)) g_scr = SC_MAPS;
+    if (button(g_hasSave ? 64.f : 64.f, g_hasSave ? 338.f : 282.f, 200, 44, "How to play", 0x8A5BE0, 15)) { g_scr = SC_BOOK; g_back = SC_TITLE; g_bookTab = 3; }
+    if (button(1016, 282, 200, 44, "Fullscreen", 0xF58A35, 15)) g_fsReq = true; if (button(1016, 338, 200, 44, "Quit", 0xE8384F, 15)) g_quitReq = true;
+    panel(20, 624, 244, 80); slider(36, 640, 208, "Sound", g_volSfx); slider(36, 672, 208, "Music", g_volMus);
+}
+static void screenMaps() {
+    bgSky(); text(640, 26, "Where is the party?", 32, K(0xFFFFFF), 0, 1.4f, 3); if (button(24, 22, 110, 38, "Back", 0xF58A35, 14) || IN.key[VK_ESCAPE]) { g_scr = SC_TITLE; g_goAsk = false; return; }
+    Game keep; std::swap(keep, G);
+    for (int i = 0; i < NMAPS; i++) {
+        float x = 70 + (i % 3) * 388.f, y = 82 + (i / 3) * 262.f, w = 364, h = 250; bool hv = over(x, y, w, h), on = g_pickMap == i; panel(x, y, w, h, on ? K(0xFFF0A8) : hv ? K(0xFFFFFF) : CREAM);
+        G.map = i; G.cake = G.cakeMax = 100; buildPaths(); { Push p(at(x + 44, y + 10, 0, 0.276f)); g_thumb = true; drawMapGround(g_t); g_thumb = false; drawCake(MD[i].cakeX, MD[i].cakeY, 1, g_t, 0); drawMapOver(); }
+        { Col cc = on ? K(0xFFF0A8) : hv ? K(0xFFFFFF) : CREAM; box(x + 23.5f, y + 110, 20.5f, 104, 8, cc, cc, M_DOTS); box(x + 338, y + 110, 18, 104, 8, cc, cc, M_DOTS); box(x + 182, y + 6, 160, 4, 3, cc, cc, M_DOTS); }  // the road starts outside the picture: tuck the ends away
+        box(x + 182, y + 109.4f, 138, 99.4f, 4, K(0, 0), K(0, 0), 0, 2);
+        text(x + 14, y + 217, MD[i].name, 15, PLUM, -1, 1.3f); static const int gc[] = {0x4FB84A, 0x4FB84A, 0xF0A020, 0xE86030, 0xC82850, 0xC82850}; text(x + w - 14, y + 218, MD[i].grade, 12, K(gc[i]), 1, 1.3f);
+        for (int d = 0; d < 3; d++) { float sx = x + w - 20, sy = y + 24 + d * 24; if (g_medal[i][d]) star(sx, sy, 10, 5, 2.6f, K(d == 0 ? 0xD89058 : d == 1 ? 0xD8E0F0 : 0xFFD040), K(d == 0 ? 0xA86030 : d == 1 ? 0x98A4C0 : 0xF0A020), M_PLASTIC, 1.5f); else { ring(sx, sy, 9, 1.6f, K(0xA08C9C)); text(sx, sy - 4, d == 0 ? "E" : d == 1 ? "N" : "H", 8, K(0x846C80), 0, 1.2f); } }
+        if (hv && IN.click) { IN.click = false; g_pickMap = i; g_goAsk = false; snd(SFX_CLICK); }
+    }
+    std::swap(keep, G);
+    panel(70, 612, 1140, 92); text(92, 628, MD[g_pickMap].idea, 13, PLUM, -1, 1.15f);
+    for (int d = 0; d < 3; d++) { float x = 92 + d * 226.f; bool on = g_pickDiff == d; if (button(x, 654, 214, 38, DD[d].name, on ? 0xF5679F : 0xA88CA8, 14)) g_pickDiff = d; }
+    text(782, 652, DD[g_pickDiff].note, 11, PLUM, -1, 1.1f); int bs = g_best[g_pickMap][g_pickDiff]; text(782, 674, bs ? fmt("%d bites of cake. Best: round %d", DD[g_pickDiff].lives, bs).c_str() : fmt("%d bites of cake. Not played yet", DD[g_pickDiff].lives).c_str(), 11, PLUM, -1, 1.1f);
+    if (g_goAsk) text(1110, 618, "This replaces your saved game", 9.5f, K(0xC82850), 0, 1.2f);
+    if (button(1030, 634, 160, 54, g_goAsk ? "Sure?" : "Go!", g_goAsk ? 0xE8384F : 0x4FB84A, 22) || IN.key[VK_RETURN]) { if (g_hasSave && !g_goAsk) g_goAsk = true; else { g_goAsk = false; startGame(g_pickMap, g_pickDiff); enterGame(); saveGame(); } }
+}
+static void screenBook() {
+    bgSky(); if (button(24, 22, 110, 38, "Back", 0xF58A35, 14) || IN.key[VK_ESCAPE]) { g_scr = g_back; return; }
+    static const char* tabs[] = {"Balloons", "Blimps and bosses", "Toys", "How to play"}; for (int i = 0; i < 4; i++) if (button(170 + i * 264.f, 22, 252, 38, tabs[i], g_bookTab == i ? 0xF5679F : 0xA88CA8, 13)) g_bookTab = i;
+    panel(40, 78, 1200, 620);
+    if (g_bookTab == 0) {
+        for (int i = 0; i < 10; i++) { float x = 66 + (i % 2) * 590.f, y = 96 + (i / 2) * 92.f; { Push p(at(x + 34, y + 38, 0, i >= B_TWISTY ? 1.35f : 1.75f)); drawBalloon(i, 0, BD[i].r, (float)i, g_t); } text(x + 92, y + 8, BD[i].name, 15, PLUM, -1, 1.3f); textBox(x + 92, y + 32, 460, BD[i].note, 11, PLUM); }
+        static const char* mn[] = {"Sneaky", "Patched", "Taped"}; static const char* md[] = {"See-through. Only toys with sight aim at it: goggles, periscopes, disco balls.", "Has a bandage on. Grows its layers back if you leave it alone.", "Foil, pinatas and blimps wrapped in tape have double health."};
+        for (int i = 0; i < 3; i++) { float x = 66 + i * 392.f, y = 578; { Push p(at(x + 34, y + 44, 0, 1.6f)); drawBalloon(i == 2 ? B_FOIL : B_RED, 1 << i, 16, (float)i, g_t); } text(x + 82, y + 8, mn[i], 14, PLUM, -1, 1.3f); textBox(x + 82, y + 30, 290, md[i], 10.5f, PLUM); }
+    } else if (g_bookTab == 1) {
+        for (int i = 0; i < 8; i++) { int t = B_WHOOPEE + i; float x = 66 + (i % 2) * 590.f, y = 94 + (i / 2) * 150.f; { Push p(at(x + 76, y + 72, 0, t == B_SCREAMER ? 1.5f : 60.0f / BD[t].r)); drawBalloon(t, 0, BD[t].r, (float)i, g_t, 1, t == B_HELIUM ? 4 - ((int)(g_t * 0.7f) & 3) : 4); } text(x + 170, y + 20, BD[t].name, 15, PLUM, -1, 1.3f); float h = textBox(x + 170, y + 44, 390, BD[t].note, 11, PLUM); static const char* rd[] = {"round 15", "round 30", "round 45", "round 60"}; text(x + 170, y + 50 + h, isBoss(t) ? fmt("Boss, %s. Ends the game if it reaches the cake.", rd[t - B_BINGO]).c_str() : fmt("%.0f health", BD[t].hp).c_str(), 11, K(0xC03060), -1, 1.2f); }
+    } else if (g_bookTab == 2) {
+        for (int i = 0; i < T_COUNT; i++) { float x = 60 + (i % 3) * 392.f, y = 92 + (i / 3) * 120.f; { Push p(at(x + 40, y + 48, 0, 1.6f)); drawTower(i, 0, 0, -PI / 2, 0, g_t, 1, 0, true); if (i == T_PLANE) drawPlane(0, 0, -PI / 2, g_t); } text(x + 86, y + 6, TD[i].name, 14, PLUM, -1, 1.3f); text(x + 372, y + 7, money(TD[i].cost).c_str(), 11, K(0xB07010), 1, 1.2f); float h = textBox(x + 86, y + 28, 290, TD[i].desc, 10.5f, PLUM); textBox(x + 86, y + 30 + h, 290, TD[i].tip, 10.5f, K(0x9C3C70)); }
+    } else {
+        static const char* L[] = {"Balloons follow the road to the cake. Every layer that gets there takes a bite. No bites left, no cake.", "Click a toy in the sidebar, then click the map. Right click cancels. Hold Shift to place several.", "Click a placed toy to upgrade it, sell it, or change what it aims at. Each toy has two paths: both go to 2, only one goes past it.", "Sharp things bounce off foil. Blasts do nothing to confetti. Fire does nothing to water balloons. Sneaky balloons need a toy with sight.", "If you hear a dry tink and see a white spark, that shot did nothing.", "Blimps are the big ones with a health bar. Some upgrades hit them extra hard. A boss comes every 15 rounds.", "Money: one dollar for every layer popped (less after round 45), plus a bonus after each round.", "Timmy levels up by himself. From level 3 he has Tantrum, from level 6 Sugar Rush.", "The game saves between rounds.",
+                                  "Keys: Space starts the round and changes speed. Letters pick a toy. Comma and period buy upgrades. Tab changes aim. Backspace sells. 1 and 2 are Timmy's abilities. Esc pauses. F11 is fullscreen."}; float y = 104; for (auto s : L) { ell(76, y + 7, 5, 5, K(0xE8384F), K(0xB02038), M_RUBBER, 1.2f); y += textBox(96, y, 1100, s, 14, PLUM, 1.8f, 1.1f) + 13; }
+    }
+}
+
+// ---------------------------------------------------------------- playing
+static void tooltip(int ty) {
+    float w = 290, x = 700, y = tclamp(IN.my - 60, 60.f, 500.f); panel(x, y, w, 158); text(x + 14, y + 12, TD[ty].name, 15, PLUM, -1, 1.3f); text(x + w - 14, y + 13, fmt("key %c", TD[ty].key).c_str(), 10, K(0x9C7890), 1, 1.1f);
+    float h = textBox(x + 14, y + 38, w - 28, TD[ty].desc, 11, PLUM); textBox(x + 14, y + 44 + h, w - 28, TD[ty].tip, 11, K(0x9C3C70));
+}
+static float cheapest() { for (auto& t : G.tw) if (t.alive && t.type == T_BOOM && lvl(t, 1, 2)) return 0.88f; return 1; }  // a coupon somewhere on the map
+static void sideShop() {
+    int tip = -1; float deal = cheapest();
+    for (int i = 0; i < T_COUNT; i++) {
+        float x = 1010 + (i % 3) * 88.f, y = 92 + (i / 3) * 91.f, w = 84, h = 87; int c = (int)(TD[i].cost * DD[G.diff].cost / 5 + 0.5f) * 5; bool gone = i == T_TIMMY && timmy(), can = G.cash >= c * deal && !gone, wet = i == T_DUCK && MD[G.map].water.empty(); if (wet) can = false; bool hv = over(x, y, w, h);
+        box(x + w / 2, y + h / 2, w / 2, h / 2, 9, g_place == i ? K(0xFFE060) : can ? K(0xFFF8E8) : K(0xC8BCC4), g_place == i ? K(0xF7C531) : can ? K(0xF0DCC0) : K(0xB4A8B4), M_FLAT, hv ? 2.6f : 1.6f);
+        { Push p(at(x + w / 2, y + 36, 0, i == T_REX ? 1.0f : 1.25f, can ? 1 : 0.55f)); drawTower(i, 0, 0, -PI / 2, 0, hv ? g_t : 0.4f, 1, 0, true); if (i == T_PLANE) drawPlane(0, 0, -PI / 2, g_t); }
+        text(x + w / 2, y + 70, gone ? "placed" : wet ? "no water" : money(c).c_str(), 11, can ? K(0x8C5010) : K(0x503C58), 0, 1.25f); text(x + 6, y + 6, std::string(1, TD[i].key).c_str(), 10, K(0x6A4A64), -1, 1.15f);
+        if (hv) { tip = i; if (IN.click) { IN.click = false; if (gone) say("There is only one Timmy"); else if (wet) say("No water on this map"); else if (!can) say("Not enough money yet"); else { g_place = i; g_dragging = true; snd(SFX_CLICK); } } }
+    }
+    if (tip >= 0) tooltip(tip);
+}
+static void sideTower() {
+    Tower& t = G.tw[g_sel]; const TowerDef& d = TD[t.type]; panel(1008, 92, 264, 452); { Push p(at(1046, 134, 0, 1.4f)); drawTower(t.type, t.up[0], t.up[1], -PI / 2, 0, g_t, t.lv, 0, true); if (t.type == T_PLANE) drawPlane(t.up[0], t.up[1], -PI / 2, g_t); } text(1084, 104, d.name, 14, PLUM, -1, 1.25f); text(1084, 126, fmt("%s pops", money((double)t.pops).c_str() + 1).c_str(), 11, K(0x9C3C70), -1, 1.15f);
+    std::string tag = t.type == T_LEMON ? "Money" : t.type == T_BOOM ? "Helper" : fmt("%s%s", t.s.dmg <= 0 ? t.s.dot > 0 ? "Slows and itches" : "Slows, no damage" : DT_NAME[t.type == T_BUNNY && t.up[0] == 3 && !t.s.any ? DT_HEAT : t.s.dt], t.s.sight ? ", has sight" : ""); text(1084, 145, tag.c_str(), 10, PLUM, -1, 1.1f);
+    float y = 170; static const char* tg[] = {"First", "Last", "Close", "Strong"}; bool aims = !(t.type == T_LEMON || t.type == T_BOOM || t.type == T_GLOBE || t.type == T_JACK || t.type == T_BRICKS || t.type == T_PLANE || (t.type == T_YOYO && t.up[0] >= 3));
+    if (aims) { for (int i = 0; i < 4; i++) if (button(1018 + i * 62.f, y, 58, 26, tg[i], t.tgt == i ? 0xF5679F : 0xA88CA8, 10)) t.tgt = i; if (IN.key[VK_TAB]) { t.tgt = (t.tgt + 1) & 3; snd(SFX_CLICK); } } y += 36;
+    if (t.type == T_TIMMY) {
+        text(1022, y, fmt("Level %d", t.lv).c_str(), 18, PLUM, -1, 1.3f); y += 30; if (t.lv < 10) { float lo = (float)levelNeed(t.lv - 1), hi = (float)levelNeed(t.lv), f = tclamp((t.xp - lo) / (hi - lo), 0.f, 1.f); box(1140, y + 5, 118, 6, 5, K(0xC8B8C4), K(0xC8B8C4), 0, 1.5f); if (f > 0) box(1022 + 118 * f, y + 5, 118 * f, 6, 5, K(0xF7C531), K(0xF0A020)); y += 24; }
+        for (int i = tmax(1, t.lv - 2); i <= tmin(10, t.lv + 3); i++) { text(1022, y, fmt("%d", i).c_str(), 11, i <= t.lv ? K(0x4F9838) : K(0xA890A4), -1, 1.3f); y += textBox(1046, y, 214, TIMMY_LV[i], 10.5f, i <= t.lv ? PLUM : K(0x846C80)) + 6; }
+    } else for (int p = 0; p < 2; p++) {
+        float x = 1018, w = 244, h = 128; bool okp = upAllowed(t, p), maxed = t.up[p] >= 4; int c = okp ? upCost(t, p) : 0; bool can = okp && G.cash >= c, hv = over(x, y, w, h);
+        box(x + w / 2, y + h / 2, w / 2, h / 2, 9, can ? K(hv ? 0xE8FFD8 : 0xD4F4C0) : K(0xE4D8DC), can ? K(0xB4E098) : K(0xD4C4CC), 0, hv && can ? 2.6f : 1.6f); text(x + 10, y + 9, d.path[p], 10, K(0x74607C), -1, 1.15f); text(x + w - 10, y + 9, p ? "period" : "comma", 9, K(0x6A4A64), 1, 1.1f);
+        for (int i = 0; i < 4; i++) ell(x + 116 + i * 16.f, y + 14, 5, 5, i < t.up[p] ? K(0xF7C531) : K(0xFFFFFF, 0.7f), i < t.up[p] ? K(0xF0A020) : K(0xFFFFFF, 0.7f), 0, 1.3f);
+        if (okp) { const Up& u = d.up[p][t.up[p]]; text(x + 10, y + 30, u.name, 13, PLUM, -1, 1.25f); textBox(x + 10, y + 51, w - 20, u.desc, 10.5f, PLUM, 1.65f); text(x + w - 10, y + h - 20, money(c).c_str(), 14, can ? K(0x2C7820) : K(0xB04050), 1, 1.3f); }
+        else { text(x + 10, y + 34, maxed ? d.up[p][3].name : "Closed", 13, PLUM, -1, 1.25f); textBox(x + 10, y + 56, w - 20, maxed ? "Finished. Nothing left to add." : "Only one path can go past the second upgrade.", 10.5f, PLUM, 1.65f); }
+        bool k = IN.key[p ? VK_OEM_PERIOD : VK_OEM_COMMA]; if ((hv && IN.click) || k) { IN.click = false; if (okp && !buyUp(g_sel, p)) say("Not enough money yet"); else if (!okp) snd(SFX_NO); } y += h + 8;
+    }
+    if (g_sellAsk != g_sel) g_sellAsk = -1;  // Timmy's levels and anything expensive need a second press
+    if (button(1018, 508, 118, 28, g_sellAsk == g_sel ? "Really sell?" : fmt("Sell %s", money(sellValue(t)).c_str()).c_str(), 0xE8384F, 11) || IN.key[VK_BACK] || IN.key[VK_DELETE]) { if ((t.type == T_TIMMY || t.spent >= 2000) && g_sellAsk != g_sel) g_sellAsk = g_sel; else { sellTower(g_sel); g_sel = g_sellAsk = -1; return; } }
+    if (button(1144, 508, 118, 28, "Done", 0x3D8BEA, 11)) g_sel = g_sellAsk = -1;
+}
+static void abilityBtn(float x, const char* name, int need, float cd, float full, int col, int key) {
+    // sits in the sidebar: over the map it hid the road on two maps and blocked placing
+    Tower* t = timmy(); if (!t) return; bool have = t->lv >= need, ready = have && cd <= 0; const float y = 661, w = 126, h = 34; bool hv = over(x, y, w, h); Col c = have ? K(col) : K(0xA8A0AC);
+    box(x + w / 2, y + h / 2 + 3, w / 2, h / 2, 10, dark(c, 0.45f), dark(c, 0.45f), 0, 2); box(x + w / 2, y + h / 2 - 1, w / 2, h / 2 - 1, 10, light(c, hv && ready ? 0.28f : 0.12f), c, M_PLASTIC);
+    if (have && cd > 0) { float f = tclamp(cd / full, 0.05f, 1.f); box(x + w - w * f / 2, y + h / 2 - 1, w * f / 2, h / 2 - 1, 10, K(0x201028, 0.5f), K(0x201028, 0.5f)); }
+    { Push p(at(x + 17, y + h / 2 - 1, 0, 0.6f)); if (key == 1) { ring(0, 0, 13, 3.5f, K(0xFFFFFF)); for (int i = 0; i < 6; i++) line(cosf(i * TAU / 6) * 16, sinf(i * TAU / 6) * 16, cosf(i * TAU / 6) * 21, sinf(i * TAU / 6) * 21, 3, K(0xFFFFFF)); ell(0, 0, 5, 7, K(0xFFFFFF), K(0xFFFFFF)); } else { ell(0, -5, 10, 10, K(0xFFFFFF), K(0xFFD0E4), 0, 1.3f); ring(0, -5, 6, 2.5f, K(0xF5679F), 2.2f); line(0, 5, 0, 18, 3, K(0xFFFFFF), 0, 1); } }
+    text(x + 76, y + h / 2 - 6, !have ? fmt("Level %d", need).c_str() : cd > 0 ? fmt("%d s", (int)ceilf(cd)).c_str() : name, 10.5f, K(0xFFFFFF), 0, 1.2f, 1.5f);
+    if ((hv && IN.click) || IN.key['0' + key]) { if (hv) IN.click = false; if (!have) say(fmt("Timmy learns this at level %d", need)); else if (!(key == 1 ? useTantrum() : useSugar())) say(cd > 0 ? "Not ready yet" : "Start a round first"); }
+}
+static void screenPlay(float dt) {
+    if (G.over) g_place = g_sel = -1; bool frozen = g_pause || G.over || (G.won && !G.wonShown);
+    int before = G.round; bool wasActive = G.active;
+    if (!frozen) for (int i = 0; i < g_speed; i++) { static float acc = 0; if (i == 0) acc += dt; float take = acc; int n = tmin((int)(take / DT), 4); for (int k = 0; k < n; k++) step(); if (i == g_speed - 1) acc -= n * DT; if (acc > 0.1f) acc = 0; }
+    if (wasActive && !G.active) { if (!G.over) { noteBest(); saveGame(); } else { G.round = before - 1; noteBest(); G.round = before; dropSave(); } }
+    bool bossOn = false; const Balloon* boss = 0; for (auto& b : G.b) if (isBoss(b.type)) { bossOn = true; boss = &b; } g_busy = G.active; if (bossOn) music(3, 156, 0, 2); else playMapMusic();
+    if (g_auto && !frozen && !G.active && G.round > 0 && G.round != finalRound()) { static float w = 0; w += dt; if (w > 0.6f) { w = 0; saveGame(); startRound(); } }
+    if (g_sel >= (int)G.tw.size() || (g_sel >= 0 && !G.tw[g_sel].alive)) g_sel = -1;
+    drawWorld(G.time + (g_pause ? 0 : 0), g_sel, true); bool inMap = IN.mx < 1000 && IN.my >= 0 && IN.my < 720 && IN.mx >= 0;
+    if (g_place >= 0 && inMap && !frozen) {
+        St s; { Tower q; q.type = g_place; s = baseStats(q); } bool ok = canPlace(g_place, IN.mx, IN.my); Col c = ok ? K(0xFFFFFF, 0.2f) : K(0xFF3040, 0.3f); if (s.range < 1000) { ell(IN.mx, IN.my, s.range, s.range, c, c); ring(IN.mx, IN.my, s.range, 2, fade(c, 1) | 0xB0000000); } else ell(IN.mx, IN.my, TD[g_place].r + 5, TD[g_place].r + 5, c, c);
+        { Push p(at(IN.mx, IN.my, 0, 1, ok ? 0.95f : 0.6f)); drawTower(g_place, 0, 0, -PI / 2, 0, g_t, 1, 0, true); if (g_place == T_PLANE) drawPlane(0, 0, -PI / 2, g_t); }
+        if (IN.click || (IN.up && g_dragging)) { bool drag = !IN.click; IN.click = false; int i = placeTower(g_place, IN.mx, IN.my); if (i >= 0) { if (!IN.shift || g_place == T_TIMMY || G.cash < costOf(TD[g_place].cost, IN.mx, IN.my)) { g_place = -1; g_sel = -1; } } else if (!drag) say(G.cash < costOf(TD[g_place].cost, IN.mx, IN.my) ? "Not enough money" : g_place == T_DUCK ? "Ducks go in water" : "Can't put that there"); }
+    }
+    if (IN.up) g_dragging = false; if (IN.rclick) { g_place = -1; g_sel = -1; }
+    // top strip over the map
+    if (boss) { float f = boss->hp / boss->maxHp; text(500, 9, BD[boss->type].name, 16, K(0xFFFFFF), 0, 1.35f, 2); box(500, 44, 200, 8, 6, K(0x38203A), K(0x38203A), 0, 2.2f); box(500 - 198 * (1 - f), 44, 198 * f, 6, 4, K(0xFF7088), K(0xD02848), M_PLASTIC); for (int i = 1; i < 4; i++) line(300 + i * 100.f, 38, 300 + i * 100.f, 50, 2, K(0xFFFFFF, 0.8f)); }
+    const char* hint = 0; if (G.active && G.bannerT > 0 && G.round <= 60) hint = RD[G.round - 1].hint; else if (!G.active && !G.over && G.round < 60) hint = RD[G.round].hint;
+    if (hint && !boss) { std::string h = G.round == 0 && G.tw.empty() ? g_place >= 0 ? "Now click beside the road. Right click cancels." : "Click a toy on the right, then click the map." : G.round == 0 ? "Press Start when you are ready." : G.active ? hint : fmt("Next: %s", hint); float w = textW(h.c_str(), 13, 1.15f) / 2 + 18; float a = G.active ? tmin(1.f, G.bannerT) : 1; Push p(at(500, 0, 0, 1, a)); box(0, 28, w, 16, 14, K(0xFFF8E8), K(0xF8E4CC), 0, 2); text(0, 21, h.c_str(), 13, PLUM, 0, 1.15f); }
+    // sidebar
+    box(1140, 360, 140, 360, 0, K(0x8CC4DC), K(0xB8A0D8), M_DOTS); box(1001, 360, 2, 360, 0, INK, INK);
+    panel(1008, 6, 264, 78); { Push p(at(1032, 28, 0, 0.36f)); drawCake(0, 0, (float)G.cake / G.cakeMax, g_t, G.leakT); } text(1056, 20, fmt("%d", G.cake).c_str(), 17, G.leakT > 0 ? K(0xE8203C) : PLUM, -1, 1.35f); coin(1032, 62, 11); text(1056, 53, money(G.cash).c_str(), 17, K(0x8C5010), -1, 1.35f);
+    text(1262, 18, "Round", 11, K(0x9C7890), 1, 1.15f); text(1262, 36, G.round > finalRound() ? fmt("%d", G.round).c_str() : fmt("%d/%d", G.round, finalRound()).c_str(), 17, PLUM, 1, 1.35f); if (!G.active && G.lastIncome > 0) text(1262, 62, fmt("+%s", money(G.lastIncome).c_str()).c_str(), 11, K(0x4F9838), 1, 1.2f);
+    if (frozen) { Input old = IN; IN.click = false; IN.mx = -99; memset(IN.key, 0, sizeof IN.key); if (g_sel >= 0) sideTower(); else sideShop(); IN = old; } else if (g_sel >= 0) sideTower(); else { sideShop(); }
+    if (!frozen) for (int i = 0; i < T_COUNT; i++) if (IN.key[(int)TD[i].key]) { if (i == T_TIMMY && timmy()) say("There is only one Timmy"); else if (G.cash < (int)(TD[i].cost * DD[G.diff].cost * cheapest())) say("Not enough money yet"); else if (i == T_DUCK && MD[G.map].water.empty()) say("No water on this map"); else { g_place = g_place == i ? -1 : i; g_sel = -1; } }
+    bool go = !frozen && IN.key[VK_SPACE];
+    if (!G.active) { bool hot = G.round == 0 && !G.tw.empty() && fmodf(g_t, 1) < 0.5f; if (button(1010, 556, 260, 52, G.round == 0 ? "Start" : "Next round", hot ? 0x6CD860 : 0x4FB84A, 19, !frozen) || go) { saveGame(); startRound(); } }
+    else { static const int sc[] = {0, 0x3D8BEA, 0x8A5BE0, 0xE86030}; if (button(1010, 556, 260, 52, fmt("Speed x%d", g_speed).c_str(), sc[g_speed], 19, !frozen) || go) g_speed = g_speed % 3 + 1; }
+    if (button(1010, 618, 126, 36, g_auto ? "Auto-start: on" : "Auto-start: off", g_auto ? 0xF5679F : 0xA88CA8, 10, !frozen)) { g_auto = !g_auto; saveSettings(); }
+    if (button(1144, 618, 126, 36, "Pause", 0xF58A35, 12, !frozen) || (!frozen && IN.key[VK_ESCAPE])) { if (IN.key[VK_ESCAPE] && (g_place >= 0 || g_sel >= 0)) g_place = g_sel = -1; else { g_pause = true; IN.key[VK_ESCAPE] = false; if (!G.active && !G.over) saveGame(); } }
+    { Input old = IN; if (frozen) { IN.click = false; IN.mx = -99; memset(IN.key, 0, sizeof IN.key); } bool ten = timmy() && timmy()->lv >= 10; abilityBtn(1010, "Tantrum", 3, G.cdTantrum, ten ? 30.f : 60.f, 0xE8384F, 1); abilityBtn(1144, "Sugar Rush", 6, G.cdSugar, ten ? 35.f : 70.f, 0xF5679F, 2); if (frozen) IN = old; }
+    text(1140, timmy() ? 705 : 680, fmt("%s, %s", MD[G.map].name, DD[G.diff].name).c_str(), timmy() ? 9 : 11, PLUM, 0, 1.15f);
+    // clicks on toys come last so buttons above the map win
+    if (!frozen && IN.click && inMap && g_place < 0) { int hit = -1; for (int i = 0; i < (int)G.tw.size(); i++) if (G.tw[i].alive && len2(G.tw[i].x - IN.mx, G.tw[i].y - IN.my) < 24 * 24) hit = i; g_sel = hit; if (hit >= 0) snd(SFX_CLICK); }
+    // overlays
+    if (G.over || (G.won && !G.wonShown) || g_pause) {
+        box(640, 360, 640, 360, 0, K(0x201028, 0.55f), K(0x201028, 0.55f)); panel(420, 170, 440, 380, CREAM, 20);
+        if (G.over) {
+            text(640, 200, "The cake is gone", 28, K(0xC82850), 0, 1.4f); { Push p(at(640, 310, 0, 1.4f)); drawCake(0, 0, 0, g_t, 0); } text(640, 398, fmt("You reached round %d and popped %s.", G.round, money((double)G.pops).c_str() + 1).c_str(), 12, PLUM, 0, 1.15f);
+            if (button(446, 430, 190, 46, "Try again", 0x4FB84A, 16)) { startGame(G.map, G.diff); enterGame(); saveGame(); } if (button(646, 430, 190, 46, "Pick a map", 0x3D8BEA, 16)) { G = Game(); g_scr = SC_MAPS; }
+        } else if (g_pause) {
+            text(640, 198, "Paused", 30, PLUM, 0, 1.4f); slider(470, 258, 340, "Sound", g_volSfx); slider(470, 292, 340, "Music", g_volMus); if (button(470, 326, 340, 42, "Back to the party", 0x4FB84A, 15) || IN.key[VK_ESCAPE]) g_pause = false; if (button(470, 376, 165, 38, "Picture book", 0x8A5BE0, 12)) { g_back = SC_PLAY; g_scr = SC_BOOK; } if (button(645, 376, 165, 38, "Fullscreen", 0xF58A35, 12)) g_fsReq = true;
+            if (button(470, 424, 340, 42, "Leave", 0xE8384F, 15)) { if (!G.active) saveGame(); g_hasSave = !g_dir.empty(); G = Game(); g_scr = SC_TITLE; g_pause = false; return; } text(640, 482, G.active ? "Leaving now goes back to the start of this round." : "The game is saved.", 11, PLUM, 0, 1.1f); text(640, 504, "You can continue from the title screen.", 11, PLUM, 0, 1.1f);
+        } else {
+            text(640, 200, "The cake is safe!", 28, K(0x3C9838), 0, 1.4f); { Push p(at(640, 316, 0, 1.3f)); drawCake(0, 0, (float)G.cake / G.cakeMax, g_t, 0); } for (int i = 0; i < 14; i++) { float a = i * TAU / 14 + g_t * 0.4f; star(640 + cosf(a) * 130, 316 + sinf(a) * 68, 7, 5, 2.6f, K(BCOL[i % 5]), K(BCOL[i % 5]), 0, 1.2f, g_t); } text(640, 402, fmt("%s on %s, %d bites left. That's a medal.", MD[G.map].name, DD[G.diff].name, G.cake).c_str(), 12, PLUM, 0, 1.15f);
+            if (button(446, 430, 190, 46, "Keep playing", 0x4FB84A, 15)) G.wonShown = true; if (button(646, 430, 190, 46, "Pick a map", 0x3D8BEA, 15)) { dropSave(); G = Game(); g_scr = SC_MAPS; }
+        }
+    }
+}
+static void appFrame(float dt) {
+    g_pr.clear(); X = Xf(); g_t += dt;
+    if (g_scr == SC_TITLE) screenTitle(); else if (g_scr == SC_MAPS) screenMaps(); else if (g_scr == SC_BOOK) screenBook(); else screenPlay(dt);
+    if (g_msgT > 0) { g_msgT -= dt; float a = tmin(1.f, g_msgT * 2), w = textW(g_msg.c_str(), 14, 1.2f) / 2 + 20; Push p(at(500, 0, 0, 1, a)); box(0, 580, w, 18, 14, K(0xE8384F), K(0xC02840), 0, 2.2f); text(0, 572, g_msg.c_str(), 14, K(0xFFFFFF), 0, 1.2f); }
+    IN.click = IN.up = IN.rclick = false; memset(IN.key, 0, sizeof IN.key);
+}

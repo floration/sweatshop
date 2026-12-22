@@ -1,0 +1,127 @@
+#pragma once
+#include "ui.h"
+// Self-test, never part of normal play. "--test shots" draws every screen and toy without a window, "--test sound" measures
+// every sound, "--test balance" lets bots play the real simulation. Results land in test_results\.
+
+struct Goal { int type, a, b; };
+struct Bot { const char* name; std::vector<Goal> g; bool loop; };
+static std::vector<Bot> bots() {
+    std::vector<Bot> v;
+    v.push_back({"mix-A cannons+bunny+rex", {{T_ARMY, 0, 1}, {T_ARMY, 0, 0}, {T_TIMMY, 0, 0}, {T_CANNON, 0, 0}, {T_ARMY, 2, 0}, {T_CANNON, 2, 0}, {T_BUNNY, 0, 3}, {T_ARMY, 3, 2}, {T_GLOBE, 2, 2}, {T_CANNON, 2, 3}, {T_ARMY, 2, 3}, {T_TEDDY, 3, 1}, {T_BOOM, 2, 1}, {T_BUNNY, 3, 2}, {T_CANNON, 2, 4}, {T_REX, 2, 2}, {T_ARMY, 2, 4}, {T_REX, 4, 2}, {T_BUNNY, 4, 2}, {T_REX, 4, 2}}, true});
+    v.push_back({"mix-B yoyo+jack+glue+bricks", {{T_JACK, 0, 0}, {T_ARMY, 0, 0}, {T_YOYO, 0, 0}, {T_TIMMY, 0, 0}, {T_JACK, 0, 2}, {T_ARMY, 2, 0}, {T_YOYO, 2, 0}, {T_CANNON, 1, 0}, {T_GLUE, 2, 1}, {T_ARMY, 3, 2}, {T_BUNNY, 0, 2}, {T_JACK, 0, 3}, {T_YOYO, 3, 2}, {T_BRICKS, 2, 2}, {T_TEDDY, 2, 2}, {T_BOOM, 2, 1}, {T_JACK, 2, 4}, {T_CANNON, 2, 3}, {T_YOYO, 4, 2}, {T_BRICKS, 3, 2}, {T_TEDDY, 4, 2}, {T_BRICKS, 4, 2}, {T_YOYO, 2, 4}, {T_REX, 3, 2}}, true});
+    v.push_back({"mix-C lemonade first", {{T_ARMY, 0, 0}, {T_ARMY, 0, 0}, {T_ARMY, 0, 0}, {T_LEMON, 0, 0}, {T_TIMMY, 0, 0}, {T_ARMY, 2, 0}, {T_LEMON, 1, 0}, {T_CANNON, 1, 0}, {T_BUNNY, 0, 2}, {T_LEMON, 2, 0}, {T_CANNON, 2, 2}, {T_ARMY, 3, 2}, {T_LEMON, 2, 0}, {T_BUNNY, 0, 3}, {T_BOOM, 2, 1}, {T_CANNON, 2, 3}, {T_LEMON, 3, 0}, {T_REX, 2, 2}, {T_CANNON, 2, 4}, {T_REX, 4, 2}, {T_BUNNY, 4, 2}, {T_REX, 4, 2}}, true});
+    v.push_back({"mix-D ducks+planes", {{T_DUCK, 0, 0}, {T_ARMY, 0, 0}, {T_TIMMY, 0, 0}, {T_DUCK, 2, 1}, {T_CANNON, 0, 0}, {T_DUCK, 2, 2}, {T_PLANE, 2, 0}, {T_CANNON, 2, 1}, {T_DUCK, 2, 3}, {T_PLANE, 0, 2}, {T_DUCK, 3, 2}, {T_PLANE, 2, 3}, {T_BOOM, 2, 1}, {T_DUCK, 4, 2}, {T_DUCK, 2, 4}, {T_PLANE, 4, 2}, {T_PLANE, 2, 4}, {T_REX, 3, 2}}, true});
+    for (int t = 0; t < T_COUNT; t++) if (t != T_BOOM && t != T_LEMON && t != T_TIMMY) { v.push_back({TD[t].name, {{t, 0, 0}, {t, 2, 1}, {t, 2, 3}, {t, 3, 2}, {t, 2, 4}, {t, 4, 2}}, true}); }
+    return v;
+}
+static bool bestSpot(int type, float& bx, float& by) {
+    float lane[2] = {1, 1};  // with two lanes, favour the one that has less spent on it
+    if (G.nPath > 1) { float c[2] = {1, 1}; for (auto& t : G.tw) if (t.alive && t.s.range < 1000) for (int k = 0; k < 2; k++) for (size_t i = 0; i < G.path[k].x.size(); i += 8) if (len2(G.path[k].x[i] - t.x, G.path[k].y[i] - t.y) < t.s.range * t.s.range) c[k] += t.spent; for (int k = 0; k < 2; k++) lane[k] = tclamp(2 * c[1 - k] / (c[0] + c[1]), 0.2f, 1.8f); }
+    Tower q; q.type = type; St s = baseStats(q); float best = -1e9f; bool far = s.range > 1000 || type == T_LEMON;
+    for (float y = 24; y < 700; y += 17) for (float x = 24; x < 980; x += 17) {
+        if (!canPlace(type, x, y)) continue; float v = 0;
+        if (type == T_BOOM) { for (auto& t : G.tw) if (t.alive && len2(t.x - x, t.y - y) < s.range * s.range) v += t.spent; }
+        else if (far) v = tmin(distToPath(x, y), 90.f);
+        else { for (int k = 0; k < G.nPath; k++) for (size_t i = 0; i < G.path[k].x.size(); i += 5) { float f = i * PathLine::STEP / G.path[k].len; if (MD[G.map].tun1 > 0 && f > MD[G.map].tun0 && f < MD[G.map].tun1) continue; if (len2(G.path[k].x[i] - x, G.path[k].y[i] - y) < s.range * s.range) v += (f > 0.93f ? 0.5f : 1) * lane[k]; } for (auto& t : G.tw) if (t.alive && t.type == type && len2(t.x - x, t.y - y) < 60 * 60) v -= 4; }
+        if (v > best) { best = v; bx = x; by = y; }
+    }
+    return best > -1e8f;
+}
+struct BotRun { size_t gi = 0; int cur = -1; int placeFails = 0; bool again = false; };
+// a goal is done; on a two-lane map a toy with sight is bought once more, for the other lane
+static void goalDone(BotRun& r) { bool see = r.cur >= 0 && G.tw[r.cur].s.sight && G.tw[r.cur].type != T_TIMMY; r.cur = -1; if (G.nPath > 1 && see && !r.again) r.again = true; else { r.again = false; r.gi++; } }
+static void botBuy(const Bot& B, BotRun& r) {
+    for (int guard = 0; guard < 60; guard++) {
+        if (r.gi >= B.g.size()) { if (!B.loop) return; r.gi = B.g.size() > 7 ? B.g.size() - 6 : 0; }
+        Goal g = B.g[r.gi]; if (g.type == T_DUCK && MD[G.map].water.empty()) g.type = T_ARMY; if (r.placeFails > 12) return;
+        if (r.cur < 0) {
+            if (g.type == T_TIMMY && timmy()) { r.gi++; continue; }
+            if (G.cash < TD[g.type].cost * DD[G.diff].cost + 5) return; float x, y; if (!bestSpot(g.type, x, y)) { r.gi++; r.placeFails++; continue; } r.cur = placeTower(g.type, x, y); if (r.cur < 0) return; if (g.type == T_TEDDY) G.tw[r.cur].tgt = 3; continue;
+        }
+        Tower& t = G.tw[r.cur]; int p = -1; if (g.a <= 2 && t.up[0] < g.a) p = 0; else if (g.b <= 2 && t.up[1] < g.b) p = 1; else if (t.up[0] < g.a) p = 0; else if (t.up[1] < g.b) p = 1;
+        if (p < 0 || !upAllowed(t, p)) { goalDone(r); continue; } if (!buyUp(r.cur, p)) return;
+    }
+}
+// plays until the cake is gone or the target round is done; returns the last round finished
+static int botPlay(const Bot& B, int map, int diff, int upTo, std::string* trail = 0) {
+    startGame(map, diff); BotRun r; int lastCake = G.cake; double gameTime = 0;
+    while (!G.over && G.round < upTo) {
+        botBuy(B, r); startRound(); float t = 0;
+        while (G.active && t < 400) { step(); t += DT; if ((int)(t * 60) % 60 == 0) { botBuy(B, r); if (G.b.size() > 60) useTantrum(); bool big = false; for (auto& b : G.b) big |= isBlimp(b.type); if (big) { useSugar(); useTantrum(); } } }
+        gameTime += t; if (t >= 400) { if (trail) *trail += fmt(" STUCK r%d (%d balloons)", G.round, (int)G.b.size()); break; }
+        if (G.cake != lastCake) { if (trail && G.cake < lastCake) *trail += fmt(" r%d:-%d", G.round, lastCake - G.cake); lastCake = G.cake; }
+    }
+    if (trail) *trail += fmt(" | cash %.0f, earned %.0f, toys %d, %.0f min", G.cash, G.earned, (int)G.tw.size(), gameTime / 60);
+    return G.over ? G.round - 1 : G.round;
+}
+struct Job { int bot, map, diff; };
+static std::vector<Job> jobs() { std::vector<Job> j; for (int b = 0; b < 4; b++) for (int m = 0; m < NMAPS; m++) for (int d = 0; d < 3; d++) j.push_back({b, m, d}); int n = (int)bots().size(); for (int b = 4; b < n; b++) for (int m : {0, 2, 3}) j.push_back({b, m, 1}); return j; }
+static void runJob(int k) {
+    g_headless = true; Job j = jobs()[k]; auto B = bots(); std::string tr; int want = DD[j.diff].rounds; LARGE_INTEGER a, b, f; QueryPerformanceFrequency(&f); QueryPerformanceCounter(&a);
+    int r = botPlay(B[j.bot], j.map, j.diff, want, &tr); QueryPerformanceCounter(&b); FILE* o = fopen(fmt("obj\\bal_%03d.txt", k).c_str(), "w"); if (!o) return;
+    std::string bs = "-"; if (G.over) for (auto& q : G.b) if (isBoss(q.type)) bs = fmt("%c%.0f%%", "BZIH"[q.type - B_BINGO], 100 * q.hp / q.maxHp);
+    fprintf(o, "%d %d %d %s\n", r >= want && !G.over, G.over ? G.round : r, G.cake, bs.c_str());
+    std::string share; double tot = 1; for (double d : G.dmgBy) tot += d; for (int t = 0; t < T_COUNT; t++) if (G.dmgBy[t] > tot * 0.03) share += fmt(" %s %.0f%%", TD[t].name, 100 * G.dmgBy[t] / tot);
+    fprintf(o, "%-28s %-15s %-6s %s round %2d/%d cake %3d |%s | dmg:%s | %.1fs\n", B[j.bot].name, MD[j.map].name, DD[j.diff].name, r >= want && !G.over ? "WIN " : "LOSE", r, want, G.cake, tr.c_str(), share.c_str(), (double)(b.QuadPart - a.QuadPart) / f.QuadPart); fclose(o);
+}
+static void testBalance() {
+    char me[MAX_PATH]; GetModuleFileNameA(0, me, MAX_PATH); int n = (int)jobs().size(), next = 0; SYSTEM_INFO si; GetSystemInfo(&si); int par = tclamp((int)si.dwNumberOfProcessors - 2, 1, 20); std::vector<HANDLE> run;
+    while (next < n || !run.empty()) {
+        while (next < n && (int)run.size() < par) { std::string c = fmt("\"%s\" --job %d", me, next++); STARTUPINFOA st = {sizeof st}; PROCESS_INFORMATION pi; if (CreateProcessA(0, &c[0], 0, 0, FALSE, CREATE_NO_WINDOW | BELOW_NORMAL_PRIORITY_CLASS, 0, 0, &st, &pi)) { CloseHandle(pi.hThread); run.push_back(pi.hProcess); } }
+        DWORD w = WaitForMultipleObjects((DWORD)run.size(), run.data(), FALSE, 240000); if (w == WAIT_TIMEOUT || w >= run.size()) { for (auto h : run) TerminateProcess(h, 1); break; } CloseHandle(run[w]); run.erase(run.begin() + w);
+    }
+    // summary: W = finished with that much cake, L = died in that round (B Z I H = to which boss, with how much health left)
+    FILE* sm = fopen("test_results\\summary.txt", "w"); auto J = jobs(); auto B = bots(); int lastBot = -1, lastMap = -1;
+    FILE* o = fopen("test_results\\balance.txt", "w"); if (!o || !sm) return; for (int i = 0; i < n; i++) { std::string p = fmt("obj\\bal_%03d.txt", i); FILE* f = fopen(p.c_str(), "r");
+        if (J[i].bot != lastBot) { fprintf(sm, "%s%-24.24s", i ? "\n" : "", B[J[i].bot].name); lastBot = J[i].bot; lastMap = -1; } if (J[i].map != lastMap) { fprintf(sm, " | %.4s", MD[J[i].map].name); lastMap = J[i].map; }
+        if (!f) { fprintf(o, "job %d: no result\n", i); fprintf(sm, " ??"); continue; } int w = 0, rd = 0, ck = 0; char bs[32] = "-"; char b[4096]; if (fgets(b, sizeof b, f)) sscanf(b, "%d %d %d %31s", &w, &rd, &ck, bs); if (i + 1 == n) {} fprintf(sm, w ? " W%d" : " L%d", w ? ck : rd); if (!w && bs[0] != '-') fprintf(sm, "%s", bs); if (i + 1 == n) fprintf(sm, "\n"); while (fgets(b, sizeof b, f)) fputs(b, o); fclose(f); DeleteFileA(p.c_str()); } fclose(o); fclose(sm);
+}
+
+// ---------------------------------------------------------------- pictures
+static void snap(const char* name) { gpuFrame(g_t); writePNG(fmt("test_results\\%s.png", name).c_str(), (const uint8_t*)R.rbMap, R.ext.width, R.ext.height); LOG("%s: %d shapes", name, (int)g_pr.size()); }
+static void frame() { IN.mx = tmax(IN.mx, -500.f); appFrame(1 / 60.0f); }
+static void sheet(int bg) { g_pr.clear(); X = Xf(); box(640, 360, 640, 360, 0, K(bg), K(bg)); }
+static void testShots(int part) {  // 0 screens and toys, 1 and 2 the maps, 3 bosses: separate processes, because the bots play up to each scene
+    fontInit(); gpuInit(0, 0, 1600, 900); g_t = 3.3f; IN.mx = -400; auto B = bots();
+    if (part == 0) {
+    frame(); snap("title"); g_scr = SC_MAPS; frame(); snap("maps"); g_scr = SC_BOOK; for (g_bookTab = 0; g_bookTab < 4; g_bookTab++) { frame(); snap(fmt("book%d", g_bookTab).c_str()); }
+    for (int s = 0; s < 2; s++) {  // every toy: base, then each path at tiers 2, 3 and 4
+        sheet(0x9CB890); for (int i = 0; i < 8 && s * 8 + i < T_COUNT; i++) { int t = s * 8 + i; text(14, 40 + i * 88.f, TD[t].name, 11, K(0x302030)); static const int up[9][2] = {{0, 0}, {1, 0}, {2, 0}, {3, 0}, {4, 0}, {0, 1}, {0, 2}, {0, 3}, {0, 4}}; for (int k = 0; k < 9; k++) { Push p(at(210 + k * 118.f, 48 + i * 88.f, 0, 1.6f)); drawTower(t, up[k][0], up[k][1], -PI / 2, 0, 1.3f, 1 + k, 0, true); if (t == T_PLANE) drawPlane(up[k][0], up[k][1], -PI / 2, 1); } } snap(fmt("toys%d", s).c_str());
+    }
+    sheet(0x88A890); for (int i = 0; i < 10; i++) { for (int k = 0; k < 4; k++) { Push p(at(70 + i * 126.f, 60 + k * 82.f, 0, 1.7f)); drawBalloon(i, k == 1 ? MOD_SNEAKY : k == 2 ? MOD_PATCH : k == 3 ? MOD_TAPED : 0, BD[i].r, (float)i, 2); } } for (int i = 0; i < 8; i++) { Push p(at(90 + i * 158.f, 440)); drawBalloon(B_WHOOPEE + i, 0, BD[B_WHOOPEE + i].r, 1, 2, 1, 4); } for (int i = 0; i < 4; i++) { Push p(at(120 + i * 180.f, 620)); drawBalloon(B_HELIUM, 0, 70, 1, 2, 1, 4 - i); } snap("balloons");
+    sheet(0xFFF0E0); text(30, 30, "ABCDEFGHIJKLMNOPQRSTUVWXYZ", 34, PLUM, -1, 1.2f); text(30, 90, "abcdefghijklmnopqrstuvwxyz", 34, PLUM, -1, 1.2f); text(30, 160, "0123456789 .,!?:'\"-+/()%$*=<>", 34, PLUM, -1, 1.2f); text(30, 230, "The quick brown fox jumps over the lazy dog. Sphinx of black quartz, judge my vow!", 14, PLUM); text(30, 262, "The quick brown fox jumps over the lazy dog. Sphinx of black quartz, judge my vow!", 10.5f, PLUM); text(30, 300, "TIMMY Frosting 128", 80, K(0xFFFFFF), -1, 1.6f, 6); snap("font"); }
+    static const int upto[] = {12, 20, 26, 18, 27, 30}, bt[] = {0, 1, 3, 0, 3, 1}, extra[] = {9, 8, 10, 8, 9, 10};
+    for (int m = 0; m < NMAPS; m++) if (part == 1 + m / 3) { g_headless = true; botPlay(B[bt[m]], m, 0, upto[m]); g_headless = false; G.over = false; G.cake = tmax(G.cake, 60); g_scr = SC_PLAY; g_place = g_sel = -1; g_wantTune = 0; if (!G.active) startRound(); for (int i = 0; i < extra[m] * 60 && G.active; i++) step(); if (m == 1) g_sel = 0; G.wonShown = true; if (m == 2) { IN.mx = 1050; IN.my = 300; } frame(); snap(fmt("map%d", m).c_str()); IN.mx = -400; if (m == 0) { g_place = T_CANNON; IN.mx = 400; IN.my = 270; frame(); snap("placing"); g_place = -1; IN.mx = -400; for (int i = 0; i < (int)G.tw.size(); i++) if (G.tw[i].type == T_TIMMY) g_sel = i; g_pause = true; frame(); snap("pause"); g_pause = false; g_sel = -1; G.over = true; frame(); frame(); snap("over"); } }
+    if (part == 3) for (int k = 0; k < 4; k++) { static const int mp[] = {0, 2, 3, 1}; g_headless = true; botPlay(B[k == 1 ? 3 : k == 2 ? 1 : 0], mp[k], 1, 15 * k + 14); g_headless = false; G.over = false; G.active = false; G.b.clear(); G.pr.clear(); G.cake = 77; G.round = 15 * k + 14; startRound(); G.cash = 5000; G.wonShown = true; g_scr = SC_PLAY; for (int i = 0; i < 60 * 13 && G.active; i++) { step(); bool any = false; for (auto& b : G.b) if (isBoss(b.type)) { any = true; if (b.hp < b.maxHp * 0.7f) i = 99999; } (void)any; } frame(); snap(fmt("boss%d", k).c_str()); }
+    if (part == 3) { G.over = false; G.won = true; G.wonShown = false; frame(); snap("won"); }
+    LOG("most shapes in one frame: %d of %d", g_primPeak, MAXP);
+}
+
+// ---------------------------------------------------------------- sound: numbers plus a picture of every spectrogram, since nobody can listen here
+static void testSound(int part) {  // 0 and 1 the effects, 2 to 6 one tune each
+    noDenormals();
+    static const char* N[] = {"pop", "tink", "pinata", "whoopee", "castle", "scream", "honk", "vanish", "inhale", "skin", "bossdie", "leak", "lose", "win", "dart", "spring", "yoyo", "cannon", "boom", "snow", "glue", "pea", "quack", "plane", "magic", "zap", "fire", "brick", "laser", "stomp", "sling", "tantrum", "sugar", "level", "place", "upgrade", "sell", "click", "no", "start", "round"};
+    g_songDirty = false; const int W = 1640, H = 960; std::vector<uint8_t> px(W * H * 4, 20); auto spec = [&](const std::vector<float>& s, int ox, int oy, int w, int h) {
+        const int F = 1024; for (int x = 0; x < w - 4; x++) { size_t at = (size_t)((s.size() - F) * (double)x / (w - 4)); for (int y = 0; y < h - 4; y++) { float f = 60 * powf(200, 1 - (float)y / (h - 4)), c = 2 * cosf(TAU * f / SR), a = 0, b = 0; for (int i = 0; i < F; i++) { float n = s[at + i] * (0.5f - 0.5f * cosf(TAU * i / F)) + c * a - b; b = a; a = n; } float p = sqrtf(tmax(0.f, a * a + b * b - c * a * b)) / F * 4, v = tclamp((20 * log10f(p + 1e-6f) + 70) / 60, 0.f, 1.f); uint8_t* o = &px[((oy + y) * W + ox + x) * 4]; o[0] = (uint8_t)(255 * tclamp(v * 1.6f, 0.f, 1.f)); o[1] = (uint8_t)(255 * tclamp(v * 1.8f - 0.6f, 0.f, 1.f)); o[2] = (uint8_t)(255 * tclamp(0.25f + v * 0.5f - (v > 0.6f ? (v - 0.6f) : 0), 0.f, 1.f)); } } };
+    if (part < 2) LOG("%-9s %6s %6s %7s %8s", "sound", "peak", "rms", "ms", "bright");
+    for (int id = 0; id < SFX_COUNT; id++) if (part == id / 21) {
+        a_vo.clear(); g_pend.clear(); memset(a_rv, 0, sizeof a_rv); g_volSfx = 0.8f; g_pan = 0; sfxVoices(id, 1); int n = SR * 2; std::vector<float> l(n), r(n); audioRender(l.data(), r.data(), n, false);
+        float pk = 0; double e = 0, zc = 0; int last = 0; for (int i = 0; i < n; i++) { pk = tmax(pk, fabsf(l[i])); if (fabsf(l[i]) > 0.01f) last = i; } for (int i = 1; i <= last; i++) { e += l[i] * l[i]; zc += (l[i] > 0) != (l[i - 1] > 0); } LOG("%-9s %6.2f %6.3f %7.0f %6.0f Hz", N[id], pk, last ? sqrt(e / last) : 0, last * 1000.0 / SR, last ? zc / 2 / (last / (double)SR) : 0); spec(l, 4 + id % 10 * 163, 4 + id / 10 * 160, 160, 156);
+    }
+    if (part < 2) writePNG(fmt("test_results\\sounds%d.png", part).c_str(), px.data(), W, H);
+    for (int t = 0; t < 5; t++) if (part == t + 2) {
+        Song s; songLoad(s, t, 120, 0, 0); LOG("tune %d: %d steps, %d bars of chords x %d = %d %s", t, (int)s.mel.size(), (int)s.root.size(), s.bar, (int)s.root.size() * s.bar, s.mel.size() == s.root.size() * s.bar ? "ok" : "MISMATCH");
+        int clash = 0, tot = 0; for (size_t i = 0; i < s.mel.size(); i++) if (s.mel[i] >= 0 && i % s.bar == 0) { int rt = s.root[i / s.bar % s.root.size()], d = ((s.mel[i] - rt) % 12 + 12) % 12, th = s.minor[i / s.bar % s.root.size()] ? 3 : 4; tot++; if (d != 0 && d != th && d != 7) clash++; } LOG("   downbeats off the chord: %d of %d", clash, tot);
+        a_vo.clear(); g_busy = true; g_volMus = 0.5f; g_wantTune = t; g_wantBpm = t == 4 ? 150.f : 120.f; g_wantLead = 0; g_wantKey = 0; g_songDirty = true; int n = SR * 34; std::vector<float> l(n), r(n); for (int i = 0; i < n; i += 1024) audioRender(&l[i], &r[i], tmin(1024, n - i)); float pk = 0; double e = 0; for (float v : l) { pk = tmax(pk, fabsf(v)); e += v * v; } LOG("   peak %.2f rms %.3f", pk, sqrt(e / n)); spec(l, 4, 4, W - 8, 186);
+        writePNG(fmt("test_results\\music%d.png", t).c_str(), px.data(), W, 194);
+    }
+}
+static void runTests(const char* what) {
+    if (strchr(what, '+')) {  // several at once: each test gets its own process, all started together
+        char me[MAX_PATH]; GetModuleFileNameA(0, me, MAX_PATH); std::vector<HANDLE> hs; std::string w = what; size_t p = 0;
+        while (p < w.size()) { size_t e = w.find('+', p); if (e == std::string::npos) e = w.size(); std::string c = fmt("\"%s\" --test %s", me, w.substr(p, e - p).c_str()); p = e + 1; STARTUPINFOA st = {sizeof st}; PROCESS_INFORMATION pi; if (CreateProcessA(0, &c[0], 0, 0, FALSE, BELOW_NORMAL_PRIORITY_CLASS, 0, 0, &st, &pi)) { CloseHandle(pi.hThread); hs.push_back(pi.hProcess); } }
+        if (!hs.empty()) WaitForMultipleObjects((DWORD)hs.size(), hs.data(), TRUE, 300000); return;
+    }
+    CreateDirectoryA("test_results", 0); g_log = fopen(fmt("test_results\\log_%s.txt", what).c_str(), "w"); g_dir = "";
+    double t0 = nowSec(); if (const char* p = strstr(what, "shots")) testShots(tclamp(p[5] - '0', 0, 3)); if (const char* p = strstr(what, "sound")) testSound(tclamp(p[5] - '0', 0, 6)); if (strstr(what, "balance")) testBalance(); LOG("done in %.1f s", nowSec() - t0); if (g_log) fclose(g_log);
+}
