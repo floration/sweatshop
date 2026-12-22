@@ -68,6 +68,13 @@ MOONS    Crater-pocked moons (about 6.5 m radius) floating far apart under the s
          up off your feet, steered toward where you look with wasd) to hop to another moon. Fuel
          refills on the ground (and slowly adrift in open space). Throwing knives only, and one kills;
          knives curve in a moon's pull and stick in its surface.
+PUNCHBOWL  A small island (13 m radius) in a pool of glowing green acid, deep purple fog under a deep
+         blue sky. Everyone starts in a tight ring with their backs to each other. Your weapon is a
+         boxing glove floating by your shoulder: it flies 13 m out, knocks whoever it hits a long way,
+         and has to come back before you can punch or block again. Hold block and the glove goes up in
+         front of you: punches from the front half don't move you (from behind they do), and you
+         walk slower. No health: only the acid kills, and whoever hit you last gets the kill.
+         The AFR-32 palette pull is off here, because that palette has no purple.
 
 CAPTURE THE FLAG  (menu: "capture the flag < class >", left/right picks your class. Bots only, offline)
          Murk's map, 4 v 4: green (you and three bots) against red (four bots). No instagib here:
@@ -98,18 +105,18 @@ CAPTURE THE FLAG  (menu: "capture the flag < class >", left/right picks your cla
          Rockets, grenades and drones: 200 on a direct hit, otherwise 100 falling to 0 at the edge of
          the blast. Your own blasts hurt you half as much. No friendly fire. Lightning, drones, acid
          and wire are still out there; health creeps back after 4 s without being hurt.
-Spawns: in every game but POPLOT players start as far apart as the map allows, counting the wrap-around
+Spawns: in every game but POPLOT and PUNCHBOWL players start as far apart as the map allows, counting the wrap-around
 (Murk's map and Potark's cube loop, so the spots are a lattice spread over the whole loop, not a ring).
 In MURK there's no barbed wire, stakes or acid within 14 m of any start, and nothing solid within 4 m.
 In SKIIBAL each skier's lane is swept clear for 75 m down the hill, and you drop in already doing 14 m/s.
 The title screen and lobby: a flat snowfield under black fog, snow falling, and all eight players
 on their backs in a ring, heads to the middle, making snow angels at their own speeds.
-All seven games use the same bodies, ragdolls, gibs and blood (in Potark the dead float).
+All eight games use the same bodies, ragdolls, gibs and blood (in Potark the dead float).
 
 CONTROLS
 --------
 Everywhere: esc menu, tab stars, F1 debug panel, F11 fullscreen, F12 screenshot, F4 fps.
-Command line: --solo --mode poplot (or murk, potark, skiibal, spires, freight, moons) plays only that game
+Command line: --solo --mode poplot (or murk, potark, skiibal, spires, freight, moons, punchbowl) plays only that game
 with bots; add --auto to let a bot play you, --shotevery 600 to save a .bmp every 600 frames.
 In the lobby, the host presses ENTER to start the party.
 When you die you get a couple of seconds of datamoshed death cam (riding your ragdoll's head, through a
@@ -132,6 +139,8 @@ POPLOT   wasd move, shift run, space jump, hold left to fire the SMG, r reload.
 SPIRES   wasd move, space jump (again in the air to double jump), shift ski, left fire (hold to keep firing).
 MOONS    mouse look, wasd walk round your moon, shift run, hold space jetpack (wasd steers it),
          left throw a knife (hold to keep throwing).
+PUNCHBOWL  wasd move, shift run, space jump, c crouch, left punch, hold right to block (only while the
+         glove is home; the line under the crosshair is full when it is).
 CTF      as murk, plus: 1 / 2 (or q, wheel) the class's two weapons, G grenade, hold space jetpack
          (soldier), space leap (tank), shift ski and e grapple (scout only). N opens the loadout panel
          (a green CRT terminal with the class spinning on a turntable, a blurb, stat bars and its
@@ -149,7 +158,7 @@ with bots, round after round, for testing.
 
 DEBUG PANEL (F1)
 ----------------
-A yellow box with every number in the game, in pages: PARTY, MURK, POTARK, SKIIBAL, SPIRES, FREIGHT, POPLOT, MOONS.
+A yellow box with every number in the game, in pages: PARTY, MURK, POTARK, SKIIBAL, SPIRES, FREIGHT, POPLOT, MOONS, PUNCHBOWL.
 Bot testing (PARTY page): "bots hold fire" (1 = bots never shoot, set by the host),
 "bot markers" (1 = a diamond in each bot's colour over every live bot, with its distance,
 pinned to the screen edge when it's off screen). K kills every live bot (host or solo only).
@@ -174,7 +183,7 @@ compiles the shaders with glslc from the Vulkan SDK if one is installed (the SPI
 so you don't need it), builds multiplayer64.exe and copies it to multiplayer64_prebuilt.exe.
 No libraries: Win32, winsock, waveOut and vulkan-1.dll loaded at runtime. The Vulkan headers are in vkheaders/.
 The engine is murk's (src/render.h, scene.h, game.h); src/modes.inl holds the rounds, POTARK and SKIIBAL,
-and src/tune.h is the debug panel's table.
+src/fist.inl is PUNCHBOWL, and src/tune.h is the debug panel's table.
 The HUD font is an LCD face in two weights (fonts/lcd_normal.ttf, fonts/lcd_bold.ttf; bold for headings), baked into
 src/font_lcd_normal.inc and src/font_lcd_bold.inc by build.bat and rasterised sharp at each size the first time it's used
 (delete that file to rebake it). The exe is linked in obj/ first, so a copy of the game left running

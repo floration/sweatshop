@@ -2,4 +2,9 @@
 #extension GL_GOOGLE_include_directive : enable
 #include "common.glsl"
 layout(location=0) in vec3 dir; layout(location=0) out vec4 o;
-void main() { vec3 d = normalize(dir); if (thermal()) { float n = vnoise(d.xz/(abs(d.y)+0.3)*3.0, 256, 7); o = vec4(vec3(0.05 + 0.03*n + 0.05*exp(-abs(d.y)*6.0)), 1); } else o = vec4(skyCol(d), 1); }
+void main() { vec3 d = normalize(dir);
+    if (tox() && !thermal()) {   // deep blue, the purple fog rising up into it from the horizon
+        vec2 q = d.xz/(max(d.y, 0.0) + 0.25)*2.0 + vec2(v.cam.w*0.010, v.cam.w*0.006); float n = vnoise(q, 256, 91)*0.65 + vnoise(q*2.4, 256, 92)*0.35;
+        vec3 blue = mix(vec3(0.030, 0.075, 0.420), vec3(0.012, 0.030, 0.230), smoothstep(0.25, 0.95, d.y)) * (0.85 + 0.3*n);
+        o = vec4(mix(skyCol(d), blue, smoothstep(0.03, 0.34, d.y + (n - 0.5)*0.10)), 1); return; }
+    if (thermal()) { float n = vnoise(d.xz/(abs(d.y)+0.3)*3.0, 256, 7); o = vec4(vec3(0.05 + 0.03*n + 0.05*exp(-abs(d.y)*6.0)), 1); } else o = vec4(skyCol(d), 1); }

@@ -17,6 +17,22 @@ void main() {
         vec3 c = mix(rock, lav, smoothstep(0.46, 0.58, h));
         o = vec4(mix(c, skyCol(rel/d), fogAmt(rel, 1.0) * 0.85), 1); return;
     }
+    if (tox()) {   // punchbowl: the acid (flat at y = 0) and the island standing in it
+        float y = v.cam.y + rel.y, tt = v.cam.w;
+        if (y < 0.02) {
+            vec2 q = wxz + vec2(vnoise(wxz*0.35 + tt*0.10, 256, 41), vnoise(wxz*0.35 - tt*0.08, 256, 42))*3.0;
+            float a = vnoise(q*0.5 + vec2(tt*0.10, -tt*0.06), 256, 43)*0.6 + vnoise(q*1.7 - vec2(tt*0.16, tt*0.12), 512, 44)*0.4, vein = 1.0 - smoothstep(0.0, 0.07, abs(a - 0.5));
+            vec3 c = mix(vec3(0.06, 0.34, 0.03), vec3(0.28, 0.80, 0.08), smoothstep(0.25, 0.75, a)) + vec3(0.30, 0.55, 0.10)*vein*0.55;
+            float shore = smoothstep(-0.75, -0.02, heightAt(wxz) + (vnoise(wxz*2.0 + tt*0.35, 512, 45) - 0.5)*0.35); c = mix(c, vec3(0.78, 1.05, 0.38), shore*(0.65 + 0.15*sin(tt*2.0 + wxz.x + wxz.y)));   // froth where it eats at the shore
+            float gz = pow(1.0 - clamp(-rel.y/d, 0.0, 1.0), 4.0); c = mix(c, skyCol(rel/d)*1.4, gz*0.30);
+            o = vec4(mix(c, skyCol(rel/d), fogAmt(rel, 1.15)), 1); return;
+        }
+        vec3 dirt = mix(vec3(0.19, 0.15, 0.19), vec3(0.33, 0.28, 0.31), big*0.4 + med*0.6), moss = vec3(0.20, 0.27, 0.11);
+        vec3 c = mix(dirt, moss, smoothstep(0.52, 0.72, med*0.6 + big*0.4)*step(0.8, n.y)*0.8) * (0.66 + 0.36*tex + 0.24*tex2);
+        c = mix(c, vec3(0.12, 0.10, 0.13)*(0.7 + 0.6*tex), smoothstep(0.88, 0.70, n.y));   // bare rock down the sides
+        c *= daylight(n); c += c*lights(rel, n)*4.0; c += vec3(0.10, 0.42, 0.04)*smoothstep(1.1, 0.0, y)*(0.75 + 0.4*tex2);   // stained and lit by the acid
+        o = vec4(mix(c, skyCol(rel/d), fogAmt(rel, 1.0)), 1); return;
+    }
     if (desert()) {   // freight: the desert going by under the train. Everything is sampled where the ground was, so it all slides toward +z
         float sc = mod(v.cam.w * TRAIN_SPEED, WORLD); vec2 q = wxz - vec2(0.0, sc); float dx = abs(q.x - TRAIN_X);
         float b1 = vnoise(q/8.0, 64, 21), b2 = vnoise(q/2.0, 256, 22), b3 = vnoise(q, 512, 23);

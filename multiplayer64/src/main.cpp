@@ -117,7 +117,7 @@ static void updateMenu() {
     }
     A.volume = cfg.volume / 100.0f; if (g_sel >= n) g_sel = 0;
     for (int i = 0; i < n; i++) { bool on = i == g_sel; if (on) u.rect(x - 8 * k, y + i * lh + 1, 3.0f * k, 5.0f * k, LAMP); u.text(x, y + i * lh, it[i], on ? BONE : ASH, k); }
-    if (g_page == 0) { float yy = H - 50 * k; u.text(x, yy, "free for all, no respawns. anything that hurts you kills you. 9 stars wins the match.", fade(ASH, .8f), k); u.text(x, yy + 10 * k, "the games: MURK (acid hills), POTARK (rails in a looping cube), SKIIBAL (endless slope), SPIRES (towers and grenades), FREIGHT (bats on a train), POPLOT (balloons), MOONS (knives on tiny worlds). CAPTURE THE FLAG: 4v4 with bots on murk, pick a class with left/right", fade(ASH, .8f), k); u.text(x, yy + 20 * k, "tab scores   f1 debug panel   f11 window   esc menu", fade(ASH, .8f), k); }
+    if (g_page == 0) { float yy = H - 50 * k; u.text(x, yy, "free for all, no respawns. anything that hurts you kills you. 9 stars wins the match.", fade(ASH, .8f), k); u.text(x, yy + 10 * k, "the games: MURK (acid hills), POTARK (rails in a looping cube), SKIIBAL (endless slope), SPIRES (towers and grenades), FREIGHT (bats on a train), POPLOT (balloons), MOONS (knives on tiny worlds), PUNCHBOWL (boxing gloves over acid). CAPTURE THE FLAG: 4v4 with bots on murk, pick a class with left/right", fade(ASH, .8f), k); u.text(x, yy + 20 * k, "tab scores   f1 debug panel   f11 window   esc menu", fade(ASH, .8f), k); }
     if (g_page == 2) u.text(x, y + n * lh + 10 * k, "fog, vertex jitter and the AFR-32 palette pull apply in every game", fade(ASH, .7f), k);
     if (G.statusT > 0) u.text(x, y + n * lh + 22 * k, G.status, AMBER, k);
 }
@@ -133,10 +133,10 @@ static void panel() {
         if (g_hit[VK_BACK] && !locked) { p.v = p.def; changed = true; } }
     if (g_hit[VK_F3]) { for (int i = 0; i < T_COUNT; i++) if (!(client && P[i].net)) P[i].v = P[i].def; changed = true; G.say("debug: everything back to default"); }
     if (changed) saveTune();
-    float w = 236.0f * k, lh = 10.0f * k, x = R.W - w - 10 * k, y = 10.0f * k, h = (n + 4) * lh + 8 * k; Col Y = C(1, .85f, .2f, 1);
+    float w = 236.0f * k, lh = 10.0f * k, x = R.W - w - 10 * k, y = 10.0f * k, h = (n + 5) * lh + 8 * k; Col Y = C(1, .85f, .2f, 1);
     u.rect(x, y, w, h, C(0, 0, 0, .72f)); u.rect(x, y, w, (float)k, Y); u.rect(x, y + h - k, w, (float)k, Y); u.rect(x, y, (float)k, h, Y); u.rect(x + w - k, y, (float)k, h, Y);
     float tx = x + 6 * k, ty = y + 5 * k; u.text(tx, ty, "DEBUG  F1 hide  F3 reset all", Y, k); ty += lh;
-    { float gx = tx; for (int g = 0; g < G_COUNT; g++) { char b[24]; snprintf(b, 24, g == g_pgrp ? "[%s]" : "%s", GROUP_NAME[g]); u.text(gx, ty, b, g == g_pgrp ? BONE : fade(ASH, .7f), k); gx += Ui::width(b, k) + 6 * k; } } ty += lh + 2 * k;
+    { float gx = tx; for (int g = 0; g < G_COUNT; g++) { char b[24]; snprintf(b, 24, g == g_pgrp ? "[%s]" : "%s", GROUP_NAME[g]); if (gx > tx && gx + Ui::width(b, k) > x + w - 4 * k) { gx = tx; ty += lh; } u.text(gx, ty, b, g == g_pgrp ? BONE : fade(ASH, .7f), k); gx += Ui::width(b, k) + 6 * k; } } ty += lh + 2 * k;
     for (int j = 0; j < n; j++) { const Param& p = P[ids[j]]; bool on = j == g_psel, locked = client && p.net; char v[32]; snprintf(v, 32, p.fmt, p.v); Col c = locked ? fade(ASH, .6f) : on ? Y : BONE; if (on) u.rect(x + 2 * k, ty - k, w - 4 * k, lh, C(1, .85f, .2f, .12f));
         u.text(tx, ty, p.name, c, k); u.textf(x + w - 6 * k, ty, p.v != p.def ? C(.5f, 1, .6f, 1) : c, k, 2, "%s%s", locked ? "(host) " : "", v); ty += lh; }
     u.text(tx, ty + 2 * k, "up/dn pick  lt/rt adjust  shift x10  ctrl x0.1  bksp reset  [ ] page", fade(ASH, .8f), k);
@@ -160,6 +160,7 @@ static const char* HOWTO[MODE_COUNT][2] = {
     { "wasd move  shift run  space jump (again in the air)  left swing the bat  e grapple", "knock them off the train. the ground is doing 80 km/h: hook it and it drags you off. crates are steps" },
     { "wasd move  shift run  space jump  hold left to fire the smg  r reload", "pop balloons: white 1, red 5, teal 10, the gold one 50. a bullet goes through as many as it meets" },
     { "wasd walk round your moon  shift run  hold space: jetpack (wasd steers it)  left throw knives", "near a moon it pulls you down onto it; out in space, space boosts you forward. one knife kills" },
+    { "wasd move  shift run  space jump  left punch  hold right to block", "the glove has to come back before you can punch or block again. knock them into the acid" },
 };
 
 // READY? FIGHT! - big chunky block letters in glowing amber phosphor (drawn green, run through the amber tube), slammed in, flickering and wobbling, then switched off like an old set
@@ -432,6 +433,10 @@ static void hud(const Player& p, float scopeTan, bool spectating) {
                 float rl = clampf(1 - (p.nextFire - G.now) / tmax(.05f, T(T_O_RATE)), 0, 1), bw = 30.0f * k; u.rect(cx - bw / 2, cy + 14 * k, bw, (float)k, fade(ASH, .3f)); u.rect(cx - bw / 2, cy + 14 * k, bw * rl, (float)k, rl >= 1 ? AMBER : BONE);
                 float fb = 70.0f * k, fx = cx - fb / 2, fy = H - 40 * k; u.rect(fx, fy, fb, 3.0f * k, fade(ASH, .3f)); u.rect(fx, fy, fb * clampf(p.fuel, 0, 1), 3.0f * k, p.fuel < .25f ? (fmodf(g_menuT, .4f) < .2f ? LAMP : fade(LAMP, .5f)) : C(.55f, .85f, 1, 1)); u.textf(cx, fy - 10 * k, fade(ASH, .8f), k, 1, "jetpack");
                 u.textf(W - 14 * k, H - 36 * k, ASH, k, 2, "THROWING KNIVES"); u.textf(cx, H - 22 * k, fade(ASH, .8f), k, 1, "%s   %.0f m/s   %.0f fps", p.grounded ? "on a moon" : p.home >= 0 ? "falling" : "adrift", len(p.vel), g_fps);
+            } else if (md == MODE_FIST) {   // one thin line under the crosshair: full when the glove is home. Blocking puts brackets round the crosshair
+                float rl = p.fistS == 0 ? 1.0f : p.fistS == 1 ? 0.0f : clampf(1 - len(delta(p.fistP, G.eye(p))) / tmax(1.0f, T(T_B_REACH)), 0, 1), bw = 40.0f * k; u.rect(cx - bw / 2, cy + 16 * k, bw, 2.0f * k, fade(ASH, .3f)); u.rect(cx - bw / 2, cy + 16 * k, bw * rl, 2.0f * k, rl >= 1 ? AMBER : BONE);
+                if (p.guard) for (int s = -1; s <= 1; s += 2) { float bx = cx + s * 13 * k; u.rect(bx, cy - 9 * k, (float)k, 18.0f * k, AMBER); u.rect(s > 0 ? bx - 3 * k : bx, cy - 9 * k, 4.0f * k, (float)k, AMBER); u.rect(s > 0 ? bx - 3 * k : bx, cy + 8 * k, 4.0f * k, (float)k, AMBER); }
+                u.textf(cx, H - 22 * k, fade(ASH, .8f), k, 1, "%.0f fps", g_fps);
             } else if (md == MODE_TRAIN) {
                 float rl = clampf(1 - (p.nextFire - G.now) / tmax(.05f, T(T_R_RATE)), 0, 1), bw = 40.0f * k; u.rect(cx - bw / 2, cy + 16 * k, bw, 2.0f * k, fade(ASH, .3f)); u.rect(cx - bw / 2, cy + 16 * k, bw * rl, 2.0f * k, rl >= 1 ? AMBER : BONE);
                 u.textf(W - 14 * k, H - 36 * k, ASH, k, 2, "BASEBALL BAT"); u.textf(cx, H - 22 * k, fade(ASH, .8f), k, 1, "80 km/h   %.0f fps", g_fps);
@@ -452,7 +457,7 @@ static void hud(const Player& p, float scopeTan, bool spectating) {
     }
     if (G.hurt > 0 && p.alive && !spectating) { float a = G.hurt * .28f; u.rect(0, 0, W, H, C(.35f, .0f, .0f, a * .35f)); }
     // the kill feed
-    float y = 8.0f * k; for (size_t i = 0; i < G.feed.size(); i++) { Feed& f = G.feed[i]; float a = tmin(1.0f, 7 - f.age); bool who = f.weapon < C_LIGHTNING || f.weapon == C_RAIL || f.weapon >= C_KNIFE || ((f.weapon == C_GREN || f.weapon == C_ROCKET || f.weapon == C_TRAIN || f.weapon == C_LIGHTNING || f.weapon == C_DRONE) && strcmp(f.a, "?") && strcmp(f.a, f.b)); const char* how = CAUSE_NAME[f.weapon < C_COUNT ? f.weapon : 0]; char d[48]; if (f.weapon < C_LIGHTNING) snprintf(d, 48, "%s %.0fm", how, f.dist); else snprintf(d, 48, "%s", how); float x = W - 12 * k; if (g_panel) x = W - 260.0f * k;
+    float y = 8.0f * k; for (size_t i = 0; i < G.feed.size(); i++) { Feed& f = G.feed[i]; float a = tmin(1.0f, 7 - f.age); bool who = f.weapon < C_LIGHTNING || f.weapon == C_RAIL || f.weapon >= C_KNIFE || ((f.weapon == C_GREN || f.weapon == C_ROCKET || f.weapon == C_TRAIN || f.weapon == C_ACID || f.weapon == C_LIGHTNING || f.weapon == C_DRONE) && strcmp(f.a, "?") && strcmp(f.a, f.b)); const char* how = CAUSE_NAME[f.weapon < C_COUNT ? f.weapon : 0]; char d[48]; if (f.weapon < C_LIGHTNING) snprintf(d, 48, "%s %.0fm", how, f.dist); else snprintf(d, 48, "%s", how); float x = W - 12 * k; if (g_panel) x = W - 260.0f * k;
         u.textf(x, y, fade(f.mine ? AMBER : BONE, a), k, 2, "%s", f.b); x -= Ui::width(f.b, k) + 8 * k; u.textf(x, y, fade(ASH, a * .8f), k, 2, "%s", d); x -= Ui::width(d, k) + 8 * k; if (who) u.textf(x, y, fade(f.mine ? AMBER : BONE, a), k, 2, "%s", f.a); y += 11 * k; }
     // the round
     if (G.ctf) { ctfHud(u, p, k, W, H, p.alive && !spectating);
@@ -497,7 +502,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR, int) {
     while (!g_quit) {
         memset(g_hit, 0, sizeof g_hit); g_mbHit[0] = g_mbHit[1] = false; g_typedN = 0; g_wheel = 0; g_mx = g_my = 0; MSG m; while (PeekMessageA(&m, 0, 0, 0, PM_REMOVE)) { if (m.message == WM_QUIT) g_quit = true; TranslateMessage(&m); DispatchMessageA(&m); }
         if (g_resized) { g_resized = false; R.dirty = true; } QueryPerformanceCounter(&t1); double el = (double)(t1.QuadPart - t0.QuadPart) / fq.QuadPart; t0 = t1; run += el; acc += el; accN++; if (acc > .5) { g_fps = (float)(accN / acc); acc = 0; accN = 0; } float dt = clampf((float)el, .0001f, .05f); g_menuT += dt;
-        if (g_hit[VK_F11]) { cfg.fullscreen ^= 1; setFullscreen(cfg.fullscreen != 0); saveCfg(); } if (g_hit[VK_F4]) g_stats = !g_stats; if (g_hit[VK_F1]) { g_panel = !g_panel; if (g_panel) { g_pgrp = G.rstate == RS_LOBBY || !G.active ? G_ALL : G.mode == MODE_MURK ? G_MURK : G.mode == MODE_POTARK ? G_POTARK : G.mode == MODE_TOWER ? G_TOWER : G.mode == MODE_TRAIN ? G_TRAIN : G.mode == MODE_LOT ? G_LOT : G.mode == MODE_MOON ? G_MOON : G_SKI; g_psel = 0; } }
+        if (g_hit[VK_F11]) { cfg.fullscreen ^= 1; setFullscreen(cfg.fullscreen != 0); saveCfg(); } if (g_hit[VK_F4]) g_stats = !g_stats; if (g_hit[VK_F1]) { g_panel = !g_panel; if (g_panel) { g_pgrp = G.rstate == RS_LOBBY || !G.active ? G_ALL : G.mode == MODE_MURK ? G_MURK : G.mode == MODE_POTARK ? G_POTARK : G.mode == MODE_TOWER ? G_TOWER : G.mode == MODE_TRAIN ? G_TRAIN : G.mode == MODE_LOT ? G_LOT : G.mode == MODE_MOON ? G_MOON : G.mode == MODE_FIST ? G_FIST : G_SKI; g_psel = 0; } }
         if (!wasActive && G.active) { g_menu = false; g_page = 0; g_edit = -1; g_black = 1; }
         if (wasActive && !G.active) { g_menu = true; g_page = 0; g_sel = 0; G.clearMatch(); G.mode = MODE_MURK; G.slope = 0; G.orbs.clear(); G.rstate = RS_LOBBY; G.menuWorld(); }
         wasActive = G.active; if (!G.active) g_menu = true; bool play = G.active && !g_menu;
@@ -513,7 +518,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR, int) {
             if (!g_specFps) { float kk = 0.0011f * cfg.sens; g_orbY = wrapAngle(g_orbY + g_mx * kk); g_orbP = clampf(g_orbP - g_my * kk, -1.35f, 1.1f); } }
         Cmd c; memset(&c, 0, sizeof c); if (me.alive && !g_wasAlive) { g_yaw = me.yaw; g_pitch = 0; g_stance = 0; g_weapon = W_RIFLE; g_scopeOn = false; g_black = .6f; } g_wasAlive = G.active && me.alive;
         if (play && me.alive) {
-            if (cfg.toggleScope) { if (g_mbHit[1]) g_scopeOn = !g_scopeOn; } else g_scopeOn = g_mb[1];
+            if (cfg.toggleScope && G.mode != MODE_FIST) {   /* a block is always held, never toggled */ if (g_mbHit[1]) g_scopeOn = !g_scopeOn; } else g_scopeOn = g_mb[1];
             if (G.mode == MODE_MOON) {
                 float kk = 0.0011f * cfg.sens; c.dyaw = g_mx * kk; c.dpitch = -g_my * kk;
                 c.fwd = (float)(g_key['W'] - g_key['S']); c.side = (float)(g_key['D'] - g_key['A']); c.up = g_key[VK_SPACE] ? 1.0f : 0.0f; c.sprint = g_key[VK_SHIFT]; c.fire = g_mb[0] || g_mbHit[0];
@@ -526,7 +531,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR, int) {
                 if (g_wheel && me.scoped) g_zoomI = (int)clampf((float)g_zoomI + (g_wheel > 0 ? 1 : -1), 0, 3); if (g_hit['T']) cfg.palette = (cfg.palette + 1) % 3; if (g_hit['V']) cfg.scopeSide ^= 1;
             } else {
                 float kk = 0.0011f * cfg.sens * (me.scoped ? 1 / tmax(1.0f, g_zoomT * .62f) : me.aiming ? .8f : 1.0f); g_yaw += g_mx * kk; g_pitch = clampf(g_pitch - g_my * kk, -1.5f, 1.5f);
-                c.fwd = (float)(g_key['W'] - g_key['S']); c.side = (float)(g_key['D'] - g_key['A']); c.sprint = g_key[VK_SHIFT] && (me.scoped || G.mode == MODE_TRAIN || G.mode == MODE_LOT); c.ski = g_key[VK_SHIFT]; c.hook = g_key['E'] && TB(T_M_ROPE); c.reel = g_key[VK_SPACE] && me.hooked; if (c.ski && g_stance) g_stance = 0; if (g_hit['C'] || g_hit[VK_CONTROL]) g_stance = g_stance == 1 ? 0 : 1; if (g_hit['Z'] || g_hit['X']) g_stance = g_stance == 2 ? 0 : 2; if (g_hit[VK_SPACE]) { g_stance = 0; if (!me.hooked) c.jump = true; } c.fire = g_mb[0] || g_mbHit[0]; c.scope = g_scopeOn; c.reload = g_hit['R']; c.jumpHeld = g_key[VK_SPACE]; c.gren = g_hit['G'];   // freight: shift runs (there's nothing to ski on). ctf: hold space for the soldier's jetpack, G throws a grenade
+                c.fwd = (float)(g_key['W'] - g_key['S']); c.side = (float)(g_key['D'] - g_key['A']); c.sprint = g_key[VK_SHIFT] && (me.scoped || G.mode == MODE_TRAIN || G.mode == MODE_LOT || G.mode == MODE_FIST); c.ski = g_key[VK_SHIFT]; c.hook = g_key['E'] && TB(T_M_ROPE); c.reel = g_key[VK_SPACE] && me.hooked; if (c.ski && g_stance) g_stance = 0; if (g_hit['C'] || g_hit[VK_CONTROL]) g_stance = g_stance == 1 ? 0 : 1; if (g_hit['Z'] || g_hit['X']) g_stance = g_stance == 2 ? 0 : 2; if (g_hit[VK_SPACE]) { g_stance = 0; if (!me.hooked) c.jump = true; } c.fire = g_mb[0] || g_mbHit[0]; c.scope = g_scopeOn; c.reload = g_hit['R']; c.jumpHeld = g_key[VK_SPACE]; c.gren = g_hit['G'];   // freight: shift runs (there's nothing to ski on). ctf: hold space for the soldier's jetpack, G throws a grenade
                 if (g_hit['1']) g_weapon = 0; if (g_hit['2']) g_weapon = 1; if (g_hit['Q']) g_weapon ^= 1; if (g_wheel) { if (me.scoped) g_zoomI = (int)clampf((float)g_zoomI + (g_wheel > 0 ? 1 : -1), 0, 3); else g_weapon ^= 1; } if (g_hit['T']) cfg.palette = (cfg.palette + 1) % 3; if (g_hit['V']) cfg.scopeSide ^= 1;
             }
         }
@@ -556,11 +561,12 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR, int) {
         g_cubeL = cube ? G.cubeL : 0; g_tilt = md == MODE_SKI ? G.slope : 0; g_billTrees = md == MODE_SKI; g_fogStart = (float)cfg.fogStart;
         F.map = cube ? 2 : G.world.map; F.tilt = g_tilt; F.noTerrain = cube; F.jitter = (float)cfg.jitter; F.fogStart = g_fogStart; F.palette = cfg.palette; F.sky = G.envFlash;
         { float pp[8] = { (float)cfg.pDepth, (float)cfg.pGrad, (float)cfg.pDither, (float)cfg.pCell, cfg.pContrast / 100.0f, cfg.pBright / 100.0f, (float)cfg.pPoster, 0 }; memcpy(F.post, pp, sizeof pp); g_ropeGap = cfg.ropeGap / 100.0f; }
-        g_fogD = (md == MODE_MURK ? T(T_M_FOG) : md == MODE_MOON ? T(T_O_FOG) : cube ? T(T_P_FOG) : md == MODE_TOWER ? T(T_T_FOG) : md == MODE_TRAIN ? T(T_R_FOG) : md == MODE_LOT ? T(T_L_FOG) : T(T_S_FOG)) * cfg.fogPct / 100.0f; g_far = tmax(78.0f, g_fogD * 2.8f + cfg.fogStart); g_gl = md == MODE_TOWER; g_rpg = md == MODE_SKI; g_bat = md == MODE_TRAIN; g_knife = md == MODE_MOON;
+        g_fogD = (md == MODE_MURK ? T(T_M_FOG) : md == MODE_MOON ? T(T_O_FOG) : cube ? T(T_P_FOG) : md == MODE_TOWER ? T(T_T_FOG) : md == MODE_TRAIN ? T(T_R_FOG) : md == MODE_LOT ? T(T_L_FOG) : md == MODE_FIST ? T(T_B_FOG) : T(T_S_FOG)) * cfg.fogPct / 100.0f; g_far = tmax(78.0f, g_fogD * 2.8f + cfg.fogStart); g_gl = md == MODE_TOWER; g_rpg = md == MODE_SKI; g_bat = md == MODE_TRAIN; g_knife = md == MODE_MOON;
         g_lot = G.active && md == MODE_LOT; if (g_lot) F.map = 6;   // poplot: the parking lot
         g_hell = G.active && md == MODE_TOWER; if (g_hell) { F.map = 4; g_hellC = G.towerC; g_hellR = G.towerR; }   // spires is hell
         g_desert = G.active && md == MODE_TRAIN; if (g_desert) { F.map = 5; if (G.my().alive && G.my().grounded) G.shake = tmax(G.shake, .06f); }   // freight: the desert, and the car rumbling under your feet
-        F.death = cfg.palPull / 100.0f;                                                                          // the AFR-32 pull (the post shader's spare slot)
+        g_fist = G.active && md == MODE_FIST; if (g_fist) F.map = 7;   // punchbowl: the acid pool
+        F.death = g_fist ? 0 : cfg.palPull / 100.0f;   // the AFR-32 pull (the post shader's spare slot). The palette has no purple, so punchbowl goes without: its fog would turn brown
         F.zap = G.active && md == MODE_MURK ? G.zap : 0.0f;   // lightning about to land near you
         F.mosh = G.active && G.rstate == RS_INTRO && G.rT <= T(T_STATIC) + .02f && G.rT > .06f ? 3.0f : 0.0f;                  // TV static between games (2 + strength; 0..1 is the death datamosh)
 
@@ -595,6 +601,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR, int) {
                     const vec3* follow = 0; for (size_t q = G.corpses.size(); q-- > 0;) if (G.corpses[q].who == G.me && G.corpses[q].rag.on) { follow = &G.corpses[q].rag.p[2]; break; }
                     if (!follow) for (size_t q = G.gibs.size(); q-- > 0;) if (G.gibs[q].who == G.me && G.gibs[q].mesh == M_SKULL) { follow = &G.gibs[q].p; break; }
                     if (follow) { vec3 tgt = *follow + V(0, .45f, 0); float ft = clampf(me.deadT / .25f, 0, 1); cam = cam + delta(tgt, cam) * ft; } else cam.y = lerpf(cam.y, gy + .24f, t);
+                    if (md == MODE_FIST) cam.y = tmax(cam.y, .3f);   /* the body sinks, the camera stays on the surface */
                     roll = t * .9f; pit = lerpf(pit, .12f, t); cam = canon(cam);
                 } else if (!spectating) {
                     cam = G.eye(me); yaw = me.yaw; pit = me.pitch; static float skiRoll, skiDip; float hsp = sqrtf(me.vel.x * me.vel.x + me.vel.z * me.vel.z);
@@ -610,7 +617,8 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR, int) {
                 lastCam = cam;
                 static float pz; pz = damp(pz, !spectating && me.aiming ? 1.0f : 0.0f, 14, dt); float zm = 1 - .18f * pz; buildView(F.view[0], cam, yaw, pit, roll, tx * zm, ty * zm, false); F.view[1] = F.view[0]; F.flash = 0; for (size_t i = 0; i < G.flashes.size(); i++) { float d = len(G.dlt(G.flashes[i].p, cam)); if (d < 3) F.flash = tmax(F.flash, expf(-G.flashes[i].age * 35)); }
                 if (!spectating && me.scoped && g_scopeF > .7f) { F.scope = true; F.scopeX = R.W * (cfg.scopeSide ? .73f : .5f); F.scopeY = R.H * (cfg.scopeSide ? .47f : .5f); sct = R.SR * ty / (R.H * .5f) / g_zoom; vec3 sw = G.autoplay ? V(0, 0, 0) : G.swayOf(me); buildView(F.view[1], G.eye(me), me.yaw + sw.x, me.pitch + sw.y, 0, sct, sct, true); F.snow = tmax(0.0f, 1 - g_scopeF) * 1.5f; }
-                bool eyes = spectating && g_spec >= 0 && g_specFps; g_hideWho = eyes ? g_spec : -1;
+                if (md == MODE_FIST) F.view[0].cam.y = F.view[1].cam.y = tmax(F.view[0].cam.y, .25f);   /* never look from under the acid */
+                bool eyes = spectating && g_spec >= 0 && g_specFps; g_hideWho = eyes ? g_spec : -1; g_handWho = eyes ? g_spec : G.me;
                 S.world(F, G, !spectating || eyes, sct); if (me.alive) S.hands(F, me, cam, g_bobT, g_bobA, g_lagY, g_lagP, g_scopeF, cfg.scopeSide != 0); else if (eyes) S.hands(F, G.pl[g_spec], cam, 0, 0, 0, 0, 0, cfg.scopeSide != 0);
             }
             g_black = tmax(0.0f, g_black - dt * 1.4f); F.black = tmax(F.black, g_black); if (dying) F.black = tmax(F.black, smooth(DEATHCAM - .6f, DEATHCAM, me.deadT));   // the death cam fades out, then spectating fades in
@@ -621,7 +629,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR, int) {
             A.ski = me.alive && md == MODE_SKI && me.grounded ? clampf(len(me.vel) / 25, 0, 1.2f) * .35f : me.alive && me.skiing && me.grounded ? clampf(len(me.vel) / 18, 0, 1.2f) * .35f : md == MODE_TRAIN ? .22f : 0; A.windK = md == MODE_SKI || md == MODE_TRAIN ? 1.8f : cube ? .4f : 1.0f;
         } else {   // title and lobby: a flat snowfield in black fog, all eight making snow angels in a ring, the camera circling slowly overhead
             float t = g_menuT; vec3 C = V(256, 0, 256), cam = C + V(cosf(t * .06f) * 6.5f, 5.2f + sinf(t * .13f) * .6f, sinf(t * .06f) * 6.5f), to = delta(C, cam);
-            F.map = 3; g_bat = g_desert = g_gl = g_rpg = g_hell = g_knife = g_lot = false; g_fogD = 22; g_fogStart = 0; F.fogStart = 0; g_far = 80;
+            F.map = 3; g_bat = g_desert = g_gl = g_rpg = g_hell = g_knife = g_lot = g_fist = false; g_fogD = 22; g_fogStart = 0; F.fogStart = 0; g_far = 80;
             buildView(F.view[0], cam, yawOf(V(to.x, 0, to.z)), atan2f(to.y, sqrtf(to.x * to.x + to.z * to.z)), 0, tx * .85f, ty * .85f, false); F.view[1] = F.view[0]; S.world(F, G, false, 1); S.snowAngels(F, G.world, C, t); g_black = tmax(0.0f, g_black - dt); F.black = g_black;
             A.breath = 0; A.rain = 0; A.ski = A.statik = 0; A.windK = .6f; G.rainAmt = 0;
             if (G.active && !g_menu) hud(me, 1, true);

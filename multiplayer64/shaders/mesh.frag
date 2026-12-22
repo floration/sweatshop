@@ -31,5 +31,6 @@ void main() {
         o = vec4(mix(ec*1.4*(0.8+0.4*a), skyCol(rel/d), fogAmt(rel, v.fog.y)), 1); return; }
     vec3 q = c.rgb * (0.70 + 0.34*a + 0.30*b) * daylight(N); q += c.rgb*lights(rel,N)*4.0; if (c.a > 0.99) q += vec3(0.8,0.16,0.03)*misc.x*misc.x*0.35;
     if (hell()) q = q*vec3(0.95, 0.72, 0.62) + c.rgb*vec3(0.55, 0.13, 0.03)*(0.35 + 0.65*max(0.0, -N.y));   // hell: everything lit red from the lava below
+    if (tox()) q = q*vec3(1.05, 0.98, 1.25) + c.rgb*vec3(0.25, 0.85, 0.12)*(0.25 + 0.75*max(0.0, -N.y));   // punchbowl: the acid's green coming up from under everything
     o = vec4(mix(q, skyCol(rel/d), fogAmt(rel, 1.0)), 1);
 }

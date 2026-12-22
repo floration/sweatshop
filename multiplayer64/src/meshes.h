@@ -354,5 +354,12 @@ struct MeshBuilder {
               for (int q = 0; q < NC; q++) { float g = acosf(clampf(dot(m, cc[q]), -1, 1)) / cr[q]; if (g < .75f) sh = tmin(sh, .34f + g * .08f); else if (g < 1.05f) sh = tmax(sh, .62f); }
               mat(sh, sh, sh * .98f, 0); if (i == 0) tri(a, c, d, m); else if (i == NR - 1) tri(a, b, c, m); else quad(a, b, c, d, m); } }
         end(M_MOON);
+        begin(M_GLOVE);   // punchbowl: a fat boxing glove, about 0.6 m, knuckles toward -z, thumb on the left (it's a right hand). Pale, so the tint is its colour
+        { auto ball = [&](vec3 c, float rx, float ry, float rz) { const int NR = 9, NS = 14; auto P = [&](int i, int j) { float t = PI * i / NR, a = 2 * PI * j / NS; return V(sinf(t) * cosf(a) * rx, cosf(t) * ry, sinf(t) * sinf(a) * rz); };
+              for (int i = 0; i < NR; i++) for (int j = 0; j < NS; j++) { vec3 a = P(i, j), b = P(i, j + 1), q = P(i + 1, j + 1), d = P(i + 1, j), m = a + b + q + d; m = V(m.x / (rx * rx), m.y / (ry * ry), m.z / (rz * rz)); if (i == 0) tri(c + a, c + q, c + d, m); else if (i == NR - 1) tri(c + a, c + b, c + q, m); else quad(c + a, c + b, c + q, c + d, m); } };
+          mat(.92f, .92f, .92f, .3f); ball(V(0, .0f, -.05f), .19f, .17f, .20f); ball(V(0, .055f, -.155f), .175f, .135f, .135f);   // the hand, the padding over the knuckles
+          mat(.80f, .80f, .80f, .3f); ball(V(-.165f, -.02f, -.06f), .065f, .075f, .135f);   // the thumb
+          mat(.86f, .86f, .86f, .3f); cyl(V(0, -.005f, .08f), V(0, -.005f, .27f), .125f, .15f, 14); mat(.28f, .28f, .28f, .3f); cyl(V(0, -.005f, .125f), V(0, -.005f, .165f), .142f, .146f, 14); cyl(V(0, -.005f, .255f), V(0, -.005f, .285f), .158f, .158f, 14); mat(.05f, .05f, .05f, .3f); cyl(V(0, -.005f, .284f), V(0, -.005f, .288f), .13f, .13f, 12); }   // cuff, strap, hem, the hole
+        end(M_GLOVE);
     }
 };

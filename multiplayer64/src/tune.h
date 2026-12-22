@@ -3,12 +3,12 @@
 #pragma once
 #include "base.h"
 
-enum { G_ALL, G_MURK, G_POTARK, G_SKI, G_TOWER, G_TRAIN, G_LOT, G_MOON, G_COUNT };
-static const char* GROUP_NAME[G_COUNT] = { "PARTY", "MURK", "POTARK", "SKIIBAL", "SPIRES", "FREIGHT", "POPLOT", "MOONS" };
+enum { G_ALL, G_MURK, G_POTARK, G_SKI, G_TOWER, G_TRAIN, G_LOT, G_MOON, G_FIST, G_COUNT };
+static const char* GROUP_NAME[G_COUNT] = { "PARTY", "MURK", "POTARK", "SKIIBAL", "SPIRES", "FREIGHT", "POPLOT", "MOONS", "PUNCHBOWL" };
 struct Param { const char* name; float v, def, mn, mx, step; const char* fmt; int grp; bool net; };
 
 enum PId {
-    T_STARS, T_INTRO, T_RESULT, T_STATIC, T_GRACE, T_POOL_MURK, T_POOL_POTARK, T_POOL_SKI, T_POOL_TOWER, T_POOL_TRAIN, T_POOL_LOT, T_POOL_MOON, T_BOTAIM, T_BOTREACT, T_BOTS_PER_ROUND, T_BOT_PEACE, T_BOT_ICONS,
+    T_STARS, T_INTRO, T_RESULT, T_STATIC, T_GRACE, T_POOL_MURK, T_POOL_POTARK, T_POOL_SKI, T_POOL_TOWER, T_POOL_TRAIN, T_POOL_LOT, T_POOL_MOON, T_POOL_FIST, T_BOTAIM, T_BOTREACT, T_BOTS_PER_ROUND, T_BOT_PEACE, T_BOT_ICONS,
     T_M_TIME, T_M_SPEED, T_M_WALK, T_M_GRAV, T_M_JUMP, T_M_FOG, T_M_LIGHT, T_M_LIGHTGAP, T_M_DRONES, T_M_WIRE, T_M_ACID, T_M_POOLS, T_M_ROPE,
     T_P_TIME, T_P_SIZE, T_P_ROCKS, T_P_THRUST, T_P_DRAG, T_P_BOOST, T_P_BOOSTCD, T_P_RELOAD, T_P_RANGE, T_P_TURN, T_P_FOG, T_P_ZOOM, T_P_COPIES,
     T_S_TIME, T_S_SLOPE, T_S_GRAV, T_S_MAX, T_S_GRIP, T_S_CARVE, T_S_TURNMAX, T_S_DRAG, T_S_TUCK, T_S_BRAKE, T_S_JUMPMIN, T_S_JUMPMAX, T_S_CHARGE,
@@ -17,6 +17,7 @@ enum PId {
     T_R_TIME, T_R_RATE, T_R_REACH, T_R_PUSH, T_R_LIFT, T_R_WIND, T_R_FOG,
     T_L_TIME, T_L_RATE, T_L_FOG, T_L_PUSH,
     T_O_TIME, T_O_SIZE, T_O_MOONS, T_O_RADIUS, T_O_GRAV, T_O_REACH, T_O_WALK, T_O_JET, T_O_FUEL, T_O_REFUEL, T_O_KSPEED, T_O_RATE, T_O_FOG,
+    T_B_TIME, T_B_SIZE, T_B_REACH, T_B_SPEED, T_B_BACK, T_B_COOL, T_B_PUSH, T_B_LIFT, T_B_ARC, T_B_WALK, T_B_FOG,
     T_COUNT
 };
 static Param P[T_COUNT] = {
@@ -32,6 +33,7 @@ static Param P[T_COUNT] = {
     { "pool: freight",       1, 1, 0, 1, 1, "%.0f", G_ALL, true },
     { "pool: poplot",        1, 1, 0, 1, 1, "%.0f", G_ALL, true },
     { "pool: moons",         1, 1, 0, 1, 1, "%.0f", G_ALL, true },
+    { "pool: punchbowl",     1, 1, 0, 1, 1, "%.0f", G_ALL, true },
     { "bot aim error x",     3, 3, .2f, 10, .1f, "%.1f", G_ALL, true },
     { "bot reaction x",      2.5f, 2.5f, .2f, 8, .1f, "%.1f", G_ALL, true },
     { "bots (next game)",    7, 7, 0, 7, 1, "%.0f", G_ALL, false },
@@ -127,6 +129,18 @@ static Param P[T_COUNT] = {
     { "knife speed",         30, 30, 5, 120, 1, "%.0f", G_MOON, true },
     { "knife throw s",       .28f, .28f, .05f, 2, .01f, "%.2f", G_MOON, true },
     { "fog distance",        150, 150, 10, 400, 5, "%.0f", G_MOON, true },
+
+    { "time limit s",        90, 90, 20, 900, 10, "%.0f", G_FIST, true },
+    { "island radius (next)", 13, 13, 5, 60, 1, "%.0f", G_FIST, true },
+    { "punch reach",         13, 13, 2, 60, .5f, "%.1f", G_FIST, true },
+    { "punch speed",         38, 38, 5, 120, 1, "%.0f", G_FIST, true },
+    { "glove return speed",  28, 28, 23, 120, 1, "%.0f", G_FIST, true },   // never slower than a body can fly, or it can't catch you up
+    { "punch cooldown s",    .12f, .12f, 0, 3, .02f, "%.2f", G_FIST, true },
+    { "knockback",           14, 14, 0, 40, .5f, "%.1f", G_FIST, true },
+    { "knockback lift",      5.5f, 5.5f, 0, 20, .5f, "%.1f", G_FIST, true },
+    { "block arc (deg)",     180, 180, 20, 360, 10, "%.0f", G_FIST, true },
+    { "blocking walk x",     .6f, .6f, .1f, 1, .05f, "%.2f", G_FIST, true },
+    { "fog distance",        42, 42, 10, 200, 2, "%.0f", G_FIST, true },
 };
 static inline float T(int i) { return P[i].v; }
 static inline bool TB(int i) { return P[i].v > .5f; }

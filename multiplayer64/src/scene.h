@@ -17,7 +17,10 @@ static bool g_bat = false;             // freight: everybody carries a baseball 
 static bool g_desert = false;          // freight: the desert sliding past the train
 static bool g_knife = false;           // poplot: everybody throws knives
 static bool g_lot = false;             // poplot: the parking lot's lamps, balloons and knives
-static bool g_moon = false;            // moons: tiny worlds, men standing on them at every angle
+static bool g_fist = false; static int g_handWho = 0;   // punchbowl: floating boxing gloves, and the toxic pool; whose hands the first-person view shows
+// punchbowl: the glove at rest, from the eye's axes (x right, y up, z back). g: 0 hovering by the shoulder, 1 up in front, blocking. Matches Game::fistHome
+static Xf gloveXf(const Xf& C, float g, float t) { vec3 o = mix(V(.34f, -.30f, -.85f), V(0, -.42f, -.75f), g); o.y += sinf(t * 2.4f) * .014f; Xf G = C; G.t = mul(C, o); float a = g * 1.3f; G.y = rotAxis(C.y, C.x, a); G.z = rotAxis(C.z, C.x, a); return G; }
+static bool g_moon = false;           // moons: tiny worlds, men standing on them at every angle
 static bool g_bodyXfOn = false; static Xf g_bodyXf;   // moons: a body posed upright at the origin, then stood on its moon by this
 static float g_far = 78;               // how far men and props are drawn (the fog decides)
 static bool g_hell = false; static vec3 g_hellC = { 256, 0, 256 }; static float g_hellR = 30;   // spires: hell, its middle and the ring of towers' radius
@@ -62,6 +65,9 @@ static void poseSoldier(const World& w, const Player& p, float fall, Pose& o) {
         vec3 gp2 = p.kickAnim > 0 ? mix(sh + bx * .12f - V(0, .2f, 0), H.t + look * .35f - bx * .15f - V(0, .3f, 0), e) : sh + bx * .1f - V(0, .22f, 0) + look * .12f;
         Xf B; B.z = d * -1.0f; vec3 ref = norm(V(.3f, .5f, .8f)); B.y = norm(cross(B.z, ref)); B.x = cross(B.y, B.z); B.t = gp2; o.add(M_BAT, B); o.muzzle = mul(B, V(0, 0, -.8f));
         for (int k = 0; k < 2; k++) { float sd = k ? 1.0f : -1.0f; vec3 a = mul(TW, V(sd * .215f, .42f, 0)), h = mul(B, V(0, 0, k ? -.02f : -.12f)); vec3 pole = rot(R, V(sd * .7f, -1, .25f)); vec3 el = bend(a, h, .28f, .30f, pole); o.add(M_UARM, limb(a, el, look)); o.add(M_LARM, limb(el, h, look)); }
+        return; }
+    if (g_fist && fall <= 0) {   // punchbowl: empty hands up in a boxer's guard (the glove floats on its own); a punch throws the right one out
+        for (int k = 0; k < 2; k++) { float sd = k ? 1.0f : -1.0f; vec3 a = mul(TW, V(sd * .215f, .42f, 0)), h = mul(TW, k ? mix(V(.15f, .40f, -.30f), V(.08f, .44f, -.56f), p.kickAnim) : V(-.13f, .42f, -.34f)); vec3 pole = rot(R, V(sd * .7f, -1, .25f)); vec3 el = bend(a, h, .28f, .30f, pole); o.add(M_UARM, limb(a, el, look)); o.add(M_LARM, limb(el, h, look)); }
         return; }
     if ((g_knife || p.weapon == W_KNIFE) && fall <= 0) { if (p.kickAnim < .55f) { Xf K = G; scaleXf(K, 1.3f); K.t = G.t + G.z * .02f; o.add(M_KNIFE, K); } } else   // poplot: a knife in the fist (gone for a moment after each throw)
     o.add(g_bat ? M_BAT : g_rpg || p.weapon == W_ROCKET ? M_RPG : g_gl || p.weapon == W_RAIL ? M_LAUNCHER : p.weapon == W_RIFLE ? M_RIFLE : p.weapon == W_MP5 ? M_SMG : M_PISTOL, G);
@@ -201,6 +207,30 @@ struct Scene {
             vec3 dir = len(q.v) > .01f ? norm(q.v) : V(0, 0, -1); Xf m = xfLook(V(0, 0, 0), yawOf(dir), pitchOf(dir) + (q.live ? -q.age * 26 : 0)); m.t = q.p + m.z * (q.live ? .2f : .4f); scaleXf(m, 1.35f); f.inst[vi][M_KNIFE].push_back(makeInst(m, V(1, 1, 1), 0, 0, 0, 40, 0));
             if (!vi && q.live && d > .8f) { float px = d * v.ty / (H_ * .5f), e = fogCpu(v, d, 1.5f); streak(f.fx[0], r, r - dir * 1.4f, tmax(.01f, px * .7f), tmax(.004f, px * .2f), V(.35f, .36f, .4f) * e, V(0, 0, 0)); } }
     }
+    // PUNCHBOWL: everyone's floating glove, and the acid: a green glow up the shore, bubbles swelling and bursting, haze and motes coming off it
+    void fistWorld(FrameDesc& f, int vi, Game& g, float far_, bool hideMe) {
+        const ViewDesc& v = f.view[vi]; vec3 cam = v.cam, C = V(Game::FIST_C, 0, Game::FIST_C); float tN = f.time, R = g.isleR; int eyes = hideMe ? (g_hideWho >= 0 ? g_hideWho : g.me) : -1;
+        for (int i = 0; i < MAXP; i++) { const Player& p = g.pl[i]; if (!p.used || !p.alive || (i == eyes && p.fistS == 0)) continue;   // your own is drawn with your hands until it leaves
+            Xf m = gloveXf(xfLook(g.eye(p), p.yaw, p.pitch), p.guardF, tN + i); vec3 col = playerCol(i) * .8f + V(.12f, .12f, .12f);
+            if (p.fistS) { vec3 d = p.fistS == 1 ? p.fistD : norm(delta(p.fistP, g.eye(p))); m = xfLook(p.fistP, yawOf(d), pitchOf(d)); if (p.fistS == 1) m.z = m.z * 1.15f; }
+            vec3 r = vrel(m.t, cam); float dd = len(r); if (dd > far_ || !visible(v, r, .6f)) continue; f.inst[vi][M_GLOVE].push_back(makeInst(m, col, .3f, 0, -2.0f, 30, 0));
+            if (!vi && p.fistS == 1 && dd > .8f) { float px = dd * v.ty / (H_ * .5f), e = fogCpu(v, dd, 1.6f), L = tmin(3.0f, p.fistGo); vec3 pc = playerCol(i); streak(f.fx[0], r + m.z * .2f, r + m.z * (.2f + L), tmax(.13f, px), .01f, pc * (e * .55f), V(0, 0, 0)); } }
+        if (vi) return;
+        for (int k = 0; k < 6 && f.lights[0].size() < 8; k++) { float a = k * PI / 3 + .4f; vec3 r = vrel(C + V(cosf(a) * (R + 2.5f), .5f, sinf(a) * (R + 2.5f)), cam); Light l = { r, R * .75f, V(.22f, .80f, .10f) * (.8f + .2f * sinf(tN * 1.3f + k * 2)) }; f.lights[0].push_back(l); }
+        for (int k = 0; k < 190; k++) {   // bubbles
+            u32 h2 = hash2(k, 5, 71); float per = 1.6f + (h2 & 255) / 255.0f * 2.6f, ph = tN / per + ((h2 >> 16) & 1023) / 1023.0f; int cyc = (int)floorf(ph); float q = ph - cyc; u32 h = hash2(k, cyc, 23);   // a new spot every time
+            float a = (h & 0xffff) / 65535.0f * 2 * PI, rr = R + (h >> 16) / 65535.0f * 30, sz = .06f + ((h2 >> 8) & 255) / 255.0f * .24f; vec3 b = C + V(cosf(a) * rr, 0, sinf(a) * rr); if (g.world.height(b.x, b.z) > -.15f) continue;
+            vec3 r = vrel(b, cam); float d = len(r); if (d > far_ || d < .5f || !visible(v, r, 1)) continue; float e = fogCpu(v, d, 1.2f);
+            if (q < .85f) { float s = sz * sqrtf(q / .85f); disc(f.fx[0], v, r + V(0, s * .35f, 0), tmax(s, d * v.ty / (H_ * .5f)), 3, V(.38f, .92f, .14f) * e, e); }
+            else { float t = (q - .85f) / .15f; for (int j = 0; j < 5; j++) { float ja = j * 2 * PI / 5 + k; disc(f.fx[0], v, r + V(cosf(ja) * sz * (1 + t * 2), (t - t * t) * 1.6f * sz + .05f, sinf(ja) * sz * (1 + t * 2)), tmax(.03f, d * v.ty / (H_ * .5f) * .8f), 0, V(.5f, 1.2f, .2f) * (e * (1 - t)), 0); } } }
+        for (int k = 0; k < 46; k++) {   // haze lying on it
+            u32 h = hash2(k, 3, 19); float a = (h & 0xffff) / 65535.0f * 2 * PI + tN * .012f, rr = R + 2 + sqrtf((h >> 16) / 65535.0f) * 30; vec3 r = vrel(C + V(cosf(a) * rr, .7f + .3f * sinf(tN * .5f + k), sinf(a) * rr), cam); float d = len(r); if (d < 3 || d > far_ || !visible(v, r, 4)) continue;
+            disc(f.fx[0], v, r, 3.4f, 0, V(.055f, .16f, .03f) * (fogCpu(v, d, 1.2f) * smooth(3, 8, d)), 0); }
+        const float P = 36, Hh = 14;
+        for (int k = 0; k < 170; k++) {   // motes drifting up
+            u32 h = hash2(k, 7, 99), h2 = hash2(k, 13, 5); float bx = (h & 0xffff) / 65535.0f * P, bz = (h >> 16) / 65535.0f * P, ph = (h2 & 0xffff) / 65535.0f, x = cam.x + fmodf(fmodf(bx - cam.x, P) + P, P) - P * .5f, z = cam.z + fmodf(fmodf(bz - cam.z, P) + P, P) - P * .5f, y = fmodf(ph * Hh + tN * (.35f + ph * .5f), Hh);
+            x += sinf(tN * .8f + k) * .5f; z += cosf(tN * .7f + k * 1.7f) * .5f; vec3 r = V(x, y, z) - cam; float d = len(r); if (d < .5f) continue; float px = d * v.ty / (H_ * .5f); disc(f.fx[0], v, r, tmax(.022f, px * .9f), 0, V(.35f, 1.0f, .18f) * (fogCpu(v, d, 1.3f) * (1 - y / Hh) * (.5f + .4f * sinf(tN * 3 + k * 2.1f))), 0); }
+    }
     void world(FrameDesc& f, Game& g, bool hideMe, float scopeZoomTan) {
         (void)scopeZoomTan; if (g_tilt > 0) skiTrails(f, g);
         for (int vi = 0; vi < (f.scope ? 2 : 1); vi++) {
@@ -318,6 +348,7 @@ struct Scene {
                     vec3 dir = len(q.v) > .01f ? norm(q.v) : V(0, 0, -1); Xf m = xfLook(V(0, 0, 0), yawOf(dir), pitchOf(dir) + (q.live ? -q.age * 26 : 0)); m.t = q.p + m.z * (q.live ? .2f : .4f); scaleXf(m, 1.35f); f.inst[vi][M_KNIFE].push_back(makeInst(m, V(1, 1, 1), 0, 0, 0, 40, 0));
                     if (!vi && q.live && d > .8f) { float px = d * v.ty / (H_ * .5f), e = fogCpu(v, d, 1.5f); streak(f.fx[0], r, r - dir * 1.4f, tmax(.01f, px * .7f), tmax(.004f, px * .2f), V(.35f, .36f, .4f) * e, V(0, 0, 0)); } }   // a faint glint trail so you can follow it
             }
+            if (g_fist) fistWorld(f, vi, g, far_, hideMe);
             if (!vi && g_hell) {   // hell: flames licking up off the lava all around the spires, and embers rising past you
                 vec3 cam = v.cam;
                 for (int k = 0; k < 320; k++) {
@@ -437,6 +468,9 @@ struct Scene {
     }
 
     void hands(FrameDesc& f, const Player& p, vec3 cam, float bobT, float bobA, float lagY, float lagP, float aimF, bool side) {
+        if (g_fist) {   // punchbowl: your glove hovering at your right, or up in front of you when you block. Out on a punch, it's in the world instead
+            if (p.fistS) return; const ViewDesc& v = f.view[0]; Xf C = { v.r, v.u, -v.f, cam }; Xf G = gloveXf(C, p.guardF, f.time); G.t = G.t + C.x * (sinf(bobT) * .02f * bobA - lagY * .4f) + C.y * (-fabsf(cosf(bobT)) * .022f * bobA + lagP * .35f);
+            f.inst[2][M_GLOVE].push_back(makeInst(G, playerCol(g_handWho) * .8f + V(.12f, .12f, .12f), .3f, 0, -2.0f, 30, 0)); return; }
         if (g_bat) {   // freight: the bat in your hands. At rest it's up past your right ear; a swing whips it out in front and across to the left
             const ViewDesc& v = f.view[0]; Xf C = { v.r, v.u, -v.f, cam };
             float s = p.kickAnim > 0 ? 1 - p.kickAnim : 0, e = s * s * (3 - 2 * s); bool sw = p.kickAnim > 0;
