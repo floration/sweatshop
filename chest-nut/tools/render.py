@@ -8,6 +8,8 @@ from mathutils import Vector, Matrix, Quaternion
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ART, OBJ = os.path.join(ROOT, 'art'), os.path.join(ROOT, 'obj')
+sys.path.insert(0, os.path.join(ROOT, 'tools')); sys.dont_write_bytecode = True; import skull as skulls
+IN_CELL = False                      # true while drawing something at half size
 os.makedirs(ART, exist_ok=True); os.makedirs(OBJ, exist_ok=True)
 WANT = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
 PX, SS = 32, 3                       # pixels per unit in the finished art, supersampling
@@ -74,7 +76,7 @@ SPEC = {
     'bronze': ('#d09050', '#5a3418', .85, .38, 4, .35, 0), 'copper': ('#6fae98', '#7a4a2a', .6, .5, 3, .3, 0), 'rust': ('#a86038', '#4a2818', .4, .75, 4, .5, 0),
     'wood': ('#9a6638', '#4a2c16', 0, .7, 2, .35, 0), 'darkwood': ('#6a4830', '#2c1a10', 0, .7, 2, .4, 0), 'ashwood': ('#8a7a74', '#3a3030', 0, .75, 2, .4, 0),
     'greenwood': ('#6a8048', '#26341c', 0, .75, 2, .4, 0), 'bluewood': ('#4a7890', '#16303c', 0, .7, 2, .4, 0), 'goldwood': ('#e8c050', '#8a5a18', .6, .35, 2, .2, 0),
-    'bone': ('#e8dcb8', '#8a7450', 0, .5, 4, .3, 0), 'oldbone': ('#a89c84', '#4a3e30', 0, .6, 4, .35, 0), 'bloodbone': ('#b01c24', '#40060c', 0, .22, 4, .3, .04),
+    'bone': ('#e8dcb8', '#8a7450', 0, .5, 4, .3, 0), 'oldbone': ('#c2b594', '#66543e', 0, .6, 4, .35, 0), 'bloodbone': ('#b01c24', '#40060c', 0, .22, 4, .3, .04),
     'leather': ('#8a5a38', '#38200f', 0, .6, 5, .4, 0), 'cloth': ('#4a5048', '#181a1a', 0, .95, 4, .3, 0), 'redcloth': ('#8a2028', '#300c10', 0, .9, 4, .3, 0),
     'flesh': ('#c83038', '#6a1018', 0, .3, 4, .3, 0), 'fat': ('#ecd0b8', '#c08070', 0, .4, 4, .2, 0), 'bread': ('#d89850', '#7a4018', 0, .75, 4, .4, 0),
     'paper': ('#dcc094', '#8a6640', 0, .9, 3, .2, 0), 'ink': ('#1a1418', '#0c0a0c', 0, .4, 3, 0, 0), 'black': ('#0c0a0c', '#050405', 0, .9, 3, 0, 0),
@@ -217,22 +219,25 @@ def cap(X, Y, x0, y0, x1, y1, r0, r1, h, z=0):      # tapered limb
     return z + h * np.sqrt(np.maximum(1 - d * d, 0)) - 1.5 * np.maximum(d * d - 1, 0)
 def dent(X, Y, cx, cy, rx, ry, p=4): return np.exp(-np.abs((X - cx) / rx) ** p - np.abs((Y - cy) / ry) ** p)
 
-def skullz(X, Y):
-    A = np.abs(X)
-    z = smax(ell(X, Y, 0, .3, .74, .67, .8), ell(X, Y, 0, -.2, .5, .5, .68), ell(A, Y, .47, -.13, .2, .17, .55), ell(X, Y, 0, -.66, .37, .32, .56), k=.05)
-    z += .1 * dent(A, Y, .3, .2, .25, .06, 2)                                    # brow
-    z -= .62 * dent(A, Y + .18 * (A - .29), .29, -.01, .19, .17)                 # sockets
-    z -= .36 * dent(X, Y, 0, -.3, .045 + .09 * np.clip((-.16 - Y) / .25, 0, 1), .13)   # nose
-    z -= .3 * dent(A, Y, .47, -.52, .13, .16, 2)                                 # under the cheeks
-    teeth = dent(X, Y, 0, -.62, .3, .13, 6)
-    z -= teeth * (.07 * (np.abs(np.cos(X * math.pi / .125)) ** 6) + .16 * np.exp(-((Y + .62) / .022) ** 2))
-    return z - .05 * np.exp(-((X - .25 - .12 * np.sin(Y * 14)) / .012) ** 2) * (Y > .35)      # a crack
-def skull(mat, x=0, y=0, s=1, z=0, eyes=None, rot=0):
-    res = min(90, max(30, int(150 * s)))
-    ob = relief(skullz, mat, res=res, at=(x, y), s=s, z=z, rough=.02)
-    ball(x - .29 * s, y - .02 * s, .17 * s, 'black', z + .1 * s); ball(x + .29 * s, y - .02 * s, .17 * s, 'black', z + .1 * s)
-    if eyes: ball(x - .29 * s, y - .02 * s, .085 * s, eyes, z + .32 * s); ball(x + .29 * s, y - .02 * s, .085 * s, eyes, z + .32 * s)
-    return ob
+# Sculpted in tools/skull.py. nod looks down, turn looks aside, gape opens the mouth (degrees).
+def skull(mat, x=0, y=0, s=1, z=0, eyes=None, nod=6, turn=0, gape=3, bold=None):
+    global G
+    if bold is None: bold = s * PX * (.5 if IN_CELL else 1) < 22
+    old = G; G = bpy.data.objects.new('skull', None); bpy.context.scene.collection.objects.link(G); G.parent = old
+    R = lambda a, ax: Matrix.Rotation(math.radians(a), 4, ax); T = Matrix.Translation
+    G.matrix_basis = T((x, y, z)) @ Matrix.Scale(s, 4) @ R(turn, 'Y') @ R(nod, 'X')
+    for k, (v, f) in skulls.parts(bold, OBJ).items():
+        m = 'bone' if mat == 'oldbone' and k in ('upper', 'lower') else mat; name = f'skull {k} {bold} {m}'
+        me = bpy.data.meshes.get(name)
+        if not me:
+            me = bpy.data.meshes.new(name); me.from_pydata(v.tolist(), [], f.tolist()); me.update(); me.materials.append(M(m)); me.polygons.foreach_set('use_smooth', [True] * len(me.polygons))
+        ob = bpy.data.objects.new(name, me); bpy.context.scene.collection.objects.link(ob); ob.parent = G
+        if k in ('jaw', 'lower'): ob.matrix_basis = T(skulls.JOINT) @ R(gape, 'X') @ T([-c for c in skulls.JOINT])
+    ball(0, 0, 1, 'black', 0).matrix_basis = T((0, -.5, .05)) @ Matrix.Diagonal((.4, .3, .28, 1))      # no looking through the mouth
+    for sx in (-1, 1):
+        ball(sx * .26, 0, .15, 'black', -.02)
+        if eyes: ball(sx * .27, -.01, .1 if bold else .06, eyes, .45 if bold else .34)
+    G = old
 def horn(x, y, mat, s=1, side=1, r=.13, z=.2, curl=1):
     pts = [(x + side * s * (.0 + .42 * math.sin(t * 1.5)), y + s * (.75 * t - .18 * curl * math.sin(t * 3.1)), z + .1 * s * math.sin(t * 3)) for t in np.linspace(0, 1, 9)]
     path(pts, r * s, mat, .015 * s)
@@ -291,7 +296,7 @@ def i_fork():
     ring(0, -.15, .2, .07, 'leather', tilt=80)
 def bookend(mat, side, eyes=None, base='darkwood'):
     box(side * .6, 0, .22, 1.7, base, .9, 0, .04); box(-side * .1, -.85, 1.5, .2, base, .9, 0, .04)
-    skull(mat, -side * .15, -.05, .72, 0, eyes)
+    skull(mat, -side * .15, -.02, .8, 0, eyes, turn=-side * 28)
 def i_sock(): bookend('oldbone', -1)
 def i_sok2(): bookend('gold', 1, 'eye', 'blackiron')
 def i_batt(): bottle(None)
@@ -365,7 +370,7 @@ def i_magn():
     relief(heartz, 'flesh', rough=.03)
     rod((-.95, -.45, .42), (.75, .5, .55), .05, 'wood'); a = ridge([(0, .16, .02), (.12, .15, .08), (.4, .01, .01)], 'steel'); a.matrix_basis = Matrix.Translation((.7, .47, .55)) @ Matrix.Rotation(math.radians(-61), 4, 'Z')
     for k in (0, .12): slab([(-.95 + k, -.45), (-.85 + k, -.2), (-.72 + k, -.32)], 'feather', .04, .45, 0); slab([(-.95 + k, -.45), (-.7 + k, -.5), (-.72 + k, -.32)], 'feather', .04, .45, 0)
-def i_skul(): skull('bone', 0, 0, 1)
+def i_skul(): skull('bone', .05, .06, .96, turn=-32, gape=12)
 def flamez(k):
     return lambda X, Y: k * .5 * np.sqrt(np.maximum(1 - (np.abs(X - .16 * np.sin(Y * 4 + 1) * (Y + .9)) / (k * .62 * np.clip((1 - Y / (k * 1.0)) / 1.6, 0, 1) ** .7 * np.clip((Y + 1) / .35, 0.02, 1) ** .5 + 1e-4)) ** 2, 0)) - .01
 def i_lava():
@@ -584,9 +589,9 @@ def u_rope():         # slice 8, twisted bronze with claws at the corners
         for i in range(-3, 4): o = ball(0, 0, .1, 'bronze', .1, (1.2, .6, .8)); o.matrix_basis = Matrix.Rotation(k * math.pi / 2, 4, 'Z') @ Matrix.Translation((i * .2, c, .05)) @ Matrix.Rotation(math.radians(38), 4, 'Z')
         o = slab([(c - .14, c + .12), (c + .12, c + .12), (c + .12, c - .14), (c - .02, c - .02)], 'iron', .2, .16, .03); spin(o, k * 90)
 @ui(84, 100)
-def u_skull(): skull('oldbone', 0, .05, 1.3); [rod((s * .55, -1.45, 0), (s * .72, -.5, 0), .09, 'blackiron', .05) for s in (-1, 1)]
+def u_skull(): skull('oldbone', 0, .04, 1.5)
 @ui(84, 100)
-def u_skullfull(): skull('bloodbone', 0, .05, 1.3, eyes='eye'); [rod((s * .55, -1.45, 0), (s * .72, -.5, 0), .09, 'blackiron', .05) for s in (-1, 1)]
+def u_skullfull(): skull('bloodbone', 0, .04, 1.5, eyes='eye')      # exactly over the other one
 def bigvial(mat):
     lathe([(.03, -.95), (.4, -.95), (.55, -.72), (.55, -.4), (.42, -.12), (.2, .1), (.2, .62)], mat, 32); ring(0, .62, .23, .06, 'glass', tilt=80); lathe([(.17, .6), (.21, .92)], 'wood', 14)
     ball(-.27, -.5, .1, 'white', .47, (.55, 1.9, .3)); ring(0, .08, .23, .05, 'bronze', tilt=80); ring(0, -.93, .4, .07, 'bronze', tilt=80)
@@ -613,7 +618,7 @@ def u_crest():        # a winged skull for the top of a panel
         for i in range(6):
             a = math.radians(12 + i * 13); L = 2.55 - i * .32
             o = ridge([(0, .06, .03), (.5, .16, .08), (L * .8, .14, .06), (L, .01, .01)], 'blackiron' if i % 2 else 'iron', .05 * (6 - i)); o.matrix_basis = Matrix.Translation((s * .25, -.55, 0)) @ Matrix.Rotation(-s * (math.pi / 2 - a), 4, 'Z')
-    skull('bone', 0, 0, .98, .3, 'eye'); [horn(s * .5, .35, 'blackiron', .75, s, .16, .5) for s in (-1, 1)]
+    skull('bone', 0, 0, 1.04, .3, 'eye', nod=10, gape=7); [horn(s * .5, .35, 'blackiron', .75, s, .16, .5) for s in (-1, 1)]
 def gargz(X, Y):
     A = np.abs(X); z = []
     z.append(ell(X, Y, 0, .15, .72, .95, .8)); z.append(ell(A, Y, .62, .72, .38, .34, .75)); z.append(cap(A, Y, .85, .6, .95, -.35, .24, .19, .75)); z.append(cap(A, Y, .95, -.35, .5, -1.25, .2, .17, .95))
@@ -674,13 +679,13 @@ def scene_setup():
         for d in p.devices: d.use = d.type == 'OPTIX'
         c.device = 'GPU'
     except Exception as e: print('cpu', e)
-    c.samples = 96; c.use_denoising = False; c.max_bounces = 4; s.render.film_transparent = True; s.view_settings.view_transform = 'Standard'
+    c.samples = 24 if 'skulls' in WANT else 96; c.use_denoising = False; c.max_bounces = 4; s.render.film_transparent = True; s.view_settings.view_transform = 'Standard'
     w = bpy.data.worlds.new('w'); s.world = w; w.use_nodes = True; bg = next(n for n in w.node_tree.nodes if n.type == 'BACKGROUND'); bg.inputs[0].default_value = (.5, .55, .7, 1); bg.inputs[1].default_value = .35
     for col, e, ang, d in (((1, .93, .82), 4.2, 12, (.55, -.8, -.75)), ((1, .4, .15), 1.1, 30, (-.9, .55, -.35)), ((.5, .6, 1), .5, 30, (-.6, -.3, -1))):
         l = bpy.data.lights.new('sun', 'SUN'); l.color = col; l.energy = e; l.angle = math.radians(ang); o = bpy.data.objects.new('sun', l); o.rotation_mode = 'QUATERNION'; o.rotation_quaternion = Vector(d).to_track_quat('-Z', 'Y'); s.collection.objects.link(o)
 
 def sheet(things, name, dither, scale):
-    global G
+    global G, IN_CELL
     scene_setup(); random.seed(7)
     WID, pad = 1280, 24
     x = y = pad; row = 0; at = {}
@@ -693,7 +698,7 @@ def sheet(things, name, dither, scale):
         G = bpy.data.objects.new(k, None); s.collection.objects.link(G)
         px, py = at[k]
         # item sheets: a 1 x 1 cell (32 px) runs -1..1, bigger gear is 32 px a unit
-        u = scale(k); G.location = ((px + w / 2) / PX, -(py + h / 2) / PX, 0); G.scale = (u, u, u)
+        u = scale(k); IN_CELL = u < .6; G.location = ((px + w / 2) / PX, -(py + h / 2) / PX, 0); G.scale = (u, u, u)
         f()
     cam = bpy.data.cameras.new('c'); cam.type = 'ORTHO'; cam.ortho_scale = max(WID, HEI) / PX; cam.clip_end = 100
     o = bpy.data.objects.new('c', cam); o.location = (WID / 2 / PX, -HEI / 2 / PX, 30); s.collection.objects.link(o); s.camera = o
@@ -766,6 +771,11 @@ def tiles():
     save('t_page', quantize(lit(h, col, .075, .015, .6), .035), e > 6)
     print('TILES done')
 
+if 'skulls' in WANT:                 # just to look at while sculpting, big and at the sizes the game uses. Goes to obj/
+    keep, ART = ART, OBJ
+    look = {'look_a': (300, 330, lambda: skull('oldbone', s=4.6, bold=False)), 'look_b': (300, 330, lambda: skull('bone', s=4.6, turn=-35, gape=14, bold=False)), 'look_c': (300, 330, lambda: skull('steel', s=4.6, eyes='eye', bold=False)), 'look_d': (200, 220, lambda: skull('bone', s=3, bold=True, eyes='eye'))}
+    for i, (m, s) in enumerate((('oldbone', 1.3), ('bone', .98), ('bone', .62), ('gold', .5), ('blackiron', .5), ('bone', .5), ('bone', .32), ('iron', .32), ('oldbone', .3), ('gold', .26))): look[f'look{i}'] = (int(s * 64) + 8, int(s * 68) + 8, lambda m=m, s=s: skull(m, s=s, eyes='eye' if m == 'gold' else None))
+    sheet(look, 'skulls', .05, lambda k: 1); ART = keep
 if not WANT or 'items' in WANT: sheet(ITEMS, 'items', .035, lambda k: .5 if ITEMS[k][0] == 32 else 1)
 isbox = lambda k: k.startswith(('chest', 'small'))
 if not WANT or 'chests' in WANT: sheet({k: v for k, v in UI.items() if isbox(k)}, 'chests', .06, lambda k: 1)

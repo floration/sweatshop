@@ -31,6 +31,8 @@ ART, FONT AND COLORS
   renders onto the palette and saves them in art\. The build embeds art\ as is,
   so Blender is only needed to change a picture:
     blender -b -P tools\render.py -- items       (or chests, ui, tiles)
+  The skull is sculpted in tools\skull.py; "-- skulls" renders a quick close-up
+  to obj\raw_skulls.png.
   The vial in the header fills up until the next chest. The skull fills with
   blood until the next level.
   The font is Optimus Princeps SemiBold (DEFAULT_FONT at the top of src\dev.js).

@@ -975,7 +975,7 @@ function showHero() {
   put($('lvl'), 'textContent', `Level ${S.lvl}`);
   put($('title'), 'textContent', RANKS[rankAt(peen())][1]);
   put($('size'), 'textContent', `${tall(peen())} e-peen`);
-  $('xpBlood').style.clipPath = `inset(${(92 - 86 * S.xp / need).toFixed(1)}px 0 0)`;    // blood rises up the skull
+  $('xpBlood').style.clipPath = `inset(${(97 - 95 * S.xp / need).toFixed(1)}px 0 0)`;    // blood rises up the skull
   put($('xp'), 'textContent', S.pts ? `${S.pts} point${S.pts > 1 ? 's' : ''} to spend` : `${fmt(S.xp)} / ${fmt(need)} XP`);
   $('xp').style.color = S.pts ? 'var(--husk)' : '';
   ATTRS.forEach(([k], i) => {
