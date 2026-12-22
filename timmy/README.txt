@@ -1,7 +1,7 @@
 GRIM TROOP
 ==========
 Something breathed into the balloons, and they are drifting toward the camp. The troop has darts.
-A balloon-popping tower defense with 14 towers, a captain, 6 maps, 18 balloons, 8 beasts and 7 bosses.
+A balloon-popping tower defense with 17 towers, a captain, 6 maps, 8 missions, 18 balloons, 8 beasts and 7 bosses.
 
 Run grimtroop_prebuilt.exe (64-bit Windows, a graphics driver with Vulkan 1.3). Nothing to install.
 
@@ -20,13 +20,26 @@ HOW TO PLAY
   Balloons can also be undying, ironclad, gilded, bloated, wrathful, shackled or cursed. The handbook says what to do.
   "How to play" on the title screen also explains every balloon, beast, boss and tower.
 
+MISSIONS
+  Eight short games with one odd rule each. Two are open at the start, and every one you finish opens the next.
+  Finishing one unlocks something for every game after that:
+    three new towers (Kennel Howler, Soul Jar, Hook Colobus)
+    a third upgrade path for every tower. Two of the three can be used, and one of them past the second upgrade.
+    a fifth upgrade at the end of every path, one of each on the map
+    horrors: two of a kind with different fifth upgrades can become one thing with every upgrade there is. It eats all
+    the others of its kind, and there is only one horror on the whole map.
+  Pops and rounds pay more in most missions. A mission does not touch your saved game, and is not saved itself.
+  The handbook page "From missions" shows everything they unlock.
+
 CONTROLS
   Left click        place, select, press buttons (you can also drag a tower onto the map)
   Right click       cancel or deselect
   Shift + click     place several of the same tower
   Space             start the round, then change speed (1x, 2x, 3x)
-  Q W E R A S D F Z X C V G B T   pick a tower
-  , and .           buy the next upgrade on the first or second path (on a finished path: become a legend)
+  Q W E R A S D F Z X C V G B T   pick a tower (Y H N for the three from missions)
+  , . /             buy the next upgrade on the first, second or third path
+  L                 make the selected tower a legend, once one of its paths is finished
+  K                 make the selected tower a horror
   Tab               change what the selected tower aims at
   Backspace/Delete  sell the selected tower (the captain and expensive towers ask first: press again)
   1 and 2           the captain's Dread Horn and Blood Oath
@@ -34,7 +47,7 @@ CONTROLS
   F11 or Alt+Enter  fullscreen
 
 SAVES
-  The game saves between rounds to grimtroop.sav, settings and medals go to grimtroop.cfg, both next to the exe.
+  The game saves between rounds to grimtroop.sav. Settings, medals and unlocks go to grimtroop.cfg, both next to the exe.
   This game used to be called Pop Troop, and Timmy before that. Saves and medals from both are picked up if they are in
   the same folder. Close the old version first.
 
@@ -50,7 +63,8 @@ BUILDING
   shaders\prim  lights every shape      shaders\post  dither, scanlines and the 128-color palette
   src\test.h    the self-test
 
-  Self-test: put a line like shots0+sound0+balance into obj\autotest.txt and build. Parts: shots0-3 draw every screen
-  without a window, sound0-6 measure the sounds and tunes, balance lets bots play 246 games. Results go to test_results\.
+  Self-test: put a line like shots0+sound0+balance into obj\autotest.txt and build. Parts: shots0-4 draw every screen
+  without a window (4 also checks the mission rules and saves), sound0-6 measure the sounds and tunes, balance lets bots
+  play 517 games and tries 200 made-up plans on every mission. Results go to test_results\.
 
 DESIGN.md is the plan, with a reason for everything. REVIEW.md is the attack on that plan and what changed.

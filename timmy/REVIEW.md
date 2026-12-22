@@ -109,6 +109,40 @@ Twelve towers tried alone on Normal, on three maps each: none wins. The Ferryman
 44 of 45 on Bonewood Clearing and Drowned Lagoon, where it used to end at 23. The likely reason is the gold, which buys
 its torpedoes in time for iron. The next best, the Mandrill Warlock, ends at round 30.
 
+## Missions and what they unlock
+
+The first version of the missions could not be won: eight bots played all eight, and the best got ten rounds into fourteen.
+They asked for mid-game defenses on early-game money. So a tester was written that makes up build plans, 200 for each mission.
+The money was then set so that some of them win:
+
+| Mission | Plans that win, of 200 |
+|---|---|
+| The Empty Kennel | 46 |
+| Six Graves | 31 |
+| The Long Silence | 26 |
+| Blackout | 22 |
+| One Breath | 26 |
+| No Dawn | 18 |
+| Seven Funerals | 16 |
+| The Offering | 18 |
+
+All of these runs had nothing unlocked, so a player who brings a mission tower has it easier.
+
+| Finding | Fix |
+|---|---|
+| Do missions change the normal game for someone who has not done any? | no: all 246 older bot games end exactly as before |
+| Every boss in Seven Funerals was out of reach, the first one included | the first is weak, the last is 18 times stronger |
+| The plane's fifth upgrades were 6 to 7 times as strong as its fourth | cut to about half |
+| Taking a share of a beast's health was too strong with many bolts | lowered to 1 to 3%, and a tenth of that from bosses |
+| Dark letters on the legend button's gold could not be read | light letters with an outline |
+| Mission cards ran their text into the button and off the edge | shorter text, one fact per line |
+
+The five builds with everything unlocked, wins out of 30 (nothing unlocked in brackets): Hard 4 (7), Damned 3 (6),
+Torment 3 (1), Oblivion 3 (1), on to round 150 on Easy 15 (15). Boats and planes gain: they now win Oblivion on three maps
+without losing a life. The build with a Black Market gets worse, because it saves for expensive fifth upgrades instead of
+buying more towers. A person would not. Horrors showed up in only 5 of the 207 games with everything unlocked, all of them
+won at round 150, so their strength is hardly tested.
+
 ## Still open
 
 - **Lava Crater** (now Hellmouth) is the hardest map by far: one bot wins it on Normal, none on Hard.

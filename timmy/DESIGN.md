@@ -145,7 +145,47 @@ become the one legend of its kind, for $14,000 to $45,000.
 - **Job:** a goal worth saving for, and a reason to care which tower stands in the best spot.
 - **Hole:** only one of each kind, so a legend can't be stacked, and the Last Breath goes for the most expensive tower.
 - **Look:** a slow wheel of gilded blades with three flames going around it, readable from across the map.
-- Selling a legend frees the title. The handbook lists all fourteen. The captain has none: she levels up instead.
+- Selling a legend frees the title. The handbook lists all seventeen. The captain has none: she levels up instead.
+
+## Missions
+
+Short games, 7 to 20 rounds, each with one odd rule. Finishing one unlocks something for every game from then on. Two are
+open at the start and each one you finish opens the next, so there is always a choice when one won't budge.
+
+| Mission | Rule | What the rule asks | Unlocks |
+|---|---|---|---|
+| The Empty Kennel | nothing over $400, no captain | get more out of the cheap towers | Kennel Howler |
+| Six Graves | six towers at most | which six, and where | third paths for the first seven towers |
+| The Long Silence | one purse, no income | when to spend, since there is no second try | Soul Jar |
+| Blackout | everything is shrouded, 15% less reach | true sight first, everything else after | third paths for all the others |
+| One Breath | one life, 20% faster | cover the end of the path, not only the start | Hook Colobus |
+| No Dawn | rounds never wait | buy while you fight | fifth upgrades for the first seven |
+| Seven Funerals | seven rounds, seven bosses | damage on one big target | fifth upgrades for all the others |
+| The Offering | every second round the dark eats the cheapest tower | keep something cheap around to feed it | horrors |
+
+- The doomed tower in The Offering is marked with a skull a whole round ahead. A punishment you can't see coming teaches nothing.
+- Missions pay more per pop than a normal game, because in 14 rounds they ask for what usually takes 40.
+- They never touch the saved game. Mission towers are allowed in later missions, so an early one can help with a late one.
+
+### What they unlock
+
+**Three towers**, each doing something none of the fourteen does:
+
+- Kennel Howler: hounds run up the path from the camp, so they meet the balloons that got the farthest first.
+- Soul Jar: charges on pops made by others and lets out ghosts. Useless alone, and that is its hole.
+- Hook Colobus: drags balloons back, which buys time and no pops. The same one can't be dragged again right away.
+
+**A third path** for every tower. Two of the three can be used, and one of them past the second upgrade. The third one never
+does "the same but more": venom for the Cutthroat, executions for the Reaper, a mortar with no range limit for the
+Cannon, pay for the Blight Tamarin, a price cut for the Black Market.
+
+**Fifth upgrades** at the end of all three paths. One of each on the map, so the second tower of a kind has to go another way.
+
+**Horrors.** Two of a kind with different fifth upgrades can become one thing with every upgrade of all three paths. It eats
+every other tower of its kind, and the money that went into them makes it stronger, up to a limit.
+
+- **Hole:** one horror on the whole map, $70,000 to $160,000 on top of what it eats, and it leaves empty spots behind.
+- **Look:** the tower itself, still recognizable, with bone arms growing out of it and its victims' skulls riding on top.
 
 ## Towers
 
@@ -235,5 +275,7 @@ maps. The bots buy from a fixed list and never react, so they are a floor for wh
 - Damned, Torment, Oblivion: a fixed list should nearly always lose, but at least one must win, or nobody knows it is
   possible. The same builds also play Easy on to round 150.
 - No single tower wins Normal.
+- Missions: 200 made-up build plans play each one. Somewhere around one in ten should win, with different towers.
+- With everything unlocked, the same five builds should do better in the late game, but not walk through it.
 
 The current numbers are in `REVIEW.md`; a self-test build writes fresh ones to `test_results\balance.txt`.
