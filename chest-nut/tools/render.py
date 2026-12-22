@@ -942,12 +942,13 @@ def tiles():
     save('t_plate', quantize(lit(h * .4, mix('#3a2e2c', '#64524a', fbm(n, 2, 16, 2)), .42, .1), .05))            # buttons
     save('t_plateoff', quantize(lit(h * .4, mix('#1e1a1c', '#3a3334', fbm(n, 2, 16, 2)), .42, .1), .05))
     e = fbm(n, 2.4, 21, 2); save('t_ember', quantize(np.clip(mix('#8a3414', '#e8963c', np.clip((e - .2) * 1.7, 0, 1)) * (1 + grit[..., None] * .3), 0, 1), .08))
-    # recessed bag cells
-    for c in (32, 40):
-        m = c * 8; Y, X = np.mgrid[:m, :m]; u, v = X % c, Y % c; e = np.minimum(np.minimum(u, c - 1 - u), np.minimum(v, c - 1 - v))
+    # recessed cells, all shown at double size: t_cell40 in the dev panel, t_bag16 and t_bag20 in the bag.
+    # The bag lies under the post processing, whose contrast eats dark stone, so its cells start out that much lighter.
+    for name, c in (('t_cell40', 40), ('t_bag16', 16), ('t_bag20', 20)):
+        m = c * 8; Y, X = np.mgrid[:m, :m]; u, v = X % c, Y % c; e = np.minimum(np.minimum(u, c - 1 - u), np.minimum(v, c - 1 - v)); s = round(c * .14)
         g = fbm(m, 1.2, 50, 6) - .5; h = np.where(e < 1, 5, 0) + g * 3 + (fbm(m, 2.4, 51, 3) - .5) * 6
-        L = lit(h, mix('#1c181a', '#332c2e', fbm(m, 2, 52, 2)), .4, .12); L *= np.where((u < 5) | (v < 5), .62, 1)[..., None]; L = np.where((e < 1)[..., None], L * 1.5 + .03, L)
-        save(f't_cell{c}', quantize(L, .045))
+        L = lit(h, mix('#1c181a', '#332c2e', fbm(m, 2, 52, 2)), .4, .12); L *= np.where((u < s) | (v < s), .62, 1)[..., None]; L = np.where((e < 1)[..., None], L * 1.5 + .03, L)
+        save(name, quantize(L if c == 40 else (L + .1) / 1.2, .045))
     # an old page: slice 32, burnt and torn around the edge
     n = 320; wrap = lambda a: np.pad(a, 32, 'wrap')       # the middle 256 repeat
     fib = wrap(fbm(256, 1.7, 60, 5)) - .5; wr = wrap(fbm(256, 2.9, 61, 2)); cr = wrap(cracks(256, 62, .008, 3))

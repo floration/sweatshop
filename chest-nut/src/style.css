@@ -97,8 +97,8 @@ aside::after { content: ''; position: absolute; inset: -22px; pointer-events: no
 .slot img, #bag img { position: absolute; pointer-events: none; }
 .slot img { left: 50%; top: 50%; transform: translate(-50%, -50%); }
 #bag { position: relative; flex: none; width: calc(var(--c) * 12); height: calc(var(--c) * 8); touch-action: none; }
-#bag::after { content: ''; position: absolute; inset: 0; pointer-events: none; background: var(--t_cell32); }
-@media (min-width: 1700px) and (min-height: 900px) { #bag::after { background: var(--t_cell40); } }
+#bag::after { content: ''; position: absolute; inset: 0; pointer-events: none; background: var(--t_bag16) 0 0 / calc(var(--c) * 8); image-rendering: pixelated; }
+@media (min-width: 1700px) and (min-height: 900px) { #bag::after { background-image: var(--t_bag20); } }
 #bag::before { content: ''; position: absolute; inset: -9px; border: 8px solid; border-image: var(--rope) 8 repeat; pointer-events: none; }
 #bag .it { position: absolute; pointer-events: none; background: repeating-conic-gradient(var(--rb) 0 25%, transparent 0 50%) 0 0 / 2px 2px; box-shadow: inset 0 0 0 1px var(--rb); }
 #bag .it img { left: 50%; top: 50%; transform: translate(-50%, -50%); }
@@ -229,7 +229,8 @@ nav button.new::after { content: '!'; color: #c27638; margin-left: 4px; }
 #dev .cells { flex: none; display: flex; flex-wrap: wrap; }
 #dev .kinds { flex: none; display: flex; flex-wrap: wrap; gap: 4px; }
 #dev .kinds button { padding: 3px 8px; }
-#dev .cells button { width: calc(32px * var(--big) * var(--w)); height: calc(32px * var(--big) * var(--h)); padding: 0; background: var(--t_cell32) 0 0 / calc(256px * var(--big)); image-rendering: pixelated; }
+/* cells of 40 with art of 32 a cell in the middle, like the bag on a big screen */
+#dev .cells button { width: calc(40px * var(--big) * var(--w)); height: calc(40px * var(--big) * var(--h)); padding: calc(4px * var(--big) * var(--h)) calc(4px * var(--big) * var(--w)); background: var(--t_cell40) 0 0 / calc(320px * var(--big)); image-rendering: pixelated; }
 #dev .cells button:hover { background: #3b3059; }
 #dev .cells button[aria-pressed=true] { background: #314780; box-shadow: inset 0 0 0 2px #d3b56a; }
 #dev .cells img { display: block; width: 100%; height: 100%; image-rendering: pixelated; pointer-events: none; }
