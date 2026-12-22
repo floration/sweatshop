@@ -24,12 +24,13 @@ struct DevRoom {   // everything here is in 16 px tiles, 16 x 9 to a room
     }
 };
 static void plankRoom(DevRoom& d) {
-    d.sign(2, 4, "PLANK. Equip it and walk over any gap one tile wide. Two tiles is too far: try the big hole.");
+    d.sign(2, 4, "PLANK. Equip it and walk at a hole: it lies down on the first tile and stays there. One tile wide and you're across. The big holes need more than a plank.");
     d.pit(4, 1, 1, 5);                               // across, west to east
-    d.pit(6, 2, 1, 1); d.pit(7, 4, 1, 1);            // single holes, any way
-    d.pit(9, 1, 1, 3); d.pit(10, 3, 5, 1);           // a corner that only the plank gets into
-    d.pit(12, 5, 2, 2);                              // too wide
-    d.ruby(11, 2); d.ruby(13, 2);
+    d.pit(6, 2, 1, 1); d.pit(6, 4, 1, 1);            // single holes, any way
+    d.pit(9, 1, 1, 2); d.pit(10, 2, 5, 1);           // a corner that only the plank gets into
+    d.pit(12, 5, 2, 2);                              // the plank covers half: jump the rest
+    d.pit(8, 4, 3, 3);                               // too wide even for that
+    d.ruby(11, 1); d.ruby(13, 1);
 }
 static void shoesRoom(DevRoom& d) {
     d.sign(2, 4, "HOP SHOES. Press the slot's button to jump 1.5 tiles: over holes, from island to island, and up the ledge. Land in a rock and you bounce back. Mind what's behind you.");

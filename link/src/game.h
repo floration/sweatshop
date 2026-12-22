@@ -25,7 +25,7 @@ struct Game {
     float camX = 0, camY = 0;          // world pixels
     float sx0 = 0, sy0 = 0, sx1 = 0, sy1 = 0; int px0 = 0, py0 = 0, px1 = 0, py1 = 0, slideLen = 1;
     Obj warp; std::string say; std::vector<std::string> lines; int line = 0, shown = 0, sayT = 0; bool sayTop = false;
-    int shake = 0;
+    int shake = 0; bool walked = true;   // walked: on foot since you last touched the ground
 };
 static Game G;
 static std::map<std::string, int> g_sprId;

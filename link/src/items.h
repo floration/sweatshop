@@ -5,7 +5,7 @@
 struct ItemDef { const char* name; const char* what; const char* icon; bool active; };
 enum { IT_PLANK, IT_SHOES, IT_N };
 static const ItemDef ITEMS[IT_N] = {
-    { "PLANK", "Lies down over gaps one tile wide.", "IconPlank", false },
+    { "PLANK", "Lies down on the first tile of a gap.", "IconPlank", false },
     { "HOP SHOES", "Jump 1.5 tiles. Even up a ledge.", "IconShoe", true },
 };
 static const int INV_W = 6, INV_H = 4, INV_N = INV_W * INV_H, SLOT_N = 3, SLOT_X = GW - 3 - SLOT_N * 20 + 2, TILE = 16;
@@ -39,6 +39,19 @@ static bool bendAt(int px, int py, bool ns, int& a, int& b) {
 static bool plankAt(int px, int py, bool& ns, int& a, int& b) {
     if (gapAt(px, py, ns, a, b)) return true; if (gapAt(px, py, !ns, a, b)) { ns = !ns; return true; } return bendAt(px, py, ns, a, b);
 }
+// a wider hole, walked into: the first tile of it, from the nearest edge with ground. ns as above
+static bool edgeAt(int px, int py, bool& ns, int& a, int& b) {
+    if (colAt(G.R, px, py) != C_PIT) return false;
+    for (int q = 0; q < 2; q++) {
+        bool v = q ? !ns : ns; auto at = [&](int k) { return colAt(G.R, v ? px : px + k, v ? py + k : py); }; bool open[2] = { true, true };
+        for (int k = 1; k <= TILE; k++) for (int i = 0; i < 2; i++) {
+            int s = i ? 1 : -1, c = at(k * s); if (!open[i] || c == C_PIT) continue; open[i] = false; if (blocks(c, WHO_PLAYER) || c == C_WATER) continue;
+            int e = (k - 1) * s, f = e; while (abs(f - e) < TILE - 1 && at(f - s) == C_PIT) f -= s;
+            a = tmin(e, f) + (v ? py : px); b = tmax(e, f) + (v ? py : px); ns = v; return true;
+        }
+    }
+    return false;
+}
 static const int PLANK_T = 6;
 static Plank* curPlank() { for (auto& k : G.planks) if (k.on) return &k; return 0; }
 static bool covers(const Plank& k, int px, int py) { int l = k.ns ? py : px, s = (k.ns ? px : py) - k.at; return l >= k.a && l <= k.b && s >= -TILE / 2 && s < TILE / 2; }
@@ -62,14 +75,15 @@ static void plankEase() {
 // on that tile until you are back on the ground; then it is pulled in and can go somewhere else.
 static void plankTick() {
     Player& p = G.p; int x = p.x, y = p.y - 3, a = 0, b = 0, qx = x, qy = y; bool lay = false, keep = false, ns = p.dir <= DIR_N, up = p.air || p.hop; Plank* cur = curPlank();
+    if (up) G.walked = false; else if (colAt(G.R, x, y) != C_PIT) G.walked = true;   // coming down in a wide hole from a jump isn't walking into it
     if (equipped(IT_PLANK)) {
         if (!up && colAt(G.R, x, y) != C_PIT) {
             if (cur) cur->held = false;
-            for (int s = 1; s <= 11; s++) if (colAt(G.R, x + DX[p.dir] * s, y + DY[p.dir] * s) == C_PIT) { qx = x + DX[p.dir] * s; qy = y + DY[p.dir] * s; bool way = ns; if (cur && covers(*cur, qx, qy)) keep = true; else lay = plankAt(qx, qy, way, a, b) && way == ns; break; }
+            for (int s = 1; s <= 11; s++) if (colAt(G.R, x + DX[p.dir] * s, y + DY[p.dir] * s) == C_PIT) { qx = x + DX[p.dir] * s; qy = y + DY[p.dir] * s; if (cur && covers(*cur, qx, qy)) keep = true; else lay = plankAt(qx, qy, ns, a, b) || edgeAt(qx, qy, ns, a, b); break; }
             if (cur && !lay && !keep) { int l = cur->ns ? y : x, o = (cur->ns ? x : y) - cur->at; keep = l >= cur->a - 7 && l <= cur->b + 7 && abs(o) <= TILE / 2; }
         }
         else if (cur && cur->held) keep = true;   // also while you jump off it: there is only the one
-        else if (!up) { if (cur && covers(*cur, x, y)) keep = cur->held = true; else lay = plankAt(x, y, ns, a, b); }
+        else if (!up) { if (cur && covers(*cur, x, y)) keep = cur->held = true; else lay = plankAt(x, y, ns, a, b) || (G.walked && edgeAt(x, y, ns, a, b)); }
     }
     int me = ns ? y : x;
     if (cur && !keep) { int l = cur->ns ? y : x; cur->on = false; cur->from = l * 2 <= cur->a + cur->b ? -1 : 1; cur = 0; }
