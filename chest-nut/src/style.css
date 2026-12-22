@@ -22,7 +22,7 @@ canvas, img { image-rendering: pixelated; }
    only. For that to keep working nothing on the way up may start a stacking context. */
 #ground, header::after, #bag::after { z-index: -3; }
 aside::after { z-index: -4; }
-button::before, .slot::before, .slot::after, #left::before, #bag::before, #crest, #altar, #logo, #next i, #body, #sky, #skull, .attr img, #bragList img, #rank i { z-index: -2; }
+button::before, .slot::before, .slot::after, #left::before, #bag::before, #crest, #maw, #altar, #logo, #next i, #body, #sky, #skull, .attr img, #bragList img, #rank i { z-index: -2; }
 #altar, #logo, #next i, #body, #skull, .attr img, #bragList img, #rank i { position: relative; }
 
 /* carved stone in a bronze rim; the rim glows under the mouse */
@@ -49,6 +49,10 @@ h1 img { flex: none; }
 #next b { display: block; width: 44px; height: 64px; background: var(--vialfull); clip-path: inset(57px 0 0); }
 #next span { min-width: 168px; }
 #open { color: var(--dim); }
+#when { display: flex; gap: 0 24px; }
+#levers { display: flex; align-items: center; justify-content: flex-end; gap: 24px; min-width: calc(var(--levers, 0px) - 16px); }      /* the skull of the chest tower rises into the gap before the buttons */
+@media (max-width: 1360px) { #when { flex-direction: column; } #when > * { line-height: 24px; } header { gap: 16px; } }
+#maw { position: absolute; pointer-events: none; }
 
 main { position: relative; flex: 1; min-height: 0; display: flex; }
 aside { position: relative; flex: none; display: flex; flex-direction: column; min-height: 0; border: 22px solid transparent; }
@@ -185,7 +189,8 @@ nav button.new::after { content: '!'; color: #c27638; margin-left: 4px; }
   #left { order: 2; }
   #crest { display: none; }
   #peen { height: 720px; }
-  header { gap: 6px 20px; }
+  header { gap: 6px 20px; padding-bottom: 22px; }
+  #levers { display: contents; }
 }
 
 /* dev panel: plain system text, so it stays readable whatever font is being tried */

@@ -395,7 +395,8 @@ function checkBrags() {
 // Two canvases: the scenery, and over it the items and labels.
 const cv = $('field'), cx = cv.getContext('2d'), uv = $('ground'), ux = uv.getContext('2d');
 let W = 0, H = 0, dpr = 0, FW = 0, back = null, box = 'chest', CW = 60, CH = 45, flash = 0;
-let SPINE = 30, FOOT = 94;                             // width of the backbone on either side of the chests, height of the ornament they stand on
+let LIFT = 0;                                          // how far the skull reaches up over the top bar
+let SPINE = 30, FOOT = 94;                            // width of the backbone on either side of the chests, height of the ornament they stand on
 const big = name => pic(box === 'chest' ? name : name + 'small');
 const boxPic = (c, open) => pic(box + c.pal + (open ? 'o' : ''));
 let stack = [];                                        // chests you can see, bottom one first
@@ -414,6 +415,17 @@ function resize() {
   [SPINE, FOOT] = box === 'chest' ? [30, 94] : [20, 62];
   FW = W - CW - SPINE * 2 - 2;
   $('yard').style.setProperty('--shaft', W - FW + 'px');
+  {                                                    // the skull has a canvas of its own, it rises out of the yard and over the top bar
+    const m = big('maw'), mc = $('maw'), left = Math.round(MID() - m.width / 2), g = mc.getContext('2d');
+    LIFT = Math.round(m.height * (innerWidth > 1080 ? 0.3 : 0.21));      // on a phone there are buttons right above it
+    mc.width = m.width + 5; mc.height = m.height;
+    g.drawImage(m, 5, 4); g.globalCompositeOperation = 'source-in'; g.fillStyle = '#000000'; g.fillRect(0, 0, mc.width, LIFT);      // its shadow on the bar, the one on the ground is in drawBack
+    g.clearRect(0, LIFT, mc.width, m.height);
+    const s = blank(mc.width, mc.height); s.getContext('2d').drawImage(mc, 0, 0);
+    g.globalCompositeOperation = 'source-over'; g.clearRect(0, 0, mc.width, mc.height); g.globalAlpha = 0.6; g.drawImage(s, 0, 0); g.globalAlpha = 1; g.drawImage(m, 0, 0);
+    mc.style.left = $('yard').offsetLeft + left + 'px'; mc.style.top = $('yard').offsetTop - LIFT + 'px';
+    document.documentElement.style.setProperty('--levers', innerWidth - $('yard').offsetLeft - left + 'px');      // the top bar's text stays left of it
+  }
   cell = innerWidth >= 1700 && innerHeight >= 900 ? 40 : 32; document.documentElement.style.setProperty('--c', cell + 'px');
   drawBack();
   stack = [];
@@ -461,7 +473,7 @@ function drawBack() {
   }
   // Two spines, from neck to loin: the vertebrae grow on the way down and are spread to meet the skull above and the tailbones below.
   const spines = (g, dx, dy) => {
-    const k = box === 'chest' ? 1 : 0.66, y0 = big('maw').height, room = H - big('pelvis').height - y0, n = Math.max(1, Math.round(room / (17.5 * k)));
+    const k = box === 'chest' ? 1 : 0.66, y0 = big('maw').height - LIFT, room = H - big('pelvis').height - y0, n = Math.max(1, Math.round(room / (17.5 * k)));
     const size = i => Math.min(5, Math.floor(i / n * 6)); let sum = 0, y = y0;
     for (let i = 0; i < n; i++) sum += 15 + size(i);
     for (let i = 0; i < n; i++) {
@@ -472,7 +484,7 @@ function drawBack() {
   };
   {                                                    // the tower lies on the same ground and throws a shadow in its own shape
     const s = blank(W, H).getContext('2d'), a = big('maw'), b = big('pelvis');
-    spines(s, 5, 4); s.drawImage(a, Math.round(MID() - a.width / 2) + 5, 4); s.drawImage(b, Math.round(MID() - b.width / 2) + 5, H - b.height + 4);
+    spines(s, 5, 4); s.drawImage(a, Math.round(MID() - a.width / 2) + 5, 4 - LIFT); s.drawImage(b, Math.round(MID() - b.width / 2) + 5, H - b.height + 4);
     const d = s.getImageData(0, 0, W, H).data; for (let i = 0; i < shade.length; i++) if (d[i * 4 + 3]) shade[i] *= 0.4;
   }
   // torchlight: every palette color at every brightness is looked up once, steps are dithered
@@ -489,7 +501,7 @@ function drawBack() {
   const m = big('maw'), mg = blank(m.width, m.height).getContext('2d'); mg.drawImage(m, 0, 0);
   const mx = Math.round(m.width * 0.4), mw = Math.round(m.width * 0.2), ma = mg.getImageData(mx, 0, mw, m.height).data;
   mouth = 0;
-  for (let i = 3; i < ma.length; i += 4) if (ma[i]) mouth = Math.floor((i >> 2) / mw) + 1;
+  for (let i = 3; i < ma.length; i += 4) if (ma[i]) mouth = Math.floor((i >> 2) / mw) + 1 - LIFT;
   bones = blank(W, H); spines(bones.getContext('2d'), 0, 0);
   graded = ''; gradeWorld();
 }
@@ -719,8 +731,7 @@ function frame(dt) {
   const above = stack.length ? Math.max(mouth, stack[stack.length - 1].y) : H;      // only on chests, never on the bare ground
   for (const h of [3, 6, 10, 15]) if (above < mouth + h) ux.fillRect(FW + SPINE, above, CW, mouth + h - above);
   ux.restore();
-  const maw = big('maw'), tail = big('pelvis');                // the thing that spits them out, and its other end
-  ux.drawImage(maw, Math.round(MID() - maw.width / 2), 0);
+  const tail = big('pelvis');                          // the other end of the thing that spits them out (#maw, see resize)
   ux.drawImage(tail, Math.round(MID() - tail.width / 2), H - tail.height);
 
   for (let i = bits.length - 1; i >= 0; i--) {

@@ -650,8 +650,10 @@ def u_vial(): bigvial('glass')
 def u_vialfull(): bigvial('green')
 # The chest shaft: 90 px of chests between two spines of 30 px, whose middles are 60 px (1.875) from the center.
 # maw is the top (the spines bend in under the skull), vert0 to 5 go down the sides, pelvis closes the bottom.
-@ui(150, 150)
-def u_maw():          # no lower jaw, the chests fall out where it was
+# The top 40 px are room for the horns and the crown, which rise over the top bar of the page.
+@ui(150, 190)
+def u_maw(): sub(At(0, -.625, 0), mawbones)
+def mawbones():       # no lower jaw, the chests fall out where it was
     skull('relic', 0, .84, 2.15, .3, nod=10, bold=False, jaw=False)
     for s in (-1, 1):
         column([(s * x, y) for x, y in ((1.875, -2.344), (1.86, -1.75), (1.74, -1.1), (1.5, -.5), (1.15, 0), (.8, .4))], .47, .36, -.6, 'relic')
@@ -895,7 +897,7 @@ def sheet(things, name, dither, scale, WID=1280):
         px, py = at[k]
         # item sheets: a 1 x 1 cell (32 px) runs -1..1, bigger gear is 32 px a unit
         u = scale(k); IN_CELL = u < .6; G.location = ((px + w / 2) / PX, -(py + h / 2) / PX, 0); G.scale = (u, u, u)
-        CLAY = k.startswith('g_') or k.split('_')[1:2] and k.split('_')[1] in EQUIPMENT and k.startswith('l_'); f(); CLAY and knead(); CLAY = False
+        CLAY = k.startswith('g_') or k.startswith('l_') and k.split('_')[1] in EQUIPMENT; f(); CLAY and knead(); CLAY = False
     cam =bpy.data.cameras.new('c'); cam.type = 'ORTHO'; cam.ortho_scale = max(WID, HEI) / PX; cam.clip_end = 100
     o = bpy.data.objects.new('c', cam); o.location = (WID / 2 / PX, -HEI / 2 / PX, 30); s.collection.objects.link(o); s.camera = o
     r = s.render; r.resolution_x, r.resolution_y, r.resolution_percentage = WID * SS, HEI * SS, 100

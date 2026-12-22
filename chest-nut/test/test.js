@@ -117,7 +117,7 @@ ready.then(async ok => {
       while (walk.nextNode()) { const e = walk.currentNode.parentElement; if (walk.currentNode.data.trim() && !e.closest('script, style, #dev') && zOf(e) > lay) low.add(e.id || e.className || e.tagName); }
       for (const e of document.querySelectorAll('#bag img, .slot img, .piece img, #coinPic, #field, #tower, #worn, #held, #tip, #away, #toasts')) if (zOf(e) >= lay) low.add(e.id || 'item');
       check('post effects reach all text and items' + (low.size ? ': ' + [...low] : ''), !low.size && document.querySelectorAll('.slot img').length === Object.keys(SLOTS).length);
-      const high = [['#ground'], ['#sky'], ['#body'], ['#skull'], ['#crest'], ['#altar'], ['#logo'], ['#next i'], ['aside', '::after'], ['#left', '::before'], ['header', '::after'], ['#bag', '::before'], ['#bag', '::after'], ['.slot', '::before'], ['.slot', '::after']].filter(([q, p]) => zOf(document.querySelector(q), p) >= lay).map(p => p.join(''));
+      const high = [['#ground'], ['#sky'], ['#body'], ['#skull'], ['#crest'], ['#maw'], ['#altar'], ['#logo'], ['#next i'], ['aside', '::after'], ['#left', '::before'], ['header', '::after'], ['#bag', '::before'], ['#bag', '::after'], ['.slot', '::before'], ['.slot', '::after']].filter(([q, p]) => zOf(document.querySelector(q), p) >= lay).map(p => p.join(''));
       for (const b of document.querySelectorAll('header button, main button')) if (zOf(b, '::before') >= lay) high.push('button ' + (b.id || b.textContent));
       check('post effects reach all the interface art' + (high.length ? ': ' + high : ''), !high.length);
       [S.gear, S.bag] = saved; showBag();
@@ -182,14 +182,16 @@ ready.then(async ok => {
       const [g, m] = [S.gold, S.maxWait]; $('more').click(); showUI(performance.now());
       check(`+100 button adds 100 (${m} to ${S.maxWait}, ${$('num').textContent}, ${document.title}, saved ${JSON.parse(store.get(KEY)).wait})`, S.wait === 639 && document.title.startsWith('(639)') && $('num').textContent === '(639)' && S.maxWait === 639 && JSON.parse(store.get(KEY)).wait === 639);
       S.wait = 539; S.gold = g; S.maxWait = m;
-      const r = [...document.querySelectorAll('header > *')].filter(e => e.offsetWidth).map(e => e.getBoundingClientRect());
+      const skull = $('maw').getBoundingClientRect(), bar = document.querySelector('header').getBoundingClientRect(), hit = [...document.querySelectorAll('h1, #nextText, #open, header button, #popAll')].filter(e => { const a = e.getBoundingClientRect(); return e.offsetWidth && a.right > skull.left && a.left < skull.right && a.bottom > skull.top + 8 && a.top < skull.bottom; }).map(e => e.id || e.tagName);
+      check(`the skull rises ${Math.round(bar.bottom - skull.top)} px over the top bar and covers no text` + (hit.length ? ': ' + hit : ''), skull.top >= 0 && bar.bottom - skull.top > 20 && !hit.length);
+      const r = [...document.querySelectorAll('header > :not(#levers), #levers > *')].filter(e => e.offsetWidth).map(e => e.getBoundingClientRect());
       check('header fits', r.every((a, i) => a.right <= innerWidth && r.every((b, j) => j <= i || a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top)));
     }
     {
       const strip = (y, h) => ux.getImageData(Math.round(FW * dpr), Math.round(y * dpr), Math.floor((W - FW) * dpr), Math.floor(h * dpr)).data.join();
       const look = n => { S.wait = n; stack.length = bits.length = 0; for (let i = 0; i < 90; i++) frame(0.03); return [strip(0, mouth), strip(mouth, 60)]; };
       const none = look(0), full = look(539);
-      check(`chests only show below the skull's teeth (line at ${mouth})`, mouth > 40 && mouth < big('maw').height && none[0] === full[0] && none[1] !== full[1]);
+      check(`chests only show below the skull's teeth (line at ${mouth})`, mouth > 40 && mouth < big('maw').height - LIFT && none[0] === full[0] && none[1] !== full[1]);
     }
     S.last += 1e7; tick(); check('clock going backwards is harmless', S.wait === 539);
     S.last = Date.now();

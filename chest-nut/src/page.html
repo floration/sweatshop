@@ -12,11 +12,12 @@
 <body>
 <header>
   <h1><img id="logo" alt=""> Chest Nut</h1>
-  <div id="next"><i><b id="nextBar"></b></i><span id="nextText">Next chest 1:00</span></div>
-  <div id="open">Tab open 0m</div>
-  <button id="more">+100 chests</button>
-  <button id="mute" aria-pressed="false">Sound on</button>
-  <button id="devBtn" title="Fonts and post processing (F1)">Dev</button>
+  <div id="next"><i><b id="nextBar"></b></i><div id="when"><span id="nextText">Next chest 1:00</span><div id="open">Tab open 0m</div></div></div>
+  <div id="levers">
+    <button id="more">+100 chests</button>
+    <button id="mute" aria-pressed="false">Sound on</button>
+    <button id="devBtn" title="Fonts and post processing (F1)">Dev</button>
+  </div>
 </header>
 <main>
   <aside id="left">
@@ -68,7 +69,7 @@
     <p id="hint"></p>
     <div id="altar"></div>
   </div></aside>
-  <div id="crest"></div>
+  <div id="crest"></div><canvas id="maw"></canvas>
 </main>
 <div id="tip" hidden></div>
 <img id="held" alt="" hidden>
