@@ -441,8 +441,9 @@ def stud_edge(z, mat='steel', r=.045): studs(z, [(s * .81, y) for s in (-1, 1) f
 def _(z): field(z, 'gold cloth', lambda X, Y: (np.abs(X) < .1 + .12 * np.abs(Y - .25)) & (np.abs(Y - .25) < .98) | (np.abs(Y - .25) < .1 + .12 * np.abs(X))); stud_edge(z)
 @large('blue_checkers', HEATER, 'gold plate', 'white cloth')
 def _(z): field(z, 'blue cloth', lambda X, Y: (np.floor(X * 2.6 + .5) + np.floor(Y * 2.6)) % 2 == 0)
+def around_at(n, r, cx, cy, f): [f(cx + r * math.cos(k * 2 * math.pi / n), cy + r * math.sin(k * 2 * math.pi / n)) for k in range(n)]
 @large('half_and_half', HEATER, 'blackiron', 'redcloth')
-def _(z): field(z, 'black cloth', lambda X, Y: X > -Y * .6 + .1); path([(-.56, 1.1, .48), (.5, -.62, .48)], .055, 'gold'); skull('gold', 0, .25, .6, .36); stud_edge(z)
+def _(z): field(z, 'black cloth', lambda X, Y: X > -Y * .6 + .1); disc(.4, 'iron', .1, 0, .2, .46); ring(0, .2, .38, .05, 'steel', .5); ball(0, .2, .29, 'steel', .5, (1, 1, .8)); ball(0, .2, .11, 'steel', .74, (1, 1, 1.1)); around_at(8, .38, 0, .2, lambda x, y: ball(x, y, .05, 'steel', .56)); stud_edge(z)
 @large('gold_lily', KITE, 'gold plate', 'blue cloth')
 def _(z): sub(At(0, .42, .44), lambda: (relief(lambda X, Y: ell(X, Y, 0, .1, .17, .55, .12), 'gold', -.6, .6, -.7, .8, 80), both(lambda s: path(bend([(s * .08, -.2, .03), (s * .3, .1, .05), (s * .42, .3, .05), (s * .54, .08, .02)]), .1, 'gold', .04)), box(0, -.22, .56, .12, 'gold', .12, .05, .03), slab([(-.12, -.28), (.12, -.28), (.2, -.62), (0, -.5), (-.2, -.62)], 'gold', .1, .04, .02))); cutgem('ruby', 0, -.7, .11, .4)
 @large('stained_glass', GOTHIC, 'blackiron', 'black')
