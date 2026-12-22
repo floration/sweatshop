@@ -17,25 +17,17 @@
   <button id="mute" aria-pressed="false">Sound on</button>
 </header>
 <main>
-  <section id="yard" aria-label="Chests">
-    <canvas id="field"></canvas>
-    <div id="count"><b id="num">(0)</b><span id="numText">chests waiting</span></div>
-    <div id="away" role="status"></div>
-    <div id="haul" hidden></div>
-    <div id="acts">
-      <button id="pop1">Pop 1</button>
-      <button id="popAll" class="go">Pop them all</button>
-    </div>
-  </section>
-  <aside>
+  <aside id="left">
     <nav role="tablist">
-      <button role="tab" data-tab="stash" aria-selected="true">Stash</button>
+      <button role="tab" data-tab="hero" aria-selected="true">Character</button>
       <button role="tab" data-tab="peen" aria-selected="false">E-peen</button>
       <button role="tab" data-tab="brags" aria-selected="false">Brags</button>
     </nav>
-    <div class="pane" id="stash">
-      <div id="grid"></div>
-      <div id="info"></div>
+    <div class="pane" id="hero">
+      <div id="who"><canvas id="body" width="75" height="92" aria-label="Your squirrel"></canvas><div><b id="lvl"></b><p id="title"></p><p id="size"></p></div></div>
+      <div id="xp"><i><u></u></i><span></span></div>
+      <div id="attrs"></div>
+      <div id="sheet"></div>
     </div>
     <div class="pane" id="peen" hidden>
       <div id="rank"></div>
@@ -51,8 +43,30 @@
       <div class="row"><button id="exp">Copy save code</button><button id="imp">Load save code</button><button id="wipe">Start over</button></div>
     </div>
   </aside>
+  <section id="yard" aria-label="Loot on the ground, and the chest tower">
+    <canvas id="field"></canvas>
+    <div id="count"><b id="num">(0)</b><span id="numText">chests waiting</span></div>
+    <div id="away" role="status"></div>
+    <div id="toasts" role="status"></div>
+    <div id="acts"><button id="popAll" class="go">Pop them all</button></div>
+    <div id="floor">
+      <button id="filter" title="Hide the boring labels"></button>
+      <button id="grab" title="Picks up everything that stacks, then rare or better gear while it fits">Grab good</button>
+      <button id="sellFloor" title="Sells everything still on the ground">Sell rest</button>
+    </div>
+  </section>
+  <aside id="right">
+    <h2><span>Inventory</span><span id="coins"></span></h2>
+    <div id="doll"></div>
+    <div id="bag" aria-label="Bag"></div>
+    <div id="tools">
+      <button id="use">Use</button><button id="sell">Sell</button><button id="sort">Sort</button><button id="gamble">Gamble</button>
+    </div>
+    <p id="hint"></p>
+  </aside>
 </main>
-<div id="toasts" role="status"></div>
+<div id="tip" hidden></div>
+<img id="held" alt="" hidden>
 <div id="asleep" hidden><p>Chest Nut is open in another tab. That one gets the chests.</p><button id="wake">Use this tab instead</button></div>
 <script>
 /*JS*/

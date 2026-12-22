@@ -3,10 +3,13 @@ const KEY = 'chestnut.save', OWNER = 'chestnut.owner';
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const rnd = n => Math.random() * n, pick = a => a[Math.floor(rnd(a.length))];
 const fmt = n => Math.floor(n).toLocaleString('en-US');
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const store = {
   get(k) { try { return localStorage.getItem(k); } catch { return null; } },
   set(k, v) { try { localStorage.setItem(k, v); return true; } catch { return false; } },
 };
+const COLS = 12, ROWS = 8, FLOOR_MAX = 600, POINTS = 3;
+const ATTRS = [['girth', 'Girth', '1% e-peen each'], ['luck', 'Luck', '1% better drops each'], ['grip', 'Grip', '2% faster popping each'], ['greed', 'Greed', '2% more gold each']];
 
 function tall(cm) {
   if (cm < 100) return `${Math.round(cm)} cm`;
@@ -20,24 +23,39 @@ function span(ms) {
 
 // ---------------------------------------------------------------- state
 const fresh = () => ({
-  v: 1, wait: START_CHESTS, gold: 2, acc: 0, last: Date.now(), openMs: 0, bestOpen: 0, maxWait: START_CHESTS,
-  inv: {}, found: {}, shiny: {}, made: {}, tower: [], cm: 0,
+  v: 2, wait: START_CHESTS, gold: 2, acc: 0, last: Date.now(), openMs: 0, bestOpen: 0, maxWait: START_CHESTS,
+  bag: [], gear: {}, ground: [], coins: 0, lvl: 1, xp: 0, pts: 0, attr: { girth: 0, luck: 0, grip: 0, greed: 0 }, filter: 0,
+  found: {}, shiny: {}, made: {}, tower: [], cm: 0, top: 0,
   popped: 0, goldPopped: 0, smushed: 0, bestHaul: 0, brags: {}, mute: false, since: Date.now(),
 });
 let S = fresh(), missed = 0, active = true;
+let held = null;          // the item on the cursor
+let G = [];               // things on the ground: { it, x, y, t flight, sx, sy, lab }
 
 function parse(txt) {
   const o = JSON.parse(txt), f = fresh();
   if (!o || typeof o !== 'object' || !Array.isArray(o.tower)) throw new Error('not a save');
   for (const k in f) {
-    if (typeof o[k] !== typeof f[k] || o[k] === null) continue;
+    if (typeof o[k] !== typeof f[k] || o[k] === null || Array.isArray(o[k]) !== Array.isArray(f[k])) continue;
     if (typeof f[k] === 'number' && !(o[k] >= 0 && Number.isFinite(o[k]))) continue;
     f[k] = o[k];
   }
-  f.tower = f.tower.filter(id => PIECE[id]);
-  for (const k in f.inv) if (!ITEM[k] || !(f.inv[k] >= 0)) delete f.inv[k];
+  f.v = 2;
+  f.tower = f.tower.filter(id => Object.hasOwn(PIECE, id));
   f.wait = Math.floor(f.wait);
-  f.gold = Math.min(f.gold, f.wait);
+  f.gold = Math.min(Math.floor(f.gold), f.wait);
+  f.lvl = clamp(Math.floor(f.lvl), 1, 9999); f.filter = Math.floor(f.filter) % 3;
+  const at = f.attr; f.attr = {};
+  for (const [k] of ATTRS) f.attr[k] = at[k] > 0 && Number.isFinite(at[k]) ? Math.floor(at[k]) : 0;
+  f.ground = f.ground.map(cleanItem).filter(Boolean).slice(0, FLOOR_MAX);
+  const loose = [], bag = f.bag.map(cleanItem).filter(Boolean), gear = f.gear;
+  f.bag = []; f.gear = {};
+  for (const s in SLOTS) { const it = cleanItem(gear[s]); if (it && it.t === 'g' && BASE[it.id].kind === SLOTS[s][1]) f.gear[s] = it; }
+  for (const it of bag) if (it.t !== 'c' && blockers(f.bag, it, it.x, it.y)?.length === 0) f.bag.push(it); else loose.push(it);
+  // saves from before the bag was a grid only had a number per item
+  if (o.inv && !o.bag) for (const m of ITEMS) if (o.inv[m.id] >= 1) loose.push({ t: 'm', id: m.id, n: Math.floor(o.inv[m.id]) });
+  for (const it of loose) if (!stow(f.bag, it)) f.ground.push(it);
+  f.top = Math.max(f.top, f.cm);
   return f;
 }
 function load() {
@@ -52,8 +70,14 @@ function load() {
     S.openMs = 0;
   }
 }
+function unpackGround() { held = null; G = []; for (const it of S.ground) lay(it, 0, 0, true); }
 let saveOk = true;
-function save() { if (active) saveOk = store.set(KEY, JSON.stringify(S)); }
+function packed() {
+  const ground = G.map(g => ({ ...g.it, gx: +g.x.toFixed(3), gy: +g.y.toFixed(3) }));
+  if (held) ground.push({ ...held, gx: 0.5, gy: 0.5 });
+  return JSON.stringify({ ...S, ground });
+}
+function save() { if (active) saveOk = store.set(KEY, packed()); }
 
 // ---------------------------------------------------------------- the clock
 // Real time decides everything, so throttled background timers can't lose a chest.
@@ -65,9 +89,10 @@ function tick() {
   S.bestOpen = Math.max(S.bestOpen, S.openMs);
   const n = Math.floor(S.acc / CHEST_MS);
   if (n) {
+    const chance = GOLD_CHANCE * (1 + stats().gc / 100);
     S.acc -= n * CHEST_MS;
     S.wait += n;
-    for (let i = 0; i < Math.min(n, 1e5); i++) if (Math.random() < GOLD_CHANCE) S.gold++;
+    for (let i = 0; i < Math.min(n, 1e5); i++) if (Math.random() < chance) S.gold++;
     S.maxWait = Math.max(S.maxWait, S.wait);
     if (document.hidden) awayGain += n;
     checkBrags();
@@ -104,7 +129,7 @@ function banner(html, ms = 6000) {
   awayTimer = setTimeout(() => $('away').classList.remove('on'), ms);
 }
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden) { chain.on = false; awayGain = 0; save(); return; }
+  if (document.hidden) { chain.on = false; letGo(); awayGain = 0; save(); return; }
   tick();
   if (awayGain) banner(`+${fmt(awayGain)} chest${awayGain > 1 ? 's' : ''} while you were busy`);
   awayGain = 0;
@@ -159,6 +184,140 @@ function fanfare(r) {
   const n = [0, 0, 2, 4, 6, 9][r];
   for (let i = 0; i < n; i++) note(440 * step(i), 440 * step(i), 0.28, 0.16, r >= 4 ? 'square' : 'triangle', i * 0.07);
 }
+let clinkAt = 0;
+function clink(it) {      // each kind of thing sounds different going into the bag
+  const now = performance.now();
+  if (now - clinkAt < 30) return;
+  clinkAt = now;
+  if (it.t === 'c') { note(1500, 1900, 0.07, 0.12, 'square'); note(2000, 2400, 0.09, 0.1, 'square', 0.05); }
+  else if (it.t === 'o') { note(900, 1500, 0.18, 0.16); }
+  else if (it.t === 'm') { note(420, 300, 0.06, 0.22); crack(0.08); }
+  else { note(180, 90, 0.1, 0.35); crack(0.2); }
+}
+
+// ---------------------------------------------------------------- the character
+let cachedStats = null;
+function stats() {
+  if (cachedStats) return cachedStats;
+  const t = {};
+  for (const a of AFFIX) t[a.k] = 0;
+  for (const s in S.gear) for (const [i, v] of S.gear[s].a) t[AFFIX[i].k] += v;
+  for (const [k] of ATTRS) t[k] += S.attr[k];
+  return cachedStats = t;
+}
+function peen() { const t = stats(); return (S.cm + t.cm) * (1 + (t.pct + t.girth) / 100); }
+const xpNeed = l => Math.round(90 * 1.14 ** (l - 1));
+function gainXp(n) {
+  S.xp += n * (1 + stats().xp / 100);
+  let up = 0;
+  while (S.xp >= xpNeed(S.lvl)) { S.xp -= xpNeed(S.lvl); S.lvl++; S.pts += POINTS; up++; }
+  if (up) { toast(`Level ${S.lvl}`, 4); for (let i = 0; i < 5; i++) note(330 * step(i), 330 * step(i), 0.3, 0.16, 'square', i * 0.08); checkBrags(); }
+}
+// after anything that can change the e-peen
+function grown() {
+  cachedStats = null;
+  const before = rankAt(S.top), now = peen();
+  if (now > S.top) {
+    S.top = now;
+    if (rankAt(now) > before) { const r = RANKS[rankAt(now)]; toast(`${r[1]}: taller than ${r[2]}`, 4); fanfare(4); }
+  }
+  checkBrags(); dirty = bagDirty = true;
+}
+
+// ---------------------------------------------------------------- the bag
+// What is in the way at x, y. null means it doesn't fit on the board at all.
+function blockers(bag, it, x, y) {
+  const [w, h] = sizeOf(it);
+  if (x < 0 || y < 0 || x + w > COLS || y + h > ROWS) return null;
+  return bag.filter(o => { const [a, b] = sizeOf(o); return o !== it && x < o.x + a && x + w > o.x && y < o.y + b && y + h > o.y; });
+}
+const stacks = (a, b) => a.t !== 'g' && a.t === b.t && a.id === b.id;
+function stow(bag, it) {
+  const same = bag.find(o => stacks(o, it));
+  if (same) { same.n += it.n; return true; }
+  const [w, h] = sizeOf(it);
+  for (let x = 0; x <= COLS - w; x++) for (let y = 0; y <= ROWS - h; y++)
+    if (!blockers(bag, it, x, y).length) { it.x = x; it.y = y; bag.push(it); return true; }
+  return false;
+}
+function take(it) { S.bag.splice(S.bag.indexOf(it), 1); bagDirty = true; }
+function have(id) { return S.bag.reduce((n, it) => n + (it.t === 'm' && it.id === id ? it.n : 0), 0); }
+function spend(it, n) { it.n -= n; if (it.n <= 0) { if (S.bag.includes(it)) take(it); else if (held === it) held = null; } bagDirty = dirty = true; }
+function pay(id, n) { for (const it of [...S.bag]) if (n > 0 && it.t === 'm' && it.id === id) { const k = Math.min(n, it.n); spend(it, k); n -= k; } }
+
+// pick something up off the ground; false when the bag is full
+function collect(it) {
+  if (it.t === 'c') { S.coins += it.n; clink(it); bagDirty = true; return true; }
+  if (!stow(S.bag, it)) return false;
+  clink(it); bagDirty = dirty = true;
+  return true;
+}
+const keep = it => { if (it && !stow(S.bag, it)) drop(it); bagDirty = dirty = true; };
+const priceTag = it => Math.max(1, Math.round((it.t === 'c' ? it.n : [1, 3, 10, 40, 200, 1000][rarOf(it)] * (it.t === 'g' ? 2 : 1) * it.n) * (it.t === 'c' ? 1 : 1 + stats().greed * 0.02)));
+function sellItem(it) {
+  S.coins += priceTag(it);
+  clink({ t: 'c' }); bagDirty = dirty = true;
+}
+function sortBag() {
+  const all = S.bag.sort((a, b) => {
+    const [w, h] = sizeOf(a), [u, v] = sizeOf(b);
+    return v * u - w * h || v - h || (a.t > b.t ? -1 : a.t < b.t ? 1 : 0) || rarOf(b) - rarOf(a) || (a.id > b.id ? 1 : -1);
+  });
+  S.bag = [];
+  for (const it of all) keep(it);
+}
+
+function slotFor(it) {
+  const fit = Object.keys(SLOTS).filter(s => SLOTS[s][1] === BASE[it.id].kind);
+  return fit.find(s => !S.gear[s]) || fit[0];
+}
+function wear(it, slot) {    // returns what was worn there before
+  const old = S.gear[slot] || null;
+  S.gear[slot] = it;
+  clink(it); grown(); save();
+  return old;
+}
+function smush(it) {
+  const m = ITEM[it.id];
+  if (m.rar >= 5) return say('Nothing is better than mythic');
+  if (it.n < SMUSH) return say(`Smushing takes ${SMUSH} of them`);
+  spend(it, SMUSH); S.smushed++;
+  const got = trinket(m.rar + 1);
+  toast('+1 ' + nameOf(got), rarOf(got), artOf(got).url);
+  keep(got);
+  note(300, 80, 0.16, 0.35, 'sawtooth'); crack(0.3);
+  if (m.rar) fanfare(m.rar + 1);
+  checkBrags(); save();
+}
+let arm = null;
+function applyOrb(orb, g) {
+  if (g.t !== 'g') return say('Orbs only work on gear');
+  if (orb.id === 'redo') { if (!g.r) return say('It has no bonuses to reroll'); g.a = rollAffixes(g.r, S.lvl); }
+  if (orb.id === 'more') { if (g.r >= 4) return say('Already as extra as it gets'); g.a = [...g.a]; g.r++; while (g.a.length < g.r) { const a = rollAffixes(1, S.lvl)[0]; if (!g.a.some(o => o[0] === a[0])) g.a.push(a); } }
+  if (orb.id === 'yolo') {
+    if (g.r >= 5) return say('Even you know better');
+    if (Math.random() < 0.5) { g.r = Math.min(5, g.r + 2); g.a = rollAffixes(g.r, S.lvl); }
+    else {
+      const slot = Object.keys(S.gear).find(s => S.gear[s] === g);
+      if (slot) delete S.gear[slot]; else if (S.bag.includes(g)) take(g);
+      spend(orb, 1); keep({ t: 'm', id: 'pebb', n: 1 });
+      note(200, 40, 0.5, 0.4, 'sawtooth'); crack(0.5); toast('It is a pebble now', 5, ITEM.pebb.url);
+      if (!S.bag.includes(orb)) setArm(null);
+      grown(); save(); return true;
+    }
+  }
+  spend(orb, 1);
+  if (!S.bag.includes(orb)) setArm(null);
+  note(500, 1600, 0.25, 0.2); fanfare(Math.max(2, g.r));
+  grown(); save();
+  return true;
+}
+function setArm(orb) { arm = orb; document.body.classList.toggle('arm', !!orb); bagDirty = true; }
+function quickUse(it) {
+  if (it.t === 'm') smush(it);
+  else if (it.t === 'o') setArm(arm === it ? null : it);
+  else if (it.t === 'g') { if (S.bag.includes(it)) take(it); keep(wear(it, slotFor(it))); }
+}
 
 // ---------------------------------------------------------------- loot
 function roll(weights) {
@@ -167,40 +326,41 @@ function roll(weights) {
   return 0;
 }
 const WEIGHTS = RARITY.map(r => r.weight);
-function gain(it) {
-  const isNew = !S.found[it.id], shiny = Math.random() < SHINY_CHANCE && !S.shiny[it.id];
-  S.inv[it.id] = (S.inv[it.id] || 0) + 1;
-  S.found[it.id] = (S.found[it.id] || 0) + 1;
-  if (shiny) S.shiny[it.id] = 1;
-  dirty = true;
-  return { it, isNew, shiny };
+const rollRar = (gold, extra = 1) => roll((gold ? GOLD_WEIGHTS : WEIGHTS).map((w, i) => w * ((1 + stats().luck / 100) * extra) ** (i * 0.5)));
+function trinket(r) {
+  const m = pick(BY_RAR[r]);
+  S.found[m.id] = (S.found[m.id] || 0) + 1;
+  if (!S.shiny[m.id] && Math.random() < SHINY_CHANCE) { S.shiny[m.id] = 1; toast('Shiny! ' + m.name, m.rar, m.url); }
+  return { t: 'm', id: m.id, n: 1 };
 }
-function loot(gold) {
+function rollDrop(gold) {
+  const k = roll([46, 38, 8, 8]);
+  if (k === 2) return { t: 'o', id: ORBS[roll(ORBS.map(o => o.weight))].id, n: 1 };
+  if (k === 3) return { t: 'c', id: 'coin', n: Math.ceil((5 + rnd(20)) * (1 + S.lvl * 0.15) * (gold ? 8 : 1) * (1 + stats().greed * 0.02)) };
+  const r = rollRar(gold);
+  return k ? makeGear(r, S.lvl) : trinket(r);
+}
+function loot(gold, x, y) {
   S.wait--; S.popped++;
   if (gold) { S.gold--; S.goldPopped++; }
-  const got = gain(pick(BY_RAR[roll(gold ? GOLD_WEIGHTS : WEIGHTS)]));
-  haul.n++;
-  haul.rar[got.it.rar]++;
-  haul.items[got.it.id] = (haul.items[got.it.id] || 0) + 1;
-  haul.at = performance.now();
+  for (let n = Math.random() * 100 < stats().dbl ? 2 : 1; n--;) {
+    const it = rollDrop(gold);
+    lay(it, x, y);
+    if (!haul.best || rarOf(it) > rarOf(haul.best)) haul.best = it;
+  }
+  gainXp(gold ? 40 : 10);
+  haul.n++; haul.at = performance.now();
   S.bestHaul = Math.max(S.bestHaul, haul.n);
-  if (got.it.rar >= 4 || got.shiny) toast((got.shiny ? 'Shiny! ' : '') + got.it.name, got.it.rar, got.it.url);
-  return got;
+  dirty = true;
 }
-const newHaul = () => ({ n: 0, rar: RARITY.map(() => 0), items: {}, at: 0 });
+const newHaul = () => ({ n: 0, best: null, at: 0 });
 let haul = newHaul();
 function showHaul() {
   const h = haul;
   haul = newHaul();
   checkBrags(); save();
-  if (h.n < 10) return;
-  const best = Object.keys(h.items).map(k => ITEM[k]).sort((a, b) => b.rar - a.rar || b.i - a.i).slice(0, 7);
-  $('haul').innerHTML = `<h2>Popped ${fmt(h.n)}</h2>` +
-    RARITY.map((r, i) => h.rar[i] ? `<p style="color:${r.color}"><span>${r.name}</span><span>${fmt(h.rar[i])}</span></p>` : '').join('') +
-    `<div class="best">${best.map(b => `<img src="${b.url}" alt="${b.name}" title="${b.name}">`).join('')}</div>`;
-  $('haul').hidden = false;
+  if (h.n >= 10) banner(`Popped ${fmt(h.n)}<br>Best: <span style="color:${RARITY[rarOf(h.best)].color}">${nameOf(h.best)}</span>`);
 }
-$('haul').onclick = () => { $('haul').hidden = true; };
 
 function toast(text, rar, url) {
   const d = document.createElement('div');
@@ -209,8 +369,15 @@ function toast(text, rar, url) {
   s.textContent = text; s.style.color = RARITY[rar].color;
   d.append(s);
   $('toasts').append(d);
-  while ($('toasts').children.length > 4) $('toasts').firstChild.remove();
-  setTimeout(() => d.remove(), 5000);
+  while ($('toasts').children.length > 3) $('toasts').firstChild.remove();
+  setTimeout(() => d.remove(), 4500);
+}
+let saidAt = 0, said = '';
+function say(t) {
+  const now = performance.now();
+  if (t === said && now - saidAt < 1500) return false;
+  said = t; saidAt = now; toast(t, 0); note(160, 120, 0.12, 0.2, 'square');
+  return false;
 }
 function checkBrags() {
   for (const b of BRAGS) if (!S.brags[b.id] && b.test(S)) {
@@ -221,256 +388,478 @@ function checkBrags() {
   }
 }
 
-// ---------------------------------------------------------------- the yard
-const PX = 2, FLOOR = 14;
+// ---------------------------------------------------------------- the ground and the chest tower
 const cv = $('field'), cx = cv.getContext('2d');
-let W = 0, H = 0, back = null, cols = [], mode = 0, flash = 0, shake = 0, small = 0;
-const MODES = [{ w: 40, h: 30, s: 2, a: 'big' }, { w: 20, h: 15, s: 1, a: 'big' }, { w: 10, h: 8, s: 1, a: 'small' }];
-const bits = [], flyers = [], chain = { on: false, t: 0, n: 0 };
-const mouse = { x: -99, y: -99, down: false };
-
-const colsFor = m => Math.max(1, Math.floor((W - 8) / (MODES[m].w + 1)));
-const rowsFor = m => Math.max(1, Math.floor((H - FLOOR - 58) / MODES[m].h));
-const room = m => colsFor(m) * rowsFor(m);
-const onField = () => cols.reduce((n, c) => n + c.length, 0);
+let W = 0, H = 0, FW = 0, back = null, CS = 3, CW = 60, CH = 45, flash = 0;
+let stack = [];                                        // chests you can see, bottom one first
+const bits = [], chain = { on: false, t: 0, n: 0 };
+const mouse = { x: -99, y: -99, mode: '', t: 0, n: 0 };
+const TOP = 112, FLOOR_BAR = 64;
 
 function resize() {
-  const r = cv.getBoundingClientRect();
-  const w = Math.max(60, Math.ceil(r.width / PX)), h = Math.max(100, Math.ceil(r.height / PX));
+  const r = cv.getBoundingClientRect(), w = Math.max(200, Math.round(r.width)), h = Math.max(200, Math.round(r.height));
   if (w === W && h === H) return;
+  const first = !W;
   W = cv.width = w; H = cv.height = h;
+  CS = w > 700 ? 4 : 3; CW = 20 * CS; CH = 15 * CS;
+  FW = W - CW - 16;
+  $('yard').style.setProperty('--shaft', CW + 16 + 'px');
+  const s = innerWidth >= 1700 && innerHeight >= 900 ? 3 : 2;
+  cell = CELL * s; document.documentElement.style.setProperty('--c', cell + 'px');
   drawBack();
-  rebuild(bestMode());
-}
-function bestMode() { for (let m = 0; m < 3; m++) if (room(m) >= S.wait) return m; return 2; }
-function rebuild(m) {
-  mode = m;
-  cols = Array.from({ length: colsFor(m) }, () => []);
+  stack = [];
+  fill();
+  if (!first) stack.forEach((c, i) => { c.y = H - (i + 1) * CH; });
+  relabel(); bagDirty = true;
 }
 function drawBack() {
-  back = document.createElement('canvas'); back.width = W; back.height = H;
-  const g = back.getContext('2d'), sky = ['#f7dca6', '#f5d59a', '#f3cd8d', '#f0c380', '#edb873'];
-  sky.forEach((c, i) => { g.fillStyle = c; g.fillRect(0, Math.floor(H * i / 5), W, H); });
-  let seed = 7;
+  const w = Math.ceil(W / 3), h = Math.ceil(H / 3), f = Math.floor(FW / 3);
+  back = document.createElement('canvas'); back.width = w; back.height = h;
+  const g = back.getContext('2d');
+  let seed = 11;
   const r = n => (seed = (seed * 16807) % 2147483647) % n;
-  const blob = (x, y, rad, c) => {
-    g.fillStyle = c;
-    for (let dy = -rad; dy <= rad; dy++) { const w = Math.floor(Math.sqrt(rad * rad - dy * dy)); g.fillRect(x - w, y + dy, w * 2, 1); }
-  };
-  for (const [col, trunk, base, size, gap] of [['#e2a35f', '#d3924f', 0.80, 26, 62], ['#cf8445', '#b06b37', 0.93, 36, 96]]) {
-    const by = Math.floor(H * base);
-    for (let x = -10; x < W + 40; x += gap + r(30)) {
-      const s = size + r(14), top = by - s * 2;
-      g.fillStyle = trunk; g.fillRect(x - 3, top, 6, H);
-      blob(x, top, s, col); blob(x - s * 0.7 | 0, top + s * 0.4 | 0, s * 0.7 | 0, col); blob(x + s * 0.7 | 0, top + s * 0.4 | 0, s * 0.7 | 0, col);
-    }
-    g.fillStyle = trunk; g.fillRect(0, by, W, H);
-  }
-  g.fillStyle = '#6d3f22'; g.fillRect(0, H - FLOOR, W, FLOOR);
-  g.fillStyle = '#8c5a2e'; g.fillRect(0, H - FLOOR, W, 3);
-  for (let i = 0; i < W / 6; i++) { g.fillStyle = r(2) ? '#d98a34' : '#b4562a'; g.fillRect(r(W), H - FLOOR + r(11), 3, 1); }
+  g.fillStyle = '#2b2116'; g.fillRect(0, 0, w, h);
+  const patch = (c, n, big) => { g.fillStyle = c; for (let i = 0; i < n; i++) { let x = r(w), y = r(h); for (let k = 0; k < big; k++) { g.fillRect(x, y, 3 + r(7), 1 + r(3)); x += r(7) - 3; y += r(5) - 2; } } };
+  const area = w * h / 1000;
+  patch('#241b12', area * 0.8, 26); patch('#33281a', area * 0.6, 18); patch('#2a2b18', area * 0.5, 22); patch('#343a1e', area * 0.25, 9);
+  for (let i = 0; i < area * 3; i++) { g.fillStyle = ['#7a3d1c', '#8f5a22', '#5c2a18', '#6b5a24'][r(4)]; const x = r(w), y = r(h); g.fillRect(x, y, 2, 1); g.fillRect(x + r(2), y + 1, 1, 1); }
+  for (let i = 0; i < area * 0.5; i++) { const x = r(w), y = r(h), s = 2 + r(3); g.fillStyle = '#17110b'; g.fillRect(x, y + 1, s + 1, s); g.fillStyle = '#5a5248'; g.fillRect(x, y, s, s); g.fillStyle = '#756b5c'; g.fillRect(x, y, s - 1, 1); }
+  const v = g.createRadialGradient(f / 2, h * 0.55, h * 0.2, f / 2, h * 0.55, Math.max(f, h) * 0.75);
+  v.addColorStop(0, 'rgba(255,170,80,.10)'); v.addColorStop(0.5, 'rgba(0,0,0,.12)'); v.addColorStop(1, 'rgba(8,4,2,.62)');
+  g.fillStyle = v; g.fillRect(0, 0, w, h);
+  g.fillStyle = '#0f0705'; g.fillRect(f, 0, w - f, h);                       // the shaft the chests stand in
+  for (let y = 0; y < h; y += 12) { g.fillStyle = '#1b0e09'; g.fillRect(f + 1, y, w, 11); }
+  g.fillStyle = '#7a4a30'; g.fillRect(f, 0, 1, h);
 }
 
-function fill(dt) {
-  if (room(mode) < S.wait && mode < 2) rebuild(bestMode());
-  if (S.wait && !chain.on && !mouse.down && performance.now() - haul.at > 1500 && bestMode() < mode) {
-    small += dt;
-    if (small > 0.4) { small = 0; rebuild(bestMode()); }
-  } else small = 0;
-  let have = onField();
-  const want = Math.min(S.wait, room(mode));
-  let gold = S.gold - cols.reduce((n, c) => n + c.filter(b => b.pal === 4).length, 0);
-  const M = MODES[mode], rows = rowsFor(mode);
-  let add = Math.min(want - have, Math.ceil((want - have) * dt * 5));
-  while (add-- > 0) {
-    let c = pick(cols);
-    for (let i = 0; i < 2; i++) { const o = pick(cols); if (o.length < c.length) c = o; }
-    if (c.length >= rows) c = cols.reduce((a, b) => b.length < a.length ? b : a);
-    const isGold = gold > 0 && Math.random() < gold / (S.wait - have);
+// the tower always reaches out of the top of the screen if there are enough chests
+function fill() {
+  const want = Math.min(S.wait, Math.ceil(H / CH) + 3);
+  let gold = S.gold - stack.filter(c => c.pal === 4).length;
+  while (stack.length > want) stack.pop();
+  while (stack.length < want) {
+    const top = stack[stack.length - 1], isGold = gold > 0 && Math.random() < gold / (S.wait - stack.length);
     if (isGold) gold--;
-    const top = c.length ? c[c.length - 1].y : H;
-    c.push({ y: Math.min(-M.h - rnd(40), top - M.h), vy: 0, pal: isGold ? 4 : roll([60, 25, 9, 6]), jig: 0, land: false });
-    have++;
+    stack.push({ y: Math.min(-CH, top ? top.y - CH : 0), vy: top ? top.vy : 0, pal: isGold ? 4 : roll([60, 25, 9, 6]), jig: 0 });
   }
 }
-const colX = i => Math.floor((W - cols.length * (MODES[mode].w + 1)) / 2) + i * (MODES[mode].w + 1);
-
-function pop(ci, bi) {
-  const M = MODES[mode], b = cols[ci][bi];
-  if (!b || S.wait <= 0) return;
-  cols[ci].splice(bi, 1);
-  for (const o of cols[ci].slice(bi)) o.land = false;
-  $('haul').hidden = true;
-  const got = loot(b.pal === 4), r = got.it.rar;
+function pop(i) {
+  const c = stack[i];
+  if (!c || S.wait <= 0) return false;
+  stack.splice(i, 1);
   popSound();
-  const x = colX(ci) + M.w / 2, y = b.y + M.h / 2, pal = CHEST_PALS[b.pal];
-  for (let i = 0; i < (mode === 2 ? 4 : 8) && bits.length < 700; i++)
-    bits.push({ x, y, vx: rnd(200) - 100, vy: -rnd(170) - 20, s: 1 + Math.floor(rnd(3)), c: pick(pal), t: 0.4 + rnd(0.5) });
-  if (r >= 2) for (let i = 0; i < r * 7 && bits.length < 800; i++)
-    bits.push({ x, y, vx: rnd(260) - 130, vy: -rnd(260), s: 2, c: RARITY[r].color, t: 0.6 + rnd(0.6) });
-  if (flyers.length > 160) flyers.splice(flyers.findIndex(f => f.r < 3), 1);
-  flyers.push({ x, y, vx: rnd(60) - 30, vy: -110 - rnd(60) - r * 8, it: got.it, r, t: 0, life: 0.8 + r * 0.35, shiny: got.shiny, isNew: got.isNew });
-  if (r >= 2) fanfare(r);
-  if (r >= 4 && !calm) { flash = 0.35; shake = 0.5; }
+  const x = FW + 8 + CW / 2, y = clamp(c.y + CH / 2, 10, H);
+  for (let k = 0; k < 9 && bits.length < 500; k++)
+    bits.push({ x, y, vx: -rnd(420) + 120, vy: -rnd(340) - 40, s: 3 + Math.floor(rnd(5)), c: pick(CHEST_PALS[c.pal]), t: 0.4 + rnd(0.5) });
+  loot(c.pal === 4, x, y);
+  fill();
+  return true;
 }
-function sweep(x0, y0, x1, y1) {
-  const M = MODES[mode], n = Math.max(1, Math.ceil(Math.hypot(x1 - x0, y1 - y0) / (M.h / 2)));
-  for (let i = 1; i <= n; i++) {
-    const h = hit(x0 + (x1 - x0) * i / n, y0 + (y1 - y0) * i / n);
-    if (h) pop(h[0], h[1]);
+const chestAt = y => { const i = stack.findIndex(c => y >= c.y && y < c.y + CH); return i >= 0 ? i : stack.length ? 0 : -1; };
+const popAny = () => { const n = stack.filter(c => c.y > -CH).length; return n ? pop(Math.random() < 0.6 ? 0 : Math.floor(rnd(n))) : false; };
+const popRate = t => Math.min(45, 5 + 9 * t) * (1 + stats().grip * 0.02);
+
+// Put an item on the ground. It flies there from sx, sy.
+function lay(it, sx, sy, now) {
+  const a = rnd(Math.PI * 2), d = Math.sqrt(Math.random());
+  const g = { it, x: now && it.gx ? clamp(it.gx, 0.05, 0.95) : 0.5 + Math.cos(a) * d * 0.36, y: now && it.gy ? clamp(it.gy, 0.1, 0.95) : 0.62 + Math.sin(a) * d * 0.28, sx, sy, t: now ? 1 : 0, lab: null, spin: rnd(9) };
+  delete it.gx; delete it.gy; delete it.x; delete it.y;
+  G.push(g);
+  if (now) refill = true;
+  if (G.length > FLOOR_MAX) {
+    let low = G[0];
+    for (const o of G) if (rarOf(o.it) < rarOf(low.it)) low = o;
+    S.coins += priceTag(low.it); lift(low); bagDirty = true;
+    say('Floor is full, selling the worst bits');
   }
 }
-function hit(x, y) {
-  const M = MODES[mode], ci = Math.floor((x - colX(0)) / (M.w + 1));
-  if (!cols[ci]) return null;
-  const bi = cols[ci].findIndex(b => y >= b.y && y < b.y + M.h);
-  return bi < 0 ? null : [ci, bi];
+function drop(it, x = FW * 0.5, y = H * 0.4) { lay(it, x, y); }
+function lift(g) { unlabel(g); const i = G.indexOf(g); if (i >= 0) G.splice(i, 1); refill = true; }
+function pickUp(g) {
+  if (collect(g.it)) { lift(g); return true; }
+  return say('Your bag is full');
 }
-function popAny() {
-  const full = cols.map((c, i) => i).filter(i => cols[i].length && cols[i][cols[i].length - 1].y > -MODES[mode].h);
-  if (!full.length) return false;
-  const c = pick(full);
-  // usually off the top, sometimes from inside the pile so it caves in
-  pop(c, Math.random() < 0.7 ? cols[c].length - 1 : Math.floor(rnd(cols[c].length)));
+
+// Loot labels. Each one wants to sit on its item; if that spot is taken it moves to the
+// nearest free one, upwards first, so a big haul piles up. What doesn't fit stays buried
+// until there is room, best things on top.
+let rows = [], small = false, refill = false, shown = 0;
+const hideAt = [0, 1, 2];
+const visible = it => S.filter === 0 || (it.t === 'c' ? S.filter < 2 : rarOf(it) >= hideAt[S.filter]);
+const rowH = () => small ? 17 : 29;
+function labelText(it) { return (it.n > 1 && it.t !== 'c' ? it.n + '\u00d7 ' : '') + nameOf(it); }
+const roomFor = () => FW / 185 * (H - TOP - FLOOR_BAR) / 29;      // about how many full-size labels fit
+function relabel() {
+  const n = G.filter(g => g.t >= 1 && visible(g.it)).length, room = roomFor();
+  small = small ? n > room * 0.6 : n > room;
+  rows = Array.from({ length: Math.max(1, Math.floor((H - TOP - FLOOR_BAR) / rowH())) }, () => []);
+  for (const g of G) g.lab = null;
+  shown = 0; refill = true;
+  relabelled = n;
+}
+let relabelled = 0;
+function unlabel(g) {
+  if (!g.lab) return;
+  const row = rows[g.lab.row]; row.splice(row.indexOf(g), 1);
+  g.lab = null; shown--;
+}
+function place(g) {
+  cx.font = (small ? 12 : 24) + 'px Conker';
+  const text = labelText(g.it).toUpperCase(), w = Math.ceil(cx.measureText(text).width) + (small ? 9 : 14);
+  if (w > FW - 12) return false;
+  const px = g.x * FW, want = clamp(Math.floor((g.y * H - TOP) / rowH()), 0, rows.length - 1);
+  let best = null, cost = 1e9;
+  for (let r = 0; r < rows.length; r++) {
+    const dr = r - want, base = Math.abs(dr) * rowH() * (dr > 0 ? 2.2 : 1.3);
+    if (base >= cost) continue;
+    let from = 6;
+    const row = rows[r];
+    for (let i = 0; i <= row.length; i++) {
+      const to = i < row.length ? row[i].lab.x - 3 : FW - 6;
+      if (to - from >= w) {
+        const x = clamp(px - w / 2, from, to - w), c = base + Math.abs(x + w / 2 - px);
+        if (c < cost) { cost = c; best = { row: r, i, x: Math.round(x), y: TOP + r * rowH(), w, text }; }
+      }
+      if (i < row.length) from = row[i].lab.x + row[i].lab.w + 3;
+    }
+  }
+  if (!best) return false;
+  g.lab = best; rows[best.row].splice(best.i, 0, g); shown++;
   return true;
+}
+function landed(g) {
+  const r = rarOf(g.it);
+  if (g.it.t !== 'c' && r >= 2) fanfare(r);
+  if (r >= 4 && !calm) flash = 0.3;
+  if (!visible(g.it) || place(g)) return;
+  // no room: a better item may bury a worse one
+  let low = null;
+  for (const o of G) if (o.lab && rarOf(o.it) < r && (!low || rarOf(o.it) < rarOf(low.it))) low = o;
+  for (let k = 0; low && k < 6; k++) {
+    unlabel(low);
+    if (place(g)) break;
+    low = G.find(o => o.lab && rarOf(o.it) < r) || null;
+  }
+}
+function unbury() {
+  if (!refill) return;
+  refill = false;
+  const n = G.reduce((k, g) => k + (g.t >= 1 && visible(g.it) ? 1 : 0), 0);
+  if (small && n < roomFor() * 0.6) relabel();
+  refill = false;
+  const wait = G.filter(g => g.t >= 1 && !g.lab && visible(g.it)).sort((a, b) => rarOf(b.it) - rarOf(a.it));
+  let miss = 0;
+  for (const g of wait) if (!place(g) && ++miss > 12) break;
 }
 
 function frame(dt) {
-  fill(dt);
+  fill();
   if (chain.on) {
-    chain.n += dt * Math.min(400, 10 + 26 * chain.t + 34 * chain.t * chain.t);
-    chain.t += dt;
-    while (chain.n >= 1 && S.wait) { chain.n--; if (!popAny()) { chain.n = 0; break; } }
-    if (!S.wait) chain.on = false;
+    chain.t += dt; chain.n += dt * popRate(chain.t);
+    while (chain.n >= 1) { chain.n--; if (!popAny()) { chain.n = 0; break; } }
+    if (!S.wait) { chain.on = false; dirty = true; }
   }
-  if (haul.n && !chain.on && performance.now() - haul.at > 1100) showHaul();
+  if (mouse.mode === 'pop') {
+    mouse.t += dt; mouse.n += dt * popRate(mouse.t);
+    while (mouse.n >= 1) { mouse.n--; pop(chestAt(mouse.y)); }
+  }
+  if (haul.n && !chain.on && mouse.mode !== 'pop' && performance.now() - haul.at > 1300) showHaul();
+  if (!small && G.length - relabelled > 20) { const n = G.filter(g => g.t >= 1 && visible(g.it)).length; if (n > roomFor()) relabel(); }
+  unbury();
 
-  const M = MODES[mode];
   cx.setTransform(1, 0, 0, 1, 0, 0);
   cx.imageSmoothingEnabled = false;
-  if (shake > 0) { shake -= dt; cx.translate(Math.round(rnd(6) - 3), Math.round(rnd(6) - 3)); }
-  cx.drawImage(back, 0, 0);
+  cx.drawImage(back, 0, 0, back.width * 3, back.height * 3);
 
-  const over = mouse.x >= 0 && !chain.on ? hit(mouse.x, mouse.y) : null;
-  for (let i = 0; i < cols.length; i++) {
-    const c = cols[i], x = colX(i);
-    let floor = H - FLOOR + 2;
-    for (let j = 0; j < c.length; j++) {
-      const b = c[j], rest = floor - M.h;
-      if (b.y < rest) { b.vy += 1500 * dt; b.y += b.vy * dt; }
-      if (b.y >= rest) {
-        b.y = rest;
-        if (!b.land) { b.land = true; b.jig = Math.min(1, b.vy / 500); }
-        b.vy = 0;
-      }
-      b.jig = Math.max(0, b.jig - dt * 6);
-      floor = b.y;
-      const q = Math.round(b.jig * 3 * M.s), lift = over && over[0] === i && over[1] === j ? 2 * M.s : 0;
-      cx.drawImage(CHESTS[b.pal][M.a], x - (q >> 1), Math.round(b.y) + q - lift, M.w + q, M.h - q);
+  // things lying on the ground, then the ones in the air
+  for (const g of [...G]) {
+    if (g.t < 1) {
+      g.t = Math.min(1, g.t + dt / 0.55);
+      if (g.t >= 1) landed(g);
     }
+    if (g.t >= 1 && !g.lab) continue;
+    const a = artOf(g.it).img, z = 2, gx = g.x * FW, gy = g.y * H, t = g.t;
+    const x = t < 1 ? g.sx + (gx - g.sx) * t : gx, y = t < 1 ? g.sy + (gy - g.sy) * t - Math.sin(t * Math.PI) * 170 : gy;
+    const r = rarOf(g.it);
+    if (t >= 1 && r >= 4) {                                   // light beam on the really good stuff
+      const w = 10 + Math.sin(performance.now() / 200 + g.spin) * 3, l = cx.createLinearGradient(0, gy - 260, 0, gy);
+      l.addColorStop(0, 'transparent'); l.addColorStop(1, RARITY[r].color);
+      cx.globalAlpha = 0.45; cx.fillStyle = l; cx.fillRect(gx - w / 2, gy - 260, w, 260); cx.globalAlpha = 1;
+    }
+    if (t >= 1) { cx.fillStyle = 'rgba(0,0,0,.35)'; cx.fillRect(Math.round(x - a.width * z / 2 + 2), Math.round(y + a.height * z / 2 - 5), a.width * z - 4, 6); }
+    cx.drawImage(a, Math.round(x - a.width * z / 2), Math.round(y - a.height * z / 2), a.width * z, a.height * z);
   }
+
+  // chests
+  const over = mouse.x >= FW && !chain.on ? chestAt(mouse.y) : -1;
+  let floor = H;
+  stack.forEach((c, i) => {
+    const rest = floor - CH;
+    if (c.y < rest) { c.vy += 5200 * dt; c.y += c.vy * dt; }
+    if (c.y >= rest) { if (c.vy > 60) c.jig = Math.min(1, c.vy / 900); c.y = rest; c.vy = 0; }
+    c.jig = Math.max(0, c.jig - dt * 7);
+    floor = c.y;
+    const q = Math.round(c.jig * 2 * CS);
+    if (c.y > -CH) cx.drawImage(CHESTS[c.pal].big, FW + 8 - (q >> 1), Math.round(c.y) + q, CW + q, CH - q);
+    if (i === over && mouse.x < W) { cx.fillStyle = 'rgba(255,236,203,.22)'; cx.fillRect(FW + 8, Math.round(c.y), CW, CH); }
+  });
 
   for (let i = bits.length - 1; i >= 0; i--) {
     const b = bits[i];
-    b.t -= dt; b.vy += 520 * dt; b.x += b.vx * dt; b.y += b.vy * dt;
+    b.t -= dt; b.vy += 1100 * dt; b.x += b.vx * dt; b.y += b.vy * dt;
     if (b.t <= 0) { bits[i] = bits[bits.length - 1]; bits.pop(); continue; }
     cx.fillStyle = b.c; cx.fillRect(b.x | 0, b.y | 0, b.s, b.s);
   }
-  cx.textAlign = 'center';
-  cx.font = '12px Conker';
-  for (let i = flyers.length - 1; i >= 0; i--) {
-    const f = flyers[i];
-    f.t += dt;
-    if (f.t > f.life) { flyers.splice(i, 1); continue; }
-    f.vy *= Math.exp(-2.6 * dt); f.x += f.vx * dt; f.y = Math.max(20, f.y + f.vy * dt);
-    const z = f.r >= 3 ? 2 : 1, x = Math.round(f.x), y = Math.round(f.y);
-    if (f.r >= 3) {
-      cx.fillStyle = RARITY[f.r].color;
-      cx.globalAlpha = 0.5 * (1 - f.t / f.life);
-      for (let k = 0; k < 8; k++) {
-        const a = k * Math.PI / 4 + f.t * 2;
-        for (let d = 16; d < 34; d += 3) cx.fillRect(x + Math.cos(a) * d | 0, y + Math.sin(a) * d | 0, 3, 3);
-      }
-      cx.globalAlpha = 1;
-    }
-    if (f.life - f.t > 0.15 || (f.t * 30 & 1)) cx.drawImage(f.it.img, x - 7 * z, y - 7 * z, 14 * z, 14 * z);
-    if (f.r >= 2 || f.shiny) {
-      const s = ((f.shiny ? '\u2605 ' : '') + f.it.name).toUpperCase(), ty = y - 7 * z - 4;
-      const w = Math.ceil(cx.measureText(s).width), tx = Math.max(w / 2 + 4, Math.min(W - w / 2 - 4, x));
-      const left = Math.round(tx - w / 2);
-      cx.fillStyle = '#2b130e'; cx.fillRect(left - 3, ty - 10, w + 5, 13);
-      cx.fillStyle = RARITY[f.r].color; cx.textAlign = 'left'; cx.fillText(s, left, ty);
-    }
+
+  // labels
+  const hot = mouse.mode !== 'pop' ? labelAt(mouse.x, mouse.y) : null;
+  cx.font = (small ? 12 : 24) + 'px Conker'; cx.textAlign = 'left'; cx.textBaseline = 'alphabetic';
+  const h = rowH() - 2;
+  for (const row of rows) for (const g of row) {
+    const l = g.lab, r = rarOf(g.it), col = g.it.t === 'c' ? '#ffe9a8' : g.it.t === 'o' ? '#ffa04a' : RARITY[r].color;
+    if (r >= 4) { cx.fillStyle = col; cx.fillRect(l.x - 2, l.y - 2, l.w + 4, h + 4); }
+    cx.fillStyle = g === hot ? '#4a3a6a' : 'rgba(6,3,2,.86)'; cx.fillRect(l.x, l.y, l.w, h);
+    cx.fillStyle = col; cx.fillText(l.text, l.x + (small ? 5 : 8), l.y + (small ? 12 : 22));
   }
-  if (flash > 0) { flash -= dt; cx.fillStyle = `rgba(255,240,200,${Math.max(0, flash) * 1.6})`; cx.fillRect(0, 0, W, H); }
+  cv.style.cursor = held ? 'grabbing' : hot || mouse.x >= FW ? 'pointer' : 'default';
+  if (flash > 0) { flash -= dt; cx.fillStyle = `rgba(255,220,150,${Math.max(0, flash) * 0.8})`; cx.fillRect(0, 0, FW, H); }
+
+  const hid = G.reduce((n, g) => n + (g.t >= 1 && !g.lab ? 1 : 0), 0);
+  put($('numText'), 'textContent', (S.wait === 1 ? 'chest waiting' : S.wait ? 'chests waiting' : 'All popped. Go browse.') + (hid ? ` / ${hid} drops buried` : ''));
+}
+function labelAt(x, y) {
+  const row = rows[Math.floor((y - TOP) / rowH())];
+  return row && y >= TOP ? row.find(g => x >= g.lab.x && x < g.lab.x + g.lab.w) || null : null;
 }
 
-const spot = e => { const r = cv.getBoundingClientRect(); return [(e.clientX - r.left) / PX, (e.clientY - r.top) / PX]; };
+const spot = e => { const r = cv.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+const letGo = () => { mouse.mode = ''; };
 cv.addEventListener('pointerdown', e => {
   if (e.button) return;
   [mouse.x, mouse.y] = spot(e);
-  mouse.down = true;
+  if (held) { drop(held, mouse.x, mouse.y); G[G.length - 1].x = clamp(mouse.x / FW, 0.05, 0.95); G[G.length - 1].y = clamp(mouse.y / H, 0.1, 0.95); held = null; bagDirty = true; return; }
   try { cv.setPointerCapture(e.pointerId); } catch {}
-  $('haul').hidden = true;
-  sweep(mouse.x, mouse.y, mouse.x, mouse.y);
+  if (mouse.x >= FW) { mouse.mode = 'pop'; mouse.t = mouse.n = 0; pop(chestAt(mouse.y)); return; }
+  mouse.mode = 'loot';
+  const g = labelAt(mouse.x, mouse.y);
+  if (g) pickUp(g);
 });
 cv.addEventListener('pointermove', e => {
   const [x, y] = spot(e);
-  if (mouse.down) sweep(mouse.x, mouse.y, x, y);
+  if (mouse.mode === 'loot') {                                // hold and sweep to grab a row of labels
+    const n = Math.max(1, Math.ceil(Math.hypot(x - mouse.x, y - mouse.y) / 8));
+    for (let i = 1; i <= n; i++) { const g = labelAt(mouse.x + (x - mouse.x) * i / n, mouse.y + (y - mouse.y) * i / n); if (g && !pickUp(g)) break; }
+  }
   mouse.x = x; mouse.y = y;
+  const g = mouse.mode || held ? null : labelAt(x, y);
+  if (g) showTip(g.it, e.clientX, e.clientY, 'Click to pick up'); else hideTip();
 });
-const lift = () => { mouse.down = false; };
-cv.addEventListener('pointerup', lift);
-cv.addEventListener('pointercancel', lift);
-cv.addEventListener('pointerleave', () => { mouse.x = -99; });
-$('pop1').onclick = () => popAny();
+cv.addEventListener('pointerup', letGo);
+cv.addEventListener('pointercancel', letGo);
+cv.addEventListener('pointerleave', () => { mouse.x = -99; hideTip(); });
+addEventListener('blur', letGo);
 $('popAll').onclick = () => { if (chain.on) chain.on = false; else { chain.on = true; chain.t = chain.n = 0; } dirty = true; };
+$('filter').onclick = () => { S.filter = (S.filter + 1) % 3; relabel(); dirty = true; };
+$('grab').onclick = () => {
+  let full = false;
+  for (const g of [...G].sort((a, b) => (a.it.t === 'g') - (b.it.t === 'g') || rarOf(b.it) - rarOf(a.it))) {
+    if (g.t < 1 || (g.it.t === 'g' && g.it.r < 2)) continue;
+    if (collect(g.it)) lift(g); else full = true;
+  }
+  if (full) say('Your bag is full');
+  save();
+};
+$('sellFloor').onclick = () => {
+  const all = G.filter(g => g.t >= 1), good = all.filter(g => rarOf(g.it) >= 3 && g.it.t !== 'c').length;
+  if (!all.length) return;
+  if (good && !confirm(`${good} of those are epic or better. Sell them too?`)) return;
+  const sum = all.reduce((n, g) => n + priceTag(g.it), 0);
+  G = G.filter(g => g.t < 1); relabel();
+  S.coins += sum; clink({ t: 'c' }); toast(`Sold ${all.length} for ${fmt(sum)} gold`, 4);
+  bagDirty = dirty = true; save();
+};
 
-// ---------------------------------------------------------------- crafting
+// ---------------------------------------------------------------- right panel: moving things around
+let cell = 30, bagDirty = true, dragFrom = null;
+const slotEls = {};
+for (const s in SLOTS) {
+  const [name, , x, y, w, h] = SLOTS[s], d = document.createElement('div');
+  d.className = 'slot'; d.dataset.slot = s;
+  d.style.cssText = `left:calc(var(--c)*${x});top:calc(var(--c)*${y});width:calc(var(--c)*${w});height:calc(var(--c)*${h})`;
+  d.title = name; $('doll').append(d); slotEls[s] = d;
+}
+const bagSpot = (e, it) => {                                  // cell under the cursor, or the item's corner when carrying one
+  const r = $('bag').getBoundingClientRect(), [w, h] = it ? sizeOf(it) : [1, 1];
+  return [Math.round((e.clientX - r.left) / cell - w / 2), Math.round((e.clientY - r.top) / cell - h / 2)];
+};
+const bagAt = e => { const [x, y] = bagSpot(e); return S.bag.find(o => { const [w, h] = sizeOf(o); return x >= o.x && x < o.x + w && y >= o.y && y < o.y + h; }) || null; };
+const inside = (e, el) => { const r = el.getBoundingClientRect(); return e.clientX >= r.left && e.clientX < r.right && e.clientY >= r.top && e.clientY < r.bottom; };
+const slotAt = e => Object.keys(SLOTS).find(s => inside(e, slotEls[s]));
+
+function putDown(e) {       // drop the carried item wherever the cursor is
+  if (inside(e, $('bag'))) {
+    let [x, y] = bagSpot(e, held);
+    const [w, h] = sizeOf(held);
+    x = clamp(x, 0, COLS - w); y = clamp(y, 0, ROWS - h);
+    const hit = blockers(S.bag, held, x, y);
+    if (hit.length === 1 && stacks(hit[0], held)) { hit[0].n += held.n; clink(held); held = null; }
+    else if (hit.length <= 1) {
+      held.x = x; held.y = y; S.bag.push(held); clink(held);
+      held = null;
+      if (hit.length) { take(hit[0]); held = hit[0]; }
+    } else return say('Too many things in the way');
+  } else {
+    const s = slotAt(e);
+    if (s) {
+      if (held.t !== 'g' || BASE[held.id].kind !== SLOTS[s][1]) return say('That does not go there');
+      held = wear(held, s);
+    } else if (inside(e, $('sell'))) { sellItem(held); held = null; }
+    else if (inside(e, $('use'))) { const it = held; held = null; keep(it); quickUse(S.bag.find(o => o === it || stacks(o, it)) || it); }
+    else if (inside(e, cv) && !inside(e, $('right'))) { const [x, y] = spot(e); drop(held, x, y); held = null; }
+    else return false;
+  }
+  bagDirty = dirty = true; save();
+  return true;
+}
+function onItems(e) {
+  if (e.button) return;
+  e.preventDefault();
+  hideTip();
+  if (held) { putDown(e); moveHeld(e); return; }
+  const s = slotAt(e), it = s ? S.gear[s] : inside(e, $('bag')) ? bagAt(e) : null;
+  if (arm) { if (it && it !== arm) applyOrb(arm, it); else setArm(null); return; }
+  if (!it) return;
+  if (e.ctrlKey || e.metaKey) { if (s) return say('Take it off first'); take(it); sellItem(it); save(); return; }
+  if (e.shiftKey) { if (!s) quickUse(it); return; }
+  if (s) { delete S.gear[s]; grown(); } else take(it);
+  held = it; dragFrom = [e.clientX, e.clientY]; clink(it); bagDirty = true;
+  moveHeld(e);
+}
+$('bag').addEventListener('pointerdown', onItems);
+$('doll').addEventListener('pointerdown', onItems);
+addEventListener('pointerup', e => {                          // dragging works as well as click, click
+  if (held && dragFrom && Math.hypot(e.clientX - dragFrom[0], e.clientY - dragFrom[1]) > cell / 2) {
+    putDown(e); swallow = inside(e, $('tools')); setTimeout(() => { swallow = false; });
+  }
+  dragFrom = null;
+});
+let swallow = false;
+for (const el of [$('bag'), $('doll')]) {
+  el.addEventListener('contextmenu', e => {
+    e.preventDefault();
+    if (held) return;
+    const s = slotAt(e), it = s ? S.gear[s] : bagAt(e);
+    if (!it) { setArm(null); return; }
+    hideTip();
+    if (s) { delete S.gear[s]; clink(it); keep(it); grown(); save(); } else quickUse(it);
+  });
+  el.addEventListener('pointermove', e => {
+    if (held) return hideTip();
+    const s = slotAt(e), it = s ? S.gear[s] : el === $('bag') ? bagAt(e) : null;
+    if (!it) return hideTip();
+    const act = it.t === 'g' ? (s ? 'Right click: take off' : 'Right click: wear') : it.t === 'm' ? (ITEM[it.id].rar < 5 ? `Right click: smush ${SMUSH} into 1 ${RARITY[ITEM[it.id].rar + 1].name}` : '') : 'Right click, then click gear';
+    showTip(it, e.clientX, e.clientY, act + (s ? '' : `${act ? '<br>' : ''}Ctrl click: sell for ${fmt(priceTag(it))}`), !s);
+  });
+  el.addEventListener('pointerleave', hideTip);
+}
+function moveHeld(e) {
+  const h = $('held');
+  if (!held) { h.hidden = true; const g = $('ghost'); if (g) g.remove(); return; }
+  const a = artOf(held), z = cell / CELL;
+  if (h.src !== a.url) h.src = a.url;
+  h.style.width = a.img.width * z + 'px'; h.style.height = a.img.height * z + 'px';
+  h.style.left = e.clientX + 'px'; h.style.top = e.clientY + 'px'; h.hidden = false;
+  let g = $('ghost');
+  if (!g) { g = document.createElement('div'); g.id = 'ghost'; $('bag').append(g); }
+  if (inside(e, $('bag'))) {
+    const [w, hh] = sizeOf(held); let [x, y] = bagSpot(e, held);
+    x = clamp(x, 0, COLS - w); y = clamp(y, 0, ROWS - hh);
+    g.hidden = false;
+    g.style.cssText = `left:${x * cell}px;top:${y * cell}px;width:${w * cell}px;height:${hh * cell}px;background:${blockers(S.bag, held, x, y).length < 2 ? 'rgba(180,207,69,.35)' : 'rgba(221,70,50,.4)'}`;
+  } else g.hidden = true;
+}
+addEventListener('pointermove', e => { lastMove = e; moveHeld(e); });
+let lastMove = null;
+addEventListener('keydown', e => {
+  if (e.key === 'Escape') { setArm(null); if (held) { keep(held); held = null; $('held').hidden = true; } }
+  if (e.code === 'Space' && !e.target.closest('button')) { e.preventDefault(); if (!e.repeat) popAny(); }
+});
+$('sell').onclick = e => { if (swallow) return; if (held) { putDown(e); moveHeld(e); } else say('Pick up an item, then click here'); };
+$('use').onclick = e => { if (swallow) return; if (held) { putDown(e); moveHeld(e); } else say('Pick up an item, then click here'); };
+$('sort').onclick = () => { sortBag(); clink({ t: 'g' }); save(); };
+const gamblePrice = () => 40 + S.lvl * 10;
+$('gamble').onclick = () => {
+  if (S.coins < gamblePrice()) return say('You need more gold');
+  S.coins -= gamblePrice();
+  const it = makeGear(rollRar(false, 2), S.lvl);
+  toast(nameOf(it), it.r, artOf(it).url); fanfare(it.r);
+  keep(it); save();
+};
+
+function showBag() {
+  bagDirty = false;
+  const z = cell / CELL, rc = it => RARITY[rarOf(it)].color;
+  $('bag').innerHTML = S.bag.map(it => {
+    const [w, h] = sizeOf(it), n = it.n > 9999 ? Math.floor(it.n / 1000) + 'k' : it.n;
+    return `<div class="it" style="--rc:${it === arm ? '#ffffff' : rc(it)};left:${it.x * cell}px;top:${it.y * cell}px;width:${w * cell}px;height:${h * cell}px"><img src="${artOf(it).url}" alt="">${it.t !== 'g' ? `<em>${n}</em>` : ''}</div>`;
+  }).join('');
+  for (const s in SLOTS) {
+    const it = S.gear[s], d = slotEls[s];
+    if (it) { const a = artOf(it); d.innerHTML = `<img src="${a.url}" alt="${nameOf(it)}" style="width:${a.img.width * z}px;height:${a.img.height * z}px">`; } else d.innerHTML = `<span>${SLOTS[s][0]}</span>`;
+    d.style.background = it ? `color-mix(in srgb, ${rc(it)} 22%, #0f0705)` : '';
+    d.classList.toggle('fits', !!held && held.t === 'g' && BASE[held.id].kind === SLOTS[s][1]);
+  }
+  put($('coins'), 'textContent', `${fmt(S.coins)} gold`);
+  put($('gamble'), 'textContent', `Gamble ${gamblePrice()}`);
+  put($('hint'), 'textContent', arm ? `Click the gear to use ${nameOf(arm)} on. Esc to cancel.` : held ? 'Click to put it down, or click Use or Sell.' : 'Click or drag to move. Right click to use.');
+  if (lastMove) moveHeld(lastMove);
+}
+
+function tipBody(it, worn, keys) {
+  const r = rarOf(it), out = [`<h3 style="color:${it.t === 'o' ? '#ffa04a' : it.t === 'c' ? '#ffe9a8' : RARITY[r].color}">${nameOf(it)}</h3>`];
+  if (worn) out.unshift('<p class="d">Wearing</p>');
+  if (it.t === 'g') {
+    const b = BASE[it.id];
+    out.push(`<p class="d">${RARITY[r].name} ${it.r >= 3 ? b.name : b.kind}</p>`);
+    for (const [i, v] of it.a) out.push(`<p>${AFFIX[i].txt.replace('#', AFFIX[i].k === 'cm' ? fmt(v) : v)}</p>`);
+    if (it.r >= 5) out.push(`<p class="d">${UNIQUE[b.kind][1]}</p>`);
+    if (!it.r) out.push('<p class="d">Does nothing. Looks great.</p>');
+  } else if (it.t !== 'c') out.push(`<p class="d">${(it.t === 'm' ? ITEM : ORB)[it.id].flavor}</p>`);
+  if (keys) out.push(`<p class="k">${keys}</p>`);
+  return `<div>${out.join('')}</div>`;
+}
+function showTip(it, x, y, keys, compare = true) {
+  const t = $('tip'), worn = compare && it.t === 'g' && !Object.values(S.gear).includes(it) && S.gear[slotFor(it)];
+  t.innerHTML = tipBody(it, false, keys) + (worn ? tipBody(worn, true) : '');
+  t.hidden = false;
+  const w = t.offsetWidth, h = t.offsetHeight;
+  t.style.left = clamp(x + 18 + w > innerWidth ? x - w - 14 : x + 18, 4, Math.max(4, innerWidth - w - 4)) + 'px';
+  t.style.top = clamp(y - h / 2, 4, Math.max(4, innerHeight - h - 4)) + 'px';
+}
+function hideTip() { $('tip').hidden = true; }
+
+// ---------------------------------------------------------------- e-peen monument
 const priceOf = p => Object.entries(p.cost).map(([k, n]) => [ITEM[k], Math.round(n * GROWTH ** (S.made[p.id] || 0))]);
 const glow = () => 1 + 0.05 * Object.keys(S.shiny).length;
 const heightOf = p => p.cm * GROWTH ** (S.made[p.id] || 0) * glow();
-const canMake = p => S.cm >= p.need && priceOf(p).every(([it, n]) => (S.inv[it.id] || 0) >= n);
+const canMake = p => S.top >= p.need && priceOf(p).every(([it, n]) => have(it.id) >= n);
 const rankAt = cm => RANKS.reduce((b, r, i) => cm >= r[0] ? i : b, 0);
 
 function make(p) {
   if (!canMake(p)) return false;
-  for (const [it, n] of priceOf(p)) S.inv[it.id] -= n;
-  const before = rankAt(S.cm);
+  for (const [it, n] of priceOf(p)) pay(it.id, n);
   S.cm += heightOf(p);
   S.made[p.id] = (S.made[p.id] || 0) + 1;
   S.tower.push(p.id);
-  drop = 1; scroll = 0;
+  fall = 1; scroll = 0;
   note(150, 60, 0.18, 0.5, 'square'); crack(0.4);
-  if (rankAt(S.cm) > before) {
-    const r = RANKS[rankAt(S.cm)];
-    toast(`${r[1]}: taller than ${r[2]}`, 4);
-    fanfare(4);
-  }
-  checkBrags(); dirty = true; save();
+  grown(); save();
   return true;
-}
-function smush(it, times) {
-  if (it.rar >= 5) return;
-  const n = Math.min(times, Math.floor((S.inv[it.id] || 0) / SMUSH));
-  if (!n) return;
-  const got = {};
-  for (let i = 0; i < n; i++) {
-    S.inv[it.id] -= SMUSH;
-    S.smushed++;
-    const g = gain(pick(BY_RAR[it.rar + 1]));
-    got[g.it.id] = (got[g.it.id] || 0) + 1;
-    if (g.shiny) toast('Shiny! ' + g.it.name, g.it.rar, g.it.url);
-  }
-  for (const k of Object.keys(got).slice(0, 4)) toast(`+${got[k]} ${ITEM[k].name}`, ITEM[k].rar, ITEM[k].url);
-  note(300, 80, 0.16, 0.35, 'sawtooth'); crack(0.3);
-  if (it.rar >= 1) fanfare(it.rar + 1);
-  checkBrags(); save();
 }
 
 // the monument, one drawn block per piece, newest on top
-const tw = $('tower'), tx = tw.getContext('2d');
-let drop = 0, scroll = 0;
+const PX = 2, tw = $('tower'), tx = tw.getContext('2d');
+let fall = 0, scroll = 0;
 const SEG = 20, SHADE = ['#8d6a4a', '#5f8f33', '#357fae', '#8f4bb0', '#c98a1c', '#b53c34'];
 const segCache = {};
 function segment(id) {
@@ -489,9 +878,9 @@ const mix = (a, b, t) => `rgb(${a.map((v, i) => Math.round(v + (b[i] - v) * t)).
 function drawTower(dt) {
   const w = 66, h = Math.max(60, Math.round(tw.clientHeight / PX));
   if (tw.width !== w || tw.height !== h) { tw.width = w; tw.height = h; }
-  drop = Math.max(0, drop - dt * 3.5);
+  fall = Math.max(0, fall - dt * 3.5);
   const n = S.tower.length, over = Math.max(0, n * SEG + 40 - h);
-  scroll = Math.max(0, Math.min(over, scroll));
+  scroll = clamp(scroll, 0, over);
   const cam = over - scroll;                       // pixels of ground scrolled out of view
   const up = n ? S.cm * (cam / Math.max(1, n * SEG)) : 0;
   const t = Math.min(1, Math.log10(1 + up / 1000) / 4);   // goes dark on the way to space
@@ -507,7 +896,7 @@ function drawTower(dt) {
   for (let i = 0; i < n; i++) {
     let y = g - (i + 1) * SEG;
     if (y > h || y < -SEG * 4) continue;
-    if (i === n - 1) y -= Math.round(drop * drop * 80);
+    if (i === n - 1) y -= Math.round(fall * fall * 80);
     const lean = Math.round(Math.sin(i * 1.7) * 2);
     tx.drawImage(segment(S.tower[i]), 6 + lean, Math.round(y));
   }
@@ -518,8 +907,8 @@ tw.addEventListener('pointerdown', e => { tdrag = e.clientY; tw.setPointerCaptur
 tw.addEventListener('pointermove', e => { if (tdrag !== null) { scroll += (e.clientY - tdrag) / PX; tdrag = e.clientY; } });
 tw.addEventListener('pointerup', () => { tdrag = null; });
 
-// ---------------------------------------------------------------- side panel
-let tab = 'stash', sel = ITEMS[0], dirty = true;
+// ---------------------------------------------------------------- left panel
+let tab = 'hero', dirty = true;
 for (const b of document.querySelectorAll('[data-tab]')) b.onclick = () => {
   tab = b.dataset.tab;
   b.classList.remove('new');
@@ -531,38 +920,35 @@ for (const b of document.querySelectorAll('[data-tab]')) b.onclick = () => {
 };
 const put = (el, k, v) => { if (el[k] !== v) el[k] = v; };
 
-const cells = ITEMS.map(it => {
-  const b = document.createElement('button');
-  b.innerHTML = `<s></s><img src="${it.url}" alt=""><em></em>`;
-  b.style.setProperty('--rc', RARITY[it.rar].color);
-  b.onclick = () => { sel = it; dirty = true; };
-  $('grid').append(b);
-  return b;
+const attrEls = ATTRS.map(([k, name, what]) => {
+  const d = document.createElement('div');
+  d.className = 'attr';
+  d.innerHTML = `<span>${name}</span><b></b><button aria-label="Add a point to ${name}">+</button><small>${what}</small>`;
+  d.querySelector('button').onclick = e => {
+    const n = Math.min(S.pts, e.shiftKey ? S.pts : 1);
+    if (!n) return;
+    S.pts -= n; S.attr[k] += n; note(500, 700, 0.08, 0.2); grown(); save();
+  };
+  $('attrs').append(d);
+  return d;
 });
-$('info').innerHTML = '<h3></h3><p></p><div class="row"><button></button><button></button></div>';
-const [iName, iText] = $('info').children, [sm1, smA] = $('info').querySelectorAll('button');
-sm1.onclick = () => smush(sel, 1);
-smA.onclick = () => smush(sel, Infinity);
-
-function showStash() {
-  ITEMS.forEach((it, i) => {
-    const n = S.inv[it.id] || 0, seen = S.found[it.id], b = cells[i];
-    put(b, 'className', seen ? (n ? '' : 'none') : 'no');
-    put(b.children[0], 'textContent', S.shiny[it.id] ? '\u2605' : '');
-    put(b.children[2], 'textContent', seen ? (n > 9999 ? Math.floor(n / 1000) + 'k' : String(n)) : '');
-    b.setAttribute('aria-pressed', it === sel);
-    b.setAttribute('aria-label', seen ? `${it.name}, ${n}` : 'Not found yet');
+function showHero() {
+  const t = stats(), need = xpNeed(S.lvl);
+  drawHero($('body').getContext('2d'), S.gear);
+  put($('lvl'), 'textContent', `Level ${S.lvl}`);
+  put($('title'), 'textContent', RANKS[rankAt(peen())][1]);
+  put($('size'), 'textContent', `${tall(peen())} e-peen`);
+  $('xp').querySelector('u').style.width = S.xp / need * 100 + '%';
+  put($('xp').lastChild, 'textContent', S.pts ? `${S.pts} point${S.pts > 1 ? 's' : ''} to spend` : `${fmt(S.xp)} / ${fmt(need)} XP`);
+  $('xp').lastChild.style.color = S.pts ? 'var(--husk)' : '';
+  ATTRS.forEach(([k], i) => {
+    put(attrEls[i].children[1], 'textContent', String(t[k]));
+    attrEls[i].children[1].style.color = t[k] > S.attr[k] ? '#9fb4ff' : '';
+    const b = attrEls[i].children[2]; b.disabled = !S.pts; b.classList.toggle('go', S.pts > 0);
   });
-  const seen = S.found[sel.id], n = S.inv[sel.id] || 0, next = RARITY[sel.rar + 1];
-  put(iName, 'textContent', seen ? sel.name : '???');
-  iName.style.color = RARITY[sel.rar].color;
-  put(iText, 'textContent', seen ? `${RARITY[sel.rar].name}. ${sel.flavor}` : `A ${RARITY[sel.rar].name} thing you haven't found.`);
-  sm1.hidden = smA.hidden = !next;
-  if (next) {
-    put(sm1, 'textContent', `Smush 5 into 1 ${next.name}`);
-    put(smA, 'textContent', `Smush all ${Math.floor(n / SMUSH) * SMUSH || ''}`.trim());
-  }
-  sm1.disabled = smA.disabled = n < SMUSH;
+  const lines = [['E-peen bonus', `+${t.pct + t.girth}%`], ['Second drop', `${t.dbl}%`], ['Golden chests', `${(GOLD_CHANCE * 100 * (1 + t.gc / 100)).toFixed(1)}%`], ['XP bonus', `+${t.xp}%`],
+    ...AFFIX.slice(REAL_AFFIXES).map(a => [a.txt.replace('+# ', ''), t[a.k]])];
+  $('sheet').innerHTML = lines.map(([a, b]) => `<span>${a}</span><b>${b}</b>`).join('');
 }
 
 const pieceEls = PIECES.map(p => {
@@ -574,14 +960,14 @@ const pieceEls = PIECES.map(p => {
 });
 $('rank').innerHTML = '<b></b><span></span><i><u></u></i><small></small>';
 function showPeen() {
-  const r = rankAt(S.cm), nx = RANKS[r + 1], [big, title, bar, small] = $('rank').children;
-  put(big, 'textContent', tall(S.cm));
+  const cm = peen(), r = rankAt(cm), nx = RANKS[r + 1], [big, title, bar, sm] = $('rank').children;
+  put(big, 'textContent', tall(cm));
   put(title, 'textContent', `${RANKS[r][1]}: taller than ${RANKS[r][2]}`);
-  bar.firstChild.style.width = nx ? (S.cm - RANKS[r][0]) / (nx[0] - RANKS[r][0]) * 100 + '%' : '100%';
-  put(small, 'textContent', nx ? `Next: ${nx[2]}, ${tall(nx[0])}` : 'There is nothing left to be taller than.');
+  bar.firstChild.style.width = nx ? (cm - RANKS[r][0]) / (nx[0] - RANKS[r][0]) * 100 + '%' : '100%';
+  put(sm, 'textContent', nx ? `Next: ${nx[2]}, ${tall(nx[0])}` : 'There is nothing left to be taller than.');
   let teased = false;
   PIECES.forEach((p, i) => {
-    const d = pieceEls[i], open = S.cm >= p.need, btn = d.querySelector('button');
+    const d = pieceEls[i], open = S.top >= p.need, btn = d.querySelector('button');
     const [h, cost] = d.children;
     d.hidden = !open && teased;                    // show just the next locked one
     if (!open) teased = true;
@@ -591,14 +977,15 @@ function showPeen() {
     put(d, 'className', ok ? 'piece ok' : 'piece');
     put(h, 'textContent', p.name);
     priceOf(p).forEach(([it, n], k) => {
-      const s = cost.children[k], have = S.inv[it.id] || 0;
-      put(s, 'className', have >= n ? 'ok' : '');
+      const s = cost.children[k], got = have(it.id);
+      put(s, 'className', got >= n ? 'ok' : '');
       put(s, 'title', S.found[it.id] ? it.name : 'Not found yet');
-      put(s.children[1], 'textContent', `${fmt(have)}/${fmt(n)}`);
+      put(s.children[1], 'textContent', `${fmt(got)}/${fmt(n)}`);
     });
     btn.disabled = !ok;
     btn.classList.toggle('go', ok);
-    put(btn, 'textContent', `Build +${tall(heightOf(p))}`);
+    put(btn, 'textContent', `+${tall(heightOf(p))}`);
+    btn.setAttribute('aria-label', `Build ${p.name}`);
   });
 }
 
@@ -609,10 +996,10 @@ const bragEls = BRAGS.map(b => {
   return d;
 });
 function showBrags() {
-  const rows = [['Chests popped', fmt(S.popped)], ['Golden ones', fmt(S.goldPopped)], ['Most waiting', `(${fmt(S.maxWait)})`],
-    ['Biggest pop', fmt(S.bestHaul)], ['Longest tab', span(S.bestOpen)], ['Items found', `${ITEMS.filter(i => S.found[i.id]).length}/${ITEMS.length}`],
-    ['Shinies', `${Object.keys(S.shiny).length} (+${Math.round((glow() - 1) * 100)}% height)`], ['E-peen', tall(S.cm)]];
-  $('stats').innerHTML = rows.map(([a, b]) => `<span>${a}</span><b>${b}</b>`).join('');
+  const lines = [['Chests popped', fmt(S.popped)], ['Golden ones', fmt(S.goldPopped)], ['Most waiting', `(${fmt(S.maxWait)})`],
+    ['Biggest pop', fmt(S.bestHaul)], ['Longest tab', span(S.bestOpen)], ['Trinkets found', `${ITEMS.filter(i => S.found[i.id]).length}/${ITEMS.length}`],
+    ['Shinies', `${Object.keys(S.shiny).length} (+${Math.round((glow() - 1) * 100)}%)`], ['Best e-peen', tall(S.top)]];
+  $('stats').innerHTML = lines.map(([a, b]) => `<span>${a}</span><b>${b}</b>`).join('');
   BRAGS.forEach((b, i) => {
     put(bragEls[i], 'className', S.brags[b.id] ? 'got' : '');
     put(bragEls[i].children[0], 'textContent', S.brags[b.id] ? '\u2713' : '-');
@@ -620,8 +1007,8 @@ function showBrags() {
 }
 
 function bragText() {
-  const r = RANKS[rankAt(S.cm)];
-  return `My Chest Nut e-peen is ${tall(S.cm)}. That's taller than ${r[2]}. ${fmt(S.popped)} chests popped, (${S.maxWait}) at once.`;
+  const r = RANKS[rankAt(peen())];
+  return `My Chest Nut e-peen is ${tall(peen())}. That's taller than ${r[2]}. Level ${S.lvl}, ${fmt(S.popped)} chests popped, (${S.maxWait}) at once.`;
 }
 async function copy(text, btn) {
   const old = btn.dataset.t || (btn.dataset.t = btn.textContent);
@@ -630,23 +1017,23 @@ async function copy(text, btn) {
 }
 function drawCard() {
   const c = document.createElement('canvas'); c.width = 800; c.height = 450;
-  const g = c.getContext('2d'), r = RANKS[rankAt(S.cm)];
+  const g = c.getContext('2d'), r = RANKS[rankAt(peen())];
   g.imageSmoothingEnabled = false;
-  g.fillStyle = '#3d1d14'; g.fillRect(0, 0, 800, 450);
-  g.fillStyle = '#f3cd8d'; g.fillRect(560, 0, 240, 450);
-  g.fillStyle = '#6d3f22'; g.fillRect(560, 420, 240, 30);
-  const top = S.tower.slice(-7);
-  top.forEach((id, i) => g.drawImage(segment(id), 599, 420 - (i + 1) * 60, 162, 60));
+  g.fillStyle = '#33190f'; g.fillRect(0, 0, 800, 450);
+  g.fillStyle = '#0f0705'; g.fillRect(500, 0, 300, 450);
+  const hero = document.createElement('canvas'); hero.width = 75; hero.height = 92;
+  drawHero(hero.getContext('2d'), S.gear);
+  g.drawImage(hero, 500, 40, 300, 368);
   const line = (s, x, y, size, col) => { g.font = `${size}px Conker`; g.fillStyle = col; g.fillText(s.toUpperCase(), x, y); };
   g.drawImage(ITEM.gnut.img, 30, 26, 56, 56);
   line('Chest Nut', 100, 68, 36, '#ffeccb');
-  line(tall(S.cm), 32, 180, 84, '#ffc63d');
+  line(tall(peen()), 32, 180, 84, '#ffc63d');
   line(r[1], 32, 232, 36, '#ffeccb');
   line('Taller than', 32, 272, 24, '#d3ae88');
   line(r[2], 32, 300, 24, '#d3ae88');
-  line(`${fmt(S.popped)} chests popped`, 32, 356, 24, '#b4cf45');
-  line(`(${S.maxWait}) at once`, 32, 384, 24, '#b4cf45');
-  line(`Tab open ${span(S.bestOpen)}`, 32, 412, 24, '#b4cf45');
+  line(`Level ${S.lvl}`, 32, 356, 24, '#b4cf45');
+  line(`${fmt(S.popped)} chests popped`, 32, 384, 24, '#b4cf45');
+  line(`(${S.maxWait}) at once`, 32, 412, 24, '#b4cf45');
   return c;
 }
 $('card').onclick = () => drawCard().toBlob(b => {
@@ -655,7 +1042,7 @@ $('card').onclick = () => drawCard().toBlob(b => {
   setTimeout(() => URL.revokeObjectURL(a.href), 5000);
 });
 $('copy').onclick = e => copy(bragText(), e.currentTarget);
-$('exp').onclick = e => { save(); copy(btoa(JSON.stringify(S)), e.currentTarget); };
+$('exp').onclick = e => { save(); copy(btoa(packed()), e.currentTarget); };
 $('imp').onclick = () => {
   const t = prompt('Paste a save code. It replaces what you have now.');
   if (!t) return;
@@ -664,7 +1051,10 @@ $('imp').onclick = () => {
   restart();
 };
 $('wipe').onclick = () => { if (confirm('Throw away every item and your whole e-peen?')) { S = fresh(); restart(); } };
-function restart() { chain.on = false; haul = newHaul(); $('haul').hidden = true; rebuild(bestMode()); save(); dirty = true; showMute(); tick(); }
+function restart() {
+  chain.on = false; haul = newHaul(); stack = []; setArm(null); cachedStats = null;
+  unpackGround(); relabel(); save(); dirty = bagDirty = true; showMute(); tick();
+}
 
 function showMute() { $('mute').textContent = S.mute ? 'Sound off' : 'Sound on'; $('mute').setAttribute('aria-pressed', S.mute); }
 $('mute').onclick = () => { S.mute = !S.mute; showMute(); save(); if (!S.mute) note(440, 880, 0.1, 0.25); };
@@ -674,17 +1064,18 @@ function showUI(now) {
   if (S.wait !== shownWait) {
     shownWait = S.wait;
     $('num').textContent = `(${S.wait})`;
-    $('numText').textContent = S.wait === 1 ? 'chest waiting' : S.wait ? 'chests waiting' : 'All popped. Go browse.';
-    $('pop1').disabled = $('popAll').disabled = !S.wait;
+    $('popAll').disabled = !S.wait;
     showTab();
   }
-  const label = chain.on ? 'Stop' : 'Pop them all';
-  put($('popAll'), 'textContent', label);
+  put($('popAll'), 'textContent', chain.on ? 'Stop' : 'Pop them all');
+  put($('filter'), 'textContent', ['Showing all', 'Hiding junk', 'Rare and up'][S.filter]);
+  $('grab').disabled = $('sellFloor').disabled = !G.length;
+  if (bagDirty) { showBag(); dirty = true; }
   if (dirty && now - drawnAt > 120) {
     dirty = false; drawnAt = now;
-    if (tab === 'stash') showStash(); else if (tab === 'peen') showPeen(); else showBrags();
-    const peen = document.querySelector('[data-tab=peen]');
-    peen.classList.toggle('new', tab !== 'peen' && PIECES.some(canMake));
+    if (tab === 'hero') showHero(); else if (tab === 'peen') showPeen(); else showBrags();
+    document.querySelector('[data-tab=peen]').classList.toggle('new', tab !== 'peen' && PIECES.some(canMake));
+    document.querySelector('[data-tab=hero]').classList.toggle('new', tab !== 'hero' && S.pts > 0);
   }
 }
 
@@ -714,11 +1105,14 @@ function start() {
   store.set(OWNER, me);
   load();
   $('logo').src = ITEM.mold.url;
+  resize();
+  unpackGround(); relabel();
   showMute();
   tick();
   save();
   if (missed >= 1) banner(`You closed the tab for ${span(missed * CHEST_MS)}.<br>That's ${fmt(missed)} chest${missed > 1 ? 's' : ''} you didn't get.`, 9000);
   else if (!saveOk) banner('This browser won\'t let the game save. Closing the tab loses everything.', 12000);
+  else if (!S.popped) banner('Hold down on the chest tower', 9000);
   // A worker's timer keeps ticking on time in a background tab; page timers get slowed down.
   try {
     const w = new Worker(URL.createObjectURL(new Blob(['setInterval(()=>postMessage(0),1000)'])));

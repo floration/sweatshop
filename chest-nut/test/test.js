@@ -2,60 +2,101 @@
 fontReady.then(ok => {
   const scene = location.hash.slice(1), log = [], check = (n, c) => log.push((c ? 'ok   ' : 'FAIL ') + n);
   const click = t => document.querySelector(`[data-tab=${t}]`).click();
-  const give = n => { for (const it of ITEMS) { S.inv[it.id] = Math.ceil(n / [1, 2, 4, 10, 40, 200][it.rar]); S.found[it.id] = 1; } dirty = true; };
+  const step = n => { for (let i = 0; i < n; i++) frame(0.016); };
+  const total = () => S.bag.concat(G.map(g => g.it)).filter(i => i.t !== 'c').reduce((n, i) => n + i.n, 0);
+  const tidy = bag => bag.every(i => { const b = blockers(bag, i, i.x, i.y); return b && !b.length; });
+  const labelsOk = () => rows.every(r => r.every((g, i) => g.lab.x >= 0 && g.lab.x + g.lab.w <= FW && (!i || r[i - 1].lab.x + r[i - 1].lab.w <= g.lab.x)));
+  const dress = () => { for (const s in SLOTS) S.gear[s] = makeGear(2 + Math.floor(Math.random() * 4), 12, BASES.filter(b => b.kind === SLOTS[s][1])[Math.floor(Math.random() * 2)].id); grown(); };
+  const stuff = () => { for (const it of ITEMS) { S.found[it.id] = 1; stow(S.bag, { t: 'm', id: it.id, n: Math.ceil(60 / [1, 2, 4, 10, 40, 200][it.rar]) }); } for (const o of ORBS) stow(S.bag, { t: 'o', id: o.id, n: 4 }); };
+  const at = (el, x, y) => { const r = el.getBoundingClientRect(); return { clientX: r.left + x, clientY: r.top + y, button: 0, bubbles: true, pointerId: 1 }; };
   S.mute = true;
-  if (scene === 'many') { S.wait = 539; S.gold = 11; }
-  if (scene === 'huge') { S.wait = 2600; S.gold = 50; }
-  if (scene === 'pop') { S.wait = 539; S.gold = 11; setTimeout(() => $('popAll').click(), 2500); }
-  if (scene === 'haul') setTimeout(() => $('popAll').click(), 1500);
-  if (scene === 'stash') { give(60); S.shiny = { duck: 1, crwn: 1 }; sel = ITEM.duck; }
-  if (scene === 'peen') { give(60); S.cm = 700; S.tower = ['pan', 'bou', 'tot', 'col', 'pyr', 'pil', 'obe', 'jud', 'lav', 'cin', 'moo', 'tab', 'pai', 'nut', 'pan', 'bou', 'tot', 'pyr']; click('peen'); }
-  if (scene === 'brags') { give(60); S.popped = 1234; checkBrags(); click('brags'); banner('+439 chests while you were busy', 60000); }
-  if (scene === 'card') { give(1); S.cm = 72000; S.popped = 4210; S.maxWait = 539; S.bestOpen = 9e7; S.tower = ['pil', 'obe', 'jud', 'lav', 'cin', 'moo', 'tab', 'nut'];
+  if (['many', 'huge', 'few', 'phone', 'wide', 'tip'].includes(scene)) {
+    S.wait = scene === 'huge' ? 900 : 539; S.gold = 11; S.lvl = 12; dress(); stuff();
+    for (let i = 0; i < 5; i++) stow(S.bag, makeGear(i, 12));
+    const n = { many: 160, huge: 560, few: 22, phone: 40, wide: 220, tip: 22 }[scene];
+    for (let i = 0; i < n; i++) { popAny(); step(1); }
+    step(60); $('toasts').innerHTML = ''; $('away').classList.remove('on');
+    if (scene === 'tip') { const it = makeGear(4, 20, 'cone'); S.bag.push(Object.assign(it, { x: 10, y: 6 })); showTip(it, innerWidth - 60, 640, 'Right click: wear', true); }
+  }
+  if (scene === 'air') { S.wait = 539; for (let i = 0; i < 40; i++) { popAny(); step(2); } requestAnimationFrame = () => 0; }
+  if (scene === 'peen') { S.lvl = 9; stuff(); S.cm = S.top = 700; S.tower = ['pan', 'bou', 'tot', 'col', 'pyr', 'pil', 'obe', 'jud', 'lav', 'cin', 'moo', 'tab', 'pai', 'nut', 'pan', 'bou', 'tot', 'pyr']; click('peen'); step(5); drawTower(1); }
+  if (scene === 'brags') { S.popped = 1234; checkBrags(); click('brags'); }
+  if (scene === 'card') { S.cm = 72000; S.lvl = 31; S.popped = 4210; S.maxWait = 539; dress();
     const c = drawCard(); c.style.cssText = 'position:fixed;left:0;top:0;z-index:9'; document.body.append(c); }
-  if (scene === 'font') {
+  if (scene === 'gear') {
     const d = document.createElement('div');
-    d.style.cssText = 'position:fixed;inset:0;z-index:9;background:#2b130e;padding:20px;font-size:48px;line-height:60px';
-    d.textContent = 'ABCDEFGHIJKLM NOPQRSTUVWXYZ 0123456789 (539) .,:!?\'"-+/%&#=<>*_ \u00d7\u2605\u2713 The quick brown fox jumps over the lazy dog'; document.body.append(d);
+    d.style.cssText = 'position:fixed;inset:0;z-index:9;background:#33190f;padding:10px;display:flex;flex-wrap:wrap;gap:14px;align-items:center;align-content:flex-start';
+    const all = BASES.map((b, i) => ({ t: 'g', id: b.id, s: i, r: 0, a: [] })).concat(ORBS.map(o => ({ t: 'o', id: o.id })), { t: 'c' });
+    d.innerHTML = all.map(i => { const a = artOf(i); return `<img src="${a.url}" style="width:${a.img.width * 4}px">`; }).join(''); document.body.append(d);
   }
-  if (scene === 'sprites') {
-    const d = document.createElement('div');
-    d.style.cssText = 'position:fixed;inset:0;z-index:9;background:#3d1d14;padding:10px';
-    d.innerHTML = ITEMS.map(i => `<img src="${i.url}" style="width:112px;height:112px;margin:8px">`).join(''); document.body.append(d);
-  }
+  bagDirty = dirty = true; showUI(1e9);
   if (scene === 'self') {
     check('font loads', ok && document.fonts.check('24px Conker'));
-    check('30 items, art fits', ITEMS.length === 30 && ITEMS.every(i => i.art.length <= 12 && i.art.every(r => r.length <= 12)));
-    check('chest art is square', CHEST_ART.every(r => r.length === 20) && CHEST_SMALL.every(r => r.length === 10));
-    check('every item is used by a piece', ITEMS.every(i => PIECES.some(p => p.cost[i.id])));
+    check('30 trinkets, art fits', ITEMS.length === 30 && ITEMS.every(i => i.art.length <= 12 && i.art.every(r => r.length <= 12)));
+    check('every trinket is used by a piece', ITEMS.every(i => PIECES.some(p => p.cost[i.id])));
+    check('every slot has gear', Object.values(SLOTS).every(s => BASES.some(b => b.kind === s[1] && b.w <= s[4] && b.h <= s[5])));
     check('starts with 100', S.wait === 100 && document.title.startsWith('(100)'));
     S.last -= 439 * CHEST_MS; tick();
     check('439 minutes makes (539)', S.wait === 539 && document.title.startsWith('(539)'));
     S.last += 1e7; tick(); check('clock going backwards is harmless', S.wait === 539);
     S.last = Date.now();
-    resize(); rebuild(bestMode());
-    for (let i = 0; i < 300; i++) frame(0.03);
-    check('pile holds all 539', onField() === 539);
-    check('golds all on the pile', cols.flat().filter(b => b.pal === 4).length === S.gold);
+    step(200);
+    check('tower settles, one chest wide', stack.every((c, i) => Math.abs(c.y - (H - (i + 1) * CH)) < 1) && stack.length === Math.ceil(H / CH) + 3);
     $('popAll').click();
-    for (let i = 0; i < 900 && S.wait; i++) frame(0.016);
-    check('pop all empties it', S.wait === 0 && S.gold === 0 && onField() === 0);
-    check('539 chests = 539 items', Object.values(S.inv).reduce((a, b) => a + b, 0) === 539 && S.popped === 539);
-    const n = S.inv.fork = 12; smush(ITEM.fork, Infinity); check('smush keeps the remainder', S.inv.fork === n - 10);
-    give(60); const f = S.inv.butt, cm = S.cm; check('build', make(PIECE.pan) && S.inv.butt === f - 4 && S.cm > cm);
+    let clean = true;
+    for (let i = 0; i < 4000 && S.wait; i++) { frame(0.016); if (i % 50 === 0) clean = clean && labelsOk(); }
+    step(60);
+    check('pop all empties it', S.wait === 0 && S.gold === 0 && !stack.length && S.popped === 539);
+    check('drops are on the ground', G.length === 539);
+    check('labels never overlap', clean && labelsOk() && shown > 30);
+    log.push(`     ${shown} labels showing, ${G.length - shown} buried, level ${S.lvl}`);
+    const before = shown, g0 = rows.flat()[0], coins0 = S.coins;
+    cv.dispatchEvent(new PointerEvent('pointerdown', at(cv, g0.lab.x + 5, g0.lab.y + 5))); cv.dispatchEvent(new PointerEvent('pointerup', at(cv, 0, 0))); step(2);
+    check('clicking a label picks it up', !G.includes(g0) && (S.bag.length === 1 || S.coins > coins0));
+    check('buried drops surface', shown >= before - 3 && labelsOk());
+    showUI(2e9); const n = total(); $('grab').click(); step(3);
+    check('grab loses nothing', total() === n && tidy(S.bag) && G.every(g => g.it.t === 'g'));
+    sortBag(); check('sort loses nothing', total() === n && tidy(S.bag));
+    S.filter = 2; relabel(); step(3); check('filter hides the rest', rows.flat().every(g => rarOf(g.it) >= 2)); S.filter = 0; relabel(); step(3);
+
+    // moving things with the pointer
+    S.bag = []; G = []; relabel(); S.gear = {}; cachedStats = null;
+    const cone = makeGear(2, 5, 'cone'), ring = makeGear(1, 5, 'zipt'); stow(S.bag, cone); stow(S.bag, ring); showBag();
+    const bag = $('bag'), down = (x, y, more) => bag.dispatchEvent(new PointerEvent('pointerdown', { ...at(bag, x * cell, y * cell), ...more }));
+    down(1, 1); check('click lifts an item', held === cone && S.bag.length === 1);
+    down(7, 5); check('click puts it down', !held && cone.x === 6 && cone.y === 4 && tidy(S.bag));
+    down(ring.x + 0.5, ring.y + 0.5); down(6.5, 4.5); check('putting one on another swaps', held === cone && ring.x === 6);
+    const hs = slotEls.head.getBoundingClientRect(), ev = { clientX: hs.left + 9, clientY: hs.top + 9, button: 0, bubbles: true };
+    $('doll').dispatchEvent(new PointerEvent('pointerdown', ev)); check('gear goes on the doll', S.gear.head === cone && !held);
+    const rs = slotEls.body.getBoundingClientRect(); down(6.5, 4.5);
+    $('doll').dispatchEvent(new PointerEvent('pointerdown', { ...ev, clientX: rs.left + 9, clientY: rs.top + 9 })); check('wrong slot refuses', held === ring && !S.gear.body);
+    down(3, 3); const c1 = S.coins; down(ring.x + 0.5, ring.y + 0.5, { ctrlKey: true }); check('ctrl click sells', S.coins > c1 && !S.bag.length);
+    S.gear.head.a = [[0, 100], [1, 50]]; S.cm = 0; S.attr.girth = 0; cachedStats = null; check('gear grows the e-peen', Math.round(peen()) === 150);
+    const orb = { t: 'o', id: 'more', n: 1 }; stow(S.bag, orb); applyOrb(orb, cone); check('orb upgrades gear', cone.r === 3 && cone.a.length === 3 && !S.bag.includes(orb));
+    for (let i = 0; i < 200; i++) { const it = makeGear(4, 5); if (!stow(S.bag, it)) break; } check('bag fills without overlap', tidy(S.bag) && S.bag.length > 10);
+    const full = S.bag.length; lay(makeGear(5, 5, 'robe'), 0, 0, true); check('full bag refuses', !pickUp(G[0]) && G.length === 1 && S.bag.length === full);
+
+    S.bag = []; stow(S.bag, { t: 'm', id: 'fork', n: 12 }); smush(S.bag[0]); check('smush takes 5', have('fork') === 7 && S.bag.length === 2);
+    S.bag = []; stuff(); const f = have('butt'), cm = S.cm; check('build', make(PIECE.pan) && have('butt') === f - 4 && S.cm > cm);
     check('locked piece refuses', !make(PIECE.nut));
-    const rt = parse(atob(btoa(JSON.stringify(S)))); check('save round trip', JSON.stringify(rt) === JSON.stringify(S));
+    const rt = parse(atob(btoa(packed()))); check('save round trip', JSON.stringify(rt.bag.map(i => [i.id, i.n, i.x, i.y])) === JSON.stringify(S.bag.map(i => [i.id, i.n, i.x, i.y])) && rt.ground.length === G.length && rt.gear.head.id === 'cone' && rt.cm === S.cm);
+    const old = parse('{"v":1,"wait":7,"tower":["pan"],"cm":3,"inv":{"fork":9,"duck":2,"nope":4},"found":{"fork":9}}');
+    check('old saves carry over', old.wait === 7 && old.cm === 3 && old.bag.length === 2 && old.bag.find(i => i.id === 'fork').n === 9);
+    const evil = parse('{"tower":[],"bag":[{"t":"g","id":"<b>","n":1},{"t":"m","id":"constructor","n":1},{"t":"m","id":"duck","n":"<i>"}],"gear":{"head":{"t":"g","id":"plng","n":1,"a":[]}}}');
+    check('odd items dropped', !evil.bag.length && !evil.gear.head);
     let bad = 0; for (const t of ['null', '{}', '[]', 'x']) try { parse(t); } catch { bad++; } check('junk saves rejected', bad === 4);
-    // pacing: a greedy player with the tab open 8 hours a day
-    S = fresh(); let out = [];
-    for (let day = 1; day <= 60; day++) {
-      const c = (day === 1 ? 100 : 0) + 480;
-      for (let i = 0; i < c; i++) { const g = Math.random() < GOLD_CHANCE; gain(pick(BY_RAR[roll(g ? GOLD_WEIGHTS : WEIGHTS)])); }
-      for (let again = true; again;) {
-        again = false;
-        for (const p of [...PIECES].reverse()) if (canMake(p)) { for (const [it, k] of priceOf(p)) S.inv[it.id] -= k; S.cm += heightOf(p); S.made[p.id] = (S.made[p.id] || 0) + 1; again = true; }
+
+    // pacing: tab open 8 hours a day, wears whatever makes the number go up
+    S = fresh(); S.mute = true; G = []; cachedStats = null; const out = [];
+    for (let day = 1; day <= 30; day++) {
+      for (let i = (day === 1 ? 100 : 0) + 480; i--;) {
+        const it = rollDrop(Math.random() < GOLD_CHANCE); gainXp(10);
+        if (it.t === 'c') S.coins += it.n; else if (it.t === 'm') stow(S.bag, it);
+        else if (it.t === 'g') { const s = slotFor(it), o = S.gear[s], a = peen(); S.gear[s] = it; cachedStats = null; if (peen() < a) { if (o) S.gear[s] = o; else delete S.gear[s]; cachedStats = null; } }
       }
-      if ([1, 2, 3, 5, 7, 14, 30, 60].includes(day)) out.push(`day ${day}: ${tall(S.cm)} (${RANKS[rankAt(S.cm)][1]}), ${ITEMS.filter(i => S.found[i.id]).length}/30, ${Object.keys(S.shiny).length} shiny`);
+      S.attr.girth += S.pts; S.pts = 0; cachedStats = null; S.top = Math.max(S.top, peen());
+      for (let again = true; again;) { again = false; for (const p of [...PIECES].reverse()) if (canMake(p)) { make(p); again = true; } }
+      if ([1, 2, 3, 7, 14, 30].includes(day)) out.push(`day ${day}: level ${S.lvl}, ${tall(peen())} (${RANKS[rankAt(peen())][1]}), monument ${tall(S.cm)}, ${fmt(S.coins)} gold`);
     }
     log.push(...out);
     const pre = document.createElement('pre'); pre.id = 'selftest'; pre.textContent = '\nSELFTEST\n' + log.join('\n') + '\nENDTEST\n'; document.body.append(pre);

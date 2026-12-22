@@ -149,9 +149,11 @@ const BRAGS = [
   ['shny', 'Sparkle Motion', 'Find a shiny', s => Object.keys(s.shiny).length >= 1],
   ['smsh', 'Smush Hour', 'Smush 50 times', s => s.smushed >= 50],
   ['buil', 'Erector Set', 'Build 25 pieces', s => s.tower.length >= 25],
-  ['gira', 'Neck and Neck', 'Out-tall a giraffe', s => s.cm >= 550],
-  ['eiff', 'Compensating', 'Out-tall the Eiffel Tower', s => s.cm >= 33000],
-  ['full', 'Hoarder', 'Find all 30 items', s => ITEMS.every(i => s.found[i.id])],
+  ['dres', 'Fashion Week', 'Wear something in every slot', s => Object.keys(SLOTS).every(k => s.gear[k])],
+  ['lv20', 'Going Outside Is Level 21', 'Reach level 20', s => s.lvl >= 20],
+  ['gira', 'Neck and Neck', 'Out-tall a giraffe', s => s.top >= 550],
+  ['eiff', 'Compensating', 'Out-tall the Eiffel Tower', s => s.top >= 33000],
+  ['full', 'Hoarder', 'Find all 30 trinkets', s => ITEMS.every(i => s.found[i.id])],
 ].map(([id, name, how, test]) => ({ id, name, how, test }));
 
 const CHEST_ART = [
