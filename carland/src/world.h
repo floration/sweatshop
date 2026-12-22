@@ -64,7 +64,7 @@ struct MB {
 };
 
 // ------------------------------------------------------------------ chunk data
-struct RSeg { float ax, az, bx, bz, ay, by, hw; u8 kind; float ta, tb; };   // ta, tb: how high the ground should come up to meet it (well below a bridge)
+struct RSeg { float ax, az, bx, bz, ay, by, hw; u8 kind; float ta, tb, ca = 0, cb = 0; };   // ta, tb: how high the ground should come up to meet it (well below a bridge). ca, cb: how much it tilts across, per metre
 struct Box2 { float x0, z0, x1, z1, y1; float c = 1, s = 0; };            // turned about its own centre by the angle with cosine c and sine s
 struct Circ { float x, z, r; float y1 = 1e9f; };
 struct Wall { float ax, az, bx, bz, y; };                                 // a crash barrier standing on a deck at height y
@@ -138,6 +138,10 @@ static void rampMesh(MB& mb, const Ramp& r) {
 static inline float segDist(float px, float pz, const RSeg& s, float& t) {
     float dx = s.bx - s.ax, dz = s.bz - s.az, l2 = dx * dx + dz * dz; t = l2 > 1e-6f ? clampf(((px - s.ax) * dx + (pz - s.az) * dz) / l2, 0, 1) : 0;
     float qx = s.ax + dx * t - px, qz = s.az + dz * t - pz; return sqrtf(qx * qx + qz * qz);
+}
+// how much higher than its centre line a road is beside the point t along it, where px, pz is
+static inline float segTilt(float px, float pz, const RSeg& s, float t) {
+    if (s.ca == 0 && s.cb == 0) return 0; float dx = s.bx - s.ax, dz = s.bz - s.az, l = tmax(sqrtf(dx * dx + dz * dz), 0.01f); return clampf((dx * (pz - s.az) - dz * (px - s.ax)) / l, -s.hw, s.hw) * lerpf(s.ca, s.cb, t);
 }
 
 static vec3 groundColor(double x, double z, const Bio& b, float h, float base, float roadD, int* surf) {
@@ -313,13 +317,13 @@ static void buildChunk(ChunkData& cd) {
     const float M = 90;  // how far a road can reach to cut the terrain
     std::vector<RoadLine> lines; gatherRoads(ox - M, oz - M, ox + CHUNK + M, oz + CHUNK + M, lines);
     // segments (chunk-local), with base heights
-    std::vector<RSeg> segs;
+    std::vector<RSeg> segs; std::vector<const RoadLine*> segOf;
     // the ground comes up to a motorway while it's low (an embankment) and drops away to its own level once it's a bridge
     auto groundFor = [](const RoadLine& r, const DP& p) { if (!isRaised(r.kind)) return p.y; float g = roadY(p.x, p.z), up = p.y - g; return g + up * smooth(4.5f, 2.2f, up); };
     for (const RoadLine& r : lines) for (size_t i = r.ghost ? 1 : 0; i + 1 < r.p.size() - (r.ghost ? 1 : 0); i++) {
         RSeg s; s.ax = (float)(r.p[i].x - ox); s.az = (float)(r.p[i].z - oz); s.bx = (float)(r.p[i + 1].x - ox); s.bz = (float)(r.p[i + 1].z - oz);
         if (tmax(s.ax, s.bx) < -M || tmin(s.ax, s.bx) > CHUNK + M || tmax(s.az, s.bz) < -M || tmin(s.az, s.bz) > CHUNK + M) continue;
-        s.ay = r.p[i].y; s.by = r.p[i + 1].y; s.ta = groundFor(r, r.p[i]); s.tb = groundFor(r, r.p[i + 1]); s.hw = r.hw; s.kind = (u8)r.kind; segs.push_back(s);
+        s.ay = r.p[i].y; s.by = r.p[i + 1].y; s.ta = groundFor(r, r.p[i]); s.tb = groundFor(r, r.p[i + 1]); s.hw = r.hw; s.kind = (u8)r.kind; if (!r.tilt.empty()) { s.ca = r.tilt[i]; s.cb = r.tilt[i + 1]; } segs.push_back(s); segOf.push_back(&r);
     }
     // pads: flat ground around the points of interest that sit beside the road
     std::vector<Pad> pads; std::vector<Poi> pois;
@@ -327,10 +331,11 @@ static void buildChunk(ChunkData& cd) {
         Poi p; if (!poiAt(ci, cj, p)) continue; pois.push_back(p);
         if (p.type == POI_GARAGE || p.type == POI_VISTA) { Pad d = { (float)(p.x - ox), (float)(p.z - oz), p.type == POI_GARAGE ? 34.0f : 14.0f, p.y }; pads.push_back(d); }
     }
-    // the finished ground height: the raw land, cut and filled to the nearest road, then to any pad (but a road always wins)
+    // the finished ground height: the raw land, cut and filled to the nearest road, then to any pad (but a road always wins).
+    // It stays level for 5.7 m beside a road, the diagonal of a grid cell, so a cell going up a bank never cuts across the pavement
     auto shapeLand = [&](float lx, float lz, float raw, float& roadD) { float best = 1e9f, ry = 0;
-        for (const RSeg& s : segs) { if (lx < tmin(s.ax, s.bx) - M || lx > tmax(s.ax, s.bx) + M || lz < tmin(s.az, s.bz) - M || lz > tmax(s.az, s.bz) + M) continue; float t, d = segDist(lx, lz, s, t) - s.hw; if (d < best) { best = d; ry = lerpf(s.ta, s.tb, t); } }
-        float h = raw; if (best < M) { float w = 5 + tmin(fabsf(raw - ry), 75.0f) * 1.1f; h = lerpf(ry, raw, smooth(3, 3 + w, best)) - 0.15f * smooth(-0.3f, -1.4f, best); }   // a touch low under the tarmac so it never pokes through
+        for (const RSeg& s : segs) { if (lx < tmin(s.ax, s.bx) - M || lx > tmax(s.ax, s.bx) + M || lz < tmin(s.az, s.bz) - M || lz > tmax(s.az, s.bz) + M) continue; float t, d = segDist(lx, lz, s, t) - s.hw; if (d < best) { best = d; ry = lerpf(s.ta, s.tb, t) + segTilt(lx, lz, s, t); } }
+        float h = raw; if (best < M) { float w = 5 + tmin(fabsf(raw - ry), 75.0f) * 1.1f; h = lerpf(ry, raw, smooth(5.7f, 5.7f + w, best)) - 0.15f * smooth(-0.3f, -1.4f, best); }   // a touch low under the tarmac so it never pokes through
         for (const Pad& p : pads) { float d = len2d(lx - p.x, lz - p.z) - p.r; if (d < 14) h = lerpf(h, p.y, (1 - smooth(0, 14, d)) * smooth(2, 9, best)); }
         roadD = best; return h; };
     // ---- stunt ramps: out in the open country, a short hop off the side of a road, pointing along it. Chosen before
@@ -423,13 +428,24 @@ static void buildChunk(ChunkData& cd) {
         bool street = hasPavement(r.kind), raised = isRaised(r.kind); float hw = r.hw, edge = roadEdgeW(r.kind);
         C3 asph = raised ? col3(0.2f, 0.2f, 0.21f) : col3(0.24f, 0.24f, 0.25f), sh = r.kind == RD_LANE ? col3(0.33f, 0.47f, 0.2f) : street ? col3(0.62f, 0.61f, 0.58f) : raised ? col3(0.3f, 0.3f, 0.3f) : col3(0.4f, 0.38f, 0.34f);
         u8 shm = r.kind == RD_LANE ? 1 : 5;
-        float total = sAcc[n - 1];
+        float total = sAcc[n - 1]; std::vector<u32> cross;
+        // a point beside the road: off metres to its +90 degree side of the way from point i to the next, up metres above it
+        auto on = [&](size_t i, float t, float off, float up) { vec3 p = lp[i] + (lp[i + 1] - lp[i]) * t + (side[i] + (side[i + 1] - side[i]) * t) * off; p.y += up + (r.tilt.empty() ? 0.0f : lerpf(r.tilt[i], r.tilt[i + 1], t) * off); return p; };
         for (size_t i = r.ghost ? 1 : 0; i + 1 < n - (r.ghost ? 1 : 0); i++) {
             float mx = (lp[i].x + lp[i + 1].x) * 0.5f, mz = (lp[i].z + lp[i + 1].z) * 0.5f; if (!(mx >= 0 && mx < CHUNK && mz >= 0 && mz < CHUNK)) continue;
             vec3 a = lp[i] + V(0, lift, 0), b = lp[i + 1] + V(0, lift, 0), sa = side[i], sb = side[i + 1];
             float w0 = hw - edge;
-            mb.quadN(a - sa * w0 + V(0, 0.06f, 0), b - sb * w0 + V(0, 0.06f, 0), b + sb * w0 + V(0, 0.06f, 0), a + sa * w0 + V(0, 0.06f, 0), V(0, 1, 0), asph, 3);
-            for (int k = -1; k <= 1; k += 2) { float f = (float)k; mb.quadN(a + sa * (f * w0) + V(0, 0.04f, 0), b + sb * (f * w0) + V(0, 0.04f, 0), b + sb * (f * hw) + V(0, 0.04f, 0), a + sa * (f * hw) + V(0, 0.04f, 0), V(0, 1, 0), sh, shm); }
+            // where the tilt changes along a piece the surface is twisted: split it finely enough that its flat triangles never rise over the paint
+            float twist = r.tilt.empty() ? 0.0f : fabsf(r.tilt[i + 1] - r.tilt[i]) * w0; int na = !fine || twist < 0.01f ? 1 : 4, nl = na == 1 ? 1 : tmin(8, 1 + (int)(twist / na * 0.5f / 0.006f));
+            for (int u = 0; u < na; u++) for (int v = 0; v < nl; v++) { float o0 = -w0 + 2 * w0 * u / na, o1 = -w0 + 2 * w0 * (u + 1) / na, t0 = v / (float)nl, t1 = (v + 1) / (float)nl;
+                mb.quadN(on(i, t0, o0, 0.06f + lift), on(i, t1, o0, 0.06f + lift), on(i, t1, o1, 0.06f + lift), on(i, t0, o1, 0.06f + lift), V(0, 1, 0), asph, 3); }
+            // the pavement or shoulder stops at the kerb of any street that comes through it
+            cross.clear(); for (size_t k = 0; k < segs.size(); k++) { const RSeg& s = segs[k]; if (segOf[k] == &r || (raised && isRaised(s.kind))) continue; float m = hw + s.hw; if (tmin(s.ax, s.bx) - m < tmax(a.x, b.x) && tmax(s.ax, s.bx) + m > tmin(a.x, b.x) && tmin(s.az, s.bz) - m < tmax(a.z, b.z) && tmax(s.az, s.bz) + m > tmin(a.z, b.z) && fabsf(s.ay - lp[i].y) < 2.5f) cross.push_back((u32)k); }
+            for (int k = -1; k <= 1; k += 2) { float f = (float)k; auto strip = [&](float t0, float t1) { mb.quadN(on(i, t0, f * w0, 0.04f + lift), on(i, t1, f * w0, 0.04f + lift), on(i, t1, f * hw, 0.04f + lift), on(i, t0, f * hw, 0.04f + lift), V(0, 1, 0), sh, shm); };
+                auto open = [&](float t) { vec3 p = on(i, t, f * (hw - edge * 0.5f), 0); for (u32 q : cross) { const RSeg& s = segs[q]; float dx = s.bx - s.ax, dz = s.bz - s.az, l = tmax(sqrtf(dx * dx + dz * dz), 0.01f), u = ((p.x - s.ax) * dx + (p.z - s.az) * dz) / l; if (u >= 0 && u <= l && fabsf((p.x - s.ax) * dz - (p.z - s.az) * dx) / l < s.hw - roadEdgeW(s.kind)) return true; } return false; };
+                if (cross.empty()) { strip(0, 1); continue; } int ns = tmax(2, (int)((sAcc[i + 1] - sAcc[i]) / 0.6f)); bool was = open(0); float from = 0;
+                for (int q = 1; q <= ns; q++) { float t = q / (float)ns; bool now = open(t); if (now != was) { float lo = (q - 1) / (float)ns, hi = t; for (int z = 0; z < 6; z++) { float m = (lo + hi) * 0.5f; if (open(m) == was) lo = m; else hi = m; } if (!was) strip(from, lo); from = hi; was = now; } }
+                if (!was) strip(from, 1); }
             if (raised) {   // the deck's edge beams and underside
                 float ga = roadY(ox + a.x, oz + a.z), gb = roadY(ox + b.x, oz + b.z), up = tmin(a.y - ga, b.y - gb); C3 conc = col3(0.5f, 0.49f, 0.46f), dark = col3(0.3f, 0.3f, 0.29f);
                 Deck dk = { a, b, sa, sb, up, &r, i }; decks.push_back(dk);
@@ -439,8 +455,7 @@ static void buildChunk(ChunkData& cd) {
             if (!fine) continue;
             // markings
             float s0 = sAcc[i], s1 = sAcc[i + 1], sm = (s0 + s1) * 0.5f; if (sm < r.skip0 || sm > total - r.skip1) continue;
-            auto stripe = [&](float off, float w, float ta, float tb, C3 c) { vec3 p0 = lp[i] + (lp[i + 1] - lp[i]) * ta, p1 = lp[i] + (lp[i + 1] - lp[i]) * tb; vec3 q0 = sa + (sb - sa) * ta, q1 = sa + (sb - sa) * tb; float y = 0.08f + lift;
-                mb.quadN(p0 + q0 * (off - w) + V(0, y, 0), p1 + q1 * (off - w) + V(0, y, 0), p1 + q1 * (off + w) + V(0, y, 0), p0 + q0 * (off + w) + V(0, y, 0), V(0, 1, 0), c, 4); };
+            auto stripe = [&](float off, float w, float ta, float tb, C3 c) { float y = 0.08f + lift; mb.quadN(on(i, ta, off - w, y), on(i, tb, off - w, y), on(i, tb, off + w, y), on(i, ta, off + w, y), V(0, 1, 0), c, 4); };
             auto dashed = [&](float off, float w, float period, float on, C3 c) { float L = s1 - s0; if (L < 0.01f) return; for (float d0 = floorf(s0 / period) * period; d0 < s1; d0 += period) { float a0 = tmax(d0, s0), a1 = tmin(d0 + on, s1); if (a1 > a0) stripe(off, w, (a0 - s0) / L, (a1 - s0) / L, c); } };
             C3 yel = col3(0.95f, 0.75f, 0.15f), wht = col3(0.92f, 0.92f, 0.9f);
             if (r.kind == RD_COUNTRY) { dashed(0, 0.1f, 9, 4, yel); stripe(-(w0 - 0.35f), 0.1f, 0, 1, wht); stripe(w0 - 0.35f, 0.1f, 0, 1, wht); }
@@ -699,10 +714,10 @@ static float gridH(const ChunkData* c, float lx, float lz) {
 // overlap at that level (a junction), the one the point is deepest inside
 static bool roadAt(const ChunkData* c, float lx, float lz, float y, float& h, vec3& n) {
     int bi = (int)clampf(floorf(lx / 20), 0, 7), bj = (int)clampf(floorf(lz / 20), 0, 7); float best = 1e9f, top = -1e9f; const std::vector<u16>& bk = c->bucket[bj * 8 + bi];
-    for (u16 k : bk) { const RSeg& s = c->segs[k]; float t, d = segDist(lx, lz, s, t); if (d >= s.hw) continue; float yh = lerpf(s.ay, s.by, t); if (!isRaised(s.kind) || yh <= y + 1.2f) top = tmax(top, yh); }
+    for (u16 k : bk) { const RSeg& s = c->segs[k]; float t, d = segDist(lx, lz, s, t); if (d >= s.hw) continue; float yh = lerpf(s.ay, s.by, t) + segTilt(lx, lz, s, t); if (!isRaised(s.kind) || yh <= y + 1.2f) top = tmax(top, yh); }
     if (top < -1e8f) return false;
-    for (u16 k : bk) { const RSeg& s = c->segs[k]; float t, d = segDist(lx, lz, s, t); if (d >= s.hw || d - s.hw >= best) continue; float yh = lerpf(s.ay, s.by, t); if ((isRaised(s.kind) && yh > y + 1.2f) || yh < top - 1.0f) continue; best = d - s.hw; h = yh + 0.06f;
-        float L = len2d(s.bx - s.ax, s.bz - s.az); vec3 dir = V((s.bx - s.ax) / tmax(L, 0.01f), 0, (s.bz - s.az) / tmax(L, 0.01f)); float slope = (s.by - s.ay) / tmax(L, 0.01f); n = norm(V(0, 1, 0) - dir * slope); }
+    for (u16 k : bk) { const RSeg& s = c->segs[k]; float t, d = segDist(lx, lz, s, t); if (d >= s.hw || d - s.hw >= best) continue; float yh = lerpf(s.ay, s.by, t) + segTilt(lx, lz, s, t); if ((isRaised(s.kind) && yh > y + 1.2f) || yh < top - 1.0f) continue; best = d - s.hw; h = yh + 0.06f;
+        float L = len2d(s.bx - s.ax, s.bz - s.az); vec3 dir = V((s.bx - s.ax) / tmax(L, 0.01f), 0, (s.bz - s.az) / tmax(L, 0.01f)); float slope = (s.by - s.ay) / tmax(L, 0.01f); n = norm(V(0, 1, 0) - dir * slope - V(-dir.z, 0, dir.x) * lerpf(s.ca, s.cb, t)); }
     return best < 1e8f;
 }
 // y: the height of whatever is asking, which decides between a bridge and what's under it. Leave it out for street level

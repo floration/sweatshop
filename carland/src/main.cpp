@@ -1589,6 +1589,12 @@ static void runShots() {
       std::sort(ns.begin(), ns.end(), [](NodeId a, NodeId b) { DP p = nodePos(a), q = nodePos(b); return p.x * p.x + p.z * p.z < q.x * q.x + q.z * q.z; });
       for (const NodeId& n : ns) { if (n.t != 3) continue; Face& f = faceGet(n.i, n.j, n.k & 3); if (!AIR[f.zone] || f.n.size() < 14 || (f.zone == Z_SUBURB && !patternFor(f).lanes)) continue; DP c = nodePos(n); if (dist2d(c, f.c) > 200) continue; const char* nm = AIR[f.zone]; AIR[f.zone] = 0; bool dt = f.zone == Z_DOWNTOWN; photo(c, 0.6f, dt ? 330.0f : 190.0f, dt ? 300.0f : 130.0f, nm); }
       for (const NodeId& n : ns) { float R; if (!isRound(n, R) || R > 11) continue; photo(nodePos(n), 0.6f, 60, 32, "cul_de_sac"); break; }
+      // junctions close up, in normal graphics: where main roads cross, where a street crosses one and joins one, and one inside a neighborhood
+      { settingChange(0, 1); int got[4] = {}; static const char* JN[4] = { "junction_main", "junction_cross", "junction_side", "junction_inner" };
+        for (const NodeId& n : ns) { const Corner c = cornerOf(n); if (c.round || c.town < 1 || mwKeepOut(c.p.x, c.p.z)) continue; int k = n.t == 1 && c.deg >= 3 ? 0 : n.t == 2 && c.deg == 4 ? 1 : n.t == 2 && c.deg == 3 ? 2 : n.t == 3 && c.deg == 4 ? 3 : -1; if (k < 0 || got[k] >= 2) continue; char nm[32]; snprintf(nm, sizeof nm, "%s_%d", JN[k], ++got[k]);
+          float ang = 0.6f; edgesOf(n, ed); if (!ed.empty()) { edgePts(ed[0], pts, false); if (pts.size() > 1) { if (dist2d(pts.back(), c.p) < dist2d(pts[0], c.p)) std::reverse(pts.begin(), pts.end()); DP q = pts.back(); for (const DP& w : pts) if (dist2d(w, c.p) > 25) { q = w; break; } ang = atan2f((float)(q.z - c.p.z), (float)(q.x - c.p.x)); } }   /* the camera hangs over a road, so no building is in the way */
+          photo(c.p, ang, 34, 44, nm); }
+        settingChange(0, 1); runFrames(3, 1.0f / 60); }
       for (const NodeId& n : ns) { if (n.t != 3) continue; Face& f = faceGet(n.i, n.j, n.k & 3); makeLots(f); const Lot* st = 0; for (const Lot& l : f.lots) if (l.kind == LT_STORE) { st = &l; break; } if (!st) continue; DP p = st->c; photo(p, st->yaw - PI * 0.5f + 0.4f, 62, 24, "store"); break; }
       g_noir = nr; cfg.timeMode = 0;
       for (const NodeId& n : ns) { float R; if (isRound(n, R)) kinds[R < 11]++; } LOG("round ends: %d roundabouts, %d cul-de-sacs within 4.5 km", kinds[0], kinds[1]);

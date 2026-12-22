@@ -156,15 +156,19 @@ THE WORLD (src/maps.h, src/roads.h, src/town.h, src/world.h)
                 gets built. The HUD names it.
   Roads         Laid out in layers, the way US road maps are. First the main roads, about 960 m apart: dead straight
                 "section line" roads over farmland, winding and sparser in hills and woods, and in town the avenues,
-                knocked out of line, with old highways cutting across at an angle. Then each superblock between them is
-                filled in by itself, at its own angle and with its own pattern (see TOWNS). A main road gathers up the
+                knocked out of line. Then each superblock between them is filled in by itself, at its own angle and with
+                its own pattern (see TOWNS); some are laid out along an old diagonal highway. A main road gathers up the
                 streets from both sides and makes the junctions. A road only ever ends in a cul-de-sac.
+  Junctions     Every road bends to meet a junction squarely and runs straight through it. Streets that reach a main
+                road from both sides at nearly the same place are lined up into one crossroads, and on a hill all the
+                roads at a junction share one slope, so their surfaces and pavements meet cleanly.
   Motorways     Every 5.8 km or so, both ways: two one-way carriageways, always bridged over what they cross, with
                 barriers, piers, lamps and signs. Slip roads join them to the streets at interchanges, and
                 cloverleafs join them to each other. Traffic, police, races and the GPS all use them.
   Road check    The self test checks 48 areas of 4 km in six worlds (src/roadtest.h) for dead ends, places you can't
-                reach or leave, crossings with no junction, low bridges, sharp junctions, steep roads, and anything
-                standing on a carriageway.
+                reach or leave, crossings with no junction, low bridges, junctions that aren't square (over 6
+                degrees out, or 15 for a slip road) or are too close together, steep roads, and anything standing on a
+                carriageway.
   Saves from before this keep their cars, money and career. The map, finds and race results start again, because the
   places they were about have moved.
 

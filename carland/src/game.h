@@ -58,7 +58,7 @@ static void newSave(u32 seed) {
 static void savPath(char* o) { snprintf(o, MAX_PATH, "%scarland.sav", g_data); }
 static void writeSave() {
     if (g_quiet) return; char p[MAX_PATH], tp[MAX_PATH]; savPath(p); FILE* f = openSafe(p, tp); if (!f) return;
-    fprintf(f, "carland 3\nseed %u\nmoney %lld\ncar %d\npos %.3f %.3f %.4f %.2f\ntod %.3f\ndriven %.3f\nwins %d %d\ncareer %d %d %d %d %d %d %d %d %u\n", SV.seed, SV.money, SV.car, SV.px, SV.pz, SV.yaw, SV.py, SV.tod, SV.driven, SV.wins, SV.events,
+    fprintf(f, "carland 4\nseed %u\nmoney %lld\ncar %d\npos %.3f %.3f %.4f %.2f\ntod %.3f\ndriven %.3f\nwins %d %d\ncareer %d %d %d %d %d %d %d %d %u\n", SV.seed, SV.money, SV.car, SV.px, SV.pz, SV.yaw, SV.py, SV.tod, SV.driven, SV.wins, SV.events,
         SV.rep, SV.winK[0], SV.winK[1], SV.winK[2], SV.escapes, SV.busts, SV.smashed, SV.bestStars, SV.chal);
     for (int i = 0; i < NCARS; i++) if (SV.cars[i].own) fprintf(f, "own %d %d %d %d %d %d %d\n", i, SV.cars[i].t.up[0], SV.cars[i].t.up[1], SV.cars[i].t.up[2], SV.cars[i].t.up[3], SV.cars[i].t.up[4], SV.cars[i].paint);
     for (u64 k : SV.found) fprintf(f, "found %d %d\n", ckx(k), ckz(k));
@@ -91,7 +91,7 @@ static bool loadSave() {
         else if (!strcmp(k, "wp") && sscanf(r, "%lf %lf", &x, &z) == 2) { SV.hasWp = true; SV.wpx = x; SV.wpz = z; const char* nm = r; int sp = 0; while (*nm && sp < 3) { if (*nm == ' ') { while (*nm == ' ') nm++; sp++; if (sp == 3) break; } else nm++; } snprintf(SV.wpName, sizeof SV.wpName, "%s", nm); size_t L = strlen(SV.wpName); while (L && (SV.wpName[L - 1] == '\n' || SV.wpName[L - 1] == '\r')) SV.wpName[--L] = 0; }
     }
     // a save from before the world was remapped: the cars, money and career carry over, but its places aren't there any more
-    if (ver < 3) { g_rehome = true; SV.found.clear(); SV.races.clear(); SV.traps.clear(); SV.vistas.clear(); WLD.explored.clear(); SV.hasWp = false; }
+    if (ver < 4) { g_rehome = true; SV.found.clear(); SV.races.clear(); SV.traps.clear(); SV.vistas.clear(); WLD.explored.clear(); SV.hasWp = false; }
     fclose(f); SV.cars[0].own = true; if (!SV.cars[SV.car].own) SV.car = 0; return ok;
 }
 
