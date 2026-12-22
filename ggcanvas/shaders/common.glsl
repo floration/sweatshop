@@ -10,21 +10,25 @@ const float PI = 3.14159265;
 #define BH (int(g.grid.x) / 2)
 #define TC int(g.grid.y)
 #define USED(k) (((g.use.x >> (k)) & 1) != 0)
-// Pigments come in groups of 4. The first 4 groups live in the main image, the other 4 in a second one that is only made once a
-// painting uses any of them. Every pass exists twice, for 4 and for 8 groups, so nobody pays for tubes that stay closed.
+// Pigments come in groups of 4. The first 4 groups live in the main image, the others in a second one that is only made once a
+// painting uses any of them: groups 4 to 7 are ordinary colors, 8 metals and pearl, 9 the ones that glow. Every pass exists for
+// 4, 8 and 10 groups, so nobody pays for tubes that stay closed.
 layout(constant_id = 0) const int NG = 4;
-const int NPIG = 32, STAT0 = 64; // stat: brush totals first, then a flag word for each tile
+// 0: a plain painting. 1: older coats are remembered as they get buried. 2: masks, wax, salt, varnish and so on are in play.
+layout(constant_id = 1) const int TECH = 0;
+const int NPIG = 40, STAT0 = 64; // stat: brush totals first, then a flag word for each tile
 
 layout(std140, binding = 0) uniform Glob {
-    vec4 K[64];      // absorption per um of pigment, 8 wavelength bands, two vec4 per pigment
-    vec4 pg[32];     // scattering strength, refractive index, Stokes settling speed um/s, staining
-    vec4 drier[8];   // how much each pigment speeds up (or slows) the curing of oil
+    vec4 K[80];      // absorption per um of pigment, 8 wavelength bands, two vec4 per pigment
+    vec4 pg[40];     // scattering strength, refractive index, Stokes settling speed um/s, staining
+    vec4 drier[10];  // how much each pigment speeds up (or slows) the curing of oil
+    vec4 dens[10];   // density of each pigment, g/cm3
     vec4 W[6];       // 8 bands -> linear sRGB under the chosen lamp
     vec4 sup[4];     // per region: capacity um, soak rate, pin height, relief | kind, pitch, oil soak, wick speed
     vec4 supR[4];    // bare support reflectance, 8 bands per region
     ivec4 reg[2];    // region rectangles: 0 canvas, 1 palette
     vec4 sim;        // sin tilt, cos tilt, time, frame
-    vec4 loadP[8];   // one um of the paint now being dipped into
+    vec4 loadP[10];  // one um of the paint now being dipped into
     vec4 loadF0, loadF1;
     vec4 br0;        // radius in cells, aspect, stiffness, bristle size
     vec4 br1;        // bristle contrast, tip capacity, belly capacity, film thickness
@@ -35,6 +39,8 @@ layout(std140, binding = 0) uniform Glob {
     vec4 scr;        // width, height, dampness overlay, cells per unit
     vec4 grid;       // in cells: side of the brush patch, side of a work tile, width and height of the whole image
     ivec4 use;       // which groups of 4 pigments were ever used (one bit each), tiles in a row, picture has mips
+    vec4 tl;         // gravity along x, along y and into the sheet (1 in all), ultraviolet in the lamp
+    vec4 ex;         // 1 when the canvas is a marbling bath
 } g;
 
 int region(ivec2 p) {
@@ -58,17 +64,27 @@ layout(binding = 3, rgba16f) uniform image2D SURF;
 layout(binding = 4, rgba16f) uniform image2D HGT;
 layout(std430, binding = 5) readonly buffer TL { uint tiles[]; };
 layout(std430, binding = 6) buffer ST { uint stat[]; };
-layout(binding = 12, rgba16f) uniform image2DArray X; // pigment groups 4 to 7: wet in layers 0-3, dry in 4-7
+layout(binding = 12, rgba16f) uniform image2DArray X; // pigment groups 4 to 7: wet in layers 0-3, dry in 4-7. Groups 8, 9: wet in 8-9, dry in 10-11
+layout(binding = 13, rgba16f) uniform image2DArray Q; // what the special techniques need, see below
+layout(binding = 14, rgba16f) uniform image2D SCR;    // one layer of room to copy into
 layout(push_constant) uniform PC { vec4 a; vec4 b; ivec4 i; ivec4 j; } pc;
 
 // Layers of the canvas image
 const int L_P = 0;     // wet pigment, 16 channels
 const int L_F0 = 4;    // wet: water, turpentine, drying oil, polymer
-const int L_F1 = 5;    // wet: gum, oxidation * oil, pigment total, -
+const int L_F1 = 5;    // wet: gum, oxidation * oil, pigment total, pouring medium with a little silicone (counts for no height)
 const int L_D = 6;     // dry but still water-soluble pigment, 16 channels
 const int L_DF = 10;   // gum in that deposit, water soaked into the support, oil soaked into it, deposit pigment total
 const int L_BASE = 11; // height, sealed 0..1, fatness 0..1, porosity 0..1
 const int L_R = 12;    // reflectance of everything already cured, 8 bands
+// Layers of the technique image
+const int Q_M = 0;     // on top of the surface: tape or stencil um (a stencil is over 200), masking fluid um, wax rubbed on um, salt grain
+const int Q_A = 1;     // in the wet film: alcohol, brine, heat 0..1, encaustic wax um
+const int Q_E = 2;     // cured: glow under ultraviolet (rgb), share of metal showing
+const int Q_V = 3;     // varnish um, how matte it is, pearl showing, graphite burnish
+const int Q_T = 4;     // height at which the last coat began, and the one before it (0: none)
+const int Q_H = 5;     // reflectance of the coat under this one (2 layers), and of the one under that (2 more)
+const int Q_O = 9;     // what lies on a mask, 4 broad bands
 
 vec4 cl(ivec2 p, int l) { return imageLoad(C, ivec3(p, l)); }
 // Cards may cut half floats off instead of rounding them, and a thousand cuts drain a painting. So every write is rounded here,
@@ -82,11 +98,15 @@ vec4 half4(vec4 v) {
 void cs(ivec2 p, int l, vec4 v) { imageStore(C, ivec3(p, l), half4(v)); }
 void bs(ivec2 c, int l, vec4 v) { imageStore(B, ivec3(c, l), half4(v)); }
 // pigment group k, wherever it is kept: wet and dry on the canvas, and in the brush (o: 0 tip, 6 belly, 12 and 18 scratch)
-vec4 wl(ivec2 p, int k) { return k < 4 ? cl(p, k) : imageLoad(X, ivec3(p, k - 4)); }
-void ws(ivec2 p, int k, vec4 v) { if (k < 4) cs(p, k, v); else imageStore(X, ivec3(p, k - 4), half4(v)); }
-vec4 dl(ivec2 p, int k) { return k < 4 ? cl(p, L_D + k) : imageLoad(X, ivec3(p, k)); }
-void ds(ivec2 p, int k, vec4 v) { if (k < 4) cs(p, L_D + k, v); else imageStore(X, ivec3(p, k), half4(v)); }
-int bk(int o, int k) { return k < 4 ? o + k : 20 + o / 6 * 4 + k; }
+int xw(int k) { return k < 8 ? k - 4 : k; }
+int xd(int k) { return k < 8 ? k : k + 2; }
+vec4 wl(ivec2 p, int k) { return k < 4 ? cl(p, k) : imageLoad(X, ivec3(p, xw(k))); }
+void ws(ivec2 p, int k, vec4 v) { if (k < 4) cs(p, k, v); else imageStore(X, ivec3(p, xw(k)), half4(v)); }
+vec4 dl(ivec2 p, int k) { return k < 4 ? cl(p, L_D + k) : imageLoad(X, ivec3(p, xd(k))); }
+void ds(ivec2 p, int k, vec4 v) { if (k < 4) cs(p, L_D + k, v); else imageStore(X, ivec3(p, xd(k)), half4(v)); }
+int bk(int o, int k) { return k < 4 ? o + k : k < 8 ? 20 + o / 6 * 4 + k : 32 + o / 6 * 2 + k; }
+vec4 ql(ivec2 p, int l) { return imageLoad(Q, ivec3(p, l)); }
+void qs(ivec2 p, int l, vec4 v) { imageStore(Q, ivec3(p, l), half4(v)); }
 vec4 stains(int k) { return vec4(g.pg[k * 4].w, g.pg[k * 4 + 1].w, g.pg[k * 4 + 2].w, g.pg[k * 4 + 3].w); }
 
 // Half floats lose tiny changes, so a change below one step is applied as one whole step, at random, equally often.
@@ -107,6 +127,8 @@ void rheo(vec4 a, vec4 b, out float mu, out float tau) {
     float ox = a.z > 0.01 ? clamp(b.y / a.z, 0.0, 1.0) : 0.0, pf = a.w / h;
     mu = exp(l) * pow(crowd, -1.55) * exp(ox * 8.0);
     tau = 900.0 * phi * phi * phi / crowd + 70.0 * pow(pf / 0.35, 3.0) + ox * ox * 400.0;
+    // pouring medium is there to make paint level: it takes away the yield stress
+    if (b.w > 0.0) { float sil = min(b.w / h, 0.02) / 0.02; tau *= exp(-7.0 * sil); mu = mix(mu, min(mu, 0.12), sil); }
 }
 
 // Refractive index of what sits between the pigment grains. Too little binder leaves air voids: chalky, matte, lighter.
@@ -131,14 +153,44 @@ vec4 km(vec4 K, vec4 S, vec4 Rg) {
     vec4 c = mix(q / tanh(clamp(q, vec4(1e-3), vec4(12.0))), vec4(1.0), lessThan(q, vec4(1e-3)));
     return clamp((S - Rg * (S + K) + Rg * c) / (S + K - Rg * S + c), 0.0, 1.0);
 }
+float LTR = 1.0; // how much light the last layer let through
 void layer(vec4 p[NG], vec4 a, float gum, float ps, inout vec4 r0, inout vec4 r1, out float voids) {
     vec4 k0 = vec4(0), k1 = vec4(0); float sc = 0.0, nm = medium(a, gum, ps, voids);
     for (int i = 0; i < NG; i++) addKS(p[i], i * 4, nm, k0, k1, sc);
     // linseed oil is slightly yellow; a wet acrylic emulsion is milky and clears as it dries
     k0 += a.z * vec4(0.0012, 0.0005, 0.0001, 0.0);
     sc += a.w * 0.03 * a.x / (sum4(a) + ps + 1e-3);
+    if (TECH > 0) { float kk = 0.125 * (sum4(k0) + sum4(k1)); LTR = exp(-sqrt(kk * (kk + 2.0 * sc))) / (1.0 + 0.5 * sc); }
     r0 = km(k0, sc * LAM0, r0); r1 = km(k1, sc * LAM1, r1);
 }
+// Metal flakes, pearl and glowing pigments: a film hides what shone under it and adds its own. e: glow rgb, metal showing.
+void glow(vec4 p[NG], inout vec4 e, inout float pearl) {
+    e *= LTR; pearl *= LTR; if (NG <= 8) return; int k = 8; vec4 m = p[min(k, NG - 1)], f = 1.0 - exp(-p[min(k + 1, NG - 1)] / 3.0);
+    e.w = max(e.w, 1.0 - exp(-(m.x + m.y + m.z) / 1.3)); pearl = max(pearl, 1.0 - exp(-m.w / 3.0));
+    e.rgb = max(e.rgb, f.x * vec3(1.0, 0.10, 0.32) + f.y * vec3(0.55, 1.0, 0.06) + f.z * vec3(0.07, 0.30, 1.0) + f.w * vec3(0.12, 1.0, 0.40));
+}
+float supportH(vec2 p, float kind, float pitch, float relief);
+float bareH(ivec2 p, int r) { return 400.0 + supportH((vec2(p - g.reg[r].xy) + 0.5) / Z, g.sup[r * 2 + 1].x, g.sup[r * 2 + 1].y, g.sup[r * 2].w); }
+// Turns a finished film into part of the permanent surface. Its colour is folded into the reflectance underneath.
+void cure(ivec2 p, inout vec4 base, inout vec4 r0, inout vec4 r1, inout vec4 pg[NG], vec4 a, float gum, float ps, float crack) {
+    float h = sum4(a) + gum + ps; if (h < 1e-4) return;
+    if (TECH > 0 && h > 3.0) {
+        // a new coat over one of some thickness: remember the old one, for sandpaper
+        vec4 t = ql(p, Q_T); if (base.x - (t.x > 0.0 ? t.x : bareH(p, region(p))) > 10.0) { qs(p, Q_H + 2, ql(p, Q_H)); qs(p, Q_H + 3, ql(p, Q_H + 1)); qs(p, Q_H, r0); qs(p, Q_H + 1, r1); t.y = t.x; t.x = base.x; qs(p, Q_T, t); }
+    }
+    float voids; vec4 o0 = r0, o1 = r1; layer(pg, a, gum, ps, r0, r1, voids);
+    if (TECH > 1) { vec4 e = ql(p, Q_E), v = ql(p, Q_V), m = ql(p, Q_M); glow(pg, e, v.z); float c = 1.0 - exp(-h / 4.0); base.x += v.x * step(1.0, h); v.x *= 1.0 - step(1.0, h); v.w *= 1.0 - c; m.z *= 1.0 - c; qs(p, Q_E, e); qs(p, Q_V, v); qs(p, Q_M, m); }
+    r0 = mix(r0, o0 * 0.6, crack); r1 = mix(r1, o1 * 0.6, crack);
+    float cover = 1.0 - exp(-h / 6.0), film = smoothstep(1.0, 12.0, a.z + a.w + gum);
+    base.x += (h + max(0.0, ps / 0.52 - h)) * (1.0 - crack);
+    base.y = 1.0 - (1.0 - base.y) * exp(-(a.w + a.z) / 7.0 - gum / 60.0);
+    base.z = mix(base.z, clamp(a.z / h, 0.0, 1.0), cover);
+    base.w = mix(base.w, max(clamp(voids * 1.6, 0.0, 1.0), 1.0 - film), cover);
+    for (int i = 0; i < NG; i++) pg[i] = vec4(0);
+}
+bool covered(vec4 m) { return m.x + m.y > 0.0; }
+// Paint that lands on tape, a stencil or masking fluid. Only its look is kept: it leaves together with the mask.
+void onMask(ivec2 p, vec4 pg[NG], vec4 a, vec4 b) { vec4 o = ql(p, Q_O), r0 = o.xxyy, r1 = o.zzww; float voids; layer(pg, a, b.x, b.z, r0, r1, voids); qs(p, Q_O, 0.5 * vec4(r0.x + r0.y, r0.z + r0.w, r1.x + r1.y, r1.z + r1.w)); }
 #endif
 
 // Single fibres of about 0.04 mm lying across each other, for grids fine enough to show them. Mean about zero.

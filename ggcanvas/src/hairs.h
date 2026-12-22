@@ -21,7 +21,8 @@ static const HairKind HAIR[T_STIPPLER + 1] = {
 
 // How the whole head is bent out of shape. lean: weight on one side (-1..1 across the hairs); bow: how far the outer hairs
 // trail behind the middle, in radii along the brush's y; gather: how much drag pulls the head together (0..1)
-struct Pose { float lean = 0, bow = 0, gather = 0; };
+// tilt: which way and how far the handle leans over
+struct Pose { float lean = 0, bow = 0, gather = 0; v2 tilt = { 0, 0 }; };
 
 struct Hairs {
     Pose pose; float lift(float thr, v2 u) const { return clampv(thr - pose.lean * u.x * .46f + fabsf(pose.lean) * .14f, 0.0f, .96f); }
@@ -44,7 +45,9 @@ struct Hairs {
     static float wave(float x) { x *= .15915f; x -= floorf(x); return x < .5f ? 16 * x * (.5f - x) : -16 * (x - .5f) * (1 - x); }
     v2 rest(const H& q, float dry) const { const HairKind& K = HAIR[tool]; float k = K.clump * (.15f + .85f * dry); v2 u = q.u + (q.cu - q.u) * k; float sp = (K.conv + K.splay * P) * R; if (tool == T_FAN) u.y += .1f - .3f * u.x * u.x;
         // the loaded side spreads, the light side closes up, and drag draws everything toward the middle
-        u.x *= (1 - .34f * pose.gather) * (1 + .16f * pose.lean * (u.x > 0 ? 1 : -1)); u.y += pose.bow * (u.x * u.x - .3f); u = u * sp; return at + v2{ ca * u.x - sa * u.y, sa * u.x + ca * u.y }; }
+        u.x *= (1 - .34f * pose.gather) * (1 + .16f * pose.lean * (u.x > 0 ? 1 : -1)); u.y += pose.bow * (u.x * u.x - .3f); u = u * sp; v2 w = { ca * u.x - sa * u.y, sa * u.x + ca * u.y };
+        // held low, the brush works with its side: the footprint stretches out along the lean
+        float tl = len(pose.tilt); if (tl > .02f) { v2 d = pose.tilt * (1 / tl); w = w + d * ((w.x * d.x + w.y * d.y) * 1.1f * tl + R * .3f * tl * P); } return at + w; }
     // Moves the brush to c and lets the hairs follow. dry: 0 dripping, 1 empty. Returns how many hairs touch; out holds where.
     int step(v2 c, float a, float press, float travel, bool land, float dry, HairSeg* out) {
         const float stiff = TOOL[tool].stiff; at = c; aim(a); P = press; walked += travel; if (land) { lag = {}; for (auto& q : h) q.on = false; } v2 sum = {}; int n = 0; touching = 0;

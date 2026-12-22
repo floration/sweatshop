@@ -1,6 +1,6 @@
 ggcanvas
 ========
-A paint and canvas simulator for Windows. Every spot of the canvas (0.5 to 0.01 mm wide) holds real amounts of 32 pigments, water,
+A paint and canvas simulator for Windows. Every spot of the canvas (0.5 to 0.01 mm wide) holds real amounts of 40 pigments, water,
 turpentine, oil, acrylic and gum, and those are what flow, mix, dry and get lit. There are no preset "watercolor effects".
 
 Run ggcanvas_prebuilt.exe, or build it yourself. Needs a graphics card with Vulkan 1.3.
@@ -40,13 +40,16 @@ CONTROLS
   B                      show the brush, or just its outline
   Ctrl+Z / Ctrl+Y        undo, redo
   Ctrl+S / Ctrl+O        save, open. Saving also writes a PNG. A painting keeps its wetness.
-  Ctrl+N                 new canvas: 8 surfaces
+  Right-drag             lay the ruler (on the canvas). Strokes that start near its edge follow it. The Ruler box puts it away.
+  Ctrl+N                 new canvas: 8 surfaces and the marbling bath
   Ctrl + / Ctrl -        interface size
   F1                     help
-  Bottom bar: run time faster, or wait 10 minutes, a day or a week. Tilt the easel, move the lamp, change the kind of light.
+  Bottom bar: run time faster, or wait 10 minutes, a day or a week. Tilt the easel, choose which
+  way it is tipped, move the lamp, change the kind of light (black light too).
+  A pen's tilt and twist lean and turn the tool.
 
 COLORS
-  32 tubes, each a real pigment with its own code on the label.
+  40 tubes. The first 32 are real pigments with their own code on the label.
   Whites and yellows   Titanium White, Zinc White, Naples Yellow, Nickel Yellow, Hansa Yellow, Cadmium Yellow, Indian Yellow,
                        Yellow Ochre
   Oranges to violets   Cadmium Orange, Cadmium Red, Pyrrole Red, Venetian Red, Alizarin Crimson, Quinacridone Rose, Quinacridone
@@ -54,13 +57,18 @@ COLORS
   Blues and greens     Ultramarine, Cobalt Blue, Prussian Blue, Phthalo Blue, Cerulean Blue, Cobalt Turquoise, Phthalo Green,
                        Viridian, Chromium Oxide, Green Gold
   Earths and blacks    Burnt Sienna, Burnt Umber, Raw Umber, Mars Black, Ivory Black
-  Sixteen of them (Naples, Nickel and Indian Yellow, Cadmium Orange, Pyrrole and Venetian Red, Quinacridone Magenta, Cobalt and
+  Metals and mica      Silver, Gold, Copper, Pearl. They shine with the lamp.
+  Glowing              Neon Pink, Neon Yellow, Neon Blue, Glow Green. Switch the lamp to black light.
+  The last eight and sixteen of the others (Naples, Nickel and Indian Yellow, Cadmium Orange, Pyrrole and Venetian Red, Quinacridone Magenta, Cobalt and
   Dioxazine Violet, Prussian and Cerulean Blue, Cobalt Turquoise, Chromium Oxide, Green Gold, Raw Umber, Mars Black) need about
   half as much graphics memory again, plus some speed. It is taken when you first pick one of them, which may cause a short pause,
   and given back when you start a new canvas at another resolution. If the card has no room, the program says so.
 
 TOOLS
-  Brushes    Round, Flat, Filbert, Fan, Rigger, Mop
+  47 of them, in six drawers: Paint, Draw, Mask, Wet, Surface, Press. Some come in kinds, picked with the buttons under the drawer.
+
+  PAINT
+  Brushes   Round, Flat, Filbert, Fan, Rigger, Mop
              Angled     a light touch draws a thin line with the long corner, a firm one paints the full width
              Hake       wide and very soft, for skies and big washes
              Stippler   short, dense and cut flat, for dabbing foliage and broken color
@@ -75,6 +83,26 @@ TOOLS
              Airbrush   a soft cone of mist
              Spatter    specks and drops flicked off a toothbrush
   Pastel, Tube, Airbrush and Spatter use the tubes you picked and never run out.
+
+  DRAW       Pencil (HB, 2B, 6B, colored), Charcoal, Crayon (wax: washes draw back from it), Oil pastel, Dip pen (opens with pressure,
+             runs dry). The Rag doubles as an eraser.
+  MASK       Tape       drag from end to end, paint over it, peel it off. Runny paint creeps under it on rough paper.
+             Mask fluid keeps lines white under a wash       Stencil    paint through the holes
+             Peel       pulls all of these off; "Peel everything off" does it in one go       Ruler
+  WET        Pour       pick several tubes and hold: they are layered in the cup and make cells. The stirred kind gives one color.
+                        Tilt the easel to make it run.
+             Salt       pale stars in a wet wash             Alcohol    chases a wash away in rings
+             Needle     drags floating or poured paint
+  SURFACE    Sandpaper and Scraper go back to older coats. Solvent eats into dry paint. Varnish: gloss deepens the darks, matte does
+             less. Metal leaf sticks only to something tacky. Paste stands up in relief. Hot wax sets in seconds, and the Heat gun
+             melts it again.
+  PRESS      Stamp (leaf, fern and others), Press (plastic wrap, bubble wrap and others), Print glass (paint on the palette, then
+             print it mirrored on the sheet), Fold (a blot with two like halves)
+
+  MARBLING   Ctrl+N, marbling bath. Brushes let drops fall that push each other aside, Needle and Comb drag them into patterns.
+             "Lay paper on the bath" lifts the picture off, mirrored.
+
+  The tools outside the Paint drawer take more graphics memory from the first time you use one.
 
 WHAT IT SIMULATES
   Color      Pigments absorb and scatter in 8 bands of the spectrum (Kubelka-Munk). Yellow and blue make green because of
@@ -106,12 +134,18 @@ HOW FAR TO TRUST IT
   drying times are typical ones for normal room air. Your picture is one size of grid, so detail smaller than a
   cell is not there. At 0.01 mm a cell is finer than a hair, but the hairs are still drawn as simple strands.
 
+  Where salt stars and the cells of a pour sit is a random pattern; how strong they get follows from the paint. Sanding remembers
+  the top coat and two under it, older ones count as one. Paint on tape and masks is kept only as a color, as it is thrown away
+  with them. Pen tilt and twist have been tested with made-up values, not with a real pen.
+
 BUILDING
   build.bat needs Visual Studio Build Tools (or g++). With the Vulkan SDK installed it also recompiles the shaders in
   shaders\; otherwise it uses the compiled ones in src\spv. No other libraries.
   If obj\autotest exists, the build also runs the self-test in a hidden window: it paints known things and measures them
   (paint conserved, drying times, mixing, beading, dry brush and so on). Pictures and a log land in test_results\.
 
+  Groups run side by side only while the computer has memory to spare. "only 29" paints paintings\techniques.png and
+  paintings\marbled_paper.png.
   "only 8 9" in that file runs just those groups; hundreds stand for other resolutions (616 is group 16 at 0.01 mm). The word demo paints the mountain landscape in src\demo.h instead: a few
   thousand scripted strokes with the program's own brushes, saved as paintings\happy_little_trees_fine.ggcanvas.
   The word evening paints the autumn lake in src\demo2.h, saved as paintings\autumn_evening.ggcanvas. There every stroke is made
@@ -124,3 +158,4 @@ BUILDING
   src\render.h      Vulkan                             src\font.h    "Reed", the hand-made typeface
   shaders\flow.comp paint moving      shaders\dry.comp    drying, soaking, settling, cracking
   shaders\stroke.comp brush on canvas shaders\resolve.comp paint to color     shaders\view.frag lighting
+  shaders\craft.comp the special tools   shaders\warp.comp  marbling         src\test_craft.h  their tests

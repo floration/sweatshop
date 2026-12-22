@@ -8,7 +8,8 @@ struct Pigment { const char* name; const char* code; float K[8]; float s, n; flo
 // s: scattering strength; n: refractive index; size: grain diameter um; dens: g/cm3; fill: how much of it a tube holds
 // Files store pigments by their place in this list, so new ones go at the end. The first 16 are always at hand; the rest take
 // extra graphics memory, which is only asked for once one of them is used.
-static const int NPIG = 32, NBASE = 16;
+// From 32 on they are the ones that are more than a color: metal flakes, pearl, and four that glow under ultraviolet.
+static const int NPIG = 40, NBASE = 16;
 static const Pigment PIG[NPIG] = {
     { "Titanium White", "PW6", { .022f, .0011f, .0005f, .0004f, .0004f, .0004f, .0004f, .0004f }, 4.4f, 2.70f, 0.3f, 4.2f, .25f, 0.7f, 1.0f },
     { "Zinc White", "PW4", { .004f, .0004f, .0003f, .0002f, .0002f, .0002f, .0002f, .0002f }, 3.2f, 2.00f, 0.3f, 5.6f, .20f, 0.8f, 1.0f },
@@ -41,9 +42,17 @@ static const Pigment PIG[NPIG] = {
     { "Green Gold", "PY129", { 2.6f, 2.3f, 1.5f, .28f, .13f, .25f, .40f, .35f }, 0.7f, 1.65f, 0.2f, 1.6f, .75f, 0.9f, 0.6f },
     { "Raw Umber", "PBr7", { 1.2f, 1.1f, .95f, .75f, .55f, .46f, .42f, .40f }, 1.6f, 2.20f, 2.5f, 3.4f, .25f, 2.3f, 1.0f },
     { "Venetian Red", "PR101", { 2.2f, 2.1f, 1.9f, 1.5f, .62f, .16f, .10f, .09f }, 3.0f, 2.70f, 0.8f, 5.0f, .25f, 1.2f, 1.0f },
-    { "Mars Black", "PBk11", { 3.4f, 3.3f, 3.2f, 3.1f, 2.95f, 2.8f, 2.7f, 2.65f }, 2.0f, 2.40f, 0.5f, 5.0f, .40f, 1.0f, 0.9f } };
+    { "Mars Black", "PBk11", { 3.4f, 3.3f, 3.2f, 3.1f, 2.95f, 2.8f, 2.7f, 2.65f }, 2.0f, 2.40f, 0.5f, 5.0f, .40f, 1.0f, 0.9f },
+    { "Silver", "metal", { .016f, .014f, .013f, .012f, .012f, .012f, .012f, .012f }, 6.0f, 2.70f, 3.0f, 2.7f, .20f, 0.8f, 0.9f },
+    { "Gold", "metal", { 1.7f, 1.6f, .85f, .19f, .060f, .018f, .009f, .006f }, 6.0f, 2.70f, 3.0f, 6.0f, .20f, 0.8f, 0.9f },
+    { "Copper", "metal", { .95f, .80f, .68f, .55f, .30f, .050f, .014f, .008f }, 6.0f, 2.70f, 3.0f, 6.5f, .20f, 0.8f, 0.9f },
+    { "Pearl", "mica", { .003f, .003f, .002f, .002f, .002f, .002f, .002f, .002f }, 1.4f, 2.10f, 4.0f, 3.2f, .10f, 0.8f, 0.8f },
+    { "Neon Pink", "UV", { .15f, .22f, .9f, 1.6f, 1.2f, .03f, .003f, .003f }, 4.0f, 1.75f, 2.0f, 1.3f, .30f, 0.8f, 1.0f },
+    { "Neon Yellow", "UV", { 1.6f, 1.2f, .12f, .003f, .003f, .008f, .015f, .02f }, 4.0f, 1.75f, 2.0f, 1.3f, .30f, 0.8f, 1.0f },
+    { "Neon Blue", "UV", { .06f, .03f, .06f, .16f, .30f, .40f, .40f, .35f }, 3.5f, 1.75f, 2.0f, 1.3f, .30f, 0.8f, 1.0f },
+    { "Glow Green", "UV", { .10f, .05f, .01f, .006f, .012f, .03f, .035f, .035f }, 2.4f, 1.85f, 4.0f, 3.6f, .10f, 0.8f, 1.0f } };
 // The way the tubes are laid out on the bench: eight to a row, light to dark and round the color wheel
-static const int SHELF[NPIG] = { 0, 1, 17, 16, 3, 2, 18, 4,   19, 5, 20, 30, 6, 7, 21, 23,   22, 10, 11, 26, 12, 24, 25, 13,   14, 27, 28, 8, 9, 29, 31, 15 };
+static const int SHELF[NPIG] = { 0, 1, 17, 16, 3, 2, 18, 4,   19, 5, 20, 30, 6, 7, 21, 23,   22, 10, 11, 26, 12, 24, 25, 13,   14, 27, 28, 8, 9, 29, 31, 15,   32, 33, 34, 35, 36, 37, 38, 39 };
 // Stokes: v = 2/9 (rho_p - rho_w) g r^2 / mu, in um/s
 static float settleSpeed(const Pigment& p) { float r = p.size * 0.5e-6f; return 2.0f / 9.0f * (p.dens - 1) * 1000 * 9.81f * r * r / 0.001f * 1e6f; }
 
@@ -68,13 +77,16 @@ static const Support SUPPORT[] = {
     { "Cold press paper", 90, .22f, 210, 62, 1, 9, 30, .22f, { .80f, .87f, .90f, .91f, .92f, .93f, .93f, .93f }, "Watercolor paper with a pebbly tooth." },
     { "Rough paper", 100, .2f, 220, 120, 1, 14, 30, .22f, { .80f, .87f, .90f, .91f, .92f, .93f, .93f, .93f }, "Deep pits. Granulating pigment pools in them." },
     { "Hot press paper", 70, .15f, 220, 9, 1, 6, 25, .15f, { .80f, .87f, .90f, .91f, .92f, .93f, .93f, .93f }, "Ironed flat. Hard edges and backruns." },
-    { "Xuan rice paper", 60, 2.0f, 45, 14, 3, 6, 40, 3.0f, { .76f, .83f, .87f, .89f, .90f, .91f, .91f, .91f }, "No sizing at all. Ink feathers along the fibers." } };
-static const int NSUPPORT = 8;
+    { "Xuan rice paper", 60, 2.0f, 45, 14, 3, 6, 40, 3.0f, { .76f, .83f, .87f, .89f, .90f, .91f, .91f, .91f }, "No sizing at all. Ink feathers along the fibers." },
+    { "Marbling bath", 0, 0, 200, 0, 2, 9, 0, 0, { .50f, .58f, .63f, .65f, .64f, .62f, .60f, .58f }, "Thickened water. Drop paint, swirl it, then lay paper on it." } };
+static const int NSUPPORT = 9, BATH = 8;
 static const Support PALETTE = { "Glass", 0, 0, 260, 0, 2, 9, 0, 0, { .56f, .58f, .59f, .60f, .60f, .60f, .60f, .60f }, "" };
 
 struct Tool { const char* name; float aspect, stiff, hair, contrast, tip, belly, film, scoop, mix, mm; const char* note; };
 // Same order as in shape.glsl. Up to T_STIPPLER they have hairs, up to T_FINGER they carry paint, from T_SPRAY on they never touch.
-enum { T_ROUND, T_FLAT, T_FILBERT, T_FAN, T_RIGGER, T_MOP, T_ANGLED, T_HAKE, T_STIPPLER, T_KNIFE, T_COMB, T_SQUEEGEE, T_ROLLER, T_SPONGE, T_FINGER, T_RAG, T_PASTEL, T_SPRAY, T_DRYER, T_TUBE, T_AIRBRUSH, T_SPATTER, NTOOL };
+enum { T_ROUND, T_FLAT, T_FILBERT, T_FAN, T_RIGGER, T_MOP, T_ANGLED, T_HAKE, T_STIPPLER, T_KNIFE, T_COMB, T_SQUEEGEE, T_ROLLER, T_SPONGE, T_FINGER, T_RAG, T_PASTEL, T_SPRAY, T_DRYER, T_TUBE, T_AIRBRUSH, T_SPATTER,
+    // these are handled by craft.comp and warp.comp
+    T_PENCIL, T_CHARCOAL, T_CRAYON, T_OILSTICK, T_NIB, T_MASK, T_TAPE, T_STENCIL, T_PEEL, T_SALT, T_ALCOHOL, T_POUR, T_SAND, T_SCRAPER, T_SOLVENT, T_VARNISH, T_LEAF, T_PASTE, T_WAX, T_HEAT, T_STAMP, T_PRESS, T_PRINT, T_FOLD, T_STYLUS, NTOOL };
 static const Tool TOOL[NTOOL] = {
     { "Round", 1, .25f, 2.0f, .30f, 220, 4000, 85, .45f, .35f, 6, "Sable, soft and pointed. Line width follows pressure." },
     { "Flat", .28f, .85f, 2.6f, .85f, 300, 3600, 135, .8f, .6f, 16, "Stiff hog bristles that leave furrows and drag wet paint." },
@@ -97,10 +109,49 @@ static const Tool TOOL[NTOOL] = {
     { "Dryer", 1, 0, 1, 0, 0, 0, 0, 0, 0, 50, "Hair dryer. Drives off water. Oil barely notices." },
     { "Tube", 1, 0, 1, 0, 0, 0, 0, 0, 0, 7, "Squeezes a fat bead of paint straight on the surface." },
     { "Airbrush", 1, 0, 1, 0, 0, 0, 0, 0, 0, 18, "A soft cone of fine mist. Never touches the surface." },
-    { "Spatter", 1, 0, 1, 0, 0, 0, 0, 0, 0, 44, "Paint flicked off a toothbrush: specks and a few big drops." } };
+    { "Spatter", 1, 0, 1, 0, 0, 0, 0, 0, 0, 44, "Paint flicked off a toothbrush: specks and a few big drops." },
+#define CRAFT(name, aspect, mm, note) { name, aspect, 1, 1, 0, 0, 0, 0, 0, 0, mm, note }
+    CRAFT("Pencil", 1, 1, "Rubs off on the tooth of the paper. Tilt a pen to shade with the side. Erase it with the Rag's eraser."),
+    CRAFT("Charcoal", 1, 5, "Soft and dusty. Smudge it with a finger, or lift it with the eraser."),
+    CRAFT("Crayon", 1, 4, "Wax. Watercolor and ink bead off wherever it touched."),
+    CRAFT("Oil pastel", 1, 8, "Buttery oil and wax. Smears under a finger, thins with turps, turns water away."),
+    CRAFT("Dip pen", 1, 1.4f, "A steel nib. It opens with pressure and runs dry after a line or two: R dips it."),
+    CRAFT("Mask fluid", 1, 3, "Liquid latex. Paint right over it, then take it off with Peel."),
+    CRAFT("Tape", 1, 16, "Drag from one end to the other. Runny paint can creep under it on a rough surface."),
+    CRAFT("Stencil", 1, 49, "Click to lay it down, drag to turn it. Paint through the holes, then peel it off."),
+    CRAFT("Peel", 1, 14, "Pulls off tape, stencils and masking fluid, with all the paint on them."),
+    CRAFT("Salt", 1, 30, "Sprinkle on a wash while it is wet and wait. Each grain makes a pale star. The Rag brushes it off."),
+    CRAFT("Alcohol", 1, 7, "Drops of rubbing alcohol chase a wet wash away and leave pale rings. On the bath it clears a hole."),
+    CRAFT("Pour", 1, 22, "Runny acrylic from a cup. Pick several tubes, hold the button, then tilt the canvas."),
+    CRAFT("Sandpaper", 1, 22, "Wears dry paint down from the high spots, back to the coats beneath it."),
+    CRAFT("Scraper", .22f, 6, "A blade that cuts dry paint away in one go. Press harder to go deeper. Pushes wet paint aside."),
+    CRAFT("Solvent", 1, 14, "Strong solvent on a swab. Takes varnish off first, then the paint."),
+    CRAFT("Varnish", 1, 38, "For dry paint. Gloss deepens the darks, matte takes the shine away."),
+    CRAFT("Metal leaf", 1, 30, "Sticks only to something tacky: brush on oil or medium first."),
+    CRAFT("Paste", 1, 16, "Thick acrylic body: clear gel, white modeling paste, or paste with sand."),
+    CRAFT("Hot wax", 1, 14, "Encaustic: pigment in molten beeswax. Solid in seconds. Melt it again with the heat gun."),
+    CRAFT("Heat gun", 1, 26, "Melts wax so that coats fuse and run. Dries water too."),
+    CRAFT("Stamp", 1, 34, "Inked with the picked color. Click to press, drag to turn it."),
+    CRAFT("Press", 1, 49, "Presses a texture into wet paint and lifts some off. On a wash it stays until the wash has set."),
+    CRAFT("Print glass", 1, 49, "Paint on the glass palette, then click here: the glass is printed on the sheet, mirrored."),
+    CRAFT("Fold", 1, 49, "Folds the sheet in the middle while the paint is wet. Click anywhere on it."),
+    CRAFT("Needle", 1, 5, "Drags floating or poured paint into swirls. The Comb does it with many teeth.") };
 static bool dips(int t) { return t < T_RAG && t != T_COMB && t != T_FINGER; }
+static bool crafty(int t) { return t >= T_PENCIL; }
+// pressed on once, when the button is let go
+static bool oneShot(int t) { return t == T_TAPE || t == T_STENCIL || (t >= T_STAMP && t <= T_FOLD); }
 // tools that do nothing while they are held still
-static bool idleHeld(int t) { return t == T_FLAT || t == T_ANGLED || t == T_HAKE || (t >= T_KNIFE && t <= T_ROLLER) || t == T_PASTEL; }
+static bool idleHeld(int t) { return t == T_FLAT || t == T_ANGLED || t == T_HAKE || (t >= T_KNIFE && t <= T_ROLLER) || t == T_PASTEL || (crafty(t) && t != T_POUR && t != T_HEAT); }
+// The kinds some tools come in
+struct Kinds { int tool, n; const char* name[4]; };
+static const Kinds KIND[] = { { T_RAG, 2, { "Rag", "Eraser" } }, { T_PENCIL, 4, { "HB", "2B", "6B", "Colored" } }, { T_CHARCOAL, 3, { "Willow", "Pressed", "White" } }, { T_CRAYON, 2, { "Clear wax", "Colored" } }, { T_STENCIL, 4, { "Dots", "Star", "Leaf", "Lattice" } }, { T_SALT, 2, { "Fine", "Coarse" } }, { T_ALCOHOL, 2, { "Drops", "Spray" } }, { T_POUR, 2, { "In layers", "Mixed" } }, { T_SAND, 2, { "Fine", "Coarse" } }, { T_VARNISH, 3, { "Gloss", "Satin", "Matte" } }, { T_LEAF, 3, { "Gold", "Silver", "Copper" } }, { T_PASTE, 3, { "Gel", "Paste", "Sand" } }, { T_STAMP, 4, { "Leaf", "Fern", "Star", "Ring" } }, { T_PRESS, 4, { "Plastic wrap", "Bubble wrap", "Crumpled", "Cloth" } }, { T_FOLD, 2, { "Left on right", "Top on bottom" } } };
+static const Kinds* kinds(int t) { for (const Kinds& k : KIND) if (k.tool == t) return &k; return 0; }
+// How the tools are sorted on the bench
+struct Drawer { const char* name; int n; int t[18]; };
+static const int NDRAWER = 6;
+static const Drawer DRAWER[NDRAWER] = { { "Paint", 18, { T_ROUND, T_FLAT, T_FILBERT, T_FAN, T_RIGGER, T_MOP, T_ANGLED, T_HAKE, T_STIPPLER, T_KNIFE, T_COMB, T_SQUEEGEE, T_ROLLER, T_SPONGE, T_FINGER, T_TUBE, T_AIRBRUSH, T_SPATTER } },
+    { "Draw", 7, { T_PENCIL, T_CHARCOAL, T_PASTEL, T_OILSTICK, T_CRAYON, T_NIB, T_RAG } }, { "Mask", 4, { T_TAPE, T_MASK, T_STENCIL, T_PEEL } }, { "Wet", 6, { T_POUR, T_STYLUS, T_SALT, T_ALCOHOL, T_SPRAY, T_DRYER } }, { "Surface", 8, { T_SAND, T_SCRAPER, T_SOLVENT, T_VARNISH, T_LEAF, T_PASTE, T_WAX, T_HEAT } }, { "Press", 4, { T_STAMP, T_PRESS, T_PRINT, T_FOLD } } };
+static int drawerOf(int t) { for (int d = 0; d < NDRAWER; d++) for (int i = 0; i < DRAWER[d].n; i++) if (DRAWER[d].t[i] == t) return d; return 0; }
 
 // ---- color -------------------------------------------------------------------------------------------------------
 static float gaussLobe(float x, float a, float mu, float s1, float s2) { float t = (x - mu) / (x < mu ? s1 : s2); return a * expf(-0.5f * t * t); }
@@ -110,7 +161,9 @@ static void cmf(float l, float o[3]) {
     o[1] = gaussLobe(l, 0.821f, 568.8f, 46.9f, 40.5f) + gaussLobe(l, 0.286f, 530.9f, 16.3f, 31.1f);
     o[2] = gaussLobe(l, 1.217f, 437.0f, 11.8f, 36.0f) + gaussLobe(l, 0.681f, 459.0f, 26.0f, 13.8f);
 }
-static const char* LAMP[4] = { "Daylight D65", "North window", "Tungsten bulb", "Cool LED" };
+static const int NLAMP = 5, BLACKLIGHT = 4;
+static const char* LAMP[NLAMP] = { "Daylight D65", "North window", "Tungsten bulb", "Cool LED", "Black light" };
+static const float LAMPUV[NLAMP] = { .22f, .28f, .02f, .02f, 1.5f }; // how much ultraviolet comes with it
 static float planck(float l, float T) { float m = l * 1e-9f; return 1e-13f / (powf(m, 5) * 1e20f) / (expf(1.4388e-2f / (m * T)) - 1); }
 static float lampSPD(int k, float l) {
     static const float D65[16] = { 82.8f, 93.4f, 104.9f, 117.8f, 115.9f, 109.4f, 104.8f, 104.4f, 100, 95.8f, 90, 87.7f, 83.7f, 80.2f, 78.3f, 71.6f };
@@ -119,8 +172,10 @@ static float lampSPD(int k, float l) {
     if (k == 2) return planck(l, 2856);
     return gaussLobe(l, 1.0f, 452, 9, 12) + gaussLobe(l, 0.62f, 555, 45, 62);
 }
-static float g_W[3][8];
+static float g_W[3][8]; static bool g_dark = false;
 static void setLamp(int k) {
+    // a black light gives next to nothing the eye can see, only some deep violet
+    g_dark = k == BLACKLIGHT; if (g_dark) { static const float V[8] = { 1, .45f, .06f, .03f, .02f, .02f, .02f, .02f }; for (int b = 0; b < 8; b++) { g_W[0][b] = .034f * V[b]; g_W[1][b] = .010f * V[b]; g_W[2][b] = .115f * V[b]; } return; }
     float X[3][8] = {}, w[3] = {};
     for (float l = 390; l <= 710; l += 2) {
         float c[3]; cmf(l, c); float s = lampSPD(k, l), f = clampv((l - 418.75f) / 37.5f, 0.0f, 7.0f); int i = tmin(6, (int)f); f -= i;
@@ -143,12 +198,14 @@ struct RGB { float r, g, b; };
 static u32 packRGB(RGB c) { auto e = [](float v) { v = clampv(v, 0.0f, 1.0f); v = v < .0031308f ? v * 12.92f : 1.055f * powf(v, 1 / 2.4f) - .055f; return (u32)(v * 255 + .5f); }; return e(c.r) | e(c.g) << 8 | e(c.b) << 16 | 0xff000000u; }
 // The same Kubelka-Munk the shaders run, for swatches: um of each pigment in a binder of index nm over a flat white or black
 static RGB paintColor(const float (&um)[NPIG], float nm, float ground, bool glossy = true) {
-    static const float LAM[8] = { 1.146f, 1.098f, 1.055f, 1.018f, .983f, .953f, .924f, .899f }; float sc = 0; RGB o = {};
+    static const float LAM[8] = { 1.146f, 1.098f, 1.055f, 1.018f, .983f, .953f, .924f, .899f }; float sc = 0; RGB o = {}; const float (*W)[8] = g_dark ? g_WD65 : g_W; // swatches stay readable in the dark
     for (int i = 0; i < NPIG; i++) { if (um[i] <= 0) continue; float m = PIG[i].n / nm; m *= m; float L = (m - 1) / (m + 2); sc += um[i] * PIG[i].s * (L * L + .004f); }
     for (int b = 0; b < 8; b++) {
         float K = 0, S = sc * LAM[b]; for (int i = 0; i < NPIG; i++) K += um[i] * PIG[i].K[b];
         float q = sqrtf(K * (K + 2 * S)), c = q < 1e-3f ? 1 : q / tanhf(tmin(q, 12.0f)), R = clampv((S - ground * (S + K) + ground * c) / (S + K - ground * S + c), 0.0f, 1.0f), k2 = glossy ? .52f : 0;
-        R = .96f * (1 - k2) * R / (1 - k2 * R); o.r += R * g_W[0][b]; o.g += R * g_W[1][b]; o.b += R * g_W[2][b];
+        R = .96f * (1 - k2) * R / (1 - k2 * R); o.r += R * W[0][b]; o.g += R * W[1][b]; o.b += R * W[2][b];
     }
+    // the glowing ones give back some of the daylight's ultraviolet
+    static const float GLOW[4][3] = { { 1, .10f, .32f }, { .55f, 1, .06f }, { .07f, .30f, 1 }, { .12f, 1, .40f } }; for (int i = 0; i < 4; i++) if (um[36 + i] > 0) { float f = .22f * (1 - expf(-um[36 + i] / 3)); o.r += f * GLOW[i][0]; o.g += f * GLOW[i][1]; o.b += f * GLOW[i][2]; }
     return o;
 }

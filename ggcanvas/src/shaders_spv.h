@@ -11,6 +11,12 @@ SHADER(stroke_comp, 0)
 SHADER(brush_comp, 0)
 #include "spv/brush.comp.inc"
 ;
+SHADER(craft_comp, 0)
+#include "spv/craft.comp.inc"
+;
+SHADER(warp_comp, 0)
+#include "spv/warp.comp.inc"
+;
 SHADER(hair_comp, 0)
 #include "spv/hair.comp.inc"
 ;

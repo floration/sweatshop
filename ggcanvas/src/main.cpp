@@ -14,6 +14,7 @@ static void openIt() {
     if (!lose()) return; char dir[MAX_PATH + 64], nm[MAX_PATH] = ""; folder(dir, "paintings"); OPENFILENAMEA o = { sizeof o }; o.hwndOwner = g_w; o.lpstrFilter = "ggcanvas painting\0*.ggcanvas\0"; o.lpstrFile = nm; o.nMaxFile = MAX_PATH; o.lpstrInitialDir = dir; o.Flags = OFN_FILEMUSTEXIST | OFN_NOCHANGEDIR; if (!GetOpenFileNameA(&o)) return;
     if (A->open(nm)) { U->fit(); U->say("Opened"); } else U->say("That file is not a painting this version can open");
 }
+static void rightDown(v2 p) { U->m = p; v2 c; if (A->ruler && !U->help && !U->fresh && !U->overPanel && !A->st.on && U->pick(p, c) == 0) { A->rulA = A->rulB = c; U->ruling = true; } else U->right = true; }
 static float pressure() { return g_pen >= 0 ? g_pen : A->press; }
 static void press(v2 p, bool pen) {
     U->m = p; U->overPanel = p.x < 226 * U->s || p.x > U->W - 356 * U->s || p.y > U->H - 96 * U->s; if (g_space) { g_pan = true; g_panFrom = p; return; } U->down = true; bool modal = U->help || U->fresh; v2 c; int r = modal ? -1 : U->pick(p, c);
@@ -22,7 +23,7 @@ static void press(v2 p, bool pen) {
 static void moved(v2 p) {
     if (g_pan) { U->pan = U->pan + p - g_panFrom; g_panFrom = p; } U->m = p; if (A->st.on) { double n = nowSec(); A->strokeMove(U->toCellLocked(p, A->st.region), pressure(), (float)clampv(n - g_last, .001, .1)); g_last = n; }
 }
-static void released() { if (A->st.on) A->strokeEnd(pressure(), (float)clampv(nowSec() - g_last, 0.0, 5.0)); U->down = false; g_pan = false; }
+static void released() { U->ruling = false; if (A->st.on) A->strokeEnd(pressure(), (float)clampv(nowSec() - g_last, 0.0, 5.0)); U->down = false; g_pan = false; }
 static void key(WPARAM k, bool ctrl) {
     if (k == VK_ESCAPE) { U->help = U->fresh = false; return; } if (k == VK_F1) { U->help = !U->help; return; } if (U->help || U->fresh) return; float& sz = A->size[A->tool];
     if (ctrl) { if (k == 'Z') A->queue(Op::UNDO); if (k == 'Y') A->queue(Op::REDO); if (k == 'S') U->wantSave = true; if (k == 'O') U->wantOpen = true; if (k == 'N') U->askNew(); if (k == VK_OEM_PLUS || k == VK_ADD) U->user = tmin(2.0f, U->user + .1f); if (k == VK_OEM_MINUS || k == VK_SUBTRACT) U->user = tmax(.7f, U->user - .1f); return; }
@@ -33,9 +34,11 @@ static LRESULT CALLBACK proc(HWND w, UINT m, WPARAM a, LPARAM l) {
     switch (m) {
     case WM_POINTERDOWN: case WM_POINTERUPDATE: case WM_POINTERUP: {
         POINTER_PEN_INFO pi; if (!GetPointerPenInfo(GET_POINTERID_WPARAM(a), &pi)) break; POINT q = pi.pointerInfo.ptPixelLocation; ScreenToClient(w, &q); p = { (float)q.x, (float)q.y }; g_pen = (pi.penMask & PEN_MASK_PRESSURE) ? tmax(.02f, pi.pressure / 1024.0f) : A->press;
-        if (m == WM_POINTERDOWN) { if (pi.penFlags & PEN_FLAG_BARREL) { U->m = p; U->right = true; } else press(p, true); } else if (m == WM_POINTERUP) { released(); g_pen = -1; } else moved(p); return 0; }
+        // tilt comes in degrees from upright, twist in degrees round the pen's own axis; many pens report neither
+        auto lean = [](int d) { return clampv(d / 60.0f, -1.0f, 1.0f); }; A->penTilt = { pi.penMask & PEN_MASK_TILT_X ? lean(pi.tiltX) : 0.0f, pi.penMask & PEN_MASK_TILT_Y ? lean(pi.tiltY) : 0.0f }; if (len(A->penTilt) < .25f) A->penTilt = {}; if (len(A->penTilt) > 1) A->penTilt = A->penTilt * (1 / len(A->penTilt)); A->penTwist = pi.penMask & PEN_MASK_ROTATION ? pi.rotation * 3.14159265f / 180 : -1.0f;
+        if (m == WM_POINTERDOWN) { if (pi.penFlags & PEN_FLAG_BARREL) rightDown(p); else press(p, true); } else if (m == WM_POINTERUP) { released(); g_pen = -1; } else moved(p); return 0; }
     case WM_LBUTTONDOWN: SetCapture(w); g_pen = -1; press(p, false); return 0; case WM_LBUTTONUP: released(); ReleaseCapture(); return 0; case WM_MOUSEMOVE: moved(p); return 0;
-    case WM_RBUTTONDOWN: U->m = p; U->right = true; return 0; case WM_MBUTTONDOWN: SetCapture(w); g_pan = true; g_panFrom = p; return 0; case WM_MBUTTONUP: g_pan = false; ReleaseCapture(); return 0; case WM_CAPTURECHANGED: if (A->st.on) released(); U->down = false; g_pan = false; return 0;
+    case WM_RBUTTONDOWN: rightDown(p); if (U->ruling) SetCapture(w); return 0; case WM_RBUTTONUP: if (U->ruling) { U->ruling = false; ReleaseCapture(); } return 0; case WM_MBUTTONDOWN: SetCapture(w); g_pan = true; g_panFrom = p; return 0; case WM_MBUTTONUP: g_pan = false; ReleaseCapture(); return 0; case WM_CAPTURECHANGED: if (A->st.on) released(); U->down = false; g_pan = false; return 0;
     case WM_MOUSEWHEEL: { float d = GET_WHEEL_DELTA_WPARAM(a) / 120.0f; if (U->help || U->fresh) return 0; if (GET_KEYSTATE_WPARAM(a) & MK_SHIFT) A->size[A->tool] = clampv(A->size[A->tool] * powf(1.1f, d), App::mmMin(), App::mmMax()); else if (GET_KEYSTATE_WPARAM(a) & MK_CONTROL) A->press = clampv(A->press + d * .05f, .03f, 1.0f); else if (!U->overPanel) U->zoomAt(U->m, powf(1.15f, d)); return 0; }
     case WM_KEYDOWN: key(a, GetKeyState(VK_CONTROL) < 0); return 0; case WM_KEYUP: if (a == VK_SPACE) g_space = false; return 0; case WM_KILLFOCUS: g_space = false; if (A->st.on) released(); return 0;
     case WM_SIZE: if (a != SIZE_MINIMIZED && LOWORD(l) && HIWORD(l)) { bool f = U->W != LOWORD(l) || U->H != HIWORD(l); U->W = LOWORD(l); U->H = HIWORD(l); A->vk.dirty = true; if (f) U->zoom = 0; } return 0;
@@ -51,7 +54,10 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
     RECT wa; SystemParametersInfoA(SPI_GETWORKAREA, 0, &wa, 0); RECT r = { 0, 0, 1600, 900 }; AdjustWindowRect(&r, WS_OVERLAPPEDWINDOW, FALSE); int w = r.right - r.left, h = r.bottom - r.top; bool big = w > wa.right - wa.left || h > wa.bottom - wa.top; w = tmin(w, (int)(wa.right - wa.left)); h = tmin(h, (int)(wa.bottom - wa.top));
     g_w = CreateWindowA("ggcanvas", "ggcanvas", WS_OVERLAPPEDWINDOW, wa.left + (wa.right - wa.left - w) / 2, wa.top + (wa.bottom - wa.top - h) / 2, w, h, 0, 0, hi, 0);
     App* a = new App; a->vk.check = test; const char* ra = strstr(cmd, "--res="); float mm = ra ? (float)atof(ra + 6) : 0; a->vk.want = mm > 0 ? .2f / clampv(mm, .01f, .5f) : strstr(cmd, "--coarse") ? 1.0f : strstr(cmd, "--fine") ? 2.0f : 0; a->vk.init(g_w, hi); a->start(); UI* u = new UI(*a); u->scale(); A = a; U = u;
-    if (test) { Test t(*a, *u); int f = 0; if (group == 15 || group == 22) { a->testing = true; if (group == 15) Demo(t).paint(); else Evening(t).paint(); f = t.fails; if (a->vk.complaints) { LOG(" FAIL  Vulkan validation complained"); f = 1; } } else f = t.go(group % 100); fclose(g_log); vkDeviceWaitIdle(a->vk.dev); ExitProcess(f ? 1 : 0); }
+    if (test) {
+        // a crash in a test should say where it was, not just end the log
+        SetUnhandledExceptionFilter([](EXCEPTION_POINTERS* e) -> LONG { MEMORYSTATUSEX ms = { sizeof ms }; GlobalMemoryStatusEx(&ms); LOG(" FAIL  crashed: code %08lx, %llu MB of memory left, at ggcanvas.exe+%llx", e->ExceptionRecord->ExceptionCode, (unsigned long long)(ms.ullAvailPageFile >> 20), (unsigned long long)((char*)e->ExceptionRecord->ExceptionAddress - (char*)GetModuleHandleA(0))); return EXCEPTION_EXECUTE_HANDLER; });
+        Test t(*a, *u); int f = 0; if (group == 15 || group == 22) { a->testing = true; if (group == 15) Demo(t).paint(); else Evening(t).paint(); f = t.fails; if (a->vk.complaints) { LOG(" FAIL  Vulkan validation complained"); f = 1; } } else f = t.go(group % 100); fclose(g_log); vkDeviceWaitIdle(a->vk.dev); ExitProcess(f ? 1 : 0); }
     RECT c; GetClientRect(g_w, &c); u->W = c.right; u->H = c.bottom; ShowWindow(g_w, big ? SW_SHOWMAXIMIZED : SW_SHOW); u->say("F1 lists the controls"); double last = nowSec();
     while (g_run) {
         MSG m; while (PeekMessageA(&m, 0, 0, 0, PM_REMOVE)) { if (m.message == WM_QUIT) g_run = false; TranslateMessage(&m); DispatchMessageA(&m); } if (!g_run) break; if (IsIconic(g_w)) { Sleep(30); last = nowSec(); continue; }

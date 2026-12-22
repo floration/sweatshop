@@ -8,7 +8,14 @@ layout(local_size_x = 8, local_size_y = 8) in;
 
 layout(std430, binding = 11) readonly buffer HM { uint contact[]; };
 float hairAt(ivec2 c) { if (any(lessThan(c, ivec2(0))) || any(greaterThanEqual(c, ivec2(BS)))) return 0.0; uint v = contact[c.y * BS + c.x]; return (v >> 16) == uint(pc.j.w) ? float(v & 0xffffu) / 65535.0 : 0.0; }
+// Cold encaustic wax is a solid coat like any other: before new paint goes on, it becomes part of the surface
+void freeze(ivec2 p) {
+    vec4 A = ql(p, Q_A); if (A.w <= 0.0 || A.z > 0.15) return; vec4 P[NG]; for (int i = 0; i < NG; i++) P[i] = USED(i) ? wl(p, i) : vec4(0);
+    vec4 a = cl(p, L_F0), b = cl(p, L_F1), base = cl(p, L_BASE), r0 = cl(p, L_R), r1 = cl(p, L_R + 1); cure(p, base, r0, r1, P, vec4(0, 0, a.zw), b.x, b.z, 0.0); base.y = 1.0; base.z = 0.8;
+    cs(p, L_BASE, base); cs(p, L_R, r0); cs(p, L_R + 1, r1); cs(p, L_F0, vec4(0)); cs(p, L_F1, vec4(0)); for (int i = 0; i < NG; i++) if (USED(i)) ws(p, i, vec4(0)); A.w = 0.0; qs(p, Q_A, A);
+}
 void addPaint(ivec2 p, float v) {
+    if (TECH > 1) { if (covered(ql(p, Q_M))) { vec4 P[NG]; for (int i = 0; i < NG; i++) P[i] = g.loadP[i] * v; onMask(p, P, g.loadF0 * v, g.loadF1 * v); return; } freeze(p); }
     for (int i = 0; i < NG; i++) if (USED(i)) ws(p, i, wl(p, i) + g.loadP[i] * v);
     cs(p, L_F0, cl(p, L_F0) + g.loadF0 * v); cs(p, L_F1, cl(p, L_F1) + g.loadF1 * v);
 }
@@ -35,6 +42,7 @@ void special(ivec2 p, vec2 u, int t, float P, float R) {
         }
         if (add > 0.0) addPaint(p, add * min(g.br2.x + 0.3, 1.3)); return;
     }
+    if (TECH > 1 && covered(ql(p, Q_M))) return;
     if (t == T_SPRAY) {
         // mist: round droplets of water or turpentine at random spots
         vec4 a = cl(p, L_F0); float add = 0.0;
@@ -68,6 +76,16 @@ void main() {
         // a blade held a little askew bites on one side; the other side lifts when the hand is light
         s = shape(t, u / R, P); if (t == T_KNIFE) s *= smoothstep(0.0, 0.45, 0.42 + (P - 0.45) * 0.9 + 1.1 * intBitsToFloat(pc.j.w) * u.x / R); if (s <= 0.0) return; s = min(s, 1.0); }
 
+    float waxc = 0.0; if (TECH > 1) {
+        vec4 M = ql(p, Q_M); if (covered(M)) {
+            // over a mask: the brush leaves some paint on it, and takes none back
+            if (t == T_RAG || t == T_FINGER || t == T_COMB) return; vec4 G[NG]; float foot = max(2.0 * R / Z * g.br0.y * mix(0.5, 1.0, P), 3.0), f = 0.5 * (1.0 - exp(-min(s * 3.0, 1.0) * travel * 2.0 / foot)) * mix(0.4, 1.0, P);
+            if (t == T_PASTEL) { for (int i = 0; i < NG; i++) G[i] = g.loadP[i] * 6.0 * f; onMask(p, G, vec4(0), vec4(0, 0, g.loadF1.z * 6.0 * f, 0)); return; }
+            vec4 ta = imageLoad(B, ivec3(c, 4)), tb = imageLoad(B, ivec3(c, 5)); for (int i = 0; i < NG; i++) { G[i] = USED(i) ? imageLoad(B, ivec3(c, bk(0, i))) : vec4(0); if (USED(i)) bs(c, bk(0, i), G[i] * (1.0 - f)); G[i] *= f; }
+            onMask(p, G, ta * f, tb * f); bs(c, 4, ta * (1.0 - f)); bs(c, 5, tb * (1.0 - f)); return;
+        }
+        waxc = smoothstep(0.5, 5.0, M.z); if (M.w > 0.0 && t == T_RAG) { M.w = 0.0; qs(p, Q_M, M); } freeze(p);
+    }
     vec4 a = cl(p, L_F0), b = cl(p, L_F1), base = cl(p, L_BASE), df = cl(p, L_DF);
     vec4 ta = imageLoad(B, ivec3(c, 4)), tb = imageLoad(B, ivec3(c, 5)), ba = imageLoad(B, ivec3(c, 10)), bb = imageLoad(B, ivec3(c, 11));
     float h = wetH(a, b), T = wetH(ta, tb), Y = wetH(ba, bb), stiff = g.br0.z, tipCap = g.br1.y;
@@ -108,21 +126,25 @@ void main() {
 
     // oil and water refuse each other
     float oT = (ta.z + ta.y) / max(T, 1e-3), wT = ta.x / max(T, 1e-3), oC = (a.z + a.y) / max(h, 1e-3), wC = a.x / max(h, 1e-3);
-    float refuse = h > 2.0 ? clamp(max(oT * wC, wT * oC) * 1.6, 0.0, 1.0) : 0.0;
+    float refuse = max(h > 2.0 ? clamp(max(oT * wC, wT * oC) * 1.6, 0.0, 1.0) : 0.0, waxc * 1.12 * smoothstep(0.2, 0.45, wT));
 
+    if (t == T_RAG && pc.j.w > 0) {
+        // the eraser: lifts dust, graphite and charcoal, and leaves the paint alone
+        if (h > 1.0 || df.w <= 0.0) return; float f = 1.0 - k * 0.7 * max(dust, 0.15); df.w = 0.0; for (int i = 0; i < NG; i++) if (USED(i)) { vec4 q = dl(p, i) * f; df.w += sum4(q); ds(p, i, q); } df.x *= f; cs(p, L_DF, df); if (TECH > 1) { vec4 V = ql(p, Q_V); V.w *= f; qs(p, Q_V, V); } return;
+    }
     if (t == T_RAG) {
-        float f = 1.0 - k * 0.85 * soft; if (h > 0.0) { for (int l = 0; l < NG; l++) if (USED(l)) ws(p, l, wl(p, l) * f); cs(p, L_F0, a * f); cs(p, L_F1, b * f); }
+        float f =1.0 - k * 0.85 * soft; if (h > 0.0) { for (int l = 0; l < NG; l++) if (USED(l)) ws(p, l, wl(p, l) * f); cs(p, L_F0, a * f); cs(p, L_F1, b * f); }
         float wetD = max(clamp((a.x + df.y) / 15.0, 0.0, 1.0) * k * 0.35, dust * k * 0.3); if (wetD > 0.0 && df.w > 0.0) {
             float left = 0.0; for (int i = 0; i < NG; i++) { if (!USED(i)) continue; vec4 q = dl(p, i) * (1.0 - wetD * (1.0 - 0.9 * stains(i) * (1.0 - dust))); left += sum4(q); ds(p, i, q); }
             df.x *= 1.0 - wetD; df.w = left;
         }
         df.y *= 1.0 - k * 0.5; cs(p, L_DF, df); return;
     }
-    float down = min(k * max(gap - h, 0.0), 0.5 * T) * (1.0 - 0.85 * refuse) * (1.0 - 0.5 * base.z * wT * (1.0 - step(2.0, h)));
+    float down = min(k * max(gap - h, 0.0), 0.5 * T) * max(1.0 - 0.85 * refuse, 0.03) * (1.0 - 0.5 * base.z * wT * (1.0 - step(2.0, h)));
     float up = min(k * max(h - gap, 0.0) * mix(g.br2.y, 1.0, runnyC) * soft, max(tipCap * 1.6 - T, 0.0));
     // a comb only takes paint away; the ridges between its teeth are left standing
     if (t == T_COMB) down = 0.0;
-    float swap = k * g.br2.z * min(h, T) * (1.0 - 0.92 * refuse) * soft; down += swap; up += swap;
+    float swap = k * g.br2.z * min(h, T) * max(1.0 - 0.92 * refuse, 0.0) * soft; down += swap; up += swap;
     float fu = up / max(h, 1e-3), fd = down / max(T, 1e-3); if (fu < 0.0008) fu = 0.0; if (fd < 0.0008) fd = 0.0;
 
     // scrubbing a wetted, soluble layer loosens it; staining pigments stay in the fibres

@@ -2,6 +2,8 @@
 // Returns how firmly the hairs press here (0 = no contact, 1 = middle of the brush).
 // Up to T_STIPPLER they have hairs, up to T_FINGER they carry paint, from T_SPRAY on they never touch the surface. Same order as paint.h.
 const int T_ROUND = 0, T_FLAT = 1, T_FILBERT = 2, T_FAN = 3, T_RIGGER = 4, T_MOP = 5, T_ANGLED = 6, T_HAKE = 7, T_STIPPLER = 8, T_KNIFE = 9, T_COMB = 10, T_SQUEEGEE = 11, T_ROLLER = 12, T_SPONGE = 13, T_FINGER = 14, T_RAG = 15, T_PASTEL = 16, T_SPRAY = 17, T_DRYER = 18, T_TUBE = 19, T_AIRBRUSH = 20, T_SPATTER = 21;
+// From here on they are handled by craft.comp and warp.comp
+const int T_PENCIL = 22, T_CHARCOAL = 23, T_CRAYON = 24, T_OILSTICK = 25, T_NIB = 26, T_MASK = 27, T_TAPE = 28, T_STENCIL = 29, T_PEEL = 30, T_SALT = 31, T_ALCOHOL = 32, T_POUR = 33, T_SAND = 34, T_SCRAPER = 35, T_SOLVENT = 36, T_VARNISH = 37, T_LEAF = 38, T_PASTE = 39, T_WAX = 40, T_HEAT = 41, T_STAMP = 42, T_PRESS = 43, T_PRINT = 44, T_FOLD = 45, T_STYLUS = 46;
 bool flatHead(int t) { return t == T_FLAT || t == T_FILBERT || t == T_FAN || t == T_ANGLED || t == T_HAKE; }
 float shape(int t, vec2 q, float P) {
     float a = g.br0.y;

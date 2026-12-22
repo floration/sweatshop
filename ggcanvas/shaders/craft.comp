@@ -1,0 +1,155 @@
+#version 460
+// craft.comp - everything that is not a brush full of paint: drawing sticks, masks, salt, pouring, sanding, varnish, leaf, wax, and
+// the things that are pressed on the sheet in one go (tape, stencils, stamps, prints, folds).
+#define COMPUTE
+#include "common.glsl"
+#include "shape.glsl"
+layout(local_size_x = 8, local_size_y = 8) in;
+// pc.a: centre xy in cells, angle, pressure; pc.b: second point or direction xy, travel in units, radius in cells;
+// pc.i: variant, extra, region, tool; pc.j: first cell xy, seed, pigment to use (-1: the mix from the tubes)
+
+float rough(ivec2 p, int r, float x) { float m = x; for (int k = 0; k < 12; k++) { float w = float(k) * 0.5236 + 0.3; ivec2 q = p + ivec2(round(vec2(cos(w), sin(w)) * (k % 2 == 0 ? 6.5 : 3.0) * Z)); m += region(q) == r ? cl(q, L_BASE).x : x; } return x - m / 13.0; }
+// v um of nothing but pigment, from the tubes or the one pigment asked for
+vec4 pig(int k, float v) { if (pc.j.w >= 0) { vec4 o = vec4(0); if (pc.j.w >> 2 == k) o[pc.j.w & 3] = v; return o; } return g.loadF1.z > 0.0 ? g.loadP[k] / g.loadF1.z * v : vec4(0); }
+void film(ivec2 p, float ps, vec4 a, vec4 b) {
+    if (covered(ql(p, Q_M))) { vec4 P[NG]; for (int i = 0; i < NG; i++) P[i] = pig(i, ps); onMask(p, P, a, vec4(b.x, 0, ps, 0)); return; }
+    if (ps > 0.0) for (int i = 0; i < NG; i++) if (USED(i)) { vec4 m = pig(i, ps); if (sum4(m) > 0.0) ws(p, i, wl(p, i) + m); } cs(p, L_F0, cl(p, L_F0) + a); cs(p, L_F1, cl(p, L_F1) + b + vec4(0, 0, ps, 0));
+}
+// Scales the wet film. What goes sticks to whatever was pressed on it.
+void thinTo(ivec2 p, float f) { for (int i = 0; i < NG; i++) if (USED(i)) ws(p, i, wl(p, i) * f); cs(p, L_F0, cl(p, L_F0) * f); cs(p, L_F1, cl(p, L_F1) * f); vec4 A = ql(p, Q_A); if (A.w > 0.0) { A.w *= f; qs(p, Q_A, A); } }
+// The film that is still wet becomes solid at once
+void seal(ivec2 p) {
+    vec4 a = cl(p, L_F0), b = cl(p, L_F1); if (wetH(a, b) <= 0.0) return; vec4 P[NG], base = cl(p, L_BASE), r0 = cl(p, L_R), r1 = cl(p, L_R + 1), A = ql(p, Q_A); for (int i = 0; i < NG; i++) P[i] = USED(i) ? wl(p, i) : vec4(0);
+    cure(p, base, r0, r1, P, vec4(0, 0, a.zw), b.x, b.z, 0.0); cs(p, L_BASE, base); cs(p, L_R, r0); cs(p, L_R + 1, r1); cs(p, L_F0, vec4(0)); cs(p, L_F1, vec4(0)); for (int i = 0; i < NG; i++) if (USED(i)) ws(p, i, vec4(0)); A.w = 0.0; qs(p, Q_A, A);
+}
+void dustOff(ivec2 p, float f) { vec4 df = cl(p, L_DF); if (df.w + df.x <= 0.0) return; df.w = 0.0; for (int i = 0; i < NG; i++) if (USED(i)) { vec4 q = dl(p, i) * f; df.w += sum4(q); ds(p, i, q); } df.x *= f; cs(p, L_DF, df); }
+// Takes d um off the dry paint. Once a coat is gone the one before it shows, and in the end the bare support.
+void erode(ivec2 p, int r, float d) {
+    if (d <= 0.0) return; vec4 V = ql(p, Q_V), E = ql(p, Q_E), M = ql(p, Q_M), base = cl(p, L_BASE), t = ql(p, Q_T), r0 = cl(p, L_R), r1 = cl(p, L_R + 1); float v = min(V.x, d); V.x -= v; d -= v; dustOff(p, exp(-d / 3.0)); E *= exp(-d / 1.5); V.zw *= exp(-d / 1.5); M.z = max(0.0, M.z - d); float bare = bareH(p, r), all_ = d;
+    for (int n = 0; n < 3 && d > 0.0; n++) {
+        bool deep = t.x > 0.0; float low = deep ? t.x : bare, rem = base.x - low; vec4 u0 = ql(p, Q_H), u1 = ql(p, Q_H + 1);
+        if (!deep) { vec4 s = g.sup[r * 2 + 1]; float k = 1.0 + (vnoise(vec2(p) / Z * 0.45) - 0.5) * (s.x < 0.5 || s.x > 2.5 ? 0.06 : 0.02); u0 = min(g.supR[r * 2] * k, vec4(0.97)); u1 = min(g.supR[r * 2 + 1] * k, vec4(0.97)); }
+        if (d < rem) { float f = d / rem * smoothstep(30.0, 4.0, rem - d); r0 = mix(r0, u0, f); r1 = mix(r1, u1, f); base.x -= d; base.w = mix(base.w, 0.6, 1.0 - exp(-d)); d = 0.0; break; }
+        r0 = u0; r1 = u1; d -= max(rem, 0.0); base.x = min(base.x, low); if (!deep) { base = vec4(base.x, 0, 0, r == 1 ? 0.15 : 0.75); break; }
+        base.w = 0.6; t.x = t.y; t.y = 0.0; qs(p, Q_H, ql(p, Q_H + 2)); qs(p, Q_H + 1, ql(p, Q_H + 3));
+    }
+    if (all_ > 0.0) { cs(p, L_BASE, base); cs(p, L_R, r0); cs(p, L_R + 1, r1); qs(p, Q_T, t); } qs(p, Q_V, V); qs(p, Q_E, E); qs(p, Q_M, M);
+}
+
+// ---- outlines, in a square from -1 to 1. Above 0 is inside.
+float star(vec2 u) { float w = atan(u.x, -u.y), n = PI * 0.4; w = abs(mod(w + n * 0.5, n) - n * 0.5); float l = length(u); vec2 q = vec2(cos(w), sin(w)) * l; vec2 e = vec2(0.38 * cos(PI * 0.2), 0.38 * sin(PI * 0.2)) - vec2(0.92, 0.0), d = q - vec2(0.92, 0.0); return -(d.x * -e.y + d.y * e.x) / length(e) * -1.0; }
+float leaf(vec2 u, bool veins) {
+    float y = (u.y + 0.88) / 1.62; if (y < 0.0) return (abs(u.x) < 0.035 && u.y > -1.0) ? 0.03 : -1.0; if (y > 1.0) return -1.0; float w = 0.62 * pow(sin(PI * pow(y, 0.72)), 0.85) * (1.0 - 0.25 * y) + 0.012 * sin(y * 70.0), d = w - abs(u.x);
+    if (veins && d > 0.0) { float side = abs(fract((y - abs(u.x) * 0.75) * 7.0) - 0.5) * 2.0; if (abs(u.x) < 0.022 * (1.3 - y) + 0.006 || (side < 0.10 && abs(u.x) < w * 0.9)) return -0.01; } return d;
+}
+float fern(vec2 u) { float y = (u.y + 0.95) / 1.85; if (y < 0.0 || y > 1.0) return -1.0; float n = 11.0, k = y * n + abs(u.x) * -3.2, f = fract(k), id = floor(k) / n, len_ = 0.62 * (1.0 - id) * smoothstep(-0.05, 0.12, id) + 0.05; float blade = 0.42 * sqrt(max(0.0, 1.0 - pow(abs(u.x) / len_, 2.0))) - abs(f - 0.5); return max(abs(u.x) < len_ ? blade * 0.2 : -1.0, 0.018 - abs(u.x)); }
+float hole(vec2 u, int k) {
+    if (k == 0) { vec2 q = fract(u * 2.5 + 0.5) - 0.5; return max(abs(u.x), abs(u.y)) < 0.99 ? 0.32 - length(q) : -1.0; }
+    if (k == 1) return star(u); if (k == 2) return leaf(vec2(u.x, -u.y), false);
+    vec2 q = abs(fract(vec2(u.x + u.y, u.x - u.y) * 2.0) - 0.5); return max(abs(u.x), abs(u.y)) < 0.92 ? 0.36 - max(q.x, q.y) : -1.0;
+}
+float print_(vec2 u, int k) { if (k == 0) return leaf(vec2(u.x, -u.y), true); if (k == 1) return fern(vec2(u.x, -u.y)); if (k == 2) return star(u); float l = length(u); return 0.09 - abs(l - 0.86); }
+// distance from the straight folds between random facets
+float crease(vec2 q) { ivec2 c = ivec2(floor(q)); float d1 = 9.0, d2 = 9.0; for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) { ivec2 e = c + ivec2(x, y); float d = distance(q, vec2(e) + vec2(hash2(e + 57), hash2(e + 311))); if (d < d1) { d2 = d1; d1 = d; } else d2 = min(d2, d); } return d2 - d1; }
+// how firmly a crumpled or bubbly sheet touches, v in units
+float sheet(vec2 v, int k) {
+    if (k == 0) { v += 5.0 * vec2(vnoise(v / 30.0), vnoise(v / 30.0 + 40.0)); vec2 a = vec2(0.8 * v.x + 0.6 * v.y, 0.8 * v.y - 0.6 * v.x), b = vec2(0.6 * v.x - 0.8 * v.y, 0.6 * v.y + 0.8 * v.x); float w = 0.05 + 0.14 * vnoise(v / 25.0); return min(smoothstep(0.02, w, crease(a / vec2(95.0, 38.0))), 0.35 + smoothstep(0.02, 0.10, crease(b / vec2(52.0, 21.0) + 7.0))); }
+    if (k == 1) { vec2 q = v / 30.0; q.x += 0.5 * mod(floor(q.y / 0.866), 2.0); q = vec2(fract(q.x), fract(q.y / 0.866)) - 0.5; return smoothstep(0.46, 0.34, length(q * vec2(1.0, 0.866))) * (0.75 + 0.25 * smoothstep(0.2, 0.34, length(q))); }
+    if (k == 2) { vec2 q = v / 26.0; ivec2 c = ivec2(floor(q)); float d1 = 9.0, d2 = 9.0; for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) { ivec2 e = c + ivec2(x, y); float d = distance(q, vec2(e) + vec2(hash2(e), hash2(e + 811))); if (d < d1) { d2 = d1; d1 = d; } else d2 = min(d2, d); } return (1.0 - smoothstep(0.03, 0.16, d2 - d1)) * (0.5 + 0.5 * vnoise(v / 12.0)) + 0.25 * vnoise(v / 5.0); }
+    return 0.25 + 0.75 * smoothstep(0.1, 0.8, sin(v.x * 1.1) * sin(v.y * 1.1) * 0.5 + 0.5);
+}
+
+void press(ivec2 p, int r, vec2 u, int t, float R) {
+    vec4 M = ql(p, Q_M); float h = wetH(cl(p, L_F0), cl(p, L_F1));
+    if (t == T_PEEL) { if (covered(M)) { M.xy = vec2(0); qs(p, Q_M, M); thinTo(p, 0.5); } return; }
+    if (t == T_TAPE) {
+        vec2 d = pc.b.xy - pc.a.xy; float l = max(length(d), 1.0); d /= l; vec2 q = vec2(p) + 0.5 - pc.a.xy; float x = dot(q, d), y = dot(q, vec2(-d.y, d.x)), torn = (vnoise(vec2(y / Z * 0.5, 3.0 + pc.a.x)) - 0.5) * 7.0 * Z; if (abs(y) > R || x < torn || x > l - torn) return;
+        if (M.x > 0.0) return; M.x = 130.0; qs(p, Q_M, M); qs(p, Q_O, vec4(0.40, 0.56, 0.70, 0.74) * (1.0 + 0.05 * (vnoise(vec2(x, y) / Z * 0.35) - 0.5))); return;
+    }
+    if (t == T_STENCIL) { if (max(abs(u.x), abs(u.y)) > R) return; if (M.x > 0.0 || hole(u / R / 0.86, pc.i.x) > 0.0) return; M.x = 250.0; qs(p, Q_M, M); qs(p, Q_O, vec4(0.62, 0.60, 0.50, 0.46)); return; }
+    if (t == T_STAMP) {
+        float e = print_(u / R, pc.i.x); if (e <= 0.0) return; vec4 base = cl(p, L_BASE); float touch = smoothstep(-20.0, 14.0, rough(p, r, base.x) + 10.0), body = smoothstep(0.0, 0.02, e), blot = 0.55 + 0.6 * vnoise(vec2(p) / Z * 0.35) + 0.5 * (1.0 - smoothstep(0.0, 0.05, e)), v = 15.0 * g.br2.x * touch * body * blot; if (v < 0.05) return;
+        film(p, g.loadF1.z * v, g.loadF0 * v * vec4(min(1.0, 0.3 / max(g.loadF0.x, 1e-3)), 1, 1, 1), vec4(g.loadF1.x * v, 0, 0, 0)); return;
+    }
+    if (t == T_PRESS) {
+        if (max(abs(u.x), abs(u.y)) > R || covered(M) || h < 0.5) return; float c = clamp(sheet(u / Z + pc.a.xy * 0.37, pc.i.x), 0.0, 1.0); vec4 a = cl(p, L_F0);
+        // it stays on until watery paint underneath has set, or the pattern would run together again
+        thinTo(p, 1.0 - 0.72 * c); a = cl(p, L_F0); if (a.x > 0.45 * h) { a.x *= 0.08; cs(p, L_F0, a); vec4 df = cl(p, L_DF); df.y *= 0.1; cs(p, L_DF, df); } return;
+    }
+    if (t == T_PRINT) {
+        // paper laid on the glass: thick paint goes over almost whole, thin paint leaves about half behind. Left and right change places.
+        ivec2 sz = g.reg[1].zw - g.reg[1].xy, c = p - ivec2(floor(pc.a.xy)) + sz / 2; if (any(lessThan(c, ivec2(0))) || any(greaterThanEqual(c, sz)) || covered(M)) return; ivec2 q = g.reg[1].xy + ivec2(sz.x - 1 - c.x, c.y);
+        vec4 a = cl(q, L_F0), b = cl(q, L_F1); float hq = wetH(a, b); if (hq < 0.05) return; float f = clamp((0.45 + 0.4 * hq / (hq + 25.0)) * smoothstep(-34.0, 6.0, rough(p, r, cl(p, L_BASE).x) + 12.0 + hq * 0.25) * (0.8 + 0.4 * vnoise(vec2(p) / Z * 0.3)), 0.0, 0.95);
+        for (int i = 0; i < NG; i++) if (USED(i)) { vec4 v = wl(q, i), m = v * f; if (sum4(m) > 0.0) { ws(q, i, v - m); ws(p, i, wl(p, i) + m); } } cs(q, L_F0, a - a * f); cs(q, L_F1, b - b * f); cs(p, L_F0, cl(p, L_F0) + a * f); cs(p, L_F1, cl(p, L_F1) + b * f); return;
+    }
+    // folding the sheet on itself: both halves end up with half of what the two had
+    ivec2 sz = g.reg[0].zw, q = pc.i.x == 0 ? ivec2(sz.x - 1 - p.x, p.y) : ivec2(p.x, sz.y - 1 - p.y); if ((pc.i.x == 0 ? q.x <= p.x : q.y <= p.y) || covered(M) || covered(ql(q, Q_M))) return;
+    float f = 0.5 + 0.24 * (vnoise(vec2(p) / Z * 0.5) - 0.5); for (int i = 0; i < NG; i++) if (USED(i)) { vec4 v = wl(p, i) + wl(q, i); if (sum4(v) > 0.0) { ws(p, i, v * f); ws(q, i, v * (1.0 - f)); } }
+    vec4 a = cl(p, L_F0) + cl(q, L_F0), b = cl(p, L_F1) + cl(q, L_F1); cs(p, L_F0, a * f); cs(q, L_F0, a * (1.0 - f)); cs(p, L_F1, b * f); cs(q, L_F1, b * (1.0 - f));
+}
+
+void main() {
+    ivec2 p = pc.j.xy + ivec2(gl_GlobalInvocationID.xy); int r = region(p), t = pc.i.w, opt = pc.i.x; if (r != pc.i.z) return; seed(p, pc.j.z); uint sd = uint(pc.j.z);
+    vec2 d = vec2(p) + 0.5 - pc.a.xy; float P = pc.a.w, R = pc.b.w, ca = cos(pc.a.z), sa = sin(pc.a.z), travel = pc.b.z; vec2 u = vec2(ca * d.x + sa * d.y, -sa * d.x + ca * d.y);
+    if (t == T_TAPE || t == T_STENCIL || t >= T_STAMP || (t == T_PEEL && pc.i.y == 1)) { press(p, r, u, t, R); return; }
+    float l = length(d) / R; if (l >= 1.0) return; float s = 1.0 - l * l, foot = max(2.0 * R / Z, 1.0), k = 1.0 - exp(-travel * 4.0 / foot);
+    vec4 a = cl(p, L_F0), b = cl(p, L_F1), M = ql(p, Q_M), base = cl(p, L_BASE), df = cl(p, L_DF); float h = wetH(a, b); bool over = covered(M);
+
+    if (t == T_PEEL) { if (over) { M.xy = vec2(0); qs(p, Q_M, M); thinTo(p, 0.5); } return; }
+    if (t == T_PENCIL || t == T_CHARCOAL) {
+        // Points rub off on whatever stands up. Graphite: HB, 2B, 6B, then colored; charcoal: willow, compressed, white chalk.
+        const float RATE[7] = float[7](0.35, 0.7, 1.3, 1.1, 2.6, 5.0, 4.0), CAP[7] = float[7](0.9, 1.7, 3.2, 3.4, 7.0, 16.0, 14.0), WAX[7] = float[7](0.10, 0.09, 0.06, 0.6, 0.02, 0.05, 0.03); int q = t == T_PENCIL ? min(opt, 3) : 4 + min(opt, 2);
+        if (M.x > 0.0 && over) return; float grain = vnoise(vec2(p) / Z * 2.1) - 0.5, reach = rough(p, r, base.x) + P * (t == T_PENCIL ? 55.0 : 40.0) - (t == T_PENCIL ? 20.0 : 9.0) + 16.0 * grain, tooth = smoothstep(-9.0, 10.0, reach) * (1.0 - smoothstep(0.5, 5.0, M.z));
+        float add = min(tooth * min(s * 2.5, 1.0) * (0.25 + P) * RATE[q] * k * 1.6, max(CAP[q] * (0.35 + 0.65 * P) - df.w, 0.0) * 0.6); if (add < 0.002) return; if (over) { film(p, add, vec4(0), vec4(0)); return; } bool sinks = h > 2.0;
+        for (int i = 0; i < NG; i++) if (USED(i)) { vec4 m = pig(i, add); if (sum4(m) > 0.0) { if (sinks) ws(p, i, wl(p, i) + m); else ds(p, i, dl(p, i) + m); } }
+        if (sinks) cs(p, L_F1, b + vec4(add * WAX[q], 0, add, 0)); else cs(p, L_DF, df + vec4(add * WAX[q], 0, 0, add)); if (q < 3) { vec4 V = ql(p, Q_V); V.w = min(1.0, V.w + add * 0.22 * P); qs(p, Q_V, V); } return;
+    }
+    if (t == T_CRAYON) {
+        if (over || h > 2.0) return; float tooth = smoothstep(-9.0, 9.0, rough(p, r, base.x) + P * 55.0 - 16.0 + 12.0 * (vnoise(vec2(p) / Z * 1.4) - 0.5)), add = min(tooth * min(s * 2.0, 1.0) * (0.3 + P) * k * 5.0, max(14.0 - M.z, 0.0)); if (add < 0.01) return;
+        if (opt == 1) { vec4 c[NG], r0 = cl(p, L_R), r1 = cl(p, L_R + 1); float v; for (int i = 0; i < NG; i++) c[i] = pig(i, add * 0.22); layer(c, vec4(0), add * 0.8, add * 0.22, r0, r1, v); cs(p, L_R, r0); cs(p, L_R + 1, r1); }
+        base.x += add; cs(p, L_BASE, base); M.z += add; qs(p, Q_M, M); return;
+    }
+    if (t == T_OILSTICK) {
+        // pigment in oil and wax, soft as butter: it fills the tooth when pressed, smears, and turns water away
+        float tooth = smoothstep(-10.0, 14.0, rough(p, r, base.x) + h * 0.3 + P * 60.0 - 14.0 + 14.0 * (vnoise(vec2(p) / Z * 0.9) - 0.5)), add = min(tooth * min(s * 2.0, 1.0) * (0.3 + P) * k * 26.0, max(18.0 + 60.0 * P - h, 0.0) * 0.5); if (add < 0.02) return; film(p, add * 0.5, vec4(0, 0, add * 0.5, 0), vec4(0)); return;
+    }
+    if (t == T_NIB) {
+        // Two steel tines: they spread with pressure, and the slit feeds ink as long as there is any
+        float full = intBitsToFloat(pc.i.y), w = mix(0.42, 1.0, P); if (l > w || full <= 0.0) return; if (full < 0.12 && vnoise(vec2(p) / Z * 0.8) > full / 0.12 + 0.2) return; float want = 42.0 * sqrt(1.0 - l * l / (w * w)) * (0.5 + 0.6 * min(full, 1.0)); if (h >= want) return;
+        float v = (want - h) * 0.8; film(p, v * g.loadF1.z, g.loadF0 * v, vec4(g.loadF1.x * v, 0, 0, 0)); return;
+    }
+    if (t == T_MASK) { if (M.x > 0.0 || h > 25.0) return; float to = 170.0 * sqrt(s) * (0.4 + 0.6 * P); if (to <= M.y || M.y <= 0.0 && to < 20.0) return; if (M.y <= 0.0) qs(p, Q_O, vec4(0.42, 0.62, 0.70, 0.72)); M.y = to; qs(p, Q_M, M); return; }
+    if (over) { if (t != T_POUR && t != T_PASTE) return; }
+    if (t == T_SALT) {
+        float sz = (opt == 1 ? 9.0 : 4.5) * Z; ivec2 c = ivec2(floor(vec2(p) / sz)); if (hash3(c, sd) > 0.035 * P * k * 2.0 * s) return; vec2 o = (vec2(c) + 0.3 + 0.4 * vec2(hash3(c, sd + 1u), hash3(c, sd + 2u))) * sz, e = abs(vec2(p) + 0.5 - o); if (max(e.x, e.y) > sz * 0.17 + 0.3) return; M.w = 1.0; qs(p, Q_M, M); return;
+    }
+    if (t == T_ALCOHOL) {
+        float add = 0.0; if (opt == 0) add = 26.0 * s * P * (pc.i.y == 1 ? 1.0 : 0.12); else { float sz = 11.0 * Z; ivec2 c = ivec2(floor(vec2(p) / sz)); for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) { ivec2 q = c + ivec2(x, y); if (hash3(q, sd) > 0.03 * P * k * 6.0) continue; vec2 o = (vec2(q) + vec2(hash3(q, sd + 1u), hash3(q, sd + 2u))) * sz; float e = distance(vec2(p), o) / (sz * (0.12 + 0.35 * hash3(q, sd + 3u))); if (e < 1.0) add += 30.0 * (1.0 - e * e); } }
+        if (add <= 0.0 || h + df.y < 0.3) return; vec4 A = ql(p, Q_A); A.x = min(A.x + add, 60.0); qs(p, Q_A, A); a.x += add * 0.25; cs(p, L_F0, a); return;
+    }
+    if (t == T_POUR) { float v = 130.0 * s * P * min(travel, 2.0); if (h > 4000.0) return; film(p, v * 0.15, vec4(v * 0.56, 0, 0, v * 0.29), vec4(0, 0, 0, v * (opt == 1 ? 0.0004 : 0.02))); return; } // stirred together, with hardly any silicone
+    if (t == T_SAND) { if (h > 2.0) return; float touch = smoothstep(-30.0, 22.0, rough(p, r, base.x) + P * 26.0) * (0.6 + 0.8 * hash3(p, sd)); erode(p, r, touch * min(s * 3.0, 1.0) * (0.15 + P) * k * (opt == 1 ? 9.0 : 2.4)); return; }
+    if (t == T_SCRAPER) {
+        float y = u.y / (R * 0.22), e = max(1.0 - pow(abs(u.x / R), 14.0), 0.0) * max(1.0 - y * y, 0.0); if (e <= 0.0) return; k = 1.0 - exp(-travel * 2.0 / max(0.44 * R / Z, 1.0)); vec4 A = ql(p, Q_A);
+        if (h > 0.5) { thinTo(p, 1.0 - 0.9 * e * k * min(1.0, 0.4 + P)); return; } erode(p, r, e * k * (0.05 + P * P) * 90.0 * smoothstep(-60.0, 10.0, rough(p, r, base.x) + P * 60.0)); return;
+    }
+    if (t == T_SOLVENT) {
+        // a swab with strong solvent: swells whatever has dried and carries it off, and smears what it leaves
+        if (h > 0.5) thinTo(p, 1.0 - 0.45 * k * s); float e = s * k * (0.2 + P) * 7.0; erode(p, r, e); ivec2 q = p - ivec2(round(pc.b.xy * 3.0 * Z)); if (region(q) == r && base.x - bareH(p, r) > 1.0) { float m = 0.35 * k * s; cs(p, L_R, mix(cl(p, L_R), cl(q, L_R), m)); cs(p, L_R + 1, mix(cl(p, L_R + 1), cl(q, L_R + 1), m)); } a = cl(p, L_F0); a.y = max(a.y, 3.0 * s); cs(p, L_F0, a); return;
+    }
+    if (t == T_VARNISH) { if (h > 2.0) return; vec4 V = ql(p, Q_V); float to = 26.0 * min(s * 3.0, 1.0); if (V.x < to) { float n = V.x + (to - V.x) * k; V.y = mix(V.y, 0.5 * float(opt), clamp((n - V.x) / max(n, 0.01) * 1.5, 0.0, 1.0)); V.x = n; } else V.y = mix(V.y, 0.5 * float(opt), k * 0.6); qs(p, Q_V, V); return; }
+    if (t == T_LEAF) {
+        // Leaf thinner than a wavelength holds only where something sticky waits for it. It wrinkles, and it tears.
+        float tack = h > 0.4 ? 1.0 - smoothstep(30.0, 60.0, a.x) : step(0.94, vnoise(vec2(p) / Z * 0.22 + 7.0) + 0.12 * hash2(p)), tear = abs(vnoise(vec2(p) / Z * 0.05) - 0.5) + 0.05 * vnoise(vec2(p) / Z * 0.6); if (l > 0.93 + 0.07 * vnoise(vec2(p) / Z * 0.4) || tack < 0.5 || tear < 0.012 || P < 0.05) return;
+        seal(p); const vec4 M0[3] = vec4[3](vec4(0.37, 0.39, 0.51, 0.74), vec4(0.92, 0.93, 0.94, 0.945), vec4(0.48, 0.52, 0.56, 0.62)), M1[3] = vec4[3](vec4(0.86, 0.93, 0.95, 0.96), vec4(0.95, 0.955, 0.96, 0.96), vec4(0.74, 0.89, 0.94, 0.96)); int m = clamp(opt, 0, 2); vec4 E = ql(p, Q_E), V = ql(p, Q_V); if (E.w > 0.95) return;
+        cs(p, L_R, M0[m]); cs(p, L_R + 1, M1[m]); base = cl(p, L_BASE); base.x += 2.0 + 16.0 * smoothstep(0.03, 0.0, abs(vnoise(vec2(p) / Z * 0.11 + 30.0) - 0.5)); base.w = 0.0; base.y = 1.0; cs(p, L_BASE, base); qs(p, Q_E, vec4(0, 0, 0, 1)); V.xz = vec2(0); qs(p, Q_V, V); return;
+    }
+    if (t == T_PASTE) {
+        // 0: clear gel, tinted a little; 1: modeling paste; 2: the same with sand in it
+        float ridge = 0.8 + 0.4 * vnoise(vec2(u.x / Z * 0.9 + 9.0, u.y / Z * 0.08)), dome = min(R / Z * 95.0, 1500.0) * (0.25 + 0.75 * P) * min(1.0, 1.6 * sqrt(s)) * ridge; if (h >= dome) return; float v = (dome - h) * min(1.0, 0.35 * k * 3.0);
+        if (opt == 0) film(p, v * 0.004, vec4(v * 0.55, 0, 0, v * 0.446), vec4(0)); else film(p, v * 0.40, vec4(v * 0.27, 0, 0, v * 0.33), vec4(0));
+        if (opt == 2 && !over) { float sz = 2.6 * Z; ivec2 c = ivec2(floor(vec2(p) / sz)); float g_ = 1.0 - length((vec2(p) + 0.5) / sz - vec2(c) - 0.3 - 0.4 * vec2(hash2(c), hash2(c + 91))) / (0.25 + 0.3 * hash2(c + 7)); float top = bareH(p, r) + (g_ > 0.0 ? 260.0 * sqrt(g_) * step(0.35, hash2(c + 33)) : 0.0); if (base.x < top) { base.x = top; cs(p, L_BASE, base); } } return;
+    }
+    if (t == T_WAX) { if (h > 2.0 && a.x > 0.3 * h) return; vec4 A = ql(p, Q_A); float to = (60.0 + 130.0 * P) * min(1.0, 2.0 * s) * (0.75 + 0.5 * vnoise(vec2(u.x / Z * 0.6, 4.0))); if (h < to) { float v = (to - h) * k * 0.7; film(p, v * 0.16, vec4(0, 0, 0, v * 0.84), vec4(0)); A.w += v * 0.84; } A.z = max(A.z, 0.55 * s + 0.3); qs(p, Q_A, A); return; }
+    if (t == T_HEAT) { vec4 A = ql(p, Q_A); if (A.w > 0.0) { A.z = min(1.0, A.z + 0.16 * P * s * max(travel, 0.3)); qs(p, Q_A, A); } float w = exp(-0.12 * P * s * travel); a.xy *= w; df.y *= w; cs(p, L_F0, a); cs(p, L_DF, df); return; }
+}

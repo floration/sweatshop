@@ -7,18 +7,6 @@ layout(local_size_x = 8, local_size_y = 8) in;
 
 vec4 base, r0, r1;
 
-// Turns a finished film into part of the permanent surface. Its colour is folded into the reflectance underneath.
-void cure(ivec2 p, inout vec4 pg[NG], vec4 a, float gum, float ps, float crack) {
-    float h = sum4(a) + gum + ps; if (h < 1e-4) return;
-    float voids; vec4 o0 = r0, o1 = r1; layer(pg, a, gum, ps, r0, r1, voids);
-    r0 = mix(r0, o0 * 0.6, crack); r1 = mix(r1, o1 * 0.6, crack);
-    float cover = 1.0 - exp(-h / 6.0), film = smoothstep(1.0, 12.0, a.z + a.w + gum);
-    base.x += (h + max(0.0, ps / 0.52 - h)) * (1.0 - crack);
-    base.y = 1.0 - (1.0 - base.y) * exp(-(a.w + a.z) / 7.0 - gum / 60.0);
-    base.z = mix(base.z, clamp(a.z / h, 0.0, 1.0), cover);
-    base.w = mix(base.w, max(clamp(voids * 1.6, 0.0, 1.0), 1.0 - film), cover);
-    for (int i = 0; i < NG; i++) pg[i] = vec4(0);
-}
 // Distance to the nearest edge of a random cell pattern: where a drying film splits
 float crackLine(vec2 p) {
     ivec2 c = ivec2(floor(p)); float d1 = 9.0, d2 = 9.0;
@@ -27,8 +15,19 @@ float crackLine(vec2 p) {
 }
 void main() {
     uint t = tiles[pc.i.x + int(gl_WorkGroupID.x)]; ivec2 tc = ivec2(t & 0xffffu, t >> 16), p = tc * TC + ivec2(gl_WorkGroupID.yz * 8u + gl_LocalInvocationID.xy);
-    int r = region(p); if (r < 0) return; seed(p, pc.i.w);
-    vec4 a = cl(p, L_F0), b = cl(p, L_F1), df = cl(p, L_DF); float h = wetH(a, b), dt = pc.a.x;
+    int r = region(p); if (r < 0 || (r == 0 && g.ex.x > 0.5)) return; seed(p, pc.i.w);
+    vec4 a = cl(p, L_F0), b = cl(p, L_F1), df = cl(p, L_DF); float h = wetH(a, b), dt = pc.a.x, waxc = 0.0;
+    if (TECH > 1) {
+        // under a mask nothing dries. Alcohol is gone in half a minute, wax cools in seconds, salt dissolves as long as it is wet.
+        vec4 M = ql(p, Q_M), A = ql(p, Q_A), A0 = A; if (covered(M)) return; waxc = smoothstep(0.5, 5.0, M.z);
+        if (sum4(A) + M.w > 0.0) {
+            A.x *= exp(-dt / 25.0); if (A.x < 0.02) A.x = 0.0; A.z *= exp(-dt / 5.0); if (A.z < 0.02 || h <= 0.0) A.z = 0.0;
+            if (h < 0.5 && df.y < 1.0) A.y = 0.0; else if (M.w > 0.0 && a.x > 0.3) { A.y = mix(A.y, 1.0, 1.0 - exp(-dt * 0.6)); a.x -= min(a.x * 0.5, 0.25 * dt); }
+            if (h <= 0.0) A.w = 0.0; if (A != A0) qs(p, Q_A, A); if (A.x > 0.0 || A.z > 0.0) atomicOr(stat[STAT0 + tc.y * g.use.y + tc.x], 5u);
+            // cooled wax is solid, though it can always be melted again
+            if (A.w > 0.0 && h > 0.0) { float w = exp(-0.3 * dt); a.x *= w; a.y *= w; cs(p, L_F0, a); return; }
+        }
+    }
     if (h <= 0.0 && df.y <= 0.0) return;
     uint sd = uint(pc.i.w); float n0 = hash3(p, sd), n1 = hash3(p, sd + 101u), n2 = hash3(p, sd + 202u);
     float cap = g.sup[r * 2].x, soak = g.sup[r * 2].y, air = r == 1 ? 0.3 : 1.0;
@@ -36,7 +35,7 @@ void main() {
     vec4 P[NG], D[NG];
 
     // soak: capillary suction of the support, blocked by whatever has sealed it
-    float open = 1.0 - base.y;
+    float open = (1.0 - base.y) * (1.0 - waxc);
     if (cap > 1.0 && a.x > 0.0) { float s = sto(a.x, min(soak * open * max(0.0, 1.0 - df.y / cap) * dt, (cap - df.y) * 0.5), n0); a.x -= s; df.y += s; }
     float oilCap = g.sup[r * 2 + 1].z;
     if (oilCap > 0.0 && a.z > 0.0) { float s = sto(a.z, min(0.004 * oilCap * open * max(0.0, 1.0 - df.z / oilCap) * dt, a.z * 0.2), n1); a.z -= s; b.y = min(b.y, a.z); df.z += s; }
@@ -83,12 +82,12 @@ void main() {
                 r0 = cl(p, L_R); r1 = cl(p, L_R + 1);
                 float dv = df.w + df.x;
                 // an insoluble film, or a second thick soluble one, locks in the deposit underneath. Dust on dust stays loose.
-                if (dv > 0.0 && (perm || (dv > 5.0 && solids > 5.0 && b.x + df.x > 0.2 * (b.z + df.w)))) { cure(p, D, vec4(0), df.x, df.w, 0.0); df.x = df.w = 0.0; dep = curedNow = true; }
+                if (dv > 0.0 && (perm || (dv > 5.0 && solids > 5.0 && b.x + df.x > 0.2 * (b.z + df.w)))) { cure(p, base, r0, r1, D, vec4(0), df.x, df.w, 0.0); df.x = df.w = 0.0; dep = curedNow = true; }
                 if (perm) {
                     // lean over fat: the lower layer keeps moving after the upper one has gone hard
                     float str = oily ? clamp((base0.z - a.z / max(solids, 1e-3) - 0.07) * 6.0, 0.0, 1.0) * smoothstep(12.0, 40.0, solids) : 0.0;
                     float cr = str > 0.0 ? 1.0 - smoothstep(0.02, 0.05 + 0.09 * str, crackLine(vec2(p) / Z / 13.0 + fbm(vec2(p) / Z * 0.06))) : 0.0;
-                    cure(p, P, a, b.x, b.z, cr); curedNow = true;
+                    cure(p, base, r0, r1, P, a, b.x, b.z, cr); curedNow = true;
                 } else {
                     // gum films split when they are too thick
                     float str = smoothstep(180.0, 420.0, solids), cr = str > 0.0 ? 1.0 - smoothstep(0.02, 0.03 + 0.1 * str, crackLine(vec2(p) / Z / 9.0 + fbm(vec2(p) / Z * 0.08))) : 0.0, keep = 1.0 - cr * 0.9;
@@ -98,8 +97,9 @@ void main() {
                 a = b = vec4(0); pig = true; h = 0.0;
             }
         }
-        // paint running off the bottom of a tilted canvas
-        if (r == 0 && g.sim.x > 0.1 && p.y >= g.reg[0].w - ZI && h > 60.0 && a.x + a.y > 0.4 * h) { a *= 0.8; b *= 0.8; for (int i = 0; i < NG; i++) P[i] *= 0.8; pig = true; }
+        // paint running off the low side of a tilted canvas, or over any edge when it stands high enough
+        bvec4 rim4 = bvec4(p.x < ZI, p.y < ZI, p.x >= g.reg[0].z - ZI, p.y >= g.reg[0].w - ZI), low = bvec4(g.tl.x < -0.1, g.tl.y < -0.1, g.tl.x > 0.1, g.tl.y > 0.1);
+        if (r == 0 && any(rim4) && a.x + a.y > 0.4 * h && (h > 900.0 || (h > 60.0 && ((rim4.x && low.x) || (rim4.y && low.y) || (rim4.z && low.z) || (rim4.w && low.w))))) { a *= 0.8; b *= 0.8; for (int i = 0; i < NG; i++) P[i] *= 0.8; pig = true; }
     }
     if (h > 0.0 || pig) { cs(p, L_F0, a); cs(p, L_F1, b); }
     cs(p, L_DF, df);

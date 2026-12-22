@@ -1,6 +1,6 @@
 #version 460
 // brush.comp - what happens inside the brush head. Layers 0-5: tip, 6-11: belly, 12-23: scratch. The second 16 pigments follow in
-// the same order: 24-27 tip, 28-31 belly, 32-39 scratch.
+// the same order: 24-27 tip, 28-31 belly, 32-39 scratch. So do metals and glowing ones: 40-41 tip, 42-43 belly, 44-47 scratch.
 #define COMPUTE
 #include "common.glsl"
 #include "shape.glsl"
@@ -8,7 +8,7 @@ layout(local_size_x = 8, local_size_y = 8) in;
 // pc.i.x: 0 wipe, 1 dip, 2 rinse, 3 turn into scratch, 4 scratch back, 5 capillary pair, 6 weigh; pc.i.w: tool
 void main() {
     ivec2 c = ivec2(gl_GlobalInvocationID.xy); int m = pc.i.x; seed(c, int(g.sim.w) * 64 + pc.j.x * 8 + pc.i.y * 2 + pc.i.z);
-    if (m == 0) { for (int l = 0; l < 12; l++) imageStore(B, ivec3(c, l), vec4(0)); if (NG > 4) for (int l = 24; l < 32; l++) imageStore(B, ivec3(c, l), vec4(0)); return; }
+    if (m == 0) { for (int l = 0; l < 12; l++) imageStore(B, ivec3(c, l), vec4(0)); if (NG > 4) for (int l = 24; l < 32; l++) imageStore(B, ivec3(c, l), vec4(0)); if (NG > 8) for (int l = 40; l < 44; l++) imageStore(B, ivec3(c, l), vec4(0)); return; }
     if (m == 1) {
         vec2 d = vec2(c) + 0.5 - float(BH); float ca = cos(pc.a.x), sa = sin(pc.a.x); vec2 u = vec2(ca * d.x + sa * d.y, -sa * d.x + ca * d.y);
         // hairs hold paint over the whole patch they can sweep, a bit more than the ferrule covers
@@ -40,9 +40,10 @@ void main() {
         q.x -= int(round(t * float(q.y))); q.y -= int(round(s * float(q.x))); q.x -= int(round(t * float(q.y))); q += BH;
         bool ok = all(greaterThanEqual(q, ivec2(0))) && all(lessThan(q, ivec2(BS)));
         for (int l = 0; l < 12; l++) imageStore(B, ivec3(c, l + 12), ok ? imageLoad(B, ivec3(q, l)) : vec4(0));
-        if (NG > 4) for (int l = 24; l < 32; l++) imageStore(B, ivec3(c, l + 8), ok ? imageLoad(B, ivec3(q, l)) : vec4(0)); return;
+        if (NG > 4) for (int l = 24; l < 32; l++) imageStore(B, ivec3(c, l + 8), ok ? imageLoad(B, ivec3(q, l)) : vec4(0));
+        if (NG > 8) for (int l = 40; l < 44; l++) imageStore(B, ivec3(c, l + 4), ok ? imageLoad(B, ivec3(q, l)) : vec4(0)); return;
     }
-    if (m == 4) { for (int l = 0; l < 12; l++) imageStore(B, ivec3(c, l), imageLoad(B, ivec3(c, l + 12))); if (NG > 4) for (int l = 24; l < 32; l++) imageStore(B, ivec3(c, l), imageLoad(B, ivec3(c, l + 8))); return; }
+    if (m == 4) { for (int l = 0; l < 12; l++) imageStore(B, ivec3(c, l), imageLoad(B, ivec3(c, l + 12))); if (NG > 4) for (int l = 24; l < 32; l++) imageStore(B, ivec3(c, l), imageLoad(B, ivec3(c, l + 8))); if (NG > 8) for (int l = 40; l < 44; l++) imageStore(B, ivec3(c, l), imageLoad(B, ivec3(c, l + 4))); return; }
     if (m == 5) {
         // paint creeping sideways between hairs, faster when thin; pc.j.y: how many cells apart the pair is, as in flow.comp
         int sd = pc.j.y; ivec2 ax = pc.i.y == 0 ? ivec2(sd, 0) : ivec2(0, sd); int k = (pc.i.y == 0 ? c.x : c.y) / sd; if (((k + pc.i.z) & 1) != 0) return; ivec2 e = c + ax; if (any(greaterThanEqual(e, ivec2(BS)))) return;

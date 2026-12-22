@@ -11,7 +11,7 @@ float lod = 0.0, big = 1.0;
 float H(vec2 c, vec4 lim) { return textureLod(hgt, clamp(c, lim.xy + 0.5 * big, lim.zw - 0.5 * big) / SZ, lod).x; }
 vec3 shade(vec2 c, int r) {
     vec4 lim = vec4(g.reg[r]); c = clamp(c, lim.xy + 0.5 * big, lim.zw - 0.5 * big);
-    vec4 s = textureLod(surf, c / SZ, lod), hh = textureLod(hgt, c / SZ, lod);
+    vec4 s = textureLod(surf, c / SZ, lod), hh = textureLod(hgt, c / SZ, lod); float metal = clamp(s.a - 1.0, 0.0, 1.0); s.a = min(s.a, 1.0);
     // light wanders a little inside the paint before it comes back out, so the very finest relief is softened
     float e = max(0.8, 0.4 * sqrt(2.0 * Z)); if (lod > 0.0) e = max(e, 0.8 * big);
     vec2 sl = vec2(H(c + vec2(e, 0), lim) - H(c - vec2(e, 0), lim), H(c + vec2(0, e), lim) - H(c - vec2(0, e), lim)) / (2.0 * e * CELL_UM);
@@ -23,7 +23,13 @@ vec3 shade(vec2 c, int r) {
     vec3 V = normalize(vec3((c - 0.5 * (lim.xy + lim.zw)) * -0.00025 / Z, 1.0)), h = normalize(L + V); float a = mix(0.62, 0.24, s.a); a *= a;
     float nh = max(dot(n, h), 0.0), dn = nh * nh * (a * a - 1.0) + 1.0, D = a * a / (PI * dn * dn);
     float win = exp(-pow(length(reflect(-V, n).xy - vec2(-0.35, -0.5)) / 0.28, 4.0)) * s.a * s.a;
-    col += (min(D * 0.04 * 0.25, 0.4) * sh + win * 0.05) * g.light.w;
+    if (metal > 0.0) {
+        // flakes and leaf are small mirrors: they show the lamp and the bright and dark of the room, tinted by the metal
+        vec2 j = vec2(hash2(ivec2(c / big)), hash2(ivec2(c / big) + 555)) - 0.5; vec3 m = normalize(vec3(-sl * 0.8 + j * 0.22, 1.0)), R = reflect(-V, m); float room = 0.30 + 0.55 * smoothstep(-0.5, 0.6, dot(R.xy, normalize(L.xy + 1e-3))) + 1.5 * pow(max(dot(R, L), 0.0), 9.0);
+        col = mix(col, s.rgb * room * mix(0.6, 1.0, sh) * mix(0.25, 1.0, g.light.w), metal);
+    }
+    if (hh.w > 0.01) { float q = dot(reflect(-V, n), L); vec3 tint = 0.5 + 0.5 * cos(6.2831 * (vec3(0.0, 0.33, 0.67) + q * 1.4 + 0.1)); col += hh.w * tint * (0.06 + 0.34 * pow(max(q, 0.0), 5.0)) * sh * g.light.w; }
+    col += (min(D * 0.04 * 0.25, 0.4) * sh + win * 0.05) * g.light.w * (1.0 - metal);
     if (g.scr.z > 0.5) { float w = clamp(log2(1.0 + hh.y) / 9.0, 0.0, 1.0), q = clamp(hh.z / 60.0, 0.0, 1.0); col = mix(vec3(dot(col, vec3(0.3, 0.6, 0.1))) * 0.35, mix(vec3(0.75, 0.35, 0.05), vec3(0.05, 0.35, 0.85), q), hh.y > 0.05 || hh.z > 0.3 ? 0.25 + 0.65 * max(w, q * 0.5) : 0.0); }
     return col;
 }
@@ -39,7 +45,7 @@ void main() {
         vec2 c = (p - g.cv.yz) / g.cv.x, e = vec2(g.reg[0].zw - g.reg[0].xy) / Z, q = (p - g.pv.yz) / g.pv.x, pe = vec2(g.reg[1].zw - g.reg[1].xy) / Z;
         // neutral grey wall, the colour painters pick so it does not fool the eye
         col = vec3(0.165, 0.163, 0.16) * (1.0 - 0.25 * length(p / g.scr.xy - vec2(0.45, 0.4)));
-        float f = pe.x / 512.0; vec2 d = max(abs(c - e * 0.5 - vec2(10.0, 14.0) * 1.2 * f) - e * 0.5, 0.0); col *= 1.0 - 0.55 * exp(-length(d) / (26.0 * f));
+        float f = pe.x / 512.0; vec2 d = max(abs(c - e * 0.5 - vec2(10.0, 14.0) * 1.2 * f) - e * 0.5, 0.0); col *= 1.0 - 0.55 * exp(-length(d) / (26.0 * f)); if (g.light.w < 0.5) col *= vec3(0.16, 0.10, 0.34);
         if (all(greaterThanEqual(c, vec2(0))) && all(lessThan(c, e))) col = area(c * Z + vec2(g.reg[0].xy), 0, Z / g.cv.x);
         if (all(greaterThanEqual(q, vec2(0))) && all(lessThan(q, pe))) col = area(q * Z + vec2(g.reg[1].xy), 1, Z / g.pv.x);
     }

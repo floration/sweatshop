@@ -1,0 +1,25 @@
+#version 460
+// warp.comp - moves paint about as a whole, for paint that floats or lies in a deep puddle. One layer at a time: it has been copied
+// to SCR, and every cell looks up where its paint came from. The motions keep areas as they are, the way water does.
+#define COMPUTE
+#include "common.glsl"
+layout(local_size_x = 8, local_size_y = 8) in;
+// pc.a: centre xy in cells, radius in cells, um of paint in a drop; pc.b: movement xy in cells, tine spacing in cells, angle;
+// pc.i: kind, layer, image (0 main, 1 pigments 16 and up, 2 techniques), -; pc.j: first cell xy, pigment group in this layer or 100 + fluid layer
+vec4 from(vec2 q) { ivec2 lo = g.reg[0].xy, hi = g.reg[0].zw - 1; q = clamp(q - 0.5, vec2(lo), vec2(hi)); ivec2 i = ivec2(floor(q)); vec2 f = fract(q); f = clamp((f - 0.5) * 1.35 + 0.5, 0.0, 1.0); return mix(mix(imageLoad(SCR, i), imageLoad(SCR, min(i + ivec2(1, 0), hi)), f.x), mix(imageLoad(SCR, min(i + ivec2(0, 1), hi)), imageLoad(SCR, min(i + 1, hi)), f.x), f.y); }
+void put(ivec2 p, vec4 v) { seed(p, pc.i.y * 131 + int(g.sim.w)); v = half4(v); if (pc.i.z == 0) imageStore(C, ivec3(p, pc.i.y), v); else if (pc.i.z == 1) imageStore(X, ivec3(p, pc.i.y), v); else imageStore(Q, ivec3(p, pc.i.y), v); }
+void main() {
+    ivec2 p = pc.j.xy + ivec2(gl_GlobalInvocationID.xy); if (region(p) != 0) return; vec2 c = vec2(p) + 0.5, d = c - pc.a.xy; float R = pc.a.z;
+    if (pc.i.x == 0) {
+        // a drop landing on the bath spreads into a round film and pushes everything else outward
+        float l2 = dot(d, d), R2 = R * R; if (l2 <= R2) { float v = pc.a.w; int k = pc.j.z; put(p, k >= 101 ? g.loadF1 * v : k == 100 ? vec4(0, 0, 0, 0.35 * v) : k >= 0 ? g.loadP[k] * v : vec4(0)); return; }
+        vec2 q = pc.a.xy + d * sqrt(1.0 - R2 / l2); if (distance(q, c) < 0.02) return; put(p, from(q)); return;
+    }
+    if (pc.i.x == 1) {
+        // a needle, or a rake of them, dragged through: a pair of whirls to either side of each tine, so nothing piles up
+        float sp = pc.b.z; if (sp > 0.0) { vec2 ax = vec2(cos(pc.b.w), sin(pc.b.w)); float x = dot(d, ax), w = R * 1.0, n = floor(w / sp), i = clamp(round(x / sp), -n, n); d -= ax * i * sp; R = sp * 0.5; }
+        float s2 = R * R * 0.42, q2 = dot(d, d) / s2; if (q2 > 7.0) return; float e = exp(-q2); vec2 m = pc.b.xy; float cr = m.x * d.y - m.y * d.x; vec2 v = m * e + 2.0 * cr * e / s2 * vec2(-d.y, d.x); put(p, from(c - v)); return;
+    }
+    // the print is seen from its painted side, so left and right change places
+    put(p, imageLoad(SCR, ivec2(g.reg[0].z - 1 - p.x, p.y)));
+}

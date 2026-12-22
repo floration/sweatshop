@@ -51,7 +51,8 @@ static u16 floatToHalf(float v) { // for amounts: never negative
 }
 // Runs f(0) .. f(n - 1) on several processor cores
 template <class F> static void parFor(int n, F f) {
-    std::atomic<int> next(0); auto work = [&]() { for (int i; (i = next++) < n;) f(i); }; int k = clampv((int)std::thread::hardware_concurrency() - 1, 1, tmin(8, tmax(1, n))); std::vector<std::thread> t; for (int i = 1; i < k; i++) t.emplace_back(work); work(); for (auto& x : t) x.join();
+    // An error inside a helper thread would end the program on the spot, so running out of memory there is passed on to the caller.
+    std::atomic<int> next(0); std::atomic<bool> full(false); auto work = [&]() { try { for (int i; !full && (i = next++) < n;) f(i); } catch (const std::exception&) { full = true; } }; int k = clampv((int)std::thread::hardware_concurrency() - 1, 1, tmin(8, tmax(1, n))); std::vector<std::thread> t; try { for (int i = 1; i < k; i++) t.emplace_back(work); } catch (const std::exception&) {} work(); for (auto& x : t) x.join(); if (full) throw std::bad_alloc();
 }
 
 // Deflate, as PNG wants it: matches in a 32 KB window, then Huffman codes made to measure for each block.
