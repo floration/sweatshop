@@ -139,7 +139,7 @@ export function renderBase(theta, c) {
   if (grab.width !== W || grab.height !== H) { grab.width = W; grab.height = H; }
   if (c.vm) vmPlace(); else S.pivot.rotation.y = theta;
   scene.updateMatrixWorld(true);
-  renderer.render(scene, c.vm ? vmCamera : camera);
+  renderer.render(scene, c.cam || (c.vm ? vmCamera : camera));
   if (c.vm) S.pivot.matrix.identity(); else S.pivot.rotation.y = 0;
   grabCtx.clearRect(0, 0, W, H); grabCtx.drawImage(dom, 0, 0);
   let img = grabCtx.getImageData(0, 0, W, H);

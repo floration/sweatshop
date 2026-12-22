@@ -1,12 +1,13 @@
 GG3D22D
 =======
-Turns 3D models into 2D game sprites. Two tabs, each with its own model, animations and
+Turns 3D models into 2D game sprites. Three tabs, each with its own model, animations and
 settings:
 
   Main            the Sprite Baker from ../experiments: a rigged character plus animation
                   files become 4/8/16/32-direction sprite sheets.
   2D Viewmodels   first-person arms and guns become screen-ready 2D viewmodel sheets, like
                   the pre-rendered guns in late-90s shooters.
+  Inventory Items many models at once, all turned the same way, become matching item icons.
 
 Run gg3d22d_prebuilt.exe. It is a single file and works offline. It uses the WebView2
 runtime that comes with Windows 10 and 11; without it, the app opens in an Edge window.
@@ -60,6 +61,28 @@ Sheet               keep full screen frames, or trim to the gun (per animation, 
                     for all). Frames wrap into rows; 0 columns = automatic.
 
 
+INVENTORY ITEMS
+---------------
+1. Add models (FBX / GLB / GLTF), as many at once as you like, or drop them in the window.
+   "Load sample items" gives you something to play with.
+2. Pick the icon size above the preview.
+3. Turn them all together:  drag = turn, Shift+drag = move, wheel = zoom. Or use the
+   sliders and the angle buttons.
+4. Rename or untick items in the table, then bake.
+
+Size                "Each fills its slot" scales every item to fit. "True relative size"
+                    uses one scale for all, so a key stays smaller than a sword. That needs
+                    models made in the same units.
+Perspective         0 = flat.
+Models with a skeleton are shown in their rest pose; animations are not used.
+
+Output: <your folder>/output/<set name>/
+  icons/<item>.png    one transparent PNG per item
+  <set name>.png      all icons in one sheet
+  metadata.json       name and sheet position of every icon, plus settings
+  contact_sheet.png   every icon with its name
+
+
 MAIN
 ----
 Same settings and output as the original: directions, elevation, facing offset, framing,
@@ -67,7 +90,7 @@ padding, zoom, sprite size, supersampling, shading, pixel art, palette, root mot
 New: a Reflections slider (0 = as before), for GLB models with metal that renders black.
 
 
-PALETTES (both tabs, under "Pixel art & palette")
+PALETTES (all tabs, under "Pixel art & palette")
 --------
 Made from the model   4 to 256 colors picked from the baked frames.
 Ready-made            PICO-8, DB16/DB32, Endesga, AAP, Arne, NES, Game Boy, C64, CGA, VGA and
@@ -96,14 +119,14 @@ chosen game screen. Frames with a baked flash have "muzzleFlash": true.
 BUILD
 -----
 build.bat finds Visual Studio (or its Build Tools), falls back to g++, builds gg3d22d.exe,
-runs the self test and copies the result to gg3d22d_prebuilt.exe. The test runs in seven
+runs the self test and copies the result to gg3d22d_prebuilt.exe. The test runs in eight
 off-screen windows at once and leaves screenshots in test_results\. "build.bat notest"
 skips it.
 
 src/main.cpp      window, folder dialog, loopback file server
 src/webview.h     WebView2 hosting without the SDK
 web/              the app: state, rig, render, viewmodel, bake, encode, app (UI),
-                  look (themes and fonts), selftest,
+                  items (inventory tab), look (themes and fonts), selftest,
                   palettes (made by tools/mkpalettes.ps1)
 web/vendor/       three.js 0.160.0 (MIT license, see LICENSE there)
 

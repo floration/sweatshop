@@ -141,7 +141,7 @@ function buildSkinCache() {
     } else {
       if (!g.boundingBox) g.computeBoundingBox();
       const b = g.boundingBox, corners = [];
-      if (S.id === 'vm') for (let i = 0; i < pos.count; i++) corners.push([pos.getX(i), pos.getY(i), pos.getZ(i)]); // exact, so the muzzle tip can be found
+      if (S.id !== 'main') for (let i = 0; i < pos.count; i++) corners.push([pos.getX(i), pos.getY(i), pos.getZ(i)]); // exact, so the muzzle tip can be found
       else for (let k = 0; k < 8; k++) corners.push([k & 1 ? b.max.x : b.min.x, k & 2 ? b.max.y : b.min.y, k & 4 ? b.max.z : b.min.z]);
       S.skin.push({ mesh: o, rigid: true, corners, n: corners.length }); total += corners.length;
     }

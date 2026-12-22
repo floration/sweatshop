@@ -1,7 +1,7 @@
 // Run by build.bat in off-screen windows, one per part, all at the same time: gg3d22d.exe --selftest=<part>
 // Exercises both tabs end to end, saves screenshots of the UI, and reports pass/fail back to the exe.
 import { $, S, api } from './state.js';
-import { switchTab, loadBase, loadAnims, loadSample, loadWeapon, addProc, runBake, settled } from './app.js';
+import { switchTab, loadBase, loadAnims, loadSample, loadWeapon, loadItems, loadSampleItems, addProc, runBake, settled } from './app.js';
 import { THEMES, look, palette, contrast, setTheme, setFont, setSize, loadFontFile, capOffset, initLook } from './look.js';
 import { PALETTES } from './palettes.js';
 
@@ -19,7 +19,38 @@ const inBounds = m => m.animations.every(a => a.frames.length === a.frameCount *
 const refused = async p => { try { await api('write?path=' + encodeURIComponent(p), 'x'); return false; } catch { return true; } };
 const uiFits = () => { for (const id of ['left', 'right']) ok($(id).scrollWidth <= $(id).clientWidth, `ui: ${S.id} tab, ${id} panel has no sideways overflow`); };
 
+// visible box of preview picture i, as [left, top, right, bottom] margins in pixels
+const margins = i => {
+  const cv = S.P.finals[i], w = cv.width, h = cv.height, d = cv.getContext('2d').getImageData(0, 0, w, h).data; let x0 = w, y0 = h, x1 = -1, y1 = -1;
+  for (let p = 0; p < w * h; p++) if (d[p * 4 + 3] > 8) { const x = p % w, y = (p - x) / w; x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+  return [x0, y0, w - 1 - x1, h - 1 - y1];
+};
 const PARTS = {
+  async items() { // the inventory tab
+    await switchTab('inv'); await shot('ui_items_empty'); await loadSampleItems(); await settled(); const n = S.items.length;
+    ok(n === 6 && S.P.finals.length === n, 'items: every sample item gets a picture'); uiFits();
+    const real = (await Promise.all(['weapon.glb', 'Paladin_J_Nordstrom.fbx', 'weapon.glb'].map(sample))).filter(Boolean);
+    await loadItems([...real, { name: 'broken.glb', arrayBuffer: async () => new ArrayBuffer(8) }]); await settled();
+    ok(S.items.length === n + real.length && new Set(S.items.map(i => i.name)).size === S.items.length, `items: ${real.length} model files added in one go, a broken one is skipped`);
+    const fits = () => S.P.finals.every((_, i) => { const m = margins(i), px = 128 * 0.06; return Math.min(...m) >= px - 1 && Math.min(...m) <= px + 3 && Math.abs(m[0] - m[2]) <= 2 && Math.abs(m[1] - m[3]) <= 2; });
+    ok(fits(), 'items: each fills its slot, centered, inside the padding'); await shot('ui_items');
+    for (const r of ['0,90,45', '90,0,0']) for (const f of ['0', '60']) { document.querySelector(`[data-r="${r}"]`).click(); await set('ivFov', f); await wait(80); await settled(); ok(fits(), `items: still fits when turned to ${r}, perspective ${f}`); }
+    const all = () => S.P.finals.map((_, i) => margins(i).join()); document.querySelector('[data-r="0,0,0"]').click(); await set('ivFov', '0'); await wait(80); await settled(); const a = all();
+    await set('ivX', '10'); const b = all(); ok(a.every((s, i) => { const [l, , r] = s.split(',').map(Number), [L, , R] = b[i].split(',').map(Number); return Math.abs(L - l - 13) <= 1 && (r < 13 || Math.abs(r - R - 13) <= 1); }), 'items: moving moves every item by the same amount'); await set('ivX', '0');
+    const h0 = hash(), cv = $('view'), ev = (t, x, y, o) => cv.dispatchEvent(new PointerEvent(t, { clientX: x, clientY: y, pointerId: 1, ...o })); cv.setPointerCapture = () => {};
+    ev('pointerdown', 700, 300); ev('pointermove', 740, 300); ev('pointerup', 740, 300); await settled(); ok(+$('ivRY').value > 5 && hash() !== h0, 'items: dragging turns them');
+    cv.dispatchEvent(new WheelEvent('wheel', { deltaY: 100, cancelable: true })); await settled(); ok($('ivZoom').value === '95', 'items: the wheel zooms');
+    $('ivReset').onclick(); await wait(80); await settled(); ok($('ivRX').value === '20' && $('ivZoom').value === '100', 'items: reset');
+    await set('ivFit', 'same'); const small = S.items.reduce((m, it, i) => it.size < S.items[m].size ? i : m, 0), mm = margins(small); ok(Math.min(...mm) > 12, 'items: true relative size keeps small things small'); await set('ivFit', 'fill');
+    await set('ivPreset', '256x128'); ok(S.P.finals.every(f => f.width === 256 && f.height === 128), 'items: wide icons'); await set('ivPreset', '64x64');
+    S.items[1].include = false; for (const [k, v] of [['pixel', true], ['outline', true], ['palette', 'db32']]) await set(k, v); await shot('ui_items_pixel');
+    const r = await runBake(false), m = r && r.meta; ok(m && m.items.length === S.items.length - 1 && !m.items.some(i => i.name === S.items[1].name) && new Set(m.items.map(i => i.x + ',' + i.y)).size === m.items.length && m.items.every(i => i.x + 64 <= m.sheetWidth && i.y + 64 <= m.sheetHeight), 'items: bake writes every ticked item into the sheet');
+    ok(m && !m.qc.warnings.length, 'items: nothing cut off ' + (m ? m.qc.warnings : '')); ok(await runBake(true), 'items: ZIP bake');
+    await wait(700); const sv = await (await api('settings', null, 'GET')).json(); ok(sv.inv.ivW === '64' && sv.main.pixel === false && sv.tab === 'inv', 'items: settings are saved for this tab only');
+    await switchTab('vm'); await loadSample(); await settled(); ok(S.anims.length === 5 && opaque().cover > 0.03, 'items: the viewmodels tab still works next to it'); await switchTab('inv'); await settled(); ok(S.P.finals.length === S.items.length - 1, 'items: items survive switching tabs');
+    let k = 0; await set('pixel', false); await set('ivPreset', '128x128'); while (S.items.length < 60) { await loadSampleItems(); k++; } await settled(); const t = performance.now(); await settled(); lines.push(`info  preview of ${S.items.length} items: ${(performance.now() - t).toFixed(0)} ms`); uiFits(); await shot('ui_items_many');
+    $('itClear').onclick(); await wait(80); await settled(); ok(!S.items.length && !S.P.finals && !S.origMat.size && !$('itemEmpty').hidden, 'items: remove all');
+  },
   async res() { // the game resolution picker
     await switchTab('vm'); await loadSample(); await settled();
     const pick = async v => { await set('vmPreset', v); await wait(100); await settled(); };

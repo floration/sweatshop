@@ -1,5 +1,5 @@
 # Runs the self test parts side by side (they share nothing but the exe) and prints their reports.
-$parts = 'main', 'rifle', 'pixel', 'character', 'look', 'res', 'hd'
+$parts = 'main', 'rifle', 'pixel', 'character', 'look', 'res', 'hd', 'items'
 foreach ($p in $parts) { $f = "test_results\selftest_$p.txt"; if (Test-Path $f) { Remove-Item $f } }
 $run = foreach ($p in $parts) { $x = Start-Process -FilePath (Resolve-Path 'gg3d22d.exe') -ArgumentList "--selftest=$p" -PassThru; $null = $x.Handle; $x }
 $bad = 0

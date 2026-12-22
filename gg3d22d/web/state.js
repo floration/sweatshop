@@ -1,4 +1,4 @@
-// Shared state: one workspace per tab ("main" and "vm"), each with its own model,
+// Shared state: one workspace per tab ("main", "vm" and "inv"), each with its own model,
 // animations, settings and preview. `S` always points at the active one.
 import * as THREE from 'three';
 import { PALETTES } from './palettes.js';
@@ -53,11 +53,12 @@ function makeWS(id) {
     height: 1, radius: 1, origMat: new Map(), matCache: new Map(), shadeKey: '', info: '',
     anims: [], animId: 0, curClip: null, curAction: null, extra: new Map(), framing: null, framingKey: '', poseTime: 0,
     collapse: new Set(), hideBones: new Set(), weapon: null, hold: null, weaponAuto: 1, weaponLen: 1, vm: null, vmKey: '',
+    items: [], // inventory items, see items.js
     places: new Map(), resKey: '', // viewmodels: gun placement per game resolution
     P: { playing: false, frame: 0, last: 0, finals: null, L: null, c: null },
   };
 }
-export const WS = { main: makeWS('main'), vm: makeWS('vm') };
+export const WS = { main: makeWS('main'), vm: makeWS('vm'), inv: makeWS('inv') };
 export let S = WS.main;
 scene.add(S.pivot);
 export function setWS(id) { scene.remove(S.pivot); S = WS[id]; scene.add(S.pivot); }
@@ -86,7 +87,14 @@ export function cfg() {
     flash: $('mzFlash').value, flashSize: num('mzSize', 30), flashLight: num('mzLight', 3), flashColor: $('mzColor').value,
     trim: $('vmTrim').value, cols: Math.max(0, num('vmCols') | 0),
   });
-  c.aw = Math.max(4, Math.round((vm ? c.screenW : c.res) / c.ps)); c.ah = Math.max(4, Math.round((vm ? c.screenH : c.res) / c.ps));
+  const inv = S.id === 'inv';
+  if (inv) Object.assign(c, {
+    inv, dirs: 1, elev: 0, screenW: clamp(num('ivW', 128) | 0, 8, 2048), screenH: clamp(num('ivH', 128) | 0, 8, 2048),
+    rx: num('ivRX'), ry: num('ivRY'), rz: num('ivRZ'), ox: num('ivX'), oy: num('ivY'), zoom: clamp(num('ivZoom', 100), 5, 2000) / 100,
+    pad: clamp(num('ivPad'), 0, 45), fit: $('ivFit').value, fov: clamp(num('ivFov'), 0, 120), cols: Math.max(0, num('ivCols') | 0),
+  });
+  const wide = vm || inv;
+  c.aw = Math.max(4, Math.round((wide ? c.screenW : c.res) / c.ps)); c.ah = Math.max(4, Math.round((wide ? c.screenH : c.res) / c.ps));
   c.w = c.aw * c.ps; c.h = c.ah * c.ps;                      // final frame size, always a whole number of art pixels
   c.aspect = vm && c.stretch ? 4 / 3 : c.w / c.h;            // shape on the player's monitor
   return c;

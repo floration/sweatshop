@@ -12,6 +12,7 @@
   <nav>
     <button class="tab on" data-ws="main">Main</button>
     <button class="tab" data-ws="vm">2D Viewmodels</button>
+    <button class="tab" data-ws="inv">Inventory Items</button>
   </nav>
   <span id="tagline"></span>
   <button id="openLook">Settings</button>
@@ -35,12 +36,14 @@
 <!-- ============ LEFT: what goes in and where it sits ============ -->
 <aside id="left">
   <h2>Source</h2>
-  <details open><summary>Model</summary>
-    <label class="file"><span class="only-main">Base model (FBX / GLB / GLTF)</span><span class="only-vm">Arms + gun, or just a gun (FBX / GLB / GLTF)</span><input type="file" id="inBase" accept=".fbx,.glb,.gltf"></label>
-    <label class="file">Animation files, one per action<input type="file" id="inAnims" accept=".fbx,.glb,.gltf" multiple></label>
+  <details open><summary><span class="no-inv">Model</span><span class="only-inv">Models</span></summary>
+    <label class="file only-inv">Add as many as you like (FBX / GLB / GLTF)<input type="file" id="inItems" accept=".fbx,.glb,.gltf" multiple></label>
+    <label class="file no-inv"><span class="only-main">Base model (FBX / GLB / GLTF)</span><span class="only-vm">Arms + gun, or just a gun (FBX / GLB / GLTF)</span><input type="file" id="inBase" accept=".fbx,.glb,.gltf"></label>
+    <label class="file no-inv">Animation files, one per action<input type="file" id="inAnims" accept=".fbx,.glb,.gltf" multiple></label>
     <label class="file">Loose textures / .bin files (only if not embedded)<input type="file" id="inExtra" multiple></label>
     <div class="row only-vm"><button id="sample">Load sample rifle</button></div>
-    <div class="row"><label for="charName">Name</label><input type="text" id="charName" value="character" data-nosave></div>
+    <div class="row only-inv"><button id="sampleItems">Load sample items</button></div>
+    <div class="row"><label for="charName"><span class="no-inv">Name</span><span class="only-inv">Set name</span></label><input type="text" id="charName" value="character" data-nosave></div>
     <div id="modelInfo" class="info"></div>
   </details>
   <details class="only-vm" id="gWeapon"><summary>Weapon in hand</summary>
@@ -70,6 +73,21 @@
     <div class="row"><label for="framing">Scale</label><select id="framing"><option value="shared" selected>Shared by all</option><option value="anim">Per animation</option></select></div>
     <div class="row"><label for="padding">Padding %</label><input type="number" id="padding" value="4" min="0" max="50" step="1"></div>
     <div class="row"><label for="zoom">Zoom</label><input type="number" id="zoom" value="1" min="0.1" max="4" step="0.05"></div>
+  </details>
+  <details class="only-inv" open><summary>Transform for all items</summary>
+    <div class="hint">Drag in the preview to turn, Shift+drag to move, wheel to zoom.</div>
+    <div class="row"><label for="ivRX">Pitch</label><input type="range" id="ivRXR" min="-180" max="180" step="1" value="20"><input type="number" id="ivRX" class="short" value="20" step="1"></div>
+    <div class="row"><label for="ivRY">Yaw</label><input type="range" id="ivRYR" min="-180" max="180" step="1" value="-35"><input type="number" id="ivRY" class="short" value="-35" step="1"></div>
+    <div class="row"><label for="ivRZ">Roll</label><input type="range" id="ivRZR" min="-180" max="180" step="1" value="0"><input type="number" id="ivRZ" class="short" value="0" step="1"></div>
+    <div class="presets"><button data-r="0,0,0">Front</button><button data-r="0,90,0">Side</button><button data-r="90,0,0">Top</button><button data-r="20,-35,0">3/4</button><button data-r="30,45,0">Iso</button><button data-r="0,0,-45">Diagonal</button><button data-r="0,90,45">Side diagonal</button></div>
+    <div class="row"><label for="ivZoom">Zoom %</label><input type="range" id="ivZoomR" min="10" max="300" step="1" value="100"><input type="number" id="ivZoom" class="short" min="5" max="2000" step="5" value="100"></div>
+    <div class="row xyz"><label>Move %</label><input type="number" id="ivX" value="0" step="1" title="Right"><input type="number" id="ivY" value="0" step="1" title="Up"></div>
+    <div class="row"><button id="ivReset">Reset</button></div>
+  </details>
+  <details class="only-inv" open><summary>Fit &amp; camera</summary>
+    <div class="row"><label for="ivFit">Size</label><select id="ivFit"><option value="fill">Each fills its slot</option><option value="same">True relative size</option></select></div>
+    <div class="row"><label for="ivPad">Padding %</label><input type="number" id="ivPad" value="6" min="0" max="45" step="1"></div>
+    <div class="row"><label for="ivFov">Perspective</label><input type="range" id="ivFovR" min="0" max="90" step="1" value="20"><input type="number" id="ivFov" class="short" min="0" max="120" step="1" value="20" title="Field of view in degrees; 0 = flat, no perspective"></div>
   </details>
   <details class="only-vm" open><summary>First-person camera</summary>
     <div class="row"><label for="vmFov">FOV</label><input type="range" id="vmFovR" min="20" max="120" step="1" value="65"><input type="number" id="vmFov" class="short" min="10" max="140" step="1" value="65" title="Horizontal field of view, in degrees"></div>
@@ -114,25 +132,37 @@
     <label>Pixels <select id="vmAspect"><option value="sq">Square</option><option value="43">Stretched to 4:3</option></select></label>
     <span class="hint" id="resHint" title="FOV, gun placement and muzzle nudge are remembered for each game res until you load another model">Each res keeps its own placement</span>
   </div>
+  <div class="bar only-inv" id="slotBar">
+    <label for="ivPreset"><b>Icon size</b></label>
+    <select id="ivPreset" data-nosave><option value="">Custom</option><option>16x16</option><option>24x24</option><option>32x32</option><option>48x48</option><option>64x64</option><option>96x96</option><option>128x128</option><option>256x256</option><option>512x512</option><option>64x32</option><option>128x64</option><option>256x128</option></select>
+    <input type="number" id="ivW" class="short" value="128" min="8" max="2048" title="Width"><span class="hint">x</span><input type="number" id="ivH" class="short" value="128" min="8" max="2048" title="Height">
+  </div>
   <div id="viewWrap"><canvas id="view"></canvas><div id="viewMsg"></div></div>
   <div class="bar" id="transport">
-    <select id="pvAnim" data-nosave></select>
-    <button id="play">Play</button>
-    <input type="range" id="pvFrame" min="0" max="0" value="0" data-nosave>
+    <select id="pvAnim" class="no-inv" data-nosave></select>
+    <button id="play" class="no-inv">Play</button>
+    <input type="range" id="pvFrame" class="no-inv" min="0" max="0" value="0" data-nosave>
     <span id="pvLabel" class="hint"></span>
     <span class="gap"></span>
     <label>Backdrop <select id="pvBg"><option value="checker">checker</option><option value="dark">dark</option><option value="light">light</option><option value="magenta">magenta</option><option value="scene" class="only-vm">game scene</option></select></label>
     <label><input type="checkbox" id="pvGuides" checked> Guides</label>
   </div>
-  <div class="bar" id="animBar">
+  <div class="bar only-inv" id="itemBar">
+    <b>Items</b> <button id="itAll">Export all</button><button id="itNone">Export none</button>
+    <span class="gap"></span>
+    <button id="itClear">Remove all</button>
+  </div>
+  <div class="bar no-inv" id="animBar">
     <b>Animations</b>
     <label for="fps">Sample rate</label><input type="number" id="fps" class="short" value="10" min="1" max="60"><button id="applyFps">Apply to all</button>
     <span class="gap"></span>
     <span class="only-vm">No animations? <select id="procSel" data-nosave></select> <button id="procAdd">Add move</button></span>
   </div>
   <div id="animPanel">
-    <table><thead><tr><th>Export</th><th>Name</th><th>Source</th><th>Length</th><th>Frames</th><th>ms/frame</th><th>Loop</th><th class="only-vm">Flash</th><th>Root motion</th><th>Tracks</th><th></th></tr></thead><tbody id="animBody"></tbody></table>
-    <div id="animEmpty" class="hint">No animations yet.</div>
+    <table class="only-inv" id="itemTable"><thead><tr><th>Export</th><th>Name</th><th>Source</th><th>Size</th><th>Verts</th><th></th></tr></thead><tbody id="itemBody"></tbody></table>
+    <div id="itemEmpty" class="hint only-inv">No items yet.</div>
+    <table class="no-inv"><thead><tr><th>Export</th><th>Name</th><th>Source</th><th>Length</th><th>Frames</th><th>ms/frame</th><th>Loop</th><th class="only-vm">Flash</th><th>Root motion</th><th>Tracks</th><th></th></tr></thead><tbody id="animBody"></tbody></table>
+    <div id="animEmpty" class="hint no-inv">No animations yet.</div>
   </div>
   <div id="log"></div>
 </main>
@@ -168,8 +198,11 @@
     <div class="row"><label for="vmTrim">Trim empty space</label><select id="vmTrim"><option value="screen">No, full screen</option><option value="anim">Per animation</option><option value="shared">Same box for all</option></select></div>
     <div class="row"><label for="vmCols">Columns</label><input type="number" id="vmCols" value="0" min="0" max="64"><span class="hint">0 = auto</span></div>
   </details>
+  <details class="only-inv" open><summary>Sheet</summary>
+    <div class="row"><label for="ivCols">Columns</label><input type="number" id="ivCols" value="0" min="0" max="256"><span class="hint">0 = auto</span></div>
+  </details>
   <details open><summary>Files</summary>
-    <div class="checks"><label><input type="checkbox" id="wFrames" checked> Frame PNGs</label><label><input type="checkbox" id="wGifs" checked> GIF previews</label><label><input type="checkbox" id="wContact" checked> Contact sheet</label></div>
+    <div class="checks"><label><input type="checkbox" id="wFrames" checked> <span class="no-inv">Frame PNGs</span><span class="only-inv">One PNG per item</span></label><label class="no-inv"><input type="checkbox" id="wGifs" checked> GIF previews</label><label><input type="checkbox" id="wContact" checked> Contact sheet</label></div>
     <div class="row"><label for="outDir">Subfolder</label><input type="text" id="outDir" value="output"></div>
     <div class="row"><label>Save in</label><button id="pickDir">Choose folder</button></div>
     <div id="outRoot" class="info"></div>

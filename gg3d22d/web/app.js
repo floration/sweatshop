@@ -8,6 +8,7 @@ import { getFraming, layoutFor, applyCamera, setupScene, renderBase, finishFrame
 import { vmPrepare, vmPose, vmApplyCamera, vmAutoPlace, vmAutoPlaceHand, vmScreenSpan, vmGuess, vmHideFlash, vmArmsOnly, PROC, PROC_NAME } from './viewmodel.js';
 import { sampleRifle } from './sample.js';
 import { bake } from './bake.js';
+import { addItem, dropItem, renderItems, bakeItems, sampleItems, fitText } from './items.js';
 import { look, drawn, initLook } from './look.js';
 
 // ---------------------------------------------------------------- settings: one set of controls, one set of values per tab
@@ -16,23 +17,24 @@ for (const label of new Set(PALETTES.map(p => p.group))) {
 }
 function showSwatches() {
   const p = PALETTES.find(x => x.id === $('palette').value), box = $('swatches');
-  $('palHint').textContent = p ? `${p.colors.length} colors${p.by ? ', by ' + p.by : ''}. Every pixel gets the closest one.` : 'One palette is shared by every frame of every animation.';
+  $('palHint').textContent = p ? `${p.colors.length} colors${p.by ? ', by ' + p.by : ''}. Every pixel gets the closest one.` : S.id === 'inv' ? 'One palette is shared by every item.' : 'One palette is shared by every frame of every animation.';
   box.hidden = !p; if (!p || box.dataset.id === p.id) return;
   box.dataset.id = p.id; box.style.setProperty('--n', p.colors.length <= 16 ? p.colors.length : p.colors.length <= 64 ? 16 : 32);
   box.replaceChildren(...p.colors.map(c => { const i = document.createElement('i'); i.style.background = `rgb(${c})`; return i; }));
 }
-const controls = [...document.querySelectorAll('input[id],select[id]')].filter(e => e.type !== 'file' && !e.closest('#look') && !['vmPreset', 'boneSel', 'procSel', 'pvFrame', 'pvAnim'].includes(e.id));
+const controls = [...document.querySelectorAll('input[id],select[id]')].filter(e => e.type !== 'file' && !e.closest('#look') && !['vmPreset', 'ivPreset', 'boneSel', 'procSel', 'pvFrame', 'pvAnim'].includes(e.id));
 const readCtl = e => e.type === 'checkbox' ? e.checked : e.value;
 const writeCtl = (e, v) => { if (e.type === 'checkbox') e.checked = !!v; else e.value = v; };
 const readAll = () => Object.fromEntries(controls.map(e => [e.id, readCtl(e)]));
 const DEFAULTS = readAll();
 WS.main.values = { ...DEFAULTS };
 WS.vm.values = { ...DEFAULTS, charName: 'weapon', fps: '15', reflect: '1', ambient: '1', keyI: '3', keyAngle: '-50', pvBg: 'scene', ps: '2', vmTrim: 'anim' };
-const PAIRS = [['elev', 'elevR'], ['vmFov', 'vmFovR'], ['vmX', 'vmXR'], ['vmY', 'vmYR'], ['vmZ', 'vmZR']];
+WS.inv.values = { ...DEFAULTS, charName: 'items', reflect: '1', ambient: '1', keyI: '3', keyAngle: '-50', ps: '1' };
+const PAIRS = [['ivRX', 'ivRXR'], ['ivRY', 'ivRYR'], ['ivRZ', 'ivRZR'], ['ivZoom', 'ivZoomR'], ['ivFov', 'ivFovR'],['elev', 'elevR'], ['vmFov', 'vmFovR'], ['vmX', 'vmXR'], ['vmY', 'vmYR'], ['vmZ', 'vmZR']];
 function syncUI() {
   for (const [n, r] of PAIRS) $(r).value = $(n).value;
   document.body.classList.toggle('pixelart', $('pixel').checked); showSwatches();
-  const p = `${$('vmW').value}x${$('vmH').value}`; $('vmPreset').value = [...$('vmPreset').options].some(o => o.text === p) ? p : '';
+  for (const t of ['vm', 'iv']) { const p = `${$(t + 'W').value}x${$(t + 'H').value}`, sel = $(t + 'Preset'); sel.value = [...sel.options].some(o => o.text === p) ? p : ''; }
 }
 const writeAll = v => { for (const e of controls) if (v[e.id] !== undefined) writeCtl(e, v[e.id]); syncUI(); };
 const setCtl = (id, v) => { writeCtl($(id), v); syncUI(); };
@@ -49,12 +51,12 @@ let saveT = 0;
 function saveSoon() {
   clearTimeout(saveT); saveT = setTimeout(() => {
     S.values = readAll(); const strip = v => Object.fromEntries(controls.filter(e => !('nosave' in e.dataset)).map(e => [e.id, v[e.id]]));
-    api('settings', JSON.stringify({ look, tab: S.id, main: strip(WS.main.values), vm: strip(WS.vm.values) })).catch(() => {});
+    api('settings', JSON.stringify({ look, tab: S.id, main: strip(WS.main.values), vm: strip(WS.vm.values), inv: strip(WS.inv.values) })).catch(() => {});
   }, 500);
 }
 
 // ---------------------------------------------------------------- tabs
-const TAGLINE = { main: 'Rigged 3D model + animations to directional sprite sheets', vm: '3D arms and guns to first-person sprite sheets' };
+const TAGLINE = { main: 'Rigged 3D model + animations to directional sprite sheets', vm: '3D arms and guns to first-person sprite sheets', inv: 'Many models, one shared angle, to matching item icons' };
 export async function switchTab(id) {
   if (id === S.id || flags.baking || flags.loading || flags.switching) return;
   flags.switching = true;
@@ -63,13 +65,13 @@ export async function switchTab(id) {
   setWS(id); flags.switching = false; showTab(); saveSoon();
 }
 function showTab() {
-  document.body.classList.remove('main', 'vm'); document.body.classList.add(S.id);
+  document.body.classList.remove('main', 'vm', 'inv'); document.body.classList.add(S.id);
   document.querySelectorAll('.tab').forEach(b => { b.classList.toggle('on', b.dataset.ws === S.id); });
   $('tagline').textContent = TAGLINE[S.id];
   $('modelInfo').textContent = S.info; $('pvLabel').textContent = ''; $('pvFrame').max = $('pvFrame').value = 0; $('play').textContent = 'Play';
-  fillNodes(); writeAll(S.values); S.resKey = resKey(); refreshParts(); refreshAnimUI(); showEmpty(); paintView(); requestPreview();
+  fillNodes(); writeAll(S.values); S.resKey = resKey(); refreshParts(); refreshAnimUI(); refreshItems(); showEmpty(); paintView(); requestPreview();
 }
-const showEmpty = () => { $('viewMsg').textContent = S.model ? '' : S.id === 'vm' ? 'Load first-person arms, a gun, or a whole character.\nOr press "Load sample rifle" to look around.' : 'Load a base model to begin.\nYou can also drop files anywhere in this window.'; };
+const showEmpty = () => { $('viewMsg').textContent = S.id === 'inv' ? (S.items.some(i => i.include) ? '' : S.items.length ? 'No item is ticked for export.' : 'Add your item models, all at once if you like, or drop them here.\nOr press "Load sample items" to look around.') : S.model ? '' : S.id === 'vm' ? 'Load first-person arms, a gun, or a whole character.\nOr press "Load sample rifle" to look around.' : 'Load a base model to begin.\nYou can also drop files anywhere in this window.'; };
 document.querySelectorAll('.tab').forEach(b => { b.onclick = () => switchTab(b.dataset.ws); });
 
 // ---------------------------------------------------------------- loading
@@ -77,7 +79,7 @@ async function idle() { while (pvBusy) await yieldUI(); }
 function busy(d) { flags.loading += d; setButtons(); }
 function setButtons() {
   const b = flags.baking || flags.loading > 0;
-  for (const id of ['bakeDir', 'bakeZip', 'inBase', 'inAnims', 'inWeapon', 'inExtra', 'sample', 'procAdd']) $(id).disabled = b;
+  for (const id of ['bakeDir', 'bakeZip', 'inBase', 'inAnims', 'inWeapon', 'inExtra', 'sample', 'procAdd', 'inItems', 'sampleItems', 'itClear']) $(id).disabled = b;
   document.querySelectorAll('.tab').forEach(t => { t.disabled = b; });
 }
 function registerMeshes(root) {
@@ -209,6 +211,41 @@ export const loadWeapon = file => guarded(file.name, async () => {
   log(`Weapon attached to ${$('wpNode').value || 'the model root'}: ${n.meshes} meshes, scaled x${S.weaponAuto}. Its own animations are not used.`, 'ok');
   requestPreview();
 });
+// ---------------------------------------------------------------- inventory items
+export const loadItems = files => guarded('items', async () => {
+  let n = 0; log(`Loading ${files.length} model(s) ...`);
+  for (const f of files) {
+    $('viewMsg').textContent = `Loading ${f.name} ...`;
+    try { const { scene: obj } = await parseModelFile(f); await idle(); addItem(obj, f.name); n++; } catch (e) { log(`Skipped ${f.name}: ${e.message}`, 'err'); }
+    refreshItems(); await yieldUI();
+  }
+  log(`${n} of ${files.length} model(s) added.`, n === files.length ? 'ok' : 'warn'); itemsChanged();
+});
+export const loadSampleItems = () => guarded('sample items', async () => { await idle(); for (const [n, o] of sampleItems()) addItem(o, n); itemsChanged(); });
+function itemsChanged() { refreshItems(); showEmpty(); requestPreview(); }
+function refreshItems() {
+  if (S.id !== 'inv') return;
+  const body = $('itemBody'); body.replaceChildren(); $('itemEmpty').hidden = S.items.length > 0;
+  $('modelInfo').textContent = S.info = S.items.length ? `${S.items.length} items, ${S.items.reduce((s, i) => s + i.verts, 0).toLocaleString('en-US')} verts` : '';
+  for (const it of S.items) {
+    const tr = document.createElement('tr'), td = x => { const t = document.createElement('td'); t.append(x); tr.append(t); };
+    const on = document.createElement('input'), name = document.createElement('input'), src = document.createElement('span'), del = document.createElement('button');
+    on.type = 'checkbox'; on.checked = it.include; on.onchange = () => { it.include = on.checked; showEmpty(); requestPreview(); };
+    name.type = 'text'; name.value = it.name; name.onchange = () => { it.name = name.value = name.value.trim() || it.name; requestPreview(); };
+    src.className = 'src hint'; src.textContent = src.title = it.src;
+    del.textContent = 'x'; del.title = 'Remove'; del.onclick = async () => { if (flags.baking || flags.loading) return; await idle(); dropItem(it); itemsChanged(); };
+    for (const x of [on, name, src, it.size.toPrecision(3), it.verts.toLocaleString('en-US'), del]) td(x); body.append(tr);
+  }
+}
+async function drawItems() {
+  const P = S.P, c = cfg(), items = S.items.filter(i => i.include);
+  if (!items.length) { P.finals = null; $('pvLabel').textContent = ''; paintView(); return; }
+  if (drag && items.length * c.w * c.h > 2e5) c.ss = 1; // stay responsive; full quality on release
+  const bases = await renderItems(c, items); if (flags.baking) return;
+  const pal = makePalette(c, bases, 60000);
+  P.finals = bases.map(b => finishFrame(b, pal, c).canvas); P.names = items.map(i => i.name); P.L = null; P.c = c;
+  $('pvLabel').textContent = `${items.length} of ${S.items.length} items, ${c.w}x${c.h}`; paintView();
+}
 function resetPose() { S.curClip = undefined; useAnim(null); S.curClip = undefined; poseAt(0); }
 function weaponChanged() { S.modelVersion++; indexNodes(); buildSkinCache(); S.vmKey = ''; fillNodes(); refreshParts(); refreshAnimUI(); }
 function dropWeapon() {
@@ -265,6 +302,7 @@ export async function requestPreview() {
 }
 export async function settled() { await requestPreview(); while (pvBusy || pvDirty && !flags.switching) await yieldUI(); }
 async function drawPreview() {
+  if (S.id === 'inv') { if (!flags.baking) await drawItems(); return; }
   if (!S.model || flags.baking) { if (!S.model) { S.P.finals = null; paintView(); } return; }
   const P = S.P, c = cfg(); setupScene(c);
   if (c.vm && (drag || P.playing) && c.w * c.h > 8e5) c.ss = 1; // stay responsive at big resolutions; full quality once it stops
@@ -312,7 +350,7 @@ function paintView() {
     } else { ctx.fillStyle = bg === 'checker' ? checker : bg === 'dark' ? '#202024' : bg === 'light' ? '#d8d8dc' : '#ff00ff'; ctx.fillRect(x, y, cell, ch); }
     ctx.imageSmoothingEnabled = cell < c.w;
     ctx.drawImage(P.finals[i], x, y, cell, ch);
-    if (!c.vm) { ctx.fillStyle = drawn.dim; ctx.font = `${look.size * dpr}px ${drawn.font}`; ctx.fillText(`${DIR_NAMES[c.dirs][i]} ${(i * 360 / c.dirs).toFixed(c.dirs > 8 ? 1 : 0)}`, x + 2, y - 4 * dpr); }
+    if (!c.vm) { ctx.fillStyle = drawn.dim; ctx.font = `${look.size * dpr}px ${drawn.font}`; ctx.fillText(c.inv ? fitText(ctx, P.names[i], cell - 4) : `${DIR_NAMES[c.dirs][i]} ${(i * 360 / c.dirs).toFixed(c.dirs > 8 ? 1 : 0)}`, x + 2, y - 4 * dpr); }
     if (!guides) continue;
     ctx.lineWidth = 1;
     const kx = cell / c.w, ky = ch / c.h, cross = (px, py, r, col) => { if (px < 0 || py < 0 || px > c.w || py > c.h) return; px = Math.round(x + px * kx) + 0.5; py = Math.round(y + py * ky) + 0.5; ctx.strokeStyle = col; ctx.beginPath(); ctx.moveTo(px - r, py); ctx.lineTo(px + r, py); ctx.moveTo(px, py - r); ctx.lineTo(px, py + r); ctx.stroke(); };
@@ -320,6 +358,8 @@ function paintView() {
       cross(c.w / 2, c.h / 2, 6 * dpr, 'rgba(255,255,255,.75)');
       if (P.mark.muzzle) cross(P.mark.muzzle.x, P.mark.muzzle.y, 9 * dpr, '#3fe0ff');
       if (P.mark.eject) cross(P.mark.eject.x, P.mark.eject.y, 6 * dpr, '#ffe04a');
+    } else if (c.inv) { // the padding
+      const mx = cell * c.pad / 100, my = ch * c.pad / 100; ctx.strokeStyle = 'rgba(63,200,224,.4)'; if (c.pad) ctx.strokeRect(Math.round(x + mx) + 0.5, Math.round(y + my) + 0.5, Math.round(cell - 2 * mx) - 1, Math.round(ch - 2 * my) - 1);
     } else {
       cross(P.L.pivotX, P.L.pivotY, 6 * dpr, 'rgba(63,200,224,.85)');
       const py = Math.round(y + P.L.pivotY * ky) + 0.5; ctx.beginPath(); ctx.moveTo(x, py); ctx.lineTo(x + cell, py); ctx.stroke();
@@ -341,16 +381,21 @@ requestAnimationFrame(tick);
 // place the gun by hand: drag = move, Shift+drag = rotate, wheel = distance
 let drag = null;
 const nudge = (id, d) => setCtl(id, +((+$(id).value || 0) + d).toFixed(2));
-$('view').addEventListener('pointerdown', e => { if (S.id === 'vm' && S.vm && viewRect) { drag = { x: e.clientX, y: e.clientY }; $('view').setPointerCapture(e.pointerId); } });
+$('view').addEventListener('pointerdown', e => { if ((S.id === 'vm' && S.vm || S.id === 'inv' && S.P.finals) && viewRect) { drag = { x: e.clientX, y: e.clientY }; $('view').setPointerCapture(e.pointerId); } });
 $('view').addEventListener('pointermove', e => {
   if (!drag) return;
   const dx = (e.clientX - drag.x) / viewRect.h, dy = (e.clientY - drag.y) / viewRect.h; drag = { x: e.clientX, y: e.clientY };
-  if (e.shiftKey) { nudge('vmRY', dx * 90 * ($('vmMirror').checked ? -1 : 1)); nudge('vmRX', dy * 90); }
+  if (S.id === 'inv') {
+    if (e.shiftKey) { nudge('ivX', dx * viewRect.h / viewRect.w * 100); nudge('ivY', -dy * 100); }
+    else { const wrap = (id, d) => { nudge(id, d); const v = +$(id).value; if (Math.abs(v) > 180) nudge(id, v > 0 ? -360 : 360); }, k = 180 / Math.max(160, viewRect.h); wrap('ivRY', dx * viewRect.h * k); wrap('ivRX', dy * viewRect.h * k); }
+  } else if (e.shiftKey) { nudge('vmRY', dx * 90 * ($('vmMirror').checked ? -1 : 1)); nudge('vmRX', dy * 90); }
   else { const k = vmScreenSpan(cfg()); nudge('vmX', dx * k * ($('vmMirror').checked ? -1 : 1)); nudge('vmY', -dy * k); }
   requestPreview(); saveSoon();
 });
 for (const t of ['pointerup', 'pointercancel']) $('view').addEventListener(t, () => { if (drag) { drag = null; requestPreview(); } });
-$('view').addEventListener('wheel', e => { if (S.id !== 'vm' || !S.vm) return; e.preventDefault(); nudge('vmZ', e.deltaY < 0 ? 2 : -2); requestPreview(); saveSoon(); }, { passive: false });
+$('view').addEventListener('wheel', e => {
+  if (S.id === 'inv' && S.P.finals) { e.preventDefault(); $('ivZoom').value = Math.min(2000, Math.max(5, Math.round(+$('ivZoom').value * (e.deltaY < 0 ? 1.05 : 1 / 1.05)) || 100)); syncUI(); requestPreview(); saveSoon(); return; }
+  if (S.id !== 'vm' || !S.vm) return; e.preventDefault(); nudge('vmZ', e.deltaY < 0 ? 2 : -2); requestPreview(); saveSoon(); }, { passive: false });
 
 // ---------------------------------------------------------------- animation table
 function refreshAnimUI() {
@@ -396,11 +441,16 @@ $('inAnims').onchange = e => { const f = [...e.target.files]; e.target.value = '
 const addExtra = files => { for (const f of files) S.extra.set(f.name.toLowerCase(), URL.createObjectURL(f)); log(`${files.length} extra file(s) registered; load the model again to use them.`); };
 onFile('inExtra', addExtra);
 $('sample').onclick = loadSample;
+$('inItems').onchange = e => { const f = [...e.target.files]; e.target.value = ''; if (f.length) loadItems(f); };
+$('sampleItems').onclick = loadSampleItems;
+for (const [id, v] of [['itAll', true], ['itNone', false]]) $(id).onclick = () => { for (const i of S.items) i.include = v; itemsChanged(); };
+$('itClear').onclick = async () => { if (flags.baking || flags.loading) return; await idle(); for (const i of [...S.items]) dropItem(i); itemsChanged(); };
 addEventListener('dragover', e => { if (e.target.type !== 'file') e.preventDefault(); });
 addEventListener('drop', async e => {
   if (e.target.type === 'file') return; e.preventDefault();
   const all = [...e.dataTransfer.files], models = all.filter(f => /\.(fbx|glb|gltf)$/i.test(f.name)), other = all.filter(f => !models.includes(f));
   if (other.length) addExtra(other);
+  if (S.id === 'inv') { if (models.length) loadItems(models); return; }
   if (models.length && !S.model) await loadBase(models.shift());
   if (models.length) loadAnims(models);
 });
@@ -411,7 +461,10 @@ for (const [n, r] of PAIRS) $(r).addEventListener('input', () => { $(n).value = 
 $('vmPreset').addEventListener('input', () => { const [w, h] = $('vmPreset').value.split('x'); if (!h) return; $('vmW').value = w; $('vmH').value = h; $('vmAspect').value = h === '200' || h === '400' ? '43' : 'sq'; resChanged(); });
 for (const id of ['vmW', 'vmH', 'vmAspect']) $(id).addEventListener('change', resChanged); // once a typed number is done, not on every digit
 for (const e of controls) e.addEventListener('input', onSetting);
-document.querySelectorAll('.presets button').forEach(b => { b.onclick = () => { $('elev').value = b.dataset.e; onSetting(); }; });
+document.querySelectorAll('[data-e]').forEach(b => { b.onclick = () => { $('elev').value = b.dataset.e; onSetting(); }; });
+document.querySelectorAll('[data-r]').forEach(b => { b.onclick = () => { b.dataset.r.split(',').forEach((v, i) => { $(['ivRX', 'ivRY', 'ivRZ'][i]).value = v; }); onSetting(); }; });
+$('ivPreset').addEventListener('input', () => { const [w, h] = $('ivPreset').value.split('x'); if (!h) return; $('ivW').value = w; $('ivH').value = h; onSetting(); });
+$('ivReset').onclick = () => { for (const id of ['ivRX', 'ivRY', 'ivRZ', 'ivZoom', 'ivX', 'ivY']) $(id).value = DEFAULTS[id]; onSetting(); };
 $('pvAnim').addEventListener('change', () => { S.P.anim = +$('pvAnim').value; S.P.frame = 0; requestPreview(); });
 $('pvFrame').addEventListener('input', () => { S.P.frame = +$('pvFrame').value; requestPreview(); });
 $('pvBg').addEventListener('input', paintView); $('pvGuides').addEventListener('input', paintView);
@@ -434,13 +487,15 @@ async function pick() { const p = (await (await api('pick')).json()).path; if (p
 $('pickDir').onclick = () => pick().catch(e => log(e.message, 'err'));
 export async function runBake(zip) {
   if (flags.baking || flags.loading) return null;
-  if (!S.model) { log('Load a model first.', 'err'); return null; }
-  if (!S.anims.some(a => a.include)) { log(S.id === 'vm' ? 'No animations selected for export. Add a "Still" move to bake a single pose.' : 'No animations selected for export.', 'err'); return null; }
+  const inv = S.id === 'inv';
+  if (inv ? !S.items.length : !S.model) { log('Load a model first.', 'err'); return null; }
+  if (inv && !S.items.some(i => i.include)) { log('No items are ticked for export.', 'err'); return null; }
+  if (!inv &&!S.anims.some(a => a.include)) { log(S.id === 'vm' ? 'No animations selected for export. Add a "Still" move to bake a single pose.' : 'No animations selected for export.', 'err'); return null; }
   if (!haveRoot && !await pick()) { log('No output folder chosen.', 'warn'); return null; }
   if (flags.baking || flags.loading) return null; // the folder dialog may have been open a while
   flags.baking = true; setButtons(); S.P.playing = false; $('play').textContent = 'Play';
   await idle(); // let an in-flight preview finish posing the rig
-  const r = await bake(zip);
+  const r = await (inv ? bakeItems : bake)(zip);
   flags.baking = false; setButtons(); S.curClip = undefined; requestPreview();
   if (r) { lastRoot = r.root; $('openOut').hidden = false; }
   return r;
@@ -456,7 +511,7 @@ $('openOut').onclick = () => api('open?path=' + encodeURIComponent(lastRoot)).ca
   let saved = null;
   try {
     const s = JSON.parse(await (await api('settings', null, 'GET')).text() || '{}');
-    if (!info.test) { saved = s.look; Object.assign(WS.main.values, s.main); Object.assign(WS.vm.values, s.vm); if (s.tab === 'vm') setWS('vm'); }
+    if (!info.test) { saved = s.look; Object.assign(WS.main.values, s.main); Object.assign(WS.vm.values, s.vm); Object.assign(WS.inv.values, s.inv); if (WS[s.tab]) setWS(s.tab); }
   } catch (e) { log('Saved settings could not be read; using defaults.', 'warn'); }
   await document.fonts.load('12px Determination'); // the contact sheet always uses it
   await initLook(saved, paintView, saveSoon);

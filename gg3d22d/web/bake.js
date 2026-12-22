@@ -7,8 +7,8 @@ import { makePalette, snapColor, makeGif, buildZip, ZipOut, canvasBlob } from '.
 import { computeFraming, layoutFor, applyCamera, setupScene, renderBase, finishFrame, dirAngle } from './render.js';
 import { vmPrepare, vmPose } from './viewmodel.js';
 
-function setProgress(v, text) { $('prog').value = v; if (text !== undefined) $('progText').textContent = text; }
-const mkCanvas = (w, h) => { const cv = document.createElement('canvas'); cv.width = w; cv.height = h; return cv; };
+export function setProgress(v, text) { $('prog').value = v; if (text !== undefined) $('progText').textContent = text; }
+export const mkCanvas =(w, h) => { const cv = document.createElement('canvas'); cv.width = w; cv.height = h; return cv; };
 
 // A rendered frame waiting to be written: { img, x, y, w, h } = an image at (x, y) of a w x h frame.
 const whole = img => ({ img, x: 0, y: 0, w: img.width, h: img.height });
