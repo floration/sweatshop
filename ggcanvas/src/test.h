@@ -231,6 +231,13 @@ struct Test {
         auto mb = [](const char* f) { WIN32_FILE_ATTRIBUTE_DATA d = {}; GetFileAttributesExA(f, GetFileExInfoStandard, &d); return d.nFileSizeLow / 1048576.0; }; const double d = apart(p, j, m); ok(s1 && s2 && r1 && r2 && w == w1 && h == h1 && w == SHAPEW.cells(a.shapeId, g_B) && d < 2.5, "a painting of %d x %d: PNG %.1f MB in %.1f s, JPG %.1f MB in %.1f s, %.2f of 255 apart", w, h, mb(P), t1, mb(J), t2, d); DeleteFileA(P);
         ok(!a.exportPng("test_results/no_such_folder/x.jpg"), "a place that is not there is reported"); ui.fit(); ui.m = { 1130, 867 }; shot("45_export_button");
     }
+    // The smooth close-up beside plain cells: ragged edges, thin hairs, crossing colors, metal
+    void closeUp() {
+        LOG("-- close up"); fresh(0, 0); paint(OIL, { 10 }, T_FLAT, 20, 1); stroke({ { 300, 300 }, { 700, 380 } }); paint(OIL, { 5 }, T_FAN, 20, .5f); stroke({ { 420, 480 }, { 760, 250 } }); paint(OIL, { 24 }, T_RIGGER, 2, 1); stroke({ { 350, 250 }, { 520, 330 }, { 600, 420 } }); paint(OIL, { 33 }, T_FLAT, 12, 1); stroke({ { 300, 560 }, { 700, 520 } }); run(.3); ui.m = { 100, 850 }; ui.showBrush = false; read(); const double held0 = sum(2, 2);
+        static const struct { float x, y, z; const char* n; } V[5] = { { 700, 380, 20, "edge" }, { 520, 330, 20, "line" }, { 720, 280, 12, "hairs" }, { 500, 540, 20, "metal" }, { 700, 380, 40, "closest" } };
+        for (auto& e : V) for (int k = 0; k < 2; k++) { ui.zoom = e.z; ui.pan = { 730 - e.x * e.z, 400 - e.y * e.z }; ui.rawCells = !k; char b[60]; snprintf(b, 60, "47_%s_%s", e.n, k ? "smooth" : "cells"); shot(b); vkDeviceWaitIdle(a.vk.dev); double q = nowSec(); for (int i = 0; i < 40; i++) { ui.build(); a.frame(1 / 60.0f, ui.v, false); } vkDeviceWaitIdle(a.vk.dev); LOG("       %s, %s: %.2f ms a frame", e.n, k ? "smooth" : "cells", (nowSec() - q) * 1000 / 40); }
+        read(); ok(fabs(sum(2, 2) - held0) < 1e-3 * held0, "looking does not change the paint"); ui.showBrush = true; ui.fit();
+    }
     void gridSpeed() {
         // a quick drag over fresh canvas, where memory has to be found all along the way
         const double bs = a.vk.bindSec; const size_t bn = a.vk.binds; const int trips = a.vk.trips;
@@ -299,7 +306,7 @@ struct Test {
     static const int NGROUP = 14;
     int go(int g) {
         double t0 = nowSec(); ui.W = 1600; ui.H = 900; a.vk.setScreen(1600, 900); a.testing = true; run(.1);
-        switch (g) { case 0: picture(); break; case 1: swatchOil(); break; case 2: swatchWater(); break; case 3: conserve(); break; case 4: mixing(); break; case 5: oilTime(); break; case 6: waterTime(); break; case 7: rim(); break; case 8: grains(); break; case 9: runs(); break; case 10: surface(); break; case 11: files(); exports(); break; case 12: brushes(); break; case 13: shapes(); break; case 16: everyGrid(); break; case 17: gridSpeed(); break; case 18: slider(); break; case 19: colors(); break; case 20: tools(); break; case 21: bigger(); break; case 23: masks(); break; case 24: wetWork(); break; case 25: marbling(); break; case 26: onDry(); break; case 27: drawing(); craftScreens(); break; case 28: presses(); break; case 29: showpiece(); break; default: speed(); }
+        switch (g) { case 0: picture(); break; case 1: swatchOil(); break; case 2: swatchWater(); break; case 3: conserve(); break; case 4: mixing(); break; case 5: oilTime(); break; case 6: waterTime(); break; case 7: rim(); break; case 8: grains(); break; case 9: runs(); break; case 10: surface(); break; case 11: files(); exports(); break; case 12: brushes(); break; case 13: shapes(); break; case 16: everyGrid(); break; case 17: gridSpeed(); break; case 18: slider(); break; case 19: colors(); break; case 20: tools(); break; case 21: bigger(); break; case 23: masks(); break; case 24: wetWork(); break; case 25: marbling(); break; case 26: onDry(); break; case 27: drawing(); craftScreens(); break; case 28: presses(); break; case 29: showpiece(); break; case 31: closeUp(); break; default: speed(); }
         if (a.vk.complaints) ok(false, "Vulkan validation complained %d times", a.vk.complaints); LOG("       group %d: %d checks, %d failed, validation %s, %.0f s", g, n, fails, a.vk.check ? "on" : "off", nowSec() - t0); return fails;
     }
 };

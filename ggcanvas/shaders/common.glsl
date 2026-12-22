@@ -33,7 +33,7 @@ layout(std140, binding = 0) uniform Glob {
     vec4 br0;        // radius in cells, aspect, stiffness, bristle size
     vec4 br1;        // bristle contrast, tip capacity, belly capacity, film thickness
     vec4 br2;        // load, scoop, mixing, thinner kind (0 water, 1 turpentine)
-    vec4 cv;         // canvas on screen: scale, x, y, zoomed out
+    vec4 cv;         // canvas on screen: scale, x, y, 1 to leave out the smooth close-up
     vec4 pv;         // palette on screen
     vec4 light;      // direction to the lamp, specular strength
     vec4 scr;        // width, height, dampness overlay, cells per unit

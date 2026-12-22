@@ -10,6 +10,9 @@ RESOLUTION
   0.04, 0.03, 0.02, 0.015 or 0.01 mm. It is also on the New canvas page, which shows what each one takes.
   It starts at 0.1 mm, or at 0.2 mm on cards with less than 6 GB and graphics built into the processor.
 
+  Zoomed in past the size of a cell, the view fills in what lies between the cells: it follows the edges of the paint, so they come
+  out as smooth lines instead of stairs. That is only how it is drawn. The paint, and exported pictures, stay one pixel to a cell.
+
 CANVAS SIZE
   The New canvas page has six sizes: Half (154 x 115 mm), Normal (307 x 230), 1.5x, 2x (614 x 461), 3x and 4x (1229 x 922), each as
   landscape, square or portrait. A canvas can be about 32000 cells wide at most. So the normal size goes down to 0.01 mm,

@@ -12,6 +12,7 @@ static const u32 C_PANEL = rgba(58, 57, 55), C_WELL = rgba(40, 39, 38), C_BTN = 
 struct UI {
     App& a; Font font; std::vector<UiV> v; float s = 1, user = 1, built = 0; int W = 1600, H = 900;
     v2 m = {}; bool down = false, click = false, right = false, shift = false; int act = 0, hot = 0, id = 0; const char* tip = 0; bool help = false, fresh = false; std::string msg; double msgT = -9; float zoom = 0; v2 pan = {}; int newSup = 0, newShape = 0; bool overPanel = false;
+    bool rawCells = false; // for comparison in the tests: close up, no smooth edges between the cells
     bool wantSave = false, wantOpen = false, wantExport = false;
     // Resolution: cell is the place of the slider in the list of cell sizes. wantGrid counts the frames until the change is made.
     float cell = -1; bool cellMoved = false; int wantGrid = 0; bool gridKeep = false; float gridZ = 2;
@@ -50,7 +51,7 @@ struct UI {
     int pick(v2 p, v2& c) { if (palRect().has(p)) { c = toCellLocked(p, 1); return 1; } if (overPanel) return -1; c = toCellLocked(p, 0); const float M = SHAPEH[a.shapeId] / 11.5f; return c.x > -M && c.y > -M && c.x < SHAPEW[a.shapeId] + M && c.y < SHAPEH[a.shapeId] + M ? 0 : -1; }
     // While a stroke is running it stays on the surface it started on, even past the edge
     v2 toCellLocked(v2 p, int region) { Rect r = palRect(); if (region == 1) return { PALX + (p.x - r.x) * PALW / r.w, PALY + (p.y - r.y) * PALW / r.w }; return { (p.x - pan.x) / zoom, (p.y - pan.y) / zoom }; }
-    void zoomAt(v2 p, float k) { float z = clampv(zoom * k, tmin(.2f, fitZoom() * .6f), 20.0f * tmax(1.0f, g_Z / 2)); pan = p - (p - pan) * (z / zoom); zoom = z; }
+    void zoomAt(v2 p, float k) { float z = clampv(zoom * k, tmin(.2f, fitZoom() * .6f), 40.0f * tmax(1.0f, g_Z / 2)); pan = p - (p - pan) * (z / zoom); zoom = z; }
 
     void icon(int t, Rect r, u32 c) {
         float x = r.x + 13 * s, y = r.y + r.h / 2, k = s;
@@ -193,6 +194,6 @@ struct UI {
         if (a.noRoom) { say(a.noRoom == 3 ? "A marbling bath this large does not fit on the graphics card" : a.noRoom == 2 ? "That reaches over more than the graphics card can hold at once" : "Not enough graphics memory for that. Try a coarser resolution."); a.noRoom = 0; } scale(); v.clear(); id = 0; hot = 0; tip = 0; if (zoom <= 0) fit(); overPanel = m.x < 226 * s || m.x > W - 356 * s || m.y > H - 96 * s; if (!down) act = 0; bool modal = help || fresh, ck = click, rk = right; v2 mm = m; if (modal) { click = right = false; m = { -9999, -9999 }; } bool h0 = help, f0 = fresh;
         if (ruling) a.rulB = toCellLocked(m, 0); rulerView(); left(); bottom(); rightPanel(); cursor(); m = mm; click = ck; right = rk; if (h0) { hot = 0; helpPage(); } else if (f0) { hot = 0; newPage(); } if (dipLater && !down) { a.reload(true); dipLater = false; }
         if (a.t - msgT < 4 && !msg.empty()) { float w = font.width(1, msg.c_str()) + 32 * s, cx = (226 * s + W - 356 * s) / 2; box({ cx - w / 2, H - 140 * s, w, 32 * s }, C_PANEL, 6 * s); textC({ cx - w / 2, H - 140 * s, w, 32 * s }, msg.c_str(), C_TEXT, 1); }
-        float cv[4] = { zoom, pan.x, pan.y, 0 }, pv[4]; Rect r = palRect(); pv[0] = r.w / PALW; pv[1] = r.x; pv[2] = r.y; pv[3] = 0; memcpy(a.G.cv, cv, 16); memcpy(a.G.pv, pv, 16); click = right = false;
+        float cv[4] = { zoom, pan.x, pan.y, rawCells ? 1.0f : 0.0f }, pv[4]; Rect r = palRect(); pv[0] = r.w / PALW; pv[1] = r.x; pv[2] = r.y; pv[3] = 0; memcpy(a.G.cv, cv, 16); memcpy(a.G.pv, pv, 16); click = right = false;
     }
 };

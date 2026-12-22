@@ -285,9 +285,9 @@ struct App {
         }
         return n;
     }
-    // The chunks on screen, when the view is close enough to show single cells
+    // The chunks on screen, when the view is close enough to show single cells, and a margin (m), as a smooth close-up looks 3 cells further
     void inView(std::vector<int>& ks) {
-        for (int r = 0; r < 2; r++) { const float* v = r ? G.pv : G.cv; if (v[0] <= 0 || g_Z / v[0] > 2.5f) continue; const float ox = r ? PALX : 0, oy = r ? PALY : 0; const Box b = cells(ox - v[1] / v[0], oy - v[2] / v[0], ox + (vk.scr.w - v[1]) / v[0], oy + (vk.scr.h - v[2]) / v[0], r); if (b.w <= 0 || b.h <= 0) continue; const int C = Renderer::CH; for (int j = b.y / C; j <= (b.y + b.h - 1) / C; j++) for (int i = b.x / C; i <= (b.x + b.w - 1) / C; i++) ks.push_back(j * vk.CX + i); }
+        for (int r = 0; r < 2; r++) { const float* v = r ? G.pv : G.cv; if (v[0] <= 0 || g_Z / v[0] > 2.5f) continue; const float ox = r ? PALX : 0, oy = r ? PALY : 0; const float m = 4 / g_Z; const Box b = cells(ox - v[1] / v[0] - m, oy - v[2] / v[0] - m, ox + (vk.scr.w - v[1]) / v[0] + m, oy + (vk.scr.h - v[2]) / v[0] + m, r); if (b.w <= 0 || b.h <= 0) continue; const int C = Renderer::CH; for (int j = b.y / C; j <= (b.y + b.h - 1) / C; j++) for (int i = b.x / C; i <= (b.x + b.w - 1) / C; i++) ks.push_back(j * vk.CX + i); }
     }
     void blankRegion(int r) { vk.wipe(r); for (int i = 0; i < NTILE; i++) { const int k = chunkOf(i); if (vk.ck[k].region != r) continue; wet[i] = water[i] = touch[i] = 0; wake[i] = 0; stale[i] = 1; due[k] = 0; } }
     // Brings what this frame works on to the card. Returns how many ops can run.
