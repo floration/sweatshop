@@ -86,7 +86,7 @@ gogg item 0,0 skull 0,0 behind mask *
 
 const HEADS_KEY = 'chestnut.heads', headEdits = {};      // what was changed in the Head tab, stays in this browser
 try { for (const l of JSON.parse(localStorage.getItem(HEADS_KEY)) || []) { const r = readHead(l); if (r) headEdits[r[0]] = r[1]; } } catch {}
-const headOf = id => headEdits[id] || HEADS[id] || { ix: 0, iy: 0, x: 0, y: 0, lay: 'behind', mask: '-' };
+const HEAD_REST = { ix: 0, iy: 0, x: 0, y: 0, lay: 'behind', mask: '-' }, headOf = id => headEdits[id] || HEADS[id] || HEAD_REST;
 
 // The black openings of a helmet, without the odd black pixel in its shading
 function openings(im) {
@@ -183,7 +183,7 @@ function drawHeadTab() {         // called by showHero
   headPage.querySelector('input').value = ED.size; headPage.querySelector('output').textContent = ED.size + ' px';
   headPage.querySelector('[data-undo]').disabled = !ED.undo.length; headPage.querySelector('[data-fresh]').disabled = !headEdits[ED.id];
   const n = Object.keys(headEdits).length, every = headPage.querySelector('[data-every]'); every.disabled = !n; if (!every.dataset.busy) every.textContent = `Copy all changed (${n})`;
-  headSay.textContent = `Skull ${h.x}, ${h.y}. Helmet ${h.ix}, ${h.iy}. Drag or use the arrow keys (Shift for 5). The right button brushes the other way.`;
+  headSay.textContent = `Skull ${h.x}, ${h.y}. Helmet ${h.ix}, ${h.iy}. Drag or use the arrow keys (Shift for 5). Right click a button, or the picture while moving, to put that back to the default. With a brush the right button does the opposite.`;
 }
 function headAt(e) {             // the skull's own pixels
   const r = headView.getBoundingClientRect(), h = headOf(ED.id), k = VIEW / r.width;
@@ -198,7 +198,7 @@ function brushHead(a, b) {       // everything between two points of a stroke
   setHead({ mask: packMask(mask) }, false);
 }
 headView.addEventListener('pointerdown', e => {
-  if (!ED.id || ED.drag) return;
+  if (!ED.id || ED.drag || (e.button && (ED.mode === 'skull' || ED.mode === 'item'))) return;
   e.preventDefault(); headView.setPointerCapture(e.pointerId);
   const h = headOf(ED.id), at = headAt(e); ED.undo.push(headEdits[ED.id]);
   if (ED.mode === 'skull' || ED.mode === 'item') ED.drag = { x: e.clientX, y: e.clientY, h };
@@ -214,7 +214,19 @@ headView.addEventListener('pointermove', e => {
 });
 for (const n of ['pointerup', 'pointercancel']) headView.addEventListener(n, () => { ED.drag = null; });
 headView.addEventListener('pointerleave', () => { ED.at = null; drawHeadTab(); });
-headView.addEventListener('contextmenu', e => e.preventDefault());
+const HEAD_PARTS = { skull: ['x', 'y'], item: ['ix', 'iy'], hide: ['mask'], show: ['mask'], lay: ['lay'] };
+function resetHead(part) {       // one thing back to how it is in the list up there, the rest stays
+  const old = headOf(ED.id), now = HEADS[ED.id] || HEAD_REST, change = Object.fromEntries(HEAD_PARTS[part].map(k => [k, now[k]]));
+  if (HEAD_PARTS[part].some(k => old[k] !== now[k])) setHead(change);
+}
+headPage.addEventListener('contextmenu', e => {
+  const b = e.target.closest('button'), d = b ? b.dataset : {};
+  if (e.target === headView) { if (ED.mode === 'skull' || ED.mode === 'item') resetHead(ED.mode); return; }      // with a brush the right button paints
+  if (d.mode) resetHead(d.mode);
+  if (d.lay) resetHead('lay');
+  if (d.all) resetHead('hide');
+  if (e.target.closest('label')) { ED.size = 3; drawHeadTab(); }
+});
 headSel.onchange = () => { ED.id = headSel.value; ED.undo = []; showHero(); };
 headPage.addEventListener('input', e => { if (e.target.type === 'range') { ED.size = +e.target.value; drawHeadTab(); } });
 function copyHeads(ids, b) {

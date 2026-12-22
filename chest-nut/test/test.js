@@ -167,6 +167,10 @@ ready.then(async ok => {
       fxPreset('Dungeon'); check('post settings are saved', JSON.parse(localStorage.getItem(FX_KEY)).vig === FX_PRESETS.Dungeon.vig);
       fxPage.querySelector('[data-fxon]').click(); check('compare hides it all', on() === 0 && FX.vig > 0 && !fxClock);
       turn('hue', 40).dispatchEvent(new Event('dblclick', { bubbles: true })); turn('contrast', 2).dispatchEvent(new Event('dblclick', { bubbles: true })); check('double click puts a slider back to the default look', FX.hue === 0 && FX.contrast === 1.2);
+      const right = el => { const e = new MouseEvent('contextmenu', { bubbles: true, cancelable: true, button: 2 }); el.dispatchEvent(e); return e.defaultPrevented; };
+      right(turn('hue', 40).closest('label')); right(turn('contrast', 2)); turn('dpat', 5); right(fxPage.querySelector('[data-fx=dpat]')); check('right click does too, lists as well', FX.hue === 0 && FX.contrast === 1.2 && FX.dpat === FX_START.dpat);
+      const old = DEV.space; DEV.space = 2; right(fontPage.querySelector('[data-k=space]')); check('and for the font settings', DEV.space === 0); DEV.space = old; applyDev(); saveDev();
+      check('the browser menu never opens', [document.body, $('lvl'), $('body'), cv, $('logo'), devEl].every(right));
       check('font sliders ignore post sliders', !('hue' in DEV) && !('undefined' in DEV)); fxPreset('Off');
     }
     {
@@ -182,6 +186,9 @@ ready.then(async ok => {
       press('[data-mode=skull]'); send('pointerdown', 60, 60); send('pointermove', 64, 57); send('pointerup', 64, 57); const moved = headOf('cone');
       check('dragging moves the skull', ED.id === 'cone' && moved.x === was.x + 4 && moved.y === was.y - 3 && moved.ix === was.ix);
       press('[data-mode=item]'); send('pointerdown', 60, 60); send('pointermove', 60, 65); send('pointerup', 60, 65); check('and the helmet', headOf('cone').iy === was.iy + 5 && headOf('cone').x === moved.x);
+      const right = q => headPage.querySelector(q).dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, button: 2 }));
+      right('canvas'); const mid = headOf('cone'); right('[data-mode=skull]'); check('right click puts back just the helmet, then the skull', mid.iy === was.iy && mid.x === moved.x && headLine('x', headOf('cone')) === headLine('x', was));
+      press('[data-lay=front]'); right('[data-lay=front]'); check('and the layer', headOf('cone').lay === was.lay);
       press('[data-all="-"]'); press('[data-mode=hide]'); send('pointerdown', 66, 60); send('pointermove', 74, 60); send('pointerup', 74, 60); const cut = openMask(headOf('cone').mask).reduce((n, v) => n + v, 0);
       send('pointerdown', 66, 60, { button: 2 }); send('pointermove', 74, 60); send('pointerup', 74, 60); check(`the brush hides (${cut} pixels), the right button shows again`, cut >= 30 && cut <= 36 && headOf('cone').mask === '-');
       let text = ''; const real = window.prompt; Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: t => { text = t; return Promise.resolve(); } } }); press('[data-one]');

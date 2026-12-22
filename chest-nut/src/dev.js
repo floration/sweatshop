@@ -110,7 +110,7 @@ devEl.innerHTML = `<div class="bar"><button data-go="fonts">Fonts</button><butto
   <label>Spacing <input type="range" min="-1" max="4" step="0.25" data-k="space"><output></output></label>
   <div class="caps"><button data-c="0">As typed</button><button data-c="2">Small caps</button><button data-c="1">All caps</button></div>
   <div class="caps"><button data-copy>Copy my pick</button><button data-reset>Reset</button></div>
-  <p>Up and down arrows flip through. Drop .ttf, .otf or .zip files on the page to try more; those last until you reload.</p></div>
+  <p>Right click a setting to put it back to the default. Up and down arrows flip through. Drop .ttf, .otf or .zip files on the page to try more; those last until you reload.</p></div>
   <div class="page" data-page="post" hidden></div><div class="page" data-page="items" hidden></div><div class="page" data-page="head" hidden></div>`;       // filled in by fx.js, picks.js and heads.js
 document.body.append(devEl);
 const fontPage = devEl.querySelector('[data-page=fonts]'), devList = fontPage.querySelector('.list');
@@ -155,12 +155,19 @@ async function choose(f) {
 }
 function toggleDev(on = devEl.hidden) { devEl.hidden = !on; setTimeout(showHero); if (on) { drawDev(); devList.focus(); devList.querySelector('[aria-pressed=true]')?.scrollIntoView({ block: 'nearest' }); } }
 fontPage.addEventListener('input', e => { DEV[e.target.dataset.k] = +e.target.value; applyDev(); saveDev(); drawDev(); });
+const DEV_START = { size: 1, space: 0, caps: 0 };
+fontPage.addEventListener('contextmenu', e => {        // right click puts a setting back, on the list of fonts the font
+  if (e.target.closest('.list')) { choose(fontList.find(f => f.id === DEFAULT_FONT)); return; }
+  const k = e.target.closest('label')?.querySelector('input').dataset.k || (e.target.closest('[data-c]') && 'caps');
+  if (k) { DEV[k] = DEV_START[k]; applyDev(); saveDev(); drawDev(); }
+});
+addEventListener('contextmenu', e => e.preventDefault());      // the browser's own menu never shows, the right button belongs to the game
 devEl.addEventListener('click', e => {
   const d = e.target.dataset;
   if ('x' in d) toggleDev(false);
   if (d.go) devGo(d.go);
   if (d.c) { DEV.caps = +d.c; applyDev(); saveDev(); drawDev(); }
-  if ('reset' in d) { Object.assign(DEV, { size: 1, caps: 0, space: 0 }); applyDev(); saveDev(); drawDev(); }
+  if ('reset' in d) { Object.assign(DEV, DEV_START); applyDev(); saveDev(); drawDev(); }
   if ('copy' in d) {
     const f = gameFace.pick, t = `Chest Nut font: ${f.name} (${f.from}), size ${Math.round(DEV.size * 100)}%, spacing ${DEV.space}px, ${['as typed', 'all caps', 'small caps'][DEV.caps]}`;
     navigator.clipboard.writeText(t).then(() => { e.target.textContent = 'Copied'; setTimeout(() => { e.target.textContent = 'Copy my pick'; }, 1500); }, () => prompt('Copy this:', t));

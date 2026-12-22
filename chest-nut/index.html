@@ -441,7 +441,7 @@ devEl.innerHTML = `<div class="bar"><button data-go="fonts">Fonts</button><butto
   <label>Spacing <input type="range" min="-1" max="4" step="0.25" data-k="space"><output></output></label>
   <div class="caps"><button data-c="0">As typed</button><button data-c="2">Small caps</button><button data-c="1">All caps</button></div>
   <div class="caps"><button data-copy>Copy my pick</button><button data-reset>Reset</button></div>
-  <p>Up and down arrows flip through. Drop .ttf, .otf or .zip files on the page to try more; those last until you reload.</p></div>
+  <p>Right click a setting to put it back to the default. Up and down arrows flip through. Drop .ttf, .otf or .zip files on the page to try more; those last until you reload.</p></div>
   <div class="page" data-page="post" hidden></div><div class="page" data-page="items" hidden></div><div class="page" data-page="head" hidden></div>`;       // filled in by fx.js, picks.js and heads.js
 document.body.append(devEl);
 const fontPage = devEl.querySelector('[data-page=fonts]'), devList = fontPage.querySelector('.list');
@@ -486,12 +486,19 @@ async function choose(f) {
 }
 function toggleDev(on = devEl.hidden) { devEl.hidden = !on; setTimeout(showHero); if (on) { drawDev(); devList.focus(); devList.querySelector('[aria-pressed=true]')?.scrollIntoView({ block: 'nearest' }); } }
 fontPage.addEventListener('input', e => { DEV[e.target.dataset.k] = +e.target.value; applyDev(); saveDev(); drawDev(); });
+const DEV_START = { size: 1, space: 0, caps: 0 };
+fontPage.addEventListener('contextmenu', e => {        // right click puts a setting back, on the list of fonts the font
+  if (e.target.closest('.list')) { choose(fontList.find(f => f.id === DEFAULT_FONT)); return; }
+  const k = e.target.closest('label')?.querySelector('input').dataset.k || (e.target.closest('[data-c]') && 'caps');
+  if (k) { DEV[k] = DEV_START[k]; applyDev(); saveDev(); drawDev(); }
+});
+addEventListener('contextmenu', e => e.preventDefault());      // the browser's own menu never shows, the right button belongs to the game
 devEl.addEventListener('click', e => {
   const d = e.target.dataset;
   if ('x' in d) toggleDev(false);
   if (d.go) devGo(d.go);
   if (d.c) { DEV.caps = +d.c; applyDev(); saveDev(); drawDev(); }
-  if ('reset' in d) { Object.assign(DEV, { size: 1, caps: 0, space: 0 }); applyDev(); saveDev(); drawDev(); }
+  if ('reset' in d) { Object.assign(DEV, DEV_START); applyDev(); saveDev(); drawDev(); }
   if ('copy' in d) {
     const f = gameFace.pick, t = `Chest Nut font: ${f.name} (${f.from}), size ${Math.round(DEV.size * 100)}%, spacing ${DEV.space}px, ${['as typed', 'all caps', 'small caps'][DEV.caps]}`;
     navigator.clipboard.writeText(t).then(() => { e.target.textContent = 'Copied'; setTimeout(() => { e.target.textContent = 'Copy my pick'; }, 1500); }, () => prompt('Copy this:', t));
@@ -2355,7 +2362,7 @@ const fxPage = devEl.querySelector('[data-page=post]');
 fxPage.innerHTML = `<div class="caps wrap">${Object.keys(FX_PRESETS).map(p => `<button data-fxp="${p}">${p}</button>`).join('')}</div>
   <div class="list">${FX_LIST.map(f => f.length === 1 ? `<h4>${f[0]}</h4>` + (f[0] === 'World only' ? `<div class="caps">${Object.keys(FX_WORLDS).map(p => `<button data-fxw="${p}">${p}</button>`).join('')}</div>` : '') : Array.isArray(f[6]) ? `<label class="pick">${f[1]} <select data-fx="${f[0]}">${f[6].map((n, i) => `<option value="${i}">${n}</option>`).join('')}</select></label>` : `<label>${f[1]} <input type="range" min="${f[3]}" max="${f[4]}" step="${f[5]}" data-fx="${f[0]}"><output></output></label>`).join('')}</div>
   <div class="caps"><button data-fxon></button><button data-fxcopy>Copy settings</button></div>
-  <p>Double click a slider to put it back to the default.</p>`;
+  <p>Right click a setting to put it back to the default.</p>`;
 function drawFx() {
   for (const [k, , , , , , unit] of FX_SET) {
     const i = fxPage.querySelector(`[data-fx=${k}]`), o = i.nextElementSibling, v = FX[k];
@@ -2373,7 +2380,10 @@ const fxChanged = () => { applyFx(); saveFx(); drawFx(); };
 function fxPreset(name) { const world = Object.fromEntries(FX_WKEYS.map(k => [k, FX[k]])); Object.assign(FX, FX_REST, world, FX_PRESETS[name], { on: 1 }); fxChanged(); }
 function fxWorld(name) { Object.assign(FX, FX_WREST, FX_WORLDS[name], { on: 1 }); fxChanged(); }
 fxPage.addEventListener('input', e => { FX[e.target.dataset.fx] = +e.target.value; FX.on = 1; fxChanged(); });
-fxPage.addEventListener('dblclick', e => { const k = e.target.dataset.fx; if (k && e.target.type === 'range') { FX[k] = FX_START[k]; fxChanged(); } });
+for (const how of ['dblclick', 'contextmenu']) fxPage.addEventListener(how, e => {      // right click anywhere on the line, its name and number too
+  const i = how === 'dblclick' ? e.target : e.target.closest('label')?.querySelector('[data-fx]'), k = i?.dataset.fx;
+  if (k && (how !== 'dblclick' || i.type === 'range')) { FX[k] = FX_START[k]; fxChanged(); }
+});
 fxPage.addEventListener('click', e => {
   const d = e.target.dataset;
   if (d.fxp) fxPreset(d.fxp);
@@ -4095,7 +4105,7 @@ gogg item 0,0 skull 0,0 behind mask *
 
 const HEADS_KEY = 'chestnut.heads', headEdits = {};      // what was changed in the Head tab, stays in this browser
 try { for (const l of JSON.parse(localStorage.getItem(HEADS_KEY)) || []) { const r = readHead(l); if (r) headEdits[r[0]] = r[1]; } } catch {}
-const headOf = id => headEdits[id] || HEADS[id] || { ix: 0, iy: 0, x: 0, y: 0, lay: 'behind', mask: '-' };
+const HEAD_REST = { ix: 0, iy: 0, x: 0, y: 0, lay: 'behind', mask: '-' }, headOf = id => headEdits[id] || HEADS[id] || HEAD_REST;
 
 // The black openings of a helmet, without the odd black pixel in its shading
 function openings(im) {
@@ -4192,7 +4202,7 @@ function drawHeadTab() {         // called by showHero
   headPage.querySelector('input').value = ED.size; headPage.querySelector('output').textContent = ED.size + ' px';
   headPage.querySelector('[data-undo]').disabled = !ED.undo.length; headPage.querySelector('[data-fresh]').disabled = !headEdits[ED.id];
   const n = Object.keys(headEdits).length, every = headPage.querySelector('[data-every]'); every.disabled = !n; if (!every.dataset.busy) every.textContent = `Copy all changed (${n})`;
-  headSay.textContent = `Skull ${h.x}, ${h.y}. Helmet ${h.ix}, ${h.iy}. Drag or use the arrow keys (Shift for 5). The right button brushes the other way.`;
+  headSay.textContent = `Skull ${h.x}, ${h.y}. Helmet ${h.ix}, ${h.iy}. Drag or use the arrow keys (Shift for 5). Right click a button, or the picture while moving, to put that back to the default. With a brush the right button does the opposite.`;
 }
 function headAt(e) {             // the skull's own pixels
   const r = headView.getBoundingClientRect(), h = headOf(ED.id), k = VIEW / r.width;
@@ -4207,7 +4217,7 @@ function brushHead(a, b) {       // everything between two points of a stroke
   setHead({ mask: packMask(mask) }, false);
 }
 headView.addEventListener('pointerdown', e => {
-  if (!ED.id || ED.drag) return;
+  if (!ED.id || ED.drag || (e.button && (ED.mode === 'skull' || ED.mode === 'item'))) return;
   e.preventDefault(); headView.setPointerCapture(e.pointerId);
   const h = headOf(ED.id), at = headAt(e); ED.undo.push(headEdits[ED.id]);
   if (ED.mode === 'skull' || ED.mode === 'item') ED.drag = { x: e.clientX, y: e.clientY, h };
@@ -4223,7 +4233,19 @@ headView.addEventListener('pointermove', e => {
 });
 for (const n of ['pointerup', 'pointercancel']) headView.addEventListener(n, () => { ED.drag = null; });
 headView.addEventListener('pointerleave', () => { ED.at = null; drawHeadTab(); });
-headView.addEventListener('contextmenu', e => e.preventDefault());
+const HEAD_PARTS = { skull: ['x', 'y'], item: ['ix', 'iy'], hide: ['mask'], show: ['mask'], lay: ['lay'] };
+function resetHead(part) {       // one thing back to how it is in the list up there, the rest stays
+  const old = headOf(ED.id), now = HEADS[ED.id] || HEAD_REST, change = Object.fromEntries(HEAD_PARTS[part].map(k => [k, now[k]]));
+  if (HEAD_PARTS[part].some(k => old[k] !== now[k])) setHead(change);
+}
+headPage.addEventListener('contextmenu', e => {
+  const b = e.target.closest('button'), d = b ? b.dataset : {};
+  if (e.target === headView) { if (ED.mode === 'skull' || ED.mode === 'item') resetHead(ED.mode); return; }      // with a brush the right button paints
+  if (d.mode) resetHead(d.mode);
+  if (d.lay) resetHead('lay');
+  if (d.all) resetHead('hide');
+  if (e.target.closest('label')) { ED.size = 3; drawHeadTab(); }
+});
 headSel.onchange = () => { ED.id = headSel.value; ED.undo = []; showHero(); };
 headPage.addEventListener('input', e => { if (e.target.type === 'range') { ED.size = +e.target.value; drawHeadTab(); } });
 function copyHeads(ids, b) {

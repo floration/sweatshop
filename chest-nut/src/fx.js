@@ -226,7 +226,7 @@ const fxPage = devEl.querySelector('[data-page=post]');
 fxPage.innerHTML = `<div class="caps wrap">${Object.keys(FX_PRESETS).map(p => `<button data-fxp="${p}">${p}</button>`).join('')}</div>
   <div class="list">${FX_LIST.map(f => f.length === 1 ? `<h4>${f[0]}</h4>` + (f[0] === 'World only' ? `<div class="caps">${Object.keys(FX_WORLDS).map(p => `<button data-fxw="${p}">${p}</button>`).join('')}</div>` : '') : Array.isArray(f[6]) ? `<label class="pick">${f[1]} <select data-fx="${f[0]}">${f[6].map((n, i) => `<option value="${i}">${n}</option>`).join('')}</select></label>` : `<label>${f[1]} <input type="range" min="${f[3]}" max="${f[4]}" step="${f[5]}" data-fx="${f[0]}"><output></output></label>`).join('')}</div>
   <div class="caps"><button data-fxon></button><button data-fxcopy>Copy settings</button></div>
-  <p>Double click a slider to put it back to the default.</p>`;
+  <p>Right click a setting to put it back to the default.</p>`;
 function drawFx() {
   for (const [k, , , , , , unit] of FX_SET) {
     const i = fxPage.querySelector(`[data-fx=${k}]`), o = i.nextElementSibling, v = FX[k];
@@ -244,7 +244,10 @@ const fxChanged = () => { applyFx(); saveFx(); drawFx(); };
 function fxPreset(name) { const world = Object.fromEntries(FX_WKEYS.map(k => [k, FX[k]])); Object.assign(FX, FX_REST, world, FX_PRESETS[name], { on: 1 }); fxChanged(); }
 function fxWorld(name) { Object.assign(FX, FX_WREST, FX_WORLDS[name], { on: 1 }); fxChanged(); }
 fxPage.addEventListener('input', e => { FX[e.target.dataset.fx] = +e.target.value; FX.on = 1; fxChanged(); });
-fxPage.addEventListener('dblclick', e => { const k = e.target.dataset.fx; if (k && e.target.type === 'range') { FX[k] = FX_START[k]; fxChanged(); } });
+for (const how of ['dblclick', 'contextmenu']) fxPage.addEventListener(how, e => {      // right click anywhere on the line, its name and number too
+  const i = how === 'dblclick' ? e.target : e.target.closest('label')?.querySelector('[data-fx]'), k = i?.dataset.fx;
+  if (k && (how !== 'dblclick' || i.type === 'range')) { FX[k] = FX_START[k]; fxChanged(); }
+});
 fxPage.addEventListener('click', e => {
   const d = e.target.dataset;
   if (d.fxp) fxPreset(d.fxp);
