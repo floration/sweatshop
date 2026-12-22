@@ -22,6 +22,11 @@ static float pathX(float z) {
     float o = (g_seed % 97) * 0.37f, w = smooth(0, 150, z);
     return pathLo(z) + T_PATHA2 * sinf(z / T_PATHW2 + 1.3f + o) - T_PATHA2 * sinf(1.3f + o) + w * T_PATHA3 * sinf(z / T_PATHW3 + 0.4f + o * 2);
 }
+// how hard the run is bending at z (its second derivative: + is bending towards +x)
+static float pathC(float z) {
+    float o = (g_seed % 97) * 0.37f, w = smooth(0, 150, z);
+    return -T_PATHA1 / (T_PATHW1 * T_PATHW1) * sinf(z / T_PATHW1 + o) - T_PATHA2 / (T_PATHW2 * T_PATHW2) * sinf(z / T_PATHW2 + 1.3f + o) - w * T_PATHA3 / (T_PATHW3 * T_PATHW3) * sinf(z / T_PATHW3 + 0.4f + o * 2);
+}
 
 // ---------------------------------------------------------------- zones: the mountain changes character every few hundred metres
 // open slopes, deep woods (trees on the run, logs to hop), a rockfield (boulders everywhere, rough ground), the rollers
@@ -49,7 +54,7 @@ struct Kicker { float x, z, w, L, H; };
 static bool kickerOf(int k, Kicker& o) {
     if (k < 1) return false; float a = h01(k, 7, 501), b = h01(k, 9, 502), c = h01(k, 11, 503);
     if (a < 1 - T_KICKERS && !(zoneK(k * KSEG + 70, Z_HILLY) > 0.5f && a > 0.15f)) return false;   // the rollers get nearly all of theirs
-    o.z = k * KSEG + 30 + b * 80; o.x = pathX(o.z) + (c - 0.5f) * 14; o.w = 5 + a * 3; o.L = (12 + b * 5) * sqrtf(T_KICKH); o.H = (2.4f + a * 2.0f) * T_KICKH; return true;
+    o.z = k * KSEG + 30 + b * 80; o.x = pathX(o.z) + (c - 0.5f) * 14; o.w = 5 + a * 3; o.L = (15 + b * 5) * sqrtf(T_KICKH); o.H = (2.4f + a * 2.0f) * T_KICKH; return true;
 }
 static float kickerAdd(float x, float z) {
     int k = (int)floorf((z - 30) / KSEG); float best = 0;
@@ -68,13 +73,15 @@ static float groundH(float x, float z) {
     float base = -T_SLOPE * z - 26 * vn1(z / 240.0f, 11);
     float px = pathX(z), dx = x - px, adx = fabsf(dx);
     float valley = adx < 110 ? T_VALLEY * dx * dx : T_VALLEY * 110 * 110 + T_VALLEY * 220 * (adx - 110);
-    float roll = T_ROLL * fbm2(x / 80.0f, z / 80.0f, 21, 3);
+    // every shape on the run is long enough to read and ride at 130 km/h: nothing short that only rattles you
+    float roll = T_ROLL * fbm2(x / 80.0f, z / 80.0f, 21, 2);
+    float bank = -T_BANK * pathC(z) * 18 * tanhf(dx / 18);   // the outside of every bend is built up, so you lean on it and it carries you round
     float wild = 16 * fbm2(x / 38.0f, z / 38.0f, 31, 3) * smooth(24, 70, adx);
-    float mog = T_MOGUL * sinf(x * 0.42f) * sinf(z * 0.5f) * smooth(0.55f, 0.72f, vn1(z / 110.0f, 41)) * (1 - smooth(12, 22, adx));
+    float mog = T_MOGUL * sinf(x * 0.36f) * sinf(z * 0.28f) * smooth(0.55f, 0.72f, vn1(z / 110.0f, 41)) * (1 - smooth(12, 22, adx));
     float hilly = zoneK(z, Z_HILLY), rocky = zoneK(z, Z_ROCKY), zone = 0;
-    if (hilly > 0) zone += hilly * T_ROLLERS * (sinf(z / 7.0f + 0.3f * sinf(x / 23.0f)) + 0.35f * sinf(z / 3.1f + x / 9.0f));   // waves across the run that throw you
-    if (rocky > 0) zone += rocky * 3.2f * (fbm2(x / 9.0f, z / 9.0f, 51, 2) - 0.5f);                                          // broken, lumpy ground
-    return base + valley + roll + wild + mog + zone + kickerAdd(x, z);
+    if (hilly > 0) zone += hilly * T_ROLLERS * (sinf(z / 13.0f + 0.3f * sinf(x / 23.0f)) + 0.2f * sinf(z / 21.0f + x / 15.0f));   // long waves across the run: hit the crests fast and they throw you
+    if (rocky > 0) zone += rocky * 2.4f * (vn2(x / 18.0f, z / 18.0f, 51) - 0.5f);                                               // broken, lumpy ground
+    return base + valley + bank + roll + wild + mog + zone + kickerAdd(x, z);
 }
 static vec3 groundN(float x, float z) {
     const float e = 0.35f;
@@ -108,7 +115,7 @@ static bool cabinAt(int cx, int cz, Cabin& c) {
     if (cx == 1 && vil < 0.5f) return false;
     if (h01(cx, cz, 901) > 0.32f + 0.68f * vil) return false;
     float side = h01(0, cz, 903) < 0.5f ? -1.0f : 1.0f; if (cx == 1) { side = -side; z += 20; }
-    float x = pathX(z) + side * (vil > 0.5f ? 22 + h01(cx, cz, 904) * 5 : 31 + h01(cx, cz, 904) * 10);
+    float x = pathX(z) + side * (vil > 0.5f ? 25 + h01(cx, cz, 904) * 5 : 31 + h01(cx, cz, 904) * 10);
     if (fabsf(x - liftX(z)) < 12) return false;
     c.x = x; c.z = z; c.hw = 3.0f; c.hd = 3.8f; c.rot = 0; c.y = groundH(x, z); return true;
 }
@@ -126,7 +133,7 @@ static bool lampAt(int k, int side, Lamp& l) {
 }
 // fallen logs lying across the run in the woods: jump them or go round
 struct Log { float x, y, z, yaw, half, r; u32 id; };
-static const float LOGS = 46;
+static const float LOGS = 62;
 static std::vector<int> g_brokenLogs;   // logs you've smashed through this run (by slot), gone for good
 static bool logAt(int k, Log& g) {
     float z = k * LOGS + 23 + (h01(k, 3, 951) - 0.5f) * 14; if (zoneK(z, Z_WOODS) < 0.6f || h01(k, 4, 952) > 0.7f) return false;
@@ -181,7 +188,7 @@ static bool rockAt(int cx, int cz, Rock& r) {
     u32 s = hash2(cx, cz, 313u ^ g_seed) | 1u; float f1 = rnd01(s), f2 = rnd01(s), f3 = rnd01(s), f4 = rnd01(s);
     float x = (cx + 0.15f + 0.7f * f1) * RC, z = (cz + 0.15f + 0.7f * f2) * RC; float adx = fabsf(x - pathX(z));
     float rocky = zoneK(z, Z_ROCKY);
-    float p = (adx < 12 ? 0.03f + 0.5f * rocky : 0.11f + 0.6f * rocky) * (1 - 0.8f * zoneK(z, Z_VILLAGE)); if (f3 >= p) return false; if (clearZone(x, z) && adx < 26) return false;
+    float p = (adx < 12 ? 0.02f + 0.3f * rocky : 0.11f + 0.6f * rocky) * (1 - 0.8f * zoneK(z, Z_VILLAGE)); if (f3 >= p) return false; if (clearZone(x, z) && adx < 26) return false;
     if (fabsf(x - liftX(z)) < 4) return false;
     r.x = x; r.z = z; r.s = 0.7f + (1.6f + 1.4f * rocky) * f4 * f4; r.y = groundH(x, z); r.id = s; return true;
 }

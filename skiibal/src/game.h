@@ -368,9 +368,11 @@ static void spawnEnemy(int force = -1) {
 }
 
 // ---------------------------------------------------------------- the player
+static const char* g_crashWhy = "";   // the last thing you hit (the ride test reads it)
 static void crash(const char* why, float dmg) {
     if (P.stomp) g_stompAt = g_playT; P.stomp = false; P.charging = false;
     if (P.crashT > 0) return;
+    g_crashWhy = why;
     P.rocketJ = false; P.crashT = T_CRASHT; P.crashSpin = (rnd() < 0.5f ? -1.0f : 1.0f) * T_CRASHROLL * (PI / 180) * 3.2f; P.vel = P.vel * 0.5f; g_rush = 0; g_fovKick = 0; g_shake = tmax(g_shake, 1.2f); g_red = tmax(g_red, 0.5f);
     if (!g_god && !g_attract && P.hp - dmg <= 0) bank(); else dropCombo("COMBO LOST"); popup(why, C_RED, 2); g_au.ui(S_CRASH, 0.8f); snowPuff(P.pos + V(0, 0.5f, 0), P.vel * 0.5f, 40, 4, 0.35f);
     if (!g_god && !g_attract) { P.hp -= dmg; P.hurtT = 0; if (P.hp <= 0) { P.hp = 0; P.dead = true; P.deadT = 0; g_au.ui(S_OVER, 0.7f); } }
@@ -524,7 +526,9 @@ static void updatePlayer(float dt, const Input& in) {
     {   bool canJump = P.ground || P.coyote > 0, go = false;
         if (!in.charge) { if (in.jump) { go = true; P.jumpPow = 1; } }   // the autopilot: a press is a full jump
         else if (in.jump && !canJump && P.airT > 0.12f && !P.stomp && P.crashT <= 0 && !P.dead
-                 && g_playT - g_stompAt > T_STOMPCD && P.pos.y - groundH(P.pos.x, P.pos.z) > T_STOMPMIN) {   // no hop-stomp spam: it needs real air, and a rest between            P.stomp = true; P.vel.y = tmin(P.vel.y, -T_STOMPV); P.spinV = P.flipV = 0; P.charging = false;
+                 && g_playT - g_stompAt > T_STOMPCD && P.pos.y - groundH(P.pos.x, P.pos.z) > T_STOMPMIN) {
+            // no hop-stomp spam: it needs real air, and a rest between
+            P.stomp = true; P.vel.y = tmin(P.vel.y, -T_STOMPV); P.spinV = P.flipV = 0; P.charging = false;
             g_au.ui(S_WHIZ, 0.6f, 0.6f); g_fovKick = tmin(T_FOVKICKMAX + 6, g_fovKick + 4);
         }
         // the charge survives the little hops off bumps at speed (it used to restart from zero on every one, so you only ever got the tap);
@@ -564,8 +568,11 @@ static void updatePlayer(float dt, const Input& in) {
         P.pos = P.pos + P.vel * dt;
         float h = groundH(P.pos.x, P.pos.z);
         if (P.ground) {
-            if (P.pos.y > h + 0.03f) { P.ground = false; P.airT = 0; P.spin = P.flip = 0; P.grabT = 0; P.airMaxY = P.pos.y; }
-            else { P.pos.y = h; vec3 n2 = groundN(P.pos.x, P.pos.z); P.vel = P.vel - n2 * dot(P.vel, n2); }
+            // the snow is dropping away faster than gravity and your legs can follow: you're off. (It used to take a 3 cm step in
+            // one tick, so nothing but a kicker's lip ever threw you - you were glued over every crest.)
+            vec3 n2 = groundN(P.pos.x, P.pos.z); float away = dot(P.vel, n2);
+            if (P.pos.y > h + 0.03f || away > (GRAV + T_LEGS) * dt) { P.ground = false; P.airT = 0; P.spin = P.flip = 0; P.grabT = 0; P.airMaxY = P.pos.y; }
+            else { P.pos.y = h; P.vel = P.vel - n2 * away; }
         }
         // spray when carving hard
         if (P.carve > 0.3f && speed > 8 && rnd() < P.carve) { vec3 R0 = V(cosf(P.heading), 0, -sinf(P.heading)); part(P.pos + R0 * (in.steer > 0 ? -0.4f : 0.4f), P.vel * 0.6f + R0 * (in.steer > 0 ? -3.0f : 3.0f) + V(0, rnd(1, 3), 0), rnd(0.3f, 0.7f), rnd(0.1f, 0.25f), V(0.96f, 0.98f, 1), 1); }

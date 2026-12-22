@@ -86,11 +86,15 @@ static Input autopilot(float dt, bool shoot, Cam cam) {
     if (!kick) {   // dodge trees in the way
         vec3 vd = len(flatv(P.vel)) > 1 ? norm(flatv(P.vel)) : V(sinf(P.heading), 0, cosf(P.heading)), vr = V(vd.z, 0, -vd.x);
         forTrees(P.pos.x, P.pos.z, 12 + sp * 0.4f, [&](const Tree& t) { vec3 d = V(t.x - P.pos.x, 0, t.z - P.pos.z); float ah = dot(d, vd); if (ah < 0 || ah > 8 + sp * 0.5f) return; float lt = dot(d, vr); if (fabsf(lt) < 2.2f) st += (lt > 0 ? -1.0f : 1.0f) * 2.5f; });
+        forRocks(P.pos.x, P.pos.z, 14 + sp * 0.8f, [&](const Rock& r) { vec3 d = V(r.x - P.pos.x, 0, r.z - P.pos.z); float ah = dot(d, vd); if (ah < 0 || ah > 8 + sp * 0.8f) return; float lt = dot(d, vr); if (fabsf(lt) < r.s * 1.05f + 1.6f) st += (lt > 0 ? -1.0f : 1.0f) * 2.5f; });
+    }
+    if (P.ground) {   // hop the logs
+        int k0 = (int)floorf(P.pos.z / LOGS); for (int kk = k0 - 1; kk <= k0 + 1; kk++) { Log g; if (!logAt(kk, g)) continue; float dz = g.z - P.pos.z, vz = tmax(1.0f, P.vel.z), xAt = P.pos.x + P.vel.x * dz / vz; if (dz > 0 && dz < vz * 0.3f + 1 && fabsf(xAt - g.x) < g.half + 1) in.jump = true; }
     }
     in.steer = clampf(st, -1, 1);
     in.tuck = sp < 31;
     if (!P.ground) {
-        if (!g_apTrick && P.airT > 0.08f && P.airT < 0.2f && P.pos.y - groundH(P.pos.x + P.vel.x * 0.5f, P.pos.z + P.vel.z * 0.5f) > 1.2f) { g_apTrick = true; g_apKind = (g_apKind + 1) % 3; }
+        if (!g_apTrick && P.airT > 0.08f && P.airT < 0.2f && P.pos.y + P.vel.y * 0.95f - 0.45f * airGrav(P.vel) > groundH(P.pos.x + P.vel.x * 0.95f, P.pos.z + P.vel.z * 0.95f)) /* still in the air a second from now: time for a trick */ { g_apTrick = true; g_apKind = (g_apKind + 1) % 3; }
         if (g_apTrick) {
             if (g_apKind != 1 && fabsf(P.spin) < 2 * PI - 0.45f) in.spinIn = 1;
             if (g_apKind == 1 && fabsf(P.flip) < 2 * PI - 0.5f) in.flipIn = 1;
@@ -113,6 +117,35 @@ static Input autopilot(float dt, bool shoot, Cam cam) {
         } else { P.lookYaw *= 1 - tmin(1.0f, dt * 2); P.lookPitch += (-0.12f - P.lookPitch) * tmin(1.0f, dt * 2); }
     }
     return in;
+}
+
+// --feel: how the mountain rides, in numbers. The autopilot skis six mountains with nobody on them, from 12 km down (every
+// kind of zone open), and the log gets, per zone: speed, time in the air, hops too short to do anything with, proper jumps,
+// landings that hurt, crashes, trees hit, and how hard the snow shakes you up and down
+static void feelReport() {
+    struct Z { double t, v, air, jolt, slow; int hop, jump, hard, crash, tree; float vmax, big; } z[Z_COUNT] = {}; std::unordered_map<std::string, int> why; double ct = 0, cv = 0; float clean = 0;
+    for (int s = 0; s < 6; s++) {
+        startRun(true); g_seed = 1001 + s * 7717; clearCaches();
+        P.pos = V(pathX(12000), 0, 12000); P.pos.y = groundH(P.pos.x, P.pos.z); P.heading = atan2f(pathX(12010) - pathX(12000), 10); P.vel = V(sinf(P.heading), 0, cosf(P.heading)) * 20.0f;
+        const float dt = 1.0f / 120; float airT = 0, vyMax = 0, lastVy = 0; bool was = true, crashed = false; size_t felled = 0;
+        for (int i = 0; i < 120 * 100; i++) {
+            Z& q = z[zoneAt(P.pos.z)]; vec3 v0 = P.vel; Input in = autopilot(dt, false, Cam()); updatePlayer(dt, in);
+            float v = len(P.vel); q.t += dt; q.v += v * dt; q.vmax = tmax(q.vmax, v); if (v < 18) q.slow += dt;
+            if (was && P.ground) { float a = (P.vel.y - lastVy) / dt; q.jolt += (double)a * a * dt; } lastVy = P.vel.y;
+            if (!P.ground) { q.air += dt; airT += dt; vyMax = tmin(vyMax, P.vel.y); }
+            else if (!was) { float imp = -dot(v0, groundN(P.pos.x, P.pos.z)); if (airT < 0.25f) q.hop++; else if (airT > 0.6f) q.jump++; q.big = tmax(q.big, airT); if (imp > T_LANDHURT) q.hard++; airT = 0; }
+            if (P.crashT > 0 && !crashed) { q.crash++; why[g_crashWhy]++; clean = -8; } clean += dt; if (clean > 0) { ct += dt; cv += v * dt; } crashed = P.crashT > 0; was = P.ground;
+            if (g_felled.size() > felled) q.tree += (int)(g_felled.size() - felled); felled = g_felled.size();
+        }
+    }
+    for (int k = 0; k < Z_COUNT; k++) { Z& q = z[k]; double m = tmax(1.0, q.t) / 60; LOG("ride %-14s %4.0fs  avg %3.0f max %3.0f km/h  slow %2.0f%%  air %2.0f%% longest %.1fs | per min: hops %.1f jumps %.1f hard %.1f crashes %.1f trees %.1f | shake %.0f",
+        ZONE_NAMES[k], q.t, q.v / tmax(1.0, q.t) * 3.6, q.vmax * 3.6f, 100 * q.slow / tmax(1.0, q.t), 100 * q.air / tmax(1.0, q.t), q.big, q.hop / m, q.jump / m, q.hard / m, q.crash / m, q.tree / m, sqrt(q.jolt / tmax(1.0, q.t))); }
+    LOG("ride cruising (8 s clear of any crash): %.0f km/h", cv / tmax(1.0, ct) * 3.6); for (auto& w : why) LOG("ride crash %s x%d", w.first.c_str(), w.second);
+    // the moves themselves: does a stomp stomp, and is a held jump bigger than a tap
+    { const float dt = 1.0f / 120; Input in = {}; in.charge = true; startRun(true); P.pos.y += 8; P.ground = false; P.airT = 1; P.coyote = 0; in.jump = true; updatePlayer(dt, in);
+      bool st = P.stomp && P.vel.y <= -T_STOMPV * 0.95f; float pw[2]; for (int h = 0; h < 2; h++) { startRun(true); in = Input(); in.charge = true; in.jump = in.jumpHeld = true; int n = h ? 48 : 3; for (int i = 0; i < n; i++) { updatePlayer(dt, in); in.jump = false; } in.jumpHeld = false; updatePlayer(dt, in); pw[h] = P.ground ? 0 : P.jumpPow; }
+      LOG("ride moves: stomp %s, tap jump %.2f, held jump %.2f", st ? "works" : "BROKEN", pw[0], pw[1]); }
+    PARTS.clear(); POPS.clear();
 }
 
 // ---------------------------------------------------------------- HUD
@@ -388,8 +421,9 @@ static void drawTune() {
 // ---------------------------------------------------------------- main
 int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
     g_shots = strstr(cmd, "--shots") != 0;
-    g_log = fopen("skiibal.log", "w");
+    g_log = fopen(strstr(cmd, "--feel") ? "feel.log" : "skiibal.log", "w");
     LOG("skiibal starting%s", g_shots ? " (--shots)" : "");
+    if (strstr(cmd, "--feel")) { feelReport(); fclose(g_log); return 0; }
     WNDCLASSA wc = {}; wc.style = CS_OWNDC; wc.lpfnWndProc = wndProc; wc.hInstance = hi; wc.hCursor = LoadCursor(0, IDC_ARROW); wc.lpszClassName = "skiibal"; wc.hIcon = LoadIcon(0, IDI_APPLICATION);
     RegisterClassA(&wc);
     RECT r = { 0, 0, 1280, 720 }; AdjustWindowRect(&r, WS_OVERLAPPEDWINDOW, FALSE);

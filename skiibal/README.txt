@@ -63,7 +63,8 @@ over the drop is loud, not distorted. MUSIC tab: duck amount, volumes, how it re
 
 THE MOUNTAIN
 It never ends and is never the same twice. A groomed run winds down a valley in big sweeping bends with
-tighter S-bends laid over them; the forest thickens and
+tighter S-bends laid over them; the outside of every bend is banked so it carries you round. Go over a crest
+fast enough and you fly off it (SKIING tab: how hard your legs hold you down). The forest thickens and
 the walls climb either side. Kickers (orange poles, blue lip line) are built on the run; mogul fields,
 rollers, rocks, snowmen, slalom flags, cabins and a chairlift with moving chairs are scattered along it.
 Rocks, lift towers and cabins wipe you out if you hit them, and stay solid while you tumble (no sliding
@@ -77,7 +78,7 @@ further down (every 4 km: woods from the start, then the rockfield, the rollers,
   OPEN SLOPES     the classic run.
   THE DEEP WOODS  trees crowd onto the run, and fallen logs lie across it - jump them (LOG HOP) or go round.
   ROCKFIELD       boulders everywhere, on the run too, and broken lumpy ground. Fewer trees.
-  THE ROLLERS     big waves across the run that throw you, and nearly every kicker gets built.
+  THE ROLLERS     long waves across the run that throw you if you're quick, and nearly every kicker gets built.
   VILLAGE         cabins down both sides close to the run, and iron lamp posts along its edges (don't).
 
 THEM
@@ -187,6 +188,8 @@ to skiibal_prebuilt.exe. If the Vulkan SDK's glslc is installed, shaders\ are co
 (SPIR-V embedded in the exe); otherwise the committed .inc files are used. jungle.h / leads.h / base.h come
 from ..\hangtown once and live in src\ after that. If a file named shots.req exists, build.bat also runs
 skiibal.exe --shots: an autopiloted run (god mode) that saves screenshots into shots\ and logs to skiibal.log.
+A file named feel.req makes it run skiibal.exe --feel instead (or as well): the autopilot rides six mountains without a
+window and feel.log says how they ride (speed, air, hops, crashes per zone) and that stomp and jump still work.
 
 SOURCE
 tune.h    every tweakable number (registered sliders, saved to skiibal_tune.cfg)

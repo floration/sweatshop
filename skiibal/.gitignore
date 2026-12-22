@@ -2,5 +2,6 @@ skiibal.exe
 obj/
 shots/
 shots.req
+feel.req
 *.log
 *.cfg

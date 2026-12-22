@@ -53,6 +53,12 @@ exit /b 1
 :done
 if errorlevel 1 (echo BUILD FAILED & exit /b 1)
 copy /y skiibal.exe skiibal_prebuilt.exe >nul || (echo BUILD FAILED: could not copy skiibal_prebuilt.exe & exit /b 1)
+rem If feel.req exists, measure how the mountain rides (no window, a few seconds, its own log). Alongside the screenshots if both are wanted
+if exist feel.log del feel.log
+if exist feel.req (
+  del feel.req
+  if exist shots.req (start "" /b skiibal.exe --feel) else (start "" /wait skiibal.exe --feel)
+)
 rem If shots.req exists, play a short autopiloted run that saves screenshots into shots\ and a log, then remove the request
 if exist shots.req (
   echo Taking screenshots
@@ -61,5 +67,6 @@ if exist shots.req (
   del shots.req
   if exist skiibal.log type skiibal.log
 )
+if exist feel.log type feel.log
 for %%f in (skiibal_prebuilt.exe) do echo BUILD OK (skiibal_prebuilt.exe %%~zf bytes)
 exit /b 0
