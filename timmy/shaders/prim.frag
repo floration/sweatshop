@@ -1,5 +1,6 @@
 #version 450
-// Every shape in the game: a signed distance, a material, one light from the top left. Premultiplied output.
+// Every shape in the game: a signed distance that is inflated into a lump of clay, iron, wood or stone and lit like a
+// prerendered model. One warm lamp at the top left, dim purple light from everywhere else. Premultiplied output.
 layout(set = 0, binding = 0) uniform sampler2D fontTex;
 layout(push_constant) uniform P { vec4 view; vec4 misc; } pc;
 layout(location = 0) in vec2 vP;
@@ -10,6 +11,7 @@ layout(location = 4) flat in vec4 fFx;
 layout(location = 5) flat in vec4 fC0;
 layout(location = 6) flat in vec4 fC1;
 layout(location = 7) flat in vec4 fCo;
+layout(location = 8) flat in vec2 fRot;
 layout(location = 0) out vec4 o;
 
 // integer hash: a float one gave slightly different answers on the two sides of a cell, which showed up as seams in the water
@@ -17,11 +19,15 @@ float hash(vec2 p) {
   ivec2 i = ivec2(floor(p + 0.5)); uint n = uint(i.x) * 1597334677u ^ uint(i.y) * 3812015801u;
   n = (n ^ (n >> 15)) * 2246822519u; n = (n ^ (n >> 13)) * 3266489917u; return float((n ^ (n >> 16)) >> 8) / 16777216.0;
 }
-float noise(vec2 p) {
-  vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
-  return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
+// noise with its slope, so a texture can be bumpy without sampling it three times: x value, yz slope
+vec3 nd(vec2 p) {
+  vec2 i = floor(p), f = p - i, u = f * f * (3.0 - 2.0 * f), du = 6.0 * f * (1.0 - f);
+  float a = hash(i), b = hash(i + vec2(1, 0)), c = hash(i + vec2(0, 1)), d = hash(i + vec2(1, 1)), k = a - b - c + d;
+  return vec3(a + (b - a) * u.x + (c - a) * u.y + k * u.x * u.y, du * (vec2(b - a, c - a) + k * u.yx));
 }
-float fbm(vec2 p) { return noise(p) * 0.55 + noise(p * 2.03 + 7.1) * 0.3 + noise(p * 4.1 + 3.7) * 0.15; }
+float noise(vec2 p) { return nd(p).x; }
+vec3 fd(vec2 p) { vec3 a = nd(p), b = nd(p * 2.03 + 7.1), c = nd(p * 4.1 + 3.7); return vec3(a.x * 0.55 + b.x * 0.3 + c.x * 0.15, a.yz * 0.55 + b.yz * 0.61 + c.yz * 0.61); }
+float fbm(vec2 p) { return fd(p).x; }
 
 float sdBox(vec2 p, vec2 b, float r) { vec2 q = abs(p) - b + r; return min(max(q.x, q.y), 0.0) + length(max(q, 0.0)) - r; }
 float sdEll(vec2 p, vec2 r) { float k0 = length(p / r), k1 = length(p / (r * r)); return k1 < 1e-5 ? -min(r.x, r.y) : k0 * (k0 - 1.0) / k1; }
@@ -81,91 +87,132 @@ float shape(int t, vec2 p, vec2 h, vec4 k) {
   return sdBox(p, h, 0.0);
 }
 
-float caustic(vec2 p, float t) {
-  vec2 q = p + vec2(noise(p * 1.3 + t * 0.25), noise(p * 1.3 + 9.0 - t * 0.22)) * 1.6;
-  float a = abs(noise(q + t * 0.12) - 0.5), b = abs(noise(q * 1.7 - t * 0.15 + 4.0) - 0.5);
-  return smoothstep(0.12, 0.0, a) * 0.6 + smoothstep(0.10, 0.0, b) * 0.4;
+const vec3 LAMP = vec3(-0.505, -0.615, 0.606);
+vec2 toW(vec2 g) { return vec2(g.x * fRot.x - g.y * fRot.y, g.x * fRot.y + g.y * fRot.x); }   // a slope in the shape's own frame, turned to the screen's
+vec3 dome(float d, float R, vec2 g) { float k = 1.0 - clamp(-d / R, 0.0, 1.0); return vec3(g * k, sqrt(max(1.0 - k * k, 0.0)) + 0.03); }
+vec3 lit(vec3 alb, vec3 N, float gloss, float spec) {
+  N = normalize(N); float dif = max(dot(N, LAMP), 0.0);
+  vec3 amb = mix(vec3(0.17, 0.12, 0.15), vec3(0.34, 0.31, 0.35), clamp(0.5 - 0.5 * N.y, 0.0, 1.0));
+  float rim = pow(1.0 - clamp(N.z, 0.0, 1.0), 2.5) * max(dot(N.xy, vec2(0.77, 0.64)), 0.0);
+  vec3 c = alb * (amb + vec3(1.42, 1.27, 1.05) * dif) + (alb + 0.05) * rim * vec3(0.50, 0.30, 0.42);
+  return c + vec3(1.0, 0.92, 0.78) * spec * pow(max(dot(N, normalize(LAMP + vec3(0, 0, 1))), 0.0), gloss);
 }
 
 vec4 material(int m, float d, vec2 p, vec2 h, vec2 g) {
   vec2 q = p / h, w = vW;
   float T = pc.misc.y, seed = fFx.z;
   vec4 c = mix(fC0, fC1, clamp(q.y * 0.5 + 0.5, 0.0, 1.0));
-  float s = min(h.x, h.y);
-  float lit = dot(g, normalize(vec2(-0.6, -0.8)));
+  if (m == 0) return c;
+  float s = min(h.x, h.y); vec3 N = vec3(0, 0, 1);
+  if (fHalf.z > 7.5 && fHalf.z < 8.5) s = fFx.w * h.x / (fPar.z * 1024.0) * 1.1;   // for a letter: how thick its strokes are
+  if (fHalf.z > 2.5 && fHalf.z < 3.5) s = fPar.x;
   if (m == 7) c = mix(fC0, fC1, smoothstep(0.42, 0.50, abs(fract(q.y * 1.15 + 0.16 * q.x * q.x + 0.1) - 0.5) * 2.0));  // stripes that bend around the balloon
-  if (fFx.w > 0.5 && (m == 1 || m == 5 || m == 7 || m == 8)) {  // camouflage: two sizes of blotch, over any skin
+  if (fFx.w > 0.5 && (m == 1 || m == 5 || m == 7 || m == 8) && fHalf.z < 7.5) {  // camouflage: two sizes of blotch, over any skin
     vec2 k = q * 2.1 + seed * 17.0; float n1 = noise(k + 3.0), n2 = noise(k * 1.35 + 11.0);
-    c.rgb = mix(c.rgb, vec3(0.44, 0.47, 0.24), smoothstep(0.52, 0.55, n2));
-    c.rgb = mix(c.rgb, vec3(0.17, 0.24, 0.12), smoothstep(0.56, 0.59, n1));
+    c.rgb = mix(c.rgb, vec3(0.40, 0.42, 0.20), smoothstep(0.52, 0.55, n2));
+    c.rgb = mix(c.rgb, vec3(0.12, 0.17, 0.09), smoothstep(0.56, 0.59, n1));
   }
-  if (m == 1 || m == 7) {  // rubber: soft ball, bright rim on the far side, one window highlight
-    vec3 own = c.rgb; float e = clamp(-d / s, 0.0, 1.0), edge = (1.0 - e) * (1.0 - e);
-    c.rgb *= 1.0 + lit * edge * 0.30;
-    c.rgb = mix(c.rgb, c.rgb * c.rgb * 0.75, edge * max(-lit, 0.0) * 0.7);
-    c.rgb += own * pow(1.0 - e, 4.0) * max(-lit, 0.0) * 0.35;
-    vec2 hp = (q - vec2(-0.36, -0.42)) * mat2(0.80, -0.6, 0.6, 0.80);
-    c.rgb = mix(c.rgb, vec3(1.0), smoothstep(1.0, 0.55, length(hp / vec2(0.15, 0.27))) * 0.80);
-  } else if (m == 2) {  // moulded plastic: bevelled edge
-    float bw = clamp(s * 0.35, 1.0, 5.0), e = clamp(1.0 + d / bw, 0.0, 1.0);
-    c.rgb = mix(c.rgb, lit > 0.0 ? vec3(1.0) : c.rgb * 0.45, abs(lit) * e * (lit > 0.0 ? 0.42 : 0.6));
-  } else if (m == 3) {  // wood
-    float r = fbm(vec2(p.x * 0.06 + seed * 7.0, p.y * 0.55 + seed * 3.0));
-    c.rgb *= 0.86 + 0.24 * sin(r * 22.0 + p.y * 0.25) * 0.4 + 0.10 * r;
-    float e = clamp(1.0 + d / 3.0, 0.0, 1.0); c.rgb *= 1.0 + lit * e * 0.25;
-  } else if (m == 4) {  // fur
-    c.rgb *= 0.90 + 0.20 * noise(p * 1.4 + seed * 31.0);
-    float e = clamp(1.0 + d / (s * 0.8), 0.0, 1.0); c.rgb *= 1.0 + lit * e * e * 0.28;
-  } else if (m == 5) {  // metal: brushed, with a band of light across it
-    float b = sin((p.x * 0.5 + p.y * 0.85) / s * 3.4 + g.x * 0.9 + 0.6);
-    c.rgb = mix(c.rgb * 0.72, vec3(1.0), smoothstep(0.25, 1.0, b) * 0.55); c.rgb *= 0.95 + 0.09 * noise(vec2(p.x * 0.25, p.y * 2.2));
-    float e = clamp(1.0 + d / (s * 0.35), 0.0, 1.0); c.rgb *= 1.0 + lit * e * 0.45;
+  if (m == 1 || m == 7) {  // stretched skin: a tight ball, wet highlight, grime toward the bottom
+    N = dome(d, s, g); vec3 n = fd(p * 0.16 + seed * 13.0); N.xy -= toW(n.yz) * 0.10;
+    c.rgb *= mix(0.72, 1.06, smoothstep(0.25, 0.60, n.x));
+    c.rgb = lit(c.rgb, N, 38.0, 0.62) + c.rgb * pow(max(dot(normalize(N), LAMP), 0.0), 6.0) * 0.25;
+  } else if (m == 2) {  // painted iron: bevelled, scratched, the paint gone along the edges
+    float bw = clamp(s * 0.55, 0.8, 5.0); N = dome(d, bw, g); vec3 n = fd(p * 0.35 + seed * 9.0 + 3.0); N.xy -= toW(n.yz) * 0.22;
+    float worn = smoothstep(0.50, 0.66, n.x + 0.22 * clamp(1.0 + d / bw, 0.0, 1.0));
+    c.rgb = mix(c.rgb, c.rgb * 0.42 + vec3(0.07, 0.05, 0.04), worn * 0.62);
+    c.rgb = lit(c.rgb, N, 22.0, 0.30 * (1.0 - worn * 0.6));
+  } else if (m == 3) {  // old wood: grain you could catch a nail on
+    vec3 n = nd(vec2(p.x * 0.045 + seed * 7.0, p.y * 0.62 + seed * 3.0)); float r = n.x * 17.0 + p.y * 0.22, gr = sin(r);
+    N = dome(d, clamp(s * 0.6, 0.8, 4.0), g); N.xy -= toW(vec2(0.0, cos(r) * 0.42)) + toW(nd(p * vec2(0.12, 0.9)).yz) * 0.10;
+    c.rgb *= 0.74 + 0.20 * gr + 0.26 * noise(p * vec2(0.07, 0.5) + 5.0); c.rgb = lit(c.rgb, N, 12.0, 0.08);
+  } else if (m == 4) {  // hair, kneaded out of clay
+    N = dome(d, s, g); vec3 a = nd(p * vec2(0.95, 0.60) + seed * 31.0), b = nd(p * 0.27 + seed * 5.0 + 9.0);
+    N.xy -= toW(a.yz) * 0.34 + toW(b.yz) * 0.20; c.rgb *= 0.66 + 0.42 * a.x + 0.16 * b.x; c.rgb = lit(c.rgb, N, 8.0, 0.05);
+  } else if (m == 5) {  // bare metal: reflects a dark room with one lamp, rust in the pits
+    N = dome(d, max(s * 0.75, 0.8), g); vec3 n = fd(p * 0.22 + seed * 11.0 + 1.0); N.xy -= toW(n.yz) * 0.24; vec3 M = normalize(N);
+    float e = 0.5 + 0.5 * sin((M.x * 0.9 + M.y * 1.5) * 3.3 + 2.6 + n.x * 1.2), pit = smoothstep(0.58, 0.70, n.x);
+    vec3 a = mix(c.rgb, vec3(0.26, 0.13, 0.07), pit * 0.65);
+    c.rgb = lit(a * (0.42 + 0.75 * e * e), N, 46.0, 0.85 * (1.0 - pit));
   } else if (m == 6) {  // glow, fades to nothing at the rim
     float r = length(q); c = fC0; c.a *= pow(clamp(1.0 - r, 0.0, 1.0), 1.6);
-  } else if (m == 8) {  // fired clay: dull, with the potter's rings around it
-    float e = clamp(-d / s, 0.0, 1.0), edge = (1.0 - e) * (1.0 - e);
-    c.rgb *= 0.93 + 0.08 * sin((q.y + 0.10 * q.x * q.x) * 17.0); c.rgb *= 0.92 + 0.14 * noise(p * 0.8);
-    c.rgb *= 1.0 + lit * edge * 0.45;
-    c.rgb = mix(c.rgb, vec3(1.0, 0.9, 0.78), smoothstep(1.0, 0.2, length((q - vec2(-0.32, -0.40)) / vec2(0.34, 0.30))) * 0.38);
-  } else if (m == 9) {  // water
-    float k = caustic(w * 0.030, T);
-    c = mix(fC0, fC1, fbm(w * 0.008 + 3.0)); c.rgb += k * vec3(0.16, 0.20, 0.20);
-  } else if (m == 10) {  // grass: soft patches, with a tuft here and there
-    c = mix(fC0, fC1, smoothstep(0.32, 0.68, fbm(w * 0.011)));
-    c.rgb *= 0.94 + 0.12 * noise(vec2(w.x * 0.8, w.y * 0.28));
-    vec2 id = floor(w / 24.0), f = (fract(w / 24.0) - 0.5) * 24.0; float h1 = hash(id);
-    if (h1 > 0.66) { f -= (vec2(hash(id + 7.0), hash(id + 19.0)) - 0.5) * 12.0; float ax = abs(f.x), up = 1.0 - f.y;
-      float blade = max(step(ax, 0.8) * step(-1.0, up) * step(up, 6.0), step(abs(ax - up * 0.62), 0.8) * step(0.0, up) * step(up, 5.0));
-      c.rgb *= 1.0 - 0.16 * blade; }
-  } else if (m == 11) {  // lava
+  } else if (m == 8) {  // fired clay: dull, dented, thumb marks
+    N = dome(d, s, g); vec3 a = fd(p * 0.17 + seed * 6.0), b = nd(p * 0.7); N.xy -= toW(a.yz) * 0.34 + toW(b.yz) * 0.12;
+    c.rgb *= 0.68 + 0.50 * a.x + 0.10 * b.x; c.rgb = lit(c.rgb, N, 9.0, 0.10);
+  } else if (m == 9) {  // black water with slow ripples
+    vec3 a = nd(w * 0.035 + vec2(T * 0.16, T * 0.10)), b = nd(w * 0.080 - vec2(T * 0.14, -T * 0.19) + 5.0), e = nd(w * 0.19 + T * 0.2);
+    N.xy = -(a.yz * 0.30 + b.yz * 0.26 + e.yz * 0.14); c = mix(fC0, fC1, fbm(w * 0.012 + 3.0));
+    c.rgb = lit(c.rgb, N, 60.0, 0.55); c.rgb += c.rgb * smoothstep(0.55, 0.9, a.x) * 0.4; if (fFx.w < 0.5) c.rgb *= mix(0.45, 1.0, smoothstep(0.0, 14.0, -d));
+  } else if (m == 10) {  // trampled turf, mud showing through
+    vec3 a = fd(w * 0.016), b = nd(w * vec2(0.55, 0.30)), e = nd(w * vec2(1.1, 0.42) + 3.0);
+    c = mix(fC0, fC1, smoothstep(0.32, 0.68, a.x)); N.xy = -(a.yz * 0.25 + b.yz * 0.28 + e.yz * 0.30);
+    float mud = smoothstep(0.55, 0.70, fbm(w * 0.028 + 31.0)); c.rgb = mix(c.rgb, vec3(0.20, 0.145, 0.10), mud * 0.75);
+    c.rgb *= 0.68 + 0.30 * b.x + 0.34 * e.x; c.rgb = lit(c.rgb, N, 6.0, 0.0);
+  } else if (m == 11) {  // lava under a broken crust
     float a = abs(noise(w * 0.030 + vec2(T * 0.10, T * 0.06)) - 0.5), b = abs(noise(w * 0.055 - T * 0.08 + 5.0) - 0.5);
-    c = mix(fC0, fC1, smoothstep(0.16, 0.0, a) * 0.8 + smoothstep(0.10, 0.0, b) * 0.4);
-    c.rgb *= mix(0.55, 1.0, smoothstep(0.0, 9.0, -d));
-  } else if (m == 12) {  // leaves
-    c.rgb *= 0.78 + 0.40 * noise(p * 0.24 + seed * 9.0) + 0.06 * noise(p * 0.9);
-    float e = clamp(1.0 + d / (s * 0.7), 0.0, 1.0); c.rgb *= 1.0 + lit * e * 0.34;
+    float k = smoothstep(0.16, 0.0, a) * 0.8 + smoothstep(0.10, 0.0, b) * 0.4; vec3 n = fd(w * 0.06);
+    vec3 crust = lit(vec3(0.16, 0.10, 0.09), vec3(-n.yz * 0.8, 1.0), 10.0, 0.0);
+    c = vec4(mix(mix(crust, fC0.rgb, smoothstep(0.02, 0.35, k)), fC1.rgb, smoothstep(0.35, 0.95, k)), fC0.a); c.rgb *= mix(0.45, 1.0, smoothstep(0.0, 9.0, -d));
+  } else if (m == 12) {  // leaves, thick and dusty
+    N = dome(d, s, g); vec3 a = nd(p * 0.23 + seed * 9.0), b = nd(p * 0.62); N.xy -= toW(a.yz) * 0.55 + toW(b.yz) * 0.30;
+    c.rgb *= 0.58 + 0.50 * a.x + 0.20 * b.x; c.rgb = lit(c.rgb, N, 14.0, 0.10);
   } else if (m == 13) {  // sand, rippled by the wind
-    c = mix(fC0, fC1, fbm(w * 0.007)); c.rgb *= 0.975 + 0.035 * sin(w.y * 0.30 + fbm(w * 0.014) * 16.0);
-    float n = hash(floor(w * 0.5)); c.rgb += (step(0.975, n) - step(n, 0.03)) * 0.05;
-  } else if (m == 14) {  // paper dots, for panels
-    vec2 f = fract((w + vec2(0.0, floor(w.x / 14.0) * 7.0)) / 14.0) - 0.5;
-    c.rgb *= 1.0 - 0.035 * smoothstep(0.20, 0.13, length(f));
+    vec3 a = fd(w * 0.012); float r = w.y * 0.30 + a.x * 15.0; N.xy = vec2(0.0, -cos(r) * 0.20) - a.yz * 0.22 - nd(w * 0.6).yz * 0.16;
+    c = mix(fC0, fC1, a.x); c.rgb *= 0.86 + 0.18 * noise(w * 0.09 + 4.0); float n = hash(floor(w * 0.5)); c.rgb *= 1.0 + (step(0.975, n) - step(n, 0.03)) * 0.25; c.rgb = lit(c.rgb, N, 6.0, 0.0);
+  } else if (m == 14) {  // parchment; the extra value burns the edges ragged
+    vec3 a = fd(w * 0.020 + 2.0), b = nd(w * vec2(0.35, 0.55)); c.rgb *= 0.80 + 0.26 * a.x + 0.10 * b.x;
+    c.rgb = mix(c.rgb, c.rgb * vec3(0.72, 0.58, 0.42), smoothstep(0.56, 0.72, fbm(w * 0.011 + 17.0)) * 0.55);
+    c.rgb *= 1.0 + dot(-(a.yz * 0.10 + b.yz * 0.10), LAMP.xy);
+    if (fFx.w > 0.05) { float e = -d - (9.0 * fbm(w * 0.075 + 5.0) + 2.0 * b.x) * fFx.w + 1.0;   // the value is how deep the burn goes
+      c.rgb *= mix(vec3(0.38, 0.22, 0.12), vec3(1.0), smoothstep(0.0, 15.0 * fFx.w, e)); c.rgb *= smoothstep(-0.8, 2.6, e); c.a *= smoothstep(-2.6, -1.0, e); }
   } else if (m == 15) {  // rock; the extra value lets the cracks glow
-    c = mix(fC0, fC1, fbm(w * 0.018)); c.rgb *= 0.90 + 0.16 * noise(w * 0.35);
-    float k = abs(noise(w * 0.021 + 9.0) - 0.5); c.rgb *= mix(0.66, 1.0, smoothstep(0.0, 0.022, k));
+    vec3 a = fd(w * 0.026), b = fd(w * 0.115 + 8.0); c = mix(fC0, fC1, a.x);
+    vec3 cr = nd(w * 0.021 + 9.0); float k = abs(cr.x - 0.5);
+    N = dome(d, min(s * 0.7, 9.0), g); N.xy -= a.yz * 0.75 + b.yz * 0.62 + sign(cr.x - 0.5) * cr.yz * smoothstep(0.035, 0.0, k) * 0.7;
+    c.rgb *= (0.70 + 0.50 * b.x) * mix(0.42, 1.0, smoothstep(0.0, 0.022, k)); c.rgb = lit(c.rgb, N, 9.0, 0.06);
     c.rgb += fFx.w * vec3(0.95, 0.30, 0.04) * smoothstep(0.018, 0.0, k) * smoothstep(0.44, 0.62, fbm(w * 0.005 + 4.0));
-    c.rgb *= 1.0 + lit * clamp(1.0 + d / 7.0, 0.0, 1.0) * 0.35;
-  } else if (m == 16) {  // snow
-    c = mix(fC0, fC1, smoothstep(0.3, 0.7, fbm(w * 0.008))); c.rgb *= 0.985 + 0.02 * sin(w.y * 0.13 + fbm(w * 0.01) * 12.0);
-    c.rgb += step(0.988, hash(floor(w * 0.5))) * 0.10;
-  } else if (m == 17) {  // flagstones, a little mossy
+  } else if (m == 16) {  // old snow, ash blown over it
+    vec3 a = fd(w * 0.014), b = nd(w * 0.30); c = mix(fC0, fC1, smoothstep(0.3, 0.7, a.x)); N = d < 0.0 ? dome(d, min(s * 0.5, 7.0), g) : N; N.xy -= a.yz * 0.36 + b.yz * 0.16;
+    c.rgb = mix(c.rgb, c.rgb * vec3(0.60, 0.58, 0.62), smoothstep(0.52, 0.70, fbm(w * 0.030 + 13.0)) * 0.6); c.rgb = lit(c.rgb, N, 20.0, 0.10);
+  } else if (m == 17) {  // flagstones, chipped and mossy
     float row = floor(w.y / 30.0); vec2 v = vec2(w.x + mod(row, 2.0) * 21.0, w.y) / vec2(42.0, 30.0), id = floor(v), f = fract(v);
-    vec2 e = min(f, 1.0 - f) * vec2(42.0, 30.0); c = mix(fC0, fC1, hash(id)); c.rgb *= 0.93 + 0.13 * noise(w * 0.4);
-    c.rgb = mix(c.rgb, vec3(0.36, 0.52, 0.30), smoothstep(0.52, 0.72, fbm(w * 0.03 + 6.0)) * 0.55);
-    c.rgb *= mix(0.58, 1.0, smoothstep(0.6, 2.4, min(e.x, e.y)));
-  } else if (m == 18) {  // dirt with gravel
-    c = mix(fC0, fC1, fbm(w * 0.05)); c.rgb *= 0.92 + 0.14 * noise(w * 0.5);
-    c.rgb += step(0.94, hash(floor(w * 0.33))) * 0.08;
+    vec2 u = (f - 0.5) * vec2(42.0, 30.0); vec3 a = fd(w * 0.10 + hash(id) * 40.0); float e = sdBox(u, vec2(19.8, 13.8), 3.0) + a.x * 3.0 - 1.2;
+    vec2 eg = abs(u.x) - 19.8 > abs(u.y) - 13.8 ? vec2(sign(u.x), 0.0) : vec2(0.0, sign(u.y)); float k = clamp(1.0 + e / 3.0, 0.0, 1.0);
+    N.xy = eg * k * 0.95 - a.yz * 0.42 + (vec2(hash(id + 3.0), hash(id + 9.0)) - 0.5) * 0.22; c = mix(fC0, fC1, hash(id)); c.rgb *= 0.74 + 0.44 * a.x;
+    c.rgb = mix(c.rgb, vec3(0.20, 0.27, 0.13), smoothstep(0.52, 0.72, fbm(w * 0.03 + 6.0)) * 0.70); c.rgb = lit(c.rgb, N, 14.0, 0.07) * mix(1.0, 0.22, smoothstep(-0.8, 0.9, e));
+  } else if (m == 18) {  // dirt road: ruts and stones
+    vec3 a = fd(w * 0.045), b = fd(w * 0.21 + 3.0); c = mix(fC0, fC1, a.x); N.xy = -(a.yz * 0.40 + b.yz * 0.42);
+    vec2 id = floor(w / 11.0), f = w - (id + 0.5) * 11.0 - (vec2(hash(id + 7.0), hash(id + 19.0)) - 0.5) * 6.0; float r = 1.0 + 2.4 * hash(id + 2.0), l = length(f);
+    if (hash(id) > 0.60 && l < r) { N = vec3(f / r, 0.45); c.rgb *= 1.12; } else if (hash(id) > 0.60) c.rgb *= mix(0.62, 1.0, smoothstep(0.0, 1.8, length(f - 0.7) - r));
+    c.rgb *= 0.74 + 0.44 * b.x; c.rgb = lit(c.rgb, N, 8.0, 0.03);
+  } else if (m == 19) {  // the slab behind the sidebar and the menus: rough hewn, nearly black
+    vec3 a = fd(w * 0.030 + 40.0), b = fd(w * 0.095 + 11.0); c = mix(fC0, fC1, a.x); N = dome(d, 5.0, g); N.xy -= a.yz * 0.85 + b.yz * 0.80; c.rgb *= 0.62 + 0.60 * b.x; c.rgb = lit(c.rgb, N, 14.0, 0.09);
+  } else if (m == 20) {  // carved stone frame: two braided bands, a groove, then a thin gilt strip. par.y = its width
+    float W = fPar.y, v = -d; bool side = abs(p.x) - h.x > abs(p.y) - h.y; float u = side ? p.y : p.x; vec2 out2 = side ? vec2(sign(p.x), 0.0) : vec2(0.0, sign(p.y)), al = side ? vec2(0.0, 1.0) : vec2(1.0, 0.0);
+    vec3 n = fd(w * 0.16 + 3.0); float gilt = 1.6 + W * 0.10, bw = W - gilt - 1.2, mid = bw * 0.5, A = bw * 0.20, R = bw * 0.17, fr = 3.141593 / (bw * 1.25);
+    c.rgb *= 0.78; N.xy = out2 * (smoothstep(1.6, 0.0, v) - smoothstep(bw - 1.4, bw, v)) * 0.9;
+    for (int i = 0; i < 2; i++) { float ph = u * fr + (i == 0 ? 0.0 : 3.141593), cv = mid + A * sin(ph), x = (v - cv) / R; float over = cos(ph * 1.0) * (i == 0 ? 1.0 : 1.0);
+      if (abs(x) < 1.0 && (i == 0 || over > 0.0 || abs((v - mid - A * sin(u * fr)) / R) >= 1.0)) { N = vec3(-out2 * x * 0.95 - al * 0.25 * cos(ph), sqrt(1.0 - x * x * 0.9)); c.rgb = fC0.rgb * 1.22; }
+      else if (abs(x) < 1.7) c.rgb *= 0.70; }
+    c.rgb *= 0.74 + 0.46 * n.x; N.xy -= n.yz * 0.40;
+    if (v > bw && v < bw + 1.2) c.rgb *= 0.12; float gx = (v - bw - 1.2) / gilt * 2.0 - 1.0;
+    if (v >= bw + 1.2) { c.rgb = fC1.rgb * (0.75 + 0.5 * n.x); N = vec3(-out2 * clamp(gx, -1.0, 1.0) * 0.9, 0.5); N.xy -= n.yz * 0.3; }
+    c.rgb = lit(c.rgb, N, 24.0, v >= bw + 1.2 ? 0.45 : 0.08);
+  } else if (m == 21) {  // smoke: a ball of murk with holes in it
+    float r = length(q); vec3 a = fd(p * 0.075 + seed * 7.0 + vec2(0.0, T * 0.35)); c = fC0; c.rgb *= 0.65 + 0.65 * a.x + 0.35 * clamp(-dot(q, vec2(0.6, 0.7)), -0.6, 0.8); c.a *= smoothstep(1.0, 0.25, r + (a.x - 0.5) * 0.9);
+  } else if (m == 22) {  // bone; below the line at height seed it is soaked in blood
+    N = dome(d, s * 0.95, g); vec3 a = fd(p * 0.20 + 4.0), b = nd(p * 0.8); N.xy -= toW(a.yz) * 0.26 + toW(b.yz) * 0.10; bool wet = fFx.w > 0.5 && w.y > seed + sin(w.x * 0.45 + T * 2.0) * 0.6;
+    c.rgb *= 0.70 + 0.44 * a.x + 0.08 * b.x; if (wet) c.rgb = vec3(0.60, 0.05, 0.05) * (0.7 + 0.5 * a.x); c.rgb = lit(c.rgb, N, wet ? 40.0 : 12.0, wet ? 0.6 : 0.14);
+  } else if (m == 23) {  // darkness gathering at the edges
+    vec2 k = q * q; c = fC0; c.a *= smoothstep(0.45, 1.9, dot(k, k) + k.x * k.y * 1.4);
+  } else if (m == 24) {  // button: rusty bronze frame around a stone face; colors are the face and the frame
+    vec3 a = fd(w * 0.11 + 2.0), b = nd(w * 0.45); float v = -d, B = clamp(s * 0.26, 2.6, 4.6);
+    if (v < B) { float x = v / B * 2.0 - 1.0; N = vec3(-g * x * 0.9, 0.5); N = vec3(g * -x * 0.95, sqrt(max(1.0 - x * x * 0.85, 0.05))); N.xy -= a.yz * 0.35 + b.yz * 0.18; c.rgb = fC1.rgb * (0.62 + 0.62 * a.x); c.rgb = lit(c.rgb, N, 26.0, 0.42); }
+    else { N.xy = -(a.yz * 0.62 + b.yz * 0.22); c.rgb = lit(fC0.rgb * (0.60 + 0.62 * a.x), N, 14.0, 0.07) * mix(0.18, 1.0, smoothstep(0.6, 4.2, v - B)); }
+    c.a = fC0.a;
+  } else if (m == 25) {  // a niche in the wall, lined with colored cloth
+    float v = -d; vec3 a = fd(w * 0.13 + 6.0); if (v < 3.0) { N = vec3(-g * (v / 1.5 - 1.0) * 0.9, 0.5); N.xy -= a.yz * 0.5; c.rgb = lit(fC1.rgb * (0.7 + 0.6 * a.x), N, 16.0, 0.10); }
+    else { float r = length(q * vec2(0.9, 0.95) + vec2(0.0, 0.12)); c.rgb = fC0.rgb * (0.25 + 1.0 * smoothstep(1.05, 0.05, r)) * (0.82 + 0.36 * noise(w * vec2(0.9, 0.5))); c.rgb *= smoothstep(1.5, 6.0, v) * 0.85 + 0.15; }
+    c.a = fC0.a;
   }
   return c;
 }
@@ -179,9 +226,12 @@ void main() {
   vec4 c = material(m, d, vP, fHalf.xy, g);
   c.rgb = clamp(c.rgb, 0.0, 1.0);
   vec4 f = vec4(c.rgb * c.a, c.a) * cover;
-  if (fFx.x > 0.0) {
-    float oc = clamp(0.5 - (d - fFx.x) / aa, 0.0, 1.0) * (1.0 - cover) * fCo.a;
-    f += vec4(fCo.rgb * oc, oc);
+  if (fFx.x > 0.0) {  // a thin dark crevice around the shape, and the shadow it throws on whatever is behind it
+    float ow = fFx.x, oc;
+    if (t == 8) oc = clamp(0.5 - (d - ow * 0.8) / aa, 0.0, 1.0);
+    else { vec2 off = vec2(ow * 0.9, ow * 1.35), lo = vec2(off.x * fRot.x + off.y * fRot.y, -off.x * fRot.y + off.y * fRot.x);
+      oc = max(clamp(0.5 - (d - ow * 0.38) / aa, 0.0, 1.0) * 0.92, (1.0 - smoothstep(-ow * 0.8, ow * 1.7, shape(t, vP - lo, fHalf.xy, fPar))) * 0.62); }
+    oc *= (1.0 - cover) * fCo.a; f += vec4(fCo.rgb * oc, oc);
   }
   if (f.a < 0.002) discard;
   o = f;

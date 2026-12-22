@@ -135,9 +135,16 @@ A jungle band: marimba, wooden flute, brass, plucked bass, congas, shaker. All o
 
 ## Look
 
-Vector shapes drawn as signed distance fields, so it is sharp at any window size. Glossy rubber, one light from the top
-left, one dark brown outline. Grounds stay calmer than the balloons and shots, which own the saturated colors. Menus are
-parchment in wooden frames. The font, "Vine", is round strokes drawn for this game.
+Gritty 90s dark fantasy, like a prerendered model on a CD-ROM, after its neighbor Chest-nut.
+
+- Every shape is a signed distance field inflated into a lump of clay, iron, wood, bone or stone. One warm lamp at the top
+  left lights all of it, so everything belongs to the same room.
+- A second pass dithers the picture onto a fixed 128-color palette with faint scanlines. That is what ties it together.
+- Balloons keep the most saturated colors and grounds are nearly black: what you must react to is what you see first.
+  Towers stand in a little lamplight, because dark fur on dark ground disappears.
+- Menus are burnt parchment in braided stone frames with a gilt edge, buttons are stained stone in rusty bronze.
+- Your lives are a skull full of blood that drains as balloons get through.
+- The font, "Rootcarve", is drawn for this game: Roman capitals with cut serifs, small capitals instead of lowercase.
 
 ## How balance is checked
 

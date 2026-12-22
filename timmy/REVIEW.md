@@ -5,6 +5,11 @@
 **Added since:** eight special balloons, the Jellyfish and the Turtle. The two reviewers have not seen them. The author
 checked them in screenshots and with the same 108 bot games; the balance numbers below are the new ones.
 
+**Redrawn since:** the whole look is now gritty dark fantasy, with a new font. The picture findings below are about the
+old, brighter art. The rules did not change, and the bot games ended the same. The author checked the new look in
+screenshots only; what that turned up: burnt panel edges swallowed text, a seam showed in the lagoon, and towers
+disappeared into the ground.
+
 **How it was done.** Two AI reviewers worked separately from the author, changed no files, and were told to find what is
 wrong. One had the code and the rules, the other the pictures and the words. Bots then played 108 full games: 72 with
 mixed builds, 36 with a single kind of tower. The author looked through the screenshots after the fixes.

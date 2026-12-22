@@ -8,8 +8,9 @@ enum { SC_TITLE, SC_MAPS, SC_PLAY, SC_BOOK };
 static int g_scr = SC_TITLE, g_back = SC_TITLE; static bool g_pause = false, g_quitReq = false, g_fsReq = false; static float g_t = 0;
 static int g_sel = -1, g_place = -1, g_speed = 1, g_pickMap = 0, g_pickDiff = 0, g_bookTab = 0; static bool g_auto = false, g_dragging = false; static float g_msgT = 0; static std::string g_msg; static int g_sellAsk = -1; static bool g_goAsk = false;
 static int g_best[NMAPS][3] = {}; static bool g_medal[NMAPS][3] = {}; static bool g_hasSave = false; static std::string g_dir;
-static const Col CREAM = 0xFFC8ECFA, BROWN = 0xFF14284A;  // panel paper and text ink (0xAABBGGRR)
-static const int C_GO = 0x4CB030, C_BLUE = 0x2A8AE6, C_ORANGE = 0xF08A20, C_RED = 0xE0382C, C_OFF = 0x9C8460, C_MOSS = 0x2C6C30;
+static const Col CREAM = 0xFF6A9EC4, BROWN = 0xFF0A1018, FAINT = 0xFF1C3450;  // parchment, ink, faded ink (0xAABBGGRR)
+static const int C_GO = 0x3C5C24, C_BLUE = 0x2C4460, C_ORANGE = 0x7C4818, C_RED = 0x8C1C1C, C_OFF = 0x34282C, C_MOSS = 0x1C4C18;  // what the stone of a button is stained with
+static const int GILT = 0xE8D070, BLOOD = 0x9C1414;
 
 // ---------------------------------------------------------------- saving
 static void saveSettings() {
@@ -42,19 +43,21 @@ static void noteBest() { g_best[G.map][G.diff] = tmax(g_best[G.map][G.diff], G.r
 
 // ---------------------------------------------------------------- widgets
 static bool over(float x, float y, float w, float h) { return IN.mx >= x && IN.my >= y && IN.mx < x + w && IN.my < y + h; }
-static void panel(float x, float y, float w, float h, Col a = CREAM, float r = 9) {  // parchment in a wooden frame; the frame sits 4 px outside the given box
-    float cx = x + w / 2, cy = y + h / 2; boxShadow(cx + 2, cy + 6, w / 2 + 4, h / 2 + 4, r + 3, 0.4f, 6); box(cx, cy, w / 2 + 4, h / 2 + 4, r + 3, K(0xB07C40), K(0x7C5024), M_WOOD, OW); box(cx, cy, w / 2, h / 2, r, a, dark(a, 0.06f), M_DOTS, 1.3f);
+static void panel(float x, float y, float w, float h, Col a = CREAM, float out = 4) {  // burnt parchment on a slab in a braided stone frame; the frame reaches this far outside the given box
+    float cx = x + w / 2, cy = y + h / 2, hw = w / 2 + out, hh = h / 2 + out, fw = out + 4; boxShadow(cx + 3, cy + 6, hw, hh, 2, 0.6f, 7);
+    Prim& f = box(cx, cy, hw, hh, 0, rgb(0x6C5C64), rgb(0xCB9551), M_FRAME, 1.5f); f.p[1] = fw * X.k; box(cx, cy, hw - fw, hh - fw, 0, rgb(0x2B2223), rgb(0x161314), M_SLAB);
+    box(cx, cy, hw - fw, hh - fw, 0, a, dark(a, 0.10f), M_PAPER).ex = tmin(w, h) > 320 ? 1.f : 0.30f;  /* small panels need their edges for text */
 }
 static bool button(float x, float y, float w, float h, const char* s, int col, float size = 14, bool on = true) {
-    bool hv = on && over(x, y, w, h); Col c = on ? K(col) : K(0xA8A090); float dn = hv ? 1.5f : 0;
-    box(x + w / 2, y + h / 2 + 3, w / 2, h / 2, 10, dark(c, 0.5f), dark(c, 0.5f), 0, 2); box(x + w / 2, y + h / 2 + dn - 1, w / 2, h / 2 - 1, 10, light(c, hv ? 0.28f : 0.12f), c, M_PLASTIC, 0);
-    if (s && *s) text(x + w / 2, y + h / 2 - size / 2 + dn - 1, s, size, K(0xFFFFFF), 0, 1.25f, 1.8f);
+    bool hv = on && over(x, y, w, h), off = !on || col == C_OFF; Col c = rgb(on ? col : C_OFF); if (hv) c = mixc(c, rgb(0xC27638), 0.30f);
+    box(x + w / 2, y + h / 2, w / 2, h / 2, 1, c, rgb(off && !hv ? 0x5A402F : hv ? 0xD1A36D : 0x986131), M_BUTTON, 2);
+    if (s && *s) { float tw = textW(s, size, 1.1f), room = w - 20; if (tw > room) size *= room / tw; text(x + w / 2, y + h / 2 - size / 2, s, size, rgb(hv ? 0xEDF5F4 : off ? 0xA8996B : 0xDCD483), 0, 1.1f, 1.6f); }  // a long label shrinks to fit
     if (hv && IN.click) { IN.click = false; snd(SFX_CLICK); return true; } return false;
 }
-static void coin(float x, float y, float r) { ell(x, y, r, r, K(0xFFE060), K(0xF0A828), M_PLASTIC, 1.4f); text(x, y - r * 0.55f, "$", r * 1.1f, K(0x8C5810), 0, 1.2f); }
+static void coin(float x, float y, float r) { for (int i = 0; i < 4; i++) { static const float q[4][2] = {{-0.55f, 0.35f}, {0.55f, 0.42f}, {-0.1f, 0.05f}, {0.15f, -0.45f}}; ell(x + q[i][0] * r, y + q[i][1] * r, r * 0.72f, r * 0.48f, rgb(0xD3B56A), rgb(0x9A7D2D), M_METAL, 1.2f).seed = i * 0.3f; } }  // a little heap
 static void say(const std::string& s) { g_msg = s; g_msgT = 2.2f; snd(SFX_NO); }
 static bool slider(float x, float y, float w, const char* name, volatile float& v) {
-    text(x, y, name, 12, BROWN, -1, 1.15f); float bx = x + 90, bw = w - 90; box(bx + bw / 2, y + 6, bw / 2, 4, 4, K(0xC0A878), K(0xC0A878), 0, 1.5f); box(bx + bw * v / 2, y + 6, bw * v / 2, 4, 4, K(C_GO), K(C_GO)); ell(bx + bw * v, y + 6, 9, 9, K(0xFF6050), K(0xC82820), M_RUBBER, 1.8f);
+    text(x, y, name, 12, BROWN, -1, 1.15f); float bx = x + 90, bw = w - 90; box(bx + bw / 2, y + 6, bw / 2 + 2, 5, 4, rgb(0x161314), rgb(0x382A21), 0, 1.5f); if (v > 0.02f) box(bx + bw * v / 2, y + 6, bw * v / 2, 3.4f, 3, rgb(0xBC4042), rgb(0x5B2C2D), M_RUBBER); skull(bx + bw * v, y + 5, 10);
     static const void* held = 0; if (over(bx - 10, y - 8, bw + 20, 28) && IN.click) held = (const void*)&v; if (IN.up && held == (const void*)&v) { held = 0; snd(SFX_POP); saveSettings(); } if (held == (const void*)&v) v = tclamp((IN.mx - bx) / bw, 0.f, 1.f); return held == (const void*)&v;
 }
 static void playMapMusic() { const MapDef& m = MD[G.map]; music(m.tune, m.bpm, m.key, m.lead); }
@@ -62,11 +65,18 @@ static void enterGame() { g_scr = SC_PLAY; g_pause = false; g_sel = g_place = -1
 
 // ---------------------------------------------------------------- title, map picker, handbook
 static void bgJungle() {
-    box(640, 360, 640, 360, 0, K(0x58C4F0), K(0xD8F4E0)); glow(980, 120, 420, K(0xFFF8D0, 0.7f));
-    for (int i = 0; i < 4; i++) { float x = fmodf(i * 390.f + g_t * (5 + i), 1500) - 110, y = 90 + (i * 83 % 170); for (int k = 0; k < 4; k++) ell(x + k * 36, y - (k == 1 || k == 2 ? 14 : 0), 34, 24, K(0xFFFFFF, 0.8f), K(0xF0FAFF, 0.8f)); }
-    for (int i = 0; i < 9; i++) ell(i * 165.f - 20, 500 + (i * 71 % 60), 135, 130, K(0x8CD0A0), K(0x60B080)); for (int i = 0; i < 9; i++) ell(i * 170.f + 10, 590 + (i * 47 % 50), 130, 130, K(0x58B050), K(0x348838), M_LEAF);
-    ell(640, 900, 1150, 420, K(0x6CC040), K(0x88D050), M_GRASS, 2);
-    for (int sd = -1; sd <= 1; sd += 2) for (int i = 0; i < 7; i++) { Push p(at(640 + sd * 640, i < 4 ? 0.f : 720.f, 0)); float an = i < 4 ? 0.12f + i * 0.42f : -0.2f - (i - 4) * 0.42f; an += sinf(g_t * 0.7f + i) * 0.03f; Push q(at(0, 0, sd > 0 ? PI - an : an)); ell(110, 0, 120, 30, K(i & 1 ? 0x44A034 : 0x2C8030), K(i & 1 ? 0x2C7428 : 0x1C5C24), M_LEAF, 2.2f); line(10, 0, 215, 0, 2.4f, K(0x90D868, 0.7f)); }
+    // a swamp at night: fire somewhere behind the ruins, smoke across the sky, nothing moving but the leaves
+    box(640, 360, 640, 360, 0, rgb(0x0A0A12), rgb(0x4B2A2A)); glow(640, 520, 760, rgb(0x986131, 0.55f)); glow(640, 540, 380, rgb(0xC27638, 0.45f));
+    for (int i = 0; i < 9; i++) { float x = fmodf(i * 211.f + g_t * (4 + i % 3 * 2), 1700) - 200, y = 60 + (i * 97 % 260); Prim& p = put(S_ELL, M_SMOKE, x, y, 260, 90, rgb(i & 1 ? 0x362A30 : 0x4B3B40, 0.55f), 0); p.seed = i * 0.61f; }
+    for (int i = 0; i < 8; i++) { float x = i * 178.f + 10, h = 60.f + (i * 67 % 90); box(x, 500 - h * 0.4f, 34 + i % 3 * 9, h + 40, 3, rgb(0x2B2223), rgb(0x161314), M_ROCK, 2); if (i % 2 == 0) for (int k = -1; k <= 1; k++) box(x + k * 26.f, 500 - h * 1.4f - 44, 8, 12, 1, rgb(0x2B2223), rgb(0x161314), M_ROCK); }  // broken towers
+    for (int i = 0; i < 9; i++) ell(i * 170.f + 10, 612 + (i * 47 % 50), 130, 130, rgb(0x283C3D), rgb(0x161314), M_LEAF);
+    ell(640, 900, 1150, 420, K(0x4C6034), K(0x5C6C3C), M_GRASS, 2);
+    for (int sd = -1; sd <= 1; sd += 2) for (int i = 0; i < 7; i++) { Push p(at(640 + sd * 640, i < 4 ? 0.f : 720.f, 0)); float an = i < 4 ? 0.12f + i * 0.42f : -0.2f - (i - 4) * 0.42f; an += sinf(g_t * 0.7f + i) * 0.03f; Push q(at(0, 0, sd > 0 ? PI - an : an)); ell(110, 0, 120, 30, rgb(i & 1 ? 0x445D3E : 0x324B38), rgb(i & 1 ? 0x2B561D : 0x0C2E0E), M_LEAF, 2.2f); line(10, 0, 215, 0, 2.4f, rgb(0x576E44, 0.8f)); }
+    for (int i = 0; i < 26; i++) { float t = fmodf(g_t * (0.05f + i % 4 * 0.012f) + i * 0.137f, 1.f); glow(fmodf(i * 331.3f, 1280) + sinf(t * 9 + i) * 26, 720 - t * 620, 5, rgb(0xCB9551, 0.9f * sinf(t * PI))); }
+}
+static void bgWall() {  // behind the map picker and the handbook
+    box(640, 360, 640, 360, 0, rgb(0x4B3B40), rgb(0x362A30), M_SLAB); for (int i = -1; i <= 1; i += 2) { glow(640 + i * 640.f, 360, 460 + sinf(g_t * 7 + i) * 8, rgb(0x986131, 0.40f)); }
+    box(640, 360, 640, 360, 0, rgb(0x05040A, 0.8f), 0, M_VIGN);
 }
 static void screenTitle() {
     bgJungle(); music(4, 138, 0, 1);
@@ -74,7 +84,8 @@ static void screenTitle() {
     { Push p(at(640, 500, 0, 2.4f)); drawCamp(0, 0, 1, g_t, 0); }
     static const int row[9][3] = {{T_SAP, 455, 478}, {T_SNOW, 825, 478}, {T_MAGE, 318, 482}, {T_RANG, 950, 505}, {T_DART, 435, 602}, {T_SNIPER, 845, 602}, {T_CANNON, 318, 628}, {T_TITAN, 975, 628}, {T_HERO, 640, 642}};  // back row first
     for (int i = 0; i < 9; i++) { Push p(at((float)row[i][1], (float)row[i][2], 0, row[i][0] == T_TITAN ? 1.8f : 2.15f)); drawTower(row[i][0], i % 3, (i + 1) % 3, -PI / 2 + sinf(g_t * 0.8f + i) * 0.22f, 0, g_t, 5, (float)i, true); }
-    text(645, 84, "POP TROOP", 108, K(0x3C2010), 0, 1.65f, 12, 0, 0.6f + g_t); text(640, 76, "POP TROOP", 108, K(0xFFF070), 0, 1.65f, 6, K(0xF88818), 0.6f + g_t); text(640, 226, "Pop every balloon before it reaches the camp.", 19, K(0xFFFFFF), 0, 1.25f, 2.6f);
+    glow(640, 130, 520, rgb(0x05040A, 0.75f)); text(646, 86, "POP TROOP", 104, INK, 0, 2.0f, 9); text(640, 76, "POP TROOP", 104, rgb(0xDCD483), 0, 2.0f, 5, rgb(0x986131), 0, M_METAL); text(640, 226, "Pop every balloon before it reaches the camp.", 18, rgb(0xCBAD91), 0, 1.15f, 2.4f);
+    for (int sd = -1; sd <= 1; sd += 2) skull(640 + sd * 560.f, 128, 38);
     if (g_hasSave) { if (button(500, 274, 280, 52, "Continue", C_GO, 20)) { if (loadGame()) enterGame(); else { dropSave(); say("That save could not be read"); } } }
     else if (button(500, 274, 280, 52, "Play", C_GO, 20)) g_scr = SC_MAPS;
     if (g_hasSave && button(64, 274, 200, 44, "New game", C_BLUE, 15)) g_scr = SC_MAPS;
@@ -83,15 +94,15 @@ static void screenTitle() {
     panel(20, 624, 244, 80); slider(36, 640, 208, "Sound", g_volSfx); slider(36, 672, 208, "Music", g_volMus);
 }
 static void screenMaps() {
-    bgJungle(); text(640, 26, "Pick a map", 32, K(0xFFFFFF), 0, 1.4f, 3); if (button(24, 22, 110, 38, "Back", C_ORANGE, 14) || IN.key[VK_ESCAPE]) { g_scr = SC_TITLE; g_goAsk = false; return; }
+    bgWall(); text(640, 24, "Pick a map", 32, rgb(0xDCD483), 0, 1.4f, 3, rgb(0xC27638), 0, M_METAL); if (button(24, 22, 110, 38, "Back", C_ORANGE, 14) || IN.key[VK_ESCAPE]) { g_scr = SC_TITLE; g_goAsk = false; return; }
     Game keep; std::swap(keep, G);
     for (int i = 0; i < NMAPS; i++) {
-        float x = 70 + (i % 3) * 388.f, y = 82 + (i / 3) * 262.f, w = 364, h = 250; bool hv = over(x, y, w, h), on = g_pickMap == i; Col pc = on ? K(0xFFE488) : hv ? K(0xFFFBEC) : CREAM; panel(x, y, w, h, pc);
+        float x = 70 + (i % 3) * 388.f, y = 82 + (i / 3) * 262.f, w = 364, h = 250; bool hv = over(x, y, w, h), on = g_pickMap == i; Col pc = on ? rgb(0xD8B868) : hv ? rgb(0xD0B080) : rgb(0xA88C60); if (on) glow(x + w / 2, y + h / 2, 300, rgb(0xD3B56A, 0.6f)); panel(x, y, w, h, pc);
         G.map = i; G.lives = G.livesMax = 100; buildPaths(); { Push p(at(x + 44, y + 10, 0, 0.276f)); g_thumb = true; drawMapGround(g_t); g_thumb = false; drawCamp(MD[i].baseX, MD[i].baseY, 1, g_t, 0); drawMapOver(); }
-        { box(x + 23.5f, y + 110, 20.5f, 104, 8, pc, pc, M_DOTS); box(x + 338, y + 110, 18, 104, 8, pc, pc, M_DOTS); box(x + 182, y + 6, 160, 4, 3, pc, pc, M_DOTS); box(x + 182, y + 212, 160, 3, 1, pc, pc, M_DOTS); }  // the path starts outside the picture: tuck the ends away
-        box(x + 182, y + 109.4f, 138, 99.4f, 4, K(0, 0), K(0, 0), 0, 2);
-        text(x + 14, y + 217, MD[i].name, 15, BROWN, -1, 1.3f); static const int gc[] = {0x2E8820, 0x2E8820, 0xB06808, 0xC84818, 0xC02020, 0xC02020}; text(x + w - 14, y + 218, MD[i].grade, 12, K(gc[i]), 1, 1.3f);
-        for (int d = 0; d < 3; d++) { float sx = x + w - 20, sy = y + 24 + d * 24; if (g_medal[i][d]) star(sx, sy, 10, 5, 2.6f, K(d == 0 ? 0xD89058 : d == 1 ? 0xD8E0F0 : 0xFFD040), K(d == 0 ? 0xA86030 : d == 1 ? 0x98A4C0 : 0xF0A020), M_PLASTIC, 1.5f); else { ring(sx, sy, 9, 1.6f, K(0x9C8460)); text(sx, sy - 4, d == 0 ? "E" : d == 1 ? "N" : "H", 8, K(0x6C5434), 0, 1.2f); } }
+        { box(x + 26.5f, y + 109.4f, 17.5f, 99.4f, 0, pc, pc, M_PAPER); box(x + 337.5f, y + 109.4f, 17.5f, 99.4f, 0, pc, pc, M_PAPER); }  // the path starts outside the picture: tuck the ends away
+        for (int k = -1; k <= 1; k += 2) { box(x + 182 + k * 139.5f, y + 109.4f, 2, 101, 0, INK, INK); box(x + 182, y + 109.4f + k * 100.5f, 141, 2, 0, INK, INK); }
+        text(x + 14, y + 217, MD[i].name, 15, BROWN, -1, 1.3f); static const int gc[] = {0x1C4C18, 0x1C4C18, 0x6C3808, 0x7C2408, 0x8C0C0C, 0x8C0C0C}; text(x + w - 14, y + 218, MD[i].grade, 12, K(gc[i]), 1, 1.3f);
+        for (int d = 0; d < 3; d++) { float sx = x + w - 20, sy = y + 24 + d * 24; if (g_medal[i][d]) star(sx, sy, 10, 5, 2.6f, K(d == 0 ? 0xD89058 : d == 1 ? 0xD8E0F0 : 0xFFD040), K(d == 0 ? 0xA86030 : d == 1 ? 0x98A4C0 : 0xF0A020), M_PLASTIC, 1.5f); else { ring(sx, sy, 9, 1.6f, FAINT); text(sx, sy - 4, d == 0 ? "E" : d == 1 ? "N" : "H", 8, FAINT, 0, 1.2f); } }
         if (hv && IN.click) { IN.click = false; g_pickMap = i; g_goAsk = false; snd(SFX_CLICK); }
     }
     std::swap(keep, G);
@@ -102,9 +113,9 @@ static void screenMaps() {
     if (button(1030, 636, 160, 54, g_goAsk ? "Sure?" : "Go!", g_goAsk ? C_RED : C_GO, 22) || IN.key[VK_RETURN]) { if (g_hasSave && !g_goAsk) g_goAsk = true; else { g_goAsk = false; startGame(g_pickMap, g_pickDiff); enterGame(); saveGame(); } }
 }
 static void screenBook() {
-    bgJungle(); if (button(24, 22, 110, 38, "Back", C_ORANGE, 14) || IN.key[VK_ESCAPE]) { g_scr = g_back; return; }
+    bgWall(); if (button(24, 22, 110, 38, "Back", C_ORANGE, 14) || IN.key[VK_ESCAPE]) { g_scr = g_back; return; }
     static const char* tabs[] = {"Balloons", "Special balloons", "Blimps and bosses", "Towers", "How to play"}; for (int i = 0; i < 5; i++) if (button(160 + i * 218.f, 22, 208, 38, tabs[i], g_bookTab == i ? C_GO : C_OFF, 13)) g_bookTab = i;
-    panel(40, 78, 1200, 620);
+    panel(40, 78, 1200, 620, CREAM, 12);
     if (g_bookTab == 0) {
         for (int i = 0; i < 10; i++) { float x = 66 + (i % 2) * 590.f, y = 96 + (i / 2) * 92.f; { Push p(at(x + 34, y + 38, 0, i >= B_STRIPED ? 1.55f : 1.75f)); drawBalloon(i, 0, BD[i].r, (float)i, g_t); } text(x + 92, y + 8, BD[i].name, 15, BROWN, -1, 1.3f); textBox(x + 92, y + 32, 460, BD[i].note, 11, BROWN); }
         static const char* mn[] = {"Camo", "Regrow", "Armored"}; static const char* md[] = {"Only towers with camo sight aim at it. Look for goggles, scopes and lamps, or a Drum Kit with a spotlight.", "Heart-shaped. Grows its layers back if you leave it alone.", "Metal, clay and blimps with steel bands have double health."};
@@ -117,7 +128,7 @@ static void screenBook() {
         for (int i = 0; i < T_COUNT; i++) { float x = 60 + (i % 3) * 392.f, y = 92 + (i / 3) * 120.f; { Push p(at(x + 40, y + 48, 0, i == T_TITAN ? 1.3f : 1.6f)); drawTower(i, 0, 0, -PI / 2, 0, g_t, 1, 0, true); if (i == T_PLANE) drawPlane(0, 0, -PI / 2, g_t); } text(x + 86, y + 6, TD[i].name, 14, BROWN, -1, 1.3f); text(x + 372, y + 7, money(TD[i].cost).c_str(), 11, K(0x945C08), 1, 1.2f); float h = textBox(x + 86, y + 28, 290, TD[i].desc, 10.5f, BROWN); textBox(x + 86, y + 30 + h, 290, TD[i].tip, 10.5f, K(C_MOSS)); }
     } else {
         static const char* L[] = {"Balloons follow the path to the camp. Every layer that gets there costs a life, at most 20 for a balloon and 50 for a blimp.", "Click a tower in the sidebar, then click the map. Right click cancels. Hold Shift to place several.", "Click a placed tower to upgrade it, sell it, or change what it aims at. Each tower has two paths: both go to 2, only one goes past it.", "Sharp things bounce off metal. Blasts do nothing to black. Fire does nothing to white. Camo balloons need a tower with camo sight.", "If you hear a dry tink and see a white spark, that shot did nothing.", "Blimps are the big ones with a health bar. Some upgrades hit them extra hard. A boss comes every 15 rounds.", "Money: one dollar for every layer popped (less after round 45), plus a bonus after each round.", "Captain Marmo levels up without cash. From level 3 she has Horn Blast, from level 6 Rally.", "The game saves between rounds.",
-                                  "Keys: Space starts the round and changes speed. Letters pick a tower. Comma and period buy upgrades. Tab changes aim. Backspace sells. 1 and 2 are the captain's abilities. Esc pauses. F11 is fullscreen."}; float y = 104; for (auto s : L) { ell(76, y + 7, 5, 5, K(0xFF6050), K(0xC82820), M_RUBBER, 1.2f); y += textBox(96, y, 1100, s, 14, BROWN, 1.8f, 1.1f) + 11; }
+                                  "Keys: Space starts the round and changes speed. Letters pick a tower. Comma and period buy upgrades. Tab changes aim. Backspace sells. 1 and 2 are the captain's abilities. Esc pauses. F11 is fullscreen."}; float y = 104; for (auto s : L) { skull(76, y + 6, 8); y += textBox(96, y, 1100, s, 14, BROWN, 1.8f, 1.1f) + 11; }
         // what stops what, in pictures
         static const char* W[] = {"Sharp and cold", "Blasts", "Fire", "Towers without camo sight"}; static const int wb[] = {B_METAL, B_BLACK, B_WHITE, B_GREEN}; box(640, 578, 574, 1, 1, K(0xC8B484), K(0xC8B484)); text(76, 592, "Balloons that shrug things off", 14, BROWN, -1, 1.3f);
         for (int i = 0; i < 4; i++) { float x = 76 + i * 270.f; { Push p(at(x + 24, 648, 0, 1.4f)); drawBalloon(wb[i], i == 3 ? MOD_CAMO : 0, BD[wb[i]].r, (float)i, g_t); } text(x + 58, 634, W[i], 12, BROWN, -1, 1.25f); text(x + 58, 654, i == 3 ? "can't aim at camo" : fmt("do nothing to %s", i == 0 ? "metal" : i == 1 ? "black" : "white").c_str(), 11, K(0xB02818), -1, 1.15f); }
@@ -127,7 +138,7 @@ static void screenBook() {
 // ---------------------------------------------------------------- playing
 static void tooltip(int ty) {
     float w = 290, x = 700, y = tclamp(IN.my - 60, 60.f, 500.f), h0 = textBox(x + 14, y, w - 28, TD[ty].desc, 11, BROWN) + textBox(x + 14, y, w - 28, TD[ty].tip, 11, BROWN); panel(x, y, w, h0 + 56);  // measured first, then the panel covers it
-    text(x + 14, y + 12, TD[ty].name, 15, BROWN, -1, 1.3f); text(x + w - 14, y + 13, fmt("key %c", TD[ty].key).c_str(), 10, K(0x80603C), 1, 1.1f);
+    text(x + 14, y + 12, TD[ty].name, 15, BROWN, -1, 1.3f); text(x + w - 14, y + 13, fmt("key %c", TD[ty].key).c_str(), 10, FAINT, 1, 1.1f);
     float h = textBox(x + 14, y + 38, w - 28, TD[ty].desc, 11, BROWN); textBox(x + 14, y + 44 + h, w - 28, TD[ty].tip, 11, K(C_MOSS));
 }
 static float cheapest() { for (auto& t : G.tw) if (t.alive && t.type == T_DRUMS && lvl(t, 1, 2)) return 0.88f; return 1; }  // a Merch Table somewhere on the map
@@ -135,9 +146,9 @@ static void sideShop() {
     int tip = -1; float deal = cheapest();
     for (int i = 0; i < T_COUNT; i++) {
         float x = 1010 + (i % 3) * 88.f, y = 92 + (i / 3) * 91.f, w = 84, h = 87; int c = (int)(TD[i].cost * DD[G.diff].cost / 5 + 0.5f) * 5; bool gone = i == T_HERO && hero(), can = G.cash >= c * deal && !gone, wet = i == T_BOAT && MD[G.map].water.empty(); if (wet) can = false; bool hv = over(x, y, w, h);
-        box(x + w / 2, y + h / 2, w / 2, h / 2, 9, g_place == i ? K(0xFFE880) : can ? K(0xFFF4D0) : K(0xB0A488), g_place == i ? K(0xF8C030) : can ? K(0xE8CC90) : K(0x988C70), M_FLAT, hv ? 2.6f : 1.6f);
-        { Push p(at(x + w / 2, y + 36, 0, i == T_TITAN ? 0.95f : 1.25f, can ? 1 : 0.8f)); drawTower(i, 0, 0, -PI / 2, 0, hv ? g_t : 0.4f, 1, 0, true); if (i == T_PLANE) drawPlane(0, 0, -PI / 2, g_t); }
-        text(x + w / 2, y + 70, gone ? "placed" : wet ? "no water" : money(c).c_str(), 11, can ? K(0x7C4808) : K(0x3C2C18), 0, 1.25f); text(x + 6, y + 6, std::string(1, TD[i].key).c_str(), 10, K(can ? 0x80603C : 0x4C3C24), -1, 1.15f);
+        static const int cloth[] = {0x6D3E70, 0x497D2D, 0x314780, 0x8C3638, 0x7E652A}; box(x + w / 2, y + h / 2, w / 2, h / 2, 1, g_place == i ? rgb(0xD3B56A) : can ? rgb(cloth[i % 5]) : rgb(0x30282C), rgb(hv || g_place == i ? 0xCB9551 : 0x614C4F), M_NICHE, 1.6f);
+        { Push p(at(x + w / 2, y + 36, 0, i == T_TITAN ? 0.95f : 1.25f, can ? 1 : 0.45f)); drawTower(i, 0, 0, -PI / 2, 0, hv ? g_t : 0.4f, 1, 0, true); if (i == T_PLANE) drawPlane(0, 0, -PI / 2, g_t); }
+        text(x + w / 2, y + 70, gone ? "placed" : wet ? "no water" : money(c).c_str(), 11, rgb(can ? 0xDCD483 : 0x8B6D4C), 0, 1.2f, 1.8f); text(x + 7, y + 7, std::string(1, TD[i].key).c_str(), 9, rgb(can ? 0xAF9280 : 0x765D5F), -1, 1.1f, 1.4f);
         if (hv) { tip = i; if (IN.click) { IN.click = false; if (gone) say("There is only one captain"); else if (wet) say("No water on this map"); else if (!can) say("Not enough money yet"); else { g_place = i; g_dragging = true; snd(SFX_CLICK); } } }
     }
     if (tip >= 0) tooltip(tip);
@@ -148,13 +159,13 @@ static void sideTower() {
     float y = 170; static const char* tg[] = {"First", "Last", "Close", "Strong"}; bool aims = !(t.type == T_FRUIT || t.type == T_DRUMS || t.type == T_SNOW || t.type == T_TACK || t.type == T_MILL || t.type == T_PLANE || (t.type == T_RANG && t.up[0] >= 3));
     if (aims) { for (int i = 0; i < 4; i++) if (button(1018 + i * 62.f, y, 58, 26, tg[i], t.tgt == i ? C_ORANGE : C_OFF, 10)) t.tgt = i; if (IN.key[VK_TAB]) { t.tgt = (t.tgt + 1) & 3; snd(SFX_CLICK); } } y += 36;
     if (t.type == T_HERO) {
-        text(1022, y, fmt("Level %d", t.lv).c_str(), 18, BROWN, -1, 1.3f); y += 30; if (t.lv < 10) { float lo = (float)levelNeed(t.lv - 1), hi = (float)levelNeed(t.lv), f = tclamp((t.xp - lo) / (hi - lo), 0.f, 1.f); box(1140, y + 5, 118, 6, 5, K(0xC0A878), K(0xC0A878), 0, 1.5f); if (f > 0) box(1022 + 118 * f, y + 5, 118 * f, 6, 5, K(0xFFD040), K(0xF0A020)); y += 24; }
-        for (int i = tmax(1, t.lv - 2); i <= tmin(10, t.lv + 3); i++) { text(1022, y, fmt("%d", i).c_str(), 11, i <= t.lv ? K(0x2E8820) : K(0x846C48), -1, 1.3f); y += textBox(1046, y, 214, HERO_LV[i], 10.5f, i <= t.lv ? BROWN : K(0x74603C)) + 6; }
+        text(1022, y, fmt("Level %d", t.lv).c_str(), 18, BROWN, -1, 1.3f); y += 30; if (t.lv < 10) { float lo = (float)levelNeed(t.lv - 1), hi = (float)levelNeed(t.lv), f = tclamp((t.xp - lo) / (hi - lo), 0.f, 1.f); box(1140, y + 5, 118, 6, 5, rgb(0x161314), rgb(0x382A21), 0, 1.5f); if (f > 0.03f) box(1022 + 118 * f, y + 5, 118 * f, 4.6f, 4, rgb(0xDCD483), rgb(0x986131), M_RUBBER); y += 24; }
+        for (int i = tmax(1, t.lv - 2); i <= tmin(10, t.lv + 3); i++) { text(1022, y, fmt("%d", i).c_str(), 11, i <= t.lv ? K(C_MOSS) : FAINT, -1, 1.3f); y += textBox(1046, y, 214, HERO_LV[i], 10.5f, i <= t.lv ? BROWN : FAINT) + 6; }
     } else for (int p = 0; p < 2; p++) {
         float x = 1018, w = 244, h = 128; bool okp = upAllowed(t, p), maxed = t.up[p] >= 4; int c = okp ? upCost(t, p) : 0; bool can = okp && G.cash >= c, hv = over(x, y, w, h);
-        box(x + w / 2, y + h / 2, w / 2, h / 2, 9, can ? K(hv ? 0xE4FFC8 : 0xD0F4A8) : K(0xDCCCA4), can ? K(0xA4D870) : K(0xC8B484), 0, hv && can ? 2.6f : 1.6f); text(x + 10, y + 9, d.path[p], 10, K(0x6C5030), -1, 1.15f); box(x + w - 18, y + 16, 9.5f, 9, 3, K(0xFFFFFF), K(0xE4DCC8), 0, 1.3f); text(x + w - 18, y, p ? "." : ",", 18, BROWN, 0, 1.8f);  // a little keycap
-        for (int i = 0; i < 4; i++) ell(x + 116 + i * 16.f, y + 14, 5, 5, i < t.up[p] ? K(0xFFD840) : K(0xFFFFFF, 0.7f), i < t.up[p] ? K(0xF0A020) : K(0xFFFFFF, 0.7f), 0, 1.3f);
-        if (okp) { const Up& u = d.up[p][t.up[p]]; text(x + 10, y + 30, u.name, 13, BROWN, -1, 1.25f); textBox(x + 10, y + 51, w - 20, u.desc, 10.5f, BROWN, 1.65f); text(x + w - 10, y + h - 20, money(c).c_str(), 14, can ? K(0x1C6410) : K(0xA83020), 1, 1.3f); }
+        box(x + w / 2, y + h / 2, w / 2, h / 2, 2, rgb(hv && can ? 0xCB9551 : can ? 0x7C573C : 0x5A402F), rgb(can ? 0x986131 : 0x453624), M_PLASTIC, 1.6f); Col pp = can ? rgb(hv ? 0xE0C088 : 0xC8A468) : rgb(0x8C7050); box(x + w / 2, y + h / 2, w / 2 - 3, h / 2 - 3, 0, pp, dark(pp, 0.1f), M_PAPER); text(x + 10, y + 9, d.path[p], 10, FAINT, -1, 1.15f); box(x + w - 18, y + 16, 9.5f, 9, 3, rgb(0xEBBECF), rgb(0xA8996B), M_BONE, 1.3f); text(x + w - 18, y, p ? "." : ",", 18, BROWN, 0, 1.8f);  // a little keycap
+        for (int i = 0; i < 4; i++) ell(x + 150 + i * 14.f, y + 14, 5, 5, rgb(i < t.up[p] ? 0xE04040 : 0x382A21), rgb(i < t.up[p] ? 0x8C1418 : 0x161314), i < t.up[p] ? M_RUBBER : M_FLAT, 1.3f);
+        if (okp) { const Up& u = d.up[p][t.up[p]]; text(x + 10, y + 30, u.name, 13, BROWN, -1, 1.25f); textBox(x + 10, y + 51, w - 20, u.desc, 10.5f, BROWN, 1.65f); text(x + w - 10, y + h - 20, money(c).c_str(), 14, rgb(can ? 0x0C3C0C : 0x7C1010), 1, 1.3f); }
         else { text(x + 10, y + 34, maxed ? d.up[p][3].name : "Closed", 13, BROWN, -1, 1.25f); textBox(x + 10, y + 56, w - 20, maxed ? "Finished. Nothing left to add." : "Only one path can go past the second upgrade.", 10.5f, BROWN, 1.65f); }
         bool k = IN.key[p ? VK_OEM_PERIOD : VK_OEM_COMMA]; if ((hv && IN.click) || k) { IN.click = false; if (okp && !buyUp(g_sel, p)) say("Not enough money yet"); else if (!okp) snd(SFX_NO); } y += h + 8;
     }
@@ -164,9 +175,9 @@ static void sideTower() {
 }
 static void abilityBtn(float x, const char* name, int need, float cd, float full, int col, int key) {
     // sits in the sidebar: over the map it hid the path on two maps and blocked placing
-    Tower* t = hero(); if (!t) return; bool have = t->lv >= need, ready = have && cd <= 0; const float y = 661, w = 126, h = 34; bool hv = over(x, y, w, h); Col c = have ? K(col) : K(0xA8A090);
-    box(x + w / 2, y + h / 2 + 3, w / 2, h / 2, 10, dark(c, 0.5f), dark(c, 0.5f), 0, 2); box(x + w / 2, y + h / 2 - 1, w / 2, h / 2 - 1, 10, light(c, hv && ready ? 0.28f : 0.12f), c, M_PLASTIC);
-    if (have && cd > 0) { float f = tclamp(cd / full, 0.05f, 1.f); box(x + w - w * f / 2, y + h / 2 - 1, w * f / 2, h / 2 - 1, 10, K(0x101810, 0.5f), K(0x101810, 0.5f)); }
+    Tower* t = hero(); if (!t) return; bool have = t->lv >= need, ready = have && cd <= 0; const float y = 661, w = 126, h = 34; bool hv = over(x, y, w, h); Col c = rgb(have ? col : C_OFF); if (hv && ready) c = mixc(c, rgb(0xC27638), 0.3f);
+    box(x + w / 2, y + h / 2, w / 2, h / 2, 1, c, rgb(ready ? 0xC27638 : 0x5A402F), M_BUTTON, 2);
+    if (have && cd > 0) { float f = tclamp(cd / full, 0.05f, 1.f); box(x + w - w * f / 2, y + h / 2, w * f / 2, h / 2, 1, K(0x101810, 0.5f), K(0x101810, 0.5f)); }
     { Push p(at(x + 17, y + h / 2 - 1, 0, 0.6f)); if (key == 1) { trap(-3, 0, 9, 11, 0.35f, K(0xFFFFFF), K(0xFFE8C0), 0, 1.6f, PI / 2); for (int i = 0; i < 2; i++) ring(8, 0, 10.f + i * 7, 3, K(0xFFFFFF), 0.7f, 0, 1.2f); } else { line(-8, 16, -8, -16, 3.4f, K(0xFFFFFF), 0, 1.4f); box(4, -9, 11, 7, 1, K(0xFFFFFF), K(0xFFF0C0), 0, 1.6f); star(4, -9, 5, 5, 2.6f, K(C_ORANGE), K(C_ORANGE)); } }
     text(x + 76, y + h / 2 - 6, !have ? fmt("Level %d", need).c_str() : cd > 0 ? fmt("%d s", (int)ceilf(cd)).c_str() : name, 10.5f, K(0xFFFFFF), 0, 1.2f, 1.5f);
     if ((hv && IN.click) || IN.key['0' + key]) { if (hv) IN.click = false; if (!have) say(fmt("Captain Marmo learns this at level %d", need)); else if (!(key == 1 ? useCry() : useRally())) say(cd > 0 ? "Not ready yet" : "Start a round first"); }
@@ -189,16 +200,16 @@ static void screenPlay(float dt) {
     // top strip over the map
     if (boss) { float f = boss->hp / boss->maxHp; text(500, 9, BD[boss->type].name, 16, K(0xFFFFFF), 0, 1.35f, 2); box(500, 44, 200, 8, 6, INK, INK, 0, 2.2f); box(500 - 198 * (1 - f), 44, 198 * f, 6, 4, K(0xFF7050), K(0xC82018), M_PLASTIC); for (int i = 1; i < 4; i++) line(300 + i * 100.f, 38, 300 + i * 100.f, 50, 2, K(0xFFFFFF, 0.8f)); }
     const char* hint = 0; if (G.active && G.bannerT > 0 && G.round <= 60) hint = RD[G.round - 1].hint; else if (!G.active && !G.over && G.round < 60) hint = RD[G.round].hint;
-    if (hint && !boss) { std::string h = G.round == 0 && G.tw.empty() ? g_place >= 0 ? "Now click beside the path. Right click cancels." : "Click a tower on the right, then click the map." : G.round == 0 ? "Press Start when you are ready." : G.active ? hint : fmt("Next: %s", hint); float w = textW(h.c_str(), 13, 1.15f) / 2 + 18; float a = G.active ? tmin(1.f, G.bannerT) : 1; Push p(at(500, 0, 0, 1, a)); box(0, 28, w, 16, 8, K(0xFFF4D0), K(0xE8CC90), 0, 2); text(0, 21, h.c_str(), 13, BROWN, 0, 1.15f); }
+    if (hint && !boss) { std::string h = G.round == 0 && G.tw.empty() ? g_place >= 0 ? "Now click beside the path. Right click cancels." : "Click a tower on the right, then click the map." : G.round == 0 ? "Press Start when you are ready." : G.active ? hint : fmt("Next: %s", hint); float w = textW(h.c_str(), 13, 1.15f) / 2 + 18; float a = G.active ? tmin(1.f, G.bannerT) : 1; Push p(at(500, 0, 0, 1, a)); box(0, 28, w + 6, 19, 1, fade(rgb(0x2B2223), a), fade(rgb(0x765D5F), a), M_BUTTON, 2); text(0, 21, h.c_str(), 13, rgb(0xCBAD91), 0, 1.1f, 1.4f); }
     // sidebar
-    box(1140, 360, 140, 360, 0, K(0x9C6A38), K(0x70461E), M_WOOD); box(1001, 360, 2, 360, 0, INK, INK);
-    panel(1008, 6, 264, 78); { Push p(at(1032, 28)); put(S_HEART, M_RUBBER, 0, 1 + (G.leakT > 0 ? sinf(g_t * 60) * 2 : 0), 14, 13, K(0xFF5048), K(0xB81820), OW); } text(1056, 20, fmt("%d", G.lives).c_str(), 17, G.leakT > 0 ? K(0xD01818) : BROWN, -1, 1.35f); coin(1032, 62, 11); text(1056, 53, money(G.cash).c_str(), 17, K(0x7C4808), -1, 1.35f);
-    text(1262, 18, "Round", 11, K(0x80603C), 1, 1.15f); text(1262, 36, G.round > finalRound() ? fmt("%d", G.round).c_str() : fmt("%d/%d", G.round, finalRound()).c_str(), 17, BROWN, 1, 1.35f); if (!G.active && G.lastIncome > 0) text(1262, 62, fmt("+%s", money(G.lastIncome).c_str()).c_str(), 11, K(0x2E8820), 1, 1.2f);
+    box(1140, 360, 140, 360, 0, rgb(0x5C4A50), rgb(0x3A2E34), M_SLAB); box(1001, 360, 2, 360, 0, INK, INK);
+    panel(1008, 6, 264, 78); skull(1032 + (G.leakT > 0 ? sinf(g_t * 60) * 2 : 0), 28, 16, (float)G.lives / tmax(1, G.livesMax)); text(1056, 20, fmt("%d", G.lives).c_str(), 17, G.leakT > 0 ? rgb(BLOOD) : BROWN, -1, 1.35f); coin(1032, 62, 12); text(1056, 53, money(G.cash).c_str(), 17, rgb(0x4C2808), -1, 1.35f);
+    text(1262, 18, "Round", 11, FAINT, 1, 1.15f); text(1262, 36, G.round > finalRound() ? fmt("%d", G.round).c_str() : fmt("%d/%d", G.round, finalRound()).c_str(), 17, BROWN, 1, 1.35f); if (!G.active && G.lastIncome > 0) text(1262, 62, fmt("+%s", money(G.lastIncome).c_str()).c_str(), 11, K(C_MOSS), 1, 1.2f);
     if (frozen) { Input old = IN; IN.click = false; IN.mx = -99; memset(IN.key, 0, sizeof IN.key); if (g_sel >= 0) sideTower(); else sideShop(); IN = old; } else if (g_sel >= 0) sideTower(); else { sideShop(); }
     if (!frozen) for (int i = 0; i < T_COUNT; i++) if (IN.key[(int)TD[i].key]) { if (i == T_HERO && hero()) say("There is only one captain"); else if (G.cash < (int)(TD[i].cost * DD[G.diff].cost * cheapest())) say("Not enough money yet"); else if (i == T_BOAT && MD[G.map].water.empty()) say("No water on this map"); else { g_place = g_place == i ? -1 : i; g_sel = -1; } }
     bool go = !frozen && IN.key[VK_SPACE];
-    if (!G.active) { bool hot = G.round == 0 && !G.tw.empty() && fmodf(g_t, 1) < 0.5f; if (button(1010, 556, 260, 52, G.round == 0 ? "Start" : "Next round", hot ? 0x70D850 : C_GO, 19, !frozen) || go) { saveGame(); startRound(); } }
-    else { static const int sc[] = {0, 0x2A8AE6, 0x8A50C0, 0xE86030}; if (button(1010, 556, 260, 52, fmt("Speed x%d", g_speed).c_str(), sc[g_speed], 19, !frozen) || go) g_speed = g_speed % 3 + 1; }
+    if (!G.active) { bool hot = G.round == 0 && !G.tw.empty() && fmodf(g_t, 1) < 0.5f; if (button(1010, 556, 260, 52, G.round == 0 ? "Start" : "Next round", hot ? 0x68A53C : C_GO, 19, !frozen) || go) { saveGame(); startRound(); } }
+    else { static const int sc[] = {0, C_BLUE, 0x50295D, C_RED}; if (button(1010, 556, 260, 52, fmt("Speed x%d", g_speed).c_str(), sc[g_speed], 19, !frozen) || go) g_speed = g_speed % 3 + 1; }
     if (button(1010, 618, 126, 36, g_auto ? "Auto-start: on" : "Auto-start: off", g_auto ? C_GO : C_OFF, 10, !frozen)) { g_auto = !g_auto; saveSettings(); }
     if (button(1144, 618, 126, 36, "Pause", C_ORANGE, 12, !frozen) || (!frozen && IN.key[VK_ESCAPE])) { if (IN.key[VK_ESCAPE] && (g_place >= 0 || g_sel >= 0)) g_place = g_sel = -1; else { g_pause = true; IN.key[VK_ESCAPE] = false; if (!G.active && !G.over) saveGame(); } }
     { Input old = IN; if (frozen) { IN.click = false; IN.mx = -99; memset(IN.key, 0, sizeof IN.key); } bool ten = hero() && hero()->lv >= 10; abilityBtn(1010, "Horn Blast", 3, G.cdCry, ten ? 30.f : 60.f, C_RED, 1); abilityBtn(1144, "Rally", 6, G.cdRally, ten ? 35.f : 70.f, C_ORANGE, 2); if (frozen) IN = old; }
@@ -207,15 +218,16 @@ static void screenPlay(float dt) {
     if (!frozen && IN.click && inMap && g_place < 0) { int hit = -1; for (int i = 0; i < (int)G.tw.size(); i++) if (G.tw[i].alive && len2(G.tw[i].x - IN.mx, G.tw[i].y - IN.my) < 24 * 24) hit = i; g_sel = hit; if (hit >= 0) snd(SFX_CLICK); }
     // overlays
     if (G.over || (G.won && !G.wonShown) || g_pause) {
-        box(640, 360, 640, 360, 0, K(0x101810, 0.6f), K(0x101810, 0.6f)); panel(420, 170, 440, G.over || !g_pause ? 330.f : 380.f, CREAM, 16);
+        box(640, 360, 640, 360, 0, rgb(0x05040A, 0.72f), rgb(0x05040A, 0.72f)); panel(420, 170, 440, G.over || !g_pause ? 330.f : 380.f, CREAM, 14); for (int sd = -1; sd <= 1; sd += 2) for (int k = 0; k < 4; k++) { float an = 0.10f + k * 0.17f; Push q(at(640 + sd * 22.f, 158, sd > 0 ? -an : PI + an)); tri(40.f - k * 4, 0, 5, 38.f - k * 5, rgb(0xCED4DA), rgb(0x5B6073), M_METAL, 1.6f, PI / 2); } skull(640, 156, 30);  // a skull on a fan of blades
+
         if (G.over) {
-            text(640, 200, "The camp has fallen", 28, K(0xB82018), 0, 1.4f); { Push p(at(640, 316, 0, 1.3f)); drawCamp(0, 0, 0, g_t, 0); } text(640, 398, fmt("You reached round %d and popped %s.", G.round, money((double)G.pops).c_str() + 1).c_str(), 12, BROWN, 0, 1.15f);
+            text(640, 200, "The camp has fallen", 26, rgb(BLOOD), 0, 1.4f); { Push p(at(640, 316, 0, 1.3f)); drawCamp(0, 0, 0, g_t, 0); } text(640, 398, fmt("You reached round %d and popped %s.", G.round, money((double)G.pops).c_str() + 1).c_str(), 12, BROWN, 0, 1.15f);
             if (button(446, 430, 190, 46, "Try again", C_GO, 16)) { startGame(G.map, G.diff); enterGame(); saveGame(); } if (button(646, 430, 190, 46, "Pick a map", C_BLUE, 16)) { G = Game(); g_scr = SC_MAPS; }
         } else if (g_pause) {
             text(640, 198, "Paused", 30, BROWN, 0, 1.4f); slider(470, 258, 340, "Sound", g_volSfx); slider(470, 292, 340, "Music", g_volMus); if (button(470, 326, 340, 42, "Resume", C_GO, 15) || IN.key[VK_ESCAPE]) g_pause = false; if (button(470, 376, 165, 38, "Handbook", C_ORANGE, 12)) { g_back = SC_PLAY; g_scr = SC_BOOK; } if (button(645, 376, 165, 38, "Fullscreen", C_BLUE, 12)) g_fsReq = true;
             if (button(470, 424, 340, 42, "Leave", C_RED, 15)) { if (!G.active) saveGame(); g_hasSave = !g_dir.empty(); G = Game(); g_scr = SC_TITLE; g_pause = false; return; } text(640, 482, G.active ? "Leaving now goes back to the start of this round." : "The game is saved.", 11, BROWN, 0, 1.1f); text(640, 504, "You can continue from the title screen.", 11, BROWN, 0, 1.1f);
         } else {
-            text(640, 200, "The camp is safe!", 28, K(0x2E8820), 0, 1.4f); { Push p(at(640, 322, 0, 1.25f)); drawCamp(0, 0, (float)G.lives / G.livesMax, g_t, 0); } for (int i = 0; i < 14; i++) { float a = i * TAU / 14 + g_t * 0.4f; star(640 + cosf(a) * 130, 316 + sinf(a) * 72, 7, 5, 2.6f, K(BCOL[i % 5]), K(BCOL[i % 5]), 0, 1.2f, g_t); } text(640, 402, fmt("%s on %s, %d lives left.", MD[G.map].name, DD[G.diff].name, G.lives).c_str(), 12, BROWN, 0, 1.15f);
+            text(640, 200, "The camp is safe!", 26, K(C_MOSS), 0, 1.4f); { Push p(at(640, 322, 0, 1.25f)); drawCamp(0, 0, (float)G.lives / G.livesMax, g_t, 0); } for (int i = 0; i < 14; i++) { float a = i * TAU / 14 + g_t * 0.4f; star(640 + cosf(a) * 130, 316 + sinf(a) * 72, 7, 5, 2.6f, K(BCOL[i % 5]), K(BCOL[i % 5]), 0, 1.2f, g_t); } text(640, 402, fmt("%s on %s, %d lives left.", MD[G.map].name, DD[G.diff].name, G.lives).c_str(), 12, BROWN, 0, 1.15f);
             if (button(446, 430, 190, 46, "Keep playing", C_GO, 15)) G.wonShown = true; if (button(646, 430, 190, 46, "Pick a map", C_BLUE, 15)) { dropSave(); G = Game(); g_scr = SC_MAPS; }
         }
     }
@@ -223,6 +235,6 @@ static void screenPlay(float dt) {
 static void appFrame(float dt) {
     g_pr.clear(); X = Xf(); g_t += dt;
     if (g_scr == SC_TITLE) screenTitle(); else if (g_scr == SC_MAPS) screenMaps(); else if (g_scr == SC_BOOK) screenBook(); else screenPlay(dt);
-    if (g_msgT > 0) { g_msgT -= dt; float a = tmin(1.f, g_msgT * 2), w = textW(g_msg.c_str(), 14, 1.2f) / 2 + 20; Push p(at(500, 0, 0, 1, a)); box(0, 580, w, 18, 9, K(0xE84838), K(0xB02018), 0, 2.2f); text(0, 572, g_msg.c_str(), 14, K(0xFFFFFF), 0, 1.2f); }
+    if (g_msgT > 0) { g_msgT -= dt; float a = tmin(1.f, g_msgT * 2), w = textW(g_msg.c_str(), 14, 1.2f) / 2 + 20; Push p(at(500, 0, 0, 1, a)); box(0, 580, w + 6, 21, 1, fade(rgb(C_RED), a), fade(rgb(0xC27638), a), M_BUTTON, 2.2f); text(0, 572, g_msg.c_str(), 14, rgb(0xEDF5F4), 0, 1.15f, 1.6f); }
     IN.click = IN.up = IN.rclick = false; memset(IN.key, 0, sizeof IN.key);
 }

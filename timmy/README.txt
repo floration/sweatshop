@@ -42,7 +42,8 @@ BUILDING
   src\data.h    every number: balloons, towers, upgrades, maps, rounds
   src\game.h    the simulation, no drawing
   src\art.h     pictures      src\audio.h  synth and tunes      src\ui.h  screens
-  src\render.h  Vulkan        src\font.h   Vine, the font drawn for this game
+  src\render.h  Vulkan        src\font.h   Rootcarve, the font drawn for this game
+  shaders\prim  lights every shape      shaders\post  dither, scanlines and the 128-color palette
   src\test.h    the self-test
 
   Self-test: put a line like shots0+sound0+balance into obj\autotest.txt and build. Parts: shots0-3 draw every screen
