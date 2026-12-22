@@ -459,10 +459,19 @@ def _(z):
     path(bend([(0, -1.1, .3), (.03, -.5, .4), (0, .2, .44)]), .13, 'wood', .08); [path(bend([(0, y, .43), (s * .25, y + .2, .43), (s * .45, y + .5, .38)]), .06, 'wood', .02) for s, y in ((1, .0), (-1, .1), (1, .3), (-1, .4))]; q = random.Random(3); [leaf(x, y, .1, .26, q.uniform(0, 360), 'moss', .46) for x, y in ((q.uniform(-.5, .5), q.uniform(.45, 1.15)) for _ in range(34))]; [ball(x, y, .07, 'red', .54) for x, y in ((-.3, .7), (.25, .95), (.35, .55), (-.05, 1.05))]
 @large('rib_cage', OVAL, 'darkleather', 'redleather')
 def _(z): both(lambda s: [path(bend([(s * .06, .75 - i * .3, .42), (s * .45, .8 - i * .3, .44), (s * (.7 - .03 * i), .5 - i * .3, .3)]), .07, 'bone', .03) for i in range(5)]); column([(0, .95), (0, 0), (0, -1.1)], .24, .2, .42); skull('bone', 0, 1.0, .46, .4)
-@large('glacier', SPIKY, 'steel', 'blue plate')
-def _(z):                                                                   # whole crystals, all growing out of one steel boss
-    for a, h, r, zz in ((0, .76, .19, .74), (26, .56, .15, .68), (-26, .56, .15, .68), (56, .36, .12, .62), (-56, .36, .12, .62), (180, .3, .13, .66), (148, .2, .1, .62), (-148, .2, .1, .62)): t = math.radians(a); crystal('aqua', -h * math.sin(t), -.35 + h * math.cos(t), r, h, a, zz)
-    ball(0, -.35, .25, 'steel', .78, (1, 1, .6)); ring(0, -.35, .25, .045, 'iron', .8); cutgem('sapphire', 0, -.35, .19, .92)
+SPEC.update({'crystal deep': ('#2f7fa8', '#0e2c4c', 0, .22, 3, .12, 0), 'crystal mid': ('#5fb4d4', '#1f5c88', 0, .2, 3, .12, 0), 'crystal pale': ('#b4e8f4', '#4c9cc0', 0, .18, 3, .12, 0)})
+def ice_column(x, y, w, h, tilt, mat, z, low=1.0, turn=.35):                      # a six-sided column, pointed at both ends, lit like the solid thing it is
+    b = bmesh.new()
+    for yy, k in ((h - w * 1.5, 1), (-h * low + w * 1.8, .86)): [b.verts.new((w * k * math.cos(a), yy + .12 * w * math.sin(2 * a), w * k * math.sin(a))) for a in (turn + i * math.pi / 3 for i in range(6))]
+    b.verts.new((w * .18, h, w * .1)); b.verts.new((-w * .1, -h * low, 0)); bmesh.ops.convex_hull(b, input=b.verts); b.verts.index_update()
+    v = [tuple(p.co) for p in b.verts]; f = [tuple(p.index for p in g.verts) for g in b.faces]; b.free(); o = mesh(v, f, mat, False); o.matrix_basis = At(x, y, z) @ Rot(tilt, 'Z')
+@wear('largeshield', 'glacier')
+def _():                                                                    # nothing but crystal: columns side by side, the longest in the middle
+    slab([(-.6, .8), (0, 1.1), (.6, .8), (.62, 0), (.3, -.8), (0, -1.2), (-.3, -.8), (-.62, 0)], 'crystal deep', .1, -.1, .02)
+    ice_column(0, 0, .34, 1.45, 0, 'crystal mid', .4)
+    for s in (-1, 1):
+        for x, y, w, h, a, m, zz in ((.36, .1, .27, 1.12, 6, 'crystal pale' if s < 0 else 'crystal deep', .26), (.62, .28, .21, .86, 10, 'crystal mid', .12), (.8, .5, .14, .55, 15, 'crystal pale' if s > 0 else 'crystal deep', .02), (.24, -.42, .16, .56, 9, 'crystal mid' if s < 0 else 'crystal pale', .62), (.47, -.3, .11, .36, 17, 'crystal pale' if s < 0 else 'crystal mid', .5)): ice_column(s * x, y + .04 * s, w, h * (1 + .05 * s), -s * a, m, zz, turn=.35 + .3 * (s > 0))
+    ice_column(-.02, -.62, .17, .52, 2, 'crystal pale', .84)
 @large('lava', TOWER, 'blackiron', 'coal')
 def _(z): field(z, 'lava', lambda X, Y: (np.abs(np.sin(X * 4 + 1.6 * np.sin(Y * 2.3)) - .35 * np.sin(Y * 5 + X * 3)) < .13), .1, .07); ball(0, 0, .28, 'blackiron', .5, (1, 1, .6)); cutgem('topaz', 0, 0, .2, .64)
 @large('iron_gate', ROUNDTOP, 'iron', 'black')
