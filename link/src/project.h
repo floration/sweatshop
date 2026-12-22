@@ -77,8 +77,7 @@ struct Actor {
 };
 
 // frames for text boxes, in the order of goochie's sheet: 4 of 48 px, 39 of 32 px, 100 of 24 px. FRAME_PAGE: the page with a folded corner
-// After those comes one that isn't on the sheet: FRAME_FX is FRAME_FXOF with light and dark trading places every 16 frames.
-static const int FRAME_N = 143, FRAME_FX = FRAME_N, FX_FRAMES = 1 /* how many effect frames; :1: at the start of a page is the first */, FRAME_FXOF = 101, FRAME_ALL = FRAME_N + FX_FRAMES, FRAME_AT[4] = { 0, 4, 43, FRAME_ALL }, FRAME_PX[3] = { 48, 32, 24 }, FRAME_PAGE = 21;
+static const int FRAME_N = 143, FRAME_AT[4] = { 0, 4, 43, FRAME_N }, FRAME_PX[3] = { 48, 32, 24 }, FRAME_PAGE = 21;
 static const int FRAME_DEF[3] = { 70, 101, 27 };   // people, signs, the bag. The editor counts from 1, so there these are 71, 102 and 28
 
 // ---- settings: every number the player and the screen use ----
@@ -113,7 +112,7 @@ static const SetDef SETS[] = {
     { "raftspeed", &Settings::raftSpeed, .125f, 4, .125f, "RAFT SPEED" }, { "hovertime", &Settings::hoverTime, 1, 600, 1, "CLOUD TIME" },
     { "devstart", &Settings::devStart, 0, 1, 1, "START ON THE DEV MAP" },
     { "paper", &Settings::paper, 0, 16777215, 1, 0 }, { "ink", &Settings::ink, 0, 16777215, 1, 0 },
-    { "frametalk", &Settings::frameTalk, 0, FRAME_ALL - 1, 1, 0 }, { "framesign", &Settings::frameSign, 0, FRAME_ALL - 1, 1, 0 }, { "framebag", &Settings::frameBag, 0, FRAME_ALL - 1, 1, 0 }, { "frameflip", &Settings::frameFlip, 0, 1, 1, 0 },   /* no label: these have a tab of their own */
+    { "frametalk", &Settings::frameTalk, 0, FRAME_N - 1, 1, 0 }, { "framesign", &Settings::frameSign, 0, FRAME_N - 1, 1, 0 }, { "framebag", &Settings::frameBag, 0, FRAME_N - 1, 1, 0 }, { "frameflip", &Settings::frameFlip, 0, 1, 1, 0 },   /* no label: these have a tab of their own */
 };
 static const int SET_N = sizeof SETS / sizeof SETS[0];
 
@@ -190,6 +189,7 @@ static bool loadText(Project& P, const std::string& t) {
         w.clear(); for (size_t i = p; i < e;) { while (i < e && (t[i] == ' ' || t[i] == '\r')) i++; size_t j = i; while (j < e && t[j] != ' ' && t[j] != '\r') j++; if (j > i) w.push_back(t.substr(i, j - i)); i = j; }
         p = e + 1; if (w.empty()) continue;
         const std::string& k = w[0];
+        if (k == "set" && w.size() > 2 && w[1].compare(0, 5, "frame") == 0 && I(2) >= FRAME_N) continue;   // there was a frame 144 for a while: back to the usual one
         if (k == "set" && w.size() > 2) { for (auto& d : SETS) if (w[1] == d.key) P.set.*d.p = std::min(d.hi, std::max(d.lo, (float)atof(w[2].c_str()))); }
         else if (k == "pal" && w.size() > 6) { int i = I(1); if (i < 0 || i >= PAL_MAX) continue; if (i >= (int)P.pals.size()) P.pals.resize(i + 1); P.pals[i].name = S(2); for (int c = 0; c < 4; c++) P.pals[i].c[c] = (u32)strtoul(w[3 + c].c_str(), 0, 16) & 0xFFFFFF; P.pals[i].dirty = true; }
         else if (k == "tile" && w.size() > 4) { int i = I(1); if (i < 1 || i >= (int)P.tiles.size()) continue; Tile& T = P.tiles[i]; T.pal = PN(2); T.col = U8(3) < C_N ? U8(3) : 0; pxRead(w[4], T.px); T.dirty = true; }

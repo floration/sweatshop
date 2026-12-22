@@ -150,11 +150,11 @@ static void putCell(Room& R, int x, int y, const Cell& c) {
     if (g_layer == 0) R.col[k] = P.tiles[c.t].col; else R.col[k] = c.t && P.tiles[c.t].col ? P.tiles[c.t].col : P.tiles[R.L[0][k].t].col;
 }
 static Cell brushAt(int x, int y) { if (g_tool == TL_ERASE || g_brush.c.empty()) return Cell(); int bx = ((x % g_brush.w) + g_brush.w) % g_brush.w, by = ((y % g_brush.h) + g_brush.h) % g_brush.h; return g_brush.c[(size_t)by * g_brush.w + bx]; }
-static const size_t SAY_MAX = 2000; static const char* SAY_TIP = "Enter when done, Shift+Enter starts a new page, :1: at the start of a page gives it effect frame 1, Delete clears it";
+static const size_t SAY_MAX = 2000; static const char* SAY_TIP = "Enter: done, Shift+Enter: new page, Delete: clear. :143/16: before a page: frame 143, inverts every 16";
 // what the game makes of a text: how many boxes, and the first page that needs more than one
 static std::string sayNote(const std::string& s) {
     if (s.find_first_not_of(" \n") == std::string::npos) return ""; size_t a = 0; int page = 1;
-    for (size_t b = 0, len; b <= s.size();) { size_t e = tmin(s.find('\n', b), s.size()); int n = fxTag(s.substr(b, e - b), len); if (len && (n < 1 || n > FX_FRAMES)) return sf("There is no effect frame %d", n); b = e + 1; }
+    for (size_t b = 0; b <= s.size();) { size_t e = tmin(s.find('\n', b), s.size()); SayFx f; if (fxTag(s.substr(b, e - b), f) && (f.frame < 1 || f.frame > FRAME_N)) return sf("There is no frame %d", f.frame); b = e + 1; }
     while (a <= s.size()) { size_t e = tmin(s.find('\n', a), s.size()); int n = (int)sayLines(s.substr(a, e - a)).size() / SAY_ROWS; if (n > 1) return sf(e - a == s.size() ? "Too long for one box: takes %d" : "Page %d is long: takes %d boxes", e - a == s.size() ? n : page, n); a = e + 1; page++; }
     int n = (int)sayLines(s).size() / SAY_ROWS; return n > 1 ? sf("%d pages", n) : "";
 }
@@ -401,15 +401,15 @@ static void tabFrames() {
     static const char* FN[3] = { "NPC", "SIGN", "BAG" }; static const char* FT[3] = { "The frame round what people say", "The frame round what signs say", "The frame round the inventory" };
     for (int i = 0; i < 3; i++) if (btn(px + 156 + i * 34, 17, 32, FN[i], g_frFor == i, FT[i])) { g_frFor = i; g_frSize = -1; }
     float& set = P.set.*FR_SET[g_frFor]; int cur = (int)set, hov = -1; if (g_frSize < 0) g_frSize = frameSize(cur);
-    auto choose = [&](int id) { id = (id + FRAME_ALL) % FRAME_ALL; g_frSize = frameSize(id); if (id == cur) return; cur = id; set = (float)id; ch = true; };
+    auto choose = [&](int id) { id = (id + FRAME_N) % FRAME_N; g_frSize = frameSize(id); if (id == cur) return; cur = id; set = (float)id; ch = true; };
     static const char* SN[3] = { "BIG, 48 PX", "MEDIUM, 32 PX", "SMALL, 24 PX" }; for (int s = 0; s < 3; s++) if (btn(FR_X + s * 114, 17, 112, SN[s], g_frSize == s, "The three sizes on the frame sheet. All of them stretch to fit.")) g_frSize = s;
     if (key(VK_LEFT)) choose(cur - 1); if (key(VK_RIGHT)) choose(cur + 1);
     for (int id = FRAME_AT[g_frSize]; id < FRAME_AT[g_frSize + 1]; id++) {
         int x, y, n = FRAME_PX[g_frSize]; framePos(id, x, y); bool o = over(x, y, n + 4, n + 4); fill(x, y, n + 4, n + 4, id == cur ? K_HI : o ? 0xFFFFFF : K_PAN); fill(x + 1, y + 1, n + 2, n + 2, 0x4A7A9A); frameBox(x + 2, y + 2, n, n, id);
-        if (o) { hov = id; U.tip = id == FRAME_FX ? sf("Frame %d, animated: %d with light and dark trading places. Start a page of text with :1: to use it just there.", id + 1, FRAME_FXOF + 1) : sf("Frame %d. Click to use it.", id + 1); if (U.lp) { U.focus = 0; sfx(SFX_CLICK); choose(id); } }
+        if (o) { hov = id; U.tip = sf("Frame %d. Click to use it, or start a page of text with :%d: to have it just there.", id + 1, id + 1); if (U.lp) { U.focus = 0; sfx(SFX_CLICK); choose(id); } }
     }
     // the preview: the real boxes over the room you were editing. The mouse on a frame tries it on
-    int show = hov >= 0 ? hov : cur; label(px, 18, hov >= 0 && hov != cur ? "TRYING ON" : "PREVIEW", K_HI); label(px + 62, 18, sf("frame %d of %d", show + 1, FRAME_ALL), K_TXT);
+    int show = hov >= 0 ? hov : cur; label(px, 18, hov >= 0 && hov != cur ? "TRYING ON" : "PREVIEW", K_HI); label(px + 62, 18, sf("frame %d of %d", show + 1, FRAME_N), K_TXT);
     fill(px - 1, py - 1, GW + 2, PH + 2, K_HOV); fill(px, py, GW, PH, 0); { Clip c(px, py, GW, PH); const Room& r = P.rooms[g_room]; int ox = px + (GW - tmin(GW, r.w * 8)) / 2; for (int l = 0; l < 3; l++) drawLayer(r, l, ox, py);
         static const std::vector<std::string> T[2] = { { "Hello! This is how people", "talk in this frame.", "Three lines fit on a page." }, { "This is how signs look", "in this frame.", "Three lines fit on a page." } };
         if (g_frFor == 2) drawInv(px + 8, py + (PH - INV_BH) / 2, show); else drawSay(px + 8, py + PH - SAY_BH - 2, T[g_frFor], 0, 999, true, show); }

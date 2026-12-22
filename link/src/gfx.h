@@ -64,8 +64,8 @@ static int animFrame(const Sprite& s, int t) { int f = t / tmax(1, s.delay); ret
 // ---- goochie's frames as stretchy boxes. Heights and widths of 16 more than a multiple of 16 keep the patterns whole ----
 struct BoxInk { u32 bg, fg; bool dark; };   // the color inside the box, the one to write in, and whether the inside is the darker
 static int lumOf(u32 c) { return (int)(c >> 16 & 255) * 3 + (int)(c >> 8 & 255) * 6 + (int)(c & 255); }
-static BoxInk frameBox(int x, int y, int w, int h, int id) {
-    bool flip = P.set.frameFlip > .5f; if (id == FRAME_FX) { id = FRAME_FXOF; flip ^= g_tick >> 4 & 1; }
+static BoxInk frameBox(int x, int y, int w, int h, int id, bool invert = false) {
+    bool flip = (P.set.frameFlip > .5f) != invert;
     u32 paper = (u32)P.set.paper, ink = (u32)P.set.ink; if (flip) { u32 t = paper; paper = ink; ink = t; }
     const Frame& f = g_font.frames[tclamp(id, 0, FRAME_N - 1)]; int n = f.n, c = f.c, m = n - 2 * c; if (m < 1) return { paper, ink, false };
     for (int j = 0; j < h; j++) for (int i = 0; i < w; i++) {
