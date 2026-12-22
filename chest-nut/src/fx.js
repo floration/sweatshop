@@ -21,6 +21,10 @@ const FX_SETS = [
 ];
 // key, name, at rest, min, max, step, unit (or a list of names to pick from)
 const FX_LIST = [
+  ['World only'],                                      // the ground with its crates and rocks, under the loot and the chests; see gradeWorld() in game.js
+  ['wbright', 'Brightness', 1, 0, 1.8, 0.02, '%'], ['wcontrast', 'Contrast', 1, 0.4, 2, 0.02, '%'], ['wgamma', 'Gamma', 1, 0.4, 2, 0.02, ''],
+  ['wsat', 'Saturation', 1, 0, 2.5, 0.05, '%'], ['whue', 'Hue', 0, -180, 180, 2, '°'], ['wtint', 'Tint', 0, 0, 0.8, 0.02, '%'], ['wtintc', 'Tint color', 2, 0, 127, 1, 'color'],
+  ['wvig', 'Dark edges', 0, 0, 1, 0.02, '%'], ['wvigsize', 'Edges from', 0.3, 0, 0.95, 0.02, '%'],
   ['Color'],
   ['bright', 'Brightness', 1, 0.4, 1.8, 0.02, '%'], ['contrast', 'Contrast', 1, 0.4, 2, 0.02, '%'], ['gamma', 'Gamma', 1, 0.5, 2, 0.02, ''],
   ['sat', 'Saturation', 1, 0, 2.5, 0.05, '%'], ['hue', 'Hue', 0, -180, 180, 2, '°'], ['sepia', 'Sepia', 0, 0, 1, 0.02, '%'],
@@ -55,6 +59,25 @@ const FX_PRESETS = {
   CGA: { gamma: 1.5, dither: 1, dpat: 2, dset: 7 },
   'Blood etching': { contrast: 1.1, gamma: 1.5, sharp: 0.4, dither: 1, dpat: 10, dset: 8, vig: 0.4 },
 };
+// The world has presets of its own, and the ones above leave it alone.
+const FX_WORLDS = {
+  'As is': {},
+  Darker: { wbright: 0.66, wsat: 0.9, wvig: 0.4, wvigsize: 0.3 },
+  Night: { wbright: 0.66, wsat: 0.35, whue: -140, wvig: 0.6, wvigsize: 0.25 },
+  'Pitch black': { wbright: 0.5, wsat: 0.8, wvig: 1, wvigsize: 0.1 },
+};
+const FX_WKEYS = FX_SET.map(f => f[0]).filter(k => k[0] === 'w'), FX_WREST = Object.fromEntries(FX_WKEYS.map(k => [k, FX_REST[k]]));
+let fxWorldChanged = () => {};                         // game.js puts its gradeWorld here
+// What the world sliders make of one color, 0 to 255 in and out.
+function fxWorldColor(c) {
+  c = c.map(v => (Math.min(1, Math.max(0, v / 255 * FX.wbright)) ** (1 / FX.wgamma) - 0.5) * FX.wcontrast + 0.5);
+  if (FX.whue) {                                       // turned around the gray axis
+    const a = FX.whue * Math.PI / 180, cos = Math.cos(a), p = (1 - cos) / 3, q = Math.sin(a) / Math.sqrt(3), [r, g, b] = c;
+    c = [r * (cos + p) + g * (p - q) + b * (p + q), r * (p + q) + g * (cos + p) + b * (p - q), r * (p - q) + g * (p + q) + b * (cos + p)];
+  }
+  const gray = 0.3 * c[0] + 0.59 * c[1] + 0.11 * c[2], t = parseInt(PALETTE[FX.wtintc].slice(1), 16);
+  return c.map((v, i) => Math.min(255, Math.max(0, ((gray + (v - gray) * FX.wsat) * 255) * (1 - FX.wtint) + (t >> (16 - i * 8) & 255) * FX.wtint)));
+}
 const FX_START = { ...FX_REST, ...FX_PRESETS.Default }, FX = { ...FX_START, on: 1 };
 function fxTake(o) { for (const [k, , , lo, hi] of FX_SET) if (Number.isFinite(o[k])) FX[k] = Math.min(hi, Math.max(lo, o[k])); }
 try { const o = JSON.parse(localStorage.getItem(FX_KEY)); if (o) { fxTake(o); if (o.on === 0) FX.on = 0; } } catch {}
@@ -180,7 +203,7 @@ function applyFx() {
   show('torch', FX.torch); L.torch.style.opacity = tidy(FX.torch * 0.15);
   show('vig', FX.vig); L.vig.style.opacity = FX.vig; L.vig.style.setProperty('--from', FX.vigsize * 100 + '%');
   show('tube', FX.tube); L.tube.style.setProperty('--r', FX.tube + 'px');
-  fxTick();
+  fxWorldChanged(); fxTick();
 }
 // grain jumps about, the torch breathes; the clock only runs while one of them is on
 const fxStill = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -201,7 +224,7 @@ function fxTick() {
 // ---- the tab
 const fxPage = devEl.querySelector('[data-page=post]');
 fxPage.innerHTML = `<div class="caps wrap">${Object.keys(FX_PRESETS).map(p => `<button data-fxp="${p}">${p}</button>`).join('')}</div>
-  <div class="list">${FX_LIST.map(f => f.length === 1 ? `<h4>${f[0]}</h4>` : Array.isArray(f[6]) ? `<label class="pick">${f[1]} <select data-fx="${f[0]}">${f[6].map((n, i) => `<option value="${i}">${n}</option>`).join('')}</select></label>` : `<label>${f[1]} <input type="range" min="${f[3]}" max="${f[4]}" step="${f[5]}" data-fx="${f[0]}"><output></output></label>`).join('')}</div>
+  <div class="list">${FX_LIST.map(f => f.length === 1 ? `<h4>${f[0]}</h4>` + (f[0] === 'World only' ? `<div class="caps">${Object.keys(FX_WORLDS).map(p => `<button data-fxw="${p}">${p}</button>`).join('')}</div>` : '') : Array.isArray(f[6]) ? `<label class="pick">${f[1]} <select data-fx="${f[0]}">${f[6].map((n, i) => `<option value="${i}">${n}</option>`).join('')}</select></label>` : `<label>${f[1]} <input type="range" min="${f[3]}" max="${f[4]}" step="${f[5]}" data-fx="${f[0]}"><output></output></label>`).join('')}</div>
   <div class="caps"><button data-fxon></button><button data-fxcopy>Copy settings</button></div>
   <p>Double click a slider to put it back to the default.</p>`;
 function drawFx() {
@@ -213,16 +236,19 @@ function drawFx() {
     o.textContent = unit === '%' ? Math.round(v * 100) + '%' : unit === 'color' ? '' : unit === 'steps' ? (v < 2 ? 'off' : v) : v + unit;
     if (unit === 'color') o.style.background = PALETTE[v];
   }
-  for (const b of fxPage.querySelectorAll('[data-fxp]')) { const p = { ...FX_REST, ...FX_PRESETS[b.dataset.fxp] }; b.setAttribute('aria-pressed', FX_SET.every(([k]) => FX[k] === p[k])); }
+  for (const b of fxPage.querySelectorAll('[data-fxp]')) { const p = { ...FX_REST, ...FX_PRESETS[b.dataset.fxp] }; b.setAttribute('aria-pressed', FX_SET.every(([k]) => FX_WKEYS.includes(k) || FX[k] === p[k])); }
+  for (const b of fxPage.querySelectorAll('[data-fxw]')) { const p = { ...FX_WREST, ...FX_WORLDS[b.dataset.fxw] }; b.setAttribute('aria-pressed', FX_WKEYS.every(k => FX[k] === p[k])); }
   fxPage.querySelector('[data-fxon]').textContent = FX.on ? 'Turn off to compare' : 'Turn back on';
 }
 const fxChanged = () => { applyFx(); saveFx(); drawFx(); };
-function fxPreset(name) { Object.assign(FX, FX_REST, FX_PRESETS[name], { on: 1 }); fxChanged(); }
+function fxPreset(name) { const world = Object.fromEntries(FX_WKEYS.map(k => [k, FX[k]])); Object.assign(FX, FX_REST, world, FX_PRESETS[name], { on: 1 }); fxChanged(); }
+function fxWorld(name) { Object.assign(FX, FX_WREST, FX_WORLDS[name], { on: 1 }); fxChanged(); }
 fxPage.addEventListener('input', e => { FX[e.target.dataset.fx] = +e.target.value; FX.on = 1; fxChanged(); });
 fxPage.addEventListener('dblclick', e => { const k = e.target.dataset.fx; if (k && e.target.type === 'range') { FX[k] = FX_START[k]; fxChanged(); } });
 fxPage.addEventListener('click', e => {
   const d = e.target.dataset;
   if (d.fxp) fxPreset(d.fxp);
+  if (d.fxw) fxWorld(d.fxw);
   if ('fxon' in d) { FX.on = +!FX.on; fxChanged(); }
   if ('fxcopy' in d) {
     const t = 'Chest Nut post: ' + (FX_SET.filter(([k, , rest]) => FX[k] !== rest).map(([k]) => `${k} ${FX[k]}`).join(', ') || 'off');

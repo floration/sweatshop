@@ -484,14 +484,36 @@ function drawBack() {
     const k = Math.max(0.34, 0.98 - d * d * 0.5) * shade[i];
     px[i] = dim[Math.max(0, Math.min(STEPS, Math.floor(k * STEPS + BAYER[(y & 3) * 4 + (x & 3)] / 16)))][at.get(px[i])];
   }
-  g.putImageData(im, 0, 0);
+  bare = new Uint8Array(W * H); for (let i = 0; i < bare.length; i++) bare[i] = at.get(px[i]);
   // the bottom of the skull's teeth: no chest shows above this line
   const m = big('maw'), mg = blank(m.width, m.height).getContext('2d'); mg.drawImage(m, 0, 0);
   const mx = Math.round(m.width * 0.4), mw = Math.round(m.width * 0.2), ma = mg.getImageData(mx, 0, mw, m.height).data;
   mouth = 0;
   for (let i = 3; i < ma.length; i += 4) if (ma[i]) mouth = Math.floor((i >> 2) / mw) + 1;
-  spines(g, 0, 0);
+  bones = blank(W, H); spines(bones.getContext('2d'), 0, 0);
+  graded = ''; gradeWorld();
 }
+// The world sliders of the Post tab: they only touch the bare ground and what stands on it. The spines go on
+// after that, loot, shadows and chests are drawn on top every frame.
+let bare = null, bones = null, graded = '';            // bare: the ground as palette numbers
+function gradeWorld() {
+  const on = FX.on, key = on ? FX_WKEYS.map(k => FX[k]).join() : '';
+  if (!bare || graded === key + '/' + on) return;
+  graded = key + '/' + on;
+  const g = back.getContext('2d'), im = g.createImageData(W, H), px = new Uint32Array(im.data.buffer), LV = 64, lut = new Uint32Array((LV + 1) * 256);
+  const colors = on ? RGB.map(fxWorldColor) : RGB, vig = on ? FX.wvig : 0, from = FX.wvigsize;
+  for (let s = 0; s <= LV; s++) colors.forEach((c, i) => { const [r, gr, b] = c.map(v => Math.round(v * s / LV)); lut[s * 256 + i] = (0xff000000 | b << 16 | gr << 8 | r) >>> 0; });
+  for (let y = 0, i = 0; y < H; y++) for (let x = 0; x < W; x++, i++) {
+    let s = LV;
+    if (vig) {                                         // light stays where the loot lands
+      const u = (x - FW / 2) / (FW * 0.62), v = (y - H * 0.55) / (H * 0.68), t = Math.min(1, Math.max(0, (Math.sqrt(u * u + v * v) - from) / (1 - from)));
+      s = Math.min(LV, Math.floor((1 - vig * t * t * (3 - 2 * t)) * LV + BAYER[(y & 3) * 4 + (x & 3)] / 16));
+    }
+    px[i] = lut[s * 256 + bare[i]];
+  }
+  g.putImageData(im, 0, 0); g.drawImage(bones, 0, 0);
+}
+fxWorldChanged = gradeWorld;
 const MID = () => FW + SPINE + CW / 2;                 // the middle of the chest tower
 let rush = 0;                                          // chests popped per second lately, sets how fast the tower falls
 let mouth = 0;                                       // where the chests come out, set by drawBack

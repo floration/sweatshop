@@ -17,7 +17,9 @@ ready.then(async ok => {
   S.mute = true;
   const post = /^fx\d+$/.test(scene) && Object.keys(FX_PRESETS)[scene.slice(2)];
   if (post) { fxPreset(post); if (scene === 'fx0') { devGo('post'); toggleDev(true); } }
-  if (post || ['many', 'huge', 'few', 'phone', 'wide', 'tip', 'fonts'].includes(scene)) {
+  const world = /^world\d$/.test(scene) && Object.keys(FX_WORLDS)[scene.slice(5)];
+  if (world) { fxWorld(world); if (scene === 'world1') { devGo('post'); toggleDev(true); } }
+  if (post || world || ['many', 'huge', 'few', 'phone', 'wide', 'tip', 'fonts'].includes(scene)) {
     S.wait = scene === 'huge' ? 900 : 539; S.gold = 11; S.lvl = 12; dress(); stuff();
     for (let i = 0; i < 5; i++) stow(S.bag, makeGear(i, 12));
     const n = { many: 160, huge: 560, few: 22, phone: 40, wide: 220, tip: 22, fonts: 90 }[scene] || 40;
@@ -115,7 +117,7 @@ ready.then(async ok => {
       check(`the game starts with the default look (${shown})`, shown === 'color dither steps scan' && FX_SET.every(([k]) => FX[k] === FX_START[k]) && says('contrast') === '120%' && says('dither') === '50%' && says('scan') === '10%' && says('scansize') === '2px' && says('dmove') === '1/s' && FX_DITHERS[FX.dpat][0] === 'Bayer 2x2' && hit());
       fxPreset('Off'); check('Off is really off', on() === 0 && !fxClock);
       const turn = (k, v) => { const i = fxPage.querySelector(`[data-fx=${k}]`); i.value = v; i.dispatchEvent(new Event('input', { bubbles: true })); return i; };
-      const dead = FX_SET.filter(([k, , rest, lo, hi]) => !/size|cut|tintc|dpat|dsplit|dmove/.test(k) && (turn(k, hi), !on() || (turn(k, rest), on()))).map(f => f[0]);
+      const dead = FX_SET.filter(([k, , rest, lo, hi]) => !/^w|size|cut|tintc|dpat|dsplit|dmove/.test(k) && (turn(k, hi), !on() || (turn(k, rest), on()))).map(f => f[0]);
       check('every post slider does something and goes away again' + (dead.length ? ': ' + dead : ''), !dead.length);
       const known = new Set(Object.keys(FX_REST)), odd = Object.entries(FX_PRESETS).filter(([n, p]) => { fxPreset(n); return Object.keys(p).some(k => !known.has(k)) || !hit() || (n !== 'Off') !== on() > 0; }).map(p => p[0]);
       check('post presets work and let clicks through' + (odd.length ? ': ' + odd : ''), !odd.length);
@@ -127,6 +129,16 @@ ready.then(async ok => {
         fxPreset('Off'); turn('dither', 1); const looks = new Set(FX_DITHERS.map((d, p) => { turn('dpat', p); return fxLayer.dither.style.backgroundImage; })); turn('dmove', 5);
         check('picking a pattern changes it, shimmer runs the clock', looks.size === FX_DITHERS.length && (fxStill || fxClock > 0));
         fxPreset('Off'); check('and it all stops again', !fxClock && on() === 0);
+      }
+      {
+        const bg = back.getContext('2d'), all = () => new Uint32Array(bg.getImageData(0, 0, W, H).data.buffer), same = (a, b) => a.every((v, i) => v === b[i]);
+        const spine = new Uint32Array(bones.getContext('2d').getImageData(0, 0, W, H).data.buffer), plain = all(), sum = p => p.reduce((n, v, i) => spine[i] ? n : n + (v & 255) + (v >> 8 & 255) + (v >> 16 & 255), 0);
+        const lazy = FX_WKEYS.filter(k => { if (k === 'wtintc') turn('wtint', 0.5); if (k === 'wvigsize') turn('wvig', 0.5); const a = all(), f = FX_SET.find(f => f[0] === k); turn(k, f[4]); const moved = !same(a, all()); fxWorld('As is'); return !moved || !same(plain, all()); });
+        check('every world slider changes the ground and goes away again' + (lazy.length ? ': ' + lazy : ''), !lazy.length && on() === 0);
+        const t = performance.now(); fxWorld('Night'); const ms = Math.round(performance.now() - t), dark = all();
+        check(`the world gets darker on its own (to ${Math.round(sum(dark) / sum(plain) * 100)}%, ${ms} ms), the spines stay gold`, sum(dark) < sum(plain) * 0.7 && spine.every((v, i) => v >>> 24 !== 255 || dark[i] === v) && on() === 0);
+        fxPreset('CGA'); const kept = same(dark, all()); fxPreset('Off'); fxPage.querySelector('[data-fxon]').click(); const hidden = same(plain, all()); fxPage.querySelector('[data-fxon]').click();
+        check('other presets leave the world alone, compare shows it plain', kept && hidden && same(dark, all())); fxWorld('As is');
       }
       fxPreset('Dungeon'); check('post settings are saved', JSON.parse(localStorage.getItem(FX_KEY)).vig === FX_PRESETS.Dungeon.vig);
       fxPage.querySelector('[data-fxon]').click(); check('compare hides it all', on() === 0 && FX.vig > 0 && !fxClock);
