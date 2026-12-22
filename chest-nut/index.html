@@ -180,7 +180,7 @@ nav button.new::after { content: '!'; color: #c27638; margin-left: 4px; }
 #asleep { position: fixed; inset: 0; z-index: 10; background: #161314 var(--t_slab); display: flex; flex-direction: column; gap: 20px; align-items: center; justify-content: center; text-align: center; padding: 20px; }
 
 /* gargoyles sit wherever there is room */
-@media (min-width: 1400px) { #perch { display: block; position: absolute; left: calc(50% - 226px); top: 1px; width: 158px; height: 124px; background: var(--gargsmall); pointer-events: none; } }
+@media (min-width: 1420px) { #perch { display: block; position: absolute; left: calc(50% - 226px); top: 1px; width: 158px; height: 124px; background: var(--gargsmall); pointer-events: none; } }
 @media (min-width: 1700px) { #left { width: 440px; } #perch { left: calc(50% - 250px); } }
 @media (min-height: 890px) { #altar { background: var(--gargsmall) bottom center no-repeat; } }
 @media (min-width: 1700px) and (max-height: 989px) { #altar { background: none; } }
@@ -238,7 +238,7 @@ nav button.new::after { content: '!'; color: #c27638; margin-left: 4px; }
 #fx-vig { background: radial-gradient(farthest-corner, transparent var(--from), #000000); }
 #fx-tube { border-radius: var(--r); box-shadow: 0 0 0 200px #000000, inset 0 0 calc(var(--r) / 2) #000000; }
 
-@media (max-width: 560px) { #count b { font-size: calc(50px * var(--k)); line-height: 50px; } #acts { top: 8px; } #open { display: none; } }
+@media (max-width: 560px) { #count b { font-size: calc(50px * var(--k)); line-height: 50px; } #acts { top: 8px; } #open { display: none; } #next, #mute, #devBtn { order: 1; } }
 @media (prefers-reduced-motion: reduce) { #toasts div { animation: none; } #fx-roll { display: none; } #away { transition: none; } }
 
 </style>
@@ -249,6 +249,7 @@ nav button.new::after { content: '!'; color: #c27638; margin-left: 4px; }
   <div id="perch"></div>
   <div id="next"><i><b id="nextBar"></b></i><span id="nextText">Next chest 1:00</span></div>
   <div id="open">Tab open 0m</div>
+  <button id="more">+100 chests</button>
   <button id="mute" aria-pressed="false">Sound on</button>
   <button id="devBtn" title="Fonts and post processing (F1)">Dev</button>
 </header>
@@ -1296,17 +1297,20 @@ function tick() {
   S.bestOpen = Math.max(S.bestOpen, S.openMs);
   const n = Math.floor(S.acc / CHEST_MS);
   if (n) {
-    const chance = GOLD_CHANCE * (1 + stats().gc / 100);
     S.acc -= n * CHEST_MS;
-    S.wait += n;
-    for (let i = 0; i < Math.min(n, 1e5); i++) if (Math.random() < chance) S.gold++;
-    S.maxWait = Math.max(S.maxWait, S.wait);
     if (document.hidden) awayGain += n;
-    checkBrags();
-    save();
+    addChests(n);
   }
   showTab();
   if (!document.hidden) showClock();
+}
+function addChests(n) {
+  const chance = GOLD_CHANCE * (1 + stats().gc / 100);
+  S.wait += n;
+  for (let i = 0; i < Math.min(n, 1e5); i++) if (Math.random() < chance) S.gold++;
+  S.maxWait = Math.max(S.maxWait, S.wait);
+  checkBrags();
+  save();
 }
 let shownTitle = '', shownIcon = '';
 function showTab() {
@@ -2317,6 +2321,12 @@ function restart() {
 
 function showMute() { $('mute').textContent = S.mute ? 'Sound off' : 'Sound on'; $('mute').setAttribute('aria-pressed', S.mute); }
 $('mute').onclick = () => { S.mute = !S.mute; showMute(); save(); if (!S.mute) note(440, 880, 0.1, 0.25); };
+$('more').onclick = e => {
+  if (!active) return;
+  addChests(100); showTab(); dirty = true;
+  if (!S.mute) note(110, 55, 0.2, 0.3);
+  if (e.detail) e.target.blur();                       // clicked, not pressed by key: Space goes back to popping chests
+};
 
 let shownWait = -1, drawnAt = 0;
 function showUI(now) {

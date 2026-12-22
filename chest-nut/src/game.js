@@ -89,17 +89,20 @@ function tick() {
   S.bestOpen = Math.max(S.bestOpen, S.openMs);
   const n = Math.floor(S.acc / CHEST_MS);
   if (n) {
-    const chance = GOLD_CHANCE * (1 + stats().gc / 100);
     S.acc -= n * CHEST_MS;
-    S.wait += n;
-    for (let i = 0; i < Math.min(n, 1e5); i++) if (Math.random() < chance) S.gold++;
-    S.maxWait = Math.max(S.maxWait, S.wait);
     if (document.hidden) awayGain += n;
-    checkBrags();
-    save();
+    addChests(n);
   }
   showTab();
   if (!document.hidden) showClock();
+}
+function addChests(n) {
+  const chance = GOLD_CHANCE * (1 + stats().gc / 100);
+  S.wait += n;
+  for (let i = 0; i < Math.min(n, 1e5); i++) if (Math.random() < chance) S.gold++;
+  S.maxWait = Math.max(S.maxWait, S.wait);
+  checkBrags();
+  save();
 }
 let shownTitle = '', shownIcon = '';
 function showTab() {
@@ -1110,6 +1113,12 @@ function restart() {
 
 function showMute() { $('mute').textContent = S.mute ? 'Sound off' : 'Sound on'; $('mute').setAttribute('aria-pressed', S.mute); }
 $('mute').onclick = () => { S.mute = !S.mute; showMute(); save(); if (!S.mute) note(440, 880, 0.1, 0.25); };
+$('more').onclick = e => {
+  if (!active) return;
+  addChests(100); showTab(); dirty = true;
+  if (!S.mute) note(110, 55, 0.2, 0.3);
+  if (e.detail) e.target.blur();                       // clicked, not pressed by key: Space goes back to popping chests
+};
 
 let shownWait = -1, drawnAt = 0;
 function showUI(now) {
