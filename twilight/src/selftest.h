@@ -3,10 +3,33 @@
 #pragma once
 static const int JOBS = 8;
 static std::string partLog(int p) { return "test_results\\part_" + std::to_string(p) + ".txt"; }
+// the scene album: every scene's opening shot at full size with its name under it, 21 to a page, as test_results\album_1.jpg and so on
+static bool readOwnPng(const std::string& path, int& w, int& h, std::vector<u8>& px) {   // only the uncompressed kind that writePngFile makes
+    std::string s; readFile(path, s); const u8* p = (const u8*)s.data(); if (s.size() < 60) return false; w = p[18] << 8 | p[19]; h = p[22] << 8 | p[23]; size_t at = 43; std::vector<u8> raw; for (bool last = false; !last;) { if (at + 5 > s.size()) return false; last = p[at] != 0; size_t n = p[at + 1] | p[at + 2] << 8; at += 5; if (at + n > s.size()) return false; raw.insert(raw.end(), p + at, p + at + n); at += n; }
+    if (raw.size() != (size_t)(w * 4 + 1) * h) return false; px.resize((size_t)w * h * 4); for (int y = 0; y < h; y++) memcpy(&px[(size_t)y * w * 4], &raw[(size_t)y * (w * 4 + 1) + 1], (size_t)w * 4); return true;
+}
+static bool writeJpeg(const std::string& path, int w, int h, std::vector<u8>& bgr, float quality) {
+    IWICImagingFactory* fac = 0; IWICStream* st = 0; IWICBitmapEncoder* en = 0; IWICBitmapFrameEncode* fr = 0; IPropertyBag2* bag = 0; std::wstring wp(path.begin(), path.end()); WICPixelFormatGUID pf = GUID_WICPixelFormat24bppBGR;
+    bool ok = SUCCEEDED(CoCreateInstance(CLSID_WICImagingFactory, 0, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&fac))) && SUCCEEDED(fac->CreateStream(&st)) && SUCCEEDED(st->InitializeFromFilename(wp.c_str(), GENERIC_WRITE)) && SUCCEEDED(fac->CreateEncoder(GUID_ContainerFormatJpeg, 0, &en)) && SUCCEEDED(en->Initialize(st, WICBitmapEncoderNoCache)) && SUCCEEDED(en->CreateNewFrame(&fr, &bag));
+    if (ok) { PROPBAG2 o = {}; wchar_t nm[] = L"ImageQuality"; o.pstrName = nm; VARIANT v = {}; v.vt = VT_R4; v.fltVal = quality; bag->Write(1, &o, &v); ok = SUCCEEDED(fr->Initialize(bag)) && SUCCEEDED(fr->SetSize(w, h)) && SUCCEEDED(fr->SetPixelFormat(&pf)) && SUCCEEDED(fr->WritePixels(h, w * 3, (UINT)bgr.size(), bgr.data())) && SUCCEEDED(fr->Commit()) && SUCCEEDED(en->Commit()); }
+    if (bag) bag->Release(); if (fr) fr->Release(); if (en) en->Release(); if (st) st->Release(); if (fac) fac->Release(); return ok;
+}
+static const int NAME_ROW = 15, NAME_COL = 34, NAME_W = 320;
+static int makeAlbum(FILE* o) {
+    CoInitializeEx(0, COINIT_APARTMENTTHREADED); const int CW = 960, CH = 540, BAR = 36, PER = 21; int nw, nh, bad = 0, total = 0; std::vector<u8> names, px; if (!readOwnPng(g_dir + "test_results\\names.png", nw, nh, names) || nw != CW) { fprintf(o, "CHECK FAIL: no names for the album\n"); return 1; } while (GetFileAttributesA((g_dir + "test_results\\play_" + std::to_string(total) + ".png").c_str()) != INVALID_FILE_ATTRIBUTES) total++;
+    for (int pg = 0; pg * PER < total; pg++) {
+        int W = CW * 3, rows = (tmin(PER, total - pg * PER) + 2) / 3, H = rows * (CH + BAR); std::vector<u8> out((size_t)W * H * 3, 12); for (int k = 0; k < PER && pg * PER + k < total; k++) { int i = pg * PER + k, w, h, ox = k % 3 * CW, oy = k / 3 * (CH + BAR); if (!readOwnPng(g_dir + "test_results\\play_" + std::to_string(i) + ".png", w, h, px) || w != CW || h != CH) { fprintf(o, "CHECK FAIL: the album has no picture of scene %d\n", i); bad++; continue; }
+            for (int y = 0; y < CH; y++) for (int x = 0; x < CW; x++) for (int c = 0; c < 3; c++) out[((size_t)(oy + y) * W + ox + x) * 3 + c] = px[((size_t)y * CW + x) * 4 + 2 - c];
+            for (int y = 0; y < NAME_ROW * 2; y++) for (int x = 0; x < NAME_W * 2; x++) for (int c = 0; c < 3; c++) out[((size_t)(oy + CH + 3 + y) * W + ox + 8 + x) * 3 + c] = names[((size_t)(i % NAME_COL * NAME_ROW + y / 2) * nw + i / NAME_COL * NAME_W + x / 2) * 4 + 2 - c]; }
+        std::string f = g_dir + "test_results\\album_" + std::to_string(pg + 1) + ".jpg"; long long size = 0; float q = .9f; for (; q > .3f; q -= .1f) { if (!writeJpeg(f, W, H, out, q)) { size = 0; break; } WIN32_FILE_ATTRIBUTE_DATA d = {}; GetFileAttributesExA(f.c_str(), GetFileExInfoStandard, &d); size = d.nFileSizeLow; if (size < 7600000) break; }
+        if (!size || size >= 7600000) bad++; fprintf(o, "%s: album page %d, %d x %d, %lld KB, quality %.1f\n", size && size < 7600000 ? "ok" : "CHECK FAIL", pg + 1, W, H, size / 1024, q); }
+    return bad;
+}
 static int runParts(const char* exe) {
     HANDLE h[JOBS] = {}; int bad = 0; for (int i = 0; i < JOBS; i++) { DeleteFileA((g_dir + partLog(i)).c_str()); std::string c = std::string("\"") + exe + "\" --shots --part=" + std::to_string(i); std::vector<char> b(c.begin(), c.end()); b.push_back(0); STARTUPINFOA si = { sizeof si }; PROCESS_INFORMATION pi = {}; if (CreateProcessA(exe, b.data(), 0, 0, FALSE, 0, 0, 0, &si, &pi)) { h[i] = pi.hProcess; CloseHandle(pi.hThread); } }
     ULONGLONG t0 = GetTickCount64(), limit = 150000; FILE* o = fopen((g_dir + "test_results\\log.txt").c_str(), "wb"); if (!o) return 1;
     for (int i = 0; i < JOBS; i++) { DWORD code = 99; if (h[i]) { ULONGLONG el = GetTickCount64() - t0; if (WaitForSingleObject(h[i], (DWORD)(el < limit ? limit - el : 0)) == WAIT_TIMEOUT) { TerminateProcess(h[i], 98); WaitForSingleObject(h[i], 2000); } GetExitCodeProcess(h[i], &code); CloseHandle(h[i]); } std::string s; readFile(g_dir + partLog(i), s); fprintf(o, "---- part %d\n%s", i, s.c_str()); if (code) { bad++; fprintf(o, "PART %d %s (exit %u)\n", i, code == 98 ? "TIMED OUT" : "FAILED", (unsigned)code); } }
+    if (makeAlbum(o)) bad++;
     fprintf(o, bad ? "%d PARTS FAILED" : "ALL CHECKS PASSED", bad); fprintf(o, " in %.0f s\n", (GetTickCount64() - t0) / 1000.0); fclose(o); return bad;
 }
 static void check(bool ok, const char* what) { LOG("%s: %s", ok ? "ok" : "CHECK FAIL", what); }
@@ -117,5 +140,7 @@ static void testIdeas(Frame& f, int from, int to) {
     GM.stop(); check(!lost, "every scene idea has a player, an exit and all its models"); check(sane(), "scene ideas save cleanly"); loadString(keep); bakeAll(); E.reset();
 }
 static void selfTest(Frame& f, int part) {
-    ShowWindow(g_wnd, SW_SHOWNA); pump(); R.dirty = true; editFrame(f); if (part == 0) { testData(); testScenes(f, 0, 7); testScenes(f, 26, 38); } if (part > 3) testTales(f, part - 4); if (part == 1) { testScenes(f, 7, 16); testIdeas(f, 0, IDEAS + 12); GM.start(0, true); for (int k = 0; k < 10; k++) GM.update(1 / 60.f); GM.fade = 0; gameShot(f, "title"); GM.start(0); for (int k = 0; k < 30; k++) GM.update(1 / 60.f); GM.paused = true; GM.fade = 0; gameShot(f, "pause"); GM.stop(); } if (part == 2) { testEditing(f); stockProject(); bakeAll(); testPresets(f); } if (part == 3) { testScenes(f, 16, 26); stockProject(); bakeAll(); testLooks(f); }
+    ShowWindow(g_wnd, SW_SHOWNA); pump(); R.dirty = true; editFrame(f);
+    if (part == 1) { U.begin(); G.begin(&f.ui); G.rect(0, 0, (float)R.W, (float)R.H, C(12, 12, 12)); for (int i = 0; i < (int)P.scenes.size(); i++) G.text(i / NAME_COL * (float)NAME_W + 2, i % NAME_COL * (float)NAME_ROW + 3, (std::to_string(i + 1) + "  " + P.scenes[i].name).c_str(), INK); shot("names"); R.draw(f); beginInput(); }
+    if (part == 0) { testData(); testScenes(f, 0, 7); testScenes(f, 26, 38); } if (part > 3) testTales(f, part - 4); if (part == 1) { testScenes(f, 7, 16); testIdeas(f, 0, IDEAS + 12); GM.start(0, true); for (int k = 0; k < 10; k++) GM.update(1 / 60.f); GM.fade = 0; gameShot(f, "title"); GM.start(0); for (int k = 0; k < 30; k++) GM.update(1 / 60.f); GM.paused = true; GM.fade = 0; gameShot(f, "pause"); GM.stop(); } if (part == 2) { testEditing(f); stockProject(); bakeAll(); testPresets(f); } if (part == 3) { testScenes(f, 16, 26); stockProject(); bakeAll(); testLooks(f); }
 }
