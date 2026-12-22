@@ -1,0 +1,34 @@
+// shaders_spv.h - the compiled shaders, baked into the exe. build.bat regenerates src\spv from shaders\.
+#pragma once
+#include <cstdint>
+#define SHADER(n, f) static const uint32_t spv_##n[] =
+SHADER(init_comp, 0)
+#include "spv/init.comp.inc"
+;
+SHADER(stroke_comp, 0)
+#include "spv/stroke.comp.inc"
+;
+SHADER(brush_comp, 0)
+#include "spv/brush.comp.inc"
+;
+SHADER(flow_comp, 0)
+#include "spv/flow.comp.inc"
+;
+SHADER(dry_comp, 0)
+#include "spv/dry.comp.inc"
+;
+SHADER(resolve_comp, 0)
+#include "spv/resolve.comp.inc"
+;
+SHADER(full_vert, 0)
+#include "spv/full.vert.inc"
+;
+SHADER(view_frag, 0)
+#include "spv/view.frag.inc"
+;
+SHADER(ui_vert, 0)
+#include "spv/ui.vert.inc"
+;
+SHADER(ui_frag, 0)
+#include "spv/ui.frag.inc"
+;

@@ -1,0 +1,58 @@
+#version 460
+// brush.comp - what happens inside the brush head. Layers 0-5: tip, 6-11: belly, 12-23: scratch.
+#define COMPUTE
+#include "common.glsl"
+#include "shape.glsl"
+layout(local_size_x = 8, local_size_y = 8) in;
+// pc.i.x: 0 wipe, 1 dip, 2 rinse, 3 turn into scratch, 4 scratch back, 5 capillary pair, 6 weigh; pc.i.w: tool
+void main() {
+    ivec2 c = ivec2(gl_GlobalInvocationID.xy); int m = pc.i.x; seed(c, int(g.sim.w) * 64 + pc.j.x * 8 + pc.i.y * 2 + pc.i.z);
+    if (m == 0) { for (int l = 0; l < 12; l++) imageStore(B, ivec3(c, l), vec4(0)); return; }
+    if (m == 1) {
+        vec2 d = vec2(c) - 127.5; float ca = cos(pc.a.x), sa = sin(pc.a.x); vec2 u = vec2(ca * d.x + sa * d.y, -sa * d.x + ca * d.y);
+        float s = shape(pc.i.w, u / (g.br0.x + 1.0), 1.0); if (s <= 0.0) return;
+        float n = 0.65 + 0.7 * bristle(pc.i.w, u);
+        for (int k = 0; k < 2; k++) {
+            int o = k * 6; vec4 a = imageLoad(B, ivec3(c, o + 4)), b = imageLoad(B, ivec3(c, o + 5));
+            float want = (k == 0 ? g.br1.y : g.br1.z) * g.br2.x * n, add = max(0.0, want - wetH(a, b)); if (add <= 0.0) continue;
+            for (int i = 0; i < 4; i++) bs(c, o + i, imageLoad(B, ivec3(c, o + i)) + g.loadP[i] * add);
+            bs(c, o + 4, a + g.loadF0 * add); bs(c, o + 5, b + g.loadF1 * add);
+        }
+        return;
+    }
+    if (m == 2) {
+        // water carries off anything water-based but slides over oil; turpentine is the other way round
+        for (int o = 0; o < 12; o += 6) {
+            vec4 a = imageLoad(B, ivec3(c, o + 4)), b = imageLoad(B, ivec3(c, o + 5)); float h = wetH(a, b); if (h <= 0.0) continue;
+            float oily = clamp((a.z + a.y * 0.5) / h * 2.5, 0.0, 1.0), keep = pc.a.y < 0.5 ? mix(0.03, 0.9, oily) : mix(0.8, 0.03, oily);
+            for (int i = 0; i < 4; i++) imageStore(B, ivec3(c, o + i), imageLoad(B, ivec3(c, o + i)) * keep);
+            a *= keep; b *= keep; float damp = o == 0 ? 25.0 : 60.0; if (pc.a.y < 0.5) a.x = max(a.x, damp); else a.y = max(a.y, damp);
+            imageStore(B, ivec3(c, o + 4), a); imageStore(B, ivec3(c, o + 5), b);
+        }
+        return;
+    }
+    if (m == 3) {
+        // a turn built from three integer shears only shuffles cells, so no paint is gained or lost
+        float t = -tan(pc.a.x * 0.5), s = sin(pc.a.x); ivec2 q = c - 128;
+        q.x -= int(round(t * float(q.y))); q.y -= int(round(s * float(q.x))); q.x -= int(round(t * float(q.y))); q += 128;
+        bool ok = all(greaterThanEqual(q, ivec2(0))) && all(lessThan(q, ivec2(256)));
+        for (int l = 0; l < 12; l++) imageStore(B, ivec3(c, l + 12), ok ? imageLoad(B, ivec3(q, l)) : vec4(0)); return;
+    }
+    if (m == 4) { for (int l = 0; l < 12; l++) imageStore(B, ivec3(c, l), imageLoad(B, ivec3(c, l + 12))); return; }
+    if (m == 5) {
+        // paint creeping sideways between hairs, faster when thin
+        ivec2 ax = pc.i.y == 0 ? ivec2(1, 0) : ivec2(0, 1); int k = pc.i.y == 0 ? c.x : c.y; if (((k + pc.i.z) & 1) != 0) return; ivec2 e = c + ax; if (any(greaterThan(e, ivec2(255)))) return;
+        for (int o = 0; o < 12; o += 6) {
+            vec4 a = imageLoad(B, ivec3(c, o + 4)), b = imageLoad(B, ivec3(c, o + 5)), a2 = imageLoad(B, ivec3(e, o + 4)), b2 = imageLoad(B, ivec3(e, o + 5));
+            float h = wetH(a, b), h2 = wetH(a2, b2); if (min(h, h2) < 1.0) continue; float mu, tau; rheo(a + a2, b + b2, mu, tau);
+            float f = 0.02 + 0.18 / (1.0 + tau / 3.0);
+            for (int l = 0; l < 6; l++) { vec4 v = imageLoad(B, ivec3(c, o + l)), w = imageLoad(B, ivec3(e, o + l)), x = (v - w) * f; bs(c, o + l, v - x); bs(e, o + l, w + x); }
+        }
+        return;
+    }
+    for (int o = 0; o < 12; o += 6) {
+        for (int i = 0; i < 4; i++) { vec4 v = imageLoad(B, ivec3(c, o + i)); for (int k = 0; k < 4; k++) if (v[k] > 0.0) atomicAdd(stat[600 + i * 4 + k], uint(v[k] * 4.0 + hash3(c, uint(pc.i.y) + uint(i * 4 + k)))); }
+        vec4 a = imageLoad(B, ivec3(c, o + 4)), b = imageLoad(B, ivec3(c, o + 5));
+        for (int k = 0; k < 4; k++) if (a[k] > 0.0) atomicAdd(stat[616 + k], uint(a[k] * 4.0 + 0.5)); if (b.x > 0.0) atomicAdd(stat[620], uint(b.x * 4.0 + 0.5));
+    }
+}

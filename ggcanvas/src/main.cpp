@@ -1,0 +1,62 @@
+// ggcanvas - paint that behaves like paint. Window, pen and mouse, files, main loop.
+#include "test.h"
+
+static App* A; static UI* U; static bool g_run = true, g_pan = false, g_space = false, g_wasPainting = false; static v2 g_panFrom; static double g_last = 0; static float g_pen = -1; static HWND g_w;
+
+static void folder(char* out, const char* sub) { GetModuleFileNameA(0, out, MAX_PATH); char* p = strrchr(out, '\\'); if (p) p[1] = 0; strcat(out, sub); }
+static bool lose() { return !A->modified || MessageBoxA(g_w, "This painting has changes that are not saved. Leave it?", "ggcanvas", MB_OKCANCEL | MB_ICONQUESTION) == IDOK; }
+static void saveIt() {
+    char dir[MAX_PATH + 64], nm[MAX_PATH] = ""; folder(dir, "paintings"); CreateDirectoryA(dir, 0); SYSTEMTIME t; GetLocalTime(&t); snprintf(nm, MAX_PATH, "painting_%04d%02d%02d_%02d%02d%02d", t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond);
+    OPENFILENAMEA o = { sizeof o }; o.hwndOwner = g_w; o.lpstrFilter = "ggcanvas painting\0*.ggcanvas\0"; o.lpstrFile = nm; o.nMaxFile = MAX_PATH; o.lpstrInitialDir = dir; o.lpstrDefExt = "ggcanvas"; o.Flags = OFN_OVERWRITEPROMPT | OFN_NOCHANGEDIR | OFN_PATHMUSTEXIST; if (!GetSaveFileNameA(&o)) return;
+    bool ok = A->save(nm); std::string p = nm; size_t d = p.find_last_of('.'), sl = p.find_last_of('\\'); if (d != std::string::npos && (sl == std::string::npos || d > sl)) p.resize(d); ok = A->exportPng((p + ".png").c_str()) && ok; U->say(ok ? "Saved the painting and a PNG" : "Could not save there");
+}
+static void openIt() {
+    if (!lose()) return; char dir[MAX_PATH + 64], nm[MAX_PATH] = ""; folder(dir, "paintings"); OPENFILENAMEA o = { sizeof o }; o.hwndOwner = g_w; o.lpstrFilter = "ggcanvas painting\0*.ggcanvas\0"; o.lpstrFile = nm; o.nMaxFile = MAX_PATH; o.lpstrInitialDir = dir; o.Flags = OFN_FILEMUSTEXIST | OFN_NOCHANGEDIR; if (!GetOpenFileNameA(&o)) return;
+    if (A->open(nm)) { U->fit(); U->say("Opened"); } else U->say("That file is not a painting this version can open");
+}
+static float pressure() { return g_pen >= 0 ? g_pen : A->press; }
+static void press(v2 p, bool pen) {
+    U->m = p; U->overPanel = p.x < 226 * U->s || p.x > U->W - 356 * U->s || p.y > U->H - 96 * U->s; (void)pen; if (g_space) { g_pan = true; g_panFrom = p; return; } U->down = true; bool modal = U->help || U->fresh; v2 c; int r = modal ? -1 : U->pick(p, c);
+    if (r >= 0) { A->strokeBegin(c, pressure(), r); g_last = nowSec(); g_wasPainting = true; } else U->click = true;
+}
+static void moved(v2 p) {
+    if (g_pan) { U->pan = U->pan + p - g_panFrom; g_panFrom = p; } U->m = p; if (A->st.on) { double n = nowSec(); A->strokeMove(U->toCellLocked(p, A->st.region), pressure(), (float)clampv(n - g_last, .001, .1)); g_last = n; }
+}
+static void released() { if (A->st.on) A->strokeEnd(pressure()); U->down = false; g_pan = false; }
+static void key(WPARAM k, bool ctrl) {
+    if (k == VK_ESCAPE) { U->help = U->fresh = false; return; } if (k == VK_F1) { U->help = !U->help; return; } if (U->help || U->fresh) return; float& sz = A->size[A->tool];
+    if (ctrl) { if (k == 'Z') A->queue(Op::UNDO); if (k == 'Y') A->queue(Op::REDO); if (k == 'S') U->wantSave = true; if (k == 'O') U->wantOpen = true; if (k == 'N') { U->fresh = true; U->newSup = A->support; U->newShape = A->shapeId; } if (k == VK_OEM_PLUS || k == VK_ADD) U->user = tmin(2.0f, U->user + .1f); if (k == VK_OEM_MINUS || k == VK_SUBTRACT) U->user = tmax(.7f, U->user - .1f); return; }
+    if (k >= '1' && k <= '6') A->setType((int)(k - '1')); if (k == 'R') A->reload(false); if (k == 'F') U->fit(); if (k == 'W') A->dampView = !A->dampView; if (k == VK_OEM_4) sz = tmax(1.0f, sz / 1.12f); if (k == VK_OEM_6) sz = tmin(49.0f, sz * 1.12f); if (k == VK_OEM_COMMA) A->angle -= .13f; if (k == VK_OEM_PERIOD) A->angle += .13f; if (k == VK_SPACE) g_space = true;
+}
+static LRESULT CALLBACK proc(HWND w, UINT m, WPARAM a, LPARAM l) {
+    if (!A || !U) return DefWindowProcA(w, m, a, l); v2 p = { (float)GET_X_LPARAM(l), (float)GET_Y_LPARAM(l) };
+    switch (m) {
+    case WM_POINTERDOWN: case WM_POINTERUPDATE: case WM_POINTERUP: {
+        POINTER_PEN_INFO pi; if (!GetPointerPenInfo(GET_POINTERID_WPARAM(a), &pi)) break; POINT q = pi.pointerInfo.ptPixelLocation; ScreenToClient(w, &q); p = { (float)q.x, (float)q.y }; g_pen = (pi.penMask & PEN_MASK_PRESSURE) ? tmax(.02f, pi.pressure / 1024.0f) : A->press;
+        if (m == WM_POINTERDOWN) { if (pi.penFlags & PEN_FLAG_BARREL) { U->m = p; U->right = true; } else press(p, true); } else if (m == WM_POINTERUP) { released(); g_pen = -1; } else moved(p); return 0; }
+    case WM_LBUTTONDOWN: SetCapture(w); g_pen = -1; press(p, false); return 0; case WM_LBUTTONUP: released(); ReleaseCapture(); return 0; case WM_MOUSEMOVE: moved(p); return 0;
+    case WM_RBUTTONDOWN: U->m = p; U->right = true; return 0; case WM_MBUTTONDOWN: SetCapture(w); g_pan = true; g_panFrom = p; return 0; case WM_MBUTTONUP: g_pan = false; ReleaseCapture(); return 0; case WM_CAPTURECHANGED: if (A->st.on) released(); U->down = false; g_pan = false; return 0;
+    case WM_MOUSEWHEEL: { float d = GET_WHEEL_DELTA_WPARAM(a) / 120.0f; if (U->help || U->fresh) return 0; if (GET_KEYSTATE_WPARAM(a) & MK_SHIFT) A->size[A->tool] = clampv(A->size[A->tool] * powf(1.1f, d), 1.0f, 49.0f); else if (GET_KEYSTATE_WPARAM(a) & MK_CONTROL) A->press = clampv(A->press + d * .05f, .03f, 1.0f); else if (!U->overPanel) U->zoomAt(U->m, powf(1.15f, d)); return 0; }
+    case WM_KEYDOWN: key(a, GetKeyState(VK_CONTROL) < 0); return 0; case WM_KEYUP: if (a == VK_SPACE) g_space = false; return 0; case WM_KILLFOCUS: g_space = false; if (A->st.on) released(); return 0;
+    case WM_SIZE: if (a != SIZE_MINIMIZED && LOWORD(l) && HIWORD(l)) { bool f = U->W != LOWORD(l) || U->H != HIWORD(l); U->W = LOWORD(l); U->H = HIWORD(l); A->vk.dirty = true; if (f) U->zoom = 0; } return 0;
+    case WM_GETMINMAXINFO: ((MINMAXINFO*)l)->ptMinTrackSize = { 1180, 690 }; return 0; case WM_SETCURSOR: if (LOWORD(l) == HTCLIENT) { v2 c; SetCursor(LoadCursorA(0, !U->help && !U->fresh && U->pick(U->m, c) >= 0 ? (LPCSTR)IDC_CROSS : (LPCSTR)IDC_ARROW)); return TRUE; } break;
+    case WM_ERASEBKGND: return 1; case WM_CLOSE: if (lose()) g_run = false; return 0; }
+    return DefWindowProcA(w, m, a, l);
+}
+int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
+    const char* ta = strstr(cmd, "--test"); bool test = ta != 0; g_quiet = test; int group = test && ta[6] == '=' ? atoi(ta + 7) : -1;
+    if (test) { CreateDirectoryA("test_results", 0); char lp[64] = "test_results/ggcanvas.log"; if (group >= 0) snprintf(lp, 64, "test_results/part%d.log", group); g_log = fopen(lp, "w"); if (!g_log) return 1; if (group < 0) { int bad = testAll(); fclose(g_log); return bad ? 1 : 0; } }
+    typedef BOOL(WINAPI* DpiFn)(HANDLE); DpiFn dpi = (DpiFn)(void*)GetProcAddress(GetModuleHandleA("user32.dll"), "SetProcessDpiAwarenessContext"); if (dpi) dpi((HANDLE)-4);
+    WNDCLASSA wc = {}; wc.style = CS_HREDRAW | CS_VREDRAW; wc.lpfnWndProc = proc; wc.hInstance = hi; wc.lpszClassName = "ggcanvas"; wc.hCursor = LoadCursorA(0, (LPCSTR)IDC_ARROW); RegisterClassA(&wc);
+    RECT wa; SystemParametersInfoA(SPI_GETWORKAREA, 0, &wa, 0); RECT r = { 0, 0, 1600, 900 }; AdjustWindowRect(&r, WS_OVERLAPPEDWINDOW, FALSE); int w = r.right - r.left, h = r.bottom - r.top; bool big = w > wa.right - wa.left || h > wa.bottom - wa.top; w = tmin(w, (int)(wa.right - wa.left)); h = tmin(h, (int)(wa.bottom - wa.top));
+    g_w = CreateWindowA("ggcanvas", "ggcanvas", WS_OVERLAPPEDWINDOW, wa.left + (wa.right - wa.left - w) / 2, wa.top + (wa.bottom - wa.top - h) / 2, w, h, 0, 0, hi, 0);
+    App* a = new App; a->vk.check = test; a->vk.init(g_w, hi); a->start(); UI* u = new UI(*a); u->scale(); A = a; U = u;
+    if (test) { Test t(*a, *u); int f = t.go(group); fclose(g_log); vkDeviceWaitIdle(a->vk.dev); ExitProcess(f ? 1 : 0); }
+    RECT c; GetClientRect(g_w, &c); u->W = c.right; u->H = c.bottom; ShowWindow(g_w, big ? SW_SHOWMAXIMIZED : SW_SHOW); u->say("F1 lists the controls"); double last = nowSec();
+    while (g_run) {
+        MSG m; while (PeekMessageA(&m, 0, 0, 0, PM_REMOVE)) { if (m.message == WM_QUIT) g_run = false; TranslateMessage(&m); DispatchMessageA(&m); } if (!g_run) break; if (IsIconic(g_w)) { Sleep(30); last = nowSec(); continue; }
+        double n = nowSec(); float dt = (float)clampv(n - last, .0005, .05); last = n; u->shift = GetKeyState(VK_SHIFT) < 0; if (a->st.on && n - g_last > .05 && a->tool != T_FLAT && a->tool != T_KNIFE) { a->addStep(a->st.last, a->st.P, .3f, { 0, 1 }, 0); }
+        u->build(); a->vk.setScreen(u->W, u->H); a->frame(dt, u->v, true); if (u->wantSave) { u->wantSave = false; saveIt(); last = nowSec(); } if (u->wantOpen) { u->wantOpen = false; openIt(); last = nowSec(); }
+    }
+    vkDeviceWaitIdle(a->vk.dev); ExitProcess(0);
+}

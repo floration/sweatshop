@@ -1,0 +1,15 @@
+#version 460
+// init.comp - stretches a fresh support over one region.
+#define COMPUTE
+#include "common.glsl"
+layout(local_size_x = 8, local_size_y = 8) in;
+void main() {
+    ivec2 p = pc.j.xy + ivec2(gl_GlobalInvocationID.xy); int r = region(p); if (r != pc.i.z) return; seed(p, 5);
+    for (int l = 0; l < L_R; l++) cs(p, l, vec4(0));
+    vec4 s = g.sup[r * 2 + 1];
+    // heights are stored with a 400 um offset so valleys stay positive
+    float h = supportH(vec2(p - g.reg[r].xy) + 0.5, s.x, s.y, g.sup[r * 2].w);
+    cs(p, L_BASE, vec4(400.0 + h, 0, 0, r == 1 ? 0.15 : 0.75));
+    float t = 1.0 + (vnoise(vec2(p) * 0.45) - 0.5) * (s.x < 0.5 || s.x > 2.5 ? 0.06 : 0.02);
+    cs(p, L_R, min(g.supR[r * 2] * t, vec4(0.97))); cs(p, L_R + 1, min(g.supR[r * 2 + 1] * t, vec4(0.97)));
+}

@@ -1,0 +1,138 @@
+// test.h - developer self-test. Paints known things in a hidden window, measures them against how real paint behaves,
+// and leaves pictures in test_results\. Runs only with --test. The groups are independent and run side by side.
+#pragma once
+#include "ui.h"
+
+struct Test {
+    App& a; UI& ui; int fails = 0, n = 0; Test(App& x, UI& u) : a(x), ui(u) {}
+    std::vector<std::vector<float>> L;
+    void ok(bool c, const char* f, ...) { char b[400]; va_list l; va_start(l, f); vsnprintf(b, sizeof b, f, l); va_end(l); LOG("%s %s", c ? "  ok  " : " FAIL ", b); n++; if (!c) fails++; }
+    void run(double sec) { int k = (int)(sec * 60 + .5); for (int i = 0; i < k; i++) a.frame(1 / 60.0f, {}, false); }
+    void wait(double sec) { a.skip = sec; a.skipDone = 0; while (a.skip > 0) a.frame(1 / 60.0f, {}, false); run(.1); }
+    void settle() { while (!a.ops.empty()) a.frame(1 / 60.0f, {}, false); }
+    void fresh(int sup, int shape = 1) { a.ops.clear(); a.newCanvas(sup, shape); a.timeScale = 1; run(.05); }
+    void paint(int type, std::initializer_list<int> pig, int tool, float mm, float load = .7f, float thin = -1, float med = 0) {
+        a.type = type; a.thin = thin < 0 ? TYPE[type].thin : thin; a.med = med; a.load = load; memset(a.parts, 0, sizeof a.parts); for (int p : pig) a.parts[p] += 1; a.setTool(tool); a.size[tool] = mm; a.reload(true); a.frame(1 / 60.0f, {}, false);
+    }
+    void stroke(std::initializer_list<v2> p, float P = .6f, float mmps = 120) {
+        auto it = p.begin(); v2 q = *it; a.strokeBegin(q, P, q.x > PALX + 50 ? 1 : 0);
+        for (++it; it != p.end(); ++it) { v2 d = *it - q; float l = len(d), per = mmps * 5 / 60; int k = tmax(1, (int)(l / per)); for (int i = 1; i <= k; i++) { a.strokeMove(q + d * ((float)i / k), P, 1 / 60.0f); a.frame(1 / 60.0f, {}, false); } q = *it; }
+        a.strokeEnd(P); settle();
+    }
+    // layers are fetched only when something looks at them
+    void read() { L.assign(NLAYER, {}); }
+    void fetch(int l) { std::vector<u8> px; a.vk.layerIO(a.vk.canvas, l, px, false); L[l].resize(px.size() / 2); const u16* h = (const u16*)px.data(); for (size_t i = 0; i < L[l].size(); i++) L[l][i] = halfToFloat(h[i]); }
+    float at(int x, int y, int l, int c) { if (L[l].empty()) fetch(l); return L[l][((size_t)y * SW + x) * 4 + c]; }
+    double sum(int l, int c, int x0 = 0, int y0 = 0, int x1 = PALX, int y1 = SH) { double s = 0; for (int y = y0; y < y1; y++) for (int x = x0; x < x1; x++) s += at(x, y, l, c); return s; }
+    // average color of a patch, linear light
+    RGB col(int x0, int y0, int x1, int y1) {
+        std::vector<u8> px; a.vk.layerIO(a.vk.surfI, 0, px, false); const u16* h = (const u16*)px.data(); double r = 0, g = 0, b = 0; int k = 0;
+        for (int y = y0; y < y1; y++) for (int x = x0; x < x1; x++, k++) { size_t i = ((size_t)y * SW + x) * 4; r += halfToFloat(h[i]); g += halfToFloat(h[i + 1]); b += halfToFloat(h[i + 2]); }
+        return { (float)(r / k), (float)(g / k), (float)(b / k) };
+    }
+    static float lum(RGB c) { return .2126f * c.r + .7152f * c.g + .0722f * c.b; }
+    void png(const char* nm) { char p[200]; snprintf(p, 200, "test_results/%s.png", nm); a.exportPng(p); }
+    void screen(const char* nm) { for (int i = 0; i < 4; i++) { ui.build(); a.frame(1 / 60.0f, ui.v, false); } char p[200]; snprintf(p, 200, "test_results/%s.png", nm); a.vk.grab(p, a.vk.scr); }
+    double brushPig(int i) { run(.05); return a.brushSum[i]; }
+    double wetLeft() { read(); double s = 0; for (int c = 0; c < 4; c++) s += sum(4, c); return s; }
+    void patch(int type, int pig, int sup, float thin = -1) { fresh(sup); paint(type, { pig }, T_FLAT, 24, 1.0f, thin); for (int i = 0; i < 4; i++) stroke({ { 250, 300 + i * 60.0f }, { 800, 300 + i * 60.0f } }, .5f); run(.3); }
+
+    void swatchOil() {
+        fresh(0, 0);
+        for (int i = 0; i < 16; i++) { float x = 60 + (i % 8) * 184.0f, y = 40 + (i / 8) * 560.0f; paint(OIL, { i }, T_FLAT, 18, 1.0f); stroke({ { x + 50, y + 20 }, { x + 50, y + 240 } }, .5f); if (i) { paint(OIL, { i, 0, 0, 0, 0, 0, 0, 0, 0 }, T_FLAT, 18, 1.0f); stroke({ { x + 50, y + 280 }, { x + 50, y + 500 } }, .5f); } }
+        png("01_oil_masstone_and_tint");
+    }
+    void swatchWater() { fresh(4, 0); for (int i = 0; i < 16; i++) { float x = 60 + (i % 8) * 184.0f, y = 40 + (i / 8) * 560.0f; paint(WATERCOLOR, { i }, T_MOP, 20, .8f); stroke({ { x + 60, y + 40 }, { x + 60, y + 420 } }, .5f); } wait(1500); png("02_watercolor_chart"); }
+    void conserve() {
+        LOG("-- conservation");
+        fresh(0); paint(OIL, { 10 }, T_FLAT, 16, 1.0f); a.redip = false; double b0 = brushPig(10); stroke({ { 150, 300 }, { 900, 300 }, { 900, 600 }, { 200, 620 } }, .6f); double b1 = brushPig(10); read(); double on = sum(2, 2);
+        ok(fabs(b0 - b1 - on) < .02 * b0, "paint leaving the brush lands on the canvas: brush lost %.0f, canvas gained %.0f of %.0f", b0 - b1, on, b0); ok(on > .05 * b0, "a loaded brush gives up paint (%.0f%%)", 100 * on / b0);
+        float hh = 0; int k = 0; for (int x = 300; x < 800; x++) for (int y = 285; y < 315; y++) { hh += at(x, y, 4, 2) + at(x, y, 5, 2); k++; } ok(hh / k > 25 && hh / k < 500, "oil stroke is %.0f um thick", hh / k);
+        run(3); read(); double on2 = sum(2, 2); ok(fabs(on2 - on) < .01 * on, "resting oil keeps its pigment (%.2f%% drift)", 100 * (on2 / on - 1));
+        fresh(4); a.redip = true; paint(WATERCOLOR, { 10 }, T_MOP, 30, 1.0f); stroke({ { 200, 300 }, { 900, 300 } }, .6f); stroke({ { 200, 400 }, { 900, 400 } }, .6f); read(); double w0 = sum(2, 2) + sum(8, 2); run(20); read(); double w1 = sum(2, 2) + sum(8, 2); ok(fabs(w1 - w0) < .01 * w0, "a wash that ran for 20 s keeps its pigment (%.2f%% drift)", 100 * (w1 / w0 - 1));
+    }
+    RGB two(int p, int q) { fresh(3); paint(OIL, { p }, T_FLAT, 24, 1.2f); for (int i = 0; i < 4; i++) stroke({ { 200, 300 + i * 60.0f }, { 700, 300 + i * 60.0f } }, .5f); paint(OIL, { q }, T_FLAT, 24, .1f); a.redip = false; for (int j = 0; j < 5; j++) for (int i = 0; i < 5; i++) stroke({ { 200, 300 + i * 45.0f }, { 700, 300 + i * 45.0f } }, .7f); a.redip = true; return col(350, 340, 550, 440); }
+    void mixing() {
+        LOG("-- mixing");
+        RGB g = two(3, 12); png("16_yellow_blue_worked"); ok(g.g > g.r * 1.3f && g.g > g.b * 1.3f && g.g > .01f, "hansa yellow worked with a little phthalo blue goes green (%.3f %.3f %.3f)", g.r, g.g, g.b); RGB m = two(5, 13); ok(lum(m) < .1f && m.r < .3f, "cadmium red + phthalo green goes dark and dull (%.3f %.3f %.3f)", m.r, m.g, m.b);
+        float um[16] = {}; um[12] = 1; RGB pb = paintColor(um, 1.48f, .9f); um[12] = 0; um[10] = 1; RGB ub = paintColor(um, 1.48f, .9f); ok(lum(pb) < lum(ub), "a micron of phthalo stains harder than a micron of ultramarine (%.2f vs %.2f)", lum(pb), lum(ub)); um[10] = 0; um[0] = 25; RGB tw = paintColor(um, 1.48f, .02f); um[0] = 0; um[1] = 25; RGB zw = paintColor(um, 1.48f, .02f); ok(lum(tw) > lum(zw) * 1.3f, "titanium white covers black better than zinc (%.2f vs %.2f)", lum(tw), lum(zw));
+    }
+    void oilTime() {
+        LOG("-- oil drying");
+        patch(OIL, 10, 0); wait(3600); ok(wetLeft() > 1000, "oil is still open after an hour"); wait(86400); ok(wetLeft() > 1000, "oil is still open after a day"); wait(86400 * 20); ok(wetLeft() < 100, "oil is dry after three weeks");
+        auto days = [&](int pig) { patch(OIL, pig, 0); double w = wetLeft(); for (int d = 1; d < 40; d++) { wait(86400); if (wetLeft() < w * .3) return d; } return 40; }; int du = days(9), db = days(15); ok(du < db, "burnt umber dries before ivory black (%d days, %d days)", du, db);
+    }
+    void waterTime() {
+        LOG("-- water-based drying");
+        patch(ACRYLIC, 7, 0); RGB aw = col(400, 340, 600, 440); wait(2400); double al = wetLeft(); RGB ad = col(400, 340, 600, 440); ok(al < 100, "acrylic is dry in 40 minutes"); ok(lum(ad) < lum(aw), "acrylic dries darker (%.4f to %.4f)", lum(aw), lum(ad));
+        auto relift = [&](int type) { patch(type, 10, 4, .6f); wait(3600); paint(type, {}, T_FLAT, 24, 1.0f, .95f); for (int i = 0; i < 4; i++) stroke({ { 250, 320 + i * 40.0f }, { 800, 320 + i * 40.0f } }, .8f); read(); return sum(2, 2); };
+        double lw = relift(WATERCOLOR), la = relift(ACRYLIC); ok(lw > 200 && la < lw * .05, "water lifts dry watercolor, not dry acrylic (%.0f, %.0f)", lw, la);
+        patch(GOUACHE, 9, 4); RGB gw = col(400, 340, 600, 440); wait(3600); RGB gd = col(400, 340, 600, 440); ok(lum(gd) > lum(gw), "dark gouache dries lighter (%.4f to %.4f)", lum(gw), lum(gd));
+    }
+    void rim() {
+        LOG("-- wash edges"); fresh(6); paint(WATERCOLOR, { 12 }, T_MOP, 34, 1.2f); for (int i = 0; i < 5; i++) stroke({ { 300, 300 + i * 70.0f }, { 800, 300 + i * 70.0f } }, .6f); run(4); a.timeScale = 20; run(45); a.timeScale = 1; wait(1500); read();
+        std::vector<float> row(SW, 0); for (int x = 100; x < 1100; x++) for (int y = 380; y < 480; y++) row[x] += (at(x, y, 9, 0) + at(x, y, 3, 0)) / 100; int e = 100; while (e < 1000 && row[e] < .02f) e++; float edge = 0, mid = 0; for (int x = e; x < e + 22; x++) edge = tmax(edge, (row[x] + row[x + 1] + row[x + 2]) / 3); for (int x = 480; x < 620; x++) mid += row[x] / 140; ok(edge > mid * 1.2f, "a drying wash gathers pigment at its rim (rim %.2f um, middle %.2f um)", edge, mid); png("03_wash_edges");
+    }
+    double grain(int pig) { fresh(5); paint(WATERCOLOR, { pig }, T_MOP, 34, 1.2f); for (int i = 0; i < 5; i++) stroke({ { 300, 300 + i * 70.0f }, { 800, 300 + i * 70.0f } }, .6f); run(15); wait(2400); read(); double s = 0, s2 = 0; int c = 0; for (int y = 380; y < 520; y++) for (int x = 420; x < 680; x++, c++) { double v = at(x, y, 6 + pig / 4, pig & 3); s += v; s2 += v * v; } s /= c; return sqrt(tmax(0.0, s2 / c - s * s)) / (s + 1e-6); }
+    void grains() { LOG("-- granulation"); double gu = grain(10); png("04_granulation_ultramarine"); double gp = grain(12); png("05_staining_phthalo"); ok(gu > gp * 1.25, "ultramarine granulates on rough paper, phthalo lies even (%.2f vs %.2f)", gu, gp); }
+    void runs() {
+        LOG("-- running, feathering, beading");
+        auto drip = [&](int type, float th) { fresh(0); paint(type, { 5 }, T_MOP, 30, 1.6f, th); a.tilt = 85; for (int i = 0; i < 3; i++) stroke({ { 250, 250 + i * 25.0f }, { 850, 250 + i * 25.0f } }, .9f); run(6); read(); int lo = 0; for (int y = 0; y < 1150; y++) for (int x = 200; x < 900; x++) if (at(x, y, 1, 1) + at(x, y, 7, 1) > .05f) lo = y; return lo; };
+        int d1 = drip(ACRYLIC, .85f); png("06_drips"); int d0 = drip(OIL, 0); ok(d1 > d0 + 60, "thin acrylic runs down an upright canvas, tube oil stays put (to row %d vs %d)", d1, d0); a.tilt = 0;
+        auto spread = [&](int sup) { fresh(sup); paint(INK, { 15 }, T_ROUND, 5, 1.0f); stroke({ { 300, 400 }, { 700, 400 } }, .7f, 60); run(20); int c = 0; RGB bare = col(500, 150, 540, 170); for (int y = 200; y < 600; y += 2) if (lum(col1(500, y, 540, y + 2)) < lum(bare) * .75f) c += 2; return c; };
+        int sx = spread(7); png("07_ink_on_xuan"); int sh = spread(6); ok(sx > sh * 1.25, "ink feathers on xuan, stays crisp on hot press (%d vs %d cells)", sx, sh);
+        fresh(3); paint(OIL, { 0 }, T_FLAT, 40, 1.0f, 0, 1.0f); for (int i = 0; i < 5; i++) stroke({ { 200, 250 + i * 110.0f }, { 950, 250 + i * 110.0f } }, .6f); wait(86400 * 40); paint(WATERCOLOR, { 12 }, T_MOP, 30, 1.0f); for (int i = 0; i < 5; i++) stroke({ { 300, 300 + i * 80.0f }, { 850, 300 + i * 80.0f } }, .6f); run(12); read(); int bare = 0, wetc = 0; for (int y = 300; y < 620; y++) for (int x = 330; x < 820; x++) { float h = at(x, y, 4, 0); if (h > 60) wetc++; else if (h < 15) bare++; }
+        double fr = bare / (490.0 * 320); png("08_water_beads_on_oil"); ok(fr > .15 && wetc > 1000, "watercolor beads on dry oil (%.0f%% left bare)", fr * 100);
+    }
+    std::vector<u8> surfPx; u32 surfFrame = 0;
+    RGB col1(int x0, int y0, int x1, int y1) { if (surfFrame != a.frameNo || surfPx.empty()) { a.vk.layerIO(a.vk.surfI, 0, surfPx, false); surfFrame = a.frameNo; } const u16* h = (const u16*)surfPx.data(); RGB o = {}; int k = (x1 - x0) * (y1 - y0); for (int y = y0; y < y1; y++) for (int x = x0; x < x1; x++) { size_t i = ((size_t)y * SW + x) * 4; o.r += halfToFloat(h[i]) / k; o.g += halfToFloat(h[i + 1]) / k; o.b += halfToFloat(h[i + 2]) / k; } return o; }
+    // looks at the first part of the stroke, before the brush runs out
+    float cover(int sup, float P) { fresh(sup); paint(OIL, { 15 }, T_FLAT, 24, .25f); a.redip = false; stroke({ { 250, 400 }, { 850, 400 } }, P); a.redip = true; read(); int c = 0, k2 = 0; for (int y = 380; y < 420; y++) for (int x = 290; x < 450; x++, k2++) if (at(x, y, 3, 3) > 1) c++; return (float)c / k2; }
+    void surface() {
+        LOG("-- surface"); float cd = cover(5, .12f); png("17_dry_brush_rough"); float cs = cover(3, .12f), ch = cover(5, .9f); ok(cs > cd + .1f, "a light dry brush skips on rough paper, covers a smooth panel (%.0f%% vs %.0f%%)", cd * 100, cs * 100); ok(ch > cd + .15f, "pressing harder fills the pits (%.0f%% to %.0f%%)", cd * 100, ch * 100);
+        fresh(0); paint(OIL, { 5 }, T_FLAT, 40, 1.0f, 0, 3.0f); for (int i = 0; i < 5; i++) stroke({ { 200, 250 + i * 110.0f }, { 950, 250 + i * 110.0f } }, .6f); wait(86400 * 60); paint(OIL, { 0 }, T_FLAT, 40, 1.2f); for (int i = 0; i < 5; i++) stroke({ { 200, 250 + i * 110.0f }, { 950, 250 + i * 110.0f } }, .6f); RGB w = col(400, 400, 700, 600); wait(86400 * 60); png("09_lean_over_fat"); RGB c = col(400, 400, 700, 600); ok(lum(c) < lum(w) * .99f, "lean paint over fat paint cracks open (%.3f to %.3f)", lum(w), lum(c));
+    }
+    void files() {
+        LOG("-- undo and files");
+        fresh(0); paint(OIL, { 5 }, T_FLAT, 20); stroke({ { 200, 300 }, { 700, 300 } }); read(); double s1 = sum(1, 1); stroke({ { 200, 500 }, { 700, 500 } }); a.queue(Op::UNDO); run(.1); read(); double s2 = sum(1, 1); ok(fabs(s1 - s2) < .001 * s1, "undo brings the last state back"); a.queue(Op::REDO); run(.1); read(); ok(sum(1, 1) > s1 * 1.3, "redo works"); double s3 = sum(1, 1);
+        bool sv = a.save("test_results/t.ggcanvas"); fresh(2, 2); bool op = a.open("test_results/t.ggcanvas"); read(); ok(sv && op && fabs(sum(1, 1) - s3) < 1e-6 * s3 && a.support == 0, "a saved painting opens exactly as it was, still wet"); ok(!a.open("test_results/ggcanvas.log"), "a file that is not a painting is refused");
+    }
+    // A small picture made only with the tools, as a look at the whole thing
+    void picture() {
+        fresh(0, 0); unsigned rs = 7; auto rnd = [&](float lo, float hi) { rs = rs * 1664525u + 1013904223u; return lo + (hi - lo) * ((rs >> 8) & 0xffff) / 65535.0f; };
+        paint(OIL, { 0, 0, 0, 0, 0, 0, 11, 4 }, T_FLAT, 34, 1.1f, .1f); for (int i = 0; i < 9; i++) stroke({ { -20, 30 + i * 62.0f }, { 760, 40 + i * 62.0f + rnd(-14, 14) }, { 1560, 30 + i * 62.0f } }, .6f, 300);
+        paint(OIL, { 0, 0, 0, 0, 0, 0, 2, 5 }, T_FLAT, 30, 1, .1f); for (int i = 0; i < 4; i++) stroke({ { -20, 430 + i * 40.0f }, { 1560, 440 + i * 38.0f } }, .6f, 300);
+        paint(OIL, { 10, 0, 0, 8 }, T_FILBERT, 24, 1); for (int i = 0; i < 26; i++) { float x = i * 62.0f, h = 60 + 90 * sinf(i * .5f) * sinf(i * .23f + 1) + rnd(0, 30); stroke({ { x, 560 - h }, { x + 30, 640 } }, .6f, 200); }
+        paint(OIL, { 14, 4, 4, 9 }, T_FLAT, 30, 1); for (int i = 0; i < 9; i++) stroke({ { -20, 640 + i * 62.0f }, { 700, 650 + i * 62.0f + rnd(-20, 20) }, { 1560, 630 + i * 62.0f } }, .6f, 300);
+        paint(OIL, { 3, 3, 4, 13 }, T_FAN, 24, 1.2f); for (int i = 0; i < 90; i++) { float x = rnd(0, 1530), y = rnd(740, 1130); stroke({ { x, y }, { x + rnd(-14, 14), y - rnd(40, 90) } }, .5f, 200); }
+        paint(OIL, { 9, 10 }, T_ROUND, 8, 1); stroke({ { 1110, 860 }, { 1120, 600 }, { 1090, 380 } }, .9f, 120); stroke({ { 1118, 600 }, { 1210, 440 } }, .5f, 120); stroke({ { 1112, 520 }, { 1020, 400 } }, .5f, 120);
+        paint(OIL, { 5, 2 }, T_KNIFE, 11, 1.2f); for (int i = 0; i < 95; i++) { float r = rnd(0, 1), q = rnd(0, 6.28f); float x = 1105 + cosf(q) * 210 * sqrtf(r), y = 330 + sinf(q) * 160 * sqrtf(r); if (i == 34) paint(OIL, { 2, 2, 0 }, T_KNIFE, 11, 1.2f); if (i == 66) paint(OIL, { 6, 8 }, T_KNIFE, 9, 1.0f); stroke({ { x, y }, { x + rnd(-26, 26), y + rnd(14, 30) } }, .5f, 150); }
+        png("10_picture"); a.lightHt = 16; png("11_picture_raking_light"); a.lightHt = 42;
+        ui.fit(); for (int i = 0; i < 5; i++) { static const int PG[5] = { 0, 2, 5, 10, 13 }; paint(OIL, { PG[i] }, T_TUBE, 9); stroke({ { PALX + 60 + i * 95.0f, 60 }, { PALX + 75 + i * 95.0f, 85 } }, .6f, 60); }
+        // drag yellow and blue together with a flat and work them round
+        paint(OIL, { 2 }, T_FLAT, 14, .05f); a.wash(true); a.frame(.016f, {}, false); a.redip = false; stroke({ { PALX + 160, 60 }, { PALX + 220, 300 } }, .6f, 200); stroke({ { PALX + 155, 65 }, { PALX + 225, 330 } }, .6f, 200); stroke({ { PALX + 350, 60 }, { PALX + 230, 300 } }, .6f, 200);
+        for (int k = 0; k < 4; k++) { a.strokeBegin({ PALX + 270, 330 }, .6f, 1); for (int i = 0; i < 80; i++) { float q = i * .16f, R = 58 - i * .4f; a.strokeMove({ PALX + 212 + cosf(q) * R, 330 + sinf(q) * R }, .6f, 1 / 60.0f); a.frame(1 / 60.0f, {}, false); } a.strokeEnd(.6f); settle(); } a.redip = true;
+        paint(OIL, { 5 }, T_FLAT, 16); ui.lastTube = 5; ui.m = { 700, 420 }; screen("12_screen"); ui.help = true; screen("13_help"); ui.help = false; ui.fresh = true; screen("14_new"); ui.fresh = false; a.dampView = true; screen("15_wetness"); a.dampView = false;
+    }
+    void speed() { fresh(0, 0); paint(OIL, { 5 }, T_FLAT, 34, 1.2f, .8f); for (int i = 0; i < 9; i++) stroke({ { -20, 60 + i * 120.0f }, { 1560, 60 + i * 120.0f } }, .6f, 600); double q0 = nowSec(); run(1); vkDeviceWaitIdle(a.vk.dev); LOG("       whole canvas wet and moving: %.1f ms a frame", (nowSec() - q0) * 1000 / 60); }
+
+    static const int NGROUP = 12;
+    int go(int g) {
+        double t0 = nowSec(); ui.W = 1600; ui.H = 900; a.vk.setScreen(1600, 900); a.vk.maxSnaps = 3; a.testing = true; run(.1);
+        switch (g) { case 0: picture(); break; case 1: swatchOil(); break; case 2: swatchWater(); break; case 3: conserve(); break; case 4: mixing(); break; case 5: oilTime(); break; case 6: waterTime(); break; case 7: rim(); break; case 8: grains(); break; case 9: runs(); break; case 10: surface(); break; case 11: files(); break; default: speed(); }
+        if (a.vk.complaints) ok(false, "Vulkan validation complained %d times", a.vk.complaints); LOG("       group %d: %d checks, %d failed, validation %s, %.0f s", g, n, fails, a.vk.check ? "on" : "off", nowSec() - t0); return fails;
+    }
+};
+// Runs the groups side by side, four at a time, then the timing alone so nothing disturbs it. Joins the logs.
+static int testAll() {
+    char me[MAX_PATH]; GetModuleFileNameA(0, me, MAX_PATH); const int N = Test::NGROUP; std::vector<HANDLE> live; int bad = 0, next = 0; double t0 = nowSec();
+    // longest groups first, so none of them is left running alone at the end
+    static const int ORDER[Test::NGROUP] = { 0, 7, 9, 8, 5, 4, 6, 3, 2, 10, 1, 11 };
+    for (int g = 0; g <= N; g++) { char p[64]; snprintf(p, 64, "test_results/part%d.log", g); DeleteFileA(p); }
+    auto launch = [&](int g) { char c[MAX_PATH + 40]; snprintf(c, sizeof c, "\"%s\" --test=%d", me, g); STARTUPINFOA si = { sizeof si }; PROCESS_INFORMATION pi; if (!CreateProcessA(0, c, 0, 0, FALSE, 0, 0, 0, &si, &pi)) { LOG(" FAIL  could not start group %d", g); bad++; return; } CloseHandle(pi.hThread); live.push_back(pi.hProcess); };
+    auto reap = [&]() { DWORD w = WaitForMultipleObjects((DWORD)live.size(), live.data(), FALSE, 180000); if (w >= live.size()) { LOG(" FAIL  a test group hung"); w = 0; TerminateProcess(live[0], 9); WaitForSingleObject(live[0], 5000); } DWORD e = 1; GetExitCodeProcess(live[w], &e); if (e) bad++; CloseHandle(live[w]); live.erase(live.begin() + w); };
+    while (next < N || !live.empty()) { while (next < N && live.size() < 4) launch(ORDER[next++]); if (!live.empty()) reap(); }
+    launch(N); if (!live.empty()) reap();
+    for (int g = 0; g <= N; g++) { char p[64]; snprintf(p, 64, "test_results/part%d.log", g); if (FILE* f = fopen(p, "r")) { char l[1200]; while (fgets(l, sizeof l, f)) fputs(l, g_log); fclose(f); } }
+    if (bad) LOG("%d TEST GROUPS FAILED, %.0f s", bad, nowSec() - t0); else LOG("ALL TEST GROUPS PASSED, %.0f s", nowSec() - t0); return bad;
+}

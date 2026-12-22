@@ -1,0 +1,32 @@
+#version 460
+// resolve.comp - what a cell looks like: Kubelka-Munk through every layer in 8 wavelength bands, then to colour.
+#define COMPUTE
+#include "common.glsl"
+layout(local_size_x = 8, local_size_y = 8) in;
+void main() {
+    uint t = tiles[pc.i.x + int(gl_WorkGroupID.x)]; ivec2 p = ivec2(t & 0xffffu, t >> 16) * 64 + ivec2(gl_WorkGroupID.yz * 8u + gl_LocalInvocationID.xy);
+    int r = region(p); if (r < 0) return;
+    vec4 a = cl(p, L_F0), b = cl(p, L_F1), df = cl(p, L_DF), base = cl(p, L_BASE), r0 = cl(p, L_R), r1 = cl(p, L_R + 1);
+    float h = wetH(a, b), cap = max(g.sup[r * 2].x, 1.0), damp = clamp(df.y / cap, 0.0, 1.0), por = base.w, voids, gloss = (1.0 - base.w) * 0.5;
+    vec4 q[4]; float dv = df.x + df.w;
+    if (dv > 0.0) {
+        for (int i = 0; i < 4; i++) q[i] = cl(p, L_D + i);
+        // liquid above or below fills the air gaps between dry grains, which is why wetted colours go deep
+        float fill = max(damp, smoothstep(1.0, 10.0, h)) * max(0.0, df.w / 0.52 - dv);
+        layer(q, vec4(fill, 0, 0, 0), df.x, df.w, r0, r1, voids);
+        float cover = 1.0 - exp(-dv / 5.0), film = smoothstep(3.0, 25.0, dv); por = mix(por, max(clamp(voids * 1.6, 0.0, 1.0), 1.0 - film * 0.5), cover); gloss = mix(gloss, 0.06, cover);
+    }
+    por *= 1.0 - 0.6 * damp;
+    if (h > 0.02) {
+        for (int i = 0; i < 4; i++) q[i] = cl(p, L_P + i);
+        layer(q, a, b.x, b.z, r0, r1, voids);
+        float liq = sum4(a) + b.x, film = smoothstep(0.5, 5.0, liq) * (1.0 - clamp(voids * 1.6, 0.0, 1.0)), phi = b.z / h;
+        por = mix(por, 0.0, film); gloss = mix(gloss, mix(0.95, 0.55, smoothstep(0.12, 0.42, phi)), film);
+    }
+    // Saunderson: light trapped under a smooth film bounces back down, so glossy and wet surfaces look deeper
+    float k2 = 0.52 * (1.0 - por);
+    r0 = 0.96 * (1.0 - k2) * r0 / (1.0 - k2 * r0) + 0.022 * por; r1 = 0.96 * (1.0 - k2) * r1 / (1.0 - k2 * r1) + 0.022 * por;
+    vec3 c = vec3(dot(r0, g.W[0]) + dot(r1, g.W[1]), dot(r0, g.W[2]) + dot(r1, g.W[3]), dot(r0, g.W[4]) + dot(r1, g.W[5]));
+    imageStore(SURF, p, vec4(max(c, vec3(0)), gloss));
+    imageStore(HGT, p, vec4(base.x + dv + h, h, a.x + a.y + df.y, por));
+}

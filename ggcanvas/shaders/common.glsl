@@ -1,0 +1,135 @@
+// common.glsl - shared by every compute pass.
+// Units: every thickness is in micrometres (um), one cell is 0.2 mm wide, stresses are Pa, viscosity Pa.s, time in seconds.
+const float PI = 3.14159265;
+const float CELL_UM = 200.0;
+
+layout(std140, binding = 0) uniform Glob {
+    vec4 K[32];      // absorption per um of pigment, 8 wavelength bands, two vec4 per pigment
+    vec4 pg[16];     // scattering strength, refractive index, Stokes settling speed um/s, staining
+    vec4 drier[4];   // how much each pigment speeds up (or slows) the curing of oil
+    vec4 W[6];       // 8 bands -> linear sRGB under the chosen lamp
+    vec4 sup[4];     // per region: capacity um, soak rate, pin height, relief | kind, pitch, oil soak, wick speed
+    vec4 supR[4];    // bare support reflectance, 8 bands per region
+    ivec4 reg[2];    // region rectangles: 0 canvas, 1 palette
+    vec4 sim;        // sin tilt, cos tilt, time, frame
+    vec4 loadP[4];   // one um of the paint now being dipped into
+    vec4 loadF0, loadF1;
+    vec4 br0;        // radius in cells, aspect, stiffness, bristle size
+    vec4 br1;        // bristle contrast, tip capacity, belly capacity, film thickness
+    vec4 br2;        // load, scoop, mixing, thinner kind (0 water, 1 turpentine)
+    vec4 cv;         // canvas on screen: scale, x, y, zoomed out
+    vec4 pv;         // palette on screen
+    vec4 light;      // direction to the lamp, specular strength
+    vec4 scr;        // width, height, dampness overlay, -
+} g;
+
+int region(ivec2 p) {
+    for (int i = 0; i < 2; i++) if (p.x >= g.reg[i].x && p.y >= g.reg[i].y && p.x < g.reg[i].z && p.y < g.reg[i].w) return i;
+    return -1;
+}
+
+uint pcg(uint v) { uint s = v * 747796405u + 2891336453u; uint w = ((s >> ((s >> 28u) + 4u)) ^ s) * 277803737u; return (w >> 22u) ^ w; }
+float hash2(ivec2 p) { return float(pcg(uint(p.x) + pcg(uint(p.y)))) / 4294967295.0; }
+float hash3(ivec2 p, uint s) { return float(pcg(uint(p.x) + pcg(uint(p.y) + pcg(s)))) / 4294967295.0; }
+float vnoise(vec2 p) {
+    ivec2 i = ivec2(floor(p)); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
+    return mix(mix(hash2(i), hash2(i + ivec2(1, 0)), f.x), mix(hash2(i + ivec2(0, 1)), hash2(i + ivec2(1, 1)), f.x), f.y);
+}
+float fbm(vec2 p) { return vnoise(p) * 0.5 + vnoise(p * 2.03 + 7.1) * 0.27 + vnoise(p * 4.1 + 3.7) * 0.15 + vnoise(p * 8.3 + 1.3) * 0.08; }
+
+#ifdef COMPUTE
+layout(binding = 1, rgba16f) uniform image2DArray C;
+layout(binding = 2, rgba16f) uniform image2DArray B;
+layout(binding = 3, rgba16f) uniform image2D SURF;
+layout(binding = 4, rgba16f) uniform image2D HGT;
+layout(std430, binding = 5) readonly buffer TL { uint tiles[]; };
+layout(std430, binding = 6) buffer ST { uint stat[]; };
+layout(push_constant) uniform PC { vec4 a; vec4 b; ivec4 i; ivec4 j; } pc;
+
+// Layers of the canvas image
+const int L_P = 0;     // wet pigment, 16 channels
+const int L_F0 = 4;    // wet: water, turpentine, drying oil, polymer
+const int L_F1 = 5;    // wet: gum, oxidation * oil, pigment total, -
+const int L_D = 6;     // dry but still water-soluble pigment, 16 channels
+const int L_DF = 10;   // gum in that deposit, water soaked into the support, oil soaked into it, deposit pigment total
+const int L_BASE = 11; // height, sealed 0..1, fatness 0..1, porosity 0..1
+const int L_R = 12;    // reflectance of everything already cured, 8 bands
+
+vec4 cl(ivec2 p, int l) { return imageLoad(C, ivec3(p, l)); }
+// Cards may cut half floats off instead of rounding them, and a thousand cuts drain a painting. So every write is rounded here,
+// up or down at random in proportion to what is left over: on average nothing is lost, and unchanged values stay exact.
+uint rng = 1u;
+void seed(ivec2 p, int s) { rng = pcg(uint(p.x) + pcg(uint(p.y) + pcg(uint(s)))); }
+vec4 half4(vec4 v) {
+    v = max(v, vec4(0)); vec4 q = uintBitsToFloat(((floatBitsToUint(max(v, vec4(6.2e-5))) >> 23u) - 10u) << 23u);
+    rng = pcg(rng); return floor(v / q + (vec4((uvec4(rng) >> uvec4(0u, 8u, 16u, 24u)) & 255u) + 0.5) / 256.0) * q;
+}
+void cs(ivec2 p, int l, vec4 v) { imageStore(C, ivec3(p, l), half4(v)); }
+void bs(ivec2 c, int l, vec4 v) { imageStore(B, ivec3(c, l), half4(v)); }
+
+// Half floats lose tiny changes, so a change below one step is applied as one whole step, at random, equally often.
+float sto(float v, float d, float r) {
+    if (d <= 0.0 || v <= 0.0) return 0.0;
+    float q = exp2(floor(log2(max(v, 1e-4))) - 10.0);
+    return min(v, d < q ? (r * q < d ? q : 0.0) : d);
+}
+
+float sum4(vec4 v) { return v.x + v.y + v.z + v.w; }
+float wetH(vec4 a, vec4 b) { return sum4(a) + b.x + b.z; }
+
+// Rheology of a paint from what is in it. mu: viscosity; tau: yield stress, the push needed before it moves at all.
+void rheo(vec4 a, vec4 b, out float mu, out float tau) {
+    float h = wetH(a, b) + 1e-4, liq = max(h - b.z, 1e-4), phi = b.z / h;
+    float l = (a.x * log(0.001) + a.y * log(0.0015) + a.z * log(0.05) + a.w * log(6.0) + b.x * log(2.0)) / liq;
+    float crowd = max(1.0 - phi / 0.62, 0.06);
+    float ox = a.z > 0.01 ? clamp(b.y / a.z, 0.0, 1.0) : 0.0, pf = a.w / h;
+    mu = exp(l) * pow(crowd, -1.55) * exp(ox * 8.0);
+    tau = 900.0 * phi * phi * phi / crowd + 70.0 * pow(pf / 0.35, 3.0) + ox * ox * 400.0;
+}
+
+// Refractive index of what sits between the pigment grains. Too little binder leaves air voids: chalky, matte, lighter.
+float medium(vec4 a, float gum, float ps, out float voids) {
+    float liq = sum4(a) + gum, vd = max(0.0, ps / 0.52 - ps - liq), t = liq + vd + 1e-5;
+    voids = vd / t;
+    return (a.x * 1.33 + a.y * 1.47 + a.z * 1.48 + a.w * 1.49 + gum * 1.47 + vd + 1e-5) / t;
+}
+
+const vec4 LAM0 = vec4(1.146, 1.098, 1.055, 1.018), LAM1 = vec4(0.983, 0.953, 0.924, 0.899);
+void addKS(vec4 p, int o, float nm, inout vec4 k0, inout vec4 k1, inout float sc) {
+    for (int c = 0; c < 4; c++) {
+        float v = p[c]; if (v <= 0.0) continue; int i = o + c;
+        k0 += v * g.K[i * 2]; k1 += v * g.K[i * 2 + 1];
+        float m = g.pg[i].y / nm; m *= m; float L = (m - 1.0) / (m + 2.0);
+        sc += v * g.pg[i].x * (L * L + 0.004);
+    }
+}
+// Kubelka-Munk: reflectance of a layer (total absorption K, total scattering S) over a background Rg
+vec4 km(vec4 K, vec4 S, vec4 Rg) {
+    vec4 q = sqrt(K * (K + 2.0 * S));
+    vec4 c = mix(q / tanh(clamp(q, vec4(1e-3), vec4(12.0))), vec4(1.0), lessThan(q, vec4(1e-3)));
+    return clamp((S - Rg * (S + K) + Rg * c) / (S + K - Rg * S + c), 0.0, 1.0);
+}
+void layer(vec4 p[4], vec4 a, float gum, float ps, inout vec4 r0, inout vec4 r1, out float voids) {
+    vec4 k0 = vec4(0), k1 = vec4(0); float sc = 0.0, nm = medium(a, gum, ps, voids);
+    for (int i = 0; i < 4; i++) addKS(p[i], i * 4, nm, k0, k1, sc);
+    // linseed oil is slightly yellow; a wet acrylic emulsion is milky and clears as it dries
+    k0 += a.z * vec4(0.0012, 0.0005, 0.0001, 0.0);
+    sc += a.w * 0.03 * a.x / (sum4(a) + ps + 1e-3);
+    r0 = km(k0, sc * LAM0, r0); r1 = km(k1, sc * LAM1, r1);
+}
+#endif
+
+// Relief of a bare support in um, mean about zero. kind: 0 plain weave, 1 paper, 2 smooth, 3 long-fibre paper
+float supportH(vec2 p, float kind, float pitch, float relief) {
+    if (kind < 0.5) {
+        vec2 u = p / pitch; u.x += (fbm(vec2(u.x * 0.6, u.y * 0.07)) - 0.5) * 0.9; u.y += (fbm(vec2(u.x * 0.07, u.y * 0.6) + 31.0) - 0.5) * 0.9;
+        vec2 f = fract(u) * 2.0 - 1.0; ivec2 c = ivec2(floor(u)); float s = ((c.x + c.y) & 1) == 0 ? 1.0 : -1.0;
+        float warp = sqrt(1.0 - f.x * f.x * 0.9) + 0.5 * s * cos(f.y * PI * 0.5), weft = sqrt(1.0 - f.y * f.y * 0.9) - 0.5 * s * cos(f.x * PI * 0.5);
+        float th = 0.8 + 0.4 * hash2(ivec2(warp > weft ? c.x : c.y + 977, warp > weft ? 3 : 5));
+        return (max(warp, weft) - 1.12) * relief * 1.3 * th;
+    }
+    if (kind < 1.5) { float n = fbm(p / pitch), m = fbm(p / pitch * 0.45 + 50.0); return ((1.0 - abs(n * 2.0 - 0.95) * 1.6) * 0.7 + m * 0.6 - 0.72) * relief * 2.0; }
+    if (kind < 2.5) return (fbm(p / pitch) - 0.45) * relief * 2.0;
+    float a = vnoise(vec2(p.x * 0.05 + p.y * 0.4, p.y * 0.05 - p.x * 0.02)), b = vnoise(vec2(p.x * 0.35 - p.y * 0.2, p.y * 0.06 + p.x * 0.05) + 40.0);
+    return (max(a, b) - 0.6) * relief * 2.0;
+}

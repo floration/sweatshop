@@ -1,0 +1,94 @@
+#version 460
+// flow.comp - thin-film flow. Each invocation owns one pair of neighbouring cells and moves paint between them, in place.
+// Pairs never overlap inside one pass (axis + parity), so what leaves one cell arrives in the other: nothing is lost.
+#define COMPUTE
+#include "common.glsl"
+layout(local_size_x = 8, local_size_y = 8) in;
+
+// Dewetting starts at tiny differences in the oily surface. Each random site pulls like a small dome; the strongest one wins,
+// so a film too thin to cover everything ends up as round drops of different sizes.
+float beadSite(vec2 p) {
+    vec2 u = p / 17.0; ivec2 c = ivec2(floor(u)); float m = -4.0;
+    for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) { ivec2 k = c + ivec2(x, y); vec2 d = u - vec2(k) - vec2(hash2(k), hash2(k + 517)); m = max(m, hash2(k + 91) - dot(d, d) * 2.2); }
+    return m;
+}
+// On a slope the thick lower edge breaks into runs. How hard the edge is to push: easy near the middle line of a run, harder to the sides.
+float runSite(vec2 p) {
+    p.x += (vnoise(vec2(p.x * 0.01, p.y * 0.02) + 5.0) - 0.5) * 9.0; float u = p.x / 46.0, m = 9.0; int c = int(floor(u));
+    for (int x = -1; x <= 1; x++) { ivec2 k = ivec2(c + x, 7); float d = u - float(k.x) - 0.15 - 0.7 * hash2(k), s = hash2(k + 31); m = min(m, 0.25 + 1.1 * s * s + 26.0 * d * d); }
+    return m;
+}
+// pc.a.x: seconds this pass stands for; pc.i: tile list offset, axis, parity, seed
+void main() {
+    uint t = tiles[pc.i.x + int(gl_WorkGroupID.x)]; ivec2 o = ivec2(t & 0xffffu, t >> 16) * 64;
+    ivec2 q = ivec2(gl_WorkGroupID.zy * 8u + gl_LocalInvocationID.xy); q.x = q.x * 2 + pc.i.z;
+    ivec2 a = o + (pc.i.y == 0 ? q : q.yx), b = a + (pc.i.y == 0 ? ivec2(1, 0) : ivec2(0, 1));
+    int r = region(a); if (r < 0 || region(b) != r) return; seed(a, pc.i.w);
+    vec4 A0 = cl(a, L_F0), A1 = cl(a, L_F1), B0 = cl(b, L_F0), B1 = cl(b, L_F1);
+    float ha = wetH(A0, A1), hb = wetH(B0, B1), dt = pc.a.x;
+    vec4 DA = cl(a, L_DF), DB = cl(b, L_DF);
+    if (max(ha, hb) < 0.05 && max(DA.y, DB.y) < 0.05) return;
+    float cap = g.sup[r * 2].x, rnd = hash3(a, uint(pc.i.w)); bool moved = false;
+
+    // water creeping through the fibres of the support
+    if (cap > 1.0 && max(DA.y, DB.y) > 0.05) {
+        float fibre = vnoise(vec2(a) * vec2(0.3, 0.27)); fibre = 0.12 + 2.4 * fibre * fibre; float d = DA.y - DB.y;
+        float f = min(0.24, dt * g.sup[r * 2 + 1].w * fibre * clamp(max(DA.y, DB.y) / cap, 0.0, 1.0) / 0.04) * d;
+        if (abs(f) > 0.002) {
+            // in unsized paper the ink itself rides along between the fibres
+            float ride = clamp(g.sup[r * 2 + 1].w * 0.35, 0.0, 1.0) * abs(f) / max(f > 0.0 ? DA.y : DB.y, 0.05);
+            if (ride > 0.002) { ivec2 s = f > 0.0 ? a : b, d2 = f > 0.0 ? b : a; for (int l = 0; l < 6; l++) { vec4 u = cl(s, l), m = u * ride; if (any(greaterThan(m, vec4(0)))) { cs(s, l, u - m); cs(d2, l, cl(d2, l) + m); } } A0 = cl(a, L_F0); A1 = cl(a, L_F1); B0 = cl(b, L_F0); B1 = cl(b, L_F1); ha = wetH(A0, A1); hb = wetH(B0, B1); }
+            DA.y -= f; DB.y += f; cs(a, L_DF, DA); cs(b, L_DF, DB); moved = moved || abs(f) > 0.02;
+        }
+    }
+    if (max(ha, hb) >= 0.05) {
+        vec4 GA = cl(a, L_BASE), GB = cl(b, L_BASE);
+        float ea = GA.x + DA.x + DA.w + ha, eb = GB.x + DB.x + DB.w + hb;
+        float st = r == 0 ? g.sim.x : 0.0, ct = r == 0 ? g.sim.y : 1.0;
+        // water on something oily pulls itself together into beads instead of spreading
+        float wa = A0.x / (ha + 1e-3), wb = B0.x / (hb + 1e-3), w = max(wa, wb);
+        float fat = max(max(GA.z, GB.z), max(A0.z / (ha + 1e-3), B0.z / (hb + 1e-3)) * 1.5);
+        float hm = 0.5 * (ha + hb), bead = clamp(fat * 2.0, 0.0, 1.0) * smoothstep(0.4, 0.7, w) * (1.0 - smoothstep(1200.0, 2000.0, hm));
+        if (bead > 0.0) { ea -= bead * 1700.0 * beadSite(vec2(a)); eb -= bead * 1700.0 * beadSite(vec2(b)); }
+        float slope = (ea - eb) / CELL_UM;
+        const float RHO_G = 1100.0 * 9.81, CAPIL = 0.05 / (9e-4 * 9e-4);
+        float tension = CAPIL * slope, body = pc.i.y == 1 ? RHO_G * st : 0.0;
+        float G = RHO_G * ct * slope + tension + body;
+        bool ab = G > 0.0; float hd = ab ? ha : hb, hr = ab ? hb : ha; vec4 D0 = ab ? A0 : B0, D1 = ab ? A1 : B1;
+        float vol = 0.0;
+        if (hd > 0.05) {
+            float mu, tau; rheo(D0, D1, mu, tau);
+            float pin = 0.0;
+            if (hr < 1.0) {
+                // the edge of a puddle is pinned until enough liquid stacks up behind it; damp fibres let it go
+                float damp = cap > 1.0 ? clamp((ab ? DB.y : DA.y) / cap * 1.4, 0.0, 1.0) : 0.0;
+                ivec2 to = ab ? b : a, step_ = ab ? b - a : a - b; vec2 q2 = vec2(to);
+                float vary = 0.6 + 0.25 * vnoise(q2 * 0.4) + 0.5 * vnoise(q2 * 0.05 + 9.0);
+                if (st > 0.05) vary = mix(vary, runSite(q2), min(st * 2.0, 1.0));
+                pin = g.sup[r * 2].z * vary * (1.0 - 0.94 * damp) * (1.0 + 1.5 * clamp(fat * 2.0, 0.0, 1.0)) ;
+                // gravity helps the edge forward downhill only, so runs stay narrow
+                if (pc.i.y == 1) pin *= ab ? 1.0 / (1.0 + 2.5 * st) : 1.0 + 3.0 * st; else pin *= 1.0 + 1.2 * st;
+                // a gap one or two cells wide closes by itself
+                if (bead < 0.1 && max(imageLoad(HGT, to + step_).y, imageLoad(HGT, to + step_ * 2).y) > 3.0) pin *= 0.12;
+            }
+            if (hd > pin) {
+                float hs = max(hd, 70.0 * bead) * 1e-6, stress = hs * abs(G), yf = max(0.0, 1.0 - tau / max(stress, 1e-9));
+                float k = hs * hs * yf * dt / (3.0 * mu * 2e-4);
+                float lim = 0.24 * abs(ea - eb) + 0.4 * hd * min(1.0, k * abs(body)) + 0.15 * bead * hd;
+                vol = min(min(k * abs(G) * hd, lim), 0.45 * hd);
+                // the front of a run drags over dry ground: quick along the easy middle line, slow at its sides, so tips are round and lengths differ
+                if (hr < 60.0 && body > 0.0 && ab) { float e = runSite(vec2(b)); vol *= mix(1.0, min(1.0, 0.1 / (e * e)), min(st * 2.0, 1.0)); }
+            }
+        }
+        float f = vol / max(hd, 1e-3); if (f < 0.004) f = rnd * 0.004 < f ? 0.004 : 0.0;
+        // pigment wandering between two wet, watery cells: currents stir a deep puddle, a thin film hardly mixes on its own
+        float mix_ = 0.0, deep = 0.012 + smoothstep(110.0, 340.0, min(ha, hb)); if (hr > 4.0 && min(wa, wb) > 0.55) mix_ = min(0.2, dt * 0.15 * deep / 0.04) * pow(min(wa, wb), 4.0);
+        float so = min(wa + A0.y / (ha + 1e-3), wb + B0.y / (hb + 1e-3)); if (hr > 4.0 && so > 0.55 && mix_ == 0.0) mix_ = min(0.2, dt * 0.06 / 0.04) * so * so;
+        if (f > 0.0 || mix_ > 1e-6) {
+            float x = mix_ * min(ha, hb), fa = (ab ? f : 0.0) + x / max(ha, 1e-3), fb = (ab ? 0.0 : f) + x / max(hb, 1e-3);
+            for (int l = 0; l < 6; l++) { vec4 u = cl(a, l), v = cl(b, l), m = u * fa - v * fb; if (any(notEqual(m, vec4(0)))) { cs(a, l, u - m); cs(b, l, v + m); } }
+            moved = moved || vol > 0.03;
+        }
+    }
+    if (moved) atomicOr(stat[(o.y >> 6) * 32 + (o.x >> 6)], 2u);
+}

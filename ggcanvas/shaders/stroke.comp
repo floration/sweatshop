@@ -1,0 +1,104 @@
+#version 460
+// stroke.comp - one small step of a tool. Brush cells and canvas cells line up one to one, so every exchange is a true swap.
+#define COMPUTE
+#include "common.glsl"
+#include "shape.glsl"
+layout(local_size_x = 8, local_size_y = 8) in;
+// pc.a: centre xy, angle, pressure; pc.b: direction xy, travel in cells, speed mm/s; pc.i: brush origin xy, region, tool; pc.j: first cell xy, seed
+
+void addPaint(ivec2 p, float v) {
+    for (int i = 0; i < 4; i++) cs(p, L_P + i, cl(p, L_P + i) + g.loadP[i] * v);
+    cs(p, L_F0, cl(p, L_F0) + g.loadF0 * v); cs(p, L_F1, cl(p, L_F1) + g.loadF1 * v);
+}
+void special(ivec2 p, vec2 u, int t, float P, float R) {
+    float r = length(u) / R; if (r >= 1.0) return; uint sd = uint(pc.j.z);
+    if (t == T_TUBE) {
+        float dome = sqrt(1.0 - r * r) * min(R * 130.0, 1800.0) * (0.35 + P), h = wetH(cl(p, L_F0), cl(p, L_F1));
+        if (h < dome) addPaint(p, (dome - h) * min(1.0, 0.25 * pc.b.z)); return;
+    }
+    if (t == T_SPRAY) {
+        // mist: round droplets of water or turpentine at random spots
+        vec4 a = cl(p, L_F0); float add = 0.0;
+        for (int k = 0; k < 2; k++) {
+            float sz = k == 0 ? 5.0 : 9.0; ivec2 c = ivec2(floor(vec2(p) / sz));
+            for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
+                ivec2 q = c + ivec2(x, y); uint s2 = sd * 7u + uint(k);
+                if (hash3(q, s2) > (k == 0 ? 0.03 : 0.004) * P * 2.0 * (1.0 - r * r)) continue;
+                vec2 o = (vec2(q) + vec2(hash3(q, s2 + 1u), hash3(q, s2 + 2u))) * sz; float rad = sz * (0.2 + 0.25 * hash3(q, s2 + 3u)), d = distance(vec2(p), o) / rad;
+                if (d < 1.0) add += (1.0 - d * d) * rad * 45.0;
+            }
+        }
+        if (add > 0.0) { if (g.br2.w < 0.5) a.x += add; else a.y += add; cs(p, L_F0, a); } return;
+    }
+    // warm moving air: water and solvent leave quickly, drying oil hardly notices
+    float k = exp(-0.05 * P * (1.0 - r * r) * pc.b.z), n = hash3(p, sd); vec4 a = cl(p, L_F0), d = cl(p, L_DF);
+    a.x -= sto(a.x, a.x * (1.0 - k) + 0.4 * P * (1.0 - r), n); a.y -= sto(a.y, a.y * (1.0 - k) + 0.4 * P * (1.0 - r), n); d.y -= sto(d.y, d.y * (1.0 - k), n);
+    cs(p, L_F0, a); cs(p, L_DF, d);
+}
+void main() {
+    ivec2 p = pc.j.xy + ivec2(gl_GlobalInvocationID.xy); int r = region(p); if (r != pc.i.z) return; seed(p, pc.j.z);
+    int t = pc.i.w; vec2 d = vec2(p) + 0.5 - pc.a.xy; float P = pc.a.w, R = g.br0.x, ca = cos(pc.a.z), sa = sin(pc.a.z), travel = pc.b.z;
+    vec2 u = vec2(ca * d.x + sa * d.y, -sa * d.x + ca * d.y);
+    if (t >= T_SPRAY) { special(p, u, t, P, R); return; }
+    float s = shape(t, u / R, P); if (s <= 0.0) return; s = min(s, 1.0);
+    ivec2 c = p - pc.i.xy + 128; if (any(lessThan(c, ivec2(0))) || any(greaterThan(c, ivec2(255)))) return;
+
+    vec4 a = cl(p, L_F0), b = cl(p, L_F1), base = cl(p, L_BASE), df = cl(p, L_DF);
+    vec4 ta = imageLoad(B, ivec3(c, 4)), tb = imageLoad(B, ivec3(c, 5)), ba = imageLoad(B, ivec3(c, 10)), bb = imageLoad(B, ivec3(c, 11));
+    float h = wetH(a, b), T = wetH(ta, tb), Y = wetH(ba, bb), stiff = g.br0.z, tipCap = g.br1.y;
+
+    // the tip drinks from the belly of the brush as it empties
+    float refill = min(Y * 0.3, max(tipCap - T, 0.0)) * (1.0 - exp(-travel * 0.2)), fr = refill / max(Y, 1e-3);
+
+    float rough = 0.0; { float m = base.x; for (int k = 0; k < 12; k++) { float w = float(k) * 0.5236 + 0.3; ivec2 q = p + ivec2(round(vec2(cos(w), sin(w)) * (k % 2 == 0 ? 6.5 : 3.0))); m += region(q) == r ? cl(q, L_BASE).x : base.x; } rough = base.x - m / 13.0; }
+    float mu, tau, cmu, ctau; rheo(ta + ba * fr, tb + bb * fr, mu, tau); rheo(a, b, cmu, ctau);
+    float full = T + refill, runny = full > 1.0 ? 1.0 / (1.0 + tau / 4.0) : 0.0, runnyC = h > 1.0 ? 1.0 / (1.0 + ctau / 4.0) : 0.0;
+    float br = t == T_KNIFE ? 0.5 : bristle(t, u), con = g.br1.x, pen = P * s;
+
+    // hairs reach into the weave only as far as pressure bends them; runny paint wicks the rest of the way
+    float amount = clamp((T + Y) / ((tipCap + g.br1.z) * 0.6), 0.0, 1.6);
+    float reach = 12.0 + pen * (130.0 + 420.0 * (1.0 - stiff)) + pow(max(runny, runnyC * 0.7), 1.6) * 500.0 + h * 0.5;
+    // a full brush carries paint between the hairs, a starved one touches only where hairs are
+    float clearance = br * con * 85.0 * (1.0 - 0.6 * pen) * (1.0 - 0.8 * runny) * (1.0 - 0.75 * min(amount, 1.0)) + 8.0;
+    if (t == T_KNIFE) { reach = 40.0 + P * 60.0 + h; clearance = 0.0; }
+    float touch = smoothstep(-8.0, 22.0, rough + reach - clearance); if (touch <= 0.0) return;
+
+    float foot = max(2.0 * R * g.br0.y * mix(0.5, 1.0, P), 3.0), k = 1.0 - exp(-touch * min(s * 3.0, 1.0) * travel * 4.0 / foot);
+    float film = mix(0.3, 1.0, touch) * g.br1.w * mix(0.12, 1.5, amount / 1.6) * (1.0 - con * 0.75 + br * con * 1.5) * (1.35 - 0.75 * pen);
+    float gap = max(film - rough * (t == T_KNIFE ? 1.0 : 0.35 * (1.0 - runny)), 1.0);
+    float ox = a.z > 0.01 ? clamp(b.y / a.z, 0.0, 1.0) : 0.0, soft = (1.0 - ox) * (1.0 - ox);
+
+    // oil and water refuse each other
+    float oT = (ta.z + ta.y) / max(T, 1e-3), wT = ta.x / max(T, 1e-3), oC = (a.z + a.y) / max(h, 1e-3), wC = a.x / max(h, 1e-3);
+    float refuse = h > 2.0 ? clamp(max(oT * wC, wT * oC) * 1.6, 0.0, 1.0) : 0.0;
+
+    if (t == T_RAG) {
+        float f = 1.0 - k * 0.85 * soft; if (h > 0.0) { for (int l = 0; l < 6; l++) cs(p, l, cl(p, l) * f); }
+        float wetD = clamp((a.x + df.y) / 15.0, 0.0, 1.0) * k * 0.35; if (wetD > 0.0 && df.w > 0.0) {
+            float left = 0.0; for (int i = 0; i < 4; i++) { vec4 q = cl(p, L_D + i); vec4 st = vec4(g.pg[i * 4].w, g.pg[i * 4 + 1].w, g.pg[i * 4 + 2].w, g.pg[i * 4 + 3].w); q *= 1.0 - wetD * (1.0 - 0.9 * st); left += sum4(q); cs(p, L_D + i, q); }
+            df.x *= 1.0 - wetD; df.w = left;
+        }
+        df.y *= 1.0 - k * 0.5; cs(p, L_DF, df); return;
+    }
+    float down = min(k * max(gap - h, 0.0), 0.5 * T) * (1.0 - 0.85 * refuse) * (1.0 - 0.5 * base.z * wT * (1.0 - step(2.0, h)));
+    float up = min(k * max(h - gap, 0.0) * mix(g.br2.y, 1.0, runnyC) * soft, max(tipCap * 1.6 - T, 0.0));
+    float swap = k * g.br2.z * min(h, T) * (1.0 - 0.92 * refuse) * soft; down += swap; up += swap;
+    float fu = up / max(h, 1e-3), fd = down / max(T, 1e-3); if (fu < 0.0008) fu = 0.0; if (fd < 0.0008) fd = 0.0;
+
+    // scrubbing a wetted, soluble layer loosens it; staining pigments stay in the fibres
+    float scrub = df.w > 0.0 ? k * (0.03 + 0.25 * stiff * P) * clamp((a.x + ta.x) / 40.0, 0.0, 1.0) : 0.0; float loose = 0.0;
+    float back = (1.0 - exp(-travel * 0.02)) * 0.2;
+    for (int i = 0; i < 4; i++) {
+        vec4 q = cl(p, i), tq = imageLoad(B, ivec3(c, i)), bq = imageLoad(B, ivec3(c, i + 6));
+        vec4 m = tq * fd - q * fu, up4 = vec4(0);
+        if (scrub > 0.001) { vec4 dq = cl(p, L_D + i), st = vec4(g.pg[i * 4].w, g.pg[i * 4 + 1].w, g.pg[i * 4 + 2].w, g.pg[i * 4 + 3].w); up4 = dq * scrub * (1.0 - 0.9 * st); loose += sum4(up4); if (sum4(up4) > 0.0) cs(p, L_D + i, dq - up4); }
+        if (any(notEqual(m, vec4(0))) || sum4(up4) > 0.0) cs(p, i, q + m + up4);
+        vec4 e = bq * fr - tq * back * min(1.0, Y / max(T, 1e-3)) + bq * back * min(1.0, T / max(Y, 1e-3));
+        bs(c, i, tq - m + e); bs(c, i + 6, bq - e);
+    }
+    float gl = df.x * scrub; if (scrub > 0.001) { df.x -= gl; df.w = max(0.0, df.w - loose); cs(p, L_DF, df); }
+    vec4 ma = ta * fd - a * fu, mb = tb * fd - b * fu;
+    vec4 ea = ba * fr - ta * back * min(1.0, Y / max(T, 1e-3)) + ba * back * min(1.0, T / max(Y, 1e-3)), eb = bb * fr - tb * back * min(1.0, Y / max(T, 1e-3)) + bb * back * min(1.0, T / max(Y, 1e-3));
+    cs(p, L_F0, a + ma); cs(p, L_F1, b + mb + vec4(gl, 0, loose, 0));
+    bs(c, 4, ta - ma + ea); bs(c, 5, tb - mb + eb); bs(c, 10, ba - ea); bs(c, 11, bb - eb);
+}
