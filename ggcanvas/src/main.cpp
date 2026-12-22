@@ -26,7 +26,7 @@ static void released() { if (A->st.on) A->strokeEnd(pressure()); U->down = false
 static void key(WPARAM k, bool ctrl) {
     if (k == VK_ESCAPE) { U->help = U->fresh = false; return; } if (k == VK_F1) { U->help = !U->help; return; } if (U->help || U->fresh) return; float& sz = A->size[A->tool];
     if (ctrl) { if (k == 'Z') A->queue(Op::UNDO); if (k == 'Y') A->queue(Op::REDO); if (k == 'S') U->wantSave = true; if (k == 'O') U->wantOpen = true; if (k == 'N') { U->fresh = true; U->newSup = A->support; U->newShape = A->shapeId; } if (k == VK_OEM_PLUS || k == VK_ADD) U->user = tmin(2.0f, U->user + .1f); if (k == VK_OEM_MINUS || k == VK_SUBTRACT) U->user = tmax(.7f, U->user - .1f); return; }
-    if (k >= '1' && k <= '6') A->setType((int)(k - '1')); if (k == 'R') A->reload(false); if (k == 'F') U->fit(); if (k == 'W') A->dampView = !A->dampView; if (k == VK_OEM_4) sz = tmax(1.0f, sz / 1.12f); if (k == VK_OEM_6) sz = tmin(49.0f, sz * 1.12f); if (k == VK_OEM_COMMA) A->angle -= .13f; if (k == VK_OEM_PERIOD) A->angle += .13f; if (k == VK_SPACE) g_space = true;
+    if (k >= '1' && k <= '6') A->setType((int)(k - '1')); if (k == 'R') A->reload(false); if (k == 'F') U->fit(); if (k == 'W') A->dampView = !A->dampView; if (k == 'B') U->showBrush = !U->showBrush; if (k == VK_OEM_4) sz = tmax(1.0f, sz / 1.12f); if (k == VK_OEM_6) sz = tmin(49.0f, sz * 1.12f); if (k == VK_OEM_COMMA) A->angle -= .13f; if (k == VK_OEM_PERIOD) A->angle += .13f; if (k == VK_SPACE) g_space = true;
 }
 static LRESULT CALLBACK proc(HWND w, UINT m, WPARAM a, LPARAM l) {
     if (!A || !U) return DefWindowProcA(w, m, a, l); v2 p = { (float)GET_X_LPARAM(l), (float)GET_Y_LPARAM(l) };
@@ -51,7 +51,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
     RECT wa; SystemParametersInfoA(SPI_GETWORKAREA, 0, &wa, 0); RECT r = { 0, 0, 1600, 900 }; AdjustWindowRect(&r, WS_OVERLAPPEDWINDOW, FALSE); int w = r.right - r.left, h = r.bottom - r.top; bool big = w > wa.right - wa.left || h > wa.bottom - wa.top; w = tmin(w, (int)(wa.right - wa.left)); h = tmin(h, (int)(wa.bottom - wa.top));
     g_w = CreateWindowA("ggcanvas", "ggcanvas", WS_OVERLAPPEDWINDOW, wa.left + (wa.right - wa.left - w) / 2, wa.top + (wa.bottom - wa.top - h) / 2, w, h, 0, 0, hi, 0);
     App* a = new App; a->vk.check = test; a->vk.init(g_w, hi); a->start(); UI* u = new UI(*a); u->scale(); A = a; U = u;
-    if (test) { Test t(*a, *u); int f = 0; if (group == 13) { a->testing = true; Demo(t).paint(); if (a->vk.complaints) { LOG(" FAIL  Vulkan validation complained"); f = 1; } } else f = t.go(group); fclose(g_log); vkDeviceWaitIdle(a->vk.dev); ExitProcess(f ? 1 : 0); }
+    if (test) { Test t(*a, *u); int f = 0; if (group == 14) { a->testing = true; Demo(t).paint(); if (a->vk.complaints) { LOG(" FAIL  Vulkan validation complained"); f = 1; } } else f = t.go(group); fclose(g_log); vkDeviceWaitIdle(a->vk.dev); ExitProcess(f ? 1 : 0); }
     RECT c; GetClientRect(g_w, &c); u->W = c.right; u->H = c.bottom; ShowWindow(g_w, big ? SW_SHOWMAXIMIZED : SW_SHOW); u->say("F1 lists the controls"); double last = nowSec();
     while (g_run) {
         MSG m; while (PeekMessageA(&m, 0, 0, 0, PM_REMOVE)) { if (m.message == WM_QUIT) g_run = false; TranslateMessage(&m); DispatchMessageA(&m); } if (!g_run) break; if (IsIconic(g_w)) { Sleep(30); last = nowSec(); continue; }

@@ -6,6 +6,8 @@
 layout(local_size_x = 8, local_size_y = 8) in;
 // pc.a: centre xy, angle, pressure; pc.b: direction xy, travel in cells, speed mm/s; pc.i: brush origin xy, region, tool; pc.j: first cell xy, seed
 
+layout(std430, binding = 11) readonly buffer HM { uint contact[]; };
+float hairAt(ivec2 c) { if (any(lessThan(c, ivec2(0))) || any(greaterThan(c, ivec2(255)))) return 0.0; uint v = contact[c.y * 256 + c.x]; return (v >> 16) == uint(pc.j.w) ? float(v & 0xffffu) / 65535.0 : 0.0; }
 void addPaint(ivec2 p, float v) {
     for (int i = 0; i < 4; i++) cs(p, L_P + i, cl(p, L_P + i) + g.loadP[i] * v);
     cs(p, L_F0, cl(p, L_F0) + g.loadF0 * v); cs(p, L_F1, cl(p, L_F1) + g.loadF1 * v);
@@ -40,8 +42,12 @@ void main() {
     int t = pc.i.w; vec2 d = vec2(p) + 0.5 - pc.a.xy; float P = pc.a.w, R = g.br0.x, ca = cos(pc.a.z), sa = sin(pc.a.z), travel = pc.b.z;
     vec2 u = vec2(ca * d.x + sa * d.y, -sa * d.x + ca * d.y);
     if (t >= T_SPRAY) { special(p, u, t, P, R); return; }
-    float s = shape(t, u / R, P); if (s <= 0.0) return; s = min(s, 1.0);
     ivec2 c = p - pc.i.xy + 128; if (any(lessThan(c, ivec2(0))) || any(greaterThan(c, ivec2(255)))) return;
+    float s, near = 0.0;
+    if (t <= T_MOP) {
+        // hairs: firm where one lies, less in a gap with hairs on both sides
+        s = hairAt(c); for (int k = 0; k < 8; k++) { ivec2 o = ivec2(round(vec2(cos(float(k & 3) * 0.7854), sin(float(k & 3) * 0.7854)) * (k < 4 ? 1.0 : 2.3))); near = max(near, min(hairAt(c + o), hairAt(c - o))); } if (max(s, near) <= 0.0) return;
+    } else { s = shape(t, u / R, P); if (s <= 0.0) return; s = min(s, 1.0); }
 
     vec4 a = cl(p, L_F0), b = cl(p, L_F1), base = cl(p, L_BASE), df = cl(p, L_DF);
     vec4 ta = imageLoad(B, ivec3(c, 4)), tb = imageLoad(B, ivec3(c, 5)), ba = imageLoad(B, ivec3(c, 10)), bb = imageLoad(B, ivec3(c, 11));
@@ -53,7 +59,9 @@ void main() {
     float rough = 0.0; { float m = base.x; for (int k = 0; k < 12; k++) { float w = float(k) * 0.5236 + 0.3; ivec2 q = p + ivec2(round(vec2(cos(w), sin(w)) * (k % 2 == 0 ? 6.5 : 3.0))); m += region(q) == r ? cl(q, L_BASE).x : base.x; } rough = base.x - m / 13.0; }
     float mu, tau, cmu, ctau; rheo(ta + ba * fr, tb + bb * fr, mu, tau); rheo(a, b, cmu, ctau);
     float full = T + refill, runny = full > 1.0 ? 1.0 / (1.0 + tau / 4.0) : 0.0, runnyC = h > 1.0 ? 1.0 / (1.0 + ctau / 4.0) : 0.0;
-    float br = t == T_KNIFE ? 0.5 : bristle(t, u), con = g.br1.x, pen = P * s;
+    // wet paint bridges the gap between two hairs; stiff paint leaves it open
+    if (t <= T_MOP) { s = max(s, near * mix(0.35, 0.92, sqrt(runny)) * smoothstep(0.0, 25.0, full)); if (s < 0.02) return; }
+    float br = t == T_KNIFE ? 0.5 : t <= T_MOP ? clamp(1.15 - 1.2 * s, 0.0, 1.0) : bristle(t, u), con = g.br1.x, pen = P * s;
 
     // hairs reach into the weave only as far as pressure bends them; runny paint wicks the rest of the way
     float amount = clamp((T + Y) / ((tipCap + g.br1.z) * 0.6), 0.0, 1.6);
@@ -64,7 +72,7 @@ void main() {
     float touch = smoothstep(-8.0, 22.0, rough + reach - clearance); if (touch <= 0.0) return;
 
     float foot = max(2.0 * R * g.br0.y * mix(0.5, 1.0, P), 3.0), k = 1.0 - exp(-touch * min(s * 3.0, 1.0) * travel * 4.0 / foot);
-    float film = mix(0.3, 1.0, touch) * g.br1.w * mix(0.12, 1.5, amount / 1.6) * (1.0 - con * 0.75 + br * con * 1.5) * (1.35 - 0.75 * pen);
+    float film = mix(0.3, 1.0, touch) * g.br1.w * mix(0.12, 1.5, amount / 1.6) * (1.0 - con * 0.75 + br * con * 1.5) * (1.35 - 0.75 * pen) * (t <= T_MOP ? mix(0.8, 1.1, runny) : 1.0);
     float gap = max(film - rough * (t == T_KNIFE ? 1.0 : 0.35 * (1.0 - runny)), 1.0);
     float ox = a.z > 0.01 ? clamp(b.y / a.z, 0.0, 1.0) : 0.0, soft = (1.0 - ox) * (1.0 - ox);
 

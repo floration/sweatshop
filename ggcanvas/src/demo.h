@@ -1,5 +1,5 @@
 // demo.h - a landscape in the wet, layered TV-painter style, made only with the program's own tools: every mark is a brush
-// stroke of mixed oil paint. Layers are left to dry in between. Runs with --test=13.
+// stroke of mixed oil paint. Layers are left to dry in between. Runs with --test=14.
 #pragma once
 #include "test.h"
 
@@ -7,7 +7,7 @@ struct Demo {
     Test& T; App& a; unsigned rs = 77; Demo(Test& t) : T(t), a(t.a) {}
     typedef std::vector<std::pair<int, float>> Parts; typedef std::vector<v2> Path;
     float rnd(float lo, float hi) { rs = rs * 1664525u + 1013904223u; return lo + (hi - lo) * ((rs >> 8) & 0xffff) / 65535.0f; }
-    void go1() { a.frame(1 / 60.0f, {}, false); }
+    void go1() { do a.frame(1 / 60.0f, {}, false); while (!a.ops.empty()); }
     void mix(const Parts& m, int tool, float mm, float load = .8f, float thin = .05f) { a.type = OIL; a.thin = thin; a.med = 0; a.load = load; memset(a.parts, 0, sizeof a.parts); for (auto& p : m) a.parts[p.first] += p.second; a.setTool(tool); a.size[tool] = mm; a.reload(true); go1(); }
     // pressure runs from P to P1 along the stroke
     void s(const Path& p, float P = .5f, float P1 = -1) {

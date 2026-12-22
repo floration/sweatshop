@@ -16,6 +16,7 @@ CONTROLS
   [ ]                    smaller, larger
   , .                    turn a flat brush by hand (switch off "Flat tools turn with stroke" first)
   W                      show what is still wet
+  B                      show the brush, or just its outline
   Ctrl+Z / Ctrl+Y        undo, redo
   Ctrl+S / Ctrl+O        save, open. Saving also writes a PNG. A painting keeps its wetness.
   Ctrl+N                 new canvas: 8 surfaces
@@ -36,11 +37,15 @@ WHAT IT SIMULATES
              days, faster with umber than with black. A lean layer over a fat one cracks.
   Brushes    The brush holds paint in its tip and belly and swaps it with the canvas, so it runs out, picks up wet color and
              gets dirty. Stiffness, hair, size, pressure and load all count. A light dry brush only hits the high threads.
+  Hairs      Round, flat, filbert, fan, rigger and mop are made of up to 1000 separate hairs. Pressing brings more of them
+             down and bends them, friction makes the tips trail behind, and they swing round when the stroke turns. As the
+             paint runs out they gather into tufts and the stroke splits. The brush on screen shows those same hairs.
   Surfaces   Cotton duck, portrait linen, raw linen, chalk gesso panel, cold press, rough, hot press, xuan rice paper.
 
 HOW FAR TO TRUST IT
-  The pigment curves were fitted by hand to how each pigment is known to look, not measured from samples. Brush hairs are a
-  pattern with reach and stiffness, not separate bending hairs. Where beads and runs start is seeded at random spots. The
+  The pigment curves were fitted by hand to how each pigment is known to look, not measured from samples. Each hair
+  bends by a simple rule, not a full elastic rod, hairs do not push each other aside, and a big brush has fewer of them than
+  a real one. Paint sits in the brush as a whole, not on each hair. Knife, sponge and rag are still fixed shapes. Where beads and runs start is seeded at random spots. The
   drying times are typical ones for normal room air. Your picture is one size of grid, so detail under 0.2 mm is not there.
 
 BUILDING
@@ -54,6 +59,7 @@ BUILDING
 
   src\paint.h       pigments, paints, surfaces, tools, lamps: the numbers to play with
   src\app.h         strokes, time, undo, files          src\ui.h      interface
-  src\render.h      Vulkan                              src\font.h    "Reed", the hand-made typeface
+  src\hairs.h       the brush hairs                     shaders\hair.comp  hairs pressed on the surface
+  src\render.h      Vulkan                             src\font.h    "Reed", the hand-made typeface
   shaders\flow.comp paint moving      shaders\dry.comp    drying, soaking, settling, cracking
   shaders\stroke.comp brush on canvas shaders\resolve.comp paint to color     shaders\view.frag lighting

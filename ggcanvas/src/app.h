@@ -1,9 +1,9 @@
 // app.h - the studio: what is on the brush, how a stroke is walked, how time passes, undo, saving.
 #pragma once
-#include "paint.h"
+#include "hairs.h"
 #include "render.h"
 
-struct Step { float x, y, ang, P, travel, dx, dy, speed; int region, tool, seed; };
+struct Step { float x, y, ang, P, travel, dx, dy, speed; int region, tool, seed; bool land; };
 struct Op { enum K { WIPE, DIP, RINSE, INIT, SNAP, UNDO, REDO, STEP, TURN } k; Step s; float f; };
 static const int PALX = 1536, PALW = 512, PALH = 640;
 static const int SHAPEW[3] = { 1536, 1152, 864 }, SHAPEH[3] = { 1152, 1152, 1152 }; static const char* SHAPENAME[3] = { "Landscape", "Square", "Portrait" };
@@ -21,7 +21,9 @@ struct App {
     std::vector<Op> ops; std::vector<int> hist; int histPos = 0; std::vector<int> freeSnaps; bool modified = false;
     // brush
     float brushSum[21] = {}; float angle = 0, contentAng = 0; int seed = 1;
-    struct { bool on = false; int region = 0; v2 last, prev, mid; float dist = 0, P = 0, left = 0, hold = 0; bool moved = false; } st;
+    struct { bool on = false; int region = 0; v2 last, prev, mid; float dist = 0, P = 0, left = 0, hold = 0; bool moved = false, land = false; } st; Hairs hairs; int stamp = 0;
+    // 0: dripping full, 1: nothing on the hairs
+    float dryness() { float tot = 0; for (float q : brushSum) tot += q; const Tool& T = TOOL[tool]; float area = 3.14159f * radius() * radius() * (T.aspect < 1 ? T.aspect * 1.8f : 1.2f); return clampv(1 - tot / (area * (T.tip + T.belly) * .55f + 1), 0.0f, 1.0f); }
     bool testing = false, noUndo = false;
 
     int regionAt(v2 c) { if (c.x >= 0 && c.y >= 0 && c.x < SHAPEW[shapeId] && c.y < SHAPEH[shapeId]) return 0; if (c.x >= PALX && c.y >= 0 && c.x < PALX + PALW && c.y < PALH) return 1; return -1; }
@@ -63,14 +65,14 @@ struct App {
     void addStep(v2 p, float P, float travel, v2 dir, float speed) {
         if (follow && st.moved && TOOL[tool].aspect < 1) { float want = atan2f(-dir.x, dir.y), d = want - angle; while (d > 3.14159265f) d -= 6.2831853f; while (d < -3.14159265f) d += 6.2831853f; if (d > 1.5708f) d -= 3.14159265f; if (d < -1.5708f) d += 3.14159265f; angle += d * tmin(1.0f, travel / (radius() * .5f)); }
         if (tool < T_RAG && fabsf(angle - contentAng) > .06f) { Op o = {}; o.k = Op::TURN; o.f = angle - contentAng; contentAng = angle; ops.push_back(o); }
-        Op o = {}; o.k = Op::STEP; o.s = { p.x, p.y, angle, clampv(P, .02f, 1.0f), travel, dir.x, dir.y, speed, st.region, tool, seed++ }; ops.push_back(o); modified = true;
+        Op o = {}; o.k = Op::STEP; o.s = { p.x, p.y, angle, clampv(P, .02f, 1.0f), travel, dir.x, dir.y, speed, st.region, tool, seed++, st.land }; st.land = false; ops.push_back(o); modified = true;
     }
     // A stroke may start a little off the edge of the canvas, as real ones do
-    void strokeBegin(v2 c, float P, int r) { st.on = true; st.region = r; st.last = st.prev = st.mid = c; st.dist = st.left = st.hold = 0; st.P = P * .5f; st.moved = false; Op o = {}; if (r == 0 && !noUndo) { o.k = Op::SNAP; ops.push_back(o); }
+    void strokeBegin(v2 c, float P, int r) { st.on = st.land = true; st.region = r; st.last = st.prev = st.mid = c; st.dist = st.left = st.hold = 0; st.P = P * .5f; st.moved = false; Op o = {}; if (r == 0 && !noUndo) { o.k = Op::SNAP; ops.push_back(o); }
         if (redip && r == 0 && tool < T_RAG) reload(false); if (TOOL[tool].aspect >= 1) addStep(c, st.P, 1, { 0, 1 }, 0);
     }
     void walk(v2 a, v2 b, float P, float dt) {
-        float L = len(b - a); if (L < 1e-3f) return; v2 d = (b - a) * (1 / L); float R = radius(), sp = clampv(R * TOOL[tool].aspect * .22f, 1.0f, 5.0f), speed = L * .2f / tmax(dt, .001f);
+        float L = len(b - a); if (L < 1e-3f) return; v2 d = (b - a) * (1 / L); float R = radius(), sp = clampv(R * TOOL[tool].aspect * .22f, 1.0f, 3.5f), speed = L * .2f / tmax(dt, .001f);
         while (st.left + L >= sp) { float g = sp - st.left; a = a + d * g; L -= g; st.left = 0; st.dist += sp; st.P += (P - st.P) * tmin(1.0f, sp / 18); addStep(a, st.P * (1 - .2f * clampv(speed / 600, 0.0f, 1.0f)), sp, d, speed); } st.left += L;
     }
     void strokeMove(v2 c, float P, float dt) {
@@ -96,11 +98,16 @@ struct App {
     void touchBox(float x, float y, float r) { for (int j = tmax(0, (int)(y - r) >> 6); j <= tmin(TY - 1, (int)(y + r) >> 6); j++) for (int i = tmax(0, (int)(x - r) >> 6); i <= tmin(TX - 1, (int)(x + r) >> 6); i++) { int k = j * TX + i; touch[k] = true; wet[k] = true; wake[k] = t + 1.5; } }
     void tileGroup(VkCommandBuffer c, VkPipeline p, int off, int n, Push u, int y, int z) { if (!n) return; u.i[0] = off; vk.bind(c, p); vk.push(c, u); vkCmdDispatch(c, n, y, z); }
     int runOps(VkCommandBuffer c) {
-        size_t k = 0; int steps = 0;
-        for (; k < ops.size() && steps < (testing ? 100000 : 220); k++) {
+        size_t k = 0; int steps = 0; const float dry = dryness();
+        for (; k < ops.size() && steps < (testing ? Renderer::HSTEPS : 220); k++) {
             Op& o = ops[k]; Push u = {}; const float R = radius();
             if (o.k == Op::STEP) {
-                Step& s = o.s; float r = R + 2; if (s.tool == T_FAN) r = R * 1.3f + 2; int x0 = (int)floorf(s.x - r), y0 = (int)floorf(s.y - r), n = ((int)(r * 2) + 2) / 8 + 1; float a[4] = { s.x, s.y, s.ang, s.P }, b[4] = { s.dx, s.dy, s.travel, s.speed }; memcpy(u.a, a, 16); memcpy(u.b, b, 16); u.i[0] = (int)floorf(s.x); u.i[1] = (int)floorf(s.y); u.i[2] = s.region; u.i[3] = s.tool; u.j[0] = x0; u.j[1] = y0; u.j[2] = s.seed;
+                Step& s = o.s; float r = R + 2; bool hairy = Hairs::has(s.tool); if (hairy) r = tmin(R * 1.35f + 10, 127.0f);
+                if (hairy) {
+                    hairs.make(s.tool, R); int base = steps * Renderer::HMAX, n = hairs.step({ s.x, s.y }, s.ang, s.P, s.travel, s.land, dry, (HairSeg*)vk.hairB[vk.fr].p + base); if (!n) { steps++; continue; }
+                    if (++stamp > 65535) { stamp = 1; Renderer::sync(c); vkCmdFillBuffer(c, vk.hairMap.b, 0, VK_WHOLE_SIZE, 0); Renderer::sync(c); } Push q = {}; q.i[0] = base; q.i[1] = n; q.i[2] = stamp; vk.bind(c, vk.pHair); vk.push(c, q); vkCmdDispatch(c, (n + 31) / 32, 1, 1); Renderer::syncCS(c); u.j[3] = stamp;
+                }
+                int x0 = (int)floorf(s.x - r), y0 = (int)floorf(s.y - r), n = ((int)(r * 2) + 2) / 8 + 1; float a[4] = { s.x, s.y, s.ang, s.P }, b[4] = { s.dx, s.dy, s.travel, s.speed }; memcpy(u.a, a, 16); memcpy(u.b, b, 16); u.i[0] = (int)floorf(s.x); u.i[1] = (int)floorf(s.y); u.i[2] = s.region; u.i[3] = s.tool; u.j[0] = x0; u.j[1] = y0; u.j[2] = s.seed;
                 vk.bind(c, vk.pStroke); vk.push(c, u); vkCmdDispatch(c, n, n, 1); Renderer::syncCS(c); touchBox(s.x, s.y, r); if (++steps % 6 == 0 && s.tool < T_RAG) capillary(c); continue;
             }
             Renderer::sync(c);

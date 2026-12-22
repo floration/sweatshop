@@ -10,7 +10,9 @@ void main() {
     if (m == 0) { for (int l = 0; l < 12; l++) imageStore(B, ivec3(c, l), vec4(0)); return; }
     if (m == 1) {
         vec2 d = vec2(c) - 127.5; float ca = cos(pc.a.x), sa = sin(pc.a.x); vec2 u = vec2(ca * d.x + sa * d.y, -sa * d.x + ca * d.y);
-        float s = shape(pc.i.w, u / (g.br0.x + 1.0), 1.0); if (s <= 0.0) return;
+        // hairs hold paint over the whole patch they can sweep, a bit more than the ferrule covers
+        vec2 e = pc.i.w <= T_MOP ? u / 1.12 : u; if (pc.i.w == T_FLAT || pc.i.w == T_FILBERT || pc.i.w == T_FAN) e.y *= 0.72;
+        float s = shape(pc.i.w, e / (g.br0.x + 1.0), 1.0); if (s <= 0.0) return;
         float n = 0.65 + 0.7 * bristle(pc.i.w, u);
         for (int k = 0; k < 2; k++) {
             int o = k * 6; vec4 a = imageLoad(B, ivec3(c, o + 4)), b = imageLoad(B, ivec3(c, o + 5));

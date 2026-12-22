@@ -114,12 +114,29 @@ struct Test {
         for (int k = 0; k < 4; k++) { a.strokeBegin({ PALX + 270, 330 }, .6f, 1); for (int i = 0; i < 80; i++) { float q = i * .16f, R = 58 - i * .4f; a.strokeMove({ PALX + 212 + cosf(q) * R, 330 + sinf(q) * R }, .6f, 1 / 60.0f); a.frame(1 / 60.0f, {}, false); } a.strokeEnd(.6f); settle(); } a.redip = true;
         paint(OIL, { 5 }, T_FLAT, 16); ui.lastTube = 5; ui.m = { 700, 420 }; screen("12_screen"); ui.help = true; screen("13_help"); ui.help = false; ui.fresh = true; screen("14_new"); ui.fresh = false; a.dampView = true; screen("15_wetness"); a.dampView = false;
     }
-    void speed() { fresh(0, 0); paint(OIL, { 5 }, T_FLAT, 34, 1.2f, .8f); for (int i = 0; i < 9; i++) stroke({ { -20, 60 + i * 120.0f }, { 1560, 60 + i * 120.0f } }, .6f, 600); double q0 = nowSec(); run(1); vkDeviceWaitIdle(a.vk.dev); LOG("       whole canvas wet and moving: %.1f ms a frame", (nowSec() - q0) * 1000 / 60); }
+    void speed() { fresh(0, 0); paint(OIL, { 5 }, T_FLAT, 34, 1.2f, .8f); for (int i = 0; i < 9; i++) stroke({ { -20, 60 + i * 120.0f }, { 1560, 60 + i * 120.0f } }, .6f, 600); double q0 = nowSec(); run(1); vkDeviceWaitIdle(a.vk.dev); LOG("       whole canvas wet and moving: %.1f ms a frame", (nowSec() - q0) * 1000 / 60);
+        // the same quick drag with the largest brush of hairs and with the knife, which has none, so other load on the card shows in both
+        a.testing = false; for (int tool : { T_FLAT, T_KNIFE, T_MOP }) { fresh(0, 0); paint(OIL, { 5 }, tool, 48, 1, .1f); run(.2); a.strokeBegin({ 150, 500 }, .6f, 0); double t0 = nowSec(); for (int i = 1; i <= 120; i++) { a.strokeMove({ 750 - 600 * cosf(i * .06f), 500 + 300 * sinf(i * .12f) }, .6f, 1 / 60.0f); a.frame(1 / 60.0f, {}, false); } vkDeviceWaitIdle(a.vk.dev); LOG("       fast drag, 48 mm %s: %.1f ms a frame, %d steps left waiting", TOOL[tool].name, (nowSec() - t0) * 1000 / 120, (int)a.ops.size()); a.strokeEnd(.6f); a.testing = true; settle(); a.testing = false; }
+        a.testing = true; Hairs h; h.make(T_FLAT, 120); std::vector<HairSeg> o(Hairs::MAXN); double c0 = nowSec(); int m = 0; for (int i = 0; i < 4000; i++) m += h.step({ 500 + i * 3.0f, 500 }, 1.57f, .6f, 3, i == 0, .3f, o.data()); LOG("       bending %d hairs: %.1f us a step on the processor", m / 4000, (nowSec() - c0) * 1e6 / 4000); }
 
-    static const int NGROUP = 12;
+    // every brush: a slow stroke, a light one, a dry one, a curl and a dab. Then the head seen up close while it paints.
+    float widthAt(int x, int y0, int y1, int pig) { int n = 0; for (int y = y0; y < y1; y++) if (at(x, y, pig / 4, pig & 3) > .5f) n++; return (float)n; }
+    void brushes() {
+        LOG("-- hairs"); fresh(1, 0); static const float MM[6] = { 7, 16, 16, 24, 2, 22 };
+        for (int t = 0; t < 6; t++) { float y = 100 + t * 180.0f; paint(OIL, { t == 4 ? 15 : 10 }, t, MM[t], .9f, .08f); stroke({ { 60, y }, { 420, y } }, .6f); stroke({ { 480, y }, { 760, y } }, .15f); paint(OIL, { t == 4 ? 15 : 10 }, t, MM[t], .14f, 0); stroke({ { 820, y }, { 1130, y - 20 } }, .4f); paint(OIL, { t == 4 ? 15 : 10 }, t, MM[t], .9f, .08f); a.strokeBegin({ 1210, y }, .5f, 0); for (int i = 1; i <= 60; i++) { float q = i * .11f; a.strokeMove({ 1250 - cosf(q) * 45, y + sinf(q) * 45 }, .5f, 1 / 60.0f); a.frame(1 / 60.0f, {}, false); } a.strokeEnd(.5f); settle(); stroke({ { 1420, y } }, .7f); }
+        png("18_brushes");
+        fresh(3); paint(OIL, { 15 }, T_ROUND, 10, 1.0f, .1f); a.redip = false; stroke({ { 200, 300 }, { 500, 300 } }, .15f); stroke({ { 200, 500 }, { 500, 500 } }, .9f); read(); float w0 = widthAt(350, 200, 400, 15), w1 = widthAt(350, 400, 600, 15); ok(w1 > w0 * 1.6f && w0 > 2, "leaning on a round brush widens its line (%.0f to %.0f cells)", w0, w1);
+        a.redip = true; auto tufts = [&](float load) { fresh(3); paint(OIL, { 15 }, T_FLAT, 24, load); run(.1); a.redip = false; stroke({ { 200, 400 }, { 700, 400 } }, .35f); a.redip = true; read(); int edges = 0; for (int x = 560; x < 660; x += 4) for (int y = 345; y < 455; y++) edges += (at(x, y, 3, 3) > 1) != (at(x, y + 1, 3, 3) > 1); return edges / 25.0f; }; float e0 = tufts(1.0f), e1 = tufts(.12f); ok(e1 > e0 + 2, "a starved flat splits into tufts (%.0f edges across, %.0f when full)", e1, e0);
+        // friction: while moving right the tips lie to the left of their roots, and swing over when the stroke turns back
+        fresh(3); paint(OIL, { 15 }, T_FLAT, 24, 1.0f); a.strokeBegin({ 300, 400 }, .6f, 0); for (int i = 1; i <= 30; i++) { a.strokeMove({ 300 + i * 10.0f, 400 }, .6f, 1 / 60.0f); a.frame(1 / 60.0f, {}, false); } float lx = a.hairs.lag.x; int tc = a.hairs.touching; for (int i = 1; i <= 25; i++) { a.strokeMove({ 600 - i * 10.0f, 400 }, .6f, 1 / 60.0f); a.frame(1 / 60.0f, {}, false); } float rx = a.hairs.lag.x; ok(lx < -5 && rx > 5, "hair tips trail behind and swing round on the way back (%.0f, then %+.0f cells, %d hairs touching)", lx, rx, tc);
+        ui.fit(); ui.zoom = 2.4f; ui.pan = { 700 - 350 * 2.4f, 480 - 400 * 2.4f }; ui.m = { 700, 480 }; { ui.build(); a.frame(1 / 60.0f, ui.v, false); a.vk.grab("test_results/19_flat_closeup.png", a.vk.scr); } a.strokeEnd(.6f); settle();
+        paint(OIL, { 5 }, T_ROUND, 10, 1.0f, .1f); a.strokeBegin({ 330, 300 }, .8f, 0); for (int i = 1; i <= 30; i++) { a.strokeMove({ 330 + i * 5.0f, 300 + 20 * sinf(i * .2f) }, .8f, 1 / 60.0f); a.frame(1 / 60.0f, {}, false); } ui.pan = { 700 - 480 * 2.4f, 480 - 294 * 2.4f }; { ui.build(); a.frame(1 / 60.0f, ui.v, false); a.vk.grab("test_results/20_round_closeup.png", a.vk.scr); } a.strokeEnd(.8f); settle();
+    }
+
+    static const int NGROUP = 13;
     int go(int g) {
         double t0 = nowSec(); ui.W = 1600; ui.H = 900; a.vk.setScreen(1600, 900); a.vk.maxSnaps = 3; a.testing = true; run(.1);
-        switch (g) { case 0: picture(); break; case 1: swatchOil(); break; case 2: swatchWater(); break; case 3: conserve(); break; case 4: mixing(); break; case 5: oilTime(); break; case 6: waterTime(); break; case 7: rim(); break; case 8: grains(); break; case 9: runs(); break; case 10: surface(); break; case 11: files(); break; default: speed(); }
+        switch (g) { case 0: picture(); break; case 1: swatchOil(); break; case 2: swatchWater(); break; case 3: conserve(); break; case 4: mixing(); break; case 5: oilTime(); break; case 6: waterTime(); break; case 7: rim(); break; case 8: grains(); break; case 9: runs(); break; case 10: surface(); break; case 11: files(); break; case 12: brushes(); break; default: speed(); }
         if (a.vk.complaints) ok(false, "Vulkan validation complained %d times", a.vk.complaints); LOG("       group %d: %d checks, %d failed, validation %s, %.0f s", g, n, fails, a.vk.check ? "on" : "off", nowSec() - t0); return fails;
     }
 };
@@ -127,7 +144,7 @@ struct Test {
 static int testAll() {
     char me[MAX_PATH]; GetModuleFileNameA(0, me, MAX_PATH); const int N = Test::NGROUP; std::vector<HANDLE> live; int bad = 0, next = 0; double t0 = nowSec();
     // longest groups first, so none of them is left running alone at the end
-    static const int ORDER[Test::NGROUP] = { 0, 7, 9, 8, 5, 4, 6, 3, 2, 10, 1, 11 };
+    static const int ORDER[Test::NGROUP] = { 0, 7, 9, 8, 5, 4, 6, 3, 12, 2, 10, 1, 11 };
     for (int g = 0; g <= N; g++) { char p[64]; snprintf(p, 64, "test_results/part%d.log", g); DeleteFileA(p); }
     auto launch = [&](int g) { char c[MAX_PATH + 40]; snprintf(c, sizeof c, "\"%s\" --test=%d", me, g); STARTUPINFOA si = { sizeof si }; PROCESS_INFORMATION pi; if (!CreateProcessA(0, c, 0, 0, FALSE, 0, 0, 0, &si, &pi)) { LOG(" FAIL  could not start group %d", g); bad++; return; } CloseHandle(pi.hThread); live.push_back(pi.hProcess); };
     auto reap = [&]() { DWORD w = WaitForMultipleObjects((DWORD)live.size(), live.data(), FALSE, 180000); if (w >= live.size()) { LOG(" FAIL  a test group hung"); w = 0; TerminateProcess(live[0], 9); WaitForSingleObject(live[0], 5000); } DWORD e = 1; GetExitCodeProcess(live[w], &e); if (e) bad++; CloseHandle(live[w]); live.erase(live.begin() + w); };
