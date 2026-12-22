@@ -1,7 +1,7 @@
 // ggtracker - a tracker where every instrument is a clock on a map.
 // This file is the interface: the map in the middle, instruments on the left, settings on the right, the song below.
 #include "ui.h"
-#include "demo.h"
+#include "roll.h"
 #include <windowsx.h>
 #include <commdlg.h>
 
@@ -27,7 +27,7 @@ static const float TOP = 34, LEFTW = 172, RIGHTW = 240, BOT = 112;
 static const float KNOBH = 17;
 enum { D_NONE, D_PAN, D_MOVE, D_SIZE, D_NODE, D_LEN, D_VEL, D_PAINT, D_ERASE, D_INST, D_BLOCK };
 static int drag, dC, dStep, dInst; static float dX, dY, dOX, dOY; static bool dMoved;
-enum { ID_MAP = 1, ID_TOP = 100, ID_LIST = 200, ID_INSP = 400, ID_FX = 500, ID_SEQ = 600, ID_PAT = 700, ID_TRACK = 800 };
+enum { ID_MAP = 1, ID_TOP = 100, ID_LIST = 200, ID_INSP = 400, ID_FX = 500, ID_SEQ = 600, ID_PAT = 700, ID_TRACK = 800, ID_DRAWER = 1000, ID_SOUND = 1100 };
 
 static void say(const std::string& s) { g_msg = s; g_msgAt = g_time; }
 static void mark() { g_dirty = g_unsaved = true; }
@@ -46,7 +46,7 @@ static Col colOf(int inst) { return hexc(CATCOL[PRE[inst].cat]); }
 static void play(bool on) {
     g_want = on; g_seen = false; if (g_dirty) { A.setProject(P); g_dirty = false; } Cmd c = {}; c.type = on ? CMD_PLAY : CMD_STOP; c.a = g_song; c.b = cur; c.c = selB; A.send(c);
 }
-static void hear(int c, int step, int note = -1) { Cmd m = {}; m.type = CMD_PREVIEW; m.a = c; m.b = patOf(c) << 8 | step; m.c = -1; m.nd = pattern(c).s[step]; if (note >= 0) { m.nd.n = 1; m.nd.note[0] = (u8)note; } m.nd.len = tmin(m.nd.len, 2.0f); A.send(m); }
+static void hear(int c, int step, int note = -1) { Cmd m = {}; m.type = CMD_PREVIEW; m.a = c; m.b = patOf(c) << 8 | step; m.c = -1; m.nd = pattern(c).s[step]; if (note >= 0) { m.nd.n = 1; m.nd.note[0] = (u8)note; } m.nd.len = tmin(m.nd.len, P.c[c].inst < NPRE && PRE[P.c[c].inst].cat > CAT_BELL ? 8.0f : 2.0f); A.send(m); }
 static void hearInst(int i) { Cmd m = {}; m.type = CMD_PREVIEW; m.a = -1; m.b = -1; m.c = i; m.nd = emptyNode(); A.send(m); }
 
 // ------------------------------------------------------------------ circles
@@ -193,20 +193,48 @@ static void map() {
 }
 
 // ------------------------------------------------------------------ left: the instruments
+static void pickSeq(int i);
+static int mood = -1; static float g_listY, g_listTall; static int g_bring = -1;       // the mood picked in the trap tab, how far the list is scrolled, the drawer to bring into view
+static const float MOODH = 63;                                                       // the room the moods take under the tabs
+static bool fits(int i) { return genre != G_TRAP || mood < 0 || (LOOK.mood[i] >> mood & 1); }
+static float listTop() { return TOP + 45 + (genre == G_TRAP ? MOODH : 0); }
+// a new sequence with new circles, to the right of what's there. On a blank map it also sets a speed that suits the mood
+static void roll() {
+    const int m = mood >= 0 ? mood : rnd(M_COUNT); snap(); bool blank = true, used = false; for (const Circle& c : P.c) blank &= !c.used; for (i8 p : P.seq[cur].pat) used |= p >= 0; if (used && P.seq.size() >= 64) { undoL.pop_back(); say("64 sequences is the limit"); return; }
+    int s = cur; if (used) { s = (int)P.seq.size(); P.seq.push_back(newSeq("", 4)); } int made[8]; if (!rollBeat(P, m, s, made)) { P = undoL.back(); undoL.pop_back(); say(F("No room for 8 more circles, %d is the limit", MAXC)); return; }
+    static int nth[M_COUNT]; snprintf(P.seq[s].name, sizeof P.seq[s].name, "%s %d", MOODNAME[m], ++nth[m]); P.seq[s].bars = 4; if (blank) P.bpm = MOODS[m].bpm; for (int k : made) if (k >= 0) lastPat[k] = 0; selC = selS = -1; tab = 2; mark(); pickSeq(s);
+    float x0 = 1e9f, x1 = -1e9f, y0 = 1e9f, y1 = -1e9f; for (int k : made) if (k >= 0) { const Circle& c = P.c[k]; x0 = tmin(x0, c.x - c.r); x1 = tmax(x1, c.x + c.r); y0 = tmin(y0, c.y - c.r); y1 = tmax(y1, c.y + c.r); } Rc v = mapRc(); zoom = clampf(tmin((v.w - 30) / (x1 - x0), (v.h - 50) / (y1 - y0)), 0.15f, 1.6f); camX = (x0 + x1) / 2; camY = (y0 + y1) / 2 + 8 / zoom;
+    say(F("A %s beat with sounds you haven't been dealt yet. Undo takes it back", MOODNAME[m]));
+}
 static void instruments() {
-    g.rect(0, TOP, LEFTW, LH - TOP, PANEL); g.rect(LEFTW - 1, TOP, 1, LH - TOP - BOT, EDGE); g.text(8, TOP + 7, "INSTRUMENTS", DIM); float y = TOP + 22;
-    for (int i = 0; i < G_COUNT; i++) { float gw = (LEFTW - 6) / G_COUNT; Rc r = { 4 + i * gw, y, gw - 3, 18 }; if (button(ID_LIST + 12 + i, r, GENRE[i], genre == i, i == G_TRAP ? "Sounds for trap" : "A bit of everything: drums, keys, synths, noises") && genre != i) { genre = i; openCat = 0; while (catGenre(openCat) != i) openCat++; } } y += 23;
+    g.rect(0, TOP, LEFTW, LH - TOP, PANEL); const float y0 = listTop(), room = LH - BOT - y0 - 2, most = tmax(0.0f, g_listTall - room); Rc view = { 0, y0, LEFTW - 1, room }; int count[CAT_COUNT] = {}; for (int i = 0; i < NPRE; i++) count[PRE[i].cat] += fits(i);
+    if (most > 0) {
+        Rc bar = { LEFTW - 5, y0, 4, room }; const int id = ID_LIST + 20; const float th = tmax(24.0f, room * room / g_listTall), ty = y0 + g_listY / most * (room - th); static float grab; const bool h = hot(bar, id); if (h && in.lp) { g_active = id; grab = MY >= ty && MY < ty + th ? MY - ty : th / 2; } if (g_active == id) g_listY = (MY - grab - y0) / (room - th) * most;
+        g.rect(LEFTW - 4, y0 + clampf(g_listY / most, 0, 1) * (room - th), 2, th, h || g_active == id ? INK : DIM); if (hot(view) && in.wheel != 0) { g_listY -= in.wheel * 48; in.wheel = 0; }
+    }
+    if (g_bring >= 0) { float at = 0; for (int k = 0; k < g_bring; k++) if (catGenre(k) == genre && count[k]) at += 19; const float end = at + 22 + 16 * count[g_bring]; if (end > g_listY + room) g_listY = tmin(at, end - room); if (at < g_listY) g_listY = at; g_bring = -1; }
+    else g_listY = clampf(g_listY, 0, most); g_listY = tmax(0.0f, floorf(g_listY)); float y = y0 - g_listY; g_clip = view; auto seen = [&](float h) { return y + h > y0 && y < y0 + room; };
     for (int k = 0; k < CAT_COUNT; k++) {
-        if (catGenre(k) != genre) continue;
-        Rc r = { 4, y, LEFTW - 9, 17 }; bool h = hot(r, ID_LIST + k), op = openCat == k; Col c = hexc(CATCOL[k]); if (h && in.lp) { openCat = op ? -1 : k; g_active = ID_LIST + k; } if (h) g_hint = "Open or close this drawer";
-        g.panel(r.x, r.y, r.w, r.h, 2, h ? mixc(RAISE, c, 0.25f) : RAISE, op ? c : EDGE); g.rect(r.x + 4, r.y + 4, 4, 9, c); g.text(r.x + 14, r.y + 4, CATNAME[k], INK); y += 19; if (!op) continue;
+        if (catGenre(k) != genre || !count[k]) continue; const bool op = openCat == k; Col c = hexc(CATCOL[k]);
+        if (seen(17)) {
+            Rc r = { 4, y, LEFTW - 10, 17 }; bool h = hot(r, ID_DRAWER + k); if (h && in.lp) { openCat = op ? -1 : k; g_bring = openCat; g_active = ID_DRAWER + k; } if (h) g_hint = F("%d sounds. Click to open or close this drawer", count[k]);
+            g.panel(r.x, r.y, r.w, r.h, 2, h ? mixc(RAISE, c, 0.25f) : RAISE, op ? c : EDGE); g.rect(r.x + 4, r.y + 4, 4, 9, c); g.text(r.x + 14, r.y + 4, CATNAME[k], INK);
+        } y += 19; if (!op) continue;
         for (int i = 0; i < NPRE; i++) {
-            if (PRE[i].cat != k) continue; int id = ID_LIST + 20 + i; Rc q = { 12, y, LEFTW - 17, 16 }, pl = { q.x + q.w - 20, y, 20, 16 }; bool hv = hot(q, id), hp = hv && inside(pl);
+            if (PRE[i].cat != k || !fits(i)) continue; if (!seen(16)) { y += 16; continue; } int id = ID_SOUND + i; Rc q = { 12, y, LEFTW - 18, 16 }, pl = { q.x + q.w - 20, y, 20, 16 }; bool hv = hot(q, id), hp = hv && inside(pl);
             if (hv) { g.rect(q.x, q.y, q.w, q.h, mixc(PANEL, c, 0.3f)); g_hint = hp ? "Put it on the map" : "Click to hear it, drag it onto the map to use it"; g.text(pl.x + 10, y + 3, "+", hp ? ACC : INK, 1); } g.text(q.x + 6, y + 4, PRE[i].name, hv ? INK : DIM);
             if (hv && in.lp) { g_active = id; hearInst(i); if (hp) { float r0 = PRE[i].poly ? 170.0f : 105.0f, x, yy; freeSpot(r0, x, yy); if (addCircle(i, x, yy) >= 0) fitView(); } else { drag = D_INST; dInst = i; dX = MX; dY = MY; } }
             y += 16;
         } y += 3;
     }
+    g_listTall = y - (y0 - g_listY); g_clip = Rc{ -1e6f, -1e6f, 2e6f, 2e6f };
+    // the tabs and moods sit on top of the scrolled list
+    g.rect(0, TOP, LEFTW, y0 - TOP - 1, PANEL); g.rect(LEFTW - 1, TOP, 1, LH - TOP - BOT, EDGE); g.text(8, TOP + 7, "INSTRUMENTS", DIM); y = TOP + 22;
+    for (int i = 0; i < G_COUNT; i++) { float gw = (LEFTW - 6) / G_COUNT; Rc r = { 4 + i * gw, y, gw - 3, 18 }; if (button(ID_LIST + i, r, GENRE[i], genre == i, i == G_TRAP ? "Sounds for trap" : "A bit of everything: drums, keys, synths, noises") && genre != i) { genre = i; openCat = 0; g_listY = 0; while (catGenre(openCat) != i) openCat++; } } y += 23;
+    if (genre != G_TRAP) return;
+    static const char* MH[M_COUNT] = { "Dark and aggressive. Click again for everything", "Dreamy and emotional. Click again for everything", "Warm keys and smooth analog. Click again for everything", "Funky and rhythmic. Click again for everything", "Spacious and slow. Click again for everything", "Playful and rubbery. Click again for everything" };
+    for (int i = 0; i < M_COUNT; i++) { const float gw = (LEFTW - 6) / 3; Rc r = { 4 + i % 3 * gw, y + i / 3 * 20, gw - 3, 18 }; if (button(ID_LIST + 4 + i, r, MOODNAME[i], mood == i, MH[i], PLAYC)) { mood = mood == i ? -1 : i; g_listY = 0; bool ok = false; for (int j = 0; j < NPRE; j++) ok |= PRE[j].cat == openCat && fits(j); if (!ok) openCat = -1; g_bring = openCat; } }
+    Rc r = { 4, y + 40, LEFTW - 9, 18 }; if (button(ID_LIST + 12, r, "ROLL A BEAT", false, mood < 0 ? "Eight sounds that go together and a four bar start, in any mood" : "Eight sounds of this mood and a four bar start. It deals sounds you haven't had first")) roll();
 }
 
 // ------------------------------------------------------------------ right: settings
@@ -264,13 +292,14 @@ static void settings(const float x, float& y, const float w) {
     Circle& c = P.c[selC]; Col col = colOf(c.inst);
     if (tab == 1) {
         nameField(id, row(), c.name, sizeof c.name, "Click to rename. Enter when done"); Rc r = row();
-        if (drop(id + 1, r, "SOUND", PRE[c.inst].name, "Swap the instrument, keep the patterns. Lists the genre picked on the left")) { std::vector<std::string> l; std::vector<Col> t; std::vector<int> pick; int now = -1; for (int i = 0; i < NPRE; i++) if (catGenre(PRE[i].cat) == genre) { if (i == c.inst) now = (int)pick.size(); pick.push_back(i); l.push_back(PRE[i].name); t.push_back(hexc(CATCOL[PRE[i].cat])); } int ci = selC; popup(r.x - (genre == G_TRAP ? 130 : 260), r.y, l, now, [ci, pick](int row) { const int k = pick[row]; snap(); Circle& z = P.c[ci]; const int was = z.inst; bool same = !strcmp(z.name, PRE[z.inst].name), kin = PRE[z.inst].poly == PRE[k].poly; if (!kin || (PRE[k].poly && abs((int)z.lo - (int)PRE[k].lo) > 11)) { int old = z.lo; u8 md = z.poly; setInst(P, z, k); if (kin) z.poly = md; int sh = z.lo - old; if (z.poly) for (Pattern& p : z.p) for (Node& n : p.s) for (u8& q : n.note) q = (u8)snapNote(P, clampi(q + sh / 12 * 12, z.lo, z.lo + z.range)); } else z.inst = (u8)k; if (same) snprintf(z.name, sizeof z.name, "%s", PRE[k].name); for (float& q : z.k) q = 0.5f; applyKit(z, was); hearInst(k); mark(); }, t); }
+        if (drop(id + 1, r, "SOUND", PRE[c.inst].name, genre == G_TRAP ? "Swap the instrument, keep the patterns. Lists the open drawer on the left, or this sound's own" : "Swap the instrument, keep the patterns. Lists the genre picked on the left")) { const int from = openCat >= 0 && catGenre(openCat) == genre ? openCat : PRE[c.inst].cat; std::vector<std::string> l; std::vector<Col> t; std::vector<int> pick; int now = -1; for (int i = 0; i < NPRE; i++) if (genre == G_TRAP ? PRE[i].cat == from : catGenre(PRE[i].cat) == genre) { if (i == c.inst) now = (int)pick.size(); pick.push_back(i); l.push_back(PRE[i].name); t.push_back(hexc(CATCOL[PRE[i].cat])); } int ci = selC; popup(r.x - (genre == G_TRAP ? 130 : 260), r.y, l, now, [ci, pick](int row) { const int k = pick[row]; snap(); Circle& z = P.c[ci]; const int was = z.inst; bool same = !strcmp(z.name, PRE[z.inst].name), kin = PRE[z.inst].poly == PRE[k].poly; if (!kin || (PRE[k].poly && abs((int)z.lo - (int)PRE[k].lo) > 11)) { int old = z.lo; u8 md = z.poly; setInst(P, z, k); if (kin) z.poly = md; int sh = z.lo - old; if (z.poly) for (Pattern& p : z.p) for (Node& n : p.s) for (u8& q : n.note) q = (u8)snapNote(P, clampi(q + sh / 12 * 12, z.lo, z.lo + z.range)); } else z.inst = (u16)k; if (same) snprintf(z.name, sizeof z.name, "%s", PRE[k].name); for (float& q : z.k) q = 0.5f; applyKit(z, was); hearInst(k); mark(); }, t); }
         { Rc q = { x, y, (w - 3) / 2, 18 }; if (button(id + 42, q, "CHROMATIC", c.poly != 0, "Rings are pitches: notes, chords and note lengths", col) && !c.poly) setMode(c, true); q.x += q.w + 3; if (button(id + 43, q, "ONE-SHOT", !c.poly, "One ring of plain hits, like a drum. Each node can still be tuned", col) && c.poly) setMode(c, false); y += 21; }
         slider(id + 2, row(), "LEVEL", F("%d%%", (int)lroundf(c.vol * 100)), c.vol, 0.75f, col); float t = c.pan * 0.5f + 0.5f; if (slider(id + 3, row(), "PAN", panText(c.pan).c_str(), t, 0.5f, col)) c.pan = t * 2 - 1;
         if (c.poly) slider(id + 4, row(), "GLIDE", c.glide > 0.01f ? F("%d%%", (int)lroundf(c.glide * 100)) : "OFF", c.glide, 0, col);
         float bw = (w - 9) / 4; Rc b = { x, y, bw, 18 }; auto tog = [&](int n, const char* l, u8& v, const char* h, Col k) { b.x = x + n * (bw + 3); if (button(id + 5 + n, b, l, v != 0, h, k)) { snap(); v ^= 1; mark(); } }; tog(0, "MUTE", c.mute, "Silence this circle", RED); tog(1, "SOLO", c.solo, "Hear only the soloed circles", ACC); tog(2, "MONO", c.mono, "A new note cuts off the last one", col);
         b.x = x + 3 * (bw + 3); if (button(id + 8, b, c.range > 12 ? "2 OCT" : "1 OCT", false, "How many octaves the rings cover", ACC, c.poly != 0)) { snap(); c.range = c.range > 12 ? 12 : 24; mark(); } y += 22;
         if (c.poly) { Rc o = { x, y, (w - 3) / 2, 17 }; if (button(id + 9, o, "OCTAVE -", false, "Everything in this circle an octave down", ACC, c.lo >= 24)) { snap(); c.lo -= 12; for (Pattern& p : c.p) for (Node& n : p.s) for (u8& q : n.note) q = (u8)clampi(q - 12, 12, 120); mark(); } o.x += o.w + 3; if (button(id + 10, o, "OCTAVE +", false, "Everything in this circle an octave up", ACC, c.lo <= 88)) { snap(); c.lo += 12; for (Pattern& p : c.p) for (Node& n : p.s) for (u8& q : n.note) q = (u8)clampi(q + 12, 12, 120); mark(); } y += 21; }
+        if (const Fig* fg = LOOK.fig[c.inst]) { static const char* FH[4] = { "", "One note plays a whole chord out of the song's scale. Draw a chord yourself and it plays yours", "A note is arpeggiated for as long as it lasts. Draw a chord and it runs through that", "A quiet answer follows every note" }; u8 on = !c.plain; Rc q = { x, y, w, 17 }; if (button(id + 45, q, F("%s: %s", FIGNAME[fg->kind], on ? "ON" : "OFF"), on != 0, FH[fg->kind], col)) { snap(); c.plain ^= 1; mark(); } y += 21; }
         const char* const* KN = KNOBNAME[PRE[c.inst].kind]; for (int i = 0; i < KNOBS && KN[i]; i++) { Rc q = { x + (i & 1) * (w / 2 + 1), y, w / 2 - 1, 16 }; slider(id + 20 + i, q, KN[i], rel(c.k[i]).c_str(), c.k[i], 0.5f, col); if (i & 1) y += 18; } y += 3;
         { g.text(x, y + 4, "FILTERS", DIM); Rc q = { x + w - 90, y, 90, 17 }; if (button(id + 44, q, "LOWS MONO", c.lowmono != 0, "Keeps everything under 500 Hz in the middle, whatever the effects and the pan do. Above that stays wide", col)) { snap(); c.lowmono ^= 1; mark(); } y += 20; filtRows(fid, x, y, w, c.flt, col, "this circle"); filtGraph(x, y, w, c.flt, col); y += 3; }
         fxList(x, y, w, c.fx, col); Rc d = { x, y + 2, (w - 3) / 2, 18 }; y += 24; if (button(id + 40, d, "DUPLICATE", false, "A copy of this circle with all its patterns")) { dupCircle(); return; } d.x += d.w + 3; if (button(id + 41, d, "DELETE", false, "Take this circle off the map")) delCircle(); return;

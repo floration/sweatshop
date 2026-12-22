@@ -17,6 +17,8 @@ static inline float mtof(float m) { return 440.0f * exp2f((m - 69) / 12.0f); }
 static inline float oct(float k, float range) { return exp2f((k - 0.5f) * 2 * range); }
 static inline float bend01(float x, float k) { return k < 0.5f ? x * 2 * k : x + (1 - x) * (2 * k - 1); }
 
+static inline float sat(float x) { x = clampf(x, -3, 3); const float q = x * x; return x * (27 + q) / (27 + 9 * q); }           // tanh, near enough
+static inline float fsin(float ph) { const float u = 1 - 2 * ph, y = 4 * u * (1 - fabsf(u)); return y * (0.775f + 0.225f * fabsf(y)); }      // the sine of 0..1 turns
 static inline float blep(float t, float dt) { if (t < dt) { t /= dt; return t + t - t * t - 1; } if (t > 1 - dt) { t = (t - 1) / dt; return t * t + t + t + 1; } return 0; }
 static inline float osc(int w, float ph, float dt, float pw) {
     switch (w) {
@@ -29,7 +31,7 @@ static inline float osc(int w, float ph, float dt, float pw) {
 
 static const int NPART = 12;
 struct PartTab { float ratio[NPART], amp[NPART], dec[NPART]; };
-static const PartTab PARTS[8] = {
+static const PartTab PARTS[12] = {
     { { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12 }, { 1, 0.62f, 0.45f, 0.30f, 0.20f, 0.14f, 0.06f, 0.07f, 0.05f, 0.035f, 0.025f, 0.02f }, { 1, 0.75f, 0.6f, 0.5f, 0.42f, 0.35f, 0.3f, 0.26f, 0.22f, 0.2f, 0.18f, 0.16f } },
     { { 1, 3.93f, 9.24f, 16.3f }, { 1, 0.28f, 0.10f, 0.03f }, { 1, 0.35f, 0.14f, 0.08f } },
     { { 1, 5.42f, 11.8f, 2.0f }, { 1, 0.22f, 0.12f, 0.08f }, { 1, 0.22f, 0.10f, 0.6f } },
@@ -38,18 +40,26 @@ static const PartTab PARTS[8] = {
     { { 1, 2.0f, 3.01f, 4.05f, 5.2f, 6.3f }, { 1, 0.75f, 0.32f, 0.20f, 0.09f, 0.05f }, { 1, 0.85f, 0.5f, 0.4f, 0.3f, 0.2f } },
     { { 1, 2.0f, 2.99f, 4.17f, 5.43f, 6.79f, 8.21f, 0.5f }, { 0.9f, 1.0f, 0.65f, 0.55f, 0.40f, 0.25f, 0.15f, 0.25f }, { 0.9f, 0.8f, 0.6f, 0.5f, 0.38f, 0.28f, 0.2f, 1.1f } },
     { { 1, 1.48f, 1.98f, 2.41f, 2.93f, 3.44f, 4.17f, 4.86f, 5.71f, 6.6f, 7.9f, 9.3f }, { 1, 0.8f, 0.7f, 0.65f, 0.5f, 0.5f, 0.42f, 0.36f, 0.3f, 0.26f, 0.2f, 0.16f }, { 1, 0.8f, 0.72f, 0.6f, 0.55f, 0.5f, 0.42f, 0.36f, 0.3f, 0.26f, 0.2f, 0.16f } },
+    // felt piano, the comb of a music box, wire, hollow wood
+    { { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12 }, { 1, 0.42f, 0.22f, 0.13f, 0.07f, 0.04f, 0.025f, 0.015f, 0.01f, 0.006f, 0.004f, 0.003f }, { 1, 0.7f, 0.55f, 0.45f, 0.35f, 0.28f, 0.22f, 0.18f, 0.15f, 0.12f, 0.1f, 0.09f } },
+    { { 1, 2.0f, 3.0f, 6.27f, 8.2f, 11.5f, 17.55f }, { 1, 0.25f, 0.10f, 0.32f, 0.10f, 0.08f, 0.06f }, { 1, 0.7f, 0.5f, 0.35f, 0.25f, 0.2f, 0.12f } },
+    { { 1, 2.003f, 3.01f, 4.02f, 5.43f, 6.8f, 9.1f }, { 1, 0.5f, 0.55f, 0.2f, 0.35f, 0.18f, 0.14f }, { 1, 0.6f, 0.45f, 0.4f, 0.3f, 0.22f, 0.15f } },
+    { { 1, 2.1f, 3.4f, 5.8f, 7.9f }, { 1, 0.35f, 0.2f, 0.12f, 0.06f }, { 1, 0.4f, 0.25f, 0.15f, 0.1f } },
 };
 
 struct Voice {
-    bool live, choke; int circ, bus, wait; u32 id; u8 inst; float vel, gl, gr, nt, target, gate, t; int stage; float env, chokeG; u32 rng;
-    float ph[9], x[12]; Svf f[6]; float px[NPART], py[NPART], pc[NPART], ps[NPART], pd[NPART]; int np, ksW; float ksL; float ks[2400];
+    bool live, choke; int circ, bus, wait; u32 id; u16 inst; float vel, gl, gr, nt, target, gate, t; int stage; float env, chokeG; u32 rng;
+    float ph[9], x[12]; Svf f[6]; float px[NPART], py[NPART], pc[NPART], ps[NPART], pd[NPART]; int np, ksW; float ksL;
+    float var[6], ax[NPART * 2], ay[NPART * 2], ac[NPART * 2], as[NPART * 2], gp[6][6];        // for analog.h. var: how this one note differs from the last, -1..1
+    float ks[2400];
 
     float noise() { return rnd01(rng) * 2 - 1; }
     void start(int inst_, float note, float vel_, float pan, float gate_, u32 seed) {
-        memset(this, 0, offsetof(Voice, ks)); live = true; inst = (u8)inst_; nt = target = note; vel = vel_; gate = gate_; rng = seed | 1; chokeG = 1; np = -1;
+        memset(this, 0, offsetof(Voice, ks)); live = true; inst = (u16)inst_; nt = target = note; vel = vel_; gate = gate_; rng = seed | 1; chokeG = 1; np = -1;
         pan = clampf(pan, -1, 1); gl = sqrtf(0.5f * (1 - pan)) * 1.4142f; gr = sqrtf(0.5f * (1 + pan)) * 1.4142f;
         for (int i = 0; i < 9; i++) ph[i] = rnd01(rng);
-        if (PRE[inst].kind != K_SUB || PRE[inst].q[5] < 2) for (int i = 0; i < 9; i++) ph[i] = 0;
+        u32 own = seed * 2654435761u | 1; for (float& o : var) o = rnd01(own) * 2 - 1; const int kd = PRE[inst].kind;
+        if (kd != K_ANA && kd != K_CHOIR && (kd != K_SUB || PRE[inst].q[5] < 2)) for (int i = 0; i < 9; i++) ph[i] = 0;
     }
     // amp envelope for the held kinds
     inline float adsr(float ai, float dk, float S, float rk) {
@@ -59,10 +69,24 @@ struct Voice {
         return env;
     }
     static float ek(float sec) { return 1 - expf(-DT / tmax(sec, 0.0005f)); }
+    // the same with an analog curve: it aims past the top on the way up
+    inline float aenv(float ak, float dk, float S, float rk) {
+        if (t >= gate) { env -= env * rk; if (env < 2e-4f) live = false; }
+        else if (stage == 0) { env += (1.35f - env) * ak; if (env >= 1) { env = 1; stage = 1; } }
+        else { env += (S - env) * dk; if (S < 0.001f && env < 2e-4f) live = false; }
+        return env;
+    }
+    // how far off pitch the note is right now, in cents: a fixed error, a slow drift and a faint flutter
+    inline float wob(float amt) const { return amt * (2.4f * var[0] + 2.0f * sinf(TAU * (0.33f + 0.17f * var[1]) * t + 3 * var[2]) + 0.9f * sinf(TAU * (1.9f + 0.7f * var[3]) * t + 3 * var[4])); }
+    // four poles with the feedback solved instead of delayed, saturating at the input like the transistor kind. two: tap it halfway
+    static inline float ladder(float* s, float in_, float G, float kf, bool two) {
+        const float g2 = G * G, S = (1 - G) * (g2 * G * s[0] + g2 * s[1] + G * s[2] + s[3]); float u = sat((in_ - kf * S) / (1 + kf * g2 * g2)), y2 = 0;
+        for (int i = 0; i < 4; i++) { const float v = (u - s[i]) * G, y = v + s[i]; s[i] = y + v; u = y; if (i == 1) y2 = y; } return two ? y2 : u;
+    }
 
     // adds n samples into L and R
     void render(float* L, float* R, int n, const Circle& c, float beat, float bps) {
-        const Preset& p = PRE[inst]; const float* q = p.q; const float* k = c.k; const float lev = p.lev * vel; float bl[BL], br[BL]; bool st = false;
+        const Preset& p = PRE[inst]; const float* q = p.q; const float* k = c.k; const float lev = p.lev * LOOK.trim[inst] * vel; float bl[BL], br[BL]; bool st = false;
         if (c.glide > 0.01f && nt != target) { float g = c.glide * c.glide * 0.45f; nt += (target - nt) * (1 - expf(-n * DT * 5 / g)); if (fabsf(nt - target) < 0.01f) nt = target; } else nt = target;
         const float note = nt + (k[0] - 0.5f) * 48, hitTune = exp2f((note - 60) / 12), F = mtof(note);
         switch (p.kind) {
@@ -276,6 +300,7 @@ struct Voice {
                 float sd = 0; if (st) { sd = tanhf(o[1] * k2 * e * dr) * norm - tanhf(o[0] * k2 * e * dr) * norm; f[1].run(sd, band); sd = (f[1].bp * band.k * 1.25f + sd * 0.28f) * 0.5f * wd; } bl[i] = s + sd; br[i] = s - sd; t += DT;
             }
             if (t > rise + dec * (9 + logf(tmax(1.0f, dr)))) live = false; } break;
+#include "analog.h"
         }
         for (int i = 0; i < n; i++) { if (choke) { chokeG *= 0.990f; if (chokeG < 0.002f) live = false; } float g = lev * chokeG; L[i] += bl[i] * gl * g; R[i] += (st ? br[i] : bl[i]) * gr * g; }
         if (t > 60) live = false;

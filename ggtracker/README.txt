@@ -29,11 +29,34 @@ SOUNDS BY GENRE (left side)
     CLOSED HATS (20)   snappy, clicky, dry, splashy, gritty
     SNAPS (15)         finger snaps: dry, with rooms and echoes, quiet
     COWBELLS (20)      five 808 ones, then phonk, glass, wobbling, reversed, haunted and worse. They play tunes
+    ANALOG BASSES (11) warm ladder basses, rubbery and squelchy ones, dark ones
+    LEADS (11)         soft saws and sines, detuned, glowing, villainous
+    SYNTHS + STABS (15)  chorus polys, drunk saws, shimmer, brass and funky stabs
+    ELECTRIC PIANOS (10) Rhodes, Wurlitzer and FM kinds
+    PIANOS (8)         felt, muted, dusty, reversed
+    PADS + STRINGS (12)  warm, evolving, dark, chorused, and old string machines
+    PLUCKS (11)        dreamy, muted, metallic, bubbly
+    BELLS + MALLETS (12) glass, chapel, marimba, kalimba, music box, vibes
+    GUITARS (7)        muted, chorused, nylon, harmonics
+    VOICES (7)         airy choirs, a hum, monks, a hiccup
+    TEXTURES (12)      drones, grains, stretched and organic things
+    ARPS + CHORDS (13) these play more than the note you give them, see below
+  The melodic ones behave like analog gear: every note is tuned and shaped a little differently, pitch drifts by a few cents
+  (DRIFT), filters keep moving (MOTION) and loud notes round off softly.
   Each is a preset with twelve knobs and many bring effects and filters along, all of which can be changed or taken off.
   BASICS has the drums, keys, synths and noises from before.
   808s ring for as long as their DECAY says. A longer node holds them up longer, and a new note cuts off the last one.
   Turn GLIDE up for slides. LOWS MONO (on for every 808) keeps everything under 500 Hz in the middle, whatever the effects
   and the pan do. Above that they can be as wide as you like.
+
+  ARP sounds run up and down for as long as the node lasts, CHORD sounds build a chord from the song's scale, REPLY sounds
+  answer every note quietly. If a node has a chord of its own they use that. The button above the knobs switches it off.
+
+MOODS AND ROLL A BEAT (TRAP tab)
+  HYPE, MELODY, CHILL, GROOVE, ATMOS and BOUNCE narrow the list to the sounds that fit. Click the lit one to see everything.
+  ROLL A BEAT puts eight sounds of the mood on the map with a four bar beat in your key and scale, as a new sequence next to
+  what you have. It deals the sounds it has used least first, so it doesn't keep coming up with the same set. On a blank map
+  it also sets the BPM. Ctrl+Z takes it back.
 
 LP AND HP
   Nodes, circles, the master and every single effect have an LP and an HP slider, each with RES (resonance) and a curve:
@@ -94,5 +117,5 @@ BUILD
   copies it to ggtracker_prebuilt.exe. If the Vulkan SDK's glslc is installed the shaders in shaders\ are recompiled into
   src\spv\. Otherwise the committed SPIR-V is used. Needs a GPU and driver with Vulkan 1.3.
   Plain C++17 with Win32, Vulkan (vulkan-1.dll loaded at runtime) and WASAPI. No libraries, no samples: every sound is
-  synthesised in src\voice.h. The font is Determination. If obj\autotest exists, build.bat also runs
+  synthesized in src\voice.h and src\analog.h. The font is Determination. If obj\autotest exists, build.bat also runs
   ggtracker.exe --selftest, which drives the interface offscreen and writes screenshots and a log to test_results\.

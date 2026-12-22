@@ -23,7 +23,7 @@ struct Node { u8 on, n, note[NOTES], vel, chance, rep; i8 pan, tune; float len; 
 struct Pattern { u8 div, turn; Node s[STEPS]; };               // nodes past div are kept but silent: they come back with more steps
 static inline int turnLen(const Pattern& p) { return p.turn < FITS ? SPINT[p.turn] : SPINT[p.turn] * p.div; }      // in ticks
 struct Circle {
-    u8 used, inst, poly, mute, solo, mono, lo, range, unlocked, lowmono;      // unlocked: any number of steps, not just 2 4 8 16 32. lowmono: no stereo below 500 Hz
+    u16 inst; u8 used, poly, mute, solo, mono, lo, range, unlocked, lowmono, plain;      // unlocked: any number of steps, not just 2 4 8 16 32. lowmono: no stereo below 500 Hz. plain: no chord, arpeggio or reply of the sound's own
     char name[20]; float x, y, r, vol, pan, glide, k[KNOBS]; Fx fx[NFX]; Filt flt; Pattern p[PATS];
 };
 struct Seq { char name[16]; u8 bars; i8 pat[MAXC]; };
@@ -88,10 +88,13 @@ static const CurveDef CURVE[CV_COUNT] = {
 static inline bool filtOn(const Filt& f) { return f.cut[0] || f.cut[1]; }
 
 // ------------------------------------------------------------------ instruments
-enum { K_KICK, K_SNARE, K_HAT, K_BLIP, K_SWEEP, K_SUB, K_FM, K_KS, K_MODAL, K_ORGAN, K_VOX, K_808, K_TKICK, K_TSNARE, K_THAT, K_FINGER, K_BELL, K_COUNT };
-enum { CAT_DRUM, CAT_PERC, CAT_BASS, CAT_KEYS, CAT_POLY, CAT_LEAD, CAT_PLUCK, CAT_MALLET, CAT_FX, CAT_808, CAT_TKICK, CAT_TSNARE, CAT_THAT, CAT_FINGER, CAT_BELL, CAT_COUNT };
-static const char* CATNAME[CAT_COUNT] = { "DRUMS", "PERCUSSION", "BASS", "KEYS", "POLY + PADS", "LEADS", "PLUCKS", "MALLETS + BELLS", "NOISES", "808S", "KICKS", "SNARES", "CLOSED HATS", "SNAPS", "COWBELLS" };
-static const u32 CATCOL[CAT_COUNT] = { 0xE8563F, 0xF0A33A, 0x8F6BE8, 0x4FA7E0, 0x3FC1A0, 0xE86AA6, 0xA8CC4A, 0xF2DC6B, 0xA9AEB8, 0xD25CF0, 0xF05A4A, 0x4FB4F0, 0x5FD6A8, 0xF58FB8, 0xF0B040 };
+enum { K_KICK, K_SNARE, K_HAT, K_BLIP, K_SWEEP, K_SUB, K_FM, K_KS, K_MODAL, K_ORGAN, K_VOX, K_808, K_TKICK, K_TSNARE, K_THAT, K_FINGER, K_BELL, K_ANA, K_EP, K_STRUCK, K_STRING, K_CHOIR, K_GRAIN, K_COUNT };
+enum { CAT_DRUM, CAT_PERC, CAT_BASS, CAT_KEYS, CAT_POLY, CAT_LEAD, CAT_PLUCK, CAT_MALLET, CAT_FX, CAT_808, CAT_TKICK, CAT_TSNARE, CAT_THAT, CAT_FINGER, CAT_BELL,
+    CAT_ABASS, CAT_ALEAD, CAT_SYNTH, CAT_EPNO, CAT_PNO, CAT_APAD, CAT_PLK, CAT_CHIME, CAT_GTR, CAT_VOICE, CAT_ATMO, CAT_FIG, CAT_COUNT };
+static const char* CATNAME[CAT_COUNT] = { "DRUMS", "PERCUSSION", "BASS", "KEYS", "POLY + PADS", "LEADS", "PLUCKS", "MALLETS + BELLS", "NOISES", "808S", "KICKS", "SNARES", "CLOSED HATS", "SNAPS", "COWBELLS",
+    "ANALOG BASSES", "LEADS", "SYNTHS + STABS", "ELECTRIC PIANOS", "PIANOS", "PADS + STRINGS", "PLUCKS", "BELLS + MALLETS", "GUITARS", "VOICES", "TEXTURES", "ARPS + CHORDS" };
+static const u32 CATCOL[CAT_COUNT] = { 0xE8563F, 0xF0A33A, 0x8F6BE8, 0x4FA7E0, 0x3FC1A0, 0xE86AA6, 0xA8CC4A, 0xF2DC6B, 0xA9AEB8, 0xD25CF0, 0xF05A4A, 0x4FB4F0, 0x5FD6A8, 0xF58FB8, 0xF0B040,
+    0x7E74F0, 0xF06CB0, 0xF08A4C, 0xE0B45A, 0xC9D0DC, 0x4FC4B4, 0xB4D455, 0x8FDCF0, 0xD08C5C, 0xC79CF0, 0x7F9BC4, 0xF2DC6B };
 // the tabs over the instrument list. A new genre is a name here, its drawers in catGenre and its sounds in PRE
 enum { G_TRAP, G_BASICS, G_COUNT };
 static const char* GENRE[G_COUNT] = { "TRAP", "BASICS" };
@@ -114,7 +117,17 @@ static const char* KNOBNAME[K_COUNT][KNOBS] = {
     { "TUNE", "ATTACK", "DECAY", "CLICK", "TONE", "RESO", "METAL", "SPLASH", "LOW CUT", "CRUNCH", "LOOSE", "WIDTH" },
     { "TUNE", "BODY", "DECAY", "CLICK", "TONE", "RESO", "AIR", "TAIL", "SPREAD", "LOOSE", "DRIVE", "WIDTH" },
     { "TUNE", "PUNCH", "DECAY", "GAP", "TONE", "RESO", "SHAPE", "METAL", "BEND", "WOBBLE", "DRIVE", "WIDTH" },
+    { "TUNE", "ATTACK", "DECAY", "RELEASE", "TONE", "RESO", "SHAPE", "DETUNE", "MOTION", "DRIVE", "DRIFT", "WIDTH" },
+    { "TUNE", "ATTACK", "DECAY", "RELEASE", "TONE", "BARK", "HARDNESS", "TINE", "TREMOLO", "DETUNE", "DRIFT", "WIDTH" },
+    { "TUNE", "ATTACK", "DECAY", "RELEASE", "TONE", "HAMMER", "STRETCH", "DETUNE", "SHIMMER", "DRIVE", "DRIFT", "WIDTH" },
+    { "TUNE", "PICK", "RING", "RELEASE", "TONE", "BODY", "SPOT", "THUMP", "DRIVE", "VIBRATO", "DRIFT", "WIDTH" },
+    { "TUNE", "ATTACK", "BREATH", "RELEASE", "TONE", "VOWEL", "MORPH", "SPREAD", "VIBRATO", "SIZE", "DRIFT", "WIDTH" },
+    { "TUNE", "ATTACK", "GRAIN", "RELEASE", "TONE", "RESO", "SCATTER", "OCTAVES", "FIFTHS", "MOTION", "DRIFT", "WIDTH" },
 };
+// what a track feels like. The melodic sounds carry theirs, the drums and 808s are sorted in MOODPICK
+enum { M_HYPE, M_MELO, M_CHILL, M_GROOVE, M_ATMOS, M_BOUNCE, M_COUNT };
+enum { mH = 1, mM = 2, mC = 4, mG = 8, mA = 16, mB = 32 };
+static const char* MOODNAME[M_COUNT] = { "HYPE", "MELODY", "CHILL", "GROOVE", "ATMOS", "BOUNCE" };
 // a, d, s, r = envelope (seconds, level); cut, res, fe, fd = filter (Hz, 0..1, envelope octaves, envelope seconds)
 // q depends on the kind:
 //   KICK   end Hz, sweep octaves, sweep speed, click, drive, noise, noise decay
@@ -134,7 +147,15 @@ static const char* KNOBNAME[K_COUNT][KNOBS] = {
 //   THAT   metal share, pitch, click, splash, splash decay, low cut Hz, metal (0 808 squares 1 FM 2 ring), sample-and-hold, width
 //   FINGER peak Hz 1, peak Hz 2, level 2, bursts, gap, click, air, tail, tail decay, width, drive
 //   BELL   semitones, ratio of the second tone, its level, square share, punch, FM, FM ratio, bend octaves, strike noise, wobble cents, drive, width
-struct Preset { const char* name; u8 cat, kind, poly, lo, range; float lev, a, d, s, r, cut, res, fe, fd, q[12]; };
+//   and in analog.h:
+//   ANA    wave 1, wave 2 (0 saw 1 pulse 2 tri 3 sine), mix 2, interval 2, detune cents, sub, pulse width, its lfo, noise, filter lfo octaves, lfo Hz, vibrato cents,
+//          drive, width, drift, scoop semitones (starts there), low cut Hz, gentler slope, filter attack seconds, filter sustain
+//   EP     ratio 1, index 1, index decay, tine ratio, tine level, tine decay, pickup, drive, tremolo, its Hz, detune cents, key noise, width, drift, index floor, tremolo in mono
+//   STRUCK partial table, hammer, hammer Hz, detune cents, darkness, drive, width, drift, reversed, shimmer, body Hz, body level
+//   STRING brightness, pick softness, ring seconds, body Hz, body level, pick spot, drive, vibrato cents, thump, width, drift
+//   CHOIR  vowel from, vowel to, morph Hz, breath, vibrato cents, singers, spread cents, width, drift, mouth size, drive
+//   GRAIN  tone (0 warm 1 piano 2 voice 3 glass 4 bowed), grain seconds, scatter cents, octaves, fifths, width, motion, noise, drive, backwards share, drift, octaves down
+struct Preset { const char* name; u8 cat, kind, poly, lo, range; float lev, a, d, s, r, cut, res, fe, fd, q[20]; u8 mood; };
 static const Preset PRE[] = {
     { "KICK", CAT_DRUM, K_KICK, 0, 48, 12, 0.90f, 0, 0.16f, 0, 0, 0, 0, 0, 0, { 48, 2.3f, 42, 0.35f, 1.5f, 0.05f, 0.01f } },
     { "KICK HARD", CAT_DRUM, K_KICK, 0, 48, 12, 0.80f, 0, 0.20f, 0, 0, 0, 0, 0, 0, { 50, 3.2f, 34, 0.7f, 5.0f, 0.12f, 0.02f } },
@@ -333,10 +354,48 @@ static const Preset PRE[] = {
     { "COWBELL HAUNTED", CAT_BELL, K_BELL, 1, 69, 24, 0.36f, 0.002f, 0.25f, 0, 0, 1800, 0.30f, 0, 0, { 0, 1.189f, 0.9f, 0.5f, 0.20f, 0, 1, 0, 0, 30, 1.0f, 0.3f } },
     { "COWBELL REVERSE", CAT_BELL, K_BELL, 1, 69, 24, 0.80f, 0.160f, 0.03f, 0, 0, 2400, 0.35f, 0, 0, { 0, 1.481f, 1.0f, 1.0f, 0, 0, 1, 0, 0, 0, 1.5f, 0.2f } },
     { "COWBELL DEMON", CAT_BELL, K_BELL, 1, 69, 24, 0.65f, 0, 0.35f, 0, 0, 1500, 0.40f, 0, 0, { -24, 1.414f, 1.0f, 0.8f, 0.20f, 1.5f, 0.5f, 0.30f, 0.20f, 20, 7.0f, 0.5f } },
+
+#include "melodic.inc"
 };
 static const int NPRE = sizeof PRE / sizeof PRE[0];
-static_assert(sizeof PRE / sizeof PRE[0] < 256, "instrument numbers are bytes");
 static int findPre(const char* n) { for (int i = 0; i < NPRE; i++) if (!strcmp(PRE[i].name, n)) return i; return -1; }
+
+static const char* MOODPICK[M_COUNT] = {
+    "808 KNOCK,808 DIRTY,808 CLIPPED,808 BLOWN,808 REESE,808 METAL,808 FOLDED,KICK WHIP,KICK CRUNCH,KICK FRIED,KICK KNOCKER,KICK WAREHOUSE,KICK CHEST,SNARE CRUNCH,SNARE BITE,SNARE ACCENT,SNARE ACCENT CLAP,SNARE GRAVEL,HAT RAZOR,HAT GRIT,HAT BITS,HAT SNAPPY,HAT NEEDLE,COWBELL PHONK,COWBELL DRIFT,COWBELL DEMON,COWBELL 808 HOT",
+    "808 CLASSIC,808 LONG,808 GLIDE,808 BOOM,808 WARM,KICK TIGHT,KICK ROUND,KICK CLICKY,KICK BOOMY,SNARE CRISP,SNARE SNAPPY,SNARE BLOCK,SNARE ACCENT BIG,HAT CRISP,HAT TIGHT,HAT WIDE,HAT 808,SNAP HALL,SNAP ROOM,SNAP CLEAN,COWBELL GLASS",
+    "808 MELLOW,808 VELVET,808 WARM,808 LO-FI,KICK PILLOW,KICK DUSTY,KICK THUD,KICK ROUND,SNARE FAT,SNARE WOOD,SNARE GHOST SOFT,SNARE TIGHT,HAT DRY,HAT PAPER,HAT LOOSE,HAT GHOST,SNAP DRY,SNAP QUIET,SNAP FAT,SNAP ROOM",
+    "808 SHORT,808 STAB,808 KNOCK,808 CLASSIC,KICK SLAP,KICK SNAPPY,KICK CARDBOARD,KICK THUMP,SNARE RIMSHOT,SNARE POP,SNARE BLOCK,SNARE FAT,HAT SPLASHY,HAT LOOSE,HAT FOIL,HAT CLICKY,SNAP CROWD,SNAP DOUBLE,SNAP FAT,COWBELL 808,COWBELL STUDIO,COWBELL 808 SHORT",
+    "808 CATHEDRAL,808 SPACE,808 LONG,808 MELLOW,808 BOOM,KICK BOOMY,KICK WAREHOUSE,KICK PILLOW,KICK STOMP,SNARE ACCENT BIG,SNARE GHOST SOFT,SNARE CRISP,HAT SIZZLE,HAT SPLASH LONG,HAT WIDE,SNAP CAVE,SNAP FAR AWAY,SNAP ECHO,COWBELL SUBMARINE,COWBELL HAUNTED,COWBELL REVERSE",
+    "808 SHORT,808 GLIDE,808 STAB,808 CLASSIC,KICK PECK,KICK TICK,KICK SNAPPY,KICK SLAP,SNARE QUICK,SNARE BLIP,SNARE POP,SNARE ROLLER,HAT TICK,HAT COIN,HAT CLICKY,HAT SNAPPY,SNAP TIGHT,SNAP CLICKY,SNAP DOUBLE,COWBELL TIN,COWBELL BENT,COWBELL 808 SHORT" };
+// some sounds play more than the note they're given: a chord built from the song's scale, an arpeggio for as long as the note
+// lasts, or a quiet reply after it. deg counts scale steps from the note, rate is in clock ticks. Nodes with a chord of their own keep it
+enum { FG_CHORD = 1, FG_ARP, FG_REPLY };
+struct Fig { const char* name; u8 kind, rate, n; i8 deg[8]; };
+static const char* FIGNAME[4] = { "", "CHORD", "ARP", "REPLY" };
+static const Fig FIGS[] = {
+    { "ARP BREATH", FG_ARP, 24, 4, { 0, 2, 4, 7 } }, { "ARP GLASS STEPS", FG_ARP, 12, 6, { 0, 4, 7, 9, 7, 4 } }, { "ARP PALM", FG_ARP, 12, 8, { 0, 0, 4, 0, 7, 0, 4, 2 } }, { "ARP LONG ROAD", FG_ARP, 12, 5, { 0, 4, 2, 7, 4 } }, { "ARP PING PONG", FG_ARP, 16, 4, { 7, 0, 9, 4 } },
+    { "CHORD RHODES NINTH", FG_CHORD, 0, 4, { 2, 4, 6, 8 } }, { "CHORD WURLI SOUL", FG_CHORD, 0, 3, { 4, 6, 9 } }, { "CHORD SMOKE", FG_CHORD, 0, 4, { 3, 6, 8, 10 } }, { "CHORD GLIDING", FG_CHORD, 0, 3, { 4, 8, 9 } },
+    { "REPLY FELT", FG_REPLY, 36, 2, { 2, 4 } }, { "REPLY SINE", FG_REPLY, 36, 1, { -3 } }, { "REPLY THUMB", FG_REPLY, 24, 3, { 4, 2, 7 } }, { "REPLY NYLON", FG_REPLY, 36, 2, { -2, 2 } },
+};
+// the last touch on the melodic sounds' levels, from what the self test measures, so none jumps out of the list
+struct Trim { const char* name; float by; };
+static const Trim TRIMS[] = {
+#include "melodic_trims.inc"
+};
+// all looked up once, before anything plays
+struct Lookup {
+    u8 mood[NPRE]; const Fig* fig[NPRE]; float trim[NPRE];
+    Lookup() {
+        for (int i = 0; i < NPRE; i++) { mood[i] = PRE[i].mood; fig[i] = 0; trim[i] = 1; for (const Trim& t : TRIMS) if (!strcmp(t.name, PRE[i].name)) trim[i] = t.by; for (const Fig& f : FIGS) if (!strcmp(f.name, PRE[i].name)) fig[i] = &f; }
+        for (int m = 0; m < M_COUNT; m++) for (const char* s = MOODPICK[m]; *s;) { const char* e = strchr(s, ','); const size_t L = e ? e - s : strlen(s); for (int i = 0; i < NPRE; i++) if (strlen(PRE[i].name) == L && !strncmp(PRE[i].name, s, L)) mood[i] |= 1 << m; s += L; if (*s) s++; }
+    }
+};
+static const Lookup LOOK;
+// the note deg scale steps away. Scales without seven notes borrow the minor one, or chords would come out as clusters
+static int degNote(const Project& P, int note, int deg) {
+    u16 m = SCALES[P.scale].mask; int c = 0; for (int i = 0; i < 12; i++) c += m >> i & 1; if (c != 7) m = 0x5AD;
+    int t = note; for (int d = abs(deg); d > 0 && t > 0 && t < 127;) { t += deg < 0 ? -1 : 1; if (m >> ((t - P.key + 120) % 12) & 1) d--; } return clampi(t, 12, 120);
+}
 
 // the glide, filters and effects some sounds come with. Filters are { LP, HP } amounts, { LP, HP } resonance, { LP, HP } curves.
 // The echoes keep their hands off the sub: an HP on a delay, reverb or chorus slot only touches what the effect adds
@@ -382,6 +441,8 @@ static const Kit KITS[] = {
     { "COWBELL HAUNTED", 0, { { 75, 0 }, { 120, 0 }, { CV_VOWEL, 0 } }, { { FX_DELAY, { 90, 150, 110 } }, { FX_REVERB, { 240, 90, 180 } } } },
     { "COWBELL REVERSE", 0, {}, { { FX_REVERB, { 150, 80, 80 } } } },
     { "COWBELL DEMON", 0, { { 60, 0 }, { 160, 0 }, { CV_SCREAM, 0 } }, { { FX_PHASER, { 60, 180, 120 } }, { FX_REVERB, { 190, 110, 90 }, { { 0, 101 } } } } },
+
+#include "melodic_kits.inc"
 };
 static inline bool is808(int inst) { return PRE[inst].kind == K_808; }
 static inline bool hasKit(int inst) { return catGenre(PRE[inst].cat) != G_BASICS; }
@@ -390,12 +451,12 @@ static Kit kitOf(int inst) { for (const Kit& k : KITS) if (!strcmp(k.name, PRE[i
 static Node emptyNode() { Node n; memset(&n, 0, sizeof n); n.vel = 80; n.chance = 100; n.rep = 1; n.len = 1; n.n = 1; n.note[0] = 60; return n; }
 static int tonicNear(const Project& P, int lo) { int best = lo; for (int d = -6; d <= 6; d++) if ((lo + d - P.key + 120) % 12 == 0) best = lo + d; return best; }
 static void setInst(const Project& P, Circle& c, int inst) {
-    c.inst = (u8)inst; c.poly = PRE[inst].poly; c.lo = (u8)tonicNear(P, PRE[inst].lo); c.range = PRE[inst].range; snprintf(c.name, sizeof c.name, "%s", PRE[inst].name);
+    c.inst = (u16)inst; c.poly = PRE[inst].poly; c.lo = (u8)tonicNear(P, PRE[inst].lo); c.range = PRE[inst].range; snprintf(c.name, sizeof c.name, "%s", PRE[inst].name);
     for (int i = 0; i < KNOBS; i++) c.k[i] = 0.5f;
 }
 // genre sounds bring their own effects, and one that's swapped away takes them along unless they've been changed
 static void applyKit(Circle& c, int old) {
-    const bool own = hasKit(c.inst); if (!own && !hasKit(old)) return; Kit was = kitOf(old), k = kitOf(c.inst); c.mono = is808(c.inst); c.lowmono = is808(c.inst) || PRE[c.inst].kind == K_TKICK; c.glide = k.glide;
+    const bool own = hasKit(c.inst); if (!own && !hasKit(old)) return; Kit was = kitOf(old), k = kitOf(c.inst); const int cat = PRE[c.inst].cat; c.mono = is808(c.inst) || cat == CAT_ABASS || cat == CAT_ALEAD; c.lowmono = is808(c.inst) || cat == CAT_TKICK || cat == CAT_ABASS; c.plain = 0; c.glide = k.glide;
     if (own || !memcmp(c.fx, was.fx, sizeof c.fx)) memcpy(c.fx, k.fx, sizeof c.fx); if (own || !memcmp(&c.flt, &was.flt, sizeof c.flt)) c.flt = k.flt;
 }
 static Circle newCircle(const Project& P, int inst, float x, float y) {
@@ -419,7 +480,7 @@ static bool saveProject(const Project& P, const char* path) {
     for (size_t i = 0; i < P.c.size(); i++) {
         const Circle& c = P.c[i]; if (!c.used) continue;
         fprintf(f, "circle %d %d %d %d %d %d %d %.2f %.2f %.2f %.4f %.4f %.4f", (int)i, c.poly, c.mute, c.solo, c.mono, c.lo, c.range, c.x, c.y, c.r, c.vol, c.pan, c.glide);
-        for (int k = 0; k < KNOBS; k++) fprintf(f, " %.4f", c.k[k]); fx(c.fx, c.flt); fprintf(f, " %d %d\ninst %s\nname %s\n", c.unlocked, c.lowmono, PRE[c.inst].name, c.name);
+        for (int k = 0; k < KNOBS; k++) fprintf(f, " %.4f", c.k[k]); fx(c.fx, c.flt); fprintf(f, " %d %d %d\ninst %s\nname %s\n", c.unlocked, c.lowmono, c.plain, PRE[c.inst].name, c.name);
         for (int p = 0; p < PATS; p++) {
             const Pattern& q = c.p[p]; bool any = false; for (int s = 0; s < STEPS; s++) any |= q.s[s].on != 0; if (!any && q.div == 16 && q.turn == SPIN16) continue;
             fprintf(f, "pat %d %d %d\n", p, q.div, q.turn);
@@ -447,8 +508,8 @@ static bool loadProject(Project& out, const char* path) {
         else if (!strcmp(line, "circle")) {
             cc = in(0, MAXC - 1); while ((int)P.c.size() <= cc) { P.c.push_back(newCircle(P, 0, 0, 0)); P.c.back().used = 0; }
             Circle& c = P.c[cc]; c.used = 1; c.poly = (u8)in(0, 1); c.mute = (u8)in(0, 1); c.solo = (u8)in(0, 1); c.mono = (u8)in(0, 1); c.lo = (u8)in(12, 100); c.range = in(12, 24) > 12 ? 24 : 12; c.x = inf(-1e5f, 1e5f); c.y = inf(-1e5f, 1e5f); c.r = inf(60, 400);
-            c.vol = inf(0, 1); c.pan = inf(-1, 1); c.glide = inf(0, 1); for (int k = 0; k < (ver < 3 ? 8 : KNOBS); k++) c.k[k] = inf(0, 1); fx(c.fx, c.flt); c.unlocked = (u8)in(0, 1); c.lowmono = (u8)in(0, 1); nameOf = 1; cp = -1;
-        } else if (!strcmp(line, "inst")) { int i = findPre(q); if (cc >= 0 && i >= 0) P.c[cc].inst = (u8)i; }
+            c.vol = inf(0, 1); c.pan = inf(-1, 1); c.glide = inf(0, 1); for (int k = 0; k < (ver < 3 ? 8 : KNOBS); k++) c.k[k] = inf(0, 1); fx(c.fx, c.flt); c.unlocked = (u8)in(0, 1); c.lowmono = (u8)in(0, 1); c.plain = (u8)in(0, 1); nameOf = 1; cp = -1;
+        } else if (!strcmp(line, "inst")) { int i = findPre(q); if (cc >= 0 && i >= 0) P.c[cc].inst = (u16)i; }
         else if (!strcmp(line, "name")) { if (nameOf == 1 && cc >= 0) snprintf(P.c[cc].name, sizeof P.c[cc].name, "%.19s", q); else if (nameOf == 2 && !P.seq.empty()) snprintf(P.seq.back().name, sizeof P.seq.back().name, "%.15s", q); }
         else if (!strcmp(line, "pat") && cc >= 0) { 
             cp = in(0, PATS - 1); Pattern& p = P.c[cc].p[cp]; p.div = (u8)in(1, STEPS); p.turn = (u8)in(0, SPINS - 1); if (!pow2(p.div)) P.c[cc].unlocked = 1;

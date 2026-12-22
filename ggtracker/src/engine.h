@@ -11,6 +11,9 @@ enum { CMD_PLAY, CMD_STOP, CMD_QUEUE, CMD_PREVIEW };
 struct Pos { bool playing; int seq, block, rep, queued; double tick, run; };       // tick: in the sequence. run: since the sequence came on, over all its repeats
 struct NodeBus { bool on; int circ, key; u32 last; Fx d[NFX]; Filt flt; Chain ch; float L[BL], R[BL]; bool fed; };
 
+// how long a click on the list holds the note: slow sounds need a moment to open up
+static float hearFor(int inst) { const Preset& p = PRE[inst]; return is808(inst) ? 0.1f : p.cat <= CAT_BELL ? 0.45f : p.cat == CAT_FIG ? 1.7f : p.kind == K_STRUCK && p.q[8] > 0 ? 1.1f : p.a > 0.1f ? 1.6f : 0.6f; }
+
 struct Engine {
     static const int NV = 112, NB = 48;
     Project P; Voice v[NV]; NodeBus nb[NB]; Chain cc[MAXC + 1], master; float cl[MAXC + 1][BL], cr[MAXC + 1][BL]; bool fed[MAXC + 1]; float level[MAXC + 1], lastNote[MAXC + 1]; Circle aud;
@@ -30,13 +33,27 @@ struct Engine {
         { NodeBus& b = nb[best]; for (Voice& o : v) if (o.live && o.bus == best) o.live = false; b.on = true; b.circ = circ; b.key = key; b.ch.restart(nd.fx); }
     got: nb[best].last = ++stamp; memcpy(nb[best].d, nd.fx, sizeof nd.fx); nb[best].flt = nd.flt; return best;
     }
+    int freeVoice() const { int b = -1; float old = -1; for (int i = 0; i < NV; i++) { if (!v[i].live) return i; if (v[i].wait <= 0 && v[i].t > old) { old = v[i].t; b = i; } } return b; }
+    // the sounds that play a chord, an arpeggio or a reply from one node (FIGS in model.h). Never quite on the grid, never twice as loud
+    void figure(const Fig& f, int slot, const Circle& c, const Node& nd, int nn, float vel, float stepSec, int wait, int bus, u32 id) {
+        const float unit = f.rate / (bps() * PPB), whole = nd.len * stepSec * 0.97f, base = PRE[c.inst].poly ? (float)c.lo : 60.0f; int nt[NOTES]; for (int k = 0; k < nn; k++) nt[k] = c.poly ? nd.note[k] : (int)base + nd.tune; int cnt = 0;
+        auto put1 = [&](int note, float at, float len, float loud, float pan) {
+            const int b = freeVoice(); if (b < 0) return; Voice& o = v[b]; o.start(c.inst, (float)note, vel * loud * (0.95f + 0.1f * rnd01(rng)), clampf(nd.pan / 100.0f + pan, -1, 1), len, rnd32(rng)); o.circ = slot; o.bus = bus; o.id = id * 8; o.wait = wait + (int)((at + 0.003f * rnd01(rng)) * SR);
+            if (c.glide > 0.01f && c.poly && lastNote[slot] > 0) o.nt = lastNote[slot]; cnt++;
+        };
+        if (f.kind == FG_CHORD) { const float g = 1 / powf(1.0f + f.n, 0.4f); put1(nt[0], 0, whole, g, 0); for (int i = 0; i < f.n; i++) put1(degNote(P, nt[0], f.deg[i]), 0.011f * (i + 1), whole, g * 0.92f, 0.12f * (i & 1 ? 1 : -1)); }
+        else if (f.kind == FG_ARP) { const int steps = clampi((int)(nd.len * stepSec / unit + 0.5f), 1, 32); for (int i = 0; i < steps; i++) put1(nn > 1 ? nt[i % nn] + (i / nn % 2 ? 12 : 0) : degNote(P, nt[0], f.deg[i % f.n]), i * unit, unit * 0.9f, i % 4 ? 0.62f + 0.12f * (i % 3) : 1.0f, 0.22f * (i & 1 ? 1 : -1)); }
+        else { const float g = 1 / powf((float)nn, 0.4f); int top = nt[0]; for (int k = 0; k < nn; k++) { put1(nt[k], 0, whole, g, 0); top = tmax(top, nt[k]); } for (int i = 0; i < f.n; i++) put1(degNote(P, top, f.deg[i]), (i + 1) * unit, unit * 1.6f, 0.52f - 0.08f * i, 0.4f * (i & 1 ? 1 : -1)); }
+        lastNote[slot] = (float)nt[0];
+    }
     void fire(int ci, const Circle& c, int key, const Node& nd, float stepSec, int wait, bool sure) {
         if (!sure && rnd01(rng) * 100 >= nd.chance) return;
         int slot = ci < 0 ? MAXC : ci, bus = fxAny(nd.fx) || filtOn(nd.flt) ? nodeBus(slot, key, nd) : -1, reps = clampi(nd.rep, 1, 8), nn = c.poly ? clampi(nd.n, 1, NOTES) : 1; u32 id = ++ids;
         float vel = powf(nd.vel / 100.0f, 1.4f), g = 1 / powf((float)nn, 0.4f); const Preset& p = PRE[c.inst];
+        if (const Fig* fg = c.plain ? 0 : LOOK.fig[c.inst]) if (reps == 1 && !(fg->kind == FG_CHORD && nn > 1)) { figure(*fg, slot, c, nd, nn, vel, stepSec, wait, bus, id); return; }
         for (int r = 0; r < reps; r++) for (int k = 0; k < nn; k++) {
             float note = c.poly ? (float)nd.note[k] : (p.poly ? (float)c.lo : 60.0f) + nd.tune, len = reps > 1 ? tmin(nd.len, 1.0f) / reps : nd.len;
-            int b = -1; float old = -1; for (int i = 0; i < NV; i++) { if (!v[i].live) { b = i; break; } if (v[i].wait <= 0 && v[i].t > old) { old = v[i].t; b = i; } } if (b < 0) return;
+            int b = freeVoice(); if (b < 0) return;
             Voice& o = v[b]; o.start(c.inst, note, vel * (reps > 1 ? 1 - 0.12f * r : 1), nd.pan / 100.0f, len * stepSec * 0.97f, rnd32(rng)); o.gl *= g; o.gr *= g; o.circ = slot; o.bus = bus; o.id = id * 8 + r; o.wait = wait + (int)(r * stepSec * SR / reps);
             if (c.glide > 0.01f && c.poly && lastNote[slot] > 0) o.nt = lastNote[slot]; if (k == nn - 1) lastNote[slot] = note;
         }
@@ -64,7 +81,7 @@ struct Engine {
     }
     void preview(const Cmd& m) {
         if (m.a >= 0 && m.a < (int)P.c.size() && P.c[m.a].used) { const Circle& c = P.c[m.a]; float st = m.b >= 0 ? tmin(192.0f, (float)turnLen(c.p[m.b >> 8]) / c.p[m.b >> 8].div) : 12.0f; fire(m.a, c, m.b, m.nd, st / (bps() * PPB), 0, true); }
-        else if (m.c >= 0) { int lo = PRE[m.c].poly ? tonicNear(P, PRE[m.c].lo) : 60; aud = newCircle(P, m.c, 0, 0); Node n = m.nd; if (!n.on) { n.n = 1; n.note[0] = (u8)lo; if (PRE[m.c].cat == CAT_POLY || PRE[m.c].cat == CAT_KEYS) { n.n = 3; n.note[1] = (u8)(lo + 3); n.note[2] = (u8)(lo + 7); } } fire(-1, aud, -1, n, is808(m.c) ? 0.1f : 0.45f, 0, true); }
+        else if (m.c >= 0) { int lo = PRE[m.c].poly ? tonicNear(P, PRE[m.c].lo) : 60; aud = newCircle(P, m.c, 0, 0); Node n = m.nd; if (!n.on) { n.n = 1; n.note[0] = (u8)lo; const int ct = PRE[m.c].cat; if (ct == CAT_POLY || ct == CAT_KEYS || ct == CAT_SYNTH || ct == CAT_EPNO || ct == CAT_APAD) { n.n = 3; n.note[1] = (u8)(lo + 3); n.note[2] = (u8)(lo + 7); } } if (PRE[m.c].cat > CAT_BELL) for (Voice& o : v) if (o.live && o.circ == MAXC) { if (o.wait > 0) o.live = false; else o.choke = true; } fire(-1, aud, -1, n, hearFor(m.c), 0, true); }
     }
     void chunk(float* out, int n) {
         float b = bps(); memset(cl, 0, sizeof cl); memset(cr, 0, sizeof cr); memset(fed, 0, sizeof fed);
@@ -107,8 +124,8 @@ static void fastFloats() { _mm_setcsr(_mm_getcsr() | 0x8040); }
 // ------------------------------------------------------------------ export
 struct Bounce { Project P; int seq; char path[MAX_PATH]; volatile LONG done, ok, busy; volatile float prog; };
 static double songSeconds(const Project& P, int seq) { double bars = 0; if (P.track.empty()) bars = P.seq[seq].bars; else for (const Block& b : P.track) bars += P.seq[b.seq].bars * b.rep; return bars * 4 * 60 / P.bpm; }
-static bool writeWav(const char* path, const std::vector<short>& pcm) {
-    FILE* f = fopen(path, "wb"); if (!f) return false; u32 data = (u32)(pcm.size() * 2), riff = 36 + data, sr = SR, br = SR * 4, fl = 16; u16 tag = 1, ch = 2, ba = 4, bits = 16;
+static bool writeWav(const char* path, const std::vector<short>& pcm, u32 sr = SR, u16 ch = 2) {
+    FILE* f = fopen(path, "wb"); if (!f) return false; u32 data = (u32)(pcm.size() * 2), riff = 36 + data, br = sr * ch * 2, fl = 16; u16 tag = 1, ba = ch * 2, bits = 16;
     fwrite("RIFF", 1, 4, f); fwrite(&riff, 4, 1, f); fwrite("WAVEfmt ", 1, 8, f); fwrite(&fl, 4, 1, f); fwrite(&tag, 2, 1, f); fwrite(&ch, 2, 1, f); fwrite(&sr, 4, 1, f); fwrite(&br, 4, 1, f); fwrite(&ba, 2, 1, f); fwrite(&bits, 2, 1, f); fwrite("data", 1, 4, f); fwrite(&data, 4, 1, f); fwrite(pcm.data(), 2, pcm.size(), f);
     bool ok = !ferror(f); fclose(f); return ok;
 }
