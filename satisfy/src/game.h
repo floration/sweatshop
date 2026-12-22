@@ -100,7 +100,7 @@ struct Game {
     void removeMach(int x, int y, int z, bool spillIt) { auto i = mmap.find(key(x, y, z)); if (i == mmap.end()) return; Mach& m = ms[i->second]; if (spillIt) for (auto& s : m.s) if (s.n) spill(V(x + 0.5f, y + 0.5f, z + 0.5f), s.id, s.n); m.alive = false; if (openM == i->second) { openM = -1; if (screen == SC_MACH) screen = SC_NONE; } mmap.erase(i); powT = 0; }
     void dropsOf(u8 b, vec3 p, bool toBag = false) {
         auto out = [&](int id, int n) { if (toBag) { int l = give(id, n); if (l) spill(p, id, l); } else spill(p, id, n, 1.2f); };
-        if (b == TALLGRASS) { if (rnd() < 0.3f) out(I_SEEDS, 1); if (rnd() < 0.06f) out(I_POTATO, 1); return; } if (b == LEAVES) { if (rnd() < 0.35f) out(LEAVES, 1); if (rnd() < 0.09f) out(I_APPLE, 1); return; }
+        if (b == TALLGRASS) { if (rnd() < 0.3f) out(I_SEEDS, 1); if (rnd() < 0.06f) out(I_POTATO, 1); return; } if (b == LEAVES) { if (rnd() < 0.35f) out(LEAVES, 1); if (rnd() < 0.09f) out(I_APPLE, 1); if (rnd() < 0.08f) out(SAPLING, 1); return; }
         if (b == WHEAT3) { out(I_WHEAT, 1 + rndi(3)); out(I_SEEDS, 1 + rndi(2)); return; } if (b == POT3) { out(I_POTATO, 2 + rndi(3)); return; } if (b == GCAP3) { out(I_MUSHROOM, 2 + rndi(3)); return; } if (b == POT0 || b == GCAP0) { out(BD[b].drop, 1); return; }
         if (b == LIFE) { life = tmin(life + 1, 20); hp = tmin((float)maxHp(), hp + 30); toast("Max health is now " + std::to_string(maxHp()), 0xff7050ff, LIFE); sfx(S_LIFE, p, 1.2f); puff(p, 0xff7040ff, 30, 3, 0.1f, true); return; }
         if (BD[b].drop) out(BD[b].drop, b == CRYSTAL || b == GLOWCAP || (bless > 0 && (BD[b].fl & F_ORE)) ? 1 + rndi(2) : 1);
@@ -197,7 +197,17 @@ struct Game {
     }
     void plant(int x, int y, int z, int crop) { w.set(x, y, z, (u8)crop); iv3 p = { x, y, z }; for (auto& c : crops) if (c.x == x && c.y == y && c.z == z) return; crops.push_back(p); }
     bool litForCrop(iv3 p) { if (w.top[p.z * 256 + p.x] < p.y) return true; for (int k = -5; k <= 5; k++) for (int j = -3; j <= 5; j++) for (int i = -5; i <= 5; i++) { u8 b = w.get(p.x + i, p.y + j, p.z + k); if (b == LAMP || b == TORCH || b == RUINLAMP || b == CAMPFIRE) return true; } return false; }
-    void updateCrops(float dt) { cropT += dt; if (cropT < 1) return; cropT -= 1; for (size_t i = 0; i < crops.size();) { iv3 p = crops[i]; u8 b = w.get(p); if (b < WHEAT0 || b > GCAP3) { crops[i] = crops.back(); crops.pop_back(); continue; } int st = (b - WHEAT0) % 4; if (st < 3 && rnd() < 1 / 38.0f && (b >= GCAP0 || litForCrop(p))) w.set(p, (u8)(b + 1)); i++; } }
+    // Saplings: where they take root, how much open space is above, and the tree itself (same shape as the ones the world starts with).
+    static bool rootsIn(u8 b) { return b == DIRT || b == GRASS || b == TILLED || b == MYCEL; }
+    int treeRoom(iv3 p) { int n = 1; while (n < 8) { u8 b = w.get(p.x, p.y + n, p.z); if (b != AIR && b != LEAVES) break; n++; } return n; }
+    bool growTree(iv3 p) {
+        int room = treeRoom(p); if (room < 5 || p.y > WTOP - 14 || !rootsIn(w.get(p.x, p.y - 1, p.z))) return false; vec3 c = V(p.x + 0.5f, (float)p.y, p.z + 0.5f);
+        auto inWay = [&](vec3 q) { return fabsf(q.x - c.x) < 4.2f && fabsf(q.z - c.z) < 4.2f && q.y > c.y - 3 && q.y < c.y + 11; }; if (inWay(pos)) return false; for (auto& m : mobs) if (inWay(m.p)) return false;
+        int hgt = tmin(room, 5 + rndi(4)), kind = rndi(3), r = kind == 2 ? 2 : 3; for (int j = 0; j < hgt; j++) w.set(p.x, p.y + j, p.z, LOG_);
+        for (int j = -3; j <= 2; j++) for (int k = -r; k <= r; k++) for (int i = -r; i <= r; i++) { float e = kind == 1 ? (float)(r - (j + 3) * 0.55f) : sqrtf(tmax(0.0f, r * r - (j + 0.5f) * (j + 0.5f) * 1.1f)); int y = p.y - 1 + hgt + j; if (i * i + k * k <= e * e + 0.6f && rnd() > 0.10f && w.get(p.x + i, y, p.z + k) == AIR) w.set(p.x + i, y, p.z + k, LEAVES); }
+        sfx(S_PLACE, c, 0.8f, 0.7f); return true;
+    }
+    void updateCrops(float dt) { cropT += dt; if (cropT < 1) return; cropT -= 1; for (size_t i = 0; i < crops.size();) { iv3 p = crops[i]; u8 b = w.get(p); if (b == SAPLING) { if (rnd() < 1 / 180.0f && litForCrop(p)) growTree(p); i++; continue; } if (b < WHEAT0 || b > GCAP3) { crops[i] = crops.back(); crops.pop_back(); continue; } int st = (b - WHEAT0) % 4; if (st < 3 && rnd() < 1 / 38.0f && (b >= GCAP0 || litForCrop(p))) w.set(p, (u8)(b + 1)); i++; } }
 
     // ------------------------------------------------------------ elevators
     bool layerFree(const Elev& e, int y) { for (int k = -1; k <= 1; k++) for (int i = -1; i <= 1; i++) if (w.solid(e.x + i, y, e.z + k)) return false; return true; }
@@ -231,9 +241,16 @@ struct Game {
         if ((BD[b].fl & F_MACH) && b != BELT && b != PYLON && b != SOLAR && b != TURRET) { openMach(tgt.x, tgt.y, tgt.z); return true; } return false;
     }
     bool overlapsPlayer(iv3 p) { return p.x + 1 > pos.x - 0.3f && p.x < pos.x + 0.3f && p.z + 1 > pos.z - 0.3f && p.z < pos.z + 0.3f && p.y + 1 > pos.y + 0.01f && p.y < pos.y + 1.75f; }
+    static bool usable(u8 b) { return (BD[b].fl & F_MACH) || b == BENCH || b == FURNACE || b == ANVIL || b == BED || b == CAMPFIRE || b == OFFERING; }
+    // One press does one thing. A button that opened or closed something, or used a block, does nothing more until it is let go.
+    bool lmbSpent = false, rmbSpent = false;
+    void playerInput(float dt) {
+        if (!in->lmb || in->lmbHit) lmbSpent = false; if (!in->rmb || in->rmbHit) rmbSpent = false; Input* real = in; Input k = *in; if (lmbSpent) k.lmb = false; if (rmbSpent) k.rmb = false; in = &k; updatePlayer(dt); in = real;
+        if (screen != SC_NONE) { in->lmbHit = in->rmbHit = false; lmbSpent = rmbSpent = true; }
+    }
     void useRight() {
         Stack& s = inv[sel]; const ItemDef& d = ID[s.n ? s.id : 0]; bool sneak = in->key[VK_CONTROL];
-        if (hasTgt && !sneak && in->rmbHit) { u8 b = w.get(tgt); if ((BD[b].fl & F_MACH) || b == BENCH || b == FURNACE || b == ANVIL || b == BED || b == CAMPFIRE || b == OFFERING) if (!(s.n && s.id == BELT) && interact()) { cd = 0.25f; return; } } if (!s.n) return;
+        if (hasTgt && !sneak && in->rmbHit && usable(w.get(tgt)) && !(s.n && s.id == BELT) && interact()) { cd = 0.25f; rmbSpent = true; return; } if (!s.n) return;
         if (d.kind == K_FOOD || d.kind == K_POTION) { return; }
         if (d.kind == K_HOE && hasTgt) { u8 b = w.get(tgt); if ((b == DIRT || b == GRASS) && !(w.fl(tgt.x, tgt.y + 1, tgt.z) & F_SOLID)) { if (w.get(tgt.x, tgt.y + 1, tgt.z) != AIR) breakBlock(tgt.x, tgt.y + 1, tgt.z); w.set(tgt, TILLED); sfx(S_PLACE, ctr(tgt)); swingT = 1; cd = 0.15f; } return; }
         if (d.kind == K_SEED) { if (hasTgt) { iv3 p = tgt; if (w.get(p) >= WHEAT0 && w.get(p) <= GCAP3) return; if (w.get(p) == TILLED && w.get(p.x, p.y + 1, p.z) == AIR) { plant(p.x, p.y + 1, p.z, d.val); useHeld(); sfx(S_PLACE, ctr(p), 0.7f, 1.3f); swingT = 1; cd = 0.12f; } else if (in->rmbHit) toast("Plant it on tilled soil. Use a hoe on dirt."); } return; }
@@ -243,6 +260,8 @@ struct Game {
         if (d.kind == K_BOMB) { throwBomb(); return; } if (!hasTgt) return;
         if (d.kind == K_ELEV) { iv3 p = tprev; if (p.y > SURF + 38) { toast("Too high up for an elevator."); sui(S_DENY); cd = 0.3f; return; } Elev e = { p.x, p.z, (float)p.y, 0, 0 }; if (!layerFree(e, p.y)) { iv3 q = p; bool ok = false; for (int k = -1; k <= 1 && !ok; k++) for (int i = -1; i <= 1 && !ok; i++) { e.x = q.x + i; e.z = q.z + k; if (layerFree(e, p.y)) ok = true; } if (!ok) { toast("Needs a 3x3 shaft."); sui(S_DENY); cd = 0.3f; return; } } for (auto& o : el) if (abs(o.x - e.x) < 3 && abs(o.z - e.z) < 3) { toast("There's already an elevator in this shaft. Press C to call it."); cd = 0.4f; return; } el.push_back(e); useHeld(); sfx(S_CLINK, ctr(p), 1, 0.6f); cd = 0.3f; return; }
         if (d.kind != K_BLOCK) return; iv3 p = tprev; u8 b = (u8)s.id;
+        if (b == SAPLING) { if (w.get(tgt) == SAPLING) return; if (w.get(tgt) == TALLGRASS || w.get(tgt) == FLOWER) p = tgt; u8 a = w.get(p); if (!rootsIn(w.get(p.x, p.y - 1, p.z)) || !(a == AIR || a == TALLGRASS || a == FLOWER)) { if (in->rmbHit) toast("Plant it on dirt, grass or glowmoss.", 0xffffffff, SAPLING); return; }
+            plant(p.x, p.y, p.z, SAPLING); useHeld(); sfx(S_PLACE, ctr(p), 0.7f, 1.3f); swingT = 1; cd = 0.17f; if (treeRoom(p) < 5) toast("It needs 5 open blocks above it to grow.", 0xffffffff, SAPLING); else if (!litForCrop(p)) toast("It needs light to grow. Put a torch or lamp close by.", 0xffffffff, SAPLING); return; }
         if (b == LADDER && w.get(tgt) == LADDER) { p = tgt; while (w.get(p) == LADDER) p.y--; } u8 at = w.get(p); if (!(at == AIR || at == WATER || at == LAVA || ((BD[at].fl & F_CROSS) && !(BD[at].fl & F_SOLID)))) return; if ((unsigned)p.x > 255 || (unsigned)p.z > 255 || p.y >= WTOP - 2) return; if ((BD[b].fl & F_SOLID) && overlapsPlayer(p)) return;
         w.set(p, b); if (BD[b].fl & F_MACH) { int q = ((int)floorf(yaw / (PI / 2) + 0.5f) % 4 + 4) % 4; if (b == BELT && pitch > 0.95f) q = 4; if (b == BELT && pitch < -1.2f) q = 5; addMach(p.x, p.y, p.z, b, (u8)q); } useHeld(); sfx(S_PLACE, ctr(p), 0.8f); swingT = 1; cd = 0.17f;
     }
@@ -320,7 +339,7 @@ struct Game {
         if (in->pressed['Q']) { if (hookOn) hookOn = false; else if (hasItem(I_GRAPPLE)) { iv3 h, p; float t; if (w.ray(eye(), look(), 42, h, p, t, false)) { hookOn = true; hookP = eye() + look() * tmax(0.0f, t - 0.3f); ride = -1; sfx(S_HOOK, eye(), 0.6f); } else sui(S_DENY, 0.2f); } else toast("You need a Grapple for that."); }
         if (in->pressed['H']) for (int i = 0; i < NINV; i++) if (inv[i].id == I_HEAL && inv[i].n) { drinkOrEat(i); break; }
         float t; hasTgt = w.ray(eye(), look(), 5.4f, tgt, tprev, t, true); if (hasTgt && w.get(tgt) == BOTTOM && ((unsigned)tgt.x > 255 || (unsigned)tgt.z > 255)) hasTgt = false; cd -= dt; swingT = tmax(0.0f, swingT - dt * 4.2f); recoil = tmax(0.0f, recoil - dt * 7);
-        updateDig(dt); if (in->rmb && cd <= 0) { Stack& s = inv[sel]; int k = s.n ? ID[s.id].kind : 0; if (in->rmbHit && s.n && s.id >= I_CANTEEN && s.id < I_CANTEEN_FULL && waterAhead()) { s.id = I_CANTEEN_FULL; ever[s.id] = true; sfx(S_SPLASH, eye(), 0.4f, 1.2f); cd = 0.4f; swingT = 1; eatT = 0; } else if ((k == K_FOOD || k == K_POTION) && !(hasTgt && in->rmbHit && (BD[w.get(tgt)].fl & F_MACH))) { eatT += dt; if (eatT > 0.55f) { drinkOrEat(sel); eatT = 0; cd = 0.3f; } } else { useRight(); } } else if (!in->rmb) eatT = 0;
+        updateDig(dt); if (in->rmb && cd <= 0) { Stack& s = inv[sel]; int k = s.n ? ID[s.id].kind : 0; if (in->rmbHit && s.n && s.id >= I_CANTEEN && s.id < I_CANTEEN_FULL && waterAhead()) { s.id = I_CANTEEN_FULL; ever[s.id] = true; sfx(S_SPLASH, eye(), 0.4f, 1.2f); cd = 0.4f; swingT = 1; eatT = 0; } else if ((k == K_FOOD || k == K_POTION) && !(hasTgt && in->rmbHit && usable(w.get(tgt)))) { eatT += dt; if (eatT > 0.55f) { drinkOrEat(sel); eatT = 0; cd = 0.3f; } } else { useRight(); } } else if (!in->rmb) eatT = 0;
         if (in->pressed['E']) { if (interact()) {} else if (water < 99 && waterAhead()) { water = tmin(100.0f, water + 20); sui(S_DRINK, 0.5f); } else { screen = SC_INV; sui(S_UI); } } if (in->pressed[VK_TAB]) { screen = SC_INV; sui(S_UI); }
         survive(dt, run && hs > 5); food = tmax(0.0f, food - dt * (run && hs > 5 ? 0.11f : 0.055f) * (body < 35 ? 1.6f : 1)); regenT += dt * (relic(2) ? 2.2f : 1) * (wellFed() ? 1.5f : lacking(2) ? 0.5f : 1); if (regenT > 1.4f) { regenT = 0; if (food > 15 && water > 10 && body >= 33 && body <= 40 && hp < maxHp()) hp = tmin((float)maxHp(), hp + 1 + maxHp() / 100.0f); else if (food <= 0 && hp > 15) { hp -= 2; hurtFlash = 0.4f; } }
         if (food < 15 && food + dt > 15) toast("You're hungry.", 0xff40a0ff, I_BREAD);
@@ -340,9 +359,9 @@ struct Game {
     }
     void stations() { memset(nearSt, 0, sizeof nearSt); bool torch = false, lava = false, ice = false, frost = false; iv3 c = ::fl(pos); for (int k = -4; k <= 4; k++) for (int j = -3; j <= 4; j++) for (int i = -4; i <= 4; i++) { u8 b = w.get(c.x + i, c.y + j, c.z + k); if (b == BENCH || b == FURNACE || b == ANVIL || b == CAMPFIRE) nearSt[b] = true; else if (b == TORCH) torch = true; else if (b == LAVA) lava = true; else if (b == ICE) ice = true; else if (b == FROSTLAMP) frost = true; } feelAir(nearSt[FURNACE], torch, lava, ice, nearSt[CAMPFIRE], frost); }
     void update(float dt) {
-        time += dt; w.now = time; w.stream(clampi(ifloor(pos.y) >> 5, 0, LAYERS + 3)); if (!started) return; if (screen == SC_PAUSE || screen == SC_TITLE) return; played += dt; dayT += dt / 780; if (dayT >= 1) { dayT -= 1; days++; } if (crDay != days) rollCrave();
+        time += dt; w.now = time; w.stream(clampi(ifloor(pos.y) >> 5, 0, LAYERS + 3)); if (!started) return; if (screen != SC_NONE) lmbSpent = rmbSpent = true; if (screen == SC_PAUSE || screen == SC_TITLE) return; played += dt; dayT += dt / 780; if (dayT >= 1) { dayT -= 1; days++; } if (crDay != days) rollCrave();
         glows.clear(); stT -= dt; if (stT <= 0) { stT = 0.25f; stations(); }
-        if (screen == SC_NONE) updatePlayer(dt); else if (screen != SC_DEAD) { Input z = {}; Input* k = in; in = &z; updatePlayer(dt); in = k; } else deadT += dt;
+        if (screen == SC_NONE) playerInput(dt); else if (screen != SC_DEAD) { Input z = {}; Input* k = in; in = &z; updatePlayer(dt); in = k; } else deadT += dt;
         updateElev(dt); updateMachines(dt); updateCrops(dt); updateDrops(dt); spawnTick(dt); updateMobs(dt); updateProj(dt); updateHaz(dt); updateFx(dt); flowT += dt; if (flowT > 0.07f) { flowT = 0; w.flow(700); }
         lensT -= dt; if (relic(4) && lensT <= 0) { lensT = 0.6f; lens.clear(); iv3 c = ::fl(eye()); for (int k = -11; k <= 11; k++) for (int j = -11; j <= 11; j++) for (int i = -11; i <= 11; i++) { u8 b = w.get(c.x + i, c.y + j, c.z + k); if ((b > O_COAL && b <= O_HEART) || b == LIFE || b == CHEST) { iv3 p = { c.x + i, c.y + j, c.z + k }; if (lens.size() < 160) lens.push_back(p); } } }
         if (dead) { hp = 0; screen = SC_DEAD; hookOn = false; }

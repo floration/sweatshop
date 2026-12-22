@@ -78,6 +78,7 @@ static void paintBlock(int b) {
     else if (b == FROSTLAMP) { s.grain(a, hexc(0x4a90c0), seed, 8); s.frame(z, shade(z, 0.6f)); s.line(8, 2, 8, 13, W); s.line(3, 4, 13, 11, W); s.line(3, 11, 13, 4, W); s.disc(8, 8, 1.6f, z); }
     else if (d.fl & F_CROSS) {
         u32 r = seed; if (b == TALLGRASS) { for (int i = 0; i < 9; i++) { int x = 1 + rnd32(r) % 14, h = 6 + rnd32(r) % 9; s.line(x, 15, x + (int)(rnd32(r) % 5) - 2, 15 - h, i & 1 ? a : z); } }
+        else if (b == SAPLING) { s.rect(7, 8, 2, 8, z); s.line(8, 12, 4, 9, z); s.line(8, 11, 12, 8, z); s.disc(8, 5, 3.6f, a); s.disc(4, 8, 2.2f, shade(a, 0.8f)); s.disc(12, 7, 2.2f, shade(a, 0.85f)); s.disc(7, 4, 1.4f, shade(a, 1.3f)); s.px(12, 6, shade(a, 1.3f)); s.px(4, 7, shade(a, 1.2f)); }
         else if (b == FLOWER) { s.line(8, 15, 8, 7, hexc(0x568f2e)); s.line(8, 12, 5, 10, hexc(0x568f2e)); s.disc(8, 5, 3.2f, z); s.disc(8, 5, 1.3f, a); }
         else if (b >= WHEAT0 && b <= WHEAT3) { int k = b - WHEAT0; for (int i = 0; i < 6; i++) { int x = 1 + i * 3 - (i & 1), h = 3 + k * 3 + (i & 1); u32 c = k == 3 ? a : mixc(z, a, k * 0.2f); s.line(x, 15, x, 15 - h, c); if (k >= 2) { s.px(x - 1, 15 - h + 1, c); s.px(x + 1, 15 - h + 2, c); s.px(x - 1, 15 - h + 3, c); s.px(x, 15 - h, shade(c, 1.2f)); } } }
         else if (b >= POT0 && b <= POT3) { int k = b - POT0; for (int i = 0; i < 3 + k; i++) { int x = 2 + rnd32(r) % 12; s.line(8, 15, x, 13 - k * 2, a); s.disc((float)x, 12.0f - k * 2, 1.0f + k * 0.4f, i & 1 ? a : shade(a, 1.3f)); } if (k == 3) { s.disc(4, 14, 1.8f, z); s.disc(11, 14, 1.8f, z); } }

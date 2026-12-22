@@ -17,7 +17,8 @@ CONTROLS
   Shift           Run
   Ctrl            Sneak, sink, climb down
   Left mouse      Dig, hit, shoot
-  Right mouse     Place, eat, drink, plant (hold to eat)
+  Right mouse     Place, eat, drink, plant (hold to eat), open chests and
+                  machines
   1 to 0, wheel   Hotbar
   E               Use: chests, machines, beds, altars. Drink from open water
   Tab             Bag and crafting
@@ -181,6 +182,11 @@ FARMING
 
 Till dirt with a hoe and plant seeds, potatoes or glowcaps. Wheat and potatoes
 need open sky or a lamp or torch nearby. Glowcaps grow in the dark.
+
+Saplings fall out of leaves and grow into trees at any depth, in about three
+minutes. Plant one on dirt, grass or glowmoss, with 5 open blocks above it and a
+lamp or torch within 5 blocks, then step back: it won't grow while you stand
+right next to it. Bring some dirt down with you.
 
 
 NIGHT
