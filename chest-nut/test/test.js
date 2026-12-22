@@ -225,6 +225,19 @@ ready.then(async ok => {
     check('odd items dropped', !evil.bag.length && !evil.gear.head);
     let bad = 0; for (const t of ['null', '{}', '[]', 'x']) try { parse(t); } catch { bad++; } check('junk saves rejected', bad === 4);
 
+    // holding the button on the tower: however fast it pops, there is always a stack
+    for (const [name, grip] of [['', 0], [' with 100 grip', 100]]) for (const [where, y] of [['bottom', () => H - FOOT - CH / 2], ['middle', () => H / 2], ['top', () => mouth + 20]]) for (const dt of [0.016, 0.033]) {
+      S = fresh(); S.mute = true; S.wait = 5000; S.attr.grip = grip; cachedStats = null; G = []; relabel(); stack = []; rush = 0; mouse.mode = ''; mouse.x = -99; for (let i = 0; i < 90; i++) frame(0.03);
+      Object.assign(mouse, { x: FW + 50, y: y(), mode: 'pop', t: 0, n: 0 }); let gap = 0, bare = 0; const had = S.wait;
+      for (let t = 0; t < 6; t += dt) {
+        frame(dt); if (G.length > 300) { G = []; relabel(); }
+        let edge = H - FOOT; for (const c of stack) { gap = Math.max(gap, edge - c.y - CH); edge = c.y; } bare = Math.max(bare, edge - mouth);
+      }
+      const rate = popRate(mouse.t); mouse.mode = ''; mouse.x = -99;
+      check(`holding at the ${where}${name}, ${Math.round(1 / dt)} fps: ${rate.toFixed(0)} pops a second, ${had - S.wait} popped, biggest gap ${(gap / CH).toFixed(1)} chests`, gap < CH * 1.6 && bare <= 0 && had - S.wait > rate * 4);
+    }
+    rush = 0;
+
     // pacing: tab open 8 hours a day, wears whatever makes the number go up
     S = fresh(); S.mute = true; G = []; cachedStats = null; const out = [];
     for (let day = 1; day <= 30; day++) {

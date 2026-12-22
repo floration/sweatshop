@@ -485,7 +485,8 @@ function drawBack() {
   }
 }
 const MID = () => FW + SPINE + CW / 2;                 // the middle of the chest tower
-let mouth = 0;                                         // where the chests come out, set by drawBack
+let rush = 0;                                          // chests popped per second lately, sets how fast the tower falls
+let mouth = 0;                                       // where the chests come out, set by drawBack
 
 // the tower always reaches out of the top of the screen if there are enough chests
 function fill() {
@@ -677,11 +678,16 @@ function frame(dt) {
 
   // chests
   const over = mouse.x >= FW && !chain.on ? chestAt(mouse.y) : -1;
+  // Chests fall by gravity, but while popping goes on they also catch up with the popping speed,
+  // so the tower never lags more than about half a chest behind however fast that gets.
+  const pace = chain.on ? popRate(chain.t) : mouse.mode === 'pop' ? popRate(mouse.t) : 0;
+  rush = Math.max(pace, rush * Math.exp(-dt * 5));
+  const catchUp = 1 - Math.exp(-dt * rush * 2);
   let floor = H - FOOT;
   ux.save(); ux.beginPath(); ux.rect(FW, mouth, W - FW, H - mouth); ux.clip();
   stack.forEach((c, i) => {
     const rest = floor - CH;
-    if (c.y < rest) { c.vy += 5200 * dt; c.y += c.vy * dt; }
+    if (c.y < rest) { c.vy += 5200 * dt; c.y += Math.max(c.vy * dt, (H - FOOT - (i + 1) * CH - c.y) * catchUp); }
     if (c.y >= rest) { if (c.vy > 60) c.jig = Math.min(1, c.vy / 900); c.y = rest; c.vy = 0; }
     c.jig = Math.max(0, c.jig - dt * 7);
     floor = c.y;
