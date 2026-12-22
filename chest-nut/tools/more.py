@@ -484,5 +484,38 @@ def _(z): [sub(At(-.5 + i * .16, .82 + .02 * i, .42 + .05 * r + .008 * i) @ Rot(
 def _(z): field(z, 'black cloth', lambda X, Y: np.sin((Y + .5 * np.abs(X)) * 9) > .35); ball(0, 0, .24, 'gold', .48, (1, 1, .6)); ring(0, 0, .27, .05, 'bronze', .48)
 @large('banded_oak', KITE, 'bronze plate', 'wood')
 def _(z): [field(z, 'black', lambda X, Y, x=x: np.abs(X - x) < .014, lift=.056) for x in (-.45, -.15, .15, .45)]; [field(z, 'bronze plate', lambda X, Y, y=y: np.abs(Y - y + .2 * np.abs(X)) < .09, .02, .09) for y in (.95, .25, -.45)]; studs(z, [(x, y - .2 * abs(x)) for x in (-.5, -.2, .2, .5) for y in (.95, .25)] + [(0, -.45)], .05, 'gold', .11); ball(0, .25, .17, 'gold', .5, (1, 1, .6))
-@large('demon_face', HEATER, 'red plate', 'dark plate')
-def _(z): both(lambda s: (path(bend([(s * .3, .75, .4), (s * .62, .95, .45), (s * .72, 1.35, .35)]), .14, 'bone', .015), slab([(s * .12, .32), (s * .55, .56), (s * .5, .3), (s * .22, .18)], 'black', .05, .52, .01), path([(s * .08, .4, .52), (s * .6, .7, .48)], .08, 'red plate', .05))); relief(lambda X, Y: ell(X, Y, 0, 0, .12, .24, .25), 'red plate', -.3, .3, -.3, .3, 90, z=.35); slab([(-.52, -.32), (.52, -.32), (.34, -.75), (-.34, -.75)], 'black', .05, .4, .02); [rod((x, -.32, .46), (x * .95, -.58, .5), .085, 'bone', .008) for x in (-.42, -.14, .14, .42)]; [rod((x, -.76, .44), (x, -.54, .48), .075, 'bone', .008) for x in (-.26, 0, .26)]
+# A damned soul screaming its way out: face, horns and the skin torn taut around it are one surface with the shield.
+def dfbump(X, Y, x, y, rx, ry, h): return h * np.exp(-((X - x) / rx) ** 2 - ((Y - y) / ry) ** 2)
+def dfline(X, Y, pts, w0, w1, h):                                         # a soft ridge (or a groove) along a bent line, thinner toward its end
+    p = bend([(x, y, 0) for x, y in pts]); o = np.zeros_like(X); n = len(p) - 1
+    for i in range(n):
+        (x0, y0), (x1, y1) = p[i][:2], p[i + 1][:2]; dx, dy = x1 - x0, y1 - y0; t = np.clip(((X - x0) * dx + (Y - y0) * dy) / (dx * dx + dy * dy + 1e-9), 0, 1); f = (i + t) / n
+        o = np.maximum(o, np.exp(-(np.hypot(X - x0 - dx * t, Y - y0 - dy * t) / (w0 + (w1 - w0) * f)) ** 2) * (1 - .45 * f))
+    return h * o
+def dfeye(X, Y): A = np.abs(X); u, v = (A - .3) * .9 + (Y - .32) * .44, (Y - .32) * .9 - (A - .3) * .44; return np.hypot(u / .235, v / np.where(v > 0, .1, .15))
+def dfmouth(X, Y): return np.hypot((X - .02 * np.sin(Y * 6)) / (.27 + .07 * np.clip(-(Y + .55), -.4, .4)), (Y + .6) / .43)
+SPEC.update({'damned': ('#a02824', '#581014', 0, .45, 3, .3, 0), 'damned dark': ('#48101a', '#1c060c', 0, .7, 4, .3, 0), 'damned pale': ('#d86048', '#a03428', 0, .4, 4, .2, 0)})
+def dfhorn(X, Y): return dfline(np.abs(X), Y, [(.26, .7), (.55, .84), (.7, 1.04), (.56, 1.26)], .13, .05, 1)
+def dfdark(X, Y):                                                         # where the dirt sits: around the eyes, in the cheeks, between the folds
+    A = np.abs(X); r = np.hypot(X / .62, (Y + .1) / .95); a = np.arctan2(Y + .1, X); f = np.sin(a * 13 + 1.4 * np.sin(a * 3))
+    return (dfeye(X, Y) < 1.45) & (Y < .5) | (dfbump(A, Y, .46, -.36, .1, .27, 1) > .45) | (r > .95) & (f < -.62) | (dfline(A, Y, [(.05, .5), (.07, .9)], .035, .02, 1) > .4) | (np.abs(dfhorn(X, Y) - .2) < .1) & (Y < .95) | (dfbump(A, Y, .07, -.07, .045, .035, 1) > .4)
+def dfpale(X, Y):                                                         # where it is worn: brows, nose, cheekbones, lips, the top of the folds
+    A = np.abs(X); m = dfmouth(X, Y); r = np.hypot(X / .62, (Y + .1) / .95); a = np.arctan2(Y + .1, X); f = np.sin(a * 13 + 1.4 * np.sin(a * 3))
+    return (dfline(A, Y, [(.07, .33), (.3, .54), (.6, .73)], .06, .04, 1) > .5) | (dfbump(X, Y, 0, .12, .05, .2, 1) > .5) | (dfbump(A, Y, .45, .03, .13, .06, 1) > .5) | (np.abs(m - 1.13) < .07) & (Y > -.95) | (r > 1) & (f > .86) & (dfhorn(X, Y) < .1)
+def dfskin(X, Y, k=0):
+    A = np.abs(X); r = np.hypot(X / .62, (Y + .1) / .95); a = np.arctan2(Y + .1, X)
+    h = .34 * np.exp(-np.maximum(r - .25, 0) ** 2 * 2.6)                                                            # the head pushes out
+    h = h + .075 * np.sin(a * 13 + 1.4 * np.sin(a * 3)) * np.clip((r - .8) * 2.2, 0, 1)                           # skin pulled into folds, out to the rim
+    h = h + dfline(A, Y, [(.05, .3), (.3, .5), (.62, .72)], .1, .07, .24) + .42 * dfhorn(X, Y)     # brows, horns
+    h = h + dfbump(X, Y, 0, .12, .075, .26, .2) + dfbump(A, Y, .1, -.06, .06, .05, .1) + dfbump(A, Y, .47, .02, .14, .1, .17)      # nose, cheekbones
+    h = h - dfbump(A, Y, .43, -.32, .1, .24, .2) + dfline(A, Y, [(.13, -.02), (.33, -.2), (.4, -.6), (.27, -1.0)], .06, .05, .13)      # hollow cheeks, the crease beside the mouth
+    h = h + dfbump(X, Y, 0, -1.14, .2, .09, .16) - dfline(A, Y, [(.05, .5), (.06, .85)], .03, .02, .1) - dfline(A, Y, [(.14, .66), (.02, .74)], .03, .03, .07)
+    e, m = dfeye(X, Y), dfmouth(X, Y); h = h - .22 * np.exp(-np.maximum(e - .7, 0) ** 2 * 6) + .13 * np.exp(-((m - 1.13) / .13) ** 2)
+    return HEATER(X, Y, k) + .05 * np.logaddexp(0, (h + .05) / .05)                                               # never under the iron behind it
+@wear('largeshield', 'demon_face')
+def _():
+    skin(HEATER, 'blackiron', None, .03, .02); skin(lambda X, Y: dfskin(X, Y, .09), 'damned', None, .05, .02, res=100)
+    for m, f, l in (('damned dark', dfdark, .058), ('damned pale', dfpale, .062), ('oldbone', lambda X, Y: dfhorn(X, Y) > .3 + .5 * np.clip(.86 - Y, 0, 1) * 3, .066)): skin(lambda X, Y: dfskin(X, Y, .1), m, f, l, .02, res=110)
+    for f in (dfeye, dfmouth): skin(lambda X, Y: dfskin(X, Y, .1), 'black', lambda X, Y: f(X, Y) < 1, .08, 0, res=110)
+    for x, l in ((-.19, .36), (-.065, .2), (.065, .22), (.19, .34)): rod((x, -.2 - 1.6 * x * x, .76), (x * .85, -.2 - l - 1.6 * x * x, .84), .066, 'bone', .008)
+    for x, l in ((-.17, .3), (0, .2), (.17, .27)): rod((x, -1.03 + 1.6 * x * x, .72), (x * .9, -1.03 + l + 1.6 * x * x, .82), .066, 'bone', .008)
