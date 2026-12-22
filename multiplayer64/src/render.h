@@ -19,7 +19,8 @@ struct FrameDesc {
     float time; ViewDesc view[2];            // 0 the eye, 1 the thermal scope
     bool scope; float scopeX, scopeY; int palette; float snow;
     float tv[4] = { 0, 0, 0, 0 };   // the TV station between games (mosh > 1.5): picture (0 snow, 1 READY?, 2 FIGHT!), glitch 0..1, word lit, tape counter in seconds
-    float death, flash, black, mosh, zap; int map; float sky;   // sky: lightning lighting up the fog
+    float storm = 0;   // murk's sudden death, 0..1: a black, churning, flickering sky
+    float death, flash, black, mosh, zap; int map; float sky;  // sky: lightning lighting up the fog
     float post[8];   // settings: depth view, gradient, dither, cell, contrast, brightness, posterize levels, (spare)
     float tilt, jitter, fogStart; bool noTerrain;   // tilt: the ski run's slope; jitter: PSX vertex snap in pixels; noTerrain: the potark cube has no ground
     std::vector<Inst> inst[3][M_COUNT];      // 0 world, 1 scope, 2 first-person hands
@@ -221,7 +222,7 @@ struct Renderer {
         for (int c = 0; c < 3; c++) { u.vp[c * 4 + 0] = r[c] * ix; u.vp[c * 4 + 1] = up[c] * iy; u.vp[c * 4 + 2] = fw[c] * A; u.vp[c * 4 + 3] = fw[c]; } u.vp[14] = B;
         memcpy(u.cam, &d.cam, 12); u.cam[3] = f.time; memcpy(u.right, &d.r, 12); u.right[3] = d.tx; memcpy(u.up, &d.u, 12); u.up[3] = d.ty; memcpy(u.fwd, &d.f, 12); u.fwd[3] = d.thermal ? 1.0f : 0.0f;
         u.fog[0] = d.thermal ? FOG_THERMAL * WORLD / 512 : g_fogD; u.fog[1] = FOG_EYES; u.env[0] = (float)f.map; u.env[1] = f.sky; u.env[2] = f.tilt; u.env[3] = d.thermal ? 0 : f.jitter; u.ex[0] = d.thermal ? 0 : f.fogStart; u.ex[1] = WORLD; u.ex[2] = (float)(which ? SR * 2 : W); u.ex[3] = (float)(which ? SR * 2 : H); u.fog[2] = d.ty / (H * 0.5f); u.fog[3] = GRASS_G * 0.25f - 1.0f;   // the scope's cold-air fade is murk's, scaled to the map, and no PSX snap in the glass
-        const std::vector<Light>& L = f.lights[which]; for (size_t i = 0; i < L.size() && i < 8; i++) { memcpy(u.lp[i], &L[i].rel, 12); u.lp[i][3] = L[i].radius; memcpy(u.lc[i], &L[i].col, 12); } memcpy(dst, &u, sizeof u);
+        const std::vector<Light>& L = f.lights[which]; for (size_t i = 0; i < L.size() && i < 8; i++) { memcpy(u.lp[i], &L[i].rel, 12); u.lp[i][3] = L[i].radius; memcpy(u.lc[i], &L[i].col, 12); } u.lc[0][3] = d.thermal ? 0 : f.storm; /* a spare slot */ memcpy(dst, &u, sizeof u);
     }
 
     void scenePass(VkCommandBuffer c, const FrameDesc& f, int which, Img& col, Img& dep, int w, int h, u32& instAt, VkDeviceSize& dynAt) {

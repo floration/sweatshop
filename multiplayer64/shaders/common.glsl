@@ -69,11 +69,25 @@ vec3 skyCol(vec3 d) {
     }
     vec3 hor = vec3(0.455, 0.458, 0.440), zen = vec3(0.225, 0.232, 0.235), low = vec3(0.300, 0.302, 0.288);
     if (frost()) { hor = vec3(0.66, 0.75, 0.87); zen = vec3(0.45, 0.58, 0.80); low = vec3(0.55, 0.66, 0.82); }
+    float st = v.lc[0].w;   // murk's sudden death: the storm, 0..1
+    if (st > 0.0) { hor = mix(hor, vec3(0.200, 0.215, 0.225), st); zen = mix(zen, vec3(0.040, 0.045, 0.062), st); low = mix(low, vec3(0.120, 0.125, 0.130), st); }
     vec3 c = h > 0.0 ? mix(hor, zen, smoothstep(0.02, 0.75, h)) : mix(hor, low, smoothstep(0.0, 0.5, -h));
     if (h > 0.03) {
         vec2 q = d.xz / (h + 0.22) * 2.2 + vec2(v.cam.w*0.012, v.cam.w*0.007);
         float n = vnoise(q, 256, 91)*0.6 + vnoise(q*2.3, 256, 92)*0.3 + vnoise(q*5.1, 256, 93)*0.15;
-        c += (n - 0.52) * 0.15 * smoothstep(0.03, 0.4, h);
+        c += (n - 0.52) * 0.15 * smoothstep(0.03, 0.4, h) * (1.0 - 0.7*st);
+        if (st > 0.0) {   // torn black clouds racing over, boiling as they go, with sheet lightning going off inside them
+            float t = v.cam.w, up = smoothstep(0.03, 0.28, h); vec2 s = d.xz / (h + 0.16) * 1.6 + t*vec2(0.34, 0.19);
+            float a = vnoise(s, 256, 94), b = vnoise(s*2.1 + vec2(a, -a)*2.6 - t*vec2(0.25, -0.31), 256, 95), m = a*0.5 + b*0.35 + vnoise(s*4.9 + b*2.2, 256, 96)*0.22;
+            c *= mix(1.0, 0.22 + 1.75*smoothstep(0.28, 0.80, m), st*up);
+            for (int k = 0; k < 2; k++) {
+                float T = t*(1.9 + float(k)*1.3) + float(k)*0.37; int id = int(floor(T)); float f = fract(T);
+                if (hash(ivec3(id, k, 77)) < 0.45) continue;
+                vec3 L = normalize(vec3(hash(ivec3(id, k, 78)) - 0.5, 0.10 + 0.35*hash(ivec3(id, k, 79)), hash(ivec3(id, k, 80)) - 0.5));
+                float pulse = exp(-f*7.0) + 0.6*exp(-abs(f - 0.28)*22.0);   // a flash, and a flicker after it
+                c += st * up * pulse * pow(max(dot(d, L), 0.0), 9.0) * vec3(0.50, 0.55, 0.85) * (0.15 + 1.1*m);
+            }
+        }
     }
     c += v.env.y * vec3(0.50, 0.53, 0.66) * (0.55 + 0.45*smoothstep(-0.2, 0.6, h));
     return c;
@@ -91,4 +105,4 @@ vec3 lights(vec3 rel, vec3 n) {
     for (int i = 0; i < 8; i++) { if (v.lp[i].w <= 0.0) break; vec3 d = v.lp[i].xyz - rel; float l = length(d); float a = max(0.0, 1.0 - l/v.lp[i].w); s += v.lc[i].rgb * a*a * (0.35 + 0.65*max(0.0, dot(n, d/max(l,1e-3)))); }
     return s;
 }
-float daylight(vec3 n) { return (0.66 + 0.34*n.y + 0.34*dot(n, vec3(-0.52, 0.45, -0.72))) * (1.0 + v.env.y*(0.8 + 0.8*max(n.y, 0.0))); }
+float daylight(vec3 n) { return (0.66 + 0.34*n.y + 0.34*dot(n, vec3(-0.52, 0.45, -0.72))) * (1.0 - 0.30*v.lc[0].w) * (1.0 +v.env.y*(0.8 + 0.8*max(n.y, 0.0))); }

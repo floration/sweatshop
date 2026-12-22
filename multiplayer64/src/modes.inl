@@ -218,6 +218,7 @@ void skiBot(int i, float dt) {
     float best = want, bs = -1e9f; for (int k = 0; k < 7; k++) { float a = want + (k - 3) * .22f, sc = -fabsf((float)(k - 3)) * .2f; vec3 hd = V(sinf(a), 0, -cosf(a));
         for (float dd = 4; dd < 26; dd += 2.5f) { vec3 q = canon(p.pos + hd * dd); bool hit = false; world.nearby(q, 3, [&](const Prop& o) { if (o.shape == 6 || !o.shape) return; vec3 e = delta(q, o.pos); if (e.x * e.x + e.z * e.z < (o.r + 1.1f) * (o.r + 1.1f)) hit = true; }); if (hit) { sc -= (30 - dd) * .3f; break; } }
         if (sc > bs) { bs = sc; best = a; } }
+    { float dg = ballDodge(i); if (dg != 0) { best = PI - dg * .9f; bs = 0; } }   // a giant snowball right behind: get out from in front of it (downhill is yaw pi; less than pi leans toward +x)
     float carve = clampf(wrapAngle(best - p.skiYaw) * 2.5f, -1, 1); bool tuck = bs > -1 && len(p.vel) < 36, brake = bs < -4 && len(p.vel) > 18;
     // the rifle: find someone, lead them, fire when the crosshair settles
     static const float E0[3] = { .05f, .032f, .02f }, REACT[3] = { 1.4f, .9f, .55f };
@@ -295,7 +296,7 @@ void addRail(int i, vec3 a, vec3 d, float L) {
     vec3 e = a + d * L; for (int k = 0; k < 14; k++) { Part q = {}; q.p = e; q.v = V(rnd(-1, 1), rnd(-1, 1), rnd(-1, 1)) * rnd(2, 8); q.life = rnd(.2f, .6f); q.size = .05f; q.grav = 0; q.col = V(.6f, 1.0f, 1.6f); q.add = 1; q.a = 1; q.heat = 1; parts.push_back(q); }
 }
 void fireRail(int i) {
-    Player& p = pl[i]; if (holdFire(i) || !p.alive || phase || p.railT > 0) return; p.railT = T(T_P_RELOAD); vec3 a = p.pos, d = norm(-p.ori.z); int who; float L = railTrace(a, d, T(T_P_RANGE), i, who);
+    Player& p = pl[i]; if (holdFire(i) || !p.alive || phase || p.railT > 0) return; p.railT = railReload(); vec3 a = p.pos, d = norm(-p.ori.z); int who; float L = railTrace(a, d, T(T_P_RANGE), i, who);
     addRail(i, a, d, L); Msg m; m.w8(E_RAIL); m.w8(i); m.wv(a); m.wv(d); m.wf(L); emitEvent(m, -1); if (i == me) { shake = tmax(shake, .35f); statShots++; }
     if (who >= 0) { if (role == R_CLIENT) { Msg h; h.w8(E_HIT); h.w8(who); h.w8(C_RAIL); h.wv(d); h.wf(L); h.w16(roundNo); emitEvent(h, -1); } else hostKill(who, i, C_RAIL, d, L); }
 }
@@ -316,7 +317,7 @@ void cubeBot(int i, float dt) {
         Player& q = pl[b.target]; vec3 d = dlt(q.pos, p.pos); float L = len(d); vec3 dn = d * (1 / tmax(L, .01f)); b.onT += dt; float k = expf(-dt / (2.4f * T(T_BOTREACT))); b.offY *= k; b.offP *= k;
         want = norm(dn + p.ori.x * b.offY + p.ori.y * b.offP);
         fwd = L > 28 ? 1.0f : L < 12 ? -.6f : .2f; if (b.strafeT <= 0) { b.strafe = rnd() < .5f ? -1.0f : 1.0f; b.strafeT = rnd(.6f, 1.8f); b.scanDir = rnd(-1, 1); } side = b.strafe; up = b.scanDir;
-        int w; float t = railTrace(p.pos, f, L + 2, i, w); if (w == b.target && b.onT > REACT[skill] * T(T_BOTREACT) && p.railT <= 0 && rnd() < dt * 2.2f) fire = true; (void)t;   // and even lined up they hesitate
+        int w; float t = railTrace(p.pos, f, L + 2, i, w); if (w == b.target && b.onT > REACT[skill] * T(T_BOTREACT) * (sudden() ? .3f : 1.0f) && p.railT <= 0 && rnd() < dt * (sudden() ? 6.0f : 2.2f)) fire = true; (void)t;   // and even lined up they hesitate
         if (L > 40 && p.boostCd <= 0 && rnd() < dt) boost = true;
     } else { vec3 g = dlt(b.goal, p.pos); if (len(g) < 6 || b.modeT <= 0) { b.goal = V(rnd() * cubeL, rnd() * cubeL, rnd() * cubeL); b.modeT = rnd(4, 9); } b.modeT -= dt; want = norm(g); fwd = .8f; }
     for (size_t k = 0; k < orbs.size(); k++) { vec3 d = dlt(orbs[k].c, p.pos); float t = dot(d, f); if (t > 0 && t < orbs[k].r + 9) { vec3 off = d - f * t; if (len(off) < orbs[k].r + 2) { up = dot(off, p.ori.y) > 0 ? -1.0f : 1.0f; fwd = tmin(fwd, .3f); } } }
@@ -337,6 +338,7 @@ void moonGenerate(u32 seed) {
     for (int k = 0; k < extra * 40 && (int)orbs.size() < n + extra; k++) {   // and stepping stones between them, big and small
         Orb o; o.c = V(rnd01(r) * L, rnd01(r) * L, rnd01(r) * L); o.r = R * (.55f + rnd01(r) * 1.1f); o.yaw = rnd01(r) * 2 * PI; o.mesh = M_MOON; o.tint = TINT[rnd32(r) % 6]; bool ok = o.r * 2 + 4 < L;
         for (size_t j = 0; j < orbs.size() && ok; j++) if (len(dlt(orbs[j].c, o.c)) < orbs[j].r + o.r + T(T_O_REACH) * 2 + 14) ok = false; if (ok) orbs.push_back(o); }
+    moonR0.clear(); for (size_t j = 0; j < orbs.size(); j++) moonR0.push_back(orbs[j].r);
 }
 vec3 moonSpawn(int self) {   // standing on your own moon, somewhere round it
     int k = moonHomes > 0 ? slotOf(self) % moonHomes : 0; if (orbs.empty()) return V(cubeL * .5f, cubeL * .5f, cubeL * .5f);
@@ -407,7 +409,7 @@ void moonMove(int i, float fwd, float side, bool jet, bool sprint, float dt) {
     p.pos = can(p.pos); p.kickAnim = tmax(0.0f, p.kickAnim - dt * 3);
 }
 void moonThrow(int i) {
-    Player& p = pl[i]; if (holdFire(i) || !p.alive || phase || now < p.nextFire) return; p.nextFire = now + T(T_O_RATE); p.kickAnim = 1;
+    Player& p = pl[i]; if (holdFire(i) || !p.alive || phase || now < p.nextFire) return; p.nextFire = now + moonRate(); p.kickAnim = 1;
     vec3 d = norm(-p.ori.z), a = can(eye(p) + d * .45f + p.ori.x * .14f - p.upV * .06f), v = d * T(T_O_KSPEED) + p.vel * .4f;
     addKnife(i, a, v); Msg m; m.w8(E_KNIFE); m.w8(i); m.wv(a); m.wv(v); m.w16(roundNo); emitEvent(m, -1); if (i == me) statShots++;
 }
@@ -490,7 +492,7 @@ void towerGenerate(u32 seed) {
     float gap = T(T_T_GAP) * spread, hw = T(T_T_SIZE); towerR = tmin(tmax(gap * towerN / (2 * PI), gap * .7f), 150.0f); towerC = V(256, 0, 256);
     float hi = -1e9f, lo[MAXP]; for (int k = 0; k < towerN; k++) { float a = 2 * PI * k / towerN; vec3 c = towerC + V(cosf(a), 0, sinf(a)) * towerR; lo[k] = 1e9f;
         for (int s = 0; s < 9; s++) { float h = world.height(c.x + ((s % 3) - 1) * hw, c.z + ((s / 3) - 1) * hw); hi = tmax(hi, h); lo[k] = tmin(lo[k], h); } }
-    towerTop = hi + T(T_T_HEIGHT);
+    towerTop = hi + T(T_T_HEIGHT); for (int k = 0; k < towerN; k++) { towerBase[k] = lo[k] - 3; towerLava[k] = lo[k]; }
     for (int k = 0; k < towerN; k++) { float a = 2 * PI * k / towerN; vec3 c = towerC + V(cosf(a), 0, sinf(a)) * towerR;
         Prop q = {}; q.mesh = M_TOWER; q.shape = 3; q.pos = V(c.x, lo[k] - 3, c.z); q.yaw = a; q.scale = 1; q.half = V(hw, (towerTop - q.pos.y) * .5f, hw); q.bound = q.half.y * 1.3f; world.addProp(q); }
 }
@@ -506,7 +508,7 @@ void towerAirJump(int i, const Cmd& c) {
     for (int k = 0; k < 12; k++) { Part q = {}; float a = k * PI / 6; q.p = p.pos + V(cosf(a) * .2f, .05f, sinf(a) * .2f); q.v = V(cosf(a) * 2.2f, rnd(-.6f, .2f), sinf(a) * 2.2f); q.life = rnd(.3f, .55f); q.size = .14f; q.grow = 1.2f; q.grav = 0; q.col = V(.95f, .55f, .25f); q.a = .35f; q.heat = .6f; parts.push_back(q); }
 }
 void towerLocal(int i, const Cmd& c, float dt) {
-    Player& p = pl[i]; Cmd cc = c; cc.hook = cc.reel = cc.scope = cc.reload = false; cc.weapon = W_RIFLE; towerAirJump(i, cc); move(i, cc, dt); p.scoped = p.aiming = false;
+    Player& p = pl[i]; Cmd cc = c; cc.hook = cc.reel = cc.scope = cc.reload = false; cc.weapon = W_RIFLE; towerAirJump(i, cc); move(i, cc, dt); towerJet(i, cc, dt); p.scoped = p.aiming = false;
     if (c.fire && now >= p.nextFire) fireGren(i);
 }
 void addGren(int i, vec3 a, vec3 v, int kind = -1) {
@@ -529,10 +531,11 @@ void fireRocket(int i) {
 }
 // skiibal: rockets blow trees, rocks and ice crystals apart. The prop stays in the list (ids are shared over the net) but stops being drawn or hit.
 static bool smashable(int mesh) { return (mesh >= M_TREE0 && mesh <= M_TREE2) || mesh == M_ROCK0 || mesh == M_ROCK1 || mesh == M_CRYSTAL; }
-void smashProp(int id) {
+void smashProp(int id, bool quiet = false) {   // quiet: too far off to bother with the splinters
     if (id < 0 || id >= (int)world.props.size()) return; Prop& q = world.props[id]; if (!smashable(q.mesh)) return;
     bool tree = q.mesh <= M_TREE2 && q.mesh >= M_TREE0, ice = q.mesh == M_CRYSTAL; float s = q.scale; vec3 base = q.pos;
     q.mesh = 255; q.shape = 0;   // gone: not drawn, nothing to hit, nothing to stand on
+    if (quiet) return;
     sound(tree ? S_THUD : S_STONE, base, 1.0f, 30, tree ? .7f : .9f);
     if (tree) {   // a tree comes apart into tumbling branches and clumps of the snow it was holding
         for (int k = 0; k < 16; k++) { Part p = {}; p.p = base + V(rnd(-.5f, .5f) * s, rnd(1.0f, 6.5f) * s, rnd(-.5f, .5f) * s); p.v = V(rnd(-7, 7), rnd(3, 11), rnd(-7, 7)); p.life = rnd(1.6f, 2.8f); p.size = rnd(.35f, .8f) * s; p.grav = 9.81f; p.chunky = true; p.a = 1; p.heat = .2f; p.kind = 1; p.rot = rnd(0, 2 * PI); p.rotV = rnd(-9, 9);
@@ -596,10 +599,11 @@ void towerBot(int i, float dt) {
     vec3 home = towerSpawn(i), off = delta(home, p.pos); float hd = sqrtf(off.x * off.x + off.z * off.z), lim = tmax(.4f, T(T_T_SIZE) - 1.2f);
     if (b.strafeT <= 0) { b.strafeT = rnd(.4f, 1.4f); b.strafe = rnd() < .4f ? 0.0f : (rnd() < .5f ? -1.0f : 1.0f); }
     vec3 want = hd > lim * .5f ? off * (1 / tmax(hd, .01f)) : V(cosf(c.yaw), 0, sinf(c.yaw)) * (b.strafe * .7f);   // back to the middle, or sidestep
+    towerSave(i, c, want, dt);
     vec3 f = dirFrom(c.yaw, 0), r = V(cosf(c.yaw), 0, sinf(c.yaw)); c.fwd = dot(want, f); c.side = dot(want, r);
     if (p.grounded && rnd() < dt * .15f) c.jump = true;
     if (!p.grounded && !p.airJumped && p.vel.y < 0 && rnd() < dt * .8f) c.jump = true;   // and sometimes the second one
-    towerAirJump(i, c); move(i, c, dt); if (fire) { fireGren(i); b.onT = REACT[skill] * .5f; b.offY += rnd(-1, 1) * E0[skill] * T(T_BOTAIM) * .7f; b.offP += rnd(-1, 1) * E0[skill] * T(T_BOTAIM) * .7f; }
+    towerAirJump(i, c); move(i, c, dt); towerJet(i, c, dt); if (fire) { fireGren(i); b.onT = REACT[skill] * .5f; b.offY += rnd(-1, 1) * E0[skill] * T(T_BOTAIM) * .7f; b.offP += rnd(-1, 1) * E0[skill] * T(T_BOTAIM) * .7f; }
 }
 
 // ---------------------------------------------------------------- freight: a cargo train looping the whole map through the desert, and baseball bats
@@ -621,13 +625,13 @@ void trainGenerate(u32 seed) {
         for (int s = -1; s <= 1; s += 2) { Prop g = q; g.mesh = 255; g.pos.z += s * RL; world.addProp(g); } };
     for (int k = 0; k < NC; k++) {
         float zc = trainZ0 + k * L + L * .5f; int t = ty[k]; float top = carTop(t);
-        box(M_CAR_FLAT + t, V(TRAIN_X, 0, zc), V(1.55f, top * .5f, L * .5f));   // the car itself: one box you stand on (the tank is a catwalk at its top)
+        box(M_CAR_FLAT + t, V(TRAIN_X, 0, zc), V(TRAIN_HW, top * .5f, L * .5f));   // the car itself: one box you stand on (the tank is a catwalk at its top)
         if (t == CAR_GOND) {   // an open wagon: low walls you can stand on, a floor you can fight in
-            box(255, V(TRAIN_X - 1.47f, 0, zc), V(.08f, 1.3f, 7.6f)); box(255, V(TRAIN_X + 1.47f, 0, zc), V(.08f, 1.3f, 7.6f));
-            box(255, V(TRAIN_X, 0, zc - 7.52f), V(1.55f, 1.3f, .08f)); box(255, V(TRAIN_X, 0, zc + 7.52f), V(1.55f, 1.3f, .08f)); }
+            box(255, V(TRAIN_X - TRAIN_HW + .08f, 0, zc), V(.08f, 1.3f, 7.6f)); box(255, V(TRAIN_X + TRAIN_HW - .08f, 0, zc), V(.08f, 1.3f, 7.6f));
+            box(255, V(TRAIN_X, 0, zc - 7.52f), V(TRAIN_HW, 1.3f, .08f)); box(255, V(TRAIN_X, 0, zc + 7.52f), V(TRAIN_HW, 1.3f, .08f)); }
         if (t == CAR_FLAT || t == CAR_GOND) {   // crates: steps up to the tall cars either side, and cover in between
-            for (int s = -1; s <= 1; s += 2) { int kn = (k + s + NC) % NC; int nb = ty[kn]; if (carTop(nb) > 3) box(M_CRATE, V(TRAIN_X + (rnd01(r) - .5f) * 1.1f, 1.3f, zc + s * 6.0f), V(.65f, .65f, .65f)); }
-            int extra = t == CAR_FLAT ? (int)(rnd01(r) * 3) : 0; for (int e = 0; e < extra; e++) box(M_CRATE, V(TRAIN_X + (rnd01(r) - .5f) * 1.4f, 1.3f, zc + (rnd01(r) - .5f) * 6), V(.65f, .65f, .65f));
+            for (int s = -1; s <= 1; s += 2) { int kn = (k + s + NC) % NC; int nb = ty[kn]; if (carTop(nb) > 3) box(M_CRATE, V(TRAIN_X + (rnd01(r) - .5f) * 2.0f, 1.3f, zc + s * 6.0f), V(.65f, .65f, .65f)); }
+            int extra = t == CAR_FLAT ? (int)(rnd01(r) * 3) : 0; for (int e = 0; e < extra; e++) box(M_CRATE, V(TRAIN_X + (rnd01(r) - .5f) * 2.3f, 1.3f, zc + (rnd01(r) - .5f) * 6), V(.65f, .65f, .65f));
         }
     }
 }
@@ -636,7 +640,7 @@ vec3 trainSpawn(int self) {
     for (int k = 0; k < 16; k++) { vec3 p = canon(V(TRAIN_X, 30, trainZ0 + 2 + fmodf(z - trainZ0 - 2 + k * 1.7f, span))); p.y = world.floorAt(p); vec3 q = p + V(0, .1f, 0); world.collide(q, .4f); if (p.y > 1 && len(delta(q, p + V(0, .1f, 0))) < .01f) return p; }
     vec3 p = canon(V(TRAIN_X, 30, z)); p.y = world.floorAt(p); return p;
 }
-void trainWind(int i, float dt) { Player& p = pl[i]; if (!p.grounded && !p.hooked) p.vel.z += T(T_R_WIND) * dt; }   // in the air the slipstream pushes you toward the back (not while you're on the line)
+void trainWind(int i, float dt) { Player& p = pl[i]; if (!p.grounded && !p.hooked) p.vel.z += T(T_R_WIND) * dt; if (!p.hooked) p.vel.x += gustX() * dt; /* sudden death's crosswind: a drift underfoot, a real shove in the air */ }   // in the air the slipstream pushes you toward the back (not while you're on the line)
 // The bat: a short wide arc in front of you. Everyone it catches is thrown along the swing and up; the victim's own machine moves them.
 void batFx(int j) {
     vec3 at = pl[j].pos + V(0, 1.2f, 0); sound(S_THUD, at, 1.1f, 16, 1.25f); sound(S_FLESH, at, .8f, 14, .8f); if (j == me) shake = tmax(shake, .8f);
@@ -652,7 +656,7 @@ void batSwing(int i) {
     vec3 e = eye(p), f = dirFrom(p.yaw, clampf(p.pitch, -.7f, .7f)), fh = dirFrom(p.yaw, 0); int vs[MAXP], n = 0; vec3 im[MAXP];
     for (int j = 0; j < MAXP; j++) { if (j == i || !pl[j].used || !pl[j].alive) continue; vec3 c = pl[j].pos + V(0, .95f, 0), d = dlt(c, e); float L = len(d); if (L > T(T_R_REACH) + .35f) continue;
         float cs = dot(d * (1 / tmax(L, .01f)), f); if (cs < .45f && L > .8f) continue; if (!world.sees(e, e + d)) continue;   /* e + d: across the ring's seam that's the near copy of them */
-        vec3 dh = V(d.x, 0, d.z); float dl = len(dh); vec3 dir = norm((dl > .05f ? dh * (1 / dl) : fh) * .5f + fh * .5f), imp = dir * T(T_R_PUSH) + V(0, T(T_R_LIFT), 0);
+        vec3 dh = V(d.x, 0, d.z); float dl = len(dh); vec3 dir = norm((dl > .05f ? dh * (1 / dl) : fh) * .5f + fh * .5f), imp = dir * (T(T_R_PUSH) * batPower()) + V(0, T(T_R_LIFT) * (sudden() ? 1.3f : 1.0f), 0);
         vs[n] = j; im[n] = imp; n++; batFx(j); if (mine(j)) batHit(j, imp, i); }
     Msg m; m.w8(E_BAT); m.w8(i); m.w8(n); for (int q = 0; q < n; q++) { m.w8(vs[q]); m.wv(im[q]); } m.w16(roundNo); emitEvent(m, -1);
     if (i == me && n) { hitMark = 1; shake = tmax(shake, .4f); }
@@ -666,12 +670,12 @@ void trainBot(int i, float dt) {
     static const float REACT[3] = { .9f, .6f, .35f };
     if (b.senseT <= 0) { b.senseT = .4f + .01f * i; int tg = -1; float bd = 1e9f; for (int j = 0; j < MAXP; j++) { if (j == i || !pl[j].used || !pl[j].alive) continue; float L = len(dlt(pl[j].pos, p.pos)) + rnd(0, 8); if (L < bd) { bd = L; tg = j; } } if (tg != b.target) { b.target = tg; b.onT = 0; } }
     bool have = b.target >= 0 && pl[b.target].alive; vec3 goal = have ? pl[b.target].pos : p.pos + V(0, 0, -10), d = dlt(goal, p.pos); float L = sqrtf(d.x * d.x + d.z * d.z);
-    float ax = clampf(goal.x, TRAIN_X - 1.0f, TRAIN_X + 1.0f) - p.pos.x; float wy = yawOf(V(ax, 0, d.z)), wp = have ? pitchOf(dlt(pl[b.target].pos + V(0, 1, 0), eye(p))) : 0;   // never chase anyone off the side
-    bool overSide = fabsf(p.pos.x - TRAIN_X) > 1.25f;
+    float ax = clampf(goal.x, TRAIN_X - TRAIN_HW + .55f, TRAIN_X + TRAIN_HW - .55f) - p.pos.x; float wy = yawOf(V(ax, 0, d.z)), wp = have ? pitchOf(dlt(pl[b.target].pos + V(0, 1, 0), eye(p))) : 0;   // never chase anyone off the side
+    bool overSide = fabsf(p.pos.x - TRAIN_X) > TRAIN_HW - .3f;
     if (!p.grounded && overSide) wy = yawOf(V(TRAIN_X - p.pos.x, 0, 0));   // knocked over the side: try to get back
     float mt = 5 * dt; Cmd c; memset(&c, 0, sizeof c); c.yaw = wrapAngle(p.yaw + clampf(wrapAngle(wy - p.yaw), -mt, mt)); c.pitch = clampf(p.pitch + clampf(wp - p.pitch, -mt, mt), -1.2f, 1.2f); c.weapon = W_RIFLE;
     if (b.strafeT <= 0) { b.strafeT = rnd(.5f, 1.5f); b.strafe = rnd() < .5f ? 0.0f : (rnd() < .5f ? -.5f : .5f); }
-    c.fwd = L > 1.5f || !have ? 1.0f : .2f; c.side = fabsf(p.pos.x - TRAIN_X) < .8f ? b.strafe : 0; c.sprint = L > 6;
+    c.fwd = L > 1.5f || !have ? 1.0f : .2f; c.side = fabsf(p.pos.x - TRAIN_X) < TRAIN_HW - .75f ? b.strafe : 0; c.sprint = L > 6;
     // climbing: look down the train the way we're heading for the next step up
     static float cTop[MAXP], cT[MAXP]; float hd = d.z >= 0 ? 1.0f : -1.0f, stepTop = -1, edge = 99;
     for (float s = .5f; s <= 10; s += .5f) { float fq = world.floorAt(canon(V(TRAIN_X, p.pos.y + 8, p.pos.z + hd * s))); if (fq > p.pos.y + .45f) { stepTop = fq; edge = s; break; } }
@@ -712,6 +716,7 @@ void trainStep(float dt) {
 vec3 balloonPos(const Balloon& b) const {
     float t = playT; vec3 p = b.p + V(sinf(t * .6f + b.ph * 2) * .15f, sinf(t * .9f + b.ph) * .25f, cosf(t * .5f + b.ph * 3) * .15f);
     if (b.kind == BAL_GOLD) p = p + V(cosf(t * .12f + b.ph) * 12, sinf(t * .4f) * 1.5f, sinf(t * .12f + b.ph) * 12);   // the gold one drifts round in a circle over the top of the cloud
+    p.y += balloonRise();   // sudden death: they've come loose and they're getting away
     return canon(p);
 }
 int lotLeft() const { int n = 0; for (size_t i = 0; i < balloons.size(); i++) n += balloons[i].alive; return n; }
@@ -740,7 +745,7 @@ void lotGenerate(u32 seed) {
 }
 vec3 lotSpawn(int self) { int n = usedCount(), k = slotOf(self); float rr = tmax(2.6f, n * .5f), a = 2 * PI * k / n; return canon(V(LOT_C + cosf(a) * rr, 0, LOT_C + sinf(a) * rr)); }   // everyone in a ring, close
 void popBalloon(int id, int by) {
-    Balloon& b = balloons[id]; if (!b.alive) return; b.alive = false; int pts = BAL_PTS[b.kind]; if (by >= 0 && by < MAXP) pl[by].pts += pts;
+    Balloon& b = balloons[id]; if (!b.alive) return; b.alive = false; int pts = BAL_PTS[b.kind] * (sudden() ? 2 : 1); if (by >= 0 && by < MAXP) pl[by].pts += pts;
     vec3 at = balloonPos(b); static const vec3 COL[4] = { { .9f, .9f, .9f }, { .85f, .06f, .05f }, { 0, .7f, .65f }, { 1, .75f, .2f } }; vec3 c = COL[b.kind];
     sound(S_POP, at, b.kind == BAL_GOLD ? 1.6f : 1.0f, 30, rnd(.9f, 1.15f)); if (b.kind == BAL_GOLD) sound(S_CHING, at, 1.4f, 60);
     for (int k = 0; k < 12; k++) { Part q = {}; q.p = at + V(rnd(-.25f, .25f), rnd(-.25f, .25f), rnd(-.25f, .25f)); q.v = V(rnd(-3, 3), rnd(-1, 3), rnd(-3, 3)); q.life = rnd(.8f, 1.6f); q.size = rnd(.03f, .06f); q.grav = 4; q.col = c * rnd(.7f, 1); q.a = 1; q.heat = .2f; q.chunky = true; parts.push_back(q); }   // scraps of latex
@@ -754,7 +759,7 @@ void addKnife(int i, vec3 a, vec3 v) { Knife k = { a, v, i, 0, 0, true }; if (kn
 void lotBullet(int owner, vec3 a, vec3 b) {
     vec3 st = b - a; float sl = dot(st, st), reach = sqrtf(sl) + 14; if (rstate != RS_PLAY || sl < 1e-9f) return;
     int ids[24], n = 0;   // 24: what fits in one network event
-    for (size_t j = 0; j < balloons.size() && n < 24; j++) { const Balloon& q = balloons[j]; if (!q.alive) continue; vec3 c = delta(q.p, a); if (dot(c, c) > reach * reach) continue;   // a cheap look first: 14 covers the gold one's circle
+    for (size_t j = 0; j < balloons.size() && n < 24; j++) { const Balloon& q = balloons[j]; if (!q.alive) continue; vec3 c = delta(q.p, a); c.y += balloonRise(); if (dot(c, c) > reach * reach) continue;   // a cheap look first: 14 covers the gold one's circle
         c = delta(balloonPos(q), a); float t = clampf(dot(c, st) / sl, 0, 1); vec3 e = c - st * t; float R = q.kind == BAL_GOLD ? .62f : .46f; if (dot(e, e) < R * R) ids[n++] = (int)j; }
     if (!n) return;
     for (int j = 0; j < n; j++) popBalloon(ids[j], owner);

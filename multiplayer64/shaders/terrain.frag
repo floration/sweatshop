@@ -40,10 +40,10 @@ void main() {
         vec3 sand = mix(vec3(0.60, 0.38, 0.21), vec3(0.80, 0.56, 0.33), b1*0.6 + b2*0.4) * (0.86 + 0.22*grain);
         sand = mix(sand, vec3(0.47, 0.29, 0.16), smoothstep(0.62, 0.76, b2*0.7 + b3*0.3)*0.6);           // darker hardpan
         sand = mix(sand, vec3(0.88, 0.66, 0.42), smoothstep(0.70, 0.85, b1*0.5 + b3*0.5)*0.4);           // pale drifts
-        float bal = 1.0 - smoothstep(2.1, 2.9, dx + (b3 - 0.5)*0.6);
+        float bal = 1.0 - smoothstep(2.7, 3.5, dx + (b3 - 0.5)*0.6);
         vec3 c = mix(sand, vec3(0.36, 0.31, 0.27) * (0.7 + 0.5*grain), bal);                              // the ballast bed
-        float tz = fract(q.y / 0.64); if (dx < 1.3 && tz < 0.4) c = vec3(0.24, 0.16, 0.10) * (0.8 + 0.35*grain);   // sleepers, 800 to the loop so the scroll wraps cleanly
-        if (abs(dx - 0.72) < 0.045) c = vec3(0.58, 0.53, 0.50);                                          // the rails
+        float tz = fract(q.y / 0.64); if (dx < 1.65 && tz < 0.4) c = vec3(0.24, 0.16, 0.10) * (0.8 + 0.35*grain);   // sleepers, 800 to the loop so the scroll wraps cleanly
+        if (abs(dx - 0.93) < 0.05) c = vec3(0.58, 0.53, 0.50);                                          // the rails
         c *= daylight(n) * vec3(1.08, 1.0, 0.92); c += c*lights(rel, n)*5.0;
         o = vec4(mix(c, skyCol(rel/d), fogAmt(rel, 1.0)), 1); return;
     }

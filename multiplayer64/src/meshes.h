@@ -361,5 +361,13 @@ struct MeshBuilder {
           mat(.80f, .80f, .80f, .3f); ball(V(-.165f, -.02f, -.06f), .065f, .075f, .135f);   // the thumb
           mat(.86f, .86f, .86f, .3f); cyl(V(0, -.005f, .08f), V(0, -.005f, .27f), .125f, .15f, 14); mat(.28f, .28f, .28f, .3f); cyl(V(0, -.005f, .125f), V(0, -.005f, .165f), .142f, .146f, 14); cyl(V(0, -.005f, .255f), V(0, -.005f, .285f), .158f, .158f, 14); mat(.05f, .05f, .05f, .3f); cyl(V(0, -.005f, .284f), V(0, -.005f, .288f), .13f, .13f, 12); }   // cuff, strap, hem, the hole
         end(M_GLOVE);
+        begin(M_SNOWBALL);   // skiibal's sudden death: a unit ball of packed snow, lumpy, with bits of the hill rolled up in it so you can see it turn
+        { r = 5151; const int NR = 12, NS = 20; float hh[NR + 1][NS]; for (int i = 0; i <= NR; i++) { float pole = rr(.95f, 1.05f); for (int j = 0; j < NS; j++) hh[i][j] = i == 0 || i == NR ? pole : rr(.92f, 1.08f); }
+          auto P = [&](int i, int j) { float t = PI * i / NR, a = 2 * PI * j / NS; return V(sinf(t) * cosf(a), cosf(t), sinf(t) * sinf(a)) * hh[i][j % NS]; };
+          for (int i = 0; i < NR; i++) for (int j = 0; j < NS; j++) { vec3 a = P(i, j), b = P(i, j + 1), c = P(i + 1, j + 1), d = P(i + 1, j), m = norm(a + b + c + d); float sh = rr(.70f, .92f), k = rr(0, 1);
+              if (k < .05f) mat(.30f, .24f, .18f, 0); else if (k < .20f) mat(sh * .72f, sh * .80f, sh * .95f, 0); else mat(sh * .96f, sh * .98f, sh, 0);   // dirt, blue ice, snow
+              if (i == 0) tri(a, c, d, m); else if (i == NR - 1) tri(a, b, c, m); else quad(a, b, c, d, m); }
+          for (int k = 0; k < 9; k++) { vec3 n = norm(V(rr(-1, 1), rr(-1, 1), rr(-1, 1))), s = norm(cross(n, V(.3f, 1, .2f))); mat(.22f, .15f, .09f, 0); cyl(n * .9f, n * 1.13f + s * rr(-.18f, .18f), .03f, .012f, 5); } }   // broken branches sticking out
+        end(M_SNOWBALL);
     }
 };

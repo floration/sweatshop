@@ -20,6 +20,19 @@ Run multiplayer64_prebuilt.exe (Windows 10/11, any GPU with Vulkan 1.3).
 
 THE GAMES
 ---------
+SUDDEN DEATH  30 seconds into a round (F1 panel: "sudden death after s") every game turns nasty. The words
+         flash up for two seconds, then the clock stays red:
+           MURK       a thunderstorm: ten times the lightning, three drones per player instead of one, driving
+                      rain, and a black sky tearing past with sheet lightning going off inside it
+           POTARK     the rail gun reloads 4x faster
+           SKIIBAL    giant snowballs roll and hop down the hill faster than anyone can ski, smashing trees and
+                      rocks and flattening skiers. A new one every 1.5 s; each rolls for 20 s, then falls apart
+           SPIRES     the ground shakes and the spires sink into the lava, some a little faster than others
+           FREIGHT    bats hit twice as hard, and a crosswind swings from side to side (it shoves you in the air)
+           POPLOT     every balloon is worth double, but they come loose and rise away
+           MOONS      the moons shrink to half size under your feet, and knives throw twice as fast
+           PUNCHBOWL  the gloves glow, and knockback is tripled
+         Capture the flag has no sudden death.
 MURK     The dark map of old: rainy wrapping hills with acid pools, lightning, drones and barbed wire.
          Bolt rifle with a thermal scope, a Glock 17 (17 rounds, about 4-5 shots a second; drawn as
          mindfuck-sp's 2D sprite baked from the G17 model, with its fire, lock-back, reload and draw frames),
@@ -45,8 +58,9 @@ SPIRES   Hell: a lava sea under orange-red fog, flames licking off it and embers
          The ring's size is random each round (the gap between towers is 1x to 2.4x the tuned gap),
          and the grenades fly fast and far enough to reach across it.
          Grenade launchers only: grenades go off on whatever they touch, and the blast throws people
-         who are just outside it. Fall off and you're out.
-FREIGHT  (the train is a ring: run off the back and you're on the front, and you see it go on forever) A short cargo train rolling through a dusty orange desert at 80 km/h: just 5 cars, open at
+         who are just outside it. Everyone has a jetpack (hold space in the air; about 2.4 s of fuel, which
+         refills in 1.6 s once you're standing on something), so falling off only kills you if you reach the lava.
+FREIGHT  (the train is a ring: run off the back and you're on the front, and you see it go on forever) A short cargo train rolling through a dusty orange desert at 80 km/h: just 5 cars, 4 m wide, open at
          both ends (flatcars, boxcars, tank cars, hoppers; no walled gondolas) at different heights,
          with crates as steps up to the tall ones. Baseball bats only: a swing throws whoever it
          catches along the swing and up, and in the air the slipstream pushes you toward the back.
@@ -139,7 +153,8 @@ FREIGHT  wasd move, shift run, space jump (again in the air to double jump), lef
          won't take it), and the slipstream doesn't push you while you're on the line. Bots jump and
          double-jump up onto taller cars, grapple up the ones too tall to jump, and hook back on if knocked off.
 POPLOT   wasd move, shift run, space jump, hold left to fire the SMG, r reload.
-SPIRES   wasd move, space jump (again in the air to double jump), shift ski, left fire (hold to keep firing).
+SPIRES   wasd move, space jump (again in the air to double jump, hold it in the air for the jetpack, wasd steers),
+         shift ski, left fire (hold to keep firing). The thin line under the crosshair is the jetpack's fuel.
 MOONS    mouse look, wasd walk round your moon, shift run, hold space jetpack (wasd steers it),
          left throw a knife (hold to keep throwing).
 PUNCHBOWL  wasd move, shift run, space dash the way you're pressing (on the ground or in the air; there's no
@@ -187,7 +202,7 @@ compiles the shaders with glslc from the Vulkan SDK if one is installed (the SPI
 so you don't need it), builds multiplayer64.exe and copies it to multiplayer64_prebuilt.exe.
 No libraries: Win32, winsock, waveOut and vulkan-1.dll loaded at runtime. The Vulkan headers are in vkheaders/.
 The engine is murk's (src/render.h, scene.h, game.h); src/modes.inl holds the rounds, POTARK and SKIIBAL,
-src/fist.inl is PUNCHBOWL, and src/tune.h is the debug panel's table.
+src/fist.inl is PUNCHBOWL, src/sudden.inl is sudden death (and spires' jetpacks), and src/tune.h is the debug panel's table.
 The HUD font is an LCD face in two weights (fonts/lcd_normal.ttf, fonts/lcd_bold.ttf; bold for headings), baked into
 src/font_lcd_normal.inc and src/font_lcd_bold.inc by build.bat and rasterised sharp at each size the first time it's used
 (delete that file to rebake it). The exe is linked in obj/ first, so a copy of the game left running

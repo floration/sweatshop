@@ -14,6 +14,11 @@ void main() {
     }
     if (glow && misc.y > 9.5) {   // lit from inside (street lantern heads): the vertex colour times misc.y - 9, barely touched by the fog
         o = vec4(mix(c.rgb*(misc.y - 9.0), skyCol(rel/d), fogAmt(rel, 1.6)), 1); return; }
+    if (misc.y < -4.5) {   // punchbowl's sudden death: a boxing glove lit up like a hot coal, pulsing, with a white-hot rim. -5 just starting, -6 full
+        float hot = clamp(-misc.y - 5.0, 0.0, 1.0), pu = 0.80 + 0.20*sin(v.cam.w*11.0 + misc.x); vec3 V_ = -rel/d, L = normalize(vec3(-0.52, 0.75, -0.42));
+        float rim = pow(1.0 - max(dot(N, V_), 0.0), 2.0), sp = pow(max(dot(reflect(-V_, N), L), 0.0), 40.0);
+        vec3 q = c.rgb * (0.55 + 0.45*max(dot(N, L), 0.0) + 0.20*N.y) + sp*0.9 + hot*pu*(c.rgb*0.85 + rim*vec3(1.6, 0.95, 0.35));
+        o = vec4(mix(q, skyCol(rel/d), fogAmt(rel, 1.0 + hot)), 1); return; }
     if (misc.y < -1.5) {   // glossy latex (balloons): -2 a party balloon, below -3 gold foil. A hot highlight, a rim, and the lamps caught in it
         float g = -misc.y - 2.0; vec3 V_ = -rel/d, L = normalize(vec3(-0.52, 0.75, -0.42)), R = reflect(-V_, N);
         float sp = pow(max(dot(R, L), 0.0), 40.0), rim = pow(1.0 - max(dot(N, V_), 0.0), 3.0), band = 0.5 + 0.5*sin(dot(R, vec3(7.0, 11.0, 5.0)) + v.cam.w*0.6);

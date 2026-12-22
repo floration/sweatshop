@@ -159,7 +159,7 @@ static const char* HOWTO[MODE_COUNT][2] = {
     { "wasd move  shift ski  space jump  c crouch  z prone  e grapple", "left fire  right scope  wheel zoom  r reload  1 2 q weapon" },
     { "mouse steer  wasd thrust  space / ctrl up and down  q e roll", "left rail gun  right zoom  shift boost. the cube loops on every side" },
     { "mouse aim  a d carve  w tuck  s brake  hold space to wind up a jump", "left fire the rocket launcher (hold to keep firing). trees and rocks are lethal" },
-    { "wasd move  space jump (again in the air)  left fire the grenade launcher", "grenades go off on whatever they touch. the blast throws you. don't fall" },
+    { "wasd move  space jump, hold it in the air for the jetpack  left fire the grenade launcher", "grenades go off on whatever they touch. the blast throws you. don't touch the lava" },
     { "wasd move  shift run  space jump (again in the air)  left swing the bat  e grapple", "knock them off the train. the ground is doing 80 km/h: hook it and it drags you off. crates are steps" },
     { "wasd move  shift run  space jump  hold left to fire the smg  r reload", "pop balloons: white 1, red 5, teal 10, the gold one 50. a bullet goes through as many as it meets" },
     { "wasd walk round your moon  shift run  hold space: jetpack (wasd steers it)  left throw knives", "near a moon it pulls you down onto it; out in space, space boosts you forward. one knife kills" },
@@ -384,7 +384,7 @@ static void hud(const Player& p, float scopeTan, bool spectating) {
         if (md == MODE_MURK && p.weapon == W_PISTOL && !F.scope) drawGlock(u, p, W, H);
         if (md == MODE_POTARK) {
             float r = 9.0f * k; Col c = C(.6f, .95f, 1, .85f); for (int a = 0; a < 24; a++) { float t = a * 2 * PI / 24; u.rect(floorf(cx + cosf(t) * r), floorf(cy + sinf(t) * r), 1, 1, c); } u.rect(cx, cy, 1, 1, c);
-            float rl = clampf(1 - p.railT / tmax(.05f, T(T_P_RELOAD)), 0, 1), bw = 50.0f * k; u.rect(cx - bw / 2, cy + 16 * k, bw, 2.0f * k, fade(ASH, .3f)); u.rect(cx - bw / 2, cy + 16 * k, bw * rl, 2.0f * k, rl >= 1 ? C(.6f, .95f, 1, 1) : BONE);
+            float rl = clampf(1 - p.railT / tmax(.02f, G.railReload()), 0, 1), bw = 50.0f * k; u.rect(cx - bw / 2, cy + 16 * k, bw, 2.0f * k, fade(ASH, .3f)); u.rect(cx - bw / 2, cy + 16 * k, bw * rl, 2.0f * k, rl >= 1 ? C(.6f, .95f, 1, 1) : BONE);
             float bl = clampf(1 - p.boostCd / tmax(.05f, T(T_P_BOOSTCD)), 0, 1); u.rect(cx - bw / 2, cy + 20 * k, bw, (float)k, fade(ASH, .3f)); u.rect(cx - bw / 2, cy + 20 * k, bw * bl, (float)k, bl >= 1 ? AMBER : fade(AMBER, .5f));
             u.textf(cx, H - 22 * k, fade(ASH, .8f), k, 1, "%.0f m/s   %.0f fps", len(p.vel), g_fps);
         } else {
@@ -400,7 +400,8 @@ static void hud(const Player& p, float scopeTan, bool spectating) {
             } else if (md == MODE_TOWER) {
                 float rl = clampf(1 - (p.nextFire - G.now) / tmax(.05f, T(T_T_RELOAD)), 0, 1), bw = 50.0f * k; u.rect(cx - bw / 2, cy + 16 * k, bw, 2.0f * k, fade(ASH, .3f)); u.rect(cx - bw / 2, cy + 16 * k, bw * rl, 2.0f * k, rl >= 1 ? AMBER : BONE);
                 u.textf(W - 14 * k, H - 36 * k, ASH, k, 2, "GRENADE LAUNCHER"); u.textf(cx, H - 22 * k, fade(ASH, .8f), k, 1, "%.0f u/s   %.0f fps", len(p.vel), g_fps);
-                float drop = p.pos.y - (G.towerTop - 9); if (drop < 7) u.textf(cx, cy + 24 * k, fmodf(g_menuT, .4f) < .2f ? LAMP : fade(LAMP, .4f), k, 1, "falling");
+                float fb = 50.0f * k; u.rect(cx - fb / 2, cy + 20 * k, fb, (float)k, fade(ASH, .3f)); u.rect(cx - fb / 2, cy + 20 * k, fb * clampf(p.fuel, 0, 1), (float)k, p.fuel < .25f ? (fmodf(g_menuT, .4f) < .2f ? LAMP : fade(LAMP, .5f)) : C(.55f, .85f, 1, 1));   // the jetpack's fuel
+                float drop = p.pos.y - G.world.height(p.pos.x, p.pos.z); if (!p.grounded && drop < 6) u.textf(cx, cy + 24 * k, fmodf(g_menuT, .4f) < .2f ? LAMP : fade(LAMP, .4f), k, 1, "lava");
             } else if (md == MODE_LOT) {
                 { int mg = WPN[W_MP5].mag; float ax = W - 14 * k, yy = H - 22 * k; for (int i = 0; i < mg; i++) u.rect(ax - (i + 1) * 3 * k, yy - 3 * k, 2.0f * k, 7.0f * k, i < p.ammo[W_MP5] ? BONE : fade(ASH, .25f));   /* the magazine, a tick a round */
                   u.textf(ax, yy - 14 * k, p.reloadT > 0 ? AMBER : ASH, k, 2, p.reloadT > 0 ? "reloading" : "SMG"); }
@@ -410,7 +411,7 @@ static void hud(const Player& p, float scopeTan, bool spectating) {
                     float sx = dot(r, v.r) / (z * v.tx), sy = dot(r, v.u) / (z * v.ty); float a = clampf(1.3f - q.age, 0, 1), px = floorf(cx + sx * cx), py = floorf(cy - sy * cy - q.age * 26 * k);
                     Col c = q.pts >= 50 ? C(1, .85f, .3f, a) : q.pts >= 10 ? C(.3f, 1, .95f, a) : q.pts >= 5 ? C(1, .35f, .3f, a) : C(1, 1, 1, a); u.textf(px, py, c, q.pts >= 50 ? 3 * k : q.pts >= 10 ? 2 * k : k, 1, "+%d", q.pts); } }
             } else if (md == MODE_MOON) {
-                float rl = clampf(1 - (p.nextFire - G.now) / tmax(.05f, T(T_O_RATE)), 0, 1), bw = 30.0f * k; u.rect(cx - bw / 2, cy + 14 * k, bw, (float)k, fade(ASH, .3f)); u.rect(cx - bw / 2, cy + 14 * k, bw * rl, (float)k, rl >= 1 ? AMBER : BONE);
+                float rl = clampf(1 - (p.nextFire - G.now) / tmax(.05f, G.moonRate()), 0, 1), bw = 30.0f * k; u.rect(cx - bw / 2, cy + 14 * k, bw, (float)k, fade(ASH, .3f)); u.rect(cx - bw / 2, cy + 14 * k, bw * rl, (float)k, rl >= 1 ? AMBER : BONE);
                 float fb = 70.0f * k, fx = cx - fb / 2, fy = H - 40 * k; u.rect(fx, fy, fb, 3.0f * k, fade(ASH, .3f)); u.rect(fx, fy, fb * clampf(p.fuel, 0, 1), 3.0f * k, p.fuel < .25f ? (fmodf(g_menuT, .4f) < .2f ? LAMP : fade(LAMP, .5f)) : C(.55f, .85f, 1, 1)); u.textf(cx, fy - 10 * k, fade(ASH, .8f), k, 1, "jetpack");
                 u.textf(W - 14 * k, H - 36 * k, ASH, k, 2, "THROWING KNIVES"); u.textf(cx, H - 22 * k, fade(ASH, .8f), k, 1, "%s   %.0f m/s   %.0f fps", p.grounded ? "on a moon" : p.home >= 0 ? "falling" : "adrift", len(p.vel), g_fps);
             } else if (md == MODE_FIST) {   // one thin line under the crosshair: full when the glove is home. Blocking puts brackets round the crosshair
@@ -421,7 +422,7 @@ static void hud(const Player& p, float scopeTan, bool spectating) {
             } else if (md == MODE_TRAIN) {
                 float rl = clampf(1 - (p.nextFire - G.now) / tmax(.05f, T(T_R_RATE)), 0, 1), bw = 40.0f * k; u.rect(cx - bw / 2, cy + 16 * k, bw, 2.0f * k, fade(ASH, .3f)); u.rect(cx - bw / 2, cy + 16 * k, bw * rl, 2.0f * k, rl >= 1 ? AMBER : BONE);
                 u.textf(W - 14 * k, H - 36 * k, ASH, k, 2, "BASEBALL BAT"); u.textf(cx, H - 22 * k, fade(ASH, .8f), k, 1, "80 km/h   %.0f fps", g_fps);
-                if (!p.grounded && fabsf(p.pos.x - TRAIN_X) > 1.6f) u.textf(cx, cy + 24 * k, fmodf(g_menuT, .4f) < .2f ? LAMP : fade(LAMP, .4f), k, 1, "over the side!");
+                if (!p.grounded && fabsf(p.pos.x - TRAIN_X) > TRAIN_HW + .05f) u.textf(cx, cy + 24 * k, fmodf(g_menuT, .4f) < .2f ? LAMP : fade(LAMP, .4f), k, 1, "over the side!");
             } else {
                 float x = 14.0f * k, yy = H - 22 * k; static const char* ST[3] = { "standing", "crouched", "prone" }; u.text(x, yy, p.skiing ? "skiing" : ST[p.stance], p.skiing ? BONE : ASH, k);
                 int mg = WPN[p.weapon].mag; float ax = W - 14 * k; for (int i = 0; i < mg; i++) { bool full = i < p.ammo[p.weapon]; u.rect(ax - (i + 1) * 5 * k, yy - 3 * k, 3.0f * k, (p.weapon == W_RIFLE ? 10.0f : 7.0f) * k, full ? BONE : fade(ASH, .25f)); } u.textf(ax, yy - 14 * k, p.reloadT > 0 ? AMBER : ASH, k, 2, p.reloadT > 0 ? "reloading" : "%s", WPN[p.weapon].name);
@@ -432,13 +433,13 @@ static void hud(const Player& p, float scopeTan, bool spectating) {
         if (G.hitMark > 0) { Col c = fade(LAMP, tmin(1.0f, G.hitMark * 2)); float mx = F.scope ? floorf(F.scopeX) : cx, my_ = F.scope ? floorf(F.scopeY) : cy; for (int i = 3; i < 7; i++) { u.rect(mx - i, my_ - i, 1, 1, c); u.rect(mx + i, my_ - i, 1, 1, c); u.rect(mx - i, my_ + i, 1, 1, c); u.rect(mx + i, my_ + i, 1, 1, c); } }
     }
     if (spectating && G.rstate == RS_PLAY) {
-        const Player& me = G.my(); static const char* HOW[C_COUNT] = { "", "", "the lightning found you", "the wire took you", "the acid took you", "a drone found you", "you fell", "", "you hit the mountain", "", "", "", "you fell off the train", "", "", "", "the tank landed on you" };
+        const Player& me = G.my(); static const char* HOW[C_COUNT] = { "", "", "the lightning found you", "the wire took you", "the acid took you", "a drone found you", "you fell", "", "you hit the mountain", "", "", "", "you fell off the train", "", "", "", "the tank landed on you", "a snowball flattened you", "the lava took you" };
         if (me.inRound && !me.alive) { if (G.killer >= 0 && G.killer < MAXP && G.killer != G.me) u.textf(cx, floorf(H * .18f), BONE, k, 1, "%s got you", G.pl[G.killer].name); else if (G.killCause >= C_LIGHTNING && G.killCause < C_COUNT && HOW[G.killCause][0]) u.textf(cx, floorf(H * .18f), BONE, k, 1, "%s", HOW[G.killCause]); }
         if (g_spec >= 0) u.textf(cx, H - 36 * k, ASH, k, 1, g_specFps ? "watching %s   click: someone else   F: third person" : "watching %s   click: someone else   mouse: look around   F: first person", G.pl[g_spec].name); else u.textf(cx, H - 36 * k, ASH, k, 1, G.ctf ? "respawning" : "out for this round");
     }
     if (G.hurt > 0 && p.alive && !spectating) { float a = G.hurt * .28f; u.rect(0, 0, W, H, C(.35f, .0f, .0f, a * .35f)); }
     // the kill feed
-    float y = 8.0f * k; for (size_t i = 0; i < G.feed.size(); i++) { Feed& f = G.feed[i]; float a = tmin(1.0f, 7 - f.age); bool who = f.weapon < C_LIGHTNING || f.weapon == C_RAIL || f.weapon >= C_KNIFE || ((f.weapon == C_GREN || f.weapon == C_ROCKET || f.weapon == C_TRAIN || f.weapon == C_ACID || f.weapon == C_LIGHTNING || f.weapon == C_DRONE) && strcmp(f.a, "?") && strcmp(f.a, f.b)); const char* how = CAUSE_NAME[f.weapon < C_COUNT ? f.weapon : 0]; char d[48]; if (f.weapon < C_LIGHTNING) snprintf(d, 48, "%s %.0fm", how, f.dist); else snprintf(d, 48, "%s", how); float x = W - 12 * k; if (g_panel) x = W - 260.0f * k;
+    float y = 8.0f * k; for (size_t i = 0; i < G.feed.size(); i++) { Feed& f = G.feed[i]; float a = tmin(1.0f, 7 - f.age); bool who = f.weapon < C_LIGHTNING || f.weapon == C_RAIL || (f.weapon >= C_KNIFE && f.weapon < C_SNOWBALL) || ((f.weapon >= C_SNOWBALL || f.weapon == C_GREN || f.weapon == C_ROCKET || f.weapon == C_TRAIN || f.weapon == C_ACID || f.weapon == C_LIGHTNING || f.weapon == C_DRONE) && strcmp(f.a, "?") && strcmp(f.a, f.b)); const char* how = CAUSE_NAME[f.weapon < C_COUNT ? f.weapon : 0]; char d[48]; if (f.weapon < C_LIGHTNING) snprintf(d, 48, "%s %.0fm", how, f.dist); else snprintf(d, 48, "%s", how); float x = W - 12 * k; if (g_panel) x = W - 260.0f * k;
         u.textf(x, y, fade(f.mine ? AMBER : BONE, a), k, 2, "%s", f.b); x -= Ui::width(f.b, k) + 8 * k; u.textf(x, y, fade(ASH, a * .8f), k, 2, "%s", d); x -= Ui::width(d, k) + 8 * k; if (who) u.textf(x, y, fade(f.mine ? AMBER : BONE, a), k, 2, "%s", f.a); y += 11 * k; }
     // the round
     if (G.ctf) { ctfHud(u, p, k, W, H, p.alive && !spectating);
@@ -446,8 +447,9 @@ static void hud(const Player& p, float scopeTan, bool spectating) {
         if (G.rstate == RS_MATCHEND) u.textf(cx, floorf(H * .2f), G.ctfWinner ? C(1, .3f, .25f, 1) : C(.3f, 1, .35f, 1), 3 * k, 1, "%s WINS", G.ctfWinner ? "RED" : "GREEN");
         if (g_key[VK_TAB]) board(u, k, floorf(H * .3f)); if (g_loadout) ctfLoadoutPanel(u, k, W, H); return; }
     { int alive = G.aliveCount(0); const Player& me = G.my(); u.textf(14.0f * k, 8.0f * k, BONE, k, 0, "%s", MODE_NAME[md]); u.textf(14.0f * k, 18.0f * k, AMBER, k, 0, "%d stars", me.stars);
-        if (G.rstate == RS_PLAY) { float left = tmax(0.0f, G.timeLimit() - G.playT); if (md == MODE_LOT) { int lead = -1; for (int i = 0; i < MAXP; i++) if (G.pl[i].used && (lead < 0 || G.pl[i].pts > G.pl[lead].pts)) lead = i; u.textf(cx, 8.0f * k, left < 15 ? LAMP : BONE, k, 1, "%d:%02d   %d balloons left", (int)left / 60, (int)left % 60, G.lotLeft()); if (lead >= 0 && G.pl[lead].pts > 0) u.textf(cx, 18.0f * k, fade(AMBER, .9f), k, 1, "leading: %s  %d", G.pl[lead].name, G.pl[lead].pts); }
-            else u.textf(cx, 8.0f * k, left < 15 ? LAMP : BONE, k, 1, "%d:%02d   %d left", (int)left / 60, (int)left % 60, alive); } }
+        if (G.rstate == RS_PLAY) { float left = tmax(0.0f, G.timeLimit() - G.playT); if (md == MODE_LOT) { int lead = -1; for (int i = 0; i < MAXP; i++) if (G.pl[i].used && (lead < 0 || G.pl[i].pts > G.pl[lead].pts)) lead = i; u.textf(cx, 8.0f * k, left < 15 || G.sudden() ? LAMP : BONE, k, 1, "%d:%02d   %d balloons left", (int)left / 60, (int)left % 60, G.lotLeft()); if (lead >= 0 && G.pl[lead].pts > 0) u.textf(cx, 18.0f * k, fade(AMBER, .9f), k, 1, "leading: %s  %d", G.pl[lead].name, G.pl[lead].pts); }
+            else u.textf(cx, 8.0f * k, left < 15 || G.sudden() ? LAMP : BONE, k, 1, "%d:%02d   %d left", (int)left / 60, (int)left % 60, alive);
+            float sd = G.suddenT(); if (sd > 0 && sd < 2) u.textf(cx, floorf(H * .2f), fade(fmodf(sd, .3f) < .2f ? LAMP : AMBER, clampf((2 - sd) * 2, 0, 1)), 3 * k, 1, "SUDDEN DEATH"); } }   // two seconds of it; after that the clock just stays red
     if (false) {   /* the row of faces and skulls is gone (goochie didn't want it) */
         static const char* SMILE[8] = { "..####..", ".#....#.", "#.#..#.#", "#......#", "#.#..#.#", "#..##..#", ".#....#.", "..####.." };
         static const char* SKULL[8] = { ".######.", "########", "#..##..#", "#..##..#", "########", ".##..##.", "..####..", "..#.#.#." };
@@ -549,7 +551,8 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR, int) {
         g_desert = G.active && md == MODE_TRAIN; if (g_desert) { F.map = 5; if (G.my().alive && G.my().grounded) G.shake = tmax(G.shake, .06f); }   // freight: the desert, and the car rumbling under your feet
         g_fist = G.active && md == MODE_FIST; if (g_fist) F.map = 7;   // punchbowl: the acid pool
         F.death = g_fist ? 0 : cfg.palPull / 100.0f;   // the AFR-32 pull (the post shader's spare slot). The palette has no purple, so punchbowl goes without: its fog would turn brown
-        F.zap = G.active && md == MODE_MURK ? G.zap : 0.0f;   // lightning about to land near you
+        g_hot = g_fist ? smooth(0, 1.2f, G.suddenT()) : 0.0f; F.storm = md == MODE_MURK ? smooth(0, 4, G.suddenT()) : 0.0f;   // sudden death: glowing gloves, and murk's thunderstorm
+        F.zap = G.active && md == MODE_MURK ? G.zap : 0.0f;  // lightning about to land near you
         F.mosh = onAir ? 3.0f : 0.0f;                  // the TV station between games (2 + strength; 0..1 is the death datamosh)
 
         // ---- picture

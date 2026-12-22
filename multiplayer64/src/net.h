@@ -5,7 +5,7 @@
 #include <ws2tcpip.h>
 #include "base.h"
 
-static const int MAXP = 8, NET_PORT = 28564; static const u32 NET_MAGIC = 0x3436504Du; static const u8 NET_VERSION = 25;
+static const int MAXP = 8, NET_PORT = 28564; static const u32 NET_MAGIC = 0x3436504Du; static const u8 NET_VERSION = 26;
 
 struct Msg {   // bounds-checked byte stream, used both ways; everything that arrives off the wire goes through this
     u8 d[1400]; int n, rd; bool bad;

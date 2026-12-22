@@ -61,6 +61,7 @@ void fistStep(float dt) {
     for (int i = 0; i < MAXP; i++) {
         Player& p = pl[i]; if (!p.used || !p.alive) { p.fistS = 0; p.guard = false; p.guardF = 0; continue; }
         p.guardF = approach(p.guardF, p.guard ? 1.0f : 0.0f, dt * 10);
+        if (sudden() && rnd() < dt * (p.fistS ? 60 : i == me ? 5 : 14)) { Part q = {}; q.p = (p.fistS ? p.fistP : fistHome(p)) + V(rnd(-.15f, .15f), rnd(-.1f, .15f), rnd(-.15f, .15f)); q.v = V(rnd(-.5f, .5f), rnd(.6f, 2), rnd(-.5f, .5f)); q.life = rnd(.3f, .8f); q.size = .025f; q.grav = -1; q.col = V(1.7f, .8f, .25f); q.add = 1; q.a = 1; q.heat = 1; parts.push_back(q); }   // sudden death: sparks coming off a glowing glove
         if (p.fistS == 1) {
             if (p.fistGo > 0) {   // it follows the thrower's aim: it bends toward a spot on the aim line a little ahead of it. A hit throws people the way it's flying by then
                 static const float BOTK[3] = { .25f, .5f, .8f }; vec3 e = eye(p), look = dirFrom(p.yaw, p.pitch); float along = tmax(0.0f, dot(delta(p.fistP, e), look));
@@ -76,13 +77,13 @@ void fistStep(float dt) {
             }
             p.fistP = canon(a + d); p.fistGo += st;
             if (hit >= 0) {
-                vec3 h = V(p.fistD.x, 0, p.fistD.z); h = len(h) > .05f ? norm(h) : dirFrom(p.yaw, 0); vec3 imp = h * T(T_B_PUSH) + V(0, T(T_B_LIFT), 0); bool blocked = pl[hit].guard && guardFaces(pl[hit], h);
+                vec3 h = V(p.fistD.x, 0, p.fistD.z); h = len(h) > .05f ? norm(h) : dirFrom(p.yaw, 0); vec3 imp = h * (T(T_B_PUSH) * punchPower()) + V(0, T(T_B_LIFT) * (sudden() ? 1.4f : 1.0f), 0); bool blocked = pl[hit].guard && guardFaces(pl[hit], h);
                 fistLand(i, hit, blocked, imp, at); Msg m; m.w8(E_PUNCHHIT); m.w8(i); m.w8(hit); m.w8(blocked); m.wv(imp); m.wv(at); m.w16(roundNo); emitEvent(m, -1);
             } else if (p.fistP.y < .1f && world.height(p.fistP.x, p.fistP.z) < 0) { fistSplash(p.fistP, false); p.fistS = 2; }
             else if (gt <= 1) { sound(S_THUD, p.fistP, .7f, 12, 1.1f); p.fistS = 2; }
             else if (p.fistGo >= reach) p.fistS = 2;
         } else if (p.fistS == 2) {   // on its way home, harmless
-            vec3 d = delta(fistHome(p), p.fistP); float L = len(d), st = T(T_B_BACK) * dt;
+            vec3 d = delta(fistHome(p), p.fistP); float L = len(d), st = tmax(T(T_B_BACK), len(p.vel) + 6) * dt;   /* always faster than its owner is flying */
             if (L <= st + .2f) { p.fistS = 0; p.nextFire = now + T(T_B_COOL); if (i == me && au) au->ui(S_THUD, .22f, 2.2f); } else p.fistP = canon(p.fistP + d * (st / L));
         }
         if (!mine(i) || p.pos.y > .15f) continue;
