@@ -15,12 +15,12 @@ static const int GILT = 0xE8D070, BLOOD = 0x9C1414;
 // ---------------------------------------------------------------- saving
 static void saveSettings() {
     if (g_dir.empty()) return; FILE* f = fopen((g_dir + "grimtroop.cfg").c_str(), "w"); if (!f) return;
-    fprintf(f, "v1 %f %f %d\n", (float)g_volSfx, (float)g_volMus, (int)g_auto); for (int m = 0; m < NMAPS; m++) for (int d = 0; d < 3; d++) fprintf(f, "%d %d ", g_best[m][d], (int)g_medal[m][d]); for (int m = 0; m < NMAPS; m++) fprintf(f, "%d %d ", g_best[m][3], (int)g_medal[m][3]); fclose(f);  // Damned came later and goes last, so older files still load
+    fprintf(f, "v1 %f %f %d\n", (float)g_volSfx, (float)g_volMus, (int)g_auto); for (int m = 0; m < NMAPS; m++) for (int d = 0; d < 3; d++) fprintf(f, "%d %d ", g_best[m][d], (int)g_medal[m][d]); for (int d = 3; d < NDIFF; d++) for (int m = 0; m < NMAPS; m++) fprintf(f, "%d %d ", g_best[m][d], (int)g_medal[m][d]); fclose(f);  // the later difficulties go last, in the order they came, so older files still load
 }
 static void loadSettings() {
     FILE* f = fopen((g_dir + "grimtroop.cfg").c_str(), "r"); if (!f) return; float a, b; int c;
     if (fscanf(f, "v1 %f %f %d", &a, &b, &c) == 3) { g_volSfx = tclamp(a, 0.f, 1.f); g_volMus = tclamp(b, 0.f, 1.f); g_auto = c != 0; for (int m = 0; m < NMAPS; m++) for (int d = 0; d < 3; d++) { int x, y; if (fscanf(f, "%d %d", &x, &y) == 2) { g_best[m][d] = x; g_medal[m][d] = y != 0; } }
-        for (int m = 0; m < NMAPS; m++) { int x, y; if (fscanf(f, "%d %d", &x, &y) == 2) { g_best[m][3] = x; g_medal[m][3] = y != 0; } } }
+        for (int d = 3; d < NDIFF; d++) for (int m = 0; m < NMAPS; m++) { int x, y; if (fscanf(f, "%d %d", &x, &y) == 2) { g_best[m][d] = x; g_medal[m][d] = y != 0; } } }
     fclose(f);
 }
 static void saveGame() {  // only ever called between rounds
@@ -103,12 +103,13 @@ static void screenMaps() {
         { box(x + 26.5f, y + 109.4f, 17.5f, 99.4f, 0, pc, pc, M_PAPER); box(x + 337.5f, y + 109.4f, 17.5f, 99.4f, 0, pc, pc, M_PAPER); }  // the path starts outside the picture: tuck the ends away
         for (int k = -1; k <= 1; k += 2) { box(x + 182 + k * 139.5f, y + 109.4f, 2, 101, 0, INK, INK); box(x + 182, y + 109.4f + k * 100.5f, 141, 2, 0, INK, INK); }
         text(x + 14, y + 217, MD[i].name, 15, BROWN, -1, 1.3f); static const int gc[] = {0x1C4C18, 0x1C4C18, 0x6C3808, 0x7C2408, 0x8C0C0C, 0x8C0C0C}; text(x + w - 14, y + 218, MD[i].grade, 12, K(gc[i]), 1, 1.3f);
-        for (int d = 0; d < NDIFF; d++) { float sx = x + w - 20, sy = y + 24 + d * 24; static const int m0[] = {0xD89058, 0xD8E0F0, 0xFFD040, 0xE02828}, m1[] = {0xA86030, 0x98A4C0, 0xF0A020, 0x8C1010}; if (g_medal[i][d]) star(sx, sy, 10, 5, 2.6f, K(m0[d]), K(m1[d]), M_PLASTIC, 1.5f); else { ring(sx, sy, 9, 1.6f, FAINT); text(sx, sy - 4, std::string(1, DD[d].name[0]).c_str(), 8, FAINT, 0, 1.2f); } }
+        for (int d = 0; d < NDIFF; d++) { float sx = x + w - 20, sy = y + 24 + d * 24; static const int m0[] = {0xD89058, 0xD8E0F0, 0xFFD040, 0xE02828, 0x50D8B8, 0xB868FF}, m1[] = {0xA86030, 0x98A4C0, 0xF0A020, 0x8C1010, 0x1C7868, 0x5820A0}; if (g_medal[i][d]) star(sx, sy, 10, 5, 2.6f, K(m0[d]), K(m1[d]), M_PLASTIC, 1.5f); else { ring(sx, sy, 9, 1.6f, FAINT); text(sx, sy - 4, std::string(1, DD[d].name[0]).c_str(), 8, FAINT, 0, 1.2f); } }
         if (hv && IN.click) { IN.click = false; g_pickMap = i; g_goAsk = false; snd(SFX_CLICK); }
     }
     std::swap(keep, G);
     panel(70, 614, 1140, 92); text(92, 630, MD[g_pickMap].idea, 13, BROWN, -1, 1.15f);
-    for (int d = 0; d < NDIFF; d++) { float x = 92 + d * 170.f; bool on = g_pickDiff == d; if (button(x, 656, 160, 38, DD[d].name, on ? (d == 3 ? C_RED : C_ORANGE) : C_OFF, 14)) g_pickDiff = d; }
+    for (int d = 0; d < NDIFF; d++) { float x = 92 + d * 114.f; bool on = g_pickDiff == d; if (button(x, 656, 108, 38, DD[d].name, on ? (d >= 3 ? C_RED : C_ORANGE) : C_OFF, 14)) g_pickDiff = d; }
+    if (DD[g_pickDiff].rule) text(782, 632, DD[g_pickDiff].rule, 10.5f, K(0x7C1010), -1, 1.1f);
     text(782, 654, DD[g_pickDiff].note, 11, BROWN, -1, 1.1f); int bs = g_best[g_pickMap][g_pickDiff]; text(782, 676, bs ? fmt("%d lives. Best: round %d", DD[g_pickDiff].lives, bs).c_str() : fmt("%d lives. Not played yet", DD[g_pickDiff].lives).c_str(), 11, BROWN, -1, 1.1f);
     if (g_goAsk) text(1110, 620, "This replaces your saved game", 9.5f, K(0xC02020), 0, 1.2f);
     if (button(1030, 636, 160, 54, g_goAsk ? "Sure?" : "Go!", g_goAsk ? C_RED : C_GO, 22) || IN.key[VK_RETURN]) { if (g_hasSave && !g_goAsk) g_goAsk = true; else { g_goAsk = false; startGame(g_pickMap, g_pickDiff); enterGame(); saveGame(); } }
@@ -125,7 +126,8 @@ static void screenBook() {
     } else if (g_bookTab == 1) {
         for (int i = 0; i < 8; i++) { int t = B_SLICK + i; float x = 66 + (i % 2) * 590.f, y = 94 + (i / 2) * 150.f; { Push p(at(x + 66, y + 66, 0, 46.0f / BD[t].r)); drawBalloon(t, 0, BD[t].r, (float)i, g_t); } text(x + 142, y + 20, BD[t].name, 16, BROWN, -1, 1.3f); float h = textBox(x + 142, y + 46, 410, BD[t].note, 11.5f, BROWN); textBox(x + 142, y + 52 + h, 410, SPECIAL_TIP[i], 11.5f, K(C_MOSS)); }
     } else if (g_bookTab == 2) {
-        for (int i = 0; i < 14; i++) { int t = B_MINNOW + i; float x = 66 + (i % 2) * 590.f, y = 92 + (i / 2) * 85.f; { Push p(at(x + 66, y + (t == B_KING ? 48 : 40), 0, t == B_STINGRAY ? 1.1f : t == B_KING ? 0.42f : 34.0f / BD[t].r)); drawBalloon(t, t == B_STINGRAY ? MOD_CAMO : 0, BD[t].r, (float)i, g_t, 1, t == B_KING ? 4 - ((int)(g_t * 0.7f) & 3) : t == B_TURTLE && fmodf(g_t, 6.5f) > 4 ? 0 : 4); } text(x + 138, y + 4, BD[t].name, 14, BROWN, -1, 1.3f); float h = textBox(x + 138, y + 25, 412, BD[t].note, 10.5f, BROWN, 1.6f); text(x + 138, y + 28 + h, isBoss(t) ? fmt("Boss, round %d. Ends the game if it reaches the camp.", (t - B_FOGHORN + 1) * 15).c_str() : fmt("%s health", money(BD[t].hp).c_str() + 1).c_str(), 10.5f, K(0xB02818), -1, 1.2f); }
+        for (int i = 0; i < 15; i++) { int t = B_MINNOW + i; float x = 66 + (i % 2) * 590.f, y = 91 + (i / 2) * 75.f; { Push p(at(x + 66, y + (t == B_KING ? 43 : 36), 0, t == B_STINGRAY ? 1.0f : t == B_KING ? 0.37f : 30.0f / BD[t].r)); drawBalloon(t, t == B_STINGRAY ? MOD_CAMO : 0, BD[t].r, (float)i, g_t, 1, t == B_KING ? 4 - ((int)(g_t * 0.7f) & 3) : t == B_TURTLE && fmodf(g_t, 6.5f) > 4 ? 0 : 4); } text(x + 138, y + 1, BD[t].name, 14, BROWN, -1, 1.3f); float h = textBox(x + 138, y + 20, 412, BD[t].note, 10.5f, BROWN, 1.5f); text(x + 138, y + 21 + h, isBoss(t) ? fmt("Boss, round %d. Ends the game if it reaches the camp.", t == B_KNOT ? 150 : (t - B_FOGHORN + 1) * 15).c_str() : fmt("%s health", money(BD[t].hp).c_str() + 1).c_str(), 10.5f, K(0xB02818), -1, 1.2f); }
+        text(794, 617, "And again, in pairs", 14, BROWN, -1, 1.3f); textBox(794, 636, 412, "The first six bosses return two at a time, at rounds 105, 120 and 135, and much stronger.", 10.5f, BROWN, 1.5f);
     } else if (g_bookTab == 3) {
         for (int i = 0; i < T_COUNT; i++) { float x = 60 + (i % 3) * 392.f, y = 92 + (i / 3) * 120.f; { Push p(at(x + 40, y + 48, 0, i == T_TITAN ? 1.3f : 1.6f)); drawTower(i, 0, 0, -PI / 2, 0, g_t, 1, 0, true); if (i == T_PLANE) drawPlane(0, 0, -PI / 2, g_t); } text(x + 86, y + 6, TD[i].name, 14, BROWN, -1, 1.3f); text(x + 372, y + 7, money(TD[i].cost).c_str(), 11, K(0x945C08), 1, 1.2f); float h = textBox(x + 86, y + 28, 290, TD[i].desc, 10.5f, BROWN); textBox(x + 86, y + 30 + h, 290, TD[i].tip, 10.5f, K(C_MOSS)); }
     } else if (g_bookTab == 5) {
@@ -197,7 +199,7 @@ static void screenPlay(float dt) {
     int before = G.round; bool wasActive = G.active;
     if (!frozen) for (int i = 0; i < g_speed; i++) { static float acc = 0; if (i == 0) acc += dt; float take = acc; int n = tmin((int)(take / DT), 4); for (int k = 0; k < n; k++) step(); if (i == g_speed - 1) acc -= n * DT; if (acc > 0.1f) acc = 0; }
     if (wasActive && !G.active) { if (!G.over) { noteBest(); saveGame(); } else { G.round = before - 1; noteBest(); G.round = before; dropSave(); } }
-    bool bossOn = false; const Balloon* boss = 0; for (auto& b : G.b) if (isBoss(b.type)) { bossOn = true; boss = &b; } g_busy = G.active; if (bossOn) music(3, 146, 0, 2); else playMapMusic();
+    const Balloon *boss = 0, *boss2 = 0; for (auto& b : G.b) if (isBoss(b.type)) { if (!boss) boss = &b; else if (!boss2) boss2 = &b; } g_busy = G.active; if (!boss) playMapMusic(); else if (boss->type == B_KNOT) music(3, 158, -3, 2); else music(3, 146, 0, 2);  // the last boss: the same gallop, lower and faster
     if (g_auto && !frozen && !G.active && G.round > 0 && G.round != finalRound()) { static float w = 0; w += dt; if (w > 0.6f) { w = 0; saveGame(); startRound(); } }
     if (g_sel >= (int)G.tw.size() || (g_sel >= 0 && !G.tw[g_sel].alive)) g_sel = -1; if (g_sel < 0) g_sellAsk = -1;
     drawWorld(G.time, g_sel, true); bool inMap = IN.mx < 1000 && IN.my >= 0 && IN.my < 720 && IN.mx >= 0;
@@ -208,7 +210,7 @@ static void screenPlay(float dt) {
     }
     if (IN.up) g_dragging = false; if (IN.rclick) { g_place = -1; g_sel = -1; }
     // top strip over the map
-    if (boss) { float f = boss->hp / boss->maxHp; text(500, 9, BD[boss->type].name, 16, K(0xFFFFFF), 0, 1.35f, 2); box(500, 44, 200, 8, 6, INK, INK, 0, 2.2f); box(500 - 198 * (1 - f), 44, 198 * f, 6, 4, K(0xFF7050), K(0xC82018), M_PLASTIC); for (int i = 1; i < 4; i++) line(300 + i * 100.f, 38, 300 + i * 100.f, 50, 2, K(0xFFFFFF, 0.8f)); }
+    for (int n = 0; n < (boss2 ? 2 : boss ? 1 : 0); n++) { const Balloon* q = n ? boss2 : boss; float f = q->hp / q->maxHp, cx = !boss2 ? 500.f : n ? 720.f : 280.f; text(cx, 9, BD[q->type].name, 16, K(0xFFFFFF), 0, 1.35f, 2); box(cx, 44, 200, 8, 6, INK, INK, 0, 2.2f); box(cx - 198 * (1 - f), 44, 198 * f, 6, 4, K(0xFF7050), K(0xC82018), M_PLASTIC); for (int i = 1; i < 4; i++) line(cx - 200 + i * 100.f, 38, cx - 200 + i * 100.f, 50, 2, K(0xFFFFFF, 0.8f)); }
     const char* hint = 0; if (G.active && G.bannerT > 0 && G.round <= NROUNDS) hint = RD[G.round - 1].hint; else if (!G.active && !G.over && G.round < NROUNDS) hint = RD[G.round].hint;
     if (hint && !boss) { std::string h = G.round == 0 && G.tw.empty() ? g_place >= 0 ? "Now click beside the path. Right click cancels." : "Click a tower on the right, then click the map." : G.round == 0 ? "Press Start when you are ready." : G.active ? hint : fmt("Next: %s", hint); float w = textW(h.c_str(), 13, 1.15f) / 2 + 18; float a = G.active ? tmin(1.f, G.bannerT) : 1; Push p(at(500, 0, 0, 1, a)); box(0, 28, w + 6, 19, 1, fade(rgb(0x2B2223), a), fade(rgb(0x765D5F), a), M_BUTTON, 2); text(0, 21, h.c_str(), 13, rgb(0xCBAD91), 0, 1.1f, 1.4f); }
     // sidebar
@@ -237,7 +239,7 @@ static void screenPlay(float dt) {
             text(640, 198, "Paused", 30, BROWN, 0, 1.4f); slider(470, 258, 340, "Sound", g_volSfx); slider(470, 292, 340, "Music", g_volMus); if (button(470, 326, 340, 42, "Resume", C_GO, 15) || IN.key[VK_ESCAPE]) g_pause = false; if (button(470, 376, 165, 38, "Handbook", C_ORANGE, 12)) { g_back = SC_PLAY; g_scr = SC_BOOK; } if (button(645, 376, 165, 38, "Fullscreen", C_BLUE, 12)) g_fsReq = true;
             if (button(470, 424, 340, 42, "Leave", C_RED, 15)) { if (!G.active) saveGame(); g_hasSave = !g_dir.empty(); G = Game(); g_scr = SC_TITLE; g_pause = false; return; } text(640, 482, G.active ? "Leaving now goes back to the start of this round." : "The game is saved.", 11, BROWN, 0, 1.1f); text(640, 504, "You can continue from the title screen.", 11, BROWN, 0, 1.1f);
         } else {
-            text(640, 200, "The camp is safe!", 26, K(C_MOSS), 0, 1.4f); { Push p(at(640, 322, 0, 1.25f)); drawCamp(0, 0, (float)G.lives / G.livesMax, g_t, 0); } for (int i = 0; i < 14; i++) { float a = i * TAU / 14 + g_t * 0.4f; star(640 + cosf(a) * 130, 316 + sinf(a) * 72, 7, 5, 2.6f, K(BCOL[i % 5]), K(BCOL[i % 5]), 0, 1.2f, g_t); } text(640, 402, fmt("%s on %s, %d lives left.", MD[G.map].name, DD[G.diff].name, G.lives).c_str(), 12, BROWN, 0, 1.15f);
+            text(640, 200, G.diff == NDIFF - 1 ? "Nothing left to breathe" : "The camp is safe!", 26, K(C_MOSS), 0, 1.4f); { Push p(at(640, 322, 0, 1.25f)); drawCamp(0, 0, (float)G.lives / G.livesMax, g_t, 0); } for (int i = 0; i < 14; i++) { float a = i * TAU / 14 + g_t * 0.4f; star(640 + cosf(a) * 130, 316 + sinf(a) * 72, 7, 5, 2.6f, K(BCOL[i % 5]), K(BCOL[i % 5]), 0, 1.2f, g_t); } text(640, 402, fmt("%s on %s, %d lives left.", MD[G.map].name, DD[G.diff].name, G.lives).c_str(), 12, BROWN, 0, 1.15f);
             if (button(446, 430, 190, 46, "Keep playing", C_GO, 15)) G.wonShown = true; if (button(646, 430, 190, 46, "Pick a map", C_BLUE, 15)) { dropSave(); G = Game(); g_scr = SC_MAPS; }
         }
     }

@@ -10,7 +10,7 @@ static const char* DT_NAME[] = {"Sharp", "Blast", "Fire", "Cold", "Pops anything
 enum { B_RED, B_BLUE, B_GREEN, B_YELLOW, B_PINK, B_BLACK, B_WHITE, B_METAL, B_STRIPED, B_CLAY,
        B_SLICK, B_ROCKET, B_ZAPPER, B_SMOKE, B_BUBBLER, B_MEDIC, B_STONE, B_DECOY,  // the specials: each one breaks a habit
        B_MINNOW, B_JELLY, B_WHALE, B_TURTLE, B_STINGRAY, B_LEVIATHAN, B_EEL, B_LANTERN,
-       B_FOGHORN, B_PHANTOM, B_GLUTTON, B_KING, B_DIGGER, B_BREATH, B_COUNT };
+       B_FOGHORN, B_PHANTOM, B_GLUTTON, B_KING, B_DIGGER, B_BREATH, B_KNOT, B_COUNT };
 enum { MOD_CAMO = 1, MOD_REGROW = 2, MOD_ARMOR = 4, MOD_GILD = 8, MOD_BLOAT = 16, MOD_WRATH = 32, MOD_CHAIN = 64, MOD_CURSE = 128 };
 static const int NMODS = 8;
 struct ModDef { const char* name; char token; const char* note; const char* tip; };
@@ -57,6 +57,7 @@ static const BalloonDef BD[B_COUNT] = {
     {"The Hollow King", 24000, 22, 70, B_WHALE, 4, -1, 0, 0, "Changes skin at every quarter: hide, iron, blastproof, fireproof. Mix your damage."},
     {"The Gravedigger", 22000, 21, 64, B_LEVIATHAN, 1, -1, 0, 0, "Digs up ironclad Grave Clay far ahead of itself. Guard the end of the path too."},
     {"The Last Breath", 30000, 20, 74, B_LEVIATHAN, 2, -1, 0, 0, "It breathed into them all. Silences your most expensive tower again and again, and curses what floats near it."},
+    {"The Knot", 40000, 18, 80, B_LEVIATHAN, 3, -1, 0, 0, "Every string ends here. Ties up your best towers, so they work at half speed. Learns a new trick at every quarter."},
 };
 static bool isBlimp(int t) { return t >= B_MINNOW; }
 static bool isBoss(int t) { return t >= B_FOGHORN; }
@@ -157,18 +158,22 @@ static const MapDef MD[] = {
      {}, {}, {{1, 120, 280, 52, 40}, {1, 880, 440, 52, 40}, {1, 440, 60, 60, 32}, {1, 560, 665, 60, 30}, {0, 70, 640, 40, 0}, {0, 940, 70, 40, 0}, {0, 385, 420, 26, 0}, {0, 615, 300, 26, 0}}, 500, 360, 0, 0, 2, 132, -4, 2},
 };
 static const int NMAPS = 6;
-struct DiffDef { const char* name; int rounds, lives; float cost, speed, hp, bossHp; const char* note; };
-static const int NDIFF = 4;
+// hp is for beasts only. extra: how many of the small balloons bring a modifier the round list did not give them. heal: can lives come back?
+struct DiffDef { const char* name; int rounds, lives; float cost, speed, hp, bossHp; const char* note; float extra; bool heal; const char* rule; };
+static const int NDIFF = 6;
 static const DiffDef DD[NDIFF] = {
-    {"Easy", 30, 150, 0.88f, 0.95f, 1, 0.75f, "30 rounds, 2 bosses"}, {"Normal", 45, 100, 1.0f, 1.0f, 1, 1, "45 rounds, 3 bosses"}, {"Hard", 60, 60, 1.08f, 1.08f, 1, 1.0f, "60 rounds, 4 bosses"}, {"Damned", 90, 40, 1.08f, 1.08f, 1, 1.0f, "90 rounds, 6 bosses"}};
+    {"Easy", 30, 150, 0.88f, 0.95f, 1, 0.75f, "30 rounds, 2 bosses", 0, true, 0}, {"Normal", 45, 100, 1.0f, 1.0f, 1, 1, "45 rounds, 3 bosses", 0, true, 0}, {"Hard", 60, 60, 1.08f, 1.08f, 1, 1.0f, "60 rounds, 4 bosses", 0, true, 0},
+    {"Damned", 90, 40, 1.08f, 1.08f, 1.15f, 1.15f, "90 rounds, 6 bosses", 0, true, "Beasts and bosses are tougher."},
+    {"Torment", 105, 20, 1.12f, 1.12f, 1.25f, 1.25f, "105 rounds, 8 bosses", 0.20f, true, "Many balloons bring something extra."},
+    {"Oblivion", 150, 10, 1.12f, 1.12f, 1.25f, 1.25f, "150 rounds, 13 bosses", 0.30f, false, "More extras. Lost lives stay lost."}};
 
 // ---------------------------------------------------------------- rounds
 // token: [+][type][mods]count/seconds between. '+' starts together with the group before it instead of after it.
 // types r b g y p by color, c black, w white, f Iron, t Convict, k Grave Clay, W Gravefin, J Medusa, C Dirge Whale, T Crypt Turtle, S Night Ray,
-// P Leviathan, s Ichor, x Hellfuse, z Stormheart, m Censer, u Warden, h Plague Doctor, o Gravestone, d Scapegoat, E Grave Eel, L Lanternjaw, 1-6 bosses.
+// P Leviathan, s Ichor, x Hellfuse, z Stormheart, m Censer, u Warden, h Plague Doctor, o Gravestone, d Scapegoat, E Grave Eel, L Lanternjaw, 1-7 bosses.
 // mods: ? shrouded, ~ undying, # ironclad, $ gilded, % bloated, ^ wrathful, & shackled, ! cursed
 struct RoundDef { const char* s; const char* hint; };
-static const int NROUNDS = 90;
+static const int NROUNDS = 150;
 static const RoundDef RD[NROUNDS] = {
     {"r14/.9", "Red ones. One hit each."}, {"r26/.55", 0}, {"r14/.6 b6/.8", "Blue ones have a red one inside."}, {"r16/.5 +b12/.9", 0}, {"b26/.5", 0},
     {"g5/1 b20/.55", "Green next: three layers."}, {"g14/.65 +b14/.9", 0}, {"r36/.2 g16/.55", "A rush, then something tougher."}, {"g30/.5 +g$3/4", "Gilded: its gold leaks away as it goes. Pop it early."}, {"b70/.2 +g%6/2.2", "Bloated: it bursts, and takes its neighbors with it."},
@@ -189,15 +194,28 @@ static const RoundDef RD[NROUNDS] = {
     {"k$8/2 +C6/3 +E4/5", "One last cartload of gold."}, {"T8/2.5 +L2/8", 0}, {"S#40/.5", 0}, {"P#2/12 +E8/2.5", 0}, {"r~200/.04 +p^120/.08 +k%30/.5", "Everyone who ever drifted down this path."},
     {"C#10/2.5 +u12/1.5 +h10/1.5", 0}, {"L4/5 +J16/1.5", 0}, {"k#&!120/.12 +E6/3", 0}, {"P4/8", "Four Leviathans."}, {"W#40/.5 +T6/4", 0},
     {"S#40/.4 +x%80/.15", 0}, {"C#12/2 +L4/6 +o60/.3", 0}, {"P#4/8 +E10/2", 0}, {"k#~^200/.08 +C#8/3 +k$6/3", "Something is breathing behind them."}, {"6 +P2/15 +L2/12 +k40/1", "The Last Breath. It silences your best tower, so have several."},
+    // past the last breath: only Oblivion goes all the way. The old bosses come back in pairs.
+    {"k$12/1.5 +t~40/.4 +C5/3", "It stopped breathing. They did not stop coming."}, {"S#50/.35 +J10/2", 0}, {"L5/5 +W#30/.7", 0}, {"E12/1.6 +T6/4", 0}, {"P4/7 +h10/1.6 +u16/1.2", "Leviathans and their doctors. Pop the small ones first."},
+    {"k#^!140/.12 +C#8/3", 0}, {"o80/.25 +W#30/.8", "Eighty Gravestones. Small hits won't do."}, {"x%120/.1 +E10/2", 0}, {"C#16/1.6 +L4/7", 0}, {"r100/.05 +b100/.05 +g100/.05 +y100/.05 +p100/.05 +P#5/6", "Round one hundred. Everyone came."},
+    {"T10/2.5 +S#40/.6", 0}, {"k#&!160/.1 +J16/1.5", 0}, {"P#4/7 +L5/6", 0}, {"E16/1.3 +k$8/3 +C#8/3", 0}, {"1 +2/6 +k#40/.8 +W#20/2", "The Doomhorn and the Phantom, back together, and far stronger."},
+    {"k$14/1.5 +W30/.9", "A moment to spend. Use it."}, {"S#60/.35 +z60/.4", 0}, {"C#18/1.6 +h12/1.5", 0}, {"t~^!200/.08 +T8/4", 0}, {"L8/4 +P#3/9", "Eight lanterns."},
+    {"k#&^150/.12 +E14/1.6", 0}, {"W#60/.4 +J16/1.5", 0}, {"P#6/6", 0}, {"m40/.4 +S#60/.4 +k!80/.2", "Smoke, and something fast inside it."}, {"C#20/1.5 +L6/5", 0},
+    {"E20/1.2 +o80/.3", 0}, {"T14/2 +u30/.8 +k#80/.25", 0}, {"P#5/6 +E12/2", 0}, {"k#~!240/.08 +C#10/3", 0}, {"3 +4/8 +k60/.7 +C#6/5", "The Glutton and the Hollow King. One eats, the other changes skin."},
+    {"k$16/1.4 +S#40/.6", "The last gold anyone will bring you."}, {"L10/3.5 +W#50/.6", 0}, {"P#7/6 +h16/1.5", 0}, {"x%200/.07 +T14/2.2", 0}, {"C#26/1.2", 0},
+    {"E24/1.1 +k#^&120/.15", 0}, {"S#90/.25", "Ninety Night Rays."}, {"P#6/6 +L8/5", 0}, {"k#%!260/.07 +J20/1.2", 0}, {"W#90/.3 +C#12/2.5", 0},
+    {"T18/1.8 +E16/1.8", 0}, {"P#9/5", 0}, {"o120/.18 +k#~200/.1 +h20/1", 0}, {"L12/3 +C#16/2", 0}, {"5 +6/10 +P#3/12 +k#50/.9", "The Gravedigger and the Last Breath. Guard both ends."},
+    {"C#20/1.6 +k#100/.2", "Fifteen more, counting this one."}, {"S#100/.22 +E14/2", 0}, {"P#8/5 +u30/1", 0}, {"k#^!&300/.06 +T12/3", 0}, {"L14/2.6 +W#60/.6", 0},
+    {"P#10/4.5 +J20/1.6", 0}, {"E30/1 +S#60/.4", 0}, {"C#36/1", 0}, {"k#~^%!340/.055 +L8/4", "All of it at once."}, {"P#12/4", "Twelve Leviathans."},
+    {"T20/1.6 +W#90/.35", 0}, {"L16/2.4 +E20/1.4 +h20/1", 0}, {"P#10/4.5 +S#80/.3", 0}, {"r300/.03 +p200/.05 +t^200/.06 +P#8/5", "Hold your breath."}, {"7 +P#4/14 +L4/12 +k#60/1", "The Knot. Every string ends here."},
 };
 struct Spawn { float t; uint8_t type, mods; };
 static int typeOf(char c) {
-    static const char* L = "rbgypcwftksxzmuhodWJCTSPEL123456"; const char* p = strchr(L, c); return p && c ? (int)(p - L) : -1;
+    static const char* L = "rbgypcwftksxzmuhodWJCTSPEL1234567"; const char* p = strchr(L, c); return p && c ? (int)(p - L) : -1;
 }
 static std::vector<Spawn> buildRound(int n) {  // n from 1
     std::string s; std::vector<Spawn> out;
     if (n <= NROUNDS) s = RD[n - 1].s;
-    else {  // after round 90 it never ends: a growing budget spent on beasts, with a boss every 15
+    else {  // after round 150 it never ends: a growing budget spent on beasts, with a boss every 15
         int k = n - 60; Rng r; r.s = n * 7919u + 13; r.u(); r.u();
         s = fmt("k#%d/.12 +W#%d/.9 +C%s%d/3", 40 + k * 8, 6 + k * 2, k > 5 ? "#" : "", 2 + k / 2);
         if (k % 2) s += fmt(" +S%d/.8", 8 + k * 2);
@@ -205,7 +223,7 @@ static std::vector<Spawn> buildRound(int n) {  // n from 1
         s += k % 3 == 0 ? fmt(" +k&!%d/.5", 10 + k * 2) : k % 3 == 1 ? fmt(" +t^%d/.3", 20 + k * 3) : fmt(" +k%%%d/1 +k$4/3", 8 + k);
         if (k % 3 == 0 || k > 12) s += fmt(" +P%d/8", 1 + k / 5);
         s += n % 2 ? fmt(" +E%d/3", k / 5) : fmt(" +L%d/5", k / 10);
-        if (n % 15 == 0) s += fmt(" +%d", 1 + (n / 15 - 1) % 6);
+        if (n % 15 == 0) s += fmt(" +%d", 1 + (n / 15 - 1) % 7);
     }
     float t = 0, start = 0; const char* p = s.c_str();
     while (*p) {

@@ -25,7 +25,7 @@ Dark, but never at the cost of knowing what a thing does.
 - The seven plain-skinned balloons keep their color in the name (Blood Red, Pitch Black), because hints and tips speak in colors.
 - A special balloon's name says its trick: a Censer smokes, a Warden wards, a Scapegoat takes the blame.
 - Tower names keep the animal or the machine. Terms are the same everywhere: shrouded and true sight, undying, ironclad, beasts.
-- Easy, Normal and Hard stay as they are. The fourth is Damned, and it means it.
+- Easy, Normal and Hard stay as they are. After that it is Damned, Torment, Oblivion, and they mean it.
 
 The code still uses the older, plainer names; they are in the tables below.
 
@@ -113,16 +113,29 @@ The last two only come after round 60.
 | 60 | The Hollow King | KING | mix your damage | changes skin each quarter: hide, iron, blastproof, fireproof |
 | 75 | The Gravedigger | DIGGER | guard the end of the path too | digs up ironclad Grave Clay far ahead of itself every 7 seconds |
 | 90 | The Last Breath | BREATH | don't lean on one tower | silences the most expensive tower for 4 seconds again and again, and gives modifiers to small balloons near it |
+| 105, 120, 135 | the first six, in pairs | | do both at once | two old lessons that get in each other's way, with at least 20,000 base health each |
+| 150 | The Knot | KNOT | everything so far | ties up your three best towers (half speed for 4 seconds) and shackles small balloons near it; each lost quarter calls help and swaps in an old trick: horns, vanishing, silence |
 
 A boss that reaches the camp ends the game.
 
-## The late game: rounds 61 to 90
+## The late game: rounds 61 to 150
 
-The first 60 rounds ask whether you can stop each thing. These thirty ask whether you can stop them together. They are
-written by hand like the others; from 91 on the rounds are generated and the six bosses take turns. After round 60 beasts
-gain 6% health a round and bosses 12%.
+The first 60 rounds ask whether you can stop each thing. The next thirty ask whether you can stop them together. The last
+sixty ask how long you can keep it up. All 150 are written by hand; from 151 on they are generated and the bosses take
+turns. After round 60 beasts gain 6% health a round and bosses 12%; after round 90 it climbs about twice as fast.
 
-**Damned** is the difficulty that ends at round 90. Easy, Normal and Hard get there by playing on after the win.
+### Difficulties
+
+Each hard one changes a rule, not only numbers. The easier ones get to the late rounds by playing on after the win.
+
+| Difficulty | Rounds | Lives | What is new |
+|---|---|---|---|
+| Easy, Normal, Hard | 30, 45, 60 | 150, 100, 60 | prices and speed |
+| Damned | 90 | 40 | beasts and bosses have 15% more health |
+| Torment | 105 | 20 | 25% more; from round 20 one small balloon in five brings a modifier nobody planned, so you can't learn the rounds by heart |
+| Oblivion | 150 | 10 | the final mode: nearly one in three brings something, and lost lives never come back |
+
+The extra modifier is never Gilded: that would be a present.
 
 ### Legends
 
@@ -180,6 +193,7 @@ A stun is followed by about a second in which the balloon can't be stunned again
 - Special balloons that act have their own sound: a shock, a puff, a ward closing, a soft heal, a fizzing fuse.
 - So do the modifiers: coins on stone, a wet burst, a growl, links pulling tight, two low voices for a curse.
 - The late game adds a dive into earth, shovels, one long breath, and a bell with a choir when a legend is made.
+- The Knot is rope creaking tighter, then a tug. It gets the boss tune lower and faster.
 - Every beast and boss makes a noise as it enters: engines, a jet, a tearing hull, a real foghorn.
 - Losing a life is wood breaking over a low drum. The cannon is drier and shorter, so the two can't be confused.
 - The end of a round is two strokes of a church bell. A round starts with two drums and a war horn.
@@ -214,11 +228,12 @@ Gritty 90s dark fantasy, like a prerendered model on a CD-ROM, after its neighbo
 
 ## How balance is checked
 
-The game plays itself without a window: four mixed builds on every map and difficulty, and single-tower builds on three
+The game plays itself without a window: five mixed builds on every map and difficulty, and single-tower builds on three
 maps. The bots buy from a fixed list and never react, so they are a floor for what a person can do. The goals:
 
 - Easy: a sensible mix wins. Normal: some mixes win on most maps. Hard: a fixed list should usually lose.
-- Damned: a fixed list should nearly always lose, but it must be possible. The same builds also play Easy on to round 90.
+- Damned, Torment, Oblivion: a fixed list should nearly always lose, but at least one must win, or nobody knows it is
+  possible. The same builds also play Easy on to round 150.
 - No single tower wins Normal.
 
 The current numbers are in `REVIEW.md`; a self-test build writes fresh ones to `test_results\balance.txt`.

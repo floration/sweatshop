@@ -1,7 +1,7 @@
 GRIM TROOP
 ==========
 Something breathed into the balloons, and they are drifting toward the camp. The troop has darts.
-A balloon-popping tower defense with 14 towers, a captain, 6 maps, 18 balloons, 8 beasts and 6 bosses.
+A balloon-popping tower defense with 14 towers, a captain, 6 maps, 18 balloons, 8 beasts and 7 bosses.
 
 Run grimtroop_prebuilt.exe (64-bit Windows, a graphics driver with Vulkan 1.3). Nothing to install.
 
@@ -11,7 +11,8 @@ HOW TO PLAY
   Popping pays $1 a layer up to round 45, then less. Each finished round pays a bonus.
   Each tower has two upgrade paths of four. Both can go to 2, only one can go past it.
   A tower with a finished path can become a legend, for a lot of money. There is only one legend of each kind.
-  Easy is 30 rounds, Normal 45, Hard 60, Damned 90. After that you can keep playing.
+  Easy is 30 rounds, Normal 45, Hard 60, Damned 90, Torment 105. Oblivion is the final mode: 150 rounds, 10 lives, and no
+  life ever comes back. On Torment and Oblivion many balloons bring an extra modifier. You can keep playing after a win.
   A boss comes every 15 rounds and ends the game if it reaches the camp.
 
   Sharp bounces off iron. Blasts do nothing to black. Fire does nothing to white.
@@ -50,6 +51,6 @@ BUILDING
   src\test.h    the self-test
 
   Self-test: put a line like shots0+sound0+balance into obj\autotest.txt and build. Parts: shots0-3 draw every screen
-  without a window, sound0-6 measure the sounds and tunes, balance lets bots play 156 games. Results go to test_results\.
+  without a window, sound0-6 measure the sounds and tunes, balance lets bots play 246 games. Results go to test_results\.
 
 DESIGN.md is the plan, with a reason for everything. REVIEW.md is the attack on that plan and what changed.

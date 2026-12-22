@@ -5,7 +5,7 @@
 enum { SFX_POP, SFX_TINK, SFX_CLAY, SFX_MINNOW, SFX_WHALE, SFX_SCREAM, SFX_HORN, SFX_VANISH, SFX_INHALE, SFX_SKIN, SFX_BOSSDIE, SFX_LEAK, SFX_LOSE, SFX_WIN,
        SFX_DART, SFX_TACKS, SFX_RANG, SFX_CANNON, SFX_BOOM, SFX_SNOW, SFX_SAP, SFX_SNIPE, SFX_BOAT, SFX_PLANE, SFX_MAGIC, SFX_ZAP, SFX_FIRE, SFX_SPIKES, SFX_LASER, SFX_STOMP, SFX_SLING,
        SFX_CRY, SFX_RALLY, SFX_LEVEL, SFX_PLACE, SFX_UPGRADE, SFX_SELL, SFX_CLICK, SFX_NO, SFX_START, SFX_ROUND,
-       SFX_SHOCK, SFX_PUFF, SFX_BUBBLE, SFX_HEAL, SFX_FUSE, SFX_GOLD, SFX_BURST, SFX_RAGE, SFX_CHAIN, SFX_CURSE, SFX_DIVE, SFX_DIG, SFX_BREATH, SFX_LEGEND, SFX_COUNT };
+       SFX_SHOCK, SFX_PUFF, SFX_BUBBLE, SFX_HEAL, SFX_FUSE, SFX_GOLD, SFX_BURST, SFX_RAGE, SFX_CHAIN, SFX_CURSE, SFX_DIVE, SFX_DIG, SFX_BREATH, SFX_LEGEND, SFX_KNOT, SFX_COUNT };
 static void (*g_sfx)(int id, float x, float pitch) = 0;
 static void snd(int id, float x = 500, float pitch = 1) { if (g_sfx) g_sfx(id, x, pitch); }
 static bool g_headless = false;
@@ -186,15 +186,22 @@ static void addFx(int k, float x, float y, Col c, float life, float a = 0, float
     Fx f = {k, x, y, vx, vy, 0, life, a, c, {0}}; G.fx.push_back(f);
 }
 static void addText(float x, float y, const char* s, Col c) { if (g_headless) return; addFx(FX_TEXT, x, y, c, 1.1f, 0, 0, -30); if (!G.fx.empty()) snprintf(G.fx.back().txt, 16, "%s", s); }
-static const int BCOL[B_COUNT] = {0xE0282C, 0x2A8AE6, 0x4CB32E, 0xFFD21C, 0xFF6FAE, 0x3A3844, 0xF4F4F8, 0x9098A8, 0xD8D8E0, 0xC47C44, 0x7C38C8, 0xF07820, 0x2C3A9C, 0x847C94, 0x50D0F0, 0x90ECB8, 0x8C8878, 0xE83038, 0x28C0B0, 0xFF9C7C, 0x4468C0, 0x64A848, 0x4A5070, 0xB83440, 0xA8B890, 0x30606C, 0xD89838, 0x9C8CE0, 0xA8488C, 0xE8B830, 0x7C6448, 0xC8C4D8};
+static const int BCOL[B_COUNT] = {0xE0282C, 0x2A8AE6, 0x4CB32E, 0xFFD21C, 0xFF6FAE, 0x3A3844, 0xF4F4F8, 0x9098A8, 0xD8D8E0, 0xC47C44, 0x7C38C8, 0xF07820, 0x2C3A9C, 0x847C94, 0x50D0F0, 0x90ECB8, 0x8C8878, 0xE83038, 0x28C0B0, 0xFF9C7C, 0x4468C0, 0x64A848, 0x4A5070, 0xB83440, 0xA8B890, 0x30606C, 0xD89838, 0x9C8CE0, 0xA8488C, 0xE8B830, 0x7C6448, 0xC8C4D8, 0x8C6C48};
 
 // ---------------------------------------------------------------- balloons
 static float hpOf(int type, int mods) {
-    float h = BD[type].hp; if (isBoss(type)) return h * DD[G.diff].bossHp * (G.round > 60 ? 1 + (G.round - 60) * 0.12f : 1);
+    const float deep = tmax(0.f, G.round - 90.f);  // past the Last Breath health climbs about twice as fast
+    float h = BD[type].hp; if (isBoss(type)) return (G.round > 90 ? tmax(h, 20000.f) : h) * DD[G.diff].bossHp * (G.round > 60 ? 1 + (G.round - 60) * 0.12f + deep * 0.12f : 1);
     if ((mods & MOD_ARMOR) && canArmor(type)) h *= 2;
-    if (isBlimp(type) && G.round > 60) h *= 1 + (G.round - 60) * 0.06f;
+    if (isBlimp(type)) h *= DD[G.diff].hp;
+    if (isBlimp(type) && G.round > 60) h *= 1 + (G.round - 60) * 0.06f + deep * 0.08f;
     if ((mods & MOD_BLOAT) && !isBlimp(type)) h += 3;
     return h;
+}
+// On the two hardest settings some small balloons bring a modifier nobody planned for. Not before round 20, and never gold.
+static int extraMod(int type, int mods) {
+    float p = DD[G.diff].extra; if (p <= 0 || G.round < 20 || isBlimp(type) || G.rng.f() >= p) return mods;
+    static const int m[] = {MOD_CAMO, MOD_REGROW, MOD_BLOAT, MOD_WRATH, MOD_CHAIN, MOD_CURSE}; return mods | m[G.rng.u() % 6];
 }
 static int layersLeft(int type, float hp) {
     int kids = 0; if (BD[type].kid >= 0) kids += BD[type].kidN * layersLeft(BD[type].kid, BD[BD[type].kid].hp); if (BD[type].kid2 >= 0) kids += BD[type].kid2N * layersLeft(BD[type].kid2, BD[BD[type].kid2].hp);
@@ -555,6 +562,22 @@ static void bossStep(int i) {
             for (int k = 0; k < n; k++) { Balloon c = mkBalloon(B_CLAY, MOD_ARMOR, b.path, G.rng.r(a, z)); c.stunT = 0.8f; addFx(FX_PUFF, c.x, c.y, rgb(0x7C5830), 0.8f, 46); addFx(FX_RING, c.x, c.y, rgb(0xC8A060), 0.4f, 40); G.born.push_back(c); }
         }
     }
+    if (b.type == B_KNOT) {  // ties up the best towers; each quarter that comes undone swaps in another trick you have met before
+        int loose = 4 - b.seg; auto best = [](float Tower::*cd) { Tower* q = 0; for (auto& t : G.tw) if (t.alive && t.type != T_FRUIT && t.*cd <= 0 && (!q || t.spent > q->spent)) q = &t; return q; };
+        if (crossed) {
+            addFx(FX_RING, b.x, b.y, rgb(0xD8B070), 0.8f, 300); G.shake = 1; b.mods &= ~MOD_CAMO; snd(SFX_KNOT, b.x, 1.3f);
+            for (int k = 0; k < 8; k++) G.born.push_back(mkBalloon(B_CLAY, MOD_CHAIN | MOD_ARMOR, b.path, tmax(1.f, b.s + 40 - k * 16)));
+            G.born.push_back(mkBalloon(loose == 1 ? B_WHALE : loose == 2 ? B_LANTERN : B_TURTLE, 0, b.path, tmax(1.f, b.s - 60)));
+        }
+        if (b.bcd <= 0) {
+            b.bcd = 6; snd(SFX_KNOT, b.x);
+            for (int n = 0; n < 3; n++) if (Tower* t = best(&Tower::curseCd)) { t->curse = 4; t->curseCd = 10; addFx(FX_BOLT, b.x, b.y, rgb(0xE0B870), 0.6f, 0, t->x, t->y); addFx(FX_RING, t->x, t->y, rgb(0xE0B870), 0.6f, 34); }
+            for (auto& o : G.b) if (!o.dead && !isBlimp(o.type) && len2(o.x - b.x, o.y - b.y) < 220 * 220) o.mods |= MOD_CHAIN;
+            if (loose == 1) { stunNear(b.x, b.y, 170, 2.0f); addFx(FX_RING, b.x, b.y, rgb(0xFFE060), 0.5f, 170); snd(SFX_HORN, b.x, 0.7f); }
+            if (loose == 2) { b.mods ^= MOD_CAMO; addFx(FX_PUFF, b.x, b.y, rgb(0xC0B0F8), 0.7f, 100); snd(SFX_VANISH, b.x); }
+            if (loose == 3) if (Tower* t = best(&Tower::hushCd)) { t->stun = tmax(t->stun, 3.f); t->hushCd = 11; addFx(FX_PUFF, t->x, t->y, rgb(0xC0B8E0), 0.9f, 40); snd(SFX_BREATH, b.x); }
+        }
+    }
     if (b.type == B_BREATH) {
         if (crossed) { addFx(FX_RING, b.x, b.y, rgb(0xC8C4E8), 0.8f, 320); G.shake = tmax(G.shake, 0.6f); int path = b.path; float s = b.s; for (int k = 0; k < 6; k++) G.born.push_back(mkBalloon(B_CLAY, k & 1 ? MOD_CURSE : MOD_WRATH, path, s + 30 + k * 16)); snd(SFX_SCREAM, b.x); }
         if (b.bcd <= 0) {
@@ -600,7 +623,7 @@ static void endRound() {
     G.active = false; double inc = 130 + G.round * 2; float intr = 0, cap = 0; int heal = 0; double side = 0;
     for (auto& t : G.tw) if (t.alive) { side += t.s.income; intr = tmax(intr, t.s.interest); cap = tmax(cap, t.s.cap); heal += t.s.lives; }
     side += tmin((double)cap, G.cash * intr); inc += side; earn(inc); G.lastIncome = inc;
-    if (heal) G.lives = tmin(G.livesMax, G.lives + heal);
+    if (heal && DD[G.diff].heal) G.lives = tmin(G.livesMax, G.lives + heal);
     for (auto& t : G.tw) if (t.alive && t.type == T_HERO) { t.xp += 1; while (t.lv < 10 && t.xp >= levelNeed(t.lv)) { t.lv++; refreshStats(); snd(SFX_LEVEL, t.x); addText(t.x, t.y - 26, fmt("Level %d", t.lv).c_str(), rgb(0xFFE060)); } }
     G.pr.erase(std::remove_if(G.pr.begin(), G.pr.end(), [](const Proj& p) { return p.kind != PK_SPIKES; }), G.pr.end());
     if (G.round == finalRound() && !G.won) { G.won = true; snd(SFX_WIN); } else snd(SFX_ROUND);
@@ -634,7 +657,7 @@ static bool useCry() {
 static bool useRally() { Tower* t = hero(); if (!t || t->lv < 6 || G.cdRally > 0 || !G.active) return false; G.cdRally = t->lv >= 10 ? 35.f : 70.f; G.rallyT = 8; snd(SFX_RALLY, t->x); return true; }
 
 static void announce(int type) {  // everything big is heard before it is a problem
-    switch (type) { case B_MINNOW: case B_JELLY: snd(SFX_MINNOW); break; case B_WHALE: case B_TURTLE: case B_GLUTTON: snd(SFX_INHALE); break; case B_STINGRAY: snd(SFX_SCREAM); break; case B_LEVIATHAN: snd(SFX_HORN, 500, 0.6f); break; case B_FOGHORN: snd(SFX_HORN); break; case B_PHANTOM: snd(SFX_VANISH); break; case B_KING: snd(SFX_SKIN); break; case B_EEL: snd(SFX_DIVE, 500, 1.4f); break; case B_LANTERN: snd(SFX_INHALE, 500, 0.8f); break; case B_DIGGER: snd(SFX_DIG); break; case B_BREATH: snd(SFX_BREATH); break; }
+    switch (type) { case B_MINNOW: case B_JELLY: snd(SFX_MINNOW); break; case B_WHALE: case B_TURTLE: case B_GLUTTON: snd(SFX_INHALE); break; case B_STINGRAY: snd(SFX_SCREAM); break; case B_LEVIATHAN: snd(SFX_HORN, 500, 0.6f); break; case B_FOGHORN: snd(SFX_HORN); break; case B_PHANTOM: snd(SFX_VANISH); break; case B_KING: snd(SFX_SKIN); break; case B_EEL: snd(SFX_DIVE, 500, 1.4f); break; case B_LANTERN: snd(SFX_INHALE, 500, 0.8f); break; case B_DIGGER: snd(SFX_DIG); break; case B_BREATH: snd(SFX_BREATH); break; case B_KNOT: snd(SFX_KNOT, 500, 0.8f); break; }
 }
 static void step() {
     G.time += DT; if (G.bannerT > 0) G.bannerT -= DT; G.shake = tmax(0.f, G.shake - DT * 2.5f); G.leakT = tmax(0.f, G.leakT - DT);
@@ -643,7 +666,7 @@ static void step() {
     if (G.over) return;
     if (G.active) { G.cdCry = tmax(0.f, G.cdCry - DT); G.cdRally = tmax(0.f, G.cdRally - DT); G.rallyT = tmax(0.f, G.rallyT - DT); }
     if (G.active) {
-        G.rt += DT; while (G.qi < G.q.size() && G.q[G.qi].t <= G.rt) { auto& q = G.q[G.qi++]; int p = G.nPath > 1 ? (G.spawnAlt++ & 1) : 0; G.b.push_back(mkBalloon(q.type, q.mods, p, 0.5f)); announce(q.type); }
+        G.rt += DT; while (G.qi < G.q.size() && G.q[G.qi].t <= G.rt) { auto& q = G.q[G.qi++]; int p = G.nPath > 1 ? (G.spawnAlt++ & 1) : 0; G.b.push_back(mkBalloon(q.type, extraMod(q.type, q.mods), p, 0.5f)); announce(q.type); }
     }
     // balloons drift on
     const MapDef& m = MD[G.map]; linkChains(); lanternLight();

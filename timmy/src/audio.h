@@ -80,6 +80,8 @@ static void sfxVoices(int id, float p) {
     case SFX_DIVE: vo(W_NOISE, 700 * p, 160 * p, 0.4f, 0.44f, 0, 1.2f); vo(W_SINE, 140 * p, 48 * p, 0.35f, 0.42f, 0, 1.2f); break;
     case SFX_DIG: for (int i = 0; i < 2; i++) { vo(W_NOISE, 3200, 900, 0.12f, 0.34f, i * 0.3f, 2); vo(W_NOISE, 700, 200, 0.2f, 0.4f, 0.1f + i * 0.3f, 2); } vo(W_MARIMBA, 130, 110, 0.3f, 0.5f, 0.62f); vo(W_CONGA, 100, 45, 0.3f, 0.5f, 0.62f); break;
     case SFX_BREATH: vo(W_NOISE, 300, 2200, 0.8f, 0.34f, 0, -1); vo(W_NOISE, 1800, 180, 1.0f, 0.42f, 0.8f, 1); vo(W_CHOIR, hz(38), hz(37), 1.6f, 0.34f, 0.2f); vo(W_CHOIR, hz(44), hz(43), 1.6f, 0.26f, 0.2f); break;
+    // rope creaking tight, then a tug
+    case SFX_KNOT: for (int i = 0; i < 5; i++) vo(W_NOISE, (420 + i * 90) * p, (260 + i * 60) * p, 0.09f, 0.34f, i * 0.085f, 2.5f); vo(W_SINE, 70 * p, 118 * p, 0.55f, 0.42f, 0, 1); vo(W_CONGA, 120 * p, 52 * p, 0.4f, 0.55f, 0.5f); vo(W_CHOIR, hz(33), hz(32), 1.2f, 0.24f, 0.45f); break;
     case SFX_LEGEND: vo(W_TOLL, hz(50), hz(50), 2.6f, 0.40f); vo(W_CONGA, 90, 40, 0.5f, 0.6f); for (int i = 0; i < 3; i++) { float n = i == 0 ? 50.f : i == 1 ? 57.f : 62.f; vo(W_CHOIR, hz(n), hz(n), 1.6f, 0.22f, 0.15f + i * 0.12f); vo(W_ORGAN, hz(n), hz(n), 1.4f, 0.14f, 0.15f + i * 0.12f); } break;
     case SFX_ROUND: vo(W_TOLL, hz(62), hz(62), 2.2f, 0.34f); vo(W_TOLL, hz(57), hz(57), 2.4f, 0.30f, 0.5f); break;  // the bell says it's over, for now
     }

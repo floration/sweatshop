@@ -353,6 +353,22 @@ static void drawBalloon(int type, int mods, float r, float wob, float time, floa
         for (int k = 0; k < 5; k++) { float an = 1.9f + k * 0.6f; Push s(at(4 + cosf(an) * 46, sinf(an) * 40, an + PI / 2 + PI)); skull(0, 0, 7.5f); }
         float o = 1 + 0.12f * sinf(time * 1.7f + 1); ell(28, 0, 27 * o, 30 * o, K(0x8C5070), K(0x4C2038), M_RUBBER, 2); ell(28, 0, 21 * o, 24 * o, INK, INK, 0, 1); for (int i = 0; i < 14; i++) { float an = i * TAU / 14; tri(28 + cosf(an) * 17 * o, sinf(an) * 20 * o, 3, i & 1 ? 6.f : 9.f, K(0xF0E8D8), K(0xA89C88), M_BONE, 1, an - PI / 2); }
     } break;
+    case B_KNOT: {  // every string that ever held a balloon, pulled into one lump. A loop comes undone with each quarter it loses.
+        auto rope = [&](int k, float t, float& x, float& y) { float a = k * PI / 6 + sinf(time * 0.5f + k) * 0.05f, ex = cosf(t) * (70 + (k & 1) * 5), ey = sinf(t) * (25.f + k % 3 * 7); x = ex * cosf(a) - ey * sinf(a); y = (ex * sinf(a) + ey * cosf(a)) * 0.9f; };
+        glow(0, 0, 135, rgb(0x902818, 0.45f)); int loops = 2 + seg;
+        // the skins of those it lost trail behind
+        for (int i = 0; i < 10; i++) {
+            float an = PI + (i - 4.5f) * 0.26f, x = cosf(an) * 58, y = sinf(an) * 52, turn = an; Col bc = dark(K(BCOL[i * 5 % 8]), 0.25f);
+            for (int j = 0; j < 4; j++) { turn += (PI - turn) * 0.3f + sinf(time * 1.8f + i * 1.7f - j) * 0.16f; float st = 7.f + i % 3 * 2.5f, nx = x + cosf(turn) * st, ny = y + sinf(turn) * st; line(x, y, nx, ny, 1.8f, K(0x98805C), M_FUR, 0.8f); x = nx; y = ny; }
+            Push s(at(x + cosf(turn) * 12, y + sinf(turn) * 12, turn - PI / 2)); put(S_BALLOON, M_CLAY, 0, 0, 6.f + i % 2, 13, bc, dark(bc, 0.5f), 1.4f); for (int j = -1; j <= 1; j += 2) line(j * 2.f, -8, j * 3.f, 5, 1.1f, dark(bc, 0.6f));  // empty, creased, hanging
+        }
+        ell(0, 0, 60, 54, K(0x4C3424), K(0x1C120C), M_FUR, 2.6f);
+        // twisted cord: short slanted strands laid across the line of the rope, in three batches so the loops go over and under each other
+        for (int j = 0; j < 54; j++) for (int k = 0; k < loops; k++) { float x0, y0, x1, y1, t = (j + k * 9) * TAU / 54; rope(k, t, x0, y0); rope(k, t + 0.05f, x1, y1); float an = atan2f(y1 - y0, x1 - x0) + 0.75f, w = 6.5f - k % 2; Col c0 = K(k % 3 == 0 ? 0xC09860 : k % 3 == 1 ? 0x94703C : 0x8C4030); line(x0 - cosf(an) * w, y0 - sinf(an) * w, x0 + cosf(an) * w, y0 + sinf(an) * w, 5.5f, c0, M_FUR, 1.1f); }
+        // loose ends
+        for (int i = 0; i < 6 - loops; i++) { float an = 0.7f + i * 1.9f, x = cosf(an) * 56, y = sinf(an) * 50; for (int j = 0; j < 14; j++) { float tw = an + sinf(time * 3 - j * 0.4f + i) * 0.7f, w = 5.5f - j * 0.25f; x += cosf(tw) * 4.2f; y += sinf(tw) * 4.2f; line(x - cosf(tw + 0.75f) * w, y - sinf(tw + 0.75f) * w, x + cosf(tw + 0.75f) * w, y + sinf(tw + 0.75f) * w, 4.6f, K(0xC09860), M_FUR, 1.1f); } }
+        ell(6, 0, 19, 17, INK, INK, 0, 1.5f); static const float sk[3][3] = {{-38, -20, 10}, {-26, 30, 9}, {40, 24, 8}}; for (int i = 0; i < 3; i++) { Push s(at(sk[i][0], sk[i][1], -PI / 2 + (i - 1) * 0.35f)); skull(0, 0, sk[i][2]); }
+    } break;
     case B_FOGHORN: { Col f = K(0x8C5420); for (int i = -1; i <= 1; i += 2) { fin(-44, i * 19.f, 10, 16, f, -PI / 2 + i * 0.7f); } float blow = 1 + tmax(0.f, sinf(time * 5)) * 0.08f; static const float hp[4][3] = {{26, 26, 0.9f}, {26, -26, -0.9f}, {-14, 34, 1.5f}, {-14, -34, -1.5f}};
         for (int i = 0; i < 4; i++) { if (i >= seg) continue; Push h(at(hp[i][0], hp[i][1], hp[i][2], blow)); box(0, 0, 11, 4, 2, K(0xF0B840), K(0xA87018), M_METAL, 1.6f); trap(15, 0, 11, 7, 0.4f, K(0xA87018), K(0xFFE080), M_METAL, 1.8f, -PI / 2 + PI); ell(22, 0, 2.6f, 9, K(0x3A2410), K(0x3A2410)); }
         ell(0, 0, 50, 31, K(0xE8B050), K(0x9C5C20), M_RUBBER, 2.4f); hoop(-22, 3, 50, 31, K(0x6C3C14, 0.8f)); hoop(0, 3, 50, 31, K(0x6C3C14, 0.8f)); for (int i = -1; i <= 1; i += 2) { ember(27, i * 12.f, 6.6f); line(18, i * 4.f, 33, i * 9.f, 4, K(0x4C2810)); } gold(46, 0, 5); } break;

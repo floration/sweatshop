@@ -26,6 +26,15 @@ difficulty and Legends. The two reviewers have not seen them. The author checked
 loading), and the bots now play 156 games: 96 mixed, 36 with one tower, 24 on to round 90. What that turned up: handbook
 text ran over the edge of the page, and a legend's portrait covered its own text. Both are fixed.
 
+**Torment, Oblivion and rounds 91 to 150 added since,** with the bosses in pairs and the Knot. Damned's beasts and bosses
+got 15% tougher. The two reviewers have not seen any of it. The author checked it in screenshots, in the self-test (how
+many balloons get something extra, lives that don't come back, records and saves) and with 246 bot games: 180 mixed on six
+difficulties, 36 with one tower, 30 on to round 150. What that turned up:
+
+- Early bosses would have come back with their early health: the Doomhorn starts with 85. They now have at least 20,000.
+- The first bot to win Oblivion did it too easily, so health climbs faster after round 90.
+- The Knot looked like sausages and lollipops. It is twisted cord now.
+
 **How it was done.** Two AI reviewers worked separately from the author, changed no files, and were told to find what is
 wrong. One had the code and the rules, the other the pictures and the words. Bots then played 108 full games: 72 with
 mixed builds, 36 with a single kind of tower. The author looked through the screenshots after the fixes.
@@ -83,17 +92,16 @@ tower tips lost their titles.
 
 Wins out of six maps. The bots buy from a fixed list and never react, so a person should do better.
 
-| Build | Easy | Normal | Hard | Damned | Easy, on to round 90 |
-|---|---|---|---|---|---|
-| Cannons, mages, a Titan | 6 | 5 | 0 | 0 | 0 |
-| Lemurs, Tack Drums, sap, Spike Mills | 6 | 3 | 0 | 0 | 2 |
-| Fruit Market first | 6 | 3 | 1 | 0 | 3 |
-| Gunboats and Crop Dusters | 6 | 5 | 3 | 3 | 4 |
-| **Total** | **24 of 24** | **16 of 24** | **4 of 24** | **3 of 24** | **9 of 24** |
+| Build | Easy | Normal | Hard | Damned | Torment | Oblivion | Easy, on to round 150 |
+|---|---|---|---|---|---|---|---|
+| Cannons, mages, a Titan | 6 | 5 | 0 | 0 | 0 | 0 | 0 |
+| Lemurs, Tack Drums, sap, Spike Mills | 6 | 3 | 0 | 0 | 0 | 0 | 2 |
+| Fruit Market first | 6 | 3 | 1 | 0 | 0 | 0 | 5 |
+| Gunboats and Crop Dusters | 6 | 5 | 3 | 3 | 0 | 0 | 3 |
+| Gunboats, a Fruit Market, Crop Dusters | 6 | 5 | 3 | 3 | 1 | 1 | 5 |
+| **Total of 30** | **30** | **21** | **7** | **6** | **1** | **1** | **15** |
 
-At first no bot won Damned. The boats and planes reached round 90 on three maps and died there with over $30,000 unspent,
-saving for the dearest legend. Told to buy more planes instead, they win those three without losing a life. The
-game did not change between those two runs, only the shopping list.
+The last build was added to find out whether Oblivion can be won at all. It can, on Bonewood Clearing.
 
 Before the five new modifiers the totals were 24, 15 and 3; before the special balloons, 24, 15 and 4.
 
@@ -104,8 +112,12 @@ its torpedoes in time for iron. The next best, the Mandrill Warlock, ends at rou
 ## Still open
 
 - **Lava Crater** (now Hellmouth) is the hardest map by far: one bot wins it on Normal, none on Hard.
-- **Gunboats are strong** where there is water: with planes they have three of the four Hard wins and all three on Damned, and see the
+- **Gunboats are strong** where there is water: with planes they have six of the seven Hard wins and every win above that, and see the
   Ferryman above. A build that survives Hard there goes on to win Damned untouched, so rounds 61 to 90 may be too kind to it.
+- **Late money snowballs.** The one bot that wins Oblivion lives off a Black Market and its legend, and earns about
+  $1.6 million. Without a market the same build dies at round 105.
+- **On Widow's Fork, Drowned Lagoon and Hellmouth** no bot gets past Hard's first 45 rounds, so nothing shows yet that the three
+  hardest settings can be won there.
 - **Round 30 is a wall.** Many lost games end at The Phantom. Bring camo sight.
 - **The five plain balloons differ mainly by color**, which is hard on color-blind players. Speed and size help a little.
 - **Crowded corners** make towers overlap, so the smaller upgrade details are easiest to see in the side panel.
