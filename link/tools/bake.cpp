@@ -208,6 +208,14 @@ static void ownArt() {
     ownSprite("PlankAcross", 3, 2, 12, 13, bp, [&](int x, int y) { return board(x, y - 3, 24); });
     ownSprite("PlankDown", 2, 3, 8, 12, bp, [&](int x, int y) { return board(y, x - 3, 24); });
     ownSprite("IconPlank", 2, 2, 8, 16, bp, [&](int x, int y) { return board(x, y - 3, 16); });
+    // three logs tied together with two ropes
+    auto raft = [](int x, int y) {
+        int k = x % 5; if (y == 0 || y == 15) return k == 0 ? 0 : 1; if (k == 0) return 1;
+        if (y == 3 || y == 12) return k == 2 ? 4 : 3; if (y == 4 || y == 13) return 1;
+        if (y == 1 || y == 14) return k == 4 ? 2 : 4;                      // cut ends
+        if (k == 1) return 4; if (k == 4) return 2; return (y * 3 + x) % 7 < 2 && k == 3 ? 2 : 3;
+    };
+    ownSprite("Raft", 2, 2, 8, 8, bp, raft); ownSprite("IconRaft", 2, 2, 8, 16, bp, raft);
 }
 
 int main(int argc, char**) {

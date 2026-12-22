@@ -79,7 +79,7 @@ struct Settings {
     float swing1 = 4, swing2 = 5, swing3 = 7, swordReach = 15, swordWide = 28, swordDmg = 1;
     float knock = 3, knockTime = 10, iframes = 60, hearts = 3, ledgeWait = 20;
     float slide = 5, warpTime = 24, textSpeed = 2, talkReach = 10, animWalk = 7;
-    float jumpDist = 24, jumpTime = 16, jumpHigh = 13, devStart = 1;
+    float jumpDist = 24, jumpTime = 16, jumpHigh = 13, raftSpeed = 1, devStart = 1;
     float paper = 0xEDEDED, ink = 0x111111;
 };
 struct SetDef { const char* key; float Settings::* p; float lo, hi, step; const char* label; };
@@ -98,6 +98,7 @@ static const SetDef SETS[] = {
     { "slide", &Settings::slide, 1, 32, .5f, "ROOM SLIDE SPEED" }, { "warptime", &Settings::warpTime, 1, 120, 1, "DOOR FADE TIME" },
     { "textspeed", &Settings::textSpeed, 1, 12, 1, "TEXT, FRAMES/LETTER" }, { "talkreach", &Settings::talkReach, 2, 32, 1, "TALK REACH" }, { "animwalk", &Settings::animWalk, 1, 30, 1, "WALK ANIM DELAY" },
     { "jumpdist", &Settings::jumpDist, 4, 96, 1, "JUMP LENGTH, PX" }, { "jumptime", &Settings::jumpTime, 4, 60, 1, "JUMP TIME" }, { "jumphigh", &Settings::jumpHigh, 0, 40, 1, "JUMP HEIGHT, PX" },
+    { "raftspeed", &Settings::raftSpeed, .125f, 4, .125f, "RAFT SPEED" },
     { "devstart", &Settings::devStart, 0, 1, 1, "START ON THE DEV MAP" },
     { "paper", &Settings::paper, 0, 16777215, 1, 0 }, { "ink", &Settings::ink, 0, 16777215, 1, 0 },
 };

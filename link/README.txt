@@ -23,6 +23,12 @@ ITEMS
                  until you are back on the ground. Its open sides hold you, so you can't walk along a trench
                  on it, and in a hole wider than a tile you stop at its end. You can jump on from there. It
                  doesn't catch you when you jump into a wide hole.
+    RAFT         always on. Lies down on the first tile of water you walk up to. With 80% of you on it, it sails
+                 off the way you were looking when it was laid, until something other than water is in front, and
+                 waits there. You can walk around on it, and off it into the water; then it sinks. Its front
+                 edge holds you until you let go of the direction you boarded with. The next one
+                 comes when you walk up to water from land. It carries on from room to room. RAFT SPEED is in
+                 the editor's SETTINGS.
     HOP SHOES    press. Jumps 1.5 tiles the way you hold (or face), over holes and water and up or down
                  ledges one tile high. Nothing can hit you in the air.
                  Come down inside something solid (a rock, a wall, a person) and you bounce back the way you

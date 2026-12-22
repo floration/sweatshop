@@ -19,13 +19,15 @@ struct Player {
     std::vector<int> hits;
 };
 struct Plank { int a, b, at, from, t; bool ns, on, held; };   // lies over the pit pixels a..b, its middle at at; from: the end it slides out of; held: you are on it
+struct Raft { int x = 0, y = 0, dir = 0, t = 0; bool on = false, held = false, go = false, done = false, grip = true; float acc = 0; };   // x,y: its top left corner; held: you have been on it; done: it reached the end; grip: you still hold the way you boarded
 struct Game {
     int mode = M_PLAY, room = 0, t = 0; Room R, old; int oldRoom = -1;
     std::vector<Ent> ents; std::vector<Plank> planks; std::vector<Fx> fx; Player p;
     float camX = 0, camY = 0;          // world pixels
     float sx0 = 0, sy0 = 0, sx1 = 0, sy1 = 0; int px0 = 0, py0 = 0, px1 = 0, py1 = 0, slideLen = 1;
     Obj warp; std::string say; std::vector<std::string> lines; int line = 0, shown = 0, sayT = 0; bool sayTop = false;
-    int shake = 0; bool walked = true;   // walked: on foot since you last touched the ground
+    int shake = 0; bool walked = true, dry = true;   // walked: on foot since you last touched the ground; dry: on land a step ago
+    Raft raft;
 };
 static Game G;
 static std::map<std::string, int> g_sprId;
@@ -74,7 +76,7 @@ static void camTarget(const Room& r, int px, int py, float& cx, float& cy) {
 }
 static Ent spawn(int def, int x, int y) { Ent e; e.def = def; const Actor& a = P.actors[def]; e.kind = a.kind; e.x = x; e.y = y; e.hp = a.hp; e.wait = rnd(60); e.t = rnd(100); return e; }
 static void loadRoom(int id) {
-    G.room = tclamp(id, 0, (int)P.rooms.size() - 1); G.R = P.rooms[G.room]; G.ents.clear(); G.fx.clear(); G.planks.clear();
+    G.room = tclamp(id, 0, (int)P.rooms.size() - 1); G.R = P.rooms[G.room]; G.ents.clear(); G.fx.clear(); G.planks.clear(); G.raft = Raft();
     for (auto& o : G.R.objs) if (o.type == O_ACTOR && o.def >= 0 && o.def < (int)P.actors.size()) { Ent e = spawn(o.def, o.x, o.y); e.dir = o.dir; e.text = o.text.empty() ? P.actors[o.def].text : o.text; G.ents.push_back(e); }
 }
 static void enterAt(int room, int x, int y, int dir) { loadRoom(room); Player& p = G.p; p.x = x; p.y = y; p.dir = dir; p.safeX = x; p.safeY = y; p.ax = p.ay = p.vx = p.vy = 0; p.dash = p.charge = p.bonk = p.hop = p.kb = p.swing = p.ledge = p.air = 0; p.z = 0; camTarget(G.R, x, y, G.camX, G.camY); G.mode = M_PLAY; G.t = 0; }
@@ -158,7 +160,10 @@ static bool startSlide(int d) {
     int found = -99; for (int k = 0; k <= 8 && found == -99; k++) for (int s = -1; s <= 1; s += 2) if (playerFits(q, nx + (d <= DIR_N ? k * s : 0), ny + (d > DIR_N ? k * s : 0), false)) { found = k * s; break; }
     if (found == -99) return false;
     if (d <= DIR_N) nx += found; else ny += found;
-    G.old = G.R; G.oldRoom = G.room; int ox = r.x * 8 + p.x, oy = r.y * 8 + p.y; G.sx0 = G.camX; G.sy0 = G.camY; loadRoom(n);
+    G.old = G.R; G.oldRoom = G.room; int ox = r.x * 8 + p.x, oy = r.y * 8 + p.y; G.sx0 = G.camX; G.sy0 = G.camY; Raft raft = G.raft; bool ride = onRaft(p.x, p.y - 3); loadRoom(n);
+    if (ride) for (int k = 0; k < 2 && !G.raft.on; k++) {   // it comes along, unless that would put it on the shore
+        Raft t = raft; t.x += nx - p.x - (k && d <= DIR_N ? found : 0); t.y += ny - p.y - (k && d > DIR_N ? found : 0); if (afloat(t.x, t.y)) G.raft = t;
+    }
     p.x = nx; p.y = ny; p.safeX = nx; p.safeY = ny; camTarget(G.R, nx, ny, G.sx1, G.sy1); G.px0 = ox; G.py0 = oy; G.px1 = G.R.x * 8 + nx; G.py1 = G.R.y * 8 + ny;
     float dist = tmax(fabsf(G.sx1 - G.sx0), fabsf(G.sy1 - G.sy0)); G.slideLen = tmax(8, (int)(dist / P.set.slide)); G.t = 0; G.mode = M_SLIDE; p.moving = true; p.swing = 0; return true;
 }
@@ -177,7 +182,7 @@ static bool cornerNudge(int d) {
 }
 static void addWalk(float& acc, float v, int dx, int dy, bool straight, bool& stuck) {
     acc += fabsf(v); int n = (int)acc; acc -= n; int room = G.room;
-    for (int i = 0; i < n; i++) if (!stepPx(dx, dy)) { if (G.mode != M_PLAY || G.room != room) return; if (straight && i == 0) stuck = !cornerNudge(dx > 0 ? DIR_E : dx < 0 ? DIR_W : dy > 0 ? DIR_S : DIR_N); break; }
+    for (int i = 0; i < n; i++) if (raftEdge(dx, dy)) break; else if (!stepPx(dx, dy)) { if (G.mode != M_PLAY || G.room != room) return; if (straight && i == 0) stuck = !cornerNudge(dx > 0 ? DIR_E : dx < 0 ? DIR_W : dy > 0 ? DIR_S : DIR_N); break; }
 }
 static void die() { G.mode = M_DEAD; G.t = 0; sfx(SFX_DEAD); }
 static void playerTick() {
@@ -197,8 +202,9 @@ static void playerTick() {
     if (under == C_PIT && !onPlank(p.x, p.y - 3)) plankTick();
     if (under == C_PIT && onPlank(p.x, p.y - 3)) under = C_OPEN;
     if (under == C_PIT) { G.mode = M_FALL; G.t = 0; p.swing = p.dash = p.charge = 0; p.x = (p.x >> 3) * 8 + 4; sfx(SFX_FALL); return; }
+    bool raft = under == C_WATER && onRaft(p.x, p.y - 3); if (raft) under = C_OPEN;
     bool sw = under == C_WATER; if (sw != p.swim) { p.swim = sw; addFx("WaterSplash", (float)p.x, (float)p.y); sfx(SFX_SPLASH); p.dash = p.charge = 0; }
-    if (!sw && under != C_ICE && !p.dash) { bool clear = true; for (int i = 0; i < 4; i++) clear &= colAt(G.R, p.x + (i & 1 ? 9 : -9), p.y - 4 + (i & 2 ? 9 : -9)) != C_PIT; if (clear) { p.safeX = p.x; p.safeY = p.y; } }
+    if (!sw && !raft && under != C_ICE && !p.dash) { bool clear = true; for (int i = 0; i < 4; i++) clear &= colAt(G.R, p.x + (i & 1 ? 9 : -9), p.y - 4 + (i & 2 ? 9 : -9)) != C_PIT; if (clear) { p.safeX = p.x; p.safeY = p.y; } }
 
     int ix = (int)g_pad.right - (int)g_pad.left, iy = (int)g_pad.down - (int)g_pad.up, in = (ix + 1) * 3 + iy + 1;
     // items on the slots; a press during a swing or a jump waits a moment for its turn
@@ -280,7 +286,7 @@ static void gameTick() {
     switch (G.mode) {
     case M_PLAY: {
         if (g_pad.inv) { openInv(); break; }
-        playerTick(); if (G.mode != M_PLAY) break; plankTick();
+        playerTick(); if (G.mode != M_PLAY) break; plankTick(); raftTick(); if (G.mode != M_PLAY) break;
         for (size_t i = 0; i < G.ents.size(); i++) entTick(G.ents[i]);
         for (auto& f : G.fx) { f.t++; f.x += f.vx; f.y += f.vy; if (f.vy) f.vy += .06f; }
         G.fx.erase(std::remove_if(G.fx.begin(), G.fx.end(), [](const Fx& f) { return f.t >= f.life; }), G.fx.end());
@@ -335,6 +341,7 @@ static void drawGame() {
       for (int l = 0; l < 2; l++) { if (slide) drawLayer(G.old, l, G.old.x * 8 - cx, G.old.y * 8 - cy); drawLayer(G.R, l, ox, oy); }
       drawPlanks(ox, oy);
       int px = ox + G.p.x, py = oy + G.p.y; if (slide) { float k = tmin(1.f, G.t / (float)G.slideLen); px = (int)(G.px0 + (G.px1 - G.px0) * k) - cx; py = (int)(G.py0 + (G.py1 - G.py0) * k) - cy; }
+      drawRaft(px - G.p.x, py - G.p.y);
       std::vector<std::pair<int, int>> ord; for (size_t i = 0; i < G.ents.size(); i++) ord.push_back({ G.ents[i].y + (P.actors[G.ents[i].def].ai == AI_FLY ? 200 : 0), (int)i }); ord.push_back({ G.p.y, -1 }); std::sort(ord.begin(), ord.end());
       for (auto& o : ord) if (o.second < 0) drawPlayer(px, py); else drawEnt(G.ents[o.second], ox, oy);
       for (auto& f : G.fx) drawSprite(f.spr, tmin(f.t / tmax(1, P.sprites[f.spr].delay), P.sprites[f.spr].frames - 1), ox + (int)f.x, oy + (int)f.y);
