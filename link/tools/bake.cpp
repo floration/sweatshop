@@ -216,6 +216,11 @@ static void ownArt() {
         if (k == 1) return 4; if (k == 4) return 2; return (y * 3 + x) % 7 < 2 && k == 3 ? 2 : 3;
     };
     ownSprite("Raft", 2, 2, 8, 8, bp, raft); ownSprite("IconRaft", 2, 2, 8, 16, bp, raft);
+    // a small cloud to stand on, and a rounder one for the bag. 1 outline, 2 shade, 3 white
+    Pal w; w.name = "CLOUD"; w.c[0] = 0x3048A8; w.c[1] = 0x98C8F8; w.c[2] = 0xF8F8F8; w.c[3] = 0xF8F8F8; int wp = (int)P.pals.size(); P.pals.push_back(w);
+    static const char* CL[8] = { "0000011111100000", "0111133333311110", "1333333333333331", "1333333333333331", "1233333333333321", "1222332222332221", "0111221111221110", "0000110000110000" };
+    static const char* CI[16] = { "0000000000000000", "0000001111000000", "0000013333100000", "0000133333311000", "0011133333333100", "0133333333333310", "1333333333333331", "1333333333333331", "1333333333333331", "1233333333333321", "1223333233332221", "0122222222222210", "0011122111221100", "0000011000110000", "0000000000000000", "0000000000000000" };
+    ownSprite("Cloud", 2, 1, 8, 8, wp, [&](int x, int y) { return CL[y][x] - '0'; }); ownSprite("IconCloud", 2, 2, 8, 16, wp, [&](int x, int y) { return CI[y][x] - '0'; });
 }
 
 int main(int argc, char**) {

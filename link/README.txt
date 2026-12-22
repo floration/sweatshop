@@ -22,13 +22,17 @@ ITEMS
     PLANK        always on. Lies down on the first tile (16 px) of any hole you walk into and stays there
                  until you are back on the ground. Its open sides hold you, so you can't walk along a trench
                  on it, and in a hole wider than a tile you stop at its end. You can jump on from there. It
-                 doesn't catch you when you jump into a wide hole.
+                 only comes when you walk up from the ground, not out of a jump or off a cloud.
     RAFT         always on. Lies down on the first tile of water you walk up to. With 80% of you on it, it sails
                  off the way you were looking when it was laid, until something other than water is in front, and
                  waits there. You can walk around on it, and off it into the water; then it sinks. Its front
                  edge holds you until you let go of the direction you boarded with. The next one
                  comes when you walk up to water from land. It carries on from room to room. RAFT SPEED is in
                  the editor's SETTINGS.
+    CLOUD        press. You float for 1 second over holes and water and can walk, dash, swing and jump
+                 meanwhile. It flickers before it goes. Press again on the ground to start over, not out over a
+                 hole or water. Planks and rafts are pulled in while you float and only come back once you're
+                 on the ground. CLOUD TIME is in the editor's SETTINGS.
     HOP SHOES    press. Jumps 1.5 tiles the way you hold (or face), over holes and water and up or down
                  ledges one tile high. Nothing can hit you in the air. From up to half a tile away it also
                  clears anything solid that is one tile thick: rocks, signs, bushes. Not people.

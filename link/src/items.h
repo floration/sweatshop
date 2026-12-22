@@ -3,11 +3,12 @@
 // A new item is one line in ITEMS, its effect in useItem (active) or an equipped() check (passive),
 // and a room for it in devmap.h (it gets an empty one there until then).
 struct ItemDef { const char* name; const char* what; const char* icon; bool active; };
-enum { IT_PLANK, IT_SHOES, IT_RAFT, IT_N };
+enum { IT_PLANK, IT_SHOES, IT_RAFT, IT_CLOUD, IT_N };
 static const ItemDef ITEMS[IT_N] = {
     { "PLANK", "Covers a hole's first tile.", "IconPlank", false },
     { "HOP SHOES", "Jump 1.5 tiles. Even up a ledge.", "IconShoe", true },
     { "RAFT", "Carries you over water.", "IconRaft", false },
+    { "CLOUD", "Float over holes & water for 1 second.", "IconCloud", true },
 };
 static const int INV_W = 6, INV_H = 4, INV_N = INV_W * INV_H, SLOT_N = 3, SLOT_W = 28, SLOT_X = GW - SLOT_N * SLOT_W, TILE = 16;   // a slot: its button's letter, then the item
 struct Inventory { int item[INV_N], slot[SLOT_N], cur = 0, flash[SLOT_N] = {}, rep = 0; Inventory() { for (int& i : item) i = -1; for (int& i : slot) i = -1; } };
@@ -75,16 +76,16 @@ static void plankEase() {
 // Lays a plank a few steps before you get there. It takes one tile of the gap, counted from the gap's end, and stays
 // on that tile until you are back on the ground; then it is pulled in and can go somewhere else.
 static void plankTick() {
-    Player& p = G.p; int x = p.x, y = p.y - 3, a = 0, b = 0, qx = x, qy = y; bool lay = false, keep = false, ns = p.dir <= DIR_N, up = p.air || p.hop; Plank* cur = curPlank();
-    if (up) G.walked = false; else if (colAt(G.R, x, y) != C_PIT) G.walked = true;   // coming down in a wide hole from a jump isn't walking into it
+    Player& p = G.p; int x = p.x, y = p.y - 3, a = 0, b = 0, qx = x, qy = y; bool lay = false, keep = false, ns = p.dir <= DIR_N, up = p.air || p.hop || p.hover; Plank* cur = curPlank();
+    if (up) G.walked = false; else if (colAt(G.R, x, y) != C_PIT) G.walked = true;   // coming down in a hole from a jump or a cloud isn't walking into it
     if (equipped(IT_PLANK)) {
         if (!up && colAt(G.R, x, y) != C_PIT) {
             if (cur) cur->held = false;
             for (int s = 1; s <= 11; s++) if (colAt(G.R, x + DX[p.dir] * s, y + DY[p.dir] * s) == C_PIT) { qx = x + DX[p.dir] * s; qy = y + DY[p.dir] * s; if (cur && covers(*cur, qx, qy)) keep = true; else lay = plankAt(qx, qy, ns, a, b) || edgeAt(qx, qy, ns, a, b); break; }
             if (cur && !lay && !keep) { int l = cur->ns ? y : x, o = (cur->ns ? x : y) - cur->at; keep = l >= cur->a - 7 && l <= cur->b + 7 && abs(o) <= TILE / 2; }
         }
-        else if (cur && cur->held) keep = true;   // also while you jump off it: there is only the one
-        else if (!up) { if (cur && covers(*cur, x, y)) keep = cur->held = true; else lay = plankAt(x, y, ns, a, b) || (G.walked && edgeAt(x, y, ns, a, b)); }
+        else if (cur && cur->held && !p.hover) keep = true;   // also while you jump off it: there is only the one
+        else if (!up && G.walked) { if (cur && covers(*cur, x, y)) keep = cur->held = true; else lay = plankAt(x, y, ns, a, b) || edgeAt(x, y, ns, a, b); }
     }
     int me = ns ? y : x;
     if (cur && !keep) { int l = cur->ns ? y : x; cur->on = false; cur->from = l * 2 <= cur->a + cur->b ? -1 : 1; cur = 0; }
@@ -139,9 +140,9 @@ static bool layRaft(int px, int py) {
 // Lays the raft on the first tile of water you walk up to. With 80% of you on it, it leaves the way you were looking
 // when it was laid, and goes on until something other than water is in front. It's gone once you are off it.
 static void raftTick() {
-    Player& p = G.p; Raft& r = G.raft; int x = p.x, y = p.y - 3, c = colAt(G.R, x, y); bool up = p.air || p.hop, aboard = false;
+    Player& p = G.p; Raft& r = G.raft; int x = p.x, y = p.y - 3, c = colAt(G.R, x, y); bool up = p.air || p.hop || p.hover, aboard = false;
     if (!equipped(IT_RAFT)) { r.on = false; G.dry = c != C_WATER && !up; }
-    else if (up) { G.dry = false; if (!r.held) r.on = false; }
+    else if (up) { G.dry = false; if (!r.held || p.hover) r.on = false; }
     else if (c == C_WATER && inRaft(x, y)) { aboard = r.held = true; G.dry = false; if (!r.go && raftCover() >= .8f) r.go = true; }
     else if (c == C_WATER) { r.on = false; if (G.dry) aboard = r.held = layRaft(x, y); G.dry = false; }
     else {
@@ -202,11 +203,15 @@ static void airTick() {
     p.airX = p.x; p.airY = p.y; p.airDx = -p.airDx; p.airDy = -p.airDy; p.airN -= m; p.airLen = tmax(8, p.airN * 2 / 3); p.air = 1; p.bounce = true; sfx(SFX_BONK);
 }
 
+// ---- the cloud ----
+// it needs something under you to start from; out over a hole or water it can't be renewed
+static bool footing() { int x = G.p.x, y = G.p.y - 3, c = colAt(G.R, x, y); return c == C_PIT ? onPlank(x, y) : c == C_WATER ? onRaft(x, y) : true; }
+
 // a press on slot i; true when it used the step up
 static bool useItem(int i, int ix, int iy) {
-    int id = g_inv.slot[i]; if (id < 0 || !ITEMS[id].active) return false;
+    int id = g_inv.slot[i]; if (id < 0 || !ITEMS[id].active || (id == IT_CLOUD && !footing())) return false;
     G.p.buf[i] = 0; g_inv.flash[i] = 8;
-    switch (id) { case IT_SHOES: startJump(ix, iy); return true; }
+    switch (id) { case IT_SHOES: startJump(ix, iy); return true; case IT_CLOUD: G.p.hover = (int)P.set.hoverTime; sfx(SFX_HOVER); return false; }
     return false;
 }
 

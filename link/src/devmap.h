@@ -49,13 +49,20 @@ static void raftRoom(DevRoom& d) {
     d.pond(4, 2, 8, 3);                              // a long ride, west to east
     d.pond(14, 2, 4, 4);                             // and north to south
 }
+static void cloudRoom(DevRoom& d) {
+    d.sign(2, 4, "CLOUD. Press its button on the ground and you float for a second, over holes and water. Hop near the end to get further. No plank or raft till you're down.");
+    d.pit(4, 1, 4, 4);                               // one second is enough
+    d.pit(10, 1, 6, 2);                              // a hop on top of it
+    d.pond(11, 4, 4, 2);
+    d.pit(17, 1, 1, 4);                              // a plank would do here, but not from the cloud
+}
 static bool holds(int id) { for (int i : g_inv.item) if (i == id) return true; return false; }
 static void syncDevMap() {
     int right = 0; bool start = false; for (auto& r : P.rooms) if (r.map == DEV_MAP) { right = tmax(right, r.x + r.w); for (auto& o : r.objs) start |= o.type == O_START; }
     for (int id = 0; id < IT_N; id++) {
         std::string name = std::string("DEV ") + ITEMS[id].name; if (!holds(id) || P.room(name) >= 0) continue;
         DevRoom d; d.shell(name, id == IT_SHOES ? 16 : 20);
-        switch (id) { case IT_PLANK: plankRoom(d); break; case IT_SHOES: shoesRoom(d); break; case IT_RAFT: raftRoom(d); break; default: d.sign(2, 4, ITEMS[id].what); }
+        switch (id) { case IT_PLANK: plankRoom(d); break; case IT_SHOES: shoesRoom(d); break; case IT_RAFT: raftRoom(d); break; case IT_CLOUD: cloudRoom(d); break; default: d.sign(2, 4, ITEMS[id].what); }
         d.finish(); d.r.x = right; right += d.r.w; if (!start) { Obj o; o.type = O_START; o.x = 16; o.y = 88; d.r.objs.push_back(o); start = true; }
         P.rooms.push_back(d.r);
     }
