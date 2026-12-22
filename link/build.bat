@@ -10,6 +10,7 @@ rem so uploads\, assets\ and the baked src\art.inc are all in .gitignore.
 if not exist assets mkdir assets
 if not exist assets\zink if exist uploads\Legend_of_Zink_Asset_Pack.zip powershell -NoProfile -Command "Expand-Archive -Force -LiteralPath 'uploads\Legend_of_Zink_Asset_Pack.zip' -DestinationPath 'assets\zink'"
 if not exist assets\ice if exist uploads\LOZ_Ice_Zone_Update.zip powershell -NoProfile -Command "Expand-Archive -Force -LiteralPath 'uploads\LOZ_Ice_Zone_Update.zip' -DestinationPath 'assets\ice'"
+for %%z in (8bitadventure RPG_fantasy_tilesets gb_assets) do if not exist assets\%%z if exist uploads\%%z.zip powershell -NoProfile -Command "Expand-Archive -Force -LiteralPath 'uploads\%%z.zip' -DestinationPath 'assets\%%z'"
 set "PACKS="
 if exist assets\zink if exist assets\ice if exist uploads\frames_1-bit.png if exist uploads\Zeldadx.fon set "PACKS=1"
 if not defined PACKS if not exist src\art.inc (echo BUILD FAILED: the art is missing. Put the two asset pack zips, frames_1-bit.png and Zeldadx.fon in uploads\ - see README.txt & exit /b 1)
@@ -38,6 +39,8 @@ where cl >nul 2>nul || goto gcc
 :msvc
 echo Building with Visual C++
 if not defined PACKS goto msvcgame
+if exist obj\look_only cl /nologo /std:c++17 /O2 /EHsc /W3 /wd4244 /wd4267 /wd4996 /Foobj\ /Feobj\look.exe tools\look.cpp >obj\look_build.txt && obj\look.exe
+if exist obj\look_only (type obj\look_build.txt & del obj\look_only & echo LOOKED ONLY, nothing built & exit /b 1)
 cl /nologo /std:c++17 /O2 /EHsc /W3 /wd4244 /wd4267 /wd4996 /Foobj\ /Feobj\bake.exe tools\bake.cpp >obj\bake_build.txt || (type obj\bake_build.txt & echo BUILD FAILED: the art baker did not compile & exit /b 1)
 obj\bake.exe %REGEN% || (echo BUILD FAILED: art bake & exit /b 1)
 :msvcgame
@@ -62,7 +65,7 @@ copy /y link.exe link_prebuilt.exe >nul || (echo BUILD FAILED: could not copy to
 if exist obj\autotest (
   rem developer self test, five independent parts at once. The full path matters: plain link.exe can be Microsoft's linker
   if exist test_results\log_*.txt del test_results\log_*.txt
-  powershell -NoProfile -Command "$p = 'play','items','rooms','edit','fuzz','mash','hops','window' | %% { Start-Process '%~dp0link.exe' ('--shots ' + $_) -PassThru }; $p | Wait-Process -Timeout 120 -ErrorAction SilentlyContinue; $p | ? { !$_.HasExited } | %% { 'TIMED OUT'; $_.Kill() }; Get-ChildItem test_results\log_*.txt | %% { '== ' + $_.Name; Get-Content $_ | ? { $_ -notmatch '^ok     |^ok     and' } }"
+  powershell -NoProfile -Command "$p = 'play','items','isle','rooms','edit','fuzz','mash','hops','window' | %% { Start-Process '%~dp0link.exe' ('--shots ' + $_) -PassThru }; $p | Wait-Process -Timeout 120 -ErrorAction SilentlyContinue; $p | ? { !$_.HasExited } | %% { 'TIMED OUT'; $_.Kill() }; Get-ChildItem test_results\log_*.txt | %% { '== ' + $_.Name; Get-Content $_ | ? { $_ -notmatch '^ok     |^ok     and' } }"
 )
 echo BUILD OK
 exit /b 0

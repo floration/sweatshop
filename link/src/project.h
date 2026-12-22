@@ -14,8 +14,9 @@ typedef uint8_t u8; typedef uint16_t u16; typedef uint32_t u32;
 
 // ---- art: an 8x8 tile holds 0 (see-through) or 1-4 (a slot in its palette) ----
 struct Pal { u32 c[4] = { 0, 0, 0, 0 }; std::string name; bool dirty = false; };   // 0xRRGGBB
-struct Tile { u8 px[64] = {}; u8 pal = 0, col = 0; bool dirty = false; };
-struct SCell { u8 px[64] = {}; u8 pal = 0; };
+struct Tile { u8 px[64] = {}; u16 pal = 0; u8 col = 0; bool dirty = false; };
+struct SCell { u8 px[64] = {}; u16 pal = 0; };
+static const int PAL_MAX = 1000, PACK_PAL = 254;   // the later packs' palettes start at 254: worlds saved before them may hold their own up to 253
 struct Sprite {
     std::string name; int fw = 2, fh = 2;      // frame size in 8x8 tiles
     int ox = 8, oy = 16;                       // the point of the frame that sits on the actor's feet
@@ -27,8 +28,10 @@ struct Sprite {
 };
 struct Sheet { const char* name; int first, cols, rows; };
 // tile 0 is "nothing"
-static const Sheet SHEETS[3] = { { "FIELD", 1, 100, 54 }, { "ICE", 5401, 80, 48 }, { "EXTRA", 9241, 32, 64 } };
-static const int TILE_N = 9241 + 32 * 64;
+// new sheets go at the end, so the tile numbers in saved worlds stay right
+enum { SH_FIELD, SH_ICE, SH_EXTRA, SH_ISLE, SH_INDOOR, SH_MOVING, SH_GREEN, SHEET_N };
+static const Sheet SHEETS[SHEET_N] = { { "FIELD", 1, 100, 54 }, { "ICE", 5401, 80, 48 }, { "EXTRA", 9241, 32, 64 }, { "ISLE", 11289, 44, 40 }, { "INDOOR", 13049, 34, 42 }, { "MOVING", 14477, 16, 20 }, { "GREEN", 14797, 30, 88 } };
+static const int TILE_N = 14797 + 30 * 88;
 static const int PIT_TILES = 9241 + 32 * 63;   // 16 pit tiles in the last row of EXTRA, by which sides are ground: 1 N, 2 S, 4 E, 8 W
 struct TileAnim { int first = 0, w = 1, h = 1, frames = 2, step = 1, delay = 12; };   // step: how many tile ids to the next frame
 
@@ -36,7 +39,7 @@ struct TileAnim { int first = 0, w = 1, h = 1, frames = 2, step = 1, delay = 12;
 enum { C_OPEN, C_SOLID, C_NW, C_NE, C_SW, C_SE, C_WATER, C_PIT, C_GRASS, C_STAIRS, C_ICE, C_LEDGE_S, C_LEDGE_N, C_LEDGE_E, C_LEDGE_W, C_BUSH, C_N };
 static const char* COL_NAME[C_N] = { "OPEN", "SOLID", "SLOPE NW", "SLOPE NE", "SLOPE SW", "SLOPE SE", "WATER", "PIT", "GRASS", "STAIRS", "ICE", "LEDGE S", "LEDGE N", "LEDGE E", "LEDGE W", "BUSH" };
 enum { F_FLIPX = 1, F_FLIPY = 2, F_KEY = 4 };   // F_KEY: palette slot 1 is see-through
-struct Cell { u16 t = 0; u8 pal = 0, fl = 0; bool operator==(const Cell& o) const { return t == o.t && pal == o.pal && fl == o.fl; } bool operator!=(const Cell& o) const { return !(*this == o); } };   // pal 0: the tile's own, else palette pal-1
+struct Cell { u16 t = 0, pal = 0; u8 fl = 0; bool operator==(const Cell& o) const { return t == o.t && pal == o.pal && fl == o.fl; } bool operator!=(const Cell& o) const { return !(*this == o); } };   // pal 0: the tile's own, else palette pal-1
 enum { DIR_S, DIR_N, DIR_E, DIR_W };
 static const char* DIR_NAME[4] = { "SOUTH", "NORTH", "EAST", "WEST" };
 enum { O_ACTOR, O_SIGN, O_WARP, O_START, O_N };
@@ -170,24 +173,25 @@ static bool loadText(Project& P, const std::string& t) {
     auto I = [&](size_t i) { return i < w.size() ? atoi(w[i].c_str()) : 0; };
     auto S = [&](size_t i) { return i < w.size() ? dec(w[i]) : std::string(); };
     auto U8 = [&](size_t i) { return (u8)std::min(255, std::max(0, I(i))); };
+    auto PN = [&](size_t i) { return (u16)std::min(PAL_MAX, std::max(0, I(i))); };
     while (p < t.size()) {
         size_t e = t.find('\n', p); if (e == std::string::npos) e = t.size();
         w.clear(); for (size_t i = p; i < e;) { while (i < e && (t[i] == ' ' || t[i] == '\r')) i++; size_t j = i; while (j < e && t[j] != ' ' && t[j] != '\r') j++; if (j > i) w.push_back(t.substr(i, j - i)); i = j; }
         p = e + 1; if (w.empty()) continue;
         const std::string& k = w[0];
         if (k == "set" && w.size() > 2) { for (auto& d : SETS) if (w[1] == d.key) P.set.*d.p = std::min(d.hi, std::max(d.lo, (float)atof(w[2].c_str()))); }
-        else if (k == "pal" && w.size() > 6) { int i = I(1); if (i < 0 || i > 253) continue; if (i >= (int)P.pals.size()) P.pals.resize(i + 1); P.pals[i].name = S(2); for (int c = 0; c < 4; c++) P.pals[i].c[c] = (u32)strtoul(w[3 + c].c_str(), 0, 16) & 0xFFFFFF; P.pals[i].dirty = true; }
-        else if (k == "tile" && w.size() > 4) { int i = I(1); if (i < 1 || i >= (int)P.tiles.size()) continue; Tile& T = P.tiles[i]; T.pal = U8(2); T.col = U8(3) < C_N ? U8(3) : 0; pxRead(w[4], T.px); T.dirty = true; }
+        else if (k == "pal" && w.size() > 6) { int i = I(1); if (i < 0 || i >= PAL_MAX) continue; if (i >= (int)P.pals.size()) P.pals.resize(i + 1); P.pals[i].name = S(2); for (int c = 0; c < 4; c++) P.pals[i].c[c] = (u32)strtoul(w[3 + c].c_str(), 0, 16) & 0xFFFFFF; P.pals[i].dirty = true; }
+        else if (k == "tile" && w.size() > 4) { int i = I(1); if (i < 1 || i >= (int)P.tiles.size()) continue; Tile& T = P.tiles[i]; T.pal = PN(2); T.col = U8(3) < C_N ? U8(3) : 0; pxRead(w[4], T.px); T.dirty = true; }
         else if (k == "anim" && w.size() > 6) { TileAnim a; a.first = I(1); a.w = std::max(1, I(2)); a.h = std::max(1, I(3)); a.frames = std::max(1, I(4)); a.step = I(5); a.delay = std::max(1, I(6)); P.anims.push_back(a); }
         else if (k == "sprite" && w.size() > 8) {
             Sprite s; s.name = S(1); s.fw = std::min(16, std::max(1, I(2))); s.fh = std::min(16, std::max(1, I(3))); s.ox = I(4); s.oy = I(5); s.delay = std::max(1, I(6)); s.loop = I(7) != 0; s.frames = std::min(64, std::max(1, I(8))); s.dirty = true;
             s.cells.resize((size_t)s.fw * s.fh * s.frames);
-            for (size_t i = 0; i < s.cells.size() && 10 + i * 2 < w.size(); i++) { s.cells[i].pal = U8(9 + i * 2); pxRead(w[10 + i * 2], s.cells[i].px); }
+            for (size_t i = 0; i < s.cells.size() && 10 + i * 2 < w.size(); i++) { s.cells[i].pal = PN(9 + i * 2); pxRead(w[10 + i * 2], s.cells[i].px); }
             int i = P.sprite(s.name); if (i < 0) P.sprites.push_back(s); else P.sprites[i] = s;
         }
         else if (k == "actor" && w.size() > 13) {
             Actor a; a.name = S(1); a.kind = std::min(K_N - 1, std::max(0, I(2))); a.ai = std::min(AI_N - 1, std::max(0, I(3))); for (int d = 0; d < 4; d++) a.spr[d] = S(4 + d);
-            a.speed = (float)atof(w[8].c_str()); a.hp = I(9); a.dmg = I(10); a.bw = std::max(2, I(11)); a.bh = std::max(2, I(12)); a.pal = U8(13); a.text = S(14); P.actors.push_back(a);
+            a.speed = (float)atof(w[8].c_str()); a.hp = I(9); a.dmg = I(10); a.bw = std::max(2, I(11)); a.bh = std::max(2, I(12)); a.pal = PN(13); a.text = S(14); P.actors.push_back(a);
         }
         else if (k == "room" && w.size() > 6) { Room r; r.name = S(1); r.map = I(2); r.x = I(3); r.y = I(4); r.size(std::min(256, std::max(4, I(5))), std::min(256, std::max(4, I(6)))); P.rooms.push_back(r); R = &P.rooms.back(); }
         else if ((k == "cells" || k == "col") && R) {
@@ -196,7 +200,7 @@ static bool loadText(Project& P, const std::string& t) {
                 int a = 0, b = 0, c = 0, m = 1; const char* s = w[i].c_str(); a = atoi(s);
                 if (const char* q = strchr(s, '.')) { b = atoi(q + 1); if (const char* z = strchr(q + 1, '.')) c = atoi(z + 1); }
                 if (const char* q = strchr(s, '*')) m = std::max(1, atoi(q + 1));
-                for (; m-- && at < n; at++) if (k == "col") R->col[at] = (u8)(a < C_N ? a : 0); else { Cell& x = R->L[l][at]; x.t = (u16)(a >= 0 && a < TILE_N ? a : 0); x.pal = (u8)b; x.fl = (u8)c; }
+                for (; m-- && at < n; at++) if (k == "col") R->col[at] = (u8)(a < C_N ? a : 0); else { Cell& x = R->L[l][at]; x.t = (u16)(a >= 0 && a < TILE_N ? a : 0); x.pal = (u16)std::min(PAL_MAX, std::max(0, b)); x.fl = (u8)c; }
             }
         }
         else if (k == "obj" && R && w.size() > 12) {
@@ -205,7 +209,7 @@ static bool loadText(Project& P, const std::string& t) {
         }
     }
     // palette numbers past the end fall back to the first one
-    auto fix = [&](u8& v) { if (v >= P.pals.size()) v = 0; };
+    auto fix = [&](u16& v) { if (v >= P.pals.size()) v = 0; };
     for (auto& T : P.tiles) fix(T.pal);
     for (auto& s : P.sprites) for (auto& c : s.cells) fix(c.pal);
     for (auto& a : P.actors) if (a.pal > (int)P.pals.size()) a.pal = 0;
@@ -231,11 +235,11 @@ static std::vector<u8> rleUnpack(const u8* p, size_t n) {
 }
 struct FontArt { u8 rows[256][9] = {}; u8 paper[32 * 32] = {}; };   // paper: 0 outside, 1 paper, 2 ink
 struct Wr { std::vector<u8> d; void b(int v) { d.push_back((u8)v); } void w(u32 v) { b(v); b(v >> 8); b(v >> 16); b(v >> 24); } void s(const std::string& t) { b((int)t.size()); d.insert(d.end(), t.begin(), t.end()); } void px(const u8* p) { for (int i = 0; i < 64; i += 2) b(p[i] | p[i + 1] << 4); } };
-struct Rd { const std::vector<u8>& d; size_t p = 0; int b() { return p < d.size() ? d[p++] : 0; } u32 w() { u32 v = b(); v |= b() << 8; v |= b() << 16; v |= (u32)b() << 24; return v; } std::string s() { int n = b(); std::string t; while (n--) t += (char)b(); return t; } void px(u8* o) { for (int i = 0; i < 64; i += 2) { int v = b(); o[i] = v & 15; o[i + 1] = v >> 4; } } };
+struct Rd { const std::vector<u8>& d; size_t p = 0; int b() { return p < d.size() ? d[p++] : 0; } u32 w() { u32 v = b(); v |= b() << 8; v |= b() << 16; v |= (u32)b() << 24; return v; } u16 h() { int v = b(); return (u16)(v | b() << 8); } std::string s() { int n = b(); std::string t; while (n--) t += (char)b(); return t; } void px(u8* o) { for (int i = 0; i < 64; i += 2) { int v = b(); o[i] = v & 15; o[i + 1] = v >> 4; } } };
 static std::vector<u8> packArt(const Project& P, const FontArt& F) {
     Wr w; w.w((u32)P.pals.size()); for (auto& p : P.pals) { w.s(p.name); for (u32 c : p.c) w.w(c); }
-    w.w((u32)P.tiles.size()); for (auto& t : P.tiles) { w.b(t.pal); w.b(t.col); w.px(t.px); }
-    w.w((u32)P.sprites.size()); for (auto& s : P.sprites) { w.s(s.name); w.b(s.fw); w.b(s.fh); w.w((u32)s.ox); w.w((u32)s.oy); w.b(s.delay); w.b(s.loop); w.b(s.frames); for (auto& c : s.cells) { w.b(c.pal); w.px(c.px); } }
+    w.w((u32)P.tiles.size()); for (auto& t : P.tiles) { w.b(t.pal); w.b(t.pal >> 8); w.b(t.col); w.px(t.px); }
+    w.w((u32)P.sprites.size()); for (auto& s : P.sprites) { w.s(s.name); w.b(s.fw); w.b(s.fh); w.w((u32)s.ox); w.w((u32)s.oy); w.b(s.delay); w.b(s.loop); w.b(s.frames); for (auto& c : s.cells) { w.b(c.pal); w.b(c.pal >> 8); w.px(c.px); } }
     for (auto& r : F.rows) for (u8 v : r) w.b(v);
     for (u8 v : F.paper) w.b(v);
     return rlePack(w.d);
@@ -243,8 +247,8 @@ static std::vector<u8> packArt(const Project& P, const FontArt& F) {
 static void unpackArt(Project& P, FontArt& F, const u8* p, size_t n) {
     std::vector<u8> d = rleUnpack(p, n); Rd r{ d };
     P.pals.resize(r.w()); for (auto& q : P.pals) { q.name = r.s(); for (u32& c : q.c) c = r.w(); q.dirty = false; }
-    P.tiles.resize(r.w()); for (auto& t : P.tiles) { t.pal = r.b(); t.col = r.b(); r.px(t.px); t.dirty = false; }
-    P.sprites.resize(r.w()); for (auto& s : P.sprites) { s.name = r.s(); s.fw = r.b(); s.fh = r.b(); s.ox = (int)r.w(); s.oy = (int)r.w(); s.delay = r.b(); s.loop = r.b() != 0; s.frames = r.b(); s.dirty = false; s.cells.resize((size_t)s.fw * s.fh * s.frames); for (auto& c : s.cells) { c.pal = r.b(); r.px(c.px); } }
+    P.tiles.resize(r.w()); for (auto& t : P.tiles) { t.pal = r.h(); t.col = r.b(); r.px(t.px); t.dirty = false; }
+    P.sprites.resize(r.w()); for (auto& s : P.sprites) { s.name = r.s(); s.fw = r.b(); s.fh = r.b(); s.ox = (int)r.w(); s.oy = (int)r.w(); s.delay = r.b(); s.loop = r.b() != 0; s.frames = r.b(); s.dirty = false; s.cells.resize((size_t)s.fw * s.fh * s.frames); for (auto& c : s.cells) { c.pal = r.h(); r.px(c.px); } }
     for (auto& q : F.rows) for (u8& v : q) v = r.b();
     for (u8& v : F.paper) v = r.b();
 }

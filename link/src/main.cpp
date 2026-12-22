@@ -11,6 +11,7 @@ static const unsigned char WORLD[] = {
 #include "vk.h"
 #include "game.h"
 #include "devmap.h"
+#include "packs.h"
 #include "ui.h"
 #include "editor.h"
 #include "tests.h"
@@ -87,11 +88,11 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
     std::string part = shots ? strstr(cmd, "--shots") + 7 : ""; while (!part.empty() && part[0] == ' ') part.erase(0, 1); while (!part.empty() && part.back() == ' ') part.pop_back();
     if (shots) { CreateDirectoryA((dir + "test_results").c_str(), 0); g_logf = fopen((dir + "test_results\\log_" + part + ".txt").c_str(), "w"); SetUnhandledExceptionFilter(crashed); std::set_terminate([] { RaiseException(0xE0000001, 0, 0, 0); }); }
     unpackArt(P, g_font, ART, sizeof ART); initFont(); Project art = P; std::string built((const char*)WORLD, sizeof WORLD);
-    if (shots) { loadText(P, built); buildAnims(); startItems(); if (part == "window") testWindow(hi); else runTests(part, dir + "test_results\\", art); if (g_logf) fclose(g_logf); return 0; }
+    if (shots) { loadText(P, built); buildAnims(); startItems(); addPacks(); if (part == "window") testWindow(hi); else runTests(part, dir + "test_results\\", art); if (g_logf) fclose(g_logf); return 0; }
     g_logf = fopen((dir + "link.log").c_str(), "w"); std::string mine;
     if (readFile(g_savePath, mine)) { if (!loadText(P, mine)) { P = art; MessageBoxA(0, "link_world.txt could not be read, so the built-in world is used instead.\nThe file is left alone unless you save in the editor.", "Link", MB_OK | MB_ICONWARNING); loadText(P, built); } else say("Loaded link_world.txt"); }
     else loadText(P, built);
-    buildAnims(); startItems(); loadSwaps(dir);
+    buildAnims(); startItems(); addPacks(); loadSwaps(dir);
     if (HMODULE u = GetModuleHandleA("user32.dll")) if (auto f = (BOOL(WINAPI*)())(void*)GetProcAddress(u, "SetProcessDPIAware")) f();
     for (const char* n : { "xinput1_4.dll", "xinput1_3.dll", "xinput9_1_0.dll" }) if (HMODULE x = LoadLibraryA(n)) { xiGet = (DWORD(WINAPI*)(DWORD, XPad*))(void*)GetProcAddress(x, "XInputGetState"); if (xiGet) break; }
     // 1280x720 is a whole multiple of both the game (5x) and the editor (2x)

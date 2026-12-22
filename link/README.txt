@@ -59,6 +59,18 @@ THE DEV MAP
   The rooms are on map 99 and can be edited like any other. One that's missing is made again at the next start.
   Items are in src\items.h, their rooms in src\devmap.h. A new item without a room of its own gets an empty one.
 
+THE ISLAND AND THE GREEN PLACES
+  Three teleporter pads on DEV FIELD, just south of where you start, each with a pad to come back:
+    ISLAND      100 x 56 tiles in one scrolling piece: desert, dark woods, a market, a castle on its own isle, purple
+                fields. All 32 doors open. Behind them are shops, a museum, a throne room, caves and five boss rooms.
+                The ALPACA STOPS are joined in a ring by pads. Bring the raft or the wings for the far bits and the
+                plank for the gaps. The way into the FIRE TEMPLE is through the caves in the south east.
+    FARMSTEAD   four shades of green, with a cottage and a tomb.
+    PINE TOWN   clowns.
+  These rooms are on maps 100 to 102 and are added to whatever world you have, saved ones too. Edit them like any
+  other. A deleted one comes back at the next start. They are put together in tools\packs_world.h.
+
+GETTING AROUND
   Walk off the edge of a room and the screen slides to the next one. Doors close to a circle.
   On ice you slide the way you stepped on until you reach ground again. The keys turn you but don't steer, and there
   is no dashing. A hop sends you off in a new direction. If something stops you, a direction key pushes you off again.
@@ -66,7 +78,7 @@ THE DEV MAP
   Cut bushes, swim (with the wings), climb ladders, don't fall in holes. Pushing against a corner nudges
   you around it. The top 16 px of the screen are a black bar with hearts, rubies and item slots; the world
   gets the 256x128 under it, so one screen of a room is 32 x 16 cells of 8 px. Bigger rooms scroll.
-  There are 25 rooms: a village road, woods, a ridge, a lake, a snowfield, six interiors,
+  The village has 25 rooms: a village road, woods, a ridge, a lake, a snowfield, six interiors,
   three caves, and people to talk to.
 
 THE EDITOR (F1)
@@ -108,8 +120,13 @@ BUILDING
   The art is not in this repository. The Legend of Zink packs may be used in games but not shared, so to
   build from a fresh copy put these four files in uploads\ first:
     Legend_of_Zink_Asset_Pack.zip, LOZ_Ice_Zone_Update.zip, frames_1-bit.png, Zeldadx.fon
-  tools\bake.cpp turns them into src\art.inc. data\world.txt is only regenerated when it's missing.
+  and for the island and the green places these three (without them the game builds, but leaves those out):
+    8bitadventure.zip, RPG_fantasy_tilesets.zip, gb_assets.zip
+  tools\bake.cpp turns them into src\art.inc and src\packs.inc. An empty file obj\look_only makes the next build.bat
+  only draw the packs' sheets to test_results\look_*.png (tools\look.cpp). data\world.txt is only regenerated when it's missing.
 
 CREDITS
   Tiles and characters: Legend of Zink Asset Pack and its Ice Zone Update. Paper frame: frames 1-bit.
+  The island: the 8-bit adventure pack, after its own sample map. The green places: RPG fantasy tilesets and the
+  Game Boy outdoor assets.
   Font: Zelda DX.

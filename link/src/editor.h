@@ -87,11 +87,11 @@ static bool rgbEdit(int x, int y, int w, u32& c, int which) {   // which: the he
 
 // ---- the tile picker, shared by WORLD and TILES ----
 struct Brush { int w = 2, h = 2; std::vector<Cell> c; }; static Brush g_brush;
-static int g_sheet = 0, g_selX = 6, g_selY = 5, g_selW = 2, g_selH = 2, g_brPal = 0, g_brFl = 0; static int g_shX[3] = {}, g_shY[3] = {}; static bool g_snap = true;
-static void brushFromSel() { g_brush.w = g_selW; g_brush.h = g_selH; g_brush.c.assign((size_t)g_selW * g_selH, Cell()); for (int y = 0; y < g_selH; y++) for (int x = 0; x < g_selW; x++) { int xx = g_brFl & F_FLIPX ? g_selW - 1 - x : x, yy = g_brFl & F_FLIPY ? g_selH - 1 - y : y; Cell& c = g_brush.c[(size_t)yy * g_selW + xx]; c.t = (u16)(SHEETS[g_sheet].first + (g_selY + y) * SHEETS[g_sheet].cols + g_selX + x); c.pal = (u8)g_brPal; c.fl = (u8)g_brFl; } }
+static int g_sheet = 0, g_selX = 6, g_selY = 5, g_selW = 2, g_selH = 2, g_brPal = 0, g_brFl = 0; static int g_shX[SHEET_N] = {}, g_shY[SHEET_N] = {}; static bool g_snap = true;
+static void brushFromSel() { g_brush.w = g_selW; g_brush.h = g_selH; g_brush.c.assign((size_t)g_selW * g_selH, Cell()); for (int y = 0; y < g_selH; y++) for (int x = 0; x < g_selW; x++) { int xx = g_brFl & F_FLIPX ? g_selW - 1 - x : x, yy = g_brFl & F_FLIPY ? g_selH - 1 - y : y; Cell& c = g_brush.c[(size_t)yy * g_selW + xx]; c.t = (u16)(SHEETS[g_sheet].first + (g_selY + y) * SHEETS[g_sheet].cols + g_selX + x); c.pal = (u16)g_brPal; c.fl = (u8)g_brFl; } }
 static bool sheetPicker(int x, int y, int w, int h, int maxSel) {
-    bool ch = false; for (int i = 0; i < 3; i++) if (btn(x + i * (w / 3), y, w / 3 - 1, SHEETS[i].name, g_sheet == i)) { g_sheet = i; g_selX = g_selY = 0; g_selW = g_selH = 2; ch = true; }
-    y += 13; h -= 13; const Sheet& S = SHEETS[g_sheet]; int &sx = g_shX[g_sheet], &sy = g_shY[g_sheet]; fill(x, y, w, h, 0x0A0A12); Clip c(x, y, w, h); static int drag = 0, ax, ay; bool o = over(x, y, w, h);
+    bool ch = false; for (int i = 0; i < SHEET_N; i++) { int n = i < 4 ? 4 : SHEET_N - 4; if (btn(x + (i & 3) * (w / n), y + i / 4 * 13, w / n - 1, SHEETS[i].name, g_sheet == i)) { g_sheet = i; g_selX = g_selY = 0; g_selW = g_selH = 2; ch = true; } }
+    y += 26; h -= 26; const Sheet& S = SHEETS[g_sheet]; int &sx = g_shX[g_sheet], &sy = g_shY[g_sheet]; fill(x, y, w, h, 0x0A0A12); Clip c(x, y, w, h); static int drag = 0, ax, ay; bool o = over(x, y, w, h);
     if (o && U.wheel) { if (U.shift) sx -= U.wheel * 24; else sy -= U.wheel * 24; } if (o && (U.rp || U.mp)) { drag = 2; } if (drag == 2) { sx -= U.mx - U.pmx; sy -= U.my - U.pmy; if (!U.r && !U.m) drag = 0; }
     sx = tclamp(sx, 0, tmax(0, S.cols * 8 - w)); sy = tclamp(sy, 0, tmax(0, S.rows * 8 - h));
     for (int cy = sy / 8; cy < S.rows && cy * 8 < sy + h; cy++) for (int cx = sx / 8; cx < S.cols && cx * 8 < sx + w; cx++) { Cell q; q.t = (u16)(S.first + cy * S.cols + cx); drawCell(q, x + cx * 8 - sx, y + cy * 8 - sy, 1, false); }
@@ -113,7 +113,7 @@ static void centerOn(int r) { const Room& q = P.rooms[r]; g_vx0 = q.x * 8 + q.w 
 static void drawCol(int c, int x, int y, int k) { if (!c) return; int s = 8 * k; if (c >= C_NW && c <= C_SE) { for (int j = 0; j < s; j++) { int n = c == C_NW || c == C_NE ? s - j : j + 1; tint(c == C_NW || c == C_SW ? x : x + s - n, y + j, n, 1, COL_RGB[c], 150); } } else { tint(x, y, s, s, COL_RGB[c], 120); if (c >= C_LEDGE_S && c <= C_LEDGE_W) { int d = c - C_LEDGE_S; fill(x + s / 2 + DX[d] * s / 4 - 1, y + s / 2 + DY[d] * s / 4 - 1, 2, 2, 0xFFFFFF); fill(x + s / 2 - 1, y + s / 2 - 1, 2, 2, 0xFFFFFF); } } }
 static void putCell(Room& R, int x, int y, const Cell& c) {
     if (!R.in(x, y)) return; size_t k = (size_t)y * R.w + x;
-    if (g_tool == TL_COLOR) { R.L[g_layer][k].pal = (u8)g_brPal; return; }
+    if (g_tool == TL_COLOR) { R.L[g_layer][k].pal = (u16)g_brPal; return; }
     R.L[g_layer][k] = c; if (!g_autoCol || g_layer == 2) return;
     if (g_layer == 0) R.col[k] = P.tiles[c.t].col; else R.col[k] = c.t && P.tiles[c.t].col ? P.tiles[c.t].col : P.tiles[R.L[0][k].t].col;
 }
@@ -199,7 +199,7 @@ static void tabWorld() {
         if (act == 1) { touch(); for (int j = 0; j < bh; j++) for (int i = 0; i < bw; i++) putCell(R0, cx + i, cy + j, brushAt(cx + i - ax, cy + j - ay)); if (!U.l) act = 0; }
         else if (act == 2 || act == 3) { int x0 = tclamp(tmin(ax, cx), 0, R0.w - 1), y0 = tclamp(tmin(ay, cy), 0, R0.h - 1), x1 = tclamp(tmax(ax, cx) + st, 1, R0.w), y1 = tclamp(tmax(ay, cy) + st, 1, R0.h); box(rx + x0 * 8 * z, ry + y0 * 8 * z, (x1 - x0) * 8 * z, (y1 - y0) * 8 * z, act == 2 ? 0xFFFFFF : 0x60C8FF);
             if (act == 2 && !U.l) { touch(); for (int j = y0; j < y1; j++) for (int i = x0; i < x1; i++) putCell(R0, i, j, brushAt(i - x0, j - y0)); act = 0; }
-            if (act == 3 && !U.r) { g_brush.w = x1 - x0; g_brush.h = y1 - y0; g_brush.c.clear(); for (int j = y0; j < y1; j++) for (int i = x0; i < x1; i++) g_brush.c.push_back(R0.L[g_layer][(size_t)j * R0.w + i]); if (g_tool == TL_ERASE || g_tool == TL_COLOR) g_tool = TL_PAINT; act = 0; int t = g_brush.c[0].t; for (int s = 0; s < 3; s++) if (t >= SHEETS[s].first) { g_sheet = s; } if (t) { int rel = t - SHEETS[g_sheet].first; g_selX = rel % SHEETS[g_sheet].cols; g_selY = rel / SHEETS[g_sheet].cols; g_selW = tmin(g_brush.w, SHEETS[g_sheet].cols - g_selX); g_selH = tmin(g_brush.h, SHEETS[g_sheet].rows - g_selY); g_shX[g_sheet] = g_selX * 8 - 70; g_shY[g_sheet] = g_selY * 8 - 90; } } }
+            if (act == 3 && !U.r) { g_brush.w = x1 - x0; g_brush.h = y1 - y0; g_brush.c.clear(); for (int j = y0; j < y1; j++) for (int i = x0; i < x1; i++) g_brush.c.push_back(R0.L[g_layer][(size_t)j * R0.w + i]); if (g_tool == TL_ERASE || g_tool == TL_COLOR) g_tool = TL_PAINT; act = 0; int t = g_brush.c[0].t; for (int s = 0; s < SHEET_N; s++) if (t >= SHEETS[s].first) { g_sheet = s; } if (t) { int rel = t - SHEETS[g_sheet].first; g_selX = rel % SHEETS[g_sheet].cols; g_selY = rel / SHEETS[g_sheet].cols; g_selW = tmin(g_brush.w, SHEETS[g_sheet].cols - g_selX); g_selH = tmin(g_brush.h, SHEETS[g_sheet].rows - g_selY); g_shX[g_sheet] = g_selX * 8 - 70; g_shY[g_sheet] = g_selY * 8 - 90; } } }
         else if (in) { if (g_tool == TL_PAINT) for (int j = 0; j < bh; j++) for (int i = 0; i < bw; i++) if (R0.in(cx + i, cy + j)) drawCell(brushAt(i, j), rx + (cx + i) * 8 * z, ry + (cy + j) * 8 * z, z); box(rx + cx * 8 * z, ry + cy * 8 * z, bw * 8 * z, bh * 8 * z, 0xFFFFFF); }
     } else if (g_layer == 3) {
         if (in) { box(rx + cx * 8 * z, ry + cy * 8 * z, st * 8 * z, st * 8 * z, 0xFFFFFF); if (U.l || U.r) { int c = U.r ? (int)C_OPEN : g_colPick; bool ch = false; for (int j = 0; j < st; j++) for (int i = 0; i < st; i++) if (R0.in(cx + i, cy + j)) { u8& q = R0.col[(size_t)(cy + j) * R0.w + cx + i]; if (q != c) { if (!ch) touch(); ch = true; q = (u8)c; } } } }
@@ -217,8 +217,9 @@ static u32 tileAvg(const Cell& c) { static std::vector<u32> memo; static unsigne
 static void tabMap() {
     pend(T_MAP, 0); static int scroll = 0, z = 1; static float mx0 = -170, my0 = -70; static int grab = -1, gx, gy; static bool pan = false; fill(0, 13, VX - 1, H, K_PAN); int x = 3, y = 16; Room* R = &P.rooms[g_room]; int map = R->map;
     int hit = list(x, y, 162, 130, (int)P.rooms.size(), g_room, scroll, [&](int i) { return sf("%d  %s", P.rooms[i].map, P.rooms[i].name.c_str()); }); if (hit >= 0) { g_room = hit; g_obj = -1; R = &P.rooms[g_room]; if (R->map != map) { mx0 = (float)R->x + R->w / 2 - VW / 2 / z; my0 = (float)R->y + R->h / 2 - VH / 2 / z; } map = R->map; }
+    { static int shown = 0; if (shown != R->map) { shown = map = R->map; mx0 = (float)R->x + R->w / 2 - VW / 2 / z; my0 = (float)R->y + R->h / 2 - VH / 2 / z; } }   // came here from another map
     y += 134; std::string nm = R->name; label(x, y + 1, "NAME"); if (edit(x + 32, y, 129, 1, nm, 24) && !nm.empty() && P.room(nm) < 0) { touch(); for (auto& r : P.rooms) for (auto& o : r.objs) if (o.room == R->name) o.room = nm; R->name = nm; } y += 15;
-    int m = R->map, rx = R->x, ry = R->y, rw = R->w, rh = R->h; if (num(x, y, 161, "MAP", m, 0, 99, 1, "Rooms on the same map can slide into each other")) { touch(); R->map = m; } y += 13;
+    int m = R->map, rx = R->x, ry = R->y, rw = R->w, rh = R->h; if (num(x, y, 161, "MAP", m, 0, 999, 1, "Rooms on the same map can slide into each other")) { touch(); R->map = m; } y += 13;
     if (num(x, y, 80, "X", rx, -2000, 2000) | num(x + 81, y, 80, "Y", ry, -2000, 2000)) { touch(); R->x = rx; R->y = ry; } y += 13;
     if (num(x, y, 80, "W", rw, 4, 256, 1, "In 8 px tiles. One screen is 32") | num(x + 81, y, 80, "H", rh, 4, 256, 1, "In 8 px tiles. One screen is 16")) { touch(); R->size(rw, rh); } y += 15;
     if (btn(x, y, 80, "NEW ROOM", false, "One screen, to the right of this one")) { touch(); Room n; n.map = R->map; n.x = R->x + R->w; n.y = R->y; n.size(32, 16); while (P.roomAt(n.map, n.x + 16, n.y + 8) >= 0) n.x += 32; int k = 1; do n.name = sf("ROOM %d", k++); while (P.room(n.name) >= 0); for (auto& c : n.L[0]) c = g_brush.c.empty() ? Cell() : g_brush.c[0]; for (size_t i = 0; i < n.col.size(); i++) n.col[i] = P.tiles[n.L[0][i].t].col; P.rooms.push_back(n); g_room = (int)P.rooms.size() - 1; return; }
@@ -243,7 +244,7 @@ static void pixelPanel(int x, int y, int w) {
     if (btn(x, y, w, sf("%d %s", g_pal, P.pals[g_pal].name.c_str()), false, "Choose another palette")) openPop(POP_PAL, [](int i) { if (i) { g_pal = i - 1; g_ptool = PX_PAL; } });
     if (btn(x, y + 13, w, "EDIT THIS PALETTE")) { extern int g_palSel; g_palSel = g_pal; g_tab = T_PALS; }
 }
-struct PixView { int cw, ch; std::function<u8*(int, int)> px; std::function<u8&(int, int)> pal; };   // by 8x8 tile
+struct PixView { int cw, ch; std::function<u8*(int, int)> px; std::function<u16&(int, int)> pal; };   // by 8x8 tile
 static bool pixelCanvas(PixView& V, int x, int y, int k, bool grid = true) {
     int w = V.cw * 8, h = V.ch * 8; bool ch = false; static bool drawing = false; for (int j = 0; j < h; j++) for (int i = 0; i < w; i++) { int v = V.px(i >> 3, j >> 3)[(j & 7) * 8 + (i & 7)]; fill(x + i * k, y + j * k, k, k, v ? P.pals[V.pal(i >> 3, j >> 3)].c[v - 1] : ((i >> 1) + (j >> 1)) & 1 ? 0x2A2F3A : 0x23272F); }
     if (grid) for (int i = 0; i <= V.cw; i++) tint(x + i * 8 * k, y, 1, h * k, 0xFFFFFF, 60); if (grid) for (int j = 0; j <= V.ch; j++) tint(x, y + j * 8 * k, w * k, 1, 0xFFFFFF, 60); box(x - 1, y - 1, w * k + 2, h * k + 2, K_HOV);
@@ -251,8 +252,8 @@ static bool pixelCanvas(PixView& V, int x, int y, int k, bool grid = true) {
     if (U.r) { int v = V.px(cx, cy)[(my & 7) * 8 + (mx & 7)]; g_ink = v; if (v) g_pal = V.pal(cx, cy); if (g_ptool == PX_PAL) g_ptool = PX_PEN; }
     if (U.lp) { drawing = true; U.focus = 0; } if (!U.l) drawing = false; if (!drawing) return false;
     auto empty = [&](int a, int b) { const u8* q = V.px(a, b); for (int i = 0; i < 64; i++) if (q[i]) return false; return true; };
-    auto set = [&](int a, int b) { u8& q = V.px(a >> 3, b >> 3)[(b & 7) * 8 + (a & 7)]; if (q == g_ink) return; touch(); if (g_ink && empty(a >> 3, b >> 3)) V.pal(a >> 3, b >> 3) = (u8)g_pal; q = (u8)g_ink; ch = true; };
-    if (g_ptool == PX_PAL) { if (V.pal(cx, cy) != g_pal) { touch(); V.pal(cx, cy) = (u8)g_pal; ch = true; } }
+    auto set = [&](int a, int b) { u8& q = V.px(a >> 3, b >> 3)[(b & 7) * 8 + (a & 7)]; if (q == g_ink) return; touch(); if (g_ink && empty(a >> 3, b >> 3)) V.pal(a >> 3, b >> 3) = (u16)g_pal; q = (u8)g_ink; ch = true; };
+    if (g_ptool == PX_PAL) { if (V.pal(cx, cy) != g_pal) { touch(); V.pal(cx, cy) = (u16)g_pal; ch = true; } }
     else if (g_ptool == PX_FILL && U.lp) { int v0 = V.px(cx, cy)[(my & 7) * 8 + (mx & 7)]; if (v0 != g_ink) { std::vector<std::pair<int, int>> q = { { mx, my } }; while (!q.empty()) { auto [a, b] = q.back(); q.pop_back(); if (a < 0 || b < 0 || a >= w || b >= h || V.px(a >> 3, b >> 3)[(b & 7) * 8 + (a & 7)] != v0) continue; set(a, b); for (int d = 0; d < 4; d++) q.push_back({ a + DX[d], b + DY[d] }); } } }
     else if (g_ptool == PX_PEN) { int x0 = (U.pmx - x) / k, y0 = (U.pmy - y) / k, n = U.lp ? 0 : tmax(abs(mx - x0), abs(my - y0)); for (int i = 0; i <= n; i++) { int a = n ? x0 + (mx - x0) * i / n : mx, b = n ? y0 + (my - y0) * i / n : my; if (a >= 0 && b >= 0 && a < w && b < h) set(a, b); } }
     return ch;
@@ -267,14 +268,14 @@ static void tabSprites() {
     if (!U.focus && sel >= 0) { int d = pressed(VK_DOWN) - pressed(VK_UP); if (d) { sel = tclamp(sel + d, 0, (int)v.size() - 1); g_spr = v[sel]; g_frame = 0; showRow(sel, 220, scroll); } }
     label(x, y + 1, "NEW"); num(x + 26, y, 58, "W", nw, 1, 12, 1, "Width in 8 px tiles"); num(x + 86, y, 58, "H", nh, 1, 12, 1, "Height in 8 px tiles"); y += 13;
     auto fresh = [&](std::string b) { int k = 1; std::string n = b; while (P.sprite(n) >= 0) n = sf("%s%d", b.c_str(), ++k); return n; };
-    if (btn(x, y, 71, "CREATE", false, "A blank sprite of that size")) { Sprite s; s.name = fresh("MySprite"); s.fw = nw; s.fh = nh; s.ox = nw * 4; s.oy = nh * 8; s.cells.resize((size_t)nw * nh); for (auto& c : s.cells) c.pal = (u8)g_pal; s.dirty = true; P.sprites.push_back(s); g_spr = (int)P.sprites.size() - 1; g_frame = 0; flt.clear(); scroll = 9999; g_unsaved = true; g_pendOn = false; return; }
+    if (btn(x, y, 71, "CREATE", false, "A blank sprite of that size")) { Sprite s; s.name = fresh("MySprite"); s.fw = nw; s.fh = nh; s.ox = nw * 4; s.oy = nh * 8; s.cells.resize((size_t)nw * nh); for (auto& c : s.cells) c.pal = (u16)g_pal; s.dirty = true; P.sprites.push_back(s); g_spr = (int)P.sprites.size() - 1; g_frame = 0; flt.clear(); scroll = 9999; g_unsaved = true; g_pendOn = false; return; }
     if (btn(x + 73, y, 71, "DUPLICATE", false, "Copy the whole sprite under a new name")) { Sprite s = P.sprites[g_spr]; s.name = fresh(s.name + "_"); s.dirty = true; P.sprites.push_back(s); g_spr = (int)P.sprites.size() - 1; flt.clear(); scroll = 9999; g_unsaved = true; g_pendOn = false; return; } y += 15;
     Sprite& s = P.sprites[g_spr]; label(x, y, sf("%dx%d px, %d frame%s", s.fw * 8, s.fh * 8, s.frames, s.frames == 1 ? "" : "s")); y += 11; label(x, y, "Actors use sprites by name;"); label(x, y + 10, "set them in ACTORS.");
     g_frame = tclamp(g_frame, 0, s.frames - 1); const int px = 506; fill(px - 4, 13, W, H, K_PAN);
     // start with a palette this sprite uses
     static int palFor = -1; if (palFor != g_spr) { palFor = g_spr; bool got = false; for (auto& c : s.cells) { for (u8 q : c.px) if (q && !got) { got = true; g_pal = c.pal; } } }
     // canvas
-    int k = tmin(16, tmin(340 / (s.fw * 8), 262 / (s.fh * 8))), cx = 152 + (350 - s.fw * 8 * k) / 2, cy = 18 + (264 - s.fh * 8 * k) / 2; fill(151, 13, 350, H, K_BG); PixView V; V.cw = s.fw; V.ch = s.fh; int fr = g_frame; V.px = [&s, fr](int a, int b) { return s.at(fr, a, b).px; }; V.pal = [&s, fr](int a, int b) -> u8& { return s.at(fr, a, b).pal; };
+    int k = tmin(16, tmin(340 / (s.fw * 8), 262 / (s.fh * 8))), cx = 152 + (350 - s.fw * 8 * k) / 2, cy = 18 + (264 - s.fh * 8 * k) / 2; fill(151, 13, 350, H, K_BG); PixView V; V.cw = s.fw; V.ch = s.fh; int fr = g_frame; V.px = [&s, fr](int a, int b) { return s.at(fr, a, b).px; }; V.pal = [&s, fr](int a, int b) -> u16& { return s.at(fr, a, b).pal; };
     if (pixelCanvas(V, cx, cy, k)) s.dirty = true;
     { int ox = cx + s.ox * k, oy = cy + s.oy * k; fill(ox - 4, oy, 9, 1, 0xFF50FF); fill(ox, oy - 4, 1, 9, 0xFF50FF); }
     // frames
@@ -296,7 +297,7 @@ static void tabSprites() {
 static void tabTiles() {
     pend(T_TILES, g_sheet); fill(0, 13, W, H, K_PAN); sheetPicker(3, 16, 330, H - 30, 40); const Sheet& S = SHEETS[g_sheet]; int cw = tmin(g_selW, 6), ch = tmin(g_selH, 6), first = S.first + g_selY * S.cols + g_selX; auto T = [&](int a, int b) -> Tile& { return P.tiles[first + b * S.cols + a]; };
     static int palFor = -1; if (palFor != first) { palFor = first; g_pal = T(0, 0).pal; }
-    int x = 338, k = tmin(12, tmin(160 / (cw * 8), 160 / (ch * 8))); PixView V; V.cw = cw; V.ch = ch; V.px = [&](int a, int b) { return T(a, b).px; }; V.pal = [&](int a, int b) -> u8& { return T(a, b).pal; }; fill(x, 16, 164, 164, K_BG); if (pixelCanvas(V, x + 2, 18, k)) for (int b = 0; b < ch; b++) for (int a = 0; a < cw; a++) T(a, b).dirty = true;
+    int x = 338, k = tmin(12, tmin(160 / (cw * 8), 160 / (ch * 8))); PixView V; V.cw = cw; V.ch = ch; V.px = [&](int a, int b) { return T(a, b).px; }; V.pal = [&](int a, int b) -> u16& { return T(a, b).pal; }; fill(x, 16, 164, 164, K_BG); if (pixelCanvas(V, x + 2, 18, k)) for (int b = 0; b < ch; b++) for (int a = 0; a < cw; a++) T(a, b).dirty = true;
     pixelPanel(506, 16, 131); label(506, 82, sf("Tile %d, %dx%d", first, g_selW, g_selH)); toggle(506, 94, 131, "SNAP 16 PX", g_snap);
     // tiled preview
     { Clip c(506, 110, 131, 70); fill(506, 110, 131, 70, 0); for (int yy = 0; yy < 9; yy++) for (int xx = 0; xx < 17; xx++) { Cell q; q.t = (u16)(first + yy % ch * S.cols + xx % cw); drawCell(q, 506 + xx * 8, 110 + yy * 8); } }
@@ -321,7 +322,7 @@ static void tabPals() {
     for (int i = 0; i < 4; i++) { fill(x + i * s, y, s - 2, 28, p.c[i]); if (slot == i) box(x + i * s - 1, y - 1, s, 30, 0xFFFFFF); if (over(x + i * s, y, s - 2, 28)) { U.tip = sf("Color %d", i + 1); if (U.lp) slot = i; } } y += 34; ch |= rgbEdit(x, y, w, p.c[slot], 0); y += 54;
     if (btn(x, y, w / 2 - 1, "COPY")) { memcpy(clip, p.c, sizeof clip); hasClip = true; } if (btn(x + w / 2 + 1, y, w / 2 - 1, "PASTE") && hasClip) { memcpy(p.c, clip, sizeof clip); ch = true; } y += 13;
     if (btn(x, y, w, "SNAP TO GBC COLORS", false, "Round to the Game Boy Color's 32 steps per channel")) { for (u32& c : p.c) { u32 o = 0; for (int q = 0; q < 24; q += 8) { int v = (c >> q & 255) >> 3; o |= (u32)(v << 3 | v >> 2) << q; } c = o; } ch = true; } y += 13;
-    if (btn(x, y, w, "NEW PALETTE", false, "A copy of this one") && P.pals.size() < 254) { touch(); Pal n = p; n.name += " COPY"; n.dirty = true; P.pals.push_back(n); g_palSel = (int)P.pals.size() - 1; scroll = 999; return; } y += 18;
+    if (btn(x, y, w, "NEW PALETTE", false, "A copy of this one")) { int at = 0, all = (int)P.pals.size(); while (at < all && (P.pals[at].dirty || P.pals[at].name != "FREE")) at++; if (at < PAL_MAX - 1) { touch(); Pal n = p; n.name += " COPY"; n.dirty = true; if (at < all) P.pals[at] = n; else P.pals.push_back(n); g_palSel = at; scroll = at / cols - rows / 2; return; } } y += 18;
     if (ch) { touch(); p.dirty = true; } label(x, y, "To recolor one spot, paint"); label(x, y + 10, "with PAL in WORLD. To"); label(x, y + 20, "recolor one character, give"); label(x, y + 30, "it a palette in ACTORS."); y += 44;
     fill(x, y, w, H - 16 - y, 0); Clip c(x, y, w, H - 16 - y); label(x + 3, y + 3, "live room"); const Room& R = P.rooms[g_room]; for (int l = 0; l < 3; l++) drawLayer(R, l, x, y);
 }

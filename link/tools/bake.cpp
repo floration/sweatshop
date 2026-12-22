@@ -49,17 +49,17 @@ static std::vector<PalSet> makePals(const std::vector<const Img*>& ims, const st
     return v;
 }
 static int dist(u32 a, u32 b) { int r = (int)(a >> 16) - (int)(b >> 16), g = (int)(a >> 8 & 255) - (int)(b >> 8 & 255), l = (int)(a & 255) - (int)(b & 255); return r * r + g * g + l * l; }
-static void convert(const Img& im, int px, int py, const std::vector<PalSet>& pals, u8* out, u8& pal) {
+static void convert(const Img& im, int px, int py, const std::vector<PalSet>& pals, u8* out, u16& pal) {
     CSet s = cellSet(im, px, py); if (s.empty()) { memset(out, 0, 64); pal = 0; return; }
     const PalSet* b = nullptr; int bd = 1 << 30;
     for (auto& p : pals) if (std::includes(p.c.begin(), p.c.end(), s.begin(), s.end())) { int d = abs(p.cx - px) + abs(p.cy - py); if (d < bd) { bd = d; b = &p; } }
     if (!b) { printf("bake: no palette for a cell at %d,%d\n", px, py); return; }
-    pal = (u8)b->id; const Pal& q = P.pals[b->id];
+    pal = (u16)b->id; const Pal& q = P.pals[b->id];
     for (int i = 0; i < 64; i++) { u32 c = im.at(px + i % 8, py + i / 8); if (c == CLEAR) { out[i] = 0; continue; } int k = 0; for (int j = 1; j < 4; j++) if (dist(q.c[j], c) < dist(q.c[k], c)) k = j; out[i] = (u8)(k + 1); }
 }
 
 // ---- tile sheets ----
-static Img g_sheet[3];
+static Img g_sheet[SHEET_N];
 static int tileId(int sheet, int px, int py) { return SHEETS[sheet].first + (py / 8) * SHEETS[sheet].cols + px / 8; }
 static void rect(int sheet, int x, int y, int w, int h, int col) { for (int yy = y; yy < y + h; yy += 8) for (int xx = x; xx < x + w; xx += 8) P.tiles[tileId(sheet, xx, yy)].col = (u8)col; }
 static int flatCol(const Tile& t) { for (u8 v : t.px) if (v != t.px[0]) return -1; return t.px[0]; }   // the slot of a one-color tile, else -1
@@ -227,6 +227,8 @@ static void ownArt() {
     ownSprite("IconWings", 2, 2, 8, 16, ap, [&](int x, int y) { return WI[y][x] - '0'; });
 }
 
+#include "packs.h"
+
 int main(int argc, char**) {
     CoInitializeEx(0, COINIT_MULTITHREADED);
     if (!loadPNG(Z + "Tiles\\tileBaseTileset.png", g_sheet[0]) || !loadPNG(I + "Tiles\\tileIceZoneTileset.png", g_sheet[1])) { printf("bake: the art packs aren't in assets\\ (put both zips in uploads\\)\n"); return 1; }
@@ -244,7 +246,8 @@ int main(int argc, char**) {
     P.anims.push_back({ tileId(0, 0, 240), 42, 6, 4, 600, 12 }); P.anims.push_back({ tileId(0, 208, 192), 2, 6, 4, 2, 6 }); P.anims.push_back({ tileId(0, 272, 192), 2, 6, 4, 2, 14 });
     sprites(); ownArt();
     printf("%d palettes, %d sprites\n", (int)P.pals.size(), (int)P.sprites.size());
-    if (P.pals.size() > 254) { printf("bake: too many palettes\n"); return 1; }
+    if (P.pals.size() > (size_t)PACK_PAL) { printf("bake: too many palettes\n"); return 1; }
+    if (!bakePacks()) return 1; if (P.pals.size() >= (size_t)PAL_MAX) { printf("bake: too many palettes\n"); return 1; }
     // paper frame: the 32px sheet's page with the folded corner, at 112,144
     Img fr; if (!loadPNG("uploads\\frames_1-bit.png", fr) && !loadPNG("assets\\frames_1-bit.png", fr)) { printf("bake: no frames_1-bit.png\n"); return 1; }
     for (int y = 0; y < 32; y++) for (int x = 0; x < 32; x++) { u32 c = fr.at(112 + x, 144 + y); F.paper[y * 32 + x] = c != CLEAR && lum(c) > 1200 ? 1 : 0; }

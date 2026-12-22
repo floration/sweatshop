@@ -9,6 +9,12 @@ static void click(int x, int y, bool right = false) { U.mx = x; U.my = y; edTick
 static void drag(int x, int y, int x1, int y1) { U.mx = x; U.my = y; edTick(); U.l = U.lp = true; edTick(); for (int i = 1; i <= 4; i++) { U.mx = x + (x1 - x) * i / 4; U.my = y + (y1 - y) * i / 4; edTick(); } U.l = false; edTick(); }
 static void typeKey(int k, bool ctrl = false) { U.ctrl = ctrl; U.keys.push_back(k); edTick(); U.ctrl = false; }
 
+// enterAt without making the room again when you are in it already: big rooms take a while to copy
+static void standAt(int r, int x, int y, int d) {
+    if (G.room != r || G.R.name != P.rooms[r].name) enterAt(r, x, y, d); Player& p = G.p; p.x = p.safeX = x; p.y = p.safeY = y; p.safeRoom = r; p.dir = d; p.ax = p.ay = p.vx = p.vy = p.z = 0;
+    p.dash = p.charge = p.bonk = p.hop = p.kb = p.swing = p.ledge = p.air = p.hover = p.slx = p.sly = 0; p.swim = p.bounce = p.drop = false; G.mode = M_PLAY; G.t = 0; G.raft = Raft(); G.planks.clear(); G.fx.clear();
+}
+
 // part: play, rooms, edit, fuzz or mash. They share nothing, so build.bat runs them side by side.
 static void runTests(const std::string& part, const std::string& out, const Project& art) {
     // every picture is taken in goochie's 64 colors; the checks themselves run on the art's own
@@ -73,7 +79,7 @@ static void runTests(const std::string& part, const std::string& out, const Proj
         { q = jump("DEV PLANK", 24, 26, DIR_N); check(q && G.p.y == 26, sf("off the trees (%d)", G.p.y)); at("DEV PLANK", 24, 104, DIR_E); Ent e = spawn(P.actor("OLD MAN"), 46, 104); G.ents.push_back(e); tick(1, press(SH, DIR_E)); tick(40); check(G.p.x < 40 && playerFits(G.R, G.p.x, G.p.y), sf("off a person (%d)", G.p.x)); G.ents.clear(); }
         { Room& r = P.rooms[P.room("DEV PLANK")]; Room keep = r; for (int y = 11; y < 14; y++) for (int x = 6; x < 9; x++) r.col[(size_t)y * r.w + x] = C_WATER; g_inv.slot[0] = IT_WINGS; q = jump("DEV PLANK", 36, 104, DIR_E); check(q && G.p.swim, "into water: you swim"); g_inv.slot[0] = -1; q = jump("DEV PLANK", 36, 104, DIR_E); check(!q && G.drown, "or drown without the wings"); r = keep; }
         // a jump goes over thin walls; nowhere in the village may one end where nothing is drawn
-        { int n = 0, bad = 0, stuck = 0; for (size_t r = 0; r < P.rooms.size(); r++) for (int y = 12; y < P.rooms[r].h * 8; y += 4) for (int x = 8; x < P.rooms[r].w * 8 - 8; x += 4) { const Room& R = P.rooms[r]; auto blank = [&](int px, int py) { size_t k = (size_t)((py - 3) >> 3) * R.w + (px >> 3); return !R.L[0][k].t && !R.L[1][k].t; }; if (!playerFits(R, x, y, false) || colAt(R, x, y - 3) == C_PIT || colAt(R, x, y - 3) == C_WATER || blank(x, y)) continue; enterAt((int)r, x, y, DIR_S); for (int d = 0; d < 4; d++) { G.ents.clear(); G.p.x = x; G.p.y = y; G.p.dir = d; startJump(0, 0); while (G.p.air) airTick(); n++; if (!playerFits(G.R, G.p.x, G.p.y, false)) stuck++; else if (blank(G.p.x, G.p.y)) { if (!bad++) LOG("note   leaves %s at %d,%d going %s", R.name.c_str(), x, y, DIR_NAME[d]); } } } check(!stuck && !bad, sf("%d jumps all over the world: %d stuck, %d out of the world", n, stuck, bad)); }
+        { int n = 0, bad = 0, stuck = 0; for (size_t r = 0; r < P.rooms.size(); r++) for (int y = 12; y < P.rooms[r].h * 8; y += 4) for (int x = 8; x < P.rooms[r].w * 8 - 8; x += 4) { const Room& R = P.rooms[r]; auto blank = [&](int px, int py) { size_t k = (size_t)((py - 3) >> 3) * R.w + (px >> 3); return !R.L[0][k].t && !R.L[1][k].t; }; if (!playerFits(R, x, y, false) || colAt(R, x, y - 3) == C_PIT || colAt(R, x, y - 3) == C_WATER || blank(x, y)) continue; standAt((int)r, x, y, DIR_S); for (int d = 0; d < 4; d++) { G.ents.clear(); G.p.x = x; G.p.y = y; G.p.dir = d; startJump(0, 0); while (G.p.air) airTick(); n++; if (!playerFits(G.R, G.p.x, G.p.y, false)) stuck++; else if (blank(G.p.x, G.p.y)) { if (!bad++) LOG("note   leaves %s at %d,%d going %s", R.name.c_str(), x, y, DIR_NAME[d]); } } } check(!stuck && !bad, sf("%d jumps all over the world: %d stuck, %d out of the world", n, stuck, bad)); }
         { at("DEV PLANK", 24, 104, DIR_E); Pad a; a.a = a.ap = true; tick(1, a); tick(12); tick(1, press(SH, DIR_E)); tick(30); check(G.p.x > 40, "a press late in a sword swing still jumps"); } { at("DEV PLANK", 24, 104, DIR_E); tick(1, press(SH, DIR_E)); tick(5); G.p.hp = 4; hurtPlayer(4, 1, 0); check(G.p.hp == 4, "nothing hits you in the air"); }
         // the raft: a pond at 64-192,32-80 and one at 224-288,32-96
         {   g_inv.slot[0] = IT_RAFT; g_inv.slot[2] = IT_WINGS; auto board = [&](const char* room, int x, int y, int d) { at(room, x, y, d); G.dry = true; bool early = false; for (int i = 0; i < 40 && !G.raft.go; i++) { tick(1, dirPad(d)); early |= G.raft.go && raftCover() < .79f; } return G.raft.go && !early && !G.p.swim; };
@@ -171,12 +177,21 @@ static void runTests(const std::string& part, const std::string& out, const Proj
     // ---- the file format ----
     { std::string a = saveText(P); Project q = art; bool ok = loadText(q, a); check(ok && saveText(q) == a, "world survives save and load"); check(a == saveText(P), "saving twice gives the same file"); Project z = art; check(!loadText(z, "junk"), "a junk file is refused"); std::string cut = a.substr(0, a.size() / 2); Project y = art; loadText(y, cut); check(true, "a cut-off file doesn't crash"); }
     { int bad = 0; for (auto& r : P.rooms) for (auto& o : r.objs) if (o.type == O_ACTOR) for (auto& s : P.actors[o.def].spr) if (!s.empty() && P.sprite(s) < 0) bad++; check(!bad, "every placed actor has its sprites"); }
+    // ---- the rooms and people of the later packs came in under their own names ----
+    {
+        Project q; q.pals = P.pals; if (loadText(q, std::string((const char*)PACKS, sizeof PACKS))) {
+            int bad = 0; for (auto& r : q.rooms) { int i = P.room(r.name); if (i < 0 || P.rooms[i].map != r.map || P.rooms[i].w != r.w) { bad++; LOG("note   room name %s is taken", r.name.c_str()); } } for (auto& a : q.actors) { int i = P.actor(a.name); if (i < 0 || P.actors[i].spr[0] != a.spr[0] || P.actors[i].pal != a.pal) { bad++; LOG("note   actor name %s is taken", a.name.c_str()); } }
+            check(!bad, sf("%d rooms and %d actors of the later packs are in the world", (int)q.rooms.size(), (int)q.actors.size())); size_t n = P.rooms.size(), a = P.actors.size(), m = P.anims.size(), o = P.rooms[P.room(FIELD_ROOM)].objs.size(); addPacks(); check(n == P.rooms.size() && a == P.actors.size() && m == P.anims.size() && o == P.rooms[P.room(FIELD_ROOM)].objs.size(), "adding them again changes nothing");
+            if (!q.rooms.empty()) { Project y = P; int pal = 300; y.actors[y.actor("GREEN KID")].pal = pal; std::string t = saveText(y); Project z = P; check(loadText(z, t) && saveText(z) == t && z.actors[z.actor("GREEN KID")].pal == pal && pal > 254, "they save and load, palette numbers past 255 too"); int pads = 0; for (auto& b : P.rooms[P.room(FIELD_ROOM)].objs) if (b.type == O_WARP) for (auto& w : P.rooms[P.room(b.room)].objs) if (w.type == O_WARP && w.room == FIELD_ROOM && abs(w.tx - b.x - 6) < 9 && playerFits(P.rooms[P.room(FIELD_ROOM)], w.tx, w.ty, false)) pads++; check(pads == 3, sf("three pads on the dev field, each with a way back to it (%d)", pads)); }
+        }
+    }
     // ---- can you get everywhere? walk every pixel ----
     {
-        Project keep = P; for (auto& r : P.rooms) for (auto& c : r.col) if (c == C_BUSH) c = C_OPEN;
+        // bushes get cut, and on the island and in the green places you have the wings and the plank from the dev field
+        Project keep = P; for (auto& r : P.rooms) for (auto& c : r.col) if (c == C_BUSH || (r.map >= 100 && (c == C_WATER || c == C_PIT))) c = C_OPEN;
         std::vector<std::vector<u8>> seen(P.rooms.size()); for (size_t i = 0; i < P.rooms.size(); i++) seen[i].assign((size_t)(P.rooms[i].w * 8 + 1) * (P.rooms[i].h * 8 + 1), 0);
         struct N { int r, x, y; }; std::vector<N> q; auto push = [&](int r, int x, int y) { const Room& R = P.rooms[r]; if (x < 0 || y < 0 || x > R.w * 8 || y > R.h * 8) return; u8& s = seen[r][(size_t)y * (R.w * 8 + 1) + x]; if (s) return; s = 1; if (colAt(R, x, y - 3) == C_PIT) return; q.push_back({ r, x, y }); };
-        newGame(); push(G.room, G.p.x, G.p.y); int w = (int)P.set.boxW, h = (int)P.set.boxH;
+        newGame(); push(G.room, G.p.x, G.p.y); P.set.devStart = 1; newGame(); push(G.room, G.p.x, G.p.y); P.set.devStart = 0; int w = (int)P.set.boxW, h = (int)P.set.boxH;
         while (!q.empty()) {
             N n = q.back(); q.pop_back(); const Room& R = P.rooms[n.r]; const Obj* door = 0; for (auto& o : R.objs) if (o.type == O_WARP && n.x >= o.x && n.x < o.x + o.w && n.y - 3 >= o.y && n.y - 3 < o.y + o.h) door = &o;
             if (door) { int t = P.room(door->room); if (t >= 0) push(t, door->tx, door->ty); continue; }
@@ -219,12 +234,34 @@ static void runTests(const std::string& part, const std::string& out, const Proj
     { bool f = false; for (size_t r = 0; r < P.rooms.size() && !f; r++) { const Room& R = P.rooms[r]; for (int y = 2; y < R.h - 2 && !f; y++) for (int x = 2; x < R.w - 2 && !f; x++) if (R.col[(size_t)y * R.w + x] == C_PIT && playerFits(R, x * 8 + 4, y * 8 + 6, false)) { enterAt((int)r, x * 8 + 4, y * 8 + 6, DIR_S); tick(1); if (G.mode == M_FALL) { tick(14); shot("09_fall"); f = true; } } } LOG("pits in the world: %s", f ? "yes" : "none"); }
     }
     // every room, plain and with collision painted over
+    if (part == "isle" && P.room(ISLE_ROOM) >= 0) {   // the island and the green places, played
+        auto at = [&](const char* room, int x, int y, int d) { enterAt(P.room(room), x * 16 + 8, y * 16 + 14, d); G.p.inv = 0; }; auto go = [&](int d, int most) { std::string was = G.R.name; int x = G.p.x, y = G.p.y; for (int i = 0; i < most; i++) { tick(1, dirPad(d)); if (G.R.name != was || abs(G.p.x - x) + abs(G.p.y - y) > 40) break; } tick(60); };
+        newGame(); at(FIELD_ROOM, 16, 19, DIR_N); shot("70_pads"); go(DIR_N, 60); check(G.R.name == ISLE_ROOM && playerFits(G.R, G.p.x, G.p.y), "the pad takes you to the island"); go(DIR_N, 60); check(G.R.name == FIELD_ROOM && playerFits(G.R, G.p.x, G.p.y), "and back");
+        int in = 0, out_ = 0, n = 0; const Room isl = P.rooms[P.room(ISLE_ROOM)]; for (auto& o : isl.objs) if (o.type == O_WARP && o.room != FIELD_ROOM) {
+            n++; int d = o.dir; enterAt(P.room(ISLE_ROOM), o.x + 8, o.y + (d == DIR_N ? 30 : -4), d); G.ents.clear(); go(d, 60); bool a = G.R.name == o.room; in += a; if (!a) { LOG("note   door to %s at %d,%d stays shut", o.room.c_str(), o.x, o.y); continue; }
+            G.ents.clear(); int back = G.p.y < 40 && o.room == "SOUTH CAVE" ? DIR_N : DIR_S; go(back, 60); bool b = G.R.name == ISLE_ROOM && abs(G.p.x - o.x - 8) < 20 && abs(G.p.y - o.y) < 60; out_ += b; if (!b) LOG("note   from %s you come out at %d,%d in %s", o.room.c_str(), G.p.x, G.p.y, G.R.name.c_str()); }
+        check(n == 32 && in == n && out_ == n, sf("%d doors, %d lead in and %d back out", n, in, out_));
+        { std::string s; for (int i = 0; i < 5; i++) { at(sf("ALPACA STOP %d", i + 1).c_str(), 12, 5, DIR_N); G.ents.clear(); go(DIR_N, 60); s += G.R.name.back(); } check(s == "23451", "the alpaca pads go round: " + s); }
+        // under the garden gate
+        { at(ISLE_ROOM, 46, 45, DIR_N); G.ents.clear(); int y = G.p.y; tick(60, dirPad(DIR_N)); check(y - G.p.y > 40, sf("you can walk through the gate (%d px)", y - G.p.y)); at(ISLE_ROOM, 46, 44, DIR_N); shot("71_gate"); }
+        // a fight: swing until the first twin is gone
+        { at("TWIN DOJO", 6, 6, DIR_N); auto twins = [] { int k = 0; for (auto& e : G.ents) k += e.kind == K_ENEMY && !e.dead; return k; }; int k0 = twins(), t = 0; for (; t < 6000 && twins() == k0; t++) { Pad p; const Ent* e = 0; for (auto& q : G.ents) if (q.kind == K_ENEMY && !q.dead && (!e || abs(q.x - G.p.x) + abs(q.y - G.p.y) < abs(e->x - G.p.x) + abs(e->y - G.p.y))) e = &q; if (e) { int dx = e->x - G.p.x, dy = e->y - 6 - G.p.y; p = dirPad(abs(dx) > abs(dy) ? dx > 0 ? DIR_E : DIR_W : dy > 0 ? DIR_S : DIR_N); } p.a = p.ap = t % 20 == 0; G.p.hp = 12; tick(1, p); if (t == 40) shot("72_twins"); } check(k0 == 2 && twins() == 1, sf("a twin goes down after %d steps", t)); }
+        // everybody moves about for a while, in every new room, with someone running through
+        { g_seed = 5; int bad = 0, steps = 0; Pad p; for (size_t r = 0; r < P.rooms.size(); r++) { if (P.rooms[r].map < ISLE_ROOM_MAP) continue; const Obj* w = 0; for (auto& o : P.rooms[r].objs) if (o.type == O_WARP) w = &o; if (!w) continue; for (auto& b : P.rooms[P.room(w->room)].objs) if (b.type == O_WARP && b.room == P.rooms[r].name) { enterAt((int)r, b.tx, b.ty, DIR_S); break; }
+              for (int i = 0; i < 1500; i++) { if (i % 30 == 0) p = dirPad(rnd(4)); Pad u = p; u.a = u.ap = rnd(30) == 0; tick(1, u); G.p.hp = 12; steps++; for (auto& e : G.ents) bad += !e.dead && (e.x < -16 || e.y < -16 || e.x > G.R.w * 8 + 16 || e.y > G.R.h * 8 + 32); } } check(!bad, sf("%d steps through the new rooms, nobody left them (%d)", steps, bad)); }
+        { at(ISLE_ROOM, 55, 27, DIR_N); LARGE_INTEGER a, b, f; QueryPerformanceFrequency(&f); QueryPerformanceCounter(&a); for (int i = 0; i < 300; i++) { tick(1); drawGame(); } QueryPerformanceCounter(&b); double ms = (b.QuadPart - a.QuadPart) * 1000.0 / f.QuadPart / 300; check(ms < 12, sf("a step and a picture on the island take %.2f ms", ms)); }
+        static const struct { const char* n; const char* room; int x, y, d; } S[] = { { "73_castle", "ISLAND", 54, 27, DIR_N }, { "74_market", "ISLAND", 14, 36, DIR_E }, { "75_desert", "ISLAND", 28, 4, DIR_E }, { "76_woods", "ISLAND", 6, 15, DIR_N }, { "77_purple", "ISLAND", 84, 40, DIR_W }, { "78_temple", "FIRE TEMPLE", 16, 6, DIR_N }, { "79_throne", "THRONE ROOM", 7, 5, DIR_N }, { "80_farmstead", "FARMSTEAD", 10, 8, DIR_W }, { "81_pinetown", "PINE TOWN", 13, 7, DIR_E }, { "82_museum", "MUSEUM", 14, 4, DIR_N }, { "83_cottage", "COTTAGE", 6, 6, DIR_N }, { "84_catfish", "CATFISH LAIR", 5, 8, DIR_N }, { "85_shrine", "ISLAND", 95, 4, DIR_N } };
+        for (auto& s : S) { at(s.room, s.x, s.y, s.d); tick(25); G.p.inv = 0; shot(s.n); }
+        { edOpen(); g_undo.clear(); g_tab = T_WORLD; g_sheet = SH_ISLE; eshot("86_ed_isle"); g_tab = T_TILES; g_sheet = SH_GREEN; eshot("87_ed_green"); g_tab = T_MAP; std::string was = saveText(P); eshot("88_ed_map"); eshot("88_ed_map"); check(saveText(P) == was && P.rooms[P.room(ISLE_ROOM)].map == ISLE_ROOM_MAP, "looking at it in the editor changes nothing"); edPlay(); }
+    }
     if (part == "rooms") for (size_t r = 0; r < P.rooms.size(); r++) {
-        const Room& R = P.rooms[r]; int w = tmin(W, R.w * 8), h = tmin(H, R.h * 8); CX0 = CY0 = 0; CX1 = W; CY1 = H; fill(0, 0, W, H, 0x301030); for (int l = 0; l < 2; l++) drawLayer(R, l, 0, 0); for (auto& o : R.objs) if (o.type == O_ACTOR) drawSprite(P.sprite(P.actors[o.def].spr[o.dir]), 0, o.x, o.y, 1, P.actors[o.def].pal); drawLayer(R, 2, 0, 0);
-        for (auto& o : R.objs) { if (o.type == O_ACTOR) continue; box(o.x, o.y, o.w, o.h, o.type == O_WARP ? 0x60C8FF : 0xFFD866); }
-        writePNG(out + sf("room_%02d", (int)r) + ".png", w, h, 2);
-        for (int y = 0; y < R.h; y++) for (int x = 0; x < R.w; x++) drawCol(R.col[(size_t)y * R.w + x], x * 8, y * 8, 1);
-        writePNG(out + sf("col_%02d", (int)r) + ".png", w, h, 2);
+        const Room& R = P.rooms[r]; for (int oy = 0, j = 0; oy < R.h * 8; oy += 352, j++) for (int ox = 0, i = 0; ox < R.w * 8; ox += W, i++) {   // rooms bigger than the canvas in pieces
+            std::string at = i || j ? sf("_%d%d", i, j) : ""; int w = tmin(W, R.w * 8 - ox), h = tmin(352, R.h * 8 - oy); CX0 = CY0 = 0; CX1 = W; CY1 = H; fill(0, 0, W, H, 0x301030); for (int l = 0; l < 2; l++) drawLayer(R, l, -ox, -oy); for (auto& o : R.objs) if (o.type == O_ACTOR) drawSprite(P.sprite(P.actors[o.def].spr[o.dir]), 0, o.x - ox, o.y - oy, 1, P.actors[o.def].pal); drawLayer(R, 2, -ox, -oy);
+            for (auto& o : R.objs) { if (o.type == O_ACTOR) continue; box(o.x - ox, o.y - oy, o.w, o.h, o.type == O_WARP ? 0x60C8FF : 0xFFD866); }
+            writePNG(out + sf("room_%02d", (int)r) + at + ".png", w, h, 2);
+            for (int y = 0; y < R.h; y++) for (int x = 0; x < R.w; x++) drawCol(R.col[(size_t)y * R.w + x], x * 8 - ox, y * 8 - oy, 1);
+            writePNG(out + sf("col_%02d", (int)r) + at + ".png", w, h, 2);
+        }
     }
     // ---- the editor ----
     if (part == "edit") {
@@ -247,7 +284,7 @@ static void runTests(const std::string& part, const std::string& out, const Proj
     if (part == "edit") {   // the bar on top: the same 16 rows whatever is under it, and one screen of world below
         newGame(); G.p.hp = 7; G.p.ruby = 12; g_inv.slot[0] = IT_PLANK; g_inv.slot[1] = IT_SHOES; memset(g_inv.flash, 0, sizeof g_inv.flash); int hp = G.p.hp, bad = 0, out_ = 0, low = 0, n = 0; std::vector<u32> bar;
         for (size_t r = 0; r < P.rooms.size(); r++) { const Room& R = P.rooms[r]; low += R.h < 16 || R.w < 28; for (int y = 12; y <= R.h * 8; y += 12) for (int x = 8; x < R.w * 8; x += 40) for (int m = 0; m < 7; m++) {
-            enterAt((int)r, x, y, DIR_S); G.p.hp = hp; G.p.inv = 0; if (m == 1) startTalk("Hello."); if (m == 2) { G.mode = M_INV; G.t = 20; } if (m == 3) { G.mode = M_DEAD; G.t = 80; } if (m == 4) { G.mode = M_WARP; G.warp = Obj(); G.t = 12; } if (m == 5) { G.mode = M_WARP; G.warp = Obj(); G.warp.style = 1; G.t = 12; } if (m == 6) G.shake = 3;
+            standAt((int)r, x, y, DIR_S); camTarget(G.R, x, y, G.camX, G.camY); G.shake = 0; G.p.hp = hp; G.p.inv = 0; if (m == 1) startTalk("Hello."); if (m == 2) { G.mode = M_INV; G.t = 20; } if (m == 3) { G.mode = M_DEAD; G.t = 80; } if (m == 4) { G.mode = M_WARP; G.warp = Obj(); G.t = 12; } if (m == 5) { G.mode = M_WARP; G.warp = Obj(); G.warp.style = 1; G.t = 12; } if (m == 6) G.shake = 3;
             drawGame(); std::vector<u32> v; for (int q = 0; q < BAR; q++) v.insert(v.end(), FB + q * W, FB + q * W + GW); if (bar.empty()) bar = v; bad += v != bar; n++; int sy = G.R.y * 8 + y - (int)floorf(G.camY); out_ += sy < 8 || sy > PH; } }
         check(!bad, sf("the bar stays the same over %d screens (%d differ)", n, bad)); check(!out_, sf("and you are never under it or off the screen (%d)", out_)); check(!low, "no room is smaller than the screen is tall");
         enterAt(0, 128, 60, DIR_S); shot("70_bar"); { float k = P.set.hearts; P.set.hearts = 10; G.p.hp = 33; G.p.ruby = 999; shot("71_bar_full"); P.set.hearts = k; } g_inv.slot[0] = g_inv.slot[1] = -1; newGame(); }
@@ -269,7 +306,7 @@ static void runTests(const std::string& part, const std::string& out, const Proj
             in.resize(way.size()); back.resize(way.size());
             for (int y = 10; y < h; y += 2) for (int x = 6; x < w - 6; x += 2) {
                 int a = id[(size_t)y * w + x]; if (a < 0) continue;
-                for (int d = 0; d < 4; d++) { enterAt((int)r, x, y, d); G.ents.clear(); startJump(0, 0); while (G.p.air) airTick(); hops++; int px = G.p.x, py = tmin(G.p.y, h - 1), b = id[(size_t)py * w + px]; if (b < 0) continue; if (way[a] && !way[b] && !in[b]) { in[b] = true; LOG("note   closed-in spot in %s, %d px big: from %d,%d going %s to %d,%d", R.name.c_str(), size[b], x, y, DIR_NAME[d], px, py); } if (!way[a] && way[b]) back[a] = true; }
+                for (int d = 0; d < 4; d++) { standAt((int)r, x, y, d); G.ents.clear(); startJump(0, 0); while (G.p.air) airTick(); hops++; int px = G.p.x, py = tmin(G.p.y, h - 1), b = id[(size_t)py * w + px]; if (b < 0) continue; if (way[a] && !way[b] && !in[b]) { in[b] = true; LOG("note   closed-in spot in %s, %d px big: from %d,%d going %s to %d,%d", R.name.c_str(), size[b], x, y, DIR_NAME[d], px, py); } if (!way[a] && way[b]) back[a] = true; }
             }
             for (size_t i = 0; i < way.size(); i++) if (in[i]) { pockets++; if (!back[i]) traps++; }
         }

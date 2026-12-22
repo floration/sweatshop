@@ -141,7 +141,7 @@ static bool cutBush(int cx, int cy) {
     if (!G.R.in(cx, cy)) return false; size_t k = (size_t)cy * G.R.w + cx; if (G.R.col[k] != C_BUSH) return false;
     int l = -1, t = 0, s = 0; for (int q = 1; q >= 0; q--) { t = G.R.L[q][k].t; if (t && P.tiles[t].col == C_BUSH) { l = q; break; } }
     if (l < 0) { G.R.col[k] = C_OPEN; return true; }
-    for (int q = 0; q < 3; q++) if (t >= SHEETS[q].first) s = q;
+    for (int q = 0; q < SHEET_N; q++) if (t >= SHEETS[q].first) s = q;
     int rel = t - SHEETS[s].first, ox = cx - rel % SHEETS[s].cols % 2, oy = cy - rel / SHEETS[s].cols % 2;
     for (int y = oy; y < oy + 2; y++) for (int x = ox; x < ox + 2; x++) if (G.R.in(x, y)) { size_t j = (size_t)y * G.R.w + x; if (G.R.col[j] != C_BUSH) continue; int n = G.R.L[l][j].t + 2; if (n < TILE_N) { G.R.L[l][j].t = (u16)n; G.R.col[j] = P.tiles[n].col == C_BUSH ? (u8)C_OPEN : P.tiles[n].col; } }
     float fx = ox * 8 + 8.f, fy = oy * 8 + 12.f; for (int i = 0; i < 4; i++) addFx("GrassParticle", fx + (i & 1 ? 4 : -4), fy + (i & 2 ? 3 : -5), (i & 1 ? .7f : -.7f), (i & 2 ? .2f : -.9f), 22);

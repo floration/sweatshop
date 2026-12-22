@@ -28,7 +28,7 @@ static std::string fitText(std::string s, int w) { if (textW(s) <= w) return s; 
 static std::vector<int> g_animOf; static std::vector<u8> g_animPh;
 static void buildAnims() {
     g_animOf.assign(TILE_N, -1); g_animPh.assign(TILE_N, 0);
-    auto cols = [](int t) { for (int s = 2; s >= 0; s--) if (t >= SHEETS[s].first) return SHEETS[s].cols; return 1; };
+    auto cols = [](int t) { for (int s = SHEET_N - 1; s >= 0; s--) if (t >= SHEETS[s].first) return SHEETS[s].cols; return 1; };
     for (size_t a = 0; a < P.anims.size(); a++) { const TileAnim& A = P.anims[a]; int c = cols(A.first); for (int f = 0; f < A.frames; f++) for (int y = 0; y < A.h; y++) for (int x = 0; x < A.w; x++) { int t = A.first + f * A.step + y * c + x; if (t > 0 && t < TILE_N) { g_animOf[t] = (int)a; g_animPh[t] = (u8)f; } } }
 }
 static int animTile(int t) {
