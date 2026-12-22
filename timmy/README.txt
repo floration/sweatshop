@@ -20,8 +20,15 @@ HOW TO PLAY
   Balloons can also be undying, ironclad, gilded, bloated, wrathful, shackled or cursed. The handbook says what to do.
   "How to play" on the title screen also explains every balloon, beast, boss and tower.
 
+BONES
+  You start with four towers: Cutthroat Chimp, Torment Wheel, Grave Cannon and Rime Macaque. Their upgrades stop at the third.
+  Every finished round earns bones: 2 on Easy, 3 on Normal, up to 7 on Oblivion. You keep them when you lose.
+  Bones open the other towers one by one, the fourth upgrades, and the missions. Nothing is spent, only the total counts.
+  520 bones open all of it. The title screen shows what comes next.
+
 MISSIONS
-  Eight short games with one odd rule each. Two are open at the start, and every one you finish opens the next.
+  Eight short games with one odd rule each. The first two open at 72 bones, and every one you finish opens the next.
+  A mission lends you every tower and fourth upgrade that bones would open.
   Finishing one unlocks something for every game after that:
     three new towers (Kennel Howler, Soul Jar, Hook Colobus)
     a third upgrade path for every tower. Two of the three can be used, and one of them past the second upgrade.
@@ -47,7 +54,7 @@ CONTROLS
   F11 or Alt+Enter  fullscreen
 
 SAVES
-  The game saves between rounds to grimtroop.sav. Settings, medals and unlocks go to grimtroop.cfg, both next to the exe.
+  The game saves between rounds to grimtroop.sav. Settings, medals, bones and unlocks go to grimtroop.cfg, both next to the exe.
   This game used to be called Pop Troop, and Timmy before that. Saves and medals from both are picked up if they are in
   the same folder. Close the old version first.
 
@@ -65,6 +72,7 @@ BUILDING
 
   Self-test: put a line like shots0+sound0+balance into obj\autotest.txt and build. Parts: shots0-4 draw every screen
   without a window (4 also checks the mission rules and saves), sound0-6 measure the sounds and tunes, balance lets bots
-  play 517 games and tries 200 made-up plans on every mission. Results go to test_results\.
+  play 571 games and three careers from zero bones, and tries 200 made-up plans on every mission. Results go to
+  test_results\.
 
 DESIGN.md is the plan, with a reason for everything. REVIEW.md is the attack on that plan and what changed.

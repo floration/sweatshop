@@ -43,13 +43,20 @@ static Game G;
 static uint32_t g_unl = 0;  // one bit per finished mission. The tests play with it empty and with it full.
 static bool unlocked(int u) { return g_unl >> u & 1; }
 static bool thirdOpen(int t) { return t != T_HERO && unlocked(t <= T_SNIPER ? UN_THIRD_A : UN_THIRD_B); }
-static int topTier(int t) { return unlocked(t <= T_SNIPER ? UN_FIVE_A : UN_FIVE_B) ? 5 : 4; }
+static int g_bones = 0;  // what all the rounds ever finished have earned. The older tests play with plenty.
+static int bonesFor(int t, bool fourth) { if (!fourth && STARTERS >> t & 1) return 0; for (auto& s : STEP) if ((fourth ? s.fourths : s.towers) >> t & 1) return s.bones; return 0; }
+static int stepNow() { int n = 0; while (n < NSTEP && g_bones >= STEP[n].bones) n++; return n; }  // how many steps are done
+static bool lent() { return G.mission >= 0; }  // a mission lends the whole troop, so it plays the same for everyone
+static bool fourthOpen(int t) { return lent() || g_bones >= bonesFor(t, true); }
+static int topTier(int t) { return !fourthOpen(t) ? 3 : unlocked(t <= T_SNIPER ? UN_FIVE_A : UN_FIVE_B) ? 5 : 4; }
 static int towerMission(int t) { return t == T_HOUND ? UN_HOUND : t == T_JAR ? UN_JAR : t == T_HOOK ? UN_HOOK : -1; }
-static bool towerOpen(int t) { return towerMission(t) < 0 || unlocked(towerMission(t)); }
+static bool towerOpen(int t) { return towerMission(t) >= 0 ? unlocked(towerMission(t)) : lent() || g_bones >= bonesFor(t, false); }
+static int bonesPerRound() { return lent() ? 3 : 2 + G.diff; }
 static bool towerAllowed(int t) { return towerOpen(t) && !(G.mission >= 0 && (MI[G.mission].ban >> t & 1)); }
 static bool misFlag(int f) { return G.mission >= 0 && (MI[G.mission].flags & f); }
 static int misDone() { int n = 0; for (int i = 0; i < NMIS; i++) n += unlocked(i); return n; }
-static bool misOpen(int i) { return i < 2 + misDone(); }  // two to choose from at first, and every one you finish opens another
+static bool missionsOpen() { return g_bones >= MISSION_BONES || g_unl; }
+static bool misOpen(int i) { return missionsOpen() && i < 2 + misDone(); }  // two to choose from at first, and every one you finish opens another
 static bool roomLeft() { if (G.mission < 0 || !MI[G.mission].maxTowers) return true; int n = 0; for (auto& t : G.tw) n += t.alive; return n < MI[G.mission].maxTowers; }
 
 static bool lvl(const Tower& t, int p, int n) { return t.up[p] >= n; }
@@ -740,7 +747,7 @@ static void removeTower(int ti) { G.tw[ti].alive = false; for (auto& p : G.pr) i
 static void payRound() {
     double inc = 130 + G.round * 2; float intr = 0, cap = 0; int heal = 0; double side = 0;
     for (auto& t : G.tw) if (t.alive) { side += t.s.income; intr = tmax(intr, t.s.interest); cap = tmax(cap, t.s.cap); heal += t.s.lives; }
-    side += tmin((double)cap, G.cash * intr); inc += side; earn(inc); G.lastIncome = payOf(inc);
+    side += tmin((double)cap, G.cash * intr); inc += side; earn(inc); G.lastIncome = payOf(inc); g_bones = tmin(g_bones + bonesPerRound(), 9999999);
     if (heal && DD[G.diff].heal) G.lives = tmin(G.livesMax, G.lives + heal);
     for (auto& t : G.tw) if (t.alive && t.type == T_HERO) { t.xp += 1; while (t.lv < 10 && t.xp >= levelNeed(t.lv)) { t.lv++; refreshStats(); snd(SFX_LEVEL, t.x); addText(t.x, t.y - 26, fmt("Level %d", t.lv).c_str(), rgb(0xFFE060)); } }
 }

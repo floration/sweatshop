@@ -296,6 +296,18 @@ static const MisDef MI[NMIS] = {
      "Something under the clearing is hungry, and it has learned your towers' names. Give it what it wants and it may come up.", "After every second round, the dark eats your cheapest tower.", "Horrors", "Two of a kind with fifth upgrades can become one thing that should not be.",
      {"p24/.4 +c10/.8", "f12/.7 +t8/1", "k4/1.8 +p40/.2", "k?8/1.1 +s14/.8", "W2/4 +t^24/.5", "k16/.7 +o4/2.5", "S3/3 +k10/1", "W6/1.8 +h4/3", "C2/6 +k#14/.8", "J4/4 +k&24/.5", "C3/5 +S4/3", "T2/6 +k!24/.5", "W12/1 +u6/2", "C5/3 +x%30/.4", "P1 +k#20/.6", "E3/4 +W10/1.2", "S12/1 +k~40/.3", "P1 +T3/5", "C7/2.5 +L1", "5 +7/25 +k#30/.8"}},
 };
+// ---------------------------------------------------------------- bones: every finished round earns some, and they open the troop one step at a time
+struct StepDef { int bones; uint32_t towers, fourths; const char* name; };
+static const uint32_t STARTERS = 1u << T_DART | 1u << T_TACK | 1u << T_CANNON | 1u << T_SNOW;  // one thrower, one for bends, one against iron, one that slows
+static const StepDef STEP[] = {
+    {8, 1u << T_RANG, 0, "Reaper Lemur"}, {20, 1u << T_SNIPER, 0, "Deadeye Baboon"}, {35, 1u << T_HERO, 0, "Captain Marrow"}, {52, 1u << T_SAP, 0, "Blight Tamarin"},
+    {72, 0, STARTERS, "Fourth upgrades: first troop"},
+    {96, 1u << T_BOAT, 0, "Ferryman"}, {124, 1u << T_MAGE, 0, "Mandrill Warlock"}, {156, 1u << T_PLANE, 0, "Carrion Flyer"},
+    {192, 0, 1u << T_RANG | 1u << T_SNIPER | 1u << T_SAP, "Fourth upgrades: second troop"},
+    {232, 1u << T_MILL, 0, "Stake Mill"}, {276, 1u << T_FRUIT, 0, "Black Market"}, {324, 1u << T_DRUMS, 0, "War Drums"},
+    {378, 0, 1u << T_BOAT | 1u << T_MAGE | 1u << T_PLANE, "Fourth upgrades: third troop"},
+    {440, 1u << T_TITAN, 0, "Dread Gorilla"}, {520, 0, 1u << T_MILL | 1u << T_FRUIT | 1u << T_DRUMS | 1u << T_TITAN | 1u << T_HOUND | 1u << T_JAR | 1u << T_HOOK, "Fourth upgrades: everyone"}};
+static const int NSTEP = sizeof STEP / sizeof *STEP, MISSION_BONES = 72;
 struct Spawn { float t; uint8_t type, mods; };
 static int typeOf(char c) {
     static const char* L = "rbgypcwftksxzmuhodWJCTSPEL1234567"; const char* p = strchr(L, c); return p && c ? (int)(p - L) : -1;

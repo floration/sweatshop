@@ -143,6 +143,25 @@ without losing a life. The build with a Black Market gets worse, because it save
 buying more towers. A person would not. Horrors showed up in only 5 of the 207 games with everything unlocked, all of them
 won at round 150, so their strength is hardly tested.
 
+## Starting with four towers
+
+Three more bots begin every game with zero bones and get new towers as they earn them. Wins out of six maps:
+
+| Build | Easy | Normal | Hard |
+|---|---|---|---|
+| A bit of everything | 6 | 5 | 1 |
+| Cannons | 6 | 0 | 0 |
+| Darts and wheels only | 0 | 0 | 0 |
+
+The same three also played one game after another and kept their bones. The first two had everything open after 7 games.
+The last one lost every game and still got there in 10.
+
+- Older results did not move: with all bones, every earlier bot game and mission plan ends exactly as before.
+- Checked one rule at a time: a locked tower can't be placed, a path stops at the third upgrade, a mission lends the
+  whole troop, bones survive a restart, and the steps together reach every tower.
+- **Open question:** the mix wins Normal on five maps from zero bones, so the locks may be gentler than they look. New towers
+  arriving mid-game help it.
+
 ## Still open
 
 - **Lava Crater** (now Hellmouth) is the hardest map by far: one bot wins it on Normal, none on Hard.

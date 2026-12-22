@@ -147,10 +147,42 @@ become the one legend of its kind, for $14,000 to $45,000.
 - **Look:** a slow wheel of gilded blades with three flames going around it, readable from across the map.
 - Selling a legend frees the title. The handbook lists all seventeen. The captain has none: she levels up instead.
 
+## Bones: the troop grows as you play
+
+A new player gets four towers and three upgrades per path. Every finished round earns bones (2 on Easy, one more for each
+harder setting), won or lost. Bones are never spent: the total opens the next step.
+
+The first four each teach one thing: the Cutthroat is cheap, the Wheel wants a bend, the Cannon handles iron, the Rime
+Macaque helps the others. Together they can win Easy on every map.
+
+| Bones | Opens |
+|---|---|
+| 0 | Cutthroat Chimp, Torment Wheel, Grave Cannon, Rime Macaque |
+| 8 | Reaper Lemur |
+| 20 | Deadeye Baboon |
+| 35 | Captain Marrow |
+| 52 | Blight Tamarin |
+| 72 | fourth upgrades for the first four, and the missions |
+| 96 | Ferryman |
+| 124 | Mandrill Warlock |
+| 156 | Carrion Flyer |
+| 192 | fourth upgrades for Reaper, Deadeye and Blight |
+| 232 | Stake Mill |
+| 276 | Black Market |
+| 324 | War Drums |
+| 378 | fourth upgrades for Ferryman, Warlock and Flyer |
+| 440 | Dread Gorilla |
+| 520 | fourth upgrades for everyone else |
+
+- **Losing still counts.** Whoever is stuck gets new tools instead of the same wall again.
+- **New towers join mid-game,** so the reward can be used right away. The first comes after four rounds on Easy.
+- **You always see what is next:** on the title screen, after a game, and on every locked tower and upgrade.
+- **Missions lend the whole troop.** Their rules were balanced around all fourteen towers.
+
 ## Missions
 
-Short games, 7 to 20 rounds, each with one odd rule. Finishing one unlocks something for every game from then on. Two are
-open at the start and each one you finish opens the next, so there is always a choice when one won't budge.
+Short games, 7 to 20 rounds, each with one odd rule. Finishing one unlocks something for every game from then on. Two open
+at 72 bones and each one you finish opens the next, so there is always a choice when one won't budge.
 
 | Mission | Rule | What the rule asks | Unlocks |
 |---|---|---|---|
@@ -276,6 +308,7 @@ maps. The bots buy from a fixed list and never react, so they are a floor for wh
   possible. The same builds also play Easy on to round 150.
 - No single tower wins Normal.
 - Missions: 200 made-up build plans play each one. Somewhere around one in ten should win, with different towers.
+- From zero bones, a sensible mix of the first four wins Easy on every map, and one kind of cheap tower does not.
 - With everything unlocked, the same five builds should do better in the late game, but not walk through it.
 
 The current numbers are in `REVIEW.md`; a self-test build writes fresh ones to `test_results\balance.txt`.
