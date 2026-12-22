@@ -54,7 +54,8 @@ ART, FONT AND COLORS
   skulls, coins, vials and materials (tools\loot.py, render with "-- loot") and
   blades, armor, robes, helmets, jewelry, belts, shoes and shields at their real
   bag size (tools\wear.py, the blades in tools\arms.py and more of everything in
-  tools\more.py, 61 more armors, robes and helmets in tools\armory.py; "-- wear",
+  tools\more.py, 61 more armors, robes and helmets in tools\armory.py, 40 more small shields in
+  tools\shields.py; "-- wear",
   or one kind such as "-- wear_robe"). All gear is kneaded like clay (CLAY and
   knead() in tools\render.py). Run one Blender at a time, it needs a lot of
   memory. Another 533
