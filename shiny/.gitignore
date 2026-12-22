@@ -1,0 +1,7 @@
+shiny.exe
+obj/
+test_results/
+shiny.cfg
+shiny.sav
+shiny.log
+shiny_*.png

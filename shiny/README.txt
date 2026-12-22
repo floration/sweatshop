@@ -1,0 +1,59 @@
+SHINY
+A jeweler's bench. Take commissions, design the piece, and work every tool yourself.
+
+Run shiny_prebuilt.exe (Windows, any graphics card with a Vulkan 1.3 driver), or build it with build.bat.
+
+
+THE SHOP
+Three customers and your own window are always waiting. The kinds of work:
+  Clean and polish     quick money
+  Resize               measure the finger, saw the band, close it up or let a piece in, solder, file, polish
+  Claw repair          laser-weld worn claws
+  Stone replacement    pull the old stone, cut a new one, set it
+  New commission       a ring or pendant from raw metal and rough crystal, to the customer's brief
+  Your own design      no brief: make what you like and sell it in the window
+
+Every step is scored out of 100. The scores and how well the design fits the brief set the pay, the tip and your
+reputation. Mistakes stay in the piece: a badly measured ring, a dip filed beside the seam, a facet cut too deep.
+
+
+THE TOOLS (all mouse)
+  Measure       hold left and drag the gauge down the finger, wheel changes the size
+  Design        arrows pick metal, band, setting, stone, cut and stone size
+  Melt and pour hold left to run the torch over the crucible; then hold left and pull down to tip it
+  Saw           line the blade up, hold left, stroke up and down; too fast snaps the blade
+  Form          hold left to raise the mallet, let go to strike where the gauge glows red
+  Solder        brush flux on the seams, click down two chips on each, then heat until it runs (wheel: flame size)
+  File          hold left and stroke up and down over the lump; blue marks mean you are filing the ring away
+  Cut the stone wheel sets the angle, hold left to grind, let go on the green, right click for the next facet
+  Remove        press on a claw and drag it outward, gently
+  Set           click to drop the stone in, then hold left on each claw; work in opposite pairs
+  Laser engrave hold left and trace the dotted letters
+  Laser weld    click when the ring closes onto the claw
+  Polish, Clean hold left to work, drag with the right button to turn the piece
+
+  Esc  pause / back      F11 or Alt+Enter  fullscreen      F12  screenshot
+
+
+UPGRADES
+Thirteen lines: better saw frames, torches, faceting machine, mallet, files, polishing motor, laser, cleaning and setting
+tools, plus metal suppliers (golds, platinum), gem dealers (up to diamond), cutting diagrams (step, trilliant, round
+brilliant) and the showroom.
+
+
+HOW THE STONES WORK
+A stone is a real convex solid: every facet you grind is a plane that slices it. The renderer walks light through it for
+every pixel with the gem's own refractive index, dispersion and color, so a stone cut at the wrong angle really does leak
+light and look dull. The final cut score measures how much light comes back out compared with a perfect one.
+
+
+BUILD
+build.bat finds Visual Studio (or its Build Tools) through vswhere, or falls back to g++. It writes shiny.exe and copies it
+to shiny_prebuilt.exe. Shaders are embedded as SPIR-V from src\spv; if the Vulkan SDK is installed they are recompiled first.
+No libraries: C++17, Win32, waveOut, and vulkan-1.dll loaded at runtime. Vulkan headers are in vkheaders\. The lettering is
+Baguette, a stroke font drawn for this game (src\font_baguette.h).
+
+Self-test: if obj\autotest exists, build.bat runs shiny.exe --shots. Five hidden copies play different commissions at the
+same time through the normal input path, then take turns rendering screenshots into test_results\.
+
+The save (shiny.sav) and settings (shiny.cfg) sit next to the exe, or in %APPDATA%\Shiny if that folder is read-only.

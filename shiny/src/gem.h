@@ -1,0 +1,95 @@
+// gem.h - stones as real solids. A Stone is a list of facet planes; grinding one on the lap adds a plane, and everything
+// that is no longer part of the surface drops away. Girdle radius is 1, z points up through the table.
+#pragma once
+#include "mesh.h"
+
+enum { FAM_PURPLE, FAM_YELLOW, FAM_RED, FAM_WHITE, FAM_GREEN, FAM_BLUE, FAM_PINK, FAM_N };
+static const char* FAM_NAME[FAM_N] = { "purple", "yellow", "red", "colorless", "green", "blue", "pink" };
+struct Species { const char* name; float n, disp; vec3 tint; int price, tier, fam, habit, pav; const char* fact; };   // tint: what is left of white light after crossing one radius
+static const Species GEMS[] = {
+    { "Amethyst",         1.544f, .013f, { .62f, .28f, .86f }, 18,  0, FAM_PURPLE, 0, 43, "Quartz, n 1.544. Six-sided prisms." },
+    { "Citrine",          1.544f, .013f, { .98f, .74f, .22f }, 16,  0, FAM_YELLOW, 0, 43, "Quartz, n 1.544. Golden to burnt orange." },
+    { "Garnet",           1.790f, .024f, { .80f, .10f, .10f }, 26,  0, FAM_RED,    1, 41, "Almandine, n 1.79. Grows as twelve-faced balls." },
+    { "White topaz",      1.620f, .014f, { .97f, .97f, .98f }, 24,  0, FAM_WHITE,  0, 42, "Topaz, n 1.62. Cleaves if you look at it wrong." },
+    { "Peridot",          1.670f, .020f, { .62f, .88f, .22f }, 48,  1, FAM_GREEN,  2, 42, "Gem olivine, n 1.67. Born in lava." },
+    { "Aquamarine",       1.577f, .014f, { .58f, .88f, .95f }, 60,  1, FAM_BLUE,   0, 43, "Beryl, n 1.577. Sea water, held still." },
+    { "Pink tourmaline",  1.630f, .017f, { .96f, .40f, .62f }, 66,  1, FAM_PINK,   0, 42, "Tourmaline, n 1.63. Long striped crystals." },
+    { "Emerald",          1.580f, .014f, { .12f, .74f, .38f }, 150, 2, FAM_GREEN,  0, 43, "Beryl, n 1.58. The flaws are called its garden." },
+    { "Sapphire",         1.770f, .018f, { .14f, .28f, .86f }, 160, 2, FAM_BLUE,   3, 41, "Corundum, n 1.77. Hardness nine." },
+    { "Ruby",             1.770f, .018f, { .90f, .08f, .18f }, 190, 2, FAM_RED,    3, 41, "Corundum, n 1.77. Red sapphire, strictly speaking." },
+    { "Tanzanite",        1.695f, .021f, { .42f, .34f, .92f }, 140, 2, FAM_PURPLE, 2, 42, "Zoisite, n 1.695. Found in one place on Earth." },
+    { "Yellow sapphire",  1.770f, .018f, { .98f, .86f, .26f }, 150, 2, FAM_YELLOW, 3, 41, "Corundum, n 1.77." },
+    { "Diamond",          2.417f, .044f, { .985f, .985f, .99f }, 420, 3, FAM_WHITE, 4, 41, "Carbon, n 2.417. Bends light harder than anything here." },
+};
+static const int NGEM = sizeof GEMS / sizeof GEMS[0];
+
+static const int MAXPL = 96;
+struct Stone { int n, species; float pl[MAXPL][4]; float rough[MAXPL]; };
+struct Poly { int id; std::vector<vec3> p; };
+static vec3 plN(const Stone& s, int i) { return V(s.pl[i][0], s.pl[i][1], s.pl[i][2]); }
+static bool addPlane(Stone& s, vec3 n, float d, float rough) { if (s.n >= MAXPL) return false; s.pl[s.n][0] = n.x; s.pl[s.n][1] = n.y; s.pl[s.n][2] = n.z; s.pl[s.n][3] = d; s.rough[s.n++] = rough; return true; }
+static void clipPoly(std::vector<vec3>& p, vec3 n, float d) { static thread_local std::vector<vec3> q; q.clear(); size_t k = p.size(); for (size_t i = 0; i < k; i++) { vec3 a = p[i], b = p[(i + 1) % k]; float da = dot(n, a) - d, db = dot(n, b) - d; if (da <= 0) q.push_back(a); if ((da < 0 && db > 0) || (da > 0 && db < 0)) q.push_back(a + (b - a) * (da / (da - db))); } p.swap(q); }
+static void buildPolys(const Stone& s, std::vector<Poly>& out) {
+    out.clear(); for (int i = 0; i < s.n; i++) { vec3 n = plN(s, i), a = norm(cross(n, fabsf(n.z) > .8f ? V(1, 0, 0) : V(0, 0, 1))), b = cross(n, a), c = n * s.pl[i][3]; Poly P; P.id = i; P.p = { c + (a + b) * 5, c + (b - a) * 5, c - (a + b) * 5, c + (a - b) * 5 };
+        for (int j = 0; j < s.n && P.p.size() > 2; j++) if (j != i) clipPoly(P.p, plN(s, j), s.pl[j][3] + 1e-6f); if (P.p.size() > 2) out.push_back(P); }
+}
+static float support(const Stone& s, vec3 n) { std::vector<Poly> P; buildPolys(s, P); float d = -9; for (auto& p : P) for (vec3 v : p.p) d = tmax(d, dot(v, n)); return d; }
+static float polyArea(const Poly& p) { vec3 a = V(0, 0, 0); for (size_t i = 2; i < p.p.size(); i++) a += cross(p.p[i - 1] - p.p[0], p.p[i] - p.p[0]); return len(a) * .5f; }
+static void prune(Stone& s, int keep = -1) { std::vector<Poly> P; buildPolys(s, P); bool live[MAXPL] = { false }; for (auto& p : P) if (polyArea(p) > 1e-6f) live[p.id] = true; int k = 0; for (int i = 0; i < s.n; i++) if (live[i] || i == keep) { memmove(s.pl[k], s.pl[i], 16); s.rough[k++] = s.rough[i]; } s.n = k; }
+
+// ---------------------------------------------------------------- cut diagrams
+enum { CUT_ROSE, CUT_SINGLE, CUT_STEP, CUT_TRILL, CUT_ROUND, NCUT };
+static const char* CUT_NAME[NCUT] = { "Rose cut", "Single cut", "Step cut", "Trilliant", "Round brilliant" };
+static const char* CUT_FACT[NCUT] = { "Flat back, domed top. Candlelight, 1700s.", "Eight below, eight above, one table.", "Long flat steps. Shows color, hides nothing.", "Three sides, sharp and loud.", "Fifty-six facets and a table. The full argument." };
+static const float CUT_MUL[NCUT] = { 1.0f, 1.1f, 1.4f, 1.5f, 2.1f };
+struct Facet { float az, rho, z; };                                // azimuth, and a point the facet passes through: radius rho at height z (its own side counted positive)
+struct Tier { const char* name; int side; float ang; std::vector<Facet> f; };   // side: -1 pavilion, 0 girdle, 1 crown
+static vec3 facetN(int side, float ang, float az) { float t = ang * PI / 180; if (side == 0) return V(cosf(az), sinf(az), 0); return V(sinf(t) * cosf(az), sinf(t) * sinf(az), side * cosf(t)); }
+static float facetD(int side, float ang, const Facet& f) { float t = ang * PI / 180; if (side == 0) return f.rho; return f.rho * sinf(t) + f.z * cosf(t); }
+static const float GZ = .035f;
+static void cutDiagram(int cut, int species, std::vector<Tier>& T) {
+    T.clear(); float P = (float)GEMS[species].pav; auto fan = [&](const char* nm, int side, float ang, int n, float off, float rho, float z) { Tier t; t.name = nm; t.side = side; t.ang = ang; for (int i = 0; i < n; i++) { Facet f = { (i + off) * TAU / n, rho, z }; t.f.push_back(f); } T.push_back(t); };
+    auto tn = [](float a) { return tanf(a * PI / 180); };
+    if (cut == CUT_ROSE) { fan("Girdle", 0, 90, 12, 0, 1, 0); fan("Flat back", -1, 0, 1, 0, 0, .10f); fan("Lower dome", 1, 52, 12, 0, 1, GZ); fan("Upper dome", 1, 28, 6, .5f, .72f, GZ + .28f * tn(52)); }
+    if (cut == CUT_SINGLE) { fan("Girdle", 0, 90, 16, 0, 1, 0); fan("Pavilion", -1, P, 8, 0, 1, GZ); fan("Crown", 1, 35, 8, 0, 1, GZ); fan("Table", 1, 0, 1, 0, 0, GZ + .40f * tn(35)); }
+    if (cut == CUT_ROUND) { fan("Girdle", 0, 90, 16, .5f, 1, 0); fan("Pavilion mains", -1, P, 8, 0, 1, GZ); fan("Lower halves", -1, P + 2, 16, .5f, .985f, GZ); fan("Crown mains", 1, 34, 8, 0, 1, GZ); fan("Upper halves", 1, 40, 16, .5f, .985f, GZ); fan("Table", 1, 0, 1, 0, 0, GZ + .44f * tn(34)); fan("Stars", 1, 22, 8, .5f, .570f, GZ + .44f * tn(34)); }
+    if (cut == CUT_TRILL) {
+        Tier g; g.name = "Girdle"; g.side = 0; g.ang = 90; for (int i = 0; i < 3; i++) { Facet a = { i * TAU / 3, .62f, 0 }, b = { (i + .5f) * TAU / 3, 1.0f, 0 }; g.f.push_back(a); g.f.push_back(b); } T.push_back(g);
+        auto wings = [&](const char* nm, int side, float ang, float rho) { Tier t; t.name = nm; t.side = side; t.ang = ang; for (int i = 0; i < 3; i++) for (int k = -1; k <= 1; k += 2) { Facet f = { (i + .5f) * TAU / 3 + k * .30f, rho, GZ }; t.f.push_back(f); } T.push_back(t); };
+        fan("Pavilion sides", -1, 50, 3, 0, .62f, GZ); wings("Pavilion wings", -1, P - 1, .90f); fan("Crown sides", 1, 38, 3, 0, .62f, GZ); wings("Crown wings", 1, 31, .90f); fan("Table", 1, 0, 1, 0, 0, GZ + .20f);
+    }
+    if (cut == CUT_STEP) {
+        static const float D[8] = { .74f, 1.06f, 1.0f, 1.06f, .74f, 1.06f, 1.0f, 1.06f }; Tier g; g.name = "Girdle"; g.side = 0; g.ang = 90; for (int i = 0; i < 8; i++) { Facet f = { i * TAU / 8, D[i], 0 }; g.f.push_back(f); } T.push_back(g);
+        auto step = [&](const char* nm, int side, float ang, float inset, float z) { Tier t; t.name = nm; t.side = side; t.ang = ang; for (int i = 0; i < 8; i++) { Facet f = { i * TAU / 8, D[i] - inset, z }; t.f.push_back(f); } T.push_back(t); };
+        step("Pavilion step 1", -1, P + 14, 0, GZ); step("Pavilion step 2", -1, P, .20f, GZ + .20f * tn(P + 14)); step("Crown step 1", 1, 46, 0, GZ); step("Crown step 2", 1, 32, .13f, GZ + .13f * tn(46)); fan("Table", 1, 0, 1, 0, 0, GZ + .13f * tn(46) + .17f * tn(32));
+    }
+}
+static Stone idealStone(int cut, int species, float rough = 0) { Stone s = {}; s.species = species; std::vector<Tier> T; cutDiagram(cut, species, T); for (auto& t : T) for (auto& f : t.f) addPlane(s, facetN(t.side, t.ang, f.az), facetD(t.side, t.ang, f), rough); prune(s); return s; }
+static Stone roughCrystal(int species, u32 seed) {   // the shape the mineral really grows in, a little battered, big enough to hold the finished stone
+    Stone s = {}; s.species = species; u32 r = seed * 2654435761u + 99; rnd32(r); auto P = [&](vec3 n, float d) { vec3 j = V(rnd01(r) - .5f, rnd01(r) - .5f, rnd01(r) - .5f) * .05f; addPlane(s, norm(norm(n) + j), d * (1 + .06f * rnd01(r)), .95f); };
+    switch (GEMS[species].habit) {
+    case 0: for (int i = 0; i < 6; i++) { float a = i * PI / 3; P(V(cosf(a), sinf(a), 0), 1.08f); P(V(cosf(a) * .78f, sinf(a) * .78f, .62f), 1.28f); P(V(cosf(a) * .78f, sinf(a) * .78f, -.62f), 1.42f); } break;     // hexagonal prism with a point: quartz, beryl
+    case 1: for (int a = 0; a < 3; a++) for (int k = 0; k < 4; k++) { float p = k & 1 ? 1.f : -1.f, q = k & 2 ? 1.f : -1.f; P(a == 0 ? V(p, q, 0) : a == 1 ? V(p, 0, q) : V(0, p, q), 1.14f); } break;                       // rhombic dodecahedron: garnet
+    case 2: for (int i = 0; i < 4; i++) { float a = i * PI / 2; P(V(cosf(a), sinf(a), 0), 1.10f); P(V(cosf(a + .785f), sinf(a + .785f), 0), 1.18f); P(V(cosf(a), sinf(a), .9f), 1.30f); P(V(cosf(a), sinf(a), -.9f), 1.36f); } break;   // orthorhombic: olivine, zoisite
+    case 3: for (int i = 0; i < 6; i++) { float a = i * PI / 3; P(V(cosf(a), sinf(a), .22f), 1.10f); P(V(cosf(a), sinf(a), -.22f), 1.10f); } P(V(0, 0, 1), 1.0f); P(V(0, 0, -1), 1.15f); break;                          // corundum barrel
+    default: for (int k = 0; k < 8; k++) P(V(k & 1 ? 1.f : -1.f, k & 2 ? 1.f : -1.f, k & 4 ? 1.f : -1.f), 1.13f); break;                                                                                                     // diamond octahedron
+    }
+    prune(s); return s;
+}
+// how much of the light falling on the crown comes back out of it, traced through the stone as cut
+static float lightReturn(const Stone& s) {
+    float sum = 0; int cnt = 0; float n = GEMS[s.species].n; for (int y = 0; y < 22; y++) for (int x = 0; x < 22; x++) {
+        vec3 d = norm(V(.05f, .03f, -1)), p = V((x - 10.5f) / 11.f, (y - 10.5f) / 11.f, 0) - d * 4; float t0 = -1e9f, t1 = 1e9f; int hit = -1; for (int i = 0; i < s.n; i++) { vec3 N = plN(s, i); float dn = dot(N, d), q = s.pl[i][3] - dot(N, p); if (fabsf(dn) < 1e-7f) { if (q < 0) { t0 = 1; t1 = 0; } continue; } float t = q / dn; if (dn < 0) { if (t > t0) { t0 = t; hit = i; } } else t1 = tmin(t1, t); }
+        if (t0 > t1 || hit < 0) continue; cnt++; p += d * t0; auto refr = [](vec3 I, vec3 N, float e, vec3& o) { float c = -dot(N, I), k = 1 - e * e * (1 - c * c); if (k < 0) return false; o = I * e + N * (e * c - sqrtf(k)); return true; }; vec3 o; if (!refr(d, plN(s, hit), 1 / n, o)) continue; d = o; float a = 1;
+        for (int b = 0; b < 8 && a > .02f; b++) { float t = 1e9f; int h = -1; for (int i = 0; i < s.n; i++) { float dn = dot(plN(s, i), d); if (dn > 1e-6f) { float q = tmax(0.f, (s.pl[i][3] - dot(plN(s, i), p)) / dn); if (q < t) { t = q; h = i; } } } if (h < 0) break; p += d * t; vec3 N = plN(s, h); if (refr(d, -N, n, o)) { if (o.z > .15f) sum += a * .93f; a *= .07f; } d = d - N * (2 * dot(d, N)); }
+    }
+    return cnt ? sum / cnt : 0;
+}
+static vec3 gemAbsorb(int sp) { vec3 t = GEMS[sp].tint; return V(-logf(t.x), -logf(t.y), -logf(t.z)) * .62f; }
+static void drawStone(FrameDesc& F, const Stone& s, const X3& x, float size, int hl = -1, float glow = 0, float dirt = 0) {
+    static std::vector<Poly> P; buildPolys(s, P); GemInst g; int gi = (int)F.gems.size(), base = (int)F.planes.size() / 8; vec3 ab = gemAbsorb(s.species);
+    g.r0[0] = x.x.x; g.r0[1] = x.y.x; g.r0[2] = x.z.x; g.r0[3] = x.p.x; g.r1[0] = x.x.y; g.r1[1] = x.y.y; g.r1[2] = x.z.y; g.r1[3] = x.p.y; g.r2[0] = x.x.z; g.r2[1] = x.y.z; g.r2[2] = x.z.z; g.r2[3] = x.p.z;
+    g.ab[0] = ab.x; g.ab[1] = ab.y; g.ab[2] = ab.z; g.ab[3] = GEMS[s.species].n; g.info[0] = (float)s.n; g.info[1] = (float)base; g.info[2] = GEMS[s.species].disp; g.info[3] = size; g.ex[0] = (float)hl; g.ex[1] = glow; g.ex[2] = dirt; g.ex[3] = 0; F.gems.push_back(g);
+    for (int i = 0; i < s.n; i++) { for (int k = 0; k < 4; k++) F.planes.push_back(s.pl[i][k]); F.planes.push_back(s.rough[i]); F.planes.push_back(0); F.planes.push_back(0); F.planes.push_back(0); }
+    for (auto& p : P) { auto Q = [&](vec3 v) { return MB::raw(v, V(0, 0, 1), V(1, 1, 1), 0, 0, 0, 0, (float)gi, (float)p.id); }; for (size_t i = 2; i < p.p.size(); i++) { F.gem.push_back(Q(p.p[0])); F.gem.push_back(Q(p.p[i - 1])); F.gem.push_back(Q(p.p[i])); } }
+}
