@@ -1,0 +1,7 @@
+gginstruments.exe
+obj/
+shots/
+recordings/
+*.req
+*.log
+*.sav
