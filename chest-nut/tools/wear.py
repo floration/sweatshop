@@ -237,20 +237,56 @@ def _():
 def _(): z = torso(.75); skin(z, 'blue cloth', rough=.03); studs(z, [(x + dx, .62 - j * .21) for j in range(9) for x in np.linspace(-.48, .48, 5) for dx in (-.045, .045)], .034, 'gold', .012); skin(z, 'leather', lambda X, Y: np.abs(X) < .045, .04); skin(z, 'leather', NECK, .04); sash(z, -.42, .06, 'leather', 'gold')
 
 # ------------------------------------------------------------------ robes: 2 x 3
+# Every robe falls its own way: the item's name decides how many creases it has and where each one starts, ends, leans, how wide and how deep it is.
+CLOTHFALL = {}
+def clothfall():
+    if G.name in CLOTHFALL: return CLOTHFALL[G.name]
+    q = random.Random(zlib.crc32(G.name.encode()) + 5); U = q.uniform; c = CLOTHFALL[G.name] = {}
+    kind_ = ('heavy', 'fine', 'mixed', 'swept')[zlib.crc32(G.name.encode()) % 4]; lean = U(.25, .5) * q.choice((-1, 1)) if kind_ == 'swept' else 0
+    def deep(): return q.choices((U(.26, .36), U(.13, .2), U(.05, .09)), {'heavy': (5, 3, 2), 'fine': (1, 3, 6)}.get(kind_, (3, 3, 4)))[0]
+    # (across at the top, across at the bottom, top, bottom, soft side, sharp side, depth, bow)
+    at = [-.95]
+    while at[-1] < .85: at.append(at[-1] + q.choice({'heavy': (.24, .36, .5), 'fine': (.11, .18, .3)}.get(kind_, (.12, .24, .45))) * U(.8, 1.2))
+    c['skirt'] = []
+    for u in at[1:]:
+        if abs(u) > .92: continue
+        full = U(0, 1); top, bot = (U(-.2, -.1), -1.7) if full < .5 else (U(-.75, -.4), -1.7) if full < .8 else (U(-.2, -.1), U(-1.4, -1.0))      # belt to hem, only the lower part, or dying out halfway
+        d = deep(); c['skirt'].append((u * U(.5, .95), u + lean + U(-.08, .08), top, bot, q.choice((-1, 1)) * (d * U(.45, .9) + .04), U(.025, .05), d, U(-.1, .1)))
+    c['chest'] = []
+    for i in range(q.choice((2, 3, 4, 5))):                               # from a shoulder or the chest down to the belt, some across to the other side
+        x = U(.08, .5) * q.choice((-1, 1)); c['chest'].append((x, x * U(-.5, .7) + lean * .4, U(.45, .95), U(-.12, .1), q.choice((-1, 1)) * U(.05, .17), U(.02, .045), U(.05, .17), U(-.12, .12)))
+    c['arm'] = {s: [(U(-.2, .62), U(-.9, .6), U(.03, .1), U(.05, .15)) for _ in range(q.choice((1, 2, 3, 4)))] for s in (-1, 1)}      # height, slant, width, depth
+    c['tuck'] = [(U(-.4, .4), U(.02, .05), U(.02, .07)) for _ in range(q.choice((3, 5, 7)))]
+    c['hem'] = [(U(2, 4.5), U(0, 6.3), U(.01, .03)), (U(5, 9), U(0, 6.3), U(.0, .018))]; c['side'] = {s: (U(-.05, .07), U(2, 4), U(0, 6.3)) for s in (-1, 1)}; c['belt'] = U(.09, .16), U(-.09, .09)
+    return c
+def creased(X, Y, lines):                                                 # how deep the cloth is cut here: each crease is steep on one side and rolls off on the other
+    o = np.zeros_like(X)
+    for x0, x1, top, bot, soft, hard, d, bow in lines:
+        t = np.clip((top - Y) / (top - bot), 0, 1); s = (X - x0 - (x1 - x0) * t - bow * np.sin(math.pi * t)) * np.sign(soft); grow = .55 + .7 * t
+        o = np.maximum(o, d * np.exp(-np.abs(s / (np.where(s > 0, abs(soft), hard) * grow)) ** 1.5) * np.clip((top - Y) / .25, 0, 1) * np.clip((Y - bot) / .3, 0, 1))
+    return o
 def gown(hem=-1.42, flare=.4, neck=.26, fold=.045, ragged=0):
+    c = clothfall(); k = fold / .045
+    def width(X, Y):
+        side = lambda s: c['side'][s][0] * np.clip((-.2 - Y) / 1.1, 0, 1) + .022 * np.sin(Y * c['side'][s][1] * 2 + c['side'][s][2]) * np.clip(-.2 - Y, 0, .5) * 2
+        return (.5 + flare * np.clip((.6 - Y) / 2, 0, 1) + np.where(X < 0, side(-1), side(1))) * (1 - .12 * np.exp(-((Y + .16) / .2) ** 2))
+    def skirt(X, Y): return k * creased(X / width(X, Y), Y, c['skirt'])
+    def low(X): return hem + .2 * skirt(X, 0 * X + hem + .1) + sum(a * (1 + np.sin(X * f + p)) for f, p, a in c['hem'])
     def body(X, Y):                                                       # drawn in at the belt; every fold only cuts inward, so whatever lies on top still does
-        w = (.5 + flare * np.clip((.6 - Y) / 2, 0, 1)) * (1 - .12 * np.exp(-((Y + .16) / .2) ** 2)); u = X / w; d = u ** 2; g = Y - girdle_y(X)
-        skirt = np.abs(np.sin(u * 5.3 + .7 + .3 * np.sin(Y * 2.6 + 1) + .5 * np.sin(u * 2.3))) ** .6      # round ridges with sharp creases between them, uneven, wider toward the hem
-        drape = np.abs(np.sin(np.arctan2(X, Y + .42) * 6.5 + .6)) ** .6                                   # the chest is pulled in toward the buckle
-        pleat = np.abs(np.sin(X * 17 + .4)) ** .7
-        low = hem + .07 * (1 - skirt) + ragged * (np.abs(np.sin(X * 9 + 1)) + .5 * np.sin(X * 23))
-        b = .46 * np.sqrt(np.maximum(1 - d, 0)) - 1.5 * np.maximum(d - 1, 0) - 9 * np.maximum(low - Y, 0) - 9 * np.maximum(Y - 1.12, 0)
-        return b - fold * 6.5 * (1 - skirt) * np.clip((-.1 - g) / .4, 0, 1) - fold * 3.2 * (1 - drape) * np.clip((g - .1) / .25, 0, 1) * np.clip((1.0 - Y) / .4, 0, 1) - fold * (1 - pleat) * np.exp(-((np.abs(g) - .17) / .09) ** 2)
+        d = (X / width(X, Y)) ** 2; g = Y - girdle_y(X); rag = ragged * (np.abs(np.sin(X * 9 + c['hem'][0][1])) + .5 * np.sin(X * 23 + c['hem'][1][1]))
+        b = .46 * np.sqrt(np.maximum(1 - d, 0)) - 1.5 * np.maximum(d - 1, 0) - 9 * np.maximum(low(X) + rag - Y, 0) - 9 * np.maximum(Y - 1.12, 0)
+        tuck = sum(e * np.exp(-((X - x) / w) ** 2) for x, w, e in c['tuck']) * np.exp(-((np.abs(g) - .17) / .09) ** 2)
+        cut_ = skirt(X, Y) * np.clip((-.08 - g) / .15, 0, 1) + k * creased(X, Y, c['chest']) * np.clip((g - .08) / .15, 0, 1) + k * tuck
+        return b - np.minimum(cut_, .82 * np.maximum(b, 0))                # never through to the other side, the outline stays whole
     def z(X, Y): return smax(body(X, Y), sleeves(X, Y), k=.03) - 3 * np.maximum(neck - np.hypot(X, (Y - 1.24) * .8), 0)
-    z.body = body
+    z.body = body; z.low = low
     return z
-def sleeves(X, Y): A = np.abs(X); return cap(A, Y, .42, .9, .72, -.22, .2, .25, .4) - 9 * np.maximum(-.34 - Y, 0) - .07 * (1 - np.abs(np.sin(Y * 7.5 - A * 5 + .5 * np.sign(X))) ** .6) * np.clip((.75 - Y) / .3, 0, 1)
-def girdle_y(X): return -.05 - .13 * np.cos(X * 2.6) + .05 * X              # a belt hangs lower in the middle and never quite level
+def sleeves(X, Y):
+    A = np.abs(X); o = np.zeros_like(X); c = clothfall()['arm']
+    for s in (-1, 1):
+        for y, a, w, d in c[s]: v = Y - y - a * (A - .6); o = np.maximum(o, np.where(X * s > 0, d * np.exp(-np.abs(v / np.where(v > 0, w, w * .4)) ** 1.5), 0))
+    return cap(A, Y, .42, .9, .72, -.22, .2, .25, .4) - 9 * np.maximum(-.34 - Y, 0) - o * np.clip((.85 - Y) / .3, 0, 1)
+def girdle_y(X): sag, tilt = clothfall()['belt']; return -.05 - sag * np.cos(X * 2.6) + tilt * X      # a belt hangs lower in the middle and never quite level
 def robebelt(z, mat, buckle=None, h=.075, lift=.07):                         # around the waist only, the sleeves hang over its ends
     on = lambda X, Y: sleeves(X, Y) < z.body(X, Y) + .02
     skin(lambda X, Y: z(X, Y) + .035 * (1 - ((Y - girdle_y(X)) / h) ** 2), mat, lambda X, Y: (np.abs(Y - girdle_y(X)) < h * (1 + .14 * np.sin(X * 8 + 1))) & on(X, Y), lift, .02)
@@ -261,7 +297,7 @@ def cuffs(mat, h=.12): relief(lambda X, Y: np.where(Y < -.34 + h, sleeves(X, Y) 
 def opening(z, mat, w=.07, lift=.04): skin(z, mat, lambda X, Y: np.abs(X) < w, lift)
 def robe(mat, trim=None, belt=None, buckle=None, **k):
     z = gown(**k); skin(z, mat); cuffs(trim or mat)
-    if trim: opening(z, trim); skin(z, trim, hemmed(k.get('hem', -1.42), .13), .03) if not k.get('ragged') else None; skin(z, trim, lambda X, Y: np.hypot(X, (Y - 1.24) * .8) < .36, .04)
+    if trim: opening(z, trim); skin(z, trim, lambda X, Y: Y < z.low(X) + .11, .03) if not k.get('ragged') else None; skin(z, trim, lambda X, Y: np.hypot(X, (Y - 1.24) * .8) < .36, .04)
     if belt: robebelt(z, belt, buckle)
     return z
 @wear('robe', 'monk')
