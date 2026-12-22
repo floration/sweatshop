@@ -841,7 +841,7 @@ static void step() {
         b.s += b.mv * DT;
         float L = G.path[b.path].len; pathAt(b.path, b.s, b.x, b.y);
         if (b.jit != 0) { float x2, y2; pathAt(b.path, b.s + 6, x2, y2); float dx = x2 - b.x, dy = y2 - b.y, d = sqrtf(len2(dx, dy)); if (d > 0.01f) { b.x -= dy / d * b.jit; b.y += dx / d * b.jit; } }
-        b.hidden = (m.tun1 > 0 && b.s > m.tun0 * L && b.s < m.tun1 * L) || (b.type == B_EEL && b.shut);
+        b.hidden = inTun(m, b.s, L) ||(b.type == B_EEL && b.shut);
         if ((b.mods & MOD_REGROW) && b.type < b.maxType && b.type < B_PINK) { b.regT += DT; if (b.regT > 2.2f) { b.regT = 0; b.type++; b.grown++; } }
         if (isBoss(b.type)) { bossStep(i); if (G.b[i].dead) continue; } else if (b.type > B_CLAY) specialStep(i);
         if (G.b[i].s >= L - 2) {

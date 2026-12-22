@@ -257,6 +257,14 @@ A stun is followed by about a second in which the balloon can't be stunned again
 | Widow's Fork | two short trails that merge: hold the merge or split up | old snow, packed ice, floes |
 | Sunken Crypt | long spiral, almost no dry land: every land spot counts | flooded ruins, flagstones |
 | Hellmouth | two separate lanes, no water, cramped: covering both is the whole problem | crater floor inside a rim, glowing cracks, lava pits |
+| Gibbet Hill | switchbacks: every good spot covers two rows, so short range is fine | dead grass, graves, a gibbet, crows |
+| Rotwood Mire | a pond in every bend: boats go nearly anywhere, everyone else squeezes in between | black swamp, toadstools, mist |
+| Plague Quarter | houses stand in the best corners, no water: small ranges in tight gaps | cobbled streets, slate roofs, marked doors |
+| Crow's Cross | two roads that cross twice: a few spots reach both, and there are never enough of them | dead wheat, haystacks, a scarecrow |
+| The Blind Mine | two long tunnels hide well over a third of the road: most of the damage must fit into three short stretches | rails, ore, stalagmites |
+| The Gullet | the shortest road of all: whatever you own has seconds, not minutes | flesh, ribs, teeth, pools of bile |
+
+The second six are open from the start. No tune, balloon or tower was added for them; the road alone has to make the difference.
 
 ## Sound
 

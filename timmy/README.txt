@@ -1,7 +1,7 @@
 GRIM TROOP
 ==========
 Something breathed into the balloons, and they are drifting toward the camp. The troop has darts.
-A balloon-popping tower defense with 17 towers, a captain, 6 maps, 8 missions, 18 balloons, 8 beasts and 7 bosses.
+A balloon-popping tower defense with 17 towers, a captain, 12 maps, 8 missions, 18 balloons, 8 beasts and 7 bosses.
 
 Run grimtroop_prebuilt.exe (64-bit Windows, a graphics driver with Vulkan 1.3). Nothing to install.
 
@@ -70,9 +70,9 @@ BUILDING
   shaders\prim  lights every shape      shaders\post  dither, scanlines and the 128-color palette
   src\test.h    the self-test
 
-  Self-test: put a line like shots0+sound0+balance into obj\autotest.txt and build. Parts: shots0-4 draw every screen
+  Self-test: put a line like shots0+sound0+balance into obj\autotest.txt and build. Parts: shots0-6 draw every screen
   without a window (4 also checks the mission rules and saves), sound0-6 measure the sounds and tunes, balance lets bots
-  play 571 games and three careers from zero bones, and tries 200 made-up plans on every mission. Results go to
+  play 787 games and three careers from zero bones, and tries 200 made-up plans on every mission. Results go to
   test_results\.
 
 DESIGN.md is the plan, with a reason for everything. REVIEW.md is the attack on that plan and what changed.

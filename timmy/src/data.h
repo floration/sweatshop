@@ -193,8 +193,9 @@ static const char* HERO_LV[] = {"", "Slingshot.", "Shoots faster.", "Dread Horn:
 struct Blob { int kind; float x, y, a, b; };  // kind 0 circle a, 1 box a x b, 2 box with round corners
 struct MapDef {
     const char* name; const char* grade; const char* idea; int nPath; bool smooth;
-    std::vector<float> path[2]; std::vector<Blob> water, land, solid; float baseX, baseY; float tun0, tun1; int tune; float bpm; int key; int lead;
+    std::vector<float> path[2]; std::vector<Blob> water, land, solid; float baseX, baseY; float tun0, tun1; int tune; float bpm; int key; int lead; float tun2 = 0, tun3 = 0;  // up to two tunnels, as parts of the road
 };
+static bool inTun(const MapDef& m, float s, float L) { return (m.tun1 > 0 && s > m.tun0 * L && s < m.tun1 * L) || (m.tun3 > 0 && s > m.tun2 * L && s < m.tun3 * L); }
 static const MapDef MD[] = {
     {"Bonewood Clearing", "Beginner", "A long path with pockets everywhere. Learn here.", 1, false,
      {{-40, 130, 290, 130, 290, 330, 125, 330, 125, 570, 470, 570, 470, 230, 660, 230, 660, 500, 850, 500, 850, 190}, {}},
@@ -214,8 +215,27 @@ static const MapDef MD[] = {
     {"Hellmouth", "Expert", "Two paths from two sides, one camp in the middle.", 2, true,
      {{-40, 120, 150, 110, 300, 140, 350, 260, 250, 350, 150, 440, 190, 580, 340, 620, 460, 560, 495, 396}, {1040, 600, 850, 610, 700, 580, 650, 460, 750, 370, 850, 280, 810, 140, 660, 100, 540, 160, 505, 324}},
      {}, {}, {{1, 120, 280, 52, 40}, {1, 880, 440, 52, 40}, {1, 440, 60, 60, 32}, {1, 560, 665, 60, 30}, {0, 70, 640, 40, 0}, {0, 940, 70, 40, 0}, {0, 385, 420, 26, 0}, {0, 615, 300, 26, 0}}, 500, 360, 0, 0, 2, 132, -4, 2},
+    // the second page. New maps only ever go at the end: saves and records know them by number.
+    {"Gibbet Hill", "Gentle", "Long switchbacks up a hill. One good spot covers two rows.", 1, false,
+     {{-40, 650, 850, 610, 850, 490, 150, 450, 150, 320, 800, 290, 800, 165, 520, 150}, {}},
+     {{0, 915, 95, 48, 0}}, {}, {{1, 250, 110, 40, 44}, {0, 600, 384, 24, 0}, {0, 60, 220, 28, 0}, {1, 950, 660, 28, 26}, {0, 330, 555, 20, 0}}, 460, 148, 0, 0, 0, 78, 2, 2},
+    {"Rotwood Mire", "Medium", "Ponds in every bend. Boats fit nearly anywhere, the rest must squeeze in.", 1, true,
+     {{-40, 360, 120, 340, 220, 220, 360, 150, 500, 210, 540, 340, 460, 460, 330, 540, 420, 640, 600, 640, 720, 560, 740, 420, 700, 280, 780, 160, 895, 165, 918, 240}, {}},
+     {{0, 365, 330, 86, 0}, {0, 622, 470, 62, 0}, {0, 175, 540, 88, 0}, {0, 625, 105, 68, 0}, {0, 875, 550, 74, 0}, {0, 95, 120, 62, 0}}, {}, {{0, 250, 685, 24, 0}, {0, 945, 60, 32, 0}, {0, 945, 685, 26, 0}, {0, 610, 285, 20, 0}}, 925, 300, 0, 0, 2, 84, -5, 1},
+    {"Plague Quarter", "Medium", "Narrow streets. The houses already took the best corners.", 1, false,
+     {{-40, 110, 390, 110, 390, 270, 120, 270, 120, 600, 360, 600, 360, 430, 620, 430, 620, 130, 870, 130, 870, 600, 640, 600}, {}},
+     {}, {}, {{1, 240, 500, 48, 46}, {1, 500, 245, 46, 62}, {1, 745, 420, 54, 78}, {1, 745, 225, 44, 34}, {1, 200, 190, 74, 28}, {1, 470, 545, 42, 42}, {1, 955, 400, 28, 76}, {1, 38, 440, 24, 66}, {1, 505, 45, 60, 26}, {1, 800, 685, 80, 22}}, 580, 600, 0, 0, 1, 88, 1, 0},
+    {"Crow's Cross", "Tricky", "Two roads that cross twice. Fight over the crossings.", 2, true,
+     {{-40, 120, 130, 130, 250, 220, 330, 360, 420, 500, 560, 580, 690, 500, 750, 360, 810, 230, 895, 215, 925, 300}, {-40, 600, 130, 590, 250, 500, 330, 360, 420, 220, 560, 140, 690, 220, 750, 360, 810, 490, 895, 505, 925, 420}},
+     {{0, 185, 360, 60, 0}}, {}, {{0, 545, 360, 40, 0}, {0, 945, 85, 38, 0}, {0, 945, 640, 38, 0}, {0, 420, 680, 26, 0}, {0, 400, 50, 26, 0}}, 930, 360, 0, 0, 0, 90, -3, 2},
+    {"The Blind Mine", "Expert", "Two long tunnels. Hit them hard while they are out in the open.", 1, true,
+     {{-40, 600, 140, 605, 300, 590, 415, 490, 395, 355, 265, 270, 155, 180, 260, 90, 450, 110, 580, 220, 640, 380, 690, 540, 800, 620, 900, 520, 880, 380, 795, 290, 822, 180}, {}},
+     {{0, 130, 420, 82, 0}}, {}, {{0, 535, 385, 28, 0}, {1, 560, 645, 56, 30}, {0, 720, 95, 40, 0}, {0, 950, 655, 30, 0}, {0, 50, 60, 36, 0}, {0, 785, 455, 24, 0}}, 845, 112, 0.21f, 0.40f, 1, 74, -4, 0, 0.55f, 0.76f},
+    {"The Gullet", "Tricky", "Something swallowed the camp. It is a very short way down.", 1, true,
+     {{500, -40, 505, 90, 440, 200, 425, 320, 510, 430, 580, 530, 520, 632}, {}},
+     {{0, 235, 440, 84, 0}, {0, 770, 330, 88, 0}}, {}, {{0, 540, 270, 36, 0}, {0, 320, 220, 34, 0}, {0, 455, 520, 30, 0}, {1, 34, 150, 52, 15}, {1, 34, 320, 52, 15}, {1, 34, 620, 52, 15}, {1, 966, 120, 52, 15}, {1, 966, 470, 52, 15}, {1, 966, 630, 52, 15}}, 470, 660, 0, 0, 2, 104, -6, 2},
 };
-static const int NMAPS = 6;
+static const int NMAPS = 12, OLDMAPS = 6;  // the first six, whose records come first in the settings file
 // hp is for beasts only. extra: how many of the small balloons bring a modifier the round list did not give them. heal: can lives come back?
 struct DiffDef { const char* name; int rounds, lives; float cost, speed, hp, bossHp; const char* note; float extra; bool heal; const char* rule; };
 static const int NDIFF = 6;

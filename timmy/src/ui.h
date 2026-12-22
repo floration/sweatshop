@@ -16,13 +16,14 @@ static const int GILT = 0xE8D070, BLOOD = 0x9C1414;
 // ---------------------------------------------------------------- saving
 static void saveSettings() {
     if (g_dir.empty()) return; FILE* f = fopen((g_dir + "grimtroop.cfg").c_str(), "w"); if (!f) return;
-    fprintf(f, "v1 %f %f %d\n", (float)g_volSfx, (float)g_volMus, (int)g_auto); for (int m = 0; m < NMAPS; m++) for (int d = 0; d < 3; d++) fprintf(f, "%d %d ", g_best[m][d], (int)g_medal[m][d]); for (int d = 3; d < NDIFF; d++) for (int m = 0; m < NMAPS; m++) fprintf(f, "%d %d ", g_best[m][d], (int)g_medal[m][d]); fprintf(f, "%u ", g_unl); for (int m = 0; m < NMIS; m++) fprintf(f, "%d ", g_misBest[m]); fprintf(f, "%d ", g_bones); fclose(f);  // whatever comes later goes last, in the order it came, so older files still load
+    fprintf(f, "v1 %f %f %d\n", (float)g_volSfx, (float)g_volMus, (int)g_auto); for (int m = 0; m < OLDMAPS; m++) for (int d = 0; d < 3; d++) fprintf(f, "%d %d ", g_best[m][d], (int)g_medal[m][d]); for (int d = 3; d < NDIFF; d++) for (int m = 0; m < OLDMAPS; m++) fprintf(f, "%d %d ", g_best[m][d], (int)g_medal[m][d]); fprintf(f, "%u ", g_unl); for (int m = 0; m < NMIS; m++) fprintf(f, "%d ", g_misBest[m]); fprintf(f, "%d ", g_bones); for (int m = OLDMAPS; m < NMAPS; m++) for (int d = 0; d < NDIFF; d++) fprintf(f, "%d %d ", g_best[m][d], (int)g_medal[m][d]); fclose(f);  // whatever comes later goes last, in the order it came, so older files still load
 }
 static void loadSettings() {
     FILE* f = fopen((g_dir + "grimtroop.cfg").c_str(), "r"); if (!f) return; float a, b; int c;
-    if (fscanf(f, "v1 %f %f %d", &a, &b, &c) == 3) { g_volSfx = tclamp(a, 0.f, 1.f); g_volMus = tclamp(b, 0.f, 1.f); g_auto = c != 0; for (int m = 0; m < NMAPS; m++) for (int d = 0; d < 3; d++) { int x, y; if (fscanf(f, "%d %d", &x, &y) == 2) { g_best[m][d] = x; g_medal[m][d] = y != 0; } }
-        for (int d = 3; d < NDIFF; d++) for (int m = 0; m < NMAPS; m++) { int x, y; if (fscanf(f, "%d %d", &x, &y) == 2) { g_best[m][d] = x; g_medal[m][d] = y != 0; } }
-        unsigned u; if (fscanf(f, "%u", &u) == 1) g_unl = u & ((1u << NMIS) - 1); for (int m = 0; m < NMIS; m++) { int x; if (fscanf(f, "%d", &x) == 1) g_misBest[m] = x; } int x; if (fscanf(f, "%d", &x) == 1) g_bones = tmax(0, x); }
+    if (fscanf(f, "v1 %f %f %d", &a, &b, &c) == 3) { g_volSfx = tclamp(a, 0.f, 1.f); g_volMus = tclamp(b, 0.f, 1.f); g_auto = c != 0; for (int m = 0; m < OLDMAPS; m++) for (int d = 0; d < 3; d++) { int x, y; if (fscanf(f, "%d %d", &x, &y) == 2) { g_best[m][d] = x; g_medal[m][d] = y != 0; } }
+        for (int d = 3; d < NDIFF; d++) for (int m = 0; m < OLDMAPS; m++) { int x, y; if (fscanf(f, "%d %d", &x, &y) == 2) { g_best[m][d] = x; g_medal[m][d] = y != 0; } }
+        unsigned u; if (fscanf(f, "%u", &u) == 1) g_unl = u & ((1u << NMIS) - 1); for (int m = 0; m < NMIS; m++) { int x; if (fscanf(f, "%d", &x) == 1) g_misBest[m] = x; } int x; if (fscanf(f, "%d", &x) == 1) g_bones = tmax(0, x);
+        for (int m = OLDMAPS; m < NMAPS; m++) for (int d = 0; d < NDIFF; d++) { int p, q; if (fscanf(f, "%d %d", &p, &q) == 2) { g_best[m][d] = p; g_medal[m][d] = q != 0; } } }
     fclose(f);
 }
 static void saveGame() {  // only ever called between rounds
@@ -119,13 +120,15 @@ static void screenTitle() {
 static void screenMaps() {
     bgWall(); text(640, 24, "Pick a map", 32, rgb(0xDCD483), 0, 1.4f, 3, rgb(0xC27638), 0, M_METAL); if (button(24, 22, 110, 38, "Back", C_ORANGE, 14) || IN.key[VK_ESCAPE]) { g_scr = SC_TITLE; g_goAsk = false; return; }
     if (button(1112, 22, 144, 38, "Missions", C_RED, 14)) { g_scr = SC_MISSIONS; g_goAsk = false; return; }
+    int page = g_pickMap / 6; for (int k = 0; k < NMAPS / 6; k++) if (button(150 + k * 122.f, 22, 114, 38, fmt("Maps %d-%d", k * 6 + 1, k * 6 + 6).c_str(), k == page ? C_GO : C_OFF, 13) && k != page) { g_pickMap = k * 6 + g_pickMap % 6; g_goAsk = false; }
+    if ((IN.key[VK_LEFT] && page > 0) || (IN.key[VK_RIGHT] && page < NMAPS / 6 - 1)) { g_pickMap += IN.key[VK_LEFT] ? -6 : 6; g_goAsk = false; snd(SFX_CLICK); } page = g_pickMap / 6;
     Game keep; std::swap(keep, G);
-    for (int i = 0; i < NMAPS; i++) {
-        float x = 70 + (i % 3) * 388.f, y = 82 + (i / 3) * 262.f, w = 364, h = 250; bool hv = over(x, y, w, h), on = g_pickMap == i; Col pc = on ? rgb(0xD8B868) : hv ? rgb(0xD0B080) : rgb(0xA88C60); if (on) glow(x + w / 2, y + h / 2, 300, rgb(0xD3B56A, 0.6f)); panel(x, y, w, h, pc);
+    for (int i = page * 6; i < page * 6 + 6; i++) {
+        float x = 70 + (i % 3) * 388.f, y = 82 + (i % 6 / 3) * 262.f, w = 364, h = 250; bool hv = over(x, y, w, h), on = g_pickMap == i; Col pc = on ? rgb(0xD8B868) : hv ? rgb(0xD0B080) : rgb(0xA88C60); if (on) glow(x + w / 2, y + h / 2, 300, rgb(0xD3B56A, 0.6f)); panel(x, y, w, h, pc);
         G.map = i; G.lives = G.livesMax = 100; buildPaths(); { Push p(at(x + 44, y + 10, 0, 0.276f)); g_thumb = true; drawMapGround(g_t); g_thumb = false; drawCamp(MD[i].baseX, MD[i].baseY, 1, g_t, 0); drawMapOver(); }
         { box(x + 26.5f, y + 109.4f, 17.5f, 99.4f, 0, pc, pc, M_PAPER); box(x + 337.5f, y + 109.4f, 17.5f, 99.4f, 0, pc, pc, M_PAPER); }  // the path starts outside the picture: tuck the ends away
         for (int k = -1; k <= 1; k += 2) { box(x + 182 + k * 139.5f, y + 109.4f, 2, 101, 0, INK, INK); box(x + 182, y + 109.4f + k * 100.5f, 141, 2, 0, INK, INK); }
-        text(x + 14, y + 217, MD[i].name, 15, BROWN, -1, 1.3f); static const int gc[] = {0x1C4C18, 0x1C4C18, 0x6C3808, 0x7C2408, 0x8C0C0C, 0x8C0C0C}; text(x + w - 14, y + 218, MD[i].grade, 12, K(gc[i]), 1, 1.3f);
+        text(x + 14, y + 217, MD[i].name, 15, BROWN, -1, 1.3f); const char gr = MD[i].grade[0]; text(x + w - 14, y + 218, MD[i].grade, 12, K(gr == 'M' ? 0x6C3808 : gr == 'T' ? 0x7C2408 : gr == 'E' ? 0x8C0C0C : 0x1C4C18), 1, 1.3f);
         for (int d = 0; d < NDIFF; d++) { float sx = x + w - 20, sy = y + 24 + d * 24; static const int m0[] = {0xD89058, 0xD8E0F0, 0xFFD040, 0xE02828, 0x50D8B8, 0xB868FF}, m1[] = {0xA86030, 0x98A4C0, 0xF0A020, 0x8C1010, 0x1C7868, 0x5820A0}; if (g_medal[i][d]) star(sx, sy, 10, 5, 2.6f, K(m0[d]), K(m1[d]), M_PLASTIC, 1.5f); else { ring(sx, sy, 9, 1.6f, FAINT); text(sx, sy - 4, std::string(1, DD[d].name[0]).c_str(), 8, FAINT, 0, 1.2f); } }
         if (hv && IN.click) { IN.click = false; g_pickMap = i; g_goAsk = false; snd(SFX_CLICK); }
     }

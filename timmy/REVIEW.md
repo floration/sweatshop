@@ -162,9 +162,37 @@ The last one lost every game and still got there in 10.
 - **Open question:** the mix wins Normal on five maps from zero bones, so the locks may be gentler than they look. New towers
   arriving mid-game help it.
 
+## Six more maps
+
+The five mixed builds with nothing from missions, wins out of 5:
+
+| Map | Road | Easy | Normal | Hard | Damned | Torment, Oblivion |
+|---|---|---|---|---|---|---|
+| Gibbet Hill | 2828 | 5 | 2 | 0 | 0 | 0 |
+| Rotwood Mire | 2188 | 5 | 4 | 2 | 2 | 0 |
+| Plague Quarter | 2984 | 5 | 3 | 2 | 0 | 0 |
+| Crow's Cross | 1456 | 5 | 2 | 0 | 0 | 0 |
+| The Blind Mine | 2464 | 3 | 0 | 0 | 0 | 0 |
+| The Gullet | 768 | 3 | 2 | 0 | 0 | 0 |
+
+From zero bones, the "bit of everything" build wins Easy on all six and Normal on four.
+
+| Finding | Fix |
+|---|---|
+| Did the first six maps change? | no: every earlier bot game and mission plan ends exactly as before |
+| The Gullet was called Expert, but bots had it easy | a third of the road cut, and it is called Tricky now |
+| Plague Quarter was called Tricky, but three of five bots win it on Normal | Medium |
+| The Quarter's streets could not be told from its paving | dark earth around pale cobbles |
+| Slate roofs looked like crates, dead trees like spiders | rows of slates; crooked limbs of different lengths |
+
+- Records of the new maps go to the end of the settings file, so older files still load. Checked by saving and loading.
+- **Open question:** Gibbet Hill is called Gentle and still beats three of the five on Normal. Two of those are boat builds with a pond far from
+  the road.
+- No bot wins Torment or Oblivion on any of the six, or Hard on four of them. A person may; nothing here proves it.
+
 ## Still open
 
-- **Lava Crater** (now Hellmouth) is the hardest map by far: one bot wins it on Normal, none on Hard.
+- **The Blind Mine** is the hardest map: no bot wins it on Normal. **Lava Crater** (now Hellmouth) is next: one does, none on Hard.
 - **Gunboats are strong** where there is water: with planes they have six of the seven Hard wins and every win above that, and see the
   Ferryman above. A build that survives Hard there goes on to win Damned untouched, so rounds 61 to 90 may be too kind to it.
 - **Late money snowballs.** The one bot that wins Oblivion lives off a Black Market and its legend, and earns about
