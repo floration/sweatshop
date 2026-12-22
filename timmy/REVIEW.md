@@ -190,6 +190,34 @@ From zero bones, the "bit of everything" build wins Easy on all six and Normal o
   the road.
 - No bot wins Torment or Oblivion on any of the six, or Hard on four of them. A person may; nothing here proves it.
 
+## Six heroes, one per game
+
+Attacked with 210 more bot games: five plans with each new hero and with nobody, on Bonewood Clearing, Bleeding Canyon and
+Widow's Fork. The table counts wins on Hard out of 15. The captain's games are the older ones on the same maps.
+
+| Hero | Hard wins, first try | after the changes |
+|---|---|---|
+| Captain Marrow | about 6 | the same |
+| Sister Cinder | 5 | 5 |
+| Brother Tallow | 2 | 5 |
+| Old Penny | 6 | 7 |
+| The Headsman | 12 | 9 |
+| Nana Midnight | 8 | 9 |
+| nobody | 0 | 0 |
+
+| Attack | What changed |
+|---|---|
+| The Headsman was good at everything: beasts end most games, so killing beasts wins most games | fewer throws, a third to half less extra damage, The Drop takes 15% instead of 20% |
+| Brother Tallow only paid off in a finished cluster | wider light, and a little more speed from it at levels 1, 7 and 10 |
+| Yesterday nearly restarted a round | throws balloons, beasts and bosses back less |
+| Selling the hero and hiring another would get around the rule | the game remembers the first one, also in the saved game |
+| An old save has a hero but no name for it | it becomes the captain. Checked by loading one |
+
+- Every older bot game ends exactly as before, so the captain didn't change.
+- **Open question:** The Headsman and Nana Midnight still lead by a little. Nana's bots place the clock in one good spot
+  and use the abilities the moment they can, which a person may do better or worse.
+- Having no hero loses every one of those Hard games, so a hero is more of a must than a bonus there.
+
 ## Still open
 
 - **The Blind Mine** is the hardest map: no bot wins it on Normal. **Lava Crater** (now Hellmouth) is next: one does, none on Hard.

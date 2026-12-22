@@ -91,6 +91,16 @@ static void sfxVoices(int id, float p) {
     case SFX_HORROR: vo(W_SINE, 70, 26, 1.9f, 0.80f, 0, 1.4f); vo(W_RASP, 48, 88, 1.5f, 0.42f, 0.1f, 0.5f); vo(W_NOISE, 200, 1600, 1.0f, 0.34f, 0, -1); vo(W_NOISE, 2600, 160, 0.9f, 0.40f, 1.0f, 1.4f); for (int i = 0; i < 4; i++) { float n = 38 + i * 6.f + (i & 1); vo(W_CHOIR, hz(n), hz(n - 1), 1.9f, 0.20f, 0.2f + i * 0.09f); } vo(W_TOLL, hz(38), hz(38), 2.6f, 0.44f, 1.0f); break;
     case SFX_UNLOCK: vo(W_BELL, 1500, 1500, 0.05f, 0.24f, 0, 5); vo(W_CONGA, 260, 150, 0.08f, 0.40f, 0.09f); { static const float n[] = {57, 62, 66, 69, 74}; for (int i = 0; i < 5; i++) vo(W_LUTE, hz(n[i]), hz(n[i]), 1.1f, 0.32f, 0.22f + i * 0.09f); } vo(W_TOLL, hz(74), hz(74), 1.8f, 0.24f, 0.62f); vo(W_CHOIR, hz(62), hz(62), 1.2f, 0.16f, 0.62f); break;
     case SFX_TOLL: for (int i = 0; i < 3; i++) vo(W_NOISE, 1700 - i * 400.f, 260, 0.11f, 0.42f, i * 0.13f, 2); vo(W_SINE, 90, 34, 0.7f, 0.6f, 0, 1.5f); vo(W_MARIMBA, 150, 110, 0.2f, 0.4f, 0.05f); vo(W_CHOIR, hz(41), hz(38), 1.0f, 0.28f, 0.3f); break;
+    // the other heroes: a coin flicked, iron turning over in the air, one tick, ash coming down with embers in it, a psalm, a purse
+    // dropped on a coffin lid, a blade that falls and stops, a clock whose spring lets go
+    case SFX_COIN: vo(W_BELL, 2637, 2637, 0.09f, 0.16f, 0, 4); vo(W_NOISE, 4200, 2600, 0.02f, 0.14f); break;
+    case SFX_AXE: for (int i = 0; i < 3; i++) vo(W_NOISE, 620 + i * 90.f, 1100 + i * 90.f, 0.08f, 0.30f - i * 0.06f, i * 0.09f, 1); vo(W_CONGA, 150, 80, 0.10f, 0.24f); break;
+    case SFX_TICK: vo(W_MARIMBA, 1319, 1250, 0.03f, 0.30f, 0, 5); vo(W_BELL, 3100, 3100, 0.03f, 0.10f, 0, 6); vo(W_MARIMBA, 880, 840, 0.04f, 0.24f, 0.16f, 5); break;
+    case SFX_ASH: vo(W_NOISE, 2400 * p, 300 * p, 1.1f, 0.34f, 0, 1); for (int i = 0; i < 9; i++) vo(W_NOISE, (1500 + i * 797 % 2600) * p, 900 * p, 0.05f, 0.28f, 0.08f + i * 0.09f, 4); vo(W_CHOIR, hz(45) * p, hz(44) * p, 1.1f, 0.24f, 0.1f); break;
+    case SFX_VIGIL: { static const float n[] = {50, 57, 62, 65}; for (int i = 0; i < 4; i++) vo(W_CHOIR, hz(n[i]) * p, hz(n[i]) * p, 1.6f, 0.20f, i * 0.10f); vo(W_BELL, 1175 * p, 1175 * p, 0.8f, 0.14f, 0.1f, 2); vo(W_ORGAN, hz(38) * p, hz(38) * p, 1.4f, 0.16f); } break;
+    case SFX_DEBT: vo(W_CONGA, 140, 70, 0.22f, 0.5f); for (int i = 0; i < 7; i++) { float f = (1700 + i * 811 % 1300) * p; vo(W_BELL, f, f, 0.14f, 0.20f, 0.04f + i * 0.045f, 4); } break;
+    case SFX_DROP: vo(W_NOISE, 900 * p, 4600 * p, 0.20f, 0.26f, 0, -1); vo(W_SINE, 120 * p, 36 * p, 0.6f, 0.75f, 0.2f, 1.5f); vo(W_BELL, 540 * p, 520 * p, 0.6f, 0.30f, 0.2f, 3); vo(W_NOISE, 2600 * p, 300 * p, 0.18f, 0.44f, 0.2f, 2); break;
+    case SFX_CLOCK: vo(W_TOLL, hz(50) * p, hz(50) * p, 2.0f, 0.42f); for (int i = 0; i < 8; i++) { float d = 0.05f + 0.10f * i * (1 + i * 0.09f); vo(W_MARIMBA, (1319 - i * 70) * p, (1240 - i * 70) * p, 0.03f, 0.26f - i * 0.02f, d, 5); } vo(W_FLUTE, 740 * p, 370 * p, 1.0f, 0.16f, 0.05f, 1); break;
     case SFX_ROUND: vo(W_TOLL, hz(62), hz(62), 2.2f, 0.34f); vo(W_TOLL, hz(57), hz(57), 2.4f, 0.30f, 0.5f); break;  // the bell says it's over, for now
     }
 }

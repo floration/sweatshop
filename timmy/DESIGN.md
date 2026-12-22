@@ -145,7 +145,31 @@ become the one legend of its kind, for $14,000 to $45,000.
 - **Job:** a goal worth saving for, and a reason to care which tower stands in the best spot.
 - **Hole:** only one of each kind, so a legend can't be stacked, and the Last Breath goes for the most expensive tower.
 - **Look:** a slow wheel of gilded blades with three flames going around it, readable from across the map.
-- Selling a legend frees the title. The handbook lists all seventeen. The captain has none: she levels up instead.
+- Selling a legend frees the title. The handbook lists all seventeen. Heroes have none: they level up instead.
+
+## Heroes: one per game
+
+Six heroes, and a game has room for one. You choose when you place it, and selling it doesn't free the spot for another.
+
+**Why only one:** the choice is the point. With all six on the map there would be nothing to decide, and each game would
+end up the same. One hero gives the whole game a direction before the first round.
+
+Heroes level up by themselves from 1 to 10. The first ability comes at level 3, the second at level 6, and at level 10
+both come back twice as fast. Every level that changes how a hero fights also changes how it looks.
+
+| Hero | Cost | Joins at | Reason to pick | Abilities | Hole |
+|---|---|---|---|---|---|
+| Captain Marrow | $500 | 35 bones | a bit of everything | Dread Horn hurts and stuns all; Blood Oath makes every tower faster | never the best at anything |
+| Sister Cinder | $600 | 110 | crowds | Rain of Ash burns the whole map; Path of Coals burns the last stretch | white balloons until level 5; beasts |
+| Brother Tallow | $650 | 174 | makes a cluster of good towers better | Vigil gives sight and lifts stuns and curses; Candle Mass doubles speed in the light | barely fights, and the light is small |
+| Old Penny | $700 | 300 | money | Rob the Dead doubles pay for pops; Old Debts pays for every round so far | worst fighter, worthless if hired late |
+| The Headsman | $650 | 350 | beasts and bosses | The Drop cuts the strongest one; Death Sentence makes all of them take more | one axe at a time, crowds walk past |
+| Nana Midnight | $600 | 480 | time | Stopped Clock freezes; Yesterday throws everything back | hardly pops anything |
+
+- **Looks tell them apart by outline:** a big hat, a ring of fire, a candelabrum, a sack and spade, a wide axe, a pocket watch.
+- **Tallow's light has a visible edge,** because who stands in it is a rule. It stacks with War Drums, so the two are a pair.
+- **The clock never ticks faster than balloons recover** from being thrown back, so it can't hold a crowd in place forever.
+- The last pick is remembered, but the choice is always shown. The game is paused while you read.
 
 ## Bones: the troop grows as you play
 
@@ -164,14 +188,19 @@ Macaque helps the others. Together they can win Easy on every map.
 | 52 | Blight Tamarin |
 | 72 | fourth upgrades for the first four, and the missions |
 | 96 | Ferryman |
+| 110 | Sister Cinder |
 | 124 | Mandrill Warlock |
 | 156 | Carrion Flyer |
+| 174 | Brother Tallow |
 | 192 | fourth upgrades for Reaper, Deadeye and Blight |
 | 232 | Stake Mill |
 | 276 | Black Market |
+| 300 | Old Penny |
 | 324 | War Drums |
+| 350 | The Headsman |
 | 378 | fourth upgrades for Ferryman, Warlock and Flyer |
 | 440 | Dread Gorilla |
+| 480 | Nana Midnight |
 | 520 | fourth upgrades for everyone else |
 
 - **Losing still counts.** Whoever is stuck gets new tools instead of the same wall again.
@@ -186,7 +215,7 @@ at 72 bones and each one you finish opens the next, so there is always a choice 
 
 | Mission | Rule | What the rule asks | Unlocks |
 |---|---|---|---|
-| The Empty Kennel | nothing over $400, no captain | get more out of the cheap towers | Kennel Howler |
+| The Empty Kennel | nothing over $400, no hero | get more out of the cheap towers | Kennel Howler |
 | Six Graves | six towers at most | which six, and where | third paths for the first seven towers |
 | The Long Silence | one purse, no income | when to spend, since there is no second try | Soul Jar |
 | Blackout | everything is shrouded, 15% less reach | true sight first, everything else after | third paths for all the others |
@@ -237,7 +266,7 @@ every other tower of its kind, and the money that went into them makes it strong
 | War Drums | DRUMS | multiplies neighbors, gives true sight | does nothing alone |
 | Black Market | FRUIT | money later for danger now | never pays back late |
 | Dread Gorilla | TITAN | the thing you save for | the price |
-| Captain Marrow | HERO | one only, levels up by herself, two abilities | cannot be upgraded with cash |
+| A hero | HERO | one per game out of six, levels up without cash, two abilities | cannot be upgraded with cash |
 
 Each animal is picked for the job: tamarins really do feed on tree sap, Japanese macaques live in snow, mandrills already
 have a warlock's face, a ring-tailed lemur is easy to spot, and marmosets are tiny, so the captain makes up for it with a big hat.

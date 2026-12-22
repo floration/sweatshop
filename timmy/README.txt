@@ -1,7 +1,7 @@
 GRIM TROOP
 ==========
 Something breathed into the balloons, and they are drifting toward the camp. The troop has darts.
-A balloon-popping tower defense with 17 towers, a captain, 12 maps, 8 missions, 18 balloons, 8 beasts and 7 bosses.
+A balloon-popping tower defense with 17 towers, 6 heroes, 12 maps, 8 missions, 18 balloons, 8 beasts and 7 bosses.
 
 Run grimtroop_prebuilt.exe (64-bit Windows, a graphics driver with Vulkan 1.3). Nothing to install.
 
@@ -20,10 +20,18 @@ HOW TO PLAY
   Balloons can also be undying, ironclad, gilded, bloated, wrathful, shackled or cursed. The handbook says what to do.
   "How to play" on the title screen also explains every balloon, beast, boss and tower.
 
+HEROES
+  One per game. Press T or click the hero in the sidebar, read the six cards, pick one and place it. After that there is no
+  other in this game, even if you sell it. Heroes level up without cash and learn abilities at levels 3 and 6.
+    Captain Marrow   good at everything       Old Penny       finds money
+    Sister Cinder    burns crowds             The Headsman    kills beasts
+    Brother Tallow   makes others faster      Nana Midnight   throws balloons back in time
+  Captain Marrow joins at 35 bones, the last one at 480.
+
 BONES
   You start with four towers: Cutthroat Chimp, Torment Wheel, Grave Cannon and Rime Macaque. Their upgrades stop at the third.
   Every finished round earns bones: 2 on Easy, 3 on Normal, up to 7 on Oblivion. You keep them when you lose.
-  Bones open the other towers one by one, the fourth upgrades, and the missions. Nothing is spent, only the total counts.
+  Bones open the other towers and heroes one by one, the fourth upgrades, and the missions. Nothing is spent, only the total counts.
   520 bones open all of it. The title screen shows what comes next.
 
 MISSIONS
@@ -43,13 +51,13 @@ CONTROLS
   Right click       cancel or deselect
   Shift + click     place several of the same tower
   Space             start the round, then change speed (1x, 2x, 3x)
-  Q W E R A S D F Z X C V G B T   pick a tower (Y H N for the three from missions)
+  Q W E R A S D F Z X C V G B T   pick a tower (T is your hero, Y H N the three from missions)
   , . /             buy the next upgrade on the first, second or third path
   L                 make the selected tower a legend, once one of its paths is finished
   K                 make the selected tower a horror
   Tab               change what the selected tower aims at
-  Backspace/Delete  sell the selected tower (the captain and expensive towers ask first: press again)
-  1 and 2           the captain's Dread Horn and Blood Oath
+  Backspace/Delete  sell the selected tower (your hero and expensive towers ask first: press again)
+  1 and 2           your hero's two abilities
   Esc               cancel, then pause
   F11 or Alt+Enter  fullscreen
 
@@ -70,9 +78,9 @@ BUILDING
   shaders\prim  lights every shape      shaders\post  dither, scanlines and the 128-color palette
   src\test.h    the self-test
 
-  Self-test: put a line like shots0+sound0+balance into obj\autotest.txt and build. Parts: shots0-6 draw every screen
-  without a window (4 also checks the mission rules and saves), sound0-6 measure the sounds and tunes, balance lets bots
-  play 787 games and three careers from zero bones, and tries 200 made-up plans on every mission. Results go to
+  Self-test: put a line like shots0+sound0+balance into obj\autotest.txt and build. Parts: shots0-7 draw every screen
+  without a window (4 also checks the mission rules and saves, 7 the heroes), sound0-6 measure the sounds and tunes, balance lets bots
+  play 997 games and three careers from zero bones, and tries 200 made-up plans on every mission. Results go to
   test_results\.
 
 DESIGN.md is the plan, with a reason for everything. REVIEW.md is the attack on that plan and what changed.

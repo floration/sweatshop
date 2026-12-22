@@ -186,8 +186,29 @@ static const LegendDef LG[T_COUNT] = {
     {"Field of the Dead", 22000, "Four times the damage, piles twice as deep. Pops anything."}, {"The Heart of Hell", 20000, "Towers in range fire a third faster still and do 4 more damage."},
     {"The Devil's Ledger", 25000, "$5,000 more every round."}, {"The Old God", 45000, "Four times the damage. Its pounds do 1,600 if it has them."}, {"", 0, ""},
     {"Master of the Hunt", 18000, "Four times the damage, and the hounds run half again as far. Bites anything."}, {"The Vessel", 20000, "Four times the damage, half again the range. Every soul counts double."}, {"The Hand Below", 17000, "Four times the damage, and beasts are dragged twice as far."}};
-static const char* HERO_LV[] = {"", "Slingshot.", "Shoots faster.", "Dread Horn: hurts every balloon, stuns all but bosses (key 1).", "True sight.", "2 damage, pops anything.",
-                                "Blood Oath: every tower 50% faster for 8 s (key 2).", "Shoots two stones at once.", "5 damage.", "Three stones, and faster.", "14 damage. Abilities come back twice as fast."};
+// Heroes: one per game, chosen when the first one is placed and never changed after that. All of them are the tower T_HERO; which one
+// is in Game::hero. Save files know them by these numbers, so new ones only go at the end. bones has to match STEP below.
+enum { H_MARROW, H_CINDER, H_TALLOW, H_PENNY, H_AXE, H_NANA, NHERO };
+struct HeroDef { const char* name; int cost, bones; const char* job; const char* desc; const char* tip; const char* ab[2]; float cd[2]; const char* lv[11]; };
+static const HeroDef HE[NHERO] = {
+    {"Captain Marrow", 500, 35, "Good at everything", "Leads the troop with a slingshot.", "Never wrong, never the best.", {"Dread Horn", "Blood Oath"}, {60, 70},
+     {"", "Slingshot.", "Shoots faster.", "Dread Horn: hurts every balloon, stuns all but bosses (key 1).", "True sight.", "2 damage, pops anything.",
+      "Blood Oath: every tower 50% faster for 8 s (key 2).", "Shoots two stones at once.", "5 damage.", "Three stones, and faster.", "14 damage. Abilities come back twice as fast."}},
+    {"Sister Cinder", 600, 110, "Burns crowds", "Throws coals that burst over a crowd.", "Fire does nothing to white balloons until level 5. Beasts barely notice.", {"Rain of Ash", "Path of Coals"}, {50, 60},
+     {"", "Coals that burst over 8 balloons.", "Throws faster.", "Rain of Ash: everything on the map burns for 5 s (key 1).", "True sight.", "2 damage, pops white too.",
+      "Path of Coals: the last stretch of the path burns for 8 s (key 2).", "Two coals at once.", "5 damage, wider bursts.", "Faster, and what it hits keeps burning.", "14 damage. Abilities come back twice as fast."}},
+    {"Brother Tallow", 650, 174, "Helps the others", "Holds up a candle. Towers in its light fire faster, on top of any drums.", "Barely fights. Put your best towers around it.", {"Vigil", "Candle Mass"}, {60, 70},
+     {"", "Towers in the light fire 10% faster.", "The light reaches farther.", "Vigil: for 10 s all towers have true sight and can't be stunned or cursed (key 1).", "True sight for all in the light.", "They do 1 more damage.",
+      "Candle Mass: towers in the light fire twice as fast for 6 s (key 2).", "Wider light, 16% faster.", "Hot wax: 4 damage, slows to half.", "2 more damage for all in the light.", "25% faster, 3 more damage. Abilities come back twice as fast."}},
+    {"Old Penny", 700, 300, "Finds money", "Digs up $50 after every round, and throws some of it.", "Poor in a fight. Hire early or not at all.", {"Rob the Dead", "Old Debts"}, {70, 90},
+     {"", "$50 a round.", "$90 a round.", "Rob the Dead: pops pay double for 8 s (key 1).", "True sight.", "2 damage, pops anything.",
+      "Old Debts: $12 at once for every round so far (key 2).", "$250 a round.", "Two coins, 5 damage.", "$500 a round.", "$1,000 a round, 12 damage. Abilities come back twice as fast."}},
+    {"The Headsman", 650, 350, "Kills beasts", "Throws one heavy axe at the strongest thing in reach.", "Slow. Crowds walk right past.", {"The Drop", "Death Sentence"}, {45, 70},
+     {"", "3 damage, +5 to beasts.", "Throws farther.", "The Drop: takes 15% of the strongest beast's health, 2% of a boss (key 1).", "True sight.", "5 damage, +18 to beasts, iron too.",
+      "Death Sentence: beasts and bosses take half again the damage for 8 s (key 2).", "Two axes.", "14 damage, +60 to beasts.", "Finishes any beast below 10% health, but not bosses.", "45 damage, +260 to beasts. Abilities come back twice as fast."}},
+    {"Nana Midnight", 600, 480, "Buys time", "With every tick of the clock, small balloons near it slip back.", "Hardly pops a thing. Needs others close by.", {"Stopped Clock", "Yesterday"}, {60, 80},
+     {"", "A tick every 2.6 s. No damage.", "Reaches farther.", "Stopped Clock: all but bosses stand still for 5 s (key 1).", "True sight.", "Slows to half for 2 s, 1 damage.",
+      "Yesterday: throws everything on the map back (key 2).", "Twice as far back, and beasts a little.", "4 damage. What it hits takes 2 more from every hit.", "Slows beasts too, reaches farther.", "20 damage, 6 more from every hit. Abilities come back twice as fast."}}};
 
 // ---------------------------------------------------------------- maps: 1000 x 720 play area, sidebar on the right
 struct Blob { int kind; float x, y, a, b; };  // kind 0 circle a, 1 box a x b, 2 box with round corners
@@ -292,7 +313,7 @@ enum { MF_PURSE = 1, MF_DARK = 2, MF_RUSH = 4, MF_TOLL = 8 };
 struct MisDef { const char* name; int map, rounds, lives, cash, maxTowers; uint32_t ban; int flags; float speed, hp, bossMin, pay; const char* story; const char* rule; const char* prize; const char* gives; const char* rd[20]; };
 static const MisDef MI[NMIS] = {
     {"The Empty Kennel", 0, 12, 40, 1100, 0, 1u << T_CANNON | 1u << T_PLANE | 1u << T_MAGE | 1u << T_MILL | 1u << T_DRUMS | 1u << T_FRUIT | 1u << T_TITAN | 1u << T_HERO | 1u << T_HOUND | 1u << T_JAR | 1u << T_HOOK, 0, 1.1f, 1, 400, 1.7f,
-     "The dogs ran off when the first horn blew. Hold the clearing with whoever is left, and they may come home.", "No tower that costs more than $400, and no captain.", "New tower: Kennel Howler", "Hounds that run up the path and bite.",
+     "The dogs ran off when the first horn blew. Hold the clearing with whoever is left, and they may come home.", "No tower that costs more than $400, and no hero.", "New tower: Kennel Howler", "Hounds that run up the path and bite.",
      {"r20/.5 b10/.7", "b25/.4 g6/.9", "g20/.5 +y4/3", "y16/.6 g20/.4", "p14/.6 +y12/.8", "c8/.8 w8/.8", "p30/.3 y~14/.5", "f6/1.2 +g$2/5 w14/.5", "c16/.5 +w12/.6 +s6/1", "t6/1.2 +p20/.4", "f10/.8 +t8/.9 +x6/1.5", "1 +t12/1 +p30/.4"}},
     {"Six Graves", 1, 14, 40, 3000, 6, 0, 0, 1, 1, 1500, 2.4f,
      "There is room for six in this canyon. Whoever stands here stays here, so choose who.", "At most six towers on the map at a time.", "A third path, part one", "The first seven towers in the shop each get a third upgrade path.",
@@ -317,16 +338,16 @@ static const MisDef MI[NMIS] = {
      {"p24/.4 +c10/.8", "f12/.7 +t8/1", "k4/1.8 +p40/.2", "k?8/1.1 +s14/.8", "W2/4 +t^24/.5", "k16/.7 +o4/2.5", "S3/3 +k10/1", "W6/1.8 +h4/3", "C2/6 +k#14/.8", "J4/4 +k&24/.5", "C3/5 +S4/3", "T2/6 +k!24/.5", "W12/1 +u6/2", "C5/3 +x%30/.4", "P1 +k#20/.6", "E3/4 +W10/1.2", "S12/1 +k~40/.3", "P1 +T3/5", "C7/2.5 +L1", "5 +7/25 +k#30/.8"}},
 };
 // ---------------------------------------------------------------- bones: every finished round earns some, and they open the troop one step at a time
-struct StepDef { int bones; uint32_t towers, fourths; const char* name; };
+struct StepDef { int bones; uint32_t towers, fourths; const char* name; int hero = 0; };  // hero: which one joins, for the steps that bring neither towers nor upgrades
 static const uint32_t STARTERS = 1u << T_DART | 1u << T_TACK | 1u << T_CANNON | 1u << T_SNOW;  // one thrower, one for bends, one against iron, one that slows
 static const StepDef STEP[] = {
     {8, 1u << T_RANG, 0, "Reaper Lemur"}, {20, 1u << T_SNIPER, 0, "Deadeye Baboon"}, {35, 1u << T_HERO, 0, "Captain Marrow"}, {52, 1u << T_SAP, 0, "Blight Tamarin"},
     {72, 0, STARTERS, "Fourth upgrades: first troop"},
-    {96, 1u << T_BOAT, 0, "Ferryman"}, {124, 1u << T_MAGE, 0, "Mandrill Warlock"}, {156, 1u << T_PLANE, 0, "Carrion Flyer"},
+    {96, 1u << T_BOAT, 0, "Ferryman"}, {110, 0, 0, "Sister Cinder", H_CINDER}, {124, 1u << T_MAGE, 0, "Mandrill Warlock"}, {156, 1u << T_PLANE, 0, "Carrion Flyer"}, {174, 0, 0, "Brother Tallow", H_TALLOW},
     {192, 0, 1u << T_RANG | 1u << T_SNIPER | 1u << T_SAP, "Fourth upgrades: second troop"},
-    {232, 1u << T_MILL, 0, "Stake Mill"}, {276, 1u << T_FRUIT, 0, "Black Market"}, {324, 1u << T_DRUMS, 0, "War Drums"},
+    {232, 1u << T_MILL, 0, "Stake Mill"}, {276, 1u << T_FRUIT, 0, "Black Market"}, {300, 0, 0, "Old Penny", H_PENNY}, {324, 1u << T_DRUMS, 0, "War Drums"}, {350, 0, 0, "The Headsman", H_AXE},
     {378, 0, 1u << T_BOAT | 1u << T_MAGE | 1u << T_PLANE, "Fourth upgrades: third troop"},
-    {440, 1u << T_TITAN, 0, "Dread Gorilla"}, {520, 0, 1u << T_MILL | 1u << T_FRUIT | 1u << T_DRUMS | 1u << T_TITAN | 1u << T_HOUND | 1u << T_JAR | 1u << T_HOOK, "Fourth upgrades: everyone"}};
+    {440, 1u << T_TITAN, 0, "Dread Gorilla"}, {480, 0, 0, "Nana Midnight", H_NANA}, {520, 0, 1u << T_MILL | 1u << T_FRUIT | 1u << T_DRUMS | 1u << T_TITAN | 1u << T_HOUND | 1u << T_JAR | 1u << T_HOOK, "Fourth upgrades: everyone"}};
 static const int NSTEP = sizeof STEP / sizeof *STEP, MISSION_BONES = 72;
 struct Spawn { float t; uint8_t type, mods; };
 static int typeOf(char c) {
