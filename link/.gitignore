@@ -1,0 +1,13 @@
+link.exe
+link.log
+link_world.txt
+obj/
+test_results/
+*.obj
+# The Legend of Zink packs may be used in a game but not redistributed, so the packs and
+# the art baked out of them stay on this PC. The prebuilt exe carries what the game needs.
+uploads/
+assets/
+src/art.inc
+# made from data\world.txt by every build
+src/world.inc
