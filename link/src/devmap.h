@@ -34,10 +34,10 @@ static void plankRoom(DevRoom& d) {
     d.ruby(16, 1); d.ruby(18, 1);
 }
 static void shoesRoom(DevRoom& d) {
-    d.sign(2, 4, "HOP SHOES. Press the slot's button to jump 1.5 tiles: over holes, from island to island, and up the ledge. Land in a rock and you bounce back. Mind what's behind you.");
+    d.sign(2, 4, "HOP SHOES. Press the slot's button to jump 1.5 tiles: over holes, up the ledge, and over a rock or a sign like this one. Jump at a rock from too far off and you bounce back. Mind what's behind you.");
     d.pit(4, 1, 5, 3); d.grass(5, 2); d.grass(7, 2); // islands
     d.pit(4, 5, 5, 1);                               // north to south
-    d.block(12, 6, 304, 144, C_SOLID);               // bounces you off
+    d.block(12, 6, 304, 144, C_SOLID);               // to hop over, or bounce off from too far away
     d.block(6, 6, 304, 144, C_SOLID);                // and this one bounces you into the trench
     // a ledge with a west side and a south side
     for (int y = 1; y < 4; y++) d.block(10, y, 80, 32, C_LEDGE_W);

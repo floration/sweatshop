@@ -62,7 +62,7 @@ copy /y link.exe link_prebuilt.exe >nul || (echo BUILD FAILED: could not copy to
 if exist obj\autotest (
   rem developer self test, five independent parts at once. The full path matters: plain link.exe can be Microsoft's linker
   if exist test_results\log_*.txt del test_results\log_*.txt
-  powershell -NoProfile -Command "$p = 'play','items','rooms','edit','fuzz','mash','window' | %% { Start-Process '%~dp0link.exe' ('--shots ' + $_) -PassThru }; $p | Wait-Process -Timeout 120 -ErrorAction SilentlyContinue; $p | ? { !$_.HasExited } | %% { 'TIMED OUT'; $_.Kill() }; Get-ChildItem test_results\log_*.txt | %% { '== ' + $_.Name; Get-Content $_ | ? { $_ -notmatch '^ok     |^ok     and' } }"
+  powershell -NoProfile -Command "$p = 'play','items','rooms','edit','fuzz','mash','hops','window' | %% { Start-Process '%~dp0link.exe' ('--shots ' + $_) -PassThru }; $p | Wait-Process -Timeout 120 -ErrorAction SilentlyContinue; $p | ? { !$_.HasExited } | %% { 'TIMED OUT'; $_.Kill() }; Get-ChildItem test_results\log_*.txt | %% { '== ' + $_.Name; Get-Content $_ | ? { $_ -notmatch '^ok     |^ok     and' } }"
 )
 echo BUILD OK
 exit /b 0

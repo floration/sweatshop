@@ -169,15 +169,26 @@ static void drawRaft(int ox, int oy) {
 static bool airFits(int k, int who = WHO_PLAYER) {
     Player& p = G.p; int x = p.x, y = p.y; p.x = p.airX; p.y = p.airY; bool ok = playerFits(G.R, p.airX + p.airDx * k, p.airY + p.airDy * k, true, who); p.x = x; p.y = y; return ok;
 }
-// always the full length, over anything; only the edge of the room cuts it short. Coming down on the rim of a ledge
-// carries you a little further, onto it. What you land in decides the rest: see airTick
+// Coming down in something at n: the step where you'd be past it, when it is one tile thick (a rock, a sign, a bush) and
+// you took off close enough, half a tile away or less. Else -1. People are not for jumping over.
+static int pastRock(int n, bool diag) {
+    Player& p = G.p; int w = (int)P.set.boxW, h = (int)P.set.boxH, lim = diag ? tmax(w, h) + TILE : (int)P.set.jumpDist + 12;
+    auto person = [&](int k) { int x = p.airX + p.airDx * k, y = p.airY + p.airDy * k; for (auto& e : G.ents) if (!e.dead && e.kind == K_NPC) { const Actor& a = P.actors[e.def]; if (x - w / 2 < e.x - a.bw / 2 + a.bw && x - w / 2 + w > e.x - a.bw / 2 && y - h < e.y && y > e.y - a.bh) return true; } return false; };
+    int a = n, b = n; while (a > 0 && !airFits(a - 1)) a--; while (b <= lim && !airFits(b)) b++;
+    if (b > lim || b - a >= TILE + (p.airDx ? w : h)) return -1;
+    for (int k = 0; k <= b; k++) if (person(k)) return -1;
+    int x = p.airX + p.airDx * b, y = p.airY + p.airDy * b; if (x < w / 2 || x - w / 2 + w > G.R.w * 8 || y < h || y > G.R.h * 8) return -1;
+    size_t c = (size_t)((y - 3) >> 3) * G.R.w + (x >> 3); return G.R.L[0][c].t || G.R.L[1][c].t ? b : -1;   // never out to where nothing is drawn
+}
+// always the full length, over anything; only the edge of the room cuts it short. Coming down on the rim of a ledge or
+// on a rock carries you a little further. What you land in decides the rest: see airTick
 static void startJump(int ix, int iy) {
     Player& p = G.p; const Settings& S = P.set; if (!ix && !iy) { ix = DX[p.dir]; iy = DY[p.dir]; }
     float one = ix && iy ? .7071f : 1; int w = (int)S.boxW, h = (int)S.boxH, full = (int)roundf(S.jumpDist * one), lim = (int)roundf((S.jumpDist + 12) * one), n = 0;
     auto inside = [&](int k) { int x = p.x + ix * k - w / 2, y = p.y + iy * k; return x >= 0 && x + w <= G.R.w * 8 && y - h >= 0 && y <= G.R.h * 8; };
     while (n < full && inside(n + 1)) n++;
     p.airX = p.x; p.airY = p.y; p.airDx = ix; p.airDy = iy; p.bounce = false;
-    if (!airFits(n)) { int k = n; while (k <= lim && inside(k) && airFits(k, WHO_AIR) && !airFits(k)) k++; if (k <= lim && inside(k) && airFits(k)) n = k; }
+    if (!airFits(n)) { int k = n; while (k <= lim && inside(k) && airFits(k, WHO_AIR) && !airFits(k)) k++; if (k <= lim && inside(k) && airFits(k)) n = k; else if ((k = pastRock(n, ix && iy)) > 0) n = k; }
     if (!((DX[p.dir] && DX[p.dir] == ix) || (DY[p.dir] && DY[p.dir] == iy))) p.dir = iy > 0 ? DIR_S : iy < 0 ? DIR_N : ix > 0 ? DIR_E : DIR_W;
     p.air = 1; p.airLen = tmax(1, (int)S.jumpTime * tmax(n, full) / tmax(1, full)); p.airN = n; p.dash = p.charge = p.swing = p.ledge = 0; p.moving = false; p.lastIn = -1; sfx(SFX_HOP);
 }
