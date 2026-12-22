@@ -9,7 +9,9 @@ void main() {
     if (gl > 0.01) { float r = floor(uv.y * 34.0), n = hash(vec2(r, floor(t * 22.0))); suv.x += (n - 0.5) * 0.11 * gl * step(0.62, n); }
     vec2 ctr = vec2(0.5, 0.44); vec2 d = suv - ctr; float rr = length(d * vec2(pc.a.x / pc.a.y, 1.0)); float k = pc.d.x * smoothstep(0.20, 0.95, rr);
     vec3 c = vec3(0.0); float j = hash(gl_FragCoord.xy + t) ;
-    if (k > 0.002) { for (int i = 0; i < 10; i++) { float s = (float(i) + j) / 10.0; c += texture(src, ctr + d * (1.0 - s * k * 0.16)).rgb; } c /= 10.0; } else c = texture(src, suv).rgb;
+    if (k > 0.002) { for (int i = 0; i < 14; i++) { float s = (float(i) + j) / 14.0; c += texture(src, ctr + d * (1.0 - s * k * 0.21)).rgb; } c /= 14.0;
+        float an = atan(d.y, d.x) * 46.0, ln = hash(vec2(floor(an), floor(t * 30.0))); c += c * step(0.93, ln) * smoothstep(0.5, 0.1, abs(fract(an) - 0.5)) * smoothstep(0.50, 1.0, rr) * smoothstep(0.75, 1.5, pc.d.x) * 0.9; }   // the air itself, only flat out
+    else c = texture(src, suv).rgb;
     if (gl > 0.01) c = vec3(texture(src, suv + vec2(0.012 * gl, 0.0)).r, c.g, texture(src, suv - vec2(0.012 * gl, 0.0)).b);
     vec3 bl = texture(b0, suv).rgb * 0.30 + texture(b1, suv).rgb * 0.26 + texture(b2, suv).rgb * 0.20 + texture(b3, suv).rgb * 0.14 + texture(b4, suv).rgb * 0.10;
     c += bl * pc.b.y;

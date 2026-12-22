@@ -1,6 +1,8 @@
-// carmesh.h - lofts a car body out of a BodySpec. The lower shell and the cabin are swept superellipse sections; windows,
-// lamps, grilles, door lines and liveries are not geometry but signed-distance fields stored per vertex, which the pixel
-// shader cuts out with clean edges.
+// carmesh.h - builds a car out of a BodySpec and a Shape. The body is a ten-point section (bonnet, fender crest, shoulder, waist
+// crease, sculpted flank, rocker, floor) swept nose to tail; every corner of it, along and across, gets a fillet whose size is the
+// car's own: a centimetre or so on the angular ones, so panels stay flat and creases stay crisp, or half a panel on the round ones.
+// Windows, lamps, grilles, door lines, liveries and the wheel openings are signed-distance fields stored per vertex, which the
+// pixel shader cuts out with clean edges.
 #pragma once
 #include "cars.h"
 #include "ui.h"
@@ -9,8 +11,8 @@ struct Kit { int spoiler, aero, wide; bool police, stripe; Kit() : spoiler(0), a
 
 struct MB {   // car mesh builder
     std::vector<CarVtx> v;
-    static i8 s8(float x) { return (i8)clampf(x * 127, -127, 127); }
-    static CarVtx mk(vec3 p, vec3 n, int m, const float* f = 0) { CarVtx c; c.x = p.x; c.y = p.y; c.z = p.z; n = norm(n); c.nx = s8(n.x); c.ny = s8(n.y); c.nz = s8(n.z); c.m = (i8)m; for (int i = 0; i < 8; i++) c.f[i] = (short)(clampf(f ? f[i] : -1.0f, -1, 1) * 32767); return c; }
+    static short sn(float x) { return (short)clampf(x * 32767, -32767, 32767); }
+    static CarVtx mk(vec3 p, vec3 n, int m, const float* f = 0) { CarVtx c; c.x = p.x; c.y = p.y; c.z = p.z; n = norm(n); c.nx = sn(n.x); c.ny = sn(n.y); c.nz = sn(n.z); c.m = (short)m; for (int i = 0; i < 8; i++) c.f[i] = (short)(clampf(f ? f[i] : i == 5 ? 1.0f : -1.0f, -1, 1) * 32767); return c; }
     void tri(vec3 a, vec3 b, vec3 c, int m) { vec3 n = cross(b - a, c - a); v.push_back(mk(a, n, m)); v.push_back(mk(b, n, m)); v.push_back(mk(c, n, m)); }
     void quad(vec3 a, vec3 b, vec3 c, vec3 d, int m) { tri(a, b, c, m); tri(a, c, d, m); }
     void quadN(vec3 a, vec3 b, vec3 c, vec3 d, vec3 n, int m) { vec3 p[6] = { a, b, c, a, c, d }; for (int i = 0; i < 6; i++) v.push_back(mk(p[i], n, m)); }
@@ -22,38 +24,53 @@ struct MB {   // car mesh builder
     void tube(vec3 a, vec3 b, float ra, float rb, int m, int n = 12, bool cap = true) { vec3 d = norm(b - a), s = norm(cross(d, fabsf(d.y) > 0.9f ? V(1, 0, 0) : V(0, 1, 0))), t = cross(s, d); for (int i = 0; i < n; i++) { float p = i * 2 * PI / n, q = (i + 1) * 2 * PI / n; vec3 u = s * cosf(p) + t * sinf(p), w = s * cosf(q) + t * sinf(q); vec3 pt[6] = { a + u * ra, a + w * ra, b + w * rb, a + u * ra, b + w * rb, b + u * rb }, nn[6] = { u, w, w, u, w, u }; for (int k = 0; k < 6; k++) v.push_back(mk(pt[k], nn[k], m)); if (cap) { tri(a, a + w * ra, a + u * ra, m); tri(b, b + u * rb, b + w * rb, m); } } }
 };
 
-static float pchip(const float (*p)[2], int n, float t) {   // monotone cubic through n points
-    if (t <= p[0][0]) return p[0][1]; if (t >= p[n - 1][0]) return p[n - 1][1]; int i = 0; while (i < n - 2 && t > p[i + 1][0]) i++;
-    auto sec = [&](int k) { return (p[k + 1][1] - p[k][1]) / (p[k + 1][0] - p[k][0]); }; auto slope = [&](int k) { if (k == 0) return sec(0); if (k == n - 1) return sec(n - 2); float a = sec(k - 1), b = sec(k); return a * b <= 0 ? 0.0f : 2 * a * b / (a + b); };
-    float h = p[i + 1][0] - p[i][0], x = (t - p[i][0]) / h, a = slope(i) * h, b = slope(i + 1) * h, x2 = x * x, x3 = x2 * x; return (2 * x3 - 3 * x2 + 1) * p[i][1] + (x3 - 2 * x2 + x) * a + (-2 * x3 + 3 * x2) * p[i + 1][1] + (x3 - x2) * b;
-}
 static float sdPoly(float px, float py, const float (*p)[2], int n) {   // positive inside
     float d = 1e9f; bool in = false; for (int i = 0, j = n - 1; i < n; j = i++) { d = tmin(d, Font::segd(px, py, p[i][0], p[i][1], p[j][0], p[j][1])); if ((p[i][1] > py) != (p[j][1] > py) && px < (p[j][0] - p[i][0]) * (py - p[i][1]) / (p[j][1] - p[i][1]) + p[i][0]) in = !in; } return in ? d : -d;
 }
 static float sdBox(float x, float y, float cx, float cy, float hx, float hy) { return tmin(hx - fabsf(x - cx), hy - fabsf(y - cy)); }
 
+// straight lines between knots, with each corner rounded off over h either side (the mean of the line over that window)
+static float fillet(float d, float h, float y, float s1, float s2) { return y + (-s1 * (h - d) * (h - d) + s2 * (h + d) * (h + d)) / (4 * h); }
+struct Crv {
+    float x[14], y[14], h; int n; Crv() : h(0), n(0) {} void add(float a, float b) { if (n && a <= x[n - 1]) a = x[n - 1] + 0.002f; x[n] = a; y[n++] = b; }
+    float win(int k) const { return k <= 0 || k >= n - 1 ? 0 : tmin(h, 0.5f * tmin(x[k] - x[k - 1], x[k + 1] - x[k])); }
+    float at(float t) const { if (t <= x[0]) return y[0]; if (t >= x[n - 1]) return y[n - 1]; int i = 0; while (i < n - 2 && t > x[i + 1]) i++; int k = t - x[i] < x[i + 1] - t ? i : i + 1; float w = win(k), d = t - x[k]; if (fabsf(d) < w) return fillet(d, w, y[k], (y[k] - y[k - 1]) / (x[k] - x[k - 1]), (y[k + 1] - y[k]) / (x[k + 1] - x[k])); return lerpf(y[i], y[i + 1], (t - x[i]) / (x[i + 1] - x[i])); }
+};
+struct P2f { float x, y; };
+
 struct BodyBuilder {
-    BodySpec b; Kit kit; float hw, wideF; MB m;
-    float zt(float t) const { return b.L * (0.5f - t); }
-    float topY(float t) const { return pchip(b.top, 6, t); }
+    BodySpec b; Shape sh; Kit kit; float hw, wideF; MB m; Crv topC, planC, crC, flC, cutC, roofC; float hU, rc, arR[2], inner, tDrop;
+    enum { NP = 10 };
+    float zt(float t) const { return b.L * (0.5f - t); } float tz(float z) const { return 0.5f - z / b.L; }
+    float topY(float t) const { return topC.at(t); } float plan(float t) const { return planC.at(t); } float roofY(float t) const { return roofC.at(t); }
     float botY(float t) const { return b.clr + 0.05f * powf(clampf(1 - t / 0.10f, 0, 1), 2) + 0.15f * powf(clampf((t - 0.86f) / 0.14f, 0, 1), 1.5f); }
-    float plan(float t) const {
-        float k = 1; float a = clampf(1 - t / b.planNL, 0, 1); k -= (1 - b.planN) * powf(a, 1.7f); a = clampf((t - 1 + b.planTL) / b.planTL, 0, 1); k -= (1 - b.planT) * powf(a, 1.7f);
-        a = clampf(1 - t / 0.030f, 0, 1); k -= 0.13f * a * a; a = clampf(1 - (1 - t) / 0.022f, 0, 1); k -= 0.09f * a * a; return k; }
-    vec3 lower(float t, float th) const {
-        float z = zt(t), w = hw * plan(t), yt = topY(t), yb = botY(t), ym = lerpf(yb, yt, 0.50f), c = tmax(cosf(th), 0.0f), s = sinf(th), e = 2 / b.n; float x = w * powf(c, e);
-        float ea = clampf(1 - t / 0.03f, 0, 1); yt -= 0.05f * ea * ea; ea = clampf(1 - (1 - t) / 0.022f, 0, 1); yt -= 0.03f * ea * ea;
-        float y = s > 0 ? ym + (yt - ym) * powf(s, e) : ym - (ym - yb) * powf(-s, 2 / 3.6f);
-        float up = clampf((y - ym) / (yt - ym), 0, 1); x *= 1 - 0.055f * up * up; x *= 1 - 0.045f * clampf((ym - y) / (ym - yb), 0, 1);
-        float gf = expf(-powf((z - b.zf) / 0.46f, 2)), gr = expf(-powf((z - b.zr) / 0.50f, 2)); float xr = w > 0 ? x / w : 0; float sh = expf(-powf((xr - 0.76f) / 0.19f, 2)) * (s > 0 ? 1 : 0); y += (b.fb * gf + b.rb * gr) * sh;
-        float side = smooth(0.70f, 0.98f, xr); x += (b.flare + wideF) * (gf + gr) * side; float wy = fabsf(y - lerpf(yb, yt, 0.36f)); x -= 0.030f * side * expf(-wy * wy * 90) * smooth(0.0f, 0.35f, 1 - gf - gr) * smooth(0.05f, 0.2f, t) * smooth(0.98f, 0.85f, t);
-        z += b.lean * (y - ym) * -1.4f * clampf(1 - t / 0.16f, 0, 1);
-        return V(x, y, z); }
-    float archTh(float t) const {   // the lowest section angle that clears the wheel arch at this station
-        float z = zt(t), need = -1; for (int k = 0; k < 2; k++) { float zw = k ? b.zr : b.zf, r = (k ? b.rr : b.rf), R = r + 0.055f, d = z - zw; if (fabsf(d) < R) need = tmax(need, r + sqrtf(R * R - d * d)); }
-        if (need < 0) return -PI / 2; float lo = -PI / 2, hi = PI / 2; for (int i = 0; i < 18; i++) { float md = (lo + hi) / 2; if (lower(t, md).y < need) lo = md; else hi = md; } return hi; }
-    vec3 lowerN(float t, float th) const { float e = 0.004f, a = 0.02f; float t0 = clampf(t - e, 0, 1), t1 = clampf(t + e, 0, 1), h0 = tmax(th - a, -PI / 2), h1 = tmin(th + a, PI / 2); vec3 n = cross(lower(t, h1) - lower(t, h0), lower(t1, th) - lower(t0, th)); if (len(n) < 1e-9f) return V(0, th > 0 ? 1 : -1, 0); n = norm(n); vec3 p = lower(t, th); vec3 o = V(p.x, p.y - lerpf(botY(t), topY(t), 0.5f), 0); return dot(n, o) < 0 ? -n : n; }
-    float sideX(float t, float y) const { float lo = -PI / 2, hi = PI / 2; for (int i = 0; i < 18; i++) { float md = (lo + hi) / 2; if (lower(t, md).y < y) lo = md; else hi = md; } return lower(t, lo).x; }
+
+    void setup() {
+        float R = sh.rnd, ht = lerpf(0.010f, 0.42f, R) / b.L; hU = lerpf(0.045f, 0.47f, R); rc = lerpf(0.018f, 0.085f, R); topC = planC = crC = flC = cutC = roofC = Crv(); topC.h = planC.h = roofC.h = ht; crC.h = tmax(ht, 0.05f / b.L); flC.h = tmax(ht, 0.03f / b.L); cutC.h = 0.004f;
+        for (int i = 0; i < 6; i++) topC.add(b.top[i][0], b.top[i][1]);
+        planC.add(0, b.planN); planC.add(b.planNL * 0.5f, lerpf(b.planN, 1, 0.68f)); planC.add(b.planNL, 1); planC.add(1 - b.planTL, 1); planC.add(1 - b.planTL * 0.5f, lerpf(b.planT, 1, 0.68f)); planC.add(1, b.planT);
+        float base[5][2] = { { b.cowl, topY(b.cowl) - 0.035f }, { b.roofF, b.H - 0.030f }, { b.roofP, b.H }, { b.roofR, b.roofRy }, { b.deck, topY(b.deck) - 0.035f } }; for (auto& q : base) roofC.add(q[0], q[1]);
+        // the fenders stand proud of the bonnet by whatever the wheels under them need, and more if the car wants hips
+        arR[0] = b.rf + 0.052f; arR[1] = b.rr + 0.052f; float bf = tmax(sh.crF, 2 * b.rf + 0.135f + 0.03f * R - topY(tz(b.zf))), br = tmax(sh.crR, 2 * b.rr + 0.135f + 0.03f * R - topY(tz(b.zr))); bf = tmax(bf, 0.0f); br = tmax(br, 0.0f);
+        if (b.head == 6 || b.head == 0) crC.add(0, bf * 0.75f); else crC.add(tmax(0.012f, tz(b.zf + arR[0] + 0.34f)), 0); crC.add(tz(b.zf + 0.22f), bf); crC.add(tz(b.zf - 0.20f), bf); crC.add(tz(b.zf - 0.85f), 0); crC.add(tz(b.zr + 0.80f), 0); crC.add(tz(b.zr + 0.18f), br); crC.add(tz(b.zr - 0.24f), br); crC.add(0.995f, br * 0.45f);
+        float fl = b.flare + wideF; for (int k = 0; k < 2; k++) { float z = k ? b.zr : b.zf, a = arR[k]; flC.add(tz(z + a + 0.10f), 0); flC.add(tz(z + a * 0.72f), fl); flC.add(tz(z - a * 0.72f), fl); flC.add(tz(z - a - 0.10f), 0); }
+        float tA = tz(b.zf - arR[0] - 0.10f); tDrop = tz(b.zr + arR[1] + 0.085f); cutC.add(tA, 0); cutC.add(lerpf(tA, tDrop, 0.22f), 0.42f); cutC.add(tDrop, 1); cutC.add(tDrop + 0.011f, 0); inner = hw - b.tw - 0.13f; }
+    void sect(float t, P2f* P, float& yb, float& ys, float& w) const {
+        w = hw * plan(t); float yc = topY(t); yb = botY(t); ys = yc + crC.at(t); float fl = flC.at(t), ch = lerpf(sh.chF, sh.chR, t), cu = sh.cut * cutC.at(t), dm = sh.dome * smooth(0.02f, 0.10f, t) * smooth(b.cowl + 0.07f, b.cowl - 0.02f, t), h = ys - yb;
+        P[0] = { 0, yc + dm }; P[1] = { 0.38f * w, yc + dm * 0.9f }; P[2] = { 0.51f * w, yc }; P[3] = { 0.80f * w + fl * 0.5f, ys }; P[4] = { 0.945f * w + fl * 0.9f, ys - 0.040f }; P[5] = { w + fl, yb + h * ch }; P[6] = { w * (0.982f - cu) + fl * 0.95f, yb + h * ch * 0.56f }; P[7] = { w * 0.985f + fl * 0.95f, yb + h * 0.16f }; P[8] = { w * 0.93f + fl * 0.7f, yb }; P[9] = { 0, yb }; }
+    static P2f filt(const P2f* P, int n, float u, float h) {   // the same fillet round the section, whose corners sit at u = 0, 1, 2...
+        u = clampf(u, 0, n - 1.0f); int k = (int)(u + 0.5f); float d = u - k; if (k < n - 1 && fabsf(d) < h) { P2f c = P[k], a = k ? P[k - 1] : P2f{ -P[1].x, P[1].y }, e = P[k + 1]; return { fillet(d, h, c.x, c.x - a.x, e.x - c.x), fillet(d, h, c.y, c.y - a.y, e.y - c.y) }; }
+        int i = tmin((int)u, n - 2); float f = u - i; return { lerpf(P[i].x, P[i + 1].x, f), lerpf(P[i].y, P[i + 1].y, f) }; }
+    float endShift(bool front, float t, float x, float y, float ym) const { float ax = fabsf(x) / hw; if (front) return -smooth(0.11f, 0, t) * (sh.sweep * ax * ax + sh.vee * ax) - b.lean * (y - ym) * 1.4f * clampf(1 - t / 0.16f, 0, 1); return smooth(0.89f, 1, t) * ((sh.sweep * ax * ax + sh.vee * ax) * 0.45f - 0.16f * (y - ym)); }
+    // s runs 0..1 along the car; below 0 and above 1 it carries on round the end fillet (1 long) and in to the middle of the face
+    vec3 body(float s, float u) const {
+        float t = clampf(s, 0, 1), c = s < 0 ? -s : s > 1 ? s - 1 : 0, yb, ys, w; P2f P[NP]; sect(t, P, yb, ys, w); P2f p = filt(P, NP, u, hU); float ym = (yb + ys) * 0.5f, dz = 0;
+        if (c > 0) { float a = tmin(c, 1.0f) * PI / 2, in = rc * (1 - cosf(a)), q = c > 1 ? tmax(2 - c, 0.0f) : 1; p.x *= (1 - in / w) * q; p.y = ym + (p.y - ym) * (1 - in / ((ys - yb) * 0.5f)) * q; dz = rc * sinf(a); }
+        float z = zt(t) + (s < 0 ? dz : -dz); if (t < 0.17f) z += endShift(true, t, p.x, p.y, ym); if (t > 0.88f) z += endShift(false, t, p.x, p.y, ym); return V(p.x, p.y, z); }
+    vec3 bodyN(float s, float u) const { bool cap = s < 0 || s > 1; float ds = cap ? 0.02f : 0.0012f, du = 0.012f; float u0 = tmax(u - du, 0.0f), u1 = tmin(u + du, NP - 1.0f), s0 = tmax(s - ds, -1.985f), s1 = tmin(s + ds, 2.985f); float uu = u, ss = clampf(s, -1.985f, 2.985f); vec3 n = cross(body(ss, u1) - body(ss, u0), body(s1, uu) - body(s0, uu)); if (len(n) < 1e-10f) return V(0, s < 0 || s > 1 ? 0.0f : 1.0f, s < 0 ? 1.0f : s > 1 ? -1.0f : 0.0f); return norm(n); }
+    float endZ(bool front, float x, float y) const { float t = front ? 0.0f : 1.0f, ym = (botY(t) + topY(t)) * 0.5f; return (front ? zt(0) + rc : zt(1) - rc) + endShift(front, t, x, y, ym); }
+    float sideX(float t, float y) const { P2f P[NP]; float a, c, w; sect(t, P, a, c, w); float lo = 3.6f, hi = 8; for (int i = 0; i < 16; i++) { float md = (lo + hi) / 2; if (filt(P, NP, md, hU).y > y) lo = md; else hi = md; } return filt(P, NP, lo, hU).x; }
+    float topAt(float t, float x) const { P2f P[NP]; float a, c, w; sect(t, P, a, c, w); float lo = 0, hi = 4.5f; for (int i = 0; i < 14; i++) { float md = (lo + hi) / 2; if (filt(P, NP, md, hU).x < x) lo = md; else hi = md; } return filt(P, NP, lo, hU).y; }
 
     float headSd(float x, float y, float& core) const {   // x is |x| / half width, y in metres; distances come out roughly in metres
         float X = x * hw, hy = b.hy, k = hw; core = -1; switch (b.head) {
@@ -80,73 +97,80 @@ struct BodyBuilder {
         case 3: { float p[4][2] = { { .44f * k, yb }, { .92f * k, yb + .02f }, { .88f * k, yb + .16f }, { .52f * k, yb + .13f } }; float q[4][2] = { { -.10f, yb }, { .36f * k, yb }, { .30f * k, yb + .085f }, { -.10f, yb + .085f } }; return tmax(sdPoly(X, y, p, 4), sdPoly(X, y, q, 4)); }
         default: return tmax(sdBox(X, y, 0, yb + 0.045f, 0.55f * k, 0.028f), sdBox(X, y, 0.80f * k, yb + 0.10f, 0.055f * k, 0.060f)); } }
     float doorF, doorR;   // t of the door's front and back edges
-    void lowerFields(vec3 p, vec3 n, float t, float* f) const {
-        for (int i = 0; i < 8; i++) f[i] = -1; float ax = fabsf(p.x) / hw, core;
-        if (t < 0.2f) { float lim = ((b.head == 6 || b.head == 0 ? 0.13f : 0.155f) - t) * b.L; f[1] = tmin(headSd(ax, p.y, core), lim); f[6] = tmin(core, lim); f[2] = tmin(grilleSd(ax, p.y), (0.045f - t) * b.L); }
-        if (t > 0.9f) { float lim = (t - 0.955f) * b.L; f[1] = tmin(tailSd(ax, p.y, core), lim); f[6] = tmin(core, lim); float yb = botY(0.99f); f[2] = tmax(tmin(tmin(yb + 0.13f - p.y, 0.80f * hw - fabsf(p.x)), (t - 0.93f) * b.L), tmin(sdBox(p.x, p.y, 0, b.ty - 0.17f, 0.25f, 0.055f), lim)); }
-        float side = smooth(0.35f, 0.75f, fabsf(n.x)); float ytop = topY(t), ybot = botY(t);
-        f[2] = tmax(f[2], tmin(ybot + 0.055f - p.y, 0.5f));                                                      // black sills
-        float zA = zt(doorF), zB = zt(doorR); if (side > 0.01f || p.y > ytop - 0.12f) { float pd[4][2] = { { zA, ybot + 0.09f }, { zA + 0.03f, ytop + 0.05f }, { zB + 0.02f, ytop + 0.05f }, { zB, ybot + 0.09f } }; float d = sdPoly(p.z, p.y, pd, 4); f[3] = fabsf(p.x) > hw * 0.55f ? d : -1; }
-        if (b.vents) { float zv = b.mid ? zB - 0.03f : zA + 0.10f; float h0 = ybot + 0.17f, h1 = ytop - (b.mid ? 0.05f : 0.20f); float pv[4][2] = { { zv, h0 }, { zv - 0.04f, h1 }, { zv - (b.mid ? 0.34f : 0.15f), h1 - 0.02f }, { zv - (b.mid ? 0.22f : 0.15f), h0 + 0.05f } }; if (fabsf(p.x) > hw * 0.6f) f[2] = tmax(f[2], tmin(sdPoly(p.z, p.y, pv, 4), 0.2f)); }
-        if (p.y > ytop - 0.2f && t < b.cowl + 0.03f && t > 0.03f) { float hx = 0.70f * hw * plan(t); f[7] = tmin(hx - fabsf(p.x), tmin((t - 0.055f) * b.L, (b.cowl - 0.012f - t) * b.L)); if (kit.aero >= 2 || b.grille == 3) f[2] = tmax(f[2], tmin(sdBox(fabsf(p.x), p.z, 0.36f * hw, zt(b.cowl * 0.62f), 0.13f * hw, 0.16f), n.y - 0.5f)); }
-        if (p.y > ytop - 0.2f && t > b.deck && t < 0.97f && !b.mid) f[7] = tmin(0.72f * hw - fabsf(p.x), tmin((t - b.deck - 0.01f) * b.L, (0.975f - t) * b.L));
-        f[5] = kit.stripe ? 0.10f - fabsf(fabsf(p.x) - 0.17f) : -1;
+    void bodyFields(vec3 p, vec3 n, float t, float u, float* f) const {
+        for (int i = 0; i < 8; i++) f[i] = -1; float ax = fabsf(p.x) / hw, core, yb, ys, w; P2f P[NP]; sect(t, P, yb, ys, w);
+        if (t < 0.2f) { float lim = ((b.head == 6 || b.head == 0 ? 0.10f : 0.125f) - t) * b.L; f[1] = tmin(headSd(ax, p.y, core), lim); f[6] = tmin(core, lim); f[2] = tmin(grilleSd(ax, p.y), (0.030f - t) * b.L); }
+        if (t > 0.9f) { float lim = (t - 0.955f) * b.L; f[1] = tmin(tailSd(ax, p.y, core), lim); f[6] = tmin(core, lim); f[2] = tmax(tmin(tmin(yb + 0.13f - p.y, 0.80f * hw - fabsf(p.x)), (t - 0.93f) * b.L), tmin(sdBox(p.x, p.y, 0, b.ty - 0.17f, 0.25f, 0.055f), lim)); if (sh.tailBlack) { float q[4][2] = { { -.10f, b.ty - .13f }, { .70f * hw, b.ty - .13f }, { .93f * hw, b.ty + .045f }, { -.10f, b.ty + .045f } }; f[2] = tmax(f[2], tmin(sdPoly(fabsf(p.x), p.y, q, 4), (t - 0.975f) * b.L)); } }
+        f[2] = tmax(f[2], tmin(yb + 0.050f - p.y, 0.5f)); if (sh.trim == 1) f[2] = tmax(f[2], tmin(lerpf(yb, ys, 0.33f) - p.y, 0.5f));                    // black sills, or a whole black lower half
+        float zA = zt(doorF), zB = zt(doorR); { float pd[4][2] = { { zA, yb + 0.09f }, { zA + 0.03f, ys + 0.05f }, { zB + 0.02f, ys + 0.05f }, { zB, yb + 0.09f } }; f[3] = fabsf(p.x) > hw * 0.55f ? sdPoly(p.z, p.y, pd, 4) : -1; }
+        if (fabsf(p.x) > hw * 0.6f) { if (b.mid && b.vents) { float zd = zt(tDrop + 0.0055f), y0 = P[7].y + 0.02f, y1 = P[5].y - 0.012f, k = (p.y - y0) / tmax(y1 - y0, 0.01f); f[2] = tmax(f[2], tmin(tmin(p.y - y0, y1 - p.y), tmin(p.z - (zd - 0.034f), zd + 0.05f + 0.13f * k - p.z))); }
+            else if (b.vents) { float zv = zA + 0.10f, h0 = yb + 0.20f, h1 = ys - 0.17f; float pv[4][2] = { { zv, h0 }, { zv - 0.04f, h1 }, { zv - 0.17f, h1 - 0.02f }, { zv - 0.13f, h0 + 0.05f } }; f[2] = tmax(f[2], sdPoly(p.z, p.y, pv, 4)); } }
+        if (n.y > 0.2f && t < b.cowl + 0.03f && t > 0.02f) { float hx = 0.665f * w; f[7] = tmin(hx - fabsf(p.x), tmin((t - 0.045f) * b.L, (b.cowl - 0.012f - t) * b.L)); if (kit.aero >= 2 || b.grille == 3) { float x0 = fabsf(p.x), z0 = zt(b.cowl * 0.66f), q[4][2] = { { .20f * hw, z0 - .13f }, { .44f * hw, z0 - .17f }, { .40f * hw, z0 + .10f }, { .22f * hw, z0 + .16f } }; f[2] = tmax(f[2], sdPoly(x0, p.z, q, 4)); } }
+        if (n.y > 0.2f && t > b.deck && t < 0.99f && !b.mid) f[7] = tmin(0.72f * hw - fabsf(p.x), tmin((t - b.deck - 0.01f) * b.L, (0.985f - t) * b.L));
         if (kit.police) f[4] = tmin(tmin(zt(doorF - 0.035f) - p.z, p.z - zt(doorR + 0.05f)), tmin(fabsf(p.x) - hw * 0.5f, 0.3f));
+        f[5] = 1; if (u > 3.05f) for (int k = 0; k < 2; k++) { float d = len2d(p.z - (k ? b.zr : b.zf), p.y - (k ? b.rr : b.rf)) - arR[k]; f[5] = tmin(f[5], tmax(d, inner + 0.04f - fabsf(p.x))); }
     }
-    // ---- cabin
-    float roofPts[5][2]; float roofY(float t) const { return pchip(roofPts, 5, t); }
-    vec3 cabin(float t, float th) const {
-        float y0 = topY(t) - 0.035f, h = tmax(roofY(t) - y0, 0.0f), wb = hw * plan(t) * b.gb * (1 - 0.10f * smooth(b.roofR, b.deck, t)), c = tmax(cosf(th), 0.0f), s = tmax(sinf(th), 0.0f), e = 2 / b.ng; float yy = powf(s, e) * h, x = wb * powf(c, e); x *= 1 - b.tum * yy / (b.H - y0);
-        float z = zt(t), xr = x / wb; z -= 0.17f * xr * xr * smooth(b.roofF + 0.06f, b.cowl, t); z += 0.10f * xr * xr * smooth(b.roofR - 0.04f, b.deck, t); return V(x, y0 + yy, z); }
-    vec3 cabinN(float t, float th) const { float e = 0.004f, a = 0.03f, t0 = clampf(t - e, b.cowl, b.deck), t1 = clampf(t + e, b.cowl, b.deck), h0 = tmax(th - a, 0.0f), h1 = tmin(th + a, PI / 2); vec3 n = cross(cabin(t, h1) - cabin(t, h0), cabin(t1, th) - cabin(t0, th)); if (len(n) < 1e-10f) return V(0, 1, 0); n = norm(n); return n.y * 0.6f + n.x < 0 ? -n : n; }
-    void cabinFields(vec3 p, float t, float th, float* f) const {
-        for (int i = 0; i < 8; i++) f[i] = -1; float y0 = topY(t) - 0.035f, h = roofY(t) - y0, hg = tmax(h, 0.05f); float d = th * 180 / PI;
-        float shield = tmin((d - 57) / 57 * hg, tmin((t - b.cowl) * b.L * 1.2f - 0.015f, (b.roofF - 0.012f - t) * b.L * 1.2f)); shield = tmin(shield, 0.0f + (d - 57) * 0.012f);
-        float back = tmin((d - 57) * 0.012f, tmin((t - b.roofR - 0.015f) * b.L, (b.deck - (b.mid ? 0.06f : 0.012f) - t) * b.L));
-        float cz = lerpf(b.roofR, b.deck, b.mid ? 0.20f : 0.50f); float sl = (p.y - y0) * 0.55f; float side = tmin(tmin((47 - d) * 0.014f, p.y - topY(t) - 0.030f), tmin((t - b.cowl - 0.045f) * b.L, (cz - t) * b.L - sl)); float bp = fabsf((t - b.bp) * b.L - 0.10f * (p.y - y0)) - 0.030f; side = tmin(side, bp);
-        f[0] = tmax(tmax(shield, back), side); f[3] = -1;
-        if (b.blackRoof || kit.aero >= 3) f[2] = tmax(f[2], tmin((d - 45) * 0.012f, 0.3f)); if (kit.police) f[4] = tmin((d - 40) * 0.012f, 0.3f); f[5] = kit.stripe ? 0.10f - fabsf(fabsf(p.x) - 0.17f) : -1; }
+    // ---- cabin: a flat-ish roof, straight pillars, and the glass between them. u: 0 middle of the roof, 2 its edge, 3 the waist
+    void cabSect(float t, P2f* Q) const { float y0 = topY(t) - 0.035f, yr = tmax(roofY(t), y0 + 0.0005f), Hc = b.H - y0, k = clampf((yr - y0) / Hc, 0, 1), wb = hw * plan(t) * b.gb * (1 - 0.10f * smooth(b.roofR, b.deck, t)), wr = wb * (1 - b.tum * k); Q[0] = { 0, yr }; Q[1] = { 0.55f * wr, yr - 0.008f * k }; Q[2] = { wr * 0.985f, yr - lerpf(0.045f, 0.095f, sh.rnd) * k }; Q[3] = { wb, y0 }; }
+    vec3 cabin(float t, float u) const { P2f Q[4]; cabSect(t, Q); P2f p = filt(Q, 4, u, tmin(hU * 1.6f, 0.47f)); float xr = p.x / hw, k = lerpf(0.45f, 1.25f, sh.rnd); return V(p.x, p.y, zt(t) - 0.17f * k * xr * xr * smooth(b.roofF + 0.06f, b.cowl, t) + 0.10f * k * xr * xr * smooth(b.roofR - 0.04f, b.deck, t)); }
+    vec3 cabinN(float t, float u) const { float e = 0.0015f, a = 0.02f; float t0 = clampf(t - e, b.cowl + 0.0005f, b.deck), t1 = clampf(t + e, b.cowl, b.deck - 0.0005f), u0 = tmax(u - a, 0.0f), u1 = tmin(u + a, 3.0f), tt = clampf(t, b.cowl + 0.002f, b.deck - 0.002f); vec3 n = cross(cabin(tt, u1) - cabin(tt, u0), cabin(t1, u) - cabin(t0, u)); return len(n) < 1e-11f ? V(0, 1, 0) : norm(n); }
+    void cabinFields(vec3 p, float t, float u, float* f) const {
+        for (int i = 0; i < 8; i++) f[i] = -1; f[5] = 1; P2f Q[4]; cabSect(t, Q); P2f q = { fabsf(p.x), p.y }; float a = len2d(q.x - Q[2].x, q.y - Q[2].y) * (u < 2 ? 1 : -1), belt = topAt(t, Q[3].x);
+        float shield = tmin(a - 0.028f, tmin((t - b.cowl) * b.L - 0.05f, (b.roofF - t) * b.L - 0.015f)), back = tmin(a - 0.055f, tmin((t - b.roofR) * b.L - 0.030f, (b.deck - (b.mid ? 0.07f : 0.014f) - t) * b.L));
+        float cz = lerpf(b.roofR, b.deck, b.mid ? 0.22f : 0.52f), dy = p.y - belt, side = tmin(tmin(-a - 0.022f, dy - 0.026f), tmin((t - b.cowl - 0.030f) * b.L, (cz - t) * b.L - dy * 0.55f)); side = tmin(side, fabsf((t - b.bp) * b.L - 0.10f * dy) - 0.030f);
+        f[0] = tmax(tmax(shield, back), side); if (b.blackRoof || kit.aero >= 3) f[2] = tmax(f[2], tmin(a + 0.012f, 0.3f)); if (kit.police) f[4] = tmin(a + 0.05f, 0.3f); }
 
     void grid(int nu, int nv, const std::vector<vec3>& P, const std::vector<vec3>& N, const std::vector<float>& F, int mat) {   // and its mirror image
         for (int s = 0; s < 2; s++) for (int i = 0; i < nu; i++) for (int j = 0; j < nv; j++) { int q[4] = { i * (nv + 1) + j, (i + 1) * (nv + 1) + j, (i + 1) * (nv + 1) + j + 1, i * (nv + 1) + j + 1 }; static const int o[6] = { 0, 1, 2, 0, 2, 3 }; vec3 a = P[q[0]], b2 = P[q[1]], c = P[q[2]], d = P[q[3]]; if (len(cross(c - a, d - b2)) < 1e-9f) continue;
+            if (F[q[0] * 8 + 5] < -0.012f && F[q[1] * 8 + 5] < -0.012f && F[q[2] * 8 + 5] < -0.012f && F[q[3] * 8 + 5] < -0.012f) continue;   // wholly inside a wheel opening
             for (int k = 0; k < 6; k++) { int w = q[o[k]]; vec3 p = P[w], n = N[w]; if (s) { p.x = -p.x; n.x = -n.x; } m.v.push_back(MB::mk(p, n, mat, &F[w * 8])); } } }
     void letters(const char* s, float zc, float yb, float size, int mat) {   // stroke lettering that follows the body side
         float u = size / 10; for (int sd = 0; sd < 2; sd++) { float wd = 0; for (const char* c = s; *c; c++) for (int g = 0; g < NGLYPH; g++) if (GLYPHS[g].c == *c) wd += (GLYPHS[g].w + 1.8f) * u; float x = -wd / 2;
-            for (const char* c = s; *c; c++) for (int g = 0; g < NGLYPH; g++) if (GLYPHS[g].c == *c) { const char* q = GLYPHS[g].s; std::vector<Font::P2> pt; auto flush = [&](bool cl) { if (cl && pt.size()) pt.push_back(pt[0]); for (size_t i = 0; i + 1 < pt.size(); i++) { Font::P2 a = pt[i], e = pt[i + 1]; float dx = e.x - a.x, dy = e.y - a.y, l = len2d(dx, dy); dx /= l; dy /= l; a.x -= dx * 0.8f; a.y -= dy * 0.8f; e.x += dx * 0.8f; e.y += dy * 0.8f; int ns = 3; for (int k = 0; k < ns; k++) { auto at = [&](float r, float sgn) { float gx = lerpf(a.x, e.x, r) - dy * sgn * 0.85f, gy = lerpf(a.y, e.y, r) + dx * sgn * 0.85f; float along = x + (gx + gy * 0.2f) * u, z = zc + (sd ? -along : along), y = yb + gy * u; float t = 0.5f - z / b.L; vec3 r3 = V(sideX(t, y) + 0.006f, y, z); if (sd) r3.x = -r3.x; return r3; };
+            for (const char* c = s; *c; c++) for (int g = 0; g < NGLYPH; g++) if (GLYPHS[g].c == *c) { const char* q = GLYPHS[g].s; std::vector<Font::P2> pt; auto flush = [&](bool cl) { if (cl && pt.size()) pt.push_back(pt[0]); for (size_t i = 0; i + 1 < pt.size(); i++) { Font::P2 a = pt[i], e = pt[i + 1]; float dx = e.x - a.x, dy = e.y - a.y, l = len2d(dx, dy); dx /= l; dy /= l; a.x -= dx * 0.8f; a.y -= dy * 0.8f; e.x += dx * 0.8f; e.y += dy * 0.8f; int ns = 3; for (int k = 0; k < ns; k++) { auto at = [&](float r, float sgn) { float gx = lerpf(a.x, e.x, r) - dy * sgn * 0.85f, gy = lerpf(a.y, e.y, r) + dx * sgn * 0.85f; float along = x + (gx + gy * 0.2f) * u, z = zc + (sd ? -along : along), y = yb + gy * u; float t = 0.5f - z / b.L; vec3 r3 = V(sideX(t, y) + 0.008f, y, z); if (sd) r3.x = -r3.x; return r3; };
                     vec3 A = at(k / (float)ns, -1), B = at((k + 1) / (float)ns, -1), C = at((k + 1) / (float)ns, 1), D = at(k / (float)ns, 1); m.quadN(A, B, C, D, V(sd ? -1 : 1, 0.1f, 0), mat); } } pt.clear(); };
                 bool cl = false; for (;; q++) { if (!*q || *q == ';') { flush(cl); cl = false; if (!*q) break; } else if (*q == ' ') continue; else if (*q == 'c') cl = true; else { auto hx = [](char k) { return k <= '9' ? k - '0' : k - 'A' + 10; }; Font::P2 a = { (float)hx(q[0]), (float)hx(q[1]) }; pt.push_back(a); q++; } }
                 x += (GLYPHS[g].w + 1.8f) * u; } } }
+    void lip(bool front, float xm, float y0, float y1, float back, float out, int mat) {   // a bar or blade that follows the nose or tail round
+        const int N = 18; float s = front ? 1.0f : -1.0f, ym = (y0 + y1) * 0.5f; auto Z = [&](float x, float o) { return endZ(front, x, ym) + s * o; }; for (int i = 0; i < N; i++) { float a = lerpf(-xm, xm, i / (float)N), c = lerpf(-xm, xm, (i + 1) / (float)N); float za = Z(a, out), zc = Z(c, out), ya = Z(a, -back), yc = Z(c, -back); vec3 n = norm(V((za - zc) / (c - a) * s, 0, 1) * s); m.quadN(V(a, y0, za), V(c, y0, zc), V(c, y1, zc), V(a, y1, za), n, mat); m.quadN(V(a, y1, za), V(c, y1, zc), V(c, y1, yc), V(a, y1, ya), V(0, 1, 0), mat); m.quadN(V(a, y0, za), V(c, y0, zc), V(c, y0, yc), V(a, y0, ya), V(0, -1, 0), mat); }
+        for (int e = -1; e <= 1; e += 2) { float x = xm * e; m.quadN(V(x, y0, Z(x, out)), V(x, y1, Z(x, out)), V(x, y1, Z(x, -back)), V(x, y0, Z(x, -back)), V((float)e, 0, 0), mat); } }
+    void arch(int k) {   // the inside of a wheel opening, and the lip round its edge
+        float zw = k ? b.zr : b.zf, r = k ? b.rr : b.rf, R = arR[k]; const int N = 26; vec3 pi[2], po[2], pl[2], pm[2]; for (int i = 0; i <= N; i++) { float a = lerpf(-0.34f, PI + 0.34f, i / (float)N), ca = cosf(a), sa = sinf(a); auto side = [&](float q) { float z = zw + ca * q, y = r + sa * q; return V(sideX(tz(z), y), y, z); }; vec3 e = side(R), g = side(R + 0.030f); pi[1] = V(inner, tmin(e.y, topAt(tz(e.z), inner) - 0.025f), e.z); po[1] = V(e.x + 0.013f, e.y, e.z); pl[1] = V(g.x + 0.013f, g.y, g.z); pm[1] = V(g.x - 0.004f, g.y, g.z); if (i) for (int s = 0; s < 2; s++) { auto M = [&](vec3 p) { return s ? V(-p.x, p.y, p.z) : p; }; m.quadN(M(pi[0]), M(pi[1]), M(po[1]), M(po[0]), M(V(0, -sa, -ca)), 10); m.quadN(M(pi[0]), M(pi[1]), M(V(inner, r, zw)), M(V(inner, r, zw)), M(V(1, 0, 0)), 10); int mt = sh.trim == 1 ? 4 : 8; m.quadN(M(po[0]), M(po[1]), M(pl[1]), M(pl[0]), M(V(1, sa * 0.15f, ca * 0.15f)), mt); m.quadN(M(pl[0]), M(pl[1]), M(pm[1]), M(pm[0]), M(V(0.2f, sa, ca)), mt); } pi[0] = pi[1]; po[0] = po[1]; pl[0] = pl[1]; pm[0] = pm[1]; } }
 
-    void build(const BodySpec& spec, const Kit& k, bool traffic, int trafficKind) {
-        b = spec; kit = k; hw = b.W / 2; wideF = kit.wide * 0.022f; m.v.clear(); float rp[5][2] = { { b.cowl, topY(b.cowl) - 0.035f }, { b.roofF, b.H - 0.035f }, { b.roofP, b.H }, { b.roofR, b.roofRy }, { b.deck, topY(b.deck) - 0.035f } }; memcpy(roofPts, rp, sizeof rp);
-        doorF = b.cowl + 0.030f; doorR = b.bp + 0.012f; float fw = 0.5f - (b.zf - b.rf - 0.09f) / b.L, rw = 0.5f - (b.zr + b.rr + 0.09f) / b.L; doorF = tmax(doorF, fw); doorR = tmin(doorR, rw);
-        const int NU = traffic ? 90 : 150, NV = traffic ? 26 : 44; std::vector<vec3> P, N; std::vector<float> F; float f[8];
-        std::vector<float> T(NU + 1); for (int i = 0; i <= NU; i++) { float u = i / (float)NU; T[i] = u - 0.72f * sinf(2 * PI * u) / (2 * PI); }
-        for (int i = 0; i <= NU; i++) { float t = T[i], ar = archTh(t); for (int j = 0; j <= NV; j++) { float th = PI / 2 - PI * j / NV; th = tmax(th, ar); vec3 p = lower(t, th), n = lowerN(t, th); lowerFields(p, n, t, f); P.push_back(p); N.push_back(n); F.insert(F.end(), f, f + 8); } }
-        grid(NU, NV, P, N, F, 0);
-        for (int e = 0; e < 2; e++) { const int NR = 10; P.clear(); N.clear(); F.clear(); float t = e ? 1.0f : 0.0f, ym = lerpf(botY(t), topY(t), 0.5f); for (int r = 0; r <= NR; r++) for (int j = 0; j <= NV; j++) { float q = 1 - r / (float)NR, th = PI / 2 - PI * j / NV; vec3 p = lower(t, th), n = lowerN(t, th); p = V(p.x * q, lerpf(ym, p.y, q), lerpf(zt(t), p.z, q) + (e ? -1 : 1) * 0.03f * (1 - q * q)); n = norm(mix(n, V(0, 0, e ? -1.0f : 1.0f), clampf(r * 0.35f, 0, 1))); lowerFields(p, n, t, f); P.push_back(p); N.push_back(n); F.insert(F.end(), f, f + 8); } grid(NR, NV, P, N, F, 0); }
-        const int CU = traffic ? 48 : 90, CV = traffic ? 16 : 30; P.clear(); N.clear(); F.clear();
-        for (int i = 0; i <= CU; i++) { float t = lerpf(b.cowl, b.deck, i / (float)CU); for (int j = 0; j <= CV; j++) { float th = PI / 2 * (1 - j / (float)CV); vec3 p = cabin(t, th), n = cabinN(t, th); cabinFields(p, t, th, f); P.push_back(p); N.push_back(n); F.insert(F.end(), f, f + 8); } }
-        grid(CU, CV, P, N, F, 0);
-        // the dark liner you see through the arches, and the floor
-        { float x = hw - b.tw - 0.10f, y0 = b.clr + 0.03f; m.box(V(0, y0 + 0.13f, 0), V(x, 0.13f, b.L * 0.44f), 10); m.box(V(0, y0 + 0.20f, 0), V(hw * 0.90f, 0.17f, (b.zf - b.rf - (b.zr + b.rr)) * 0.5f - 0.10f), 10); for (int i = 0; i < 2; i++) { float z = i ? b.zr : b.zf, r = i ? b.rr : b.rf; m.box(V(0, r + 0.22f, z), V(x + 0.05f, 0.16f, r), 10); } }
-        // door mirrors
-        for (int s = -1; s <= 1; s += 2) { float t = b.cowl + 0.075f, y = topY(t) + 0.055f; vec3 q = cabin(t, 0.2f); vec3 c = V(s * (q.x + 0.15f), y + 0.02f, q.z + 0.02f); m.ell(c, V(0.095f, 0.058f, 0.060f), traffic ? 4 : 8, 12, 7); m.box(V(s * (q.x + 0.05f), y - 0.01f, q.z), V(0.07f, 0.012f, 0.025f), 4); m.box(c + V(0, 0, -0.058f), V(0.075f, 0.042f, 0.006f), 7); }
-        for (int i = 0; i < b.exhaust; i++) { float x = b.exhaust == 1 ? -0.45f : b.exhaust == 2 ? (i ? 0.55f : -0.55f) : (i < 2 ? -0.16f + i * 0.0f : 0.16f) * (i % 2 ? 1.6f : 1.0f); if (b.exhaust == 4) x = (i - 1.5f) * 0.13f; float y = botY(1) + 0.075f, z = -b.L / 2; m.tube(V(x * (b.exhaust == 4 ? 1 : hw), y, z + 0.18f), V(x * (b.exhaust == 4 ? 1 : hw), y, z - 0.035f), 0.048f, 0.048f, 3, 14, false); m.tube(V(x * (b.exhaust == 4 ? 1 : hw), y, z - 0.02f), V(x * (b.exhaust == 4 ? 1 : hw), y, z - 0.021f), 0.046f, 0.0f, 10, 14, false); }
-        if (b.scoop) { float t = b.cowl * 0.60f; m.box(V(0, topY(t) + 0.028f, zt(t)), V(0.24f, 0.040f, 0.32f), 8, 0.03f); m.box(V(0, topY(t) + 0.038f, zt(t) + 0.325f), V(0.20f, 0.022f, 0.004f), 10); }
-        if (traffic && trafficKind == 3) { float z0 = zt(b.deck + 0.02f), z1 = zt(0.975f), y = topY(0.8f); m.box(V(0, y + 0.004f, (z0 + z1) / 2), V(hw * 0.80f, 0.006f, (z0 - z1) / 2), 10); }
+    static void tidy(std::vector<float>& a, float gap) { std::sort(a.begin(), a.end()); std::vector<float> o; for (float x : a) if (o.empty() || x - o.back() > gap) o.push_back(x); o.back() = a.back(); a.swap(o); }
+    void build(const BodySpec& spec, const Shape& shape, const Kit& k, bool traffic, int trafficKind, bool fine = false) {
+        b = spec; sh = shape; kit = k; hw = b.W / 2; wideF = kit.wide * 0.022f; m.v.clear(); setup();
+        doorF = b.cowl + 0.030f; doorR = b.bp + 0.012f; float fw = 0.5f - (b.zf - b.rf - 0.09f) / b.L, rw = 0.5f - (b.zr + b.rr + 0.12f) / b.L; doorF = tmax(doorF, fw); doorR = tmin(doorR, rw);
+        // where to put the vertices: evenly, plus on every crease and closely round the wheel openings
+        const int LV = traffic ? 2 : fine ? 0 : 1; std::vector<float> S, U; int NU = LV == 2 ? 50 : LV ? 66 : 120;   // yours, everybody else's, traffic
+        for (int i = 0; i <= NU; i++) S.push_back(i / (float)NU); if (sh.rnd < 0.6f) { const Crv* cs[4] = { &topC, &planC, &crC, &cutC }; for (const Crv* c : cs) for (int i = 1; i + 1 < c->n; i++) { float w = c->win(i); if (c->x[i] > 0.004f && c->x[i] < 0.996f) { S.push_back(c->x[i] - w); S.push_back(c->x[i]); S.push_back(c->x[i] + w); } } } S.push_back(tDrop); S.push_back(tDrop + 0.011f);
+        for (int e = 0; e < 2; e++) { float st = LV == 2 ? 0.055f : LV ? 0.042f : 0.028f; for (float d = -arR[e] - 0.04f; d < arR[e] + 0.04f; d += st) S.push_back(tz((e ? b.zr : b.zf) + d)); } tidy(S, LV ? 0.0032f : 0.0013f); while (S.size() && S[0] < 0) S.erase(S.begin()); S[0] = 0; S.back() = 1;
+        { std::vector<float> c; int nr = LV == 2 ? 11 : LV ? 16 : 26, nf = LV ? 3 : 5; for (int i = 0; i < nr; i++) c.push_back(2 - i / (float)nr); for (int i = 0; i < nf; i++) c.push_back(1 - i / (float)nf); std::vector<float> a; for (float x : c) a.push_back(-x); a.insert(a.end(), S.begin(), S.end()); for (int i = (int)c.size() - 1; i >= 0; i--) a.push_back(1 + c[i]); S.swap(a); }
+        static const int ED[3][9] = { { 5, 2, 10, 3, 9, 7, 5, 2, 3 }, { 3, 1, 7, 2, 6, 4, 3, 1, 1 }, { 2, 1, 5, 2, 5, 4, 3, 1, 1 } }; for (int e = 0; e < 9; e++) for (int i = 0; i < ED[LV][e]; i++) U.push_back(e + i / (float)ED[LV][e]); U.push_back(9); if (hU < 0.3f) for (int e = 1; e < 9; e++) { U.push_back(e - hU); U.push_back(e + hU); if (!LV) { U.push_back(e - hU * 0.35f); U.push_back(e + hU * 0.35f); } } tidy(U, 0.008f);
+        std::vector<vec3> P, N; std::vector<float> F; float f[8]; for (float s : S) for (float u : U) { vec3 p = body(s, u), n = bodyN(s, u); bodyFields(p, n, clampf(s, 0, 1), u, f); P.push_back(p); N.push_back(n); F.insert(F.end(), f, f + 8); } grid((int)S.size() - 1, (int)U.size() - 1, P, N, F, 0);
+        P.clear(); N.clear(); F.clear(); std::vector<float> C, W; int CU = LV ? 34 : 72; for (int i = 0; i <= CU; i++) C.push_back(lerpf(b.cowl, b.deck, i / (float)CU)); for (int i = 1; i < 4; i++) { float w = roofC.win(i); C.push_back(roofC.x[i] - w); C.push_back(roofC.x[i]); C.push_back(roofC.x[i] + w); } tidy(C, 0.0013f); int cd = LV ? 5 : 10; for (int i = 0; i <= cd * 3; i++) W.push_back(i / (float)cd); { float w = tmin(hU * 1.6f, 0.47f); W.push_back(2 - w); W.push_back(2 - w * 0.35f); W.push_back(2 + w * 0.35f); W.push_back(2 + w); } tidy(W, 0.008f);
+        for (float t : C) for (float u : W) { vec3 p = cabin(t, u), n = cabinN(t, u); cabinFields(p, t, u, f); P.push_back(p); N.push_back(n); F.insert(F.end(), f, f + 8); } grid((int)C.size() - 1, (int)W.size() - 1, P, N, F, 0);
+        arch(0); arch(1);
+        // mirrors, door handles, number plate, bumpers
+        for (int s = -1; s <= 1; s += 2) { float t = b.cowl + 0.075f, y = topAt(t, hw * 0.8f) + 0.075f; vec3 q = cabin(t, 2.75f); vec3 c = V(s * (q.x + 0.16f), y + 0.02f, q.z + 0.02f); int mt = traffic ? 4 : 8; if (sh.rnd > 0.6f) m.ell(c, V(0.095f, 0.058f, 0.060f), mt, 12, 7); else { m.box(c, V(0.098f, 0.052f, 0.060f), mt, 0, 0, 0.62f); } m.box(V(s * (q.x + 0.05f), y - 0.012f, q.z + 0.01f), V(0.075f, 0.010f, 0.030f), 4); m.box(c + V(0, 0, -0.0605f), V(0.080f, 0.040f, 0.003f), 7); float td = doorR - 0.034f, yh = lerpf(botY(td), topY(td), lerpf(sh.chF, sh.chR, td)) + 0.055f; if (!b.mid) m.box(V(s * (sideX(td, yh) + 0.006f), yh, zt(td)), V(0.010f, 0.012f, 0.070f), sh.trim == 2 ? 3 : 4); }
+        if (!(traffic && trafficKind == 5)) { float y = b.ty - 0.17f; m.box(V(0, y, endZ(false, 0, y) - 0.006f), V(0.155f, 0.040f, 0.006f), 12); }
+        if (sh.trim == 1) { float y = botY(0) + 0.17f, y2 = botY(1) + 0.18f; lip(true, hw * b.planN * 0.97f, y - 0.055f, y + 0.055f, 0.10f, 0.045f, 4); lip(false, hw * b.planT * 0.97f, y2 - 0.055f, y2 + 0.055f, 0.10f, 0.045f, 4); }
+        if (sh.trim == 2) { float y = b.hy - 0.165f, y2 = b.ty - 0.30f; lip(true, hw * b.planN * 0.99f, y - 0.035f, y + 0.035f, 0.10f, 0.055f, 3); lip(false, hw * b.planT * 0.99f, y2 - 0.035f, y2 + 0.035f, 0.10f, 0.055f, 3); }
+        for (int i = 0; i < sh.louvers; i++) { float t = lerpf(b.roofR + 0.035f, b.deck - 0.10f, i / tmax(1.0f, sh.louvers - 1.0f)); P2f Q[4]; cabSect(t, Q); float sl = (roofY(t + 0.02f) - roofY(t - 0.02f)) / (0.04f * b.L); m.box(V(0, roofY(t) + 0.022f, zt(t)), V(Q[2].x * 0.86f, 0.007f, 0.085f), 4, sl * 0.4f); }
+        for (int i = 0; i < b.exhaust; i++) { float x = b.exhaust == 4 ? (i - 1.5f) * 0.13f : hw * (b.exhaust == 1 ? -0.45f : i ? 0.55f : -0.55f), y = botY(1) + 0.075f, z = endZ(false, x, y); m.tube(V(x, y, z + 0.18f), V(x, y, z - 0.035f), 0.048f, 0.048f, 3, 14, false); m.tube(V(x, y, z - 0.02f), V(x, y, z - 0.021f), 0.046f, 0.0f, 10, 14, false); }
+        if (b.scoop) { float t = b.cowl * 0.60f, y = topY(t) + sh.dome; m.box(V(0, y + 0.024f, zt(t)), V(0.23f, 0.036f, 0.34f), 8, 0.03f, 0, 0.92f); m.box(V(0, y + 0.034f, zt(t) + 0.343f), V(0.19f, 0.020f, 0.004f), 10); }
+        if (traffic && trafficKind == 3) { float z0 = zt(b.deck + 0.02f), z1 = zt(0.975f), y = topY(0.8f); m.box(V(0, y + 0.004f, (z0 + z1) / 2), V(hw * 0.76f, 0.008f, (z0 - z1) / 2), 10); }
         if (traffic && trafficKind == 5) { m.box(V(0, 1.98f, -1.15f), V(1.16f, 1.12f, 2.40f), 12); m.box(V(0, 0.78f, -1.15f), V(1.0f, 0.08f, 2.40f), 4); }
         if (!traffic) {
             float zt0 = -b.L / 2, yd = topY(0.965f), xs = hw * plan(0.96f); int sp = kit.spoiler;
             if (sp == 1) m.box(V(0, yd + 0.028f, zt0 + 0.12f), V(xs * 0.80f, 0.010f, 0.085f), 8, -0.25f);
             if (sp == 2) { m.box(V(0, yd + 0.055f, zt0 + 0.13f), V(xs * 0.84f, 0.014f, 0.16f), 8, -0.38f); m.box(V(0, yd + 0.03f, zt0 + 0.12f), V(xs * 0.80f, 0.035f, 0.08f), 4); }
             if (sp >= 3) { float h = sp == 3 ? 0.21f : 0.30f, c = sp == 3 ? 0.13f : 0.17f, zz = zt0 + 0.10f, sx = sp == 3 ? xs * 0.92f : xs * 0.98f; m.box(V(0, yd + h, zz), V(sx, 0.012f, c), sp == 3 ? 8 : 4, -0.16f); if (sp == 4) m.box(V(0, yd + h + 0.055f, zz - c - 0.03f), V(sx, 0.008f, 0.05f), 4, -0.5f); for (int s = -1; s <= 1; s += 2) { m.box(V(s * sx, yd + h - 0.02f, zz), V(0.008f, 0.075f, c + 0.02f), 4); m.box(V(s * xs * 0.5f, yd + h * 0.5f, zz + 0.02f), V(0.012f, h * 0.52f, 0.06f), 4, 0.15f); } }
-            if (kit.aero >= 1) { for (int i = 0; i < 9; i++) { float a = (i - 4) / 4.0f, x = a * hw * 0.80f, t = 0.004f + 0.028f * a * a; m.box(V(x, b.clr + 0.030f, zt(t) + 0.03f), V(hw * 0.105f, 0.009f, 0.11f), 4); } for (int s = -1; s <= 1; s += 2) m.box(V(s * (hw - 0.01f), b.clr + 0.03f, (b.zf + b.zr) / 2), V(0.05f, 0.012f, (b.zf - b.zr) / 2 - b.rf - 0.10f), 4); }
-            if (kit.aero >= 2) for (int i = -3; i <= 3; i++) m.box(V(i * hw * 0.20f, botY(1) - 0.015f, zt0 + 0.13f), V(0.007f, 0.070f, 0.17f), 4, -0.12f);
+            if (kit.aero >= 1) { lip(true, hw * b.planN * 0.98f, b.clr + 0.035f, b.clr + 0.052f, 0.20f, 0.075f, 4); for (int s = -1; s <= 1; s += 2) { m.box(V(s * (hw - 0.01f), b.clr + 0.03f, (b.zf + b.zr) / 2), V(0.05f, 0.012f, (b.zf - b.zr) / 2 - b.rf - 0.10f), 4); if (kit.aero >= 2) m.box(V(s * hw * b.planN * 0.97f, b.clr + 0.10f, endZ(true, hw * b.planN * 0.97f, 0.2f) - 0.05f), V(0.006f, 0.065f, 0.11f), 4, 0, -s * 0.25f); } }
+            if (kit.aero >= 2) for (int i = -3; i <= 3; i++) m.box(V(i * hw * 0.20f, botY(1) - 0.015f, zt0 + 0.10f), V(0.007f, 0.070f, 0.17f), 4, -0.12f);
         }
         if (kit.police) {
             float t = (b.roofF + b.roofP) / 2 + 0.02f, y = roofY(t); float w = hw * b.gb * (1 - b.tum) * 0.86f; m.box(V(0, y + 0.022f, zt(t)), V(w, 0.016f, 0.11f), 4); for (int i = 0; i < 6; i++) { float x = (i - 2.5f) / 3.0f * w; m.box(V(x, y + 0.062f, zt(t)), V(w / 6 * 0.93f, 0.028f, 0.10f), x < 0 ? 5 : 6); }
-            float zn = b.L / 2; m.box(V(0, b.hy - 0.03f, zn + 0.10f), V(0.34f, 0.022f, 0.022f), 4); m.box(V(0, b.hy - 0.22f, zn + 0.10f), V(0.34f, 0.022f, 0.022f), 4); for (int s = -1; s <= 1; s += 2) { m.box(V(s * 0.26f, b.hy - 0.13f, zn + 0.09f), V(0.024f, 0.17f, 0.030f), 4); m.box(V(s * 0.12f, b.hy - 0.03f, zn + 0.135f), V(0.075f, 0.020f, 0.010f), s < 0 ? 5 : 6); }
+            float zn = endZ(true, 0, b.hy); m.box(V(0, b.hy - 0.03f, zn + 0.09f), V(0.34f, 0.022f, 0.022f), 4); m.box(V(0, b.hy - 0.22f, zn + 0.09f), V(0.34f, 0.022f, 0.022f), 4); for (int s = -1; s <= 1; s += 2) { m.box(V(s * 0.26f, b.hy - 0.13f, zn + 0.07f), V(0.024f, 0.17f, 0.030f), 4); m.box(V(s * 0.12f, b.hy - 0.03f, zn + 0.125f), V(0.075f, 0.020f, 0.010f), s < 0 ? 5 : 6); }
             float td = (doorF + doorR) / 2, yb = lerpf(botY(td), topY(td), 0.42f); letters("POLICE", zt(td), yb, 0.155f, 4);
         }
     }

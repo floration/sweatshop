@@ -4,8 +4,8 @@
 layout(push_constant) uniform P { vec4 r0, r1, r2; vec4 paint, paint2, p0, p1; } pc;
 layout(location = 0) in vec3 rel; layout(location = 1) in vec3 nrm; layout(location = 2) in vec3 lp; layout(location = 3) in vec4 f0; layout(location = 4) in vec4 f1; layout(location = 5) flat in int mat; layout(location = 6) in vec3 ln;
 layout(location = 0) out vec4 o;
-// f0: glass, lamp, black trim, door line. f1: second colour, stripe, lamp core, bonnet line. All signed distances in metres, inside positive.
-// p0: metallic, matte, damage, light level (tunnel). p1: headlights, brake, siren phase (<0 none), -
+// f0: glass, lamp, black trim, door line. f1: second colour, outside the wheel openings, lamp core, bonnet line. All signed distances in metres, inside positive.
+// p0: metallic, matte, damage, light level (tunnel). p1: headlights, brake, siren phase (<0 none), racing stripes on
 float cov(float x) { return sat(x / max(fwidth(x), 1e-5) + 0.5); }
 float gap(float x, float w) { float f = max(fwidth(x), 1e-5); return sat((w - abs(x)) / f + 0.5) * sat(w * 2.0 / f); }
 vec3 env(vec3 r, float rough) {
@@ -17,6 +17,7 @@ vec3 env(vec3 r, float rough) {
     return c * mix(0.12, 1.0, pc.p0.w) + (1.0 - pc.p0.w) * vec3(1.0, 0.6, 0.28) * smoothstep(0.10, 0.0, abs(abs(r.x) - 0.45)) * step(0.3, r.y) * 1.6;
 }
 void main() {
+    if (mat == 0) { float keep = cov(f1.y); if (keep < 0.1) discard; gl_SampleMask[0] = keep > 0.85 ? 15 : keep > 0.6 ? 7 : keep > 0.35 ? 5 : 1; } else gl_SampleMask[0] = 15;   // the wheel openings
     vec3 n = normalize(nrm); vec3 v = -normalize(rel); if (dot(n, v) < 0.0 && mat != 0) n = -n; float lit = pc.p0.w;
     float sh = shadowAt(rel, n) * lit; float nl = max(dot(n, u.sun.xyz), 0.0), nv = max(dot(n, v), 0.0); vec3 h = normalize(u.sun.xyz + v); float nh = max(dot(n, h), 0.0);
     vec3 amb = u.misc2.x > 0.5 ? mix(vec3(0.10), vec3(0.62, 0.64, 0.70), n.y * 0.5 + 0.5) : hemi(n) * mix(0.25, 1.0, lit) + (1.0 - lit) * vec3(0.28, 0.17, 0.08);
@@ -26,7 +27,7 @@ void main() {
     vec3 a = vec3(0.02); float metal = 0.0, coat = 0.0, spec = 0.2, gloss = 60.0; vec3 emi = vec3(0.0); vec3 sunC = u.sunCol.rgb;
     float siren = pc.p1.z;
     if (mat == 0) {
-        float glass = cov(f0.x), lamp = cov(f0.y), trim = cov(f0.z), liv = cov(f1.x), stripe = cov(f1.y), core = cov(f1.z);
+        float glass = cov(f0.x), lamp = cov(f0.y), trim = cov(f0.z), liv = cov(f1.x), stripe = pc.p1.w * cov(0.10 - abs(abs(lp.x) - 0.17)) * step(0.3, ln.y + abs(ln.z)), core = cov(f1.z);
         vec3 base = mix(pc.paint.rgb, pc.paint2.rgb, max(liv, stripe));
         float dm = pc.p0.z; if (dm > 0.01) { vec4 s = texture(noiseTex, vec2(lp.z * 0.9, lp.y * 2.3 + lp.x * 0.4)), s2 = texture(noiseTex, vec2(lp.z * 0.23 + lp.x * 0.1, lp.y * 0.5));
             float sc = smoothstep(0.80 - dm * 0.30, 0.86 - dm * 0.30, s.r * 0.55 + s2.a * 0.55); base = mix(base, vec3(0.16, 0.155, 0.15), sc * 0.85); n = normalize(n + (s2.rgb - 0.5) * dm * 0.55); coat -= sc * 0.6; }
@@ -54,10 +55,11 @@ void main() {
     vec3 r = reflect(-v, n); float fr = pow(1.0 - nv, 5.0);
     vec3 sp = vec3(0.0); vec3 ll = localLights(rel, n, v, mix(30.0, 220.0, coat), sp);
     vec3 e = env(r, 0.02), e2 = metal > 0.01 ? env(normalize(r + n * 0.9), 0.25) : vec3(0.0);
+    vec3 nx = dFdx(n), ny = dFdy(n); float bend = min(dot(nx, nx) + dot(ny, ny), 1.0), tight = 1.0 / (1.0 + bend * 260.0); e = mix(vec3(dot(e, vec3(0.33))) * 0.5 + 0.10 * hemi(n), e, tight);   // a fillet thinner than a pixel must not sparkle
     vec3 c = a * (1.0 - metal * 0.78) * (amb + sunC * nl * sh + ll);
     c += a * metal * (e2 * 0.85 + sunC * sh * pow(nh, 22.0) * 0.55 + sp * 0.5 + amb * 0.25);
     float occ = smoothstep(0.02, 0.45, lp.y);
-    c += e * coat * (base0 + 0.70 * fr) * occ + coat * sunC * sh * nl * (pow(nh, 900.0) * 14.0 + pow(nh, 90.0) * 0.16) + sp * (coat * 0.5 + spec * 0.4);
+    c += e * coat * (base0 + 0.70 * fr) * occ + coat * sunC * sh * nl * (pow(nh, 900.0 * tight + 40.0) * 14.0 * tight * tight + pow(nh, 90.0 * tight + 10.0) * 0.16) + sp * (coat * 0.5 + spec * 0.4);
     c += sunC * sh * nl * spec * pow(nh, gloss) * 0.4;
     c = c + emi; if (pc.paint2.w > 0.01) { float f = texture(noiseTex, vec2(lp.z * 0.7 + u.cam.w * 3.1, lp.y * 0.9 - u.cam.w * 2.3)).b; c += vec3(0.25, 0.65, 1.0) * smoothstep(0.06, 0.0, abs(f - 0.45)) * 7.0 * pc.paint2.w; }
     o = vec4(fogged(c, rel), 1.0);

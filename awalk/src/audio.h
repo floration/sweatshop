@@ -1,5 +1,6 @@
-// audio.h - waveOut, mixed on its own thread, everything synthesised. Engines are pulse trains shaped by load (or a motor
-// whine for the electric cars), over tyre, wind and siren layers. The music is sequenced live: a driving electronic rock score
+// audio.h - waveOut, mixed on its own thread, everything synthesised. An engine is its cylinders: each firing puts a burst of
+// pressure and noise into a pipe that rings, through a body with two resonances, and the throttle opens it all up. Electric cars
+// get motor and inverter orders instead. Tyres, wind, road roar and sirens sit under that, and tunnels echo. The music is sequenced live: a driving electronic rock score
 // whose layers come in with the heat, and a slower one for the menus.
 #pragma once
 #include "base.h"
@@ -7,22 +8,33 @@
 #include <mmsystem.h>
 
 #undef S_OK
-enum Snd {S_HIT, S_CRASH, S_GLASS, S_UI, S_OK, S_BACK, S_BEEP, S_GO, S_CASH, S_SHIFT, S_NOS, S_WIN, S_LOSE, S_NEAR, S_EMP, S_SPIKE, S_DROP, S_JAM, S_RADIO, S_BUST, S_LEVEL, S_LAND, S_LOCK,
+enum Snd {S_HIT, S_CRASH, S_GLASS, S_UI, S_OK, S_BACK, S_BEEP, S_GO, S_CASH, S_SHIFT, S_NOS, S_WIN, S_LOSE, S_NEAR, S_EMP, S_SPIKE, S_DROP, S_JAM, S_RADIO, S_BUST, S_LEVEL, S_LAND, S_LOCK, S_BOV, S_POP, S_WHOOSH, S_KICKIN,
            I_KICK, I_SNARE, I_HAT, I_OHAT, I_BASS, I_GTR, I_LEAD, I_PAD, I_CYM, I_TOM, S_COUNT };
-struct EngineVoice { volatile float rpm, load, gain, pan, nitro; volatile int cyl; float ph, lp1, lp2, tph, cnt, rs, gs; };
+struct Svf { float lo, bd; float band(float x, float f, float q) { lo += f * bd; float hi = x - lo - q * bd; bd += f * hi; return bd; } };   // f = 2 sin(pi hz / rate), q = 1 / resonance
+struct EngineVoice {
+    volatile float rpm, load, gain, pan, nitro, dop; volatile int cyl, id;                                   // set by the game
+    float rs, gs, ls, ps, ns, ph, exc, hit, dc, lp1, lp2, lp3, spool, wph, gph, pop, dl[512]; int cnt, di; Svf a, b, c, d;   // the audio thread's own
+};
 
 struct Audio {
     static const int RATE = 44100, N = 441, BUFS = 5; struct Voice { const std::vector<float>* s; double pos, rate; float l, r; int delay; };
     std::vector<float> snd[S_COUNT]; std::vector<Voice> voices; CRITICAL_SECTION cs; HWAVEOUT dev; WAVEHDR hdr[BUFS]; short buf[BUFS][N * 2]; HANDLE ev, th; volatile bool quit; bool ok = false; volatile float volume = 1, musicVol = 0.6f; u32 r;
     EngineVoice eng[4]; volatile float skidK, windK, rumbleK, sirenK, sirenPan, sirenRate, heliK, rainK, duck; volatile int song; volatile float heat; float sirPh, sirLfo, sirLp, hph, slow; volatile float slowT;
-    float nz1, nz2, sq, wl1, wl2, rb1, rb2, rn1, dk, sk, wk, rk, sgk; double musT, nextT; int stepN, curSong;
+    volatile float roadK, verbK, nosK; float wl1, rb1, rb2, rn1, dk, sk, wk, rk, sgk, rok, vk, nk, hk, wander, gust; Svf sq1, sq2, sq3, wdL, wdR, nsf, rdL, rdR; double musT, nextT; int stepN, curSong;
+    static const int VC = 6; float vb[VC][2400], vlp[VC]; int vi[VC];   // the tunnel: three ringing delays a side
+    static float hz(float f) { return 2 * sinf(PI * tmin(f, 7000.0f) / RATE); }
+    void zero() { quit = false; curSong = -2; heat = 0; duck = dk = 1; reset(); sirPh = sirLfo = sirLp = hph = 0; wl1 = rb1 = rb2 = rn1 = sk = wk = rk = sgk = rok = vk = nk = hk = wander = gust = 0; Svf z = { 0, 0 }; sq1 = sq2 = sq3 = wdL = wdR = nsf = rdL = rdR = z; memset(vb, 0, sizeof vb); memset(vlp, 0, sizeof vlp); memset(vi, 0, sizeof vi); musT = 0; nextT = .1; stepN = 0; }
 
     float n() { return rnd01(r) * 2 - 1; }
     template<class F> void make(int id, float secs, F f) { snd[id].resize((size_t)(secs * RATE)); size_t m = snd[id].size(); float pk = 1e-6f; for (size_t i = 0; i < m; i++) { snd[id][i] = f(i / (float)RATE); pk = tmax(pk, fabsf(snd[id][i])); } for (size_t i = 0; i < m; i++) snd[id][i] *= tmin(1.0f, (m - i) / 400.0f) / pk; }
     static float mtof(float m) { return 440.0f * powf(2.0f, (m - 69) / 12.0f); } static float saw(float p) { p -= floorf(p); return p * 2 - 1; }
     void synth() {
         r = 991; float a = 0, b = 0, c = 0; const float T2 = 2 * PI;
-        make(S_HIT, .5f, [&](float t) { float x = n(); a += (x - a) * .12f; b += (a - b) * .3f; return sinf(T2 * (95 - 60 * t) * t) * expf(-t * 13) + b * expf(-t * 11) * 3.5f + n() * expf(-t * 40) * .5f; });
+        make(S_HIT, .6f, [&](float t) { float x = n(); a += (x - a) * .12f; b += (a - b) * .3f; float s = 0; static const float M[5] = { 387, 611, 843, 1290, 1777 }; for (int k = 0; k < 5; k++) s += sinf(T2 * M[k] * t + k) * expf(-t * (14 + k * 7)); return sinf(T2 * (95 - 60 * t) * t) * expf(-t * 12) * 1.3f + b * expf(-t * 11) * 3.2f + s * .16f + n() * expf(-t * 55) * .6f; });
+        a = b = 0; make(S_BOV, .42f, [&](float t) { float x = n(); float k = .10f + .30f * expf(-t * 7); a += (x - a) * k; b += (a - b) * .10f; float fl = .72f + .28f * sinf(T2 * (34 - 30 * t) * t); return (a - b) * tmin(1.f, t * 220) * expf(-t * 8.5f) * fl; });
+        a = b = 0; make(S_POP, .22f, [&](float t) { float x = n(); a += (x - a) * .30f; return tanhf((sinf(T2 * (118 - 180 * t) * t) * expf(-t * 26) + a * 2.2f * expf(-t * 38)) * 2.2f); });
+        a = b = 0; make(S_WHOOSH, .34f, [&](float t) { float x = n(), e = expf(-powf((t - .11f) * 15, 2)); a += (x - a) * (.03f + .13f * e); b += (a - b) * .012f; return (a - b) * e; });
+        a = b = 0; make(S_KICKIN, .9f, [&](float t) { float x = n(); a += (x - a) * (.05f + .30f * expf(-t * 9)); return sinf(T2 * (38 + 46 * expf(-t * 12)) * t) * expf(-t * 5) * 1.2f + a * 1.6f * expf(-t * 7); });
         a = b = 0; make(S_CRASH, 1.9f, [&](float t) { float x = n(); a += (x - a) * .07f; b += (x - b) * .45f; float h = 0; static const float D[5] = { 0, .13f, .32f, .55f, .9f }; for (int k = 0; k < 5; k++) { float u = t - D[k]; if (u > 0) h += (a * 5 * expf(-u * 9) + sinf(T2 * (70 - k * 6) * u) * expf(-u * 10) + b * expf(-u * 22) * .8f + sinf(T2 * (310 + k * 77) * u) * expf(-u * 14) * .25f) * (1 - k * .15f); } return tanhf(h * 1.2f); });
         make(S_GLASS, .8f, [&](float t) { float s = 0; for (int k = 0; k < 9; k++) { float u = t - k * .035f; if (u > 0) s += sinf(T2 * (2600 + k * 717 % 4100) * u) * expf(-u * (18 + k * 3)); } return s + n() * expf(-t * 25); });
         make(S_UI, .045f, [&](float t) { return sinf(T2 * 1650 * t) * expf(-t * 90) + n() * expf(-t * 300) * .4f; }); make(S_OK, .22f, [&](float t) { return (sinf(T2 * 740 * t) + (t > .05f ? sinf(T2 * 1110 * t) : 0)) * expf(-t * 15) + n() * expf(-t * 160) * .5f; }); make(S_BACK, .14f, [&](float t) { return sinf(T2 * (620 - 1500 * t) * t) * expf(-t * 26); });
@@ -42,7 +54,7 @@ struct Audio {
         a = b = 0; make(I_GTR, 1.3f, [&](float t) { float f = 82.41f, x = saw(f * t) + saw(f * 1.498f * t) + saw(f * 2.004f * t); x = tanhf(x * 4.5f); a += (x - a) * .32f; b += (a - b) * .03f; return (a - b) * tmin(1.f, t * 300) * expf(-t * 2.3f); });
         a = 0; make(I_LEAD, .6f, [&](float t) { float f = 440, x = 0; for (int k = -2; k <= 2; k++) x += saw(f * (1 + k * .0045f) * t + k * .21f); a += (x - a) * (.10f + .4f * expf(-t * 12)); return a * tmin(1.f, t * 300) * expf(-t * 5); }); a = 0; make(I_PAD, 3.4f, [&](float t) { float f = 220, x = 0; for (int k = -2; k <= 2; k++) x += saw(f * (1 + k * .003f) * t + k * .37f); a += (x - a) * (.03f + .03f * t); return a * smooth(0, .5f, t) * smooth(3.4f, 1.9f, t); }); a = 0; make(I_CYM, 1.8f, [&](float t) { float x = n(); a += (x - a) * .5f; return (x - a) * expf(-t * 2.6f); }); a = 0; make(I_TOM, .4f, [&](float t) { a += (85 + 90 * expf(-t * 22)) / RATE; return sinf(T2 * a) * expf(-t * 9); });
     }
-    void note(int id, float midi, float base, float g, float dly, float pan = 0) { float k = g * musicVol; if (k < .001f) return; addLocked(id, k * (1 - pan * .6f), k * (1 + pan * .6f), base > 0 ? mtof(midi) / base : 1, dly); }
+    void note(int id, float midi, float base, float g, float dly, float pan = 0) { float k = g * musicVol * (curSong == 0 ? 1.9f : 1); if (k < .001f) return; addLocked(id, k * (1 - pan * .6f), k * (1 + pan * .6f), base > 0 ? mtof(midi) / base : 1, dly); }
     void playStep(int st, float d) {   // 16ths. song 0 menus, 1 on the road (heat 0..1 opens it up)
         int bar = st / 16, s = st % 16, sec = (bar / 8) % 6; u32 h = hash2(st, 5, 31);
         if (curSong == 0) { static const int RT[8] = { 45, 45, 41, 43, 45, 45, 48, 40 }; int rt = RT[bar % 8]; static const int ARP[8] = { 0, 7, 12, 15, 19, 15, 12, 7 }; bool mn = rt == 45 || rt == 40; if (s == 0 && bar % 2 == 0) { note(I_PAD, rt + 12, 220, .085f, d, -.3f); note(I_PAD, rt + 12 + (mn ? 3 : 4), 220, .07f, d, .3f); note(I_PAD, rt + 19, 220, .07f, d); } if (s % 2 == 0) { int q = ARP[(s / 2 + bar) % 8]; if (!mn && q == 15) q = 16; note(I_LEAD, rt + 24 + q, 440, .035f + .02f * (s % 4 == 0), d, (s % 4) * .3f - .3f); } if (bar % 16 >= 4) { if (s == 0 || s == 10) note(I_KICK, 0, 0, .28f, d); if (s == 8) note(I_SNARE, 0, 0, .10f, d); if (s % 4 == 2) note(I_HAT, 0, 0, .05f, d, .4f); if (s == 0 || s == 6 || s == 10) note(I_BASS, rt - 12, 55, .17f, d); } return; }
@@ -56,24 +68,37 @@ struct Audio {
     }
     void sequence() { if (song != curSong) { curSong = song; stepN = 0; nextT = musT + .15; } if (curSong < 0) { musT += N / (double)RATE; return; } float step = 60.0f / (curSong == 0 ? 96 : 152) / 4; double t1 = musT + N / (double)RATE; while (nextT < t1) { playStep(stepN, (float)tmax(0.0, nextT - musT)); stepN++; nextT += step; } musT = t1; }
     float engine(EngineVoice& e) {
-        e.rs += (e.rpm - e.rs) * .0012f; e.gs += (e.gain - e.gs) * .001f; float rpm = e.rs; if (e.gs < .0008f) return 0; float ld = e.load;
-        if (e.cyl == 0) { float f = rpm * .055f; e.ph += f / RATE; if (e.ph > 1) e.ph -= 1; e.tph += f * 2.51f / RATE; if (e.tph > 1) e.tph -= 1; e.cnt += f * 7.02f / RATE; if (e.cnt > 1) e.cnt -= 1; float y = sinf(2 * PI * e.ph) * .5f + sinf(2 * PI * e.tph) * .30f * (.4f + ld) + sinf(2 * PI * e.cnt) * .10f * ld + n() * .03f; return y * e.gs * (.5f + .5f * ld); }
-        int cyl = e.cyl; float f0 = rpm / 60 * cyl * .5f; e.ph += f0 / RATE; if (e.ph >= 1) { e.ph -= 1; e.cnt += 1; if (e.cnt >= cyl) e.cnt = 0; } float k = 5 + 13 * ld, amp = .72f + .56f * hashf((int)e.cnt, cyl, 99) * (cyl == 8 ? 1.1f : cyl >= 10 ? .35f : .55f); float x = (expf(-e.ph * k) * amp - 1 / k) * 1.7f + sinf(2 * PI * (e.ph + e.cnt) / cyl * 2) * .28f + n() * .07f * (.3f + ld);
-        float fc = clampf((260 + 2300 * ld + rpm * .30f) / RATE * 2 * PI, .01f, .9f); e.lp1 += (x - e.lp1) * fc; e.lp2 += (e.lp1 - e.lp2) * fc; float y = tanhf(e.lp2 * (1.6f + ld * 2.6f)); e.tph += f0 * 8.5f / RATE; if (e.tph > 1) e.tph -= 1; y += sinf(2 * PI * e.tph) * .035f * ld * tmin(1.0f, rpm / 5000) + e.nitro * n() * .12f; return y * e.gs; }
+        e.rs += (e.rpm * e.dop - e.rs) * .0011f; e.gs += (e.gain - e.gs) * .0010f; e.ls += (e.load - e.ls) * .0016f; e.ps += (e.pan - e.ps) * .0006f; e.ns += (e.nitro - e.ns) * .0008f; float rpm = tmax(e.rs, 60.0f), ld = e.ls; if (e.gs < .0006f) { e.exc = e.hit = 0; return 0; } const float T2 = 2 * PI;
+        if (e.cyl == 0) {   // motor orders with a slow beat between them, inverter whistle, gear mesh
+            float f = rpm * .0215f; e.ph += f / RATE; if (e.ph >= 1) { e.ph -= 1; if (++e.cnt >= 60) e.cnt = 0; } float q = e.ph + e.cnt; e.wph += f * 11.03f / RATE; if (e.wph >= 1) e.wph -= 1; e.gph += f * 4.02f / RATE; if (e.gph >= 1) e.gph -= 1; float br = clampf(rpm / 9000, 0, 1);
+            float y = sinf(T2 * q) * .55f + sinf(T2 * q * 2) * .30f + sinf(T2 * q * 6 / 5) * .16f + sinf(T2 * e.gph + sinf(T2 * q) * .8f * ld) * (.16f + .26f * ld) * br + sinf(T2 * e.wph + sinf(T2 * q * 2) * .5f) * (.03f + .07f * ld) * br; y += e.a.band(n(), hz(500 + rpm * .10f), 1.2f) * (.10f + .14f * ld) * br; return tanhf(y * (.7f + .8f * ld)) * e.gs * (.45f + .55f * ld); }
+        int cyl = e.cyl; float f0 = rpm / 60 * cyl * .5f, rv = clampf(rpm / 7500, 0, 1.2f); e.ph += f0 / RATE; if (e.ph >= 1) { e.ph -= floorf(e.ph); if (++e.cnt >= cyl) e.cnt = 0;   // the next cylinder fires. A V8's uneven banks are its burble
+            static const float V8[8] = { 1.0f, .58f, .88f, .70f, 1.05f, .52f, .74f, .92f }; float amp = cyl == 8 ? V8[e.cnt & 7] : 1 + (hashf(e.cnt, cyl, 99) - .5f) * (cyl >= 10 ? .16f : .34f); e.hit = amp * (.55f + .45f * ld) * (.94f + .12f * rnd01(r)); if (ld < .30f && rpm > 3800 && rnd01(r) < 7.0f / f0) e.pop = 1; }
+        e.hit *= 1 - tmin(.9f, f0 * (3.4f - 1.1f * ld) / RATE); e.exc += (e.hit - e.exc) * (.16f + .34f * ld); e.pop *= .9975f; float ns = n(), x = e.exc * (1 + ns * (.16f + .34f * ld)) + e.pop * ns * 1.1f; e.dc += (x - e.dc) * .006f; x -= e.dc;
+        int D = cyl == 4 ? 137 : cyl == 6 ? 171 : cyl == 8 ? 263 : 103; float back = e.dl[(e.di + 512 - D) & 511]; e.lp1 += (back - e.lp1) * .42f; x -= e.lp1 * .58f; e.dl[e.di] = x; e.di = (e.di + 1) & 511;
+        float b1 = cyl == 4 ? 210.f : cyl == 6 ? 165.f : cyl == 8 ? 98.f : 235.f, b2 = cyl == 4 ? 860.f : cyl == 6 ? 640.f : cyl == 8 ? 430.f : 1180.f; float y = x * .55f + e.a.band(x, hz(b1), .55f) * .60f + e.b.band(x, hz(b2 * (.85f + .35f * rv)), .60f) * (.25f + .65f * ld);
+        float fc = clampf((850 + 3400 * ld * ld + 1900 * rv * (.25f + .75f * ld)) / RATE * T2, .01f, .62f); e.lp2 += (y - e.lp2) * fc; y = tanhf(e.lp2 * (2.5f + 1.1f * ld)); e.lp3 += (y - e.lp3) * .42f; y = e.lp3; y += e.c.band(ns, hz(900 + 1500 * rv), .5f) * e.exc * .55f * ld * rv;   // intake rasp
+        e.spool += ((cyl <= 6 ? ld * rv : 0) - e.spool) * .00006f; e.wph += (2600 + 5200 * e.spool) * e.dop / RATE; if (e.wph >= 1) e.wph -= 1; e.gph += rpm * .305f / RATE; if (e.gph >= 1) e.gph -= 1; y += sinf(T2 * e.wph) * .030f * e.spool + sinf(T2 * e.gph) * .022f * rv * (.4f + .6f * ld);
+        y += e.d.band(ns, hz(700 + 500 * e.ns), .7f) * e.ns * .20f; return y * e.gs; }
     void mixInto(short* o) {
         static float m[N * 2]; EnterCriticalSection(&cs); sequence(); LeaveCriticalSection(&cs);
-        for (int i = 0; i < N; i++) { float L = 0, R = 0; for (int k = 0; k < 4; k++) { float e = engine(eng[k]), p = eng[k].pan; L += e * (1 - p * .7f); R += e * (1 + p * .7f); }
-            float x = n(); sk += (skidK - sk) * .002f; wk += (windK - wk) * .001f; rk += (rumbleK - rk) * .002f; sgk += (sirenK - sgk) * .001f; nz1 += (x - nz1) * .25f; nz2 += (nz1 - nz2) * .25f; sq += 2 * PI * (820 + 160 * sinf(nz1 * 3)) / RATE; if (sq > 2 * PI) sq -= 2 * PI; float skid = ((nz1 - nz2) * 2.2f + sinf(sq) * .30f) * sk; wl1 += (x - wl1) * .025f; wl2 += (wl1 - wl2) * .05f; rb1 += (x - rb1) * .012f; rb2 += (rb1 - rb2) * .04f; float bed = skid + wl2 * 5 * wk + rb2 * 14 * rk; rn1 += (x - rn1) * .5f; bed += (x - rn1) * .06f * rainK;
-            float sir = 0; if (sgk > .001f) { sirLfo += sirenRate / RATE; if (sirLfo > 1) sirLfo -= 1; float tri = sirLfo < .5f ? sirLfo * 2 : 2 - sirLfo * 2; sirPh += (640 + 720 * tri) / RATE; if (sirPh > 1) sirPh -= 1; sirLp += ((sirPh < .5f ? 1.f : -1.f) - sirLp) * .16f; sir = sirLp * .15f * sgk; } if (heliK > .01f) { hph += 11.5f / RATE; if (hph > 1) hph -= 1; bed += (expf(-hph * 9) * sinf(hph * 60) * .5f + wl1 * expf(-hph * 5) * 4) * heliK; }
-            m[i * 2] = L + bed + sir * (1 - sirenPan * .7f); m[i * 2 + 1] = R + bed + sir * (1 + sirenPan * .7f); }
+        for (int i = 0; i < N; i++) { float L = 0, R = 0; for (int k = 0; k < 4; k++) { float e = engine(eng[k]), p = eng[k].ps; L += e * (1 - p * .7f); R += e * (1 + p * .7f); }
+            float x = n(), x2 = n(); sk += (skidK - sk) * .0012f; wk += (windK - wk) * .0005f; rk += (rumbleK - rk) * .002f; sgk += (sirenK - sgk) * .001f; rok += (roadK - rok) * .0005f; vk += (verbK - vk) * .0002f; nk += (nosK - nk) * .0010f; hk += (heliK - hk) * .0005f; wander += (x - wander) * .0007f; gust += (x2 - gust) * .00008f;
+            float bed = 0; if (sk > .0005f) { float w = 1 + wander * 5.5f, q = .035f + .03f * (1 - clampf(sk * 3, 0, 1)); bed += (sq1.band(x, hz(760 * w), q) * .16f + sq2.band(x, hz(1085 * w), q) * .11f + sq3.band(x, hz(1610 * w), .10f) * .07f + (x - wander) * .035f) * sk * 2.6f; }   // rubber: three squeals that wander together, over a hiss
+            wl1 += (x - wl1) * .025f; rb1 += (x - rb1) * .012f; rb2 += (rb1 - rb2) * .04f; bed += rb2 * 14 * rk; rn1 += (x - rn1) * .5f; bed += (x - rn1) * .06f * rainK; if (nk > .001f) bed += nsf.band(x, hz(520 + 900 * nk), .8f) * nk * .30f;
+            float wf = hz((260 + 900 * wk) * (1 + gust * 14)), wg = wk * (1 + gust * 9) * .95f, rf = hz(90 + 170 * rok), wL = wdL.band(x, wf, 1.1f) * wg + rdL.band(x, rf, .8f) * rok * .75f, wR = wdR.band(x2, wf * 1.06f, 1.1f) * wg + rdR.band(x2, rf, .8f) * rok * .75f;   // wind and road, a different noise in each ear
+            float sir = 0; if (sgk > .001f) { sirLfo += sirenRate / RATE; if (sirLfo > 1) sirLfo -= 1; float tri = sirLfo < .5f ? sirLfo * 2 : 2 - sirLfo * 2; sirPh += (640 + 720 * tri) / RATE; if (sirPh > 1) sirPh -= 1; sirLp += ((sirPh < .5f ? 1.f : -1.f) - sirLp) * .16f; sir = sirLp * .15f * sgk; } if (hk > .002f) { hph += 11.5f / RATE; if (hph > 1) hph -= 1; bed += (expf(-hph * 9) * sinf(hph * 60) * .5f + wl1 * expf(-hph * 5) * 4) * hk * tmin(1.0f, hph * 60); }
+            L += bed + wL + sir * (1 - sirenPan * .7f); R += bed + wR + sir * (1 + sirenPan * .7f);
+            { static const int DL[VC] = { 1423, 1777, 2131, 1511, 1879, 2293 }; float in = (L + R) * .5f, o2[2] = { 0, 0 }; for (int k = 0; k < VC; k++) { float d = vb[k][vi[k]]; vlp[k] += (d - vlp[k]) * .35f; vb[k][vi[k]] = in + vlp[k] * .80f; if (++vi[k] >= DL[k]) vi[k] = 0; o2[k / 3] += d; } L += o2[0] * vk; R += o2[1] * vk; }
+            m[i * 2] = L; m[i * 2 + 1] = R; }
         EnterCriticalSection(&cs); for (size_t v = 0; v < voices.size();) { Voice& vo = voices[v]; const std::vector<float>& s = *vo.s; bool dead = false; for (int i = 0; i < N; i++) { if (vo.delay > 0) { vo.delay--; continue; } size_t ip = (size_t)vo.pos; if (ip + 1 >= s.size()) { dead = true; break; } float fr = (float)(vo.pos - ip), x = s[ip] + (s[ip + 1] - s[ip]) * fr; m[i * 2] += x * vo.l; m[i * 2 + 1] += x * vo.r; vo.pos += vo.rate; } if (dead) { voices[v] = voices.back(); voices.pop_back(); } else v++; } LeaveCriticalSection(&cs);
         for (int i = 0; i < N * 2; i++) { dk += (duck - dk) * .0002f; float y = m[i] * volume * dk; o[i] = (short)(tanhf(y * .95f) * 31000); }
     }
     static DWORD WINAPI thread(LPVOID p) { ((Audio*)p)->run(); return 0; }
     void run() { while (!quit) { WaitForSingleObject(ev, 50); for (int i = 0; i < BUFS && !quit; i++) if (hdr[i].dwFlags & WHDR_DONE) { mixInto(buf[i]); hdr[i].dwFlags &= ~WHDR_DONE; waveOutWrite(dev, &hdr[i], sizeof(WAVEHDR)); } } }
-    void reset() { memset(eng, 0, sizeof eng); for (auto& e : eng) e.cyl = 4; skidK = windK = rumbleK = sirenK = sirenPan = heliK = rainK = 0; sirenRate = .5f; }
+    void reset() { memset(eng, 0, sizeof eng); for (auto& e : eng) { e.cyl = 4; e.dop = 1; e.id = -1; } roadK = nosK = 0; verbK = .012f; skidK = windK = rumbleK = sirenK = sirenPan = heliK = rainK = 0; sirenRate = .5f; }
     void init(float vol, float mus) {
-        volume = vol; musicVol = mus; quit = false; song = 0; curSong = -2; heat = 0; duck = dk = 1; reset(); sirPh = sirLfo = sirLp = hph = 0; nz1 = nz2 = sq = wl1 = wl2 = rb1 = rb2 = rn1 = sk = wk = rk = sgk = 0; musT = 0; nextT = .1; stepN = 0; InitializeCriticalSection(&cs); synth(); WAVEFORMATEX f = {}; f.wFormatTag = WAVE_FORMAT_PCM; f.nChannels = 2; f.nSamplesPerSec = RATE; f.wBitsPerSample = 16; f.nBlockAlign = 4; f.nAvgBytesPerSec = RATE * 4;
+        volume = vol; musicVol = mus; song = 0; zero(); InitializeCriticalSection(&cs); synth(); WAVEFORMATEX f = {}; f.wFormatTag = WAVE_FORMAT_PCM; f.nChannels = 2; f.nSamplesPerSec = RATE; f.wBitsPerSample = 16; f.nBlockAlign = 4; f.nAvgBytesPerSec = RATE * 4;
         ev = CreateEventA(0, FALSE, FALSE, 0); if (waveOutOpen(&dev, WAVE_MAPPER, &f, (DWORD_PTR)ev, 0, CALLBACK_EVENT) != MMSYSERR_NOERROR) { LOG("audio: no output device, running silent"); return; }
         memset(hdr, 0, sizeof hdr); for (int i = 0; i < BUFS; i++) { hdr[i].lpData = (LPSTR)buf[i]; hdr[i].dwBufferLength = N * 4; memset(buf[i], 0, sizeof buf[i]); waveOutPrepareHeader(dev, &hdr[i], sizeof(WAVEHDR)); waveOutWrite(dev, &hdr[i], sizeof(WAVEHDR)); } ok = true; th = CreateThread(0, 0, thread, this, 0, 0); SetThreadPriority(th, THREAD_PRIORITY_TIME_CRITICAL); }
     void shutdown() { if (!ok) return; quit = true; SetEvent(ev); WaitForSingleObject(th, 1000); waveOutReset(dev); for (int i = 0; i < BUFS; i++) waveOutUnprepareHeader(dev, &hdr[i], sizeof(WAVEHDR)); waveOutClose(dev); ok = false; }
@@ -81,5 +106,6 @@ struct Audio {
     float measure(float secs, float& peak) { double s = 0; size_t k = 0; peak = 0; short o[N * 2]; for (int b = 0; b < (int)(secs * 100); b++) { mixInto(o); for (short v : o) { float x = v / 32767.0f; s += x * x; peak = tmax(peak, fabsf(x)); k++; } } return (float)sqrt(s / k); }
     void addLocked(int id, float l, float rr, float rate, float delay) { Voice v; v.s = &snd[id]; v.pos = 0; v.rate = rate; v.l = l; v.r = rr; v.delay = (int)(delay * RATE); if (voices.size() < 90) voices.push_back(v); }
     void ui(int id, float g, float rate = 1) { if (!ok) return; EnterCriticalSection(&cs); addLocked(id, g, g, rate, 0); LeaveCriticalSection(&cs); }
+    void side(int id, float g, float pan, float rate) { if (!ok) return; EnterCriticalSection(&cs); addLocked(id, g * (1 - pan), g * (1 + pan), rate, 0); LeaveCriticalSection(&cs); }
     void at(int id, vec3 rel, vec3 right, float gain, float rate = 1) { if (!ok) return; float d = len(rel), g = gain * 14 / (14 + d); if (g < .01f) return; float pan = d > .5f ? clampf(dot(rel, right) / d, -1, 1) * .6f : 0; EnterCriticalSection(&cs); addLocked(id, g * (1 - pan), g * (1 + pan), rate, 0); LeaveCriticalSection(&cs); }
 };

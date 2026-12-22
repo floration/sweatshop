@@ -17,7 +17,7 @@
 
 struct Vtx { float x, y, z; i8 nx, ny, nz, ao; u8 r, g, b, m; float u, v; };
 struct Inst { float x, y, z, yaw, s, sy, wind, seed; u8 r, g, b, a; };
-struct CarVtx { float x, y, z; i8 nx, ny, nz, m; short f[8]; };
+struct CarVtx { float x, y, z; short nx, ny, nz, m; short f[8]; };
 struct FxV { float x, y, z; u8 r, g, b, a; float u, v, kind, add; };
 struct UiV { float x, y, u, v; u8 r, g, b, a; };
 struct Light { vec3 pos; float radius; vec3 col; };
@@ -139,7 +139,7 @@ struct Renderer {
         VkVertexInputBindingDescription bd[2] = { { 0, 0, VK_VERTEX_INPUT_RATE_VERTEX }, { 1, sizeof(Inst), VK_VERTEX_INPUT_RATE_INSTANCE } }; std::vector<VkVertexInputAttributeDescription> at; int nb = 1;
         const VkFormat F3 = VK_FORMAT_R32G32B32_SFLOAT, F4 = VK_FORMAT_R32G32B32A32_SFLOAT, F2 = VK_FORMAT_R32G32_SFLOAT, S8 = VK_FORMAT_R8G8B8A8_SNORM, S16 = VK_FORMAT_R16G16B16A16_SNORM; auto add = [&](u32 l, u32 b, VkFormat f, u32 o) { VkVertexInputAttributeDescription a = { l, b, f, o }; at.push_back(a); };
         if (layout == VL_WORLD) { bd[0].stride = sizeof(Vtx); nb = 2; add(0, 0, F3, 0); add(1, 0, S8, 12); add(2, 0, CF, 16); add(3, 0, F2, 20); add(4, 1, F4, 0); add(5, 1, F4, 16); add(6, 1, CF, 32); }
-        if (layout == VL_CAR) { bd[0].stride = sizeof(CarVtx); add(0, 0, F3, 0); add(1, 0, S8, 12); add(2, 0, S16, 16); add(3, 0, S16, 24); }
+        if (layout == VL_CAR) { bd[0].stride = sizeof(CarVtx); add(0, 0, F3, 0); add(1, 0, S16, 12); add(2, 0, S16, 20); add(3, 0, S16, 28); }
         if (layout == VL_FX) { bd[0].stride = sizeof(FxV); add(0, 0, F3, 0); add(1, 0, CF, 12); add(2, 0, F4, 16); }
         if (layout == VL_UI) { bd[0].stride = sizeof(UiV); add(0, 0, F2, 0); add(1, 0, F2, 8); add(2, 0, CF, 16); }
         VkPipelineVertexInputStateCreateInfo vi = { VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO }; if (at.size()) { vi.vertexBindingDescriptionCount = nb; vi.pVertexBindingDescriptions = bd; vi.vertexAttributeDescriptionCount = (u32)at.size(); vi.pVertexAttributeDescriptions = at.data(); }
