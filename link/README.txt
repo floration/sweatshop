@@ -22,6 +22,8 @@ ITEMS
                  behind you. Two tiles is too far.
     HOP SHOES    press. Jumps 1.5 tiles the way you hold (or face), over holes and water and up or down
                  ledges one tile high. Nothing can hit you in the air.
+                 Come down inside something solid (a rock, a wall, a person) and you bounce back the way you
+                 came. Come down over a hole, from the jump or the bounce, and you fall in; in water you swim.
 
 THE DEV MAP
   The game starts on the dev map for now: one test room for every item in the bag, side by side.

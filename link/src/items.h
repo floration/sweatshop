@@ -64,20 +64,30 @@ static void drawPlanks(int ox, int oy) {
 }
 
 // ---- the jump ----
-// where it ends is settled at takeoff: the full length; a little more if that would be on a ledge; less if something is in the way
+// can you stand k px along the jump? Asked from the takeoff spot, so someone in the way there counts
+static bool airFits(int k, int who = WHO_PLAYER) {
+    Player& p = G.p; int x = p.x, y = p.y; p.x = p.airX; p.y = p.airY; bool ok = playerFits(G.R, p.airX + p.airDx * k, p.airY + p.airDy * k, true, who); p.x = x; p.y = y; return ok;
+}
+// always the full length, over anything; only the edge of the room cuts it short. Coming down on the rim of a ledge
+// carries you a little further, onto it. What you land in decides the rest: see airTick
 static void startJump(int ix, int iy) {
     Player& p = G.p; const Settings& S = P.set; if (!ix && !iy) { ix = DX[p.dir]; iy = DY[p.dir]; }
-    auto reach = [&](int dx, int dy) { float one = dx && dy ? .7071f : 1; int lim = (int)roundf((S.jumpDist + 12) * one), n = 0; while (n < lim && playerFits(G.R, p.x + dx * (n + 1), p.y + dy * (n + 1), true, WHO_AIR)) n++; return n; };
-    int n = reach(ix, iy);
-    if (ix && iy && n < 8) { int nx = reach(ix, 0), ny = reach(0, iy); if (nx >= ny) { n = nx; iy = 0; } else { n = ny; ix = 0; } }   // along a wall instead of into it
-    int full = (int)roundf(S.jumpDist * (ix && iy ? .7071f : 1)), far_ = n; auto lands = [&](int k) { return playerFits(G.R, p.x + ix * k, p.y + iy * k); };
-    n = tmin(n, full); int k = n; while (k <= far_ && !lands(k)) k++; if (k <= far_) n = k; else while (n > 0 && !lands(n)) n--;
+    float one = ix && iy ? .7071f : 1; int w = (int)S.boxW, h = (int)S.boxH, full = (int)roundf(S.jumpDist * one), lim = (int)roundf((S.jumpDist + 12) * one), n = 0;
+    auto inside = [&](int k) { int x = p.x + ix * k - w / 2, y = p.y + iy * k; return x >= 0 && x + w <= G.R.w * 8 && y - h >= 0 && y <= G.R.h * 8; };
+    while (n < full && inside(n + 1)) n++;
+    p.airX = p.x; p.airY = p.y; p.airDx = ix; p.airDy = iy; p.bounce = false;
+    if (!airFits(n)) { int k = n; while (k <= lim && inside(k) && airFits(k, WHO_AIR) && !airFits(k)) k++; if (k <= lim && inside(k) && airFits(k)) n = k; }
     if (!((DX[p.dir] && DX[p.dir] == ix) || (DY[p.dir] && DY[p.dir] == iy))) p.dir = iy > 0 ? DIR_S : iy < 0 ? DIR_N : ix > 0 ? DIR_E : DIR_W;
-    p.air = 1; p.airLen = tmax(1, (int)S.jumpTime * tmax(n, full) / tmax(1, full)); p.airN = n; p.airX = p.x; p.airY = p.y; p.airDx = ix; p.airDy = iy; p.dash = p.charge = p.swing = p.ledge = 0; p.moving = false; p.lastIn = -1; sfx(SFX_HOP);
+    p.air = 1; p.airLen = tmax(1, (int)S.jumpTime * tmax(n, full) / tmax(1, full)); p.airN = n; p.dash = p.charge = p.swing = p.ledge = 0; p.moving = false; p.lastIn = -1; sfx(SFX_HOP);
 }
 static void airTick() {
-    Player& p = G.p; float t = tmin(1.f, p.air / (float)p.airLen); int n = (int)roundf(p.airN * t); p.x = p.airX + p.airDx * n; p.y = p.airY + p.airDy * n; p.z = sinf(t * 3.14159f) * P.set.jumpHigh;
-    if (++p.air > p.airLen) { p.air = 0; p.z = 0; }
+    Player& p = G.p; float t = tmin(1.f, p.air / (float)p.airLen); int n = (int)roundf(p.airN * t); p.x = p.airX + p.airDx * n; p.y = p.airY + p.airDy * n; p.z = sinf(t * 3.14159f) * P.set.jumpHigh * (p.bounce ? .5f : 1);
+    if (++p.air <= p.airLen) return;
+    p.air = 0; p.z = 0; if (p.bounce) { p.bounce = false; return; }   // on the ground: holes, water and ice take over from here
+    // inside something solid: bounce back the way you came to the first spot with room, 8 px at least
+    int m = p.airN; if (airFits(m)) return;
+    while (m > 0 && !airFits(m)) m--; m = tmax(0, tmin(m, p.airN - 8)); while (m > 0 && !airFits(m)) m--;
+    p.airX = p.x; p.airY = p.y; p.airDx = -p.airDx; p.airDy = -p.airDy; p.airN -= m; p.airLen = tmax(8, p.airN * 2 / 3); p.air = 1; p.bounce = true; sfx(SFX_BONK);
 }
 
 // a press on slot i; true when it used the step up

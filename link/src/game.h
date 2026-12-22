@@ -15,7 +15,7 @@ struct Player {
     int hp = 12, inv = 0, kb = 0, kdx = 0, kdy = 0, swing = 0, anim = 0, ruby = 0; bool moving = false, swim = false;
     int charge = 0, dash = 0, bonk = 0, ledge = 0, hop = 0, hopLen = 0, hopDir = 0; float z = 0;
     int safeX = 128, safeY = 100;   // where falling in a hole puts you back
-    int air = 0, airLen = 1, airN = 0, airX = 0, airY = 0, airDx = 0, airDy = 0, buf[3] = {};   // a jump: airN px from airX, airY; buf: slot presses waiting for a landing
+    int air = 0, airLen = 1, airN = 0, airX = 0, airY = 0, airDx = 0, airDy = 0, buf[3] = {}; bool bounce = false;   // a jump: airN px from airX, airY; buf: slot presses waiting for a landing
     std::vector<int> hits;
 };
 struct Plank { int a, b, at, from, t; bool ns, on; };   // lies over the pit pixels a..b; from: the end it slides out of
