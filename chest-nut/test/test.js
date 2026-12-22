@@ -66,11 +66,11 @@ ready.then(async ok => {
     }
     document.body.append(d);
   }
-  if (/^items/.test(scene)) {                           // items: everything from the top; items2 to 9: some groups in full
+  if (/^items/.test(scene)) {                           // items: everything from the top; items2 to 10: some groups in full
     devGo('items'); toggleDev(true); pickPage.querySelector('[data-pick]').click();
     const wait = setInterval(() => { for (let i = 0; i < 1.5e7; i++) busy = (busy * 31 + i) | 0; }, 10);
     await Promise.all([...pickPage.querySelectorAll('img')].map(i => i.decode())); clearInterval(wait);
-    const some = { items2: 'dagger sword bigsword', items3: 'ring amulet belt mat', items4: 'helmet shoes', items5: 'smallshield largeshield', items6: 'food spice dust organic', items7: 'ingot scrap mech craft', items8: 'body monster', items9: 'leather metal robe' }[scene];
+    const some = { items2: 'dagger sword bigsword', items3: 'ring amulet belt mat', items4: 'helmet shoes', items5: 'smallshield largeshield', items6: 'food spice dust organic', items7: 'ingot scrap mech craft', items8: 'body monster', items9: 'leather metal robe', items10: 'gem jewel card scroll book' }[scene];
     if (some) { devEl.style.cssText = 'top:0;left:0;width:1000px;max-height:none'; for (const e of pickPage.querySelectorAll('[data-group]')) e.hidden = !some.split(' ').includes(e.dataset.group); }
   }
   if (scene === 'gear') {

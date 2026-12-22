@@ -61,6 +61,8 @@ ART, FONT AND COLORS
   materials in ten kinds: food, spices, dust and organic things are in
   tools\pantry.py, metals, scrap, mechanical parts and craft goods in
   tools\junk.py, body and monster parts in tools\guts.py ("-- wear_food" ...).
+  More gems, jewels, playing cards (face down), scrolls and books are in
+  tools\library.py ("-- wear_gem wear_jewel wear_card wear_scroll wear_book").
   Click the good ones, then "Copy my picks" (src\picks.js).
   Drop a .ttf, .otf or .zip on the page to try another font until you reload, or
   run "build.bat fonts" to put every font from uploads\ in that list.
