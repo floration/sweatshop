@@ -52,6 +52,15 @@ THE WORKING FLEET (src/vehicles.h)
   - Traffic depends on where you are: 18 wheelers mostly on the motorways, cabs and city buses in town, vans, trucks
     and bikes anywhere. Rival racers still drive the eight racers.
 
+CLEAN PICTURE (both graphics modes)
+  Depth       The depth buffer runs backwards (1 near, 0 far), which keeps it exact out to the horizon, and every kind of
+              road surface has a level of its own, 6 mm apart, so overlapping ones never flicker through each other. The self
+              test shoots rays at every chunk it builds and fails if two surfaces lie in the same place.
+  Patterns    Siding, bricks, windows, roof tiles and grain are averaged over the area a pixel covers (pulse, gone and grain
+              in shaders/world.frag), so they fade to their mean color far away instead of making moire.
+  Edges       The scene is drawn with 4 samples a pixel (MSAA) where the graphics card supports it.
+  Shadows     A 4096 map read through a smooth 3x3 filter, from a point just off the surface, so nothing shadows itself.
+
 NORMAL GRAPHICS
   SETTINGS > GRAPHICS switches between RETRO (the default: everything in the next four sections) and NORMAL. NORMAL
   draws at the window's full resolution in true colours, lit per pixel, with smoothed edges (FXAA in place of the RDP

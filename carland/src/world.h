@@ -239,7 +239,7 @@ static void streetLamp(MB& mb, float x, float y, float z, float dirx, float dirz
     C3 pole = col3(0.3f, 0.31f, 0.33f);
     mb.prism(V(x, y, z), 7.5f, 0.12f, 0.09f, 5, pole, 12, false);
     vec3 a = V(x, y + 7.4f, z), b = V(x + dirx * 1.8f, y + 7.6f, z + dirz * 1.8f);
-    mb.box((a.x + b.x) * 0.5f, (a.z + b.z) * 0.5f, y + 7.35f, y + 7.5f, fabsf(dirx) * 0.9f + 0.06f, fabsf(dirz) * 0.9f + 0.06f, 0, pole, 12, pole, 12);
+    mb.box((a.x + b.x) * 0.5f, (a.z + b.z) * 0.5f, y + 7.38f, y + 7.5f, fabsf(dirx) * 0.9f + 0.06f, fabsf(dirz) * 0.9f + 0.06f, 0, pole, 12, pole, 12);
     mb.box(b.x, b.z, y + 7.2f, y + 7.38f, 0.35f, 0.35f, 0, col3(1.0f, 0.82f, 0.55f), 18, pole, 12);
     if (cc) { Circ c = { x, z, 0.2f }; cc->push_back(c); }
     if (lamps) { Lamp l = { b.x, y + 7.0f, b.z, 0 }; lamps->push_back(l); }
@@ -428,12 +428,12 @@ static void buildChunk(ChunkData& cd) {
     }
     // the grid is too coarse to follow every bend and crest, so wherever its triangles would show through a road they're let down
     // just enough. Every drop is measured from the ground as it was, so two chunks always agree along the edge between them
-    if (fine) { std::vector<float> drop(G * G, 0.0f);
+    { std::vector<float> drop(G * G, 0.0f); const float every = fine ? 1.0f : 4.0f, spare = fine ? 0.0f : 0.15f;   // distant roads are drawn 0.3 m up, so the ground there may come half that far
         for (const RSeg& s : segs) { if (tmax(s.ax, s.bx) < -step - s.hw || tmin(s.ax, s.bx) > CHUNK + step + s.hw || tmax(s.az, s.bz) < -step - s.hw || tmin(s.az, s.bz) > CHUNK + step + s.hw) continue; if (isRaised(s.kind) && fabsf(s.ay - s.ta) + fabsf(s.by - s.tb) > 0.1f) continue;
-            float dx = s.bx - s.ax, dz = s.bz - s.az, L = sqrtf(dx * dx + dz * dz); if (L < 0.01f) continue; int nl = (int)ceilf(L), nw = (int)ceilf(s.hw * 2); float cw = s.hw - roadEdgeW(s.kind) + 0.2f;
+            float dx = s.bx - s.ax, dz = s.bz - s.az, L = sqrtf(dx * dx + dz * dz); if (L < 0.01f) continue; int nl = (int)ceilf(L / every), nw = (int)ceilf(s.hw * 2 / every); float cw = s.hw - roadEdgeW(s.kind) + 0.2f;
             for (int a = 0; a <= nl; a++) for (int b = 0; b <= nw; b++) { float t = a / (float)nl, o = -s.hw + 2 * s.hw * b / nw, fi = (s.ax + dx * t - dz / L * o) / step + 1, fj = (s.az + dz * t + dx / L * o) / step + 1; int i = (int)floorf(fi), j = (int)floorf(fj); if (i < 0 || j < 0 || i > G - 2 || j > G - 2) continue;
                 float fx = fi - i, fz = fj - j; int k0 = j * G + i, k1 = (j + 1) * G + i + 1, k2 = fx > fz ? k0 + 1 : k0 + G; float g = fx > fz ? hh[k0] + (hh[k2] - hh[k0]) * fx + (hh[k1] - hh[k2]) * fz : hh[k0] + (hh[k1] - hh[k2]) * fx + (hh[k2] - hh[k0]) * fz;
-                float over = g - (lerpf(s.ay, s.by, t) + o * lerpf(s.ca, s.cb, t) - (fabsf(o) < cw ? 0.03f : 0.0f)); if (over <= 0) continue; drop[k0] = tmax(drop[k0], over); drop[k1] = tmax(drop[k1], over); drop[k2] = tmax(drop[k2], over); } }
+                float over = g - (lerpf(s.ay, s.by, t) + o * lerpf(s.ca, s.cb, t) - (fabsf(o) < cw ? 0.03f : 0.0f) + spare); if (over <= 0) continue; drop[k0] = tmax(drop[k0], over); drop[k1] = tmax(drop[k1], over); drop[k2] = tmax(drop[k2], over); } }
         for (int k = 0; k < G * G; k++) hh[k] -= drop[k]; }
     MB mb; mb.v = &cd.verts;
     auto P = [&](int i, int j) { return V((i - 1) * step, hh[j * G + i], (j - 1) * step); };
@@ -467,6 +467,8 @@ static void buildChunk(ChunkData& cd) {
         bool street = hasPavement(r.kind), raised = isRaised(r.kind); float hw = r.hw, edge = roadEdgeW(r.kind);
         C3 asph = raised ? col3(0.2f, 0.2f, 0.21f) : col3(0.24f, 0.24f, 0.25f), sh = r.kind == RD_LANE ? col3(0.33f, 0.47f, 0.2f) : street ? col3(0.62f, 0.61f, 0.58f) : raised ? col3(0.3f, 0.3f, 0.3f) : col3(0.4f, 0.38f, 0.34f);
         u8 shm = r.kind == RD_LANE ? 1 : 5;
+        // where two kinds of road overlap, each kind's surface has a level of its own (6 mm apart), so one always covers the other cleanly
+        const float asphY = (raised ? 0.054f : 0.06f) + lift, edgeY = (r.kind == RD_LANE ? 0.028f : raised ? 0.034f : street ? 0.046f : 0.04f) + lift;
         float total = sAcc[n - 1]; std::vector<u32> cross;
         // a point beside the road: off metres to its +90 degree side of the way from point i to the next, up metres above it
         auto on = [&](size_t i, float t, float off, float up) { vec3 p = lp[i] + (lp[i + 1] - lp[i]) * t + (side[i] + (side[i + 1] - side[i]) * t) * off; p.y += up + (r.tilt.empty() ? 0.0f : lerpf(r.tilt[i], r.tilt[i + 1], t) * off); return p; };
@@ -477,10 +479,10 @@ static void buildChunk(ChunkData& cd) {
             // where the tilt changes along a piece the surface is twisted: split it finely enough that its flat triangles never rise over the paint
             float twist = r.tilt.empty() ? 0.0f : fabsf(r.tilt[i + 1] - r.tilt[i]) * w0; int na = !fine || twist < 0.01f ? 1 : 4, nl = na == 1 ? 1 : tmin(8, 1 + (int)(twist / na * 0.5f / 0.006f));
             for (int u = 0; u < na; u++) for (int v = 0; v < nl; v++) { float o0 = -w0 + 2 * w0 * u / na, o1 = -w0 + 2 * w0 * (u + 1) / na, t0 = v / (float)nl, t1 = (v + 1) / (float)nl;
-                mb.quadN(on(i, t0, o0, 0.06f + lift), on(i, t1, o0, 0.06f + lift), on(i, t1, o1, 0.06f + lift), on(i, t0, o1, 0.06f + lift), V(0, 1, 0), asph, 3); }
+                mb.quadN(on(i, t0, o0, asphY), on(i, t1, o0, asphY), on(i, t1, o1, asphY), on(i, t0, o1, asphY), V(0, 1, 0), asph, 3); }
             // the pavement or shoulder stops at the kerb of any street that comes through it
             cross.clear(); for (size_t k = 0; k < segs.size(); k++) { const RSeg& s = segs[k]; if (segOf[k] == &r || (raised && isRaised(s.kind))) continue; float m = hw + s.hw; if (tmin(s.ax, s.bx) - m < tmax(a.x, b.x) && tmax(s.ax, s.bx) + m > tmin(a.x, b.x) && tmin(s.az, s.bz) - m < tmax(a.z, b.z) && tmax(s.az, s.bz) + m > tmin(a.z, b.z) && fabsf(s.ay - lp[i].y) < 2.5f) cross.push_back((u32)k); }
-            for (int k = -1; k <= 1; k += 2) { float f = (float)k; auto strip = [&](float t0, float t1) { mb.quadN(on(i, t0, f * w0, 0.04f + lift), on(i, t1, f * w0, 0.04f + lift), on(i, t1, f * hw, 0.04f + lift), on(i, t0, f * hw, 0.04f + lift), V(0, 1, 0), sh, shm); };
+            for (int k = -1; k <= 1; k += 2) { float f = (float)k; auto strip = [&](float t0, float t1) { mb.quadN(on(i, t0, f * w0, edgeY), on(i, t1, f * w0, edgeY), on(i, t1, f * hw, edgeY), on(i, t0, f * hw, edgeY), V(0, 1, 0), sh, shm); };
                 auto open = [&](float t) { vec3 p = on(i, t, f * (hw - edge * 0.5f), 0); for (u32 q : cross) { const RSeg& s = segs[q]; float dx = s.bx - s.ax, dz = s.bz - s.az, l = tmax(sqrtf(dx * dx + dz * dz), 0.01f), u = ((p.x - s.ax) * dx + (p.z - s.az) * dz) / l; if (u >= 0 && u <= l && fabsf((p.x - s.ax) * dz - (p.z - s.az) * dx) / l < s.hw - roadEdgeW(s.kind)) return true; } return false; };
                 if (cross.empty()) { strip(0, 1); continue; } int ns = tmax(2, (int)((sAcc[i + 1] - sAcc[i]) / 0.6f)); bool was = open(0); float from = 0;
                 for (int q = 1; q <= ns; q++) { float t = q / (float)ns; bool now = open(t); if (now != was) { float lo = (q - 1) / (float)ns, hi = t; for (int z = 0; z < 6; z++) { float m = (lo + hi) * 0.5f; if (open(m) == was) lo = m; else hi = m; } if (!was) strip(from, lo); from = hi; was = now; } }
@@ -527,7 +529,7 @@ static void buildChunk(ChunkData& cd) {
         if (hi - lo > 0.12f) mb.box(c.x, c.z, lo - 0.6f, hi + 0.02f, hx + 0.12f, hz + 0.12f, yaw, col3(0.5f, 0.49f, 0.46f), 5, col3(0.5f, 0.49f, 0.46f), 5); return hi; };
     // concrete steps up to a front door (on the -z side of a building turned by yaw) from the ground outside
     auto steps = [&](vec3 c, float hz, float yaw, float y) { float co = cosf(yaw), sn = sinf(yaw), g = 0; auto at = [&](float b) { return V(c.x - b * sn, 0, c.z + b * co); }; int n = 0;
-        for (; n < 12; n++) { vec3 p = at(-hz - 0.3f - n * 0.32f); g = groundAtL(p.x, p.z); if (y - n * 0.19f <= g + 0.12f) break; mb.box(p.x, p.z, g - 0.6f, y - n * 0.19f, 0.95f, 0.18f, yaw, col3(0.6f, 0.59f, 0.55f), 5, col3(0.66f, 0.65f, 0.61f), 5); } };
+        for (; n < 12; n++) { vec3 p = at(-hz - 0.3f - n * 0.32f); g = groundAtL(p.x, p.z); if (y - n * 0.19f <= g + 0.12f) break; mb.box(p.x, p.z, g - 0.6f, y - n * 0.19f, 0.95f, 0.21f, yaw, col3(0.6f, 0.59f, 0.55f), 5, col3(0.66f, 0.65f, 0.61f), 5); } };
     // may a post stand here? (on a pavement, but off every carriageway and out from under the bridges)
     auto kerbClear = [&](float lx, float lz, float m) { for (const RSeg& s : segs) { float t, d = segDist(lx, lz, s, t); if (d < (isRaised(s.kind) ? s.hw + 1 : s.hw - roadEdgeW(s.kind) + m)) return false; } return true; };
     for (const Ramp& r : ramps) { rampMesh(mb, r); float t[5] = { r.x, r.z, r.x + r.dx * r.len, r.z + r.dz * r.len, 9.0f }; cd.tile.roads.insert(cd.tile.roads.end(), t, t + 5); }   // kind 9: a ramp on the map
@@ -571,10 +573,11 @@ static void buildChunk(ChunkData& cd) {
         static const vec3 BOXC[5] = { {0.62f,0.2f,0.14f}, {0.15f,0.33f,0.5f}, {0.72f,0.5f,0.15f}, {0.2f,0.42f,0.3f}, {0.55f,0.55f,0.53f} };
         if (l.kind == LT_STORE) {   // a big shop at the back of the lot, its sign over the doors, and painted bays out front
             float bd = storeDepth(l); vec3 c = lc + AZ * (l.hz - bd); float y = footing(c, l.hx, bd, l.yaw); C3 wall = jitterC(FACADES[rnd32(s) % 6], s, 0.15f), trim = jitterC(BOXC[rnd32(s) % 5], s, 0.2f), roof = col3(0.26f, 0.26f, 0.27f);
-            begin(c, l.yaw, y); mb.box(c.x, c.z, y - 3, y + l.h, l.hx, bd, 0, wall, 5, roof, 5); mb.box(c.x, c.z - bd - 0.6f, y + l.h - 1.7f, y + l.h + 0.5f, l.hx, 0.6f, 0, trim, 5, trim, 5, true); mb.quadN(V(c.x - l.hx * 0.7f, y + 0.1f, c.z - bd - 0.05f), V(c.x + l.hx * 0.7f, y + 0.1f, c.z - bd - 0.05f), V(c.x + l.hx * 0.7f, y + 3, c.z - bd - 0.05f), V(c.x - l.hx * 0.7f, y + 3, c.z - bd - 0.05f), V(0, 0, -1), col3(0.9f, 0.8f, 0.58f), 18);
+            begin(c, l.yaw, y); mb.box(c.x, c.z, y - 3, y + l.h, l.hx, bd, 0, wall, 5, roof, 5); mb.box(c.x, c.z - bd - 0.6f, y + l.h - 1.7f, y + l.h + 0.5f, l.hx + 0.06f, 0.66f, 0, trim, 5, trim, 5, true); mb.quadN(V(c.x - l.hx * 0.7f, y + 0.1f, c.z - bd - 0.05f), V(c.x + l.hx * 0.7f, y + 0.1f, c.z - bd - 0.05f), V(c.x + l.hx * 0.7f, y + 3, c.z - bd - 0.05f), V(c.x - l.hx * 0.7f, y + 3, c.z - bd - 0.05f), V(0, 0, -1), col3(0.9f, 0.8f, 0.58f), 18);
             mb.box(c.x, c.z - bd - 1.3f, y + l.h - 1.4f, y + l.h + 0.1f, l.hx * 0.4f, 0.1f, 0, col3(1, 0.6f, 0.2f), 20, trim, 5); if (bx) { Box2 k = { c.x - l.hx, c.z - bd, c.x + l.hx, c.z + bd, y + l.h }; bx->push_back(k); } if (lamps) { Lamp k = { c.x, y + 4.5f, c.z - bd - 3, 1 }; lamps->push_back(k); } end();
             if (fine) { float z0 = -l.hz + 2, z1 = l.hz - 2 * bd - 6; int n = (int)(l.hx * 2 / 2.9f); for (int k = 0; k <= n; k++) for (int q = 0; q < 2; q++) { float u = -l.hx + 0.3f + k * 2.9f, v0 = q ? z1 - 4.6f : z0, v1 = q ? z1 : z0 + 4.6f; if (u > l.hx - 0.2f || (q && z1 - z0 < 14)) continue; if (!q && fabsf(u) < 4) continue;   /* a gap to drive in by */
-                vec3 a = lc + AX * u + AZ * v0, b2 = lc + AX * u + AZ * v1; a.y = groundAtL(a.x, a.z) + 0.13f; b2.y = groundAtL(b2.x, b2.z) + 0.13f; vec3 w = AX * 0.1f; mb.quadN(a - w, b2 - w, b2 + w, a + w, V(0, 1, 0), col3(0.85f, 0.85f, 0.82f), 4); } }
+                for (int g = 0; g < 4; g++) {   /* in short lengths, so the line follows the ground instead of dipping into it */
+                    vec3 a = lc + AX * u + AZ * (v0 + (v1 - v0) * g * 0.25f), b2 = lc + AX * u + AZ * (v0 + (v1 - v0) * (g + 1) * 0.25f); a.y = groundAtL(a.x, a.z) + 0.13f; b2.y = groundAtL(b2.x, b2.z) + 0.13f; vec3 w = AX * 0.1f; mb.quadN(a - w, b2 - w, b2 + w, a + w, V(0, 1, 0), col3(0.85f, 0.85f, 0.82f), 24); } } }
         }
         else if (l.kind == LT_SILO) { float y = footing(lc, l.hx, l.hz, l.yaw); mb.prism(V(lc.x, y - 1, lc.z), l.h + 1, 2.7f, 2.7f, fine ? 12 : 6, col3(0.72f, 0.71f, 0.67f), 12, false); mb.prism(V(lc.x, y + l.h, lc.z), 1.6f, 2.8f, 0.3f, fine ? 12 : 6, col3(0.55f, 0.55f, 0.55f), 12, true); if (cc) { Circ c = { lc.x, lc.z, 2.7f }; cc->push_back(c); } }
         else { float y = footing(lc, l.hx, l.hz, l.yaw); if (fine && l.kind == LT_HOUSE) steps(lc, l.hz, l.yaw, y); begin(lc, l.yaw, y);

@@ -5,8 +5,8 @@
 //   buildings, trees or bridge piers standing on a carriageway, and buildings cut into the ground.
 #pragma once
 
-enum { RC_DEADEND, RC_LOOSE, RC_NOBACK, RC_CUTOFF, RC_CROSS, RC_TOUCH, RC_LOWBRIDGE, RC_SHARP, RC_JOG, RC_STEEP, RC_BLOCKED, RC_BURIED, RC_SUNK, RC_COUNT };
-static const char* RC_NAME[RC_COUNT] = { "dead ends", "loose ends", "one-way streets", "cut-off nodes", "crossings without a junction", "roads touching", "low bridges", "junctions that aren't square", "streets that don't line up", "steep roads", "things standing on a road", "ground showing through a road", "buildings cut into the ground" };
+enum { RC_DEADEND, RC_LOOSE, RC_NOBACK, RC_CUTOFF, RC_CROSS, RC_TOUCH, RC_LOWBRIDGE, RC_SHARP, RC_JOG, RC_STEEP, RC_BLOCKED, RC_BURIED, RC_SUNK, RC_FIGHT, RC_COUNT };
+static const char* RC_NAME[RC_COUNT] = { "dead ends", "loose ends", "one-way streets", "cut-off nodes", "crossings without a junction", "roads touching", "low bridges", "junctions that aren't square", "streets that don't line up", "steep roads", "things standing on a road", "ground showing through a road", "buildings cut into the ground", "surfaces flickering through each other" };
 struct RoadCheck {
     int bad[RC_COUNT] = {}, corners = 0, culs = 0, streets = 0, ramps = 0, chunks = 0, things = 0; double kmStreet = 0, kmMotor = 0;
     int plots = 0, tallBase = 0; float base = 0, sumBase = 0, bank = 0;   // buildings looked at, how many show over 1.5 m of foundation, the most and the total shown, and the highest ground 2 m out from a wall
@@ -22,6 +22,27 @@ static double segSeg(DP a, DP b, DP c, DP d, double& s, double& t) {
     double best = 1e18; auto on = [&](DP p, DP q, DP r, double& k) { double dx = r.x - q.x, dz = r.z - q.z, l = dx * dx + dz * dz; k = l > 1e-9 ? ((p.x - q.x) * dx + (p.z - q.z) * dz) / l : 0; k = k < 0 ? 0 : k > 1 ? 1 : k; double ex = q.x + dx * k - p.x, ez = q.z + dz * k - p.z; return sqrt(ex * ex + ez * ez); };
     double k, e; e = on(a, c, d, k); if (e < best) { best = e; s = 0; t = k; } e = on(b, c, d, k); if (e < best) { best = e; s = 1; t = k; }
     e = on(c, a, b, k); if (e < best) { best = e; s = k; t = 0; } e = on(d, a, b, k); if (e < best) { best = e; s = k; t = 1; } return best;
+}
+// z-fighting: two surfaces lying in the same plane, in different colours. Rays go in from above and from the four sides,
+// and whatever each one meets first must be alone there (within 3 mm)
+static void checkFights(const ChunkData& cd, RoadCheck& C) {
+    const double ox = cd.cx * (double)CHUNK, oz = cd.cz * (double)CHUNK; const int U = (int)CHUNK, VN = 200; const std::vector<Vtx>& v = cd.verts; size_t nt = v.size() / 3;
+    float base = 1e9f; for (const Vtx& q : v) if (q.m != 1) base = tmin(base, q.y); if (base > 1e8f) return;
+    struct Hit { float d; u32 t; }; std::vector<Hit> best;
+    auto nrm = [&](size_t k) { const Vtx *q = &v[k * 3]; vec3 a = V(q[0].x, q[0].y, q[0].z), b = V(q[1].x, q[1].y, q[1].z), c = V(q[2].x, q[2].y, q[2].z); return norm(cross(b - a, c - a)); };
+    for (int dir = 0; dir < 5; dir++) {
+        int ax = dir == 0 ? 1 : dir < 3 ? 0 : 2, ua = ax == 0 ? 2 : 0, va = ax == 1 ? 2 : 1; float sg = dir == 2 || dir == 4 ? -1.0f : 1.0f, off = va == 1 ? base : 0; Hit none = { -1e9f, 0 }; best.assign(U * VN, none); int found = 0;
+        for (int pass = 0; pass < 2; pass++) for (size_t t = 0; t < nt && found < 2; t++) {
+            const float *A = &v[t * 3].x, *B = &v[t * 3 + 1].x, *D = &v[t * 3 + 2].x;
+            float a0 = A[ua], b0 = A[va] - off, e1 = B[ua] - a0, f1 = B[va] - off - b0, e2 = D[ua] - a0, f2 = D[va] - off - b0, det = e1 * f2 - e2 * f1; if (fabsf(det) < 1e-3f) continue;
+            float lu = a0 + tmin(0.0f, tmin(e1, e2)), hu = a0 + tmax(0.0f, tmax(e1, e2)), lv = b0 + tmin(0.0f, tmin(f1, f2)), hv = b0 + tmax(0.0f, tmax(f1, f2));
+            for (int j = tmax(0, (int)ceilf(lv - 0.37f)); j < VN && j + 0.37f <= hv && found < 2; j++) for (int i = tmax(0, (int)ceilf(lu - 0.41f)); i < U && i + 0.41f <= hu; i++) {
+                float x = i + 0.41f - a0, y = j + 0.37f - b0, s = (x * f2 - e2 * y) / det, w = (e1 * y - x * f1) / det; if (s < 0.004f || w < 0.004f || s + w > 0.996f) continue;
+                float d = (A[ax] + (B[ax] - A[ax]) * s + (D[ax] - A[ax]) * w) * sg; Hit& h = best[j * U + i]; if (!pass) { if (d > h.d) { h.d = d; h.t = (u32)t; } continue; }
+                if (h.t == t || d < h.d - 0.003f) continue; const Vtx &q = v[t * 3], &r = v[h.t * 3]; if (q.m == r.m && (q.m == 1 || abs(q.r - r.r) + abs(q.g - r.g) + abs(q.b - r.b) < 6)) continue;
+                vec3 n0 = nrm(t), n1 = nrm(h.t); if (dot(n0, n1) < 0) n1 = -n1; if (len(n0 - n1) > 0.002f) continue;   /* two slopes that cross meet in one clean line; only lying together flickers */
+                float p[3]; p[ax] = h.d * sg; p[ua] = i + 0.41f; p[va] = j + 0.37f + off;
+                C.fail(RC_FIGHT, ox + p[0], oz + p[2], "seen from side %d at height %.1f, materials %d (%d %d %d) and %d (%d %d %d), %.4f m apart", dir, p[1], q.m, q.r, q.g, q.b, r.m, r.r, r.g, r.b, h.d - d); if (++found >= 2) break; } } }
 }
 static void checkArea(double cx, double cz, double R, bool solid, RoadCheck& C) {
     GraphCache gc; struct E { GEdge e; NodeId from; std::vector<DP> p; }; std::vector<E> es; std::unordered_set<u64> seen; std::vector<GEdge> ed;
@@ -78,7 +99,7 @@ static void checkArea(double cx, double cz, double R, bool solid, RoadCheck& C) 
         if (k >= 30) { cd.cx = (int)floor(mixed[k - 30].x / CHUNK); cd.cz = (int)floor(mixed[k - 30].z / CHUNK); }
         else if (k < 14) { const E& q = es[h % es.size()]; if (k < 7 && !q.e.hwy) { size_t w = h % es.size(); for (size_t t = 0; t < es.size(); t++, w = (w + 1) % es.size()) if (es[w].e.kind == RD_SLIP) break; const DP& p = es[w].p[es[w].p.size() * (k + 1) / 8]; cd.cx = (int)floor(p.x / CHUNK); cd.cz = (int)floor(p.z / CHUNK); } else { const DP& p = q.p[q.p.size() / 2]; cd.cx = (int)floor(p.x / CHUNK); cd.cz = (int)floor(p.z / CHUNK); } }
         else { cd.cx = (int)floor(cx / CHUNK) + (int)(h % (2 * m + 1)) - m; cd.cz = (int)floor(cz / CHUNK) + (int)((h >> 12) % (2 * m + 1)) - m; }
-        cd.lod = 0; cd.gen = 0; buildChunk(cd); C.chunks++; double ox = cd.cx * (double)CHUNK, oz = cd.cz * (double)CHUNK;
+        cd.lod = 0; cd.gen = 0; buildChunk(cd); C.chunks++; checkFights(cd, C); double ox = cd.cx * (double)CHUNK, oz = cd.cz * (double)CHUNK;
         auto test = [&](float x, float z, float r, float y1, const char* what0) { char what[64]; snprintf(what, sizeof what, "%s (radius %.2f, top %.0f)", what0, r, y1 > 1e6f ? 9999.0f : y1); for (const RSeg& s : cd.segs) { float t, d = segDist(x, z, s, t) - r; if (t <= 0 || t >= 1) continue; bool up = isRaised(s.kind); float y = lerpf(s.ay, s.by, t); if (d > s.hw - roadEdgeW(s.kind) - 0.1f || (up && y1 < y + 0.3f)) continue; C.fail(RC_BLOCKED, ox + x, oz + z, "%s %.1f m into a road of kind %d", what, s.hw - roadEdgeW(s.kind) - d, s.kind); return; } };
         for (const Box2& b : cd.boxes) { C.things++; float mx = (b.x0 + b.x1) * 0.5f, mz = (b.z0 + b.z1) * 0.5f, hx = (b.x1 - b.x0) * 0.5f, hz = (b.z1 - b.z0) * 0.5f; int before = C.bad[RC_BLOCKED];
             for (int q = 0; q < 25 && C.bad[RC_BLOCKED] == before; q++) { float u = hx * ((q % 5) - 2) * 0.5f, v = hz * ((q / 5) - 2) * 0.5f; test(mx + u * b.c - v * b.s, mz + u * b.s + v * b.c, 0, b.y1, "a building"); } }
