@@ -7,8 +7,14 @@ a map importer.
 
 PLAY
 ----
-Download the whole cocainediesel folder, not just the exe, and run client.exe.
-The exe needs the base folder next to it.
+Download cocainediesel_prebuilt.exe (one folder up) and run it. That one file is
+the whole game. The first run unpacks it to %LOCALAPPDATA%\CocaineDiesel, which
+is also where your settings are kept. To uninstall, delete that folder.
+
+cocainediesel_prebuilt.exe --server starts the dedicated server instead.
+
+You can also run client.exe from this folder, as long as base is next to it.
+After changing anything here, run build.bat one folder up to repack the exe.
 
 HOST A MATCH
 ------------
