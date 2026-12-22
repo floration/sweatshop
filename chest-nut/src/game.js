@@ -421,17 +421,51 @@ function resize() {
   if (!first) stack.forEach((c, i) => { c.y = H - FOOT - (i + 1) * CH; });
   relabel(); bagDirty = true;
 }
+// What stands around on the ground: name, how often, solid (loot lands beside it and it keeps to the sides).
+// Every size of window gets its own scatter, but always the same one.
+const PROPS = [['p_crates', 3, 1], ['p_crate', 3, 1], ['p_smash', 2, 1], ['p_barrels', 2, 1], ['p_barrel', 2, 1], ['p_rocks', 3, 1], ['p_pillar', 1, 1], ['p_rock', 3, 1], ['p_dirt', 4, 0], ['p_dirt2', 4, 0], ['p_bones', 2, 0], ['p_stones', 5, 0]];
+let props = [];                                        // x, y = the middle of its foot; r = half its width
+function scatter() {
+  let seed = 11; const rand = () => (seed = (seed * 48271) % 2147483647) / 2147483647;
+  props = [];
+  const add = (solid, x, y) => {
+    const of = PROPS.filter(p => p[2] === solid && !props.some(o => o.name === p[0] && Math.hypot(o.x - x, o.y - y) < 330));      // no twins in sight of each other
+    if (!of.length) return;
+    let k = rand() * of.reduce((n, p) => n + p[1], 0); const name = of.find(p => (k -= p[1]) < 0)[0], im = pic(name), r = im.width / 2;
+    x = clamp(x, r * 0.55, FW - r * 0.8);
+    if (props.some(p => Math.hypot(p.x - x, (p.y - y) * 2) < (p.r + r) * 0.95)) return;
+    props.push({ name, im, x, y, r, solid });
+  };
+  for (let i = 0; i < 400; i++) {                      // the sides are cluttered, the middle is where loot lands
+    const x = rand() * FW, y = 60 + rand() * (H - 90), mid = Math.hypot((x - FW / 2) / (FW * 0.42), (y - H * 0.62) / (H * 0.33));
+    if (i % 3 ? props.length < FW * H / 21000 && mid > 1 : i < 60) add(i % 3 ? 1 : 0, x, y);
+  }
+  props.sort((a, b) => a.y - b.y);
+}
+const inProp = (x, y) => props.some(p => p.solid && Math.abs(x - p.x) < p.r + 10 && y < p.y + p.r / 2 + 12 && y > p.y + p.r / 2 - p.im.height - 12);
 function drawBack() {
   back = blank(W, H);
-  const g = back.getContext('2d');
+  const g = back.getContext('2d', { willReadFrequently: true });
   tile(g, pic('t_floor'), 0, 0, W, H);
+  scatter();
+  const shade = new Float32Array(W * H).fill(1);       // each prop darkens the ground around its foot and to the right, away from the light
+  for (const p of props) {
+    const x0 = Math.round(p.x - p.r), y0 = Math.round(p.y + p.r / 2 - p.im.height), sx = p.x + p.r * 0.22, rx = p.r * 1.25, ry = p.r * 0.68;
+    for (let y = Math.max(0, Math.ceil(p.y - ry)); y < Math.min(H, p.y + ry); y++) for (let x = Math.max(0, Math.ceil(sx - rx)); x < Math.min(FW, sx + rx); x++) {
+      const d = Math.hypot((x - sx) / rx, (y - p.y) / ry); if (d < 1) shade[y * W + x] *= 1 - (p.solid ? 0.75 : 0.4) * Math.min(1, (1 - d) * 1.7);
+    }
+    const s = blank(p.im.width, p.im.height).getContext('2d'); s.drawImage(p.im, 0, 0);
+    const a = s.getImageData(0, 0, p.im.width, p.im.height).data;
+    for (let y = 0; y < p.im.height; y++) for (let x = 0; x < p.im.width; x++) { const u = x0 + x, v = y0 + y; if (a[(y * p.im.width + x) * 4 + 3] && u >= 0 && u < FW && v >= 0 && v < H) shade[v * W + u] = 1; }
+    g.save(); g.beginPath(); g.rect(0, 0, FW, H); g.clip(); g.drawImage(p.im, x0, y0); g.restore();
+  }
   // torchlight: every palette color at every brightness is looked up once, steps are dithered
   const STEPS = 24, at = new Map(RGB.map((_, i) => [bits32(i), i])), dim = [];
   for (let s = 0; s <= STEPS; s++) { const k = s / STEPS * 1.1; dim.push(RGB.map(c => bits32(nearest(c[0] * k * 1.06, c[1] * k * 0.98, c[2] * k * 0.9)))); }
   const im = g.getImageData(0, 0, W, H), px = new Uint32Array(im.data.buffer);
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
     const d = Math.hypot((x - FW / 2) / (FW * 0.62), (y - H * 0.55) / (H * 0.62)), i = y * W + x;
-    const k = x >= FW ? 0.24 : Math.max(0.2, 0.92 - d * d * 0.75);
+    const k = (x >= FW ? 0.24 : Math.max(0.34, 0.98 - d * d * 0.5)) * shade[i];
     px[i] = dim[Math.max(0, Math.min(STEPS, Math.floor(k * STEPS + BAYER[(y & 3) * 4 + (x & 3)] / 16)))][at.get(px[i])];
   }
   g.putImageData(im, 0, 0);
@@ -477,8 +511,9 @@ const popRate = t => Math.min(45, 5 + 9 * t) * (1 + stats().grip * 0.02);
 
 // Put an item on the ground. It flies there from sx, sy.
 function lay(it, sx, sy, now) {
-  const a = rnd(Math.PI * 2), d = Math.sqrt(Math.random());
-  const g = { it, x: now && it.gx ? clamp(it.gx, 0.05, 0.95) : 0.5 + Math.cos(a) * d * 0.36, y: now && it.gy ? clamp(it.gy, 0.1, 0.95) : 0.62 + Math.sin(a) * d * 0.28, sx, sy, t: now ? 1 : 0, lab: null, spin: rnd(9) };
+  let x, y, n = 0;
+  do { const a = rnd(Math.PI * 2), d = Math.sqrt(Math.random()); x = 0.5 + Math.cos(a) * d * 0.36; y = 0.62 + Math.sin(a) * d * 0.28; } while (++n < 20 && inProp(x * FW, y * H));
+  const g = { it, x: now && it.gx ? clamp(it.gx, 0.05, 0.95) : x, y: now && it.gy ? clamp(it.gy, 0.1, 0.95) : y, sx, sy, t: now ? 1 : 0, lab: null, spin: rnd(9) };
   delete it.gx; delete it.gy; delete it.x; delete it.y;
   G.push(g);
   if (now) refill = true;
@@ -628,6 +663,9 @@ function frame(dt) {
         cx.fillStyle = c; cx.beginPath(); cx.moveTo(gx, gy - 260 * (0.4 + 0.6 * k)); cx.lineTo(gx + w * k, gy); cx.lineTo(gx - w * k, gy); cx.fill();
       }
     }
+    const lift = t < 1 ? Math.sin(t * Math.PI) : 0;             // its shadow on the ground, small and faint while it is up in the air
+    ux.globalAlpha = 0.6 - 0.45 * lift; ux.fillStyle = '#000000'; ux.beginPath();
+    ux.ellipse(x + 4, y + lift * 170 + a.height * 0.36, a.width * (0.5 - 0.2 * lift), a.width * (0.25 - 0.1 * lift), 0, 0, 7); ux.fill(); ux.globalAlpha = 1;
     cx.drawImage(a, Math.round(x - a.width / 2), Math.round(y - a.height / 2));
   }
 

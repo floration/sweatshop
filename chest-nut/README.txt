@@ -31,7 +31,9 @@ ART, FONT AND COLORS
   chest, skull, gargoyle, stone frame and item in Blender, then dithers the
   renders onto the palette and saves them in art\. The build embeds art\ as is,
   so Blender is only needed to change a picture:
-    blender -b -P tools\render.py -- items       (or chests, ui, tiles)
+    blender -b -P tools\render.py -- items   (or chests, ui, props, tiles, floor)
+  The ground is one tilted tile plus props (crates, barrels, rocks, dirt), which
+  scatter() in src\game.js spreads out for any window size.
   The skull is sculpted in tools\skull.py; "-- skulls" renders a quick close-up
   to obj\raw_skulls.png.
   The vial in the header fills up until the next chest. The skull fills with

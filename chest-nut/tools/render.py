@@ -1,5 +1,5 @@
 # Renders all of Chest Nut's art the way 1997 did it: 3D models, one light, crushed onto a small palette.
-#   blender -b -P tools/render.py -- [items] [chests] [ui] [tiles]      (no words = everything)
+#   blender -b -P tools/render.py -- [items] [chests] [ui] [props] [tiles] [floor]      (no words = everything)
 # Writes art/<name>.png (8-bit, palette from tools/palette.txt) and review sheets in obj/.
 # Everything is modelled in the picture plane: x right, y up, z toward the viewer.
 import bpy, sys, os, re, math, random, zlib, struct
@@ -87,6 +87,7 @@ SPEC = {
     'ice': ('#b8e0f0', '#3a70a0', 0, .12, 2, .1, .1), 'emerald': ('#38b048', '#083a14', .2, .12, 2, 0, .05), 'ruby': ('#d02038', '#480410', .2, .12, 2, 0, .05),
     'eye': ('#ff3018', '#ff3018', 0, .5, 1, 0, 6), 'flame': ('#ff7a18', '#d03008', 0, .6, 2, 0, 1.4), 'flame2': ('#ffd050', '#ff9a20', 0, .6, 2, 0, 2), 'bolt': ('#b8f0f0', '#60b0d8', 0, .3, 2, 0, 1),
     'dragon': ('#b83428', '#481010', 0, .4, 8, .7, 0), 'staryellow': ('#ffd860', '#d09020', .3, .3, 2, .1, .3), 'chain': ('#9aa0a8', '#2a2a2e', .8, .35, 4, .2, 0),
+    'dirt': ('#54402f', '#261a12', 0, 1, 4, .45, 0), 'rock': ('#8c8480', '#46403e', 0, .9, 3, .9, 0), 'crate': ('#94683c', '#50341c', 0, .75, 2.5, .5, 0),
     'blackiron': ('#55555c', '#1c1a1c', .75, .45, 4, .4, 0),
 }
 def M(name):
@@ -678,6 +679,98 @@ for n, (w, m, e) in enumerate((('wood', 'iron', None), ('ashwood', 'blackiron', 
         UI[f'chest{n}{"o" if o else ""}'] = (96, 88 if not o else 100, (lambda w=w, m=m, e=e, o=o: chest(w, m, bool(o), 1.3, 0, .12 if not o else -.35, e)))
         UI[f'small{n}{"o" if o else ""}'] = (64, 58 if not o else 68, (lambda w=w, m=m, e=e, o=o: chest(w, m, bool(o), .86, 0, .08 if not o else -.23, e)))
 
+# ------------------------------------------------------------------ things standing around on the ground
+# Built upright (y is up, the ground is y = 0), then turned to the floor's view: 45 degrees around, seen from 30 degrees up.
+PROPS = {}
+def sub(m, f):                                # build f in a turned or moved corner of the current thing
+    global G
+    old = G; G = bpy.data.objects.new('sub', None); bpy.context.scene.collection.objects.link(G); G.parent = old; G.matrix_basis = m
+    f(); G = old
+Rot = lambda a, ax: Matrix.Rotation(math.radians(a), 4, ax)
+At = lambda x, y, z: Matrix.Translation((x, y, z))
+def prop(w, h, turn=45):
+    def deco(f): PROPS[f.__name__] = (w, h, lambda: sub(At(0, -h / 64 + w / 130, 0) @ Rot(30, 'X') @ Rot(turn, 'Y'), f)); return f
+    return deco
+def panel(a, wood='crate'):                   # one side of a crate, facing z
+    n = 4
+    for i in range(n): box(0, (i + .5) * a / n - a / 2, a - .04, a / n - .035, wood, .06, -.04 + rng.uniform(-.012, .012), .012)
+    slab([(-a / 2 + .1, -a / 2 + .02), (-a / 2 + .3, -a / 2 + .02), (a / 2 - .1, a / 2 - .02), (a / 2 - .3, a / 2 - .02)], wood, .06, .02, .012)
+    for s in (-1, 1): box(s * (a / 2 - .09), 0, .18, a, wood, .08, .04, .015); box(0, s * (a / 2 - .09), a - .36, .18, wood, .08, .04, .015)
+    for s in (-1, 1):
+        for t in (-1, 1): ball(s * (a / 2 - .09), t * (a / 2 - .09), .035, 'iron', .08)
+def crate(a, x=0, z=0, y=0, turn=0, top=True, wood='crate'):
+    def build():
+        box(0, a / 2, a - .16, a - .16, 'black', a - .16, 0, 0)
+        for k in range(4): sub(Rot(90 * k, 'Y') @ At(0, a / 2, a / 2 - .04), lambda: panel(a, wood))
+        if top: sub(At(0, a - .04, 0) @ Rot(-90, 'X'), lambda: panel(a, wood))
+    sub(At(x, y, z) @ Rot(turn, 'Y'), build)
+def plank(x, z, L, ang, y=.05, tilt=0, w=.24, wood='crate'):
+    sub(At(x, y, z) @ Rot(ang, 'Y') @ Rot(tilt, 'Z') @ Rot(-90, 'X'), lambda: slab([(-L / 2, -w / 2), (L / 2 - .12, -w / 2), (L / 2 - .02, -.02), (L / 2 - .1, .03), (L / 2, w / 2), (-L / 2 + .06, w / 2)], wood, .07, 0, .012))
+def rock(x, z, r, tall=.8, mat='rock', y=0):  # the hull around random points: flat faces, sharp edges
+    import bmesh
+    bm = bmesh.new()
+    for i in range(22):
+        a, b = rng.uniform(0, 2 * math.pi), rng.uniform(-.25, 1); c = math.sqrt(max(0, 1 - b * b)); k = rng.uniform(.86, 1.08)
+        bm.verts.new((r * c * math.cos(a) * k, max(-.05, r * b * tall * k), r * c * math.sin(a) * k))
+    bmesh.ops.convex_hull(bm, input=bm.verts); me = bpy.data.meshes.new('rock'); bm.to_mesh(me); bm.free()
+    ob = put(bpy.data.objects.new('rock', me), mat, False); ob.matrix_basis = At(x, y, z); return bevel(ob, .05 * r, 2)
+def heap(rx, rz, h, seed, mat='dirt'):        # a low pile with a ragged edge
+    def z(X, Y):
+        e = np.hypot(X / rx, Y / rz) + .9 * blurp(noise(X + seed, Y, .5), 1.5)
+        return h * np.clip(1.05 - e, 0, 1) ** .7 + .22 * blurp(noise(X, Y + seed, .9), 1.2) * np.clip(1.1 - e, 0, 1)
+    sub(Rot(-90, 'X'), lambda: relief(z, mat, -rx * 1.4, rx * 1.4, -rz * 1.4, rz * 1.4, 36, cut=.012))
+    for i in range(int(14 * rx * rz)):
+        a, d = rng.uniform(0, 6.3), rng.uniform(.5, 1.15); rock(rx * d * math.cos(a), rz * d * math.sin(a), rng.uniform(.04, .1), .8, mat if i % 3 else 'rock')
+@prop(96, 104)
+def p_crate(): crate(1.55, turn=4)
+@prop(176, 168)
+def p_crates(): crate(1.5, -.85, -.2, turn=-3); crate(1.35, .95, -.3, turn=9, wood='wood'); crate(1.05, -.8, -.15, 1.5, 21); crate(.8, .2, 1.25, turn=-14); plank(1.35, 1.2, 1.4, 60)
+@prop(136, 104)
+def p_smash():
+    heap(1.2, 1.0, .1, 5)
+    for k in (0, 1, 2, 3):
+        def side(k=k):
+            for i in range(5): h = rng.uniform(.25, 1.15) if k in (0, 3) else rng.uniform(.8, 1.4); slab([(-.68 + i * .27, 0), (-.45 + i * .27, 0), (-.46 + i * .27, h), (-.55 + i * .27, h - .14), (-.67 + i * .27, h + .06)], 'crate', .07, 0, .012)
+            box(0, .13, 1.4, .17, 'crate', .08, .06, .012)
+        sub(Rot(90 * k, 'Y') @ At(0, 0, .68), side)
+    for x, z, L, a in ((1.3, .6, 1.3, 25), (.4, 1.45, 1.1, -50), (-1.0, 1.0, 1.2, 80), (1.2, -.6, .9, 100)): plank(x, z, L, a, .07)
+    box(0, .1, 1.3, .1, 'darkwood', 1.3, 0, 0)
+@prop(80, 104, 20)
+def p_barrel(): keg(0, 0)
+def keg(x, z, lying=None):
+    def build():
+        lathe([(.46, 0), (.56, .3), (.62, .75), (.56, 1.2), (.46, 1.5), (.4, 1.5), (.39, 1.42)], 'crate', 18, smooth=False); lathe([(.4, 1.38), (.4, 1.42)], 'darkwood', 18)
+        for y, r in ((.12, .515), (.48, .605), (1.02, .605), (1.38, .515)): lathe([(r - .02, y - .06), (r + .02, y - .05), (r + .02, y + .05), (r - .02, y + .06)], 'rust', 30)
+    sub(At(x, 0, z) if lying is None else At(x, .6, z) @ Rot(lying, 'Y') @ Rot(-90, 'X') @ At(0, -.75, 0), build)
+@prop(136, 112)
+def p_barrels(): keg(-.75, -.35); keg(.75, .3, 65); plank(-.2, 1.1, 1.2, 15)
+@prop(128, 104)
+def p_rocks(): rock(-.35, -.3, .95, 1.0); rock(.8, .1, .6, .8); rock(.05, .8, .42); rock(-1.1, .6, .3); rock(1.0, .95, .2); rock(1.45, -.3, .16)
+@prop(88, 72)
+def p_rock(): rock(0, -.05, .78, .85); rock(.75, .5, .24); rock(-.55, .75, .16)
+@prop(72, 48)
+def p_stones(): [rock(x, z, r) for x, z, r in ((-.5, -.1, .3), (.15, .3, .22), (.55, -.3, .26), (-.1, -.55, .15), (.7, .4, .12), (-.65, .55, .13))]
+@prop(136, 80)
+def p_dirt(): heap(1.4, 1.2, .62, 1); rock(.5, .6, .24); rock(-.7, .3, .17)
+@prop(104, 60)
+def p_dirt2(): heap(1.05, .95, .32, 9)
+@prop(104, 64)
+def p_bones():
+    heap(1.0, .8, .12, 13)
+    sub(At(-.35, .36, .1) @ Rot(-25, 'Y') @ Rot(-22, 'X'), lambda: skull('oldbone', 0, 0, .42))
+    for x, z, a, L in ((.45, .35, 30, .9), (.35, -.3, -20, .8), (-.2, .75, 75, .6)):
+        dx, dz = L / 2 * math.cos(math.radians(a)), L / 2 * math.sin(math.radians(a)); rod((x - dx, .13, z - dz), (x + dx, .13, z + dz), .055, 'oldbone')
+        for s in (-1, 1):
+            for t in (-1, 1): ball(x + s * dx - t * .05 * dz / L * 2, .14, .085, 'oldbone', z + s * dz + t * .05 * dx / L * 2)
+@prop(136, 144, 30)
+def p_pillar():
+    box(0, .14, 1.5, .28, 'stone', 1.5, 0, .04); box(0, .36, 1.25, .16, 'stone', 1.25, 0, .04)
+    v = 20; ob = lathe([(.5, .44), (.47, 1.0), (.45, 1.6), (.44, 2.1)], 'rock', v)
+    for i, p in enumerate(ob.data.vertices):
+        if i >= 3 * v: p.co.y += .32 * math.sin(i * .9 + 1) + rng.uniform(-.1, .1)
+        if i % 2: p.co.x *= .93; p.co.z *= .93
+    rock(1.15, .5, .4); rock(.35, 1.25, .28); rock(1.35, -.3, .2); rock(-.9, .95, .16)
+
 SMALL = {'gargsmall': .7}
 for k in ['maw', 'pelvis'] + [f'vert{i}' for i in range(6)]: w, h, f = UI[k]; UI[k + 'small'] = (2 * round(w * .33), 2 * round(h * .33), f); SMALL[k + 'small'] = .66
 UI['gargsmall'] = (158, 124, u_gargoyle)
@@ -729,7 +822,7 @@ def sheet(things, name, dither, scale):
     look = np.full((HEI, WID), HEX.index('#362a30'), np.uint8)
     for k, (w, h, f) in things.items():
         px, py = at[k]; cut = pre[py:py + h, px:px + w]; q = quantize(rgb[py:py + h, px:px + w], dither); m = cut[..., 3] > .5
-        if k.startswith(('chest', 'small')): ys, xs = np.nonzero(m); b = slice(ys.min(), ys.max() + 1), slice(xs.min(), xs.max() + 1); save(k, q[b], m[b])   # no margin, they stack
+        if k.startswith(('chest', 'small', 'p_')): ys, xs = np.nonzero(m); b = slice(ys.min(), ys.max() + 1), slice(xs.min(), xs.max() + 1); save(k, q[b], m[b])   # no margin, they stack
         else: save(k, q, m)
         look[py:py + h, px:px + w] = np.where(m, q, look[py:py + h, px:px + w])
     old, globals()['ART'] = ART, OBJ; save('sheet_' + name, look); globals()['ART'] = old
@@ -754,20 +847,6 @@ def tiles():
     save('t_plate', quantize(lit(h * .4, mix('#3a2e2c', '#64524a', fbm(n, 2, 16, 2)), .42, .1), .05))            # buttons
     save('t_plateoff', quantize(lit(h * .4, mix('#1e1a1c', '#3a3334', fbm(n, 2, 16, 2)), .42, .1), .05))
     e = fbm(n, 2.4, 21, 2); save('t_ember', quantize(np.clip(mix('#8a3414', '#e8963c', np.clip((e - .2) * 1.7, 0, 1)) * (1 + grit[..., None] * .3), 0, 1), .08))
-    # flagstones
-    n = 512; r = np.random.default_rng(3); Y, X = np.mgrid[:n, :n]; best = np.full((n, n), 1e9); sec = best.copy(); own = np.zeros((n, n), int)
-    warp = (fbm(n, 2.6, 31, 2) - .5) * 26; warp2 = (fbm(n, 2.6, 32, 2) - .5) * 26; k = 0
-    for i in range(7):
-        for j in range(7):
-            cx, cy = ((j + .5 * (i % 2) + r.uniform(-.2, .2)) * n / 7, (i + r.uniform(-.2, .2)) * n / 7)
-            dx, dy = np.abs((X + warp - cx + n / 2) % n - n / 2), np.abs((Y + warp2 - cy + n / 2) % n - n / 2); d = (dx ** 3 + dy ** 3) ** (1 / 3)
-            closer = d < best; sec = np.where(closer, best, np.minimum(sec, d)); own = np.where(closer, k, own); best = np.minimum(best, d); k += 1
-    gap = np.clip((sec - best) / 7, 0, 1); tone = r.uniform(0, 1, k)[own]; tilt = r.uniform(-.05, .05, (k, 2))
-    grit = fbm(n, 1.1, 33, 8) - .5
-    h = np.sqrt(gap) * 9 + (fbm(n, 2.4, 34, 3) - .5) * 18 * gap + grit * 1.2 - cracks(n, 35, .01) * 5 * gap
-    col = mix('#4a4341', '#86796e', np.clip(tone * .55 + fbm(n, 2, 36, 2) * .5, 0, 1)); moss = np.clip((fbm(n, 2.3, 37, 3) - .55) * 6, 0, 1) * (1 - gap * .7); col = col * (1 - moss[..., None] * .7) + hexc('#4a5a34') * moss[..., None] * .7
-    blood = np.clip((fbm(n, 2.8, 41, 2) - .7) * 9, 0, 1)[..., None]; col = col * (1 - blood * .75) + hexc('#5a1014') * blood * .75
-    save('t_floor', quantize(lit(h, col * (.35 + .65 * gap[..., None]), .42, .06), .07))
     # recessed bag cells
     for c in (32, 40):
         m = c * 8; Y, X = np.mgrid[:m, :m]; u, v = X % c, Y % c; e = np.minimum(np.minimum(u, c - 1 - u), np.minimum(v, c - 1 - v))
@@ -782,6 +861,43 @@ def tiles():
     col *= np.clip(.25 + e / 22, .12, 1)[..., None] ** np.array([.8, 1.1, 1.4]); h = wr * 16 + fib * 3 - cr * 3 - 6 * np.exp(-((e - 6) / 2.5) ** 2)
     save('t_page', quantize(lit(h, col, .075, .015, .6), .035), e > 6)
     print('TILES done')
+# The ground: old paving half lost in dirt, made flat as a height map and then looked at from 30 degrees up and 45 around,
+# so every slab shows its front edges. One lap of the map (n) is one tile, n wide and n / 2 high.
+def floor():
+    n, cells = 768, 7; r = np.random.default_rng(3); Y, X = np.mgrid[:n, :n]; best = np.full((n, n), 1e9); sec = best.copy(); own = np.zeros((n, n), int); C = n / cells
+    soft = lambda beta, seed, low, s: blurp(fbm(n, beta, seed, low), s) - .5
+    warp = soft(2.6, 31, 2, 3) * 26 + soft(2, 30, 14, 2) * 14; warp2 = soft(2.6, 32, 2, 3) * 26 + soft(2, 29, 14, 2) * 14; k = 0
+    around = lambda a: (a + n / 2) % n - n / 2; at = []
+    for i in range(cells):
+        for j in range(cells):
+            cx, cy = (j + .5 * (i % 2) + r.uniform(-.1, .1)) * C, (i + r.uniform(-.1, .1)) * C; at.append((cx, cy))
+            d = np.maximum(np.abs(around(X + warp - cx)), np.abs(around(Y + warp2 - cy)) * 1.02)
+            closer = d < best; sec = np.where(closer, best, np.minimum(sec, d)); own = np.where(closer, k, own); best = np.minimum(best, d); k += 1
+    at = np.array(at)[own]; gap = np.clip((sec - best - 5) / 9, 0, 1); tone = r.uniform(0, 1, k)[own]; tilt = r.uniform(-.045, .045, (k, 2))[own]
+    grit = soft(1.4, 33, 10, 1); rough = soft(2.4, 34, 5, 2)
+    stone = 5 + r.uniform(-2.5, 2.5, k)[own] + np.sqrt(gap) * 9 + around(X - at[..., 0]) * tilt[..., 0] + around(Y - at[..., 1]) * tilt[..., 1] + rough * 9 + grit * 2.5 - blurp(cracks(n, 35, .008), .8) * 5
+    stone = np.where(gap > .02, stone, 0); lost = np.clip((blurp(fbm(n, 3.2, 44, 1), 4) - .54) * 5, -.5, 1)              # where the dirt has won
+    clod = np.maximum(soft(1.8, 45, 20, 1.6), 0) * 14
+    dirt = 4 + lost * 13 + soft(2.6, 46, 3, 4) * 14 + grit * 3 + clod; h = np.maximum(stone, dirt); on = np.clip((stone - dirt) / 2 + .3, 0, 1)
+    peb = np.zeros((n, n));
+    for _ in range(420):
+        x, y, q = r.integers(0, n), r.integers(0, n), r.uniform(2, 4.5) if r.random() < .85 else r.uniform(5, 9)
+        if on[y, x] > .3 and r.random() < .75: continue
+        m = int(q) + 1; gy, gx = np.mgrid[-m:m + 1, -m:m + 1]; b = q * .9 * np.sqrt(np.maximum(1 - (gx ** 2 + gy ** 2 * 1.3) / q ** 2, 0)); ix = np.ix_((y + np.arange(-m, m + 1)) % n, (x + np.arange(-m, m + 1)) % n)
+        up = b > 0; h[ix] = np.where(up, h[y, x] + b, h[ix]); peb[ix] = np.where(up, r.uniform(.4, 1), peb[ix])
+    col = mix('#4e4644', '#8c7e74', np.clip(tone * .6 + fbm(n, 2, 36, 2) * .45, 0, 1)); moss = np.clip((fbm(n, 2.3, 37, 3) - .58) * 6, 0, 1)[..., None] * .5; col = col * (1 - moss) + hexc('#4a5a34') * moss
+    soil = mix('#33241a', '#6a4e36', np.clip(fbm(n, 1.8, 47, 3) * 1.1 + clod * .05, 0, 1)); col = soil * (1 - on[..., None]) + col * on[..., None]
+    col = np.where(peb[..., None] > 0, hexc('#8a8078') * peb[..., None], col)
+    blood = np.clip((fbm(n, 3.2, 41, 2) - .77) * 9, 0, 1)[..., None]; col = col * (1 - blood * .75) + hexc('#5a1014') * blood * .75
+    # light from behind on the left
+    gu, gv = (np.roll(h, -1, 1) - np.roll(h, 1, 1)) / 2, (np.roll(h, -1, 0) - np.roll(h, 1, 0)) / 2
+    l = np.clip((gu * .72 - gv * .2 + .66) / np.sqrt(gu ** 2 + gv ** 2 + 1), 0, 2); o = np.clip(1 - .075 * np.maximum(blurp(h, 5) - h, 0) - .03 * np.maximum(blurp(h, 14) - h, 0), .12, 1.1)
+    c = np.clip(col * (.3 + l * 1.0)[..., None] * o[..., None], 0, 1)
+    # the view: from the highest level down, the first thing a pixel's line of sight runs into
+    q = 3; W, H = n * q, n // 2 * q; sy, sx = np.mgrid[:H, :W]; sx, sy = (sx + .5) / q, (sy + .5) / q; out = np.zeros((H, W, 3)); todo = np.ones((H, W), bool)
+    for t in np.arange(math.ceil(h.max()), math.floor(h.min()) - 1, -.5):
+        y = sy + t * .61; u, v = np.floor(sx + 2 * y).astype(int) % n, np.floor(2 * y - sx).astype(int) % n; hit = todo & (h[v, u] >= t); out[hit] = c[v[hit], u[hit]]; todo &= ~hit
+    save('t_floor', quantize(out.reshape(n // 2, q, n, q, 3).mean((1, 3)), .06)); print('FLOOR done', round(float(h.min()), 1), round(float(h.max()), 1))
 
 if 'skulls' in WANT:                 # just to look at while sculpting, big and at the sizes the game uses. Goes to obj/
     keep, ART = ART, OBJ
@@ -792,4 +908,6 @@ if not WANT or 'items' in WANT: sheet(ITEMS, 'items', .035, lambda k: .5 if ITEM
 isbox = lambda k: k.startswith(('chest', 'small'))
 if not WANT or 'chests' in WANT: sheet({k: v for k, v in UI.items() if isbox(k)}, 'chests', .06, lambda k: 1)
 if not WANT or 'ui' in WANT: sheet({k: v for k, v in UI.items() if not isbox(k)}, 'ui', .06, lambda k: SMALL.get(k, 1))
+if not WANT or 'props' in WANT: sheet(PROPS, 'props', .06, lambda k: 1)
 if not WANT or 'tiles' in WANT: tiles()
+if not WANT or 'tiles' in WANT or 'floor' in WANT: floor()

@@ -140,6 +140,13 @@ ready.then(async ok => {
     S.last = Date.now();
     step(200);
     check('tower settles, one chest wide', stack.every((c, i) => Math.abs(c.y - (H - FOOT - (i + 1) * CH)) < 1) && stack.length === Math.ceil(H / CH) + 3);
+    {
+      const was = JSON.stringify(props.map(p => [p.name, p.x, p.y])), keep = G; G = [];
+      for (let i = 0; i < 300; i++) lay({ t: 'm', id: ITEMS[0].id, n: 1 }, 0, 0);
+      check(`${props.length} props on the ground, loot lands beside them`, props.length > 8 && !G.some(g => inProp(g.x * FW, g.y * H)));
+      check('props stay inside the yard', props.every(p => PROPS.some(q => q[0] === p.name) && p.x > 0 && p.x < FW && p.y > 0 && p.y < H));
+      G = keep; const t = performance.now(); drawBack(); check(`the ground is always laid out the same (${Math.round(performance.now() - t)} ms)`, was === JSON.stringify(props.map(p => [p.name, p.x, p.y])));
+    }
     $('popAll').click();
     let clean = true;
     for (let i = 0; i < 4000 && S.wait; i++) { frame(0.016); if (i % 50 === 0) clean = clean && labelsOk(); }
