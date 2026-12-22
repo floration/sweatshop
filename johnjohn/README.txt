@@ -6,12 +6,14 @@ A first-person open world made entirely of meat. Four biomes of it:
   THE GUT MARSH     bile lakes that burn you, coiled intestines, villi, spores and flies
   THE BONE WASTES   bleached bone, tooth spires, marrow shards, giant ribcages
   THE TUMOR FIELDS  cysts full of pus, stacks of eyes, glowing nerve stalks, Maws
-Everything breathes and throbs to the world's heartbeat. Blood drips from every overhang and splats where
-it lands, flies swarm on anything rotten, and sometimes it rains blood. Every seven minutes the world gets
+Everything breathes and throbs to the world's heartbeat. The ground is soft, lumpy flesh: skin tears open
+over raw muscle, boils ripen, maggots work the wounds, blood stands in the hollows and sinew hangs from
+every overhang. Eyes blink and track you. GULLETS, toothed throats, drop straight down to pools of bile.
+Blood wraps whatever it hits, kills burst into organs, flies swarm and sometimes it rains blood. Every seven minutes the world gets
 a FEVER: its heart races, the sky burns, the ground seizes and things crawl out to eat you.
 
 Chew it apart, eat it to stay alive, fleshcraft weapons and organs, and grow creatures out of blocks to
-work and guard it for you. Follow THE FLESH WANTS (top right) - 15 goals ending with the Sovereign Brain.
+work and guard it for you. Follow THE FLESH WANTS (top right) - 16 goals ending with the Sovereign Brain.
 
 Run johnjohn_prebuilt.exe (Windows 10/11, a graphics driver with Vulkan 1.3).
 Start a fresh world with:  johnjohn_prebuilt.exe -new   (or CTRL+N in game)
@@ -19,11 +21,13 @@ Start a fresh world with:  johnjohn_prebuilt.exe -new   (or CTRL+N in game)
 CONTROLS
   Mouse            look (click the window to grab the mouse, ESC lets go)
   WASD             move            SHIFT sprint        SPACE jump / swim up
-  E                eat (flesh, fat, muscle, liver, eyes, intestine, blood, marrow)
+  E                eat (flesh, fat, muscle, liver, eyes, intestine, blood, marrow, sinew, maggots)
+  V                puke on purpose (costs some gut, burns monsters in front of you)
   F                fly on/off (SPACE up, CTRL down)
   Left mouse       hold to chew a block; on a monster: attack; on a creature: hold to dismantle it
   Right mouse      place the selected block; on a creature: feed it Ichor to grow it
   Wheel / 1-9      pick a block from the hotbar
+  Right mouse on a Gob             feed it raw meat
   Right mouse on a Bladder         take everything out
   SHIFT+Right mouse on a Bladder   feed your raw meat in (for Digesters)
   TAB              fleshcraft menu (click to craft, SHIFT+click for 5)
@@ -34,11 +38,17 @@ SURVIVAL
 Health and Gut bars bottom left. Your gut empties over time (faster when sprinting); keep it above 60 and
 you heal, let it hit zero and you starve. Bile burns, long falls splatter you. When you die you are
 "digested" and grow back at spawn, or at your Womb if you have placed one. You keep what you carry.
+Eating raw things makes you queasy. Too much and the view sways, turns green, and it all comes back up.
+
+GOBS
+Mouths in the ground that open as you come near. Feed one 4 raw meat and it burps up something useful.
+Don't stand on it: it bites. It also eats any monster that walks over it.
 
 THINGS THAT HUNT YOU
   Tick      hops out of dark caves (and everywhere during a fever or blood rain), swells as it feeds
   Leech     swims in blood and bile, latches on when you're in it
   Maw       a walking mouth full of teeth and eyes. Fever and the Tumor Fields. 70 hp, bites hard
+  Dragger   half a skinned body hauling itself along on its arms, its insides trailing behind it
   Meatling  harmless, runs away, good meat
 Monsters bite your creatures too. Weapons are used automatically: Bare hands 4, Bone Club 11,
 Tooth Spear 20 (longer reach). The Jaw Pick makes you chew twice as fast.
@@ -71,12 +81,13 @@ Where things are: Skin on top, Flesh under it, Fat in yellow seams, Muscle deepe
 Veins (purple-threaded flesh) bleed Blood. Marrow sits deep down and in ribcage spines. Liver lumps and
 glowing Nerve threads hide in the deep; Nerves also grow as stalks in the Tumor Fields. Cysts burst into Pus.
 
-"johnjohn.exe --shots" renders a fixed screenshot tour (all four biomes, a fever with a Maw, an eye, a
-ribcage, a creature farm, fleshcraft) into shots\ and quits without saving. build.bat runs it once when a
-file named shots.req exists.
+"johnjohn.exe --shots" renders a fixed screenshot tour (biomes, monsters, a Gullet, a Gob, a farm, menus)
+into shots\ without opening a window, then runs a save test and a speed test and writes the results to
+johnjohn.log. Your own save is not touched. build.bat runs it once when a file named shots.req exists.
 
 The world saves to johnjohn.sav next to the exe on exit, on F5 and every two minutes.
-(Saves from the first version are not compatible; it starts a new world.)
+Saves from the previous version are upgraded when loaded; areas you already changed keep their old terrain.
+(Saves from the very first version are not compatible; it starts a new world.)
 
 BUILDING
 build.bat finds Visual Studio (Build Tools) through vswhere, or falls back to g++. It builds
@@ -86,5 +97,5 @@ No libraries: Win32 for the window, input and audio (waveOut, every sound synthe
 from vulkan-1.dll at runtime with the vendored headers in vkheaders/.
 
 Source: src/world.h (blocks, biomes, terrain, meshing), src/game.h (player, survival, mobs, creatures,
-crafting, objectives, HUD), src/render.h (Vulkan), src/audio.h, src/main.cpp (window, loop, screenshot
+crafting, objectives, HUD), src/render.h (Vulkan), src/font_offal.h (the game's own font), src/audio.h, src/main.cpp (window, loop, screenshot
 tour), shaders/ (procedural meat textures).

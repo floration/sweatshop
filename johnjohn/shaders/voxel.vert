@@ -29,6 +29,7 @@ void main() {
         p += off * (0.05 + pu * 0.09);
         p.y += sin(pc.cam.w * 1.1 + p.x * 0.31 + p.z * 0.23) * 0.03;
         if (type == 12u && exFlat == 255u) p.xz += vec2(sin(pc.cam.w * 1.7 + pos.x * 0.7), cos(pc.cam.w * 1.3 + pos.z * 0.6)) * (0.12 + rain() * 0.2);
+        if (type == 32u) p.xz += vec2(sin(pc.cam.w * 1.3 + pos.y * 0.8 + pos.x), cos(pc.cam.w * 1.1 + pos.y * 0.7 + pos.z)) * (0.035 + pu * 0.02);   // hanging sinew sways
     }
     wp = p; n = nrm.xyz;
     gl_Position = pc.vp * vec4(p, 1.0);

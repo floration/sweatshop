@@ -48,7 +48,7 @@ if exist shots.req (
   echo Taking screenshots
   start "" /wait johnjohn.exe --shots
   del shots.req
-  if exist shots\*.png (dir /b shots\*.png) else (echo no screenshots were written, see johnjohn.log)
+  type johnjohn.log
 )
 echo BUILD OK
 exit /b 0

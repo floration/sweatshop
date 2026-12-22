@@ -8,6 +8,7 @@
 #include "vulkan/vulkan_win32.h"
 #include "world.h"
 #include "shaders_spv.h"
+#include "font_offal.h"
 
 struct UiV { float x, y, u, v; u32 c; };
 
@@ -66,7 +67,7 @@ struct Renderer {
     VkPipeline pSky, pVox, pLiq, pUi;
     struct Dead { Buf b; u64 at; }; std::vector<Dead> graveyard;
     static const VkFormat DF = VK_FORMAT_D32_SFLOAT;
-    static const VkDeviceSize DYN_BYTES = 16 * 1024 * 1024, UI_BYTES = 4 * 1024 * 1024;
+    static const VkDeviceSize DYN_BYTES = 32 * 1024 * 1024, UI_BYTES = 4 * 1024 * 1024;
     int fontCW, fontCH, fontAdv; static const int FONT_W = 512, FONT_H = 256;
 
     u32 memType(u32 bits, VkMemoryPropertyFlags f) {
@@ -171,15 +172,9 @@ struct Renderer {
         makeFont(); makeSwap();
     }
 
-    // The HUD font is drawn by GDI into a texture once at startup.
+    // The HUD font is "Offal", made for this game: see font_offal.h. It is grown into a texture once at startup.
     void makeFont() {
-        HDC dc = CreateCompatibleDC(0); BITMAPINFO bi = {}; bi.bmiHeader.biSize = sizeof bi.bmiHeader; bi.bmiHeader.biWidth = FONT_W; bi.bmiHeader.biHeight = -FONT_H; bi.bmiHeader.biPlanes = 1; bi.bmiHeader.biBitCount = 32;
-        void* bits = 0; HBITMAP bm = CreateDIBSection(dc, &bi, DIB_RGB_COLORS, &bits, 0, 0); SelectObject(dc, bm); memset(bits, 0, FONT_W * FONT_H * 4);
-        HFONT f = CreateFontA(-26, 0, 0, 0, FW_BOLD, 0, 0, 0, ANSI_CHARSET, 0, 0, ANTIALIASED_QUALITY, FIXED_PITCH, "Consolas"); SelectObject(dc, f);
-        SetBkMode(dc, TRANSPARENT); SetTextColor(dc, RGB(255, 255, 255)); SIZE sz; GetTextExtentPoint32A(dc, "M", 1, &sz); fontAdv = sz.cx; fontCW = 32; fontCH = 32;
-        for (int c = 32; c < 128; c++) { int i = c - 32, cx = (i % 16) * fontCW, cy = (i / 16) * fontCH; char ch = (char)c; TextOutA(dc, cx + 2, cy + 1, &ch, 1); }
-        GdiFlush(); std::vector<u8> px(FONT_W * FONT_H); for (int i = 0; i < FONT_W * FONT_H; i++) px[i] = ((u8*)bits)[i * 4 + 1];
-        DeleteObject(f); DeleteObject(bm); DeleteDC(dc);
+        fontAdv = 14; fontCW = 32; fontCH = 32; std::vector<u8> px(FONT_W * FONT_H); growOffal(px.data(), FONT_W);
         font = makeImg(FONT_W, FONT_H, VK_FORMAT_R8_UNORM, VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT, VK_IMAGE_ASPECT_COLOR_BIT);
         Buf s = makeBuf(px.size(), VK_BUFFER_USAGE_TRANSFER_SRC_BIT); memcpy(s.p, px.data(), px.size());
         VKC(vkResetCommandPool(dev, pool[0], 0)); VkCommandBufferBeginInfo bb = { VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO }; bb.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT; VKC(vkBeginCommandBuffer(cb[0], &bb));
@@ -192,7 +187,13 @@ struct Renderer {
         VkDescriptorImageInfo ii = { samp, font.v, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL }; VkWriteDescriptorSet wd = { VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET }; wd.dstSet = dsUi; wd.descriptorCount = 1; wd.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER; wd.pImageInfo = &ii; vkUpdateDescriptorSets(dev, 1, &wd, 0, 0);
     }
 
+    // headless (the --shots tour): draw into our own image, with no window on screen and no waiting for vsync
+    bool headless = false; Img own = {};
     bool makeSwap() {
+        if (headless) {
+            VKC(vkDeviceWaitIdle(dev)); freeImg(own); freeImg(depth); scExt.width = 1280; scExt.height = 720; own = makeImg(1280, 720, scFmt, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT, VK_IMAGE_ASPECT_COLOR_BIT);
+            depth = makeImg(1280, 720, DF, VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT, VK_IMAGE_ASPECT_DEPTH_BIT); scImg.assign(1, own.i); scView.assign(1, own.v); canGrab = true; dirty = false; return true;
+        }
         VKC(vkDeviceWaitIdle(dev)); VkSurfaceCapabilitiesKHR c; VKC(vkGetPhysicalDeviceSurfaceCapabilitiesKHR(pd, surf, &c)); VkExtent2D e = c.currentExtent; if (e.width == 0xffffffff) { RECT r; GetClientRect(hwnd, &r); e.width = r.right; e.height = r.bottom; }
         if (!e.width || !e.height) { dirty = true; return false; }
         u32 n = 0; vkGetPhysicalDeviceSurfaceFormatsKHR(pd, surf, &n, 0); std::vector<VkSurfaceFormatKHR> f(n + 1); vkGetPhysicalDeviceSurfaceFormatsKHR(pd, surf, &n, f.data()); VkSurfaceFormatKHR sf = f[0];
@@ -233,7 +234,8 @@ struct Renderer {
     void frame(const Cam& cam, const Env& env, const std::vector<Chunk*>& chunks, const std::vector<VV>& dyn, const std::vector<VV>& dynLiq, const std::vector<UiV>& ui) {
         if (dirty && !makeSwap()) return;
         VKC(vkWaitForFences(dev, 1, &fence[fr], VK_TRUE, UINT64_MAX));
-        u32 img; VkResult ar = vkAcquireNextImageKHR(dev, sc, UINT64_MAX, semAcq[fr], VK_NULL_HANDLE, &img);
+        u32 img = 0; const VkImageLayout endL = headless ? VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL : VK_IMAGE_LAYOUT_PRESENT_SRC_KHR;
+        VkResult ar = headless ? VK_SUCCESS : vkAcquireNextImageKHR(dev, sc, UINT64_MAX, semAcq[fr], VK_NULL_HANDLE, &img);
         if (ar == VK_ERROR_OUT_OF_DATE_KHR) { dirty = true; return; } if (ar < 0) VKC(ar);
         VKC(vkResetFences(dev, 1, &fence[fr]));
         frameNo++;
@@ -269,17 +271,20 @@ struct Renderer {
             bar(c, scImg[img], VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT, VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_READ_BIT);
             VkBufferImageCopy rg = {}; rg.imageSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT; rg.imageSubresource.layerCount = 1; rg.imageExtent.width = scExt.width; rg.imageExtent.height = scExt.height; rg.imageExtent.depth = 1;
             vkCmdCopyImageToBuffer(c, scImg[img], VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, readback.b, 1, &rg);
-            bar(c, scImg[img], VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_IMAGE_LAYOUT_PRESENT_SRC_KHR, VK_PIPELINE_STAGE_2_COPY_BIT, 0, VK_PIPELINE_STAGE_2_NONE, 0);
+            bar(c, scImg[img], VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, endL, VK_PIPELINE_STAGE_2_COPY_BIT, 0, VK_PIPELINE_STAGE_2_NONE, 0);
         } else
-            bar(c, scImg[img], VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_PRESENT_SRC_KHR, VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT, VK_PIPELINE_STAGE_2_NONE, 0);
+            bar(c, scImg[img], VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, endL, VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT, VK_PIPELINE_STAGE_2_NONE, 0);
         VKC(vkEndCommandBuffer(c));
         VkSemaphoreSubmitInfo wsi = { VK_STRUCTURE_TYPE_SEMAPHORE_SUBMIT_INFO }; wsi.semaphore = semAcq[fr]; wsi.stageMask = VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT;
-        VkSemaphoreSubmitInfo ssi = { VK_STRUCTURE_TYPE_SEMAPHORE_SUBMIT_INFO }; ssi.semaphore = semDone[img]; ssi.stageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT;
+        VkSemaphoreSubmitInfo ssi = { VK_STRUCTURE_TYPE_SEMAPHORE_SUBMIT_INFO }; ssi.semaphore = headless ? VK_NULL_HANDLE : semDone[img]; ssi.stageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT;
         VkCommandBufferSubmitInfo cbi = { VK_STRUCTURE_TYPE_COMMAND_BUFFER_SUBMIT_INFO }; cbi.commandBuffer = c;
         VkSubmitInfo2 si = { VK_STRUCTURE_TYPE_SUBMIT_INFO_2 }; si.waitSemaphoreInfoCount = 1; si.pWaitSemaphoreInfos = &wsi; si.commandBufferInfoCount = 1; si.pCommandBufferInfos = &cbi; si.signalSemaphoreInfoCount = 1; si.pSignalSemaphoreInfos = &ssi;
+        if (headless) si.waitSemaphoreInfoCount = si.signalSemaphoreInfoCount = 0;
         VKC(vkQueueSubmit2(q, 1, &si, fence[fr]));
-        VkPresentInfoKHR pi = { VK_STRUCTURE_TYPE_PRESENT_INFO_KHR }; pi.waitSemaphoreCount = 1; pi.pWaitSemaphores = &semDone[img]; pi.swapchainCount = 1; pi.pSwapchains = &sc; pi.pImageIndices = &img;
-        VkResult r = vkQueuePresentKHR(q, &pi); if (r == VK_ERROR_OUT_OF_DATE_KHR || r == VK_SUBOPTIMAL_KHR) dirty = true; else if (r < 0) VKC(r);
+        if (!headless) {
+            VkPresentInfoKHR pi = { VK_STRUCTURE_TYPE_PRESENT_INFO_KHR }; pi.waitSemaphoreCount = 1; pi.pWaitSemaphores = &semDone[img]; pi.swapchainCount = 1; pi.pSwapchains = &sc; pi.pImageIndices = &img;
+            VkResult r = vkQueuePresentKHR(q, &pi); if (r == VK_ERROR_OUT_OF_DATE_KHR || r == VK_SUBOPTIMAL_KHR) dirty = true; else if (r < 0) VKC(r);
+        }
         if (grab) {
             VKC(vkWaitForFences(dev, 1, &fence[fr], VK_TRUE, UINT64_MAX));
             int w = scExt.width, h = scExt.height; std::vector<u8> rgb((size_t)w * h * 3); bool bgr = scFmt == VK_FORMAT_B8G8R8A8_UNORM || scFmt == VK_FORMAT_B8G8R8A8_SRGB;

@@ -28,21 +28,23 @@ static const int NRECIPES = sizeof RECIPES / sizeof RECIPES[0];
 enum CType { C_GNAWER, C_HAULER, C_BROODER, C_DIGESTER, C_GUARDIAN, C_GLOWWORM, C_COUNT };
 static const char* CNAME[C_COUNT] = { "Gnawer", "Hauler", "Brooder", "Digester", "Guardian", "Glowworm" };
 static const char* CDESC[C_COUNT] = { "quarries the meat around it", "carries loose drops into a bladder", "lays blood, fat and marrow", "turns raw meat in a bladder into ichor", "bites anything that comes near its home", "follows you, lights the dark and fetches drops" };
-static bool isRaw(int t) { return t == SKIN || t == FLESH || t == FAT || t == HAIR || t == GRISTLE || t == GUTWALL || t == INTESTINE || t == TUMOR; }
+static bool isRaw(int t) { return t == SKIN || t == FLESH || t == FAT || t == HAIR || t == GRISTLE || t == GUTWALL || t == INTESTINE || t == TUMOR || t == SINEW || t == MAGGOT; }
 
-enum MType { M_TICK, M_LEECH, M_MAW, M_MEATLING, M_COUNT };
+enum MType { M_TICK, M_LEECH, M_MAW, M_MEATLING, M_DRAGGER, M_COUNT };
 struct MobInfo { const char* name; float hp, dmg, cd, speed, rad, height; };
-static const MobInfo MI[M_COUNT] = { { "Tick", 14, 6, 1.0f, 5.0f, 0.5f, 0.55f }, { "Leech", 10, 4, 0.8f, 3.6f, 0.5f, 0.4f }, { "Maw", 70, 16, 1.5f, 2.8f, 1.0f, 1.7f }, { "Meatling", 12, 0, 0, 1.3f, 0.5f, 0.8f } };
+static const MobInfo MI[M_COUNT] = { { "Tick", 14, 6, 1.0f, 5.0f, 0.5f, 0.55f }, { "Leech", 10, 4, 0.8f, 3.6f, 0.5f, 0.4f }, { "Maw", 70, 16, 1.5f, 2.8f, 1.0f, 1.7f }, { "Meatling", 12, 0, 0, 1.3f, 0.5f, 0.8f }, { "Dragger", 26, 9, 1.2f, 2.3f, 0.6f, 0.75f } };
 
 struct Item { vec3 p, v; u8 type; int n; float age, spin, claimT; int claimed; bool alive; };
-struct Bladder { int x, y, z; int c[I_COUNT]; int total() const { int s = 0; for (int i = 0; i < I_COUNT; i++) s += c[i]; return s; } };
-struct Creature { int type, body, id; vec3 p, home; float yaw, timer, walk, chew, gy; int state, tx, ty, tz, itemTarget, bladder; int carry[I_COUNT]; float idleT; vec3 goal; bool hasGoal; float hp; int level; float hurtT, atkT; int targetMob; };
+// Sized by the number of item kinds, so saves made when there were fewer can still be read (see Game::load).
+template<int N> struct BladderT { int x, y, z; int c[N]; int total() const { int s = 0; for (int i = 0; i < N; i++) s += c[i]; return s; } };
+template<int N> struct CreatureT { int type, body, id; vec3 p, home; float yaw, timer, walk, chew, gy; int state, tx, ty, tz, itemTarget, bladder; int carry[N]; float idleT; vec3 goal; bool hasGoal; float hp; int level; float hurtT, atkT; int targetMob; };
+typedef BladderT<I_COUNT> Bladder; typedef CreatureT<I_COUNT> Creature;
 struct Mob { int type; vec3 p, v; float yaw, hp, atkT, hurtT, anim, hopT, thinkT, fed; bool onGround, alive, inLiquid; int targetCr; vec3 goal; bool roared; };
-enum PKind { P_BLOOD, P_CHIP, P_DRIP, P_FLY, P_RAIN, P_SPORE, P_GLOW };
+enum PKind { P_BLOOD, P_CHIP, P_DRIP, P_FLY, P_RAIN, P_SPORE, P_GLOW, P_GIB, P_VOMIT };
 struct Particle { vec3 p, v, home; float life, size, t; u8 type, kind; };
-struct Splat { vec3 p; float size, rot, life, maxLife; };
+struct Splat { vec3 p; float size, life, maxLife; int type; std::vector<VV> v; };   // v: a skin of quads shrink-wrapped onto the ground
 struct Toast { char s[160]; float t; u32 col; };
-struct Blot { float x, y, r, life, vy; };
+struct Blot { float x, y, r, life, vy; u32 rgb; };
 
 struct Objective { const char* text; };
 static const Objective OBJ[] = {
@@ -50,7 +52,7 @@ static const Objective OBJ[] = {
     { "Bleed 3 Blood out of Veins (purple-threaded flesh)" }, { "Find Marrow (deep down, or in ribcage spines)" }, { "Craft a Heart" },
     { "Wake a Gnawer: a Heart on 2 Muscle" }, { "Wake a Hauler: a Heart on 2 Bone" }, { "Kill a Tick (craft a Bone Club)" },
     { "Wake a Digester: a Heart on 2 Stomach" }, { "Feed a creature Ichor to grow it (right click it)" }, { "Wake a Guardian: a Heart on 2 Teeth" },
-    { "Visit all four biomes" }, { "Gather 6 Nerves (glowing threads in the deep)" }, { "Grow the Sovereign Brain and place it" },
+    { "Visit all four biomes" }, { "Gather 6 Nerves (glowing threads in the deep)" }, { "Feed raw meat to a Gob until it gives back" },{ "Grow the Sovereign Brain and place it" },
 };
 static const int NOBJ = sizeof OBJ / sizeof OBJ[0];
 
@@ -66,6 +68,7 @@ struct Game {
     int stBroken = 0, stEaten = 0, stFed = 0, stKills[M_COUNT] = { 0 }, stBorn[C_COUNT] = { 0 }, stCrafted[I_COUNT] = { 0 }, stGot[I_COUNT] = { 0 }, biomesSeen = 0, objIdx = 0; bool placedBladder = false;
     bool craftOpen = false, helpOpen = false; int craftHover = -1; float saveT = 0, autoSave = 0, spawnT = 0, dripT = 0, flyT = 0, buzzT = 0, objFlash = 0;
     bool haveTarget = false; int tgt[3], tgtPrev[3]; int tgtCreature = -1, tgtMob = -1;
+    float sick = 0, vomT = 0, vomHit = 0, ambT = 5, gobT = 0; int stGob = 0, bloodyFeet = 0; std::unordered_map<u64, int> gobFed;
     std::vector<VV> dyn, dynLiq; std::vector<UiV> ui; std::vector<VV> tmpOp, tmpLq; std::vector<Chunk*> drawList;
     static const int RAD = 7;
     char savePath[MAX_PATH]; bool noSave = false;
@@ -84,6 +87,7 @@ struct Game {
         for (auto& kv : w.map) { R->freeMesh(kv.second->mesh[0]); R->freeMesh(kv.second->mesh[1]); delete kv.second; }
         w.map.clear(); w.saved.clear(); items.clear(); bladders.clear(); cr.clear(); mobs.clear(); parts.clear(); splats.clear(); blots.clear();
         g_seed = seed; memset(inv, 0, sizeof inv); won = false; wonT = 0; time = 0; vel = V(0, 0, 0); yaw = 0.6f; pitch = -0.1f; fly = false;
+        sick = vomT = 0; stGob = 0; bloodyFeet = 0; gobFed.clear();
         hp = 100; food = 100; dead = false; womb[1] = -1; feverClock = 0; fever = 0; rainAmt = 0; rainLeft = 0; rainNext = 200;
         stBroken = stEaten = stFed = 0; memset(stKills, 0, sizeof stKills); memset(stBorn, 0, sizeof stBorn); memset(stCrafted, 0, sizeof stCrafted); memset(stGot, 0, sizeof stGot); biomesSeen = 0; objIdx = 0; placedBladder = false; lastBiome = -1;
         pos = spawnPoint(); selType = 0;
@@ -92,12 +96,18 @@ struct Game {
     }
     template<class T> static void wr(FILE* f, const T& v) { fwrite(&v, sizeof v, 1, f); }
     template<class T> static bool rd(FILE* f, T& v) { return fread(&v, sizeof v, 1, f) == 1; }
-    static const u32 MAGIC = 0x32304A4A;
+    static const u32 MAGIC = 0x33304A4A, MAGIC2 = 0x32304A4A;   // MAGIC2: the save before Sinew, Gobs, Maggots and Draggers
+    static const int OLD_ITEMS = 32, OLD_MOBS = 4;
+    static void rdN(FILE* f, int* d, int n) { fread(d, sizeof(int), n, f); }
+    static Creature upgrade(const CreatureT<OLD_ITEMS>& o) {
+        Creature c = {}; memcpy(&c, &o, offsetof(Creature, carry)); memcpy(c.carry, o.carry, sizeof o.carry);
+        c.idleT = o.idleT; c.goal = o.goal; c.hasGoal = o.hasGoal; c.hp = o.hp; c.level = o.level; c.hurtT = o.hurtT; c.atkT = o.atkT; c.targetMob = o.targetMob; return c;
+    }
     void save() {
         if (noSave) return;
         FILE* f = fopen(savePath, "wb"); if (!f) { toast(0xff8080ff, "Could not save to %s", savePath); return; }
         wr(f, MAGIC); wr(f, g_seed); wr(f, pos); wr(f, yaw); wr(f, pitch); wr(f, inv); wr(f, won); wr(f, time); wr(f, nextId);
-        wr(f, hp); wr(f, food); wr(f, womb); wr(f, feverClock); wr(f, stBroken); wr(f, stEaten); wr(f, stFed); wr(f, stKills); wr(f, stBorn); wr(f, stCrafted); wr(f, stGot); wr(f, biomesSeen); wr(f, objIdx); wr(f, placedBladder);
+        wr(f, hp); wr(f, food); wr(f, womb); wr(f, feverClock); wr(f, stBroken); wr(f, stEaten); wr(f, stFed); wr(f, stKills); wr(f, stBorn); wr(f, stCrafted); wr(f, stGot); wr(f, biomesSeen); wr(f, objIdx); wr(f, placedBladder); wr(f, stGob);
         u32 n = (u32)cr.size(); wr(f, n); for (auto& c : cr) wr(f, c);
         n = (u32)bladders.size(); wr(f, n); for (auto& b : bladders) wr(f, b);
         n = 0; for (auto& kv : w.map) if (kv.second->modified) n++; for (auto& kv : w.saved) if (!w.find((int)(kv.first >> 32), (int)(u32)kv.first)) n++;
@@ -107,16 +117,31 @@ struct Game {
         fclose(f); saveT = 2.5f;
     }
     bool load() {
-        FILE* f = fopen(savePath, "rb"); if (!f) return false; u32 magic = 0; if (!rd(f, magic) || magic != MAGIC) { fclose(f); return false; }
+        FILE* f = fopen(savePath, "rb"); if (!f) return false; u32 magic = 0; if (!rd(f, magic) || (magic != MAGIC && magic != MAGIC2)) { fclose(f); return false; }
+        bool old = magic == MAGIC2; int ni = old ? OLD_ITEMS : I_COUNT, nm = old ? OLD_MOBS : M_COUNT;
         newWorld(0); toasts.clear();
-        rd(f, g_seed); rd(f, pos); rd(f, yaw); rd(f, pitch); rd(f, inv); rd(f, won); rd(f, time); rd(f, nextId);
-        rd(f, hp); rd(f, food); rd(f, womb); rd(f, feverClock); rd(f, stBroken); rd(f, stEaten); rd(f, stFed); rd(f, stKills); rd(f, stBorn); rd(f, stCrafted); rd(f, stGot); rd(f, biomesSeen); rd(f, objIdx); rd(f, placedBladder);
-        u32 n = 0; rd(f, n); cr.resize(n); for (u32 i = 0; i < n; i++) rd(f, cr[i]);
-        rd(f, n); bladders.resize(n); for (u32 i = 0; i < n; i++) rd(f, bladders[i]);
+        rd(f, g_seed); rd(f, pos); rd(f, yaw); rd(f, pitch); rdN(f, inv, ni); rd(f, won); rd(f, time); rd(f, nextId);
+        rd(f, hp); rd(f, food); rd(f, womb); rd(f, feverClock); rd(f, stBroken); rd(f, stEaten); rd(f, stFed); rdN(f, stKills, nm); rd(f, stBorn); rdN(f, stCrafted, ni); rdN(f, stGot, ni); rd(f, biomesSeen); rd(f, objIdx); rd(f, placedBladder); if (!old) rd(f, stGob);
+        u32 n = 0; rd(f, n); cr.resize(n); for (u32 i = 0; i < n; i++) { if (old) { CreatureT<OLD_ITEMS> o; rd(f, o); cr[i] = upgrade(o); } else rd(f, cr[i]); }
+        rd(f, n); bladders.resize(n); for (u32 i = 0; i < n; i++) { if (old) { BladderT<OLD_ITEMS> o; rd(f, o); Bladder b = {}; b.x = o.x; b.y = o.y; b.z = o.z; memcpy(b.c, o.c, sizeof o.c); bladders[i] = b; } else rd(f, bladders[i]); }
         rd(f, n); for (u32 i = 0; i < n; i++) { int cx, cz; rd(f, cx); rd(f, cz); std::vector<u8> b(CH * CZ * CX); if (fread(b.data(), b.size(), 1, f) != 1) break; w.saved[ckey(cx, cz)] = b; }
         fclose(f); for (auto& c : cr) { c.state = 0; c.timer = 0; c.itemTarget = -1; c.hasGoal = false; c.targetMob = -1; }
         if (hp <= 0) hp = 50;
         toast(0xffd0d0ff, "The meat remembers you. (save loaded)"); return true;
+    }
+    // Run at the end of the --shots tour: writes a save in the previous format, loads it, saves it in the new one, loads that.
+    bool testSaves(const char* path) {
+        strcpy(savePath, path); FILE* f = fopen(path, "wb"); if (!f) return false; int zi[OLD_ITEMS] = { 0 }; zi[FLESH] = 7; zi[I_JAW] = 1; int zk[OLD_MOBS] = { 1, 2, 3, 4 }, zb[C_COUNT] = { 5 }, wb[3] = { 1, 2, 3 };
+        wr(f, MAGIC2); wr(f, g_seed); wr(f, V(1, 60, 2)); wr(f, 0.5f); wr(f, 0.1f); wr(f, zi); wr(f, false); wr(f, 12.0f); wr(f, 9); wr(f, 77.0f); wr(f, 55.0f); wr(f, wb); wr(f, 3.0f); wr(f, 11); wr(f, 12); wr(f, 13); wr(f, zk); wr(f, zb); wr(f, zi); wr(f, zi); wr(f, 3); wr(f, 6); wr(f, true);
+        CreatureT<OLD_ITEMS> c = {}; c.type = C_HAULER; c.id = 4; c.home = V(5, 6, 7); c.carry[I_JAW] = 3; c.hp = 33; c.level = 2; wr(f, 1u); wr(f, c); BladderT<OLD_ITEMS> b = {}; b.x = 8; b.c[I_JAW] = 6; wr(f, 1u); wr(f, b);
+        wr(f, 1u); wr(f, 3); wr(f, -4); std::vector<u8> blk(CH * CZ * CX, (u8)FAT); fwrite(blk.data(), blk.size(), 1, f); fclose(f);
+        for (int pass = 0; pass < 2; pass++) {
+            if (!load()) return false; auto it = w.saved.find(ckey(3, -4));
+            if (inv[FLESH] != 7 || inv[I_JAW] != 1 || inv[SINEW] || hp != 77 || food != 55 || stKills[3] != 4 || stKills[M_DRAGGER] || stBorn[0] != 5 || stGot[FLESH] != 7 || objIdx != 6 || !placedBladder) return false;
+            if (cr.size() != 1 || cr[0].carry[I_JAW] != 3 || cr[0].carry[SINEW] || cr[0].hp != 33 || cr[0].level != 2 || cr[0].home.z != 7 || bladders.size() != 1 || bladders[0].x != 8 || bladders[0].c[I_JAW] != 6 || it == w.saved.end() || it->second[99] != FAT) return false;
+            if (!pass) { noSave = false; save(); noSave = true; }
+        }
+        DeleteFileA(path); return true;
     }
     void init(Renderer* r, Audio* a, Input* i, bool fresh, u32 seed = 0) {
         R = r; A = a; in = i;
@@ -151,7 +176,7 @@ struct Game {
 
     // ------------------------------------------------------------------------------------------ helpers
     vec3 eye() { return V(pos.x, pos.y + 1.62f + eyeOff, pos.z); }
-    int lightAt(vec3 p) { int x = ifloor(p.x), y = ifloor(p.y), z = ifloor(p.z); int t = -1; for (int yy = CH - 1; yy >= 0; yy--) { int b = w.get(x, yy, z); if (b != AIR && b != HAIR) { t = yy; break; } } if (y > t) return 31; return tmax(2, 31 - (t - y) * 3); }
+    int lightAt(vec3 p) { int x = ifloor(p.x), y = ifloor(p.y), z = ifloor(p.z); int t = -1; for (int yy = CH - 1; yy >= 0; yy--) { int b = w.get(x, yy, z); if (b != AIR && !isWisp(b)) { t = yy; break; } } if (y > t) return 31; return tmax(2, 31 - (t - y) * 3); }
     Bladder* bladderAt(int x, int y, int z) { for (auto& b : bladders) if (b.x == x && b.y == y && b.z == z) return &b; return 0; }
     void dropItem(vec3 p, int type, int n, float kick = 2.5f) {
         if (n <= 0 || type == AIR) return; Item it; it.p = p; it.v = V(rnd(-1, 1) * kick * 0.5f, kick, rnd(-1, 1) * kick * 0.5f); it.type = (u8)type; it.n = n; it.age = 0; it.spin = rnd(0, 6); it.claimed = -1; it.claimT = 0; it.alive = true;
@@ -160,7 +185,43 @@ struct Game {
     void addPart(vec3 p, vec3 v, float life, float size, int type, int kind) { if (parts.size() > 2600) return; Particle q; q.p = p; q.v = v; q.home = p; q.life = life; q.size = size; q.t = 0; q.type = (u8)type; q.kind = (u8)kind; parts.push_back(q); }
     void burst(vec3 p, int type, int n, float sp = 3) { for (int i = 0; i < n; i++) addPart(p, V(rnd(-1, 1) * sp, rnd(0.3f, 1.4f) * sp, rnd(-1, 1) * sp), rnd(0.5f, 1.2f), rnd(0.03f, 0.08f), type, type == BLOOD ? P_BLOOD : P_CHIP); }
     void gore(vec3 p, int n, float sp = 4) { burst(p, BLOOD, n, sp); for (int i = 0; i < n / 4; i++) addPart(p, V(rnd(-1, 1) * sp, rnd(0.5f, 1.5f) * sp, rnd(-1, 1) * sp), rnd(1.0f, 2.0f), rnd(0.06f, 0.12f), (rnd() < 0.5f) ? FLESH : FAT, P_CHIP); }
-    void addSplat(vec3 p, float size) { if (splats.size() > 450) splats.erase(splats.begin()); Splat s; s.p = p; s.size = size; s.rot = rnd(0, 6.28f); s.maxLife = s.life = rnd(25, 45); splats.push_back(s); }
+    // Gibs: whole pieces that tumble, bounce, bleed as they go and lie there for a while.
+    void gibs(vec3 p, int n, float sp) {
+        static const u8 kinds[] = { FLESH, T_RAW, LIVER, INTESTINE, BONE, FAT, T_RAW, EYE, INTESTINE, TEETH };
+        for (int i = 0; i < n; i++) { int t = kinds[rndi(10)]; float s = t == EYE ? 0.10f : t == TEETH ? 0.05f : rnd(0.08f, 0.17f); addPart(p + V(rnd(-0.2f, 0.2f), rnd(0, 0.3f), rnd(-0.2f, 0.2f)), V(rnd(-1, 1) * sp, rnd(0.5f, 1.4f) * sp, rnd(-1, 1) * sp), rnd(9, 20), s, t, P_GIB); if (parts.back().kind == P_GIB) parts.back().home = V(rnd(0, 6), 0, 0); }
+    }
+    void addSplat(vec3 p, float size, int type = T_SPLAT) {
+        Splat s; s.p = p; s.size = size * 1.4f; s.type = type; s.maxLife = s.life = rnd(35, 70); buildSplat(s); if (s.v.empty()) return;
+        if (splats.size() > 600) splats.erase(splats.begin(), splats.begin() + 60); splats.push_back(std::move(s));
+    }
+    // Wraps a splat over every exposed block face it touches, following the same smoothed corners as the terrain mesh.
+    void buildSplat(Splat& s) {
+        s.v.clear(); const float* sp = &s.p.x; float R = s.size; int n = R < 0.4f ? 3 : 5;
+        for (int y = ifloor(s.p.y - R); y <= ifloor(s.p.y + R); y++) for (int z = ifloor(s.p.z - R); z <= ifloor(s.p.z + R); z++) for (int x = ifloor(s.p.x - R); x <= ifloor(s.p.x + R); x++) {
+            int b = w.get(x, y, z); if (!isSolid(b) || isBall(b)) continue; int blk[3] = { x, y, z };
+            for (int f = 0; f < 6; f++) {
+                int nx = x + FACE_N[f][0], ny = y + FACE_N[f][1], nz = z + FACE_N[f][2], nb = w.get(nx, ny, nz); if (isOpaque(nb) || isLiquid(nb)) continue;
+                int na = f / 2; float pd = blk[na] + ((f & 1) ? 0.0f : 1.0f) - sp[na]; if (fabsf(pd) > R * 0.95f) continue;
+                const int (*q)[3] = FACE_C[f]; int sa = 0, ta = 0; for (int a = 0; a < 3; a++) { if (q[1][a] != q[0][a]) sa = a; if (q[3][a] != q[0][a]) ta = a; }
+                float sd = (float)(q[1][sa] - q[0][sa]), td = (float)(q[3][ta] - q[0][ta]), sc = (sp[sa] - blk[sa] - q[0][sa]) * sd, tc = (sp[ta] - blk[ta] - q[0][ta]) * td;
+                float s0 = clampf(sc - R, 0, 1), s1 = clampf(sc + R, 0, 1), t0 = clampf(tc - R, 0, 1), t1 = clampf(tc + R, 0, 1); if (s1 - s0 < 0.02f || t1 - t0 < 0.02f) continue;
+                vec3 fn = V((float)FACE_N[f][0], (float)FACE_N[f][1], (float)FACE_N[f][2]), c[4], cn[4]; bool nat = BI[b].natural;
+                for (int k = 0; k < 4; k++) { int cx = x + q[k][0], cy = y + q[k][1], cz = z + q[k][2]; vec3 N = V(0, 0, 0), off = V(0, 0, 0); if (nat) off = cornerOff([&](int i, int j, int l) { return w.get(cx + i, cy + j, cz + l); }, cx, cy, cz, N); c[k] = V((float)cx, (float)cy, (float)cz) + off; cn[k] = dot(N, fn) > 0 ? norm(norm(N) * 1.4f + fn * 0.5f) : fn; }
+                int L = lightAt(V(nx + 0.5f, ny + 0.5f, nz + 0.5f)); VV g[6][6]; int ex[6][6];
+                for (int j = 0; j <= n; j++) for (int i = 0; i <= n; i++) {
+                    float u = s0 + (s1 - s0) * i / n, v = t0 + (t1 - t0) * j / n;
+                    // the terrain quad may be split along either diagonal: sit on whichever is further out
+                    vec3 a = u > v ? c[0] + (c[1] - c[0]) * u + (c[2] - c[1]) * v : c[0] + (c[3] - c[0]) * v + (c[2] - c[3]) * u;
+                    vec3 d = u + v < 1 ? c[0] + (c[1] - c[0]) * u + (c[3] - c[0]) * v : c[2] + (c[3] - c[2]) * (1 - u) + (c[1] - c[2]) * (1 - v);
+                    vec3 nn = norm(cn[0] * ((1 - u) * (1 - v)) + cn[1] * (u * (1 - v)) + cn[2] * (u * v) + cn[3] * ((1 - u) * v)), p = (dot(a - d, fn) > 0 ? a : d) + fn * 0.014f;
+                    float du = u - sc, dv = v - tc; ex[j][i] = (int)(clampf(1 - sqrtf(du * du + dv * dv + pd * pd) / R, 0, 1) * 255); VV o = { p.x, p.y, p.z, packD(s.type, 3, L, nat, ex[j][i]), packN(nn) }; g[j][i] = o;
+                }
+                for (int j = 0; j < n; j++) for (int i = 0; i < n; i++) { if (!(ex[j][i] | ex[j][i + 1] | ex[j + 1][i] | ex[j + 1][i + 1])) continue; VV t[6] = { g[j][i], g[j][i + 1], g[j + 1][i + 1], g[j][i], g[j + 1][i + 1], g[j + 1][i] }; s.v.insert(s.v.end(), t, t + 6); }
+            }
+        }
+    }
+    void resplat(int x, int y, int z) { vec3 c = V(x + 0.5f, y + 0.5f, z + 0.5f); for (auto& s : splats) if (len(s.p - c) < s.size + 2.2f) buildSplat(s); }
+    void blot(float r0, float r1, u32 rgb, float life) { Blot b = { rnd(0.05f, 0.95f), rnd(0.05f, 0.8f), rnd(r0, r1), life, 0, rgb }; if (blots.size() < 40) blots.push_back(b); }
     void sfx(int id, vec3 at, float g, float rate = 1) { A->at(id, at - eye(), V(cosf(yaw), 0, sinf(yaw)), g, rate); }
     void gain(int t, int n) { inv[t] += n; stGot[t] += n; }
     void breakBlock(int x, int y, int z, bool byPlayer) {
@@ -170,9 +231,16 @@ struct Game {
         int fill = AIR; for (int f = 0; f < 6; f++) if (f != 3) { int nb = w.get(x + FACE_N[f][0], y + FACE_N[f][1], z + FACE_N[f][2]); if (isLiquid(nb)) fill = nb; }
         w.set(x, y, z, fill);
         for (int k = 1; k <= 2; k++) if (w.get(x, y + k, z) == HAIR) { w.set(x, y + k, z, AIR); dropItem(V(x + 0.5f, y + k + 0.5f, z + 0.5f), HAIR, 1); }
+        { int n = 0; for (int k = 1; k <= 8 && w.get(x, y - k, z) == SINEW; k++) { w.set(x, y - k, z, AIR); n++; } if (n) dropItem(V(x + 0.5f, y - 0.5f, z + 0.5f), SINEW, n); }   // whatever hung from it falls
+        resplat(x, y, z);
         dropItem(c, BI[b].drop, BI[b].dropN, byPlayer ? 2.5f : 3.5f);
         bool hard = b == BONE || b == TEETH || b == BONEBRICK;
-        if (hard) burst(c, b, 14); else { gore(c, 18, 3.5f); if (b == PUS || b == CYST) burst(c, PUS, 16, 4); if (y > 0 && isSolid(w.get(x, y - 1, z))) addSplat(V(c.x, (float)y + 0.02f, c.z), rnd(0.4f, 0.8f)); }
+        if (hard) { burst(c, b, 14); sfx(S_CRACK, c, 0.6f); }
+        if (b == PUS || b == CYST) {   // it bursts, and it reaches you
+            for (int i = 0; i < 26; i++) addPart(c, V(rnd(-3, 3), rnd(3, 8), rnd(-3, 3)), 2, rnd(0.03f, 0.08f), PUS, P_BLOOD); for (int i = 0; i < 4; i++) addSplat(V(c.x + rnd(-1, 1), (float)y, c.z + rnd(-1, 1)), rnd(0.3f, 0.7f), T_PUSSPLAT);
+            if (len(c - eye()) < 4) { for (int i = 0; i < 5; i++) blot(0.03f, 0.10f, 0xb8b040, rnd(3, 6)); sick += 12; } }
+        if (b == GOB || b == LIVER || b == INTESTINE) gibs(c, 3, 4);
+        if (!hard) { gore(c, 18, 3.5f); if (b == PUS || b == CYST) burst(c, PUS, 16, 4); if (y > 0 && isSolid(w.get(x, y - 1, z))) addSplat(V(c.x, (float)y + 0.02f, c.z), rnd(0.4f, 0.8f)); }
         if (b == CYST || b == PUS) sfx(S_SPLASH, c, 0.6f, 1.4f);
         sfx(S_BREAK, c, byPlayer ? 0.7f : 0.5f, hard ? 1.4f : 1.0f);
         if (byPlayer) stBroken++;
@@ -193,9 +261,9 @@ struct Game {
     void hurt(float d, vec3 from, const char* why) {
         if (dead || d <= 0) return; hp -= d; hurtT = 0.6f; shake = tmax(shake, 0.25f);
         vec3 k = norm(V(pos.x - from.x, 0, pos.z - from.z)); vel = vel + k * (3 + d * 0.3f); vel.y = tmax(vel.y, 2.5f);
-        A->ui(S_HURT, 0.6f, 0.9f + rnd() * 0.2f); int nb = 2 + (int)(d / 4); for (int i = 0; i < nb; i++) { Blot b = { rnd(0.05f, 0.95f), rnd(0.05f, 0.8f), rnd(0.04f, 0.12f), rnd(3, 6), 0 }; blots.push_back(b); }
+        A->ui(S_HURT, 0.6f, 0.9f + rnd() * 0.2f); int nb = 2 + (int)(d / 4); for (int i = 0; i < nb; i++) blot(0.04f, 0.12f, 0x5a0004, rnd(3, 6));
         gore(eye() + dirFrom(yaw, pitch) * 0.5f, 6, 2);
-        if (hp <= 0) { hp = 0; dead = true; deathT = 0; A->ui(S_DIE, 0.9f, 0.6f); toast(0xff8080ff, "You were %s.", why); }
+        if (hp <= 0) { hp = 0; dead = true; deathT = 0; gore(pos + V(0, 1, 0), 60, 5); gibs(pos + V(0, 1, 0), 14, 5); addSplat(pos, 1.6f); A->ui(S_DIE, 0.9f, 0.6f); toast(0xff8080ff, "You were %s.", why); }
     }
     void respawn() {
         dead = false; hp = 100; food = tmax(food, 60.0f); vel = V(0, 0, 0); respawnPos(); streamChunks(true); unstick();
@@ -227,22 +295,53 @@ struct Game {
         if (!wasGround && onGround && !fly) { sfx(S_STEP, pos, 0.5f, 0.7f); if (vy0 < -13 && !inLiquid) { hurt((-vy0 - 13) * 4, pos + V(0, -1, 0), "splattered by a fall"); addSplat(pos + V(0, 0.02f, 0), 1.2f); } }
         eyeOff = approach(eyeOff, 0, dt * 6) * expf(-dt * 10);
         float hs = sqrtf(vel.x * vel.x + vel.z * vel.z);
-        if (onGround && hs > 0.5f) { stepT += hs * dt; bob += hs * dt * 2.2f; if (stepT > 2.1f) { stepT = 0; sfx(inLiquid ? S_SPLASH : S_STEP, pos, inLiquid ? 0.25f : 0.35f, 0.8f + rnd() * 0.4f); } }
+        if (onGround && hs > 0.5f) { stepT += hs * dt; bob += hs * dt * 2.2f; if (stepT > 2.1f) { stepT = 0; sfx(inLiquid ? S_SPLASH : S_STEP, pos, inLiquid ? 0.25f : 0.35f, 0.8f + rnd() * 0.4f);
+            if (inLiquid) bloodyFeet = liqType == BLOOD ? 14 : 0;
+            for (auto& s : splats) if (s.type == T_SPLAT && s.size > 0.35f && len(s.p - pos) < s.size) { bloodyFeet = tmax(bloodyFeet, 9); sfx(S_SQUELCH, pos, 0.25f, 1.3f); break; }
+            if (bloodyFeet > 0 && !inLiquid) { float sd = (bloodyFeet & 1) ? 0.16f : -0.16f; bloodyFeet--; addSplat(pos + rt * sd, 0.12f + bloodyFeet * 0.008f); } } }
         if (pos.y < -20) { respawnPos(); vel = V(0, 0, 0); }
         A->under = headIn ? 1.0f : 0.0f;
         if (dead) return;
+        updateGuts(dt);
         // hunger, healing, acid
         food = tmax(0.0f, food - dt * (sprint && hs > 1 ? 0.30f : 0.15f));
         regenT += dt; if (regenT > 1) { regenT = 0; if (food > 60 && hp < 100) hp = tmin(100.0f, hp + 1.2f); if (food <= 0) hurt(1.5f, pos, "starved"); }
         if ((inLiquid || headIn) && liqType == BILE && !fly) { bileT += dt; if (bileT > 0.5f) { bileT = 0; hurt(3, pos, "dissolved in bile"); sfx(S_SIZZLE, pos, 0.6f); } }
     }
+    // Nausea: raw food, pus and mouthfuls of blood add up. At 100 it all comes back out, and it burns whatever is in front of you.
+    void startPuke() { if (vomT > 0) return; vomT = 1.4f; vomHit = 0.3f; A->ui(S_VOMIT, 0.9f, 0.95f + rnd() * 0.1f); food = tmax(0.0f, food - 14); sick = 0; }
+    void updateGuts(float dt) {
+        sick = tmax(0.0f, sick - dt * 1.4f); if (headIn && !fly) sick += dt * 9;
+        if (sick >= 100) { startPuke(); toast(0xff80d0c0, "You bring it all back up."); }
+        if (in->pressed['V'] && !craftOpen) { if (food > 20) startPuke(); else { toast(0xffc0c0c0, "Nothing left in you to bring up."); A->ui(S_DENY, 0.3f); } }
+        if (vomT > 0) {
+            vomT -= dt; if (vomT < 1.1f) {
+                vec3 d = dirFrom(yaw, pitch), m = eye() + d * 0.25f - V(0, 0.18f, 0); int n = 1 + (int)(dt * 220); shake = tmax(shake, 0.3f);
+                for (int i = 0; i < n; i++) addPart(m, d * rnd(5, 8) + V(rnd(-0.9f, 0.9f), rnd(0.2f, 1.6f), rnd(-0.9f, 0.9f)) + vel, 3, rnd(0.025f, 0.075f), rnd() < 0.12f ? FLESH : T_VOMIT, P_VOMIT);
+                vomHit -= dt; if (vomHit < 0) { vomHit = 0.22f; for (auto& mb : mobs) if (mb.alive) { vec3 to = mb.p + V(0, 0.4f, 0) - m; float l = len(to); if (l < 5.5f && dot(to, d) > l * 0.8f) { sfx(S_SIZZLE, mb.p, 0.5f); hitMob(mb, 5, pos); } } }
+            }
+        }
+        // standing on a Gob is a mistake
+        gobT -= dt; if (gobT < 0 && !fly && w.get(ifloor(pos.x), ifloor(pos.y - 0.2f), ifloor(pos.z)) == GOB) { gobT = 0.9f; sfx(S_BITE, pos, 0.8f, 0.7f); hurt(9, pos + V(rnd(-1, 1), 0, rnd(-1, 1)), "chewed up by a Gob"); }
+    }
+    void feedGob(int x, int y, int z) {
+        int t = isRaw(selType) && inv[selType] > 0 ? selType : 0; for (int i = 1; i < I_COUNT && !t; i++) if (isRaw(i) && inv[i] > 0) t = i;
+        if (!t) { toast(0xffa0d0ff, "The Gob gapes at you. It wants raw meat."); A->ui(S_DENY, 0.3f); return; }
+        inv[t]--; vec3 c = V(x + 0.5f, y + 1.1f, z + 0.5f); sfx(S_SLURP, c, 0.8f); burst(c, BLOOD, 10, 2); u64 k = ((u64)(x & 0xffffff) << 32) ^ ((u64)(z & 0xffffff) << 8) ^ (u64)y; int fed = ++gobFed[k];
+        if (fed % 4) { toast(0xffd0c0ff, "It swallows the %s whole. (%d of 4)", BI[t].name, fed % 4); return; }
+        static const int gift[][2] = { {TEETH, 3}, {MARROW, 2}, {LIVER, 2}, {I_ICHOR, 1}, {EYE, 2}, {NERVE, 2}, {HEART, 1} }; int g = rndi(7); stGob++;
+        sfx(S_BURP, c, 1.0f); for (int i = 0; i < 40; i++) addPart(c, V(rnd(-2, 2), rnd(4, 8), rnd(-2, 2)), 3, rnd(0.03f, 0.08f), T_VOMIT, P_VOMIT); gibs(c, 4, 4); dropItem(c, gift[g][0], gift[g][1], 5);
+        toast(0xffa0ffff, "The Gob burps up %d %s.", gift[g][1], BI[gift[g][0]].name);
+    }
     void eat() {
-        static const int pri[] = { FLESH, INTESTINE, FAT, MUSCLE, EYE, LIVER, BLOOD, MARROW };
+        static const int pri[] = { FLESH, INTESTINE, FAT, MUSCLE, SINEW, MAGGOT, EYE, LIVER, BLOOD, MARROW };
         if (food >= 99) { toast(0xffc0c0c0, "You are stuffed."); return; }
         for (int t : pri) if (inv[t] > 0) {
             inv[t]--; food = tmin(100.0f, food + BI[t].food); hp = tmin(100.0f, hp + BI[t].food * 0.3f); stEaten++; eatCd = 0.55f;
             A->ui(S_EAT, 0.7f, 0.9f + rnd() * 0.2f); burst(eye() + dirFrom(yaw, pitch) * 0.4f - V(0, 0.2f, 0), t == BLOOD ? BLOOD : t, 6, 1.5f);
-            if (t == EYE) toast(0xffffd0d0, "It pops between your teeth.");
+            sick += t == MAGGOT ? 34.0f : t == EYE ? 24.0f : (t == BLOOD || t == INTESTINE) ? 18.0f : t == MARROW ? 4.0f : 11.0f;
+            if (t == EYE) toast(0xffffd0d0, "It pops between your teeth."); if (t == MAGGOT) toast(0xffffd0d0, "They are still moving on the way down.");
+            if (rnd() < 0.15f) A->ui(S_BURP, 0.5f, 1.1f);
             return; }
         toast(0xffc0c0c0, "Nothing to eat. Flesh, fat, muscle, liver, marrow, eyes, blood all work."); A->ui(S_DENY, 0.3f);
     }
@@ -266,11 +365,13 @@ struct Game {
     }
     void killMob(Mob& m) {
         if (!m.alive) return; m.alive = false; vec3 c = m.p + V(0, MI[m.type].height * 0.5f, 0); stKills[m.type]++;
-        gore(c, m.type == M_MAW ? 60 : 26, 5); addSplat(V(m.p.x, floorf(m.p.y) + 0.02f, m.p.z), m.type == M_MAW ? 2.2f : 1.0f); sfx(S_DIE, c, 0.9f, m.type == M_MAW ? 0.6f : 1.3f);
+        gore(c, m.type == M_MAW ? 60 : 26, 5); gibs(c, m.type == M_MAW ? 22 : m.type == M_DRAGGER ? 12 : 5, m.type == M_MAW ? 6.0f : 4.5f); sfx(S_CRACK, c, 0.7f);
+        if (len(c - eye()) < 3.5f) for (int i = 0; i < 4; i++) blot(0.03f, 0.09f, 0x5a0004, rnd(2, 4)); addSplat(V(m.p.x, floorf(m.p.y) + 0.02f, m.p.z), m.type == M_MAW ? 2.2f : 1.0f); sfx(S_DIE, c, 0.9f, m.type == M_MAW ? 0.6f : 1.3f);
         switch (m.type) {
         case M_TICK: dropItem(c, BLOOD, 2 + (m.fed > 0 ? 2 : 0)); if (rnd() < 0.25f) dropItem(c, I_ICHOR, 1); break;
         case M_LEECH: dropItem(c, BLOOD, 3); break;
         case M_MAW: dropItem(c, TEETH, 3); dropItem(c, MUSCLE, 2); dropItem(c, MARROW, 1); if (rnd() < 0.5f) dropItem(c, EYE, 1); dropItem(c, I_ICHOR, 1); break;
+        case M_DRAGGER: dropItem(c, SINEW, 3); dropItem(c, INTESTINE, 2); dropItem(c, BONE, 2); if (rnd() < 0.4f) dropItem(c, LIVER, 1); break;
         case M_MEATLING: dropItem(c, FLESH, 2); if (rnd() < 0.5f) dropItem(c, FAT, 1); if (rnd() < 0.2f) dropItem(c, MARROW, 1); if (rnd() < 0.1f) dropItem(c, EYE, 1); break;
         }
         spawnFlies(c, 14);
@@ -322,13 +423,14 @@ struct Game {
                 else { int moved = bl->total(); for (int t = 0; t < I_COUNT; t++) { gain(t, bl->c[t]); bl->c[t] = 0; } if (moved) { toast(0xffc0ffc0, "Squeezed %d things out of the bladder.", moved); A->ui(S_SQUELCH, 0.6f); } else { toast(0xffc0c0c0, "The bladder is empty. Shift+right click feeds it raw meat."); A->ui(S_DENY, 0.3f); } }
                 return;
             }
+            if (b == GOB) { feedGob(tgt[0], tgt[1], tgt[2]); return; }
             if (selType && inv[selType] > 0) {
                 int px = tgtPrev[0], py = tgtPrev[1], pz = tgtPrev[2]; int cur = w.get(px, py, pz);
-                if ((cur == AIR || isLiquid(cur) || cur == HAIR) && py >= 1 && py < CH) {
+                if ((cur == AIR || isLiquid(cur) || isWisp(cur)) && py >= 1 && py < CH) {
                     bool blocked = false; if (BI[selType].solid) { float x0 = pos.x - 0.3f, x1 = pos.x + 0.3f, z0 = pos.z - 0.3f, z1 = pos.z + 0.3f; if (x1 > px && x0 < px + 1 && z1 > pz && z0 < pz + 1 && pos.y + 1.79f > py && pos.y < py + 1) blocked = true;
                         for (auto& c : cr) if (ifloor(c.p.x) == px && ifloor(c.p.z) == pz && fabsf(c.p.y - py) < 1.5f) blocked = true; }
                     if (!blocked) {
-                        w.set(px, py, pz, selType); inv[selType]--; sfx(S_PLACE, V(px + 0.5f, py + 0.5f, pz + 0.5f), 0.6f, 0.9f + rnd() * 0.2f);
+                        w.set(px, py, pz, selType); inv[selType]--; resplat(px, py, pz); sfx(S_PLACE, V(px + 0.5f, py + 0.5f, pz + 0.5f), 0.6f, 0.9f + rnd() * 0.2f);
                         if (selType == BLADDER) { Bladder nb = {}; nb.x = px; nb.y = py; nb.z = pz; bladders.push_back(nb); placedBladder = true; }
                         if (selType == WOMB) { womb[0] = px; womb[1] = py; womb[2] = pz; toast(0xffd0a0ff, "The Womb knows you. You will be reborn here."); }
                         if (selType == HEART) tryAwaken(px, py, pz);
@@ -507,7 +609,7 @@ struct Game {
     void bite(Mob& m, vec3 tp) {
         const MobInfo& mi = MI[m.type]; if (m.atkT > 0) return; m.atkT = mi.cd; m.fed += 1;
         sfx(S_BITE, m.p, 0.7f, m.type == M_MAW ? 0.6f : 1.1f);
-        if (m.targetCr < 0) hurt(mi.dmg * (1 + fever * 0.3f), m.p, m.type == M_MAW ? "swallowed by a Maw" : (m.type == M_TICK ? "drained by Ticks" : "sucked dry by Leeches"));
+        if (m.targetCr < 0) hurt(mi.dmg * (1 + fever * 0.3f), m.p, m.type == M_MAW ? "swallowed by a Maw" : (m.type == M_TICK ? "drained by Ticks" : m.type == M_DRAGGER ? "pulled apart by a Dragger" : "sucked dry by Leeches"));
         else for (size_t i = 0; i < cr.size(); i++) if (cr[i].id == m.targetCr) { Creature& c = cr[i]; c.hp -= mi.dmg; c.hurtT = 0.3f; gore(c.p + V(0, 0.7f, 0), 8, 2);
             if (c.hp <= 0) { dropItem(c.p + V(0, 0.8f, 0), HEART, 1); dropItem(c.p + V(0, 0.8f, 0), c.body, 1); gore(c.p, 40, 4); spawnFlies(c.p, 16); toast(0xffff8080, "Your %s was eaten by a %s!", CNAME[c.type], mi.name); cr.erase(cr.begin() + i); }
             break; }
@@ -546,6 +648,16 @@ struct Game {
             if (has && len(V(tp.x - m.p.x, 0, tp.z - m.p.z)) < 1.8f && fabsf(tp.y - m.p.y) < 2.2f) bite(m, tp);
             if (fmodf(m.anim, 0.55f) < dt && fabsf(m.v.x) + fabsf(m.v.z) > 0.5f) sfx(S_STEP, m.p, 0.6f, 0.5f);
         } break;
+        case M_DRAGGER: {   // half a body, hauling itself along on its arms in lurches
+            has = mobTarget(m, tp, 24 + fever * 10); if (has && !m.roared) { m.roared = true; sfx(S_MOAN, m.p, 0.9f, 0.85f + rnd() * 0.3f); } if (!has) m.roared = false;
+            if (rnd() < dt * 0.15f) sfx(S_MOAN, m.p, 0.6f, 0.75f + rnd() * 0.4f);
+            if (!has && m.thinkT <= 0) { m.thinkT = rnd(3, 7); m.goal = m.p + V(rnd(-7, 7), 0, rnd(-7, 7)); }
+            vec3 goal = has ? tp : m.goal, dir = V(goal.x - m.p.x, 0, goal.z - m.p.z); float l = len(dir), lurch = powf(fabsf(sinf(m.anim * 2.6f)), 2.0f) * 1.7f, sp = (has ? mi.speed * (1 + fever * 0.4f) : 0.8f) * lurch;
+            if (l > 0.7f) { dir = dir * (1 / l); m.v.x = dir.x * sp; m.v.z = dir.z * sp; m.yaw += wrapAngle(atan2f(dir.x, -dir.z) - m.yaw) * tmin(1.0f, dt * 3); } else m.v.x = m.v.z = 0;
+            mobPhys(m, dt, true);
+            m.hopT -= dt * lurch; if (m.onGround && m.hopT < 0 && l > 0.7f) { m.hopT = 0.45f; addSplat(V(m.p.x - sinf(m.yaw) * 0.7f, m.p.y, m.p.z + cosf(m.yaw) * 0.7f), rnd(0.22f, 0.40f)); if (rnd() < 0.5f) sfx(S_SLURP, m.p, 0.35f, 0.7f); }
+            if (has && len(V(tp.x - m.p.x, 0, tp.z - m.p.z)) < 1.4f && fabsf(tp.y - m.p.y) < 1.8f) bite(m, tp);
+        } break;
         case M_MEATLING: {
             float dp = dead ? 99 : len(pos - m.p);
             if (dp < 7 || m.hurtT > -2) { vec3 dir = norm(V(m.p.x - pos.x, 0, m.p.z - pos.z)); m.v.x = dir.x * mi.speed * 3.2f; m.v.z = dir.z * mi.speed * 3.2f; m.yaw = atan2f(dir.x, -dir.z); if (m.onGround && m.hopT <= 0) { m.v.y = 4; m.hopT = 0.4f; } }
@@ -553,6 +665,7 @@ struct Game {
             mobPhys(m, dt, true);
         } break;
         }
+        if (m.alive && m.onGround && w.get(ifloor(m.p.x), ifloor(m.p.y - 0.2f), ifloor(m.p.z)) == GOB) { sfx(S_BITE, m.p, 0.9f, 0.6f); sfx(S_BURP, m.p, 0.6f); m.hp = 0; killMob(m); }   // Gobs aren't picky
         if (m.p.y < -5) m.alive = false;
     }
     void spawnMobs(float dt) {
@@ -566,13 +679,14 @@ struct Game {
         if (isLiquid(tb)) { if (leech >= 5 || hostile >= cap) return; m.type = M_LEECH; m.p = V(x + 0.5f, ty - 0.6f, z + 0.5f); }
         else if (rnd() < 0.5f) {   // the surface
             m.p = V(x + 0.5f, ty + 1.0f, z + 0.5f);
-            if (fever > 0.3f || (rainAmt > 0.5f && rnd() < 0.4f) || (bm == B_TUMOR && rnd() < 0.25f)) { if (hostile >= cap) return; m.type = (fever > 0.6f || bm == B_TUMOR) && rnd() < 0.3f ? M_MAW : M_TICK; }
+            if (fever > 0.3f || (rainAmt > 0.5f && rnd() < 0.4f) || (bm == B_TUMOR && rnd() < 0.25f)) { if (hostile >= cap) return; m.type = (fever > 0.6f || bm == B_TUMOR) && rnd() < 0.3f ? M_MAW : (rnd() < 0.35f ? M_DRAGGER : M_TICK); }
+            else if (rnd() < 0.14f && time > 90) { int dr = 0; for (auto& o : mobs) if (o.type == M_DRAGGER) dr++; if (dr >= 2 || hostile >= cap) return; m.type = M_DRAGGER; }
             else { if (meat >= 6 || bm == B_TUMOR) return; m.type = M_MEATLING; }
         } else {   // the dark underneath
             if (hostile >= cap) return;
             int y0 = ifloor(pos.y) - 14, y1 = ifloor(pos.y) + 6; bool found = false;
             for (int k = 0; k < 8 && !found; k++) { int y = y0 + rndi(y1 - y0); if (y < 2 || y >= ty) continue; if (w.get(x, y, z) == AIR && w.get(x, y + 1, z) == AIR && isSolid(w.get(x, y - 1, z)) && lightAt(V(x + 0.5f, (float)y, z + 0.5f)) < 12) { m.p = V(x + 0.5f, (float)y, z + 0.5f); found = true; } }
-            if (!found) return; m.type = (bm == B_TUMOR || fever > 0.5f) && rnd() < 0.2f ? M_MAW : M_TICK;
+            if (!found) return; m.type = (bm == B_TUMOR || fever > 0.5f) && rnd() < 0.2f ? M_MAW : (rnd() < 0.25f ? M_DRAGGER : M_TICK);
         }
         m.hp = MI[m.type].hp * (1 + fever * 0.5f); mobs.push_back(m);
     }
@@ -581,6 +695,8 @@ struct Game {
     void spawnFlies(vec3 c, int n) { for (int i = 0; i < n; i++) addPart(c + V(rnd(-0.6f, 0.6f), rnd(0, 0.8f), rnd(-0.6f, 0.6f)), V(0, 0, 0), rnd(25, 45), 0.018f, T_FLY, P_FLY), parts.back().home = c + V(0, 0.6f, 0); }
     void atmosphere(float dt) {
         vec3 e = eye();
+        // somewhere, something wet
+        ambT -= dt; if (ambT < 0) { ambT = rnd(3, 9); static const int amb[] = { S_GURGLE, S_SLURP, S_SQUELCH, S_GURGLE, S_BURP, S_MOAN }; float a = rnd(0, 6.28f), r = rnd(8, 16); sfx(amb[rndi(6)], e + V(sinf(a) * r, rnd(-3, 3), cosf(a) * r), 0.55f, 0.55f + rnd() * 0.4f); }
         // blood drips from every overhang near you
         dripT -= dt;
         while (dripT < 0) { dripT += 0.12f;
@@ -591,7 +707,7 @@ struct Game {
         flyT -= dt; int nf = 0; for (auto& p : parts) if (p.kind == P_FLY) nf++;
         if (flyT < 0 && nf < 260) { flyT = 2.5f;
             int x = ifloor(e.x + rnd(-22, 22)), z = ifloor(e.z + rnd(-22, 22)); int y = w.topSolid(x, z, false); int b = y > 0 ? w.get(x, y, z) : AIR;
-            if (b == PUS || b == EYE || b == CYST || b == TUMOR || b == INTESTINE || b == GUTWALL) spawnFlies(V(x + 0.5f, y + 1.0f, z + 0.5f), 10 + rndi(10));
+            if (b == PUS || b == EYE || b == MAGGOT || b == GOB || b == LIVER || b == CYST || b == TUMOR || b == INTESTINE || b == GUTWALL) spawnFlies(V(x + 0.5f, y + 1.0f, z + 0.5f), 10 + rndi(10));
             else if (!splats.empty() && rnd() < 0.5f) { Splat& s = splats[rndi((int)splats.size())]; if (len(s.p - e) < 30) spawnFlies(s.p, 8); } }
         buzzT -= dt; if (buzzT < 0) { buzzT = rnd(0.8f, 2.0f); for (auto& p : parts) if (p.kind == P_FLY && len(p.p - e) < 4) { sfx(S_BUZZ, p.p, 0.35f, 0.9f + rnd() * 0.3f); break; } }
         // blood rain
@@ -599,27 +715,40 @@ struct Game {
         // spores and miasma
         if (biome == B_TUMOR || biome == B_GUT) for (int i = 0; i < 2; i++) addPart(e + V(rnd(-12, 12), rnd(-3, 6), rnd(-12, 12)), V(rnd(-0.3f, 0.3f), rnd(0.05f, 0.3f), rnd(-0.3f, 0.3f)), rnd(3, 6), rnd(0.015f, 0.035f), T_SPORE, P_SPORE);
     }
+    std::vector<vec3> drips;   // blood shed by gibs in flight, added after the loop so the list isn't grown while walking it
     void updateParticles(float dt) {
+        drips.clear();
         for (auto& p : parts) {
             p.life -= dt; p.t += dt;
             switch (p.kind) {
             case P_FLY: { vec3 to = p.home - p.p; p.v = p.v * expf(-1.8f * dt) + to * (4 * dt) + V(rnd(-1, 1), rnd(-1, 1), rnd(-1, 1)) * (40 * dt); p.p = p.p + p.v * dt; } break;
             case P_SPORE: case P_GLOW: p.p = p.p + p.v * dt; p.v.x += sinf(p.t * 2 + p.p.z) * dt * 0.3f; break;
+            case P_GIB: {
+                if (p.home.y > 0) break;   // at rest (home.x is the tumble angle, home.y marks it settled)
+                p.v.y -= 16 * dt; vec3 np = p.p + p.v * dt; p.home.x += len(p.v) * dt * 2.5f; if (len(p.v) > 2.5f && rnd() < dt * 22) drips.push_back(p.p);
+                auto hit = [&](float x, float y, float z) { return isSolid(w.get(ifloor(x), ifloor(y), ifloor(z))); };
+                if (hit(np.x, p.p.y, p.p.z)) { p.v.x *= -0.3f; np.x = p.p.x; } if (hit(np.x, p.p.y, np.z)) { p.v.z *= -0.3f; np.z = p.p.z; }
+                if (hit(np.x, np.y - p.size * 0.6f, np.z)) {
+                    if (p.v.y < 0) { np.y = floorf(np.y - p.size * 0.6f) + 1 + p.size * 0.6f; if (p.v.y < -2.0f) { if (len(np - eye()) < 30) addSplat(np - V(0, p.size * 0.6f, 0), rnd(0.15f, 0.4f)); sfx(S_SQUELCH, np, 0.3f, 0.9f + rnd() * 0.5f); p.v = V(p.v.x * 0.5f, p.v.y * -0.3f, p.v.z * 0.5f); } else { p.v = V(0, 0, 0); p.home.x += 0.6f; p.home.y = 1; } }
+                    else { p.v.y = 0; np.y = p.p.y; } }
+                p.p = np; } break;
             case P_DRIP: if (p.t < 0) break; // hanging, swelling
                 // fall through
             default: {
                 p.v.y -= (p.kind == P_RAIN ? 0 : 16) * dt; vec3 np = p.p + p.v * dt; int b = w.get(ifloor(np.x), ifloor(np.y), ifloor(np.z));
                 if (isSolid(b) || (isLiquid(b) && p.kind != P_CHIP)) {
                     bool land = p.v.y < 0 && !isSolid(w.get(ifloor(p.p.x), ifloor(p.p.y), ifloor(p.p.z)));
-                    if ((p.kind == P_BLOOD || p.kind == P_DRIP || p.kind == P_RAIN) && land && !isLiquid(b)) { if (p.kind != P_RAIN || rnd() < 0.08f) addSplat(V(np.x, floorf(np.y) + 1.015f, np.z), p.kind == P_DRIP ? 0.25f : rnd(0.1f, 0.3f)); if (p.kind == P_DRIP && len(np - eye()) < 8) sfx(S_DRIP, np, 0.25f, 0.8f + rnd() * 0.5f); }
+                    bool wet = p.kind == P_BLOOD || p.kind == P_DRIP || p.kind == P_RAIN || p.kind == P_VOMIT; float odds = p.kind == P_RAIN ? 0.08f : p.kind == P_VOMIT ? 0.30f : p.kind == P_DRIP ? 1.0f : 0.45f;
+                    if (wet && !isLiquid(b)) { if (rnd() < odds && len(np - eye()) < 40) addSplat(land ? V(np.x, floorf(np.y) + 1.0f, np.z) : p.p, p.kind == P_DRIP ? 0.25f : p.kind == P_VOMIT ? rnd(0.2f, 0.45f) : rnd(0.1f, 0.3f), p.kind == P_VOMIT ? T_VOMIT : p.type == PUS ? T_PUSSPLAT : T_SPLAT); if (p.kind == P_DRIP && len(np - eye()) < 8) sfx(S_DRIP, np, 0.25f, 0.8f + rnd() * 0.5f); }
                     if (p.kind == P_CHIP) { p.v = V(p.v.x * 0.3f, 0, p.v.z * 0.3f); np = p.p; } else p.life = 0;
                 }
                 p.p = np;
             } break;
             }
         }
+        for (auto& d : drips) addPart(d, V(rnd(-0.5f, 0.5f), 0, rnd(-0.5f, 0.5f)), 1.5f, rnd(0.02f, 0.045f), BLOOD, P_BLOOD);
         size_t k = 0; for (size_t i = 0; i < parts.size(); i++) if (parts[i].life > 0) parts[k++] = parts[i]; parts.resize(k);
-        k = 0; for (size_t i = 0; i < splats.size(); i++) { splats[i].life -= dt; if (splats[i].life > 0) splats[k++] = splats[i]; } splats.resize(k);
+        k = 0; for (size_t i = 0; i < splats.size(); i++) { splats[i].life -= dt; if (splats[i].life > 0) { if (k != i) splats[k] = std::move(splats[i]); k++; } } splats.resize(k);
         for (auto& b : blots) { b.life -= dt; b.vy += dt * 0.004f; b.y += b.vy * dt * 3; } k = 0; for (size_t i = 0; i < blots.size(); i++) if (blots[i].life > 0) blots[k++] = blots[i]; blots.resize(k);
     }
 
@@ -629,12 +758,12 @@ struct Game {
         switch (i) {
         case 0: return stBroken >= 10; case 1: return stEaten >= 1; case 2: return placedBladder; case 3: return stGot[BLOOD] >= 3; case 4: return stGot[MARROW] >= 1;
         case 5: return stCrafted[HEART] >= 1 || all > 0; case 6: return stBorn[C_GNAWER] > 0; case 7: return stBorn[C_HAULER] > 0; case 8: return stKills[M_TICK] > 0;
-        case 9: return stBorn[C_DIGESTER] > 0; case 10: return stFed > 0; case 11: return stBorn[C_GUARDIAN] > 0; case 12: return biomesSeen == 15; case 13: return stGot[NERVE] >= 6; case 14: return won;
+        case 9: return stBorn[C_DIGESTER] > 0; case 10: return stFed > 0; case 11: return stBorn[C_GUARDIAN] > 0; case 12: return biomesSeen == 15; case 13: return stGot[NERVE] >= 6; case 14: return stGob > 0; case 15: return won;
         }
         return false;
     }
     void objReward(int i) {
-        static const int rw[][2] = { {FLESH, 6}, {FAT, 3}, {SKIN, 4}, {MUSCLE, 2}, {MARROW, 1}, {MUSCLE, 2}, {BONE, 4}, {GRISTLE, 2}, {BLOOD, 4}, {I_ICHOR, 2}, {TEETH, 4}, {I_ICHOR, 3}, {NERVE, 2}, {EYE, 2}, {0, 0} };
+        static const int rw[][2] = { {FLESH, 6}, {FAT, 3}, {SKIN, 4}, {MUSCLE, 2}, {MARROW, 1}, {MUSCLE, 2}, {BONE, 4}, {GRISTLE, 2}, {BLOOD, 4}, {I_ICHOR, 2}, {TEETH, 4}, {I_ICHOR, 3}, {NERVE, 2}, {EYE, 2}, {I_ICHOR, 2}, {0, 0} };
         if (rw[i][0]) { gain(rw[i][0], rw[i][1]); toast(0xffa0ffff, "THE FLESH IS PLEASED. It gives you %d %s.", rw[i][1], BI[rw[i][0]].name); }
     }
     void objectives() {
@@ -699,16 +828,42 @@ struct Game {
     Cam camera(float W, float H) {
         Cam c; c.pos = eye(); c.pos.y += sinf(bob) * 0.04f; float yw = yaw, pt = pitch;
         if (shake > 0) { float s = shake * shake * 0.04f; yw += sinf(time * 53) * s; pt += cosf(time * 47) * s; c.pos.y += sinf(time * 61) * s * 2; }
+        if (sick > 45 && !dead) { float q = (sick - 45) / 55; yw += sinf(time * 1.7f) * 0.05f * q; pt += sinf(time * 2.3f) * 0.035f * q; }
+        if (vomT > 0) pt -= sinf(clampf((1.4f - vomT) * 3, 0, 1) * PI) * 0.22f;
         if (dead) { c.pos.y = pos.y + 0.3f + 1.3f * expf(-deathT * 3); pt += tmin(deathT, 1.0f) * 0.3f; }
         c.f = dirFrom(yw, pt); c.r = norm(V(cosf(yw), 0, sinf(yw))); if (dead) c.r = norm(c.r + V(0, tmin(deathT, 1.0f) * 0.5f, 0)); c.u = cross(c.r, c.f);
         float fov = 72.0f + fever * 4 + sinf(time * 7) * fever * 1.5f + pulse * fever * 2; c.ty = tanf(fov * PI / 360.0f); c.tx = c.ty * W / H; c.zn = 0.05f; c.zf = 400; return c;
     }
 
     // ------------------------------------------------------------------------------------------ 3D drawing
-    int wobNext = 0;   // 1: the next boxes breathe with the terrain (so splats stay glued to it)
+    bool meaty = false;   // rounded shapes; off for far away things and hard-edged ones
+    // a tooth, claw or spike
+    void cone(vec3 base, vec3 tip, float r, int type, int L) {
+        vec3 d = norm(tip - base), t = fabsf(d.y) < 0.9f ? V(0, 1, 0) : V(1, 0, 0), x = norm(cross(d, t)), y = cross(x, d); u32 dd = packD(type, 3, L, 0, 0);
+        for (int i = 0; i < 6; i++) { float a0 = i * PI / 3, a1 = a0 + PI / 3; vec3 n0 = x * cosf(a0) + y * sinf(a0), n1 = x * cosf(a1) + y * sinf(a1), b0 = base + n0 * r, b1 = base + n1 * r;
+            VV v[3] = { { b0.x, b0.y, b0.z, dd, packN(n0) }, { b1.x, b1.y, b1.z, dd, packN(n1) }, { tip.x, tip.y, tip.z, dd, packN(norm(n0 + n1 + d)) } }; dyn.insert(dyn.end(), v, v + 3); }
+    }
+    // a gum with a curved row of teeth. up: +1 teeth point up, -1 down. hw: half width, ln: tooth length
+    void jaw(vec3 p, float yw, float y, float z, float hw, float ln, int n, int up, int L, float k = 1) {
+        for (int i = 0; i < 5; i++) { float x = -1 + i * 0.5f; box(dyn, locY(p, yw, x * hw * k, y * k, (z - x * x * hw * 0.35f) * k), V(hw * 0.36f, ln * 0.42f, hw * 0.24f) * k, yw - x * 0.5f, T_RAW, L); }
+        for (int i = 0; i < n; i++) { float x = -1 + 2.0f * (i + 0.5f) / n, l = ln * (0.7f + 0.5f * hashf(i, up, n, 77)), zz = z - x * x * hw * 0.35f + hw * 0.10f, lean = (hashf(i, n, up, 78) - 0.5f) * hw * 0.2f;
+            cone(locY(p, yw, x * hw * k, (y + up * ln * 0.2f) * k, zz * k), locY(p, yw, (x * hw + lean) * k, (y + up * (ln * 0.2f + l)) * k, (zz + hw * 0.08f) * k), hw / n * 0.95f * k, TEETH, L); }
+    }
+    int wobNext = 0;  // 1: the next boxes breathe with the terrain (so splats stay glued to it)
     static int shade(int t) { return t == I_CLUB ? BONE : (t == I_SPEAR || t == I_JAW) ? TEETH : t; }
     void obb(std::vector<VV>& out, vec3 c, vec3 ax, vec3 ay, vec3 az, int type, int L, int extra = 0, int G = 0) {
         vec3 a[3] = { ax, ay, az }; type = shade(type);
+        if (meaty) {   // a box half melted into a ball: bodies, organs, gibs
+            struct P { vec3 p, n; }; static std::vector<P> T;
+            if (T.empty()) { const int N = 3; static const int ix[6][2] = { {0,0},{1,0},{1,1},{0,0},{1,1},{0,1} };
+                for (int f = 0; f < 6; f++) for (int j = 0; j < N; j++) for (int i = 0; i < N; i++) for (int k = 0; k < 6; k++) {
+                    vec3 q; float* qp = &q.x; int m = f / 2; qp[m] = (f & 1) ? -1.0f : 1.0f; qp[(m + 1) % 3] = -1 + 2.0f * (i + ix[k][0]) / N; qp[(m + 2) % 3] = -1 + 2.0f * (j + ix[k][1]) / N;
+                    vec3 s = norm(q); P p = { q, s }; T.push_back(p); } }
+            const bool ball = type == EYE || type == T_PUPIL || type == T_VOMIT || type == BLOOD; const float kq = ball ? 0.0f : 0.38f, ks = ball ? 1.05f : 0.72f;
+            vec3 na = ax * (1 / tmax(dot(ax, ax), 1e-9f)), nb = ay * (1 / tmax(dot(ay, ay), 1e-9f)), nc = az * (1 / tmax(dot(az, az), 1e-9f)); u32 dd = packD(type, 3, L, wobNext, extra, G);
+            for (const P& p : T) { vec3 e = p.p * kq + p.n * ks, q = c + ax * e.x + ay * e.y + az * e.z; VV o = { q.x, q.y, q.z, dd, packN(norm(na * p.n.x + nb * p.n.y + nc * p.n.z)) }; out.push_back(o); }
+            return;
+        }
         for (int f = 0; f < 6; f++) {
             int k = f / 2; float s = (f & 1) ? -1.0f : 1.0f; vec3 n = a[k] * s, u = a[(k + 1) % 3], v = a[(k + 2) % 3]; vec3 fc = c + n;
             vec3 p[4] = { fc - u - v, fc + u - v, fc + u + v, fc - u + v }; u32 nn = packN(norm(n)), dd = packD(type, 3, L, wobNext, extra, G);
@@ -736,8 +891,7 @@ struct Game {
             cbox(c, 0, 0.55f, 0.05f, V(0.34f, 0.26f, 0.48f), MUSCLE, L);
             cbox(c, 0, 0.92f, 0.15f, V(hs, hs, hs), HEART, L);
             float open = c.chew > 0 ? fabsf(sinf(time * 16)) * 0.12f : 0.02f;
-            cbox(c, 0, 0.62f + open * 0.5f, 0.6f, V(0.24f, 0.07f, 0.14f), TEETH, L);
-            cbox(c, 0, 0.42f - open, 0.58f, V(0.22f, 0.06f, 0.13f), TEETH, L);
+            jaw(c.p, c.yaw, 0.70f + open * 0.5f, 0.58f, 0.24f, 0.12f, 7, -1, L, cscale); jaw(c.p, c.yaw, 0.38f - open, 0.56f, 0.22f, 0.11f, 6, 1, L, cscale);
             if (c.chew > 0) cbox(c, 0, 0.52f, 0.66f, V(0.12f, 0.05f, 0.1f), FLESH, L);
             eyes(c, 0.78f, 0.42f, 0.17f, 0.07f, L);
             for (int i = 0; i < 6; i++) { int sd = i < 3 ? 1 : -1; float z = -0.35f + (i % 3) * 0.35f; float sw = sinf(ph + i * 2.1f + (sd > 0 ? 0 : PI)) * 0.18f;
@@ -769,7 +923,7 @@ struct Game {
             cbox(c, 0, 0.65f, 0, V(0.48f + sq, 0.42f - sq, 0.5f + sq), STOMACH, L);
             cbox(c, 0, 1.15f, -0.2f, V(hs, hs, hs), HEART, L);
             float open = c.chew > 0 ? fabsf(sinf(time * 9)) * 0.08f : 0.0f;
-            cbox(c, 0, 0.78f + open, 0.52f, V(0.28f, 0.05f, 0.06f), TEETH, L); cbox(c, 0, 0.55f - open, 0.52f, V(0.28f, 0.05f, 0.06f), TEETH, L);
+            jaw(c.p, c.yaw, 0.86f + open, 0.46f, 0.30f, 0.10f, 9, -1, L, cscale); jaw(c.p, c.yaw, 0.52f - open, 0.46f, 0.30f, 0.10f, 8, 1, L, cscale);
             eyes(c, 0.98f, 0.42f, 0.2f, 0.07f, L);
             for (int i = 0; i < 4; i++) { float sx = (i & 1) ? 1.0f : -1.0f, sz = (i & 2) ? 1.0f : -1.0f; float sw = sinf(ph + (i == 0 || i == 3 ? 0 : PI)) * 0.15f;
                 seg(dyn, loc(c, sx * 0.4f, 0.4f, sz * 0.35f), loc(c, sx * 0.6f, 0.0f, sz * 0.4f + sw), 0.07f, MUSCLE, L); }
@@ -778,9 +932,9 @@ struct Game {
         case C_GUARDIAN: {
             float open = c.chew > 0 ? fabsf(sinf(time * 14)) * 0.2f : 0.04f;
             cbox(c, 0, 0.8f, 0, V(0.45f, 0.4f, 0.55f), MUSCLE, L);
-            for (int k = 0; k < 5; k++) cbox(c, (k - 2) * 0.18f, 1.25f, -0.1f + (k % 2) * 0.15f, V(0.06f, 0.18f + (k % 2) * 0.08f, 0.06f), TEETH, L);   // spines
+            for (int k = 0; k < 9; k++) { float x = ((k % 3) - 1) * 0.22f, z = -0.35f + (k / 3) * 0.28f; cone(loc(c, x, 1.05f, z), loc(c, x * 1.6f, 1.50f + (k % 2) * 0.12f, z - 0.18f), 0.07f * cscale, TEETH, L); }   // spines
             cbox(c, 0, 1.1f, -0.35f, V(hs, hs, hs), HEART, L);
-            cbox(c, 0, 0.95f + open, 0.62f, V(0.36f, 0.1f, 0.2f), TEETH, L); cbox(c, 0, 0.6f - open, 0.6f, V(0.34f, 0.09f, 0.2f), TEETH, L);
+            jaw(c.p, c.yaw, 1.02f + open, 0.62f, 0.38f, 0.20f, 8, -1, L, cscale); jaw(c.p, c.yaw, 0.50f - open, 0.60f, 0.36f, 0.20f, 7, 1, L, cscale);
             cbox(c, 0, 0.78f, 0.7f, V(0.25f, 0.08f, 0.12f), FLESH, L);
             eyes(c, 1.12f, 0.45f, 0.25f, 0.08f, L);
             for (int i = 0; i < 4; i++) { float sx = (i & 1) ? 1.0f : -1.0f, sz = (i & 2) ? 1.0f : -1.0f; float sw = sinf(ph + (i == 0 || i == 3 ? 0 : PI)) * 0.25f;
@@ -815,16 +969,33 @@ struct Game {
         } break;
         case M_MAW: {
             float open = m.atkT > MI[M_MAW].cd - 0.4f ? 0.35f : 0.12f + fabsf(sinf(t * 3)) * 0.08f; float bob = sinf(t * 6) * 0.05f;
-            box(dyn, locY(m.p, yw, 0, 1.05f + bob, -0.1f), V(0.8f, 0.6f, 0.75f) * hurt, yw, FLESH, L);
+            box(dyn, locY(m.p, yw, 0, 1.10f + bob, -0.25f), V(0.85f, 0.68f, 0.75f) * hurt, yw, T_RAW, L);
+            box(dyn, locY(m.p, yw, 0.55f, 0.85f + bob, -0.35f), V(0.35f, 0.40f, 0.40f), yw, FLESH, L); box(dyn, locY(m.p, yw, -0.6f, 0.95f + bob, -0.3f), V(0.3f, 0.35f, 0.45f), yw, FAT, L);
             box(dyn, locY(m.p, yw, 0.4f, 1.5f + bob, -0.4f), V(0.3f, 0.25f, 0.3f), yw, TUMOR, L); box(dyn, locY(m.p, yw, -0.3f, 1.55f + bob, 0.0f), V(0.25f, 0.2f, 0.25f), yw, TUMOR, L);
-            box(dyn, locY(m.p, yw, 0, 1.35f + bob + open, 0.7f), V(0.7f, 0.12f, 0.25f), yw, TEETH, L);
-            box(dyn, locY(m.p, yw, 0, 0.75f + bob - open * 0.6f, 0.7f), V(0.66f, 0.12f, 0.25f), yw, TEETH, L);
-            box(dyn, locY(m.p, yw, 0, 1.05f + bob, 0.68f), V(0.55f, open * 0.9f + 0.05f, 0.08f), yw, BLOOD, L);
-            box(dyn, locY(m.p, yw, 0, 0.95f + bob, 0.75f + open * 0.5f), V(0.2f, 0.06f, 0.3f), yw, FLESH, L);   // tongue
+            box(dyn, locY(m.p, yw, 0, 1.08f + bob, 0.36f), V(0.62f, open * 0.8f + 0.28f, 0.22f), yw, T_PUPIL, L, 255);   // the gullet
+            jaw(m.p, yw, 1.50f + bob + open * 0.8f, 0.62f, 0.74f, 0.30f, 11, -1, L); jaw(m.p, yw, 1.34f + bob + open * 0.8f, 0.40f, 0.56f, 0.20f, 9, -1, L);
+            jaw(m.p, yw, 0.66f + bob - open * 0.6f, 0.62f, 0.72f, 0.30f, 10, 1, L); jaw(m.p, yw, 0.78f + bob - open * 0.6f, 0.40f, 0.54f, 0.20f, 8, 1, L);
+            for (int k = 0; k < 6; k++) { float s = k / 5.0f, wv = sinf(t * 4 - k * 0.8f) * 0.10f * s; box(dyn, locY(m.p, yw, wv, 0.92f + bob - s * s * (0.35f + open * 0.4f), 0.45f + s * 0.75f), V(0.16f - s * 0.05f, 0.07f, 0.13f), yw, FLESH, L); }   // tongue
+            for (int k = 0; k < 4; k++) { float x = (k - 1.5f) * 0.32f, l = 0.25f + 0.2f * sinf(t * 1.5f + k * 2); seg(dynLiq, locY(m.p, yw, x, 0.62f + bob - open * 0.6f, 0.72f), locY(m.p, yw, x, 0.60f + bob - open * 0.6f - l, 0.72f), 0.018f, BLOOD, L); }   // drool
+            for (int k = 0; k < 9; k++) { float s = k / 8.0f; box(dyn, locY(m.p, yw, 0.25f + sinf(k * 1.1f + t * 2) * 0.16f, tmax(0.10f, 0.65f - s * 0.9f) + bob, -0.55f - s * 0.9f), V(0.11f, 0.11f, 0.12f), yw + k, INTESTINE, L); }   // what it couldn't keep in
             for (int k = 0; k < 5; k++) { vec3 ep = locY(m.p, yw, (k - 2) * 0.28f, 1.7f + bob + (k % 2) * 0.12f, 0.2f + (k % 3) * 0.1f); box(dyn, ep, V(0.09f, 0.09f, 0.09f), yw, EYE, L, 200); box(dyn, locY(ep, yw, 0, 0, 0.08f), V(0.04f, 0.04f, 0.03f), yw, T_PUPIL, L); }
             for (int i = 0; i < 4; i++) { float sx = (i & 1) ? 1.0f : -1.0f, sz = (i & 2) ? 1.0f : -1.0f; float sw = sinf(t * 7 + (i == 0 || i == 3 ? 0 : PI)) * 0.3f * tmin(1.0f, fabsf(m.v.x) + fabsf(m.v.z));
                 vec3 hip = locY(m.p, yw, sx * 0.6f, 0.8f, sz * 0.4f), knee = locY(m.p, yw, sx * 0.9f, 0.6f, sz * 0.45f + sw * 0.5f), foot = locY(m.p, yw, sx * 0.8f, 0.0f, sz * 0.5f + sw);
                 seg(dyn, hip, knee, 0.13f, MUSCLE, L); seg(dyn, knee, foot, 0.1f, MUSCLE, L); }
+        } break;
+        case M_DRAGGER: {
+            float ph = t * 2.6f, heave = fabsf(sinf(ph)) * 0.12f;
+            box(dyn, locY(m.p, yw, 0, 0.36f + heave, 0.10f), V(0.30f, 0.20f, 0.30f) * hurt, yw, T_RAW, L); box(dyn, locY(m.p, yw, 0, 0.26f + heave * 0.5f, -0.30f), V(0.23f, 0.17f, 0.28f) * hurt, yw, T_RAW, L);
+            for (int k = 0; k < 6; k++) { float z = 0.28f - k * 0.15f; box(dyn, locY(m.p, yw, 0, 0.53f + heave * (1 - k * 0.12f) - k * 0.03f, z), V(0.045f, 0.055f, 0.05f), yw, BONE, L);   // spine and ribs
+                if (k < 4) for (int s = -1; s <= 1; s += 2) seg(dyn, locY(m.p, yw, 0, 0.52f + heave - k * 0.03f, z), locY(m.p, yw, s * 0.30f, 0.30f + heave, z + 0.03f), 0.028f, BONE, L); }
+            vec3 hd = locY(m.p, yw, sinf(t * 1.3f) * 0.05f, 0.58f + heave, 0.52f); box(dyn, hd, V(0.17f, 0.19f, 0.18f), yw, T_RAW, L); box(dyn, locY(hd, yw, 0, 0.10f, -0.03f), V(0.15f, 0.12f, 0.15f), yw, BONE, L);
+            for (int s = -1; s <= 1; s += 2) { box(dyn, locY(hd, yw, s * 0.08f, 0.03f, 0.14f), V(0.055f, 0.055f, 0.055f), yw, EYE, L, 200); box(dyn, locY(hd, yw, s * 0.08f, 0.03f, 0.19f), V(0.022f, 0.022f, 0.018f), yw, T_PUPIL, L); }
+            { float gape = 0.05f + heave * 0.6f; box(dyn, locY(hd, yw, 0, -0.14f - gape * 0.5f, 0.13f), V(0.12f, 0.07f + gape * 0.6f, 0.08f), yw, T_PUPIL, L, 255); jaw(hd, yw, -0.07f, 0.20f, 0.13f, 0.075f, 7, -1, L); jaw(hd, yw, -0.23f - gape, 0.18f, 0.12f, 0.065f, 6, 1, L);   // hanging open on two strings
+              for (int s = -1; s <= 1; s += 2) { seg(dyn, locY(hd, yw, s * 0.14f, 0.0f, 0.06f), locY(hd, yw, s * 0.11f, -0.23f - gape, 0.14f), 0.026f, T_RAW, L); seg(dyn, locY(hd, yw, s * 0.11f, -0.04f, 0.13f), locY(hd, yw, s * 0.09f, -0.22f - gape, 0.18f), 0.012f, FLESH, L); } }
+            for (int s = -1; s <= 1; s += 2) { float a = sinf(ph + (s > 0 ? 0 : PI * 0.5f)), z = 0.55f + a * 0.35f, ly = tmax(0.0f, cosf(ph + (s > 0 ? 0 : PI * 0.5f))) * 0.15f;
+                vec3 sh = locY(m.p, yw, s * 0.27f, 0.42f + heave, 0.25f), el = locY(m.p, yw, s * 0.52f, 0.50f + ly, 0.30f + a * 0.12f), hn = locY(m.p, yw, s * 0.38f, 0.05f + ly, z); seg(dyn, sh, el, 0.075f, T_RAW, L); seg(dyn, el, hn, 0.06f, T_RAW, L);
+                for (int f = 0; f < 4; f++) { vec3 kn = locY(m.p, yw, s * 0.38f + (f - 1.5f) * 0.045f, 0.06f + ly, z + 0.09f); seg(dyn, hn, kn, 0.022f, T_RAW, L); cone(kn, locY(m.p, yw, s * 0.38f + (f - 1.5f) * 0.055f, 0.0f + ly, z + 0.19f), 0.017f, BONE, L); } }
+            for (int k = 0; k < 13; k++) { float s = k / 12.0f, wv = sinf(k * 0.85f + t * 1.5f) * 0.20f * (0.3f + s); box(dyn, locY(m.p, yw, wv, 0.17f - s * 0.09f, -0.52f - k * 0.13f), V(0.085f, 0.075f, 0.09f), yw + sinf(k * 0.9f), k % 5 == 4 ? LIVER : INTESTINE, L); }   // trailing everything that used to be inside
         } break;
         case M_MEATLING: {
             float b = fabsf(sinf(t * 9)) * 0.05f * tmin(1.0f, fabsf(m.v.x) + fabsf(m.v.z));
@@ -838,22 +1009,31 @@ struct Game {
     }
     void draw(Cam& cam) {
         dyn.clear(); dynLiq.clear(); ui.clear();
-        for (auto& c : cr) if (len(c.p - pos) < RAD * 16) drawCreature(c);
-        for (auto& m : mobs) if (m.alive && len(m.p - pos) < RAD * 16) drawMob(m);
-        for (auto& it : items) if (it.alive) { float s = it.type == BLOOD ? 0.12f : 0.14f; int L = lightAt(it.p); box(dyn, it.p + V(0, 0.1f + sinf(it.spin * 1.3f) * 0.04f, 0), V(s, s, s), it.spin, it.type, L, it.type == EYE ? 200 : 0); if (it.n > 1) box(dyn, it.p + V(0.1f, 0.26f, 0.05f), V(s * 0.8f, s * 0.8f, s * 0.8f), it.spin + 0.7f, it.type, L); }
+        for (auto& c : cr) { float d = len(c.p - pos); meaty = d < 32; if (d < RAD * 16) drawCreature(c); }
+        for (auto& m : mobs) if (m.alive) { float d = len(m.p - pos); meaty = d < 32; if (d < RAD * 16) drawMob(m); }
+        for (auto& it : items) if (it.alive) { meaty = len(it.p - pos) < 14 && (BI[it.type].natural || !BI[it.type].placeable); float s = it.type == BLOOD ? 0.12f : 0.14f; int L = lightAt(it.p); box(dyn, it.p + V(0, 0.1f + sinf(it.spin * 1.3f) * 0.04f, 0), V(s, s, s), it.spin, it.type, L, it.type == EYE ? 200 : 0); if (it.n > 1) box(dyn, it.p + V(0.1f, 0.26f, 0.05f), V(s * 0.8f, s * 0.8f, s * 0.8f), it.spin + 0.7f, it.type, L); }
+        meaty = false;
         for (auto& p : parts) {
-            float s = p.size; if (p.kind == P_BLOOD || p.kind == P_CHIP) s *= tmin(1.0f, p.life * 3);
+            float s = p.size;
+            if (p.kind == P_GIB) {
+                meaty = len(p.p - pos) < 22; s *= tmin(1.0f, p.life); int L = 28; float a = p.home.x + p.size * 40, el = p.type == INTESTINE ? 2.2f : p.type == BONE ? 2.0f : 1.2f; vec3 r = V(cosf(a), 0, sinf(a)), u = norm(V(-sinf(a) * sinf(a * 0.7f), cosf(a * 0.7f), cosf(a) * sinf(a * 0.7f)));
+                vec3 fz = cross(r, u); obb(dyn, p.p, r * (s * el), u * (s * 0.7f), fz * s, p.type, L, p.type == EYE ? 200 : 0); if (p.type == EYE) obb(dyn, p.p + fz * (s * 0.8f), r * (s * 0.5f), u * (s * 0.5f), fz * (s * 0.35f), T_PUPIL, L);
+                if (p.type == BONE) { obb(dyn, p.p + r * (s * 1.8f), r * (s * 0.5f), u * (s * 0.8f), fz * (s * 0.9f), BONE, L); obb(dyn, p.p - r * (s * 1.6f), r * (s * 0.6f), u * (s * 0.7f), fz * (s * 0.8f), T_RAW, L); }
+                meaty = false; continue; } if (p.kind == P_BLOOD || p.kind == P_CHIP) s *= tmin(1.0f, p.life * 3);
             if (p.kind == P_DRIP && p.t < 0) s *= 0.6f + 0.6f * (1 + p.t);
             if (p.kind == P_RAIN) { obb(dynLiq, p.p, V(s, 0, 0), V(0, 0.35f, 0), V(0, 0, s), T_RAIN, 31); continue; }
             if (p.kind == P_DRIP) { obb(dynLiq, p.p, V(s, 0, 0), V(0, s * (p.t < 0 ? 1.4f : 2.2f), 0), V(0, 0, s), p.type, 31); continue; }
             if (p.kind == P_SPORE) { box(dynLiq, p.p, V(s, s, s), p.t, T_SPORE, 31); continue; }
             if (p.kind == P_GLOW) { box(dyn, p.p, V(s, s, s), p.t, PUS, 31); continue; }
-            box(p.type == BLOOD ? dynLiq : dyn, p.p, V(s, s, s), p.life * 5 + p.t * 3, p.type, 31);
+            if (p.kind == P_BLOOD || p.kind == P_VOMIT) {   // droplets, stretched along their flight; small right in front of your face
+                float dc = len(p.p - cam.pos), sp = len(p.v); s *= clampf(dc / 1.6f, 0.25f, 1); meaty = dc < 14; vec3 a = sp > 0.5f ? p.v * (1 / sp) : V(0, 1, 0), b = norm(cross(a, fabsf(a.y) < 0.9f ? V(0, 1, 0) : V(1, 0, 0))), e = cross(a, b);
+                obb(p.type == BLOOD ? dynLiq : dyn, p.p, b * s, a * (s * (1 + tmin(sp * 0.16f, 1.4f))), e * s, p.type, 31, p.type == T_VOMIT ? 255 : 0); meaty = false; continue; }
+            meaty = len(p.p - cam.pos) < 9; if (p.kind == P_FLY) box(dyn, p.p, V(s * 0.5f, s * 0.5f, s * 0.85f), atan2f(p.v.x, -p.v.z), p.type, 31); else box(dyn, p.p, V(s, s, s), p.life * 5 + p.t * 3, p.type, 31);
+            meaty = false;
         }
-        wobNext = 1;
-        for (auto& s : splats) { vec3 r = V(cosf(s.rot), 0, sinf(s.rot)) * s.size, f = V(-sinf(s.rot), 0, cosf(s.rot)) * (s.size * 0.7f); int ex = (int)(clampf(s.life / s.maxLife, 0, 1) * 255);
-            vec3 c = s.p + V(0, 0.025f, 0); obb(dynLiq, c, r, V(0, 0.004f, 0), f, T_SPLAT, 31, ex); obb(dynLiq, c + r * 0.6f + V(0, 0.003f, 0), r * 0.35f, V(0, 0.004f, 0), f * 0.4f, T_SPLAT, 31, ex); }
-        wobNext = 0;
+        for (auto& s : splats) {   // they dry up from the edges
+            vec3 to = s.p - cam.pos; if (len(to) > 48 || dot(to, cam.f) < -3) continue; int k = (int)(clampf(s.life / s.maxLife * 3, 0, 1) * 256);
+            for (VV v : s.v) { u32 e = (v.d >> 16) & 255; v.d = (v.d & 0xff00ffffu) | ((e * k) >> 8) << 16; dynLiq.push_back(v); } }
         if (haveTarget && tgtCreature < 0 && tgtMob < 0 && !craftOpen && !dead) {
             float e = 0.008f, t = 0.012f; vec3 o = V((float)tgt[0], (float)tgt[1], (float)tgt[2]);
             for (int a = 0; a < 3; a++) for (int k = 0; k < 4; k++) {
@@ -865,18 +1045,27 @@ struct Game {
         // the thing in your hand
         if (!dead) {
             vec3 f = cam.f, r = cam.r, u = cam.u; float sw = (mining || weaponShowT > 0) ? sinf(tmin(swing, PI)) * 0.25f : 0; float bb = sinf(bob) * 0.02f; int L = lightAt(pos + V(0, 1.6f, 0));
-            int wpn = weapon();
-            if (weaponShowT > 0 && wpn) {
+            int wpn = weapon(); meaty = true;
+            // your own skinned arm: hand(at, grip) draws a forearm coming in from below and fingers closing over the grip
+            auto hand = [&](vec3 at, vec3 fwd, vec3 side, float open) {
+                vec3 up = norm(cross(side, fwd)), wrist = at - fwd * 0.11f - up * 0.03f, elbow = cam.pos + r * 0.50f - u * 0.62f + f * 0.12f; seg(dyn, elbow, wrist, 0.058f, T_RAW, L); seg(dyn, elbow + side * 0.02f, wrist + up * 0.03f, 0.020f, BONE, L);
+                obb(dyn, at - fwd * 0.03f - up * 0.02f, side * 0.062f, up * 0.030f, fwd * 0.068f, T_RAW, L);
+                for (int i = 0; i < 4; i++) { float x = (i - 1.5f) * 0.031f, k = 1 - fabsf(i - 1.4f) * 0.12f; vec3 a0 = at + side * x + fwd * 0.035f - up * 0.015f, a1 = a0 + fwd * (0.055f * k) + up * (0.035f - 0.02f * open), a2 = a1 + up * (0.045f * k) - fwd * (0.02f - 0.05f * open); seg(dyn, a0, a1, 0.017f, T_RAW, L); seg(dyn, a1, a2, 0.014f, T_RAW, L); cone(a2, a2 + norm(a2 - a1) * 0.032f, 0.011f, BONE, L); }
+                vec3 t0 = at - side * 0.06f - fwd * 0.02f, t1 = t0 - side * 0.02f + fwd * 0.045f + up * 0.035f; seg(dyn, t0, t1, 0.018f, T_RAW, L); cone(t1, t1 + norm(t1 - t0) * 0.035f, 0.012f, BONE, L);
+            };            if (weaponShowT > 0 && wpn) {
                 vec3 base = cam.pos + f * (0.55f + sw * 0.3f) + r * (0.35f - sw * 0.5f) - u * (0.3f + bb - sw * 0.2f);
                 vec3 dir = norm(f * (0.6f + sw * 2) + u * (1.0f - sw * 2) - r * 0.2f); float lenW = wpn == I_SPEAR ? 0.7f : 0.45f;
+                hand(base - dir * 0.02f, norm(f * 0.9f + u * 0.2f), r, 0.0f);
                 seg(dyn, base - dir * 0.15f, base + dir * lenW, wpn == I_SPEAR ? 0.018f : 0.03f, BONE, L);
                 if (wpn == I_CLUB) obb(dyn, base + dir * lenW, r * 0.07f, dir * 0.09f, norm(cross(r, dir)) * 0.07f, BONE, L);
-                else obb(dyn, base + dir * (lenW + 0.06f), r * 0.03f, dir * 0.09f, norm(cross(r, dir)) * 0.03f, TEETH, L);
+                else { cone(base + dir * (lenW - 0.02f), base + dir * (lenW + 0.18f), 0.035f, TEETH, L); obb(dyn, base + dir * (lenW - 0.03f), r * 0.03f, dir * 0.035f, norm(cross(r, dir)) * 0.03f, T_RAW, L); }
             } else if (selType && inv[selType] > 0) {
                 vec3 c = cam.pos + f * (0.7f - fabsf(sw) * 0.5f) + r * (0.42f - sw * 0.3f) - u * (0.36f + bb + sw * 0.2f);
                 float s = 0.075f; vec3 ax = norm(r * 0.8f + f * 0.6f) * s, ay = norm(u + f * 0.25f) * s, az = norm(cross(ax, ay)) * s;
-                obb(dyn, c, ax, ay, az, selType, L, selType == EYE ? 200 : 0);
-            }
+                hand(c - u * 0.085f - f * 0.01f, norm(f + u * 0.15f), r, 1.0f);
+                meaty = selType != BONEBRICK; obb(dyn, c, ax, ay, az, selType, L, selType == EYE ? 200 : 0);
+            } else hand(cam.pos + f * (0.62f + sw * 0.7f) + r * (0.36f - sw * 0.7f) - u * (0.34f + bb - sw * 0.3f), norm(f + u * 0.25f), r, 0.3f);
+            meaty = false;
         }
     }
 
@@ -912,7 +1101,7 @@ struct Game {
     void bar(float x, float y, float w_, float h, float f, u32 col, const char* label, float S) {
         quad(x - 2 * S, y - 2 * S, w_ + 4 * S, h + 4 * S, rgba(0x100002, 0.85f)); quad(x, y, w_ * clampf(f, 0, 1), h, col);
         for (int i = 1; i < 10; i++) quad(x + w_ * i / 10.0f, y, 1.5f * S, h, rgba(0x000000, 0.35f));
-        quad(x, y, w_ * clampf(f, 0, 1), h * 0.3f, rgba(0xffffff, 0.18f)); text(x + 6 * S, y - 1 * S, label, S * 0.5f, rgba(0xffffff, 0.9f));
+        quad(x, y, w_ * clampf(f, 0, 1), h * 0.3f, rgba(0xffffff, 0.18f)); text(x + 6 * S, y - 1 * S, label, S * 0.68f, rgba(0xffffff));
     }
     void hud(float W, float H) {
         float S = tmax(0.5f, H / 1080.0f), sc = S; float cx = W * 0.5f, cy = H * 0.5f;
@@ -923,7 +1112,8 @@ struct Game {
         vignette(W, H, 0x120002, 0.55f + pulse * 0.2f + (1 - hp / 100.0f) * 0.4f + fever * 0.2f, 0.62f - pulse * 0.04f);
         if (hp < 35 && !dead) vignette(W, H, 0x900000, (1 - hp / 35.0f) * (0.4f + pulse * 0.4f), 0.5f);
         if (hurtT > 0) quad(0, 0, W, H, rgba(0xa00000, hurtT * 0.6f));
-        for (size_t i = 0; i < blots.size(); i++) { Blot& b = blots[i]; float a = tmin(1.0f, b.life * 0.5f) * 0.85f; blob(b.x * W, b.y * H, b.r * H, rgba(0x5a0004, a), (int)i * 7 + 3); blob(b.x * W, b.y * H + b.r * H * 0.8f, b.r * H * 0.35f, rgba(0x5a0004, a), (int)i * 7 + 5); quad(b.x * W - b.r * H * 0.12f, b.y * H, b.r * H * 0.24f, b.r * H * 1.6f, rgba(0x5a0004, a * 0.8f)); }
+        for (size_t i = 0; i < blots.size(); i++) { Blot& b = blots[i]; float a = tmin(1.0f, b.life * 0.5f) * 0.85f; blob(b.x * W, b.y * H, b.r * H, rgba(b.rgb, a), (int)i * 7 + 3); blob(b.x * W, b.y * H + b.r * H * 0.8f, b.r * H * 0.35f, rgba(b.rgb, a), (int)i * 7 + 5); quad(b.x * W - b.r * H * 0.12f, b.y * H, b.r * H * 0.24f, b.r * H * 1.6f, rgba(b.rgb, a * 0.8f)); }
+        if (sick > 40 && !dead) vignette(W, H, 0x5a6a10, (sick - 40) / 60 * (0.5f + 0.2f * sinf(time * 2.3f)), 0.35f);
         if (won && wonT < 3) quad(0, 0, W, H, rgba(0xffe0f0, (1 - wonT / 3) * 0.8f));
         if (dead) {
             quad(0, 0, W, H, rgba(0x200000, tmin(0.85f, deathT * 0.5f)));
@@ -949,7 +1139,7 @@ struct Game {
                 if (bt == BLADDER) { Bladder* bl = bladderAt(tgt[0], tgt[1], tgt[2]); int n = bl ? bl->total() : 0; int o = snprintf(b, sizeof b, "Bladder: %d inside", n);
                     if (bl) for (int t = 1; t < I_COUNT && o < 200; t++) if (bl->c[t]) o += snprintf(b + o, sizeof b - o, "  %s %d", BI[t].name, bl->c[t]);
                     const char* h = "RMB take all   SHIFT+RMB feed raw meat"; text(cx - textW(h, sc * 0.6f) * 0.5f, cy + 56 * S, h, sc * 0.6f, rgba(0xc0c0c0)); }
-                else snprintf(b, sizeof b, "%s", BI[bt].name); }
+                else { snprintf(b, sizeof b, "%s", BI[bt].name); if (bt == GOB) { const char* h = "RMB feed it raw meat   don't stand on it"; text(cx - textW(h, sc * 0.6f) * 0.5f, cy + 56 * S, h, sc * 0.6f, rgba(0xc0c0c0)); } } }
             if (b[0]) text(cx - textW(b, sc * 0.75f) * 0.5f, cy + 28 * S, b, sc * 0.75f, col);
         }
         // hotbar
@@ -960,9 +1150,9 @@ struct Game {
         if (selType && inv[selType] > 0) { const char* nm = BI[selType].name; text(cx - textW(nm, sc * 0.7f) * 0.5f, by - 30 * S, nm, sc * 0.7f, rgba(0xffe0e0)); }
         // health and gut
         float bwid = 300 * S, bxx = 20 * S, byy = H - 92 * S;
-        bar(bxx, byy, bwid, 22 * S, hp / 100.0f, rgba(hp < 30 ? (pulse > 0.5f ? 0xff2020 : 0xa00000) : 0xc01020), "HEALTH", S);
-        bar(bxx, byy + 34 * S, bwid, 22 * S, food / 100.0f, rgba(food < 20 ? 0xc06010 : 0xd0a030), food < 20 ? "GUT - starving, press E to eat" : "GUT  (E eats)", S);
-        { int wp_ = weapon(); textf(bxx, byy - 30 * S, sc * 0.55f, rgba(0xd0c0b0), "%s%s   ICHOR %d", wp_ ? BI[wp_].name : "Bare hands", inv[I_JAW] ? " + Jaw Pick" : "", inv[I_ICHOR]); }
+        bar(bxx, byy, bwid, 22 * S, hp / 100.0f, rgba(hp < 30 ? (pulse > 0.5f ? 0xff2020 : 0xa00000) : 0xc01020), "health", S);
+        bar(bxx, byy + 34 * S, bwid, 22 * S, food / 100.0f, rgba(food < 20 ? 0xc06010 : 0xd0a030), food < 20 ? "gut   starving, E to eat" : "gut   E to eat", S);
+        { int wp_ = weapon(); textf(bxx, byy - 30 * S, sc * 0.55f, rgba(0xd0c0b0), "%s%s   Ichor %d%s", wp_ ? BI[wp_].name : "Bare hands", inv[I_JAW] ? " + Jaw Pick" : "", inv[I_ICHOR], sick > 75 ? "   ABOUT TO PUKE" : sick > 40 ? "   queasy" : ""); }
         // title and status
         text(16 * S, 12 * S, "JOHNJOHN: MEATWORLD", sc * 0.85f, rgba(0xff7080));
         int counts[C_COUNT] = { 0 }; for (auto& c : cr) counts[c.type]++;
@@ -1014,7 +1204,9 @@ struct Game {
                 "  2 Pus     -> Glowworm   follows you, lights the dark, pulls drops to you",
                 "",
                 "SURVIVE: eat (E) to keep your gut full. Bile burns. Falls splatter.",
-                "Ticks hop out of the dark, Leeches swim in blood, Maws come with the fever.",
+                "Ticks hop out of the dark, Leeches swim in blood, Maws come with the fever, Draggers never stop crawling.",
+                "Raw food makes you queasy until you puke. V pukes on purpose: it burns whatever is in front of you.",
+                "Gobs are mouths in the ground. Feed one 4 raw meat and it burps up something good.",
                 "Craft a Womb to be reborn at it.  Craft a Bone Club, then a Tooth Spear.",
             };
             int nl = sizeof L / sizeof L[0]; float pw = 1350 * S, ph = nl * 30 * S + 40 * S, px = cx - pw * 0.5f, py = cy - ph * 0.5f;
