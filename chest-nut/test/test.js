@@ -199,7 +199,7 @@ ready.then(async ok => {
       S.gear = old; showHero();
     }
     {
-      const cells = [...pickPage.querySelectorAll('[data-pick]')], one = cells[3], size = pickable.filter(k => { const g = PICK_GROUPS.find(g => k.startsWith(`l_${g[0]}_`)), b = atob(FILES[k].slice(0, 44)); return !g || b.charCodeAt(19) !== 32 * g[2] || b.charCodeAt(23) !== 32 * g[3]; });      // straight from the PNG header
+      const cells = [...pickPage.querySelectorAll('[data-pick]')], one = cells[3], size = pickable.filter(k => { const g = PICK_GROUPS.find(g => k.startsWith(`l_${g[0]}_`)), b = atob(FILES[k].slice(0, 44)), px = g && g[0] === 'bigsword' ? 36 : 32; return !g || b.charCodeAt(19) !== px * g[2] || b.charCodeAt(23) !== px * g[3]; });      // straight from the PNG header
       const none = !pickPage.querySelector('img[src]'); devGo('items'); check('the dev items only load when their tab is opened', none && !pickPage.querySelector('img:not([src])') && !Object.keys(pics).some(k => k.startsWith('l_'))); devGo('fonts');
       one.click(); const on = picks.size === 1 && one.getAttribute('aria-pressed') === 'true' && JSON.parse(localStorage.getItem(PICKS_KEY)).picks[0] === one.dataset.pick; one.click();
       check(`${pickable.length} items to pick from, all the size of their cells, no two alike` + (size.length ? ': ' + size : ''), pickable.length > 1000 && PICK_GROUPS.every(g => pickable.filter(k => k.startsWith(`l_${g[0]}_`)).length >= 8) && cells.length === pickable.length && !size.length && new Set(pickable.map(k => FILES[k])).size === pickable.length);

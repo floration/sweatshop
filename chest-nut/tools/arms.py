@@ -20,7 +20,7 @@ def bend(p, n=5):                                                         # a sm
     for a, b, c, d in zip(p, p[1:], p[2:], p[3:]): out += [tuple(.5 * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (3 * b - a - 3 * c + d) * t ** 3)) for t in np.linspace(0, 1, n, endpoint=False)]
     return out + [tuple(p[-2])]
 LONG = False                                                              # while a big sword is built: its blade gets nearly twice as long, see big()
-def far(y): return y if y < -.5 else -.5 + (y + .5) * 1.9                 # where a spot on the blade ends up then
+def far(y): return y if y < -.5 else -.5 + (y + .5) * 2.15                # where a spot on the blade ends up then
 def blade(y0, y1, w, ramp='steel', mid=None, groove=(0, .68), gw=.3, bev=.64, h=.05, n=72, z=0, one=0, glints=((.28, .4), (.62, .78))):
     # w(t) = half the width, or one for the left and one for the right; mid(t) = how far the middle wanders; one = the side with the only edge
     c = mid or (lambda t: 0); w2 = w if isinstance(w, tuple) else (w, w)
@@ -146,13 +146,13 @@ def _():
     blade(-.6, 1.46, (prof(0, .16, .28, .16, .3, .3, .42, .15, .56, .14, .58, .26, .7, .12, 1, 0), prof(0, .16, .8, .13, 1, 0)), 'gore', lambda t: .1 * t, groove=(0, .85), gw=.2); relief(lambda X, Y: ell(X, Y, 0, 0, .28, .2, .2), 'dragon', -.4, .4, -.3, .3, at=(0, -.7), rough=.08); both(lambda s: path(bend([(s * .2, -.7, .05), (s * .4, -.74, .05), (s * .46, -.52, .05)]), .07, 'bone', .01)); handle(-1.2, -.84, .09, 'black cloth', 'gold'); path(bend([(0, -1.18, 0), (-.05, -1.34, 0), (.1, -1.46, 0)]), .11, 'dragon', .02); cutgem('topaz', 0, -.7, .13, .17)
 
 # ------------------------------------------------------------------ big swords: 2 x 3, laid across the corner. Built upright, y from -1.68 to 1.68,
-# then the blade is drawn out to far(1.68) = 3.64 and the whole sword made smaller until it fits again: proper longswords.
+# then the blade is drawn out to far(1.68) = 4.19 and the whole sword made smaller until it fits again: proper longswords.
 def big(name):
     def deco(f):
         def build():
             global LONG
-            LONG = True; sub(Rot(-29, 'Z') @ Matrix.Scale(3.3 / 5.34, 4) @ At(0, -.97, 0), f); LONG = False
-        WEAR['l_bigsword_' + name] = (64, 96, build); return f
+            LONG = True; sub(Rot(-32, 'Z') @ Matrix.Scale(3.84 / 5.89, 4) @ At(0, -1.235, 0), f); LONG = False
+        WEAR['l_bigsword_' + name] = (72, 108, build); return f      # an eighth more than its cells: bag cells are 40 px on a big screen, and only the corners are used
     return deco
 def twohand(y0, y1, mat='leather', wire='darkwood', r=.1): handle(y0, y1, r, mat, wire, 8)
 @big('greatsword')
