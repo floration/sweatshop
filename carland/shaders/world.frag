@@ -32,11 +32,11 @@ vec3 env(vec3 r) { return skyCol(r, false); }
 
 void main() {
     vec3 pw = fwidth(wp); float pm = max(pw.x, max(pw.y, pw.z));   // how much of the world this pixel covers
-    vec3 N = normalize(n); vec3 Ng = cross(dFdx(rel), dFdy(rel)); Ng = dot(Ng, Ng) > 1e-20 ? normalize(Ng) : N; if (dot(Ng, rel) > 0.0) Ng = -Ng; if (dot(N, Ng) < 0.0) N = -N;
+    vec3 N = normalize(n); vec3 Ng = cross(dFdx(rel), dFdy(rel)); Ng = dot(Ng, Ng) > 1e-20 ? normalize(Ng) : N; if (dot(Ng, rel) > 0.0) Ng = -Ng; if (mat == 26) Ng = N; else if (dot(N, Ng) < 0.0) N = -N;   // grass is lit like the ground it grows from, whichever way a blade faces
     vec3 col = c; float spec = 0.0, shin = 24.0, refl = 0.0; vec3 emis = vec3(0.0); float t = v.cam.w; float night = v.skyTop.w;
     vec3 Vd = normalize(-rel); float dist = length(rel);
     bool vtx = pc.texo.w > 0.5;
-    float fr5 = vtx ? vSpec.y : pow(1.0 - max(dot(Vd, N), 0.0), 5.0), fr4 = vtx ? vSpec.y : pow(1.0 - max(dot(Vd, N), 0.0), 4.0);
+    float fr5 = vtx ? vSpec.y : pow(1.0 - clamp(dot(Vd, N), 0.0, 1.0), 5.0), fr4 = vtx ? vSpec.y : pow(1.0 - clamp(dot(Vd, N), 0.0, 1.0), 4.0);
     bool top = N.y > 0.7, alongZ = abs(N.x) > abs(N.z);
     float hz = alongZ ? wp.z : wp.x, hw = alongZ ? pw.z : pw.x;   // the horizontal coordinate along a wall, and how much of it a pixel covers
     bool unlit = false;
@@ -111,6 +111,8 @@ void main() {
         float lf = mix(vnoise(wp.xz * 1.7 + wp.y * 1.3, 17), 0.5, gone(pm * 2.5)) * 0.6 + grain(wp.xz * 5.0 + wp.y, 18, pm * 6.0) * 0.4;
         col *= 0.65 + 0.55 * lf;
         emis = c * v.sunCol.rgb * 0.12 * max(dot(-Vd, v.sun.xyz), 0.0);   // sunlight through the leaves
+    } else if (mat == 26) {  // grass, flowers, bushes: in the same light and dark patches as the ground
+        col *= 0.78 + 0.32 * fbm3(wp.xz * 0.02, 3) + 0.12 * vnoise(wp.xz * 0.21, 4);
     } else if (mat == 16) {  // bark, wood
         col *= 0.8 + 0.3 * mix(vnoise(vec2(hz * 3.0, wp.y * 0.6), 19), 0.5, gone(hw * 3.0));
     } else if (mat == 17) {  // rock

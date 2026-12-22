@@ -29,16 +29,7 @@ static bool beaconOf(int id, float& y, float& z, float& hw) {
 }
 
 // ------------------------------------------------------------------ parts
-static u16 blockGlyph(char c) {   // 3 x 5, a row at a time from the top
-    switch (c) {
-    case 'A': return 0b010101111101101; case 'B': return 0b110101110101110; case 'C': return 0b011100100100011; case 'D': return 0b110101101101110; case 'E': return 0b111100110100111;
-    case 'F': return 0b111100110100100; case 'G': return 0b011100101101011; case 'H': return 0b101101111101101; case 'I': return 0b111010010010111; case 'K': return 0b101101110101101;
-    case 'L': return 0b100100100100111; case 'M': return 0b101111111101101; case 'N': return 0b110101101101101; case 'O': return 0b111101101101111; case 'P': return 0b110101110100100;
-    case 'R': return 0b110101110101101; case 'S': return 0b011100010001110; case 'T': return 0b111010010010010; case 'U': return 0b101101101101111; case 'V': return 0b101101101101010;
-    case 'X': return 0b101101010101101; case 'Y': return 0b101101010010010; case '9': return 0b111101111001111; default: return 0;
-    }
-}
-struct VB {
+struct VB {   // its block letters come from blockGlyph (details.h)
     MB b;
     void face(vec3 p0, vec3 p1, vec3 p2, vec3 p3, vec3 out, C3 c, u8 m) { vec3 n = norm(cross(p1 - p0, p2 - p0)); if (dot(n, out) < 0) n = -n; b.quadN(p0, p1, p2, p3, n, c, m); }
     void side(float sd, float x, float z0, float z1, float y0, float y1, C3 c, u8 m) { b.quadN(V(sd * x, y0, z0), V(sd * x, y0, z1), V(sd * x, y1, z1), V(sd * x, y1, z0), V(sd, 0, 0), c, m); }

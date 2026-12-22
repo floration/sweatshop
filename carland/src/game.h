@@ -562,9 +562,11 @@ static void drawSkids() {
 }
 
 // ------------------------------------------------------------------ knockable props: still in the chunk until a car hits them, then they fly
-static const float PROP_R[PR_COUNT] = { 0.3f, 0.45f, 0.8f }, PROP_MASS[PR_COUNT] = { 0.012f, 0.05f, 0.12f }, PROP_HC[PR_COUNT] = { 0.35f, 0.48f, 0.75f };
+static const float PROP_R[PR_COUNT] = { 0.3f, 0.45f, 0.8f, 0.25f, 0.32f, 0.35f, 0.15f, 0.7f, 0.15f, 0.2f, 0.8f, 1.2f, 0.4f }, PROP_MASS[PR_COUNT] = { 0.012f, 0.05f, 0.12f, 0.07f, 0.025f, 0.07f, 0.03f, 0.05f, 0.03f, 0.015f, 0.015f, 0.025f, 0.02f },
+    PROP_HC[PR_COUNT] = { 0.35f, 0.48f, 0.75f, 0.38f, 0.5f, 0.6f, 0.75f, 0.42f, 1.4f, 0.7f, 0.45f, 0.6f, 1.0f }, PROP_FAR[PR_COUNT] = { 220, 220, 220, 130, 150, 150, 120, 150, 200, 120, 170, 260, 220 };   // PROP_FAR: how far off each is still drawn
 static std::vector<Vtx> g_propMesh[PR_COUNT];
 static void buildPropMeshes() {
+    for (int k = PR_HYDRANT; k < PR_COUNT; k++) propMesh(k, g_propMesh[k]);
     { MB mb; mb.v = &g_propMesh[PR_CONE]; C3 org = col3(1.0f, 0.38f, 0.05f), wht = col3(0.95f, 0.95f, 0.95f);
       mb.box(0, 0, 0, 0.05f, 0.24f, 0.24f, 0, col3(0.08f, 0.08f, 0.08f), 13, col3(0.08f, 0.08f, 0.08f), 13);
       mb.prism(V(0, 0.05f, 0), 0.22f, 0.2f, 0.145f, 8, org, 10, false); mb.prism(V(0, 0.27f, 0), 0.14f, 0.145f, 0.103f, 8, wht, 10, false); mb.prism(V(0, 0.41f, 0), 0.3f, 0.103f, 0.02f, 8, org, 10, false); }
@@ -575,7 +577,7 @@ static void buildPropMeshes() {
       mb.prism(V(0, -0.66f, 0), 0.001f, 0.74f, 0.0f, 12, col3(0.78f, 0.62f, 0.3f), 16, false); mb.prism(V(0, 0.66f, 0), 0.001f, 0.74f, 0.0f, 12, col3(0.78f, 0.62f, 0.3f), 16, false);   // the rolled ends
       for (Vtx& v : g_propMesh[PR_HAY]) { float x = v.x, y = v.y, nx = v.nx, ny = v.ny; v.x = -y; v.y = x + 0.75f; v.nx = (i8)-ny; v.ny = (i8)nx; } }
 }
-struct PropDyn { vec3 p, v, w; quat q; int kind; float t; };
+struct PropDyn { vec3 p, v, w; quat q; int kind; float t; vec3 home; };
 static std::unordered_map<u64, PropDyn> g_pdyn;
 static inline u64 propKey(int cx, int cz, int i) { return ckey(cx, cz) * 0x9E3779B97F4A7C15ull + (u64)(i + 1); }
 static void drawPropMesh(int kind, vec3 centre, quat q) {   // centre = the prop's middle, in camera-relative space
@@ -588,10 +590,18 @@ static void drawProps() {
     for (int dz = -2; dz <= 2; dz++) for (int dx = -2; dx <= 2; dx++) {
         auto it = WLD.chunks.find(ckey(pcx + dx, pcz + dz)); if (it == WLD.chunks.end() || it->second.lod != 0 || !it->second.data) continue; const ChunkData* d = it->second.data;
         float ox = (float)((pcx + dx) * (double)CHUNK - g_ox), oz = (float)((pcz + dz) * (double)CHUNK - g_oz);
-        for (size_t i = 0; i < d->props.size(); i++) { if (g_pdyn.count(propKey(pcx + dx, pcz + dz, (int)i))) continue; const Prop& p = d->props[i];
-            vec3 c = V(ox + p.x, p.y + PROP_HC[p.kind], oz + p.z) - g_camL; if (c.x * c.x + c.z * c.z > 220 * 220) continue; drawPropMesh(p.kind, c, qaxis(V(0, 1, 0), p.yaw)); }
+        for (size_t i = 0; i < d->props.size(); i++) { const Prop& p = d->props[i];
+            vec3 c = V(ox + p.x, p.y + PROP_HC[p.kind], oz + p.z) - g_camL; float far_ = PROP_FAR[p.kind]; if (c.x * c.x + c.z * c.z > far_ * far_ || (dot(c, F.f) < -4 && dot(c, c) > 900)) continue; if (g_pdyn.count(propKey(pcx + dx, pcz + dz, (int)i))) continue; drawPropMesh(p.kind, c, qaxis(V(0, 1, 0), p.yaw)); }
     }
     for (auto& kv : g_pdyn) drawPropMesh(kv.second.kind, kv.second.p - g_camL, kv.second.q);
+}
+// windpump wheels turning, and boats and buoys riding the swell
+static void drawMovers() {
+    static std::vector<Vtx> mesh[MV_COUNT]; if (mesh[0].empty()) for (int k = 0; k < MV_COUNT; k++) moverMesh(k, mesh[k]);
+    for (auto& kv : WLD.chunks) { const ChunkData* d = kv.second.data; if (!d || kv.second.lod != 0) continue;
+        for (const Mover& m : d->movers) { vec3 c = toLocal(kv.second.cx * (double)CHUNK + m.x, m.y, kv.second.cz * (double)CHUNK + m.z) - g_camL; if (dot(c, c) > 480 * 480 || dot(c, F.f) < -10) continue; float ph = m.x * 0.7f + m.z; quat q = qaxis(V(0, 1, 0), -m.yaw);
+            if (m.kind == MV_WHEEL) q = qmul(q, qaxis(V(0, 0, 1), g_t * 1.5f + ph)); else { c.y += sinf(g_t * 1.1f + ph) * 0.12f; q = qmul(q, qmul(qaxis(V(0, 0, 1), sinf(g_t * 0.8f + ph) * 0.07f), qaxis(V(1, 0, 0), sinf(g_t * 1.0f + ph * 2) * 0.04f))); }
+            for (const Vtx& v0 : mesh[m.kind]) { vec3 p = c + qrot(q, V(v0.x, v0.y, v0.z)), n = qrot(q, V(v0.nx / 127.0f, v0.ny / 127.0f, v0.nz / 127.0f)); Vtx v = v0; v.x = p.x; v.y = p.y; v.z = p.z; v.nx = (i8)(n.x * 127); v.ny = (i8)(n.y * 127); v.nz = (i8)(n.z * 127); F.dyn.push_back(v); } } }
 }
 static void drawDebris() {
     for (const Debris& d : g_debris) {

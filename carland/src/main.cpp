@@ -404,13 +404,13 @@ static void knockProps(Car& c, bool player) {
             float hitR = r + PROP_R[p.kind]; int k = 0; for (; k < cs.n; k++) { float ex = pp.x - cs.p[k].x, ez = pp.z - cs.p[k].z; if (ex * ex + ez * ez < hitR * hitR) break; } if (k == cs.n) continue;
             u64 key = propKey(ccx + dx, ccz + dz, (int)i); if (g_pdyn.count(key)) continue;
             float spd = c.speed(); vec3 n = pp - c.p; n.y = 0; n = norm(n);
-            PropDyn pd; pd.p = pp; pd.kind = p.kind; pd.t = 0; pd.q = qaxis(V(0, 1, 0), p.yaw);
+            PropDyn pd; pd.p = pp; pd.kind = p.kind; pd.t = 0; pd.q = qaxis(V(0, 1, 0), p.yaw); pd.home = V(ox + p.x, p.y, oz + p.z);
             float lift = p.kind == PR_HAY ? 0.12f : 0.2f; pd.v = c.v * (p.kind == PR_HAY ? 0.95f : 1.25f) + n * (2 + spd * 0.15f) + V(rnd(-1, 1), 2 + spd * lift, rnd(-1, 1));
             pd.w = V(rnd(-1, 1), rnd(-1, 1), rnd(-1, 1)) * (2 + spd * 0.35f); g_pdyn[key] = pd;
             c.v = c.v * (1 - PROP_MASS[p.kind] * clampf(1400 / c.st.mass, 0.1f, 1.6f));
             if (p.kind == PR_HAY) for (int q = 0; q < 14; q++) spawnPart(1, pp + V(rnd(-0.6f, 0.6f), rnd(-0.3f, 0.6f), rnd(-0.6f, 0.6f)), c.v * 0.4f + V(rnd(-2, 2), rnd(1, 4), rnd(-2, 2)), rnd(0.6f, 1.4f), 0.35f, V(0.85f, 1, 0));
-            if (player) { static const char* NM[PR_COUNT] = { "CONE", "BARREL", "HAY BALE" }; static const float PTS[PR_COUNT] = { 30, 60, 90 };
-                A.at(S_BUMP, pp - g_cam.pos, F.r, p.kind == PR_CONE ? 0.25f : p.kind == PR_BARREL ? 0.45f : 0.55f, p.kind == PR_CONE ? 1.6f : p.kind == PR_BARREL ? 1.1f : 0.7f); chainAdd(NM[p.kind], PTS[p.kind], CH_SMASH); if (!g_cruise) SV.smashed++; }
+            if (player) { static const char* NM[PR_COUNT] = { "CONE", "BARREL", "HAY BALE", "HYDRANT", "TRASH CAN", "MAILBOX", "PARKING METER", "BENCH", "STOP SIGN", "MAILBOX", "PICKET FENCE", "FARM FENCE", "SCARECROW" }; static const float PTS[PR_COUNT] = { 30, 60, 90, 120, 50, 90, 60, 80, 80, 50, 25, 25, 150 };
+                A.at(S_BUMP, pp - g_cam.pos, F.r, p.kind == PR_CONE ? 0.25f : p.kind == PR_HAY ? 0.55f : 0.45f, p.kind == PR_CONE ? 1.6f : p.kind == PR_HAY ? 0.7f : p.kind >= PR_HBOX ? 1.5f : 1.1f); chainAdd(NM[p.kind], PTS[p.kind], CH_SMASH); if (!g_cruise) SV.smashed++; }
         }
     }
     for (auto& kv : g_pdyn) { PropDyn& pd = kv.second; for (int k = 0; k < cs.n; k++) { vec3 e = pd.p - cs.p[k]; e.y = 0; float l = len(e); if (l > r + PROP_R[pd.kind] || fabsf(pd.p.y - c.p.y) > 2.5f) continue;   // knocked again
@@ -418,10 +418,15 @@ static void knockProps(Car& c, bool player) {
 }
 static void propsUpdate(float dt) {
     knockProps(g_pc, true); for (Agent& a : g_ag) { vec3 d = a.car.p - g_pc.p; if (len2d(d.x, d.z) < 120) knockProps(a.car, false); }
+    // steam from the manholes
+    { int cx = (int)floor(pWX() / CHUNK), cz = (int)floor(pWZ() / CHUNK); for (int dz = -1; dz <= 1; dz++) for (int dx = -1; dx <= 1; dx++) { auto c = WLD.chunks.find(ckey(cx + dx, cz + dz)); if (c == WLD.chunks.end() || c->second.lod != 0 || !c->second.data) continue;
+        for (const vec3& v : c->second.data->vents) { vec3 p = toLocal((cx + dx) * (double)CHUNK + v.x, v.y, (cz + dz) * (double)CHUNK + v.z); if (len2d(p.x - g_pc.p.x, p.z - g_pc.p.z) < 110 && rnd() < dt * 5) spawnPart(0, p + V(rnd(-0.2f, 0.2f), 0.15f, rnd(-0.2f, 0.2f)), V(rnd(0, 0.5f), rnd(1.2f, 2.0f), rnd(-0.1f, 0.3f)), rnd(1.8f, 3.0f), 0.45f, V(0.95f, 0, 0)); } } }
     for (auto it = g_pdyn.begin(); it != g_pdyn.end();) {
         PropDyn& p = it->second; p.t += dt; vec3 d = p.p - g_pc.p; if (len2d(d.x, d.z) > 450) { it = g_pdyn.erase(it); continue; }   // far behind you: back where it was
+        if (p.kind == PR_HYDRANT && p.t < 25) { int n = (int)(dt * 130 * tmin(1.0f, (25 - p.t) / 5) + rnd()); for (int k = 0; k < n; k++) spawnPart(3, p.home + V(rnd(-0.1f, 0.1f), 0.2f, rnd(-0.1f, 0.1f)), V(rnd(-1.1f, 1.1f), rnd(8, 12), rnd(-1.1f, 1.1f)), rnd(1.3f, 2.0f), 0.2f, V(0, 0, 0)); }   // the water main it stood on
         p.v.y -= 18 * dt; p.p += p.v * dt; float wl = len(p.w); if (wl > 1e-4f) p.q = qnorm(qmul(qaxis(p.w * (1 / wl), wl * dt), p.q));
         float rest = p.kind == PR_HAY ? 0.72f : p.kind == PR_BARREL ? 0.42f : 0.2f;   // roughly lying on its side
+        if (p.kind >= PR_HYDRANT) rest = tmin(PROP_R[p.kind], 0.4f) * 0.5f + 0.06f;
         float gy = groundY(p.p.x, p.p.z, p.p.y) + rest;
         if (p.p.y < gy) { p.p.y = gy; if (p.v.y < 0) p.v.y *= -0.3f; float f = expf(-dt * 4); p.v.x *= f; p.v.z *= f; p.w = p.w * expf(-dt * 3); if (len(p.v) < 0.3f) p.v = V(0, 0, 0); }
         ++it;
@@ -429,7 +434,7 @@ static void propsUpdate(float dt) {
 }
 static void rebase() {
     vec3 p = g_pc.p; if (fabsf(p.x) < 1000 && fabsf(p.z) < 1000) return; float dx = floorf(p.x), dz = floorf(p.z); vec3 d = V(dx, 0, dz);
-    g_ox += dx; g_oz += dz; g_pc.p -= d; for (Agent& a : g_ag) a.car.p -= d; for (Part& q : g_parts) q.p -= d; for (Debris& q : g_debris) q.p -= d; for (auto& kv : g_pdyn) kv.second.p -= d;
+    g_ox += dx; g_oz += dz; g_pc.p -= d; for (Agent& a : g_ag) a.car.p -= d; for (Part& q : g_parts) q.p -= d; for (Debris& q : g_debris) q.p -= d; for (auto& kv : g_pdyn) { kv.second.p -= d; kv.second.home -= d; }
     for (SkidQ& q : g_skids) { q.a -= d; q.b -= d; q.c -= d; q.d -= d; } for (int w = 0; w < 4; w++) g_pc.skidLast[w] -= d; for (Agent& a : g_ag) for (int w = 0; w < 4; w++) a.car.skidLast[w] -= d; g_cam.pos -= d; g_cam.look -= d;
 }
 static float g_acc;
@@ -605,8 +610,9 @@ static void addMarkers() {
         if (g_race.phase == 0) { double x, z; float yaw, y; raceSpot(g_race.S0, 0, x, z, yaw, y); glowGate(toLocal(x, y, z),dirFrom(yaw, 0), 9, V(0.3f, 1.0f, 0.4f), 22); }
     }
 }
+static bool g_hideCar;   // the self-test's photographs of details: the player's car would be in the way
 static void addCars(bool night) {
-    if (g_state != ST_TITLE || true) drawCar(g_pc, g_pmodel, night, true, g_wreckT > 0 ? 1.0f : 0.0f, g_wreckT > 0); drawDebris(); drawSkids(); drawProps();
+    if (!g_hideCar) drawCar(g_pc, g_pmodel, night, true, g_wreckT > 0 ? 1.0f : 0.0f, g_wreckT > 0); drawDebris(); drawSkids(); drawProps(); drawMovers();
     for (const Agent& a : g_ag) { vec3 d = a.car.p - g_camL; float l = len(d); if (l > 700 || (dot(d, F.f) < -6 - tailOf(a.car.id) && l > 10 + tailOf(a.car.id))) continue; drawCar(a.car, a.model, night, false, a.burnT > 0 ? 1.0f : 0.0f, a.burnT > 0);
         if (a.role == ROLE_COP && a.burnT <= 0) drawCopLights(a); if (a.burnT <= 0) drawBeacons(a.car, a.siren); if (l < 200) damageFire(a.car); }
     damageFire(g_pc); if (g_wreckT <= 0) drawBeacons(g_pc, g_siren);
@@ -1083,7 +1089,7 @@ static void driveUpdate(float dt) {
 void openMap() {
     extern double g_mapX, g_mapZ; extern float g_mapMpp; g_mapX = pWX(); g_mapZ = pWZ(); g_mapMpp = 6; g_state = ST_MAP; g_stT = 0; rebuildKnown(); A.ui(S_UI2, 0.4f);
 }
-static struct { bool on; float ang, d, h; } g_showroom;   // the self-test's photo camera: orbits the player's car, no HUD
+static struct { bool on; float ang, d, h; bool at; double x, y, z; } g_showroom;   // the self-test's photo camera: orbits the player's car, no HUD
 static void stDrive(float dt) {
     if (!g_paused && !g_dbgOpen && hitAny(VK_F1)) { g_dbgOpen = true; g_dsel = 0; A.ui(S_UI2, 0.4f); g_hit[VK_F1] = false; }
     if (g_dbgOpen) {}
@@ -1101,7 +1107,7 @@ static void stDrive(float dt) {
         }
     }
     float gdt = g_paused || g_dbgOpen ? 0.0f : dt; if (gdt > 0) driveUpdate(gdt);
-    camFollow(dt, false); if (g_showroom.on) { g_cam.pos = g_pc.p + V(cosf(g_showroom.ang), 0, sinf(g_showroom.ang)) * g_showroom.d + V(0, g_showroom.h, 0); g_cam.look = g_pc.p + V(0, 0.2f, 0); g_cam.fov = 0.8f; }
+    camFollow(dt, false); if (g_showroom.on) { vec3 mid = g_showroom.at ? toLocal(g_showroom.x, g_showroom.y, g_showroom.z) : g_pc.p; g_cam.pos = mid + V(cosf(g_showroom.ang), 0, sinf(g_showroom.ang)) * g_showroom.d + V(0, g_showroom.h, 0); g_cam.look = mid + V(0, 0.2f, 0); g_cam.fov = 0.8f; }
     setCamera(g_cam.pos, g_cam.look, g_cam.fov); sceneCommon(true);
     F.blur = cfg.blur ? clampf((g_pc.speed() - 28) / 45, 0, 1) * 0.55f + (g_pc.nitroOn ? 0.25f : 0) : 0;
     if (g_paused) { A.eng[0].gain = 0.08f; A.skidK = A.windK = A.rumbleK = 0; }
@@ -1336,7 +1342,11 @@ static void pumpMsgs() { MSG m; while (PeekMessageA(&m, 0, 0, 0, PM_REMOVE)) { T
 static bool pumpWorld(double x, double z, float maxSec) {
     DWORD t0 = GetTickCount(); while (true) { pumpMsgs(); int miss = WLD.update(x, z, 64); if (miss == 0 && WLD.pendingFine.empty() && WLD.pendingCoarse.empty()) return true; if ((GetTickCount() - t0) / 1000.0f > maxSec) { LOG("  world still loading after %.0fs (missing %d)", maxSec, miss); return false; } Sleep(5); }
 }
-static void shot(const char* name) { snprintf(R.shotPath, sizeof R.shotPath, "%stest_results\\%s.png", g_dir, name); R.draw(F); }
+// a minimised window draws nothing, so if somebody puts the test's window away it goes back up, behind everything else and without taking the focus
+static void unhide() { if (!IsIconic(R.hwnd)) return; ShowWindow(R.hwnd, SW_SHOWNOACTIVATE); SetWindowPos(R.hwnd, HWND_BOTTOM, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE); pumpMsgs(); R.dirty = true; }
+static void shot(const char* name) {
+    snprintf(R.shotPath, sizeof R.shotPath, "%stest_results\\%s.png", g_dir, name); for (int i = 0; i < 50 && R.shotPath[0]; i++) { unhide(); R.draw(F); }
+    if (R.shotPath[0]) { LOG("%s: no picture could be taken PROBLEM", name); R.shotPath[0] = 0; } }
 static void runFrames(int n, float dt) { for (int i = 0; i < n; i++) { pumpMsgs(); memset(g_hit, 0, sizeof g_hit); frame(dt); R.draw(F); } }
 static bool findBiome(int kind, double& ox, double& oz) {
     for (int ring = 0; ring < 400; ring++) { double r = 1500 + ring * 450.0; int n = 8 + ring * 2; for (int k = 0; k < n; k++) { double a = k * 6.2831853 / n + ring * 0.37; double x = cos(a) * r, z = sin(a) * r; Bio b = bioAt(x, z); float h = baseH(x, z, b); if (h < 3) continue;
@@ -1610,6 +1620,20 @@ static void runShots() {
       bool found = false; for (const NodeId& n : ns) { float R; if (found || !isRound(n, R) || R < 11) continue; edgesOf(n, ed); if (ed.empty()) continue; edgePts(ed[0], pts, false); DP c = nodePos(n), a = pts[pts.size() / 2]; found = true; LOG("roundabout at %.0f, %.0f", c.x, c.z);
           beginLoad(a.x, a.z, yawOf(V((float)(c.x - a.x), 0, (float)(c.z - a.z))), ST_DRIVE); pumpWorld(a.x, a.z, 30); for (int k = 0; k < 300 && g_state == ST_LOADING; k++) runFrames(1, 1.0f / 60);
           g_key['W'] = true; runFrames(150, 1.0f / 60); g_key['W'] = false; shot("roundabout"); g_cam.mode = 3; runFrames(5, 1.0f / 60); g_cam.mode = 0; } }
+    // 7c) one photograph of each of the 25 kinds of detail, and all of them together on a sheet
+    if (part("details")) { GraphCache gc; bool nr = g_noir; g_noir = false; cfg.timeMode = 1; g_tod = 14; settingChange(0, 1); std::vector<DetailSpot> all; std::vector<DetailSpot> best[DT_COUNT]; t_spots = &all; int tried = 0; DWORD t0 = GetTickCount();
+      auto look = [&](double x, double z, int rad) { int cx = (int)floor(x / CHUNK), cz = (int)floor(z / CHUNK); for (int r = 0; r <= rad; r++) for (int j = -r; j <= r; j++) for (int i = -r; i <= r; i++) { if (tmax(abs(i), abs(j)) != r) continue; all.clear(); ChunkData cd; cd.cx = cx + i; cd.cz = cz + j; cd.lod = 0; cd.gen = 0; buildChunk(cd); tried++; for (const DetailSpot& s : all) if (best[s.kind].size() < 40 && s.x > 8 && s.z > 8 && s.x < CHUNK - 8 && s.z < CHUNK - 8) best[s.kind].push_back(s); } };
+      look(hx, hz, 5); { double x, z; for (int k : { 5, 4, 1 }) if (findBiome(k, x, z)) look(x, z, 3); for (int k = 0; k < 4000 && best[DT_BOAT].size() < 6; k++) { double a = k * 0.7, rr = 1500 + k * 12.0; Bio b = bioAt(cos(a) * rr, sin(a) * rr); if (b.cont < 0.345f) look(cos(a) * rr, sin(a) * rr, 1); } }
+      t_spots = 0; LOG("details: looked through %d chunks in %.1f s", tried, (GetTickCount() - t0) / 1000.0f);
+      static const float DIST[DT_COUNT] = { 15, 7, 9, 5, 6, 6, 6, 7, 9, 6, 8, 12, 9, 15, 15, 16, 12, 14, 19, 34, 15, 18, 7, 9, 18 }, UP[DT_COUNT] = { 9, 4, 5, 2, 2.4f, 2.4f, 2.2f, 2.6f, 3, 2.4f, 2.8f, 5, 3, 7, 10, 9, 0.5f, 4.5f, 4.5f, 11, 4, 9, 2.6f, 4, 6 };
+      const int COLS = 5, TW = R.OW / 4, TH = R.OH / 4; std::vector<u8> sheet((size_t)(TW * COLS * 3 + 1) * (TH * 5), 0);
+      for (int k = 0; k < DT_COUNT; k++) { if (best[k].empty()) { LOG("details: no %s found to photograph PROBLEM", DT_NAME[k]); continue; } const DetailSpot& s = best[k][best[k].size() / 2]; double x = s.cx * (double)CHUNK + s.x, z = s.cz * (double)CHUNK + s.z;
+          beginLoad(x, z, 0, ST_DRIVE); pumpWorld(x, z, 40); for (int i = 0; i < 300 && g_state == ST_LOADING; i++) runFrames(1, 1.0f / 60); g_ag.clear(); g_showroom.on = g_showroom.at = true; g_showroom.x = x; g_showroom.y = s.y + (k == DT_TANK ? 3.0f : k == DT_BOARD || k == DT_MILL ? 4.0f : k == DT_WIRES ? 5.0f : k == DT_BOAT ? 2.0f : 0.8f); g_showroom.z = z; g_showroom.ang = s.yaw + (k == DT_WIRES ? 1.1f : 0.45f); g_showroom.d = DIST[k]; g_showroom.h = UP[k]; g_stT = 1; g_hideCar = true; runFrames(k == DT_MANHOLE ? 120 : 3, 1.0f / 60);
+          char nm[32]; snprintf(nm, sizeof nm, "detail_%02d", k + 1); LOG("%s: %s at %.0f, %.0f", nm, DT_NAME[k], x, z); shot(nm); R.pasteThumb(sheet, COLS, k % COLS, k / COLS); g_showroom.on = g_showroom.at = g_hideCar = false; }
+      { char p[600]; snprintf(p, sizeof p, "%stest_results\\details_sheet.png", g_dir); R.encodePng(p, TW * COLS, TH * 5, sheet); }
+      // drive into a hydrant
+      { bool hit = false; for (const DetailSpot& s : best[DT_HYDRANT]) { double x = s.cx * (double)CHUNK + s.x, z = s.cz * (double)CHUNK + s.z; beginLoad(x, z, 0, ST_DRIVE); pumpWorld(x, z, 40); for (int i = 0; i < 300 && g_state == ST_LOADING; i++) runFrames(1, 1.0f / 60); g_ag.clear(); vec3 h = toLocal(x, s.y, z), d = h - g_pc.p; d.y = 0; if (len(d) > 25) continue; d = norm(d); g_pc.reset(h - d * 5 + V(0, 0.6f, 0), yawOf(d)); g_pc.v = d * 14; runFrames(75, 1.0f / 60); for (auto& kv : g_pdyn) if (kv.second.kind == PR_HYDRANT) hit = true; if (!hit) continue; g_showroom.on = g_showroom.at = true; g_showroom.x = x; g_showroom.y = s.y + 2; g_showroom.z = z; g_showroom.ang = s.yaw + 0.5f; g_showroom.d = 13; g_showroom.h = 3; runFrames(2, 1.0f / 60); shot("hydrant_burst"); g_showroom.on = g_showroom.at = false; break; } LOG("details: hydrant knocked over %d, %d water drops in the air%s", hit, (int)g_parts.size(), hit ? "" : " PROBLEM"); }
+      settingChange(0, 1); g_noir = nr; cfg.timeMode = 0; runFrames(3, 1.0f / 60); }
     // 8) the debug menu: blow up the traffic, break the car, teleport to a waypoint
     if (part("town")) { g_state = ST_DRIVE; beginLoad(hx, hz, hy, ST_DRIVE); pumpWorld(hx, hz, 30); for (int i = 0; i < 300 && g_state == ST_LOADING; i++) runFrames(1, 1.0f / 60);
       cfg.traffic = 1; g_key['W'] = true; runFrames(60 * 6, 1.0f / 60); g_key['W'] = false; runFrames(30, 1.0f / 60);

@@ -86,8 +86,11 @@ struct ChunkData {
     struct Prop { float x, y, z, yaw; u8 kind; }; std::vector<Prop> props;   // knockable cones, barrels, hay bales (drawn and simulated by the game)
     // trees near the player are billboard sprites, drawn by the game facing the camera each frame
     struct Spr { float x, y, z, h, w; u8 kind, r, g, b, seed; }; std::vector<Spr> sprites;
+    struct Mover { float x, y, z, yaw; u8 kind; }; std::vector<Mover> movers;   // windpump wheels, boats, buoys (MV_* in details.h), also drawn by the game
+    std::vector<vec3> vents;   // manholes that steam
     MapTile tile; bool hasWater;
 };
+typedef ChunkData::Mover Mover;
 typedef ChunkData::Spr Sprite;
 enum { SP_TREE, SP_PALM, SP_PINE, SP_SNOWPINE };
 static thread_local std::vector<Sprite>* t_spr;   // set while a fine chunk is being built
@@ -102,7 +105,7 @@ enum { RP_KICKER, RP_CURL, RP_TWIST_L, RP_TWIST_R, RP_TABLE, RP_COUNT };
 static const char* RAMP_NAME[RP_COUNT] = { "KICKER", "CURL", "CORKSCREW", "CORKSCREW", "TABLE TOP" };
 static const float RAMP_TAPER = 1.8f;
 typedef ChunkData::Prop Prop;
-enum { PR_CONE, PR_BARREL, PR_HAY, PR_COUNT };
+enum { PR_CONE, PR_BARREL, PR_HAY, PR_HYDRANT, PR_BIN, PR_MAIL, PR_METER, PR_BENCH, PR_STOP, PR_HBOX, PR_FENCE, PR_RAIL, PR_SCARE, PR_COUNT };   // PR_HBOX: a house's own mailbox. PR_FENCE: a length of picket fence. PR_RAIL: of farm fence
 static float rampProfile(const Ramp& r, float s, float t) {   // height above r.y, or -1 off the ramp
     float hw = r.wid * 0.5f, at = fabsf(t); if (s < 0 || s > r.len || at > hw + RAMP_TAPER) return -1;
     float u = s / r.len, h;
@@ -315,9 +318,11 @@ static void vistaSign(MB& mb, float x, float y, float z) {
     mb.box(x, z + 3, y - 0.5f, y + 0.5f, 1.6f, 0.5f, 0, col3(0.45f, 0.33f, 0.22f), 16, col3(0.45f, 0.33f, 0.22f), 16);
 }
 
+#include "details.h"
+
 // ------------------------------------------------------------------ building one chunk
 static void buildChunk(ChunkData& cd) {
-    syncRoads();
+    syncRoads(); t_cx = cd.cx; t_cz = cd.cz;
     const int cx = cd.cx, cz = cd.cz; const bool fine = cd.lod == 0; const double ox = cx * (double)CHUNK, oz = cz * (double)CHUNK;
     cd.sprites.clear(); t_spr = fine ? &cd.sprites : 0;
     const float M = 90, step0 = (float)CHUNK / COARSE_N;  // how far a road can reach to cut the terrain; and the widest grid cell
@@ -495,7 +500,20 @@ static void buildChunk(ChunkData& cd) {
             }
             if (!fine) continue;
             // markings
-            float s0 = sAcc[i], s1 = sAcc[i + 1], sm = (s0 + s1) * 0.5f; if (sm < r.skip0 || sm > total - r.skip1) continue;
+            float s0 = sAcc[i], s1 = sAcc[i + 1], sm = (s0 + s1) * 0.5f, sl = tmax(s1 - s0, 0.01f);
+            for (int e = 0; e < 2; e++) { float c0 = e ? r.cross1 : r.cross0; if (c0 <= 0) continue; C3 wht = col3(0.92f, 0.92f, 0.9f); auto part = [&](float in, float w, float o0, float o1) { float a0 = tmax(e ? total - in - w : in, s0), a1 = tmin(e ? total - in : in + w, s1); if (a1 - a0 < 0.01f) return; float ta = (a0 - s0) / sl, tb = (a1 - s0) / sl; mb.quadN(on(i, ta, o0, 0.087f), on(i, tb, o0, 0.087f), on(i, tb, o1, 0.087f), on(i, ta, o1, 0.087f), V(0, 1, 0), wht, 4); };
+                for (float o = -w0 + 0.3f; o + 0.55f < w0; o += 1.1f) part(c0, 2.8f, o, o + 0.55f);   // a crosswalk, and the line to stop at before it, across the lanes that come up to it
+                if (e) part(c0 + 3.5f, 0.4f, 0.35f, w0 - 0.2f); else part(c0 + 3.5f, 0.4f, -w0 + 0.2f, -0.35f);
+                float at = e ? total - c0 - 1.4f : c0 + 1.4f; if (at >= s0 && at < s1) { vec3 d = norm(lp[i + 1] - lp[i]); detail(DT_CROSS, on(i, (at - s0) / sl, 0, 0), e ? -d : d); } }
+            if (sm < r.skip0 || sm > total - r.skip1) continue;
+            // manholes in town, and patches where the road's been dug up or has cracked
+            if (!raised && !r.ring && twist < 0.01f && sl > 3) { u32 ds = hash2((int)floor(r.p[i].x * 4), (int)floor(r.p[i].z * 4), g_seed + 610) | 1; float roll = rnd01(ds), t = 0.3f + rnd01(ds) * 0.4f, sd = rnd01(ds) < 0.5f ? -1.0f : 1.0f;
+                if (street && roll < 0.1f) { float o = sd * (r.kind == RD_AVENUE ? 2.1f : w0 * 0.5f), rr = 0.42f; C3 iron = col3(0.13f, 0.12f, 0.12f), mid = col3(0.22f, 0.21f, 0.2f); for (int q = 0; q < 2; q++) for (int k = 0; k < 10; k++) { float a0 = k * PI / 5, a1 = a0 + PI / 5, R = q ? rr * 0.72f : rr, y = q ? 0.082f : 0.073f; auto at = [&](float a) { return on(i, t + cosf(a) * R / sl, o + sinf(a) * R, y); }; mb.tri(on(i, t, o, y), at(a0), at(a1), V(0, 1, 0), q ? mid : iron, 3); }
+                    vec3 c = on(i, t, o, 0.08f); if (rnd01(ds) < 0.5f) cd.vents.push_back(c); detail(DT_MANHOLE, c, norm(lp[i + 1] - lp[i])); }
+                else if (roll > 0.72f) { float hl = tmin(0.6f + rnd01(ds) * 1.3f, sl * 0.28f), hwd = 0.4f + rnd01(ds) * 0.7f, o = sd * w0 * (0.3f + rnd01(ds) * 0.3f), g = rnd01(ds) < 0.6f ? 0.16f : 0.3f; C3 tar = col3(g, g, g + 0.005f);
+                    if (rnd01(ds) < 0.6f) mb.quadN(on(i, t - hl / sl, o - hwd, 0.070f), on(i, t + hl / sl, o - hwd, 0.070f), on(i, t + hl / sl, o + hwd, 0.070f), on(i, t - hl / sl, o + hwd, 0.070f), V(0, 1, 0), tar, 3);
+                    else { float u = t - 2 * hl / sl, v = o; u = tmax(u, 0.02f); for (int k = 0; k < 7; k++) { float u1 = tmin(u + (0.3f + rnd01(ds) * 0.5f) / sl, 0.98f), v1 = v + (rnd01(ds) - 0.5f) * 0.7f; mb.quadN(on(i, u, v - 0.045f, 0.070f), on(i, u1, v1 - 0.045f, 0.070f), on(i, u1, v1 + 0.045f, 0.070f), on(i, u, v + 0.045f, 0.070f), V(0, 1, 0), col3(0.1f, 0.1f, 0.1f), 3); u = u1; v = v1; } }   /* a crack, sealed with tar */
+                    detail(DT_PATCH, on(i, t, o, 0.06f), norm(lp[i + 1] - lp[i])); } }
             auto stripe = [&](float off, float w, float ta, float tb, C3 c) { float y = 0.08f + lift; mb.quadN(on(i, ta, off - w, y), on(i, tb, off - w, y), on(i, tb, off + w, y), on(i, ta, off + w, y), V(0, 1, 0), c, 4); };
             auto dashed = [&](float off, float w, float period, float on, C3 c) { float L = s1 - s0; if (L < 0.01f) return; for (float d0 = floorf(s0 / period) * period; d0 < s1; d0 += period) { float a0 = tmax(d0, s0), a1 = tmin(d0 + on, s1); if (a1 > a0) stripe(off, w, (a0 - s0) / L, (a1 - s0) / L, c); } };
             C3 yel = col3(0.95f, 0.75f, 0.15f), wht = col3(0.92f, 0.92f, 0.9f);
@@ -561,8 +579,9 @@ static void buildChunk(ChunkData& cd) {
         if (p.type == POI_VISTA && lx >= 0 && lx < CHUNK && lz >= 0 && lz < CHUNK) vistaSign(mb, lx + 4, p.y, lz + 4);
     }
     // ---- towns: whatever stands on each lot whose middle is in this chunk
-    for (const Lot* lp : lots) {
-        const Lot& l = *lp; vec3 lc = V((float)(l.c.x - ox), 0, (float)(l.c.z - oz)); if (lc.x < 0 || lc.x >= CHUNK || lc.z < 0 || lc.z >= CHUNK) continue;
+    std::vector<float> lotY(lots.size(), NOY);   // each one's floor, for the details
+    for (size_t li = 0; li < lots.size(); li++) {
+        const Lot& l = *lots[li]; vec3 lc = V((float)(l.c.x - ox), 0, (float)(l.c.z - oz)); if (lc.x < 0 || lc.x >= CHUNK || lc.z < 0 || lc.z >= CHUNK) continue;
         u32 s = l.seed | 1; vec3 AX = V(cosf(l.yaw), 0, sinf(l.yaw)), AZ = V(-sinf(l.yaw), 0, cosf(l.yaw));   // along the street, and back from it
         // anything built between begin and end is turned to match the lot: mesh, collision boxes and lights alike
         size_t bn = 0, ln = 0; float cyaw = 0, floorY = 0; vec3 cpos = V(0, 0, 0);
@@ -580,7 +599,7 @@ static void buildChunk(ChunkData& cd) {
                     vec3 a = lc + AX * u + AZ * (v0 + (v1 - v0) * g * 0.25f), b2 = lc + AX * u + AZ * (v0 + (v1 - v0) * (g + 1) * 0.25f); a.y = groundAtL(a.x, a.z) + 0.13f; b2.y = groundAtL(b2.x, b2.z) + 0.13f; vec3 w = AX * 0.1f; mb.quadN(a - w, b2 - w, b2 + w, a + w, V(0, 1, 0), col3(0.85f, 0.85f, 0.82f), 24); } } }
         }
         else if (l.kind == LT_SILO) { float y = footing(lc, l.hx, l.hz, l.yaw); mb.prism(V(lc.x, y - 1, lc.z), l.h + 1, 2.7f, 2.7f, fine ? 12 : 6, col3(0.72f, 0.71f, 0.67f), 12, false); mb.prism(V(lc.x, y + l.h, lc.z), 1.6f, 2.8f, 0.3f, fine ? 12 : 6, col3(0.55f, 0.55f, 0.55f), 12, true); if (cc) { Circ c = { lc.x, lc.z, 2.7f }; cc->push_back(c); } }
-        else { float y = footing(lc, l.hx, l.hz, l.yaw); if (fine && l.kind == LT_HOUSE) steps(lc, l.hz, l.yaw, y); begin(lc, l.yaw, y);
+        else { float y = footing(lc, l.hx, l.hz, l.yaw); lotY[li] = y; if (fine && l.kind == LT_HOUSE) steps(lc, l.hz, l.yaw, y); begin(lc, l.yaw, y);
             if (l.kind == LT_HOUSE) house(mb, lc.x, lc.z, y, l.hx, l.hz, 0, s, bx, !fine);
             else if (l.kind == LT_SHED) warehouse(mb, lc.x, lc.z, y, l.hx, l.hz, s, bx, !fine);
             else if (l.kind == LT_BOXES) { int n = 1 + (int)(rnd01(s) * 2.6f); for (int m = 0; m < n; m++) { C3 bc2 = jitterC(BOXC[rnd32(s) % 5], s, 0.15f); mb.box(lc.x, lc.z, y + m * 2.6f - (m ? 0 : 1), y + m * 2.6f + 2.55f, 6.1f, 1.22f, 0, bc2, 8, bc2, 5); } if (bx) { Box2 k = { lc.x - 6.1f, lc.z - 1.22f, lc.x + 6.1f, lc.z + 1.22f, y + n * 2.6f }; bx->push_back(k); } }
@@ -649,6 +668,102 @@ static void buildChunk(ChunkData& cd) {
                 float bxl = lx + 20, bzl = lz + 4; if (barn) { float by = footing(V(bxl, 0, bzl), 7, 5, 0); C3 red = col3(0.58f, 0.16f, 0.12f); mb.box(bxl, bzl, by - 1, by + 7, 7, 5, 0, red, 8, red, 8); mb.gable(bxl, bzl, by + 7, by + 11, 7, 5, false, col3(0.3f, 0.3f, 0.32f), 9, red, 8); if (bx) { Box2 b = { bxl - 7, bzl - 5, bxl + 7, bzl + 5, by + 11, 1, 0, by }; bx->push_back(b); }
                     if (fine && farmSilo) { mb.prism(V(bxl + 10, by - 0.5f, bzl - 2), 13, 2.6f, 2.6f, 10, col3(0.75f, 0.75f, 0.72f), 12, false); mb.prism(V(bxl + 10, by + 12.5f, bzl - 2), 2.2f, 2.7f, 0.3f, 10, col3(0.6f, 0.6f, 0.62f), 12, false); if (cc) { Circ c = { bxl + 10, bzl - 2, 2.6f }; cc->push_back(c); } } } }
         }
+    }
+    // ---- the small stuff (details.h). All of it is close-up only
+    if (fine) {
+        auto mineP = [&](vec3 p) { return p.x >= 0 && p.x < CHUNK && p.z >= 0 && p.z < CHUNK; };
+        std::vector<Circ> taken;   // spots used so far that aren't solid
+        auto freeAt = [&](float x, float z, float r) { for (const Circ& c : cd.circs) if (len2d(c.x - x, c.z - z) < c.r + r) return false; for (const Circ& c : taken) if (len2d(c.x - x, c.z - z) < c.r + r) return false; return true; };
+        auto take = [&](float x, float z, float r) { Circ c = { x, z, r }; taken.push_back(c); };
+        auto segClear = [&](float x, float z, float m) { for (const RSeg& s : segs) { float t; if (segDist(x, z, s, t) < s.hw + m) return false; } for (const Isle& k : isles) if (len2d(x - k.x, z - k.z) < k.R) return false; return true; };
+        auto offLots = [&](float x, float z, float m, const Lot* self) { for (const Lot* l : lots) if (l != self && inLot(*l, x, z, m)) return false; return true; };
+        auto offPads = [&](float x, float z, float m) { for (const Pad& p : pads) if (len2d(x - p.x, z - p.z) < p.r + m) return false; return true; };
+        auto offRamps = [&](float x, float z) { for (const Ramp& r : ramps) { float s, t; rampLocal(r, x, z, s, t); if (s > -70 && s < r.len + 60 && fabsf(t) < 26) return false; } return true; };
+        auto put = [&](vec3 p, float a, int kind, int dt) { Prop q = { p.x, p.y, p.z, -a, (u8)kind }; cd.props.push_back(q); detail(dt, p, V(sinf(a), 0, -cosf(a))); };   // a: turned the way MB::turn does, so it faces (sin a, -cos a)
+        auto facing = [](vec3 f) { return atan2f(f.x, -f.z); };   // the turn that makes something face along f
+        auto dice = [&](vec3 p, int salt) { return hash2((int)floor((ox + p.x) * 4), (int)floor((oz + p.z) * 4), g_seed + salt) | 1; };
+        // every so often along a road: its surface there, the way it runs, its +90 degree side, how much it tilts, and how far along that is
+        auto walk = [&](const RoadLine& r, float from, float every, auto fn) { float acc = 0, next = from; for (size_t k = 1; k < r.p.size(); k++) { const DP &a = r.p[k - 1], &b = r.p[k]; float L = (float)dist2d(a, b); if (L < 1e-3f) continue; vec3 T = V((float)(b.x - a.x) / L, 0, (float)(b.z - a.z) / L), S = V(-T.z, 0, T.x);
+                while (next < acc + L) { float t = (next - acc) / L; fn(V((float)(a.x + (b.x - a.x) * t - ox), lerpf(a.y, b.y, t), (float)(a.z + (b.z - a.z) * t - oz)), T, S, r.tilt.empty() ? 0.0f : lerpf(r.tilt[k - 1], r.tilt[k], t), next); next += every; } acc += L; } };
+        for (const RoadLine& r : lines) {
+            if (r.ring || isRaised(r.kind)) continue; float total = (float)lineLen(r.p), hw = r.hw, edge = roadEdgeW(r.kind); if (total < 24) continue; u32 lineH = hash2((int)floor(r.p[0].x), (int)floor(r.p[0].z), g_seed + 620) | 1;
+            if (hasPavement(r.kind)) {
+                // stop signs, facing whoever comes up to the main road
+                for (int e = 0; e < 2; e++) { float at = e ? r.stop1 : r.stop0; if (at <= 0 || at > total * 0.45f) continue; walk(r, e ? total - at : at, 1e9f, [&](vec3 p, vec3 T, vec3 S, float tl, float) { float o = (e ? 1.0f : -1.0f) * (hw - edge + 0.55f); vec3 q = p + S * o + V(0, 0.046f + tl * o, 0); if (!mineP(q) || !kerbClear(q.x, q.z, 0.3f) || !freeAt(q.x, q.z, 0.8f)) return; put(q, facing(e ? -T : T), PR_STOP, DT_STOP); take(q.x, q.z, 0.4f); }); }
+                // a bus stop on some stretches of avenue, a phone booth on some corners
+                if (r.kind != RD_LANE && total > 60) { float roll = rnd01(lineH), sd = rnd01(lineH) < 0.5f ? -1.0f : 1.0f, at = total * (0.35f + 0.3f * rnd01(lineH)); bool bus = r.kind == RD_AVENUE ? roll < 0.45f : roll < 0.1f, phone = !bus && roll < 0.42f;
+                    if (bus || phone) walk(r, at, 1e9f, [&](vec3 p, vec3, vec3 S, float tl, float) { float o = sd * (hw - (bus ? 0.85f : 0.7f)), rad = bus ? 2.6f : 0.6f; vec3 q = p + S * o + V(0, 0.046f + tl * o, 0); if (!mineP(q) || !offPads(q.x, q.z, 3)) return; if (urbanW(bioAt(ox + q.x, oz + q.z)) < 0.9f || !freeAt(q.x, q.z, rad)) return; float a = facing(S * -sd), c = cosf(a), sn = sinf(a);
+                            for (int k = -2; k <= 2; k++) for (int w = -1; w <= 1; w += 2) { float u = k * rad * 0.5f, v = w * (bus ? 0.6f : 0.5f); if (!kerbClear(q.x + u * c - v * sn, q.z + u * sn + v * c, 0.15f)) return; }
+                            u32 s = dice(q, 621); mb.turn(q.x, q.z, a); if (bus) busShelter(mb, q.x, q.z, q.y, s); else phoneBooth(mb, q.x, q.z, q.y); mb.unturn(); Box2 b = bus ? Box2{ q.x - 1.75f, q.z + 0.38f, q.x + 1.75f, q.z + 0.56f, q.y + 2.5f } : Box2{ q.x - 0.47f, q.z - 0.47f, q.x + 0.47f, q.z + 0.47f, q.y + 2.5f };
+                            if (bus) { float mx = 0, mz = 0.47f; float dx = mx * c - mz * sn, dz = mx * sn + mz * c - mz; b.x0 += dx; b.x1 += dx; b.z0 += dz; b.z1 += dz; } b.c = c; b.s = sn; cd.boxes.push_back(b); take(q.x, q.z, rad); Lamp l = { q.x, q.y + 2.2f, q.z, 0 }; if (!bus) cd.lamps.push_back(l); detail(bus ? DT_BUS : DT_PHONE, q, S * -sd); }); }
+                // what stands along the pavement depends on the part of town
+                walk(r, 9, 7.5f, [&](vec3 p, vec3, vec3 S, float tl, float at) { if (at < tmax(r.skip0, 12.0f) || at > total - tmax(r.skip1, 12.0f) || p.x < -12 || p.z < -12 || p.x > CHUNK + 12 || p.z > CHUNK + 12) return; Bio b = bioAt(ox + p.x, oz + p.z); if (urbanW(b) < 0.9f) return; Zone zn = townZone(ox + p.x, oz + p.z, b);
+                    for (int sd = -1; sd <= 1; sd += 2) { u32 s = dice(p, 622 + sd); float roll = rnd01(s), kerb = hw - edge + 0.5f, back = hw - 0.55f; int kind = -1, dt = 0; float o = kerb;
+                        auto pick = [&](float share, int k, int d, float off) { if (kind >= 0) return; if (roll < share) { kind = k; dt = d; o = off; } else roll -= share; }; if (r.kind == RD_LANE) kerb = back = hw - 0.6f;
+                        if (zn == Z_DOWNTOWN || zn == Z_SHOPS) { pick(0.32f, PR_METER, DT_METER, kerb); pick(0.07f, PR_HYDRANT, DT_HYDRANT, kerb); pick(0.11f, PR_BIN, DT_BIN, kerb); pick(0.06f, PR_MAIL, DT_MAIL, kerb); pick(0.1f, PR_BENCH, DT_BENCH, back); }
+                        else if (zn == Z_FLATS) { pick(0.07f, PR_HYDRANT, DT_HYDRANT, kerb); pick(0.1f, PR_BIN, DT_BIN, kerb); pick(0.05f, PR_MAIL, DT_MAIL, kerb); pick(0.07f, PR_BENCH, DT_BENCH, back); } else if (zn == Z_PARK) { pick(0.22f, PR_BENCH, DT_BENCH, back); pick(0.1f, PR_BIN, DT_BIN, back); }
+                        else { pick(0.05f, PR_HYDRANT, DT_HYDRANT, kerb); pick(0.03f, PR_MAIL, DT_MAIL, kerb); pick(zn == Z_WORKS ? 0.05f : 0.01f, PR_BIN, DT_BIN, kerb); } if (kind < 0) continue;
+                        vec3 q = p + S * (o * sd) + V(0, 0.046f + tl * o * sd, 0); if (!mineP(q) || !kerbClear(q.x, q.z, kind == PR_BENCH ? 0.9f : 0.3f) || !freeAt(q.x, q.z, kind == PR_BENCH ? 1.3f : 0.7f)) continue; put(q, facing(S * (float)-sd), kind, dt); take(q.x, q.z, 0.4f); } });
+            } else if (r.kind == RD_COUNTRY) {
+                vec3 mid = V((float)(r.p[r.p.size() / 2].x - ox), 0, (float)(r.p[r.p.size() / 2].z - oz)); (void)mid;
+                // power lines: a row of poles down one side
+                if (total > 90 && rnd01(lineH) < 0.65f) { float sd = rnd01(lineH) < 0.5f ? -1.0f : 1.0f; struct Pole { vec3 p, S; bool ok; }; std::vector<Pole> po;
+                    walk(r, 14, 42, [&](vec3 p, vec3, vec3 S, float, float) { Pole q = { p + S * (sd * (hw + 4.6f)), S, false }; if (q.p.x > -46 && q.p.z > -46 && q.p.x < CHUNK + 46 && q.p.z < CHUNK + 46) { q.p.y = terrainH(q.p.x, q.p.z); q.ok = q.p.y > 0.8f && segClear(q.p.x, q.p.z, 2) && offPads(q.p.x, q.p.z, 0) && urbanW(bioAt(ox + q.p.x, oz + q.p.z)) < 0.2f; } po.push_back(q); });
+                    for (size_t k = 0; k < po.size(); k++) { if (!po[k].ok || !mineP(po[k].p)) continue; const Pole& q = po[k]; C3 wood = col3(0.3f, 0.22f, 0.15f); vec3 top = q.p + V(0, 8.7f, 0), foot = V(q.p.x, tmin(groundAtL(q.p.x, q.p.z), q.p.y) - 0.6f, q.p.z); beam(mb, foot, top, 0.16f, 0.11f, 6, wood, 16, true); vec3 arm = q.p + V(0, 8.1f, 0); beam(mb, arm - q.S * 1.15f, arm + q.S * 1.15f, 0.08f, 0.08f, 4, wood, 16, true); for (int w = -1; w <= 1; w++) mb.prism(arm + q.S * (w * 1.0f) + V(0, 0.05f, 0), 0.2f, 0.06f, 0.04f, 5, col3(0.55f, 0.62f, 0.6f), 13, true);
+                        Circ c = { q.p.x, q.p.z, 0.17f, top.y }; cd.circs.push_back(c); detail(DT_WIRES, q.p, q.S * -sd); if (k + 1 >= po.size() || !po[k + 1].ok) continue; vec3 a = arm, b = po[k + 1].p + V(0, 8.1f, 0); bool under = false; for (int w = 1; w < 6 && !under; w++) { vec3 m = a + (b - a) * (w / 6.0f); for (const RSeg& s : segs) { float t; if (isRaised(s.kind) && segDist(m.x, m.z, s, t) < s.hw + 2) { under = true; break; } } } if (under) continue;
+                        for (int w = -1; w <= 1; w++) wire(mb, a + q.S * (w * 1.0f) + V(0, 0.24f, 0), b + po[k + 1].S * (w * 1.0f) + V(0, 0.24f, 0), 0.8f); } }
+                // a hoarding, turned toward whoever drives up to it
+                if (total > 130 && rnd01(lineH) < 0.6f) { float sd = rnd01(lineH) < 0.5f ? -1.0f : 1.0f, at = total * (0.3f + 0.4f * rnd01(lineH)); walk(r, at, 1e9f, [&](vec3 p, vec3 T, vec3 S, float, float) { vec3 q = p + S * (sd * (hw + 10.5f)); if (!mineP(q) || !segClear(q.x, q.z, 5.5f) || !offRamps(q.x, q.z) || !offPads(q.x, q.z, 6) || !offLots(q.x, q.z, 6, 0) || !freeAt(q.x, q.z, 4.8f)) return; if (urbanW(bioAt(ox + q.x, oz + q.z)) > 0.5f || (farm && len2d(q.x - farmX - 13, q.z - farmZ) < 30)) return;
+                        vec3 f = norm(T * -sd - S * (sd * 0.4f)); float a = facing(f), c = cosf(a), sn = sinf(a), hi = -1e9f, lo = 1e9f; for (int k = -1; k <= 1; k++) { float g = groundAtL(q.x + c * 2.9f * k, q.z + sn * 2.9f * k); hi = tmax(hi, g); lo = tmin(lo, g); } if (lo < 1.2f || hi - lo > 2.0f) return; u32 s = dice(q, 625); mb.turn(q.x, q.z, a); billboard(mb, q.x, q.z, hi, s); mb.unturn();
+                        for (int k = -1; k <= 1; k++) { Circ z = { q.x + c * 2.9f * k, q.z + sn * 2.9f * k, 0.25f, hi + 6 }; cd.circs.push_back(z); } take(q.x, q.z, 4.5f); Lamp l = { q.x + f.x * 2.5f, hi + 2.6f, q.z + f.z * 2.5f, 0 }; cd.lamps.push_back(l); detail(DT_BOARD, V(q.x, hi, q.z), f); }); }
+                // post and rail along the fields
+                { int sect = -999; bool on2[2] = {}; walk(r, 10, 3, [&](vec3 p, vec3 T, vec3 S, float, float at) { if (at > total - 10 || p.x < -10 || p.z < -10 || p.x > CHUNK + 10 || p.z > CHUNK + 10) return; int q = (int)(at / 84); if (q != sect) { sect = q; Bio b = bioAt(ox + p.x, oz + p.z); u32 s = hash2((int)lineH, q, g_seed + 626) | 1; bool f = b.farm > 0.42f && urbanW(b) < 0.05f; on2[0] = f && rnd01(s) < 0.6f; on2[1] = f && rnd01(s) < 0.6f; }
+                    for (int k = 0; k < 2; k++) { if (!on2[k]) continue; vec3 o = p + S * ((k ? 1.0f : -1.0f) * (hw + 2.7f)); if (!mineP(o) || !segClear(o.x, o.z, 2.2f) || !offPads(o.x, o.z, 2) || !offRamps(o.x, o.z) || !freeAt(o.x, o.z, 0.5f)) continue; o.y = groundAtL(o.x, o.z); if (o.y < 1.2f) continue; put(o, facing(S * (k ? -1.0f : 1.0f)), PR_RAIL, DT_RAIL); } (void)T; }); }
+            }
+        }
+        // ---- round the buildings
+        for (size_t li = 0; li < lots.size(); li++) {
+            const Lot& l = *lots[li]; vec3 lc = V((float)(l.c.x - ox), 0, (float)(l.c.z - oz)); if (!mineP(lc)) continue; u32 s = (l.seed ^ 0x5bd1e995u) | 1; vec3 AX = V(cosf(l.yaw), 0, sinf(l.yaw)), AZ = V(-sinf(l.yaw), 0, cosf(l.yaw)); float fl = lotY[li];
+            auto at = [&](float u, float v, float up) { vec3 p = lc + AX * u + AZ * v; p.y = groundAtL(p.x, p.z) + up; return p; };
+            // a car standing on the ground at (u, v), nose to or from the street
+            auto park = [&](float u, float v) { float f = rnd01(s) < 0.6f ? 1.0f : -1.0f; vec3 a = at(u, v - 1.3f, 0), b = at(u, v + 1.3f, 0), c = at(u - 0.8f, v, 0), d = at(u + 0.8f, v, 0), o = (a + b + c + d) * 0.25f; if (!freeAt(o.x, o.z, 1.6f) || !roadClear(o.x, o.z, 2.3f)) return false; vec3 B = norm(b - a) * f, U0 = norm(cross(B, (d - c) * f)); if (U0.y < 0) U0 = -U0; vec3 Rt = norm(cross(U0, B)); o.y = tmax(o.y, tmax((a.y + b.y) * 0.5f, (c.y + d.y) * 0.5f)) + 0.04f;
+                parkedCar(mb, o, Rt, U0, B, s); Box2 k = { o.x - 0.88f, o.z - 2.2f, o.x + 0.88f, o.z + 2.2f, o.y + 1.3f, cosf(l.yaw), sinf(l.yaw) }; cd.boxes.push_back(k); take(o.x, o.z, 2.3f); detail(DT_CARS, o, AZ * -1.0f); return true; };
+            if (l.kind == LT_STORE) {   // the same bays the lines were painted for
+                float z0 = -l.hz + 2, z1 = l.hz - 2 * storeDepth(l) - 6; int n = (int)(l.hx * 2 / 2.9f), got = 0; for (int q = 0; q < 2; q++) for (int k = 0; k < n; k++) { float u = -l.hx + 0.3f + (k + 0.5f) * 2.9f; if (q && z1 - z0 < 14) continue; if (u > l.hx - 1.5f || (!q && fabsf(u) < 5.5f)) continue; if (rnd01(s) < 0.36f && got < 9 && park(u, q ? z1 - 2.3f : z0 + 2.4f)) got++; }
+                continue; }
+            if (fl == NOY) continue;
+            if (l.kind == LT_HOUSE) {
+                auto gapAt = [&](float u, float v) { vec3 p = lc + AX * u + AZ * v; float g = 1e9f; for (const RSeg& q : segs) { if (isRaised(q.kind)) continue; float t; g = tmin(g, segDist(p.x, p.z, q, t) - q.hw); } return g; };   // from here to the pavement
+                auto strip = [&](float u, float w, C3 col) { float v = -l.hz - 0.3f, far_ = v; while (far_ > -l.hz - 13 && gapAt(u - w, far_ - 0.5f) > 0.05f && gapAt(u + w, far_ - 0.5f) > 0.05f) far_ -= 0.5f; if (far_ < -l.hz - 12.5f || v - far_ < 2) return 0.0f; int n = (int)ceilf((v - far_) / 0.8f);
+                    for (int k = 0; k < n; k++) { float v0 = lerpf(v, far_, k / (float)n), v1 = lerpf(v, far_, (k + 1) / (float)n); int m = w > 1 ? 2 : 1; for (int j = 0; j < m; j++) { float u0 = u - w + 2 * w * j / m, u1 = u - w + 2 * w * (j + 1) / m; mb.quadN(at(u0, v0, 0.07f), at(u1, v0, 0.07f), at(u1, v1, 0.07f), at(u0, v1, 0.07f), V(0, 1, 0), col, 5); } vec3 p = at(u, (v0 + v1) * 0.5f, 0); take(p.x, p.z, w); } return v - far_; };
+                float set = strip(0, 0.55f, col3(0.56f, 0.54f, 0.5f)), ud = (rnd01(s) < 0.5f ? -1.0f : 1.0f) * (l.hx - 1.5f); bool drive = set > 4.9f && rnd01(s) < 0.6f; if (drive) { std::vector<Circ> was; was.swap(taken); float dl = strip(ud, 1.3f, col3(0.5f, 0.49f, 0.47f)); std::vector<Circ> mineC; mineC.swap(taken); taken.swap(was);
+                    if (dl > 0) { detail(DT_DRIVE, at(ud, -l.hz - 3, 0), AZ * -1.0f); if (dl > 5 && rnd01(s) < 0.6f) park(ud, -l.hz - 2.85f); for (const Circ& c : mineC) taken.push_back(c); } else drive = false; }
+                if (set > 3) { vec3 mbx = at(1.15f, -l.hz - set + 0.1f, 0); if (rnd01(s) < 0.8f && roadClear(mbx.x, mbx.z, 0.1f) && freeAt(mbx.x, mbx.z, 0.15f)) { put(mbx, facing(AZ * -1.0f), PR_HBOX, DT_MAIL); }
+                    float roll = rnd01(s), v = -l.hz - set + 0.35f; C3 leaf = jitterC(V(0.12f, 0.27f, 0.13f), s, 0.25f); if (roll < 0.62f) for (int k = -4; k <= 4; k++) { float u = k * 1.9f; if (k == 0 || fabsf(u) > l.hx + 1.2f || (drive && fabsf(u - ud) < 2.35f)) continue; vec3 p = at(u, v, 0); if (!roadClear(p.x, p.z, 0.15f) || !offLots(p.x, p.z, 0.8f, &l) || !freeAt(p.x, p.z, 0.45f)) continue;
+                        if (roll < 0.38f) put(p, facing(AZ * -1.0f), PR_FENCE, DT_FENCE); else { mb.box(p.x, p.z, p.y - 0.5f, p.y + 0.85f + 0.15f * rnd01(s), 0.96f, 0.32f, l.yaw, leaf, 15, dimC(leaf, 1.2f), 15); detail(DT_FENCE, p, AZ * -1.0f); } } }
+                if (rnd01(s) < 0.3f) {   // a pool out the back, if there's level room for it
+                    float v = l.hz + 4.2f; bool ok = true; float lo = 1e9f, hi = -1e9f; for (int k = 0; k < 9 && ok; k++) { vec3 p = at(((k % 3) - 1) * 3.6f, v + ((k / 3) - 1) * 2.4f, 0); lo = tmin(lo, p.y); hi = tmax(hi, p.y); ok = roadClear(p.x, p.z, 1) && offLots(p.x, p.z, 0.6f, &l) && freeAt(p.x, p.z, 0.8f); } if (ok && lo > 1.2f && hi - lo < 1.3f) { vec3 p = lc + AZ * v; mb.box(p.x, p.z, lo - 0.6f, hi + 0.12f, 3.5f, 2.3f, l.yaw, col3(0.72f, 0.69f, 0.62f), 5, col3(0.72f, 0.69f, 0.62f), 5); float y = hi + 0.15f; auto W = [&](float a, float b) { vec3 q = p + AX * a + AZ * b; q.y = y; return q; }; mb.quadN(W(-2.7f, -1.5f), W(2.7f, -1.5f), W(2.7f, 1.5f), W(-2.7f, 1.5f), V(0, 1, 0), col3(0.16f, 0.6f, 0.68f), 10);
+                        take(p.x - AX.x * 1.7f, p.z - AX.z * 1.7f, 2.9f); take(p.x + AX.x * 1.7f, p.z + AX.z * 1.7f, 2.9f); detail(DT_POOL, V(p.x, hi, p.z), AZ); } }
+                continue; }
+            if (l.kind != LT_FLATS && l.kind != LT_SHOP && l.kind != LT_TOWER) continue; mb.turn(lc.x, lc.z, l.yaw);
+            if (l.kind == LT_SHOP && rnd01(s) < 0.75f) { awning(mb, lc.x, lc.z - l.hz, fl, l.hx * (0.6f + 0.3f * rnd01(s)), s); detail(DT_AWNING, V(lc.x - AZ.x * l.hz, fl, lc.z - AZ.z * l.hz), AZ * -1.0f); }
+            if (l.h > 8.5f && l.h < 34 && ((l.kind == LT_FLATS && rnd01(s) < 0.55f) || (l.kind == LT_SHOP && rnd01(s) < 0.3f))) { float u = l.hx * 0.45f * (rnd01(s) < 0.5f ? -1.0f : 1.0f); if (l.kind == LT_FLATS) { fireEscape(mb, lc.x + u, lc.z - l.hz, fl, l.h); vec3 p = lc + AX * u - AZ * l.hz; p.y = fl + 4; detail(DT_ESCAPE, p, AZ * -1.0f); } }
+            if (l.h > 9 && l.h < 45 && rnd01(s) < 0.4f) { /* in a corner, clear of the air conditioning */ float u = tmax(l.hx - 2.2f, 0.0f) * (rnd01(s) < 0.5f ? -1.0f : 1.0f), v = tmax(l.hz - 2.2f, 0.0f) * (rnd01(s) < 0.5f ? -1.0f : 1.0f); waterTank(mb, lc.x + u, lc.z + v, fl + l.h + 1.1f, s); vec3 p = lc + AX * u + AZ * v; p.y = fl + l.h; detail(DT_TANK, p, AZ * -1.0f); }
+            mb.unturn();
+        }
+        // ---- out in the country
+        Bio bc = bioAt(ox + 80, oz + 80); u32 ds = hash2(cx, cz, g_seed + 640) | 1; bool country = urbanW(bc) < 0.1f; auto farOff = [&](float x, float z) { return !farm || len2d(x - farmX - 13, z - farmZ) > 34; };
+        if (country && bc.farm > 0.42f) for (int what = 0; what < 2; what++) { if (rnd01(ds) > (what ? 0.35f : 0.2f)) continue; for (int k = 0; k < 6; k++) { float x = 12 + rnd01(ds) * 136, z = 12 + rnd01(ds) * 136, yaw = rnd01(ds) * 2 * PI, y = groundAtL(x, z); if (y < 1.5f || !roadClear(x, z, what ? 4.0f : 9.0f) || !farOff(x, z) || !offLots(x, z, 4, 0) || !freeAt(x, z, what ? 1.5f : 4.0f)) continue; vec3 p = V(x, y, z);
+                if (what) put(p, yaw, PR_SCARE, DT_MILL); else { float h = 8 + rnd01(ds) * 3; windpump(mb, p, h, yaw); Mover m = { x + sinf(yaw) * 0.35f, y + h + 0.15f, z - cosf(yaw) * 0.35f, yaw, MV_WHEEL }; cd.movers.push_back(m); Circ c = { x, z, 1.5f, y + h }; cd.circs.push_back(c); take(x + 1.9f, z, 1.3f); detail(DT_MILL, p, V(sinf(yaw), 0, -cosf(yaw))); } take(x, z, 2); break; } }
+        if (country && bc.forest > 0.35f) { int n = (int)(rnd01(ds) * 5); for (int k = 0; k < n; k++) { float x = 8 + rnd01(ds) * 144, z = 8 + rnd01(ds) * 144, a = rnd01(ds) * PI, L = 1.6f + rnd01(ds) * 1.2f, r = 0.24f + rnd01(ds) * 0.16f; if (!roadClear(x, z, 4) || !freeAt(x, z, 2.4f) || groundAtL(x, z) < 1.5f || !offLots(x, z, 3, 0)) continue; C3 bark = jitterC(V(0.32f, 0.22f, 0.14f), ds, 0.25f), cut = col3(0.68f, 0.52f, 0.33f); vec3 d = V(cosf(a), 0, sinf(a)), A = V(x, 0, z) - d * L, B = V(x, 0, z) + d * L; A.y = groundAtL(A.x, A.z) + r * 0.75f; B.y = groundAtL(B.x, B.z) + r * 0.75f; float my = groundAtL(x, z) + r * 0.5f - (A.y + B.y) * 0.5f; if (my > 0) { A.y += my; B.y += my; }
+                    beam(mb, A, B, r, r * 0.8f, 8, bark, 16); vec3 ax = norm(B - A); beam(mb, A - ax * 0.02f, A, r * 0.98f, r * 0.98f, 8, cut, 13, true); beam(mb, B, B + ax * 0.02f, r * 0.78f, r * 0.78f, 8, cut, 13, true); for (int q = -1; q <= 1; q++) { Circ c = { x + d.x * L * 0.75f * q, z + d.z * L * 0.75f * q, r + 0.1f, tmax(A.y, B.y) + r }; cd.circs.push_back(c); }
+                    vec3 st = V(x, 0, z) - d * (L + 1.3f); st.y = groundAtL(st.x, st.z); if (roadClear(st.x, st.z, 2) && freeAt(st.x, st.z, 0.5f)) { mb.prism(st - V(0, 0.4f, 0), 0.85f, r * 1.5f, r * 1.15f, 8, bark, 16, false); mb.prism(st + V(0, 0.44f, 0), 0.02f, r * 1.13f, r * 1.13f, 8, cut, 13, true); Circ c = { st.x, st.z, r * 1.4f, st.y + 0.5f }; cd.circs.push_back(c); } detail(DT_LOGS, V(x, A.y, z), V(-d.z, 0, d.x)); } }
+        if (cd.hasWater) for (int k = 0; k < 5; k++) { float x = 10 + rnd01(ds) * 140, z = 10 + rnd01(ds) * 140, yaw = rnd01(ds) * 2 * PI, roll = rnd01(ds); if (roll > 0.16f || groundAtL(x, z) > -3.5f || !segClear(x, z, 9)) continue; Mover m = { x, 0, z, yaw, (u8)(roll < 0.09f ? MV_BOAT : MV_BUOY) }; cd.movers.push_back(m); Circ c = { x, z, 1.4f, 2 }; cd.circs.push_back(c); if (m.kind == MV_BOAT) detail(DT_BOAT, V(x, 0, z), V(cosf(yaw), 0, sinf(yaw))); }
+        // grass, wild flowers and bushes, wherever the ground is green
+        { static const vec3 FL[5] = { {0.9f,0.75f,0.2f}, {0.86f,0.3f,0.22f}, {0.9f,0.88f,0.82f}, {0.5f,0.38f,0.72f}, {0.88f,0.5f,0.55f} }; const int GN = 38; const float gs = CHUNK / (float)GN; for (int j = 0; j < GN; j++) for (int i = 0; i < GN; i++) { float x = (i + rnd01(ds)) * gs, z = (j + rnd01(ds)) * gs, r1 = rnd01(ds), r2 = rnd01(ds); u32 s = rnd32(ds) | 1; double wx = ox + x, wz = oz + z; float fi = x / step + 1, fj = z / step + 1; int a = (int)fi, b = (int)fj; float fx = fi - a, fz = fj - b; int k = b * G + a;
+                float dr = lerpf(lerpf(rd[k], rd[k + 1], fx), lerpf(rd[k + G], rd[k + G + 1], fx), fz); if (dr < 0.9f) continue; int sf = sfg[(b + (fz > 0.5f)) * G + a + (fx > 0.5f)]; bool sand = sf == SF_SAND && bc.desert > 0.5f; if (sf != SF_GRASS && !sand) continue; float patch = vnoise(wx / 23.0, wz / 23.0, g_seed + 641), dens = country ? (bc.farm > 0.5f ? 0.12f + (dr < 5 ? 0.4f : 0.0f) : 0.25f + 0.55f * patch) : 0.16f; if (sand) dens = 0.07f; if (r1 > dens) continue;
+                float y = groundAtL(x, z); if (y < 1.3f || !freeAt(x, z, 0.25f)) continue; bool in = false; for (const Lot* l : lots) if (inLot(*l, x, z, 0.4f)) { in = true; break; } if (in || !segClear(x, z, 0.3f) || !offPads(x, z, 0)) continue; vec3 gc = colg[k], p = V(x, y, z); C3 leaf = jitterC(sand ? V(0.5f, 0.45f, 0.25f) : gc * 1.12f, s, 0.25f);
+                float bloomAt = vnoise(wx / 37.0, wz / 37.0, g_seed + 642); if (!sand && bloomAt > (country ? 0.62f : 0.74f) && r2 < 0.8f) { flowers(mb, p, leaf, jitterC(FL[(int)(vnoise(wx / 90.0, wz / 90.0, g_seed + 643) * 9.99f) % 5], s, 0.15f), s); detail(DT_FLOWERS, p, V(1, 0, 0)); } else if (country && r2 < (bc.forest > 0.5f ? 0.14f : 0.05f)) { float q = 0.45f + rnd01(s) * 0.5f; mb.blob(p + V(0, q * 0.4f, 0), q * 1.15f, q * 0.9f, q * 1.1f, dimC(leaf, 0.75f), 26, s); } else tuft(mb, p, (sand ? 0.3f : 0.2f) + rnd01(s) * 0.3f, leaf, s); } }
     }
     // ---- knockable props (fine level only; the game draws and simulates them)
     if (fine) {

@@ -551,7 +551,7 @@ static bool motorwayNear(double x, double z, double reach, int side, NodeId& n) 
 
 // ------------------------------------------------------------------ every road in an area, for the mesher
 // ghost: the first and last points only steer the ends, so neighbouring pieces meet exactly. skip0, skip1: metres at each end with no paint
-struct RoadLine { std::vector<DP> p; float hw; int kind; bool ghost; float skip0 = 0, skip1 = 0; bool ring = false; std::vector<float> tilt; NodeId at; };   // ring: it goes round the roundabout or turning circle `at`. tilt: how much it rises per metre toward its +90 degree side (empty: level)
+struct RoadLine { std::vector<DP> p; float hw; int kind; bool ghost; float skip0 = 0, skip1 = 0; bool ring = false; std::vector<float> tilt; NodeId at; float cross0 = 0, cross1 = 0, stop0 = 0, stop1 = 0; };   // ring: it goes round the roundabout or turning circle `at`. tilt: how much it rises per metre toward its +90 degree side (empty: level)
 // Round a junction every road lies in one plane, the slope of the ground there, so that their surfaces meet edge to edge
 // instead of one poking through another. Further off each goes back to level across, and to its own height
 static void levelAt(RoadLine& r, NodeId n, float flat) {
@@ -580,6 +580,10 @@ static void gatherRoads(double x0, double z0, double x1, double z1, std::vector<
         auto pastAt = [&](NodeId n) { const Corner& c = cornerOf(n); return c.round ? 0.0f : c.deg <= 2 ? roadHW(s.kind) : (edir & 1) && n.t == 2 ? 0.0f : roadHW(s.kind) * 0.35f; }; addLine(out, pts, s.kind, pastAt(s.a), pastAt(s.b));
         // the paint stops short of a junction, but runs straight on where the road simply continues, and past the end of a side street
         auto skipAt = [&](NodeId n) { const Corner& c = cornerOf(n); if (c.round) return roadHW(s.kind) + 9; if (c.deg <= 2) return roadHW(s.kind); if (n.t == 2 && s.kind == RD_AVENUE) return roadHW(s.kind) + 9.0f; return roadHW(s.kind) + c.wide + 3; };
+        // how far in from each end a crosswalk lies (just outside the other road), and a stop sign on a quiet side street. 0: none
+        auto crossAt = [&](NodeId n) { const Corner& c = cornerOf(n); if (!hasPavement(s.kind) || s.kind == RD_LANE || !c.town || c.round || c.deg < 3 || (n.t == 2 && !(edir & 1) && c.deg < 4)) return 0.0f; return pastAt(n) + c.wide + 1.2f; };
+        auto stopAt = [&](NodeId n) { const Corner& c = cornerOf(n); if (!hasPavement(s.kind) || !c.town || c.round || !((n.t == 2 && (edir & 1) && c.deg == 3) || (n.t == 3 && s.kind == RD_LANE && c.deg >= 4))) return 0.0f; return pastAt(n) + c.wide + 6; };
+        if (lineLen(out.back().p) > 50) { RoadLine& r = out.back(); r.cross0 = crossAt(s.a); r.cross1 = crossAt(s.b); r.stop0 = stopAt(s.a); r.stop1 = stopAt(s.b); }
         out.back().skip0 = skipAt(s.a); out.back().skip1 = skipAt(s.b); levelAt(out.back(), s.a, cornerOf(s.a).wide * 1.5f + 6); levelAt(out.back(), s.b, cornerOf(s.b).wide * 1.5f + 6); };   // far enough out to take in the sharp corners of a skewed one
     auto ring = [&](NodeId n) { const Corner& c = cornerOf(n); pts.clear(); for (int k = 0; k <= 28; k++) { double a = k * 6.2831853 / 28; DP p = { c.p.x + cos(a) * c.R, c.p.z + sin(a) * c.R }; pts.push_back(p); }
         if (!inBox(pts, PAD)) return; addLine(out, pts, ringKind(c), 0, 0); RoadLine& r = out.back(); r.ring = true; r.at = n; if (c.R < 11) r.skip0 = 1e9f; levelAt(r, n, 0); };

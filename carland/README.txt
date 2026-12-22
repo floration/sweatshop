@@ -147,9 +147,9 @@ HANDLING (the sphere handling from the "car" prototype)
       CORKSCREW  a banked lip that throws a barrel roll
       TABLE TOP  up, a flat top, and down again: jump it or drive over it
     Each ramp has a lane of cones into it and hay bales or barrels by the lip.
-  - Knock things over: cones, barrels and round hay bales go flying (and score a SMASH in your skill chain). You'll
-    find them at the ramps, at road works, out in the fields and in the desert. They're back in place once you've
-    driven far enough away.
+  - Knock things over: cones, barrels, round hay bales and the street furniture (hydrants, trash cans, mailboxes,
+    parking meters, benches, stop signs, fences, scarecrows) go flying and score a SMASH in your skill chain. They're
+    back in place once you've driven far enough away.
   - Feel: the body squats and bounces on landings, big landings shake the camera, the camera swings round to look
     down your line in a drift, the view widens on nitro and boosts, and tyres leave skid marks (rubber on the
     tarmac, ruts on dirt, sand and snow).
@@ -206,6 +206,19 @@ TOWNS
   way. The self test measures the ground along every wall it builds and fails if any building is cut into it.
   g_townHill (src/maps.h) sets how big the hills are.
 
+THE SMALL STUFF (src/details.h)
+  25 kinds of detail, placed by the seed like everything else and drawn within about 320 m of you:
+    on the road    crosswalks with stop lines (traffic stops short of them), manholes (some steam), patches and tar cracks
+    sidewalks      hydrants (hit one and it bursts into a fountain), trash cans, mailboxes, parking meters, benches,
+                   bus shelters, phone booths, stop signs
+    lots           parked cars, garden fences and hedges, driveways and front paths, swimming pools
+    buildings      rooftop water tanks, fire escapes, striped shop awnings
+    country        billboards, power lines, farm fences, windpumps and scarecrows, grass and wild flowers and bushes,
+                   logs and stumps
+    water          sailboats and buoys
+  The self test counts every kind, fails if any is missing or if street furniture stands on a road, and photographs one
+  of each (test_results\detail_01..25.png, all together in details_sheet.png).
+
 CITY CIRCUITS
   Circuit races in town are found in the street network, not drawn freehand. For each race the generator walks about
   100 random closed loops over the town streets (no street or junction used twice, round the roundabouts properly),
@@ -240,7 +253,7 @@ BUILD
   The text is set in Park Lane (fonts/parklane.ttf, baked into the exe as src/font_parklane.inc; build.bat regenerates
   that when it's missing). GDI rasterises it anti-aliased at each text size the HUD uses, and each glyph is stored as
   a few merged rectangles. The hand-drawn "Redline" pixel font (src/font_redline.h) is the fallback.
-  Developer test: create obj\autotest and build.bat runs the self test, in eleven parts, five at a time
-  ("carland.exe --shots=roads", race, motorway, fleet, checkpoints, town, map, lands, worlds, stunts, garage; plain --shots
+  Developer test: create obj\autotest and build.bat runs the self test, in twelve parts, five at a time
+  ("carland.exe --shots=roads", race, motorway, fleet, checkpoints, town, map, lands, worlds, stunts, garage, details; plain --shots
   does the lot in one go). It checks the road network, drives an 11 km motorway trip and two whole races on autopilot,
   drag-tests every car, jumps the stunt ramps, and writes screenshots and logs to test_results\. About a minute.

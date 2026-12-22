@@ -10,8 +10,10 @@ void main() {
         o = vec4(c * (float(mat) / 16.0) * (1.0 - f), 0.0);
     } else {
         // smoke: c.r carries the alpha (it interpolates, so puffs fade at the rim), c.g the grey level, c.b a warm tint
-        float a = pow(c.r, 1.0 / 2.2) * float(mat - 128) / 127.0;
-        vec3 tint = mix(vec3(pow(c.g, 1.0 / 2.2)), vec3(0.75, 0.6, 0.42) * pow(c.g, 1.0 / 2.2) * 1.3, pow(c.b, 1.0 / 2.2));
+        // max: at a multisampled rim these come out a hair under zero, and a power of that is NaN, which the bloom blows up into a white blob
+        vec3 g = pow(max(c, vec3(0.0)), vec3(1.0 / 2.2));
+        float a = g.r * float(mat - 128) / 127.0;
+        vec3 tint = mix(vec3(g.g), vec3(0.75, 0.6, 0.42) * g.g * 1.3, g.b);
         vec3 light = v.sunCol.rgb * 0.5 + mix(v.fogCol.rgb, v.skyTop.rgb, 0.5) * v.sun.w * 1.2 + vec3(0.04);
         vec3 col = mix(tint * light, horizonCol(rel / max(d, 1e-3)), f);
         o = vec4(col * a, a);

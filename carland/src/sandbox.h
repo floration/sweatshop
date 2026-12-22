@@ -144,7 +144,7 @@ static const Junc& juncAt(NodeId n) {
     if (want) {
         std::vector<DP> pts; struct Arm { float a, w; }; std::vector<Arm> arms; float wide = 0;
         for (const GEdge& e : ed) if (!e.hwy) { edgePts(e, pts); size_t k = 1; while (k + 1 < pts.size() && dist2d(pts[k], c.p) < 9) k++; DP q = pts[k]; Arm r = { atan2f((float)(q.z - c.p.z), (float)(q.x - c.p.x)), roadHW(e.kind) - roadEdgeW(e.kind) }; arms.push_back(r); if (r.w > wide) { wide = r.w; j.ax[0] = V(cosf(r.a), 0, sinf(r.a)); j.ax[1] = V(-j.ax[0].z, 0, j.ax[0].x); } }
-        j.lit = true; j.stop = c.wide + 5; std::sort(arms.begin(), arms.end(), [](const Arm& a, const Arm& b) { return a.a < b.a; });
+        j.lit = true; j.stop = c.wide + 7.4f; std::sort(arms.begin(), arms.end(), [](const Arm& a, const Arm& b) { return a.a < b.a; });
         // a post in the corner between two streets, just clear of both; two of them, as far round from each other as they come
         int m = (int)arms.size(); std::vector<DP> spot; for (int k = 0; k < m && j.lit; k++) { const Arm &a = arms[k], &b = arms[(k + 1) % m]; float gap = b.a - a.a; if (gap <= 0) gap += 2 * PI; if (gap < 0.9f) continue;
             float half = tmin(gap * 0.5f, PI * 0.5f), d = (tmax(a.w, b.w) + 1.3f) / sinf(half), th = a.a + gap * 0.5f; DP q = { c.p.x + cosf(th) * d, c.p.z + sinf(th) * d }; q.y = roadY(q.x, q.z); spot.push_back(q); }

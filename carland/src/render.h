@@ -360,6 +360,11 @@ struct Renderer {
     void writePng(const char* path) {   // uncompressed PNG (stored deflate blocks); halved if the picture is large
         int K = OW > 1920 ? 2 : 1;   /* full size up to 1080p, so the N64 dither and VI blur show */ int w = OW / K, h = OH / K; std::vector<u8> raw; raw.reserve((size_t)(w * 3 + 1) * h); bool bgr = false; (void)bgr;
         for (int y = 0; y < h; y++) { raw.push_back(0); for (int x = 0; x < w; x++) { const u8* s = readback.p + ((size_t)(y * K) * OW + x * K) * 4; raw.push_back(s[0]); raw.push_back(s[1]); raw.push_back(s[2]); } }
+        encodePng(path, w, h, raw);
+    }
+    // a small copy of the last screenshot (a quarter each way), pasted into a bigger picture at tile (tx, ty) of cols across
+    void pasteThumb(std::vector<u8>& sheet, int cols, int tx, int ty) { int w = OW / 4, h = OH / 4, sw = w * cols; for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) for (int c = 0; c < 3; c++) { int s = 0; for (int k = 0; k < 16; k++) s += readback.p[((size_t)(y * 4 + k / 4) * OW + x * 4 + k % 4) * 4 + c]; size_t at = (size_t)(ty * h + y) * (sw * 3 + 1) + 1 + (tx * w + x) * 3 + c; if (at < sheet.size()) sheet[at] = (u8)(s / 16); } }
+    void encodePng(const char* path, int w, int h, const std::vector<u8>& raw) {   // raw: a 0 before each row, then its RGB
         static u32 tab[256]; if (!tab[1]) for (u32 n = 0; n < 256; n++) { u32 c = n; for (int k = 0; k < 8; k++) c = c & 1 ? 0xedb88320u ^ (c >> 1) : c >> 1; tab[n] = c; }
         auto crc = [&](const u8* p, size_t n, u32 c) { c ^= 0xffffffffu; for (size_t i = 0; i < n; i++) c = tab[(c ^ p[i]) & 255] ^ (c >> 8); return c ^ 0xffffffffu; };
         std::vector<u8> z; z.push_back(0x78); z.push_back(1); size_t at = 0; u32 a = 1, b = 0; for (u8 x : raw) { a = (a + x) % 65521; b = (b + a) % 65521; }
