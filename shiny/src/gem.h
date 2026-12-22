@@ -40,9 +40,57 @@ static const Species GEMS[] = {
     { "Amber",            1.540f, .010f, { .96f, .58f, .12f }, 0, 9, FAM_YELLOW, 0, 43, "Tree resin, very old. Floats in salt water." },
     { "Obsidian",         1.490f, .010f, { .20f, .17f, .16f }, 0, 9, FAM_PURPLE, 0, 44, "Volcanic glass, thin enough to see into." },
     { "Ice",              1.310f, .006f, { .90f, .96f, .98f }, 0, 9, FAM_WHITE,  0, 50, "Bends light so little that most of it falls through." },
+    // the second shelf: things that do something odd with light (see matFx)
+    { "Alexandrite",      1.746f, .015f, { .22f, .72f, .42f }, 0, 9, FAM_GREEN,  0, 41, "Green by day, red by candle. Try both lights." },
+    { "Watermelon",       1.630f, .017f, { .96f, .34f, .52f }, 0, 9, FAM_PINK,   0, 42, "Tourmaline that grew pink first, then green." },
+    { "Ametrine",         1.544f, .013f, { .58f, .26f, .84f }, 0, 9, FAM_PURPLE, 0, 43, "Amethyst and citrine in a single crystal." },
+    { "Iolite",           1.540f, .017f, { .30f, .30f, .84f }, 0, 9, FAM_BLUE,   0, 43, "Violet one way, straw yellow the other. Turn it." },
+    { "Andalusite",       1.640f, .016f, { .60f, .72f, .28f }, 0, 9, FAM_GREEN,  0, 42, "Olive and rust at once, by direction." },
+    { "Black opal",       1.440f, .008f, { .34f, .36f, .42f }, 0, 9, FAM_PURPLE, 0, 45, "Stacked glass beads split light into patches." },
+    { "Crystal opal",     1.440f, .008f, { .94f, .94f, .92f }, 0, 9, FAM_WHITE,  0, 45, "The same beads in a clear body." },
+    { "Moonstone",        1.520f, .012f, { .80f, .84f, .90f }, 0, 9, FAM_WHITE,  0, 44, "Thin layers inside float a blue sheen." },
+    { "Labradorite",      1.560f, .012f, { .42f, .44f, .44f }, 0, 9, FAM_BLUE,   0, 43, "Gray, until the angle is right." },
+    { "Rutilated quartz", 1.544f, .013f, { .97f, .96f, .93f }, 0, 9, FAM_WHITE,  0, 43, "Golden needles of rutile, sealed inside." },
+    { "Goldstone",        1.530f, .010f, { .74f, .34f, .12f }, 0, 9, FAM_RED,    0, 43, "Glass full of tiny copper crystals." },
+    { "Paraiba",          1.630f, .017f, { .08f, .88f, .86f }, 0, 9, FAM_BLUE,   0, 42, "Copper-bearing tourmaline. Looks plugged in." },
+    { "Benitoite",        1.770f, .046f, { .30f, .46f, .94f }, 0, 9, FAM_BLUE,   0, 41, "California's gem. Glows under black light." },
+    { "Uranium glass",    1.530f, .012f, { .80f, .94f, .30f }, 0, 9, FAM_GREEN,  0, 43, "Grandma's candy dish. Try the black light." },
+    { "Kunzite",          1.660f, .017f, { .92f, .66f, .90f }, 0, 9, FAM_PINK,   0, 42, "Lilac. Glows orange under black light." },
+    { "Moldavite",        1.490f, .010f, { .46f, .66f, .28f }, 0, 9, FAM_GREEN,  0, 44, "Splashed out of Germany by a meteorite." },
+    { "Gold",             1.500f, .000f, { .98f, .74f, .30f }, 0, 9, FAM_YELLOW, 0, 41, "Solid, faceted. Check the weight." },
+    { "Bismuth",          1.500f, .000f, { .80f, .52f, .74f }, 0, 9, FAM_PINK,   0, 41, "A skin of oxide a few hundred atoms thick." },
+    { "Pyrite",           1.500f, .000f, { .80f, .72f, .46f }, 0, 9, FAM_YELLOW, 0, 41, "Fool's gold. Grows its own facets." },
+    { "Hematite",         1.500f, .000f, { .34f, .34f, .38f }, 0, 9, FAM_PURPLE, 0, 41, "Iron ore with a black mirror finish." },
+    { "Frozen mercury",   1.500f, .000f, { .80f, .82f, .85f }, 0, 9, FAM_WHITE,  0, 41, "Please keep below minus 39 degrees." },
+    { "Malachite",        1.850f, .000f, { .12f, .62f, .38f }, 0, 9, FAM_GREEN,  0, 41, "Copper ore, laid down in bands." },
+    { "Lapis lazuli",     1.500f, .000f, { .12f, .22f, .74f }, 0, 9, FAM_BLUE,   0, 43, "Ultramarine paint, before the grinding." },
+    { "Pearl",            1.530f, .000f, { .94f, .89f, .84f }, 0, 9, FAM_WHITE,  0, 43, "Faceting one is a real thing people do." },
+    { "Water",            1.333f, .006f, { .93f, .98f, .99f }, 0, 9, FAM_BLUE,   0, 49, "Hold very still." },
+    { "Honey",            1.490f, .010f, { .97f, .62f, .08f }, 0, 9, FAM_YELLOW, 0, 44, "Will not hold an edge for long." },
+    { "Cola",             1.345f, .006f, { .46f, .17f, .05f }, 0, 9, FAM_RED,    0, 49, "Flat, unfortunately. That is the joke." },
+    { "Gummy candy",      1.500f, .010f, { .97f, .16f, .20f }, 0, 9, FAM_RED,    0, 44, "Cloudy, so light soaks in and wanders." },
+    { "Germanium",        4.000f, .020f, { .98f, .58f, .50f }, 0, 9, FAM_RED,    0, 41, "Solid gray to us. This is how infrared sees it." },
+    { "Aerogel",          1.020f, .000f, { .985f, .985f, .97f }, 0, 9, FAM_BLUE, 0, 45, "Frozen smoke. Nearly all of it is air." },
+    { "Air bubble",       .7500f, .003f, { .99f, .99f, .99f }, 0, 9, FAM_WHITE,  0, 43, "A stone-shaped hole, seen underwater." },
+    { "Negative glass",   -1.500f, .013f, { .84f, .78f, .97f }, 0, 9, FAM_PURPLE, 0, 43, "Bends light backward. Not in any shop yet." },
 };
+// what a material does beyond bending and tinting. The numbers match gem.frag; anything from FX_METAL up lets no light in.
+enum { FX_NONE, FX_CHANGE, FX_ZONES, FX_PLEO, FX_OPAL, FX_SHEEN, FX_NEEDLES, FX_HAZE, FX_METAL, FX_SOLID };
+struct MatFx { int kind; float p; vec3 c2, glow; };   // p: which variant or how strong. c2: the second color. glow: under black light
+static MatFx matFx(int m) {
+    MatFx f = { FX_NONE, 0, { 1, 1, 1 }, { 0, 0, 0 } }; auto is = [&](const char* n) { return !strcmp(GEMS[m].name, n); }; auto set = [&](int k, float p, vec3 c) { f.kind = k; f.p = p; f.c2 = c; };
+    if (is("Alexandrite")) set(FX_CHANGE, 0, V(.84f, .12f, .30f)); if (is("Watermelon")) set(FX_ZONES, 0, V(.16f, .72f, .30f)); if (is("Ametrine")) set(FX_ZONES, 1, V(.98f, .72f, .16f)); if (is("Iolite")) set(FX_PLEO, 0, V(.90f, .82f, .52f)); if (is("Andalusite")) set(FX_PLEO, 0, V(.82f, .28f, .14f));
+    if (is("Black opal")) set(FX_OPAL, 1.5f, V(.012f, .014f, .030f)); if (is("Crystal opal")) set(FX_OPAL, .35f, V(.30f, .32f, .36f)); if (is("Moonstone")) set(FX_SHEEN, 0, V(.34f, .62f, 1.0f)); if (is("Labradorite")) set(FX_SHEEN, 1, V(.2f, .6f, 1)); if (is("Rutilated quartz")) set(FX_NEEDLES, 0, V(1.0f, .66f, .22f));
+    if (is("Gummy candy")) set(FX_HAZE, 1.5f, V(.85f, .07f, .08f)); if (is("Aerogel")) set(FX_HAZE, .38f, V(.42f, .62f, 1.0f)); if (is("Gold")) set(FX_METAL, 0, V(1.0f, .60f, .17f)); if (is("Bismuth")) set(FX_METAL, 1, V(.8f, .7f, .75f)); if (is("Pyrite")) set(FX_METAL, 0, V(.74f, .64f, .38f)); if (is("Hematite")) set(FX_METAL, 0, V(.24f, .24f, .27f)); if (is("Frozen mercury")) set(FX_METAL, 0, V(.78f, .79f, .80f));
+    if (is("Malachite")) set(FX_SOLID, 0, V(.1f, .5f, .3f)); if (is("Lapis lazuli")) set(FX_SOLID, 1, V(.03f, .07f, .4f)); if (is("Pearl")) set(FX_SOLID, 2, V(.42f, .37f, .33f)); if (is("Goldstone")) set(FX_SOLID, 3, V(.24f, .08f, .02f));
+    static const struct { const char* n; vec3 g; } GL[] = { { "Diamond", { .05f, .14f, .55f } }, { "Ruby", { 1.5f, .05f, .10f } }, { "Red spinel", { 1.1f, .05f, .08f } }, { "Alexandrite", { .75f, .03f, .06f } }, { "Emerald", { .16f, .02f, .02f } }, { "Fluorite", { .16f, .22f, 1.7f } }, { "Amber", { .22f, .50f, .60f } }, { "Lead crystal", { .06f, .12f, .42f } }, { "Benitoite", { .25f, .60f, 2.0f } }, { "Uranium glass", { .30f, 2.1f, .14f } }, { "Kunzite", { 1.5f, .50f, .10f } }, { "Crystal opal", { .24f, .60f, .34f } }, { "Sphalerite", { .60f, .24f, .02f } }, { "Pearl", { .20f, .26f, .50f } }, { "Honey", { .18f, .30f, .12f } } };
+    for (auto& g : GL) if (is(g.n)) f.glow = g.g; return f;
+}
+static const MatFx& fxOf(int m) { static MatFx T[sizeof GEMS / sizeof GEMS[0]]; static bool made = false; if (!made) { for (int i = 0; i < (int)(sizeof GEMS / sizeof GEMS[0]); i++) T[i] = matFx(i); made = true; } return T[m]; }
+static bool opaque(int m) { return fxOf(m).kind >= FX_METAL; }
 static const int NGEM = 13, NMAT = sizeof GEMS / sizeof GEMS[0];   // the shop's stones, and everything the lab can cut
-static const float DENSITY[] = { 2.65f, 2.65f, 4.05f, 3.55f, 3.34f, 2.72f, 3.06f, 2.72f, 4.00f, 4.00f, 3.35f, 4.00f, 3.52f, 2.65f, 2.75f, 3.60f, 4.69f, 3.61f, 3.84f, 3.53f, 4.09f, 3.22f, 5.80f, 5.13f, 4.25f, 3.18f, 2.50f, 3.60f, 2.00f, 1.08f, 2.40f, .917f };   // grams per cubic centimeter
+static const float DENSITY[] = { 2.65f, 2.65f, 4.05f, 3.55f, 3.34f, 2.72f, 3.06f, 2.72f, 4.00f, 4.00f, 3.35f, 4.00f, 3.52f, 2.65f, 2.75f, 3.60f, 4.69f, 3.61f, 3.84f, 3.53f, 4.09f, 3.22f, 5.80f, 5.13f, 4.25f, 3.18f, 2.50f, 3.60f, 2.00f, 1.08f, 2.40f, .917f,
+    3.73f, 3.06f, 2.65f, 2.61f, 3.15f, 2.10f, 2.10f, 2.56f, 2.69f, 2.65f, 2.60f, 3.06f, 3.65f, 2.80f, 3.18f, 2.35f, 19.3f, 9.78f, 5.00f, 5.26f, 14.2f, 3.90f, 2.75f, 2.70f, 1.00f, 1.42f, 1.04f, 1.35f, 5.32f, .10f, .0012f, 2.50f };   // grams per cubic centimeter
 static_assert(sizeof DENSITY / sizeof DENSITY[0] == NMAT, "every material needs a density");
 
 static const int MAXPL = 96;
@@ -107,9 +155,12 @@ static float lightReturn(const Stone& s) {
     }
     return cnt ? sum / cnt : 0;
 }
+static vec3 absorbOf(vec3 t) { return V(-logf(t.x), -logf(t.y), -logf(t.z)) * .62f; }
 static vec3 gemAbsorb(int sp) { vec3 t = GEMS[sp].tint; return V(-logf(t.x), -logf(t.y), -logf(t.z)) * .62f; }
 static void drawStoneP(FrameDesc& F, const Stone& s, const std::vector<Poly>& P, const X3& x, float size, int hl = -1, float glow = 0, float dirt = 0) {   // with its facets already worked out
-    GemInst g; int gi = (int)F.gems.size(), base = (int)F.planes.size() / 8; vec3 ab = gemAbsorb(s.species);
+    GemInst g; int gi = (int)F.gems.size(), base = (int)F.planes.size() / 8; vec3 ab = gemAbsorb(s.species); const MatFx& fx = fxOf(s.species); vec3 c2 = fx.kind >= FX_CHANGE && fx.kind <= FX_PLEO ? absorbOf(fx.c2) : fx.c2;
+    if (fx.kind == FX_CHANGE) ab = mix(ab, c2, F.light == 2 ? 1.f : 0.f);   // warm light brings out the second color
+    g.fx[0] = (float)fx.kind; g.fx[1] = fx.p; g.fx[2] = g.fx[3] = 0; g.c2[0] = c2.x; g.c2[1] = c2.y; g.c2[2] = c2.z; g.c2[3] = 0; g.gl[0] = fx.glow.x; g.gl[1] = fx.glow.y; g.gl[2] = fx.glow.z; g.gl[3] = 0;
     g.r0[0] = x.x.x; g.r0[1] = x.y.x; g.r0[2] = x.z.x; g.r0[3] = x.p.x; g.r1[0] = x.x.y; g.r1[1] = x.y.y; g.r1[2] = x.z.y; g.r1[3] = x.p.y; g.r2[0] = x.x.z; g.r2[1] = x.y.z; g.r2[2] = x.z.z; g.r2[3] = x.p.z;
     g.ab[0] = ab.x; g.ab[1] = ab.y; g.ab[2] = ab.z; g.ab[3] = GEMS[s.species].n; g.info[0] = (float)s.n; g.info[1] = (float)base; g.info[2] = GEMS[s.species].disp; g.info[3] = size; g.ex[0] = (float)hl; g.ex[1] = glow; g.ex[2] = dirt; g.ex[3] = 0; F.gems.push_back(g);
     for (int i = 0; i < s.n; i++) { for (int k = 0; k < 4; k++) F.planes.push_back(s.pl[i][k]); F.planes.push_back(s.rough[i]); F.planes.push_back(0); F.planes.push_back(0); F.planes.push_back(0); }

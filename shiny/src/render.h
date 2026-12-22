@@ -13,7 +13,7 @@
 
 struct Vtx { float x, y, z; i16 n[4]; u8 c[4]; u8 m[4]; float u, v; };
 struct UiV { float x, y, a[4], b[4]; u8 c[4]; };
-struct GemInst { float r0[4], r1[4], r2[4], ab[4], info[4], ex[4]; };
+struct GemInst { float r0[4], r1[4], r2[4], ab[4], info[4], ex[4], fx[4], c2[4], gl[4]; };
 struct FrameDesc {
     float time; vec3 cam, r, u, f; float tx, ty; vec3 sun, shadowC; float shadowR, fade; int gemRays, light;
     std::vector<Vtx> world, gem, fx; std::vector<GemInst> gems; std::vector<float> planes; std::vector<UiV> ui;

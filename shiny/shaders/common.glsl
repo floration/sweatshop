@@ -26,7 +26,7 @@ vec3 env(vec3 d, float r) {
     return c;
 }
 // what a stone sees: the same room, plus the little lights that make it scintillate, minus the head of whoever is looking
-// misc.w picks the light in the cut lab: 0 the workshop, 1 daylight, 2 candles, 3 a map of where the light came from
+// misc.w picks the light in the cut lab: 0 the workshop, 1 daylight, 2 candles, 3 a map of where the light came from, 4 a black light
 vec3 envGem(vec3 d, vec3 toEye) {
     int mode = int(u.misc.w + .5); float head = mix(1., .25, smoothstep(.93, .985, dot(d, toEye)));
     if (mode == 3) { float e = dot(d, toEye); return e > .966 ? vec3(.05, .16, 1.) : e > .707 ? vec3(1.1, .07, .05) : e > .0 ? vec3(.05, .62, .14) : vec3(.012); }
@@ -34,6 +34,7 @@ vec3 envGem(vec3 d, vec3 toEye) {
         vec3 c = mix(vec3(.13, .12, .10), mix(vec3(1.25, 1.35, 1.45), vec3(.50, .85, 1.55), smoothstep(.1, 1., d.y)), smoothstep(-.06, .10, d.y));
         c *= mix(.55, 1.25, smoothstep(.35, .65, vnoise(d * 3.2 + 4.))); c += vec3(26., 24., 20.) * smoothstep(.985, .993, dot(d, normalize(vec3(-.42, .78, .46)))); return c * head;
     }
+    if (mode == 4) return (vec3(.030, .010, .085) + vec3(.55, .12, 2.3) * (softRect(d, normalize(vec3(-.5, .8, .3)), vec2(.75, .07), .03, 0.) + softRect(d, normalize(vec3(.6, .7, .2)), vec2(.75, .07), .03, 0.))) * head;
     if (mode == 2) {
         vec3 c = mix(vec3(.045, .024, .014), vec3(.34, .20, .12), smoothstep(-.4, .9, d.y)); vec3 q = d * 6.; vec3 i = floor(q); float h = hash1(i + 11.); float t = length(fract(q) - .5 - (hash3(i + 5.) - .5) * .5);
         return (c + step(.52, h) * smoothstep(.20, .06, t) * smoothstep(-.15, .15, d.y) * vec3(17., 9.5, 3.8) * (.6 + .8 * fract(h * 91.))) * head;

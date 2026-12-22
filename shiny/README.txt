@@ -39,12 +39,19 @@ THE CUT LAB (from the title or the shop; free, and separate from your save)
 A generator and simulator for looking at stones. On the left, start from one of 18 known cuts or make your own: nine
 outlines, five crowns, five pavilions, and sliders for sides, rows, length, table, crown angle, pavilion angle and girdle.
 "Surprise me" invents one. "Find the best angles" searches for the angles that send the most light back in that material.
-On the right, 32 materials from ice to rutile, and what the simulated light does: how much comes back out of the top, how
+On the right, 64 materials on two shelves (see below), and what the simulated light does: how much comes back out of the top, how
 much you see straight through, how far the colors spread, the critical angle, depth, and weight at 6.5 mm wide.
   Drag          turn the stone        Wheel   zoom        Esc   leave
   Every cut / Every material          compare them all side by side; click one to look closer
   Workshop, Daylight, Candles         what the stone reflects
   Light map     red is strong light from above, green low light, blue your own reflection, black a leak
+  Black light   some materials glow: uranium glass, benitoite, kunzite, ruby, fluorite and more
+Stones is the ordinary shelf, from ice to rutile. Curiosities do something odder with the light:
+  Alexandrite is green by day and red by candle. Watermelon and ametrine are two colors in one stone; iolite and andalusite
+  change color as they turn. Opal, moonstone and labradorite flash from inside. Rutilated quartz is full of needles, goldstone
+  of copper. Gold, bismuth, pyrite, hematite, mercury, malachite, lapis and pearl let no light in at all, so there is nothing
+  to measure. Then water, honey, cola, gummy candy, germanium as infrared sees it, aerogel, an air bubble under water, and
+  glass with a negative index, which bends light the wrong way.
 The known cuts are recut to suit each material; your own keep their angles, so you can see what a change of stone does.
 Stones are convex solids of at most 96 facets, so there are no hearts, and very busy designs are thinned to fit.
 
