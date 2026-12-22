@@ -163,42 +163,21 @@ static const char* HOWTO[MODE_COUNT][2] = {
     { "wasd move  shift run  space jump  left punch  hold right to block", "the glove has to come back before you can punch or block again. knock them into the acid" },
 };
 
-// READY? FIGHT! - big chunky block letters in glowing amber phosphor (drawn green, run through the amber tube), slammed in, flickering and wobbling, then switched off like an old set
-// t runs 0..dur for one word; READY? then FIGHT! play back to back inside the static between games
-static const char* glyph(char ch) {
+static const char* glyph(char ch) {   // the big block letters on the warning tape's plate
     switch (ch) {
-    case 'F': return "#####" "#...." "#...." "####." "#...." "#...." "#....";   case 'I': return "#####" "..#.." "..#.." "..#.." "..#.." "..#.." "#####";
-    case 'G': return ".####" "#...." "#...." "#.###" "#...#" "#...#" ".###.";   case 'H': return "#...#" "#...#" "#...#" "#####" "#...#" "#...#" "#...#";
-    case 'T': return "#####" "..#.." "..#.." "..#.." "..#.." "..#.." "..#..";   case '!': return ".##.." ".##.." ".##.." ".##.." "....." ".##.." ".##..";
-    case 'R': return "####." "#...#" "#...#" "####." "#.#.." "#..#." "#...#";   case 'E': return "#####" "#...." "#...." "####." "#...." "#...." "#####";
-    case 'A': return ".###." "#...#" "#...#" "#####" "#...#" "#...#" "#...#";   case 'D': return "####." "#...#" "#...#" "#...#" "#...#" "#...#" "####.";
-    case 'Y': return "#...#" "#...#" ".#.#." "..#.." "..#.." "..#.." "..#..";   case '?': return ".###." "#...#" "....#" "..##." "..#.." "....." "..#..";
     case 'M': return "#...#" "##.##" "#.#.#" "#.#.#" "#...#" "#...#" "#...#";   case '6': return "..##." ".#..." "#...." "####." "#...#" "#...#" ".###.";
     case '4': return "...#." "..##." ".#.#." "#..#." "#####" "...#." "...#.";
     } return "...................................";
 }
-static void fightBanner(Ui& u, const char* word, float t, float dur, bool hot) {
-    if (t < 0 || t > dur) return; AmberTube tube(u.amber); int NL = (int)strlen(word);
-    float W = (float)u.W, H = (float)u.H, base = floorf(tmax(3.0f, H / (hot ? 34.0f : 44.0f))), cw, ch, off = dur - t, outT = tmin(.1f, dur * .25f);
-    if (t < .07f) cw = ch = floorf(base * (3.0f - 2.0f * t / .07f)); else if (t < .18f) cw = ch = floorf(base * (1 + .16f * sinf((t - .07f) / .11f * PI))); else cw = ch = base;
-    if (off < outT) { float q = 1 - off / outT; ch = floorf(base * (1 - q)); cw = floorf(base * (1 + q * 1.5f)); if (ch < 1) { u.rect(0, floorf(H * .42f), W, 1, C(.6f, 1, .6f, 1 - q)); u.rect(0, floorf(H * .42f) - 2, W, 5, C(0, 1, 0, (1 - q) * .25f)); return; } }   // switched off like an old set
-    if (t < .06f && hot) u.rect(0, 0, W, H, C(.3f, 1, .3f, (1 - t / .06f) * .35f));
-    float tw = (NL * 5 + (NL - 1)) * cw, th = 7 * ch, x0 = floorf(W / 2 - tw / 2), y0 = floorf(H * .42f - th / 2); int fr = (int)(t * 30);
-    float lum = (hot ? 1.0f : .8f) * (.86f + .14f * (hash2(fr, 5, 9) % 1000) / 1000.0f);   // phosphor flicker, 30 times a second
-    u.rect(0, y0 - ch * 2, W, th + ch * 4, C(0, .03f, 0, .55f));   // a dark band so the glow reads over the static
-    // neon green phosphor: a wide soft bloom, a tighter halo, then the hot core with a whiter centre, cut by scanlines
-    for (int pass = 0; pass < 3; pass++) for (int L = 0; L < NL; L++) {
-        const char* gl = glyph(word[L]); u32 hh = hash2(L, fr / 2, 3); float jx = t > .18f ? (float)((int)(hh % 3) - 1) : 0, jy = t > .18f ? (float)((int)((hh >> 4) % 3) - 1) : 0;   // PSX wobble: whole pixels, 15 times a second
-        float lx = x0 + L * 6 * cw + jx, ly = y0 + jy;
-        for (int r = 0; r < 7; r++) for (int c = 0; c < 5; c++) { if (gl[r * 5 + c] != '#') continue; float px = lx + c * cw, py = ly + r * ch;
-            if (pass == 0) { float o = floorf(cw * 1.3f); u.rect(px - o, py - o, cw + o * 2, ch + o * 2, C(0, 1, .1f, .05f * lum)); }
-            else if (pass == 1) { float o = floorf(cw * .45f); u.rect(px - o, py - o, cw + o * 2, ch + o * 2, C(.1f, 1, .15f, .16f * lum)); }
-            else { float in = floorf(cw * .28f);
-                for (int s = 0; s < (int)ch; s++) { float yy = py + s; bool scan = ((int)yy & 1) != 0; float a = scan ? .55f : 1.0f;
-                    u.rect(px, yy, cw, 1, C(.12f * lum, 1.0f * lum, .14f * lum, a));
-                    if (s >= in && s < ch - in && cw > in * 2) u.rect(px + in, yy, cw - in * 2, 1, C(.7f * lum, 1.0f * lum, .7f * lum, a * .85f)); } } }
-    }
-    u.rect(0, floorf(y0 + th * ((t * 1.7f) - floorf(t * 1.7f))), W, 1, C(.5f, 1, .5f, .12f * lum));   // a faint roll bar sliding down the glass
+// The TV station between games: snow, colour bars with READY? flashing to three pips, a blue slate with FIGHT! on the long tone,
+// then the channel drops out into the game. All of it is drawn by the post shader (tvSet); this fills in what it shows right now.
+// Returns the beat: 0 snow, 1..3 a pip, 4 the tone, 5 the drop-out
+static int tvStation(float* tv) {
+    float S = tmax(.1f, T(T_STATIC)), s = clampf((S - G.rT) / S, 0, 1); const float A = .13f, B = .61f, E = .94f, P = (B - A) / 3;
+    int beat = s < A ? 0 : s < B ? 1 + tmin(2, (int)((s - A) / P)) : s < E ? 4 : 5; float in = beat >= 1 && beat <= 3 ? (s - A) / P - (beat - 1) : 0;
+    auto hit = [&](float at, float len) { float d = (s - at) * S; return d < 0 ? 0.0f : tmax(0.0f, 1 - d / len); };   // a glitch that settles after each cut, in real seconds
+    float gl = tmax(hit(A, .22f), hit(B, .26f)); gl = tmax(gl, .30f * hit(A + P * 1.7f, .10f)); gl = tmax(gl, smooth(E - .05f, E, s));
+    tv[0] = beat == 0 || beat == 5 ? 0.0f : beat < 4 ? 1.0f : 2.0f; tv[1] = gl; tv[2] = beat < 4 ? (in < .72f ? 1.0f : 0.0f) : 1.0f; tv[3] = (float)(tmax(0, G.roundNo) * 97 + 12) + S - G.rT; return beat;
 }
 
 // The start of a match: the blue warning screen off the front of an old rental tape. A white plate with the game's
@@ -377,9 +356,7 @@ static void ctfHud(Ui& u, const Player& p, int k, float W, float H, bool alive) 
 }
 static void hud(const Player& p, float scopeTan, bool spectating) {
     Ui u = { &F.ui, R.W, R.H }; int k = k_(); float W = (float)R.W, H = (float)R.H, cx = floorf(W / 2), cy = floorf(H / 2); int md = G.mode;
-    if (F.mosh > 1.5f) {   // nothing but static between games, and READY? FIGHT! over it
-        float S = tmax(.1f, T(T_STATIC)), se = S - G.rT, split = S * .42f;
-        fightBanner(u, "READY?", se, split, false); fightBanner(u, "FIGHT!", se - split, S - split, true); return; }
+    if (F.mosh > 1.5f) return;   // the TV station between games has the whole screen, READY? and FIGHT! included (post.frag)
     if (TB(T_BOT_ICONS) && G.active && G.rstate != RS_LOBBY) {   // debug: a marker on every live bot, pinned to the screen edge when it's off screen or behind you
         const ViewDesc& v = F.view[0]; vec3 keep = g_copyOff; g_copyOff = V(0, 0, 0);
         for (int i = 0; i < MAXP; i++) { const Player& q = G.pl[i]; if (!q.used || !q.bot || !q.alive || i == G.me) continue;
@@ -552,8 +529,9 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR, int) {
         bool frozen = G.active && g_menu && G.role == R_SOLO; if (!frozen) G.update(dt, G.active ? &c : 0); if (G.autoplay && me.alive) { g_yaw = me.yaw; g_pitch = me.pitch; }
         if (G.spacey() && me.alive) { g_yaw = me.yaw; g_pitch = me.pitch; }
         { static int lastRound = -99; if (G.roundNo != lastRound) { lastRound = G.roundNo; g_wasAlive = false; if (G.mode == MODE_SKI && me.alive) me.yaw = me.skiYaw; } }   // a new round: look the way you were put down
-        { static int stage = 0; int st = 0; if (G.active && G.rstate == RS_INTRO && G.rT <= T(T_STATIC) && G.rT > .06f) st =G.rT <= T(T_STATIC) * .58f ? 2 : 1;   // READY? then FIGHT!: a hit on each
-          if (st > stage) { if (st == 1) { A.ui(S_THUD, .5f, .7f); A.ui(S_SCOPE, .4f, .8f); } else { A.ui(S_BOOM, .55f, .75f); A.ui(S_RIFLE, .5f, .6f); } } stage = st; }
+        bool onAir = G.active && G.rstate == RS_INTRO && G.rT <= T(T_STATIC) + .02f && G.rT > .06f;   // the TV station between games
+        { static int last = -1; int beat = onAir ? tvStation(F.tv) : -1;   // three pips on READY?, the long tone on FIGHT!, hiss when the channel changes
+          if (beat > last) { if (beat == 0 || beat == 5) A.ui(S_SNOW, .30f, beat ? 1.15f : 1.0f); else if (beat < 4) A.ui(S_PIP, .28f); else { A.ui(S_TONE, .30f); A.ui(S_SNOW, .12f, 1.6f); } } last = beat; }
         if (G.worldDirty) { G.worldDirty = false; R.setWorld(G.world); }
 
         // ---- the look of this game
@@ -568,7 +546,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR, int) {
         g_fist = G.active && md == MODE_FIST; if (g_fist) F.map = 7;   // punchbowl: the acid pool
         F.death = g_fist ? 0 : cfg.palPull / 100.0f;   // the AFR-32 pull (the post shader's spare slot). The palette has no purple, so punchbowl goes without: its fog would turn brown
         F.zap = G.active && md == MODE_MURK ? G.zap : 0.0f;   // lightning about to land near you
-        F.mosh = G.active && G.rstate == RS_INTRO && G.rT <= T(T_STATIC) + .02f && G.rT > .06f ? 3.0f : 0.0f;                  // TV static between games (2 + strength; 0..1 is the death datamosh)
+        F.mosh = onAir ? 3.0f : 0.0f;                  // the TV station between games (2 + strength; 0..1 is the death datamosh)
 
         // ---- picture
         if (G.active && G.rstate != RS_LOBBY) {

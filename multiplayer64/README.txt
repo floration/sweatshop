@@ -9,9 +9,11 @@ There are no respawns: if you die you watch someone else until the next round. A
 
 The flow: at the start of a match the blue warning screen off an old rental tape (a white M64 plate
 with a starred badge, WARNING, and small print that types itself out naming every player in their colour,
-with chroma ghosting, tracking noise and head-switching hash), then about a second of TV static with a quick
-READY? then FIGHT! slammed over it, and you're dropped straight into the first game. When a game ends you get the scoreboard, static again,
-and the next game. Every player has their own eye colour, in slot order: red, teal, green, magenta,
+with chroma ghosting, tracking noise and head-switching hash), then about two seconds of a TV
+station: snow, colour bars with READY? flashing to three 1 kHz pips, a blue slate with FIGHT! on the long tone, and
+the channel drops out into the first game. It plays off a worn VHS tape on an old set (the tape look is touch-grass's:
+smeared late colour, wobbling lines, tearing, dropouts, head-switching noise). When a game ends you get the scoreboard,
+the station again, and the next game. Every player has their own eye colour, in slot order: red, teal, green, magenta,
 yellow, blue, orange, purple.
 
 Run multiplayer64_prebuilt.exe (Windows 10/11, any GPU with Vulkan 1.3).

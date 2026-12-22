@@ -6,7 +6,7 @@
 #include <mmsystem.h>
 
 enum Snd { S_RIFLE, S_PISTOL, S_CRACK, S_WHIZ, S_THUD, S_STONE, S_FLESH, S_STEP0, S_STEP1, S_STEP2, S_BOLT, S_MAGOUT, S_MAGIN, S_DRY, S_KILL, S_DEATH, S_UI, S_SCOPE, S_SPAWN,
-    S_THUNDER, S_ZAP, S_CRACKLE, S_BUZZ, S_BOOM, S_HOOK, S_SIZZLE, S_WIRE, S_DASH, S_POP, S_THROW, S_CHING, S_COUNT };
+    S_THUNDER, S_ZAP, S_CRACKLE, S_BUZZ, S_BOOM, S_HOOK, S_SIZZLE, S_WIRE, S_DASH, S_POP, S_THROW, S_CHING, S_PIP, S_TONE, S_SNOW, S_COUNT };
 
 struct Audio {
     static const int RATE = 44100, N = 441, BUFS = 5;
@@ -47,6 +47,9 @@ struct Audio {
         a = b = 0; make(S_POP, 0.25f, [&](float t) { float x = n(); a += (x - a) * 0.75f; b += (x - b) * 0.12f; return (x - a * .3f) * expf(-t * 90) * 2.4f + b * expf(-t * 30) * 1.6f + sinf(2 * PI * (180 - 120 * t) * t) * expf(-t * 45) * .6f; });   // a balloon going: a sharp bang and a rubbery flap
         a = b = 0; make(S_THROW, 0.3f, [&](float t) { float x = n(), f = 0.05f + 0.5f * sinf(PI * tmin(1.0f, t / 0.18f)); a += (x - a) * f; b += (a - b) * 0.3f; return (a - b) * sinf(PI * tmin(1.0f, t / 0.3f)) * 1.3f; });   // a blade cutting the air
         make(S_CHING, 0.5f, [&](float t) { return (sinf(2 * PI * 2093 * t) * .5f + sinf(2 * PI * 2637 * t) * .35f + sinf(2 * PI * 3136 * t) * .3f * expf(-t * 4)) * expf(-t * 6) * tmin(1.0f, t * 300); });   // the gold one: a bright chime
+        // the TV station: 1 kHz line-up tone through a small speaker (three short pips, then the long one), and an empty channel's hiss
+        auto line = [&](float t) { return (sinf(2 * PI * 1000 * t) + .10f * sinf(2 * PI * 3000 * t) + .03f * sinf(2 * PI * 60 * t)) * tmin(1.0f, t * 500) * (1 + .02f * sinf(2 * PI * 6 * t)) + n() * .012f; };
+        make(S_PIP, 0.11f, line); make(S_TONE, 0.60f, line); a = b = 0; make(S_SNOW, 0.34f, [&](float t) { float x = n(); a += (x - a) * 0.55f; b += (a - b) * 0.04f; return (a - b) * tmin(1.0f, t * 300); });
         a = b = 0; make(S_WIRE, 0.32f, [&](float t) { float x = n(); a += (x - a) * 0.5f; float f = 2900 + 600 * sinf(t * 40); return (x - a) * 0.6f * sinf(PI * t / 0.32f) + sinf(2 * PI * f * t) * 0.25f * expf(-t * 9) + click(t, 0, 3400, 90) * 0.5f; });
     }
     void quietBeds() { rain = ski = statik = 0; windK = 1; rn1 = rn2 = sk1 = sk2 = crk = skPh = 0; }
