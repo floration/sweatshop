@@ -24,12 +24,13 @@ static LRESULT CALLBACK wndProc(HWND h, UINT m, WPARAM wp, LPARAM lp) {
     switch (m) {
     case WM_CLOSE: g_quit = true; return 0;
     case WM_SIZE: g_r.dirty = true; if (g_in.captured) { capture(false); capture(true); } return 0;
-    case WM_ACTIVATE: g_focus = LOWORD(wp) != WA_INACTIVE; if (!g_focus) { capture(false); memset(g_in.key, 0, sizeof g_in.key); g_in.lmb = g_in.rmb = false; if (g_game && g_game->started && g_game->screen == SC_NONE && !g_quiet) g_game->screen = SC_PAUSE; } return 0;
-    case WM_INPUT: { RAWINPUT r; UINT n = sizeof r; if (GetRawInputData((HRAWINPUT)lp, RID_INPUT, &r, &n, sizeof(RAWINPUTHEADER)) != (UINT)-1 && r.header.dwType == RIM_TYPEMOUSE && g_in.captured && !(r.data.mouse.usFlags & MOUSE_MOVE_ABSOLUTE)) { g_in.mdx += (float)r.data.mouse.lLastX; g_in.mdy += (float)r.data.mouse.lLastY; } break; }
+    case WM_ACTIVATE: g_focus = LOWORD(wp) != WA_INACTIVE; if (!g_focus) { capture(false); memset(g_in.key, 0, sizeof g_in.key); g_in.lmb = g_in.rmb = false; if (g_game && g_game->started && (g_game->screen == SC_NONE || g_game->screen == SC_INV || g_game->screen == SC_MACH) && !g_quiet) g_game->screen = SC_PAUSE; } return 0;
+    case WM_INPUT: { RAWINPUT r; UINT n = sizeof r; if (GetRawInputData((HRAWINPUT)lp, RID_INPUT, &r, &n, sizeof(RAWINPUTHEADER)) != (UINT)-1 && r.header.dwType == RIM_TYPEMOUSE && g_in.captured) { static float ax = -1, ay = -1; if (r.data.mouse.usFlags & MOUSE_MOVE_ABSOLUTE) { float x = r.data.mouse.lLastX / 65535.0f * GetSystemMetrics(SM_CXSCREEN), y = r.data.mouse.lLastY / 65535.0f * GetSystemMetrics(SM_CYSCREEN); if (ax >= 0) { g_in.mdx += x - ax; g_in.mdy += y - ay; } ax = x; ay = y; break; } g_in.mdx += (float)r.data.mouse.lLastX; g_in.mdy += (float)r.data.mouse.lLastY; } break; }
     case WM_KEYDOWN: case WM_SYSKEYDOWN: { int k = (int)wp & 255; if (!(lp & (1 << 30))) g_in.pressed[k] = true; g_in.key[k] = true; if ((k == VK_RETURN && (GetKeyState(VK_MENU) & 0x8000)) || k == VK_F11) if (!(lp & (1 << 30))) setFullscreen(!g_fullscreen); if (m == WM_SYSKEYDOWN && k != VK_F4) return 0; if (k == VK_F4 && (GetKeyState(VK_MENU) & 0x8000)) g_quit = true; return 0; }
     case WM_KEYUP: case WM_SYSKEYUP: g_in.key[(int)wp & 255] = false; return 0;
     case WM_LBUTTONDOWN: g_in.lmb = g_in.lmbHit = true; SetCapture(h); return 0; case WM_LBUTTONUP: g_in.lmb = false; if (!g_in.rmb) ReleaseCapture(); return 0; case WM_RBUTTONDOWN: g_in.rmb = g_in.rmbHit = true; SetCapture(h); return 0; case WM_RBUTTONUP: g_in.rmb = false; if (!g_in.lmb) ReleaseCapture(); return 0;
-    case WM_MOUSEWHEEL: g_in.wheel += GET_WHEEL_DELTA_WPARAM(wp) / WHEEL_DELTA; return 0;
+    case WM_MOUSEWHEEL: { static int acc = 0; acc += GET_WHEEL_DELTA_WPARAM(wp); g_in.wheel += acc / WHEEL_DELTA; acc %= WHEEL_DELTA; return 0; }
+    case WM_GETMINMAXINFO: if (!g_quiet) { MINMAXINFO* mi = (MINMAXINFO*)lp; mi->ptMinTrackSize.x = 1060; mi->ptMinTrackSize.y = 700; } return 0;
     case WM_MOUSEMOVE: if (!g_in.captured) { g_in.mx = (float)(short)LOWORD(lp); g_in.my = (float)(short)HIWORD(lp); } return 0;
     }
     return DefWindowProcA(h, m, wp, lp);
@@ -48,6 +49,13 @@ static void render(const char* shot, float dt) {
 static void pump() { MSG msg; while (PeekMessageA(&msg, 0, 0, 0, PM_REMOVE)) { TranslateMessage(&msg); DispatchMessageA(&msg); } }
 static void loadCfg(Settings& s) { char p[MAX_PATH]; snprintf(p, sizeof p, "%ssatisfy.cfg", g_dir); FILE* f = fopen(p, "r"); if (!f) return; char k[32]; float v; while (fscanf(f, "%31s %f", k, &v) == 2) { if (!strcmp(k, "sens")) s.sens = clampf(v, 0.2f, 3); if (!strcmp(k, "fov")) s.fov = clampf(v, 60, 110); if (!strcmp(k, "vol")) s.vol = clampf(v, 0, 1); if (!strcmp(k, "music")) s.music = clampf(v, 0, 1); if (!strcmp(k, "pixel")) s.pixel = clampi((int)v, 1, 4); if (!strcmp(k, "vsync")) s.vsync = v != 0; if (!strcmp(k, "full")) s.full = v != 0; if (!strcmp(k, "bob")) s.bob = v != 0; } fclose(f); }
 static void saveCfg(const Settings& s) { char p[MAX_PATH]; snprintf(p, sizeof p, "%ssatisfy.cfg", g_dir); FILE* f = fopen(p, "w"); if (!f) return; fprintf(f, "sens %f\nfov %f\nvol %f\nmusic %f\npixel %d\nvsync %d\nfull %d\nbob %d\n", s.sens, s.fov, s.vol, s.music, s.pixel, s.vsync, s.full, s.bob); fclose(f); }
+// Escape, Tab and E in menus, and giving back whatever is on the cursor when a panel closes.
+static void menuKeys(Game& g) {
+    if (g_in.pressed[VK_ESCAPE]) { if (g.screen == SC_NONE) g.screen = SC_PAUSE; else if (g.screen == SC_PAUSE || g.screen == SC_INV || g.screen == SC_MACH || g.screen == SC_WIN) g.screen = SC_NONE; else if (g.screen == SC_TITLE) g_ui.showSet = false; g_in.pressed[VK_ESCAPE] = false; }
+    if ((g.screen == SC_INV || g.screen == SC_MACH) && (g_in.pressed[VK_TAB] || g_in.pressed['E'])) { g.screen = SC_NONE; g_in.pressed[VK_TAB] = g_in.pressed['E'] = false; }
+    if (g.screen != SC_INV && g.screen != SC_MACH && g.held.n) { int l = g.give(g.held.id, g.held.n); if (l) g.spill(g.eye(), g.held.id, l); g.held.n = 0; g.held.id = 0; }
+}
+#include "torture.h"
 #include "selftest.h"
 
 int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
@@ -56,17 +64,15 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
     initData(); buildArt(); WNDCLASSEXA wc = { sizeof wc }; wc.lpfnWndProc = wndProc; wc.hInstance = hi; wc.hCursor = LoadCursor(0, IDC_ARROW); wc.hIcon = LoadIcon(0, IDI_APPLICATION); wc.lpszClassName = "satisfy"; RegisterClassExA(&wc);
     int sw = GetSystemMetrics(SM_CXSCREEN), sh = GetSystemMetrics(SM_CYSCREEN), ww = sw * 4 / 5, wh = sh * 4 / 5; if (test) { ww = 1600; wh = 900; } RECT r = { 0, 0, ww, wh }; DWORD style = test ? WS_POPUP : WS_OVERLAPPEDWINDOW; AdjustWindowRect(&r, style, FALSE);
     g_wnd = CreateWindowExA(0, "satisfy", "SATISFY", style, tmax(0, (sw - ww) / 2), tmax(0, (sh - wh) / 2 - 20), r.right - r.left, r.bottom - r.top, 0, 0, hi, 0); if (!g_wnd) fatal("Could not create a window"); g_game = new Game(); Game& g = *g_game; g.dir = g_dir; g.in = &g_in; g.a = &g_a; if (!test) loadCfg(g.set);
-    g_r.vsync = g.set.vsync && !test; g_r.pixel = g.set.pixel; g_r.init(g_wnd, hi); if (!test) { RAWINPUTDEVICE rd = { 1, 2, 0, g_wnd }; RegisterRawInputDevices(&rd, 1, sizeof rd); ShowWindow(g_wnd, SW_SHOW); UpdateWindow(g_wnd); if (g.set.full) setFullscreen(true); }
+    g_r.check = part == 'i'; g_r.vsync = g.set.vsync && !test; g_r.pixel = g.set.pixel; g_r.init(g_wnd, hi); if (!test) { RAWINPUTDEVICE rd = { 1, 2, 0, g_wnd }; RegisterRawInputDevices(&rd, 1, sizeof rd); ShowWindow(g_wnd, SW_SHOW); UpdateWindow(g_wnd); if (g.set.full) setFullscreen(true); }
     g.w.start(); g.newGame(test ? 77777u : (u32)GetTickCount() * 2654435761u | 1); g.started = false; g.screen = SC_TITLE; g.preload();
-    if (test) { g.quiet = true; int bad = partsBad + runTests(part ? part : 'c'); g.w.stop(); vkDeviceWaitIdle(g_r.dev); if (part) LOG("     part %c done, %d failed", part, bad); else LOG(bad ? "TESTS FAILED: %d" : "ALL TESTS PASSED", bad); ExitProcess(bad ? 1 : 0); }
+    if (test) { g.quiet = true; u64 born = GetTickCount64(); if (part) { g.dir += part; g.dir += '_'; } int bad = partsBad + (part >= 'd' ? runTorture(part) : runTests(part ? part : 'c')); remove(g.savePath().c_str()); remove((g.savePath() + ".bak").c_str()); g.w.stop(); vkDeviceWaitIdle(g_r.dev); if (part) LOG("     part %c done in %d s, %d failed", part, (int)((GetTickCount64() - born) / 1000), bad); else LOG(bad ? "TESTS FAILED: %d" : "ALL TESTS PASSED", bad); ExitProcess(bad ? 1 : 0); }
     g_a.init(); LARGE_INTEGER f, t0, t1; QueryPerformanceFrequency(&f); QueryPerformanceCounter(&t0);
     while (!g_quit) {
-        pump(); if (g_quit) break; QueryPerformanceCounter(&t1); float dt = (float)((t1.QuadPart - t0.QuadPart) / (double)f.QuadPart); t0 = t1; dt = clampf(dt, 0.0001f, 0.05f); if (IsIconic(g_wnd)) { Sleep(20); g_in.endFrame(); continue; }
-        if (g_in.pressed[VK_ESCAPE]) { if (g.screen == SC_NONE) g.screen = SC_PAUSE; else if (g.screen == SC_PAUSE || g.screen == SC_INV || g.screen == SC_MACH || g.screen == SC_WIN) g.screen = SC_NONE; else if (g.screen == SC_TITLE) g_ui.showSet = false; g_in.pressed[VK_ESCAPE] = false; }
-        if ((g.screen == SC_INV || g.screen == SC_MACH) && (g_in.pressed[VK_TAB] || g_in.pressed['E'])) { g.screen = SC_NONE; g_in.pressed[VK_TAB] = g_in.pressed['E'] = false; }
-        if (g.screen != SC_INV && g.screen != SC_MACH && g.held.n) { int l = g.give(g.held.id, g.held.n); if (l) g.spill(g.eye(), g.held.id, l); g.held.n = 0; g.held.id = 0; }
+        pump(); if (g_quit) break; QueryPerformanceCounter(&t1); float dt = (float)((t1.QuadPart - t0.QuadPart) / (double)f.QuadPart); if (dt < 1 / 250.0f) { Sleep(1); QueryPerformanceCounter(&t1); dt = (float)((t1.QuadPart - t0.QuadPart) / (double)f.QuadPart); } t0 = t1; dt = clampf(dt, 0.0001f, 0.05f); if (IsIconic(g_wnd)) { Sleep(20); g_in.endFrame(); continue; }
+        menuKeys(g);
         capture(g.screen == SC_NONE && g_focus); g.update(dt); if (g_in.pressed[VK_F12]) { char n[64]; snprintf(n, sizeof n, "satisfy_%u.png", (unsigned)GetTickCount()); render(n, dt); g.toast(std::string("Saved ") + n); } else render(0, dt);
         g_in.endFrame(); if (g_ui.wantQuit) g_quit = true; if (g_ui.applyGfx) { g_ui.applyGfx = false; g_r.pixel = g.set.pixel; g_r.vsync = g.set.vsync != 0; g_r.dirty = true; setFullscreen(g.set.full != 0); saveCfg(g.set); }
     }
-    if (g.started && g.boss < 0 && g.hp > 0) g.save(); saveCfg(g.set); capture(false); vkDeviceWaitIdle(g_r.dev); g.w.stop(); g_a.shutdown(); timeEndPeriod(1); return 0;
+    if (g.started) g.save(); saveCfg(g.set); capture(false); vkDeviceWaitIdle(g_r.dev); g.w.stop(); g_a.shutdown(); timeEndPeriod(1); return 0;
 }

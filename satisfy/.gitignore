@@ -1,6 +1,7 @@
 *.log
 *.sav
 *.sav.tmp
+*.sav.bak
 *.cfg
 satisfy.exe
 satisfy_*.png

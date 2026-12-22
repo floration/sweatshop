@@ -106,7 +106,7 @@ static void genChunk(int cx, int ly, int cz, u8* o) {
         // hanging lights in the Works
         if (sc == 6) for (int t = 0; t < 3; t++) { int x = rn(32), z = rn(32), y = 4 + rn(27); if (o[ci(x, y, z)] == RUIN) o[ci(x, y, z)] = RUINLAMP; }
         // buried rooms with a chest
-        if (depC > 60 && rnd01(rs) < (sc == 6 ? 0.16f : 0.075f) && strataTop(sc + 1) - depC > 70) {
+        if (depC > 60 && rnd01(rs) < (sc == 6 ? 0.16f : 0.075f) && strataTop(sc + 1) - depC > 70 && (sc == 0 || depC - strataTop(sc) > 40)) {
             int w = 4 + rn(3), d = 4 + rn(3), h = 5, x0 = 2 + rn(14), y0 = 3 + rn(18), z0 = 2 + rn(14); u8 wall = sc >= 5 ? RUIN : sc == 1 ? PLANK : BRICK;
             for (int z = 0; z <= d + 1; z++) for (int y = 0; y <= h; y++) for (int x = 0; x <= w + 1; x++) { bool e = x == 0 || z == 0 || y == 0 || y == h || x == w + 1 || z == d + 1; if (e && rn(9) == 0 && y > 0) continue; o[ci(x0 + x, y0 + y, z0 + z)] = e ? wall : AIR; }
             o[ci(x0 + 1 + rn(w), y0 + 1, z0 + 1 + rn(d))] = CHEST; o[ci(x0 + 1 + rn(w), y0 + h, z0 + 1 + rn(d))] = sc >= 5 ? RUINLAMP : LAMP;
@@ -126,7 +126,7 @@ static void genChunk(int cx, int ly, int cz, u8* o) {
 }
 
 static void packRle(const u8* b, std::vector<u8>& o) { o.clear(); for (int i = 0; i < CV;) { int n = 1; while (i + n < CV && n < 255 && b[i + n] == b[i]) n++; o.push_back((u8)n); o.push_back(b[i]); i += n; } }
-static void unpackRle(const std::vector<u8>& p, u8* b) { int o = 0; for (size_t i = 0; i + 1 < p.size(); i += 2) for (int n = p[i]; n && o < CV; n--) b[o++] = p[i + 1]; while (o < CV) b[o++] = 0; }
+static void unpackRle(const std::vector<u8>& p, u8* b) { int o = 0; for (size_t i = 0; i + 1 < p.size(); i += 2) for (int n = p[i]; n && o < CV; n--) b[o++] = p[i + 1] < B_COUNT ? p[i + 1] : (u8)AIR; while (o < CV) b[o++] = 0; }
 
 struct World {
     Chunk* grid[LAYERS * 64]; std::vector<u8> packed[LAYERS * 64]; u8 pending[LAYERS * 64]; i16 top[256 * 256]; double now = 0;

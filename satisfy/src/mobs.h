@@ -30,9 +30,9 @@ void Game::summon(int s) {
 }
 void Game::bossDown(int s, vec3 p) {
     bool first = !(bossDead >> s & 1); bossDead |= 1 << s; boss = -1; pr.clear(); for (auto& m : mobs) if (m.type < M_BOSS) m.hp = 0; for (int i = 0; i < 5; i++) puff(p + rndv() * 2, i & 1 ? hexc(MD[M_BOSS + s].c1) : hexc(MD[M_BOSS + s].c2), 40, 7, 0.22f, (i & 1) == 0, 4, 1.6f); sfx(S_BOOM, p, 2, 0.6f); shake = 1.5f;
-    vec3 q = V(clampf(p.x, 105, 152), tmax(p.y, (float)sealTopY(s) + 2), clampf(p.z, 105, 152)); if (boxHit(q, 0.2f, 0.4f)) q = arenaCenter(s) + V(0, 2, 3); for (int i = 0; i < 6; i++) spill(q, I_BAR + s, 4, 4); spill(q, I_HEAL, 4, 4); static const int wp[8] = { I_DYNAMITE, I_SPORESLING, I_RIMESTAFF, I_BONERANG, I_PRISM, I_CINDER, I_RIVET, I_MEGABOMB }; if (first || rndi(3) == 0) spill(q, wp[s], s == 0 ? 12 : s == 7 ? 20 : 1, 3); if (first) spill(q, I_RELIC + s, 1, 3);
-    if (s < 7) { int y0 = sealTopY(s); for (int k = -3; k <= 3; k++) for (int i = -3; i <= 3; i++) if (i * i + k * k <= 11) for (int y = y0 - 6; y <= y0; y++) { u8 b = w.get(128 + i, y, 114 + k); if (b != AIR) { w.set(128 + i, y, 114 + k, AIR); if (rndi(4) == 0) burst(V(128.5f + i, y + 0.5f, 114.5f + k), b, 3, 5); } } bannerFor("THE SEAL BREAKS", std::string("Below: ") + ST[s + 1].name); sui(S_SEAL, 0.8f); }
-    else { bannerFor("SATISFIED", "There is no more down."); sui(S_WIN, 0.8f); if (first) screen = SC_WIN; } if (!quiet) save();
+    vec3 q = V(clampf(p.x, 105, 152), tmax(p.y, (float)sealTopY(s) + 2), clampf(p.z, 105, 152)); if (boxHit(q, 0.2f, 0.4f)) q = arenaCenter(s) + V(0, 2, 3); for (int i = 0; i < 6; i++) spill(q, I_BAR + s, 4, 4); spill(q, I_HEAL, 4, 4); static const int wp[8] = { I_DYNAMITE, I_SPORESLING, I_RIMESTAFF, I_BONERANG, I_PRISM, I_CINDER, I_RIVET, I_MEGABOMB }; if (first || rndi(3) == 0) spill(q, wp[s], s == 0 ? 12 : s == 7 ? 20 : 1, 3); if (!relic(s)) spill(q, I_RELIC + s, 1, 3);
+    if (s < 7) { int y0 = sealTopY(s); for (int k = -3; k <= 3; k++) for (int i = -3; i <= 3; i++) if (i * i + k * k <= 11) for (int y = y0 - 6; y <= y0; y++) { u8 b = w.get(128 + i, y, 114 + k); if (BD[b].fl & F_MACH) breakBlock(128 + i, y, 114 + k); else if (b != AIR) { w.set(128 + i, y, 114 + k, AIR); if (rndi(4) == 0) burst(V(128.5f + i, y + 0.5f, 114.5f + k), b, 3, 5); } } bannerFor("THE SEAL BREAKS", std::string("Below: ") + ST[s + 1].name); sui(S_SEAL, 0.8f); }
+    else { bannerFor("SATISFIED", "There is no more down."); sui(S_WIN, 0.8f); if (first && hp > 0) screen = SC_WIN; } if (!quiet) save();
 }
 
 static void turnTo(Mob& m, vec3 d, float rate) { float y = atan2f(d.x, -d.z), k = y - m.yaw; while (k > PI) k -= 2 * PI; while (k < -PI) k += 2 * PI; m.yaw += clampf(k, -rate, rate); }
@@ -62,7 +62,7 @@ void Game::updateMobs(float dt) {
 
 // Every boss is a loop of moves: m.state is the move, m.t the time left in it. Under half health they speed up and mix in more.
 void Game::bossAI(Mob& m, float dt) {
-    const MobDef& d = MD[m.type]; int s = m.type - M_BOSS; float sz = d.size, D = d.dmg; vec3 tp = pos + V(0, 0.9f, 0), c = m.p + V(0, sz * 0.5f, 0), to = tp - c; float dist = len(to); vec3 dir = to * (1 / tmax(dist, 0.01f)), flat = norm(V(to.x, 0, to.z) + V(0.0001f, 0, 0)); bool rage = m.hp < m.maxhp * 0.5f; float q = rage ? 1.45f : 1.0f; vec3 A = arenaCenter(s); float R = arenaR(s);
+    const MobDef& d = MD[m.type]; int s = m.type - M_BOSS; float sz = d.size, D = d.dmg; vec3 tp = pos + V(0, 0.9f, 0), c = m.p + V(0, sz * 0.5f, 0), to = tp - c; float dist = len(to); vec3 dir = to * (1 / tmax(dist, 0.01f)), flat = norm(V(to.x, 0, to.z) + V(0.0001f, 0, 0)); bool rage = m.hp < m.maxhp * 0.5f; float q = rage ? 1.45f : 1.0f; vec3 A = arenaCenter(s); float R = arenaR(s); if (m.hp <= 0) return;
     // a little light of its own on the side facing you, so it reads against a black arena
     if (m.state != 9) glow(c + dir * (sz * 0.9f + 1), sz * 2 + 4, V(0.85f, 0.72f, 0.66f));
     if (rage && m.phase == 0) { m.phase = 1; sui(S_ROAR, 0.8f, 1.15f); shake = 0.8f; bannerFor(ST[s].boss, "is angry now."); bannerT = 2.5f; }

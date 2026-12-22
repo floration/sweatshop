@@ -108,7 +108,7 @@ static const MobDef MD[M_COUNT] = {
     { "OLD MOLE",        SH_BMOLE,   620,   16, 7.0f, 3.0f, 0x5a4636, 0xe0a090, 0, P_ROCK, 0, 0 },
     { "SPOREMOTHER",     SH_BSPORE,  1150,  20, 3.4f, 3.4f, 0xc24a7c, 0x60ffa8, 1, P_SPORE, 0, 0 },
     { "RIME WORM",       SH_BWORM,   1900,  28, 11.0f, 1.9f, 0xa8e0ff, 0x3a70b0, 2, P_ICE, 0, 0 },
-    { "THE FOSSIL KING", SH_BKING,   3100,  36, 5.0f, 3.4f, 0xe8dcb8, 0x40ffd0, 3, P_BONE, 0, 0 },
+    { "THE FOSSIL KING", SH_BKING,   3000,  32, 5.0f, 3.4f, 0xe8dcb8, 0x40ffd0, 3, P_BONE, 0, 0 },
     { "PRISM WARDEN",    SH_BPRISM,  4600,  42, 6.0f, 3.0f, 0xb080ff, 0xffffff, 4, P_PRISM, 0, 0 },
     { "CINDER WYRM",     SH_BWORM,   7200,  54, 14.0f, 2.3f, 0x4a2018, 0xff7010, 5, P_FIRE, 0, 0 },
     { "THE FOREMAN",     SH_BFORE,   10500, 64, 6.5f, 4.0f, 0x66787a, 0xffb020, 6, P_RIVET, 0, 0 },

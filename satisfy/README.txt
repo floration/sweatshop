@@ -6,7 +6,8 @@ waiting at the bottom.
 
 Run satisfy_prebuilt.exe. Windows 10 or 11 and a graphics card with Vulkan 1.3
 drivers. Nothing to install. The world saves to satisfy.sav next to the exe,
-every 90 seconds and when you quit. There is one save.
+every 90 seconds and when you quit. There is one save, and the one before it is
+kept as satisfy.sav.bak. If satisfy.sav is ever damaged, Continue uses that.
 
 
 CONTROLS
@@ -94,7 +95,9 @@ satisfy.exe and copies it to satisfy_prebuilt.exe. If the Vulkan SDK is
 installed the shaders are recompiled, otherwise the ones in src\spv are used.
 
 satisfy.exe --test plays through the rules in hidden windows and writes a log
-and screenshots to a test_results folder, which has to exist.
+and screenshots to a test_results folder, which has to exist. It also tries to
+break the game: random play, exploits, damaged saves, odd window sizes and a bot
+that fights every boss (src\torture.h). It takes under a minute.
 
 C++17, Win32 and Vulkan, no libraries. All art, sound and the Shovelhead font
 are made in code.

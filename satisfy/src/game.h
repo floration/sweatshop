@@ -24,7 +24,7 @@ static const int NINV = 40;
 struct Game {
     World w; Audio* a = 0; Input* in = 0; Settings set; Screen screen = SC_TITLE; double time = 0; float fade = 1; bool started = false, quiet = false; std::string dir;
     // player
-    vec3 pos, vel, spawn, recallPos; float yaw, pitch, hp, food, invuln, hurtFlash, dayT, digT, digNeed, swingT, cd, stepD, bobT, bobA, airT, eatT, regenT, drownT, shake, digPot, stonePot, deadT, recoil; bool ground, fly, wide, inWater, inLava, climb, hasRecall; int sel, life, bossDead, relics, deaths, days; double played; Stack inv[NINV], armor[3], held; bool ever[I_COUNT]; int digKey; iv3 tgt, tprev; bool hasTgt; int openM = -1, ride = -1; bool hookOn; vec3 hookP; float hookT; int maxDepth; bool nearSt[256]; float stT = 0, spaceT = 0;
+    vec3 pos, vel, spawn, recallPos; float yaw, pitch, hp, food, invuln, hurtFlash, dayT, digT, digNeed, swingT, cd, stepD, bobT, bobA, airT, eatT, regenT, drownT, shake, digPot, stonePot, deadT, recoil; bool dead = false; bool ground, fly, wide, inWater, inLava, climb, hasRecall; int sel, life, bossDead, relics, deaths, days; double played; Stack inv[NINV], armor[3], held; bool ever[I_COUNT]; int digKey; iv3 tgt, tprev; bool hasTgt; int openM = -1, ride = -1; bool hookOn; vec3 hookP; float hookT; int maxDepth; bool nearSt[256]; float stT = 0, spaceT = 0;
     std::vector<Mach> ms; std::unordered_map<u32, int> mmap; std::vector<Elev> el; std::vector<Drop> drops; std::vector<Mob> mobs; std::vector<Proj> pr; std::vector<Part> parts; std::vector<Num> nums; std::vector<Bomb> bombs; std::vector<Toast> toasts; std::vector<iv3> crops; std::vector<Glow> glows; float powT = 0, spawnT = 0, saveT = 0, flowT = 0, cropT = 0; int boss = -1; float netSup[64], netDem[64]; std::vector<std::pair<vec3, vec3>> wires; float lensT = 0; std::vector<iv3> lens; std::string banner, banner2; float bannerT = 0; int curStrata = -1; float genBurn = 0;
 
     static u32 key(int x, int y, int z) { return (u32)x | (u32)z << 8 | (u32)y << 16; }
@@ -46,7 +46,7 @@ struct Game {
     int bestPick() const { int b = 0; for (auto& s : inv) if (s.n && ID[s.id].kind == K_PICK) b = tmax(b, ID[s.id].val); return b; }
     bool hasItem(int id) const { return countOf(id) > 0; }
     int armorTotal() const { int t = stonePot > 0 ? 30 : 0; for (int i = 0; i < 3; i++) if (armor[i].n) t += ARMOR[i][ID[armor[i].id].val]; return t; }
-    void spill(vec3 p, int id, int n, float sp = 2.2f) { if (id <= 0 || n <= 0) return; if (drops.size() > 500) drops.erase(drops.begin()); Drop d = { p, V(rnd(-1, 1) * sp, rnd(1.5f, 3.5f), rnd(-1, 1) * sp), { (u16)id, (u16)n }, 0 }; drops.push_back(d); }
+    void spill(vec3 p, int id, int n, float sp = 2.2f) { if (id <= 0 || n <= 0) return; if (drops.size() > 500) for (size_t i = 0; i < drops.size(); i++) if (ID[drops[i].s.id].kind != K_RELIC) { drops.erase(drops.begin() + i); break; } Drop d = { p, V(rnd(-1, 1) * sp, rnd(1.5f, 3.5f), rnd(-1, 1) * sp), { (u16)id, (u16)n }, 0 }; drops.push_back(d); }
     bool canCraft(const Recipe& r, int times = 1) const { if (r.station && !nearSt[r.station]) return false; for (auto& s : r.in) if (s.id && countOf(s.id) < s.n * times) return false; return true; }
     bool craft(const Recipe& r) { if (!canCraft(r)) { sui(S_DENY); return false; } for (auto& s : r.in) if (s.id) take(s.id, s.n); int left = give(r.out, r.n); if (left) spill(eye(), r.out, left); sui(S_CRAFT, 0.45f, rnd(0.95f, 1.05f)); return true; }
 
@@ -76,13 +76,13 @@ struct Game {
     }
     void explode(vec3 p, float r, float dmg, int tier, bool enemy, bool blocks = true) {
         sfx(S_BOOM, p, 1.6f, 5.5f / (r + 3)); puff(p, 0xff40b0ff, 26, r * 2.2f, 0.22f, true); puff(p, 0xff606060, 24, r * 1.6f, 0.35f, false, -1, 1.2f); glow(p, r * 4, V(3, 1.8f, 0.7f)); float d = len(pos + V(0, 1, 0) - p); if (d < 26) shake = tmax(shake, 1.2f - d / 26);
-        if (blocks) { std::unordered_map<int, int> sum; int R = (int)ceilf(r); iv3 c = ::fl(p); for (int k = -R; k <= R; k++) for (int j = -R; j <= R; j++) for (int i = -R; i <= R; i++) { if (i * i + j * j + k * k > r * r + 0.5f) continue; int x = c.x + i, y = c.y + j, z = c.z + k; u8 b = w.get(x, y, z); if (b == AIR || (BD[b].fl & (F_LIQ | F_MACH)) || !digOk(x, y, z, tmax(tier, 1))) continue; w.set(x, y, z, AIR); if (BD[b].drop && b != LEAVES && b != TALLGRASS && rnd() < 0.8f) sum[BD[b].drop]++; if (rndi(14) == 0) burst(V(x + 0.5f, y + 0.5f, z + 0.5f), b, 3, 5); } for (auto& s : sum) spill(p + rndv() * r * 0.3f, s.first, s.second, 3); }
+        if (blocks) { std::unordered_map<int, int> sum; int R = (int)ceilf(r); iv3 c = ::fl(p); for (int k = -R; k <= R; k++) for (int j = -R; j <= R; j++) for (int i = -R; i <= R; i++) { if (i * i + j * j + k * k > r * r + 0.5f) continue; int x = c.x + i, y = c.y + j, z = c.z + k; u8 b = w.get(x, y, z); if (b == AIR || b == LIFE || (BD[b].fl & (F_LIQ | F_MACH)) || !digOk(x, y, z, tmax(tier, 1))) continue; w.set(x, y, z, AIR); if (BD[b].drop && b != LEAVES && b != TALLGRASS && rnd() < 0.8f) sum[BD[b].drop]++; if (rndi(14) == 0) burst(V(x + 0.5f, y + 0.5f, z + 0.5f), b, 3, 5); } for (auto& s : sum) spill(p + rndv() * r * 0.3f, s.first, s.second, 3); }
         if (enemy) { if (d < r + 1.2f) hurtPlayer(dmg * (1 - d / (r + 2)), p); } else { hitArea(p, r + 1, dmg); if (d < r * 0.8f) hurtPlayer(dmg * 0.25f, p); }
     }
     void glow(vec3 p, float r, vec3 c) { if (glows.size() < 200) { Glow g = { p, r, c }; glows.push_back(g); } }
     void hurtPlayer(float dmg, vec3 from, bool pierce = false) {
         if (invuln > 0 || hp <= 0 || screen == SC_TITLE || dmg <= 0) return; if (!pierce) dmg = dmg * 100.0f / (100.0f + armorTotal() * 1.15f); hp -= dmg; invuln = pierce ? 0.25f : 0.55f; hurtFlash = 1; sui(S_HURT, 0.6f, rnd(0.9f, 1.1f)); shake = tmax(shake, 0.3f); vec3 k = pos - from; k.y = 0; if (!pierce) { vel += norm(k) * 5; vel.y = tmax(vel.y, 3.5f); } eatT = 0;
-        if (hp <= 0) { hp = 0; deaths++; deadT = 0; screen = SC_DEAD; hookOn = false; sui(S_DIE, 0.8f); }
+        if (hp <= 0) { hp = 0; dead = true; deaths++; deadT = 0; screen = SC_DEAD; hookOn = false; sui(S_DIE, 0.8f); }
     }
     void hitArea(vec3 p, float r, float dmg); int damageMob(int i, float dmg, vec3 from, float kb); int spawnMob(int type, vec3 p); void updateMobs(float dt); void updateProj(float dt); void spawnTick(float dt); void bossAI(Mob& m, float dt); void bossDown(int s, vec3 p); void summon(int s); void mobDeath(Mob& m);
     Proj& shoot(int kind, vec3 p, vec3 v, float dmg, bool enemy, float life = 3) { static const float sz[] = { 0.15f, 0.3f, 0.22f, 0.3f, 0.16f, 0.35f, 0.12f, 0.15f, 0.35f, 0.4f, 0.35f, 0.2f, 0.35f, 0.4f }; if (pr.size() > 700) pr.erase(pr.begin()); Proj q = { p, v, kind, dmg, life, enemy, kind == P_BONE && !enemy ? 9 : 0, sz[kind], -1 }; pr.push_back(q); return pr.back(); }
@@ -93,24 +93,29 @@ struct Game {
     int moveBox(vec3& p, vec3& v, float hw, float h, float dt) {
         int fl = 0; vec3 d = v * dt; int n = 1 + (int)(tmax(fabsf(d.x), tmax(fabsf(d.y), fabsf(d.z))) / 0.4f); d = d * (1.0f / n); const float E = 0.001f;
         for (int i = 0; i < n; i++) {
-            vec3 q = p; q.y += d.y; if (boxHit(q, hw, h)) { if (d.y < 0) { p.y = tmin(p.y, floorf(p.y + E) + 0.0f); if (boxHit(p, hw, h)) p.y = q.y - d.y; fl |= 2; } else fl |= 4; v.y = 0; d.y = 0; } else p.y = q.y;
+            vec3 q = p; float oy = p.y; q.y += d.y; if (boxHit(q, hw, h)) { if (d.y < 0) { p.y = tmin(p.y, floorf(p.y + E) + 0.0f); if (boxHit(p, hw, h)) p.y = oy; fl |= 2; } else fl |= 4; v.y = 0; d.y = 0; } else p.y = q.y;
             q = p; q.x += d.x; if (boxHit(q, hw, h)) { fl |= 1; v.x = 0; d.x = 0; } else p.x = q.x; q = p; q.z += d.z; if (boxHit(q, hw, h)) { fl |= 1; v.z = 0; d.z = 0; } else p.z = q.z;
         }
         return fl;
     }
-    void unstick() { for (int i = 0; i < 60 && boxHit(pos, 0.3f, 1.75f); i++) pos.y = floorf(pos.y) + 1.0f; }
+    void unstick() { for (int i = 0; i < WTOP && boxHit(pos, 0.3f, 1.75f); i++) pos.y = floorf(pos.y) + 1.0f; }
     bool los(vec3 a, vec3 b) { vec3 d = b - a; float l = len(d); if (l < 0.01f) return true; iv3 h, p; float t; return !w.ray(a, d * (1 / l), l, h, p, t, false) || t >= l - 0.1f; }
 
     // ------------------------------------------------------------ machines
     static void dirv(int d, int& x, int& y, int& z) { static const int D[6][3] = { {0,0,-1},{1,0,0},{0,0,1},{-1,0,0},{0,1,0},{0,-1,0} }; x = D[d][0]; y = D[d][1]; z = D[d][2]; }
+    // What may be put into a machine slot by hand.
+    static bool isOre(int id) { return id >= I_ORE && id <= I_ORE_END; }
+    static bool fits(const Mach& m, int slot, int id) { if (m.type == GENERATOR) return slot == 0 && id == I_COAL; if (m.type == SMELTER) return slot == 0 && isOre(id); if (m.type == ASSEMBLER) return slot < 4 && m.recipe && RC[m.recipe - 1].in[slot].id == id; if (m.type == CHEST) return true; if (m.type == FARMER) return slot < 12 && ID[id].kind == K_SEED; return false; }
+    // Shift-click into a machine: returns how many did not fit.
+    static int insert(Mach& m, int id, int n) { if (m.type == CHEST) return addTo(m.s, 30, id, n); if (m.type == FARMER) return ID[id].kind == K_SEED ? addTo(m.s, 12, id, n) : n; for (int i = 0; i < 4 && n; i++) if (fits(m, i, id)) n = addTo(m.s + i, 1, id, n); if (m.type == SMELTER && isOre(id) && n) n = addTo(m.s + 2, 4, id, n); return n; }
     bool accept(Mach& m, int id, int fromDir) {
         switch (m.type) {
         case BELT: if (m.s[0].n || (fromDir >= 0 && fromDir < 6 && (m.dir ^ 0) == (fromDir < 4 ? (fromDir + 2) % 4 : 9 - fromDir))) return false; m.s[0].id = (u16)id; m.s[0].n = 1; m.t = 0; return true;
         case CHEST: return addTo(m.s, 30, id, 1) == 0;
         // slot 0 is melting, 2-5 wait their turn, 6-7 are things that don't melt (coal, crystals) passing straight through, so a mixed belt never jams
         case SMELTER: if (id < I_ORE || id > I_ORE_END) return m.s[6].n + m.s[7].n < 20 && addTo(m.s + 6, 2, id, 1) == 0; if (!m.s[0].n || (m.s[0].id == id && m.s[0].n < 60)) { m.s[0].id = (u16)id; m.s[0].n++; return true; } return addTo(m.s + 2, 4, id, 1) == 0;
-        case GENERATOR: if (id != I_COAL || m.s[0].n >= 99) return false; m.s[0].id = I_COAL; m.s[0].n++; return true;
-        case ASSEMBLER: { if (!m.recipe) return false; const Recipe& r = RC[m.recipe - 1]; for (int i = 0; i < 4; i++) if (r.in[i].id == id && m.s[i].n < r.in[i].n * 4 + 4) { m.s[i].id = (u16)id; m.s[i].n++; return true; } return false; }
+        case GENERATOR: if (id != I_COAL || m.s[0].n >= 99 || (m.s[0].n && m.s[0].id != I_COAL)) return false; m.s[0].id = I_COAL; m.s[0].n++; return true;
+        case ASSEMBLER: { if (!m.recipe) return false; const Recipe& r = RC[m.recipe - 1]; for (int i = 0; i < 4; i++) if (r.in[i].id == id && (!m.s[i].n || m.s[i].id == id) && m.s[i].n < r.in[i].n * 4 + 4) { m.s[i].id = (u16)id; m.s[i].n++; return true; } return false; }
         case FARMER: if (ID[id].kind != K_SEED) return false; return addTo(m.s, 12, id, 1) == 0;
         } return false;
     }
@@ -134,7 +139,7 @@ struct Game {
             case GENERATOR: if (m.t > 0) { bool use = m.net >= 0 && netDem[m.net] > 0; if (use) m.t -= dt; if (use && near_ && rnd() < dt * 5) puff(c + V(rnd(-0.2f, 0.2f), 0.6f, rnd(-0.2f, 0.2f)), 0xa0505050, 1, 0.4f, 0.14f, false, -2.5f, 1.4f); } else if (m.s[0].n && m.s[0].id == I_COAL && m.net >= 0 && netDem[m.net] > 0) { m.t = 24; if (!--m.s[0].n) m.s[0].id = 0; } break;
             case SMELTER: for (int k = 1; k < 8; k == 1 ? k = 6 : k++) if (m.s[k].n) pushOut(m, m.s[k]); if (m.s[0].n && (m.s[0].id < I_ORE || m.s[0].id > I_ORE_END)) { if (!m.s[6].n) std::swap(m.s[0], m.s[6]); break; } if (!m.s[0].n) for (int k = 2; k < 6; k++) if (m.s[k].n) { std::swap(m.s[0], m.s[k]); break; }
                 if (m.s[0].n && p > 0 && (!m.s[1].n || (m.s[1].id == m.s[0].id - I_ORE + I_BAR && m.s[1].n < 200))) { m.t += dt * p * mul / 3.0f; if (near_ && rnd() < dt * 4) puff(c + V(0, 0.6f, 0), 0xff30a0ff, 1, 0.6f, 0.06f, true, -3, 0.7f); if (m.t >= 1) { m.t = 0; m.s[1].id = (u16)(m.s[0].id - I_ORE + I_BAR); m.s[1].n++; ever[m.s[1].id] = true; if (!--m.s[0].n) m.s[0].id = 0; } } break;
-            case ASSEMBLER: if (m.s[4].n) pushOut(m, m.s[4]); if (m.recipe && p > 0) { const Recipe& r = RC[m.recipe - 1]; bool ok = !m.s[4].n || (m.s[4].id == r.out && m.s[4].n + r.n <= ID[r.out].stack); for (int k = 0; k < 4; k++) if (r.in[k].id && m.s[k].n < r.in[k].n) ok = false; if (ok) { m.t += dt * p * mul / 2.5f; if (m.t >= 1) { m.t = 0; for (int k = 0; k < 4; k++) if (r.in[k].id) { m.s[k].n -= r.in[k].n; if (!m.s[k].n) m.s[k].id = 0; } m.s[4].id = r.out; m.s[4].n += r.n; if (near_) sfx(S_CRAFT, c, 0.3f); } } } break;
+            case ASSEMBLER: if (m.s[4].n) pushOut(m, m.s[4]); if (m.recipe && p > 0) { const Recipe& r = RC[m.recipe - 1]; bool ok = !m.s[4].n || (m.s[4].id == r.out && m.s[4].n + r.n <= ID[r.out].stack); for (int k = 0; k < 4; k++) if (r.in[k].id && (m.s[k].id != r.in[k].id || m.s[k].n < r.in[k].n)) ok = false; if (ok) { m.t += dt * p * mul / 2.5f; if (m.t >= 1) { m.t = 0; for (int k = 0; k < 4; k++) if (r.in[k].id) { m.s[k].n -= r.in[k].n; if (!m.s[k].n) m.s[k].id = 0; } m.s[4].id = r.out; m.s[4].n += r.n; if (near_) sfx(S_CRAFT, c, 0.3f); } } } break;
             case FARMER: for (int k = 0; k < 12; k++) if (m.s[k].n && (ID[m.s[k].id].kind != K_SEED || m.s[k].n > 24)) { if (pushOut(m, m.s[k])) break; } m.t += dt * p * mul; if (m.t > 1.5f) { m.t = 0; bool did = false; for (int k = -4; k <= 4 && !did; k++) for (int j = -2; j <= 1 && !did; j++) for (int q = -4; q <= 4 && !did; q++) { int x = m.x + q, y = m.y + j, z = m.z + k; u8 b = w.get(x, y, z);
                     if (b == WHEAT3 || b == POT3 || b == GCAP3) { int o = b == WHEAT3 ? I_WHEAT : b == POT3 ? I_POTATO : I_MUSHROOM; if (addTo(m.s, 12, o, 2)) continue; if (b == WHEAT3) addTo(m.s, 12, I_SEEDS, 1); w.set(x, y, z, (u8)(b - 3)); burst(V(x + 0.5f, y + 0.4f, z + 0.5f), b, 6, 1.5f); did = true; }
                     else if (b == TILLED && w.get(x, y + 1, z) == AIR) for (int s = 0; s < 12; s++) if (m.s[s].n && ID[m.s[s].id].kind == K_SEED) { plant(x, y + 1, z, ID[m.s[s].id].val); if (!--m.s[s].n) m.s[s].id = 0; did = true; break; } } } break;
@@ -148,12 +153,12 @@ struct Game {
         if (near_ && fmodf(m.t2, 0.45f) < dt) sfx(S_MACHINE, V(m.x + 0.5f, (float)clampi((int)pos.y, m.boreY, m.y), m.z + 0.5f), 0.4f);
         for (int g = 0; g < 8 && m.t >= 1; g++) { m.t -= 1; if (m.boreY < 1) { m.state = 2; break; }
             if (m.state) { m.t -= m.type == DRILL1 ? 16 : m.type == DRILL2 ? 28 : 40; int s = strataBase(m.boreY); float q = rnd(); int id = q < 0.35f ? I_COAL : q < 0.85f || s == 0 ? I_ORE + s : I_ORE + s - 1; addTo(m.s, 20, id, 1); if (rndi(10) == 0) m.state = 0; continue; }
-            bool moved = false; while (m.boreI < W * W) { int x = m.x - R + m.boreI % W, z = m.z - R + m.boreI / W, y = m.boreY; if ((unsigned)x > 255 || (unsigned)z > 255) { m.boreI++; continue; } u8 b = w.get(x, y, z); if (b == AIR || (BD[b].fl & F_MACH)) { m.boreI++; continue; } if (BD[b].fl & F_LIQ) { w.set(x, y, z, AIR); m.boreI++; continue; } if (!digOk(x, y, z, drillTier(m.type))) { m.state = 1; break; }
+            bool moved = false; while (m.boreI < W * W) { int x = m.x - R + m.boreI % W, z = m.z - R + m.boreI / W, y = m.boreY; if ((unsigned)x > 255 || (unsigned)z > 255) { m.boreI++; continue; } u8 b = w.get(x, y, z); if (b == AIR || b == LIFE || (BD[b].fl & F_MACH)) { m.boreI++; continue; } if (BD[b].fl & F_LIQ) { w.set(x, y, z, AIR); m.boreI++; continue; } if (!digOk(x, y, z, drillTier(m.type))) { m.state = 1; break; }
                 w.set(x, y, z, AIR); int d = BD[b].drop; if (d >= 128) addTo(m.s, 20, d, 1); else if (b >= STONE && b <= FLESH && rnd() < 0.05f) addTo(m.s, 20, I_ORE + strataBase(y), 1); if (near_ && rndi(4) == 0) burst(V(x + 0.5f, y + 0.8f, z + 0.5f), b, 2, 2); m.boreI++; moved = true; break; }
             if (!moved && !m.state) { m.boreI = 0; m.boreY--; m.t += 0.9f; } }
         if (m.t > 3) m.t = 3;
     }
-    void plant(int x, int y, int z, int crop) { w.set(x, y, z, (u8)crop); iv3 p = { x, y, z }; crops.push_back(p); }
+    void plant(int x, int y, int z, int crop) { w.set(x, y, z, (u8)crop); iv3 p = { x, y, z }; for (auto& c : crops) if (c.x == x && c.y == y && c.z == z) return; crops.push_back(p); }
     bool litForCrop(iv3 p) { if (w.top[p.z * 256 + p.x] < p.y) return true; for (int k = -5; k <= 5; k++) for (int j = -3; j <= 5; j++) for (int i = -5; i <= 5; i++) { u8 b = w.get(p.x + i, p.y + j, p.z + k); if (b == LAMP || b == TORCH || b == RUINLAMP) return true; } return false; }
     void updateCrops(float dt) { cropT += dt; if (cropT < 1) return; cropT -= 1; for (size_t i = 0; i < crops.size();) { iv3 p = crops[i]; u8 b = w.get(p); if (b < WHEAT0 || b > GCAP3) { crops[i] = crops.back(); crops.pop_back(); continue; } int st = (b - WHEAT0) % 4; if (st < 3 && rnd() < 1 / 38.0f && (b >= GCAP0 || litForCrop(p))) w.set(p, (u8)(b + 1)); i++; } }
 
@@ -168,11 +173,17 @@ struct Game {
     // ------------------------------------------------------------ player
     void newGame(u32 seed) {
         w.reset(); g_seed = seed; ms.clear(); mmap.clear(); el.clear(); drops.clear(); mobs.clear(); pr.clear(); parts.clear(); nums.clear(); bombs.clear(); toasts.clear(); crops.clear(); glows.clear(); boss = -1; memset(inv, 0, sizeof inv); memset(armor, 0, sizeof armor); memset(&held, 0, sizeof held); memset(ever, 0, sizeof ever);
-        hp = 100; food = 100; invuln = hurtFlash = digT = swingT = cd = stepD = bobT = bobA = airT = eatT = regenT = drownT = shake = digPot = stonePot = deadT = recoil = 0; dayT = 0.07f; ground = fly = wide = inWater = inLava = climb = hasRecall = hookOn = hasTgt = false; sel = life = bossDead = relics = deaths = days = 0; played = 0; digKey = -1; maxDepth = 0; ride = openM = -1; curStrata = -1; vel = V(0, 0, 0); hookT = 0; memset(nearSt, 0, sizeof nearSt);
+        hp = 100; food = 100; invuln = hurtFlash = digT = swingT = cd = stepD = bobT = bobA = airT = eatT = regenT = drownT = shake = digPot = stonePot = deadT = recoil = 0; dayT = 0.07f; ground = fly = wide = inWater = inLava = climb = hasRecall = hookOn = hasTgt = false; sel = life = bossDead = relics = deaths = days = 0; played = 0; digKey = -1; maxDepth = 0; ride = openM = -1; curStrata = -1; vel = V(0, 0, 0); hookT = 0; dead = false; callE = -1; lens.clear(); wires.clear(); pend.clear(); powT = spawnT = saveT = flowT = cropT = lensT = stT = spaceT = 0; memset(nearSt, 0, sizeof nearSt);
         w.computeTop(); spawn = V(128.5f, 0, 137.5f); int y = SURF + 20; while (!w.solid(128, y - 1, 137)) y--; spawn.y = (float)y; pos = spawn; recallPos = pos; yaw = 0; pitch = -0.25f; give(I_MEAT, 0); memset(ever, 0, sizeof ever); started = true; screen = SC_NONE; bannerT = 0; bannerFor("SATISFY", "Dig a hole.");
     }
     void bannerFor(const std::string& s, const std::string& t) { banner = s; banner2 = t; bannerT = 5; }
-    void respawn() { hp = (float)maxHp(); food = tmax(food, 50.0f); pos = spawn; vel = V(0, 0, 0); invuln = 2; screen = SC_NONE; ride = -1; if (boss >= 0) { mobs.clear(); boss = -1; } pr.clear(); preload(); unstick(); }
+    void respawn() { dead = false; hp = (float)maxHp(); food = tmax(food, 50.0f); pos = spawn; vel = V(0, 0, 0); invuln = 2; screen = SC_NONE; ride = -1; if (boss >= 0) { mobs.clear(); boss = -1; } pr.clear(); preload(); unstick(); int x = ifloor(pos.x), y = ifloor(pos.y), z = ifloor(pos.z); if (w.get(x, y, z) == LAVA || w.get(x, y + 1, z) == LAVA || boxHit(pos, 0.3f, 1.75f)) goHome(); }
+    // The place every world starts at, for when a bed has been buried or flooded.
+    void goHome() { pos = V(128.5f, 0, 137.5f); int y = SURF + 46; while (y > 5 && !w.solid(128, y - 1, 137)) y--; pos.y = (float)y; vel = V(0, 0, 0); spawn = pos; preload(); unstick(); }
+    // Rock can appear where you stand, when lava meets water. Step out into the nearest gap instead of being sealed in.
+    void wriggle() { if (!boxHit(pos, 0.3f, 1.75f)) return; iv3 c = ::fl(pos); vec3 best = pos; float bd = 1e9f; for (int k = -2; k <= 2; k++) for (int j = -2; j <= 3; j++) for (int i = -2; i <= 2; i++) { vec3 q = V(c.x + i + 0.5f, (float)(c.y + j), c.z + k + 0.5f); float d = len(q - pos); if (d < bd && !boxHit(q, 0.3f, 1.75f)) { bd = d; best = q; } } if (bd < 1e8f) { pos = best; vel = V(0, 0, 0); return; }
+        // nowhere to go: fresh basalt cracks off you
+        for (int y = ifloor(pos.y); y <= ifloor(pos.y + 1.75f); y++) for (int z = ifloor(pos.z - 0.3f); z <= ifloor(pos.z + 0.3f); z++) for (int x = ifloor(pos.x - 0.3f); x <= ifloor(pos.x + 0.3f); x++) if (w.get(x, y, z) == BASALT) breakBlock(x, y, z); }
     void preload() { int l = clampi(ifloor(pos.y) >> 5, 0, LAYERS - 1); for (int k = l - 1; k <= l + 1; k++) if (k >= 0 && k < LAYERS) for (int i = 0; i < 64; i++) w.ensure(k * 64 + i); }
     void teleport(vec3 p) { pos = p; vel = V(0, 0, 0); ride = -1; hookOn = false; preload(); unstick(); fade = 0; }
     void openMach(int x, int y, int z) { if (!machAt(x, y, z)) { int i = addMach(x, y, z, w.get(x, y, z), 0); if (ms[i].type == CHEST) lootInto(ms[i]); } openM = mmap[key(x, y, z)]; screen = SC_MACH; sui(S_UI); }
@@ -218,7 +229,7 @@ struct Game {
         if (digT >= digNeed) { digT = 0; digKey = -1; sfx(S_BREAK, ctr(tgt), 0.7f); breakBlock(tgt.x, tgt.y, tgt.z); if (big) { int nx = tprev.x - tgt.x, ny = tprev.y - tgt.y, nz = tprev.z - tgt.z; iv3 t = tgt; for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) { if (!i && !j) continue; int x = t.x + (nx ? 0 : i), y = t.y + (ny ? 0 : nx ? i : j), z = t.z + (nz ? 0 : j); u8 q = w.get(x, y, z); if (nx) { x = t.x; y = t.y + i; z = t.z + j; q = w.get(x, y, z); } if (nz) { x = t.x + i; y = t.y + j; z = t.z; q = w.get(x, y, z); } if (ny) { x = t.x + i; y = t.y; z = t.z + j; q = w.get(x, y, z); } if (q != AIR && !(BD[q].fl & (F_LIQ | F_MACH)) && BD[q].hard <= BD[b].hard * 1.6f && digOk(x, y, z, tier)) breakBlock(x, y, z, true, false); } } cd = 0; }
     }
     void updatePlayer(float dt) {
-        yaw += in->mdx * 0.0022f * set.sens; pitch = clampf(pitch - in->mdy * 0.0022f * set.sens, -1.55f, 1.55f); if (yaw > PI) yaw -= 2 * PI; if (yaw < -PI) yaw += 2 * PI;
+        wriggle(); yaw += in->mdx * 0.0022f * set.sens; pitch = clampf(pitch - in->mdy * 0.0022f * set.sens, -1.55f, 1.55f); if (yaw > PI) yaw -= 2 * PI; if (yaw < -PI) yaw += 2 * PI;
         for (int i = 0; i < 10; i++) if (in->pressed['0' + (i + 1) % 10]) sel = i; if (in->wheel) sel = ((sel - in->wheel) % 10 + 10) % 10; if (in->pressed['F'] && ride < 0) { if (bestPick() >= 4) { wide = !wide; toast(wide ? "Digging 3x3" : "Digging 1x1"); } else toast("3x3 digging needs a Silver Pick."); }
         u8 body = w.get(ifloor(pos.x), ifloor(pos.y + 0.6f), ifloor(pos.z)), feet = w.get(ifloor(pos.x), ifloor(pos.y + 0.1f), ifloor(pos.z)), head = w.get(ifloor(pos.x), ifloor(pos.y + 1.6f), ifloor(pos.z)); bool wasW = inWater; inWater = body == WATER || feet == WATER; inLava = body == LAVA || feet == LAVA; climb = body == LADDER || feet == LADDER; if (inWater && !wasW && vel.y < -4) { sfx(S_SPLASH, pos, 0.8f); }
         if (inLava && !relic(5)) hurtPlayer(16, pos, true); if (body == LADDER && false) climb = true; if (head == WATER) { drownT += dt; if (drownT > 14) { drownT = 13; hurtPlayer(8, pos, true); } } else drownT = tmax(0.0f, drownT - dt * 4);
@@ -230,7 +241,7 @@ struct Game {
             if (climb) { g = 0; float want = 0; if (space || (in->key['W'] && pitch > -0.5f)) want = 5.2f; else if (in->key[VK_CONTROL] || (in->key['W'] && pitch < -0.7f)) want = -6; vel.y = want; if (want == 0) vel.y = 0; } else if (inWater || inLava) { g = 7; vel.y *= 1 - tmin(1.0f, dt * 2.2f); if (space) vel.y = tmin(vel.y + 28 * dt, 3.6f); }
             else if (space && ground) { vel.y = 8.3f; ground = false; ride = -1; sfx(S_JUMP, pos, 0.18f); } else if (space && vel.y < -2.2f && relic(1)) { vel.y = approach(vel.y, -2.2f, 60 * dt); g = 0; } if (space && !ground && !climb && hasItem(I_JETPACK) && airT > 0.22f) { vel.y = tmin(vel.y + 52 * dt, 11.0f); if (rnd() < 0.7f) puff(pos + V(0, 0.6f, 0) - f * 0.3f, 0xff40a0ff, 1, 1, 0.1f, true, 10, 0.35f); glow(pos, 7, V(1, 0.5f, 0.15f)); }
             vel.y -= g * dt; if (vel.y < -58) vel.y = -58; }
-        float vy = vel.y; bool wasG = ground; vec3 op = pos; int fl = moveBox(pos, vel, 0.3f, 1.75f, dt); ground = (fl & 2) != 0; int wasRide = ride; ride = -1;
+        if (pos.y > WTOP + 40) { pos.y = WTOP + 40; vel.y = tmin(vel.y, 0.0f); } float vy = vel.y; bool wasG = ground; vec3 op = pos; int fl = moveBox(pos, vel, 0.3f, 1.75f, dt); ground = (fl & 2) != 0; int wasRide = ride; ride = -1;
         for (size_t i = 0; i < el.size(); i++) { Elev& e = el[i]; float ty = e.y + 0.2f; if (fabsf(pos.x - e.x - 0.5f) < 1.55f && fabsf(pos.z - e.z - 0.5f) < 1.55f && !fly && ((wasRide == (int)i && vel.y <= 0.1f && fabsf(pos.y - ty) < 3.5f) || (vy <= 0 && op.y >= ty - 0.35f && pos.y <= ty + 0.06f))) { vec3 q = V(pos.x, ty, pos.z); if (!boxHit(q, 0.3f, 1.75f)) { pos = q; vel.y = 0; if (!ground && wasRide != (int)i) { if (vy < -15.5f && !relic(1)) hurtPlayer((-vy - 15.5f) * 4.5f, pos, true); } ground = true; ride = (int)i; } } }
         if (ride >= 0) { Elev& e = el[ride]; if (in->pressed['R']) { e.dir = e.dir == 1 ? 0 : 1; e.v = 0; sfx(S_CLINK, pos, 0.5f, 0.7f); } if (in->pressed['F']) { e.dir = e.dir == -1 ? 0 : -1; e.v = 0; sfx(S_CLINK, pos, 0.5f, 0.7f); } if (in->pressed['X'] && !e.dir) { int left = give(I_ELEVATOR, 1); if (left) spill(eye(), I_ELEVATOR, 1); el.erase(el.begin() + ride); ride = -1; callE = -1; sui(S_PICKUP, 0.4f); } }
         else if (ground && !wasG && vy < -15.5f && !inWater && !relic(1) && !climb) { hurtPlayer((-vy - 15.5f) * 4.5f, pos, true); sfx(S_HIT, pos, 1, 0.6f); }
@@ -249,7 +260,7 @@ struct Game {
     int callE = -1; float callY = 0; std::vector<std::pair<int, vec3>> pend;
     void updateDrops(float dt) {
         for (size_t i = 0; i < drops.size();) { Drop& d = drops[i]; d.age += dt; vec3 to = pos + V(0, 0.8f, 0) - d.p; float l = len(to); if (d.age > 0.35f && l < 3.8f && hp > 0) { d.v = mixv(d.v, norm(to) * 13, tmin(1.0f, dt * 10)); d.p += d.v * dt; if (l < 0.9f) { int id = d.s.id, before = d.s.n; bool newItem = !ever[id]; int left = give(id, d.s.n); if (left < before) { sui(S_PICKUP, 0.18f, rnd(0.9f, 1.2f)); if (newItem && ID[id].kind != K_RELIC) toast(ID[id].name, 0xffd0f0ff, id); } d.s.n = (u16)left; if (!left) { drops[i] = drops.back(); drops.pop_back(); continue; } d.age = 0; } }
-            else { d.v.y -= 20 * dt; d.v.x *= 1 - tmin(1.0f, dt * 2); d.v.z *= 1 - tmin(1.0f, dt * 2); int f = moveBox(d.p, d.v, 0.12f, 0.24f, dt); if (f & 2) { d.v.x *= 0.8f; d.v.z *= 0.8f; } } if (d.age > 400 || d.p.y < 0) { drops[i] = drops.back(); drops.pop_back(); continue; } i++; }
+            else { d.v.y -= 20 * dt; d.v.x *= 1 - tmin(1.0f, dt * 2); d.v.z *= 1 - tmin(1.0f, dt * 2); int f = moveBox(d.p, d.v, 0.12f, 0.24f, dt); if (f & 2) { d.v.x *= 0.8f; d.v.z *= 0.8f; } } if ((d.age > 400 && ID[d.s.id].kind != K_RELIC) || d.p.y < 0) { drops[i] = drops.back(); drops.pop_back(); continue; } i++; }
     }
     void updateFx(float dt) {
         for (size_t i = 0; i < parts.size();) { Part& p = parts[i]; p.life -= dt; if (p.life <= 0) { parts[i] = parts.back(); parts.pop_back(); continue; } p.v.y -= p.grav * dt; vec3 n = p.p + p.v * dt; if (p.solid && w.solid(ifloor(n.x), ifloor(n.y), ifloor(n.z))) { p.v = V(p.v.x * 0.4f, -p.v.y * 0.25f, p.v.z * 0.4f); } else p.p = n; i++; }
@@ -262,9 +273,10 @@ struct Game {
     void update(float dt) {
         time += dt; w.now = time; w.stream(clampi(ifloor(pos.y) >> 5, 0, LAYERS + 3)); if (!started) return; if (screen == SC_PAUSE || screen == SC_TITLE) return; played += dt; dayT += dt / 780; if (dayT >= 1) { dayT -= 1; days++; }
         glows.clear(); stT -= dt; if (stT <= 0) { stT = 0.25f; stations(); }
-        if (screen == SC_NONE || screen == SC_WIN) updatePlayer(dt); else if (screen != SC_DEAD) { Input z = {}; Input* k = in; in = &z; updatePlayer(dt); in = k; } else deadT += dt;
+        if (screen == SC_NONE) updatePlayer(dt); else if (screen != SC_DEAD) { Input z = {}; Input* k = in; in = &z; updatePlayer(dt); in = k; } else deadT += dt;
         updateElev(dt); updateMachines(dt); updateCrops(dt); updateDrops(dt); spawnTick(dt); updateMobs(dt); updateProj(dt); updateFx(dt); flowT += dt; if (flowT > 0.07f) { flowT = 0; w.flow(700); }
         lensT -= dt; if (relic(4) && lensT <= 0) { lensT = 0.6f; lens.clear(); iv3 c = ::fl(eye()); for (int k = -11; k <= 11; k++) for (int j = -11; j <= 11; j++) for (int i = -11; i <= 11; i++) { u8 b = w.get(c.x + i, c.y + j, c.z + k); if ((b > O_COAL && b <= O_HEART) || b == LIFE || b == CHEST) { iv3 p = { c.x + i, c.y + j, c.z + k }; if (lens.size() < 160) lens.push_back(p); } } }
+        if (dead) { hp = 0; screen = SC_DEAD; hookOn = false; }
         saveT += dt; if (saveT > 90 && boss < 0 && hp > 0 && !quiet) { saveT = 0; save(); }
         if (a) { a->mood = strata(); a->boss = boss >= 0; a->vol = set.vol; a->music = set.music; a->wind = depth() < 20 ? 1.0f : 0.0f; }
     }
@@ -279,18 +291,8 @@ struct Game {
 
     // ------------------------------------------------------------ saving
     std::string savePath() const { return dir + "satisfy.sav"; }
-    bool hasSave() const { FILE* f = fopen(savePath().c_str(), "rb"); if (!f) return false; fclose(f); return true; }
+    bool hasSave() const { return GetFileAttributesA(savePath().c_str()) != INVALID_FILE_ATTRIBUTES || GetFileAttributesA(bakPath().c_str()) != INVALID_FILE_ATTRIBUTES; }
     template<class F> void fields(F io) { io(&pos, sizeof pos); io(&spawn, sizeof spawn); io(&recallPos, sizeof recallPos); io(&hasRecall, 1); io(&yaw, 4); io(&pitch, 4); io(&hp, 4); io(&food, 4); io(&dayT, 4); io(&sel, 4); io(&life, 4); io(&bossDead, 4); io(&relics, 4); io(&deaths, 4); io(&days, 4); io(&played, 8); io(inv, sizeof inv); io(armor, sizeof armor); io(ever, sizeof ever); io(&maxDepth, 4); io(&wide, 1); io(&digPot, 4); io(&stonePot, 4); io(w.top, sizeof w.top); }
-    static const u32 MAGIC = 0x53415402;
-    bool save() {
-        if (!started) return false; std::string tmp = savePath() + ".tmp"; FILE* f = fopen(tmp.c_str(), "wb"); if (!f) { toast("Could not write the save file."); return false; } auto wr = [&](const void* p, size_t n) { fwrite(p, 1, n, f); }; u32 h[2] = { MAGIC, g_seed }; wr(h, 8); fields([&](void* p, size_t n) { wr(p, n); });
-        auto vec = [&](const void* p, size_t n, size_t sz) { u32 k = (u32)n; wr(&k, 4); if (k) wr(p, n * sz); }; vec(ms.data(), ms.size(), sizeof(Mach)); vec(el.data(), el.size(), sizeof(Elev)); vec(crops.data(), crops.size(), sizeof(iv3)); std::vector<u8> pk; for (int i = 0; i < LAYERS * 64; i++) { const std::vector<u8>* v = &w.packed[i]; if (w.grid[i]) { if (!w.grid[i]->modified) continue; packRle(w.grid[i]->b, pk); v = &pk; } if (v->empty()) continue; wr(&i, 4); vec(v->data(), v->size(), 1); } int e = -1; wr(&e, 4); bool ok = !ferror(f); fclose(f);
-        if (ok) MoveFileExA(tmp.c_str(), savePath().c_str(), MOVEFILE_REPLACE_EXISTING); return ok;
-    }
-    bool load() {
-        FILE* f = fopen(savePath().c_str(), "rb"); if (!f) return false; bool ok = true; auto rd = [&](void* p, size_t n) { if (fread(p, 1, n, f) != n) ok = false; }; u32 h[2] = {}; rd(h, 8); if (h[0] != MAGIC) { fclose(f); toast("That save is from another version."); return false; } newGame(h[1]); bannerT = 0; fields([&](void* p, size_t n) { rd(p, n); });
-        auto cnt = [&]() { u32 k = 0; rd(&k, 4); if (k > 40000000) { ok = false; k = 0; } return k; }; ms.resize(cnt()); if (ms.size()) rd(ms.data(), ms.size() * sizeof(Mach)); el.resize(cnt()); if (el.size()) rd(el.data(), el.size() * sizeof(Elev)); crops.resize(cnt()); if (crops.size()) rd(crops.data(), crops.size() * sizeof(iv3));
-        for (int i = 0; i < LAYERS * 64; i++) if (w.grid[i]) { delete w.grid[i]; w.grid[i] = 0; w.loaded--; } while (ok) { int i = -1; rd(&i, 4); if (i < 0 || i >= LAYERS * 64) break; u32 n = cnt(); w.packed[i].resize(n); if (n) rd(w.packed[i].data(), n); } fclose(f); for (size_t i = 0; i < ms.size(); i++) if (ms[i].alive) mmap[key(ms[i].x, ms[i].y, ms[i].z)] = (int)i;
-        curStrata = strata(); preload(); unstick(); screen = SC_NONE; if (hp <= 0) hp = 50; return ok;
-    }
+    std::string loadMsg; std::string bakPath() const { return savePath() + ".bak"; } bool save(); bool load(); bool loadFrom(const std::string& path); void repair();
 };
+#include "save.h"
