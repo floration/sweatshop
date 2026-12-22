@@ -75,7 +75,14 @@ def _():
     for x, y, a in ((-.5, .5, 42), (-.2, .66, 16), (.12, .7, -8), (.44, .54, -36), (.6, .2, -72)): dx, dy = -math.sin(math.radians(a)), math.cos(math.radians(a)); rod((x - dx * .15, y - dy * .15, .35), (x + dx * .22, y + dy * .22, .35), .04, 'iron'); sub(At(x + dx * .24, y + dy * .24, .35) @ Rot(a, 'Z'), lambda: box(0, 0, .2, .07, 'iron', .2, 0, .01))
 @Kit('frozen')
 def _():
-    skull('pale', 0, .02, .78, turn=16, gape=10); [crystal('icy', x, y, r, h, a, z) for x, y, r, h, a, z in ((-.55, -.5, .22, .7, 24, .3), (.5, -.55, .24, .62, -20, .35), (0, -.72, .2, .4, 0, .6), (-.6, .3, .16, .5, 48, 0), (.6, .3, .17, .52, -44, 0), (.1, .72, .15, .3, -6, 0))]
+    # the ice grows out of the bone, the sockets and the mouth: root (inside the head), direction, thickness, length
+    def grow(p, d, r, l): sub(At(*p) @ Vector((0, 1, 0)).rotation_difference(Vector(d)).to_matrix().to_4x4(), lambda: crystal('icy', 0, l / 2, r, l / 2))
+    def ice():
+        skull('bone', 0, 0, 1, gape=16, bold=True)
+        for p, d, r, l in (((.08, .7, 0), (.12, 1, .1), .17, .72), ((-.26, .62, 0), (-.42, 1, .1), .14, .6), ((.4, .52, 0), (.8, 1, 0), .15, .62), ((-.45, .4, 0), (-1, .55, 0), .12, .54), ((.4, -.1, -.1), (1, -.25, 0), .13, .6),
+                           ((-.3, -.05, .35), (-.75, -.5, 1), .095, .85), ((.3, -.03, .35), (.75, .55, 1), .095, .85),      # out of the lower and the upper half of a socket, the rest stays black
+                           ((.02, -.55, .35), (.08, -1, .8), .11, .85), ((-.17, -.55, .35), (-.5, -1, .8), .08, .65), ((.19, -.55, .3), (.55, -1, .8), .085, .7)): grow(p, d, r, l)
+    sub(Matrix.Scale(.8, 4) @ Rot(8, 'Y'), ice)
 @Kit('burning')
 def _():
     [path(bend([(x, y, -.3), (x * 1.2 + .06, y + h * .5, -.3), (x * 1.05 - .08, y + h, -.3)]), r, m, .02) for x, y, h, r, m in ((-.55, -.2, .9, .2, 'flame'), (-.26, .1, .82, .24, 'flame'), (.08, .2, .78, .24, 'flame'), (.38, .1, .74, .22, 'flame'), (.6, -.2, .8, .18, 'flame'), (-.36, .2, .5, .15, 'flame2'), (0, .3, .5, .16, 'flame2'), (.34, .2, .42, .14, 'flame2'))]; skull('char', 0, -.22, .78, gape=14)
