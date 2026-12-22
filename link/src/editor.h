@@ -405,7 +405,7 @@ static void tabFrames() {
     int y = py + PH + 8, d = pick(px, y, 150, "FRAME", sf("%d", cur + 1), "The arrow keys step through them too"); if (d) choose(cur + d);
     bool flip = P.set.frameFlip > .5f; if (toggle(px + 156, y, 100, "INVERT", flip, "Light parts take the ink color and dark parts the paper color")) { P.set.frameFlip = flip; ch = true; }
     y += 18; label(px, y, "PAPER", K_HI); label(px + 134, y, "INK", K_HI); u32 a = (u32)P.set.paper, b = (u32)P.set.ink; if (rgbEdit(px, y + 12, 122, a, 1)) { P.set.paper = (float)a; ch = true; } if (rgbEdit(px + 134, y + 12, 122, b, 2)) { P.set.ink = (float)b; ch = true; }
-    y += 66; label(px, y, "Paper colors the light parts, ink the dark ones."); label(px, y + 11, "Text takes whichever stands out."); if (btn(px, y + 26, 150, "THE FIRST ONE", false, "Back to the page with the folded corner")) { choose(FRAME_PAGE); if (P.set.frameFlip > .5f) { P.set.frameFlip = 0; ch = true; } }
+    y += 66; label(px, y, "Paper colors the light parts, ink the dark ones."); label(px, y + 11, "Text takes whichever stands out."); if (btn(px, y + 26, 150, "DEFAULT FRAME", false, "Back to the frame the game comes with")) { choose(FRAME_DEFAULT); if (P.set.frameFlip > .5f) { P.set.frameFlip = 0; ch = true; } }
     if (ch) touch();
 }
 

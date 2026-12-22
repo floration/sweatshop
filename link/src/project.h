@@ -77,7 +77,7 @@ struct Actor {
 };
 
 // frames for text boxes, in the order of goochie's sheet: 4 of 48 px, 39 of 32 px, 100 of 24 px. FRAME_PAGE: the page with a folded corner
-static const int FRAME_N = 143, FRAME_AT[4] = { 0, 4, 43, FRAME_N }, FRAME_PX[3] = { 48, 32, 24 }, FRAME_PAGE = 21;
+static const int FRAME_N = 143, FRAME_AT[4] = { 0, 4, 43, FRAME_N }, FRAME_PX[3] = { 48, 32, 24 }, FRAME_PAGE = 21, FRAME_DEFAULT = 33;   // the editor counts from 1: this is its frame 34, goochie's pick
 
 // ---- settings: every number the player and the screen use ----
 struct Settings {
@@ -88,7 +88,7 @@ struct Settings {
     float knock = 3, knockTime = 10, iframes = 60, hearts = 3, ledgeWait = 20;
     float slide = 5, warpTime = 24, textSpeed = 2, talkReach = 10, animWalk = 7;
     float jumpDist = 24, jumpTime = 16, jumpHigh = 13, raftSpeed = 1, hoverTime = 60, devStart = 1;
-    float paper = 0xEDEDED, ink = 0x111111, frame = FRAME_PAGE, frameFlip = 0;
+    float paper = 0xEDEDED, ink = 0x111111, frame = FRAME_DEFAULT, frameFlip = 0;
 };
 struct SetDef { const char* key; float Settings::* p; float lo, hi, step; const char* label; };
 static const SetDef SETS[] = {

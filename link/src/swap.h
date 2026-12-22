@@ -24,7 +24,9 @@ static Lab labOf(u32 c) {   // Oklab: distances in it are close to how different
 static float labDist(const Lab& p, const Lab& q) { float l = p.l - q.l, a = p.a - q.a, b = p.b - q.b; return l * l + a * a + b * b; }
 static u32 swapAny(u32 c) {
     if (!g_swap) return c; auto f = g_swapAny.find(c); if (f != g_swapAny.end()) return f->second;
-    Lab q = labOf(c); float bd = 1e9f; u32 best = c; for (u32 m : g_masters[g_swap].c) { float d = labDist(q, labOf(m)); if (d < bd) { bd = d; best = m; } }
+    // a plain gray goes to a gray if the set has some: near black, the nearest color of all can be a dark red
+    auto gray = [](u32 v) { return (v >> 16 & 255) == (v & 255) && (v >> 8 & 255) == (v & 255); }; int grays = 0; for (u32 m : g_masters[g_swap].c) grays += gray(m); bool only = gray(c) && grays > 2;
+    Lab q = labOf(c); float bd = 1e9f; u32 best = c; for (u32 m : g_masters[g_swap].c) { if (only && !gray(m)) continue; float d = labDist(q, labOf(m)); if (d < bd) { bd = d; best = m; } }
     if (g_swapAny.size() > 60000) g_swapAny.clear(); return g_swapAny[c] = best;
 }
 static u32 swapArt(u32 c) { if (!g_swap) return c; auto f = g_swapArt.find(c); return f != g_swapArt.end() ? f->second : swapAny(c); }
