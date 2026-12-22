@@ -7,7 +7,7 @@ counts them: (101) chest nut, (102) chest nut... Forget about it, keep browsing,
 notice it says (539), go pop them all.
 
 THE SCREEN
-  Left      your squirrel: level, attributes, e-peen monument, brags
+  Left      you, in a hood: level, attributes, e-peen monument, brags
   Middle    the ground, where loot lands under a pile of name labels
   Tower     the chests, one wide, standing next to the inventory
   Right     what you wear, and a 12 x 8 bag where gear takes up real space
@@ -25,7 +25,12 @@ CONTROLS
                 Ctrl click sells. Escape puts back what you are holding.
   Gamble        gold for a random piece of gear
 
-FONT AND COLORS
+ART, FONT AND COLORS
+  All pictures, frames and buttons are from "Free Medieval Fantasy UI Pack" by
+  Kibyra (free for personal and commercial use, no redistributing the files as
+  they are). The build reads uploads\Free_Medieval_Fantasy_UI_Pack.zip, moves the
+  icons named in src\ onto the palette and embeds only those. "build.bat look"
+  draws numbered sheets in obj\look1.png to look3.png for picking others.
   The font is Optimus Princeps SemiBold (DEFAULT_FONT at the top of src\dev.js).
   F1 or the Dev button changes size, spacing and capitals while the game runs.
   Drop a .ttf, .otf or .zip on the page to try another font until you reload, or
@@ -51,4 +56,5 @@ NOTES
   first version carry over.
   Edit the files in src\, then run build.bat: it folds them into index.html,
   runs test\test.js in headless Chrome or Edge, and puts screenshots in
-  obj\shots\. Gear lives in src\gear.js.
+  obj\shots\. Trinkets live in src\data.js, gear in src\gear.js, art in
+  src\art.js.

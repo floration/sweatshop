@@ -24,31 +24,32 @@ body[data-caps="1"] { text-transform: uppercase; }
 body[data-caps="2"] { font-variant-caps: small-caps; }
 canvas, img { image-rendering: pixelated; }
 #field { image-rendering: auto; }
+/* --i-* are pictures from the UI pack, set in art.js at twice their size */
 button {
   font: inherit; text-transform: inherit; letter-spacing: inherit; color: var(--cream); cursor: pointer;
-  background: var(--raise); border: 0; padding: 6px 12px 8px;
-  box-shadow: inset 0 -4px 0 var(--low), inset 0 2px 0 #7c573c;
+  background: none; border: 6px solid var(--line); border-image: var(--i-wood) 6 fill repeat; padding: 2px 8px 4px;
+  text-shadow: 2px 2px 0 #161314;
 }
-button:hover:not(:disabled) { background: #7c573c; }
-button:active:not(:disabled) { box-shadow: inset 0 3px 0 var(--low); }
-button:disabled { color: #927870; background: #382a21; box-shadow: none; cursor: default; }
+button:hover:not(:disabled) { border-image-source: var(--i-woodhi); }
+button:active:not(:disabled) { transform: translateY(2px); }
+button:disabled { color: #927870; border-image-source: var(--i-dark); cursor: default; }
 button:focus-visible { outline: 3px solid var(--husk); outline-offset: 2px; }
-button.go { background: var(--husk); color: #161314; box-shadow: inset 0 -4px 0 #497d2d, inset 0 2px 0 #adc165; }
-button.go:hover:not(:disabled) { background: #adc165; }
-button.go:disabled { background: #324b38; color: #869764; box-shadow: none; }
+button.go { border-image-source: var(--i-pale); color: #161314; text-shadow: none; }
+button.go:hover:not(:disabled) { border-image-source: var(--i-palehi); }
+button.go:disabled { border-image-source: var(--i-dark); color: #927870; }
 
 header { display: flex; align-items: center; gap: 28px; padding: 6px 16px; flex: none; flex-wrap: wrap; }
 h1 { font-size: calc(38px * var(--k)); line-height: 42px; font-weight: 400; display: flex; align-items: center; gap: 12px; margin-right: auto; color: var(--gold); }
-h1 img { width: 42px; height: 42px; }
+h1 img { flex: none; }
 #next { width: 240px; }
 #next i { display: block; height: 6px; background: var(--grid); }
 #next b { display: block; height: 6px; width: 0; background: var(--husk); }
 #open { color: var(--dim); }
 
 main { flex: 1; min-height: 0; display: flex; }
-aside { flex: none; background: var(--panel); display: flex; flex-direction: column; min-height: 0; border: 4px solid; border-color: var(--line) #453624 #453624 var(--line); }
-#left { width: 350px; }
-#right { width: calc(var(--c) * 12 + 34px); padding: 8px 12px 12px; overflow-y: auto; scrollbar-width: none; align-items: center; user-select: none; }
+aside { flex: none; background: var(--panel); display: flex; flex-direction: column; min-height: 0; border: 14px solid var(--line); border-image: var(--i-corner) 14 repeat; }
+#left { width: 366px; }
+#right { width: calc(var(--c) * 12 + 56px); padding: 4px 10px 8px; overflow-y: auto; scrollbar-width: none; align-items: center; user-select: none; }
 
 /* the ground */
 #yard { position: relative; flex: 1; min-width: 0; overflow: hidden; background: #2b2223; user-select: none; }
@@ -56,43 +57,46 @@ aside { flex: none; background: var(--panel); display: flex; flex-direction: col
 #count { position: absolute; left: 14px; top: 8px; pointer-events: none; text-shadow: 3px 3px 0 #000000; }
 #count b { display: block; font-weight: 400; font-size: calc(64px * var(--k)); line-height: 60px; }
 #acts { position: absolute; right: calc(var(--shaft, 76px) + 12px); top: 14px; }
-#floor { position: absolute; left: 12px; right: calc(var(--shaft, 76px) + 12px); bottom: 12px; display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
+#floor { position: absolute; left: 12px; right: calc(var(--shaft, 76px) + 12px); bottom: 12px; display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; }
+#floor button { padding: 2px 3px 4px; }
 #away {
   position: absolute; left: calc(50% - var(--shaft, 76px) / 2); top: 108px; transform: translate(-50%, -16px); opacity: 0; pointer-events: none;
-  background: var(--panel); border: 2px solid var(--line); padding: 8px 16px 10px; text-align: center; transition: opacity .25s, transform .25s; width: max-content; max-width: 76%;
+  background: var(--panel) padding-box; border: 10px solid var(--line); border-image: var(--i-plank) 10 repeat; padding: 4px 12px 6px; text-align: center; transition: opacity .25s, transform .25s; width: max-content; max-width: 76%;
 }
 #away.on { opacity: 1; transform: translate(-50%, 0); }
 #toasts { position: absolute; left: 12px; bottom: 112px; display: flex; flex-direction: column; gap: 6px; pointer-events: none; }
 #toasts div { background: var(--panel); border: 2px solid var(--line); padding: 6px 12px 8px; display: flex; gap: 10px; align-items: center; animation: in .2s; max-width: 420px; }
-#toasts img { width: 30px; height: 30px; object-fit: contain; }
+#toasts img { max-width: 64px; max-height: 64px; }
 @keyframes in { from { transform: translateY(16px); opacity: 0; } }
 
 /* right: gear on top, bag below */
 #right h2 { font-weight: 400; font-size: calc(26px * var(--k)); line-height: 32px; display: flex; justify-content: space-between; width: 100%; flex: none; }
-#coins { color: var(--gold); }
-#doll { position: relative; width: calc(var(--c) * 12); height: calc(var(--c) * 6.5); margin: 6px 0 10px; flex: none; }
-.slot { position: absolute; background: var(--pit); outline: 2px solid var(--line); box-shadow: inset 0 0 0 2px #000000; display: grid; place-items: center; }
-.slot.fits { outline-color: var(--husk); }
+#coins { color: var(--gold); display: flex; align-items: center; gap: 8px; }
+#doll { position: relative; width: calc(var(--c) * 12); height: calc(var(--c) * 6.8); margin: 10px 0 18px; flex: none; }
+.slot { position: absolute; background: var(--pit); display: grid; place-items: center; }
+.slot::after { content: ''; position: absolute; inset: -5px; border: 5px solid; border-image: var(--i-plank) 10 repeat; pointer-events: none; }
+.slot.fits { box-shadow: 0 0 0 8px var(--husk); }
 .slot span { font-size: calc(15px * var(--k)); line-height: 14px; color: #927870; text-align: center; }
 .slot img, #bag img { position: absolute; pointer-events: none; }
 .slot img { left: 50%; top: 50%; transform: translate(-50%, -50%); }
 #bag {
-  position: relative; flex: none; width: calc(var(--c) * 12); height: calc(var(--c) * 8); outline: 2px solid var(--line); touch-action: none;
+  position: relative; flex: none; width: calc(var(--c) * 12); height: calc(var(--c) * 8); touch-action: none;
   background: repeating-linear-gradient(90deg, var(--grid) 0 1px, transparent 1px var(--c)), repeating-linear-gradient(0deg, var(--grid) 0 1px, transparent 1px var(--c)), var(--pit);
 }
+#bag::before { content: ''; position: absolute; inset: -10px; border: 10px solid; border-image: var(--i-stone) 10 repeat; pointer-events: none; }
 #doll { touch-action: none; }
 #bag .it { position: absolute; pointer-events: none; background: var(--rb); box-shadow: inset 0 0 0 1px var(--rc); }
-#bag .it img { left: 0; top: 0; width: 100%; height: 100%; }
+#bag .it img { left: 50%; top: 50%; transform: translate(-50%, -50%); }
 #bag .it em { position: absolute; left: 2px; top: 1px; font-size: calc(16px * var(--k)); line-height: 12px; font-style: normal; text-shadow: 1px 0 #000000, -1px 0 #000000, 0 1px #000000, 0 -1px #000000, 1px 1px #000000; }
 #ghost { position: absolute; pointer-events: none; }
-#tools { display: flex; gap: 6px; margin-top: 12px; width: 100%; flex: none; }
-#tools button { flex: 1 1 auto; padding: 6px 4px 8px; }
+#tools { display: flex; gap: 6px; margin-top: 18px; width: 100%; flex: none; }
+#tools button { flex: 1 1 auto; padding: 2px 2px 4px; }
 #hint { color: var(--dim); margin-top: 8px; width: 100%; line-height: 26px; }
 #held { position: fixed; pointer-events: none; z-index: 8; transform: translate(-50%, -50%); }
 body.arm #right { cursor: crosshair; }
 
 #tip { position: fixed; z-index: 9; pointer-events: none; display: flex; gap: 6px; align-items: flex-start; }
-#tip > div { background: #161314; border: 2px solid var(--line); padding: 8px 14px 10px; text-align: center; max-width: 340px; line-height: 26px; }
+#tip > div { background: #161314 padding-box; border: 10px solid var(--line); border-image: var(--i-stone) 10 repeat; padding: 4px 10px 6px; text-align: center; max-width: 340px; line-height: 26px; }
 #tip h3 { font-weight: 400; }
 #tip p { color: #6798bd; }
 #tip p.d { color: var(--dim); }
@@ -100,23 +104,24 @@ body.arm #right { cursor: crosshair; }
 
 /* left */
 nav { display: flex; flex: none; background: var(--shell); }
-nav button { flex: 1; font-size: calc(21px * var(--k)); background: none; box-shadow: none; color: var(--dim); padding: 8px 4px 10px; }
-nav button:hover:not(:disabled) { background: #362a30; }
-nav button[aria-selected=true] { background: var(--panel); color: var(--cream); }
+nav button { flex: 1; font-size: calc(20px * var(--k)); border-image-source: var(--i-dark); color: var(--dim); padding: 2px 0 4px; }
+nav button:active:not(:disabled) { transform: none; }
+nav button[aria-selected=true], nav button[aria-selected=true]:hover { border-image-source: var(--i-wood); color: var(--cream); }
 nav button.new::after { content: '!'; color: var(--gold); margin-left: 4px; }
 nav button:focus-visible { outline-offset: -4px; }
 .pane { flex: 1; min-height: 0; overflow-y: auto; padding: 12px; scrollbar-color: var(--line) transparent; }
 #who { display: flex; gap: 12px; align-items: center; }
-#who canvas { width: 150px; height: 184px; flex: none; background: var(--pit); outline: 2px solid var(--line); }
+#who canvas { box-sizing: content-box; width: 112px; height: 112px; flex: none; background: var(--pit) padding-box; border: 10px solid var(--line); border-image: var(--i-plank) 10 repeat; }
 #who b { font-weight: 400; font-size: calc(36px * var(--k)); line-height: 40px; }
 #title { color: var(--dim); }
 #size { color: var(--gold); }
 #xp { margin: 12px 0; color: var(--dim); }
 #xp i { display: block; height: 10px; background: var(--pit); outline: 2px solid var(--line); margin-bottom: 6px; }
 #xp u { display: block; height: 10px; background: var(--husk); }
-.attr { display: grid; grid-template-columns: 1fr auto 34px; gap: 0 10px; background: var(--pit); outline: 2px solid var(--line); padding: 5px 6px 6px 10px; margin-bottom: 8px; align-items: center; }
-.attr small { grid-column: 1 / -1; font-size: calc(18px * var(--k)); line-height: calc(2px + 16px * var(--z)); color: var(--dim); }
-.attr button { padding: 0 0 4px; height: 30px; }
+.attr { display: grid; grid-template-columns: 32px 1fr auto 34px; gap: 0 10px; background: var(--pit); outline: 2px solid var(--line); padding: 5px 6px 6px 10px; margin-bottom: 8px; align-items: center; }
+.attr img { grid-row: 1 / 3; }
+.attr small { grid-column: 2 / -1; font-size: calc(18px * var(--k)); line-height: calc(2px + 16px * var(--z)); color: var(--dim); }
+.attr button { padding: 0; height: 32px; line-height: 16px; }
 .attr b { font-weight: 400; }
 #sheet, #stats { display: grid; grid-template-columns: 1fr auto; column-gap: 10px; margin: 12px 0; }
 #sheet span, #stats span { color: var(--dim); }
@@ -134,21 +139,22 @@ nav button:focus-visible { outline-offset: -4px; }
 .piece { background: var(--pit); padding: 6px 8px 8px; flex: none; }
 .piece.ok { background: #453624; }
 .piece h3 { font-weight: 400; line-height: 24px; }
-.piece button { padding: 6px 8px 8px; }
+.piece button { padding: 0 6px 2px; }
 .piece .cost { display: flex; flex-wrap: wrap; gap: 2px 10px; margin: 4px 0 6px; }
 .piece .cost span { display: flex; align-items: center; gap: 4px; color: var(--dim); }
 .piece .cost span.ok { color: #adc165; }
-.piece .cost img { width: 28px; height: 28px; }
+.piece .cost img { width: 32px; height: 32px; }
 .piece.lock { color: #af9280; }
 
 #bragList { margin: 14px 0; }
-#bragList div { padding: 6px 0; color: #af9280; display: grid; grid-template-columns: 30px 1fr; }
+#bragList div { padding: 6px 0; color: #af9280; display: grid; grid-template-columns: 32px 1fr; column-gap: 10px; align-items: center; }
+#bragList img { grid-row: 1 / 3; }
 #bragList div small { font-size: calc(20px * var(--k)); grid-column: 2; }
 #bragList .got { color: var(--husk); }
 #bragList .got small { color: var(--dim); }
 #asleep { position: fixed; inset: 0; z-index: 10; background: #161314; display: flex; flex-direction: column; gap: 20px; align-items: center; justify-content: center; text-align: center; padding: 20px; }
 
-@media (min-width: 1700px) { #left { width: 420px; } }
+@media (min-width: 1700px) { #left { width: 440px; } }
 @media (max-width: 1080px) {
   html, body { height: auto; }
   body { overflow: auto; }
@@ -166,7 +172,7 @@ nav button:focus-visible { outline-offset: -4px; }
   background: #161314; color: #edf5f4; border: 1px solid #5b6073; font: 13px/18px system-ui, sans-serif; letter-spacing: 0; text-transform: none; font-variant-caps: normal; }
 #dev .bar { display: flex; align-items: center; gap: 10px; margin: 0 -10px; padding: 6px 10px; background: #2b2b2b; cursor: move; touch-action: none; }
 #dev .bar span { flex: 1; color: #abb0be; }
-#dev button { background: #303842; box-shadow: none; padding: 5px 9px; color: inherit; }
+#dev button { background: #303842; border: 0; border-image: none; text-shadow: none; padding: 5px 9px; color: inherit; }
 #dev button:hover:not(:disabled) { background: #4d4f75; }
 #dev button[aria-pressed=true] { background: #314780; color: #ffffff; }
 #dev .list { overflow-y: auto; flex: 0 1 auto; display: flex; flex-direction: column; gap: 2px; outline: none; scrollbar-color: #5b6073 transparent; }
@@ -202,7 +208,7 @@ nav button:focus-visible { outline-offset: -4px; }
       <button role="tab" data-tab="brags" aria-selected="false">Brags</button>
     </nav>
     <div class="pane" id="hero">
-      <div id="who"><canvas id="body" width="75" height="92" aria-label="Your squirrel"></canvas><div><b id="lvl"></b><p id="title"></p><p id="size"></p></div></div>
+      <div id="who"><canvas id="body" width="56" height="56" aria-label="You"></canvas><div><b id="lvl"></b><p id="title"></p><p id="size"></p></div></div>
       <div id="xp"><i><u></u></i><span></span></div>
       <div id="attrs"></div>
       <div id="sheet"></div>
@@ -234,7 +240,7 @@ nav button:focus-visible { outline-offset: -4px; }
     </div>
   </section>
   <aside id="right">
-    <h2><span>Inventory</span><span id="coins"></span></h2>
+    <h2><span>Inventory</span><span id="coins"><img id="coinPic" alt=""><span id="coinText"></span></span></h2>
     <div id="doll"></div>
     <div id="bag" aria-label="Bag"></div>
     <div id="tools">
@@ -459,7 +465,184 @@ const devReady = (async () => {
   return !!gameFace;
 })();
 
-// Everything you can find, build and brag about, plus the pixel art.
+// Every picture comes from Kibyra's "Free Medieval Fantasy UI Pack". An icon is named
+// 'sheet/number', counted left to right, top to bottom ("build.bat look" draws numbered sheets).
+// The build moves the pixels onto tools/palette.txt and embeds just the icons named in src/.
+const PALETTE = '#2b2223 #5b2c2d #8c3638 #bc4042 #c77158 #d1a36d #dcd483 #d3b56a #cb9551 #c27638 #986131 #6f4b2b #453624 #614e27 #7e652a #9a7d2d #ac9846 #bdb460 #cfcf79 #adc165 #8ab350 #68a53c #497d2d #2b561d #0c2e0e #164619 #215d25 #2b7530 #4e8f55 #72a979 #95c39e #7bb293 #60a288 #46917d #337569 #205856 #0d3c42 #1b4a56 #2a576a #38657e #4f8098 #659bb1 #7cb6cb #6798bd #5279af #3d5ba1 #314780 #26335e #1a1f3d #3a2a53 #5b3568 #7b407e #9e6192 #c181a6 #e4a2ba #d27fa3 #c05b8c #ae3875 #872e60 #61234a #3a1935 #672240 #952b4c #c23457 #d0627f #dd90a7 #ebbecf #edf5f4 #ced4da #abb0be #878ba3 #5b6073 #303842 #010b12 #161314 #382a21 #5a402f #7c573c #8b6d4c #99835b #a8996b #9188b4 #8476a5 #786397 #6b5188 #534071 #3b3059 #231f42 #362a30 #4b3b40 #614c4f #765d5f #927870 #af9280 #cbad91 #bf9693 #b37f94 #a76896 #8a5383 #6d3e70 #50295d #362e4c #413e60 #4d4f75 #585f89 #6b7b9b #7e97ae #91b3c0 #7ea6aa #6a9993 #578c7d #477168 #385752 #283c3d #324b38 #445d3e #576e44 #69804a #869764 #a3ad7d #c0c497 #ffffff #d4d4d4 #aaaaaa #808080 #555555 #2b2b2b #000000'.split(' ');
+const SHEET = {
+'1/15':'////////////////////////////////////////////SkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpK//9KCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCkr//0oKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkoKSv//SgpKCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLSgpK//9KCkoLCwsLCwtKSkpKSkpKSkpKSkoLCwsLCwtKCkr//0oKSgsLCwtKSgsLC0pKSkpKSgsLC0pKCwsLC0oKSv//SgpKCwsLSgoKSkpKCwsLCwsLSkpKCwtKCwsLSgpK//9KCkoLCwtKSgoKCgoBAQEBAQELCwsLSkoLCwtKCkr//0oKSgsLC0oJSkoKCgoKCgoKCgEBSkoLSgsLC0oKSv//SgpKCwsLSgkLCUpKSkpKSkpKSkoLCwtKCwsLSgpK//9KCkoLC0pKCQsJCQkJSgoKCgoLCwsLC0pKCwtKCkr//0oKSgsLSnxKSgsJCQlKCgoKCgsLC0pKfUoLC0oKSv//SgpKCwtKfHp6SkpKSkpKSkpKSkpKfX19SgsLSgpK//9KCkoLC0pKSnp6enp6fHt8fHx8fX19SkpKCwtKCkr//0oKSgsLSgsJSnx8fHx8fHx8fHxKSkoBC0oLC0oKSv//SgpKCwtKCQkJCUpKSkpKSkpKSkpKCwsLSgsLSgoA//9KCkoLC0oJCQkJSgkJCQsKCgoLCwsLCwtKCwtKCgD//0oKSgsLSgkJCQlKCQkJCwoKCgsLCwsLC0oLC0oKAP//SgpKCwtKSgkJCUoJCQkLCgoKCwsLCwtKSgsLSgoA//9KCkoLC0p8SkoJSgkJCQsLCgoLCwtKSkhKCwtKCgD//0oKSgsLSnx6ekpKSkpKSkpKSkpKSkhISEoLC0oKAP//SgpKCwsLSkp7e3t7e3t8fHxISEhISEpKCwsLSgoA//9KCkoLCwtKCkpKSkpKSkpKSkpKSkpKAUoLCwtKCgD//0oKSgsLC0oKCgoKAQoBCwsLSgtKC0oBSgsLC0oKSv//SgpKCwsLC0pKCgoBCgELCwtKC0oLSkoLCwsLSgpK//9KCkoLCwsLCwtKSkpKSkpKSkpKSkpKCwsLCwtKCkr//0oKSgsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLC0oKSv//SgpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSgpK//9KCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCkr//0pKSkpKSkpKSkpKSkpKSgAAAAAAAAAAAEpKSkpKSv///////////////////////////////////////////w==',
+'1/18':'////////////////////////////////////////////SkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpK//9KCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCkr//0oKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkoKSv//SgpKCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLSgpK//9KCkoLCwsLC0pKCwsLC0pKCwsLC0pKCwsLCwtKCkr//0oKSgsLCwtKe0oLCwtKCwtKCwsLSnpKCwsLC0oKSv//SgpKCwsLSnt9SgsLC0pKSkoLCwtKe3pKCwsLSgpK//9KCkoLC0p6e317SgsLSnp7SgsLSnt9e3pKCwtKCkr//0oKSgsLSnp9ent8SkpKentKSkpKe3t9ekoLC0oKSv//SgpKC0p6e316fHx7e0p6e0p7e3t8e316ekoLSgpK//9KCkoLSnpZe3p8fHx8Snt7Snx8fHx6fXx6SgtKCkr//0oKSgtKell7enp6enpKe3tKe3t7e3p9fHpKC0oKSv//SgpKC0p6WXt6fHx8fEp7e0p9fX19en18ekoLSgpK//9KCkoLSnp6fXt8fHx8Snt7Sn19fX17fXp6SgtKCkr//0oKSgsLSnp7fXx9SkpKe3tKSkpKfX17ekoLC0oKSv//SgpKCwtKenp9fEoLC0pKSkoLC0p9fXp6SgsLSgpK//9KCkoLCwtKe3xKCwsLSgoLSgsLC0p8e0oLCwtKCkr//0oKSgsLCwtKe0oLCwtKCgtKCwsLSntKCwsLC0oKSv//SgpKCwsLC0pKSgsLC0oKC0oLCwtKSgsLCwsLSgpK//9KCkoLCwsLCwsLCwsLSgoLSgsLCwsLCwsLCwtKCkr//0oKSgsLCwsLCwsLCwtKCgtKCwsLCwsLCwsLC0oKSv//SgpKCwsLCwsLCwsLC0oKC0oLCwsLCwsLCwsLSgpK//9KCkoLCwsLCwsLCwsLSkpKSgsLCwsLCwsLCwtKCkr//0oKSgsLCwsLCwsLCwtKCgtKCwsLCwsLCwsLC0oKSv//SgpKCwsLCwsLCwsLC0oKC0oLCwsLCwsLCwsLSgpK//9KCgpKCwsLCwsLCwsLSgoLSgsLCwsLCwsLC0oKCkr//0oKCgpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKCgoKSv//SgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoA//9KSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkr//////////////////////////////////////////////////////////////////////////////////////w==',
+'1/21':'////////////////////////////////////////////SkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpK//9KXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXUr//0pdXV1ZWVlZWVlZWVlZWVlZWVlZWVlZWVlZXV1dSv//Sl1dWVlcXFxcXFxcXFxcXFxKSkpcXFxcXFlZXV1K//9KXVlZXFxcXFxcXFxcXEpKSkp7XEpKXFxcXFlZXUr//0pdWVxcXFxcXFxcXFxKXFlKe3tKSkpcXFxcXFldSv//Sl1ZXFxcXFxcXFxcSn1KSnt7Skp8fEpKXFxcWV1K//9KXVlcXFxcXFxcXEp9Skp8e0p+fHxZSllKXFxZXUr//0pdWVxcXFxcXFxcSnxKe3tKfXx8WUp8fUpcXFldSv//Sl1ZXFxcXFxcXFxKSgB7e3pKfFlZfHxZSlxcWV1K//9KXVlcXFxcXFxcXEp8SgB6enpKWXx8WUpcSlxZXUr//0pdWVxcXFxcXFxcSnt7fEp6e3tKfX1KfUpKXFldSv//Sl1ZXFxcXFxcXEpKe3t7fEp8fHxKSn1cSlxcWV1K//9KXVlcXFxcXFxKfHtKe3t7fEp8fHxKfUpcXFxZXUr//0pdWVxcXFxKSll7enpKfHt8fUp8fHxKXFxcXFldSv//Sl1ZXFxcSnx7e0p6enpKSnx8SkpKSlxcXFxcWV1K//9KXVlcXEp7e3t7e0p7e3x+SllZSlxcXFxcXFxZXUr//0pdWVxcSkp7e3t7e0p8fHxKSkpcXFxcXFxcXFldSv//Sl1ZXFxKe0pKe3t7fEp8fEpKXFxcXFxcXFxcWV1K//9KXVlcXEp7e31Ke3t8fEpKfkpcXFxcXFxcXFxZXUr//0pdWVxcSnt7e31KfX19fn1KXFxcXFxcXFxcXFldSv//Sl1ZXFxKe3t7e35KfX59fUpcXFxcXFxcXFxcWV1K//9KXVlcXFxKe3t7fEhKfX1KXFxcXFxcXFxcXFxZXUr//0pdWVxcXFxKe3t9SEp9fUpcXFxcXFxcXFxcXFldSv//Sl1ZWVxcXFxKSn59fUpKXFxcXFxcXFxcXFxZWV1K//9KXV1ZWVxcXFxcSkpKSlxcXFxcXFxcXFxcWVldXUr//0pdXV1ZWVlZWVlZWVlZWVlZWVlZWVlZWVlZXV1dSv//Sl1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1K//9KSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSv///////////////////////////////////////////////////////////////////////////////////////w==',
+'1/24':'////////////////////////////////////////////SkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpK//9KSEhISEhISEhISEhISEhISEhISEhISEhISEhISEr//0pISkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpISv//SkhKAAAAAABKSkp+fn5+fn5+fkpKSkp+fn5+SkhK//9KSEoAAABKSn1+fUpKSkpKSkpKZQBISkp+fn5KSEr//0pISgAAAEp8fn1+SjAwMDAwMEpKfQB9AEp+fkpISv//SkhKAABKfX59fn59SkpKSkpKSn1+fQB9AEp+SkhK//9KSEoASgBKfX5+fX59AAAAAAB9fn1+fQB8Sn5KSEr//0pISkpKfABKfn1+fX59AH0AfQB9fn1KfAB8SkpISv//SkhKSn1KfUp9fn1+fX59fn0AfQB9SkpKfEpKSkhK//9KSEpZSn1KSkp9fn1+fX59fn0AfQBKSkhKSFlKSEr//0pISkp9Sn1KfQB9fn1+fX59fn0AfQBKSkhKfUpISv//SkhKAEp9SkoAfQB9fn1+fX59AH0AAEpKfkpKSkhK//9KSEp+fkp+SkgAfQB9fn1+fQB9AEgASkpKfn5KSEr//0pISn5+fkpKAEgAfQB9fn0AfQB9AFlKSn5+fkpISv//SkhKfn5+fkplAH0AfQB9AH0AfQB9Skp+fn5+SkhK//9KSEp+fn5+SkpIAH0AfQB9AH0AfUpKSn5+fn5KSEr//0pISn5+fn5KC0pKAH0AfQB9AH1KSgpKfn5+fkpISv//SkhKfn5+fkoLCQtKSkpKSkpKSgIKCkp+fn5+SkhK//9KSEp+fn5+SkpKCgoKCgoKCgoLCkpKSn5+fn5KSEr//0pISn5+fn5KfgBKSkpKSkpKSkpKSllKfn5+fkpISv//SkhKfn5+SgB9AH1KfX59AH0ASABIAFlKfn5+SkhK//9KSEp+fn5KfgB9AH1+fX59AH0ASABIfkp+fn5KSEr//0pISn5+fkpKfX59fn1+fQB9AEgASABKSn5+fkpISv//SkhKfn5+fkpKSkp+fn1+fQBISkpKSkp+fn5+SkhK//9KSEhKfn5+fn5+fkp+fkh+SEpKfn5+fn5+fkpISEr//0pISEhKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSEhISv//SkhISEhISEhISEhISEhISEhISEhISEhISEhISEhK//9KSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkr//////////////////////////////////////////////////////////////////////////////////////w==',
+'1/33':'//////////////////////////////////////////////////////////////9KSkr/////////////////////////////////////SglKCUr///////////////////////////////////9KCUoJSv////////////////////////////////9KSkpKSkpKSkr///////////////////////////9KSnx8fHx8fHx8fEr///////////////////////9KSnx8fEpKSkpKSnx8fEpK////////////////////Snx8fEpKMDAJCGVlSkp8fHxK/////////////////0p8fEpKZWVlZQgJZWVlZUpKfHxK//////////////9KfHxKSmVlZWVlCgBlZWVlZUpKfHxK/////////////0p8SkplZWVlZWVlCWVlZWVlZUpKfEr///////////9KfHxKZWVlZWVlZWUJZWVlZUpKAkp8fEr//////////0p8SkplCWVlZWVlCQllZWVKAwNKfkp8Sv//////////SnxKZWVlCWVlZWUJCWVlSgMDSkp+SnxK/////////0p8SkplZWVlZQllZWUJSkoDA0pKZX5KSnxK////////SnxKSmVlZWVlSglKSglKAwNKSmVlZUpKfEr///////9KfEoACQllZWVlSgsJSgMDSkplZWUJfkp8Sv///////0p8SkoJCUowSkp8SgkJSkowZWVlZQhlSnxK////////SnxKSmVlZWVlSEh8SkoHSjBlMGVlZWVKfEr///////9KfHxKZWVlZUhISEh8SkoJZTAwMGVlSnxKSv////////9KfEplZWVlSEhISEplZUoJMDAwMDBKfEr//////////0p8fEplZUhISEpKZWVlZUoJMDAwSnx8Sv///////////0p8SkpISEhKZWVlZWVlZUoJMDBKfEr/////////////Snx8SkpISmVlZWVlZWVlZUpZSnx8Sv//////////////Snx8SkplZWVlCQllZWVlMEp8fEr/////////////////Snx8SkpKMDAwCWVlZUpKfHxK////////////////////Snx8fEpKSkpKSkpKfHx8Sv//////////////////////SkpKfHx8fHx8fHxKSkr///////////////////////////9KSkpKSkpKSv///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////w==',
+'1/53':'////////////////////////////////////////////////////////SkpKSkpKSkpKSkpK////////////////////////SkoJCQkJCQkJCQgICAlKSv//////////////////SkoJCUpKSkpKSkpKSkpKSgkJSkr//////////////0oJCUpKCQgICAgICAgICAgISkoJCUr/////////////SglK/0pKCAZKSkpKSkpKSkpK/0oJSv////////////9KCUr//0oIBgkJCQkJCQkJSv//SglK//////////////9KCUr/SggGBgkJCQkJCQlK/0oJSv///////////////0oLCEpKCQYGCQkJCQkJCUpKCQJK/////////////////0oLCEoJCQYJCQkJCQkJSgkJSv///////////////////0pKCEoJBgYICQkJCUoJSkr//////////////////////0pKSkoJBgkJCQkJSkpK////////////////////////////SkoIBgkJSkr/////////////////////////////////SgEJCUpK////////////////////////////////////SgkLSv////////////////////////////////////9KCAlKSv///////////////////////////0pKSkpKSggICAkLSkpKSkr///////////////////9KAHx8SggICAgJCQkJSnx8fEr//////////////////0p8fHx8SggICQkJCQtKfHx8Sv//////////////////Snt8fHx8SkpKSkpKSnx8fHtK/////////////////0p8fHx8fHx8fHx8fHx8fHx8fHxK////////////////Snx9fUpKSkpKSkpKSkpKSllZfEr///////////////9KfH19SgkJCQkJCQkJCQlKWVl8Sv//////////////Snp8fX1KCQkJCQkJCQkJCUpZWXx8Sv////////////9Kenx9fUoJCQkJCQkJCQkJSllZfHxK/////////////0p6fH19SkpKSkpKSkpKSkpKWVl8fUr///////////9Kfn19fX18fHx8fHx8fHx8fHx8fHx9fkr//////////0p8fn5+fn5+fn5+fn5+fn5+fn5+fn59Sv//////////Snx8fHx8fHx8fHx8fHx8fHx8fHx8fH1K////////////SkpKSkpKSkpKSkpKSkpKSkpKSkpKSv///////////////////////////////////////////////////////////////////////////////////////////w==',
+'1/57':'/////////////////////////////////////////////////////////0pKSkpKSkpKSkr//////////////////////////0pKAgICAgICAgICAkpK//////////////////////9KAwMCAgICAgICAgICAgJK////////////////////SgMDAwkJAgICAgkJAgICAgJK/////////////////0oDAgIJCQICAgICAgIJAgICAgJK//////////////9KAwICCQkCAgICAgICAgIJAgICAgJK/////////////0oDAgMJCQICAgICCQICAgIJAgICAkoA//////////9KAwIDAwkJAgICAgICCQICAgICAgICAkr/////////SgICAgkDCQkCAgICAgIJCQICAgICAgICAkr///////9KAwICCQMJCQkCAwMDAwMJCQkJAwICAgICSv///////0oDAgICCQkJCQkJCQMJCQkJCQkJAwICAgJK////////SgMCAgICCQkJCQkJCQkJCQgICQkJAwICAkr///////9KAwICCQICCQkJCQkJCQgICAgICQkJAgICSv///////0oDAgIJCQICAgkJCQkJCAcHBwgICQkCAgJK////////SgMCAgICCQkJCQkJCQgIeHgHBwcJCQICAkr///////9KAwICAgICCQkJAwkICAZ4eHgHBwkJAgICSv///////0oDAgICAgICAwkJCQgIBnh4eAcICQkCAgJK////////SgMDAgICAgIDAwkJCQcHeHh4BwgJAgICAkr/////////SgMCAgICAgIDCQkJCQcHBwcJCQkCAgICSv////////9KAgMCAgICCQkDCQkJCQkJCQkJAgMCAkr///////////9KAwICAgICAwkJCQkJCQkJCQICAgJK/////////////0pKAwICAgMDAwMDCQkJCQkCAgICAkr//////////////0pKAwMDAwMDAwMDAwMDAgMCAkpK//////////////9KSgpKSkoDAwMDAwMDAwMDSkpKC0pK////////////SgoKSgoKCkpKSkpKSkpKSkoKCgpKCgpK//////////9KSgoKSkpKCgoKCgoKCgoKCkpKSgoKCkr/////////////SgoKCgpKSkpKSkpKSkpKCgoKCkpK////////////////SkpKSgoKCgoKCgoKCgpKSkpKSv//////////////////////SkpKSkpKSkpKSv///////////////////////////////////////////////////////////////////////////////////////////////////w==',
+'1/62':'////////////SkpKfHx8fHx8fHx8SkpK////////////////////Skp8fHx8fHwvfC98fHx8fEpK/////////////////0p8fHxnfHx8fC98L3x8fEh8fHxK//////////////9KfHx8fGd8fHx8fHx8fHx8SHx8fHxK////////////Snx8fHx8fHx8SEhISEhISEh8fHx8fHxK/////////0p8fC98fHx8SkpKSkpKSkpKSkp8fHx8L3xK//////9KSnx8fC98fEpKLy8sLCwsLy8vSkp8Ly8vfHxK/////0p8fHx8fHxKLy8vLy8vLCwsLy8tLUp8fHx8fEr/////Snx8L3x8SkovLSsrKysvLCwrLy0sL0p8fHx8Sv////9KfC8vfHxKLS0rKysrKysvLCstLywvSnxlZXxK////Snx8fHx8Si8tKystLy8tKysvKysvLSxKfHx8fHxK//9KfHx8fEpKLSsrLy8qKiorKiwtKy0vLSxKfHx8fEr//0p8fHx8SkotKywvKipDQ0MqKi0rLS8tLEp8fHx8Sv//SnxlZXxKSiwsLy8qKipDQyoqLSstLy0sSnxlZXxK//9KfHx8fEpKLC0vLC0qLCpDKisrKy0vKy1KfHx8fEr//0p8fHx8SkosLS8sLSoqLSorKystLysrLUp8fHx8Sv//Snx8fHxKSiwtLywtLCoqLSsrLS8sKy0vSnx8fHxK//9KfGVlZXxKLC0vLCwtLCosLy8vLCwtLy1KfEpKfEr//0p8fHx8fEovLC8vLCwtLCosLCwsLS8tLUp8fHx8Sv///0p8fHxKfEotLS8sLCwvLSwsLS8vLS1KfEp8fHxK////SnwvL3x8SkovLy8sLCwvLy8vLCwsSkp8fC98Skr///9KfHx8fHx8SkovLy8sLCwsLCwsLEpKfHx8L3xK//////9KfHx8fHx8SkovLy8vLy8vLy9KSnx8fHx8fEr//////0p8fHxlfHx8fEpKSkpKSkpKSnx8fHx8fHxK/////////0p8fHx8fC98fHx8fHx8fHx8LXx8ZWV8Skr//////////0p8fHx8L3x8fHx8fHx8fHxlfHx8fEpK/////////////0p8fHwvfHx8L3x8fGV8fHxlfHxKSv///////////////0pKfHx8fHwvfHx8ZXx8fHx8Sv////////////////////9KSnx8fHx8fHx8fHxKSkr/////////////////////////SkpKSkpKSkpKSv///////////////////////////////////////////////////////////////////////////////////////////////////w==',
+'2/11':'//////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////9/f39/f39/f39/f39/f/////////////////////9/f0xNTU1NTU1NTUxMTExMf3//////////////////f0xMTE1NTU1NTU1NTUxMTExMTH///////////////39MTExKSkxMTExMTExMTExKSkxMTH////////////9/TExMSnt7SkxMTExMTExMSnt7SkxMTH///////////0tMTExKfX1KTExMTExMTExKfQxKTExMf/////////9/S0xMTExKSkxMTExMTExMTExKSkxMTExLf////////39LTExMTExMTExMTExMTExMTExMTExMTEt/////////f0tMTExMSkpMTExMTExMTExMSkpMTExMS3////////9/S0xMTEp8XUpMTExMTExMTH9cXkpMTExLf////////39LTExMSnxdSkxMTExMTExMf1xcSkxMTEt/////////f0tMTExMSkpMTExMTExMTExMf39MTExMS3////////9/S0xMTExMTExMTExMTExMTExMTExMTExLf////////39LTExMTExMTExMTExMTExMTExMTExMTEt/////////f0tMTExMSkpMTExMTExMTExMSkpMTExMS3////////9/S0xMTEl8fEpMTExMTExMTEl7e0pMTExLf////////39LTExMSnx8SkxMTExMTExMf3x7SkxMTEt/////////f0tMTExMSUpMTExMTExMTExMSUlMTExMS3////////9/S0xMTExMTExMTExMTExMTExMTExMTExLf////////39LTExMTExMTExMTExMTExMTExMTExMTEt/////////f0tMTExMSUpMTExMTExMTExJSkpMTExLS3//////////f0tMTEl8e0pMTExMTExMTEp8XEpLS0t///////////9/S0sBf3xrSUxMTExMTExMSVxcSktLS3////////////9/S0sBSUlLTExMTExMTExMSklLS0t///////////////9/S0tLS0xMTExMTExMTEwMS0sMf/////////////////9/f0tLS0tLS0tLTExMS0tLf3//////////////////////f39/f39/f39/f39/f3///////////////////////////////////////////////////////w==',
+'2/12':'////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////f39/f39/f39/f39/f39/f39/f39/f39//////////39/TExNTQsLCwsLCwsLCwsLCwsLCwsLC39/////////f01LTExMTExMAQsLCwsLCwsLCwsLCwtLC3////////9KTUtMTExMTExMTExMTAsLCwsLCwsLC0sLf////////0pNS0xKf39/f39/f39/f39/f39/SkoLDAt/////////Sk1LTX//////////////////////SgsMC3////////9KTQxNf/////////////////////9KTQwLf////////0pNDE1//////////////////////0pNDAt/////////Sk0MTX//////////////////////Sk0MC3////////9KTQxNf/////////////////////9KTQwLf////////0pNDE1//////////////////////0pNDAt/////////Sk0MTX//////////////////////Sk0MC3////////9KTQxNf/////////////////////9KTQwLf////////0pNDE1//////////////////////0pNDAt/////////Sk0MTX//////////////////////Sk0MC3////////9KTQxNf/////////////////////9KTQwLf////////0pNDE1//////////////////////0pNDAt/////////Sk0MTX//////////////////////Sk0MC3////////9KTQxNf/////////////////////9KTQwLf////////0pNDE1//////////////////////0pNDE1/////////Sk0MTX//////////////////////Sk0MTX////////9KTQxNf39/f39/f39/f39/f39/f39KTQxMf////////0pNDABNTU1NTU1NTU1NTU1NTU1NTU1KDEx/////////Sk5MTExMTExMTExNTU1NTU1NTU1NTU1KTH////////9/f0xMTU1NTU1NTU1NTU1NTExMTExMTE1/f/////////9/f39/f39/f39/f39/f39/f39/f39/f3///////////////////////////////////////////////////////////////////////////////////////////w==',
+'2/13':'////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////f39/f39/f39/f39/f39/f39/f39/f39//////////397e3t7fHx8fHt7e3t7e3tde117XV1dXX1/////////f3t8fHx8fH19fHx8fHx8fHx8fHx8fHx8fX////////9Ke3xZSEhZSEhIWVlZWVlZWVl9fX19fHx9f////////0p7fFlJSX9/f39/f39/f39/f39/f398fH1/////////Snt8WX//////////////////////f318fX////////9Ke3x9f/////////////////////9/fXx9f////////0p7fH1//////////////////////0p9fXF/////////Snt8fX//////////////////////Snt9cX////////9KfH1xf/////////////////////9KfH1xf////////0p7fFlJ/////////////////////0p7fXF/////////Snt8fn//////////////////////Snx9cX////////9Ke3x+f/////////////////////9Ke31xf////////0p7W35//////////////////////0p7fXF/////////Sntbfn//////////////////////Snt8fX////////9Ke1t+f/////////////////////9Ke3x9f////////0p7W35//////////////////////0p7fH1/////////Sntbfn//////////////////////Snt8fX////////9Ke1t+f/////////////////////9Ke3x9f////////0p7W35//////////////////////0p7fFl/////////Snt8fn//////////////////////Snt8fX////////9Ke3xbSn9KSkpKSkpKSkpKSkpKSUpKe3xZf////////0p7fHx7e3t7e3t7e3t7e3t7e3t7e3t8fFl/////////Snt8fHx8fH19fX18fHx8fHx8fHx8fHx8WX////////9/SEhISEhISEhZWX1ZfX1ZWVlZWVlZWVlZf/////////9/f39/f39/f39/f39/f39/f39/f39/f3///////////////////////////////////////////////////////////////////////////////////////////w==',
+'2/14':'////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////f39/f3//////////////////////f39/f3///////398e3t7XX///////////////////398fHx8fX//////f3xcWVlbW39/f39/f39/f39/f39/fHx9fX19f/////9KfFl8W1lbSl1dXV1dXV1dXV1dXQB8fXx8fX1//////398fHxbWVtKTE1NXU1NTV1PXU1MS3xZfHxZfX//////f358WVlZWUpMTE1NTExMTExMTExLfFlZWVlZf///////f35ZWVlKSn9/f39/f39/f39/f39KWVlZWX//////////SllZfkr//////////////////0pZWVl///////////9/UExMf///////////////////SllZWX///////////39QTEx///////////////////9KWVp9f///////////SlBPTH///////////////////0paWlp///////////9KUE9Mf///////////////////SlpaWn///////////0pPTkx///////////////////9KWlpaf///////////Sk9OTH///////////////////39aXFp///////////9KUE5Mf///////////////////SlpcWn///////////0pQTkx///////////////////9KWVlZf///////////SlBOTH///////////////////39ZWVl///////////9KUE5Mf///////////////////f1lcWX///////////0pQTkx///////////////////9/XFtZf///////////SlBMTH///////////////////39ZWVl///////////9KSkpKf///////////////////f0t+fn//////////f3x8fHx/f39/f39/f39/f39/f39Le3t7fX///////398fH19fX1KWlpMTExMWkxaWlpaAHt7WVl9fX//////Snx9fHx9fUpaWkxMTFpMXExMXVoAfVldXVl9f/////9KfX18fH1ZSlpaWlpaWkxMWkxaWgB9WV1ZWX1//////399fVlZWX1Kf39/f39/f39/f39/f31ZWVlZfX//////f359fVlZf///////////////////f1lZWQwMf///////f39/f3//////////////////////f39/f3///////////////////////////////////////////////w==',
+'2/18':'//////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////9/f39/f3///////////////////////////////////39MTExKf///////////////////////////////////f0xMTEx//////////////////////////////////398Skp/f31/////////////////////////////////f3x8fHx9fX//////////////////////////////////f319fX1///////////////////////////////////9/AH5+fn///////////////////////////////////397fHx9f///////////////////////////////////f3t8fH1//////////////////////////////////0p8fHx8WVl///////////////////////////////9/fHx8fHx8WVl/////////////////////////////f3x5eXx8fHx8WVl//////////////////////////398e3l5fVlZWVl8WVl///////////////////////9/fHx7e1lZWVlZWVlbWX1//////////////////////398SH1ZWVlZWVlZWVtIfX//////////////////////f3xZfVlZWVlZWVlZfUh9Sf////////////////////9/fFl9WVlZWVlZWVl9WX1J/////////////////////398WX1ZWVlZWVlZWX1ZfUn/////////////////////f3xZfVlZWVlZWVlZfVl9Sf////////////////////9/fFl9WVlZWVlZWVl9SH1J/////////////////////399fX1ZWVlZWVlZfVl9fUn//////////////////////399fVlZWVlZWVlZfX1J/////////////////////////399WVlZWVlZWX19Sf///////////////////////////399fX19fX19fUn//////////////////////////////39/f39/f0l//////////////////////////////////////////////////////////////////////////////////////////////////////w==',
+'2/20':'////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////f3////////////////////////9/f////////////39Pf////////////////////////39Qf/////////9/T11/////////////////////////f09Qf///////f09Pf///////////f39/f///////////f09Pf/////9/T09/////////f39/fFt/f3////////9/UE9//////39PT3///////39+fUl8W0lZSn///////39dXX//////f09eXn////9/fX19SXxcSVlZWX////9/XV1df/////9/T15eXn//f319fX1JfFxJWVlZWX//f1BdXV1//////0pPXF5efn99fX19fUl8fEpZWVlZWX9MUF1dXX///////39cXFxKSX19fX19SnxbSn1ZWVlZf0pOTk5//////////38MDH99fX19fX1KfFtKfVlZWVlZSlpaf////////////39/fX19fX19fUp8W0pZWVlZWVlZf3///////////////39KSn19fX19SnxbSn19WX1ZSn9/////////////////f39KSkpKSkpKfHxJSkpKf39+fn////////////////9/f0p9fX19fX18fH19fX19fUp/f////////////////39/f39Kf0lJSXx8SkpKSkpKSll/////////////////f0pKSkpKSkpKfHxKSkpKSkpKWX////////////////9/SkpKSkpKSkp8fEpKSkpKSkpZf////////////////39KSkpKSkpKSnx8SkpKSkpKSll/////////////////f1lZSkpKSkpKfHxKSkpKSkp9WX////////////////9/WVlKSkpKSkpKSkpKSkpKSllZf////////////////39ZWUpKSkpKSkpKSkpKSkpKWVl/////////////////f1lZSkpKSkpKSkpKSkpKSkpZWX////////////////9/f1lKSv////////////9KSllZf/////////////////9/WUr///////////////9KWX////////////////////9///////////////////9//////////////////////////////////////////////////////w==',
+'2/21':'/////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////3//////////////////////////////f/////////9/UH///////////////////////////39ef////////39Qf///////////f39/f///////////f15/////////SlB/////////f39+XX1If3////////9KXn////////9/UFB/////f397e35dfUh9fX9/////f15ef////////0pQUFB/SUl7e3t7fl19SH19fX1/f39eXl5/////////SlBQUAxJfHx7e3t+XX1IfX19fX1/TE5eXn//////////SgwMDEp8fHt7e357fUh9fX19fUlMTE5/////////////fwxKfFt8fHx8fnt9SH19fX19fUlMTH////////////9KDEpbfFt8fHx+e31IfX19fX19Skx///////////////9/Skp+W3x8fH57fX59fX19fUpKSf///////////////39+flt+fn5+fnt9fkpKSkpKWn1/////////////////f35+W1t8fHx7fH19fX19fX19fX////////////////9/f0lbW3x8fHx8fX19fX19fUp/f////////////////399fUlJSUlJSXxaSX9/f0pKfX1/////////////////Sn19Sf////9JfH1J/////0p9fX////////////////9KfX1J/////0l8fUn/////Sn19f////////////////0p9fUn/////Snx9Sf////9KfX1/////////////////f319fEn///9KfH1J////SX19fX////////////////9/fX18fElJSUl8fUlJSUl9fX19f/////////////////9/fX18fHx8fHx9fX19fX19fX////////////////////9/fX19fHx8fH19fX19fX1///////////////////////9/f35+fnx8fX1Kf39/f////////////////////////////39/f39/f39//////////////////////////////////////////////////////////////////////////////////////////////////////w==',
+'2/22':'/////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////39/f39/f39/f39///////////////////////////9/fX19fX19fX19W3x/f///////////////////////f319fUlJSUlJSUlJfHx8f/////////////////////9/fXx8SU9PT09PXUl8fHx//////////////////////399fHxJcU9PT08MSXx8fH//////////////////////f1l8fHxxcU9PSkp8fHx8f///////////////////f39/fXx8fHxxT09KfHx8fHx/f3////////////////9/T39ZfHx8fEpPT398fHx8cX9Qf////////////////39PT0pKSkpKSk9PSkpKSkpKT09/////////////////Sk9PT08FBVAFT09PT09PT09PT3////////////////9/fU8FSn9/f39PT39/f39/T09+f////////////////399TwVKf39/f09Pf39Jf39PT35/////////////////Sn1aT1BQUFBQUE9PUE9PT1AAfX////////////////9KfVpKSkpKSkpPT0pKSklKSn19f////////////////0p9Wnx8fHx8Sk9PSnxbfHx8fX1/////////////////Sn1bfHx8fHxKT09KW1tZW319fX////////////////9/fX19fHx8fEpPT0pbW1tbW319f////////////////399fVt8fHx8Sk9PSltbW1tbfX1/////////////////f319fXx8fHxKT09KW1tbW1tbWX////////////////9/fX19fHx8fEpPT0pbW1tbW1tZf////////////////399fX18fHx8Sk9PSVtbW1t8fFl/////////////////f399fXx8fEpPT09PSltbfHx8f3//////////////////f39/f398Sk9PT09KfH9/f3///////////////////////////39/f39/f39//////////////////////////////////////////////////////////////////////////////////////////////////////w==',
+'2/23':'/////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////39/f39/f////////////////////////////////39/fHxcXFxcf3///////////////////////////39/fFwAAAAAAH5bfX9///////////////////////9/fX1LDE0LDAwLC0tLfX1/////////////////////f319SwxNCwsLCwsLTUtLfX1//////////////////399fUsMCwsLC0xMCwsLC0tKfX1/////////////////f31LTUsLCwtMTExMCwsLS01KfX///////////////399S01NDAsLTUpKSUlNCwtLTU1KfX//////////////f1tLTU1LCwtKe3x8fEoLC0tNTUpaf////////////39cAE1NTUsLSXx7fHx8fEoLS01NTUp9f///////////f1tLTU1NSwt/fHt8fHx8SgtLTU1NSn1///////////9KWwBNTU1LC0p8fHx8fX1KTUtNTU1KfX///////////39cAE1NTUsLSnx8fHx9fUpNS01NTUp9f///////////SlwATU1NSwtKfXx8fX19Sk1LTU1NSn1///////////9KXABNTU1LC01KfX19fUpNTQxNTQAAfX////////////9/W0pNTUsLTQtKSkpKTU1NS01NAFp//////////////39bSk1NS01NTU0MDE1NTU0MTU0AWn///////////////39bSk1LTQtNCwwMTU1NTUtNAEd/////////////////f1paSktNTU0MDAxNTU1NS0pHR3//////////////////f1paSksMTQwMDE1NS0tKR0d/////////////////////f1paSkoMDAwMTExKSn1Hf///////////////////////f39aWgAAAEpKSllZf3///////////////////////////39/WlpaWllZf3////////////////////////////////9/f39/f3///////////////////////////////////////////////////////////////////////////////////////////////////////w==',
+'2/30':'//////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////9/f39/f39/f39/f39/f39/f39/f39/f3///////////398fFtbW1tbW1tbW1tbW1tbW1tbXFxcf///////////Slx9WX1ZWX19fX19fX19fX19fX19fVx///////////9KXFlKSkpKSkpKSkpKSkpKSkpKSkp9XH///////////0pcWUpMTExMTExMTEtMTEtLS0wLSn1cf///////////SlxZSkxMTAtMTExNS0xMS0xMCwtKfVx///////////9KXH1KTExMTExMTE1LTExLTEwLTUp9XH///////////0pcfUpMTExMTExLS0tLTEtMTAtNSn1cf///////////Slx9SkxMTExMS1xcXFxMS0xMC01KfVx///////////9KXH1KTExLTABbXEpKXFxLTEwLTUp9XH///////////0pcfUpMTEtMAFtKSkpKXEtMTAtNSn1cf///////////Slx9SkxMS0xLXEpKSkpcSwtMC01KfVx///////////9KXH1KTEwMTEtcSUpKSlxLTExNTUp9XH///////////0pcfUpMTExMS0pbSkpbSktMTE1NSn1cf///////////Snx9SkxNTU1LSltJSltKS0xMSk1KfVx///////////9KfH1KTE1NTUtbf39KSltLTEp6Skp9XH///////////0p8fUpMTU1NS1tKf39KW0tKekpcSn1cf///////////Snx9SkxNTU1LW1tbW1tbS0pKXEpKfVx///////////9KfH1KTE1NTUtLS0tLS0tLTEpcSkp9XH///////////0p8fUpMTU0LS0xMTEsLC0tMSl5KSn1cf///////////Snx9SkxNSwtLTExMTAsLS0xKSktKfVx///////////9KfH1KTE0BTUtMTEwBCwtLTExLS0p9XH///////////0p8fUpMTQFNS0xMTEwLC0tMTEtLSn1cf///////////Snx9SkxNAU1LTExMTAsLS0xMS0tKfVx///////////9/fH1Kf0tLS0tLS0tLS0tLS0tLS0p9fX///////////39/f39/f39/f39/f39/f39/f39/f39/f////////////////////////////////////////////////w==',
+'2/33':'////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////f3//////f///////////////////////////////f39Nf////39/////////////////////////////f39/TU1///9/C3///////////////////////////39NCwsLC39/f0wLf////////////////////////39/TQsLCwtLCwsLC3////////////////////////9/TQsLCwsLCwsLC0l/////////////////////////fwsLC39/CwsLf39KSX9//////////////////39//38LCwt/fwsLC0oLC0pMTEx///////////////9/TEx/CwsLCwsLCwsLCwsLC0pMTEx//////////////39MSgsLCwsLCwsLCwsAAAsLC0p/f3//////////////f0xMCwsLf39/CwsLCwx/SwsLSn//f/////////////9/TExMSn9/TAsLCwtKf0sLCwtKDH///////////////39MSn9JTExMC0l/SX9/CwsLC0oMS////////////////39/f0xMTH9Jf0lMTEoLCwsLSgxLf////////////////39MTH9/////TExMSgsLCwtKf0t/////////////////f39//////39MTEoLCwsLSkr/f3////////////////////////9/TExKSgsLCwtKf/9/////////////////////////f0xMTEoLCwsLSkp/f////////////////////////39MTEx/CwsLC0pMf/9///////////////////////9/TExMSQsLCwtMSkx//////////////////////////39MTH8LCwsLCwtKTH////////////////////////9/TExMTAsLCwtKSkxKTH///////////////////////39MTExMCwsLSkpMTEpMTH//////////////////////f0xMTExKSkpKTExMTExMf/////////////////////9/TExMf0xMTExMTExMTEx//////////////////////39/f39/f39/f39/f39/f3///////////////////////////////////////////////////////////////////////////////////////////////w==',
+'2/34':'//////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////9/f///////////////////////////////////////f31///9/f39//////////////////////////////399fX9/f3x8fH///////////////////////////39/e39/fHx8fElJf////////////////////////39/e3t8fHx8fHx8Sf////////////////////////9/fHx8fHx8fHx8SX9J////////////////////////f3x8fElJfHx8fX99fX1//////////////////39/f398fHxJSXx8fHx9fH19fX////////////////9/fX19fX19fHx8fHx9fX18fX19f////////////////399fX19fHx8fHx8fHx9fXx9fX1/////////////////f319fX9JSUl/fHx9fX99fHx9fX//////////////////f31/SUl9fX19fX1JfX18fH19f///////////////////f0lKfX19SUlJSX19fXx8fX19f///////////////////f319fX///0l9fX18fHx9fX1///////////////////9/f39///9JfX19fHx8fH19fX//////////////////////////SX19fXx8fHx8fX1//////////////////////////0lbW318fHx8fFlZf/////////////////////////9/W1t9fXx8fHxZWX//////////////////////////f1tbWX18fHx8cVlZf/////////////////////////9/W1lZWVt8fFlZWVl/////////////////////////f1tbWVtbfHxZW1lZWX////////////////////////9/W1lbW1t8SVtZWVlKf3///////////////////////39bWVtbSUlJSX59fX19fX//////////////////////f0hZWVl9fX19fX5+fX19f/////////////////////9/fX19fX19fX19fX19fX1//////////////////////39/f39/f39/f39/f39/f3///////////////////////////////////////////////////////////////////////////////////////////////w==',
+'2/38':'//////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////9/f3///39/////////////////////////////////f319f39/cVl///////////////////////////////9/fX19Sn9ZWX///////////////////////////////39/fX19fX9///9/f3///////////////////////////399fX19fX9/f397f/////////////////////////9/f0p9fX19fX19e3t/////////////////////////fwxMf0p9fX19fX17e3///////////////////////39MTEx/f0p9fX19fXt7f/////////////////////9/TExMTH//Sn19fX17e3//////////////////////f0xMTEx///9KfX19fXt7f////////////////////39MTAxMf////0p9fX17e3////////////////////9/TEwMDH////9/fX19e3t/////////////////////f0xMDAx/////f319fXt7f////////////////////39MTAwMf/////9/fX19f3////////////////////9/TEwMDH///////39/f3//////////////////////fwsLTAx//////////////////////////////////38LCwsMf/////////////////////////////////9/CwtLS3///////////////////////////////////38LS0t/////////////////////////////////////f0tLf/////////////////////////////////////9/f3///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////w==',
+'2/45':'/////////////////////////////////////////////////////////////////////////////////////////////////////////39///////////////////////////////////////9/e3t//////////////////////////////////////397fX1///////////////////////////////////9/f319f3//////////////////////////////////f39KSkpKf3///////////////////////////////39/fHx8fHx8fH9//////////////////////////39/fHFxcXFxcXFxfHx/f/////////////////////9/fXx9fHx8fHx8fHxxcXx8f///////////////////f319fXx8fHx8fHx8fHx8fX19f/////////////////9/fX18fHx8fHx8fHx8fH59fX1/////////////////f319fHx8fHx8fHx8fAICSnx9fX1///////////////9/fX18fHx8fHx8fAICAgB8fHx9fX//////////////f319fHx8fHx8fHwCAgICAHx8fH19fX////////////9KfX18fHx8fHx8SgICAkp8fHx8fH19f////////////0p9fXx8fHx8fEoMegICSnx8fHx8fX1/////////////Sn19fHx8fHx8SkNDAkp8fHx8fH19fX////////////9/fX18fHx8fEpDe3tKfHx8fHx8fX19f////////////399fXx8fHxKeUNKSnx8fHx8fHxZfX1/////////////f319fHx8Sl1KSnx8fHx8fHx8fVlZf///////////////Snx9fEpKSn18fHx8fHx8fHx9WVl///////////////9/fH18fUp8fHx8fHx8fHx8fH1Zf/////////////////9KfX18fHx8fHx8fHx8fHx9WVl//////////////////399fX18fHx8fHx8fHx8fX19f////////////////////399fX18fHx8fHx8fX19fX///////////////////////39/fX19fX19fX19fX9///////////////////////////9/f319fX19fX1/////////////////////////////////f39/f39/f////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////w==',
+'2/59':'//////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////9/f39/f39/f39/f39/f39/f39/f39/////////////fwsLCwsLCwsLC01NTU1NTU1NTU1NCwt///////////9/CwwMDAwMDAwMDAwMDExMTExMTExMTH///////////38LCwsLCwsLCwsLCwsLCwsLCwsLCwtMf///////////fwwMTExMTExMTExMTExMTEwMDAwMDAx///////////9/TU1NTU1NTQsLCwtNTU1NTU1NTU1NTX///////////39NTU1NTU0LCwsLCwsLTU1NTU1NTU1Nf///////////f0tMTExMTAsLCwsLCwsLTUsMTExMTEx///////////9/CwsLCwsLCwsLCwsLCwsLCwsLCwsLC3///////////38MSwxLS0tLS0tLS0tLS0tLDAwMDAwMf///////////fwtMC0xMTAsLC0wLCwsLC0tMTExMTEx///////////9/CwsLC0xMCwsLCwsLCwsLS0xMTExMTH///////////38MDAwMDAwMDAwMDAwMDEsMS0tLS0tLf///////////f0xNTU1NTU1NTU1NTU1NTU1NTU1NTUx///////////9/SkxMTExMTExMTExMTE1NTU1NTU1NTX///////////38LCwsLCwtMTExMTExMTExMTEwLC0xNf///////////f0tLS0tLS0tLS0sMDAwMTExMTExMTEx///////////9/TE1NTQxNTU1NTQsLCwsLCwsLCwsLDH///////////39MTExMDAxMTExMTEwMTExMTExMTExMf///////////f0xMTAsLCwsLCwsLCwsLCwsLCwsLCwt///////////9/S0tLS0tLDAwMDAwMTExMTExMTExMTH///////////39NTU1NTU1NTU1NTU1NTU1NTU1NTU1Nf///////////f0xMTExMTExMTExMTExMTExMTExMAQF///////////9/TExMTExMTExMTExMTExMTExMTExMTH////////////9/f39/f39/f39/f39/f39/f39/f39//////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////w==',
+'2/60':'/////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////39/f39/f39/f39/SUl/f39/f39/f39/f/////////9/TQUFBQUFBQUFBQUFBQUFBQUFTQUFBU9Pf////////38FBQUFBQUFBQUFBQUFBQUFBQULBQVPT09/////////fwVPT09PT09PT09PT09PTgUFBQsFBU9PT3////////9/BQUFBQUFBQUFBQUFBQUFBQUFCwUFT09Pf////////39OTk5ODg4ODg4OCwsLCwsLCwsLBQVPT09/////////f04FBQUFBQUFBQUFBQUFBQUFBQsFBU9PT3////////9/TgUFBU8FT09PT09PT05OCgUFTQUFT09Pf////////39OBQUFBQUFBQUFBQUFBQUFBQVNBQVPT09/////////fwoFBQUFBQUFBQUFBQUFBQUFBU0FBU9PT3////////9KTgoKCk5OTk5OTk5OTk5OTk5NTQUFTwVPf////////38KBQUFBQUFBQUFBQUFBQVOTk5NBQVPBU9/////////Sk5OTgoKCgoKBQUFBQUFBQUFBU0FBU8FT3////////9/TgUFBQUFBQUKCgpPTgUFBQUFTQUFTwVPf////////0pOTk4FBQUFBQUFBQUFBQUFBQVNBQVPBU9/////////f05OTk5OTk5NTU0ODg4ODg4ODU0FBU8FT3////////9/TgUFBQUFBQUFBQUFBQUFBQUFTQUFTwVPf////////39OBQUFBU8KT08KCgoKCgoKBQVNBQVPT09/////////f04FBQUFBQUFBQUFBQUFBQUFBU0FBU9PT3////////9/TgUFBQUFBQUFBQUFBQUFBQUFTQUFT09Pf////////39OTU1NTU1NTU1NTU1NTU1NTU1NBQVPT09/////////f04FBQUFBQUFBQUFBQUFBQUFBU4FT09PT3////////9/TgpOTk5OTk5OTk5OTk5OTk5PT09PT09Pf////////39OTk5OTk5OTk5OTk5OTk5OTk9PT09PT09//////////39/f39/f39/f39/f39/f39/f39/f39/f////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////w==',
+'2/61':'/////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////39/f39/f39/f39/f39/f39/f39/f39/f///////////fwxMTExLTExLTEtLTEx/S38LSwtLS0t///////////9/TExLTEtMTEtMTEtMTEsLSwtLC0tLS3///////////39MS0tMS0xMS0xMS0xMDAsMC0sLC0tMf///////////f0xLTEtLTExLTExLTEwMCwwLDAsLS0x///////////9/TEtMS0tMTEtMTEtMTAwLDAsMCwtLTH///////////39MS0xLS0xMS0xMS0xMDAsMCwwLCwxMf///////////f0xLTEtLTExLTExLTEwMCwxNDAsLDAt///////////9/TEtMS0tMTEtMTAxMTAwLDE0MCwsMC3///////////39MS0wMTExMS0xMDAtMDAtMTQwLCwwLf///////////f0xLTAxMTExLTEwMC0wMC0xNDAsLDAt///////////9/TEtMDExMTEsLTAwLCwwLTE0MCwsMC3///////////39MDE0MTExMSwtMDAtNDAtMTQwLCwwLf///////////f0wMTQxMTExLCwsMC00MC0xNDAsLDAt///////////9/TEtNDEwLTEsLCwwLTQwLTE0MCwsMC3///////////39MDE0MTExMSwsLDAtNDAtMCwwLCwwLf///////////f0wMCwxMTExLCwsMC00MCwwLDAsLDAt///////////9/TEsLDEwLTEsLTQwLTQwLDAsMCwsMC3///////////39MSwsMCwsLS0xNDAtNDAsMCwwLCwsLf///////////f0xLCwwLCwtMTAwMC00MCwwLDAsLCwt///////////9/TEsLDAtMCwsLTEwLTQwLDAsMCwsLC3///////////39MSwsMCwsLCwtMTAtNDAsMCwwLCwsLf///////////f0xLCwsLCwtLC0xMC00MCwwLDAsLCwt///////////9/TExMC0xMC0sLCwxNTQwLDAsMCwtLS3///////////39/f39/f39/f39/f39/f39/f39/f39/f////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////w==',
+'3/1':'//////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////9/f39JSUlJ/////39/f39/SUn/////////////////fwcGBgYHBwdJ//9/BwdeBwcHCH///////////////38HBwEBAQEBBwdJfwcHAQEBAQEICH////////////9/BwcBAwMDAwMBBwcHBwEDAwMDAwEICEn/////////fwcHAQMDBAQDAwMBBwcBAwMDAwMDAwEICEn///////9/BwEDAwQEBAQDAwMBAQMDAwMDAwMDAwEIf////////38HPgMDBAQEAwMDAwMDAwMDAwMDAwMDAQh/////////fwc+AwMEBAMDAwMDAwMDAwMDAwMDAwMBCH////////9/Bz4DAwMDAwMDAwMDAwMDAwMDAwMDAz4If////////38HPgMDAwMDAwMDAwMDAwMDAwMDAwM+AQd/////////fwcHPgMDAwMDAwMDAwMDAwMDAwMDAz4HB0n///////9/AQc+PgMDAwMDAwMDAwMDAwMDAwM+AQd/f/////////9/Bwc+PgMDAwMDAwMDAwMDAwMDPj4IB3////////////9/BwcBPgMDAwMDAwMDAwMDAz4+CAdJ//////////////9/Bwc+PgMDAwMDAwMDAwM+AQgIf/////////////////9/Bwg+PgMDAwMDAwMDPj4IB3////////////////////9/CAc+PgMDAwMDAz4+CAd///////////////////////9/Bwg+PgMDAwM+PggHf/////////////////////////9/Bwc+PgMDPj4HB3////////////////////////////9/CAg+Pj4+CAdJ//////////////////////////////9/CAg+PggHf/////////////////////////////////9/CAgIB3////////////////////////////////////9/CAd///////////////////////////////////////9Jf////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////w==',
+'3/10':'/////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////0lJSUn//////////////////////////////////39/Q0NDSf////////////////////////////////9/enp6Q0ZJ////////////////////////////////f3pEREMoRkn//////////////////////////////0l6RERDRyhJ//////////////////////////////9/ekR7Q30oKH//////////////////////////////f3p7e0N9KCh//////////////////////////////39ERHtDfSgof/////////////////////////////9/ent7Q30oKEn//////////////////////39/////f0REe0NmKCh///////////////////////9/TU1//39ERHtDZigof////////////////////////39NTQRJREREQ2ZGKH///////////////////////////39NBH96RENmRkZ//////////////////////////////39NTUlDMHxGf////////////////////////////////39NBH8wfH////////////////////////////////9/AUpNTUp/////////////////////////////////fwEBAX8BAQF//////////////////////////////38BAQEBSUkBAQFJ//////////////////////////9/AQEBAUn//38BAX////////////////////////9/fwEBAQF//////39/////////////////////////SUREAQEBf/////////////////////////////////9Ja2trf0n//////////////////////////////////0lGKEVJ/////////////////////////////////////0lJSX///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////w==',
+'3/11':'////////////////////////////////////////////////////////////////////////////////////////f39J/////////////////////////////39J//////9/Cgp//////////////////////////0lJe0n//////39NCn9//////////////////////39/e3t7Sf//////fwFNCgp/f39/f39/f3////////9/eXlqakn///////9/fwEBBAoKCgoKCgoKBElJ//////9/ampqf/////////9JSUkBAQEBAQEBAU1NBAR/////fwFZKEn///////////9JSUlJSUlJSUlJSU1NTUZ//39NAX9Gf/////////////9/////////////SVpafUZJTQFJ/39///////////////9/////////////SUd9SU1Nf/////////////////////9/////////////SUlNTUlJ//////////////////////9///////////9/TU0wR0d///////////////////////9J////////f01NfzBHR1l///////////////////////9J/////39NTX//f2ZZTQpJ//////////////////////9J//9/TU1/////SVkKCkn///////////////////////9Jf00Bf///////SQEKCkn//////////////////////0lNTUn///////9JTU0KSf////////////////////9/TU1///////////9JAQp/////////////////////f01Nf/9//////////38BCn///////////////////39NAUn///9/////////fwEKf///////////////f39/TU1///////9///////9/AQp//////////////39NTU1Nf/////////9//////38BCn////////////9/TU0BAUn///////////9/////fwEKf///////////f01NAQFNf/////////////9///9/AQpJ//////////9/f0lNTU1J//////////////9//38BCkn/////////////SQFNSf////////////////9/f00KSUn///////////9/AUn///////////////////9JAU0ESX////////////9///////////////////////9JAQQKCkn///////////////////////////////////9JAQEKSf///////////////////////////////////39JSX9J/////////////////////////////////////////////w==',
+'3/12':'/////////////////////////////////////////////////////////////////////////////////////////////////////////0l///////////////////////////////////////9/Q2p///////////////////////////////////9/SUNDamtJSf//////////////////////////f0lJSXp6ellZRkVFSUl/f/////////////////9/SUlDQ0RERUUBCgEBfChFRUVFSUlJ////////////SUNDQ0VqagEBAQoKAQEBAQEoKChFRWpJ//////////9JekcBAQEBCgoBQ0NFRQFNTVkBWVlaRkn//////////0l6fU0KCgoKCgoBemoBTU1NTU1NTVpGSf//////////SXtaTQoKCgoKCk16agFNTU1NTU1NWkZJ//////////9Je30ECgoKCgoKAXpqAU1NTU1NTU1aRkn//////////0l7fQQKTQoKCgoBemoBTU1NTU1NTVpGSf//////////SXt9BAp6TU1NTQF6agFNTU1Ne01NWkZJ//////////9Je1oECnpDenp6Q3pqe3t7e3trTU1aRkn//////////0l7ewEKe3tFRUVFa2pqampqampNWUZGSf///////////0l7AQp7AQEBAQF6agEBAQEBak1ZRkn/////////////SXsBCgEKBAoEAXpqAU1NTU0BTVlGSf////////////9JewEECgoKCgoBemoBTU1NTU1NWUZJ/////////////0lrRQEECgoKCk16agFNTU1NTQF8Rkn//////////////0lFAQoKCgoKTXpqAU1NTU1NAUZJ////////////////f0VFAQoKCgpNemoBTU1NTQFGRkn/////////////////SWsBCgoKCk16agFNTU1NAUZJ//////////////////9/amoBCgoKTXpqAU1NTQF8R3////////////////////9JamoBCgp6empqTU0BfHx///////////////////////9/amoBTXp6amoBAXx8f/////////////////////////9JakUBAXpqAQF8fEn///////////////////////////9/fGpqAQF8fHxJ//////////////////////////////9/f0Z8fHx/f///////////////////////////////////SUZqf///////////////////////////////////////SUn//////////////////////////////////////////////////////////////w==',
+'3/13':'////////////////////////////////////////////////////////////////////////////////////////////////////////f39JSf////////////////////////////////////9JekZJ////////////////////////////////f39/fyh6an1JSX9//////////////////////////0lGfHt7KENqfWpqakdJ//////////////////////9Jant7e3soQ2p9ampqakd/////////////////////fyh7e0NDeyhDan1qampqan1///////////////////9/KHt7Q0N7KENqfWpqampqfUn//////////////////38oe3t7e3soQ2p9ampqamp9f/////////////////9JfUZ7e3t7eyhDan1qampqan1mSf///////////////0lsKCh7e3soKENqfX1qamp9fUdJ////////////////fyh7eygoKCh6empqfX19fUVFKEn///////////////9/KChrQ0N6Q3pqampqakVFRWYoSf///////////////0koRElGRntrRUVqampqampJRShJ////////////////SShESUlJSUlGRkZGSUlJSUlFKEn///////////////9JKENHSUlJSUlJSUlJSUlJSUMoSf///////////////0koKENDSUlJSUlJSUlJSUNDRyhJ////////////////SSgoRWt6RHpJSUlJREREampHKEn///////////////9/fShFZntmeyhJSWpEMEUwakd9Sf////////////////9JKEVme2Z7KElJakQwajBqR3///////////////////0koRUZ7ZnsoSUlqRDBFRmpHSf//////////////////fzBFMHtmeyhJSWpEMEUwaklJ/////////////////39HSUdqe2Z7KElJakQwRUZ9SUd///////////////9JR31qMDBqansoSUlqRGpqMDBHR0d//////////////38oRmtFMDAweyhJSWpEMDAwR0dHR0n//////////////39Ge3trfTAwMH19MDAwZmpqakdJ/////////////////39Je2trRkZHfX19fX0oampJSf////////////////////9Ja2t7e0dHfX19fSgoSf////////////////////////9JSWpDQ3tFRUVFSX//////////////////////////////SUl/f39/f3///////////////////////////////////////////////////////////w==',
+'3/14':'//////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////9/f3//////////////////////////////////////SWpqRkn/////////////////////////////f39/f39Je3tGMH9//////////////////////////39GRkZJR0NJRihJamp///////////////////////9Ja3t7SUlDRHtJSUNqan//////////////////////SShrRklKRWpqRUlDSWpKSX////////////////////9JKChqSUpJakVJQ3pESkprRn///////////////////0koKElqRWtJSXtERWswSXtGSUn/////////////////fyhJRkZERERHSWtqSWpDSUZJSf////////////////9/MEZGRERERERGSUpGenpFSigoSf///////////////38wRkRERERERGpGSUVrRUVKKChJ////////////////f0lqakRERERqampHSUV9SXtKKEn//////////////0lJRklEREREampqampHSUpERChJSf///////////39JKEdGaklERGpqampqamp9SUZGKEn///////////9/KChGekl7Rklqampqampqan1JR0d///////////9/f0ZGekR6eklGRklqampqamp9fX1/Sf///////////39ER0RERER6ejBGRklqampHR319fUn/////////////fyhER0RERERqamZGRklHR0dHR0lJ//////////////9/ZkRHREREampqamZGRjAwZmZJ//////////////////9JRERHRGpqampqajAwfX1Jf/////////////////////9JRUN9ampqampqfUdmf////////////////////////0lFRkV9ampqan19R0n//////////////////////////0lGRWp9fWpqfX1HSf///////////////////////////38wampqfX19RUn//////////////////////////////39JRmpFfX1mf/////////////////////////////////9JSWZGRn//////////////////////////////////////SUl//////////////////////////////////////////////////////////////////w==',
+'3/15':'/////////////////////////////////////////////////////////////////////////////////////////////////////////////////3////////////////////////////////////////9/Rn//////////////////////////////////SUlJ/39JSUn/SUlJ//////////////////////////9JRkZJakZGRklGRkn//////////////////////////0lGSUVDREZGRklGSf//////////////////////////SUlqRUN7RmpGakn///////////////////////////9/KGpqampqampqfX//////////////////////////SUooamowQzBqamp9MH///////////////////////39GSkdqaklDMGpqRn1JKEn//////////////////////0lKR31qakowRmp9fUlJ/////////////////////////0lmfX1qampqfX1JSf////////////////////////9JSUl9fX1HfX19SShJ/////////////////////////39FfUlJfX19fUkoKEn///////////////////////9/akV9fUlJSUlJSUlJSf//////////////////////f2pqR0d///9JKEn//////////////////////////39qan1HSf////9///////////////////////////9/AWpGR3//////////////////////////////////f00BWTB//////////////////////////////////39NTQEBf/////////////////////////////////9/TU0BAUn/////////////////////////////////f01NAQFJ/////////////////////////////////39NAQEBSf////////////////////////////////9/TU0BAUn///////////////////////////////9JSU1NAQF/////////////////////////////////f0V7SQEBSf////////////////////////////////9/e3tGSUn//////////////////////////////////39GRUdHSf//////////////////////////////////f0l9R0n/////////////////////////////////////SX9/f////////////////////////////////////////////////////////////////////////////w==',
+'3/16':'/////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////0lJSf///////////////////////////////////39/RERJ/////////////////////////////////39JekREfH///////////////////////////////39Jenp7RH19Sf////////////////////////////9/enp7e0R9Rkn/////////////////////////////f0N7e2tEfUdGf/////////////////////////////9/Q3trQ0dHKEn//////////////////////////////0lra0N9R0cof///////////////////////////////SUVDfUdHan///////////////////////////////0l9Q31HR0dqf/////////////////////////////9JRkR9R0dHR3//////////////////////////////f2pGfUdJSUl///////////////////////////////9/akZ9Sf//////////////////////////////////fwFNSUn//////////////////////////////////38BTX////////////////////////////////////9/AU1/////////////////////////////////////f01Nf////////////////////////////////////39NTX////////////////////////////////////9/TU1/////////////////////////////////////f01Nf////////////////////////////////////39NTX////////////////////////////////////9/TU1/////////////////////////////////////f01Nf////////////////////////////////////39NTX////////////////////////////////////9/TU1/////////////////////////////////////f00Kf////////////////////////////////////39NTX//////////////////////////////////////f01///////////////////////////////////////9/f////////////////////////////////////////////////////////////////////////////////w==',
+'3/19':'/////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////39/f39/f/////////////////////////////////9/BAgICAhNSf///////////////////////////////38ECAgICk1J////////////////////////////////fwQECgpNTUn//////////////////////////////398AQQEBE1Kan//////////////////////////////f2xZAU0BAVpqSf////////////////////////////9/bENDeXl5bGxJ/////////////////////////////398ICAgICAgfEn//////////////////////////////38gMDAwMCBJ////////////////////////////////f3xvZmZmIEn///////////////////////////////9/fEN8fGwgSf////////////////////////////9/SXx8eWxsbCAgSX//////////////////////////f31sfHl5bGxsbCAgb3///////////////////////39vbGx5eXlsbGxsbGxvb0n/////////////////////SW8UeXl5eWwUFBQUXV1vSf///////////////////0lvQ295eW9vFRUVFSAgb0NvSf//////////////////SXwVFXlvFRUVFRUVFRUVbyBJ//////////////////9JfBUVQxQUFBQUFBQUFBUVfEn//////////////////0l8FRUUFRUVFRUVFRUVFX18Sf//////////////////SXwVFRQVFX19fX19FRQVfXxJ//////////////////9JfBUVFBQVfX19fX0VFBUVfH///////////////////0l8IBUVFBV9fX19fRQVFSB8f////////////////////0l8FRUVFX19fX0UFRUVIH//////////////////////SX0UFX0VfRV9fX19fRRvf///////////////////////SX18ICAgICAgICAUb3//////////////////////////f31vICAgICBvb29/////////////////////////////SUlJSUlJSUl/f////////////////////////////////////////////////////////////////////////////////////////////////////w==',
+'3/2':'//////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////9/f39/f3////////9/f39JSX//////////////////fwMDAwMDPkn/////fz4DAwMDA3///////////////38DAwMDAwMDPkn//38+AwMDAwMDA3////////////9/PgMDBAQDAwMDAUlJfwMDAwMDAwMDPn//////////fz4DAwMEBAQDAwMDSUkDAwMDAwMDAwMDPkn///////9/PgMDBAQEAwMDAwNJSQMDAwMDAwMDAwM+Sf///////0k+AwMEBAMDAwMDPklJSQMDAwMDAwMDAz5J////////ST4DAwMDAwMDAwM+PklJSQMDAwMDAwMDPkn///////9JPgMDAwMDAwMDAwM+A0lJSgMDAwMDAwM+f////////0k+AwMDAwMDAwMDAwMDSUkDAwMDAwMDAz5J////////ST4+AwMDAwMDAwMDA0lJAwMDAwMDAwM+Pn//////////fz4+AwMDAwMDAwNJSQMDAwMDAwMDAz5/////////////fz4+AwMDAwMDAUkDAwMDAwMDAwM+Sf//////////////ST4+AwMDAwMBAQMDAwMDAwM+Pkn/////////////////fz4+AwMDAwMBPj4DAwMDPj5J////////////////////fz4+AwMDAwMBAQMDAwM+f///////////////////////ST4+AwMDAwEDAwMDPkn/////////////////////////ST4+AwNJPgMDPj5J////////////////////////////fz4+A38DAz4+f///////////////////////////////fz4DfwM+Pn//////////////////////////////////fz5JPj5J////////////////////////////////////SUoCSf//////////////////////////////////////f3///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////w==',
+'3/20':'////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////f39/f39/f0lJf39/f39/f39/SX9//////////////38BAQEBBAQETQQETU1NTU1NAQcHB0n///////////9/AQEBAQQKTU1NTU1NTU1NTU1NTQcHSf///////////38BAQEBTU1NTU1NTU1NTU0KTQpNTQcBSf//////////fwEHBwFNCgcHTU1NTQdNBwdNBwoKCgFJ//////////9JB01NAU0KB00HB01NB00HTQcHCgpNAUn//////////0kBTU0BTQoHB00HCk0HTQcHTU0KCk0Bf///////////SQFNTQEKCgdNBwoHTQdNB01eCgoKTQF///////////9JAU1NAQpNB01NBwdNB00HCgoKTU1NAUn//////////0kBTU0BTU1NTU1NTQoKCgoKCk0BAQFJSf//////////SQFNTQFNTU1NTU1NCgoKCgoKSgpNTU0BSf////////9JAQcHAU1NTU0HTQoKCgoKCkpNBwoKTQFJ/////////0kIAQEBTU1NTQcHCgoKBgcKSk0BAU1NTUn/////////SQFNTQFNTQgHB00KCgcKBwoBSU1NTU1NSf////////9JAU1NAU1NCE0HBwoKBwcKCk1NSUlJSU1J/////////38BTU0BTU0IBwdNTU0HTQcKTU1NTU1KSUn/////////fwFNTQFNTQhNB01NTQdNTQdNTQoKTUp///////////9/AQcHAU1NTU1NTU1NTU1NTU1NCgoHSkn//////////38EAQEBCgpNTU1NTU1NTU1NTU0BBwdKSf//////////fwEBAQEBBAQEBE1NTU1NBAQKTQcHB0pJ//////////9/AQFNSQEBAQEBAQEBAQEBAQEBCgoKSkn//////////0kBAUlJSUlJSUlJSUlJSUlJSUlJSUlNSf//////////SQFJXV1dXV1dXV1dXV1dXV1dXV1dSk1J//////////9JAUleXgoBAQEBXl5eXl5eXl5eXl5KTUn//////////0kBAUlJST4+PklJSUlJSUlJSUlJSU1NSf///////////0kBAQFJPgMDSU1NTU1NTU1NTU1NAQFJ/////////////0lJSUlNAQNJf0lJSUlJSUlJSUlJf////////////////////0lJSX///////////////////////////////////////////////////////////////////w==',
+'3/21':'//////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////9/SUlJSUlJf/////////////////////////////9/SURERERERERGf3//////////////////////////f2szM2trazMzMzNra3///////////////////////39rM2trQ0NDRERERGsza0n///////////////////9/azNrRENDQ0NERERERDMza0n/////////////////fzMzM0NDQ0NDREREQ0NERDNra0n///////////////9/MzMzRHl5Q0RERERDQ0REMzNrSf//////////////STMzM0REeXlERERERERDREREM2trSf////////////9JazNrRERERERERERERERDREQzM2tJ/////////////0lrM2tEQ0RERERDQ0RERERERGsza3//////////////SWsza0RERERERENDREREREREazNrf/////////////9JazNra0RERERERERERERERGszM2tJ/////////////0lrMzNEREREREREREREREREazMza0n/////////////SWszM0RERERERERERERERGtrMzNrSf//////////////SWszM0REa0REREREa0REMzMza0n///////////////9JazMzMzNra2tra2trMzMzM0Nrf////////////////38zMzMzMzNra2tra2szMzMzM2t//////////////////0kzM0MzMzMzMzMzMzMzQzNrSf///////////////////0kzMzMzMzMzMzMzeTMzM0n/////////////////////f39HMzMzMzMzMzMzMzN/Sf////////////////////9JTTAwMGtra2trMzAwME1J////////////////////f0lNCgoEMDAwMDAwCk1NAUl//////////////////39NBAEBAQgEBAQEBAQEAQEBTU1/////////////////f00EBAQEAQEBAQEBAQEECgoETUn///////////////9JTU1NTQcHBwcHXgQEBARNTU1Nf/////////////////9JSUlNTU1NTU1NTQoKTU1JSUn//////////////////////0lJf39/f39/SUlJSf///////////////////////////////////////////////////////w==',
+'3/22':'////////////////////////////////////////////////////////////SX9J/////////////////////////////////////38DA3////////////////////////////////////9/CQl/////////////////////////////////////fwkJSf////////////////////////////////////9/CQkJf////////////////////////////////////38JCQkJf////////39//////////////////////////0kJCQkJf/////9/A3///////////////////39//////0kJCQkJf///fwkJSf//////////////////fwNJSf//SQkJCQkJf/9/CQlJ//////////////////9/AwkJf/9/AwkJCQkJf/9/CQl///////////////////9/CQlJ/38DCQkICQlJ/38JCUn//////////////////38JCQl/AwkJCAcICQl/fwkJCX//////////////////fwkJCUkJCQkHBwgJCQl/CQkJSf///////////////39KCQkJCQkJCQcHCQkJCQkJCQkJf///////////////fwkJCQkJCQcHBwcJCQkJCQkJCQlJ/////////////38DCQkJCQkHBwcHCQkJCQkJCQkJCQNJ////////////fwkJCQkJCQcHBwkJCQkJCQkJCQkJA0n//////////38DCQkJCQkHBwkJCQcJCQkJCQkJCQkDSf//////////fwMJCQkJBwcJCQkHBwcJCQcHBwkJCQN///////////9/AwkJCQcHCQkJBwcHBwcJBwcHCQkJA3///////////38DCQkJBwcJCQcHBwcJCQkJBwcJCQkDf///////////fwMJCQkHBwkJBwcHBwkJBwkHCQkJCQN///////////9/AwMJCQcHCQkHBwcHBwcHCQcJCQkJSf////////////9JAwkJBwcJCQkHBwcHBwkJBwkJCX9//////////////38DAwkJBwcJCQkJBwcJCQcJCQkDf////////////////0kDCQkJBwcHCQkJCQkHCQkJA3///////////////////38+CQkJBwcHBwcHBwkJCQN//////////////////////39JAwkJCQkJCQkJCQkDf/////////////////////////9JSQMDAwMDAwMJf3//////////////////////////////SUlJf0l/f3///////////////////////////////////////////////////////////w==',
+'3/23':'////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////JycnJ////////////////////////////////////2ZDQ0Nm//////////////////8nJ////////////ycnQ0MsLGb///////////////9mJ0Mn/////////ycnQ0NDHixJ////////////////ZkNDHif///////9mQ0NDQ0MsLH///////////////2ZDHkQiZv////9mJ0NDQ0NDLCwsf///////////////J0MeREn///9mZkNDRERDQy0sLEn//////////////2ZDHh5J////MENDQ0REQ0MtLCxJ////////////////Jx4eMP///0lDQ0RERERDLSwsLEn///////////////8nHmb///9JQ0NEREREQy0sLCxJ/////////////////ydm////SUMeHh5EREMtLCwsLEn/////////////////////MDBDQx4eHkRDLSwsLCxJ/////////////////////0lDQ0MeHh5EQy0sLCwsHkn///////////////////9JQ0RDHh4eHkMtLCwsLB5J////////////////////SURDQx4eHh5DLSwsLCweHkn///////////////////9JRB4eQx4eQy0sLCwsLB5J////JycnJ////////////0lDHh4eQ0MtLCwsLCwsSf//LGZDQ0Nm//////////9JRB4eHh5DQ0QsLCwsLEn///8nQ0NDSf///////////0lEHh4eQy0tQywsLCwsf///J0NEHn//////////////SUMeHkMtLS0tQyweHkn///9mZjBJ//////////////9JQx5DLS0tLS0tQx4eSf//////////////////////SR4eQy0tLS0tLSwsHh5J//////////////////////9JQ0MtLC0sLCwsLElJSf///////////////////////0lDLCweLB5JSUlJ//////////////////////////8wHh5JSUlJSf///////////////////////////////yd/f////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////w==',
+'3/24':'/////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////ycn////////JycnJycnJ////////////////////ycnHmb//////ycnHh4eHh4n/////////////////ycnHh5m//////8nJx4eHh4eZv////////////////8nJx4eZv//////JyceHh4eHmb///////////////8nJx4eHmb///////8nHh5DHh5m/////////////////yceHh5m////////Jx4eQ0MeJ////////////////////yceHkQn/////yceHkNDHiwn/////////////////////yceHh4n////Jx4eQ0MeJ////////////////////////yceHif//yceQ0NDHif//////////////////////ycnHh4n//8nLB5DQx4eJycnJycnJycn////////////Jx4eJ///Jy0eQ0NDQx4eHh4eHh4eHmb///////////8nHmb///8nHkNDQ0NDQ0NDQ0NDHh5m/////////////ycn////Jx4eHh4eHh4eHkNDQx4eZv///////////////////yceHh4eHh4eHh5DeUMeHmb/////////////////////JycnJycnJyctHkNDHh5m/////ycnZv//////////////////////Jx5DQx4eZv///ycnHif//////////////////////yceHkMeHmb/JycnHh4n/////////////////2Yn////Jx5DHh5m//9EHidEJyf///////////////9mHif//yceHh4eZv///x4nQ0QeHif//////////x5DZh4n//8nLB4eHmb/////J0RDREQnJ///////////JyceHif//yceHkNm/////yceREREJyf//////////yceHh4n//8nHh4eZv////8nHh4eJyf///////////8nJx4eZv///yceHmb/////JyceJyf/////////////JyceJ2b///8nHh5m//////8nHmb///////////////8nJyf//////yceZv//////Jycn//////////////////////////8nHmb//////////////////////////////////////ydm////////////////////////////////////////J////////////////////////////////////////////////////////////////////////w==',
+'3/25':'//////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////9/f///////////////////////////////////////fwYHf/////////////////////////////////////9/Bgd/////////////////////////////////////fwYGBwd///////////////////////////////////9/BgcHB3//////////////////////////////////fwYGBwcHCH////////////////////////////////9/BgYHBwcIf///////////////////////////////SQYGBwcHBwcIf///////////////////f39JSUl/SX9/BgYHBwcHBwkBf39/f39/f3////////9/BgYGBgYGBgYGBwcHBwcHBwcHBwcHBwcHf////////38ICQcHBwcHBwcHBwcHBwcHBwcHBwcHCQl//////////38ICQcHBwcHBwcHBwcHBwcHBwcHBwkJSf///////////38ICQcHBwcHBwcHBwcHBwcHBwcJCH///////////////38ICQcHBwcHBwcHBwcHBwcHCQl//////////////////0kJCQcHBwcHBwcHBwcHBwkJf////////////////////38JBwcHBwcHBwcHBwcHCX//////////////////////fwgHBwcHBwcHBwcHBwcJSf////////////////////9/BwcHBwcHBwcHBwcHBwd//////////////////////38HBwcHBwcJCQcHBwcHB3////////////////////9/BwcHBwcHCQkJCQcHBwcHB3///////////////////38HBwcHBwkISUkJCQkHBwcHf///////////////////fwcHBwkJCH///0kJCQkHBwd//////////////////38IBwkJCX9//////39/CQkJBwhJ////////////////fwkJCX9///////////9/SQkJCEn///////////////9/SX9J////////////////SX9/Sf///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////w==',
+'3/27':'////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////SUn//////////////////////////////////////39DRn//////////////////////////////////////f0NGSf//////////////////////////f0lJ/////0lDRChGSf////9JSUn///////////////9/RERJSf//SUNDKEZJ//9/SWxsf////////////////0lsREREf/9/Q0QoRkn/f2tsbCh/////////////////SWxsRERESUNDRChGbElsbCgoKH//////////////////SWxsRENJQ0REKC1GSWsoKChJ//////////////////9JbGxsa0l5REQoLWxJKCgoKEn///////////9/f0lJSUlJSUlJeXlERCgtLWtJSUlJSUlJSUlJ/////39EQ0NDQ0NDQ0NERERELS0ta2tra2tsbGtrbH//////fydEREREREREQ0REREQtLS0tLS0tLS0oKCgnSf//////SUlGRERERERERERERC0tLS0tLS0tbEZHSX///////////39GRkRERERERERGLS0tLS0tLWsoKH///////////////38oRkRERERERkYtLS0tLS1rJyhJ/////////////////39mKERERERGRi0tLS0tbCdJSf///////////////////0lDRERERkZGLS0tLS0tbEn/////////////////////SUNEREZGRmstLS0tLS1sSf///////////////////39ERERGRkYebGxsLS0tLS1sSf//////////////////f0RERkYeHkZmZmxray0tLWxJ/////////////////39EREZGHkYoMDAwMC0tay0tKGxJ////////////////f0REbEYoJydsbEcoZmYoLS1GbEn///////////////9/RCgoKH9/ZmxsKCgof38oKChsSf///////////////0lGJ39///9/bGxHKEn//39JKChJ////////////////SUlJ//////9/bEdJf/////9JSUn//////////////////////////39sR3///////////////////////////////////////0l//////////////////////////////////////////////////////////////////////////////////////////////////////////w==',
+'3/29':'////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////f39/f3///////////////////////////////////0lDQ0NDQ0lJ//////////////////////////////9/empGRkZqRUNJ////////////////////////////SUNqe0l/f0VqakNJ//////////////////////////9JekZJ////SWpqakVJ/////////////////////////39ERn//////SWpqakn/////////////////////////f0RGf///////SWpqRkn///////////////////////9/RkZGSf//////SUVGSf////////////////////////9JRkZqf/////9JRUZ//////////////////////////0lGRUV7Sf///0lFRkn///////////////////////9JKHtGRmpqSUlJRUZGSf//////////////////////SShDRkVJRmpqakVGRkn//////////////////////39HenxqSUlJKCh8RkZJ//////////////////////9/Znp8Rkn///9JSUlJSf//////////////////////f2Z6fGp//////////////////////////////////399Q0ZFf/////////////////////////////////9/ZnpGRUn/////////////////////////////////fzB6RkZJ/////////////////////////////////39meyhGSf////////////////////////////////9/fXooKChJ////////////////////////////////f316KCgoe3t//////////////////////////////39meigoKCgoe3tJ//////////////////////////9/fURFKChDSUl8R3///////////////////////////39EeygoRkn/SX9//////////////////////////////0lDSUlFRUl/////////////////////////////////f3//f0lGan//////////////////////////////////////SUlJ/////////////////////////////////////////////////////////////////////////////////////////////////////////////////w==',
+'3/3':'/////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////39///////////////////////////////////////9/BEn/////////////////////////////////////fwQESUl//////////////////////////////////38EBAIEBAR//////////39/f39/f///////f39JSUlJSQQCAgQEf/////////9/AwMDAwM+f////38+AwMDA0lJBAIEBH//////////fwMDAwMDAwM+f/9/PgMDAwMDSV1JSUlJ/////////38DAwMEBAMDAwM+ST4DAwMDA0lcSQNJ//////////9/PgMDBAQEBAMDAwM+AwMDAwNJXEkDAz5J/////////38+AwMEBAQDAwMDAwMDAwM+f1xJAwMDPkn/////////fz4DAwQDAwMDAwMDAwMDPn9NfwMDAwM+Sf////////9/PgMDAwMDAwMDAwMDAwM+PkkDAwMDAz5J/////////38+AwMDAwMDAwMDAwMDAwM+PgMDAwMDPkn/////////ST4+AwMDAwMDAwMDAwMDAwMDAwMDAz4+Sf//////////fz4+AwMDAwMDAwMDAwMDAwMDAwM+Pn//////////////ST4+AwMDAwMDAwMDAwMDAwMDPj5/////////////////ST4+AwNJPgMDAwMDAwMDAz4+f///////////////////fz4DSVxJPgMDAwMDAwM+Pn//////////////////////SUlcfz4DAwMDAwM+Pj5///////////////////////9JXH8CAwMDAwMDPj4+Sf///////////////////3//f01JST4+AwMDAz4+Pkn///////////////////9/Q0lcSUn/fz4+Pj4+Pj5J/////////////////////3tqan9J////ST4+Pj4+Sf////////////////////9/RGpqakn/////ST4+Pkn//////////////////////397an9/f///////fwJ/////////////////////////f0lJ////////////f////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////w==',
+'3/30':'////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////SUl/f39J////////////////////////////////SUl6e3t7e0RJSf///////////////////////////397Q3xGRkZGRkVFSf////////////////////////9/e3sofElJSUl8RkVFSf///////////////////////0l7KH1J/////0kwRkVJ//////////////////////9Jaygof////////398RkVJ/////////////////////0lrKH9/////////f38oRX//////////////////////f0UoSf//////////SShFf/////////////////////9/RShJ//////////9JR0V//////////////////////39FKEn//////////39HRUn/////////////////////f0UoSf//////////f0dFSf///////////////////39/R0dJSX9/f0l/SX9/R0dJSf////////////////9/e3pDQ3p6Q0NDQ3p6enp6R0dHSf///////////////39qa0NqampqampqampqampHR0dJ////////////////f2pDampqampqSUlqampqampHR0n///////////////9/akNqampqaklJSUlqampqakdHSf///////////////39qQ2pqampqSUlJSWpqampqRyhJ////////////////f2pDampqampJSUlJampqampHKEn///////////////9/akNqampqampJSWpqampqakcoSf///////////////39qempqampqaklJampqampqRyhJ////////////////SWp6ampqampJSUlJampqamp9KEn///////////////9/anpqampqampqampqampqakdHSf///////////////39qfXtqampqampqampqampHRyhJ////////////////f319fUdHR0dHR0dHR0dHR0dHfUn/////////////////SUlJSUlJSUlJSUlJSUlJSUlJ/////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////w==',
+'3/31':'//////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////9JSX9/f0n///////////////////////////////9JSXp6enp6ekn/////////////////////////////f3xrakZGRkZGe0n//////////////////////////0l8Q0Z7SUlJSUZGe0n/////////////////////////f3pqakn/////SUZGe0n///////////////////////9Je2pJ////////SUZ7Sf///////////////////////0l7an////////9/fHtJ////////////////////////f0lJf////////398e0n/////////////////////////////////////f3x7Sf////////////////////////////////////9/fHtJ/////////////////////////////////////398e0n/////////////////////////////////////SXx7Sf///////////////////39/f39/f39/f39/SX9/fHx/f/////////////////9/XgYGBgYGBgYGBgYGBgcHCQkJf////////////////38IBwYJCQkJCQgJCQkJCQkJCQl/////////////////fwgGCQkJCQkJSUkJCQkJCQkJCX////////////////9/CF4JCQkJCUlJSUkJCQkJCQkJf////////////////38IXgkJCQkJSUlJSQkJCQkJCQl/////////////////fwheCQkJCQlJSUlJCAkJCQkJCH////////////////9/CF4JCQkJCQhJSQgJCQkJCQkIf////////////////38IXgkJCQkJCElJCAkJCQkJCQhJ////////////////fwheCQkJCQlJSUlJCQkJCQkJCH////////////////9/CF4JCQkJCQkICAkJCQkJCQkIf////////////////38ICQcJCQkJCQkJCQkJCQkJCQhJ////////////////fwkJCQkJCQkJCQkJCQkJCQkJCUn/////////////////SUlJSUlJSUlJSUlJSUlJf0lJ/////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////w==',
+'3/32':'////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////SX9/f39/f39/f39/f39/f39JSUn/////////////f0leXl5eXl5eXl5eXl5eXl5eXl5dXUn///////////9/Xl5eXl5eXl5eXl5eXl5eXl5eAQFdXUn//////////38FXl5eXl5eXl5eXl5eXl5eXgUBBU1df///////////fwQEBAQEBAQEBAQEBAQEBAQEBQUFTV1J////////////f01NTU1NTU1NTU1NTU1NTU1NTU1dXUn/////////////fwQEBAQEBAQFBQUFBQUFBQQEBARJ//////////////9/Cl5eXl5eXl5eXl5eXl5eXl4EBH///////////////38KXl5eXl5eAQEBAV5eXl5eXgQEf///////////////fwQEBF5eXgEDAwMDAV5eXl5eBX////////////////9/BF5eXl4BAwEBAT4DAV5eXl4Ff////////////////38FXl5eAQMBPj4+Pj4DAV5eXgV/////////////////fwVeXl4BAz4+Pj4+PgMBXl4Ef///////////////////SV5eXgEDPj4+Pj4+AwFeXl4FSf////////////////9/BF5eAQM+Pj4+PgMDAV5eXgVJ////////////////fwVeXl5eAQM+Pj4DAwFeXl5eBX////////////////9/BV5eXl4FAQMDAwMBXl5eXl4Ff////////////////38FXl5eXl4ESgEBAQFeXl5eXgV/////////////////fwVeXl5eXl5eBQUBAV5eXl5eBH///////////////39/TQUFXl5eXl5eXl5eXl5eXgQEf/////////////9/Ck1NTU1NTU1NTU1NTU1NTU1NTQQKSf//////////f11eXl5eXl5eXl5eXl5eXl5eXgQEBE1dSf////////9/BV4FXl5eXl5eXl5eXl5eXgUFAQQEBF1J/////////39dXl5eXl5eXl5eXl5eXl5eXl4BTU0EXUn//////////0ldXV1dXV1dXV1dXV1dXV1dXV0EXQV//////////////0lJSUlJSUlJSUlJSUlJSUlJSUlJf////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////w==',
+'3/33':'////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////f0lJf39//////////////////////////////////39NTU0BAQF/f/////////////////////////////9/TU1JSUlJAQEBf3//////////////////////////f01Nf/////9/fwEBAX9JSf////////////////////9/TU1/////////SUkBAQEBf3///////////////////39NTX//////////SklJAQEBAX//////////////////f01Nf/////////////9JSQEBTX//////////////////f00Bf///////////////fwFNTX////////////////9/AQF/f0l/SUlJf39/f3//fwFNAUn//////////////38BTQQETU1NTU1NTU1NAX//SQEBSf////////////9/SgoEBARNBE1NTU0EAU1JMEn/SQFJ/////////////39NCk1NBE1NTU1NTU1NSkoBSf9JAQF/////////////f00KTQQETU1NTU1NTU1KAQFJ/0lJAX////////////9/BAQJBARNTU1NTU1NTUoBAUn//38Bf///////////f01KBAQETUlJTU1NTQQBAQEBAUn/fwEBSf////////9/TQFKBARJXgdJTU0EAQEBAQEBSf//fwFJ/////////39NTQFKSQcHCElNTUpKAQEBAQF///9JAUn///////9/AU0KTQFJBwcISUpKAQFNTQEBAQFJ/0kBSf///////38BTQpNTU1JBwdJAQEBTU1NSgEBAUn/SQFJ////////fwFNCgpNTUkHSk1NTU0KCk1KAQEBSUkBAUn///////9/AU0KCgpNTUlKTU0KTQoKTQEBAQFJAQFJ/////////38BTQoKCk1NAQpNCgoKTU0BAQEBAUl/f///////////fwEBTU0KTU1NCgoKCgoKTQEBAQEBSf//////////////fwEBAU1NTU1NTU1NTU0BAQEBAQF/////////////////SQEBAQEBAQEBAQEBAQEBAQEBf///////////////////SUkBAQEBAQEBAQEBAQFJSX///////////////////////0lJSUlJSUlJSUlJSf///////////////////////////////////////////////////////////////////////////////////////////////////w==',
+'3/34':'////////////////////////////////////////////////////////////////////////////////////////////////////////f39/f////////////////////////////////////38HBwcHf/////////////////////////////////9/BwcHBwcHf///f39/f///////////////////////fwcHBwcHBwcHf39NTU1NSf///////////////////38HBwcHBwcHBwcHf0kBTV1///////////////////9/BwcHCAcIBwcHBwcHSU1NSf//////////////////fwcHBwcHCAcICAcHBwdJTQp//////////////////38HBwcIBwgICAgIBwcHBwcHCn////////////////9/BwcHCAcHCAgBAQoHBwgHBwcHf///////////////fwcHBwcICAgBAQEBAQEICAgHBwcHf////////////38HBwcHBwgITQFNAQFcAQEICAcHBwcHf/////////9/BwcHBwcICAEBXQFNTU1dAQEICAcHBwcHSf///////38HBwgHBwcBAQpeSk1NSl1dAQEIBwcHBwd///////9/BwcHCAgHAQEKXl5KTU1KXl5dAQEICAgHBwdJ/////38HBwcICAEBAQEBAQEBAQEBAQEBAQEICAcHB3//////fwcHCAgBTU1NTU1NTU1NTU1NTU1NTQEICAcHf/////9/CAcIAQEBAQEBAQEBAQEBAQEBAQEBAQEICAdJ/////38ICAEBCl1dXV1dXV1dXV1dXV1dXV1dAUoHB0n/////fwpJAQEFXl5eXl5eXl5eXl5eXl5eXk0BAUkKf///////SUkBAV5eXl5eXl5eXl5eXl5eXl5eXgEBSUn/////////SU0BXkoBSgFeTUpKSkpNXgFKAUpeAU1J//////////9JTQFeAQEBAV5KTU1NTTBeAQEBAV4BTX///////////39NAV4wATABXkpNTU1NMF4BMAFKXgFNSf//////////f00BXgEBAQFeME1NTU0wXgEBAQFeAU1J//////////9/TQFeTU1NTV4wTU1NBzBeCgoKCl4BTUn//////////39NAV5eXl5eXjBNTU1NMF5eXl5eXgFNSf//////////SU0BXl5eXl5eAU1NTU0wXl5eXl5eAU1J//////////9JSUlJSUlJSUlJSUlJSUlJSUlJSUlJSUn//////////////////////////////////////////////////////////////////////////////////////////w==',
+'3/35':'/////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////39/f39/f///////////////////////////////////SXt7a2tJ////////////////////////////Sv////9Je3t7a0n/////f////////////////////39/f////0l7e2trSf///39/f/////////////////9/RHtGf39/e3t7a2trSUl/fHt7Sf//////////////f3p7e3t8e3t7e3tra0VFaihEakVFf/////////////9/Q3t7e3t7e3soKCgoRUVqampqakZ///////////////9/e3t7e3t8ZmZmZmZmampqampqf////////////////39Je3t7ZmZmfCgoKGZmR2pqan9J////////////////f0V7e31mfHwoKCgoKCgwR2pqan////////////9/f39He3tHZnx8fH9JSUkoKChmKGpqKElJf///////f2t7e3t7e0dmfHx//////38oKGYoampqampqSf////9/e3t7e3t7Znx8f////////0l8fGZqampqampJ/////397e3t7e2tmfHx/////////f3x8Zmpqampqakn/////SXt7e3t7a2Z8fH////////9/fChmampqampqSf////9/ZlpmRXtFfWZ8fH//////f3x8ZihqampmZmZ///////9JSX9me0VqZnx8fH9/f398fHxmampqZkl/f////////////39GampqZnx8fHwoKCh8ZmpqakZJ////////////////f0lqampqMDB8fHx8ZmZqampqSkn///////////////9/R0dqampqRzBmMDB9ampqakdHSf//////////////f0dHR0dqampqampqampqampHR0dHSf////////////9/R0dHR319ampqampqampHR0dHR0dJ/////////////39JR0d9SUlmampqamooZn9/R0dHMEn//////////////0lJSUn//0kwampqaklJ//9Jf0l//////////////////39//////0lqampqSf////9/f///////////////////////////SUZGRkZJ//////////////////////////////////9/SUlJf3///////////////////////////////////////////////////////////////////////////////////////////////////////w==',
+'3/36':'/////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////0lJSX9/f////////////////////////////////0lJb29vb1pvSUn///////////////////////////9/b29vb01NTU1vb0n/////////////////////////f29NTW9NTU1NTW9vfX///////////////////////39aWk1vb01NTU1NTW99Zn//////////////////////f1pNTVpafW9vb29vb31mSf////////////////////9/b01NWlpmZmZmZm9vWmZ/////////////////////SX1vb1paSUlJSUlJZn1aWWZ///////////////////9/b29vfUlJSUlJSUlJSn1vWkn//////////////////39vb31JSUlJSUlJSUlJfW9vSf////////////////9/Wm9vSUlJSUlJSUlJSUlJb299Sf///////////////39ab1pJSUlJSUlJSUlJSUl9fX1///////////////9/Wlp9SUlJBARJSUlJBARJSUl9fX1J/////////////399b31JSUlJSUlJSUlJSUlJSX19fUn/////////////SX1vSUlJSUlJSUlJSUlJSUlJSX19Sf////////////9JfW9JSUlJSUlJSUlJSUlJSUlJfX1J/////////////39ab0lJSUlJSUlJSUlJSUlJSUl9fX///////////////0l9fUlJSUlJSUlJSUlJSUlJfX1J/////////////////0l9fUlJSUlJSUlJSUlJSWZ9Sf//////////////////SUl9fUlJSUlJSUlJSUlmfUlJ/////////////////39mZkl9fVpJSUlJSUl9fX1JSTB///////////////9/Wn1vb1l9fVpJSUlJWn19SX19WlpJ////////////SVp9b29vb1laWn19Zkl9SX9vb29vWmZJ//////////9/Wm9vb29vb29aWlp9SUlvb29vb1pmZkn/////////f29vb29vb29vb1paWjBJb29vb29aZmZmZkn///////9Jb29vb29vb29vb29vb29Jb29vb1pmZmZmSf///////0lvb29vb29vb29vb29vb29Jb29aWmZmZmZJ/////////////////////////////////////////////////////////////////////////////////////////w==',
+'3/37':'////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////f0l///////////////////////////9/f0n//////0leXgR/////////////////////////SV1eXkn///9JXV5eXn////////////////////////9JXl5eBH///0kEXl5ef39/f3//f39JSX9/f3//f39/f0leXl4Ef///SQReXl5NBQUFBEkFBQUFBQUFXn8KBQUFTV5eXgR///9/BF5eXk0FXl5eXl5eXl5eXl5eCgReXl5NXl5eBH///38EXl5eTQVeXl4KCgoKXl5eXl5eXl5eXk1eXl4Ef///fwReXl5NBV5eCl4KCgpeXl5eXl5eCgpeTV5eXgR///9JBF5eXk0KCgoKXl4KCl5eCgpeCgoKCk1NXl5eBEn//0kEXl5eTU0KCl5eCl5eXl5eCgoKCgoKTU1eXl4FSf//SQReXl5NTQoKXgpeXl5eXgoKCgoKCgpNTV5eXgRJ//9JBF5eXk1NCgoKCl5eXl4KCgoKCgoKCk1NXl5eBEn//0kEXl5eTU0KCgpeXl5eCgpeCgoKCgoKTU1eXl4Ef///SQReXl5NTQpeXl5eXl5eXl5eCgoKCgpeTV5eXgR///9JBF5eXk1eCgpeXl5eXgoKCgoKXgoKXl5NXl5eBH///38EXl5eTV5eXgpeXl5eCgoKCgpeXgpeXk1eXl4Ef///fwReXl5NXl4KCgoKXl5eCgoKXl5eXgpeTV5eXgR///9/BF5eXk1eXgoKCgpeXl5eCgpeXl5eXl5NXl5eBH///38EXl5eTV5eXgoKCl5eXl4KCl5eXl5NTU1eXl4Ef///fwReXl5NXl5eCgpeXl5eXgpeTV5eXk1NTV5eXgR///9JBF5dXk1eXl4KXl5eXl5eXl5eXl5eXgVNXgVeBEn//0kEBU1eTV5eXl5NXl5eXl5eXl5eXl5eBU0ETV4FSf//SQRNBE1NXl5eXl5eXl5NXl5eXl5eCl4FTU0ETQV///9JXQRNTQVeXl5dXV1dXX9dXQQFBUl/BQUFTU1dBUn///9JXQQEBAQEBElJSUl//0lJSUlJ//9/XQQEBARJ//////9JSX9/f0l///////////////////9JSUlJSf///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////w==',
+'3/38':'//////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////9/SUlJSUlJSUlJSUlJSUlJSUn/////SUlJf39/f39/f3x7e3t7e2tra2tFRUdHR0dHSf////9JfEVFRUVFaigwRkZ9fX19fX19fX19fX19fX1J/////0laWnx8KHx8fDBGfX19fX19fX19fX19fX19fUn//////39mWn19fX19ZkZ9fX19fX19fX19fWZmSX9//////////39mfX19fX1mRn19fX19fX19fX1mZkn//////////////0lJZmZmZmZGfX19fX19fX19fTBJ//////////////////9JSUlmZn19fX19fX19fX1mSf///////////////////////0lJSTAwMDAwMDAwMEl/////////////////////////////fzAwMDAwMDB///////////////////////////////9/MDAwMDAwMH//////////////////////////////SUlHfX19fX19fX///////////////////////////39JR0d9fX19fX19MH////////////////////////9/R0dqamZmZmZGRkdHSX//////////////////////SUZGRkZmZmZmZmZmRkZGKEn///////////////////9JZmZmZmZJSUlJSWZmZmZmSf///////////////////0lJSUlJSf//////SUlJSUlJ/////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////w==',
+'3/4':'////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////f39/f39//////////////////////////////////38HXgcHBwdJ//////////////////////////////9/BwcIBwcHBwdJ/////////////////////////////38HBwcHBwcHB0n/////////////////////////////fwgHBwcHBwcISf////////////////////////////9/CggHBwcHCQlJ/////////////////////////////0kICgoKCgoJCEn//39/f39/f///////////////////fwoIBwcHCAgKSf9JBwdeBwcHf/////////////////9JCAoKCgoJCQhJSQcHBwcHBwcHSf///////////////0kKCQcHBwcICklJBwcHBwcHBwd/////////////////SQcKCgoKCgkISUkIBwcHBwcHCH//////////f39/SUl/CQkHBwcHCQpJSQkIBwYGXgkISf///////38HBwcHBwdKCQoKCgoKCElJCAkIBwcHCQlJ//////9/BwcHBwcHBwdKBwcHBwkKSUkKCAoKCgkJCEn//////38HBwcHBwcHB0oKCgoKCQhJSQcKBwcHBwkJSf//////fwgHBwcHBwcISgcHBwcJCklJCQgKCgoKCQhJ//////9/CQgHBwcHCQhKCgoKCgoISUkHCQcHBwcJCkn//////0kJCQcHBwcJCUoHBwcHCQlJSQoJSUlJSQkJSf//////SQgJCgoKCQkISgoKCgoJCUn/SUkHBwcHSX////////9JCQkHBwcHCQlJBAoKBElJ//9JBwcHBwcHf////////38HCQoKCgkJB0lJf39//////0kHBwcHBwd//////////38IBwcHBwhJSQcHBwd/////SQkHBwcHCUn//////////0lJSUlJSUkHCAgIBwd/////SQkJCQkBSf//////////////////fwcHBwcHB0n/////f39/f3////////////////////9/CQcHBwgJf/////////////////////////////////9JBAkJCX////////////////////////////////////9JSUlJ/////////////////////////////////////////////////////////////////////////////////////////////////////////w==',
+'3/41':'////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////f39/f39/f3////////////////////////////9/f38BAQQEAQEBAX9///////////////////////9/fwEBAQEBAQgIBAEBAQF///////////////////9/fwQEAQEBAgEBAQEEBAEBAQFJ//////////////9/f00CBAgEBAQBAQEBAQEEBAFNTUn/////////////f01NTQIBAQQICAQBAU0CAgEEAQoKCkn//////////39NAQEBTQoKAQEECAQBAgICAgEKCgoKSf////////9/BAoICAgBAQICCgEBBAQBAgICCgoKCgp/////////f00KCAgICAgIAQICCgoBBE0BCgoKCgoKCn///////38KCgEBCAgIBwgIAQIKCgoBAQoKCgoKCgQKf///////fwoKCgoBAQgICAgEAQoKCgoBCgoKCgoEBAp//////38KCgoKCgoKAQEICAgBAQoKCgoKCgoKBAkECkn/////fwoKCgoKCgoKCgEBBAEBCgoKCgoKCgQJBAoKSf////9/CgoKCgoKCgoKCgoBAQEKCgoKCgoECQkECgpJ/////38KBAQKCgoKCgoKCgoKCgoKCgoECQkJCQoKAUn/////fwQEBAoKCgoKCgoKCgoKCgQEBAQJCQQKCk1J//////9/BAQEBAQKCgoKCgoKCgQJCQkJCQkETU1NSf///////38EBAkJCQQEBAQEBAQECQkJCQQEBE1NTX//////////fwEEBAkJBAkJCQkJBAkJCQQEBE1NTX9/////////////f01NBAQECQkJCQkJBAQEBE1NTX9/////////////////f01NTQQEBAQEBAQEBE1NTX9/////////////////////f0lNTU1NTU1NTU1NSX9//////////////////////////0l/SUl/f39/SUn//////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////w==',
+'3/42':'////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////CgoKCv////////////////////////////////9NTU1eQ0NDCk3///////////////////////////9NTUNDXkNDQ14GBk1NTf//////////////////////TUNDQ0NDQ0NDQ0NDXkMGTf///////////////////wpDQ0NDQ0NDQ0NDQ0NDQwYGTf//////////////////CgZDQ0MGBgYGBgYGQ0NDBl5N//////////////////8KQ0NDBl4GXgUFBQYGXl5JSf///////////////////01eQ0MGAQFeSkpKSgYBAQFJf39/f////////////////00GBgEBTU0BTU0BAQEBAUlNTU1Nf///////////////TV5eAQFNTQFNTQEBTUpKSQEBTU1NSf////////////9NXl4BewEBMAEwMDAwe0VJSUkBTU1J//////////////9JAXx8enp6enpERERHfEn//0lNTUn//////////////39KSnxGRkZGfHx8R0dJSf//SQFNSf//////////////fwFNSkpKSkpKSkpKSU1J//9JAU1///////////////9JTQoBTU0BAQFNAU0BTX///0kBTUn//////////////0lNCgFNTQFNCk0BTQFNf///SQFNf///////////////SU0KAQoKAQoKTQFNAU1///9/AU1J//////////////9JTQoBCgoBCgoKAU0BTX///38BTUn/////////////SUlNAQEKCgEKCgoBTQFNf0l/AU1NSf////////////9JRUpKAU1NAQpNCgFNAUpGSQEBTU1//////////////0lFenoBAQEBAQEBAQF7RUZJAU1Nf///////////////f0l8fHp6enpERERERnx8SklJSUn///////////////9/TUp8fEZ8fHx8fHxGfElNSf///////////////////39NTUpKSkpKSkpKSkpJAU1J////////////////////SQFNAU1NTQFNTQEBAQEBTX//////////////////////SUkBTU1NAU1NAQEBAUlJ/////////////////////////0lJSUlJSUlJSUlJ/////////////////////////////////////////////////////////////////////////////////////////////////////w==',
+'3/44':'/////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////39/SX9/f/////////////////////////////////9/fW9vb29vf0n///////////////////////9/SUlJSX1vb29vb299fUlJf0n/////////////////f29vb299fW9Zb29afX19fW9vb3///////////////399b29vb29vWW9vb299fW9vb29vb3////////////9/fX1vb29vb29vb29vb29vWm9vb29vWn//////////f319b29vb31vb29vWW9vb1p9b29vfX1ZWUn///////9JfW9vb299b29vWW9vb1p9fVpZb1lvb1l9Sf///////0l9fX1ab1lvb1lab29vb299WVlvb29afX1J////////SUl9fX1ab29vWVpvb29vb29vWm9vb29afUn//////////0kwMDBvb1laWlpab29vb1lvb29vWX1J//////////9JfX1vbzAwWVpab1p9fVlZWW9vWVlZWkn/////////SX1vb29vb29ZWlpab29vWX0wfVlvWm9afUn///////9JfW9vb29vWVlaWn19fX19fX19WX1ab299Sf///////0lafW9ZWVlZWTBaWTAwMFpJSUlafX19Wn1//////////39aWVlZWUlJSUlZWVlZSUlZWUp9fX19Sf///////////0lJWVlJWklNSVlZAQFJAQFKfX19fUn///////////////9JSUlaWllNAQEBAQEBSUlJSUlJ/////////////////////0lJSU1NAU0BAX//////////////////////////////////SQoBTQF///////////////////////////////////9JTQFNAX///////////////////////////////////0lNAU0Bf/////////////////////////////////9JTU1NTU0Bf///////////////////////////////f01NAU1NTQEBf////////////////////////////0lNAQEBTU0BAQEBSf//////////////////////////SUlJSX8BATBJSUlJ/////////////////////////////////0lJSf///////////////////////////////////////////////////////////////////////////////////////////////////////w==',
+'3/45':'////////////////////////////////////////////////////////////////////////////////////////////////////////f///f3////////////////////////////////9//38If38Hf/9/f/////////////////////////9/fwd/CQgKCgd/f14Ef3////////////////////9/fwh/BwcJCAoHCQcBBwEHCn////////////////9/fwleCQkJBwkJBwcJBwkHBwcJf39//////////////38HAQkHCQkHCQkHCAkHCQcJBwkHB3//////////////fwgICQkHCQkJBwkHCQkJBwkICAgHf///////////////SQgHCQcJBwkJBwkHCQcJCQcHCH////////////////9/CAcHCQcHCQkHCQcJBwkJBwkIf/////////////9JfwgHTQcJBwkJBwkHCQcJCQcHCQkEf0n///////////9/CAgHCgcHCQkHCQcHBwEJBwkJBwR///////////////9/BwgHTQcJBwkJBwkHAQcJCgcHf/////////////////9/CAgJCQcJBwkHBwlNBwkJBH////////////////////9/CAcJBwkHCQkHCQcJCQR///////////////////////9JBwkHCAcJCQcJBwkIf////////////////////////0lNCQgIBwkJBwkHCE1J////////////////////////SQoBAQgHCQoJCAEBTUn///////////////////////9/BAQEAQEBAQEBBAQESf///////////////////////38BAQEEBAQEBAQBAQF/////////////////////////fwoJCQEBAQEBAQkJCH////////////////////////9/BwkHCQoJCQkKBwkIf///////////////////////fwcHCQcHCQcHCAoHCQcIf/////////////////////9JBwgJBwkIBwcITQcJCQdJ////////////////////fwcHCAkHCQcHBwkHTQcJBwp///////////////////9JBwcJBwcJBwcHCQdNBwkHCkn//////////////////0kHBwkHCgcHBwcJBwoHCAkFSf///////////////////0lJCQcKBwcIBwkHCgQHf0n///////////////////////9JSUkHBwgHCQdJSUn//////////////////////////////0lJf0l/f////////////////////////////////////////////////////////////w==',
+'3/46':'////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////f39/f39JSf//////////////////////////////f39eXl5eXl4Ff///////////////////////////f0leXgMDAwMDA15dSf////////////////9/f39/f39eXgMDAwMDAwMDA15///////////////9/f15eXl5eXgMDAwMDA15eAwQDXn//////////////f39eXgMDAwMDXgMDAwMDAwMDBANef0n//////////39/Xl4DAwQEAwMDXl4DAwMDAwMDXl5/f/////////9/REleAwMEXgZeBQMDXl4DAwMDA15eAn9ESf//////SURESV4DAwUFAl4FBQMDXl4DAwNeQwMDf0RESf////9JRERJBF4DAwUFAwMDAwMDXgMFXkMCA01JekRJ/////0lDREkDXl4DAwMDAwMDAwMFBV5eAgMDSXtDekn/////SUNESQMDXl5eAwMDAwMEXl5eAgIDA0lJe0NDSf////9JQ0RJAwMDBF5eXl5eXgYCAgICAgJJSXt7Q0NJ/////0lrRENJAwMDAgICAgJNTQMDAwJNSXt7e3tDa0n/////SWtDQ0NJAgIDAwMDAwMDA01NSUl7e3t7Q0NqSf//////SWt6ekRJSU1NTU1NTU1NSUl7e3t7e0NDRkn///////9/SURDent7SUlJSUlJSUl7e3t7e0NDQ2pJf/////////9JR0dDQ0NEREREREREe3t7Q0NDQ0NKSX////////////9JSSgofENDQ0NDQ0NDQ0NDQygoKH9/////////////////SUlJRkZGRnx8fHx8RkZGSUlJ//////////////////////9JSUl/f39/f39/f3///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////w==',
+'3/47':'////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////f39/f39J//////////////////////////////9/f0lsbGtra0RJ//////////////////////////9/f31sbENDQ2trSUZJ////////////////////SX9/f0ZGa2tEQ2ZKa2xsbEn//////////////////39GRmZGRkNDMERra0pra2soSf////////////////9/RkZma2xDQ2swRENra2trKEZJ////////////////f0ZGZihsQ0Nra0pra2tra2soSf///////////////0lGKChmbENDa2tra0lEa2trKChJ/////////////////0koMGxrQ2tra2trRkkobGwoKEn//////////////////39sbENra2tma2trazAwMChJ////////////////////f2xDa2trMGxFa2tra2wof3///////////////////39ra2tra0lsbGtJa2trbCh/////////////////////SWtDQ2trSWxsSWtraygoSf///////////////////0lGa0Nra2trSUlra2soKEn/////////////////////SWxDa2tra2tsa2trRihJ/////////////////////0lsa0Nra2trRERsa0dHf///////////////////////SWxDa2trRERERkZmKH///////////////////39/f0koa2trRERrR0dHZih///////////////////9/KChsbCdra0RGKElJSUkoan//////////////////f0ZsbEdHRidmZn9/////SShJ////////////////////SUdHbGpHKElJ//////9/f///////////////////////f0koRkdGSf///////////////////////////////////0lGR0ZJ/////////////////////////////////////0lGRkn/////////////////////////////////////f0Ywf///////////////////////////////////////SUn//////////////////////////////////////////////////////////////////////////////////////////////////////////////////w==',
+'3/48':'////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////f39/f3//////////////////////////////////f38EAwMDA3//////////////////////////////f38EXl4DAwMDA39//////////////////////////38+Xl5eAwMDAwMDAwR///////////////////////9/AQNeXgMDAwNeAwMDAwN//////////////////////38DAwMDAwMDAwMDAwMDAwN///////////////////9/AwMDAwNeXgMDAwMDAwMDXgJ//////////////////38CBgMDXl5eXgMDBgYCAwNeAn//////////////////SQIDAwMDXl4DAwMFBQUCAgICSf//////////////////SUlJAgICAgMDAwICAklJSUn///////////////////////9Jf39/SUlJSUl/f////////////////////////////////0ldXV1J////////////////////////////////////SV1eXUn//////////////////////////39/f39///9JXl1dSf////9/f39///////////////9/AwNeXgF//39eXl1/////fwMDAwN/////////////fwNeAwMDAwN/WV5eXkn//38DXgMDAwN//////////38DXgMDAwMDAwN/Xl5eSf9/BAMDAwMDA0n/////////fwMDAwNeXgMDA39eXl4B/38EA14DBF4DAkn///////9/AQEDAwMDAgICf15eXl1J/0kDAwMDAwICf/////////9JSUlJSUl/f39eXl5eXUn//39JSX9JSUn/////////////f1xcXEn/SV1eXl5dSf//SV1df/////////////////9JXl5eSf9JXV5eXV1J//9/el1//////////////////0ldXl5eSf9JXV1df///SV5dXX//////////////////SV1eXl5J//9Jf0n///9/Xl1df///////////////////SUlJf/////////////9Jf3///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////w==',
+'3/5':'/////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////0lKSkpKSf////////////////////////////////9/BQQEBAQ+f///////////////////////////////fwQFBAQEBD4+f////////////////////////////38FBAUEBAQEPj4+f/////////////////////////9/BAUEBF4EBAM+Pj4+f///////////////////////fwQEBQUEeUNeAz4+Pj4+f////////////////////38EBQUFBENeAwMDAz4+Pj4+Sf////////////////9/BAQFBQVDBAMDAwMDAz4+Pj4+Sf//////////////fwQEBAQFQwQDAwMDAwMDAz4+Pj4+Sf////////////9/Pj4EekMEAwMDAwMDAwMDAwM+Pj5J/////////////0k+Az4+XgMDAwMDAwMDAwMEPj4+Pkn/////////////ST4DAwNeAwMDAwMDAwMDAwM+Pj4+Sf////////////9JPgMDA14DAwMDAwMDAwMDAz4+Pj5J/////////////0k+AwMDXgMDAwMDAwMDAz4DPj4+Pkn/////////////ST4+AwNeAwMDAwMDAwM+PgM+Pj4+Sf////////////9JPj4DPgQDAwMDAwMDPj4+Az4+Pj5J/////////////0k+Pj4DAwMDAwMDAz4+Pj5ePj4+Pkn/////////////ST4+Az4DAwMDAwM+Pj4+AwMDAz4+Sf////////////9JAwM+Pj4DAwMDPj4+PgMEPj4DAwNJ//////////////9JAT4+Pj4DAz4+Pj4DBT4+Pj4+Sf////////////////9/Pj4+Pj4DPj4+AwU+Pj4+Pkn///////////////////9JPj4+Pj4DAwMEPj4+Pj5///////////////////////9JPj4+PgM+Pj4+Pj4+Sf////////////////////////9JPj4+Az4+Pj4+Pkn///////////////////////////9/Pj4+Pj4+Pj5J//////////////////////////////9JPj4+Pj4+f/////////////////////////////////9JSUlJSUn//////////////////////////////////////////////////////////////////////////////////////////////////////w==',
+'3/51':'////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////SX9///////9/SUlJ//////9/f3///////////////39rWX9/f39/f2pqampJf39/f39Za0n/////////////SXtZAQFNAQEBa2trawEBAQEBAVlrSf///////////0l6AQEEBAoKCgFFQ0N7AQoKCgoKAQFESf//////////SXoBBAoKCgoEAXt7e3sBCgoKCgoEAXtJ//////////9JagFNTU1NTQEBampqagEBTU1NTQEBakn//////////0lqAQoKCgoKCgFqampqAQoKCgoKCgFqSf//////////SWoBTU1NTU1NAWpqamoBTU1NTU1NAWp///////////9JagFNTU1NTU0BWWZZWQFNTU1NTU0Bakn//////////0lqfAEBAQEBAQF6enpDAQEBAQEBAUZqSf//////////SWpqampqampFMGtqakVJampqampqampJ//////////9JSUlJSUlJSUlJa0lJaklJSUlJSUlJSUn//////////0l6RUVFRUVFRTBrfX1qSkVFRUVFRUVDSf//////////SWoBAQEBAQEBMGt9RmpKMAEBAQEBMGpJ//////////9JagFNTU1NTU0wRUVqakpNTU1NTU0wakn//////////0lqAU1NTU1NTU1KSkpKTU1NTU1NTTBGSf//////////SWoBAQEBAQEBAQEBAQEBAQEBAQEBMEZJ//////////9JagFNCgpNTU1NTU1NTU1NCgoKTU0wRkn//////////0lqMAFNTU1NTU1NTU1NTU1NTQpNATBGSf//////////SWpGAQEBAQEBAQEBAQEBAQEBAQEBRkZJ//////////9JakZGRkZGRkZGRkZGRkZGRkZGRkZGakn//////////0lJSUlJSUlJSUlJSUlJSUlJSUlJSUlJSf///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////w==',
+'3/52':'//////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////9/f39/f39/f39/f39/f39/f39/f39/////////////SX9dSk1NTU1NTVlZWQFNTU1NTU0BRUlJ//////////9Ja3wBAQEBAQEBe2trawEBAQEBAQF8a0n//////////0l7REVrekRERGp7a2trRXt7e3t7a2trSf//////////f3xJSUlJSUlJSX9/f39/f0lJSUlJSShJ//////////9/fElKMDAwMDAwMDAwMDAwMDAwMEpJKEn///////////9JR0owMDAwMDAwMDAwMDAwMDAwSkd//////////////39HSjAwMDAwMDAwMDAwMDAwMDBKR3//////////////SUdKMDAwMDAwMDAwMDAwMDAwMEpHf///////////////SUdKAQEBWQEBAQEBAQEBAQEwKH////////////////9/R0pKSkpKSkpKSkpKSkpKSkooSf///////////////399R0dHR0dHR0dHR0dHR0dHR0dJ////////////////f0dJSUlJSUlJSUlJSUlJSUlJR3///////////////0lqSUlJSUlJSUlJSUlJSUlJSUlJan//////////////f0ZJSUlJSUlJSUlJSUlJSUlJSUlqSf///////////39GSUlJSUlJSUlJSUlJSUlJSUlJSUlqSf//////////SWpJSUlJSUlJSUlJSUlJSUlJSUlJSWpJ//////////9Je3t7e0NDQ0R7e3t7e3t7e3t7e0R7e0n//////////0lGAQEBAQEBAQFGZmZqAQEBAQEBAQFGSf//////////SUYBTU1NTU1NAWpqamoBTU1NTU1NAUZJ//////////9JRgFNTU1NTU1NMDAwME1NTU1NTU0BRkn//////////0lqAQEBAQEBAQEBAQEBAQEBAQEBAQFGSf//////////SWoBTU1NTU1NTU1NTU1NTU1NTU1NAUZJ//////////9JRmoBAU1NTU1NTU1NTU1NTU1NAQFqRkn//////////0lqakYBAQEBAQEBAQEBAQEBAQEBRkZGSf//////////SWpqRkZGRkZGRkZGRkZGRkZGRkZGRmpJ//////////9JSUlJSUlJSUlJSUlJSUlJSUlJSUlJSUn//////////////////////////////////////////////////////////////////////////////////////////w==',
+'3/53':'////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////f39/f39/f39/f0l/f39/f39/f0n//////////////38HAQEBAQEBAQEBAQEBAQEBAQEBB3////////////9/BwcBTU1NTU1NAQZeAU1NTU1NTQEHB0n//////////38HAQEBAQEBAQEGBwcHAQEBAQEBAQEHSf//////////SQYGBgYHBwcHBwYHBwcHQ0NDBwcHBwd///////////9JCAkJCQgICAgICAgICAgICAgICAgJCH///////////0kISX9/SX9JSUlJSUlJSUlJSUlJSUkIf////////////0lNSQEBAQEBAQEBAQEBAVlZAQFJCH//////////////f01JAVpaAQEBAQEBAQEBAVlZAUkIf/////////////9/CQkBAU0BAQEBAQEBAQEBAQEBCAh///////////////9JCQkGCAkJCQkJCQkJBgkJCQkIf////////////////0kJCQldCQkJTU0JCQkJCVpaWQh/////////////////SQgJCQkIBgYJCQYGBwcJHkQeCEn//////////////38ICAEBBwcJCQcGBwcJCU0sHiJNB3//////////////fwhNRERdBwcHCQcHBwcHB319BwkHf////////////38HB10zM0MHBwcHBwcHBgYHBwcHBwcHSf//////////SQdJf0lJSUl/SX9/f39/SX9/f39/SQd///////////9/BwcHBwcHBgZeBl4HBwcHBgcHBwcHB3///////////38HAQEBAQEBAQEITU0HAQEBAQEBAQEIf///////////fwgBTU1NTU1NAQcHBwcBTU1NTU1NAQh///////////9/CAFNTU1NTU1NAQEBAU1NTU1NTU0BCH///////////38IAQEBAQEBAQEBAQEBAQEBAQEBAQEISf//////////fwgBTU1NTU1NTU1NTU1NTU1NTU1NAQhJ//////////9/CAgBAU1NTU1NTU1NTU1NTU1NAQEICH///////////0kICAgBAQEBAQEBAQEBAQEBAQEBCAgIf///////////SQgICAgICAgICAgICAgICAgICAgICAh/////////////SUlJSX9JSUlJSUlJSUlJSUl/SX9Jf////////////////////////////////////////////////////////////////////////////////////////////w==',
+'3/54':'/////////////////////////////////////////////////////////////////////////////////////////////////////////39JSf////////////////////////////////////9/CgoKSf///////////////////////////////////0lNTU1J////////////////////////f39/f39/f39/f0lJSUlJf39/f39/f////////////0kEBAQEBAQEBAQEBAQEBAQEBAQEBAQESf//////////SU1NTU1NTU1NTU1NAU1NTU1NTU1NTQpJ//////////9/TU1NTU1NTU1NTQoKCgoBAQEKCgoKCkn//////////0lNTU1NTU1NTU0KCgoBAU0BAQEKCgoBSf///////////0kBAQFNAU1NAQEBAQEBAQoBAQoBAUn/////////////f00KCgoBAQEBAQEBAQEBAQEKCgoKCn///////////38KCgoKCgoKCgoKCgoKCgoKCgoKCgoKSf//////////fwoKCgoKAQEBAQEBAQEBAQEKCgoKCgp///////////9/CgoKCgoBAQEBAU1NTQoKAQEKCgoKCn///////////38BCgoKCgoBAQpNTU1NCgoKCgEKCgoBSf///////////0kBAQEBCgpNTU1NTU0BAQFNCgEBAUlK//////////9JTQpNTU0BAU1NTQFNTU1NAQEKCgoKCkn//////////0kKTU1NTU1NCgoKClkKTU1NTQoKCgoKSf//////////SU1NTU1NTU0KCgoKCgpNTU1NTQoKCgFJ//////////9JAQEBAQEBAQEBAQEBAQEBAQEBAQEBAUn///////////9JSUlJSUlJSUlJSUlJSUlJSUlJSUlJ/////////////////////////0kBAQFJ////////////////////////////////////fwEBAUn///////////////////////////////////9/TU0BSf///////////////////////////////////39NTQF/////////////////////////////////////SU1NAX////////////////////////////////////9JTU0BSf///////////////////////////////////39NTQF/////////////////////////////////////SUlJSUn//////////////////////////////////////////////////////////////////////////////////////////////////////w==',
+'3/55':'/////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////39///////////////////////////////////////9/TX//////////////////////////////////////f01/bP///////////////////////////////////39NSUVG//////////////////////////////////9/TUn/KEb/////////////////////////////////f01J////Rv///////////////////////////////39NSf//KP9G//////////////////////////////9/TUn//0f//0b/////////////////////////////f01J//9H////Rv///////////////////////////39NSf//R/////9G//////////////////////////9/TX9a/0f//////0b/////////////////////////f01JSf9H////////fP///////////////////////39NTUn/R/////////9G//////////////////////9/TU1//yj//////////3z/////////////////////f01Nf/8o////////////fP///////////////////39NTUn//yj///////////9G//////////////////9/TU1J//8o/////////////0b/////////////////f01NSf//KP//////////////fP///////////////39NTUlJRij///////////////98//////////////9/SUlJe3tJ/////////////////3z/////////////fwEBSXt8fHpJ//////////////9GfHv//////////38BAQFJa0Zvekn//////////////wF5Wf////////9/AQEBSUlsSVxaSf//////////////fCj/////////fwEBAUn//0lNTX//////////////////KP///////38BAQF//////0l///////////////////8oRv////9/AQEBf/////////////////////////9G//8o/////0kBAX///////////////////////////yj//yj//////0lJ/////////////////////////////ygo/////////////////////////////////////////////////////////////////////////////////////////w==',
+'3/56':'////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////SUlJf0l/////////////////////////////////SUl6enp6ekRJ/////////////////////////////397e2pqampqe3tJ//////////////////////////9/RHtqampqampqREn/////////////////////////f3pqampqampqampESf///////////////////////396ampqampqampqanpJ//////////////////////9/e3tqampqfChqampqekn///////////////////////9JSWpqfXpEZmpqamp6Sf//////////////////////////STB6REZmampqe0n///////////////////////////9/e0VFZmpqamp7f///////////////////////////f0VqRTBqampqRH///////////////////////////0lNSUVJSWpqanpJ//////////////////////////9JTU1NSf//SWp6Sf//////////////////////////f01NTUn///9JRkn//////////////////////////39NTU1J//////9/f/////////////////////////9/TU1Nf///////////////////////////////////f01NTX///////////////////////////////////39NTU1///////////////////////////////////9/TU1Nf/////////////////////////////////9/fwEBTUn///////////////////////////////9/fwEBAU1J//////////////////////////////9/f01dSX8Bf////////////////////////////////39NTUn/fwF//////////////////////////////////0lNTX9JAX///////////////////////////////////0lNTX9Nf////////////////////////////////////0lNTUn//////////////////////////////////////0lJ/////////////////////////////////////////////////////////////////////////////////////////////////////////////////////w==',
+'3/57':'////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////f39Jf39/SX//////////////////////////////f396enp6enp6ekl/////////////////////////SUl6ekNDQ0NDQ0N6enpJf////////////////////396ekNDQ0NDQ0NDQ0N6enpdSf////////////////9/enpDQ0NDQ0NDQ0NDQ3p6enp6Sf///////////////396ekNDQ0NDQ0NDQ0NDenp6enpJ//////////////9/XXp6Q0NDQ0NDQ0NDQ0N6enp6el1J/////////////396enp6Q0NDQ0NDQ0N6enp6enp6en//////////////f3p6enp6enp6enp6enp6enp6enp6f/////////////9/enp6enp6enp6enp6enp6enp6enp//////////////396enp6enp6enp6enp6enp6enp6ekn/////////////f3p6eklJSUldenp6el1JSUlJenp6Sf////////////9/XXpJSUlJSUl6enp6SUlJSUlJenx///////////////9JeklJSUlJSXp6enpJSUlJSUl6f////////////////0l6SUlJSUlJenp6eklJSUlJSXp///////////////9JWnpdSUlJSV16fF16eklJSUldelp//////////////39denpdXV1denpJSXp6XV1dXXp6XX//////////////f116enp6enp6SUlJSXp6enp6enpdf/////////////9/XV1dXXp6enpJSUlJenp6el1dXV1///////////////9JSUldXXp6ekl6ekl6enpdXUlJSf///////////////////0ldenp6enp6enp6el1J////////////////////////SV16enp6enp6enp6XX////////////////////////9JXXpZenpcXHp6WXpdf////////////////////////0lcekldell8el1/elx/////////////////////////SVx6SV16SUl6XX96XH//////////////////////////f3//SUlJSUlJ/0lJ/////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////w==',
+'3/58':'/////////////////////////////////////////////////////////////////////////////////////////////////////////////////39/f0lJ/////////////////////////////////39Jenp6enpJ/////////////////////////////39/enp6enp6en////////////////////////////9/enp6enp6anp6f///////////////////////////f3p6enp6fGp6enpJ/////////////////////////396enp7Q3x6enp6Sf////////////////////////9Jenp6e3p8enp6e3tJ////////////////////////f0l6e3tDfHt6enp6Sf///////////////////////396SXpdQ3x7XV1den////////////////////////9/enpqakN8enp6enp//////////////////////////396enxDfEVFRUVFf/////////////////////////9/enpqenx6enp6ekn/////////////////////////SXp6fHp8XUl/f0lJ//////////////////////////9Jenp7fHx7ent6f///////////////////////////f3p7fEN8enp6en////////////////////////////9/enxDfHt7e3tJ////////////////////////////f3t8enxGRkZ7Sf//f39/SUlJf/////////////////9/e3x6fHp6ekn//39mR0dHR0dHSf///////////////0laenx8fEZ/////f0dJSUlJSUdJ/////////////////396fH9/Sf////9/SUdHR0dHSUn///////////////9/eklJ////////f1paWjBmZlpaWn///////////////0l6Sf///////39afWt5KCgoWlpaZkn///////////9/RUn/////////f1pJWklJSUlJSUlmSf///////////0lFSf////////9/WklaSUlJSUlJSWZJ//////////9JfFpJ/////////0laSUlJSUlJSUlJZkn//////////0l8f///////////f1pmSUlJSUlJSWZmSf//////////f0n/////////////SX19WlpaWlpaWkn/////////////////////////////SUlJSUlJSUl//////////////////////////////////////////////////////////////////////////////////////////////w==',
+'3/59':'/////////////////////////////////////////////////////////////////////////////////////////////39/f0l/f39/f39/SUl/SUl/SX9J////////////////fwEBTU1NTU1NTU1NTU1NTU0BAUn///////////////9JAQFNTU1NTU1NTU1NTU1NTQEBSf///////////////0lJSUlJSUlJSUlJSUlJSUlJSUlJ/////////////////0lrRERERERERERERERERGtrSf//////////////////SWtEQ0NDREREREREREREa0VJ//////////////////9Ja0RDQ0NERERERERERERrRUn//////////////////39re0NDQ0RERERERERERGtFf////////////////////0lrQwQHBAQEBAQEBARERX//////////////////////SWtrBAcEBAQEBAQEBERFf///////////////////////f2t7BF4EBAQEBAR7REn/////////////////////////SWt7BF4EBARde3tJ////////////////////////////SUlEBAQEBHtJSf///////////////////////////////0lEBAR7Sf//////////////////////////////////SUQEBERJ////////////////////////////////SUlERAQERERJSf///////////////////////////39Ee0NDBARERGtrSf////////////////////////9/a3tDQ3oEBERERGtrSf//////////////////////f2tEeXl6egQERERERERrf/////////////////////9/a0N5enoEBAQERERERGtJ////////////////////f2trQ3p6BAQEBAQEREREa2xJ//////////////////9Ja0RDegQEBAQEBAQERERrbEn//////////////////0lrRHoEBAQEBAQEBAQERERsSf//////////////////SWtEBAQEBAQEBAQEBAQEe2xJ/////////////////39/SUlJf39/f39/SUl/f0lJSUlJ////////////////SQEBCk1NTU1NTU1NTU1NTU0BAUn///////////////9JAQFNTU1NTU1NTU1NTU1NTQEBSf///////////////0lJSUlJSUlJSUlJSUlJSUlJSUlJ/////////////////////////////////////////////////////////////////////////////////////////////w==',
+'3/6':'/////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////39/SUl/f/////////////////////////////////9/FBUVFRUVf///////////////////////////////SRQUFRUVFRUVSf///////////////////////////38UFBQVFRUVFRUVSf////////////////////////9JFBQUFBQVFRUVFRUVf///////////////////////SRQUFBQUQ0MUFRUVFRUVf////////////////////38UFBQUFEMVFRUVFRUVFRUVf/////////////////9/FBQUFBRDFRUVFRUVFRUVFRUVf///////////////fxQUFBQUQxUVFRUVFRUVFRUVFRUiSf////////////9JFRUVQ0MVFRUVFRUVFRUVFRUVFSdJ/////////////0kVFRUVQxUVFRUVFRUVFRUVFRUVJ0n/////////////SRUVFRV6FRUVFRUVFRUVFRUVIhUnSf////////////9JFRUVFUQVFRUVFRUVFRUVFRUnFSdJ/////////////0kVFRUVFBUVFRUVFRUVFRUVFScVJ0n/////////////SRUVFRUUFRUVFRUVFRUVFRUVJycnSf////////////9JFRUVFRQVFRUVFRUVFRUVFSInFSdJ/////////////0kVFRUVFBUVFRUVFRUVFRUUFRUVJ0n/////////////SRUVFRUVFRUVFRUVFRUVFRUVFRUnSf////////////9JFRUVZhUVFRUVFRUVFRUVFWYVFSBJ//////////////9JMGZmZmYVFRUVFRUVFGZmZmYiSf////////////////9/ZmZmZhUVFRUVFRRmZmZmZkn///////////////////9JZmZmZmYVFRUUFSdmZmZ///////////////////////9JZmZmZhUVFRUVJycnf/////////////////////////9JZmZmFScnFRUnJ3////////////////////////////9/ZhUVJycnFSdJ//////////////////////////////9JIicnJyciSf////////////////////////////////9JSUlJSUn//////////////////////////////////////////////////////////////////////////////////////////////////////w==',
+'3/61':'/////////////////////////////////////////////////////////////////////////////////////////////////////////39/f////////0l/f/////////////////////////9/TQR///////9JXV1//////////////////////////38FCkn/////fwUFBH////////////////////////9/BAR//////38FBQUKf///////////////////////fwUETX////9/BQUFCn///////////////////////38ESUlJf39/fwUFBQoKf///////////////////////f0kDAwMDAwNJBQUKCgRJ/////////////////////38DAwMDAwM+AwNJBAoKSf////////////////////9/AwMDAwMDAwMDAwNJTUlJSX9/f0n/////////////fwMDAwMDAwMDAwMDAwNJSUkDAwMDSf///////////38DAwMDAwMDAwMDAwMDAwMDAwMDA0n/////////////fwMDAwMDAwNKAQEDAwMDAwMDA01J//////////////9/AwMDAwMDSUkBAwMDAwMDAwJJf0n//////////////38BAwMBA0kHBwEDAwMDAwNKSQEBf/////////////9/AwMDAz5JSQgIAwMDAwMDA0pKAQECf///////////fwMDAwMDAwMDAwMDAwMDAwMDA0kBAgICSf////9/f0kDAwMDAwMDAwMDAwNKAwMDA0pKAQEDSQJJ/////38DAwMDAwMDAwMDAwMDSQMDAwNKSgEDAwMBSf//////fwMDAwMDAwMDAwNJSUkDAwMDA0oBAQMDAwFJ//////9/AwMDSkoDAwMDSQICAgMDA0lJAQEDAwMDSU1J/////38CAwM+AwMDA0kCAgICAklJBAQBAwMDAwNJSUn/////fwEDAwMDSUlJAgJJSUlJTU1NTQgDAwMDA0n/////////fwMDA0kDAwICSX///0lNTU0KCAMDAwMDSf////////9/SUlJAwMDSUn/////f00ICAgIAwMDAwNJ////////////SUlJSUn///////9/CAgICAgDAwMDf///////////////////////////fwQICAgIAwMDA0n//////////////////////////38EBAQECAQ+AwNJ////////////////////////////f0lJSUlJSUlJSf///////////////////////////////////////////////////////////////////////////////////////////////w==',
+'3/63':'/////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////39///////////////////////////////////////9/Bwd//////////////////////////////////////38HB3//////////////////////////////////////fwcHf/////////////////////////////////////9/Bwd//////////////////////39//////0n/////fwcHBwd//////0n/////f3//////fwd///9JCEn///9/BwcHB0n///9/CX///38Hf/////9/B3///0kJCX//fwcHBwcHB3//fwkJSf//fwd//////38HB0n/fwkJf/9/BwcHBwcHf/9/CQl//38HB3//////fwkHB38JCQkJfwcHBwcHBwcIfwkJCQl/BwcJf///////fwcHfwkJCQl/BgcHBwcHBwd/CQkJCUkHB3////////9/BwcHSQkJSQcGBwcHBwcHBwdJCQlJBwcHf////////38JBwcHSgkJBwcHBwgIBwcHBwoJSQcHBwh/////////fwoHBwcGBwYHBwcHPj4HBwcHBwkHBwcHCn////////9/QwkHBwcGBwcHBz5DAz4HBwcHBwcHBwpDf////////0kCCQcHB2wHBwcHPgMDPgcHBwcgBwcHCgJ/////////SQIHBwcHIn0HBwc+PgM+BwcHICIHBwcIAn////////9/CQkHBwd9BwcHBwk+PgkHBwcHTQcHBwkJf////////0kIBwkJCQcHBwcHBwkJBwcHBwcHCQkJBwd/////////SQgJBwcHCQkJCQkJCQkJCQkJCQkHBwgICEn/////////SUkJCQgHBwcHBwcHBwcHBwcHBwkJCH9//////////////0l/fwgICAkJCQkJCAgJCQkJf39/////////////////////SUl/f0lJSUlJSX9JSX///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////w==',
+'3/64':'/////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////0l/f39JSf////////////////////////////////9JREQeHh4eSf//////////////////////////////SUNDQx5EHiwsSf///////////////////////////0lEQ0NDRERELCwsSf//////////////////////////SUQeQ0RDQ0MsLUZ///////////////////////////9/fx4eHiwsLC0tSn////////////////////////////9/SURELCwsLUl//////////////////////////////38BSUQsLCx/Cn////////////////////////////9/CAgBSWtrSQkHB3//////////////////////////SQcHBwgBSUkKCAcHB3///////////////////////0kHBwcICAgICAgICAcHB3////////////////////9JCF4HBwh/f39/f0kIBwcHB3///////////////////38GXghJSf///////0lJCAcHf/////////////////9/CgcHf/////////////9/CAcJf////////////////38HBwh//////////////38IBwd/////////////////fwcHf////////////////38HB0n///////////////9/Bwd/////////////////fwcHf////////////////38HB3////////////////9/Bwd/////////////////fwcHf////////////////38HB3////////////////9/CQcJf/////////////9/CQcJf/////////////////9/Bwh//////////////38IB3///////////////////0kHCAh///////////9/CAgHf////////////////////38ICAh/f/////9/fwgIB3///////////////////////38ICAkJf39/fwkJCAh//////////////////////////0kHCAgJCQkJCAgHf////////////////////////////0lJCAgICAgIf0n///////////////////////////////9JSUl/f3///////////////////////////////////////////////////////////////////////////////////////////////////////w==',
+'3/7':'////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////f39/f39/f3//////////////////////////////f38HBwcHBwcHB39/////////////////////////f38HBwcHBwcHBwcHBwd/f////////////////////38HBwcHBwcHBwcHBwcHBwcIf/////////////////9/BwcHBwcHCQkJCQkJBwcHBwcHf///////////////fwcGBgcHCQkICQgICAgJCQcHBwcIf/////////////9/XgcHBwkICAgICAgICAgICQcHBwd/////////////f14HBwcJCAgICAoKCAgICAgHCQcHBwh///////////9/XgcHCQgICAcJCQkKBwgICAgHCQcHB3//////////fwcHBwcJCQgJBwkJBwoKBwgICAcJBwcHCH////////9/BwcHCQkJCQkHCQkHBwkKCAgICAcJBwcHf////////0kHBwcJCQkJCQcJCQcHBwkKBwgICAkHBwd/////////SQcHBwkJCQkJBwkJBwkJCgcHCAgICQcHB3////////9/BwcHCQkJCQkHCQkJCQkHBwcHBwgJBwcHf////////38HBwcJCQkJCQcJCQkJBwcHBwcHBwkHBwd/////////fwcHBwkJCQkJBwkJCQkHBwcHBwcHBwcHB3////////9/CQcHBwkJCQkHCQkHCQkHBwcHBwcHBwcJf////////38JBwcHCQkJCQcJCQcHCQkHBwcHBwcHBwl//////////0kIBwcHCQkJBwkJBwcHCQkHCAcHBwcJSf//////////fwgHBwcHCQkHBwkHBwcHBwcHBwcHBwl/////////////SQgHBwcHCQgHBwcHBwcHCAcHBwcIf/////////////9JCQcHBwcHBwcHBwcHBwcHBwcHCAl///////////////9/CQkHBwcHBwcHBwcHBwcHBwkJf/////////////////9/CQkHBwcHBwcHBwcHBwcJCX////////////////////9/fwkJBwcHBwcHBwcJCUl/////////////////////////SUkJCQkJCQkJCUlJ/////////////////////////////0lJSUlJSUlJ/////////////////////////////////////////////////////////////////////////////////////////////////////w==',
+'3/8':'////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////f0lJSUlJf///////////////////////////SUlJf39NTU1NTU1Jf39/f////////////////////39NBAEBTQEBAQEBAU1NTU1Nf/////////////////9/TQEBAQEBAQEBAQEBAQEBAU1NSf///////////////38BTQEBAQEBAQEBAU0EAQEEBAFJ////////////////fwFNTQRNAQEBTU1NTQEBAQEBAX//////////////////SQFNTQQETU1NTU0BAQEBAQF///////////////////9/BwEBTQQBTU1NTQEBAQEBB3///////////////////38HBwEBAQEBAQEBAQEBBwcBf///////////////////fwEBBwcHTQcHBwEHBwcBAQFJ//////////////////9/TU0BAQEBBwcICAEBAQEBAUn/////////////////fwFNCk1NAQcBAQEHAQEBAQEBAUn///////////////9/AQoKCk0BBwEBAQcHAQEBAQEBSf//////////////SQEKCQlNAQcIAU0BAQcBAQEBAQEBf/////////////9/CgkJCU0BBwEBTU0BBwcBTQEBAQF/////////////fwEKCQkJTQEHAQEKTQEJBwFNAQEBAQFJ//////////9/AQoJCQlNAQcBCgoKAQkHAU1NAQEBAUn//////////38BCgkJCQpNAQoKCgoKAQFNTQoBAQEBSf//////////fwEJCQkKCgoKCgoKCgpNCgoKAQEBAQFJ//////////9/AQEKCgoKCgoKCgoKCgoKCgoBAQEBAUn///////////9JAQoKCgoKCgoKCgoKCgoKAQEBAQFJ/////////////0kBAQEBCgoKCgoKCgoBAQEBAQEBAX///////////////38BAQEBAQEBAQEBAQEBAQEBAQFJ/////////////////0lJSQEBAQEBAQEBAQEBAUl/f///////////////////////SUlJSUlJSUlJSUlJ/////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////w==',
+'3/9':'////////////////////////////////////////////////////////////////////////////////////////////////////////////////////f0lJSUlJSf///////////////////////////////0lDQ0NDQ0NJ//////////////////////////////9JQ3t7e0N9KEn/////////////////////////////f0N7e3tDfSgof////////////////////////////396e3t7Q30oKChJ//////////////////////////9/ent7e0N9KCgoKH//////////////////////////f3p7e3tDfSgoKCgof////////////////////////39De3t7Q30oKCgoKEn///////////////////////9JQ3t7e0N9KCgoKCh/////////////////////////f0N7e3tDfSgoKCgof////////////////////////396e3t7Q30oKCgoKH////////////////////////9/Q3t7e0N9KCgoKCh//////////////////39JSf//SUN7e3tDfSgoKCgof/////////////////9/TU1J/39De3t7emYoKCgoKH///////////////////39NCgpJQ0N6enowKCgoKCh/////////////////////f00BCgRKMAEBMCgoKCgof///////////////////////fwFNCgQEBAQBfCgoKH//////////////////////////fwFNA0M+TQF8KCh/////////////////////////////SU0DAz5NAXwof/////////////////////////////9/TQMBAU0BfH//////////////////////////////fwFKTU1NTU1//////////////////////////////38BAQF/SQEBTU1/Sf////////////////////////9/TQEBAUn/f01NTU1J//////////////////////9/f0oBAQF/////SQEBTUn/////////////////////SV0UFDABSf//////f39///////////////////////9/XRQVfEn//////////////////////////////////0lvIBVaSf//////////////////////////////////f1paWlpJ////////////////////////////////////SUlJSf///////////////////////////////////////////////////////////////////////////w=='
+};   // icon -> 32 x 32 palette numbers, 255 is see-through
+const RGB = PALETTE.map(c => [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16)));
+
+function blank(w, h) { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; }
+const icons = {};
+function icon(id) {
+  if (icons[id]) return icons[id];
+  const c = blank(32, 32), g = c.getContext('2d'), im = g.createImageData(32, 32), raw = atob(SHEET[id]);
+  for (let i = 0; i < 1024; i++) { const p = RGB[raw.charCodeAt(i)]; if (p) im.data.set([...p, 255], i * 4); }
+  g.putImageData(im, 0, 0);
+  return icons[id] = c;
+}
+
+const near = new Map();
+function nearest(r, g, b) {
+  const key = (r << 16) | (g << 8) | b;
+  if (!near.has(key)) {
+    let best = 0, low = 1e9;
+    RGB.forEach((p, i) => { const d = 2 * (p[0] - r) ** 2 + 4 * (p[1] - g) ** 2 + 3 * (p[2] - b) ** 2; if (d < low) { low = d; best = i; } });
+    near.set(key, best);
+  }
+  return RGB[near.get(key)];
+}
+// f gets r, g, b and brightness (0 to 1) and returns a new color, which lands on the palette
+function recolor(src, f) {
+  const c = blank(src.width, src.height), g = c.getContext('2d');
+  g.drawImage(src, 0, 0);
+  const im = g.getImageData(0, 0, c.width, c.height), d = im.data;
+  for (let i = 0; i < d.length; i += 4) if (d[i + 3]) {
+    const out = f(d[i], d[i + 1], d[i + 2], (d[i] * 0.3 + d[i + 1] * 0.59 + d[i + 2] * 0.11) / 255);
+    d.set(nearest(...out.map(v => Math.max(0, Math.min(255, Math.round(v))))), i);
+  }
+  g.putImageData(im, 0, 0);
+  return c;
+}
+const shade = (src, k) => recolor(src, (r, g, b) => [r * k, g * k, b * k]);
+function crop(src, x, y, w, h) { const c = blank(w, h); c.getContext('2d').drawImage(src, -x, -y); return c; }
+function grow(src, k) {
+  const c = blank(src.width * k, src.height * k), g = c.getContext('2d');
+  g.imageSmoothingEnabled = false; g.drawImage(src, 0, 0, c.width, c.height);
+  return c;
+}
+function trim(src) {
+  const d = src.getContext('2d').getImageData(0, 0, src.width, src.height).data;
+  let a = 99, b = 99, c = 0, e = 0;
+  for (let y = 0; y < src.height; y++) for (let x = 0; x < src.width; x++) if (d[(y * src.width + x) * 4 + 3]) { a = Math.min(a, x); b = Math.min(b, y); c = Math.max(c, x); e = Math.max(e, y); }
+  return crop(src, a, b, c - a + 1, e - b + 1);
+}
+// Takes the picture off its square tile: drops the frame, then clears the backing in from the edges.
+function cut(src, inset) {
+  const n = 32 - inset * 2, c = crop(src, inset, inset, n, n), g = c.getContext('2d'), im = g.getImageData(0, 0, n, n), px = new Uint32Array(im.data.buffer);
+  const count = new Map(), todo = [];
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (!x || !y || x === n - 1 || y === n - 1) { const p = px[y * n + x]; count.set(p, (count.get(p) || 0) + 1); todo.push([x, y]); }
+  const back = new Set([...count].filter(([, k]) => k > 6).map(([p]) => p));
+  while (todo.length) {
+    const [x, y] = todo.pop(), i = y * n + x;
+    if (x < 0 || y < 0 || x >= n || y >= n || !px[i] || !back.has(px[i])) continue;
+    px[i] = 0; todo.push([x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]);
+  }
+  g.putImageData(im, 0, 0);
+  for (const x of [0, n - 3]) for (const y of [0, n - 3]) g.clearRect(x, y, 3, 3);   // rounded frame corners
+  const out = blank(32, 32), t = trim(c);
+  out.getContext('2d').drawImage(t, (32 - t.width) >> 1, (32 - t.height) >> 1);
+  return out;
+}
+// Stretches a framed square to any size by repeating its middle. s is the frame's thickness.
+function plate(g, src, x, y, w, h, s) {
+  const mw = src.width - s * 2, mh = src.height - s * 2;
+  const run = (size, mid) => { const a = [[0, 0, s]]; for (let p = s; p < size - s; p += mid) a.push([s, p, Math.min(mid, size - s - p)]); a.push([s + mid, size - s, s]); return a; };
+  for (const [sy, dy, dh] of run(h, mh)) for (const [sx, dx, dw] of run(w, mw)) g.drawImage(src, sx, sy, dw, dh, x + dx, y + dy, dw, dh);
+}
+
+// chests: the same one with its wood and its metal in other colors
+const dye = (src, wood, metal) => recolor(src, (r, g, b, l) => {
+  const isWood = r > b + 14, to = isWood ? wood : metal;
+  if (!to || l < 0.1) return [r, g, b];
+  const k = l * (isWood ? 2.3 : 1.5);
+  return parts(to).map(v => v * k);
+});
+const parts = c => RGB[PALETTE.indexOf(c)];
+const CHEST = trim(icon('3/51')), OPEN = trim(icon('3/52'));
+const CHEST_COLORS = [null, ['#765d5f', null], ['#69804a', null], ['#4f8098', null], ['#dcd483', '#bc4042']];   // the last one is the golden chest
+const CHESTS = CHEST_COLORS.map(c => c ? { shut: dye(CHEST, ...c), open: dye(OPEN, ...c) } : { shut: CHEST, open: OPEN });
+const CHEST_BITS = [['#986131', '#6f4b2b', '#ced4da'], ['#765d5f', '#4b3b40', '#ced4da'], ['#69804a', '#445d3e', '#ced4da'], ['#4f8098', '#2a576a', '#ced4da'], ['#d3b56a', '#dcd483', '#bc4042']];
+
+// frames and buttons, handed to the style sheet at twice their size
+const WOOD = trim(icon('2/59')), DARK = trim(icon('2/61'));
+const PALE = crop(WOOD, 0, 0, WOOD.width, WOOD.height);   // faint grain, so dark text reads on it
+PALE.getContext('2d').drawImage(recolor(crop(WOOD, 1, 1, WOOD.width - 2, WOOD.height - 2), (r, g, b, l) => [190 + l * 90, 150 + l * 90, 75 + l * 90]), 1, 1);
+for (const [name, c] of Object.entries({
+  wood: WOOD, woodhi: shade(WOOD, 1.25), pale: PALE, palehi: shade(PALE, 1.15), dark: shade(WOOD, 0.5),
+  corner: trim(icon('2/14')), stone: trim(icon('2/13')), plank: trim(icon('2/12')),
+})) document.documentElement.style.setProperty('--i-' + name, `url(${grow(c, 2).toDataURL()})`);
+
+// Everything you can find, build and brag about. Icons are 'sheet/number', see src/art.js.
 // Colors: only ones from tools/palette.txt. The build stops on any other.
 const RARITY = [   // back: what a slot is filled with behind the item
   { name: 'junk',      color: '#af9280', back: '#382a21', weight: 58 },
@@ -473,96 +656,61 @@ const INK = '#161314', PAPER = '#edf5f4', COIN_COLOR = '#dcd483', ORB_COLOR = '#
 const GOLD_WEIGHTS = [0, 0, 78, 17, 4.5, 0.5];   // golden chests never drop junk
 const GOLD_CHANCE = 0.02, SHINY_CHANCE = 0.006, SMUSH = 5, CHEST_MS = 60000, START_CHESTS = 100;
 
-const PAL = {
-  k: INK, w: PAPER, g: '#abb0be', G: '#5b6073', r: '#bc4042', R: '#8c3638', o: '#c27638',
-  y: '#dcd483', Y: '#ac9846', n: '#7c573c', N: '#453624', t: '#d1a36d', e: '#8ab350', E: '#497d2d',
-  b: '#5279af', B: '#314780', p: '#9e6192', P: '#5b3568', c: '#91b3c0', q: '#dd90a7',
-};
-
-// id, name, rarity, flavor, art (12 x 12, the dark outline is added in code)
+// id, name, rarity, flavor, icon. The ids are what save files use, so they never change,
+// even where a different thing goes by that id now.
 const ITEMS = [
-  ['fork', 'Bent Fork', 0, 'Someone tried to be psychic.',
-    '..g.g.g/..g.g.g/..g.g.g/..ggggg/...ggg/....g/....gg/.....gg/......gg/......gg/.....gg/....gg'],
-  ['sock', 'Left Sock', 0, 'The right one is out there somewhere.',
-    '...wwwww/...rrrrr/...wwwww/...rrrrr/...wwwww/...rrrrr/..wwwwww/.rrrrrrr/rrrwwwww/rrrrrrr/.rrrrr'],
-  ['batt', 'Dead Battery', 0, 'Still in the remote, technically.',
-    '....gg/..GGGGGG/..yyyyyy/..yyyyyy/..NNNNNN/..NNwwNN/..NwwNNN/..NNwwNN/..NNwNNN/..NNNNNN/..GGGGGG'],
-  ['butt', 'Coat Button', 0, 'You do not own this coat.',
-    '...bbbbbb/..bbbbbbbb/.bbBBBBBBbb/.bBbbbbbbBb/.bBbkbbkbBb/.bBbbbbbbBb/.bBbbbbbbBb/.bBbkbbkbBb/.bBbbbbbbBb/.bbBBBBBBbb/..bbbbbbbb/...bbbbbb'],
-  ['rcpt', 'Long Receipt', 0, 'One gum. Four feet of coupons.',
-    '..wwwwwwww/..wggggggw/..wwwwwwww/..wgggwwgw/..wwwwwwww/..wggwwwgw/..wwwwwwww/..wggggwgw/..wwwwwwww/..wwwwrrrw/..wwwwwwww/..w.ww.ww'],
-  ['pebb', 'Okay Pebble', 0, 'Not the best pebble. Not the worst.',
-    '....gggg/..ggwwggg/.ggwwgggggg/.gggggggggG/gggggggggGG/ggggggggGGG/.ggggGGGGG/..GGGGGGG'],
-  ['bcap', 'Bottle Cap', 0, 'Sorry, try again.',
-    '...r.rr.r/..rrrrrrrr/.rrwwwwwwrr/..rwrrrrwr/.rrwrwwrwrr/.rrwrwwrwrr/..rwrrrrwr/.rrwwwwwwrr/..rrrrrrrr/...r.rr.r'],
-  ['mold', 'Moldy Nut', 0, 'Do not lick it again.',
-    '.....n/....nnn/..nnnnnnn/.nnonnnnnnn/.nonnneennn/.nnnneeEenn/.nnnnneennn/.tnnnnnnnnt/..tttttttt/...tttttt'],
+  ['fork', 'Free Hay', 0, 'Technically it is wheat. Nobody checked.', '3/45'],
+  ['sock', 'Left Bookend', 0, 'The right one is out there somewhere.', '2/33'],
+  ['batt', 'Empty Bottle', 0, 'Someone got here first.', '2/18'],
+  ['butt', 'Spare Cog', 0, 'Whatever it came out of is broken now.', '3/35'],
+  ['rcpt', 'Long Receipt', 0, 'One gum. Four feet of coupons.', '3/32'],
+  ['pebb', 'Questionable Toadstool', 0, 'Do not lick it again.', '3/48'],
+  ['bcap', 'Broken Heart', 0, 'Sorry, try again.', '3/2'],
+  ['mold', 'Blank Sign', 0, 'It means nothing.', '3/54'],
 
-  ['duck', 'Rubber Duck', 1, 'Has heard all of your bugs.',
-    '....yyyy/...yyyyyy/...yykyyy/.oooyyyyy/..ooyyyyy/....yyyy..y/..yyyyyyyyy/.yyyYYYyyyy/.yyyyYYYyyy/.yyyyyyyyy/..yyyyyyy'],
-  ['key', 'Brass Key', 1, 'Opens nothing. The chests were unlocked.',
-    '...YYYY/..YYyyYY/..YY..YY/..YYyyYY/...YYYY/....YY/....YY/....YY/....YYYY/....YY/....YYYY'],
-  ['marb', 'Good Marble', 1, 'So that is where you lost it.',
-    '....cccc/..cccccccc/..cwwcccbc/.ccwccpbbcc/.ccccppbccc/.cccpppcccc/.ccpppccccc/..cbpccccc/..cccccccc/....cccc'],
-  ['sprg', 'Loose Spring', 1, 'Whatever it came out of is broken now.',
-    '..gggggggg/.......GG/....GGG/..GGG/..gggggggg/.......GG/....GGG/..GGG/..gggggggg'],
-  ['tape', 'Mixtape', 1, 'Track 4 is just breathing.',
-    'GGGGGGGGGGGG/GqqqqqqqqqqG/GqkkkkkkkkqG/GqqqqqqqqqqG/GwwwwwwwwwwG/GwkkwwwwkkwG/GwkkwwwwkkwG/GwwwwwwwwwwG/GGGGGGGGGGGG/GGGggggggGGG'],
-  ['dice', 'Loaded Die', 1, 'Always lands on the floor.',
-    '.rrrrrrrrrr/.rrrrrrrrrR/.rrwwrrrrrR/.rrwwrrrrrR/.rrrrwwrrrR/.rrrrwwrrrR/.rrrrrrwwrR/.rrrrrrwwrR/.rrrrrrrrrR/.RRRRRRRRRR'],
-  ['soup', 'Mystery Soup', 1, 'The label says SOUP?',
-    '..gggggggg/..GGGGGGGG/..rrrrrrrr/..rrrrrrrr/..rwwwwwwr/..wwooooww/..wwooooww/..wwwwwwww/..wwwwwwww/..GGGGGGGG/..gggggggg'],
+  ['duck', 'Someone\'s Beer', 1, 'They are coming back for it.', '3/42'],
+  ['key', 'Big Key', 1, 'Opens nothing. The chests were unlocked.', '3/29'],
+  ['marb', 'Cloudy Crystal Ball', 1, 'It sees another chest within the minute.', '3/21'],
+  ['sprg', 'Useless Lock', 1, 'It had one job.', '3/31'],
+  ['tape', 'Angry Quill', 1, 'Per my last scroll.', '3/58'],
+  ['dice', 'Floor Steak', 1, 'Five hour rule.', '3/46'],
+  ['soup', 'Mystery Potion', 1, 'The label says POTION?', '3/19'],
 
-  ['toot', 'Gold Tooth', 2, 'Still warm.',
-    '..yyy..yyy/.yywyyyyyyy/.ywyyyyyyyy/.yyyyyyyyyY/.yyyyyyyyyY/..yyyyyyyY/..yyyyyyyY/..yyYYYyyY/..yyY..yyY/..yyY..yyY/...y....y'],
-  ['disc', 'Disco Ball', 2, 'Party of one.',
-    '.....gg/...wcbcpc/..cwcbcwcb/.bcwwcbcpcb/.GGGGGGGGGG/.cbcpcwcbcp/.bcbcwcpcbc/.GGGGGGGGGG/..cpcbcbcb/...bcbcpc/....bcbc'],
-  ['eye', 'Glass Eye', 2, 'It saw what you had open in the other tab.',
-    '....wwww/..wwwwwwww/.wwwwwwwwwr/.wwwbbbbwww/wrwbbBBbbwww/wwwbBkkBbwww/wwwbBkwBbwrw/wwwbbBBbbwww/.wwwbbbbwww/.rwwwwwwwww/..wwwwwwww/....wwww'],
-  ['hat', 'Fancy Hat', 2, 'You cannot pull it off.',
-    '...PPPPPP/...PPPPPP/...PpPPPP/...PpPPPP/...PpPPPP/...yyyyyy/...yyyyyy/PPPPPPPPPPPP/.PPPPPPPPPP'],
-  ['trop', 'Tiny Trophy', 2, 'For participation in being alive.',
-    '..yyyyyyyy/yyyywyyyyyyy/y.yywyyyyY.y/y.yywyyyyY.y/yyyywyyyyYyy/..yyyyyyyY/...yyyyyY/.....yY/.....yY/....yyYY/...nnnnnn/...nnnnnn'],
-  ['magn', 'Big Magnet', 2, 'Explains the forks.',
-    '...rrrrrr/..rrrrrrrr/.rrrr..rrrr/.rrr....rrr/.rrr....rrr/.rrr....rrr/.rrr....rrr/.ggg....ggg/.ggg....ggg'],
+  ['toot', 'Big Ruby', 2, 'Tastes like glass.', '3/5'],
+  ['disc', 'Stuck Hourglass', 2, 'You have been here a while.', '3/59'],
+  ['eye', 'Map of Here', 2, 'You are here. That is all it knows.', '3/37'],
+  ['hat', 'Pocket Anvil', 2, 'Goodbye, pocket.', '3/38'],
+  ['trop', 'Tiny Trophy', 2, 'For participation in being alive.', '1/53'],
+  ['magn', 'Shot Heart', 2, 'Cupid was aiming for someone else.', '3/3'],
 
-  ['skul', 'Crystal Skull', 3, 'Aliens, probably.',
-    '...cccccc/..cwwccccc/.cwwcccccccb/.cwccccccccb/.cBBBccBBBcb/.cBBBccBBBcb/.cccccccccbb/.ccccBBcccb/..ccccccccb/...cBcBcBb/...cBcBcBb/....ccccb'],
-  ['lava', 'Lava Lamp', 3, 'Do not drink. We have to say that.',
-    '....gggg/....GGGG/...pppppp/...pqqppp/...ppppqp/..ppqqpppp/..pqqqqppp/..ppqqpqpp/..pppppppp/...GGGGGG/..gggggggg/..GGGGGGGG'],
-  ['lasr', 'Laser Pointer', 3, 'The cat is still looking.',
-    'r.r/.r/r.rgg/...ggGG/...gGGGG/....GGrGG/.....GGGGG/......GGGGG/.......GGGGG/........GGGY/.........GYY'],
-  ['vhs', 'Cursed VHS', 3, 'Seven days. Be kind, rewind.',
-    'GGGGGGGGGGGG/GwwwwwwwwwwG/GwrrwrwrrwwG/GwwwwwwwwwwG/GGGGGGGGGGGG/GGkkGGGGkkGG/GkwwkrrkwwkG/GkwwkrrkwwkG/GGkkGGGGkkGG/GGGGGGGGGGGG'],
+  ['skul', 'Some Guy\'s Skull', 3, 'He is not using it.', '3/57'],
+  ['lava', 'Loose Fire', 3, 'Put it back.', '3/22'],
+  ['lasr', 'Bit of Lightning', 3, 'Struck twice. Kept the receipt.', '3/24'],
+  ['vhs', 'Forever Icicle', 3, 'Has not melted since you opened the tab.', '3/23'],
 
-  ['scis', 'The Good Scissors', 4, 'NOT for paper.',
-    '.gg......gg/.ggg....ggg/..ggg..ggg/...gggggg/....gwgg/....gggg/...oo..oo/..oooo.oooo/..o..o.o..o/..o..o.o..o/..oooo.oooo'],
-  ['moon', 'Chunk of Moon', 4, 'They want it back.',
-    '....wwww/..wwwwwwww/.wwggwwwwwg/.wwggwwwwwg/wwwwwwwggwgg/wwwwwwwggwgg/wwgwwwwwwwgg/wwwwwggwwggg/.wwwwggwwgg/.gwwwwwgggg/..gggggggg'],
-  ['crwn', 'Actual Crown', 4, 'King of leaving tabs open.',
-    'y....yy....y/yy...yy...yy/yyy.yyyy.yyy/yyyyyyyyyyyy/yryyybbyyyry/yryyybbyyyry/yyyyyyyyyyyy/YYYYYYYYYYYY'],
+  ['scis', 'Dragon Head', 4, 'The rest is still looking for it.', '3/61'],
+  ['moon', 'An Actual Star', 4, 'They want it back.', '3/25'],
+  ['crwn', 'Actual Crown', 4, 'King of leaving tabs open.', '3/63'],
 
-  ['sok2', 'The Other Sock', 5, 'It was in a chest this whole time.',
-    '....yyyyy/....ccccc/....yyyyy/....ccccc/....yyyyy/....ccccc/....yyyyyy/....ccccccc/....yyyyyccc/.....ccccccc/......ccccc'],
-  ['gnut', 'The Golden Chestnut', 5, 'You nutted.',
-    '.....y/....yyy/..yyyyyyy/.yywyyyyyyy/.ywwyyyyyyY/.ywyyyyyyyY/.yyyyyyyyYY/.wYYYYYYYYw/..wwwwwwww/...wwwwww'],
-].map(([id, name, rar, flavor, art], i) => ({ i, id, name, rar, flavor, art: art.split('/') }));
+  ['sok2', 'The Other Bookend', 5, 'It was in a chest this whole time.', '2/34'],
+  ['gnut', 'A Smaller, Better Chest', 5, 'It was inside the chest. You nutted.', '3/53'],
+].map(([id, name, rar, flavor, art], i) => ({ i, id, name, rar, flavor, img: icon(art), url: icon(art).toDataURL() }));
 const ITEM = Object.fromEntries(ITEMS.map(it => [it.id, it]));
 const BY_RAR = RARITY.map((_, r) => ITEMS.filter(it => it.rar === r));
 
 // Monument pieces: id, name, centimetres, e-peen needed to unlock, cost
 const PIECES = [
-  ['pan', 'Button Pancake',      3,      0,      { butt: 4, bcap: 3 }],
-  ['bou', 'Fork Bouquet',        8,      0,      { fork: 4, sprg: 2 }],
-  ['tot', 'Sock Totem',          12,     0,      { sock: 5, butt: 2 }],
-  ['col', 'Battery Column',      25,     20,     { batt: 5, magn: 1 }],
-  ['pyr', 'Duck Pyramid',        40,     50,     { duck: 5, pebb: 4 }],
-  ['pil', 'Soup Pillar',         70,     120,    { soup: 4, rcpt: 5, toot: 1 }],
-  ['obe', 'Mixtape Obelisk',     120,    300,    { tape: 4, sprg: 3, disc: 2 }],
-  ['jud', 'Eyes of Judgment',    250,    600,    { eye: 3, marb: 5, skul: 1 }],
-  ['lav', 'Lava Engine',         500,    1500,   { lava: 2, key: 5, trop: 3 }],
-  ['cin', 'Cursed Cinema',       1000,   4000,   { vhs: 2, lasr: 2, dice: 4, hat: 2 }],
-  ['moo', 'Moon Socket',         4000,   10000,  { moon: 1, skul: 2, mold: 12 }],
+  ['pan', 'Heartbreak Machine',  3,      0,      { butt: 4, bcap: 3 }],
+  ['bou', 'Locked Haystack',     8,      0,      { fork: 4, sprg: 2 }],
+  ['tot', 'Bookend Totem',       12,     0,      { sock: 5, butt: 2 }],
+  ['col', 'Column of Empties',   25,     20,     { batt: 5, magn: 1 }],
+  ['pyr', 'Beer Garden',         40,     50,     { duck: 5, pebb: 4 }],
+  ['pil', 'Potion Pillar',       70,     120,    { soup: 4, rcpt: 5, toot: 1 }],
+  ['obe', 'Overdue Obelisk',     120,    300,    { tape: 4, sprg: 3, disc: 2 }],
+  ['jud', 'Tower of Bad Omens',  250,    600,    { eye: 3, marb: 5, skul: 1 }],
+  ['lav', 'Illegal Bonfire',     500,    1500,   { lava: 2, key: 5, trop: 3 }],
+  ['cin', 'Weather Machine',     1000,   4000,   { vhs: 2, lasr: 2, dice: 4, hat: 2 }],
+  ['moo', 'Star Socket',         4000,   10000,  { moon: 1, skul: 2, mold: 12 }],
   ['tab', 'Crown of the Tab',    10000,  30000,  { crwn: 1, scis: 1, toot: 6 }],
   ['pai', 'The Reunited Pair',   60000,  60000,  { sok2: 1, sock: 1 }],
   ['nut', 'The Chest Nut',       100000, 100000, { gnut: 1, crwn: 1, moon: 1 }],
@@ -608,7 +756,7 @@ const BRAGS = [
   ['gold', 'Ooh, Shiny Box', 'Pop a golden chest', s => s.goldPopped >= 1],
   ['epic', 'Purple Drop', 'Find an epic', s => ITEMS.some(i => i.rar === 3 && s.found[i.id])],
   ['lege', 'Orange Drop', 'Find a legendary', s => ITEMS.some(i => i.rar === 4 && s.found[i.id])],
-  ['pair', 'Sole Mates', 'Find both socks', s => s.found.sock && s.found.sok2],
+  ['pair', 'Shelf Respect', 'Find both bookends', s => s.found.sock && s.found.sok2],
   ['shny', 'Sparkle Motion', 'Find a shiny', s => Object.keys(s.shiny).length >= 1],
   ['smsh', 'Smush Hour', 'Smush 50 times', s => s.smushed >= 50],
   ['buil', 'Erector Set', 'Build 25 pieces', s => s.tower.length >= 25],
@@ -619,95 +767,48 @@ const BRAGS = [
   ['full', 'Hoarder', 'Find all 30 trinkets', s => ITEMS.every(i => s.found[i.id])],
 ].map(([id, name, how, test]) => ({ id, name, how, test }));
 
-const CHEST_ART = [
-  '..oooooooooooooooo..', '.ollmmllllllllmmllo.', 'olwwmmwwwwwwwwmmwwlo', 'owwwmmwwwwwwwwmmwwwo',
-  'owwwmmwwwwwwwwmmwwwo', 'odddmmddddddddmmdddo', 'oooooooohhhhoooooooo', 'olllmmlohmmholmmlllo',
-  'owwwmmwohkkhowmmwwwo', 'owwwmmwwommowwmmwwwo', 'odddmmdddoodddmmdddo', 'owwwmmwwwwwwwwmmwwwo',
-  'owwwmmwwwwwwwwmmwwwo', 'odddmmddddddddmmdddo', 'oooooooooooooooooooo'];
-const CHEST_SMALL = [
-  '.oooooooo.', 'olmllllmlo', 'owmwwwwmwo', 'oooohhoooo', 'olmlkklmlo', 'owmwwwwmwo', 'odmddddmdo', 'oooooooooo'];
-// wood, dark, light, metal, metal highlight. Index 4 is the golden chest.
-const CHEST_PALS = [
-  ['#986131', '#6f4b2b', '#c27638', '#878ba3', '#ced4da'],
-  ['#6f4b2b', '#453624', '#986131', '#ac9846', '#dcd483'],
-  ['#576e44', '#445d3e', '#869764', '#8b6d4c', '#cbad91'],
-  ['#38657e', '#1b4a56', '#659bb1', '#a8996b', '#c0c497'],
-  ['#d3b56a', '#cb9551', '#dcd483', '#bc4042', '#dd90a7'],
-];
-
-function paint(rows, pal, outline) {
-  const p = outline ? 1 : 0, w = Math.max(...rows.map(r => r.length)), h = rows.length;
-  const c = document.createElement('canvas');
-  c.width = w + p * 2; c.height = h + p * 2;
-  const g = c.getContext('2d');
-  const at = (x, y) => { const ch = (rows[y] || '')[x]; return ch && ch !== '.' ? ch : null; };
-  if (outline) {
-    g.fillStyle = outline;
-    for (let y = -1; y <= h; y++) for (let x = -1; x <= w; x++)
-      if (!at(x, y) && (at(x - 1, y) || at(x + 1, y) || at(x, y - 1) || at(x, y + 1))) g.fillRect(x + 1, y + 1, 1, 1);
-  }
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-    const ch = at(x, y);
-    if (ch) { g.fillStyle = pal[ch]; g.fillRect(x + p, y + p, 1, 1); }
-  }
-  return c;
-}
-
-// Item art centred on a 14 x 14 canvas.
-for (const it of ITEMS) {
-  const s = paint(it.art, PAL, INK), c = document.createElement('canvas');
-  c.width = c.height = 14;
-  // trim the empty left margin the drawings are padded with, then centre
-  const pad = Math.min(...it.art.map(r => r.search(/[^.]/)).filter(v => v >= 0));
-  c.getContext('2d').drawImage(s, Math.floor((14 - (s.width - pad)) / 2) - pad, Math.floor((14 - s.height) / 2));
-  it.img = c;
-  it.url = c.toDataURL();
-}
-const CHESTS = CHEST_PALS.map(([w, d, l, m, h]) => {
-  const pal = { o: INK, k: INK, w, d, l, m, h };
-  return { big: paint(CHEST_ART, pal), small: paint(CHEST_SMALL, pal) };
-});
-
-// Wearable loot: bases with a size in bag cells, affixes, names, orbs, and their art.
-// Art is drawn on 15 pixels per bag cell from a few shapes:
-//   r x y w h c   box      e cx cy rx ry c   ellipse     h cx cy rx ry c   top half of one
-//   p c x y x y.. polygon  l x y x y w c     line        a colour of '.' erases
-// A, a and z are the item's own colour, its shade and its highlight.
-const CELL = 15;
-const TINTS = [['#bc4042', '#8c3638', '#c77158'], ['#5279af', '#314780', '#7cb6cb'], ['#68a53c', '#497d2d', '#adc165'], ['#9e6192', '#5b3568', '#c181a6'],
-  ['#d3b56a', '#986131', '#dcd483'], ['#dd90a7', '#c05b8c', '#ebbecf'], ['#cbad91', '#927870', '#edf5f4'], ['#46917d', '#205856', '#7bb293']];
-
+// Wearable loot: bases with a size in bag cells, affixes, names, orbs.
 const SLOTS = {   // slot id: name, kind of gear, place on the doll in cells (x y w h)
   weapon: ['Weapon', 'weapon', 0, 1.5, 2, 3], off: ['Off hand', 'off', 10, 1.5, 2, 3],
-  head: ['Head', 'head', 5, 0, 2, 2], neck: ['Neck', 'neck', 8, 0.5, 1, 1], body: ['Body', 'body', 5, 2.15, 2, 3],
-  ring1: ['Ring', 'ring', 3, 0.5, 1, 1], ring2: ['Ring', 'ring', 3, 1.75, 1, 1],
-  hands: ['Hands', 'hands', 2.5, 3.15, 2, 2], feet: ['Feet', 'feet', 7.5, 3.15, 2, 2], belt: ['Belt', 'belt', 5, 5.3, 2, 1],
+  head: ['Head', 'head', 5, 0, 2, 2], neck: ['Neck', 'neck', 8, 0.35, 1, 1], body: ['Body', 'body', 5, 2.4, 2, 3],
+  ring1: ['Ring', 'ring', 3, 0.35, 1, 1], ring2: ['Ring', 'ring', 3, 1.75, 1, 1],
+  hands: ['Hands', 'hands', 2.5, 3.2, 2, 2], feet: ['Feet', 'feet', 7.5, 3.2, 2, 2], belt: ['Belt', 'belt', 5, 5.8, 2, 1],
 };
+// The last number, if there is one, is how thick a frame to cut off around the icon.
+// The first 23 ids are older than these icons, save files use them.
 const BASES = [
-  ['plng', 'Plunger', 'weapon', 1, 3, 'r 6 3 3 29 t;r 8 3 1 29 n;e 7.5 34 6 6 r;r 1 34 13 6 r;r 1 38 13 3 R;r 3 31 2 5 q'],
-  ['self', 'Selfie Stick', 'weapon', 1, 3, 'r 3 2 9 13 G;r 4 3 7 10 c;r 5 4 2 4 w;r 6 15 3 18 g;r 5 32 5 11 A;r 8 32 2 11 a'],
-  ['foam', 'Foam Sword', 'weapon', 1, 3, 'r 5 2 5 28 A;r 5 2 2 28 z;r 9 2 1 28 a;r 2 29 11 4 a;r 6 33 3 8 G;r 5 40 5 3 A'],
-  ['bagu', 'Baguette', 'weapon', 1, 3, 'e 7.5 22 5 20 Y;e 6.5 21 4 18 t;l 4 9 10 12 1 n;l 4 16 10 19 1 n;l 4 23 10 26 1 n;l 4 30 10 33 1 n'],
-  ['lid', 'Pot Lid', 'off', 2, 2, 'e 15 15 13 13 G;e 14 14 11 11 g;e 11 10 4 3 w;e 15 15 4 4 G;e 15 15 2 2 k'],
-  ['pizz', 'Pizza Box', 'off', 2, 2, 'r 2 3 26 24 t;r 4 5 22 20 w;e 15 15 9 9 Y;e 15 15 7 7 y;e 12 12 1.6 1.6 r;e 18 13 1.6 1.6 r;e 14 18 1.6 1.6 r;e 19 18 1.6 1.6 r'],
-  ['lapt', 'Warm Laptop', 'off', 2, 2, 'r 4 3 22 16 G;r 6 5 18 12 A;r 8 7 10 1 z;r 8 9 7 1 z;r 8 11 12 1 z;p g 4 19 26 19 29 26 1 26;r 7 21 16 1 G;r 6 23 18 1 G'],
-  ['cone', 'Traffic Cone', 'head', 2, 2, 'p o 13 2 17 2 24 24 6 24;p w 11 10 19 10 21 16 9 16;r 2 24 26 4 o;r 2 26 26 2 n'],
-  ['buck', 'Bucket', 'head', 2, 2, 'p g 7 4 23 4 27 25 3 25;p G 19 4 23 4 27 25 21 25;p w 9 6 11 6 9 22 7 22;r 2 24 26 3 G'],
-  ['prop', 'Propeller Cap', 'head', 2, 2, 'h 15 22 12 13 A;p z 12 10 15 9 15 22 9 22;r 2 21 26 4 a;r 14 5 2 5 G;r 4 4 10 2 r;r 16 4 10 2 b'],
-  ['robe', 'Bathrobe', 'body', 2, 3, 'p A 9 3 21 3 28 13 24 18 23 42 7 42 6 18 2 13;p t 11 3 19 3 15 14;l 10 3 15 15 2 z;l 20 3 15 15 2 z;l 15 15 15 42 1 a;r 7 23 16 3 a;r 16 25 2 8 a'],
-  ['vest', 'Hi-Vis Vest', 'body', 2, 3, 'p o 6 3 11 3 15 11 19 3 24 3 26 41 4 41;r 5 20 20 4 y;r 5 21 20 1 w;r 5 30 20 4 y;r 5 31 20 1 w;l 15 11 15 41 1 N'],
-  ['cbox', 'Cardboard Box', 'body', 2, 3, 'r 7 3 3 9 n;r 20 3 3 9 n;r 2 11 26 28 t;r 2 11 26 3 Y;r 13 14 4 25 Y;r 5 28 6 1 n;r 5 30 6 1 n;r 5 32 4 1 n;l 21 33 21 28 1 n;l 24 33 24 28 1 n'],
-  ['mitt', 'Oven Mitts', 'hands', 2, 2, 'e 9 12 6 9 A;e 3.5 15 2.5 4 A;r 4 19 10 7 w;e 21 13 6 9 a;e 26.5 16 2 4 a;r 16 20 10 7 w;e 8 9 2 3 z'],
-  ['fing', 'Foam Finger', 'hands', 2, 2, 'r 12 2 6 14 A;r 5 12 20 11 A;r 8 23 14 5 a;r 12 2 2 12 z;r 14 14 2 7 w;r 13 20 4 1 w'],
-  ['fann', 'Fanny Pack', 'belt', 2, 1, 'r 1 5 28 3 G;r 7 3 16 10 A;r 7 11 16 2 a;r 9 6 12 1 y;r 19 7 1 3 y'],
-  ['cord', 'Extension Cord', 'belt', 2, 1, 'r 1 6 28 3 o;r 10 2 10 11 w;r 12 5 1 3 k;r 17 5 1 3 k;r 14 9 2 2 k'],
-  ['clog', 'Foam Clogs', 'feet', 2, 2, 'e 8 16 6 10 A;e 22 16 6 10 A;e 8 21 4 5 a;e 22 21 4 5 a;r 5 10 2 2 a;r 9 10 2 2 a;r 7 13 2 2 a;r 19 10 2 2 a;r 23 10 2 2 a;r 21 13 2 2 a'],
-  ['sand', 'Socks and Sandals', 'feet', 2, 2, 'r 5 2 7 18 w;r 18 2 7 18 w;r 5 4 7 2 r;r 18 4 7 2 r;r 3 18 11 7 w;r 16 18 11 7 w;r 3 20 11 2 n;r 16 20 11 2 n;r 2 25 12 3 N;r 16 25 12 3 N'],
-  ['cand', 'Candy Ring', 'ring', 1, 1, 'e 7.5 10.5 4 3.5 y;e 7.5 10.5 2.2 1.8 .;p A 3 4 5 1 10 1 12 4 7.5 8;r 5 2 2 2 z'],
-  ['zipt', 'Zip Tie', 'ring', 1, 1, 'e 7.5 8.5 5 5 A;e 7.5 8.5 3.2 3.2 .;r 9 1 4 4 a;r 11 1 1 2 z'],
-  ['lany', 'Conference Lanyard', 'neck', 1, 1, 'l 2 1 7 8 1 A;l 12 1 7 8 1 A;r 4 7 7 7 w;r 5 8 2 2 b;r 5 11 5 1 g;r 8 8 2 1 g'],
-  ['cloc', 'Wall Clock on a Chain', 'neck', 1, 1, 'l 2 0 6 5 1 Y;l 12 0 8 5 1 Y;e 7.5 9 5.4 5.4 y;e 7.5 9 3.8 3.8 w;r 7 6 1 4 k;r 7 9 3 1 k'],
-].map(([id, name, kind, w, h, art]) => ({ id, name, kind, w, h, art }));
+  ['plng', 'Spiky Ball Stick', 'weapon', 2, 3, '3/15'],
+  ['self', 'Very Long Stick', 'weapon', 2, 3, '3/16'],
+  ['foam', 'Overcompensator', 'weapon', 2, 3, '3/9'],
+  ['bagu', 'Stale Loaf', 'weapon', 2, 2, '3/41'],
+  ['shiv', 'Regular Sword', 'weapon', 2, 2, '3/10'],
+  ['bow', 'Bow, No Refunds', 'weapon', 2, 3, '3/11'],
+  ['axe', 'Borrowed Axe', 'weapon', 2, 2, '2/38'],
+  ['axe2', 'Axe With a Spare', 'weapon', 2, 3, '1/18', 5],
+  ['shov', 'Shovel', 'weapon', 2, 3, '3/56'],
+  ['rod', 'Fishing Rod', 'weapon', 2, 3, '3/55'],
+  ['lid', 'Pot Lid', 'off', 2, 2, '2/23'],
+  ['pizz', 'Shield', 'off', 2, 2, '3/12'],
+  ['lapt', 'Unread Book', 'off', 2, 2, '3/20'],
+  ['door', 'Entire Door', 'off', 2, 3, '2/30'],
+  ['cone', 'Horny Helmet', 'head', 2, 2, '2/20'],
+  ['buck', 'Bucket With a View', 'head', 2, 2, '3/13'],
+  ['prop', 'Crusty Crusader Hat', 'head', 2, 2, '2/22'],
+  ['gogg', 'Viking Goggles', 'head', 2, 2, '2/21'],
+  ['robe', 'Framed Chainmail', 'body', 2, 3, '1/24'],
+  ['vest', 'Cowhide, Mostly Cow', 'body', 2, 3, '2/11'],
+  ['cbox', 'Just a Barrel', 'body', 2, 3, '1/15', 4],
+  ['mitt', 'Left Gauntlet', 'hands', 2, 2, '3/14'],
+  ['fing', 'Arm Tube', 'hands', 2, 2, '1/21', 5],
+  ['fann', 'Fanny Pack', 'belt', 2, 1, '3/33'],
+  ['cord', 'Coin Purse', 'belt', 2, 1, '3/8'],
+  ['clog', 'Fish Slippers', 'feet', 2, 2, '3/47'],
+  ['sand', 'Shoebox', 'feet', 2, 2, '2/60'],
+  ['cand', 'Ring, Probably Glass', 'ring', 1, 1, '3/64'],
+  ['zipt', 'Square Ring', 'ring', 1, 1, '2/13'],
+  ['lany', 'Compass on a Hook', 'neck', 1, 1, '2/45'],
+  ['cloc', 'Wall Clock on a Chain', 'neck', 1, 1, '1/33'],
+].map(([id, name, kind, w, h, art, inset]) => ({ id, name, kind, w, h, art, inset }));
 const BASE = Object.fromEntries(BASES.map(b => [b.id, b]));
 
 // key, front name, back name, text (# is the number), size at level 1, biggest allowed value
@@ -732,53 +833,26 @@ const REAL_AFFIXES = 9;
 const NAME_A = ['Doom', 'Beef', 'Gloom', 'Grudge', 'Wet', 'Storm', 'Goblin', 'Bone', 'Regret', 'Thunder', 'Crumb', 'Dread', 'Uncle', 'Onion', 'Rapture', 'Lint'];
 const NAME_B = ['Wiggle', 'Bane', 'Slap', 'Whisper', 'Song', 'Gasp', 'Muncher', 'Hug', 'Knuckle', 'Lord', 'Veil', 'Nibbler', 'Spire', 'Honk', 'Grin', 'Cradle'];
 const UNIQUE = {
-  weapon: ['The Final Plunge', 'It has seen what you flushed.'], off: ['Lid of Lids', 'Blocks 100% of steam.'], head: ['Crown of the Unread Email', 'Heavy is the head.'],
+  weapon: ['The Final Poke', 'It started as a gentle poke.'], off: ['Lid of Lids', 'Blocks 100% of steam.'], head: ['Crown of the Unread Email', 'Heavy is the head.'],
   neck: ['Employee of the Millennium', 'You do not work here.'], body: ['The Emperor\'s New Hoodie', 'Everyone can see it. Probably.'], ring: ['One Ring to Ignore Them', 'Straight to voicemail.'],
   hands: ['Hands of the Snack God', 'Permanently orange.'], feet: ['Boots of Not Going Outside', 'Zero miles on them.'], belt: ['The Load Bearer', 'Do not remove.'],
 };
 const ORBS = [
-  ['redo', 'Orb of Do-Over', 2, 'Rerolls every bonus on a piece of gear.', 'e 7.5 7.5 6 6 b;e 6 6 3 3 c;r 5 4 2 2 w', 58],
-  ['more', 'Shard of Extra', 3, 'Raises gear one rarity and adds a bonus. Stops at legendary.', 'p p 7 1 12 6 9 14 5 14 2 7;p q 7 1 8 7 5 14 2 7;r 5 5 2 2 w', 30],
-  ['yolo', 'Orb of Bad Ideas', 4, 'Two rarities up, or it turns into a pebble. Coin flip.', 'e 7.5 7.5 6 6 R;e 7.5 7.5 4 4 r;r 4 6 2 2 y;r 9 6 2 2 y;r 5 10 5 1 y', 12],
+  ['redo', 'Orb of Do-Over', 2, 'Rerolls every bonus on a piece of gear.', '1/62', 58],
+  ['more', 'Shard of Extra', 3, 'Raises gear one rarity and adds a bonus. Stops at legendary.', '3/6', 30],
+  ['yolo', 'Orb of Bad Ideas', 4, 'Two rarities up, or it turns into a toadstool. Coin flip.', '1/57', 12],
 ].map(([id, name, rar, flavor, art, weight]) => ({ id, name, rar, flavor, art, weight }));
 const ORB = Object.fromEntries(ORBS.map(o => [o.id, o]));
-const COIN_ART = 'e 5 9 4 4 Y;e 5 8 4 4 y;e 10 11 4 3 Y;e 10 10 4 3 y;e 9 5 3.5 3 Y;e 9 4 3.5 3 y;r 4 7 1 2 w';
-
-function shapes(art, w, h, tint) {
-  const c = document.createElement('canvas'); c.width = w * CELL; c.height = h * CELL;
-  const W = c.width, H = c.height, g = c.getContext('2d'), px = new Array(W * H).fill(null);
-  const pal = { ...PAL, A: tint[0], a: tint[1], z: tint[2] };
-  const fill = (col, inside) => { for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (inside(x + 0.5, y + 0.5)) px[y * W + x] = col === '.' ? null : pal[col]; };
-  for (const op of art.split(';')) {
-    const [k, ...a] = op.split(' '), n = a.map(Number);
-    if (k === 'r') fill(a[4], (x, y) => x > n[0] && x < n[0] + n[2] && y > n[1] && y < n[1] + n[3]);
-    if (k === 'e' || k === 'h') fill(a[4], (x, y) => ((x - n[0]) / n[2]) ** 2 + ((y - n[1]) / n[3]) ** 2 <= 1 && (k === 'e' || y < n[1]));
-    if (k === 'l') fill(a[5], (x, y) => {
-      const dx = n[2] - n[0], dy = n[3] - n[1], t = Math.max(0, Math.min(1, ((x - n[0]) * dx + (y - n[1]) * dy) / (dx * dx + dy * dy)));
-      return Math.hypot(x - n[0] - dx * t, y - n[1] - dy * t) <= n[4] * 0.5 + 0.25;
-    });
-    if (k === 'p') fill(a[0], (x, y) => {
-      let s = false;
-      for (let i = 1, j = n.length - 2; i < n.length; j = i, i += 2)
-        if ((n[i + 1] > y) !== (n[j + 1] > y) && x < (n[j] - n[i]) * (y - n[i + 1]) / (n[j + 1] - n[i + 1]) + n[i]) s = !s;
-      return s;
-    });
-  }
-  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
-    let col = px[y * W + x];
-    if (!col && ((x && px[y * W + x - 1]) || (x < W - 1 && px[y * W + x + 1]) || (y && px[(y - 1) * W + x]) || (y < H - 1 && px[(y + 1) * W + x]))) col = INK;
-    if (col) { g.fillStyle = col; g.fillRect(x, y, 1, 1); }
-  }
-  return c;
-}
+const COINS = icon('3/4');
 
 // ---- an item: { t: g gear, m trinket, o orb, c coins;  id;  n stack;  r rarity;  a [[affix, value]];  s seed;  l level }
+// Pictures are used at their own size everywhere: gear that is 2 x 2 or more is drawn double.
 const artCache = {};
 function artOf(it) {
-  const tint = it.t === 'g' ? it.s % TINTS.length : 0, key = it.t + it.id + tint;
+  const key = it.t + it.id;
   if (!artCache[key]) {
-    const img = it.t === 'm' ? ITEM[it.id].img : it.t === 'c' ? shapes(COIN_ART, 1, 1, TINTS[4]) : it.t === 'o' ? shapes(ORB[it.id].art, 1, 1, TINTS[0])
-      : shapes(BASE[it.id].art, BASE[it.id].w, BASE[it.id].h, TINTS[tint]);
+    let img = it.t === 'm' ? ITEM[it.id].img : it.t === 'c' ? COINS : it.t === 'o' ? icon(ORB[it.id].art) : null;
+    if (!img) { const b = BASE[it.id]; img = b.inset ? cut(icon(b.art), b.inset) : icon(b.art); if (b.h > 1) img = grow(img, 2); }
     artCache[key] = { img, url: img.toDataURL() };
   }
   return artCache[key];
@@ -808,7 +882,12 @@ function rollAffixes(r, lvl) {
   }
   return out;
 }
-const makeGear = (r, lvl, id) => ({ t: 'g', id: id || BASES[Math.floor(Math.random() * BASES.length)].id, n: 1, r, a: rollAffixes(r, lvl), s: Math.floor(Math.random() * 65536), l: lvl });
+const KINDS = [...new Set(BASES.map(b => b.kind))];
+const anyBase = () => {   // rings fill two slots, so they come up twice as often as any other kind
+  const k = Math.floor(Math.random() * (KINDS.length + 1)), kind = KINDS[k] || 'ring', of = BASES.filter(b => b.kind === kind);
+  return of[Math.floor(Math.random() * of.length)].id;
+};
+const makeGear = (r, lvl, id) => ({ t: 'g', id: id || anyBase(), n: 1, r, a: rollAffixes(r, lvl), s: Math.floor(Math.random() * 65536), l: lvl });
 
 // Items out of a save file: anything odd is thrown away.
 function cleanItem(o) {
@@ -825,17 +904,15 @@ function cleanItem(o) {
   return it;
 }
 
-// the character: a squirrel, wearing whatever you put on it
-const SQUIRREL = 'e 60 46 12 20 o;e 62 40 7 12 t;e 57 66 12 12 o;p n 25 24 27 8 34 20;p n 41 20 48 8 50 24;e 37 30 14 12 n;e 37 62 13 20 n;e 37 65 8 14 t;' +
-  'e 37 34 8 6 t;e 31 28 2 3 k;e 43 28 2 3 k;r 30 26 1 1 w;r 42 26 1 1 w;r 36 32 3 2 k;r 36 36 3 3 w;e 23 56 4 9 n;e 50 57 4 9 n;e 30 83 7 4 N;e 45 83 7 4 N';
-let squirrel = null;
+// You: someone in a hood, with your hat, weapon and off hand. 56 x 56, shown at a multiple.
+const FACE = icon('3/36');
 function drawHero(g, gear) {
-  squirrel = squirrel || shapes(SQUIRREL, 5, 6, TINTS[0]);
-  g.clearRect(0, 0, 75, 92);
-  g.drawImage(squirrel, 0, 2);
-  const on = (slot, x, y, w, h) => { if (gear[slot]) { const a = artOf(gear[slot]).img; g.drawImage(a, x, y, w || a.width, h || a.height); } };
-  on('feet', 22, 64); on('body', 22, 42); on('belt', 22, 66); on('neck', 30, 44); on('head', 22, -3);
-  on('weapon', 9, 30); on('off', 44, 48); on('hands', 11, 56, 15, 15);
+  const small = s => { const b = BASE[gear[s].id]; return b.inset ? cut(icon(b.art), b.inset) : icon(b.art); };
+  g.clearRect(0, 0, 56, 56);
+  g.drawImage(FACE, 12, 24);
+  if (gear.head) g.drawImage(small('head'), 12, 14);
+  if (gear.weapon) g.drawImage(small('weapon'), -3, 24);
+  if (gear.off) g.drawImage(small('off'), 29, 25);
 }
 
 const $ = id => document.getElementById(id);
@@ -951,7 +1028,7 @@ function showTab() {
     const c = document.createElement('canvas'); c.width = c.height = 32;
     const g = c.getContext('2d'); g.imageSmoothingEnabled = false;
     if (lvl === 'none') g.globalAlpha = 0.45;
-    g.drawImage(CHESTS[lvl === 'gold' ? 4 : 0].small, 1, 4, 30, 24);
+    g.drawImage(CHESTS[lvl === 'gold' ? 4 : 0].shut, 0, 2, 32, 29);
     $('icon').href = c.toDataURL();
   }
 }
@@ -1141,7 +1218,7 @@ function applyOrb(orb, g) {
       const slot = Object.keys(S.gear).find(s => S.gear[s] === g);
       if (slot) delete S.gear[slot]; else if (S.bag.includes(g)) take(g);
       spend(orb, 1); keep({ t: 'm', id: 'pebb', n: 1 });
-      note(200, 40, 0.5, 0.4, 'sawtooth'); crack(0.5); toast('It is a pebble now', 5, ITEM.pebb.url);
+      note(200, 40, 0.5, 0.4, 'sawtooth'); crack(0.5); toast('It is a toadstool now', 5, ITEM.pebb.url);
       if (!S.bag.includes(orb)) setArm(null);
       grown(); save(); return true;
     }
@@ -1243,11 +1320,10 @@ function resize() {
   const first = !W;
   W = w; H = h; dpr = d;
   cv.width = Math.round(w * d); cv.height = Math.round(h * d);
-  CS = w > 700 ? 4 : 3; CW = 20 * CS; CH = 15 * CS;
+  CS = w > 700 ? 3 : 2; CW = CHEST.width * CS; CH = CHEST.height * CS;
   FW = W - CW - 16;
   $('yard').style.setProperty('--shaft', CW + 16 + 'px');
-  const s = innerWidth >= 1700 && innerHeight >= 900 ? 3 : 2;
-  cell = CELL * s; document.documentElement.style.setProperty('--c', cell + 'px');
+  cell = innerWidth >= 1700 && innerHeight >= 900 ? 40 : 32; document.documentElement.style.setProperty('--c', cell + 'px');
   drawBack();
   stack = [];
   fill();
@@ -1255,30 +1331,31 @@ function resize() {
   relabel(); bagDirty = true;
 }
 function drawBack() {
-  const w = Math.ceil(W / 3), h = Math.ceil(H / 3), f = Math.floor(FW / 3);
-  back = document.createElement('canvas'); back.width = w; back.height = h;
-  const g = back.getContext('2d');
+  const w = Math.ceil(W / 2), h = Math.ceil(H / 2), f = Math.floor(FW / 2);
   let seed = 11;
   const r = n => (seed = (seed * 16807) % 2147483647) % n;
-  g.fillStyle = '#382a21'; g.fillRect(0, 0, w, h);
-  const patch = (c, n, big) => { g.fillStyle = c; for (let i = 0; i < n; i++) { let x = r(w), y = r(h); for (let k = 0; k < big; k++) { g.fillRect(x, y, 3 + r(7), 1 + r(3)); x += r(7) - 3; y += r(5) - 2; } } };
-  const area = w * h / 1000;
-  patch('#2b2223', area * 0.8, 26); patch('#453624', area * 0.6, 18); patch('#2b2b2b', area * 0.5, 22); patch('#324b38', area * 0.2, 9);
-  for (let i = 0; i < area * 3; i++) { g.fillStyle = ['#6f4b2b', '#986131', '#5b2c2d', '#614e27'][r(4)]; const x = r(w), y = r(h); g.fillRect(x, y, 2, 1); g.fillRect(x + r(2), y + 1, 1, 1); }
-  for (let i = 0; i < area * 0.5; i++) { const x = r(w), y = r(h), s = 2 + r(3); g.fillStyle = INK; g.fillRect(x, y + 1, s + 1, s); g.fillStyle = '#614c4f'; g.fillRect(x, y, s, s); g.fillStyle = '#765d5f'; g.fillRect(x, y, s - 1, 1); }
-  // darker toward the edges by stepping each color down to a darker one from the palette, no blending
-  const im = g.getImageData(0, 0, w, h), px = new Uint32Array(im.data.buffer), bits32 = c => (0xff000000 | parseInt(c.slice(5) + c.slice(3, 5) + c.slice(1, 3), 16)) >>> 0;
-  const darker = new Map([['#382a21', '#2b2223', '#161314'], ['#453624', '#382a21', '#2b2223'], ['#2b2223', '#161314', '#161314'], ['#2b2b2b', '#161314', '#161314'], ['#324b38', '#283c3d', '#2b2b2b'],
-    ['#6f4b2b', '#453624', '#382a21'], ['#986131', '#6f4b2b', '#453624'], ['#5b2c2d', '#382a21', '#2b2223'], ['#614e27', '#453624', '#382a21'],
-    ['#614c4f', '#4b3b40', '#362a30'], ['#765d5f', '#614c4f', '#4b3b40']].map(([a, b, c]) => [bits32(a), [bits32(b), bits32(c)]]));
+  // floorboards out of the pack's plank tile, laid three times: lit, dim and dark
+  const board = crop(WOOD, 2, 2, 20, 20), shift = Array.from({ length: Math.ceil(h / 20) }, () => r(60));
+  const [lit, dim, dark] = [0.68, 0.52, 0.4].map(k => {
+    const c = blank(w, h), g = c.getContext('2d'), b = shade(board, k);
+    shift.forEach((s, i) => {
+      for (let x = -s; x < w; x += 20) g.drawImage(b, x, i * 20);
+      g.fillStyle = INK;
+      for (let x = -s; x < w; x += 100) g.fillRect(x, i * 20, 1, 20);
+    });
+    return g.getImageData(0, 0, w, h);
+  });
+  const to = new Uint32Array(lit.data.buffer), a = new Uint32Array(dim.data.buffer), b = new Uint32Array(dark.data.buffer);
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-    const d = Math.hypot((x - f / 2) / f, (y - h * 0.55) / h) + (r(100) - 50) / 900 + Math.sin(x * 0.09 + Math.sin(y * 0.07) * 2) * 0.02, to = d > 0.42 ? darker.get(px[y * w + x]) : null;
-    if (to) px[y * w + x] = to[d > 0.6 ? 1 : 0];
+    const d = Math.hypot((x - f / 2) / f, (y - h * 0.55) / h) + (r(100) - 50) / 900;
+    if (d > 0.3) to[y * w + x] = (d > 0.48 ? b : a)[y * w + x];
   }
-  g.putImageData(im, 0, 0);
-  g.fillStyle = '#000000'; g.fillRect(f, 0, w - f, h);                       // the shaft the chests stand in
-  for (let y = 0; y < h; y += 12) { g.fillStyle = INK; g.fillRect(f + 1, y, w, 11); }
-  g.fillStyle = '#6f4b2b'; g.fillRect(f, 0, 1, h);
+  back = blank(w, h);
+  const g = back.getContext('2d');
+  g.putImageData(lit, 0, 0);
+  g.fillStyle = INK; g.fillRect(f, 0, w - f, h);                             // the shaft the chests stand in
+  const post = crop(DARK, 1, 2, 3, 20);
+  for (let y = 0; y < h; y += 20) g.drawImage(post, f, y);
 }
 
 // the tower always reaches out of the top of the screen if there are enough chests
@@ -1299,7 +1376,8 @@ function pop(i) {
   popSound();
   const x = FW + 8 + CW / 2, y = clamp(c.y + CH / 2, 10, H);
   for (let k = 0; k < 9 && bits.length < 500; k++)
-    bits.push({ x, y, vx: -rnd(420) + 120, vy: -rnd(340) - 40, s: 3 + Math.floor(rnd(5)), c: pick(CHEST_PALS[c.pal]), t: 0.4 + rnd(0.5) });
+    bits.push({ x, y, vx: -rnd(420) + 120, vy: -rnd(340) - 40, s: 3 + Math.floor(rnd(5)), c: pick(CHEST_BITS[c.pal]), t: 0.4 + rnd(0.5) });
+  if (bits.length < 500) bits.push({ x, y, vx: -rnd(260) - 40, vy: -rnd(260) - 120, img: CHESTS[c.pal].open, t: 0.7 });    // the empty one tumbles off
   loot(c.pal === 4, x, y);
   fill();
   return true;
@@ -1423,7 +1501,7 @@ function frame(dt) {
 
   cx.setTransform(dpr, 0, 0, dpr, 0, 0);
   cx.imageSmoothingEnabled = false;
-  cx.drawImage(back, 0, 0, back.width * 3, back.height * 3);
+  cx.drawImage(back, 0, 0, back.width * 2, back.height * 2);
 
   // things lying on the ground, then the ones in the air
   for (const g of [...G]) {
@@ -1432,7 +1510,7 @@ function frame(dt) {
       if (g.t >= 1) landed(g);
     }
     if (g.t >= 1 && !g.lab) continue;
-    const a = artOf(g.it).img, z = 2, gx = g.x * FW, gy = g.y * H, t = g.t;
+    const a = artOf(g.it).img, gx = g.x * FW, gy = g.y * H, t = g.t;
     const x = t < 1 ? g.sx + (gx - g.sx) * t : gx, y = t < 1 ? g.sy + (gy - g.sy) * t - Math.sin(t * Math.PI) * 170 : gy;
     const r = rarOf(g.it);
     if (t >= 1 && r >= 4) {                                   // light beam on the really good stuff
@@ -1441,8 +1519,7 @@ function frame(dt) {
         cx.fillStyle = c; cx.beginPath(); cx.moveTo(gx, gy - 260 * (0.4 + 0.6 * k)); cx.lineTo(gx + w * k, gy); cx.lineTo(gx - w * k, gy); cx.fill();
       }
     }
-    if (t >= 1) { cx.fillStyle = INK; cx.fillRect(Math.round(x - a.width * z / 2 + 2), Math.round(y + a.height * z / 2 - 5), a.width * z - 4, 6); }
-    cx.drawImage(a, Math.round(x - a.width * z / 2), Math.round(y - a.height * z / 2), a.width * z, a.height * z);
+    cx.drawImage(a, Math.round(x - a.width / 2), Math.round(y - a.height / 2));
   }
 
   // chests
@@ -1455,7 +1532,7 @@ function frame(dt) {
     c.jig = Math.max(0, c.jig - dt * 7);
     floor = c.y;
     const q = Math.round(c.jig * 2 * CS);
-    if (c.y > -CH) cx.drawImage(CHESTS[c.pal].big, FW + 8 - (q >> 1), Math.round(c.y) + q, CW + q, CH - q);
+    if (c.y > -CH) cx.drawImage(CHESTS[c.pal].shut, FW + 8 - (q >> 1), Math.round(c.y) + q, CW + q, CH - q);
     if (i === over && mouse.x < W) { cx.strokeStyle = COIN_COLOR; cx.lineWidth = 3; cx.strokeRect(FW + 8 - 1.5, Math.round(c.y) + 1.5, CW + 3, CH - 3); }
   });
 
@@ -1463,6 +1540,7 @@ function frame(dt) {
     const b = bits[i];
     b.t -= dt; b.vy += 1100 * dt; b.x += b.vx * dt; b.y += b.vy * dt;
     if (b.t <= 0) { bits[i] = bits[bits.length - 1]; bits.pop(); continue; }
+    if (b.img) { cx.drawImage(b.img, Math.round(b.x - b.img.width), Math.round(b.y - b.img.height), b.img.width * 2, b.img.height * 2); continue; }
     cx.fillStyle = b.c; cx.fillRect(b.x | 0, b.y | 0, b.s, b.s);
   }
 
@@ -1620,9 +1698,8 @@ for (const el of [$('bag'), $('doll')]) {
 function moveHeld(e) {
   const h = $('held');
   if (!held) { h.hidden = true; const g = $('ghost'); if (g) g.remove(); return; }
-  const a = artOf(held), z = cell / CELL;
+  const a = artOf(held);
   if (h.src !== a.url) h.src = a.url;
-  h.style.width = a.img.width * z + 'px'; h.style.height = a.img.height * z + 'px';
   h.style.left = e.clientX + 'px'; h.style.top = e.clientY + 'px'; h.hidden = false;
   let g = $('ghost');
   if (!g) { g = document.createElement('div'); g.id = 'ghost'; $('bag').append(g); }
@@ -1653,18 +1730,18 @@ $('gamble').onclick = () => {
 
 function showBag() {
   bagDirty = false;
-  const z = cell / CELL, rc = it => RARITY[rarOf(it)].color;
+  const rc = it => RARITY[rarOf(it)].color;
   $('bag').innerHTML = S.bag.map(it => {
     const [w, h] = sizeOf(it), n = it.n > 9999 ? Math.floor(it.n / 1000) + 'k' : it.n;
     return `<div class="it" style="--rc:${it === arm ? '#ffffff' : rc(it)};--rb:${RARITY[rarOf(it)].back};left:${it.x * cell}px;top:${it.y * cell}px;width:${w * cell}px;height:${h * cell}px"><img src="${artOf(it).url}" alt="">${it.t !== 'g' ? `<em>${n}</em>` : ''}</div>`;
   }).join('');
   for (const s in SLOTS) {
     const it = S.gear[s], d = slotEls[s];
-    if (it) { const a = artOf(it); d.innerHTML = `<img src="${a.url}" alt="${nameOf(it)}" style="width:${a.img.width * z}px;height:${a.img.height * z}px">`; } else d.innerHTML = `<span>${SLOTS[s][0]}</span>`;
+    if (it) d.innerHTML = `<img src="${artOf(it).url}" alt="${nameOf(it)}">`; else d.innerHTML = `<span>${SLOTS[s][0]}</span>`;
     d.style.background = it ? RARITY[rarOf(it)].back : '';
     d.classList.toggle('fits', !!held && held.t === 'g' && BASE[held.id].kind === SLOTS[s][1]);
   }
-  put($('coins'), 'textContent', `${fmt(S.coins)} gold`);
+  put($('coinText'), 'textContent', `${fmt(S.coins)} gold`);
   put($('gamble'), 'textContent', `Gamble ${gamblePrice()}`);
   put($('hint'), 'textContent', arm ? `Click the gear to use ${nameOf(arm)} on. Esc to cancel.` : held ? 'Click to put it down, or click Use or Sell.' : 'Click or drag to move. Right click to use.');
   if (lastMove) moveHeld(lastMove);
@@ -1713,29 +1790,26 @@ function make(p) {
 }
 
 // the monument, one drawn block per piece, newest on top
-const PX = 2, tw = $('tower'), tx = tw.getContext('2d');
+const tw = $('tower'), tx = tw.getContext('2d');
 let fall = 0, scroll = 0;
-const SEG = 20, SHADE = [['#8b6d4c', '#af9280', '#5a402f'], ['#497d2d', '#8ab350', '#2b561d'], ['#5279af', '#7cb6cb', '#314780'], ['#786397', '#9188b4', '#534071'], ['#cb9551', '#dcd483', '#986131'], ['#bc4042', '#c77158', '#8c3638']];
+const SEG = 44, SHELF = RARITY.map((r, i) => i ? dye(WOOD, r.color, null) : WOOD);
+const HOUSE = icon('3/34'), TREE = icon('3/44');
 // what is behind the monument, from the ground up to space
 const SKY = ['#d1a36d', '#c77158', '#a76896', '#7b407e', '#5b3568', '#3a2a53', '#231f42', '#1a1f3d', '#010b12'];
 const segCache = {};
 function segment(id) {
   if (segCache[id]) return segCache[id];
-  const p = PIECE[id], c = document.createElement('canvas'); c.width = 54; c.height = SEG;
-  const g = c.getContext('2d'), its = Object.keys(p.cost).map(k => ITEM[k]);
+  const p = PIECE[id], c = blank(108, SEG), g = c.getContext('2d'), its = Object.keys(p.cost).map(k => ITEM[k]);
   const three = its.length === 1 ? [0, 0, 0] : its.length === 2 ? [0, 1, 0] : [1, 0, 2];
-  g.fillStyle = INK; g.fillRect(0, 13, 54, 7);
-  g.fillStyle = SHADE[p.rar][0]; g.fillRect(1, 14, 52, 5);
-  g.fillStyle = SHADE[p.rar][1]; g.fillRect(1, 14, 52, 1);
-  g.fillStyle = SHADE[p.rar][2]; g.fillRect(1, 18, 52, 1);
-  three.forEach((k, i) => g.drawImage(its[k].img, 3 + i * 17, 0));
+  plate(g, SHELF[p.rar], 0, SEG - 12, 108, 12, 3);
+  three.forEach((k, i) => { const t = trim(its[k].img); g.drawImage(t, 19 + i * 35 - (t.width >> 1), SEG - 12 - t.height); });   // standing on the shelf
   return segCache[id] = c;
 }
 function drawTower(dt) {
-  const w = 66, h = Math.max(60, Math.round(tw.clientHeight / PX));
+  const w = 132, h = Math.max(60, Math.round(tw.clientHeight));
   if (tw.width !== w || tw.height !== h) { tw.width = w; tw.height = h; }
   fall = Math.max(0, fall - dt * 3.5);
-  const n = S.tower.length, over = Math.max(0, n * SEG + 40 - h);
+  const n = S.tower.length, over = Math.max(0, n * SEG + 60 - h);
   scroll = clamp(scroll, 0, over);
   const cam = over - scroll;                       // pixels of ground scrolled out of view
   const up = n ? S.cm * (cam / Math.max(1, n * SEG)) : 0;
@@ -1744,22 +1818,22 @@ function drawTower(dt) {
     tx.fillStyle = SKY[Math.min(SKY.length - 1, Math.round(t * (SKY.length - 1) + (5 - i) * 0.35))];
     tx.fillRect(0, Math.floor(h * i / 6), w, h);
   }
-  if (t > 0.5) { tx.fillStyle = PAPER; for (let i = 0; i < 30; i++) tx.fillRect((i * 37) % w, ((i * 53 + cam * 0.3) | 0) % h, 1, 1); }
-  const g = h - 10 + cam;
-  tx.fillStyle = '#5a402f'; tx.fillRect(0, g, w, 20);
-  tx.fillStyle = '#8b6d4c'; tx.fillRect(0, g, w, 2);
+  if (t > 0.5) { tx.fillStyle = PAPER; for (let i = 0; i < 40; i++) tx.fillRect((i * 37) % w, ((i * 53 + cam * 0.3) | 0) % h, 2, 2); }
+  const g = h - 18 + cam;
+  tx.drawImage(TREE, -8, g - 30); tx.drawImage(HOUSE, w - 22, g - 30);
+  plate(tx, WOOD, -4, g, w + 8, 24, 3);
   for (let i = 0; i < n; i++) {
     let y = g - (i + 1) * SEG;
     if (y > h || y < -SEG * 4) continue;
-    if (i === n - 1) y -= Math.round(fall * fall * 80);
-    const lean = Math.round(Math.sin(i * 1.7) * 2);
-    tx.drawImage(segment(S.tower[i]), 6 + lean, Math.round(y));
+    if (i === n - 1) y -= Math.round(fall * fall * 160);
+    const lean = Math.round(Math.sin(i * 1.7) * 4);
+    tx.drawImage(segment(S.tower[i]), 12 + lean, Math.round(y));
   }
 }
-tw.addEventListener('wheel', e => { scroll -= e.deltaY / 4; e.preventDefault(); }, { passive: false });
+tw.addEventListener('wheel', e => { scroll -= e.deltaY / 2; e.preventDefault(); }, { passive: false });
 let tdrag = null;
 tw.addEventListener('pointerdown', e => { tdrag = e.clientY; tw.setPointerCapture(e.pointerId); });
-tw.addEventListener('pointermove', e => { if (tdrag !== null) { scroll += (e.clientY - tdrag) / PX; tdrag = e.clientY; } });
+tw.addEventListener('pointermove', e => { if (tdrag !== null) { scroll += e.clientY - tdrag; tdrag = e.clientY; } });
 tw.addEventListener('pointerup', () => { tdrag = null; });
 
 // ---------------------------------------------------------------- left panel
@@ -1775,10 +1849,11 @@ for (const b of document.querySelectorAll('[data-tab]')) b.onclick = () => {
 };
 const put = (el, k, v) => { if (el[k] !== v) el[k] = v; };
 
-const attrEls = ATTRS.map(([k, name, what]) => {
+const ATTR_ICONS = ['3/1', '3/27', '3/14', '3/7'];
+const attrEls = ATTRS.map(([k, name, what], i) => {
   const d = document.createElement('div');
   d.className = 'attr';
-  d.innerHTML = `<span>${name}</span><b></b><button aria-label="Add a point to ${name}">+</button><small>${what}</small>`;
+  d.innerHTML = `<img src="${icon(ATTR_ICONS[i]).toDataURL()}" alt=""><span>${name}</span><b></b><button aria-label="Add a point to ${name}">+</button><small>${what}</small>`;
   d.querySelector('button').onclick = e => {
     const n = Math.min(S.pts, e.shiftKey ? S.pts : 1);
     if (!n) return;
@@ -1797,9 +1872,10 @@ function showHero() {
   put($('xp').lastChild, 'textContent', S.pts ? `${S.pts} point${S.pts > 1 ? 's' : ''} to spend` : `${fmt(S.xp)} / ${fmt(need)} XP`);
   $('xp').lastChild.style.color = S.pts ? 'var(--husk)' : '';
   ATTRS.forEach(([k], i) => {
-    put(attrEls[i].children[1], 'textContent', String(t[k]));
-    attrEls[i].children[1].style.color = t[k] > S.attr[k] ? '#7cb6cb' : '';
-    const b = attrEls[i].children[2]; b.disabled = !S.pts; b.classList.toggle('go', S.pts > 0);
+    const b = attrEls[i].querySelector('button'), num = attrEls[i].querySelector('b');
+    put(num, 'textContent', String(t[k]));
+    num.style.color = t[k] > S.attr[k] ? '#7cb6cb' : '';
+ b.disabled = !S.pts; b.classList.toggle('go', S.pts > 0);
   });
   const lines = [['E-peen bonus', `+${t.pct + t.girth}%`], ['Second drop', `${t.dbl}%`], ['Golden chests', `${(GOLD_CHANCE * 100 * (1 + t.gc / 100)).toFixed(1)}%`], ['XP bonus', `+${t.xp}%`],
     ...AFFIX.slice(REAL_AFFIXES).map(a => [a.txt.replace('+# ', ''), t[a.k]])];
@@ -1844,9 +1920,10 @@ function showPeen() {
   });
 }
 
+const GOT = icon('3/25').toDataURL(), LOCKED = icon('3/30').toDataURL();
 const bragEls = BRAGS.map(b => {
   const d = document.createElement('div');
-  d.innerHTML = `<span></span><span>${b.name}</span><small>${b.how}</small>`;
+  d.innerHTML = `<img alt=""><span>${b.name}</span><small>${b.how}</small>`;
   $('bragList').append(d);
   return d;
 });
@@ -1857,7 +1934,8 @@ function showBrags() {
   $('stats').innerHTML = lines.map(([a, b]) => `<span>${a}</span><b>${b}</b>`).join('');
   BRAGS.forEach((b, i) => {
     put(bragEls[i], 'className', S.brags[b.id] ? 'got' : '');
-    put(bragEls[i].children[0], 'textContent', S.brags[b.id] ? '\u2713' : '-');
+    put(bragEls[i].children[0], 'src', S.brags[b.id] ? GOT : LOCKED);
+    put(bragEls[i].children[0], 'alt', S.brags[b.id] ? 'Done' : 'Not yet');
   });
 }
 
@@ -1875,12 +1953,15 @@ function drawCard() {
   const g = c.getContext('2d'), r = RANKS[rankAt(peen())];
   g.imageSmoothingEnabled = false;
   g.fillStyle = '#2b2223'; g.fillRect(0, 0, 800, 450);
-  g.fillStyle = INK; g.fillRect(500, 0, 300, 450);
-  const hero = document.createElement('canvas'); hero.width = 75; hero.height = 92;
+  plate(g, grow(WOOD, 4), 500, 0, 300, 450, 12);
+  g.fillStyle = INK; g.fillRect(516, 91, 268, 268);
+  const hero = blank(56, 56);
   drawHero(hero.getContext('2d'), S.gear);
-  g.drawImage(hero, 500, 40, 300, 368);
+  g.drawImage(hero, 538, 113, 224, 224);
+  plate(g, grow(trim(icon('2/14')), 2), 0, 0, 500, 450, 14);
+  g.fillStyle = '#2b2223'; g.fillRect(14, 14, 472, 422);
   const line = (s, x, y, size, col) => { g.font = gameFont(size / DEV.size); g.fillStyle = col; g.fillText(cased(s), x, y, 460); };
-  g.drawImage(ITEM.gnut.img, 30, 26, 56, 56);
+  g.drawImage(CHEST, 30, 34, CHEST.width * 2, CHEST.height * 2);
   line('Chest Nut', 100, 68, 36, PAPER);
   line(tall(peen()), 32, 180, 84, '#d3b56a');
   line(r[1], 32, 232, 36, PAPER);
@@ -1959,7 +2040,8 @@ function loop(now) {
 function start() {
   store.set(OWNER, me);
   load();
-  $('logo').src = ITEM.mold.url;
+  $('logo').src = grow(CHEST, 2).toDataURL();
+  $('coinPic').src = icon('3/7').toDataURL();
   resize();
   unpackGround(); relabel();
   showMute();

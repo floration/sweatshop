@@ -59,8 +59,8 @@ devReady.then(async ok => {
   if (scene === 'gear') {
     const d = document.createElement('div');
     d.style.cssText = 'position:fixed;inset:0;z-index:9;background:#2b2223;padding:10px;display:flex;flex-wrap:wrap;gap:14px;align-items:center;align-content:flex-start';
-    const all = BASES.map((b, i) => ({ t: 'g', id: b.id, s: i, r: 0, a: [] })).concat(ORBS.map(o => ({ t: 'o', id: o.id })), { t: 'c' });
-    d.innerHTML = all.map(i => { const a = artOf(i); return `<img src="${a.url}" style="width:${a.img.width * 4}px">`; }).join(''); document.body.append(d);
+    const all = BASES.map(b => ({ t: 'g', id: b.id })).concat(ORBS.map(o => ({ t: 'o', id: o.id })), ITEMS.map(i => ({ t: 'm', id: i.id })), { t: 'c' });
+    d.innerHTML = all.map(i => `<img src="${artOf(i).url}" style="width:96px">`).concat(CHESTS.map(c => `<img src="${c.shut.toDataURL()}" style="width:72px"><img src="${c.open.toDataURL()}" style="width:72px">`)).join(''); document.body.append(d);
   }
   bagDirty = dirty = true; showUI(1e9);
   if (scene === 'self') {
@@ -71,16 +71,17 @@ devReady.then(async ok => {
         const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
         for (let i = 0; i < d.length; i += 4) if (d[i + 3]) { const h = '#' + [d[i], d[i + 1], d[i + 2]].map(v => v.toString(16).padStart(2, '0')).join(''); if (d[i + 3] < 255 || !known.has(h)) odd.add(what + ' ' + h); }
       };
-      scan('ground', back); ITEMS.forEach(i => scan(i.id, i.img)); CHESTS.forEach(c => scan('chest', c.big));
-      for (const b of BASES) for (let s = 0; s < TINTS.length; s++) scan(b.id, artOf({ t: 'g', id: b.id, s }).img);
+      scan('ground', back); for (const k in SHEET) scan(k, icon(k)); CHESTS.forEach(c => { scan('chest', c.shut); scan('open chest', c.open); });
+      for (const b of BASES) scan(b.id, artOf({ t: 'g', id: b.id }).img);
       for (const o of ORBS) scan(o.id, artOf({ t: 'o', id: o.id }).img);
       scan('coin', artOf({ t: 'c', id: 'coin' }).img); PIECES.forEach(p => scan(p.id, segment(p.id)));
-      drawHero($('body').getContext('2d'), S.gear); scan('squirrel', $('body')); drawTower(0); scan('tower', tw);
+      drawHero($('body').getContext('2d'), S.gear); scan('portrait', $('body')); drawTower(0); scan('tower', tw);
       check('all art is on the palette' + (odd.size ? ': ' + [...odd].slice(0, 8).join(', ') : ''), !odd.size);
     }
     for (const f of fontList) log.push(`     ${f.bad ? 'BROKEN ' : ''}${f.id} = ${f.name}, capitals ${f.cap.toFixed(2)}${f.missing ? ', missing ' + f.missing : ''}`);
     { const start = DEV.font, one = fontList[fontList.length - 1]; await choose(one); check('picking a font sticks', gameFace.pick === one && JSON.parse(localStorage.getItem(DEV_KEY)).font === one.id); await choose(fontList.find(f => f.id === start) || fontList[0]); }
-    check('30 trinkets, art fits', ITEMS.length === 30 && ITEMS.every(i => i.art.length <= 12 && i.art.every(r => r.length <= 12)));
+    check('30 trinkets, no two look alike', ITEMS.length === 30 && new Set(ITEMS.map(i => i.url)).size === 30);
+    check('gear fits its cells', BASES.every(b => { const a = artOf({ t: 'g', id: b.id }).img; return a.width <= b.w * 32 && a.height <= b.h * 32; }));
     check('every trinket is used by a piece', ITEMS.every(i => PIECES.some(p => p.cost[i.id])));
     check('every slot has gear', Object.values(SLOTS).every(s => BASES.some(b => b.kind === s[1] && b.w <= s[4] && b.h <= s[5])));
     check('starts with 100', S.wait === 100 && document.title.startsWith('(100)'));

@@ -9,7 +9,7 @@ function Read-Text($p) { [IO.File]::ReadAllText((Join-Path $root $p)) }
 # Only colors from tools\palette.txt are allowed in the game.
 $palette = [regex]::Matches((Read-Text 'tools\palette.txt'), '#[0-9a-f]{6}') | ForEach-Object { $_.Value }
 $bad = 0
-foreach ($f in 'style.css', 'page.html', 'dev.js', 'data.js', 'gear.js', 'game.js') {
+foreach ($f in 'style.css', 'page.html', 'dev.js', 'art.js', 'data.js', 'gear.js', 'game.js') {
   $n = 0
   foreach ($l in (Read-Text "src\$f") -split "`n") {
     $n++
@@ -19,6 +19,39 @@ foreach ($f in 'style.css', 'page.html', 'dev.js', 'data.js', 'gear.js', 'game.j
   }
 }
 if ($bad) { exit 1 }
+
+# Unpack the UI pack into its own folder under obj\ (names checked, nothing outside it).
+Add-Type -AssemblyName System.IO.Compression.FileSystem
+Add-Type -AssemblyName System.Drawing
+$pack = Join-Path $obj 'uipack'
+if (-not (Test-Path $pack)) {
+  New-Item -ItemType Directory -Force $pack | Out-Null
+  $zip = [IO.Compression.ZipFile]::OpenRead((Join-Path $root 'uploads\Free_Medieval_Fantasy_UI_Pack.zip'))
+  foreach ($e in $zip.Entries) {
+    if (-not $e.Name -or $e.FullName -match '__MACOSX') { continue }
+    $to = [IO.Path]::GetFullPath((Join-Path $pack $e.FullName))
+    if (-not $to.StartsWith($pack + '\')) { continue }
+    New-Item -ItemType Directory -Force (Split-Path $to) | Out-Null
+    [IO.Compression.ZipFileExtensions]::ExtractToFile($e, $to, $true)
+  }
+  $zip.Dispose()
+}
+if ($args -contains 'look') {   # numbered, enlarged sheets in obj\look1..3.png, for picking icons
+  foreach ($k in 1, 2, 3) {
+    $s = New-Object Drawing.Bitmap (Join-Path $pack "Free_Medieval_Fantasy_UI_Pack\icons$k.png")
+    $o = New-Object Drawing.Bitmap 1360, 1520
+    $g = [Drawing.Graphics]::FromImage($o)
+    $g.Clear([Drawing.Color]::FromArgb(120, 130, 160)); $g.InterpolationMode = 'NearestNeighbor'; $g.PixelOffsetMode = 'Half'
+    $fn = New-Object Drawing.Font 'Arial', 11
+    for ($i = 0; $i -lt 64; $i++) {
+      $x = $i % 8; $y = [Math]::Floor($i / 8)
+      $g.DrawImage($s, (New-Object Drawing.Rectangle ($x * 170), ($y * 190 + 20), 160, 160), (New-Object Drawing.Rectangle ($x * 32), ($y * 32), 32, 32), 'Pixel')
+      $g.DrawString("$k/$($i + 1)", $fn, [Drawing.Brushes]::White, $x * 170, $y * 190)
+    }
+    $o.Save((Join-Path $obj "look$k.png")); $g.Dispose(); $o.Dispose(); $s.Dispose()
+  }
+  exit 0
+}
 
 # The font in use goes into the page. "build.bat fonts" adds every .ttf / .otf in uploads\, loose or
 # inside a zip, to the dev panel's list.
@@ -55,12 +88,50 @@ foreach ($f in Get-ChildItem (Join-Path $root 'uploads') -File | Sort-Object @{ 
   $zip.Dispose()
 }
 if (-not $seen[[IO.Path]::GetFileNameWithoutExtension($use).ToLower()]) { Write-Host "$use is not in uploads"; exit 1 }
-$js = (@('dev', 'data', 'gear', 'game') | ForEach-Object { Read-Text "src\$_.js" }) -join "`n"
+$js = (@('dev', 'art', 'data', 'gear', 'game') | ForEach-Object { Read-Text "src\$_.js" }) -join "`n"
+
+# Icons the source names go in as palette numbers, each pixel moved to the closest palette color (in Lab).
+Add-Type -ReferencedAssemblies System.Drawing -TypeDefinition @'
+using System; using System.Collections.Generic; using System.Drawing;
+public static class Icons {
+  static double[] Lab(Color c) {
+    Func<double, double> l = v => { v /= 255; return v <= 0.04045 ? v / 12.92 : Math.Pow((v + 0.055) / 1.055, 2.4); };
+    Func<double, double> f = v => v > 0.008856 ? Math.Pow(v, 1 / 3.0) : 7.787 * v + 16 / 116.0;
+    double r = l(c.R), g = l(c.G), b = l(c.B);
+    double x = f((0.4124 * r + 0.3576 * g + 0.1805 * b) / 0.9505), y = f(0.2126 * r + 0.7152 * g + 0.0722 * b), z = f((0.0193 * r + 0.1192 * g + 0.9505 * b) / 1.089);
+    return new[] { 116 * y - 16, 500 * (x - y), 200 * (y - z) };
+  }
+  public static string Read(Bitmap s, int n, string[] palette) {
+    var labs = new List<double[]>();
+    foreach (var p in palette) labs.Add(Lab(ColorTranslator.FromHtml(p)));
+    var seen = new Dictionary<int, byte>(); var o = new byte[1024]; int ox = (n - 1) % 8 * 32, oy = (n - 1) / 8 * 32;
+    for (int i = 0; i < 1024; i++) {
+      var c = s.GetPixel(ox + i % 32, oy + i / 32);
+      if (c.A < 128) { o[i] = 255; continue; }
+      byte k;
+      if (!seen.TryGetValue(c.ToArgb(), out k)) {
+        var a = Lab(c); double low = 1e9;
+        for (int j = 0; j < labs.Count; j++) { double d = 0; for (int q = 0; q < 3; q++) d += (labs[j][q] - a[q]) * (labs[j][q] - a[q]); if (d < low) { low = d; k = (byte)j; } }
+        seen[c.ToArgb()] = k;
+      }
+      o[i] = k;
+    }
+    return Convert.ToBase64String(o);
+  }
+}
+'@
+$sheets = @{}
+foreach ($k in '1', '2', '3') { $sheets[$k] = New-Object Drawing.Bitmap (Join-Path $pack "Free_Medieval_Fantasy_UI_Pack\icons$k.png") }
+$used = [regex]::Matches($js, "'([123]/\d{1,2})'") | ForEach-Object { $_.Groups[1].Value } | Sort-Object -Unique
+$data = $used | ForEach-Object { $k, $n = $_ -split '/'; "'$_':'" + [Icons]::Read($sheets[$k], [int]$n, [string[]]$palette) + "'" }
+$sheets.Values | ForEach-Object { $_.Dispose() }
+Write-Host "$(@($used).Count) icons from the UI pack"
+$js = $js.Replace('/*PALETTE*/[]', "'" + ($palette -join ' ') + "'.split(' ')").Replace('/*SHEET*/{}', "{`n" + ($data -join ",`n") + "`n}")
 $js = $js.Replace('/*FONTS*/[]', "[`n" + ($fonts -join ",`n") + "`n]")
 $page = (Read-Text 'src\page.html').Replace('/*CSS*/', (Read-Text 'src\style.css'))
 $utf8 = New-Object Text.UTF8Encoding $false
 [IO.File]::WriteAllText((Join-Path $root 'index.html'), $page.Replace('/*JS*/', $js), $utf8)
-[IO.File]::WriteAllText((Join-Path $obj 'test.html'), $page.Replace('/*JS*/', $js + "`nconst PALETTE = '" + ($palette -join ' ') + "'.split(' ');`n" + (Read-Text 'test\test.js')), $utf8)
+[IO.File]::WriteAllText((Join-Path $obj 'test.html'), $page.Replace('/*JS*/', $js + "`n" + (Read-Text 'test\test.js')), $utf8)
 Write-Host ('index.html ' + [int]((Get-Item (Join-Path $root 'index.html')).Length / 1024) + ' KB')
 
 $browser = @("$env:ProgramFiles\Google\Chrome\Application\chrome.exe", "${env:ProgramFiles(x86)}\Google\Chrome\Application\chrome.exe",
@@ -80,7 +151,7 @@ function Start-Page($scene, $size, $ms, $extra) {
 }
 function Wait-Page($r) {
   if (-not $r.proc.WaitForExit(60000)) { $r.proc.Kill(); Write-Host "$($r.scene) timed out" }
-  Select-String -Path $r.err -Pattern 'CONSOLE' -ErrorAction SilentlyContinue | Select-Object -First 5 | ForEach-Object { Write-Host "[$($r.scene)] $($_.Line)" }
+  Select-String -Path $r.err -Pattern 'CONSOLE' -ErrorAction SilentlyContinue | Where-Object { $_.Line -notmatch 'willReadFrequently' } | Select-Object -First 5 | ForEach-Object { Write-Host "[$($r.scene)] $($_.Line)" }
   Remove-Item -Recurse -Force $r.prof -ErrorAction SilentlyContinue
 }
 
