@@ -73,7 +73,7 @@ MOONS    Crater-pocked moons (about 6.5 m radius) floating far apart under the s
 PUNCHBOWL  A small island in a pool of glowing green acid, deep purple fog under a deep blue sky.
          It comes in seven sizes, one for each player count (bots included): 12 m radius for 2,
          then 13.5, 15, 16.5, 18, 19.5, and 21 m for 8. Everyone starts in a tight ring with their backs to each other. Your weapon is a
-         boxing glove floating by your shoulder: it flies 13 m out, following your aim as it goes, knocks whoever it hits a long way (the way it was flying),
+         boxing glove floating by your shoulder: it flies 13 m out, bending toward your aim as it goes (about 34 degrees at most), knocks whoever it hits a long way (the way it was flying),
          and has to come back before you can punch or block again. Hold block and the glove goes up in
          front of you: punches from the front half don't move you (from behind they do), and you
          walk slower. No health: only the acid kills, and whoever hit you last gets the kill.
