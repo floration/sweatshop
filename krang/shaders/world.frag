@@ -48,7 +48,7 @@ void main() {
         if (tex > 0) c *= texel(tex, vA, n);
         float d = max(dot(n, pc.sun.xyz), 0.0);
         float hemi = 0.5 + 0.5 * n.y;
-        c *= 0.36 + 0.24 * hemi + 0.6 * d;
+        c *= (0.36 + 0.24 * hemi + 0.6 * d) * mix(vec3(0.5, 0.6, 1.0), vec3(1.0), pc.cam.w);   // dusk takes the red out first
     } else if (m > 0.25) {
         // sea: bands of light that drift, in hard steps
         float t = pc.a.x;

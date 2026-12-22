@@ -29,6 +29,14 @@ call "%VS%\VC\Auxiliary\Build\vcvars64.bat" >nul
 where cl >nul 2>nul || goto gcc
 :msvc
 echo Building with Visual C++
+if not exist obj\forge.txt goto noforge
+rem level design workbench: only runs when obj\forge.txt has jobs in it (see src\forge.cpp), and stops there
+cl /nologo /std:c++17 /O2 /MT /EHsc /W3 /wd4244 /wd4305 /wd4267 /wd4996 /D_CRT_SECURE_NO_WARNINGS /Foobj\ /Feobj\forge.exe src\forge.cpp || exit /b 1
+for /f "usebackq delims=" %%a in ("obj\forge.txt") do obj\forge.exe %%a >>obj\forge_out.txt
+del obj\forge.txt
+echo FORGE DONE, see obj\forge_out.txt
+exit /b 1
+:noforge
 cl /nologo /std:c++17 /O2 /MT /EHsc /W3 /wd4244 /wd4305 /wd4267 /wd4996 /D_CRT_SECURE_NO_WARNINGS /Foobj\ /Feobj\verify.exe src\verify.cpp >obj\verify_build.log || (type obj\verify_build.log & echo BUILD FAILED: verify & exit /b 1)
 obj\verify.exe || (echo BUILD FAILED: a puzzle or the hub does not check out & exit /b 1)
 cl /nologo /std:c++17 /O2 /MT /EHsc /W3 /wd4244 /wd4305 /wd4267 /wd4996 /D_CRT_SECURE_NO_WARNINGS /Ivkheaders /Foobj\ /Fekrang.exe src\main.cpp /link /SUBSYSTEM:WINDOWS user32.lib gdi32.lib winmm.lib shell32.lib
@@ -45,6 +53,9 @@ echo No C++ compiler found. Install "Desktop development with C++" from the Visu
 exit /b 1
 :done
 if errorlevel 1 (echo BUILD FAILED & exit /b 1)
+start "" /wait krang.exe --selftest
+if errorlevel 1 (type obj\selftest.txt & echo BUILD FAILED: the game could not be played through & exit /b 1)
+type obj\selftest.txt
 copy /y krang.exe krang_prebuilt.exe >nul || (echo BUILD FAILED: could not copy krang_prebuilt.exe & exit /b 1)
 if exist obj\shots.txt (
   for /f "usebackq delims=" %%a in ("obj\shots.txt") do start "" /wait krang.exe %%a

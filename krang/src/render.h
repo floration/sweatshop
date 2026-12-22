@@ -1,6 +1,6 @@
 // render.h - raw Vulkan 1.3. vulkan-1.dll is opened at runtime, so nothing is linked and no SDK is needed to build.
 // Everything is triangles built on the CPU each frame: one shader pair, three pipelines (solid, glow, screen).
-// 4x MSAA, resolved into an image that is blitted to the swapchain (and read back for screenshots).
+// Drawn at about 240 lines into an image that is blown up onto the swapchain (and read back for screenshots).
 #pragma once
 #define VK_NO_PROTOTYPES
 #define VK_USE_PLATFORM_WIN32_KHR
@@ -19,7 +19,7 @@ void fatal(const char* fmt, ...);
 struct Vtx { float p[3], n[3], c[4]; };
 struct Frame {
     std::vector<Vtx> sky, world, glow, ui;
-    mat4 vp; vec3 cam, sun, fog; float time, fogNear, fogFar;
+    mat4 vp; vec3 cam, sun, fog; float time, fogNear, fogFar, light;   // light: 1 is full day
     void clear() { sky.clear(); world.clear(); glow.clear(); ui.clear(); }
 };
 
@@ -181,7 +181,7 @@ struct Renderer {
         vkCmdBeginRendering(c, &ri);
         VkViewport vp = { 0, 0, (float)W, (float)H, 0, 1 }; VkRect2D sr = { {0, 0}, {(u32)W, (u32)H} }; vkCmdSetViewport(c, 0, 1, &vp); vkCmdSetScissor(c, 0, 1, &sr);
         PC pc; memcpy(pc.vp, f.vp.m, 64); pc.a[0] = f.time; pc.a[2] = f.fogNear; pc.a[3] = f.fogFar; pc.sun[0] = f.sun.x; pc.sun[1] = f.sun.y; pc.sun[2] = f.sun.z; pc.sun[3] = (float)W;
-        pc.fog[0] = f.fog.x; pc.fog[1] = f.fog.y; pc.fog[2] = f.fog.z; pc.fog[3] = (float)H; pc.cam[0] = f.cam.x; pc.cam[1] = f.cam.y; pc.cam[2] = f.cam.z; pc.cam[3] = 0;
+        pc.fog[0] = f.fog.x; pc.fog[1] = f.fog.y; pc.fog[2] = f.fog.z; pc.fog[3] = (float)H; pc.cam[0] = f.cam.x; pc.cam[1] = f.cam.y; pc.cam[2] = f.cam.z; pc.cam[3] = f.light;
         VkDeviceSize at = 0; u8* base = dyn[fr].p;
         auto run = [&](const std::vector<Vtx>& v, VkPipeline p, float mode) {
             size_t nb = v.size() * sizeof(Vtx); if (!nb || at + nb > DYN_BYTES) return; memcpy(base + at, v.data(), nb);
