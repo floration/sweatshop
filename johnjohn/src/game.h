@@ -3,6 +3,7 @@
 #pragma once
 #include "render.h"
 #include "audio.h"
+#include "sculpt.h"
 #include <algorithm>
 
 struct Input {
@@ -162,7 +163,7 @@ struct Game {
         DeleteFileA(path); return true;
     }
     void init(Renderer* r, Audio* a, Input* i, bool fresh, u32 seed = 0) {
-        R = r; A = a; in = i;
+        R = r; A = a; in = i; sculptAll();
         char exe[MAX_PATH]; GetModuleFileNameA(0, exe, MAX_PATH); char* s = strrchr(exe, '\\'); if (s) s[1] = 0; snprintf(savePath, sizeof savePath, "%sjohnjohn.sav", exe);
         if (seed) { noSave = true; newWorld(seed); }
         else if (fresh || !load()) newWorld(GetTickCount() | 1);
@@ -986,72 +987,31 @@ struct Game {
 
     // ------------------------------------------------------------------------------------------ 3D drawing
     bool meaty = false;   // rounded shapes; off for far away things and hard-edged ones
-    // a tooth, claw or spike
-    void cone(vec3 base, vec3 tip, float r, int type, int L) {
-        vec3 d = norm(tip - base), t = fabsf(d.y) < 0.9f ? V(0, 1, 0) : V(1, 0, 0), x = norm(cross(d, t)), y = cross(x, d); u32 dd = packD(type, 3, L, 0, 0);
-        for (int i = 0; i < 6; i++) { float a0 = i * PI / 3, a1 = a0 + PI / 3; vec3 n0 = x * cosf(a0) + y * sinf(a0), n1 = x * cosf(a1) + y * sinf(a1), b0 = base + n0 * r, b1 = base + n1 * r;
-            VV v[3] = { { b0.x, b0.y, b0.z, dd, packN(n0) }, { b1.x, b1.y, b1.z, dd, packN(n1) }, { tip.x, tip.y, tip.z, dd, packN(norm(n0 + n1 + d)) } }; dyn.insert(dyn.end(), v, v + 3); }
-    }
-    // a gum with a curved row of teeth. up: +1 teeth point up, -1 down. hw: half width, ln: tooth length
-    void jaw(vec3 p, float yw, float y, float z, float hw, float ln, int n, int up, int L, float k = 1) {
-        for (int i = 0; i < 5; i++) { float x = -1 + i * 0.5f; box(dyn, locY(p, yw, x * hw * k, y * k, (z - x * x * hw * 0.35f) * k), V(hw * 0.36f, ln * 0.42f, hw * 0.24f) * k, yw - x * 0.5f, T_RAW, L); }
-        for (int i = 0; i < n; i++) { float x = -1 + 2.0f * (i + 0.5f) / n, l = ln * (0.7f + 0.5f * hashf(i, up, n, 77)), zz = z - x * x * hw * 0.35f + hw * 0.10f, lean = (hashf(i, n, up, 78) - 0.5f) * hw * 0.2f;
-            cone(locY(p, yw, x * hw * k, (y + up * ln * 0.2f) * k, zz * k), locY(p, yw, (x * hw + lean) * k, (y + up * (ln * 0.2f + l)) * k, (zz + hw * 0.08f) * k), hw / n * 0.95f * k, TEETH, L); }
-    }
-    int wobNext = 0;  // 1: the next boxes breathe with the terrain (so splats stay glued to it)
-    static int shade(int t) { return t == I_CLUB ? BONE : (t == I_SPEAR || t == I_JAW) ? TEETH : t; }
-    void obb(std::vector<VV>& out, vec3 c, vec3 ax, vec3 ay, vec3 az, int type, int L, int extra = 0, int G = 0) {
-        vec3 a[3] = { ax, ay, az }; type = shade(type);
-        if (meaty) {   // a box half melted into a ball: bodies, organs, gibs
-            struct P { vec3 p, n; }; static std::vector<P> TT[2]; std::vector<P>& T = TT[detail];   // detail 1: for things big enough to see the facets
-            if (T.empty()) { const int N = detail ? 7 : 3; static const int ix[6][2] = { {0,0},{1,0},{1,1},{0,0},{1,1},{0,1} };
-                for (int f = 0; f < 6; f++) for (int j = 0; j < N; j++) for (int i = 0; i < N; i++) for (int k = 0; k < 6; k++) {
-                    vec3 q; float* qp = &q.x; int m = f / 2; qp[m] = (f & 1) ? -1.0f : 1.0f; qp[(m + 1) % 3] = -1 + 2.0f * (i + ix[k][0]) / N; qp[(m + 2) % 3] = -1 + 2.0f * (j + ix[k][1]) / N;
-                    vec3 s = norm(q); P p = { q, s }; T.push_back(p); } }
-            const bool ball = type == EYE || type == T_PUPIL || type == T_VOMIT || type == BLOOD || type == EGG || type == BOIL || type == PUS; const float kq = ball ? 0.0f : 0.38f, ks = ball ? 1.05f : 0.72f;
-            vec3 na = ax * (1 / tmax(dot(ax, ax), 1e-9f)), nb = ay * (1 / tmax(dot(ay, ay), 1e-9f)), nc = az * (1 / tmax(dot(az, az), 1e-9f)); u32 dd = packD(type, 3, L, wobNext, extra, G);
-            for (const P& p : T) { vec3 e = p.p * kq + p.n * ks, q = c + ax * e.x + ay * e.y + az * e.z; VV o = { q.x, q.y, q.z, dd, packN(norm(na * p.n.x + nb * p.n.y + nc * p.n.z)) }; out.push_back(o); }
-            return;
-        }
-        for (int f = 0; f < 6; f++) {
-            int k = f / 2; float s = (f & 1) ? -1.0f : 1.0f; vec3 n = a[k] * s, u = a[(k + 1) % 3], v = a[(k + 2) % 3]; vec3 fc = c + n;
-            vec3 p[4] = { fc - u - v, fc + u - v, fc + u + v, fc - u + v }; u32 nn = packN(norm(n)), dd = packD(type, 3, L, wobNext, extra, G);
-            int ix[6] = { 0, 1, 2, 0, 2, 3 }; for (int i = 0; i < 6; i++) { VV q = { p[ix[i]].x, p[ix[i]].y, p[ix[i]].z, dd, nn }; out.push_back(q); }
-        }
-    }
-    void box(std::vector<VV>& out, vec3 c, vec3 h, float yw, int type, int L, int extra = 0) {
-        vec3 r = V(cosf(yw), 0, sinf(yw)), f = V(sinf(yw), 0, -cosf(yw)); obb(out, c, r * h.x, V(0, h.y, 0), f * -h.z, type, L, extra);
-    }
-    void seg(std::vector<VV>& out, vec3 a, vec3 b, float th, int type, int L) {
-        vec3 ay = (b - a) * 0.5f; vec3 dn = norm(ay); vec3 t = fabsf(dn.y) < 0.9f ? V(0, 1, 0) : V(1, 0, 0); vec3 ax = norm(cross(dn, t)) * th, az = norm(cross(ax, dn)) * th;
-        obb(out, (a + b) * 0.5f, ax, ay, az, type, L);
-    }
+#include "flesh.h"
     vec3 locY(vec3 p, float yw, float x, float y, float z) { vec3 r = V(cosf(yw), 0, sinf(yw)), f = V(sinf(yw), 0, -cosf(yw)); return p + r * x + V(0, y, 0) + f * z; }
     float cscale = 1;
     vec3 loc(const Creature& c, float x, float y, float z) { return locY(c.p, c.yaw, x * cscale, y * cscale, z * cscale); }
     void cbox(const Creature& c, float x, float y, float z, vec3 h, int type, int L, int extra = 0) { box(dyn, loc(c, x, y, z), h * cscale, c.yaw, type, L, extra); }
     void eyes(const Creature& c, float y, float z, float sp, float s, int L) {
-        for (int k = -1; k <= 1; k += 2) { cbox(c, k * sp, y, z, V(s, s, s), EYE, L, 200); cbox(c, k * sp, y, z + s * 0.8f, V(s * 0.5f, s * 0.5f, s * 0.35f), T_PUPIL, L); }
+        for (int k = -1; k <= 1; k += 2) { vec3 e = loc(c, k * sp, y, z); eyeball(e, s * cscale, toCam(e, fwdOf(c.yaw)), L); }
     }
     void drawCreature(const Creature& c) {
         int L = lightAt(c.p + V(0, 0.5f, 0)); float ph = c.walk, beat = pulse; float hs = 0.18f + beat * 0.05f; cscale = 1 + 0.12f * c.level + (c.hurtT > 0 ? 0.08f : 0);
         switch (c.type) {
         case C_GNAWER: {
-            cbox(c, 0, 0.55f, 0.05f, V(0.34f, 0.26f, 0.48f), MUSCLE, L);
-            cbox(c, 0, 0.92f, 0.15f, V(hs, hs, hs), HEART, L);
-            float open = c.chew > 0 ? fabsf(sinf(time * 16)) * 0.12f : 0.02f;
-            jaw(c.p, c.yaw, 0.70f + open * 0.5f, 0.58f, 0.24f, 0.12f, 7, -1, L, cscale); jaw(c.p, c.yaw, 0.38f - open, 0.56f, 0.22f, 0.11f, 6, 1, L, cscale);
+            float open = c.chew > 0 ? fabsf(sinf(time * 16)) * 0.12f : 0.02f; beast(SC_GNAWER, c.p, c.yaw, cscale, open * 0.4f, open, V(1, 1, 1), L);
+            cbox(c, 0, 0.92f, 0.13f, V(hs, hs, hs) * 0.9f, HEART, L);
             if (c.chew > 0) cbox(c, 0, 0.52f, 0.66f, V(0.12f, 0.05f, 0.1f), FLESH, L);
-            eyes(c, 0.78f, 0.42f, 0.17f, 0.07f, L);
+            eyes(c, 0.80f + open * 0.4f, 0.455f, 0.17f, 0.066f, L);
             for (int i = 0; i < 6; i++) { int sd = i < 3 ? 1 : -1; float z = -0.35f + (i % 3) * 0.35f; float sw = sinf(ph + i * 2.1f + (sd > 0 ? 0 : PI)) * 0.18f;
                 vec3 hip = loc(c, sd * 0.32f, 0.5f, z), knee = loc(c, sd * 0.62f, 0.62f + fmaxf(0.0f, sw) * 0.4f, z + sw), foot = loc(c, sd * 0.78f, 0.0f, z + sw * 1.2f);
                 seg(dyn, hip, knee, 0.05f, BONE, L); seg(dyn, knee, foot, 0.04f, BONE, L); }
         } break;
         case C_HAULER: {
-            cbox(c, 0, 1.0f, 0, V(0.42f, 0.13f, 0.42f), BONE, L);
-            cbox(c, 0, 1.25f, 0.3f, V(hs, hs, hs), HEART, L);
-            seg(dyn, loc(c, 0.15f, 1.1f, 0.38f), loc(c, 0.22f, 1.55f, 0.5f), 0.03f, GRISTLE, L); seg(dyn, loc(c, -0.15f, 1.1f, 0.38f), loc(c, -0.22f, 1.55f, 0.5f), 0.03f, GRISTLE, L);
-            for (int k = -1; k <= 1; k += 2) { cbox(c, k * 0.22f, 1.6f, 0.5f, V(0.07f, 0.07f, 0.07f), EYE, L, 200); cbox(c, k * 0.22f, 1.6f, 0.56f, V(0.035f, 0.035f, 0.03f), T_PUPIL, L); }
+            beast(SC_HAULER, c.p, c.yaw, cscale, 0, 0, V(1, 1, 1), L);
+            cbox(c, 0, 1.22f, 0.36f, V(hs, hs, hs) * 0.85f, HEART, L);
+            for (int k = -1; k <= 1; k += 2) { float w1 = sinf(time * 1.7f + k + c.id) * 0.05f; vec3 st[4] = { loc(c, k * 0.12f, 1.08f, 0.44f), loc(c, k * 0.17f, 1.26f, 0.54f), loc(c, k * 0.20f + w1 * 0.5f, 1.42f, 0.50f), loc(c, k * 0.22f + w1, 1.56f, 0.48f) }; float sr[4] = { 0.050f, 0.036f, 0.030f, 0.050f }; tube(st, sr, 4, T_RAW, L, 0.08f, 2); }
+            eyes(c, 1.60f, 0.50f, 0.22f, 0.075f, L);
             for (int i = 0; i < 4; i++) { float sx = (i & 1) ? 1.0f : -1.0f, sz = (i & 2) ? 1.0f : -1.0f; float sw = sinf(ph + (i == 0 || i == 3 ? 0 : PI)) * 0.22f;
                 vec3 hip = loc(c, sx * 0.35f, 1.0f, sz * 0.35f), knee = loc(c, sx * 0.7f, 1.45f + fmaxf(0.0f, sw), sz * 0.7f + sw), foot = loc(c, sx * 0.85f, 0.0f, sz * 0.8f + sw * 1.4f);
                 seg(dyn, hip, knee, 0.045f, BONE, L); seg(dyn, knee, foot, 0.035f, BONE, L); }
@@ -1059,40 +1019,36 @@ struct Game {
         } break;
         case C_BROODER: {
             float j = sinf(time * 5 + c.id) * 0.04f + c.chew * 0.15f;
-            cbox(c, 0, 0.62f, 0, V(0.62f + j, 0.45f - j, 0.66f + j), FAT, L);
-            cbox(c, 0.3f, 0.95f, -0.2f, V(0.2f, 0.15f + j, 0.2f), FAT, L); cbox(c, -0.25f, 0.9f, 0.25f, V(0.18f, 0.12f, 0.18f), FAT, L);
-            cbox(c, 0, 1.12f, 0.1f, V(hs, hs, hs), HEART, L);
-            cbox(c, 0, 0.75f, 0.72f, V(0.25f, 0.2f, 0.12f), SKIN, L);
-            eyes(c, 0.85f, 0.8f, 0.12f, 0.06f, L);
+            beast(SC_BROODER, c.p, c.yaw, cscale, 0, 0, V(1 + j, 1 - j, 1 + j), L);
+            cbox(c, 0, 1.06f, 0.08f, V(hs, hs, hs), HEART, L);
+            { vec3 g = fwdOf(c.yaw), h = loc(c, 0, 0.90f, 0.70f); headAt(h, 0.23f * cscale, toCam(h, g, 1.2f), V(0, 1, 0), SKIN, L, clampf(0.2f + c.chew + j * 4, 0, 1)); }   // it has somebody's face
             for (int i = 0; i < 4; i++) { float sx = (i & 1) ? 1.0f : -1.0f, sz = (i & 2) ? 1.0f : -1.0f; float sw = sinf(ph + i * 1.7f) * 0.1f;
-                seg(dyn, loc(c, sx * 0.4f, 0.3f, sz * 0.4f), loc(c, sx * 0.45f, 0.0f, sz * 0.45f + sw), 0.09f, MUSCLE, L); }
+                leg(loc(c, sx * 0.36f, 0.42f, sz * 0.36f), loc(c, sx * 0.46f, 0.24f, sz * 0.42f + 0.06f), loc(c, sx * 0.45f, 0.075f, sz * 0.42f + sw), 0.088f * cscale, SKIN, L, fwdOf(c.yaw)); }
         } break;
         case C_DIGESTER: {
             float sq = c.state == 2 ? sinf(time * 7) * 0.07f : 0;
-            cbox(c, 0, 0.65f, 0, V(0.48f + sq, 0.42f - sq, 0.5f + sq), STOMACH, L);
-            cbox(c, 0, 1.15f, -0.2f, V(hs, hs, hs), HEART, L);
-            float open = c.chew > 0 ? fabsf(sinf(time * 9)) * 0.08f : 0.0f;
-            jaw(c.p, c.yaw, 0.86f + open, 0.46f, 0.30f, 0.10f, 9, -1, L, cscale); jaw(c.p, c.yaw, 0.52f - open, 0.46f, 0.30f, 0.10f, 8, 1, L, cscale);
-            eyes(c, 0.98f, 0.42f, 0.2f, 0.07f, L);
+            float open = c.chew > 0 ? fabsf(sinf(time * 9)) * 0.08f : 0.0f; beast(SC_DIGESTER, c.p, c.yaw, cscale, open, open, V(1 + sq, 1 - sq, 1 + sq), L);
+            cbox(c, 0.12f, 1.09f, -0.10f, V(hs, hs, hs), HEART, L);
+            eyes(c, (0.99f + open) * (1 - sq), 0.455f, 0.2f, 0.066f, L);
             for (int i = 0; i < 4; i++) { float sx = (i & 1) ? 1.0f : -1.0f, sz = (i & 2) ? 1.0f : -1.0f; float sw = sinf(ph + (i == 0 || i == 3 ? 0 : PI)) * 0.15f;
-                seg(dyn, loc(c, sx * 0.4f, 0.4f, sz * 0.35f), loc(c, sx * 0.6f, 0.0f, sz * 0.4f + sw), 0.07f, MUSCLE, L); }
+                leg(loc(c, sx * 0.36f, 0.52f, sz * 0.32f), loc(c, sx * 0.58f, 0.32f, sz * 0.36f + 0.05f), loc(c, sx * 0.56f, 0.06f, sz * 0.36f + sw), 0.068f * cscale, T_RAW, L, fwdOf(c.yaw)); }
             if (c.state == 2) for (int i = 0; i < 3; i++) box(dyn, loc(c, 0, 1.5f + fmodf(time * 0.8f + i * 0.33f, 1.0f) * 0.8f, 0), V(0.05f, 0.05f, 0.05f), time + i, I_ICHOR, 31);
         } break;
         case C_GUARDIAN: {
             float open = c.chew > 0 ? fabsf(sinf(time * 14)) * 0.2f : 0.04f;
-            cbox(c, 0, 0.8f, 0, V(0.45f, 0.4f, 0.55f), MUSCLE, L);
-            for (int k = 0; k < 9; k++) { float x = ((k % 3) - 1) * 0.22f, z = -0.35f + (k / 3) * 0.28f; cone(loc(c, x, 1.05f, z), loc(c, x * 1.6f, 1.50f + (k % 2) * 0.12f, z - 0.18f), 0.07f * cscale, TEETH, L); }   // spines
-            cbox(c, 0, 1.1f, -0.35f, V(hs, hs, hs), HEART, L);
-            jaw(c.p, c.yaw, 1.02f + open, 0.62f, 0.38f, 0.20f, 8, -1, L, cscale); jaw(c.p, c.yaw, 0.50f - open, 0.60f, 0.36f, 0.20f, 7, 1, L, cscale);
-            cbox(c, 0, 0.78f, 0.7f, V(0.25f, 0.08f, 0.12f), FLESH, L);
-            eyes(c, 1.12f, 0.45f, 0.25f, 0.08f, L);
+            beast(SC_GUARDIAN, c.p, c.yaw, cscale, open * 0.6f, open, V(1, 1, 1), L);
+            cbox(c, 0, 1.16f, -0.36f, V(hs, hs, hs) * 0.95f, HEART, L);
+            { vec3 tg[4] = { loc(c, 0, 0.66f, 0.20f), loc(c, 0.02f, 0.68f - open * 0.5f, 0.48f), loc(c, 0.05f, 0.66f - open, 0.72f), loc(c, 0.06f + sinf(time * 3) * 0.05f, 0.56f - open, 0.90f) }; float tr[4] = { 0.12f, 0.12f, 0.095f, 0.05f }; tube(tg, tr, 4, FLESH, L, 0.05f, 1.5f); }
+            eyes(c, 1.12f + open * 0.6f, 0.505f, 0.25f, 0.072f, L);
             for (int i = 0; i < 4; i++) { float sx = (i & 1) ? 1.0f : -1.0f, sz = (i & 2) ? 1.0f : -1.0f; float sw = sinf(ph + (i == 0 || i == 3 ? 0 : PI)) * 0.25f;
-                vec3 hip = loc(c, sx * 0.45f, 0.7f, sz * 0.4f), knee = loc(c, sx * 0.75f, 0.8f, sz * 0.45f + sw * 0.5f), foot = loc(c, sx * 0.7f, 0.0f, sz * 0.5f + sw);
-                seg(dyn, hip, knee, 0.08f, MUSCLE, L); seg(dyn, knee, foot, 0.06f, BONE, L); }
+                vec3 hip = loc(c, sx * 0.45f, 0.7f, sz * 0.4f), knee = loc(c, sx * 0.75f, 0.8f, sz * 0.45f + sw * 0.5f), foot = loc(c, sx * 0.7f, 0.068f, sz * 0.5f + sw);
+                leg(hip, knee - V(0, 0.18f * cscale, 0), foot, 0.080f * cscale, T_RAW, L, fwdOf(c.yaw)); }
         } break;
         case C_GLOWWORM: {
-            for (int i = 0; i < 6; i++) { float s = (0.22f - i * 0.025f); float wv = sinf(ph * 1.5f - i * 0.9f) * 0.15f; box(dyn, loc(c, wv, s + 0.05f + fabsf(sinf(ph * 1.5f - i)) * 0.05f, -i * 0.3f), V(s, s, s), c.yaw, i == 1 ? HEART : PUS, 31); }
-            eyes(c, 0.35f, 0.18f, 0.1f, 0.05f, 31);
+            vec3 q[7]; float qr[7]; for (int i = 0; i < 7; i++) { float s = 0.23f - i * 0.026f, wv = sinf(ph * 1.5f - i * 0.9f) * 0.15f; q[i] = loc(c, wv * (i ? 1 : 0.4f), s + 0.04f + fabsf(sinf(ph * 1.5f - i)) * 0.05f, 0.18f - i * 0.28f); qr[i] = s * (i ? 1.0f : 0.8f) * cscale; }
+            tube(q, qr, 7, PUS, 31, 0.13f, 2); cbox(c, 0, 0.52f, -0.10f, V(hs, hs, hs) * 0.8f, HEART, 31);
+            { vec3 f = fwdOf(c.yaw), r = V(cosf(c.yaw), 0, sinf(c.yaw)), m = q[0] + f * (0.15f * cscale) - V(0, 0.03f, 0); obb(dyn, m, r * (0.10f * cscale), V(0, 0.10f * cscale, 0), f * (0.03f * cscale), T_PUPIL, 31, 255); toothRing(m + f * (0.02f * cscale), f, r, V(0, 1, 0), 0.105f * cscale, 0.06f * cscale, 11, 0, 31); }
+            eyes(c, 0.42f, 0.24f, 0.12f, 0.052f, 31);
         } break;
         }
         cscale = 1;
@@ -1109,7 +1065,8 @@ struct Game {
             box(dyn, c, V(R, R * 0.92f, R * 0.95f), yw, k % 2 ? CYST : T_HIDE, L); detail = 0; if (near_) for (int j = 0; j < 7; j++) { float a = j * 0.9f + k * 1.7f, e = 0.15f + 0.45f * hashf(j, k, 1, 61); vec3 d = norm(V(cosf(a) * (1 - e * 0.5f), e, sinf(a) * (1 - e * 0.5f))); float r = R * (0.17f + 0.12f * hashf(j, k, 2, 61)); box(dyn, c + V(d.x * R * 1.0f, d.y * R * 0.95f, d.z * R * 0.95f), V(r, r, r), a, j % 3 == 2 ? BOIL : EGG, L, (j * 37 + k * 11) & 127); } detail = near_; }
         // the part of her that stands up
         float sway = sinf(t * 0.9f) * 0.3f; vec3 top = locY(m.p, yw, sway, 4.3f + sinf(t * 1.4f) * 0.15f - lunge * 2.3f, 1.3f + lunge * 2.6f), base = locY(m.p, yw, 0, 1.0f, 0.1f), mid = locY(m.p, yw, sway * 0.4f, 3.6f - lunge * 0.8f, -0.4f + lunge * 0.9f);
-        for (int k = 0; k <= 7; k++) { float s = k / 7.0f; vec3 p = base * ((1 - s) * (1 - s)) + mid * (2 * s * (1 - s)) + top * (s * s); float R = (1.25f - 0.35f * s) * hurtK; box(dyn, p, V(R, R * 0.62f, R * 0.95f), yw, k % 3 == 1 ? INTESTINE : T_RAW, L); }
+        { vec3 q[8]; float r[8]; for (int k = 0; k <= 7; k++) { float s = k / 7.0f; q[k] = base * ((1 - s) * (1 - s)) + mid * (2 * s * (1 - s)) + top * (s * s); r[k] = (1.22f - 0.35f * s) * hurtK; } q[0].y -= 0.8f; tube(q, r, 8, T_RAW, L, 0.07f, 1); }
+        for (int k = 0; k < 5; k++) { vec3 q[6]; float r[6]; for (int j = 0; j < 6; j++) { float s = 0.12f + j * 0.155f, a = k * 1.27f + j * 0.75f, R = 1.20f - 0.33f * s; vec3 p = base * ((1 - s) * (1 - s)) + mid * (2 * s * (1 - s)) + top * (s * s); q[j] = locY(p, yw, sinf(a) * R, 0, cosf(a) * R); r[j] = 0.15f - 0.012f * j; } tube(q, r, 6, k % 2 ? INTESTINE : T_DEAD, L, 0.16f, 2); }   // wound round with somebody's insides
         detail = 0;
         for (int k = 1; k < 7; k++) { float s = k / 7.0f; vec3 p = base * ((1 - s) * (1 - s)) + mid * (2 * s * (1 - s)) + top * (s * s); for (int q = -1; q <= 1; q += 2) for (int j = 0; j < 4; j++) { float a0 = 0.35f + j * 0.42f, a1 = a0 + 0.42f, R = 1.27f - 0.3f * s; seg(dyn, locY(p, yw, q * sinf(a0) * R, -j * 0.05f, -cosf(a0) * R), locY(p, yw, q * sinf(a1) * R, -(j + 1) * 0.05f, -cosf(a1) * R), 0.075f, BONE, L); } }   // ribs, on the outside
         // the face, which is mostly mouth
@@ -1118,12 +1075,12 @@ struct Game {
         obb(dyn, top + f * 0.66f, x * (op * 1.08f), y * (op * 1.08f), f * 0.22f, T_PUPIL, L, 255); detail = 0;
         for (int i = 0; i < 18; i++) { float a = i * PI / 9, w2 = 1 + 0.07f * sinf(t * 5 + i * 1.3f); vec3 d = x * cosf(a) + y * sinf(a), e = cross(f, d); obb(dyn, top + f * 0.80f + d * (op * 1.22f * w2), d * 0.21f, e * 0.17f, f * 0.24f, i % 4 == 1 ? FLESH : T_RAW, L); }   // lips
         toothRing(top + f * 1.00f, f, x, y, op * 1.12f, 0.27f, 21, 0, L); toothRing(top + f * 0.92f, f, x, y, op * 0.74f, 0.15f, 17, t * 0.5f, L); toothRing(top + f * 0.91f, f, x, y, op * 0.44f, 0.10f, 12, -t * 0.7f, L);
-        for (int k = 0; k < 7; k++) { float s = k / 6.0f; obb(dyn, top + f * (0.85f + s * 1.0f) + x * (sinf(t * 2.6f - k * 0.7f) * 0.22f * s) - y * (s * s * (0.75f + 0.2f * sinf(t * 1.7f))), x * (0.17f - s * 0.09f), y * 0.09f, f * 0.13f, FLESH, L); }   // tongue
-        for (int i = 0; i < 11; i++) { float a = -0.25f + i * (PI + 0.5f) / 10, R = 1.02f + 0.13f * (i % 3), s = 0.10f + 0.09f * hashf(i, 4, 4, 91); vec3 ep = top + x * (cosf(a) * R) + y * (sinf(a) * R) + f * (0.30f - 0.12f * (i % 3)), g = norm(pos + V(0, 1.6f, 0) - ep); box(dyn, ep, V(s, s, s), yw, EYE, L, 200); box(dyn, ep + g * (s * 0.82f), V(s * 0.5f, s * 0.5f, s * 0.5f), yw, T_PUPIL, L); }
+        { vec3 q[7]; float r[7]; for (int k = 0; k < 7; k++) { float s = k / 6.0f; q[k] = top + f * (0.80f + s * 1.25f) + x * (sinf(t * 2.6f - k * 0.7f) * 0.25f * s) - y * (s * s * (0.85f + 0.2f * sinf(t * 1.7f))); r[k] = 0.17f - s * 0.10f; } tube(q, r, 7, FLESH, L, 0.06f, 2); }   // tongue
+        for (int i = 0; i < 11; i++) { float a = -0.25f + i * (PI + 0.5f) / 10, R = 1.02f + 0.13f * (i % 3), s = 0.10f + 0.09f * hashf(i, 4, 4, 91); vec3 ep = top + x * (cosf(a) * R) + y * (sinf(a) * R) + f * (0.30f - 0.12f * (i % 3)), g = norm(pos + V(0, 1.6f, 0) - ep); box(dyn, ep - g * (s * 0.35f), V(s, s, s) * 1.15f, yw, T_DEAD, L); eyeball(ep, s, g, L); }
         for (int k = 0; k < 6; k++) { float a = -PI * 0.5f + (k - 2.5f) * 0.32f, l = 0.6f + 0.45f * sinf(t * 1.2f + k * 1.9f); vec3 p = top + f * 1.0f + x * (cosf(a) * op * 1.25f) + y * (sinf(a) * op * 1.25f); seg(k % 2 ? dynLiq : dyn, p, p - V(0, l, 0), 0.03f, k % 2 ? BLOOD : T_VOMIT, L); }
         // far too many arms, none of them hers
         for (int i = 0; i < 8; i++) { float q = (i & 1) ? 1.0f : -1.0f; int r = i / 2; float ph = t * (1.1f + r * 0.17f) + i * 1.7f; vec3 sh = locY(m.p, yw, q * (1.0f - r * 0.06f), 1.5f + r * 0.62f, 0.25f + r * 0.12f + lunge * r * 0.3f), el = locY(m.p, yw, q * (2.1f + 0.25f * sinf(ph)), 1.9f + r * 0.8f + 0.25f * cosf(ph), 0.9f + lunge * r * 0.4f), hn = locY(m.p, yw, q * (1.25f + 0.35f * cosf(ph * 0.8f)), 0.9f + r * 0.62f + 0.35f * sinf(ph * 1.2f), 2.0f + 0.25f * sinf(ph) + lunge * 1.2f);
-            seg(dyn, sh, el, 0.13f, T_RAW, L); seg(dyn, el, hn, 0.095f, T_RAW, L); box(dyn, hn, V(0.14f, 0.09f, 0.15f), yw, T_RAW, L); for (int j = 0; j < 4; j++) { vec3 k0 = locY(hn, yw, (j - 1.5f) * 0.075f, 0.0f, 0.12f), k1 = locY(hn, yw, (j - 1.5f) * 0.12f, 0.08f * sinf(ph * 2 + j), 0.36f); seg(dyn, k0, k1, 0.032f, T_RAW, L); cone(k1, locY(hn, yw, (j - 1.5f) * 0.13f, -0.08f, 0.52f), 0.028f, BONE, L); } }
+            arm(sh, el, hn, 0.135f, i % 3 ? T_RAW : SKIN, L, 0.35f + 0.3f * sinf(ph * 2), norm(norm(hn - el) + fwdOf(yw)), V(0, -1, 0)); }
     }
     void drawBigEye(const BigEye& b) {
         vec3 c = b.c(); const int NU = 48, NV = 26; float sq = b.hurtT > 0 ? sinf(b.hurtT * 40) * 0.05f * b.hurtT : 0; u32 dd = packD(T_BIGEYE, 3, 31, 0, (int)clampf((1 - b.hp / 90) * 160 + tmax(0.0f, b.hurtT) * 90, 0, 255));
@@ -1133,18 +1090,15 @@ struct Game {
     }
     void drawColossus() {
         if (!col.on || deep > 0.9f) return; const int L = 31; float yw = col.yaw, s2 = sinf(col.ph * 2 * PI), c2 = cosf(col.ph * 4 * PI); vec3 f = V(sinf(yw), 0, -cosf(yw)), r = V(cosf(yw), 0, sinf(yw)); vec3 hip = V(col.p.x, col.gy + 24.5f + c2 * 0.6f, col.p.z) + r * (s2 * 0.7f); detail = 1;
-        obb(dyn, hip, r * 3.6f, V(0, 2.4f, 0), f * 2.6f, T_HIDE, L);
-        for (int i = 0; i < 2; i++) { float q = i ? 1.0f : -1.0f; vec3 h = hip + r * (q * 2.9f), ft = col.cur[i] + V(0, 1.2f, 0), kn = (h + ft) * 0.5f - f * 3.6f + V(0, 1.5f, 0); seg(dyn, h, kn, 1.75f, T_HIDE, L); seg(dyn, kn, ft, 1.15f, T_HIDE, L); box(dyn, kn, V(1.5f, 1.5f, 1.5f), yw, BONE, L); box(dyn, ft + f * 0.7f - V(0, 0.5f, 0), V(1.9f, 0.9f, 2.7f), yw, T_HIDE, L);
-            for (int k = 0; k < 4; k++) cone(ft + f * 2.6f + r * ((k - 1.5f) * 0.95f) - V(0, 0.4f, 0), ft + f * 4.6f + r * ((k - 1.5f) * 1.15f) - V(0, 1.2f, 0), 0.45f, BONE, L);
+        for (int i = 0; i < 2; i++) { float q = i ? 1.0f : -1.0f; vec3 h = hip + r * (q * 2.6f), ft = col.cur[i] + V(0, 1.6f, 0), kn = (h + ft) * 0.5f - f * 3.6f + V(0, 1.5f, 0); leg(h, kn, ft, 1.9f, T_HIDE, L, f);
             for (int k = 0; k < 4; k++) { float a = k * 1.7f + i; seg(dyn, h + V(cosf(a) * 1.5f, 0, sinf(a) * 1.5f), kn + V(cosf(a + 1) * 1.4f, 0, sinf(a + 1) * 1.4f), 0.28f, VEIN, L); } }
-        vec3 ch = hip + V(0, 11.5f, 0) + f * (2.8f + c2 * 0.4f) - r * (s2 * 0.5f), mid = (hip + ch) * 0.5f - f * 1.6f;
-        for (int k = 0; k <= 9; k++) { float s = k / 9.0f; vec3 p = hip * ((1 - s) * (1 - s)) + mid * (2 * s * (1 - s)) + ch * (s * s) - f * 1.3f; box(dyn, p, V(0.9f, 0.85f, 0.95f), yw, BONE, L); cone(p - f * 0.6f, p - f * 2.6f + V(0, 0.5f, 0), 0.5f, BONE, L); }   // a bare spine
-        obb(dyn, ch, r * 5.0f, V(0, 2.6f, 0), f * 2.9f, T_HIDE, L); obb(dyn, (hip + ch) * 0.5f + V(0, 2.0f, 0) - f * 0.6f, r * 2.6f, V(0, 4.2f, 0), f * 1.7f, T_RAW, L); box(dyn, ch - V(0, 3.4f, 0) + f * 0.9f, V(1.3f + pulse * 0.3f, 1.6f + pulse * 0.3f, 1.2f + pulse * 0.3f), yw, HEART, L);
-        for (int k = 0; k < 5; k++) for (int q = -1; q <= 1; q += 2) { vec3 p = ch - V(0, 1.6f + k * 1.55f, 0) - f * (k * 0.35f), last = p - f * 1.4f; for (int j = 1; j <= 5; j++) { float a = j * 0.52f, R = 4.2f - k * 0.35f; vec3 n = p + r * (q * sinf(a) * R) + f * (-1.4f + (1 - cosf(a)) * 2.4f) - V(0, a * 0.4f, 0); seg(dyn, last, n, 0.34f, BONE, L); last = n; } }
-        vec3 g = hip + V(0, 1.8f, 0) + f * 1.6f; for (int s = 0; s < 3; s++) for (int k = 0; k < 11; k++) { float u = k / 10.0f; box(dyn, g + r * ((s - 1) * 1.6f + sinf(k * 0.9f + time * 0.8f + s) * (0.5f + u * 1.3f)) + f * (cosf(k * 0.7f + s * 2) * 0.8f - s2 * u * 1.5f) - V(0, u * (9.0f + s * 2.5f), 0), V(0.95f, 0.95f, 0.95f), yw + k, INTESTINE, L); }   // its belly fell open long ago
-        for (int q = -1; q <= 1; q += 2) { float sw = s2 * q * 4; vec3 sh = ch + r * (q * 5.4f) + V(0, 0.9f, 0), el = sh + r * (q * 2.0f) - V(0, 11, 0) + f * (sw * 0.5f - 1.5f), hn = el - V(0, 11.5f, 0) + f * (sw + 1.5f); seg(dyn, sh, el, 1.15f, T_HIDE, L); seg(dyn, el, hn, 0.8f, T_HIDE, L); box(dyn, sh, V(1.6f, 1.5f, 1.6f), yw, T_RAW, L); box(dyn, hn, V(0.9f, 1.1f, 1.2f), yw, T_RAW, L); for (int k = 0; k < 4; k++) { vec3 k0 = hn + f * ((k - 1.5f) * 0.65f) - V(0, 0.8f, 0), k1 = k0 - V(0, 2.6f, 0) + f * ((k - 1.5f) * 0.3f) + r * (q * -0.5f); seg(dyn, k0, k1, 0.28f, T_RAW, L); cone(k1, k1 - V(0, 1.6f, 0), 0.27f, BONE, L); } }
-        vec3 hd = ch + V(0, 2.6f, 0) + f * (4.6f + c2 * 0.3f) + r * (sinf(time * 0.6f) * 0.7f); seg(dyn, ch + V(0, 1, 0) + f * 1.5f, hd, 1.1f, T_RAW, L); box(dyn, hd + V(0, 0.3f, 0), V(1.7f, 1.8f, 2.0f), yw, BONE, L); box(dyn, hd + f * 1.0f - V(0, 1.6f, 0), V(1.35f, 1.6f, 0.95f), yw, T_PUPIL, L, 255);
-        detail = 0; jaw(hd, yw, -0.7f, 1.7f, 1.45f, 0.9f, 9, -1, L); jaw(hd, yw, -3.3f - c2 * 0.3f, 1.3f, 1.35f, 0.8f, 8, 1, L); for (int q = -1; q <= 1; q += 2) { box(dyn, hd + r * (q * 0.75f) + f * 1.85f + V(0, 0.6f, 0), V(0.52f, 0.58f, 0.3f), yw, T_PUPIL, L, 255); box(dyn, hd + r * (q * 0.75f) + f * 2.05f + V(0, 0.55f, 0), V(0.2f, 0.2f, 0.14f), yw, PUS, L); seg(dyn, hd + r * (q * 1.35f) - V(0, 0.4f, 0) + f * 0.7f, hd + r * (q * 1.2f) - V(0, 3.3f, 0) + f * 0.9f, 0.22f, T_RAW, L); }
+        vec3 ch = hip + V(0, 11.5f, 0) + f * (2.8f + c2 * 0.4f) - r * (s2 * 0.5f), mid = (hip + ch) * 0.5f - f * 1.6f, hd = ch + V(0, 3.6f, 0) + f * (4.6f + c2 * 0.3f) + r * (sinf(time * 0.6f) * 0.7f);
+        torso(hip - V(0, 1.6f, 0), hip * 0.62f + ch * 0.38f - f * 1.2f, ch + V(0, 2.2f, 0), hd - f * 1.2f - V(0, 1.6f, 0), f, 22, T_HIDE, L);
+        for (int k = 1; k <= 8; k++) { float s = k / 9.0f; vec3 p = hip * ((1 - s) * (1 - s)) + mid * (2 * s * (1 - s)) + ch * (s * s) - f * 2.3f; cone(p, p - f * 2.8f + V(0, 0.9f, 0), 0.55f, BONE, L); }   // spikes down its back
+        box(dyn, ch - V(0, 3.4f, 0) + f * 0.9f, V(1.3f + pulse * 0.3f, 1.6f + pulse * 0.3f, 1.2f + pulse * 0.3f), yw, HEART, L);
+        vec3 g = hip + V(0, 4.6f, 0) + f * 1.9f; for (int s = 0; s < 5; s++) { vec3 q[11]; float qr[11], w0 = 2.7f - s * 0.25f, sag = 3.0f + s * 1.5f; for (int k = 0; k < 11; k++) { float u = k / 10.0f; q[k] = g + r * ((u * 2 - 1) * w0 + 0.35f * sinf(k * 1.7f + s) + s2 * sag * 0.12f) + f * (0.5f + sinf(u * PI) * (1.1f + 0.25f * s) + 0.25f * sinf(time * 0.9f + s + k * 0.6f)) - V(0, sinf(u * PI) * sag + 0.3f * sinf(k * 2.3f + s * 1.9f), 0); qr[k] = 0.42f; } tube(q, qr, 11, s == 3 ? LIVER : INTESTINE, L, 0.20f, 2); }   // its belly fell open long ago, and swags of it swing as it walks
+        for (int q = -1; q <= 1; q += 2) { float sw = s2 * q * 4; vec3 sh = ch + r * (q * 5.4f) + V(0, 0.9f, 0), el = sh + r * (q * 2.0f) - V(0, 11, 0) + f * (sw * 0.5f - 1.5f), hn = el - V(0, 11.5f, 0) + f * (sw + 1.5f); arm(sh, el, hn, 1.35f, T_HIDE, L, 0.25f, norm(hn - el), r * -q); }
+        detail = 0; headAt(hd, 2.6f, toCam(hd, f, 1.6f), V(0, 1, 0), T_HIDE, L, 0.75f + 0.25f * c2);   // it used to be a person
         for (int k = 0; k < 9; k++) { vec3 a = (k < 4 ? hd - V(0, 3.4f, 0) + f * (1.6f - k * 0.3f) : ch - V(0, 2.4f, 0)) + r * ((k % 5 - 2) * 0.9f); float l = 2.5f + 2 * sinf(time * 0.7f + k * 1.3f); seg(dynLiq, a, a - V(0, l, 0), 0.10f, BLOOD, L); }
     }
     void drawMob(const Mob& m) {
@@ -1155,73 +1109,57 @@ struct Game {
         switch (m.type) {
         case M_TICK: {
             float eng = tmin(m.fed * 0.06f, 0.18f);
-            box(dyn, locY(m.p, yw, 0, 0.3f, -0.12f), V(0.3f + eng, 0.2f + eng, 0.34f + eng) * hurt, yw, T_TICK, L);
-            box(dyn, locY(m.p, yw, 0, 0.22f, -0.12f), V(0.24f + eng, 0.1f, 0.28f + eng) * hurt, yw, eng > 0.05f ? BLOOD : T_TICK, L);
-            box(dyn, locY(m.p, yw, 0, 0.3f, 0.3f), V(0.14f, 0.1f, 0.12f), yw, T_TICK, L);
-            float pin = fabsf(sinf(t * 12)) * 0.06f;
-            seg(dyn, locY(m.p, yw, 0.06f, 0.28f, 0.4f), locY(m.p, yw, 0.04f + pin, 0.22f, 0.55f), 0.025f, TEETH, L); seg(dyn, locY(m.p, yw, -0.06f, 0.28f, 0.4f), locY(m.p, yw, -0.04f - pin, 0.22f, 0.55f), 0.025f, TEETH, L);
+            { float k = (1 + eng * 2.6f) * hurt, wg = sinf(t * 12) * 0.02f; vec3 r = V(cosf(yw), 0, sinf(yw)), f = fwdOf(yw); BoneM b[2]; b[0] = frameM(m.p + V(0, 0.30f * (1 - k) + eng * 0.5f, 0) - f * (0.12f * (1 - k) + eng * 0.6f), r * k, V(0, k, 0), f * k); b[1] = frameM(m.p + V(0, wg, 0), r, V(0, 1, 0), f); const Sculpt& s = g_sc[SC_TICK]; emit(dyn, s, lodFor(s, m.p, 1), b, T_TICK, L); }   // it swells as it drinks
             for (int i = 0; i < 8; i++) { float sd = i < 4 ? 1.0f : -1.0f; float z = 0.2f - (i % 4) * 0.15f; float sw = sinf(t * 18 + i * 1.3f) * (m.onGround ? 0.05f : 0.15f);
                 vec3 hip = locY(m.p, yw, sd * 0.2f, 0.3f, z), knee = locY(m.p, yw, sd * 0.45f, 0.42f, z + sw), foot = locY(m.p, yw, sd * 0.55f, 0.0f, z + sw * 2);
-                seg(dyn, hip, knee, 0.022f, T_TICK, L); seg(dyn, knee, foot, 0.018f, T_TICK, L); }
+                seg(dyn, hip, knee, 0.030f, T_TICK, L); cone(knee, foot, 0.026f, T_TICK, L); }
         } break;
         case M_LEECH: {
-            for (int i = 0; i < 7; i++) { float s = 0.17f - fabsf(i - 2.0f) * 0.02f; float wv = sinf(t * 6 - i * 0.8f) * 0.18f; box(dyn, locY(m.p, yw, wv, 0.2f + sinf(t * 6 - i) * 0.04f, 0.4f - i * 0.22f), V(s, s * 0.8f, 0.14f) * hurt, yw + wv, T_LEECH, L); }
-            box(dyn, locY(m.p, yw, 0, 0.2f, 0.55f), V(0.1f, 0.1f, 0.04f), yw, TEETH, L);
+            vec3 q[8]; float r[8]; for (int i = 0; i < 8; i++) { q[i] = locY(m.p, yw, i ? sinf(t * 6 - i * 0.8f) * 0.17f : 0, 0.19f + sinf(t * 6 - i) * 0.04f, 0.52f - i * 0.22f); r[i] = (0.165f - fabsf(i - 2.5f) * 0.018f) * hurt; } tube(q, r, 8, T_LEECH, L, 0.07f, 5);
+            vec3 f = fwdOf(yw), x = V(cosf(yw), 0, sinf(yw)), c = q[0] + f * 0.015f; obb(dyn, c, x * 0.105f, V(0, 0.10f, 0), f * 0.025f, T_PUPIL, L, 255); for (int i = 0; i < 12; i++) { float a = i * PI / 6; obb(dyn, c + x * (cosf(a) * 0.115f) + V(0, sinf(a) * 0.11f, 0), x * 0.036f, V(0, 0.036f, 0), f * 0.032f, FLESH, L); } toothRing(c + f * 0.015f, f, x, V(0, 1, 0), 0.10f, 0.055f, 13, 0, L); toothRing(c, f, x, V(0, 1, 0), 0.06f, 0.035f, 8, t, L);   // the end that matters
         } break;
         case M_MAW: {
             float open = m.atkT > MI[M_MAW].cd - 0.4f ? 0.35f : 0.12f + fabsf(sinf(t * 3)) * 0.08f; float bob = sinf(t * 6) * 0.05f;
-            box(dyn, locY(m.p, yw, 0, 1.10f + bob, -0.25f), V(0.85f, 0.68f, 0.75f) * hurt, yw, T_RAW, L);
-            box(dyn, locY(m.p, yw, 0.55f, 0.85f + bob, -0.35f), V(0.35f, 0.40f, 0.40f), yw, FLESH, L); box(dyn, locY(m.p, yw, -0.6f, 0.95f + bob, -0.3f), V(0.3f, 0.35f, 0.45f), yw, FAT, L);
-            box(dyn, locY(m.p, yw, 0.4f, 1.5f + bob, -0.4f), V(0.3f, 0.25f, 0.3f), yw, TUMOR, L); box(dyn, locY(m.p, yw, -0.3f, 1.55f + bob, 0.0f), V(0.25f, 0.2f, 0.25f), yw, TUMOR, L);
-            box(dyn, locY(m.p, yw, 0, 1.08f + bob, 0.36f), V(0.62f, open * 0.8f + 0.28f, 0.22f), yw, T_PUPIL, L, 255);   // the gullet
-            jaw(m.p, yw, 1.50f + bob + open * 0.8f, 0.62f, 0.74f, 0.30f, 11, -1, L); jaw(m.p, yw, 1.34f + bob + open * 0.8f, 0.40f, 0.56f, 0.20f, 9, -1, L);
-            jaw(m.p, yw, 0.66f + bob - open * 0.6f, 0.62f, 0.72f, 0.30f, 10, 1, L); jaw(m.p, yw, 0.78f + bob - open * 0.6f, 0.40f, 0.54f, 0.20f, 8, 1, L);
-            for (int k = 0; k < 6; k++) { float s = k / 5.0f, wv = sinf(t * 4 - k * 0.8f) * 0.10f * s; box(dyn, locY(m.p, yw, wv, 0.92f + bob - s * s * (0.35f + open * 0.4f), 0.45f + s * 0.75f), V(0.16f - s * 0.05f, 0.07f, 0.13f), yw, FLESH, L); }   // tongue
+            beast(SC_MAW, m.p + V(0, bob, 0), yw, 1 + (hurt - 1) * 0.4f, open * 0.8f, open * 0.6f, V(1, 1 + bob * 0.5f, 1), L);
+            { vec3 q[7]; float r[7]; for (int k = 0; k < 7; k++) { float s = k / 6.0f; q[k] = locY(m.p, yw, sinf(t * 4 - k * 0.8f) * 0.14f * s, 0.86f + bob - s * s * (0.42f + open * 0.4f), 0.25f + s * 1.05f); r[k] = 0.17f - s * s * 0.10f; } tube(q, r, 7, FLESH, L, 0.05f, 2); }   // tongue
             for (int k = 0; k < 4; k++) { float x = (k - 1.5f) * 0.32f, l = 0.25f + 0.2f * sinf(t * 1.5f + k * 2); seg(dynLiq, locY(m.p, yw, x, 0.62f + bob - open * 0.6f, 0.72f), locY(m.p, yw, x, 0.60f + bob - open * 0.6f - l, 0.72f), 0.018f, BLOOD, L); }   // drool
-            for (int k = 0; k < 9; k++) { float s = k / 8.0f; box(dyn, locY(m.p, yw, 0.25f + sinf(k * 1.1f + t * 2) * 0.16f, tmax(0.10f, 0.65f - s * 0.9f) + bob, -0.55f - s * 0.9f), V(0.11f, 0.11f, 0.12f), yw + k, INTESTINE, L); }   // what it couldn't keep in
-            for (int k = 0; k < 5; k++) { vec3 ep = locY(m.p, yw, (k - 2) * 0.28f, 1.7f + bob + (k % 2) * 0.12f, 0.2f + (k % 3) * 0.1f); box(dyn, ep, V(0.09f, 0.09f, 0.09f), yw, EYE, L, 200); box(dyn, locY(ep, yw, 0, 0, 0.08f), V(0.04f, 0.04f, 0.03f), yw, T_PUPIL, L); }
+            { vec3 q[9]; float r[9]; for (int k = 0; k < 9; k++) { float s = k / 8.0f; q[k] = locY(m.p, yw, 0.25f + sinf(k * 1.1f + t * 2) * 0.16f, tmax(0.10f, 0.65f - s * 0.9f) + bob, -0.55f - s * 0.9f); r[k] = 0.10f; } tube(q, r, 9, INTESTINE, L, 0.2f, 1.5f); }   // what it couldn't keep in
+            for (int k = 0; k < 5; k++) { vec3 ep = locY(m.p, yw, (k - 2) * 0.28f, 1.70f + bob + (k % 2) * 0.12f + open * 0.8f, 0.225f + (k % 3) * 0.1f); eyeball(ep, 0.092f, toCam(ep, fwdOf(yw)), L); }
             for (int i = 0; i < 4; i++) { float sx = (i & 1) ? 1.0f : -1.0f, sz = (i & 2) ? 1.0f : -1.0f; float sw = sinf(t * 7 + (i == 0 || i == 3 ? 0 : PI)) * 0.3f * tmin(1.0f, fabsf(m.v.x) + fabsf(m.v.z));
-                vec3 hip = locY(m.p, yw, sx * 0.6f, 0.8f, sz * 0.4f), knee = locY(m.p, yw, sx * 0.9f, 0.6f, sz * 0.45f + sw * 0.5f), foot = locY(m.p, yw, sx * 0.8f, 0.0f, sz * 0.5f + sw);
-                seg(dyn, hip, knee, 0.13f, MUSCLE, L); seg(dyn, knee, foot, 0.1f, MUSCLE, L); }
+                vec3 hip = locY(m.p, yw, sx * 0.6f, 0.8f, sz * 0.4f), knee = locY(m.p, yw, sx * 0.9f, 0.6f, sz * 0.45f + sw * 0.5f), foot = locY(m.p, yw, sx * 0.8f, 0.13f, sz * 0.5f + sw);
+                leg(hip, knee, foot, 0.155f, T_RAW, L, norm(fwdOf(yw) + V(cosf(yw), 0, sinf(yw)) * (sx * 0.35f))); }
         } break;
         case M_DRAGGER: {
             float ph = t * 2.6f, heave = fabsf(sinf(ph)) * 0.12f;
-            box(dyn, locY(m.p, yw, 0, 0.36f + heave, 0.10f), V(0.30f, 0.20f, 0.30f) * hurt, yw, T_RAW, L); box(dyn, locY(m.p, yw, 0, 0.26f + heave * 0.5f, -0.30f), V(0.23f, 0.17f, 0.28f) * hurt, yw, T_RAW, L);
-            for (int k = 0; k < 6; k++) { float z = 0.28f - k * 0.15f; box(dyn, locY(m.p, yw, 0, 0.53f + heave * (1 - k * 0.12f) - k * 0.03f, z), V(0.045f, 0.055f, 0.05f), yw, BONE, L);   // spine and ribs
-                if (k < 4) for (int s = -1; s <= 1; s += 2) seg(dyn, locY(m.p, yw, 0, 0.52f + heave - k * 0.03f, z), locY(m.p, yw, s * 0.30f, 0.30f + heave, z + 0.03f), 0.028f, BONE, L); }
-            vec3 hd = locY(m.p, yw, sinf(t * 1.3f) * 0.05f, 0.58f + heave, 0.52f); box(dyn, hd, V(0.17f, 0.19f, 0.18f), yw, T_RAW, L); box(dyn, locY(hd, yw, 0, 0.10f, -0.03f), V(0.15f, 0.12f, 0.15f), yw, BONE, L);
-            for (int s = -1; s <= 1; s += 2) { box(dyn, locY(hd, yw, s * 0.08f, 0.03f, 0.14f), V(0.055f, 0.055f, 0.055f), yw, EYE, L, 200); box(dyn, locY(hd, yw, s * 0.08f, 0.03f, 0.19f), V(0.022f, 0.022f, 0.018f), yw, T_PUPIL, L); }
-            { float gape = 0.05f + heave * 0.6f; box(dyn, locY(hd, yw, 0, -0.14f - gape * 0.5f, 0.13f), V(0.12f, 0.07f + gape * 0.6f, 0.08f), yw, T_PUPIL, L, 255); jaw(hd, yw, -0.07f, 0.20f, 0.13f, 0.075f, 7, -1, L); jaw(hd, yw, -0.23f - gape, 0.18f, 0.12f, 0.065f, 6, 1, L);   // hanging open on two strings
-              for (int s = -1; s <= 1; s += 2) { seg(dyn, locY(hd, yw, s * 0.14f, 0.0f, 0.06f), locY(hd, yw, s * 0.11f, -0.23f - gape, 0.14f), 0.026f, T_RAW, L); seg(dyn, locY(hd, yw, s * 0.11f, -0.04f, 0.13f), locY(hd, yw, s * 0.09f, -0.22f - gape, 0.18f), 0.012f, FLESH, L); } }
+            float hk = 1 + (hurt - 1) * 0.5f; vec3 hd = locY(m.p, yw, sinf(t * 1.3f) * 0.05f, 0.66f + heave, 0.54f); torso(locY(m.p, yw, 0, 0.17f, -0.46f), locY(m.p, yw, 0, 0.28f + heave * 0.5f, -0.17f), locY(m.p, yw, 0, 0.45f + heave, 0.20f), locY(m.p, yw, 0, 0.60f + heave, 0.44f), V(0, -1, 0), 1.12f * hk, T_RAW, L);
+            headAt(hd, 0.20f, toCam(hd, fwdOf(yw), 1.0f), V(0, 1, 0), T_RAW, L, 0.55f + heave * 4);
             for (int s = -1; s <= 1; s += 2) { float a = sinf(ph + (s > 0 ? 0 : PI * 0.5f)), z = 0.55f + a * 0.35f, ly = tmax(0.0f, cosf(ph + (s > 0 ? 0 : PI * 0.5f))) * 0.15f;
-                vec3 sh = locY(m.p, yw, s * 0.27f, 0.42f + heave, 0.25f), el = locY(m.p, yw, s * 0.52f, 0.50f + ly, 0.30f + a * 0.12f), hn = locY(m.p, yw, s * 0.38f, 0.05f + ly, z); seg(dyn, sh, el, 0.075f, T_RAW, L); seg(dyn, el, hn, 0.06f, T_RAW, L);
-                for (int f = 0; f < 4; f++) { vec3 kn = locY(m.p, yw, s * 0.38f + (f - 1.5f) * 0.045f, 0.06f + ly, z + 0.09f); seg(dyn, hn, kn, 0.022f, T_RAW, L); cone(kn, locY(m.p, yw, s * 0.38f + (f - 1.5f) * 0.055f, 0.0f + ly, z + 0.19f), 0.017f, BONE, L); } }
-            for (int k = 0; k < 13; k++) { float s = k / 12.0f, wv = sinf(k * 0.85f + t * 1.5f) * 0.20f * (0.3f + s); box(dyn, locY(m.p, yw, wv, 0.17f - s * 0.09f, -0.52f - k * 0.13f), V(0.085f, 0.075f, 0.09f), yw + sinf(k * 0.9f), k % 5 == 4 ? LIVER : INTESTINE, L); }   // trailing everything that used to be inside
+                vec3 sh = locY(m.p, yw, s * 0.27f, 0.42f + heave, 0.25f), el = locY(m.p, yw, s * 0.52f, 0.50f + ly, 0.30f + a * 0.12f), hn = locY(m.p, yw, s * 0.38f, 0.07f + ly, z); arm(sh, el, hn, 0.066f, T_RAW, L, 0.25f + ly * 2, norm(fwdOf(yw) - V(0, 0.15f, 0)), V(0, -1, 0)); }
+            for (int g = 0; g < 2; g++) { vec3 q[13]; float r[13]; int n = g ? 8 : 13; for (int k = 0; k < n; k++) { float s = k / 12.0f, wv = sinf(k * 0.85f + t * 1.5f + g * 2) * 0.20f * (0.3f + s) + g * 0.08f; q[k] = locY(m.p, yw, wv, 0.17f - s * 0.10f - g * 0.04f, -0.44f - k * 0.13f); r[k] = g ? 0.045f : 0.074f - s * 0.02f; } tube(q, r, n, INTESTINE, L, 0.2f, 1.5f); } box(dyn, locY(m.p, yw, 0.10f, 0.14f, -0.80f), V(0.13f, 0.08f, 0.11f), yw + 0.6f, LIVER, L); box(dyn, locY(m.p, yw, -0.12f, 0.12f, -1.20f), V(0.09f, 0.10f, 0.09f), yw, STOMACH, L);   // trailing everything that used to be inside
         } break;
         case M_GRUB: {
-            for (int k = 0; k < 6; k++) { float hump = tmax(0.0f, sinf(t * 9 - k * 0.7f)) * 0.14f, R = 0.21f - fabsf(k - 1.5f) * 0.028f; box(dyn, locY(m.p, yw, sinf(t * 4 - k * 0.6f) * 0.03f, R + hump, 0.18f - k * 0.17f), V(R, R * 0.95f, 0.13f) * hurt, yw, k % 2 ? FAT : T_RAW, L); }
-            vec3 h = locY(m.p, yw, 0, 0.30f, 0.36f); box(dyn, h, V(0.19f, 0.19f, 0.17f), yw, T_RAW, L); box(dyn, locY(h, yw, 0, -0.05f, 0.11f), V(0.13f, 0.10f, 0.07f), yw, T_PUPIL, L, 255); jaw(h, yw, 0.04f, 0.17f, 0.13f, 0.06f, 7, -1, L); jaw(h, yw, -0.15f, 0.16f, 0.12f, 0.055f, 6, 1, L);
-            for (int s = -1; s <= 1; s += 2) { box(dyn, locY(h, yw, s * 0.09f, 0.11f, 0.12f), V(0.05f, 0.05f, 0.05f), yw, T_PUPIL, L); float a = sinf(t * 9 + s) * 0.08f; vec3 hn = locY(m.p, yw, s * 0.27f, 0.02f, 0.38f + a); seg(dyn, locY(m.p, yw, s * 0.15f, 0.2f, 0.18f), hn, 0.035f, T_RAW, L); for (int j = 0; j < 3; j++) cone(hn, locY(hn, yw, (j - 1) * 0.05f, 0, 0.10f), 0.015f, BONE, L); }
+            vec3 q[7]; float r[7]; for (int k = 0; k < 7; k++) { float hump = tmax(0.0f, sinf(t * 9 - k * 0.7f)) * 0.14f, R = 0.21f - fabsf(k - 1.5f) * 0.026f; q[k] = locY(m.p, yw, sinf(t * 4 - k * 0.6f) * 0.03f, R + hump, 0.26f - k * 0.16f); r[k] = R * hurt; } tube(q, r, 7, T_DEAD, L, 0.11f, 2);
+            vec3 h = locY(m.p, yw, 0, 0.33f, 0.36f); headAt(h, 0.21f, toCam(h, fwdOf(yw), 1.0f), V(0, 1, 0), SKIN, L, 0.5f + 0.5f * sinf(t * 11));   // a baby's head, more or less
+            for (int s = -1; s <= 1; s += 2) { float a = sinf(t * 9 + s) * 0.08f; vec3 hn = locY(m.p, yw, s * 0.30f, 0.04f, 0.34f + a); arm(locY(m.p, yw, s * 0.13f, 0.22f, 0.16f), locY(m.p, yw, s * 0.33f, 0.20f, 0.20f + a * 0.5f), hn, 0.036f, SKIN, L, 0.3f, fwdOf(yw), V(0, -1, 0)); }
         } break;
         case M_MEATLING: {
             float b = fabsf(sinf(t * 9)) * 0.05f * tmin(1.0f, fabsf(m.v.x) + fabsf(m.v.z));
-            box(dyn, locY(m.p, yw, 0, 0.45f + b, 0), V(0.32f, 0.28f, 0.38f) * hurt, yw, SKIN, L);
-            box(dyn, locY(m.p, yw, 0, 0.3f + b, 0.05f), V(0.26f, 0.12f, 0.3f), yw, FAT, L);
-            for (int k = -1; k <= 1; k += 2) { vec3 tip = locY(m.p, yw, k * 0.14f, 0.95f + b + sinf(t * 4 + k) * 0.05f, 0.25f); seg(dyn, locY(m.p, yw, k * 0.1f, 0.65f + b, 0.2f), tip, 0.025f, GRISTLE, L); box(dyn, tip, V(0.07f, 0.07f, 0.07f), yw, EYE, L, 200); box(dyn, locY(tip, yw, 0, 0, 0.06f), V(0.035f, 0.035f, 0.03f), yw, T_PUPIL, L); }
+            beast(SC_MEATLING, m.p + V(0, b, 0), yw, 1 + (hurt - 1) * 0.5f, 0, 0, V(1, 1 + b, 1), L);
+            for (int k = -1; k <= 1; k += 2) { vec3 tip = locY(m.p, yw, k * 0.15f, 0.93f + b + sinf(t * 4 + k) * 0.05f, 0.27f), st[4] = { locY(m.p, yw, k * 0.09f, 0.60f + b, 0.18f), locY(m.p, yw, k * 0.10f, 0.72f + b, 0.24f), locY(m.p, yw, k * 0.13f, 0.83f + b, 0.23f), tip }; float sr[4] = { 0.05f, 0.032f, 0.026f, 0.045f }; tube(st, sr, 4, T_DEAD, L, 0.06f, 3); eyeball(tip + V(0, 0.035f, 0), 0.072f, toCam(tip, fwdOf(yw)), L); }
             for (int i = 0; i < 4; i++) { float sx = (i & 1) ? 1.0f : -1.0f, sz = (i & 2) ? 1.0f : -1.0f; float sw = sinf(t * 12 + i * 1.6f) * 0.12f * tmin(1.0f, fabsf(m.v.x) + fabsf(m.v.z));
-                seg(dyn, locY(m.p, yw, sx * 0.2f, 0.25f, sz * 0.2f), locY(m.p, yw, sx * 0.24f, 0.0f, sz * 0.24f + sw), 0.06f, FLESH, L); }
+                leg(locY(m.p, yw, sx * 0.17f, 0.34f + b, sz * 0.20f), locY(m.p, yw, sx * 0.24f, 0.20f, sz * 0.22f + 0.03f), locY(m.p, yw, sx * 0.23f, 0.045f, sz * 0.23f + sw), 0.052f, SKIN, L, fwdOf(yw)); }
         } break;
         }
     }
     void draw(Cam& cam) {
-        dyn.clear(); dynLiq.clear(); ui.clear(); drawHorror(cam); drawDread(cam);
+        dyn.clear(); dynLiq.clear(); ui.clear(); if (gallery >= 0) { lastCam = cam; drawGallery(cam); return; } drawHorror(cam); drawDread(cam);
         for (auto& c : cr) { float d = len(c.p - pos); meaty = d < 32; if (d < RAD * 16) drawCreature(c); }
         for (auto& m : mobs) if (m.alive) { float d = len(m.p - pos); meaty = d < 32; if (d < RAD * 16) drawMob(m); }
         meaty = true; for (auto& b : eyesNear) if (len(b.c() - pos) < RAD * 16) drawBigEye(b); drawColossus(); detail = 0;
         if (swallow > 0.02f) {   // rings of throat rolling down past you
             for (auto& g : gulNear) { vec3 c = V(g.x + 0.5f, 0, g.z + 0.5f); if (len(V(c.x - pos.x, 0, c.z - pos.z)) > g.r + 1) continue; detail = 1;
                 for (int k = -5; k <= 2; k++) { float y = (floorf(pos.y / 2.6f) + k) * 2.6f - fmodf(time * 1.7f, 2.6f), sq = 0.5f + 0.5f * sinf(y * 0.8f + time * 5); if (y > g.top - 1 || y < 20) continue; for (int i = 0; i < 11; i++) { float a = i * 2 * PI / 11 + k * 0.3f, R = g.r + 0.8f - swallow * (0.7f + sq * 1.1f); vec3 p = c + V(cosf(a) * R, y, sinf(a) * R); box(dyn, p, V(1.15f, 0.85f, 1.15f), a, k & 1 ? INTESTINE : T_RAW, 7); } } detail = 0; } }
-        for (auto& it : items) if (it.alive) { meaty =len(it.p - pos) < 14 && (BI[it.type].natural || !BI[it.type].placeable); float s = it.type == BLOOD ? 0.12f : 0.14f; int L = lightAt(it.p); box(dyn, it.p + V(0, 0.1f + sinf(it.spin * 1.3f) * 0.04f, 0), V(s, s, s), it.spin, it.type, L, it.type == EYE ? 200 : 0); if (it.n > 1) box(dyn, it.p + V(0.1f, 0.26f, 0.05f), V(s * 0.8f, s * 0.8f, s * 0.8f), it.spin + 0.7f, it.type, L); }
+        for (auto& it : items) if (it.alive) { meaty =len(it.p - pos) < 14 && (BI[it.type].natural || !BI[it.type].placeable); float s = it.type == BLOOD ? 0.12f : 0.14f; int L = lightAt(it.p); if (meaty && it.type == EYE) { eyeball(it.p + V(0, 0.14f, 0), s, V(cosf(it.spin), 0.35f, sinf(it.spin)), L); continue; } if (meaty && (it.type == FLESH || it.type == MUSCLE)) { vec3 r = V(cosf(it.spin), 0, sinf(it.spin)); part(dyn, SC_CHUNK, it.p + V(0, 0.13f + sinf(it.spin * 1.3f) * 0.04f, 0), r * 0.19f, V(0, 0.17f, 0), cross(r, V(0, 1, 0)) * 0.18f, it.type, L); continue; } box(dyn, it.p + V(0, 0.1f + sinf(it.spin * 1.3f) * 0.04f, 0), V(s, s, s), it.spin, it.type, L, it.type == EYE ? 200 : 0); if (it.n > 1) box(dyn, it.p + V(0.1f, 0.26f, 0.05f), V(s * 0.8f, s * 0.8f, s * 0.8f), it.spin + 0.7f, it.type, L); }
         meaty = false;
         for (auto& p : parts) {
             float s = p.size;
@@ -1258,16 +1196,13 @@ struct Game {
             int wpn = weapon(); meaty = true;
             // your own skinned arm: hand(at, grip) draws a forearm coming in from below and fingers closing over the grip
             auto hand = [&](vec3 at, vec3 fwd, vec3 side, float open) {
-                vec3 up = norm(cross(side, fwd)), wrist = at - fwd * 0.11f - up * 0.03f, elbow = cam.pos + r * 0.50f - u * 0.62f + f * 0.12f; seg(dyn, elbow, wrist, 0.058f, T_RAW, L); seg(dyn, elbow + side * 0.02f, wrist + up * 0.03f, 0.020f, BONE, L);
-                obb(dyn, at - fwd * 0.03f - up * 0.02f, side * 0.062f, up * 0.030f, fwd * 0.068f, T_RAW, L);
-                for (int i = 0; i < 4; i++) { float x = (i - 1.5f) * 0.031f, k = 1 - fabsf(i - 1.4f) * 0.12f; vec3 a0 = at + side * x + fwd * 0.035f - up * 0.015f, a1 = a0 + fwd * (0.055f * k) + up * (0.035f - 0.02f * open), a2 = a1 + up * (0.045f * k) - fwd * (0.02f - 0.05f * open); seg(dyn, a0, a1, 0.017f, T_RAW, L); seg(dyn, a1, a2, 0.014f, T_RAW, L); cone(a2, a2 + norm(a2 - a1) * 0.032f, 0.011f, BONE, L); }
-                vec3 t0 = at - side * 0.06f - fwd * 0.02f, t1 = t0 - side * 0.02f + fwd * 0.045f + up * 0.035f; seg(dyn, t0, t1, 0.018f, T_RAW, L); cone(t1, t1 + norm(t1 - t0) * 0.035f, 0.012f, BONE, L);
+                vec3 up = norm(cross(side, fwd)), wrist = at - fwd * 0.11f - up * 0.03f, elbow = cam.pos + r * 0.50f - u * 0.62f + f * 0.12f; bool palmUp = open > 0.9f;   // palm up to carry something, knuckles up otherwise
+                arm(elbow - f * 0.35f - u * 0.2f, elbow, wrist, 0.052f, T_RAW, L, palmUp ? 0.55f : open > 0.1f ? 0.30f + 0.06f * sinf(time * 1.3f) + fabsf(sw) : 1.0f, fwd, palmUp ? up : -up);
                 drawChange(at, wrist, elbow, side, up, fwd, L);
                 for (int i = 0; i < 6; i++) if (grow[i] > 0.05f) { float g = grow[i] * (1 + pulse * 0.12f), R = 0.007f + 0.017f * g; vec3 p = i < 2 ? at + side * (i ? 0.028f : -0.03f) - fwd * 0.04f + up * 0.012f : wrist + (elbow - wrist) * (0.10f + (i - 2) * 0.13f) + up * 0.045f + side * ((i % 3 - 1) * 0.025f); obb(dyn, p, r * R, u * R, f * R, BOIL, L, 200); }   // what is living in it
             };
             if (sqzT > 0) {   // your left arm, held up to the light, and the fingers of the other hand
-                vec3 a = armA(cam.pos, f), b = armB(cam.pos, f), ax = norm(b - a); float push = smooth(1.45f, 1.1f, sqzT) * (sqzT > 1.0f ? 1.0f : tmax(0.0f, 1 - (1.0f - sqzT) * 3)); detail = 1; seg(dyn, a, b, 0.062f, T_RAW, L); seg(dyn, a + (b - a) * 0.05f, a + (b - a) * 0.45f, 0.070f, T_RAW, L); detail = 0; seg(dyn, a + u * 0.045f, b + u * 0.035f, 0.016f, VEIN, L); seg(dyn, a - u * 0.03f - f * 0.05f, b - f * 0.045f, 0.013f, BONE, L);
-                vec3 pal = b + ax * 0.07f, cu = norm(cross(ax, f)); obb(dyn, pal, ax * 0.075f, cu * 0.062f, f * 0.03f, T_RAW, L); for (int i = 0; i < 4; i++) { vec3 k0 = pal + ax * 0.06f + cu * ((i - 1.5f) * 0.032f), k1 = k0 + ax * 0.06f - f * 0.02f, k2 = k1 + ax * 0.035f - f * 0.045f; seg(dyn, k0, k1, 0.017f, T_RAW, L); seg(dyn, k1, k2, 0.014f, T_RAW, L); cone(k2, k2 + norm(k2 - k1) * 0.03f, 0.011f, BONE, L); }
+                vec3 a = armA(cam.pos, f), b = armB(cam.pos, f), ax = norm(b - a); float push = smooth(1.45f, 1.1f, sqzT) * (sqzT > 1.0f ? 1.0f : tmax(0.0f, 1 - (1.0f - sqzT) * 3)); arm(a - ax * 0.45f - u * 0.1f, a, b, 0.064f, T_RAW, L, 0.45f + push * 0.4f, ax, -f);
                 for (int i = 0; i < 6; i++) if (grow[i] > 0.05f) { bool me = i == sqzI; float g = grow[i] * (1 + pulse * 0.1f), R = (0.014f + 0.030f * g) * (me ? 1 + push * 0.35f : 1.0f); vec3 p = armAt(i, cam.pos, f); detail = 1; obb(dyn, p, r * (R * (me ? 1 - push * 0.3f : 1)), u * R, f * R, BOIL, L, 200); detail = 0; }
                 vec3 p = armAt(sqzI, cam.pos, f); for (int q = -1; q <= 1; q += 2) { float gap = 0.075f - push * 0.040f; vec3 tip = p + ax * (q * gap) - f * 0.012f, k1 = tip + ax * (q * 0.045f) - u * 0.035f - f * 0.055f, k0 = p + r * 0.09f - u * 0.15f - f * 0.09f + ax * (q * 0.045f); seg(dyn, k0, k1, 0.020f, T_RAW, L); seg(dyn, k1, tip, 0.017f, T_RAW, L); box(dyn, tip, V(0.015f, 0.015f, 0.015f), 0, BONE, L); if (q > 0) seg(dyn, cam.pos + r * 0.42f - u * 0.62f + f * 0.2f, k0 - ax * 0.04f, 0.055f, T_RAW, L); }
             } else if (weaponShowT > 0 && wpn && birth <= 0) {
@@ -1281,7 +1216,7 @@ struct Game {
                 vec3 c = cam.pos + f * (0.7f - fabsf(sw) * 0.5f) + r * (0.42f - sw * 0.3f) - u * (0.36f + bb + sw * 0.2f);
                 float s = 0.075f; if (stage()) { c = c + u * 0.09f - r * 0.03f; s = 0.055f; }   /* held higher, so you can see what your arm has become */ vec3 ax = norm(r * 0.8f + f * 0.6f) * s, ay = norm(u + f * 0.25f) * s, az = norm(cross(ax, ay)) * s;
                 hand(c - u * 0.085f - f * 0.01f, norm(f + u * 0.15f), r, 1.0f);
-                meaty = selType != BONEBRICK; obb(dyn, c, ax, ay, az, selType, L, selType == EYE ? 200 : 0);
+                meaty = selType != BONEBRICK; if (selType == EYE) eyeball(c, s, norm(-f + u * 0.4f + r * (0.5f * sinf(floorf(time * 0.8f) * 2.3f))), L); else if (selType == FLESH || selType == MUSCLE) part(dyn, SC_CHUNK, c, ax, ay, az, selType, L); else obb(dyn, c, ax, ay, az, selType, L);
             } else hand(cam.pos + f * (0.62f + sw * 0.7f) + r * (0.36f - sw * 0.7f - stage() * 0.025f) - u * (0.34f + bb - sw * 0.3f - stage() * 0.040f), norm(f + u * 0.25f), r, 0.3f);
             meaty = false;
         }
@@ -1325,6 +1260,7 @@ struct Game {
         quad(x, y, w_ * clampf(f, 0, 1), h * 0.3f, rgba(0xffffff, 0.18f)); text(x + 6 * S, y - 1 * S, label, S * 0.68f, rgba(0xffffff));
     }
     void hud(float W, float H) {
+        if (gallery >= 0) return;
         float S = tmax(0.5f, H / 1080.0f), sc = S; float cx = W * 0.5f, cy = H * 0.5f;
         // atmosphere over everything
         if (tint[3] > 0.005f) quad(0, 0, W, H, rgba(((u32)(tint[0] * 255) << 16) | ((u32)(tint[1] * 255) << 8) | (u32)(tint[2] * 255), tint[3]));

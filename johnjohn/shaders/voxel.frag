@@ -10,10 +10,27 @@ layout(location = 4) in float light;
 layout(location = 5) in float ex;
 layout(location = 6) flat in uint exFlat;
 layout(location = 7) in float glow;
+layout(location = 8) in vec3 lc;
+layout(location = 9) flat in uint lf;
+layout(location = 10) in float occ;
 layout(location = 0) out vec4 o;
 
+// muscle on a body: bundles of fibre running down the limb (its own y), dark where two bundles meet
+// x: height of the bundle, y: the fine fibres in it, z: the seam between bundles
+vec3 fibres(vec3 p) {
+    vec3 w = p + vec3(vnoise(p * vec3(1.0, 0.7, 1.0)), 0.0, vnoise(p * vec3(1.0, 0.7, 1.0) + 9.0)) * 0.30;
+    float a = vnoise(w * vec3(3.2, 0.35, 3.2)), b = vnoise(w * vec3(11.0, 0.7, 11.0) + 4.0), c = vnoise(w * vec3(27.0, 1.6, 27.0));
+    return vec3(1.0 - smoothstep(0.22, 0.0, abs(a)), b * 0.6 + c * 0.4, smoothstep(0.10, 0.0, abs(a)));
+}
+// 0 along the wrinkles of loose skin
+float crease(vec3 p) { p += 0.45 * vec3(vnoise(p * 0.9 + 3.0), vnoise(p * 0.9 + 8.0), vnoise(p * 0.9 + 15.0)); return abs(vnoise(p.yzx * vec3(2.9, 1.7, 1.9) + p * 0.6) + 0.35 * vnoise(p * 4.7)); }
 // surface relief per material, used to bend the normal: pores, lumps, folds, fibres
 float bumpH(uint t, vec3 p) {
+    if (lf == 1u) {
+        if (t == 51u || t == 4u || t == 53u) { vec3 f = fibres(t == 53u ? p * 1.6 : p); return f.x * 0.55 + f.y * 0.30 + vnoise(p * 2.0) * 0.3; }
+        if (t == 55u) return -smoothstep(0.12, 0.0, crease(p)) * 0.40 - smoothstep(0.35, 0.8, vnoise(p * 15.0)) * 0.30 + vnoise(p * 4.0) * 0.22;
+        if (t == 22u) return -smoothstep(0.16, 0.0, abs(vnoise(p * vec3(1.4, 3.0, 1.4)))) * 0.5 + vnoise(p * 5.0) * 0.15;
+    }
     if (t == 1u) return -smoothstep(0.25, 0.36, vnoise(p * 0.31 + 3.0) * 0.75 + vnoise(p * 1.9) * 0.2 + vnoise(p * 6.0) * 0.06) * 1.3 + vnoise(p * 2.5) * 0.35 -smoothstep(0.45, 0.8, vnoise(p * 13.0)) * 0.35 - smoothstep(0.85, 1.0, 1.0 - abs(vnoise(p * vec3(1.3, 3.0, 1.3)))) * 0.5;
     if (t == 2u || t == 9u) return fbm2(p * 1.7) * 0.8;
     if (t == 3u || t == 7u) return 1.0 - abs(vnoise(p * 2.6)) * 1.4;
@@ -57,9 +74,11 @@ void main() {
     vec3 n = normalize(nIn);
     float t = pc.cam.w, pu = pulse(), fv = fever();
     vec3 toCam = pc.cam.xyz - wpIn; float d = length(toCam); vec3 v = toCam / max(d, 1e-4); wp = wpIn;
-    if (d < 0.95 && type != 33u && type != 52u && (type < 48u || type > 50u) && (type != 14u || exFlat == 200u)) wp = vec3(dot(toCam, pc.right.xyz), dot(toCam, pc.up.xyz), dot(toCam, pc.fwd.xyz)) * (type == 51u ? 7.0 : 4.5) + 5.0;
+    vec3 sx = dFdx(wpIn), sy = dFdy(wpIn), lx = dFdx(lc), ly = dFdy(lc);
+    if (lf == 1u) wp = lc;
+    else if (d < 0.95 && type != 33u && type != 52u && (type < 48u || type > 50u) && (type != 14u || exFlat == 200u)) wp = vec3(dot(toCam, pc.right.xyz), dot(toCam, pc.up.xyz), dot(toCam, pc.fwd.xyz)) * (type == 51u ? 7.0 : 4.5) + 5.0;
     vec3 alb = vec3(1.0); float wet = 0.5, emit = 0.0, alpha = 1.0, vein = 0.0, slimeK = 1.0, refl = 0.0, maggotK = 0.0;
-    vec3 an = abs(nIn);
+    vec3 an = lf == 1u ? abs(normalize(cross(lx, ly) + vec3(1e-9))) : abs(nIn);
     vec2 uv = an.x > 0.5 ? wp.zy : (an.y > 0.5 ? wp.xz : wp.xy);
     vec2 fuv = fract(uv);
 
@@ -71,12 +90,36 @@ void main() {
     // relief
     if (d < 40.0 && type != 13u && type != 21u && type != 12u && type != 14u && type != 32u && type != 33u && type != 35u && type != 52u && (type < 48u || type > 50u)) {
         vec3 T = normalize(cross(n, abs(n.y) < 0.9 ? vec3(0, 1, 0) : vec3(1, 0, 0))), B = cross(n, T);
-        float e = 0.035, h0 = bumpH(type, wp), hT = bumpH(type, wp + T * e), hB = bumpH(type, wp + B * e);
-        float k = 0.06 * (1.0 - d / 40.0);
+        vec3 mT = T, mB = B; float k = 0.06 * (1.0 - d / 40.0);
+        if (lf == 1u) {   // which way T and B run in the material's own space
+            vec3 N = cross(sx, sy); float dn = max(dot(N, N), 1e-20);
+            mT = lx * (dot(cross(T, sy), N) / dn) + ly * (dot(cross(sx, T), N) / dn); mB = lx * (dot(cross(B, sy), N) / dn) + ly * (dot(cross(sx, B), N) / dn);
+            mT /= max(length(mT), 1e-4); mB /= max(length(mB), 1e-4); k *= smoothstep(0.30, 0.04, max(length(lx), length(ly))) * 1.25;
+        }
+        float e = 0.035, h0 = bumpH(type, wp), hT = bumpH(type, wp + mT * e), hB = bumpH(type, wp + mB * e);
         n = normalize(n - (T * (hT - h0) + B * (hB - h0)) / e * k);
     }
 
-    if (type == 1u) {           // skin: pores, moles, creases, blotches, stubble
+    if (lf == 1u && (type == 51u || type == 4u)) {   // skinned muscle: bundles, fibres, marbled fat, a skin of white fascia over the high parts
+        vec3 f = fibres(wp); alb = mix(vec3(0.40, 0.025, 0.045), vec3(0.74, 0.15, 0.14), clamp(0.5 + f.y * 1.1, 0.0, 1.0)); alb = mix(alb, vec3(0.20, 0.0, 0.02), f.z * 0.75);
+        float fa = smoothstep(0.18, 0.55, vnoise(wp * vec3(1.5, 0.8, 1.5) + 3.0) + f.y * 0.35); alb = mix(alb, vec3(0.86, 0.66, 0.62), fa * 0.42);
+        float mb = smoothstep(0.50, 0.62, vnoise(wp * vec3(5.0, 1.3, 5.0) + 11.0)); alb = mix(alb, vec3(0.94, 0.80, 0.56), mb * 0.75);
+        float br = smoothstep(0.35, 0.75, vnoise(wp * 1.3 + 21.0)); alb = mix(alb, alb * vec3(0.45, 0.25, 0.40), br * 0.7);
+        vein = smoothstep(0.045, 0.0, abs(vnoise(wp * vec3(2.4, 1.2, 2.4) + 7.0) + 0.3 * vnoise(wp * 6.0))) * 0.55; wet = 1.5 - mb * 0.5; slimeK = 0.5;
+    } else if (type == 55u) {   // dead skin that hasn't been told
+        alb = mix(vec3(0.80, 0.64, 0.54), vec3(0.62, 0.50, 0.46), smoothstep(-0.3, 0.5, fbm2(wp * 0.9)));
+        float liv = smoothstep(0.02, 0.55, fbm2(wp * 0.7 + 13.0) + 0.2 * vnoise(wp * 5.0)); alb = mix(alb, vec3(0.42, 0.20, 0.31), liv * 0.62);
+        alb = mix(alb, vec3(0.64, 0.60, 0.36), smoothstep(0.25, 0.6, vnoise(wp * 1.1 + 31.0)) * 0.35);
+        float rash = smoothstep(0.1, 0.6, vnoise(wp * 1.4 + 9.0)) * smoothstep(0.35, 0.65, vnoise(wp * 9.0)); alb = mix(alb, vec3(0.70, 0.13, 0.13), rash * 0.65);
+        alb *= 1.0 - smoothstep(0.35, 0.8, vnoise(wp * 15.0)) * 0.28; alb *= 1.0 - smoothstep(0.07, 0.0, crease(wp)) * 0.28;
+        float vv = abs(vnoise(wp * 1.6 + 2.0) + 0.4 * vnoise(wp * 4.0)); alb = mix(alb, vec3(0.28, 0.20, 0.36), smoothstep(0.07, 0.0, vv) * 0.50);
+        float tn = vnoise(wp * 0.9 + 40.0) + 0.25 * vnoise(wp * 4.0); if (tn > 0.50) { vec3 f = fibres(wp); alb = mix(alb, vec3(0.30, 0.02, 0.04), smoothstep(0.50, 0.56, tn)); alb = mix(alb, vec3(0.58, 0.08, 0.09) * (0.9 + 0.5 * f.y), smoothstep(0.58, 0.63, tn)); wet = 1.6; }   // worn through
+        else wet = 0.55;
+        alb = mix(alb, alb * vec3(0.85, 0.35, 0.35), occ * 0.7); slimeK = 0.35;
+    } else if ((type == 8u || type == 5u) && exFlat == 77u && lf == 1u) {   // a tooth or a claw: brown and bloody at the root, clean at the point
+        float s = clamp(lc.y, 0.0, 1.0), k = vnoise(vec3(lc.xz * 7.0, lc.y * 3.0) + 3.0); alb = mix(vec3(0.86, 0.76, 0.52), vec3(0.95, 0.91, 0.78), s); if (type == 5u) alb *= vec3(0.80, 0.72, 0.60);
+        alb = mix(alb, vec3(0.38, 0.22, 0.09), smoothstep(0.50, 0.05, s + k * 0.20) * 0.85); alb = mix(alb, vec3(0.42, 0.02, 0.04), smoothstep(0.20, 0.0, s + k * 0.10)); alb *= 1.0 - 0.35 * smoothstep(0.06, 0.0, abs(vnoise(vec3(lc.xz * 9.0, lc.y * 1.2)))); wet = 1.4; slimeK = 0.0;
+    } else if (type == 1u) {           // skin: pores, moles, creases, blotches, stubble
         alb = vec3(0.80, 0.52, 0.48);
         alb = mix(alb, vec3(0.64, 0.28, 0.32), smoothstep(0.0, 0.6, fbm(wp * 0.35)) * 0.7);
         alb *= 1.0 - smoothstep(0.45, 0.8, vnoise(wp * 13.0)) * 0.35;
@@ -116,7 +159,7 @@ void main() {
     } else if (type == 5u || type == 6u) {   // bone: pits, cracks, stains
         alb = vec3(0.90, 0.85, 0.72) * (0.9 + 0.1 * vnoise(wp * 3.0));
         alb *= 1.0 - smoothstep(0.1, 0.03, cells(wp * 4.5)) * 0.45;
-        alb *= 1.0 - smoothstep(0.03, 0.0, abs(fbm(wp * 0.8))) * 0.6;
+        alb *= 1.0 - smoothstep(0.03, 0.0, abs(fbm(wp * 0.8))) * (lf == 1u ? 0.16 : 0.6);
         alb = mix(alb, vec3(0.55, 0.38, 0.2), smoothstep(0.4, 0.8, vnoise(wp * 0.7 + 2.0)) * 0.35);
         alb = mix(alb, vec3(0.5, 0.05, 0.05), smoothstep(0.75, 0.85, vnoise(wp * 2.5 + 8.0)) * 0.6);
         if (type == 6u) alb *= vec3(0.45, 0.40, 0.34);
@@ -127,7 +170,7 @@ void main() {
     } else if (type == 8u) {    // teeth: enamel, plaque, rotten bits, gums
         alb = vec3(0.97, 0.95, 0.86) - vec3(0.0, 0.05, 0.22) * smoothstep(0.0, 0.8, fbm(wp * 1.2));
         alb = mix(alb, vec3(0.25, 0.18, 0.08), smoothstep(0.75, 0.85, vnoise(wp * 2.2 + 4.0)));
-        float g = 1.0 - fract(wp.y); if (an.y < 0.5) alb = mix(alb, vec3(0.8, 0.3, 0.38), smoothstep(0.82, 0.95, g) * 0.8);
+        float g = 1.0 - fract(wp.y); if (an.y < 0.5 && lf == 0u) alb = mix(alb, vec3(0.8, 0.3, 0.38), smoothstep(0.82, 0.95, g) * 0.8);
         wet = 1.3;
     } else if (type == 9u) {    // vein: flesh threaded with fat blue vessels that pump
         float m = fbm(wp * 0.9);
@@ -176,7 +219,7 @@ void main() {
         float k = fbm(r * 3.0 + vec3(0.0, t * 0.05, 0.0)), vv = abs(fbm(r * 2.3 + 5.0)), v2 = abs(vnoise(r * 9.0)); alb = mix(vec3(0.62, 0.12, 0.10), vec3(0.95, 0.42, 0.26), smoothstep(-0.3, 0.4, k)); alb = mix(alb, vec3(0.28, 0.0, 0.04), smoothstep(0.06, 0.0, vv)); alb = mix(alb, vec3(0.45, 0.02, 0.06), smoothstep(0.05, 0.0, v2) * 0.6);
         alb = mix(alb, vec3(0.80, 0.45, 0.36), smoothstep(0.10, 0.0, a - edge)); alb *= 0.45; emit = 0.35 + pu * 0.30 + 0.3 * max(r.y, 0.0); wet = 0.5;
     } else if (type == 53u) {   // the hide of something enormous: skin grown over meat, rotting off it
-        vec3 q = wp * 0.55; float k = fbm(q * 0.5 + 3.0), s = sin(dot(q, vec3(0.3, 1.0, 0.25)) * 9.0 + fbm2(q) * 6.0);
+        vec3 q = wp * (lf == 1u ? 1.5 : 0.55); float k = fbm(q * 0.5 + 3.0), s = lf == 1u ? fibres(q).y * 1.6 - fibres(q).z : sin(dot(q, vec3(0.3, 1.0, 0.25)) * 9.0 + fbm2(q) * 6.0);
         alb = mix(vec3(0.40, 0.03, 0.05), vec3(0.72, 0.18, 0.17), 0.5 + 0.5 * s); alb = mix(alb, vec3(0.90, 0.80, 0.62), smoothstep(0.62, 0.8, vnoise(q * 1.7 + 9.0)) * 0.7); vec3 sk = mix(vec3(0.68, 0.42, 0.38), vec3(0.42, 0.22, 0.30), smoothstep(-0.2, 0.4, fbm(q * 1.3))); alb = mix(alb, sk, smoothstep(0.02, 0.08, k)); alb = mix(alb, vec3(0.25, 0.0, 0.03), smoothstep(0.05, 0.0, abs(k - 0.03)) * 0.8);
         vein = veins(q * 1.4); wet = 1.8; maggotK = smoothstep(-0.12, -0.2, k);
     } else if (type == 52u) {   // Great Eye. exFlat: how badly it is hurt
@@ -209,6 +252,12 @@ void main() {
         vec2 dr = wp.xz + vec2(t * 0.12, t * 0.07); float clot = fbm(vec3(dr * 0.45, t * 0.03)) + vnoise(vec3(dr * 3.0, 2.0)) * 0.1; float ck = smoothstep(0.12, 0.2, clot);
         alb = mix(alb, mix(vec3(0.55, 0.07, 0.08), vec3(0.10, 0.0, 0.01), smoothstep(0.2, 0.4, clot)), ck); refl *= 1.0 - ck * 0.8; n = normalize(n + vec3(vnoise(vec3(dr * 5.0, 1.0)), 0.0, vnoise(vec3(dr * 5.0, 7.0))) * 0.35 * ck);
         float fo = smoothstep(0.09, 0.12, clot) * smoothstep(0.17, 0.13, clot); alb = mix(alb, vec3(0.85, 0.45, 0.42), fo * step(0.0, vnoise(vec3(dr * 9.0, 3.0))));
+    } else if (type == 14u && lf == 2u) {   // an eyeball in a head: the iris is painted round its own forward axis
+        vec3 e = normalize(lc); float r = acos(clamp(e.z, -1.0, 1.0)), az = atan(e.y, e.x), dil = 0.17 + pu * 0.04;
+        alb = mix(vec3(0.93, 0.88, 0.76), vec3(0.84, 0.40, 0.34), smoothstep(0.75, 1.7, r)); alb = mix(alb, vec3(0.80, 0.70, 0.38), smoothstep(0.1, 0.6, vnoise(e * 2.3 + 5.0)) * 0.5);
+        float v1 = abs(vnoise(e * 4.0) + 0.4 * vnoise(e * 9.0)), v2 = abs(vnoise(e * 13.0 + 3.0)); alb = mix(alb, vec3(0.68, 0.03, 0.05), (smoothstep(0.08, 0.0, v1) + smoothstep(0.09, 0.0, v2) * 0.5) * smoothstep(0.50, 1.0, r));
+        vec3 ir = mix(vec3(0.72, 0.62, 0.36), vec3(0.24, 0.33, 0.30), smoothstep(0.18, 0.44, r)) * (0.75 + 0.45 * vnoise(vec3(cos(az) * 11.0, sin(az) * 11.0, r * 4.0))); ir = mix(ir, vec3(0.03, 0.02, 0.02), smoothstep(0.42, 0.52, r));
+        alb = mix(alb, ir, smoothstep(0.55, 0.51, r)); alb = mix(alb, vec3(0.004), smoothstep(dil + 0.03, dil, r)); wet = 3.2; slimeK = 0.0; refl = 0.18;
     } else if (type == 14u && exFlat == 200u) {   // a creature's (or a dropped) eye
         alb = vec3(0.95, 0.93, 0.88); float vv = abs(fbm(wp * 6.0)); alb = mix(alb, vec3(0.8, 0.1, 0.1), smoothstep(0.05, 0.0, vv)); wet = 2.0;
     } else if (type == 14u) {   // eye: the pupil follows you
@@ -283,7 +332,7 @@ void main() {
         emit = 0.18 + bub * 0.35; wet = 2.2; alpha = 0.9; slimeK = 0.0; refl = 0.45;
         float scum = fbm(vec3(wp.xz * 0.5 + t * 0.05, t * 0.04)); alb = mix(alb, vec3(0.62, 0.50, 0.22), smoothstep(0.12, 0.2, scum) * 0.85); alb = mix(alb, vec3(0.85, 0.82, 0.55), smoothstep(0.10, 0.13, scum) * smoothstep(0.18, 0.14, scum));
     } else if (type == 22u) {   // intestine: pink rings
-        float rings = sin(dot(wp, vec3(0.8, 2.2, 0.6)) * 5.0 + vnoise(wp * 2.0) * 2.0);
+        float rings = lf == 1u ? vnoise(wp * vec3(1.2, 2.6, 1.2)) - occ * 1.5 : sin(dot(wp, vec3(0.8, 2.2, 0.6)) * 5.0 + vnoise(wp * 2.0) * 2.0);
         alb = mix(vec3(0.86, 0.50, 0.52), vec3(0.62, 0.28, 0.32), rings * 0.5 + 0.5);
         alb = mix(alb, vec3(0.6, 0.6, 0.3), smoothstep(0.5, 0.9, vnoise(wp * 1.1)) * 0.3);
         vein = veins(wp * 1.5) * 0.8; wet = 1.9; slimeK = 1.5;
@@ -328,7 +377,7 @@ void main() {
     // maggots at work in the open wounds
     if (maggotK > 0.02 && d < 24.0) { vec3 m = maggots(uv, t, 4.2); if (m.x > 0.0 && maggotK > 0.5) { alb = maggotCol(m); wet = 1.6; vein = 0.0; } else alb *= 1.0 - 0.35 * maggotK; }
     // blood (or bile) standing in the hollows
-    if ((type == 1u || type == 2u || type == 5u || type == 20u || type == 23u) && nIn.y > 0.75 && light > 0.3) {
+    if (lf == 0u && (type == 1u || type == 2u || type == 5u || type == 20u || type == 23u) && nIn.y > 0.75 && light > 0.3) {
         float pl = vnoise(vec3(wp.xz * 0.42, 4.0)) + vnoise(vec3(wp.xz * 1.7, 8.0)) * 0.25 + rn_() * 0.35; float k = smoothstep(0.50, 0.56, pl) * smoothstep(0.75, 0.95, nIn.y);
         if (k > 0.0) { vec3 pc_ = type == 20u ? vec3(0.42, 0.46, 0.06) : vec3(0.26, 0.0, 0.015); alb = mix(alb, pc_, k * 0.93); n = normalize(mix(n, normalize(vec3(vnoise(vec3(wp.xz * 2.0, t * 0.8)) * 0.05, 1.0, vnoise(vec3(wp.zx * 2.0, t * 0.8)) * 0.05)), k)); wet = mix(wet, 2.6, k); refl = k * 0.75; emit *= 1.0 - k; slimeK *= 1.0 - k; }
         else alb *= 1.0 - 0.45 * smoothstep(0.36, 0.5, pl);
@@ -344,7 +393,9 @@ void main() {
 
     // lighting: a dim red sky-heart, the hemisphere, glowing pus nearby, and your own lantern
     vec3 L = normalize(vec3(0.35, 0.55, -0.75) + vec3(0.0, 0.6, 0.0));
-    float aot = type == 32u ? 1.0 : 0.25 + 0.75 * ao;
+    float aot = type == 32u ? 1.0 : 0.25 + 0.75 * ao, gls = 1.0, shp = 1.0;
+    if (occ > 0.0) { aot *= 1.0 - 0.78 * occ; alb *= mix(vec3(1.0), vec3(0.72, 0.34, 0.34), occ); wet *= 1.0 - 0.7 * occ; }   // blood settles in the creases
+    if (lf == 1u) { float gn = vnoise(wp * 3.1 + 17.0) * 0.6 + vnoise(wp * 9.0) * 0.4; gls = 0.30 + 1.1 * smoothstep(-0.25, 0.45, gn); shp = mix(0.45, 1.5, smoothstep(-0.3, 0.5, gn)); }   // wet in some places, tacky in others
     float sun = max(dot(n, L), 0.0);
     float hemi = 0.55 + 0.45 * n.y;
     float w = won(), rn = rain();
@@ -359,8 +410,9 @@ void main() {
     vec3 col = alb * lit + alb * emit;
     col += alb * alb * vec3(0.45, 0.04, 0.04) * (0.25 + 0.4 * light) * (1.0 - sun * 0.5);   // light soaking through meat
     vec3 h = normalize(L + v);
-    col += vec3(1.0, 0.85, 0.8) * pow(max(dot(n, h), 0.0), 60.0) * wet * 0.4 * light;
-    col += vec3(1.0, 0.8, 0.7) * pow(max(dot(n, v), 0.0), 80.0) * wet * lam * 0.7;
+    col += vec3(1.0, 0.85, 0.8) * pow(max(dot(n, h), 0.0), 60.0 * shp) * wet * gls * 0.4 * light;
+    if (lf == 2u) col += vec3(1.0, 0.85, 0.75) * smoothstep(0.985, 0.992, dot(n, normalize(v + pc.up.xyz * 0.42 - pc.right.xyz * 0.34))) * 0.75 * (0.3 + light);   // a small window of light, off to one side
+    else col += vec3(1.0, 0.8, 0.7) * pow(max(dot(n, v), 0.0), 80.0 * shp) * wet * gls * lam * (lf == 1u ? 0.40 : 0.7);
     col += vec3(1.0, 0.75, 0.6) * pow(1.0 - max(dot(n, v), 0.0), 4.0) * wet * 0.08 * (light + lam);
     col += gl * pow(max(dot(n, v), 0.0), 30.0) * wet * 0.3;
     if (refl > 0.01) { float fr = 0.06 + 0.94 * pow(1.0 - max(dot(n, v), 0.0), 4.0); vec3 rd = reflect(-v, n); rd.y = abs(rd.y); col = mix(col, skyColor(rd) * (0.3 + 0.9 * light), clamp(refl * fr, 0.0, 0.9)); }

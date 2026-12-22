@@ -62,12 +62,12 @@ static void teleport(vec3 p, bool fly) { Game& g = *g_game; g.pos = p; g.vel = V
 static int shotsParent(const char* exePath) {
     CreateDirectoryA("shots", 0); WIN32_FIND_DATAA fd; HANDLE h = FindFirstFileA("shots\\*.png", &fd);   // last tour's pictures (never the player's own shot_*.png)
     if (h != INVALID_HANDLE_VALUE) { do { if (fd.cFileName[0] >= '0' && fd.cFileName[0] <= '9') { char p[MAX_PATH]; snprintf(p, sizeof p, "shots\\%s", fd.cFileName); DeleteFileA(p); } } while (FindNextFileA(h, &fd)); FindClose(h); }
-    int bad = 0; HANDLE ps[10] = { 0 };
+    int bad = 0; HANDLE ps[11] = { 0 };
     auto launch = [&](int i) { char c[MAX_PATH + 32]; snprintf(c, sizeof c, "\"%s\" --shots%d", exePath, i); STARTUPINFOA si = { sizeof si }; PROCESS_INFORMATION pi; if (CreateProcessA(0, c, 0, 0, FALSE, 0, 0, 0, &si, &pi)) { CloseHandle(pi.hThread); ps[i] = pi.hProcess; } };
     auto finish = [&](int i) { DWORD code = 99; if (ps[i]) { WaitForSingleObject(ps[i], 120000); GetExitCodeProcess(ps[i], &code); CloseHandle(ps[i]); } LOG("-- part %d, exit code %u", i, (unsigned)code); if (code) bad++;
         char p[64], b[1024]; snprintf(p, sizeof p, "shots\\part%d.log", i); FILE* f = fopen(p, "r"); if (f) { while (fgets(b, sizeof b, f)) { b[strcspn(b, "\n")] = 0; LOG("%s", b); if (strstr(b, "FAILED")) bad++; } fclose(f); } };
-    for (int i = 1; i <= 9; i++) if (i != 5) launch(i); for (int i = 1; i <= 9; i++) if (i != 5) finish(i); launch(5); finish(5);
-    static const char* want[] = { "1_world", "2_gut", "3_tumor", "4_bone", "5_fever", "6_eye", "7_ribcage", "8_farm", "9_creatures", "10_craft", "11_gullet", "12_gob", "13_dragger", "14_kill", "14b_after", "15_puke", "16_help", "17_swallowed", "18_depths", "19_mother", "20_hatchlings", "21_great_eye", "22_eye_burst", "23_colossus", "24_arm", "25_boil", "26_choir", "27_husk", "28_arms", "29_strung", "30_change", "31_birth", "32_house", "33_family", "34_behind", "35_sky", "36_heap", "37_blink", "37b_lids" };
+    for (int i = 1; i <= 10; i++) if (i != 5) launch(i); for (int i = 1; i <= 10; i++) if (i != 5) finish(i); launch(5); finish(5);
+    static const char* want[] = { "1_world", "2_gut", "3_tumor", "4_bone", "5_fever", "6_eye", "7_ribcage", "8_farm", "9_creatures", "10_craft", "11_gullet", "12_gob", "13_dragger", "14_kill", "14b_after", "15_puke", "16_help", "17_swallowed", "18_depths", "19_mother", "20_hatchlings", "21_great_eye", "22_eye_burst", "23_colossus", "24_arm", "25_boil", "26_choir", "27_husk", "28_arms", "29_strung", "30_change", "31_birth", "32_house", "33_family", "34_behind", "35_sky", "36_heap", "37_blink", "37b_lids", "38_anatomy", "39_organs", "40_monsters", "41_grown" };
     for (auto n : want) { char p[64]; snprintf(p, sizeof p, "shots\\%s.png", n); if (GetFileAttributesA(p) == INVALID_FILE_ATTRIBUTES) { LOG("MISSING %s", p); bad++; } }
     LOG("tour: %d problems", bad); return bad ? 1 : 0;
 }
@@ -160,6 +160,8 @@ static void runShots(int part) {
       if (!got) LOG("FAILED: none of the Strung");
       teleport(S, false); quiet(); g.deep = 0; g.yaw = 0.6f; g.pitch = 0.05f; g.addChange(90); sim(1.0f, 10); clean(); renderNow("30_change.png"); LOG("change test: %s", g.stage() == 3 && g.weaponDmg() > 11 ? "ok" : "FAILED");
       g.birth = 1; sim(0.3f, 3); for (int i = 0; i < 3; i++) { g_in.lmbHit = true; sim(0.3f, 3); } clean(); g.toasts.clear(); renderNow("31_birth.png"); for (int i = 0; i < 6; i++) { g_in.lmbHit = true; sim(0.2f, 3); } LOG("birth test: %s", g.birth == 0 ? "ok" : "FAILED"); return; }
+    if (part == 10) {   // 38-41: the models on their own: parts of people, organs, the things that hunt you, the things you grow
+        teleport(S + V(0, 60, 0), true); quiet(); g.pitch = -0.12f; const char* nm[] = { "38_anatomy.png", "39_organs.png", "40_monsters.png", "41_grown.png" }; for (int i = 0; i < 4; i++) { g.gallery = i; renderNow(nm[i]); LOG("gallery %d: %s, %d vertices", i, g.dyn.empty() ? "FAILED" : "ok", (int)g.dyn.size()); } return; }
     if (part == 9) {   // 32: the house, 33: the family, 34: one of them behind you, 35: the eye in the sky, 36: the Heap, 37: what you see when you blink
       auto clean = [&]() { g.toasts.clear(); g.blots.clear(); g.shake = 0; g.biomeT = 0; g.hurtT = 0; g.hp = 100; g.sick = 0; };
       Dinner c = {}, c2 = {}; float bd = 1e9f; int gx = ifloor(S.x / 176), gz = ifloor(S.z / 176); for (int z = gz - 4; z <= gz + 4; z++) for (int x = gx - 4; x <= gx + 4; x++) { Dinner q = dinnerFor(x, z); float d = fabsf(q.x - S.x) + fabsf(q.z - S.z); if (q.on && d < bd) { bd = d; c2 = c; c = q; } else if (q.on && !c2.on) c2 = q; }

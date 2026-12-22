@@ -10,7 +10,7 @@ enum Block : u8 {
     SINEW, GOB, MAGGOT, EGG, BOIL, FACE, ARM, HUNG, I_COUNT  // new things go at the end so old saves keep their block numbers
 };
 // Shading-only types used by dynamic geometry.
-enum { T_OUTLINE = 40, T_CRACK, T_PUPIL, T_FLY, T_TICK, T_LEECH, T_RAIN, T_SPORE, T_SPLAT, T_PUSSPLAT, T_VOMIT, T_RAW, T_BIGEYE, T_HIDE, T_SAC };
+enum { T_OUTLINE = 40, T_CRACK, T_PUPIL, T_FLY, T_TICK, T_LEECH, T_RAIN, T_SPORE, T_SPLAT, T_PUSSPLAT, T_VOMIT, T_RAW, T_BIGEYE, T_HIDE, T_SAC, T_DEAD };
 
 struct BlockInfo { const char* name; bool solid, opaque, natural, placeable; float hardness; u8 drop, dropN; u32 rgb; int glow; int food; };
 static const BlockInfo BI[I_COUNT] = {
@@ -66,7 +66,8 @@ static u32 g_seed = 1337;
 
 // Vertex for everything in 3D: position, packed data, packed normal.
 // d: type | ao<<8 | light<<10 | wobble<<15 | extra<<16 | glow<<24
-struct VV { float x, y, z; u32 d; u32 n; };
+// n: the normal, and how deep in a crease it is (top byte). m: where it is in its own material, for things that move; 0 means use the world
+struct VV { float x, y, z; u32 d; u32 n; u32 m = 0; };
 static inline u32 packN(vec3 n) { auto c = [](float f) { return (u32)(u8)(int8_t)(int)lrintf(clampf(f, -1, 1) * 127); }; return c(n.x) | c(n.y) << 8 | c(n.z) << 16; }
 static inline u32 packD(int type, int ao, int light, int wobble, int extra, int glow = 0) { return (u32)type | (u32)ao << 8 | (u32)light << 10 | (u32)wobble << 15 | (u32)extra << 16 | (u32)tmin(31, glow) << 24; }
 
@@ -445,6 +446,7 @@ struct Mesher {
     int glowAt(int x, int y, int z) { if (y < 0 || y >= CH) return 0; return glow[y][z + P][x + P]; }
 
     // Eyes and mouths: a sphere bulging out of its socket. The shader finds the centre again from the normal.
+    Chunk* out = 0;
     void ball(std::vector<VV>& op, int b, int x, int y, int z, float ox, float oz) {
         bool seen = false; for (int f = 0; f < 6; f++) { int nb = g(x + FACE_N[f][0], y + FACE_N[f][1], z + FACE_N[f][2]); if (!isOpaque(nb) && !(b == PUS && nb == PUS)) seen = true; } if (!seen) return;
         const int n = b == PUS ? 4 : b == FACE ? 10 : 6; bool open = !isOpaque(g(x, y + 1, z)) && !isBall(g(x, y + 1, z)); float R = b == EYE ? 0.68f : b == PUS ? 0.74f : b == EGG ? 0.90f : b == BOIL ? 1.05f : b == FACE ? 0.88f : 0.80f; vec3 c = V(ox + x + 0.5f, y + 0.5f + (open ? 0.18f : 0.0f), oz + z + 0.5f);
@@ -455,10 +457,11 @@ struct Mesher {
             vec3 p; for (int a = 0; a < 3; a++) (&p.x)[a] = q[0][a] + (q[1][a] - q[0][a]) * s + (q[3][a] - q[0][a]) * t - 0.5f;
             p = norm(p); VV v = { c.x + p.x * R, c.y + p.y * R, c.z + p.z * R, packD(b, 3, L, 1, seed, G), packN(p) }; op.push_back(v);
         }
+        if (b == FACE) out->props.push_back((u32)(y << 8 | z << 4 | x));   // up close it is a real head
     }
 
     void build(World& w, Chunk* c,std::vector<VV>& op, std::vector<VV>& lq) {
-        op.clear(); lq.clear(); c->props.clear();
+        op.clear(); lq.clear(); c->props.clear(); out = c;
         for (int dz = -P; dz < CZ + P; dz++) for (int dx = -P; dx < CX + P; dx++) {
             int wx = c->cx * CX + dx, wz = c->cz * CZ + dz; Chunk* n = w.find(wx >> 4, wz >> 4);
             for (int y = 0; y < CH; y++) pad[y][dz + P][dx + P] = n ? n->at(wx & 15, y, wz & 15) : AIR;

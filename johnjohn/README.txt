@@ -152,6 +152,10 @@ shaders/ is compiled to SPIR-V into src/spv/*.inc first; otherwise the committed
 No libraries: Win32 for the window, input and audio (waveOut, every sound synthesised), Vulkan loaded
 from vulkan-1.dll at runtime with the vendored headers in vkheaders/.
 
+The models are sculpted in code (src/sculpt.h): 18 body parts, organs and creatures built from soft shapes, turned
+into smooth meshes at four levels of detail when the game starts, posed by src/flesh.h. The last part of
+--shots renders them by themselves (38_anatomy, 39_organs, 40_monsters, 41_grown).
+
 Source: src/world.h (blocks, biomes, terrain, meshing), src/game.h (player, survival, mobs, creatures,
 crafting, objectives, HUD), src/render.h (Vulkan), src/font_offal.h (the game's own font), src/audio.h, src/main.cpp (window, loop, screenshot
 tour), shaders/ (procedural meat textures).
