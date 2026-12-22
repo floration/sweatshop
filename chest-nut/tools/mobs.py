@@ -108,6 +108,11 @@ def Zfist(col, dark, thumb=1, s=1, **o):               # a fat fist closed aroun
     Zb((0, 0, -.05 * s), (.19 * s, .27 * s, .15 * s), dark, .04, **o)
     for i in range(4): y, w = (i - 1.5) * .128 * s, (1, 1.06, 1.03, .92)[i] * s; Zt([(-thumb * .17 * w, y, -.04 * s), (-thumb * .17 * w, y, .11 * s), (-thumb * .02, y, .19 * w), (thumb * .12 * w, y, .13 * s)], [.066 * w, .07 * w, .066 * w, .056 * w], col, .012, 4, **o)
     Zt([(thumb * .15 * s, .02 * s, -.02 * s), (thumb * .2 * s, .16 * s, .1 * s), (thumb * .06 * s, .27 * s, .17 * s)], [.08 * s, .075 * s, .06 * s], col, .015, 4, **o)
+def Zclench(col, dark, thumb=1, s=1, **o):             # an empty fist from the front, the arm comes from above: back of the hand, four knuckles, fingers tucked under, thumb across them
+    Zb((0, .13 * s, -.1 * s), (.27 * s, .2 * s, .2 * s), col, .06, **o); Zb((0, -.06 * s, -.02 * s), (.24 * s, .15 * s, .14 * s), dark, .02, **o)
+    for i in range(4):
+        x, h = (i - 1.5) * .137 * s, (.0, .035, .03, -.01)[i if thumb < 0 else 3 - i] * s; Zt([(x, .1 * s + h, .06 * s), (x * 1.02, -.07 * s, .15 * s), (x * .94, -.17 * s, .03 * s)], [.08 * s, .074 * s, .066 * s], col, .012, 4, **o); Zb((x, .1 * s + h, .1 * s), (.08 * s, .072 * s, .07 * s), col, .025, **o)
+    Zt([(thumb * .27 * s, .06 * s, -.04 * s), (thumb * .28 * s, -.09 * s, .12 * s), (thumb * .03 * s, -.13 * s, .24 * s)], [.085 * s, .08 * s, .06 * s], col, .012, 5, **o)
 def Zfoot(p, aim, size, col, claw='#d8c898', n=3, **o):          # p = ankle
     p, aim = np.array(p, float), np.array(aim, float); aim[1] = 0; aim /= np.linalg.norm(aim); side = np.array([aim[2], 0, -aim[0]]); s = size; g = np.array((p[0], 0, p[2]))
     Zt([p, g + aim * .1 * s + (0, .1 * s, 0), g + aim * .3 * s + (0, .08 * s, 0)], [.13 * s, .14 * s, .12 * s], col, .06, **o)
