@@ -102,3 +102,4 @@ static void moreScenes(Project& p) {
 }
 #include "packs_dusk.h"
 #include "packs_worlds.h"
+#include "packs_more.h"

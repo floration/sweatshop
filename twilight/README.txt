@@ -42,12 +42,13 @@ THE TABS
             live values such as {score} or {speed}.
   Render    34 film looks (Twilight 1959, Hard noir, VHS tape, Comic ink, Night vision, Blueprint ...)
             and every slider in them.
-  Assets    508 models in 21 packs: basics, surreal, horror, platformer, shooter, racing, RPG, space,
+  Assets    586 models in 24 packs: basics, surreal, horror, platformer, shooter, racing, RPG, space,
             detective, small town, home, western, underwater, carnival, winter, nature, laboratory,
-            Dusk theater, Lost temple, Neon city and Pirate cove.
+            Dusk theater, Lost temple, Neon city, Pirate cove, Grand hotel, Dinosaur valley and
+            Clockwork town.
 
 SCENE IDEAS
-  Stuck for a story? Scene > Scene ideas has 16 written premises (The Borrowed Street, Thirteen O'Clock,
+  Stuck for a story? Scene > Scene ideas has 28 written premises (The Borrowed Street, Thirteen O'Clock,
   The Wrong Number, Ghost Tide ...). Picking one builds a small scene around it that you can play right
   away: opening words, sky, film look, HUD, four sets, things to collect and a way out. Then change it.
   Surprise me, at the top, shuffles the same parts into something new each time.
@@ -61,13 +62,13 @@ THE DUSK THEATER SET
   2 film looks (Kinescope, White room), 2 moods and 8 of the demo scenes.
 
 PRESETS
-  Scene     New from a template: 18 starting scenes. Add a ready-made set: 56 groups such as a campfire,
-            a kitchen or a gas station. Scene settings: 31 moods (sky, sun, fog, weather) and the film looks.
+  Scene     New from a template: 21 starting scenes. Add a ready-made set: 65 groups such as a campfire,
+            a kitchen or a gas station. Scene settings: 34 moods (sky, sun, fog, weather) and the film looks.
             With a light or particles selected: 18 lights and 23 particle effects.
   Animate   Add a ready-made clip: 17 that work on any model, and 18 motions for people (run, dance, sit ...).
   Image     Start from a texture copies any stock texture into the slot you are drawing on.
   Shader    Start from a preset copies any stock material into the open slot.
-  UI        29 screens, 28 ready-made widgets, 26 text styles, and 14 color themes for one widget or the
+  UI        32 screens, 28 ready-made widgets, 26 text styles, and 14 color themes for one widget or the
             whole screen.
   Opened a project from an older version? Assets > Bring in missing defaults adds the new models, scenes,
   screens, materials and textures it does not have yet and leaves yours alone.
@@ -91,6 +92,10 @@ DEMO SCENES
   The Gilded Room    idols and their guards           Canopy Run       platformer above the jungle
   Wet Neon           a night market in the rain       Sky Lanes        flying a hover car between towers
   Smuggler's Cove    doubloons on the beach           Lamp Keeper      a dark lighthouse, from above
+  Hotel, valley and clockwork, which carry straight on from there:
+  Checking In        a lobby that knows your name     The Ninth Floor  a corridor, first person
+  Valley of Thunder  amber among the dinosaurs        Fire Mountain    platformer over lava
+  Wind-Up Town       a street that runs on a spring   Above the Weather  a biplane among airships
 
 FILES
   twilight_project.twp   your project, saved next to the exe. The save before it is kept as .bak.
