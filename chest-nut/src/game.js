@@ -555,7 +555,8 @@ function pop(i) {
 }
 const chestAt = y => { const i = stack.findIndex(c => y >= c.y && y < c.y + CH); return i >= 0 ? i : stack.length ? 0 : -1; };
 const popAny = () => { const n = stack.filter(c => c.y > -CH).length; return n ? pop(Math.random() < 0.6 ? 0 : Math.floor(rnd(n))) : false; };
-const popRate = t => Math.min(45, 5 + 9 * t) * (1 + stats().grip * 0.02);
+const popRate = t => Math.min(45, 5 + 9 * t) * (1 + stats().grip * 0.02);            // Pop them all, t seconds in
+const holdRate = t => Math.min(100, 3 + 1.5 * t * t) * (1 + stats().grip * 0.02);    // holding the button: creeps at first, flat out after 8 seconds
 
 // Put an item on the ground. It flies there from sx, sy.
 function lay(it, sx, sy, now) {
@@ -676,7 +677,7 @@ function frame(dt) {
     if (!S.wait) { chain.on = false; dirty = true; }
   }
   if (mouse.mode === 'pop') {
-    mouse.t += dt; mouse.n += dt * popRate(mouse.t);
+    mouse.t += dt; mouse.n += dt * holdRate(mouse.t);
     while (mouse.n >= 1) { mouse.n--; pop(chestAt(mouse.y)); }
   }
   if (haul.n && !chain.on && mouse.mode !== 'pop' && performance.now() - haul.at > 1300) showHaul();
@@ -712,7 +713,7 @@ function frame(dt) {
   const over = mouse.x >= FW && !chain.on ? chestAt(mouse.y) : -1;
   // Chests fall by gravity, but while popping goes on they also catch up with the popping speed,
   // so the tower never lags more than about half a chest behind however fast that gets.
-  const pace = chain.on ? popRate(chain.t) : mouse.mode === 'pop' ? popRate(mouse.t) : 0;
+  const pace = chain.on ? popRate(chain.t) : mouse.mode === 'pop' ? holdRate(mouse.t) : 0;
   rush = Math.max(pace, rush * Math.exp(-dt * 5));
   const catchUp = 1 - Math.exp(-dt * rush * 2);
   let floor = H - FOOT;

@@ -328,12 +328,12 @@ ready.then(async ok => {
     for (const [name, grip] of [['', 0], [' with 100 grip', 100]]) for (const [where, y] of [['bottom', () => H - FOOT - CH / 2], ['middle', () => H / 2], ['top', () => mouth + 20]]) for (const dt of [0.016, 0.033]) {
       S = fresh(); S.mute = true; S.wait = 5000; S.attr.grip = grip; cachedStats = null; G = []; relabel(); stack = []; rush = 0; mouse.mode = ''; mouse.x = -99; for (let i = 0; i < 90; i++) frame(0.03);
       Object.assign(mouse, { x: FW + 50, y: y(), mode: 'pop', t: 0, n: 0 }); let gap = 0, bare = 0; const had = S.wait;
-      for (let t = 0; t < 6; t += dt) {
+      for (let t = 0; t < 9; t += dt) {
         frame(dt); if (G.length > 300) { G = []; relabel(); }
         let edge = H - FOOT; for (const c of stack) { gap = Math.max(gap, edge - c.y - CH); edge = c.y; } bare = Math.max(bare, edge - mouth);
       }
-      const rate = popRate(mouse.t); mouse.mode = ''; mouse.x = -99;
-      check(`holding at the ${where}${name}, ${Math.round(1 / dt)} fps: ${rate.toFixed(0)} pops a second, ${had - S.wait} popped, biggest gap ${(gap / CH).toFixed(1)} chests`, gap < CH * 1.6 && bare <= 0 && had - S.wait > rate * 4);
+      const rate = holdRate(mouse.t); mouse.mode = ''; mouse.x = -99;
+      check(`holding at the ${where}${name}, ${Math.round(1 / dt)} fps: ${rate.toFixed(0)} pops a second, ${had - S.wait} popped, biggest gap ${(gap / CH).toFixed(1)} chests`, gap < CH * 1.6 && bare <= 0 && had - S.wait > rate * 3);
     }
     rush = 0;
 
