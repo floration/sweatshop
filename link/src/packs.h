@@ -19,6 +19,6 @@ static void addPacks() {
     Project q; q.pals = P.pals; if (!loadText(q, std::string((const char*)PACKS, sizeof PACKS))) return; for (auto& a : q.actors) if (P.actor(a.name) < 0) P.actors.push_back(a);
     for (auto& a : q.anims) { bool have = false; for (auto& b : P.anims) have |= b.first == a.first; if (!have) P.anims.push_back(a); }
     for (auto& r : q.rooms) { if (P.room(r.name) >= 0) continue; Room n = r; for (auto& o : n.objs) if (o.type == O_ACTOR) o.def = P.actor(q.actors[o.def].name); P.rooms.push_back(n); }
-    addPad(16, 18, ISLE_ROOM, "To the ISLAND. Bring a raft."); addPad(19, 18, "FARMSTEAD", "To the FARMSTEAD, where everything is green."); addPad(22, 18, "PINE TOWN", "To PINE TOWN. Population: clown.");
+    addPad(16, 18, ISLE_ROOM, "To the ISLAND. Bring a raft."); addPad(19, 18, "FARMSTEAD", "To the FARMSTEAD. A cottage, a well, a tomb."); addPad(22, 18, "PINE TOWN", "To PINE TOWN. Population: clown.");
     addPad(12, 18, "MOSSWOOD", "To MOSSWOOD: cabins, deep woods and stairs going down."); addPad(28, 18, "AGES COAST", "To the AGES COAST. Mind the tide."); addPad(26, 18, "THE ARCHIVE", "To THE ARCHIVE. Every tile there is, and a scene for every pack."); buildAnims();
 }

@@ -1,0 +1,120 @@
+#pragma once
+// Color for the packs that came in four greens. Every part of their sheets is made of something (leaves, wood, stone, water...),
+// and what that is has a color for each of the four shades: the outline, the dark side, the base and the highlight. The ground an
+// object was drawn on keeps the ground's color. In the end no 8x8 tile has more than four colors, with see-through as one of them.
+// The sheets in g_sheet stay green, because the maps, collisions and rooms are worked out from their shades.
+struct Mat { const char* name; u32 c[4]; };   // from dark to light
+enum { M_OUT, M_MEADOW, M_LEAF, M_PINE, M_DEEP, M_AUTUMN, M_BLOSSOM, M_FLOWER, M_WOOD, M_PALE, M_PLANK, M_STRAW, M_STONE, M_MARBLE, M_SANDST, M_BRICK, M_CLIFF, M_PIT, M_HOLE, M_NIGHT, M_WATER, M_SHORE, M_PATH, M_CAVE,
+    M_ROOFR, M_ROOFB, M_ROOFO, M_ROOFG, M_TILER, M_HOUSE, M_PLASTER, M_WINDOW, M_RED, M_BLUE, M_PURPLE, M_EMERALD, M_GOLD, M_STEEL, M_LAMP, M_CHEST, M_POT, M_MUSH, M_BED, M_BEDB, M_RUG, M_RIPPLE, M_POND, M_CLOCK, M_SHADOW, M_N };
+static const Mat MATS[M_N] = {
+    { "GRASS", { 0x003300, 0x669933, 0x99CC66, 0xF8F0B8 } }, { "MEADOW", { 0x003300, 0x336600, 0x669933, 0x99CC66 } }, { "LEAVES", { 0x003300, 0x336600, 0x669933, 0xCCEE77 } }, { "PINE", { 0x002828, 0x286040, 0x589868, 0xC0E8B0 } }, { "DEEP WOODS", { 0x003300, 0x336633, 0x99CC66, 0xFFFFCC } },
+    { "AUTUMN", { 0x401000, 0xA84810, 0xE88830, 0xFFCC66 } }, { "BLOSSOM", { 0x401028, 0xA85078, 0xE890A8, 0xFFD0D8 } }, { "FLOWERS", { 0x003300, 0x669933, 0xFFCC00, 0xFFFFFF } },
+    { "WOOD", { 0x301000, 0x663300, 0x996633, 0xE0B078 } }, { "PALE WOOD", { 0x301000, 0x996633, 0xCC9966, 0xFFDCA8 } }, { "FLOORBOARDS", { 0x663300, 0xAA7744, 0xCC9966, 0xFFDCA8 } }, { "STRAW", { 0x583000, 0x996600, 0xCC9933, 0xFFDD77 } },
+    { "STONE", { 0x282830, 0x606068, 0x9898A0, 0xD8D8D8 } }, { "MARBLE", { 0x303038, 0x909494, 0xC4C8C8, 0xF4F4F4 } }, { "SANDSTONE", { 0x503010, 0x9C7038, 0xCCA468, 0xF8E8B8 } }, { "BRICK", { 0x301018, 0x783838, 0xA86858, 0xE0B8A0 } }, { "CLIFF", { 0x301808, 0x704820, 0xA87840, 0xF8F0B8 } },
+    { "GRASSY PIT", { 0x000000, 0x336600, 0x99CC66, 0xF8F0B8 } }, { "HOLE", { 0x000000, 0x482810, 0x805028, 0xC89860 } }, { "NIGHT", { 0x000033, 0x333366, 0x8888CC, 0xFFFFFF } }, { "WATER", { 0x102050, 0x2C58B8, 0x5C98E8, 0xD0F0FF } }, { "SHORE", { 0x102050, 0x3C78D0, 0x99CC66, 0xF8F0B8 } }, { "PATH", { 0x583000, 0x996633, 0xCCAA66, 0xF8F0B8 } }, { "CAVE", { 0x1A1030, 0x4A3C7C, 0x58A0C0, 0xD8F8FF } },
+    { "RED ROOF", { 0x300000, 0xB83030, 0xCC9966, 0xFFF0C0 } }, { "BLUE ROOF", { 0x101030, 0x3C60B0, 0xCC9966, 0xFFF0C0 } }, { "ORANGE ROOF", { 0x301000, 0xC86018, 0xCC9966, 0xFFF0C0 } }, { "GREEN ROOF", { 0x002010, 0x307848, 0xCC9966, 0xFFF0C0 } }, { "ROOF TILES", { 0x300000, 0x882020, 0xC84838, 0xFFB088 } }, { "HOUSE WALL", { 0x301000, 0x996633, 0xCC9966, 0xFFF0C0 } }, { "PLASTER", { 0x301000, 0xA07048, 0xD8B888, 0xFFF8E0 } }, { "WINDOW", { 0x301000, 0x663300, 0xB08858, 0xC0F0F8 } },
+    { "RED", { 0x300008, 0x901030, 0xD03838, 0xFFC8B0 } }, { "BLUE", { 0x101038, 0x304898, 0x5888D8, 0xD0E8FF } }, { "PURPLE", { 0x280838, 0x643080, 0xA060B8, 0xF0C8F8 } }, { "EMERALD", { 0x002818, 0x087848, 0x28B868, 0xC8FFD0 } }, { "GOLD", { 0x482000, 0xB87800, 0xF8C020, 0xFFF8A8 } }, { "STEEL", { 0x181828, 0x5C6068, 0xA0A4AC, 0xF8F8F8 } },
+    { "LAMP", { 0x282830, 0x606068, 0xF8C858, 0xFFF8C8 } }, { "CHEST", { 0x301000, 0x803810, 0xC87028, 0xFFD860 } }, { "CLAY", { 0x381000, 0x903818, 0xD07040, 0xFFD0A0 } }, { "MUSHROOM", { 0x300808, 0xC03030, 0xF8B890, 0xFFFFF0 } }, { "RED BED", { 0x300808, 0xB83040, 0xF09090, 0xFFFFFF } }, { "BLUE BED", { 0x101038, 0x4060B0, 0x90B0E8, 0xFFFFFF } }, { "RUG", { 0x300010, 0x982040, 0xD8A040, 0xFFE8B0 } },
+    { "RIPPLES", { 0x102050, 0x3C78D0, 0x90C0F0, 0xE8F8FF } }, { "POND", { 0x102050, 0x669933, 0x99CC66, 0xF8F0B8 } }, { "CLOCK", { 0x301000, 0x996633, 0xCC9966, 0xFFF0A0 } }, { "SHADOW", { 0x503010, 0xCCB878, 0xCCA468, 0xF8F0B8 } } };
+// g: the shade of the ground the thing was drawn on, or -1. 4 is the lightest shade where that is a meadow and not
+// sand, 5 the same where it is a wooden floor, and 6 a wooden wall in the shade below it
+static const u32 GROUND[7] = { 0x003300, 0x669933, 0x99CC66, 0xF8F0B8, 0x99CC66, 0xFFDCA8, 0xCC9966 };
+static int shadeOf(int g) { return g == 6 ? 2 : std::min(g, 3); }
+struct Paint { int s; float x, y, w, h; int m, g; };   // in 16 px tiles, later ones paint over earlier ones
+static const Paint PAINT[] = {
+#define P_(x, y, w, h, m, g) { SH_GREEN, x, y, w, h, m, g },
+    P_(0, 0, 15, 14, M_OUT, -1) P_(0, 0, 3, 2, M_NIGHT, -1) P_(3, 0, 3, 2, M_CLIFF, -1) P_(6, 0, 2, 1, M_TILER, -1) P_(6, 1, 2, 1, M_PALE, -1) P_(8, 0, 2, 1, M_ROOFB, -1) P_(8, 1, 2, 1, M_PLASTER, -1) P_(10, 0, 3, 2, M_PLASTER, -1) P_(13, 0, 2, 2, M_HOLE, 3) P_(13, 2, 2, 2, M_HOLE, 2)
+    P_(0, 2, 3, 2, M_PINE, 2) P_(3, 2, 1, 1, M_WOOD, 2) P_(3, 3, 1, 1, M_PINE, 2) P_(4, 2, 1, 2, M_PINE, 1) P_(0, 4, 3, 2, M_PINE, 3) P_(3, 4, 1, 1, M_WOOD, 3) P_(3, 5, 1, 1, M_PINE, 3) P_(4, 2, 1, 3, M_OUT, -1) P_(4, 5, 3, 2, M_WOOD, 2) P_(4, 7, 2, 2.5f, M_WOOD, 2) P_(7, 5, 3, 2, M_STONE, -1)
+    P_(0, 6, 1, 3.5f, M_STONE, 0) P_(1, 6, 1, 3.5f, M_STONE, 1) P_(2, 6, 1, 3.5f, M_STONE, 2) P_(3, 6, 1, 3.5f, M_STONE, 3) P_(6, 7, 2, 2, M_BRICK, -1) P_(6, 9, 2, 3, M_STONE, -1) P_(10, 10, 2, 2, M_WATER, -1) P_(12, 10, 1, 1, M_STONE, 2) P_(12, 11, 1, 1, M_STONE, 3)
+    P_(0, 14, 15, 8.5f, M_MEADOW, -1) P_(2, 14.5f, 2, 2, M_STONE, -1) P_(0, 16.5f, 2, 1.5f, M_STONE, -1) P_(4, 14, 2.5f, 2.5f, M_STONE, -1) P_(6.5f, 14, 2, 1.5f, M_STONE, 4) P_(6.5f, 15.5f, 3.5f, 1, M_WINDOW, -1) P_(10, 14, 2, 1.5f, M_STONE, 4) P_(10, 15.5f, 1, 1, M_CHEST, 4) P_(11, 15.5f, 1, 2.5f, M_STONE, 4) P_(2, 16.5f, 3, 1.5f, M_STONE, 4)
+    P_(5, 17, 2.5f, 1, M_WOOD, 4) P_(7, 17, .5f, .5f, M_MEADOW, -1) P_(7.5f, 16.5f, 1, 1.5f, M_WOOD, 4) P_(8.5f, 17, 2.5f, 2, M_WOOD, 4) P_(10.5f, 18, 1, 1, M_BRICK, 4) P_(7.5f, 19, 1, 1, M_WOOD, 4) P_(0, 19.5f, 1, 1.5f, M_STONE, 4) P_(6, 18, .5f, 4.5f, M_WOOD, 4) P_(6.5f, 18, 1, 1.5f, M_STEEL, 4) P_(7.5f, 18, 1, 1, M_STONE, 4) P_(6.5f, 19.5f, 1, 1.5f, M_WOOD, 4) P_(8.5f, 19, 3.5f, 2, M_TILER, -1)
+    P_(0, 21, 1, 1, M_WOOD, 4) P_(1, 21, 1, 1.5f, M_STONE, 4) P_(2, 21, 2, 1.5f, M_STONE, 4) P_(4, 21, 2, 1.5f, M_WOOD, 4) P_(6, 21, 6, 1.5f, M_STONE, 4)
+    P_(0, 22.5f, 15, 6.5f, M_PALE, -1) P_(0, 22.5f, 2, 2.5f, M_BRICK, -1) P_(2, 22.5f, 2, 2.5f, M_WOOD, 6) P_(4, 22.5f, 2, 2, M_BED, 5) P_(0, 25, 4, 2, M_WOOD, 6) P_(4, 25.5f, 1.5f, 1.5f, M_RED, 5) P_(8, 25, 2, 1, M_RED, 5) P_(5.5f, 26, 2, 1, M_CLOCK, -1) P_(9, 26, 1, 1, M_STEEL, 5) P_(0, 27, 1, 1.5f, M_STONE, 5) P_(1, 27, 2, 1, M_WOOD, 5) P_(9.5f, 27, 1, 1, M_WOOD, 5) P_(5, 28.5f, 2, .5f, M_BRICK, -1) P_(7, 28.5f, 4, .5f, M_STONE, -1)
+    P_(0, 40, 15, 4, M_OUT, -1) P_(0, 40, 4, 1, M_STONE, 2) P_(4, 40, 2, 1, M_LEAF, 2) P_(6, 40, 9, 1, M_WOOD, 2) P_(0, 41, 4, 1, M_STONE, 2) P_(0, 42, 2, 1, M_STONE, 2) P_(4, 43, 2, 1, M_WOOD, 2) P_(6, 43, 2, 1, M_PLASTER, 2) P_(8, 43, 2, 1, M_STEEL, 2)
+#undef P_
+#define P_(x, y, w, h, m, g) { SH_GB200, x, y, w, h, m, g },
+    P_(0, 0, 20, 20, M_WOOD, -1) P_(0, 0, 4, 1, M_OUT, -1) P_(4, 0, 1, 2, M_PALE, -1) P_(0, 1, 2, 1, M_PALE, -1) P_(2, 1, 2, 1, M_MARBLE, -1) P_(5, 0, 2, 2, M_STONE, -1) P_(7, 0, 2, 2, M_BRICK, -1) P_(9, 0, 2, 2, M_SANDST, -1) P_(12, 2, 2, 1, M_STEEL, -1) P_(14, 0, 3, 3, M_SANDST, -1)
+    P_(17, 0, 3, 1, M_ROOFR, -1) P_(17, 1, 3, 1, M_PLASTER, -1) P_(17, 2, 3, 1, M_GOLD, -1) P_(17, 3, 3, 1, M_ROOFR, -1) P_(17, 4, 3, 1, M_PLASTER, -1) P_(17, 5, 3, 1, M_GOLD, -1) P_(0, 2, 7, 1, M_OUT, -1) P_(7, 2, 3, 2, M_STONE, -1) P_(0, 3, 4, 1, M_MEADOW, -1) P_(4, 3, 3, 1, M_OUT, -1) P_(0, 4, 2, 3, M_STONE, -1) P_(2, 4, 4, 1, M_HOLE, -1) P_(6, 4, 1, 1, M_FLOWER, -1) P_(7, 4, 2, 1, M_FLOWER, 2)
+    P_(9, 4, 5, 2, M_WINDOW, -1) P_(1, 5, 2, 1, M_LEAF, -1) P_(3, 5, 6, 1, M_FLOWER, -1) P_(1, 6, 4, 1, M_GOLD, -1) P_(5, 6, 2, 1, M_BLUE, -1) P_(7, 6, 3, 1, M_SANDST, -1) P_(10, 6, 2, 2, M_STONE, -1) P_(12, 6, 5, 1, M_STEEL, -1) P_(17, 6, 3, 1, M_STONE, -1) P_(17, 7, 2, 1, M_STONE, -1) P_(0, 7, 4, 3, M_PATH, -1) P_(4, 7, 4, 4, M_PIT, -1) P_(8, 7, 1, 4, M_STONE, -1) P_(9, 7, 1, 4, M_MARBLE, -1)
+    P_(10, 8, 2, 1, M_RED, -1) P_(10, 9, 2, 1, M_BLUE, -1) P_(10, 10, 2, 1, M_GOLD, -1) P_(12, 7, 3, 3, M_LEAF, -1) P_(12, 9.5f, 2, .5f, M_POT, -1) P_(15, 7, 1, 3, M_STEEL, -1) P_(16, 7, 1, 5, M_LEAF, -1) P_(17, 11, 1, 1, M_STEEL, -1) P_(4, 11, 6, 3, M_STRAW, -1) P_(10, 11, 3, 3, M_STONE, -1) P_(12, 10, 1, 1, M_RED, -1) P_(13, 10, 1, 1, M_BLUE, -1) P_(14, 10, 1, 1, M_GOLD, -1) P_(13, 11, 4, 2, M_LEAF, -1)
+    P_(17, 12, 1, 1, M_STONE, -1) P_(18, 12, 2, 1, M_GOLD, -1) P_(13, 13, 5, 1, M_CHEST, -1) P_(18, 13, 2, 1, M_STEEL, -1) P_(0, 14, 2, 2, M_RUG, -1) P_(2, 14, 2, 2, M_MARBLE, -1)
+    P_(4, 16, 1, 2, M_GOLD, -1) P_(5, 14, 1, 2, M_STEEL, -1) P_(5, 16, 1, 1, M_EMERALD, -1) P_(5, 17, 1, 2, M_GOLD, -1) P_(6, 14, 1, 1, M_STEEL, -1) P_(6, 15, 1, 1, M_PLASTER, -1) P_(6, 16, 1, 1, M_BLUE, -1) P_(6, 17, 1, 1, M_GOLD, -1) P_(6, 18, 2, 1, M_STEEL, -1) P_(7, 16, 1, 1, M_RED, -1) P_(7, 17, 1, 1, M_BLUE, -1) P_(8, 14, 1, 2, M_RED, -1) P_(8, 16, 1, 2, M_PLASTER, -1) P_(8, 18, 1, 1, M_EMERALD, -1) P_(4, 19, 5, 1, M_RED, -1)
+    P_(9, 14, 1, 4, M_STONE, -1) P_(10, 14, 3, 1, M_STONE, -1) P_(10, 15, 3, 3, M_BRICK, -1) P_(13, 14, 2, 1, M_STONE, -1) P_(15, 14, 2, 1, M_PLASTER, -1) P_(13, 15, 2, 1, M_LAMP, -1) P_(15, 15, 2, 1, M_STEEL, -1) P_(0, 16, 3, 4, M_PLASTER, -1) P_(3, 16, 1, 4, M_PALE, -1) P_(13, 16, 1, 2, M_PALE, -1) P_(17, 16, 1, 2, M_BEDB, -1) P_(18, 16, 2, 2, M_BED, -1) P_(15, 18, 1, 1, M_BLUE, -1) P_(14, 19, 1, 1, M_RED, -1) P_(15, 19, 2, 1, M_GOLD, -1) P_(17, 19, 2, 1, M_PLASTER, -1) P_(19, 19, 1, 1, M_LEAF, -1)
+#undef P_
+#define P_(x, y, w, h, m, g) { SH_CABIN, x, y, w, h, m, g },
+    P_(0, 0, 25, 10, M_WOOD, -1) P_(0, 0, 3.5f, 3.5f, M_ROOFR, -1) P_(3.5f, 0, 3.5f, 3.5f, M_ROOFB, -1) P_(7, 0, 3.5f, 3.5f, M_ROOFO, -1) P_(10.5f, 0, 3.5f, 3.5f, M_ROOFG, -1) P_(0, 2.5f, 14, 1, M_HOUSE, -1) P_(1, 2, 1.5f, .5f, M_HOUSE, -1) P_(4.5f, 2, 1.5f, .5f, M_HOUSE, -1) P_(8, 2, 1.5f, .5f, M_HOUSE, -1) P_(11.5f, 2, 1.5f, .5f, M_HOUSE, -1)
+    P_(15, 0, 3.5f, 3, M_MUSH, -1) P_(18.5f, 0, 2, 3, M_PINE, -1) P_(20.5f, 0, 2, 2, M_STONE, 2) P_(22.5f, 0, 2.5f, 3, M_OUT, -1) P_(4, 6, 1.5f, 2, M_BED, -1) P_(7.5f, 6, .5f, 1, M_GOLD, -1) P_(0, 6.5f, 2, 1.5f, M_PALE, -1) P_(6, 7.5f, 1.5f, 1.5f, M_PALE, -1) P_(7.5f, 7.5f, 2, 2.5f, M_STONE, -1) P_(10, 8.5f, 1, 1.5f, M_STONE, -1) P_(11.5f, 4, 2, 2, M_PLANK, -1) P_(11.5f, 6.5f, 1.5f, 1, M_PLANK, -1)
+    P_(14, 3.5f, .5f, 1.5f, M_LAMP, -1) P_(14.5f, 3.5f, 2, 1.5f, M_STONE, -1) P_(18.5f, 3.5f, 1, 1, M_LEAF, -1) P_(19.5f, 3.5f, 1, 1, M_STONE, -1) P_(16.5f, 4.5f, 4, 1, M_OUT, -1) P_(16.5f, 5.5f, 2, 2, M_RED, -1) P_(18.5f, 5.5f, 2, 2, M_BLUE, -1) P_(16.5f, 7.5f, 2, 1, M_OUT, -1) P_(18.5f, 7.5f, 2, 1, M_MARBLE, -1) P_(13.5f, 6, 2.5f, 4, M_PIT, -1)
+#undef P_
+#define P_(x, y, w, h, m, g) { SH_WOODS, x, y, w, h, m, g },
+    P_(0, 0, 22, 17, M_OUT, -1) P_(1, 0, 3, 1, M_LEAF, 2) P_(0, 1, 4, 3, M_LEAF, 2) P_(4, 0, 2, 2, M_LEAF, 2) P_(4, 2, 2, 1, M_WOOD, 2) P_(0, 3, 1, 1, M_STONE, 2) P_(3, 3, 3, 1, M_WOOD, 2) P_(6, 0, 5, 3, M_WOOD, 2) P_(11, 3, 1, 1, M_PIT, -1) P_(6, 4, 3, 3, M_STONE, 2) P_(9, 4, 3, 3, M_STONE, 2) P_(0, 7, 1, 3, M_WOOD, 1) P_(2, 8, 1, 1, M_STONE, 1) P_(4, 8, 1, 1, M_STONE, 1)
+    P_(0, 10, 3, 3, M_AUTUMN, 2) P_(0, 12, 3, 1, M_WOOD, 2) P_(7, 10, 3, 3, M_BLOSSOM, 2) P_(7, 12, 3, 1, M_WOOD, 2) P_(3, 10, 2, 3, M_STONE, 2) P_(5, 10, 2, 1, M_STONE, 2) P_(10, 10, 3, 3, M_BRICK, 2) P_(13, 10, 1, 1, M_STONE, -1) P_(14, 10, 1, 1, M_PURPLE, -1) P_(15, 10, 1, 1, M_BRICK, -1) P_(16, 10, 1, 1, M_LAMP, -1) P_(17, 10, 1, 1, M_STONE, -1) P_(18, 10, 1, 1, M_PLASTER, -1)
+    P_(13, 11, 2, 1.5f, M_ROOFR, -1) P_(13, 12.5f, 2, .5f, M_HOUSE, -1) P_(15, 11, 2, 2, M_WOOD, -1) P_(17, 11, 1, 2, M_MARBLE, -1) P_(18, 11, 1, 2, M_PLASTER, -1) P_(0, 13, 2, 3, M_PINE, 2) P_(7, 15, 1, 1, M_STONE, 2) P_(8, 15, 1, 1, M_LEAF, 2) P_(9, 13, 3, 3, M_STONE, 2) P_(12, 13, 1, 2, M_CHEST, -1) P_(13, 13, 2, 2, M_MUSH, -1) P_(15, 13, 2, 2, M_MUSH, -1) P_(17, 13, 2, 2, M_STONE, -1) P_(12, 15, 1, 1, M_PLASTER, -1) P_(13, 15, 3, 1, M_LEAF, -1) P_(16, 15, 3, 1, M_WOOD, 2)
+    P_(12, 0, 4, 3, M_DEEP, -1) P_(16, 0, 2.5f, 2.5f, M_LEAF, 2) P_(15.5f, 3, 3.5f, 2, M_WATER, 2) P_(15.5f, 4.5f, 1, .5f, M_OUT, -1) P_(18.5f, 0, 2.5f, 3.5f, M_PINE, 2) P_(12, 4.5f, 1.5f, 1, M_STONE, 2) P_(12, 5.5f, 1, 1.5f, M_WOOD, 2) P_(13, 5.5f, 1, 1.5f, M_LEAF, 2) P_(13.5f, 5.5f, 1, 1, M_WOOD, 2) P_(18.5f, 3.5f, 2.5f, 3, M_WOOD, 2) P_(18.5f, 3, .5f, 1, M_WATER, 2) P_(15, 6, 2.5f, 2, M_LEAF, 2) P_(17.5f, 6, 4, 2.5f, M_STONE, 2)
+#undef P_
+#define P_(x, y, m) { SH_GOODS, x, y, 1, 1, m, -1 },
+    { SH_GOODS, 0, 0, 21, 7, M_WOOD, -1 }, { SH_GOODS, 0, 0, 3, 3, M_RUG, -1 }, { SH_GOODS, 3, 0, 4, 4, M_BRICK, -1 }, { SH_GOODS, 0, 3, 3, 3, M_STONE, -1 }, { SH_GOODS, 3, 4, 3, 2, M_OUT, -1 }, { SH_GOODS, 6, 4, 1, 2, M_BLUE, -1 },
+    P_(0, 6, M_STEEL) P_(1, 6, M_PURPLE) P_(2, 6, M_EMERALD) P_(3, 6, M_BLUE) P_(4, 6, M_BRICK) P_(5, 6, M_STONE) P_(6, 6, M_SANDST)
+    P_(7, 0, M_GOLD) P_(8, 0, M_GOLD) P_(9, 0, M_PALE) P_(10, 0, M_EMERALD) P_(11, 0, M_BLUE) P_(12, 0, M_STONE) P_(13, 0, M_PURPLE) P_(7, 1, M_STEEL) P_(8, 1, M_STEEL) P_(9, 1, M_STEEL) P_(10, 1, M_STEEL) P_(11, 1, M_STEEL)
+    P_(7, 2, M_STEEL) P_(8, 2, M_RED) P_(9, 2, M_EMERALD) P_(10, 2, M_STEEL) P_(11, 2, M_BLUE) P_(12, 2, M_RED) P_(13, 2, M_PURPLE) P_(10, 3, M_GOLD) P_(11, 3, M_GOLD) P_(12, 3, M_GOLD) P_(13, 3, M_GOLD) P_(7, 4, M_PLASTER) P_(10, 4, M_RED) P_(11, 4, M_BLUE) P_(12, 4, M_EMERALD) P_(13, 4, M_PURPLE)
+    P_(7, 5, M_BLUE) P_(8, 5, M_BLUE) P_(9, 5, M_STEEL) P_(10, 5, M_PLASTER) P_(11, 5, M_STRAW) P_(12, 5, M_POT) P_(13, 5, M_GOLD) P_(7, 6, M_POT) P_(8, 6, M_STRAW) P_(9, 6, M_RED) P_(10, 6, M_MUSH) P_(11, 6, M_PURPLE) P_(12, 6, M_POT) P_(13, 6, M_LEAF)
+    P_(14, 0, M_RED) P_(15, 0, M_BLUE) P_(16, 0, M_EMERALD) P_(17, 0, M_STRAW) P_(18, 0, M_STEEL) P_(19, 0, M_PLASTER) P_(20, 0, M_PURPLE) P_(14, 1, M_EMERALD) P_(15, 1, M_RED) P_(16, 1, M_PURPLE) P_(17, 1, M_BLUE) P_(18, 1, M_STRAW) P_(19, 1, M_BLUE) P_(20, 1, M_PLASTER)
+    P_(14, 2, M_BLUE) P_(15, 2, M_RED) P_(16, 2, M_PLASTER) P_(17, 2, M_BLUE) P_(18, 2, M_PURPLE) P_(20, 2, M_RED) P_(14, 3, M_BLUE) P_(15, 3, M_BLUE) P_(16, 3, M_RED) P_(17, 3, M_PLASTER) P_(18, 3, M_RED) P_(19, 3, M_BLUE) { SH_GOODS, 19, 5, 2, 1, M_STEEL, -1 }, { SH_GOODS, 14, 5, 2, 1, M_GOLD, -1 }, { SH_GOODS, 14, 6, 7, 1, M_GOLD, -1 }, P_(14, 6, M_RED) P_(16, 6, M_RED) P_(17, 6, M_PURPLE)
+#undef P_
+#define P_(x, y, w, h, m, g) { SH_AGEGB, x, y, w, h, m, g },
+    P_(0, 0, 24, 36, M_SHORE, -1) P_(12, 0, 2, 4, M_RIPPLE, -1) P_(12, 8.5f, 11, 4, M_POND, -1) P_(0, 13.5f, 12, 4, M_OUT, -1) P_(13, 13, 9, 3, M_STONE, -1) P_(0, 21, 24, 7.5f, M_STONE, -1) P_(4, 21, 4, 4, M_PLANK, -1) P_(8, 21, 5, 4, M_BRICK, -1) P_(15, 21, 9, 1, M_SANDST, -1) P_(15, 26, 9, 1, M_BLUE, -1) P_(15, 27, 9, 1, M_BRICK, -1) P_(15, 28, 9, 1, M_SANDST, -1) P_(15, 29, 9, 1, M_CLIFF, -1) P_(0, 28.5f, 10, 7.5f, M_OUT, -1) P_(10, 30, 2, 4, M_RIPPLE, -1)
+#undef P_
+#define P_(x, y, w, h, m, g) { SH_BASIC, x, y, w, h, m, g },
+    P_(0, 0, 10, 9, M_OUT, -1) P_(4.5f, 0, 2, 2, M_STONE, -1) P_(6.5f, 0, 1, 1, M_LAMP, -1) P_(6.5f, 1, 2.5f, 2, M_WOOD, -1) P_(4, 2.5f, 2, 2, M_STONE, -1) P_(6, 2.5f, .5f, 1, M_STONE, -1) P_(6.5f, 3, .5f, .5f, M_STONE, -1) P_(6, 3.5f, 1, 1, M_POT, -1) P_(0, 4, 1, 1, M_LEAF, -1) P_(2, 4, 1, 1.5f, M_WOOD, -1) P_(3, 4.5f, 2, 1, M_WOOD, -1) P_(5, 4.5f, 2, 1, M_LEAF, -1)
+    P_(0, 6, 4, 2, M_LEAF, -1) P_(4, 6, 2, 2, M_PINE, -1) P_(0, 7.5f, 6, .5f, M_WOOD, -1) P_(6, 5.5f, 1, 1, M_LEAF, -1) P_(6, 6.5f, 1, 1, M_WOOD, -1) P_(7, 3, 2.5f, 2, M_TILER, -1) P_(7, 5, 2.5f, 2, M_BLUE, -1) P_(7, 7, 3, 2, M_SANDST, -1) P_(7, 7, .5f, 2, M_SHADOW, -1) P_(9, 7, .5f, 2, M_SHADOW, -1) P_(0, 8, 1, 1, M_WOOD, -1) P_(1, 8.5f, 1.5f, .5f, M_WOOD, -1)
+#undef P_
+#define P_(x, y, w, h, m, g) { SH_MEUS, x, y, w, h, m, g },
+    P_(0, 0, 25, 12, M_CAVE, -1) P_(0, 0, 15, 7.5f, M_WOOD, -1) P_(0, 0, 5, 3, M_LEAF, -1) P_(5, 2.5f, 3.5f, 1.5f, M_LEAF, -1) P_(5, 4, 1, .5f, M_LEAF, -1) P_(7.5f, 4, 1, .5f, M_LEAF, -1) P_(8.5f, 5, 6.5f, 1.5f, M_LEAF, -1) P_(13.5f, 6, 1.5f, 1, M_LEAF, -1) P_(8.5f, 6.5f, 1, 1, M_LEAF, -1) P_(10.5f, 6.5f, 1, 1, M_LEAF, -1) P_(15, 5, 2.5f, 2.5f, M_STONE, -1) P_(17.5f, 6, 3.5f, 1.5f, M_STONE, -1) P_(0, 7.5f, 4, 1.5f, M_WATER, -1)
+#undef P_
+};
+static const int PAINTED[] = { SH_GREEN, SH_GB200, SH_CABIN, SH_WOODS, SH_GOODS, SH_AGEGB, SH_BASIC, SH_MEUS };
+static Img g_col[SHEET_N];   // the sheets in color
+static std::vector<std::pair<std::string, int>> g_goodsAt;   // sprites cut out of GOODS, and their first tile
+
+// brings a set of counted colors down to n by folding the one that is missed least into the color next to it
+static std::map<u32, u32> foldTo(std::map<u32, int> h, size_t n) {
+    std::map<u32, u32> to; for (auto& e : h) to[e.first] = e.first;
+    while (h.size() > n) { double best = 1e18; u32 a = 0, b = 0; for (auto& p : h) for (auto& q : h) if (p.first != q.first) { double d = (double)p.second * dist(p.first, q.first); if (d < best) { best = d; a = p.first; b = q.first; } } h[b] += h[a]; h.erase(a); for (auto& t : to) if (t.second == a) t.second = b; }
+    return to;
+}
+static void foldCell(SCell& c) {   // a sprite's 8x8: three colors and see-through
+    std::map<u32, int> h; bool clear = false; const Pal& p = P.pals[c.pal]; for (u8 v : c.px) if (v) h[p.c[v - 1]]++; else clear = true; if (!clear || h.size() < 4) return;
+    auto to = foldTo(h, 3); for (u8& v : c.px) if (v) { u32 w = to[p.c[v - 1]]; for (int k = 0; k < 4; k++) if (p.c[k] == w) { v = (u8)(k + 1); break; } }
+}
+static void paintSheets() {
+    if (g_col[SH_GREEN].w) return; std::set<u32> gs; addColors(g_sheet[SH_GREEN], gs); std::vector<u32> gc(gs.begin(), gs.end()); std::sort(gc.begin(), gc.end(), [](u32 a, u32 b) { return lum(a) < lum(b); });
+    if (gc.size() != 4) { printf("paint: %d greens, not 4\n", (int)gc.size()); return; } std::vector<u8> mat[SHEET_N], bg[SHEET_N]; size_t p0 = P.pals.size();
+    auto shade = [&](int s, int x, int y) { u32 c = g_sheet[s].at(x, y); for (int k = 0; k < 4; k++) if (gc[k] == c) return k; return -1; };
+    for (int s : PAINTED) { mat[s].assign((size_t)SHEETS[s].cols * SHEETS[s].rows, 0); bg[s].assign(mat[s].size() * 64, 0); }
+    for (auto& r : PAINT) {
+        int W = SHEETS[r.s].cols * 8, x0 = (int)(r.x * 16), y0 = (int)(r.y * 16), x1 = std::min(W, (int)((r.x + r.w) * 16)), y1 = std::min(SHEETS[r.s].rows * 8, (int)((r.y + r.h) * 16)); if (!g_sheet[r.s].w) continue;
+        for (int y = y0; y < y1; y++) for (int x = x0; x < x1; x++) { bg[r.s][(size_t)y * W + x] = 0; mat[r.s][(size_t)(y / 8) * SHEETS[r.s].cols + x / 8] = (u8)r.m; } if (r.g < 0) continue;
+        // the ground: whatever of its shade reaches the edge of the piece, and any big patch inside a ring of rocks
+        int g = shadeOf(r.g); bool bare = r.s == SH_WOODS && r.m == M_WOOD && r.x > 18; size_t big = bare ? 12 : r.m == M_STONE || r.m == M_BRICK ? 200 : 1 << 30; /* bare: the grass between the branches of the bare tree */ std::vector<u8> seen((size_t)(x1 - x0) * (y1 - y0));
+        for (int y = y0; y < y1; y++) for (int x = x0; x < x1; x++) { size_t k0 = (size_t)(y - y0) * (x1 - x0) + x - x0; if (seen[k0] || shade(r.s, x, y) != g) continue; std::vector<int> all, q{ (int)k0 }; seen[k0] = 1; bool edge = false;
+            while (!q.empty()) { int k = q.back(); q.pop_back(); all.push_back(k); int a = k % (x1 - x0), b = k / (x1 - x0); for (int d = 0; d < 4; d++) { int i = a + (d == 0) - (d == 1), j = b + (d == 2) - (d == 3); if (i < 0 || j < 0 || i >= x1 - x0 || j >= y1 - y0) { edge = true; continue; } int n = j * (x1 - x0) + i; if (!seen[n] && shade(r.s, x0 + i, y0 + j) == g) { seen[n] = 1; q.push_back(n); } } }
+            if (edge || all.size() >= big) for (int k : all) bg[r.s][(size_t)(y0 + k / (x1 - x0)) * W + x0 + k % (x1 - x0)] = (u8)(r.g + 1); }
+    }
+    // what the example maps added to GREEN is made of the same stuff as the cell it looks most like
+    for (int y = 464; y < 640; y += 8) for (int x = 0; x < 240; x += 8) { if (cellClear(SH_GREEN, x, y)) continue; bool in = y / 8 * 30 + x / 8 >= g_inFrom; int best = 999, bx = 0, by = 224; for (int v = in ? 360 : 224; v < (in ? 464 : 360); v += 8) for (int u = 0; u < 240; u += 8) { if (cellClear(SH_GREEN, u, v)) continue; int d = 0; for (int i = 0; i < 64; i++) d += g_sheet[SH_GREEN].at(x + i % 8, y + i / 8) != g_sheet[SH_GREEN].at(u + i % 8, v + i / 8); if (d < best) { best = d; bx = u; by = v; } }
+        mat[SH_GREEN][(size_t)(y / 8) * 30 + x / 8] = mat[SH_GREEN][(size_t)(by / 8) * 30 + bx / 8]; for (int i = 0; i < 64; i++) { u8 f = bg[SH_GREEN][(size_t)(by + i / 8) * 240 + bx + i % 8]; if (f && shadeOf(f - 1) == shade(SH_GREEN, x + i % 8, y + i / 8)) bg[SH_GREEN][(size_t)(y + i / 8) * 240 + x + i % 8] = f; } }
+    // the pixels, then no more than four to a cell
+    int folded = 0; for (int s : PAINTED) { if (!g_sheet[s].w) continue; Img& o = g_col[s]; int W = SHEETS[s].cols * 8, H = SHEETS[s].rows * 8; o.make(W, H); for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) { int k = shade(s, x, y); if (k < 0) continue; u8 f = bg[s][(size_t)y * W + x]; o.set(x, y, f ? GROUND[f - 1] : MATS[mat[s][(size_t)(y / 8) * SHEETS[s].cols + x / 8]].c[k]); }
+        // the teleporters look like the one on the island, on grass
+        if (s == SH_GREEN) for (int k = 0; k < 2; k++) for (int i = 0; i < 256; i++) { u32 c = g_sheet[SH_ISLE].at(8 * 16 + i % 16, 18 * 16 + i / 16); if (c != CLEAR) o.set(160 + k * 16 + i % 16, 688 + i / 16, c == 0xFFFF8B ? GROUND[2] : c); }
+        for (int y = 0; y < H; y += 8) for (int x = 0; x < W; x += 8) { std::map<u32, int> h; bool clear = false; for (int i = 0; i < 64; i++) { u32 c = o.at(x + i % 8, y + i / 8); if (c == CLEAR) clear = true; else h[c]++; } if (h.size() + clear <= 4) continue; folded++; auto to = foldTo(h, clear ? 3 : 4); for (int i = 0; i < 64; i++) { u32 c = o.at(x + i % 8, y + i / 8); if (c != CLEAR) o.set(x + i % 8, y + i / 8, to[c]); } } }
+    // palettes, named after what they color
+    for (int m = 0; m < M_N; m++) { std::vector<Img> part; std::vector<int> from; for (int s : PAINTED) { if (!g_col[s].w) continue; Img i; i.make(g_col[s].w, g_col[s].h); bool any = false; for (int y = 0; y < i.h; y++) for (int x = 0; x < i.w; x++) if (mat[s][(size_t)(y / 8) * SHEETS[s].cols + x / 8] == m) { u32 c = g_col[s].at(x, y); any |= c != CLEAR; i.set(x, y, c); } if (any) { part.push_back(i); from.push_back(s); } }
+        if (part.empty()) continue; std::vector<const Img*> ims; for (auto& i : part) ims.push_back(&i); auto pals = makePals(ims, std::string("spr") + MATS[m].name);
+        for (size_t k = 0; k < part.size(); k++) { const Sheet& S = SHEETS[from[k]]; for (int y = 0; y < S.rows; y++) for (int x = 0; x < S.cols; x++) if (mat[from[k]][(size_t)y * S.cols + x] == m && !cellClear(from[k], x * 8, y * 8)) { Tile& t = P.tiles[S.first + y * S.cols + x]; convert(part[k], x * 8, y * 8, pals, t.px, t.pal); } } }
+    // sprites: things cut from GOODS, the clown, and the people who were painted green
+    for (auto& g : g_goodsAt) { int k = P.sprite(g.first); if (k >= 0) for (int c = 0; c < 4; c++) { const Tile& t = P.tiles[g.second + (c & 1) + (c >> 1) * SHEETS[SH_GOODS].cols]; memcpy(P.sprites[k].cells[c].px, t.px, 64); P.sprites[k].cells[c].pal = t.pal; } }
+    { Pal c; c.name = "CLOWN"; c.c[0] = 0x200828; c.c[1] = 0xD03838; c.c[2] = 0xF8C020; c.c[3] = 0xFFFFFF; u16 id = (u16)P.pals.size(); P.pals.push_back(c); for (auto& s : P.sprites) if (s.name.compare(0, 5, "Clown") == 0) for (auto& q : s.cells) { const Pal was = P.pals[q.pal]; for (u8& v : q.px) if (v) { int l = lum(was.c[v - 1]); v = l > 2000 ? 4 : l > 1250 ? 3 : l > 550 ? 2 : 1; } q.pal = id; } }
+    for (auto& s : P.sprites) if (s.name.compare(0, 5, "Green") == 0 || s.name.compare(0, 5, "Clown") == 0 || s.name.compare(0, 5, "Goods") == 0) for (auto& c : s.cells) foldCell(c);
+    printf("paint: %d palettes, %d cells had a color too many\n", (int)(P.pals.size() - p0), folded);
+}

@@ -124,11 +124,11 @@ static bool packSheets() {
     Img& G4 = g_sheet[SH_GREEN]; std::set<u32> gc; addColors(ex, gc); recolor(it, gc); recolor(gb, gc); G4.blit(gb, 0, 0, 240, 224, 0, 0); G4.blit(ex, 0, 0, ex.w, ex.h, 0, 224); G4.blit(it, 0, 0, it.w, it.h, 0, 360);
     return true;
 }
-static Img g_exMap, g_inMap; static std::map<Key, int> g_greenPool;
+static Img g_exMap, g_inMap; static std::map<Key, int> g_greenPool; static int g_inFrom = 0;   // the first cell only the indoor map has
 static void greenMaps() {
     loadPNG(RPGF + "RPG_exterior_example.png", g_exMap); loadPNG(RPGF + "RPG_interior _example.png", g_inMap); Img& S = g_sheet[SH_GREEN]; std::set<u32> gc; addColors(S, gc); recolor(g_exMap, gc); recolor(g_inMap, gc);
     for (int y = 224; y < 464; y += 8) for (int x = 0; x < 240; x += 8) g_greenPool.emplace(keyOf(S, x, y), tileId(SH_GREEN, x, y));
-    int n = 58 * 30; for (auto im : { &g_exMap, &g_inMap }) for (int y = 0; y + 8 <= im->h; y += 8) for (int x = 0; x + 8 <= im->w; x += 8) { Key k = keyOf(*im, x, y); if (g_greenPool.count(k)) continue; if (n >= 80 * 30) { printf("packs: GREEN is full\n"); return; } int px = n % 30 * 8, py = n / 30 * 8; for (int i = 0; i < 64; i++) S.set(px + i % 8, py + i / 8, k[i]); g_greenPool[k] = tileId(SH_GREEN, px, py); n++; }
+    int n = 58 * 30; for (auto im : { &g_exMap, &g_inMap }) for (int y = 0; y + 8 <= im->h; y += 8) for (int x = 0; x + 8 <= im->w; x += 8) { if (im == &g_inMap && !x && !y) g_inFrom = n; Key k = keyOf(*im, x, y); if (g_greenPool.count(k)) continue; if (n >= 80 * 30) { printf("packs: GREEN is full\n"); return; } int px = n % 30 * 8, py = n / 30 * 8; for (int i = 0; i < 64; i++) S.set(px + i % 8, py + i / 8, k[i]); g_greenPool[k] = tileId(SH_GREEN, px, py); n++; }
     // the loose rocks, plants and signs on the last rows, on the set's grass
     int px = 0, py = 640, row = 0; for (auto f : { "rocks\\boulder_01", "rocks\\boulder_02", "plants\\bush_01", "plants\\dead_tree_01", "plants\\dead_tree_02", "plants\\dead_tree_03", "signs\\signpost_01", "signs\\sign_01", "objects\\cylinder_01" }) { Img m; if (!loadPNG(GBA + "sprites\\" + f + ".png", m)) continue; recolor(m, gc); if (px + m.w > 240) { px = 0; py += row; row = 0; } S.blit(m, 0, 0, m.w, m.h, px, py); printf("packs: %s at %d,%d on GREEN\n", f, px, py); px += (m.w + 15) & ~15; row = std::max(row, (m.h + 15) & ~15); }
     // the teleporter in green, on light ground and on grass
@@ -168,7 +168,7 @@ static bool bakePacks() {
         greenMaps(); static const char* N[4] = { "ISLE", "INDOOR", "MOVING", "GREEN" }; for (int s = 0; s < 4; s++) bakeSheet(SH_ISLE + s, N[s]); packCollisions(); printf("packs: %d palettes with their tiles\n", (int)P.pals.size()); packSprites(); packActors();
         P.anims.push_back({ moving(0, 0), 2, 2, 4, 2, 24 }); P.anims.push_back({ moving(0, 1), 2, 2, 4, 2, 16 }); P.anims.push_back({ moving(0, 2), 2, 2, 4, 2, 16 }); P.anims.push_back({ moving(0, 3), 2, 2, 4, 2, 24 }); P.anims.push_back({ moving(0, 4), 2, 4, 8, 2, 14 });
         for (int k = 0; k < 7; k++) P.anims.push_back({ moving(k & 1 ? 4 : 0, 6 + k / 2), 2, 2, 4, 2, 18 });
-        packRooms(); if (moreRooms()) fourRooms();
+        packRooms(); if (moreRooms()) fourRooms(); paintSheets(); for (int s : PAINTED) if (g_col[s].w) g_sheet[s] = g_col[s];
     } else printf("packs: 8bitadventure, RPG_fantasy_tilesets and gb_assets aren't in assets\\, so the island is left out\n");
     std::string t = ok ? saveText(P) : ""; FILE* f = fopen("src\\packs.inc", "wb"); if (!f) return false; t += '\n'; for (size_t i = 0; i < t.size(); i++) { fprintf(f, "%d,", (u8)t[i]); if (i % 40 == 39) fputc('\n', f); } fclose(f);
     printf("packs: %d rooms, %d actors, %d KB, %d palettes in all\n", (int)P.rooms.size(), (int)P.actors.size(), (int)t.size() / 1024, (int)P.pals.size()); P.actors = keepA; P.rooms = keepR; P.anims = keepN; return true;

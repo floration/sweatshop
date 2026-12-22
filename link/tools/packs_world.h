@@ -85,15 +85,17 @@ static void isleRoom() {
 
 // ---- the green places ----
 static void picture(Pack& d, const Img& im) { for (int y = 0; y < d.r.h; y++) for (int x = 0; x < d.r.w; x++) { auto f = g_greenPool.find(keyOf(im, x * 8, y * 8)); int t = f == g_greenPool.end() ? green(4, 12) : f->second; d.cell(x, y, t, P.tiles[t].col); } }
+// flat cells and the like look the same in four greens whatever they are part of: here, take the ones from this piece of the sheet (px)
+static void prefer(Pack& d, const Img& im, int px, int py, int w, int h, int sx, int sy, int sw, int sh) { std::map<Key, int> own; for (int y = sy; y < sy + sh; y += 8) for (int x = sx; x < sx + sw; x += 8) own.emplace(keyOf(g_sheet[SH_GREEN], x, y), tileId(SH_GREEN, x, y)); for (int y = py / 8; y < (py + h) / 8; y++) for (int x = px / 8; x < (px + w) / 8; x++) { auto f = own.find(keyOf(im, x * 8, y * 8)); if (f != own.end() && d.r.in(x, y)) d.r.L[0][(size_t)y * d.r.w + x].t = (u16)f->second; } }
 static void open(Pack& d, int px, int py, int w, int h, int c = C_OPEN) { for (int y = py / 8; y * 8 < py + h; y++) for (int x = px / 8; x * 8 < px + w; x++) if (d.r.in(x, y)) d.r.col[(size_t)y * d.r.w + x] = (u8)c; }
 static void door(Pack& d, int x, int y, int w, int h, const char* to, int tx, int ty, int dir) { Obj o; o.type = O_WARP; o.x = x; o.y = y; o.w = w; o.h = h; o.room = to; o.tx = tx; o.ty = ty; o.dir = dir; d.r.objs.push_back(o); }
 static void board(Pack& d, int px, int py, const char* t) { Obj o; o.type = O_SIGN; o.x = px; o.y = py; o.text = t; d.r.objs.push_back(o); }
 static void greenRooms() {
-    { Pack d; d.start("FARMSTEAD", GREEN_MAP, 0, 0, 24, 12); picture(d, g_exMap); open(d, 296, 56, 16, 64); open(d, 128, 104, 16, 24); open(d, 24, 112, 40, 32); open(d, 104, 120, 40, 72); open(d, 64, 32, 16, 56);
+    { Pack d; d.start("FARMSTEAD", GREEN_MAP, 0, 0, 24, 12); picture(d, g_exMap); prefer(d, g_exMap, 280, 16, 48, 32, 32, 232, 32, 32);open(d, 296, 56, 16, 64); open(d, 128, 104, 16, 24); open(d, 24, 112, 40, 32); open(d, 104, 120, 40, 72); open(d, 64, 32, 16, 56);
       door(d, 128, 104, 16, 12, "COTTAGE", 80, 124, DIR_N); door(d, 296, 56, 16, 12, "OLD TOMB", 8 * 16 + 8, 6 * 16 + 14, DIR_N); board(d, 88, 120, "THE COTTAGE. Soup inside."); board(d, 272, 112, "OLD TOMB. No visitors after dark. It's always dark.");
-      d.put(14, 8, green(10, 43), C_OPEN); door(d, 14 * 16 + 2, 8 * 16 + 3, 12, 10, "DEV FIELD", 312, 318, DIR_S); d.who("GREEN FARMER", 5, 6, "Everything's green here. The grass, the sky, me."); d.who("GREEN KID", 19, 9, "The tomb? I've been in. Almost."); d.who("SLIME BLOB", 3, 8); d.done(); }
-    { Pack d; d.start("COTTAGE", GREEN_MAP, 60, 0, 20, 9); picture(d, g_inMap); open(d, 120, 0, 16, 40); open(d, 72, 120, 16, 24); open(d, 168, 32, 48, 32); open(d, 104, 40, 16, 88); open(d, 8, 40, 8, 24); open(d, 40, 72, 8, 24); open(d, 8, 96, 8, 32); open(d, 168, 96, 8, 32); open(d, 200, 72, 8, 24); door(d, 72, 134, 16, 10, "FARMSTEAD", 136, 142, DIR_S); door(d, 120, 0, 16, 10, "COTTAGE", 216, 62, DIR_S); door(d, 168, 32, 16, 14, "COTTAGE", 128, 38, DIR_S);
-      d.who("GREEN COOK", 5, 6, "Soup's on. It's green."); d.who("GREEN GRANDMA", 14, 6, "You came up the stairs? Good knees."); d.done(); }
+      d.put(14, 8, green(10, 43), C_OPEN); door(d, 14 * 16 + 2, 8 * 16 + 3, 12, 10, "DEV FIELD", 312, 318, DIR_S); d.who("GREEN FARMER", 5, 6, "I painted the roof myself. Then I ran out of red."); d.who("GREEN KID", 19, 9, "The tomb? I've been in. Almost."); d.who("SLIME BLOB", 3, 8); d.done(); }
+    { Pack d; d.start("COTTAGE", GREEN_MAP, 60, 0, 20, 9); picture(d, g_inMap); prefer(d, g_inMap, 0, 0, 320, 144, 48, 360, 128, 104);open(d, 120, 0, 16, 40); open(d, 72, 120, 16, 24); open(d, 168, 32, 48, 32); open(d, 104, 40, 16, 88); open(d, 8, 40, 8, 24); open(d, 40, 72, 8, 24); open(d, 8, 96, 8, 32); open(d, 168, 96, 8, 32); open(d, 200, 72, 8, 24); door(d, 72, 134, 16, 10, "FARMSTEAD", 136, 142, DIR_S); door(d, 120, 0, 16, 10, "COTTAGE", 216, 62, DIR_S); door(d, 168, 32, 16, 14, "COTTAGE", 128, 38, DIR_S);
+      d.who("GREEN COOK", 5, 6, "Soup's on. The soup is still green."); d.who("GREEN GRANDMA", 14, 6, "You came up the stairs? Good knees."); d.done(); }
     { Pack d; d.start("OLD TOMB", GREEN_MAP, 110, 0, 16, 8); d.ring(0, 0, 16, 8, 6, 18, SH_INDOOR, false, C_SOLID); d.area(1, 1, 14, 6, indoor(11, 19), C_OPEN); d.put(8, 7, indoor(12, 19), C_OPEN); d.warp(8, 7, "FARMSTEAD", 304, 94, DIR_S, 4); d.block(3, 2, 2, 2, indoor(9, 18), C_SOLID); d.block(11, 2, 2, 2, indoor(9, 18), C_SOLID); d.ring(6, 2, 4, 2, 0, 18, SH_INDOOR, true, C_PIT); d.who("OBELISK", 7, 1); d.who("SKELETON", 5, 5); d.who("SKELLY KNIGHT", 11, 5); d.who("RED POTION", 1, 1); d.who("HONEYCOMB", 14, 1); d.done(); }
     // PINE TOWN: put together from the Game Boy set
     { Pack d; const int w = 32, h = 16; d.start("PINE TOWN", GREEN_MAP, 0, 60, w, h); d.area(0, 0, w, h, green(4, 12), C_OPEN); u32 rnd = 5; auto R = [&](int n) { rnd = rnd * 1103515245 + 12345; return (int)(rnd >> 16 & 32767) % n; };
@@ -107,13 +109,12 @@ static void greenRooms() {
       d.put(16, 12, green(11, 43), C_OPEN); door(d, 16 * 16 + 2, 12 * 16 + 3, 12, 10, "DEV FIELD", 360, 318, DIR_S);
       static const char* C[6] = { "Honk.", "We ran out of balloons. A slime took the last one.", "All the doors are painted on. That's the joke.", "I'm not a clown. I just dress like this.", "Honk honk.", "Knock knock. ...Nobody ever answers here." }; static const int CX[6] = { 7, 12, 18, 25, 8, 22 }, CY[6] = { 6, 5, 6, 6, 11, 11 }; for (int i = 0; i < 6; i++) d.who("CLOWN", CX[i], CY[i], C[i]); d.done(); }
 }
-static u16 g_greenPal = 0;
 static void packRooms() {
-    Pal g; g.name = "sprGREEN PEOPLE"; g.c[0] = 0xE0F8D0; g.c[1] = 0x88C070; g.c[2] = 0x346856; g.c[3] = 0x081820; P.pals.push_back(g); u16 pal = g_greenPal = (u16)(P.pals.size() - 1);
-    // the same people in four greens, by how bright each color is
+    Pal g; g.name = "sprGREEN PEOPLE"; g.c[0] = 0xE0F8D0; g.c[1] = 0x88C070; g.c[2] = 0x346856; g.c[3] = 0x081820; P.pals.push_back(g);   // nothing uses it any more, but the numbers after it have to stay
+    // the same people under a name of their own
     for (auto& q : { std::pair<const char*, const char*>("GREEN FARMER", "ISLE DADIO"), { "GREEN KID", "ISLE BOY" }, { "GREEN COOK", "ISLE CHEF" }, { "GREEN GRANDMA", "ISLE GRANDMA" } }) {
         int i = P.actor(q.second); if (i < 0) continue; Actor a = P.actors[i]; a.name = q.first;
-        for (auto& n : a.spr) { int k = P.sprite(n); if (k < 0) continue; Sprite s = P.sprites[k]; s.name = "Green" + n.substr(4); n = s.name; if (P.sprite(n) >= 0) continue; for (auto& c : s.cells) { const Pal& was = P.pals[c.pal]; for (u8& v : c.px) if (v) { int l = lum(was.c[v - 1]); v = l > 2000 ? 1 : l > 1250 ? 2 : l > 550 ? 3 : 4; } c.pal = pal; } P.sprites.push_back(s); }
+        for (auto& n : a.spr) { int k = P.sprite(n); if (k < 0) continue; Sprite s = P.sprites[k]; s.name = "Green" + n.substr(4); n = s.name; if (P.sprite(n) < 0) P.sprites.push_back(s); }
         P.actors.push_back(a); }
     interiors(); isleRoom(); greenRooms();
 }

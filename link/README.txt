@@ -65,7 +65,7 @@ THE ISLAND AND THE GREEN PLACES
                 fields. All 32 doors open. Behind them are shops, a museum, a throne room, caves and five boss rooms.
                 The ALPACA STOPS are joined in a ring by pads. Bring the raft or the wings for the far bits and the
                 plank for the gaps. The way into the FIRE TEMPLE is through the caves in the south east.
-    FARMSTEAD   four shades of green, with a cottage and a tomb.
+    FARMSTEAD   a farm, with a cottage and a tomb.
     PINE TOWN   clowns.
     MOSSWOOD    four cabins you can go into (two are shops), a mushroom hut, deep woods, and stairs down to the MOSS
                 RUINS with a golem in them. Nothing in the shops can be bought yet; read what's on the counters.
@@ -79,13 +79,16 @@ THE ISLAND AND THE GREEN PLACES
                   GIANT WOODS      trees you walk behind
                   THE CRYPTS       the same stone in gray, blue, gold and red
                   SHADE HALL       panels, pits and doorways in black and white
-                  AGES HARBOR      piers, ponds and paving. FOUR GREEN SHORE is the same idea in green
+                  AGES HARBOR      piers, ponds and paving. LITTLE SHORE is the same idea, smaller
                   PYRAMID FIELD    tombs, a keep, a row of everything else
                   SKULL KEEP       a temple with two dungeons in it
                   ICE HALLS        a palace, then GLITTER CAVE, FROST HALL and LEAF HALL
   These rooms are on maps 100 to 104 and are added to whatever world you have, saved ones too. Edit them like any
   other. A deleted one comes back at the next start. They are put together in tools\packs_world.h,
   tools\packs_more.h and tools\scenes.h.
+  Eight of the packs came in four Game Boy greens. tools\paint.h colors them: a list of what each part of a sheet is
+  made of (leaves, wood, stone, water...) and four colors for each: outline, dark side, base, highlight. Every 8x8
+  piece keeps to 4 colors, see-through included. The packs that came in gray (the crypts, SHADE HALL) are as they were.
 
 GETTING AROUND
   Walk off the edge of a room and the screen slides to the next one. Doors close to a circle.
@@ -158,7 +161,7 @@ CREDITS
   The island: the 8-bit adventure pack, after its own sample map. The green places: RPG fantasy tilesets and the
   Game Boy outdoor assets. MOSSWOOD: 200+ GB Zelda-Style, Top-down Gameboy Asset Pack, RetroAdventure by Petricake
   Games, ForestTiles, Tileset and gameboys march 2k18. AGES COAST: Ages Past - Land & Sea.
-  BIT TOWN: Bit Tiles by Marceles (https://marceles.itch.io/), CC BY 4.0, recolored to this game's greens.
+  BIT TOWN: Bit Tiles by Marceles (https://marceles.itch.io/), CC BY 4.0, recolored for this game.
   CRYSTAL CAVERN and GIANT WOODS: Meus Tiles. The crypts: Unity Black White. SHADE HALL: GB Adventure Environment
   (demo).
   Font: Zelda DX.
