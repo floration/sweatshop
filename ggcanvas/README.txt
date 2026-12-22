@@ -133,7 +133,11 @@ WHAT IT SIMULATES
              days, faster with umber than with black. A lean layer over a fat one cracks.
   Brushes    The brush holds paint in its tip and belly and swaps it with the canvas, so it runs out, picks up wet color and
              gets dirty. Stiffness, hair, size, pressure and load all count. A light dry brush only hits the high threads.
-  Hairs      All nine brushes are made of up to 1600 separate hairs. Pressing brings more of them
+  Bristles   The Bristles slider sets how many hairs a brush has, from 8 to 3072. Few leave separate lines and hold less paint,
+             many are finer and lay an even coat. Stiffness sets how much they bend: soft hairs trail behind and reach into
+             the weave, stiff ones cut furrows and push wet paint away. Every brush keeps its own, and both sliders snap to
+             what is usual for it. The usual number grows with the size of the brush, a number you set stays.
+  Hairs      All nine brushes are made of separate hairs, usually up to 1600. Pressing brings more of them
              down and bends them, friction makes the tips trail behind, and they swing round when the stroke turns. As the
              paint runs out they gather into tufts and the stroke splits. The brush on screen shows those same hairs.
   Strokes    The head changes shape as it moves: a curve throws weight on its outer side, speed draws it narrow, and it is

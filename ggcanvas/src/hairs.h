@@ -28,29 +28,34 @@ struct Hairs {
     Pose pose; float lift(float thr, v2 u) const { return clampv(thr - pose.lean * u.x * .46f + fabsf(pose.lean) * .14f, 0.0f, .96f); }
     // the fine grid has room for more and thinner hairs
     static float more() { return g_Z > 3.5f ? 2.6f : g_Z > 1.2f ? 1.6f : 1.0f; }
-    static const int MAXN = 1664; struct H { v2 u, cu; float thr, r1, r2; v2 T, r; bool on; }; std::vector<H> h; int tool = -1; float R = 0, len_ = 0, wid = 1; v2 lag = {}, at = {}; float P = 0, ang = 0, walked = 0; int touching = 0; unsigned rs = 1;
+    static const int MAXN = 3072, USUAL = 1664; int asked = 0; float stiff = .5f; struct H { v2 u, cu; float thr, r1, r2; v2 T, r; bool on; }; std::vector<H> h; int tool = -1; float R = 0, len_ = 0, wid = 1; v2 lag = {}, at = {}; float P = 0, ang = 0, walked = 0; int touching = 0; unsigned rs = 1;
     float rnd() { rs = rs * 1664525u + 1013904223u; return ((rs >> 8) & 0xffff) / 65536.0f; }
     static bool has(int t) { return t <= T_STIPPLER; } float made = 0; // the grid these hairs were made for
-    void make(int t, float r) {
-        if (t == tool && fabsf(r - R) < .01f && made == g_Z) return; made = g_Z; tool = t; R = r; rs = 4242 + t * 77; const HairKind& K = HAIR[t]; const float asp = TOOL[t].aspect; bool flat = asp < 1; int n = (int)(clampv(flat ? K.per * R : K.per * R * R, K.lo, K.hi) * more()); n = tmin(n, MAXN); h.assign(n, H()); len_ = tmin(K.length * R, 230.0f);
+    // How many hairs a brush of this kind and size has when nobody asks for another number
+    static int natural(int t, float r) { const HairKind& K = HAIR[t]; return tmin((int)(clampv(TOOL[t].aspect < 1 ? K.per * r : K.per * r * r, K.lo, K.hi) * more()), USUAL); }
+    // want: number of hairs, 0 for the usual one. st: stiffness from 0 to 1, below 0 for the usual one.
+    void make(int t, float r, int want = 0, float st = -1) {
+        stiff = st < 0 ? TOOL[t].stiff : st; if (t == tool && fabsf(r - R) < .01f && made == g_Z && asked == want) return; made = g_Z; asked = want; tool = t; R = r; rs = 4242 + t * 77; const HairKind& K = HAIR[t]; const float asp = TOOL[t].aspect; bool flat = asp < 1; const int usual = natural(t, R), n = want ? clampv(want, 4, (int)MAXN) : usual; h.assign(n, H()); len_ = tmin(K.length * R, 230.0f);
         int nc = tmax(5, t == T_FAN ? 13 : (int)(n / (11 * more()))); std::vector<v2> c(nc); std::vector<float> ct(nc); auto spot = [&]() { if (flat) { v2 q = { rnd() * 2 - 1, rnd() * 2 - 1 }; if (t == T_FILBERT) q.y *= sqrtf(tmax(0.0f, 1 - q.x * q.x * .8f)); q.y *= asp; return q; } float a = rnd() * 6.2832f, m = sqrtf(rnd()); return v2{ cosf(a) * m, sinf(a) * m }; };
         for (int i = 0; i < nc; i++) { c[i] = spot(); if (t == T_FAN) c[i].x = (i + .5f + (rnd() - .5f) * .7f) / nc * 2 - 1; ct[i] = rnd(); }
         for (auto& q : h) {
             q.u = spot(); int b = 0; float bd = 1e9f; for (int i = 0; i < nc; i++) { v2 e = q.u - c[i]; if (flat) e.y *= .5f; float d = e.x * e.x + e.y * e.y; if (d < bd) { bd = d; b = i; } } q.cu = c[b]; q.r1 = rnd(); q.r2 = rnd(); float m = flat ? fabsf(q.u.x) : len(q.u);
             q.thr = K.rag * (.75f * ct[b] + .45f * q.r1) + K.dome * (flat ? m * m * m : powf(m, 1.6f)); if (t == T_FLAT || t == T_HAKE) q.thr += .10f * powf(m, 10.0f); if (t == T_ANGLED) q.thr += .60f * powf(tmax(0.0f, .5f + .5f * q.u.x), .8f) - .12f; if (rnd() < .025f && K.dome < .2f) { q.u = q.u * 1.12f; q.cu = q.u; q.thr *= .4f; }
         }
-        float area = flat ? 4 * R * R * asp : 3.14f * R * R; wid = clampv(.42f * sqrtf(area / n) + .25f / g_Z, .5f / g_Z, 3.0f);
+        float area = flat ? 4 * R * R * asp : 3.14f * R * R; 
+        // more hairs than usual have to be finer to fit; fewer are hardly any thicker, so they leave gaps
+        const float few = (float)usual / n; wid = clampv(.42f * sqrtf(area / usual) * (few > 1 ? powf(few, .15f) : sqrtf(few)) + .25f / g_Z, .5f / g_Z, 3.0f);
     }
     float ca = 1, sa = 0; void aim(float a) { ang = a; ca = cosf(a); sa = sinf(a); }
     static float wave(float x) { x *= .15915f; x -= floorf(x); return x < .5f ? 16 * x * (.5f - x) : -16 * (x - .5f) * (1 - x); }
-    v2 rest(const H& q, float dry) const { const HairKind& K = HAIR[tool]; float k = K.clump * (.15f + .85f * dry); v2 u = q.u + (q.cu - q.u) * k; float sp = (K.conv + K.splay * P) * R; if (tool == T_FAN) u.y += .1f - .3f * u.x * u.x;
+    v2 rest(const H& q, float dry) const { const HairKind& K = HAIR[tool]; float k = K.clump * (.15f + .85f * dry); v2 u = q.u + (q.cu - q.u) * k; float sp = (K.conv + K.splay * P * (1 + .2f * (TOOL[tool].stiff - stiff))) * R; if (tool == T_FAN) u.y += .1f - .3f * u.x * u.x;
         // the loaded side spreads, the light side closes up, and drag draws everything toward the middle
         u.x *= (1 - .34f * pose.gather) * (1 + .16f * pose.lean * (u.x > 0 ? 1 : -1)); u.y += pose.bow * (u.x * u.x - .3f); u = u * sp; v2 w = { ca * u.x - sa * u.y, sa * u.x + ca * u.y };
         // held low, the brush works with its side: the footprint stretches out along the lean
         float tl = len(pose.tilt); if (tl > .02f) { v2 d = pose.tilt * (1 / tl); w = w + d * ((w.x * d.x + w.y * d.y) * 1.1f * tl + R * .3f * tl * P); } return at + w; }
     // Moves the brush to c and lets the hairs follow. dry: 0 dripping, 1 empty. Returns how many hairs touch; out holds where.
     int step(v2 c, float a, float press, float travel, bool land, float dry, HairSeg* out) {
-        const float stiff = TOOL[tool].stiff; at = c; aim(a); P = press; walked += travel; if (land) { lag = {}; for (auto& q : h) q.on = false; } v2 sum = {}; int n = 0; touching = 0;
+        at = c; aim(a); P = press; walked += travel; if (land) { lag = {}; for (auto& q : h) q.on = false; } v2 sum = {}; int n = 0; touching = 0;
         for (auto& q : h) {
             v2 r = q.r = rest(q, dry); float th = lift(q.thr, q.u), d = (P - th) / (1 - th); if (d <= 0) { q.T = r + (q.T - r) * .5f; q.on = false; continue; }
             float b = len_ * tmin(.8f, .72f * sqrtf(d) * (1.25f - stiff)) * (.82f + .36f * q.r2); if (!q.on) { v2 o = r - at; float l = len(o); q.T = r + lag * (.8f + .4f * q.r2) + (l > .1f ? o * (b * .12f / l) : v2{}); q.on = true; }

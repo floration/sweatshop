@@ -39,7 +39,7 @@ struct Renderer {
     HMODULE dll; VkInstance inst; VkPhysicalDevice pd; VkDevice dev; VkQueue q; u32 qf; VkSurfaceKHR surf; VkPhysicalDeviceProperties props; VkPhysicalDeviceMemoryProperties mp; HWND hwnd; VkDeviceSize vram = 0, piece = 1ull << 30;
     VkSwapchainKHR sc = 0; VkFormat scFmt; VkColorSpaceKHR scCs; VkExtent2D scExt = {}; std::vector<VkImage> scImg; std::vector<VkSemaphore> semDone; bool dirty = true;
     VkCommandPool pool[FIF]; VkCommandBuffer cb[FIF]; VkFence fence[FIF]; VkSemaphore semAcq[FIF]; int fr = 0;
-    Buf ubo[FIF], tileB[FIF] = {}, uiB[FIF], statR[FIF] = {}, hairB[FIF], hairMap = {}, stat = {}, stage = {}, tableB[FIF] = {}; static const int HSTEPS = 512, HMAX = 1664, MIPS = 3; Img canvas = {}, brush = {}, surfI = {}, hgt = {}, surfM = {}, hgtM = {}, font = {}, scr = {}, extra = {}, tech = {}, scratch = {}; bool extraOn = false; // surfM, hgtM: the picture at a quarter of the size, always there
+    Buf ubo[FIF], tileB[FIF] = {}, uiB[FIF], statR[FIF] = {}, hairB[FIF], hairMap = {}, stat = {}, stage = {}, tableB[FIF] = {}; static const int HSTEPS = 512, HMAX = 3072, MIPS = 3; Img canvas = {}, brush = {}, surfI = {}, hgt = {}, surfM = {}, hgtM = {}, font = {}, scr = {}, extra = {}, tech = {}, scratch = {}; bool extraOn = false; // surfM, hgtM: the picture at a quarter of the size, always there
     // tech: 0 there is no technique image, 1 it only keeps older coats for the sandpaper, 2 the special tools are in play
     int techOn = 0; int moreLayers() const { return extraOn ? xLayers : 0; }
     static const VkImageUsageFlags IU = VK_IMAGE_USAGE_STORAGE_BIT | VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;

@@ -48,8 +48,12 @@ struct App {
     // Who holds the brush. 0: a script, even pressure. 1: a mouse, which has no pressure of its own, so the arm supplies it:
     // it settles down, eases off when quick and lifts away at the end. 2: a pen, which brings its own pressure.
     int hand = 0;
+    // The make of each brush: how many bristles (0: the usual number for its kind and size) and how stiff they are, 0 to 1
+    int bristles[NTOOL] = {}; float stiff[NTOOL];
+    // Paint is held between the hairs, so a sparse head holds less of it and a dense one more
+    float belly() { const float b = TOOL[tool].belly; return !Hairs::has(tool) || !bristles[tool] ? b : b * clampv(powf((float)bristles[tool] / Hairs::natural(tool, radius()), .4f), .35f, 1.4f); }
     // 0: dripping full, 1: nothing on the hairs
-    float dryness() { float tot = 0; for (float q : brushSum) tot += q; const Tool& T = TOOL[tool]; float area = 3.14159f * radius() * radius() * (T.aspect < 1 ? T.aspect * 1.8f : 1.2f); return clampv(1 - tot / (area * (T.tip + T.belly) * .55f + 1), 0.0f, 1.0f); }
+    float dryness() { float tot = 0; for (float q : brushSum) tot += q; const Tool& T = TOOL[tool]; float area = 3.14159f * radius() * radius() * (T.aspect < 1 ? T.aspect * 1.8f : 1.2f); return clampv(1 - tot / (area * (T.tip + belly()) * .55f + 1), 0.0f, 1.0f); }
     bool testing = false;
 
     int regionAt(v2 c) { if (c.x >= 0 && c.y >= 0 && c.x < SHAPEW[shapeId] && c.y < SHAPEH[shapeId]) return 0; if (c.x >= PALX && c.y >= PALY && c.x < PALX + PALW && c.y < PALY + PALH) return 1; return -1; }
@@ -155,7 +159,7 @@ struct App {
     }
 
     void start() {
-        tilesReset(); for (int i = 0; i < NTOOL; i++) size[i] = clampv((float)TOOL[i].mm, mmMin(), mmMax()); memset(parts, 0, sizeof parts); parts[10] = 1; setLamp(0); memcpy(g_WD65, g_W, sizeof g_W);
+        tilesReset(); for (int i = 0; i < NTOOL; i++) stiff[i] = TOOL[i].stiff; for (int i = 0; i < NTOOL; i++) size[i] = clampv((float)TOOL[i].mm, mmMin(), mmMax()); memset(parts, 0, sizeof parts); parts[10] = 1; setLamp(0); memcpy(g_WD65, g_W, sizeof g_W);
         opt[T_PENCIL] = opt[T_PASTE] = 1; if (vk.roomy()) vk.addTech(1); fillStatic(); for (int i = 0; i < 2; i++) vk.waitFrame(); newCanvas(0, 0); Op o = {}; o.k = Op::INIT; o.s.region = 1; ops.push_back(o); reload(true);
     }
     void setType(int n) { type = n; thin = TYPE[n].thin; med = 0; reload(true); }
@@ -182,7 +186,9 @@ struct App {
         float gr[4] = { (float)BRUSH, (float)TC, (float)vk.canvas.w, (float)vk.canvas.h }; memcpy(G.grid, gr, 16); use |= dipping() | (vk.techOn ? USE_TECH : 0); G.use[0] = use; G.use[1] = TX; G.use[2] = vk.surfM.mips > 1; G.use[3] = vk.CX;
         float ta = tilt * 3.14159265f / 180; auto tidy = [](float v) { return fabsf(v) < 1e-5f ? 0.0f : v; }; float tl[4] = { tidy(sinf(ta) * cosf(tiltDir * 3.14159265f / 180)), tidy(sinf(ta) * sinf(tiltDir * 3.14159265f / 180)), cosf(ta), LAMPUV[lamp] }; memcpy(G.tl, tl, 16); G.ex[0] = support == BATH ? 1.0f : 0.0f; G.sim[0] = sinf(ta); G.sim[1] = cosf(ta); G.sim[2] = (float)studio; G.sim[3] = (float)(frameNo & 0xffff);
         float P[NPIG], F0[4], F1[4]; recipe(P, F0, F1); memcpy(G.loadP, P, sizeof G.loadP); memcpy(G.loadF0, F0, 16); memcpy(G.loadF1, F1, 16);
-        const Tool& T = TOOL[tool]; float b0[4] = { radius() * g_Z, T.aspect, T.stiff, T.hair }, b1[4] = { T.contrast, T.tip, T.belly, T.film }, b2[4] = { load, T.scoop, T.mix, TYPE[type].turps ? 1.0f : 0.0f }; memcpy(G.br0, b0, 16); memcpy(G.br1, b1, 16); memcpy(G.br2, b2, 16);
+        // bristles stiffer than usual also cut deeper furrows and push more wet paint off, softer ones glide over it
+        const Tool& T = TOOL[tool]; const float ds = stiff[tool] - T.stiff, furrow = ds == 0 ? T.contrast : clampv(T.contrast + .6f * ds, .05f, 1.0f), scoop = ds == 0 ? T.scoop : clampv(T.scoop + .35f * ds, .1f, 1.0f);
+        float b0[4] = { radius() * g_Z, T.aspect, stiff[tool], T.hair }, b1[4] = { furrow, T.tip, belly(), T.film }, b2[4] = { load, scoop, T.mix, TYPE[type].turps ? 1.0f : 0.0f }; memcpy(G.br0, b0, 16); memcpy(G.br1, b1, 16); memcpy(G.br2, b2, 16);
         float a = lightAng * 3.14159265f / 180, e = lightHt * 3.14159265f / 180; G.light[0] = cosf(a) * cosf(e); G.light[1] = sinf(a) * cosf(e); G.light[2] = sinf(e); G.light[3] = lamp == BLACKLIGHT ? .12f : 1.0f; G.scr[2] = dampView ? 1.0f : 0.0f;
     }
 
@@ -343,7 +349,7 @@ struct App {
     int without = 0; // timing test only: 1 leaves out the flow, 2 the drying, 4 the colors
     void tileGroup(VkCommandBuffer c, VkPipeline p, int off, int n, Push u, int y, int z) { if (!n || (without && ((p == vk.pFlow && (without & 1)) || (p == vk.pDry && (without & 2)) || (p == vk.pResolve && (without & 4))))) return; u.i[0] = off; vk.bind(c, p); vk.push(c, u); vkCmdDispatch(c, n, y, z); }
     // big brushes on fine grids cover many cells a step, so fewer of their steps fit in a frame
-    int mostSteps() { const float wide = tmax(1.0f, 2 * radius() * g_Z); return testing ? Renderer::HSTEPS : clampv((int)(5e7f / (wide * wide)), 16, 220); }
+    int mostSteps() { const float wide = tmax(1.0f, 2 * radius() * g_Z); const int hairy = Hairs::has(tool) ? tmax(bristles[tool], (int)Hairs::USUAL) : (int)Hairs::USUAL; return testing ? Renderer::HSTEPS : clampv((int)(5e7f / (wide * wide)), 16, 220 * Hairs::USUAL / hairy); }
     // Runs up to n of the waiting ops
     int runOps(VkCommandBuffer c, size_t n) {
         size_t k = 0; int steps = 0; const float dry = dryness(); const int most = mostSteps();
@@ -360,7 +366,7 @@ struct App {
             if (o.k == Op::STEP) {
                 Step& s = o.s; float r = R + 2; bool hairy = Hairs::has(s.tool); if (hairy) r = tmin(R * 1.35f + 10, BRUSH / 2 / g_Z - 1);
                 if (hairy) {
-                    hairs.make(s.tool, R); hairs.pose = s.pose; int base = steps * Renderer::HMAX, n = hairs.step({ s.x, s.y }, s.ang, s.P, s.travel, s.land, dry, (HairSeg*)vk.hairB[vk.fr].p + base); if (!n) { steps++; continue; }
+                    hairs.make(s.tool, R, bristles[s.tool], stiff[s.tool]); hairs.pose = s.pose; int base = steps * Renderer::HMAX, n = hairs.step({ s.x, s.y }, s.ang, s.P, s.travel, s.land, dry, (HairSeg*)vk.hairB[vk.fr].p + base); if (!n) { steps++; continue; }
                     if (++stamp > 65535) { stamp = 1; Renderer::sync(c); vkCmdFillBuffer(c, vk.hairMap.b, 0, VK_WHOLE_SIZE, 0); Renderer::sync(c); } Push q = {}; q.i[0] = base; q.i[1] = n; q.i[2] = stamp; vk.bind(c, vk.pHair); vk.push(c, q); vkCmdDispatch(c, (n + 31) / 32, 1, 1); Renderer::syncCS(c); u.j[3] = stamp;
                 }
                 // from here on in cells
