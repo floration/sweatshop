@@ -35,7 +35,7 @@ ITEMS
                  hole or water. Planks and rafts are pulled in while you float and only come back once you're
                  on the ground. CLOUD TIME is in the editor's SETTINGS.
     WATER WINGS  always on. With them you swim. Without them (or a raft or cloud) you drown: you come back on
-                 the last land you stood on and lose half a heart, the same as falling in a hole.
+                 the last land you stood on and lose half a heart. Falling in a hole costs a quarter.
     HOP SHOES    press. Jumps 1.5 tiles the way you hold (or face), over holes and water and up or down
                  ledges one tile high. Nothing can hit you in the air. From up to half a tile away it also
                  clears anything solid that is one tile thick: rocks, signs, bushes. Not people.

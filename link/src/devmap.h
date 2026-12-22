@@ -81,7 +81,7 @@ static void cloudRoom(DevRoom& d) {
     d.pit(17, 1, 1, 4);                              // a plank would do here, but not from the cloud
 }
 static void wingsRoom(DevRoom& d) {
-    d.sign(2, 4, "WATER WINGS. Wear them and you can swim. Without them you drown: you come back where you left the land, and it hurts like falling in a hole.");
+    d.sign(2, 4, "WATER WINGS. Wear them and you can swim. Without them you drown: you come back where you left the land, and it hurts twice as much as falling in a hole.");
     d.pond(4, 2, 6, 3); d.pond(12, 1, 6, 4); d.ruby(6, 3); d.ruby(7, 3); d.ruby(15, 2);
 }
 // The big one: 40 x 22 tiles, two and a half screens by almost three. A bit of everything, so new tiles go in here too

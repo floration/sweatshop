@@ -325,7 +325,7 @@ static void gameTick() {
         if (G.t >= n * 2) { G.mode = M_PLAY; p.lastIn = -1; } break; }
     case M_FALL: if (!G.raft.on && G.raft.t > 0) G.raft.t--;
         if (G.drown && G.t <= 9) { auto wet = [&](int dx, int dy) { return colAt(G.R, p.x + dx, p.y - 3 + dy) == C_WATER; }; p.x += (wet(9, 0) && !wet(-9, 0)) - (wet(-9, 0) && !wet(9, 0)); p.y += (wet(0, 9) && !wet(0, -9)) - (wet(0, -9) && !wet(0, 9)); }   // clear of the shore
-        if (G.t > 40) { G.mode = M_PLAY; toSafe(); p.hp -= 2; p.inv = (int)P.set.iframes; p.lastIn = -1; p.ax = p.ay = p.vx = p.vy = p.z = 0; p.swing = p.dash = p.charge = p.kb = p.bonk = p.ledge = p.hop = p.air = p.anim = 0; p.bounce = p.moving = false; } break;
+        if (G.t > 40) { G.mode = M_PLAY; toSafe(); p.hp -= G.drown ? 2 : 1; /* quarter hearts */ p.inv = (int)P.set.iframes; p.lastIn = -1; p.ax = p.ay = p.vx = p.vy = p.z = 0; p.swing = p.dash = p.charge = p.kb = p.bonk = p.ledge = p.hop = p.air = p.anim = 0; p.bounce = p.moving = false; } break;
     case M_DEAD: if (G.t > 150) { int ruby = p.ruby; newGame(); G.p.ruby = ruby; } break;
     }
 }
