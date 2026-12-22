@@ -1,0 +1,23 @@
+#version 460
+#extension GL_GOOGLE_include_directive : require
+#include "common.glsl"
+// Flood-fills colored light through the voxel window, in place. Every cell takes the brightest neighbor minus a step,
+// which has one stable answer, so racing reads and writes are harmless and removed lamps fade out by themselves.
+layout(local_size_x = 8, local_size_y = 4, local_size_z = 8) in;
+layout(set = 0, binding = 5, rgba8) uniform image3D img;
+layout(push_constant) uniform P { ivec4 org; ivec4 size; } pc;
+const float STEP = 17.0 / 255.0;
+vec4 rd(ivec3 c) { if (c.x < 0 || c.z < 0 || c.x > 255 || c.z > 255 || c.y < int(u.win.x) || c.y >= int(u.win.y)) return vec4(0); return imageLoad(img, ivec3(c.x, c.y & 255, c.z)); }
+void main() {
+    ivec3 g = ivec3(gl_GlobalInvocationID); if (any(greaterThanEqual(g, pc.size.xyz))) return;
+    ivec3 c = pc.org.xyz + g; if (c.x < 0 || c.z < 0 || c.x > 255 || c.z > 255 || c.y < int(u.win.x) || c.y >= int(u.win.y)) return;
+    ivec3 w = ivec3(c.x, c.y & 255, c.z); uint b = texelFetch(vol, w, 0).r; uvec4 inf = u.info[b];
+    vec3 e = vec3(float(inf.z >> 16 & 255u), float(inf.z >> 8 & 255u), float(inf.z & 255u)) / 255.0;
+    vec4 v = vec4(0);
+    if (b < 2u || (inf.y & F_OPAQUE) == 0u) {
+        vec4 m = max(max(max(rd(c + ivec3(1, 0, 0)), rd(c - ivec3(1, 0, 0))), max(rd(c + ivec3(0, 1, 0)), rd(c - ivec3(0, 1, 0)))), max(rd(c + ivec3(0, 0, 1)), rd(c - ivec3(0, 0, 1))));
+        float st = (inf.y & F_LIQ) != 0u ? STEP * 2.0 : STEP; float k = max(m.r, max(m.g, m.b)); float nk = max(k - st, 0.0); v.rgb = k > 0.0 ? m.rgb * (nk / k) : vec3(0); v.a = max(m.a - st, 0.0);
+        if (b == 1u) v.a = 1.0;
+    }
+    v.rgb = max(v.rgb, e); imageStore(img, w, v);
+}

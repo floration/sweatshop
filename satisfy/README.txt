@@ -1,0 +1,100 @@
+SATISFY
+=======
+
+Dig a hole. The world is 256 x 256 blocks and 8192 deep, and something is
+waiting at the bottom.
+
+Run satisfy_prebuilt.exe. Windows 10 or 11 and a graphics card with Vulkan 1.3
+drivers. Nothing to install. The world saves to satisfy.sav next to the exe,
+every 90 seconds and when you quit. There is one save.
+
+
+CONTROLS
+
+  W A S D         Move
+  Space           Jump, swim up, climb
+  Shift           Run
+  Ctrl            Sneak, sink, climb down
+  Left mouse      Dig, hit, shoot
+  Right mouse     Place, eat, drink, plant (hold to eat)
+  1 to 0, wheel   Hotbar
+  E               Use: chests, machines, beds, altars
+  Tab             Bag and crafting
+  F               3x3 digging (needs a Silver Pick)
+  Q               Grapple
+  H               Drink a healing flask
+  C               Call the nearest elevator
+  R, F            On an elevator: ride up, ride down (again to stop)
+  X               On an elevator: pack it up
+  Esc             Pause and settings
+  F11             Full screen
+  F12             Save a screenshot
+
+In the bag: Shift-click moves a stack, right-click splits it, clicking outside
+the window drops it.
+
+
+GETTING STARTED
+
+The line in the top left always says what to do next. In short: break a tree,
+craft planks and a workbench, make a pick, dig down to stone, find coal and
+copper, build a furnace and an anvil. Your best pick is used for digging even
+when you hold something else.
+
+
+THE HOLE
+
+  0      The Overburden    copper       OLD MOLE
+  400    The Rot Gardens   iron         SPOREMOTHER
+  1000   The Frostvein     silver       RIME WORM
+  1800   The Bone Beds     gold         THE FOSSIL KING
+  2800   The Geode         cobalt       PRISM WARDEN
+  4000   The Furnace       ember        CINDER WYRM
+  5400   The Works         voidsteel    THE FOREMAN
+  6800   The Gullet        heartstone   THE HUNGER
+
+Each layer ends in a sealed floor with an arena and an altar. The gold marker
+points to it when you are close. Wake the boss, kill it, and the seal breaks.
+Every boss drops a weapon or bombs and a relic with a permanent effect.
+If you die you keep everything and wake up at your bed.
+
+
+MACHINES
+
+  Auto-Drill      Mk1, 2 and 3 bore 3x3, 5x5 and 7x7 shafts and keep the ore.
+  Conveyor        Moves things the way you face when you place it. Look
+                  steeply up or down to place a vertical lift. A belt leading
+                  away from a chest empties it.
+  Auto-Smelter    1 ore makes 1 bar with no coal (a furnace needs 2 or 3).
+  Assembler       Crafts one recipe over and over.
+  Auto-Farmer     Harvests and replants crops around it.
+  Turret          Shoots monsters.
+  Power           Coal generators, solar panels, and geothermal taps below
+                  4000. Pylons power machines within 8 blocks and link to
+                  each other up to 40 apart.
+  Elevator        Place it in a 3x3 shaft. It goes as far as the shaft does.
+
+
+FARMING
+
+Till dirt with a hoe and plant seeds, potatoes or glowcaps. Wheat and potatoes
+need open sky or a lamp or torch nearby. Glowcaps grow in the dark.
+
+
+NIGHT
+
+Monsters come out on the surface at night. They do not spawn near torches or
+lamps, up there or down here.
+
+
+BUILDING
+
+Run build.bat. It finds Visual Studio (or its Build Tools) or g++, builds
+satisfy.exe and copies it to satisfy_prebuilt.exe. If the Vulkan SDK is
+installed the shaders are recompiled, otherwise the ones in src\spv are used.
+
+satisfy.exe --test plays through the rules in hidden windows and writes a log
+and screenshots to a test_results folder, which has to exist.
+
+C++17, Win32 and Vulkan, no libraries. All art, sound and the Shovelhead font
+are made in code.

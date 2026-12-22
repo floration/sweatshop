@@ -1,0 +1,8 @@
+*.log
+*.sav
+*.sav.tmp
+*.cfg
+satisfy.exe
+satisfy_*.png
+obj/
+test_results/
