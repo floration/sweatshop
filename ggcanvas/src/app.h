@@ -424,6 +424,7 @@ struct App {
     // ---- files -----------------------------------------------------------------------------------------------------
     // The canvas as a picture, one pixel for each cell, or for squares of shrink x shrink cells. It is drawn in strips, with the
     // chunks of each brought to the card in turn. Pictures wider than 16384 pixels are more than most programs open: they come out at half size.
+    // A name that ends in .jpg gives a JPEG, any other a PNG.
     bool exportPng(const char* path, int shrink = 1) { try { return drawPng(path, shrink); } catch (const std::bad_alloc&) { LOG("       out of memory while exporting"); return false; } }
     bool drawPng(const char* path, int shrink) {
         const int C = Renderer::CH, w = SHAPEW.cells(shapeId, g_B), h = SHAPEH.cells(shapeId, g_B), rows = vk.roomFor() > (size_t)vk.CX * 6 ? 4 : 1, S = rows * C; if (w > 16384) shrink = tmax(shrink, 2); const int ow = w / shrink, oh = h / shrink; std::vector<u8> rgb((size_t)ow * oh * 3), px;
@@ -435,7 +436,7 @@ struct App {
             vk.now([&](VkCommandBuffer c) { Push u = {}; if (n) { vk.bind(c, vk.pResolve); vk.push(c, u); vkCmdDispatch(c, n, TC / 8, TC / 8); } Renderer::sync(c); vk.draw(c, m, {}, true, 0, y0); }); vk.layerIO(m, 0, px, false, 4);
             parFor(tmin(S, h - y0) / shrink, [&](int y) { if (y0 / shrink + y >= oh) return; u8* o = &rgb[((size_t)(y0 / shrink + y) * ow) * 3]; for (int x = 0; x < ow; x++) for (int k = 0; k < 3; k++) { int t = 0; for (int j = 0; j < shrink; j++) for (int i = 0; i < shrink; i++) t += px[((size_t)(y * shrink + j) * w + x * shrink + i) * 4 + k]; o[x * 3 + k] = (u8)((t + shrink * shrink / 2) / (shrink * shrink)); } });
         }
-        vk.freeImg(m); return writePng(path, rgb.data(), ow, oh);
+        vk.freeImg(m); return writePic(path, rgb.data(), ow, oh);
     }
     struct Head { char tag[8]; int ver, w, h, layers, support, shape, type; float tilt; double studio; };
     // When the computer runs out of memory halfway, saving leaves the old file as it was, and opening the painting on the easel

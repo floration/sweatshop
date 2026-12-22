@@ -3,6 +3,12 @@ rem Builds ggcanvas.exe with whatever C++ compiler this PC has. Visual Studio (o
 rem If the Vulkan SDK's glslc is installed, the shaders are recompiled into src\spv first; otherwise the committed ones are used.
 setlocal
 cd /d "%~dp0"
+rem With the self-test on, everything runs at the lowest priority on 10 threads at most, so the PC stays usable meanwhile
+if exist obj\autotest if not defined GG_EASY (
+  set GG_EASY=1
+  start "" /b /wait /low /affinity 3FF cmd /c .\build.bat
+  goto :eof
+)
 rem Khronos' Vulkan headers are vendored in vkheaders\ (the first build copies them from a sibling project when missing)
 if not exist vkheaders\vulkan\vulkan_core.h if exist ..\murk\vkheaders xcopy /e /i /q /y ..\murk\vkheaders vkheaders >nul
 if not exist vkheaders\vulkan\vulkan_core.h (echo BUILD FAILED: vkheaders missing & exit /b 1)

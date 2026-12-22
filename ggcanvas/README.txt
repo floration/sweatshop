@@ -50,6 +50,7 @@ CONTROLS
   There is no undo, like in real life. Wipe wet paint with the Rag, scrape it off, or let it dry and paint over it. Save often.
   Ctrl+S / Ctrl+O        save, open. Saving also writes a PNG. A painting keeps its wetness.
                          A picture over 16384 pixels wide is written at half size, as most programs open nothing larger.
+  Ctrl+E                 export just the picture, as a PNG (exact) or a JPG (smaller file). Pick the type in the dialog.
   Right-drag             lay the ruler (on the canvas). Strokes that start near its edge follow it. The Ruler box puts it away.
   Ctrl+N                 new canvas: 8 surfaces and the marbling bath, six sizes, three shapes
   Ctrl + / Ctrl -        interface size
@@ -154,6 +155,7 @@ BUILDING
   If obj\autotest exists, the build also runs the self-test in a hidden window: it paints known things and measures them
   (paint conserved, drying times, mixing, beading, dry brush and so on). Pictures and a log land in test_results\.
 
+  Then the whole build runs at the lowest priority on at most 10 processor threads, so the PC stays usable.
   Groups run side by side only while the computer has memory to spare. "only 29" paints paintings\techniques.png and
   paintings\marbled_paper.png.
   "only 8 9" in that file runs just those groups; hundreds stand for other resolutions (616 is group 16 at 0.01 mm). The word demo paints the mountain landscape in src\demo.h instead: a few

@@ -112,7 +112,47 @@ static bool writePng(const char* path, const u8* rgb, int w, int h) {
     chunk("IHDR", ih, 13); chunk("IDAT", z.data(), z.size()); chunk("IEND", 0, 0); bool ok = !ferror(f); return fclose(f) == 0 && ok;
 }
 
-// Byte-oriented LZ: [literal count][literals][match length][distance], counts as 7-bit varints. A match length of 0 ends it.
+// Baseline JPEG with full color resolution: thin strokes of strong color would smear otherwise. Every row of blocks starts afresh
+// after a restart marker, so rows can be packed on several cores.
+static bool writeJpg(const char* path, const u8* rgb, int w, int h, int quality = 95) {
+    if (w < 1 || h < 1 || w > 65535 || h > 65535) return false;
+    static const u8 ZZ[64] = { 0, 1, 8, 16, 9, 2, 3, 10, 17, 24, 32, 25, 18, 11, 4, 5, 12, 19, 26, 33, 40, 48, 41, 34, 27, 20, 13, 6, 7, 14, 21, 28, 35, 42, 49, 56, 57, 50, 43, 36, 29, 22, 15, 23, 30, 37, 44, 51, 58, 59, 52, 45, 38, 31, 39, 46, 53, 60, 61, 54, 47, 55, 62, 63 };
+    // how coarsely each frequency is stored, for brightness and for color, in rows
+    static const u8 QT[2][64] = { { 16, 11, 10, 16, 24, 40, 51, 61, 12, 12, 14, 19, 26, 58, 60, 55, 14, 13, 16, 24, 40, 57, 69, 56, 14, 17, 22, 29, 51, 87, 80, 62, 18, 22, 37, 56, 68, 109, 103, 77, 24, 35, 55, 64, 81, 104, 113, 92, 49, 64, 78, 87, 103, 121, 120, 101, 72, 92, 95, 98, 112, 100, 103, 99 },
+        { 17, 18, 24, 47, 99, 99, 99, 99, 18, 21, 26, 66, 99, 99, 99, 99, 24, 26, 56, 99, 99, 99, 99, 99, 47, 66, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99 } };
+    int Q[2][64]; const int sc = quality < 50 ? 5000 / tmax(quality, 1) : 200 - 2 * tmin(quality, 100); for (int c = 0; c < 2; c++) for (int i = 0; i < 64; i++) Q[c][i] = clampv((QT[c][i] * sc + 50) / 100, 1, 255);
+    // the Huffman tables of the standard: how many codes of each length, and the symbols in order. Symbols missing from the long
+    // lists follow in rising order.
+    static const u8 NUM[4][16] = { { 0, 1, 5, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0 }, { 0, 3, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0 }, { 0, 2, 1, 3, 3, 2, 4, 3, 5, 5, 4, 4, 0, 0, 1, 0x7d }, { 0, 2, 1, 2, 4, 4, 3, 4, 7, 5, 4, 4, 0, 1, 2, 0x77 } };
+    std::vector<u8> sym[4]; for (int i = 0; i < 12; i++) { sym[0].push_back((u8)i); sym[1].push_back((u8)i); }
+    sym[2] = { 0x01, 0x02, 0x03, 0x00, 0x04, 0x11, 0x05, 0x12, 0x21, 0x31, 0x41, 0x06, 0x13, 0x51, 0x61, 0x07, 0x22, 0x71, 0x14, 0x32, 0x81, 0x91, 0xa1, 0x08, 0x23, 0x42, 0xb1, 0xc1, 0x15, 0x52, 0xd1, 0xf0, 0x24, 0x33, 0x62, 0x72, 0x82 };
+    sym[3] = { 0x00, 0x01, 0x02, 0x03, 0x11, 0x04, 0x05, 0x21, 0x31, 0x06, 0x12, 0x41, 0x51, 0x07, 0x61, 0x71, 0x13, 0x22, 0x32, 0x81, 0x08, 0x14, 0x42, 0x91, 0xa1, 0xb1, 0xc1, 0x09, 0x23, 0x33, 0x52, 0xf0, 0x15, 0x62, 0x72, 0xd1, 0x0a, 0x16, 0x24, 0x34, 0xe1, 0x25, 0xf1 };
+    for (int t = 2; t < 4; t++) for (int r = 0; r < 16; r++) for (int s = 1; s <= 10; s++) { const u8 v = (u8)(r << 4 | s); if (std::find(sym[t].begin(), sym[t].end(), v) == sym[t].end()) sym[t].push_back(v); }
+    u16 code[4][256] = {}; u8 clen[4][256] = {}; for (int t = 0; t < 4; t++) { u32 c = 0; size_t k = 0; for (int l = 0; l < 16; l++, c <<= 1) for (int i = 0; i < NUM[t][l]; i++) { code[t][sym[t][k]] = (u16)c++; clen[t][sym[t][k++]] = (u8)(l + 1); } }
+    float cs[8][8]; for (int u = 0; u < 8; u++) for (int x = 0; x < 8; x++) cs[u][x] = (u ? .5f : .35355339f) * cosf((2 * x + 1) * u * 3.14159265f / 16);
+    const int bw = (w + 7) / 8, bh = (h + 7) / 8; std::vector<std::vector<u8>> rows(bh); parFor(bh, [&](int by) {
+        std::vector<u8>& o = rows[by]; u64 acc = 0; int nb = 0, dc[3] = {}; auto put = [&](u32 v, int n) { acc = acc << n | v; nb += n; while (nb >= 8) { const u8 b = (u8)(acc >> (nb - 8)); o.push_back(b); if (b == 255) o.push_back(0); nb -= 8; } };
+        auto number = [&](int t, int run, int v) { int a = abs(v), n = 0; while (a >> n) n++; const int s = run << 4 | n; put(code[t][s], clen[t][s]); if (n) put((u32)(v < 0 ? v + (1 << n) - 1 : v), n); };
+        for (int bx = 0; bx < bw; bx++) {
+            float px[3][64]; for (int y = 0; y < 8; y++) for (int x = 0; x < 8; x++) { const u8* p = rgb + ((size_t)tmin(by * 8 + y, h - 1) * w + tmin(bx * 8 + x, w - 1)) * 3; const float r = p[0], g = p[1], b = p[2]; const int i = y * 8 + x; px[0][i] = .299f * r + .587f * g + .114f * b - 128; px[1][i] = -.168736f * r - .331264f * g + .5f * b; px[2][i] = .5f * r - .418688f * g - .081312f * b; }
+            for (int c = 0; c < 3; c++) {
+                const int q = c > 0; float t[64]; int z[64]; for (int y = 0; y < 8; y++) for (int u = 0; u < 8; u++) { float s = 0; for (int x = 0; x < 8; x++) s += cs[u][x] * px[c][y * 8 + x]; t[y * 8 + u] = s; }
+                for (int v = 0; v < 8; v++) for (int u = 0; u < 8; u++) { float s = 0; for (int y = 0; y < 8; y++) s += cs[v][y] * t[y * 8 + u]; z[v * 8 + u] = clampv((int)lroundf(s / Q[q][v * 8 + u]), -1023, 1023); }
+                number(q, 0, z[0] - dc[c]); dc[c] = z[0]; int run = 0; for (int i = 1; i < 64; i++) { const int v = z[ZZ[i]]; if (!v) { run++; continue; } for (; run > 15; run -= 16) put(code[2 + q][0xf0], clen[2 + q][0xf0]); number(2 + q, run, v); run = 0; } if (run) put(code[2 + q][0], clen[2 + q][0]);
+            }
+        }
+        if (nb) put((1u << (8 - nb)) - 1, 8 - nb); });
+    std::vector<u8> H = { 0xff, 0xd8, 0xff, 0xe0, 0, 16, 'J', 'F', 'I', 'F', 0, 1, 1, 0, 0, 1, 0, 1, 0, 0 }; auto add = [&](std::initializer_list<int> v) { for (int x : v) H.push_back((u8)x); };
+    for (int t = 0; t < 2; t++) { add({ 0xff, 0xdb, 0, 67, t }); for (int i = 0; i < 64; i++) H.push_back((u8)Q[t][ZZ[i]]); } add({ 0xff, 0xc0, 0, 17, 8, h >> 8, h, w >> 8, w, 3, 1, 0x11, 0, 2, 0x11, 1, 3, 0x11, 1 });
+    for (int t = 0; t < 4; t++) { const int n = 19 + (int)sym[t].size(); add({ 0xff, 0xc4, n >> 8, n, (t >> 1) << 4 | (t & 1) }); H.insert(H.end(), NUM[t], NUM[t] + 16); H.insert(H.end(), sym[t].begin(), sym[t].end()); } add({ 0xff, 0xdd, 0, 4, bw >> 8, bw, 0xff, 0xda, 0, 12, 3, 1, 0, 2, 0x11, 3, 0x11, 0, 63, 0 });
+    FILE* f = fopen(path, "wb"); if (!f) return false; fwrite(H.data(), 1, H.size(), f); for (int y = 0; y < bh; y++) { fwrite(rows[y].data(), 1, rows[y].size(), f); const u8 m[2] = { 0xff, (u8)(y + 1 < bh ? 0xd0 + (y & 7) : 0xd9) }; fwrite(m, 1, 2, f); } const bool ok = !ferror(f); return fclose(f) == 0 && ok;
+}
+static bool hasExt(const char* path, const char* e) { const size_t n = strlen(path), m = strlen(e); return n > m && !_stricmp(path + n - m, e); }
+static bool isJpg(const char* path) { return hasExt(path, ".jpg") || hasExt(path, ".jpeg"); }
+// JPEG or PNG, whichever the name asks for
+static bool writePic(const char* path, const u8* rgb, int w, int h) { return isJpg(path) ? writeJpg(path, rgb, w, h) : writePng(path, rgb, w, h); }
+
+// Byte-oriented LZ:[literal count][literals][match length][distance], counts as 7-bit varints. A match length of 0 ends it.
 static void putVar(std::vector<u8>& o, u32 v) { while (v > 127) { o.push_back((u8)(v | 128)); v >>= 7; } o.push_back((u8)v); }
 static std::vector<u8> pack(const u8* d, size_t n) {
     std::vector<u8> o; std::vector<int> head(1 << 16, -1); size_t i = 0, lit = 0;

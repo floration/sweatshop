@@ -10,6 +10,13 @@ static void saveIt() {
     OPENFILENAMEA o = { sizeof o }; o.hwndOwner = g_w; o.lpstrFilter = "ggcanvas painting\0*.ggcanvas\0"; o.lpstrFile = nm; o.nMaxFile = MAX_PATH; o.lpstrInitialDir = dir; o.lpstrDefExt = "ggcanvas"; o.Flags = OFN_OVERWRITEPROMPT | OFN_NOCHANGEDIR | OFN_PATHMUSTEXIST; if (!GetSaveFileNameA(&o)) return;
     bool ok = A->save(nm); std::string p = nm; size_t d = p.find_last_of('.'), sl = p.find_last_of('\\'); if (d != std::string::npos && (sl == std::string::npos || d > sl)) p.resize(d); ok = A->exportPng((p + ".png").c_str()) && ok; U->say(ok ? "Saved the painting and a PNG" : "Could not save there");
 }
+// Just the picture. The ending of the name decides the format; without one, the type picked in the list does.
+static void exportIt() {
+    static int type = 1; char dir[MAX_PATH + 64], nm[MAX_PATH + 8] = ""; folder(dir, "paintings"); CreateDirectoryA(dir, 0); SYSTEMTIME t; GetLocalTime(&t); snprintf(nm, MAX_PATH, "picture_%04d%02d%02d_%02d%02d%02d", t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond);
+    OPENFILENAMEA o = { sizeof o }; o.hwndOwner = g_w; o.lpstrFilter = "PNG, exact (*.png)\0*.png\0JPG, smaller file (*.jpg)\0*.jpg;*.jpeg\0"; o.nFilterIndex = type; o.lpstrFile = nm; o.nMaxFile = MAX_PATH; o.lpstrInitialDir = dir; o.lpstrTitle = "Export picture"; o.Flags = OFN_OVERWRITEPROMPT | OFN_NOCHANGEDIR | OFN_PATHMUSTEXIST; if (!GetSaveFileNameA(&o)) return;
+    type = o.nFilterIndex == 2 ? 2 : 1; if (!isJpg(nm) && !hasExt(nm, ".png")) { strcat(nm, type == 2 ? ".jpg" : ".png"); if (GetFileAttributesA(nm) != INVALID_FILE_ATTRIBUTES && MessageBoxA(g_w, "There is a picture with that name already. Replace it?", "ggcanvas", MB_OKCANCEL | MB_ICONQUESTION) != IDOK) return; }
+    U->say(A->exportPng(nm) ? isJpg(nm) ? "Exported a JPG" : "Exported a PNG" : "Could not export there");
+}
 static void openIt() {
     if (!lose()) return; char dir[MAX_PATH + 64], nm[MAX_PATH] = ""; folder(dir, "paintings"); OPENFILENAMEA o = { sizeof o }; o.hwndOwner = g_w; o.lpstrFilter = "ggcanvas painting\0*.ggcanvas\0"; o.lpstrFile = nm; o.nMaxFile = MAX_PATH; o.lpstrInitialDir = dir; o.Flags = OFN_FILEMUSTEXIST | OFN_NOCHANGEDIR; if (!GetOpenFileNameA(&o)) return;
     if (A->open(nm)) { U->fit(); U->say("Opened"); } else U->say("That file is not a painting this version can open");
@@ -26,7 +33,7 @@ static void moved(v2 p) {
 static void released() { U->ruling = false; if (A->st.on) A->strokeEnd(pressure(), (float)clampv(nowSec() - g_last, 0.0, 5.0)); U->down = false; g_pan = false; }
 static void key(WPARAM k, bool ctrl) {
     if (k == VK_ESCAPE) { U->help = U->fresh = false; return; } if (k == VK_F1) { U->help = !U->help; return; } if (U->help || U->fresh) return; float& sz = A->size[A->tool];
-    if (ctrl) { if (k == 'Z') U->say("No undo, like real life. Wipe it, scrape it or paint over it."); if (k == 'S') U->wantSave = true; if (k == 'O') U->wantOpen = true; if (k == 'N') U->askNew(); if (k == VK_OEM_PLUS || k == VK_ADD) U->user = tmin(2.0f, U->user + .1f); if (k == VK_OEM_MINUS || k == VK_SUBTRACT) U->user = tmax(.7f, U->user - .1f); return; }
+    if (ctrl) { if (k == 'Z') U->say("No undo, like real life. Wipe it, scrape it or paint over it."); if (k == 'S') U->wantSave = true; if (k == 'E') U->wantExport = true; if (k == 'O') U->wantOpen = true; if (k == 'N') U->askNew(); if (k == VK_OEM_PLUS || k == VK_ADD) U->user = tmin(2.0f, U->user + .1f); if (k == VK_OEM_MINUS || k == VK_SUBTRACT) U->user = tmax(.7f, U->user - .1f); return; }
     if (k >= '1' && k <= '6') A->setType((int)(k - '1')); if (k == 'R') A->reload(false); if (k == 'F') U->fit(); if (k == 'W') A->dampView = !A->dampView; if (k == 'B') U->showBrush = !U->showBrush; if (k == VK_OEM_4) sz = tmax(App::mmMin(), sz / 1.12f); if (k == VK_OEM_6) sz = tmin(App::mmMax(), sz * 1.12f); if (k == VK_OEM_COMMA) A->angle -= .13f; if (k == VK_OEM_PERIOD) A->angle += .13f; if (k == VK_SPACE) g_space = true;
 }
 static LRESULT CALLBACK proc(HWND w, UINT m, WPARAM a, LPARAM l) {
@@ -65,7 +72,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
         MSG m; while (PeekMessageA(&m, 0, 0, 0, PM_REMOVE)) { if (m.message == WM_QUIT) g_run = false; TranslateMessage(&m); DispatchMessageA(&m); } if (!g_run) break; if (IsIconic(g_w)) { Sleep(30); last = nowSec(); continue; }
         double n = nowSec(); float dt = (float)clampv(n - last, .0005, .05); last = n; u->shift = GetKeyState(VK_SHIFT) < 0; if (a->st.on && n - g_last > .05 && !idleHeld(a->tool)) { a->addStep(a->st.last, a->st.P, .3f, { 0, 1 }, 0); }
         // a new grid takes a moment to make, so the message about it is shown first
-        if (u->wantGrid && !--u->wantGrid) { u->changeGrid(); last = nowSec(); } u->build(); a->vk.setScreen(u->W, u->H); a->frame(dt, u->v, true); if (u->wantSave) { u->wantSave = false; saveIt(); last = nowSec(); } if (u->wantOpen) { u->wantOpen = false; openIt(); last = nowSec(); }
+        if (u->wantGrid && !--u->wantGrid) { u->changeGrid(); last = nowSec(); } u->build(); a->vk.setScreen(u->W, u->H); a->frame(dt, u->v, true); if (u->wantSave) { u->wantSave = false; saveIt(); last = nowSec(); } if (u->wantExport) { u->wantExport = false; exportIt(); last = nowSec(); } if (u->wantOpen) { u->wantOpen = false; openIt(); last = nowSec(); }
     }
     vkDeviceWaitIdle(a->vk.dev); ExitProcess(0);
 }
