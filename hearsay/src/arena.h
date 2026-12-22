@@ -13,10 +13,10 @@ static const int PRESETS = 4;
 static const char* ARENA_NAME[PRESETS] = { "cistern", "foundry", "archive", "anywhere" };
 static const char* ARENA_BLURB[PRESETS] = { "flooded concrete, long echoes", "iron grating that rings", "tight shelves, glass on the floor", "a new room every match" };
 
-struct Prop { vec3 pos; float dist, occl; bool direct; };   // how a sound reaches a listener: from where it seems to come, how far it went, how muffled
+struct Prop { vec3 pos, via; float dist, occl; bool direct; };   // how a sound reaches a listener: from where it seems to come, the opening it came through, how far it went, how muffled
 
 struct Arena {
-    u8 wall[GN * GN], mat[GN * GN]; int preset; u32 seed; int spawn[2]; bool fallback; vec3 amb[A_COUNT]; float rt60, wet, size;
+    u8 wall[GN * GN], mat[GN * GN]; int preset; u32 seed; int spawn[2]; bool fallback; vec3 amb[A_COUNT]; float rt60, size;
     static int mirror(int c) { return GN * GN - 1 - c; }
     bool isWall(int x, int z) const { return x < 0 || z < 0 || x >= GN || z >= GN || wall[z * GN + x]; }
     bool wallAt(float x, float z) const { return isWall((int)floorf(x / CELL), (int)floorf(z / CELL)); }
@@ -67,12 +67,12 @@ struct Arena {
     // Sound from src to a listener at lis (D = field from the listener's cell). Around corners it seems to come from the
     // last opening the path goes through, from as far away as the path is long, and duller the more it had to bend.
     Prop propagate(vec3 lis, const float* D, vec3 src) const {
-        Prop p; vec3 d = src - lis; float straight = len(d);
+        Prop p; p.via = src; vec3 d = src - lis; float straight = len(d);
         if (sees(lis, src)) { p.pos = src; p.dist = straight; p.occl = 0; p.direct = true; return p; }
         int c = cellOf(src); p.direct = false; if (D[c] > 1e8f) { p.pos = src; p.dist = straight + 40; p.occl = 1; return p; }
         float path = D[c] + len2d(src - center(c)); vec3 ap = src;
         for (int i = 0; i < 64; i++) { vec3 cc = center(c); cc.y = src.y; if (sees(lis, cc)) { ap = cc; break; } int n = downhill(c, D); if (n == c) { ap = cc; break; } c = n; }
-        path = tmax(path, straight); vec3 dir = norm(ap - lis); p.pos = lis + dir * path; p.dist = path; p.occl = clampf(.35f + (path - straight) / (straight + 3) * 1.6f, .35f, 1); return p;
+        path = tmax(path, straight); vec3 dir = norm(ap - lis); p.pos = lis + dir * path; p.via = ap; p.dist = path; p.occl = clampf(.35f + (path - straight) / (straight + 3) * 1.6f, .35f, 1); return p;
     }
 
     void generate(int pr, u32 sd) {
@@ -123,9 +123,9 @@ struct Arena {
             if (best < 0) best = spawn[0]; vec3 p = center(best); static const float Y[A_COUNT] = { 2.9f, 3.0f, 1.9f, 2.7f }; p.y = Y[a]; amb[a] = p;
             if (a == A_DRIP) { int x = best % GN, z = best / GN; for (int dz = -1; dz <= 1; dz++) for (int dx = -1; dx <= 1; dx++) if (!isWall(x + dx, z + dz)) mat[(z + dz) * GN + x + dx] = M_WATER; }
         }
-        static const float RT[PRESETS] = { 2.2f, 1.3f, .65f, 1.1f }, WET[PRESETS] = { .55f, .38f, .2f, .32f }, SZ[PRESETS] = { 1.35f, 1.1f, .8f, 1 };
-        rt60 = RT[pr]; wet = WET[pr]; size = SZ[pr];
-        if (pr == 3) { rt60 = .7f + rnd01(r) * 1.3f; wet = .2f + rnd01(r) * .3f; size = .85f + rnd01(r) * .45f; }
+        static const float RT[PRESETS] = { 2.2f, 1.3f, .65f, 1.1f }, SZ[PRESETS] = { 1.35f, 1.1f, .8f, 1 };
+        rt60 = RT[pr]; size = SZ[pr];
+        if (pr == 3) { rt60 = .7f + rnd01(r) * 1.3f; size = .85f + rnd01(r) * .45f; }
     }
     vec3 spawnPos(int side) const { return center(spawn[side]); }
     float spawnYaw(int side) const { vec3 d = center(spawn[1 - side]) - center(spawn[side]); return yawOf(d); }

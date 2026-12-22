@@ -1,0 +1,138 @@
+# What gets cut out of the recordings. A clip is one or more layers mixed together:
+#   file  start(s)  length(s)  gain  [at=s] [hp=Hz] [lp=Hz] [dn=denoise] [decay=s] [in=ms] [out=ms] [rate=x] [nosnap]
+# Each layer is peak-normalised before its gain. Starts snap to the attack unless told not to.
+
+clip stepc0
+step_stone_c 1.515 0.34 1 dn=1 hp=50
+clip stepc1
+step_stone_c 2.280 0.34 1 dn=1 hp=50
+clip stepc2
+step_stone_c 2.995 0.34 1 dn=1 hp=50
+clip stepc3
+step_stone_c 4.920 0.34 1 dn=1 hp=50
+clip stepc4
+step_stone_c 5.540 0.34 1 dn=1 hp=50
+clip stepc5
+step_stone_c 6.140 0.34 1 dn=1 hp=50
+
+clip stepm0
+step_metal_a 1.185 0.50 1 dn=1 hp=70
+clip stepm1
+step_metal_a 1.715 0.48 1 dn=1 hp=70
+clip stepm2
+step_metal_a 2.230 0.50 1 dn=1 hp=70
+clip stepm3
+step_metal_a 2.760 0.50 1 dn=1 hp=70
+clip stepm4
+step_metal_a 3.840 0.48 1 dn=1 hp=70
+
+clip stepw0
+step_water_a 1.375 0.50 1 dn=1 hp=160 decay=0.22
+step_stone_c 1.515 0.20 0.35 dn=1 lp=900
+clip stepw1
+step_water_a 3.325 0.29 1 dn=1 hp=160 out=100
+step_stone_c 2.280 0.20 0.35 dn=1 lp=900
+clip stepw2
+step_water_a 5.755 0.50 1 dn=1 hp=160 decay=0.30
+step_stone_c 2.995 0.20 0.35 dn=1 lp=900
+clip stepw3
+step_water_a 6.450 0.50 1 dn=1 hp=160 decay=0.30
+step_stone_c 4.920 0.20 0.35 dn=1 lp=900
+clip stepw4
+step_water_a 10.065 0.50 1 dn=1 hp=160 decay=0.30
+step_stone_c 5.540 0.20 0.35 dn=1 lp=900
+
+clip stepg0
+step_stone_c 1.515 0.22 0.6 dn=1 lp=3000
+glass_c 4.985 0.40 0.8 dn=1 hp=300 decay=0.18
+glass_a 3.735 0.30 0.35 at=0.03 hp=1500 decay=0.12
+clip stepg1
+step_stone_c 2.280 0.22 0.6 dn=1 lp=3000
+glass_c 7.380 0.35 0.8 dn=1 hp=300
+glass_a 11.815 0.35 0.35 at=0.05 hp=1500 decay=0.14
+clip stepg2
+step_stone_c 2.995 0.22 0.6 dn=1 lp=3000
+glass_c 14.870 0.30 0.8 dn=1 hp=300
+glass_a 23.310 0.35 0.35 at=0.02 hp=1500 decay=0.14
+clip stepg3
+step_stone_c 4.920 0.22 0.6 dn=1 lp=3000
+glass_c 3.790 0.26 0.8 dn=1 hp=300 decay=0.14
+glass_a 35.165 0.40 0.30 at=0.04 hp=1500 decay=0.16
+
+# shot_b is three prints of one take, so there is one clip; the engine varies its pitch
+clip shot0
+shot_b 0.185 1.20 1 decay=0.30
+
+clip dry0
+mech_b 7.945 0.35 1 hp=120
+clip dry1
+mech_b 11.305 0.35 1 hp=120
+clip open0
+mech_a 9.910 0.16 0.8 dn=1 hp=150
+mech_c 3.950 0.40 0.9 at=0.13 dn=1 hp=150
+clip shell0
+mech_d 4.130 0.22 1 dn=1 hp=150
+clip shell1
+mech_d 6.170 0.22 1 dn=1 hp=150
+clip shell2
+mech_d 8.475 0.22 1 dn=1 hp=150
+clip shell3
+mech_d 15.175 0.22 1 dn=1 hp=150
+clip close0
+mech_a 28.735 0.30 1 dn=1 hp=120
+
+# the ricochet takes open with the rifle that fired them; start on the whine and put a hit on stone in front
+clip rico0
+rico_b 7.335 0.90 0.8 dn=1 hp=350 in=8 out=200 nosnap
+clack_a 12.705 0.25 1 dn=1 hp=200 decay=0.05
+clip rico1
+rico_b 15.665 1.00 0.8 dn=1 hp=350 in=8 out=200 nosnap
+clack_a 3.275 0.25 1 dn=1 hp=200 decay=0.05
+clip rico2
+rico_b 19.405 1.00 0.8 dn=1 hp=350 in=8 out=200 nosnap
+clack_a 6.670 0.25 1 dn=1 hp=200 decay=0.05
+clip rico3
+rico_b 25.355 1.00 0.8 dn=1 hp=350 in=8 out=200 nosnap
+clack_a 9.955 0.25 1 dn=1 hp=200 decay=0.05
+clip whiz0
+whiz_a 8.545 0.35 1 dn=1 hp=700 decay=0.09
+toss_a 6.740 0.26 0.6 hp=500 rate=1.7
+
+clip toss0
+toss_a 27.355 0.38 1 hp=120 in=30 nosnap
+clip toss1
+toss_a 8.290 0.32 1 hp=120 in=30 nosnap
+clip clack0
+clack_a 3.275 0.50 1 dn=1 hp=110 decay=0.20
+clip clack1
+clack_a 6.670 0.50 1 dn=1 hp=110 decay=0.20
+clip clack2
+clack_a 9.955 0.50 1 dn=1 hp=110 decay=0.20
+clip clack3
+clack_a 12.705 0.50 1 dn=1 hp=110 decay=0.20
+clip splosh0
+step_water_a 8.720 0.46 1 dn=1 hp=120 out=150
+
+clip breath0
+breath_b 1.850 0.66 0.7 dn=1 hp=220 in=120 out=90 nosnap
+breath_b 2.770 0.85 1 at=0.62 dn=1 hp=220 in=40 out=250 nosnap
+clip breath1
+breath_b 5.250 0.66 0.7 dn=1 hp=220 in=120 out=90 nosnap
+breath_b 6.110 0.85 1 at=0.62 dn=1 hp=220 in=40 out=250 nosnap
+clip thud0
+thud_b 8.000 1.10 1 dn=1 hp=40 in=60 out=300 nosnap
+clip thud1
+thud_b 18.080 0.95 1 dn=1 hp=40 in=60 out=300 nosnap
+
+loop fan0
+fan_a 12.000 5.00 1 hp=50
+clip drip0
+drip_a 2.635 0.14 1 dn=1 hp=700
+clip drip1
+drip_a 3.305 0.14 1 dn=1 hp=700
+clip drip2
+drip_a 4.350 0.14 1 dn=1 hp=700
+clip tick0
+clock_b 2.415 0.20 1 dn=1
+clip tock0
+clock_b 2.160 0.20 0.7 dn=1

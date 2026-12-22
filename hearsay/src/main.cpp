@@ -69,9 +69,9 @@ static float g_earT = -1; static const char* g_earLabel = "";
 struct Heard { vec3 pos; float t, loud; int type; bool direct; }; static std::vector<Heard> g_heard;
 
 static void syncMesh() { if (G.ar.seed != g_meshSeed || G.ar.preset != g_meshPreset) { R.setArena(G.ar); g_meshSeed = G.ar.seed; g_meshPreset = G.ar.preset; } }
-static void startAmbience() {
-    A.stopAll(); A.setRoom(G.ar.rt60, G.ar.size, G.ar.wet); g_amb[0] = A.play(S_FAN, G.ar.amb[A_FAN], 0.22f, false, 1, true, false, false); g_amb[1] = A.play(S_BUZZ, G.ar.amb[A_BUZZ], 0.09f, false, 1, true, false, false); g_dripT = 1; g_clockT = 0.5f;
-}
+// The fan and the tube never stop, so they have to stay under everything that matters: low, dull, and only really there up close.
+static void hum(Audio& a, const Arena& ar, u32* id) { id[0] = a.play(S_FAN, ar.amb[A_FAN], 0.16f, false, 1, true, false, false, 0, 1500); id[1] = a.play(S_BUZZ, ar.amb[A_BUZZ], 0.022f, false, 1, true, false, false, 0, 4000); }
+static void startAmbience() { A.stopAll(); A.setRoom(G.ar.rt60, G.ar.size); hum(A, G.ar, g_amb); g_dripT = 1; g_clockT = 0.5f; }
 static void ambience(float dt) {
     if (!G.active && !g_menu) return; g_dripT -= dt; g_clockT -= dt;
     if (g_dripT <= 0) { g_dripT = rnd(0.5f, 2.2f); vec3 p = G.ar.amb[A_DRIP] + V(rnd(-.4f, .4f), 0, rnd(-.4f, .4f)); p.y = 0.05f; A.play(S_DRIP, p, rnd(0.12f, 0.3f), false, rnd(0.85f, 1.2f), false, false, false); }
@@ -80,10 +80,11 @@ static void ambience(float dt) {
 static uint32_t g_jit = 12345;
 static void playEv(const SoundEv& e) {
     int me = G.me; bool own = e.owner == me && G.role != R_BOTS; Player& p = G.pl[me]; float jr = 0.94f + rnd01(g_jit) * 0.12f;
-    auto at = [&](int s, float loud, vec3 headPos, float rate) { if (own) A.play(s, headPos, loud, true, rate); else A.play(s, e.pos, loud, false, rate); };
+    auto at = [&](int s, float loud, vec3 headPos, float rate, float fcMax = 0) { if (own) A.play(s, headPos, loud, true, rate, false, false, true, -1, fcMax); else A.play(s, e.pos, loud, false, rate, false, false, true, -1, fcMax); };
     float side = (p.foot & 1) ? .12f : -.12f;
     switch (e.type) {
-    case E_STEP: { int m = clampi(e.mat, 0, 3); at(STEP_BASE[m] + e.var % STEP_VARS[m], e.loud * (own ? 0.55f : 1.0f), V(side, -1.55f, 0.12f), jr); break; }
+    case E_STEP: { int m = clampi(e.mat, 0, 3); float effort = e.loud / MAT_LOUD[m];   // a foot set down slowly has no click in it, and lands a little lower
+        at(S_STEPC + m, e.loud * (own ? 0.55f : 1.0f), V(side, -1.55f, 0.12f), effort < .1f ? jr * .9f : jr, effort < .1f ? 1600.0f : effort < .5f ? 9000.0f : 0.0f); break; }
     case E_SHOT: { at(S_SHOT, own ? 1.3f : 3.0f, V(0.18f, -0.25f, 0.5f), jr); float d = len(e.pos - G.eye(p)); if (own) A.deafen(0.85f); else if (d < 6) A.deafen(0.55f * (1 - d / 6)); break; }
     case E_RICO: A.play(S_RICO, e.pos, 1.1f * e.loud / 0.45f, false, jr); break;
     case E_WHIZ: if (e.owner != me) { A.play(S_WHIZ, e.pos, 1.4f, false, jr); A.deafen(0.25f); } break;
@@ -93,7 +94,8 @@ static void playEv(const SoundEv& e) {
     case E_CLOSE: at(S_CLOSE, e.loud * 2.5f, V(0.12f, -0.4f, 0.35f), 1); break;
     case E_PING: at(S_PING, e.loud * 1.4f, V(0, 0.05f, 0.3f), e.var ? 0.85f : 1.0f); break;
     case E_TOSS: at(S_TOSS, e.loud * 4, V(0.2f, 0, 0.3f), jr); break;
-    case E_CLACK: { int m = clampi(e.mat, 0, 3); A.play(m == M_WATER ? S_SPLOSH : S_CLACK, e.pos, e.loud * 1.2f, false, m == M_METAL ? 1.35f * jr : m == M_GLASS ? 1.15f * jr : jr); break; }
+    case E_CLACK: { int m = clampi(e.mat, 0, 3); A.play(m == M_WATER ? S_SPLOSH : S_CLACK, e.pos, e.loud * 1.2f, false, jr);   // on grating the floor rings too, on glass it shatters some more
+        if (m == M_METAL) A.play(S_STEPM, e.pos, e.loud * 0.9f, false, 1.3f * jr); if (m == M_GLASS) A.play(S_STEPG, e.pos, e.loud * 0.9f, false, 1.2f * jr); break; }
     case E_BREATH: at(S_BREATH, e.loud * (own ? 0.5f : 1.6f), V(0, -0.05f, 0.08f), jr); break;
     case E_THUD: A.play(S_THUD, e.pos, e.loud * 1.4f, false, jr); break;
     case E_ALARM: A.ui(S_ALARM, 0.22f); break;
@@ -200,10 +202,11 @@ static void buildFrame(float dt) {
 }
 
 // ------------------------------------------------------------------ self test (headless: run with -selftest)
-static int selfTest() {
+// Part 1 is the arenas and the sound, part 2 the gun and the bots, part 3 the network; build.bat runs them side by side. 0 is all of it.
+static int selfTest(int part) {
     int bad = 0; auto ck = [&](bool ok, const char* f, ...) { char b[300]; va_list a; va_start(a, f); vsnprintf(b, 300, f, a); va_end(a); LOG("%s  %s", ok ? "pass" : "FAIL", b); if (!ok) bad++; };
     double t0 = nowSec();
-    {   // arenas
+    if (part < 2) {   // arenas
         int asym = 0, disc = 0, badSpawn = 0, fallback = 0; float minSp = 1e9f; static float D[GN * GN];
         for (int pr = 0; pr < PRESETS; pr++) for (u32 s = 1; s <= 30; s++) { Arena a; a.generate(pr, s * 7919u); int fl = 0, first = -1; for (int c = 0; c < GN * GN; c++) { if (a.wall[c] != a.wall[Arena::mirror(c)]) asym++; if (!a.wall[c]) { fl++; if (first < 0) first = c; } }
             a.field(first, D); for (int c = 0; c < GN * GN; c++) if (!a.wall[c] && D[c] > 1e8f) disc++; if (a.wall[a.spawn[0]] || a.spawn[1] != Arena::mirror(a.spawn[0])) badSpawn++; a.field(a.spawn[0], D); minSp = tmin(minSp, D[a.spawn[1]]); if (a.fallback) fallback++; }
@@ -211,13 +214,14 @@ static int selfTest() {
         ck(minSp > 38 && fallback == 0, "spawns at least %.0f m apart by walking; fallback rooms used: %d", minSp, fallback);
     }
     Arena ar; ar.generate(0, 1000);
-    {   // grid walk, rays, walls
+    if (part < 2) {   // grid walk, rays, walls
         vec3 a = ar.spawnPos(0) + V(0, 1.6f, 0); vec3 n; float t = ar.ray(a, V(0, 0, -1), 100, &n); vec3 hp = a + V(0, 0, -1) * t; ck(t > 0.5f && t < ARENA && ar.wallAt(hp.x, hp.z - 0.05f) && !ar.wallAt(hp.x, hp.z + 0.05f) && n.z > 0.9f, "a ray north from the spawn stops on a wall face (%.2f m, normal %.1f %.1f %.1f)", t, n.x, n.y, n.z);
         vec3 p = ar.spawnPos(0); bool inside = false; for (int k = 0; k < 600; k++) { p = p + V(0.05f, 0, -0.03f); ar.collide(p, RADIUS); int cx = (int)floorf(p.x / CELL), cz = (int)floorf(p.z / CELL); if (ar.isWall(cx, cz)) inside = true; } ck(!inside, "walking into walls never ends up inside one");
     }
-    {   // the ears: a click to the right should be louder and earlier in the right ear; behind should be duller than in front
-        static Audio X; X.init(1, false); X.setRoom(0.3f, 0.5f, 0.0f);
-        auto render = [&](vec3 rel, std::vector<float>& L, std::vector<float>& Rr) { X.stopAll(); X.listen(V(10, 1.6f, 10), 0, 0, 0, 0); X.play(S_SHOT, rel, 1.0f, true); L.clear(); Rr.clear(); static float b[Audio::N * 2]; for (int i = 0; i < 30; i++) { X.mixBlock(b); for (int k = 0; k < Audio::N; k++) { L.push_back(b[k * 2]); Rr.push_back(b[k * 2 + 1]); } } };
+    if (part < 2) {   // the ears: a click to the right should be louder and earlier in the right ear; behind should be duller than in front
+        static Audio X; X.init(1, false); X.setRoom(0.3f, 0.5f, false);
+        int clips = 0, badClip = 0; for (int s = 0; s < S_COUNT; s++) for (auto& q : X.snd[s]) { clips++; float l = Audio::loudest(q); if (!(l > 0.05f && l < 1.0f) || q.size() < 1000) badClip++; } ck(clips > 45 && !badClip && X.snd[S_STEPC].size() == 6, "%d sound clips loaded, none silent or broken", clips);
+        auto render = [&](vec3 rel, std::vector<float>& L, std::vector<float>& Rr) { X.stopAll(); X.listen(V(10, 1.6f, 10), 0, 0, 0, 0); X.play(S_SHOT, rel, 1.0f, true, 1, false, false, false, 0); L.clear(); Rr.clear(); static float b[Audio::N * 2]; for (int i = 0; i < 30; i++) { X.mixBlock(b); for (int k = 0; k < Audio::N; k++) { L.push_back(b[k * 2]); Rr.push_back(b[k * 2 + 1]); } } };
         auto rms = [&](const std::vector<float>& v) { double s = 0; for (float x : v) s += x * x; return sqrt(s / v.size()); };
         auto lag = [&](const std::vector<float>& L, const std::vector<float>& Rr) { int best = 0; double bv = -1e30; for (int d = -48; d <= 48; d++) { double s = 0; for (size_t i = 100; i + 100 < L.size() && i < 6000; i++) s += L[i] * Rr[i + d]; if (s > bv) { bv = s; best = d; } } return best; };
         auto hf = [&](const std::vector<float>& v) { double s = 0, t = 0; for (size_t i = 1; i < v.size(); i++) { double d = v[i] - v[i - 1]; s += d * d; t += v[i] * v[i]; } return s / tmax(t, 1e-12); };
@@ -232,8 +236,32 @@ static int selfTest() {
         static float Dl[GN * GN]; vec3 lis = ar.spawnPos(0) + V(0, 1.6f, 0); ar.field(ar.cellOf(lis), Dl); int src = -1; for (int c = 0; c < GN * GN; c++) if (!ar.wall[c] && Dl[c] < 30 && Dl[c] > 4 && !ar.sees(lis, ar.center(c) + V(0, 1, 0))) { src = c; break; }
         if (src >= 0) { vec3 s = ar.center(src) + V(0, 1, 0); Prop pr = ar.propagate(lis, Dl, s); ck(!pr.direct && pr.occl >= 0.35f && pr.dist >= len(s - lis) - 0.01f && ar.sees(lis, lis + norm(pr.pos - lis) * 1.0f), "round a corner: heard from the opening, %.1f m of path vs %.1f m straight, muffled %.2f", pr.dist, len(s - lis), pr.occl); }
         else ck(false, "found no corner to listen round");
+        {   // echoes: every bounce must be a real reflection off a real wall, and being near a wall must be audible
+            int n = 0, wrong = 0, seen = 0; u32 rr = 77; for (int it = 0; it < 4000; it++) { vec3 s = V(rnd01(rr) * ARENA, .1f + rnd01(rr) * 2.5f, rnd01(rr) * ARENA), l = V(rnd01(rr) * ARENA, 1.6f, rnd01(rr) * ARENA); if (ar.wallAt(s.x, s.z) || ar.wallAt(l.x, l.z) || !ar.sees(s, l)) continue; seen++;
+                X.ar = &ar; Audio::Path b[Audio::NR]; X.bounces(s, l, b); for (int k = 0; k < Audio::NR; k++) if (b[k].gain > 0) { n++; vec3 h; float t = ar.ray(l, norm(b[k].dir), 200, 0); h = l + norm(b[k].dir) * t; if (fabsf(len(h - l) + len(h - s) - b[k].delay) > 0.08f || b[k].delay < len(s - l) - 0.01f) wrong++; } }
+            ck(seen > 100 && n > seen * 3 && wrong == 0, "%d echoes from %d places: each one leaves the listener, hits a surface and arrives at the source (%d wrong)", n, seen, wrong);
+            auto tail = [&](vec3 lis, vec3 src, float from, float to) { static float Dq[GN * GN]; ar.field(ar.cellOf(lis), Dq); X.stopAll(); X.listen(lis, 0, 0, &ar, Dq); X.play(S_TICK, src, 1, false, 1, false, false, false, 0); static float b[Audio::N * 2]; double e = 0; int k0 = 0; for (int i = 0; i < 100; i++) { X.mixBlock(b); for (int k = 0; k < Audio::N; k++, k0++) if (k0 >= from * Audio::RATE && k0 < to * Audio::RATE) e += b[k * 2] * b[k * 2] + b[k * 2 + 1] * b[k * 2 + 1]; } return e; };
+            int far_ = -1; vec3 l = ar.spawnPos(0) + V(0, 1.6f, 0); for (int c = 0; c < GN * GN; c++) if (!ar.wall[c] && ar.sees(l, ar.center(c)) && (far_ < 0 || len2d(ar.center(c) - l) > len2d(ar.center(far_) - l))) far_ = c; vec3 dir = norm(flat(ar.center(far_) - l)), nearP = l + dir * 1.0f, farP = l + dir * (len2d(ar.center(far_) - l)); X.setRoom(ar.rt60, ar.size);
+            double rn = 10 * log10(tail(l, nearP, .3f, 1) / tmax(tail(l, nearP, 0, .2f), 1e-12)), rf = 10 * log10(tail(l, farP, .3f, 1) / tmax(tail(l, farP, 0, .2f), 1e-12)); ck(rf > rn + 4, "a sound at 1 m is dry (tail %.1f dB), one at %.0f m is mostly room (tail %.1f dB)", rn, len2d(farP - l), rf);
+            for (int pr = 0; pr < 3; pr++) {   // the room's tail on its own: click in, 20 ms windows out. It must start at once, only ever die away, and take as long as it says
+                Arena q; q.generate(pr, 1000 + pr * 17); X.setRoom(q.rt60, q.size); std::vector<double> w; for (int i = 0; i < 100; i++) { double e = 0; for (int k = 0; k < 960; k++) { float o4[4]; X.fdnTick(i == 0 && k == 0 ? 1.0f : 0.0f, o4); for (float v : o4) e += v * (double)v; } w.push_back(10 * log10(tmax(e, 1e-20))); }
+                int pk = 0; double bump = 0, low = 1e9; for (int i = 0; i < 100; i++) if (w[i] > w[pk]) pk = i; for (int i = pk; i < 40; i++) { bump = tmax(bump, w[i] - low); low = tmin(low, w[i]); } int a = 4, z = 4 + (int)(q.rt60 * .5f / .02f); if (z > 99) z = 99; double rt = 60 * (z - a) * .02 / tmax(w[a] - w[z], 1e-3); double early = w[pk] - tmax(w[0], w[1]); ck(pk <= 4 && early < 3 && bump < 3 && rt > q.rt60 * .6 && rt < q.rt60 * 1.25, "%s tail: %.1f dB under full strength within 40 ms, loudest by %d ms, no echo standing out (%.1f dB), dies in %.2f s (room says %.2f)", ARENA_NAME[pr], early, (pk + 1) * 20, bump, rt, q.rt60); }
+            for (int pr = 0; pr < 3; pr++) {   // can you still hear them walk over the room's own noise?
+                Arena q; q.generate(pr, 1000 + pr * 17); static float Dq[GN * GN]; vec3 ls = q.spawnPos(0) + V(0, 1.6f, 0); q.field(q.cellOf(ls), Dq); int c0 = -1; float bd = 99; for (int c = 0; c < GN * GN; c++) if (!q.wall[c] && Dq[c] < 1e8f && fabsf(Dq[c] - 12) < bd) { bd = fabsf(Dq[c] - 12); c0 = c; } u32 id[2];
+                auto level = [&](bool humOn, float step, float fc) { X.setRoom(q.rt60, q.size); X.stopAll(); X.listen(ls, 0, 0, &q, Dq); if (humOn) hum(X, q, id); static float b[Audio::N * 2]; std::vector<float> o; for (int i = 0; i < 160; i++) { if (i == 100 && step > 0) { vec3 p = q.center(c0); p.y = .03f; X.play(S_STEPC, p, step, false, 1, false, false, true, 0, fc); } X.mixBlock(b); if (i >= 100) for (int k = 0; k < Audio::N; k++) o.push_back(b[k * 2]); } return 20 * log10(tmax(Audio::loudest(o), 1e-9f)); };
+                double bg = level(true, 0, 0), walk = level(false, .3f, 9000), run = level(false, .85f, 0), sneak = level(false, .045f, 1600); ck(walk > bg + 6 && run > walk + 6 && sneak < walk - 12, "%s, 12 m away: running %.0f dB, walking %.0f, sneaking %.0f, the room's own hum %.0f", ARENA_NAME[pr], run, walk, sneak, bg); }
+            X.stopAll(); X.listen(l, 0, 0, &ar, 0); static float b[Audio::N * 2]; double worst = 0, sum = 0; SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_TIME_CRITICAL); for (int i = 0; i < 24; i++) X.play(S_FAN, l + dirFrom(i * .26f, 0) * .8f, .3f, false, 1, true); for (int i = 0; i < 100; i++) { double q = nowSec(); X.mixBlock(b); q = nowSec() - q; sum += q; worst = tmax(worst, q); } SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_NORMAL); ck(sum / 100 < 0.004 && worst < 0.02, "24 voices with all their echoes take %.2f ms of every 10 ms block (worst %.2f)", sum * 10, worst * 1000); X.stopAll();
+        }
+        if (GetFileAttributesA("test_results") != INVALID_FILE_ATTRIBUTES) {   // a staged half minute of game sound, to listen to
+            static float Dq[GN * GN]; vec3 l = ar.spawnPos(0) + V(0, 1.6f, 0); ar.field(ar.cellOf(l), Dq); X.setRoom(ar.rt60, ar.size); X.stopAll(); float open = 0, oy = 0; for (int k = 0; k < 64; k++) { float t = ar.ray(l, dirFrom(k * PI / 32, 0), 40, 0); if (t > open) { open = t; oy = k * PI / 32; } } float yaw = oy - PI / 2; X.listen(l, yaw, 0, &ar, Dq);
+            struct Cue { float t; int s; vec3 p; float g, fc; }; std::vector<Cue> q; auto put = [&](float t, int s, vec3 p, float g, float fc = 0) { Cue c = { t, s, p, g, fc }; q.push_back(c); }; vec3 d = dirFrom(oy, 0); float reach = tmin(open - 1, 14.0f);
+            for (int i = 0; i < 12; i++) { vec3 p = l + d * (reach - i * (reach - 1.5f) / 11); p.y = .03f; put(0.5f + i * .55f, S_STEPC, p, .45f, 9000); } for (int i = 0; i < 8; i++) { vec3 p = l + d * (1.5f + i * 1.3f); p.y = .03f; put(7.6f + i * .28f, i < 4 ? S_STEPM : S_STEPW, p, 1.2f); }
+            vec3 g = l + d * tmin(reach, 6.0f); g.y = 1.2f; put(10.6f, S_OPEN, g, .5f); for (int i = 0; i < 4; i++) put(11.2f + i * .42f, S_SHELL, g, .5f); put(12.9f, S_CLOSE, g, .6f); put(14.0f, S_CLACK, l + d * 3 + V(0, -1.5f, 0), .8f); put(14.35f, S_CLACK, l + d * 3.6f + V(0, -1.5f, 0), .4f); put(15.4f, S_SHOT, g, 3); put(15.42f, S_RICO, l - d * .6f, .8f);
+            FILE* f = fopen("test_results\\demo.wav", "wb"); if (f) { int blocks = 1850; u32 dn = blocks * Audio::N * 4, v; u16 s; fwrite("RIFF", 1, 4, f); v = dn + 36; fwrite(&v, 4, 1, f); fwrite("WAVEfmt ", 1, 8, f); v = 16; fwrite(&v, 4, 1, f); s = 1; fwrite(&s, 2, 1, f); s = 2; fwrite(&s, 2, 1, f); v = Audio::RATE; fwrite(&v, 4, 1, f); v = Audio::RATE * 4; fwrite(&v, 4, 1, f); s = 4; fwrite(&s, 2, 1, f); s = 16; fwrite(&s, 2, 1, f); fwrite("data", 1, 4, f); fwrite(&dn, 4, 1, f);
+                static float b[Audio::N * 2]; int clipped = 0; size_t next = 0; for (int i = 0; i < blocks; i++) { float t = i * .01f; for (next = 0; next < q.size(); next++) if (q[next].t >= t && q[next].t < t + .01f) X.play(q[next].s, q[next].p, q[next].g, false, 1, false, false, true, -1, q[next].fc); X.listen(l, yaw, 0, &ar, Dq); X.mixBlock(b); for (int k = 0; k < Audio::N * 2; k++) { if (!(fabsf(b[k]) < 100)) clipped++; short o = (short)(Audio::squash(b[k] * .8f) * 32000); fwrite(&o, 2, 1, f); } } fclose(f); ck(!clipped, "rendered test_results\\demo.wav"); }
+        }
     }
-    {   // the revolver
+    if (part == 0 || part == 2) {   // the revolver
         Game g; g.startSolo(0, 1000, 1); g.phase = PH_LIVE; g.pl[1].bot = false; Player& a = g.pl[0]; Player& b = g.pl[1];
         int c0 = -1, c1 = -1; for (int c = 0; c < GN * GN && c0 < 0; c++) { if (ar.wall[c]) continue; for (int d = 0; d < GN * GN; d++) { if (g.ar.wall[d]) continue; float L = len(g.ar.center(c) - g.ar.center(d)); if (L > 9 && L < 14 && g.ar.sees(g.ar.center(c) + V(0, 1.6f, 0), g.ar.center(d) + V(0, 1, 0)) && g.ar.sees(g.ar.center(c) + V(0, 1.6f, 0), g.ar.center(d) + V(0, 1.6f, 0))) { c0 = c; c1 = d; break; } } }
         a.pos = g.ar.center(c0); b.pos = g.ar.center(c1); vec3 to = (b.pos + V(0, 1.2f, 0)) - g.eye(a); Cmd c = {}; c.yaw = yawOf(to); c.pitch = pitchOf(to); c.fire = true; c.mode = MV_WALK; g.act(0, c, 1 / 120.0f);
@@ -247,7 +275,7 @@ static int selfTest() {
         g.sounds.clear(); Cmd w = {}; w.fwd = 1; w.yaw = oy; w.mode = MV_SNEAK; float qs = 0, ql = 0; int ns = 0, nl = 0; g.pl[0].pos = g.ar.spawnPos(0); for (int i = 0; i < 240; i++) g.act(0, w, 1 / 120.0f); for (auto& e : g.sounds) if (e.type == E_STEP) { qs += e.loud; ns++; } g.sounds.clear(); w.mode = MV_RUN; g.pl[0].pos = g.ar.spawnPos(0); for (int i = 0; i < 240; i++) g.act(0, w, 1 / 120.0f); for (auto& e : g.sounds) if (e.type == E_STEP) { ql += e.loud; nl++; }
         ck(ns > 0 && nl > 0 && ql / nl > 8 * qs / ns, "running steps are %.0fx louder than sneaking ones", (ql / tmax(nl, 1)) / tmax(qs / tmax(ns, 1), 1e-6f));
     }
-    {   // bots duel each other
+    if (part == 0 || part == 2) {   // bots duel each other
         int matches = 0, rounds = 0, kills = 0, slow = 0; float longest = 0; bool sane = true; int ping = 0, toss = 0, shots = 0;
         for (int m = 0; m < 4; m++) { Game g; g.startBots(m % PRESETS, 4000 + m, 1); float t = 0; int lastRound = -1; float roundStart = 0;
             for (int i = 0; i < 120 * 60 * 25 && g.phase != PH_OVER; i++) { g.update(1 / 120.0f, 0); t += 1 / 120.0f; if (g.round != lastRound) { lastRound = g.round; roundStart = t; } if (g.phase == PH_LIVE) longest = tmax(longest, t - roundStart);
@@ -256,7 +284,7 @@ static int selfTest() {
         ck(matches == 4 && sane, "4 bot matches finished (%d rounds, %d kills), nobody inside a wall", rounds, kills);
         ck(shots > kills && ping > 0 && toss > 0, "the bots shot %d times, pinged %d times, threw %d stones", shots, ping, toss);
     }
-    {   // two machines, one process, real loopback UDP
+    if (part == 0 || part == 3) {   // two machines, one process, real loopback UDP
         g_netLoopback = true; static Game Hs, Cl; strcpy(Hs.myName, "host"); strcpy(Cl.myName, "guest"); Hs.host(1, 2024); ck(Hs.active, "host is listening on %d", NET_PORT); Cl.join("127.0.0.1"); Cmd hc = {}, cc = {}; hc.mode = cc.mode = MV_WALK;
         auto tick = [&](int n) { for (int i = 0; i < n; i++) { Hs.update(1 / 60.0f, &hc); Cl.update(1 / 60.0f, &cc); Sleep(3); } };
         tick(60); ck(Cl.active && Hs.link.used && Cl.ar.seed == Hs.ar.seed && Cl.ar.preset == 1 && !strcmp(Hs.pl[1].name, "guest") && !strcmp(Cl.pl[0].name, "host"), "guest joined, same room, both know the names");
@@ -277,12 +305,12 @@ static int selfTest() {
 int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
     GetModuleFileNameA(0, g_dir, MAX_PATH); char* sl = strrchr(g_dir, '\\'); if (sl) sl[1] = 0;
     bool test = strstr(cmd, "-selftest") != 0, shots = strstr(cmd, "-shots") != 0, validate = strstr(cmd, "-validate") != 0;
-    char lp[MAX_PATH]; snprintf(lp, MAX_PATH, "%s%s", g_dir, test ? "selftest.log" : shots ? "shots.log" : "hearsay.log"); g_log = fopen(lp, "w");
+    char lp[MAX_PATH]; snprintf(lp, MAX_PATH, "%s%s", g_dir, test ? (strstr(cmd, "-selftest1") ? "selftest1.log" : strstr(cmd, "-selftest2") ? "selftest2.log" : strstr(cmd, "-selftest3") ? "selftest3.log" : "selftest.log") : shots ? "shots.log" : "hearsay.log"); g_log = fopen(lp, "w");
     WSADATA wd; WSAStartup(MAKEWORD(2, 2), &wd); timeBeginPeriod(1);
-    if (test) { g_quiet = true; int r = selfTest(); fclose(g_log); return r; }
+    if (test) { g_quiet = true; int r = selfTest(strstr(cmd, "-selftest1") ? 1 : strstr(cmd, "-selftest2") ? 2 : strstr(cmd, "-selftest3") ? 3 : 0); fclose(g_log); return r; }
     loadCfg(); if (shots) { g_quiet = true; cfg.fullscreen = 0; cfg.lines = 360; cfg.aid = 1; }
     WNDCLASSA wc = {}; wc.lpfnWndProc = wndProc; wc.hInstance = hi; wc.hCursor = LoadCursor(0, IDC_ARROW); wc.lpszClassName = "hearsay"; wc.hIcon = LoadIcon(0, IDI_APPLICATION); RegisterClassA(&wc);
-    RECT r = { 0, 0, 1280, 720 }; AdjustWindowRect(&r, WS_OVERLAPPEDWINDOW, FALSE); g_wnd = CreateWindowA("hearsay", "HEARSAY", WS_OVERLAPPEDWINDOW | WS_VISIBLE, 80, 80, r.right - r.left, r.bottom - r.top, 0, 0, hi, 0);
+    RECT r = { 0, 0, 1280, 720 }; AdjustWindowRect(&r, WS_OVERLAPPEDWINDOW, FALSE); g_wnd = CreateWindowA("hearsay", "HEARSAY", WS_OVERLAPPEDWINDOW | (shots ? 0 : WS_VISIBLE), 80, 80, r.right - r.left, r.bottom - r.top, 0, 0, hi, 0);
     RAWINPUTDEVICE rid = { 1, 2, 0, g_wnd }; RegisterRawInputDevices(&rid, 1, sizeof rid); if (cfg.fullscreen) setFullscreen(true);
     R.init(g_wnd, hi, validate, cfg.vsync != 0, cfg.lines); A.init(cfg.volume / 100.0f * 0.8f, !shots); snprintf(G.myName, 16, "%s", cfg.name);
     G.setArena(cfg.arena, 1000 + cfg.arena * 17); syncMesh(); startAmbience();
@@ -305,17 +333,17 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
             shotT += dt; static const char* NAMES[6] = { "lit", "flash", "after", "ping", "aid", "menu" }; char path[MAX_PATH];
             if (shotStage == 0) { cfg.skill = 1; beginSolo(); G.phase = PH_LIVE; G.pl[1].bot = false; int c0 = -1, c1 = -1; for (int a = 0; a < GN * GN && c0 < 0; a++) { if (G.ar.wall[a]) continue; for (int b = 0; b < GN * GN; b++) { if (G.ar.wall[b]) continue; float L = len(G.ar.center(a) - G.ar.center(b)); if (L > 7 && L < 10 && G.ar.sees(G.ar.center(a) + V(0, 1.6f, 0), G.ar.center(b) + V(0, 1, 0))) { c0 = a; c1 = b; break; } } }
                 G.pl[0].pos = G.ar.center(c0); G.pl[1].pos = G.ar.center(c1); vec3 to = G.pl[1].pos + V(0, 1.2f, 0) - G.eye(G.pl[0]); g_yaw = yawOf(to) + 0.25f; g_pitch = pitchOf(to); G.pl[1].yaw = yawOf(to) + PI; G.pl[1].netPos = G.pl[1].pos; G.pl[1].remote = true; G.phase = PH_REVEAL; G.phaseT = 99; G.roundWinner = 0; shotStage = 1; shotT = 0; }
-            else if (shotStage == 1 && shotT > 2.0f) { snprintf(path, MAX_PATH, "%stest_results\\%s.png", g_dir, NAMES[0]); strcpy(R.shotPath, path); shotStage = 2; shotT = 0; }
+            else if (shotStage == 1 && shotT > 1.3f) { snprintf(path, MAX_PATH, "%stest_results\\%s.png", g_dir, NAMES[0]); strcpy(R.shotPath, path); shotStage = 2; shotT = 0; }
             else if (shotStage == 2 && shotT > 0.5f) { G.phase = PH_LIVE; g_revealK = 0; R.histClear = true; shotStage = 3; shotT = 0; }
             else if (shotStage == 3 && shotT > 0.5f) { G.pl[0].fireT = 0; g_yaw -= 0.25f; g_pitch += 0.3f; pf = true; G.pl[1].alive = true; shotStage = 4; shotT = 0; snprintf(path, MAX_PATH, "%stest_results\\%s.png", g_dir, NAMES[1]); strcpy(R.shotPath, path); }
             else if (shotStage == 4) { shotStage = 5; shotT = 0; }
             else if (shotStage == 5 && shotT > 0.6f) { snprintf(path, MAX_PATH, "%stest_results\\%s.png", g_dir, NAMES[2]); strcpy(R.shotPath, path); shotStage = 6; shotT = 0; }
-            else if (shotStage == 6 && shotT > 3.0f) { G.pl[0].pingT = 0; pp = true; shotStage = 7; shotT = 0; }
+            else if (shotStage == 6 && shotT > 1.6f) { G.pl[0].pingT = 0; pp = true; shotStage = 7; shotT = 0; }
             else if (shotStage == 7 && shotT > 0.35f) { snprintf(path, MAX_PATH, "%stest_results\\%s.png", g_dir, NAMES[3]); strcpy(R.shotPath, path); shotStage = 8; shotT = 0; }
             else if (shotStage == 8 && shotT > 1.0f) { G.emit(E_STEP, 1, G.pl[1].pos, 0.6f); G.emit(E_SHOT, 1, G.eye(G.pl[1]), 1.0f); shotStage = 9; shotT = 0; }
             else if (shotStage == 9 && shotT > 0.1f) { snprintf(path, MAX_PATH, "%stest_results\\%s.png", g_dir, NAMES[4]); strcpy(R.shotPath, path); shotStage = 10; shotT = 0; }
             else if (shotStage == 10 && shotT > 0.3f) { G.leave(); g_menu = true; shotStage = 11; shotT = 0; }
-            else if (shotStage == 11 && shotT > 1.5f) { snprintf(path, MAX_PATH, "%stest_results\\%s.png", g_dir, NAMES[5]); strcpy(R.shotPath, path); shotStage = 12; shotT = 0; }
+            else if (shotStage == 11 && shotT > 0.8f) { snprintf(path, MAX_PATH, "%stest_results\\%s.png", g_dir, NAMES[5]); strcpy(R.shotPath, path); shotStage = 12; shotT = 0; }
             else if (shotStage == 12 && shotT > 0.3f) g_quit = true;
         }
         c.yaw = g_yaw; c.pitch = g_pitch; c.fire = pf; c.reload = pr; c.ping = pp; c.toss = pt; int t0 = G.ticks;

@@ -59,12 +59,25 @@ screen showing where sounds came from, if you have no headphones or cannot hear 
 
 How the sound works
 -------------------
-Every sound is synthesised at startup (no audio files). Each voice is rendered per ear with the
-spherical-head model of Brown & Duda (1998): interaural time difference from the path around the head,
-a head-shadow filter, five pinna echoes that move with elevation, and some extra shading for sounds
-behind you. Sound travels through the room's walking paths, so around a corner it comes from the opening,
-farther away and muffled. A feedback delay network supplies each room's echo. Output goes through waveOut
-at 48 kHz.
+The footsteps, gun, ricochets, stones, breathing, water, fan and clock are real recordings, with several
+takes of most so they don't repeat. Only the sonar ping, the tube's buzz, the ringing ears and the menu and
+round sounds are synthesised, plus some low-end weight under the gunshot.
+
+Each sound is placed with ears measured on a real head (microhrtf, using the SADIE II measurements) instead
+of a formula. It reaches you up to seven times: straight from the source, and once off the floor, the ceiling
+and the nearest walls around you, each from its own direction and with its own delay. Those bounces are worked
+out from the actual room, so standing next to a wall sounds like it. After them comes the room's tail, which
+matters more the farther away the sound is. That is what tells you near from far.
+
+Sound travels through the room's walking paths, so around a corner it comes from the opening, farther away
+and muffled. Output goes through waveOut at 48 kHz.
+
+Credits
+-------
+Recordings: the USC Optical Sound Effects Library and Sunset Editorial libraries on archive.org
+(Red_Library_* and SSE_Library_*), released under CC0 1.0. The exact files are listed in tools/sources.curl.
+Ears: github.com/floration/microhrtf, vendored in microhrtf/. Its head measurements are SADIE II
+(University of York), Apache-2.0, by way of OpenAL Soft. See microhrtf/README.md for its licensing notes.
 
 Building
 --------
@@ -76,8 +89,12 @@ are vendored in vkheaders/ and the shaders are embedded as SPIR-V (src/spv/*.inc
 finds Visual Studio (or the Build Tools) through vswhere, falls back to g++, builds hearsay.exe and copies
 it to hearsay_prebuilt.exe. If the Vulkan SDK is installed, the GLSL in shaders/ is recompiled first.
 If a test_results folder exists, build.bat also runs the headless self test (hearsay.exe -selftest:
-arenas, the binaural cues, the revolver, four bot matches, a host and a guest over loopback UDP), and
-takes staged screenshots if test_results\shots.flag exists.
+arenas, the binaural cues, echoes and room tails, the revolver, four bot matches, a host and a guest over
+loopback UDP), writes a short test_results\demo.wav of the game's sound, and takes staged screenshots if
+test_results\shots.flag exists.
 
-Files: src/arena.h (the room, sight and sound paths), src/audio.h (synthesis, binaural renderer, reverb),
+The cut recordings are committed as src/samples.bin, so a normal build downloads nothing. Delete that file to
+fetch the originals from archive.org and cut them again with tools/bake.cpp and tools/cuts.txt (Visual C++ only).
+
+Files: src/arena.h (the room, sight and sound paths), src/audio.h (voices, echoes, reverb), microhrtf/ (ears),
 src/game.h (rules, the bot, networking), src/render.h (Vulkan), src/main.cpp (window, menu, HUD, tests).
