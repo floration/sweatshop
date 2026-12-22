@@ -76,6 +76,11 @@ static void sfxVoices(int id, float p) {
     case SFX_RAGE: vo(W_RASP, 92, 150, 0.32f, 0.34f, 0, 0.8f); vo(W_SAW, 61, 98, 0.32f, 0.20f, 0, 0.8f); vo(W_NOISE, 500, 1300, 0.25f, 0.14f, 0, 1); break;
     case SFX_CHAIN: for (int i = 0; i < 5; i++) vo(W_BELL, 640 + (i * 379 % 420), 600 + (i * 379 % 420), 0.07f, 0.28f, i * 0.04f, 4); vo(W_NOISE, 2400, 1100, 0.16f, 0.20f, 0, 1); break;
     case SFX_CURSE: vo(W_CHOIR, hz(50), hz(47), 0.8f, 0.30f); vo(W_CHOIR, hz(51), hz(46), 0.8f, 0.26f); vo(W_SINE, 90, 50, 0.4f, 0.3f); break;
+    // the late game: earth closing over something, a shovel and a lid, one long breath in and out, a bell and a choir on a bare fifth
+    case SFX_DIVE: vo(W_NOISE, 700 * p, 160 * p, 0.4f, 0.44f, 0, 1.2f); vo(W_SINE, 140 * p, 48 * p, 0.35f, 0.42f, 0, 1.2f); break;
+    case SFX_DIG: for (int i = 0; i < 2; i++) { vo(W_NOISE, 3200, 900, 0.12f, 0.34f, i * 0.3f, 2); vo(W_NOISE, 700, 200, 0.2f, 0.4f, 0.1f + i * 0.3f, 2); } vo(W_MARIMBA, 130, 110, 0.3f, 0.5f, 0.62f); vo(W_CONGA, 100, 45, 0.3f, 0.5f, 0.62f); break;
+    case SFX_BREATH: vo(W_NOISE, 300, 2200, 0.8f, 0.34f, 0, -1); vo(W_NOISE, 1800, 180, 1.0f, 0.42f, 0.8f, 1); vo(W_CHOIR, hz(38), hz(37), 1.6f, 0.34f, 0.2f); vo(W_CHOIR, hz(44), hz(43), 1.6f, 0.26f, 0.2f); break;
+    case SFX_LEGEND: vo(W_TOLL, hz(50), hz(50), 2.6f, 0.40f); vo(W_CONGA, 90, 40, 0.5f, 0.6f); for (int i = 0; i < 3; i++) { float n = i == 0 ? 50.f : i == 1 ? 57.f : 62.f; vo(W_CHOIR, hz(n), hz(n), 1.6f, 0.22f, 0.15f + i * 0.12f); vo(W_ORGAN, hz(n), hz(n), 1.4f, 0.14f, 0.15f + i * 0.12f); } break;
     case SFX_ROUND: vo(W_TOLL, hz(62), hz(62), 2.2f, 0.34f); vo(W_TOLL, hz(57), hz(57), 2.4f, 0.30f, 0.5f); break;  // the bell says it's over, for now
     }
 }

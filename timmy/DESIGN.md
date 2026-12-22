@@ -25,7 +25,7 @@ Dark, but never at the cost of knowing what a thing does.
 - The seven plain-skinned balloons keep their color in the name (Blood Red, Pitch Black), because hints and tips speak in colors.
 - A special balloon's name says its trick: a Censer smokes, a Warden wards, a Scapegoat takes the blame.
 - Tower names keep the animal or the machine. Terms are the same everywhere: shrouded and true sight, undying, ironclad, beasts.
-- Easy, Normal and Hard stay as they are.
+- Easy, Normal and Hard stay as they are. The fourth is Damned, and it means it.
 
 The code still uses the older, plainer names; they are in the tables below.
 
@@ -97,7 +97,11 @@ Beasts are things from the deep. They point where they are going, and burn holes
 | Dirge Whale | WHALE | navy blue, tail flukes, a spout | slow, carries 4 Gravefins: tests sustained damage |
 | Crypt Turtle | TURTLE | green shell, flippers | hides in its shell, where only blasts and rot work fully: tests timing and mix |
 | Night Ray | STINGRAY | dark delta wing, jet tail | fast, shrouded, shrugs off sharp and blast: tests preparation |
-| Leviathan | LEVIATHAN | dark red, spines and teeth | carries 4 Dirge Whales: the late-game exam |
+| Leviathan | LEVIATHAN | dark red, spines and teeth | carries 4 Dirge Whales: the exam at round 60 |
+| Grave Eel | EEL | a long spine with jaws; a moving mound while it is under | dives under the path, where nothing reaches it, and carries 2 Night Rays: breaks one strong spot, wants cover along the whole path |
+| Lanternjaw | LANTERN | dark, huge jaw, a pale light on a stalk, a ring where the light ends | halves damage to everything in its light except itself: kill the light first, or reach the others outside it |
+
+The last two only come after round 60.
 
 ## Bosses: one lesson each, every 15 rounds
 
@@ -107,8 +111,28 @@ Beasts are things from the deep. They point where they are going, and burn holes
 | 30 | The Phantom | PHANTOM | bring true sight | vanishes on a timer and scatters shrouded balloons |
 | 45 | The Glutton | GLUTTON | kill the escort | swallows nearby balloons to heal |
 | 60 | The Hollow King | KING | mix your damage | changes skin each quarter: hide, iron, blastproof, fireproof |
+| 75 | The Gravedigger | DIGGER | guard the end of the path too | digs up ironclad Grave Clay far ahead of itself every 7 seconds |
+| 90 | The Last Breath | BREATH | don't lean on one tower | silences the most expensive tower for 4 seconds again and again, and gives modifiers to small balloons near it |
 
 A boss that reaches the camp ends the game.
+
+## The late game: rounds 61 to 90
+
+The first 60 rounds ask whether you can stop each thing. These thirty ask whether you can stop them together. They are
+written by hand like the others; from 91 on the rounds are generated and the six bosses take turns. After round 60 beasts
+gain 6% health a round and bosses 12%.
+
+**Damned** is the difficulty that ends at round 90. Easy, Normal and Hard get there by playing on after the win.
+
+### Legends
+
+By round 60 a good defense has more money than things to buy. A legend is where it goes: a tower with a finished path can
+become the one legend of its kind, for $14,000 to $45,000.
+
+- **Job:** a goal worth saving for, and a reason to care which tower stands in the best spot.
+- **Hole:** only one of each kind, so a legend can't be stacked, and the Last Breath goes for the most expensive tower.
+- **Look:** a slow wheel of gilded blades with three flames going around it, readable from across the map.
+- Selling a legend frees the title. The handbook lists all fourteen. The captain has none: she levels up instead.
 
 ## Towers
 
@@ -155,6 +179,7 @@ A stun is followed by about a second in which the balloon can't be stunned again
 - "Tink" for an immune hit is deliberately dry and unlike a pop: it has to say "this isn't working".
 - Special balloons that act have their own sound: a shock, a puff, a ward closing, a soft heal, a fizzing fuse.
 - So do the modifiers: coins on stone, a wet burst, a growl, links pulling tight, two low voices for a curse.
+- The late game adds a dive into earth, shovels, one long breath, and a bell with a choir when a legend is made.
 - Every beast and boss makes a noise as it enters: engines, a jet, a tearing hull, a real foghorn.
 - Losing a life is wood breaking over a low drum. The cannon is drier and shorter, so the two can't be confused.
 - The end of a round is two strokes of a church bell. A round starts with two drums and a war horn.
@@ -193,6 +218,7 @@ The game plays itself without a window: four mixed builds on every map and diffi
 maps. The bots buy from a fixed list and never react, so they are a floor for what a person can do. The goals:
 
 - Easy: a sensible mix wins. Normal: some mixes win on most maps. Hard: a fixed list should usually lose.
+- Damned: a fixed list should nearly always lose, but it must be possible. The same builds also play Easy on to round 90.
 - No single tower wins Normal.
 
 The current numbers are in `REVIEW.md`; a self-test build writes fresh ones to `test_results\balance.txt`.

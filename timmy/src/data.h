@@ -9,7 +9,8 @@ static const char* DT_NAME[] = {"Sharp", "Blast", "Fire", "Cold", "Pops anything
 // ---------------------------------------------------------------- balloons
 enum { B_RED, B_BLUE, B_GREEN, B_YELLOW, B_PINK, B_BLACK, B_WHITE, B_METAL, B_STRIPED, B_CLAY,
        B_SLICK, B_ROCKET, B_ZAPPER, B_SMOKE, B_BUBBLER, B_MEDIC, B_STONE, B_DECOY,  // the specials: each one breaks a habit
-       B_MINNOW, B_JELLY, B_WHALE, B_TURTLE, B_STINGRAY, B_LEVIATHAN, B_FOGHORN, B_PHANTOM, B_GLUTTON, B_KING, B_COUNT };
+       B_MINNOW, B_JELLY, B_WHALE, B_TURTLE, B_STINGRAY, B_LEVIATHAN, B_EEL, B_LANTERN,
+       B_FOGHORN, B_PHANTOM, B_GLUTTON, B_KING, B_DIGGER, B_BREATH, B_COUNT };
 enum { MOD_CAMO = 1, MOD_REGROW = 2, MOD_ARMOR = 4, MOD_GILD = 8, MOD_BLOAT = 16, MOD_WRATH = 32, MOD_CHAIN = 64, MOD_CURSE = 128 };
 static const int NMODS = 8;
 struct ModDef { const char* name; char token; const char* note; const char* tip; };
@@ -48,10 +49,14 @@ static const BalloonDef BD[B_COUNT] = {
     {"Crypt Turtle", 900, 25, 52, B_MINNOW, 3, -1, 0, 0, "Hides in its shell now and then. Only blasts and rot get through properly."},
     {"Night Ray", 220, 125, 30, B_CLAY, 4, -1, 0, 1 << DT_SHARP | 1 << DT_BLAST, "Fast, always shrouded, and neither sharp things nor blasts work."},
     {"Leviathan", 4000, 19, 74, B_WHALE, 4, -1, 0, 0, "The great one. Four Dirge Whales inside."},
+    {"Grave Eel", 1400, 62, 44, B_STINGRAY, 2, -1, 0, 0, "Dives under the path every few seconds, where nothing can touch it. Two Night Rays inside."},
+    {"Lanternjaw", 2600, 23, 56, B_MINNOW, 6, -1, 0, 0, "Everything in its light takes half damage, except itself. Six Gravefins inside."},
     {"The Doomhorn", 85, 30, 46, B_YELLOW, 12, -1, 0, 0, "At every quarter of its health it sounds its horns and stuns the towers near it. Spread them out."},
     {"The Phantom", 550, 27, 60, B_CLAY, 3, -1, 0, 0, "Vanishes every few seconds and scatters shrouded balloons. Bring towers with true sight."},
     {"The Glutton", 3600, 25, 58, B_MINNOW, 4, -1, 0, 0, "Swallows balloons near it to heal. Clear its escort first."},
     {"The Hollow King", 24000, 22, 70, B_WHALE, 4, -1, 0, 0, "Changes skin at every quarter: hide, iron, blastproof, fireproof. Mix your damage."},
+    {"The Gravedigger", 22000, 21, 64, B_LEVIATHAN, 1, -1, 0, 0, "Digs up ironclad Grave Clay far ahead of itself. Guard the end of the path too."},
+    {"The Last Breath", 30000, 20, 74, B_LEVIATHAN, 2, -1, 0, 0, "It breathed into them all. Silences your most expensive tower again and again, and curses what floats near it."},
 };
 static bool isBlimp(int t) { return t >= B_MINNOW; }
 static bool isBoss(int t) { return t >= B_FOGHORN; }
@@ -112,6 +117,16 @@ static const TowerDef TD[T_COUNT] = {
     {"Captain Marrow", 500, 16, 'T', "Leads the troop with a slingshot. You only get one.", "Levels up without cash. Has two abilities: Dread Horn and Blood Oath.", {"", ""},
      {{{"", 0, ""}, {"", 0, ""}, {"", 0, ""}, {"", 0, ""}}, {{"", 0, ""}, {"", 0, ""}, {"", 0, ""}, {"", 0, ""}}}},
 };
+// Legends: the last thing to buy. Any tower with a finished path can become one, but there is only ever one of each kind.
+struct LegendDef { const char* name; int cost; const char* desc; };
+static const LegendDef LG[T_COUNT] = {
+    {"The First Cutthroat", 14000, "Four times the damage, longer reach, pops anything."}, {"The Endless Wheel", 16000, "Four times the damage and half again the range. Pops anything."},
+    {"The Moon Eater", 16000, "Four times the damage and a wider swing. Pops anything."}, {"Judgment Day", 18000, "Four times the damage, bigger blasts. Black balloons feel it too."},
+    {"The Pale King", 15000, "Half again the range, 20 more damage. What it chills takes 5 extra damage per hit, beasts too."}, {"The Black Death", 16000, "200 damage a second or more, over 40 balloons at a time."},
+    {"The Last Word", 20000, "Six times the damage. Pops anything."}, {"Death's Own Ferry", 18000, "Four times the damage, torpedoes too. Pops anything."},
+    {"The Carrion God", 22000, "Four times the damage, bombs and rockets too. Pops anything."}, {"The Voice Below", 24000, "Around three times the damage. Nothing resists it."},
+    {"Field of the Dead", 22000, "Four times the damage, piles twice as deep. Pops anything."}, {"The Heart of Hell", 20000, "Towers in range fire a third faster still and do 4 more damage."},
+    {"The Devil's Ledger", 25000, "$5,000 more every round."}, {"The Old God", 45000, "Four times the damage. Its pounds do 1,600 if it has them."}, {"", 0, ""}};
 static const char* HERO_LV[] = {"", "Slingshot.", "Shoots faster.", "Dread Horn: hurts every balloon, stuns all but bosses (key 1).", "True sight.", "2 damage, pops anything.",
                                 "Blood Oath: every tower 50% faster for 8 s (key 2).", "Shoots two stones at once.", "5 damage.", "Three stones, and faster.", "14 damage. Abilities come back twice as fast."};
 
@@ -143,16 +158,18 @@ static const MapDef MD[] = {
 };
 static const int NMAPS = 6;
 struct DiffDef { const char* name; int rounds, lives; float cost, speed, hp, bossHp; const char* note; };
-static const DiffDef DD[3] = {
-    {"Easy", 30, 150, 0.88f, 0.95f, 1, 0.75f, "30 rounds, 2 bosses"}, {"Normal", 45, 100, 1.0f, 1.0f, 1, 1, "45 rounds, 3 bosses"}, {"Hard", 60, 60, 1.08f, 1.08f, 1, 1.0f, "60 rounds, 4 bosses"}};
+static const int NDIFF = 4;
+static const DiffDef DD[NDIFF] = {
+    {"Easy", 30, 150, 0.88f, 0.95f, 1, 0.75f, "30 rounds, 2 bosses"}, {"Normal", 45, 100, 1.0f, 1.0f, 1, 1, "45 rounds, 3 bosses"}, {"Hard", 60, 60, 1.08f, 1.08f, 1, 1.0f, "60 rounds, 4 bosses"}, {"Damned", 90, 40, 1.08f, 1.08f, 1, 1.0f, "90 rounds, 6 bosses"}};
 
 // ---------------------------------------------------------------- rounds
 // token: [+][type][mods]count/seconds between. '+' starts together with the group before it instead of after it.
 // types r b g y p by color, c black, w white, f Iron, t Convict, k Grave Clay, W Gravefin, J Medusa, C Dirge Whale, T Crypt Turtle, S Night Ray,
-// P Leviathan, s Ichor, x Hellfuse, z Stormheart, m Censer, u Warden, h Plague Doctor, o Gravestone, d Scapegoat, 1-4 bosses.
+// P Leviathan, s Ichor, x Hellfuse, z Stormheart, m Censer, u Warden, h Plague Doctor, o Gravestone, d Scapegoat, E Grave Eel, L Lanternjaw, 1-6 bosses.
 // mods: ? shrouded, ~ undying, # ironclad, $ gilded, % bloated, ^ wrathful, & shackled, ! cursed
 struct RoundDef { const char* s; const char* hint; };
-static const RoundDef RD[60] = {
+static const int NROUNDS = 90;
+static const RoundDef RD[NROUNDS] = {
     {"r14/.9", "Red ones. One hit each."}, {"r26/.55", 0}, {"r14/.6 b6/.8", "Blue ones have a red one inside."}, {"r16/.5 +b12/.9", 0}, {"b26/.5", 0},
     {"g5/1 b20/.55", "Green next: three layers."}, {"g14/.65 +b14/.9", 0}, {"r36/.2 g16/.55", "A rush, then something tougher."}, {"g30/.5 +g$3/4", "Gilded: its gold leaks away as it goes. Pop it early."}, {"b70/.2 +g%6/2.2", "Bloated: it bursts, and takes its neighbors with it."},
     {"y6/1 g20/.5", "Yellow ones are fast."}, {"y14/.7 +g14/.8 +d2/5", "Scapegoats: every tower aims at them first."}, {"g?5/1.2 y12/.6 g25/.4", "Shrouded balloons are coming. You need a tower with true sight."}, {"y26/.45 p4/1", "Pink ones are faster still."}, {"1 +g24/.9", "The Doomhorn! Don't put every tower in one spot."},
@@ -165,22 +182,30 @@ static const RoundDef RD[60] = {
     {"W5/1.5 k!18/.6 +o6/1.6", 0}, {"C2/6 +h5/2.4 +k%6/2.4", 0}, {"S6/1.5", "Six Night Rays."}, {"k~38/.4 +m8/1.8", 0}, {"C2/5 +J4/3 +k$3/4", 0},
     {"W#9/1.2", 0}, {"k#&38/.35 +d5/2.5 +u5/2.5", 0}, {"C3/5 +T2/7 +t^!16/.8", 0}, {"S10/1 +x%40/.3", 0}, {"P1", "The Leviathan. Four Dirge Whales inside."},
     {"W16/.8 +h7/1.8", 0}, {"C#4/3 +S8/1.5", 0}, {"P1 +T4/5", 0}, {"k#^60/.18 +o!20/.6 +J8/1.6", 0}, {"4 +W8/5", "The Hollow King. He keeps changing skin, so mix your damage."},
+    // past the king: everything from before, in worse company
+    {"E2/6 +k#30/.3", "Grave Eels dive under the path. Don't rely on one spot."}, {"W16/.8 +t^40/.3 +h6/2", 0}, {"L1 +k#40/.3", "Lanternjaw: everything in its light takes half damage. Kill it first."}, {"C5/3 +S10/1", 0}, {"k!&50/.3 +o20/.7", "Cursed and in chains. Slow all of them, with more than one tower."},
+    {"E5/3 +T3/5 +k$4/3", 0}, {"P2/12 +u8/2", "Two Leviathans."}, {"S24/.5 +x%50/.2", "Two dozen Night Rays. Is your true sight still up to it?"}, {"L2/9 +W#14/1", 0}, {"k~^80/.16 +m12/1.5", 0},
+    {"C#7/3 +J8/2.5", 0}, {"E8/2 +S14/1", 0}, {"P2/10 +L2/10 +h8/2", "Leviathans, by lantern light."}, {"k#!90/.15 +W20/1", 0}, {"5 +C4/8 +k30/1", "The Gravedigger! It digs up clay far ahead. Guard the end of the path."},
+    {"k$8/2 +C6/3 +E4/5", "One last cartload of gold."}, {"T8/2.5 +L2/8", 0}, {"S#40/.5", 0}, {"P#2/12 +E8/2.5", 0}, {"r~200/.04 +p^120/.08 +k%30/.5", "Everyone who ever drifted down this path."},
+    {"C#10/2.5 +u12/1.5 +h10/1.5", 0}, {"L4/5 +J16/1.5", 0}, {"k#&!120/.12 +E6/3", 0}, {"P4/8", "Four Leviathans."}, {"W#40/.5 +T6/4", 0},
+    {"S#40/.4 +x%80/.15", 0}, {"C#12/2 +L4/6 +o60/.3", 0}, {"P#4/8 +E10/2", 0}, {"k#~^200/.08 +C#8/3 +k$6/3", "Something is breathing behind them."}, {"6 +P2/15 +L2/12 +k40/1", "The Last Breath. It silences your best tower, so have several."},
 };
 struct Spawn { float t; uint8_t type, mods; };
 static int typeOf(char c) {
-    static const char* L = "rbgypcwftksxzmuhodWJCTSP1234"; const char* p = strchr(L, c); return p && c ? (int)(p - L) : -1;
+    static const char* L = "rbgypcwftksxzmuhodWJCTSPEL123456"; const char* p = strchr(L, c); return p && c ? (int)(p - L) : -1;
 }
 static std::vector<Spawn> buildRound(int n) {  // n from 1
     std::string s; std::vector<Spawn> out;
-    if (n <= 60) s = RD[n - 1].s;
-    else {  // after round 60 it never ends: a growing budget spent on beasts, with a boss every 15
+    if (n <= NROUNDS) s = RD[n - 1].s;
+    else {  // after round 90 it never ends: a growing budget spent on beasts, with a boss every 15
         int k = n - 60; Rng r; r.s = n * 7919u + 13; r.u(); r.u();
         s = fmt("k#%d/.12 +W#%d/.9 +C%s%d/3", 40 + k * 8, 6 + k * 2, k > 5 ? "#" : "", 2 + k / 2);
         if (k % 2) s += fmt(" +S%d/.8", 8 + k * 2);
         if (k % 2 == 0) s += fmt(" +T%d/4 +J%d/3 +h%d/1.5 +u%d/1.5", 1 + k / 3, 2 + k / 2, 4 + k / 2, 4 + k / 2);
         s += k % 3 == 0 ? fmt(" +k&!%d/.5", 10 + k * 2) : k % 3 == 1 ? fmt(" +t^%d/.3", 20 + k * 3) : fmt(" +k%%%d/1 +k$4/3", 8 + k);
         if (k % 3 == 0 || k > 12) s += fmt(" +P%d/8", 1 + k / 5);
-        if (n % 15 == 0) s += fmt(" +%d", 1 + (n / 15) % 4);
+        s += n % 2 ? fmt(" +E%d/3", k / 5) : fmt(" +L%d/5", k / 10);
+        if (n % 15 == 0) s += fmt(" +%d", 1 + (n / 15 - 1) % 6);
     }
     float t = 0, start = 0; const char* p = s.c_str();
     while (*p) {

@@ -236,6 +236,12 @@ static void drawTower(int type, int a, int b, float ang, float kick, float time,
     } break;
     }
 }
+// A legend stands in a slow wheel of gilded blades, with three flames going around it.
+static void legendBack(float r, float time) {
+    glow(0, 0, r * 3.1f, rgb(0xE8B040, 0.75f)); ring(0, 0, r + 9, 2.4f, rgb(0xE8C860), 4, 0, 1.2f, M_METAL);
+    for (int i = 0; i < 8; i++) { float an = time * 0.35f + i * TAU / 8; tri(cosf(an) * (r + 13), sinf(an) * (r + 13), i & 1 ? 2.6f : 3.6f, i & 1 ? 4.f : 6.5f, rgb(0xF0DC90), rgb(0xA87820), M_METAL, 1.3f, an + PI / 2); }
+}
+static void legendFront(float r, float time) { for (int i = 0; i < 3; i++) { float an = -time * 0.9f + i * TAU / 3; flame(cosf(an) * (r + 9), sinf(an) * (r + 9), 6, time + i); } }
 static void drawPlane(int a, int b, float ang, float time) {  // the flying part, drawn above the balloons
     Vivid vv(0.38f); Push p(at(0, 0, ang + PI / 2)); Col c0 = K(b >= 3 ? 0xE04838 : a >= 3 ? 0x58A8E0 : 0xFFD040), c1 = K(b >= 3 ? 0x98281C : a >= 3 ? 0x2C6CA8 : 0xD89420), tr = K(b >= 3 ? 0xFFF0D0 : a >= 3 ? 0xFFFFFF : 0xE04030);
     if (a >= 1) for (int i = -2; i <= 2; i++) if (i) dart(i * 7.f, -3, a >= 4 ? 9.f : 6.f, K(0xC88C48), K(0xF0F4FC), a >= 4 ? 2.4f : 1.7f);
@@ -319,6 +325,34 @@ static void drawBalloon(int type, int mods, float r, float wob, float time, floa
     case B_LEVIATHAN: { Col f = K(0x701C2C); for (int i = -1; i <= 1; i += 2) { fin(-72, i * 26.f, 15, 25, f, -PI / 2 + i * 0.7f); for (int k = 0; k < 3; k++) { fin(-34.f + k * 30, i * 52.f, 9, 11, f, i > 0 ? PI + 0.35f : -0.35f); } pod(-44, i * 46.f, 1.5f, K(0x8C929E)); pod(20, i * 51.f, 1.5f, K(0x8C929E)); }
         skin(ell(0, 0, 84, 50, K(0xC84050), K(0x5C1424), M_RUBBER, 2.6f)); for (int i = 0; i < 6; i++) { float x = -58.f + i * 17; hoop(x, 2.6f, 84, 50, K(0xE8F0D0, 0.55f)); } box(-14, 0, 58, 4.5f, 4, K(0xE8F0D0), K(0xB8C8A0), M_PLASTIC, 1.6f); for (int i = 0; i < 7; i++) star(-66.f + i * 17, 0, 7, 4, 2.5f, K(0xE8F0D0), K(0xB8C8A0), 0, 1.2f);
         for (int i = -1; i <= 1; i += 2) { ell(52, i * 21.f, 10, 7.5f, K(0xFFE040), K(0xF09010), 0, 2, i * 0.35f); ell(54, i * 21.f, 2.4f, 6, INK, INK, 0, 0, i * 0.35f); line(42, i * 13.f, 64, i * 21.f, 4, INK); for (int k = 0; k < 3; k++) tri(76.f - k * 4 + 3, i * (6.f + k * 8), 3.6f, 6, K(0xFFFFFF), K(0xE0E8D0), 0, 1.2f, PI / 2 + i * k * 0.25f); } } break;
+    case B_EEL: {  // a long back of ribs, winding, with a mouth full of needles
+        auto wy = [&](float x) { return sinf(time * 4.5f + x * 0.055f + wob) * 9 * tclamp((52 - x) / 60, 0.f, 1.f); };
+        for (int i = 13; i >= 0; i--) { float x = 40.f - i * 9, w = i < 3 ? 17.f + i * 0.8f : 19.f - (i - 3) * 1.45f; for (int k = -1; k <= 1; k += 2) if (i > 1 && i < 12) tri(x - 5, wy(x) + k * (w + 1), 3.4f, 5.5f, K(0xE0D8B0), K(0x98906C), M_BONE, 1.2f, k > 0 ? PI - 0.5f : 0.5f); Prim& q = ell(x, wy(x), 9.5f, w, i & 1 ? c : light(c, 0.12f), K(0x3C4C38), M_RUBBER, 1.8f); if (i == 4) skin(q); if (i > 1) line(x, wy(x) - w * 0.62f, x, wy(x) + w * 0.62f, 2.2f, K(0xE0D8B0), M_BONE, 1); }
+        trap(54, 0, 14, 15, 0.55f, light(c, 0.1f), K(0x4C5C40), M_RUBBER, 2, PI / 2); ell(61, 0, 5, 9, INK, INK, 0, 1); for (int i = 0; i < 5; i++) tri(66, -8.f + i * 4, 1.6f, 5, K(0xF4F0E0), K(0xC0B898), M_BONE, 0.8f, PI / 2); for (int i = -1; i <= 1; i += 2) ember(47, i * 9.f, 4.2f);
+    } break;
+    case B_LANTERN: {  // an angler: nearly all jaw, and a light that is not for you
+        Col f = K(0x1C3C44); glow(76, 0, 80, rgb(0x70E8D8, 0.55f)); for (int i = -1; i <= 1; i += 2) { fin(-54, i * 14.f, 11, 18, f, -PI / 2 + i * 0.6f); fin(-6, i * 46.f, 11, 13, f, i > 0 ? PI - 0.4f : 0.4f); }
+        skin(ell(-4, 0, 50, 44, c, K(0x142C34), M_RUBBER, 2.4f)); for (int i = 0; i < 5; i++) tri(-40.f + i * 13, 0, 4, 8, K(0x88A8A0), K(0x446460), M_BONE, 1.3f, -PI / 2 - 0.3f);
+        ell(28, 0, 23, 37, light(c, 0.08f), K(0x1C3C44), M_RUBBER, 2); ell(34, 0, 14, 29, INK, INK, 0, 1.2f); for (int i = 0; i < 7; i++) { float y = -24.f + i * 8, l = i & 1 ? 8.f : 12.f; tri(26 + sqrtf(tmax(0.f, 1 - y * y / 900)) * 16, y, 2.6f, l, K(0xF4F0E0), K(0xB8B090), M_BONE, 1.1f, -PI / 2); }
+        for (int i = -1; i <= 1; i += 2) ember(4, i * 26.f, 5, 0x70E8D8);
+        float ly = sinf(time * 1.9f + wob) * 7; line(2, 0, 44, ly * 0.6f - 4, 3.4f, K(0x587C7C), M_BONE, 1.3f); line(44, ly * 0.6f - 4, 72, ly, 2.8f, K(0x587C7C), M_BONE, 1.3f); ell(76, ly, 9, 9, rgb(0xF0FFF0), rgb(0x60D8C8), M_RUBBER, 1.4f); glow(76, ly, 30, rgb(0xA0FFF0, 0.8f));
+    } break;
+    case B_DIGGER: {  // a mole in a shroud, dragging a coffin, claws like shovels
+        for (int i = -1; i <= 1; i += 2) line(-44, i * 9.f, -66, i * 6.f, 2.4f, K(0xA0A4AC), M_METAL, 1.2f);
+        { Push q(at(-84, sinf(time * 1.6f) * 3)); trap(-4, 0, 16, 20, 0.62f, K(0x7C5030), K(0x442814), M_WOOD, 2, -PI / 2); trap(14, 0, 16, 9, 0.66f, K(0x7C5030), K(0x442814), M_WOOD, 2, PI / 2); box(-2, 0, 13, 1.8f, 1, K(0xD8B860), K(0x98782C), M_METAL, 1); box(3, 0, 1.8f, 7, 1, K(0xD8B860), K(0x98782C), M_METAL, 1); }
+        float dg = sinf(time * 5) * 0.22f; for (int i = -1; i <= 1; i += 2) { Push q(at(30, i * 44.f, i * 0.2f + dg)); ell(0, 0, 18, 13, K(0x8C7058), K(0x4C3828), M_FUR, 2); for (int k = -2; k <= 2; k++) tri(24, k * 6.f, 3, 13, K(0xE8E0C8), K(0x908468), M_BONE, 1.4f, PI / 2 + k * 0.14f); }
+        ell(-4, 0, 54, 44, K(0x7C6450), K(0x30241C), M_FUR, 2.6f); for (int i = 0; i < 3; i++) { float x = -36.f + i * 15; box(x, 0, 3.4f, hullY(fabsf(x + 4) + 4, 54, 44) - 2, 1, K(0xB8A888), K(0x786850), M_FUR, 1.3f); }  // strips of shroud
+        ell(36, 0, 22, 22, K(0x8C7058), K(0x4C3828), M_FUR, 2); ell(57, 0, 8, 7, K(0xD08080), K(0x844048), M_RUBBER, 1.5f); for (int i = -1; i <= 1; i += 2) { ember(39, i * 11.f, 4.4f); line(52, i * 5.f, 64, i * 13.f, 1.2f, K(0xD0C8B0)); }
+        { Push q(at(6, 0, -PI / 2)); skull(0, 0, 13); }
+    } break;
+    case B_BREATH: {  // no eyes, no fins: a pale lung around one black hole, and everything it ever breathed on, looking out
+        for (int i = 0; i < 9; i++) { float t = fmodf(time * 0.45f + i / 9.f, 1.f), an = i * 2.4f; put(S_ELL, M_SMOKE, -30 - t * 80, sinf(an) * 40 * (1 - t * 0.3f), 30 + t * 18, 24 + t * 14, rgb(0xB0A8D0, 0.65f * (1 - t)), 0).seed = i * 0.37f; }
+        glow(20, 0, 130, rgb(0x9080D0, 0.45f)); float br = 1 + 0.045f * sinf(time * 1.7f); Push q(at(0, 0, 0, br));
+        for (int i = -1; i <= 1; i += 2) ell(-14, i * 30.f, 54, 36, K(0xB8B0C8), K(0x4C4464), M_CLAY, 2.6f); ell(4, 0, 64, 54, K(0xDCD6E4), K(0x685C80), M_CLAY, 2.6f);
+        for (int k = 0; k < 7; k++) { float an = 1.15f + k * 0.66f; for (int j = 0; j < 4; j++) { float d0 = 34.f + j * 7, a0 = an + sinf(j * 2.1f + k) * 0.10f, a1 = an + sinf((j + 1) * 2.1f + k) * 0.10f; line(8 + cosf(a0) * d0, sinf(a0) * d0 * 0.86f, 8 + cosf(a1) * (d0 + 7), sinf(a1) * (d0 + 7) * 0.86f, 3.2f - j * 0.6f, K(0x6C3C68)); } }  // veins
+        for (int k = 0; k < 5; k++) { float an = 1.9f + k * 0.6f; Push s(at(4 + cosf(an) * 46, sinf(an) * 40, an + PI / 2 + PI)); skull(0, 0, 7.5f); }
+        float o = 1 + 0.12f * sinf(time * 1.7f + 1); ell(28, 0, 27 * o, 30 * o, K(0x8C5070), K(0x4C2038), M_RUBBER, 2); ell(28, 0, 21 * o, 24 * o, INK, INK, 0, 1); for (int i = 0; i < 14; i++) { float an = i * TAU / 14; tri(28 + cosf(an) * 17 * o, sinf(an) * 20 * o, 3, i & 1 ? 6.f : 9.f, K(0xF0E8D8), K(0xA89C88), M_BONE, 1, an - PI / 2); }
+    } break;
     case B_FOGHORN: { Col f = K(0x8C5420); for (int i = -1; i <= 1; i += 2) { fin(-44, i * 19.f, 10, 16, f, -PI / 2 + i * 0.7f); } float blow = 1 + tmax(0.f, sinf(time * 5)) * 0.08f; static const float hp[4][3] = {{26, 26, 0.9f}, {26, -26, -0.9f}, {-14, 34, 1.5f}, {-14, -34, -1.5f}};
         for (int i = 0; i < 4; i++) { if (i >= seg) continue; Push h(at(hp[i][0], hp[i][1], hp[i][2], blow)); box(0, 0, 11, 4, 2, K(0xF0B840), K(0xA87018), M_METAL, 1.6f); trap(15, 0, 11, 7, 0.4f, K(0xA87018), K(0xFFE080), M_METAL, 1.8f, -PI / 2 + PI); ell(22, 0, 2.6f, 9, K(0x3A2410), K(0x3A2410)); }
         ell(0, 0, 50, 31, K(0xE8B050), K(0x9C5C20), M_RUBBER, 2.4f); hoop(-22, 3, 50, 31, K(0x6C3C14, 0.8f)); hoop(0, 3, 50, 31, K(0x6C3C14, 0.8f)); for (int i = -1; i <= 1; i += 2) { ember(27, i * 12.f, 6.6f); line(18, i * 4.f, 33, i * 9.f, 4, K(0x4C2810)); } gold(46, 0, 5); } break;
@@ -328,7 +362,7 @@ static void drawBalloon(int type, int mods, float r, float wob, float time, floa
         pie(8, 0, 52, o + 0.06f, 0, INK, INK); pie(10, 0, 50, o, 0, K(0x30101C), K(0x601C30)); ell(34, 0, 12, 10, K(0xF06070), K(0xC03848), M_RUBBER, 1); for (int i = -1; i <= 1; i += 2) { for (int k = 0; k < 3; k++) { float d = 22.f + k * 12; tri(8 + cosf(o) * d + 1, i * (sinf(o) * d - 4), 4, 6, K(0xFFFFFF), K(0xE8E0D0), 0, 1.2f, i > 0 ? o * 0.4f : PI - o * 0.4f); } ember(5, i * 32.f, 8.4f, 0xBC4042); } } break;
     }
     if (!isBoss(type)) for (int k = 0; k < 3; k++) if (hpf < 0.75f - k * 0.25f) { float x = (k == 0 ? -0.30f : k == 1 ? 0.18f : -0.02f) * r, y = (k == 0 ? -0.22f : k == 1 ? 0.24f : 0.02f) * r; star(x, y, r * 0.17f, 7, 3, K(0x1C1410, 0.75f), K(0x1C1410, 0.75f), 0, 0, k * 1.3f); star(x, y, r * 0.09f, 6, 3, K(0xFF8030), K(0xFF8030), 0, 0, k); }  // burn holes as it is worn down
-    if ((mods & MOD_ARMOR)) { float w = type == B_TURTLE ? 50.f : type == B_JELLY ? 33.f : type == B_WHALE ? 65.f : type == B_MINNOW ? 43.f : type == B_LEVIATHAN ? 84.f : 32.f, h = type == B_TURTLE ? 42.f : type == B_JELLY ? 34.f : type == B_WHALE ? 39.f : type == B_MINNOW ? 24.f : type == B_LEVIATHAN ? 50.f : 16.f; for (int i = -1; i <= 1; i += 2) { float x = i * w * 0.42f - 4, y = hullY(fabsf(x) + 5, w, h); box(x, 0, 6, y, 2, K(0x8C98AC), K(0x586478), M_METAL, 1.6f); for (int k = -2; k <= 2; k++) ell(x, k * y * 0.38f, 1.6f, 1.6f, K(0xF4F8FF), K(0xF4F8FF)); } }
+    if ((mods & MOD_ARMOR)) { float w = type == B_TURTLE ? 50.f : type == B_JELLY ? 33.f : type == B_WHALE ? 65.f : type == B_MINNOW ? 43.f : type == B_LEVIATHAN ? 84.f : type == B_LANTERN ? 50.f : 32.f, h = type == B_LANTERN ? 44.f : type == B_TURTLE ? 42.f : type == B_JELLY ? 34.f : type == B_WHALE ? 39.f : type == B_MINNOW ? 24.f : type == B_LEVIATHAN ? 50.f : 16.f; for (int i = -1; i <= 1; i += 2) { float x = i * w * 0.42f - 4, y = hullY(fabsf(x) + 5, w, h); box(x, 0, 6, y, 2, K(0x8C98AC), K(0x586478), M_METAL, 1.6f); for (int k = -2; k <= 2; k++) ell(x, k * y * 0.38f, 1.6f, 1.6f, K(0xF4F8FF), K(0xF4F8FF)); } }
 }
 
 // ---------------------------------------------------------------- the camp: what the balloons are after. Posts and bananas go as you lose lives.
@@ -463,12 +497,16 @@ static void drawWorld(float time, int sel, bool ranges) {
     for (auto& p : G.pr) if (p.kind == PK_SPIKES || p.kind == PK_WALL) drawProj(p, time);
     static std::vector<int> ord; ord.resize(G.tw.size()); for (size_t i = 0; i < ord.size(); i++) ord[i] = (int)i; std::sort(ord.begin(), ord.end(), [](int a, int b) { return G.tw[a].y < G.tw[b].y; });
     for (auto& t : G.tw) if (t.alive) glow(t.x, t.y, TD[t.type].r * 3.4f, rgb(0xE8C088, 0.85f));  // a little lamplight, so dark fur stands out from dark ground
-    for (int i : ord) { Tower& t = G.tw[i]; if (!t.alive) continue; Push p(at(t.x, t.y)); if (i == sel) ring(0, 0, TD[t.type].r + 7, 3, K(0xFFE060)); if (t.curse > 0) { glow(0, 0, TD[t.type].r * 2.8f, rgb(0x8038C8, 0.95f)); ring(0, 0, TD[t.type].r + 5, 2, rgb(0x9850D8, 0.9f)); } drawTower(t.type, t.up[0], t.up[1], t.ang, t.kick, time, t.lv, (float)i); if (t.curse > 0) for (int k = -1; k <= 1; k += 2) { line(k * 6.f, -TD[t.type].r - 5, k * 10.f, -TD[t.type].r - 10, 3.4f, K(0xD8C8A8), M_BONE, 1.2f); line(k * 10.f, -TD[t.type].r - 10, k * 8.f, -TD[t.type].r - 16, 2.4f, K(0xE8DCC0), M_BONE, 1.2f); } if (t.stun > 0) for (int k = 0; k < 3; k++) { float a = time * 5 + k * TAU / 3; star(cosf(a) * 15, -16 + sinf(a) * 5, 5, 5, 2.6f, K(0xFFE060), K(0xF7C531), 0, 1); } }
+    for (int i : ord) { Tower& t = G.tw[i]; if (!t.alive) continue; Push p(at(t.x, t.y)); if (i == sel) ring(0, 0, TD[t.type].r + 7, 3, K(0xFFE060)); if (t.curse > 0) { glow(0, 0, TD[t.type].r * 2.8f, rgb(0x8038C8, 0.95f)); ring(0, 0, TD[t.type].r + 5, 2, rgb(0x9850D8, 0.9f)); } if (t.legend) legendBack(TD[t.type].r, time); drawTower(t.type, t.up[0], t.up[1], t.ang, t.kick, time, t.lv, (float)i); if (t.legend) legendFront(TD[t.type].r, time); if (t.curse > 0) for (int k = -1; k <= 1; k += 2) { line(k * 6.f, -TD[t.type].r - 5, k * 10.f, -TD[t.type].r - 10, 3.4f, K(0xD8C8A8), M_BONE, 1.2f); line(k * 10.f, -TD[t.type].r - 10, k * 8.f, -TD[t.type].r - 16, 2.4f, K(0xE8DCC0), M_BONE, 1.2f); } if (t.stun > 0) for (int k = 0; k < 3; k++) { float a = time * 5 + k * TAU / 3; star(cosf(a) * 15, -16 + sinf(a) * 5, 5, 5, 2.6f, K(0xFFE060), K(0xF7C531), 0, 1); } }
     // back of the queue first, so the leaders draw on top; blimps above the small ones
     ord.resize(G.b.size()); for (size_t i = 0; i < ord.size(); i++) ord[i] = (int)i; std::sort(ord.begin(), ord.end(), [](int a, int b) { bool x = isBlimp(G.b[a].type), y = isBlimp(G.b[b].type); return x != y ? !x : G.b[a].s < G.b[b].s; });
     for (int i : ord) {
-        Balloon& b = G.b[i]; if (b.dead || b.hidden) continue; bool big = isBlimp(b.type); float r = BD[b.type].r, x2, y2, bx, by, ah = big ? r * 0.6f : 8; pathAt(b.path, tmin(b.s + ah, G.path[b.path].len), x2, y2); pathAt(b.path, big ? tmax(0.f, b.s - ah) : b.s, bx, by); Push p(at(b.x, b.y));
+        Balloon& b = G.b[i];
+        if (!b.dead && b.type == B_EEL && b.shut && !(MD[G.map].tun1 > 0 && b.s > MD[G.map].tun0 * G.path[b.path].len && b.s < MD[G.map].tun1 * G.path[b.path].len)) for (int k = 5; k >= 0; k--) { float x, y; pathAt(b.path, tmax(0.f, b.s - k * 13), x, y); float w = (k ? 13.f - k * 1.2f : 15.f) + sinf(time * 14 + k * 2) * 1.2f; ell(x, y, w, w * 0.85f, K(0x9C7848), K(0x4C3420), M_DIRT, 1.6f); }  // a mound of earth on the move
+        if (b.dead || b.hidden) continue; bool big = isBlimp(b.type); float r = BD[b.type].r, x2, y2, bx, by, ah = big ? r * 0.6f : 8; pathAt(b.path, tmin(b.s + ah, G.path[b.path].len), x2, y2); pathAt(b.path, big ? tmax(0.f, b.s - ah) : b.s, bx, by); Push p(at(b.x, b.y));
         shadow(big ? 9.f : 3.f, r * 0.9f + (big ? 12 : 4), r * (big ? 1.0f : 0.8f), r * 0.42f, 0.24f); if (b.dashT > 0) { glow(0, r * 1.6f, r * 1.5f, K(0xFF8020, 0.8f)); flame(0, r * 1.5f, r * 0.8f, time, PI); }
+        if (b.type == B_LANTERN) { ell(0, 0, 140, 140, rgb(0x50C8B8, 0.10f), rgb(0x50C8B8, 0.10f)); ring(0, 0, 140, 2, rgb(0x90F0E0, 0.45f)); }
+        if (b.shade) { glow(0, 0, r * 1.9f, rgb(0x60E0D0, 0.7f)); ring(0, 0, r * 1.3f, 1.6f, rgb(0xA0FFF0, 0.6f)); }
         if (b.rageT > 0) { glow(0, 0, r * 2.4f, rgb(0xFF4010, 0.8f)); for (int k = 0; k < 2; k++) flame((k - 0.5f) * r, r * 0.9f, r * 0.6f, time + k, PI); }
         drawBalloon(b.type, b.mods, r, b.wob, time, b.hp / b.maxHp, b.seg, atan2f(y2 - by, x2 - bx));
         if (b.linked) { float lx = b.lx - b.x, ly = b.ly - b.y; if (len2(lx, ly) > 14 * 14) chainTo(lx, ly); }  // over this one, under the one in front
