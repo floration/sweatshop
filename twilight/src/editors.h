@@ -1,7 +1,7 @@
 // editors.h - the eight tabs: scene, model, animation, image, font and icon, shader, UI and render, plus the asset browser.
 // Anything that changes a selection or a list's length goes through later(), so a text box can never write into the wrong thing.
 #pragma once
-#include "presets.h"
+#include "packs_scenes.h"
 
 enum { TAB_SCENE, TAB_MODEL, TAB_ANIM, TAB_IMAGE, TAB_FONT, TAB_SHADER, TAB_UI, TAB_RENDER, TAB_ASSETS, TAB_COUNT };
 static const char* TAB_N[] = { "Scene", "Model", "Animate", "Image", "Font", "Shader", "UI", "Render", "Assets" };

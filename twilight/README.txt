@@ -96,6 +96,30 @@ DEMO SCENES
   Checking In        a lobby that knows your name     The Ninth Floor  a corridor, first person
   Valley of Thunder  amber among the dinosaurs        Fire Mountain    platformer over lava
   Wind-Up Town       a street that runs on a spring   Above the Weather  a biplane among airships
+  Then sixty-four short stories, one after another. The last door leads back to Doorway. By kind:
+  Streets     The Parade Goes On, Trick or Treaty, The Same Diner, Umbrella Weather, Harvest Row,
+              Snowed-In Avenue
+  Squares     The Town Clock Is Lying, Carousel for One, The Listening Stones, Moon Picnic,
+              The Wishing Hour, Whale Song, Side B
+  Rooms       Six Quiet Rooms, The Museum of You, Ward Zero, The Patient Pharaoh, Staff Only,
+              Grandmother's Attic. One wall in each is really a door, and it wants a key.
+  Mazes       A Hedge Against Time, The Library That Reads You, House of Glass, Cold Storage,
+              The Filing Department
+  Jumping     A Stack of Sundays, Sugar Rush Hour, Gravity Took the Day Off, The Pond at Midnight,
+              Iceberg, Party of One, Please Mind the Vacuum
+  Climbing    The Stair That Forgot, The Beanstalk Next Door, The Lighthouse Upstairs,
+              Station Identification
+  Islands     The Better Neighborhood, Rooftops After Rain, The Shipwreck Committee,
+              The Traveling Show, Small Homes, Large Sky
+  Flying      The Whale Road, Once Around the Moon, The Dragon's Commute, Falling for Years,
+              The Toy Air Show
+  Racing      The Midnight Derby, Runaway Sleigh Night, The Brass Grand Prix, Loop Forty,
+              Last One to the Lighthouse
+  Side view   Paper Shadows, Stage Left, Forever, The Factory Sings, Where the Vines Were Going,
+              The Cat's Side of It
+  Fighting    Tin Soldiers at Noon, The Graveyard Shift, Garden of Polite Slimes, Raptor Recess
+  Shooting    High Midnight, The Appliance Uprising, Red Dust Station, Bunker Thirteen
+  Doors       Two Doors Down, The Dream Has Exits, The Last Door on the Left
 
 FILES
   twilight_project.twp   your project, saved next to the exe. The save before it is kept as .bak.

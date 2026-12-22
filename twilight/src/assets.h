@@ -255,7 +255,8 @@ static void stockScenes(Project& p) {
     p.start = 0;
 }
 #include "packs.h"
+static void taleScenes(Project& p);   // in packs_scenes.h, which needs the presets
 static void stockProject() {
     P = Project(); for (int i = 0; i < ICON_COUNT; i++) P.icons.push_back(ICONS[i].s); P.pixName[0] = "My Pixels A"; P.pixName[1] = "My Pixels B"; P.vecName[0] = "My Strokes A"; P.vecName[1] = "My Strokes B"; memcpy(P.pix[0], g_pix[0], sizeof g_pix[0]); memcpy(P.pix[1], g_pix[1], sizeof g_pix[1]); for (int c = 0; c < 95; c++) P.vec[0][c] = P.vec[1][c] = VESPER[c];
-    stockMaterials(P); stockImages(P); stockModels(P); moreModels(P); duskModels(P); worldModels(P); extraModels(P); stockScreens(P); moreScreens(P); duskScreens(P); worldScreens(P); extraScreens(P); stockScenes(P); moreScenes(P); duskScenes(P); worldScenes(P); extraScenes(P); sanitize(P);
+    stockMaterials(P); stockImages(P); stockModels(P); moreModels(P); duskModels(P); worldModels(P); extraModels(P); stockScreens(P); moreScreens(P); duskScreens(P); worldScreens(P); extraScreens(P); stockScenes(P); moreScenes(P); duskScenes(P); worldScenes(P); extraScenes(P); taleScenes(P); sanitize(P);
 }

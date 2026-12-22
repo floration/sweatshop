@@ -39,6 +39,7 @@ VK_GLOBAL(X) VK_INST(X) VK_DEV(X)
 static PFN_vkGetInstanceProcAddr vkGetInstanceProcAddr_;
 #define VKC(e) do { VkResult r_ = (e); if (r_ < 0) fatal("Vulkan call failed (%d)\n%s\n%s:%d", (int)r_, #e, __FILE__, __LINE__); } while (0)
 
+static bool (*g_onShot)(const u8* rgba, int w, int h) = 0;   // the self-test sets this to gather small pictures onto one sheet; true means no file is wanted
 static bool writePngFile(const char* path, int w, int h, const u8* rgba) {   // uncompressed PNG (stored deflate blocks)
     std::vector<u8> raw; raw.reserve((size_t)(w * 4 + 1) * h);
     for (int y = 0; y < h; y++) { raw.push_back(0); raw.insert(raw.end(), rgba + y * w * 4, rgba + (y + 1) * w * 4); }
@@ -267,7 +268,7 @@ struct Renderer {
         VKC(vkEndCommandBuffer(c));
         VkSemaphoreSubmitInfo ws = { VK_STRUCTURE_TYPE_SEMAPHORE_SUBMIT_INFO }, ss = ws; ws.semaphore = semAcq[fr]; ws.stageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT; ss.semaphore = semDone[im]; ss.stageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT; VkCommandBufferSubmitInfo ci = { VK_STRUCTURE_TYPE_COMMAND_BUFFER_SUBMIT_INFO }; ci.commandBuffer = c;
         VkSubmitInfo2 si = { VK_STRUCTURE_TYPE_SUBMIT_INFO_2 }; si.waitSemaphoreInfoCount = 1; si.pWaitSemaphoreInfos = &ws; si.commandBufferInfoCount = 1; si.pCommandBufferInfos = &ci; si.signalSemaphoreInfoCount = 1; si.pSignalSemaphoreInfos = &ss; VKC(vkQueueSubmit2(q, 1, &si, fence[fr]));
-        if (shot) { VKC(vkWaitForFences(dev, 1, &fence[fr], VK_TRUE, ~0ull)); std::vector<u8> px(readback.p, readback.p + (size_t)W * H * 4); for (size_t i = 3; i < px.size(); i += 4) px[i] = 255; writePngFile(shotPath, W, H, px.data()); LOG("screenshot %s", shotPath); shotPath[0] = 0; }
+        if (shot) { VKC(vkWaitForFences(dev, 1, &fence[fr], VK_TRUE, ~0ull)); std::vector<u8> px(readback.p, readback.p + (size_t)W * H * 4); for (size_t i = 3; i < px.size(); i += 4) px[i] = 255; if (!g_onShot || !g_onShot(px.data(), W, H)) { writePngFile(shotPath, W, H, px.data()); LOG("screenshot %s", shotPath); } shotPath[0] = 0; }
         VkPresentInfoKHR pi = { VK_STRUCTURE_TYPE_PRESENT_INFO_KHR }; pi.waitSemaphoreCount = 1; pi.pWaitSemaphores = &semDone[im]; pi.swapchainCount = 1; pi.pSwapchains = &sc; pi.pImageIndices = &im; r = vkQueuePresentKHR(q, &pi); if (r == VK_ERROR_OUT_OF_DATE_KHR || r == VK_SUBOPTIMAL_KHR) dirty = true; else VKC(r);
         fr = (fr + 1) % FIF;
     }
