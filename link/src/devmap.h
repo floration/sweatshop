@@ -1,6 +1,6 @@
 #pragma once
 // The dev map on map 99: a big field with a bit of everything, where the game starts, then one test room per item in
-// the bag, side by side to the east of it. Rooms that are missing get made here;
+// the bag and per weapon, side by side to the east of it. Rooms that are missing get made here;
 // ones that exist are left alone, so changes from the editor stay.
 static int field(int px, int py) { return 1 + (py / 8) * SHEETS[0].cols + px / 8; }   // a FIELD tile by its place on the sheet
 struct DevRoom {   // everything here is in 16 px tiles, 16 x 8 to a screen
@@ -84,6 +84,14 @@ static void wingsRoom(DevRoom& d) {
     d.sign(2, 4, "WATER WINGS. Wear them and you can swim. Without them you drown: you come back where you left the land, and it hurts twice as much as falling in a hole.");
     d.pond(4, 2, 6, 3); d.pond(12, 1, 6, 4); d.ruby(6, 3); d.ruby(7, 3); d.ruby(15, 2);
 }
+static void ballRoom(DevRoom& d) {
+    d.sign(2, 4, "BALL. Pick it on the bag's weapon page. Walk one way and shoot another: the ball drifts along with you. It flies over holes and water. Walls stop it.");
+    for (int y = 1; y < 5; y++) d.block(4, y, 272, 0, C_BUSH);           // to mow down
+    d.pit(6, 1, 6, 4); for (int y = 2; y < 4; y++) for (int x = 7; x < 11; x++) d.grass(x, y);   // a pen: they can't get out, balls get in
+    d.actor("OGRE", 8, 2); d.actor("SLIME", 10, 3);
+    d.rock(13, 2); d.rock(13, 4);                                        // cover
+    d.pond(15, 2, 3, 3); d.actor("BAT", 16, 3); d.actor("SLIME", 14, 6);
+}
 // The big one: 40 x 22 tiles, two and a half screens by almost three. A bit of everything, so new tiles go in here too
 static const char* FIELD_ROOM = "DEV FIELD"; static const int FIELD_W = 40, FIELD_H = 22;
 static void fieldRoom(DevRoom& d) {
@@ -115,10 +123,11 @@ static void syncDevMap() {
         DevRoom d; fieldRoom(d); d.r.x = left - d.r.w; d.r.y = y + 16 - d.r.h; P.rooms.push_back(d.r);
     }
     int right = -99999; bool start = false; for (auto& r : P.rooms) if (r.map == DEV_MAP) { right = tmax(right, r.x + r.w); for (auto& o : r.objs) start |= o.type == O_START; }
-    for (int id = 0; id < IT_N; id++) {
-        std::string name = std::string("DEV ") + ITEMS[id].name; if (!holds(id) || P.room(name) >= 0) continue;
+    int last = IT_N + WP_N; for (int k = 0; k < IT_N; k++) if (!holds(k)) last = IT_N;   // weapon rooms wait until all items have theirs, so they come after them
+    for (int k = 0; k < last; k++) {   // the items, then the weapons but for the sword: that one is good anywhere
+        int id = k < IT_N ? k : -1, wp = k - IT_N; if (wp == WP_SWORD) continue; std::string name = std::string("DEV ") + (id < 0 ? WEAPONS[wp].name : ITEMS[id].name); if ((id >= 0 && !holds(id)) || P.room(name) >= 0) continue;
         DevRoom d; d.shell(name, id == IT_SHOES ? 16 : id == IT_PLANK || id == IT_RAFT ? 26 : 20);
-        switch (id) { case IT_PLANK: plankRoom(d); break; case IT_SHOES: shoesRoom(d); break; case IT_RAFT: raftRoom(d); break; case IT_CLOUD: cloudRoom(d); break; case IT_WINGS: wingsRoom(d); break; default: d.sign(2, 4, ITEMS[id].what); }
+        if (wp == WP_BALL) ballRoom(d); else if (id < 0) d.sign(2, 4, WEAPONS[wp].what); else switch (id) { case IT_PLANK: plankRoom(d); break; case IT_SHOES: shoesRoom(d); break; case IT_RAFT: raftRoom(d); break; case IT_CLOUD: cloudRoom(d); break; case IT_WINGS: wingsRoom(d); break; default: d.sign(2, 4, ITEMS[id].what); }
         d.finish(); d.r.x = right; right += d.r.w; if (!start) { Obj o; o.type = O_START; o.x = 16; o.y = 88; d.r.objs.push_back(o); start = true; }
         P.rooms.push_back(d.r);
     }

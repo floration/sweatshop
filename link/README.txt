@@ -5,7 +5,8 @@ Run link_prebuilt.exe (Windows, any GPU with Vulkan). Nothing to install.
 
 PLAYING
   Arrows or WASD   walk
-  Z, J or Space    sword; talk or read when you face someone or a sign
+  Z, J or Space    attack; talk or read when you face someone or a sign
+  With the BALL    WASD walks, the arrows shoot (hold to keep going). Z throws one the way you face
   X, K or Shift    hold to charge a dash, then run until you hit something (steer away to stop)
   Tab or I         inventory
   C, V, B          use the item on slot 1, 2 or 3 (the keys 1, 2, 3 work too)
@@ -14,7 +15,18 @@ PLAYING
   F1               editor
   F2               speed panel: change the numbers while you play (below)
   F11, Alt+Enter   fullscreen
-  Gamepad          stick or d-pad, A sword/talk, B dash, X, Y and right shoulder are the slots, Start inventory
+  Gamepad          stick or d-pad, A attack/talk, right stick shoots the ball, B dash, X, Y and right shoulder are
+                   the slots, Start inventory
+
+WEAPONS
+  The bag has a second page: go past its left or right edge, round and round. Pick a weapon there with Z; the
+  yellow one is in your hand.
+    SWORD        swings at what is in front of you. You stand still for it.
+    BALL         shoots up, down, left or right while you walk any way you like. A ball takes some of your movement
+                 along: it drifts sideways, flies further ahead and slower when you back away. It goes over holes,
+                 water and ledges, cuts bushes, and stops at walls and people. Not while swimming.
+  BALL SPEED, RANGE, WAIT, DAMAGE, DRIFT and PUSH are in the editor's SETTINGS, and in the F2 panel while you hold it.
+  ATTACK SPEED counts for both weapons.
 
 ITEMS
   Three slots at the right of the black bar, and a bag of 6x4. In the bag, move the cursor onto an item and press a slot's
@@ -54,11 +66,11 @@ THE DEV MAP
   The game starts on the dev map for now. First comes DEV FIELD, 40 x 22 tiles with a bit of everything: woods,
   bushes, tall grass, a hill with ledges and steps, ice, water, holes, rocks, signs, people and two slimes. The view
   follows you and stops at the edges. Its way out, in the south east, leads to one test room for every item in
-  the bag, side by side.
+  the bag, side by side, and at the far end one for the ball.
   The village is untouched. To start there again, open the editor (F1), SETTINGS, START ON THE DEV MAP: 0.
   Or in WORLD go to any village room and press T.
   The rooms are on map 99 and can be edited like any other. One that's missing is made again at the next start.
-  Items are in src\items.h, their rooms in src\devmap.h. A new item without a room of its own gets an empty one.
+  Items are in src\items.h, the ball in src\weapons.h, their rooms in src\devmap.h. A new item without a room of its own gets an empty one.
 
 THE ISLAND AND THE GREEN PLACES
   Six teleporter pads on DEV FIELD, just south of where you start, each with a pad to come back:

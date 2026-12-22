@@ -12,7 +12,15 @@ static const ItemDef ITEMS[IT_N] = {
     { "WATER WINGS", "Swim without drowning.", "IconWings", false },
 };
 static const int INV_W = 6, INV_H = 4, INV_N = INV_W * INV_H, SLOT_N = 3, SLOT_W = 18, SLOT_X = GW - SLOT_N * SLOT_W, TILE = 16;   // no button names anywhere on the screen: goochie doesn't want them
-struct Inventory { int item[INV_N], slot[SLOT_N], cur = 0, flash[SLOT_N] = {}, rep = 0; Inventory() { for (int& i : item) i = -1; for (int& i : slot) i = -1; } };
+// the bag's other page: what you attack with, one at a time
+struct WeaponDef { const char* name; const char* what; const char* icon; };
+enum { WP_SWORD, WP_BALL, WP_N };
+static const WeaponDef WEAPONS[WP_N] = {
+    { "SWORD", "Swings at what's in front of you.", "IconSword" },
+    { "BALL", "Shoot one way, walk another.", "IconBall" },
+};
+static const int PAGE_N = 2, PAGE_T = 10;   // items, weapons; how many steps a page takes to scroll in
+struct Inventory { int item[INV_N], slot[SLOT_N], cur = 0, flash[SLOT_N] = {}, rep = 0, page = 0, weapon = WP_SWORD, wcur = 0, scroll = 0, from = 1; Inventory() { for (int& i : item) i = -1; for (int& i : slot) i = -1; } };
 static Inventory g_inv;                 // apart from G: dying or starting over keeps it
 static int slotOf(int id) { for (int i = 0; i < SLOT_N; i++) if (id >= 0 && g_inv.slot[i] == id) return i; return -1; }
 static bool equipped(int id) { return slotOf(id) >= 0; }
@@ -226,7 +234,9 @@ static bool useItem(int i, int ix, int iy) {
 }
 
 // ---- the bag ----
-static void openInv() { G.mode = M_INV; G.t = 0; g_inv.rep = 0; sfx(SFX_PAGE); }
+static void openInv() { G.mode = M_INV; G.t = 0; g_inv.rep = g_inv.scroll = 0; g_inv.wcur = g_inv.weapon; sfx(SFX_PAGE); }
+// past the left or right end is the next page, round and round. The cursor comes in at the near end
+static void turnPage(int d) { Inventory& v = g_inv; v.page = (v.page + d + PAGE_N) % PAGE_N; v.from = d; v.scroll = PAGE_T; v.rep = 1; v.cur = v.cur / INV_W * INV_W + (d > 0 ? 0 : INV_W - 1); sfx(SFX_PAGE); }
 static void equip(int i) {   // the item under the cursor goes to slot i, or comes off if it is there already
     int id = g_inv.item[g_inv.cur]; if (id < 0) { if (g_inv.slot[i] >= 0) { g_inv.slot[i] = -1; sfx(SFX_CLICK); } return; }
     int was = slotOf(id); if (was == i) { g_inv.slot[i] = -1; sfx(SFX_CLICK); return; }
@@ -234,27 +244,44 @@ static void equip(int i) {   // the item under the cursor goes to slot i, or com
 }
 static void invTick() {
     Inventory& v = g_inv; if (g_pad.inv || g_pad.bp) { G.mode = M_PLAY; G.p.lastIn = -1; memset(G.p.buf, 0, sizeof G.p.buf); g_pad.ap = g_pad.bp = false; sfx(SFX_CLICK); return; }
-    int dx = (int)g_pad.right - (int)g_pad.left, dy = (int)g_pad.down - (int)g_pad.up; if (!dx && !dy) v.rep = 0;
-    else if (v.rep++ == 0 || (v.rep > 16 && v.rep % 6 == 0)) { int cx = (v.cur % INV_W + dx + INV_W) % INV_W, cy = (v.cur / INV_W + dy + INV_H) % INV_H; v.cur = cy * INV_W + cx; sfx(SFX_CLICK); }
+    int dx = (int)g_pad.right - (int)g_pad.left, dy = (int)g_pad.down - (int)g_pad.up; if (v.scroll > 0) v.scroll--; if (!dx && !dy) v.rep = 0;
+    else if (v.rep++ == 0 || (v.rep > 16 && v.rep % 6 == 0)) {
+        int cx = v.cur % INV_W + dx; if (dx && (v.page || cx < 0 || cx >= INV_W)) turnPage(dx); else if (v.page) { v.wcur = (v.wcur + dy + WP_N) % WP_N; sfx(SFX_CLICK); }
+        else { int cy = (v.cur / INV_W + dy + INV_H) % INV_H; v.cur = cy * INV_W + cx; sfx(SFX_CLICK); }
+    }
+    if (v.page) { if (g_pad.ap && v.weapon != v.wcur) { v.weapon = v.wcur; sfx(SFX_EQUIP); } return; }
     for (int i = 0; i < SLOT_N; i++) if (g_pad.sp[i]) equip(i);
     if (g_pad.ap && v.item[v.cur] >= 0) { int s = slotOf(v.item[v.cur]); for (int i = 0; i < SLOT_N && s < 0; i++) if (v.slot[i] < 0) s = i; if (s >= 0) equip(s); else sfx(SFX_BONK); }
 }
 // a slot is a flat oval shadow, 14 x 6 in the middle of 18, with the item standing on it
 static void slotShade(int x, int y, u32 c) { static const int CUT[6] = { 5, 3, 2, 2, 3, 5 }; for (int j = 0; j < 6; j++) fill(x + CUT[j], y + j, 18 - CUT[j] * 2, 1, c); }
-static void icon(int id, int x, int y, int k = 1) { int s = spr(ITEMS[id].icon); if (s < 0) return; const Sprite& q = P.sprites[s]; drawSprite(s, 0, x + (8 - q.fw * 4 + q.ox) * k, y + (8 - q.fh * 4 + q.oy) * k, k); }
+static void icon(const char* name, int x, int y, int k = 1) { int s = spr(name); if (s < 0) return; const Sprite& q = P.sprites[s]; drawSprite(s, 0, x + (8 - q.fw * 4 + q.ox) * k, y + (8 - q.fh * 4 + q.oy) * k, k); }
 static void drawSlots() {
     for (int i = 0; i < SLOT_N; i++) {
         int x = SLOT_X + i * SLOT_W + 2, id = g_inv.slot[i]; u32 c = 0x666666; if (g_inv.flash[i] > 0) { g_inv.flash[i]--; c = 0xFFD866; }
-        slotShade(x - 1, 10, c); if (id >= 0) icon(id, x, -1);
+        slotShade(x - 1, 10, c); if (id >= 0) icon(ITEMS[id].icon, x, -1);
     }
 }
 static const int INV_BH = 96;
-static void drawInv(int x, int y, int frame) {
-    const Inventory& v = g_inv; BoxInk bi = frameBox(x, y, GW - 16, INV_BH, frame); u32 pa = bi.bg, ink = bi.fg;
-    int gx = x + 9, gy = y + 10;
-    for (int i = 0; i < INV_N; i++) { int cx = gx + i % INV_W * 19, cy = gy + i / INV_W * 19; int id = v.item[i]; slotShade(cx, cy + 12, equipped(id) ? 0xFFD866 : mix(ink, pa, 180)); if (id >= 0) icon(id, cx + 1, cy); }   // yellow: it's on a slot
-    { int cx = gx + v.cur % INV_W * 19 - 1, cy = gy + v.cur / INV_W * 19 - 1; u32 c = g_tick >> 3 & 1 ? 0xE02840 : 0xFF8090; box(cx - 1, cy - 1, 22, 22, c); box(cx, cy, 20, 20, c); }
-    int tx = gx + 120, id = v.item[v.cur];
-    if (id >= 0) { const ItemDef& d = ITEMS[id]; icon(id, tx, gy, 2); text8(tx + 38, gy + 6, d.active ? "PRESS" : "ALWAYS", ink); text8(tx + 38, gy + 16, d.active ? "TO USE" : "ON", ink); text8(tx, gy + 36, d.name, bi.dark ? 0xFF8090 : 0xC02038); std::vector<std::string> l = wrap(d.what, 13); for (size_t i = 0; i < l.size() && i < 4; i++) text8(tx, gy + 47 + (int)i * 10, l[i], ink); }
+static void bagCursor(int x, int y, int w) { u32 c = g_tick >> 3 & 1 ? 0xE02840 : 0xFF8090; box(x - 1, y - 1, w + 2, 22, c); box(x, y, w, 20, c); }
+static void bagNote(int tx, int gy, const BoxInk& bi, const char* art, const char* a, const char* b, const char* name, const char* what) {
+    icon(art, tx, gy, 2); text8(tx + 38, gy + 6, a, bi.fg); text8(tx + 38, gy + 16, b, bi.fg); text8(tx, gy + 36, name, bi.dark ? 0xFF8090 : 0xC02038); std::vector<std::string> l = wrap(what, 13); for (size_t i = 0; i < l.size() && i < 4; i++) text8(tx, gy + 47 + (int)i * 10, l[i], bi.fg);
+}
+static void bagPage(int page, int gx, int gy, const BoxInk& bi) {
+    const Inventory& v = g_inv; u32 pa = bi.bg, ink = bi.fg; int tx = gx + 120, id = v.item[v.cur];
+    if (page == 1) {
+        for (int i = 0; i < WP_N; i++) { int cy = gy + i * 19; slotShade(gx, cy + 12, v.weapon == i ? 0xFFD866 : mix(ink, pa, 180)); icon(WEAPONS[i].icon, gx + 1, cy); text8(gx + 26, cy + 6, WEAPONS[i].name, v.weapon == i ? ink : mix(ink, pa, 110)); }   // yellow: it's the one in your hand
+        const WeaponDef& w = WEAPONS[v.wcur]; bagCursor(gx - 1, gy + v.wcur * 19 - 1, 115); bagNote(tx, gy, bi, w.icon, "IN", v.weapon == v.wcur ? "HAND" : "BAG", w.name, w.what); return;
+    }
+    for (int i = 0; i < INV_N; i++) { int cx = gx + i % INV_W * 19, cy = gy + i / INV_W * 19; int id = v.item[i]; slotShade(cx, cy + 12, equipped(id) ? 0xFFD866 : mix(ink, pa, 180)); if (id >= 0) icon(ITEMS[id].icon, cx + 1, cy); }   // yellow: it's on a slot
+    bagCursor(gx + v.cur % INV_W * 19 - 1, gy + v.cur / INV_W * 19 - 1, 20);
+    if (id >= 0) { const ItemDef& d = ITEMS[id]; bagNote(tx, gy, bi, d.icon, d.active ? "PRESS" : "ALWAYS", d.active ? "TO USE" : "ON", d.name, d.what); }
     else text8(tx, gy + 36, "EMPTY", mix(ink, pa, 110));
+}
+static void drawInv(int x, int y, int frame) {
+    const Inventory& v = g_inv; const int w = GW - 16; BoxInk bi = frameBox(x, y, w, INV_BH, frame); u32 dim = mix(bi.fg, bi.bg, 180);
+    { Clip c(x + 6, y + 6, w - 12, INV_BH - 12); int off = w * v.scroll * v.scroll / (PAGE_T * PAGE_T) * v.from; bagPage(v.page, x + 9 + off, y + 10, bi); if (v.scroll) bagPage((v.page - v.from + PAGE_N) % PAGE_N, x + 9 + off - w * v.from, y + 10, bi); }
+    // the pages: an arrow to either side and a dot for each
+    int rx = x + w - 10, ry = y + 8, n = PAGE_N * 6; for (int j = 0; j < 3; j++) { fill(rx - 2 + j, ry + j, 1, 5 - j * 2, bi.fg); fill(rx - n - 5 - j, ry + j, 1, 5 - j * 2, bi.fg); }
+    for (int i = 0; i < PAGE_N; i++) fill(rx - n + i * 6 - 1, ry + 1, 3, 3, i == v.page ? 0xFFD866 : dim);
 }

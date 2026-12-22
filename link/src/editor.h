@@ -80,7 +80,7 @@ static unsigned g_edN = 0;   // counts the editor's frames
 static std::vector<std::vector<int>> g_palCats;   // for each palette the categories it's in, the main one first
 // for sprites no actor has on: what they are, going by the name
 static int spriteCat(const std::string& s) {
-    static const struct { const char* word; int cat; } W[] = { { "Zink", PC_PLAYER }, { "Icon", PC_ICONS }, { "HUD", PC_ICONS }, { "Plank", KD_ITEMS }, { "Cloud", KD_ITEMS }, { "Wings", KD_ITEMS }, { "IsleItem", KD_ITEMS }, { "Potion", KD_ITEMS }, { "Coin", KD_ITEMS }, { "HeartContainer", KD_ITEMS }, { "Drop", KD_ITEMS }, { "Explosion", PC_EFFECTS },
+    static const struct { const char* word; int cat; } W[] = { { "Zink", PC_PLAYER }, { "Icon", PC_ICONS }, { "HUD", PC_ICONS }, { "Plank", KD_ITEMS }, { "Cloud", KD_ITEMS }, { "Wings", KD_ITEMS }, { "Ball", KD_ITEMS },{ "IsleItem", KD_ITEMS }, { "Potion", KD_ITEMS }, { "Coin", KD_ITEMS }, { "HeartContainer", KD_ITEMS }, { "Drop", KD_ITEMS }, { "Explosion", PC_EFFECTS },
         { "Pot", PC_PROPS }, { "Block", PC_PROPS }, { "Box", PC_PROPS }, { "Boulder", PC_PROPS }, { "Rock", PC_PROPS }, { "Grass", PC_PROPS }, { "Mushroom", PC_PROPS }, { "Turtle", PC_ENEMIES }, { "GiantBaby", PC_ENEMIES }, { "Cultist", PC_ENEMIES }, { "Goblin", PC_ENEMIES }, { "RazorFish", PC_ENEMIES }, { "Knight", PC_ENEMIES }, { "BlastMo", PC_ENEMIES }, { "Abomination", PC_ENEMIES }, { "Slime", PC_ENEMIES } };
     for (auto& w : W) if (has(s, w.word)) return w.cat; return PC_EFFECTS;
 }
@@ -482,7 +482,7 @@ static void tabFrames() {
 
 // ---- SETTINGS ----
 static void tabSet() {
-    pend(T_SET, 0); fill(0, 13, W, H, K_PAN); int n = 0; bool ch = false; for (auto& d : SETS) { if (!d.label) continue; int x = 4 + n / 20 * 214, y = 18 + n % 20 * 13; ch |= num(x, y, 210, d.label, P.set.*d.p, d.lo, d.hi, d.step); n++; }
+    pend(T_SET, 0); fill(0, 13, W, H, K_PAN); int n = 0; bool ch = false; for (auto& d : SETS) { if (!d.label) continue; int x = 4 + n / 20 * 214, y = (n < 40 ? 18 : 200) + n % 20 * 13; ch |= num(x + (n < 40 ? 0 : 2), y, n < 40 ? 210 : 200, d.label, P.set.*d.p, d.lo, d.hi, d.step); n++; }
     int y = 281; label(4, y, "PAPER", K_HI); label(120, y, "INK", K_HI); float &pap = paperOf((int)P.set.frameTalk), &ink = inkOf((int)P.set.frameTalk); u32 a = (u32)pap, b = (u32)ink; if (rgbEdit(4, y + 12, 108, a, 1)) { pap = (float)a; ch = true; } if (rgbEdit(120, y + 12, 108, b, 2)) { ink = (float)b; ch = true; } BoxInk k = frameBox(240, y + 6, 224, 48, (int)P.set.frameTalk); text8(250, y + 18, "The quick brown fox jumps", k.fg); text8(250, y + 28, "over 12 lazy dogs!", k.fg); label(474, y + 12, "More frames in"); label(474, y + 23, "the FRAMES tab.");
     if (btn(434, 18, 200, "RESET EVERY NUMBER")) { P.set = Settings(); ch = true; } static const char* TX[] = { "Walking follows the 16-bit game:", "1.5 px a frame as 2,1,2,1 and", "1 px per axis on diagonals.", "", "HALF GRID ASSIST at 1 adds the", "first game's pull to the 8 px grid.", "", "Times are in frames, 60 a second.", "", "SWING FRAME 1 to 3: how long each", "sword picture stays up.", "", "START ON THE DEV MAP at 0 puts", "you back in the village." }; for (int i = 0; i < 14; i++) label(434, 38 + i * 11, TX[i]); if (ch) touch();
 }

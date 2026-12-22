@@ -225,6 +225,20 @@ static void ownArt() {
     Pal a; a.name = "WINGS"; a.c[0] = 0x501000; a.c[1] = 0xC84000; a.c[2] = 0xF88000; a.c[3] = 0xF8F8F8; int ap = (int)P.pals.size(); P.pals.push_back(a);
     static const char* WI[16] = { "0011111100000000", "0133333310000000", "1344333331000000", "1343111331000000", "1331000131000000", "1331000131111100", "1233111331333310", "1223333313443331", "0122222213431331", "0011111113310131", "0000000013310131", "0000000012331331", "0000000012233321", "0000000001222210", "0000000000111100", "0000000000000000" };
     ownSprite("IconWings", 2, 2, 8, 16, ap, [&](int x, int y) { return WI[y][x] - '0'; });
+    // the ball you shoot, a big one for the bag, and the drops it bursts into. 1 outline, 2 shade, 3 light, 4 shine
+    Pal l; l.name = "BALL"; l.c[0] = 0x102060; l.c[1] = 0x3888E8; l.c[2] = 0x98D8F8; l.c[3] = 0xF8F8F8; int lp = (int)P.pals.size(); P.pals.push_back(l);
+    static const char* BA[8] = { "00111100", "01333310", "13443331", "13433331", "13333321", "12333221", "01222210", "00111100" };
+    ownSprite("Ball", 1, 1, 4, 4, lp, [&](int x, int y) { return BA[y][x] - '0'; });
+    ownSprite("IconBall", 2, 2, 8, 16, lp, [&](int x, int y) {
+        auto d = [&](float cx, float cy) { return (x - cx) * (x - cx) + (y - cy) * (y - cy); }; float r = d(7.5f, 8.5f);
+        return r > 44 ? 0 : r > 31 ? 1 : d(5, 6) < 3.5f ? 4 : d(5.5f, 6.5f) > 34 ? 2 : 3; });
+    Sprite s; s.name = "BallPop"; s.fw = s.fh = 2; s.ox = s.oy = 8; s.frames = 3; s.delay = 4; s.loop = false; s.cells.resize(12);
+    for (int f = 0; f < 3; f++) for (int y = 0; y < 16; y++) for (int x = 0; x < 16; x++) {
+        static const float R[3] = { 3, 5.2f, 7 }, S[3] = { 1.4f, 1, .6f }; int v = 0;
+        for (int k = 0; k < 8; k++) if (fabsf(x - 7.5f - cosf(k * .7854f) * R[f]) <= S[f] && fabsf(y - 7.5f - sinf(k * .7854f) * R[f]) <= S[f]) v = f == 0 ? 4 : f == 1 ? 3 : 2;
+        SCell& c = s.at(f, x >> 3, y >> 3); c.pal = (u8)lp; c.px[(y & 7) * 8 + (x & 7)] = (u8)v;
+    }
+    P.sprites.push_back(s);
 }
 
 #include "packs.h"

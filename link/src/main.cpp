@@ -67,7 +67,11 @@ static void readPad() {
     static unsigned last = 0, next = 0; static bool there = false; XPad x = {}; unsigned b = 0;
     if (xiGet && (there || g_tick >= next)) { there = xiGet(0, &x) == 0; next = g_tick + 120; if (there) { b = x.b; if (x.lx > 12000) b |= 8; if (x.lx < -12000) b |= 4; if (x.ly > 12000) b |= 1; if (x.ly < -12000) b |= 2; } }
     auto K = [](int a, int c) { return U.held[a] || U.held[c]; };
-    g_pad.up = K(VK_UP, 'W') || (b & 1); g_pad.down = K(VK_DOWN, 'S') || (b & 2); g_pad.left = K(VK_LEFT, 'A') || (b & 4); g_pad.right = K(VK_RIGHT, 'D') || (b & 8);
+    // with the ball in hand the arrows (and the right stick) aim and shoot; in the bag they are for getting around again
+    bool ball = g_inv.weapon == WP_BALL && G.mode != M_INV, rs = abs(x.rx) > 14000 || abs(x.ry) > 14000, wide = abs(x.rx) > abs(x.ry);
+    bool aim[4] = { U.held[VK_DOWN] || (rs && !wide && x.ry < 0), U.held[VK_UP] || (rs && !wide && x.ry > 0), U.held[VK_RIGHT] || (rs && wide && x.rx > 0), U.held[VK_LEFT] || (rs && wide && x.rx < 0) }; int way = aimFrom(aim); g_pad.aim = ball ? way : -1;
+    auto go = [&](int a, int c) { return (U.held[a] && !ball) || U.held[c]; };
+    g_pad.up = go(VK_UP, 'W') || (b & 1); g_pad.down = go(VK_DOWN, 'S') || (b & 2); g_pad.left = go(VK_LEFT, 'A') || (b & 4); g_pad.right = go(VK_RIGHT, 'D') || (b & 8);
     if (g_pad.up && g_pad.down) g_pad.up = g_pad.down = false; if (g_pad.left && g_pad.right) g_pad.left = g_pad.right = false;
     g_pad.a = K('Z', 'J') || U.held[VK_SPACE] || (b & 0x1000); g_pad.b = K('X', 'K') || U.held[VK_SHIFT] || (b & 0x2000);
     unsigned hit = b & ~last; last = b; if (hit & 0x1000) g_padAp = true; if (hit & 0x2000) g_padBp = true; if (hit & 0x10) g_padInv = true; if (hit & 0x20) setSwap(g_swap + 1);    static const unsigned SB[3] = { 0x4000, 0x8000, 0x200 }; for (int i = 0; i < SLOT_N; i++) if (hit & SB[i]) g_padSp[i] = true;   // X, Y, right shoulder

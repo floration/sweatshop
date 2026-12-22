@@ -1,6 +1,6 @@
 #pragma once
 // The game: one room at a time, 60 steps a second, whole-pixel positions.
-struct Pad { bool up = 0, down = 0, left = 0, right = 0, a = 0, b = 0, ap = 0, bp = 0, inv = 0, sp[3] = {}; };   // a: sword / talk, b: dash; ap, bp, inv, sp (the item slots): pressed this step
+struct Pad { bool up = 0, down = 0, left = 0, right = 0, a = 0, b = 0, ap = 0, bp = 0, inv = 0, sp[3] = {}; int aim = -1; };   // a: attack / talk, b: dash; ap, bp, inv, sp (the item slots): pressed this step; aim: the way you shoot, -1 for not
 static Pad g_pad;
 
 enum { M_PLAY, M_TALK, M_SLIDE, M_WARP, M_FALL, M_DEAD, M_INV };
@@ -19,13 +19,16 @@ struct Player {
     int safeX = 128, safeY = 100, safeRoom = 0;   // where falling in a hole or drowning puts you back: the last ground you stood on
     int air = 0, airLen = 1, airN = 0, airX = 0, airY = 0, airDx = 0, airDy = 0, buf[3] = {}, dropX = 0, dropY = 0; bool bounce = false, drop = false;   // drop: the bounce ends on the ground at dropX, dropY; a jump: airN px from airX, airY; buf: slot presses waiting for a landing
     std::vector<int> hits;
+    float mvx = 0, mvy = 0;         // how you have really been moving lately, pixels a step: balls take some of it along
+    int shot = 0, want = 0, wantT = 0, aimWas = -1, look = 0, lookDir = 0, eye = 1;   // shot: steps until the next ball; want: an early press, kept for wantT steps; look: steps you still face lookDir after shooting
 };
+struct Ball { float x = 0, y = 0, z = 0, vx = 0, vy = 0; int dir = 0, t = 0, life = 1; bool dead = false; };   // x,y: over the ground, z: how high
 struct Plank { int a, b, at, from, t; bool ns, on, held; };   // lies over the pit pixels a..b, its middle at at; from: the end it slides out of; held: you are on it
 struct Raft { int x = 0, y = 0, dir = 0, t = 0; bool on = false, held = false, go = false, done = false, grip = true; float acc = 0; };   // x,y: its top left corner; held: you have been on it; done: it reached the end; grip: you still hold the way you boarded
 struct SayFx { int frame = 0, every = 0; };   // from a tag like :143/16: the frame, counted from 1, and how many ticks until it inverts; 0: the usual one, never
 struct Game {
     int mode = M_PLAY, room = 0, t = 0; Room R, old; int oldRoom = -1;
-    std::vector<Ent> ents; std::vector<Plank> planks; std::vector<Fx> fx; Player p;
+    std::vector<Ent> ents; std::vector<Plank> planks; std::vector<Fx> fx; std::vector<Ball> balls; Player p;
     float camX = 0, camY = 0;          // world pixels
     float sx0 = 0, sy0 = 0, sx1 = 0, sy1 = 0; int px0 = 0, py0 = 0, px1 = 0, py1 = 0, slideLen = 1;
     Obj warp; std::string say; std::vector<std::string> lines; std::vector<SayFx> sayFx; unsigned sayAt = 0 /* when this box opened */; int line = 0, shown = 0, sayT = 0; bool sayTop = false, saySign = false;
@@ -79,7 +82,7 @@ static void camTarget(const Room& r, int px, int py, float& cx, float& cy) {
 }
 static Ent spawn(int def, int x, int y) { Ent e; e.def = def; const Actor& a = P.actors[def]; e.kind = a.kind; e.x = x; e.y = y; e.hp = a.hp; e.wait = rnd(60); e.t = rnd(100); return e; }
 static void loadRoom(int id) {
-    G.room = tclamp(id, 0, (int)P.rooms.size() - 1); G.R = P.rooms[G.room]; G.ents.clear(); G.fx.clear(); G.planks.clear(); G.raft = Raft();
+    G.room = tclamp(id, 0, (int)P.rooms.size() - 1); G.R = P.rooms[G.room]; G.ents.clear(); G.fx.clear(); G.balls.clear(); G.planks.clear(); G.raft = Raft();
     for (auto& o : G.R.objs) if (o.type == O_ACTOR && o.def >= 0 && o.def < (int)P.actors.size()) { Ent e = spawn(o.def, o.x, o.y); e.dir = o.dir; e.text = o.text.empty() ? P.actors[o.def].text : o.text; G.ents.push_back(e); }
 }
 static bool firm(int x, int y) { int c = colAt(G.R, x, y - 3); return c != C_PIT && c != C_WATER; }
@@ -88,7 +91,7 @@ static void setSafe(int x, int y) {
     Player& p = G.p; p.safeRoom = G.room; p.safeX = x; p.safeY = y; if (firm(x, y)) return; int w = (int)P.set.boxW, h = (int)P.set.boxH, best = 99999;
     for (int b = h; b <= G.R.h * 8; b += 2) for (int a = w / 2; a <= G.R.w * 8 - w / 2; a += 2) { int e = abs(a - x) + abs(b - y); if (e < best && firm(a, b) && playerFits(G.R, a, b, false)) { best = e; p.safeX = a; p.safeY = b; } }
 }
-static void enterAt(int room, int x, int y, int dir) { loadRoom(room); Player& p = G.p; p.x = x; p.y = y; p.dir = dir; setSafe(x, y); p.swim = false; p.ax = p.ay = p.vx = p.vy = 0; p.dash = p.charge = p.bonk = p.hop = p.kb = p.swing = p.ledge = p.air = p.hover = p.slx = p.sly = 0; p.z = 0; camTarget(G.R, x, y, G.camX, G.camY); G.mode = M_PLAY; G.t = 0; }
+static void enterAt(int room, int x, int y, int dir) { loadRoom(room); Player& p = G.p; p.x = x; p.y = y; p.dir = dir; setSafe(x, y); p.swim = false; p.ax = p.ay = p.vx = p.vy = 0; p.dash = p.charge = p.bonk = p.hop = p.kb = p.swing = p.ledge = p.air = p.hover = p.slx = p.sly = p.shot = p.wantT = p.look = 0; p.z = p.mvx = p.mvy = 0; camTarget(G.R, x, y, G.camX, G.camY); G.mode = M_PLAY; G.t = 0; }
 static void toSafe() { Player& p = G.p; if (p.safeRoom != G.room) enterAt(p.safeRoom, p.safeX, p.safeY, p.dir); else { p.x = p.safeX; p.y = p.safeY; } }
 static void newGame() {
     G = Game(); G.p.hp = (int)P.set.hearts * 4;
@@ -149,8 +152,8 @@ static void drop(int x, int y, int luck) {
     int r = rnd(100); const char* n = r < luck ? "RUBY" : r < luck * 2 ? "HEART" : 0; int d = n ? P.actor(n) : -1; if (d < 0) return;
     Ent e = spawn(d, x, y); e.life = 480; e.z = 6; G.ents.push_back(e);
 }
-static void hurtEnt(int i, int dmg, int dx, int dy) {
-    Ent& e = G.ents[i]; if (e.dead || e.inv > 0) return; e.hp -= dmg; e.inv = tclamp(swingEnd(2) - 1, 1, 14); /* the next swing counts, however fast */ e.kb = (int)P.set.knockTime; e.vx = dx * P.set.knock; e.vy = dy * P.set.knock;
+static void hurtEnt(int i, int dmg, int dx, int dy, bool ball = false) {   // every ball counts, and pushes less than the sword
+    Ent& e = G.ents[i]; if (e.dead || (e.inv > 0 && !ball)) return; e.hp -= dmg; e.inv = ball ? 8 : tclamp(swingEnd(2) - 1, 1, 14); /* the next swing counts, however fast */ e.kb = ball ? tmin((int)P.set.knockTime, 5) : (int)P.set.knockTime; float k = ball ? P.set.shotPush : P.set.knock; e.vx = dx * k; e.vy = dy * k;
     if (e.hp > 0) { sfx(SFX_HIT); return; }
     e.dead = true; int x = e.x, y = e.y; addFx("EnemyExplosion", (float)x, (float)y); sfx(SFX_KILL); drop(x, y, 35);
 }
@@ -181,6 +184,7 @@ static void swordHits() {
 }
 
 #include "items.h"
+#include "weapons.h"
 
 // ---- walking ----
 static bool startSlide(int d) {
@@ -248,7 +252,7 @@ static void playerTick() {
     if (!sw && !p.swing) for (int i = 0; i < SLOT_N; i++) if (p.buf[i] > 0 && useItem(i, ix, iy)) return;
     // sword: you stand still for it
     if (p.swing > 0) { swordHits(); if (++p.swing > swingEnd(2)) p.swing = 0; p.moving = false; if (under != C_ICE) { p.lastIn = -1; return; } ix = iy = 0; }
-    else if (g_pad.ap) { p.dash = p.charge = 0; if (tryTalk()) return; if (!sw) { p.swing = 1; p.hits.clear(); p.moving = false; sfx(SFX_SWORD); if (under != C_ICE) return; } }
+    else if (g_pad.ap) { p.dash = p.charge = 0; if (tryTalk()) return; if (g_inv.weapon == WP_BALL) { p.want = p.dir; p.wantT = 10; } /* one the way you face */ else if (!sw) { p.swing = 1; p.hits.clear(); p.moving = false; sfx(SFX_SWORD); if (under != C_ICE) return; } }
     // dash: hold to charge, then run until something stops you
     if (p.dash) {
         if ((ix || iy) && !(ix == DX[p.dir] && iy == DY[p.dir])) p.dash = 0;
@@ -331,7 +335,9 @@ static void gameTick() {
     switch (G.mode) {
     case M_PLAY: {
         if (g_pad.inv) { openInv(); break; }
-        playerTick(); if (G.mode != M_PLAY) break; plankTick(); raftTick(); if (G.mode != M_PLAY) break;
+        int wasX = p.x, wasY = p.y, room = G.room; playerTick(); if (G.mode != M_PLAY) break; plankTick(); raftTick(); if (G.mode != M_PLAY) break;
+        { int dx = p.x - wasX, dy = p.y - wasY; if (room == G.room && abs(dx) <= 12 && abs(dy) <= 12) { p.mvx += (dx - p.mvx) * .25f; p.mvy += (dy - p.mvy) * .25f; if (fabsf(p.mvx) < .05f) p.mvx = 0; if (fabsf(p.mvy) < .05f) p.mvy = 0; } }
+        shootTick(); ballTick();
         for (size_t i = 0; i < G.ents.size(); i++) entTick(G.ents[i]);
         for (auto& f : G.fx) { f.t++; f.x += f.vx; f.y += f.vy; if (f.vy) f.vy += .06f; }
         G.fx.erase(std::remove_if(G.fx.begin(), G.fx.end(), [](const Fx& f) { return f.t >= f.life; }), G.fx.end());
@@ -364,7 +370,7 @@ static void drawEnt(const Ent& e, int ox, int oy) {
     drawSprite(id, f, ox + e.x, oy + e.y - (int)e.z, 1, a.pal, e.inv > 0 && (e.inv >> 1 & 1) ? 0xFFFFFF : 0);
 }
 static void drawPlayer(int x, int y) {
-    const Player& p = G.p; if (p.inv > 0 && (g_tick >> 1 & 1) && G.mode == M_PLAY) return; static const char D[] = "SNEW"; std::string d(1, D[p.dir]); const Settings& S = P.set; int w = tmax(1, (int)roundf(S.animWalk / S.moveSpeed));
+    const Player& p = G.p; if (p.inv > 0 && (g_tick >> 1 & 1) && G.mode == M_PLAY) return; static const char D[] = "SNEW"; std::string d(1, D[p.look > 0 && G.mode != M_FALL ? p.lookDir : p.dir]); const Settings& S = P.set; int w = tmax(1, (int)roundf(S.animWalk / S.moveSpeed));
     if (G.mode == M_DEAD) { int id = spr("ZinkDeath"); if (id >= 0) drawSprite(id, tmin(G.t / 10, P.sprites[id].frames - 1), x, y); return; }
     if (G.mode == M_FALL && G.drown) {   // a splash, a struggle, and under
         int id = spr("ZinkSwim" + d), sp = spr("WaterSplash"), k = tmax(0, G.t - 14); if (id >= 0 && k < 20) { Clip c(x - 24, y - 40, 48, 40); drawSprite(id, G.t / 4 % P.sprites[id].frames, x + (G.t >> 2 & 1), y + k); }
@@ -401,8 +407,8 @@ static void drawGame() {
       drawPlanks(ox, oy);
       int px = ox + G.p.x, py = oy + G.p.y; if (slide) { float k = tmin(1.f, G.t / (float)G.slideLen); px = (int)(G.px0 + (G.px1 - G.px0) * k) - cx; py = (int)(G.py0 + (G.py1 - G.py0) * k) - cy; }
       drawRaft(px - G.p.x, py - G.p.y);
-      std::vector<std::pair<int, int>> ord; for (size_t i = 0; i < G.ents.size(); i++) ord.push_back({ G.ents[i].y + (P.actors[G.ents[i].def].ai == AI_FLY ? 200 : 0), (int)i }); ord.push_back({ G.p.y, -1 }); std::sort(ord.begin(), ord.end());
-      for (auto& o : ord) if (o.second < 0) drawPlayer(px, py); else drawEnt(G.ents[o.second], ox, oy);
+      std::vector<std::pair<int, int>> ord; for (size_t i = 0; i < G.ents.size(); i++) ord.push_back({ G.ents[i].y + (P.actors[G.ents[i].def].ai == AI_FLY ? 200 : 0), (int)i }); ord.push_back({ G.p.y, -1 }); for (size_t i = 0; i < G.balls.size(); i++) ord.push_back({ (int)G.balls[i].y + 2, -2 - (int)i }); std::sort(ord.begin(), ord.end());
+      for (auto& o : ord) if (o.second < -1) drawBall(G.balls[-2 - o.second], ox, oy); else if (o.second < 0) drawPlayer(px, py); else drawEnt(G.ents[o.second], ox, oy);
       for (auto& f : G.fx) drawSprite(f.spr, tmin(f.t / tmax(1, P.sprites[f.spr].delay), P.sprites[f.spr].frames - 1), ox + (int)f.x, oy + (int)f.y);
       if (slide) drawLayer(G.old, 2, G.old.x * 8 - cx, G.old.y * 8 - cy); drawLayer(G.R, 2, ox, oy); }
     if (G.mode == M_DEAD && G.t > 20) { static const int D[4] = { 0, 90, 170, 230 }; tint(0, 0, GW, GH, 0, D[tmin(3, (G.t - 20) / 24)]); int id = spr("ZinkDeath"); if (id >= 0) drawPlayer(ox + G.p.x, oy + G.p.y); }

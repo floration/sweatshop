@@ -90,6 +90,7 @@ struct Settings {
     float knock = 3, knockTime = 10, iframes = 60, hearts = 3, ledgeWait = 20;
     float slide = 5, warpTime = 24, textSpeed = 2, talkReach = 10, animWalk = 7;
     float jumpDist = 24, jumpTime = 16, jumpHigh = 13, raftSpeed = 1, hoverTime = 60, devStart = 1;
+    float shotSpeed = 3, shotRange = 96, shotWait = 20, shotDmg = 1, shotDrift = .6f, shotPush = 1.5f;
     // paper and ink here are the light and the dark color of the frame sheet. The editor calls the inside of a frame PAPER and its lines and text INK, see paperOf
     float paper = 0xEDEDED, ink = 0x111111, frameTalk = (float)FRAME_DEF[0], frameSign = (float)FRAME_DEF[1], frameBag = (float)FRAME_DEF[2], frameFlip = 0;
 };
@@ -112,6 +113,8 @@ static const SetDef SETS[] = {
     { "jumpdist", &Settings::jumpDist, 4, 96, 1, "JUMP LENGTH, PX" }, { "jumptime", &Settings::jumpTime, 4, 60, 1, "JUMP TIME" }, { "jumphigh", &Settings::jumpHigh, 0, 40, 1, "JUMP HEIGHT, PX" },
     { "raftspeed", &Settings::raftSpeed, .125f, 4, .125f, "RAFT SPEED" }, { "hovertime", &Settings::hoverTime, 1, 600, 1, "CLOUD TIME" },
     { "devstart", &Settings::devStart, 0, 1, 1, "START ON THE DEV MAP" },
+    { "shotspeed", &Settings::shotSpeed, .5f, 10, .25f, "BALL SPEED" }, { "shotrange", &Settings::shotRange, 8, 400, 4, "BALL RANGE, PX" }, { "shotwait", &Settings::shotWait, 1, 120, 1, "BALL WAIT" },
+    { "shotdmg", &Settings::shotDmg, 1, 20, 1, "BALL DAMAGE" }, { "shotdrift", &Settings::shotDrift, 0, 2, .05f, "BALL DRIFT, TIMES" }, { "shotpush", &Settings::shotPush, 0, 8, .25f, "BALL PUSH" },
     { "paper", &Settings::paper, 0, 16777215, 1, 0 }, { "ink", &Settings::ink, 0, 16777215, 1, 0 },
     { "frametalk", &Settings::frameTalk, 0, FRAME_N - 1, 1, 0 }, { "framesign", &Settings::frameSign, 0, FRAME_N - 1, 1, 0 }, { "framebag", &Settings::frameBag, 0, FRAME_N - 1, 1, 0 }, { "frameflip", &Settings::frameFlip, 0, 1, 1, 0 },   /* no label: these have a tab of their own */
 };
