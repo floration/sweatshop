@@ -70,7 +70,7 @@ static bool entFits(const Ent& e, int x, int y) {
 
 // ---- rooms ----
 static void camTarget(const Room& r, int px, int py, float& cx, float& cy) {
-    int rw = r.w * 8, rh = r.h * 8; cx = (float)(r.x * 8 + (rw <= GW ? -(GW - rw) / 2 : tclamp(px - GW / 2, 0, rw - GW))); cy = (float)(r.y * 8 + (rh <= GH ? -(GH - rh) / 2 : tclamp(py - 8 - GH / 2, 0, rh - GH)));
+    int rw = r.w * 8, rh = r.h * 8; cx = (float)(r.x * 8 + (rw <= GW ? -(GW - rw) / 2 : tclamp(px - GW / 2, 0, rw - GW))); cy = (float)(r.y * 8 + (rh <= PH ? -(PH - rh) / 2 : tclamp(py - 8 - PH / 2, 0, rh - PH)));   // the camera's corner is the one under the bar
 }
 static Ent spawn(int def, int x, int y) { Ent e; e.def = def; const Actor& a = P.actors[def]; e.kind = a.kind; e.x = x; e.y = y; e.hp = a.hp; e.wait = rnd(60); e.t = rnd(100); return e; }
 static void loadRoom(int id) {
@@ -92,7 +92,7 @@ static std::vector<std::string> wrap(const std::string& s, size_t cols) {
     flush(); if (!line.empty() || v.empty()) v.push_back(line); return v;
 }
 static const int SAY_COLS = 27, SAY_ROWS = 3;
-static void startTalk(const std::string& s) { G.say = s; G.lines = wrap(s, SAY_COLS); G.line = 0; G.shown = 0; G.sayT = 0; G.mode = M_TALK; G.p.moving = false; float cx, cy; camTarget(G.R, G.p.x, G.p.y, cx, cy); G.sayTop = G.R.y * 8 + G.p.y - cy > 92; sfx(SFX_PAGE); }
+static void startTalk(const std::string& s) { G.say = s; G.lines = wrap(s, SAY_COLS); G.line = 0; G.shown = 0; G.sayT = 0; G.mode = M_TALK; G.p.moving = false; float cx, cy; camTarget(G.R, G.p.x, G.p.y, cx, cy); G.sayTop = G.R.y * 8 + G.p.y - cy > 78; sfx(SFX_PAGE); }
 static int pageLen() { int n = 0; for (int i = 0; i < SAY_ROWS && G.line + i < (int)G.lines.size(); i++) n += (int)G.lines[G.line + i].size(); return n; }
 // the reach goes over one counter, like it should
 static bool tryTalk() {
@@ -321,9 +321,15 @@ static void drawPlayer(int x, int y) {
     int id = spr((p.swim ? "ZinkSwim" : "ZinkWalk") + d); if (id < 0) return; int n = P.sprites[id].frames;
     drawSprite(id, p.swim ? (int)(g_tick / 14 % n) : p.moving ? (p.anim / tmax(1, w)) % n : 0, x, y);
 }
+// the status bar: always there, over everything else, never over the world
+static void drawBar() {
+    fill(0, 0, GW, BAR, 0); std::string n = sf("%d", G.p.ruby); int x = SLOT_X - 6 - (int)n.size() * 8, id = spr("IconMiniRuby"), hid = spr("HUDHeartContainerMeter"), hearts = tmax(1, (int)P.set.hearts), step = tmin(16, (x - 30) / hearts);
+    for (int i = 0; i < hearts; i++) if (hid >= 0) { const Sprite& s = P.sprites[hid]; drawSprite(hid, tclamp(G.p.hp - i * 4, 0, 4), 2 + s.ox + i * step, s.oy); }
+    text8(x, 4, n, 0xFFFFFF); if (id >= 0) drawSprite(id, 0, x - 6, 5 + P.sprites[id].oy); drawSlots();
+}
 static void drawGame() {
     refreshSwap();
-    CX0 = CY0 = 0; CX1 = GW; CY1 = GH; fill(0, 0, GW, GH, 0); int cx = (int)floorf(G.camX), cy = (int)floorf(G.camY); if (G.shake) cy += (G.shake >> 1 & 1) ? 1 : -1;
+    CX0 = CY0 = 0; CX1 = GW; CY1 = GH; fill(0, 0, GW, GH, 0); int cx = (int)floorf(G.camX), cy = (int)floorf(G.camY) - BAR; if (G.shake) cy += (G.shake >> 1 & 1) ? 1 : -1;
     int ox = G.R.x * 8 - cx, oy = G.R.y * 8 - cy; bool slide = G.mode == M_SLIDE;
     { Clip cl(slide ? 0 : ox, slide ? 0 : oy, slide ? GW : G.R.w * 8, slide ? GH : G.R.h * 8);
       for (int l = 0; l < 2; l++) { if (slide) drawLayer(G.old, l, G.old.x * 8 - cx, G.old.y * 8 - cy); drawLayer(G.R, l, ox, oy); }
@@ -334,14 +340,9 @@ static void drawGame() {
       for (auto& f : G.fx) drawSprite(f.spr, tmin(f.t / tmax(1, P.sprites[f.spr].delay), P.sprites[f.spr].frames - 1), ox + (int)f.x, oy + (int)f.y);
       if (slide) drawLayer(G.old, 2, G.old.x * 8 - cx, G.old.y * 8 - cy); drawLayer(G.R, 2, ox, oy); }
     if (G.mode == M_DEAD && G.t > 20) { static const int D[4] = { 0, 90, 170, 230 }; tint(0, 0, GW, GH, 0, D[tmin(3, (G.t - 20) / 24)]); int id = spr("ZinkDeath"); if (id >= 0) drawPlayer(ox + G.p.x, oy + G.p.y); }
-    // hearts and rubies, kept off the player
-    int py = oy + G.p.y; bool low = G.mode != M_SLIDE && G.mode != M_INV && (py < 34 || (py < 50 && ox + G.p.x > SLOT_X - 10)); int hy = low ? GH - 19 : 3, hid = spr("HUDHeartContainerMeter");
-    for (int i = 0; i < (int)P.set.hearts; i++) if (hid >= 0) { const Sprite& s = P.sprites[hid]; drawSprite(hid, tclamp(G.p.hp - i * 4, 0, 4), 3 + s.ox + i * 16, hy + s.oy); }
-    { std::string n = sf("%d", G.p.ruby); int x = SLOT_X - 5 - (int)n.size() * 8, id = spr("IconMiniRuby"); for (int k = 0; k < 4; k++) text8(x + (k == 0) - (k == 1), hy + 3 + (k == 2) - (k == 3), n, 0); text8(x, hy + 3, n, 0xFFFFFF); if (id >= 0) drawSprite(id, 0, x - 6, hy + 4 + P.sprites[id].oy); }
-    if (G.mode != M_TALK || G.sayTop == low) drawSlots(low ? GH - 30 : 3);   // not from under the text box
     if (G.mode == M_INV) drawInv();
     if (G.mode == M_TALK) {
-        int bx = 8, bw = GW - 16, bh = 42, by = G.sayTop ? 4 : GH - bh - 4; u32 pa = (u32)P.set.paper, ink = (u32)P.set.ink; paperBox(bx, by, bw, bh, pa, ink); int n = G.shown;
+        int bx = 8, bw = GW - 16, bh = 42, by = G.sayTop ? BAR + 4 : GH - bh - 4; u32 pa = (u32)P.set.paper, ink = (u32)P.set.ink; paperBox(bx, by, bw, bh, pa, ink); int n = G.shown;
         for (int i = 0; i < SAY_ROWS && G.line + i < (int)G.lines.size(); i++) { const std::string& s = G.lines[G.line + i]; int k = tmin(n, (int)s.size()); text8(bx + 9, by + 7 + i * 10, s.substr(0, k), ink); n -= k; }
         if (G.shown >= pageLen() && G.line + SAY_ROWS < (int)G.lines.size() && (g_tick >> 4 & 1)) for (int j = 0; j < 4; j++) fill(bx + bw / 2 - 4 + j, by + bh - 7 + j, 8 - j * 2, 1, ink);
     }
@@ -350,6 +351,7 @@ static void drawGame() {
         if (G.warp.style == 1) { int lv = (int)(k * 4.99f); tint(0, 0, GW, GH, 0, 256 - lv * 64); }
         else if (G.warp.style == 0) { int r = (int)(k * 170), x0 = ox + G.p.x, y0 = oy + G.p.y - 8; for (int y = 0; y < GH; y++) for (int x = 0; x < GW; x++) if ((x - x0) * (x - x0) + (y - y0) * (y - y0) > r * r) FB[y * W + x] = 0; }
     }
+    drawBar();
     if (g_swapSay) { if (g_tick - g_swapSaid > 100) g_swapSay = false; else { const std::string& n = g_masters[g_swap].name; int w = tmin(GW - 8, (int)n.size() * 8 + 16), x = (GW - w) / 2; Clip c(x, 0, w, GH); fill(x, GH - 48, w, 15, (u32)P.set.ink); text8(x + 8, GH - 45, n, (u32)P.set.paper); } }
     swapScreen(FB, W, GW, GH);
 }

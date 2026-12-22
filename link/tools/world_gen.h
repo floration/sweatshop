@@ -27,7 +27,7 @@ static void composeWorld() {
     owTile(snow, 0, 0, 8, 8, -1280, 0, 1280, 288);
     owTile(s, 784, 32, 32, 32, -1280, 0, 1280, 24); owPaste(s, 0, 0, 1152, 216, -1280, 24);
     owTile(snow, 0, 0, 8, 8, -144, 24, 144, 216); owTile(s, 64, 184, 32, 16, -256, 208, 256, 16);
-    owTile(ice, 176, 96, 32, 32, -1280, 256, 1280, 32);
+    owTile(ice, 176, 96, 32, 32, -1280, 240, 1280, 48);   // the world ends at 256: two screens of 128, the rest of the 144 is the status bar
     // where the lake's cliff meets the ridge's
     Img green; green.make(8, 8, a.at(200, 150)); owTile(green, 0, 0, 8, 8, 752, -240, 16, 64); owPaste(b, 0, 0, 16, 32, 752, -240);
     // open the farm's gate and the igloo's
@@ -35,7 +35,7 @@ static void composeWorld() {
     // something to look at on the last stretch of snow
     for (auto& t : { std::pair<int, int>(-112, 40), { -56, 72 }, { -96, 136 }, { -40, 144 } }) owPaste(ice, 128, 160, 32, 48, t.first, t.second);
     for (auto& t : { std::pair<int, int>(-136, 88), { -72, 40 }, { -64, 128 }, { -128, 184 } }) owPaste(ice, 0, 192, 16, 16, t.first, t.second);
-    for (auto& t : { std::pair<int, int>(-128, 120), { -24, 48 }, { -56, 192 }, { -112, 232 }, { -40, 232 } }) owPaste(ice, 112, 176, 16, 16, t.first, t.second);
+    for (auto& t : { std::pair<int, int>(-128, 120), { -24, 48 }, { -56, 192 }, { -112, 224 }, { -40, 224 } }) owPaste(ice, 112, 176, 16, 16, t.first, t.second);
     addMissing(OW, 0);
     g_shop = layout(0, "royalShopLayout.png"); g_farm = layout(0, "farmHouseLayout.png"); g_hut = layout(0, "hutShopLayout.png"); g_cave = layout(0, "caveLayout.png");
     g_house = layout(1, "iceBedroomLayout.png"); g_igloo = layout(1, "iglooShopLayout.png"); g_ice = layout(1, "frozenCaveLayout.png");
@@ -98,16 +98,16 @@ static void buildWorld() {
     auto ow = [&](const char* n, int pref, int x, int y, int w, int h) -> Room& { return cut(n, 0, OW, pref, OX + x, OY + y, x, y, w, h); };
 
     // ---- the field ----
-    { Room& r = ow("SHOP HILL", 0, 0, 0, 256, 144);
-      Obj s; s.type = O_START; s.x = 128; s.y = 116; r.objs.push_back(s);
+    { Room& r = ow("SHOP HILL", 0, 0, 0, 256, 128);
+      Obj s; s.type = O_START; s.x = 128; s.y = 108; r.objs.push_back(s);
       put(r, "OLD MAN", 104, 126, "Good morning! Press F1 and you can change every word I say."); warp(r, 128, 96, 16, 12, "SHOP", 120, 188, DIR_N);
       warp(r, 242, 50, 12, 10, "CAVE", 120, 60, DIR_S); put(r, "RUBY", 216, 74); }
-    { Room& r = ow("SHOP ROAD", 0, 0, 144, 256, 144); sign(r, 112, 48, "North: the shop. West: snow, bring a coat. East: everything else."); put(r, "GIRL", 200, 54, "The trees are only solid at the bottom. You can hide behind the round ones!"); }
-    { Room& r = ow("FARM", 0, 256, 0, 256, 288); warp(r, 128, 128, 16, 12, "BARN", 120, 188, DIR_N); sign(r, 112, 192, "Horseshoe Farm. Please shut the gate."); put(r, "COW", 200, 152, "Moo."); put(r, "COW", 46, 128, "Moo?"); put(r, "CHICKEN", 170, 160, "Bok."); put(r, "CHICKEN", 60, 100, "Bok bok."); put(r, "FARMER", 150, 172, "The grass here grows back whenever you leave. Swing away."); }
-    { Room& r = ow("WOODS", 0, 512, 0, 256, 144); put(r, "SLIME", 60, 80); put(r, "SLIME", 150, 60); put(r, "OGRE", 70, 134); }
-    { Room& r = ow("WOODS ROAD", 0, 512, 144, 256, 144); put(r, "OGRE", 130, 40); put(r, "SLIME", 200, 60); }
-    { Room& r = ow("DEEP FOREST", 0, 768, 0, 256, 288); sign(r, 112, 128, "Nobody has ever found anything in this forest. Stop looking."); put(r, "OGRE", 60, 176); put(r, "SLIME", 160, 180); put(r, "SLIME", 190, 160); }
-    { Room& r = ow("HUT CLEARING", 0, 1024, 0, 256, 288); warp(r, 112, 160, 16, 12, "KEY HUT", 112, 172, DIR_N); put(r, "SLIME", 150, 60); put(r, "GOBLIN", 130, 100); }
+    { Room& r = ow("SHOP ROAD", 0, 0, 128, 256, 128); sign(r, 112, 64, "North: the shop. West: snow, bring a coat. East: everything else."); put(r, "GIRL", 200, 78, "The trees are only solid at the bottom. You can hide behind the round ones!"); }
+    { Room& r = ow("FARM", 0, 256, 0, 256, 256); warp(r, 128, 128, 16, 12, "BARN", 120, 188, DIR_N); sign(r, 112, 192, "Horseshoe Farm. Please shut the gate."); put(r, "COW", 200, 152, "Moo."); put(r, "COW", 46, 128, "Moo?"); put(r, "CHICKEN", 170, 160, "Bok."); put(r, "CHICKEN", 60, 100, "Bok bok."); put(r, "FARMER", 150, 172, "The grass here grows back whenever you leave. Swing away."); }
+    { Room& r = ow("WOODS", 0, 512, 0, 256, 128); put(r, "SLIME", 60, 80); put(r, "SLIME", 150, 60); put(r, "OGRE", 110, 108); }
+    { Room& r = ow("WOODS ROAD", 0, 512, 128, 256, 128); put(r, "OGRE", 130, 56); put(r, "SLIME", 200, 76); }
+    { Room& r = ow("DEEP FOREST", 0, 768, 0, 256, 256); sign(r, 112, 128, "Nobody has ever found anything in this forest. Stop looking."); put(r, "OGRE", 60, 176); put(r, "SLIME", 160, 180); put(r, "SLIME", 190, 160); }
+    { Room& r = ow("HUT CLEARING", 0, 1024, 0, 256, 256); warp(r, 112, 160, 16, 12, "KEY HUT", 112, 172, DIR_N); put(r, "SLIME", 150, 60); put(r, "GOBLIN", 130, 100); }
     // ---- the ridge ----
     { Room& r = ow("RIDGE WEST", 0, 768, -288, 256, 288); col(r, 48, 128, 112, 16, C_SOLID); col(r, 48, 144, 112, 112, C_PIT); col(r, 48, 168, 112, 32, C_OPEN); put(r, "GOBLIN", 200, 190); put(r, "BAT", 110, 90); put(r, "RUBY", 144, 60); }
     { Room& r = ow("RIDGE EAST", 0, 1024, -288, 256, 288); col(r, 48, 112, 16, 16, C_OPEN); warp(r, 112, 160, 16, 12, "CAVE", 136, 204, DIR_N); warp(r, 176, 80, 16, 12, "HEART HUT", 112, 172, DIR_N); sign(r, 96, 176, "Old mine. Mind the holes."); sign(r, 128, 176, "The ledge up there is reached by the ladder."); put(r, "KNIGHT", 90, 100); put(r, "OGRE", 60, 250); }
@@ -118,13 +118,12 @@ static void buildWorld() {
       sign(r, 48, 80, "The chest is empty. Someone wrote \"coming soon\" inside the lid."); put(r, "TOAD", 200, 190, "Ribbit. The water's fine, hop in."); put(r, "SLIME", 200, 130); }
     { Room& r = ow("NORTH LAKE", 0, 512, -480, 256, 240); put(r, "FAIRY", 212, 170, "You climbed all the way up here? Have a rest, dear."); put(r, "RUBY", 24, 200); put(r, "RUBY", 24, 180); }
     // ---- the snow ----
-    { Room& r = ow("FROZEN CAVES", 1, -1280, 0, 256, 144); warp(r, 128, 112, 16, 12, "FROZEN CAVES", 168, 136, DIR_S); warp(r, 160, 112, 16, 12, "FROZEN CAVES", 136, 136, DIR_S); warp(r, 208, 112, 16, 12, "ICE CAVE", 200, 172, DIR_N); put(r, "ICE SLIME", 60, 130); }
-    { Room& r = ow("CAVE ROAD", 1, -1280, 144, 256, 144); put(r, "ICE OGRE", 60, 50); put(r, "ICE SLIME", 200, 40); }
-    { Room& r = ow("PINE BOWL", 1, -1024, 0, 256, 144); put(r, "RABBIT", 40, 130, "..."); put(r, "RABBIT", 90, 60, "..."); put(r, "SNOW BOY", 30, 80, "The rabbits won't tell me anything either."); }
-    { Room& r = ow("PINE ROAD", 1, -1024, 144, 256, 144); put(r, "ICE OGRE", 170, 60); put(r, "RABBIT", 60, 50, "..."); }
-    { Room& r = ow("INN", 1, -768, 0, 256, 144); warp(r, 48, 112, 16, 12, "INN ROOM", 152, 172, DIR_N); }
-    { Room& r = ow("INN ROAD", 1, -768, 144, 256, 144); sign(r, 32, 48, "Snowed Inn. Beds, soup, no refunds."); put(r, "ICE SLIME", 180, 56); }
-    { Room& r = ow("IGLOO FIELD", 1, -512, 0, 512, 288); col(r, 240, 192, 16, 24, C_OPEN); col(r, 160, 224, 8, 8, C_OPEN); warp(r, 272, 128, 16, 12, "IGLOO", 136, 188, DIR_N); put(r, "SNOWMAN", 440, 150, "Don't mind me. I'm only here until spring."); put(r, "SNOW BOY", 300, 170, "Careful on the blue ice, it's slippery."); put(r, "ICE BAT", 420, 60); put(r, "ICE BRO", 350, 200, "East of here it gets green awfully fast, doesn't it?"); }
+    // the caves and the inn have their doors right on the line between two screens, so those rooms are two screens tall
+    { Room& r = ow("FROZEN CAVES", 1, -1280, 0, 256, 256); warp(r, 128, 112, 16, 12, "FROZEN CAVES", 168, 136, DIR_S); warp(r, 160, 112, 16, 12, "FROZEN CAVES", 136, 136, DIR_S); warp(r, 208, 112, 16, 12, "ICE CAVE", 200, 172, DIR_N); put(r, "ICE SLIME", 60, 130); put(r, "ICE OGRE", 60, 194); put(r, "ICE SLIME", 200, 184); }
+    { Room& r = ow("PINE BOWL", 1, -1024, 0, 256, 128); put(r, "RABBIT", 40, 120, "..."); put(r, "RABBIT", 90, 60, "..."); put(r, "SNOW BOY", 30, 80, "The rabbits won't tell me anything either."); }
+    { Room& r = ow("PINE ROAD", 1, -1024, 128, 256, 128); put(r, "ICE OGRE", 170, 76); put(r, "RABBIT", 60, 66, "..."); }
+    { Room& r = ow("INN", 1, -768, 0, 256, 256); warp(r, 48, 112, 16, 12, "INN ROOM", 152, 172, DIR_N); sign(r, 32, 192, "Snowed Inn. Beds, soup, no refunds."); put(r, "ICE SLIME", 180, 200); }
+    { Room& r = ow("IGLOO FIELD", 1, -512, 0, 512, 256); col(r, 240, 192, 16, 24, C_OPEN); col(r, 160, 224, 8, 8, C_OPEN); warp(r, 272, 128, 16, 12, "IGLOO", 136, 188, DIR_N); put(r, "SNOWMAN", 440, 150, "Don't mind me. I'm only here until spring."); put(r, "SNOW BOY", 300, 170, "Careful on the blue ice, it's slippery."); put(r, "ICE BAT", 420, 60); put(r, "ICE BRO", 350, 200, "East of here it gets green awfully fast, doesn't it?"); }
 
     // ---- indoors: map 1 ----
     { Room& r = cut("SHOP", 1, g_shop, 0, 0, 0, 0, 0, 240, 224); warp(r, 112, 196, 16, 12, "SHOP HILL", 136, 122, DIR_S); put(r, "OLD LADY", 120, 62, "Welcome! The shelves are full, the shop part isn't built yet."); }

@@ -2,6 +2,7 @@
 // Software drawing. The game draws 256x144, the editor 640x360, both into the top left of FB (0xRRGGBB).
 #include "swap.h"
 static const int GW = 256, GH = 144, W = 640, H = 360;
+static const int BAR = 16, PH = GH - BAR;              // the status bar on top and the world under it: 16 x 8 tiles
 static u32 FB[W * H];
 static int g_vw = GW, g_vh = GH;                       // the part of FB that is shown
 static int CX0 = 0, CY0 = 0, CX1 = GW, CY1 = GH;       // clip box

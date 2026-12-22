@@ -47,7 +47,7 @@ struct Obj {
     std::string room; int tx = 0, ty = 0, style = 0;    // warp target
 };
 struct Room {
-    std::string name; int map = 0, x = 0, y = 0, w = 32, h = 18;   // in 8x8 cells
+    std::string name; int map = 0, x = 0, y = 0, w = 32, h = 16;   // in 8x8 cells; 32 x 16 is one screen
     std::vector<Cell> L[3]; std::vector<u8> col; std::vector<Obj> objs;
     void size(int W, int H) {
         Room o = *this; w = W; h = H;

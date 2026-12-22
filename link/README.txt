@@ -16,7 +16,7 @@ PLAYING
   Gamepad          stick or d-pad, A sword/talk, B dash, X, Y and right shoulder are the slots, Start inventory
 
 ITEMS
-  Three slots at the top right, and a bag of 6x4. In the bag, move the cursor onto an item and press a slot's
+  Three slots at the right of the black bar, and a bag of 6x4. In the bag, move the cursor onto an item and press a slot's
   button to put it there; press it again to take it off. Z uses the first free slot. The game waits meanwhile.
   Some items work by themselves while they are equipped, others when you press their slot's button.
     PLANK        always on. Lies down on the first tile (16 px) of any hole you walk into and stays there
@@ -43,7 +43,9 @@ THE DEV MAP
 
   Walk off the edge of a room and the screen slides to the next one. Doors close to a circle.
   Cut bushes, swim, climb ladders, slip on ice, don't fall in holes. Pushing against a corner nudges
-  you around it. There are 27 rooms: a village road, woods, a ridge, a lake, a snowfield, six interiors,
+  you around it. The top 16 px of the screen are a black bar with hearts, rubies and item slots; the world
+  gets the 256x128 under it, so one screen of a room is 32 x 16 cells of 8 px. Bigger rooms scroll.
+  There are 25 rooms: a village road, woods, a ridge, a lake, a snowfield, six interiors,
   three caves, and people to talk to.
 
 THE EDITOR (F1)

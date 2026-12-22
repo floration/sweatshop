@@ -2,7 +2,7 @@
 // The dev map: one test room per item in the bag, side by side on map 99. Rooms that are missing get made here;
 // ones that exist are left alone, so changes from the editor stay.
 static int field(int px, int py) { return 1 + (py / 8) * SHEETS[0].cols + px / 8; }   // a FIELD tile by its place on the sheet
-struct DevRoom {   // everything here is in 16 px tiles, 16 x 9 to a room
+struct DevRoom {   // everything here is in 16 px tiles, 16 x 8 to a screen
     Room r;
     void cell(int cx, int cy, int t, int c) { if (!r.in(cx, cy)) return; size_t k = (size_t)cy * r.w + cx; r.L[0][k].t = (u16)t; r.col[k] = (u8)c; }
     void block(int x, int y, int px, int py, int c) { for (int j = 0; j < 2; j++) for (int i = 0; i < 2; i++) cell(x * 2 + i, y * 2 + j, field(px + i * 8, py + j * 8), c); }
@@ -11,11 +11,11 @@ struct DevRoom {   // everything here is in 16 px tiles, 16 x 9 to a room
     void sign(int x, int y, const char* t) { block(x, y, 240, 176, C_SOLID); Obj o; o.type = O_SIGN; o.x = x * 16; o.y = y * 16; o.text = t; r.objs.push_back(o); }
     void ruby(int x, int y) { Obj o; o.def = P.actor("RUBY"); if (o.def < 0) return; o.x = x * 16 + 8; o.y = y * 16 + 14; r.objs.push_back(o); }
     // grass, trees along the top and bottom, boulders down the sides with a way through low down
-    void shell(const std::string& name) {
-        r.name = name; r.map = DEV_MAP; r.size(32, 18); static const int T[2][4] = { { 1423, 1424, 1425, 1426 }, { 1523, 1322, 1323, 1526 } };
-        for (int y = 0; y < 9; y++) for (int x = 0; x < 16; x++) grass(x, y);
-        for (int x = 0; x < 32; x++) for (int y = 0; y < 2; y++) { cell(x, y, T[y][x & 3], C_SOLID); cell(x, 16 + y, T[y][x & 3], C_SOLID); }
-        for (int y = 1; y < 6; y++) { block(0, y, 304, 144, C_SOLID); block(15, y, 304, 144, C_SOLID); }
+    void shell(const std::string& name, int wide = 16) {
+        r.name = name; r.map = DEV_MAP; r.size(wide * 2, 16); static const int T[2][4] = { { 1423, 1424, 1425, 1426 }, { 1523, 1322, 1323, 1526 } };
+        for (int y = 0; y < 8; y++) for (int x = 0; x < wide; x++) grass(x, y);
+        for (int x = 0; x < r.w; x++) for (int y = 0; y < 2; y++) { cell(x, y, T[y][x & 3], C_SOLID); cell(x, 14 + y, T[y][x & 3], C_SOLID); }
+        for (int y = 1; y < 5; y++) { block(0, y, 304, 144, C_SOLID); block(wide - 1, y, 304, 144, C_SOLID); }
     }
     // pit edges depend on what is next to them
     void finish() {
@@ -25,12 +25,12 @@ struct DevRoom {   // everything here is in 16 px tiles, 16 x 9 to a room
 };
 static void plankRoom(DevRoom& d) {
     d.sign(2, 4, "PLANK. Equip it and walk at a hole: it lies down on the first tile and stays there. One tile wide and you're across. The big holes need more than a plank.");
-    d.pit(4, 1, 1, 5);                               // across, west to east
+    d.pit(4, 1, 1, 4);                               // across, west to east
     d.pit(6, 2, 1, 1); d.pit(6, 4, 1, 1);            // single holes, any way
-    d.pit(9, 1, 1, 2); d.pit(10, 2, 5, 1);           // a corner that only the plank gets into
-    d.pit(12, 5, 2, 2);                              // the plank covers half: jump the rest
-    d.pit(8, 4, 3, 3);                               // too wide even for that
-    d.ruby(11, 1); d.ruby(13, 1);
+    d.pit(15, 1, 1, 2); d.pit(16, 2, 3, 1);          // a corner that only the plank gets into
+    d.pit(12, 4, 2, 2);                              // the plank covers half: jump the rest
+    d.pit(8, 3, 3, 3);                               // too wide even for that
+    d.ruby(16, 1); d.ruby(18, 1);
 }
 static void shoesRoom(DevRoom& d) {
     d.sign(2, 4, "HOP SHOES. Press the slot's button to jump 1.5 tiles: over holes, from island to island, and up the ledge. Land in a rock and you bounce back. Mind what's behind you.");
@@ -48,9 +48,9 @@ static void syncDevMap() {
     int right = 0; bool start = false; for (auto& r : P.rooms) if (r.map == DEV_MAP) { right = tmax(right, r.x + r.w); for (auto& o : r.objs) start |= o.type == O_START; }
     for (int id = 0; id < IT_N; id++) {
         std::string name = std::string("DEV ") + ITEMS[id].name; if (!holds(id) || P.room(name) >= 0) continue;
-        DevRoom d; d.shell(name);
+        DevRoom d; d.shell(name, id == IT_PLANK ? 20 : 16);
         switch (id) { case IT_PLANK: plankRoom(d); break; case IT_SHOES: shoesRoom(d); break; default: d.sign(2, 4, ITEMS[id].what); }
-        d.finish(); d.r.x = right; right += d.r.w; if (!start) { Obj o; o.type = O_START; o.x = 16; o.y = 100; d.r.objs.push_back(o); start = true; }
+        d.finish(); d.r.x = right; right += d.r.w; if (!start) { Obj o; o.type = O_START; o.x = 16; o.y = 88; d.r.objs.push_back(o); start = true; }
         P.rooms.push_back(d.r);
     }
 }

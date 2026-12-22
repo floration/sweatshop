@@ -5,10 +5,10 @@
 struct ItemDef { const char* name; const char* what; const char* icon; bool active; };
 enum { IT_PLANK, IT_SHOES, IT_N };
 static const ItemDef ITEMS[IT_N] = {
-    { "PLANK", "Lies down on the first tile of a gap.", "IconPlank", false },
+    { "PLANK", "Covers a hole's first tile.", "IconPlank", false },
     { "HOP SHOES", "Jump 1.5 tiles. Even up a ledge.", "IconShoe", true },
 };
-static const int INV_W = 6, INV_H = 4, INV_N = INV_W * INV_H, SLOT_N = 3, SLOT_X = GW - 3 - SLOT_N * 20 + 2, TILE = 16;
+static const int INV_W = 6, INV_H = 4, INV_N = INV_W * INV_H, SLOT_N = 3, SLOT_W = 28, SLOT_X = GW - SLOT_N * SLOT_W, TILE = 16;   // a slot: its button's letter, then the item
 struct Inventory { int item[INV_N], slot[SLOT_N], cur = 0, flash[SLOT_N] = {}, rep = 0; Inventory() { for (int& i : item) i = -1; for (int& i : slot) i = -1; } };
 static Inventory g_inv;                 // apart from G: dying or starting over keeps it
 static bool g_padNames = false;         // the last press came from a gamepad
@@ -156,15 +156,15 @@ static void invTick() {
 }
 static void cellBox(int x, int y, u32 paper, u32 ink) { fill(x + 1, y, 16, 18, ink); fill(x, y + 1, 18, 16, ink); fill(x + 1, y + 1, 16, 16, paper); }
 static void icon(int id, int x, int y, int k = 1) { int s = spr(ITEMS[id].icon); if (s < 0) return; const Sprite& q = P.sprites[s]; drawSprite(s, 0, x + (8 - q.fw * 4 + q.ox) * k, y + (8 - q.fh * 4 + q.oy) * k, k); }
-static void drawSlots(int y) {
-    u32 pa = (u32)P.set.paper, ink = (u32)P.set.ink;
+static void drawSlots() {
     for (int i = 0; i < SLOT_N; i++) {
-        int x = SLOT_X + i * 20; if (g_inv.flash[i] > 0) g_inv.flash[i]--; cellBox(x, y, g_inv.flash[i] ? 0xFFD866 : pa, ink); if (g_inv.slot[i] >= 0) icon(g_inv.slot[i], x + 1, y + 1);
-        std::string n = slotKey(i); for (int k = 0; k < 8; k++) { static const int OX[8] = { 1, -1, 0, 0, 1, 1, -1, -1 }, OY[8] = { 0, 0, 1, -1, 1, -1, 1, -1 }; text8(x + 5 + OX[k], y + 18 + OY[k], n, ink); } text8(x + 5, y + 18, n, 0xFFFFFF);
+        int x = SLOT_X + i * SLOT_W + 10, id = g_inv.slot[i]; u32 c = id >= 0 ? (u32)P.set.paper : 0x505050; if (g_inv.flash[i] > 0) { g_inv.flash[i]--; c = 0xFFD866; }
+        text8(x - 9, 4, slotKey(i), 0xFFFFFF); fill(x + 1, 0, 14, 16, c); fill(x, 1, 16, 14, c);
+        if (id >= 0) icon(id, x, 0); else fill(x + 1, 1, 14, 14, 0);
     }
 }
 static void drawInv() {
-    const Inventory& v = g_inv; u32 pa = (u32)P.set.paper, ink = (u32)P.set.ink; int up = tmax(0, 8 - G.t), x = 8, y = 32 + up * up * 2; paperBox(x, y, GW - 16, 109, pa, ink);
+    const Inventory& v = g_inv; u32 pa = (u32)P.set.paper, ink = (u32)P.set.ink; int up = tmax(0, 8 - G.t), x = 8, y = BAR + (PH - 109) / 2 + up * up * 2; paperBox(x, y, GW - 16, 109, pa, ink);
     int gx = x + 9, gy = y + 8;
     for (int i = 0; i < INV_N; i++) { int cx = gx + i % INV_W * 19, cy = gy + i / INV_W * 19; cellBox(cx, cy, pa, mix(ink, pa, 110)); int id = v.item[i]; if (id < 0) continue; icon(id, cx + 1, cy + 1); int s = slotOf(id); if (s >= 0) { fill(cx + 9, cy + 8, 9, 10, ink); text8(cx + 10, cy + 9, slotKey(s), pa); } }
     { int cx = gx + v.cur % INV_W * 19 - 1, cy = gy + v.cur / INV_W * 19 - 1; u32 c = g_tick >> 3 & 1 ? 0xE02840 : 0xFF8090; box(cx - 1, cy - 1, 22, 22, c); box(cx, cy, 20, 20, c); }
