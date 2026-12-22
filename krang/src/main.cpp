@@ -4,6 +4,7 @@
 #include "par.h"
 #include "mesh.h"
 #include "audio.h"
+#include <deque>
 
 static FILE* g_log;
 void logf_(const char* fmt, ...) { if (!g_log) return; va_list a; va_start(a, fmt); vfprintf(g_log, fmt, a); va_end(a); fputc('\n', g_log); fflush(g_log); }
@@ -16,7 +17,7 @@ static bool keyDown[256]; static std::vector<int> keyQ;
 // every part of the world has its own ground, sea, sky and light
 struct Land { vec3 g1, g2, side, d1, d2, leaf; };
 struct Air { vec3 deep, shallow, sky, fog; float light; };
-static const Land LANDS[7] = {
+static const Land LANDS[NREGIONS] = {
     { hex(0x86c64e), hex(0x79bb46), hex(0x5f9a3a), hex(0xb58250), hex(0x8e6240), hex(0x4fa544) },   // the shore
     { hex(0xd2b44e), hex(0xc6a745), hex(0xa8822e), hex(0xb07a48), hex(0x875a38), hex(0xd9782c) },   // the glasshouse coast: autumn
     { hex(0x5fc79c), hex(0x53ba90), hex(0x3c9474), hex(0xa98a68), hex(0x7f664e), hex(0x2f9484) },   // the prism isles
@@ -24,8 +25,12 @@ static const Land LANDS[7] = {
     { hex(0xeef4fa), hex(0xe0eaf4), hex(0xb8cbe0), hex(0x8d9bb0), hex(0x6a788f), hex(0x5f8f86) },   // the frost
     { hex(0x5f9158), hex(0x54844f), hex(0x3f6a42), hex(0x6f6148), hex(0x524735), hex(0x3d7a52) },   // the pond, at dusk
     { hex(0xf0d59a), hex(0xe6c98c), hex(0xd0ad6c), hex(0xc59a62), hex(0x9c7446), hex(0x7fae52) },   // the echo coast, at sundown
+    { hex(0xb3ada0), hex(0xa79f92), hex(0x857d72), hex(0x7a6a5c), hex(0x5a4d44), hex(0x5d8a5a) },   // the harbour: cobbles and drizzle
+    { hex(0xf6dfe6), hex(0xead0de), hex(0xd0aac4), hex(0xb89ab8), hex(0x8f7898), hex(0xf0a0c0) },   // opal bay: pale sand and blossom
+    { hex(0xa8b860), hex(0x9cac56), hex(0x7c8a40), hex(0xa85a44), hex(0x7c4034), hex(0x6a9a3c) },   // the locks: moss over brick
+    { hex(0x46688a), hex(0x3e5d7e), hex(0x2f4763), hex(0x3a3a58), hex(0x28283c), hex(0x2fc0b4) },   // the deep: night
 };
-static const Air AIRS[7] = {
+static const Air AIRS[NREGIONS] = {
     { hex(0x2b86ad), hex(0x63cfc8), hex(0x5e9fe0), hex(0xbfe0ee), 1.0f },
     { hex(0x2f7f9c), hex(0x74c6b4), hex(0x7fa8d0), hex(0xe8dcc0), 1.0f },
     { hex(0x2a7fb8), hex(0x6adbd8), hex(0x5aa6e8), hex(0xc4ecec), 1.0f },
@@ -33,6 +38,10 @@ static const Air AIRS[7] = {
     { hex(0x1f5f8a), hex(0x7cc4dc), hex(0x8fb3d6), hex(0xdfeaf2), 0.97f },
     { hex(0x1d3f58), hex(0x2f746e), hex(0x2c2f5a), hex(0x4a4f78), 0.62f },
     { hex(0x2a7f9b), hex(0x7bd0bc), hex(0xf08a68), hex(0xffd2a8), 0.92f },
+    { hex(0x2c5f74), hex(0x5f9ea0), hex(0x8a9db0), hex(0xc4d0d4), 0.9f },
+    { hex(0x3f8fc0), hex(0xa0f0e0), hex(0xb8a0e8), hex(0xffe6f4), 1.0f },
+    { hex(0x2a6a60), hex(0x5cb090), hex(0x9cc0c8), hex(0xe4ecd0), 0.98f },
+    { hex(0x0c1c36), hex(0x1c4e74), hex(0x070d22), hex(0x14264a), 0.5f },
 };
 static Air mixAir(const Air& a, const Air& b, float t) { Air r = { mix(a.deep, b.deep, t), mix(a.shallow, b.shallow, t), mix(a.sky, b.sky, t), mix(a.fog, b.fog, t), lerpf(a.light, b.light, t) }; return r; }
 static const vec3 GRASS_SIDE = hex(0x5f9a3a);
@@ -44,14 +53,14 @@ static vec3 beamCol(int c) {
 }
 static const char* colName(int c) { static const char* n[8] = { "dark", "red", "green", "yellow", "blue", "magenta", "cyan", "white" }; return n[c & 7]; }
 static vec3 regionCol(int i, float t) {
-    switch (regionOfLevel(i)) { case 0: return hex(0xf2f6ff); case 1: return hex(0xff9ad5); case 2: return beamCol(1 + ((int)(t * 1.5f) % 6)); case 3: return hex(0xffb35a); case 4: return hex(0x8fdcff); case 5: return hex(0xff8fd0); default: return hex(0xff8f7a); }
+    switch (regionOfLevel(i)) { case 0: return hex(0xf2f6ff); case 1: return hex(0xff9ad5); case 2: return beamCol(1 + ((int)(t * 1.5f) % 6)); case 3: return hex(0xffb35a); case 4: return hex(0x8fdcff); case 5: return hex(0xff8fd0); case 6: return hex(0xff8f7a); case 7: return hex(0x6fb4f0); case 8: return mix(beamCol(1 << ((int)(t * 0.8f) % 3)), V(1, 1, 1), 0.45f); case 9: return hex(0xd8e070); default: return hex(0x40e0d0); }
 }
 
 struct Particle { vec3 p, v, c; float life, max, size, grav, solid; };   // solid: 1 covers what is behind it, 0 adds light
 
 // a hint is just the solver, run on another thread from wherever the board is now
 struct Hint {
-    enum Kind { NONE, LOOKING, PUSH, STAND, DEAD, CAPPED } kind; int cell, dir; bool turn; bool inHub; int gx, gy;   // gx, gy: where a gate's box sits in the hub
+    enum Kind { NONE, LOOKING, PUSH, STAND, DEAD, CAPPED } kind; int cell, dir; bool turn, tow; bool inHub; int gx, gy;   // gx, gy: where a gate's box sits in the hub
     Board b; CellLit goal; bool useGoal; HANDLE th; volatile bool stop; volatile LONG done; SolveResult r;
     static DWORD WINAPI run(LPVOID p) { Hint* h = (Hint*)p; h->r = h->useGoal ? solve(h->b, 2000000, h->goal, &h->stop) : solve(h->b, 2000000, AllLit(), &h->stop); InterlockedExchange(&h->done, 1); return 0; }
     void cancel() { if (th) { stop = true; WaitForSingleObject(th, INFINITE); CloseHandle(th); th = 0; } kind = NONE; }
@@ -60,7 +69,7 @@ struct Hint {
         if (!th || !done) return; WaitForSingleObject(th, INFINITE); CloseHandle(th); th = 0;
         if (!r.found) { kind = r.capped ? CAPPED : DEAD; return; }
         static Board t; t = b; kind = STAND; cell = t.idx(t.px, t.py);
-        for (char c : r.path) { int d = moveDir(c); MoveFx f = tryMove(t, d); if (f.pushed || f.rotated) { kind = PUSH; turn = f.rotated; cell = f.rotated ? f.rotCell : f.objFrom; dir = d; return; } cell = t.idx(t.px, t.py); }
+        for (char c : r.path) { int d = moveDir(c); MoveFx f = tryMove(t, d); if (f.pushed || f.rotated || f.towed) { kind = PUSH; turn = f.rotated; tow = f.towed && !f.pushed; cell = f.rotated ? f.rotCell : f.pushed ? f.objFrom : f.towFrom; dir = d; return; } cell = t.idx(t.px, t.py); }
     }
 };
 
@@ -68,12 +77,12 @@ struct Hint {
 struct Game {
     enum Mode { TITLE, HUB, PUZZLE, ENDING } mode;
     float time; u32 rng;
-    Prog pr; int best[32]; char savePath[MAX_PATH]; bool noSave;   // best: fewest moves you have managed, 0 = not solved yet
-    Hint hint; Air air; float open[MAXC]; bool finalEnd, newBest;
+    Prog pr; int best[160], home; bool map; int mapSel; char savePath[MAX_PATH]; bool noSave;   // best: fewest moves you have managed, 0 = not solved yet
+    Hint hint; Air air; float open[MAXC]; bool finalEnd, newBest, newBestShown;   // open: how far each lily or sluice has opened
     // hub: a board like any puzzle's, with doors and gate courtyards on it
-    HubMap hub; Board hb; std::vector<Board> hundo; Trace htr; float riseP[MAXC]; float riseFocusT; vec3 riseFocus;
+    HubMap hub; Board hb; std::deque<Board> hundo; Trace htr; float riseP[MAXC]; std::vector<int> rising; float riseFocusT; vec3 riseFocus;
     // puzzle
-    int cur; Board start, b; std::vector<Board> undo; Trace tr; bool won; float wonT; u8 prevOk[MAXC]; float glowLvl[MAXC], turnDisp[MAXC];
+    int cur; Board start, b; std::deque<Board> undo; Trace tr; bool won; float wonT; u8 prevOk[MAXC]; float glowLvl[MAXC], turnDisp[MAXC];
     // movement animation (shared by hub and puzzle)
     float animT; int fromX, fromY; MoveFx fx; float faceYaw; float bumpT; int bumpDir;
     // camera
@@ -91,25 +100,35 @@ struct Game {
     bool perfect(int li) { return best[li] && best[li] <= PAR[li]; }
     float frand() { return rnd01(rng); }
 
-    // the save: a line of keys (puzzles, gates, ! for the first light), then one line per puzzle with your fewest moves
+    // the save: one line per puzzle solved (fewest moves, then its name), per open gate, whether the first light is lit, and the region you were in
     void load() {
-        memset(&pr, 0, sizeof pr); memset(best, 0, sizeof best); FILE* f = fopen(savePath, "rb"); if (!f) return; char s[128] = "";
-        if (fgets(s, sizeof s, f)) for (char* p = s; *p; p++) { int i = levelIndex(*p), g = findIn(GATE_SAVE, *p); if (i >= 0) pr.solved[i] = true; if (g >= 0) pr.gates[g] = true; if (*p == '!') pr.kept = true; }
-        while (fgets(s, sizeof s, f)) { char k; int n; if (sscanf(s, "%c %d", &k, &n) == 2) { int i = levelIndex(k); if (i >= 0 && n > 0 && pr.solved[i]) best[i] = n; } }
-        fclose(f);
+        memset(&pr, 0, sizeof pr); memset(best, 0, sizeof best); home = 0; FILE* f = fopen(savePath, "rb"); if (!f) return; char s[128] = "";
+        if (!fgets(s, sizeof s, f)) { fclose(f); return; }
+        if (!strncmp(s, "KRANG 2", 7)) while (fgets(s, sizeof s, f)) {
+            s[strcspn(s, "\r\n")] = 0; int n = atoi(s + 1);
+            if (s[0] == 'P') { const char* name = strchr(s + 2, ' '); int i = name ? levelByName(name + 1) : -1; if (i >= 0) { pr.solved[i] = true; best[i] = tmax(0, n); } }
+            else if (s[0] == 'G' && n >= 1 && n <= NGATES) pr.gates[n - 1] = true; else if (s[0] == 'K') pr.kept = true; else if (s[0] == 'H' && n >= 1 && n <= NREGIONS) home = n - 1;
+        } else {   // from when there were 25 puzzles: a line of single letters, then "A 12" lines
+            for (char* p = s; *p; p++) { int i = levelByKey(*p); if (i >= 0) pr.solved[i] = true; for (int g = 0; g < 7; g++) if (*p == GATE_SAVE[g]) pr.gates[g] = true; if (*p == '!') pr.kept = true; }
+            while (fgets(s, sizeof s, f)) { char k; int n; if (sscanf(s, "%c %d", &k, &n) == 2) { int i = levelByKey(k); if (i >= 0 && n > 0 && pr.solved[i]) best[i] = n; } }
+            while (home + 1 < NREGIONS && regionUp(home + 1, pr)) home++;
+        }
+        fclose(f); if (!regionUp(home, pr)) home = 0;
     }
     void save() {
-        if (noSave) return; FILE* f = fopen(savePath, "wb"); if (!f) return;
-        for (int i = 0; i < NLEVELS; i++) if (pr.solved[i]) fputc(LEVELS[i].key, f);
-        for (int i = 0; i < NGATES; i++) if (pr.gates[i]) fputc(GATE_SAVE[i], f);
-        if (pr.kept) fputc('!', f); fputc('\n', f);
-        for (int i = 0; i < NLEVELS; i++) if (best[i]) fprintf(f, "%c %d\n", LEVELS[i].key, best[i]); fclose(f);
+        if (noSave) return; FILE* f = fopen(savePath, "wb"); if (!f) return; fprintf(f, "KRANG 2\n");
+        for (int i = 0; i < NLEVELS; i++) if (pr.solved[i]) fprintf(f, "P %d %s\n", best[i], LEVELS[i].name);
+        for (int i = 0; i < NGATES; i++) if (pr.gates[i]) fprintf(f, "G %d\n", i + 1);
+        if (pr.kept) fprintf(f, "K\n"); fprintf(f, "H %d\n", here() + 1); fclose(f);
     }
+    int regionByX(int x) { return tmax(0, tmin(NREGIONS - 1, (x - 2) / 26)); }
+    int here() { int r = regionByX(hb.px); return regionUp(r, pr) ? r : r ? r - 1 : 0; }   // the region the keeper is in
+    int farthest() { int r = 0; while (r + 1 < NREGIONS && regionUp(r + 1, pr)) r++; return r; }
 
     void init() {
-        rng = 0xC0FFEE; time = 0; loadHub(hub); mode = TITLE; cur = -1; won = false; animT = 1; memset(&fx, 0, sizeof fx); air = AIRS[0]; hint.kind = Hint::NONE; finalEnd = false;
-        for (int i = 0; i < hub.w * hub.h; i++) riseP[i] = isRise(hub.ch[i]) && riseUp(hub.ch[i], pr) ? 1.0f : -9.0f;
-        buildHub(false); hundo.clear(); fromX = hb.px; fromY = hb.py;
+        rng = 0xC0FFEE; time = 0; loadHub(hub); mode = TITLE; cur = -1; won = false; animT = 1; memset(&fx, 0, sizeof fx); hint.kind = Hint::NONE; finalEnd = false; map = false; mapSel = 0; newBestShown = nSolved() == NLEVELS;
+        for (int i = 0; i < hub.w * hub.h; i++) riseP[i] = -9; for (int i : hub.land) if (riseUp(hub, hub.rise[i], pr)) riseP[i] = 1; rising.clear();
+        buildHub(false); hundo.clear(); hb.px = hub.startX[home]; hb.py = hub.startY[home]; fromX = hb.px; fromY = hb.py; air = AIRS[home];
         camRot = 0; camYaw = 0; camAt = V(hb.px + 0.5f, 0, hb.py + 0.5f); camDist = 15; lastDirKey = -1; sinceMove = 0; queued = -1; fade = 0; fadeDir = 0; justSolved = -1; msgT = 0; msg[0] = 0;
         faceYaw = 0; bumpT = 0; riseFocusT = 0; endT = 0; escArmed = false; escT = 0;
         syncHubAnim();
@@ -127,22 +146,25 @@ struct Game {
     }
     static vec3 cellC(int x, int y) { return V(x + 0.5f, 0, y + 0.5f); }
     void enterPuzzle(int i) {
-        cur = i; hint.cancel(); air = AIRS[regionOfLevel(i)]; char err[128]; if (!parseLevel(LEVELS[i], start, err)) fatal("level %c: %s", LEVELS[i].key, err);
+        cur = i; hint.cancel(); air = AIRS[regionOfLevel(i)]; char err[128]; if (!parseLevel(LEVELS[i], start, err)) fatal("level %s: %s", levelLabel(i), err);
         b = start; undo.clear(); won = false; wonT = 0; memset(prevOk, 0, sizeof prevOk); memset(glowLvl, 0, sizeof glowLvl);
         for (int k = 0; k < b.w * b.h; k++) turnDisp[k] = b.obj[k].ori ? 45.0f : -45.0f;
-        retrace(false); for (int k = 0; k < b.w * b.h; k++) open[k] = tr.pass[k] ? 1.0f : 0.0f; for (int k = 0; k < b.w * b.h; k++) if (b.obj[k].type == O_TARGET) prevOk[k] = tr.recv[k] == b.obj[k].col;
+        retrace(false); for (int k = 0; k < b.w * b.h; k++) open[k] = openNow(b, tr, k) ? 1.0f : 0.0f; for (int k = 0; k < b.w * b.h; k++) if (b.obj[k].type == O_TARGET) prevOk[k] = tr.recv[k] == b.obj[k].col;
         mode = PUZZLE; animT = 1; fromX = b.px; fromY = b.py; memset(&fx, 0, sizeof fx); faceYaw = 0; b.pdir = 2; start.pdir = 2;
         camAt = V(b.w * 0.5f, 0, b.h * 0.5f + 0.3f); camDist = tmax(b.w * 0.78f, b.h * 1.05f) + 4.2f; parts.clear();
     }
+    // is this lily or sluice open? whatever stands in one keeps it so
+    static bool openNow(const Board& b, const Trace& t, int k) { bool in = k == b.idx(b.px, b.py) || b.obj[k].type; return in || (b.terr[k] == T_SLUICE ? t.sluice : t.pass[k] != 0); }
     void moveSounds(const MoveFx& f, int w) {
+        if (f.towed && !f.pushed) { A.play(S_PUSH, 0.35f, 1.25f); return; }
         if (f.rotated) A.play(S_TURN, 0.6f); else if (f.sank) { A.play(S_PUSH, 0.5f); A.play(S_SPLASH, 0.6f); vec3 c = cellC(f.objTo % w, f.objTo / w); for (int k = 0; k < 18; k++) spawn(c + V(0, -0.2f, 0), V(frand() * 2 - 1, 2 + frand() * 2.5f, frand() * 2 - 1), V(0.85f, 0.95f, 1.0f), 0.7f, 0.06f); }
         else if (f.pushed) A.play(S_PUSH, 0.5f, 0.9f + 0.2f * frand()); else A.play(S_STEP, 0.35f, 0.9f + 0.25f * frand());
     }
     void puzzleMove(int d) {
-        if (won) return; Board before = b; fromX = b.px; fromY = b.py; MoveFx f = tryMove(b, d);
+        if (won) return; static Board before; before = b; fromX = b.px; fromY = b.py; bool sl = tr.sluice; MoveFx f = tryMove(b, d);
         if (f.moved || f.rotated) { undo.push_back(before); fx = f; animT = 0; sinceMove = 0;
-            moveSounds(f, b.w); if (f.pushed || f.rotated) hint.cancel();
-            retrace(true);
+            moveSounds(f, b.w); if (f.pushed || f.rotated || f.towed) hint.cancel();
+            retrace(true); if (tr.sluice != sl) A.play(S_TURN, 0.5f, sl ? 0.6f : 0.75f);
             if (tr.solved) { won = true; wonT = 0; hint.cancel(); newBest = !best[cur] || b.n < best[cur]; if (newBest) best[cur] = b.n;A.play(S_SOLVE, 0.8f); for (int k = 0; k < b.w * b.h; k++) if (b.obj[k].type == O_TARGET && b.obj[k].col) burst(cellC(k % b.w, k / b.w) + V(0, 0.6f, 0), beamCol(b.obj[k].col), 40); }
         } else { b = before; b.pdir = d; if (f.bumped) { A.play(S_BUMP, 0.3f); bumpT = 1; bumpDir = d; } }
     }
@@ -151,46 +173,44 @@ struct Game {
         if (hint.kind == Hint::LOOKING) return; hint.cancel();
         if (mode == PUZZLE && !won) { hint.b = b; hint.useGoal = false; hint.inHub = false; hint.start(); A.play(S_UI, 0.4f, 1.5f); }
         else if (mode == HUB) { int g = inGate(); if (g < 0 || pr.gates[g]) return; int cell = cutGate(hub, hb, g, hint.b); if (cell < 0) return;
-            hint.goal.cell = cell; hint.goal.col = hint.b.obj[cell].col; hint.useGoal = true; hint.inHub = true; hint.gx = GATES[g].x0; hint.gy = GATES[g].y0; hint.start(); A.play(S_UI, 0.4f, 1.5f); }
+            hint.goal.cell = cell; hint.goal.col = hint.b.obj[cell].col; hint.useGoal = true; hint.inHub = true; hint.gx = hub.gate[g].x0; hint.gy = hub.gate[g].y0; hint.start(); A.play(S_UI, 0.4f, 1.5f); }
     }
-    void doReset() { if (won) return; if (stateKey(b) == stateKey(start)) return; hint.cancel(); undo.push_back(b); b = start; animT = 1; fromX = b.px; fromY = b.py; memset(&fx, 0, sizeof fx); A.play(S_RESET, 0.5f); retrace(false); }
+    void doReset() { if (won) return; if (sameState(b, start)) return; hint.cancel(); undo.push_back(b); b = start; animT = 1; fromX = b.px; fromY = b.py; memset(&fx, 0, sizeof fx); A.play(S_RESET, 0.5f); retrace(false); }
 
     // ------------------------------------------------ hub
     // rebuild the hub's pieces from the map; keep the keeper where they stand if that is still a free square
     void buildHub(bool keepPlayer) {
         int px = hb.px, py = hb.py, pd = hb.pdir;
-        buildHubBoard(hub, [&](int i) { return riseUp(hub.ch[i], pr); }, hb);
+        buildHubBoard(hub, pr, hb);
         if (keepPlayer && hb.in(px, py)) {
-            // inside a gate you go back to its entrance; elsewhere you stay put unless something is back in your square
-            for (int g = 0; g < NGATES; g++) { const GateDef& d = GATES[g]; if (px >= d.x0 && px <= d.x1 && py >= d.y0 && py <= d.y1 && !pr.gates[g]) { px = d.ex; py = d.ey; } }
-            int i = hb.idx(px, py); if ((hb.terr[i] == T_GROUND || hb.terr[i] == T_BRIDGE || hb.terr[i] == T_ICE) && !hb.obj[i].type) { hb.px = px; hb.py = py; hb.pdir = pd; }
-            else for (int g = 0; g < NGATES; g++) { const GateDef& d = GATES[g]; if (px >= d.x0 && px <= d.x1 && py >= d.y0 && py <= d.y1) { hb.px = d.ex; hb.py = d.ey; } }
+            int g = gateAt(hub, px, py); if (g >= 0) { px = hub.gate[g].ex; py = hub.gate[g].ey; }   // inside a gate you go back to its entrance
+            hb.px = px; hb.py = py; hb.pdir = pd;
         }
         traceLight(hb, htr);
     }
     // the per-cell animation state belongs to whichever board is on screen
     void syncHubAnim() {
-        for (int k = 0; k < hb.w * hb.h; k++) { turnDisp[k] = hb.obj[k].ori ? 45.0f : -45.0f; int g = gateOf(hub.ch[k]); glowLvl[k] = g >= 0 && pr.gates[g] ? 1.0f : 0.0f; }
-        traceLight(hb, htr); for (int k = 0; k < hb.w * hb.h; k++) open[k] = htr.pass[k] ? 1.0f : 0.0f;
+        traceLight(hb, htr); for (int k : hub.live) { turnDisp[k] = hb.obj[k].ori ? 45.0f : -45.0f; int g = hub.zone[k] - 1; glowLvl[k] = g >= 0 && pr.gates[g] ? 1.0f : 0.0f; open[k] = openNow(hb, htr, k) ? 1.0f : 0.0f; }
     }
     void hubRetrace(bool sounds) {
         traceLight(hb, htr);
-        for (int i = 0; i < hb.w * hb.h; i++) {
-            int g = gateOf(hub.ch[i]); if (g < 0 || pr.gates[g] || hb.obj[i].type != O_TARGET || htr.recv[i] != hb.obj[i].col) continue;
+        for (int g = 0; g < NGATES; g++) {
+            int i = hub.gate[g].crystal; if (pr.gates[g] || hb.obj[i].type != O_TARGET || htr.recv[i] != hb.obj[i].col) continue;
             pr.gates[g] = true; hint.cancel(); save(); if (sounds) { A.play(S_SOLVE, 0.8f); burst(cellC(i % hb.w, i / hb.w) + V(0, 0.6f, 0), beamCol(hb.obj[i].col), 40); }
-            snprintf(msg, sizeof msg, "%s opens", GATES[g].name); msgT = 4; startRise(GATE_RISE[g]);
+            if (g == LIGHT_REGION) snprintf(msg, sizeof msg, "the way to the lighthouse is open"); else if (g == NREGIONS - 1) snprintf(msg, sizeof msg, "the way to the last lighthouse is open"); else snprintf(msg, sizeof msg, "%s comes up out of the sea", REGION_NAME[g + 1]);
+            msgT = 6; raiseLand();
         }
     }
     void hubMove(int d) {
-        hb.pdir = d; int nx = hb.px + DX[d], ny = hb.py + DY[d]; if (!hb.in(nx, ny)) return; int n = hb.idx(nx, ny); char c = hub.ch[n];
-        if (hb.obj[n].type == O_GATE) { A.play(S_ENTER, 0.6f); startFade(1, hb.obj[n].ori); return; }
-        if (isRise(c) && riseP[n] < 0.6f) { A.play(S_BUMP, 0.25f); bumpT = 1; bumpDir = d; return; }   // still coming up out of the sea
-        Board before = hb; fromX = hb.px; fromY = hb.py; MoveFx f = tryMove(hb, d);
+        hb.pdir = d; int nx = hb.px + DX[d], ny = hb.py + DY[d]; if (!hb.in(nx, ny)) return; int n = hb.idx(nx, ny);
+        if (hb.obj[n].type == O_GATE && riseP[n] >= 0.6f) { A.play(S_ENTER, 0.6f); startFade(1, hb.obj[n].ori); return; }
+        if (hb.terr[n] != T_WATER && hub.rise[n] && riseP[n] < 0.6f) { A.play(S_BUMP, 0.25f); bumpT = 1; bumpDir = d; return; }   // still coming up out of the sea
+        static Board before; before = hb; fromX = hb.px; fromY = hb.py; MoveFx f = tryMove(hb, d);
         if (f.moved || f.rotated) {
-            hundo.push_back(before); if (hundo.size() > 1000) hundo.erase(hundo.begin(), hundo.begin() + 300);
-            fx = f; animT = 0; sinceMove = 0; moveSounds(f, hb.w); if (f.pushed || f.rotated) hint.cancel(); hubRetrace(true);
+            hundo.push_back(before); if (hundo.size() > 250) hundo.pop_front();
+            fx = f; animT = 0; sinceMove = 0; moveSounds(f, hb.w); if (f.pushed || f.rotated || f.towed) hint.cancel(); hubRetrace(true);
             if (f.moved && inGate() < 0) hint.cancel();
-            if (f.moved && ((c == '!' && !pr.kept) || c == H_PAD2)) { mode = ENDING; endT = 0; finalEnd = c == H_PAD2; A.play(S_END, 0.9f); if (!finalEnd) { pr.kept = true; save(); } }
+            if (f.moved && ((n == hub.pad[0] && !pr.kept) || n == hub.pad[1])) { mode = ENDING; endT = 0; finalEnd = n == hub.pad[1]; A.play(S_END, 0.9f); if (!finalEnd) { pr.kept = true; save(); } }
         } else { hb = before; hb.pdir = d; if (f.bumped) { A.play(S_BUMP, 0.25f); bumpT = 1; bumpDir = d; } }
     }
     void hubUndo() { if (hundo.empty()) return; hint.cancel(); hb = hundo.back(); hundo.pop_back(); animT = 1; fromX = hb.px; fromY = hb.py; memset(&fx, 0, sizeof fx); A.play(S_UNDO, 0.4f); syncHubAnim(); }
@@ -201,17 +221,17 @@ struct Game {
         for (int d = 0; d < 4; d++) { x = hb.px + DX[d]; y = hb.py + DY[d]; if (hb.in(x, y) && hb.obj[hb.idx(x, y)].type == O_GATE) return hb.obj[hb.idx(x, y)].ori; }
         return -1;
     }
-    int inGate() { for (int g = 0; g < NGATES; g++) { const GateDef& d = GATES[g]; if (hb.px >= d.x0 && hb.px <= d.x1 && hb.py >= d.y0 && hb.py <= d.y1) return g; } return -1; }
-    void startRise(char lc) {
-        int dx = hb.px, dy = hb.py; int n = 0; float sx = 0, sz = 0;
-        for (int i = 0; i < hub.w * hub.h; i++) { if (hub.ch[i] != lc || riseP[i] > 0) continue;
-            int x = i % hub.w, y = i / hub.w; riseP[i] = -0.6f - 0.22f * (abs(x - dx) + abs(y - dy)); sx += x + 0.5f; sz += y + 0.5f; n++;
-            hb.terr[i] = T_GROUND; for (Board& u : hundo) u.terr[i] = T_GROUND; }   // undo never sinks risen land
-        if (n) { riseFocus = V(sx / n, 0, sz / n); riseFocusT = 3.2f; A.play(S_RISE, 0.8f); }
-        if (lc == 'z') { snprintf(msg, sizeof msg, "the way to the lighthouse is open"); msgT = 6; }
-        if (lc == H_KEPT) { snprintf(msg, sizeof msg, "far to the east, something answers"); msgT = 6; }
-        if (lc == GATE_RISE[6]) { snprintf(msg, sizeof msg, "the way to the other lighthouse is open"); msgT = 6; }
+    int inGate() { return gateAt(hub, hb.px, hb.py); }
+    // bring up whatever land your progress has earned and is not up yet, nearest first
+    void raiseLand() {
+        int n = 0, nearest = 1 << 30; float sx = 0, sz = 0; std::vector<int> fresh;
+        for (int i : hub.land) if (riseP[i] <= -9 && riseUp(hub, hub.rise[i], pr)) { fresh.push_back(i); nearest = tmin(nearest, abs(i % hub.w - hb.px) + abs(i / hub.w - hb.py)); }
+        for (int i : fresh) {
+            int x = i % hub.w, y = i / hub.w, d = abs(x - hb.px) + abs(y - hb.py); riseP[i] = -0.6f - tmin(5.0f, 0.2f * tmin(d, 6) + 0.12f * (d - nearest)); rising.push_back(i);
+            hb.terr[i] = hub.terr[i]; hb.obj[i] = hub.obj[i]; turnDisp[i] = hub.obj[i].ori ? 45.0f : -45.0f; glowLvl[i] = open[i] = 0; if (d - nearest < 14) { sx += x + 0.5f; sz += y + 0.5f; n++; } }
+        if (!n) return; riseFocus = V(sx / n, 0, sz / n); riseFocusT = 3.2f; A.play(S_RISE, 0.8f); hundo.clear(); traceLight(hb, htr);   // undo never sinks risen land
     }
+    void placeAt(int r) { hb.px = fromX = hub.startX[r]; hb.py = fromY = hub.startY[r]; hb.pdir = 2; animT = 1; memset(&fx, 0, sizeof fx); hundo.clear(); parts.clear(); camAt = V(hb.px + 0.5f, 0, hb.py + 0.5f); air = AIRS[r]; riseFocusT = 0; }
 
     // ------------------------------------------------ flow
     void startFade(int kind, int level) { if (fadeDir) return; pendKind = kind; pendLevel = level; fadeDir = 1; }
@@ -220,20 +240,28 @@ struct Game {
         else if (pendKind == 2) {   // back to the hub. won must be cleared here, or the auto-leave fires again forever
             mode = HUB; won = false; wonT = 0; animT = 1; fromX = hb.px; fromY = hb.py; memset(&fx, 0, sizeof fx); parts.clear(); camAt = V(hb.px + 0.5f, 0, hb.py + 0.5f); camDist = 15;
             syncHubAnim();
-            air = AIRS[regionAt(hb.px, hb.py)]; hint.cancel();
-            if (justSolved >= 0) { bool first = !pr.solved[justSolved]; pr.solved[justSolved] = true; save(); if (first) startRise(levelRise(justSolved)); }
+            air = AIRS[here()]; hint.cancel();
+            if (justSolved >= 0) { pr.solved[justSolved] = true; save(); raiseLand(); if (nSolved() == NLEVELS && !newBestShown) { newBestShown = true; snprintf(msg, sizeof msg, "every crystal in the sea is lit"); msgT = 8; } }
             justSolved = -1; cur = -1;
         }
+        else if (pendKind == 3) { hint.cancel(); placeAt(pendLevel); buildHub(true); syncHubAnim(); save(); }   // by the map
         fadeDir = -1;
     }
     void leavePuzzle(bool wasSolved) { justSolved = wasSolved ? cur : -1; A.play(S_ENTER, 0.5f, 0.8f); startFade(2, -1); }
 
     void action(int k) {
         if (mode == TITLE) { mode = HUB; A.play(S_UI, 0.5f); return; }
-        if (mode == ENDING) { if (endT > 3) { mode = HUB; A.play(S_UI, 0.5f); if (!finalEnd) startRise(H_KEPT); } return; }
+        if (mode == ENDING) { if (endT > 3) { mode = HUB; A.play(S_UI, 0.5f); if (!finalEnd) { snprintf(msg, sizeof msg, "far to the east, something answers"); msgT = 6; raiseLand(); } } return; }
         if (fadeDir) return;
         int dk = -1;
         if (k == VK_UP || k == 'W') dk = 0; else if (k == VK_RIGHT || k == 'D') dk = 1; else if (k == VK_DOWN || k == 'S') dk = 2; else if (k == VK_LEFT || k == 'A') dk = 3;
+        if (map) {   // the chart: pick a region you have reached and go to its first islet
+            int top = farthest(); if (dk == 0) mapSel = tmax(0, mapSel - 1); else if (dk == 2) mapSel = tmin(top, mapSel + 1); else if (dk >= 0) return;
+            else if (k == VK_RETURN || k == VK_SPACE) { map = false; A.play(S_ENTER, 0.5f); startFade(3, mapSel); return; }
+            else if (k == VK_TAB || k == VK_ESCAPE) map = false; else return;
+            A.play(S_UI, 0.3f); return;
+        }
+        if (k == VK_TAB && mode == HUB) { map = true; mapSel = here(); queued = lastDirKey = -1; A.play(S_UI, 0.4f); return; }
         if (dk >= 0) { lastDirKey = dk; if (animT >= 0.7f) doDir(dk); else queued = dk; return; }
         if (k == 'Q') { camRot--; A.play(S_UI, 0.25f, 0.8f); return; }
         if (k == 'E') { camRot++; A.play(S_UI, 0.25f, 1.2f); return; }
@@ -267,38 +295,43 @@ struct Game {
         if (mode == PUZZLE && won) { wonT += dt; if (wonT > 4.0f && !fadeDir) leavePuzzle(true); }
         if (mode == ENDING) endT += dt;
         if (riseFocusT > 0) riseFocusT -= dt;
-        for (int i = 0; i < hub.w * hub.h; i++) if (riseP[i] > -9 && riseP[i] < 1) riseP[i] = tmin(1.0f, riseP[i] + dt * 1.1f);
+        for (size_t k = 0; k < rising.size();) { float& p = riseP[rising[k]]; p = tmin(1.0f, p + dt * 1.1f); if (p >= 1) { rising[k] = rising.back(); rising.pop_back(); } else k++; }
         // facing
         int pd = mode == PUZZLE ? b.pdir : hb.pdir; float ty = atan2f((float)DX[pd], (float)DY[pd]); float dy = ty - faceYaw; while (dy > PI) dy -= 2 * PI; while (dy < -PI) dy += 2 * PI; faceYaw += dy * tmin(1.0f, dt * 18);
         // turnstiles ease to their angle
         {   Board& cb = mode == PUZZLE ? b : hb; const Trace& ct = mode == PUZZLE ? tr : htr;
-            for (int i = 0; i < cb.w * cb.h; i++) if (cb.obj[i].type == O_TURN) { float tgt = cb.obj[i].ori ? 45.0f : -45.0f; float d = fmodf(tgt - turnDisp[i] + 540.0f, 180.0f) - 90.0f; if (d <= -90) d += 180; turnDisp[i] += d * tmin(1.0f, dt * 14); }
-            for (int i = 0; i < cb.w * cb.h; i++) if (cb.obj[i].type == O_TARGET) {
+            static std::vector<int> all; if (mode == PUZZLE && (int)all.size() != b.w * b.h) { all.clear(); for (int i = 0; i < b.w * b.h; i++) all.push_back(i); } const std::vector<int>& cells = mode == PUZZLE ? all : hub.live;
+            for (int i : cells) if (cb.obj[i].type == O_TURN) { float tgt = cb.obj[i].ori ? 45.0f : -45.0f; float d = fmodf(tgt - turnDisp[i] + 540.0f, 180.0f) - 90.0f; if (d <= -90) d += 180; turnDisp[i] += d * tmin(1.0f, dt * 14); }
+            for (int i : cells) if (cb.obj[i].type == O_TARGET) {
                 float want = cb.obj[i].col ? (ct.recv[i] == cb.obj[i].col ? 1.0f : 0.0f) : (ct.recv[i] ? 1.0f : 0.0f);
-                if (mode != PUZZLE) { int g = gateOf(hub.ch[i]); if (g >= 0 && pr.gates[g]) want = 1; }
+                if (mode != PUZZLE) { int g = hub.zone[i] - 1; if (g >= 0 && pr.gates[g]) want = 1; }
                 glowLvl[i] = damp(glowLvl[i], want, 8, dt); }
-            for (int i = 0; i < cb.w * cb.h; i++) if (cb.terr[i] == T_LILY) { bool on = ct.pass[i] || i == cb.idx(cb.px, cb.py); open[i] = damp(open[i], on ? 1.0f : 0.0f, 14, dt); } }
+            for (int i : cells) if (cb.terr[i] == T_LILY || cb.terr[i] == T_SLUICE) open[i] = damp(open[i], openNow(cb, ct, i) ? 1.0f : 0.0f, 14, dt); }
         // camera
         camYaw = damp(camYaw, (float)camRot, 9, dt);
         if (mode == HUB || mode == TITLE || mode == ENDING) {
             vec3 want = playerPos(); if (riseFocusT > 0) want = mix(want, riseFocus, smooth01(tmin(riseFocusT, 3.2f - riseFocusT) * 1.5f) * 0.85f);
-            if (mode == ENDING) want = mix(want, finalEnd ? V(6.5f, 0, 42.5f) : V(21.5f, 0, 11.5f), smooth01(endT * 0.4f));
-            air = mixAir(air, AIRS[mode == HUB || mode == ENDING ? regionAt(hb.px, hb.py) : 0], tmin(1.0f, dt * 1.2f));
+            if (mode == ENDING) want = mix(want, cellC(hub.light[finalEnd] % hub.w, hub.light[finalEnd] / hub.w), smooth01(endT * 0.4f));
+            air = mixAir(air, AIRS[here()], tmin(1.0f, dt * 1.2f));
             camAt = mix(camAt, want, tmin(1.0f, dt * 4)); camDist = damp(camDist, mode == ENDING ? 20.0f : (mode == TITLE ? 17.0f : 14.0f), 2, dt);
         }
         if (mode == TITLE) camRot = 0;
         for (size_t i = 0; i < parts.size();) { Particle& p = parts[i]; p.p = p.p + p.v * dt; p.v.y -= p.grav * dt; if (p.grav > 0) p.v = p.v * (1 - dt * 1.2f); p.life -= dt; if (p.life <= 0) { parts[i] = parts.back(); parts.pop_back(); } else i++; }
         if (mode == PUZZLE && !won) for (const Seg& s : tr.segs) if (s.endKind && frand() < dt * 3) spawn(V(s.x1, 0.42f, s.y1), V(frand() - 0.5f, 1 + frand(), frand() - 0.5f), beamCol(s.col), 0.5f, 0.035f);
         if (mode == HUB || mode == PUZZLE) weather(dt);
-        if (mode == HUB) for (const Seg& s : htr.segs) if (s.endKind && frand() < dt * 2) spawn(V(s.x1, 0.42f, s.y1), V(frand() - 0.5f, 1 + frand(), frand() - 0.5f), beamCol(s.col), 0.5f, 0.035f);
+        if (mode == HUB) for (const Seg& s : htr.segs) if (s.endKind && fabsf(s.x1 - camAt.x) < 20 && frand() < dt * 2) spawn(V(s.x1, 0.42f, s.y1), V(frand() - 0.5f, 1 + frand(), frand() - 0.5f), beamCol(s.col), 0.5f, 0.035f);
     }
     void spawn(vec3 p, vec3 v, vec3 c, float life, float size, float grav = 5, float solid = 0) { if (parts.size() > 800) return; Particle q = { p, v, c, life, life, size, grav, solid }; parts.push_back(q); }
     void weather(float dt) {
-        int r = mode == PUZZLE ? regionOfLevel(cur) : regionAt(hb.px, hb.py); float R0 = camDist * 0.8f; vec3 at = camAt + V((frand() * 2 - 1) * R0, 0, (frand() * 2 - 1) * R0);
+        int r = mode == PUZZLE ? regionOfLevel(cur) : here(); float R0 = camDist * 0.8f; vec3 at = camAt + V((frand() * 2 - 1) * R0, 0, (frand() * 2 - 1) * R0);
         if (r == 4 && frand() < dt * 45) spawn(at + V(0, 5, 0), V(-0.7f, -1.3f - frand() * 0.5f, 0.25f), V(1, 1, 1), 4.6f, 0.028f + 0.02f * frand(), 0, 1);           // snow
         if (r == 5 && frand() < dt * 9) spawn(at + V(0, 0.3f + frand(), 0), V(frand() - 0.5f, frand() * 0.3f, frand() - 0.5f), V(0.75f, 1.0f, 0.35f), 3.5f, 0.032f, 0);     // fireflies
         if (r == 1 && frand() < dt * 5) spawn(at + V(0, 3, 0), V(0.8f, -0.75f, 0.3f), frand() < 0.5f ? hex(0xe08a30) : hex(0xd0602c), 5.0f, 0.045f, 0, 1);                   // leaves
         if (r == 6 && frand() < dt * 5) spawn(at + V(0, 0.2f, 0), V(1.6f, 0.05f, 0.4f), hex(0xf4dfae), 2.0f, 0.02f, 0, 1);                                                // blown sand
+        if (r == 7 && frand() < dt * 60) spawn(at + V(0, 5, 0), V(-0.9f, -7.5f, 0.3f), hex(0xb8ccd8), 0.75f, 0.02f, 0, 0.8f);                                              // drizzle
+        if (r == 8 && frand() < dt * 8) spawn(at + V(0, 0.2f + frand() * 1.5f, 0), V(0, 0.15f, 0), mix(beamCol(1 << (int)(frand() * 2.99f)), V(1, 1, 1), 0.4f), 1.6f, 0.03f, 0);   // glints
+        if (r == 9 && frand() < dt * 4) spawn(at + V(0, 2.5f, 0), V(0.4f, -0.4f, 0.2f), hex(0xf0f4d0), 5.0f, 0.022f, 0, 1);                                                // seeds on the wind
+        if (r == 10 && frand() < dt * 14) spawn(at + V(0, -0.3f, 0), V(0.1f * (frand() - 0.5f), 0.5f + frand() * 0.4f, 0), hex(0x3fd8d0), 4.0f, 0.026f, 0);                 // lights rising
     }
     void burst(vec3 p, vec3 c, int n) { for (int i = 0; i < n; i++) { float a = frand() * 2 * PI, s = 1 + frand() * 2; spawn(p, V(cosf(a) * s, 1.5f + frand() * 3, sinf(a) * s), c, 0.8f + frand() * 0.6f, 0.05f); } }
 
@@ -381,7 +414,7 @@ struct Scene {
         m.quad(V(x1, y, z0), V(x1 + F, y, z0), V(x1 + F, y, z1), V(x1, y, z1), n, SEA_DEEP, 0.5f);
     }
     void foam() {
-        for (int y = 0; y < lh; y++) for (int x = 0; x < lw; x++) { if (!isLand(x, y)) continue;
+        int cx = (int)f->cam.x, cz = (int)f->cam.z; for (int y = tmax(0, cz - 45); y < tmin(lh, cz + 45); y++) for (int x = tmax(0, cx - 40); x < tmin(lw, cx + 40); x++) { if (!isLand(x, y)) continue;
             for (int d = 0; d < 4; d++) { if (isLand(x + DX[d], y + DY[d])) continue; float w = 0.12f + 0.05f * sinf(t * 1.7f + x * 0.9f + y * 1.3f), a = 0.45f, fy = SEA_Y + 0.04f;
                 vec3 p0, p1; if (d == 0) { p0 = V((float)x, fy, (float)y); p1 = V(x + 1.0f, fy, (float)y); } else if (d == 2) { p0 = V((float)x, fy, y + 1.0f); p1 = V(x + 1.0f, fy, y + 1.0f); } else if (d == 1) { p0 = V(x + 1.0f, fy, (float)y); p1 = V(x + 1.0f, fy, y + 1.0f); } else { p0 = V((float)x, fy, (float)y); p1 = V((float)x, fy, y + 1.0f); }
                 vec3 o = V(DX[d] * w, 0, DY[d] * w); vec3 c = V(a, a, a); g.v(p0, V(0, 1, 0), c, a); g.v(p1, V(0, 1, 0), c, a); g.v(p1 + o, V(0, 1, 0), V(0, 0, 0), 0); g.v(p0, V(0, 1, 0), c, a); g.v(p1 + o, V(0, 1, 0), V(0, 0, 0), 0); g.v(p0 + o, V(0, 1, 0), V(0, 0, 0), 0); } }
@@ -415,6 +448,28 @@ struct Scene {
         for (int d = 0; d < 4; d++) { vec3 f = V((float)DX[d], 0, (float)DY[d]); m.obox(V(c.x, yo + 0.36f, c.z) + f * 0.27f, f, V(0, 1, 0), cross(f, V(0, 1, 0)), 0.04f, 0.09f, 0.11f, col ? mix(beamCol(col), V(1, 1, 1), 0.4f) : k2 * 0.5f, col ? 0.0f : 1.0f); }
         if (col) halo(V(c.x, yo + 0.42f, c.z), 0.5f + 0.05f * sinf(t * 6), beamCol(col) * 0.35f);
     }
+    // an opal: milky, never quite one colour. Three chips on its plinth show the order colours change in
+    void opal(vec3 c, float yo) {
+        m.box(V(c.x - 0.34f, yo, c.z - 0.34f), V(c.x + 0.34f, yo + 0.07f, c.z + 0.34f), hex(0x5a5068), hex(0x453d54), 1, 0.8f);
+        for (int k = 0; k < 3; k++) { float a = k * 2 * PI / 3 + PI / 6; m.cube(V(c.x + cosf(a) * 0.29f, yo + 0.1f, c.z + sinf(a) * 0.29f), 0.045f, 0.03f, 0.045f, beamCol(1 << k), 0); }
+        float h = t * 0.5f; vec3 tint = mix(beamCol(1 << ((int)h % 3)), beamCol(1 << (((int)h + 1) % 3)), smooth01(h - floorf(h))), body = mix(hex(0xf4eefc), tint, 0.35f);
+        float r[4] = { 0.17f, 0.31f, 0.27f, 0.08f }, y = yo + 0.1f; for (int k = 0; k < 3; k++) { m.cyl(V(c.x, y, c.z), r[k], 0.22f, 8, body, k & 1 ? body : body * 0.93f, k * 0.35f, 1, r[k + 1]); y += 0.22f; }
+        halo(V(c.x, yo + 0.42f, c.z), 0.44f, tint * 0.16f);
+    }
+    void plate(int x, int y, bool down) {   // a brass-rimmed slab that sinks under a weight
+        float h = down ? 0.02f : 0.09f, e = 0.1f; vec3 rim = hex(0x6b6257); m.quad(V(x + 0.06f, 0.012f, y + 0.06f), V(x + 0.94f, 0.012f, y + 0.06f), V(x + 0.94f, 0.012f, y + 0.94f), V(x + 0.06f, 0.012f, y + 0.94f), V(0, 1, 0), rim * 0.6f, 1);
+        m.tex = 4; m.box(V(x + e, 0, y + e), V(x + 1 - e, h, y + 1 - e), down ? hex(0xf0c858) : hex(0xc8a24a), hex(0x8a6c2c), 1, 0.7f); m.tex = 0;
+        if (down) halo(V(x + 0.5f, 0.1f, y + 0.5f), 0.55f, hex(0xffd35a) * 0.22f);
+    }
+    void sluice(int x, int y, float open) {   // a gate of iron bars between two posts; it drops into its sill when it opens
+        vec3 iron = hex(0x566070), post = hex(0x8a4a3c); float o = clampf(open, 0, 1), top = lerpf(0.82f, 0.05f, o);
+        m.box(V(x + 0.04f, 0, y + 0.04f), V(x + 0.96f, 0.03f, y + 0.96f), iron * 0.7f, iron * 0.6f);
+        for (int k = 0; k < 4; k++) { float px = x + (k & 1 ? 0.84f : 0.0f), pz = y + (k & 2 ? 0.84f : 0.0f); m.box(V(px, 0, pz), V(px + 0.16f, 0.36f, pz + 0.16f), post * 1.2f, post); }
+        for (int k = 0; k < 4; k++) for (int j = 0; j < 4; j++) { if (k > 0 && k < 3 && j > 0 && j < 3) continue; float px = x + 0.14f + k * 0.24f, pz = y + 0.14f + j * 0.24f; m.box(V(px - 0.04f, 0, pz - 0.04f), V(px + 0.04f, top, pz + 0.04f), iron * 1.6f, iron); }
+        // one rail round the bars, so you see into it from above
+        if (o < 0.9f) { float h = top - 0.16f; vec3 rt = iron * 1.4f, rs = iron * 0.85f; for (int k = 0; k < 2; k++) { float a = k * 0.74f; m.box(V(x + 0.09f, h - 0.04f, y + 0.09f + a), V(x + 0.91f, h + 0.04f, y + 0.17f + a), rt, rs); m.box(V(x + 0.09f + a, h - 0.04f, y + 0.09f), V(x + 0.17f + a, h + 0.04f, y + 0.91f), rt, rs); } }
+    }
+    void rope(vec3 a, vec3 b2) { vec3 p = a; for (int k = 1; k <= 4; k++) { float u = k / 4.0f; vec3 q = mix(a, b2, u); q.y -= 0.16f * sinf(u * PI); vec3 d = norm(q - p), s = norm(cross(d, V(0, 1, 0))); m.obox((p + q) * 0.5f, d, cross(s, d), s, len(q - p) * 0.5f + 0.01f, 0.022f, 0.022f, hex(0xd8c090)); p = q; } }
     void arrow(vec3 at, int dir) {   // the hint: which way to push
         vec3 f = V((float)DX[dir], 0, (float)DY[dir]), up = V(0, 1, 0), s = cross(f, up), c = at + f * (0.12f * sinf(t * 6)) + V(0, 1.15f, 0), gold = hex(0xffd35a);
         m.obox(c - f * 0.12f, f, up, s, 0.24f, 0.05f, 0.07f, gold, 0); for (int k = -1; k <= 1; k += 2) { vec3 a = norm(f * -1 + s * (float)k); m.obox(c + f * 0.32f + a * 0.17f, a, up, norm(cross(a, up)), 0.2f, 0.05f, 0.06f, gold, 0); }
@@ -434,12 +489,14 @@ struct Scene {
         float x0 = x + 0.04f, x1 = x + 0.96f, z0 = y + 0.04f, z1 = y + 0.96f; m.tex = 5; m.box(V(x0, -1.0f, z0), V(x1, -0.14f, z1), WOOD * 0.95f, WOOD * 0.8f, 1, 0.6f); m.tex = 0;
         for (int k = 0; k < 3; k++) { float a = z0 + (z1 - z0) * k / 3 + 0.02f, b2 = z0 + (z1 - z0) * (k + 1) / 3 - 0.02f; vec3 c = (k & 1) ? WOOD * 1.08f : WOOD; m.quad(V(x0 + 0.02f, -0.135f, a), V(x1 - 0.02f, -0.135f, a), V(x1 - 0.02f, -0.135f, b2), V(x0 + 0.02f, -0.135f, b2), V(0, 1, 0), c, 1); }
     }
-    void mirror(vec3 c, float angDeg, int kind, float yo) {   // kind 0 mirror, 1 half mirror, 2 turnstile
+    void mirror(vec3 c, float angDeg, int kind, float yo) {   // kind 0 mirror, 1 half mirror, 2 turnstile, 3 tow mirror
         float a = angDeg * PI / 180; vec3 u = V(cosf(a), 0, sinf(a)), up = V(0, 1, 0), nn = norm(cross(u, up));
+        if (kind == 3) { m.cyl(V(c.x, yo, c.z), 0.4f, 0.09f, 8, hex(0xe8e2d4), hex(0xd8503c), PI / 8); m.cyl(V(c.x, yo + 0.09f, c.z), 0.3f, 0.04f, 8, hex(0xd8c090), hex(0xb89c68), 0); }   // a buoy with a coil of rope
+        else
         if (kind == 2) { m.cyl(V(c.x, yo, c.z), 0.44f, 0.14f, 8, hex(0xd9a7a0), hex(0xb98880), PI / 8); m.cyl(V(c.x, yo + 0.14f, c.z), 0.1f, 0.06f, 6, BRASS, BRASS * 0.8f); }
         else m.box(V(c.x - 0.36f, yo, c.z - 0.36f), V(c.x + 0.36f, yo + 0.08f, c.z + 0.36f), WOOD_D * 1.1f, WOOD_D, 1, 0.8f);
         float b0 = yo + (kind == 2 ? 0.2f : 0.08f), hh = 0.33f; vec3 pc = V(c.x, b0 + 0.06f + hh, c.z);
-        vec3 frame = kind == 2 ? BRASS : WOOD_D;
+        vec3 frame = kind == 2 ? BRASS : kind == 3 ? hex(0x2f6fb0) : WOOD_D;
         for (int s = -1; s <= 1; s += 2) m.obox(pc + u * (0.5f * s), u, up, nn, 0.04f, hh + 0.08f, 0.06f, frame);
         m.obox(pc + V(0, hh + 0.06f, 0), u, up, nn, 0.54f, 0.035f, 0.055f, frame);
         m.obox(V(pc.x, b0 + 0.03f, pc.z), u, up, nn, 0.54f, 0.035f, 0.05f, frame);
@@ -531,12 +588,13 @@ struct Scene {
     }
 };
 
+static bool solidGround(u8 t) { return t != T_WATER && t != T_BRIDGE && t != T_LILY; }
 static void buildFrame(Frame& fr, float dt) {
     fr.clear(); Scene S; S.f = &fr; S.m.o = &fr.world; S.g.o = &fr.glow; S.t = G.time;
     Game& g = G; bool puzzle = g.mode == Game::PUZZLE; S.air = g.air; vec3 SKY_TOP = g.air.sky, FOG = g.air.fog; fr.light = g.air.light;
     // land mask
-    if (puzzle) { S.lw = g.b.w; S.lh = g.b.h; S.land.assign(S.lw * S.lh, 0); for (int i = 0; i < S.lw * S.lh; i++) S.land[i] = g.b.terr[i] == T_GROUND || g.b.terr[i] == T_WALL || g.b.terr[i] == T_TREE || g.b.terr[i] == T_ICE; }
-    else { S.lw = g.hub.w; S.lh = g.hub.h; S.land.assign(S.lw * S.lh, 0); for (int i = 0; i < S.lw * S.lh; i++) { char c = g.hub.ch[i]; S.land[i] = c != '~' && !(c == H_STAMP && g.hub.sterr[i] == T_LILY) && (!isRise(c) || g.riseP[i] > 0.98f); } }
+    if (puzzle) { S.lw = g.b.w; S.lh = g.b.h; S.land.assign(S.lw * S.lh, 0); for (int i = 0; i < S.lw * S.lh; i++) S.land[i] = solidGround(g.b.terr[i]); }
+    else { S.lw = g.hub.w; S.lh = g.hub.h; S.land.assign(S.lw * S.lh, 0); for (int i : g.hub.land) S.land[i] = solidGround(g.hub.terr[i]) && g.riseP[i] > 0.98f; }
     // camera
     float yaw = g.camYaw * PI / 2, pitch = 0.92f; vec3 look = V(sinf(yaw), 0, -cosf(yaw));
     vec3 at = g.camAt + V(0, 0.2f, 0); vec3 eye = at - look * (cosf(pitch) * g.camDist) + V(0, sinf(pitch) * g.camDist, 0);
@@ -548,22 +606,28 @@ static void buildFrame(Frame& fr, float dt) {
     S.sea(at);
     float e = smooth01(g.animT);
     // the pieces on a board: shared by the puzzles and the hub
+    auto o0 = [](const Board& b, int i) { return b.obj[i].type != O_NONE || i == b.idx(b.px, b.py); };   // something on it
     auto drawObjs = [&](Board& b, const Trace& tr, bool hub) {
         for (int y = 0; y < b.h; y++) for (int x = 0; x < b.w; x++) {
             if (hub && (fabsf(x - at.x) > 32 || fabsf(y - at.z) > 28)) continue;   // lost in the fog
             int i = b.idx(x, y); if (b.terr[i] == T_LILY) S.lily(x, y, g.open[i]); if (b.terr[i] == T_BRIDGE &&!(g.animT < 1 && g.fx.sank && g.fx.objTo == i)) S.bridge(x, y);
-            const Obj& o = b.obj[i]; if (!o.type) continue; vec3 c = Game::cellC(x, y); float yo = 0;
+            if (b.terr[i] == T_PLATE) S.plate(x, y, o0(b, i)); if (b.terr[i] == T_SLUICE) S.sluice(x, y, g.open[i]);
+            const Obj& o = b.obj[i]; if (!o.type || (hub && g.riseP[i] <= 0)) continue; vec3 c = Game::cellC(x, y); float yo = 0;
+            if (g.animT < 1 && g.fx.towed && g.fx.towTo == i) c = mix(Game::cellC(g.fx.towFrom % b.w, g.fx.towFrom / b.w), c, e);
             if (g.animT < 1 && g.fx.pushed && !g.fx.sank && g.fx.objTo == i) { vec3 fc = Game::cellC(g.fx.objFrom % b.w, g.fx.objFrom / b.w); c = mix(fc, c, e); }
-            if (hub && isRise(g.hub.ch[i]) && g.riseP[i] < 1) { float q = smooth01(tmax(0.0f, g.riseP[i])); yo = -2.2f * (1 - q); }
+            if (hub && g.riseP[i] < 1) { float q = smooth01(tmax(0.0f, g.riseP[i])); yo = -2.2f * (1 - q); }
             switch (o.type) {
             case O_EMIT: S.emitter(c, o.ori, o.col, yo); break;
             case O_GATE: S.door(c, o.ori, g.pr.solved[o.ori], g.perfect(o.ori), yo); break;
             case O_SHELL: { int col = 0; for (int k = 0; k < b.w * b.h; k++) if (b.obj[k].type == O_SHELL && b.obj[k].ori == o.ori) col |= tr.pass[k]; S.shell(c, o.ori, col, yo); S.shadow(c, 0.52f, 0.15f); } break;
-            case O_TARGET: { int recv = tr.recv[i]; if (hub) { int gi = gateOf(g.hub.ch[i]); if (gi >= 0 && g.pr.gates[gi]) recv = o.col; } S.target(c, o.col, recv, g.glowLvl[i], i); } break;
+            case O_TARGET: { int recv = tr.recv[i]; if (hub) { int gi = g.hub.zone[i] - 1; if (gi >= 0 && g.pr.gates[gi]) recv = o.col; } S.target(c, o.col, recv, g.glowLvl[i], i); } break;
             case O_CRATE: S.crate(c, yo); S.shadow(c, 0.55f, 0.2f); break;
             case O_MIRROR: S.mirror(c, o.ori ? 45.0f : -45.0f, 0, yo); S.shadow(c, 0.5f, 0.15f); break;
             case O_SPLIT: S.mirror(c, o.ori ? 45.0f : -45.0f, 1, yo); S.shadow(c, 0.5f, 0.15f); break;
             case O_TURN: S.mirror(c, g.turnDisp[i], 2, yo); break;
+            case O_TOW: S.mirror(c, o.ori ? 45.0f : -45.0f, 3, yo); S.shadow(c, 0.5f, 0.15f);
+                if (abs(x - b.px) + abs(y - b.py) == 1) S.rope(c + V(0, 0.2f, 0), g.playerPos() + V(0, 0.3f, 0)); break;   // the rope shows it would follow you
+            case O_OPAL: S.opal(c, yo); S.shadow(c, 0.5f, 0.15f); break;
             case O_PRISM: S.prism(c, yo); S.shadow(c, 0.5f, 0.15f); break;
             case O_FILTER: S.filter(c, o.col, yo); S.shadow(c, 0.5f, 0.15f); break;
             }
@@ -572,7 +636,7 @@ static void buildFrame(Frame& fr, float dt) {
             vec3 a = Game::cellC(g.fx.objFrom % b.w, g.fx.objFrom / b.w), c = Game::cellC(g.fx.objTo % b.w, g.fx.objTo / b.w); float k = smooth01(g.animT * 1.4f), s2 = smooth01((g.animT - 0.35f) / 0.65f);
             S.crate(mix(a, c, k), -0.94f * s2);
         }
-        for (const Seg& s : tr.segs) S.beam(s, 0.42f);
+        for (const Seg& s : tr.segs) if (!hub || fabsf(s.x0 - at.x) < 45) S.beam(s, 0.42f);
         const Hint& hi = g.hint; if (hi.inHub == hub && (hi.kind == Hint::PUSH || hi.kind == Hint::STAND)) {
             int hx = hi.cell % hi.b.w + (hub ? hi.gx : 0), hy = hi.cell / hi.b.w + (hub ? hi.gy : 0);
             if (hi.kind == Hint::PUSH) S.arrow(Game::cellC(hx, hy), hi.dir); else S.marker(Game::cellC(hx, hy)); }
@@ -581,21 +645,21 @@ static void buildFrame(Frame& fr, float dt) {
         Board& b = g.b; int reg = regionOfLevel(g.cur); const Land& L = LANDS[reg];
         for (int y = 0; y < b.h; y++) for (int x = 0; x < b.w; x++) {
             int i = b.idx(x, y); u8 t = b.terr[i];
-            if (t == T_GROUND || t == T_WALL || t == T_TREE || t == T_ICE) S.groundTile(x, y, 0, L, false, 0, t == T_ICE);
+            if (solidGround(t)) S.groundTile(x, y, 0, L, false, 0, t == T_ICE);
             if (t == T_WALL) S.rock(x, y, 0); if (t == T_TREE) S.tree(x, y, 0, reg);
         }
         drawObjs(b, g.tr, false);
     } else {
         HubMap& h = g.hub;
-        for (int y = 0; y < h.h; y++) for (int x = 0; x < h.w; x++) {
-            int i = y * h.w + x; char c = h.ch[i]; if (c == '~' || fabsf(x - at.x) > 32 || fabsf(y - at.z) > 28) continue; float yo = 0; u8 t = g.hb.terr[i]; if (t == T_LILY) continue;
-            if (isRise(c)) { float p = g.riseP[i]; if (p <= 0) continue; float q = smooth01(p); yo = -2.2f * (1 - q) + sinf(q * PI) * 0.08f; }
-            int reg = regionAt(x, y); S.groundTile(x, y, yo, LANDS[reg], reg != 4 && (c == ',' || (c == '.' && (hash2(x, y, 5) & 7) == 0)), 3, t == T_ICE);
-            bool lit = y > 30 ? g.pr.gates[6] : g.pr.gates[3];   // either lighthouse, once its last gate is open
+        for (int i : h.land) {
+            int x = i % h.w, y = i / h.w; u8 t = h.terr[i], dc = h.deco[i]; float p = g.riseP[i]; if (p <= 0 || !solidGround(t) || fabsf(x - at.x) > 32 || fabsf(y - at.z) > 28) continue;
+            float yo = 0; if (p < 1) { float q = smooth01(p); yo = -2.2f * (1 - q) + sinf(q * PI) * 0.08f; }
+            int reg = h.reg[i]; bool free = t == T_GROUND && !h.obj[i].type && !h.zone[i] && !dc; S.groundTile(x, y, yo, LANDS[reg], reg != 4 && reg != 7 && (dc == D_FLOWER || (free && (hash2(x, y, 5) & 15) == 0)), 3, t == T_ICE);
+            bool lit = g.pr.gates[reg];   // a lighthouse shines once the gate beside it is open
             if (t == T_TREE) S.tree(x, y, yo, reg);
-            else if (c == '^' || c == H_LIGHT2) S.lighthouse(Game::cellC(x, y), lit);
+            else if (dc == D_LIGHT) { if (p >= 1) S.lighthouse(Game::cellC(x, y), lit); }
             else if (t == T_WALL) S.rock(x, y, yo);
-            else if (c == '!' || c == H_PAD2) { vec3 cc = Game::cellC(x, y); S.m.tex = 4; S.m.cyl(cc, 0.4f, 0.05f, 10, STONE_T, STONE); S.m.tex = 0; if (lit) S.halo(cc + V(0, 0.1f, 0), 0.5f + 0.1f * sinf(g.time * 3), hex(0xfff2b0) * 0.3f); }
+            else if (dc == D_PAD) { vec3 cc = Game::cellC(x, y); S.m.tex = 4; S.m.cyl(cc, 0.4f, 0.05f, 10, STONE_T, STONE); S.m.tex = 0; if (lit) S.halo(cc + V(0, 0.1f, 0), 0.5f + 0.1f * sinf(g.time * 3), hex(0xfff2b0) * 0.3f); }
         }
         drawObjs(g.hb, g.htr, true);
     }
@@ -612,30 +676,41 @@ static void buildFrame(Frame& fr, float dt) {
     vec3 white = V(1, 1, 1), soft = V(0.92f, 0.96f, 1.0f), gold = hex(0xffd35a);
     auto hintText = [&](float y) {
         static const char* say[6] = { 0, "thinking...", "push it that way", "go and stand there", "there is no way to finish from here. undo a little", "too far ahead to see from here" };
-        const char* s = g.hint.kind == Hint::PUSH && g.hint.turn ? "give that one a turn" : say[g.hint.kind]; if (s) u.textC(s, u.W * 0.5f, y, px, gold); };
+        const char* s = g.hint.kind == Hint::PUSH && g.hint.turn ? "give that one a turn" : g.hint.kind == Hint::PUSH && g.hint.tow ? "walk that way and tow it along" : say[g.hint.kind]; if (s) u.textC(s, u.W * 0.5f, y, px, gold); };
     if (g.mode == Game::TITLE) {
         u.rect(0, 0, u.W, u.H, V(0.05f, 0.1f, 0.2f), 0.25f);
         float big = px * 4; u.textC("KRANG", u.W * 0.5f, u.H * 0.2f, big, white);
         u.textC("a lighthouse keeper's puzzles", u.W * 0.5f, u.H * 0.2f + big * 9, px, soft);
         if (fmodf(g.time, 1.2f) < 0.85f) u.textC("press any key", u.W * 0.5f, u.H * 0.72f, px, gold);
-        u.textC("arrows move  q e turn  z undo  r reset  h hint  esc leave", u.W * 0.5f, u.H - pad - px * 7, px, soft, 0.85f);
+        u.textC("arrows move  z undo  r reset  h hint  tab map  esc leave", u.W * 0.5f, u.H - pad - px * 7, px, soft, 0.85f);
     } else if (g.mode == Game::HUB) {
-        char s[96]; snprintf(s, sizeof s, "crystals %d/%d   gates %d/%d", g.nSolved(), g.pr.kept ? NLEVELS : 16, g.nGates(), g.pr.kept ? NGATES : 4); u.text(s, pad, pad, px, white);
-        if (g.nPerfect()) { snprintf(s, sizeof s, "perfect %d", g.nPerfect()); u.text(s, u.W - pad - Ui::textW(s, px), pad, px, gold); }
+        auto inRegion = [&](int r, bool perfect) { int n = 0; for (int i = 0; i < NLEVELS; i++) n += LEVELS[i].region == r && (perfect ? g.perfect(i) : g.pr.solved[i]); return n; };
+        u.rect(0, 0, u.W, pad * 2 + px * (g.nPerfect() ? 18 : 7), V(0.03f, 0.05f, 0.12f), 0.35f);
+        char s[96]; int hr = g.here(); snprintf(s, sizeof s, "%s  %d/%d", REGION_NAME[hr], inRegion(hr, false), regionCount(hr)); u.text(s, pad, pad, px, white);
+        snprintf(s, sizeof s, "crystals %d/%d", g.nSolved(), NLEVELS); u.text(s, u.W - pad - Ui::textW(s, px), pad, px, soft);
+        if (g.nPerfect()) { snprintf(s, sizeof s, "perfect %d", g.nPerfect()); u.text(s, u.W - pad - Ui::textW(s, px), pad + px * 11, px, gold); }
         int d = g.facingDoor(), gi = g.inGate();
-        if (d >= 0 && g.animT >= 1) { char t[96]; snprintf(t, sizeof t, "%c  %s", LEVELS[d].key, LEVELS[d].name); float y = u.H - pad - px * 24; u.rect(0, y - px * 4, u.W, u.H - y + px * 4, V(0.03f, 0.05f, 0.12f), 0.55f); u.textC(t, u.W * 0.5f, y, px * 2, g.pr.solved[d] ? gold : white);
+        if (g.map) {   // the chart
+            u.rect(0, 0, u.W, u.H, V(0.03f, 0.05f, 0.12f), 0.8f); u.textC("THE CHART", u.W * 0.5f, pad * 2, px * 2, gold); int top = g.farthest(); float w = px * 230, x0 = u.W * 0.5f - w * 0.5f, y = pad * 2 + px * 24;
+            for (int r = 0; r < NREGIONS; r++, y += px * 12) {
+                bool up = r <= top, sel = r == g.mapSel; int n = inRegion(r, false), of = regionCount(r), pf = inRegion(r, true); if (sel) u.rect(x0 - px * 6, y - px * 2, w + px * 12, px * 11, V(0.25f, 0.45f, 0.7f), 0.6f);
+                u.text(up ? REGION_NAME[r] : "- - -", x0, y, px, up ? (n == of ? gold : white) : soft * 0.5f); if (!up) continue;
+                snprintf(s, sizeof s, "%d/%d", n, of); u.text(s, x0 + px * 110, y, px, n == of ? gold : soft); if (pf) { snprintf(s, sizeof s, "%d perfect", pf); u.text(s, x0 + w - Ui::textW(s, px), y, px, gold); } }
+            u.textC("up down choose   enter go there   tab close", u.W * 0.5f, u.H - pad - px * 9, px, soft);
+        }
+        else if (d >= 0 && g.animT >= 1) { char t[96]; snprintf(t, sizeof t, "%s  %s", levelLabel(d), LEVELS[d].name); float y = u.H - pad - px * 24; u.rect(0, y - px * 4, u.W, u.H - y + px * 4, V(0.03f, 0.05f, 0.12f), 0.55f); u.textC(t, u.W * 0.5f, y, px * 2, g.pr.solved[d] ? gold : white);
             if (g.perfect(d)) snprintf(t, sizeof t, "perfect, %d moves", g.best[d]); else if (g.best[d]) snprintf(t, sizeof t, "your best %d moves, it can be done in %d", g.best[d], PAR[d]); else snprintf(t, sizeof t, g.pr.solved[d] ? "lit. walk in to play again" : "walk in");
             u.textC(t, u.W * 0.5f, y + px * 18, px, soft, 0.9f); }
         else if (gi >= 0) {
-            int want = 0; for (int i = 0; i < g.hub.w * g.hub.h; i++) if (gateOf(g.hub.ch[i]) == gi) want = g.hb.obj[i].col;
-            char t[96]; float y = u.H - pad - px * 24; u.rect(0, y - px * 4, u.W, u.H - y + px * 4, V(0.03f, 0.05f, 0.12f), 0.55f); u.textC(GATES[gi].name, u.W * 0.5f, y, px * 2, g.pr.gates[gi] ? gold : white);
+            int want = g.hub.obj[g.hub.gate[gi].crystal].col; char gn[48]; snprintf(gn, sizeof gn, "the gate of %s", REGION_NAME[gi]);
+            char t[96]; float y = u.H - pad - px * 24; u.rect(0, y - px * 4, u.W, u.H - y + px * 4, V(0.03f, 0.05f, 0.12f), 0.55f); u.textC(gn, u.W * 0.5f, y, px * 2, g.pr.gates[gi] ? gold : white);
             if (g.pr.gates[gi]) snprintf(t, sizeof t, "open. it stays open, so r can put the pieces back"); else snprintf(t, sizeof t, "its crystal wants %s light.  z undo  r reset  h hint", colName(want));
             u.textC(t, u.W * 0.5f, y + px * 18, px, soft, 0.9f); hintText(u.H - pad - px * 36);
         }
         if (g.escArmed) u.textC("esc again to quit", u.W * 0.5f, pad + px * 12, px, white);
-        if (g.msgT > 0) u.textC(g.msg, u.W * 0.5f, u.H * 0.3f, px, gold, tmin(1.0f, g.msgT));
+        if (g.msgT > 0 && !g.map) u.textC(g.msg, u.W * 0.5f, u.H * 0.3f, px, gold, tmin(1.0f, g.msgT));
     } else if (g.mode == Game::PUZZLE) {
-        char s[96]; snprintf(s, sizeof s, "%c  %s", LEVELS[g.cur].key, LEVELS[g.cur].name); u.text(s, pad, pad, px * 2, white);
+        char s[96]; snprintf(s, sizeof s, "%s  %s", levelLabel(g.cur), LEVELS[g.cur].name); u.text(s, pad, pad, px * 2, white);
         snprintf(s, sizeof s, "lit %d/%d", g.tr.lit, g.tr.targets); u.text(s, u.W - pad - Ui::textW(s, px), pad, px, g.tr.lit == g.tr.targets ? gold : soft);
         snprintf(s, sizeof s, "moves %d", g.b.n); u.text(s, u.W - pad - Ui::textW(s, px), pad + px * 11, px, soft, 0.85f);
         u.text("z undo  r reset  h hint  q e turn  esc leave", pad, u.H - pad - px * 7, px, soft, 0.75f); hintText(u.H - pad - px * 22);
@@ -645,8 +720,9 @@ static void buildFrame(Frame& fr, float dt) {
     } else if (g.mode == Game::ENDING) {
         float a = tmin(1.0f, g.endT * 0.5f); u.rect(0, 0, u.W, u.H, V(0.02f, 0.03f, 0.08f), a * 0.25f);
         u.textC(g.finalEnd ? "THE OTHER LIGHT ANSWERS" : "THE LIGHT IS KEPT", u.W * 0.5f, u.H * 0.2f, px * (g.finalEnd ? 2 : 3), gold, a);
-        if (g.endT > 2) u.textC(g.finalEnd ? "two lights, one sea. thank you for playing" : "but its beam has found something out past the edge of the map", u.W * 0.5f, u.H * 0.2f + px * 30, px, white, tmin(1.0f, (g.endT - 2)));
-        if (g.endT > 4) u.textC("press any key", u.W * 0.5f, u.H * 0.2f + px * 44, px, soft, 0.8f);
+        if (g.endT > 2) u.textC(g.finalEnd ? (g.nSolved() == NLEVELS ? "every crystal lit, end to end. thank you for playing" : "two lights, one sea. thank you for playing") : "but its beam has found something out past the edge of the map", u.W * 0.5f, u.H * 0.2f + px * 30, px, white, tmin(1.0f, (g.endT - 2)));
+        if (g.finalEnd && g.endT > 3) { char s[96]; snprintf(s, sizeof s, "%d of %d puzzles, %d perfect", g.nSolved(), NLEVELS, g.nPerfect()); u.textC(s, u.W * 0.5f, u.H * 0.2f + px * 42, px, gold); }
+        if (g.endT > 4) u.textC("press any key", u.W * 0.5f, u.H * 0.2f + px * 54, px, soft, 0.8f);
     }
     if (g.fade > 0) u.rect(0, 0, u.W, u.H, V(0.85f, 0.94f, 1.0f), smooth01(g.fade));
     (void)dt;
@@ -672,69 +748,18 @@ static LRESULT CALLBACK wndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
     return DefWindowProcA(h, msg, wp, lp);
 }
 
-// ---------------------------------------------------------------- playing the whole game by itself
-// krang.exe --selftest: no window, no sound. Feeds key presses to the real game from the first island to the last ending, using the
-// solutions verify.exe left in obj\paths.txt, and watches for the things that go wrong between puzzles. build.bat runs it every time.
-struct SelfTest {
-    FILE* log; int fails = 0; std::vector<std::string> paths;
-    bool check(bool ok, const char* fmt, ...) { if (ok) return true; fails++; va_list a; va_start(a, fmt); fprintf(log, "FAIL "); vfprintf(log, fmt, a); fputc('\n', log); va_end(a); return false; }
-    void tick(int n) { for (int i = 0; i < n; i++) G.update(1 / 60.0f); }
-    void press(int k) { keyQ.push_back(k); tick(1); for (int i = 0; i < 60 && G.animT < 1; i++) tick(1); }
-    void go(int d) { static const int K[4] = { VK_UP, VK_RIGHT, VK_DOWN, VK_LEFT }; press(K[d]); }
-    // walk to a cell across empty land; false if there is no way
-    bool walk(int target, bool move) {
-        Board& b = G.hb; std::vector<int> from(b.w * b.h, -1), q; int s = b.idx(b.px, b.py); from[s] = s; q.push_back(s);
-        for (size_t i = 0; i < q.size() && from[target] < 0; i++) for (int d = 0; d < 4; d++) { int x = q[i] % b.w + DX[d], y = q[i] / b.w + DY[d]; if (!b.in(x, y)) continue; int n = b.idx(x, y); u8 t = b.terr[n]; char c = G.hub.ch[n];
-            if (from[n] >= 0 || (t != T_GROUND && t != T_BRIDGE && t != T_ICE) || b.obj[n].type || (n != target && (c == '!' || c == H_PAD2))) continue; from[n] = q[i]; q.push_back(n); }
-        if (from[target] < 0) return false; if (!move) return true;
-        std::vector<int> steps; for (int c = target; c != s; c = from[c]) steps.push_back(c);
-        while (!steps.empty()) { int c = steps.back(); steps.pop_back(); int at = b.idx(b.px, b.py), d = c == at - b.w ? 0 : c == at + 1 ? 1 : c == at + b.w ? 2 : 3; go(d); if (b.idx(b.px, b.py) != c) return check(false, "hub walk blocked at %d,%d", c % b.w, c / b.w); }
-        return true;
-    }
-    void puzzle(int li) {
-        tick(120); if (!check(G.mode == Game::PUZZLE && G.cur == li && !G.fadeDir, "%c did not open", LEVELS[li].key)) return;
-        const std::string& p = paths[li]; for (size_t i = 0; i < p.size() / 2; i++) go(moveDir(p[i])); for (size_t i = 0; i < p.size() / 2; i++) press('Z');
-        check(stateKey(G.b) == stateKey(G.start) && G.b.n == 0, "%c undo does not lead back to the start", LEVELS[li].key);
-        if (p.size() < 20) { press('H'); for (int i = 0; i < 2000 && G.hint.kind == Hint::LOOKING; i++) { Sleep(5); tick(1); } check(G.hint.kind == Hint::PUSH || G.hint.kind == Hint::STAND, "%c hint gave %d", LEVELS[li].key, (int)G.hint.kind); }
-        for (char c : p) go(moveDir(c)); check(G.won && G.b.n == PAR[li], "%c not solved by its solution", LEVELS[li].key);
-        if (li & 1) { tick(60); press(VK_SPACE); }   // half of them leave by key press, half by waiting
-        int waited = 0; while (G.mode == Game::PUZZLE && waited++ < 900) tick(1);
-        check(G.mode == Game::HUB, "%c never returned to the hub", LEVELS[li].key);
-        for (int i = 0; i < 600; i++) { tick(1); if (!check(G.mode == Game::HUB && (i < 60 || !G.fadeDir), "%c: hub did not stay put after winning", LEVELS[li].key)) return; }
-        check(G.pr.solved[li] && G.perfect(li), "%c not recorded", LEVELS[li].key);
-    }
-    int run(const char* dir) {
-        char f[MAX_PATH]; snprintf(f, sizeof f, "%sobj\\selftest.txt", dir); log = fopen(f, "w"); if (!log) return 1;
-        snprintf(f, sizeof f, "%sobj\\paths.txt", dir); FILE* pf = fopen(f, "r"); char line[512]; while (pf && fgets(line, sizeof line, pf)) { line[strcspn(line, "\r\n")] = 0; paths.push_back(line); } if (pf) fclose(pf);
-        if (!check((int)paths.size() == NLEVELS + NGATES, "obj\\paths.txt is missing or old")) { fclose(log); return 1; }
-        G.noSave = true; memset(&G.pr, 0, sizeof G.pr); memset(G.best, 0, sizeof G.best); G.init(); press(VK_SPACE); int ends = 0; bool tidied = false;
-        for (int guard = 0; guard < 100 && ends < 2 && !fails; guard++) {
-            Board& b = G.hb; bool did = false; tick(240);
-            for (int i = 0; i < b.w * b.h && !did; i++) { if (b.obj[i].type != O_GATE || G.pr.solved[b.obj[i].ori]) continue;
-                for (int d = 0; d < 4 && !did; d++) { int x = i % b.w + DX[d], y = i / b.w + DY[d]; if (!b.in(x, y) || !walk(b.idx(x, y), false)) continue; int li = b.obj[i].ori; walk(b.idx(x, y), true); go((d + 2) & 3); puzzle(li); did = true; } }
-            for (int g = 0; g < NGATES && !did; g++) { if (G.pr.gates[g] || !walk(b.idx(GATES[g].ex, GATES[g].ey), false)) continue; did = true; walk(b.idx(GATES[g].ex, GATES[g].ey), true);
-                const std::string& p = paths[NLEVELS + g]; for (size_t i = 0; i < p.size() / 2; i++) go(moveDir(p[i])); press('R'); check(b.px == GATES[g].ex && b.py == GATES[g].ey, "reset in gate %d did not go back to its entrance", g);
-                for (char c : p) go(moveDir(c)); check(G.pr.gates[g], "gate %d not opened by its solution", g); }
-            for (int i = 0; i < b.w * b.h && !did; i++) { char c = G.hub.ch[i]; if ((c == '!' && !G.pr.kept) || c == H_PAD2) if (walk(i, true)) { did = true; check(G.mode == Game::ENDING, "no ending"); tick(300); press(VK_SPACE); check(G.mode == Game::HUB, "stuck in the ending"); ends++; } }
-            if (!did && !tidied) { press('R'); tidied = true; continue; }   // fenced in by the pieces of a gate just opened: put them back
-            if (did) tidied = false; else { check(false, "stuck: nothing left to reach with %d puzzles, %d gates", G.nSolved(), G.nGates()); break; }
-        }
-        check(ends == 2 && G.nPerfect() == NLEVELS && G.nGates() == NGATES, "finished with %d endings, %d puzzles, %d gates", ends, G.nPerfect(), G.nGates());
-        // the save comes back the same
-        snprintf(G.savePath, sizeof G.savePath, "%sobj\\test.sav", dir); G.noSave = false; G.save(); Prog was = G.pr; int bw[32]; memcpy(bw, G.best, sizeof bw); G.load(); check(!memcmp(&was, &G.pr, sizeof was) && !memcmp(bw, G.best, sizeof bw), "the save does not load back the same");
-        fprintf(log, fails ? "playthrough FAILED (%d)\n" : "playthrough ok: every puzzle, gate and both endings\n", fails); fclose(log); return fails ? 1 : 0;
-    }
-};
+#include "selftest.h"
 
 int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR, int) {
     char exe[MAX_PATH]; GetModuleFileNameA(0, exe, MAX_PATH); char* sl = strrchr(exe, '\\'); if (sl) sl[1] = 0; else exe[0] = 0;
     char lp[MAX_PATH]; snprintf(lp, sizeof lp, "%skrang.log", exe); g_log = fopen(lp, "w");
     snprintf(G.savePath, sizeof G.savePath, "%skrang.sav", exe); G.noSave = false;
-    // command line: --shot file.png --frames N --level K --moves URDL --solved N --fresh --pos x,y --cam N
+    // command line, for screenshots: --shot file.png --frames N --level 5-7 --moves URDL --hint --gates N (open, with everything before them solved)
+    // --solved N --region N --pos x,y --hubmoves URDL --map --cam N. Also --fresh to ignore the save, and --selftest.
     int argc = 0; LPWSTR* wv = CommandLineToArgvW(GetCommandLineW(), &argc); std::vector<std::string> args; for (int i = 1; i < argc; i++) { char b[512]; WideCharToMultiByte(CP_UTF8, 0, wv[i], -1, b, 512, 0, 0); args.push_back(b); }
-    std::string shot, moves, hubMoves; int frames = 40, nsolved = -1, ngates = -1, posX = -1, posY = -1, cam = 0; char level = 0; bool fresh = false, hintShot = false;
+    std::string shot, moves, hubMoves; int frames = 40, nsolved = -1, ngates = -1, posX = -1, posY = -1, cam = 0, region = 0; std::string level; bool fresh = false, hintShot = false, chart = false;
     for (size_t i = 0; i < args.size(); i++) { const std::string& a = args[i]; bool more = i + 1 < args.size();
-        if (a == "--hint") hintShot = true; else if (a == "--shot" && more) shot = args[++i]; else if (a == "--frames" && more) frames = atoi(args[++i].c_str()); else if (a == "--level" && more) level = args[++i][0];
+        if (a == "--hint") hintShot = true; else if (a == "--map") chart = true; else if (a == "--region" && more) region = atoi(args[++i].c_str()) - 1; else if (a == "--shot" && more) shot = args[++i]; else if (a == "--frames" && more) frames = atoi(args[++i].c_str()); else if (a == "--level" && more) level = args[++i];
         else if (a == "--moves" && more) moves = args[++i]; else if (a == "--solved" && more) nsolved = atoi(args[++i].c_str()); else if (a == "--fresh") fresh = true;
         else if (a == "--pos" && more) sscanf(args[++i].c_str(), "%d,%d", &posX, &posY); else if (a == "--cam" && more) cam = atoi(args[++i].c_str());
         else if (a == "--gates" && more) ngates = atoi(args[++i].c_str()); else if (a == "--hubmoves" && more) hubMoves = args[++i]; }
@@ -746,13 +771,14 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR, int) {
     g_hwnd = CreateWindowA("krang", "KRANG", WS_OVERLAPPEDWINDOW | (shotMode ? 0 : WS_VISIBLE), CW_USEDEFAULT, CW_USEDEFAULT, r.right - r.left, r.bottom - r.top, 0, 0, hi, 0);   // screenshots are taken without showing a window
     R.init(g_hwnd, hi); g_rinit = true; if (!shotMode) A.init();
     if (!fresh && !shotMode) G.load(); else { memset(&G.pr, 0, sizeof G.pr); memset(G.best, 0, sizeof G.best); }
+    if (ngates >= 0) { for (int i = 0; i < NGATES; i++) G.pr.gates[i] = i < ngates; for (int i = 0; i < NLEVELS; i++) G.pr.solved[i] = regionOfLevel(i) < ngates; G.pr.kept = ngates > LIGHT_REGION; }
     if (nsolved >= 0) for (int i = 0; i < NLEVELS; i++) G.pr.solved[i] = i < nsolved;
-    if (ngates >= 0) { for (int i = 0; i < NGATES; i++) G.pr.gates[i] = i < ngates; G.pr.kept = nsolved > 16 || ngates > 4; }
-    G.init(); if (shotMode) G.mode = Game::HUB;
-    if (posX >= 0) { G.hb.px = G.fromX = posX; G.hb.py = G.fromY = posY; G.camAt = V(posX + 0.5f, 0, posY + 0.5f); G.air = AIRS[regionAt(posX, posY)]; G.syncHubAnim(); }
+    if (shotMode && region >= 0 && region < NREGIONS && regionUp(region, G.pr)) G.home = region;
+    G.init(); if (shotMode) G.mode = Game::HUB; if (chart) { G.map = true; G.mapSel = G.here(); }
+    if (posX >= 0) { G.hb.px = G.fromX = posX; G.hb.py = G.fromY = posY; G.camAt = V(posX + 0.5f, 0, posY + 0.5f); G.air = AIRS[G.here()]; G.syncHubAnim(); }
     for (char c : hubMoves) { int d = c == 'U' ? 0 : c == 'R' ? 1 : c == 'D' ? 2 : 3; G.hubMove(d); G.animT = 1; }
     G.camRot = cam; G.camYaw = (float)cam;
-    if (level) { int li = levelIndex(level); if (li >= 0) { G.enterPuzzle(li); for (char c : moves) { int d = c == 'U' ? 0 : c == 'R' ? 1 : c == 'D' ? 2 : 3; G.puzzleMove(d); G.animT = 1; } for (int k = 0; k < G.b.w * G.b.h; k++) G.open[k] = G.tr.pass[k] || k == G.b.idx(G.b.px, G.b.py) ? 1.0f : 0.0f; if (hintShot) { G.askHint(); while (G.hint.kind == Hint::LOOKING) { Sleep(5); G.hint.poll(); } } } }
+    if (!level.empty()) { int li = -1; for (int i = 0; i < NLEVELS; i++) if (level == levelLabel(i)) li = i; if (li >= 0) { G.enterPuzzle(li); for (char c : moves) { int d = c == 'U' ? 0 : c == 'R' ? 1 : c == 'D' ? 2 : 3; G.puzzleMove(d); G.animT = 1; } for (int k = 0; k < G.b.w * G.b.h; k++) G.open[k] = Game::openNow(G.b, G.tr, k) ? 1.0f : 0.0f; if (hintShot) { G.askHint(); while (G.hint.kind == Hint::LOOKING) { Sleep(5); G.hint.poll(); } } } }
     LARGE_INTEGER fq, t0, t1; QueryPerformanceFrequency(&fq); QueryPerformanceCounter(&t0); Frame fr; int frame = 0;
     while (g_running) {
         MSG msg; while (PeekMessageA(&msg, 0, 0, 0, PM_REMOVE)) { TranslateMessage(&msg); DispatchMessageA(&msg); }
@@ -762,5 +788,6 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR, int) {
         R.draw(fr); frame++;
         if (shotMode && frame > frames) break;
     }
+    if (G.mode != Game::TITLE) G.save();   // remembers the region you were in
     G.hint.cancel(); A.shutdown(); R.shutdown(); return 0;
 }

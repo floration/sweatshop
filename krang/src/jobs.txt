@@ -1,0 +1,131 @@
+# what forge.cpp looks for: id  region  target difficulty  mechanics that must matter  width height  gate(1 = enter from below)  pieces
+# mechanics: c crates to sink, m turnstile, f glass, k half mirror, p prism, d dark crystal, i ice, o lilies, s shells, w tow mirror, q opal, l plates+sluices
+s1 0 18 - 9 7 0 eW tW / /
+s2 0 20 m 8 7 0 eW tW m m /
+s3 0 22 c 9 7 0 eW tW / c
+s4 0 26 - 9 7 0 eW tW / / /
+s5 0 28 c 9 7 0 eW tW / c c
+s6 0 30 m 9 7 0 eW tW m / /
+s7 0 33 c 9 8 0 eW tW / / c
+s8 0 36 cm 9 8 0 eW tW / m c
+s9 0 40 - 9 8 0 eW eW tW tW / /
+s10 0 45 c 10 8 0 eW tW / / c c
+s11 0 50 cm 10 8 0 eW tW / / m c
+g1 1 20 f 9 7 0 eW tR fY fM /
+g2 1 24 k 9 7 0 eW tW tW k /
+g3 1 28 f 9 7 0 eW tG fY fC /
+g4 1 32 kc 9 7 0 eW tW tW k / c
+g5 1 36 fk 9 8 0 eW tR tB fR fB k
+g6 1 40 d 9 7 0 eW tW t0 / k
+g7 1 44 fk 9 8 0 eW tR tW fR k /
+g8 1 52 kc 10 8 0 eW tW tW k / / c
+p1 2 18 p 9 7 0 eW tR tG p
+p2 2 22 p 9 7 0 eW tB p /
+p3 2 26 p 9 8 0 eW tR tB p /
+p4 2 28 p 9 8 0 eW tR tG tB p /
+p5 2 32 p 9 8 0 eW tR tB p / /
+p6 2 34 pm 9 8 0 eW tR tB p m
+p7 2 36 pc 9 8 0 eW tR tG p / c
+p8 2 40 pc 9 8 0 eW tR tB p / c
+p9 2 44 p 10 8 0 eW tY tB p / /
+p10 2 48 pk 10 8 0 eW tR tB tR p k /
+p11 2 48 pm 10 8 0 eW tR tG p / m
+r1 3 30 cf 9 8 0 eW tR fR / c
+r2 3 34 pm 9 8 0 eW tG tB p m /
+r3 3 38 kp 9 8 0 eW tW tR k p /
+r4 3 40 cm 9 8 0 eR eB tM / m c
+r5 3 44 pd 9 8 0 eW tR tB t0 p /
+r6 3 48 c 9 8 0 eW eR tR tW / / c
+r7 3 52 kpc 10 8 0 eW tW tB k p c
+r8 3 56 pmc 10 8 0 eW tR tB p m c
+f1 4 20 i 8 7 0 eW tW / /
+f2 4 24 i 9 7 0 eW tW / c
+f3 4 26 im 9 7 0 eW tW / m
+f4 4 30 i 9 8 0 eW tW / / /
+f5 4 33 ik 9 8 0 eW tW tW k /
+f6 4 35 ic 9 8 0 eW tW / c c
+f7 4 38 ip 9 8 0 eW tR tB p /
+f8 4 41 i 9 8 0 eW eW tW tW / /
+f9 4 44 if 9 8 0 eW tR fR / /
+f10 4 48 ip 9 8 0 eW tR tG tB p /
+f11 4 52 ic 10 8 0 eW tW / / c c
+f12 4 56 ip 10 8 0 eW tR tB p / /
+o1 5 20 o 8 7 0 eW tW / /
+o2 5 26 o 9 7 0 eW tW / c
+o3 5 30 om 9 7 0 eW tW / m
+o4 5 34 ok 9 8 0 eW tW tW k /
+o5 5 37 o 9 8 0 eW tW / / /
+o6 5 41 op 9 8 0 eW tR tB p /
+o7 5 45 of 9 8 0 eW tC fC / /
+o8 5 49 oi 9 8 0 eW tW / / c
+o9 5 54 o 10 8 0 eW tW / / c c
+e1 6 18 s 8 7 0 eW tW s s /
+e2 6 22 s 9 7 0 eW tW s s m
+e3 6 26 sk 9 7 0 eW tW tW s s k
+e4 6 30 sc 9 8 0 eW tW s s / c
+e5 6 32 sp 9 8 0 eW tR tB s s p
+e6 6 35 s 9 8 0 eW tW s s / /
+e7 6 37 sf 9 8 0 eW tR s s fR /
+e8 6 40 si 9 8 0 eW tW s s /
+e9 6 43 so 9 8 0 eW tW s s / c
+e10 6 46 s 9 8 0 eW tW s s S S /
+e11 6 50 sp 10 8 0 eW tR tG tB s s p
+e12 6 55 si 10 8 0 eW tW s s / /
+t1 7 10 w 8 7 0 eW tW j
+t2 7 16 w 9 7 0 eW tW j
+t3 7 20 w 9 7 0 eW tW j /
+t4 7 24 w 9 7 0 eW tW j j
+t5 7 28 wc 9 7 0 eW tW j c
+t6 7 32 wm 9 8 0 eW tW j m
+t7 7 35 wk 9 8 0 eW tW tW j k
+t8 7 39 wp 9 8 0 eW tR tB p j
+t9 7 42 wi 9 8 0 eW tW j /
+t10 7 46 ws 9 8 0 eW tW s s j /
+t11 7 50 wo 9 8 0 eW tW j j /
+t12 7 56 wc 10 8 0 eW tW j j / c
+q1 8 8 q 8 7 0 eR tG q
+q2 8 14 q 8 7 0 eR tG q /
+q3 8 18 q 8 7 0 eR tB q q
+q4 8 22 qk 9 7 0 eR tG tR q k
+q5 8 25 qk 9 7 0 eR tG tR q k /
+q6 8 28 qf 9 7 0 eW tG fR q /
+q7 8 31 qc 9 8 0 eR tG q / c
+q8 8 34 q 9 8 0 eR eG tB tG q /
+q9 8 37 qp 9 8 0 eW tG tB p q /
+q10 8 40 qw 9 8 0 eR tG q j /
+q11 8 43 qi 9 8 0 eR tG q / /
+q12 8 46 qs 9 8 0 eR tG s s q /
+q13 8 47 qw 9 8 0 eR tG q j /
+q14 8 53 qk 10 8 0 eR tR tG q k / /
+q15 8 57 qk 9 8 0 eR tR tG q k / /
+l1 9 14 l 8 7 0 eW tW /
+l2 9 18 l 9 7 0 eW tW / /
+l3 9 22 l 9 7 0 eW tW / c
+l4 9 26 l 9 7 0 eW tW / c c
+l5 9 29 lm 9 8 0 eW tW / m
+l6 9 33 lw 9 8 0 eW tW j /
+l7 9 36 lm 9 8 0 eW tW / / m
+l8 9 40 lc 9 8 0 eW tW / / c
+l9 9 43 lp 9 8 0 eW tR p / /
+l10 9 46 ls 9 8 0 eW tW s s /
+l11 9 50 lq 9 8 0 eR tG q / c
+l12 9 52 l 9 8 0 eW tW / / /
+d1 10 36 iw 9 8 0 eW tW j / /
+d2 10 38 oq 9 8 0 eR tG q / /
+d3 10 41 lm 9 8 0 eW tW / / m
+d4 10 42 sp 9 8 0 eW tR tB s s p /
+d5 10 44 ow 9 8 0 eW tW j j /
+d6 10 46 iq 9 8 0 eR tG q / /
+d7 10 48 ic 9 8 0 eW tW / / c
+d8 10 50 wp 9 8 0 eW tR tG tB p j
+d9 10 52 so 9 8 0 eW tW s s / /
+d10 10 53 wc 9 8 0 eW tW j / c
+d11 10 55 sq 10 8 0 eR tG s s q / /
+d12 10 56 kp 10 8 0 eW tW tR k p /
+d13 10 58 wc 10 8 0 eW tW j j / c
+d14 10 60 ow 9 8 0 eW tW j j /
+d15 10 62 sq 9 8 0 eR tG s s q / /
+gate7 7 28 w 9 8 1 eW tW j / m
+gate8 8 30 q 9 8 1 eR tB q q /
+gate9 9 30 l 9 8 1 eW tW / c c
+gate10 10 44 lw 10 8 1 eW tW j / /

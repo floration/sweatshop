@@ -1,53 +1,58 @@
-// verify.cpp - build-time check: every puzzle and gate has a solution, none starts solved, and the hub can be walked to both ends
-// but never too early. Writes src\par.h (the fewest moves each puzzle can be done in) and obj\paths.txt (the solutions, which
-// krang.exe --selftest then plays through the real game).
+// verify.cpp - build-time check: every puzzle and gate has a solution, none starts solved, no two are the same, and the hub can be
+// walked to both lighthouses but never past a gate that is still shut. Writes src\par.h (the fewest moves each puzzle can be done in)
+// and obj\paths.txt (the solutions, which krang.exe --selftest then plays through the real game).
 #include "levels.h"
 #include <thread>
 #include <atomic>
 
 int main() {
-    int bad = 0; const size_t cap = 3000000; const int TOTAL = NLEVELS + NGATES;
-    static HubMap m; loadHub(m); static std::string line[64], path[64]; static bool fail[64]; std::atomic<int> next(0);
+    int bad = 0; const size_t cap = 4000000; const int TOTAL = NLEVELS + NGATES;
+    static std::string line[200], path[200]; static bool fail[200]; static size_t states[200]; std::atomic<int> next(0);
     auto one = [&](int i) {
-        static thread_local Board b, full; char err[128] = "", out[400]; SolveResult r;
-        if (i < NLEVELS) {
-            const LevelDef& d = LEVELS[i]; if (!parseLevel(d, b, err)) { snprintf(out, 400, "%c %-18s PARSE ERROR: %s", d.key, d.name, err); line[i] = out; fail[i] = true; return; }
-            if (isSolved(b)) { snprintf(out, 400, "%c %-18s starts solved!", d.key, d.name); line[i] = out; fail[i] = true; return; }
-            r = solve(b, cap); snprintf(out, 400, "%c %-18s ", d.key, d.name);
-        } else {   // gates: cut out of the hub with every puzzle's land up and no gate's land up
-            int g = i - NLEVELS; const GateDef& gd = GATES[g]; buildHubBoard(m, [&](int k) { return findIn(GATE_RISE, m.ch[k]) < 0; }, full); full.px = gd.ex; full.py = gd.ey;
-            int cell = cutGate(m, full, g, b); snprintf(out, 400, "gate %d %-18s ", g, gd.name); if (cell < 0) { line[i] = std::string(out) + "has no crystal in its box"; fail[i] = true; return; }
-            CellLit goal = { cell, b.obj[cell].col }; if (goal(b)) { line[i] = std::string(out) + "starts lit!"; fail[i] = true; return; }
-            r = solve(b, cap, goal);
-        }
-        char tail[64]; if (!r.found) { fail[i] = true; line[i] = std::string(out) + (r.capped ? "NOT FOUND (cap)" : "UNSOLVABLE"); return; }
-        snprintf(tail, 64, "%3zu moves  %8zu states  ", r.path.size(), r.states); line[i] = std::string(out) + tail + r.path; path[i] = r.path;
+        static thread_local Board b; char err[128] = "", out[400]; bool gate = i >= NLEVELS; const LevelDef& d = gate ? GATE_MAPS[i - NLEVELS] : LEVELS[i];
+        if (gate) snprintf(out, 400, "gate %-2d %-22s ", i - NLEVELS + 1, ""); else snprintf(out, 400, "%2d-%-4d %-22s ", d.region + 1, i - regionFirst(d.region) + 1, d.name);
+        auto no = [&](const char* why) { line[i] = std::string(out) + why; fail[i] = true; };
+        if (!parseLevel(d, b, err)) return no(err); if (isSolved(b)) return no("starts solved!");
+        int crystals = 0; for (int k = 0; k < b.w * b.h; k++) crystals += b.obj[k].type == O_TARGET; if (gate && crystals != 1) return no("a gate needs exactly one crystal");
+        if (gate && b.py != b.h - 2) return no("a gate is entered from its bottom row");
+        SolveResult r = solve(b, cap); if (!r.found) return no(r.capped ? "NOT FOUND (cap)" : "UNSOLVABLE");
+        char tail[64]; snprintf(tail, 64, "%3zu moves  %8zu states  ", r.path.size(), r.states); line[i] = std::string(out) + tail + r.path; path[i] = r.path; states[i] = r.states;
     };
-    std::vector<std::thread> th; int nt = tmax(1, tmin(8, (int)std::thread::hardware_concurrency()));
+    std::vector<std::thread> th; int nt = tmax(1, tmin(8, (int)std::thread::hardware_concurrency() / 2));
     for (int t = 0; t < nt; t++) th.emplace_back([&] { for (;;) { int i = next++; if (i >= TOTAL) return; one(i); } });
     for (auto& t : th) t.join();
-    for (int i = 0; i < TOTAL; i++) { printf("%s\n", line[i].c_str()); bad += fail[i]; }
+    for (int i = 0; i < TOTAL; i++) { if (fail[i]) printf("%s\n", line[i].c_str()); bad += fail[i]; }
+    for (int i = 0; i < NLEVELS; i++) for (int k = 0; k < i; k++) if (!strcmp(LEVELS[i].name, LEVELS[k].name)) { printf("two puzzles called %s\n", LEVELS[i].name); bad++; }
+    FILE* f = fopen("obj\\solutions.txt", "wb"); if (f) { for (int i = 0; i < TOTAL; i++) fprintf(f, "%s\n", line[i].c_str()); fclose(f); }
+    int moves = 0; for (int i = 0; i < NLEVELS; i++) moves += (int)path[i].size(); printf("%d puzzles and %d gates solved, %d moves in all (list in obj\\solutions.txt)\n", NLEVELS, NGATES, moves);
 
-    for (int i = 0; i < NLEVELS; i++) { int n = 0; for (int k = 0; k < m.w * m.h; k++) n += m.ch[k] == LEVELS[i].key; if (n != 1) { printf("hub: door %c appears %d times\n", LEVELS[i].key, n); bad++; } }
-    // progression: open whatever door or gate the land allows (pieces, ice and lilies count as walkable), until the end is reached
-    static Prog p; int nsolved = 0, ngates = 0;
-    for (;;) {
-        static Board b; buildHubBoard(m, [&](int i) { return riseUp(m.ch[i], p); }, b);
-        std::vector<u8> seen(m.w * m.h, 0); std::vector<int> st; st.push_back(m.sy * m.w + m.sx); seen[st[0]] = 1; int openDoor = -1, openGate = -1; bool end1 = false, end2 = false;
-        while (!st.empty()) { int c = st.back(); st.pop_back(); if (m.ch[c] == '!') end1 = true; if (m.ch[c] == H_PAD2) end2 = true; int x = c % m.w, y = c / m.w;
-            for (int dd = 0; dd < 4; dd++) { int nx = x + DX[dd], ny = y + DY[dd]; if (nx < 0 || ny < 0 || nx >= m.w || ny >= m.h) continue; int n = ny * m.w + nx; char ch = m.ch[n];
-                if (isDoor(ch) && !p.solved[levelIndex(ch)] && openDoor < 0) openDoor = levelIndex(ch);
-                if (gateOf(ch) >= 0 && !p.gates[gateOf(ch)] && openGate < 0) openGate = gateOf(ch);
-                u8 t = b.terr[n]; bool walk = (t == T_GROUND || t == T_BRIDGE || t == T_ICE || t == T_LILY) && (b.obj[n].type == O_NONE || movable(b.obj[n].type) || b.obj[n].type == O_TURN);
-                if (!seen[n] && walk) { seen[n] = 1; st.push_back(n); } } }
-        if (end1 && !p.kept) { printf("hub: first lighthouse with %d puzzles and %d gates\n", nsolved, ngates); if (nsolved != 16 || ngates != 4) { printf("hub: too early\n"); bad++; } p.kept = true; continue; }
-        if (end2) { printf("hub: other lighthouse with %d/%d puzzles and %d/%d gates\n", nsolved, NLEVELS, ngates, NGATES); if (nsolved != NLEVELS || ngates != NGATES) { printf("hub: too early\n"); bad++; } break; }
-        if (openDoor >= 0) { p.solved[openDoor] = true; nsolved++; }
-        else if (openGate >= 0) { p.gates[openGate] = true; ngates++; }
-        else { printf("hub: STUCK after %d solved, %d gates\n", nsolved, ngates); bad++; break; }
+    // the hub: solve every door that can be walked to, then the gate, and so on. Only what is behind the open gates may be reachable.
+    static HubMap m; loadHub(m); static Prog p; static Board b; int nsolved = 0, ngates = 0, fewest = 0; bool done = false;
+    auto reach = [&](std::vector<u8>& seen, std::vector<int>& doors) {
+        buildHubBoard(m, p, b); seen.assign(m.w * m.h, 0); doors.clear(); std::vector<int> st; st.push_back(b.idx(b.px, b.py)); seen[st[0]] = 1; std::vector<u8> got(NLEVELS, 0);
+        while (!st.empty()) { int c = st.back(); st.pop_back(); for (int d = 0; d < 4; d++) { int x = c % m.w + DX[d], y = c / m.w + DY[d]; if (!b.in(x, y)) continue; int n = b.idx(x, y); if (seen[n]) continue;
+            if (b.obj[n].type == O_GATE) { if (!got[b.obj[n].ori]) { got[b.obj[n].ori] = 1; doors.push_back(b.obj[n].ori); } continue; }
+            u8 t = b.terr[n]; if (t == T_WATER || t == T_WALL || t == T_TREE || b.obj[n].type) continue; if (m.zone[n] && n != m.gate[m.zone[n] - 1].ey * m.w + m.gate[m.zone[n] - 1].ex && !(n % m.w == m.gate[m.zone[n] - 1].ex && n / m.w > m.gate[m.zone[n] - 1].ey)) continue;   // courtyards are dead ends
+            seen[n] = 1; st.push_back(n); } } };
+    std::vector<u8> seen; std::vector<int> doors;
+    for (int r = 0; r < NREGIONS && !bad; r++) {
+        if (r) { reach(seen, doors); int upto = regionFirst(r); for (int d : doors) if (d > upto) { printf("hub: %s can be reached before its region is open\n", LEVELS[d].name); bad++; } }
+        const GateDef& gd = m.gate[r]; int entry = gd.ey * m.w + gd.ex, before = nsolved;
+        // the shortest way: one puzzle at a time, in rows, until the gate can be reached
+        { Prog keep = p; int need = 0; for (int k = regionFirst(r); k < regionFirst(r) + regionCount(r); k += 3) { reach(seen, doors); if (seen[entry]) { printf("hub: gate %d is reachable too early\n", r + 1); bad++; break; } if (std::find(doors.begin(), doors.end(), k) == doors.end()) { printf("hub: %s cannot be reached down the middle\n", LEVELS[k].name); bad++; break; } p.solved[k] = true; need++; }
+            reach(seen, doors); if (!seen[entry]) { printf("hub: gate %d cannot be reached down the middle\n", r + 1); bad++; } fewest += need; p = keep; }
+        for (;;) { reach(seen, doors); bool any = false; for (int d : doors) if (!p.solved[d]) { p.solved[d] = true; nsolved++; any = true; } if (!any) break; }
+        if (nsolved - before != regionCount(r)) { printf("hub: only %d of %d puzzles reachable in region %d\n", nsolved - before, regionCount(r), r + 1); bad++; }
+        reach(seen, doors); if (!seen[entry]) { printf("hub: gate %d cannot be reached\n", r + 1); bad++; }
+        for (int k = 0; k < 2; k++) if (seen[m.pad[k]] != (k == 0 && r > LIGHT_REGION)) { printf("hub: lighthouse %d reachable at the wrong time (region %d)\n", k + 1, r + 1); bad++; }
+        p.gates[r] = true; ngates++; reach(seen, doors);
+        if (r == LIGHT_REGION) { if (!seen[m.pad[0]]) { printf("hub: first lighthouse out of reach\n"); bad++; } p.kept = true; }
+        if (r == NREGIONS - 1) { if (!seen[m.pad[1]]) { printf("hub: last lighthouse out of reach\n"); bad++; } done = true; }
     }
+    if (!bad && (!done || nsolved != NLEVELS)) { printf("hub: %d puzzles, %d gates and no ending\n", nsolved, ngates); bad++; }
     if (!bad) {
-        FILE* f = fopen("src\\par.h", "wb"); if (f) { fprintf(f, "// written by verify.cpp: the fewest moves each puzzle can be solved in, found by brute force\nstatic const int PAR[] = {"); for (int i = 0; i < NLEVELS; i++) fprintf(f, " %d,", (int)path[i].size()); fprintf(f, " };\n"); fclose(f); }
+        printf("hub: %d by %d, both lighthouses reachable, at least %d puzzles and %d gates to the end\n", m.w, m.h, fewest, ngates);
+        f = fopen("src\\par.h", "wb"); if (f) { fprintf(f, "// written by verify.cpp: the fewest moves each puzzle can be solved in, found by brute force\nstatic const int PAR[] = {"); for (int i = 0; i < NLEVELS; i++) fprintf(f, "%s%d,", i % 25 ? " " : "\n    ", (int)path[i].size()); fprintf(f, "\n};\n"); fclose(f); }
         f = fopen("obj\\paths.txt", "wb"); if (f) { for (int i = 0; i < TOTAL; i++) fprintf(f, "%s\n", path[i].c_str()); fclose(f); }
     }
     if (bad) printf("VERIFY FAILED (%d)\n", bad); else printf("verify ok\n");

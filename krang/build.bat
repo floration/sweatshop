@@ -1,7 +1,7 @@
 @echo off
 rem Builds krang.exe with whatever C++ compiler this PC has: Visual Studio (or its Build Tools) first, then g++.
 rem Also: recompiles shaders\ into src\spv\ if the Vulkan SDK is installed (otherwise the committed SPIR-V is used),
-rem and builds + runs obj\verify.exe, which solves every puzzle and walks the hub, before building the game.
+rem builds + runs obj\verify.exe, which solves every puzzle and walks the hub, and has the game play itself through.
 setlocal
 cd /d "%~dp0"
 if not exist vkheaders\vulkan\vulkan_core.h if exist ..\hangtown\vkheaders xcopy /e /i /q ..\hangtown\vkheaders vkheaders >nul
@@ -17,6 +17,7 @@ if defined GLSLV (
   "%GLSLV%" -V --target-env vulkan1.3 --quiet --vn spv_world_frag -o src\spv\world_frag.h shaders\world.frag || (echo BUILD FAILED: shader & exit /b 1)
 )
 
+set "CF=/nologo /std:c++17 /O2 /MT /EHsc /W3 /wd4244 /wd4305 /wd4267 /wd4996 /D_CRT_SECURE_NO_WARNINGS"
 where cl >nul 2>nul && goto msvc
 set "VSI=%ProgramFiles(x86)%\Microsoft Visual Studio\Installer"
 if not exist "%VSI%\vswhere.exe" goto gcc
@@ -25,26 +26,34 @@ pushd "%VSI%"
 for /f "usebackq delims=" %%i in (`.\vswhere.exe -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath`) do set "VS=%%i"
 popd
 if not defined VS goto gcc
-call "%VS%\VC\Auxiliary\Build\vcvars64.bat" >nul
+call "%VS%\VC\Auxiliary\Build\vcvars64.bat" >nul 2>nul
 where cl >nul 2>nul || goto gcc
 :msvc
 echo Building with Visual C++
-if not exist obj\forge.txt goto noforge
-rem level design workbench: only runs when obj\forge.txt has jobs in it (see src\forge.cpp), and stops there
-cl /nologo /std:c++17 /O2 /MT /EHsc /W3 /wd4244 /wd4305 /wd4267 /wd4996 /D_CRT_SECURE_NO_WARNINGS /Foobj\ /Feobj\forge.exe src\forge.cpp || exit /b 1
-for /f "usebackq delims=" %%a in ("obj\forge.txt") do obj\forge.exe %%a >>obj\forge_out.txt
-del obj\forge.txt
-echo FORGE DONE, see obj\forge_out.txt
-exit /b 1
-:noforge
-cl /nologo /std:c++17 /O2 /MT /EHsc /W3 /wd4244 /wd4305 /wd4267 /wd4996 /D_CRT_SECURE_NO_WARNINGS /Foobj\ /Feobj\verify.exe src\verify.cpp >obj\verify_build.log || (type obj\verify_build.log & echo BUILD FAILED: verify & exit /b 1)
+if exist obj\forge.txt goto forge
+if exist obj\emit.txt goto emit
+rem the checker and the game do not depend on each other's output while compiling, except for par.h, so verify runs first
+cl %CF% /Foobj\ /Feobj\verify.exe src\verify.cpp >obj\verify_build.log || (type obj\verify_build.log & echo BUILD FAILED: verify & exit /b 1)
 obj\verify.exe || (echo BUILD FAILED: a puzzle or the hub does not check out & exit /b 1)
-cl /nologo /std:c++17 /O2 /MT /EHsc /W3 /wd4244 /wd4305 /wd4267 /wd4996 /D_CRT_SECURE_NO_WARNINGS /Ivkheaders /Foobj\ /Fekrang.exe src\main.cpp /link /SUBSYSTEM:WINDOWS user32.lib gdi32.lib winmm.lib shell32.lib
+cl %CF% /Ivkheaders /Foobj\ /Fekrang.exe src\main.cpp /link /SUBSYSTEM:WINDOWS user32.lib gdi32.lib winmm.lib shell32.lib
 goto done
+:forge
+rem level design workbench: searches for the layouts in src\jobs.txt that src\forged.txt does not have yet, and stops there
+cl %CF% /Foobj\ /Feobj\forge.exe src\forge.cpp || exit /b 1
+set /p SECS=<obj\forge.txt
+del obj\forge.txt
+obj\forge.exe search %SECS%
+echo FORGE DONE
+exit /b 0
+:emit
+cl %CF% /Foobj\ /Feobj\forge_emit.exe src\forge.cpp || exit /b 1
+del obj\emit.txt
+obj\forge_emit.exe emit
+exit /b
 :gcc
 where g++ >nul 2>nul || goto none
 echo Building with g++
-g++ -std=c++17 -O2 -static -o obj/verify.exe src/verify.cpp || (echo BUILD FAILED: verify & exit /b 1)
+g++ -std=c++17 -O2 -static -o obj/verify.exe src/verify.cpp -pthread || (echo BUILD FAILED: verify & exit /b 1)
 obj\verify.exe || (echo BUILD FAILED: a puzzle or the hub does not check out & exit /b 1)
 g++ -std=c++17 -O2 -static -mwindows -Ivkheaders -o krang.exe src/main.cpp -lwinmm -lgdi32 -luser32 -lshell32
 goto done

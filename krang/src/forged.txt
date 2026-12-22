@@ -1,0 +1,1413 @@
+@ s9 0 8 39.1 DRDRRDDLLLLUULURDRRUULDRDRLLLULDRDDRRRRUU
+1:tW 2:eEW 3:tW 4:eNW
+~~~~~~~~~
+~~~@..1.~
+~.//.2..~
+~.......~
+~..~3#..~
+~4......~
+~.......~
+~~~~~~~~~
+@ s6 0 7 30.1 DRDRDDLLUURULDDR
+1:eNW 2:tW
+~~~~~~~~~
+~~...@.~~
+~~...\m.~
+~~.1/...~
+~~.....2~
+~~......~
+~~~~~~~~~
+@ s8 0 8 36.5 UUUULLLULDLDRDRRUULURDLLLURRR
+1:tW 2:eEW
+~~~~~~~~~
+~../.~.1~
+~....c..~
+~....~..~
+~.2..M..~
+~.......~
+~~.....@~
+~~~~~~~~~
+@ s1 0 7 18.1 UUULLULDLDDRRULU
+1:tW 2:eWW
+~~~~~~~~~
+~.......~
+~.../...~
+~\.....1~
+~.......~
+~..2.@..~
+~~~~~~~~~
+@ s10 0 8 45.2 ULLDDRRDRRUUUDDLLUURLLLDDRDRUUDRRUULLLRD
+1:eWW 2:tW
+~~~~~~~~~~
+~~...\c1~~
+~~.#@#..~~
+~~../...~~
+~~2..c..~~
+~~~~~~~~~~
+~~~~~~~~~~
+~~~~~~~~~~
+@ s7 0 8 32.2 URUULUDRDDLUUUDLDLLUURDDLDRRURDR
+1:eWW 2:tW
+~~~~~~~~~
+~~~~~~1~~
+~..~c~.~~
+~...\..~~
+~......~~
+~.../..~~
+~~~.@.2~~
+~~~~~~~~~
+@ s2 0 7 20.1 DDRRDLRUURULLULD
+1:tW 2:eWW
+~~~~~~~~
+~.m....~
+~.@....~
+~...1..~
+~../...~
+~~.m..2~
+~~~~~~~~
+@ s5 0 7 28.1 RDLURUULDDDLRRDL
+1:tW 2:eEW
+~~~~~~~~~
+~~~~~...~
+~~~~../.~
+~~~~.1@.~
+~~~~..cc~
+~~~~2..~~
+~~~~~~~~~
+@ s3 0 7 21.5 DRDDLURULLULLDDRULURD
+1:eEW 2:tW
+~~~~~~~~~
+~1...@~~~
+~....\.~~
+~...2.c~~
+~~~~..~~~
+~~~~~~~~~
+~~~~~~~~~
+@ s4 0 7 26.1 LDLUUULDLDRRRDRU
+1:eSW 2:tW
+~~~~~~~~~
+~.....1.~
+~.......~
+~../.2..~
+~.\..\@.~
+~.......~
+~~~~~~~~~
+@ g1 1 7 20.1 LUULURRDRRURRDLL
+1:tR 2:fM 3:fY 4:eNW
+~~~~~~~~~
+~...1...~
+~.......~
+~....2..~
+~~3.4...~
+~.\@....~
+~~~~~~~~~
+@ g2 1 7 24.0 RRRRDDLLDDRULUULDLDRRUUURRDDLLULD
+1:tW 2:eWW 3:tW
+~~~~~~~~~
+~@......~
+~...1...~
+~...K...~
+~.../2..~
+~.3.....~
+~~~~~~~~~
+@ s11 0 8 50.8 LUUUUULLDDLDDRULURRURDDDLDRRRRUURUDDDLDLLLLLUULURRURDDDLDRRR
+1:eEW 2:tW
+~~~~~~~~~~
+~~.....~~~
+~~c....1.~
+~......2\~
+~..~..~..~
+~.\..~~..~
+~~...@~.M~
+~~~~~~~~~~
+@ g3 1 7 28.5 DLLLDLLURRRDRRUULDRDLULDDLULD
+1:fY 2:fC 3:tG 4:eWW
+~~~~~~~~~
+~~~~~~.@~
+~...1...~
+~...2...~
+~.......~
+~.3.~.4.~
+~~~~~~~~~
+@ g4 1 7 32.0 UURRRRDDLLDLLLDRRRRULULULDLDRRRULUURRRDDLLLULDLDRR
+1:eSW 2:tW 3:tW
+~~~~~~~~~
+~......~~
+~...12.~~
+~.@.k..~~
+~....\3~~
+~.c..~~~~
+~~~~~~~~~
+@ g6 1 7 41.1 RRDDDRRDRRUUULLDLDDRULLURRURRDLLLLDLURULU
+1:tW 2:eNW 3:t0
+~~~~~~~~~
+~@...~~~~
+~...1...~
+~...K/..~
+~2....3.~
+~.......~
+~~~~~~~~~
+@ p1 2 7 16.0 RDRRULLLLULDLDRURDLDRRDRRUULDRDLU
+1:tR 2:eEW 3:tG
+~~~~~~~~~
+~...~~~~~
+~...@p..~
+~...1...~
+~~......~
+~~.2...3~
+~~~~~~~~~
+@ g7 1 8 44.2 DRDDDLLLLUURURDRLLLDDRRRRUURUULLDURRDLLLDRLLUDLDDRRRRUURULLLD
+1:tR 2:fR 3:tW 4:eNW
+~~~~~~~~~
+~~1~~~..~
+~~.~@...~
+~/.k2..3~
+~.......~
+~.4~~.~~~
+~.....~~~
+~~~~~~~~~
+@ g8 1 8 54.4 DRRRDDUUURDDRDLDLURULDDLUURULD
+1:tW 2:tW 3:eNW
+~~~~~~~~~~
+~~@1~..~~~
+~~...c.2~~
+~~..~/./.~
+~~~3k....~
+~~.....~~~
+~~...~~~~~
+~~~~~~~~~~
+@ p3 2 8 26.0 RURDDULLDDRRDRULURRURRDDLURULDLUR
+1:tR 2:tB 3:eNW
+~~~~~~~~~
+~.......~
+~...1..2~
+~@p.#...~
+~.#.....~
+~....3..~
+~.../...~
+~~~~~~~~~
+@ p4 2 8 28.5 DDLLUULUURURDDDRDLLDLURULDLUR
+1:tR 2:eEW 3:tG 4:tB
+~~~~~~~~~
+~..1~...~
+~....p..~
+~2...~.3~
+~......@~
+~.......~
+~4..../.~
+~~~~~~~~~
+@ p2 2 7 22.4 RUUURRRURDRDLLDRDLUULLULDDRDLU
+1:tB 2:eSW
+~~~~~~~~~
+~..~~...~
+~.....\.~
+~.......~
+~1..2p.~~
+~@.....~~
+~~~~~~~~~
+@ p6 2 8 25.7 LUDLULUURDLDRRRRDRRULDLUUDRRUULLULDR
+1:eSW 2:tB 3:tR
+~~~~~~~~~
+~~..1...~
+~..#....~
+~..2....~
+~..m..3.~
+~..p@...~
+~~..~...~
+~~~~~~~~~
+@ p8 2 8 22.5 LLLDRRRURDDULLLLDRRRRLDRUURDR
+1:tB 2:eWW 3:tR
+~~~~~~~~~
+~...@.1.~
+~.c.....~
+~.p.....~
+~..~..~2~
+~~....3.~
+~~..~~..~
+~~~~~~~~~
+@ p11 2 8 25.7 UDLURULLLLLULDDDLDR
+1:tB 2:eWW 3:tR
+~~~~~~~~~~
+~........~
+~........~
+~..1#..p/~
+~.......@~
+~.....2..~
+~..3.....~
+~~~~~~~~~~
+@ r1 3 8 29.3 DLLLLLLUURURDLDRRRDRULLLLLDRRRDRULURDRU
+1:tR 2:eWW 3:fR
+~~~~~~~~~
+~~~~~~~~~
+~...~~~~~
+~.c..1~2~
+~.3....@~
+~.......~
+~~~...~~~
+~~~~~~~~~
+@ r3 3 8 39.3 RDRDDDDLUDLLURRDRUUDLLURURLDDRURUULLDRU
+1:tR 2:eEW 3:tW
+~~~~~~~~~
+~.@.1..~~
+~......~~
+~2~...3~~
+~......~~
+~.pk.#~~~
+~....~~~~
+~~~~~~~~~
+@ r4 3 8 38.2 RDRUURURULDLLLDLUULURRRRDDDRDRLU
+1:eEB 2:tM 3:eSR
+~~~~~~~~~
+~..~..12~
+~..~3.\.~
+~.......~
+~.......~
+~..@c..M~
+~.......~
+~~~~~~~~~
+@ r5 3 8 44.1 URRRDURRDDLLDLURULDDDLLURDRUUULUURDLDRURDLDRRDRUR
+1:tR 2:tB 3:t0 4:eNW
+~~~~~~~~~
+~1..~~~~~
+~.......~
+~@..\~.2~
+~~~.....~
+~..p....~
+~...3.4.~
+~~~~~~~~~
+@ r6 3 8 48.0 URUUURRDLULDLDLDURURRDLDDLLURDRUUDLLURURRLLDDRULUR
+1:tW 2:eNW 3:eNR 4:tR
+~~~~~~~~~
+~~~~~.1~~
+~~~....~~
+~~../.2~~
+~.\..3.~~
+~c..4..~~
+~~@....~~
+~~~~~~~~~
+@ r8 3 8 28.1 ULURURDRLDLDRRRU
+1:tR 2:eEW 3:tB
+~~~~~~~~~~
+~~......1~
+~~2....p.~
+~~...c.3M~
+~~~~~@..~~
+~~~~~~~~~~
+~~~~~~~~~~
+~~~~~~~~~~
+@ f1 4 7 20.0 UURRRDLLRRDDLURUULLDRDDLLULURRRURDLDRU
+1:eEW 2:tW
+~~~~~~~~
+~~....~~
+~...\i.~
+~.@1/..~
+~.....2~
+~~~~~~~~
+~~~~~~~~
+@ f2 4 7 24.2 LLDDDRRULDLLUURDLDRUUURRDULLDDRDRRULU
+1:tW 2:eWW
+~~~~~~~~~
+~~~~~~~~~
+~~...@~~~
+~~..1\~~~
+~~..ci.2~
+~~..i...~
+~~~~~~~~~
+@ f3 4 7 25.7 UULURURRDLDRRRDRULURDRUL
+1:eNW 2:tW
+~~~~~~~~~
+~...M.~.~
+~...1...~
+~.i.....~
+~.\....2~
+~.@...~~~
+~~~~~~~~~
+@ f4 4 8 30.1 URDRULLLUUURLDDDRRRUULURRURDRDL
+1:eWW 2:tW
+~~~~~~~~~
+~...1...~
+~./iii..~
+~.2iii..~
+~..#i...~
+~.//....~
+~~@.....~
+~~~~~~~~~
+@ f5 4 8 31.1 URUULLDRURDDDRDLUUULLLDDRDURURDRDL
+1:tW 2:tW 3:eWW
+~~~~~~~~~
+~......~~
+~.......~
+~.1\....~
+~.K@....~
+~2.i....~
+~...3..~~
+~~~~~~~~~
+@ f6 4 8 35.1 RRDRRUURURUULDLDURRDLULDRDLLLDDRRUURULLLDLLUURDLDRR
+1:eWW 2:tW
+~~~~~~~~~
+~~~~~~..~
+~..~~.c.~
+~../~c..~
+~...~i.1~
+~@..2...~
+~~....~~~
+~~~~~~~~~
+@ f7 4 8 38.0 DDRRRURRDDLURULDDDDRUULUULRRRDLDLULURU
+1:eSW 2:tB 3:tR
+~~~~~~~~~
+~@.1....~
+~.2...i.~
+~.p.....~
+~~~~~.\3~
+~~~~~...~
+~~~~~..~~
+~~~~~~~~~
+@ f8 4 8 41.1 UURRDDRRULDDLLULUURRDDLDRULLLDRRRDRRUUUDLDLDRU
+1:eEW 2:tW 3:eWW 4:tW
+~~~~~~~~~
+~.....1.~
+~2..3.\.~
+~..@./i.~
+~.....ii~
+~...4..i~
+~~......~
+~~~~~~~~~
+@ f9 4 8 44.3 DLLUUURUULDRDLURRRDLLULDDLLURRRRLLDLDDRRRURUURULDDDDLLLUULURRULUR
+1:eWW 2:fR 3:tR
+~~~~~~~~~
+~~~...1.~
+~~~..i..~
+~../2...~
+~.../3.~~
+~...~@.~~
+~......~~
+~~~~~~~~~
+@ f10 4 8 23.7 RRRRDRUURULULLRDRDLLDLUR
+1:tG 2:tR 3:tB 4:eNW
+~~~~~~~~~
+~1...\..~
+~.2i3...~
+~.......~
+~@p.i...~
+~..4~...~
+~.......~
+~~~~~~~~~
+@ f11 4 8 52.5 UURRDRUDDRRRUUULDULLDDRDRUURULLLULDLDLLURRRURRDLDLULLLDR
+1:tW 2:eWW
+~~~~~~~~~~
+~~~~~~~~~~
+~~~~....1~
+~./.~....~
+~..ic.2c.~
+~..~.i\~.~
+~~@~~....~
+~~~~~~~~~~
+@ p6 2 8 30.3 LLULDLDRURDLDRRRURDRDLDLULDRDLU
+1:tR 2:eSW 3:tB
+~~~~~~~~~
+~...~.1.~
+~...p@..~
+~...~...~
+~~......~
+~..2....~
+~3....M.~
+~~~~~~~~~
+@ r2 3 8 34.7 URUULDUULLDLDDURRURDLDRURRDDLDLURRUULDULLDRU
+1:tG 2:eSW 3:tB
+~~~~~~~~~
+~~~~~~~~~
+~1...2.~~
+~../...~~
+~.3.p...~
+~m.~...~~
+~~~~@.~~~
+~~~~~~~~~
+@ p11 2 8 23.2 URRURLU
+1:tR 2:eEW 3:tB
+~~~~~~~~~~
+~~..~1...~
+~...~....~
+~.2pp....~
+~\..#....~
+~@.......~
+~....3..~~
+~~~~~~~~~~
+@ p10 2 8 34.2 URDULLUURDDLLDDDRRUURULLRDDDRUDLLLUUURULLULDDLDR
+1:tR 2:tR 3:eEW 4:tB
+~~~~~~~~~~
+~~.......~
+~~......1~
+~~..2..k.~
+~.....~@/~
+~..3p.~..~
+~...4....~
+~~~~~~~~~~
+@ p9 2 8 35.5 RUUURRDDLRDLLUUDRRUULLLLDLULUURDDDRDDLLURDRUDRRURRDLLL
+1:tB 2:eWW 3:tY
+~~~~~~~~~~
+~~...~~~~~
+~~..1~...~
+~........~
+~/~....2.~
+~....#.p.~
+~3...@/..~
+~~~~~~~~~~
+@ g5 1 8 36.0 DLLUUUURRURRDDLLLURURDRDLLULLLDDRULURRRDLURURDRDLL
+1:eSW 2:fR 3:tR 4:fB 5:tB
+~~~~~~~~~
+~~~.1...~
+~...2...~
+~3...k..~
+~...4~~~~
+~...5@~~~
+~.....~~~
+~~~~~~~~~
+@ p8 2 8 40.5 DRRDDLURULLRDLLUDDLUUUUDDRRUL
+1:tR 2:tB 3:eEW
+~~~~~~~~~
+~1.2~~~~~
+~.p~~~~~~
+~3~.@~~~~
+~...c...~
+~..../..~
+~.......~
+~~~~~~~~~
+@ r7 3 8 52.9 DDDLLDLLULUURDDRDDLURULLULDDRURRRURRDLLLLRDDLUUUUDLDLDRURDR
+1:eEW 2:tW 3:tB
+~~~~~~~~~~
+~.1.2..@~~
+~...#...~~
+~...#...~~
+~..c.p..~~
+~~K...~~~~
+~~3..~~~~~
+~~~~~~~~~~
+@ f10 4 8 46.2 ULUUURDDLDDLULURRDDRRULUUDDLDLULURD
+1:eSW 2:tB 3:tR 4:tG
+~~~~~~~~~
+~~....1.~
+~...2..3~
+~...~...~
+~.4..ii~~
+~....p/.~
+~~....@.~
+~~~~~~~~~
+@ o1 5 7 20.0 RRRDRDLLDLLUUDDRRULDLU
+1:eWW 2:tW
+~~~~~~~~
+~~~~~~~~
+~@o...1~
+~/2.\..~
+~......~
+~......~
+~~~~~~~~
+@ o2 5 7 26.1 DDDLULURRDRUDLDLLDLUULURRRRDRUL
+1:tW 2:eNW
+~~~~~~~~~
+~~~.1@~~~
+~......~~
+~...c.o~~
+~...\.2~~
+~...~~~~~
+~~~~~~~~~
+@ o3 5 7 30.1 LLLURUDRUUDLLUURDRURD
+1:eSW 2:tW
+~~~~~~~~~
+~~~~.1..~
+~~~~....~
+~~~~oM..~
+~~...\.2~
+~~.....@~
+~~~~~~~~~
+@ o4 5 8 35.7 DULDRRDDLURULULLDDRURRDL
+1:tW 2:tW 3:eNW
+~~~~~~~~~
+~1..@~~~~
+~..K\.~~~
+~2o...~~~
+~..~..~~~
+~.....~~~
+~..3..~~~
+~~~~~~~~~
+@ r8 3 8 58.4 LUUURRURRDRRUULDRDLULLLDLLURRRRDRDDLLUURRUULDRDLULLLDLLURRRRDRRUULDRDLDLRUULDRDL
+1:tR 2:eEW 3:tB
+~~~~~~~~~~
+~~~~~~~..~
+~..c.p...~
+~....1...~
+~...2~..~~
+~..3.M..~~
+~..@..~~~~
+~~~~~~~~~~
+@ o5 5 8 37.0 DDRDRRUDLLURURRLLDDRULURDRDR
+1:eEW 2:tW
+~~~~~~~~~
+~~~~~~~~~
+~~@.~~~~~
+~~.1o...~
+~~..\/o.~
+~~..\...~
+~~~~...2~
+~~~~~~~~~
+@ o6 5 8 40.8 URDRUURUULLDRLLDLDRRDRUUUDRRULULRDDLU
+1:tB 2:tR 3:eNW
+~~~~~~~~~
+~~~..1.~~
+~..2....~
+~...o...~
+~...3...~
+~..p/..~~
+~~~@..~~~
+~~~~~~~~~
+@ o7 5 8 45.0 RRDDRRDRRULDLULUURUDDLDRDRRULLLLDLLURDRUURUULLDRURDL
+1:tC 2:fC 3:eEW
+~~~~~~~~~
+~~~~..1~~
+~....2.~~
+~@../o~~~
+~.3...~~~
+~.../...~
+~...~...~
+~~~~~~~~~
+@ o8 5 8 49.0 ULURDRUURRUULLLDRRDRDLDLUURUURDULLLDRURRDLLDDRRL
+1:eWW 2:tW
+~~~~~~~~~
+~~~...~~~
+~~~..ic.~
+~~~~ioi1~
+~~.../i.~
+~~./..2.~
+~~.@....~
+~~~~~~~~~
+@ e1 6 7 18.1 DDRDRULUUDRRRURD
+1:eWW 2:tW
+~~~~~~~~
+~..1...~
+~@.....~
+~.s....~
+~..s.2.~
+~......~
+~~~~~~~~
+@ o9 5 8 40.9 DULLDRDDRRULDLUUURULLLLULLDRURDDRDLU
+1:tW 2:eWW
+~~~~~~~~~~
+~~c.~~~~~~
+~c......~~
+~.1..o.@.~
+~...o\.\2~
+~...o....~
+~...~....~
+~~~~~~~~~~
+@ e2 6 7 22.1 LURURDRDLULDDRDL
+1:tW 2:eNW
+~~~~~~~~~
+~~.s..m~~
+~.s....~~
+~.@....~~
+~1..2..~~
+~......~~
+~~~~~~~~~
+@ e3 6 7 26.0 UUURRDRRRUULDRDLLLURDRULLLDDRDLLU
+1:eEW 2:tW 3:tW
+~~~~~~~~~
+~1.~~~..~
+~...s.s.~
+~.......~
+~2......~
+~.@...k3~
+~~~~~~~~~
+@ e5 6 8 29.4 RURRDRRULLDLLUURDULLLU
+1:tR 2:eSW 3:tB
+~~~~~~~~~
+~~.....~~
+~.1....~~
+~s.....~~
+~.....~.~
+~.2..s..~
+~3@p....~
+~~~~~~~~~
+@ e4 6 8 30.5 DLDDLLLLULURRDLDRRDRURRUULLDD
+1:eNW 2:tW
+~~~~~~~~~
+~~~~~~~~~
+~/.~~..@~
+~.c~~..s~
+~..s~...~
+~1......~
+~~~~..~2~
+~~~~~~~~~
+@ e6 6 8 31.5 UULUURDDRDLLLULDDRDLL
+1:tW 2:eSW
+~~~~~~~~~
+~.....s.~
+~......1~
+~.......~
+~.....s\~
+~2....@.~
+~....~..~
+~~~~~~~~~
+@ e7 6 8 31.6 UURUULURDDDLURUULLDRRDRRUULLDRDRULURR
+1:fR 2:eNW 3:tR
+~~~~~~~~~
+~..\....~
+~.....~1~
+~~.....2~
+~.......~
+~3s.....~
+~s@.....~
+~~~~~~~~~
+@ e8 6 8 39.2 DLLLLULDLURRDDDLURUULLDRRRDRURRUULLDDRDDRUUDLLLDLU
+1:tW 2:eEW
+~~~~~~~~~
+~~~~....~
+~..~....~
+~\ii1.2@~
+~.si...s~
+~~......~
+~~......~
+~~~~~~~~~
+@ e11 6 8 33.9 UURULULLDRURURDDDLDDRULUURULLLLULD
+1:eSW 2:tR 3:tB 4:tG
+~~~~~~~~~~
+~.....1..~
+~........~
+~...2...s~
+~....3p..~
+~.....4s.~
+~......@.~
+~~~~~~~~~~
+@ e9 6 8 43.1 UURULDLURULLLULDDLDRURDDRDRUUURRDDLLLLUUURRDRU
+1:tW 2:eSW
+~~~~~~~~~
+~...~1..~
+~......2~
+~...#.c.~
+~...#...~
+~~~~s../~
+~~~~os@.~
+~~~~~~~~~
+@ e12 6 8 47.6 LUDDLUDLLUURRLLUURRRDDLDR
+1:tW 2:eNW
+~~~~~~~~~~
+~~~~~~~~~~
+~~.......~
+~~...~#i~~
+~~.....\~~
+~~1..#.s@~
+~~s.../.2~
+~~~~~~~~~~
+@ t1 7 7 10.0 DRRRDRULULDRULULL
+1:eWW 2:tW
+~~~~~~~~
+~~....1~
+~~@2...~
+~~....j~
+~~~~~..~
+~~~~~~~~
+~~~~~~~~
+@ t2 7 7 16.0 DLLURDRULLDRURURDRULLDLDRURURDLUR
+1:tW 2:eNW
+~~~~~~~~~
+~~~~~~.1~
+~~~~~...~
+~~~..@..~
+~~~...2.~
+~~~j~~~~~
+~~~~~~~~~
+@ t3 7 7 20.1 ULRDLDRURDLLURRD
+1:eEW 2:tW
+~~~~~~~~~
+~~~~~~~~~
+~..J..~~~
+~..1.@..~
+~...../2~
+~.......~
+~~~~~~~~~
+@ t4 7 7 24.0 DDLLLLLRRUUULLLDDRDRRRDRUULDRRDLU
+1:eEW 2:tW
+~~~~~~~~~
+~......~~
+~j...1.@~
+~..2....~
+~J......~
+~.......~
+~~~~~~~~~
+@ t5 7 7 28.0 ULULDLDRDURURDLDRRDLLURRDLUUURRDU
+1:tW 2:eNW
+~~~~~~~~~
+~...~~~~~
+~.c....~~
+~...@1.~~
+~~....~~~
+~~J...2~~
+~~~~~~~~~
+@ t6 7 8 32.0 RULULURDRDDLLURULULURDDLURULLLDLDDDDRUULULDRDRDLUR
+1:tW 2:eNW
+~~~~~~~~~
+~~.....~~
+~~..~..~~
+~..~~...~
+~...~~.j~
+~~...m@.~
+~~..12..~
+~~~~~~~~~
+@ q1 8 7 8.1 UURRUULDDLDRRURD
+1:eER 2:tG
+~~~~~~~~
+~~~....~
+~~~q...~
+~~.....~
+~~.....~
+~~@.1.2~
+~~~~~~~~
+@ t9 7 8 42.0 LURRDRUUULURDRDLDLLLUURRURDLLLDDRRRUURULULD
+1:tW 2:eNW
+~~~~~~~~~
+~~~~~...~
+~~~~~...~
+~~~..\i.~
+~~~.12..~
+~~~.j..~~
+~~~.@..~~
+~~~~~~~~~
+@ t7 7 8 35.9 DDDLLLDRRRDRUUURRDUULDLLURLDDRURUR
+1:eEW 2:tW 3:tW
+~~~~~~~~~
+~...@1.2~
+~3......~
+~.......~
+~.....~.~
+~.K...~j~
+~.....~~~
+~~~~~~~~~
+@ t12 7 8 56.0 DDDLLUURDRDLDLLRRULUURDDLDLDULDRD
+1:tW 2:eSW
+~~~~~~~~~~
+~~...@..~~
+~~1.....~~
+~~.......~
+~~~......~
+~J.J.~..2~
+~.c~~~~~/~
+~~~~~~~~~~
+@ q3 8 7 18.1 LRRDDLLLDLUUUDRU
+1:tB 2:eWR
+~~~~~~~~
+~1..2..~
+~...q@.~
+~......~
+~....q.~
+~......~
+~~~~~~~~
+@ q2 8 7 14.1 UULURDDDRRULDLUU
+1:tG 2:eNR
+~~~~~~~~
+~1.....~
+~...2..~
+~..\q..~
+~..@...~
+~......~
+~~~~~~~~
+@ q4 8 7 22.1 DDLLRUULDLDURRDL
+1:tG 2:tR 3:eWR
+~~~~~~~~~
+~.1..@.~~
+~..q....~
+~...K...~
+~2..~.3.~
+~.......~
+~~~~~~~~~
+@ t11 7 8 52.5 URRRRUURDRDLLDLDLDLRRUURULDDLULRRDRRDLUULULLDRRUL
+1:eWW 2:tW
+~~~~~~~~~
+~~~~~...~
+~#~~~.j.~
+~.......~
+~@\o..1.~
+~.2.....~
+~J..o...~
+~~~~~~~~~
+@ t8 7 8 39.5 ULULLLRDLDRRULRRDDUUR
+1:eEW 2:tB 3:tR
+~~~~~~~~~
+~~~~~~~~~
+~.J....~~
+~1..p...~
+~......@~
+~~......~
+~~...2.3~
+~~~~~~~~~
+@ q6 8 7 26.5 LLULDDLLLURRRDDRDLURRUULULDDD
+1:fR 2:tG 3:eWW
+~~~~~~~~~
+~~~~..~~~
+~.1...q@~
+~....~..~
+~.......~
+~2....3.~
+~~~~~~~~~
+@ q7 8 8 31.0 UULDLURULLLLDDRULLUURRLDR
+1:eWR 2:tG
+~~~~~~~~~
+~~/....1~
+~......~~
+~..q~.c.~
+~...2...~
+~......@~
+~~.~~~~~~
+~~~~~~~~~
+@ q8 8 8 34.0 LDLLDDRRURUULDURRULULDDRDLLLDLULUURDDRDDRRURULLLRU
+1:tB 2:tG 3:eWR 4:eNG
+~~~~~~~~~
+~~......~
+~...~...~
+~..~..@.~
+~.....q1~
+~2..3/..~
+~.4...~~~
+~~~~~~~~~
+@ q10 8 8 35.6 URURRULULRULDRDRURUR
+1:eNR 2:tG
+~~~~~~~~~
+~./.....~
+~.q.....~
+~1~..~..~
+~.......~
+~J...2..~
+~@......~
+~~~~~~~~~
+@ q9 8 8 31.6 LULUURRRRDDRUDLLLLDLUUULURRRRURDDLDRU
+1:tG 2:eEW 3:tB
+~~~~~~~~~
+~......1~
+~.......~
+~.......~
+~2.~~..q~
+~...p...~
+~..\@#.3~
+~~~~~~~~~
+@ q12 8 8 18.5 LRDDLLLLULUURRRDDRDDDLLUURURD
+1:tG 2:eWR
+~~~~~~~~~
+~.....#~~
+~..#..q@~
+~...~..s~
+~.......~
+~....1..~
+~.s2....~
+~~~~~~~~~
+@ l1 9 7 13.5 RRDRULURDRURULDLLURRD
+1:eEW 2:tW
+~~~~~~~~
+~1..=._~
+~......~
+~@\...2~
+~....~~~
+~~~~~~~~
+~~~~~~~~
+@ l2 9 7 18.1 URRDLULDULRRDDLU
+1:eSW 2:tW
+~~~~~~~~~
+~~~1....~
+~~=/....~
+~~..@\..~
+~~.._..2~
+~~~~~~~~~
+~~~~~~~~~
+@ l3 9 7 22.0 RRRUULDRDDLLURLLURRURRDLULDDLDRRU
+1:tW 2:eEW
+~~~~~~~~~
+~~~~~~~~~
+~~~~....~
+~~=/c...~
+~~@.._1.~
+~~2.....~
+~~~~~~~~~
+@ l4 9 7 26.0 RRRRDRRUULLLLDLUURDRRULLDLLUURDDLDRRRURDLDRULLLDDR
+1:tW 2:eEW
+~~~~~~~~~
+~c../..~~
+~....c..~
+~@....1.~
+~2.=....~
+~.._~...~
+~~~~~~~~~
+@ l5 9 8 26.6 LULLUULLDDRDRUUURULULDRDLULD
+1:eSW 2:tW
+~~~~~~~~~
+~~..~~~~~
+~.....~~~
+~....1~~~
+~_~.=M.~~
+~..../@~~
+~2..~~~~~
+~~~~~~~~~
+@ l6 9 8 33.6 RDDRRUURRLDRRULLDLDDDDLULURDRRULUURRR
+1:eWW 2:tW
+~~~~~~~~~
+~@.~...J~
+~..~..._~
+~.......~
+~......1~
+~../....~
+~~...~=2~
+~~~~~~~~~
+@ l8 9 8 40.0 ULDDLLDLDRRRRDRURULDLUUULURRDDDRDLLLDLUUURUULDRDLU
+1:tW 2:eWW
+~~~~~~~~~
+~...\.~~~
+~.1..@\.~
+~......2~
+~.c.==._~
+~.......~
+~~~....~~
+~~~~~~~~~
+@ l11 9 8 43.8 ULURDRUURURDULLLULLDRRRDRRDUUULDLDDDRDULUUURRDLULDDD
+1:eER 2:tG
+~~~~~~~~~
+~~...~..~
+~~......~
+~~.##._/~
+~~....~.~
+~~..q.=_~
+~~.1@.c2~
+~~~~~~~~~
+@ d2 10 8 36.3 RURDRDLLULDDLDDRRULDLURUUULLDRDDRDLU
+1:eWR 2:tG
+~~~~~~~~~
+~~~~...~~
+~.o@\..~~
+~/......~
+~...1...~
+~....~..~
+~..q..2.~
+~~~~~~~~~
+@ l10 9 8 45.4 RDRRULURDLLLULLDRDDLUURRRDRRUULDRDLULD
+1:eWW 2:tW
+~~~~~~~~~
+~...1.\.~
+~s.@s...~
+~..~._=~~
+~..2.~..~
+~~~~....~
+~~~~....~
+~~~~~~~~~
+@ d6 10 8 20.0 RDRRURULDDLLURRURDDLDR
+1:tB 2:eNR
+~~~~~~~~~
+~..~./.~~
+~.@q.i.1~
+~......~~
+~~......~
+~~.....q~
+~~.....2~
+~~~~~~~~~
+@ d1 10 8 35.6 RRUURRLDDRDDURULLLDDRRDRU
+1:eEW 2:tW
+~~~~~~~~~
+~.....\.~
+~.....1i~
+~.@\.i..~
+~..2.~..~
+~.......~
+~....~j.~
+~~~~~~~~~
+@ d4 10 8 28.0 DRRDDLLRUULDLDRRR
+1:tB 2:eWW 3:tR
+~~~~~~~~~
+~~@.....~
+~.s..1..~
+~....p2.~
+~..\....~
+~..#s...~
+~~~~3...~
+~~~~~~~~~
+@ d8 10 8 50.0 DLRDLDRULULULDRLLLDDRRUULURDLRULU
+1:eSW 2:tR 3:tB 4:tG
+~~~~~~~~~
+~~.....~~
+~~..1...~
+~~...2@.~
+~....p.~~
+~.3.4..j~
+~...~...~
+~~~~~~~~~
+@ gate7 7 8 28.2 UUUULULRRDLDRRRRUULLLLLDDRURURRR
+1:tW 2:eEW
+~~~~~~~~~
+~J../...~
+~1...2m.~
+~.......~
+~.......~
+~.......~
+~~..@...~
+~~~~~~~~~
+@ gate8 8 8 27.2 RRURULLUURRDDLLULLDRRRD
+1:tB 2:eNR
+~~~~~~~~~
+~.......~
+~.......~
+~.....~.~
+~1q....q~
+~~~..~\.~
+~~~.@..2~
+~~~~~~~~~
+@ gate9 9 8 30.4 UURUULDRDLLRDDLLUUURRURDRDLLLRDDLLUUUULURDLDDRD
+1:tW 2:eNW
+~~~~~~~~~
+~....1..~
+~c~=....~
+~.=/....~
+~...c...~
+~._2.~~~~
+~...@~~~~
+~~~~~~~~~
+@ f12 4 8 36.9 LUDLDLLULDRRRULDLLUURDDLDRRRDRU
+1:tR 2:tB 3:eWW
+~~~~~~~~~~
+~1.~~.2.~~
+~..~~p3.~~
+~...\i@.~~
+~/...i..~~
+~.......~~
+~.......~~
+~~~~~~~~~~
+@ p11 2 8 30.2 UURULLLDLULULRD
+1:eWW 2:tG 3:tR
+~~~~~~~~~~
+~.M....1.~
+~.2...../~
+~.....~p.~
+~....3...~
+~......@.~
+~........~
+~~~~~~~~~~
+@ e10 6 8 26.8 RLLLDRRRURDDDRDLLDLLURRRURD
+1:eWW 2:tW
+~~~~~~~~~
+~...@S..~
+~..s....~
+~.\S...~~
+~.s1~~..~
+~.......~
+~.....2.~
+~~~~~~~~~
+@ e7 6 8 29.5 DLDRURDDRRDDLLRRUULLD
+1:fR 2:eEW 3:tR
+~~~~~~~~~
+~.@....~~
+~.1.....~
+~/...##.~
+~.~.....~
+~~..2..s~
+~~..s..3~
+~~~~~~~~~
+@ p5 2 8 31.7 URURULLRDDLULURDRUR
+1:tB 2:tR 3:eNW
+~~~~~~~~~
+~.~.1..~~
+~......~~
+~../...~~
+~~p....~~
+~2@3...~~
+~~....~~~
+~~~~~~~~~
+@ p10 2 8 39.0 URUURRRRDDLDLUUDRRUULLLULDLDDUURRDLULDRDLURRRDDDLLLUUDLLUR
+1:eSW 2:tB 3:tR 4:tR
+~~~~~~~~~~
+~~~~.....~
+~.1......~
+~2p....3.~
+~..K.4.\.~
+~..@~...~~
+~.......~~
+~~~~~~~~~~
+@ e11 6 8 31.9 LLULLDRRRRDRUUULUURRDLDDRULULLULDD
+1:eEW 2:tR 3:tG 4:tB
+~~~~~~~~~~
+~~.......~
+~~1.....s~
+~....2...~
+~....p3..~
+~....s@..~
+~~~~.4...~
+~~~~~~~~~~
+@ p9 2 8 27.2 LLULDDDLDDRULULULDLDRRR
+1:tB 2:eWW 3:tY
+~~~~~~~~~~
+~~~~.....~
+~....../@~
+~...~.1..~
+~...\.p2.~
+~.....3..~
+~~.......~
+~~~~~~~~~~
+@ o9 5 8 40.4 DLDDRRDLULLDDRURULUURDDRDLULLDDRUURULLLD
+1:eEW 2:tW
+~~~~~~~~~~
+~~.....@~~
+~......c~~
+~...~...~~
+~.o......~
+~..1.o.\.~
+~...2..~.~
+~~~~~~~~~~
+@ t10 7 8 46.2 UULUUDRLDRURDLDLURURRRURDRDLULDD
+1:eWW 2:tW
+~~~~~~~~~
+~j.~~~~~~
+~..~~..~~
+~.......~
+~.s.1...~
+~...#...~
+~.@\s.2.~
+~~~~~~~~~
+@ q5 8 7 25.0 UURRRRLLDLDDRUULURRURDURD
+1:eER 2:tG 3:tR
+~~~~~~~~~
+~~~....~~
+~....q..~
+~...1..2~
+~@.K.3..~
+~../..~~~
+~~~~~~~~~
+@ q11 8 8 44.9 RDRRRDRUDLDDLLLUULURRRRURDLDR
+1:tG 2:eNR
+~~~~~~~~~
+~@.~~...~
+~\q.\i.1~
+~.i.....~
+~~....#2~
+~~......~
+~~......~
+~~~~~~~~~
+@ q9 8 8 37.2 RUUUULLDDRLLDDRRRUUUDDDLLULURUURRLLDDRLDDRRUUUULURRRDLULDLLDDRRUURULD
+1:tG 2:tB 3:eNW
+~~~~~~~~~
+~1q.....~
+~.......~
+~~.~.~.2~
+~.\p.~..~
+~..3.~~~~
+~..@.~~~~
+~~~~~~~~~
+@ q12 8 8 35.3 RUUURRRDDLLRRRDDLLLULUUDRRRURDUULLLLDLU
+1:tG 2:eER
+~~~~~~~~~
+~.q1...~~
+~......~~
+~..~....~
+~~..s...~
+~@s.2~..~
+~/~.....~
+~~~~~~~~~
+@ q14 8 8 53.4 DRUUURRUULDULLDRRLDRRRRURDRDLLUUULLDLDRRDDUURURDRDLLULD
+1:tG 2:tR 3:eWR
+~~~~~~~~~~
+~.......~~
+~../.#..~~
+~~.......~
+~~.1.....~
+~@k.2.3..~
+~.\.q...~~
+~~~~~~~~~~
+@ l9 9 8 33.8 ULDLLUUURRRUDLLDLDRDRRUUUDDDLLURDRU
+1:tR 2:eEW
+~~~~~~~~~
+~.......~
+~.....1/~
+~....=..~
+~.....2.~
+~...._p\~
+~......@~
+~~~~~~~~~
+@ l12 9 8 52.1 RRDDDLLURUULDRDRURRUURDDLLDLLLURRRRRDDLLDLULURRRU
+1:eNW 2:tW
+~~~~~~~~~
+~~~~~~..~
+~~@..~./~
+~~......~
+~=/\..._~
+~1..._..~
+~2.~..~.~
+~~~~~~~~~
+@ d6 10 8 42.7 RUULURDRURUULDDLDRLDDRRUUUULURD
+1:tG 2:eNR
+~~~~~~~~~
+~1.iq..~~
+~..~...~~
+~....i.~~
+~..i..2~~
+~..\~..~~
+~.@/i..~~
+~~~~~~~~~
+@ d5 10 8 44.2 UULLUULLDRURRDLDLURULDLUR
+1:tW 2:eNW
+~~~~~~~~~
+~J.~.1..~
+~....o..~
+~o......~
+~.......~
+~..j....~
+~2...@..~
+~~~~~~~~~
+@ d9 10 8 51.9 UDRRRUULLUURDLLDRRDRRULLDLULLDDRULURRLUURDRDULLDDRRRRL
+1:tW 2:eNW
+~~~~~~~~~
+~~....1~~
+~~../~.~~
+~......\~
+~.so....~
+~.@oos.~~
+~~~~~~.2~
+~~~~~~~~~
+@ d11 10 8 54.6 RDRRULLLLDLRULLDLDDRUULURDRU
+1:tG 2:eER
+~~~~~~~~~~
+~.~.~~.1.~
+~....@s..~
+~..q.~...~
+~..~~....~
+~\\.~....~
+~.2s.....~
+~~~~~~~~~~
+@ d12 10 8 22.2 LLRRDDDDLLLLLDLULURRRURDR
+1:tR 2:eEW 3:tG
+~~~~~~~~~~
+~..1...\@~
+~........~
+~........~
+~......./~
+~....i.p.~
+~...2.3..~
+~~~~~~~~~~
+@ gate10 10 8 44.2 UUUUULRDLDRULDDDDLLUUUDRRUURULDRDRULDDDLDLLLURUULURDDRRUULULD
+1:eWW 2:tW
+~~~~~~~~~~
+~~.J..~~~~
+~.=_....~~
+~..1.....~
+~~.=.....~
+~./2.....~
+~....@..\~
+~~~~~~~~~~
+@ d12 10 8 41.6 LLDDLLUURULRDRDDDRRUUULLDLLUULRRDDLDR
+1:tW 2:eNW 3:tR
+~~~~~~~~~~
+~....K1..~
+~2#..p.@.~
+~.~/..~..~
+~.....3..~
+~..~.....~
+~..~.....~
+~~~~~~~~~~
+@ q13 8 8 47.1 DLLLUURDLDRRRURDLLLULULDRURDLDRRRURULDDRU
+1:tG 2:eER
+~~~~~~~~~
+~~~~~..1~
+~~~~~...~
+~~...2.q~
+~~..\~@.~
+~~~...j.~
+~~~~~~..~
+~~~~~~~~~
+@ d14 10 8 59.9 RRRULUURDLDDLLLRRRRULUUULLDDRURDDRUDDLUURDLDLLLURURRDDLL
+1:eSW 2:tW
+~~~~~~~~~
+~~~~~~~~~
+~~......~
+~~......~
+~~12....~
+~~..oo..~
+~~jJ@...~
+~~~~~~~~~
+@ p7 2 8 35.8 ULULLDDRUULURRRRRDDLLUDRRUULLDDLUUR
+1:tG 2:eWW 3:tR
+~~~~~~~~~
+~~1..2~~~
+~~....~.~
+~~....~.~
+~~.c.p\.~
+~~..3@~~~
+~~~~~~~~~
+~~~~~~~~~
+@ q15 8 8 39.4 URRRRRRUULLLDDLLDDRRURULLRDDLLULUURDDL
+1:tR 2:eER 3:tG
+~~~~~~~~~
+~~......~
+~.1.....~
+~..~k~~/~
+~/......~
+~@.~...~~
+~2..q.3~~
+~~~~~~~~~
+@ l7 9 8 36.0 LULULUULLURRURRDLULDDDLDLURDDRRULDLURUUULLDDURRDLU
+1:tW 2:eSW
+~~~~~~~~~
+~~~.....~
+~./.....~
+~_..~...~
+~\..12..~
+~....M..~
+~~=...@.~
+~~~~~~~~~
+@ d7 10 8 48.0 DLDLLURDDDLUURULLURURDDRRURRDLLLDLLUURDDLDRLDRRU
+1:eSW 2:tW
+~~~~~~~~~
+~~...~~~~
+~...1@..~
+~~\/....~
+~2.i.~~~~
+~~cii~~~~
+~~.iii~~~
+~~~~~~~~~
+@ d13 10 8 58.2 RDDLLLUUURDDUULDLURRDRULLDDRULUR
+1:eEW 2:tW
+~~~~~~~~~~
+~~~~~~~~~~
+~~...1..~~
+~....c~2.~
+~.....@..~
+~...J.#..~
+~.......J~
+~~~~~~~~~~
+@ d15 10 8 35.4 DLDLLLDRDRUDRUULLDLUUU
+1:eER 2:tG
+~~~~~~~~~
+~1..2..\~
+~......@~
+~......q~
+~.......~
+~...s..~~
+~s~~./..~
+~~~~~~~~~
+@ d15 10 8 41.5 UULURRRRDRDDLUURULLLL
+1:eSR 2:tG
+~~~~~~~~~
+~..~~~~.~
+~1s.....~
+~.s.~~q.~
+~~~/....~
+~~~@....~
+~~2.....~
+~~~~~~~~~
+@ d10 10 8 53.1 UURRRRDLLULLDDRURLLURDRUUDDLUUURDDLURURRR
+1:tW 2:eNW
+~~~~~~~~~
+~/..~..~~
+~1..~2.~~
+~......~~
+~..c..J~~
+~@.~~~~~~
+~~~~~~~~~
+~~~~~~~~~
+@ d3 10 8 39.4 LLDLUDLUURLLLRRURRDLLR
+1:tW 2:eNW
+~~~~~~~~~
+~.......~
+~.......~
+~..1....~
+~M=.._..~
+~2..../@~
+~~_./.~~~
+~~~~~~~~~
