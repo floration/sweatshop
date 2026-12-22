@@ -1,0 +1,8 @@
+GIMP Palette
+Name: Blue Boot Screen
+Columns: 4
+#
+  0   0 170	0000aa
+ 85 255 255	55ffff
+255  85 255	ff55ff
+255 255 255	ffffff

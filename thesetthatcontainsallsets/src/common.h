@@ -25,18 +25,19 @@ typedef uint32_t u32;
 typedef uint8_t u8;
 typedef uint16_t u16;
 
-enum Con { ARCADE, NES, SNES, N64, WII, PS1, PS2, PS3, PSX, GB, DS, DC, A26, SMS, GEN, GBA, VB, SAT, GCN, XBX, PS4, XB1, NSW, PS5, XSX, SW2, NCON };
-static const char* CON_DIR[NCON] = { "arcade", "nes", "snes", "n64", "wii", "ps1", "ps2", "ps3", "psx", "gameboy", "ds", "dreamcast", "atari2600", "mastersystem", "genesis", "gba", "virtualboy", "saturn", "gamecube", "xbox", "ps4", "xboxone", "switch", "ps5", "xboxseries", "switch2" };
-static const char* CON_NAME[NCON] = { "Arcade cabinet", "NES", "SNES", "N64", "Wii", "PS1", "PS2", "PS3", "PSX", "Game Boy", "DS", "Dreamcast", "Atari 2600", "Master System", "Genesis", "GBA", "Virtual Boy", "Saturn", "GameCube", "Xbox", "PS4", "Xbox One", "Switch", "PS5", "Xbox Series X", "Switch 2" };
-static bool is2D(int c) { return c == ARCADE || c == NES || c == SNES || c == GB || c == DS || (c >= A26 && c <= VB); }
+enum Con { ARCADE, NES, SNES, N64, WII, PS1, PS2, PS3, PSX, GB, DS, DC, A26, SMS, GEN, GBA, VB, SAT, GCN, XBX, PS4, XB1, NSW, PS5, XSX, SW2, PCC, PCE, PCV, PCD, PCW, PCU, NCON };      // the last six are PCs: CGA, EGA, VGA, DOS shooter, Windows 98, gaming PC
+static const char* CON_DIR[NCON] = { "arcade", "nes", "snes", "n64", "wii", "ps1", "ps2", "ps3", "psx", "gameboy", "ds", "dreamcast", "atari2600", "mastersystem", "genesis", "gba", "virtualboy", "saturn", "gamecube", "xbox", "ps4", "xboxone", "switch", "ps5", "xboxseries", "switch2", "pc_cga", "pc_ega", "pc_vga", "pc_dos3d", "pc_win98", "pc_gaming" };
+static const char* CON_NAME[NCON] = { "Arcade cabinet", "NES", "SNES", "N64", "Wii", "PS1", "PS2", "PS3", "PSX", "Game Boy", "DS", "Dreamcast", "Atari 2600", "Master System", "Genesis", "GBA", "Virtual Boy", "Saturn", "GameCube", "Xbox", "PS4", "Xbox One", "Switch", "PS5", "Xbox Series X", "Switch 2", "PC CGA", "PC EGA", "PC VGA", "PC DOS 3D", "PC Windows 98", "Gaming PC" };
+static bool is2D(int c) { return c == ARCADE || c == NES || c == SNES || c == GB || c == DS || (c >= A26 && c <= VB) || (c >= PCC && c <= PCV); }
 static bool mono4(int c) { return c == GB || c == VB; }                       // four shades of one color
-static bool modern(int c) { return c >= PS4 && c <= SW2; }
+static bool modern(int c) { return (c >= PS4 && c <= SW2) || c == PCU; }
 static bool wide(int c) { return c == PS3 || modern(c); }                     // 1280 x 720 rooms
 static bool pbr(int c) { return modern(c) && c != NSW; }                      // normal map, plus occlusion, roughness and metal packed in one
-static bool raytraced(int c) { return c == PS5 || c == XSX || c == SW2; }     // soft shadows and real reflections
+static bool raytraced(int c) { return c == PS5 || c == XSX || c == SW2 || c == PCU; }    // soft shadows and real reflections
 static bool hasMaps(int c) { return c == PS3 || c == XBX || pbr(c); }         // sheets come with a normal map and a second one
 static const char* map2(int c) { return pbr(c) ? "_orm" : "_gloss"; }
 static bool clut16(int c) { return c == PS1 || c == PSX || c == SAT; }        // 16 colors a texture, unfiltered
+static bool crisp(int c) { return clut16(c) || c == PCD; }                    // hard square texels and letters
 
 static float clampf(float x, float a, float b) { return x < a ? a : x > b ? b : x; }
 static float sat(float x) { return clampf(x, 0, 1); }

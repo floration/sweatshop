@@ -1,0 +1,8 @@
+GIMP Palette
+Name: Dim Cyan And Magenta
+Columns: 4
+#
+  0   0   0	000000
+  0 170 170	00aaaa
+170   0 170	aa00aa
+170 170 170	aaaaaa

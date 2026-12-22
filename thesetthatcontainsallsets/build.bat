@@ -21,7 +21,7 @@ echo Building with Visual C++
 set "CF=/nologo /std:c++17 /O2 /fp:fast /MT /EHsc /W3 /wd4244 /wd4267 /wd4305 /wd4996 /wd4102 /D_CRT_SECURE_NO_WARNINGS /Foobj\"
 cl %CF% /c /MP src\main.cpp src\editor.cpp
 if errorlevel 1 (echo BUILD FAILED & exit /b 1)
-link /nologo /OUT:obj\setgen.exe obj\main.obj user32.lib gdi32.lib ole32.lib windowscodecs.lib
+link /nologo /OUT:obj\setgen.exe /MAP:obj\setgen.map obj\main.obj user32.lib gdi32.lib ole32.lib windowscodecs.lib
 if errorlevel 1 (echo BUILD FAILED & exit /b 1)
 link /nologo /OUT:%NAME%.exe /SUBSYSTEM:WINDOWS /MAP:obj\editor.map obj\editor.obj user32.lib gdi32.lib ole32.lib windowscodecs.lib winmm.lib comdlg32.lib shell32.lib
 if errorlevel 1 (echo BUILD FAILED & exit /b 1)
@@ -39,13 +39,21 @@ for %%k in (tiles fonts audio) do if exist obj\only_%%k (
   echo PARTIAL RUN, %%k only
   exit /b 1
 )
+rem obj\soak draws every tileset three times over, to catch crashes that only happen now and then
+if exist obj\soak (
+  del obj\soak
+  for %%n in (1 2 3) do obj\setgen.exe tiles | findstr /i "crash memory tilesets.*s$ errors ERROR:"
+  exit /b 1
+)
 if exist obj\only_editor (
   del obj\only_editor
   echo Skipping the generator
   goto editor
 )
-for %%c in (arcade nes snes n64 wii ps1 ps2 ps3 psx gameboy ds dreamcast atari2600 mastersystem genesis gba virtualboy saturn gamecube xbox ps4 xboxone switch ps5 xboxseries switch2) do if exist %%c rmdir /s /q %%c
-obj\setgen.exe || (echo BUILD FAILED: the generator reported errors & exit /b 1)
+for %%c in (arcade nes snes n64 wii ps1 ps2 ps3 psx gameboy ds dreamcast atari2600 mastersystem genesis gba virtualboy saturn gamecube xbox ps4 xboxone switch ps5 xboxseries switch2 pc_cga pc_ega pc_vga pc_dos3d pc_win98 pc_gaming) do if exist %%c rmdir /s /q %%c
+obj\setgen.exe
+set "GE=%errorlevel%"
+if not "%GE%"=="0" (echo BUILD FAILED: the generator reported errors, code %GE% & exit /b 1)
 :editor
 echo Testing the editor
 rem nine test processes run side by side, each needs at most about half a minute

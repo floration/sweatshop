@@ -468,9 +468,29 @@ static C3 smoothRamp(C3 b, float t, float con, bool shift) {
 }
 static float quantT(float t, int n, float dith, int x, int y) { return sat(floorf(sat(t) * n * .9999f + bayer(x, y) * dith + (dith ? 0 : 0)) / (n - 1)); }
 
+// The 16 colors of the first PC color cards: blue, green, red and a brightness bit, with brown where dark yellow would be
+static const u32 PC16[16] = { 0x000000,0x0000AA,0x00AA00,0x00AAAA,0xAA0000,0xAA00AA,0xAA5500,0xAAAAAA,0x555555,0x5555FF,0x55FF55,0x55FFFF,0xFF5555,0xFF55FF,0xFFFF55,0xFFFFFF };
+static float pcDist(C3 c, u32 q) { C3 p = unpack(q); float dr = p.r - c.r, dg = p.g - c.g, db = p.b - c.b; return dr * dr * .9f + dg * dg * 1.4f + db * db * .7f; }
+static int pcNearest(C3 c) { int b = 0; for (int i = 1; i < 16; i++) if (pcDist(c, PC16[i]) < pcDist(c, PC16[b])) b = i; return b; }
+// CGA shows one free background color and one of six fixed trios. The theme's sky picks the first, its other colors vote for the trio
+struct CgaSet { u32 c[4]; }; static const u8 CGATRIO[6][3] = { { 2,4,6 },{ 10,12,14 },{ 3,5,7 },{ 11,13,15 },{ 3,4,7 },{ 11,12,15 } };
+static CgaSet cgaSet(const Theme& th) {
+    static thread_local C3 key[6]; static thread_local CgaSet last; static thread_local bool have = false; if (have && !memcmp(key, th.col, sizeof(key))) return last;
+    auto& trio = CGATRIO; int best = 0; float bd = 1e9f;
+    for (int s = 0; s < 6; s++) { float d = 0; for (int i = 0; i < 5; i++) { float m = 9; for (int k : trio[s]) m = std::min(m, pcDist(th.col[i], PC16[k])); d += m; } if (d < bd) { bd = d; best = s; } }
+    last.c[0] = PC16[pcNearest(th.col[5])]; for (int i = 0; i < 3; i++) last.c[i + 1] = PC16[trio[best][i]]; memcpy(key, th.col, sizeof(key)); have = true; return last;
+}
+
 static u32 color2D(const Theme& th, int r, float t, int x, int y) {
-    C3 b = r == 50 ? hexc(0xe8e4e0) : rampBase(th, r);
+    C3 b = r == 50 ? hexc(0xe8e4e0) : rampBase(th, r); float chk = (x + y) & 1 ? .5f : -.5f;
     switch (th.con) {
+    case PCC: {
+        CgaSet s = cgaSet(th); if (r == R_SKY) return 0xFF000000 | s.c[0]; int dk = 0, lt = 0, m = 1; for (int i = 1; i < 4; i++) { if (luma(unpack(s.c[i])) < luma(unpack(s.c[dk]))) dk = i; if (luma(unpack(s.c[i])) > luma(unpack(s.c[lt]))) lt = i; if (pcDist(b, s.c[i]) < pcDist(b, s.c[m])) m = i; }
+        if (r == R_LINE) return 0xFF000000 | s.c[dk]; float v = t + chk * .15f, lo = m == lt ? .42f : .34f; return 0xFF000000 | s.c[v < lo ? dk : v < .72f ? m : lt]; }
+    case PCE: {
+        if (r == R_LINE) return 0xFF000000; int m = pcNearest(b); if (!m && r != R_SKY) m = 8; int dk = m == 8 || m == 0 ? 0 : m == 7 || m == 15 ? 8 : m > 8 ? m - 8 : 0, lt = m == 0 ? 0 : m == 8 ? 7 : m > 7 ? 15 : m + 8; if (m == 15) m = 7;
+        float v = t + (luma(b) - luma(unpack(PC16[m]))) * .5f + (r == R_SKY ? bayer(x, y) * .3f : chk * .15f); return 0xFF000000 | PC16[v < .34f ? dk : v < .7f ? m : lt]; }
+    case PCV: return levels(r == R_LINE ? mix3(b, hexc(0x140e12), .9f) : smoothRamp(b, quantT(t + (r == R_SKY ? 0 : (rnd(x, y, r) - .5f) * .07f), 12, .8f, x, y), 1.1f, true), 63);
     case A26: if (r == R_LINE) return 0xFF000000; return 0xFF000000 | tiaSnap(smoothRamp(b, r == R_SKY ? quantT(t, 8, 0, x, y) : t < .36f ? .3f : t < .74f ? .52f : .8f, 1, false));
     case SMS: if (r == R_LINE) return 0xFF000000; return levels(satur(smoothRamp(b, quantT(t, 5, 0, x, y), 1.15f, false), 1.2f), 3);
     case GEN: return levels(r == R_LINE ? hexc(0x181020) : satur(smoothRamp(b, quantT(t, 6, .6f, x, y), 1.15f, true), 1.15f), 7);
@@ -528,7 +548,7 @@ static Img tileset2D(const Theme& th) {
         std::map<u32, int> n; for (int x = tx; x < tx + 16; x++) { u32 c = im.get(x, y); if (c >> 24 && c != 0xFF000000) n[c]++; } u32 top = 0; int most = 0; for (auto& k : n) if (k.second > most) { most = k.second; top = k.first; }
         for (int x = tx; x < tx + 16; x++) { u32& c = im.at(x, y); if (c >> 24 && c != 0xFF000000 && c != top) c = luma(unpack(c)) < luma(unpack(top)) * .62f ? 0xFF000000 : top; }
     }
-    int lim = th.con == NES || mono4(th.con) ? 4 : th.con == A26 ? 32 : 15;
+    int lim = th.con == NES || th.con == PCC || mono4(th.con) ? 4 : th.con == PCE ? 16 : th.con == PCV ? 256 : th.con == A26 ? 32 : 15;
     for (int y = 0; y < 192; y += 16) for (int x = 0; x < 256; x += 16) limitTile(im, x, y, lim);
     return im;
 }
@@ -556,12 +576,12 @@ static const char* LEVEL[18] = {
 static string defaultLevel() { string s; for (auto r : LEVEL) s += r; return s; }
 // lv: 20 x 18 letters. full: the whole level instead of one screen of the console
 static Img scene2D(const Theme& th, const Img& sheet, const string& lv = defaultLevel(), bool full = false) {
-    int W, H, y0; if (full) { W = 20; H = 18; y0 = 0; } else switch (th.con) { case ARCADE: W = 14; H = 18; y0 = 0; break; case GB: W = 10; H = 9; y0 = 9; break; case NES: W = 16; H = 15; y0 = 3; break; case SNES: W = 16; H = 14; y0 = 4; break; case A26: W = 10; H = 12; y0 = 6; break; case GEN: case VB: W = 20; H = 14; y0 = 4; break; case GBA: W = 15; H = 10; y0 = 8; break; default: W = 16; H = 12; y0 = 6; }
+    int W, H, y0; if (full) { W = 20; H = 18; y0 = 0; } else switch (th.con) { case ARCADE: W = 14; H = 18; y0 = 0; break; case GB: W = 10; H = 9; y0 = 9; break; case NES: W = 16; H = 15; y0 = 3; break; case SNES: W = 16; H = 14; y0 = 4; break; case A26: W = 10; H = 12; y0 = 6; break; case GEN: case VB: W = 20; H = 14; y0 = 4; break; case GBA: W = 15; H = 10; y0 = 8; break; case PCC: case PCE: case PCV: W = 20; H = 12; y0 = 6; break; default: W = 16; H = 12; y0 = 6; }
     Img im(W * 16, H * 16);
     for (int y = 0; y < im.h; y++) for (int x = 0; x < im.w; x++) {
-        float t = .5f; if (th.con == SNES || th.con == GEN) t = .3f + .45f * y / im.h; if (th.con == DS || th.con == ARCADE || th.con == GBA || th.con == SMS) t = .42f + .35f * floorf(y / 24.f) * 24 / im.h; if (th.con == A26) t = .3f + .5f * floorf(y / 16.f) * 16 / im.h;
+        float t = .5f; if (th.con == SNES || th.con == GEN || th.con == PCE || th.con == PCV) t = .3f + .45f * y / im.h; if (th.con == DS || th.con == ARCADE || th.con == GBA || th.con == SMS) t = .42f + .35f * floorf(y / 24.f) * 24 / im.h; if (th.con == A26) t = .3f + .5f * floorf(y / 16.f) * 16 / im.h;
         if (mono4(th.con)) im.at(x, y) = 0xFF000000 | shades(th.con)[th.night ? 0 : 3]; else if (th.con == NES) im.at(x, y) = 0xFF000000 | NESPAL[nesNearest(th.col[5])]; else im.at(x, y) = color2D(th, R_SKY, t, x, y);
-        if (th.night && rnd(th.con == A26 ? x / 2 : x, y, 77) > .9965f) im.at(x, y) = mono4(th.con) ? 0xFF000000 | shades(th.con)[2] : th.con == A26 ? 0xFF000000 | tiaPal()[6] : th.con == SMS || th.con == GEN ? levels(hexc(0xd8d8f8), th.con == SMS ? 3.f : 7.f) : pack(hexc(0xd8d8f8));
+        if (th.night && rnd(th.con == A26 ? x / 2 : x, y, 77) > .9965f) im.at(x, y) = th.con >= PCC && th.con <= PCV ? color2D(th, 50, .8f, x, y) : mono4(th.con) ? 0xFF000000 | shades(th.con)[2] : th.con == A26 ? 0xFF000000 | tiaPal()[6] : th.con == SMS || th.con == GEN ? levels(hexc(0xd8d8f8), th.con == SMS ? 3.f : 7.f) : pack(hexc(0xd8d8f8));
     }
     auto cell = [&](int x, int y) { if (x < 0) x = 0; if (x > 19) x = 19; if (y > 17) return 'A'; if (y < 0) return '.'; return lv[y * 20 + x]; };
     auto put = [&](int col, int row, int x, int y, int w = 1, int h = 1) { Img t(w * 16, h * 16); for (int j = 0; j < t.h; j++) for (int i = 0; i < t.w; i++) t.at(i, j) = sheet.get(col * 16 + i, row * 16 + j); blit(im, t, x * 16, (y - y0) * 16); };
@@ -605,6 +625,9 @@ static TexStyle texStyle(int c) {
     case PS5: return { 256, 0, .50f, .20f, .9f, .08f, 0, false };
     case XSX: return { 256, 0, .50f, .34f, 1.1f, .10f, 0, false };
     case SW2: return { 256, 0, .10f, .03f, .95f, .08f, 0, true };
+    case PCD: return { 64, 256, .45f, .35f, 1.05f, .16f, 0, false };
+    case PCW: return { 128, 0, .45f, .36f, 1.05f, .20f, 0, false };
+    case PCU: return { 256, 0, .50f, .24f, .95f, .08f, 0, false };
     case WII: return { 128, 0, .05f, .0f, .62f, .16f, 0, false };
     default: return { 256, 0, .50f, .50f, .9f, .22f, 0, false };
     }
@@ -678,6 +701,14 @@ static void reduceColors(Img& im, int x0, int y0, int R, int K, float dith, int 
     for (size_t i = 0; i < px.size(); i++) { int x = pos[i] % R, y = pos[i] / R; float d = bayer(x, y) * dith; im.at(x0 + x, y0 + y) = pack(p[near({ px[i].r + d, px[i].g + d, px[i].b + d })]); }
 }
 
+// The 256 colors a DOS game loads for a level: 20 steps, black to pale, of each of the theme's 11 materials, and 36 grays.
+// Distance darkens a color by walking down its row, so textures and rooms never leave this set.
+struct DosPal {
+    vector<u32> p; vector<int> lut;
+    DosPal(const Theme& th) : lut(32768, -1) { static const int rs[11] = { R_GROUND, R_CAP, R_WALL, R_ACCENT, R_LIQUID, R_SKY, R_WOOD, R_METAL, R_GOLD, R_LEAF, 50 }; for (int r : rs) { C3 b = r == 50 ? hexc(0xe4e0d8) : rampBase(th, r); for (int i = 0; i < 20; i++) { float k = i / 19.f; p.push_back(levels(k < .62f ? b * (k / .62f) : mix3(b, C3{ 1,1,.92f }, (k - .62f) / .38f * .62f), 63)); } } for (int i = 0; i < 36; i++) { float k = i / 35.f; p.push_back(levels({ k,k,k }, 63)); } }
+    u32 get(C3 c) { auto k5 = [](float f) { return (int)(sat(f) * 31 + .5f); }; int k = k5(c.r) << 10 | k5(c.g) << 5 | k5(c.b); if (lut[k] < 0) { C3 t{ (k >> 10) / 31.f, ((k >> 5) & 31) / 31.f, (k & 31) / 31.f }; float bd = 1e9f; for (int i = 0; i < (int)p.size(); i++) { float d = pcDist(t, p[i]); if (d < bd) { bd = d; lut[k] = i; } } } return p[lut[k]]; }
+};
+
 static TexSet tileset3D(const Theme& th) {
     TexStyle st = texStyle(th.con); int R = st.size; TexSet s; s.size = R; bool ps3 = hasMaps(th.con);
     s.albedo = Img(R * 8, R * 4); s.em.assign((size_t)R * 8 * R * 4, 0); if (ps3) { s.normal = Img(R * 8, R * 4); s.gloss = Img(R * 8, R * 4); }
@@ -723,6 +754,7 @@ static TexSet tileset3D(const Theme& th) {
         }
         if (st.colors == 16) reduceColors(s.albedo, ox, oy, R, 16, th.con == PSX ? .05f : .075f, 5);
     });
+    if (th.con == PCD) { DosPal d(th); for (u32& c : s.albedo.p) if (c >> 24) c = d.get(unpack(c)); }
     return s;
 }
 
@@ -733,8 +765,8 @@ struct Surf { C3 c, base; V3 p, n; float em, gl, metal; };
 static float dot3(V3 a, V3 b) { return a.x * b.x + a.y * b.y + a.z * b.z; }
 struct RoomCam { float x = .35f, y = 1.65f, z = .1f, yaw = -.05f, pitch = -.07f; };
 static Img scene3D(const Theme& th, const TexSet& s, const RoomCam& cam = RoomCam(), int div = 1) {
-    int W = 320, H = 240; if (th.con == PS2) { W = 512; H = 448; } if (th.con == DC || th.con == WII || th.con == GCN || th.con == XBX) { W = 640; H = 480; } if (wide(th.con)) { W = 1280; H = 720; } W /= div; H /= div;
-    Img im(W, H); vector<C3> hdr((size_t)W * H); int R = s.size, SW = R * 8; bool nearest = clut16(th.con), lofi = nearest || th.con == N64;
+    int W = 320, H = 240; if (th.con == PS2) { W = 512; H = 448; } if (th.con == DC || th.con == WII || th.con == GCN || th.con == XBX || th.con == PCW) { W = 640; H = 480; } if (wide(th.con)) { W = 1280; H = 720; } W /= div; H /= div;
+    Img im(W, H); vector<C3> hdr((size_t)W * H); int R = s.size, SW = R * 8; bool nearest = crisp(th.con), lofi = clut16(th.con) || th.con == N64;
     struct Box { V3 a, b; int side, top; bool cut; };
     vector<Box> bx = {
         { { -1.6f,0,5.2f },{ -.6f,1,6.2f },18,18,false }, { { -1.4f,1,5.4f },{ -.7f,1.7f,6.1f },18,18,false }, { { -2.55f,0,3.7f },{ -1.65f,.9f,4.6f },18,18,false },
@@ -752,9 +784,9 @@ static Img scene3D(const Theme& th, const TexSet& s, const RoomCam& cam = RoomCa
         if (th.con == N64) { if (fx + fy < 1) return a.first + (b.first + a.first * -1) * fx + (c.first + a.first * -1) * fy; return d.first + (c.first + d.first * -1) * (1 - fx) + (b.first + d.first * -1) * (1 - fy); }
         return mix3(mix3(a.first, b.first, fx), mix3(c.first, d.first, fx), fy);
     };
-    C3 acc = th.col[3], sky = th.col[5]; float dark = th.con == PSX ? .95f : th.con == PS3 ? .8f : th.con == XBX ? .7f : th.con == PS4 ? .62f : th.con == XB1 ? .72f : th.con == PS5 ? .66f : th.con == XSX ? .42f : th.con == SW2 ? .95f : th.con == NSW ? 1.15f : 1.f; C3 amb = mix3(C3{ .42f,.42f,.46f }, sky, .3f) * (th.con == WII ? 1.2f : th.con == N64 || th.con == DC || th.con == SAT || th.con == GCN ? 1.25f : dark);
-    vector<V3> lamps = { { .5f, 3.7f, 4.5f }, { .5f, 3.7f, 8.5f }, { .5f, 3.7f, 1.5f } }; C3 lc = mix3(C3{ 1,.95f,.85f }, acc, .28f) * (th.con == PSX ? 1.5f : th.con == WII ? .6f : 1.1f);
-    float fogD = th.con == PSX ? .085f : th.con == N64 ? .045f : th.con == PS1 ? .05f : th.con == PS3 ? .045f : th.con == PS2 ? .04f : th.con == SAT ? .035f : th.con == XBX ? .03f : .015f; C3 fog = th.con == PSX ? mix3(sky, C3{ .1f,.1f,.09f }, .3f) : mix3(sky, amb, .3f) * .8f;
+    C3 acc = th.col[3], sky = th.col[5]; float dark = th.con == PSX ? .95f : th.con == PS3 ? .8f : th.con == XBX ? .7f : th.con == PS4 ? .62f : th.con == XB1 ? .72f : th.con == PS5 ? .66f : th.con == XSX ? .42f : th.con == SW2 ? .95f : th.con == NSW ? 1.15f : th.con == PCW ? .5f : th.con == PCU ? .6f : 1.f; C3 amb = mix3(C3{ .42f,.42f,.46f }, sky, .3f) * (th.con == WII ? 1.2f : th.con == N64 || th.con == DC || th.con == SAT || th.con == GCN ? 1.25f : dark);
+    vector<V3> lamps = { { .5f, 3.7f, 4.5f }, { .5f, 3.7f, 8.5f }, { .5f, 3.7f, 1.5f } }; C3 lc = mix3(C3{ 1,.95f,.85f }, acc, th.con == PCW ? .5f : .28f) * (th.con == PSX ? 1.5f : th.con == PCW ? 1.9f : th.con == WII ? .6f : 1.1f);
+    float fogD = th.con == PCD ? 0.f : th.con == PCW ? .03f : th.con == PSX ? .085f : th.con == N64 ? .045f : th.con == PS1 ? .05f : th.con == PS3 ? .045f : th.con == PS2 ? .04f : th.con == SAT ? .035f : th.con == XBX ? .03f : .015f; C3 fog = th.con == PSX ? mix3(sky, C3{ .1f,.1f,.09f }, .3f) : mix3(sky, amb, .3f) * .8f;
     bool mod = modern(th.con), pb = pbr(th.con), rt = raytraced(th.con);
     auto trace = [&](V3 eye, V3 d) {
         float best = 1e9f, u = 0, v = 0; int id = 0; V3 n{ 0,1,0 }, tu{ 1,0,0 }, tv{ 0,0,1 };
@@ -781,10 +813,25 @@ static Img scene3D(const Theme& th, const TexSet& s, const RoomCam& cam = RoomCa
         for (auto& b : bx) { if (b.cut) continue; float t0 = 0, t1 = 1, lo[3] = { b.a.x,b.a.y,b.a.z }, hi[3] = { b.b.x,b.b.y,b.b.z }; for (int k = 0; k < 3; k++) { float i = 1 / (fabsf(e[k]) < 1e-6f ? 1e-6f : e[k]), a = (lo[k] - o[k]) * i, c = (hi[k] - o[k]) * i; if (a > c) std::swap(a, c); t0 = std::max(t0, a); t1 = std::min(t1, c); } if (t0 < t1) return true; }
         return false;
     };
+    // Windows 98 light maps: shadows worked out on a quarter-meter grid laid over each surface, then smoothed between its points
+    auto mapped = [&](V3 p, V3 n, V3 l) {
+        const float g = .25f; bool nx = fabsf(n.x) > .5f, ny = fabsf(n.y) > .5f; float a = (nx ? p.z : p.x) / g, b = (ny ? p.z : p.y) / g, a0 = floorf(a), b0 = floorf(b), v = 0; l.y = 3.55f;
+        for (int k = 0; k < 4; k++) { float A = a0 + (k & 1), B = b0 + (k >> 1), w = (1 - fabsf(a - A)) * (1 - fabsf(b - B)); V3 q = nx ? V3{ p.x, B * g, A * g } : ny ? V3{ A * g, p.y, B * g } : V3{ A * g, B * g, p.z }; q = { q.x + n.x * .03f, q.y + n.y * .03f, q.z + n.z * .03f }; if (!blocked(q, l)) v += w; }
+        return v;
+    };
+    // Gaming PC: light that has bounced, stored for six directions at points a meter apart through the room
+    const int GX = 7, GY = 5, GZ = 13; vector<C3> probe; auto bounced = [&](V3 p, V3 n) {
+        float x = clampf(p.x + 3, 0, 5.999f), y = clampf(p.y, 0, 3.999f), z = clampf(p.z, 0, 11.999f); int X = (int)x, Y = (int)y, Z = (int)z; x -= X; y -= Y; z -= Z; C3 r{ 0,0,0 }; float nn[3] = { n.x,n.y,n.z };
+        for (int k = 0; k < 8; k++) { float w = (k & 1 ? x : 1 - x) * (k & 2 ? y : 1 - y) * (k & 4 ? z : 1 - z); const C3* q = &probe[(size_t)(((Z + (k >> 2)) * GY + Y + ((k >> 1) & 1)) * GX + X + (k & 1)) * 6]; for (int j = 0; j < 3; j++) r = r + q[j * 2 + (nn[j] < 0)] * (w * nn[j] * nn[j]); } return r;
+    };
     auto shade = [&](V3 eye, V3 d, const RayHit& rh, int sx, int sy) {
         float best = rh.t, u = rh.u, v = rh.v; int id = rh.id; V3 n = rh.n, tu = rh.tu, tv = rh.tv;
         V3 p{ eye.x + d.x * best, eye.y + d.y * best, eye.z + d.z * best }; float al; C3 c = sample(s.albedo, id, u, v, al); float spec = 0;
         auto tp = texel(id, (int)(fract(u) * R), (int)(fract(v) * R)); float em = s.em[(size_t)tp.second * SW + tp.first];
+        if (th.con == PCD) {                                       // no lamps: each strip of floor has one brightness, and everything fades with distance in 16 steps
+            float l = 1.15f; if (em < .5f) { float cz = floorf(p.z) + .5f, near1 = 9; for (auto& q : lamps) near1 = std::min(near1, fabsf(cz - q.z)); l = near1 < .9f ? 1.12f : near1 < 1.6f ? .88f : .7f; if (fabsf(n.x) > .5f) l -= .09f; if (n.y < -.5f) l *= .85f; l = floorf(clampf(l - best * .05f, .06f, 1.15f) * 16 + .5f) / 16; }
+            c = c * l; return Surf{ c, c, p, n, em, 0, 0 };
+        }
         if (hasMaps(th.con)) { float q; C3 nm = sample(s.normal, id, u, v, q); float a = nm.r * 2 - 1, b = -(nm.g * 2 - 1); V3 m{ n.x + tu.x * a + tv.x * b, n.y + tu.y * a + tv.y * b, n.z + tu.z * a + tv.z * b }; float l = 1 / sqrtf(m.x * m.x + m.y * m.y + m.z * m.z); n = { m.x * l, m.y * l, m.z * l }; }
         V3 lp = p; if (lofi) { float g = .5f; lp = { roundf(p.x / g) * g * .5f + p.x * .5f, roundf(p.y / g) * g * .5f + p.y * .5f, p.z }; }
         float gl = .15f, metal = 0, open = 1; if (hasMaps(th.con)) { float q; C3 o = sample(s.gloss, id, u, v, q); gl = o.r; if (pb) { open = o.r; gl = 1 - o.g; metal = o.b; } }
@@ -793,18 +840,25 @@ static Img scene3D(const Theme& th, const TexSet& s, const RoomCam& cam = RoomCa
             n = { n.x * (1 - w * .93f), mixf(n.y, 1, w), n.z * (1 - w * .93f) }; float l = 1 / sqrtf(dot3(n, n)); n = { n.x * l, n.y * l, n.z * l };
         }
         C3 base = c;
-        C3 L = amb * (.72f + .28f * n.y); int li = 0; for (auto& l : lamps) { V3 q{ l.x - lp.x, l.y - lp.y, l.z - lp.z }; li++;
+        C3 L = th.con == PCU ? amb * .10f + (probe.empty() ? C3{ 0,0,0 } : bounced(p, n) * 1.1f) : amb * (.72f + .28f * n.y); int li = 0; for (auto& l : lamps) { V3 q{ l.x - lp.x, l.y - lp.y, l.z - lp.z }; li++;
             if (mod) {
                 float r2 = dot3(q, q), r = sqrtf(r2), k = std::max(0.f, dot3(q, n) / r * .92f + .08f) * 3.f / (1 + r2 * .5f); if (k < .004f) continue; V3 from{ p.x + rh.n.x * .012f, p.y + rh.n.y * .012f, p.z + rh.n.z * .012f }; float vis = 0; int N = rt ? 3 : 1;
                 for (int i = 0; i < N; i++) { V3 to = l; to.y = 3.55f; if (rt) { float a = (i + rnd(sx, sy, li)) * 6.2832f / N, e = .32f * sqrtf(rnd(sx, sy, li * 5 + i)); to.x += cosf(a) * e; to.z += sinf(a) * e; } if (!blocked(from, to)) vis += 1.f / N; }
                 k *= vis; L = L + lc * k; if (pb) { V3 h{ q.x / r - d.x, q.y / r - d.y, q.z / r - d.z }; float nh = std::max(0.f, dot3(h, n) / sqrtf(dot3(h, h))); spec += vis * powf(nh, 6 + gl * gl * 220) * gl * (.8f + gl * 3) / (1 + r2 * .25f); } continue;
-            } float r2 = q.x * q.x + q.y * q.y + q.z * q.z, r = sqrtf(r2), k = std::max(0.f, (q.x * n.x + q.y * n.y + q.z * n.z) / r * .85f + .15f) * 2.6f / (1 + r2 * .55f); L = L + lc * k; if (hasMaps(th.con) || th.con == DC || th.con == WII || th.con == GCN) { V3 h{ q.x / r - d.x, q.y / r - d.y, q.z / r - d.z }; float hl = 1 / sqrtf(h.x * h.x + h.y * h.y + h.z * h.z), nh = std::max(0.f, (h.x * n.x + h.y * n.y + h.z * n.z) * hl); spec += powf(nh, 8 + gl * 60) * gl * 3.2f / (1 + r2 * .3f); } }
+            } float r2 = q.x * q.x + q.y * q.y + q.z * q.z, r = sqrtf(r2), k = std::max(0.f, (q.x * n.x + q.y * n.y + q.z * n.z) / r * .85f + .15f) * 2.6f / (1 + r2 * .55f); if (th.con == PCW) k *= mapped(p, rh.n, l); L = L + lc * k; if (hasMaps(th.con) || th.con == DC || th.con == WII || th.con == GCN) { V3 h{ q.x / r - d.x, q.y / r - d.y, q.z / r - d.z }; float hl = 1 / sqrtf(h.x * h.x + h.y * h.y + h.z * h.z), nh = std::max(0.f, (h.x * n.x + h.y * n.y + h.z * n.z) * hl); spec += powf(nh, 8 + gl * 60) * gl * 3.2f / (1 + r2 * .3f); } }
         float ao = 1; auto occ = [&](float dist) { ao *= .62f + .38f * sat(dist / .7f); }; if (fabsf(n.x) < .5f) occ(3 - fabsf(p.x)); if (fabsf(n.y) < .5f) { occ(p.y); occ(4 - p.y); } if (fabsf(n.z) < .5f) occ(12 - p.z);
         if (fabsf(n.y) > .5f && p.y < .1f) for (auto& b : bx) if (!b.cut && b.a.y < .1f) { float dx = std::max(0.f, std::max(b.a.x - p.x, p.x - b.b.x)), dz = std::max(0.f, std::max(b.a.z - p.z, p.z - b.b.z)); ao *= .5f + .5f * sat(sqrtf(dx * dx + dz * dz) / .35f); }
         if (th.con == NSW) { float l = luma(L), x = l * 2.6f, q = (floorf(x) + sstep(0, .1f, fract(x))) / 2.6f; L = L * (std::min(1.f, q + .12f) / std::max(.01f, l)); ao = .55f + .45f * ao; }      // cel shading: light in steps
         c = c * mix3(L * (ao * open * (1 + .25f * metal)), C3{ 1.25f,1.25f,1.25f }, em) + mix3(C3{ 1,1,1 }, base * 1.6f, metal) * lc * spec;
         return Surf{ c, base, p, n, em, gl, metal };
     };
+    if (th.con == PCU) for (int pass = 0; pass < 2; pass++) {              // two rounds, so light can turn two corners
+        const int N = 64; vector<C3> next((size_t)GX * GY * GZ * 6); pfor(GX * GY * GZ, [&](int i) {
+            V3 o{ clampf(i % GX - 3.f, -2.9f, 2.9f), clampf((float)(i / GX % GY), .1f, 3.9f), clampf((float)(i / GX / GY), .1f, 11.9f) }; float sum[6] = {}; C3* q = &next[(size_t)i * 6];
+            for (int k = 0; k < N; k++) { float y = 1 - (k + .5f) * 2 / N, r = sqrtf(1 - y * y), a = k * 2.399963f + rnd(i, pass, 71) * 6.2832f; float dv[3] = { cosf(a) * r + 1e-5f, y, sinf(a) * r + 1e-5f }; V3 d{ dv[0],dv[1],dv[2] }; C3 c = shade(o, d, trace(o, d), i, k).c; c = { std::min(c.r, 2.5f), std::min(c.g, 2.5f), std::min(c.b, 2.5f) }; for (int j = 0; j < 3; j++) { int f = j * 2 + (dv[j] < 0); float w = fabsf(dv[j]); q[f] = q[f] + c * w; sum[f] += w; } }
+            for (int f = 0; f < 6; f++) if (sum[f] > 0) q[f] = q[f] * (1 / sum[f]); }); probe = next;
+    }
+    bool seen[3] = {}; if (th.con == PCW) for (int i = 0; i < 3; i++) seen[i] = !blocked(eye, { lamps[i].x, 3.55f, lamps[i].z });
     vector<float> ink(th.con == NSW ? hdr.size() : 0); vector<u8> side(ink.size());
     pfor(H, [&](int py) { for (int px = 0; px < W; px++) {
         float sx = ((px + .5f) / W * 2 - 1) * fov * (wide(th.con) ? 1.3333f : 1.f) * 1.0f, sy = (1 - (py + .5f) / H * 2) * fov * .75f;
@@ -822,6 +876,7 @@ static Img scene3D(const Theme& th, const TexSet& s, const RoomCam& cam = RoomCa
         }
         float f = 1 - expf(-best * fogD); f *= 1 - q.em * .6f; c = mix3(c, fog, f);
         if (pb) { float den = th.con == XSX ? .030f : th.con == PS5 ? .022f : th.con == PS4 ? .018f : .008f; for (auto& l : lamps) { V3 a{ l.x - eye.x, l.y - .25f - eye.y, l.z - eye.z }; float m = dot3(a, d), h = sqrtf(std::max(.05f, dot3(a, a) - m * m)); c = c + lc * (den * (atanf((best - m) / h) + atanf(m / h)) / h); } }      // light hanging in the air
+        for (int i = 0; i < 3; i++) if (seen[i]) { V3 a{ lamps[i].x - eye.x, 3.8f - eye.y, lamps[i].z - eye.z }; float m = dot3(a, d); if (m < .3f) continue; float h = sqrtf(std::max(0.f, dot3(a, a) - m * m)) / (.35f + .09f * m), k = std::max(0.f, 1 - h); c = c + mix3(lc, C3{ 1.6f,1.6f,1.6f }, k * k * .6f) * (k * k * .42f); }      // a flare sprite on every lamp in view
         if (ink.size()) { ink[(size_t)py * W + px] = best; side[(size_t)py * W + px] = (u8)(rh.n.x > .5f ? 1 : rh.n.x < -.5f ? 2 : rh.n.y > .5f ? 3 : rh.n.y < -.5f ? 4 : 5); }
         hdr[(size_t)py * W + px] = c;
     } });
@@ -831,8 +886,10 @@ static Img scene3D(const Theme& th, const TexSet& s, const RoomCam& cam = RoomCa
         for (int pass = 0; pass < 2; pass++) { for (int y = 0; y < H; y++) { C3 a{ 0,0,0 }; for (int x = -r; x < W; x++) { if (x + r < W) a = a + b[y * W + x + r]; if (x - r - 1 >= 0) a = a + b[y * W + x - r - 1] * -1; if (x >= 0) t[y * W + x] = a * (1.f / (2 * r + 1)); } } for (int x = 0; x < W; x++) { C3 a{ 0,0,0 }; for (int y = -r; y < H; y++) { if (y + r < H) a = a + t[(y + r) * W + x]; if (y - r - 1 >= 0) a = a + t[(y - r - 1) * W + x] * -1; if (y >= 0) b[y * W + x] = a * (1.f / (2 * r + 1)); } } }
         for (size_t i = 0; i < b.size(); i++) hdr[i] = hdr[i] + b[i] * (th.con == PS3 ? 1.4f : pb ? .65f : .9f);
     }
+    if (th.con == PCD) { DosPal dp(th); for (size_t i = 0; i < hdr.size(); i++) im.p[i] = dp.get(hdr[i]); return im; }
     for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) {
-        C3 c = hdr[(size_t)y * W + x]; auto tm = [&](float v) { return th.con == PS3 ? v * 1.35f / (1 + v * .55f) : v; }; c = { tm(c.r), tm(c.g), tm(c.b) };
+        C3 c = hdr[(size_t)y * W + x]; if (th.con == PCW) { float dd = bayer(x, y); auto q = [&](float v, float n) { return floorf(sat(v + dd / n) * n + .5f) / n; }; c = satur(c, 1.1f); im.at(x, y) = pack({ q(c.r, 31), q(c.g, 63), q(c.b, 31) }); continue; }      // 16-bit color, dithered by the 3D card
+        auto tm = [&](float v) { return th.con == PS3 ? v * 1.35f / (1 + v * .55f) : v; }; c = { tm(c.r), tm(c.g), tm(c.b) };
         if (pb) {                                                // film curve, then each console's favorite color grade
             float gain = th.con == XSX ? 1.55f : 1.45f, k = th.con == XSX ? .55f : th.con == XB1 ? .45f : th.con == SW2 ? .15f : .3f; auto fm = [&](float v) { v = sat(v * gain / (1 + v * .52f)); return mixf(v, v * v * (3 - 2 * v), k); }; c = { fm(c.r), fm(c.g), fm(c.b) };
             float l = luma(c), dx = (x - W / 2.f) / W, dy = (y - H / 2.f) / H, vg = 1 - (dx * dx + dy * dy) * (th.con == SW2 ? .15f : .55f);

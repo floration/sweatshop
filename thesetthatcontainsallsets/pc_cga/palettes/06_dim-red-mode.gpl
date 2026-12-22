@@ -1,0 +1,8 @@
+GIMP Palette
+Name: Dim Red Mode
+Columns: 4
+#
+  0   0   0	000000
+  0 170 170	00aaaa
+170   0   0	aa0000
+170 170 170	aaaaaa

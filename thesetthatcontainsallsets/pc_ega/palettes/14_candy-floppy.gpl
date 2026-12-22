@@ -1,0 +1,20 @@
+GIMP Palette
+Name: Candy Floppy
+Columns: 8
+#
+ 85   0  85	550055
+ 85   0 170	5500aa
+255  85 255	ff55ff
+255 170 255	ffaaff
+170  85   0	aa5500
+255 170  85	ffaa55
+255 255 170	ffffaa
+  0  85 170	0055aa
+ 85 170 255	55aaff
+170 255 255	aaffff
+  0 170  85	00aa55
+ 85 255  85	55ff55
+170 255 170	aaffaa
+170   0  85	aa0055
+255  85  85	ff5555
+255 170 170	ffaaaa

@@ -61,7 +61,7 @@ struct LayerE { string type = "si"; float t0 = 0, dur = .3f, f0 = 440, f1 = 440,
     void set(const string& k, const string& v) { for (size_t i = 0; i < kv.size(); i++) if (kv[i].first == k) { if (v.empty()) kv.erase(kv.begin() + i); else kv[i].second = v; return; } if (v.size()) kv.push_back({ k,v }); } };
 static const Range LR[] = { { "a",0,2 },{ "c",0,4 },{ "d",0,3 },{ "s",0,1 },{ "g",.005f,4 },{ "v",0,12 },{ "vr",0,100 },{ "tm",0,1 },{ "tr",0,120 },{ "lp",0,16000 },{ "lp2",0,16000 },{ "lt",.005f,3 },{ "q",.2f,12 },{ "dr",0,16 },{ "ar",.5f,60 },{ "u",1,8 },{ "dt",0,100 },
     { "p",3,97 },{ "r",.1f,16 },{ "i",0,10 },{ "id",0,2 },{ "fb",0,1 },{ "n",0,3 },{ "w",0,4 },{ "b",0,1 },{ "dm",.03f,3 },{ "rv",0,1 } };
-static vector<string> typesFor(int c) { if (c == A26 || c == SMS) return { "pu","nl","ns" }; if (c == VB) return { "wt","nl","ns" }; return c == NES ? vector<string>{ "pu","tr","nl","ns" } : c == GB ? vector<string>{ "pu","wt","nl","ns" } : TYPES; }
+static vector<string> typesFor(int c) { if (c == PCC) return { "pu","nl" }; if (c == PCE) return { "fm","nl","ns" }; if (c == A26 || c == SMS) return { "pu","nl","ns" }; if (c == VB) return { "wt","nl","ns" }; return c == NES ? vector<string>{ "pu","tr","nl","ns" } : c == GB ? vector<string>{ "pu","wt","nl","ns" } : TYPES; }
 static vector<LayerE> layersOf(const string& body, bool inst) {
     vector<LayerE> r; for (auto& part : split(body, ';')) {
         auto w = words(part); size_t need = inst ? 3 : 5; if (w.size() < need || !hasS(TYPES, w[0]) || r.size() >= 8) continue; LayerE l; l.type = w[0];
@@ -78,7 +78,7 @@ static string layersText(const vector<LayerE>& v, bool inst) {
     string r; for (auto& l : v) { if (r.size()) r += ';'; r += l.type + " "; if (inst) r += numS(l.f0) + " " + numS(l.amp); else r += numS(l.t0) + " " + numS(l.dur) + " " + numS(l.f0) + ">" + numS(l.f1) + " " + numS(l.amp); for (auto& p : l.kv) r += " " + p.first + "=" + p.second; } return r;
 }
 static string cleanSound(const string& rec, int c, bool inst) {
-    size_t b = rec.find('|'); string n = cleanName(rec.substr(0, b)); auto l = layersOf(b == string::npos ? "" : rec.substr(b + 1), inst); auto ty = typesFor(c); for (auto& x : l) if (!hasS(ty, x.type)) x.type = x.type == "nz" ? "nl" : ty[0]; if (c == A26 || c == SMS) for (auto& x : l) if (x.get("p").size()) x.set("p", "50");      // square waves only
+    size_t b = rec.find('|'); string n = cleanName(rec.substr(0, b)); auto l = layersOf(b == string::npos ? "" : rec.substr(b + 1), inst); auto ty = typesFor(c); for (auto& x : l) if (!hasS(ty, x.type)) x.type = x.type == "nz" ? "nl" : ty[0]; if (c == A26 || c == SMS || c == PCC) for (auto& x : l) if (x.get("p").size()) x.set("p", "50");      // square waves only
     if (l.empty()) { LayerE d; d.type = ty[0]; if (inst) d.f0 = d.f1 = 1; l.push_back(d); } return n + "|" + layersText(l, inst);
 }
 static bool noteOk(const string& s) { if (s == "." || s == "-") return true; if (s.size() < 2 || s.size() > 3 || s[0] < 'a' || s[0] > 'g') return false; if (s.size() == 3 && s[1] != '#' && s[1] != 'b') return false; return s.back() >= '2' && s.back() <= '7'; }

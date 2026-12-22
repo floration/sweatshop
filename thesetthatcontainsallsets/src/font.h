@@ -290,15 +290,16 @@ static vector<u8> makeTTF(const string& family, const vector<vector<Loop>>& gl, 
 }
 
 struct FontOut { string name; int nativePx = 0; vector<u8> ttf; Img sheet; string fnt; int cw = 0, chh = 0, lineH = 0; vector<int> xoff, padv; };
-static int fontPx(const FontSpec& f) { return f.pixel ? (int)(f.h + f.d + 1) : f.con == N64 ? 24 : clut16(f.con) ? 20 : f.con == PS2 || f.con == DC || f.con == GCN || f.con == XBX ? 32 : 44; }
+static int fontPx(const FontSpec& f) { return f.pixel ? (int)(f.h + f.d + 1) : f.con == N64 ? 24 : crisp(f.con) ? 20 : f.con == PCW || f.con == PS2 || f.con == DC || f.con == GCN || f.con == XBX ? 32 : 44; }
 static FontOut makeFont(const FontSpec& f, const string& family, bool wantSheet) {
     const int con = f.con, idx = f.idx; vector<vector<Loop>> gl; vector<int> adv; FontOut out; out.name = f.name; vector<u8> ttf; Img sheet; string fnt; char line[256]; float tnsl = f.sl;
     auto colour = [&](float v, bool line2, int x, int y) -> u32 {                 // v 0 top .. 1 bottom
         if (mono4(con)) { u32 a = shades(con)[3 - 0 - (3 - (line2 ? f.rawo & 3 : v < .5f ? f.raw1 & 3 : f.raw2 & 3))]; (void)x; (void)y; return 0xFF000000 | a; }
         C3 c = line2 ? f.co : mix3(f.c1, f.c2, v); if (!line2 && (f.fx == "gloss" || con == DC || con == PS1)) { if (v > .42f && v < .5f) c = mix3(c, { 1,1,1 }, .35f); else if (v >= .5f && v < .6f) c = c * .85f; }
         if (con == NES) return 0xFF000000 | NESPAL[nesNearest(line2 ? f.co : v < .5f ? f.c1 : f.c2)];
+        if (con == PCC || con == PCE) return 0xFF000000 | PC16[pcNearest(line2 ? f.co : v < .5f ? f.c1 : f.c2)];
         if (con == A26) return 0xFF000000 | (luma(c) < .06f ? 0 : tiaSnap(c));
-        float q = con == ARCADE ? 15.f : con == SMS ? 3.f : con == GEN ? 7.f : con == PS3 || con == WII || con == PS2 || con == DC || con == GCN || con == XBX || modern(con) ? 255.f : 31.f; float d = clut16(con) || con == N64 ? bayer(x, y) / 31 : 0; auto r = [&](float s) { return floorf(sat(s + d) * q + .5f) / q; }; return pack({ r(c.r), r(c.g), r(c.b) }); };
+        float q = con == ARCADE ? 15.f : con == SMS ? 3.f : con == GEN ? 7.f : con == PCV || con == PCD ? 63.f : con == PCW || con == PS3 || con == WII || con == PS2 || con == DC || con == GCN || con == XBX || modern(con) ? 255.f : 31.f; float d = clut16(con) || con == N64 ? bayer(x, y) / 31 : 0; auto r = [&](float s) { return floorf(sat(s + d) * q + .5f) / q; }; return pack({ r(c.r), r(c.g), r(c.b) }); };
     if (f.pixel) {
         int U = 100, px = (int)(f.h + f.d + 1); int cw = 0, chh = (int)(f.h + f.d) + PAD * 2; vector<Bits> gs; for (int c = 32; c < 127; c++) { gs.push_back(pixelGlyph(f, (char)c)); cw = std::max(cw, gs.back().w); } cw = (cw + 3) & ~3; chh = (chh + 1) & ~1;
         { Loop a = { {0,0},{0,(int)f.h * U},{(int)f.w * U,(int)f.h * U},{(int)f.w * U,0} }, b = { {U,U},{(int)f.w * U - U,U},{(int)f.w * U - U,(int)f.h * U - U},{U,(int)f.h * U - U} }; gl.push_back({ a,b }); adv.push_back(((int)f.w + 1) * U); }
@@ -316,7 +317,7 @@ static FontOut makeFont(const FontSpec& f, const string& family, bool wantSheet)
         gl.resize(96); adv.resize(96); vector<string> lines(95); out.xoff.assign(95, -pad); out.padv.resize(95);
         pfor(95, [&](int i) {
             const Glyph& g = gs[i]; if (!g.seg.empty()) gl[i + 1] = traceField(g, tnsl); for (auto& l : gl[i + 1]) for (auto& p : l) p.first += (int)((g.adv - g.W) / 2); adv[i + 1] = (int)g.adv;
-            int X = (i % 16) * cw, Y = (i / 16) * chh, by = pad + (int)(790 * sc); bool aa = !clut16(con); float ow = (con == WII ? 0.f : 1.3f) / sc * (size > 30 ? 1.2f : 1.f);
+            int X = (i % 16) * cw, Y = (i / 16) * chh, by = pad + (int)(790 * sc); bool aa = !crisp(con); float ow = (con == WII ? 0.f : 1.3f) / sc * (size > 30 ? 1.2f : 1.f);
             if (wantSheet && !g.seg.empty()) for (int y = 0; y < chh; y++) for (int x = 0; x < cw; x++) { float a = 0, b = 0; int N = 3; for (int j = 0; j < N; j++) for (int k = 0; k < N; k++) { float gy = (by - y - (j + .5f) / N) / sc, gx = (x - pad - 1 + (k + .5f) / N) / sc - gy * tnsl; float v = g.eval(gx, gy); a += v < 0; if (ow > 0) b += (f.fx.empty() ? v : g.base(gx, gy)) < ow; } a /= N * N; b /= N * N; b = std::max(a, b); if (!aa) { a = a > .45f; b = b > .45f; } if (b <= 0) continue; float v = sat(1 - (by - y) / (700 * sc)); C3 c = unpack(colour(v, false, x, y)), o = unpack(colour(v, true, x, y)); C3 m = ow > 0 ? mix3(o, c, a) : c; if (con == N64) b = floorf(b * 15 + .5f) / 15; sheet.at(X + x, Y + y) = pack(m, ow > 0 ? b : a); }
             char ln[256]; out.padv[i] = (int)lroundf(g.adv * sc); snprintf(ln, 256, "char id=%d x=%d y=%d width=%d height=%d xoffset=%d yoffset=%d xadvance=%d page=0 chnl=15\n", i + 32, X, Y, cw, chh, -pad, 0, out.padv[i]); lines[i] = ln;
         });

@@ -1,0 +1,8 @@
+GIMP Palette
+Name: Gray Lobby
+Columns: 4
+#
+ 85  85  85	555555
+ 85 255 255	55ffff
+255  85 255	ff55ff
+255 255 255	ffffff

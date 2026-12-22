@@ -1,0 +1,8 @@
+GIMP Palette
+Name: Cold Warning
+Columns: 4
+#
+  0   0 170	0000aa
+ 85 255 255	55ffff
+255  85  85	ff5555
+255 255 255	ffffff

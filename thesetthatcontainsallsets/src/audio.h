@@ -5,9 +5,9 @@
 typedef vector<float> Snd;
 static const float TAU = 6.2831853f;
 
-static int conRate(int c) { static const int r[NCON] = { 32000, 44100, 32000, 22050, 48000, 22050, 48000, 48000, 11025, 44100, 32000, 44100, 44100, 44100, 44100, 22050, 44100, 44100, 32000, 48000, 48000, 48000, 48000, 48000, 48000, 48000 }; return r[c]; }
-static bool conStereo(int c) { return c == WII || c == PS2 || c == PS3 || c == DC || c == GCN || c == XBX || modern(c); }
-static bool conChip(int c) { return c == NES || c == GB || c == A26 || c == SMS || c == VB; }
+static int conRate(int c) { static const int r[NCON] = { 32000, 44100, 32000, 22050, 48000, 22050, 48000, 48000, 11025, 44100, 32000, 44100, 44100, 44100, 44100, 22050, 44100, 44100, 32000, 48000, 48000, 48000, 48000, 48000, 48000, 48000, 44100, 44100, 22050, 22050, 44100, 48000 }; return r[c]; }
+static bool conStereo(int c) { return c == WII || c == PS2 || c == PS3 || c == DC || c == GCN || c == XBX || c == PCW || modern(c); }
+static bool conChip(int c) { return c == NES || c == GB || c == A26 || c == SMS || c == VB || c == PCC; }
 // The Atari can only divide its clock by whole numbers, so most notes come out a little sharp or flat. That is the charm of it.
 static float tiaPitch(float f) { float best = 0, bd = 99; for (float base : { 15720.f, 5240.f, 1014.2f }) for (int d = 1; d <= 32; d++) { float q = fabsf(log2f(base / d / std::max(1.f, f))); if (q < bd) { bd = q; best = base / d; } } return best; }
 
@@ -27,7 +27,7 @@ static void addLayer(Snd& out, const Layer& L, int con, float sr, bool inst, flo
     const KV& k = L.k; const string& T = L.type; float dur = inst ? hold + rel : L.dur; int s0 = inst ? 0 : (int)(L.t0 * sr), n = (int)(dur * sr); if ((int)out.size() < s0 + n) out.resize(s0 + n, 0.f);
     float f0 = inst ? L.f0 * note : L.f0, f1 = inst ? L.f1 * note : L.f1; float a = k.f("a", inst ? .004f : .0015f), c = k.f("c", 1.5f), d = k.f("d", 0), s = k.f("s", d > 0 ? 0.f : 1.f), g = k.f("g", dur), v = k.f("v", 0), vr = k.f("vr", 6), tm = k.f("tm", 0), tr = k.f("tr", 6);
     float lp = k.f("lp", 0), lp2 = k.f("lp2", lp), lt = k.f("lt", inst ? .2f : dur * .5f), q = k.f("q", T == "nz" ? 1.f : .8f), dr = k.f("dr", 0), ar = k.f("ar", 10); int U = k.i("u", 1); float dt = k.f("dt", 10); bool chip = conChip(con);
-    float duty = k.f("p", 50) / 100; if (duty > .1f && duty < .13f) duty = .125f; if (con == A26 || con == SMS) duty = .5f; bool tia = con == A26 && T == "pu"; float r = k.f("r", 1), idx = k.f("i", 1), id = k.f("id", 0), fb = k.f("fb", 0); int wn = k.i("n", 0), wv = k.i("w", 0); float bright = k.f("b", .6f);
+    float duty = k.f("p", 50) / 100; if (duty > .1f && duty < .13f) duty = .125f; if (con == A26 || con == SMS || con == PCC) duty = .5f; bool tia = con == A26 && T == "pu"; float r = k.f("r", 1), idx = k.f("i", 1), id = k.f("id", 0), fb = k.f("fb", 0); int wn = k.i("n", 0), wv = k.i("w", 0); float bright = k.f("b", .6f);
     static const float FMT[5][3] = { { 800,1150,2900 },{ 400,1700,2600 },{ 300,2250,3000 },{ 450,800,2830 },{ 325,700,2700 } }; static const float FG[3] = { 1.f, .55f, .3f };
     for (int u = 0; u < U; u++) {
         float det = U > 1 ? powf(2, dt * ((float)u / (U - 1) * 2 - 1) / 1200) : 1, ph = U > 1 ? rnd(u, seed, 3) : 0, ph2 = 0, last = 0; SVF f, fo[3], nf; u32 lfsr = 1, rs = seed * 7919u + u * 131 + 1; float nh = 0, nph = 0; vector<float> pl; size_t pp = 0; float plp = 0, prate = 1, pfr = 1, pa = 0, pb = 0; float volHold = 0, fHold = f0; int tick = -1;
@@ -39,7 +39,7 @@ static void addLayer(Snd& out, const Layer& L, int con, float sr, bool inst, flo
             else { e = t < a ? t / a : powf(std::max(0.f, 1 - (t - a) / std::max(.001f, dur - a)), c == 0 ? .0001f : c * 1.6f); if (dur - t < .004f) e *= (dur - t) / .004f; }
             float fr = inst ? f0 : f0 * powf(f1 / f0, sat(t / g)); if (L.arp.size()) { int st = (int)(t * ar); int ai = inst ? st % (int)L.arp.size() : std::min(st, (int)L.arp.size() - 1); fr *= powf(2, L.arp[ai] / 12); if (!inst && T != "pk" && c > 0 && conChip(con) == false) e *= .55f + .45f * expf(-(t - st / ar) * 9); }
             if (v) fr *= powf(2, v * sinf(TAU * vr * t) * (inst ? sat((t - .15f) * 4) : 1) / 12); if (tm) e *= 1 - tm * (.5f - .5f * cosf(TAU * tr * t));
-            if (chip) { int tk = (int)(t * 60); if (tk != tick) { tick = tk; fHold = tia ? tiaPitch(fr) : fr; volHold = floorf(e * 15 + .5f) / 15; if (T == "tr") volHold = e > .02f ? 1.f : 0.f; } fr = L.arp.size() && ar > 30 ? fr : fHold; if (i > 2) e = volHold; }
+            if (chip) { int tk = (int)(t * 60); if (tk != tick) { tick = tk; fHold = tia ? tiaPitch(fr) : fr; volHold = floorf(e * 15 + .5f) / 15; if (T == "tr") volHold = e > .02f ? 1.f : 0.f; if (con == PCC) volHold = e > .12f ? 1.f : 0.f; } fr = L.arp.size() && ar > 30 ? fr : fHold; if (i > 2) e = volHold; }
             fr *= det; float inc = fr / sr, x = 0;
             if (T == "pu") { float p2 = fract(ph + 1 - duty); x = (ph < duty ? 1.f : -1.f) + blep(ph, inc) - blep(p2, inc); x -= 2 * duty - 1; x *= .8f; }
             else if (T == "sa") x = 2 * ph - 1 - blep(ph, inc);
@@ -76,7 +76,7 @@ static void codec(Snd& x, int con) {
     case N64: blockAdpcm(x, 16, false); break; case PS1: blockAdpcm(x, 28, false); break;
     case PSX: { u32 r = 9; for (auto& v : x) { r = r * 1664525u + 1013904223u; v = floorf(clampf(tanhf(v * 1.5f) / .905f, -1, 1) * 60 + ((r >> 20) / 4096.f)) / 60; } blockAdpcm(x, 28, false); break; }
     case GEN: for (auto& v : x) v = floorf(v * 256 + .5f) / 256; break;
-    case GBA: for (auto& v : x) v = floorf(clampf(v, -1, 1) * 127 + .5f) / 127; break;      // 8-bit mixing hiss
+    case PCV: case PCD: case GBA: for (auto& v : x) v = floorf(clampf(v, -1, 1) * 127 + .5f) / 127; break;      // 8-bit mixing hiss
     case GCN: blockAdpcm(x, 14, false); break;
     case DS: case DC: case XBX: imaAdpcm(x); break;
     case ARCADE: for (auto& v : x) v = floorf(v * 512 + .5f) / 512; break;
@@ -84,7 +84,7 @@ static void codec(Snd& x, int con) {
 }
 struct Verb { vector<float> d[8]; size_t p[8] = {}; float lp[8] = {}; float fb, damp; Verb(float sr, float size, float f, float dm) : fb(f), damp(dm) { static const int L[8] = { 1116,1277,1422,1617,1188,1356,1491,1557 }; for (int i = 0; i < 8; i++) d[i].assign((size_t)(L[i] * size * sr / 44100) + 8, 0.f); }
     void run(float x, float& l, float& r) { l = r = 0; for (int i = 0; i < 8; i++) { float y = d[i][p[i]]; lp[i] += (y - lp[i]) * damp; d[i][p[i]] = x + lp[i] * fb; if (++p[i] >= d[i].size()) p[i] = 0; (i & 1 ? r : l) += (i & 2 ? -y : y); } l *= .25f; r *= .25f; } };
-static Verb conVerb(int con, float sr) { switch (con) { case SNES: return Verb(sr, 1.6f, .55f, .5f); case PS1: return Verb(sr, 1.5f, .84f, .45f); case PSX: return Verb(sr, 2.2f, .88f, .3f); case N64: return Verb(sr, 1.0f, .7f, .45f); case SAT: return Verb(sr, 1.3f, .78f, .5f); case PS4: case PS5: return Verb(sr, 2.1f, .88f, .45f); case NSW: case SW2: return Verb(sr, 1.3f, .78f, .4f); case PS2: case PS3: case XBX: case XB1: case XSX: return Verb(sr, 1.7f, .86f, .5f); default: return Verb(sr, 1.f, .74f, .6f); } }
+static Verb conVerb(int con, float sr) { switch (con) { case SNES: return Verb(sr, 1.6f, .55f, .5f); case PS1: return Verb(sr, 1.5f, .84f, .45f); case PSX: return Verb(sr, 2.2f, .88f, .3f); case N64: return Verb(sr, 1.0f, .7f, .45f); case SAT: return Verb(sr, 1.3f, .78f, .5f); case PS4: case PS5: case PCU: return Verb(sr, 2.1f, .88f, .45f); case NSW: case SW2: return Verb(sr, 1.3f, .78f, .4f); case PS2: case PS3: case XBX: case XB1: case XSX: case PCW: return Verb(sr, 1.7f, .86f, .5f); default: return Verb(sr, 1.f, .74f, .6f); } }
 
 static void put32(vector<u8>& b, u32 v) { for (int i = 0; i < 4; i++) b.push_back((u8)(v >> (i * 8))); }
 static void put16(vector<u8>& b, int v) { b.push_back((u8)v); b.push_back((u8)(v >> 8)); }
@@ -105,7 +105,8 @@ static Snd renderShot(int con, const string& recipe, int seed, Snd* right) {
     if (right) *right = dry;
     if (maxrv > 0) { size_t tail = (size_t)(sr * (con == SNES ? .6f : .4f + maxrv)); dry.resize(dry.size() + tail, 0.f); if (right) right->resize(dry.size(), 0.f); wet.resize(dry.size(), 0.f); Verb v = conVerb(con, sr); for (size_t i = 0; i < dry.size(); i++) { float l, r; v.run(wet[i] * maxrv, l, r); if (right) { dry[i] += l; (*right)[i] += r; } else dry[i] += (l + r) * .7f; } }
     float m = 1e-6f; for (float x : dry) m = std::max(m, fabsf(x)); if (right) for (float x : *right) m = std::max(m, fabsf(x)); for (float& x : dry) x *= .88f / m; if (right) for (float& x : *right) x *= .88f / m;
-    codec(dry, con); if (right) codec(*right, con); trimEnd(dry, right); return dry;
+    codec(dry, con); if (right) codec(*right, con); if (con == PCD) for (size_t i = 1; i < dry.size(); i += 2) dry[i] = dry[i - 1];      // sound files were 11 kHz
+    trimEnd(dry, right); return dry;
 }
 
 // ---------------------------------------------------------------- instruments
@@ -152,12 +153,13 @@ static void saveSF2(const string& path, int con, const vector<vector<Sample>>& i
 
 // ---------------------------------------------------------------- the demo loop
 static int noteNum(const string& s) { static const int b[7] = { 9,11,0,2,4,5,7 }; int n = b[s[0] - 'a'], i = 1; if (s[i] == '#') { n++; i++; } else if (s[i] == 'b' && s.size() > 2) { n--; i++; } return n + 12 * (s[i] - '0' + 1); }
-static bool songStereo(int con) { return conStereo(con) || con == PS1 || con == SNES || con == DS || con == GEN || con == GBA || con == SAT; }
+static bool songStereo(int con) { return conStereo(con) || con == PS1 || con == SNES || con == DS || con == GEN || con == GBA || con == SAT || con == PCV || con == PCD; }
 static void songPCM(int con, const string& song, const vector<string>& insts, Snd& L, Snd& R) {
     auto p = split(song, '|'); float bpm = (float)atof(p[0].c_str()), sr = (float)conRate(con), s16th = 60 / bpm / 4; auto ch = words(p[1]); auto mel = words(p[2]); if (mel.size() != 32) fail(string("melody length ") + CON_DIR[con] + " " + std::to_string(mel.size())); int bars = 8; size_t N = (size_t)((bars * 16 * s16th + 1.6f) * sr); L.assign(N, 0.f); R.assign(N, 0.f); Snd W(N, 0.f);
     std::map<std::pair<int, int>, vector<Layer>> cache; vector<vector<Layer>> lay(16); vector<Snd> drums(16); for (int i = 0; i < 16; i++) { auto q = split(insts[i], '|'); if (i < 10) lay[i] = parseLayers(q[1], true); else drums[i] = renderShot(con, q[1], i + 40, 0); }
     static const float vol[16] = { .34f,.20f,.38f,.13f,.17f,.13f,.15f,.13f,.14f,.15f,.62f,.42f,.17f,.22f,.4f,.2f }, pan[16] = { 0,.25f,0,-.2f,-.35f,.4f,.1f,.3f,-.1f,.2f,0,0,.25f,-.3f,.15f,-.25f }, send[16] = { .25f,.3f,0,.35f,.2f,.4f,.2f,.35f,.45f,.3f,0,.12f,.03f,.12f,.1f,.15f };
-    auto mix = [&](const Snd& x, float t, int slot, float g) { size_t o = (size_t)(t * sr); float pn = songStereo(con) ? pan[slot] : 0; g *= vol[slot]; for (size_t i = 0; i < x.size() && o + i < N; i++) { L[o + i] += x[i] * g * (1 - std::max(0.f, pn)); R[o + i] += x[i] * g * (1 + std::min(0.f, pn)); W[o + i] += x[i] * g * send[slot]; } };
+    vector<Snd> lane; if (con == PCC) lane.assign(16, Snd(N, 0.f));
+    auto mix = [&](const Snd& x, float t, int slot, float g) { size_t o = (size_t)(t * sr); if (lane.size()) { for (size_t i = 0; i < x.size() && o + i < N; i++) lane[slot][o + i] += x[i]; return; } float pn = songStereo(con) ? pan[slot] : 0; g *= vol[slot]; for (size_t i = 0; i < x.size() && o + i < N; i++) { L[o + i] += x[i] * g * (1 - std::max(0.f, pn)); R[o + i] += x[i] * g * (1 + std::min(0.f, pn)); W[o + i] += x[i] * g * send[slot]; } };
     auto play = [&](int slot, int midi, float t, float dur, float g = 1) { Snd x; float f = 440 * powf(2, (midi - 69) / 12.f); for (size_t i = 0; i < lay[slot].size(); i++) addLayer(x, lay[slot][i], con, sr, true, f, dur, slot == 3 || slot == 8 || slot == 7 ? .25f : .05f, slot * 77 + midi + (u32)i); if (!conChip(con)) codec(x, con == PSX ? PS1 : con); mix(x, t, slot, g); };
     for (int bar = 0; bar < bars; bar++) {
         const string& c = ch[bar % 4]; float t0 = bar * 16 * s16th; bool minor = c.back() == 'm'; string rt = c; if (minor) rt.pop_back(); rt[0] = (char)tolower(rt[0]); int root = noteNum(rt + "3") % 12; int tri[3] = { 0, minor ? 3 : 4, 7 }; int base = 48 + root; bool second = bar >= 4;
@@ -169,7 +171,10 @@ static void songPCM(int con, const string& song, const vector<string>& insts, Sn
         if (second) play(5, base + 24 + tri[bar % 3], t0, 4 * s16th);
         for (int i = 0; i < 8; i++) { const string& m = mel[(size_t)(bar % 4) * 8 + i]; if (m == "." || m == "-") continue; int len = 1; while ((bar % 4) * 8 + i + len < 32 && mel[(size_t)(bar % 4) * 8 + i + len] == "." && len < 8) len++; int nn = noteNum(m); float t = t0 + i * 2 * s16th; int lead = second && !conChip(con) && bar % 2 == 1 ? 9 : con == PSX ? 5 : 0; if (con == PSX) { play(5, nn, t, len * 2 * s16th * .9f, 2.2f); if (second) play(1, nn - 12, t, len * 2 * s16th * .9f, 1.f); continue; } play(lead, nn, t, len * 2 * s16th * .9f, lead == 9 ? 1.9f : 1.f); if (second) play(1, nn - (chipc ? 12 : 0) + (chipc ? 0 : -12), t + (chipc ? .5f * s16th : 0), len * 2 * s16th * .85f); }
     }
-    if (!conChip(con)) { Verb v = conVerb(con, sr); for (size_t i = 0; i < N; i++) { float l, r; v.run(W[i], l, r); L[i] += l; R[i] += r; } } float m = 1e-6f; for (size_t i = 0; i < N; i++) { L[i] = tanhf(L[i] * 1.1f); R[i] = tanhf(R[i] * 1.1f); m = std::max(m, std::max(fabsf(L[i]), fabsf(R[i]))); } for (size_t i = 0; i < N; i++) { float f = i > N - sr * .4f ? (N - i) / (sr * .4f) : 1; L[i] *= .9f / m * f; R[i] *= .9f / m * f; }
+    if (lane.size()) {                                                      // the PC speaker has one voice: a drum if there is one, or else up to three parts taking turns 70 times a second
+        size_t T = (size_t)(sr / 70); static const int order[16] = { 10,11,14,13,12,15,0,2,9,4,1,5,6,7,8,3 }; for (size_t t = 0, k = 0; t < N; t += T, k++) { int on[3], n = 0; bool drum = false; for (int s : order) { if (n == 3 || (s < 10 && drum)) break; float e = 0; for (size_t i = t; i < std::min(N, t + T); i += 4) e = std::max(e, fabsf(lane[s][i])); if (e < .1f) continue; on[n++] = s; if (isDrum(s)) { drum = true; break; } } if (!n) continue; const Snd& a = lane[on[k % n]]; for (size_t i = t; i < std::min(N, t + T); i++) L[i] = R[i] = clampf(a[i], -.8f, .8f); }
+    }
+    if (!conChip(con) && con != PCE && con != PCD) { Verb v = conVerb(con, sr); for (size_t i = 0; i < N; i++) { float l, r; v.run(W[i], l, r); L[i] += l; R[i] += r; } } float m = 1e-6f; for (size_t i = 0; i < N; i++) { L[i] = tanhf(L[i] * 1.1f); R[i] = tanhf(R[i] * 1.1f); m = std::max(m, std::max(fabsf(L[i]), fabsf(R[i]))); } for (size_t i = 0; i < N; i++) { float f = i > N - sr * .4f ? (N - i) / (sr * .4f) : 1; L[i] *= .9f / m * f; R[i] *= .9f / m * f; }
 }
 static void renderSong(int con, const string& path, SndStat& st) {
     Snd L, R; songPCM(con, SONGS[con], vector<string>(INSTR[con], INSTR[con] + 16), L, R); saveWav(path, L, songStereo(con) ? &R : 0, conRate(con)); st = stat("demo", L, conRate(con));
