@@ -166,12 +166,38 @@ static const char* HOWTO[MODE_COUNT][2] = {
     { "wasd move  shift run  space dash (in the air too)  left punch  hold right to block", "the glove has to come back before you can punch or block again. knock them into the acid" },
 };
 
-static const char* glyph(char ch) {   // the big block letters on the warning tape's plate
-    switch (ch) {
-    case 'M': return "#...#" "##.##" "#.#.#" "#.#.#" "#...#" "#...#" "#...#";   case '6': return "..##." ".#..." "#...." "####." "#...#" "#...#" ".###.";
-    case '4': return "...#." "..##." ".#.#." "#..#." "#####" "...#." "...#.";
-    } return "...................................";
+// The TV station's lettering for the match intro: the same character generator the post shader uses for READY? and FIGHT!
+// (post.frag, glyphAt): a 5x7 matrix doubled to 10x14 with its diagonals filled in, capitals only, drawn half a dot bold.
+// Every half-row slides sideways with the tape's timebase, so the letters wobble and tear like the station's do.
+static bool cgDot(int ch, int x, int y) { ch -= 32; return ch >= 0 && ch < 95 && x >= 0 && x < 5 && y >= 0 && y < 7 && (FONT[ch][x] >> y & 1); }
+static bool cgHalf(int ch, int hx, int hy) {
+    if (hx < 0 || hx > 9) return false; int x = hx >> 1, y = hy >> 1; if (cgDot(ch, x, y)) return true;
+    int dx = hx & 1 ? 1 : -1, dy = hy & 1 ? 1 : -1; return cgDot(ch, x + dx, y) && cgDot(ch, x, y + dy) && !cgDot(ch, x + dx, y + dy);
 }
+struct TapeText {
+    Ui& u; float W, H, e, gl; int fr;   // e: seconds in, gl: glitch 0..1, fr: which 30th of a second
+    static float snap(float x) { return floorf(x * g_uiScale + .5f) / g_uiScale; }
+    static float dot(float x) { return tmax(1.0f, floorf(x * g_uiScale + .5f)) / g_uiScale; }   // a half-dot is always a whole number of real pixels, so strokes stay even
+    static float hs(int a, int b) { return (hash2(a, b, 57) & 0xffff) / 65535.0f; }
+    static float width(const char* s, float hw) { return strlen(s) * 12 * hw - hw; }
+    float off(float y) const {   // how far this line of the picture has slipped sideways
+        float v = clampf(y / H, 0, 1), q = floorf(v * 240) * .09f + e * 40, i = floorf(q), k = q - i; k = k * k * (3 - 2 * k); int seg = (int)(v * 240 / 9);
+        float o = (lerpf(hs((int)i, 1), hs((int)i + 1, 1), k) - .5f) * .0035f + expf(-v * 16) * (.006f + .10f * gl) * sinf(e * 5 + v * 9);
+        if (hs(seg, fr * 2 + 1) > 1 - gl * .75f) o += (hs(seg, fr * 2) - .5f) * .5f * gl; return o * W;
+    }
+    void bar(float x, float y, float w, float h, Col c) const { u.rect(snap(x + off(y)), y, w, h, c); }
+    // style 0: plain ink   1: a hard drop shadow   2: a black edge and a hard drop shadow (FIGHT!)
+    void text(float x, float y, const char* s, Col c, float hw, float hh, int style) const {
+        y = snap(y); float o[14]; for (int r = 0; r < 14; r++) o[r] = off(y + r * hh);
+        for (int pass = 0; pass < 3; pass++) { if (pass < 2 && !style) continue;
+            for (int n = 0; s[n]; n++) { int ch = (u8)s[n]; if (ch >= 'a' && ch <= 'z') ch -= 32; if (ch == ' ') continue;
+                for (int r = 0; r < 14; r++) for (int i = 0; i < 11;) { auto on = [&](int q) { return cgHalf(ch, q, r) || cgHalf(ch, q - 1, r); }; if (!on(i)) { i++; continue; }
+                    int j = i; while (j < 11 && on(j)) j++; float rx = snap(x + o[r] + n * 12 * hw) + i * hw, ry = y + r * hh, rw = (j - i) * hw; i = j;
+                    if (pass == 0) { u.rect(rx + 2 * hw, ry + 1.5f * hh, rw, hh, C(0, 0, 0, style == 2 ? 1.0f : .75f)); if (style == 2) u.rect(rx - hw, ry - hh, rw + 2 * hw, hh * 3, C(0, 0, 0, 1)); }
+                    else if (pass == 1) { u.rect(rx + hw, ry, rw + 2 * hw, hh, C(1, .25f, .45f, .22f)); u.rect(rx - 2 * hw, ry, rw + hw, hh, C(.25f, .8f, 1, .18f)); }   /* the colour comes off the tape late and smeared */
+                    else u.rect(rx, ry, rw, hh, c); } } }
+    }
+};
 // The TV station between games: snow, colour bars with READY? flashing to three pips, a blue slate with FIGHT! on the long tone,
 // then the channel drops out into the game. All of it is drawn by the post shader (tvSet); this fills in what it shows right now.
 // Returns the beat: 0 snow, 1..3 a pip, 4 the tone, 5 the drop-out
@@ -189,23 +215,23 @@ static int tvStation(float* tv) {
 static void vhsIntro(Ui& u, float e, float D) {
     float W = (float)u.W, H = (float)u.H; int k = k_(); D = tmax(D, .5f); int fr = (int)(e * 30); struct LcdOff { bool& f; LcdOff(bool& x) : f(x) { f = false; } ~LcdOff() { f = true; } } lcdOff(u.lcd);   /* the tape keeps its own blue and white: no amber, no LCD glow */
     u32 tj = hash2(fr / 2, 4, 4); float jx = (tj % 17 == 0) ? (float)((int)(tj >> 8) % 5 - 2) * k : 0;   // now and then the picture jumps sideways
-    // the blue: brighter in the middle, a slow breathing in the brightness like a worn tape
-    { float br = .93f + .07f * sinf(e * 5.3f) * sinf(e * 1.7f); for (int b = 0; b < 32; b++) { float y0 = floorf(H * b / 32), y1 = floorf(H * (b + 1) / 32), q = fabsf(b / 31.0f - .45f) * 2;
-        u.rect(0, y0, W, y1 - y0, C(.10f * br, (.13f - .05f * q) * br, (.88f - .25f * q * q) * br, 1)); } }
-    // ghost text: draw everything three times, red left, cyan right, white on top, plus a soft blue halo
-    auto gtext = [&](float x, float y, Col c, int kk, const char* s) { x = floorf(x + jx); u.text(x - kk - 1, y, s, C(1, .2f, .5f, c.a * .35f), kk, false); u.text(x + kk + 1, y, s, C(.3f, 1, 1, c.a * .3f), kk, false); u.text(x, y + 1, s, C(.25f, .3f, 1, c.a * .5f), kk, false); u.text(x, y, s, c, kk, false); };
+    // the station's blue slate (the one behind FIGHT!), with a slow breathing in the brightness like a worn tape
+    { float br = .95f + .05f * sinf(e * 5.3f) * sinf(e * 1.7f); for (int b = 0; b < 48; b++) { float y0 = floorf(H * b / 48), y1 = floorf(H * (b + 1) / 48), q = b / 47.0f;
+        u.rect(0, y0, W, y1 - y0, C(lerpf(.05f, .02f, q) * br, lerpf(.10f, .03f, q) * br, lerpf(.78f, .42f, q) * br, 1)); } }
+    // it glitches as the tape starts and again just before it cuts to the station
+    TapeText tt = { u, W, H, e, clampf(tmax(1 - e / .28f, smooth(D - .22f, D, e)), 0, 1), fr };
     // the plate: white, slightly off, with M64 in tall condensed blue letters and a round badge under it
-    float bx = floorf(W * .08f + jx), by = floorf(H * .12f), bw = floorf(W * .25f), bh = floorf(H * .66f);
-    u.rect(bx - 2 * k, by - 2 * k, bw + 4 * k, bh + 4 * k, C(.8f, .85f, 1, .35f)); u.rect(bx, by, bw, bh, C(.93f, .93f, .97f, 1));
-    { const char* word = "M64"; float cw = floorf((bw * .84f) / 17), ch = floorf(tmin(cw * 3.2f, bh * .48f / 7)), x0 = floorf(bx + bw / 2 - 17 * cw / 2), y0 = floorf(by + bh * .07f);
-      for (int L = 0; L < 3; L++) { const char* gl = glyph(word[L]); for (int r = 0; r < 7; r++) for (int c = 0; c < 5; c++) if (gl[r * 5 + c] == '#') u.rect(x0 + (L * 6 + c) * cw, y0 + r * ch, cw, ch, C(.08f, .1f, .62f, 1)); }
+    float bx = floorf(W * .08f + jx), by = floorf(H * .19f), bw = floorf(W * .25f), bh = floorf(H * .60f), ln = tmax(1.0f, floorf(H / 135));
+    for (float y = by - 2 * k; y < by + bh + 2 * k; y += ln) { float h = tmin(ln, by + bh + 2 * k - y); tt.bar(bx - 2 * k, y, bw + 4 * k, h, C(.8f, .85f, 1, .35f)); if (y >= by && y < by + bh) tt.bar(bx, y, bw, tmin(h, by + bh - y), C(.93f, .93f, .97f, 1)); }
+    { float hw = TapeText::dot(bw * .84f / 35), hh = TapeText::dot(tmin(hw * 3.2f, bh * .48f / 14)); tt.text(bx + (bw - TapeText::width("M64", hw)) / 2, by + bh * .07f, "M64", C(.08f, .1f, .62f, 1), hw, hh, 0);
       // the badge: a blue ring of little stars round a white disc with a red-white-blue shield
       float R = floorf(tmin(bw * .3f, bh * .19f)), ccx = floorf(bx + bw / 2), ccy = floorf(by + bh * .76f);
-      for (float y = -R; y <= R; y += 1) { float hw = floorf(sqrtf(tmax(0.0f, R * R - y * y))); u.rect(ccx - hw, ccy + y, hw * 2, 1, C(.12f, .14f, .7f, 1)); float hi = floorf(sqrtf(tmax(0.0f, R * R * .5f - y * y))); if (hi > 0) u.rect(ccx - hi, ccy + y, hi * 2, 1, C(.95f, .95f, .98f, 1)); }
-      for (int s = 0; s < 16; s++) { float a = s * PI / 8 + e * .2f, rr = R * .85f; u.rect(floorf(ccx + cosf(a) * rr) - k, floorf(ccy + sinf(a) * rr) - k, 2.0f * k, 2.0f * k, C(1, .9f, .4f, 1)); }
-      float sw = floorf(R * .5f), sh = floorf(R * .55f); for (float y = 0; y < sh; y++) { float hw = floorf(sw / 2 * (y < sh * .55f ? 1 : 1 - (y - sh * .55f) / (sh * .45f))); for (float x = -hw; x < hw; x += 1) { bool top = y < sh * .3f; Col c = top ? C(.12f, .14f, .7f, 1) : (((int)(x + 100) / tmax(1, k * 2)) % 2 ? C(.85f, .12f, .15f, 1) : C(1, 1, 1, 1)); u.rect(ccx + x, ccy - sh * .45f + y, 1, 1, c); } } }
+      for (float y = -R; y <= R; y += 1) { float hw = floorf(sqrtf(tmax(0.0f, R * R - y * y))); tt.bar(ccx - hw, ccy + y, hw * 2, 1, C(.12f, .14f, .7f, 1)); float hi = floorf(sqrtf(tmax(0.0f, R * R * .5f - y * y))); if (hi > 0) tt.bar(ccx - hi,ccy + y, hi * 2, 1, C(.95f, .95f, .98f, 1)); }
+      for (int s = 0; s < 16; s++) { float a = s * PI / 8 + e * .2f, rr = R * .85f; tt.bar(floorf(ccx + cosf(a) * rr) - k, floorf(ccy + sinf(a) * rr) - k, 2.0f * k, 2.0f * k, C(1, .9f, .4f, 1)); }
+      float sw = floorf(R * .5f), sh = floorf(R * .55f); for (float y = 0; y < sh; y++) { float hw = floorf(sw / 2 * (y < sh * .55f ? 1 : 1 - (y - sh * .55f) / (sh * .45f))); for (float x = -hw; x < hw; x += 1) { bool top = y < sh * .3f; Col c = top ? C(.12f, .14f, .7f, 1) : (((int)(x + 100) / tmax(1, k * 2)) % 2 ? C(.85f, .12f, .15f, 1) : C(1, 1, 1, 1)); tt.bar(ccx + x,ccy - sh * .45f + y, 1, 1, c); } } }
     // WARNING
-    float tx = floorf(W * .38f), tw = floorf(W * .9f) - tx; int kw = 3 * k; { float a = clampf(e * 4, 0, 1); gtext(tx + (tw - Ui::width("WARNING", kw)) / 2, by, C(1, 1, 1, a), kw, "WARNING"); }
+    float tx = floorf(W * .38f), tw = floorf(W * .92f) - tx, wh = TapeText::dot(tmin(tw * .66f / 83, H * .0065f)), wv = TapeText::dot(wh * 1.47f);   // FIGHT!'s yellow, black edge and proportions
+    tt.text(tx + jx + (tw - TapeText::width("WARNING", wh)) / 2, by, "WARNING", C(1, .93f, .25f, 1), wh, wv, 2);
     // the small print, typed: pieces of text in colours, wrapped into the column, revealed a character at a time
     struct Seg { char s[64]; Col c; }; Seg segs[64]; int ns = 0; Col WH = C(.96f, .96f, 1, 1);
     auto add = [&](const char* s, Col c) { if (ns < 64) { snprintf(segs[ns].s, 64, "%s", s); segs[ns].c = c; ns++; } };
@@ -215,23 +241,29 @@ static void vhsIntro(Ui& u, float e, float D) {
     add("\n", WH);
     { char b[64]; snprintf(b, 64, "Any hit kills. The first to %d stars", (int)T(T_STARS)); add(b, WH); } add("takes the tape. (Title 64, Section 8.)", WH);
     // wrap into lines of (segment, word) pieces
-    int kt = k; float lh = (float)((g_pf.ok ? g_pf.h + 2 : 10) * kt), y0 = floorf(by + 10.0f * kw + 6 * k);
-    struct Pc { int seg; char w[64]; float x, y; }; static Pc pcs[256]; int np = 0; float cxp = 0, cyp = 0, spW = (float)Ui::width(" ", kt);
-    for (int s = 0; s < ns; s++) { if (segs[s].s[0] == '\n') { cxp = 0; cyp += lh * 1.6f; continue; } const char* p = segs[s].s;
-        while (*p && np < 256) { while (*p == ' ') p++; if (!*p) break; int l = 0; while (p[l] && p[l] != ' ' && l < 63) l++; Pc& c = pcs[np]; memcpy(c.w, p, l); c.w[l] = 0; c.seg = s; float ww = (float)Ui::width(c.w, kt);
-            if (cxp > 0 && cxp + ww > tw) { cxp = 0; cyp += lh; } c.x = cxp; c.y = cyp; cxp += ww + spW; np++; p += l; } }
+    float th = TapeText::dot(tmin(tw / 480, H * .0021f)), tv = TapeText::dot(th * 1.4f), y0 = floorf(by + 14 * wv + H * .045f);   // about 40 letters to a line, tall like the station's captions
+    struct Pc { int seg; char w[64]; float x, y; }; static Pc pcs[256]; int np = 0; float cxp = 0, cyp = 0;   // y counts lines
+    for (int s = 0; s < ns; s++) { if (segs[s].s[0] == '\n') { cxp = 0; cyp += 1.6f; continue; } const char* p = segs[s].s;
+        while (*p && np < 256) { while (*p == ' ') p++; if (!*p) break; int l = 0; while (p[l] && p[l] != ' ' && l < 63) l++; Pc& c = pcs[np]; memcpy(c.w, p, l); c.w[l] = 0; c.seg = s; float ww = l * 12 * th;
+            if (cxp > 0 && cxp + ww > tw) { cxp = 0; cyp += 1; } c.x = cxp; c.y = cyp; cxp += ww + 12 * th; np++; p += l; } }
+    float lh = clampf((H * .84f - y0) / (cyp + 1), 15.5f * tv, 19 * tv);   // a long list of names closes the lines up a bit
     // typing speed: everything typed by 85% of the intro, starting after WARNING lands
     int total = 0; for (int q = 0; q < np; q++) total += (int)strlen(pcs[q].w) + 1; float ts = D * .12f, te = D * .85f; int shown = (int)(clampf((e - ts) / (te - ts), 0, 1) * total);
     static int lastShown = 0; if (shown < lastShown) lastShown = 0; if (shown > lastShown && (shown / 3) != (lastShown / 3)) A.ui(S_UI, .12f, 2.2f + .3f * ((shown * 7) % 5) / 5.0f); lastShown = shown;   // the clack of the type
     int left = shown; float curX = tx, curY = y0;
     for (int q = 0; q < np && left > 0; q++) { int L = (int)strlen(pcs[q].w), m = tmin(L, left); char b[64]; memcpy(b, pcs[q].w, m); b[m] = 0; left -= L + 1;
-        float x = tx + pcs[q].x, y = y0 + pcs[q].y; gtext(x, y, segs[pcs[q].seg].c, kt, b); curX = x + Ui::width(b, kt) + 1; curY = y; }
-    if (fmodf(e * 3, 1) < .55f || shown < total) u.rect(floorf(curX + jx), curY, 6.0f * kt, (float)(g_pf.ok ? g_pf.h - 3 : 7) * kt, C(1, 1, 1, .85f));   // the block cursor
+        float x = tx + pcs[q].x, y = y0 + pcs[q].y * lh; tt.text(x + jx, y, b, segs[pcs[q].seg].c, th, tv, 1); curX = x + m * 12 * th; curY = y; }
+    if (fmodf(e * 3, 1) < .55f || shown < total) for (int r = 0; r < 14; r++) tt.bar(curX + jx, TapeText::snap(curY) + r * tv, 10 * th, tv, C(1, 1, 1, .9f));   // the block cursor
     // the tape: soft scanlines, a rolling band of tracking noise, head-switching hash along the bottom, the deck's display
     for (float y = 0; y < H; y += 2) u.rect(0, y, W, 1, C(0, 0, .1f, .16f));
     { float by2 = fmodf(e * H * .22f, H + 80 * k) - 40 * k; for (int s = 0; s < 30; s++) { u32 h = hash2(s, fr, 11); float yy = by2 + (h % 1000) / 1000.0f * 14 * k, xx = (float)((h >> 10) % (u32)W), ww = 8.0f + ((h >> 20) % 60) * k; u.rect(xx, floorf(yy), ww, (float)k, C(1, 1, 1, .25f + .3f * ((h >> 3) & 1))); } u.rect(0, floorf(by2), W, 10.0f * k, C(1, 1, 1, .04f)); }
     { float hb = 8.0f * k; for (float y = H - hb; y < H; y += k) { u32 h = hash2((int)y, fr, 21); float off = (float)((int)(h % 40) - 10) * k; u.rect(off, y, W, (float)k, C(.05f, .05f, .2f, 1)); for (int s = 0; s < 5; s++) { u32 g = hash2(s, (int)y + fr * 7, 22); u.rect((float)(g % (u32)W), y, 10.0f + (g >> 12) % 70, (float)k, C(.95f, .95f, 1, .7f)); } } }
-    { float x = 16.0f * k, y = 14.0f * k; float a = e < 1.5f ? 1.0f : 0.0f; if (a > 0) { u.text(x, y, "PLAY", C(1, 1, 1, 1), 2 * k); float px = x + Ui::width("PLAY", 2 * k) + 6 * k; for (int r = 0; r < 7 * 2 * k; r++) { float hw = (float)((r < 7 * k ? r : 14 * k - r) / 2); u.rect(px, y + r, hw + 1, 1, C(1, 1, 1, 1)); } } }   // PLAY, only for the first moment like a real deck
+    {   // the deck's own display, in the same places the station has it, so the tape runs straight on into READY?
+        float d = TapeText::dot(H * .00375f), y = floorf(H * .09f), x = floorf(H * .11f); Col w = C(1, 1, 1, 1); tt.text(x, y, "PLAY", w, d, d, 1);
+        for (int p = 0; p < 2; p++) for (int r = 0; r < 14; r++) { float tw_ = (7 - fabsf(r - 6.5f)) / .7f * d; tt.bar(x + 52 * d + (p ? 0 : 2 * d), y + r * d + (p ? 0 : 2 * d), tw_, d, p ? w : C(0, 0, 0, .75f)); }
+        tt.text(W - H * .11f - TapeText::width("CH 64", d), y, "CH 64", w, d, d, 1);
+        int s = (int)tmax(0.0f, tmax(0, G.roundNo) * 97 + 12 - D + e); char b[24]; snprintf(b, 24, "SP %d:%02d:%02d", s / 3600 % 10, s / 60 % 60, s % 60); tt.text(W - H * .11f - TapeText::width(b, d), H * .86f, b, w, d, d, 1); }
+    for (int b = 0; b < 12; b++) { float w = W * .012f, h = H * .014f; Col c = C(0, 0, 0, .035f); u.rect(0, 0, w * (b + 1), H, c); u.rect(W - w * (b + 1), 0, w * (b + 1), H, c); u.rect(0, 0, W, h * (b + 1), c); u.rect(0, H - h * (b + 1), W, h * (b + 1), c); }   // darker toward the edges of the tube
 }
 
 // ------------------------------------------------------------------ the pistol: mindfuck-sp's 2D Glock 17, baked offline from the G17 model

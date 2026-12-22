@@ -9,7 +9,7 @@ There are no respawns: if you die you watch someone else until the next round. A
 
 The flow: at the start of a match the blue warning screen off an old rental tape (a white M64 plate
 with a starred badge, WARNING, and small print that types itself out naming every player in their colour,
-with chroma ghosting, tracking noise and head-switching hash), then about two seconds of a TV
+in the TV station's own blocky caption lettering, with colour smear, wobbling lines, tracking noise and head-switching hash), then about two seconds of a TV
 station: snow, colour bars with READY? flashing to three 1 kHz pips, a blue slate with FIGHT! on the long tone, and
 the channel drops out into the first game. It plays off a worn VHS tape on an old set (the tape look is touch-grass's:
 smeared late colour, wobbling lines, tearing, dropouts, head-switching noise). When a game ends you get the scoreboard,
