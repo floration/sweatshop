@@ -53,6 +53,11 @@ static void testShots(const std::string& out) {
         run(w.kind() == SPID ? .3 : .5); savePNG(out + "finish_" + fullName(m) + ".png"); double t = 0; while (G.win < 2 && t < 20) { run(.1); t += .1; } check(G.win == 2 && g_stat[variant(m, 4, 1)].won == won + 1, "%s is won", fullName(m)); run(3); savePNG(out + "cascade_" + fullName(m) + ".png");
         t = 0; while (G.win < 3 && t < 60) { run(.5); t += .5; } check(G.win == 3, "cascade ends after %.0f s", t + 3); run(.05); savePNG(out + "won_" + fullName(m) + ".png"); check(!g_save[m].has, "a won game is not kept"); press(320 - 120 + 50, 118 + 100); check(G.play && !G.win && G.s.moves == 0, "new deal from the win panel"); run(2);
     }
+    for (int m = 0; m < 6; m++) {   // the dev button
+        g_theme = m % 3; g_seed = 50 + m; fresh(m); run(4); if (G.s.kind() != FREE) playStock(); run(1); State before = G.s; Stat st = g_stat[variant(m, G.s.suits, G.s.draw)]; press(386, 8); check(G.win == 1 && isSane(G.s) && isWon(G.s), "dev win button in %s", fullName(m));
+        run(.8); savePNG(out + "dev_" + fullName(m) + ".png"); double t = 0; while (G.win < 2 && t < 10) { run(.1); t += .1; } check(G.win == 2, "cards are home after %.1f s", t + .8); run(1); press(300, 200); run(.05); if (m == 4) savePNG(out + "dev_panel.png");
+        Stat now = g_stat[variant(m, before.suits, before.draw)]; check(now.won == st.won && now.played == st.played && now.best == st.best, "records untouched"); press(320 - 120 + 150, 118 + 100); check(!G.play && resumable(m), "back to the picker"); enter(m); bool same = true; for (int p = 0; p < P_N; p++) same = same && G.s.p[p] == before.p[p]; check(same, "the real table is still there");
+    }
     float worst = 99; for (int i = 0; i < 256; i++) worst = tmin(worst, (lumOf(g_rainPal[R_FACE][i]) + .05f) / (lumOf(g_rainPal[R_INK][(i + 128) & 255]) + .05f)); check(worst > 4.5f, "print on rainbow cards has at least %.1f:1 contrast", worst);
     // save file round trip
     g_savePath = out + "roundtrip.sav"; g_draw = 3; for (int m = 0; m < 6; m++) { fresh(m); for (int k = 0; k < 6; k++) if (G.s.kind() != FREE) tapStock(G.s); G.counted = true; store(); } G.play = false; Save keep[6]; for (int m = 0; m < 6; m++) { keep[m] = g_save[m]; g_save[m] = Save(); } g_draw = 1; loadAll();

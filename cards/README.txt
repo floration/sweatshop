@@ -23,6 +23,8 @@ CONTROLS
   U, Ctrl+Z, Backspace  undo, as far back as you like
   H                  hint, press again for the next one
   F                  finish by itself, once the rest is easy (the button blinks)
+  F2                 dev win (also a button in the top bar): sends every card home and plays the win,
+                     without touching your records. Menu, then Continue, brings your table back.
   R / N              restart this deal / new deal (N twice if a game is running)
   F1                 rules
   T / B / M          colors (Paper, Night, Classic) / card back (12) / sound

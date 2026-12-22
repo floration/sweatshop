@@ -51,6 +51,7 @@ struct Game {
     int lastCard = -1; double lastT = -9, now = 0, finT = 0;
     std::vector<Mv> hints; int hintIdx = 0; double hintT = 0; Mv hint = {}; bool hintsOk = false;
     std::string toast; double toastT = 0; double sureT = 0;
+    bool dev = false; Pile devOrder;   // dev win: the cards in the order they lay on the table
     int win = 0; double winT = 0; bool best = false; std::vector<std::pair<int, int>> launch; size_t launched = 0; std::vector<Bounce> fly; double acc = 0;
 };
 static Game G; static CardView g_cv[156]; static u32 g_trail[W * H];
@@ -80,7 +81,7 @@ static void snapAll() { relayout(); for (int p = 0; p < P_N; p++) for (u16 q : G
 static void toast(const char* t) { G.toast = t; G.toastT = 2.6; }
 
 static void store() { Save& v = g_save[G.s.mode]; v.has = !isWon(G.s); v.s = G.s; v.time = G.time; v.counted = G.counted; saveAll(); }
-static void resetTable() { G.undo.clear(); G.drag = G.rules = G.finishing = false; G.win = 0; G.fly.clear(); G.hintT = G.toastT = G.sureT = 0; G.hintsOk = false; G.lastCard = -1; G.canFin = canFinish(G.s); }
+static void resetTable() { G.dev = false; G.devOrder.clear(); G.undo.clear(); G.drag = G.rules = G.finishing = false; G.win = 0; G.fly.clear(); G.hintT = G.toastT = G.sureT = 0; G.hintsOk = false; G.lastCard = -1; G.canFin = canFinish(G.s); }
 static void dealAnim() {
     relayout(); int px, py; pilePos(G.s, P_STOCK, px, py); if (G.s.kind() == FREE) { px = W / 2 - CW / 2; py = H + 12; }
     for (int p = 0; p < P_COL; p++) for (u16 q : G.s.p[p]) { CardView& c = g_cv[cid(q)]; c.x = c.tx; c.y = c.ty; c.fv = 0; c.delay = 0; }
@@ -100,6 +101,14 @@ static void leave() { if (!G.win) store(); G.play = false; G.win = 0; }
 static void winGame() {
     G.win = 1; G.winT = 0; G.finishing = false; G.undo.clear(); Stat& t = g_stat[variant(G.s.mode, G.s.suits, G.s.draw)]; t.won++;
     G.best = t.best <= 0 || G.time < t.best; if (G.best) t.best = tmax(1., G.time); if (!t.bestMoves || G.s.moves < t.bestMoves) t.bestMoves = G.s.moves; g_save[G.s.mode].has = false; saveAll();
+}
+// dev button: every card flies home and the win plays. Records are left alone and the real table stays saved
+static void devWin() {
+    if (G.win) return; store(); G.drag = G.finishing = G.rules = false; G.undo.clear(); G.hintT = G.toastT = G.sureT = 0; G.devOrder.clear(); for (auto& v : G.s.p) { G.devOrder.insert(G.devOrder.end(), v.begin(), v.end()); v.clear(); }
+    int n = G.s.total(), sets = n / 13; bool sp = G.s.kind() == SPID;
+    for (int f = 0; f < sets; f++) for (int k = 0; k < 13; k++) G.s.p[P_FOUND + f].push_back((u16)((f * 13 + (sp ? 12 - k : k)) | UP));
+    relayout(); for (int f = 0; f < sets; f++) for (int k = 0; k < 13; k++) { CardView& c = g_cv[cid(G.s.p[P_FOUND + f][k])]; bool home = c.x == c.tx && c.y == c.ty; c.delay = home ? 0 : .05f + (sp ? f * 13 + k : k * sets + f) * 1.8f / n; }
+    G.quietDeal = G.dev = true; G.win = 1; G.winT = 0;
 }
 static void commit(bool check = true) {
     if (!G.counted) { G.counted = true; g_stat[variant(G.s.mode, G.s.suits, G.s.draw)].played++; }
@@ -248,8 +257,9 @@ static void drawCards() {
     std::vector<u16> mv;
     for (int p = 0; p < P_COL + s.cols(); p++) for (int i = 0; i < (int)s.p[p].size(); i++) {
         u16 q = s.p[p][i]; const CardView& c = g_cv[cid(q)]; if (G.drag && p == G.dfrom && i >= G.di) continue;
-        if (fabsf(c.x - c.tx) + fabsf(c.y - c.ty) > 1 && c.delay <= 0) mv.push_back(q); else drawCardView(q, false);
+        if (fabsf(c.x - c.tx) + fabsf(c.y - c.ty) > 1 && c.delay <= 0) mv.push_back(q); else if (!G.dev || c.delay <= 0) drawCardView(q, false);
     }
+    if (G.dev) for (u16 q : G.devOrder) if (g_cv[cid(q)].delay > 0) drawCardView(q, false);
     for (u16 q : mv) drawCardView(q, false);
     if (G.drag) for (size_t i = G.di; i < s.p[G.dfrom].size(); i++) drawCardView(s.p[G.dfrom][i], G.dragMoved);
     if (G.hintT > 0 && fmod(G.hintT, .45) > .12) {
@@ -303,6 +313,7 @@ static void playFrame(double dt) {
     if (G.s.kind() == KLON) snprintf(b, sizeof b, "Draw %d", G.s.draw); else if (G.s.kind() == SPID) snprintf(b, sizeof b, "%d suit%s", G.s.suits, G.s.suits > 1 ? "s" : ""); else b[0] = 0; text(x, 5, b, T().dim);
     text(236, 5, clockText(G.time).c_str(), T().text); snprintf(b, sizeof b, "%d move%s", G.s.moves, G.s.moves == 1 ? "" : "s"); text(284, 5, b, T().dim);
     if (G.canFin && on && !G.finishing && button(364, 2, 50, 14, "Finish", true, fmod(G.now, .8) < .55)) { pushUndo(); G.finishing = true; G.finT = 0; }
+    if (!G.canFin && on && button(360, 2, 54, 14, "Dev win")) devWin();
     if (button(418, 2, 42, 14, "Rules", G.win == 0)) { G.rules = !G.rules; G.drag = false; }
     if (button(462, 2, 36, 14, "Hint", on)) nextHint();
     if (button(500, 2, 40, 14, "Undo", on && !G.undo.empty())) doUndo();
@@ -317,7 +328,7 @@ static void playFrame(double dt) {
     if (G.win == 3) {
         const Stat& t = g_stat[variant(G.s.mode, G.s.suits, G.s.draw)]; int px = W / 2 - 120, py = 118; panel(px, py, 240, 124); textC(W / 2, py + 14, "You won!", T().accent, 2);
         snprintf(b, sizeof b, "%s, %d move%s", clockText(G.time).c_str(), G.s.moves, G.s.moves == 1 ? "" : "s"); textC(W / 2, py + 44, b, T().text);
-        if (G.best && t.won > 1) snprintf(b, sizeof b, "Your fastest yet!"); else snprintf(b, sizeof b, "Best time %s, fewest moves %d", clockText(t.best).c_str(), t.bestMoves); textC(W / 2, py + 60, b, T().dim);
+        if (G.dev) snprintf(b, sizeof b, "Dev win, not counted"); else if (G.best && t.won > 1) snprintf(b, sizeof b, "Your fastest yet!"); else snprintf(b, sizeof b, "Best time %s, fewest moves %d", clockText(t.best).c_str(), t.bestMoves); textC(W / 2, py + 60, b, T().dim);
         snprintf(b, sizeof b, "Won %d of %d", t.won, t.played); textC(W / 2, py + 76, b, T().dim);
         if (button(px + 24, py + 96, 92, 18, "New deal")) { fresh(G.s.mode); return; } if (button(px + 124, py + 96, 92, 18, "Menu")) leave();
     }
@@ -356,6 +367,7 @@ static void onKey(int k) {
     if (k == VK_F1 && !G.win) { G.rules = !G.rules; G.drag = false; } if (G.rules || G.drag) return;
     if (k == 'N') { newPressed(); return; } if (G.win) return;
     if (k == 'U' || k == VK_BACK || (k == 'Z' && I.ctrl)) doUndo(); if (G.finishing) return;
+    if (k == VK_F2) { devWin(); return; }
     if (k == 'H') nextHint(); if (k == 'R') restart(); if (k == VK_SPACE || k == 'D') { if (G.s.kind() != FREE) playStock(); } if (k == 'F' && G.canFin) { pushUndo(); G.finishing = true; G.finT = 0; }
 }
 static void frame(double dt) {
