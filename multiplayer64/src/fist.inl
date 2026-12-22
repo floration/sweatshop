@@ -62,6 +62,9 @@ void fistStep(float dt) {
         Player& p = pl[i]; if (!p.used || !p.alive) { p.fistS = 0; p.guard = false; p.guardF = 0; continue; }
         p.guardF = approach(p.guardF, p.guard ? 1.0f : 0.0f, dt * 10);
         if (p.fistS == 1) {
+            if (p.fistGo > 0) {   // it follows the thrower's aim: it bends toward a spot on the aim line a little ahead of it. A hit throws people the way it's flying by then
+                static const float BOTK[3] = { .25f, .5f, .8f }; vec3 e = eye(p), look = dirFrom(p.yaw, p.pitch); float along = tmax(0.0f, dot(delta(p.fistP, e), look));
+                vec3 to = norm(delta(e + look * (along + 2.5f), p.fistP)), nd = mix(p.fistD, to, 1 - expf(-T(T_B_STEER) * (p.bot ? BOTK[skill] : 1.0f) * dt)); if (len(nd) > .05f) p.fistD = norm(nd); }
             float reach = T(T_B_REACH), st = tmin(T(T_B_SPEED) * dt, tmax(reach - p.fistGo, .01f)); vec3 a = p.fistP, d = p.fistD * st; float gt = world.trace(a, d, false, 0); if (gt <= 1) d = d * gt;
             int hit = -1; vec3 at = a;
             if (mine(i) && !phase) {   // the first step starts at the eye, so someone right in your face doesn't get skipped
