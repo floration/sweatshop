@@ -107,7 +107,7 @@ def _():
 def _(): z = torso(1); skin(z, 'redcloth'); skin(torso(0, extra=lames(.15, .18, .07)), 'bronze plate', lambda X, Y: Y < .7, .05, .01, res=95); pads('bronze plate', .3, .67, .8, 3); sash(z, -.42, .08, 'leather', 'gold', .16); gorget('leather', 'bronze')
 @wear('metal', 'paladin')
 def _():
-    hung('white cloth'); skin(torso(1.4), 'chain'); skin(torso(0, -.5, .14, extra=keel), 'plate', None, .06, .02); fauld(torso(0, -1.2, .08, flare=.12), 'plate', edge='gold plate'); skin(torso(0, -1.3, .08, flare=.1), 'blue cloth', lambda X, Y: (np.abs(X) < .22) & (Y < -.42), .16); pads('plate', .34, .67, .8, 2, 'gold'); gorget('gold plate'); box(0, .12, .12, .8, 'gold', .14, .72, .03); box(0, .28, .5, .12, 'gold', .14, .7, .03); cutgem('ruby', 0, .28, .12, .82)
+    hung('blue cloth'); skin(torso(1.4), 'chain'); skin(torso(0, -.5, .14, extra=keel), 'plate', None, .06, .02); fauld(torso(0, -1.2, .08, flare=.12), 'plate', edge='gold plate'); skin(torso(0, -1.3, .08, flare=.1), 'blue cloth', lambda X, Y: (np.abs(X) < .22) & (Y < -.42), .16); pads('plate', .34, .67, .8, 2, 'gold'); gorget('gold plate'); box(0, .12, .12, .8, 'gold', .14, .72, .03); box(0, .28, .5, .12, 'gold', .14, .7, .03); cutgem('ruby', 0, .28, .12, .82)
 @wear('metal', 'red_lacquer')
 def _():
     skin(torso(1.2), 'black cloth'); skin(torso(0, -.5, .06, extra=lambda X, Y: .06 * ((Y / .15) % 1)), 'red plate', None, .07, .01, res=95)
@@ -146,7 +146,7 @@ def _():
 def _(): strips('redleather', -.6, 7, 'bronze'); skin(torso(.7, -1.2), 'wine cloth'); [skin(torso(0, -.75, .06), 'plate', lambda X, Y, i=i: np.abs(Y - .5 + i * .21 + .05 * X * X) < .1, .06 + .022 * (i % 2), .02) for i in range(6)]; [ball(s * .07, .5 - i * .21, .04, 'bronze', .68) for i in range(6) for s in (-1, 1)]; pads('plate', .32, .66, .82, 3, 'bronze', .14); gorget('redcloth')
 @wear('metal', 'grave_knight')
 def _():
-    hung('gray cloth', rag=.2); skin(torso(1.2), 'black cloth'); z = torso(0, -.55, .16, extra=lambda X, Y: keel(X, Y) - 9 * np.maximum(.13 - np.hypot(X - .28, (Y + .15) * .8), 0)); [path(bend([(.1, y, .5), (.3, y + .02, .52), (.45, y - .06, .42)]), .04, 'bone') for y in (-.05, -.17, -.29)]; skin(z, 'old plate', None, .06, .06); pads('old plate', .34, .67, .8, 2, 'rust'); gorget('rust'); sash(torso(0), -.6, .08, 'darkleather', None, .06); skull('oldbone', 0, -.62, .34, .55); strips('gray cloth', -.7, 5); lace(torso(0), [(-.3, .7), (-.2, .45), (-.3, .25), (-.18, 0)], .02, 'black', .15)
+    skin(torso(1.2), 'black cloth'); z = torso(0, -.55, .16, extra=lambda X, Y: keel(X, Y) - 9 * np.maximum(.13 - np.hypot(X - .28, (Y + .15) * .8), 0)); [path(bend([(.1, y, .5), (.3, y + .02, .52), (.45, y - .06, .42)]), .04, 'bone') for y in (-.05, -.17, -.29)]; skin(z, 'old plate', None, .06, .06); pads('old plate', .34, .67, .8, 2, 'rust'); gorget('rust'); sash(torso(0), -.6, .08, 'darkleather', None, .06); skull('oldbone', 0, -.62, .34, .55); strips('gray cloth', -.7, 5); lace(torso(0), [(-.3, .7), (-.2, .45), (-.3, .25), (-.18, 0)], .02, 'black', .15)
 @wear('metal', 'royal_guard')
 def _(): skin(torso(1.6, waist=.04, extra=mail), 'chain', res=95); z = torso(0, -1.3, .04); tab(z, 'blue cloth', .46, -1.3); [skin(z, 'gold cloth', lambda X, Y, s=s: (np.abs(X - s * .42) < .04) & (Y > -1.3), .09) for s in (-1, 1)]; pads('gold plate', .33, .67, .8, 2, 'plate'); gorget('gold plate'); sash(z, -.45, .08, 'darkleather', 'gold', .1); sub(At(0, .25, .66) @ Matrix.Scale(.3, 4), lambda: (slab([(-.8, -.6), (.8, -.6), (1, .6), (.45, 0), (0, .85), (-.45, 0), (-1, .6)], 'gold', .2, 0, .04)))
 @wear('metal', 'half_plate')
@@ -167,7 +167,7 @@ def _():
     pads('black plate', .33, .67, .8, 2, 'steel'); both(lambda s: [path(bend([(s * .7, .9, .42), (s * (.88 + .04 * i), 1.15 - i * .16, .45), (s * .99, .82 - i * .2, .4)]), .05, 'blackiron', .01) for i in range(3)]); fauld(torso(0, -1.2, .08, flare=.12), 'black plate', edge='steel')
 @wear('metal', 'sun_tyrant')
 def _():
-    hung('redcloth'); skin(torso(1.4), 'chain'); skin(torso(0, -.5, .14, extra=keel), 'plate', None, .06, .02); fauld(torso(0, -1.25, .08, flare=.14), 'plate', edge='gold plate'); tassets('redleather', 'gold plate', -.56); sash(torso(0), -.47, .09, 'gold plate', None, .14)
+    skin(torso(1.4), 'chain'); skin(torso(0, -.5, .14, extra=keel), 'plate', None, .06, .02); fauld(torso(0, -1.25, .08, flare=.14), 'plate', edge='gold plate'); tassets('redleather', 'gold plate', -.56); sash(torso(0), -.47, .09, 'gold plate', None, .14)
     sub(At(0, .14, .64), lambda: (around(12, lambda: slab([(-.065, .2), (.065, .2), (0, .5)], 'gold', .08, .02, .015)), disc(.27, 'blackiron', .1, 0, 0, .06), skull('gold', 0, 0, .4, .14))); pads('gold plate', .34, .67, .8, 3, 'plate'); gorget('gold plate')
 
 # ------------------------------------------------------------------ robes
