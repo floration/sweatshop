@@ -39,27 +39,55 @@ static bool bendAt(int px, int py, bool ns, int& a, int& b) {
 static bool plankAt(int px, int py, bool& ns, int& a, int& b) {
     if (gapAt(px, py, ns, a, b)) return true; if (gapAt(px, py, !ns, a, b)) { ns = !ns; return true; } return bendAt(px, py, ns, a, b);
 }
-static bool onPlank(int px, int py) { int a, b; bool ns = false; return equipped(IT_PLANK) && plankAt(px, py, ns, a, b); }
 static const int PLANK_T = 6;
-// lays it out a few steps before you get there, moves it along under you and pulls it in behind you
+static Plank* curPlank() { for (auto& k : G.planks) if (k.on) return &k; return 0; }
+static bool covers(const Plank& k, int px, int py) { int l = k.ns ? py : px, s = (k.ns ? px : py) - k.at; return l >= k.a && l <= k.b && s >= -TILE / 2 && s < TILE / 2; }
+static bool onPlank(int px, int py) { Plank* k = curPlank(); return k && equipped(IT_PLANK) && covers(*k, px, py); }
+// does the pit go on past the side of the plank (s: -1 or 1) next to px,py?
+static bool openSide(const Plank& k, int px, int py, int s) { int e = k.at + (s > 0 ? TILE / 2 : -TILE / 2 - 1); return colAt(G.R, k.ns ? e : px, k.ns ? py : e) == C_PIT; }
+// would a step to x,y take you off the plank and over the pit? It only leads across: the open sides hold you
+static bool offPlank(int x, int y) {
+    Player& p = G.p; Plank* k = curPlank(); if (!k || colAt(G.R, p.x, p.y - 3) != C_PIT || !onPlank(p.x, p.y - 3) || colAt(G.R, x, y - 3) != C_PIT) return false;
+    if (!covers(*k, x, y - 3)) return true; int was = (k->ns ? p.x : p.y - 3) - k->at, now = (k->ns ? x : y - 3) - k->at;
+    return abs(now) > 4 && abs(now) > abs(was) && openSide(*k, x, y - 3, now > 0 ? 1 : -1);
+}
+static bool walkFits(int x, int y) { return playerFits(G.R, x, y) && !offPlank(x, y); }
+// stepping on near its edge eases you onto the middle, a pixel at a time
+static void plankEase() {
+    Player& p = G.p; Plank* k = curPlank(); if (!k || colAt(G.R, p.x, p.y - 3) != C_PIT || !onPlank(p.x, p.y - 3)) return;
+    int o = (k->ns ? p.x : p.y - 3) - k->at, s = o > 0 ? 1 : -1; if (abs(o) <= 4 || !openSide(*k, p.x, p.y - 3, s)) return;
+    int x = p.x - (k->ns ? s : 0), y = p.y - (k->ns ? 0 : s); if (walkFits(x, y)) { p.x = x; p.y = y; }
+}
+// Lays a plank a few steps before you get there. It takes one tile of the gap, counted from the gap's end, and stays
+// on that tile until you are back on the ground; then it is pulled in and can go somewhere else.
 static void plankTick() {
-    Player& p = G.p; int x = p.x, y = p.y - 3, a = 0, b = 0; bool want = false, ns = p.dir <= DIR_N; Plank* cur = 0; for (auto& k : G.planks) if (k.on) cur = &k;
-    if (equipped(IT_PLANK) && !p.air && !p.hop) {
-        bool way = cur ? cur->ns : ns; want = plankAt(x, y, way, a, b); if (want) ns = way;
-        for (int s = 1; s <= 11 && !want; s++) if (colAt(G.R, x + DX[p.dir] * s, y + DY[p.dir] * s) == C_PIT) { way = ns; want = plankAt(x + DX[p.dir] * s, y + DY[p.dir] * s, way, a, b) && way == ns; break; }
-        if (!want && cur) { int q = cur->ns ? y : x, m = (cur->a + cur->b) / 2; if (q >= cur->a - 7 && q <= cur->b + 7) { way = cur->ns; want = plankAt(way ? x : m, way ? m : y, way, a, b) && way == cur->ns; if (want) ns = way; } }
+    Player& p = G.p; int x = p.x, y = p.y - 3, a = 0, b = 0, qx = x, qy = y; bool lay = false, keep = false, ns = p.dir <= DIR_N, up = p.air || p.hop; Plank* cur = curPlank();
+    if (equipped(IT_PLANK)) {
+        if (!up && colAt(G.R, x, y) != C_PIT) {
+            if (cur) cur->held = false;
+            for (int s = 1; s <= 11; s++) if (colAt(G.R, x + DX[p.dir] * s, y + DY[p.dir] * s) == C_PIT) { qx = x + DX[p.dir] * s; qy = y + DY[p.dir] * s; bool way = ns; if (cur && covers(*cur, qx, qy)) keep = true; else lay = plankAt(qx, qy, way, a, b) && way == ns; break; }
+            if (cur && !lay && !keep) { int l = cur->ns ? y : x, o = (cur->ns ? x : y) - cur->at; keep = l >= cur->a - 7 && l <= cur->b + 7 && abs(o) <= TILE / 2; }
+        }
+        else if (cur && cur->held) keep = true;   // also while you jump off it: there is only the one
+        else if (!up) { if (cur && covers(*cur, x, y)) keep = cur->held = true; else lay = plankAt(x, y, ns, a, b); }
     }
-    int me = ns ? y : x, at = ns ? p.x : p.y;
-    if (want && !(cur && cur->ns == ns && cur->a == a && cur->b == b)) { if (cur) cur->on = false; cur = 0; for (auto& k : G.planks) if (k.ns == ns && k.a == a && k.b == b && abs(k.at - at) < 6) cur = &k; if (!cur) { G.planks.push_back({ a, b, at, me * 2 <= a + b ? -1 : 1, me >= a && me <= b ? PLANK_T : 0, ns, true }); cur = &G.planks.back(); sfx(SFX_PLANK); } cur->on = true; }
-    if (!want && cur) { cur->on = false; cur->from = me * 2 <= cur->a + cur->b ? -1 : 1; }
-    for (auto& k : G.planks) { if (k.on) { k.at = at; if (k.t < PLANK_T) k.t++; } else k.t--; }
+    int me = ns ? y : x;
+    if (cur && !keep) { int l = cur->ns ? y : x; cur->on = false; cur->from = l * 2 <= cur->a + cur->b ? -1 : 1; cur = 0; }
+    if (lay) {
+        int l = ns ? qx : qy, lo = l, hi = l; auto pit = [&](int k) { return colAt(G.R, ns ? k : qx, ns ? qy : k) == C_PIT; }; while (pit(lo - 1)) lo--; while (pit(hi + 1)) hi++;
+        int at = hi - lo < TILE ? (lo + hi + 1) / 2 : tmin(lo + (l - lo) / TILE * TILE + TILE / 2, hi + 1 - TILE / 2); bool in = colAt(G.R, x, y) == C_PIT;
+        for (auto& k : G.planks) if (k.ns == ns && k.a == a && k.b == b && k.at == at) cur = &k;
+        if (!cur) { G.planks.push_back({ a, b, at, me * 2 <= a + b ? -1 : 1, in ? PLANK_T : 0, ns, true, false }); cur = &G.planks.back(); sfx(SFX_PLANK); }
+        cur->on = true; cur->held = in;
+    }
+    for (auto& k : G.planks) { if (k.on) { if (k.t < PLANK_T) k.t++; } else k.t--; }
     G.planks.erase(std::remove_if(G.planks.begin(), G.planks.end(), [](const Plank& k) { return !k.on && k.t <= 0; }), G.planks.end());
 }
 static void drawPlanks(int ox, int oy) {
     for (auto& k : G.planks) {
         int m = (k.a + k.b + 1) / 2, n = 24 * k.t / PLANK_T, s = m - 12 + (k.from > 0 ? 24 - n : 0);
         if (k.ns) { Clip c(ox + k.at - 8, oy + s, 16, n); drawSprite(spr("PlankDown"), 0, ox + k.at, oy + m); }
-        else { Clip c(ox + s, oy + k.at - 14, n, 18); drawSprite(spr("PlankAcross"), 0, ox + m, oy + k.at); }
+        else { Clip c(ox + s, oy + k.at - 9, n, 18); drawSprite(spr("PlankAcross"), 0, ox + m, oy + k.at + 5); }
     }
 }
 

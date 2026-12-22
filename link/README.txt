@@ -19,8 +19,9 @@ ITEMS
   Three slots at the top right, and a bag of 6x4. In the bag, move the cursor onto an item and press a slot's
   button to put it there; press it again to take it off. Z uses the first free slot. The game waits meanwhile.
   Some items work by themselves while they are equipped, others when you press their slot's button.
-    PLANK        always on. Lies down in front of you over any gap one tile (16 px) wide and is pulled in
-                 behind you. Two tiles is too far.
+    PLANK        always on. Lies down in front of you over any gap one tile (16 px) wide and stays on
+                 that tile until you are back on the ground. It only leads across: its open sides hold you, so
+                 you can't walk along a trench on it. Two tiles is too far.
     HOP SHOES    press. Jumps 1.5 tiles the way you hold (or face), over holes and water and up or down
                  ledges one tile high. Nothing can hit you in the air.
                  Come down inside something solid (a rock, a wall, a person) and you bounce back the way you

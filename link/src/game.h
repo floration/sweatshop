@@ -18,7 +18,7 @@ struct Player {
     int air = 0, airLen = 1, airN = 0, airX = 0, airY = 0, airDx = 0, airDy = 0, buf[3] = {}; bool bounce = false;   // a jump: airN px from airX, airY; buf: slot presses waiting for a landing
     std::vector<int> hits;
 };
-struct Plank { int a, b, at, from, t; bool ns, on; };   // lies over the pit pixels a..b; from: the end it slides out of
+struct Plank { int a, b, at, from, t; bool ns, on, held; };   // lies over the pit pixels a..b, its middle at at; from: the end it slides out of; held: you are on it
 struct Game {
     int mode = M_PLAY, room = 0, t = 0; Room R, old; int oldRoom = -1;
     std::vector<Ent> ents; std::vector<Plank> planks; std::vector<Fx> fx; Player p;
@@ -167,12 +167,12 @@ static bool stepPx(int dx, int dy) {
     Player& p = G.p; int w = (int)P.set.boxW, h = (int)P.set.boxH, nx = p.x + dx, ny = p.y + dy;
     int d = -1; if (nx - w / 2 < 0) d = DIR_W; if (nx - w / 2 + w > G.R.w * 8) d = DIR_E; if (ny - h < 0) d = DIR_N; if (ny > G.R.h * 8) d = DIR_S;
     if (d >= 0) { if (p.kb || p.bonk || p.hop) return false; startSlide(d); return false; }
-    if (!playerFits(G.R, nx, ny)) return false; p.x = nx; p.y = ny; return true;
+    if (!walkFits(nx, ny)) return false; p.x = nx; p.y = ny; return true;
 }
 // round corners: pushing straight into something whose edge is close slides you 1 px a frame along it
 static bool cornerNudge(int d) {
-    Player& p = G.p; int n = (int)P.set.nudge, sx = DX[d], sy = DY[d];
-    for (int k = 1; k <= n; k++) for (int s = -1; s <= 1; s += 2) { int ox = sy ? s : 0, oy = sx ? s : 0; if (playerFits(G.R, p.x + ox * k + sx, p.y + oy * k + sy) && playerFits(G.R, p.x + ox, p.y + oy)) { p.x += ox; p.y += oy; return true; } }
+    Player& p = G.p; int n = (int)P.set.nudge, sx = DX[d], sy = DY[d]; if (offPlank(p.x + sx, p.y + sy)) return false;
+    for (int k = 1; k <= n; k++) for (int s = -1; s <= 1; s += 2) { int ox = sy ? s : 0, oy = sx ? s : 0; if (playerFits(G.R, p.x + ox * k + sx, p.y + oy * k + sy) && walkFits(p.x + ox, p.y + oy)) { p.x += ox; p.y += oy; return true; } }
     return false;
 }
 static void addWalk(float& acc, float v, int dx, int dy, bool straight, bool& stuck) {
@@ -194,6 +194,7 @@ static void playerTick() {
     }
     if (p.kb > 0) { p.kb--; for (int i = 0; i < (int)S.knock; i++) { if (p.kdx) stepPx(p.kdx, 0); if (p.kdy) stepPx(0, p.kdy); } return; }
     if (p.bonk > 0) { int n = (int)S.bonkTime, i = n - p.bonk, m = (int)(S.bonkBack * (i + 1) / tmax(1, n)) - (int)(S.bonkBack * i / tmax(1, n)); p.z = sinf((i + 1) / (float)tmax(1, n) * 3.14159f) * 14; for (int k = 0; k < m; k++) stepPx(-DX[p.dir], -DY[p.dir]); if (--p.bonk == 0) p.z = 0; return; }
+    if (under == C_PIT && !onPlank(p.x, p.y - 3)) plankTick();
     if (under == C_PIT && onPlank(p.x, p.y - 3)) under = C_OPEN;
     if (under == C_PIT) { G.mode = M_FALL; G.t = 0; p.swing = p.dash = p.charge = 0; p.x = (p.x >> 3) * 8 + 4; sfx(SFX_FALL); return; }
     bool sw = under == C_WATER; if (sw != p.swim) { p.swim = sw; addFx("WaterSplash", (float)p.x, (float)p.y); sfx(SFX_SPLASH); p.dash = p.charge = 0; }
@@ -211,7 +212,7 @@ static void playerTick() {
         else {
             p.dash++; p.moving = true; p.anim += 3; float v = under == C_GRASS ? S.dash * .75f : S.dash; p.ax += v; int n = (int)p.ax; p.ax -= n; int room = G.room; if (p.dash % 8 == 1) { addFx("DirtShockWave", (float)p.x - DX[p.dir] * 6, (float)p.y, 0, 0, 9); sfx(SFX_DASH); }
             p.hits.clear(); swordHits();
-            for (int i = 0; i < n; i++) if (!stepPx(DX[p.dir], DY[p.dir])) { if (G.mode != M_PLAY || G.room != room) return; if (!cornerNudge(p.dir)) { p.dash = 0; p.bonk = (int)S.bonkTime; G.shake = 10; sfx(SFX_BONK); } break; }
+            for (int i = 0; i < n; i++) if (!stepPx(DX[p.dir], DY[p.dir])) { if (G.mode != M_PLAY || G.room != room) return; if (offPlank(p.x + DX[p.dir], p.y + DY[p.dir])) p.dash = 0; else if (!cornerNudge(p.dir)) { p.dash = 0; p.bonk = (int)S.bonkTime; G.shake = 10; sfx(SFX_BONK); } break; }
             return;
         }
     }
@@ -232,7 +233,8 @@ static void playerTick() {
     if (ix) { addWalk(p.ax, v, ix, 0, !dg, stuck); if (G.mode != M_PLAY) return; }
     if (iy) { addWalk(p.ay, v, 0, iy, !dg, stuck); if (G.mode != M_PLAY) return; }
     // the first game's rule: while walking, drift 1 px at a time onto the 8 px half grid
-    if (S.gridAssist > 0 && !dg && !stuck) { int c = iy ? p.x : p.y, o = ((c % 8) + 8) % 8; if (o && (g_tick & 1)) { int s = o < 4 ? -1 : 1; if (playerFits(G.R, p.x + (iy ? s : 0), p.y + (iy ? 0 : s))) { if (iy) p.x += s; else p.y += s; } } }
+    if (S.gridAssist > 0 && !dg && !stuck) { int c = iy ? p.x : p.y, o = ((c % 8) + 8) % 8; if (o && (g_tick & 1)) { int s = o < 4 ? -1 : 1; if (walkFits(p.x + (iy ? s : 0), p.y + (iy ? 0 : s))) { if (iy) p.x += s; else p.y += s; } } }
+    plankEase();
     // ledges: push against one for a moment and hop down
     int fd = p.dir, c = colAt(G.R, p.x + DX[fd] * ((int)S.boxW / 2 + 2), p.y - h / 2 + DY[fd] * (h / 2 + 2)); static const int LD[4] = { C_LEDGE_S, C_LEDGE_N, C_LEDGE_E, C_LEDGE_W };
     if (stuck && c == LD[fd]) { if (++p.ledge > S.ledgeWait) { int n = 1; while (n < 96 && (n < 12 || !playerFits(G.R, p.x + DX[fd] * n, p.y + DY[fd] * n, false))) n++; if (n < 96) { p.hopLen = tmax(8, n * 2 / 3); p.hop = 1; p.hopDir = fd; sfx(SFX_HOP); } p.ledge = 0; } } else p.ledge = 0;
