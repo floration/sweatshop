@@ -46,7 +46,7 @@ ART, FONT AND COLORS
   Bayer 2x2 dither and faint scanlines. Never on the dev panel itself.
   "World only" at the top changes just the ground and its crates and rocks, not
   the loot, chests or interface: brightness, contrast, gamma, saturation, hue,
-  tint and dark edges, with its own presets (FX_WORLDS).
+  tint and dark edges, with its own presets (FX_WORLDS). It starts on Darker.
   Dither has 12 patterns, a dot size, 11 color sets (1-bit, handheld, CGA, blood
   and so on), separate dots for red, green and blue, and shimmer. New patterns
   and sets are one line each in FX_DITHERS and FX_SETS.

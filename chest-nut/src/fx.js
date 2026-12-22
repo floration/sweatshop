@@ -78,9 +78,9 @@ function fxWorldColor(c) {
   const gray = 0.3 * c[0] + 0.59 * c[1] + 0.11 * c[2], t = parseInt(PALETTE[FX.wtintc].slice(1), 16);
   return c.map((v, i) => Math.min(255, Math.max(0, ((gray + (v - gray) * FX.wsat) * 255) * (1 - FX.wtint) + (t >> (16 - i * 8) & 255) * FX.wtint)));
 }
-const FX_START = { ...FX_REST, ...FX_PRESETS.Default }, FX = { ...FX_START, on: 1 };
+const FX_START = { ...FX_REST, ...FX_PRESETS.Default, ...FX_WORLDS.Darker }, FX = { ...FX_START, on: 1, dark: 1 };      // dark: saved since the world starts out darker
 function fxTake(o) { for (const [k, , , lo, hi] of FX_SET) if (Number.isFinite(o[k])) FX[k] = Math.min(hi, Math.max(lo, o[k])); }
-try { const o = JSON.parse(localStorage.getItem(FX_KEY)); if (o) { fxTake(o); if (o.on === 0) FX.on = 0; } } catch {}
+try { const o = JSON.parse(localStorage.getItem(FX_KEY)); if (o) { fxTake(o); if (o.on === 0) FX.on = 0; if (!o.dark && FX_WKEYS.every(k => FX[k] === FX_REST[k])) Object.assign(FX, FX_WORLDS.Darker); } } catch {}      // older saves that never touched the world get it too
 const saveFx = () => { try { localStorage.setItem(FX_KEY, JSON.stringify(FX)); } catch {} };
 
 // bottom to top

@@ -114,7 +114,8 @@ ready.then(async ok => {
       };
       const extra = {}, wait = setInterval(() => { for (let i = 0; i < 1.5e7; i++) busy = (busy * 31 + i) | 0; }, 10);      // the dev items, which the game itself doesn't load
       await Promise.all(pickable.map(k => { extra[k] = new Image(); extra[k].src = url(k); return extra[k].decode(); })); clearInterval(wait);
-      scan('ground', back); for (const k in FILES) { const p = extra[k] || pic(k), c = blank(p.width, p.height); c.getContext('2d').drawImage(p, 0, 0); scan(k, c); }
+      fxWorld('As is'); scan('ground', back); fxWorld('Darker');      // as painted; the sliders may darken it to anything
+      for (const k in FILES) { const p = extra[k] || pic(k), c = blank(p.width, p.height); c.getContext('2d').drawImage(p, 0, 0); scan(k, c); }
       PIECES.forEach(p => ['shelf', 'items'].forEach(k => scan(p.id, segment(p.id, k))));
       drawHero($('body').getContext('2d'), S.gear); scan('portrait', $('body')); drawTower(0); scan('tower', sky);
       check('all art is on the palette' + (odd.size ? ': ' + [...odd].slice(0, 8).join(', ') : ''), !odd.size);
@@ -139,6 +140,7 @@ ready.then(async ok => {
       const on = () => Object.values(fxLayer).filter(d => !d.hidden).length, hit = () => { const r = $('popAll').getBoundingClientRect(); return document.elementFromPoint(r.left + 20, r.top + 20) === $('popAll'); };
       const shown = Object.keys(fxLayer).filter(n => !fxLayer[n].hidden).join(' '), says = k => fxPage.querySelector(`[data-fx=${k}]`).nextElementSibling.textContent;
       check(`the game starts with the default look (${shown})`, shown === 'color dither steps scan' && FX_SET.every(([k]) => FX[k] === FX_START[k]) && says('contrast') === '120%' && says('dither') === '50%' && says('scan') === '10%' && says('scansize') === '2px' && says('dmove') === '1/s' && FX_DITHERS[FX.dpat][0] === 'Bayer 2x2' && hit());
+      check('and with the darker world', fxPage.querySelector('[data-fxw=Darker]').getAttribute('aria-pressed') === 'true'); fxWorld('As is');
       fxPreset('Off'); check('Off is really off', on() === 0 && !fxClock);
       const turn = (k, v) => { const i = fxPage.querySelector(`[data-fx=${k}]`); i.value = v; i.dispatchEvent(new Event('input', { bubbles: true })); return i; };
       const dead = FX_SET.filter(([k, , rest, lo, hi]) => !/^w|size|cut|tintc|dpat|dsplit|dmove/.test(k) && (turn(k, hi), !on() || (turn(k, rest), on()))).map(f => f[0]);
