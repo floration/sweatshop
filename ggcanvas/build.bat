@@ -55,10 +55,17 @@ exit /b 1
 if errorlevel 1 (echo BUILD FAILED & exit /b 1)
 rem Developer self-test: only runs when obj\autotest exists (obj\ is never committed). It uses a hidden window, measures the
 rem paint against how real paint behaves, and leaves pictures and a log in test_results\.
-if exist obj\autotest (
-  start "" /wait ggcanvas.exe --test
-  type test_results\ggcanvas.log
-)
+rem With the word "demo" in that file it paints the landscape in src\demo.h instead.
+if not exist obj\autotest goto ship
+findstr /c:demo obj\autotest >nul && goto demo
+start "" /wait ggcanvas.exe --test
+type test_results\ggcanvas.log
+goto ship
+:demo
+start "" /wait ggcanvas.exe --test=13
+type test_results\part13.log
+:ship
+if exist paintings\happy_little_trees.ggcanvas for %%s in (paintings\happy_little_trees.ggcanvas ggcanvas.exe) do echo %%s: %%~zs bytes
 call :unlock ggcanvas_prebuilt.exe
 copy /y ggcanvas.exe ggcanvas_prebuilt.exe >nul || (echo BUILD FAILED: could not copy ggcanvas_prebuilt.exe & exit /b 1)
 echo BUILD OK

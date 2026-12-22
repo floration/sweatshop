@@ -22,7 +22,7 @@ struct App {
     // brush
     float brushSum[21] = {}; float angle = 0, contentAng = 0; int seed = 1;
     struct { bool on = false; int region = 0; v2 last, prev, mid; float dist = 0, P = 0, left = 0, hold = 0; bool moved = false; } st;
-    bool testing = false;
+    bool testing = false, noUndo = false;
 
     int regionAt(v2 c) { if (c.x >= 0 && c.y >= 0 && c.x < SHAPEW[shapeId] && c.y < SHAPEH[shapeId]) return 0; if (c.x >= PALX && c.y >= 0 && c.x < PALX + PALW && c.y < PALH) return 1; return -1; }
     float radius() { return clampv(size[tool] * 0.5f * 5.0f, 2.0f, 124.0f); }
@@ -66,7 +66,7 @@ struct App {
         Op o = {}; o.k = Op::STEP; o.s = { p.x, p.y, angle, clampv(P, .02f, 1.0f), travel, dir.x, dir.y, speed, st.region, tool, seed++ }; ops.push_back(o); modified = true;
     }
     // A stroke may start a little off the edge of the canvas, as real ones do
-    void strokeBegin(v2 c, float P, int r) { st.on = true; st.region = r; st.last = st.prev = st.mid = c; st.dist = st.left = st.hold = 0; st.P = P * .5f; st.moved = false; Op o = {}; if (r == 0) { o.k = Op::SNAP; ops.push_back(o); }
+    void strokeBegin(v2 c, float P, int r) { st.on = true; st.region = r; st.last = st.prev = st.mid = c; st.dist = st.left = st.hold = 0; st.P = P * .5f; st.moved = false; Op o = {}; if (r == 0 && !noUndo) { o.k = Op::SNAP; ops.push_back(o); }
         if (redip && r == 0 && tool < T_RAG) reload(false); if (TOOL[tool].aspect >= 1) addStep(c, st.P, 1, { 0, 1 }, 0);
     }
     void walk(v2 a, v2 b, float P, float dt) {

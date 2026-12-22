@@ -49,6 +49,9 @@ BUILDING
   If obj\autotest exists, the build also runs the self-test in a hidden window: it paints known things and measures them
   (paint conserved, drying times, mixing, beading, dry brush and so on). Pictures and a log land in test_results\.
 
+  If that file contains the word demo, the build paints the mountain landscape in src\demo.h instead: a few thousand
+  scripted strokes with the program's own brushes. The painting lands in paintings\happy_little_trees.ggcanvas.
+
   src\paint.h       pigments, paints, surfaces, tools, lamps: the numbers to play with
   src\app.h         strokes, time, undo, files          src\ui.h      interface
   src\render.h      Vulkan                              src\font.h    "Reed", the hand-made typeface
