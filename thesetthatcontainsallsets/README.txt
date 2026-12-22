@@ -1,0 +1,81 @@
+THE SET THAT CONTAINS ALL SETS
+
+16 tilesets, 16 fonts, 16 sound effects and 16 instruments for each of 12 console styles:
+arcade, nes, snes, n64, wii, ps1, ps2, ps3, psx, gameboy, ds, dreamcast. 768 pieces in all.
+
+Open index.html in a browser to look at everything, try the fonts, click the sounds and play the instruments.
+
+PS1 and PSX are the same machine, so they are two different looks here:
+  ps1  the clean, bright look of late 90s commercial games
+  psx  the grimy lo-fi horror look people make today
+
+
+FOLDERS
+
+  <console>/tilesets/          tile sheets (PNG)
+  <console>/tilesets/scenes/   an example room or level built from each sheet
+  <console>/fonts/             .ttf, a colored glyph sheet .png, and a BMFont .fnt that describes the sheet
+  <console>/sfx/               one-shot WAVs
+  <console>/instruments/       a WAV of each instrument on middle C, plus <console>.sf2 with all 16
+  <console>/demo.wav           a short song using that console's instruments
+  previews/                    contact sheets, and all_consoles_32k.wav with every demo in a row
+  tile_layout.json             where each tile sits, for code
+  manifest.js                  every name and file path
+
+
+2D TILESETS (arcade, nes, snes, gameboy, ds)
+
+One sheet is 256 x 192: 16 columns and 12 rows of 16 x 16 tiles.
+  rows 0-2    ground, 47-tile autotile set plus one plain variant
+  rows 3-5    structure, same arrangement
+  row 6       platforms, slopes and blocks
+  row 7       background wall pieces
+  row 8       liquids and spikes
+  rows 9-11   props and larger scenery
+
+Autotiling: add up the bits of the neighbors that are filled (N 1, NE 2, E 4, SE 8, S 16, SW 32, W 64, NW 128).
+Ignore a corner unless both sides next to it are filled. Find the total in terrain_masks in tile_layout.json; its
+position in that list is the tile number.
+
+Color limits: NES uses that console's palette with at most 4 colors a tile. Game Boy uses 4 greens. SNES and DS use
+15-bit color, arcade 12-bit.
+
+
+3D TILESETS (n64, wii, ps1, ps2, ps3, psx, dreamcast)
+
+One sheet is 8 x 4 textures: floors, walls, ceiling, trims, door, crate, barrel, ground, liquid, fence, foliage and so
+on. The order is in tile_layout.json. The fence, foliage and decal have transparency.
+  n64                 32 px a texture, 15-bit color
+  ps1, psx            64 px, 16 colors a texture
+  wii, ps2, dreamcast 128 px
+  ps3                 256 px, plus _normal.png and _gloss.png sheets
+
+
+FONTS
+
+Every font covers the 95 printable ASCII characters. The arcade, nes, snes, gameboy and ds fonts are pixel fonts: use
+them at the size index.html shows (or 2x, 3x...) with smoothing off. The others scale to any size.
+Some are capitals only; their lowercase keys give capitals.
+
+
+INSTRUMENTS
+
+The .sf2 loads in any SoundFont player or DAW. Programs 0-15 are the 16 instruments and bank 128 is a drum kit.
+The jobs are the same on every console, so a song can be moved from one to another:
+  0 lead       1 second lead   2 bass    3 pad      4 keys or pluck   5 bell     6 stab   7 strings
+  8 voice      9 special      10 kick   11 snare   12 hat            13 cymbal  14 tom   15 percussion
+Many of the psx instruments are out of tune on purpose.
+
+
+BUILDING
+
+Run build.bat on Windows. It needs Visual Studio Build Tools or MinGW g++, nothing else.
+It compiles one C++17 program (src/) that draws and synthesizes everything from scratch, checks the result, and
+prints BUILD OK. It DELETES and rewrites the 12 console folders, so keep your own edits somewhere else.
+
+  src/themes.h      the 192 tileset recipes
+  src/fonts_data.h  the 192 font recipes
+  src/audio_data.h  the sound, instrument and song recipes
+  src/tiles.h, font.h, audio.h, main.cpp   the code that uses them
+
+All art, fonts and sounds are original. The console names only describe the style. Not affiliated with any console maker.
