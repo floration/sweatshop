@@ -9,10 +9,10 @@
 
 static const float BW = 32, BH = 18;   // the bench, in world units (y down)
 
-enum Mat { MT_WALL, MT_GLASS, MT_FLINT, MT_WATER, MT_OIL, MT_SYRUP, MT_ICE, MT_MIRROR, MT_FROST, MT_FILTER, MT_SPLIT, MT_FLUOR, MT_SUGAR, MT_COUNT };
-static const char* matName[MT_COUNT] = { "WALL", "GLASS", "FLINT", "WATER", "OIL", "PRISM SYRUP", "ICE", "MIRROR", "FROSTED GLASS", "FILTER", "HALF-SILVER", "LUMINA CRYSTAL", "MIRAGE GLASS" };
+enum Mat { MT_WALL, MT_GLASS, MT_FLINT, MT_WATER, MT_OIL, MT_SYRUP, MT_ICE, MT_MIRROR, MT_FROST, MT_FILTER, MT_SPLIT, MT_FLUOR, MT_SUGAR, MT_AIR, MT_COUNT };
+static const char* matName[MT_COUNT] = { "WALL", "GLASS", "FLINT", "WATER", "OIL", "PRISM SYRUP", "ICE", "MIRROR", "FROSTED GLASS", "FILTER", "HALF-SILVER", "LUMINA CRYSTAL", "MIRAGE GLASS", "AIR" };
 static inline bool dispersive(int m) { return m == MT_FLINT || m == MT_SYRUP; }
-static inline bool dielectric(int m) { return m == MT_GLASS || m == MT_FLINT || m == MT_WATER || m == MT_OIL || m == MT_SYRUP || m == MT_ICE || m == MT_SUGAR; }
+static inline bool dielectric(int m) { return m == MT_GLASS || m == MT_FLINT || m == MT_WATER || m == MT_OIL || m == MT_SYRUP || m == MT_ICE || m == MT_SUGAR || m == MT_AIR; }
 // mirage glass: a graded index, thin at the top of the block (1.33) and dense at the bottom (1.33 + GRIN_DN)
 static const float GRIN_N0 = 1.33f, GRIN_DN = 0.45f, GRIN_STEP = 0.07f;
 
@@ -104,6 +104,8 @@ struct Probe { v2 c; float r; int obj; };
 struct Job { v2 o, d; float e, lam; c3 tint; bool white; u32 id; int st[4]; int ns; };
 struct View { float ox, oy, ppu, gain; bool lines; };
 struct TraceOut { std::vector<LV> lines; std::vector<c3> probe; std::vector<float> absorb; long segs; };
+
+static int g_maxThreads = 16;   // small benches use fewer: starting a thread costs more than tracing 300 photons
 
 struct SV { v2 p; int g; };
 
@@ -293,7 +295,7 @@ struct World {
 
     // Traces every job on all cores. Fills probe light (rgb per unit area) and, when v.lines, the photon lines in pixels.
     void traceAll(const View& v, std::vector<LV>* lines, std::vector<c3>& probeOut, long* segCount = 0, std::vector<float>* absorbOut = 0) const {
-        int T = (int)std::thread::hardware_concurrency(); T = tmax(1, tmin(T, 16)); int np = (int)probes.size(), no = (int)objs.size();
+        int T = (int)std::thread::hardware_concurrency(); T = tmax(1, tmin(tmin(T, g_maxThreads), 1 + (int)jobs.size() / 300)); int np = (int)probes.size(), no = (int)objs.size();
         std::vector<TraceOut> outs(T);
         auto work = [&](int t) {
             TraceOut& O = outs[t]; O.probe.assign(np, C(0, 0, 0)); O.absorb.assign(no, 0.0f); O.segs = 0; if (v.lines) O.lines.reserve(jobs.size() / T * 6 + 64);

@@ -9,7 +9,7 @@ Wake every EYE on the bench. Some eyes want a lot of light, some want a colour, 
 hates glare, the crossed DARK eye must stay asleep, the fish wants dancing light, a LATCH eye stays open once lit,
 and the diamond KEY eye opens a gate or throws a switch.
 
-29 benches in three chapters, plus a sandbox
+65 benches in seven chapters, plus a sandbox
 
 I. APPRENTICE (the tutorial)
   01 First Light     a mirror
@@ -46,14 +46,59 @@ III. ALCHEMY
   28 Lighthouse      a sweeping lamp, latch eyes and two mirrors placed to catch the sweep
   29 Magnum Opus     one lens: fuse the sand, light the candle, and let the ball throw the laser into a crystal
 
+IV. TIDES
+  30 Bubble          an air bubble under water spreads light instead of gathering it
+  31 Sidestep        tilted glass blocks shift two lasers sideways into their tunnels
+  32 Deep Focus      a fixed lens; raise the water to push its focus down to the eye
+  33 Upside Down     lenses made of air: under water the pinched one gathers light
+  34 Two Tanks       oil for the yellow eye, water for the blue one
+  35 Over the Wall   bounce a laser off the underside of the surface, over a sunken wall
+  36 Two Fish        share one beam between two fish, then stir
+  37 Glacier         two blocks of ice fill one tank
+  38 Tide Table      meltwater bends a laser onto a crystal; a gate lets the glow out
+
+V. SPECTRA
+  39 The Slit        turn a prism until only green passes a gap
+  40 Duet            a half-silvered pane lays green on top of red
+  41 Triad           red, green and blue lasers become one white beam
+  42 Overlap         stacked filters pass only what they share
+  43 Gathering       a lens brings a rainbow back to one white point
+  44 Two Birds       a crystal keeps the blue, so the beam behind it is yellow
+  45 Blue Harvest    feed a crystal with only the blue edge of a rainbow
+  46 Tithe           split off half the white before the prism uses it
+  47 Alloy           mix a red laser with a crystal's green glow
+
+VI. CLOCKWORK
+  48 Pinwheel        feed a swinging mirror through a slot and catch its light
+  49 Curtain         drop a hanging wall into the sun so the crossed eye can sleep
+  50 Double Drop     one laser burns two ropes: a lens and a mirror fall into place
+  51 Hold the Door   a gate that stays open only while its key is lit
+  52 Combination     one mirror, two keys, three positions
+  53 Blackout        a key that works in the dark, and a screen to shade it
+  54 Metronome       a lens turns a swinging beam into a sliding one
+  55 Lamplighter     a candle lights a key the sun cannot reach
+  56 Contraption     rope, lens, candle, key, mirror: a chain reaction
+
+VII. MASTERWORK
+  57 Dimmer          half-silvered panes cut two beams down for gentle eyes
+  58 Two Pipes       one lamp, two glass fibers
+  59 Pinholes        two lenses relay light through two pinholes
+  60 Telescope       two lenses squeeze a wide beam into a long tunnel
+  61 Over the Dunes  mirage glass and one mirror carry a laser over a dune
+  62 Twin Kiln       fuse two sand piles; the laser threads both glass balls
+  63 Deep Lantern    swap the oil for water and light a sunken crystal
+  64 Labyrinth       five mirrors and an eye that must stay asleep
+  65 Grand Caustica  one lens: glass, meltwater and flame for three eyes
+
 SANDBOX
   An empty bench and every part: lamps, lasers, spots, lenses, spreaders, prisms, mirrors, curved mirrors,
   half-silver, glass balls and blocks, frost, filters, lumina and ruby crystals, mirage glass, tanks, eyes,
-  candles and sand. Click a part on the left to place it.
+  candles, sand, air bubbles and screens. Click a part on the left to place it.
   X / Delete removes the part under the cursor, T switches a lamp on or off, C changes colour (lamps, filters,
   eyes, crystals) or liquid (tanks). Drag a tank by its base to move it.
 
-The first bench of every chapter is open from the start; the rest open as you solve them.
+The first two benches of every chapter are open from the start, and each one you solve opens another, so you can leave
+one bench per chapter unsolved and still go on.
 
 Controls
   Left-drag            move glass, mirrors, filters, lamps (each moves only within its outlined area or rail)
@@ -78,12 +123,14 @@ Building
 
   caustica.exe --selftest [folder] runs headless: it loads every bench, checks it starts unsolved, applies a known
   solution, checks it is solved, exercises every sandbox part, and writes a report and screenshots to the folder
-  (default test_results). build.bat does this automatically when a file named obj\selftest exists.
+  (default test_results). Chapters run side by side as separate processes. For benches 30 to 65 it also replays the
+  solution with each move left out, and lists any move that turns out not to matter. build.bat does this automatically when a file named obj\selftest exists.
 
 Source
   src\world.h    objects, outlines with smooth normals, the photon tracer (incl. graded-index marching and
                  fluorescence), probes
-  src\levels.h   the 29 benches, their chapters and their solutions; eyes are placed and tuned by tracing the solution
+  src\levels.h   benches 1 to 29 and the chapter list; eyes are placed and tuned by tracing the solution
+  src\levels2.h  benches 30 to 65
   src\game.h     interaction, ripples, ice, candles, gates, crystals, rope, sand, relays, sweeping lamps, eyes,
                  the sandbox, drawing, chapter menu
   src\render.h   Vulkan: photon lines into a float buffer, composite + bloom, glass and HUD on top

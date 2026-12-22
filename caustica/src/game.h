@@ -12,25 +12,36 @@ enum { MODE_MENU, MODE_PLAY };
 struct Drip { v2 p, v; int tank; };
 
 static const float SHIMMER_THR = 0.55f, LIGHT_GAIN = 0.5f, WIN_HOLD = 1.2f;
-static const int PAL_N = 20;
+static const int PAL_N = 22;
 static const char* PAL[PAL_N] = { "LAMP", "LASER", "SPOT", "LENS", "SPREADER", "PRISM", "MIRROR", "CURVE", "HALF-SILVER", "BALL",
-    "BLOCK", "FROST", "FILTER", "LUMINA", "RUBY", "MIRAGE", "TANK", "EYE", "CANDLE", "SAND" };
+    "BLOCK", "FROST", "FILTER", "LUMINA", "RUBY", "MIRAGE", "TANK", "EYE", "CANDLE", "SAND", "BUBBLE", "SCREEN" };
 
 struct Game {
-    World w, title; int mode = MODE_MENU, cur = 0, unlocked = 1, menuTab = 0; u32 solvedMask = 0; bool sandbox = false;
+    World w, title; int mode = MODE_MENU, cur = 0, unlocked = 1, menuTab = 0; std::vector<char> done; bool sandbox = false;
     float time = 0, winT = 0, solvedT = 0, fade = 0; bool solved = false, quit = false, showHelp = true;
     int hover = -1, drag = -1, dragMode = 0, hoverBtn = -1, hoverCard = -1; v2 dragOff = { 0, 0 }; float rotA0 = 0, rotM0 = 0, stirT = 0, rotAcc = 0;
     float ox = 0, oy = 0, ppu = 1, uiS = 2; int W = 1, H = 1;
     std::vector<c3> pv; std::vector<Drip> drips; Audio* au = nullptr; char savePath[512] = "caustica.sav";
 
     void init(Audio* a) { au = a; B_title(title); loadSave(); }
-    void loadSave() { FILE* f = fopen(savePath, "rb"); if (!f) return; int u = 1; unsigned m = 0; if (fscanf(f, "%d %u", &u, &m) == 2) { unlocked = tmax(1, tmin(u, NUM_LEVELS)); solvedMask = m; } fclose(f); }
-    void save() { FILE* f = fopen(savePath, "wb"); if (!f) return; fprintf(f, "%d %u\n", unlocked, solvedMask); fclose(f); }
-    bool isSolved(int i) const { return i >= 0 && i < NUM_LEVELS && ((solvedMask >> i) & 1); }
-    // the first bench of every chapter is always open; the rest open one by one
+    // the save is "unlocked mask" (the first 32 benches, as older versions wrote it) and then one 0/1 per bench
+    void loadSave() {
+        done.assign(NUM_LEVELS, 0); FILE* f = fopen(savePath, "rb"); if (!f) return; int u = 1; unsigned m = 0;
+        if (fscanf(f, "%d %u", &u, &m) == 2) {
+            unlocked = tmax(1, tmin(u, NUM_LEVELS)); for (int i = 0; i < 32 && i < NUM_LEVELS; i++) done[i] = (m >> i) & 1;
+            char b[256]; if (fscanf(f, "%255s", b) == 1) for (int i = 0; b[i] && i < NUM_LEVELS; i++) if (b[i] == '1') done[i] = 1;
+        }
+        fclose(f);
+    }
+    void save() {
+        FILE* f = fopen(savePath, "wb"); if (!f) return; unsigned m = 0; for (int i = 0; i < 32 && i < NUM_LEVELS; i++) if (done[i]) m |= 1u << i;
+        fprintf(f, "%d %u\n", unlocked, m); for (int i = 0; i < NUM_LEVELS; i++) fputc(done[i] ? '1' : '0', f); fputc('\n', f); fclose(f);
+    }
+    bool isSolved(int i) const { return i >= 0 && i < (int)done.size() && done[i]; }
+    // a bench opens when at most one bench before it in its chapter is unsolved, so one hard bench never blocks a chapter
     bool isOpen(int i) const {
-        if (i < 0 || i >= NUM_LEVELS) return false; if (i < unlocked) return true;
-        if (i == 0 || LEVELS[i - 1].chapter != LEVELS[i].chapter) return true; return isSolved(i - 1) || isSolved(i);
+        if (i < 0 || i >= NUM_LEVELS) return false; if (i < unlocked || isSolved(i)) return true;
+        int left = 0; for (int k = i - 1; k >= 0 && LEVELS[k].chapter == LEVELS[i].chapter; k--) if (!isSolved(k)) left++; return left <= 1;
     }
     void reset() { solved = false; winT = solvedT = 0; hover = drag = -1; drips.clear(); fade = 0; mode = MODE_PLAY; w.build(); pv.assign(w.probes.size(), C(0, 0, 0)); }
     void load(int i) { cur = i; sandbox = false; w = World(); LEVELS[i].build(w); reset(); }
@@ -82,7 +93,7 @@ struct Game {
                 if (o.kind == K_SHUTTER) o.open = clampf(o.open + (on ? dt : -dt) * 2.0f, 0, 1);
                 else { float tg = on ? o.flipAng : o.baseAng, d = wrapAngle(tg - o.ang), st = 3.0f * dt; if (fabsf(d) > 1e-4f && fabsf(d) <= st && sounds && au) au->click(700, 0.08f); o.ang = wrapAngle(o.ang + clampf(d, -st, st)); }
             }
-            if (o.kind == K_LAMP && o.sweepAmp > 0) o.ang = o.baseAng + o.sweepAmp * sinf(time * 2 * PI / o.sweepPer);
+            if (o.sweepAmp > 0) o.ang = o.baseAng + o.sweepAmp * sinf(time * 2 * PI / o.sweepPer);
             if (o.kind == K_FLUOR) o.glow = damp(o.glow, glowTarget(o.absorbed), 5, dt);
             if (o.kind == K_ROPE) {
                 if (!o.burnt) {
@@ -127,7 +138,7 @@ struct Game {
         if (mode == MODE_PLAY && &W_ == &w && !sandbox) {
             if (goals && okc == goals) winT += dt; else winT = tmax(0.0f, winT - dt * 2);
             if (!solved && winT >= WIN_HOLD) {
-                solved = true; solvedT = 0; solvedMask |= 1u << cur; unlocked = tmax(unlocked, tmin(NUM_LEVELS, cur + 2)); save();
+                solved = true; solvedT = 0; done[cur] = 1; save();
                 if (sounds && au) { const float a[] = { 523.3f, 659.3f, 784.0f, 1046.5f, 1318.5f }; for (int k = 0; k < 5; k++) au->bell(a[k], 0.14f, -0.6f + k * 0.3f); }
             }
         }
@@ -223,10 +234,12 @@ struct Game {
         case 16: o = mkTank(clampf(m.x, 4.5f, 27.5f), 17.2f, 8, 5, 2.5f, MT_WATER); o.flags = F_LEVEL | F_STIR | F_MOVE; o.bmin = P(4.5f, 17.2f); o.bmax = P(27.5f, 17.2f); floor = true; break;
         case 17: o = mkSensor(m.x, m.y, NEED_ANY, 0.3f); o.flags = F_MOVE; o.bmin = P(0.5f, 0.5f); o.bmax = P(31.5f, 17); floor = true; break;
         case 18: o = mkCandle(m.x, 17.2f, 1.4f, 3.0f); floor = true; break;
-        default: o = mkSand(m.x, 17.2f, 1.1f, 0.8f, 1.0f, 2.0f); floor = true; break;
+        case 19: o = mkSand(m.x, 17.2f, 1.1f, 0.8f, 1.0f, 2.0f); floor = true; break;
+        case 20: o.kind = K_BALL; o.mat = MT_AIR; o.pos = m; o.a = 0.9f; break;
+        default: o = mkRect(m.x, m.y, 2.4f, 0.5f, 0, MT_WALL); break;
         }
         if (!floor) { o.flags |= F_MOVE | F_ROT; o.bmin = P(0.5f, 0.5f); o.bmax = P(31.5f, 17); }
-        else if (id >= 18) { o.flags |= F_MOVE; o.bmin = P(1, 17.2f); o.bmax = P(31, 17.2f); }
+        else if (id == 18 || id == 19) { o.flags |= F_MOVE; o.bmin = P(1, 17.2f); o.bmax = P(31, 17.2f); }
         w.objs.push_back(o); int k = (int)w.objs.size() - 1; hover = drag = k; dragMode = 0; dragOff = o.pos - mouse;
         if (au) au->click(1600, 0.08f);
     }
@@ -300,19 +313,20 @@ struct Game {
         case MT_SPLIT: fill = C(0.65f, 0.7f, 0.8f); fa = 0.55f; edge = C(0.95f, 0.95f, 1.0f); ea = 0.9f; break;
         case MT_FROST: fill = C(0.9f, 0.95f, 1.0f); fa = 0.32f; edge = C(0.95f, 1, 1); ea = 0.8f; break;
         case MT_FLUOR: fill = C(0.3f, 0.9f, 0.45f); fa = 0.3f; edge = C(0.7f, 1.0f, 0.75f); ea = 0.9f; break;
+        case MT_AIR: fill = C(0.85f, 0.95f, 1.0f); fa = 0.1f; edge = C(0.92f, 0.98f, 1.0f); ea = 0.95f; break;
         case MT_SUGAR: fill = C(1.0f, 0.85f, 0.6f); fa = 0.06f; edge = C(1.0f, 0.9f, 0.72f); ea = 0.8f; break;
         default: fill = C(0.075f, 0.08f, 0.1f); fa = 1; edge = C(0.2f, 0.22f, 0.27f); ea = 1; break;
         }
     }
     const char* partName(const Obj& o) const {
         switch (o.kind) {
-        case K_LENS: return o.c > 0 ? "LENS" : "SPREADING LENS";
+        case K_LENS: if (o.mat == MT_AIR) return o.c > 0 ? "FAT AIR LENS" : "PINCHED AIR LENS"; return o.c > 0 ? "LENS" : "SPREADING LENS";
         case K_PRISM: return "FLINT PRISM";
         case K_ARC: return "CURVED MIRROR";
-        case K_BALL: return "GLASS BALL";
+        case K_BALL: return o.mat == MT_AIR ? "AIR BUBBLE" : "GLASS BALL";
         case K_FLUOR: return o.emitLam > 600 ? "RUBY" : "LUMINA CRYSTAL";
         case K_GRIN: return "MIRAGE GLASS";
-        case K_RECT: if (o.mat == MT_FILTER) return o.lo >= 590 ? "RED FILTER" : (o.lo >= 505 ? "YELLOW FILTER" : (o.lo >= 480 ? "GREEN FILTER" : "BLUE FILTER")); if (o.mat == MT_GLASS) return "GLASS BLOCK"; return matName[o.mat];
+        case K_RECT: if (o.mat == MT_FILTER) return o.lo < 450 && o.hi > 520 ? "CYAN FILTER" : o.lo >= 590 ? "RED FILTER" : (o.lo >= 505 ? "YELLOW FILTER" : (o.lo >= 480 ? "GREEN FILTER" : "BLUE FILTER")); if (o.mat == MT_GLASS) return "GLASS BLOCK"; return matName[o.mat];
         }
         return matName[o.mat];
     }
@@ -344,6 +358,7 @@ struct Game {
                     if (o.kind == K_RECT && o.mat == MT_FILTER) { c3 s = specRGB((o.lo + o.hi) * 0.5f); float mx = tmax(s.r, tmax(s.g, s.b)); fc = s * (1.0f / mx); ec = mixc(fc, C(1, 1, 1), 0.4f); fa = 0.45f; ea = 0.9f; }
                     if (o.kind == K_SHUTTER) { fc = C(0.09f, 0.08f, 0.06f); ec = C(0.55f, 0.42f, 0.12f); }
                     if (o.kind == K_FLUOR) { c3 s = o.emitLam > 600 ? C(1.0f, 0.22f, 0.25f) : C(0.3f, 1.0f, 0.4f); fc = s; ec = mixc(s, C(1, 1, 1), 0.45f); fa = 0.28f + 0.12f * tmin(o.glow, 3.0f); }
+                    if (o.kind == K_RECT && o.mat == MT_WALL && (o.flags & F_MOVE)) { fc = C(0.15f, 0.17f, 0.22f); ec = C(0.6f, 0.75f, 0.95f); }
                     if (o.kind == K_SAND) { fc = C(0.58f, 0.47f, 0.3f); ec = C(0.78f, 0.66f, 0.44f); fa = 1; ea = 0.9f; }
                     for (auto& c : sh) {
                         if (o.kind == K_ARC || o.kind == K_FIBER) bandFill(U, c, fc, fa); else polyFill(U, c, fc, fa);
@@ -352,6 +367,7 @@ struct Game {
                     if (o.kind == K_SHUTTER) { float w2 = o.a * 0.5f, h2 = o.b * 0.5f, dx = o.open * (o.a + 0.1f); for (float s = -w2 + 0.15f; s < w2; s += 0.5f) rectW(U, o, s + dx, -h2, s + dx + 0.22f, h2, C(0.7f, 0.52f, 0.1f), 0.55f); }
                     if (o.kind == K_RECT && o.mat == MT_MIRROR) { float w2 = o.a * 0.5f; c3 mc = (o.flags & F_RELAY) ? C(0.5f, 0.9f, 1.0f) : C(1, 1, 1); line(U, S(xf(o, P(-w2, -o.b * 0.5f))), S(xf(o, P(w2, -o.b * 0.5f))), 1.2f * px, mc, 0.9f); line(U, S(xf(o, P(-w2, o.b * 0.5f))), S(xf(o, P(w2, o.b * 0.5f))), 1.2f * px, mc, 0.9f);
                         if (o.flags & F_RELAY) { disc(U, S(o.pos), 4 * px, C(0.1f, 0.12f, 0.16f), 1, 12); ring(U, S(o.pos), 4 * px, 1.5f * px, C(0.3f, 0.85f, 1.0f), 0.9f); } }
+                    if (o.sweepAmp > 0) { disc(U, S(o.pos), 4 * px, C(0.1f, 0.12f, 0.16f), 1, 12); ring(U, S(o.pos), 4 * px, 1.5f * px, C(1.0f, 0.8f, 0.4f), 0.95f); }
                     if (o.kind == K_RECT && o.mat == MT_WALL) { float w2 = o.a * 0.5f, h2 = o.b * 0.5f; line(U, S(xf(o, P(-w2, -h2 + 0.04f))), S(xf(o, P(w2, -h2 + 0.04f))), px, C(0.3f, 0.33f, 0.4f), 0.8f); }
                     if (o.kind == K_ICE) { float f = sqrtf(1 - o.melt); for (int k = 0; k < 4; k++) { u32 hh = (u32)(i * 97 + k * 13); v2 a = P((hashf(hh) - 0.5f) * o.a * f * 0.8f, -o.b * f * hashf(hh + 1)), b = a + dirOf(hashf(hh + 2) * 6.28f) * (0.3f + 0.4f * hashf(hh + 3)) * f; line(U, S(xf(o, a)), S(xf(o, b)), px, C(1, 1, 1), 0.35f); }
                         if (o.lux >= o.thr && o.melt < 1) glowDisc(G, S(xf(o, P(0, -o.b * f * 0.5f))), o.a * f * ppu * 0.6f, C(0.15f, 0.12f, 0.05f) * (0.7f + 0.3f * sinf(time * 9))); }
@@ -534,6 +550,9 @@ struct Game {
         // chapter tabs
         const int NT = NUM_CHAPTERS + 1; char tl[NT][40]; float tw[NT], total = 0, gap = 4 * s;
         for (int t = 0; t < NT; t++) { if (t < NUM_CHAPTERS) snprintf(tl[t], 40, "%s  %s", CHAPTER_NUM[t], CHAPTER_NAME[t]); else snprintf(tl[t], 40, "SANDBOX"); tw[t] = textW(tl[t], s) + 12 * s; total += tw[t] + (t ? gap : 0); }
+        if (total > W * 0.96f) {   // too narrow for every name: only the open chapter keeps its name
+            total = 0; for (int t = 0; t < NT; t++) { if (t < NUM_CHAPTERS && t != menuTab) snprintf(tl[t], 40, "%s", CHAPTER_NUM[t]); tw[t] = textW(tl[t], s) + 12 * s; total += tw[t] + (t ? gap : 0); }
+        }
         float tx = (W - total) * 0.5f, tyy = H * 0.27f, th = 7 * s + 10 * s; int hoverTab = -1;
         for (int t = 0; t < NT; t++) {
             bool hv = in.mx >= tx && in.mx <= tx + tw[t] && in.my >= tyy && in.my <= tyy + th, sel = menuTab == t; if (hv) hoverTab = t;

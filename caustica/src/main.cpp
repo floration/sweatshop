@@ -1,6 +1,7 @@
 // CAUSTICA - a puzzle bench of glass, water and light. Raw C++17 + Vulkan + Win32, no libraries.
 // main.cpp: the window, input, the frame loop, and --selftest (headless: solves every bench, writes screenshots).
 #include "game.h"
+#include <string>
 #include <windowsx.h>
 
 static FILE* g_log = 0;
@@ -53,26 +54,67 @@ static void present(Game& g, FrameDesc& fd) {   // draws the current state witho
     if (g.mode == MODE_MENU) { g.title.build(); std::vector<c3> tp; g.title.traceAll(v, &fd.rays, tp); fd.exposure = 1.35f; g.drawWorld(g.title, fd, false); g.drawMenu(none, fd); return; }
     g.w.build(); g.w.traceAll(v, &fd.rays, g.pv); g.hoverBtn = -1; g.hudButtons(none); g.drawWorld(g.w, fd, true); g.drawHud(none, fd);
 }
-static int selftest(HINSTANCE hi, const char* dir) {
-    char path[600]; snprintf(path, sizeof path, "%s\\selftest.txt", dir); FILE* out = fopen(path, "w"); if (!out) return 2;
-    Game g; snprintf(g.savePath, sizeof g.savePath, "%s\\selftest.sav", dir); g.init(nullptr); g.unlocked = NUM_LEVELS;
+// plays bench i's recorded solution on the loaded world; skip leaves one recorded move out
+static void playSolution(Game& g, int i, int skip, float stageT, float lastT) {
+    const float dt = 1 / 60.0f; int st = 0, stirK = 0; float stirT = 0;
+    for (;;) {
+        int more; if (skip < 0) more = LEVELS[i].solve(g.w, st); else { applySol(g.w, st, skip); more = st + 1 < solStages(); } st++;
+        for (float t = 0; t < (more ? stageT : lastT); t += dt) {
+            stirT -= dt; if (stirT <= 0) { stirT = 0.3f; for (auto& o : g.w.objs) if (o.kind == K_TANK && (o.flags & F_STIR)) g.stir(o, o.pos.x + ((stirK++ & 1) ? 1.6f : -1.6f)); }
+            g.tick(dt); if (g.solved) return;
+        }
+        if (!more) return;
+    }
+}
+// The self-test runs as single-threaded, low-priority processes side by side: one per chapter, then SPARES more that
+// check whether every move of a solution is needed. This one starts them (never more than three quarters of the PC's
+// cores at once), waits, and joins their reports into selftest.txt.
+static const int FIRST_NEW = 29, SPARES = 6, SHARDS = NUM_CHAPTERS + SPARES;
+static int selftestAll(const char* dir) {
+    char exe[MAX_PATH], path[600]; GetModuleFileNameA(0, exe, MAX_PATH); DWORD codes[SHARDS]; int fails = 0, next = 0, live = 0;
+    const int most = tmax(1, tmin(SHARDS, (int)std::thread::hardware_concurrency() * 3 / 4)); HANDLE h[SHARDS]; int id[SHARDS];
+    while (next < SHARDS || live) {
+        while (next < SHARDS && live < most) {
+            int k = SHARDS - 1 - next++; codes[k] = 99; char cl[1200]; snprintf(cl, sizeof cl, "\"%s\" --shard%02d %s", exe, k, dir); STARTUPINFOA si = {}; si.cb = sizeof si; PROCESS_INFORMATION pi;
+            snprintf(path, sizeof path, "%s\\part%d.txt", dir, k); DeleteFileA(path);
+            if (CreateProcessA(0, cl, 0, 0, FALSE, BELOW_NORMAL_PRIORITY_CLASS, 0, 0, &si, &pi)) { CloseHandle(pi.hThread); h[live] = pi.hProcess; id[live++] = k; }
+        }
+        if (!live) break;
+        DWORD q = WaitForMultipleObjects(live, h, FALSE, INFINITE) - WAIT_OBJECT_0; if (q >= (DWORD)live) break;
+        GetExitCodeProcess(h[q], &codes[id[q]]); CloseHandle(h[q]); live--; h[q] = h[live]; id[q] = id[live];
+    }
+    snprintf(path, sizeof path, "%s\\selftest.txt", dir); FILE* out = fopen(path, "w"); if (!out) return 2;
+    for (int k = 0; k < SHARDS; k++) {
+        DWORD code = codes[k]; snprintf(path, sizeof path, "%s\\part%d.txt", dir, k); FILE* f = fopen(path, "r"); char ln[512]; if (f) { while (fgets(ln, sizeof ln, f)) fputs(ln, out); fclose(f); }
+        if (code > 1) fprintf(out, "PART %d CRASHED (exit code %lu)\n", k, code); if (code) fails++;
+    }
+    fprintf(out, "%s: %d of %d parts had failures, %d benches in all\n", fails ? "FAIL" : "PASS", fails, SHARDS, NUM_LEVELS); fclose(out); return fails ? 1 : 0;
+}
+static int selftest(HINSTANCE hi, const char* dir, int shard) {
+    DWORD t0 = GetTickCount(); std::vector<u8> sheetA, sheetB; std::string notes; int tested = 0; g_maxThreads = 1;
+    char path[600]; snprintf(path, sizeof path, "%s\\part%d.txt", dir, shard); FILE* out = fopen(path, "w"); if (!out) return 2;
+    Game g; snprintf(g.savePath, sizeof g.savePath, "%s\\selftest%d.sav", dir, shard); g.init(nullptr); g.unlocked = NUM_LEVELS;
+    if (shard >= NUM_CHAPTERS) {   // is every part of a solution needed? play it again with each move left out
+        int at = 0, spare = 0;
+        for (int i = FIRST_NEW; i < NUM_LEVELS; i++) {
+            g.load(i); int n = (int)g_sol.size();
+            for (int k = 0; k < n; k++) { if (at++ % SPARES != shard - NUM_CHAPTERS) continue; tested++; g.load(i); playSolution(g, i, k, 12, 9);
+                if (g.solved) { spare++; fprintf(out, "  SPARE L%02d %s: solved without move %d (%s, stage %d)\n", i + 1, LEVELS[i].name, k, g.partName(g.w.objs[g_sol[k].oi]), g_sol[k].stage); } }
+        }
+        fprintf(out, "%s part %d: %d of %d moves turned out not to matter (%.1f s)\n", spare ? "FAIL" : "PASS", shard, spare, tested, (GetTickCount() - t0) / 1000.0); fclose(out); return spare ? 1 : 0;
+    }
     Renderer r; r.init(0, hi, false, 1600, 900); g.W = r.W; g.H = r.H; FrameDesc fd; int fails = 0; const float dt = 1 / 60.0f;
     for (int i = 0; i < NUM_LEVELS; i++) {
+        if (LEVELS[i].chapter != shard) continue; tested++;
         g.load(i); for (int k = 0; k < 90; k++) g.tick(dt);
         bool pre = g.solved || g.winT > 0; fprintf(out, "L%02d %-14s start:%s\n", i + 1, LEVELS[i].name, pre ? "ALREADY SOLVED (bad)" : "unsolved (good)");
         if (i == 0) { snprintf(r.shotPath, sizeof r.shotPath, "%s\\L01_start.png", dir); present(g, fd); r.draw(fd); }
         long segs = 0; { View v = { 0, 0, 1, 0, false }; std::vector<c3> pp; g.w.build(); g.w.traceAll(v, nullptr, pp, &segs); }
         LARGE_INTEGER f0, f1, fq; QueryPerformanceFrequency(&fq); QueryPerformanceCounter(&f0); { View v = { 0, 0, 1, 0, false }; std::vector<c3> pp; g.w.traceAll(v, nullptr, pp); } QueryPerformanceCounter(&f1);
         fprintf(out, "    rays %d  segments %ld  trace %.2f ms\n", (int)g.w.jobs.size(), segs, (f1.QuadPart - f0.QuadPart) * 1000.0 / fq.QuadPart);
-        int st = 0; float stirT = 0; int stirK = 0;
-        for (;;) {
-            int more = LEVELS[i].solve(g.w, st++); float limit = more ? 16.0f : 25.0f;
-            for (float t = 0; t < limit; t += dt) {
-                stirT -= dt; if (stirT <= 0) { stirT = 0.3f; for (auto& o : g.w.objs) if (o.kind == K_TANK && (o.flags & F_STIR)) g.stir(o, o.pos.x + ((stirK++ & 1) ? 1.6f : -1.6f)); }
-                g.tick(dt); if (!more && g.solved) break;
-            }
-            if (!more) break;
-        }
+        int cell = (i - FIRST_NEW) % 9; if (i >= FIRST_NEW) { snprintf(r.shotPath, sizeof r.shotPath, "-"); present(g, fd); r.draw(fd); r.sheetTile(sheetA, cell); }
+        playSolution(g, i, -1, 16, 25);
+        if (pre || !g.solved) { char b[96]; snprintf(b, sizeof b, "  FAILED L%02d %s%s\n", i + 1, LEVELS[i].name, pre ? " (solved at the start)" : ""); notes += b; }
         fprintf(out, "    solution: %s (winT %.2f)\n", g.solved ? "SOLVED" : "NOT SOLVED (bad)", g.winT);
         for (auto& o : g.w.objs) {
             if (o.kind == K_SENSOR) fprintf(out, "    eye %-8s at (%.2f,%.2f) lux %.3f / %.3f  rgb %.2f %.2f %.2f  flick %.2f  %s\n", (o.flags & F_DARK) ? "DARK" : needName[o.need], o.pos.x, o.pos.y, o.lux, o.thr, o.meas.r, o.meas.g, o.meas.b, o.flick, o.ok ? "ok" : "--");
@@ -86,23 +128,30 @@ static int selftest(HINSTANCE hi, const char* dir) {
         }
         if (pre || !g.solved) fails++;
         snprintf(r.shotPath, sizeof r.shotPath, "%s\\L%02d.png", dir, i + 1); g.solved = false; present(g, fd); r.draw(fd);
+        if (i >= FIRST_NEW) {
+            r.sheetTile(sheetB, cell);
+            if (cell == 8 || i + 1 == NUM_LEVELS) { int c = (i - FIRST_NEW) / 9 + 4; snprintf(path, sizeof path, "%s\\ch%d_start.png", dir, c); r.savePng(path, r.W, r.H, sheetA.data()); snprintf(path, sizeof path, "%s\\ch%d_solved.png", dir, c); r.savePng(path, r.W, r.H, sheetB.data()); sheetA.clear(); sheetB.clear(); }
+        }
         fflush(out);
     }
-    {   // the sandbox: place every part once and run it, to be sure nothing in it breaks
+    if (shard == 0) {   // the sandbox: place every part once and run it, to be sure nothing in it breaks
         g.loadSandbox(); for (int id = 0; id < PAL_N; id++) { float x = 3.0f + (id % 10) * 2.9f, y = id < 10 ? 5.0f : 12.0f; g.spawn(id, P(x, y), P(x, y)); g.drag = -1; }
         for (int k = 0; k < 120; k++) g.tick(dt); fprintf(out, "sandbox: %d parts, %d rays\n", (int)g.w.objs.size(), (int)g.w.jobs.size());
         int del = (int)g.w.objs.size() / 2; g.removeObj(del); for (int k = 0; k < 10; k++) g.tick(dt);
         snprintf(r.shotPath, sizeof r.shotPath, "%s\\sandbox.png", dir); present(g, fd); r.draw(fd);
+        g.mode = MODE_MENU; g.menuTab = 5; for (int k = 0; k < 60; k++) { g.time += dt; g.simWorld(g.title, dt, false); } snprintf(r.shotPath, sizeof r.shotPath, "%s\\menu.png", dir); present(g, fd); r.draw(fd);
+        // the save: a bench past the 32nd must survive a round trip
+        g.done.assign(NUM_LEVELS, 0); g.done[0] = g.done[40] = g.done[NUM_LEVELS - 1] = 1; g.save(); g.loadSave(); int n = 0; for (char c : g.done) n += c; if (n != 3 || !g.isSolved(40) || !g.isSolved(NUM_LEVELS - 1)) { fails++; notes += "  FAILED save round trip\n"; }
     }
-    g.mode = MODE_MENU; g.menuTab = 1; for (int k = 0; k < 60; k++) { g.time += dt; g.simWorld(g.title, dt, false); } snprintf(r.shotPath, sizeof r.shotPath, "%s\\menu.png", dir); present(g, fd); r.draw(fd);
-    fprintf(out, "%s: %d of %d benches failed\n", fails ? "FAIL" : "PASS", fails, NUM_LEVELS); fclose(out);
+    fprintf(out, "%s", notes.c_str()); fprintf(out, "%s part %d: %d of %d benches failed (%.1f s)\n", fails ? "FAIL" : "PASS", shard, fails, tested, (GetTickCount() - t0) / 1000.0); fclose(out);
     vkDeviceWaitIdle(r.dev); r.shutdown(); return fails ? 1 : 0;
 }
 
 int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
     char dir[MAX_PATH]; exeDir(dir, sizeof dir); char lp[MAX_PATH + 32]; snprintf(lp, sizeof lp, "%scaustica.log", dir); g_log = fopen(lp, "w");
     initSpectrum(); initFont();
-    if (cmd && strncmp(cmd, "--selftest", 10) == 0) { const char* d = cmd + 10; while (*d == ' ') d++; CreateDirectoryA(*d ? d : "test_results", 0); return selftest(hi, *d ? d : "test_results"); }
+    if (cmd && strncmp(cmd, "--selftest", 10) == 0) { const char* d = cmd + 10; while (*d == ' ') d++; CreateDirectoryA(*d ? d : "test_results", 0); return selftestAll(*d ? d : "test_results"); }
+    if (cmd && strncmp(cmd, "--shard", 7) == 0 && cmd[7] && cmd[8]) { const char* d = cmd + 9; while (*d == ' ') d++; return selftest(hi, *d ? d : "test_results", atoi(cmd + 7)); }
     SetProcessDPIAware();
     WNDCLASSA wc = {}; wc.lpfnWndProc = wndProc; wc.hInstance = hi; wc.lpszClassName = "caustica"; wc.hCursor = LoadCursor(0, IDC_ARROW); wc.hIcon = LoadIcon(0, IDI_APPLICATION); RegisterClassA(&wc);
     int sw = GetSystemMetrics(SM_CXSCREEN), sh = GetSystemMetrics(SM_CYSCREEN); int cw = tmin(1600, sw * 9 / 10), ch = cw * 9 / 16; if (ch > sh * 9 / 10) { ch = sh * 9 / 10; cw = ch * 16 / 9; }

@@ -1,4 +1,4 @@
-// levels.h - the twelve benches. Each has a build function and a known solution (used by the self-test, which checks
+// levels.h - benches 1 to 29 (30 to 65 are in levels2.h) and the chapter list. Each has a build function and a known solution (used by the self-test, which checks
 // every bench is unsolved at the start and solved by its solution). Sensors that must catch a specific colour or a
 // refracted beam are placed by tracing the solution itself, so the geometry always agrees with the optics.
 #pragma once
@@ -474,14 +474,18 @@ static void B_sandbox(World& w) {
     Obj l = mkLamp(1.2f, 9, 0, L_BEAM, 1.2f, 1.5f); l.flags |= F_MOVE | F_ROT; l.bmin = P(0.5f, 0.5f); l.bmax = P(31.5f, 17); addo(w, l);
 }
 
+#include "levels2.h"
+
 typedef void (*BuildFn)(World&);
 typedef int (*SolveFn)(World&, int);
 struct LevelDef { const char* name; const char* hint; BuildFn build; SolveFn solve; int chapter; };
-static const int NUM_CHAPTERS = 3;
-static const char* CHAPTER_NAME[NUM_CHAPTERS] = { "APPRENTICE", "WORKSHOP", "ALCHEMY" };
-static const char* CHAPTER_NUM[NUM_CHAPTERS] = { "I", "II", "III" };
+static const int NUM_CHAPTERS = 7;
+static const char* CHAPTER_NAME[NUM_CHAPTERS] = { "APPRENTICE", "WORKSHOP", "ALCHEMY", "TIDES", "SPECTRA", "CLOCKWORK", "MASTERWORK" };
+static const char* CHAPTER_NUM[NUM_CHAPTERS] = { "I", "II", "III", "IV", "V", "VI", "VII" };
 static const char* CHAPTER_BLURB[NUM_CHAPTERS] = { "TWELVE BENCHES TO LEARN THE GLASS.", "HARDER BENCHES: CURVED MIRRORS, OIL, FROST, AND LIGHT TRAPPED UNDER WATER.",
-    "STRANGE MATTER: GLOWING CRYSTALS, BURNING ROPE, SAND THAT TURNS TO GLASS, BENT AIR AND EYES THAT THROW SWITCHES." };
+    "STRANGE MATTER: GLOWING CRYSTALS, BURNING ROPE, SAND THAT TURNS TO GLASS, BENT AIR AND EYES THAT THROW SWITCHES.",
+    "WATER, OIL, ICE AND AIR. UNDER THE SURFACE, LENSES FORGET WHICH WAY ROUND THEY ARE.", "COLOR TAKEN APART AND PUT BACK TOGETHER.",
+    "GATES, ROPES, SPINNING MIRRORS AND ONE THING SETTING OFF THE NEXT.", "THE LONG ONES. EVERYTHING YOU KNOW, SEVERAL AT A TIME." };
 static const LevelDef LEVELS[] = {
     { "FIRST LIGHT", "DRAG THE MIRROR INTO THE BEAM. RIGHT-DRAG, THE WHEEL OR Q/E TURN IT.", B_first, S_first, 0 },
     { "BURNING GLASS", "A LENS GATHERS A WIDE, WEAK BEAM INTO ONE BRIGHT POINT. SLIDE IT ALONG ITS RAIL.", B_burn, S_burn, 0 },
@@ -514,5 +518,45 @@ static const LevelDef LEVELS[] = {
     { "RELAY", "WHILE THE DIAMOND EYE SEES RED, THE SWITCH MIRROR TURNS.", B_relay, S_relay, 2 },
     { "LIGHTHOUSE", "THE LAMP SWEEPS BY ITSELF. A LATCH EYE STAYS OPEN ONCE IT HAS SEEN LIGHT.", B_light, S_light, 2 },
     { "MAGNUM OPUS", "ONE LENS. MAKE GLASS, LIGHT THE CANDLE, WAKE THE CRYSTAL.", B_opus, S_opus, 2 },
+
+    { "BUBBLE", "A BUBBLE IN WATER IS A LENS TURNED INSIDE OUT. IT PUSHES LIGHT APART.", B_bubble, S_auto, 3 },
+    { "SIDESTEP", "A TILTED BLOCK OF GLASS DOES NOT TURN A BEAM. IT SHIFTS IT SIDEWAYS.", B_sidestep, S_auto, 3 },
+    { "DEEP FOCUS", "THE LENS IS FIXED AND THE EYE IS TOO DEEP. WATER PUSHES A FOCUS FARTHER AWAY.", B_deepfocus, S_auto, 3 },
+    { "UPSIDE DOWN", "TWO LENSES MADE OF AIR. UNDER WATER, THE WRONG SHAPE IS THE RIGHT ONE.", B_upside, S_auto, 3 },
+    { "TWO TANKS", "OIL DRINKS BLUE AND WATER LETS IT PASS. EACH EYE WANTS A DIFFERENT TANK.", B_twotanks, S_auto, 3 },
+    { "OVER THE WALL", "THE WALL STOPS SHORT OF THE SURFACE. SO CAN THE LIGHT.", B_overwall, S_auto, 3 },
+    { "TWO FISH", "BOTH FISH MUST DANCE AT ONCE. SHARE THE LIGHT, THEN KEEP STIRRING.", B_twofish, S_auto, 3 },
+    { "GLACIER", "TWO BLOCKS OF ICE, ONE TANK. THE LASER NEEDS ALL OF THE WATER.", B_glacier, S_auto, 3 },
+    { "TIDE TABLE", "FILL THE TANK TO BEND THE LASER ONTO THE CRYSTAL, THEN LET ITS GLOW OUT.", B_tidetable, S_auto, 3 },
+
+    { "THE SLIT", "TURN THE PRISM UNTIL ONLY GREEN SLIPS THROUGH THE GAP.", B_slit, S_auto, 4 },
+    { "DUET", "A HALF-SILVERED PANE CAN ALSO LAY ONE BEAM ON TOP OF ANOTHER.", B_duet, S_auto, 4 },
+    { "TRIAD", "RED, GREEN AND BLUE ON ONE LINE MAKE WHITE.", B_triad, S_auto, 4 },
+    { "OVERLAP", "THERE IS NO GREEN FILTER. TWO FILTERS TOGETHER PASS ONLY WHAT THEY SHARE.", B_overlap, S_auto, 4 },
+    { "GATHERING", "A LENS CAN CATCH A WHOLE RAINBOW AND BRING IT BACK TO ONE WHITE POINT.", B_gathering, S_auto, 4 },
+    { "TWO BIRDS", "THE CRYSTAL KEEPS THE BLUE. WHAT IS LEFT OF WHITE, WITHOUT ITS BLUE?", B_twobirds, S_auto, 4 },
+    { "BLUE HARVEST", "ONLY THE BLUE EDGE OF THE RAINBOW FEEDS THE CRYSTAL. LEAVE THE RED ALONE.", B_harvest, S_auto, 4 },
+    { "TITHE", "TAKE HALF THE WHITE BEFORE THE PRISM SPENDS IT.", B_tithe, S_auto, 4 },
+    { "ALLOY", "RED LASERS PASS THROUGH LUMINA. SO MIX THE RED WITH THE GLOW.", B_alloy, S_auto, 4 },
+
+    { "PINWHEEL", "FEED THE TURNING MIRROR THROUGH THE SLOT, THEN CATCH ITS LIGHT ON THE WAY ROUND.", B_pinwheel, S_auto, 5 },
+    { "CURTAIN", "THE CROSSED EYE CANNOT SLEEP IN THE SUN. SOMETHING HEAVY HANGS NEARBY.", B_curtain, S_auto, 5 },
+    { "DOUBLE DROP", "TWO ROPES HOLD THE LENS AND THE MIRROR. ONE LASER CAN BURN THEM BOTH.", B_doubledrop, S_auto, 5 },
+    { "HOLD THE DOOR", "THIS GATE CLOSES AGAIN WHEN ITS EYE GOES DARK. KEEP SOME LIGHT ON IT.", B_holddoor, S_auto, 5 },
+    { "COMBINATION", "EACH KEY OPENS THE WAY TO THE NEXT. ONE MIRROR MUST DO ALL OF IT.", B_combination, S_auto, 5 },
+    { "BLACKOUT", "THIS KEY WORKS IN THE DARK. THE SCREEN CAN BE MOVED.", B_blackout, S_auto, 5 },
+    { "METRONOME", "THE LAMP SWINGS. A LENS ONE FOCUS AWAY TURNS SWINGING INTO SLIDING.", B_metronome, S_auto, 5 },
+    { "LAMPLIGHTER", "THE KEY HIDES FROM THE SUN, BUT NOT FROM A CANDLE.", B_lamplighter, S_auto, 5 },
+    { "CONTRAPTION", "ROPE, LENS, CANDLE, KEY, MIRROR. YOU ONLY HAVE TO START IT.", B_contraption, S_auto, 5 },
+
+    { "DIMMER", "GENTLE EYES. EACH HALF-SILVERED PANE CUTS A BEAM IN HALF.", B_dimmer, S_auto, 6 },
+    { "TWO PIPES", "ONE LAMP, TWO GLASS FIBERS.", B_twopipes, S_auto, 6 },
+    { "PINHOLES", "LIGHT SPREADS, SO GATHER IT, PASS THE PINHOLE, AND GATHER IT AGAIN.", B_pinholes, S_auto, 6 },
+    { "TELESCOPE", "A BIG LENS AND A SMALL ONE, SPACED JUST RIGHT, MAKE A WIDE BEAM NARROW AND KEEP IT STRAIGHT.", B_telescope, S_auto, 6 },
+    { "OVER THE DUNES", "ONE MIRROR CANNOT CLIMB THE DUNE AND COME DOWN AGAIN. BEND THE AIR FIRST.", B_dunes, S_auto, 6 },
+    { "TWIN KILN", "TWO PILES OF SAND, TWO GLASS BALLS. THE LASER THREADS THEM BOTH.", B_twinkiln, S_auto, 6 },
+    { "DEEP LANTERN", "THE CRYSTAL LIES UNDER OIL, AND OIL DRINKS BLUE.", B_lantern, S_auto, 6 },
+    { "LABYRINTH", "FIVE MIRRORS.", B_labyrinth, S_auto, 6 },
+    { "GRAND CAUSTICA", "ONE SUN, ONE LENS, THREE FIRES TO LIGHT. THE BLUE, THE RED AND THE DARK ROOM ALL WAIT.", B_grand, S_auto, 6 },
 };
 static const int NUM_LEVELS = sizeof LEVELS / sizeof LEVELS[0];

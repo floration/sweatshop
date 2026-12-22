@@ -231,9 +231,17 @@ struct Renderer {
         if (!headless) { VkPresentInfoKHR pi = { VK_STRUCTURE_TYPE_PRESENT_INFO_KHR }; pi.waitSemaphoreCount = 1; pi.pWaitSemaphores = &semDone[im]; pi.swapchainCount = 1; pi.pSwapchains = &sc; pi.pImageIndices = &im; r = vkQueuePresentKHR(q, &pi); if (r == VK_ERROR_OUT_OF_DATE_KHR || r == VK_SUBOPTIMAL_KHR) dirty = true; else VKC(r); }
         fr = (fr + 1) % FIF;
     }
-    void writePng(const char* path) {   // uncompressed PNG (stored deflate blocks)
-        int w = W, h = H; std::vector<u8> raw; raw.reserve((size_t)(w * 3 + 1) * h);
-        for (int y = 0; y < h; y++) { raw.push_back(0); for (int x = 0; x < w; x++) { const u8* s = readback.p + ((size_t)y * W + x) * 4; raw.push_back(s[0]); raw.push_back(s[1]); raw.push_back(s[2]); } }
+    void writePng(const char* path) { if (path[0] != '-') savePng(path, W, H, readback.p); }
+    // copies the last screenshot, a third of the size, into cell k of a 3x3 sheet (the self-test's overview pages)
+    void sheetTile(std::vector<u8>& sh, int k) {
+        int tw = W / 3, th = H / 3; if (sh.empty()) sh.assign((size_t)W * H * 4, 0);
+        for (int y = 0; y < th; y++) for (int x = 0; x < tw; x++) for (int c = 0; c < 3; c++) {
+            int a = 0; for (int j = 0; j < 9; j++) a += readback.p[((size_t)(y * 3 + j / 3) * W + x * 3 + j % 3) * 4 + c];
+            sh[((size_t)(k / 3 * th + y) * W + k % 3 * tw + x) * 4 + c] = (u8)(a / 9); }
+    }
+    void savePng(const char* path, int w, int h, const u8* px) {   // uncompressed PNG (stored deflate blocks)
+        std::vector<u8> raw; raw.reserve((size_t)(w * 3 + 1) * h);
+        for (int y = 0; y < h; y++) { raw.push_back(0); for (int x = 0; x < w; x++) { const u8* s = px + ((size_t)y * w + x) * 4; raw.push_back(s[0]); raw.push_back(s[1]); raw.push_back(s[2]); } }
         static u32 tab[256]; if (!tab[1]) for (u32 n = 0; n < 256; n++) { u32 c = n; for (int k = 0; k < 8; k++) c = c & 1 ? 0xedb88320u ^ (c >> 1) : c >> 1; tab[n] = c; }
         auto crc = [&](const u8* p, size_t n, u32 c) { c ^= 0xffffffffu; for (size_t i = 0; i < n; i++) c = tab[(c ^ p[i]) & 255] ^ (c >> 8); return c ^ 0xffffffffu; };
         std::vector<u8> z; z.push_back(0x78); z.push_back(1); size_t at = 0; u32 a = 1, b = 0; for (u8 x : raw) { a = (a + x) % 65521; b = (b + a) % 65521; }
