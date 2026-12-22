@@ -1,5 +1,6 @@
 #pragma once
 // Software drawing. The game draws 256x144, the editor 640x360, both into the top left of FB (0xRRGGBB).
+#include "swap.h"
 static const int GW = 256, GH = 144, W = 640, H = 360;
 static u32 FB[W * H];
 static int g_vw = GW, g_vh = GH;                       // the part of FB that is shown
@@ -36,10 +37,11 @@ static int animTile(int t) {
 // an 8x8 tile at k times its size
 static void drawPx(const u8* px, const Pal& p, int x, int y, int fl, int k = 1) {
     if (x >= CX1 || y >= CY1 || x + 8 * k <= CX0 || y + 8 * k <= CY0) return;
+    u32 pc[4]; for (int i = 0; i < 4; i++) pc[i] = swapArt(p.c[i]);
     for (int j = 0; j < 8; j++) for (int i = 0; i < 8; i++) {
         int v = px[(fl & F_FLIPY ? 7 - j : j) * 8 + (fl & F_FLIPX ? 7 - i : i)];
         if (!v || (v == 1 && fl & F_KEY)) continue;
-        if (k == 1) dot(x + i, y + j, p.c[v - 1]); else fill(x + i * k, y + j * k, k, k, p.c[v - 1]);
+        if (k == 1) dot(x + i, y + j, pc[v - 1]); else fill(x + i * k, y + j * k, k, k, pc[v - 1]);
     }
 }
 static void drawCell(const Cell& c, int x, int y, int k = 1, bool anim = true) {

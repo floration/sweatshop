@@ -1,6 +1,7 @@
 link.exe
 link.log
 link_world.txt
+link_palette.txt
 obj/
 test_results/
 *.obj

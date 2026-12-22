@@ -48,7 +48,7 @@ static LRESULT CALLBACK proc(HWND h, UINT m, WPARAM w, LPARAM l) {
         bool rep = l >> 30 & 1; int k = (int)w & 255; if (!rep || k == VK_BACK || (k >= VK_LEFT && k <= VK_DOWN)) U.keys.push_back(k); if (k == VK_SHIFT) U.shift = true; if (k == VK_CONTROL) U.ctrl = true; U.held[k] = true; if (rep) return 0;
         if (k == VK_F11) fullscreen(); if (k == VK_ESCAPE && g_full && !g_edOn) fullscreen();
         if (k == VK_F1) { if (g_edOn) edPlay(); else edOpen(); vkComputeViewport(); U.keys.clear(); U.lp = U.rp = false; return 0; }
-        if (!g_edOn) { if (k == 'Z' || k == 'J' || k == VK_SPACE || k == VK_RETURN) g_padAp = true; if (k == 'X' || k == 'K' || k == VK_SHIFT) g_padBp = true; if (k == 'M') g_mute = !g_mute;
+        if (!g_edOn) { if (k == 'Z' || k == 'J' || k == VK_SPACE || k == VK_RETURN) g_padAp = true; if (k == 'X' || k == 'K' || k == VK_SHIFT) g_padBp = true; if (k == 'M') g_mute = !g_mute; if (k == 'P') { setSwap(g_swap + 1); sfx(SFX_CLICK); }
             for (int i = 0; i < SLOT_N; i++) if (k == "CVB"[i] || k == '1' + i) g_padSp[i] = true; if (k == VK_TAB || k == 'I') g_padInv = true; g_padNames = false; }
         return 0; }
     case WM_KEYUP: { int k = (int)w & 255; U.held[k] = false; if (k == VK_SHIFT) U.shift = false; if (k == VK_CONTROL) U.ctrl = false; return 0; }
@@ -66,7 +66,7 @@ static void readPad() {
     g_pad.up = K(VK_UP, 'W') || (b & 1); g_pad.down = K(VK_DOWN, 'S') || (b & 2); g_pad.left = K(VK_LEFT, 'A') || (b & 4); g_pad.right = K(VK_RIGHT, 'D') || (b & 8);
     if (g_pad.up && g_pad.down) g_pad.up = g_pad.down = false; if (g_pad.left && g_pad.right) g_pad.left = g_pad.right = false;
     g_pad.a = K('Z', 'J') || U.held[VK_SPACE] || (b & 0x1000); g_pad.b = K('X', 'K') || U.held[VK_SHIFT] || (b & 0x2000);
-    unsigned hit = b & ~last; last = b; if (hit & 0x1000) g_padAp = true; if (hit & 0x2000) g_padBp = true; if (hit & 0x10) g_padInv = true; if (hit) g_padNames = true;
+    unsigned hit = b & ~last; last = b; if (hit & 0x1000) g_padAp = true; if (hit & 0x2000) g_padBp = true; if (hit & 0x10) g_padInv = true; if (hit & 0x20) setSwap(g_swap + 1); if (hit) g_padNames = true;
     static const unsigned SB[3] = { 0x4000, 0x8000, 0x200 }; for (int i = 0; i < SLOT_N; i++) if (hit & SB[i]) g_padSp[i] = true;   // X, Y, right shoulder
 }
 
@@ -92,7 +92,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
     g_logf = fopen((dir + "link.log").c_str(), "w"); std::string mine;
     if (readFile(g_savePath, mine)) { if (!loadText(P, mine)) { P = art; MessageBoxA(0, "link_world.txt could not be read, so the built-in world is used instead.\nThe file is left alone unless you save in the editor.", "Link", MB_OK | MB_ICONWARNING); loadText(P, built); } else say("Loaded link_world.txt"); }
     else loadText(P, built);
-    buildAnims(); startItems();
+    buildAnims(); startItems(); loadSwaps(dir);
     if (HMODULE u = GetModuleHandleA("user32.dll")) if (auto f = (BOOL(WINAPI*)())(void*)GetProcAddress(u, "SetProcessDPIAware")) f();
     for (const char* n : { "xinput1_4.dll", "xinput1_3.dll", "xinput9_1_0.dll" }) if (HMODULE x = LoadLibraryA(n)) { xiGet = (DWORD(WINAPI*)(DWORD, XPad*))(void*)GetProcAddress(x, "XInputGetState"); if (xiGet) break; }
     // 1280x720 is a whole multiple of both the game (5x) and the editor (2x)

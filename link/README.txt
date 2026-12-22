@@ -9,6 +9,7 @@ PLAYING
   X, K or Shift    hold to charge a dash, then run until you hit something (steer away to stop)
   Tab or I         inventory
   C, V, B          use the item on slot 1, 2 or 3 (the keys 1, 2, 3 work too)
+  P                next whole-game palette (Back on a gamepad)
   M                sound on and off
   F1               editor
   F11, Alt+Enter   fullscreen
@@ -24,6 +25,12 @@ ITEMS
                  ledges one tile high. Nothing can hit you in the air.
                  Come down inside something solid (a rock, a wall, a person) and you bounce back the way you
                  came. Come down over a hole, from the jump or the bounce, and you fall in; in water you swim.
+
+WHOLE-GAME PALETTES
+  P trades every color on the screen for one from the chosen set: ORIGINAL or GOOCHIE 64. The art itself is
+  not changed, and the choice is kept in link_palette.txt next to the exe. To add a set, make a folder called
+  palettes next to the exe and put .hex files in it (one RRGGBB color a line, up to 256; the file name is the
+  name shown).
 
 THE DEV MAP
   The game starts on the dev map for now: one test room for every item in the bag, side by side.
@@ -57,7 +64,7 @@ THE EDITOR (F1)
             Add, copy, reorder, flip and shift frames, set the delay and the foot point, make new sprites.
   TILES     Draw on the tile sheets, set each tile's usual collision, animate tiles.
   PALETTES  All palettes, 4 colors each. A change shows everywhere at once.
-            Pick a color slot, then click one of the 64 swatches to fill it, or set R, G and B.
+            WHOLE GAME PALETTE at the top recolors everything at once (see below).
   ACTORS    Kinds of people, enemies, items and props: sprites, behavior, speed, health, damage, usual line.
   SETTINGS  Walking, dashing, jumping, sword, knockback, slide speed, text speed, paper and ink colors.
 

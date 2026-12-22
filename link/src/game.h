@@ -319,6 +319,7 @@ static void drawPlayer(int x, int y) {
     drawSprite(id, p.swim ? (int)(g_tick / 14 % n) : p.moving ? (p.anim / tmax(1, w)) % n : 0, x, y);
 }
 static void drawGame() {
+    refreshSwap();
     CX0 = CY0 = 0; CX1 = GW; CY1 = GH; fill(0, 0, GW, GH, 0); int cx = (int)floorf(G.camX), cy = (int)floorf(G.camY); if (G.shake) cy += (G.shake >> 1 & 1) ? 1 : -1;
     int ox = G.R.x * 8 - cx, oy = G.R.y * 8 - cy; bool slide = G.mode == M_SLIDE;
     { Clip cl(slide ? 0 : ox, slide ? 0 : oy, slide ? GW : G.R.w * 8, slide ? GH : G.R.h * 8);
@@ -346,4 +347,6 @@ static void drawGame() {
         if (G.warp.style == 1) { int lv = (int)(k * 4.99f); tint(0, 0, GW, GH, 0, 256 - lv * 64); }
         else if (G.warp.style == 0) { int r = (int)(k * 170), x0 = ox + G.p.x, y0 = oy + G.p.y - 8; for (int y = 0; y < GH; y++) for (int x = 0; x < GW; x++) if ((x - x0) * (x - x0) + (y - y0) * (y - y0) > r * r) FB[y * W + x] = 0; }
     }
+    if (g_swapSay) { if (g_tick - g_swapSaid > 100) g_swapSay = false; else { const std::string& n = g_masters[g_swap].name; int w = tmin(GW - 8, (int)n.size() * 8 + 16), x = (GW - w) / 2; Clip c(x, 0, w, GH); fill(x, GH - 48, w, 15, (u32)P.set.ink); text8(x + 8, GH - 45, n, (u32)P.set.paper); } }
+    swapScreen(FB, W, GW, GH);
 }
