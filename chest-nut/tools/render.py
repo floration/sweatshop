@@ -634,10 +634,12 @@ def u_maw():          # no lower jaw, the chests fall out where it was
         column([(s * x, y) for x, y in ((1.875, -2.344), (1.86, -1.75), (1.74, -1.1), (1.5, -.5), (1.15, 0), (.8, .4))], .47, .36, -.6)
         path([(s * (1.05 + 1.05 * math.sin(t * 1.5)), 1.5 - .25 * math.sin(t * 3.1) + .85 * t * t, .75) for t in np.linspace(0, 1, 10)], .3, 'oldbone', .03)
 for i in range(6): UI[f'vert{i}'] = (36, 30, (lambda i=i: vertebra(0, 0, (15 + i) / 32)))
-@ui(150, 56)
-def u_pelvis():       # a jewel in a setting with a fan of blades, like u_crest; the spines end behind the blades
+@ui(150, 124)
+def u_pelvis():       # a jewel in a setting with a fan of blades, like u_crest; the spines bend in over the blades and meet behind it, like at the skull
+    for s in (-1, 1): column([(s * x, y) for x, y in ((1.875, 1.9375), (1.86, 1.3), (1.75, .65), (1.5, .08), (1.12, -.38), (.6, -.8))], .55, .4, .85)
+    sub(At(0, -1.0625, 0), pelvisjewel)
+def pelvisjewel():
     for s in (-1, 1):
-        column([(s * 1.875, .875), (s * 1.875, .4), (s * 1.84, -.1)], .64, .56)
         for i, (a, L) in enumerate(((3, 2.02), (15, 2.12), (27, 2.0), (39, 1.7), (52, 1.35))):
             o = ridge([(0, .06, .03), (.45, .16, .08), (L * .78, .14, .06), (L, .01, .01)], 'blackiron' if i % 2 else 'iron', .05 * (5 - i)); o.matrix_basis = Matrix.Translation((s * .2, -.5, .75)) @ Matrix.Rotation(-s * math.radians(90 - a), 4, 'Z')
     y0, wide = -.08, .86; setting = At(0, y0, 1.1) @ Matrix.Diagonal((wide, 1, 1, 1))
@@ -952,6 +954,7 @@ isbox = lambda k: k.startswith(('chest', 'small'))
 if not WANT or 'chests' in WANT: sheet({k: v for k, v in UI.items() if isbox(k)}, 'chests', .06, lambda k: 1)
 if not WANT or 'frame' in WANT: sheet({'frame': UI['frame']}, 'frame', .06, lambda k: 1)
 if not WANT or 'hero' in WANT: sheet({k: UI[k] for k in ('reaper', 'reaperbare')}, 'hero', .06, lambda k: 1)
+if 'tower' in WANT: sheet({k: UI[k] for k in ('maw', 'mawsmall', 'pelvis', 'pelvissmall')}, 'tower', .06, lambda k: SMALL.get(k, 1))      # just the ends of the chest tower
 if not WANT or 'ui' in WANT: sheet({k: v for k, v in UI.items() if not isbox(k) and k not in ('frame', 'reaper', 'reaperbare')}, 'ui', .06, lambda k: SMALL.get(k, 1))
 if not WANT or 'props' in WANT: sheet(PROPS, 'props', .06, lambda k: 1)
 if not WANT or 'tiles' in WANT: tiles()

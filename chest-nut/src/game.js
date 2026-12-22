@@ -395,7 +395,7 @@ function checkBrags() {
 // Two canvases: the scenery, and over it the items and labels.
 const cv = $('field'), cx = cv.getContext('2d'), uv = $('ground'), ux = uv.getContext('2d');
 let W = 0, H = 0, dpr = 0, FW = 0, back = null, box = 'chest', CW = 60, CH = 45, flash = 0;
-let SPINE = 30, FOOT = 30;                             // width of the backbone on either side of the chests, height of the tailbones under them
+let SPINE = 30, FOOT = 56;                             // width of the backbone on either side of the chests, height of the jewel they stand on
 const big = name => pic(box === 'chest' ? name : name + 'small');
 const boxPic = (c, open) => pic(box + c.pal + (open ? 'o' : ''));
 let stack = [];                                        // chests you can see, bottom one first
@@ -411,7 +411,7 @@ function resize() {
   W = w; H = h; dpr = d;
   cv.width = uv.width = Math.round(w * d); cv.height = uv.height = Math.round(h * d);
   box = w > 560 ? 'chest' : 'small'; CW = pic(box + 0).width; CH = pic(box + 0).height - 2;
-  SPINE = FOOT = box === 'chest' ? 30 : 20;
+  [SPINE, FOOT] = box === 'chest' ? [30, 62] : [20, 41];
   FW = W - CW - SPINE * 2 - 2;
   $('yard').style.setProperty('--shaft', W - FW + 'px');
   cell = innerWidth >= 1700 && innerHeight >= 900 ? 40 : 32; document.documentElement.style.setProperty('--c', cell + 'px');
