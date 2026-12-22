@@ -291,8 +291,29 @@ def robebelt(z, mat, buckle=None, h=.075, lift=.07):                         # a
     on = lambda X, Y: sleeves(X, Y) < z.body(X, Y) + .02
     skin(lambda X, Y: z(X, Y) + .035 * (1 - ((Y - girdle_y(X)) / h) ** 2), mat, lambda X, Y: (np.abs(Y - girdle_y(X)) < h * (1 + .14 * np.sin(X * 8 + 1))) & on(X, Y), lift, .02)
     if buckle:
-        y = float(girdle_y(0)); box(0, y, .3, h * 2.4, buckle, .09, zat(z, 0, y) + lift + .03, .04, 4); box(0, y, .16, h * 1.1, 'black', .05, zat(z, 0, y) + lift + .07, .01, 4)
-        skin(z, mat, lambda X, Y: (np.abs(X - .2 - .05 * np.sin(Y * 5)) < .05) & (Y < y) & (Y > -.72 + .5 * np.abs(X - .24)), lift - .01, .02)      # its loose end
+        x, turn, end, f = next((c for n, c in CLASPS.items() if G.name.endswith(n)), (0, 4, (.2, -.72), lambda m: frame_(.15, .09, m)))
+        if end:                                                            # its loose end: where it hangs and how far down
+            ex, ey = end; s = 1 if ex > 0 else -1
+            skin(z, mat, lambda X, Y: (np.abs(X - ex - s * .05 * np.sin(Y * 5)) < .05) & (Y < girdle_y(X)) & (Y > ey + .5 * np.abs(X - ex - s * .04)), lift - .01, .02)
+        y = float(girdle_y(x)); sub(At(x, y, zat(z, x, y) + lift + .03) @ Rot(math.degrees(math.atan(clothfall()['belt'][1])) + turn, 'Z'), lambda: f(buckle))
+# ---- buckles for the robes, around 0, 0. No two robes share one: some are plain and only sit crooked, some are ornaments.
+def frame_(w, h, mat, out=None, hole_=.56, pin=False):                    # half width and height; or any outline; the pin lies over the hole
+    out = out or [(-w, -h), (w, -h), (w, h), (-w, h)]; slab(out, mat, .09, 0, .035); slab([(a * hole_, b * hole_) for a, b in out], 'black', .05, .035, .005)
+    if pin: rod((-w * .9, 0, .08), (w * .8, h * .12, .08), .024, mat)
+def c_plate(m): slab([(-.27, -.1), (.27, -.1), (.27, .1), (-.27, .1)], m, .09, 0, .04); [cutgem('ruby', a, 0, r, .05) for a, r in ((-.17, .065), (0, .1), (.17, .065))]
+def c_star(m): slab(star(8, .22, .11), m, .08, 0, .02); cutgem('amethyst', 0, 0, .11, .05)
+def c_sun(m): slab(star(12, .25, .15), m, .07, 0, .015); ball(0, 0, .15, m, .03, (1, 1, .4)); cutgem('topaz', 0, 0, .115, .08)
+def c_drop(m): ball(0, 0, .18, m, 0, (1, 1, .4)); ball(0, -.2, .08, m, .02, (1, 1.2, .5)); cutgem('garnet', 0, .01, .12, .07); ball(0, -.22, .045, 'ruby', .07)
+def c_snow(m): [rod((-.21 * math.cos(a), -.21 * math.sin(a), .03), (.21 * math.cos(a), .21 * math.sin(a), .03), .034, m) for a in (math.pi / 2, math.pi / 6, -math.pi / 6)]; cutgem('sapphire', 0, 0, .115, .06, ngon(6, .9))
+def c_cameo(m): slab(ngon(16, .125, .175), m, .09, 0, .03); cutgem('emerald', 0, 0, .125, .05, ngon(8, .65, .95))
+def c_rhomb(m): slab([(-.24, 0), (0, -.16), (.24, 0), (0, .16)], m, .09, 0, .03); cutgem('emerald', 0, 0, .13, .05, [(-1.1, 0), (0, -.72), (1.1, 0), (0, .72)])
+CLASPS = {      # where on the belt, how crooked, its loose end (or None), the buckle
+    'red_and_gold': (0, 0, None, c_plate), 'starry_night': (0, 8, (-.2, -.6), c_star), 'fire_mage': (0, 0, None, c_sun), 'blood_priest': (0, 0, None, c_drop),
+    'ice_queen': (0, 0, None, c_snow), 'raven_witch': (-.06, -16, (.14, -.5), c_cameo), 'white_and_gold': (0, 0, None, c_rhomb),
+    'druid': (.05, 0, (.2, -.8), lambda m: (ball(0, 0, .13, 'black', 0, (1, 1, .3)), ring(0, 0, .15, .042, 'gold', .04), rod((-.15, -.05, .09), (.18, .07, .09), .03, 'gold'))),              # a plain ring and its pin
+    'inquisitor': (0, -9, None, lambda m: frame_(.2, .16, m, None, .62, True)), 'storm_caller': (0, 3, (.27, -.62), lambda m: (frame_(.12, .11, m), box(-.18, 0, .05, .22, m, .08, .01, .02), box(.18, 0, .05, .22, m, .08, .01, .02))),
+    'executioner_apron': (-.08, 17, None, lambda m: frame_(.15, .125, 'steel', None, .45)), 'tattered': (.1, -20, (.24, -.66), lambda m: frame_(.12, .1, m, [(-.15, -.14), (.04, -.14), (.16, -.06), (.16, .06), (.04, .14), (-.15, .14)], .5)),
+}
 def cuffs(mat, h=.12): relief(lambda X, Y: np.where(Y < -.34 + h, sleeves(X, Y) + .03, -9), mat, -1.05, 1.05, -.6, .2, 75, rough=.02); both(lambda s: ball(s * .72, -.36, .17, 'black', .14, (1.1, .35, 1)))
 def opening(z, mat, w=.07, lift=.04): skin(z, mat, lambda X, Y: np.abs(X) < w, lift)
 def robe(mat, trim=None, belt=None, buckle=None, **k):
@@ -314,7 +335,7 @@ def _():
 @wear('robe', 'moon_priest')
 def _(): z = robe('purple cloth', 'gray cloth', 'gray cloth'); relief(lambda X, Y: np.where((np.hypot(X, Y) < .24) & (np.hypot(X - .11, Y - .05) > .2), .06, -9), 'pearl', -.3, .3, -.3, .3, 90, z=.54, at=(0, .3))
 @wear('robe', 'white_and_gold')
-def _(): z = robe('white cloth', None, 'gold cloth'); cuffs('gold cloth', .16); [skin(z, 'gold cloth', lambda X, Y, s=s: (np.abs(X - s * .2) < .085) & (Y > -1.2), .05) for s in (-1, 1)]; [(box(s * .2, -.95, .035, .22, 'redcloth', .03, .56, 0), box(s * .2, -.91, .12, .035, 'redcloth', .03, .56, 0)) for s in (-1, 1)]
+def _(): z = robe('white cloth', None, 'gold cloth', 'gold'); cuffs('gold cloth', .16); [skin(z, 'gold cloth', lambda X, Y, s=s: (np.abs(X - s * .2) < .085) & (Y > -1.2), .05) for s in (-1, 1)]; [(box(s * .2, -.95, .035, .22, 'redcloth', .03, .56, 0), box(s * .2, -.91, .12, .035, 'redcloth', .03, .56, 0)) for s in (-1, 1)]
 @wear('robe', 'cultist')
 def _():
     robe('black cloth', 'redcloth', 'redcloth'); sub(At(0, .9, .32) @ Matrix.Scale(.56, 4), lambda: hoodie('black cloth')); skull('bone', 0, -.12, .32, .55)
@@ -323,7 +344,7 @@ def _():
     z = robe('green cloth', 'brown cloth', 'leather', 'bronze'); q = random.Random(4)
     for i in range(30): a = math.pi * (1.0 + i / 29); x, y = .5 * math.cos(a), 1.1 + .42 * math.sin(a); o = ball(0, 0, .13, 'herb', 0, (.5, 1.1, .25)); o.matrix_basis = At(x, y, .5) @ Rot(math.degrees(a) + 90 + q.uniform(-40, 40), 'Z')
 @wear('robe', 'tattered')
-def _(): z = robe('gray cloth', None, 'hide', ragged=.2, hem=-1.35); [skin(z, 'black', lambda X, Y, x=x, y=y: ((X - x) / .07) ** 2 + ((Y - y) / .13) ** 2 < 1, .005, 0) for x, y in ((-.35, -.65), (.4, .25), (.22, -.9))]; skin(z, 'brown cloth', lambda X, Y: (np.abs(X + .2) < .14) & (np.abs(Y - .38) < .15), .03)
+def _(): z = robe('gray cloth', None, 'hide', 'iron', ragged=.2, hem=-1.35); [skin(z, 'black', lambda X, Y, x=x, y=y: ((X - x) / .07) ** 2 + ((Y - y) / .13) ** 2 < 1, .005, 0) for x, y in ((-.35, -.65), (.4, .25), (.22, -.9))]; skin(z, 'brown cloth', lambda X, Y: (np.abs(X + .2) < .14) & (np.abs(Y - .38) < .15), .03)
 @wear('robe', 'fire_mage')
 def _():
     z = robe('redcloth', 'orange cloth', 'darkleather', 'gold')
