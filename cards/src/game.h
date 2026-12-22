@@ -216,9 +216,10 @@ static void rainCard(int x, int y, int cell, int hue) {
         g_rain[(y + j) * W + x + i] = (u16)(part << 8 | ((hue + (part == R_INK ? 128 : 0)) & 255));   // the print runs half a rainbow ahead of its card
     }
 }
-static void drawCascade() {
+// over: only the rainbow cards, on top of whatever is drawn already
+static void drawCascade(bool over) {
     static u16 keep[W * H]; memcpy(keep, g_rain, sizeof keep); for (auto& b : G.fly) rainCard((int)floorf(b.x), (int)floorf(b.y), b.cell, b.hue);
-    int flow = (int)(G.now * 110); for (int i = 0; i < W * H; i++) { u16 r = g_rain[i]; FB[i] = r ? g_rainPal[r >> 8][(r - flow) & 255] : g_trail[i]; }
+    int flow = (int)(G.now * 110); for (int i = 0; i < W * H; i++) { u16 r = g_rain[i]; if (r) FB[i] = g_rainPal[r >> 8][(r - flow) & 255]; else if (!over) FB[i] = g_trail[i]; }
     memcpy(g_rain, keep, sizeof keep);
 }
 static void startCascade() {
@@ -230,7 +231,7 @@ static void cascadeStep() {   // 1/60 s
     G.winT += 1 / 60.; double gap = tmin(.11, 9. / G.launch.size());
     while (G.launched < G.launch.size() && G.winT > G.launched * gap) {
         auto L = G.launch[G.launched++]; int x, y; pilePos(G.s, L.first, x, y); u16 c = G.s.p[L.first][L.second]; float v = frnd(70, 250);
-        if (G.s.kind() != SPID) { memcpy(FB, g_trail, sizeof FB); if (L.second > 0) { u16 u = G.s.p[L.first][L.second - 1]; drawCell(x, y, faceCell(suitOf(G.s, u), rankOf(u))); } else { for (int j = 0; j < CH; j++) memcpy(&FB[(y + j) * W + x], &g_table[g_theme][(y + j) * W + x], CW * 4); drawSlot(x, y, suitOf(G.s, c)); } memcpy(g_trail, FB, sizeof FB); for (int j = 0; j < CH; j++) memset(&g_rain[(y + j) * W + x], 0, CW * 2); }
+        if (G.s.kind() != SPID) { memcpy(FB, g_trail, sizeof FB); if (L.second > 0) { u16 u = G.s.p[L.first][L.second - 1]; drawCell(x, y, faceCell(suitOf(G.s, u), rankOf(u))); } else { for (int j = 0; j < CH; j++) memcpy(&FB[(y + j) * W + x], &g_table[g_theme][(y + j) * W + x], CW * 4); drawSlot(x, y, suitOf(G.s, c)); } memcpy(g_trail, FB, sizeof FB); }
         G.fly.push_back({ (float)x, (float)y, rnd(100) < (x > W / 2 ? 75 : 25) ? -v : v, frnd(-130, 20), faceCell(suitOf(G.s, c), rankOf(c)), (int)(G.launched * 37 & 255), (float)x, (float)y });
     }
     for (auto& b : G.fly) {
@@ -303,12 +304,13 @@ static void playFrame(double dt) {
         float k = 1 - expf(-(float)dt * 17); c.x += (c.tx - c.x) * k; c.y += (c.ty - c.y) * k; if (fabsf(c.x - c.tx) + fabsf(c.y - c.ty) < .6f) { c.x = c.tx; c.y = c.ty; } else still = false;
         float g = isUp(q) ? 1.f : 0.f; c.fv += tclamp(g - c.fv, -(float)dt * 7, (float)dt * 7); if (c.fv != g) still = false;
     }
-    if (G.win >= 2) drawCascade(); else { drawTable(); drawCards(); }
+    if (G.win >= 2) drawCascade(false); else { drawTable(); drawCards(); }
     if (G.win == 1) { G.winT += dt; if (still && G.winT > .35) { G.winT = 0; startCascade(); } }
 
     // the bar along the top
     rect(0, 0, W, 18, T().panel); rect(0, 18, W, 1, T().edge); char b[96]; bool on = !G.win && !G.rules;
-    if (button(3, 2, 40, 14, "Menu")) { leave(); return; }
+    // the win covers the bar too, so its buttons are off then; the win panel has both
+    if (button(3, 2, 40, 14, "Menu", G.win < 2)) { leave(); return; }
     snprintf(b, sizeof b, "%s", G.s.m().name); text(51, 5, b, T().text); int x = 51 + textW(b) + 6; if (G.s.m().ex) { text(x, 5, "Extreme", T().accent); x += textW("Extreme") + 6; }
     if (G.s.kind() == KLON) snprintf(b, sizeof b, "Draw %d", G.s.draw); else if (G.s.kind() == SPID) snprintf(b, sizeof b, "%d suit%s", G.s.suits, G.s.suits > 1 ? "s" : ""); else b[0] = 0; text(x, 5, b, T().dim);
     text(236, 5, clockText(G.time).c_str(), T().text); snprintf(b, sizeof b, "%d move%s", G.s.moves, G.s.moves == 1 ? "" : "s"); text(284, 5, b, T().dim);
@@ -318,7 +320,8 @@ static void playFrame(double dt) {
     if (button(462, 2, 36, 14, "Hint", on)) nextHint();
     if (button(500, 2, 40, 14, "Undo", on && !G.undo.empty())) doUndo();
     if (button(542, 2, 54, 14, "Restart", on && G.s.moves > 0)) restart();
-    if (button(598, 2, 39, 14, G.sureT > 0 ? "Sure?" : "New", !G.rules, G.sureT > 0)) newPressed();
+    if (button(598, 2, 39, 14, G.sureT > 0 ? "Sure?" : "New", !G.rules && G.win < 2, G.sureT > 0)) newPressed();
+    if (G.win >= 2) drawCascade(true);
 
     if (G.toastT > 0 && !G.win) { int w = textW(G.toast.c_str()) + 24; panel((W - w) / 2, 322, w, 24); textC(W / 2, 330, G.toast.c_str(), T().text); }
     if (G.rules) {
