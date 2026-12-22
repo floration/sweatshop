@@ -88,6 +88,7 @@ struct ChunkData {
     struct Spr { float x, y, z, h, w; u8 kind, r, g, b, seed; }; std::vector<Spr> sprites;
     struct Mover { float x, y, z, yaw; u8 kind; }; std::vector<Mover> movers;   // windpump wheels, boats, buoys (MV_* in details.h), also drawn by the game
     struct GrassPt { float x, y, z; i8 gx, gz; u8 h, r, g, b, seed; }; std::vector<GrassPt> grass; u32 grassAt[401];   // one a metre, in 20x20 squares of 8 m: where each square starts. gx, gz: the slope in 64ths, h in cm
+    struct FlowerPt { float x, y, z; i8 gx, gz; u8 kind, color, n, grass, seed; }; std::vector<FlowerPt> flowers;   // a clump of n; grass: how tall it is there, in cm, so they stand above it
     std::vector<vec3> vents;   // manholes that steam
     MapTile tile; bool hasWater;
 };
@@ -283,7 +284,7 @@ static void vistaSign(MB& mb, float x, float y, float z) {
 static void buildChunk(ChunkData& cd) {
     syncRoads(); t_cx = cd.cx; t_cz = cd.cz;
     const int cx = cd.cx, cz = cd.cz; const bool fine = cd.lod == 0; const double ox = cx * (double)CHUNK, oz = cz * (double)CHUNK;
-    cd.sprites.clear(); cd.grass.clear(); t_spr = fine ? &cd.sprites : 0;
+    cd.sprites.clear(); cd.grass.clear(); cd.flowers.clear(); t_spr = fine ? &cd.sprites : 0;
     const float M = 90, step0 = (float)CHUNK / COARSE_N;  // how far a road can reach to cut the terrain; and the widest grid cell
     std::vector<RoadLine> lines; gatherRoads(ox - M, oz - M, ox + CHUNK + M, oz + CHUNK + M, lines);
     // segments (chunk-local), with base heights
@@ -612,7 +613,8 @@ static void buildChunk(ChunkData& cd) {
             mb.tri(V(lx, y + 0.22f, lz), V(p1.x, ry[k + 1] + 0.22f, p1.z), V(p0.x, ry[k] + 0.22f, p0.z), V(0, 1, 0), col3(0.13f, 0.34f, 0.22f), 13); }
         if (cc) { Circ k = { lx, lz, ir }; cc->push_back(k); }
         static const vec3 FL[4] = { { 0.9f, 0.2f, 0.2f }, { 0.95f, 0.8f, 0.15f }, { 0.95f, 0.5f, 0.75f }, { 0.95f, 0.95f, 0.95f } };
-        int nf = (fine ? 10 : 4) * (big > 1 ? 2 : 1); for (int k = 0; k < nf; k++) { float a = k * 2 * PI / nf + rnd01(s) * 0.3f, rr = ir * (0.62f + rnd01(s) * 0.2f), px = lx + cosf(a) * rr, pz = lz + sinf(a) * rr; mb.blob(V(px, isle.y(px, pz) + 0.45f, pz), 0.7f, 0.45f, 0.7f, colv(FL[k % 4]), 15, s); }
+        /* close by, two rings of real ones */ if (fine) for (int ring = 0; ring < 2; ring++) { u8 col = 0; int kind = pickFlower(FW_GARDEN, Bio(), 0, 0, 0, hash2(i, j, g_seed + 695 + ring) >> 3, col); float rr = ir * 0.68f + ring * 0.9f; int n = (int)(rr * 2 * PI / 0.85f); for (int k = 0; k < n; k++) { float a = (k + 0.5f * ring) * 2 * PI / n, px = lx + cosf(a) * rr, pz = lz + sinf(a) * rr; ChunkData::FlowerPt f = { px, isle.y(px, pz) + 0.2f, pz, 0, 0, (u8)kind, col, 5, 5, (u8)rnd32(s) }; cd.flowers.push_back(f); } }
+        int nf = fine ? 0 : 4 * (big > 1 ? 2 : 1); for (int k = 0; k < nf; k++) { float a = k * 2 * PI / nf + rnd01(s) * 0.3f, rr = ir * (0.62f + rnd01(s) * 0.2f), px = lx + cosf(a) * rr, pz = lz + sinf(a) * rr; mb.blob(V(px, isle.y(px, pz) + 0.45f, pz), 0.7f, 0.45f, 0.7f, colv(FL[k % 4]), 15, s); }
         int sort = pickTree(GROW_STREET, bioAt(c.x, c.z), c.x, c.z, 20, hash2(i, j, g_seed + 48));
         if (big > 1) for (int k = 0; k < 5; k++) { float a = (k +rnd01(s) * 0.4f) * 2 * PI / 5, px = lx + cosf(a) * ir * 0.45f, pz = lz + sinf(a) * ir * 0.45f; plant(mb, sort, px, isle.y(px, pz) + 0.2f, pz, 0.6f + rnd01(s) * 0.25f, 0); }
         if (ir < 5) plant(mb, sort, lx, y + 0.2f, lz, 0.9f, 0);
@@ -702,7 +704,7 @@ static void buildChunk(ChunkData& cd) {
             }
         }
         // ---- round the buildings
-        static const vec3 BLOOM[5] = { {0.9f,0.75f,0.2f}, {0.86f,0.3f,0.22f}, {0.9f,0.88f,0.82f}, {0.5f,0.38f,0.72f}, {0.88f,0.5f,0.55f} };
+        auto plantFlowers = [&](vec3 p, int kind, u8 color, int n, float grass, u32 seed) { ChunkData::FlowerPt f = { p.x, p.y, p.z, (i8)clampf((groundAtL(p.x + 0.6f, p.z) - p.y) / 0.6f * 64, -127, 127), (i8)clampf((groundAtL(p.x, p.z + 0.6f) - p.y) / 0.6f * 64, -127, 127), (u8)kind, color, (u8)n, (u8)(grass * 100), (u8)seed }; cd.flowers.push_back(f); };
         for (size_t li = 0; li < lots.size(); li++) {
             const Lot& l = *lots[li]; vec3 lc = V((float)(l.c.x - ox), 0, (float)(l.c.z - oz)); if (!mineP(lc)) continue; u32 s = (l.seed ^ 0x5bd1e995u) | 1; vec3 AX = V(cosf(l.yaw), 0, sinf(l.yaw)), AZ = V(-sinf(l.yaw), 0, cosf(l.yaw)); float fl = lotY[li];
             auto at = [&](float u, float v, float up) { vec3 p = lc + AX * u + AZ * v; p.y = groundAtL(p.x, p.z) + up; return p; };
@@ -714,8 +716,8 @@ static void buildChunk(ChunkData& cd) {
                 continue; }
             if (fl == NOY) continue;
             // bushes and flowers along the front, either side of the door, and often down the sides
-            auto beds = [&]() { u32 g = (l.seed ^ 0x2545f491u) | 1; C3 leaf = jitterC(V(0.14f + rnd01(g) * 0.08f, 0.33f, 0.13f), g, 0.25f), bloom = jitterC(BLOOM[rnd32(g) % 5], g, 0.15f); bool sides = rnd01(g) < 0.6f; int nth = 0, kindA = pickBush(BED_GARDEN, Bio(), 0, 0, 0, rnd32(g) >> 8), kindB = pickBush(BED_GARDEN, Bio(), 0, 0, 0, rnd32(g) >> 8);   // two kinds to a house, two of one to one of the other
-                auto one = [&](float u, float v) { float roll = rnd01(g), size = 0.75f + rnd01(g) * 0.3f; vec3 p = at(u, v, 0); if (roll < 0.15f || p.y < 1.2f || !roadClear(p.x, p.z, 0.5f) || !offLots(p.x, p.z, 0.5f, &l) || !freeAt(p.x, p.z, 0.5f)) return; if (roll < 0.36f) flowers(mb, p, leaf, bloom, g); else bush(mb, nth++ % 3 == 2 ? kindB : kindA, p, size, g); };
+            auto beds = [&]() { u32 g = (l.seed ^ 0x2545f491u) | 1; u8 fcol = 0; int flower = pickFlower(FW_GARDEN, Bio(), 0, 0, 0, rnd32(g) >> 3, fcol); bool sides = rnd01(g) < 0.6f; int nth = 0, kindA = pickBush(BED_GARDEN, Bio(), 0, 0, 0, rnd32(g) >> 8), kindB = pickBush(BED_GARDEN, Bio(), 0, 0, 0, rnd32(g) >> 8);   // two kinds to a house, two of one to one of the other
+                auto one = [&](float u, float v) { float roll = rnd01(g), size = 0.75f + rnd01(g) * 0.3f; vec3 p = at(u, v, 0); if (roll < 0.15f || p.y < 1.2f || !roadClear(p.x, p.z, 0.5f) || !offLots(p.x, p.z, 0.5f, &l) || !freeAt(p.x, p.z, 0.5f)) return; if (roll < 0.5f) plantFlowers(p, flower, fcol, flower == FL_SUNFLOWER ? 2 : 6, 0.1f, rnd32(g) >> 5); else bush(mb, nth++ % 3 == 2 ? kindB : kindA, p, size, g); };
                 for (float u = -l.hx + 0.5f; u < l.hx - 0.3f; u += 1.15f) if (fabsf(u) > 1.3f) one(u, -l.hz - 0.8f); if (sides) for (int sd = -1; sd <= 1; sd += 2) for (float v = -l.hz + 0.6f; v < l.hz; v += 1.5f) one(sd * (l.hx + 0.8f), v); };
             if (l.kind == LT_FLATS) beds();
             if (l.kind == LT_HOUSE) {
@@ -747,13 +749,13 @@ static void buildChunk(ChunkData& cd) {
                     beam(mb, A, B, r, r * 0.8f, 8, bark, 16); vec3 ax = norm(B - A); beam(mb, A - ax * 0.02f, A, r * 0.98f, r * 0.98f, 8, cut, 13, true); beam(mb, B, B + ax * 0.02f, r * 0.78f, r * 0.78f, 8, cut, 13, true); for (int q = -1; q <= 1; q++) { Circ c = { x + d.x * L * 0.75f * q, z + d.z * L * 0.75f * q, r + 0.1f, tmax(A.y, B.y) + r }; cd.circs.push_back(c); }
                     vec3 st = V(x, 0, z) - d * (L + 1.3f); st.y = groundAtL(st.x, st.z); if (roadClear(st.x, st.z, 2) && freeAt(st.x, st.z, 0.5f)) { mb.prism(st - V(0, 0.4f, 0), 0.85f, r * 1.5f, r * 1.15f, 8, bark, 16, false); mb.prism(st + V(0, 0.44f, 0), 0.02f, r * 1.13f, r * 1.13f, 8, cut, 13, true); Circ c = { st.x, st.z, r * 1.4f, st.y + 0.5f }; cd.circs.push_back(c); } detail(DT_LOGS, V(x, A.y, z), V(-d.z, 0, d.x)); } }
         if (cd.hasWater) for (int k = 0; k < 5; k++) { float x = 10 + rnd01(ds) * 140, z = 10 + rnd01(ds) * 140, yaw = rnd01(ds) * 2 * PI, roll = rnd01(ds); if (roll > 0.16f || groundAtL(x, z) > -3.5f || !segClear(x, z, 9)) continue; Mover m = { x, 0, z, yaw, (u8)(roll < 0.09f ? MV_BOAT : MV_BUOY) }; cd.movers.push_back(m); Circ c = { x, z, 1.4f, 2 }; cd.circs.push_back(c); if (m.kind == MV_BOAT) detail(DT_BOAT, V(x, 0, z), V(cosf(yaw), 0, sinf(yaw))); }
-        // grass, wild flowers and bushes, wherever the ground is green
+        // bushes wherever the ground is green, and dry tufts in the desert
         { u8 zg[8][8] = {}; if (!country) for (int j = 0; j < 8; j++) for (int i = 0; i < 8; i++) zg[j][i] = (u8)leafy(i * 20.0f + 10, j * 20.0f + 10);
             const int GN = 38; const float gs = CHUNK / (float)GN; for (int j = 0; j < GN; j++) for (int i = 0; i < GN; i++) { float x = (i + rnd01(ds)) * gs, z = (j + rnd01(ds)) * gs, r1 = rnd01(ds), r2 = rnd01(ds); u32 s = rnd32(ds) | 1; double wx = ox + x, wz = oz + z; float fi = x / step + 1, fj = z / step + 1; int a = (int)fi, b = (int)fj; float fx = fi - a, fz = fj - b; int k = b * G + a;
                 float dr = lerpf(lerpf(rd[k], rd[k + 1], fx), lerpf(rd[k + G], rd[k + G + 1], fx), fz); if (dr < 0.9f) continue; int sf = sfg[(b + (fz > 0.5f)) * G + a + (fx > 0.5f)]; bool sand = sf == SF_SAND && bc.desert > 0.5f; if (sf != SF_GRASS && !sand) continue; float patch = vnoise(wx / 23.0, wz / 23.0, g_seed + 641), dens = country ? (bc.farm > 0.5f ? 0.12f + (dr < 5 ? 0.4f : 0.0f) : 0.25f + 0.55f * patch) : 0.16f; int zn = country ? Z_WILD : zg[tmin((int)(z / 20), 7)][tmin((int)(x / 20), 7)]; bool pk = zn == Z_PARK, hm = zn == Z_SUBURB || zn == Z_FLATS; if (pk) dens = 0.4f + 0.35f * patch; else if (hm) dens = 0.36f; if (sand) dens = 0.07f; if (r1 > dens) continue;
                 float y = groundAtL(x, z); if (y < 1.3f || !freeAt(x, z, 0.25f)) continue; bool in = false; for (const Lot* l : lots) if (inLot(*l, x, z, 0.4f)) { in = true; break; } if (in || !segClear(x, z, 0.3f) || !offPads(x, z, 0)) continue; vec3 gc = colg[k], p = V(x, y, z); C3 leaf = jitterC(sand ? V(0.5f, 0.45f, 0.25f) : gc * 1.12f, s, 0.25f);
                 float thick = smooth(0.5f, 0.75f, vnoise(wx / 19.0, wz / 19.0, g_seed + 670));   // thickets
-                float bloomAt = vnoise(wx / 37.0, wz / 37.0, g_seed + 642); bool bushy = r2 < (sand ? 0.35f : pk ? 0.08f + 0.3f * thick : hm ? 0.15f : !country ? 0.03f : (bc.forest > 0.5f ? 0.06f : 0.02f) + 0.14f * thick); if (!bushy && !sand && bloomAt > (pk ? 0.56f : country ? 0.62f : hm ? 0.66f : 0.74f) && r2 < 0.8f) { flowers(mb, p, leaf, jitterC(BLOOM[(int)(vnoise(wx / 90.0, wz / 90.0, g_seed + 643) * 9.99f) % 5], s, 0.15f), s); detail(DT_FLOWERS, p, V(1, 0, 0)); } else if (bushy) { bush(mb, pickBush(pk || hm ? BED_PARK : BED_WILD, bc, wx, wz, y, rnd32(s) >> 8), p, 0.85f + rnd01(s) * (hm ? 0.35f : 0.7f), s); } else if (sand) tuft(mb, p, 0.3f + rnd01(s) * 0.3f, leaf, s); } }
+                bool bushy = r2 < (sand ? 0.35f : pk ? 0.08f + 0.3f * thick : hm ? 0.15f : !country ? 0.03f : (bc.forest > 0.5f ? 0.06f : 0.02f) + 0.14f * thick); if (bushy) { bush(mb, pickBush(pk || hm ? BED_PARK : BED_WILD, bc, wx, wz, y, rnd32(s) >> 8), p, 0.85f + rnd01(s) * (hm ? 0.35f : 0.7f), s); } else if (sand) tuft(mb, p, 0.3f + rnd01(s) * 0.3f, leaf, s); } }
         // the grass itself: short on the lawns, longer in the parks, long in the meadows and longest in the wheat fields.
         // First everything standing on the ground is marked off on a one-metre grid, then it's sown on what's left
         { const int M = (int)CHUNK; std::vector<u8> no(M * M, 0); auto mark = [&](float x, float z, float r, auto hit) { for (int j = tmax(0, (int)(z - r)); j <= tmin(M - 1, (int)(z + r)); j++) for (int i = tmax(0, (int)(x - r)); i <= tmin(M - 1, (int)(x + r)); i++) if (hit(i + 0.5f, j + 0.5f)) no[j * M + i] = 1; };
@@ -770,7 +772,17 @@ static void buildChunk(ChunkData& cd) {
                     float dr = lerpf(lerpf(rd[k], rd[k + 1], fx), lerpf(rd[k + G], rd[k + G + 1], fx), fz); if (dr < 0.95f || sfg[(b + (fz > 0.5f)) * G + a + (fx > 0.5f)] != SF_GRASS) continue; float y = groundAtL(x, z); if (y < 1.6f || (dr < 6 && !segClear(x, z, 0.75f))) continue;
                     vec3 c = mix(mix(colg[k], colg[k + 1], fx), mix(colg[k + G], colg[k + G + 1], fx), fz); float h = tall; if (country && bc.farm > 0.4f) h = c.x > 0.64f ? 0.7f : 0.24f; h *= 0.85f + 0.3f * (roll >> 24) / 255.0f; C3 q = colv(c);
                     GrassP g = { x, y, z, (i8)clampf((groundAtL(x + 0.6f, z) - y) / 0.6f * 64, -127, 127), (i8)clampf((groundAtL(x, z + 0.6f) - y) / 0.6f * 64, -127, 127), (u8)(h * 100), q.r, q.g, q.b, (u8)rnd32(s) }; cd.grass.push_back(g); } }
-            cd.grassAt[400] = (u32)cd.grass.size(); cd.grass.shrink_to_fit(); }
+            cd.grassAt[400] = (u32)cd.grass.size(); cd.grass.shrink_to_fit();
+            // and the flowers: in drifts through the meadows, parks and woods, a few on the lawns, poppies along the field edges, and now and then a whole field of sunflowers
+            const int FN = 72; const float fs = CHUNK / (float)FN; s = hash2(cx, cz, g_seed + 690) | 1;
+            for (int j = 0; j < FN; j++) for (int i = 0; i < FN; i++) { float x = (i + rnd01(s)) * fs, z = (j + rnd01(s)) * fs, r = rnd01(s); u32 roll = rnd32(s) >> 2; if (no[tmin(M - 1, (int)z) * M + tmin(M - 1, (int)x)]) continue; double wx = ox + x, wz = oz + z; float fi = x / step + 1, fj = z / step + 1; int a = (int)fi, b = (int)fj; float fx = fi - a, fz = fj - b; int k = b * G + a;
+                float dr = lerpf(lerpf(rd[k], rd[k + 1], fx), lerpf(rd[k + G], rd[k + G + 1], fx), fz); if (dr < 1.3f) continue; int sf = sfg[(b + (fz > 0.5f)) * G + a + (fx > 0.5f)]; bool sand = sf == SF_SAND && bc.desert > 0.5f; if (sf != SF_GRASS && !sand) continue;
+                int zn = country ? Z_WILD : zn8[tmin(19, (int)(z / 8))][tmin(19, (int)(x / 8))]; bool pk = zn == Z_PARK, hm = zn == Z_SUBURB || zn == Z_FLATS, farmland = country && bc.farm > 0.4f; float drift = smooth(0.5f, 0.7f, vnoise(wx / 27.0, wz / 27.0, g_seed + 642)); vec3 gc = colg[k]; bool wheat = farmland && gc.x > 0.64f;
+                bool sunny = farmland && gc.y > 0.57f && gc.x < 0.52f && hash2((int)floor(wx / 400), (int)floor(wz / 400), g_seed + 694) % 2 == 0;
+                float share = sunny ? 0.8f : sand ? 0.16f * drift : pk ? 0.05f + 0.6f * drift : hm ? 0.03f + 0.12f * drift : wheat ? 0.02f : farmland ? (dr < 7 ? 0.35f : 0.02f) : country ? 0.02f + (bc.mount > 0.3f ? 0.3f : 0.6f) * drift : 0; if (r > share) continue;
+                float y = groundAtL(x, z); if (y < 1.6f || (dr < 6 && !segClear(x, z, 0.9f))) continue;
+                float grass = sand ? 0 : pk ? 0.24f + 0.24f * vnoise(wx / 23.0, wz / 23.0, g_seed + 681) : wheat ? 0.7f : farmland ? 0.24f : country ? 0.26f + 0.34f * vnoise(wx / 31.0, wz / 31.0, g_seed + 681) : 0.18f;
+                u8 color = 0; int kind = sunny ? FL_SUNFLOWER : hm && roll % 3 ? (roll % 2 ? FL_DAISY : FL_DANDELION) : pickFlower(pk || hm ? FW_PARK : FW_WILD, bc, wx, wz, y, roll, color); plantFlowers(V(x, y, z), kind, color, kind == FL_SUNFLOWER ? 3 : 4 + roll / 7 % 4, grass, roll >> 9); if (roll % 16 == 0) detail(DT_FLOWERS, V(x, y, z), V(1, 0, 0)); } }
     }
     // ---- knockable props (fine level only; the game draws and simulates them)
     if (fine) {

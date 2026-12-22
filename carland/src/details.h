@@ -147,11 +147,9 @@ static void wire(MB& mb, vec3 a, vec3 b, float sag) {
     const int N = 6; auto P = [&](int k) { float t = k / (float)N; return a + (b - a) * t - V(0, sag * 4 * t * (1 - t), 0); }; C3 L = { 0, 5, 5 }, Rr = { 255, 5, 5 };
     for (int k = 0; k < N; k++) { vec3 p = P(k), q = P(k + 1), d0 = norm(P(tmin(k + 1, N)) - P(tmax(k - 1, 0))), d1 = norm(P(tmin(k + 2, N)) - P(k)); mb.vert(p, d0, L, 25); mb.vert(p, d0, Rr, 25); mb.vert(q, d1, Rr, 25); mb.vert(p, d0, L, 25); mb.vert(q, d1, Rr, 25); mb.vert(q, d1, L, 25); }
 }
-// a tuft of grass (or a clump of flowers). Material 26 sinks into the ground far away, so it never sparkles
+// a tuft of grass. Material 26 sinks into the ground far away, so it never sparkles
 static void tuft(MB& mb, vec3 p, float h, C3 col, u32& s) {
     float a = rnd01(s) * PI; for (int k = 0; k < 3; k++, a += PI / 3) { vec3 d = V(cosf(a), 0, sinf(a)) * (h * 0.42f), l = V(rnd01(s) - 0.5f, 0, rnd01(s) - 0.5f) * (h * 0.7f); mb.tri(p - d - V(0, 0.08f, 0), p + d - V(0, 0.08f, 0), p + l + V(0, h, 0), V(0, 1, 0), k == 1 ? dimC(col, 1.15f) : col, 26); }
 }
 #include "bushes.h"
-static void flowers(MB& mb, vec3 p, C3 leaf, C3 bloom, u32& s) {
-    tuft(mb, p, 0.22f, leaf, s); int n = 3 + rnd32(s) % 3; for (int k = 0; k < n; k++) { vec3 o = p + V((rnd01(s) - 0.5f) * 0.9f, 0.32f + rnd01(s) * 0.26f, (rnd01(s) - 0.5f) * 0.9f); float r = 0.07f + rnd01(s) * 0.05f; for (int q = 0; q < 4; q++) { float a0 = q * PI / 2, a1 = a0 + PI / 2; mb.tri(o + V(cosf(a0) * r, 0.03f, sinf(a0) * r), o + V(cosf(a1) * r, 0.03f, sinf(a1) * r), o - V(0, 0.05f, 0), V(0, 1, 0), bloom, 26); } mb.tri(o - V(0.015f, 0, 0), o + V(0.015f, 0, 0), V(o.x, p.y - 0.05f, o.z), V(0, 1, 0), leaf, 26); }
-}
+#include "flowers.h"

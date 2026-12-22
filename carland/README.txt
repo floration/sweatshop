@@ -230,6 +230,12 @@ THE SMALL STUFF (src/details.h)
   kinds along its walls; in the parks and the country they grow in thickets, mostly one kind to a drift: ferns under the
   forest trees, juniper on the hills, pampas grass by the sea, sagebrush and agave in the desert. You can drive through
   them. (test_results\bush_types.png has one of each.)
+  And sixteen kinds of flower (src/flowers.h): daisies, poppies, tulips, sunflowers, dandelions, cornflowers, bluebells,
+  foxgloves, lupins, daffodils, irises, marigolds, crocuses, lilies, edelweiss and desert gold. Each house grows one kind
+  along its walls, roundabouts have two rings of them, and elsewhere they come up in drifts of mostly one kind: bluebells
+  in the forests, poppies and cornflowers in the meadows and along the field edges, edelweiss in the mountains, lilies by
+  the sea, desert gold on the sand, and some fields are all sunflowers. They sway with the grass and go down under the
+  car (drawFlowers in src/grass.h). (test_results\flower_types.png has a clump of each; flowers_*.png are the drifts.)
   Real grass grows out to 70 m round the camera (src/grass.h): short on lawns, longer in parks, long in meadows and under
   the forest trees, and tall in the wheat fields. It takes the color of the ground it stands on, sways in the wind in
   gusts, and lies down under your car. The blades are made afresh each frame, thinning out with distance.
