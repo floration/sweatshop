@@ -14,7 +14,7 @@ Blood wraps whatever it hits, kills burst into organs, flies swarm and sometimes
 a FEVER: its heart races, the sky burns, the ground seizes and things crawl out to eat you.
 
 Chew it apart, eat it to stay alive, fleshcraft weapons and organs, and grow creatures out of blocks to
-work and guard it for you. Follow THE FLESH WANTS (top right) - 24 goals ending with the Sovereign Brain.
+work and guard it for you. Follow THE FLESH WANTS (top right) - 27 goals ending with the Sovereign Brain.
 
 Run johnjohn_prebuilt.exe (Windows 10/11, a graphics driver with Vulkan 1.3).
 Start a fresh world with:  johnjohn_prebuilt.exe -new   (or CTRL+N in game)
@@ -73,6 +73,23 @@ Raw meat (maggots and eyes most of all) changes your arm, and there is no going 
 THE ONE WEARING YOUR FACE
 A few minutes in, something starts following you. It only moves while you aren't looking at it. Hit it and
 it stops pretending for a few seconds.
+
+THE FAMILY
+Here and there stands a small house made of skin, with eyes for windows. A family is having dinner and there is
+an empty chair by the door. Stand at it and press E to eat with them. Five bites finishes the plate. Don't hit
+anybody at the table.
+
+THE EYE IN THE SKY
+In a fever the sky opens its eye for a few seconds at a time. It only sees what moves. Hold still or get under
+a roof until it shuts. If it sees you, you bleed, and it sends the Heap.
+
+THE HEAP
+A ball of people holding on to each other. It rolls after you and picks up every monster it rolls over, which
+makes it bigger and tougher. Kill it and they let go, and some of them crawl off as Draggers.
+
+BLINKING
+Once your hand has an eye in it (or if you are very sick) your eyes start closing by themselves. Sometimes
+THE FLESH WANTS says something that isn't a goal.
 
 BOILS, GROWTHS, GREAT EYES
 Boils burst when chewed or stepped on (stepping on one throws you into the air) and hurt whatever is near.

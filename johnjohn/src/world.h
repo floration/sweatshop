@@ -146,6 +146,17 @@ static Choir choirFor(int rx, int rz) {
     c.on = true; return c;
 }
 
+// The Dinners: a small house of skin with a table in it. y is the floor. (x, 2, z) turns into a Gob once it is over.
+struct Dinner { bool on; int x, y, z; };
+static Dinner dinnerFor(int rx, int rz) {
+    static std::unordered_map<u64, Dinner> memo; static u32 seed = 0; if (seed != g_seed) { memo.clear(); seed = g_seed; }
+    u64 key = (u64)(u32)rx << 32 | (u32)rz; auto it = memo.find(key); if (it != memo.end()) return it->second;
+    Dinner d = {}; u32 h = hash3(rx, 151, rz, g_seed); d.x = rx * 176 + 24 + (int)((h >> 8) % 128); d.z = rz * 176 + 24 + (int)((h >> 16) % 128); d.y = (int)terrainHeight(d.x, d.z); d.on = (h & 0xff) < 200 && biomeAt(d.x, d.z) != B_GUT && d.y > SEA + 3 && d.y < CH - 20;
+    auto near_ = [&](int x, int z) { return abs(x - d.x) < 28 && abs(z - d.z) < 28; };
+    for (int j = -1; j <= 1 && d.on; j++) for (int i = -1; i <= 1; i++) { Gullet g = gulletFor(ifloor(d.x / 144.0f) + i, ifloor(d.z / 144.0f) + j); GreatEye e = greatEyeFor(ifloor(d.x / 128.0f) + i, ifloor(d.z / 128.0f) + j); Choir c = choirFor(ifloor(d.x / 160.0f) + i, ifloor(d.z / 160.0f) + j); if ((g.on && near_(g.x, g.z)) || (e.on && near_(e.x, e.z)) || (c.on && near_(c.x, c.z))) d.on = false; }
+    memo[key] = d; return d;
+}
+
 // The Depths: caverns under everything, from y 3 to about 20. False where the meat is solid.
 static bool depthsAt(int x, int z, int h, const std::vector<Gullet>& gs, int& fl, int& ce, float& nest) {
     float m = fbm2(x * 0.018f, z * 0.018f, 2, g_seed + 301); nest = 0; float boost = 0;
@@ -338,6 +349,15 @@ static void generateChunk(Chunk* c) {
             int lv = d < 4.2f ? q.y : wall ? q.y + 8 + (int)(noise2((q.x + dx) * 0.3f, (q.z + dz) * 0.3f, g_seed + 321) * 2.5f) : q.y + 1 + tmin(3, (int)((d - 4.2f) / 2.1f));
             for (int y = q.y - 3; y < q.y + 18; y++) { u8 t = y >= lv ? AIR : wall ? (y % 3 ? MUSCLE : INTESTINE) : d < 1.6f ? INTESTINE : ((int)(d / 2.1f) & 1) ? FLESH : GUTWALL; if (wall && d < 13.5f && y > q.y + 4 && y < lv - 1 && hashf(q.x + dx, y, q.z + dz, g_seed + 322) < 0.30f) t = FACE; put(q.x + dx, y, q.z + dz, t); } }
         for (int k = 0; k < 4; k++) { float rk = 5.3f + 2.1f * k; int n = (int)(2 * PI * rk / 2.4f); for (int a = 0; a < n; a++) { float an = (a + k * 0.5f) * 2 * PI / n; int dx = (int)lrintf(cosf(an) * rk), dz = (int)lrintf(sinf(an) * rk); if (abs(dz) <= 1 && dx > 0) continue; float d = sqrtf((float)(dx * dx + dz * dz)); if (d < 4.2f || d >= 12.5f) continue; put(q.x + dx, q.y + 1 + tmin(3, (int)((d - 4.2f) / 2.1f)), q.z + dz, FACE); } } } }
+    // Dinners: skin walls on bone corner posts, eyes for windows, a portrait, nerves for lamps, the door on the +x side
+    { int qx = ifloor(ox / 176.0f), qz = ifloor(oz / 176.0f); for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
+        Dinner q = dinnerFor(qx + i, qz + j); if (!q.on || q.x + 11 < ox || q.x - 11 > ox + CX || q.z + 11 < oz || q.z - 11 > oz + CZ) continue;
+        for (int dz = -5; dz <= 5; dz++) for (int dx = -6; dx <= 10; dx++) { if (dx > 6 && abs(dz) > 1) continue; int ax = abs(dx), az = abs(dz); bool path = dx > 6, wall = !path && (ax == 6 || az == 5), post = ax == 6 && az == 5;
+            for (int y = q.y - 4; y <= q.y + 13; y++) { int f = y - q.y; u8 t = AIR;
+                if (f < 0) t = FLESH; else if (f == 0) t = path ? GUTWALL : ((dx + dz) & 1) ? BONEBRICK : MUSCLE; else if (path) t = AIR;
+                else if (f <= 4) { if (post) t = BONE; else if (wall) t = dx == 6 && dz == 0 && f <= 3 ? AIR : az == 5 && ax == 3 && f == 2 ? EYE : dx == -6 && dz == 0 && f == 3 ? FACE : SKIN; else if (f == 1 && ax <= 2 && az <= 1) t = BONEBRICK; }
+                else if (f == 5) t = az == 0 && ax == 2 ? NERVE : wall ? SKIN : MUSCLE; else if (f == 6 && az <= 3) t = SKIN; else if (f == 7 && az <= 1) t = SKIN;
+                put(q.x + dx, y, q.z + dz, t); } } } }
     // Sinew hangs off everything that overhangs.
     for (int z = 0; z < CZ; z++) for (int x = 0; x < CX; x++) for (int y = CH - 2; y > 2; y--) {
         if (c->at(x, y, z) != AIR) continue; int up = c->at(x, y + 1, z); if (!isSolid(up) || isBall(up)) continue;

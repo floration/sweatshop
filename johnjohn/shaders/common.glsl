@@ -20,7 +20,8 @@ float cells(vec3 p) {
 
 float won() { return pc.fwd.w > 5.0 ? 1.0 : 0.0; }
 float pulse() { return pc.fwd.w - won() * 10.0; }
-float fever() { return pc.right.w; }
+float fever() { return mod(pc.right.w, 2.0); }
+float skyEye() { return floor(pc.right.w / 2.0) / 50.0; }   // right.w also carries 2 * (0..50) for how far the eye in the sky is open
 float deep() { return floor(pc.up.w / 100.0) / 9.0; }   // up.w also carries 100 * (0..9) for how far into the Depths you are
 float lampLvl() { return floor(mod(pc.up.w, 100.0) / 10.0); }
 float rain() { return mod(pc.up.w, 10.0); }
@@ -67,5 +68,18 @@ vec3 skyColor(vec3 d) {
     float beat = pu * (1.0 + fv);
     col += vec3(1.0, 0.25, 0.2) * pow(s, 60.0) * (1.2 + beat * 1.5) * (1.0 - rn * 0.6) + vec3(0.6, 0.12, 0.1) * pow(s, 6.0) * (0.35 + beat * 0.4);
     col += vec3(0.2, 0.02, 0.02) * beat * 0.3;
+    float oe = skyEye();
+    if (oe > 0.01 && s > 0.6) {   // the sun was an eyelid
+        vec3 ax = normalize(cross(vec3(0.0, 1.0, 0.0), sd)), ay = cross(sd, ax); vec2 p = vec2(dot(d, ax), dot(d, ay)) / s / 0.56; float apx = abs(p.x);
+        float e = abs(p.y + vnoise(vec3(p * 2.5, t * 0.15)) * 0.05) - oe * 0.60 * max(1.0 - p.x * p.x, 0.0), rim = smoothstep(0.42, 0.02, e) * smoothstep(1.45, 0.85, apx) * min(oe * 2.0, 1.0);
+        vec3 lid = mix(vec3(0.34, 0.03, 0.05), vec3(0.72, 0.20, 0.17), 0.5 + 0.5 * sin(e * 46.0 + vnoise(vec3(p * 3.0, 2.0)) * 3.0)); lid = mix(lid, vec3(0.20, 0.0, 0.05), smoothstep(0.06, 0.0, abs(vnoise(vec3(p * 4.0, 7.0)))) * 0.7); col = mix(col, lid * (0.7 + beat * 0.4), rim);
+        if (e < 0.0) {
+            vec2 g = p - vec2(0.06 * sin(floor(t * 1.3) * 2.1), -0.09 + 0.04 * sin(floor(t * 0.9) * 1.7)); float r = length(g), an = atan(g.y, g.x), lp = length(p);
+            vec3 c = mix(vec3(0.95, 0.82, 0.68), vec3(0.62, 0.12, 0.10), smoothstep(0.30, 1.0, lp)); c = mix(c, vec3(0.50, 0.0, 0.02), smoothstep(0.07, 0.0, abs(vnoise(vec3(p * 4.0, 3.0)) + 0.35 * vnoise(vec3(p * 11.0, 5.0)))) * smoothstep(0.35, 0.75, lp));
+            float R = 0.43; if (r < R) { float fb = vnoise(vec3(cos(an) * 9.0, sin(an) * 9.0, r * 5.0)) * 0.6 + vnoise(vec3(cos(an) * 22.0, sin(an) * 22.0, r * 9.0)) * 0.4; c = mix(vec3(1.0, 0.62, 0.10), vec3(0.42, 0.05, 0.01), clamp(smoothstep(0.14, R, r) + fb * 0.55, 0.0, 1.0)); c *= 1.0 - 0.85 * smoothstep(R - 0.06, R, r); }
+            c = mix(vec3(0.01, 0.0, 0.0), c, smoothstep(0.0, 0.03, r - (0.15 + 0.03 * pu + 0.025 * vnoise(vec3(cos(an) * 3.0, sin(an) * 3.0, t * 0.7))))); c += vec3(0.8) * smoothstep(0.07, 0.03, length(p - vec2(-0.16, 0.17)));
+            col = c * (0.25 + 0.75 * smoothstep(0.0, -0.20, e));
+        }
+    }
     return mix(col, vec3(0.085, 0.012, 0.018) * (1.0 + beat * 0.7), deep());
 }

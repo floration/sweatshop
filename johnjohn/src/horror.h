@@ -65,8 +65,8 @@
         for (int i = 0; i < 4; i++) { vec3 a = hn + f * (th * 1.7f) + s * ((i - 1.5f) * th * 0.62f), b = a + f * (th * (1.5f - curl * 0.5f)) + s * ((i - 1.5f) * th * 0.35f) + u * (th * curl * 0.5f), c = b + f * (th * (1.3f - curl * 1.6f)) + u * (th * (0.2f + curl * 1.3f)); seg(dyn, a, b, th * 0.28f, type, L); cone(b, c, th * 0.24f, BONE, L); }
         vec3 a = hn + s * th * 1.1f, b = a + s * (th * 0.9f) + f * th; seg(dyn, a, b, th * 0.28f, type, L); cone(b, b + f * th + u * (th * curl), th * 0.22f, BONE, L);
     }
-    void head(vec3 c, float R, int L) {   // a head for a body: the shader pushes the features out of it
-        const int NU = 28, NV = 20; u32 dd = packD(FACE, 3, L, 0, 200 + (int)(R * 100 + 0.5f));
+    void head(vec3 c, float R, int L, int NU = 28, int NV = 20) {   // a head for a body: the shader pushes the features out of it
+        u32 dd = packD(FACE, 3, L, 0, 200 + (int)(R * 100 + 0.5f));
         auto v = [&](int i, int j) { float a = i * 2 * PI / NU, e = -PI * 0.5f + PI * j / NV; vec3 n = V(cosf(a) * cosf(e), sinf(e), sinf(a) * cosf(e)); VV o = { c.x + n.x * R, c.y + n.y * R, c.z + n.z * R, dd, packN(n) }; dyn.push_back(o); };
         for (int j = 0; j < NV; j++) for (int i = 0; i < NU; i++) { v(i, j); v(i, j + 1); v(i + 1, j + 1); v(i, j); v(i + 1, j + 1); v(i + 1, j); }
     }

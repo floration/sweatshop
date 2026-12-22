@@ -35,7 +35,7 @@ static void writePng(const char* path, const u8* rgb, int w, int h) {
     chunk("IHDR", ih, 13); chunk("IDAT", z.data(), z.size()); chunk("IEND", 0, 0); fclose(f);
 }
 struct Cam { vec3 pos, r, u, f; float tx, ty, zn, zf; };
-struct Env { float time, pulse, won, fever, rain; int lamp; float deep; };
+struct Env { float time, pulse, won, fever, rain; int lamp; float deep, eye; };
 
 #define VK_GLOBAL(X) X(vkCreateInstance) X(vkEnumerateInstanceVersion)
 #define VK_INST(X) X(vkDestroyInstance) X(vkEnumeratePhysicalDevices) X(vkGetPhysicalDeviceProperties) X(vkGetPhysicalDeviceFeatures2) X(vkGetPhysicalDeviceQueueFamilyProperties) X(vkGetPhysicalDeviceMemoryProperties) \
@@ -226,7 +226,7 @@ struct Renderer {
         float dr = dot(c.r, c.pos), du = dot(c.u, c.pos), df = dot(c.f, c.pos);
         p.vp[12] = -dr * ix; p.vp[13] = -du * iy; p.vp[14] = -df * A + B; p.vp[15] = -df;
         p.cam[0] = c.pos.x; p.cam[1] = c.pos.y; p.cam[2] = c.pos.z; p.cam[3] = time;
-        p.right[0] = c.r.x; p.right[1] = c.r.y; p.right[2] = c.r.z; p.right[3] = clampf(e.fever, 0, 1);
+        p.right[0] = c.r.x; p.right[1] = c.r.y; p.right[2] = c.r.z; p.right[3] = clampf(e.fever, 0, 1) + 2 * floorf(clampf(e.eye, 0, 1) * 50);
         p.up[0] = c.u.x; p.up[1] = c.u.y; p.up[2] = c.u.z; p.up[3] = clampf(e.rain, 0, 0.99f) + 10.0f * e.lamp + 100.0f * floorf(clampf(e.deep, 0, 1) * 9 + 0.5f);
         p.fwd[0] = c.f.x; p.fwd[1] = c.f.y; p.fwd[2] = c.f.z; p.fwd[3] = pulse + won * 10.0f;
     }
