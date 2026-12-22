@@ -219,21 +219,33 @@ def cap(X, Y, x0, y0, x1, y1, r0, r1, h, z=0):      # tapered limb
     return z + h * np.sqrt(np.maximum(1 - d * d, 0)) - 1.5 * np.maximum(d * d - 1, 0)
 def dent(X, Y, cx, cy, rx, ry, p=4): return np.exp(-np.abs((X - cx) / rx) ** p - np.abs((Y - cy) / ry) ** p)
 
+def shared(name, vf, mat):                   # a sculpted bone; every copy uses the same mesh
+    name += ' ' + mat; me = bpy.data.meshes.get(name)
+    if not me: me = bpy.data.meshes.new(name); me.from_pydata(vf[0].tolist(), [], vf[1].tolist()); me.update(); me.materials.append(M(mat)); me.polygons.foreach_set('use_smooth', [True] * len(me.polygons))
+    ob = bpy.data.objects.new(name, me); bpy.context.scene.collection.objects.link(ob); ob.parent = G
+    return ob
+def vertebra(x, y, u, rot=0, z=0, disc=True):    # u = from one to the next
+    at = Matrix.Translation((x, y, z)) @ Matrix.Rotation(math.radians(rot), 4, 'Z') @ Matrix.Scale(u, 4)
+    shared('vertebra', skulls.bone('vertebra', OBJ), 'oldbone').matrix_basis = at @ Matrix.Rotation(math.radians(8), 4, 'X') @ Matrix.Rotation(math.radians(rng.uniform(-7, 7)), 4, 'Y')
+    if disc: ball(0, 0, 1, 'darkwood').matrix_basis = at @ Matrix.Translation((0, .5, -.05)) @ Matrix.Diagonal((.34, .15, .28, 1))
+def column(pts, u0, u1, z=0):                    # vertebrae along a bent line, their size going from u0 to u1
+    p = np.array(pts, float); run = np.r_[0, np.cumsum(np.hypot(*np.diff(p, axis=0).T))]; L = run[-1]
+    n = max(1, round(L / ((u0 + u1) / 2))); us = np.linspace(u0, u1, n); us *= L / us.sum(); s = 0
+    for u in us:
+        a, b, c = [np.array([np.interp(t, run, p[:, i]) for i in (0, 1)]) for t in (s, s + u / 2, s + u)]; d = c - a
+        vertebra(*b, u, math.degrees(math.atan2(-d[0], d[1])), z); s += u
 # Sculpted in tools/skull.py. nod looks down, turn looks aside, gape opens the mouth (degrees).
-def skull(mat, x=0, y=0, s=1, z=0, eyes=None, nod=6, turn=0, gape=3, bold=None):
+def skull(mat, x=0, y=0, s=1, z=0, eyes=None, nod=6, turn=0, gape=3, bold=None, jaw=True):
     global G
     if bold is None: bold = s * PX * (.5 if IN_CELL else 1) < 22
     old = G; G = bpy.data.objects.new('skull', None); bpy.context.scene.collection.objects.link(G); G.parent = old
     R = lambda a, ax: Matrix.Rotation(math.radians(a), 4, ax); T = Matrix.Translation
     G.matrix_basis = T((x, y, z)) @ Matrix.Scale(s, 4) @ R(turn, 'Y') @ R(nod, 'X')
-    for k, (v, f) in skulls.parts(bold, OBJ).items():
-        m = 'bone' if mat == 'oldbone' and k in ('upper', 'lower') else mat; name = f'skull {k} {bold} {m}'
-        me = bpy.data.meshes.get(name)
-        if not me:
-            me = bpy.data.meshes.new(name); me.from_pydata(v.tolist(), [], f.tolist()); me.update(); me.materials.append(M(m)); me.polygons.foreach_set('use_smooth', [True] * len(me.polygons))
-        ob = bpy.data.objects.new(name, me); bpy.context.scene.collection.objects.link(ob); ob.parent = G
+    for k, vf in skulls.parts(bold, OBJ).items():
+        if not jaw and k in ('jaw', 'lower'): continue
+        ob = shared(f'skull {k} {bold}', vf, 'bone' if mat == 'oldbone' and k in ('upper', 'lower') else mat)
         if k in ('jaw', 'lower'): ob.matrix_basis = T(skulls.JOINT) @ R(gape, 'X') @ T([-c for c in skulls.JOINT])
-    ball(0, 0, 1, 'black', 0).matrix_basis = T((0, -.5, .05)) @ Matrix.Diagonal((.4, .3, .28, 1))      # no looking through the mouth
+    if jaw: ball(0, 0, 1, 'black', 0).matrix_basis = T((0, -.5, .05)) @ Matrix.Diagonal((.4, .3, .28, 1))      # no looking through the mouth
     for sx in (-1, 1):
         ball(sx * .26, 0, .15, 'black', -.02)
         if eyes: ball(sx * .27, -.01, .1 if bold else .06, eyes, .45 if bold else .34)
@@ -599,19 +611,23 @@ def bigvial(mat):
 def u_vial(): bigvial('glass')
 @ui(44, 64)
 def u_vialfull(): bigvial('green')
-def facez(X, Y):      # upper half of a demon's head, the mouth is open below y = 0
-    A = np.abs(X)
-    z = smax(ell(X, Y, 0, .55, 1.35, .75, .8), ell(A, Y, 1.35, .1, .42, .62, .6), ell(X, Y, 0, .35, .36, .4, 1.15), ell(A, Y, .85, .28, .45, .3, .95), ell(X, Y, 0, .02, 1.3, .22, .7), k=.07)
-    z += .28 * dent(A, Y - .45 * (A - .6), .62, .66, .5, .1, 2) - .55 * dent(A, Y - .4 * (A - .6), .6, .47, .26, .12) - .25 * dent(A, Y, .17, .22, .09, .07)
-    z -= .1 * np.exp(-(np.sin(Y * 12 + A * 5) / .25) ** 2) * dent(X, Y, 0, 1, .7, .25, 4)
-    return z
-@ui(144, 104)
-def u_maw():
-    relief(facez, 'stone', -1.95, 1.95, -.7, 1.4, 60, rough=.07, at=(0, -.35))
+# The chest shaft: 90 px of chests between two spines of 30 px, whose middles are 60 px (1.875) from the center.
+# maw is the top (the spines bend in under the skull), vert0 to 5 go down the sides, pelvis closes the bottom.
+@ui(150, 150)
+def u_maw():          # no lower jaw, the chests fall out where it was
+    skull('oldbone', 0, .84, 2.15, .3, nod=10, bold=False, jaw=False)
     for s in (-1, 1):
-        ball(s * .6, .13, .12, 'eye', .5); path([(s * (1.0 + .75 * math.sin(t * 1.6)), .6 + .9 * t * t - .05, .2) for t in np.linspace(0, 1, 9)], .24, 'oldbone', .03)
-        for x, l in ((.35, .4), (.7, .5), (1.08, .85)): rod((s * x, -.4, .55), (s * x * .97, -.4 - l, .55), .13, 'bone', .01)
-    rod((0, -.45, .5), (0, -.7, .5), .09, 'bone', .01)
+        ball(s * .58, .78, .17, 'eye', 1.25)
+        column([(s * x, y) for x, y in ((1.875, -2.344), (1.86, -1.75), (1.74, -1.1), (1.5, -.5), (1.15, 0), (.8, .4))], .47, .36, -.6)
+        path([(s * (1.05 + 1.05 * math.sin(t * 1.5)), 1.5 - .25 * math.sin(t * 3.1) + .85 * t * t, .75) for t in np.linspace(0, 1, 10)], .3, 'oldbone', .03)
+        for x, l, z in ((.42, .62, 1.75), (.7, .36, 1.35)): rod((s * x, -.32, z), (s * x * 1.02, -.42 - l, z + .06), .13, 'bone', .01)
+for i in range(6): UI[f'vert{i}'] = (36, 30, (lambda i=i: vertebra(0, 0, (15 + i) / 32)))
+@ui(150, 48)
+def u_pelvis():
+    for s in (-1, 1):
+        column([(s * 1.875, .75)] + [(s * (1.125 + .75 * math.cos(a)), .5 - .75 * math.sin(a)) for a in np.linspace(0, math.pi / 2, 12)], .64, .56)
+        shared('sacrum', skulls.bone('sacrum', OBJ), 'oldbone').matrix_basis = Matrix.Translation((s * .75, -.25, .1)) @ Matrix.Rotation(-s * math.pi / 2, 4, 'Z') @ Matrix.Scale(.74, 4)
+    skull('bone', 0, 0, .72, .7, bold=True)
 @ui(176, 72)
 def u_crest():        # a winged skull for the top of a panel
     for s in (-1, 1):
@@ -644,10 +660,6 @@ def u_gargoyle():
         ball(s * .24, 1.44, .085, 'eye', 1.42); rod((s * .13, .98, 1.45), (s * .14, .75, 1.45), .05, 'bone', .006)
     relief(gargz, 'stone', -1.5, 1.5, -1.7, 1.35, 60, rough=.07); relief(gheadz, 'stone', -.8, .8, -.8, .8, 75, rough=.05, at=(0, 1.38), z=.75)
     box(0, -2.05, 3.7, 1.0, 'darkstone', 1.6, 0, .1); box(0, -1.68, 3.95, .22, 'stone', 1.9, 0, .06); [skull('oldbone', x, -2.15, .3, .8) for x in (-1.2, 0, 1.2)]
-@ui(16, 32)
-def u_spine():        # stacks into a backbone
-    for y in (-.25, .25): ball(0, y, .19, 'oldbone', 0, (1.05, .95, .9)); rod((-.24, y + .06, .02), (.24, y + .06, .02), .055, 'oldbone'); ball(0, y - .02, .07, 'bone', .16)
-    rod((0, -.6), (0, .6), .1, 'black')
 @ui(108, 14)
 def u_shelf(): box(0, 0, 3.34, .4, 'stone', .8, 0, .05); [ball(x, 0, .07, 'bronze', .4) for x in (-1.45, 1.45)]
 @ui(132, 40)
@@ -667,8 +679,9 @@ for n, (w, m, e) in enumerate((('wood', 'iron', None), ('ashwood', 'blackiron', 
         UI[f'chest{n}{"o" if o else ""}'] = (96, 88 if not o else 100, (lambda w=w, m=m, e=e, o=o: chest(w, m, bool(o), 1.3, 0, .12 if not o else -.35, e)))
         UI[f'small{n}{"o" if o else ""}'] = (64, 58 if not o else 68, (lambda w=w, m=m, e=e, o=o: chest(w, m, bool(o), .86, 0, .08 if not o else -.23, e)))
 
-SMALL = {'mawsmall': .66, 'gargsmall': .7}
-UI['mawsmall'] = (96, 70, u_maw); UI['gargsmall'] = (158, 124, u_gargoyle)
+SMALL = {'gargsmall': .7}
+for k in ['maw', 'pelvis'] + [f'vert{i}' for i in range(6)]: w, h, f = UI[k]; UI[k + 'small'] = (2 * round(w * .33), 2 * round(h * .33), f); SMALL[k + 'small'] = .66
+UI['gargsmall'] = (158, 124, u_gargoyle)
 
 # ------------------------------------------------------------------ one big render per sheet, then cut up
 def scene_setup():

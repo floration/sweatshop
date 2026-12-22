@@ -392,7 +392,8 @@ function checkBrags() {
 // Two canvases: the scenery, which post processing works on, and over it the items and labels, which it leaves alone.
 const cv = $('field'), cx = cv.getContext('2d'), uv = $('ground'), ux = uv.getContext('2d');
 let W = 0, H = 0, dpr = 0, FW = 0, back = null, box = 'chest', CW = 60, CH = 45, flash = 0;
-const SPINE = 20;                                      // the backbone between the ground and the chests, plus some air
+let SPINE = 30, FOOT = 30;                             // width of the backbone on either side of the chests, height of the tailbones under them
+const big = name => pic(box === 'chest' ? name : name + 'small');
 const boxPic = (c, open) => pic(box + c.pal + (open ? 'o' : ''));
 let stack = [];                                        // chests you can see, bottom one first
 const bits = [], chain = { on: false, t: 0, n: 0 };
@@ -407,13 +408,14 @@ function resize() {
   W = w; H = h; dpr = d;
   cv.width = uv.width = Math.round(w * d); cv.height = uv.height = Math.round(h * d);
   box = w > 560 ? 'chest' : 'small'; CW = pic(box + 0).width; CH = pic(box + 0).height - 2;
-  FW = W - CW - SPINE - 6;
+  SPINE = FOOT = box === 'chest' ? 30 : 20;
+  FW = W - CW - SPINE * 2 - 2;
   $('yard').style.setProperty('--shaft', W - FW + 'px');
   cell = innerWidth >= 1700 && innerHeight >= 900 ? 40 : 32; document.documentElement.style.setProperty('--c', cell + 'px');
   drawBack();
   stack = [];
   fill();
-  if (!first) stack.forEach((c, i) => { c.y = H - (i + 1) * CH; });
+  if (!first) stack.forEach((c, i) => { c.y = H - FOOT - (i + 1) * CH; });
   relabel(); bagDirty = true;
 }
 function drawBack() {
@@ -430,9 +432,17 @@ function drawBack() {
     px[i] = dim[Math.max(0, Math.min(STEPS, Math.floor(k * STEPS + BAYER[(y & 3) * 4 + (x & 3)] / 16)))][at.get(px[i])];
   }
   g.putImageData(im, 0, 0);
-  const s = pic('spine');
-  for (let y = 0; y < H; y += s.height) g.drawImage(s, FW, y);
+  // Two spines, from neck to loin: the vertebrae grow on the way down and are spread to meet the skull above and the tailbones below.
+  const k = box === 'chest' ? 1 : 0.66, y0 = big('maw').height, room = H - big('pelvis').height - y0, n = Math.max(1, Math.round(room / (17.5 * k)));
+  const size = i => Math.min(5, Math.floor(i / n * 6)); let sum = 0, y = y0;
+  for (let i = 0; i < n; i++) sum += 15 + size(i);
+  for (let i = 0; i < n; i++) {
+    const v = big('vert' + size(i)), step = (15 + size(i)) * room / sum;
+    for (const x of [-1, 1]) g.drawImage(v, Math.round(MID() + x * (CW + SPINE) / 2 - v.width / 2), Math.round(y + step / 2 - v.height / 2));
+    y += step;
+  }
 }
+const MID = () => FW + SPINE + CW / 2;                 // the middle of the chest tower
 
 // the tower always reaches out of the top of the screen if there are enough chests
 function fill() {
@@ -620,7 +630,7 @@ function frame(dt) {
 
   // chests
   const over = mouse.x >= FW && !chain.on ? chestAt(mouse.y) : -1;
-  let floor = H;
+  let floor = H - FOOT;
   stack.forEach((c, i) => {
     const rest = floor - CH;
     if (c.y < rest) { c.vy += 5200 * dt; c.y += c.vy * dt; }
@@ -631,8 +641,9 @@ function frame(dt) {
     if (c.y > -CH) ux.drawImage(boxPic(c), FW + SPINE - (q >> 1), Math.round(c.y) + q, CW + q, CH - q);
     if (i === over && mouse.x < W) { ux.strokeStyle = '#c27638'; ux.lineWidth = 2; ux.strokeRect(FW + SPINE - 1, Math.round(c.y) + 1, CW + 2, CH - 2); }
   });
-  const maw = pic(box === 'chest' ? 'maw' : 'mawsmall');       // the thing that spits them out
-  ux.drawImage(maw,Math.round(FW + SPINE + CW / 2 - maw.width / 2), -Math.round(maw.height * 0.12));
+  const maw = big('maw'), tail = big('pelvis');                // the thing that spits them out, and its other end
+  ux.drawImage(maw, Math.round(MID() - maw.width / 2), 0);
+  ux.drawImage(tail, Math.round(MID() - tail.width / 2), H - tail.height);
 
   for (let i = bits.length - 1; i >= 0; i--) {
     const b = bits[i];

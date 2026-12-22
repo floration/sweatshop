@@ -122,7 +122,7 @@ ready.then(async ok => {
     S.last += 1e7; tick(); check('clock going backwards is harmless', S.wait === 539);
     S.last = Date.now();
     step(200);
-    check('tower settles, one chest wide', stack.every((c, i) => Math.abs(c.y - (H - (i + 1) * CH)) < 1) && stack.length === Math.ceil(H / CH) + 3);
+    check('tower settles, one chest wide', stack.every((c, i) => Math.abs(c.y - (H - FOOT - (i + 1) * CH)) < 1) && stack.length === Math.ceil(H / CH) + 3);
     $('popAll').click();
     let clean = true;
     for (let i = 0; i < 4000 && S.wait; i++) { frame(0.016); if (i % 50 === 0) clean = clean && labelsOk(); }

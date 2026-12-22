@@ -8,8 +8,8 @@ import numpy as np
 JOINT = (0, -.14, -.08)          # what the jaw turns around
 
 class Clay:
-    def __init__(s, h):
-        ax = [np.arange(a, b, h, np.float32) for a, b in ((-.86, .86), (-1.12, 1.1), (-1.3, 1.02))]
+    def __init__(s, h, room=((-.86, .86), (-1.12, 1.1), (-1.3, 1.02))):
+        ax = [np.arange(a, b, h, np.float32) for a, b in room]
         s.h, s.o = h, np.array([a[0] for a in ax]); s.X, s.Y, s.Z = np.meshgrid(*ax, indexing='ij', sparse=True); s.A = np.abs(s.X)
     def ell(s, c, r, both=True, roll=0):
         x, y, z = (s.A if both else s.X) - c[0], s.Y - c[1], s.Z - c[2]
@@ -109,8 +109,25 @@ def sculpt(bold):
     out['upper'] = teeth(top, -.545, .16 if not bold else .18, 1, 3); out['lower'] = teeth(low, -.685, .13 if not bold else .14, -1, 4)
     return out
 
-def parts(bold, folder):          # sculpting takes a few seconds, so it is kept until this file changes
-    me = os.path.join(folder, 'skull_%d_%s.npz' % (bold, hashlib.md5(open(__file__, 'rb').read()).hexdigest()[:8]))
+def vertebra():                   # seen from the front, one unit from this one to the next
+    c = Clay(.025, ((-.95, .95), (-.75, .75), (-.55, .6))); y = np.abs(c.Y)
+    d = -add(-(np.sqrt(c.X ** 2 + c.Z ** 2) - (.32 + .13 * (y / .38) ** 3)), -(y - .385), .05)                      # the drum, thin in the waist
+    d = add(d, c.limb((.25, .16, -.14), (.6, -.06, -.1), .13, .085), .1); d = add(d, c.ell((.63, -.1, -.1), (.1, .15, .1), roll=.5), .06)     # the wings, hanging a little
+    d = add(d, c.limb((.2, .05, -.25), (.26, .46, -.22), .08, .06), .05); d = add(d, c.limb((.2, 0, -.25), (.25, -.48, -.2), .08, .06), .05)      # what they hinge on
+    return nets(cut(d, c.ell((.14, .02, .4), (.05, .07, .13)), .03), c.o, c.h)
+def sacrum():                     # the fused end of a spine, wide at y = .5, its tip at y = -1
+    c = Clay(.02, ((-.9, .9), (-1.2, .75), (-.5, .5))); w = .15 + .47 * np.clip((c.Y + 1) / 1.5, 0, 1)
+    d = -add(-(c.A - w), -(np.abs(c.Y + .25) - .75), .12); d = -add(-d, -(np.abs(c.Z) - .22), .2)
+    d = add(d, c.ell((0, .5, .02), (.3, .12, .26), False), .08)
+    for y in (.22, -.08, -.36, -.6):
+        x = .55 * (.15 + .47 * (y + 1) / 1.5); d = cut(d, c.ell((x, y, .24), (.07, .06, .2)), .04)                    # nerve holes in pairs
+        d = d + .03 * np.exp(-((c.Y - y - .14) / .025) ** 2) * (c.A < x * 1.1) * (c.Z > 0)                             # and a seam above each
+    return nets(d, c.o, c.h)
+
+def kept(name, folder, make):     # sculpting takes a few seconds, so it is kept until this file changes
+    me = os.path.join(folder, '%s_%s.npz' % (name, hashlib.md5(open(__file__, 'rb').read()).hexdigest()[:8]))
     if not os.path.exists(me):
-        p = sculpt(bold); np.savez(me, **{k + str(i): v[i] for k, v in p.items() for i in (0, 1)})
-    f = np.load(me); return {k: (f[k + '0'], f[k + '1']) for k in ('head', 'jaw', 'upper', 'lower')}
+        p = make(); np.savez(me, **{k + str(i): v[i] for k, v in p.items() for i in (0, 1)})
+    f = np.load(me); return {k[:-1]: (f[k], f[k[:-1] + '1']) for k in f.files if k[-1] == '0'}
+def parts(bold, folder): return kept('skull_%d' % bold, folder, lambda: sculpt(bold))
+def bone(name, folder): return kept(name, folder, lambda: {'all': globals()[name]()})['all']
