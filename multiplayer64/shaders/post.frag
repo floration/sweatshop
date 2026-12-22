@@ -171,7 +171,8 @@ void main() {
         }
         float n = fract(sin(dot(vec2(p.b.z, bid.x + bid.y*res.x), vec2(12.9898, 78.233)))*43758.5453);
         mv = max(abs(mv) - round(n/1.4)*1e4, 0.0)*sign(mv);   // lossy: about a third of the blocks drop their vector
-        vec3 prev = texelFetch(hist, clamp(ivec2(floor(f - mv)), ivec2(0), R), 0).rgb;
+        vec2 rr = vec2(h(bid + vec2(0.0, 5000.0), p.b.z), h(bid + vec2(5000.0, 0.0), p.b.z)); ivec2 mi = ivec2(floor(mv + rr));   // whole pixels only, rounded up or down by chance: a block moving 0.3 px a frame steps every third frame or so. Plain rounding froze every slow move, worse the higher the frame rate
+        vec3 prev = texelFetch(hist, clamp(ivec2(f) - mi, ivec2(0), R), 0).rgb;
         float keep = (mosh > 0.98 || n < 0.7*mosh) ? 1.0 : 0.0;   // held: everything recycles
         o.rgb = mix(o.rgb, prev, keep);
     }

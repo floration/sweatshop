@@ -84,6 +84,9 @@ static int k_() { g_uiK = R.H >= 700 ? 2 : 1; g_uiScale = tmax(1, R.scale); retu
 static int g_test = MODE_COUNT - 1;
 static bool g_specFps = true; static float g_orbY = 0, g_orbP = -.3f;   // spectating: through their eyes (default), or a camera you swing round them
 static const float DEATHCAM = 2.6f;                                      // seconds of the moshed death cam before spectating kicks in
+// The datamosh only smears what the camera moves past, and the body has landed by the first keyframe reset (0.5 s). So the head keeps
+// lolling over for the rest of the death cam: x roll, y yaw, z pitch (radians), t seconds since it took over. Always turning about some axis
+static vec3 deathLoll(float t) { t = tmax(0.0f, t); float in = t * t / (t + .15f); return V(in * .55f + .10f * sinf(t * 2.9f), .42f * sinf(t * 2.3f), .20f * sinf(t * 3.7f)); }
 static int g_cls = 0;   // ctf: the class you picked in the menu
 static void newGame(bool host, int force = -1, bool ctf = false) { G.ctf = ctf; G.ctfCls = g_cls; if (ctf) { host = false; force = MODE_MURK; } G.forceMode = force; u32 s = (u32)GetTickCount() * 2654435761u ^ 0x5bd1e995u; if (!s) s = 1; g_rng ^= s; snprintf(G.myName, 16, "%s", cfg.name[0] ? cfg.name : "player"); G.nbots = ctf ? MAXP - 1 : (int)T(T_BOTS_PER_ROUND); G.skill = cfg.skill; G.startLocal(host, s); g_menu = false; g_black = 1; }
 
@@ -558,9 +561,11 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR, int) {
             if (cube) {
                 const Player& w = spectating && g_spec >= 0 ? G.pl[g_spec] : me; float zf = lerpf(1, T(T_P_ZOOM), spectating ? 0 : me.zoomF);
                 bool moon = md == MODE_MOON;
+                auto lollOri = [](Xf& o, float at) { vec3 a = deathLoll(at), u = o.y; o.x = rotAxis(o.x, u, a.y); o.z = rotAxis(o.z, u, a.y); vec3 r = o.x; o.y = rotAxis(o.y, r, a.z); o.z = rotAxis(o.z, r, a.z); vec3 f = -o.z; o.x = rotAxis(o.x, f, a.x); o.y = rotAxis(o.y, f, a.x); };
                 if (moon && dying) {   // the death cam: riding your own body as it tumbles off
                     vec3 cam = G.eye(me); for (size_t q = G.corpses.size(); q-- > 0;) if (G.corpses[q].who == G.me && G.corpses[q].rag.on) { const Rag& rg = G.corpses[q].rag; cam = rg.p[2] + norm(rg.p[2] - rg.p[1]) * .25f; break; }
-                    Xf o = me.ori; float t = clampf(me.deadT / .6f, 0, 1); vec3 f = -o.z; o.x = rotAxis(o.x, f, t * .9f); o.y = rotAxis(o.y, f, t * .9f); oriView(F.view[0], cam, o, tx, ty); haveV = true; }
+                    Xf o = me.ori; float t = clampf(me.deadT / .6f, 0, 1); vec3 f = -o.z; o.x = rotAxis(o.x, f, t * .9f); o.y = rotAxis(o.y, f, t * .9f); lollOri(o, me.deadT - .35f); oriView(F.view[0], cam, o, tx, ty); haveV = true; }
+                else if (dying) { Xf o = me.ori; lollOri(o, me.deadT); oriView(F.view[0], me.pos + o.z * (me.deadT * .8f), o, tx, ty); haveV = true; }   // potark: drifting back from where you came apart
                 else if (!spectating) { vec3 cam = moon ? G.eye(me) : me.pos; if (G.shake > 0) cam = cam + me.ori.x * (sinf(G.now * 71) * .03f * G.shake) + me.ori.y * (sinf(G.now * 83) * .03f * G.shake);
                     if (moon && me.grounded) { float hs = len(me.vel); g_bobA = damp(g_bobA, clampf(hs / 9, 0, 1) * .75f, 6, dt); if (hs > .3f) g_bobT += dt * 2 * PI * lerpf(.95f, 1.35f, clampf(hs / 12, 0, 1)); cam = cam + me.upV * (-fabsf(cosf(g_bobT)) * .035f * g_bobA + .03f * g_bobA); } else if (moon) g_bobA = damp(g_bobA, 0, 6, dt);
                     oriView(F.view[0], cam, me.ori, tx * zf, ty * zf); haveV = true; }
@@ -580,7 +585,8 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR, int) {
                     if (!follow) for (size_t q = G.gibs.size(); q-- > 0;) if (G.gibs[q].who == G.me && G.gibs[q].mesh == M_SKULL) { follow = &G.gibs[q].p; break; }
                     if (follow) { vec3 tgt = *follow + V(0, .45f, 0); float ft = clampf(me.deadT / .25f, 0, 1); cam = cam + delta(tgt, cam) * ft; } else cam.y = lerpf(cam.y, gy + .24f, t);
                     if (md == MODE_FIST) cam.y = tmax(cam.y, .3f);   /* the body sinks, the camera stays on the surface */
-                    roll = t * .9f; pit = lerpf(pit, .12f, t); cam = canon(cam);
+                    vec3 lo = deathLoll(me.deadT - .35f); cam.y += tmax(0.0f, me.deadT - .35f) * .18f;
+                    roll = t * .9f + lo.x; yaw = wrapAngle(yaw + lo.y); pit = lerpf(pit, .12f, t) + lo.z; cam = canon(cam);
                 } else if (!spectating) {
                     cam = G.eye(me); yaw = me.yaw; pit = me.pitch; static float skiRoll, skiDip; float hsp = sqrtf(me.vel.x * me.vel.x + me.vel.z * me.vel.z);
                     if (md == MODE_SKI) { skiRoll = damp(skiRoll, clampf(c.side * hsp * .004f, -.1f, .1f), 5, dt); roll += skiRoll; }
