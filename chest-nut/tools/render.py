@@ -588,55 +588,7 @@ UI = {}
 def ui(w, h):
     def wrap(f): UI[f.__name__[2:]] = (w, h, f); return f
     return wrap
-def frame_ring(size, t, prof, mat, rough=.03):       # a square ring whose height follows prof(0 outside .. 1 inside)
-    s = size / 2
-    def f(X, Y): e = (s - np.maximum(np.abs(X), np.abs(Y))) / t; return np.where((e > 0) & (e < 1), prof(np.clip(e, 0, 1), X, Y), -1)
-    return relief(f, mat, -s, s, -s, s, 64, rough=rough)
-@ui(556, 556)
-def u_frame():        # slice 22. Each side is one long carved beam, 512 px before it starts over, and no two sides are alike
-    S, T, M = 17.375, .6875, 16; c = S / 2 - T / 2; dist = lambda X, x: (X - x + M / 2) % M - M / 2      # everything wraps around after M
-    def seg(X, Y, x0, y0, x1, y1, w):     # a chisel line
-        px, py, dx, dy = dist(X, x0), Y - y0, x1 - x0, y1 - y0; t = np.clip((px * dx + py * dy) / (dx * dx + dy * dy + 1e-9), 0, 1); return np.exp(-(np.hypot(px - dx * t, py - dy * t) / w) ** 2)
-    for side in range(4):
-        r = random.Random(40 + side); runes, x = [], .3
-        while x < M - .35:
-            y0, y1, k = -.13, .15, r.random()
-            runes.append((x, y0, x, y1)); d = r.choice((-.13, .13))
-            for _ in range(r.choice((1, 1, 2, 2, 3))): a = r.choice((y1, .06, 0, -.05)); runes.append((x, a, x + d, a + r.choice((-.11, .1, -.09)))); d = d if r.random() < .7 else -d
-            if k < .2: runes.append((x + d * 1.6, y0, x + d * 1.6, y1))
-            x += r.uniform(.38, .46) if r.random() > .24 else r.uniform(1.6, 3.6)        # words, with room between them
-        chips = [(r.uniform(0, M), r.uniform(.29, .37), r.uniform(.07, .3), r.uniform(.06, .13)) for _ in range(11)]
-        splits = [(M / 2, .16)] + [(r.uniform(0, M), r.uniform(.05, .12)) for _ in range(4)]; bends = [[r.uniform(-.09, .09) for _ in range(5)] for _ in splits]
-        def z(X, Y):
-            e = .5 - Y / T; lip = .46 * np.clip(1 - ((e - .13) / .17) ** 2, 0, 1) ** .5; cove = .16 + .5 * np.clip(e - .3, 0, 1) ** 2; h = smax(lip, cove, k=.02)
-            for s in runes: h = h - .05 * seg(X, Y + .05, *s, .034)
-            for cx, cy, w, d in chips: h = h - .28 * np.exp(-(dist(X, cx) / w) ** 4 - ((Y - cy) / d) ** 2) * (1 + 2 * noise(X, Y, 2))
-            for (cx, d), b in zip(splits, bends): h = h - d * np.exp(-((dist(X, cx) - np.interp(Y, np.linspace(-.35, .35, 5), b)) / .028) ** 2)
-            return h + .10 * noise(X, Y + side, .5) + .05 * noise(X, Y + side * 3, 1)
-        def beam():
-            relief(z, 'beam', -S / 2, S / 2, -T / 2, T / 2, 72, cut=-9); rod((-S / 2, -T / 2 + .08, .36), (S / 2, -T / 2 + .08, .36), .08, 'bronze')
-        sub(Rot(90 * side, 'Z') @ At(0, c, 0), beam)
-    for sx in (-1, 1):
-        for sy in (-1, 1): box(sx * c, sy * c, .7, .7, 'beam', .8, .1, .1); ring(sx * c, sy * c, .27, .04, 'bronze', .45); skull('bone', sx * c, sy * c, .32, .42)
-@ui(48, 48)
-def u_rim():          # slice 8, around buttons
-    frame_ring(1.5, .24, lambda e, X, Y: .2 * np.sin(np.clip(e, 0, 1) * math.pi) ** .6, 'bronze', .05)
-    for sx in (-1, 1):
-        for sy in (-1, 1): ball(sx * .62, sy * .62, .125, 'iron', .12)
-@ui(48, 48)
-def u_rimhot():
-    frame_ring(1.5, .24, lambda e, X, Y: .2 * np.sin(np.clip(e, 0, 1) * math.pi) ** .6, 'flame', .02)
-    for sx in (-1, 1):
-        for sy in (-1, 1): ball(sx * .62, sy * .62, .125, 'flame2', .12)
-@ui(48, 48)
-def u_rimoff():
-    frame_ring(1.5, .24, lambda e, X, Y: .2 * np.sin(np.clip(e, 0, 1) * math.pi) ** .6, 'darkstone', .05)
-@ui(48, 48)
-def u_rope():         # slice 8, twisted bronze with claws at the corners
-    c = .75 - .125
-    for k in range(4):
-        for i in range(-3, 4): o = ball(0, 0, .1, 'bronze', .1, (1.2, .6, .8)); o.matrix_basis = Matrix.Rotation(k * math.pi / 2, 4, 'Z') @ Matrix.Translation((i * .2, c, .05)) @ Matrix.Rotation(math.radians(38), 4, 'Z')
-        o = slab([(c - .14, c + .12), (c + .12, c + .12), (c + .12, c - .14), (c - .02, c - .02)], 'iron', .2, .16, .03); spin(o, k * 90)
+# (the frames around panels, slots and buttons are trims() further down)
 @ui(84, 100)
 def u_skull(): skull('oldbone', 0, .04, 1.5)
 @ui(84, 100)
@@ -935,13 +887,37 @@ def hexc(h): return np.array([int(h[i:i + 2], 16) for i in (1, 3, 5)]) / 255
 def mix(a, b, t): return hexc(a) * (1 - t[..., None]) + hexc(b) * t[..., None]
 def cracks(n, seed, w=.012, f=2):
     a = fbm(n, 2.6, seed, f); return np.exp(-((a - .5) / w) ** 2) * (fbm(n, 2.5, seed + 9, 2) > .52)
+def trims():
+    # Frames, drawn as height maps so they run on smoothly: d = pixels from the outer edge, a = how far along the side, everything repeats after P.
+    # bands(d) gives the color; the light is the one of the tiles, so a lip is bright at the top and left and its far side dark.
+    def trim(name, N, T, height, bands, dither=.02, worn=.2):
+        K = 3; g = (np.arange(N * K) + .5) / K; X, Y = np.meshgrid(g, g); D = np.stack([X, Y, N - X, N - Y]); d = D.min(0); side = D.argmin(0); a = np.where(side % 2 == 0, Y, X) - T
+        P = N - 2 * T; F = fbm(P, 2.7, 71, 3) - .5; f = F[(d.astype(int) + side * 31) % P, np.floor(a).astype(int) % P]       # the same wear on every lap
+        L = lit(height(d, a, X, Y) * K + f * worn * K, bands(d, a, X, Y) * (1 + f[..., None] * .5), .5, 0)
+        L = L.reshape(N, K, N, K, 3).mean((1, 3)); e = np.minimum(np.arange(N), np.arange(N)[::-1]); save(name, quantize(L, dither), np.minimum(e[None], e[:, None]) < T)
+    def paint(*stops):                                                     # (up to this d, color) ...
+        def f(d, a, X, Y):
+            c = np.empty(d.shape + (3,)); c[:] = hexc(stops[-1][1])
+            for to, col in stops[::-1]: c[d < to] = hexc(col)
+            return c
+        return f
+    lip = lambda d, m, w, h: h * np.sqrt(np.clip(1 - ((d - m) / w) ** 2, 0, 1))
+    def panel(d, a, X, Y):                                                 # slice 22: a worn stone molding, two strands crossing in its hollow, a thin metal lip inside
+        w = 2.6 * np.sin(a * math.pi / 16); v = d - 9.5; strands = np.maximum(np.exp(-((v - w) / .8) ** 2), np.exp(-((v + w) / .8) ** 2)) + .8 * np.clip(1 - (np.abs((a + 8) % 16 - 8) + np.abs(v)) / 1.7, 0, 1)
+        return lip(d, 2.6, 2.6, 2.6) + 1.1 * strands * ((d > 5) & (d < 14)) + lip(d, 17, 2, 2.2) - 1.2 * (d > 19.4)
+    trim('frame', 556, 22, panel, paint((.8, '#161314'), (5.2, '#746a66'), (14.6, '#5a5250'), (15.2, '#1c181a'), (19, '#8c7a62'), (22, '#0c0a0b')), worn=.35)
+    # slice 8. Slots, bag, portrait and boards: a stone edge and a dark step down to what lies in it. Buttons: a plain rounded bronze edge.
+    trim('rope', 80, 8, lambda d, a, X, Y: lip(d, 2.8, 2.6, 2.2) - 1.5 * (d > 5.6), paint((.6, '#100d0e'), (5.4, '#6e6260'), (8, '#0c0a0b')))
+    edge_ = lambda d, a, X, Y: lip(d, 3.4, 2.6, 2.4)
+    for name, col in (('rim', '#94683c'), ('rimhot', '#e09a48'), ('rimoff', '#4a4243')): trim(name, 80, 8, edge_, paint((.9, '#0c0a0b'), (6, col), (8, '#0c0a0b')))
 def tiles():
-    n = 256; grit = fbm(n, 1.0, 3, 6) - .5; big = fbm(n, 2.6, 4, 1)
-    h = big * 14 + grit * 3.2 - cracks(n, 5) * 5; pits = np.maximum(fbm(n, 1.6, 8, 8) - .62, 0) * 22; h -= pits
-    save('t_slab', quantize(lit(h - grit * 1.5, mix('#2c2729', '#575052', fbm(n, 2, 6, 2)), .5, .10), .07))                     # dark wall stone
-    save('t_plate', quantize(lit(h * .4, mix('#3a2e2c', '#64524a', fbm(n, 2, 16, 2)), .42, .1), .05))            # buttons
-    save('t_plateoff', quantize(lit(h * .4, mix('#1e1a1c', '#3a3334', fbm(n, 2, 16, 2)), .42, .1), .05))
-    e = fbm(n, 2.4, 21, 2); save('t_ember', quantize(np.clip(mix('#8a3414', '#e8963c', np.clip((e - .2) * 1.7, 0, 1)) * (1 + grit[..., None] * .3), 0, 1), .08))
+    # Walls and plates stay calm: wide soft patches, fine grit, a rare crack. Post processing adds a fifth more contrast on top.
+    n = 512; grit = fbm(n, 1.0, 3, 12) - .5; big = fbm(n, 2.8, 4, 2); h = big * 16 + grit * .8 - cracks(n, 5, .006) * 1.6
+    save('t_slab', quantize(lit(h, mix('#2c292a', '#443f40', big * .5 + fbm(n, 2.4, 6, 2) * .5), .23, .02), .035))                     # dark wall stone
+    n = 256; grit = fbm(n, 1.0, 3, 8) - .5; h = fbm(n, 2.8, 4, 2) * 8 + grit * 1.1
+    save('t_plate', quantize(lit(h, mix('#382f2e', '#50443f', fbm(n, 2.4, 16, 2)), .3, .03), .03))            # buttons
+    save('t_plateoff', quantize(lit(h, mix('#1c191a', '#2a2526', fbm(n, 2.4, 16, 2)), .3, .03), .03))
+    save('t_ember', quantize(lit(h, mix('#5a2622', '#86382c', fbm(n, 2.6, 21, 2)), .2, .03), .05))
     # recessed cells, all shown at double size: t_cell40 in the dev panel, t_bag16 and t_bag20 in the bag.
     # The bag lies under the post processing, whose contrast eats dark stone, so its cells start out that much lighter.
     for name, c in (('t_cell40', 40), ('t_bag16', 16), ('t_bag20', 20)):
@@ -952,10 +928,10 @@ def tiles():
     # an old page: slice 32, burnt and torn around the edge
     n = 320; wrap = lambda a: np.pad(a, 32, 'wrap')       # the middle 256 repeat
     fib = wrap(fbm(256, 1.7, 60, 5)) - .5; wr = wrap(fbm(256, 2.9, 61, 2)); cr = wrap(cracks(256, 62, .008, 3))
-    Y, X = np.mgrid[:n, :n]; e = np.minimum(np.minimum(X, n - 1 - X), np.minimum(Y, n - 1 - Y)) + (wrap(fbm(256, 2.7, 63, 4)) - .5) * 30
-    col = mix('#bc9a6c', '#d8b888', np.clip(wr * 1.1, 0, 1)); col *= (1 - .14 * np.clip((wrap(fbm(256, 2.6, 64, 2)) - .55) * 5, 0, 1))[..., None]
-    col *= np.clip(.25 + e / 22, .12, 1)[..., None] ** np.array([.8, 1.1, 1.4]); h = wr * 16 + fib * 3 - cr * 3 - 6 * np.exp(-((e - 6) / 2.5) ** 2)
-    save('t_page', quantize(lit(h, col, .075, .015, .6), .035), e > 6)
+    Y, X = np.mgrid[:n, :n]; e = np.minimum(np.minimum(X, n - 1 - X), np.minimum(Y, n - 1 - Y)) + (wrap(fbm(256, 3.2, 63, 4)) - .5) * 20
+    col = mix('#a88c68', '#ba9c76', np.clip(wr * 1.1, 0, 1)); col *= (1 - .06 * np.clip((wrap(fbm(256, 2.6, 64, 2)) - .55) * 5, 0, 1))[..., None]
+    col *= np.clip(.25 + e / 26, .12, 1)[..., None] ** np.array([.8, 1.1, 1.4]); h = wr * 9 + fib * 2 - cr * 1.5 - 5 * np.exp(-((e - 6) / 2.5) ** 2)
+    save('t_page', quantize(lit(h, col, .06, .01, .6), .05), e > 6)
     print('TILES done')
 # The ground: old paving half lost in dirt, made flat as a height map and then looked at from 30 degrees up and 45 around,
 # so every slab shows its front edges. One lap of the map (n) is one tile, n wide and n / 2 high.
@@ -1012,12 +988,12 @@ if 'skulls' in WANT:              # just to look at while sculpting, big and at 
 if not WANT or 'items' in WANT: sheet(ITEMS, 'items', .035, lambda k: .5 if ITEMS[k][0] == 32 else 1)
 isbox = lambda k: k.startswith(('chest', 'small'))
 if not WANT or 'chests' in WANT: sheet({k: v for k, v in UI.items() if isbox(k)}, 'chests', .06, lambda k: 1)
-if not WANT or 'frame' in WANT: sheet({'frame': UI['frame']}, 'frame', .06, lambda k: 1)
+if not WANT or 'frame' in WANT or 'tiles' in WANT: trims()
 if not WANT or 'hero' in WANT: sheet({k: UI[k] for k in ('reaper', 'reaperbare', 'reaperhead')}, 'hero', .06, lambda k: 1)
 if 'tower' in WANT: sheet({k: v for k, v in UI.items() if k.startswith(('maw', 'pelvis', 'vert'))}, 'tower', .06, lambda k: SMALL.get(k, 1))      # just the chest tower's bones
 if 'pelvis' in WANT: sheet({k: UI[k] for k in ('pelvis', 'pelvissmall')}, 'pelvis', .06, lambda k: SMALL.get(k, 1))      # just its bottom end
 if 'garg' in WANT: sheet({k: v for k, v in UI.items() if k.startswith('garg')}, 'garg', .06, lambda k: SMALL.get(k, 1))      # just the gargoyle
-if not WANT or 'ui' in WANT: sheet({k: v for k, v in UI.items() if not isbox(k) and k not in ('frame', 'reaper', 'reaperbare', 'reaperhead')}, 'ui', .06, lambda k: SMALL.get(k, 1))
+if not WANT or 'ui' in WANT: sheet({k: v for k, v in UI.items() if not isbox(k) and k not in ('reaper', 'reaperbare', 'reaperhead')}, 'ui', .06, lambda k: SMALL.get(k, 1))
 if not WANT or 'props' in WANT: sheet(PROPS, 'props', .06, lambda k: 1)
 if not WANT or 'tiles' in WANT: tiles()
 if not WANT or 'tiles' in WANT or 'floor' in WANT: floor()

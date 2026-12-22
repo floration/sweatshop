@@ -56,7 +56,7 @@ h1 img { flex: none; }
 
 main { position: relative; flex: 1; min-height: 0; display: flex; }
 aside { position: relative; flex: none; display: flex; flex-direction: column; min-height: 0; border: 22px solid transparent; }
-aside::after { content: ''; position: absolute; inset: -22px; pointer-events: none; border: 22px solid #362a30; border-image: var(--frame) 22 repeat; background: var(--t_slab) padding-box; }
+aside::after { content: ''; position: absolute; inset: -22px; pointer-events: none; border: 22px solid #362a30; border-image: var(--frame) 22 repeat; background: var(--t_slab) padding-box; box-shadow: inset 0 0 48px -8px #000000; }
 #left { width: 370px; }
 #right { width: calc(var(--c) * 12 + 64px); }
 #shelf { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 4px 10px 0; overflow-y: auto; scrollbar-width: none; align-items: center; user-select: none; }
@@ -90,7 +90,7 @@ aside::after { content: ''; position: absolute; inset: -22px; pointer-events: no
 #coins { color: var(--gold); display: flex; align-items: center; gap: 4px; }
 #doll { position: relative; width: calc(var(--c) * 12); height: calc(var(--c) * 6.8); margin: 20px 0 20px; flex: none; touch-action: none; }
 .slot { position: absolute; display: grid; place-items: center; }
-.slot::before { content: ''; position: absolute; inset: 0; background: repeating-conic-gradient(var(--rb, transparent) 0 25%, transparent 0 50%) 0 0 / 2px 2px, var(--t_plateoff); }
+.slot::before { content: ''; position: absolute; inset: 0; background: radial-gradient(closest-corner, var(--rb, transparent), transparent), var(--t_plateoff); box-shadow: inset 0 0 14px #000000; }
 .slot::after { content: ''; position: absolute; inset: -6px; border: 8px solid; border-image: var(--rope) 8 repeat; pointer-events: none; }
 .slot.fits::after { border-image-source: var(--rimhot); }
 .slot span { font-size: calc(15px * var(--k)); line-height: 14px; color: #927870; text-align: center; text-shadow: 0 1px 0 #000000; }
@@ -100,7 +100,7 @@ aside::after { content: ''; position: absolute; inset: -22px; pointer-events: no
 #bag::after { content: ''; position: absolute; inset: 0; pointer-events: none; background: var(--t_bag16) 0 0 / calc(var(--c) * 8); image-rendering: pixelated; }
 @media (min-width: 1700px) and (min-height: 900px) { #bag::after { background-image: var(--t_bag20); } }
 #bag::before { content: ''; position: absolute; inset: -9px; border: 8px solid; border-image: var(--rope) 8 repeat; pointer-events: none; }
-#bag .it { position: absolute; pointer-events: none; background: repeating-conic-gradient(var(--rb) 0 25%, transparent 0 50%) 0 0 / 2px 2px; box-shadow: inset 0 0 0 1px var(--rb); }
+#bag .it { position: absolute; pointer-events: none; background: radial-gradient(farthest-corner, var(--rb), transparent 130%); box-shadow: inset 0 0 0 1px var(--rb); }
 #bag .it img { left: 50%; top: 50%; transform: translate(-50%, -50%); }
 #bag .it em { position: absolute; left: 2px; top: 1px; font-size: calc(16px * var(--k)); line-height: 12px; font-style: normal; text-shadow: 1px 0 #000000, -1px 0 #000000, 0 1px #000000, 0 -1px #000000, 1px 1px #000000; }
 #ghost { position: absolute; pointer-events: none; }
