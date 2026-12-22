@@ -384,7 +384,7 @@ def round_shield(name, face, rim='iron', r=.08):
     return deco
 def paint(mat, mask, lift=.03): skin(dome, mat, lambda X, Y: mask(X, Y) & (RAD(X, Y) < .84), lift, .01, b=SQ, res=100)
 @round_shield('blue_moon', 'night', 'steel')
-def _(): relief(moonz, 'pearl', z=.28, s=.55, at=(-.05, 0)); [sub(At(x, y, .33) @ Matrix.Scale(.1, 4), lambda: slab(star(4, 1, .3), 'staryellow', .2, 0, 0)) for x, y in ((.35, .4), (.5, .0), (.3, -.35), (.12, .1))]
+def _(): relief(moonz, 'pearl', z=.28, s=.55, at=(-.05, 0)); [sub(At(x, y, .41) @ Matrix.Scale(.1, 4), lambda: slab(star(4, 1, .3), 'staryellow', .2, 0, 0)) for x, y in ((.35, .4), (.5, .0), (.3, -.35), (.12, .1))]
 @round_shield('red_spiral', 'white cloth')
 def _(): paint('redcloth', lambda X, Y: np.sin(ANG(X, Y) * 3 + RAD(X, Y) * 7) > 0); boss('iron', .22); rivets(12, .86, .045, 'steel', .13)
 @round_shield('wagon_wheel', 'black', 'wood', .11)
@@ -399,8 +399,16 @@ def _():
 def _(): paint('leather', lambda X, Y: (X > .05 + .1 * np.sin(Y * 4)) & (Y > -.1)); paint('tan', lambda X, Y: (Y < -.15) & (X < .2)); [path([(-.08 + x, y, .36), (.12 + x, y + .04, .36)], .022, 'straw') for x, y in ((.06, .1), (.12, .25), (.13, .4), (.1, .55))]; [path([(x, -.05, .35), (x + .03, -.24, .34)], .022, 'straw') for x in (-.6, -.42, -.24, -.06, .1)]
 @round_shield('frozen', 'ice', 'steel', .06)
 def _(): around(6, lambda: (rod((0, .1, .34), (0, .76, .2), .05, 'white'), both(lambda s: rod((0, .42, .3), (s * .2, .64, .24), .04, 'white')))); cutgem('aqua', 0, 0, .24, .34); [sub(Rot(a, 'Z'), lambda: crystal('aqua', 0, .86, .08, .18, 0, .1)) for a in range(30, 390, 60)]
-@round_shield('flaming', 'blackiron', 'blackiron', .06)
-def _(): around(10, lambda: sub(At(.06, .55, .2), lambda: slab([(-.14, -.2), (.14, -.2), (.12, .05), (.2, .3), (.0, .18), (-.1, .06)], 'flame', .05, 0, .01))); around(10, lambda: slab([(-.08, .3), (.08, .3), (.1, .58), (-.02, .46)], 'flame2', .05, .3, .01), 18); boss('gold', .24)
+SPEC.update({'sun petal': ('#f4c034', '#b8681a', 0, .6, 4, .25, 0), 'sun petal back': ('#c87a1c', '#6e360c', 0, .7, 4, .25, 0), 'sun seed': ('#6a4426', '#24120a', 0, .6, 5, .3, 0)})
+def petals(n, r1, w, mat, lift, turn=0):                                    # a ring of whole petals that follows the curve of the shield
+    def z(X, Y):
+        r, d = RAD(X, Y), (ANG(X, Y) - turn + math.pi / n) % (2 * math.pi / n) - math.pi / n; t = np.clip((r - .12) / (r1 - .12), 0, 1); half = w * np.sin(math.pi * t ** .8) ** .75; off = np.abs(r * np.sin(d))
+        return np.where((off < half) & (r > .14) & (r < r1), dome(X, Y) + lift + .05 * (1 - (off / np.maximum(half, .01)) ** 2) - .035 * np.exp(-(off / .018) ** 2), -9)
+    relief(z, mat, res=130)
+@round_shield('sunflower', 'blackiron', 'blackiron', .06)
+def _():
+    petals(12, .8, .15, 'sun petal back', .05, math.pi / 12); petals(12, .72, .135, 'sun petal', .13); ball(0, 0, .3, 'sun seed', .46, (1, 1, .6))
+    for i in range(1, 46): r = .285 * math.sqrt(i / 46); a = i * 2.39996; ball(r * math.cos(a), r * math.sin(a), .032, 'sun petal back' if i > 32 else 'darkwood', .47 + .18 * math.sqrt(max(0, 1 - (r / .3) ** 2)))
 @round_shield('oak_leaves', 'green cloth', 'bronze')
 def _(): around(6, lambda: leaf(0, .2, .16, .58, 0, 'golden~11', .3)); ball(0, 0, .2, 'nut', .34, (1, 1, .8)); ring(0, 0, .22, .05, 'gold', .33)
 @round_shield('clock', 'white', 'gold', .1)

@@ -497,7 +497,7 @@ def _(): skin(dome, 'dark plate', b=SQ); ring(0, 0, .8, .08, 'blackiron', .08); 
 @wear('smallshield', 'skull')
 def _(): skin(dome, 'redleather', b=SQ); ring(0, 0, .85, .08, 'blackiron', .06); rivets(14, .85, .045, 'steel', .14); skull('bone', 0, .04, .72, .3)
 @wear('smallshield', 'bronze_sun')
-def _(): skin(dome, 'bronze plate', b=SQ); ring(0, 0, .86, .06, 'gold', .06); [sub(Rot(a, 'Z'), lambda a=a: ridge([(.26, .12, .03), (.74 if a % 45 else .6, .006, .0)], 'gold', .3)) for a in np.arange(0, 360, 22.5)]; ball(0, 0, .3, 'gold', .28, (1, 1, .6))
+def _(): skin(dome, 'bronze plate', b=SQ); ring(0, 0, .86, .06, 'gold', .06); [sub(Rot(a, 'Z'), lambda a=a: ridge([(.26, .12, .03), (.74 if a % 45 else .6, .006, .0)], 'gold', .4)) for a in np.arange(0, 360, 22.5)]; ball(0, 0, .3, 'gold', .28, (1, 1, .6))
 @wear('smallshield', 'turtle_shell')
 def _():
     shell = lambda X, Y: ell(X, Y, 0, 0, .8, .88, .5); skin(shell, 'greenleather', b=SQ); cells = [(0, 0)] + [(.52 * math.sin(a), .56 * math.cos(a)) for a in np.linspace(0, 6.283, 7)[:-1]]
