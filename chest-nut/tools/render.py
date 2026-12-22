@@ -11,6 +11,14 @@ ART, OBJ = os.path.join(ROOT, 'art'), os.path.join(ROOT, 'obj')
 sys.path.insert(0, os.path.join(ROOT, 'tools')); sys.dont_write_bytecode = True; import skull as skulls
 IN_CELL = False                      # true while drawing something at half size
 os.makedirs(ART, exist_ok=True); os.makedirs(OBJ, exist_ok=True)
+def go_easy():                       # somebody is using this computer: a quarter of the processor at most, and at the lowest priority
+    n = os.cpu_count() or 4; few = min(n, max(2, n // 4))
+    if os.name == 'nt':
+        import ctypes; from ctypes import wintypes; k = ctypes.WinDLL('kernel32', use_last_error=True); k.GetCurrentProcess.restype = wintypes.HANDLE
+        k.SetPriorityClass.argtypes = (wintypes.HANDLE, wintypes.DWORD); k.SetProcessAffinityMask.argtypes = (wintypes.HANDLE, ctypes.c_size_t)
+        ok = k.SetPriorityClass(k.GetCurrentProcess(), 0x40), n < 64 and k.SetProcessAffinityMask(k.GetCurrentProcess(), ((1 << few) - 1) << (n - few)); print('EASY', few, 'of', n, 'threads', ok)
+    return few
+THREADS = go_easy()
 WANT = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
 PX, SS = 32, 3                       # pixels per unit in the finished art, supersampling
 rng = random.Random(7)
@@ -823,7 +831,7 @@ UI['gargsmall'] = (158, 124, u_gargoyle)
 # ------------------------------------------------------------------ one big render per sheet, then cut up
 def scene_setup():
     bpy.ops.wm.read_factory_settings(use_empty=True)
-    s = bpy.context.scene; s.render.engine = 'CYCLES'; c = s.cycles
+    s = bpy.context.scene; s.render.engine = 'CYCLES'; c = s.cycles; s.render.threads_mode = 'FIXED'; s.render.threads = THREADS
     try:
         p = bpy.context.preferences.addons['cycles'].preferences; p.compute_device_type = 'OPTIX'; p.get_devices()
         for d in p.devices: d.use = d.type == 'OPTIX'

@@ -1,5 +1,10 @@
 # Folds src/ into one index.html, then checks it in a headless browser (own profile, no window).
 $ErrorActionPreference = 'Stop'
+# Somebody is using this computer: everything started from here stays on a quarter of the processor, and even there anything else goes first.
+$cores = [Environment]::ProcessorCount; $few = [Math]::Min($cores, [Math]::Max(2, [int][Math]::Floor($cores / 4)))
+$me = [Diagnostics.Process]::GetCurrentProcess(); $me.PriorityClass = 'Idle'
+if ($cores -lt 63) { $me.ProcessorAffinity = [IntPtr][long]((([long]1 -shl $few) - 1) -shl ($cores - $few)) }      # the last ones; browsers inherit both
+Write-Host "using $few of $cores threads, lowest priority, cores mask $($me.ProcessorAffinity)"
 $root = Split-Path $PSScriptRoot
 $obj = Join-Path $root 'obj'
 $shots = Join-Path $obj 'shots'
@@ -102,9 +107,8 @@ function Wait-Page($r) {
   Remove-Item -Recurse -Force $r.prof -ErrorAction SilentlyContinue
 }
 
-# The self test and the screenshots don't depend on each other, so keep a few browsers going at once:
-# a new one starts as soon as one is done, and half the processor stays free.
-$most = [Math]::Max(2, [Math]::Min(8, [int]([Environment]::ProcessorCount / 2)))
+# The self test and the screenshots don't depend on each other, so two or three browsers go at once, never more.
+$most = [Math]::Max(2, [Math]::Min(3, [int]($few / 2)))
 $old = Join-Path $shots '*.png'
 Remove-Item $old -ErrorAction SilentlyContinue
 $jobs = New-Object Collections.Queue
@@ -121,7 +125,7 @@ $clock = [Diagnostics.Stopwatch]::StartNew(); $all = $jobs.Count
 $going = @()
 while ($jobs.Count -or $going.Count) {
   while ($jobs.Count -and $going.Count -lt $most) { $j = $jobs.Dequeue(); $going += Start-Page $j[0] $j[1] $j[2] $j[3] }
-  $done = @($going | Where-Object { $age = ((Get-Date) - $_.began).TotalSeconds; $_.proc.HasExited -or $age -gt 25 -or ($age -gt 3 -and (Test-Written $_)) })     # they take 2 to 4
+  $done = @($going | Where-Object { $age = ((Get-Date) - $_.began).TotalSeconds; $_.proc.HasExited -or $age -gt 90 -or ($age -gt 3 -and (Test-Written $_)) })     # they take 2 to 4
   foreach ($r in $done) { Wait-Page $r }
   $going = @($going | Where-Object { $done -notcontains $_ })
   if (-not $done.Count) { Start-Sleep -Milliseconds 50 }
