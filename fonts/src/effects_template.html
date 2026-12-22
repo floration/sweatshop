@@ -92,7 +92,7 @@ async function field(font, cut, text, letters) {
     return {t, w: w/cap, L, box: [-pad/cap, -(H-base)/cap, W/cap, H/cap]};
   })();
   cache.set(key, job);
-  if (cache.size > 160) { const k = cache.keys().next().value, old = cache.get(k); cache.delete(k); old.then(o => gl.deleteTexture(o.t), () => {}); }
+  if (cache.size > FX.length * 2) { const k = cache.keys().next().value, old = cache.get(k); cache.delete(k); old.then(o => gl.deleteTexture(o.t), () => {}); }
   return job;
 }
 // draws one effect into the shared WebGL canvas

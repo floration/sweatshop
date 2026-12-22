@@ -34,7 +34,7 @@ struct Field {
 static thread_local const Field* g_field;
 
 namespace fx {
-struct vec2 { float x, y; vec2(float a, float b) : x(a), y(b) {} };
+struct vec2 { float x, y; vec2() : x(0), y(0) {} vec2(float a, float b) : x(a), y(b) {} };
 struct vec3 { float x, y, z; explicit vec3(float a) : x(a), y(a), z(a) {} vec3(float a, float b, float c) : x(a), y(b), z(c) {} };
 struct vec4 { float x, y, z, w; explicit vec4(float a) : x(a), y(a), z(a), w(a) {} vec4(float a, float b, float c, float d) : x(a), y(b), z(c), w(d) {} vec4(vec3 v, float d) : x(v.x), y(v.y), z(v.z), w(d) {} };
 #define OP(o) \
@@ -83,6 +83,9 @@ static inline vec4 letter(int i) { const Field::Letter& l = g_field->let[i]; ret
 static inline float ltr(int i, vec2 p) { vec4 l = letter(i); return p.x < l.x - 0.28f || p.x > l.y + 0.28f ? -0.28f : sd(p + vec2(l.z, 0)); }
 #include "fx.glsl"
 #include "fx2.glsl"
+static inline float log(float a) { return std::log(a); }
+#include "fx3.glsl"
+#include "fx4.glsl"
 typedef vec4 (*Fn)(vec2, float);
 }
 #define E(n) { #n, fx::fx_##n }
@@ -95,6 +98,16 @@ static const struct { const char* id; fx::Fn fn; } FNS[] = {
     E(blast), E(shatter), E(letterbombs), E(fireworks), E(confetti), E(vaporize), E(blackhole), E(shockwave), E(splat), E(supernova), E(crumble), E(balloon),
     E(sunset), E(colorcycle), E(tiedye), E(camo), E(heatmap), E(oilslick), E(disco), E(rgbedge), E(police), E(cottoncandy), E(watercolor), E(paintbox),
     E(bluefire), E(witchfire), E(shadowflame), E(dragonfire), E(inferno), E(burnaway), E(embers), E(fireballs), E(candles), E(sparkler), E(hotiron), E(ringfire),
+    E(rain), E(fog), E(autumn), E(blossom), E(grass), E(vines), E(daybreak), E(ripples), E(tornado), E(deepsea),
+    E(chocolate), E(donut), E(pizza), E(watermelon), E(icecream), E(cheese), E(honey), E(gummy), E(soda), E(gingerbread),
+    E(polkadots), E(plaid), E(zebra), E(leopard), E(checkers), E(parquet), E(opart), E(argyle), E(maze), E(circuit),
+    E(knitted), E(crossstitch), E(papercut), E(crayon), E(graffiti), E(inkstamp), E(sketch), E(quilt), E(mosaic), E(felt),
+    E(ruby), E(emerald), E(amethyst), E(opal), E(pearl), E(obsidian), E(copper), E(carbon), E(mercury), E(rosegold),
+    E(handheld), E(dither), E(terminal), E(scope), E(radar), E(deadchannel), E(wireframe), E(loading), E(nightvision), E(cmyk),
+    E(portal), E(magiccircle), E(warpspeed), E(fairydust), E(forcefield), E(plasma), E(eclipse), E(constellation), E(comet), E(poison),
+    E(spinner), E(domino), E(stretch), E(zoomwave), E(peek), E(shuffle), E(dance), E(magnet), E(slots), E(leapfrog),
+    E(curtain), E(iris), E(blinds), E(inkdrop), E(outline), E(focus), E(doors), E(spraypaint), E(filling), E(zipper),
+    E(hearts), E(spotlight), E(lavalamp), E(mirror), E(bats), E(cobweb), E(rave), E(jackpot), E(equalizer), E(fairylights),
 };
 #undef E
 
@@ -255,7 +268,7 @@ template <class F> static void parallel(int n, F f) {
 
 int main() {
     auto t0 = std::chrono::steady_clock::now(); namespace fs = std::filesystem;
-    std::string src = slurp("src/fx.glsl") + slurp("src/fx2.glsl"), common = src.substr(0, src.find("//@ ")); std::vector<Fx> E;
+    std::string src = slurp("src/fx.glsl") + slurp("src/fx2.glsl") + slurp("src/fx3.glsl") + slurp("src/fx4.glsl"), common = src.substr(0, src.find("//@ ")); std::vector<Fx> E;
     for (size_t p = src.find("//@ "); p != std::string::npos;) {
         size_t nl = src.find('\n', p), q = src.find("//@ ", nl); auto h = split(src.substr(p + 4, nl - p - 4), '|');
         Fx e; if (h.size() == 6 && h[5] == "L") { e.letters = true; h.pop_back(); }
@@ -273,13 +286,15 @@ int main() {
     parallel((int)E.size(), [&](int i) { E[i].field = makeField(file.at(E[i].font), E[i].text, E[i].letters); });
 
     std::error_code ec; fs::create_directories("effects/shaders"); fs::create_directories("obj");
+    std::vector<fs::path> old; for (auto& f : fs::directory_iterator("effects")) if (f.path().extension() == ".gif") old.push_back(f.path());      // previews from an earlier run
+    for (auto& f : old) fs::remove(f, ec);
     std::vector<std::string> groups; for (auto& e : E) if (std::find(groups.begin(), groups.end(), e.group) == groups.end()) groups.push_back(e.group);
     for (size_t g = 0; g < groups.size(); g++) {
         std::vector<int> ids; for (size_t i = 0; i < E.size(); i++) if (E[i].group == groups[g]) ids.push_back((int)i);
-        int rows = ((int)ids.size() + COLS - 1) / COLS; std::vector<Img> fr(FRAMES, Img(COLS * TW, rows * TH));
-        parallel(FRAMES * (int)ids.size(), [&](int j) { int f = j / (int)ids.size(), k = j % (int)ids.size(); tile(fr[f], k % COLS * TW, k / COLS * TH, E[ids[k]], f); });
+        const int cols = ids.size() % COLS ? 2 : COLS, rows = ((int)ids.size() + cols - 1) / cols; std::vector<Img> fr(FRAMES, Img(cols * TW, rows * TH));
+        parallel(FRAMES * (int)ids.size(), [&](int j) { int f = j / (int)ids.size(), k = j % (int)ids.size(); tile(fr[f], k % cols * TW, k / cols * TH, E[ids[k]], f); });
         std::string nm; for (char c : groups[g]) nm += c == ' ' ? '-' : (char)tolower((unsigned char)c);
-        std::string base = std::to_string(g + 1) + "-" + nm; writeGIF("effects/" + base + ".gif", fr, 10); writeBMP("obj/fx-" + base + ".bmp", fr[13]);
+        std::string base = (g < 9 ? "0" : "") + std::to_string(g + 1) + "-" + nm; writeGIF("effects/" + base + ".gif", fr, 10); writeBMP("obj/fx-" + base + ".bmp", fr[13]);
     }
 
     const std::string head = "#version 300 es\nprecision highp float;\nprecision highp int;\n"

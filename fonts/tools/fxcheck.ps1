@@ -2,12 +2,17 @@
 $ErrorActionPreference = 'Stop'
 $here = (Get-Location).Path
 Add-Type -AssemblyName System.Drawing
-$parts = @(Get-ChildItem 'obj\fx-*.bmp' | Sort-Object Name | ForEach-Object { [System.Drawing.Image]::FromFile($_.FullName) })
-$h = ($parts | Measure-Object Height -Sum).Sum
-$bmp = New-Object System.Drawing.Bitmap($parts[0].Width, [int]$h)
-$g = [System.Drawing.Graphics]::FromImage($bmp); $y = 0
-foreach ($p in $parts) { $g.DrawImage($p, 0, $y, $p.Width, $p.Height); $y += $p.Height; $p.Dispose() }
-$bmp.Save((Join-Path $here 'effects\00-all.png'), [System.Drawing.Imaging.ImageFormat]::Png)
+$parts = @(Get-ChildItem 'obj\fx-*.bmp' | Where-Object { $_.Name -match '^fx-\d\d-' } | Sort-Object Name | ForEach-Object { [System.Drawing.Image]::FromFile($_.FullName) })
+# the first 8 groups are 3 tiles wide and go under each other, the others are 2 wide and go in pairs
+function Join-Parts($list, [int]$across, [string]$file) {
+    $w = $list[0].Width; $h = $list[0].Height
+    $bmp = New-Object System.Drawing.Bitmap(($w * $across), [int]($h * [Math]::Ceiling($list.Count / $across)))
+    $g = [System.Drawing.Graphics]::FromImage($bmp); $i = 0
+    foreach ($p in $list) { $g.DrawImage($p, ($i % $across) * $w, [int][Math]::Floor($i / $across) * $h, $w, $h); $i++; $p.Dispose() }
+    $bmp.Save((Join-Path $here $file), [System.Drawing.Imaging.ImageFormat]::Png)
+}
+Join-Parts @($parts[0..7]) 1 'effects\00-all.png'
+Join-Parts @($parts[8..($parts.Count - 1)]) 2 'effects\00-all-2.png'
 
 # read the GIFs back with the Windows decoder: all frames have to be there, and two of them go into obj side by side for a look
 $gifs = @(Get-ChildItem 'effects\*.gif' | Sort-Object Name | ForEach-Object { [System.Drawing.Image]::FromFile($_.FullName) })

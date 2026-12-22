@@ -33,7 +33,7 @@ exit /b 1
 :done
 copy /y fontsmith.exe fontsmith_prebuilt.exe >nul || (echo BUILD FAILED: could not copy fontsmith_prebuilt.exe & exit /b 1)
 copy /y fontfx.exe fontfx_prebuilt.exe >nul || (echo BUILD FAILED: could not copy fontfx_prebuilt.exe & exit /b 1)
-powershell -NoProfile -Command "$m=Get-Item manifest.tsv -ErrorAction SilentlyContinue; $s=Get-Item src\main.cpp,src\styles.h,src\skeletons.h,src\alternates.h,src\glyphs.h,src\bitmaps.h,src\geom.h,src\ttf.h,tools\specimen.ps1 | Sort-Object LastWriteTime | Select-Object -Last 1; if ($m -and $m.LastWriteTime -gt $s.LastWriteTime) { exit 0 }; exit 1"
+powershell -NoProfile -Command "$m=Get-Item manifest.tsv -ErrorAction SilentlyContinue; $s=Get-Item src\main.cpp,src\styles.h,src\styles2.h,src\skeletons.h,src\alternates.h,src\alternates2.h,src\glyphs.h,src\bitmaps.h,src\geom.h,src\ttf.h,tools\specimen.ps1 | Sort-Object LastWriteTime | Select-Object -Last 1; if ($m -and $m.LastWriteTime -gt $s.LastWriteTime) { exit 0 }; exit 1"
 if not errorlevel 1 (echo Fonts are up to date & goto effects)
 echo Generating fonts
 "%~dp0fontsmith.exe" || (echo BUILD FAILED: font generation & exit /b 1)

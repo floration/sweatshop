@@ -140,6 +140,34 @@ vec4 shards(vec2 p, vec2 c, float k, float s, float fall) {
     }
     return r;
 }
+// position in the 2.4 second loop, 0 to 1
+float lp(float t) { return fract(t / 2.4); }
+// letter with an outline w wide
+vec4 plain(float d, vec3 c, vec3 edge, float w) { return over(lay(c, ink(d)), lay(edge, ink(d + w))); }
+// distance inside a card that reaches m past the text
+float card(vec2 p, float m) { return min(min(p.x + m, uW + m - p.x), min(p.y + m, 1.0 + m - p.y)); }
+// soft window that fades to nothing m past the text
+float zone(vec2 p, float m) { return smoothstep(-m, 0.0, p.x) * smoothstep(uW + m, uW, p.x) * smoothstep(-m, 0.0, p.y) * smoothstep(1.0 + m, 1.0, p.y); }
+float gloss(vec2 p, float w) { return smoothstep(0.55, 0.85, spec(nrm(p, w), vec3(-0.5, 0.85, 0.65), 9.0)); }
+float seg(vec2 p, vec2 a, vec2 b) { vec2 q = p - a; vec2 e = b - a; return length(q - e * clamp(dot(q, e) / (dot(e, e) + 0.00001), 0.0, 1.0)); }
+// one thing per grid cell, drifting by v, z cells per cap height: offset from the cell middle and a random number
+vec3 flake(vec2 p, float z, vec2 v, float s) {
+    vec2 q = p * z - v;
+    q.y += 7.0 * h21(vec2(floor(q.x), s));
+    vec2 b = floor(q);
+    return vec3(q.x - b.x - 0.5, q.y - b.y - 0.5, h21(b + vec2(s * 31.0, s)));
+}
+// hexagons: distance to the cell edge, random number, distance to the middle
+vec3 hexa(vec2 p) {
+    vec2 a = vec2(fract(p.x) - 0.5, (fract(p.y / 1.7320508) - 0.5) * 1.7320508);
+    vec2 b = vec2(fract(p.x + 0.5) - 0.5, (fract(p.y / 1.7320508 + 0.5) - 0.5) * 1.7320508);
+    vec2 g = dot(a, a) < dot(b, b) ? a : b;
+    return vec3(0.5 - max(abs(g.x), abs(g.x) * 0.5 + abs(g.y) * 0.8660254), h21(floor((p - g) * 2.0 + vec2(0.5, 0.5))), length(g));
+}
+// four-pointed twinkle
+float twk(vec2 o, float r) { return smoothstep(r, 0.0, length(o)) * min(r * r * 0.05 / (abs(o.x * o.y) + r * r * 0.012), 2.0); }
+// heart about 1 high, positive inside
+float heart(vec2 q) { float x = abs(q.x), y = q.y * 1.05 + 0.10 - 0.62 * sqrt(x) * 0.75; return 0.42 - length(vec2(x, y)); }
 // flames licking up from the letters: heat, noise, distance
 vec3 flame(vec2 p, float t) {
     float n = fbm(vec2(p.x * 3.0, p.y * 2.2 - t * 1.9)), m = vn(vec2(p.x * 7.0, p.y * 3.0 - t * 3.6)), h = 0.0;

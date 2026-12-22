@@ -19,8 +19,10 @@
 #include <filesystem>
 #include <chrono>
 #include "styles.h"
+#include "styles2.h"
 #include "skeletons.h"
 #include "alternates.h"
+#include "alternates2.h"
 #include "glyphs.h"
 #include "bitmaps.h"
 #include "geom.h"
@@ -154,10 +156,17 @@ static float widthFactor(const Ctx& c, int cp) {
 }
 
 static const char* altLookup(const Style& s, int cp) {
-    const AltSet* a = s.alt == AB_BLACK ? &ALT_BLACK : s.alt == AB_RUNE ? &ALT_RUNE : s.alt == AB_TECH ? &ALT_TECH : s.alt == AB_SHIP ? &ALT_SHIP : nullptr;
+    const AltSet* a = s.alt == AB_BLACK ? &ALT_BLACK : s.alt == AB_RUNE ? &ALT_RUNE : s.alt == AB_TECH ? &ALT_TECH : s.alt == AB_SHIP ? &ALT_SHIP :
+        s.alt == AB_SCRIPT ? &ALT_SCRIPT : s.alt == AB_DECO ? &ALT_DECO : s.alt == AB_UNI ? &ALT_UNI : s.alt == AB_FLOW ? &ALT_FLOW : nullptr;
     if (!a) return nullptr;
     auto it = a->find(cp);
     return it == a->end() ? nullptr : it->second;
+}
+// Script lowercase: these letters touch their neighbours, so their spacing comes from the strokes and they are not kerned.
+static bool joined(const Style& s, int cp) {
+    if (s.alt != AB_SCRIPT) return false;
+    const GDef* d = findDef(cp);
+    return altLookup(s, d && d->kind == K_ACC ? d->base : cp) != nullptr;
 }
 static float pw(float y, const float* G, const float* T) {
     int k = y <= G[1] ? 0 : (y <= G[2] ? 1 : 2);
@@ -365,6 +374,13 @@ static Made vectorGlyph(const Ctx& c, int cp) {
     float zt = cls == 'U' ? 700.f : s.xh;
     const float guides[4] = { -200, 0, zt, 750 };
     int NP = (int)P.size();
+    const bool join = joined(s, cp); float joinAdv = 0;
+    if (join) {
+        for (const Path& p : P) if (!p.dot && !p.free) for (V2 q : p.p) joinAdv = std::max(joinAdv, q.x);
+        if (c.track > 0) for (Path& p : P) if (!p.dot && !p.free && std::fabs(p.p.back().x - joinAdv) < 0.5f) {      // the loose cut stretches the joins
+            p.p.push_back({ joinAdv + c.track * 0.6f, p.p.back().y + 4 }); p.rad.push_back(p.rad.back()); p.arc.push_back(0); joinAdv += c.track * 0.6f; break;
+        }
+    }
 
     // A stroke end is free when it does not land on another stroke.
     auto ends = [&](int k, bool start) -> bool {
@@ -417,6 +433,29 @@ static Made vectorGlyph(const Ctx& c, int cp) {
             else { El e; e.a = e.b = q; e.ra = e.rb = rd; e.plain = true; E.push_back(e); }
             continue;
         }
+        if (s.fx & BB) {                                          // evenly spaced beads instead of a stroke
+            float len = 0, rb = std::max(9.f, std::min(rv, rh)), at = 0; for (int i = 0; i + 1 < n; i++) len += vlen(p.p[i + 1] - p.p[i]);
+            int k = std::max(1, (int)std::lround(len / (2.12f * rb))), j = 0;
+            for (int m = 0; m <= k - (p.closed ? 1 : 0); m++) {
+                float t = len * m / k; while (j + 2 < n && at + vlen(p.p[j + 1] - p.p[j]) < t) { at += vlen(p.p[j + 1] - p.p[j]); j++; }
+                V2 dv = p.p[j + 1] - p.p[j]; float sl = vlen(dv); V2 q = p.p[j] + dv * (sl > 0 ? std::min(1.f, (t - at) / sl) : 0);
+                bool hit = false; for (const El& o : E) if (o.plain && vlen(o.a - q) < 1.25f * rb) hit = true;       // no double beads where strokes meet
+                if (hit) continue;
+                El e; e.plain = true; e.a = e.b = q; e.ra = e.rb = rb * 0.95f; E.push_back(e);
+            }
+            continue;
+        }
+        if (s.fx & TH) {                                          // thorns on alternating sides
+            float run = 60, side = (cp & 1) ? 1.f : -1.f;
+            for (int i = 0; i + 1 < n; i++) {
+                V2 dv = p.p[i + 1] - p.p[i]; float sl = vlen(dv); V2 d = unit(dv), nn{ -d.y, d.x };
+                for (; run < sl; run += 125 + r * 0.8f, side = -side) {
+                    V2 q = p.p[i] + d * run; float w = std::sqrt(nn.x * nn.x * rh * rh + nn.y * nn.y * rv * rv), b = 12 + r * 0.3f;
+                    poly({ q - d * b + nn * (side * w * 0.6f), q + d * b + nn * (side * w * 0.6f), q + d * (b * 1.5f) + nn * (side * (w + 20 + r * 0.45f)) });
+                }
+                run -= sl;
+            }
+        }
         size_t first = E.size();
         for (int i = 0; i + 1 < n; i++) {
             El e; e.a = p.p[i]; e.b = p.p[i + 1]; e.ra = r * p.rad[i]; e.rb = r * p.rad[i + 1]; e.arc = p.arc[i] && p.arc[i + 1];
@@ -458,6 +497,10 @@ static Made vectorGlyph(const Ctx& c, int cp) {
             V2 q = st ? p.p.front() : p.p.back(), d{ 0, 1 };
             for (int m = 1; m < n; m++) { V2 o = st ? p.p[m] : p.p[n - 1 - m]; d = unit(q - o); if (vlen(q - o) > 12) break; }
             float re = r * (st ? p.rad.front() : p.rad.back());
+            if ((s.fx & BT) && !p.free) {
+                float R = 14 + rh * 1.35f, up = q.y > zt - rv - 5 ? zt - R - q.y : q.y < rv + 5 && q.y > -5 ? R - q.y : 0;
+                El e; e.plain = true; e.a = e.b = { q.x, q.y + (up != 0 && std::fabs(d.y) > 0.45f ? up : 0) }; e.ra = e.rb = R; E.push_back(e);
+            }
             if (s.fx & SP) { El e; e.a = q; e.b = q + d * (34 + re * 1.7f); e.ra = re; e.rb = re * 0.05f; E.push_back(e); continue; }
             float guide = 1e9f, sg = d.y > 0 ? 1.f : -1.f;
             if (!p.free && std::fabs(d.y) > 0.45f) for (float gy : guides) if ((gy > 0) == (sg > 0) && std::fabs(q.y - (gy - sg * rv)) < 5) guide = gy;
@@ -521,8 +564,16 @@ static Made vectorGlyph(const Ctx& c, int cp) {
         auto add = [&](V2 q, float m) { bx0 = std::min(bx0, q.x - m); bx1 = std::max(bx1, q.x + m); by0 = std::min(by0, std::max(q.y - m, e.yLo)); by1 = std::max(by1, std::min(q.y + m, e.yHi)); };
         if (e.t == 2) for (V2 q : e.poly) add(q, 0); else { add(e.a, k); add(e.b, k); }
     }
-    float off = (s.fx & EX) ? 34 + r * 0.62f : (s.fx & SH) ? 24 + r * 0.3f : 0;
-    float mg = 24 + ((s.fx & RO) ? s.rough : 0) + ((s.fx & GL) ? 44 : 0);
+    float off = (s.fx & EX) ? 34 + r * 0.62f : (s.fx & SH) ? 24 + r * 0.3f : (s.fx & SO) ? 22 + r * 0.5f : 0;
+    float mg = 24 + ((s.fx & RO) ? s.rough : 0) + ((s.fx & (GL | SPL)) ? 44 : 0) + ((s.fx & ZZ) ? 12 : 0);
+    float tx = (bx0 + bx1) / 2, ty = 350, tw = 0, th = 0;            // tile half size
+    if (s.tile) {
+        tw = std::max(110.f, (bx1 - bx0) / 2 + 58); th = 440;
+        float hi = ty + th, lo = ty - th; if (by1 > hi - 30) hi = by1 + 45; if (by0 < lo + 30) lo = by0 - 45;      // room for accents and tails
+        ty = (hi + lo) / 2; th = (hi - lo) / 2;
+        if (s.tile == 3) { th += 80; tw = std::max(430.f, tw + 70); }
+        bx0 = tx - tw; bx1 = tx + tw; by0 = std::min(by0, ty - th); by1 = std::max(by1, ty + th);
+    }
     g.x0 = std::floor((bx0 - mg) / g.h) * g.h; g.y0 = std::floor((by0 - mg - off) / g.h) * g.h;
     g.NX = (int)std::ceil((bx1 + mg + off - g.x0) / g.h) + 1; g.NY = (int)std::ceil((by1 + mg - g.y0) / g.h) + 1;
     g.F.assign((size_t)g.NX * g.NY, -1e4f);
@@ -549,12 +600,63 @@ static Made vectorGlyph(const Ctx& c, int cp) {
             float& f = g.at(i, j); f = std::min(f, m);
         }
     }
+    auto each = [&](auto fn) { for (int j = 0; j < NY; j++) for (int i = 0; i < NX; i++) { float& f = g.at(i, j); if (f > -40) f = fn(f, g.x0 + i * h, g.y0 + j * h); } };
+    auto wave = [](float x, float per) { return std::fabs(x - per * std::round(x / per)); };                       // distance to the nearest multiple of per
+    if (s.fx & ZZ) each([&](float f, float X, float Y) { return f + (wave(X + Y, 46) + wave(X - Y, 46) - 23) * 0.55f; });
+    if (s.fx & SPL) {
+        std::vector<float> o = F; int sh = (int)std::lround((14 + r * 0.24f) / h); float mid = zt * 0.5f;
+        for (int j = 0; j < NY; j++) for (int i = 0; i < NX; i++) {
+            float X = g.x0 + i * h, Y = g.y0 + j * h, cut = Y - mid - (X - cx) * 0.22f; int a = i - (cut > 0 ? sh : -sh);
+            g.at(i, j) = std::min(a >= 0 && a < NX ? o[(size_t)j * NX + a] : -1e4f, std::fabs(cut) - 6 - r * 0.06f);
+        }
+    }
+    if (s.fx & CR) each([&](float f, float X, float Y) {
+        float x = X / 118, y = Y / 118, a = 9, b = 9; int ix = (int)std::floor(x), iy = (int)std::floor(y);
+        for (int v = -1; v <= 1; v++) for (int u = -1; u <= 1; u++) { float dx = ix + u + h01(ix + u, iy + v, gs) - x, dy = iy + v + h01(ix + u, iy + v, gs + 5) - y, q = std::sqrt(dx * dx + dy * dy); if (q < a) { b = a; a = q; } else if (q < b) b = q; }
+        return std::min(f, (b - a) * 60 - 3.5f - 5 * vnoise(X / 60, Y / 60, gs + 9)); });
     std::vector<float> solid;
-    if (s.fx & (EX | SH)) solid = F;
+    if (s.fx & (EX | SH | SO)) solid = F;
     float rin = std::min(r, rv + (r - rv) * 0.5f);
     if (s.fx & IN) { float w = std::max(7.f, rin * 0.2f); for (float& f : F) f = std::min(f, (rin - w) - f + 0 * w); }
     if (s.fx & VA) { float t1 = std::max(6.f, rin * 0.2f), t2 = t1 + std::max(7.f, rin * 0.2f); for (float& f : F) f = std::max(std::min(f, t1 - f), f - t2); }
     if (s.fx & OU) { float t = std::max(7.f, 11 + r * 0.27f + (c.v == 1 ? 5.f : 0.f)); for (float& f : F) f = std::min(f, t - f); }
+    if (s.fx & LL) { float per = std::max(17.f, rin / 2.1f); each([&](float f, float, float) { return std::min(f, per * 0.29f - std::fabs(f - per * std::floor(f / per) - per * 0.29f)); }); }
+    if (s.fx & HF) { float t = std::max(8.f, 10 + r * 0.16f); each([&](float f, float, float Y) { return std::max(std::min(f, t - f), std::min(f, zt * 0.5f - Y)); }); }
+    if (s.fx & HA) { float t = std::max(6.f, 6 + r * 0.09f); each([&](float f, float X, float Y) { return std::max(std::min(f, t - f), std::min(f, 6.5f - wave(X - Y, 40) * 0.7f)); }); }
+    if (s.fx & GS) each([&](float f, float, float Y) { float k = clampf(Y / zt, 0, 1); return std::min(f, wave(Y - 24, 48) - 2 - 15 * k); });
+    if (s.fx & BR) each([&](float f, float X, float Y) { int row = (int)std::floor(Y / 70); return std::min({ f, wave(Y, 70) - 4.5f, wave(X - x0 + (row & 1) * 62, 124) - 4.5f }); });
+    if (s.fx & HT) each([&](float f, float X, float Y) {
+        float u = (X + Y) * 0.7071f, v = (X - Y) * 0.7071f, C = 34, R = C * (0.30f + 0.52f * clampf(Y / zt, 0, 1)), a = wave(u, C), b = wave(v, C);
+        return std::min(f, R - std::sqrt(a * a + b * b)); });
+    if (s.holes) for (const Path& p : P) {                      // shapes punched out of the straight stems
+        if (p.dot) continue;
+        for (size_t i = 0; i + 1 < p.p.size(); i++) {
+            V2 a = p.p[i], b = p.p[i + 1]; float L = vlen(b - a); if (L < 150 || p.arc[i + 1] * p.arc[i]) continue;
+            V2 q = (a + b) * 0.5f; float R = std::min(rv, rh) * (s.holes == 3 ? 0.42f : 0.62f);
+            if (std::min(rv, rh) - R < 7) R = std::min(rv, rh) - 7;
+            if (R < 7) continue;
+            each([&](float f, float X, float Y) {
+                float dx = (X - q.x) / R, dy = (Y - q.y) / R, m;
+                if (std::fabs(dx) > 3 || std::fabs(dy) > 3) return f;
+                if (s.holes == 1) m = std::fabs(dx) + std::fabs(dy) * 0.72f - 1;
+                else if (s.holes == 2) { dy = dy * 1.05f + 0.12f; float k = dy - 0.75f * std::sqrt(std::fabs(dx)); m = std::sqrt(dx * dx + k * k) - 0.92f; }
+                else m = std::sqrt(dx * dx + dy * dy) - 1;
+                return std::min(f, m * R); });
+        }
+    }
+    if (s.tile) for (int j = 0; j < NY; j++) for (int i = 0; i < NX; i++) {
+        float dx = std::fabs(g.x0 + i * h - tx), dy = std::fabs(g.y0 + j * h - ty), b;
+        if (s.tile == 3) { float k = std::sqrt(dx * dx / (tw * tw) + dy * dy / (th * th)); b = (1 - k) * th; b = std::min(b, std::max(std::fabs(b - 48) - 7, -1e3f)); }
+        else { float R = s.tile == 2 ? 95.f : 4.f, qx = std::max(dx - tw + R, 0.f), qy = std::max(dy - th + R, 0.f); b = R - std::sqrt(qx * qx + qy * qy); if (qx == 0 && qy == 0) b = std::min(tw - dx, th - dy); }
+        float& f = g.at(i, j); f = std::min(b, -f);
+    }
+    if (s.fx & SO) {
+        int steps = std::max(1, (int)std::lround(off / h));
+        for (int j = 0; j < NY; j++) for (int i = 0; i < NX; i++) {
+            float m = -1e4f; for (int k = 1; k <= steps; k++) { int a = i - k, b = j + k; if (a >= 0 && b < NY) m = std::max(m, solid[(size_t)b * NX + a]); }
+            size_t id = (size_t)j * NX + i; F[id] = std::max(std::min(m, -solid[id] - 2), std::min(solid[id], 7 - solid[id]));      // the hairline keeps M and N readable
+        }
+    }
     if (s.fx & CK) {
         const float C = 52; float lim = zt * 0.5f;
         for (int j = 0; j < NY; j++) for (int i = 0; i < NX; i++) {
@@ -598,7 +700,12 @@ static Made vectorGlyph(const Ctx& c, int cp) {
         while (g.at(b, j) <= 0) b--;
         pf.add(g.y0 + j * h, g.x0 + a * h - h / 2, g.x0 + b * h + h / 2);
     }
-    float shift; setSpacing(c, pf, cls, shift, M.g.adv);
+    float shift = 0;
+    if (join) M.g.adv = (int)std::lround(joinAdv);
+    else if (s.tile) {                                          // tiles sit side by side with an even gap
+        shift = 14 - (tx - tw); M.g.adv = (int)std::lround(2 * tw + 28 + c.track);
+        for (int b = 0; b < Prof::N; b++) if (pf.has(b)) { pf.L[b] += shift; pf.R[b] += shift; }
+    } else setSpacing(c, pf, cls, shift, M.g.adv);
     std::vector<std::vector<V2>> loops;
     march(F, NX, NY, g.x0, g.y0, h, loops);
     float ph = h01(cp, 1, seed) * 2 * PI, ang = (h01(cp, 2, seed) - 0.5f) * 0.2f, dy = (h01(cp, 3, seed) - 0.5f) * 80, cs = std::cos(ang), sn = std::sin(ang);
@@ -651,7 +758,8 @@ static Made pixelGlyph(const Ctx& c, int cp) {
     }
     const float h = 5; float cw = s.pcw, chh = s.pch;
     if (c.v == 3) cw = std::max(40.f, std::round(cw * 0.65f / 10) * 10);
-    if (s.slant != 0) for (Cell& q : cells) q.x += (int)std::floor(q.y * s.slant * chh / cw + 0.5f);
+    const float lean = s.pmode >= 5 ? s.slant * chh : 0;          // shapes slide by exact amounts, solid pixels by whole cells
+    if (s.slant != 0 && lean == 0) for (Cell& q : cells) q.x +=(int)std::floor(q.y * s.slant * chh / cw + 0.5f);
     int mx = 99, Mx = -99, my = 99, My = -99;
     for (Cell& q : cells) { mx = std::min(mx, q.x); Mx = std::max(Mx, q.x); my = std::min(my, q.y); My = std::max(My, q.y); }
     for (Cell& q : cells) q.x -= mx;
@@ -663,13 +771,34 @@ static Made pixelGlyph(const Ctx& c, int cp) {
     if (thin > 0) extra = 0;
     extra = std::round(extra * cw / h) * h;
     Grid g; g.h = h; g.x0 = -30 + h / 2; g.y0 = my * chh - 30 + h / 2;
-    g.NX = (int)std::ceil(((Mx + 1) * cw + extra + 60) / h) + 1; g.NY = (int)std::ceil(((My - my + 1) * chh + 60) / h) + 1;
+    g.NX = (int)std::ceil(((Mx + 1) * cw + (My - my) * lean + extra + 60) / h) + 1; g.NY = (int)std::ceil(((My - my + 1) * chh + 60) / h) + 1;
     g.F.assign((size_t)g.NX * g.NY, -1.f);
     auto box = [&](float ax, float ay, float bx, float by) {
         for (int j = std::max(0, (int)((ay - g.y0) / h)); j < g.NY; j++) { float Y = g.y0 + j * h; if (Y > by) break; if (Y < ay) continue;
             for (int i = std::max(0, (int)((ax - g.x0) / h)); i < g.NX; i++) { float X = g.x0 + i * h; if (X > bx) break; if (X >= ax) g.at(i, j) = 1; } }
     };
-    if (s.pmode == 1 || s.pmode == 2) {
+    if (s.pmode >= 5) {
+        float k = c.v == 1 ? 1.16f : c.v == 2 ? 0.66f : 1.f, m = std::min(cw, chh);
+        for (float& f : g.F) f = -0.2f * cw;
+        for (Cell& q : cells) {
+            V2 o{ (q.x + 0.5f) * cw + (q.y - my) * lean, (q.y + 0.5f) * chh };
+            bool rt = lit(q.x + 1, q.y), up = lit(q.x, q.y + 1), ur = lit(q.x + 1, q.y + 1) && !rt && !up, ul = lit(q.x - 1, q.y + 1) && !lit(q.x - 1, q.y) && !up;
+            for (int j = 0; j < g.NY; j++) for (int i = 0; i < g.NX; i++) {
+                float X = g.x0 + i * h - o.x, Y = g.y0 + j * h - o.y, dx = std::fabs(X), dy = std::fabs(Y), v; if (dx > cw * 1.5f || dy > chh * 1.5f) continue;
+                if (s.pmode == 5) v = (0.5f * std::min(1.f, 0.94f * k) - dx / cw - dy / chh) * m * 0.7f;
+                else if (s.pmode == 6) v = std::min(0.115f * k * m - std::fabs(dx - dy) * 0.7071f, 0.46f * m - std::max(dx, dy));
+                else if (s.pmode == 7) { float rr = std::sqrt(dx * dx + dy * dy); v = 0.095f * k * m - std::fabs(rr - 0.37f * m); }
+                else {                                          // blobs: a disc per cell and thinner bridges to its neighbours
+                    float R = 0.44f * m * std::min(1.12f, k), B = R * 0.62f; V2 p{ X, Y }; v = R - vlen(p);
+                    if (rt) v = std::max(v, B - segDist(p, { 0, 0 }, { cw, 0 }));
+                    if (up) v = std::max(v, B - segDist(p, { 0, 0 }, { lean, chh }));
+                    if (ur) v = std::max(v, B - segDist(p, { 0, 0 }, { cw + lean, chh }));
+                    if (ul) v = std::max(v, B - segDist(p, { 0, 0 }, { lean - cw, chh }));
+                }
+                g.at(i, j) = std::max(g.at(i, j), v);
+            }
+        }
+    } else if (s.pmode == 1 || s.pmode == 2) {
         float k = c.v == 1 ? 0.49f : c.v == 2 ? 0.27f : 0.4f;
         for (float& f : g.F) f = -0.2f * cw;
         for (Cell& q : cells) {
@@ -727,11 +856,15 @@ static float pairGap(const Made& a, const Made& b) {
 }
 static std::vector<KernPair> makeKerns(const Ctx& c, const std::vector<Made>& G) {
     std::vector<KernPair> K; int iH = 0, in = 0;
+    if (c.s.tile) return K;
+    std::vector<char> jn; for (const GDef& d : g_defs) jn.push_back(joined(c.s, d.cp));
     for (size_t i = 0; i < g_defs.size(); i++) { if (g_defs[i].cp == 'H') iH = (int)i; if (g_defs[i].cp == 'n') in = (int)i; }
     float rU = pairGap(G[iH], G[iH]), rL = pairGap(G[in], G[in]);
+    if (c.s.alt == AB_SCRIPT) rL = rU;
     auto low = [&](int cp) { return c.s.caps != 2 && ((cp >= 'a' && cp <= 'z') || cp >= 0xDF); };
     for (size_t i = 0; i < G.size(); i++) if (kernable(g_defs[i].cp)) for (size_t j = 0; j < G.size(); j++) if (kernable(g_defs[j].cp)) {
-        if (g_defs[i].kind == K_ACC && g_defs[j].kind == K_ACC) continue;          // two accented letters in a row: not worth the bytes
+        if (jn[i] && jn[j]) continue;
+        if (g_defs[i].kind == K_ACC && g_defs[j].kind == K_ACC) continue;        // two accented letters in a row: not worth the bytes
         float gap = pairGap(G[i], G[j]), ref = ((low(g_defs[i].cp) ? rL : rU) + (low(g_defs[j].cp) ? rL : rU)) / 2, k = 0;
         if (gap > 1e8f) continue;
         if (gap > ref) k = -std::min({ 0.62f * (gap - ref), 130.f, 0.16f * std::min(G[i].g.adv, G[j].g.adv) + 10 });   // narrow letters move less
@@ -796,11 +929,11 @@ static void writeIndex() {
         "h2{color:var(--acc);margin:40px 0 12px;border-bottom:1px solid #333;padding-bottom:6px}\n.card{background:var(--card);border-radius:8px;padding:14px 16px;margin:10px 0;overflow:hidden}\n"
         ".big{font-size:52px;line-height:1.25;overflow-wrap:anywhere;font-kerning:normal}.row{display:flex;flex-wrap:wrap;gap:8px 28px;margin-top:8px}.row div{font-size:30px}.row small{display:block;font:12px system-ui;color:var(--dim)}\n"
         "input{background:#0e0e13;color:var(--fg);border:1px solid #444;border-radius:6px;padding:8px 10px;font-size:16px;width:min(420px,90%%)}\n</style></head><body>\n"
-        "<h1>Genre Fonts</h1><p style=\"color:var(--dim)\">%d fonts, 10 per genre, each in Regular, Bold, Light, Condensed and Loose. <a style=\"color:inherit\" href=\"effects.html\">See them with effects</a></p>\n"
+        "<h1>Genre Fonts</h1><p style=\"color:var(--dim)\">%d fonts, 10 for each genre and look, each in Regular, Bold, Light, Condensed and Loose. <a style=\"color:inherit\" href=\"effects.html\">See them with effects</a></p>\n"
         "<p><input id=\"t\" aria-label=\"Sample text\" placeholder=\"Type a sample...\" oninput=\"document.querySelectorAll('.s').forEach(e=>e.textContent=this.value||e.dataset.d)\"></p>\n<nav>", (int)g_styles.size());
-    for (int g = 0; g < 16; g++) fprintf(f, "<a href=\"#g%d\">%s</a> ", g, GENRES[g]);
+    for (int g = 0; g < NG; g++) fprintf(f, "%s<a href=\"#g%d\">%s</a> ", g == NGEN ? "<br>By look, for anything: " : g == 0 ? "By genre: " : "", g, GENRES[g]);
     fprintf(f, "</nav>\n");
-    for (int g = 0; g < 16; g++) {
+    for (int g = 0; g < NG; g++) {
         fprintf(f, "<h2 id=\"g%d\">%s</h2>\n", g, GENRES[g]);
         for (size_t i = 0; i < g_styles.size(); i++) if (g_styles[i].genre == g) {
             const char* nm = g_styles[i].name.c_str();
@@ -814,13 +947,13 @@ static void writeIndex() {
 
 int main() {
     auto t0 = std::chrono::steady_clock::now();
-    defineStyles(); defineGlyphs();
+    defineStyles(); defineLooks(); defineGlyphs();
     std::sort(g_defs.begin(), g_defs.end(), [](const GDef& a, const GDef& b) { return a.cp < b.cp; });
-    int counts[16] = {};
-    for (auto& s : g_styles) counts[s.genre]++;
-    for (int g = 0; g < 16; g++) if (counts[g] != 10) { fprintf(stderr, "genre %s has %d fonts, want 10\n", GENRES[g], counts[g]); return 1; }
+    int counts[NG] = {}; std::map<std::string, int> names;
+    for (auto& s : g_styles) { counts[s.genre]++; if (names[compact(s.name)]++) { fprintf(stderr, "font name used twice: %s\n", s.name.c_str()); return 1; } }
+    for (int g = 0; g < NG; g++) if (counts[g] != 10) { fprintf(stderr, "genre %s has %d fonts, want 10\n", GENRES[g], counts[g]); return 1; }
     std::error_code ec; fs::remove_all("ttf", ec);
-    for (int g = 0; g < 16; g++) fs::create_directories("ttf/" + genreDir(g));
+    for (int g = 0; g < NG; g++) fs::create_directories("ttf/" + genreDir(g));
     std::atomic<int> next{ 0 }, failed{ 0 }; std::vector<std::thread> th;
     for (unsigned t = 0; t < std::max(1u, std::thread::hardware_concurrency()); t++) th.emplace_back([&] {
         for (;;) { int j = next++; if (j >= (int)g_styles.size()) break; if (!buildFamily(j)) { fprintf(stderr, "failed: %s\n", g_styles[j].name.c_str()); failed++; } }

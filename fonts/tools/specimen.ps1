@@ -78,30 +78,34 @@ if ($Only -ge 0) {
 
 # one process per genre, at most 6 at once
 $max = [Math]::Min(6, [Math]::Max(1, [Environment]::ProcessorCount - 2)); $run = @(); $all = @()
-foreach ($i in 0..15) {
+foreach ($i in @($rows | Select-Object -ExpandProperty G -Unique)) {
     while (@($run | Where-Object { -not $_.HasExited }).Count -ge $max) { Start-Sleep -Milliseconds 60 }
     $p = Start-Process powershell -NoNewWindow -PassThru -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$PSCommandPath`"", '-Root', "`"$here`"", '-Only', $i
     [void]$p.Handle; $run += $p; $all += $p
 }
 
-# overview: every font name set in itself, 4 columns of 4 genres
+# overviews: every font name set in itself, one picture for the 16 genres (4 columns of 4) and one for the 10 looks (4 columns of 3)
 $pfc = New-Object System.Drawing.Text.PrivateFontCollection
 $regs = @($rows | Where-Object { $_.Var -eq 'Regular' })
 foreach ($r in $regs) { $pfc.AddFontFile((Join-Path $here $r.File)) }
 $fam = @{}
 foreach ($f in $pfc.Families) { $fam[$f.Name] = $f }
-$colW = 450; $rowH = 50; $W = 4 * $colW; $H = 40 + 4 * (11 * $rowH + 26)
-$bmp = New-Object System.Drawing.Bitmap($W, $H)
-$g = [System.Drawing.Graphics]::FromImage($bmp)
-$g.TextRenderingHint = [System.Drawing.Text.TextRenderingHint]::AntiAlias
-$g.Clear($bg)
 $hdr = New-Object System.Drawing.Font('Segoe UI', 22, [System.Drawing.FontStyle]::Bold, $px)
-foreach ($gr in ($regs | Group-Object G)) {
-    $i = [int]$gr.Name; $x = 20 + [Math]::Floor($i / 4) * $colW; $y = 24 + ($i % 4) * (11 * $rowH + 26)
-    $g.DrawString($gr.Group[0].Genre, $hdr, $accent, $x, $y)
-    foreach ($r in $gr.Group) { $y += $rowH; [void](Write-Line $g $fam[$r.Fam] ([System.Drawing.FontStyle]::Regular) 38 $r.Name $white $x $y ($colW - 40)) }
+function Write-Overview([int]$from, [int]$to, [int]$perCol, [string]$file) {
+    $colW = 450; $rowH = 50; $W = 4 * $colW; $H = 40 + $perCol * (11 * $rowH + 26)
+    $bmp = New-Object System.Drawing.Bitmap($W, $H)
+    $g = [System.Drawing.Graphics]::FromImage($bmp)
+    $g.TextRenderingHint = [System.Drawing.Text.TextRenderingHint]::AntiAlias
+    $g.Clear($bg)
+    foreach ($gr in ($regs | Where-Object { $_.G -ge $from -and $_.G -le $to } | Group-Object G)) {
+        $i = [int]$gr.Name - $from; $x = 20 + [Math]::Floor($i / $perCol) * $colW; $y = 24 + ($i % $perCol) * (11 * $rowH + 26)
+        $g.DrawString($gr.Group[0].Genre, $hdr, $accent, $x, $y)
+        foreach ($r in $gr.Group) { $y += $rowH; [void](Write-Line $g $fam[$r.Fam] ([System.Drawing.FontStyle]::Regular) 38 $r.Name $white $x $y ($colW - 40)) }
+    }
+    $bmp.Save((Join-Path $here $file), [System.Drawing.Imaging.ImageFormat]::Png)
 }
-$bmp.Save((Join-Path $here 'specimens\00-overview.png'), [System.Drawing.Imaging.ImageFormat]::Png)
+Write-Overview 0 15 4 'specimens\00-overview.png'
+Write-Overview 16 25 3 'specimens\00-overview-looks.png'
 
 # Kerning check: GDI+ ignores kerning, WPF applies it, so AVATAR must come out narrower than its letters added up.
 Add-Type -AssemblyName PresentationCore, PresentationFramework, WindowsBase
