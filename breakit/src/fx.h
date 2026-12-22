@@ -1,0 +1,50 @@
+// fx.h - things too small or too short-lived for the solver: dust, smoke, fire, sparks, drops, splinters. Also turns bodies into draw calls.
+#pragma once
+#include "scene.h"
+#include "audio.h"
+
+struct Bit { vec3 p, v; vec3 col; float a, s0, s1, life, age, drag, grav, spin, ang, seed; int kind; float len_, star; };
+struct Chip { vec3 p, v, ax; quat q; float w, s, life; u32 col; u8 mat, k; bool rest; };
+static std::vector<Bit> g_bits; static std::vector<Chip> g_chips;
+static vec3 unrgb(u32 c) { return V((c & 255) / 255.f, (c >> 8 & 255) / 255.f, (c >> 16 & 255) / 255.f); }
+static void bit(int kind, vec3 p, vec3 v, vec3 col, float a, float s0, float s1, float life, float drag, float grav, float len_ = 0, float star = 0) { if (g_bits.size() > 3600) return; Bit b = { p, v, col, a, s0, s1, life, 0, drag, grav, rnd(-.6f, .6f), rnd(0, TAU), rnd(), kind, len_, star }; g_bits.push_back(b); }
+static void addChip(vec3 p, vec3 v, int mat, u32 col, float s) { if (g_chips.size() > 1500) g_chips.erase(g_chips.begin(), g_chips.begin() + 200); Chip c; c.p = p; c.v = v; c.ax = rndDir(); c.q = qaxis(rndDir(), rnd(0, TAU)); c.w = rnd(5, 25); c.s = s; c.life = rnd(14, 24); c.col = col; c.mat = (u8)mat; c.k = (u8)(mat == M_PAPER ? 7 : rndi(7)); c.rest = false; g_chips.push_back(c); }
+static void sparks(vec3 p, vec3 d, int n, float sp, float spread) { for (int i = 0; i < n; i++) bit(1, p, (norm(d) + rndDir() * spread) * (sp * rnd(.3f, 1.2f)), V(9, rnd(3.5f, 6), rnd(.8f, 1.8f)), 1, .0022f, .001f, rnd(.12f, .55f), .8f, 9, .018f); }
+static void drops(vec3 p, vec3 d, int n, float sp, vec3 col, float s = .008f) { for (int i = 0; i < n; i++) bit(4, p + rndDir() * .05f, (d + rndDir() * .6f) * (sp * rnd(.3f, 1.2f)), col, .7f, s * rnd(.4f, 1.2f), s * .5f, rnd(.5f, 1.3f), .4f, 9.8f); }
+static void dustPuff(vec3 p, vec3 d, vec3 col, float amt, float spread) { int n = clampi((int)(2 + amt * 10), 2, 16); for (int i = 0; i < n; i++) { vec3 v = d * rnd(.1f, 1.1f) + rndDir() * rnd(.2f, 1.1f) * (.6f + spread); v.y = fabsf(v.y) * .5f + .15f; float s = rnd(.05f, .13f) * (1 + spread * 1.2f + amt * 1.4f); vec3 q = p + rndDir() * spread * .3f; q.y = tmax(q.y, .03f); bit(0, q, v, col, clampf(.10f + amt * .30f, 0, .55f) * rnd(.6f, 1), s, s * rnd(3, 5.5f), rnd(.9f, 2.6f) * (1 + amt * .7f), 2.4f, .12f); } }
+static void blast(vec3 p, float k) {   // fireball, smoke column, dust skirt, glowing bits
+    bit(3, p, V(0, .5f, 0), V(9, 5, 2), 1.6f, 5 * k, 7 * k, .14f, 1, 0, 0, 1); for (int i = 0; i < 26; i++) { vec3 d = rndDir(); d.y = fabsf(d.y) * .9f; bit(2, p + d * (.25f * k), d * (rnd(3, 11) * k), V(.24f, .20f, .17f), .95f, rnd(.3f, .7f) * k, rnd(1.4f, 2.6f) * k, rnd(.45f, 1.1f), 4.2f, -1.2f); }
+    for (int i = 0; i < 26; i++) { vec3 d = rndDir(); d.y = fabsf(d.y) + .3f; float g = rnd(.16f, .30f); bit(0, p + d * (.4f * k), d * (rnd(1.5f, 6) * k), V(g, g * .96f, g * .90f), .62f, rnd(.5f, .9f) * k, rnd(2.4f, 4.4f) * k, rnd(2.8f, 6), 2.6f, -.35f); }
+    for (int i = 0; i < 28; i++) { float a = i * TAU / 28 + rnd(-.1f, .1f); vec3 d = V(cosf(a), .05f, sinf(a)); bit(0, V(p.x, .2f, p.z) + d * (.6f * k), d * (rnd(8, 16) * k), V(.56f, .53f, .48f), .38f, .4f * k, rnd(1.6f, 2.8f) * k, rnd(1.2f, 2.6f), 3.4f, 0); }
+    sparks(p, V(0, .6f, 0), 90, 22 * k, 1); for (int i = 0; i < 40; i++) addChip(p + rndDir() * .2f, (rndDir() + V(0, .7f, 0)) * rnd(4, 17), M_ASPHALT, rgb(.16f, .16f, .16f), rnd(.006f, .03f));
+}
+static void stepFx(float dt) {
+    size_t k = 0; vec3 wind = V(.55f, 0, -.25f); for (Bit& b : g_bits) { b.age += dt; if (b.age >= b.life) continue; float d = expf(-b.drag * dt); vec3 w = b.kind == 0 || b.kind == 2 ? wind * smooth(0, 2, b.age) : V(0, 0, 0); b.v = w + (b.v - w) * d; b.v.y -= b.grav * dt; b.p += b.v * dt; b.ang += b.spin * dt; if (b.p.y < .012f) { b.p.y = .012f; if (b.kind == 1) { b.v.y = fabsf(b.v.y) * .45f; b.v = b.v * .6f; } else if (b.kind == 4) continue; else b.v.y = fabsf(b.v.y) * .2f; } g_bits[k++] = b; } g_bits.resize(k);
+    k = 0; for (Chip& c : g_chips) { c.life -= dt; if (c.life <= 0) continue; if (!c.rest) { float dr = c.k == 7 ? 3.2f : .25f; c.v *= expf(-dr * dt); c.v.y -= 9.8f * dt * (c.k == 7 ? .35f : 1); if (c.k == 7) c.v += rndDir() * (3 * dt); c.p += c.v * dt; c.q = qnorm(qaxis(c.ax, c.w * dt * (c.k == 7 ? .3f : 1)) * c.q); float h = c.k == 7 ? .004f : c.s * .6f; if (c.p.y < h) { c.p.y = h; if (fabsf(c.v.y) < .5f) { c.rest = true; if (c.k == 7) c.q = qaxis(V(0, 1, 0), rnd(0, TAU)); } else { c.v = V(c.v.x * .55f, -c.v.y * .3f, c.v.z * .55f); c.w *= .5f; c.ax = rndDir(); } } } g_chips[k++] = c; } g_chips.resize(k);
+}
+
+// ---------------------------------------------------------------- draw lists
+struct Cull { bool on; vec3 cam, r, u, f; float tx, ty; bool see(vec3 c, float R2) const { if (!on) return true; vec3 q = c - cam; float z = dot(q, f); if (z < -R2) return false; float x = fabsf(dot(q, r)), y = fabsf(dot(q, u)); return x <= z * tx + R2 * sqrtf(1 + tx * tx) && y <= z * ty + R2 * sqrtf(1 + ty * ty); } };
+struct SunCull { vec3 c[3], fd; float R3[3]; bool see(int k, vec3 p, float r) const { vec3 q = p - c[k]; q -= fd * dot(q, fd); float m = R3[k] * 1.42f + r; return len2(q) < m * m; } };
+static void releaseGone() { for (int i : g_goneP) { Piece& p = PC[i]; R.releaseV(p.vb, abs(p.vn)); p.vb = -1; p.vn = 0; g_freeP.push_back(i); } g_goneP.clear(); }
+static int g_drawn = 0;
+static Cmd cmd(const GMesh& m, int inst, int n = 1) { Cmd c = { (u32)m.count, (u32)n, (u32)m.first, (u32)inst }; return c; }
+static void pieceMesh(Piece& p) { static std::vector<Vtx> v; if (p.vb >= 0 && p.vn > 0) return; if (p.vb >= 0) { R.releaseV(p.vb, -p.vn); p.vb = -1; } v.clear(); emitPiece(p, v); if (v.empty()) return; p.vb = R.upload(v); p.vn = p.vb >= 0 ? (int)v.size() : 0; }
+static void drawBody(FrameDesc& F, int bi, const Cull& cu, const SunCull* sc, float back) {
+    Body& b = BD[bi]; if (!b.used || b.hide || b.pc.empty()) return; vec3 c = (b.lo + b.hi) * .5f; float rad = len(b.hi - b.lo) * .5f; bool vis = cu.see(c, rad); bool sh[3] = { false, false, false }; bool any = vis; static const float MINR[3] = { .006f, .03f, .11f }; if (sc) for (int k = 0; k < 3; k++) { sh[k] = rad > MINR[k] && sc->see(k, c, rad); any |= sh[k]; }
+    if (!any) return; Xf T = b.xf(); if (back > 0 && !b.asleep && !b.fixed) { float w = len(b.w); mat3 Q = w > 1e-3f ? rotAxis(b.w * (1 / w), -w * back) : ident(); mat3 Rr = Q * b.R; T = X(Rr, b.x - b.v * back - Rr * b.lc); } int in = (int)F.inst.size(); if (in >= R.MAXI) return; F.inst.push_back(instOf(T)); bool fine = b.pc.size() > 40;
+    for (int id : b.pc) { Piece& p = PC[id]; if (p.vb < 0 || p.vn < 0) pieceMesh(p); if (p.vb < 0) continue; Cmd m = { (u32)p.vn, 1, (u32)p.vb, (u32)in }; bool v2 = vis, s2[3] = { sh[0], sh[1], sh[2] }; if (fine) { vec3 pc = T * ((p.lo + p.hi) * .5f); float pr = len(p.hi - p.lo) * .5f; v2 = vis && cu.see(pc, pr); if (sc) for (int k = 0; k < 3; k++) s2[k] = sh[k] && pr > MINR[k] && sc->see(k, pc, pr); } if (p.mat == M_GLASS) { if (v2) F.glass.push_back(m); continue; } if (v2) F.opaque.push_back(m); for (int k = 0; k < 3; k++) if (s2[k]) F.sh[k].push_back(m); }
+}
+static void drawMesh(FrameDesc& F, const GMesh& m, const Xf& x, bool shadow = true, int flags = 0, u32 col = 0, int mat = -1) { int in = (int)F.inst.size(); if (in >= R.MAXI) return; Inst i = instOf(x, 0, flags); if (mat >= 0) { memcpy(&i.x[0], &col, 4); i.x[1] = (float)(mat + 1); } F.inst.push_back(i); Cmd c = cmd(m, in); if (flags & 1) F.view.push_back(c); else { F.opaque.push_back(c); if (shadow) for (int k = 0; k < 3; k++) F.sh[k].push_back(c); } }
+static SunCull sunCull(const FrameDesc& F, vec3 at, vec3 ahead) { SunCull s; s.fd = -norm(F.sun); for (int k = 0; k < 3; k++) { s.c[k] = at + ahead * (F.cas[k] * .72f); s.R3[k] = F.cas[k]; } return s; }
+static void drawWorld(FrameDesc& F, const Cull& cu, const SunCull& sc, float back) {
+    { int in = (int)F.inst.size(); F.inst.push_back(instOf(X(V(0, 0, 0)))); F.opaque.push_back(cmd(g_ground, in)); F.cutout.push_back(cmd(g_fence, in)); F.sh[0].push_back(cmd(g_fence, in)); F.sh[1].push_back(cmd(g_fence, in)); }
+    for (size_t i = 3; i < g_props.size(); i++) { Prop& p = g_props[i]; vec3 c = p.x.t + V(0, p.rad, 0); bool v = cu.see(c, p.rad * 1.6f), s[3]; bool any = v; for (int k = 0; k < 3; k++) { s[k] = sc.see(k, c, p.rad * 1.6f); any |= s[k]; } if (!any) continue; int in = (int)F.inst.size(); F.inst.push_back(instOf(p.x)); Cmd m = cmd(p.m, in); if (v) (p.cut ? F.cutout : F.opaque).push_back(m); for (int k = 0; k < 3; k++) if (s[k]) F.sh[k].push_back(m); }
+    for (int i = 1; i < MAXB; i++) if (BD[i].used) drawBody(F, i, cu, &sc, back);
+    std::vector<Inst> by[8]; for (Chip& c : g_chips) { if (!cu.see(c.p, .2f)) continue; float s = c.s * tmin(1.f, c.life); Inst i = instOf(X(qmat(c.q) * (c.k == 7 ? tmin(1.f, c.life) * tmin(1.f, c.s * 22) : s), c.p)); memcpy(&i.x[0], &c.col, 4); i.x[1] = (float)(c.mat == M_GLASS ? (int)M_CRT : (int)c.mat) + 1; by[c.k].push_back(i); }
+    for (int k = 0; k < 8; k++) if (!by[k].empty() && F.inst.size() + by[k].size() < (size_t)R.MAXI) { Cmd m = cmd(g_chip[k], (int)F.inst.size(), (int)by[k].size()); F.inst.insert(F.inst.end(), by[k].begin(), by[k].end()); F.opaque.push_back(m); F.sh[0].push_back(m); }
+}
+static void drawBits(FrameDesc& F) {
+    std::vector<std::pair<float, int>> o; for (size_t i = 0; i < g_bits.size(); i++) { float z = dot(g_bits[i].p - F.cam, F.f); if (z > -1) o.push_back({ -z, (int)i }); } std::sort(o.begin(), o.end());
+    for (auto& e : o) { Bit& b = g_bits[e.second]; float t = b.age / b.life; PartG g = {}; g.p[0] = b.p.x; g.p[1] = b.p.y; g.p[2] = b.p.z; float s = b.kind == 0 || b.kind == 2 ? lerpf(b.s0, b.s1, 1 - expf(-t * 3.2f)) : lerpf(b.s0, b.s1, t); g.p[3] = s; if (b.len_ > 0) { vec3 a = b.v * b.len_; if (len(a) < .004f) a = V(0, .004f, 0); g.ax[0] = a.x; g.ax[1] = a.y; g.ax[2] = a.z; } g.ax[3] = b.ang; g.c[0] = b.col.x; g.c[1] = b.col.y; g.c[2] = b.col.z; g.c[3] = b.a * (b.kind == 1 || b.kind == 3 ? 1 - t : 1) * (b.kind == 0 ? tmin(1.f, b.age * 14) * (1 - smooth(.55f, 1, t)) : 1); g.m[0] = (float)b.kind; g.m[1] = t; g.m[2] = b.seed; g.m[3] = b.star; F.parts.push_back(g); }
+}

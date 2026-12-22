@@ -1,0 +1,3 @@
+#version 460
+layout(location = 0) out vec2 vUv;
+void main() { vUv = vec2((gl_VertexIndex << 1) & 2, gl_VertexIndex & 2); gl_Position = vec4(vUv * 2. - 1., 0., 1.); }

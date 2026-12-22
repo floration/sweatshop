@@ -1,0 +1,65 @@
+@echo off
+rem Builds breakit.exe with whatever C++ compiler this PC has. Visual Studio (or its Build Tools) first, then g++.
+rem If the Vulkan SDK's glslc is installed, the shaders are recompiled into src\spv first; otherwise the committed ones are used.
+setlocal
+cd /d "%~dp0"
+rem Khronos' Vulkan headers are vendored in vkheaders\ (the first build copies them from a sibling game when missing)
+if not exist vkheaders\vulkan\vulkan_core.h if exist ..\murk\vkheaders xcopy /e /i /q /y ..\murk\vkheaders vkheaders >nul
+set "GLSLC="
+if defined VULKAN_SDK if exist "%VULKAN_SDK%\Bin\glslc.exe" set "GLSLC=%VULKAN_SDK%\Bin\glslc.exe"
+if not defined GLSLC for /d %%d in ("C:\VulkanSDK\*") do if exist "%%d\Bin\glslc.exe" set "GLSLC=%%d\Bin\glslc.exe"
+if not defined GLSLC goto compiler
+echo Compiling shaders
+if not exist src\spv mkdir src\spv
+for %%f in (shaders\*.vert shaders\*.frag) do (
+  "%GLSLC%" --target-env=vulkan1.3 -O -mfmt=c -Ishaders -o "src\spv\%%~nxf.inc" "%%f" || goto shaderfail
+)
+:compiler
+where cl >nul 2>nul && goto msvc
+set "VSI=%ProgramFiles(x86)%\Microsoft Visual Studio\Installer"
+if not exist "%VSI%\vswhere.exe" goto gcc
+set "VS="
+for /f "usebackq delims=" %%i in (`"%VSI%\vswhere.exe" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath`) do set "VS=%%i"
+if not defined VS goto gcc
+call "%VS%\VC\Auxiliary\Build\vcvars64.bat" >nul 2>nul
+where cl >nul 2>nul || goto gcc
+:msvc
+echo Building with Visual C++
+if not exist obj mkdir obj
+call :unlock breakit.exe
+cl /nologo /std:c++17 /O2 /fp:fast /MT /EHsc /W3 /wd4244 /wd4305 /wd4267 /wd4996 /D_CRT_SECURE_NO_WARNINGS /Ivkheaders /Foobj\ /Febreakit.exe src\main.cpp /link /SUBSYSTEM:WINDOWS user32.lib gdi32.lib winmm.lib advapi32.lib
+goto done
+:gcc
+where g++ >nul 2>nul || goto none
+echo Building with g++
+if not exist obj mkdir obj
+call :unlock breakit.exe
+g++ -std=c++17 -O2 -ffast-math -static -mwindows -pthread -Ivkheaders -o breakit.exe src/main.cpp -lwinmm -lgdi32 -luser32 -ladvapi32
+goto done
+:unlock
+rem A running game keeps its exe locked, but Windows still lets it be renamed: move it into obj\ so the build can write a new one.
+if not exist "%~1" exit /b 0
+2>nul (>>"%~1" call ) && exit /b 0
+set /a "N=%RANDOM%"
+move /y "%~1" "obj\%~n1.running%N%.exe" >nul 2>nul
+exit /b 0
+:shaderfail
+echo BUILD FAILED: shader did not compile
+exit /b 1
+:none
+echo No C++ compiler found. Install "Desktop development with C++" from the Visual Studio Build Tools.
+exit /b 1
+:done
+if errorlevel 1 (echo BUILD FAILED & exit /b 1)
+call :unlock breakit_prebuilt.exe
+copy /y breakit.exe breakit_prebuilt.exe >nul || (echo BUILD FAILED: could not copy breakit_prebuilt.exe & exit /b 1)
+rem Developer self-test: only runs when obj\autotest.txt exists (obj\ is never committed). The game runs in a hidden window,
+rem breaks every object with every tool by script, and writes screenshots and a log into test_results\.
+if exist obj\autotest.txt (
+  if not exist test_results mkdir test_results
+  for /f "usebackq delims=" %%p in ("obj\autotest.txt") do .\breakit.exe --test %%p
+  type test_results\log.txt
+)
+for %%f in (breakit_prebuilt.exe) do echo PREBUILT SIZE %%~zf bytes
+echo BUILD OK
+exit /b 0

@@ -1,0 +1,9 @@
+*.log
+*.cfg
+*.sav
+*.tmp
+*.cache*
+breakit.exe
+obj/
+test_results/
+uploads/
