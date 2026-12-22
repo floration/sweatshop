@@ -79,15 +79,16 @@ void stepRound(float dt) {
     if (role == R_CLIENT || !active) { rT = tmax(0.0f, rT - dt); if (rstate == RS_PLAY) playT += dt; return; }
     rT -= dt;
     if (rstate == RS_LOBBY) return;
-    if (rstate == RS_INTRO) { if (rT <= 0) { rstate = RS_PLAY; playT = 0; graceDone = false; } return; }
+    if (rstate == RS_INTRO) { if (rT <= 0) { rstate = RS_PLAY; playT = 0; graceDone = false; startCount = 0; } return; }
     if (rstate == RS_PLAY && ctf) { playT += dt; return; }   // ctf: no rounds, the flags decide (ctfStep)
     if (rstate == RS_PLAY) {
         playT += dt; int last = -1, alive = aliveCount(&last);
-        if (!graceDone && playT >= T(T_GRACE)) { graceDone = true; startCount = alive; }
+        startCount = tmax(startCount, alive);   // the most we've had alive at once this round (a late joiner's spawn can arrive a moment in)
+        if (!graceDone && playT >= T(T_GRACE)) graceDone = true;
         bool over = false; int w = -1;
-        if (graceDone && startCount >= 2 && alive <= 1) { over = true; w = alive == 1 ? last : -1; }   // last one standing
+        if (startCount >= 2 && alive <= 1) { over = true; w = alive == 1 ? last : -1; }   // last one standing: over that very moment, however early
         if (graceDone && alive == 0) over = true;
-        if (mode == MODE_LOT) { over = false; w = -1; if (playT >= timeLimit() || (graceDone && !lotLeft())) { over = true; int best = 0; bool tie = false;   // poplot: nobody dies. Time's up (or the sky's empty): most points takes the star
+        if (mode == MODE_LOT) { w = -1; if (over || playT >= timeLimit() || !lotLeft()) { over = true; int best = 0; bool tie = false;   // poplot: nobody dies. The sky's empty, time's up or everyone else left: most points takes the star
                 for (int i = 0; i < MAXP; i++) if (pl[i].used) { if (pl[i].pts > best) { best = pl[i].pts; w = i; tie = false; } else if (pl[i].pts == best && best > 0) tie = true; } if (tie) w = -1; } }
         else if (!over && playT >= timeLimit()) over = true;                                     // out of time: a draw, nobody scores
         if (over) {
@@ -704,10 +705,10 @@ void trainStep(float dt) {
     for (size_t i = 0; i < gibs.size(); i++) if (gibs[i].p.y < .6f) gibs[i].p.z += s;
 }
 
-// ---------------------------------------------------------------- poplot: an endless parking lot, 500 balloons, throwing knives
+// ---------------------------------------------------------------- poplot: an endless parking lot, 500 balloons, submachine guns
 // The lot is painted by the terrain shader and repeats every 32 m: stalls back to back, an aisle, stalls, an aisle. Lamps stand on a kerbed
 // island every 32 m each way; a few cars are parked. The balloons come from the round's seed, so every machine has the same ones. Whoever's
-// knife it is checks it against the balloons; the host has the final say on who got each one, and keeps the points.
+// bullet it is checks it against the balloons; the host has the final say on who got each one, and keeps the points.
 vec3 balloonPos(const Balloon& b) const {
     float t = playT; vec3 p = b.p + V(sinf(t * .6f + b.ph * 2) * .15f, sinf(t * .9f + b.ph) * .25f, cosf(t * .5f + b.ph * 3) * .15f);
     if (b.kind == BAL_GOLD) p = p + V(cosf(t * .12f + b.ph) * 12, sinf(t * .4f) * 1.5f, sinf(t * .12f + b.ph) * 12);   // the gold one drifts round in a circle over the top of the cloud
@@ -749,41 +750,27 @@ void popBalloon(int id, int by) {
 }
 void sendPops(int by, const int* ids, int n) { Msg m; m.w8(E_POP); m.w8(by); m.w8(n); for (int q = 0; q < n; q++) m.w16(ids[q]); m.w16(roundNo); emitEvent(m, -1); }
 void addKnife(int i, vec3 a, vec3 v) { Knife k = { a, v, i, 0, 0, true }; if (knives.size() < 160) knives.push_back(k); if (i == me) { if (au) au->ui(S_THROW, .5f, rnd(.95f, 1.1f)); } else sound(S_THROW, a, .7f, 18, rnd(.95f, 1.1f)); }
-void throwKnife(int i) {
-    Player& p = pl[i]; if (holdFire(i) || !p.alive || phase || now < p.nextFire) return; p.nextFire = now + T(T_L_RATE); p.kickAnim = 1;
-    vec3 d = dirFrom(p.yaw, p.pitch), e = eye(p), a = e + d * .45f + V(cosf(p.yaw), 0, sinf(p.yaw)) * .14f - V(0, .06f, 0), v = d * T(T_L_SPEED) + V(p.vel.x, 0, p.vel.z) * .4f;
-    addKnife(i, a, v); Msg m; m.w8(E_KNIFE); m.w8(i); m.wv(a); m.wv(v); m.w16(roundNo); emitEvent(m, -1); if (i == me) statShots++;
+// one frame of a bullet's flight, a to b: it goes through every balloon in the way, they don't stop it. Only the shooter's machine asks
+void lotBullet(int owner, vec3 a, vec3 b) {
+    vec3 st = b - a; float sl = dot(st, st), reach = sqrtf(sl) + 14; if (rstate != RS_PLAY || sl < 1e-9f) return;
+    int ids[24], n = 0;   // 24: what fits in one network event
+    for (size_t j = 0; j < balloons.size() && n < 24; j++) { const Balloon& q = balloons[j]; if (!q.alive) continue; vec3 c = delta(q.p, a); if (dot(c, c) > reach * reach) continue;   // a cheap look first: 14 covers the gold one's circle
+        c = delta(balloonPos(q), a); float t = clampf(dot(c, st) / sl, 0, 1); vec3 e = c - st * t; float R = q.kind == BAL_GOLD ? .62f : .46f; if (dot(e, e) < R * R) ids[n++] = (int)j; }
+    if (!n) return;
+    for (int j = 0; j < n; j++) popBalloon(ids[j], owner);
+    sendPops(owner, ids, n);   // a client's goes to the host to be scored; the host's goes to everyone
 }
-void lotStep(float dt) {
-    for (size_t i = 0; i < pops.size();) { pops[i].age += dt; if (pops[i].age > 1.3f) { pops[i] = pops.back(); pops.pop_back(); } else i++; }
-    float g = T(T_L_GRAV);
-    for (size_t k = 0; k < knives.size();) {
-        Knife& q = knives[k]; q.age += dt;
-        if (!q.live) { q.stuck += dt; if (q.stuck > 5) { knives[k] = knives.back(); knives.pop_back(); continue; } k++; continue; }
-        vec3 prev = q.p; q.v.y -= g * dt; vec3 st = q.v * dt; float hit = world.trace(prev, st, false, 0), lim = tmin(hit, 1.0f), sl = dot(st, st);
-        if (mine(q.owner) && rstate == RS_PLAY && sl > 1e-9f) {   // through every balloon in the way: they don't stop it
-            int ids[64], n = 0;
-            for (size_t j = 0; j < balloons.size() && n < 64; j++) { const Balloon& b = balloons[j]; if (!b.alive) continue; vec3 c = delta(balloonPos(b), prev); if (fabsf(c.x) > 30 || fabsf(c.z) > 30) continue;
-                float t = clampf(dot(c, st) / sl, 0, lim); vec3 e = c - st * t; float R = b.kind == BAL_GOLD ? .62f : .46f; if (dot(e, e) < R * R) ids[n++] = (int)j; }
-            if (n) { for (int j = 0; j < n; j++) popBalloon(ids[j], q.owner); if (role == R_CLIENT) { Msg m; m.w8(E_POP); m.w8(q.owner); m.w8(n); for (int j = 0; j < n; j++) m.w16(ids[j]); m.w16(roundNo); emitEvent(m, -1); } else sendPops(q.owner, ids, n); }
-        }
-        {   // a player in the way: the knife doesn't cut, it shoves. Every machine flies every knife; each one pushes only its own people
-            int who = -1; float bt = lim;
-            for (int j = 0; j < MAXP; j++) { if (j == q.owner || !pl[j].used || !pl[j].alive || sl < 1e-9f) continue; vec3 c = delta(pl[j].pos + V(0, .9f, 0), prev); float t = clampf(dot(c, st) / sl, 0, lim); vec3 e = c - st * t; e.y *= .55f; if (dot(e, e) < .5f * .5f && t < bt) { bt = t; who = j; } }
-            if (who >= 0) { Player& v = pl[who]; vec3 at = prev + st * bt, dh = V(q.v.x, 0, q.v.z); float dl = len(dh); dh = dl > .01f ? dh * (1 / dl) : V(0, 0, 0);
-                sound(S_THUD, at, .9f, 16, 1.4f); for (int s = 0; s < 6; s++) { Part w = {}; w.p = at; w.v = V(rnd(-1, 1), rnd(0, 1.2f), rnd(-1, 1)); w.life = rnd(.25f, .5f); w.size = .12f; w.grow = 1; w.grav = 0; w.col = V(.7f, .7f, .7f); w.a = .3f; w.heat = .2f; parts.push_back(w); }
-                if (mine(who)) { v.vel = V(v.vel.x * .3f, tmax(v.vel.y, 0.0f), v.vel.z * .3f) + dh * T(T_L_PUSH) + V(0, T(T_L_PUSH) * .3f, 0); v.grounded = false; if (who == me) shake = tmax(shake, .6f); }
-                if (q.owner == me) hitMark = 1;
-                Knife dead = q; dead.p = canon(at); dead.v = V(dh.x, -1.5f, dh.z) * 2; dead.live = false; dead.stuck = 4.3f; knives[k] = dead; k++; continue; }   // it drops away
-        }
-        if (hit <= 1) { q.p = canon(prev + st * tmax(0.0f, hit - .02f)); q.live = false; q.stuck = 0; sound(S_STONE, q.p, .5f, 14, rnd(1.2f, 1.5f));
-            for (int s = 0; s < 4; s++) { Part w = {}; w.p = q.p; w.v = V(rnd(-1.5f, 1.5f), rnd(.5f, 2), rnd(-1.5f, 1.5f)); w.life = rnd(.1f, .25f); w.size = .02f; w.grav = 9; w.col = V(1.4f, 1.1f, .7f); w.add = 1; w.a = 1; w.heat = .8f; parts.push_back(w); } k++; continue; }   // a spark where it bit
-        q.p = canon(prev + st); if (q.age > 6 || q.p.y < -50) { knives[k] = knives.back(); knives.pop_back(); continue; } k++;
-    }
+// a player in the way: the bullet doesn't hurt, it nudges. Every machine flies every bullet; each one pushes only its own people
+void lotShove(int who, int owner, vec3 at, vec3 dir) {
+    Player& v = pl[who]; vec3 dh = V(dir.x, 0, dir.z); float dl = len(dh); dh = dl > .01f ? dh * (1 / dl) : V(0, 0, 0);
+    sound(S_THUD, at, .6f, 12, 1.5f); for (int s = 0; s < 3; s++) { Part w = {}; w.p = at; w.v = V(rnd(-1, 1), rnd(0, 1.2f), rnd(-1, 1)); w.life = rnd(.25f, .5f); w.size = .1f; w.grow = 1; w.grav = 0; w.col = V(.7f, .7f, .7f); w.a = .3f; w.heat = .2f; parts.push_back(w); }
+    if (mine(who) && dot(v.vel, dh) < 9) { v.vel = v.vel + dh * T(T_L_PUSH); if (v.grounded) { v.vel.y = T(T_L_PUSH) * .4f; v.grounded = false; } if (who == me) shake = tmax(shake, .25f); }   // capped, so a whole burst walks you back instead of launching you
+    if (owner == me) hitMark = 1;
 }
+void lotStep(float dt) { for (size_t i = 0; i < pops.size();) { pops[i].age += dt; if (pops[i].age > 1.3f) { pops[i] = pops.back(); pops.pop_back(); } else i++; } }
 void lotLocal(int i, const Cmd& c, float dt) {
-    Player& p = pl[i]; Cmd cc = c; cc.hook = cc.reel = cc.scope = cc.reload = cc.ski = false; cc.weapon = W_PISTOL; move(i, cc, dt); p.scoped = p.aiming = false; p.weapon = W_PISTOL;
-    if (c.fire && now >= p.nextFire) throwKnife(i);
+    Player& p = pl[i]; Cmd cc = c; cc.hook = cc.reel = cc.scope = cc.reload = cc.ski = false; cc.weapon = W_MP5; move(i, cc, dt); p.scoped = p.aiming = false;
+    if (c.fire) ctfShoot(i);
 }
 void lotBot(int i, float dt) {
     Player& p = pl[i]; Brain& b = p.b; b.senseT -= dt; b.stuckT -= dt;
@@ -795,14 +782,15 @@ void lotBot(int i, float dt) {
         if (best != b.target) { b.target = best; b.onT = 0; b.offY = rnd(-1, 1) * E0[skill] * T(T_BOTAIM); b.offP = rnd(-1, 1) * E0[skill] * T(T_BOTAIM); } }
     float wy = p.yaw, wp = 0, h = 0; bool fire = false; Cmd c; memset(&c, 0, sizeof c);
     if (b.target >= 0) {
-        vec3 bp = balloonPos(balloons[b.target]), e = eye(p), d = delta(bp, e); h = sqrtf(d.x * d.x + d.z * d.z); float v = T(T_L_SPEED), g = T(T_L_GRAV);
-        float disc = v * v * v * v - g * (g * h * h + 2 * d.y * v * v); float pitch = disc >= 0 ? atanf((v * v - sqrtf(disc)) / tmax(g * h, 1e-3f)) : PI * .25f;
+        vec3 bp = balloonPos(balloons[b.target]), e = eye(p), d = delta(bp, e); h = sqrtf(d.x * d.x + d.z * d.z); float pitch = pitchOf(d);   // bullets: straight at it
         b.onT += dt; float kk = expf(-dt / (1.0f * T(T_BOTREACT))); b.offY *= kk; b.offP *= kk; wy = yawOf(V(d.x, 0, d.z)) + b.offY; wp = pitch + b.offP;
-        if (h < 26 && b.onT > REACT[skill] * T(T_BOTREACT) && fabsf(wrapAngle(wy - p.yaw)) + fabsf(wp - p.pitch) < .05f && now >= p.nextFire && world.sees(e, bp)) fire = true;
-        c.fwd = h > 14 ? 1.0f : h < 4 ? -.6f : 0.0f; c.sprint = h > 30;
+        if (h < 40 && b.onT > REACT[skill] * T(T_BOTREACT) && fabsf(wrapAngle(wy - p.yaw)) + fabsf(wp - p.pitch) < .05f && now >= p.nextFire && world.sees(e, bp)) fire = true;
+        c.fwd = h > 22 ? 1.0f : h < 4 ? -.6f : 0.0f; c.sprint = h > 30;
     } else { c.fwd = 1; if (rnd() < dt * .3f) b.offY = rnd(-1, 1); wy = p.yaw + b.offY * dt; }
-    float mt = 5 * dt; c.yaw = wrapAngle(p.yaw + clampf(wrapAngle(wy - p.yaw), -mt, mt)); c.pitch = clampf(p.pitch + clampf(wrapAngle(wp - p.pitch), -mt, mt), -1.4f, 1.4f); c.weapon = W_PISTOL;
+    float mt = 5 * dt; c.yaw = wrapAngle(p.yaw + clampf(wrapAngle(wy - p.yaw), -mt, mt)); c.pitch = clampf(p.pitch + clampf(wrapAngle(wp - p.pitch), -mt, mt), -1.4f, 1.4f); c.weapon = W_MP5;
     if (c.fwd > .5f && p.grounded && sqrtf(p.vel.x * p.vel.x + p.vel.z * p.vel.z) < 1.0f) { if (b.stuckT < -1.2f) { c.jump = true; b.stuckT = 0; if (rnd() < .5f) b.target = -1; } } else b.stuckT = 0;   // up against a car: hop it, or give up on that one
-    move(i, c, dt); p.weapon = W_PISTOL; p.scoped = p.aiming = false;
-    if (fire) { throwKnife(i); b.onT = REACT[skill] * .4f; b.offY += rnd(-1, 1) * E0[skill] * T(T_BOTAIM) * .6f; b.offP += rnd(-1, 1) * E0[skill] * T(T_BOTAIM) * .6f; }
+    move(i, c, dt); p.scoped = p.aiming = false;
+    if (fire && ctfShoot(i)) {   // bursts of five, then settle the aim again
+        b.offY += rnd(-1, 1) * E0[skill] * T(T_BOTAIM) * .15f; b.offP += rnd(-1, 1) * E0[skill] * T(T_BOTAIM) * .15f;
+        b.strafe += 1; if (b.strafe >= 5) { b.strafe = 0; b.onT = REACT[skill] * .4f; } }
 }

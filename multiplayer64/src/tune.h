@@ -15,7 +15,7 @@ enum PId {
     T_S_TREES, T_S_ROCKS, T_S_RAMPS, T_S_CRASH, T_S_BOLT, T_S_RSPEED, T_S_RKILLR,T_S_FOG, T_S_RUNW,
     T_T_TIME, T_T_HEIGHT, T_T_SIZE, T_T_GAP, T_T_SPEED, T_T_GRAV, T_T_RELOAD, T_T_KILLR, T_T_PUSHR, T_T_PUSH, T_T_FOG,
     T_R_TIME, T_R_RATE, T_R_REACH, T_R_PUSH, T_R_LIFT, T_R_WIND, T_R_FOG,
-    T_L_TIME, T_L_RATE, T_L_SPEED, T_L_GRAV, T_L_FOG, T_L_PUSH,
+    T_L_TIME, T_L_RATE, T_L_FOG, T_L_PUSH,
     T_O_TIME, T_O_SIZE, T_O_MOONS, T_O_RADIUS, T_O_GRAV, T_O_REACH, T_O_WALK, T_O_JET, T_O_FUEL, T_O_REFUEL, T_O_KSPEED, T_O_RATE, T_O_FOG,
     T_COUNT
 };
@@ -110,11 +110,9 @@ static Param P[T_COUNT] = {
     { "fog distance",        75, 75, 10, 200, 5, "%.0f", G_TRAIN, true },
 
     { "time limit s",        90, 90, 20, 900, 10, "%.0f", G_LOT, true },
-    { "knife throw s",       .24f, .24f, .05f, 2, .01f, "%.2f", G_LOT, true },
-    { "knife speed",         36, 36, 5, 120, 1, "%.0f", G_LOT, true },
-    { "knife gravity",       6, 6, 0, 30, .5f, "%.1f", G_LOT, true },
+    { "smg shot gap s",      .075f, .075f, .03f, 1, .005f, "%.3f", G_LOT, true },
     { "fog distance",        70, 70, 10, 200, 5, "%.0f", G_LOT, true },
-    { "knife knockback",     9, 9, 0, 40, .5f, "%.1f", G_LOT, true },
+    { "bullet knockback",    2, 2, 0, 20, .25f, "%.2f", G_LOT, true },
 
     { "time limit s",        100, 100, 20, 900, 10, "%.0f", G_MOON, true },
     { "space size (next)",   170, 170, 30, 400, 5, "%.0f", G_MOON, true },

@@ -140,6 +140,17 @@ struct MeshBuilder {
         { vec3 p[8] = { V(-.016f,-.115f,.03f), V(.016f,-.115f,.03f), V(.016f,-.115f,.085f), V(-.016f,-.115f,.085f), V(-.014f,.008f,-.005f), V(.014f,.008f,-.005f), V(.014f,.008f,.04f), V(-.014f,.008f,.04f) }; mat(.20f, .12f, .065f, 0); hex(p); }   // grip
         mat(.62f, .36f, .12f, 0); box(-.003f, .066f, -.185f, .003f, .074f, -.175f); mat(.07f, .07f, .07f, 0); box(-.008f, .058f, .03f, -.003f, .067f, .036f); box(.003f, .058f, .03f, .008f, .067f, .036f);
         end(M_PISTOL);
+        begin(M_SMG);     // a stubby submachine gun: slab receiver, long magazine ahead of the grip, folded wire stock
+        mat(.115f, .118f, .122f, 0); box(-.019f, .0f, -.19f, .019f, .066f, .105f);                                           // receiver
+        mat(.075f, .077f, .08f, 0); box(-.021f, .005f, -.275f, .021f, .056f, -.17f);                                         // handguard
+        mat(.04f, .04f, .04f, 0); for (int i = 0; i < 4; i++) { float z = -.265f + i * .023f; box(-.023f, .02f, z, .023f, .042f, z + .011f); }   // its slots
+        mat(.14f, .14f, .145f, 1); cyl(V(0, .036f, -.275f), V(0, .036f, -.335f), .010f, .010f, 6); cyl(V(0, .036f, -.318f), V(0, .036f, -.35f), .015f, .015f, 6);   // barrel, muzzle ring
+        { vec3 p[8] = { V(-.011f,-.185f,-.155f), V(.011f,-.185f,-.155f), V(.011f,-.175f,-.115f), V(-.011f,-.175f,-.115f), V(-.012f,.005f,-.13f), V(.012f,.005f,-.13f), V(.012f,.005f,-.082f), V(-.012f,.005f,-.082f) }; mat(.16f, .165f, .17f, 0); hex(p); }   // magazine
+        { vec3 p[8] = { V(-.014f,-.11f,.03f), V(.014f,-.11f,.03f), V(.014f,-.11f,.075f), V(-.014f,-.11f,.075f), V(-.014f,.005f,-.008f), V(.014f,.005f,-.008f), V(.014f,.005f,.038f), V(-.014f,.005f,.038f) }; mat(.06f, .06f, .062f, 0); hex(p); }   // grip
+        mat(.09f, .09f, .09f, 0); box(-.003f, -.03f, -.04f, .003f, .0f, -.03f); box(-.010f, -.036f, -.055f, .010f, -.031f, .0f);   // trigger, guard
+        mat(.15f, .15f, .15f, 0); box(.019f, .04f, -.15f, .034f, .05f, -.135f); box(.019f, .012f, -.05f, .025f, .02f, .10f); box(.019f, .05f, -.05f, .025f, .058f, .10f); box(.017f, -.02f, .095f, .027f, .062f, .107f);   // bolt handle, stock folded along the side
+        mat(.05f, .05f, .05f, 0); box(-.008f, .066f, .05f, -.004f, .084f, .06f); box(.004f, .066f, .05f, .008f, .084f, .06f); mat(.62f, .36f, .12f, 0); box(-.002f, .056f, -.262f, .002f, .080f, -.254f);   // sights
+        end(M_SMG);
         begin(M_VARM);    // first person sleeve and glove, hand at origin, forearm runs +z
         mat(.10f, .10f, .098f, .85f); box(-.034f, -.035f, -.055f, .034f, .028f, .05f); box(-.040f, -.01f, -.075f, .030f, .03f, -.045f); box(-.045f, -.03f, -.03f, -.030f, .015f, .03f);
         mat(.19f, .19f, .18f, .6f); { vec3 p[8] = { V(-.040f,-.045f,.05f), V(.040f,-.045f,.05f), V(.062f,-.075f,.42f), V(-.062f,-.075f,.42f), V(-.040f,.035f,.05f), V(.040f,.035f,.05f), V(.062f,.05f,.42f), V(-.062f,.05f,.42f) }; hex(p); }

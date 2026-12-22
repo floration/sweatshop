@@ -4,6 +4,7 @@ MULTIPLAYER64
 An online free-for-all party for up to 8, like Stick Fight. Every round is a new game, in a shuffled order
 (each game once before any repeats). The last one standing takes a star, and 9 stars wins the match.
 Then the stars reset and a new match starts.
+A round ends the instant one player (or nobody) is left alive.
 There are no respawns: if you die you watch someone else until the next round. Any damage at all kills you.
 
 The flow: at the start of a match the blue warning screen off an old rental tape (a white M64 plate
@@ -53,10 +54,11 @@ POPLOT   A parking lot that repeats forever under a light grey fog: painted stal
          cars, tall street lanterns every 32 m throwing cones of light. 500 balloons float in one big
          cloud right above where everyone starts: white 1 point, red 5, teal 10 (70:30:10), and the
          better ones sit higher (white low, red in the middle, teal up top), plus one shiny sparkly
-         gold balloon worth 50 circling over the top of the cloud. Infinite throwing
-         knives; a knife flies through every balloon in its path. A knife that hits a player doesn't
-         hurt them, it shoves them back (and drops). Nobody dies: when the time runs
-         out (or the sky is empty), most points takes the star. Everyone starts in a tight ring.
+         gold balloon worth 50 circling over the top of the cloud. Submachine guns,
+         fully automatic with endless ammo; a bullet goes through every balloon in its path. A bullet
+         that hits a player doesn't hurt them, it nudges them back. Nobody dies: the round ends the
+         moment the last balloon pops (or the time runs out), and most points takes the star.
+         Everyone starts in a tight ring.
 MOONS    Crater-pocked moons (about 6.5 m radius) floating far apart under the stars in a 170 m
          cube that loops on every side, like potark's. Out of any moon's pull, space boosts you
          forward where you look instead of up. Everyone starts standing on their own moon,
@@ -126,7 +128,7 @@ FREIGHT  wasd move, shift run, space jump (again in the air to double jump), lef
          e grapple as in murk (space reels in). It only bites the train (the ground going by
          won't take it), and the slipstream doesn't push you while you're on the line. Bots jump and
          double-jump up onto taller cars, grapple up the ones too tall to jump, and hook back on if knocked off.
-POPLOT   wasd move, shift run, space jump, left throw a knife (hold to keep throwing).
+POPLOT   wasd move, shift run, space jump, hold left to fire the SMG.
 SPIRES   wasd move, space jump (again in the air to double jump), shift ski, left fire (hold to keep firing).
 MOONS    mouse look, wasd walk round your moon, shift run, hold space jetpack (wasd steers it),
          left throw a knife (hold to keep throwing).
