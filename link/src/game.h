@@ -276,6 +276,7 @@ static void entTick(Ent& e) {
 static void gameTick() {
     Player& p = G.p; G.t++; if (G.shake > 0) G.shake--;
     if (P.rooms.empty()) return;
+    if (G.mode != M_PLAY) memset(p.buf, 0, sizeof p.buf);   // a press from before a fall, a door or a talk is forgotten
     switch (G.mode) {
     case M_PLAY: {
         if (g_pad.inv) { openInv(); break; }
@@ -295,7 +296,7 @@ static void gameTick() {
         int n = G.warp.style == 2 ? 1 : (int)P.set.warpTime;
         if (G.t == n) { int r = P.room(G.warp.room); if (r < 0) r = G.room; int hp = p.hp; enterAt(r, G.warp.tx, G.warp.ty, G.warp.dir); p.hp = hp; G.mode = M_WARP; G.t = n; p.moving = false; p.swim = colAt(G.R, p.x, p.y - 3) == C_WATER; }
         if (G.t >= n * 2) { G.mode = M_PLAY; p.lastIn = -1; } break; }
-    case M_FALL: if (G.t > 40) { G.mode = M_PLAY; p.x = p.safeX; p.y = p.safeY; p.hp -= 2; p.inv = (int)P.set.iframes; p.lastIn = -1; } break;
+    case M_FALL: if (G.t > 40) { G.mode = M_PLAY; p.x = p.safeX; p.y = p.safeY; p.hp -= 2; p.inv = (int)P.set.iframes; p.lastIn = -1; p.ax = p.ay = p.vx = p.vy = p.z = 0; p.swing = p.dash = p.charge = p.kb = p.bonk = p.ledge = p.hop = p.air = p.anim = 0; p.bounce = p.moving = false; } break;
     case M_DEAD: if (G.t > 150) { int ruby = p.ruby; newGame(); G.p.ruby = ruby; } break;
     }
 }
