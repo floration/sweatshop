@@ -393,6 +393,9 @@ static void tabActors() {
 // ---- FRAMES: the border round the talk box and the bag ----
 static int g_frSize = -1, g_frFor = 0;   // the size shown, and which box is being dressed: people, signs, the bag
 static float Settings::* const FR_SET[3] = { &Settings::frameTalk, &Settings::frameSign, &Settings::frameBag };
+// the color inside a frame, and the one of its lines and text: which of the two that is depends on the frame and on INVERT
+static float& paperOf(int id) { return g_font.frames[id].dark != (P.set.frameFlip > .5f) ? P.set.ink : P.set.paper; }
+static float& inkOf(int id) { return &paperOf(id) == &P.set.ink ? P.set.paper : P.set.ink; }
 static int frameSize(int id) { return id < FRAME_AT[1] ? 0 : id < FRAME_AT[2] ? 1 : 2; }
 static const int FR_X = 4, FR_Y = 32, FR_W = 342;   // where the thumbnails are
 static void framePos(int id, int& x, int& y) { int s = frameSize(id), k = id - FRAME_AT[s], p = FRAME_PX[s] + 4, cols = FR_W / p; x = FR_X + k % cols * p; y = FR_Y + k / cols * p; }
@@ -414,16 +417,16 @@ static void tabFrames() {
         static const std::vector<std::string> T[2] = { { "Hello! This is how people", "talk in this frame.", "Three lines fit on a page." }, { "This is how signs look", "in this frame.", "Three lines fit on a page." } };
         if (g_frFor == 2) drawInv(px + 8, py + (PH - INV_BH) / 2, show); else drawSay(px + 8, py + PH - SAY_BH - 2, T[g_frFor], 0, 999, true, show); }
     int y = py + PH + 8, d = pick(px, y, 150, "FRAME", sf("%d", cur + 1), "The arrow keys step through them too"); if (d) choose(cur + d);
-    bool flip = P.set.frameFlip > .5f; if (toggle(px + 156, y, 100, "INVERT", flip, "Light parts take the ink color and dark parts the paper color")) { P.set.frameFlip = flip; ch = true; }
-    y += 18; label(px, y, "PAPER", K_HI); label(px + 134, y, "INK", K_HI); u32 a = (u32)P.set.paper, b = (u32)P.set.ink; if (rgbEdit(px, y + 12, 122, a, 1)) { P.set.paper = (float)a; ch = true; } if (rgbEdit(px + 134, y + 12, 122, b, 2)) { P.set.ink = (float)b; ch = true; }
-    y += 66; label(px, y, "Paper colors the light parts, ink the dark ones."); label(px, y + 11, "Text takes whichever stands out."); if (btn(px, y + 26, 150, "DEFAULT FRAME", false, "Back to the frame the game comes with for this box")) { choose(FRAME_DEF[g_frFor]); if (P.set.frameFlip > .5f) { P.set.frameFlip = 0; ch = true; } }
+    bool flip = P.set.frameFlip > .5f; if (toggle(px + 156, y, 100, "INVERT", flip, "Paper and ink trade colors, on every frame")) { P.set.frameFlip = flip; ch = true; }
+    y += 18; label(px, y, "PAPER", K_HI); label(px + 134, y, "INK", K_HI); float &pap = paperOf(cur), &ink = inkOf(cur); u32 a = (u32)pap, b = (u32)ink; if (rgbEdit(px, y + 12, 122, a, 1)) { pap = (float)a; ch = true; } if (rgbEdit(px + 134, y + 12, 122, b, 2)) { ink = (float)b; ch = true; }
+    y += 66; label(px, y, "Paper is the inside, ink the outline and the text."); label(px, y + 11, "All frames share the two colors."); if (btn(px, y + 26, 150, "DEFAULT FRAME", false, "Back to the frame the game comes with for this box")) { choose(FRAME_DEF[g_frFor]); if (P.set.frameFlip > .5f) { P.set.frameFlip = 0; ch = true; } }
     if (ch) touch();
 }
 
 // ---- SETTINGS ----
 static void tabSet() {
     pend(T_SET, 0); fill(0, 13, W, H, K_PAN); int n = 0; bool ch = false; for (auto& d : SETS) { if (!d.label) continue; int x = 4 + n / 20 * 214, y = 18 + n % 20 * 13; ch |= num(x, y, 210, d.label, P.set.*d.p, d.lo, d.hi, d.step); n++; }
-    int y = 281; label(4, y, "PAPER", K_HI); label(120, y, "INK", K_HI); u32 a = (u32)P.set.paper, b = (u32)P.set.ink; if (rgbEdit(4, y + 12, 108, a, 1)) { P.set.paper = (float)a; ch = true; } if (rgbEdit(120, y + 12, 108, b, 2)) { P.set.ink = (float)b; ch = true; } BoxInk k = frameBox(240, y + 6, 224, 48, (int)P.set.frameTalk); text8(250, y + 18, "The quick brown fox jumps", k.fg); text8(250, y + 28, "over 12 lazy dogs!", k.fg); label(474, y + 12, "More frames in"); label(474, y + 23, "the FRAMES tab.");
+    int y = 281; label(4, y, "PAPER", K_HI); label(120, y, "INK", K_HI); float &pap = paperOf((int)P.set.frameTalk), &ink = inkOf((int)P.set.frameTalk); u32 a = (u32)pap, b = (u32)ink; if (rgbEdit(4, y + 12, 108, a, 1)) { pap = (float)a; ch = true; } if (rgbEdit(120, y + 12, 108, b, 2)) { ink = (float)b; ch = true; } BoxInk k = frameBox(240, y + 6, 224, 48, (int)P.set.frameTalk); text8(250, y + 18, "The quick brown fox jumps", k.fg); text8(250, y + 28, "over 12 lazy dogs!", k.fg); label(474, y + 12, "More frames in"); label(474, y + 23, "the FRAMES tab.");
     if (btn(434, 18, 200, "RESET EVERY NUMBER")) { P.set = Settings(); ch = true; } static const char* TX[] = { "Walking follows the 16-bit game:", "1.5 px a frame as 2,1,2,1 and", "1 px per axis on diagonals.", "", "HALF GRID ASSIST at 1 adds the", "first game's pull to the 8 px grid.", "", "Times are in frames, 60 a second.", "", "SWING FRAME 1 to 3: how long each", "sword picture stays up.", "", "START ON THE DEV MAP at 0 puts", "you back in the village." }; for (int i = 0; i < 14; i++) label(434, 38 + i * 11, TX[i]); if (ch) touch();
 }
 

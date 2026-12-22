@@ -90,6 +90,7 @@ struct Settings {
     float knock = 3, knockTime = 10, iframes = 60, hearts = 3, ledgeWait = 20;
     float slide = 5, warpTime = 24, textSpeed = 2, talkReach = 10, animWalk = 7;
     float jumpDist = 24, jumpTime = 16, jumpHigh = 13, raftSpeed = 1, hoverTime = 60, devStart = 1;
+    // paper and ink here are the light and the dark color of the frame sheet. The editor calls the inside of a frame PAPER and its lines and text INK, see paperOf
     float paper = 0xEDEDED, ink = 0x111111, frameTalk = (float)FRAME_DEF[0], frameSign = (float)FRAME_DEF[1], frameBag = (float)FRAME_DEF[2], frameFlip = 0;
 };
 struct SetDef { const char* key; float Settings::* p; float lo, hi, step; const char* label; };

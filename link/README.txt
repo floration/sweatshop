@@ -144,7 +144,8 @@ THE EDITOR (F1)
   FRAMES    The borders. NPC, SIGN and BAG each have their own (71, 102 and 28 to begin with): pick which one to change
             above the preview, which shows the real box over the room you were editing. 143 frames in three sizes.
             Hold the mouse on a frame to try it on, click to keep it, left and right step through them.
-            INVERT trades light and dark, PAPER and INK color them all. Saved with the world.
+            PAPER is the color inside, INK the outline and the text; all frames share the two, and INVERT trades
+            them. Saved with the world.
   SETTINGS  Walking, dashing, jumping, sword, knockback, slide speed, text speed, paper and ink colors.
 
   To make your saved world the built-in one, copy link_world.txt over data\world.txt and build.
