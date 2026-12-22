@@ -40,19 +40,28 @@ THE TABS
   UI        Lay out HUDs and menus from panels, labels, icons, bars, buttons, sliders, toggles, maps.
             Any font, any icon, with outline, shadow, glow, wave, shake and gradient. Labels can show
             live values such as {score} or {speed}.
-  Render    32 film looks (Twilight 1959, Hard noir, VHS tape, Comic ink, Night vision, Blueprint ...)
+  Render    34 film looks (Twilight 1959, Hard noir, VHS tape, Comic ink, Night vision, Blueprint ...)
             and every slider in them.
-  Assets    370 models in 17 packs: basics, surreal, horror, platformer, shooter, racing, RPG, space,
-            detective, small town, home, western, underwater, carnival, winter, nature and laboratory.
+  Assets    430 models in 18 packs: basics, surreal, horror, platformer, shooter, racing, RPG, space,
+            detective, small town, home, western, underwater, carnival, winter, nature, laboratory and
+            Dusk theater.
+
+THE DUSK THEATER SET
+  An original set in the spirit of late-night 1950s strange-story television. 60 models: a studio with a
+  television-headed host, cameras, lights and painted scenery; false house fronts and cardboard neighbors;
+  faceless and masked people; a night train; a waiting room; a radio station; giant toys; clocks, keyholes
+  and a moon in a cage. It also has 10 ready-made sets (from Soundstage parlor on), 3 scene templates
+  (Soundstage, The void, False street), 4 screens (Late show HUD, Opening card, Act break, Sign-off),
+  2 film looks (Kinescope, White room), 2 moods and 8 of the demo scenes.
 
 PRESETS
-  Scene     New from a template: 12 starting scenes. Add a ready-made set: 38 groups such as a campfire,
-            a kitchen or a gas station. Scene settings: 26 moods (sky, sun, fog, weather) and the film looks.
+  Scene     New from a template: 15 starting scenes. Add a ready-made set: 48 groups such as a campfire,
+            a kitchen or a gas station. Scene settings: 28 moods (sky, sun, fog, weather) and the film looks.
             With a light or particles selected: 18 lights and 23 particle effects.
   Animate   Add a ready-made clip: 17 that work on any model, and 18 motions for people (run, dance, sit ...).
   Image     Start from a texture copies any stock texture into the slot you are drawing on.
   Shader    Start from a preset copies any stock material into the open slot.
-  UI        22 screens, 28 ready-made widgets, 26 text styles, and 14 color themes for one widget or the
+  UI        26 screens, 28 ready-made widgets, 26 text styles, and 14 color themes for one widget or the
             whole screen.
   Opened a project from an older version? Assets > Bring in missing defaults adds the new models, scenes,
   screens, materials and textures it does not have yet and leaves yours alone.
@@ -66,6 +75,12 @@ DEMO SCENES
   Main Street        small-town mystery               Closed Carnival  ticket hunt after dark
   Dry Gulch          western shooter                  White Station    survival in the snow, from above
   Sunken Road        walk on the sea bed              Night Lab        first-person escape
+  Fox Hollow         autumn woods at dusk             Salt Flat Rally  desert race
+  From the Dusk theater set, each leading to the next:
+  Stage Five         a studio with no audience        The Long Minute  platformer on clock faces
+  House Fronts       a street with nothing behind it  Dead Air         a radio station in the desert
+  Night Local        the last train of the evening    Now Serving      a waiting room
+  Small Hours        doll-sized in your own house     Last Cup         a diner on repeat
 
 FILES
   twilight_project.twp   your project, saved next to the exe. The save before it is kept as .bak.

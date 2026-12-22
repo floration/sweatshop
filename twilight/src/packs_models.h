@@ -8,6 +8,7 @@ struct K : MB {   // a shorter way to say the same things as MB
     K& four(int prim, float x, float y, float z, float w, float h, float d, u32 c, int mat = 0, int tex = -1) { two(prim, x, y, -z, w, h, d, c, mat, tex); return two(prim, x, y, z, w, h, d, c, mat, tex); }
     K& on(int part) { pr = part; return *this; } int n() const { return (int)m.parts.size() - 1; }   // on(i): what follows hangs from part i
     K& as(const char* nm) { m.parts.back().name = nm; return *this; } K& pv(float x, float y, float z) { m.parts.back().piv = V(x, y, z); return *this; }
+    K& see(int parts) { for (int i = 0; i < parts; i++) m.parts[n() - i].col[3] = 40; return *this; }   // almost clear
     Clip& cc(const char* nm, float secs, bool loop) { for (Clip& c : m.clips) if (c.name == nm) return c; return clip(nm, secs, loop); }
     K& sway(const char* nm, float secs, int part, float x, float y, float z) { Clip& c = cc(nm, secs, true); k(c, part, { r(0, -x, -y, -z), r(secs * .5f, x, y, z), r(secs, -x, -y, -z) }); return *this; }
     K& lift(const char* nm, float secs, int part, float x, float y, float z) { Clip& c = cc(nm, secs, true); k(c, part, { p(0, 0, 0, 0), p(secs * .5f, x, y, z), p(secs, 0, 0, 0) }); return *this; }

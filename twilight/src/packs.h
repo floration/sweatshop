@@ -4,7 +4,7 @@
 
 // ------------------------------------------------------------------ film looks
 static const char* LOOK_N[] = { "Twilight 1959", "Clean color", "Hard noir", "Sepia reel", "VHS tape", "Nightmare", "Comic ink", "Handheld", "Dream",
-    "Silver screen", "Three-strip color", "Day for night", "Security camera", "Arcade tube", "Pocket screen", "Blueprint", "Blood red", "Bleached", "Underwater", "Desert heat", "Frozen", "Old plate photo", "Music video", "Storybook", "Newsprint", "Night vision", "Fever", "Home movie", "Drive-in", "Modern film", "Lost broadcast", "Golden hour" };
+    "Silver screen", "Three-strip color", "Day for night", "Security camera", "Arcade tube", "Pocket screen", "Blueprint", "Blood red", "Bleached", "Underwater", "Desert heat", "Frozen", "Old plate photo", "Music video", "Storybook", "Newsprint", "Night vision", "Fever", "Home movie", "Drive-in", "Modern film", "Lost broadcast", "Golden hour", "Kinescope", "White room" };
 static const int LOOKS = sizeof(LOOK_N) / sizeof(LOOK_N[0]);
 static Post look(int i) {
     Post p; auto clean = [&]() { p.color = 1; p.grain = .06f; p.vig = .25f; p.flicker = p.scratch = p.weave = 0; p.contrast = 1.05f; }; auto tint = [&](float r, float g, float b) { p.tint[0] = r; p.tint[1] = g; p.tint[2] = b; };
@@ -34,6 +34,8 @@ static Post look(int i) {
     case 29: clean(); p.color = .92f; p.letter = .12f; p.contrast = 1.18f; p.dof = .3f; p.focus = 9; p.chroma = .12f; p.bloom = .7f; tint(1.02f, 1, .97f); p.ao = 1; break;
     case 30: p.scan = 1; p.weave = 1; p.chroma = 1.2f; p.curve = .6f; p.grain = .8f; p.flicker = .8f; p.contrast = 1.35f; p.scratch = 0; break;
     case 31: clean(); tint(1.2f, 1.02f, .78f); p.color = 1.1f; p.bloom = 1.5f; p.thresh = .7f; p.dof = .25f; p.focus = 12; p.exposure = 1.08f; break;
+    case 32: p.scan = .3f; p.curve = .4f; p.bloom = 1.5f; p.thresh = .6f; p.contrast = 1.25f; p.grain = .35f; p.scratch = 0; p.weave = .12f; p.sharpen = .3f; p.vig = .85f; p.exposure = 1.08f; break;
+    case 33: clean(); p.color = .12f; p.contrast = 1.12f; p.bloom = 1.1f; p.thresh = .85f; p.vig = .5f; p.grain = .16f; break;
     default: break; }
     return p;
 }
@@ -96,5 +98,6 @@ static void moreScenes(Project& p) {
       b.add("Scientist", 0, 0, 8, 0, B_PLAYER, { 4.6f, 6.5f, 100 }); b.add("Steel shutter", 0, 0, -14, 0, B_DOOR, { 3, 2.8f, 1 }); b.add("Key", -6, 0, -6, 0, B_PICKUP, { 3, 1 }); b.add("Laser gate", 0, 0, -32, 0, B_HAZARD, { 15 }, 1.0f).tag = 1; b.add("Giant switch", -8.6f, 0, -26.6f, -90, B_TRIGGER, { 3, 1, 1, 1 }).solid = true; b.light(-8, 1.6f, -26, 5, 2, 0xff6050, 1); static const float F5[3][2] = { {6,-9},{-7,-25.6f},{5,-40} }; for (auto& q : F5) b.add("Microfilm", q[0], 0, q[1], 0, B_PICKUP, { 0, 50 });
       b.add("Operating table", 5, 0, 1, 20); b.add("Specimen tank", -8.4f, 0, 2); b.light(-7, 1.6f, 2, 6, 2.2f, 0x70ffa0); b.add("Specimen tank", -8.4f, 0, 5); b.add("Test tubes", 6, .95f, -4.3f); b.add("Table", 6, 0, -4.3f); b.add("Microscope", 6.5f, .82f, -4.1f, 200); b.add("Reel computer", 8.9f, 0, -7, 90); b.add("Reel computer", 8.9f, 0, -8.2f, 90); b.add("Control panel", 8.8f, 0, -11, 90); b.add("Brain in a jar", 5.5f, .82f, -4.5f); b.light(5.5f, 1.6f, -4.5f, 4, 1.6f, 0xa0ffd0);
       b.add("Server rack", 9.2f, 0, -18, 90); b.add("Server rack", 9.2f, 0, -19.2f, 90); b.add("Server rack", 9.2f, 0, -20.4f, 90); b.add("Tesla coil", 6, 0, -25); b.light(6, 2.8f, -25, 9, 2.8f, 0x90c8ff, 1); fx(b, 13, 6, 2.8f, -25, 26, .05f, .3f); b.add("Steam pipes", -9.6f, 0, -18, -90); fx(b, 10, -9, 2.4f, -18, 9, .16f, 1.2f); b.add("Portal ring", -5, 0, -44, 200); b.light(-5, 1.8f, -43, 8, 2.8f, 0xb090ff); fx(b, 14, -5, 1.6f, -43.8f, 26, .06f, 1); b.add("Time machine", 6, 0, -45, 150); b.add("Visitor", -8.4f, 0, -37, -90); b.talk("Robot", 3, 0, 4, 200, "NIGHT SHIFT GREETING. THREE REELS OF MICROFILM ARE MISSING.\nTHE RED SWITCH OPENS THE LIGHT GATE. DO NOT ASK WHO I AM KEEPING IN.");
-      b.add("Robot", 4, 0, -20, 180, B_ENEMY, { 1.5f, 9, 3, 14 }); b.add("Robot", -3, 0, -38, 180, B_ENEMY, { 1.7f, 9, 3, 14 }); b.add("Medkit", 8, 0, -29, 0, B_PICKUP, { 1, 40, 20 }); b.add("Door to elsewhere", 0, 0, -48.6f, 180, B_GOAL, { 0, 4 }).clip = 1; b.light(0, 2.6f, -46.5f, 8, 2.6f); done(b); }
+      b.add("Robot", 4, 0, -20, 180, B_ENEMY, { 1.5f, 9, 3, 14 }); b.add("Robot", -3, 0, -38, 180, B_ENEMY, { 1.7f, 9, 3, 14 }); b.add("Medkit", 8, 0, -29, 0, B_PICKUP, { 1, 40, 20 }); b.add("Door to elsewhere", 0, 0, -48.6f, 180, B_GOAL, { 16, 4 }).clip = 1; b.light(0, 2.6f, -46.5f, 8, 2.6f); done(b); }
 }
+#include "packs_dusk.h"
