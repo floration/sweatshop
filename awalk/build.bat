@@ -12,9 +12,8 @@ if not defined GLSLC for /d %%d in ("C:\VulkanSDK\*") do if exist "%%d\Bin\glslc
 if not defined GLSLC goto compiler
 echo Compiling shaders
 if not exist src\spv mkdir src\spv
-for %%f in (shaders\*.vert shaders\*.frag) do (
-  "%GLSLC%" --target-env=vulkan1.3 -O -mfmt=c -Ishaders -o "src\spv\%%~nxf.inc" "%%f" || goto shaderfail
-)
+rem all of them at once: they don't depend on each other
+powershell -NoProfile -Command "$run = @(); foreach ($f in (Get-ChildItem shaders\*.vert, shaders\*.frag)) { $p = Start-Process -FilePath $env:GLSLC -ArgumentList ('--target-env=vulkan1.3 -O -mfmt=c -Ishaders -o src\spv\' + $f.Name + '.inc shaders\' + $f.Name) -PassThru -NoNewWindow; $null = $p.Handle; $run += $p }; $bad = 0; foreach ($p in $run) { $p.WaitForExit(); if ($p.ExitCode -ne 0) { $bad = 1 } }; exit $bad" || goto shaderfail
 :compiler
 where cl >nul 2>nul && goto msvc
 set "VSI=%ProgramFiles(x86)%\Microsoft Visual Studio\Installer"

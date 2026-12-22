@@ -5,6 +5,9 @@ layout(location = 0) in vec3 rel; layout(location = 1) in vec3 nrm; layout(locat
 layout(location = 0) out vec4 o;
 // materials: 0 plain, 1 asphalt, 2 terrain, 3 foliage card, 4 water, 5 emissive, 6 steel rail, 7 dirt road, 8 chevron sign, 9 bark, 10 rock, 11 lit windows, 12 checker banner, 13 tunnel wall, 14 showroom floor, 15 concrete
 float line(float x, float w) { float f = fwidth(x); return sat((w - abs(x)) / max(f, 1e-4) + 0.5) * sat(w * 2.0 / max(f, 1e-4)); }
+// noise with the tiling broken up: two turned copies at unrelated sizes, swapped by a slow mask, and coarser again far away so no repeat is ever small on screen
+vec4 patchy(vec2 p) { vec2 q = mat2(0.8, 0.6, -0.6, 0.8) * p * 0.73 + vec2(0.37, 0.11); return mix(texture(noiseTex, p), texture(noiseTex, q), smoothstep(0.42, 0.58, texture(noiseTex, p.yx * 0.137).r)); }
+vec4 ranged(vec2 p, float far) { return mix(patchy(p), patchy(p * 0.19 + 0.23), far); }
 void main() {
     vec3 n = normalize(nrm); if (!gl_FrontFacing && mat == 3) n = n; float dist = length(rel); vec3 v = -rel / dist;
     vec3 a = col.rgb; float gloss = 24.0, spec = 0.05, refl = 0.0, alpha = 1.0, wet = u.misc.z; vec3 emi = vec3(0.0); float occ = ao;
@@ -31,7 +34,9 @@ void main() {
         vec4 n1 = texture(noiseTex, uv * vec2(0.11, 0.025)), n2 = texture(noiseTex, uv * 0.27);
         float ruts = smoothstep(0.5, 0.0, abs(abs(uv.x) - 1.1)); a *= (0.72 + 0.5 * n1.r) * (0.82 + 0.35 * n2.g) * (1.0 - 0.25 * ruts); a *= mix(1.0, 0.6, wet);
     } else if (mat == 2) {
-        vec4 n1 = texture(noiseTex, wp.xz * 0.013), n2 = texture(noiseTex, wp.xz * 0.12), n3 = texture(noiseTex, vec2(wp.x + wp.z, wp.y * 2.0) * 0.045), n4 = texture(noiseTex, wp.xz * 0.0023);
+        float far = smoothstep(90.0, 380.0, dist), side = smoothstep(0.35, 0.65, abs(n.x) / (abs(n.x) + abs(n.z) + 1e-3));
+        vec4 n1 = ranged(wp.xz * 0.013, far * 0.8), n2 = ranged(wp.xz * 0.12, smoothstep(40.0, 200.0, dist)), n4 = texture(noiseTex, wp.xz * 0.0023);
+        vec4 n3 = mix(ranged(vec2(wp.x, wp.y * 2.0) * 0.045, far), ranged(vec2(wp.z, wp.y * 2.0) * 0.045 + 0.5, far), side);
         float steep = smoothstep(0.86, 0.62, n.y + (n1.r - 0.5) * 0.35);
         vec3 rock = region == 4 ? mix(vec3(0.52, 0.21, 0.11), vec3(0.72, 0.42, 0.25), n3.r) : region == 0 ? mix(vec3(0.44, 0.24, 0.14), vec3(0.66, 0.43, 0.27), n3.r) : region == 2 ? mix(vec3(0.20, 0.20, 0.22), vec3(0.38, 0.36, 0.36), n3.r) : region == 3 ? mix(vec3(0.34, 0.27, 0.20), vec3(0.58, 0.48, 0.36), n3.r) : mix(vec3(0.17, 0.155, 0.13), vec3(0.32, 0.29, 0.25), n3.r);
         if (region == 4 || region == 0) { float st = texture(noiseTex, vec2(0.37, (wp.y + n1.r * 7.0) * 0.021)).r; rock *= 0.55 + 0.9 * st; rock = mix(rock, vec3(0.80, 0.60, 0.44), smoothstep(0.62, 0.70, st) * 0.5); }

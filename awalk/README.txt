@@ -30,7 +30,8 @@ AUTO GAS in OPTIONS holds the throttle for you.
 
 HOW TO DRIVE
 
-  Drift       Tap the brake while turning. Drifts fill the nitro.
+  Drift       Tap the brake while turning, or pull the handbrake. Hold the
+              brake to just slow down. Drifts fill the nitro.
   Nitro       Also fills from near misses and from driving in the oncoming
               lane (outlaws only).
   Shortcuts   Dirt roads cut across the big bends. An arrow shows as you
@@ -43,8 +44,8 @@ EVENTS
 
   Outlaw (21) Race, Hot Pursuit (a race with police in it), Duel,
               Time Attack, Getaway
-  Police (15) Hot Pursuit (bust the whole field), Interceptor (one suspect),
-              Rapid Response (reach the call, every crash adds 3 seconds)
+  Police (15) Hot Pursuit (bust the whole field), Interceptor (one suspect
+              who takes far more punishment), Rapid Response (reach the call, every crash adds 3 seconds)
 
   Outlaw weapons: spike strip, EMP, jammer, turbo
   Police weapons: spike strip, EMP, roadblock, helicopter

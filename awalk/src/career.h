@@ -11,7 +11,7 @@ static const char* MODEDESC[NMODE] = {
     "A street race the police would like a word about. Finish in the top three and don't get wrecked.",
     "No rivals, just you and every unit in the county. Reach the line with the car in one piece.",
     "Wreck the racers before they reach the line. Ram them, spike them, call in a roadblock.",
-    "One suspect in a very fast car. Take them out before they leave the county.",
+    "One suspect in a very fast, very tough car. Take them out before they leave the county.",
     "Get to the call as fast as you can. Every crash costs three seconds, every tap one." };
 
 // name, mode, region, light, seed, km, level, rivals' tier, rivals' upgrades, how many, heat, snow
@@ -56,8 +56,10 @@ struct Career {
     float progress(int side) const { int x = s.xp[side], l = 1; while (l < MAXLEVEL && x >= need(l)) { x -= need(l); l++; } return l >= MAXLEVEL ? 1.0f : x / (float)need(l); }
     static int sideOf(const Event& e) { return Sim::copMode(e.mode) ? 1 : 0; }
     static const char* rank(int side, int lv) { return RANKS[side][tmin(4, (lv - 1) / 4)]; }
-    static int xpFor(const Event& e, int medal, bool first) { static const float K[4] = { .16f, .62f, .80f, 1.0f }; return (int)(need(tmin(e.level, MAXLEVEL - 1)) * 1.12f * K[medal] * (first ? 1 : .45f)); }
-    static int cashFor(const Event& e, int medal, bool first) { static const float K[4] = { .12f, .55f, .75f, 1.0f }; return (int)((5000 + e.level * 2700 + e.level * e.level * 60) * K[medal] * (first ? 1 : .5f)) / 100 * 100; }
+    // a better medal pays the difference from the one you had (never less than a replay would), so going straight to gold is the best deal
+    static float share(const float* K, int medal, int had, float again) { if (medal <= had || !medal) return K[medal] * again; return had ? tmax(K[medal] - K[had], K[medal] * again) : K[medal]; }
+    static int xpFor(const Event& e, int medal, int had) { static const float K[4] = { .16f, .62f, .80f, 1.0f }; return (int)(need(tmin(e.level, MAXLEVEL - 1)) * 1.12f * share(K, medal, had, .45f)); }
+    static int cashFor(const Event& e, int medal, int had) { static const float K[4] = { .12f, .55f, .75f, 1.0f }; return (int)((5000 + e.level * 2700 + e.level * e.level * 60) * share(K, medal, had, .5f)) / 100 * 100; }
     void reset() { memset(&s, 0, sizeof s); s.magic = 0x48544C31; s.size = sizeof s; s.cash = 6000; for (int k = 0; k < 2; k++) { for (int i = 0; i < NCARS; i++) { Own& o = s.car[k][i]; o.rim = (u8)CARS[i].rim; o.paint = 255; o.fin = 1; o.stripec = 13; } for (int g = 0; g < 4; g++) s.gear[k][g] = g < 2 ? 2 : 1; s.car[k][0].own = 1; } }
     void refresh() { for (int i = 0; i < NCARS; i++) if (CARS[i].level <= level(1)) s.car[1][i].own = 1; }   // the force issues its cars by rank
     void load(const char* sv, const char* cf) { reset(); FILE* f = fopen(sv, "rb"); if (f) { static Save t; if (fread(&t, 1, sizeof t, f) == sizeof t && t.magic == s.magic && t.size == sizeof t) s = t; fclose(f); } refresh(); Cfg d = { 0x48544332, 1, 4, 100, 1, 80, 55, 1, 0, 0, 0, 0, 1 }; cfg = d; f = fopen(cf, "rb"); if (f) { Cfg t; if (fread(&t, 1, sizeof t, f) == sizeof t && t.magic == d.magic) cfg = t; fclose(f); } }
