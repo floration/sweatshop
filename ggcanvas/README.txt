@@ -51,6 +51,8 @@ CONTROLS
   Alt + wheel, or , .    turn the tool, also in the middle of a stroke. The Angle slider does the same, and every tool keeps its own.
                          With "Flat tools turn with stroke" on, the angle counts from square to the stroke: 90 paints with the edge.
                          Off, the tool holds that angle, as for calligraphy. Stamps and stencils turn too.
+  Alt + click            take a color from the canvas and see which tubes make it
+  T                      lay the reference picture over the canvas, or take it off
   W                      show what is still wet
   B                      show the brush, or just its outline
   There is no undo, like in real life. Wipe wet paint with the Rag, scrape it off, or let it dry and paint over it. Save often.
@@ -68,6 +70,25 @@ CONTROLS
   Bottom bar: run time faster, or wait 10 minutes, a day or a week. Tilt the easel, choose which
   way it is tipped, move the lamp, change the kind of light (black light too).
   A pen's tilt and twist lean and turn the tool.
+
+REFERENCE PICTURE
+  The Reference button in the bottom bar loads a picture to paint from (PNG, JPG, BMP, GIF, TIFF). You can also drop the file on the
+  window; a dropped .ggcanvas painting is opened. The picture floats beside the canvas: drag its title to move it, its corner to size it.
+  Over the canvas    shows it faintly on the canvas, to trace. It is only light: no paint, not saved, not in exports.
+  Grid               four squares along the short side, on the picture and on the canvas, for carrying a drawing over by eye
+  Click the picture  to match that color
+
+MATCHING A COLOR
+  "Match a color", above the glass palette, tells which tubes make a color, in whole parts, up to four tubes. Choose the color in the
+  panel, click one in the reference picture, or take one off the canvas (Alt + click, or the button). "Put on the brush" picks those
+  tubes and dips. The two patches show what you want and what the paint can do; some bright colors cannot be mixed from pigments.
+  It counts on a solid coat, dry for everything but oil. Thin paint lets the ground show, and a dirty brush changes the mix.
+  It works for the lamp that is on. Metals and glowing paints are left out.
+
+AFTER A CRASH
+  While there are unsaved changes, a copy is kept in the paintings folder, about every two minutes, in a pause between strokes (less
+  often when it takes long). It goes away when you save, or leave the painting on purpose. After a crash or a power cut, the next
+  start offers it. If you say no, it stays in that folder as left_behind_(date).ggcanvas. This is no undo: there is only the last one.
 
 GALLERY
   The Gallery button in the bottom bar has six paintings made with this program's own brushes and paints. The scenes are new; the
@@ -197,6 +218,8 @@ BUILDING
   src\render.h      Vulkan                             src\font.h    "Reed", the hand-made typeface
   src\mind.h        what the gallery pictures show    src\masters.h how each is painted, stroke by stroke
   src\finish.h      packs a finished painting small
+  src\reference.h   loads pictures, finds the tubes for a color         src\ui_match.h  their panels
+  src\rescue.h      the copy kept against crashes                       src\test_match.h  tests of all three
   src\chunks.h      memory for the painted parts only, and moving them off the card
   shaders\flow.comp paint moving     shaders\dry.comp    drying, soaking, settling, cracking
   shaders\stroke.comp brush on canvas shaders\resolve.comp paint to color     shaders\view.frag lighting

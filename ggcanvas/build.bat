@@ -35,14 +35,14 @@ where cl >nul 2>nul || goto gcc
 echo Building with Visual C++
 if not exist obj mkdir obj
 call :unlock ggcanvas.exe
-cl /nologo /std:c++17 /O2 /MT /EHsc /W3 /wd4244 /wd4305 /wd4267 /wd4996 /wd4838 /DNOMINMAX /D_CRT_SECURE_NO_WARNINGS /D_WIN32_WINNT=0x0A00 /Ivkheaders /Foobj\ /Feggcanvas.exe src\main.cpp /link /SUBSYSTEM:WINDOWS user32.lib gdi32.lib comdlg32.lib
+cl /nologo /std:c++17 /O2 /MT /EHsc /W3 /wd4244 /wd4305 /wd4267 /wd4996 /wd4838 /DNOMINMAX /D_CRT_SECURE_NO_WARNINGS /D_WIN32_WINNT=0x0A00 /Ivkheaders /Foobj\ /Feggcanvas.exe src\main.cpp /link /SUBSYSTEM:WINDOWS user32.lib gdi32.lib comdlg32.lib shell32.lib
 goto done
 :gcc
 where g++ >nul 2>nul || goto none
 echo Building with g++
 if not exist obj mkdir obj
 call :unlock ggcanvas.exe
-g++ -std=c++17 -O2 -static -mwindows -DNOMINMAX -D_WIN32_WINNT=0x0A00 -Ivkheaders -o ggcanvas.exe src/main.cpp -lgdi32 -luser32 -lcomdlg32
+g++ -std=c++17 -O2 -static -mwindows -DNOMINMAX -D_WIN32_WINNT=0x0A00 -Ivkheaders -o ggcanvas.exe src/main.cpp -lgdi32 -luser32 -lcomdlg32 -lshell32
 goto done
 :unlock
 rem A running copy keeps its exe locked, but Windows still lets it be renamed: move it into obj\ so the build can write a new one.

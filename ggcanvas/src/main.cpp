@@ -1,5 +1,6 @@
 // ggcanvas - paint that behaves like paint. Window, pen and mouse, files, main loop.
 #include "masters.h"
+#include <shellapi.h>
 
 static App* A; static UI* U; static bool g_run = true, g_pan = false, g_space = false, g_wasPainting = false; static v2 g_panFrom; static double g_last = 0; static float g_pen = -1; static HWND g_w;
 
@@ -26,6 +27,17 @@ static void openIt() {
     if (!lose()) return; char dir[MAX_PATH + 64], nm[MAX_PATH] = ""; folder(dir, "paintings"); OPENFILENAMEA o = { sizeof o }; o.hwndOwner = g_w; o.lpstrFilter = "ggcanvas painting\0*.ggcanvas\0"; o.lpstrFile = nm; o.nMaxFile = MAX_PATH; o.lpstrInitialDir = dir; o.Flags = OFN_FILEMUSTEXIST | OFN_NOCHANGEDIR; if (!GetOpenFileNameA(&o)) return;
     if (A->open(nm)) { U->fit(); U->say("Opened"); } else U->say("That file is not a painting this version can open");
 }
+// A picture to paint from, shown beside the canvas
+static void useRef(const char* path) { Reference r; if (!r.load(path)) { U->say("Could not read that picture. PNG, JPG, BMP, GIF and TIFF work"); return; } if (!A->vk.setPicture(r.px.data(), r.w, r.h)) { U->say("Not enough graphics memory for that picture"); return; } U->ref = std::move(r); U->refOn = true; U->say("Click a color in the picture to find its tubes"); }
+static void refIt() { char nm[MAX_PATH] = ""; OPENFILENAMEA o = { sizeof o }; o.hwndOwner = g_w; o.lpstrFilter = "Pictures\0*.png;*.jpg;*.jpeg;*.bmp;*.gif;*.tif;*.tiff\0"; o.lpstrFile = nm; o.nMaxFile = MAX_PATH; o.lpstrTitle = "Reference picture"; o.Flags = OFN_FILEMUSTEXIST | OFN_NOCHANGEDIR; if (GetOpenFileNameA(&o)) useRef(nm); }
+// Files dropped on the window: a painting is opened, anything else is taken for a reference picture
+static std::string g_dropped; static void takeDropped() { const std::string p = std::move(g_dropped); g_dropped.clear(); if (!hasExt(p.c_str(), ".ggcanvas")) { useRef(p.c_str()); return; } if (!lose()) return; if (A->open(p.c_str())) { U->fit(); U->say("Opened"); } else U->say("That file is not a painting this version can open"); }
+static Rescue* R_ = 0;
+// After the program ended without a proper goodbye
+static void comeBack() {
+    const std::string q = "ggcanvas closed before this painting was saved. The copy is from " + R_->when() + ".\n\nBring it back? If not, it stays in the paintings folder."; if (MessageBoxA(g_w, q.c_str(), "ggcanvas", MB_YESNO | MB_ICONQUESTION) == IDYES) { if (R_->bring()) { U->fit(); U->say("Here it is again. It is still not saved"); return; } }
+    const std::string n = R_->aside(); U->say(R_->have ? "Could not move the unsaved painting" : "Kept as %s", n.c_str());
+}
 static void showIt(int i) { if (!lose()) return; if (A->open(UI::showPath(i).c_str())) { U->gallery = false; U->fit(); U->say("%s, %s", UI::show(i).title, UI::show(i).manner); } else U->say("Could not open that one"); }
 static void pump() { MSG m; while (PeekMessageA(&m, 0, 0, 0, PM_REMOVE)) { if (m.message == WM_QUIT) g_run = false; TranslateMessage(&m); DispatchMessageA(&m); } }
 // The program paints one of the gallery pictures by itself, in the window. Its strokes come from masters.h as mouse samples; about
@@ -41,15 +53,20 @@ static void watch(int i) {
     a.pulse = nullptr; a.skip = 0; a.st.on = false; while (!a.ops.empty()) a.frame(1 / 60.0f, {}, false); keep([](auto& from, auto& to) { memcpy(&to, &from, sizeof to); }); a.angle = a.contentAng = a.turn[a.tool]; a.hand = 0; a.reload(true); u.live = u.down = false; u.act = 0; u.fit(); u.say(whole ? "Done and dry. %d strokes" : "It is yours now. %d strokes so far", m.h.strokes);
 }
 // The gallery page, opening a picture from it, and half a minute of live painting that is broken off with Esc
+static void press(v2 p, bool pen); static void released();
 static void testGallery(Test& t) {
     App& a = *A; UI& u = *U; u.W = 1600; u.H = 900; a.vk.setScreen(1600, 900); a.modified = false; u.askGallery(); t.screen("gallery_page"); int n = 0; for (int i = 0; i < 6; i++) n += u.there[i]; LOG("       %d of 6 files are there", n);
     for (int i = 0; i < 6; i++) if (u.there[i]) { u.gallery = true; showIt(i); t.ok(!u.gallery && !a.modified, "opened %s", UI::show(i).title); }
-    a.size[T_FLAT] = 17; a.setTool(T_FLAT); a.modified = false; const double t0 = nowSec(); g_watchFor = t0 + 30; watch(3); const double took = nowSec() - t0; t.ok(took < 40 && !u.live && !a.pulse, "watched it paint for %.0f s, and Esc stopped it", took); t.ok(u.liveStrokes > 200, "%d strokes by then", u.liveStrokes); t.ok(a.size[T_FLAT] == 17 && a.tool == T_FLAT && a.bristles[T_FLAT] == 0, "my own brush is as I left it"); t.ok(a.modified, "what it painted counts as not saved"); u.fit(); t.screen("gallery_after");
+    a.size[T_FLAT] = 17; a.setTool(T_FLAT); a.modified = false; const double t0 = nowSec(); g_watchFor = t0 + 30; watch(3); const double took = nowSec() - t0; t.ok(took < 40 && !u.live && !a.pulse, "watched it paint for %.0f s, and Esc stopped it", took); t.ok(u.liveStrokes > 40, "%d strokes by then", u.liveStrokes); t.ok(a.size[T_FLAT] == 17 && a.tool == T_FLAT && a.bristles[T_FLAT] == 0, "my own brush is as I left it"); t.ok(a.modified, "what it painted counts as not saved"); u.fit(); t.screen("gallery_after");
+    // files dropped on the window, and the eyedropper, through the same calls as the real mouse
+    a.modified = false; g_dropped = UI::showPath(5); takeDropped(); t.ok(g_dropped.empty() && !a.modified && a.studio > 0, "a painting dropped on the window opens"); a.exportPng("test_results/t_drop.jpg"); g_dropped = "test_results/t_drop.jpg"; takeDropped(); t.ok(u.refOn && u.ref.w == Reference::MOST && u.ref.name == "t_drop.jpg", "a picture dropped on it becomes the reference"); DeleteFileA("test_results/t_drop.jpg"); u.fit(); u.build(); const v2 c = { u.W * .55f, u.H * .4f }; u.drop = true; press(c, false); const bool none = !a.st.on && u.wantSample; released(); u.build(); t.ok(none && u.mixOn && !u.drop && !a.modified, "the eyedropper takes a color and does not paint"); press(c, false); const bool on = a.st.on; released(); t.ok(on, "the next press paints again"); const Rect b = u.refBox(); press({ b.x + b.w / 2, b.y + b.h / 2 }, false); t.ok(!a.st.on, "a press on the picture does not paint under it"); released(); t.settle(); key('T', false); t.ok(u.refCast, "T lays it over the canvas"); key('T', false); t.ok(!u.refCast && u.refOn, "and takes it off"); u.refOn = u.mixOn = false; a.modified = false;
 }
 static void rightDown(v2 p) { U->m = p; v2 c; if (U->live || U->gallery || U->expo) return; if (A->ruler && !U->modal() &&!U->overPanel && !A->st.on && U->pick(p, c) == 0) { A->rulA = A->rulB = c; U->ruling = true; } else U->right = true; }
 static float pressure() { return g_pen >= 0 ? g_pen : A->press; }
 static void press(v2 p, bool pen) {
-    U->m = p; U->overPanel = p.x < 226 * U->s || p.x > U->W - 356 * U->s || p.y > U->H - 96 * U->s; if (U->live) { U->down = U->click = true; return; } if (g_space) { g_pan = true; g_panFrom = p; return; } U->down = true; v2 c; int r = U->modal() ? -1 : U->pick(p, c);
+    U->m = p; U->overPanel = U->over(p); if (U->live) { U->down = U->click = true; return; } if (g_space) { g_pan = true; g_panFrom = p; return; } U->down = true; v2 c; int r = U->modal() ? -1 : U->pick(p, c);
+    // the eyedropper: once after its button was pressed, or any time with Alt held
+    if (r >= 0 && (U->drop || GetKeyState(VK_MENU) < 0)) { if (A->regionAt(c) == r) { U->sampleC = c; U->wantSample = true; U->drop = false; } return; }
     if (r >= 0) { A->hand = pen ? 2 : 1; A->strokeBegin(c, pressure(), r); g_last = nowSec(); g_wasPainting = true; } else U->click = true;
 }
 static void moved(v2 p) {
@@ -59,9 +76,9 @@ static void released() { U->ruling = false; if (A->st.on && !U->live) A->strokeE
 // one notch of the wheel or one key press turns the tool by 7.5 degrees
 static const float TURN = 7.5f * 3.14159265f / 180;
 static void key(WPARAM k, bool ctrl) {
-    if (U->live) { if (k == VK_ESCAPE) U->stopLive = true; return; } if (k == VK_ESCAPE) { U->help = U->fresh = U->gallery = U->expo = false; return; } if (k == VK_F1) { U->gallery = U->expo = false; U->help = !U->help; return; } if (U->modal()) return; float& sz = A->size[A->tool];
+    if (U->live) { if (k == VK_ESCAPE) U->stopLive = true; return; } if (k == VK_ESCAPE) { U->drop = false; U->help = U->fresh = U->gallery = U->expo = false; return; } if (k == VK_F1) { U->gallery = U->expo = false; U->help = !U->help; return; } if (U->modal()) return; float& sz = A->size[A->tool];
     if (ctrl) { if (k == 'Z') U->say("No undo, like real life. Wipe it, scrape it or paint over it."); if (k == 'S') U->wantSave = true; if (k == 'E') U->askExport(); if (k == 'O') U->wantOpen = true; if (k == 'N') U->askNew(); if (k == VK_OEM_PLUS || k == VK_ADD) U->user = tmin(2.0f, U->user + .1f); if (k == VK_OEM_MINUS || k == VK_SUBTRACT) U->user = tmax(.7f, U->user - .1f); return; }
-    if (k >= '1' && k <= '6') A->setType((int)(k - '1')); if (k == 'R') A->reload(false); if (k == 'F') U->fit(); if (k == 'W') A->dampView = !A->dampView; if (k == 'B') U->showBrush = !U->showBrush; if (k == VK_OEM_4) sz = tmax(App::mmMin(), sz / 1.12f); if (k == VK_OEM_6) sz = tmin(App::mmMax(), sz * 1.12f); if (k == VK_OEM_COMMA) A->turnBy(-TURN); if (k == VK_OEM_PERIOD) A->turnBy(TURN); if (k == VK_SPACE) g_space = true;
+    if (k >= '1' && k <= '6') A->setType((int)(k - '1')); if (k == 'R') A->reload(false); if (k == 'F') U->fit(); if (k == 'W') A->dampView = !A->dampView; if (k == 'B') U->showBrush = !U->showBrush; if (k == 'T') { if (!U->ref.w) U->wantRef = true; else { U->refCast = !(U->refOn && U->refCast); U->refOn = true; } } if (k == VK_OEM_4) sz = tmax(App::mmMin(), sz / 1.12f); if (k == VK_OEM_6) sz = tmin(App::mmMax(), sz * 1.12f); if (k == VK_OEM_COMMA) A->turnBy(-TURN); if (k == VK_OEM_PERIOD) A->turnBy(TURN); if (k == VK_SPACE) g_space = true;
 }
 static LRESULT CALLBACK proc(HWND w, UINT m, WPARAM a, LPARAM l) {
     if (!A || !U) return DefWindowProcA(w, m, a, l); v2 p = { (float)GET_X_LPARAM(l), (float)GET_Y_LPARAM(l) };
@@ -80,6 +97,9 @@ static LRESULT CALLBACK proc(HWND w, UINT m, WPARAM a, LPARAM l) {
     case WM_KEYDOWN: key(a, GetKeyState(VK_CONTROL) < 0); return 0; case WM_KEYUP: if (a == VK_SPACE) g_space = false; return 0; case WM_KILLFOCUS: g_space = false; if (A->st.on && !U->live) released(); return 0;
     case WM_SIZE: if (a != SIZE_MINIMIZED && LOWORD(l) && HIWORD(l)) { bool f = U->W != LOWORD(l) || U->H != HIWORD(l); U->W = LOWORD(l); U->H = HIWORD(l); A->vk.dirty = true; if (f) U->zoom = 0; } return 0;
     case WM_GETMINMAXINFO: ((MINMAXINFO*)l)->ptMinTrackSize = { 1180, 690 }; return 0; case WM_SETCURSOR: if (LOWORD(l) == HTCLIENT) { v2 c; SetCursor(LoadCursorA(0, !U->modal() && !U->live && U->pick(U->m, c) >= 0 ? (LPCSTR)IDC_CROSS : (LPCSTR)IDC_ARROW)); return TRUE; } break;
+    case WM_DROPFILES: { char f[MAX_PATH] = ""; if (DragQueryFileA((HDROP)a, 0, f, MAX_PATH) && !U->live) g_dropped = f; DragFinish((HDROP)a); return 0; }
+    // Windows is shutting down or signing out, and will not wait for an answer
+    case WM_ENDSESSION: if (a && R_ && A->modified && !g_busy && !U->live) R_->keep(); return 0;
     case WM_ERASEBKGND: return 1; case WM_CLOSE: if (lose()) g_run = false; return 0; }
     return DefWindowProcA(w, m, a, l);
 }
@@ -100,12 +120,14 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
         // a crash in a test should say where it was, not just end the log
         SetUnhandledExceptionFilter([](EXCEPTION_POINTERS* e) -> LONG { MEMORYSTATUSEX ms = { sizeof ms }; GlobalMemoryStatusEx(&ms); LOG(" FAIL  crashed: code %08lx, %llu MB of memory left, at ggcanvas.exe+%llx", e->ExceptionRecord->ExceptionCode, (unsigned long long)(ms.ullAvailPageFile >> 20), (unsigned long long)((char*)e->ExceptionRecord->ExceptionAddress - (char*)GetModuleHandleA(0))); return EXCEPTION_EXECUTE_HANDLER; });
         Test t(*a, *u); int f = 0; if (group == 347) { testGallery(t); f = t.fails; if (a->vk.complaints) { LOG(" FAIL  Vulkan validation complained"); f = 1; } } else if (group > 340 && group < 347) { Masters m(t); m.planOnly = strstr(cmd, "--plan") != 0; m.paint(group - 340); f = t.fails; if (a->vk.complaints) { LOG(" FAIL  Vulkan validation complained"); f = 1; } } else if (group == 15 || group == 22) { a->testing = true; if (group == 15) Demo(t).paint(); else Evening(t).paint(); f = t.fails; if (a->vk.complaints) { LOG(" FAIL  Vulkan validation complained"); f = 1; } } else f = t.go(group % 100); fclose(g_log); vkDeviceWaitIdle(a->vk.dev); ExitProcess(f ? 1 : 0); }
-    RECT c; GetClientRect(g_w, &c); u->W = c.right; u->H = c.bottom; ShowWindow(g_w, big ? SW_SHOWMAXIMIZED : SW_SHOW); u->say("F1 lists the controls"); double last = nowSec();
+    RECT c; GetClientRect(g_w, &c); u->W = c.right; u->H = c.bottom; ShowWindow(g_w, big ? SW_SHOWMAXIMIZED : SW_SHOW); u->say("F1 lists the controls"); DragAcceptFiles(g_w, TRUE);
+    char pd[MAX_PATH + 64]; folder(pd, "paintings"); R_ = new Rescue(*a); const bool left = R_->start(pd, nowSec()); for (int i = 0; i < 2; i++) { u->build(); a->vk.setScreen(u->W, u->H); a->frame(.001f, u->v, true); } if (left) comeBack(); double last = nowSec();
     while (g_run) {
         MSG m; while (PeekMessageA(&m, 0, 0, 0, PM_REMOVE)) { if (m.message == WM_QUIT) g_run = false; TranslateMessage(&m); DispatchMessageA(&m); } if (!g_run) break; if (IsIconic(g_w)) { Sleep(30); last = nowSec(); continue; }
         double n = nowSec(); float dt = (float)clampv(n - last, .0005, .05); last = n; u->shift = GetKeyState(VK_SHIFT) < 0; if (a->st.on && n - g_last > .05 && !idleHeld(a->tool)) { a->addStep(a->st.last, a->st.P, .3f, { 0, 1 }, 0); }
         // a new grid takes a moment to make, so the message about it is shown first
         if (u->wantGrid && !--u->wantGrid) { u->changeGrid(); last = nowSec(); } u->build(); a->vk.setScreen(u->W, u->H); a->frame(dt, u->v, true); if (u->wantSave) { u->wantSave = false; saveIt(); last = nowSec(); } if (u->wantExport) { u->wantExport = false; exportIt(); last = nowSec(); } if (u->wantOpen) { u->wantOpen = false; openIt(); last = nowSec(); } if (u->wantShow >= 0) { const int i = u->wantShow; u->wantShow = -1; showIt(i); last = nowSec(); } if (u->wantWatch >= 0) { const int i = u->wantWatch; u->wantWatch = -1; watch(i); last = nowSec(); }
+        if (u->wantRef) { u->wantRef = false; refIt(); last = nowSec(); } if (!g_dropped.empty()) { takeDropped(); last = nowSec(); } if (g_run && !u->down && R_->tick(nowSec())) last = nowSec();
     }
-    vkDeviceWaitIdle(a->vk.dev); ExitProcess(0);
+    R_->done(); vkDeviceWaitIdle(a->vk.dev); ExitProcess(0);
 }

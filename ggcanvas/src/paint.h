@@ -197,14 +197,20 @@ static float g_WD65[3][8];
 struct RGB { float r, g, b; };
 static u32 packRGB(RGB c) { auto e = [](float v) { v = clampv(v, 0.0f, 1.0f); v = v < .0031308f ? v * 12.92f : 1.055f * powf(v, 1 / 2.4f) - .055f; return (u32)(v * 255 + .5f); }; return e(c.r) | e(c.g) << 8 | e(c.b) << 16 | 0xff000000u; }
 // The same Kubelka-Munk the shaders run, for swatches: um of each pigment in a binder of index nm over a flat white or black
-static RGB paintColor(const float (&um)[NPIG], float nm, float ground, bool glossy = true) {
-    static const float LAM[8] = { 1.146f, 1.098f, 1.055f, 1.018f, .983f, .953f, .924f, .899f }; float sc = 0; RGB o = {}; const float (*W)[8] = g_dark ? g_WD65 : g_W; // swatches stay readable in the dark
-    for (int i = 0; i < NPIG; i++) { if (um[i] <= 0) continue; float m = PIG[i].n / nm; m *= m; float L = (m - 1) / (m + 2); sc += um[i] * PIG[i].s * (L * L + .004f); }
+static float scatters(int i, float nm) { float m = PIG[i].n / nm; m *= m; float L = (m - 1) / (m + 2); return PIG[i].s * (L * L + .004f); }
+// A film that absorbs Ks in each band and scatters sc in all. k2: how much of the light inside its top bounces back in; lift: what a
+// rough top throws back besides.
+static RGB filmColor(const float (&Ks)[8], float sc, float ground, float k2, float lift = 0) {
+    static const float LAM[8] = { 1.146f, 1.098f, 1.055f, 1.018f, .983f, .953f, .924f, .899f }; RGB o = {}; const float (*W)[8] = g_dark ? g_WD65 : g_W; // swatches stay readable in the dark
     for (int b = 0; b < 8; b++) {
-        float K = 0, S = sc * LAM[b]; for (int i = 0; i < NPIG; i++) K += um[i] * PIG[i].K[b];
-        float q = sqrtf(K * (K + 2 * S)), c = q < 1e-3f ? 1 : q / tanhf(tmin(q, 12.0f)), R = clampv((S - ground * (S + K) + ground * c) / (S + K - ground * S + c), 0.0f, 1.0f), k2 = glossy ? .52f : 0;
-        R = .96f * (1 - k2) * R / (1 - k2 * R); o.r += R * W[0][b]; o.g += R * W[1][b]; o.b += R * W[2][b];
+        float K = Ks[b], S = sc * LAM[b];
+        float q =sqrtf(K * (K + 2 * S)), c = q < 1e-3f ? 1 : q / tanhf(tmin(q, 12.0f)), R = clampv((S - ground * (S + K) + ground * c) / (S + K - ground * S + c), 0.0f, 1.0f);
+        R = .96f * (1 - k2) * R / (1 - k2 * R) + lift; o.r += R * W[0][b]; o.g += R * W[1][b]; o.b += R * W[2][b];
     }
+    return o;
+}
+static RGB paintColor(const float (&um)[NPIG], float nm, float ground, bool glossy = true) {
+    float sc = 0, K[8] = {}; for (int i = 0; i < NPIG; i++) { if (um[i] <= 0) continue; sc += um[i] * scatters(i, nm); for (int b = 0; b < 8; b++) K[b] += um[i] * PIG[i].K[b]; } RGB o = filmColor(K, sc, ground, glossy ? .52f : 0);
     // the glowing ones give back some of the daylight's ultraviolet
     static const float GLOW[4][3] = { { 1, .10f, .32f }, { .55f, 1, .06f }, { .07f, .30f, 1 }, { .12f, 1, .40f } }; for (int i = 0; i < 4; i++) if (um[36 + i] > 0) { float f = .22f * (1 - expf(-um[36 + i] / 3)); o.r += f * GLOW[i][0]; o.g += f * GLOW[i][1]; o.b += f * GLOW[i][2]; }
     return o;

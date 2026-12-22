@@ -2,6 +2,7 @@
 // and leaves pictures in test_results\. Runs only with --test. The groups are independent and run side by side.
 #pragma once
 #include "ui.h"
+#include "rescue.h"
 #include <wincodec.h>
 
 struct Test {
@@ -129,13 +130,14 @@ struct Test {
     void picture() {
         fresh(0, 0); unsigned rs = 7; auto rnd = [&](float lo, float hi) { rs = rs * 1664525u + 1013904223u; return lo + (hi - lo) * ((rs >> 8) & 0xffff) / 65535.0f; };
         paint(OIL, { 0, 0, 0, 0, 0, 0, 11, 4 }, T_FLAT, 34, 1.1f, .1f); for (int i = 0; i < 9; i++) stroke({ { -20, 30 + i * 62.0f }, { 760, 40 + i * 62.0f + rnd(-14, 14) }, { 1560, 30 + i * 62.0f } }, .6f, 300);
+        const double t0 = nowSec(); auto far_ = [&](const char* s) { LOG("       %s after %.0f s, %u frames, %d trips to the computer's memory. %.0f MB for the painting, %.0f free on the card", s, nowSec() - t0, a.frameNo, a.vk.trips, a.vk.capU / 8.0, a.vk.freeCardMB()); }; far_("sky");
         paint(OIL, { 0, 0, 0, 0, 0, 0, 2, 5 }, T_FLAT, 30, 1, .1f); for (int i = 0; i < 4; i++) stroke({ { -20, 430 + i * 40.0f }, { 1560, 440 + i * 38.0f } }, .6f, 300);
         paint(OIL, { 10, 0, 0, 8 }, T_FILBERT, 24, 1); for (int i = 0; i < 26; i++) { float x = i * 62.0f, h = 60 + 90 * sinf(i * .5f) * sinf(i * .23f + 1) + rnd(0, 30); stroke({ { x, 560 - h }, { x + 30, 640 } }, .6f, 200); }
-        paint(OIL, { 14, 4, 4, 9 }, T_FLAT, 30, 1); for (int i = 0; i < 9; i++) stroke({ { -20, 640 + i * 62.0f }, { 700, 650 + i * 62.0f + rnd(-20, 20) }, { 1560, 630 + i * 62.0f } }, .6f, 300);
+        far_("hills"); paint(OIL, { 14, 4, 4, 9 }, T_FLAT, 30, 1); for (int i = 0; i < 9; i++) stroke({ { -20, 640 + i * 62.0f }, { 700, 650 + i * 62.0f + rnd(-20, 20) }, { 1560, 630 + i * 62.0f } }, .6f, 300);
         paint(OIL, { 3, 3, 4, 13 }, T_FAN, 24, 1.2f); for (int i = 0; i < 90; i++) { float x = rnd(0, 1530), y = rnd(740, 1130); stroke({ { x, y }, { x + rnd(-14, 14), y - rnd(40, 90) } }, .5f, 200); }
-        paint(OIL, { 9, 10 }, T_ROUND, 8, 1); stroke({ { 1110, 860 }, { 1120, 600 }, { 1090, 380 } }, .9f, 120); stroke({ { 1118, 600 }, { 1210, 440 } }, .5f, 120); stroke({ { 1112, 520 }, { 1020, 400 } }, .5f, 120);
+        far_("grass"); paint(OIL, { 9, 10 }, T_ROUND, 8, 1); stroke({ { 1110, 860 }, { 1120, 600 }, { 1090, 380 } }, .9f, 120); stroke({ { 1118, 600 }, { 1210, 440 } }, .5f, 120); stroke({ { 1112, 520 }, { 1020, 400 } }, .5f, 120);
         paint(OIL, { 5, 2 }, T_KNIFE, 11, 1.2f); for (int i = 0; i < 95; i++) { float r = rnd(0, 1), q = rnd(0, 6.28f); float x = 1105 + cosf(q) * 210 * sqrtf(r), y = 330 + sinf(q) * 160 * sqrtf(r); if (i == 34) paint(OIL, { 2, 2, 0 }, T_KNIFE, 11, 1.2f); if (i == 66) paint(OIL, { 6, 8 }, T_KNIFE, 9, 1.0f); stroke({ { x, y }, { x + rnd(-26, 26), y + rnd(14, 30) } }, .5f, 150); }
-        png("10_picture"); a.lightHt = 16; png("11_picture_raking_light"); a.lightHt = 42;
+        far_("tree"); png("10_picture"); a.lightHt = 16; png("11_picture_raking_light"); a.lightHt = 42;
         ui.fit(); for (int i = 0; i < 5; i++) { static const int PG[5] = { 0, 2, 5, 10, 13 }; paint(OIL, { PG[i] }, T_TUBE, 9); stroke({ { PALX + 60 + i * 95.0f, 60 }, { PALX + 75 + i * 95.0f, 85 } }, .6f, 60); }
         // drag yellow and blue together with a flat and work them round
         paint(OIL, { 2 }, T_FLAT, 14, .05f); a.wash(true); a.frame(.016f, {}, false); a.redip = false; stroke({ { PALX + 160, 60 }, { PALX + 220, 300 } }, .6f, 200); stroke({ { PALX + 155, 65 }, { PALX + 225, 330 } }, .6f, 200); stroke({ { PALX + 350, 60 }, { PALX + 230, 300 } }, .6f, 200);
@@ -395,10 +397,11 @@ struct Test {
     }
 
 #include "test_craft.h"
+#include "test_match.h"
     static const int NGROUP = 14;
     int go(int g) {
         double t0 = nowSec(); ui.W = 1600; ui.H = 900; a.vk.setScreen(1600, 900); a.testing = true; run(.1);
-        switch (g) { case 0: picture(); break; case 1: swatchOil(); break; case 2: swatchWater(); break; case 3: conserve(); break; case 4: mixing(); break; case 5: oilTime(); break; case 6: waterTime(); break; case 7: rim(); break; case 8: grains(); break; case 9: runs(); break; case 10: surface(); break; case 11: files(); exports(); break; case 12: brushes(); turning(); break; case 13: shapes(); break; case 16: everyGrid(); break; case 17: gridSpeed(); break; case 18: slider(); break; case 19: colors(); break; case 20: tools(); break; case 21: bigger(); break; case 23: masks(); break; case 24: wetWork(); break; case 25: marbling(); break; case 26: onDry(); break; case 27: drawing(); craftScreens(); break; case 28: presses(); break; case 29: showpiece(); break; case 31: closeUp(); break; case 32: making(); break; case 33: makingSpeed(); break; case 34: fullSize(); break; case 35: enlarged(); break; default: speed(); }
+        switch (g) { case 0: picture(); break; case 1: swatchOil(); break; case 2: swatchWater(); break; case 3: conserve(); break; case 4: mixing(); break; case 5: oilTime(); break; case 6: waterTime(); break; case 7: rim(); break; case 8: grains(); break; case 9: runs(); break; case 10: surface(); break; case 11: files(); exports(); break; case 12: brushes(); turning(); break; case 13: shapes(); break; case 16: everyGrid(); break; case 17: gridSpeed(); break; case 18: slider(); break; case 19: colors(); break; case 20: tools(); break; case 21: bigger(); break; case 23: masks(); break; case 24: wetWork(); break; case 25: marbling(); break; case 26: onDry(); break; case 27: drawing(); craftScreens(); break; case 28: presses(); break; case 29: showpiece(); break; case 31: closeUp(); break; case 32: making(); break; case 33: makingSpeed(); break; case 34: fullSize(); break; case 35: enlarged(); break; case 36: matching(); break; default: speed(); }
         if (a.vk.complaints) ok(false, "Vulkan validation complained %d times", a.vk.complaints); LOG("       group %d: %d checks, %d failed, validation %s, %.0f s", g, n, fails, a.vk.check ? "on" : "off", nowSec() - t0); return fails;
     }
 };
@@ -411,12 +414,12 @@ static int testAll() {
     // every grid below. The finest take 5 GB of graphics memory, so those from 400 on run two at a time. Group 17 times them, alone.
     // 7: hardly any graphics memory allowed. 8: ordinary images, as on cards that cannot do sparse ones.
     static const char* RES[9] = { "", " --coarse", " --res=0.5", " --res=0.3", " --res=0.05", " --res=0.02", " --res=0.01", " --cap=400", " --dense" };
-    static const int COARSE[5] = { 8, 12, 9, 3, 11 }; std::vector<int> todo = { 20, 19, 24, 26, 23, 27, 28, 25, 32 }, logs; todo.insert(todo.end(), ORDER, ORDER + N); for (int g = 0; g <= N; g++) logs.push_back(g); for (int g : { 19, 20, 23, 24, 25, 26, 27, 28, 32 }) logs.push_back(g); for (int g : COARSE) { todo.push_back(100 + g); logs.push_back(100 + g); } for (int r = 0; r < 7; r++) { todo.push_back(r * 100 + 16); logs.push_back(r * 100 + 16); if (r >= 4) { todo.push_back(r * 100 + 17); logs.push_back(r * 100 + 17); } } for (int g : { 35, 135, 418, 634, 635, 721, 735, 803, 811, 824, 835 }) { todo.push_back(g); logs.push_back(g); }
+    static const int COARSE[5] = { 8, 12, 9, 3, 11 }; std::vector<int> todo = { 20, 19, 24, 26, 23, 27, 28, 25, 32 }, logs; todo.insert(todo.end(), ORDER, ORDER + N); for (int g = 0; g <= N; g++) logs.push_back(g); for (int g : { 19, 20, 23, 24, 25, 26, 27, 28, 32 }) logs.push_back(g); for (int g : COARSE) { todo.push_back(100 + g); logs.push_back(100 + g); } for (int r = 0; r < 7; r++) { todo.push_back(r * 100 + 16); logs.push_back(r * 100 + 16); if (r >= 4) { todo.push_back(r * 100 + 17); logs.push_back(r * 100 + 17); } } for (int g : { 35, 36, 135, 136, 418, 436, 836, 634, 635, 721, 735, 803, 811, 824, 835 }) { todo.push_back(g); logs.push_back(g); }
     // While tuning one thing, "only 8 108 14" in obj\autotest runs just those groups
     bool timing = true; if (FILE* f = fopen("obj/autotest", "r")) { char w[64]; if (fscanf(f, "%63s", w) == 1 && !strcmp(w, "only")) { todo.clear(); logs.clear(); timing = false; int g; while (fscanf(f, "%d", &g) == 1) { logs.push_back(g); if (g == N) timing = true; else todo.push_back(g); } LOG("ONLY SOME OF THE GROUPS:"); } fclose(f); }
     for (int g : logs) { char p[64]; snprintf(p, 64, "test_results/part%d.log", g); DeleteFileA(p); }
     auto launch = [&](int g) { char c[MAX_PATH + 40]; snprintf(c, sizeof c, "\"%s\" --test=%d%s", me, g, RES[clampv(g / 100, 0, 8)]); STARTUPINFOA si = { sizeof si }; PROCESS_INFORMATION pi; if (!CreateProcessA(0, c, 0, 0, FALSE, 0, 0, 0, &si, &pi)) { LOG(" FAIL  could not start group %d", g); bad++; return; } CloseHandle(pi.hThread); live.push_back(pi.hProcess); };
-    auto reap = [&]() { DWORD w = WaitForMultipleObjects((DWORD)live.size(), live.data(), FALSE, 300000); if (w >= live.size()) { LOG(" FAIL  a test group hung"); w = 0; TerminateProcess(live[0], 9); WaitForSingleObject(live[0], 5000); } DWORD e = 1; GetExitCodeProcess(live[w], &e); if (e) bad++; CloseHandle(live[w]); live.erase(live.begin() + w); };
+    auto reap = [&]() { DWORD w = WaitForMultipleObjects((DWORD)live.size(), live.data(), FALSE, 540000); if (w >= live.size()) { LOG(" FAIL  a test group hung"); w = 0; TerminateProcess(live[0], 9); WaitForSingleObject(live[0], 5000); } DWORD e = 1; GetExitCodeProcess(live[w], &e); if (e) bad++; CloseHandle(live[w]); live.erase(live.begin() + w); };
     // Another group starts beside those running only while the computer has memory to spare, for whoever else is using it. The last
     // one started gets a moment first, so that what it takes shows.
     double last = 0, least = 1e9; auto room = [&]() { if (!live.empty() && nowSec() - last < 2) Sleep((DWORD)(2000 - 1000 * tmin(2.0, nowSec() - last))); MEMORYSTATUSEX ms = { sizeof ms }; GlobalMemoryStatusEx(&ms); const double gb = tmin(ms.ullAvailPageFile, ms.ullAvailPhys + (6ull << 30)) / 1073741824.0; if (!live.empty() && gb < 14) return false; least = tmin(least, gb); return true; };
