@@ -19,9 +19,13 @@ def bend(p, n=5):                                                         # a sm
     p = [np.array([*q, 0][:3], float) for q in p]; p = [2 * p[0] - p[1], *p, 2 * p[-1] - p[-2]]; out = []
     for a, b, c, d in zip(p, p[1:], p[2:], p[3:]): out += [tuple(.5 * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (3 * b - a - 3 * c + d) * t ** 3)) for t in np.linspace(0, 1, n, endpoint=False)]
     return out + [tuple(p[-2])]
+LONG = False                                                              # while a big sword is built: its blade gets nearly twice as long, see big()
+def far(y): return y if y < -.5 else -.5 + (y + .5) * 1.9                 # where a spot on the blade ends up then
 def blade(y0, y1, w, ramp='steel', mid=None, groove=(0, .68), gw=.3, bev=.64, h=.05, n=72, z=0, one=0, glints=((.28, .4), (.62, .78))):
     # w(t) = half the width, or one for the left and one for the right; mid(t) = how far the middle wanders; one = the side with the only edge
-    c = mid or (lambda t: 0); L = y1 - y0; w2 = w if isinstance(w, tuple) else (w, w); at = lambda t: np.array([c(t), y0 + L * t]); V, F = [], {}
+    c = mid or (lambda t: 0); w2 = w if isinstance(w, tuple) else (w, w)
+    if LONG: y0, y1 = far(y0), far(y1); slim = w2; w2 = tuple(lambda t, f=f: f(t) * .88 for f in slim)
+    L = y1 - y0; at = lambda t: np.array([c(t), y0 + L * t]); V, F = [], {}
     U = (-1, -.62, -.1, .5, 1) if one > 0 else (-1, -.5, .1, .62, 1) if one < 0 else (-1, -bev, -gw, 0, gw, bev, 1); m = len(U); seed = random.uniform(0, 9)
     for i in range(n + 1):
         t = i / n; d = at(min(1, t + .01)) - at(max(0, t - .01)); d /= np.hypot(*d); nor = np.array([d[1], -d[0]]); p = at(t)
@@ -141,24 +145,29 @@ def _():
 def _():
     blade(-.6, 1.46, (prof(0, .16, .28, .16, .3, .3, .42, .15, .56, .14, .58, .26, .7, .12, 1, 0), prof(0, .16, .8, .13, 1, 0)), 'gore', lambda t: .1 * t, groove=(0, .85), gw=.2); relief(lambda X, Y: ell(X, Y, 0, 0, .28, .2, .2), 'dragon', -.4, .4, -.3, .3, at=(0, -.7), rough=.08); both(lambda s: path(bend([(s * .2, -.7, .05), (s * .4, -.74, .05), (s * .46, -.52, .05)]), .07, 'bone', .01)); handle(-1.2, -.84, .09, 'black cloth', 'gold'); path(bend([(0, -1.18, 0), (-.05, -1.34, 0), (.1, -1.46, 0)]), .11, 'dragon', .02); cutgem('topaz', 0, -.7, .13, .17)
 
-# ------------------------------------------------------------------ big swords: 2 x 3, laid across the corner. Built upright, y from -1.68 to 1.68
+# ------------------------------------------------------------------ big swords: 2 x 3, laid across the corner. Built upright, y from -1.68 to 1.68,
+# then the blade is drawn out to far(1.68) = 3.64 and the whole sword made smaller until it fits again: proper longswords.
 def big(name):
-    def deco(f): WEAR['l_bigsword_' + name] = (64, 96, lambda: sub(Rot(-28, 'Z'), f)); return f
+    def deco(f):
+        def build():
+            global LONG
+            LONG = True; sub(Rot(-29, 'Z') @ Matrix.Scale(3.3 / 5.34, 4) @ At(0, -.97, 0), f); LONG = False
+        WEAR['l_bigsword_' + name] = (64, 96, build); return f
     return deco
 def twohand(y0, y1, mat='leather', wire='darkwood', r=.1): handle(y0, y1, r, mat, wire, 8)
 @big('greatsword')
 def _(): blade(-.62, 1.68, prof(0, .25, .86, .2, 1, 0)); quill(-.68, [(0, 0), (.36, 0), (.62, .1)], .095, 'iron', .075, .11); collar(-.68, .2, .22, 'iron'); twohand(-1.4, -.74); wheel(-1.52, .18, 'iron', 'ruby')
 @big('zweihander')
-def _(): blade(-.3, 1.68, prof(0, .2, .86, .16, 1, 0)); both(lambda s: slab([(s * .05, -.42), (s * .1, -.3), (s * .42, -.1), (s * .24, -.38)], 'steel', .1, .02, .02)); box(0, -.5, .2, .42, 'redleather', .16, 0, .03); [box(0, -.62 + i * .12, .22, .03, 'bronze', .18, 0, .01) for i in range(3)]; quill(-.76, [(0, 0), (.3, .03), (.6, -.05), (.72, .1), (.6, .16)], .08, 'gold', .04); twohand(-1.48, -.8, 'black cloth', 'gold'); lathe([(.03, -1.7), (.15, -1.58), (.08, -1.46)], 'gold', 8, smooth=False)
+def _(): blade(-.47, 1.68, prof(0, .2, .86, .16, 1, 0)); both(lambda s: slab([(s * .05, -.42), (s * .1, -.3), (s * .42, -.1), (s * .24, -.38)], 'steel', .1, .02, .02)); box(0, -.5, .2, .42, 'redleather', .16, 0, .03); [box(0, -.62 + i * .12, .22, .03, 'bronze', .18, 0, .01) for i in range(3)]; quill(-.76, [(0, 0), (.3, .03), (.6, -.05), (.72, .1), (.6, .16)], .08, 'gold', .04); twohand(-1.48, -.8, 'black cloth', 'gold'); lathe([(.03, -1.7), (.15, -1.58), (.08, -1.46)], 'gold', 8, smooth=False)
 @big('claymore')
 def _(): blade(-.6, 1.68, prof(0, .22, .86, .18, 1, 0)); both(lambda s: (rod((0, -.68, .03), (s * .62, -.4, .03), .085, 'steel', .06), [ring(s * .7 + dx, -.36 + dy, .065, .035, 'steel', .03) for dx, dy in ((-.02 * s, .1), (.09 * s, .0), (0, -.1))])); collar(-.66, .18, .24, 'steel'); twohand(-1.44, -.76, 'darkleather', 'steel'); disc(.17, 'steel', .14, 0, -1.54); ring(0, -1.54, .11, .03, 'iron', .08)
 @big('executioner')
-def _(): blade(-.6, 1.5, prof(0, .28, .9, .33, .96, .32, 1, .24), bloody('plain', .72, 3), groove=(0, .55), gw=.2, bev=.8); [ball(x, y, .055, 'black', .06, (1, 1, .3)) for x, y in ((-.14, 1.32), (.14, 1.32), (0, 1.2))]; box(0, -.67, .92, .17, 'blackiron', .22, 0, .05); both(lambda s: ball(s * .46, -.67, .12, 'blackiron')); twohand(-1.42, -.76, 'redleather', 'blackiron'); skull('oldbone', 0, -1.45, .32, .06)
+def _(): blade(-.6, 1.5, prof(0, .28, .9, .33, .96, .32, 1, .24), bloody('plain', .72, 3), groove=(0, .55), gw=.2, bev=.8); [ball(x, far(1.5) + y, .07, 'black', .06, (1, 1, .3)) for x, y in ((-.13, -.28), (.13, -.28), (0, -.46))]; box(0, -.67, .92, .17, 'blackiron', .22, 0, .05); both(lambda s: ball(s * .46, -.67, .12, 'blackiron')); twohand(-1.42, -.76, 'redleather', 'blackiron'); skull('oldbone', 0, -1.45, .32, .06)
 @big('flamberge')
-def _(): blade(-.4, 1.68, prof(0, .2, .85, .17, 1, 0), mid=lambda t: .075 * math.sin(t * 33) * (1 - .3 * t), n=130, groove=None, bev=.55, glints=((.08, .13), (.27, .32), (.46, .51), (.65, .7), (.84, .88))); box(0, -.52, .24, .34, 'steel', .16, 0, .03); both(lambda s: slab([(s * .08, -.44), (s * .42, -.22), (s * .1, -.26)], 'steel', .1, .02, .02)); quill(-.72, [(0, 0), (.3, .06), (.56, -.06), (.7, .06)], .085, 'gold', .04, .08); twohand(-1.46, -.78, 'redleather', 'gold'); ball(0, -1.55, .15, 'gold')
+def _(): blade(-.47, 1.68, prof(0, .2, .85, .17, 1, 0), mid=lambda t: .085 * math.sin(t * 46) * (1 - .3 * t), n=180, groove=None, bev=.55, glints=((.08, .13), (.27, .32), (.46, .51), (.65, .7), (.84, .88))); box(0, -.52, .24, .34, 'steel', .16, 0, .03); both(lambda s: slab([(s * .08, -.44), (s * .42, -.22), (s * .1, -.26)], 'steel', .1, .02, .02)); quill(-.72, [(0, 0), (.3, .06), (.56, -.06), (.7, .06)], .085, 'gold', .04, .08); twohand(-1.46, -.78, 'redleather', 'gold'); ball(0, -1.55, .15, 'gold')
 @big('skull_cleaver')
 def _():
-    w = (prof(0, .2, .1, .3, .6, .36, .85, .34, 1, 0), prof(0, .2, .12, .24, .7, .2, .85, .14, 1, 0)); blade(-.35, 1.66, w, 'black', groove=None, one=-1); [path(bend([(.16, y, .02), (.4, y + .06, .02), (.46, y + .24, .02)]), .08, 'dark plate', .01) for y in (.0, .42, .84)]
+    w = (prof(0, .2, .1, .3, .6, .36, .85, .34, 1, 0), prof(0, .2, .12, .24, .7, .2, .85, .14, 1, 0)); blade(-.46, 1.66, w, 'black', groove=None, one=-1); [path(bend([(.14, y, .02), (.38, y + .08, .02), (.46, y + .32, .02)]), .09, 'dark plate', .01) for y in (.3, .95, 1.6, 2.25)]
     both(lambda s: path(bend([(s * .2, -.52, .05), (s * .6, -.5, .08), (s * .8, -.14, .05)]), .13, 'oldbone', .015)); twohand(-1.56, -.84, 'darkleather', 'blackiron'); skull('bone', 0, -.52, .54, .16); lathe([(.03, -1.72), (.14, -1.6), (.08, -1.5)], 'blackiron', 8, smooth=False)
 @big('dragon_tooth')
 def _(): blade(-.55, 1.66, prof(0, .32, .3, .27, .7, .15, 1, 0), 'ivory', lambda t: .5 * t * t - .22 * t, groove=None); relief(lambda X, Y: ell(X, Y, 0, 0, .46, .28, .3), 'dragon', -.6, .6, -.4, .4, at=(0, -.62), rough=.1); [path(bend([(x, -.52, .24), (x * 1.3, -.34, .3), (x * 1.15, -.12, .16)]), .075, 'bone', .01) for x in (-.26, 0, .26)]; both(lambda s: path(bend([(s * .36, -.64, .05), (s * .66, -.66, .05), (s * .74, -.36, .05)]), .1, 'dragon', .02)); twohand(-1.5, -.84, 'redleather', 'gold'); ball(0, -1.57, .15, 'gold')
@@ -170,11 +179,11 @@ def _():
     ball(0, -.62, .28, 'gold', .04, (1, 1, .5)); cutgem('topaz', 0, -.62, .2, .16); twohand(-1.46, -.9, 'white cloth', 'gold'); ball(0, -1.55, .16, 'gold'); cutgem('topaz', 0, -1.55, .1, .14)
 @big('iron_slab')
 def _():
-    blade(-.6, 1.62, (prof(0, .34, .88, .36, 1, .36), prof(0, .3, .8, .32, 1, -.26)), 'stone~', groove=None, one=1, h=.02, glints=((.35, .4),)); q = random.Random(7); [box(q.uniform(-.2, .1), -.3 + i * .22, q.uniform(.08, .26), .02, 'black', .02, .04, 0, q.uniform(-30, 50)) for i in range(8)]
+    blade(-.6, 1.62, (prof(0, .34, .88, .36, 1, .36), prof(0, .3, .8, .32, 1, -.26)), 'stone~', groove=None, one=1, h=.02, glints=((.35, .4),)); q = random.Random(7); [box(q.uniform(-.2, .1), -.2 + i * .42, q.uniform(.1, .3), .035, 'black', .02, .04, 0, q.uniform(-30, 50)) for i in range(8)]
     box(0, -.66, .84, .15, 'iron', .24, 0, .03); [ball(x, -.66, .045, 'steel', .13) for x in (-.32, 0, .32)]; twohand(-1.5, -.74, 'white cloth', 'hide', .11); ball(0, -1.56, .15, 'iron')
 @big('butcher_saw')
 def _():
-    tooth = lambda t: .3 + .1 * ((t * 13) % 1); blade(-.5, 1.6, (lambda t: tooth(t) if t < .93 else tooth(.93) * (1 - t) / .07 * .9 + .03, prof(0, .18, .9, .18, 1, .1)), bloody('rusted', .62, 8), one=-1, n=104, h=.03, glints=((.2, .26),)); [ball(.08, .0 + i * .36, .06, 'black', .05, (1, 1, .3)) for i in range(4)]
+    tooth = lambda t: .27 + .13 * ((t * 17) % 1); blade(-.5, 1.6, (lambda t: tooth(t) if t < .93 else tooth(.93) * (1 - t) / .07 * .9 + .03, prof(0, .18, .9, .18, 1, .1)), bloody('rusted', .62, 8), one=-1, n=136, h=.03, glints=((.2, .26),)); [ball(.06, .2 + i * .75, .075, 'black', .05, (1, 1, .3)) for i in range(4)]
     box(0, -.58, .62, .2, 'rust', .24, 0, .03); [ball(x, -.58, .05, 'steel', .13) for x in (-.2, .2)]; twohand(-1.48, -.68, 'hide', 'chain', .11); ring(0, -1.58, .12, .045, 'rust')
 @big('lava_cracked')
 def _():
@@ -184,4 +193,4 @@ def _():
 def _(): blade(-.5, 1.68, prof(0, .15, .9, .12, .95, .11, 1, 0), mid=lambda t: -.14 + .34 * t * t, one=1, n=80, glints=((.2, .25), (.48, .6), (.82, .86))); disc(.2, 'gold', .1).matrix_basis = At(-.09, -.55, 0) @ Matrix.Diagonal((1.5, .4, 1, 1)); lathe([(.11, -1.6), (.115, -.6)], 'white cloth', 18, x=-.06); [box(-.06, -1.5 + i * .105, .27, .055, 'redcloth', .1, .1, .01, s * 38) for i in range(9) for s in (-1, 1)]; ball(-.06, -1.61, .12, 'gold', 0, (1, .5, 1)); path(bend([(.02, -.7, .15), (.24, -.86, .15), (.2, -1.1, .15), (.32, -1.3, .15)]), .035, 'redcloth')
 @big('twin_moon')
 def _():
-    blade(-.5, .9, prof(0, .2, .8, .17, 1, .2), 'steel', groove=(0, .9)); both(lambda s: blade(.7, 1.62, prof(0, .17, .5, .12, 1, 0), 'steel', lambda t: s * (.07 + .34 * math.sin(t * 2.7)), groove=None)); quill(-.58, [(0, 0), (.34, .02), (.58, .2), (.5, .42)], .1, 'steel', .015); cutgem('sapphire', 0, -.58, .18, .08); cutgem('sapphire', 0, .72, .1, .08); twohand(-1.46, -.66, 'blue cloth', 'steel'); [ring(0, -1.56, .13, .045, 'steel')]
+    blade(-.5, .9, prof(0, .2, .8, .17, 1, .2), 'steel', groove=(0, .9)); both(lambda s: blade(.7, 1.62, prof(0, .17, .5, .12, 1, 0), 'steel', lambda t: s * (.07 + .34 * math.sin(t * 2.7)), groove=None)); quill(-.58, [(0, 0), (.34, .02), (.58, .2), (.5, .42)], .1, 'steel', .015); cutgem('sapphire', 0, -.58, .18, .08); cutgem('sapphire', 0, far(.74), .15, .08); twohand(-1.46, -.66, 'blue cloth', 'steel'); [ring(0, -1.56, .13, .045, 'steel')]
