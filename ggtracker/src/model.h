@@ -1,0 +1,254 @@
+// model.h - what a song is made of, and the list of instruments.
+//   Circle   one instrument on the map. Holds 16 patterns.
+//   Pattern  one turn of the clock: split into 2..32 parts, a turn lasts 1/2, 1, 2 or 4 bars.
+//   Node     one part that plays something. Has its own effects.
+//   Seq      which circles play, and which pattern each one has selected.
+//   Block    a sequence on the track, played one or more times.
+#pragma once
+#include "base.h"
+
+static const int MAXC = 48, PATS = 16, STEPS = 32, NOTES = 6, NFX = 4, KNOBS = 8;
+static const int PPB = 48, BAR = 192;                                   // clock ticks per beat and per bar
+static const u8 DIVS[9] = { 2, 4, 8, 16, 32, 3, 6, 12, 24 };
+static const int TURN[4] = { 96, 192, 384, 768 };
+static const char* TURNNAME[4] = { "1/2", "1", "2", "4" };
+static const char* NOTENAME[12] = { "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B" };
+
+struct Fx { u8 type, p[3]; };
+struct Node { u8 on, n, note[NOTES], vel, chance, rep; i8 pan, tune; float len; Fx fx[NFX]; };
+struct Pattern { u8 div, turn; Node s[STEPS]; };
+struct Circle {
+    u8 used, inst, poly, mute, solo, mono, lo, range; char name[20]; float x, y, r, vol, pan, glide, k[KNOBS]; Fx fx[NFX]; Pattern p[PATS];
+};
+struct Seq { char name[16]; u8 bars; i8 pat[MAXC]; };
+struct Block { u8 seq, rep; };
+struct Project { float bpm, swing, master; int key, scale, snap, loop; std::vector<Circle> c; std::vector<Seq> seq; std::vector<Block> track; Fx mfx[NFX]; };
+
+struct ScaleDef { const char* name; u16 mask; };
+static const ScaleDef SCALES[9] = {
+    { "MAJOR", 0xAB5 }, { "MINOR", 0x5AD }, { "DORIAN", 0x6AD }, { "PHRYGIAN", 0x5AB }, { "HARM MIN", 0x9AD },
+    { "PENTA MAJ", 0x295 }, { "PENTA MIN", 0x4A9 }, { "BLUES", 0x4E9 }, { "ALL 12", 0xFFF } };
+static inline bool inScale(const Project& P, int note) { return SCALES[P.scale].mask >> ((note - P.key + 120) % 12) & 1; }
+static inline int snapNote(const Project& P, int note) { if (!P.snap) return note; for (int d = 0; d < 12; d++) { if (inScale(P, note - d)) return note - d; if (inScale(P, note + d)) return note + d; } return note; }
+static std::string noteName(int n) { char b[8]; snprintf(b, sizeof b, "%s%d", NOTENAME[n % 12], n / 12 - 1); return b; }
+
+// ------------------------------------------------------------------ effects
+enum { FX_NONE, FX_DRIVE, FX_CRUSH, FX_LP, FX_HP, FX_WAH, FX_DELAY, FX_REVERB, FX_CHORUS, FX_FLANGER, FX_PHASER, FX_TREM, FX_RING, FX_GATE, FX_PUMP, FX_COMP, FX_WIDE, FX_SHIFT, FX_TAPE, FX_COUNT };
+struct FxDef { const char* name; const char* p[3]; u8 def[3]; };
+static const FxDef FXD[FX_COUNT] = {
+    { "- none -", { "", "", "" }, { 0, 0, 0 } },
+    { "DRIVE", { "DRIVE", "TONE", "MIX" }, { 110, 170, 255 } },
+    { "CRUSH", { "BITS", "RATE", "MIX" }, { 90, 80, 255 } },
+    { "LOWPASS", { "CUTOFF", "RESO", "MIX" }, { 130, 90, 255 } },
+    { "HIGHPASS", { "CUTOFF", "RESO", "MIX" }, { 90, 60, 255 } },
+    { "WAH", { "RATE", "DEPTH", "RESO" }, { 128, 170, 150 } },
+    { "DELAY", { "TIME", "REPEATS", "MIX" }, { 115, 110, 90 } },
+    { "REVERB", { "SIZE", "DAMP", "MIX" }, { 170, 90, 90 } },
+    { "CHORUS", { "RATE", "DEPTH", "MIX" }, { 70, 120, 128 } },
+    { "FLANGER", { "RATE", "DEPTH", "FEEDBK" }, { 50, 160, 160 } },
+    { "PHASER", { "RATE", "DEPTH", "MIX" }, { 60, 180, 128 } },
+    { "TREMOLO", { "RATE", "DEPTH", "SPREAD" }, { 150, 170, 0 } },
+    { "RING MOD", { "FREQ", "WARBLE", "MIX" }, { 120, 0, 140 } },
+    { "CHOPPER", { "RATE", "WIDTH", "DEPTH" }, { 200, 128, 255 } },
+    { "PUMP", { "RATE", "DEPTH", "CURVE" }, { 90, 190, 110 } },
+    { "SQUASH", { "SQUEEZE", "RELEASE", "GAIN" }, { 130, 90, 128 } },
+    { "WIDEN", { "WIDTH", "OFFSET", "" }, { 200, 60, 0 } },
+    { "PITCH", { "SEMIS", "GRAIN", "MIX" }, { 255, 110, 128 } },
+    { "TAPE", { "WOW", "AGE", "HEAT" }, { 110, 110, 110 } },
+};
+// the clocked effects pick their speed from this list (in beats)
+static const float SYNC[10] = { 4, 2, 1.5f, 1, 0.75f, 0.5f, 1 / 3.0f, 0.25f, 1 / 6.0f, 0.125f };
+static const char* SYNCNAME[10] = { "1/1", "1/2", "1/4.", "1/4", "1/8.", "1/8", "1/8T", "1/16", "1/16T", "1/32" };
+static inline int syncIdx(u8 v) { return clampi(v * 10 / 256, 0, 9); }
+static inline bool fxAny(const Fx* f) { for (int i = 0; i < NFX; i++) if (f[i].type) return true; return false; }
+static std::string fxText(int type, int i, u8 v) {
+    char b[24];
+    if (i == 0 && (type == FX_WAH || type == FX_DELAY || type == FX_TREM || type == FX_GATE || type == FX_PUMP)) return SYNCNAME[syncIdx(v)];
+    if (type == FX_SHIFT && i == 0) snprintf(b, sizeof b, "%+d", (int)lroundf(v / 255.0f * 24) - 12);
+    else if ((type == FX_LP || type == FX_HP) && i == 0) { float f = 40 * exp2f(v / 255.0f * 8.9f); if (f < 1000) snprintf(b, sizeof b, "%.0f Hz", f); else snprintf(b, sizeof b, "%.1f kHz", f / 1000); }
+    else if (type == FX_CRUSH && i == 0) snprintf(b, sizeof b, "%.1f bit", 12 - v / 255.0f * 10.5f);
+    else if (type == FX_RING && i == 0) snprintf(b, sizeof b, "%.0f Hz", 20 * exp2f(v / 255.0f * 7.6f));
+    else snprintf(b, sizeof b, "%d%%", (int)lroundf(v / 2.55f));
+    return b;
+}
+
+// ------------------------------------------------------------------ instruments
+enum { K_KICK, K_SNARE, K_HAT, K_BLIP, K_SWEEP, K_SUB, K_FM, K_KS, K_MODAL, K_ORGAN, K_VOX };
+static inline bool isHit(int kind) { return kind <= K_SWEEP; }            // these always ring out, whatever the node's length
+enum { CAT_DRUM, CAT_PERC, CAT_BASS, CAT_KEYS, CAT_POLY, CAT_LEAD, CAT_PLUCK, CAT_MALLET, CAT_FX, CAT_COUNT };
+static const char* CATNAME[CAT_COUNT] = { "DRUMS", "PERCUSSION", "BASS", "KEYS", "POLY + PADS", "LEADS", "PLUCKS", "MALLETS + BELLS", "NOISES" };
+static const u32 CATCOL[CAT_COUNT] = { 0xE8563F, 0xF0A33A, 0x8F6BE8, 0x4FA7E0, 0x3FC1A0, 0xE86AA6, 0xA8CC4A, 0xF2DC6B, 0xA9AEB8 };
+static const char* KNOBNAME[11][KNOBS] = {
+    { "TUNE", "CLICK", "DECAY", "SWEEP", "DRIVE", "NOISE", "SPEED", "HOLD" },
+    { "TUNE", "BODY", "DECAY", "RING", "TONE", "RESO", "NOISE", "SPREAD" },
+    { "TUNE", "ATTACK", "DECAY", "BITE", "TONE", "RESO", "METAL", "LOOSE" },
+    { "TUNE", "CLICK", "DECAY", "GAP", "TONE", "RESO", "SHAPE", "BEND" },
+    { "TUNE", "ATTACK", "LENGTH", "TAIL", "TONE", "RESO", "PITCHED", "SWEEP" },
+    { "TUNE", "ATTACK", "DECAY", "RELEASE", "TONE", "RESO", "SHAPE", "DETUNE" },
+    { "TUNE", "ATTACK", "DECAY", "RELEASE", "TONE", "RATIO", "SHAPE", "VIBRATO" },
+    { "TUNE", "PICK", "DECAY", "RELEASE", "TONE", "BODY", "SPOT", "DETUNE" },
+    { "TUNE", "STRIKE", "DECAY", "RELEASE", "TONE", "STRETCH", "SHAPE", "SHIMMER" },
+    { "TUNE", "ATTACK", "CLICK", "RELEASE", "TONE", "DIRT", "SHAPE", "ROTOR" },
+    { "TUNE", "ATTACK", "BREATH", "RELEASE", "TONE", "RESO", "VOWEL", "VIBRATO" },
+};
+// a, d, s, r = envelope (seconds, level); cut, res, fe, fd = filter (Hz, 0..1, envelope octaves, envelope seconds)
+// q depends on the kind:
+//   KICK   end Hz, sweep octaves, sweep speed, click, drive, noise, noise decay
+//   SNARE  tone Hz, tone level, tone decay, noise level, bursts, burst gap, highpass share
+//   HAT    metal share, base Hz ratio, wash
+//   BLIP   Hz 1, Hz 2, level 2, square share, noise, bend octaves
+//   SWEEP  from Hz, to Hz, noise share, tone share, uses the node's length
+//   SUB    wave 1, wave 2 (0 saw 1 pulse 2 tri 3 sine), mix 2, interval 2, pulse width, unison, detune cents, sub, noise, vibrato cents, filter lfo octaves, lfo Hz (< 0: per beat)
+//   FM     ratio 1, index 1, index decay, ratio 2, index 2, level 2, feedback, vibrato cents, tremolo, index floor
+//   KS     brightness, pick softness, ring seconds, body Hz, body level
+//   MODAL  partial table, strike noise, shimmer cents
+//   ORGAN  drawbars 16 5 8 4 2.6 2 1.6 1.3 1, click
+//   VOX    vowel, breath, vibrato cents, voices
+struct Preset { const char* name; u8 cat, kind, poly, lo, range; float lev, a, d, s, r, cut, res, fe, fd, q[12]; };
+static const Preset PRE[] = {
+    { "KICK", CAT_DRUM, K_KICK, 0, 48, 12, 0.90f, 0, 0.16f, 0, 0, 0, 0, 0, 0, { 48, 2.3f, 42, 0.35f, 1.5f, 0.05f, 0.01f } },
+    { "KICK HARD", CAT_DRUM, K_KICK, 0, 48, 12, 0.80f, 0, 0.20f, 0, 0, 0, 0, 0, 0, { 50, 3.2f, 34, 0.7f, 5.0f, 0.12f, 0.02f } },
+    { "KICK 808", CAT_DRUM, K_KICK, 0, 48, 12, 0.85f, 0, 0.62f, 0, 0, 0, 0, 0, 0, { 46, 1.4f, 60, 0.2f, 1.6f, 0.0f, 0.01f } },
+    { "KICK SOFT", CAT_DRUM, K_KICK, 0, 48, 12, 0.95f, 0, 0.12f, 0, 0, 0, 0, 0, 0, { 54, 1.5f, 50, 0.08f, 1.0f, 0.03f, 0.03f } },
+    { "SNARE", CAT_DRUM, K_SNARE, 0, 48, 12, 0.90f, 0, 0.12f, 0, 0, 3200, 0.10f, 0, 0, { 185, 0.7f, 0.07f, 0.8f, 1, 0, 0.55f } },
+    { "SNARE 808", CAT_DRUM, K_SNARE, 0, 48, 12, 0.90f, 0, 0.09f, 0, 0, 4500, 0.05f, 0, 0, { 175, 0.9f, 0.10f, 0.5f, 1, 0, 0.8f } },
+    { "SNARE CRACK", CAT_DRUM, K_SNARE, 0, 48, 12, 0.80f, 0, 0.17f, 0, 0, 2100, 0.35f, 0, 0, { 235, 0.8f, 0.05f, 1.0f, 1, 0, 0.35f } },
+    { "BRUSH", CAT_DRUM, K_SNARE, 0, 48, 12, 1.10f, 0.02f, 0.10f, 0, 0, 3800, 0.0f, 0, 0, { 200, 0.12f, 0.04f, 0.6f, 1, 0, 0.5f } },
+    { "CLAP", CAT_DRUM, K_SNARE, 0, 48, 12, 1.10f, 0, 0.11f, 0, 0, 1500, 0.45f, 0, 0, { 200, 0, 0.05f, 1.0f, 4, 0.011f, 0.1f } },
+    { "SNAP", CAT_DRUM, K_SNARE, 0, 48, 12, 1.10f, 0, 0.035f, 0, 0, 2300, 0.75f, 0, 0, { 900, 0.15f, 0.02f, 1.0f, 2, 0.012f, 0.05f } },
+    { "HAT", CAT_DRUM, K_HAT, 0, 48, 12, 0.80f, 0, 0.032f, 0, 0, 8500, 0.2f, 0, 0, { 0.6f, 1.0f, 0 } },
+    { "HAT OPEN", CAT_DRUM, K_HAT, 0, 48, 12, 0.70f, 0, 0.20f, 0, 0, 8000, 0.2f, 0, 0, { 0.6f, 1.0f, 0.1f } },
+    { "RIDE", CAT_DRUM, K_HAT, 0, 48, 12, 0.60f, 0, 0.50f, 0, 0, 6200, 0.35f, 0, 0, { 0.88f, 1.35f, 0.15f } },
+    { "CRASH", CAT_DRUM, K_HAT, 0, 48, 12, 0.70f, 0.002f, 0.80f, 0, 0, 5200, 0.05f, 0, 0, { 0.42f, 1.15f, 0.6f } },
+    { "TOM", CAT_DRUM, K_KICK, 0, 48, 12, 0.85f, 0, 0.22f, 0, 0, 0, 0, 0, 0, { 98, 0.7f, 16, 0.15f, 1.3f, 0.12f, 0.05f } },
+
+    { "CONGA", CAT_PERC, K_KICK, 0, 48, 12, 0.80f, 0, 0.13f, 0, 0, 0, 0, 0, 0, { 205, 0.35f, 50, 0.3f, 1.0f, 0.15f, 0.012f } },
+    { "BONGO", CAT_PERC, K_KICK, 0, 48, 12, 0.75f, 0, 0.06f, 0, 0, 0, 0, 0, 0, { 390, 0.3f, 60, 0.35f, 1.0f, 0.15f, 0.008f } },
+    { "RIM", CAT_PERC, K_BLIP, 0, 48, 12, 0.90f, 0, 0.014f, 0, 0, 2400, 0.4f, 0, 0, { 1720, 480, 0.7f, 0.3f, 0.5f, 0 } },
+    { "CLAVE", CAT_PERC, K_BLIP, 0, 48, 12, 0.60f, 0, 0.04f, 0, 0, 2600, 0.5f, 0, 0, { 2480, 2480, 0, 0, 0.1f, 0 } },
+    { "WOOD BLOCK", CAT_PERC, K_BLIP, 0, 48, 12, 0.80f, 0, 0.035f, 0, 0, 1100, 0.5f, 0, 0, { 820, 1270, 0.5f, 0.2f, 0.3f, 0.2f } },
+    { "COWBELL", CAT_PERC, K_BLIP, 0, 48, 12, 0.70f, 0, 0.11f, 0, 0, 1700, 0.45f, 0, 0, { 540, 800, 1.0f, 1.0f, 0, 0 } },
+    { "TRIANGLE", CAT_PERC, K_HAT, 0, 48, 12, 0.50f, 0, 0.45f, 0, 0, 5400, 0.85f, 0, 0, { 1.0f, 2.1f, 0 } },
+    { "SHAKER", CAT_PERC, K_HAT, 0, 48, 12, 0.80f, 0.018f, 0.035f, 0, 0, 6500, 0.3f, 0, 0, { 0.0f, 1.0f, 0 } },
+    { "TAMBOURINE", CAT_PERC, K_HAT, 0, 48, 12, 0.70f, 0.004f, 0.075f, 0, 0, 9000, 0.5f, 0, 0, { 0.45f, 2.4f, 0.12f } },
+
+    { "SUB BASS", CAT_BASS, K_SUB, 1, 33, 12, 0.70f, 0.006f, 0.4f, 0.9f, 0.07f, 420, 0, 1.0f, 0.08f, { 3, 2, 0.3f, 0, 0.5f, 1, 0, 0, 0, 0, 0, 1 } },
+    { "ACID", CAT_BASS, K_SUB, 1, 33, 24, 0.60f, 0.002f, 0.28f, 0.30f, 0.04f, 300, 0.80f, 3.3f, 0.15f, { 0, 1, 0.1f, 0, 0.5f, 1, 0, 0, 0, 0, 0, 1 } },
+    { "REESE", CAT_BASS, K_SUB, 1, 33, 12, 0.60f, 0.008f, 0.5f, 0.95f, 0.10f, 900, 0.12f, 0.4f, 0.3f, { 0, 0, 0, 0, 0.5f, 3, 24, 0.5f, 0, 0, 0.7f, 0.31f } },
+    { "WOBBLE", CAT_BASS, K_SUB, 1, 33, 12, 0.60f, 0.004f, 0.5f, 0.95f, 0.06f, 420, 0.55f, 0, 0.3f, { 0, 1, 0.5f, 0, 0.45f, 1, 9, 0.5f, 0, 0, 1.8f, -2 } },
+    { "SQUARE BASS", CAT_BASS, K_SUB, 1, 33, 12, 0.55f, 0.002f, 0.22f, 0.5f, 0.05f, 700, 0.25f, 1.6f, 0.12f, { 1, 1, 0.3f, -12, 0.5f, 1, 4, 0, 0, 0, 0, 1 } },
+    { "RUBBER BASS", CAT_BASS, K_FM, 1, 33, 12, 0.65f, 0.002f, 0.5f, 0.3f, 0.06f, 0, 0, 0, 0, { 1, 3.2f, 0.10f, 2, 0, 0, 0.2f, 0, 0, 0.25f } },
+    { "PICK BASS", CAT_BASS, K_KS, 1, 33, 12, 0.90f, 0, 0, 0, 0.05f, 0, 0, 0, 0, { 0.45f, 0.55f, 3.0f, 110, 0.5f } },
+
+    { "PIANO", CAT_KEYS, K_MODAL, 1, 57, 24, 0.55f, 0, 1.6f, 0, 0.12f, 0, 0, 0, 0, { 0, 0.25f, 3 } },
+    { "E-PIANO", CAT_KEYS, K_FM, 1, 57, 24, 0.50f, 0.002f, 1.4f, 0, 0.16f, 0, 0, 0, 0, { 1, 1.1f, 0.35f, 14, 0.35f, 0.25f, 0, 0, 0.18f, 0.2f } },
+    { "ORGAN", CAT_KEYS, K_ORGAN, 1, 57, 24, 0.40f, 0.004f, 1, 1, 0.05f, 0, 0, 0, 0, { 0.7f, 0.5f, 1.0f, 0.6f, 0.15f, 0.25f, 0.05f, 0.05f, 0.2f, 0.3f } },
+    { "CLAV", CAT_KEYS, K_KS, 1, 45, 24, 0.80f, 0, 0, 0, 0.03f, 0, 0, 0, 0, { 0.9f, 0.05f, 1.2f, 900, 0.5f } },
+    { "HARPSICHORD", CAT_KEYS, K_KS, 1, 57, 24, 0.80f, 0, 0, 0, 0.08f, 0, 0, 0, 0, { 0.97f, 0.0f, 2.4f, 2200, 0.35f } },
+
+    { "POLY SAW", CAT_POLY, K_SUB, 1, 57, 24, 0.45f, 0.004f, 0.6f, 0.6f, 0.22f, 1500, 0.15f, 1.5f, 0.35f, { 0, 0, 0.8f, 0, 0.5f, 1, 9, 0.2f, 0, 0, 0, 1 } },
+    { "SUPERSAW", CAT_POLY, K_SUB, 1, 57, 24, 0.45f, 0.006f, 0.8f, 0.8f, 0.30f, 5200, 0.05f, 0.7f, 0.4f, { 0, 0, 0, 0, 0.5f, 7, 26, 0.15f, 0, 0, 0, 1 } },
+    { "WARM PAD", CAT_POLY, K_SUB, 1, 57, 24, 0.50f, 0.55f, 1.5f, 0.85f, 1.10f, 900, 0.1f, 0.6f, 1.2f, { 1, 0, 0.7f, 0, 0.4f, 1, 11, 0.35f, 0.01f, 4, 0.5f, 0.23f } },
+    { "STRINGS", CAT_POLY, K_SUB, 1, 57, 24, 0.45f, 0.18f, 1.0f, 0.9f, 0.40f, 2600, 0.05f, 0.4f, 0.8f, { 0, 0, 0, 0, 0.5f, 5, 15, 0, 0.015f, 6, 0, 1 } },
+    { "GLASS PAD", CAT_POLY, K_FM, 1, 57, 24, 0.45f, 0.30f, 2.0f, 0.7f, 1.20f, 0, 0, 0, 0, { 3.01f, 0.7f, 2.0f, 2.002f, 0.5f, 0.6f, 0, 5, 0.1f, 0.4f } },
+    { "CHOIR", CAT_POLY, K_VOX, 1, 57, 24, 0.55f, 0.16f, 1, 1, 0.45f, 0, 0, 0, 0, { 0.7f, 0.10f, 9, 3 } },
+    { "BRASS", CAT_POLY, K_SUB, 1, 57, 24, 0.45f, 0.035f, 0.5f, 0.75f, 0.12f, 700, 0.2f, 2.0f, 0.5f, { 0, 0, 0.9f, 0, 0.5f, 1, 7, 0, 0.01f, 5, 0, 1 } },
+    { "HOUSE STAB", CAT_POLY, K_SUB, 1, 57, 24, 0.50f, 0.001f, 0.18f, 0.0f, 0.12f, 1100, 0.35f, 2.6f, 0.10f, { 0, 1, 0.7f, 0, 0.3f, 1, 8, 0.4f, 0, 0, 0, 1 } },
+
+    { "SAW LEAD", CAT_LEAD, K_SUB, 1, 69, 24, 0.50f, 0.004f, 0.4f, 0.8f, 0.10f, 3200, 0.25f, 1.0f, 0.2f, { 0, 0, 0.8f, 0, 0.5f, 1, 12, 0.2f, 0, 9, 0, 1 } },
+    { "CHIP SQUARE", CAT_LEAD, K_SUB, 1, 69, 24, 0.40f, 0.001f, 0.3f, 0.6f, 0.03f, 16000, 0, 0, 0.1f, { 1, 1, 0, 0, 0.25f, 1, 0, 0, 0, 7, 0, 1 } },
+    { "CHIP TRI", CAT_LEAD, K_SUB, 1, 57, 24, 0.60f, 0.001f, 0.3f, 0.9f, 0.03f, 16000, 0, 0, 0.1f, { 2, 2, 0, 0, 0.5f, 1, 0, 0, 0, 0, 0, 1 } },
+    { "THEREMIN", CAT_LEAD, K_SUB, 1, 69, 24, 0.55f, 0.06f, 0.4f, 0.95f, 0.18f, 3000, 0, 0, 0.1f, { 3, 2, 0.25f, 0, 0.5f, 1, 0, 0, 0.004f, 32, 0, 1 } },
+    { "FLUTE", CAT_LEAD, K_SUB, 1, 69, 24, 0.55f, 0.05f, 0.3f, 0.8f, 0.10f, 1500, 0.1f, 0.8f, 0.08f, { 2, 3, 0.4f, 12, 0.5f, 1, 0, 0, 0.09f, 12, 0, 1 } },
+    { "FM SCREAM", CAT_LEAD, K_FM, 1, 57, 24, 0.45f, 0.003f, 0.6f, 0.8f, 0.10f, 0, 0, 0, 0, { 2, 3.5f, 0.6f, 1, 1.5f, 0.5f, 0.6f, 14, 0, 0.6f } },
+
+    { "PLUCK", CAT_PLUCK, K_SUB, 1, 57, 24, 0.55f, 0.001f, 0.20f, 0.0f, 0.14f, 900, 0.3f, 2.8f, 0.08f, { 0, 1, 0.5f, 0, 0.5f, 1, 7, 0, 0, 0, 0, 1 } },
+    { "GUITAR", CAT_PLUCK, K_KS, 1, 45, 24, 0.90f, 0, 0, 0, 0.10f, 0, 0, 0, 0, { 0.6f, 0.35f, 3.2f, 190, 0.5f } },
+    { "HARP", CAT_PLUCK, K_KS, 1, 57, 24, 0.90f, 0, 0, 0, 0.90f, 0, 0, 0, 0, { 0.45f, 0.6f, 3.0f, 300, 0.3f } },
+    { "KOTO", CAT_PLUCK, K_KS, 1, 57, 24, 0.80f, 0, 0, 0, 0.35f, 0, 0, 0, 0, { 0.85f, 0.15f, 1.5f, 520, 0.7f } },
+
+    { "MARIMBA", CAT_MALLET, K_MODAL, 1, 57, 24, 0.70f, 0, 0.32f, 0, 1.0f, 0, 0, 0, 0, { 1, 0.3f, 0 } },
+    { "KALIMBA", CAT_MALLET, K_MODAL, 1, 69, 24, 0.65f, 0, 0.55f, 0, 1.0f, 0, 0, 0, 0, { 2, 0.4f, 0 } },
+    { "VIBES", CAT_MALLET, K_MODAL, 1, 57, 24, 0.55f, 0, 1.8f, 0, 0.35f, 0, 0, 0, 0, { 3, 0.08f, 2 } },
+    { "GLOCKENSPIEL", CAT_MALLET, K_MODAL, 1, 81, 24, 0.45f, 0, 0.9f, 0, 1.2f, 0, 0, 0, 0, { 4, 0.1f, 0 } },
+    { "STEEL DRUM", CAT_MALLET, K_MODAL, 1, 57, 24, 0.55f, 0, 0.45f, 0, 0.4f, 0, 0, 0, 0, { 5, 0.12f, 6 } },
+    { "TUBE BELL", CAT_MALLET, K_MODAL, 1, 57, 24, 0.45f, 0, 2.4f, 0, 1.5f, 0, 0, 0, 0, { 6, 0.12f, 3 } },
+    { "GONG", CAT_MALLET, K_MODAL, 1, 45, 12, 0.45f, 0, 3.0f, 0, 2.5f, 0, 0, 0, 0, { 7, 0.1f, 9 } },
+    { "FM BELL", CAT_MALLET, K_FM, 1, 69, 24, 0.45f, 0.001f, 1.3f, 0, 0.9f, 0, 0, 0, 0, { 3.5f, 2.0f, 0.5f, 2, 0, 0.2f, 0, 0, 0, 0.05f } },
+
+    { "ZAP", CAT_FX, K_KICK, 0, 48, 12, 0.60f, 0, 0.09f, 0, 0, 0, 0, 0, 0, { 110, 5.5f, 22, 0, 1.8f, 0, 0.01f } },
+    { "RISER", CAT_FX, K_SWEEP, 0, 48, 12, 0.45f, 0, 0, 0, 0.08f, 0, 0.45f, 0, 0, { 250, 9000, 1.0f, 0.15f, 1 } },
+    { "DROP", CAT_FX, K_SWEEP, 0, 48, 12, 0.50f, 0, 1.6f, 0, 0.10f, 0, 0.3f, 0, 0, { 6000, 60, 0.8f, 0.5f, 0 } },
+    { "IMPACT", CAT_FX, K_KICK, 0, 48, 12, 0.80f, 0, 0.75f, 0, 0, 0, 0, 0, 0, { 36, 2.2f, 9, 0.6f, 2.5f, 0.7f, 0.45f } },
+    { "SIREN", CAT_FX, K_SWEEP, 0, 48, 12, 0.35f, 0, 0, 0, 0.10f, 0, 0.1f, 0, 0, { 500, 1500, 0.0f, 1.0f, 1 } },
+    { "STATIC", CAT_FX, K_BLIP, 0, 48, 12, 0.60f, 0, 0.12f, 0, 0, 3000, 0.1f, 0, 0, { 60, 90, 1.0f, 1.0f, 1.6f, 2.0f } },
+};
+static const int NPRE = sizeof PRE / sizeof PRE[0];
+static int findPre(const char* n) { for (int i = 0; i < NPRE; i++) if (!strcmp(PRE[i].name, n)) return i; return -1; }
+
+static Node emptyNode() { Node n; memset(&n, 0, sizeof n); n.vel = 80; n.chance = 100; n.rep = 1; n.len = 1; n.n = 1; n.note[0] = 60; return n; }
+static int tonicNear(const Project& P, int lo) { int best = lo; for (int d = -6; d <= 6; d++) if ((lo + d - P.key + 120) % 12 == 0) best = lo + d; return best; }
+static void setInst(const Project& P, Circle& c, int inst) {
+    c.inst = (u8)inst; c.poly = PRE[inst].poly; c.lo = (u8)tonicNear(P, PRE[inst].lo); c.range = PRE[inst].range; snprintf(c.name, sizeof c.name, "%s", PRE[inst].name);
+    for (int i = 0; i < KNOBS; i++) c.k[i] = 0.5f;
+}
+static Circle newCircle(const Project& P, int inst, float x, float y) {
+    static Circle c; memset(&c, 0, sizeof c); c.used = 1; c.x = x; c.y = y; c.vol = 0.75f; setInst(P, c, inst); c.r = c.poly ? 170.0f : 105.0f; c.mono = inst == findPre("ACID");
+    if (c.mono) c.glide = 0.25f;
+    for (int p = 0; p < PATS; p++) { c.p[p].div = 16; c.p[p].turn = 1; for (int s = 0; s < STEPS; s++) c.p[p].s[s] = emptyNode(); }
+    return c;
+}
+static bool patUsed(const Pattern& p) { for (int i = 0; i < p.div; i++) if (p.s[i].on) return true; return false; }
+static Seq newSeq(const char* name, int bars) { Seq s; memset(&s, 0, sizeof s); snprintf(s.name, sizeof s.name, "%s", name); s.bars = (u8)bars; memset(s.pat, -1, sizeof s.pat); return s; }
+static void blankProject(Project& P) {
+    P.bpm = 120; P.swing = 0; P.master = 0.8f; P.key = 9; P.scale = 1; P.snap = 1; P.loop = 1; P.c.clear(); P.seq.clear(); P.track.clear(); memset(P.mfx, 0, sizeof P.mfx); P.seq.push_back(newSeq("SEQ 1", 2));
+}
+
+// ------------------------------------------------------------------ files: plain text, one thing per line
+static bool saveProject(const Project& P, const char* path) {
+    FILE* f = fopen(path, "wb"); if (!f) return false;
+    auto fx = [&](const Fx* x) { for (int i = 0; i < NFX; i++) fprintf(f, " %d %d %d %d", x[i].type, x[i].p[0], x[i].p[1], x[i].p[2]); };
+    fprintf(f, "ggtracker 1\nsong %.3f %.4f %.4f %d %d %d %d", P.bpm, P.swing, P.master, P.key, P.scale, P.snap, P.loop); fx(P.mfx); fprintf(f, "\n");
+    for (size_t i = 0; i < P.c.size(); i++) {
+        const Circle& c = P.c[i]; if (!c.used) continue;
+        fprintf(f, "circle %d %d %d %d %d %d %d %.2f %.2f %.2f %.4f %.4f %.4f", (int)i, c.poly, c.mute, c.solo, c.mono, c.lo, c.range, c.x, c.y, c.r, c.vol, c.pan, c.glide);
+        for (int k = 0; k < KNOBS; k++) fprintf(f, " %.4f", c.k[k]); fx(c.fx); fprintf(f, "\ninst %s\nname %s\n", PRE[c.inst].name, c.name);
+        for (int p = 0; p < PATS; p++) {
+            const Pattern& q = c.p[p]; bool any = false; for (int s = 0; s < STEPS; s++) any |= q.s[s].on != 0; if (!any && q.div == 16 && q.turn == 1) continue;
+            fprintf(f, "pat %d %d %d\n", p, q.div, q.turn);
+            for (int s = 0; s < STEPS; s++) { const Node& n = q.s[s]; if (!n.on) continue; fprintf(f, "node %d %d %d %d %d %d %.4f", s, n.vel, n.chance, n.rep, n.pan, n.tune, n.len); fx(n.fx); fprintf(f, " %d", n.n); for (int k = 0; k < n.n; k++) fprintf(f, " %d", n.note[k]); fprintf(f, "\n"); }
+        }
+    }
+    for (const Seq& s : P.seq) { fprintf(f, "seq %d", s.bars); for (size_t i = 0; i < P.c.size(); i++) if (P.c[i].used && s.pat[i] >= 0) fprintf(f, " %d:%d", (int)i, s.pat[i]); fprintf(f, "\nname %s\n", s.name); }
+    for (const Block& b : P.track) fprintf(f, "block %d %d\n", b.seq, b.rep);
+    bool ok = !ferror(f); fclose(f); return ok;
+}
+static bool loadProject(Project& out, const char* path) {
+    FILE* f = fopen(path, "rb"); if (!f) return false; Project P; blankProject(P); P.seq.clear();
+    static char line[4096]; if (!fgets(line, sizeof line, f) || strncmp(line, "ggtracker ", 10)) { fclose(f); return false; }
+    int cc = -1, cp = -1, nameOf = 0; char* q = 0;
+    auto num = [&]() { char* e; double v = strtod(q, &e); if (e == q || !(v == v)) return 0.0; q = e; return v; };
+    auto in = [&](int a, int b) { return clampi((int)clampf((float)num(), -1e6f, 1e6f), a, b); };
+    auto inf = [&](float a, float b) { return clampf((float)num(), a, b); };
+    auto fx = [&](Fx* x) { for (int i = 0; i < NFX; i++) { x[i].type = (u8)in(0, FX_COUNT - 1); for (int k = 0; k < 3; k++) x[i].p[k] = (u8)in(0, 255); } };
+    while (fgets(line, sizeof line, f)) {
+        size_t L = strlen(line); while (L && (line[L - 1] == '\n' || line[L - 1] == '\r')) line[--L] = 0;
+        q = strchr(line, ' '); if (!q) continue; *q++ = 0;
+        if (!strcmp(line, "song")) { P.bpm = inf(30, 300); P.swing = inf(0, 1); P.master = inf(0, 1); P.key = in(0, 11); P.scale = in(0, 8); P.snap = in(0, 1); P.loop = in(0, 1); fx(P.mfx); }
+        else if (!strcmp(line, "circle")) {
+            cc = in(0, MAXC - 1); while ((int)P.c.size() <= cc) { P.c.push_back(newCircle(P, 0, 0, 0)); P.c.back().used = 0; }
+            Circle& c = P.c[cc]; c.used = 1; c.poly = (u8)in(0, 1); c.mute = (u8)in(0, 1); c.solo = (u8)in(0, 1); c.mono = (u8)in(0, 1); c.lo = (u8)in(12, 100); c.range = in(12, 24) > 12 ? 24 : 12; c.x = inf(-1e5f, 1e5f); c.y = inf(-1e5f, 1e5f); c.r = inf(60, 400);
+            c.vol = inf(0, 1); c.pan = inf(-1, 1); c.glide = inf(0, 1); for (int k = 0; k < KNOBS; k++) c.k[k] = inf(0, 1); fx(c.fx); nameOf = 1; cp = -1;
+        } else if (!strcmp(line, "inst")) { int i = findPre(q); if (cc >= 0 && i >= 0) P.c[cc].inst = (u8)i; }
+        else if (!strcmp(line, "name")) { if (nameOf == 1 && cc >= 0) snprintf(P.c[cc].name, sizeof P.c[cc].name, "%.19s", q); else if (nameOf == 2 && !P.seq.empty()) snprintf(P.seq.back().name, sizeof P.seq.back().name, "%.15s", q); }
+        else if (!strcmp(line, "pat") && cc >= 0) { cp = in(0, PATS - 1); int d = in(2, 32), ok = 16; for (u8 v : DIVS) if (v == d) ok = d; P.c[cc].p[cp].div = (u8)ok; P.c[cc].p[cp].turn = (u8)in(0, 3); }
+        else if (!strcmp(line, "node") && cc >= 0 && cp >= 0) {
+            Node& n = P.c[cc].p[cp].s[in(0, STEPS - 1)]; n.on = 1; n.vel = (u8)in(1, 100); n.chance = (u8)in(1, 100); n.rep = (u8)in(1, 8); n.pan = (i8)in(-100, 100); n.tune = (i8)in(-24, 24); n.len = inf(0.1f, 32); fx(n.fx);
+            n.n = (u8)in(1, NOTES); for (int k = 0; k < n.n; k++) n.note[k] = (u8)in(12, 120);
+        } else if (!strcmp(line, "seq") && P.seq.size() < 64) { P.seq.push_back(newSeq("SEQ", in(1, 32))); nameOf = 2; while (*q == ' ') { char* e; long a = strtol(q, &e, 10); if (e == q || *e != ':') break; q = e + 1; int b = in(0, PATS - 1); if (a >= 0 && a < MAXC) P.seq.back().pat[a] = (i8)b; } }
+        else if (!strcmp(line, "block") && P.track.size() < 512) { Block b; b.seq = (u8)in(0, 63); b.rep = (u8)in(1, 32); P.track.push_back(b); }
+    }
+    fclose(f); if (P.seq.empty()) P.seq.push_back(newSeq("SEQ 1", 2));
+    for (size_t i = 0; i < P.track.size();) if (P.track[i].seq >= P.seq.size()) P.track.erase(P.track.begin() + i); else i++;
+    out = P; return true;
+}
