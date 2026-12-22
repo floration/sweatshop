@@ -149,8 +149,9 @@
     <div class="row px"><label for="down">Downscale</label><select id="down"><option value="nearest" selected>Nearest neighbor</option><option value="smooth">Area average</option></select></div>
     <div class="row px"><label for="hardAlpha">Hard alpha</label><input type="checkbox" id="hardAlpha" checked></div>
     <div class="row px"><label for="outline">Outline</label><input type="checkbox" id="outline"><input type="color" id="outlineColor" value="#140c1c"></div>
-    <div class="row"><label for="palette">Palette colors</label><select id="palette"><option value="0" selected>Off</option><option>4</option><option>8</option><option>16</option><option>32</option><option>64</option><option>128</option><option>256</option></select></div>
-    <div class="hint">One palette is shared by every frame of every animation.</div>
+    <div class="row"><label for="palette">Palette</label><select id="palette"><option value="0" selected>Off</option><optgroup label="Made from the model"><option value="4">4 colors</option><option value="8">8 colors</option><option value="16">16 colors</option><option value="32">32 colors</option><option value="64">64 colors</option><option value="128">128 colors</option><option value="256">256 colors</option></optgroup></select></div>
+    <div id="swatches" hidden></div>
+    <div class="hint" id="palHint"></div>
   </details>
 
   <h2>Output</h2>

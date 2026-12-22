@@ -3,6 +3,7 @@
 import { $, S, api } from './state.js';
 import { switchTab, loadBase, loadAnims, loadSample, loadWeapon, addProc, runBake, settled } from './app.js';
 import { THEMES, look, palette, contrast, setTheme, setFont, setSize, loadFontFile, capOffset, initLook } from './look.js';
+import { PALETTES } from './palettes.js';
 
 const lines = []; let fails = 0;
 const ok = (cond, what) => { lines.push((cond ? 'ok    ' : 'FAIL  ') + what); if (!cond) fails++; };
@@ -101,6 +102,19 @@ const PARTS = {
     ok(r && cells.size === 1 && r.meta.palette.length <= 32 && inBounds(r.meta), 'vm: pixel-art bake, one shared cell, 32 colors');
     ok(r && r.meta.palette.some(p => { const v = parseInt(p.slice(1), 16); return (v >> 16) > 220 && (v >> 16) - (v & 255) > 90; }), 'vm: shared palette keeps the flash colors');
     ok(r && new Set(r.meta.palette).size === r.meta.palette.length, 'vm: no wasted palette entries');
+    ok(PALETTES.length >= 64 && [...$('palette').options].length === PALETTES.length + 8, `palettes: ${PALETTES.length} ready-made ones are listed`);
+    const off = []; await set('outlineColor', '#ff00aa');
+    for (const p of PALETTES) {
+      await set('palette', p.id); const own = new Set(p.colors.map(([r, g, b]) => r << 16 | g << 8 | b)), d = pixels();
+      let bad = own.size !== p.colors.length || $('swatches').children.length !== p.colors.length || $('swatches').hidden; for (let i = 0; i < d.length; i += 4) if (d[i + 3] && !own.has(d[i] << 16 | d[i + 1] << 8 | d[i + 2])) bad = true;
+      if (bad) off.push(p.id);
+    }
+    ok(!off.length, 'palettes: every pixel, outline included, uses only the chosen palette ' + off.join(', '));
+    await set('outlineColor', '#140c1c'); $('palette').scrollIntoView({ block: 'center' });
+    for (const n of ['pico-8', 'gameboy', 'vga-13h']) { await set('palette', n); uiFits(); await shot('ui_pal_' + n); }
+    await set('charName', 'rifle_gameboy'); await set('palette', 'gameboy'); r = await runBake(false);
+    ok(r && r.meta.palette.join() === '#9bbc0f,#8bac0f,#306230,#0f380f' && r.meta.settings.paletteName === 'Game Boy' && r.meta.palette.includes(r.meta.settings.outline), 'palettes: bake uses the ready-made palette');
+    await set('palette', '32'); ok($('swatches').hidden, 'palettes: automatic ones still work');
     ok(await runBake(true), 'vm: ZIP bake');
     S.anims = []; for (const k of ['still', 'sway', 'bob', 'fire', 'draw', 'holster']) addProc(k);
     await settled(); await set('charName', 'rifle_moves');

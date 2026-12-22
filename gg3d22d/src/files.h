@@ -10,6 +10,7 @@ static const EmbeddedFile FILES[] = {
     {"/w95font.otf", 104, "font/otf"},
     {"/ms_sans_serif.ttf", 105, "font/ttf"},
     {"/look.js", 119, JS},
+    {"/palettes.js", 120, JS},
     {"/app.js", 110, JS},
     {"/state.js", 111, JS},
     {"/rig.js", 112, JS},

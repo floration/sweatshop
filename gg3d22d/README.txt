@@ -64,6 +64,15 @@ padding, zoom, sprite size, supersampling, shading, pixel art, palette, root mot
 New: a Reflections slider (0 = as before), for GLB models with metal that renders black.
 
 
+PALETTES (both tabs, under "Pixel art & palette")
+--------
+Made from the model   4 to 256 colors picked from the baked frames.
+Ready-made            PICO-8, DB16/DB32, Endesga, AAP, Arne, NES, Game Boy, C64, CGA, VGA and
+                      more. Every pixel, outline included, becomes the closest palette color.
+The name and colors are saved in metadata.json. To add one, put a GIMP .gpl file in
+assets/palettes and run build.bat. Credits are in those files.
+
+
 OUTPUT
 ------
 <your folder>/output/<name>/
@@ -91,7 +100,8 @@ skips it.
 src/main.cpp      window, folder dialog, loopback file server
 src/webview.h     WebView2 hosting without the SDK
 web/              the app: state, rig, render, viewmodel, bake, encode, app (UI),
-                  look (themes and fonts), selftest
+                  look (themes and fonts), selftest,
+                  palettes (made by tools/mkpalettes.ps1)
 web/vendor/       three.js 0.160.0 (MIT license, see LICENSE there)
 
 Stack: C++17 / Win32 shell around the original JavaScript + three.js baker, so the FBX and

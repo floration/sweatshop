@@ -1,6 +1,7 @@
 // Shared state: one workspace per tab ("main" and "vm"), each with its own model,
 // animations, settings and preview. `S` always points at the active one.
 import * as THREE from 'three';
+import { PALETTES } from './palettes.js';
 
 export const $ = id => document.getElementById(id);
 export const D2R = Math.PI / 180;
@@ -63,6 +64,7 @@ export const flags = { baking: false, loading: 0, switching: false };
 
 export function cfg() {
   const pixel = $('pixel').checked, vm = S.id === 'vm', num = (id, d = 0) => { const v = parseFloat($(id).value); return isFinite(v) ? v : d; };
+  const fixedPalette = PALETTES.find(p => p.id === $('palette').value) || null;
   const c = {
     mode: S.id, vm,
     dirs: vm ? 1 : +$('dirs').value, elev: clamp(num('elev'), 0, 89), facing: num('facing'),
@@ -70,7 +72,7 @@ export function cfg() {
     res: +$('res').value, ss: +$('ss').value, shading: $('shading').value,
     ambient: num('ambient'), key: num('keyI'), keyAngle: num('keyAngle'), reflect: num('reflect'), opaque: $('opaque').checked,
     pixel, ps: pixel ? +$('ps').value : 1, down: $('down').value, hardAlpha: pixel && $('hardAlpha').checked,
-    outline: pixel && $('outline').checked, outlineColor: $('outlineColor').value, palette: +$('palette').value,
+    outline: pixel && $('outline').checked, outlineColor: $('outlineColor').value, fixedPalette, palette: fixedPalette ? fixedPalette.colors.length : +$('palette').value || 0,
     outDir: $('outDir').value.trim() || 'output', wFrames: $('wFrames').checked, wGifs: $('wGifs').checked, wContact: $('wContact').checked,
   };
   if (vm) Object.assign(c, {

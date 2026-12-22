@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { S, scene, renderer, D2R, yieldUI } from './state.js';
 import { useAnim, poseAt, frameTimes, gatherPoints } from './rig.js';
-import { applyPalette, applyOutline } from './encode.js';
+import { applyPalette, applyOutline, snapColor } from './encode.js';
 import { vmCamera, vmApplyCamera, vmPlace, updateWeapon } from './viewmodel.js';
 
 const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.01, 100);
@@ -166,7 +166,7 @@ export function finishFrame(base, pal, c) {
   const w = base.width, h = base.height, img = new ImageData(new Uint8ClampedArray(base.data), w, h), d = img.data;
   if (c.hardAlpha) for (let i = 3; i < d.length; i += 4) d[i] = d[i] >= 128 ? 255 : 0;
   if (pal) applyPalette(img, pal);
-  if (c.outline) applyOutline(img, c.outlineColor);
+  if (c.outline) applyOutline(img, snapColor(pal, c.outlineColor));
   const small = document.createElement('canvas'); small.width = w; small.height = h; small.getContext('2d').putImageData(img, 0, 0);
   if (c.ps === 1) return { canvas: small, img };
   const big = document.createElement('canvas'); big.width = c.w; big.height = c.h;

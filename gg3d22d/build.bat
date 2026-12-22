@@ -12,6 +12,7 @@ call :fetch LICENSE LICENSE || exit /b 1
 for %%f in (loaders/FBXLoader.js loaders/GLTFLoader.js libs/fflate.module.js curves/NURBSCurve.js curves/NURBSUtils.js utils/BufferGeometryUtils.js) do call :fetch examples/jsm/%%f %%f || exit /b 1
 if not exist assets\icon.ico powershell -NoProfile -ExecutionPolicy Bypass -File tools\mkicon.ps1
 if not exist assets\icon.ico (echo BUILD FAILED: could not draw assets\icon.ico & exit /b 1)
+powershell -NoProfile -ExecutionPolicy Bypass -File tools\mkpalettes.ps1 || (echo BUILD FAILED: palettes & exit /b 1)
 
 where cl >nul 2>nul && goto msvc
 set "VSI=%ProgramFiles(x86)%\Microsoft Visual Studio\Installer"

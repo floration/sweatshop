@@ -2,7 +2,8 @@
 import * as THREE from 'three';
 import { $, S, WS, setWS, flags, cfg, log, slug, guessName, DIR_NAMES, yieldUI, api, scene } from './state.js';
 import { parseModelFile, autoMode, getClip, useAnim, poseAt, frameTimes, frameMs, buildSkinCache, gatherPoints, indexNodes } from './rig.js';
-import { collectSamples, evenOut, medianCut } from './encode.js';
+import { makePalette } from './encode.js';
+import { PALETTES } from './palettes.js';
 import { getFraming, layoutFor, applyCamera, setupScene, renderBase, finishFrame, dirAngle } from './render.js';
 import { vmPrepare, vmPose, vmApplyCamera, vmAutoPlace, vmAutoPlaceHand, vmScreenSpan, vmGuess, vmHideFlash, vmArmsOnly, PROC, PROC_NAME } from './viewmodel.js';
 import { sampleRifle } from './sample.js';
@@ -10,6 +11,16 @@ import { bake } from './bake.js';
 import { look, drawn, initLook } from './look.js';
 
 // ---------------------------------------------------------------- settings: one set of controls, one set of values per tab
+for (const label of new Set(PALETTES.map(p => p.group))) {
+  const g = document.createElement('optgroup'); g.label = label; g.append(...PALETTES.filter(p => p.group === label).map(p => new Option(p.label, p.id))); $('palette').append(g);
+}
+function showSwatches() {
+  const p = PALETTES.find(x => x.id === $('palette').value), box = $('swatches');
+  $('palHint').textContent = p ? `${p.colors.length} colors${p.by ? ', by ' + p.by : ''}. Every pixel gets the closest one.` : 'One palette is shared by every frame of every animation.';
+  box.hidden = !p; if (!p || box.dataset.id === p.id) return;
+  box.dataset.id = p.id; box.style.setProperty('--n', p.colors.length <= 16 ? p.colors.length : p.colors.length <= 64 ? 16 : 32);
+  box.replaceChildren(...p.colors.map(c => { const i = document.createElement('i'); i.style.background = `rgb(${c})`; return i; }));
+}
 const controls = [...document.querySelectorAll('input[id],select[id]')].filter(e => e.type !== 'file' && !e.closest('#look') && !['vmPreset', 'boneSel', 'procSel', 'pvFrame', 'pvAnim'].includes(e.id));
 const readCtl = e => e.type === 'checkbox' ? e.checked : e.value;
 const writeCtl = (e, v) => { if (e.type === 'checkbox') e.checked = !!v; else e.value = v; };
@@ -20,7 +31,7 @@ WS.vm.values = { ...DEFAULTS, charName: 'weapon', fps: '15', reflect: '1', ambie
 const PAIRS = [['elev', 'elevR'], ['vmFov', 'vmFovR'], ['vmX', 'vmXR'], ['vmY', 'vmYR'], ['vmZ', 'vmZR']];
 function syncUI() {
   for (const [n, r] of PAIRS) $(r).value = $(n).value;
-  document.body.classList.toggle('pixelart', $('pixel').checked);
+  document.body.classList.toggle('pixelart', $('pixel').checked); showSwatches();
   const p = `${$('vmW').value}x${$('vmH').value}`; $('vmPreset').value = [...$('vmPreset').options].some(o => o.text === p) ? p : '';
 }
 const writeAll = v => { for (const e of controls) if (v[e.id] !== undefined) writeCtl(e, v[e.id]); syncUI(); };
@@ -262,7 +273,7 @@ async function drawPreview() {
   const mz = P.mark && P.mark.muzzle;
   $('pvLabel').textContent = `frame ${P.frame + 1}/${ts.length}, ${frameMs(a).toFixed(0)} ms, ` + (c.vm ? (mz ? `muzzle ${mz.x.toFixed(0)}, ${mz.y.toFixed(0)}` : 'no muzzle') : `pivot ${L.pivotX}, ${L.pivotY}, ${(L.wpp / c.ps).toPrecision(3)} units/px`);
   const bases = []; for (let d = 0; d < c.dirs; d++) bases.push(renderBase(dirAngle(d, c), c));
-  const px = c.palette ? collectSamples(bases, 60000, c.hardAlpha ? 128 : 1) : null, pal = px && medianCut(c.vm ? evenOut(px) : px, c.palette);
+  const pal = makePalette(c, bases, 60000);
   P.finals = bases.map(b => finishFrame(b, pal, c).canvas); P.L = L; P.c = c;
   paintView();
 }

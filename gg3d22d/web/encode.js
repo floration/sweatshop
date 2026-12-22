@@ -1,5 +1,5 @@
 // Palette reduction, outline, GIF and ZIP writers. No dependencies.
-export { collectSamples, evenOut, medianCut, palIndex, applyPalette, applyOutline, makeGif, buildZip, ZipOut, canvasBlob };
+export { makePalette, snapColor, applyPalette, applyOutline, makeGif, buildZip, ZipOut, canvasBlob };
 
 // ---------------------------------------------------------------- palette (median cut)
 function collectSamples(imgs, cap = 120000, alphaMin = 128) {
@@ -40,6 +40,17 @@ function palIndex(pal, r, g, b) {
   const key = (r << 16) | (g << 8) | b; let idx = pal.cache.get(key);
   if (idx === undefined) { let bd = Infinity; const C = pal.colors; for (let i = 0; i < C.length; i++) { const dr = C[i][0] - r, dg = C[i][1] - g, db = C[i][2] - b, dd = dr * dr * 3 + dg * dg * 4 + db * db * 2; if (dd < bd) { bd = dd; idx = i; } } pal.cache.set(key, idx); }
   return idx;
+}
+// The palette chosen in the settings: a ready-made one, one built from these images, or null for off.
+function makePalette(c, images, cap) {
+  if (c.fixedPalette) return { colors: c.fixedPalette.colors, cache: new Map(), fixed: true };
+  if (!c.palette) return null;
+  const px = collectSamples(images, cap, c.hardAlpha ? 128 : 1); return medianCut(c.vm ? evenOut(px) : px, c.palette);
+}
+// A ready-made palette also covers the outline: use its closest color.
+function snapColor(pal, hex) {
+  if (!pal || !pal.fixed) return hex;
+  const v = parseInt(hex.slice(1), 16); return '#' + pal.colors[palIndex(pal, v >> 16, v >> 8 & 255, v & 255)].map(x => x.toString(16).padStart(2, '0')).join('');
 }
 function applyPalette(img, pal) {
   const d = img.data;

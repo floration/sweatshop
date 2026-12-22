@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { $, S, flags, cfg, log, slug, pad3, D2R, DIR_NAMES, EXPECTED, yieldUI, DirOut, api } from './state.js';
 import { useAnim, poseAt, frameTimes, frameMs, getClip, autoMode } from './rig.js';
-import { collectSamples, evenOut, medianCut, makeGif, buildZip, ZipOut, canvasBlob } from './encode.js';
+import { makePalette, snapColor, makeGif, buildZip, ZipOut, canvasBlob } from './encode.js';
 import { computeFraming, layoutFor, applyCamera, setupScene, renderBase, finishFrame, dirAngle } from './render.js';
 import { vmPrepare, vmPose } from './viewmodel.js';
 
@@ -90,8 +90,8 @@ export async function bake(zip) {
     if (!R.length) throw new Error('Every animation failed to render.');
 
     // ---- shared palette
-    let pal = null;
-    if (c.palette) { setProgress(0.6, 'Building palette ...'); await yieldUI(); const px = collectSamples(R.flatMap(r => r.bases.flat()), 200000, c.hardAlpha ? 128 : 1); pal = medianCut(vm ? evenOut(px) : px, c.palette); }
+    if (c.palette) { setProgress(0.6, 'Building palette ...'); await yieldUI(); }
+    const pal = makePalette(c, R.flatMap(r => r.bases.flat()), 200000);
 
     // ---- cell: the part of the frame that lands in the sheet (all of it, unless a viewmodel is trimmed)
     const full = { x: 0, y: 0, w: c.w, h: c.h };
@@ -122,7 +122,7 @@ export async function bake(zip) {
     const gcv = mkCanvas(gcols * gw, grows * gh + 16);
     const gx = gcv.getContext('2d', { willReadFrequently: true });
     const allGif = [];
-    const look = { supersampling: c.ss, shading: c.shading, pixelArt: c.pixel, pixelSize: c.ps, downscale: c.pixel ? c.down : 'area', paletteColors: c.palette || null, outline: c.outline ? c.outlineColor : null };
+    const look = { supersampling: c.ss, shading: c.shading, pixelArt: c.pixel, pixelSize: c.ps, downscale: c.pixel ? c.down : 'area', paletteColors: c.palette || null, paletteName: c.fixedPalette ? c.fixedPalette.label : null, outline: c.outline ? snapColor(pal, c.outlineColor) : null };
     const meta = vm ? {
       viewmodel: charName, type: 'viewmodel', generator: 'gg3d22d', created: new Date().toISOString(),
       settings: { screenWidth: c.w, screenHeight: c.h, displayAspect: +c.aspect.toFixed(4), projection: 'perspective', horizontalFovDeg: c.fov, camera: c.camNode || 'model origin', cameraFollow: c.follow, handedness: c.mirror ? 'left' : 'right', trim: c.trim, muzzleFlash: c.flash, ...look },
