@@ -57,6 +57,7 @@ THE EDITOR (F1)
             Add, copy, reorder, flip and shift frames, set the delay and the foot point, make new sprites.
   TILES     Draw on the tile sheets, set each tile's usual collision, animate tiles.
   PALETTES  All palettes, 4 colors each. A change shows everywhere at once.
+            Pick a color slot, then click one of the 64 swatches to fill it, or set R, G and B.
   ACTORS    Kinds of people, enemies, items and props: sprites, behavior, speed, health, damage, usual line.
   SETTINGS  Walking, dashing, jumping, sword, knockback, slide speed, text speed, paper and ink colors.
 

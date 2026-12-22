@@ -310,15 +310,25 @@ static void tabTiles() {
 
 // ---- PALETTES ----
 int g_palSel = 0;
+static const u32 SWATCHES[] = {
+    0xFFFFCC, 0xCCCC99, 0x999966, 0x666633, 0x333300, 0x666600, 0x999933, 0xCCCC66, 0xFFFF99, 0xFFFF66, 0xCCCC33, 0x999900,
+    0xCCFF99, 0x99CC66, 0x669933, 0x336600, 0x003300, 0x336633, 0x669966, 0x99CC99, 0xCCFFCC, 0xCCFFFF, 0x99CCCC, 0x669999,
+    0x336666, 0x003333, 0x000033, 0x333366, 0x666699, 0x9999CC, 0xFFCCFF, 0xCC99CC, 0x996699, 0x663366, 0x330033, 0x660033,
+    0x990033, 0xCC3333, 0xFF6633, 0xFF9966, 0xFFCCCC, 0xCC9999, 0x996666, 0x663333, 0x996600, 0xCC9933, 0xFFCC66, 0xFFCC99,
+    0xCC9966, 0x996633, 0x663300, 0xCC9900, 0xFFCC00, 0xFF9900, 0xCC6600, 0x993300, 0x660000, 0x330000, 0x000000, 0x333333,
+    0x666666, 0x999999, 0xCCCCCC, 0xFFFFFF };
+static const int SWATCH_N = sizeof SWATCHES / sizeof SWATCHES[0];
 static void tabPals() {
     pend(T_PALS, 0); fill(0, 13, W, H, K_PAN); static int scroll = 0, slot = 0; static u32 clip[4] = {}; static bool hasClip = false; g_palSel = tclamp(g_palSel, 0, (int)P.pals.size() - 1); const int cols = 8, cw = 57, rows = (H - 30) / 13; if (over(0, 13, 460, H) && U.wheel) scroll -= U.wheel; scroll = tclamp(scroll, 0, tmax(0, ((int)P.pals.size() + cols - 1) / cols - rows));
     for (int i = scroll * cols; i < (int)P.pals.size() && i < (scroll + rows) * cols; i++) { int xx = 4 + i % cols * cw, yy = 17 + (i / cols - scroll) * 13; if (i == g_palSel) fill(xx - 1, yy - 1, cw - 1, 13, 0xFFFFFF); swatch(xx, yy, i, 13, 11); if (over(xx, yy, cw - 2, 12)) { U.tip = sf("%d: %s", i, P.pals[i].name.c_str()); if (U.lp) { g_palSel = i; } } }
     Pal& p = P.pals[g_palSel]; int x = 466, y = 17, w = W - x - 5; bool ch = false; label(x, y, sf("PALETTE %d%s", g_palSel, p.dirty ? " *" : ""), K_HI); y += 12; ch |= edit(x, y, w, 1, p.name, 30); y += 16; int s = w / 4;
     for (int i = 0; i < 4; i++) { fill(x + i * s, y, s - 2, 28, p.c[i]); if (slot == i) box(x + i * s - 1, y - 1, s, 30, 0xFFFFFF); if (over(x + i * s, y, s - 2, 28)) { U.tip = sf("Color %d", i + 1); if (U.lp) slot = i; } } y += 34; ch |= rgbEdit(x, y, w, p.c[slot], 0); y += 54;
+    // goochie's color sheet: 6 to a row there, 6 to a column here
+    for (int i = 0; i < SWATCH_N; i++) { int xx = x + i / 6 * 15, yy = y + i % 6 * 9; u32 c = SWATCHES[i]; fill(xx, yy, 15, 9, c); bool o = over(xx, yy, 15, 9); if (c == p.c[slot] || o) box(xx, yy, 15, 9, (c >> 8 & 255) > 140 ? 0x000000 : 0xFFFFFF); if (o) { U.tip = sf("#%06X: click to make it color %d", c, slot + 1); if (U.lp && p.c[slot] != c) { p.c[slot] = c; ch = true; } } } y += 58;
     if (btn(x, y, w / 2 - 1, "COPY")) { memcpy(clip, p.c, sizeof clip); hasClip = true; } if (btn(x + w / 2 + 1, y, w / 2 - 1, "PASTE") && hasClip) { memcpy(p.c, clip, sizeof clip); ch = true; } y += 13;
     if (btn(x, y, w, "SNAP TO GBC COLORS", false, "Round to the Game Boy Color's 32 steps per channel")) { for (u32& c : p.c) { u32 o = 0; for (int q = 0; q < 24; q += 8) { int v = (c >> q & 255) >> 3; o |= (u32)(v << 3 | v >> 2) << q; } c = o; } ch = true; } y += 13;
     if (btn(x, y, w, "NEW PALETTE", false, "A copy of this one") && P.pals.size() < 254) { touch(); Pal n = p; n.name += " COPY"; n.dirty = true; P.pals.push_back(n); g_palSel = (int)P.pals.size() - 1; scroll = 999; return; } y += 18;
-    if (ch) { touch(); p.dirty = true; } label(x, y, "Everything drawn with this"); label(x, y + 10, "palette changes at once."); label(x, y + 24, "To recolor one spot, paint"); label(x, y + 34, "with PAL in WORLD. To"); label(x, y + 44, "recolor one character, give"); label(x, y + 54, "it a palette in ACTORS."); y += 72;
+    if (ch) { touch(); p.dirty = true; } label(x, y, "To recolor one spot, paint"); label(x, y + 10, "with PAL in WORLD. To"); label(x, y + 20, "recolor one character, give"); label(x, y + 30, "it a palette in ACTORS."); y += 44;
     fill(x, y, w, H - 16 - y, 0); Clip c(x, y, w, H - 16 - y); label(x + 3, y + 3, "live room"); const Room& R = P.rooms[g_room]; for (int l = 0; l < 3; l++) drawLayer(R, l, x, y);
 }
 
