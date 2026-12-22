@@ -122,6 +122,12 @@ ready.then(async ok => {
       turn('hue', 40).dispatchEvent(new Event('dblclick', { bubbles: true })); check('double click resets a slider', FX.hue === 0);
       check('font sliders ignore post sliders', !('hue' in DEV) && !('undefined' in DEV)); fxPreset('Off');
     }
+    {
+      const old = S.gear, look = gear => { S.gear = gear; showHero(); return $('body').toDataURL(); }, hat = id => ({ head: makeGear(0, 1, id) });
+      const hood = look({}), hats = BASES.filter(b => b.kind === 'head').map(b => look(hat(b.id))), off = look({});
+      check('any helmet takes the hood down, taking it off puts it back', hats.length === 4 && hats.every(h => h !== hood && h === hats[0]) && off === hood);
+      S.gear = old; showHero();
+    }
     check('30 trinkets, no two look alike', ITEMS.length === 30 && new Set(ITEMS.map(i => FILES['i_' + i.id])).size === 30);
     check('gear fits its cells', BASES.every(b => { const a = artOf({ t: 'g', id: b.id }).img; return a.width === b.w * 32 && a.height === b.h * 32; }));
     check('every trinket is used by a piece', ITEMS.every(i => PIECES.some(p => p.cost[i.id])));

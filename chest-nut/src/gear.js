@@ -125,12 +125,12 @@ function cleanItem(o) {
   return it;
 }
 
-// You: a dead thing in a hood, with your hat, weapon and off hand. 136 x 168.
-function drawHero(g, gear) {
+// You: a dead thing in a hood, with your hat, weapon and off hand. 136 x 168. A helmet takes the hood down.
+function drawBody(g, gear) {
   tile(g, pic('t_ember'), 0, 0, 136, 168);
-  g.drawImage(pic('reaper'), 0, 0);
-  dressUp(g, gear);
+  g.drawImage(pic(gear.head ? 'reaperbare' : 'reaper'), 0, 0);
 }
+function drawHero(g, gear) { drawBody(g, gear); dressUp(g, gear); }
 function dressUp(g, gear) {
   const at = (s, x, y) => { if (gear[s]) { const p = artOf(gear[s]).img; g.drawImage(p, Math.round(x - p.width / 2), Math.round(y - p.height / 2)); } };
   at('head', 68, 64); at('weapon', 24, 110); at('off', 106, 122);
