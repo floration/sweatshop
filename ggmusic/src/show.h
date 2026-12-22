@@ -1,8 +1,7 @@
-// show.h - the silly side, after ggpaint's toys (its bouncy balls, bombs and possessed marker): a band of googly-eyed
-// creatures, one per ring, that play along with whatever is sounding. They live in the corners of the ring view while
-// you work, take over the whole window in SHOW mode (Tab), and put on a fast-forward record-pressing act while a
-// BOUNCE renders. Plus a bomb you can drop on the rings, and particles (notes, confetti, smoke, debris).
-// Included once from main.cpp, after the song, the drawing helpers and the ring view.
+// show.h - the silly side: a band of googly-eyed creatures, one per colour on the page, that play along with whatever is
+// sounding. They stand under the canvas while you paint, take over the whole window in the Show (Tab), and put on a
+// fast-forward record-pressing act while a WAV renders. Plus the bomb and particles (notes, confetti, smoke, debris).
+// Included once from main.cpp, after the song, the drawing helpers and the canvas layout.
 #pragma once
 
 // ------------------------------------------------------------------ particles
@@ -47,26 +46,34 @@ static void drawParts() {
     }
 }
 
-// ------------------------------------------------------------------ when did each ring last sound?
-struct Hit { float age; int val; };
-static double jamAt[MAXTR] = { -100, -100, -100, -100, -100, -100 }; static int jamVal[MAXTR];
-static Hit hitOf(int i, float head, int m, bool playing, float stepSec) {
-    Hit h; h.age = 1e3f; h.val = 0; const Track& T = S.tr[i];
-    if (playing && !T.muted) {
-        float best = 1e9f;
-        for (int s = 0; s < STEPS; s++) { if (!T.on[m][s]) continue; float e = head - s; if (e < 0) e += STEPS; if (e < best) { best = e; h.val = T.val[m][s]; } }
-        if (best < 1e8f) h.age = best * stepSec;
+// ------------------------------------------------------------------ when did each instrument last sound? (head is in columns)
+struct Hit { float age; int val, fx; };
+static double jamAt[I_COUNT]; static int jamVal[I_COUNT], jamFx[I_COUNT];
+static Hit hitOf(int inst, float head, int m, bool playing, float stepSec) {
+    Hit h; h.age = 1e3f; h.val = 0; h.fx = 0;
+    if (playing && !S.mute[inst]) {
+        int c0 = (int)floorf(head);
+        for (int k = 0; k < 32 && h.age > 1e2f; k++) {
+            int c = ((c0 - k) % COLS + COLS) % COLS;
+            for (int r = ROWS - 1; r >= 0; r--) if (cellInst(S.cell[m][c][r]) == inst && onset(S, m, c, r)) { h.age = (head - c0 + k) * stepSec; h.val = r; h.fx = cellFx(S.cell[m][c][r]); break; }
+        }
     }
-    float ja = (float)(g_time - jamAt[i]); if (ja < h.age) { h.age = ja; h.val = jamVal[i]; }
+    float ja = (float)(g_time - jamAt[inst]); if (jamAt[inst] > 0 && ja < h.age) { h.age = ja; h.val = jamVal[inst]; h.fx = jamFx[inst]; }
     return h;
+}
+// who's on this page
+static int bandOf(int m, int* who) {
+    int n = 0;
+    for (int i = 0; i < I_COUNT; i++) { bool any = false; for (int c = 0; c < COLS && !any; c++) for (int r = 0; r < ROWS; r++) if (cellInst(S.cell[m][c][r]) == i) { any = true; break; } if (any) who[n++] = i; }
+    return n;
 }
 
 // ------------------------------------------------------------------ the band
-static const char* BANDNAME[I_COUNT] = { "THUMPO", "FLAPS", "TWEETIE", "WORMSLEY", "FROGBERT", "BELLA", "PUFF", "SPINDLE", "MOONIE", "BEANZ" };
+static const char* BANDNAME[I_COUNT] = { "Thumpo", "Flaps", "Tweetie", "Wormsley", "Frogbert", "Bella", "Puff", "Spindle", "Moonie", "Beanz" };
 
 static void drawChar(int i, int inst, float cx, float fy, float k, Hit h, float beat, int paint, bool label) {
     Col col = ICOL[inst], dark = mul(col, 0.55f); dark.a = 1; Col ink = C(0.07f, 0.05f, 0.1f);
-    float t = (float)g_time, p = expf(-h.age * 9), slow = expf(-h.age * 2.5f), pitch = isDrum(inst) ? 0 : h.val / 7.0f;
+    float t = (float)g_time, p = expf(-h.age * 9), slow = expf(-h.age * 2.5f), pitch = isDrum(inst) ? 0 : h.val / (float)ROWS;
     float bob = sinf(beat * 2 * PI) * 3 * k;
     float blink = fmodf(t * 0.31f + i * 0.37f, 1.0f) > 0.965f ? 1.0f : 0.0f;
     float lx = clampf((MX - cx) / 260, -1, 1), ly = clampf((MY - (fy - 60 * k)) / 260, -1, 1) + p * 0.6f;
@@ -180,10 +187,10 @@ static void drawChar(int i, int inst, float cx, float fy, float k, Hit h, float 
         g.ellipse(cx, cy + 12 * k, (5 + 4 * slow) * k, (2 + 11 * slow) * k, 0, C(0.35f, 0.08f, 0.15f));
     } break;
     }
-    if (label) g.text(cx, fy + 12 * k, 1.7f, BANDNAME[inst], alpha(TXT, 0.85f), 1);
+    if (label) g.text(cx, fy + 12 * k, 2, BANDNAME[inst], C(1, 1, 1), 1);
 }
 
-static float prevAge[MAXTR];
+static float prevAge[I_COUNT];
 static void hitParticles(int i, int inst, float cx, float fy, float k, Hit h) {
     bool fresh = h.age < prevAge[i] - 0.02f && h.age < 0.08f; prevAge[i] = h.age;
     if (!fresh) return;
@@ -193,14 +200,13 @@ static void hitParticles(int i, int inst, float cx, float fy, float k, Hit h) {
 }
 
 // ------------------------------------------------------------------ the bomb (after ggpaint's)
-struct Bomb { float x, y, t; };
+struct Bomb { float x, y, t, size; };
 static std::vector<Bomb> bombs;
 static float g_shake;
 static void drawBomb(float x, float y, float t, float k) {
     float w = 1 + sinf(t * 30) * 0.04f * (t > 0.9f ? 2.0f : 1.0f), red = t > 0.9f ? 0.5f + 0.5f * sinf(t * 40) : 0;
-    g.orb(x, y + 2 * k, 14 * k, C(0, 0, 0, 0.35f));
     g.orb(x, y, 14 * k * w, mixc(C(0.16f, 0.16f, 0.2f), C(0.9f, 0.15f, 0.1f), red), 0.1f, C(1, 0.3f, 0.2f));
-    g.panel(x - 5 * k, y - 17 * k, 10 * k, 6 * k, 2, C(0.5f, 0.5f, 0.55f), C(0.3f, 0.3f, 0.35f), RIM, true);
+    g.flat(x - 5 * k, y - 18 * k, 10 * k, 6 * k, C(0.08f, 0.08f, 0.1f), C(0.08f, 0.08f, 0.1f));
     float fl = (1 - clampf(t / 1.4f, 0, 1)) * 12 * k;
     float fx = x + 4 * k + fl * 0.6f, fy = y - 18 * k - fl;
     g.line(x, y - 17 * k, fx, fy, 1.4f * k, C(0.75f, 0.65f, 0.45f));
@@ -209,28 +215,22 @@ static void drawBomb(float x, float y, float t, float k) {
     g.eye(x + 5 * k, y - 2 * k, 3.5f * k, clampf((MX - x) / 100, -1, 1), clampf((MY - y) / 100, -1, 1), 0);
 }
 static void explode(const Bomb& b) {
-    snap(); const int M = S.moment; int hitN = 0;
-    for (int i = 0; i < S.ntr; i++) {
-        Track& T = S.tr[i];
-        u8 on[STEPS], val[STEPS]; memcpy(on, T.on[M], STEPS); memcpy(val, T.val[M], STEPS);
-        for (int s = 0; s < STEPS; s++) {
-            if (!on[s]) continue;
-            float x, y, r; beadGeom(i, s, val[s], x, y, r); float dx = x - b.x, dy = y - b.y, d = sqrtf(dx * dx + dy * dy);
-            if (d > 100) continue;
-            hitN++; T.on[M][s] = 0; float k = 1 / tmax(d, 8.0f);
-            addPart(PK_DEBRIS, x, y, dx * k * pr(300, 600) + pr(-80, 80), dy * k * pr(300, 600) - pr(200, 450), pr(0.8f, 1.4f), r, beadCol(T.inst, val[s]), T.paint);
-            if (rnd01(prng) < 0.65f) {
-                int ns = (s + (int)pr(1, 4) * (rnd01(prng) < 0.5f ? -1 : 1) + STEPS) % STEPS;
-                if (!T.on[M][ns] && !on[ns]) { T.on[M][ns] = 1; T.val[M][ns] = val[s]; float nx, ny, nr; beadGeom(i, ns, val[s], nx, ny, nr); addPart(PK_SPARK, nx, ny, 0, 0, 0.6f, nr * 1.5f, beadCol(T.inst, val[s])); }
-            }
-        }
+    // the paint inside the blast is thrown outward from the bang: most of it lands somewhere else on the canvas, the rest is gone
+    snap(); const Song was = S; const int M = S.moment; int hitN = 0; float bc = (b.x - CVX) / CELL - 0.5f, br = ROWS - 0.5f - (b.y - CVY) / CELL;
+    for (int pass = 0; pass < 2; pass++) for (int c = 0; c < COLS; c++) for (int r = 0; r < ROWS; r++) {
+        u8 v = was.cell[M][c][r]; float dx = c - bc, dy = r - br, d = sqrtf(dx * dx + dy * dy); if (!v || d > b.size) continue;
+        if (!pass) { hitN++; S.cell[M][c][r] = 0; continue; }
+        float k = 1 / tmax(d, 0.5f), push = (b.size - d) * pr(0.5f, 1.3f) + 1; Col col = ICOL[cellInst(v)];
+        if (rnd01(prng) < 0.5f) addPart(PK_DEBRIS, cellX(c), cellY(r), dx * k * pr(200, 500), -dy * k * pr(200, 500) - pr(150, 350), pr(0.8f, 1.4f), CELL * 0.4f, col, cellFx(v));
+        int nc = (int)floorf(c + dx * k * push + 0.5f), nr = (int)floorf(r + dy * k * push + 0.5f);
+        if (rnd01(prng) < 0.8f && nc >= 0 && nc < COLS && nr >= 0 && nr < ROWS && !S.cell[M][nc][nr]) S.cell[M][nc][nr] = v;
     }
     for (int n = 0; n < 14; n++) addPart(PK_SMOKE, b.x + pr(-20, 20), b.y + pr(-20, 20), pr(-90, 90), pr(-110, 40), pr(0.8f, 1.6f), pr(10, 22), C(0.4f, 0.4f, 0.4f));
     for (int n = 0; n < 24; n++) addPart(PK_SPARK, b.x, b.y, pr(-500, 500), pr(-600, 200), pr(0.3f, 0.8f), pr(2, 4), C(1, pr(0.5f, 0.9f), 0.2f));
     addPart(PK_WAVE, b.x, b.y, 0, 0, 0.45f, 4, C(1, 1, 1)); addPart(PK_WAVE, b.x, b.y, 0, 0, 0.6f, 1, C(1, 1, 1));
     g_shake = 1;
-    A.preview(I_KICK, 4, 1.0f, 0.0f); A.preview(I_CLAP, 4, 1.0f, 1.0f); A.preview(I_SHAKER, 4, 1.0f, 1.0f); A.preview(I_HAT, 4, 0.8f, 1.0f);
-    say(hitN ? "KABOOM! BEADS EVERYWHERE - CTRL+Z IF YOU MISS THEM" : "KABOOM! (IT MISSED EVERYTHING)");
+    A.preview(I_KICK, 0, FX_FIRE, 1.2f); A.preview(I_CLAP, 8, FX_FIRE, 1.0f); A.preview(I_SHAKER, 14, FX_NONE, 1.0f);
+    say(hitN ? "KABOOM! Notes everywhere. Ctrl+Z if you miss them." : "KABOOM! It missed everything.");
 }
 static void updateBombs(float dt) {
     for (size_t i = 0; i < bombs.size();) {
@@ -247,105 +247,74 @@ static bool g_show, g_showAuto, g_bouncing; static double g_showExitAt = -1, g_p
 static BounceJob g_job; static char g_bounceName[64];
 static int lastCycle = -1;
 
-static void drawSunFace(float W, float H, float sunYf, float level) {
-    float sx = (W * 0.8f - g.ox) / g.s, sy = (H * sunYf - g.oy) / g.s, sr = H * 0.037f / g.s;
-    if (sy > 470 || sr < 6) return;
-    float blink = fmodf((float)g_time * 0.23f, 1.0f) > 0.97f ? 1.0f : 0.0f;
-    g.eye(sx - sr * 0.35f, sy - sr * 0.15f, sr * 0.22f, -0.5f, 0.6f, blink); g.eye(sx + sr * 0.35f, sy - sr * 0.15f, sr * 0.22f, -0.5f, 0.6f, blink);
-    float m = clampf(level * 5, 0, 1);
-    if (m > 0.15f) g.ellipse(sx, sy + sr * 0.38f, sr * 0.2f, sr * (0.06f + 0.2f * m), 0, C(0.45f, 0.15f, 0.1f));
-    else g.arc(sx, sy + sr * 0.12f, sr * 0.32f, 0.2f * PI, 0.8f * PI, sr * 0.06f, C(0.45f, 0.15f, 0.1f));
-}
-
 static void drawRecordPress(float prog, bool done, float barF) {
     float rx = 640, ry = 215, rr = 92;
     float stomp = done ? 0 : powf(1 - (barF - floorf(barF)), 6);
     float py = 40 + stomp * 34;
-    g.panel(600, -20, 80, py + 20, 6, C(0.55f, 0.57f, 0.62f), C(0.35f, 0.36f, 0.4f), RIM, true);
-    g.panel(560, py + 10, 160, 24, 8, C(0.6f, 0.62f, 0.68f), C(0.38f, 0.39f, 0.44f), RIM, true);
-    g.eye(620, py + 22, 6, 0, 0.5f, stomp > 0.6f ? 1.0f : 0.0f); g.eye(660, py + 22, 6, 0, 0.5f, stomp > 0.6f ? 1.0f : 0.0f);
-    g.shadow(rx - rr, ry - rr + 8, rr * 2, rr * 2, rr, 14, 0.5f);
+    g.up(600, -20, 80, py + 30); g.up(550, py + 8, 180, 32);
+    g.eye(612, py + 24, 9, 0, 0.5f, stomp > 0.6f ? 1.0f : 0.0f); g.eye(668, py + 24, 9, 0, 0.5f, stomp > 0.6f ? 1.0f : 0.0f);
     g.orb(rx, ry, rr, C(0.07f, 0.07f, 0.09f), 0, C(0, 0, 0, 0), done ? 5 : 0);
     int grooves = (int)(prog * 14);
-    for (int k = 0; k < grooves; k++) { float r = rr - 6 - k * 4; if (r > 36) g.groove(rx, ry, r, r - 1.5f, C(0.18f, 0.18f, 0.22f, 0.9f), C(0.3f, 0.3f, 0.35f)); }
+    for (int k = 0; k < grooves; k++) { float r = rr - 8 - k * 6; if (r > 38) g.groove(rx, ry, r, r - 2, C(0.3f, 0.3f, 0.36f), C(0, 0, 0)); }
     float spin = (float)g_time * (done ? 3.0f : 14.0f);
     g.line(rx + cosf(spin) * 40, ry + sinf(spin) * 40, rx + cosf(spin) * (rr - 6), ry + sinf(spin) * (rr - 6), 2, C(1, 1, 1, 0.25f));
-    Col kc = hsv(S.key / 12.0f + 0.05f, 0.55f, 1);
-    g.orb(rx, ry, 34, kc, 0.15f, kc, S.tr[0].paint);
-    g.text(rx, ry - 9, 2.6f, "GG", C(0.15f, 0.1f, 0.1f), 1, false);
-    g.orb(rx, ry + 16, 3, C(0.1f, 0.1f, 0.1f));
-    g.panel(470, 324, 340, 14, 7, C(0.05f, 0.05f, 0.07f), C(0.1f, 0.1f, 0.13f), RIM, false);
-    g.panel(472, 326, 336 * prog + 0.01f, 10, 5, ACCENT, mul(ACCENT, 0.55f), ACCENT, true);
+    Col kc = hsv(S.key / 12.0f + 0.05f, 0.75f, 1);
+    g.orb(rx, ry, 34, kc, 0, kc, FX_CANDY);
+    g.text(rx, ry - 18, 2, "GG", C(0, 0, 0), 1);
+    g.orb(rx, ry + 10, 4, C(0, 0, 0));
+    g.down(470, 322, 340, 20); g.flat(470, 322, 340, 20, C(1, 1, 1), C(1, 1, 1));
+    for (int k = 0; k < (int)(prog * 34 + 0.5f); k++) { Col c = hsv(k / 34.0f, 0.9f, 1); g.flat(471 + k * 10, 324, 8, 16, c, c); }
 }
 
-static void drawShow(float W, float H, float dt, float sunYf, float level) {
+static void drawShow(float W, float H) {
     bool bounce = g_bouncing || g_time - g_pressedAt < 3.0;
     bool jobDone = !g_bouncing;
     float head = g_head; int bar = g_bar, m = S.moment; bool playing = g_vis; float stepSec = 60.0f / tmax(S.bpm, 30) / 4.0f;
     if (g_bouncing) { head = g_job.head; bar = g_job.bar; m = g_job.moment; playing = g_job.playing != 0; stepSec /= tmax(1.0f, (float)g_job.ff); }
-    float beat = playing ? fmodf(head, 4.0f) / 4.0f : fmodf((float)g_time * 0.4f, 1.0f);
+    float beat = playing ? fmodf(head, 4.0f) / 4.0f : fmodf((float)g_time * 0.4f, 1.0f), col = (bar & 3) * STEPS + head;
     if (playing) { int cyc = bar / 4; if (bar % 4 == 0 && head < 1 && cyc != lastCycle) { lastCycle = cyc; if (cyc > 0) confetti(640, 120, 60, 500); } }
 
-    drawSunFace(W, H, sunYf, level);
-    // spotlights from the rafters
-    int n = tmax(S.ntr, 1);
-    float gap = tmin(190.0f, 1040.0f / n);
-    for (int i = 0; i < S.ntr; i++) {
-        float cx = 640 + (i - (n - 1) * 0.5f) * gap; Hit h = hitOf(i, head, m, playing, stepSec);
-        float sw = sinf((float)g_time * 0.6f + i * 1.7f) * 0.15f, ang = PI / 2 + sw;
-        float sx = cx - cosf(ang) * 600, sy = -40;
-        g.raw(g.X((sx + cx) / 2), g.Y((sy + 520) / 2), cosf(ang), sinf(ang), 330 * g.s, 70 * g.s, 0, alpha(ICOL[S.tr[i].inst], 0.12f + 0.25f * expf(-h.age * 4)), alpha(ICOL[S.tr[i].inst], 0.1f), C(0, 0, 0, 0), 4, 0, 0, 0);
+    g.raw(W / 2, H / 2, 1, 0, W / 2, H / 2, 0, C(1, 1, 1), C(1, 1, 1), C(0, 0, 0, 0), 5, 0, 0, 0);
+    int who[I_COUNT], n = bandOf(m, who);
+    float gap = tmin(190.0f, 1080.0f / tmax(n, 1)), ck = n > 7 ? 1.05f : 1.25f;
+    // the painting itself hangs at the back of the stage, the bit that's sounding jumping out of it
+    if (!bounce) {
+        g.up(334, 24, 612, 306); g.up(340, 30, 600, 294); g.flat(352, 42, 576, 270, C(1, 1, 1), C(1, 1, 1));
+        drawPicture(352, 42, 9, m, playing ? col : -1);
     }
     // the stage
-    g.shadow(70, 572, 1140, 70, 22, 16, 0.5f);
-    g.panel(70, 568, 1140, 64, 22, C(0.55f, 0.36f, 0.22f), C(0.32f, 0.2f, 0.12f), C(1, 0.8f, 0.6f), true);
-    for (int k = 1; k < 12; k++) g.line(70 + k * 95, 574, 70 + k * 95, 626, 0.8f, C(0.25f, 0.15f, 0.08f, 0.6f));
-    for (int i = 0; i < S.ntr; i++) {
-        float cx = 640 + (i - (n - 1) * 0.5f) * gap; Hit h = hitOf(i, head, m, playing, stepSec);
-        g.glow(cx, 590, 120, alpha(ICOL[S.tr[i].inst], 0.15f + 0.3f * expf(-h.age * 5)));
-        drawChar(i, S.tr[i].inst, cx, 590, 1.25f, h, beat, S.tr[i].muted ? 0 : S.tr[i].paint, true);
-        hitParticles(i, S.tr[i].inst, cx, 590, 1.25f, h);
+    Col w1 = C(0.75f, 0.48f, 0.24f), w2 = C(0.5f, 0.28f, 0.12f);
+    g.flat(60, 560, 1160, 72, C(0, 0, 0), C(0, 0, 0)); g.flat(62, 562, 1156, 42, w1, w1); g.flat(62, 606, 1156, 24, w2, w2);
+    for (int k = 1; k < 12; k++) g.flat(62 + k * 96.0f, 562, 2, 42, w2, w2);
+    for (int i = 0; i < n; i++) {
+        float cx = 640 + (i - (n - 1) * 0.5f) * gap; Hit h = hitOf(who[i], col, m, playing, stepSec);
+        g.raw(g.X(cx), g.Y(592), 1, 0, 70 * g.s, 16 * g.s, 0, alpha(ICOL[who[i]], 0.4f + 0.6f * expf(-h.age * 5)), alpha(ICOL[who[i]], 0.4f + 0.6f * expf(-h.age * 5)), C(0, 0, 0, 0), 4, 0, 0, 0);
+        drawChar(i, who[i], cx, 590, ck, h, beat, h.fx, false);
+        const char* nm = BANDNAME[who[i]]; float tw = (float)Gfx::textW(nm, 2); g.flat(cx - tw / 2 - 4, 607, tw + 8, 22, C(0, 0, 0), C(0, 0, 0)); g.text(cx, 610, 2, nm, C(1, 1, 1), 1);
+        hitParticles(who[i], who[i], cx, 590, ck, h);
     }
-    if (S.ntr == 0) g.text(640, 470, 3, "THE STAGE IS EMPTY - PLANT SOME SEEDS FIRST", TXT, 1);
+    if (n == 0) { g.up(360, 440, 560, 50); g.text(640, 457, 2, "The stage is empty. Paint something first!", C(0, 0, 0), 1); }
     // the crowd
     for (int c = 0; c < 17; c++) {
         float x = 40 + c * 75 + (c % 2) * 18, hop = playing ? fabsf(sinf((beat + c * 0.13f) * 2 * PI)) * 10 : 0, y = 708 - hop;
         Col hc = hsv(c * 0.13f, 0.25f, 0.13f);
         g.orb(x, y + 30, 34, hc); g.orb(x, y - 14, 22, hc);
         if (playing && (c % 3 == 1)) { float ax = x + 18, ay = y - 30 - hop * 1.5f; g.line(x + 14, y + 4, ax, ay, 5, hc); if (c % 6 == 1) { g.glow(ax, ay - 8, 26, C(1, 0.8f, 0.4f, 0.6f)); g.orb(ax, ay - 6, 3, C(1, 0.9f, 0.6f), 1, C(1, 1, 0.8f)); } }
-        if (c == 8) { float sy2 = y - 70 - hop; g.line(x, y - 20, x, sy2 + 18, 3, C(0.5f, 0.35f, 0.2f)); g.panel(x - 40, sy2 - 14, 80, 32, 4, C(0.98f, 0.96f, 0.9f), C(0.85f, 0.83f, 0.78f), C(1, 1, 1), true); g.text(x, sy2 - 4, 2.2f, "GG!!", C(0.85f, 0.2f, 0.3f), 1, false); }
+        if (c == 8) { float sy2 = y - 42; g.line(x, y - 10, x, sy2 + 18, 3, C(0.5f, 0.35f, 0.2f)); g.flat(x - 42, sy2 - 16, 84, 36, C(0, 0, 0), C(0, 0, 0)); g.flat(x - 40, sy2 - 14, 80, 32, C(1, 1, 1), C(1, 1, 1)); g.text(x, sy2 - 5, 2, "GG!!", C(0.9f, 0, 0.1f), 1); }
     }
-    // up top: the title, or the record press while a bounce runs
+    // up top while a WAV renders: the record press
     if (bounce) {
         drawRecordPress(jobDone ? 1.0f : (float)g_job.progress, jobDone, (float)g_job.bar + g_job.head / STEPS);
-        if (!jobDone) {
-            g.text(640, 22, 3.6f, "PRESSING YOUR RECORD", ACCENT, 1);
-            char b[64]; snprintf(b, sizeof b, "FAST FORWARD X%d - %d%%", (int)(g_job.ff + 0.5f), (int)(g_job.progress * 100)); g.text(640, 346, 2.0f, b, TXT, 1);
-        } else {
-            g.text(640, 22, 4.2f, "PRESSED!", ACCENT, 1);
-            char b[80]; snprintf(b, sizeof b, "SAVED %s", g_bounceName); for (char* c = b; *c; c++) if (*c == '_') *c = '-'; g.text(640, 346, 2.0f, b, TXT, 1);
-        }
-    } else {
-        g.shadow(370, 26, 540, 84, 24, 14, 0.45f);
-        g.panel(370, 22, 540, 84, 24, PANEL_T, PANEL_B, RIM, true);
-        g.text(640, 34, 4.4f, "GGMUSIC LIVE", ACCENT, 1);
-        static const char* ML[MOMENTS] = { "A", "B", "C", "D" };
-        char b[96]; std::string cn = chordName(S, playing ? bar & 3 : 0);
-        snprintf(b, sizeof b, "%s  -  %s  -  MOMENT %s", PATHS[S.path].name, cn.c_str(), ML[m]); g.text(640, 78, 2.2f, b, TXT, 1);
-        if (!g_playing) g.text(640, 160, 3.0f, "PRESS SPACE TO START THE SHOW", alpha(TXT, 0.6f + 0.4f * sinf((float)g_time * 4)), 1);
-    }
-    if (button(ID_MISC + 30, 1176, 20, 88, 28, "BACK", false, "BACK TO THE RINGS (TAB)")) { g_show = false; g_showAuto = false; }
-    if (!hint) hint = "TAB: BACK TO THE RINGS  -  SPACE PLAYS  -  A TO ; JAMS WITH THE ONE ON THE KEYS";
-    (void)dt;
+        char b[96]; if (jobDone) snprintf(b, sizeof b, "Pressed! Saved %s", g_bounceName); else snprintf(b, sizeof b, "Pressing your record, fast forward x%d", (int)(g_job.ff + 0.5f));
+        float tw = (float)Gfx::textW(b, 2) + 40; g.up(640 - tw / 2, 356, tw, 34); g.text(640, 366, 2, b, C(0, 0, 0), 1);
+    } else if (!g_playing) { g.up(410, 346, 460, 38); g.text(640, 358, 2, "Press Space to start the show", C(0, 0, 0), 1); }
 }
 
-// the little band in the top corners of the ring view: whoever is on the keys, and a guest who changes every bar
-static void miniBand(float beat) {
-    if (S.ntr <= 0) return;
-    float stepSec = 60.0f / tmax(S.bpm, 30) / 4.0f;
-    int a = tmin(g_focus, S.ntr - 1), b = S.ntr > 1 ? (g_vis ? (g_bar + 1) % S.ntr : (a + 1) % S.ntr) : -1;
-    if (b == a && S.ntr > 1) b = (b + 1) % S.ntr;
-    Hit ha = hitOf(a, g_head, S.moment, g_vis, stepSec);
-    drawChar(a, S.tr[a].inst, 368, 176, 0.62f, ha, beat, S.tr[a].muted ? 0 : S.tr[a].paint, false); hitParticles(a, S.tr[a].inst, 368, 176, 0.62f, ha);
-    if (b >= 0) { Hit hb = hitOf(b, g_head, S.moment, g_vis, stepSec); drawChar(b, S.tr[b].inst, 912, 176, 0.62f, hb, beat, S.tr[b].muted ? 0 : S.tr[b].paint, false); hitParticles(b, S.tr[b].inst, 912, 176, 0.62f, hb); }
+// the band standing under the canvas while you paint: x0..x1 is the strip, fy the floor
+static void miniBand(float x0, float x1, float fy, float k, float beat) {
+    int who[I_COUNT], n = bandOf(S.moment, who); float stepSec = 60.0f / tmax(S.bpm, 30) / 4.0f, gap = tmin(130.0f, (x1 - x0) / tmax(n, 1)), mid = (x0 + x1) / 2;
+    for (int i = 0; i < n; i++) {
+        float cx = mid + (i - (n - 1) * 0.5f) * gap; Hit h = hitOf(who[i], g_col, S.moment, g_vis, stepSec);
+        drawChar(i, who[i], cx, fy, k, h, beat, h.fx, false); hitParticles(who[i], who[i], cx, fy, k, h);
+    }
 }

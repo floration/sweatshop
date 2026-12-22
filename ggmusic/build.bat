@@ -54,5 +54,11 @@ exit /b 1
 if errorlevel 1 (echo BUILD FAILED & exit /b 1)
 call :unlock ggmusic_prebuilt.exe
 copy /y ggmusic.exe ggmusic_prebuilt.exe >nul || (echo BUILD FAILED: could not copy ggmusic_prebuilt.exe & exit /b 1)
+rem Developer self test: only runs when obj\autotest exists (obj\ is never committed). Screenshots go to test_results\.
+if exist obj\autotest (
+  if not exist test_results mkdir test_results
+  start /wait "" ggmusic.exe --selftest
+  type test_results\selftest.log
+)
 echo BUILD OK
 exit /b 0

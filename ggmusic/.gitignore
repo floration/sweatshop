@@ -1,4 +1,5 @@
 ggmusic.exe
 obj/
+test_results/
 ggmusic.sav
 ggmusic_bounce_*.wav

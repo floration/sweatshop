@@ -22,7 +22,7 @@ struct Push { float res[4], skyTop[4], skyBot[4], sun[4]; };
  X(vkWaitForFences) X(vkResetFences) X(vkCreateSemaphore) X(vkCreateBuffer) X(vkGetBufferMemoryRequirements) X(vkBindBufferMemory) X(vkAllocateMemory) X(vkMapMemory) \
  X(vkCreateImageView) X(vkDestroyImageView) X(vkCreateShaderModule) X(vkDestroyShaderModule) X(vkCreatePipelineLayout) X(vkCreateGraphicsPipelines) X(vkDestroyPipeline) \
  X(vkCmdBindPipeline) X(vkCmdBindVertexBuffers) X(vkCmdDraw) X(vkCmdPushConstants) X(vkCmdSetViewport) X(vkCmdSetScissor) X(vkCmdBeginRendering) X(vkCmdEndRendering) \
- X(vkCmdPipelineBarrier2)
+ X(vkCmdPipelineBarrier2) X(vkCreateImage) X(vkGetImageMemoryRequirements) X(vkBindImageMemory) X(vkCmdCopyImageToBuffer) X(vkDestroyImage) X(vkDestroyBuffer) X(vkFreeMemory)
 #define X(n) static PFN_##n n;
 VK_GLOBAL(X) VK_INST(X) VK_DEV(X)
 #undef X
@@ -189,6 +189,30 @@ struct Renderer {
         r = vkQueuePresentKHR(q, &pi);
         if (r == VK_ERROR_OUT_OF_DATE_KHR || r == VK_SUBOPTIMAL_KHR) dirty = true; else if (r < 0) fatal("vkQueuePresentKHR failed (%d)", (int)r);
         fr = (fr + 1) % FIF; return true;
+    }
+    // developer self test: draws a frame into an image of its own (never the screen) and hands the pixels back as RGB
+    void shot(const std::vector<QV>& v, const Push& pc, u32 w, u32 h, std::vector<u8>& rgb) {
+        VKC(vkDeviceWaitIdle(dev)); u32 n = (u32)tmin<size_t>(v.size(), MAXV); n -= n % 3; memcpy(vmap[0], v.data(), n * sizeof(QV));
+        VkImageCreateInfo ii = { VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO }; ii.imageType = VK_IMAGE_TYPE_2D; ii.format = fmt; ii.extent.width = w; ii.extent.height = h; ii.extent.depth = 1; ii.mipLevels = ii.arrayLayers = 1;
+        ii.samples = VK_SAMPLE_COUNT_1_BIT; ii.usage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT; VkImage im; VKC(vkCreateImage(dev, &ii, 0, &im));
+        VkMemoryRequirements r; vkGetImageMemoryRequirements(dev, im, &r); VkMemoryAllocateInfo ma = { VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO }; ma.allocationSize = r.size; ma.memoryTypeIndex = memType(r.memoryTypeBits, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
+        VkDeviceMemory mi, mb; VKC(vkAllocateMemory(dev, &ma, 0, &mi)); VKC(vkBindImageMemory(dev, im, mi, 0));
+        VkImageViewCreateInfo vi = { VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO }; vi.image = im; vi.viewType = VK_IMAGE_VIEW_TYPE_2D; vi.format = fmt; vi.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT; vi.subresourceRange.levelCount = vi.subresourceRange.layerCount = 1;
+        VkImageView iv; VKC(vkCreateImageView(dev, &vi, 0, &iv));
+        VkBufferCreateInfo bi = { VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO }; bi.size = (VkDeviceSize)w * h * 4; bi.usage = VK_BUFFER_USAGE_TRANSFER_DST_BIT; VkBuffer b; VKC(vkCreateBuffer(dev, &bi, 0, &b));
+        vkGetBufferMemoryRequirements(dev, b, &r); ma.allocationSize = r.size; ma.memoryTypeIndex = memType(r.memoryTypeBits, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
+        u8* map; VKC(vkAllocateMemory(dev, &ma, 0, &mb)); VKC(vkBindBufferMemory(dev, b, mb, 0)); VKC(vkMapMemory(dev, mb, 0, VK_WHOLE_SIZE, 0, (void**)&map));
+        VKC(vkResetCommandPool(dev, pool[0], 0)); VkCommandBuffer c = cb[0]; VkCommandBufferBeginInfo cbi = { VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO }; VKC(vkBeginCommandBuffer(c, &cbi));
+        bar(c, im, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_PIPELINE_STAGE_2_NONE, 0, VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT);
+        VkRenderingAttachmentInfo ca = { VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO }; ca.imageView = iv; ca.imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL; ca.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR; ca.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+        VkRenderingInfo ri = { VK_STRUCTURE_TYPE_RENDERING_INFO }; ri.renderArea.extent.width = w; ri.renderArea.extent.height = h; ri.layerCount = 1; ri.colorAttachmentCount = 1; ri.pColorAttachments = &ca; vkCmdBeginRendering(c, &ri);
+        VkViewport vp = { 0, 0, (float)w, (float)h, 0, 1 }; vkCmdSetViewport(c, 0, 1, &vp); vkCmdSetScissor(c, 0, 1, &ri.renderArea); vkCmdBindPipeline(c, VK_PIPELINE_BIND_POINT_GRAPHICS, pipe);
+        vkCmdPushConstants(c, pl, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(Push), &pc); VkDeviceSize off = 0; vkCmdBindVertexBuffers(c, 0, 1, &vb[0], &off); vkCmdDraw(c, n, 1, 0, 0); vkCmdEndRendering(c);
+        bar(c, im, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT, VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_READ_BIT);
+        VkBufferImageCopy cp = {}; cp.imageSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT; cp.imageSubresource.layerCount = 1; cp.imageExtent = ii.extent; vkCmdCopyImageToBuffer(c, im, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, b, 1, &cp); VKC(vkEndCommandBuffer(c));
+        VkCommandBufferSubmitInfo cs = { VK_STRUCTURE_TYPE_COMMAND_BUFFER_SUBMIT_INFO }; cs.commandBuffer = c; VkSubmitInfo2 si = { VK_STRUCTURE_TYPE_SUBMIT_INFO_2 }; si.commandBufferInfoCount = 1; si.pCommandBufferInfos = &cs; VKC(vkQueueSubmit2(q, 1, &si, 0)); VKC(vkDeviceWaitIdle(dev));
+        bool bgr = fmt == VK_FORMAT_B8G8R8A8_UNORM; rgb.resize((size_t)w * h * 3); for (size_t i = 0; i < (size_t)w * h; i++) { rgb[i * 3] = map[i * 4 + (bgr ? 2 : 0)]; rgb[i * 3 + 1] = map[i * 4 + 1]; rgb[i * 3 + 2] = map[i * 4 + (bgr ? 0 : 2)]; }
+        vkDestroyBuffer(dev, b, 0); vkDestroyImageView(dev, iv, 0); vkDestroyImage(dev, im, 0); vkFreeMemory(dev, mi, 0); vkFreeMemory(dev, mb, 0);
     }
     void shutdown() { if (dev) vkDeviceWaitIdle(dev); }
 };
