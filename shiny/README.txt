@@ -35,6 +35,20 @@ THE TOOLS (all mouse)
   Esc  pause / back      F11 or Alt+Enter  fullscreen      F12  screenshot
 
 
+THE CUT LAB (from the title or the shop; free, and separate from your save)
+A generator and simulator for looking at stones. On the left, start from one of 18 known cuts or make your own: nine
+outlines, five crowns, five pavilions, and sliders for sides, rows, length, table, crown angle, pavilion angle and girdle.
+"Surprise me" invents one. "Find the best angles" searches for the angles that send the most light back in that material.
+On the right, 32 materials from ice to rutile, and what the simulated light does: how much comes back out of the top, how
+much you see straight through, how far the colors spread, the critical angle, depth, and weight at 6.5 mm wide.
+  Drag          turn the stone        Wheel   zoom        Esc   leave
+  Every cut / Every material          compare them all side by side; click one to look closer
+  Workshop, Daylight, Candles         what the stone reflects
+  Light map     red is strong light from above, green low light, blue your own reflection, black a leak
+The known cuts are recut to suit each material; your own keep their angles, so you can see what a change of stone does.
+Stones are convex solids of at most 96 facets, so there are no hearts, and very busy designs are thinned to fit.
+
+
 UPGRADES
 Thirteen lines: better saw frames, torches, faceting machine, mallet, files, polishing motor, laser, cleaning and setting
 tools, plus metal suppliers (golds, platinum), gem dealers (up to diamond), cutting diagrams (step, trilliant, round
@@ -53,7 +67,7 @@ to shiny_prebuilt.exe. Shaders are embedded as SPIR-V from src\spv; if the Vulka
 No libraries: C++17, Win32, waveOut, and vulkan-1.dll loaded at runtime. Vulkan headers are in vkheaders\. The lettering is
 Baguette, a stroke font drawn for this game (src\font_baguette.h).
 
-Self-test: if obj\autotest exists, build.bat runs shiny.exe --shots. Five hidden copies play different commissions at the
-same time through the normal input path, then take turns rendering screenshots into test_results\.
+Self-test: if obj\autotest exists, build.bat runs shiny.exe --shots. Six hidden copies play different commissions and
+the cut lab at the same time through the normal input path, then render screenshots into test_results\, two at a time.
 
 The save (shiny.sav) and settings (shiny.cfg) sit next to the exe, or in %APPDATA%\Shiny if that folder is read-only.

@@ -15,7 +15,7 @@ struct Vtx { float x, y, z; i16 n[4]; u8 c[4]; u8 m[4]; float u, v; };
 struct UiV { float x, y, a[4], b[4]; u8 c[4]; };
 struct GemInst { float r0[4], r1[4], r2[4], ab[4], info[4], ex[4]; };
 struct FrameDesc {
-    float time; vec3 cam, r, u, f; float tx, ty; vec3 sun, shadowC; float shadowR, fade; int gemRays;
+    float time; vec3 cam, r, u, f; float tx, ty; vec3 sun, shadowC; float shadowR, fade; int gemRays, light;
     std::vector<Vtx> world, gem, fx; std::vector<GemInst> gems; std::vector<float> planes; std::vector<UiV> ui;
     void clear() { world.clear(); gem.clear(); fx.clear(); gems.clear(); planes.clear(); ui.clear(); }
 };
@@ -51,9 +51,10 @@ struct Renderer {
     static const VkDeviceSize VBYTES = 48 * 1024 * 1024, GBYTES = 64 * 1024, PBYTES = 512 * 1024;
 
     u32 memType(u32 bits, VkMemoryPropertyFlags f) { for (u32 i = 0; i < mp.memoryTypeCount; i++) if ((bits >> i & 1) && (mp.memoryTypes[i].propertyFlags & f) == f) return i; fatal("No suitable GPU memory type"); return 0; }
-    Buf makeBuf(VkDeviceSize size, VkBufferUsageFlags use) {
+    Buf makeBuf(VkDeviceSize size, VkBufferUsageFlags use, bool read = false) {   // read: the CPU reads it back, which is very slow unless the memory is cached
         Buf b = {}; b.size = size; VkBufferCreateInfo ci = { VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO }; ci.size = size; ci.usage = use; VKC(vkCreateBuffer(dev, &ci, 0, &b.b));
         VkMemoryRequirements r; vkGetBufferMemoryRequirements(dev, b.b, &r); VkMemoryAllocateInfo ai = { VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO }; ai.allocationSize = r.size; ai.memoryTypeIndex = memType(r.memoryTypeBits, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
+        if (read) { const VkMemoryPropertyFlags want = VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT | VK_MEMORY_PROPERTY_HOST_CACHED_BIT; for (u32 i = 0; i < mp.memoryTypeCount; i++) if ((r.memoryTypeBits >> i & 1) && (mp.memoryTypes[i].propertyFlags & want) == want) { ai.memoryTypeIndex = i; break; } }
         VKC(vkAllocateMemory(dev, &ai, 0, &b.m)); VKC(vkBindBufferMemory(dev, b.b, b.m, 0)); VKC(vkMapMemory(dev, b.m, 0, VK_WHOLE_SIZE, 0, (void**)&b.p)); return b;
     }
     void freeBuf(Buf& b) { if (b.b) { vkDestroyBuffer(dev, b.b, 0); vkFreeMemory(dev, b.m, 0); } memset(&b, 0, sizeof b); }
@@ -156,7 +157,7 @@ struct Renderer {
         W = e.width; H = e.height; bw = tmax(1, W / 4); bh = tmax(1, H / 4); freeImg(msc); freeImg(msd); freeImg(color); freeImg(bloom[0]); freeImg(bloom[1]); freeImg(final_); freeBuf(readback);
         const VkImageUsageFlags CS = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT;
         msc = makeImg(W, H, SF, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT, VK_IMAGE_ASPECT_COLOR_BIT, 4); msd = makeImg(W, H, DF, VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT, VK_IMAGE_ASPECT_DEPTH_BIT, 4); color = makeImg(W, H, SF, CS, VK_IMAGE_ASPECT_COLOR_BIT); for (int i = 0; i < 2; i++) bloom[i] = makeImg(bw, bh, SF, CS, VK_IMAGE_ASPECT_COLOR_BIT);
-        final_ = makeImg(W, H, CF, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT, VK_IMAGE_ASPECT_COLOR_BIT); readback = makeBuf((VkDeviceSize)W * H * 4, VK_BUFFER_USAGE_TRANSFER_DST_BIT);
+        final_ = makeImg(W, H, CF, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT, VK_IMAGE_ASPECT_COLOR_BIT); readback = makeBuf((VkDeviceSize)W * H * 4, VK_BUFFER_USAGE_TRANSFER_DST_BIT, true);
         VkImageView vs[4][2] = { { color.v, color.v }, { bloom[0].v, bloom[0].v }, { bloom[1].v, bloom[1].v }, { color.v, bloom[0].v } };
         for (int s = 0; s < 4; s++) for (int k = 0; k < 2; k++) { VkDescriptorImageInfo ii = { samp, vs[s][k], VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL }; VkWriteDescriptorSet w = { VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET }; w.dstSet = dsPost[s]; w.dstBinding = k; w.descriptorCount = 1; w.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER; w.pImageInfo = &ii; vkUpdateDescriptorSets(dev, 1, &w, 0, 0); }
         dirty = false; LOG("swapchain %ux%u", e.width, e.height); return true;
@@ -173,7 +174,7 @@ struct Renderer {
         for (int c = 0; c < 3; c++) { u.vp[c * 4 + 0] = r[c] * ix; u.vp[c * 4 + 1] = up[c] * iy; u.vp[c * 4 + 2] = fw[c] * A; u.vp[c * 4 + 3] = fw[c]; } u.vp[12] = dot(rel, f.r) * ix; u.vp[13] = dot(rel, f.u) * iy; u.vp[14] = dot(rel, f.f) * A + B; u.vp[15] = dot(rel, f.f);
         vec3 fwd = -norm(f.sun), rt = norm(cross(fwd, V(0, 1, 0))), u2 = cross(rt, fwd); float R = f.shadowR, D = R + 12; vec3 C = f.shadowC; float row[3][4] = { { rt.x / R, rt.y / R, rt.z / R, -dot(rt, C) / R }, { u2.x / R, u2.y / R, u2.z / R, -dot(u2, C) / R }, { fwd.x / (2 * D), fwd.y / (2 * D), fwd.z / (2 * D), .5f - dot(fwd, C) / (2 * D) } };
         for (int rr = 0; rr < 3; rr++) for (int c = 0; c < 4; c++) u.shadow[c * 4 + rr] = row[rr][c]; u.shadow[15] = 1;
-        memcpy(u.cam, &f.cam, 12); u.cam[3] = f.time; memcpy(u.camR, &f.r, 12); u.camR[3] = f.tx; memcpy(u.camU, &f.u, 12); u.camU[3] = f.ty; memcpy(u.camF, &f.f, 12); memcpy(u.sun, &f.sun, 12); u.misc[0] = (float)f.gemRays; u.misc[1] = (float)W; u.misc[2] = (float)H; memcpy(dst, &u, sizeof u);
+        memcpy(u.cam, &f.cam, 12); u.cam[3] = f.time; memcpy(u.camR, &f.r, 12); u.camR[3] = f.tx; memcpy(u.camU, &f.u, 12); u.camU[3] = f.ty; memcpy(u.camF, &f.f, 12); memcpy(u.sun, &f.sun, 12); u.misc[0] = (float)f.gemRays; u.misc[1] = (float)W; u.misc[2] = (float)H; u.misc[3] = (float)f.light; memcpy(dst, &u, sizeof u);
     }
     void draw(const FrameDesc& f) {
         if (dirty || vsync != curVsync) if (!makeSwap()) { Sleep(20); return; }

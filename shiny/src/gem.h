@@ -19,9 +19,31 @@ static const Species GEMS[] = {
     { "Ruby",             1.770f, .018f, { .90f, .08f, .18f }, 190, 2, FAM_RED,    3, 41, "Corundum, n 1.77. Red sapphire, strictly speaking." },
     { "Tanzanite",        1.695f, .021f, { .42f, .34f, .92f }, 140, 2, FAM_PURPLE, 2, 42, "Zoisite, n 1.695. Found in one place on Earth." },
     { "Yellow sapphire",  1.770f, .018f, { .98f, .86f, .26f }, 150, 2, FAM_YELLOW, 3, 41, "Corundum, n 1.77." },
-    { "Diamond",          2.417f, .044f, { .985f, .985f, .99f }, 420, 3, FAM_WHITE, 4, 41, "Carbon, n 2.417. Bends light harder than anything here." },
+    { "Diamond",          2.417f, .044f, { .985f, .985f, .99f }, 420, 3, FAM_WHITE, 4, 41, "Carbon, n 2.417. Nothing here is harder." },
+    // from here on: only in the cut lab, never sold in the shop
+    { "Rock crystal",     1.544f, .013f, { .97f, .97f, .97f }, 0, 9, FAM_WHITE,  0, 43, "Clear quartz. Tidy, quiet, a little sleepy." },
+    { "Morganite",        1.585f, .014f, { .97f, .72f, .66f }, 0, 9, FAM_PINK,   0, 43, "Beryl again, in peach." },
+    { "Red spinel",       1.718f, .020f, { .94f, .16f, .26f }, 0, 9, FAM_RED,    4, 42, "Passed for ruby in crowns for centuries." },
+    { "Blue zircon",      1.950f, .039f, { .36f, .80f, .92f }, 0, 9, FAM_BLUE,   0, 41, "A natural stone with nearly the fire of diamond." },
+    { "Tsavorite",        1.740f, .028f, { .16f, .80f, .30f }, 0, 9, FAM_GREEN,  1, 41, "A green garnet from East Africa." },
+    { "Demantoid",        1.888f, .057f, { .46f, .84f, .28f }, 0, 9, FAM_GREEN,  1, 41, "Green garnet with more fire than diamond." },
+    { "Sphene",           1.950f, .051f, { .84f, .86f, .26f }, 0, 9, FAM_YELLOW, 2, 41, "Titanite. Soft, rare in rings, very lively." },
+    { "Sphalerite",       2.370f, .156f, { .97f, .62f, .16f }, 0, 9, FAM_YELLOW, 1, 41, "Zinc ore with three times the fire of diamond." },
+    { "Moissanite",       2.650f, .104f, { .97f, .98f, .95f }, 0, 9, FAM_WHITE,  0, 41, "Silicon carbide. First found in a meteor crater." },
+    { "Cubic zirconia",   2.160f, .060f, { .985f, .985f, .985f }, 0, 9, FAM_WHITE, 4, 41, "Grown in a skull of its own powder. Very heavy." },
+    { "Strontium titanate", 2.410f, .190f, { .98f, .98f, .97f }, 0, 9, FAM_WHITE, 4, 41, "Bends light like diamond, throws color like a disco." },
+    { "Rutile",           2.700f, .280f, { .98f, .95f, .82f }, 0, 9, FAM_WHITE,  0, 41, "Synthetic. The most fire of anything here." },
+    { "Fluorite",         1.434f, .007f, { .36f, .86f, .72f }, 0, 9, FAM_GREEN,  4, 45, "Hardly any fire at all. Lenses are made of it." },
+    { "Window glass",     1.520f, .010f, { .84f, .95f, .90f }, 0, 9, FAM_WHITE,  0, 44, "What the fakes are made of." },
+    { "Lead crystal",     1.620f, .030f, { .97f, .97f, .97f }, 0, 9, FAM_WHITE,  0, 42, "Glass with lead in it: chandeliers and rhinestones." },
+    { "Fire opal",        1.450f, .010f, { .98f, .42f, .10f }, 0, 9, FAM_RED,    0, 45, "The clear orange kind, from Mexico." },
+    { "Amber",            1.540f, .010f, { .96f, .58f, .12f }, 0, 9, FAM_YELLOW, 0, 43, "Tree resin, very old. Floats in salt water." },
+    { "Obsidian",         1.490f, .010f, { .20f, .17f, .16f }, 0, 9, FAM_PURPLE, 0, 44, "Volcanic glass, thin enough to see into." },
+    { "Ice",              1.310f, .006f, { .90f, .96f, .98f }, 0, 9, FAM_WHITE,  0, 50, "Bends light so little that most of it falls through." },
 };
-static const int NGEM = sizeof GEMS / sizeof GEMS[0];
+static const int NGEM = 13, NMAT = sizeof GEMS / sizeof GEMS[0];   // the shop's stones, and everything the lab can cut
+static const float DENSITY[] = { 2.65f, 2.65f, 4.05f, 3.55f, 3.34f, 2.72f, 3.06f, 2.72f, 4.00f, 4.00f, 3.35f, 4.00f, 3.52f, 2.65f, 2.75f, 3.60f, 4.69f, 3.61f, 3.84f, 3.53f, 4.09f, 3.22f, 5.80f, 5.13f, 4.25f, 3.18f, 2.50f, 3.60f, 2.00f, 1.08f, 2.40f, .917f };   // grams per cubic centimeter
+static_assert(sizeof DENSITY / sizeof DENSITY[0] == NMAT, "every material needs a density");
 
 static const int MAXPL = 96;
 struct Stone { int n, species; float pl[MAXPL][4]; float rough[MAXPL]; };
@@ -86,10 +108,11 @@ static float lightReturn(const Stone& s) {
     return cnt ? sum / cnt : 0;
 }
 static vec3 gemAbsorb(int sp) { vec3 t = GEMS[sp].tint; return V(-logf(t.x), -logf(t.y), -logf(t.z)) * .62f; }
-static void drawStone(FrameDesc& F, const Stone& s, const X3& x, float size, int hl = -1, float glow = 0, float dirt = 0) {
-    static std::vector<Poly> P; buildPolys(s, P); GemInst g; int gi = (int)F.gems.size(), base = (int)F.planes.size() / 8; vec3 ab = gemAbsorb(s.species);
+static void drawStoneP(FrameDesc& F, const Stone& s, const std::vector<Poly>& P, const X3& x, float size, int hl = -1, float glow = 0, float dirt = 0) {   // with its facets already worked out
+    GemInst g; int gi = (int)F.gems.size(), base = (int)F.planes.size() / 8; vec3 ab = gemAbsorb(s.species);
     g.r0[0] = x.x.x; g.r0[1] = x.y.x; g.r0[2] = x.z.x; g.r0[3] = x.p.x; g.r1[0] = x.x.y; g.r1[1] = x.y.y; g.r1[2] = x.z.y; g.r1[3] = x.p.y; g.r2[0] = x.x.z; g.r2[1] = x.y.z; g.r2[2] = x.z.z; g.r2[3] = x.p.z;
     g.ab[0] = ab.x; g.ab[1] = ab.y; g.ab[2] = ab.z; g.ab[3] = GEMS[s.species].n; g.info[0] = (float)s.n; g.info[1] = (float)base; g.info[2] = GEMS[s.species].disp; g.info[3] = size; g.ex[0] = (float)hl; g.ex[1] = glow; g.ex[2] = dirt; g.ex[3] = 0; F.gems.push_back(g);
     for (int i = 0; i < s.n; i++) { for (int k = 0; k < 4; k++) F.planes.push_back(s.pl[i][k]); F.planes.push_back(s.rough[i]); F.planes.push_back(0); F.planes.push_back(0); F.planes.push_back(0); }
     for (auto& p : P) { auto Q = [&](vec3 v) { return MB::raw(v, V(0, 0, 1), V(1, 1, 1), 0, 0, 0, 0, (float)gi, (float)p.id); }; for (size_t i = 2; i < p.p.size(); i++) { F.gem.push_back(Q(p.p[0])); F.gem.push_back(Q(p.p[i - 1])); F.gem.push_back(Q(p.p[i])); } }
 }
+static void drawStone(FrameDesc& F, const Stone& s, const X3& x, float size, int hl = -1, float glow = 0, float dirt = 0) { static std::vector<Poly> P; buildPolys(s, P); drawStoneP(F, s, P, x, size, hl, glow, dirt); }

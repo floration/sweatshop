@@ -1,0 +1,182 @@
+// lab.h - the cut lab: a generator that turns an outline, a crown, a pavilion and a few angles into a real faceted solid,
+// and a place to look at it in any material and any light. Nothing here costs money or touches the save.
+#pragma once
+#include "stations.h"
+
+// ---------------------------------------------------------------- the generator
+enum { OL_ROUND, OL_PEAR, OL_MARQ, OL_CUSH, OL_RECT, OL_OCT, OL_TRI, OL_HEX, OL_KITE, NOUT };
+static const char* OL_NAME[NOUT] = { "Round", "Pear", "Marquise", "Cushion", "Square", "Octagon", "Triangle", "Hexagon", "Kite" };
+enum { FS_BRIL, FS_STEP, FS_SINGLE, FS_CHECK, FS_DOME, NFS };   // as a pavilion the last one is a flat back
+static const char* CR_NAME[NFS] = { "Brilliant", "Step", "Single", "Checkerboard", "Rose dome" };
+static const char* PV_NAME[NFS] = { "Brilliant", "Step", "Single", "Checkerboard", "Flat back" };
+struct CutSpec { int outline, crown, pav, n, rows; float ratio, ca, pa, table, girdle; };   // angles in degrees from the girdle; table and girdle as a share of the width
+struct LabStone { Stone s; std::vector<Poly> P; vec3 mid; float w, zlo, zhi; int sides, rows; };   // w: half the width
+
+struct Outline {   // the stone seen from above, as points; facets are laid against it by asking how far it reaches in a direction
+    std::vector<vec2> p; std::vector<float> nu; bool curved;
+    float h(float az) const { float c = cosf(az), s = sinf(az), m = -9; for (const vec2& q : p) m = tmax(m, q.x * c + q.y * s); return m; }
+    void sub(std::vector<float>& o, int m, float off) const { o.clear(); size_t K = nu.size(); for (size_t k = 0; k < K; k++) { float a = nu[k], b = k + 1 < K ? nu[k + 1] : nu[0] + TAU; for (int j = 0; j < m; j++) o.push_back(a + (b - a) * (j + off) / m); } }   // m directions between each pair of sides
+};
+static Outline makeOutline(int kind, float L) {
+    Outline o; o.curved = true; auto add = [&](float x, float y) { o.p.push_back(V2(x, y)); }; const int S = 120;
+    if (kind == OL_ROUND) for (int i = 0; i < S; i++) add(L * cosf(i * TAU / S), sinf(i * TAU / S));
+    if (kind == OL_CUSH) for (int i = 0; i < S; i++) { float c = cosf(i * TAU / S), s = sinf(i * TAU / S); add(L * (c < 0 ? -1 : 1) * powf(fabsf(c), .62f), (s < 0 ? -1 : 1) * powf(fabsf(s), .62f)); }
+    if (kind == OL_MARQ || kind == OL_PEAR) { float T = kind == OL_MARQ ? tmax(L, 1.45f) : tmax(2 * L - 1, 1.35f), r = (1 + T * T) * .5f; for (int i = 0; i <= 40; i++) { float x = T * i / 40, y = sqrtf(tmax(0.f, r * r - x * x)) - (r - 1); add(x, y); add(x, -y); if (kind == OL_MARQ) { add(-x, y); add(-x, -y); } else { float a = PI * .5f * (1 + 2.f * i / 40); add(cosf(a), sinf(a)); } } }
+    if (kind == OL_TRI) { for (int k = 0; k < 3; k++) { float a = k * TAU / 3, c = cosf(a), s = sinf(a); for (int i = 0; i <= 20; i++) { float t = i / 10.f - 1, u = t * 1.0825f, v = .625f + .19f * (1 - t * t); add((c * v - s * u) * L, s * v + c * u); } o.nu.push_back(atan2f(s, c / L)); } }
+    if (kind == OL_RECT) { o.curved = false; add(L, -1); add(L, 1); add(-L, 1); add(-L, -1); }
+    if (kind == OL_OCT) { o.curved = false; const float c = .42f; add(L, -1 + c); add(L, 1 - c); add(L - c, 1); add(c - L, 1); add(-L, 1 - c); add(-L, c - 1); add(c - L, -1); add(L - c, -1); }
+    if (kind == OL_HEX) { o.curved = false; for (int i = 0; i < 6; i++) add(1.1547f * L * cosf(i * PI / 3), 1.1547f * sinf(i * PI / 3)); }
+    if (kind == OL_KITE) { o.curved = false; add(1.25f * L, 0); add(-.25f * L, 1); add(-.85f * L, 0); add(-.25f * L, -1); }
+    if (!o.curved) for (size_t i = 0; i < o.p.size(); i++) { vec2 a = o.p[i], b = o.p[(i + 1) % o.p.size()]; o.nu.push_back(atan2f(a.x - b.x, b.y - a.y)); }
+    if (o.nu.empty()) o.nu.push_back(0); for (float& a : o.nu) { a = fmodf(a + TAU * 2, TAU); if (a > TAU - 1e-4f) a = 0; } std::sort(o.nu.begin(), o.nu.end());
+    // same area whatever the shape, so stones compare fairly on a wall
+    float R = 0, area = 0; const int Q = 180; std::vector<vec2> hull; for (int i = 0; i < Q; i++) { float a = i * TAU / Q; vec2 best = o.p[0]; float m = -9; for (const vec2& q : o.p) { float d = q.x * cosf(a) + q.y * sinf(a); if (d > m) { m = d; best = q; } } hull.push_back(best); R = tmax(R, m); }
+    for (int i = 0; i < Q; i++) { vec2 a = hull[i], b = hull[(i + 1) % Q]; area += (a.x * b.y - a.y * b.x) * .5f; } float k = tmin(1 / sqrtf(tmax(area, .1f) / PI), 1.35f / R); for (vec2& q : o.p) { q.x *= k; q.y *= k; } return o;
+}
+static LabStone buildCut(const CutSpec& c, int mat) {
+    LabStone out; Outline o = makeOutline(c.outline, c.ratio); int K = (int)o.nu.size(), m = clampi((c.n + K / 2) / K, 1, 12), rows = clampi(c.rows, 1, 5); bool dense = true; struct Pl { vec3 n; float d; }; std::vector<Pl> pl; std::vector<float> az, mains; float w = 9;
+    o.sub(mains, tmax(m, 8 / K), 0); for (float a : mains) w = tmin(w, o.h(a)); auto T = [](float deg) { return tanf(deg * PI / 180); }; const float g = tmax(.004f, c.girdle * w);
+    while (true) {   // the renderer takes 96 facets: if a design asks for more, thin it out until it fits
+        pl.clear(); auto add = [&](int side, float ang, float a, float rho, float z) { Facet f = { a, rho, z }; Pl q = { facetN(side, ang, a), facetD(side, ang, f) }; for (const Pl& e : pl) if (dot(e.n, q.n) > .999999f && fabsf(e.d - q.d) < 1e-3f) return; pl.push_back(q); };   // never the same facet twice
+        o.sub(az, o.curved ? 2 * m * ((16 + 2 * m * K - 1) / (2 * m * K)) : 1, o.curved ? .5f : 0); for (float a : az) add(0, 90, a, o.h(a), 0);
+        int m2 = dense ? 2 * m : m; const float tw = (1 - c.table) * w; float ztab = g;
+        for (int side = -1; side <= 1; side += 2) {
+            const int st = side < 0 ? c.pav : c.crown; const float A = side < 0 ? c.pa : c.ca;
+            if (st == FS_BRIL || st == FS_SINGLE) {
+                // on a long stone the pavilion facets at the ends lie flatter so they still meet near the middle: that is where bow ties come from
+                auto slope = [&](float h) { return side < 0 ? T(A) * powf(w / h, .6f) : T(A); }; auto deg = [](float t) { return atanf(t) * 180 / PI; }; o.sub(az, m, 0); for (float a : az) { float h = o.h(a); add(side, deg(slope(h)), a, h, g); }
+                if (st == FS_BRIL) { float f = side < 0 ? .25f : c.table + (1 - c.table) * .45f; std::vector<float> M = az; o.sub(az, 2 * m, .5f); for (size_t i = 0; i < az.size(); i++) {   // halves: tilted so each meets the ridge between two mains a set way in
+                    size_t j = i / 2; float a0 = M[j], a1 = j + 1 < M.size() ? M[j + 1] : M[0] + TAU, dl = a1 - a0, am = i & 1 ? a1 : a0, hm = o.h(am), hh = o.h(az[i]) * .985f, r = f * o.h((a0 + a1) * .5f); float den = hh - r * cosf(dl * .25f), k = den > .02f ? (hm - r * cosf(dl * .5f)) / den : 1.5f; add(side, deg(slope(hm) * clampf(k, 1.015f, 1.6f)), az[i], hh, g); } }
+                ztab = g + tw * T(A);
+            }
+            if (st == FS_STEP) { o.sub(az, m, 0); float z = g, span = side < 0 ? w : tw; for (int j = 0; j < rows; j++) { float a = side < 0 ? lerpf(tmin(74.f, A + 8 * (rows - 1)), A, rows > 1 ? j / (rows - 1.f) : 1) : clampf(A + 8 * ((rows - 1) * .5f - j), 6, 70), in = span * j / rows; for (float q : az) add(side, a, q, o.h(q) - in, z); z += span / rows * T(a); } ztab = z; }
+            if (st == FS_CHECK) { float z = g, span = side < 0 ? w : tw; for (int j = 0; j < rows; j++) { float t = rows > 1 ? j / (rows - 1.f) : 1, a = side < 0 ? tmin(74.f, lerpf(A + 13, A, t)) : clampf(lerpf(A + 9, A - 11, t), 6, 70), in = span * j / rows; o.sub(az, m2, j & 1 ? .5f : 0); for (float q : az) add(side, a, q, o.h(q) - in, z); z += span / rows * T(a); } ztab = z; }
+            if (st == FS_DOME && side < 0) add(-1, 0, 0, 0, g + .03f);
+            if (st == FS_DOME && side > 0) { static const float ST[4] = { 0, .28f, .66f, 1 }, AN[3] = { 1.45f, .85f, .36f }; float z = g; for (int j = 0; j < 3; j++) { float a = tmin(72.f, A * AN[j]); o.sub(az, j ? m : m2, j & 1 ? .5f : 0); for (float q : az) add(1, a, q, o.h(q) - ST[j] * w, z); z += (ST[j + 1] - ST[j]) * w * T(a); } }
+        }
+        if (c.crown != FS_DOME) add(1, 0, 0, 0, ztab);
+        size_t want = pl.size() + (c.crown == FS_BRIL ? m * K : 0); if (want > (size_t)MAXPL) { if (dense && (c.crown == FS_CHECK || c.pav == FS_CHECK || c.crown == FS_DOME)) dense = false; else if (rows > 1 && (c.crown == FS_STEP || c.crown == FS_CHECK || c.pav == FS_STEP || c.pav == FS_CHECK)) rows--; else if (m > 1) m--; else break; continue; }
+        if (c.crown == FS_BRIL) {   // stars: shave the corners of the table, wherever they landed
+            Stone t = {}; for (auto& q : pl) addPlane(t, q.n, q.d, 0); const int id = t.n - 1; std::vector<vec3> tp; vec3 n = plN(t, id), ct = n * t.pl[id][3]; tp = { ct + V(5, 5, 0), ct + V(-5, 5, 0), ct + V(-5, -5, 0), ct + V(5, -5, 0) }; for (int j = 0; j < id && tp.size() > 2; j++) clipPoly(tp, plN(t, j), t.pl[j][3] + 1e-6f);
+            if (tp.size() > 2) { o.sub(az, m, .5f); for (float a : az) { float s = -9; for (vec3 v : tp) s = tmax(s, v.x * cosf(a) + v.y * sinf(a)); add(1, c.ca * .65f, a, s * .945f, ztab); } }
+        }
+        break;
+    }
+    out.s = Stone(); out.s.species = mat; for (auto& q : pl) addPlane(out.s, q.n, q.d, 0); prune(out.s); buildPolys(out.s, out.P); out.w = w; out.sides = m * K; out.rows = rows;
+    vec3 lo = V(9, 9, 9), hi = V(-9, -9, -9); for (auto& p : out.P) for (vec3 v : p.p) { lo = V(tmin(lo.x, v.x), tmin(lo.y, v.y), tmin(lo.z, v.z)); hi = V(tmax(hi.x, v.x), tmax(hi.y, v.y), tmax(hi.z, v.z)); } out.mid = (lo + hi) * .5f; out.zlo = lo.z; out.zhi = hi.z; return out;
+}
+
+// ---------------------------------------------------------------- the simulator: rays straight down through the table
+static bool bend(vec3 I, vec3 N, float e, vec3& o) { float c = -dot(N, I), k = 1 - e * e * (1 - c * c); if (k < 0) return false; o = I * e + N * (e * c - sqrtf(k)); return true; }
+struct RayPath { std::vector<vec3> p; vec3 out; float up; bool hit, window; };   // up: how much of it left through the top; out: where the strongest upward part went
+static RayPath traceStone(const Stone& s, vec3 p, vec3 d, float n, bool keep = false) {
+    RayPath r; r.up = 0; r.hit = r.window = false; r.out = V(0, 0, 0); float t0 = -1e9f, t1 = 1e9f, best = 0; int in = -1; for (int i = 0; i < s.n; i++) { vec3 N = plN(s, i); float dn = dot(N, d), q = s.pl[i][3] - dot(N, p); if (fabsf(dn) < 1e-7f) { if (q < 0) return r; continue; } float t = q / dn; if (dn < 0) { if (t > t0) { t0 = t; in = i; } } else t1 = tmin(t1, t); }
+    if (in < 0 || t0 > t1) return r; vec3 o; if (keep) r.p.push_back(p); p += d * t0; if (!bend(d, plN(s, in), 1 / n, o)) return r; r.hit = true; d = o; float a = 1; if (keep) r.p.push_back(p);
+    for (int b = 0; b < 9 && a > .02f; b++) { float t = 1e9f; int h = -1; for (int i = 0; i < s.n; i++) { float dn = dot(plN(s, i), d); if (dn > 1e-6f) { float q = tmax(0.f, (s.pl[i][3] - dot(plN(s, i), p)) / dn); if (q < t) { t = q; h = i; } } } if (h < 0) break; p += d * t; vec3 N = plN(s, h); if (keep) r.p.push_back(p);
+        if (bend(d, -N, n, o)) { float e = a * .93f; if (o.z > .15f) { r.up += e; if (e > best) { best = e; r.out = o; } } else if (b == 0) r.window = true; if (keep) { r.p.push_back(p + o * .26f); r.out = o; return r; } a *= .07f; } d = d - N * (2 * dot(d, N)); }
+    return r;
+}
+struct LabStat { float ret, win, fire, carat, depth, crit; int facets; };
+static float stoneVolume(const LabStone& L) { float v = 0; for (auto& p : L.P) v += polyArea(p) * L.s.pl[p.id][3] / 3; return v; }
+static LabStat measureStone(const LabStone& L, int G = 22, bool fire = true) {
+    LabStat r = { 0, 0, 0, 0, 0, 0, (int)L.P.size() }; const Species& g = GEMS[L.s.species]; int cnt = 0, fc = 0; for (int y = 0; y < G; y++) for (int x = 0; x < G; x++) { vec3 d = norm(V(.05f, .03f, -1)), p = V(((x + .5f) / G * 2 - 1) * 1.4f, ((y + .5f) / G * 2 - 1) * 1.4f, 0) - d * 4; RayPath a = traceStone(L.s, p, d, g.n); if (!a.hit) continue; cnt++; r.ret += a.up; r.win += a.window;
+        if (fire) { RayPath q = traceStone(L.s, p, d, g.n - g.disp * .5f), b = traceStone(L.s, p, d, g.n + g.disp * .5f); if (q.up > .3f && b.up > .3f) { r.fire += tmin(25.f, acosf(clampf(dot(q.out, b.out), -1, 1)) * 180 / PI); fc++; } } }
+    if (cnt) { r.ret = r.ret / cnt * 100; r.win = r.win / cnt * 100; } if (fc) r.fire /= fc; r.crit = asinf(1 / g.n) * 180 / PI; r.depth = (L.zhi - L.zlo) / (2 * L.w) * 100; float k = 3.25f / L.w; r.carat = stoneVolume(L) * k * k * k * DENSITY[L.s.species] / 200; return r;
+}
+
+// ---------------------------------------------------------------- cuts to start from
+struct Preset { const char* name; CutSpec c; const char* fact; };   // the pavilion angle here is an offset from what suits the material
+static const Preset PRE[] = {
+    { "Round brilliant", { OL_ROUND, FS_BRIL, FS_BRIL, 8, 1, 1, 34, 0, .56f, .035f }, "Fifty-seven facets, tuned for a century to throw light back." },
+    { "Old mine",        { OL_CUSH, FS_BRIL, FS_BRIL, 8, 1, 1, 41, 2, .42f, .03f }, "High crown, small table. Cut by eye for candlelight." },
+    { "Rose cut",        { OL_ROUND, FS_DOME, FS_DOME, 6, 1, 1, 34, 0, .5f, .03f }, "Flat back, domed top. You look into it, not at it." },
+    { "Single cut",      { OL_ROUND, FS_SINGLE, FS_SINGLE, 8, 1, 1, 35, 0, .58f, .035f }, "Eight and eight. What tiny diamonds get." },
+    { "Oval",            { OL_ROUND, FS_BRIL, FS_BRIL, 8, 1, 1.4f, 35, 1, .56f, .035f }, "A stretched round. Watch for the bow tie." },
+    { "Pear",            { OL_PEAR, FS_BRIL, FS_BRIL, 8, 1, 1.45f, 35, 1, .56f, .035f }, "Half oval, half marquise. Point toward the hand, always." },
+    { "Marquise",        { OL_MARQ, FS_BRIL, FS_BRIL, 8, 1, 1.9f, 35, 1, .55f, .035f }, "Looks biggest for its weight." },
+    { "Cushion",         { OL_CUSH, FS_BRIL, FS_BRIL, 8, 1, 1.12f, 35, 0, .57f, .035f }, "A pillow with facets on." },
+    { "Princess",        { OL_RECT, FS_BRIL, FS_BRIL, 8, 1, 1, 33, 1, .66f, .025f }, "A square brilliant. Mind the corners." },
+    { "Radiant",         { OL_OCT, FS_BRIL, FS_BRIL, 8, 1, 1.25f, 34, 0, .62f, .03f }, "Emerald outline, brilliant insides." },
+    { "Emerald cut",     { OL_OCT, FS_STEP, FS_STEP, 8, 3, 1.4f, 34, 0, .58f, .03f }, "A hall of mirrors. Hides nothing." },
+    { "Asscher",         { OL_OCT, FS_STEP, FS_STEP, 8, 3, 1, 38, 2, .46f, .03f }, "Square steps, high crown, 1902." },
+    { "Baguette",        { OL_RECT, FS_STEP, FS_STEP, 4, 2, 2.1f, 32, 0, .62f, .03f }, "The small stones beside the big one." },
+    { "Trilliant",       { OL_TRI, FS_BRIL, FS_BRIL, 6, 1, 1, 32, -1, .62f, .03f }, "Three sides, loud." },
+    { "Portuguese",      { OL_ROUND, FS_CHECK, FS_CHECK, 8, 3, 1, 33, -1, .40f, .03f }, "Rows and rows of little lozenges." },
+    { "Checkerboard",    { OL_CUSH, FS_CHECK, FS_STEP, 8, 3, 1.15f, 26, 1, .26f, .035f }, "A quilted top over stepped sides." },
+    { "Mixed cut",       { OL_ROUND, FS_BRIL, FS_STEP, 8, 3, 1.25f, 36, 0, .55f, .035f }, "Brilliant above, steps below. Most sapphires wear this." },
+    { "Kite",            { OL_KITE, FS_STEP, FS_BRIL, 8, 2, 1.1f, 32, 1, .55f, .03f }, "Four sides, two of them longer." },
+};
+static const int NPRE = sizeof PRE / sizeof PRE[0];
+static float cutValue(const CutSpec& c, int mat, int G) { LabStat q = measureStone(buildCut(c, mat), G, false); return q.ret - .5f * q.win; }
+static CutSpec presetFor(int i, int mat) {   // a preset is recut for each material, as a cutter would: the usual angle unless another nearby is clearly better
+    static signed char off[NPRE][NMAT]; static bool known[NPRE][NMAT]; CutSpec c = PRE[i].c; c.pa += GEMS[mat].pav;
+    if (!known[i][mat]) { static const int TRY[7] = { 0, -4, -2, 2, 4, 6, 8 }; float best = -999; for (int k = 0; k < 7; k++) { CutSpec t = c; t.pa += TRY[k]; float v = cutValue(t, mat, 14) - 1.5f * abs(TRY[k]); if (v > best) { best = v; off[i][mat] = (signed char)TRY[k]; } } known[i][mat] = true; }
+    c.pa += off[i][mat]; return c;
+}
+
+// ---------------------------------------------------------------- the room
+enum { LM_ONE, LM_CUTS, LM_MATS };
+static struct Lab { bool init, dirty, turn, drag; int from, mode, pre, mat, light, slide, view; CutSpec c; LabStone st; LabStat q; float spin, tip, tipT, zoom, zoomT; int seek; CutSpec best, keep; float bestV; } LB;
+static std::vector<LabStone> g_wall; static std::vector<LabStat> g_wallQ; static int g_wallKey = -1;
+static const char* LIGHTS[4] = { "Workshop", "Daylight", "Candles", "Light map" };
+static float seekValue(const CutSpec& c, int mat) { return cutValue(c, mat, 18); }
+static const int SEEK_A = 14 * 7, SEEK_B = 5 * 5;
+static bool seekStep(CutSpec& best, float& bestV, const CutSpec& from, int mat, int i) {   // one try of the search for the best angles: a coarse sweep, then a close look round the winner. False when finished
+    static CutSpec mid; if (i == 0) { best = from; bestV = seekValue(from, mat); } if (i == SEEK_A) mid = best; if (i >= SEEK_A + SEEK_B) return false; CutSpec c = i < SEEK_A ? from : mid; if (i < SEEK_A) { c.pa = 30 + (i % 14) * 2.f; c.ca = 22 + (i / 14) * 4.f; } else { int k = i - SEEK_A; c.pa += (k % 5 - 2) * .7f; c.ca += (k / 5 - 2) * 1.2f; } float v = seekValue(c, mat); if (v > bestV) { bestV = v; best = c; } return true;
+}
+static void labOpen(int from) { LB.from = from; if (!LB.init) { LB.init = true; LB.mat = 12; LB.pre = 0; LB.c = presetFor(0, 12); LB.turn = true; LB.tip = LB.tipT = -.35f; LB.zoom = LB.zoomT = 1; LB.seek = -1; } LB.slide = -1; LB.drag = false; LB.dirty = true; }
+static bool slider(int id, float x, float y, float w, const char* label, const char* val, float& v, float lo, float hi, float step) {
+    U.textf(x, y, 11, 0, DIM, "%s", label); U.textf(x + w, y, 12, 2, CREAM, "%s", val); float by = y + 25; if (I.x >= x - 6 && I.x < x + w + 6 && I.y >= y + 12 && I.y < y + 38) { g_uiHot = true; if (I.lh) LB.slide = id; } bool on = LB.slide == id; float t = clampf((v - lo) / (hi - lo), 0, 1); U.box(x, by - 2.5f, w, 5, 2.5f, C(0, 0, 0, .5f)); U.box(x, by - 2.5f, tmax(5.f, w * t), 5, 2.5f, fade(BRASS, .8f)); U.disc(x + w * t, by, on ? 9.f : 7.5f, on ? CREAM : BRASS);
+    if (!on) return false; float n = lo + (hi - lo) * clampf((I.x - x) / w, 0, 1); n = clampf(floorf(n / step + .5f) * step, lo, hi); if (fabsf(n - v) < step * .25f) return false; v = n; return true;
+}
+static void labStone(const LabStone& s, float px, float py, float size, float spin, float tip) {   // a stone facing the viewer at a place on the screen, then turned
+    float k = len(F.cam) * F.ty / 450; vec3 pos = F.r * ((px - U.W / 2) * k) + F.u * ((450 - py) * k), z = norm(F.cam - pos), x = norm(cross(F.u, z)), y = cross(z, x); X3 B = { x, y, z, V(0, 0, 0) }, m = xmul(B, xmul(xrx(tip), xrz(spin))); m.p = pos - m.dir(s.mid) * size;
+    size_t at = F.gems.size(); drawStoneP(F, s.s, s.P, m, size); if (LB.light == 3) { GemInst& g = F.gems[at]; g.ab[0] = g.ab[1] = g.ab[2] = 0; g.info[2] = 0; }   // the light map ignores the color of the stone
+}
+static void wire(const LabStone& s, float cx, float cy, float k, int view) {   // 0 crown from above, 1 pavilion from below, 2 from the side
+    Col c = C(.93f, .88f, .76f, .75f); for (auto& p : s.P) { vec3 n = plN(s.s, p.id); if (view == 0 ? n.z < .01f : view == 1 ? n.z > -.01f : n.y > .01f) continue; for (size_t i = 0; i < p.p.size(); i++) { vec3 a = p.p[i] - s.mid, b = p.p[(i + 1) % p.p.size()] - s.mid; if (view == 2) U.line(cx + a.x * k, cy - a.z * k, cx + b.x * k, cy - b.z * k, 1.1f, c); else { float f = view ? -1.f : 1.f; U.line(cx + a.x * k * f, cy - a.y * k, cx + b.x * k * f, cy - b.y * k, 1.1f, c); } } }
+}
+static void lightPath(const LabStone& s, float cx, float cy, float k) {   // three rays straight down: green comes back to you, red falls out
+    static const float X[3] = { -.62f, -.22f, .42f }; for (int i = 0; i < 3; i++) { RayPath r = traceStone(s.s, V(X[i] * s.w, .013f, s.zhi + .55f), V(0, 0, -1), GEMS[s.s.species].n, true); if (r.p.size() < 3) continue; Col c = r.out.z > .15f ? GOOD : BAD; for (size_t j = 0; j + 1 < r.p.size(); j++) { vec3 a = r.p[j] - s.mid, b = r.p[j + 1] - s.mid; U.line(cx + a.x * k, cy - a.z * k, cx + b.x * k, cy - b.z * k, 1.7f, c); } }
+}
+static void surprise() {
+    CutSpec c; c.outline = rndi(NOUT); c.crown = rndi(NFS); c.pav = rndi(10) == 0 ? FS_DOME : rndi(4); c.n = 5 + rndi(6); if (c.outline == OL_MARQ || c.outline == OL_CUSH) c.n = 8 + 2 * rndi(2); c.rows = 2 + rndi(3); c.ratio = rndi(2) ? 1.f : 1 + rndi(16) * .05f; c.ca = (float)(24 + rndi(19)); c.pa = GEMS[LB.mat].pav + (float)(rndi(9) - 3); c.table = .30f + rndi(9) * .05f; c.girdle = .02f + rndi(4) * .01f; LB.c = c; LB.pre = -1; LB.seek = -1; LB.dirty = true;
+}
+static void labPanelCut() {
+    float x = 34, w = 264, y = 56; int d; U.panel(16, 16, 300, 868); U.title(166, 32, "The cut", 18); CutSpec& c = LB.c; bool mine = false;
+    if ((d = stepper(x, y, w, "START FROM", LB.pre < 0 ? "Your own" : PRE[LB.pre].name))) { LB.pre = LB.pre < 0 ? (d > 0 ? 0 : NPRE - 1) : (LB.pre + d + NPRE) % NPRE; c = presetFor(LB.pre, LB.mat); LB.dirty = true; LB.seek = -1; } y += 56;
+    if ((d = stepper(x, y, w, "OUTLINE", c.outline == OL_ROUND && c.ratio > 1.02f ? "Oval" : c.outline == OL_RECT && c.ratio > 1.02f ? "Rectangle" : OL_NAME[c.outline]))) { c.outline = (c.outline + d + NOUT) % NOUT; mine = true; } y += 56;
+    if ((d = stepper(x, y, w, "CROWN, THE TOP", CR_NAME[c.crown]))) { c.crown = (c.crown + d + NFS) % NFS; mine = true; } y += 56; if ((d = stepper(x, y, w, "PAVILION, UNDERNEATH", PV_NAME[c.pav]))) { c.pav = (c.pav + d + NFS) % NFS; mine = true; } y += 64;
+    char b[32]; float f = (float)c.n; snprintf(b, sizeof b, "%d", LB.st.sides); if (slider(0, x, y, w, "Sides", b, f, 3, 12, 1)) { c.n = (int)f; mine = true; } y += 42; f = (float)c.rows; bool rowed = c.crown == FS_STEP || c.crown == FS_CHECK || c.pav == FS_STEP || c.pav == FS_CHECK; if (rowed) snprintf(b, sizeof b, "%d", LB.st.rows); else snprintf(b, sizeof b, "steps only"); if (slider(1, x, y, w, "Rows", b, f, 1, 5, 1)) { c.rows = (int)f; mine = true; } y += 42;
+    snprintf(b, sizeof b, "%.2f", c.ratio); mine |= slider(2, x, y, w, "Length", b, c.ratio, 1, 2.2f, .05f); y += 42; snprintf(b, sizeof b, "%d%%", (int)(c.table * 100 + .5f)); mine |= slider(3, x, y, w, "Table size", b, c.table, .2f, .85f, .01f); y += 42; snprintf(b, sizeof b, "%.1f^", c.ca); mine |= slider(4, x, y, w, "Crown angle", b, c.ca, 10, 55, .5f); y += 42;
+    snprintf(b, sizeof b, "%.1f^", c.pa); mine |= slider(5, x, y, w, "Pavilion angle", b, c.pa, 25, 60, .5f); y += 42; snprintf(b, sizeof b, "%.1f%%", c.girdle * 100); mine |= slider(6, x, y, w, "Girdle", b, c.girdle, .005f, .15f, .005f); y += 48; if (mine) { LB.pre = -1; LB.dirty = true; LB.seek = -1; }
+    if (button(x, y, w, 40, LB.seek >= 0 ? "Searching..." : "Find the best angles", LB.seek < 0)) { LB.seek = 0; LB.keep = c; } y += 48; if (button(x, y, w, 40, "Surprise me", true, true)) surprise(); y += 54;
+    if (LB.pre >= 0) U.para(x, y, w, PRE[LB.pre].fact, 12, 19, CREAM); else { snprintf(b, sizeof b, "%s", CR_NAME[c.crown]); char t[160]; snprintf(t, sizeof t, "%s top over a %s, %d facets.", b, c.pav == FS_DOME ? "flat back" : (std::string(PV_NAME[c.pav]) + " pavilion").c_str(), LB.q.facets); U.para(x, y, w, t, 12, 19, CREAM); }
+}
+static void labPanelStone() {
+    float X = U.W - 306, x = X + 18, w = 254, y = 60; U.panel(X, 16, 290, 868); U.title(X + 145, 32, "The stone", 18); int show = LB.mat; const float cell = w / 8; for (int i = 0; i < NMAT; i++) { float cx = x + (i % 8 + .5f) * cell, cy = y + (i / 8 + .5f) * cell; bool in = fabsf(I.x - cx) < cell / 2 && fabsf(I.y - cy) < cell / 2; vec3 t = GEMS[i].tint; if (in) { g_uiHot = true; show = i; if (I.lh) { LB.mat = i; LB.dirty = true; LB.seek = -1; A.play(S_CLICK, .3f); } } if (i == LB.mat) U.ring(cx, cy, 15, 2, CREAM); U.disc(cx, cy, in ? 12.f : 10.5f, C(t.x, t.y, t.z)); U.disc(cx - 3, cy - 3, 2.6f, C(1, 1, 1, .65f)); }
+    y += 4 * cell + 8; const Species& g = GEMS[show]; U.textf(x, y, 17, 0, BRASS, "%s", g.name); y += 27; U.para(x, y, w, g.fact, 12, 18, CREAM); y += 58; const LabStat& q = LB.q; const Species& m = GEMS[LB.mat];
+    auto row = [&](const char* a, Col c, const char* f, float v) { char b[40]; snprintf(b, sizeof b, f, v); U.textf(x, y, 12, 0, DIM, "%s", a); U.textf(x + w, y, 13, 2, c, "%s", b); y += 24; };
+    row("Light returned", q.ret >= 75 ? GOOD : q.ret >= 45 ? WARN : BAD, "%.0f%%", q.ret); row("See straight through", q.win <= 10 ? GOOD : q.win <= 35 ? WARN : BAD, "%.0f%%", q.win); row("Colors spread by", CREAM, "%.1f^", q.fire); row("Bends light, n", CREAM, "%.3f", m.n); row("Traps light past", CREAM, "%.1f^", q.crit); row("Facets, with the girdle", CREAM, "%.0f", (float)q.facets); row("Depth to width", CREAM, "%.0f%%", q.depth); row("Weight, 6.5 mm wide", CREAM, "%.2f ct", q.carat);
+    y += 8; U.line(x, y, x + w, y, 1, fade(BRASS, .4f)); y += 16; const LabStone& s = LB.st; float ext = 0; for (auto& p : s.P) for (vec3 v : p.p) ext = tmax(ext, tmax(fabsf(v.x - s.mid.x), fabsf(v.y - s.mid.y))); float k = 56 / tmax(ext, .1f); wire(s, x + 62, y + 58, k, 0); wire(s, x + w - 62, y + 58, k, 1); U.textf(x + 62, y + 122, 10, 1, DIM, "Top"); U.textf(x + w - 62, y + 122, 10, 1, DIM, "Bottom"); y += 146;
+    float hs = tmin(196 / tmax(ext * 2, .1f), 125 / tmax(s.zhi - s.zlo, .1f)), cy = y + 116; wire(s, x + w / 2, cy, hs, 2); lightPath(s, x + w / 2, cy, hs); U.textf(x + w / 2, 862, 10, 1, DIM, "Green comes back. Red leaks out.");
+}
+static void labScreen() {
+    F.light = LB.light; setCam(V(0, 4.6f, 4.6f), V(0, 0, 0), 28); if (!I.l) { LB.slide = -1; LB.drag = false; } const float mx = U.W / 2; const bool one = LB.mode == LM_ONE; const float half = mx - 330;
+    if (LB.seek >= 0) { for (int i = 0; i < 5; i++) if (!seekStep(LB.best, LB.bestV, LB.keep, LB.mat, LB.seek++)) { LB.seek = -1; break; } if (LB.pre < 0 || LB.best.pa != LB.c.pa || LB.best.ca != LB.c.ca) { LB.c = LB.best; LB.pre = LB.pre >= 0 && LB.best.pa == LB.keep.pa && LB.best.ca == LB.keep.ca ? LB.pre : -1; LB.dirty = true; } }
+    if (LB.dirty) { LB.st = buildCut(LB.c, LB.mat); LB.q = measureStone(LB.st); LB.dirty = false; g_wallKey = -1; }
+    // turning it over
+    bool stage = one ? fabsf(I.x - mx) < half && I.y < 730 : I.y > 100 && I.y < 770; if (I.lh && stage && one && !g_uiPress && LB.slide < 0) LB.drag = true; if (LB.drag) { LB.spin += I.dx * .008f; LB.tipT += I.dy * .008f; LB.tip = LB.tipT; } if (stage && I.wh && one) LB.zoomT = clampf(LB.zoomT * powf(1.12f, (float)I.wh), .45f, 3.2f); LB.zoom = damp(LB.zoom, LB.zoomT, 10, DT); LB.tip = damp(LB.tip, LB.tipT, 6, DT); if (LB.turn && !LB.drag) LB.spin += DT * .22f; float rock = LB.turn && !LB.drag ? .16f * sinf(GT * .8f) : 0;
+    if (one) { labStone(LB.st, mx, 392, LB.zoom, LB.spin, LB.tip + rock); labPanelCut(); labPanelStone(); U.title(mx, 26, "Cut lab", 26); U.textf(mx, 64, 13, 1, CREAM, "%s in %s", LB.pre < 0 ? "Your own cut" : PRE[LB.pre].name, GEMS[LB.mat].name); }
+    else {
+        const bool cuts = LB.mode == LM_CUTS; int n = cuts ? NPRE : NMAT, cols = cuts ? 6 : 8, rows = (n + cols - 1) / cols, key = cuts ? 1000 + LB.mat : 1; if (key != g_wallKey) { g_wallKey = key; g_wall.clear(); g_wallQ.clear(); for (int i = 0; i < n; i++) { LabStone s; if (cuts) s = buildCut(presetFor(i, LB.mat), LB.mat); else { s = LB.st; s.s.species = i; } g_wallQ.push_back(measureStone(s, 22, false)); g_wall.push_back(s); } }
+        U.title(mx, 14, cuts ? "Every cut" : "Every material", 22); int d; if (cuts) { if ((d = stepper(mx - 170, 38, 340, "", GEMS[LB.mat].name))) { LB.mat = (LB.mat + d + NMAT) % NMAT; LB.dirty = true; } } else if ((d = stepper(mx - 170, 38, 340, "", LB.pre < 0 ? "Your own cut" : PRE[LB.pre].name))) { LB.pre = LB.pre < 0 ? 0 : (LB.pre + d + NPRE) % NPRE; LB.c = presetFor(LB.pre, LB.mat); LB.dirty = true; }
+        float gw = tmin(U.W - 40, 1560.f), x0 = mx - gw / 2, cw = gw / cols, ch = 664.f / rows, sz = tmin(cw / 2.75f, (ch - 34) / 2.62f) * len(F.cam) * F.ty / 450; for (int i = 0; i < n && i < (int)g_wall.size(); i++) { float x = x0 + (i % cols) * cw, y = 98 + (i / cols) * ch; bool in = I.x >= x && I.x < x + cw && I.y >= y && I.y < y + ch; if (in) { g_uiHot = true; U.frame(x + 4, y + 2, cw - 8, ch - 4, 10, 1.4f, fade(BRASS, .8f)); if (I.lh) { if (cuts) { LB.pre = i; LB.c = presetFor(i, LB.mat); } else LB.mat = i; LB.mode = LM_ONE; LB.dirty = true; LB.seek = -1; A.play(S_CLICK, .3f); } }
+            labStone(g_wall[i], x + cw / 2, y + (ch - 30) / 2 + 4, in ? sz * 1.08f : sz, LB.spin, -.35f + rock); const char* nm = cuts ? PRE[i].name : GEMS[i].name; float fs = 12.5f; while (Ui::width(nm, fs) > cw - 58 && fs > 8) fs -= .5f; float tw = Ui::width(nm, fs) + 38, tx = x + cw / 2 - tw / 2; U.textf(tx, y + ch - 23, fs, 0, CREAM, "%s", nm); U.textf(tx + tw, y + ch - 22, 11, 2, scoreCol(g_wallQ[i].ret + 5), "%.0f%%", g_wallQ[i].ret); }
+    }
+    // the switches along the bottom
+    float bw = 124, g = 8, x = mx - (bw * 4 + g * 3) / 2; if (one) { if (button(x, 742, bw, 34, "Face up")) { LB.tipT = 0; } if (button(x + bw + g, 742, bw, 34, "From the side")) LB.tipT = -PI / 2; if (button(x + 2 * (bw + g), 742, bw, 34, "Underneath")) LB.tipT = PI; if (button(x + 3 * (bw + g), 742, bw, 34, LB.turn ? "Stop turning" : "Keep turning")) LB.turn = !LB.turn; }
+    for (int i = 0; i < 4; i++) if (button(x + i * (bw + g), 786, bw, 34, LIGHTS[i], true, LB.light == i)) LB.light = i;
+    static const char* MN[3] = { "One stone", "Every cut", "Every material" }; for (int i = 0; i < 3; i++) if (button(x + i * (bw + g), 830, bw, 40, MN[i], true, LB.mode == i)) { LB.mode = i; LB.seek = -1; g_wallKey = -1; } if (button(x + 3 * (bw + g), 830, bw, 40, "Leave") || g_hit[VK_ESCAPE]) { g_hit[VK_ESCAPE] = false; LB.seek = -1; go(LB.from); }
+    if (LB.light == 3) U.textf(mx, one ? 724 : 80, 11, 1, DIM, "Red: strong light from above. Green: low light. Blue: your own reflection. Black: leaks.");
+}

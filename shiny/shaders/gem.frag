@@ -28,7 +28,7 @@ void main() {
     vec4 P = pl[(int(q.info.y) + vF) * 2], X = pl[(int(q.info.y) + vF) * 2 + 1]; vec3 dx = dFdx(vO), dy = dFdy(vO); int ns = max(int(u.misc.x), 1); vec3 c = vec3(0);
     for (int s = 0; s < ns; s++) {
         vec2 j = ns == 1 ? vec2(0) : vec2(fract(float(s) * .7549 + .25), fract(float(s) * .5698 + .4)) - .5; vec3 p = vO + dx * j.x + dy * j.y; vec3 d = normalize(p - cam), n = bump(P.xyz, p, X.x); if (dot(d, n) > -.02) n = P.xyz;
-        vec3 eye = W(q, -d); float n0 = q.ab.w, ds = q.info.z;
+        vec3 eye = W(q, -d); float ds = q.info.z, n0 = q.ab.w + ds * .5 * ((float(s) + .5) / float(ns) - .5);   // each ray takes its own slice of the color band, so strong fire smears instead of splitting into three ghosts
         c.r += walk(q, p, d, n, n0 - ds * .5, 0, eye); c.g += walk(q, p, d, n, n0, 1, eye); c.b += walk(q, p, d, n, n0 + ds * .6, 2, eye);
     }
     c /= float(ns); vec3 tint = exp(-q.ab.xyz * .9);
