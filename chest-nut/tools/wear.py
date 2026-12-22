@@ -265,11 +265,15 @@ def creased(X, Y, lines):                                                 # how 
         t = np.clip((top - Y) / (top - bot), 0, 1); s = (X - x0 - (x1 - x0) * t - bow * np.sin(math.pi * t)) * np.sign(soft); grow = .55 + .7 * t
         o = np.maximum(o, d * np.exp(-np.abs(s / (np.where(s > 0, abs(soft), hard) * grow)) ** 1.5) * np.clip((top - Y) / .25, 0, 1) * np.clip((Y - bot) / .3, 0, 1))
     return o
-def gown(hem=-1.42, flare=.4, neck=.26, fold=.045, ragged=0):
-    c = clothfall(); k = fold / .045
+def gathers():                                                            # where a tight rope bunches the cloth: across, width, depth, reach up, reach down. Its own dice, so the other folds stay as they were
+    q = random.Random(zlib.crc32(G.name.encode()) + 11); U = q.uniform; out = []; x = -.5
+    while x < .48: out.append((x, U(.022, .04), U(.12, .26), U(.14, .32), U(.25, .75))); x += U(.09, .18)
+    return out
+def gown(hem=-1.42, flare=.4, neck=.26, fold=.045, ragged=0, cinch=0):    # cinch: 1 = a rope pulled tight, the cloth is squeezed under it, bags out over it and fans out below
+    c = clothfall(); k = fold / .045; pleats = gathers() if cinch else []
     def width(X, Y):
         side = lambda s: c['side'][s][0] * np.clip((-.2 - Y) / 1.1, 0, 1) + .022 * np.sin(Y * c['side'][s][1] * 2 + c['side'][s][2]) * np.clip(-.2 - Y, 0, .5) * 2
-        return (.5 + flare * np.clip((.6 - Y) / 2, 0, 1) + np.where(X < 0, side(-1), side(1))) * (1 - .12 * np.exp(-((Y + .16) / .2) ** 2))
+        return (.5 + flare * np.clip((.6 - Y) / 2, 0, 1) + np.where(X < 0, side(-1), side(1))) * (1 - .12 * np.exp(-((Y + .16) / .2) ** 2) - .1 * cinch * np.exp(-((Y - girdle_y(X)) / .11) ** 2))
     def skirt(X, Y): return k * creased(X / width(X, Y), Y, c['skirt'])
     def low(X): return hem + .2 * skirt(X, 0 * X + hem + .1) + sum(a * (1 + np.sin(X * f + p)) for f, p, a in c['hem'])
     def body(X, Y):                                                       # drawn in at the belt; every fold only cuts inward, so whatever lies on top still does
@@ -277,6 +281,9 @@ def gown(hem=-1.42, flare=.4, neck=.26, fold=.045, ragged=0):
         b = .46 * np.sqrt(np.maximum(1 - d, 0)) - 1.5 * np.maximum(d - 1, 0) - 9 * np.maximum(low(X) + rag - Y, 0) - 9 * np.maximum(Y - 1.12, 0)
         tuck = sum(e * np.exp(-((X - x) / w) ** 2) for x, w, e in c['tuck']) * np.exp(-((np.abs(g) - .17) / .09) ** 2)
         cut_ = skirt(X, Y) * np.clip((-.08 - g) / .15, 0, 1) + k * creased(X, Y, c['chest']) * np.clip((g - .08) / .15, 0, 1) + k * tuck
+        if cinch:
+            for x, w, e, up, down in pleats: r = np.where(g > 0, up, down); cut_ = np.maximum(cut_, cinch * e * np.exp(-np.abs((X / (1 + 1.1 * np.abs(g)) - x) / (w * (1 + 2 * np.abs(g)))) ** 1.6 - (g / r) ** 2))
+            b = b + cinch * np.where(b > .05, .14 * np.exp(-((g - .17) / .1) ** 2) + .06 * np.exp(-((g + .2) / .11) ** 2) - .11 * np.exp(-(g / .065) ** 2), 0)
         return b - np.minimum(cut_, .82 * np.maximum(b, 0))                # never through to the other side, the outline stays whole
     def z(X, Y): return smax(body(X, Y), sleeves(X, Y), k=.03) - 3 * np.maximum(neck - np.hypot(X, (Y - 1.24) * .8), 0)
     z.body = body; z.low = low
@@ -321,9 +328,25 @@ def robe(mat, trim=None, belt=None, buckle=None, **k):
     if trim: opening(z, trim); skin(z, trim, lambda X, Y: Y < z.low(X) + .11, .03) if not k.get('ragged') else None; skin(z, trim, lambda X, Y: np.hypot(X, (Y - 1.24) * .8) < .36, .04)
     if belt: robebelt(z, belt, buckle)
     return z
+def twine(pts, r=.043, turns=3.6, mats=('straw', 'straw')):                # two strands laid around each other along a line in space
+    p = np.array(pts, float); run = np.r_[0, np.cumsum(np.linalg.norm(np.diff(p, axis=0), axis=1))]; n = max(8, int(run[-1] * 45))
+    for k, m in enumerate(mats):
+        out = []
+        for s in np.linspace(0, run[-1], n):
+            q = np.array([np.interp(s, run, p[:, i]) for i in range(3)]); d = np.array([np.interp(min(s + .02, run[-1]), run, p[:, i]) - np.interp(max(s - .02, 0), run, p[:, i]) for i in range(3)]); a = s * turns * 6.283 + k * math.pi
+            side = np.array([-d[1], d[0], 0]); side /= np.linalg.norm(side) + 1e-6; out.append(tuple(q + side * r * .75 * math.sin(a) + np.array([0, 0, r * .75 * math.cos(a)])))
+        path(out, r, m)
+def ropebelt(z, x=.12, long=-.86, short=-.52):                            # for a cinched gown: lies in the groove, runs around the back under the sleeves, tied at x
+    f = lambda a, b: float(z.body(np.array([[a]]), np.array([[b]]))[0, 0]); top = lambda a, b: max(f(a + e, b) for e in (-.07, -.035, 0, .035, .07))
+    twine([(a, float(girdle_y(a)), max(top(a, float(girdle_y(a))), -.1) + .03) for a in np.linspace(-.52, .52, 27)])
+    y = float(girdle_y(x)); h = top(x, y) + .06
+    for s, end in ((1, long), (-1, short)):                                # the ends come out of the knot, over the fold below it, then hang
+        line = [(x + s * .015, y - .02, h)] + [(x + s * (.03 + .05 * math.sin(t * 2.2)), y - .06 + (end - y + .06) * t, top(x + s * .06, y - .06 + (end - y + .06) * t) + .035) for t in np.linspace(.08, 1, 9)]
+        twine(line, .034); a, b, c = line[-1]; ball(a, b - .01, .07, 'straw', c); [rod((a, b - .03, c), (a + e, b - .15, c + .01), .026, 'straw', .01) for e in (-.045, 0, .045)]
+    path([(x - .085, y + .04, h), (x, y + .065, h + .05), (x + .085, y - .035, h)], .046, 'straw'); path([(x - .08, y - .05, h), (x, y - .02, h + .07), (x + .08, y + .05, h)], .044, 'straw')
 @wear('robe', 'monk')
 def _():
-    z = robe('brown cloth'); lace(z, [(x, float(girdle_y(x))) for x in np.linspace(-.46, .46, 13)], .05, 'straw', .06); lace(z, [(.1, -.16), (.16, -.5), (.12, -.85)], .045, 'straw', .07); ball(.12, -.9, .075, 'straw', .55); path([(-.3, 1.0, .3), (-.2, .78, .45), (0, .68, .52), (.2, .78, .45), (.3, 1.0, .3)], .12, 'brown cloth')
+    z = robe('brown cloth', cinch=1); ropebelt(z); path([(-.3, 1.0, .3), (-.2, .78, .45), (0, .68, .52), (.2, .78, .45), (.3, 1.0, .3)], .12, 'brown cloth')
 @wear('robe', 'red_and_gold')
 def _(): robe('redcloth', 'gold cloth', 'gold cloth', 'gold')
 @wear('robe', 'starry_night')
