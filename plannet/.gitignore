@@ -1,0 +1,6 @@
+plannet.exe
+obj/
+test_results/
+uploads/
+*.sav
+*.sav.tmp
