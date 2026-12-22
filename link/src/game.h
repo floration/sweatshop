@@ -15,7 +15,7 @@ struct Player {
     int hp = 12, inv = 0, kb = 0, kdx = 0, kdy = 0, swing = 0, anim = 0, ruby = 0; bool moving = false, swim = false;
     int charge = 0, dash = 0, bonk = 0, ledge = 0, hop = 0, hopLen = 0, hopDir = 0; float z = 0;
     int hover = 0;                  // steps left on the cloud
-    int safeX = 128, safeY = 100;   // where falling in a hole puts you back
+    int safeX = 128, safeY = 100, safeRoom = 0;   // where falling in a hole or drowning puts you back: the last ground you stood on
     int air = 0, airLen = 1, airN = 0, airX = 0, airY = 0, airDx = 0, airDy = 0, buf[3] = {}; bool bounce = false;   // a jump: airN px from airX, airY; buf: slot presses waiting for a landing
     std::vector<int> hits;
 };
@@ -27,7 +27,7 @@ struct Game {
     float camX = 0, camY = 0;          // world pixels
     float sx0 = 0, sy0 = 0, sx1 = 0, sy1 = 0; int px0 = 0, py0 = 0, px1 = 0, py1 = 0, slideLen = 1;
     Obj warp; std::string say; std::vector<std::string> lines; int line = 0, shown = 0, sayT = 0; bool sayTop = false;
-    int shake = 0; bool walked = true, dry = true;   // walked: on foot since you last touched the ground; dry: on land a step ago
+    int shake = 0; bool walked = true, dry = true, drown = false;   // drown: M_FALL is into water; walked: on foot since you last touched the ground; dry: on land a step ago
     Raft raft;
 };
 static Game G;
@@ -80,7 +80,14 @@ static void loadRoom(int id) {
     G.room = tclamp(id, 0, (int)P.rooms.size() - 1); G.R = P.rooms[G.room]; G.ents.clear(); G.fx.clear(); G.planks.clear(); G.raft = Raft();
     for (auto& o : G.R.objs) if (o.type == O_ACTOR && o.def >= 0 && o.def < (int)P.actors.size()) { Ent e = spawn(o.def, o.x, o.y); e.dir = o.dir; e.text = o.text.empty() ? P.actors[o.def].text : o.text; G.ents.push_back(e); }
 }
-static void enterAt(int room, int x, int y, int dir) { loadRoom(room); Player& p = G.p; p.x = x; p.y = y; p.dir = dir; p.safeX = x; p.safeY = y; p.ax = p.ay = p.vx = p.vy = 0; p.dash = p.charge = p.bonk = p.hop = p.kb = p.swing = p.ledge = p.air = p.hover = 0; p.z = 0; camTarget(G.R, x, y, G.camX, G.camY); G.mode = M_PLAY; G.t = 0; }
+static bool firm(int x, int y) { int c = colAt(G.R, x, y - 3); return c != C_PIT && c != C_WATER; }
+// the ground nearest to x,y in this room becomes the place to come back to
+static void setSafe(int x, int y) {
+    Player& p = G.p; p.safeRoom = G.room; p.safeX = x; p.safeY = y; if (firm(x, y)) return; int w = (int)P.set.boxW, h = (int)P.set.boxH, best = 99999;
+    for (int b = h; b <= G.R.h * 8; b += 2) for (int a = w / 2; a <= G.R.w * 8 - w / 2; a += 2) { int e = abs(a - x) + abs(b - y); if (e < best && firm(a, b) && playerFits(G.R, a, b, false)) { best = e; p.safeX = a; p.safeY = b; } }
+}
+static void enterAt(int room, int x, int y, int dir) { loadRoom(room); Player& p = G.p; p.x = x; p.y = y; p.dir = dir; setSafe(x, y); p.swim = false; p.ax = p.ay = p.vx = p.vy = 0; p.dash = p.charge = p.bonk = p.hop = p.kb = p.swing = p.ledge = p.air = p.hover = 0; p.z = 0; camTarget(G.R, x, y, G.camX, G.camY); G.mode = M_PLAY; G.t = 0; }
+static void toSafe() { Player& p = G.p; if (p.safeRoom != G.room) enterAt(p.safeRoom, p.safeX, p.safeY, p.dir); else { p.x = p.safeX; p.y = p.safeY; } }
 static void newGame() {
     G = Game(); G.p.hp = (int)P.set.hearts * 4;
     for (int any = 0; any < 2; any++) for (size_t i = 0; i < P.rooms.size(); i++) for (auto& o : P.rooms[i].objs) if (o.type == O_START && (any || (P.rooms[i].map == DEV_MAP) == (P.set.devStart > 0))) { enterAt((int)i, o.x + o.w / 2, o.y + o.h - 2, o.dir); return; }
@@ -165,10 +172,8 @@ static bool startSlide(int d) {
     if (ride) for (int k = 0; k < 2 && !G.raft.on; k++) {   // it comes along, unless that would put it on the shore
         Raft t = raft; t.x += nx - p.x - (k && d <= DIR_N ? found : 0); t.y += ny - p.y - (k && d > DIR_N ? found : 0); if (afloat(t.x, t.y)) G.raft = t;
     }
-    p.x = nx; p.y = ny; p.safeX = nx; p.safeY = ny; camTarget(G.R, nx, ny, G.sx1, G.sy1);
-    if (colAt(G.R, nx, ny - 3) == C_PIT) {   // floated in over a hole: falling must put you back on ground
-        int best = 99999; for (int y = h; y <= G.R.h * 8; y += 2) for (int x = w / 2; x <= G.R.w * 8 - w / 2; x += 2) { int e = abs(x - nx) + abs(y - ny); if (e < best && colAt(G.R, x, y - 3) != C_PIT && playerFits(G.R, x, y, false)) { best = e; p.safeX = x; p.safeY = y; } }
-    } G.px0 = ox; G.py0 = oy; G.px1 = G.R.x * 8 + nx; G.py1 = G.R.y * 8 + ny;
+    p.x = nx; p.y = ny; if (firm(nx, ny)) setSafe(nx, ny);   // over a hole or on water you still belong to the room you came from
+    camTarget(G.R, nx, ny, G.sx1, G.sy1); G.px0 = ox; G.py0 = oy; G.px1 = G.R.x * 8 + nx; G.py1 = G.R.y * 8 + ny;
     float dist = tmax(fabsf(G.sx1 - G.sx0), fabsf(G.sy1 - G.sy0)); G.slideLen = tmax(8, (int)(dist / P.set.slide)); G.t = 0; G.mode = M_SLIDE; p.moving = true; p.swing = 0; return true;
 }
 // one pixel; false when something is in the way (or the room changed)
@@ -199,7 +204,7 @@ static void playerTick() {
     int under = colAt(G.R, p.x, p.y - 3);
     if (p.hop) {   // in the air off a ledge
         p.hop++; float t = p.hop / (float)p.hopLen; p.z = sinf(tmin(t, 1.f) * 3.14159f) * 10; int d = p.hopDir; if (p.hop & 1) { p.x += DX[d]; p.y += DY[d]; } p.x += DX[d]; p.y += DY[d];
-        if (p.hop >= p.hopLen) { p.hop = 0; p.z = 0; for (int k = 0; k < 16 && !playerFits(G.R, p.x, p.y, false); k++) { p.x += DX[d]; p.y += DY[d]; } if (!playerFits(G.R, p.x, p.y, false)) { p.x = p.safeX; p.y = p.safeY; } }
+        if (p.hop >= p.hopLen) { p.hop = 0; p.z = 0; for (int k = 0; k < 16 && !playerFits(G.R, p.x, p.y, false); k++) { p.x += DX[d]; p.y += DY[d]; } if (!playerFits(G.R, p.x, p.y, false)) toSafe(); }
         return;
     }
     if (p.kb > 0) { p.kb--; for (int i = 0; i < (int)S.knock; i++) { if (p.kdx) stepPx(p.kdx, 0); if (p.kdy) stepPx(0, p.kdy); } return; }
@@ -207,10 +212,11 @@ static void playerTick() {
     bool over = p.hover && (under == C_PIT || under == C_WATER); if (over || (p.hover && (under == C_ICE || under == C_GRASS))) under = C_OPEN;
     if (under == C_PIT && !onPlank(p.x, p.y - 3)) plankTick();
     if (under == C_PIT && onPlank(p.x, p.y - 3)) under = C_OPEN;
-    if (under == C_PIT) { G.mode = M_FALL; G.t = 0; p.swing = p.dash = p.charge = 0; p.x = (p.x >> 3) * 8 + 4; sfx(SFX_FALL); return; }
+    if (under == C_PIT) { G.mode = M_FALL; G.t = 0; G.drown = false; p.swing = p.dash = p.charge = 0; p.x = (p.x >> 3) * 8 + 4; sfx(SFX_FALL); return; }
     bool raft = under == C_WATER && onRaft(p.x, p.y - 3); if (raft) under = C_OPEN;
+    if (under == C_WATER && !equipped(IT_WINGS)) { G.mode = M_FALL; G.t = 0; G.drown = true; p.swim = p.moving = false; p.swing = p.dash = p.charge = 0; sfx(SFX_SPLASH); return; }
     bool sw = under == C_WATER; if (sw != p.swim) { p.swim = sw; addFx("WaterSplash", (float)p.x, (float)p.y); sfx(SFX_SPLASH); p.dash = p.charge = 0; }
-    if (!sw && !raft && !over && under != C_ICE && !p.dash) { bool clear = true; for (int i = 0; i < 4; i++) clear &= colAt(G.R, p.x + (i & 1 ? 9 : -9), p.y - 4 + (i & 2 ? 9 : -9)) != C_PIT; if (clear) { p.safeX = p.x; p.safeY = p.y; } }
+    if (!sw && !raft && !over && under != C_ICE && !p.dash) { bool clear = true; for (int i = 0; i < 4; i++) clear &= colAt(G.R, p.x + (i & 1 ? 9 : -9), p.y - 4 + (i & 2 ? 9 : -9)) != C_PIT && colAt(G.R, p.x + (i & 1 ? 5 : -5), p.y - 3 + (i & 2 ? 5 : -5)) != C_WATER; if (clear) { p.safeX = p.x; p.safeY = p.y; p.safeRoom = G.room; } }
 
     int ix = (int)g_pad.right - (int)g_pad.left, iy = (int)g_pad.down - (int)g_pad.up, in = (ix + 1) * 3 + iy + 1;
     // items on the slots; a press during a swing or a jump waits a moment for its turn
@@ -308,7 +314,9 @@ static void gameTick() {
         int n = G.warp.style == 2 ? 1 : (int)P.set.warpTime;
         if (G.t == n) { int r = P.room(G.warp.room); if (r < 0) r = G.room; int hp = p.hp; enterAt(r, G.warp.tx, G.warp.ty, G.warp.dir); p.hp = hp; G.mode = M_WARP; G.t = n; p.moving = false; p.swim = colAt(G.R, p.x, p.y - 3) == C_WATER; }
         if (G.t >= n * 2) { G.mode = M_PLAY; p.lastIn = -1; } break; }
-    case M_FALL: if (G.t > 40) { G.mode = M_PLAY; p.x = p.safeX; p.y = p.safeY; p.hp -= 2; p.inv = (int)P.set.iframes; p.lastIn = -1; p.ax = p.ay = p.vx = p.vy = p.z = 0; p.swing = p.dash = p.charge = p.kb = p.bonk = p.ledge = p.hop = p.air = p.anim = 0; p.bounce = p.moving = false; } break;
+    case M_FALL: if (!G.raft.on && G.raft.t > 0) G.raft.t--;
+        if (G.drown && G.t <= 9) { auto wet = [&](int dx, int dy) { return colAt(G.R, p.x + dx, p.y - 3 + dy) == C_WATER; }; p.x += (wet(9, 0) && !wet(-9, 0)) - (wet(-9, 0) && !wet(9, 0)); p.y += (wet(0, 9) && !wet(0, -9)) - (wet(0, -9) && !wet(0, 9)); }   // clear of the shore
+        if (G.t > 40) { G.mode = M_PLAY; toSafe(); p.hp -= 2; p.inv = (int)P.set.iframes; p.lastIn = -1; p.ax = p.ay = p.vx = p.vy = p.z = 0; p.swing = p.dash = p.charge = p.kb = p.bonk = p.ledge = p.hop = p.air = p.anim = 0; p.bounce = p.moving = false; } break;
     case M_DEAD: if (G.t > 150) { int ruby = p.ruby; newGame(); G.p.ruby = ruby; } break;
     }
 }
@@ -325,6 +333,10 @@ static void drawEnt(const Ent& e, int ox, int oy) {
 static void drawPlayer(int x, int y) {
     const Player& p = G.p; if (p.inv > 0 && (g_tick >> 1 & 1) && G.mode == M_PLAY) return; static const char D[] = "SNEW"; std::string d(1, D[p.dir]); const Settings& S = P.set; int w = (int)S.animWalk;
     if (G.mode == M_DEAD) { int id = spr("ZinkDeath"); if (id >= 0) drawSprite(id, tmin(G.t / 10, P.sprites[id].frames - 1), x, y); return; }
+    if (G.mode == M_FALL && G.drown) {   // a splash, a struggle, and under
+        int id = spr("ZinkSwim" + d), sp = spr("WaterSplash"), k = tmax(0, G.t - 14); if (id >= 0 && k < 20) { Clip c(x - 24, y - 40, 48, 40); drawSprite(id, G.t / 4 % P.sprites[id].frames, x + (G.t >> 2 & 1), y + k); }
+        for (int s = 0; s < 2 && sp >= 0; s++) { int t = G.t - s * 22, f = t / tmax(1, P.sprites[sp].delay); if (t >= 0 && f < P.sprites[sp].frames) drawSprite(sp, f, x, y); } return;
+    }
     if (G.mode == M_FALL) { int id = spr("ZinkFall"); if (id >= 0 && G.t < 36) drawSprite(id, tmin(G.t / 6, P.sprites[id].frames - 1), x, y); return; }
     if (p.z > 1) fill(x - 5, y - 2, 10, 2, 0x000000);
     if (p.hover) { int up = tmin(4, tmin(p.hover, (int)S.hoverTime - p.hover) / 2) + (g_tick >> 3 & 1); y -= up; if (p.hover > 20 || (g_tick >> 1 & 1)) drawSprite(spr("Cloud"), 0, x, y + 6 - (int)p.z); }   // it flickers when it's about to go
@@ -332,6 +344,7 @@ static void drawPlayer(int x, int y) {
     if (p.air) { int id = spr("ZinkJump" + d); drawSprite(id, id < 0 ? 0 : tmin(P.sprites[id].frames - 1, p.air * P.sprites[id].frames / tmax(1, p.airLen)), x, y - (int)p.z); return; }
     if (p.hop || p.bonk) { drawSprite(spr("ZinkJump" + d), 0, x, y - (int)p.z); return; }
     int id = spr((p.swim ? "ZinkSwim" : "ZinkWalk") + d); if (id < 0) return; int n = P.sprites[id].frames;
+    if (p.swim) for (int s = -1; s <= 1; s += 2) drawSprite(spr("WaterWing"), 0, x + s * 9, y - 1 + (int)((g_tick / 14 + (s > 0)) & 1));
     drawSprite(id, p.swim ? (int)(g_tick / 14 % n) : p.moving ? (p.anim / tmax(1, w)) % n : 0, x, y);
 }
 // the status bar: always there, over everything else, never over the world

@@ -33,11 +33,13 @@ ITEMS
                  meanwhile. It flickers before it goes. Press again on the ground to start over, not out over a
                  hole or water. Planks and rafts are pulled in while you float and only come back once you're
                  on the ground. CLOUD TIME is in the editor's SETTINGS.
+    WATER WINGS  always on. With them you swim. Without them (or a raft or cloud) you drown: you come back on
+                 the last land you stood on and lose half a heart, the same as falling in a hole.
     HOP SHOES    press. Jumps 1.5 tiles the way you hold (or face), over holes and water and up or down
                  ledges one tile high. Nothing can hit you in the air. From up to half a tile away it also
                  clears anything solid that is one tile thick: rocks, signs, bushes. Not people.
                  Come down inside something solid (a rock, a wall, a person) and you bounce back the way you
-                 came. Come down over a hole, from the jump or the bounce, and you fall in; in water you swim.
+                 came. Come down over a hole, from the jump or the bounce, and you fall in; in water you swim or drown.
 
 WHOLE-GAME PALETTES
   P trades every color on the screen for one from the chosen set: ORIGINAL or GOOCHIE 64. The art itself is
@@ -53,7 +55,7 @@ THE DEV MAP
   Items are in src\items.h, their rooms in src\devmap.h. A new item without a room of its own gets an empty one.
 
   Walk off the edge of a room and the screen slides to the next one. Doors close to a circle.
-  Cut bushes, swim, climb ladders, slip on ice, don't fall in holes. Pushing against a corner nudges
+  Cut bushes, swim (with the wings), climb ladders, slip on ice, don't fall in holes. Pushing against a corner nudges
   you around it. The top 16 px of the screen are a black bar with hearts, rubies and item slots; the world
   gets the 256x128 under it, so one screen of a room is 32 x 16 cells of 8 px. Bigger rooms scroll.
   There are 25 rooms: a village road, woods, a ridge, a lake, a snowfield, six interiors,

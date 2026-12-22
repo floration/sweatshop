@@ -3,12 +3,13 @@
 // A new item is one line in ITEMS, its effect in useItem (active) or an equipped() check (passive),
 // and a room for it in devmap.h (it gets an empty one there until then).
 struct ItemDef { const char* name; const char* what; const char* icon; bool active; };
-enum { IT_PLANK, IT_SHOES, IT_RAFT, IT_CLOUD, IT_N };
+enum { IT_PLANK, IT_SHOES, IT_RAFT, IT_CLOUD, IT_WINGS, IT_N };
 static const ItemDef ITEMS[IT_N] = {
     { "PLANK", "Covers a hole's first tile.", "IconPlank", false },
     { "HOP SHOES", "Jump 1.5 tiles. Even up a ledge.", "IconShoe", true },
     { "RAFT", "Carries you over water.", "IconRaft", false },
     { "CLOUD", "Float over holes & water for 1 second.", "IconCloud", true },
+    { "WATER WINGS", "Swim without drowning.", "IconWings", false },
 };
 static const int INV_W = 6, INV_H = 4, INV_N = INV_W * INV_H, SLOT_N = 3, SLOT_W = 28, SLOT_X = GW - SLOT_N * SLOT_W, TILE = 16;   // a slot: its button's letter, then the item
 struct Inventory { int item[INV_N], slot[SLOT_N], cur = 0, flash[SLOT_N] = {}, rep = 0; Inventory() { for (int& i : item) i = -1; for (int& i : slot) i = -1; } };

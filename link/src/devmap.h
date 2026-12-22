@@ -56,13 +56,17 @@ static void cloudRoom(DevRoom& d) {
     d.pond(11, 4, 4, 2);
     d.pit(17, 1, 1, 4);                              // a plank would do here, but not from the cloud
 }
+static void wingsRoom(DevRoom& d) {
+    d.sign(2, 4, "WATER WINGS. Wear them and you can swim. Without them you drown: you come back where you left the land, and it hurts like falling in a hole.");
+    d.pond(4, 2, 6, 3); d.pond(12, 1, 6, 4); d.ruby(6, 3); d.ruby(7, 3); d.ruby(15, 2);
+}
 static bool holds(int id) { for (int i : g_inv.item) if (i == id) return true; return false; }
 static void syncDevMap() {
     int right = 0; bool start = false; for (auto& r : P.rooms) if (r.map == DEV_MAP) { right = tmax(right, r.x + r.w); for (auto& o : r.objs) start |= o.type == O_START; }
     for (int id = 0; id < IT_N; id++) {
         std::string name = std::string("DEV ") + ITEMS[id].name; if (!holds(id) || P.room(name) >= 0) continue;
         DevRoom d; d.shell(name, id == IT_SHOES ? 16 : 20);
-        switch (id) { case IT_PLANK: plankRoom(d); break; case IT_SHOES: shoesRoom(d); break; case IT_RAFT: raftRoom(d); break; case IT_CLOUD: cloudRoom(d); break; default: d.sign(2, 4, ITEMS[id].what); }
+        switch (id) { case IT_PLANK: plankRoom(d); break; case IT_SHOES: shoesRoom(d); break; case IT_RAFT: raftRoom(d); break; case IT_CLOUD: cloudRoom(d); break; case IT_WINGS: wingsRoom(d); break; default: d.sign(2, 4, ITEMS[id].what); }
         d.finish(); d.r.x = right; right += d.r.w; if (!start) { Obj o; o.type = O_START; o.x = 16; o.y = 88; d.r.objs.push_back(o); start = true; }
         P.rooms.push_back(d.r);
     }
