@@ -68,8 +68,9 @@ MOONS    Crater-pocked moons (about 6.5 m radius) floating far apart under the s
          up off your feet, steered toward where you look with wasd) to hop to another moon. Fuel
          refills on the ground (and slowly adrift in open space). Throwing knives only, and one kills;
          knives curve in a moon's pull and stick in its surface.
-PUNCHBOWL  A small island (13 m radius) in a pool of glowing green acid, deep purple fog under a deep
-         blue sky. Everyone starts in a tight ring with their backs to each other. Your weapon is a
+PUNCHBOWL  A small island in a pool of glowing green acid, deep purple fog under a deep blue sky.
+         It comes in seven sizes, one for each player count (bots included): 12 m radius for 2,
+         then 13.5, 15, 16.5, 18, 19.5, and 21 m for 8. Everyone starts in a tight ring with their backs to each other. Your weapon is a
          boxing glove floating by your shoulder: it flies 13 m out, knocks whoever it hits a long way,
          and has to come back before you can punch or block again. Hold block and the glove goes up in
          front of you: punches from the front half don't move you (from behind they do), and you

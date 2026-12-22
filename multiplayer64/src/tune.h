@@ -17,7 +17,7 @@ enum PId {
     T_R_TIME, T_R_RATE, T_R_REACH, T_R_PUSH, T_R_LIFT, T_R_WIND, T_R_FOG,
     T_L_TIME, T_L_RATE, T_L_FOG, T_L_PUSH,
     T_O_TIME, T_O_SIZE, T_O_MOONS, T_O_RADIUS, T_O_GRAV, T_O_REACH, T_O_WALK, T_O_JET, T_O_FUEL, T_O_REFUEL, T_O_KSPEED, T_O_RATE, T_O_FOG,
-    T_B_TIME, T_B_SIZE, T_B_REACH, T_B_SPEED, T_B_BACK, T_B_COOL, T_B_PUSH, T_B_LIFT, T_B_ARC, T_B_WALK, T_B_FOG,
+    T_B_TIME, T_B_SIZE, T_B_GROW, T_B_REACH, T_B_SPEED, T_B_BACK, T_B_COOL, T_B_PUSH, T_B_LIFT, T_B_ARC, T_B_WALK, T_B_FOG,
     T_COUNT
 };
 static Param P[T_COUNT] = {
@@ -131,7 +131,8 @@ static Param P[T_COUNT] = {
     { "fog distance",        150, 150, 10, 400, 5, "%.0f", G_MOON, true },
 
     { "time limit s",        90, 90, 20, 900, 10, "%.0f", G_FIST, true },
-    { "island radius (next)", 13, 13, 5, 60, 1, "%.0f", G_FIST, true },
+    { "radius, 2 players (next)", 12, 12, 5, 40, .5f, "%.1f", G_FIST, true },
+    { "+ per extra player (next)", 1.5f, 1.5f, 0, 6, .1f, "%.1f", G_FIST, true },   // 2: 12 m, 3: 13.5, 4: 15, 5: 16.5, 6: 18, 7: 19.5, 8: 21
     { "punch reach",         13, 13, 2, 60, .5f, "%.1f", G_FIST, true },
     { "punch speed",         38, 38, 5, 120, 1, "%.0f", G_FIST, true },
     { "glove return speed",  28, 28, 23, 120, 1, "%.0f", G_FIST, true },   // never slower than a body can fly, or it can't catch you up

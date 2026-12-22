@@ -12,7 +12,8 @@ vec3 fistHome(const Player& p) const {   // where the glove hovers: just ahead o
 }
 void fistGenerate(u32 seed) {
     World& w = world; mapId = MAP_HILLS; w.seed = seed; w.map = MAP_HILLS; w.props.clear(); w.isl.clear(); w.wires.clear(); w.pools.clear(); for (int i = 0; i < World::BN * World::BN; i++) w.bucket[i].clear();
-    isleR = T(T_B_SIZE); u32 r = seed * 2654435761u + 40503u; if (!r) r = 1; float p1 = rnd01(r) * 2 * PI, p2 = rnd01(r) * 2 * PI;
+    int players = (int)clampf((float)(seed & 15u), 2, MAXP); isleR = tmin(60.0f, T(T_B_SIZE) + T(T_B_GROW) * (players - 2));   // one size per player count. The host packs the count into the seed's low bits (beginRound), so every machine builds the same island
+    u32 r = seed * 2654435761u + 40503u; if (!r) r = 1; float p1 = rnd01(r) * 2 * PI, p2 = rnd01(r) * 2 * PI;
     auto rim = [&](float a) { return isleR * (1 + .06f * sinf(a * 3 + p1) + .035f * sinf(a * 5 + p2)); };
     for (int z = 0; z < HN; z++) for (int x = 0; x < HN; x++) {
         float dx = x * CELL - FIST_C, dz = z * CELL - FIST_C, d = sqrtf(dx * dx + dz * dz), e = d - rim(atan2f(dz, dx));
