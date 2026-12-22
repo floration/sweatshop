@@ -685,12 +685,17 @@ def u_crest():        # a winged skull for the top of a panel
             o = ridge([(0, .06, .03), (.5, .16, .08), (L * .8, .14, .06), (L, .01, .01)], 'blackiron' if i % 2 else 'iron', .05 * (6 - i)); o.matrix_basis = Matrix.Translation((s * .25, -.55, 0)) @ Matrix.Rotation(-s * (math.pi / 2 - a), 4, 'Z')
     skull('bone', 0, 0, 1.04, .3, nod=10, gape=7); [horn(s * .5, .35, 'blackiron', .75, s, .16, .5) for s in (-1, 1)]
 def gargz(X, Y):
-    A = np.abs(X); z = []
-    z.append(ell(X, Y, 0, .15, .72, .95, .8)); z.append(ell(A, Y, .62, .72, .38, .34, .75)); z.append(cap(A, Y, .85, .6, .95, -.35, .24, .19, .75)); z.append(cap(A, Y, .95, -.35, .5, -1.25, .2, .17, .95))
-    z.append(cap(A, Y, .4, -.75, 1.12, -.25, .3, .3, 1.0)); z.append(cap(A, Y, 1.12, -.3, 1.0, -1.3, .24, .16, .95)); z.append(ell(A, Y, 1.05, -1.42, .3, .15, 1.1)); z.append(ell(A, Y, .48, -1.4, .2, .16, 1.15))
-    z = smax(*z, k=.05)
+    A = np.abs(X); z = smax(ell(X, Y, 0, .2, .7, .95, .7), ell(X, Y, 0, -.62, .5, .36, .6), k=.05)
     z += .08 * dent(A, Y, .25, .45, .28, .2, 2) - .06 * np.exp(-(X / .04) ** 2) * (np.abs(Y - .1) < .6) - .04 * np.exp(-(np.sin(Y * 13) / .3) ** 2) * dent(X, Y, 0, -.1, .4, .35)
     return z
+# Arms and legs are pieces of their own, each in front of the last, so they shade each other: the legs squat wide, the arms come straight down between them.
+def glegz(X, Y):
+    A = np.abs(X); thigh = cap(A, Y, .55, -.72, 1.36, -.1, .36, .24, .6)
+    shin = smax(cap(A, Y, 1.42, -.08, 1.4, -.5, .2, .2, .72), ell(A, Y, 1.44, -.62, .23, .36, .74), cap(A, Y, 1.4, -.7, 1.34, -1.36, .16, .11, .7), ell(A, Y, 1.4, -1.44, .3, .13, .85), k=.06)
+    return smax(thigh, shin, k=.03) - .16 * np.exp(-((A - 1.14 - .1 * Y) / .035) ** 2) * dent(X, Y, 0, -.45, 9, .22)      # a crease where the thigh meets the calf
+def garmz(X, Y):
+    A = np.abs(X); z = smax(cap(A, Y, .3, .92, .72, .74, .13, .24, .42), ell(A, Y, .8, .58, .3, .42, .58), cap(A, Y, .84, .45, .8, -.1, .22, .16, .52), ell(A, Y, .8, -.22, .15, .15, .56), ell(A, Y, .74, -.46, .2, .34, .54), cap(A, Y, .72, -.5, .53, -1.25, .15, .1, .5), ell(A, Y, .5, -1.4, .21, .13, .6), k=.05)
+    return z - .1 * np.exp(-((Y - .2 - .5 * np.abs(A - .84)) / .045) ** 2) * (np.abs(A - .84) < .3) - .08 * np.exp(-((Y + .16 + .4 * (A - .8)) / .04) ** 2) * (np.abs(A - .8) < .25)      # under the shoulder, inside the elbow
 def gheadz(X, Y):
     A = np.abs(X)
     z = smax(ell(X, Y, 0, .15, .5, .5, .6), ell(X, Y, 0, -.25, .32, .3, .9), ell(A, Y, .36, -.02, .2, .16, .65), ell(X, Y, 0, -.55, .27, .17, .7), k=.04)
@@ -704,10 +709,10 @@ def u_gargoyle():
         path([(*root, -.05), (s * 1.3, 1.75, -.05), (*tip, -.05)], .15, 'stone', .07)
         for q in (pts[2], pts[4], pts[6]): path([(*tip, -.1), ((tip[0] * .55 + q[0] * .45) + s * .16, tip[1] * .55 + q[1] * .45, -.1), (*q, -.1)], .09, 'stone', .025)
         rod((*tip, 0), (s * 2.3, 2.7, 0), .08, 'bone', .01)
-        for x, y in ((1.05, -1.42), (.48, -1.4)): [rod((s * x + k * .11, y - .05, 1.0), (s * x + k * .15, y - .24, 1.05), .055, 'bone', .008) for k in (-1, 0, 1)]
+        for x, y in ((1.42, -1.42), (.5, -1.4)): [rod((s * x + k * .11, y - .05, 1.0), (s * x + k * .15, y - .24, 1.05), .055, 'bone', .008) for k in (-1, 0, 1)]
         horn(s * .3, 1.75, 'oldbone', .95, s, .17, .9); slab([(s * .42, 1.5), (s * .95, 1.85), (s * .8, 1.45), (s * .45, 1.25)], 'stone', .12, .75, .03)
         ball(s * .24, 1.44, .085, 'eye', 1.42); rod((s * .13, .98, 1.45), (s * .14, .75, 1.45), .05, 'bone', .006)
-    relief(gargz, 'stone', -1.5, 1.5, -1.7, 1.35, 60, rough=.07); relief(gheadz, 'stone', -.8, .8, -.8, .8, 75, rough=.05, at=(0, 1.38), z=.75)
+    relief(gargz, 'darkstone', -1.5, 1.5, -1.7, 1.35, 60, rough=.07); relief(glegz, 'stone', -1.8, 1.8, -1.7, .3, 110, z=.2, rough=.05); relief(garmz, 'stone', -1.2, 1.2, -1.7, 1.2, 110, z=.6, rough=.04); relief(gheadz, 'stone', -.8, .8, -.8, .8, 75, rough=.05, at=(0, 1.38), z=.75)
     box(0, -2.05, 3.7, 1.0, 'darkstone', 1.6, 0, .1); box(0, -1.68, 3.95, .22, 'stone', 1.9, 0, .06); [skull('oldbone', x, -2.15, .3, .8) for x in (-1.2, 0, 1.2)]
 @ui(108, 14)
 def u_shelf(): box(0, 0, 3.34, .4, 'stone', .8, 0, .05); [ball(x, 0, .07, 'bronze', .4) for x in (-1.45, 1.45)]
@@ -976,6 +981,7 @@ if not WANT or 'chests' in WANT: sheet({k: v for k, v in UI.items() if isbox(k)}
 if not WANT or 'frame' in WANT: sheet({'frame': UI['frame']}, 'frame', .06, lambda k: 1)
 if not WANT or 'hero' in WANT: sheet({k: UI[k] for k in ('reaper', 'reaperbare')}, 'hero', .06, lambda k: 1)
 if 'tower' in WANT: sheet({k: v for k, v in UI.items() if k.startswith(('maw', 'pelvis', 'vert'))}, 'tower', .06, lambda k: SMALL.get(k, 1))      # just the chest tower's bones
+if 'garg' in WANT: sheet({k: v for k, v in UI.items() if k.startswith('garg')}, 'garg', .06, lambda k: SMALL.get(k, 1))      # just the gargoyle
 if not WANT or 'ui' in WANT: sheet({k: v for k, v in UI.items() if not isbox(k) and k not in ('frame', 'reaper', 'reaperbare')}, 'ui', .06, lambda k: SMALL.get(k, 1))
 if not WANT or 'props' in WANT: sheet(PROPS, 'props', .06, lambda k: 1)
 if not WANT or 'tiles' in WANT: tiles()
