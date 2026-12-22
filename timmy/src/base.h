@@ -34,7 +34,7 @@ static Col mixc(Col a, Col b, float t) {
     for (int i = 0; i < 32; i += 8) o |= (Col)(lerpf((float)((a >> i) & 255), (float)((b >> i) & 255), t) + 0.5f) << i;
     return o;
 }
-static Col dark(Col c, float k) { return mixc(c, (c & 0xFF000000) | 0x301020, k); }
+static Col dark(Col c, float k) { return mixc(c, (c & 0xFF000000) | 0x181410, k); }
 static Col light(Col c, float k) { return mixc(c, (c & 0xFF000000) | 0xFFFFFF, k); }
 
 struct Rng {

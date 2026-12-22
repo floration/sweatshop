@@ -1,50 +1,51 @@
-TIMMY
-=====
-Timmy turns eight. The party balloons come alive and drift toward his cake. His toys disagree.
-A balloon-popping tower defense with 15 toys, 6 maps, 10 balloons, 4 blimps and 4 bosses.
+POP TROOP
+=========
+Balloons are floating toward the camp, and they are after the bananas. The troop has darts.
+A balloon-popping tower defense with 14 towers, a captain, 6 maps, 10 balloons, 4 blimps and 4 bosses.
 
-Run timmy_prebuilt.exe (64-bit Windows, a graphics driver with Vulkan 1.3). Nothing to install.
+Run poptroop_prebuilt.exe (64-bit Windows, a graphics driver with Vulkan 1.3). Nothing to install.
 
 HOW TO PLAY
-  Pick a toy in the sidebar and click the map. Press Start.
-  Balloons follow the road. Every layer that reaches the cake takes a bite.
+  Pick a tower in the sidebar and click the map. Press Start.
+  Balloons follow the path. Every layer that reaches the camp costs a life, at most 20 for a balloon and 50 for a blimp.
   Popping pays $1 a layer up to round 45, then less. Each finished round pays a bonus.
-  Each toy has two upgrade paths of four. Both can go to 2, only one can go past it.
+  Each tower has two upgrade paths of four. Both can go to 2, only one can go past it.
   Easy is 30 rounds, Normal 45, Hard 60. After that you can keep playing.
-  A boss comes every 15 rounds and ends the game if it reaches the cake.
+  A boss comes every 15 rounds and ends the game if it reaches the camp.
 
-  Sharp bounces off foil. Blasts don't bother confetti. Fire doesn't bother water balloons.
-  Sneaky (see-through) balloons need a toy with sight.
-  "How to play" on the title screen also explains every balloon, boss and toy.
+  Sharp bounces off metal. Blasts do nothing to black. Fire does nothing to white.
+  Camo balloons need a tower with camo sight.
+  "How to play" on the title screen also explains every balloon, boss and tower.
 
 CONTROLS
-  Left click        place, select, press buttons (you can also drag a toy onto the map)
+  Left click        place, select, press buttons (you can also drag a tower onto the map)
   Right click       cancel or deselect
-  Shift + click     place several of the same toy
+  Shift + click     place several of the same tower
   Space             start the round, then change speed (1x, 2x, 3x)
-  Q W E R A S D F Z X C V G B T   pick a toy
+  Q W E R A S D F Z X C V G B T   pick a tower
   , and .           buy the next upgrade on the first or second path
-  Tab               change what the selected toy aims at
-  Backspace/Delete  sell the selected toy (Timmy and expensive toys ask first: press again)
-  1 and 2           Timmy's Tantrum and Sugar Rush
+  Tab               change what the selected tower aims at
+  Backspace/Delete  sell the selected tower (the captain and expensive towers ask first: press again)
+  1 and 2           the captain's Horn Blast and Rally
   Esc               cancel, then pause
   F11 or Alt+Enter  fullscreen
 
 SAVES
-  The game saves between rounds to timmy.sav, settings and medals go to timmy.cfg, both next to the exe.
+  The game saves between rounds to poptroop.sav, settings and medals go to poptroop.cfg, both next to the exe.
+  This game used to be called Timmy. Saves and medals from it are picked up if they are in the same folder.
 
 BUILDING
   Run build.bat. It uses the Visual Studio C++ tools if it finds them, otherwise g++.
   No libraries: raw C++17, Win32, waveOut, and vulkan-1.dll loaded while running. The Vulkan headers are in vkheaders\.
   With the Vulkan SDK installed the shaders in shaders\ are recompiled; otherwise the committed ones in src\spv are used.
 
-  src\data.h    every number: balloons, toys, upgrades, maps, rounds
+  src\data.h    every number: balloons, towers, upgrades, maps, rounds
   src\game.h    the simulation, no drawing
   src\art.h     pictures      src\audio.h  synth and tunes      src\ui.h  screens
-  src\render.h  Vulkan        src\font.h   Frosting, the font drawn for this game
+  src\render.h  Vulkan        src\font.h   Vine, the font drawn for this game
   src\test.h    the self-test
 
   Self-test: put a line like shots0+sound0+balance into obj\autotest.txt and build. Parts: shots0-3 draw every screen
-  without a window, sound0-6 measure the sounds and tunes, balance lets bots play 105 games. Results go to test_results\.
+  without a window, sound0-6 measure the sounds and tunes, balance lets bots play 108 games. Results go to test_results\.
 
 DESIGN.md is the plan, with a reason for everything. REVIEW.md is the attack on that plan and what changed.

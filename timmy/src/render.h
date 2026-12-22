@@ -14,13 +14,13 @@ static const uint32_t SPV_FRAG[] =
 // ---------------------------------------------------------------- shapes: everything is one instanced quad
 static const float VW = 1280, VH = 720;
 enum { S_BOX, S_ELL, S_TRI, S_RING, S_STAR, S_HEART, S_BALLOON, S_PIE, S_GLYPH, S_TRAP };
-enum { M_FLAT, M_RUBBER, M_PLASTIC, M_WOOD, M_PLUSH, M_FOIL, M_GLOW, M_CLEAR, M_FRINGE, M_WATER, M_RUG, M_PLANKS, M_LAWN, M_COUNTER,
-       M_DOTS, M_ATTIC, M_GINGHAM, M_FOAM, M_DIRT, M_DASH };
+enum { M_FLAT, M_RUBBER, M_PLASTIC, M_WOOD, M_FUR, M_METAL, M_GLOW, M_STRIPE, M_CLAY, M_WATER, M_GRASS, M_LAVA, M_LEAF, M_SAND,
+       M_DOTS, M_ROCK, M_SNOW, M_FLAGS, M_DIRT };
 struct Prim { float x, y, hw, hh, c, s, shape, mat, p[4], ow, soft, seed, ex; Col c0, c1, co; };
 static std::vector<Prim> g_pr;
 struct Xf { float x = 0, y = 0, c = 1, s = 0, k = 1, a = 1; };
 static Xf X;
-static const Col INK = 0xFF38203A;  // the one outline colour: dark plum
+static const Col INK = 0xFF141A24;  // the one outline color: a very dark brown (0xAABBGGRR)
 
 static Xf at(float x, float y, float rot = 0, float k = 1, float a = 1) {
     Xf o; float c = cosf(rot), s = sinf(rot);
@@ -49,8 +49,8 @@ static Prim& line(float ax, float ay, float bx, float by, float w, Col a, int m 
     return box((ax + bx) / 2, (ay + by) / 2, L / 2 + w / 2, w / 2, w / 2, a, a, m, ow, atan2f(dy, dx));
 }
 static void glow(float x, float y, float r, Col a) { put(S_ELL, M_GLOW, x, y, r, r, a, a); }
-static void shadow(float x, float y, float hw, float hh, float a = 0.30f, float soft = 4) { Prim& p = ell(x, y, hw, hh, rgb(0x201028, a), rgb(0x201028, a)); p.soft = soft * X.k; }
-static void boxShadow(float x, float y, float hw, float hh, float r, float a = 0.35f, float soft = 7) { Prim& p = box(x, y, hw, hh, r, rgb(0x201028, a), rgb(0x201028, a)); p.soft = soft * X.k; }
+static void shadow(float x, float y, float hw, float hh, float a = 0.30f, float soft = 4) { Prim& p = ell(x, y, hw, hh, rgb(0x101810, a), rgb(0x101810, a)); p.soft = soft * X.k; }
+static void boxShadow(float x, float y, float hw, float hh, float r, float a = 0.35f, float soft = 7) { Prim& p = box(x, y, hw, hh, r, rgb(0x101810, a), rgb(0x101810, a)); p.soft = soft * X.k; }
 
 // text: size = cap height. weight 0.75 thin .. 1.6 fat. align -1 left, 0 center, 1 right
 static float textW(const char* s, float size, float weight = 1) {
@@ -117,7 +117,7 @@ struct Gpu {
     int fi = 0; bool dirty = true, offscreen = false; VkBuffer rb = 0; void* rbMap = 0; float scale = 1, ox = 0, oy = 0;
 };
 static Gpu R;
-static void fatal(const char* m) { LOG("FATAL %s", m); if (!R.offscreen) MessageBoxA(0, m, "Timmy", MB_ICONERROR); ExitProcess(1); }
+static void fatal(const char* m) { LOG("FATAL %s", m); if (!R.offscreen) MessageBoxA(0, m, "Pop Troop", MB_ICONERROR); ExitProcess(1); }
 #define VKC(x) do { if ((x) != VK_SUCCESS) fatal("Vulkan call failed: " #x); } while (0)
 
 static VkDeviceMemory vkAlloc(VkMemoryRequirements mr, VkMemoryPropertyFlags want) {
@@ -175,7 +175,7 @@ static void gpuInit(HINSTANCE hi, HWND hwnd, uint32_t offW = 0, uint32_t offH = 
     vkGetInstanceProcAddr = (PFN_vkGetInstanceProcAddr)(void*)GetProcAddress(lib, "vkGetInstanceProcAddr");
     vkCreateInstance = (PFN_vkCreateInstance)vkGetInstanceProcAddr(0, "vkCreateInstance");
     const char* ie[] = {"VK_KHR_surface", "VK_KHR_win32_surface"};
-    VkApplicationInfo app = {VK_STRUCTURE_TYPE_APPLICATION_INFO}; app.pApplicationName = "timmy"; app.apiVersion = VK_API_VERSION_1_3;
+    VkApplicationInfo app = {VK_STRUCTURE_TYPE_APPLICATION_INFO}; app.pApplicationName = "poptroop"; app.apiVersion = VK_API_VERSION_1_3;
     VkInstanceCreateInfo ic = {VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO}; ic.pApplicationInfo = &app; ic.enabledExtensionCount = hwnd ? 2 : 0; ic.ppEnabledExtensionNames = ie;
     if (vkCreateInstance(&ic, 0, &R.inst) != VK_SUCCESS) fatal("Could not start Vulkan.");
 #define VKLOAD(f) f = (PFN_##f)vkGetInstanceProcAddr(R.inst, #f); if (!f) fatal("missing Vulkan function " #f);
@@ -271,7 +271,7 @@ static void gpuFrame(float time) {
     VkCommandBuffer cb = f.cb; vkResetCommandBuffer(cb, 0); VkCommandBufferBeginInfo bi = {VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO}; bi.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT; vkBeginCommandBuffer(cb, &bi);
     VkPipelineStageFlags CO = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
     barrier(cb, R.img[idx], VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, 0, VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT, CO, CO);
-    VkRenderingAttachmentInfo at = {VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO}; at.imageView = R.view[idx]; at.imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL; at.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR; at.storeOp = VK_ATTACHMENT_STORE_OP_STORE; at.clearValue.color = {{0.10f, 0.06f, 0.11f, 1}};
+    VkRenderingAttachmentInfo at = {VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO}; at.imageView = R.view[idx]; at.imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL; at.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR; at.storeOp = VK_ATTACHMENT_STORE_OP_STORE; at.clearValue.color = {{0.07f, 0.09f, 0.06f, 1}};
     VkRenderingInfo ri = {VK_STRUCTURE_TYPE_RENDERING_INFO}; ri.renderArea.extent = R.ext; ri.layerCount = 1; ri.colorAttachmentCount = 1; ri.pColorAttachments = &at; vkCmdBeginRendering(cb, &ri);
     VkViewport v = {0, 0, (float)R.ext.width, (float)R.ext.height, 0, 1}; vkCmdSetViewport(cb, 0, 1, &v);
     VkRect2D sc = {{(int)R.ox, (int)R.oy}, {(uint32_t)(VW * R.scale + 0.5f), (uint32_t)(VH * R.scale + 0.5f)}};

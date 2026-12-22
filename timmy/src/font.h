@@ -1,7 +1,7 @@
 #pragma once
 #include "base.h"
-// "Frosting": this game's own font. Every letter is a few piped strokes, like writing on a cake.
-// A stroke is a run of points (x then y, one hex digit each); '~' pipes a smooth curve through them.
+// "Vine": this game's own font. Every letter is a few round strokes, like something painted on a jungle sign.
+// A stroke is a run of points (x then y, one hex digit each); '~' draws a smooth curve through them.
 // Cap height 0..8, small letters start at 3, tails reach b. The strokes are baked into a distance atlas at startup,
 // so one drawing gives both thin body text and fat titles with an even outline.
 struct GlyphDef { char c; const char* s; };
