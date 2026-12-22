@@ -24,8 +24,8 @@ enum { CAM_THIRD, CAM_FIRST, CAM_TOP, CAM_SIDE, CAM_RACE, CAM_SPACE, CAM_COUNT }
 static const char* CAM_N[] = { "Third person", "First person", "Top down", "Side scroller", "Racing", "Space flight" };
 static const char* WEATHER_N[] = { "Clear", "Rain", "Snow", "Dust motes", "Embers" };
 static const char* MUSIC_N[] = { "Silence", "Uneasy", "Noir jazz", "Chase", "Deep space", "Music box", "Quest" };
-static const char* GENRE_N[] = { "Basics", "Surreal", "Horror", "Platformer", "Shooter", "Racing", "RPG", "Space", "Detective", "Small town", "Home", "Western", "Underwater", "Carnival", "Winter", "Nature", "Laboratory", "Dusk theater", "My models" };
-enum { G_BASIC, G_SURREAL, G_HORROR, G_PLATFORM, G_SHOOTER, G_RACING, G_RPG, G_SPACE, G_NOIR, G_TOWN, G_HOME, G_WEST, G_SEA, G_FAIR, G_WINTER, G_NATURE, G_LAB, G_DUSK, G_MINE, G_COUNT };
+static const char* GENRE_N[] = { "Basics", "Surreal", "Horror", "Platformer", "Shooter", "Racing", "RPG", "Space", "Detective", "Small town", "Home", "Western", "Underwater", "Carnival", "Winter", "Nature", "Laboratory", "Dusk theater", "Lost temple", "Neon city", "Pirate cove", "My models" };
+enum { G_BASIC, G_SURREAL, G_HORROR, G_PLATFORM, G_SHOOTER, G_RACING, G_RPG, G_SPACE, G_NOIR, G_TOWN, G_HOME, G_WEST, G_SEA, G_FAIR, G_WINTER, G_NATURE, G_LAB, G_DUSK, G_TEMPLE, G_NEON, G_COVE, G_MINE, G_COUNT };
 
 enum { W_PANEL, W_LABEL, W_BUTTON, W_ICON, W_IMAGE, W_BAR, W_SLIDER, W_TOGGLE, W_COUNTER, W_MINIMAP, W_DIALOG, W_COUNT };
 static const char* WID_N[] = { "Panel", "Label", "Button", "Icon", "Image", "Bar", "Slider", "Toggle", "Counter", "Minimap", "Dialog" };
@@ -100,12 +100,12 @@ static void ioScreen(Ar& a, Screen& s) {
     a.io(s.name); a.vecOf(s.w, [&](Widget& w) { a.io(w.type); a.io(w.text); a.fl(&w.x, 4); a.io(w.anchor); a.io(w.icon); a.io(w.image); a.io(w.frame); a.io(w.action); a.io(w.bind); a.io(w.round); a.io(w.border); a.by(w.bg, 4); a.by(w.line, 4); ioStyle(a, w.st); a.io(w.hide); });
 }
 static void ioProject(Ar& a, Project& p) {
-    int ver = 3; a.io(ver); if (ver < 1 || ver > 3) { a.bad = true; return; }
+    int ver = 4; a.io(ver); if (ver < 1 || ver > 4) { a.bad = true; return; }
     a.vecOf(p.mats, [&](Material& m) { ioMat(a, m); }); a.vecOf(p.imgs, [&](Image& m) { a.io(m.name); a.img(m.px); });
     a.vecOf(p.models, [&](Model& m) { ioModel(a, m); }); a.vecOf(p.screens, [&](Screen& s) { ioScreen(a, s); }); a.vecOf(p.scenes, [&](Scene& s) { ioScene(a, s); }); a.io(p.start);
     for (int f = 0; f < 2; f++) { a.io(p.pixName[f]); a.by(&p.pix[f][0][0], 95 * 12); a.io(p.vecName[f]); for (int i = 0; i < 95; i++) a.io(p.vec[f][i]); a.nl(); }
     a.vecOf(p.icons, [&](std::string& s) { a.io(s); });
-    if (ver < 3) { int mine = ver == 1 ? 9 : 17; for (Model& m : p.models) if (m.genre >= mine) m.genre = G_MINE; for (Scene& s : p.scenes) if (s.genre >= mine) s.genre = G_MINE; }   // version 1 had nine packs, version 2 seventeen
+    if (ver < 4) { int mine = ver == 1 ? 9 : ver == 2 ? 17 : 18; for (Model& m : p.models) if (m.genre >= mine) m.genre = G_MINE; for (Scene& s : p.scenes) if (s.genre >= mine) s.genre = G_MINE; }   // version 1 had nine packs, version 2 seventeen, version 3 eighteen
 }
 static void stockMaterials(Project& p); static void stockImages(Project& p);
 static Project& stockBits() { static Project s; if (s.mats.empty()) { stockMaterials(s); stockImages(s); } return s; }   // the untouched default materials and images

@@ -8,11 +8,19 @@ set "GLSLC="
 if defined VULKAN_SDK if exist "%VULKAN_SDK%\Bin\glslc.exe" set "GLSLC=%VULKAN_SDK%\Bin\glslc.exe"
 if not defined GLSLC for /d %%d in ("C:\VulkanSDK\*") do if exist "%%d\Bin\glslc.exe" set "GLSLC=%%d\Bin\glslc.exe"
 if not defined GLSLC goto compiler
-echo Compiling shaders
+rem Skip this when every shader source is byte for byte what the last successful compile used.
+if not exist obj mkdir obj
 if not exist src\spv mkdir src\spv
+copy /b shaders\* obj\shaders.now >nul
+set "SAME=1"
+fc /b obj\shaders.now obj\shaders.last >nul 2>nul || set "SAME="
+for %%f in (shaders\*.vert shaders\*.frag) do if not exist "src\spv\%%~nxf.inc" set "SAME="
+if defined SAME (echo Shaders unchanged & goto compiler)
+echo Compiling shaders
 for %%f in (shaders\*.vert shaders\*.frag) do (
   "%GLSLC%" --target-env=vulkan1.3 -O -mfmt=c -Ishaders -o "src\spv\%%~nxf.inc" "%%f" || goto shaderfail
 )
+copy /y obj\shaders.now obj\shaders.last >nul
 :compiler
 where cl >nul 2>nul && goto msvc
 set "VSI=%ProgramFiles(x86)%\Microsoft Visual Studio\Installer"
