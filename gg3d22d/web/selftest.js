@@ -111,6 +111,7 @@ const PARTS = {
   },
   async items() { // the inventory tab
     ok([...document.querySelectorAll('body *')].every(e => getComputedStyle(e).borderRadius === '0px'), 'ui: no rounded corners');
+    ok([...document.querySelectorAll('details')].every(e => { const s = getComputedStyle(e); return s.borderWidth === '0px' && s.boxShadow === 'rgb(0, 0, 0) 1px 1px 0px 0px' && (!e.offsetWidth || e.getBoundingClientRect().right + 1 <= e.parentElement.getBoundingClientRect().left + e.parentElement.clientLeft + e.parentElement.clientWidth); }), 'ui: groups have a hard 1px shadow, not cut off, and no border');
     await switchTab('inv'); await shot('ui_items_empty'); await loadSampleItems(); await settled(); const n = S.items.length;
     ok(n === 6 && S.P.finals.length === n, 'items: every sample item gets a picture'); uiFits();
     const real = (await Promise.all(['weapon.glb', 'Paladin_J_Nordstrom.fbx', 'weapon.glb'].map(sample))).filter(Boolean);
