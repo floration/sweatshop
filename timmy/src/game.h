@@ -6,7 +6,7 @@ enum { SFX_POP, SFX_TINK, SFX_CLAY, SFX_MINNOW, SFX_WHALE, SFX_SCREAM, SFX_HORN,
        SFX_DART, SFX_TACKS, SFX_RANG, SFX_CANNON, SFX_BOOM, SFX_SNOW, SFX_SAP, SFX_SNIPE, SFX_BOAT, SFX_PLANE, SFX_MAGIC, SFX_ZAP, SFX_FIRE, SFX_SPIKES, SFX_LASER, SFX_STOMP, SFX_SLING,
        SFX_CRY, SFX_RALLY, SFX_LEVEL, SFX_PLACE, SFX_UPGRADE, SFX_SELL, SFX_CLICK, SFX_NO, SFX_START, SFX_ROUND,
        SFX_SHOCK, SFX_PUFF, SFX_BUBBLE, SFX_HEAL, SFX_FUSE, SFX_GOLD, SFX_BURST, SFX_RAGE, SFX_CHAIN, SFX_CURSE, SFX_DIVE, SFX_DIG, SFX_BREATH, SFX_LEGEND, SFX_KNOT, SFX_HOUND, SFX_SOULS, SFX_HOOK, SFX_FIFTH, SFX_HORROR, SFX_UNLOCK, SFX_TOLL,
-       SFX_COIN, SFX_AXE, SFX_TICK, SFX_ASH, SFX_VIGIL, SFX_DEBT, SFX_DROP, SFX_CLOCK, SFX_COUNT };
+       SFX_COIN, SFX_AXE, SFX_TICK, SFX_ASH, SFX_VIGIL, SFX_DEBT, SFX_DROP, SFX_CLOCK, SFX_GLASS, SFX_COFFIN, SFX_COUNT };
 static void (*g_sfx)(int id, float x, float pitch) = 0;
 static void snd(int id, float x = 500, float pitch = 1) { if (g_sfx) g_sfx(id, x, pitch); }
 static bool g_headless = false;
@@ -296,7 +296,7 @@ static void addFx(int k, float x, float y, Col c, float life, float a = 0, float
     Fx f = {k, x, y, vx, vy, 0, life, a, c, {0}}; G.fx.push_back(f);
 }
 static void addText(float x, float y, const char* s, Col c) { if (g_headless) return; addFx(FX_TEXT, x, y, c, 1.1f, 0, 0, -30); if (!G.fx.empty()) snprintf(G.fx.back().txt, 16, "%s", s); }
-static const int BCOL[B_COUNT] = {0xE0282C, 0x2A8AE6, 0x4CB32E, 0xFFD21C, 0xFF6FAE, 0x3A3844, 0xF4F4F8, 0x9098A8, 0xD8D8E0, 0xC47C44, 0x7C38C8, 0xF07820, 0x2C3A9C, 0x847C94, 0x50D0F0, 0x90ECB8, 0x8C8878, 0xE83038, 0x28C0B0, 0xFF9C7C, 0x4468C0, 0x64A848, 0x4A5070, 0xB83440, 0xA8B890, 0x30606C, 0xD89838, 0x9C8CE0, 0xA8488C, 0xE8B830, 0x7C6448, 0xC8C4D8, 0x8C6C48};
+static const int BCOL[B_COUNT] = {0xE0282C, 0x2A8AE6, 0x4CB32E, 0xFFD21C, 0xFF6FAE, 0x3A3844, 0xF4F4F8, 0x9098A8, 0xD8D8E0, 0xC47C44, 0x7C38C8, 0xF07820, 0x2C3A9C, 0x847C94, 0x50D0F0, 0x90ECB8, 0x8C8878, 0xE83038, 0x1FA398, 0x6C38A0, 0x9A6A3A, 0xD8B048, 0xE4CC94, 0x5C3C22, 0x28C0B0, 0xFF9C7C, 0x4468C0, 0x64A848, 0x4A5070, 0xB83440, 0xA8B890, 0x30606C, 0xD89838, 0x9C8CE0, 0xA8488C, 0xE8B830, 0x7C6448, 0xC8C4D8, 0x8C6C48};
 
 // ---------------------------------------------------------------- balloons
 static float hpOf(int type, int mods) {
@@ -316,8 +316,12 @@ static int extraMod(int type, int mods) {
     static const int m[] = {MOD_CAMO, MOD_REGROW, MOD_BLOAT, MOD_WRATH, MOD_CHAIN, MOD_CURSE}; return mods | (late ? m[G.rng.u() % 6] : m[1 + G.rng.u() % 5]);  // the plague shrouds nobody before round 20: too few towers can see by then
 }
 static int layersLeft(int type, float hp) {
-    int kids = 0; if (BD[type].kid >= 0) kids += BD[type].kidN * layersLeft(BD[type].kid, BD[BD[type].kid].hp); if (BD[type].kid2 >= 0) kids += BD[type].kid2N * layersLeft(BD[type].kid2, BD[BD[type].kid2].hp);
+    int kids = 0; if (type == B_GLASS) for (int k : GLASS) kids += layersLeft(k, 1); if (BD[type].kid >= 0) kids += BD[type].kidN * layersLeft(BD[type].kid, BD[BD[type].kid].hp); if (BD[type].kid2 >= 0) kids += BD[type].kid2N * layersLeft(BD[type].kid2, BD[BD[type].kid2].hp);
     return (int)ceilf(tmax(hp, 0.f)) + kids;
+}
+static int kidsOf(int type, int* out) {  // everyone inside, front to back. At most a dozen
+    int n = 0; if (type == B_GLASS) { for (int k : GLASS) out[n++] = k; return n; }
+    const BalloonDef& d = BD[type]; if (d.kid >= 0) for (int j = 0; j < d.kidN; j++) out[n++] = d.kid; if (d.kid2 >= 0) for (int j = 0; j < d.kid2N; j++) out[n++] = d.kid2; return n;
 }
 // Lives lost = every layer still left, but one balloon never takes more than 20 and one blimp never more than 50: a single slip
 // late in the game should hurt, not end it. Bosses take everything.
@@ -338,12 +342,12 @@ static double payOf(double v) { return misFlag(MF_PURSE) ? 0 : G.mission >= 0 ? 
 static void earn(double v) { v = payOf(v); G.cash += v; G.earned += v; }
 static bool hitB(int i, const St& s, int src);
 static void popFx(const Balloon& b, int type) {
-    snd(type == B_MINNOW || type == B_JELLY ? SFX_MINNOW : type == B_WHALE || type == B_LEVIATHAN || type == B_TURTLE || type == B_EEL || type == B_LANTERN ? SFX_WHALE : type == B_CLAY || type == B_STONE ? SFX_CLAY : isBoss(type) ? SFX_BOSSDIE : SFX_POP, b.x, isBlimp(type) ? 1.8f : isSpecial(type) ? 1.4f : 1 + type * 0.07f);
+    snd(type == B_MINNOW || type == B_JELLY ? SFX_MINNOW : type == B_WHALE || type == B_LEVIATHAN || type == B_TURTLE || type == B_EEL || type == B_LANTERN ? SFX_WHALE : type == B_CLAY || type == B_STONE ? SFX_CLAY : type == B_GLASS ? SFX_GLASS : type == B_COFFIN ? SFX_COFFIN : isBoss(type) ? SFX_BOSSDIE : SFX_POP, b.x, isBlimp(type) ? 1.8f : isSpecial(type) ? 1.4f : 1 + rankOf(type) * 0.07f);
     if (g_headless) return;
     Col c = rgb(BCOL[type]); bool big = isBlimp(type);
     addFx(FX_POP, b.x, b.y, c, big ? 0.35f : 0.14f, BD[type].r * (big ? 1.9f : 1.35f));
-    int n = big ? 40 : type == B_CLAY ? 12 : 4;
-    for (int i = 0; i < n; i++) { float a = g_fxr.r(0, TAU), v = g_fxr.r(40, big ? 260.f : 130.f); addFx(FX_BIT, b.x, b.y, g_fxr.u() & 1 ? c : dark(c, 0.3f), g_fxr.r(0.25f, big ? 1.0f : 0.5f), g_fxr.r(0, TAU), cosf(a) * v, sinf(a) * v); }
+    int n = big ? 40 : type == B_CLAY || type == B_COFFIN ? 12 : type == B_GLASS ? 10 : 4;
+    for (int i = 0; i < n; i++) { if (type == B_GLASS) c = rgb(BCOL[GLASS[i % NGLASS]]); float a = g_fxr.r(0, TAU), v = g_fxr.r(40, big ? 260.f : 130.f); addFx(FX_BIT, b.x, b.y, g_fxr.u() & 1 ? c : dark(c, 0.3f), g_fxr.r(0.25f, big ? 1.0f : 0.5f), g_fxr.r(0, TAU), cosf(a) * v, sinf(a) * v); }
 }
 static void countPop(int src, int type, const Balloon& b, bool cash) {
     G.pops++; if (src >= 0) G.tw[src].pops++;
@@ -389,12 +393,11 @@ static void popAt(int i, float over, int src) {
     Balloon b = G.b[i]; bool cash = b.grown <= 0;
     countPop(src, b.type, b, cash); G.b[i].dead = true; modPop(b, src);
     if (isBoss(b.type)) { earn(500 + G.round * 20); G.shake = 1; }
-    const BalloonDef& d = BD[b.type]; int made = 0, total = (d.kid >= 0 ? d.kidN : 0) + (d.kid2 >= 0 ? d.kid2N : 0);
+    int in[32]; const int total = kidsOf(b.type, in);
     float gap = isBlimp(b.type) ? 16.f : 9.f;
-    for (int w = 0; w < 2; w++) {
-        int k = w ? d.kid2 : d.kid, n = w ? d.kid2N : d.kidN; if (k < 0) continue;
-        for (int j = 0; j < n; j++, made++) {
-            Balloon c = mkBalloon(k, b.mods & (MOD_REGROW | MOD_ARMOR | MOD_WRATH | MOD_CHAIN | MOD_CURSE | (isBoss(b.type) ? 0 : MOD_CAMO)), b.path, tmax(1.f, b.s - (made - (total - 1) * 0.5f) * gap));
+    {
+        for (int made = 0; made < total; made++) {
+            const int k = in[made]; Balloon c = mkBalloon(k, b.mods & (MOD_REGROW | MOD_ARMOR | MOD_WRATH | MOD_CHAIN | MOD_CURSE | (isBoss(b.type) ? 0 : MOD_CAMO)), b.path, tmax(1.f, b.s - (made - (total - 1) * 0.5f) * gap));
             if (b.type == B_STINGRAY) c.mods |= MOD_CAMO;
             if (made == 0 && !isBlimp(b.type)) c.id = b.id;  // the shot that opened the parent has already hit this one
             c.glue = b.glue; c.glueT = b.glueT; c.slow = b.slow; c.slowT = b.slowT; c.dot = b.dot; c.dotT = b.dotT; c.dotCd = b.dotCd; c.dotSrc = b.dotSrc; c.vuln = b.vuln; c.vulnT = b.vulnT; c.drag = b.drag; c.hookCd = b.hookCd; c.pay = b.pay; c.stunCd = b.stunCd; c.rageT = b.rageT; c.mv = b.mv; if (!isBlimp(k)) c.cloakT = b.cloakT;
@@ -444,6 +447,7 @@ static bool hitB(int i, const St& s, int src) {
     float bonus = b.vulnT > 0 ? b.vuln : 0;
     if (s.vuln > 0) { b.vuln = b.vulnT > 0 ? tmax(b.vuln, s.vuln) : s.vuln; b.vulnT = tmax(b.vulnT, s.slowT > 0 ? s.slowT : 2.f); }
     float d = s.dmg; if (big) { d = d * s.bmul + s.badd; if (s.pct > 0) d += s.pct * b.maxHp * (boss ? 0.1f : 1.f); } if (b.shut && s.dt != DT_BLAST && s.blast <= 0) d *= 0.25f;
+    if (b.type == B_WAX && s.dt == DT_HEAT && d > 0) { d = d * 3 <= b.hp ? d * 3 : d + b.hp * (2 / 3.f); addFx(FX_PUFF, b.x, b.y, rgb(0xF0D8A0), 0.3f, 22); }  // only the wax itself melts faster, not what is inside
     if (d > 0) hurt(i, d + bonus, src);
     if (s.exec > 0 && big && !boss) { Balloon& e = G.b[i]; if (!e.dead && e.hp < e.maxHp * s.exec) { addFx(FX_RING, e.x, e.y, rgb(0xE8E0D0), 0.4f, 80); hurt(i, e.hp * (e.shade ? 2 : 1) + 0.01f, src); } }
     return true;
@@ -476,7 +480,7 @@ static int findTarget(float x, float y, const St& s, int mode, bool blimpOnly = 
     for (int i = 0; i < (int)G.b.size(); i++) {
         auto& b = G.b[i]; if (!visible(b, s.sight) || (blimpOnly && !isBlimp(b.type))) continue;
         float R1 = rr + BD[b.type].r * 0.6f, d = len2(b.x - x, b.y - y); if (d > R1 * R1) continue;
-        float prog = b.s - G.path[b.path].len, v = mode == 0 ? prog : mode == 1 ? -prog : mode == 2 ? -d : (float)(b.type * 1000000.0 + prog);
+        float prog = b.s - G.path[b.path].len, v = mode == 0 ? prog : mode == 1 ? -prog : mode == 2 ? -d : (float)(rankOf(b.type) * 1000000.0 + prog);
         if (b.type == B_DECOY) v += 1e8f;
         if (immune(b, s.dt) && s.dmg > 0) v -= 1e9f;  // don't waste shots on something that shrugs them off
         if (v > bv) { bv = v; best = i; }
@@ -519,7 +523,7 @@ static void fire(int ti) {
         for (int n = 0; n < s.shots; n++) {
             int g = -1; float v0 = -1e18f; for (int i = 0; i < (int)G.b.size(); i++) {
                 auto& q = G.b[i]; if (!visible(q, s.sight) || q.s < 60) continue; float R1 = s.range + BD[q.type].r * 0.6f; if (len2(q.x - t.x, q.y - t.y) > R1 * R1 || std::find(used.begin(), used.end(), i) != used.end()) continue;
-                float prog = q.s - G.path[q.path].len, v = t.tgt == 0 ? prog : t.tgt == 1 ? -prog : t.tgt == 2 ? -len2(q.x - t.x, q.y - t.y) : q.type * 1e6f + prog; const bool can = q.hookCd <= 0 && (isBoss(q.type) ? s.kboss : isBlimp(q.type) ? s.kbig : 1.f) > 0; if (!can) v -= 1e9f; if (q.type == B_DECOY) v += 1e8f; if (v > v0) { v0 = v; g = i; } }
+                float prog = q.s - G.path[q.path].len, v = t.tgt == 0 ? prog : t.tgt == 1 ? -prog : t.tgt == 2 ? -len2(q.x - t.x, q.y - t.y) : rankOf(q.type) * 1e6f + prog; const bool can = q.hookCd <= 0 && (isBoss(q.type) ? s.kboss : isBlimp(q.type) ? s.kbig : 1.f) > 0; if (!can) v -= 1e9f; if (q.type == B_DECOY) v += 1e8f; if (v > v0) { v0 = v; g = i; } }
             if (g < 0) break; used.push_back(g); addFx(FX_HOOK, t.x, t.y, rgb(0xC8C0B0), 0.32f, 0, G.b[g].x, G.b[g].y); t.ang = atan2f(G.b[g].y - t.y, G.b[g].x - t.x); thrown++; hitB(g, s, ti);
         }
         if (thrown) { t.cd = s.rate; t.kick = 1; snd(SFX_HOOK, t.x); } else t.cd = 0.1f; return;
@@ -617,7 +621,7 @@ static void fire(int ti) {
     }
     int g;
     if (t.type == T_SAP) {  // skip balloons that already carry fresh sap
-        g = -1; float bv = -1e18f; for (int i = 0; i < (int)G.b.size(); i++) { auto& q = G.b[i]; if (!visible(q, s.sight) || q.type == B_SLICK || len2(q.x - t.x, q.y - t.y) > s.range * s.range) continue; float prog = q.s - G.path[q.path].len, v = (t.tgt == 3 ? q.type * 1e6f : 0) + (t.tgt == 1 ? -prog : prog) - (q.glueT > s.slowT * 0.3f ? 1e8f : 0); if (v > bv) { bv = v; g = i; } }
+        g = -1; float bv = -1e18f; for (int i = 0; i < (int)G.b.size(); i++) { auto& q = G.b[i]; if (!visible(q, s.sight) || q.type == B_SLICK || len2(q.x - t.x, q.y - t.y) > s.range * s.range) continue; float prog = q.s - G.path[q.path].len, v = (t.tgt == 3 ? rankOf(q.type) * 1e6f : 0) + (t.tgt == 1 ? -prog : prog) - (q.glueT > s.slowT * 0.3f ? 1e8f : 0); if (v > bv) { bv = v; g = i; } }
         if (g >= 0 && G.b[g].glueT > s.slowT * 0.3f) return;
     } else g = findTarget(t.x, t.y, s, t.tgt);
     if (g < 0) return;
@@ -713,7 +717,7 @@ static void bossStep(int i) {
     }
     if (b.type == B_GLUTTON && b.bcd <= 0) {
         b.bcd = 3.5f; float x = b.x, y = b.y, gain = 0; int n = 0;
-        for (auto& o : G.b) if (!o.dead && !isBlimp(o.type) && len2(o.x - x, o.y - y) < 170 * 170 && n < 8) { gain += 60 + tmin(o.type, (int)B_CLAY) * 40; o.dead = true; n++; addFx(FX_BOLT, o.x, o.y, rgb(0xB070FF), 0.25f, 0, x, y); }
+        for (auto& o : G.b) if (!o.dead && !isBlimp(o.type) && len2(o.x - x, o.y - y) < 170 * 170 && n < 8) { gain += 60 + tmin(rankOf(o.type), (float)B_CLAY) * 40; o.dead = true; n++; addFx(FX_BOLT, o.x, o.y, rgb(0xB070FF), 0.25f, 0, x, y); }
         if (n) { b.hp = tmin(b.maxHp, b.hp + gain); snd(SFX_INHALE, x); addText(x, y - 60, fmt("+%d", (int)gain).c_str(), rgb(0xD8A0FF)); }
     }
     if (b.type == B_KING) {
@@ -867,7 +871,7 @@ static bool otherFirst(Tower* t) {
     case H_TALLOW: G.vigilT = 10; refreshStats(); for (auto& q : G.tw) if (q.alive) addFx(FX_RING, q.x, q.y, rgb(0xF0D890), 0.7f, 40); snd(SFX_VIGIL, hx); break;
     case H_PENNY: G.robT = 8; addFx(FX_RING, hx, hy, rgb(0xE8C040), 0.8f, 500); snd(SFX_DEBT, hx); break;
     case H_AXE: {  // the strongest there is, wherever it is
-        int g = -1; float v0 = -1; for (int i = 0; i < n; i++) { auto& b = G.b[i]; if (b.dead || b.hidden || b.s <= 0) continue; float v = b.type * 1e6f + b.hp; if (v > v0) { v0 = v; g = i; } } if (g < 0) return false;
+        int g = -1; float v0 = -1; for (int i = 0; i < n; i++) { auto& b = G.b[i]; if (b.dead || b.hidden || b.s <= 0) continue; float v = rankOf(b.type) * 1e6f + b.hp; if (v > v0) { v0 = v; g = i; } } if (g < 0) return false;
         const Balloon& b = G.b[g]; float d = isBoss(b.type) ? b.maxHp * (L >= 10 ? 0.03f : 0.02f) : isBlimp(b.type) ? b.maxHp * (L >= 10 ? 0.25f : 0.15f) : 20.f; addFx(FX_AXE, b.x, b.y, rgb(0xC02020), 0.7f, BD[b.type].r); G.shake = tmax(G.shake, 0.6f); snd(SFX_DROP, b.x); hurt(g, d, src); } break;
     case H_NANA: for (auto& b : G.b) if (!b.dead && !b.hidden && !isBoss(b.type)) b.stunT = tmax(b.stunT, 5.f); addFx(FX_RING, hx, hy, rgb(0x9CB8D8), 1.0f, 900); snd(SFX_CLOCK, hx); break;
     }

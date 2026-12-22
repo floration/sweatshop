@@ -22,6 +22,9 @@ static void sfxVoices(int id, float p) {
     case SFX_TINK: vo(W_BELL, 2900, 2900, 0.11f, 0.26f, 0, 5); vo(W_NOISE, 9000, 9000, 0.014f, 0.2f); break;
     // a flowerpot: a hollow knock, then the shards
     case SFX_CLAY: vo(W_MARIMBA, 310, 250, 0.09f, 0.46f); vo(W_NOISE, 2600, 900, 0.10f, 0.40f); for (int i = 0; i < 4; i++) vo(W_BELL, 1500 + (i * 577 % 900), 1400, 0.05f, 0.09f, 0.03f + i * 0.026f, 5); break;
+    // a church window: one bright crack, then splinters falling. And a coffin lid: a dull thump, two nails pulled, wood giving way
+    case SFX_GLASS: vo(W_NOISE, 8200, 3600, 0.07f, 0.30f, 0, 4); for (int i = 0; i < 6; i++) vo(W_BELL, 2300 + (i * 811 % 1900), 2200 + (i * 811 % 1900), 0.09f, 0.10f, 0.012f + i * 0.03f, 5); break;
+    case SFX_COFFIN: vo(W_CONGA, 120, 62, 0.2f, 0.5f, 0, 2); vo(W_NOISE, 900, 260, 0.14f, 0.36f, 0, 2); for (int i = 0; i < 2; i++) vo(W_RASP, 260 + i * 90.f, 180, 0.07f, 0.2f, 0.05f + i * 0.08f, 2); break;
     // blimps: an engine for the small one, a groan and a long tear for the big ones, a jet for the fast one
     case SFX_MINNOW: vo(W_SAW, 74, 58, 0.6f, 0.34f, 0, 1.2f); vo(W_RASP, 96, 62, 0.55f, 0.34f, 0, 1.2f); vo(W_NOISE, 1500, 260, 0.45f, 0.34f, 0, 2); break;
     case SFX_WHALE: vo(W_NOISE, 2600, 220, 0.9f, 0.42f, 0, 1.6f); vo(W_BRASS, 98, 55, 0.9f, 0.42f, 0.03f, 1); vo(W_SINE, 120, 36, 0.5f, 0.62f); break;
@@ -108,7 +111,7 @@ static double g_lastSfx[SFX_COUNT];
 static double nowSec() { static LARGE_INTEGER f = {}; if (!f.QuadPart) QueryPerformanceFrequency(&f); LARGE_INTEGER c; QueryPerformanceCounter(&c); return (double)c.QuadPart / f.QuadPart; }
 static void sfxPlay(int id, float x, float pitch) {
     if (!g_audioOk) return; double n = nowSec();
-    float gap = id == SFX_POP ? 0.028f : id == SFX_TINK ? 0.09f : id == SFX_LASER || id == SFX_DART ? 0.055f : id >= SFX_DART && id <= SFX_SLING ? 0.045f : id == SFX_LEAK ? 0.12f : id == SFX_CLAY ? 0.05f : id == SFX_RAGE || id == SFX_CHAIN ? 0.45f : id == SFX_CURSE ? 0.3f : 0.08f;
+    float gap = id == SFX_POP ? 0.028f : id == SFX_TINK ? 0.09f : id == SFX_LASER || id == SFX_DART ? 0.055f : id >= SFX_DART && id <= SFX_SLING ? 0.045f : id == SFX_LEAK ? 0.12f : id == SFX_CLAY || id == SFX_GLASS ? 0.05f : id == SFX_RAGE || id == SFX_CHAIN ? 0.45f : id == SFX_CURSE ? 0.3f : 0.08f;
     if (n - g_lastSfx[id] < gap) return; g_lastSfx[id] = n;
     EnterCriticalSection(&g_acs); g_pan = tclamp((x - 500) / 900, -0.6f, 0.6f); if (g_pend.size() < 90) sfxVoices(id, pitch); LeaveCriticalSection(&g_acs);
 }

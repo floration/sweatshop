@@ -34,8 +34,8 @@ The code still uses the older, plainer names; they are in the tables below.
 | Type | Stopped by | Why |
 |---|---|---|
 | Sharp | Iron | a dart skids off |
-| Blast | Pitch Black | thick hide rides out a bang |
-| Fire | Bone White | burned once already |
+| Blast | Pitch Black, Old Leather | thick hide rides out a bang |
+| Fire | Bone White, Old Leather | burned once already; tanned |
 | Cold | Iron | iron doesn't mind the cold |
 | Pops anything | nothing | paid for with price or upgrades |
 
@@ -53,6 +53,20 @@ The code still uses the older, plainer names; they are in the tables below.
 | Iron | METAL | pitted iron, four rivets | breaks sharp-only builds |
 | Convict | STRIPED | black and white bands | holds two black and two white balloons, so it tests mixed damage, and it says so |
 | Grave Clay | CLAY | fired clay, cracks at each quarter, 10 health | first sponge: tests damage per hit, not number of hits |
+
+Six more plain ones fill the gaps between those ten. Each shows what it is on its skin, so none differs by color alone:
+
+| Balloon | In code | First round | Look | Job |
+|---|---|---|---|---|
+| Mold Teal | TEAL | 7 | two blue lumps under the skin | the first that splits, long before Pitch Black, when two loose blues are a lesson and not a disaster |
+| Bruise Violet | VIOLET | 19 | bruises with yellow rims | one layer above pink: pressure that needs no special answer |
+| Grave Wax | WAX | 23 | melted wax and a wick, 6 health | the only one with a weakness: fire melts the wax three times as fast. Rewards builds that Bone White punishes |
+| Old Leather | LEATHER | 24 | tan, sewn shut | shrugs off blasts and fire at once: breaks cannon and fire together, so somebody has to bring something sharp |
+| Church Glass | GLASS | 27 | a rose window in five colors | one hit lets out five at five speeds: tests cover along the path, not only in one spot. Each pane is somebody inside |
+| Coffin Oak | COFFIN | 37 | a coffin lid with a cross, 30 health | the step between Grave Clay and the first beast; can be ironclad |
+
+They take the place of other balloons in the rounds, with about as many hits in all, so rounds got more varied and not longer.
+Missions keep the rounds they were measured with, so the new ones don't show up there.
 
 Special balloons each break one habit. They arrive one at a time from round 12, with a hint the first time.
 

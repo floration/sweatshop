@@ -241,9 +241,32 @@ handfuls of three on Easy. With nothing sworn the six win 6 on Normal and 2 on H
 - **Open question:** Blood Price only matters to people who sell, and bots never do. Its 5% is a guess. The bots also spend
   everything at once, so Grave Tax is probably harder on people than it looks here.
 
+## Six more plain balloons
+
+They replace others in 33 of the 150 rounds, with about as many hits in all; a few late rounds got a little more. All 1,309
+bot games were played again. The tables above are from before this change. The five mixed builds with nothing from missions:
+
+| Wins out of 30, first six maps | Easy | Normal | Hard | Damned | Torment | Oblivion | Easy, on to round 150 |
+|---|---|---|---|---|---|---|---|
+| before | 30 | 21 | 7 | 6 | 1 | 1 | 15 |
+| after | 30 | 20 | 7 | 6 | 1 | 1 | 15 |
+
+| Attack | What changed |
+|---|---|
+| Towers set to Strong go by a balloon's number, and the new ones have high numbers: a Mold Teal would have come before Grave Clay | each has a rank of its own among the old ones |
+| Fire on Grave Wax would have carried its triple damage into the violets inside | only the wax melts faster |
+| The mold of the shrouded could hardly be seen on five of the six | it grows over the stitches, the window and the lid now |
+| The bruise looked like an eye, the wax like a skeleton's hand, and the violet was nearly red | redrawn |
+| Do the missions still work as measured? | they keep their old rounds, and every mission plan ends exactly as before |
+
+- **Nana Midnight lost her lead:** 6 of 15 Hard wins instead of 9. The Headsman still has 9, the others 4 to 7.
+- **Hellmouth on Normal** is now lost by all five; two used to win it.
+- **Vows** cost the bots about what they did before: three random ones on Easy win 53 of 60.
+- The six were checked one hit at a time: each takes exactly as many hits as the handbook says.
+
 ## Still open
 
-- **The Blind Mine** is the hardest map: no bot wins it on Normal. **Lava Crater** (now Hellmouth) is next: one does, none on Hard.
+- **The Blind Mine** is the hardest map: no bot wins it on Normal. Since the new plain balloons none wins **Hellmouth** (once Lava Crater) either.
 - **Gunboats are strong** where there is water: with planes they have six of the seven Hard wins and every win above that, and see the
   Ferryman above. A build that survives Hard there goes on to win Damned untouched, so rounds 61 to 90 may be too kind to it.
 - **Late money snowballs.** The one bot that wins Oblivion lives off a Black Market and its legend, and earns about

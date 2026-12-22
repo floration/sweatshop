@@ -1,7 +1,7 @@
 GRIM TROOP
 ==========
 Something breathed into the balloons, and they are drifting toward the camp. The troop has darts.
-A balloon-popping tower defense with 17 towers, 6 heroes, 12 maps, 8 missions, 20 vows, 18 balloons,
+A balloon-popping tower defense with 17 towers, 6 heroes, 12 maps, 8 missions, 20 vows, 24 balloons,
 8 beasts and 7 bosses.
 
 Run grimtroop_prebuilt.exe (64-bit Windows, a graphics driver with Vulkan 1.3). Nothing to install.
@@ -89,8 +89,8 @@ BUILDING
   shaders\prim  lights every shape      shaders\post  dither, scanlines and the 128-color palette
   src\test.h    the self-test
 
-  Self-test: put a line like shots0+sound0+balance into obj\autotest.txt and build. Parts: shots0-8 draw every screen
-  without a window (4 also checks the mission rules and saves, 7 the heroes, 8 the vows), vows plays 312 games with them, sound0-6 measure the sounds and tunes, balance lets bots
+  Self-test: put a line like shots0+sound0+balance into obj\autotest.txt and build. Parts: shots0-9 draw every screen
+  without a window (4 also checks the mission rules and saves, 7 the heroes, 8 the vows, 9 the plain balloons), vows plays 312 games with them, sound0-6 measure the sounds and tunes, balance lets bots
   play 997 games and three careers from zero bones, and tries 200 made-up plans on every mission. Results go to
   test_results\.
 
