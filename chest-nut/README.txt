@@ -37,10 +37,9 @@ ART, FONT AND COLORS
   blood until the next level.
   The font is Optimus Princeps SemiBold (DEFAULT_FONT at the top of src\dev.js).
   F1 or the Dev button changes size, spacing and capitals while the game runs.
-  Its Post tab has post processing for the interface art (stone, frames, chests,
-  floor), never for items or text: color, bloom, color split, vignette,
-  scanlines, dither, grain and so on, with presets (src\fx.js). All off by
-  default.
+  Its Post tab has post processing for the whole game, items and text included:
+  color, bloom, color split, vignette, scanlines, dither, grain and so on, with
+  presets (src\fx.js). All off by default, and never on the dev panel itself.
   Drop a .ttf, .otf or .zip on the page to try another font until you reload, or
   run "build.bat fonts" to put every font from uploads\ in that list.
   Every color comes from tools\palette.txt. The build stops if a source file uses

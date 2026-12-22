@@ -1,5 +1,5 @@
-// Post processing, the Post tab of the dev panel. Layers over the interface art but under text and
-// items (see the z-index note in style.css); none of them exist for the mouse. A layer whose sliders are all at rest is not drawn at all.
+// Post processing, the Post tab of the dev panel. Layers over the whole game, text and items too,
+// but under the panel itself; none of them exist for the mouse. A layer whose sliders are all at rest is not drawn at all.
 const FX_KEY = 'chestnut.fx';
 // key, name, at rest, min, max, step, unit
 const FX_LIST = [
@@ -97,8 +97,6 @@ function applyFx() {
     const f = fxSvg.querySelector('filter'), id = 'fxf' + (fxLens.n = (fxLens.n || 0) + 1);     // a new name each time, or the browser keeps the old look
     f.innerHTML = lens; f.id = id; L.lens.style.backdropFilter = `url(#${id})`;
   }
-  // what popups use on their own board
-  document.documentElement.style.setProperty('--fxall', FX.on && [...c, lens && L.lens.style.backdropFilter].filter(Boolean).join(' ') || 'none');
   show('tint', FX.tint); L.tint.style.opacity = FX.tint; L.tint.style.background = PALETTE[FX.tintc];
   show('mask', FX.mask); L.mask.style.opacity = FX.mask;
   show('scan', FX.scan); L.scan.style.opacity = FX.scan; L.scan.style.setProperty('--h', FX.scansize + 'px');

@@ -87,15 +87,16 @@ ready.then(async ok => {
     for (const f of fontList) log.push(`     ${f.bad ? 'BROKEN ' : ''}${f.id} = ${f.name}, capitals ${f.cap.toFixed(2)}${f.missing ? ', missing ' + f.missing : ''}`);
     { const start = DEV.font, one = fontList[fontList.length - 1]; await choose(one); check('picking a font sticks', gameFace.pick === one && JSON.parse(localStorage.getItem(DEV_KEY)).font === one.id); await choose(fontList.find(f => f.id === start) || fontList[0]); }
     {
-      // post effects sit at z-index -1: text and items have to be above that, art below, whatever they are inside of
+      // post effects lie over everything but the dev panel: text, items and art all have to be below them, whatever they are inside of
+      const lay = +getComputedStyle(fxLayer.lens).zIndex; check('the dev panel stays above post effects', lay > 0 && +getComputedStyle($('dev')).zIndex > lay);
       const zOf = (e, pseudo) => { let z = 0; const s = getComputedStyle(e, pseudo); if (s.position !== 'static' && s.zIndex !== 'auto') z = +s.zIndex; for (let p = pseudo ? e : e.parentElement; p && p !== document.body; p = p.parentElement) { const q = getComputedStyle(p); if ((q.position !== 'static' && q.zIndex !== 'auto') || q.transform !== 'none' || q.opacity !== '1' || q.filter !== 'none' || q.isolation === 'isolate') z = q.zIndex === 'auto' ? 0 : +q.zIndex; } return z; };
       const saved = [S.gear, S.bag]; S.gear = {}; S.bag = []; for (const s in SLOTS) S.gear[s] = makeGear(1, 1, BASES.find(b => b.kind === SLOTS[s][1]).id); stow(S.bag, { t: 'm', id: 'fork', n: 3 }); showBag();
       const low = new Set(), walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
-      while (walk.nextNode()) { const e = walk.currentNode.parentElement; if (walk.currentNode.data.trim() && !e.closest('script, style, #dev') && zOf(e) < 0) low.add(e.id || e.className || e.tagName); }
-      for (const e of document.querySelectorAll('#bag img, .slot img, .piece img, #coinPic, #field, #tower, #worn, #held')) if (zOf(e) < 0) low.add(e.id || 'item');
-      check('post effects stay under all text and items' + (low.size ? ': ' + [...low] : ''), !low.size && document.querySelectorAll('.slot img').length === Object.keys(SLOTS).length);
-      const high = [['#ground'], ['#sky'], ['#body'], ['#skull'], ['#crest'], ['#altar'], ['#logo'], ['#next i'], ['aside', '::after'], ['#left', '::before'], ['header', '::after'], ['#bag', '::before'], ['#bag', '::after'], ['.slot', '::before'], ['.slot', '::after']].filter(([q, p]) => zOf(document.querySelector(q), p) >= -1).map(p => p.join(''));
-      for (const b of document.querySelectorAll('header button, main button')) if (zOf(b, '::before') >= -1) high.push('button ' + (b.id || b.textContent));
+      while (walk.nextNode()) { const e = walk.currentNode.parentElement; if (walk.currentNode.data.trim() && !e.closest('script, style, #dev') && zOf(e) > lay) low.add(e.id || e.className || e.tagName); }
+      for (const e of document.querySelectorAll('#bag img, .slot img, .piece img, #coinPic, #field, #tower, #worn, #held, #tip, #away, #toasts')) if (zOf(e) >= lay) low.add(e.id || 'item');
+      check('post effects reach all text and items' + (low.size ? ': ' + [...low] : ''), !low.size && document.querySelectorAll('.slot img').length === Object.keys(SLOTS).length);
+      const high = [['#ground'], ['#sky'], ['#body'], ['#skull'], ['#crest'], ['#altar'], ['#logo'], ['#next i'], ['aside', '::after'], ['#left', '::before'], ['header', '::after'], ['#bag', '::before'], ['#bag', '::after'], ['.slot', '::before'], ['.slot', '::after']].filter(([q, p]) => zOf(document.querySelector(q), p) >= lay).map(p => p.join(''));
+      for (const b of document.querySelectorAll('header button, main button')) if (zOf(b, '::before') >= lay) high.push('button ' + (b.id || b.textContent));
       check('post effects reach all the interface art' + (high.length ? ': ' + high : ''), !high.length);
       [S.gear, S.bag] = saved; showBag();
     }

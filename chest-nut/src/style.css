@@ -17,10 +17,9 @@ body[data-caps="2"] { font-variant-caps: small-caps; }
 canvas, img { image-rendering: pixelated; }
 #field { image-rendering: auto; }
 
-/* Post processing (fx.js) sits at z-index -1 and works on whatever is below it. So everything carved,
-   framed or painted goes to -2 and lower, mostly as ::before and ::after, and text and items stay at 0
-   where it can't touch them. Nothing on the way up may start a stacking context (z-index, transform,
-   opacity, filter ...), or its art comes up along with the text. */
+/* Everything carved, framed or painted lies at -2 and lower, mostly as ::before and ::after, text and
+   items at 0. Post processing (.fx, at the end) lies over all of it; at z-index -1 it would do the art
+   only. For that to keep working nothing on the way up may start a stacking context. */
 #ground, header::after, #bag::after { z-index: -3; }
 aside::after { z-index: -4; }
 button::before, .slot::before, .slot::after, #left::before, #bag::before, #perch, #crest, #altar, #logo, #next i, #body, #sky, #skull, .attr img, #bragList img, #rank i { z-index: -2; }
@@ -69,10 +68,10 @@ aside::after { content: ''; position: absolute; inset: -22px; pointer-events: no
 #floor { position: absolute; left: 6px; right: calc(var(--shaft, 76px) + 4px); bottom: 10px; display: flex; flex-wrap: wrap; gap: 4px; justify-content: center; }
 .pane button { -webkit-text-stroke: 0; }
 #floor button { padding-left: 1px; padding-right: 1px; font-size: calc(21px * var(--k)); }
-/* These lie on top of labels and items, so they can't go under the effects. Their board gets the color and lens part itself. */
+/* boards that lie on top of labels and items */
 #away, #toasts div, #tip > div { border: 8px solid transparent; }
 #toasts div, #tip > div { position: relative; isolation: isolate; }
-#away::before, #toasts div::before, #tip > div::before { content: ''; position: absolute; inset: -8px; z-index: -1; filter: var(--fxall, none); background: var(--t_plateoff) padding-box; border: 8px solid var(--line); border-image: var(--rope) 8 repeat; }
+#away::before, #toasts div::before, #tip > div::before { content: ''; position: absolute; inset: -8px; z-index: -1; background: var(--t_plateoff) padding-box; border: 8px solid var(--line); border-image: var(--rope) 8 repeat; }
 #away {
   position: absolute; left: calc(50% - var(--shaft, 76px) / 2); top: 108px; transform: translate(-50%, -16px); opacity: 0; pointer-events: none;
   padding: 4px 14px 6px; text-align: center; transition: opacity .25s, transform .25s; width: max-content; max-width: 76%;
@@ -219,7 +218,7 @@ nav button.new::after { content: '!'; color: #c27638; margin-left: 4px; }
 #dev output { min-height: 18px; }
 
 /* post processing, see fx.js */
-.fx { position: fixed; inset: 0; z-index: -1; pointer-events: none; }
+.fx { position: fixed; inset: 0; z-index: 10; pointer-events: none; }
 #fx-dither, #fx-grain { image-rendering: pixelated; }
 #fx-mask { mix-blend-mode: multiply; background: repeating-linear-gradient(90deg, #c23457 0 1px, #4e8f55 1px 2px, #3d5ba1 2px 3px); }
 #fx-scan { background: repeating-linear-gradient(0deg, #000000 0 calc(var(--h) / 2), transparent calc(var(--h) / 2) var(--h)); }

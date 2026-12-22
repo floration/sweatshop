@@ -25,10 +25,9 @@ body[data-caps="2"] { font-variant-caps: small-caps; }
 canvas, img { image-rendering: pixelated; }
 #field { image-rendering: auto; }
 
-/* Post processing (fx.js) sits at z-index -1 and works on whatever is below it. So everything carved,
-   framed or painted goes to -2 and lower, mostly as ::before and ::after, and text and items stay at 0
-   where it can't touch them. Nothing on the way up may start a stacking context (z-index, transform,
-   opacity, filter ...), or its art comes up along with the text. */
+/* Everything carved, framed or painted lies at -2 and lower, mostly as ::before and ::after, text and
+   items at 0. Post processing (.fx, at the end) lies over all of it; at z-index -1 it would do the art
+   only. For that to keep working nothing on the way up may start a stacking context. */
 #ground, header::after, #bag::after { z-index: -3; }
 aside::after { z-index: -4; }
 button::before, .slot::before, .slot::after, #left::before, #bag::before, #perch, #crest, #altar, #logo, #next i, #body, #sky, #skull, .attr img, #bragList img, #rank i { z-index: -2; }
@@ -77,10 +76,10 @@ aside::after { content: ''; position: absolute; inset: -22px; pointer-events: no
 #floor { position: absolute; left: 6px; right: calc(var(--shaft, 76px) + 4px); bottom: 10px; display: flex; flex-wrap: wrap; gap: 4px; justify-content: center; }
 .pane button { -webkit-text-stroke: 0; }
 #floor button { padding-left: 1px; padding-right: 1px; font-size: calc(21px * var(--k)); }
-/* These lie on top of labels and items, so they can't go under the effects. Their board gets the color and lens part itself. */
+/* boards that lie on top of labels and items */
 #away, #toasts div, #tip > div { border: 8px solid transparent; }
 #toasts div, #tip > div { position: relative; isolation: isolate; }
-#away::before, #toasts div::before, #tip > div::before { content: ''; position: absolute; inset: -8px; z-index: -1; filter: var(--fxall, none); background: var(--t_plateoff) padding-box; border: 8px solid var(--line); border-image: var(--rope) 8 repeat; }
+#away::before, #toasts div::before, #tip > div::before { content: ''; position: absolute; inset: -8px; z-index: -1; background: var(--t_plateoff) padding-box; border: 8px solid var(--line); border-image: var(--rope) 8 repeat; }
 #away {
   position: absolute; left: calc(50% - var(--shaft, 76px) / 2); top: 108px; transform: translate(-50%, -16px); opacity: 0; pointer-events: none;
   padding: 4px 14px 6px; text-align: center; transition: opacity .25s, transform .25s; width: max-content; max-width: 76%;
@@ -227,7 +226,7 @@ nav button.new::after { content: '!'; color: #c27638; margin-left: 4px; }
 #dev output { min-height: 18px; }
 
 /* post processing, see fx.js */
-.fx { position: fixed; inset: 0; z-index: -1; pointer-events: none; }
+.fx { position: fixed; inset: 0; z-index: 10; pointer-events: none; }
 #fx-dither, #fx-grain { image-rendering: pixelated; }
 #fx-mask { mix-blend-mode: multiply; background: repeating-linear-gradient(90deg, #c23457 0 1px, #4e8f55 1px 2px, #3d5ba1 2px 3px); }
 #fx-scan { background: repeating-linear-gradient(0deg, #000000 0 calc(var(--h) / 2), transparent calc(var(--h) / 2) var(--h)); }
@@ -708,8 +707,8 @@ function border(g, src, x, y, w, h, s) {
 // chests: oak, ash, green, blue, and the golden one. Bits are what flies off when they pop.
 const CHEST_BITS = [['#986131', '#6f4b2b', '#878ba3'], ['#765d5f', '#4b3b40', '#5b6073'], ['#576e44', '#445d3e', '#7e652a'], ['#4f8098', '#2a576a', '#ced4da'], ['#d3b56a', '#dcd483', '#bc4042']];
 
-// Post processing, the Post tab of the dev panel. Layers over the interface art but under text and
-// items (see the z-index note in style.css); none of them exist for the mouse. A layer whose sliders are all at rest is not drawn at all.
+// Post processing, the Post tab of the dev panel. Layers over the whole game, text and items too,
+// but under the panel itself; none of them exist for the mouse. A layer whose sliders are all at rest is not drawn at all.
 const FX_KEY = 'chestnut.fx';
 // key, name, at rest, min, max, step, unit
 const FX_LIST = [
@@ -807,8 +806,6 @@ function applyFx() {
     const f = fxSvg.querySelector('filter'), id = 'fxf' + (fxLens.n = (fxLens.n || 0) + 1);     // a new name each time, or the browser keeps the old look
     f.innerHTML = lens; f.id = id; L.lens.style.backdropFilter = `url(#${id})`;
   }
-  // what popups use on their own board
-  document.documentElement.style.setProperty('--fxall', FX.on && [...c, lens && L.lens.style.backdropFilter].filter(Boolean).join(' ') || 'none');
   show('tint', FX.tint); L.tint.style.opacity = FX.tint; L.tint.style.background = PALETTE[FX.tintc];
   show('mask', FX.mask); L.mask.style.opacity = FX.mask;
   show('scan', FX.scan); L.scan.style.opacity = FX.scan; L.scan.style.setProperty('--h', FX.scansize + 'px');
@@ -1517,7 +1514,7 @@ function checkBrags() {
 }
 
 // ---------------------------------------------------------------- the ground and the chest tower
-// Two canvases: the scenery, which post processing works on, and over it the items and labels, which it leaves alone.
+// Two canvases: the scenery, and over it the items and labels.
 const cv = $('field'), cx = cv.getContext('2d'), uv = $('ground'), ux = uv.getContext('2d');
 let W = 0, H = 0, dpr = 0, FW = 0, back = null, box = 'chest', CW = 60, CH = 45, flash = 0;
 let SPINE = 30, FOOT = 30;                             // width of the backbone on either side of the chests, height of the tailbones under them

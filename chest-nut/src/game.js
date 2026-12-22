@@ -389,7 +389,7 @@ function checkBrags() {
 }
 
 // ---------------------------------------------------------------- the ground and the chest tower
-// Two canvases: the scenery, which post processing works on, and over it the items and labels, which it leaves alone.
+// Two canvases: the scenery, and over it the items and labels.
 const cv = $('field'), cx = cv.getContext('2d'), uv = $('ground'), ux = uv.getContext('2d');
 let W = 0, H = 0, dpr = 0, FW = 0, back = null, box = 'chest', CW = 60, CH = 45, flash = 0;
 let SPINE = 30, FOOT = 30;                             // width of the backbone on either side of the chests, height of the tailbones under them
