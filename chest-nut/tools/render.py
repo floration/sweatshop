@@ -91,7 +91,7 @@ SPEC = {
     'beam': ('#857a74', '#5a504e', 0, .75, 1.6, .15, 0), 'dirt': ('#54402f', '#261a12', 0, 1, 4, .45, 0), 'rock': ('#8c8480', '#46403e', 0, .9, 3, .9, 0), 'crate': ('#94683c', '#50341c', 0, .75, 2.5, .5, 0),
     'blackiron': ('#55555c', '#1c1a1c', .75, .45, 4, .4, 0),
     'relic': ('#f4c060', '#80501c', .85, .36, 4, .3, 0),      # the worn gold of the chest tower
-    'silver': ('#e4e6ea', '#8c9098', .3, .4, 5, .3, 0),       # for flat pieces: real metal only mirrors the dark there
+    'gilt': ('#dca548', '#80501c', .5, .4, 5, .3, 0),         # the same for flat pieces: real metal only mirrors the dark there
 }
 def M(name):
     if name in bpy.data.materials: return bpy.data.materials[name]
@@ -650,9 +650,9 @@ def u_pelvis():       # a jewel in a setting with a fan of blades, like u_crest;
             for pts in (((.4, .45), (.78, .62), (.72, 1.0)), ((.5, -.05), (.95, .02), (1.08, -.28)), ((.42, -.5), (.82, -.62), (.86, -1.02))): path([(s * x, y, .05) for x, y in pts], .085, 'relic', .06)
     def moth():        # wings 2 wide
         for s in (-1, 1):
-            slab([(s * x, y) for x, y in ((.08, .3), (.45, .62), (.98, .7), (.9, .34), (.62, .02), (.1, .0))], 'silver', .1, .12, .03); slab([(s * x, y) for x, y in ((.08, .08), (.6, .04), (.72, -.24), (.5, -.52), (.24, -.42), (.08, -.15))], 'silver', .1, .02, .03)
-            ball(s * .6, .4, .11, 'black', .17, (1, 1, .3)); ball(s * .46, -.2, .09, 'black', .07, (1, 1, .3)); path([(s * .05, .5, .2), (s * .16, .72, .2), (s * .3, .84, .2)], .035, 'silver', .02)
-        ball(0, -.2, .3, 'iron', .15, (.45, 1.35, .6)); [box(0, y, .24, .05, 'black', .1, .3, 0) for y in (-.12, -.28, -.44)]; ball(0, .28, .2, 'blackiron', .2, (.95, 1.1, .7)); skull('silver', 0, .3, .16, .34)
+            slab([(s * x, y) for x, y in ((.08, .3), (.45, .62), (.98, .7), (.9, .34), (.62, .02), (.1, .0))], 'gilt', .1, .12, .03); slab([(s * x, y) for x, y in ((.08, .08), (.6, .04), (.72, -.24), (.5, -.52), (.24, -.42), (.08, -.15))], 'gilt', .1, .02, .03)
+            ball(s * .6, .4, .11, 'black', .17, (1, 1, .3)); ball(s * .46, -.2, .09, 'black', .07, (1, 1, .3)); path([(s * .05, .5, .2), (s * .16, .72, .2), (s * .3, .84, .2)], .035, 'gilt', .02)
+        ball(0, -.2, .3, 'relic', .15, (.45, 1.35, .6)); [box(0, y, .24, .05, 'black', .1, .3, 0) for y in (-.12, -.28, -.44)]; ball(0, .28, .2, 'blackiron', .2, (.95, 1.1, .7)); skull('gilt', 0, .3, .16, .34)
     def bug(f, x, y, size, turn=0): sub(At(x, y, .66) @ Rot(turn, 'Z') @ Matrix.Scale(size, 4), f)
     bug(moth, 0, .34, .52)
     def curl(s, x, y, R, a, turns=1.35, way=1, r=.055): path([(s * (x + R * (1 - .8 * t) * math.cos(a + way * t * turns * 6.283)), y + R * (1 - .8 * t) * math.sin(a + way * t * turns * 6.283), .6) for t in np.linspace(0, 1, 22)], r, 'relic', r * .7)
