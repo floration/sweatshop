@@ -5,7 +5,7 @@
 #include <mmsystem.h>
 
 enum Snd { S_BEAT, S_SQUELCH, S_BREAK, S_PLACE, S_POP, S_CHEW, S_BIRTH, S_CRAFT, S_STEP, S_SPLASH, S_UI, S_GURGLE, S_DENY, S_WIN,
-    S_BUZZ, S_BITE, S_HURT, S_EAT, S_CHITTER, S_ROAR, S_SIZZLE, S_RUMBLE, S_DRIP, S_HIT, S_DIE, S_LEVEL, S_OBJ, S_SWING, S_VOMIT, S_MOAN, S_SLURP, S_BURP, S_CRACK, S_SWALLOW, S_SHRIEK, S_STOMP, S_SQUEEZE, S_COUNT };
+    S_BUZZ, S_BITE, S_HURT, S_EAT, S_CHITTER, S_ROAR, S_SIZZLE, S_RUMBLE, S_DRIP, S_HIT, S_DIE, S_LEVEL, S_OBJ, S_SWING, S_VOMIT, S_MOAN, S_SLURP, S_BURP, S_CRACK, S_SWALLOW, S_SHRIEK, S_STOMP, S_SQUEEZE, S_CHOIR, S_WHISPER, S_TEAR, S_COUNT };
 
 struct Audio {
     static const int RATE = 44100, N = 441, BUFS = 5;
@@ -64,6 +64,13 @@ struct Audio {
         a = b = 0; make(S_STOMP, 1.8f, [&](float t) { float x = n(); a += (x - a) * 0.012f; b += (x - b) * 0.12f; return sinf(2 * PI * (44 - 12 * t) * t) * expf(-t * 4) * 1.2f + a * 7 * expf(-t * 2.5f) + b * 0.7f * expf(-t * 7); });
         a = b = 0; make(S_SQUEEZE, 1.2f, [&](float t) {   // skin creaking, then the pop and what comes after it
             float x = n(); a += (x - a) * 0.3f; b += (x - b) * 0.08f; float cr = t < 0.6f ? (x - a) * (sinf(2 * PI * (30 + 60 * t) * t) > 0.7f ? 0.5f : 0.05f) * (t / 0.6f) : 0, u = t - 0.6f; return cr + (u > 0 ? sinf(2 * PI * (420 + 1500 * u) * u) * expf(-u * 45) + b * 3 * expf(-u * 6) * (0.6f + 0.4f * sinf(u * 90)) : 0); });
+        { static const float f0[5] = { 146, 155, 219, 233, 311 }; float ph[5] = { 0 }, wt[5][8]; for (int v = 0; v < 5; v++) for (int h = 0; h < 8; h++) { float f = f0[v] * (h + 1), p = (f - 640) / 230, q = (f - 1120) / 260; wt[v][h] = expf(-p * p) + 0.6f * expf(-q * q) + 0.12f / (h + 1); }
+          make(S_CHOIR, 3.4f, [&](float t) {   // many mouths holding a chord that does not fit together
+            float s = 0; for (int v = 0; v < 5; v++) { ph[v] += f0[v] * (1 + 0.012f * sinf(t * (4.6f + v * 0.7f) + v) - 0.03f * t * (v & 1)) / RATE; for (int h = 0; h < 8; h++) s += sinf(2 * PI * ph[v] * (h + 1)) * wt[v][h] * (0.7f + 0.3f * sinf(t * 2 + v * 2)); } return (s + n() * 0.25f) * sinf(PI * t / 3.4f); }); }
+        a = b = 0; make(S_WHISPER, 1.5f, [&](float t) {   // it knows your name
+            float x = n(), sy = powf(fabsf(sinf(t * 11 + sinf(t * 4.3f) * 2)), 1.5f); a += (x - a) * (0.35f + 0.25f * sinf(t * 17)); b += (a - b) * 0.10f; return (a - b) * sy * sinf(PI * t / 1.5f); });
+        a = b = 0; make(S_TEAR, 0.7f, [&](float t) {   // wet membrane giving way
+            float x = n(); a += (x - a) * 0.45f; b += (x - b) * 0.06f; float rip = fmodf(t * (30 + 70 * t), 1.0f) < 0.3f ? 1.0f : 0.12f; return ((x - a) * rip * 0.8f + b * 2.2f) * sinf(PI * tmin(1.0f, t / 0.7f)); });
         make(S_WIN, 4.0f, [&](float t) { float s = 0; float f[4] = { 110, 164.8f, 220, 277.2f }; for (int i = 0; i < 4; i++) s += sinf(2 * PI * f[i] * t + sinf(t * 3 + i)) * tmin(1.0f, t * 2) * expf(-t * 0.6f); return s; });
     }
     static DWORD WINAPI thread(LPVOID p) { ((Audio*)p)->run(); return 0; }

@@ -14,7 +14,7 @@ Blood wraps whatever it hits, kills burst into organs, flies swarm and sometimes
 a FEVER: its heart races, the sky burns, the ground seizes and things crawl out to eat you.
 
 Chew it apart, eat it to stay alive, fleshcraft weapons and organs, and grow creatures out of blocks to
-work and guard it for you. Follow THE FLESH WANTS (top right) - 20 goals ending with the Sovereign Brain.
+work and guard it for you. Follow THE FLESH WANTS (top right) - 24 goals ending with the Sovereign Brain.
 
 Run johnjohn_prebuilt.exe (Windows 10/11, a graphics driver with Vulkan 1.3).
 Start a fresh world with:  johnjohn_prebuilt.exe -new   (or CTRL+N in game)
@@ -41,6 +41,7 @@ SURVIVAL
 Health and Gut bars bottom left. Your gut empties over time (faster when sprinting); keep it above 60 and
 you heal, let it hit zero and you starve. Bile burns, long falls splatter you. When you die you are
 "digested" and grow back at spawn, or at your Womb if you have placed one. You keep what you carry.
+You are born inside a sac every time. Left mouse claws it open.
 Eating raw things makes you queasy. Too much and the view sways, turns green, and it all comes back up.
 
 GOBS
@@ -53,6 +54,25 @@ gut and maggots over lakes of blood, lit by eggs you can see the grubs moving in
 close. Each Gullet has a nest near its foot, and THE MOTHER sits in it: she bites, spits herself at you and
 keeps hatching young. Kill her for Hearts, Ichor, Teeth and a Womb. She stays dead. Climb the rope of sinew
 in the Gullet to get back out.
+
+FACES, ARMS, THE STRUNG
+Faces push out of the meat. They turn to you, open their eyes as you get close, and mutter. In the Skinlands
+there are fields of arms: they reach for you, hold your legs, slow you down and hurt. Chew them off. THE
+STRUNG hang from the ceilings of the Depths, opened down the front. Cut one down. Some of them aren't dead.
+
+THE CHOIR
+A pit in the Skinlands or Tumor Fields with rows of faces round it. Stand in the middle and they sing to you.
+Stay to the end and it gives you Ichor and a Heart, and changes you.
+
+THE CHANGE
+Raw meat (maggots and eyes most of all) changes your arm, and there is no going back:
+  fingers   more of them. You chew blocks faster.
+  an eye    in the back of your hand. It shows you what is hunting you, through walls.
+  a mouth   on your wrist. You hit harder and every hit feeds you, but you get hungry faster.
+
+THE ONE WEARING YOUR FACE
+A few minutes in, something starts following you. It only moves while you aren't looking at it. Hit it and
+it stops pretending for a few seconds.
 
 BOILS, GROWTHS, GREAT EYES
 Boils burst when chewed or stepped on (stepping on one throws you into the air) and hurt whatever is near.

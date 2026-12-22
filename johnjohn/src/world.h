@@ -7,10 +7,10 @@ enum Block : u8 {
     AIR, SKIN, FLESH, FAT, MUSCLE, BONE, BEDBONE, MARROW, TEETH, VEIN, GRISTLE, PUS, HAIR, BLOOD, EYE,
     BONEBRICK, BLADDER, HEART, STOMACH, BRAIN, GUTWALL, BILE, INTESTINE, TUMOR, CYST, NERVE, LIVER, WOMB,
     I_ICHOR, I_CLUB, I_SPEAR, I_JAW,
-    SINEW, GOB, MAGGOT, EGG, BOIL, I_COUNT  // new things go at the end so old saves keep their block numbers
+    SINEW, GOB, MAGGOT, EGG, BOIL, FACE, ARM, HUNG, I_COUNT  // new things go at the end so old saves keep their block numbers
 };
 // Shading-only types used by dynamic geometry.
-enum { T_OUTLINE = 40, T_CRACK, T_PUPIL, T_FLY, T_TICK, T_LEECH, T_RAIN, T_SPORE, T_SPLAT, T_PUSSPLAT, T_VOMIT, T_RAW, T_BIGEYE, T_HIDE };
+enum { T_OUTLINE = 40, T_CRACK, T_PUPIL, T_FLY, T_TICK, T_LEECH, T_RAIN, T_SPORE, T_SPLAT, T_PUSSPLAT, T_VOMIT, T_RAW, T_BIGEYE, T_HIDE, T_SAC };
 
 struct BlockInfo { const char* name; bool solid, opaque, natural, placeable; float hardness; u8 drop, dropN; u32 rgb; int glow; int food; };
 static const BlockInfo BI[I_COUNT] = {
@@ -51,12 +51,15 @@ static const BlockInfo BI[I_COUNT] = {
     { "Maggots",     true,  true,  true,  true,  0.35f, MAGGOT, 1, 0xe8dcb0, 0, 9 },
     { "Egg",         true,  false, true,  false, 0.35f, I_ICHOR, 1, 0xd08060, 20, 0 },
     { "Boil",        true,  false, true,  false, 0.20f, PUS, 3, 0xe0b080, 14, 0 },
+    { "Face",        true,  false, true,  false, 0.90f, SKIN, 2, 0xd09080, 0, 0 },
+    { "Arm",         false, false, true,  false, 0.45f, SINEW, 1, 0xb04040, 0, 0 },
+    { "One of the Strung", false, false, true, false, 0.80f, SINEW, 1, 0x902028, 0, 0 },
 };
 static inline bool isSolid(int b) { return b < I_COUNT && BI[b].solid; }
 static inline bool isOpaque(int b) { return b < I_COUNT && BI[b].opaque; }
 static inline bool isLiquid(int b) { return b == BLOOD || b == BILE; }
-static inline bool isBall(int b) { return b == EYE || b == GOB || b == PUS || b == EGG || b == BOIL; }   // drawn as spheres sunk into the meat
-static inline bool isWisp(int b) { return b == HAIR || b == SINEW; }   // drawn as crossed quads, no shadow
+static inline bool isBall(int b) { return b == EYE || b == GOB || b == PUS || b == EGG || b == BOIL || b == FACE; }   // drawn as spheres sunk into the meat
+static inline bool isWisp(int b) { return b == HAIR || b == SINEW || b == ARM || b == HUNG; }   // no shadow: crossed quads, or (arms and the Strung) drawn by the game because they move
 
 static const int CX = 16, CZ = 16, CH = 80, SEA = 25;
 static u32 g_seed = 1337;
@@ -71,7 +74,7 @@ struct GpuMesh { void* buf; void* mem; u32 count; };
 
 struct Chunk {
     int cx, cz; u8 b[CH * CZ * CX]; bool dirty, modified, meshed; GpuMesh mesh[2]; int version; uint32_t split;   // split: where the caverns (below y 22) start in mesh[0]
-
+    std::vector<u32> props;   // arms and Strung in here, y<<8 | z<<4 | x, listed when it is meshed
     u8& at(int x, int y, int z) { return b[(y * CZ + z) * CX + x]; }
 };
 
@@ -131,6 +134,16 @@ struct GreatEye { bool on; int x, y, z; };
 static GreatEye greatEyeFor(int rx, int rz) {
     GreatEye e = {}; u32 h = hash3(rx, 131, rz, g_seed); e.x = rx * 128 + 16 + (int)((h >> 8) % 96); e.z = rz * 128 + 16 + (int)((h >> 16) % 96); if ((h & 0xff) > 190) return e;
     int bm = biomeAt(e.x, e.z); e.y = (int)terrainHeight(e.x, e.z); e.on = (bm == B_SKIN || bm == B_TUMOR) && e.y > SEA + 3 && e.y < CH - 16; return e;
+}
+
+// The Choirs: a pit with rows of faces round it, all turned to the middle. y is the floor. (x, 2, z) turns into a Gob once it has sung for you.
+struct Choir { bool on; int x, y, z; };
+static Choir choirFor(int rx, int rz) {
+    Choir c = {}; u32 h = hash3(rx, 141, rz, g_seed); c.x = rx * 160 + 24 + (int)((h >> 8) % 112); c.z = rz * 160 + 24 + (int)((h >> 16) % 112); if ((h & 0xff) > 170) return c;
+    int bm = biomeAt(c.x, c.z), t = (int)terrainHeight(c.x, c.z); c.y = t - 4; if ((bm != B_SKIN && bm != B_TUMOR) || t < SEA + 7 || t > CH - 24) return c;
+    auto near_ = [&](int x, int z) { return abs(x - c.x) < 32 && abs(z - c.z) < 32; };
+    for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) { Gullet g = gulletFor(ifloor(c.x / 144.0f) + i, ifloor(c.z / 144.0f) + j); if (g.on && near_(g.x, g.z)) return c; GreatEye e = greatEyeFor(ifloor(c.x / 128.0f) + i, ifloor(c.z / 128.0f) + j); if (e.on && near_(e.x, e.z)) return c; }
+    c.on = true; return c;
 }
 
 // The Depths: caverns under everything, from y 3 to about 20. False where the meat is solid.
@@ -197,7 +210,10 @@ static void generateChunk(Chunk* c) {
             if (r < eggs) c->at(x, fl, z) = EGG; else if (nest < 0.5f) {
                 if (r > 0.990f) c->at(x, fl, z) = BOIL; else if (r > 0.984f) c->at(x, fl - 1, z) = GOB; else if (r > 0.976f) { for (int i = 0; i < 2 + (int)(hh % 4) && fl + i < ce; i++) c->at(x, fl + i, z) = NERVE; }
                 else if (r > 0.964f) { for (int i = 0; i < 1 + (int)(hh % 3) && fl + i < ce; i++) c->at(x, fl + i, z) = TEETH; } else if (r > 0.950f) c->at(x, fl - 1, z) = EYE; } }
-        if (r2 < 0.02f) c->at(x, ce, z) = EYE; else if (r2 < 0.05f) c->at(x, ce - 1, z) = PUS; else if (r2 < 0.10f) { for (int i = 1; i < 3 + (int)(hh % 9) && ce - i > fl + 1; i++) c->at(x, ce - i, z) = SINEW; } else if (r2 < 0.12f) { for (int i = 1; i < 2 + (int)(hh % 3) && ce - i > fl + 2; i++) c->at(x, ce - i, z) = TEETH; }
+        if (fl >= 5 && c->at(x, fl, z) == AIR && nest < 0.5f && noise2(wx * 0.06f, wz * 0.06f, g_seed + 313) > 0.35f && r < 0.18f) c->at(x, fl, z) = ARM;
+        if (fl >= 5 && r > 0.944f && r <= 0.950f) c->at(x, fl - 1, z) = FACE;
+        if (r2 > 0.9955f && ce - fl >= 6) { for (int i = 1; i <= 3; i++) c->at(x, ce - i, z) = HUNG; } else if (r2 > 0.986f) c->at(x, ce, z) = FACE;
+        else if (r2 < 0.02f) c->at(x, ce, z) = EYE; else if (r2 < 0.05f) c->at(x, ce - 1, z) = PUS; else if (r2 < 0.10f) { for (int i = 1; i < 3 + (int)(hh % 9) && ce - i > fl + 1; i++) c->at(x, ce - i, z) = SINEW; } else if (r2 < 0.12f) { for (int i = 1; i < 2 + (int)(hh % 3) && ce - i > fl + 2; i++) c->at(x, ce - i, z) = TEETH; }
     }
     // Surface decoration per biome.
     for (int z = 0; z < CZ; z++) for (int x = 0; x < CX; x++) {
@@ -216,6 +232,8 @@ static void generateChunk(Chunk* c) {
             else if (r < 0.0125f) c->at(x, h, z) = PUS;   // zits
             else if (r < 0.0140f) c->at(x, h - 1, z) = GOB;
             else if (r < 0.0156f) c->at(x, h, z) = BOIL;
+            else if (r < 0.0172f) c->at(x, h - 1, z) = FACE;
+            else if (noise2(wx * 0.045f, wz * 0.045f, g_seed + 82) > 0.50f) { if (r < 0.34f) c->at(x, h, z) = ARM; }   // a field of arms
             else { float pn = noise2(wx * 0.08f, wz * 0.08f, g_seed + 81); if (pn > 0.15f && r < 0.06f + pn * 0.5f) { int n = 1 + hh % 2; for (int i = 0; i < n; i++) c->at(x, h + i, z) = HAIR; } }
         } else if (bm == B_GUT) {
             float pn = noise2(wx * 0.1f, wz * 0.1f, g_seed + 83);
@@ -313,6 +331,13 @@ static void generateChunk(Chunk* c) {
         GreatEye e = greatEyeFor(qx + i, qz + j); if (!e.on) continue;
         for (int dz = -7; dz <= 7; dz++) for (int dx = -7; dx <= 7; dx++) { float d2 = (float)(dx * dx + dz * dz); if (d2 > 49) continue;
             for (int dy = -4; dy <= 9; dy++) { float d = sqrtf(d2 + dy * dy); if (d < 3.1f) put(e.x + dx, e.y + dy, e.z + dz, GRISTLE); else if (dy >= 1 && d2 < 36) put(e.x + dx, e.y + dy, e.z + dz, AIR); else if (dy <= 0 && d2 < 30) put(e.x + dx, e.y + dy, e.z + dz, dy == 0 && d2 < 24 ? AIR : FLESH); } } } }
+    // Choirs: a stepped bowl in a wall of flesh, with an aisle on the +x side
+    { int qx = ifloor(ox / 160.0f), qz = ifloor(oz / 160.0f); for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
+        Choir q = choirFor(qx + i, qz + j); if (!q.on || q.x + 16 < ox || q.x - 16 > ox + CX || q.z + 16 < oz || q.z - 16 > oz + CZ) continue;
+        for (int dz = -15; dz <= 15; dz++) for (int dx = -15; dx <= 15; dx++) { float d = sqrtf((float)(dx * dx + dz * dz)); if (d > 14.6f) continue; bool aisle = abs(dz) <= 1 && dx > 0, wall = d >= 12.5f && !aisle;
+            int lv = d < 4.2f ? q.y : wall ? q.y + 8 + (int)(noise2((q.x + dx) * 0.3f, (q.z + dz) * 0.3f, g_seed + 321) * 2.5f) : q.y + 1 + tmin(3, (int)((d - 4.2f) / 2.1f));
+            for (int y = q.y - 3; y < q.y + 18; y++) { u8 t = y >= lv ? AIR : wall ? (y % 3 ? MUSCLE : INTESTINE) : d < 1.6f ? INTESTINE : ((int)(d / 2.1f) & 1) ? FLESH : GUTWALL; if (wall && d < 13.5f && y > q.y + 4 && y < lv - 1 && hashf(q.x + dx, y, q.z + dz, g_seed + 322) < 0.30f) t = FACE; put(q.x + dx, y, q.z + dz, t); } }
+        for (int k = 0; k < 4; k++) { float rk = 5.3f + 2.1f * k; int n = (int)(2 * PI * rk / 2.4f); for (int a = 0; a < n; a++) { float an = (a + k * 0.5f) * 2 * PI / n; int dx = (int)lrintf(cosf(an) * rk), dz = (int)lrintf(sinf(an) * rk); if (abs(dz) <= 1 && dx > 0) continue; float d = sqrtf((float)(dx * dx + dz * dz)); if (d < 4.2f || d >= 12.5f) continue; put(q.x + dx, q.y + 1 + tmin(3, (int)((d - 4.2f) / 2.1f)), q.z + dz, FACE); } } } }
     // Sinew hangs off everything that overhangs.
     for (int z = 0; z < CZ; z++) for (int x = 0; x < CX; x++) for (int y = CH - 2; y > 2; y--) {
         if (c->at(x, y, z) != AIR) continue; int up = c->at(x, y + 1, z); if (!isSolid(up) || isBall(up)) continue;
@@ -402,7 +427,7 @@ struct Mesher {
     // Eyes and mouths: a sphere bulging out of its socket. The shader finds the centre again from the normal.
     void ball(std::vector<VV>& op, int b, int x, int y, int z, float ox, float oz) {
         bool seen = false; for (int f = 0; f < 6; f++) { int nb = g(x + FACE_N[f][0], y + FACE_N[f][1], z + FACE_N[f][2]); if (!isOpaque(nb) && !(b == PUS && nb == PUS)) seen = true; } if (!seen) return;
-        const int n = b == PUS ? 4 : 6; bool open = !isOpaque(g(x, y + 1, z)) && !isBall(g(x, y + 1, z)); float R = b == EYE ? 0.68f : b == PUS ? 0.74f : b == EGG ? 0.90f : b == BOIL ? 1.05f : 0.80f; vec3 c = V(ox + x + 0.5f, y + 0.5f + (open ? 0.18f : 0.0f), oz + z + 0.5f);
+        const int n = b == PUS ? 4 : b == FACE ? 10 : 6; bool open = !isOpaque(g(x, y + 1, z)) && !isBall(g(x, y + 1, z)); float R = b == EYE ? 0.68f : b == PUS ? 0.74f : b == EGG ? 0.90f : b == BOIL ? 1.05f : b == FACE ? 0.88f : 0.80f; vec3 c = V(ox + x + 0.5f, y + 0.5f + (open ? 0.18f : 0.0f), oz + z + 0.5f);
         int L = 4, G = 0; for (int f = 0; f < 6; f++) { int nx = x + FACE_N[f][0], ny = y + FACE_N[f][1], nz = z + FACE_N[f][2]; if (isOpaque(g(nx, ny, nz))) continue; L = tmax(L, lightAt(nx, ny, nz)); G = tmax(G, glowAt(nx, ny, nz)); }
         int seed = hash3((int)ox + x, y, (int)oz + z, 3) % 190; static const int ix[6][2] = { {0,0},{1,0},{1,1},{0,0},{1,1},{0,1} };
         for (int f = 0; f < 6; f++) for (int j = 0; j < n; j++) for (int i = 0; i < n; i++) for (int k = 0; k < 6; k++) {
@@ -413,7 +438,7 @@ struct Mesher {
     }
 
     void build(World& w, Chunk* c,std::vector<VV>& op, std::vector<VV>& lq) {
-        op.clear(); lq.clear();
+        op.clear(); lq.clear(); c->props.clear();
         for (int dz = -P; dz < CZ + P; dz++) for (int dx = -P; dx < CX + P; dx++) {
             int wx = c->cx * CX + dx, wz = c->cz * CZ + dz; Chunk* n = w.find(wx >> 4, wz >> 4);
             for (int y = 0; y < CH; y++) pad[y][dz + P][dx + P] = n ? n->at(wx & 15, y, wz & 15) : AIR;
@@ -434,6 +459,7 @@ struct Mesher {
         for (int y = CH - 1; y >= 0; y--) for (int z = 0; z < CZ; z++) for (int x = 0; x < CX; x++) {
             if (y == 21 && !x && !z) c->split = (uint32_t)op.size();
             int b = pad[y][z + P][x + P]; if (b == AIR) continue;
+            if (b == ARM || b == HUNG) { if (b == ARM || g(x, y + 1, z) != HUNG) c->props.push_back((u32)(y << 8 | z << 4 | x)); continue; }
             if (b == HAIR) {   // two crossed quads
                 int L = lightAt(x, y, z), G = glowAt(x, y, z); float bx = ox + x, bz = oz + z; u32 d0 = packD(HAIR, 3, L, 1, 0, G), d1 = packD(HAIR, 3, L, 1, 255, G), nn = packN(V(0, 1, 0));
                 float q[2][4][3] = { { {0.15f,0,0.15f},{0.85f,0,0.85f},{0.85f,1,0.85f},{0.15f,1,0.15f} }, { {0.85f,0,0.15f},{0.15f,0,0.85f},{0.15f,1,0.85f},{0.85f,1,0.15f} } };

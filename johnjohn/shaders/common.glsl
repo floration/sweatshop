@@ -24,6 +24,21 @@ float fever() { return pc.right.w; }
 float deep() { return floor(pc.up.w / 100.0) / 9.0; }   // up.w also carries 100 * (0..9) for how far into the Depths you are
 float lampLvl() { return floor(mod(pc.up.w, 100.0) / 10.0); }
 float rain() { return mod(pc.up.w, 10.0); }
+// Faces pushing out of the meat, always turned to you. The vertex shader shapes them, the fragment shader paints them.
+// facePose: xy across the face (x right, y up), z towards you; sd, up are those axes in the world.
+vec3 facePose(vec3 nn, vec3 c, float id, out vec3 sd, out vec3 up) {
+    vec3 g = normalize(pc.cam.xyz - c); up = normalize(vec3(0.02, 1.0, 0.01) - g * dot(g, vec3(0.02, 1.0, 0.01))); sd = cross(up, g);
+    float a = sin(pc.cam.w * 0.4 + id) * 0.22; vec3 s2 = sd * cos(a) + up * sin(a); up = up * cos(a) - sd * sin(a); sd = s2; return vec3(dot(nn, sd), dot(nn, up), dot(nn, g));
+}
+float faceOpen(float d, float id) { float k = id >= 200.0 ? 0.55 : smoothstep(14.0, 4.0, d); return k * (0.62 + 0.38 * sin(pc.cam.w * (1.1 + fract(id * 0.37) * 1.3) + id)); }
+float faceMouth(vec2 p, float op) { return length((p - vec2(0.0, -0.40 - op * 0.07)) / vec2(0.23 - 0.05 * op, 0.035 + 0.21 * op)); }   // under 1: inside the mouth
+float faceH(vec2 p, float op) {
+    float ax = abs(p.x), h = 0.10 * exp(-pow((p.y - 0.33) / 0.09, 2.0)) * smoothstep(0.62, 0.25, ax);
+    h -= 0.21 * exp(-pow((ax - 0.27) / 0.14, 2.0) - pow((p.y - 0.14) / 0.12, 2.0));
+    h += 0.25 * exp(-pow(p.x / (0.075 + 0.05 * smoothstep(0.1, -0.12, p.y)), 2.0)) * smoothstep(0.34, -0.10, p.y) * smoothstep(-0.24, -0.13, p.y);
+    h += 0.10 * exp(-pow((ax - 0.43) / 0.17, 2.0) - pow((p.y + 0.08) / 0.15, 2.0)) - 0.13 * smoothstep(0.5, 0.95, ax);
+    float m = faceMouth(p, op); return h - 0.30 * smoothstep(1.15, 0.5, m) + 0.06 * exp(-pow((m - 1.25) / 0.22, 2.0));
+}
 float tanX() { return 1.0 / length(vec3(pc.vp[0][0], pc.vp[1][0], pc.vp[2][0])); }
 float tanY() { return 1.0 / length(vec3(pc.vp[0][1], pc.vp[1][1], pc.vp[2][1])); }
 
