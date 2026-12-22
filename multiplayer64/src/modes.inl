@@ -769,7 +769,7 @@ void lotShove(int who, int owner, vec3 at, vec3 dir) {
 }
 void lotStep(float dt) { for (size_t i = 0; i < pops.size();) { pops[i].age += dt; if (pops[i].age > 1.3f) { pops[i] = pops.back(); pops.pop_back(); } else i++; } }
 void lotLocal(int i, const Cmd& c, float dt) {
-    Player& p = pl[i]; Cmd cc = c; cc.hook = cc.reel = cc.scope = cc.reload = cc.ski = false; cc.weapon = W_MP5; move(i, cc, dt); p.scoped = p.aiming = false;
+    Player& p = pl[i]; Cmd cc = c; cc.hook = cc.reel = cc.scope = cc.ski = false; cc.weapon = W_MP5; move(i, cc, dt); p.scoped = p.aiming = false;
     if (c.fire) ctfShoot(i);
 }
 void lotBot(int i, float dt) {

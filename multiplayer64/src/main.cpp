@@ -158,7 +158,7 @@ static const char* HOWTO[MODE_COUNT][2] = {
     { "mouse aim  a d carve  w tuck  s brake  hold space to wind up a jump", "left fire the rocket launcher (hold to keep firing). trees and rocks are lethal" },
     { "wasd move  space jump (again in the air)  left fire the grenade launcher", "grenades go off on whatever they touch. the blast throws you. don't fall" },
     { "wasd move  shift run  space jump (again in the air)  left swing the bat  e grapple", "knock them off the train. the ground is doing 80 km/h: hook it and it drags you off. crates are steps" },
-    { "wasd move  shift run  space jump  hold left to fire the smg", "pop balloons: white 1, red 5, teal 10, the gold one 50. a bullet goes through as many as it meets" },
+    { "wasd move  shift run  space jump  hold left to fire the smg  r reload", "pop balloons: white 1, red 5, teal 10, the gold one 50. a bullet goes through as many as it meets" },
     { "wasd walk round your moon  shift run  hold space: jetpack (wasd steers it)  left throw knives", "near a moon it pulls you down onto it; out in space, space boosts you forward. one knife kills" },
 };
 
@@ -421,7 +421,9 @@ static void hud(const Player& p, float scopeTan, bool spectating) {
                 u.textf(W - 14 * k, H - 36 * k, ASH, k, 2, "GRENADE LAUNCHER"); u.textf(cx, H - 22 * k, fade(ASH, .8f), k, 1, "%.0f u/s   %.0f fps", len(p.vel), g_fps);
                 float drop = p.pos.y - (G.towerTop - 9); if (drop < 7) u.textf(cx, cy + 24 * k, fmodf(g_menuT, .4f) < .2f ? LAMP : fade(LAMP, .4f), k, 1, "falling");
             } else if (md == MODE_LOT) {
-                u.textf(W - 14 * k, H - 24 * k, ASH, k, 2, "SMG"); u.textf(cx, H - 22 * k, fade(ASH, .8f), k, 1, "%.0f fps", g_fps);
+                { int mg = WPN[W_MP5].mag; float ax = W - 14 * k, yy = H - 22 * k; for (int i = 0; i < mg; i++) u.rect(ax - (i + 1) * 3 * k, yy - 3 * k, 2.0f * k, 7.0f * k, i < p.ammo[W_MP5] ? BONE : fade(ASH, .25f));   /* the magazine, a tick a round */
+                  u.textf(ax, yy - 14 * k, p.reloadT > 0 ? AMBER : ASH, k, 2, p.reloadT > 0 ? "reloading" : "SMG"); }
+                u.textf(cx, H - 22 * k, fade(ASH, .8f), k, 1, "%.0f fps", g_fps);
                 u.textf(14.0f * k, H - 34 * k, AMBER, 2 * k, 0, "%d", p.pts); u.textf(14.0f * k, H - 14 * k, fade(ASH, .8f), k, 0, "points");
                 { const ViewDesc& v = F.view[0]; for (size_t i = 0; i < G.pops.size(); i++) { const Game::Pop& q = G.pops[i]; vec3 r = vrel(q.p, v.cam); float z = dot(r, v.f); if (z < .2f) continue;   // +N where it popped, floating up and fading
                     float sx = dot(r, v.r) / (z * v.tx), sy = dot(r, v.u) / (z * v.ty); float a = clampf(1.3f - q.age, 0, 1), px = floorf(cx + sx * cx), py = floorf(cy - sy * cy - q.age * 26 * k);

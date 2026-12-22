@@ -55,7 +55,7 @@ POPLOT   A parking lot that repeats forever under a light grey fog: painted stal
          cloud right above where everyone starts: white 1 point, red 5, teal 10 (70:30:10), and the
          better ones sit higher (white low, red in the middle, teal up top), plus one shiny sparkly
          gold balloon worth 50 circling over the top of the cloud. Submachine guns,
-         fully automatic with endless ammo; a bullet goes through every balloon in its path. A bullet
+         fully automatic, 30 rounds a magazine (2.2 s to reload, endless magazines); a bullet goes through every balloon in its path. A bullet
          that hits a player doesn't hurt them, it nudges them back. Nobody dies: the round ends the
          moment the last balloon pops (or the time runs out), and most points takes the star.
          Everyone starts in a tight ring.
@@ -128,7 +128,7 @@ FREIGHT  wasd move, shift run, space jump (again in the air to double jump), lef
          e grapple as in murk (space reels in). It only bites the train (the ground going by
          won't take it), and the slipstream doesn't push you while you're on the line. Bots jump and
          double-jump up onto taller cars, grapple up the ones too tall to jump, and hook back on if knocked off.
-POPLOT   wasd move, shift run, space jump, hold left to fire the SMG.
+POPLOT   wasd move, shift run, space jump, hold left to fire the SMG, r reload.
 SPIRES   wasd move, space jump (again in the air to double jump), shift ski, left fire (hold to keep firing).
 MOONS    mouse look, wasd walk round your moon, shift run, hold space jetpack (wasd steers it),
          left throw a knife (hold to keep throwing).
