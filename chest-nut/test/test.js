@@ -133,7 +133,7 @@ ready.then(async ok => {
       const [g, m] = [S.gold, S.maxWait]; $('more').click(); showUI(performance.now());
       check(`+100 button adds 100 (${m} to ${S.maxWait}, ${$('num').textContent}, ${document.title}, saved ${JSON.parse(store.get(KEY)).wait})`, S.wait === 639 && document.title.startsWith('(639)') && $('num').textContent === '(639)' && S.maxWait === 639 && JSON.parse(store.get(KEY)).wait === 639);
       S.wait = 539; S.gold = g; S.maxWait = m;
-      const r = [...document.querySelectorAll('header > *')].filter(e => e.offsetWidth && e.id !== 'perch').map(e => e.getBoundingClientRect());
+      const r = [...document.querySelectorAll('header > *')].filter(e => e.offsetWidth).map(e => e.getBoundingClientRect());
       check('header fits', r.every((a, i) => a.right <= innerWidth && r.every((b, j) => j <= i || a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top)));
     }
     S.last += 1e7; tick(); check('clock going backwards is harmless', S.wait === 539);

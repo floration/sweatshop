@@ -22,7 +22,7 @@ canvas, img { image-rendering: pixelated; }
    only. For that to keep working nothing on the way up may start a stacking context. */
 #ground, header::after, #bag::after { z-index: -3; }
 aside::after { z-index: -4; }
-button::before, .slot::before, .slot::after, #left::before, #bag::before, #perch, #crest, #altar, #logo, #next i, #body, #sky, #skull, .attr img, #bragList img, #rank i { z-index: -2; }
+button::before, .slot::before, .slot::after, #left::before, #bag::before, #crest, #altar, #logo, #next i, #body, #sky, #skull, .attr img, #bragList img, #rank i { z-index: -2; }
 #altar, #logo, #next i, #body, #skull, .attr img, #bragList img, #rank i { position: relative; }
 
 /* carved stone in a bronze rim; the rim glows under the mouse */
@@ -49,7 +49,6 @@ h1 img { flex: none; }
 #next b { display: block; width: 44px; height: 64px; background: var(--vialfull); clip-path: inset(57px 0 0); }
 #next span { min-width: 168px; }
 #open { color: var(--dim); }
-#perch { display: none; }
 
 main { position: relative; flex: 1; min-height: 0; display: flex; }
 aside { position: relative; flex: none; display: flex; flex-direction: column; min-height: 0; border: 22px solid transparent; }
@@ -172,8 +171,7 @@ nav button.new::after { content: '!'; color: #c27638; margin-left: 4px; }
 #asleep { position: fixed; inset: 0; z-index: 10; background: #161314 var(--t_slab); display: flex; flex-direction: column; gap: 20px; align-items: center; justify-content: center; text-align: center; padding: 20px; }
 
 /* gargoyles sit wherever there is room */
-@media (min-width: 1420px) { #perch { display: block; position: absolute; left: calc(50% - 226px); top: 1px; width: 158px; height: 124px; background: var(--gargsmall); pointer-events: none; } }
-@media (min-width: 1700px) { #left { width: 440px; } #perch { left: calc(50% - 250px); } }
+@media (min-width: 1700px) { #left { width: 440px; } }
 @media (min-height: 890px) { #altar { background: var(--gargsmall) bottom center no-repeat; } }
 @media (min-width: 1700px) and (max-height: 989px) { #altar { background: none; } }
 @media (min-height: 1050px) { #altar { background-image: var(--gargoyle); } }
