@@ -25,7 +25,7 @@ function Add-FontFile($name, $from, [byte[]]$bytes) {
   [void]$fonts.Add('[' + (ConvertTo-Json $name) + ',' + (ConvertTo-Json $from) + ',"' + $b + '"]')
   Write-Host ("font {0,-34} {1,-24} {2,5} KB" -f $name, $from, [int]($b.Length / 1024))
 }
-foreach ($f in Get-ChildItem (Join-Path $root 'uploads') -File | Sort-Object Name) {
+foreach ($f in Get-ChildItem (Join-Path $root 'uploads') -File | Sort-Object @{ Expression = { $_.LastWriteTime.ToString('yyyyMMddHHmm') }; Descending = $true }, Name) {   # newest paste on top
   if ($f.Extension -match '^\.(ttf|otf)$') { Add-FontFile $f.Name $f.Name ([IO.File]::ReadAllBytes($f.FullName)) }
   if ($f.Extension -ne '.zip') { continue }
   $zip = [IO.Compression.ZipFile]::OpenRead($f.FullName)
@@ -74,7 +74,7 @@ $jobs = New-Object Collections.Queue
 $jobs.Enqueue(@('self', '1280,800', 3000, @('--dump-dom')))
 foreach ($s in @(@('start', '1280,800', 3000), @('few', '1440,900', 3000), @('many', '1440,900', 3000), @('huge', '1280,800', 3000), @('wide', '1920,1000', 3000),
     @('tip', '1440,900', 3000), @('air', '1440,900', 3000), @('peen', '1280,800', 3000), @('brags', '1280,800', 3000), @('card', '1280,800', 2000),
-    @('fonts', '1440,900', 3000), @('fits', '1366,768', 4000), @('sheet', '1600,1500', 3000), @('phone', '500,1700', 3000))) {
+    @('fonts', '1440,900', 3000), @('fits', '1366,768', 6000), @('sheet', '1700,2400', 4000), @('phone', '500,1700', 3000))) {
   $jobs.Enqueue(@($s[0], $s[1], $s[2], @("--screenshot=`"$(Join-Path $shots ($s[0] + '.png'))`"")))
 }
 while ($jobs.Count) {

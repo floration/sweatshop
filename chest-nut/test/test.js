@@ -23,7 +23,7 @@ devReady.then(async ok => {
   if (scene === 'brags') { S.popped = 1234; checkBrags(); click('brags'); }
   if (scene === 'card') { S.cm = 72000; S.lvl = 31; S.popped = 4210; S.maxWait = 539; dress();
     const c = drawCard(); c.style.cssText = 'position:fixed;left:0;top:0;z-index:9'; document.body.append(c); }
-  if (scene === 'fonts') { await choose(fontList.find(f => f.id === DEFAULT_FONT)); toggleDev(true); devList.scrollTop = 1e6; step(20); }
+  if (scene === 'fonts') { await choose(fontList.find(f => f.id === DEFAULT_FONT)); toggleDev(true); devList.scrollTop = 0; step(20); }
   if (scene === 'fits') {
     // every font, at every tab: does any text spill out of its box?
     const was = DEV.font;
@@ -43,12 +43,12 @@ devReady.then(async ok => {
       log.push(`${bad.size || over ? 'FAIL ' : 'ok   '}fits: ${f.name}${bad.size ? ' spills: ' + [...bad].join(' | ') : ''}${over ? ' label overlaps ' + over : ''}`);
     }
     DEV.font = was;
-    const pre = document.createElement('pre'); pre.style.cssText = 'position:fixed;inset:0;z-index:20;background:#111;color:#eee;font:14px/19px Consolas;text-transform:none;padding:10px';
+    const pre = document.createElement('pre'); pre.style.cssText = 'position:fixed;inset:0;z-index:20;background:#111;color:#eee;columns:3;font:13px/18px Consolas;white-space:pre-wrap;text-transform:none;padding:10px';
     pre.textContent = log.join('\n'); document.body.append(pre);
   }
   if (scene === 'sheet') {
     const d = document.createElement('div');
-    d.style.cssText = 'position:fixed;inset:0;z-index:9;background:#14100c;color:#ffeccb;padding:10px 20px;columns:2;letter-spacing:0';
+    d.style.cssText = 'position:fixed;inset:0;z-index:9;background:#14100c;color:#ffeccb;padding:10px 20px;columns:3;letter-spacing:0';
     for (const f of fontList) {
       const p = document.createElement('div'); p.style.cssText = 'break-inside:avoid;margin-bottom:12px';
       p.innerHTML = `<small style="font:12px system-ui;color:#999"></small><div style="font:${14.4 / f.cap}px/28px ${f.fam},monospace">Greedy Oven Mitts of Homework +12% (539)<br><span style="font-variant-caps:small-caps">Shard of Extra: Small Caps 0123456789</span><br><span style="font-size:${9 / f.cap}px;line-height:18px">Legendary traffic cone, 1% better drops each</span></div>`;
