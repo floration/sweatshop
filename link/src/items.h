@@ -239,19 +239,19 @@ static void invTick() {
     for (int i = 0; i < SLOT_N; i++) if (g_pad.sp[i]) equip(i);
     if (g_pad.ap && v.item[v.cur] >= 0) { int s = slotOf(v.item[v.cur]); for (int i = 0; i < SLOT_N && s < 0; i++) if (v.slot[i] < 0) s = i; if (s >= 0) equip(s); else sfx(SFX_BONK); }
 }
-static void cellBox(int x, int y, u32 paper, u32 ink) { fill(x + 1, y, 16, 18, ink); fill(x, y + 1, 18, 16, ink); fill(x + 1, y + 1, 16, 16, paper); }
+// a slot is a flat oval shadow, 14 x 6 in the middle of 18, with the item standing on it
+static void slotShade(int x, int y, u32 c) { static const int CUT[6] = { 5, 3, 2, 2, 3, 5 }; for (int j = 0; j < 6; j++) fill(x + CUT[j], y + j, 18 - CUT[j] * 2, 1, c); }
 static void icon(int id, int x, int y, int k = 1) { int s = spr(ITEMS[id].icon); if (s < 0) return; const Sprite& q = P.sprites[s]; drawSprite(s, 0, x + (8 - q.fw * 4 + q.ox) * k, y + (8 - q.fh * 4 + q.oy) * k, k); }
 static void drawSlots() {
     for (int i = 0; i < SLOT_N; i++) {
-        int x = SLOT_X + i * SLOT_W + 2, id = g_inv.slot[i]; u32 c = id >= 0 ? (u32)P.set.paper : 0x505050; if (g_inv.flash[i] > 0) { g_inv.flash[i]--; c = 0xFFD866; }
-        fill(x + 1, 0, 14, 16, c); fill(x, 1, 16, 14, c);
-        if (id >= 0) icon(id, x, 0); else fill(x + 1, 1, 14, 14, 0);
+        int x = SLOT_X + i * SLOT_W + 2, id = g_inv.slot[i]; u32 c = 0x666666; if (g_inv.flash[i] > 0) { g_inv.flash[i]--; c = 0xFFD866; }
+        slotShade(x - 1, 10, c); if (id >= 0) icon(id, x, -1);
     }
 }
 static void drawInv() {
     const Inventory& v = g_inv; u32 pa = (u32)P.set.paper, ink = (u32)P.set.ink; int up = tmax(0, 8 - G.t), x = 8, y = BAR + (PH - 93) / 2 + up * up * 2; paperBox(x, y, GW - 16, 93, pa, ink);
     int gx = x + 9, gy = y + 8;
-    for (int i = 0; i < INV_N; i++) { int cx = gx + i % INV_W * 19, cy = gy + i / INV_W * 19; int id = v.item[i]; cellBox(cx, cy, equipped(id) ? 0xFFD866 : pa, mix(ink, pa, 110)); if (id >= 0) icon(id, cx + 1, cy + 1); }   // yellow: it's on a slot
+    for (int i = 0; i < INV_N; i++) { int cx = gx + i % INV_W * 19, cy = gy + i / INV_W * 19; int id = v.item[i]; slotShade(cx, cy + 12, equipped(id) ? 0xFFD866 : mix(ink, pa, 180)); if (id >= 0) icon(id, cx + 1, cy); }   // yellow: it's on a slot
     { int cx = gx + v.cur % INV_W * 19 - 1, cy = gy + v.cur / INV_W * 19 - 1; u32 c = g_tick >> 3 & 1 ? 0xE02840 : 0xFF8090; box(cx - 1, cy - 1, 22, 22, c); box(cx, cy, 20, 20, c); }
     int tx = gx + 120, id = v.item[v.cur];
     if (id >= 0) { const ItemDef& d = ITEMS[id]; icon(id, tx, gy, 2); text8(tx + 38, gy + 6, d.active ? "PRESS" : "ALWAYS", ink); text8(tx + 38, gy + 16, d.active ? "TO USE" : "ON", ink); text8(tx, gy + 36, d.name, 0xC02038); std::vector<std::string> l = wrap(d.what, 13); for (size_t i = 0; i < l.size() && i < 4; i++) text8(tx, gy + 47 + (int)i * 10, l[i], ink); }
