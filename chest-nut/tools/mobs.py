@@ -104,6 +104,10 @@ def Zhand(p, aim, up, size, col, claw='#d8c898', spread=1, curl=.5, n=4, thumb=1
         u = i - (n - 1) / 2 if i < n else thumb * (n / 2 + .35); l = (1 - .1 * abs(u) if i < n else .75) * long; b = p + aim * (.2 if i < n else .04) * s + side * u * .085 * s
         a1 = aim + side * u * .22 * spread * (1 if i < n else 1.8); a1 /= np.linalg.norm(a1); m = b + a1 * .2 * l * s + up * .03 * s; e = m + (a1 - up * curl) * .17 * l * s; c = e + (a1 * .6 - up * (curl + .35)) * .2 * s
         Zt([b, m, e] if i < n else [p + aim * .1 * s, b, m, e], [.062 * s, .058 * s, .05 * s] if i < n else [.08 * s, .07 * s, .06 * s, .05 * s], col, .03, 3, **o); Zt([e - (c - e) * .15, e + (c - e) * .5 + up * .02 * s, c], [.045 * s, .035 * s, .006], claw, .012, 3, skin=0, wet=.4)
+def Zfist(col, dark, thumb=1, s=1, **o):               # a fat fist closed around a handle that runs along y through 0, fingers toward the viewer
+    Zb((0, 0, -.05 * s), (.19 * s, .27 * s, .15 * s), dark, .04, **o)
+    for i in range(4): y, w = (i - 1.5) * .128 * s, (1, 1.06, 1.03, .92)[i] * s; Zt([(-thumb * .17 * w, y, -.04 * s), (-thumb * .17 * w, y, .11 * s), (-thumb * .02, y, .19 * w), (thumb * .12 * w, y, .13 * s)], [.066 * w, .07 * w, .066 * w, .056 * w], col, .012, 4, **o)
+    Zt([(thumb * .15 * s, .02 * s, -.02 * s), (thumb * .2 * s, .16 * s, .1 * s), (thumb * .06 * s, .27 * s, .17 * s)], [.08 * s, .075 * s, .06 * s], col, .015, 4, **o)
 def Zfoot(p, aim, size, col, claw='#d8c898', n=3, **o):          # p = ankle
     p, aim = np.array(p, float), np.array(aim, float); aim[1] = 0; aim /= np.linalg.norm(aim); side = np.array([aim[2], 0, -aim[0]]); s = size; g = np.array((p[0], 0, p[2]))
     Zt([p, g + aim * .1 * s + (0, .1 * s, 0), g + aim * .3 * s + (0, .08 * s, 0)], [.13 * s, .14 * s, .12 * s], col, .06, **o)
@@ -236,11 +240,28 @@ def _():
         Zb((x, y, .62), (r, r * .8, .2), '#701016', .1, op='paint', wet=.6, skin=.3)
         for i in range(13): a, d = q.uniform(0, 6.28), r * q.uniform(.7, 2.3); Zb((x + math.cos(a) * d, y + math.sin(a) * d * .9, .6), (q.uniform(.02, .075), q.uniform(.02, .1), .25), '#701016', .04, (0, 0, q.uniform(0, 90)), op='paint', wet=.6, skin=.3)
     [Zt([(x, y, .68), (x + .02, y - .3, .67)], [.035, .02], Zblood, .05, op='paint', wet=.8) for x, y in ((-.12, .85), (.3, .6), (.05, 1.1))]
-    Zt([(-.66, 1.72, 0), (-1.08, 1.36, .15), (-.98, .95, .5)], [.29, .23, .17], s0, .09); Zhand((-.98, .95, .5), (.1, -1, .25), (-.6, 0, .8), 1.15, s1, s1, curl=.7)
-    Zt([(-.96, .72, .62), (-.98, .5, .72)], .02, '#55505a', .02, skin=0); [Zr((-.97 - .01 * i, .62 - .13 * i, .68 + .02 * i), .06, .022, '#8f8a90', .01, (0, 90 * (i % 2), 0), 1.4, skin=0, wet=.5) for i in range(2)]; Zt([(-.99, .42, .72), (-.98, .2, .74), (-.84, .13, .78), (-.8, .26, .8)], [.035, .04, .035, .008], '#a8a4a8', .02, skin=0, wet=.6)
-    Zt([(.66, 1.72, 0), (1.1, 1.5, .08), (1.06, 1.9, .32)], [.29, .23, .16], s0, .09); Zhand((1.06, 1.88, .32), (-.35, .9, .3), (.8, .4, -.5), 1.1, s1, s1, curl=1.1, thumb=-1)
-    Zt([(1.12, 1.92, .5), (.72, 2.32, .52)], [.055, .05], '#6a4630', .015, skin=0); Zp([(-.33, -.22), (.33, -.22), (.36, .24), (.1, .27), (-.33, .22)], .045, '#7c7e88', (.62, 2.6, .5), (0, 0, 40), skin=.4, wet=.6); Zp([(-.34, -.3), (.34, -.3), (.33, -.13), (-.33, -.13)], .025, '#c8ccd4', (.62, 2.6, .5), (0, 0, 40), skin=0, wet=.8); Zb((.44, 2.72, .5), .05, '#141014', .01, op='cut', skin=0)
-    Zin((.62, 2.6, .5), lambda: (Zx((0, -.24, .05), (.33, .06, .08), Zblood, .05, op='paint', wet=.9, skin=0), [Zb((x, -.1, .06), (.04, .16, .06), Zblood, .05, op='paint', wet=.9, skin=0) for x in (-.24, .02, .12)]), tilt=40)
+    # one hand hangs down with a butcher's hook: the fist is closed around a wooden crossbar, the steel comes out between the fingers
+    Zt([(-.66, 1.72, 0), (-1.08, 1.42, .1), (-1.0, 1.02, .5)], [.29, .23, .17], s0, .09)
+    def hook():
+        Zt([(0, -.36, 0), (0, .36, 0)], .075, '#7a5030', .015, skin=0)
+        Zt([(-.1, 0, .04), (-.32, 0, .06), (-.42, .07, .06), (-.56, .17, .06), (-.74, .13, .06), (-.82, -.03, .06), (-.74, -.19, .06), (-.55, -.24, .06)], [.055, .055, .056, .058, .06, .058, .045, .008], '#9a9ea8', .012, 6, skin=0, wet=.8)
+        Zb((-.79, -.12, .08), (.1, .13, .12), Zblood, .03, op='paint', wet=.9, skin=0)
+        Zfist(s0, s1, thumb=1, s=1.05, skin=.3)
+    Zin((-1.02, 1.0, .66), hook, tilt=90)
+    # the other holds a cleaver up, blade above the fist, cutting edge to the left
+    Zt([(.66, 1.72, 0), (1.1, 1.2, .12), (1.06, 1.36, .5)], [.29, .24, .17], s0, .09)
+    Zb((.48, 1.25, .56), (.12, .12, .22), ap, .03, op='paint', skin=.2)      # the arm pushes the belly's skin through the corner of the apron
+    def cleaver():
+        Zt([(0, -.4, 0), (0, .34, 0)], .07, '#7a5030', .012, skin=0); Zb((0, -.4, 0), .085, '#7a5030', .02, skin=0)
+        Zt([(0, .28, 0), (0, .4, 0)], .085, '#8a6a3a', .01, skin=0, wet=.5)
+        Zp([(-.4, .36), (.07, .4), (.16, 1.34), (-.5, 1.42)], .05, '#5c5e68', skin=.6, wet=.5, k=.012)
+        Zp([(-.34, .3), (-.3, .36), (-.4, 1.41), (-.62, 1.44), (-.66, 1.2), (-.62, .8), (-.52, .48)], .028, '#b4b8c0', skin=.2, wet=.8, k=.012)
+        Zb((.04, 1.22, 0), (.045, .045, .3), Zdark, .01, op='cut', skin=0)
+        for x, y, r in ((-.1, .62, .1), (.04, .9, .09), (-.2, 1.24, .08)): Zb((x, y, .05), (r, r * .7, .1), '#5e4438', .08, op='paint', skin=.6)      # rust
+        for x, y, a, b in ((-.62, .84, .11, .34), (-.5, .52, .16, .13), (-.42, .98, .14, .06), (-.36, .74, .16, .05), (-.24, .48, .05, .07), (-.12, .86, .035, .03)): Zb((x, y, .04), (a, b, .12), Zblood, .035, op='paint', wet=.9, skin=0)
+        [Zt([(x, y, .03), (x, y - l, .04)], [.026, .036], Zblood, .02, wet=.9, skin=0) for x, y, l in ((-.47, .46, .24), (-.36, .34, .1))]
+        Zfist(s0, s1, thumb=-1, s=1.1, skin=.3)
+    Zin((1.08, 1.5, .66), cleaver, tilt=-4)
     def head():      # it wears the face of a pig, or it is one
         p0, p1 = '#a88078', '#835650'
         Zb((0, .04, 0), (.4, .4, .36), p0, .08); Zb((0, -.24, .04), (.44, .24, .34), p0, .1); Zt([(0, -.08, .2), (0, -.1, .46)], [.24, .19], p1, .05); Zb((0, -.1, .52), (.2, .16, .07), p0, .03)
@@ -249,7 +270,7 @@ def _():
             Zt([(s * .17, -.32, .32), (s * .27, -.33, .46), (s * .31, -.12, .52)], [.06, .05, .008], '#dcc890', .015, skin=0, wet=.5); Zt([(s * .05, .1, .38), (s * .17, .19, .36), (s * .33, .24, .2)], [.05, .065, .05], p1, .04); Zeye((s * .17, .07, .36), .05, 'eye', 1.9)
         Zb((0, -.34, .32), (.17, .055, .14), Zdark, .03, op='cut', skin=0); Zteeth([(-.13, -.37, .34), (0, -.38, .42), (.13, -.37, .34)], 5, .08, '#c8b070', way=1, r=.028)
         [Zt([(math.sin(a) * .4, -.4, math.cos(a) * .32), (math.sin(a) * .47, -.56, math.cos(a) * .4)], .017, '#2a1a18', .01, skin=0) for a in np.linspace(-1.3, 1.3, 8)]; Zb((.12, .34, .3), (.05, .2, .1), Zblood, .08, op='paint', wet=.8)
-    Zin((-.04, 2.12, .16), head, turn=8, nod=4, tilt=4, s=1.1)
+    Zin((-.14, 2.12, .16), head, turn=8, nod=4, tilt=4, s=1.1)
 
 @Zmob('spider', skin=Zfur, base='ash', brush=.9)
 def _():
