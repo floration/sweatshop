@@ -1,0 +1,73 @@
+#pragma once
+// Drawing: everything is made of shaded, outlined shapes in five-step color ramps, snapped to the pixel grid, then cut to 15-bit color.
+static inline u32 rgb(int r, int g, int b) { return 0xFF000000u | (u32)tclamp(r, 0, 255) << 16 | (u32)tclamp(g, 0, 255) << 8 | (u32)tclamp(b, 0, 255); }
+static inline int cr(u32 c) { return c >> 16 & 255; } static inline int cg(u32 c) { return c >> 8 & 255; } static inline int cb(u32 c) { return c & 255; }
+static u32 mix(u32 a, u32 b, float t) { return rgb((int)(cr(a) + (cr(b) - cr(a)) * t), (int)(cg(a) + (cg(b) - cg(a)) * t), (int)(cb(a) + (cb(b) - cb(a)) * t)); }
+static u32 hsv(float h, float s, float v) { h = fmodf(h + 720, 360) / 60; s = tclamp(s, 0.f, 1.f); v = tclamp(v, 0.f, 1.f); int i = (int)h; float f = h - i, p = v * (1 - s), q = v * (1 - s * f), t = v * (1 - s * (1 - f)); float r[6] = { v, q, p, p, t, v }, g[6] = { t, v, v, q, p, p }, b[6] = { p, p, t, v, v, q }; return rgb((int)(r[i % 6] * 255 + .5f), (int)(g[i % 6] * 255 + .5f), (int)(b[i % 6] * 255 + .5f)); }
+static void toHsv(u32 c, float& h, float& s, float& v) { float r = cr(c) / 255.f, g = cg(c) / 255.f, b = cb(c) / 255.f, mx = tmax(r, tmax(g, b)), mn = tmin(r, tmin(g, b)), d = mx - mn; v = mx; s = mx > 0 ? d / mx : 0; h = d <= 0 ? 0 : mx == r ? 60 * fmodf((g - b) / d + 6, 6) : mx == g ? 60 * ((b - r) / d + 2) : 60 * ((r - g) / d + 4); }
+static float turn(float h, float to, float by) { float d = fmodf(to - h + 540, 360) - 180; return h + tclamp(d, -by, by); }
+struct Ramp { u32 c[5]; };   // 0 outline, 1 shadow, 2 base, 3 light, 4 shine
+static Ramp ramp(u32 base) { float h, s, v; toHsv(base, h, s, v); if (s < .08f) return { { hsv(250, .45f, v * .32f), hsv(245, .16f + s, v * .76f), base, hsv(50, .02f, v + (1 - v) * .5f), rgb(255, 255, 255) } }; return { { hsv(turn(h, 265, 34), tmin(1.f, s * .85f + .2f), v * .34f), hsv(turn(h, 265, 16), tmin(1.f, s * 1.12f), v * .72f), base, hsv(turn(h, 55, 10), s * .72f, v + (1 - v) * .5f), hsv(turn(h, 55, 14), s * .34f, 1) } }; }
+#define RAMP(c) ([]() -> const Ramp& { static const Ramp r = ramp(0xFF000000u | (c)); return r; }())
+
+struct Can { int w = 0, h = 0; std::vector<u32> p; void size(int a, int b, u32 c = 0) { w = a; h = b; p.assign(a * b, c); } };
+struct Tgt { u32* p; int w, h; float ox, oy; bool wrap; };
+static Tgt T = { FB, W, H, 0, 0, false };
+struct On { Tgt old; On(Can& c, float ox = 0, float oy = 0, bool wrap = false) : old(T) { T = { c.p.data(), c.w, c.h, ox, oy, wrap }; } ~On() { T = old; } };
+struct Off { float x, y; Off(float a, float b) : x(T.ox), y(T.oy) { T.ox += a; T.oy += b; } ~Off() { T.ox = x; T.oy = y; } };
+static inline void px(int x, int y, u32 c) { if (T.wrap) x = ((x % T.w) + T.w) % T.w; if (x >= 0 && y >= 0 && x < T.w && y < T.h) T.p[y * T.w + x] = c; }
+static inline void dot(float x, float y, u32 c) { px((int)floorf(x + T.ox), (int)floorf(y + T.oy), c); }
+static void rect(float x, float y, float w, float h, u32 c) { int a = (int)floorf(x + T.ox), b = (int)floorf(y + T.oy), e = (int)floorf(x + w + T.ox), f = (int)floorf(y + h + T.oy); for (int j = tmax(b, 0); j < tmin(f, T.h); j++) for (int i = a; i < e; i++) px(i, j, c); }
+static void line(float x0, float y0, float x1, float y1, u32 c) { int n = (int)(tmax(fabsf(x1 - x0), fabsf(y1 - y0)) + 1); for (int i = 0; i <= n; i++) dot(x0 + (x1 - x0) * i / n, y0 + (y1 - y0) * i / n, c); }
+static const float LX = -.5f, LY = -.78f;
+static inline u32 lit(const Ramp& r, float v) { return r.c[v > .72f ? 4 : v > .3f ? 3 : v > -.42f ? 2 : 1]; }
+static void ell(float cx, float cy, float rx, float ry, const Ramp& r, bool ol = true, float shine = 0) {
+    cx += T.ox; cy += T.oy; float ex = rx + (ol ? 1.05f : 0), ey = ry + (ol ? 1.05f : 0);
+    for (int y = (int)floorf(cy - ey); y <= (int)ceilf(cy + ey); y++) for (int x = (int)floorf(cx - ex); x <= (int)ceilf(cx + ex); x++) { float dx = x + .5f - cx, dy = y + .5f - cy, a = dx / rx, b = dy / ry; if (a * a + b * b <= 1) px(x, y, lit(r, (a * LX + b * LY) + shine - .06f)); else if (ol) { float p = dx / ex, q = dy / ey; if (p * p + q * q <= 1) px(x, y, r.c[0]); } }
+}
+static void limb(float x0, float y0, float x1, float y1, float r0, float r1, const Ramp& r, bool ol = true) {
+    x0 += T.ox; x1 += T.ox; y0 += T.oy; y1 += T.oy; float m = tmax(r0, r1) + 1.1f, dx = x1 - x0, dy = y1 - y0, l2 = dx * dx + dy * dy + 1e-4f;
+    for (int y = (int)floorf(tmin(y0, y1) - m); y <= (int)ceilf(tmax(y0, y1) + m); y++) for (int x = (int)floorf(tmin(x0, x1) - m); x <= (int)ceilf(tmax(x0, x1) + m); x++) { float px_ = x + .5f - x0, py_ = y + .5f - y0, t = tclamp((px_ * dx + py_ * dy) / l2, 0.f, 1.f), qx = px_ - dx * t, qy = py_ - dy * t, d = sqrtf(qx * qx + qy * qy), q = r0 + (r1 - r0) * t; if (d <= q) px(x, y, lit(r, (qx * LX + qy * LY) / tmax(q, .5f) - .06f)); else if (ol && d <= q + 1.05f) px(x, y, r.c[0]); }
+}
+// a filled polygon; grad shades it from light at the top to shadow at the bottom
+static void poly(std::initializer_list<float> v, const Ramp& r, bool ol = true, int flatShade = -1) {
+    std::vector<float> a(v); int n = (int)a.size() / 2; for (int i = 0; i < n; i++) { a[i * 2] += T.ox; a[i * 2 + 1] += T.oy; } float x0 = 1e9f, x1 = -1e9f, y0 = 1e9f, y1 = -1e9f; for (int i = 0; i < n; i++) { x0 = tmin(x0, a[i * 2]); x1 = tmax(x1, a[i * 2]); y0 = tmin(y0, a[i * 2 + 1]); y1 = tmax(y1, a[i * 2 + 1]); }
+    for (int y = (int)floorf(y0 - 1); y <= (int)ceilf(y1 + 1); y++) for (int x = (int)floorf(x0 - 1); x <= (int)ceilf(x1 + 1); x++) { float p = x + .5f, q = y + .5f, d = 1e9f, ed = 0; bool in = false; for (int i = 0, j = n - 1; i < n; j = i++) { float ax = a[i * 2], ay = a[i * 2 + 1], bx = a[j * 2], by = a[j * 2 + 1]; if ((ay > q) != (by > q) && p < (bx - ax) * (q - ay) / (by - ay) + ax) in = !in; float ex = bx - ax, ey = by - ay, t = tclamp(((p - ax) * ex + (q - ay) * ey) / (ex * ex + ey * ey + 1e-5f), 0.f, 1.f), ux = p - ax - ex * t, uy = q - ay - ey * t, dd = ux * ux + uy * uy; if (dd < d) { d = dd; ed = (ux * LX + uy * LY); } }
+        if (in) { d = sqrtf(d); px(x, y, r.c[flatShade >= 0 ? flatShade : d < 1.6f ? (ed < -.2f ? 3 : ed > .2f ? 1 : 2) : 2]); } else if (ol && d <= 1.1f) px(x, y, r.c[0]); }
+}
+static void boxr(float x, float y, float w, float h, float rad, const Ramp& r, bool ol = true) { // rounded slab with a light top edge
+    x += T.ox; y += T.oy; float cx = x + w / 2, cy = y + h / 2; for (int j = (int)floorf(y - 1); j <= (int)ceilf(y + h); j++) for (int i = (int)floorf(x - 1); i <= (int)ceilf(x + w); i++) { float qx = fabsf(i + .5f - cx) - w / 2 + rad, qy = fabsf(j + .5f - cy) - h / 2 + rad, d = sqrtf(tmax(qx, 0.f) * tmax(qx, 0.f) + tmax(qy, 0.f) * tmax(qy, 0.f)) + tmin(tmax(qx, qy), 0.f) - rad; if (d <= 0) px(i, j, r.c[d > -2 ? (j + .5f - y < 2.2f || i + .5f - x < 1.2f ? 3 : j + .5f > y + h - 2.2f || i + .5f > x + w - 1.2f ? 1 : 2) : 2]); else if (ol && d <= 1.05f) px(i, j, r.c[0]); } }
+static u32 shadeBy(u32 a, u32 tint, int amt) { return amt ? mix(a, tint, amt / 255.f) : a; }
+static void blit(const Can& c, int x, int y, bool flip = false, u32 tint = 0, int amt = 0) { for (int j = 0; j < c.h; j++) { int sy = y + j; if (sy < 0 || sy >= T.h) continue; const u32* s = &c.p[j * c.w]; for (int i = 0; i < c.w; i++) { u32 v = s[flip ? c.w - 1 - i : i]; if (v) px(x + i, sy, shadeBy(v, tint, amt)); } } }
+static const u8 BAYER[16] = { 0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5 };
+static void present15() { for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) { u32& c = FB[y * W + x]; int r = c >> 19 & 31, g = c >> 11 & 31, b = c >> 3 & 31; c = 0xFF000000u | (r << 3 | r >> 2) << 16 | (g << 3 | g >> 2) << 8 | (b << 3 | b >> 2); } }
+static float hash2(int x, int y) { u32 h = (u32)x * 374761393u + (u32)y * 668265263u; h = (h ^ h >> 13) * 1274126177u; return ((h ^ h >> 16) & 0xFFFF) / 65535.f; }
+static float vnoise(float x, float y) { int ix = (int)floorf(x), iy = (int)floorf(y); float fx = x - ix, fy = y - iy; fx = fx * fx * (3 - 2 * fx); fy = fy * fy * (3 - 2 * fy); float a = hash2(ix, iy), b = hash2(ix + 1, iy), c = hash2(ix, iy + 1), d = hash2(ix + 1, iy + 1); return a + (b - a) * fx + (c - a) * fy + (a - b - c + d) * fx * fy; }
+
+// The lettering: drawn for this game. Low waists, thin left strokes and fat right ones, like a doctor's sign painted with a flat brush.
+static const char* const GLYPHS[] = {
+"A.####./#...##/#...##/#...##/#...##/######/#...##/#...##", "B#####./#...##/#...##/#####./#...##/#...##/#...##/#####.", "C.####./#...##/#...../#...../#...../#...../#...##/.####.", "D####../#..##./#...##/#...##/#...##/#...##/#..##./####..",
+"E######/#...../#...../#...../#####./#...../#...../######", "F######/#...../#...../#...../#####./#...../#...../#.....", "G.####./#...##/#...../#...../#..###/#...##/#...##/.####.", "H#...##/#...##/#...##/#...##/######/#...##/#...##/#...##",
+"I####/.##./.##./.##./.##./.##./.##./####", "J..####/....##/....##/....##/....##/#...##/#...##/.####.", "K#...##/#..##./#.##../###.../#.##../#..##./#...##/#...##", "L#...../#...../#...../#...../#...../#...../#...../######",
+"M#....##/##..###/#.##.##/#.##.##/#....##/#....##/#....##/#....##", "N#...##/##..##/#.#.##/#.#.##/#..###/#..###/#...##/#...##", "O.####./#...##/#...##/#...##/#...##/#...##/#...##/.####.", "P#####./#...##/#...##/#...##/#...##/#####./#...../#.....",
+"Q.####./#...##/#...##/#...##/#...##/#.#.##/#..##./.##.##", "R#####./#...##/#...##/#...##/#####./#.##../#..##./#...##", "S.####./#...##/#...../.###../...##./....##/#...##/.####.", "T######/..##../..##../..##../..##../..##../..##../..##..",
+"U#...##/#...##/#...##/#...##/#...##/#...##/#...##/.####.", "V#...##/#...##/#...##/#...##/#...##/.#.##./.#.##./..##..", "W#....##/#....##/#....##/#....##/#.##.##/#.##.##/##..###/#....##", "X#...##/#...##/.#.##./..##../..##../.#.##./#...##/#...##",
+"Y#...##/#...##/#...##/.#.##./..##../..##../..##../..##..", "Z######/....##/...##./..##../..##../.##.../##..../######", "0.####./#...##/#...##/#.#.##/#.#.##/#...##/#...##/.####.", "1.##./###./.##./.##./.##./.##./.##./####",
+"2.####./#...##/....##/...##./..##../.##.../##..../######", "3.####./#...##/....##/..###./....##/....##/#...##/.####.", "4...##./..###./.#.##./#..##./#..##./######/...##./...##.", "5######/#...../#...../#####./....##/....##/#...##/.####.",
+"6.####./#...##/#...../#####./#...##/#...##/#...##/.####.", "7######/....##/....##/...##./...##./..##../..##../..##..", "8.####./#...##/#...##/.####./#...##/#...##/#...##/.####.", "9.####./#...##/#...##/#...##/.#####/....##/#...##/.####.",
+".../../../../../../##/##", ",.../.../.../.../.../.##/.##/##.", "!##/##/##/##/##/../##/##", "?.####./#...##/....##/...##./..##../....../..##../..##..", "'##/##/#./../../../../..", "\"##.##/##.##/#..#./...../...../...../...../.....", ":../../##/##/../##/##/..", "-..../..../..../####/####/..../..../....", "+....../..##../..##../######/######/..##../..##../......", "/....##/....##/...##./...##./..##../..##../.##.../.##...", "(..##/.##./##../##../##../##../.##./..##", ")##../.##./..##/..##/..##/..##/.##./##..", "%#...##/....##/...##./..##../.##.../##..../#...##/....##", "&.###../#..##./#..##./.###../##.#.#/#..##./#..##./.###.#", "=...../...../#####/...../...../#####/...../.....", "*...../..#../#.#.#/.###./.###./#.#.#/..#../.....", ">##...../####.../######./#######/######./####.../##...../.......", "<.....##/...####/.######/#######/.######/...####/.....##/.......", "_....../....../....../....../....../....../....../######", 0 };
+static const char* g_glyph[128]; static int g_gw[128];
+static void initFont() { for (int i = 0; GLYPHS[i]; i++) { int c = GLYPHS[i][0]; g_glyph[c] = GLYPHS[i] + 1; const char* e = strchr(GLYPHS[i] + 1, '/'); g_gw[c] = (int)(e - GLYPHS[i] - 1); } for (int c = 'a'; c <= 'z'; c++) { g_glyph[c] = g_glyph[c - 32]; g_gw[c] = g_gw[c - 32]; } g_gw[' '] = 4; }
+static int textW(const char* s, int k = 1) { int w = 0; for (; *s; s++) w += (g_gw[(u8)*s & 127] + 1) * k; return w - k; }
+static void glyph(char ch, float x, float y, int k, u32 a, u32 b) { const char* g = g_glyph[ch & 127]; if (!g) return; for (int r = 0; r < 8; r++) { for (int c = 0; c < g_gw[ch & 127]; c++) if (*g++ == '#') rect(x + c * k, y + r * k, (float)k, (float)k, k > 1 ? mix(a, b, r / 7.f) : r < 4 ? a : b); g++; } }
+static void text(float x, float y, const char* s, u32 c = 0xFFFFFFFF, int k = 1, u32 ol = 0xFF201838) {
+    u32 b = mix(c, ol, .22f); for (int pass = 0; pass < 2; pass++) { float q = x; for (const char* p = s; *p; p++) { if (!pass) { for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) if (i || j) glyph(*p, q + i, y + j, k, ol, ol); glyph(*p, q + 1, y + 1 + (k > 1), k, ol, ol); } else glyph(*p, q, y, k, c, b); q += (g_gw[(u8)*p & 127] + 1) * k; } } }
+static void textC(float x, float y, const char* s, u32 c = 0xFFFFFFFF, int k = 1, u32 ol = 0xFF201838) { text(x - (float)(textW(s, k) / 2), y, s, c, k, ol); }
+static std::string fmt(const char* f, ...) { char b[512]; va_list a; va_start(a, f); vsnprintf(b, sizeof b, f, a); va_end(a); return b; }
+
+// PNG, stored without compression, for the self tests
+static void savePNG(const std::string& path, const u32* p = FB, int w = W, int h = H, int k = 1) {
+    static u32 ct[256]; if (!ct[1]) for (u32 i = 0; i < 256; i++) { u32 c = i; for (int j = 0; j < 8; j++) c = c & 1 ? 0xEDB88320u ^ c >> 1 : c >> 1; ct[i] = c; } std::vector<u8> raw; for (int y = 0; y < h * k; y++) { raw.push_back(0); for (int x = 0; x < w * k; x++) { u32 c = p[y / k * w + x / k]; raw.push_back(cr(c)); raw.push_back(cg(c)); raw.push_back(cb(c)); } }
+    std::vector<u8> z = { 0x78, 1 }; for (size_t i = 0; i < raw.size();) { size_t n = tmin<size_t>(65535, raw.size() - i); z.push_back(i + n == raw.size()); z.push_back(n & 255); z.push_back(n >> 8 & 255); z.push_back(~n & 255); z.push_back(~n >> 8 & 255); z.insert(z.end(), raw.begin() + i, raw.begin() + i + n); i += n; } u32 a = 1, b = 0; for (u8 v : raw) { a = (a + v) % 65521; b = (b + a) % 65521; } u32 ad = b << 16 | a; for (int s = 24; s >= 0; s -= 8) z.push_back(ad >> s & 255);
+    FILE* f = fopen(path.c_str(), "wb"); if (!f) return; auto be = [](std::vector<u8>& v, u32 x) { for (int s = 24; s >= 0; s -= 8) v.push_back(x >> s & 255); }; auto chunk = [&](const char* t, const std::vector<u8>& d) { std::vector<u8> o; be(o, (u32)d.size()); std::vector<u8> q(t, t + 4); q.insert(q.end(), d.begin(), d.end()); u32 c = ~0u; for (u8 v : q) c = ct[(c ^ v) & 255] ^ c >> 8; o.insert(o.end(), q.begin(), q.end()); be(o, ~c); fwrite(o.data(), 1, o.size(), f); };
+    fwrite("\x89PNG\r\n\x1a\n", 1, 8, f); std::vector<u8> ih; be(ih, w * k); be(ih, h * k); ih.push_back(8); ih.push_back(2); ih.push_back(0); ih.push_back(0); ih.push_back(0); chunk("IHDR", ih); chunk("IDAT", z); chunk("IEND", {}); fclose(f); }
