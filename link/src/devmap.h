@@ -24,7 +24,12 @@ struct DevRoom {   // everything here is in 16 px tiles, 16 x 8 to a screen
         for (int y = 0; y < r.h; y++) for (int x = 0; x < r.w; x++) if (r.col[(size_t)y * r.w + x] == C_PIT) r.L[0][(size_t)y * r.w + x].t = (u16)(PIT_TILES + !pit(x, y - 1) + !pit(x, y + 1) * 2 + !pit(x + 1, y) * 4 + !pit(x - 1, y) * 8);
     }
 };
+// three tiles of hole or water with a rock under the middle one: hop off diagonally, onto the ground beside the rock
+static void rockSpot(DevRoom& d, int x, int y, bool water) {
+    if (water) d.pond(x, y, 3, 1); else d.pit(x, y, 3, 1); d.block(x + 1, y + 1, 304, 144, C_SOLID); for (int i = 0; i < 3; i++) d.block(x + i, y + 2, 304, 144, C_SOLID);
+}
 static void plankRoom(DevRoom& d) {
+    rockSpot(d, 21, 2, false);
     d.sign(2, 4, "PLANK. Equip it and walk at a hole: it lies down on the first tile and stays there. One tile wide and you're across. The big holes need more than a plank.");
     d.pit(4, 1, 1, 4);                               // across, west to east
     d.pit(6, 2, 1, 1); d.pit(6, 4, 1, 1);            // single holes, any way
@@ -45,6 +50,7 @@ static void shoesRoom(DevRoom& d) {
     d.block(10, 4, 80, 80, C_LEDGE_S); d.ruby(12, 3); d.ruby(13, 3);
 }
 static void raftRoom(DevRoom& d) {
+    rockSpot(d, 21, 2, true);
     d.sign(2, 4, "RAFT. Equip it and walk up to the water. Step all the way on and it sails off the way you were looking, until it hits the shore. Mind the edge.");
     d.pond(4, 2, 8, 3);                              // a long ride, west to east
     d.pond(14, 2, 4, 4);                             // and north to south
@@ -65,7 +71,7 @@ static void syncDevMap() {
     int right = 0; bool start = false; for (auto& r : P.rooms) if (r.map == DEV_MAP) { right = tmax(right, r.x + r.w); for (auto& o : r.objs) start |= o.type == O_START; }
     for (int id = 0; id < IT_N; id++) {
         std::string name = std::string("DEV ") + ITEMS[id].name; if (!holds(id) || P.room(name) >= 0) continue;
-        DevRoom d; d.shell(name, id == IT_SHOES ? 16 : 20);
+        DevRoom d; d.shell(name, id == IT_SHOES ? 16 : id == IT_PLANK || id == IT_RAFT ? 26 : 20);
         switch (id) { case IT_PLANK: plankRoom(d); break; case IT_SHOES: shoesRoom(d); break; case IT_RAFT: raftRoom(d); break; case IT_CLOUD: cloudRoom(d); break; case IT_WINGS: wingsRoom(d); break; default: d.sign(2, 4, ITEMS[id].what); }
         d.finish(); d.r.x = right; right += d.r.w; if (!start) { Obj o; o.type = O_START; o.x = 16; o.y = 88; d.r.objs.push_back(o); start = true; }
         P.rooms.push_back(d.r);

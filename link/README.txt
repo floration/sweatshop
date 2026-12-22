@@ -39,7 +39,8 @@ ITEMS
                  ledges one tile high. Nothing can hit you in the air. From up to half a tile away it also
                  clears anything solid that is one tile thick: rocks, signs, bushes. Not people.
                  Come down inside something solid (a rock, a wall, a person) and you bounce back the way you
-                 came. Come down over a hole, from the jump or the bounce, and you fall in; in water you swim or drown.
+                 came, down onto the first ground you pass over. Come down over a hole, from the jump or the
+                 bounce, and you fall in; in water you swim or drown.
 
 WHOLE-GAME PALETTES
   P trades every color on the screen for one from the chosen set: ORIGINAL or GOOCHIE 64. The art itself is

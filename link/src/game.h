@@ -16,7 +16,7 @@ struct Player {
     int charge = 0, dash = 0, bonk = 0, ledge = 0, hop = 0, hopLen = 0, hopDir = 0; float z = 0;
     int hover = 0;                  // steps left on the cloud
     int safeX = 128, safeY = 100, safeRoom = 0;   // where falling in a hole or drowning puts you back: the last ground you stood on
-    int air = 0, airLen = 1, airN = 0, airX = 0, airY = 0, airDx = 0, airDy = 0, buf[3] = {}; bool bounce = false;   // a jump: airN px from airX, airY; buf: slot presses waiting for a landing
+    int air = 0, airLen = 1, airN = 0, airX = 0, airY = 0, airDx = 0, airDy = 0, buf[3] = {}, dropX = 0, dropY = 0; bool bounce = false, drop = false;   // drop: the bounce ends on the ground at dropX, dropY; a jump: airN px from airX, airY; buf: slot presses waiting for a landing
     std::vector<int> hits;
 };
 struct Plank { int a, b, at, from, t; bool ns, on, held; };   // lies over the pit pixels a..b, its middle at at; from: the end it slides out of; held: you are on it

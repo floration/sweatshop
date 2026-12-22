@@ -171,6 +171,13 @@ static void drawRaft(int ox, int oy) {
 static bool airFits(int k, int who = WHO_PLAYER) {
     Player& p = G.p; int x = p.x, y = p.y; p.x = p.airX; p.y = p.airY; bool ok = playerFits(G.R, p.airX + p.airDx * k, p.airY + p.airDy * k, true, who); p.x = x; p.y = y; return ok;
 }
+// k px along the jump: is there ground right under you? Then x,y is the nearest spot on it with room for all of you
+static bool settle(int k, int& x, int& y) {
+    Player& p = G.p; int ax = p.airX + p.airDx * k, ay = p.airY + p.airDy * k, kx = p.x, ky = p.y, best = 999; auto ground = [&](int a, int b) { int cx = a >> 3, cy = (b - 3) >> 3; if (!G.R.in(cx, cy) || !firm(a, b) || blocks(colAt(G.R, a, b - 3), WHO_PLAYER)) return false; size_t c = (size_t)cy * G.R.w + cx; return G.R.L[0][c].t || G.R.L[1][c].t; };
+    if (!ground(ax, ay)) return false; int w = (int)P.set.boxW, h = (int)P.set.boxH; p.x = p.airX; p.y = p.airY;
+    for (int j = -8; j <= 8; j++) for (int i = -8; i <= 8; i++) { int a = ax + i, b = ay + j, d = i * i + j * j; if (d < best && a >= w / 2 && a - w / 2 + w <= G.R.w * 8 && b >= h && b <= G.R.h * 8 && ground(a, b) && playerFits(G.R, a, b)) { best = d; x = a; y = b; } }
+    p.x = kx; p.y = ky; return best < 999;
+}
 // Coming down in something at n: the step where you'd be past it, when it is one tile thick (a rock, a sign, a bush) and
 // you took off close enough, half a tile away or less. Else -1. People are not for jumping over.
 static int pastRock(int n, bool diag) {
@@ -189,18 +196,22 @@ static void startJump(int ix, int iy) {
     float one = ix && iy ? .7071f : 1; int w = (int)S.boxW, h = (int)S.boxH, full = (int)roundf(S.jumpDist * one), lim = (int)roundf((S.jumpDist + 12) * one), n = 0;
     auto inside = [&](int k) { int x = p.x + ix * k - w / 2, y = p.y + iy * k; return x >= 0 && x + w <= G.R.w * 8 && y - h >= 0 && y <= G.R.h * 8; };
     while (n < full && inside(n + 1)) n++;
-    p.airX = p.x; p.airY = p.y; p.airDx = ix; p.airDy = iy; p.bounce = false;
-    if (!airFits(n)) { int k = n; while (k <= lim && inside(k) && airFits(k, WHO_AIR) && !airFits(k)) k++; if (k <= lim && inside(k) && airFits(k)) n = k; else if ((k = pastRock(n, ix && iy)) > 0) n = k; }
+    p.airX = p.x; p.airY = p.y; p.airDx = ix; p.airDy = iy; p.bounce = p.drop = false;
+    if (!airFits(n)) { int k = n; while (k <= lim && inside(k) && airFits(k, WHO_AIR) && !airFits(k)) k++; if (k <= lim && inside(k) && airFits(k)) n = k; else {
+        int a, b; bool drop = ix && iy && settle(n, a, b); if (!firm(p.x, p.y)) for (int j = n; j > 0 && !drop; j--) drop = settle(j, a, b);   // from a plank or a raft the first ground will do
+        if (!drop && (k = pastRock(n, ix && iy)) > 0) n = k; } }
     if (!((DX[p.dir] && DX[p.dir] == ix) || (DY[p.dir] && DY[p.dir] == iy))) p.dir = iy > 0 ? DIR_S : iy < 0 ? DIR_N : ix > 0 ? DIR_E : DIR_W;
     p.air = 1; p.airLen = tmax(1, (int)S.jumpTime * tmax(n, full) / tmax(1, full)); p.airN = n; p.dash = p.charge = p.swing = p.ledge = 0; p.moving = false; p.lastIn = -1; sfx(SFX_HOP);
 }
 static void airTick() {
-    Player& p = G.p; float t = tmin(1.f, p.air / (float)p.airLen); int n = (int)roundf(p.airN * t); p.x = p.airX + p.airDx * n; p.y = p.airY + p.airDy * n; p.z = sinf(t * 3.14159f) * P.set.jumpHigh * (p.bounce ? .5f : 1);
+    Player& p = G.p; float t = tmin(1.f, p.air / (float)p.airLen); int n = (int)roundf(p.airN * t); p.x = p.airX + p.airDx * n; p.y = p.airY + p.airDy * n; if (p.drop) { p.x = p.airX + (int)roundf((p.dropX - p.airX) * t); p.y = p.airY + (int)roundf((p.dropY - p.airY) * t); } p.z = sinf(t * 3.14159f) * P.set.jumpHigh * (p.bounce ? .5f : 1);
     if (++p.air <= p.airLen) return;
-    p.air = 0; p.z = 0; if (p.bounce) { p.bounce = false; return; }   // on the ground: holes, water and ice take over from here
-    // inside something solid: bounce back the way you came to the first spot with room, 8 px at least
+    p.air = 0; p.z = 0; if (p.bounce) { p.bounce = p.drop = false; return; }   // on the ground: holes, water and ice take over from here
+    // inside something solid: bounce back the way you came to the first spot with room, 8 px at least. Ground you pass over
+    // on the way there catches you
     int m = p.airN; if (airFits(m)) return;
     while (m > 0 && !airFits(m)) m--; m = tmax(0, tmin(m, p.airN - 8)); while (m > 0 && !airFits(m)) m--;
+    for (int k = p.airN; k > m; k--) if (settle(k, p.dropX, p.dropY)) { int d = tmax(abs(p.dropX - p.x), abs(p.dropY - p.y)); p.airX = p.x; p.airY = p.y; p.airLen = tmax(6, d * 2 / 3); p.air = 1; p.bounce = p.drop = true; sfx(SFX_BONK); return; }
     p.airX = p.x; p.airY = p.y; p.airDx = -p.airDx; p.airDy = -p.airDy; p.airN -= m; p.airLen = tmax(8, p.airN * 2 / 3); p.air = 1; p.bounce = true; sfx(SFX_BONK);
 }
 
