@@ -30,6 +30,30 @@ What it does
 - Saves safely: writes a temp file, then swaps it in
 - Remembers window size, settings and recent files in %APPDATA%\ggtext\ggtext.ini
 
+Fonts
+-----
+View > Font lists 441 fonts from the other sweatshop projects (89 used or
+drawn by the projects, the rest from the fonts project's collections) plus
+everything installed on the PC. Each name is written in its own font, and
+clicking one shows it in your document. They are inside the exe, nothing gets
+installed. Letters a font doesn't have are shown in Consolas.
+
+Effects
+-------
+The Effects menu holds the effects of the other projects. They only change
+how the page looks on screen, never the file, and you can keep typing.
+- Text Effects: 96 animated ones from fonts (fire, ice, neon, explosions...)
+- Paints: 109 letter fills from ggpaint
+- Screen Looks: 61 looks modeled on what the games do to their picture
+  (palettes, dithering, old TVs, film, under water...). They combine with a
+  text effect or a paint.
+- Picture Effects: 110 from funt. These are still pictures: they appear when
+  you stop typing for a moment. Pick the same one again for another version.
+- Random picks any of them, Off turns everything off.
+Everything but the picture effects needs a graphics driver with OpenGL 3.3.
+With effects off none of it is loaded, so ggtext stays as small and fast as it was.
+Some effects flash (Strobe, Blink, Lightning, Police lights).
+
 Keys
 ----
 Ctrl+N new, Ctrl+Shift+N new window, Ctrl+O open, Ctrl+S save, Ctrl+Shift+S save as
@@ -73,6 +97,13 @@ Building
 --------
 Run build.bat. It finds Visual Studio / Build Tools via vswhere (falls back to
 g++), builds ggtext.exe and copies it to ggtext_prebuilt.exe.
-Set GGTEXT_SELFTEST=1 first to also run the self test, which writes
-selftest.log (it makes and deletes a 1 GB file in %TEMP%).
-Plain C++17, Win32 and GDI; no libraries. Source is src/main.cpp.
+Set GGTEXT_SELFTEST=1 first to also run the self test, which writes logs and
+pictures of every font and effect to obj\ (it makes and deletes a 1 GB file
+in %TEMP%).
+Plain C++17, Win32 and GDI, OpenGL for the effects; no libraries.
+  src/main.cpp      the editor
+  src/fonts.h, picker.h, fontgen.cpp   imported fonts and the font window
+  src/fx.h          effects; looks.glsl has the screen looks, funt.cpp the
+                    picture effects
+  src/imported/     what tools/import.cpp copied from the other projects. The
+                    build refreshes it when those folders are there.

@@ -36,6 +36,7 @@
 #include <atomic>
 #include <algorithm>
 #include <functional>
+#include <cmath>
 
 #ifdef _MSC_VER
 #pragma comment(linker, "\"/manifestdependency:type='win32' name='Microsoft.Windows.Common-Controls' version='6.0.0.0' processorArchitecture='*' publicKeyToken='6595b64144ccf1df' language='*'\"")
@@ -126,11 +127,8 @@ badl:
 }
 
 static int g_tab = 4;
-static inline int cwidth(uint32_t cp, int col, bool bad) {
-    if (bad) return 1;
-    if (cp == '\t') return g_tab - col % g_tab;
-    if (cp < 0x20 || cp == 0x7F) return 1;
-    if (cp < 0x300) return 1;
+static inline int cells(uint32_t cp, bool bad) {   // width in cells of a fixed-width font
+    if (bad || cp < 0x300) return 1;
     if ((cp >= 0x300 && cp <= 0x36F) || (cp >= 0x200B && cp <= 0x200F) || (cp >= 0x20D0 && cp <= 0x20FF) || (cp >= 0xFE00 && cp <= 0xFE0F)) return 0;
     if ((cp >= 0x1100 && cp <= 0x115F) || (cp >= 0x2E80 && cp <= 0xA4CF) || (cp >= 0xAC00 && cp <= 0xD7A3) ||
         (cp >= 0xF900 && cp <= 0xFAFF) || (cp >= 0xFE30 && cp <= 0xFE4F) || (cp >= 0xFF00 && cp <= 0xFF60) ||
@@ -425,6 +423,8 @@ static void startIndex(bool sync) {
 struct Settings {
     int wrap = 1, lineNums = 1, dark = 0, status = 1, fontPt = 11, tab = 4;
     std::wstring face = L"Consolas";
+    std::wstring gen, genGroup, genFace; int cut = 0;        // a font from the other projects: its name, collection, name inside Windows, cut
+    std::string fx, look; int fxPage = 1;                    // effect on the text, look of the page, dark page behind effects
     std::vector<std::wstring> recent;
     int wx = 0, wy = 0, ww = 0, wh = 0, maxed = 0;
 } g_set;
@@ -441,11 +441,16 @@ static void loadSettings() {
     g_set.lineNums = GetPrivateProfileIntW(L"view", L"linenumbers", 1, f);
     g_set.dark = GetPrivateProfileIntW(L"view", L"dark", 0, f);
     g_set.status = GetPrivateProfileIntW(L"view", L"statusbar", 1, f);
-    g_set.fontPt = std::max(6, std::min(48, (int)GetPrivateProfileIntW(L"view", L"fontsize", 11, f)));
+    g_set.fontPt = std::max(6, std::min(72,(int)GetPrivateProfileIntW(L"view", L"fontsize", 11, f)));
     g_set.tab = GetPrivateProfileIntW(L"view", L"tabwidth", 4, f);
     if (g_set.tab != 2 && g_set.tab != 4 && g_set.tab != 8) g_set.tab = 4;
     g_tab = g_set.tab;
     GetPrivateProfileStringW(L"view", L"font", L"Consolas", buf, LF_FACESIZE, f); g_set.face = buf;
+    auto str = [&](const wchar_t* k) { GetPrivateProfileStringW(L"view", k, L"", buf, 64, f); return std::wstring(buf); };
+    g_set.gen = str(L"genfont"); g_set.genGroup = str(L"gengroup"); g_set.genFace = str(L"genface").substr(0, LF_FACESIZE - 1);
+    g_set.cut = std::max(0, std::min(4, (int)GetPrivateProfileIntW(L"view", L"gencut", 0, f)));
+    { std::wstring a = str(L"effect"), b = str(L"look"); g_set.fx.clear(); g_set.look.clear(); for (wchar_t c : a) g_set.fx += (char)c; for (wchar_t c : b) g_set.look += (char)c; }
+    g_set.fxPage = GetPrivateProfileIntW(L"view", L"effectpage", 1, f);
     g_set.wx = GetPrivateProfileIntW(L"window", L"x", 0, f);
     g_set.wy = GetPrivateProfileIntW(L"window", L"y", 0, f);
     g_set.ww = GetPrivateProfileIntW(L"window", L"w", 0, f);
@@ -462,7 +467,9 @@ static void saveSettings() {
     if (g_ini.empty()) return;
     wInt(L"view", L"wrap", g_set.wrap); wInt(L"view", L"linenumbers", g_set.lineNums); wInt(L"view", L"dark", g_set.dark);
     wInt(L"view", L"statusbar", g_set.status); wInt(L"view", L"fontsize", g_set.fontPt); wInt(L"view", L"tabwidth", g_set.tab);
-    WritePrivateProfileStringW(L"view", L"font", g_set.face.c_str(), g_ini.c_str());
+    auto str = [](const wchar_t* k, const std::wstring& v) { WritePrivateProfileStringW(L"view", k, v.empty() ? nullptr : v.c_str(), g_ini.c_str()); };
+    str(L"font", g_set.face); str(L"genfont", g_set.gen); str(L"gengroup", g_set.genGroup); str(L"genface", g_set.genFace); wInt(L"view", L"gencut", g_set.cut);
+    str(L"effect", std::wstring(g_set.fx.begin(), g_set.fx.end())); str(L"look", std::wstring(g_set.look.begin(), g_set.look.end())); wInt(L"view", L"effectpage", g_set.fxPage);
     wInt(L"window", L"x", g_set.wx); wInt(L"window", L"y", g_set.wy); wInt(L"window", L"w", g_set.ww); wInt(L"window", L"h", g_set.wh); wInt(L"window", L"max", g_set.maxed);
     WritePrivateProfileStringW(L"recent", nullptr, nullptr, g_ini.c_str());
     for (size_t i = 0; i < g_set.recent.size(); i++) { wchar_t k[8]; swprintf(k, 8, L"%d", (int)i); WritePrivateProfileStringW(L"recent", k, g_set.recent[i].c_str(), g_ini.c_str()); }
@@ -510,8 +517,26 @@ static int barRowH() { return g_uiH + S_(16); }
 static int barH() { return g_bar ? barRowH() * g_bar : 0; }
 static int textH() { return std::max(0, g_clientH - statusH() - barH()); }
 static int rows() { return std::max(1, textH() / g_lineH); }
-static int visCols() { return std::max(1, (g_clientW - textX0()) / g_cellW); }
-static int wrapCols() { return std::max(8, visCols() - 1); }
+static int visW() { return std::max(g_cellW, g_clientW - textX0()); }
+static int wrapW() { return std::max(8 * g_cellW, visW() - g_cellW); }
+
+// ---- how wide a character is on screen, in pixels (x: where it starts, for tabs).
+// Fixed-width fonts are whole cells, no lookups. Other fonts are measured a page of 256 characters at a time, and
+// characters the font doesn't have are shown in Consolas.
+static bool g_prop = false;                        // the font needs measuring
+static HFONT g_fbFont = nullptr; static int g_fbY = 0, g_fontPx = 0, g_fontCells = 0;
+static int g_baseY = 0, g_lift = 0;               // where in a row the letters stand, and how far the font floats above its own baseline
+#include "fonts.h"
+static inline int advOf(uint32_t cp) {
+    if (cp >= 0x10000 || cp < 0x20 || cp == 0x7F) return -1;
+    if (g_adv[cp >> 8].empty()) fillAdv((int)(cp >> 8));
+    return g_adv[cp >> 8][cp & 255];
+}
+static inline int cwidth(uint32_t cp, int x, bool bad) {
+    if (cp == '\t' && !bad) { int t = g_tab * g_cellW; return t - x % t; }
+    if (g_prop) { int a = advOf(cp); if (a >= 0) return a; }
+    return cells(cp, bad) * g_cellW;
+}
 
 // ============================================================================
 // Layout: segments (<=16K bytes of one line) and visual rows
@@ -530,7 +555,7 @@ static void wrapBreaks(Seg& s) {
     if (g_set.wrap && s.ce > s.cs) {
         static std::string buf;
         D.read(s.cs, s.ce - s.cs, buf);
-        int W = wrapCols();
+        int W = wrapW();
         const unsigned char* b = (const unsigned char*)buf.data(); size_t n = buf.size(), i = 0, lineStart = 0, brk = SIZE_MAX;
         int col = 0, colBrk = 0;
         while (i < n) {
@@ -706,9 +731,9 @@ static void ensureVisible(bool center = false) {
         if (center) clampTop();
     }
     if (!g_set.wrap) {
-        int col = colOf(c, g_caret), vc = visCols(), m = std::min(8, vc / 4);
+        int col = colOf(c, g_caret), vc = visW(), m = std::min(8 * g_cellW, vc / 4);
         if (col < g_scrollX) g_scrollX = std::max(0, col - m);
-        else if (col >= g_scrollX + vc) g_scrollX = col - vc + 1 + m;
+        else if (col + g_cellW > g_scrollX + vc) g_scrollX = col - vc + g_cellW + m;
     } else g_scrollX = 0;
 }
 
@@ -736,8 +761,8 @@ static void updateScroll() {
     SetScrollInfo(g_hwnd, SB_VERT, &si, TRUE);
     if (!g_set.wrap) {
         SCROLLINFO h = { sizeof(h) }; h.fMask = SIF_ALL | SIF_DISABLENOSCROLL;
-        int vc = visCols();
-        h.nMin = 0; h.nMax = std::max(g_maxCol + 8, g_scrollX + vc); h.nPage = vc; h.nPos = g_scrollX;
+        int vc = visW();
+        h.nMin = 0; h.nMax = std::max(g_maxCol + 8 * g_cellW, g_scrollX + vc); h.nPage = vc; h.nPos = g_scrollX;
         SetScrollInfo(g_hwnd, SB_HORZ, &h, TRUE);
     }
 }
@@ -1276,8 +1301,10 @@ static bool inputBox(const wchar_t* title, const std::wstring& prompt, std::wstr
 // Fonts, theme
 // ============================================================================
 struct Theme { COLORREF bg, fg, gutBg, gutFg, gutCur, sel, cur, caret, stBg, stFg, stLine, hit, editBg, btnBg, btnDown, btnOn, btnOnFg, border, bad; };
+// effects glow, and so do three of the screen looks, which would drown black text in a white page: they get a dark page unless told otherwise
+static bool isDark() { return g_set.dark || (g_set.fxPage && (!g_set.fx.empty() || g_set.look == "look:jackpot" || g_set.look == "look:ghosttrail" || g_set.look == "look:broadcast")); }
 static Theme theme() {
-    if (g_set.dark) return { RGB(30, 30, 30), RGB(212, 212, 212), RGB(30, 30, 30), RGB(110, 118, 129), RGB(200, 200, 200), RGB(38, 79, 120), RGB(42, 42, 42), RGB(230, 230, 230), RGB(37, 37, 38), RGB(190, 190, 190), RGB(60, 60, 60),
+    if (isDark()) return { RGB(30, 30, 30), RGB(212, 212, 212), RGB(30, 30, 30), RGB(110, 118, 129), RGB(200, 200, 200), RGB(38, 79, 120), RGB(42, 42, 42), RGB(230, 230, 230), RGB(37, 37, 38), RGB(190, 190, 190), RGB(60, 60, 60),
                              RGB(110, 88, 20), RGB(52, 52, 52), RGB(58, 58, 58), RGB(80, 80, 80), RGB(0, 110, 200), RGB(255, 255, 255), RGB(85, 85, 85), RGB(245, 120, 120) };
     return { RGB(255, 255, 255), RGB(30, 30, 30), RGB(247, 247, 247), RGB(160, 160, 160), RGB(60, 60, 60), RGB(173, 214, 255), RGB(242, 246, 252), RGB(0, 0, 0), RGB(240, 240, 240), RGB(60, 60, 60), RGB(218, 218, 218),
              RGB(255, 226, 120), RGB(255, 255, 255), RGB(252, 252, 252), RGB(215, 215, 215), RGB(0, 120, 215), RGB(255, 255, 255), RGB(190, 190, 190), RGB(200, 30, 30) };
@@ -1289,20 +1316,39 @@ static HBRUSH brushOf(COLORREF c) {
 }
 
 static void barFonts();
+static unsigned g_fontEpoch = 0;                    // goes up whenever the font changes
+static int wantPx(int zoom) { return snapPx(std::max(4, MulDiv(g_set.fontPt * zoom / 10, g_dpi, 720)), g_fontCells); }
+static HFONT makeFace(int px, const wchar_t* face) {
+    return CreateFontW(-px, 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, g_fontCells ? NONANTIALIASED_QUALITY : CLEARTYPE_QUALITY, g_genRes ? 0 : FIXED_PITCH | FF_MODERN, face);
+}
 static void makeFonts() {
     if (g_font) DeleteObject(g_font);
     if (g_uiFont) DeleteObject(g_uiFont);
-    int pt10 = g_set.fontPt * g_zoom / 10;   // tenths of a point
-    int h = -MulDiv(pt10, g_dpi, 720); if (h > -4) h = -4;
-    g_font = CreateFontW(h, 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, FIXED_PITCH | FF_MODERN, g_set.face.c_str());
+    if (g_fbFont) { DeleteObject(g_fbFont); g_fbFont = nullptr; }
+    const std::wstring& face = g_genRes ? g_set.genFace : g_set.face; static std::wstring lastFace = L"Consolas"; const int oldCell = g_cellW;
+    if (face != lastFace) { lastFace = face; g_fontCells = face == L"Consolas" ? 0 : pixelCells(face.c_str()); }
+    g_fontPx = wantPx(g_zoom); clearAdv(); g_fontEpoch++;
+    g_font = makeFace(g_fontPx, face.c_str());
     g_uiFont = CreateFontW(-MulDiv(9, g_dpi, 72), 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH, L"Segoe UI");
     HDC dc = GetDC(g_hwnd);
     HGDIOBJ o = SelectObject(dc, g_font);
     TEXTMETRICW tm; GetTextMetricsW(dc, &tm);
     SIZE sz; GetTextExtentPoint32W(dc, L"MMMMMMMMMM", 10, &sz);
+    int gap = std::max(1, MulDiv(2, g_dpi, 96) * g_zoom / 100), asc = tm.tmAscent, desc = tm.tmDescent, base = asc, lift = 0, fbAsc = asc;
+    g_prop = g_genRes != nullptr || (tm.tmPitchAndFamily & TMPF_FIXED_PITCH) != 0;      // (that flag means the opposite of its name)
+    if (g_prop) {
+        g_fbFont = CreateFontW(-std::max(4, g_fontPx), 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, FIXED_PITCH | FF_MODERN, L"Consolas");
+        SelectObject(dc, g_fbFont); GetTextMetricsW(dc, &tm); GetTextExtentPoint32W(dc, L"MMMMMMMMMM", 10, &sz);
+        fbAsc = tm.tmAscent; SelectObject(dc, g_font); int t = 0, b = 0;
+        // some fonts claim twice the room they use, or float above their own baseline, so their letters get measured
+        if (extent(dc, L"H", t, b) && abs(b) * 10 > g_fontPx) lift = b;
+        if (extent(dc, L"HAbdfkl|{(J\x00C5\x00C9", t, b)) asc = t - lift;
+        if (extent(dc, L"Hgjpqy|{(,Q\x00C7", t, b)) desc = lift - b;
+        asc = std::max(asc, fbAsc); desc = std::max(desc, (int)tm.tmDescent);
+    }
     g_cellW = std::max(1, (int)((sz.cx + 5) / 10));
-    int gap = std::max(1, MulDiv(2, g_dpi, 96) * g_zoom / 100);
-    g_lineH = tm.tmHeight + gap; g_textY = gap / 2;
+    g_lineH = asc + desc + gap; g_textY = gap / 2 + asc + lift - base; g_fbY = gap / 2 + asc - fbAsc; g_baseY = gap / 2 + asc; g_lift = lift;
+    if (g_cellW != oldCell) { g_scrollX = MulDiv(g_scrollX, g_cellW, oldCell); g_maxCol = MulDiv(g_maxCol, g_cellW, oldCell); } g_wantCol = -1;
     SelectObject(dc, g_uiFont); GetTextMetricsW(dc, &tm); g_uiH = tm.tmHeight;
     SelectObject(dc, o); ReleaseDC(g_hwnd, dc);
     barFonts();
@@ -1314,14 +1360,14 @@ static void applyDark() {
     if (dwm) {
         typedef HRESULT(WINAPI* DSWA)(HWND, DWORD, LPCVOID, DWORD);
         DSWA f = (DSWA)GetProcAddress(dwm, "DwmSetWindowAttribute");
-        BOOL v = g_set.dark ? TRUE : FALSE;
+        BOOL v = isDark() ? TRUE : FALSE;
         if (f && f(g_hwnd, 20, &v, sizeof(v)) != S_OK) f(g_hwnd, 19, &v, sizeof(v));
     }
     static HMODULE ux = LoadLibraryW(L"uxtheme.dll");
     if (ux) {
         typedef HRESULT(WINAPI* SWT)(HWND, LPCWSTR, LPCWSTR);
         SWT f = (SWT)GetProcAddress(ux, "SetWindowTheme");
-        if (f) f(g_hwnd, g_set.dark ? L"DarkMode_Explorer" : L"Explorer", nullptr);
+        if (f) f(g_hwnd, isDark() ?L"DarkMode_Explorer" : L"Explorer", nullptr);
     }
     SetWindowPos(g_hwnd, nullptr, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_FRAMECHANGED);
     RedrawWindow(g_hwnd, nullptr, nullptr, RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN);
@@ -1369,10 +1415,22 @@ static std::wstring statusRight() {
     return s;
 }
 
-static void paint(HDC hdc) {
+// The page without its text, the text alone (white on black), or just the status bar: effects are put together from
+// these. RowText is what one row of the screen says, for the effects that draw the letters themselves.
+enum { P_ALL, P_PAGE, P_BASE, P_MASK, P_STATUS };
+struct RowText { int y, x; std::vector<wchar_t> ws; std::vector<INT> dx; std::vector<char> fb; };
+static void drawRun(HDC dc, int x, int y, const RECT* clip, const wchar_t* ws, const INT* dx, const char* fb, size_t n) {
+    for (size_t i = 0; i < n;) {      // letters the font doesn't have come from the fallback font
+        size_t j = i + 1; int w = dx[i]; while (j < n && (fb[j] == fb[i])) w += dx[j++];
+        SelectObject(dc, fb[i] ? g_fbFont : g_font);
+        ExtTextOutW(dc, x, y + (fb[i] ? g_fbY : g_textY), clip ? ETO_CLIPPED : 0, clip, ws + i, (UINT)(j - i), dx + i);
+        x += w; i = j;
+    }
+}
+static void paint(HDC hdc, int part = P_ALL, std::vector<RowText>* cap = nullptr) {
     RECT rc; GetClientRect(g_hwnd, &rc);
     int W = rc.right, H = rc.bottom; if (W <= 0 || H <= 0) return;
-    int sh = statusH(), bh = barH(), th = std::max(0, H - sh - bh), gw = gutterW(), x0 = textX0(), R = (th + g_lineH - 1) / g_lineH, vc = visCols();
+    int sh = statusH(), bh = barH(), th = std::max(0, H - sh - bh), gw = gutterW(), x0 = textX0(), R = (th + g_lineH - 1) / g_lineH, vc = visW();
     // Back buffer is one row tall: each row (and the status bar) is composed off-screen and
     // blitted, so there's no flicker but no full-window bitmap sitting in memory either.
     int needH = std::max(g_lineH, sh);
@@ -1385,15 +1443,18 @@ static void paint(HDC hdc) {
         g_memBmp = nb;
     }
     HDC dc = g_memDC; Theme T = theme();
-    if (bh) { fillRect(hdc, 0, th, W, th + bh, T.stBg); fillRect(hdc, 0, th, W, th + 1, T.stLine); }
-    SelectObject(dc, g_font); SetBkMode(dc, TRANSPARENT);
+    const bool mask = part == P_MASK, text = part != P_BASE, rowsOn = part != P_STATUS;
+    if (mask) { T.bg = T.gutBg = T.sel = T.cur = T.caret = T.hit = RGB(0, 0, 0); T.fg = RGB(255, 255, 255); }
+    if (bh && (part == P_ALL || part == P_STATUS)) { fillRect(hdc, 0, th, W, th + bh, T.stBg); fillRect(hdc, 0, th, W, th + 1, T.stLine); }
+    SetBkMode(dc, TRANSPARENT);
+    if (rowsOn) {
 
     VIter it; it.at(g_top); g_top = it.a();
     VIter ci; ci.at(g_caret); u64 crow = ci.a();
     u64 sa = std::min(g_caret, g_anchor), sb = std::max(g_caret, g_anchor); bool hasSel = sa != sb;
     bool ln = g_set.lineNums && D.known;
     u64 lineNo = ln ? D.linesBefore(g_top) + 1 : 0;
-    static std::string buf; static std::vector<wchar_t> ws; static std::vector<INT> dx; static std::vector<int> colAt;
+    static std::string buf; static std::vector<wchar_t> ws; static std::vector<INT> dx; static std::vector<int> colAt; static std::vector<char> fb;
     int maxCol = 0;
     // every match on screen gets highlighted while the find bar is open
     std::vector<u64> hits; u64 hm = g_lastPat.size();
@@ -1408,17 +1469,18 @@ static void paint(HDC hdc) {
         fillRect(dc, 0, 0, W, g_lineH, T.bg);
         if (gw) fillRect(dc, 0, 0, gw, g_lineH, T.gutBg);
         if (!hasSel && a == crow) fillRect(dc, gw, y, W, y + g_lineH, T.cur);
-        if (ln && it.first()) {
+        if (ln && it.first() && !mask) {
             wchar_t num[32]; swprintf(num, 32, L"%llu", (unsigned long long)lineNo);
             int len = (int)wcslen(num);
             bool curLine = (crow >= a && ci.s.ls == it.s.ls);
             SetTextColor(dc, curLine ? T.gutCur : T.gutFg);
-            ExtTextOutW(dc, gw - (len + 1) * g_cellW, y + g_textY, 0, nullptr, num, len, nullptr);
+            SelectObject(dc, g_prop ? g_fbFont : g_font);
+            ExtTextOutW(dc, gw - (len + 1) * g_cellW, y + (g_prop ? g_fbY : g_textY), 0, nullptr, num, len, nullptr);
         }
         D.read(a, b - a, buf);
-        ws.clear(); dx.clear();
+        ws.clear(); dx.clear(); fb.clear();
         const unsigned char* s = (const unsigned char*)buf.data(); size_t n = buf.size(), i = 0;
-        int col = 0, startCol = -1, c0 = -1, c1 = -1, caretCol = -1, lim = g_scrollX + vc + 2;
+        int col = 0, startCol = -1, c0 = -1, c1 = -1, caretCol = -1, lim = g_scrollX + vc;
         bool needCols = !hits.empty();
         if (needCols) colAt.assign(n + 1, 0);
         while (i < n) {
@@ -1427,9 +1489,9 @@ static void paint(HDC hdc) {
             if (c0 < 0 && p >= sa) c0 = col;
             if (c1 < 0 && p >= sb) c1 = col;
             uint32_t cp; bool bad; int l = dec(s + i, n - i, cp, bad); int w = cwidth(cp, col, bad);
-            if (col >= g_scrollX && col < lim) {
+            if (col + w >= g_scrollX && col < lim) {
                 if (startCol < 0) startCol = col;
-                int px = w * g_cellW;
+                const int px = w; char f = g_prop && cp != '\t' && advOf(cp) < 0 ? 1 : 0; fb.push_back(f); if (cp >= 0x10000) fb.push_back(f);
                 if (cp == '\t') { ws.push_back(L' '); dx.push_back(px); }
                 else if (!bad && (cp < 0x20 || cp == 0x7F)) { ws.push_back(cp == 0x7F ? 0x2421 : (wchar_t)(0x2400 + cp)); dx.push_back(px); }
                 else if (cp >= 0x10000) { uint32_t v = cp - 0x10000; ws.push_back((wchar_t)(0xD800 + (v >> 10))); ws.push_back((wchar_t)(0xDC00 + (v & 0x3FF))); dx.push_back(px); dx.push_back(0); }
@@ -1445,7 +1507,7 @@ static void paint(HDC hdc) {
                 if (hp >= b) break;
                 if (he <= a) continue;
                 u64 s0 = std::max(hp, a) - a, s1 = std::min(he, b) - a;
-                int x1 = std::max(gw, x0 + (colAt[(size_t)s0] - g_scrollX) * g_cellW), x2 = x0 + (colAt[(size_t)s1] - g_scrollX) * g_cellW;
+                int x1 = std::max(gw, x0 + colAt[(size_t)s0] - g_scrollX), x2 = x0 + colAt[(size_t)s1] - g_scrollX;
                 if (x2 > x1) fillRect(dc, x1, y, x2, y + g_lineH, T.hit);
             }
         }
@@ -1455,19 +1517,20 @@ static void paint(HDC hdc) {
         maxCol = std::max(maxCol, col);
         if (hasSel && sa <= b && sb >= a) {
             bool nlSel = it.lastOfLine() && !it.s.eof && sb > b;
-            int e = c1 + (nlSel ? 1 : 0);
+            int e = c1 + (nlSel ? g_cellW : 0);
             if (e > c0) {
-                int l = x0 + (c0 - g_scrollX) * g_cellW, rr = x0 + (e - g_scrollX) * g_cellW;
+                int l = x0 + c0 - g_scrollX, rr = x0 + e - g_scrollX;
                 l = std::max(l, gw); if (rr > l) fillRect(dc, l, y, rr, y + g_lineH, T.sel);
             }
         }
-        if (!ws.empty()) {
+        if (!ws.empty() && text) {
             SetTextColor(dc, T.fg);
             RECT clip = { gw, y, W, y + g_lineH };
-            ExtTextOutW(dc, x0 + (startCol - g_scrollX) * g_cellW, y + g_textY, ETO_CLIPPED, &clip, ws.data(), (UINT)ws.size(), dx.data());
+            drawRun(dc, x0 + startCol - g_scrollX, y, &clip, ws.data(), dx.data(), fb.data(), ws.size());
         }
-        if (a == crow && caretCol >= 0 && g_focus && g_caretOn) {
-            int x = x0 + (caretCol - g_scrollX) * g_cellW;
+        if (cap && !ws.empty()) { cap->emplace_back(); RowText& t = cap->back(); t.y = ry; t.x = x0 + startCol - g_scrollX; t.ws = ws; t.dx = dx; t.fb = fb; }
+        if (a == crow && caretCol >= 0 && g_focus && g_caretOn && !mask) {
+            int x = x0 + caretCol - g_scrollX;
             if (x >= gw) fillRect(dc, x, y, x + std::max(2, S_(2)), y + g_lineH, T.caret);
         }
         BitBlt(hdc, 0, ry, W, std::min(g_lineH, th - ry), dc, 0, 0, SRCCOPY);
@@ -1478,7 +1541,8 @@ static void paint(HDC hdc) {
     int ey = r * g_lineH;
     if (ey < th) { fillRect(hdc, 0, ey, W, th, T.bg); if (gw) fillRect(hdc, 0, ey, gw, th, T.gutBg); }
     if (maxCol != g_maxCol) { g_maxCol = maxCol; }
-    if (sh) {
+    }
+    if (sh && (part == P_ALL || part == P_STATUS)) {
         fillRect(dc, 0, 0, W, sh, T.stBg);
         fillRect(dc, 0, 0, W, 1, T.stLine);
         SelectObject(dc, g_uiFont); SetTextColor(dc, T.stFg);
@@ -1501,7 +1565,7 @@ static u64 hitTest(int x, int y) {
     VIter it; it.at(g_top);
     if (r < 0) { for (int i = 0; i < -r; i++) if (!it.prev()) return 0; }
     else { for (int i = 0; i < r; i++) if (!it.next()) return D.size(); }
-    double fx = (double)(x - textX0()) / g_cellW + g_scrollX;
+    double fx = (double)(x - textX0()) + g_scrollX;
     if (fx < 0) fx = 0;
     return posAtCol(it, fx);
 }
@@ -1803,19 +1867,13 @@ static void insertTimeDate() {
     replaceSel(u16to8(s.data(), s.size()), K_OTHER);
 }
 static void setZoom(int z) {
-    g_zoom = std::max(30, std::min(500, z));
-    makeFonts(); clampTop(); ensureVisible(); refresh();
+    z = std::max(30, std::min(500, z)); int d = z > g_zoom ? 10 : -10;
+    if (z != 100) while (z + d >= 30 && z + d <= 500 && wantPx(z) == g_fontPx) z += d;      // pixel fonts grow in big steps: go on until something changes
+    if (z == g_zoom) return;
+    g_zoom = z; makeFonts(); clampTop(); ensureVisible(); refresh();
 }
-static void chooseFont() {
-    LOGFONTW lf = {}; wcsncpy(lf.lfFaceName, g_set.face.c_str(), LF_FACESIZE - 1);
-    lf.lfHeight = -MulDiv(g_set.fontPt, g_dpi, 72);
-    CHOOSEFONTW cf = { sizeof(cf) }; cf.hwndOwner = g_hwnd; cf.lpLogFont = &lf;
-    cf.Flags = CF_SCREENFONTS | CF_FIXEDPITCHONLY | CF_INITTOLOGFONTSTRUCT | CF_NOVERTFONTS;
-    auto pChooseFontW = LAZY(L"comdlg32.dll", ChooseFontW);
-    if (!pChooseFontW || !pChooseFontW(&cf)) return;
-    g_set.face = lf.lfFaceName; g_set.fontPt = std::max(6, std::min(48, cf.iPointSize / 10));
-    makeFonts(); clampTop(); ensureVisible(); refresh(); saveSettings();
-}
+#include "picker.h"
+#include "fx.h"
 static void setEnc(Enc e) { if (g_enc != e) { g_enc = e; g_metaDirty = true; refresh(); } }
 static void setEol(bool crlf) { if (g_crlf != crlf || !g_eolConvert) { g_crlf = crlf; g_eolConvert = true; g_metaDirty = true; refresh(); setMsg(crlf ? L"Line endings will be saved as Windows (CRLF)" : L"Line endings will be saved as Unix (LF)"); } }
 static void toggleWrap() {
@@ -1835,11 +1893,14 @@ static void about() {
         L"Ctrl+Plus / Minus / 0, or Ctrl+wheel: zoom\n"
         L"Alt+Z  Word wrap      Ctrl+Up/Down  scroll without moving\n\n"
         L"Double-click selects a word, triple-click a line.\n"
-        L"Drop a file on the window to open it.",
+        L"Drop a file on the window to open it.\n\n"
+        L"View > Font has every font from the other projects, and the Effects menu\n"
+        L"has their effects. Effects only change how the page looks, never the file.",
         L"About ggtext", MB_ICONINFORMATION);
 }
 
 static void command(int id) {
+    if (fxCommand(id)) return;
     switch (id) {
     case ID_NEW: if (confirmDiscard()) newDoc(); break;
     case ID_NEWWIN: {
@@ -1931,7 +1992,7 @@ static void buildMenu() {
     AppendMenuW(v, MF_STRING, ID_STATUS, L"&Status Bar");
     AppendMenuW(v, MF_STRING, ID_DARK, L"&Dark Mode");
     AppendMenuW(v, MF_SEPARATOR, 0, nullptr);
-    AppendMenuW(v, MF_STRING, ID_FONT, L"&Font...");
+    AppendMenuW(v, MF_STRING, ID_FONT, L"&Fonts...");
     AppendMenuW(v, MF_POPUP, (UINT_PTR)tabs, L"&Tab Width");
     AppendMenuW(v, MF_SEPARATOR, 0, nullptr);
     AppendMenuW(v, MF_STRING, ID_ZOOMIN, L"Zoom &In\tCtrl+Plus");
@@ -1949,12 +2010,15 @@ static void buildMenu() {
     AppendMenuW(m, MF_POPUP, (UINT_PTR)f, L"&File");
     AppendMenuW(m, MF_POPUP, (UINT_PTR)e, L"&Edit");
     AppendMenuW(m, MF_POPUP, (UINT_PTR)v, L"&View");
+    g_fxMenu = CreatePopupMenu(); AppendMenuW(g_fxMenu, MF_STRING, ID_FXOFF, L"&Off");      // the rest is added when it's first opened
+    AppendMenuW(m, MF_POPUP, (UINT_PTR)g_fxMenu, L"Effec&ts");
     AppendMenuW(m, MF_POPUP, (UINT_PTR)en, L"E&ncoding");
     AppendMenuW(m, MF_POPUP, (UINT_PTR)h, L"&Help");
     g_menu = m;
 }
 
 static void initMenu(HMENU m) {
+    if (m == g_fxMenu) { fxMenuOpen(); return; }
     if (m == g_recentMenu) {
         while (GetMenuItemCount(m) > 0) DeleteMenu(m, 0, MF_BYPOSITION);
         for (size_t i = 0; i < g_set.recent.size(); i++) {
@@ -2082,14 +2146,14 @@ static void caretPixel(POINT& pt) {
     VIter c; c.at(g_caret); u64 ca = c.a();
     VIter t; t.at(g_top); int r = 0, R = rows();
     while (r < R && t.a() < ca && t.next()) r++;
-    pt.x = textX0() + (colOf(c, g_caret) - g_scrollX) * g_cellW; pt.y = r * g_lineH;
+    pt.x = textX0() + colOf(c, g_caret) - g_scrollX; pt.y = r * g_lineH;
 }
 
 static LRESULT CALLBACK WndProc(HWND h, UINT m, WPARAM w, LPARAM l) {
     switch (m) {
     case WM_CREATE: g_hwnd = h; return 0;
     case WM_SIZE:
-        if (w == SIZE_MINIMIZED) { SetProcessWorkingSetSize(GetCurrentProcess(), (SIZE_T)-1, (SIZE_T)-1); return 0; }
+        if (w == SIZE_MINIMIZED) { fxTimer(); SetProcessWorkingSetSize(GetCurrentProcess(), (SIZE_T)-1, (SIZE_T)-1); return 0; }
         g_clientW = LOWORD(l); g_clientH = HIWORD(l);
         layoutBar();
         if (D.size() || g_top) clampTop();
@@ -2108,7 +2172,7 @@ static LRESULT CALLBACK WndProc(HWND h, UINT m, WPARAM w, LPARAM l) {
     case WM_DRAWITEM: drawBarButton((DRAWITEMSTRUCT*)l); return TRUE;
     case WM_PAINT: {
         PAINTSTRUCT ps; HDC dc = BeginPaint(h, &ps);
-        paint(dc);
+        if (fxOn()) fxPaint(dc); else paint(dc);
         EndPaint(h, &ps);
         static int lastMax = -1;
         if (!g_set.wrap && lastMax != g_maxCol) { lastMax = g_maxCol; updateScroll(); }
@@ -2117,6 +2181,7 @@ static LRESULT CALLBACK WndProc(HWND h, UINT m, WPARAM w, LPARAM l) {
     case WM_ERASEBKGND: return 1;
     case WM_SETFOCUS: g_focus = true; g_caretOn = true; SetTimer(h, 1, GetCaretBlinkTime(), nullptr); InvalidateRect(h, nullptr, FALSE); return 0;
     case WM_KILLFOCUS: g_focus = false; KillTimer(h, 1); InvalidateRect(h, nullptr, FALSE); return 0;
+    case WM_APP + 3: picFinished((PicJob*)l); return 0;
     case WM_TIMER:
         if (w == 1) { g_caretOn = !g_caretOn; InvalidateRect(h, nullptr, FALSE); }
         else if (w == 2) {
@@ -2125,7 +2190,9 @@ static LRESULT CALLBACK WndProc(HWND h, UINT m, WPARAM w, LPARAM l) {
             // startup is done (fonts, menus, first paint): give the one-off startup pages back to Windows
             KillTimer(h, 4);
             SetProcessWorkingSetSize(GetCurrentProcess(), (SIZE_T)-1, (SIZE_T)-1);
-        } else if (w == 3) {
+        } else if (w == 5) fxTick();
+        else if (w == 6) { if (!g_picBusy) { KillTimer(h, 6); picStart(); } }
+        else if (w == 3) {
             if (D.th.joinable() && !D.idxDone) InvalidateRect(h, nullptr, FALSE); else KillTimer(h, 3);
         }
         return 0;
@@ -2241,13 +2308,13 @@ static LRESULT CALLBACK WndProc(HWND h, UINT m, WPARAM w, LPARAM l) {
         g_wheelAcc += d;
         int steps = g_wheelAcc / WHEEL_DELTA; g_wheelAcc -= steps * WHEEL_DELTA;
         if (steps) {
-            if ((GET_KEYSTATE_WPARAM(w) & MK_SHIFT) && !g_set.wrap) { g_scrollX = std::max(0, g_scrollX - steps * 6); refresh(); }
+            if ((GET_KEYSTATE_WPARAM(w) & MK_SHIFT) && !g_set.wrap) { g_scrollX = std::max(0, g_scrollX - steps * 6 * g_cellW); refresh(); }
             else { scrollBy(-steps * (int)lines); refresh(); }
         }
         return 0;
     }
     case WM_MOUSEHWHEEL:
-        if (!g_set.wrap) { int d = GET_WHEEL_DELTA_WPARAM(w); g_scrollX = std::max(0, g_scrollX + (d > 0 ? 6 : -6)); refresh(); }
+        if (!g_set.wrap) { int d = GET_WHEEL_DELTA_WPARAM(w); g_scrollX = std::max(0, g_scrollX + (d > 0 ? 6 : -6) * g_cellW); refresh(); }
         return 0;
     case WM_VSCROLL: {
         int R = rows();
@@ -2271,10 +2338,10 @@ static LRESULT CALLBACK WndProc(HWND h, UINT m, WPARAM w, LPARAM l) {
         return 0;
     }
     case WM_HSCROLL: {
-        int vc = visCols();
+        int vc = visW();
         switch (LOWORD(w)) {
-        case SB_LINELEFT: g_scrollX -= 4; break;
-        case SB_LINERIGHT: g_scrollX += 4; break;
+        case SB_LINELEFT: g_scrollX -= 4 * g_cellW; break;
+        case SB_LINERIGHT: g_scrollX += 4 * g_cellW; break;
         case SB_PAGELEFT: g_scrollX -= vc; break;
         case SB_PAGERIGHT: g_scrollX += vc; break;
         case SB_THUMBTRACK: case SB_THUMBPOSITION: {
@@ -2422,11 +2489,17 @@ static void memReport(const char* tag, bool modules) {
         }
     }
 }
+#include "tests.h"
 static void selftest() {
     wchar_t exe[MAX_PATH]; GetModuleFileNameW(nullptr, exe, MAX_PATH);
     std::wstring dir = exe; dir = dir.substr(0, dir.find_last_of(L"\\/") + 1);
-    g_log = _wfopen((dir + L"selftest.log").c_str(), L"w");
+    CreateDirectoryW((dir + L"obj").c_str(), nullptr); const std::wstring pics = dir + L"obj\\";
+    // --selftest core | fonts | text | paint | look | pic0..pic3: parts that don't depend on each other, so build.bat can run them side by side
+    const wchar_t* part = wcsstr(GetCommandLineW(), L"--selftest"); part += 10; while (*part == L' ') part++; std::wstring name = *part ? part : L"core"; name = name.substr(0, name.find(L' '));
+    g_log = _wfopen((pics + L"selftest_" + name + L".log").c_str(), L"w");
     if (!g_log) return;
+    if (name == L"fonts") { testFonts(pics); testEditorFonts(pics); tlog("END\n"); fclose(g_log); return; }
+    if (name != L"core") { testEffects(pics, name); tlog("END\n"); fclose(g_log); return; }
     {   // empty document, painted, the way it sits after launch
         newDoc();
         HDC dc = GetDC(g_hwnd); paint(dc); ReleaseDC(g_hwnd, dc);
@@ -2642,7 +2715,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR, int show) {
     int argc = (int)argv.size();
     for (int i = 1; i < argc; i++) if (argv[i] == L"--selftest") g_selftest = true;
     loadSettings();
-    if (g_selftest) { g_set.wrap = 1; g_set.lineNums = 1; g_set.status = 1; g_set.fontPt = 11; g_set.face = L"Consolas"; g_tab = 4; }
+    if (g_selftest) { g_ini.clear(); g_set.gen.clear(); g_set.genFace.clear(); g_set.fx.clear(); g_set.look.clear(); g_set.dark = 0; g_set.wrap = 1; g_set.lineNums = 1; g_set.status = 1; g_set.fontPt = 11; g_set.face = L"Consolas"; g_tab = 4; }
 
     WNDCLASSEXW wc = { sizeof(wc) };
     wc.style = CS_DBLCLKS; wc.lpfnWndProc = WndProc; wc.hInstance = hi;
@@ -2668,8 +2741,8 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR, int show) {
         if (f) g_dpi = f(hwnd); else { HDC dc = GetDC(hwnd); g_dpi = GetDeviceCaps(dc, LOGPIXELSY); ReleaseDC(hwnd, dc); }
         if (g_dpi <= 0) g_dpi = 96;
     }
-    makeFonts();
-    if (g_set.dark) applyDark();
+    loadGenFont(); makeFonts();
+    if (isDark()) applyDark();
     if (!g_set.wrap) ShowScrollBar(hwnd, SB_HORZ, TRUE);
     { RECT rc; GetClientRect(hwnd, &rc); g_clientW = rc.right; g_clientH = rc.bottom; }
 
@@ -2695,5 +2768,6 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR, int show) {
         TranslateMessage(&msg);
         DispatchMessageW(&msg);
     }
+    if (g_picBusy) ExitProcess(0);                 // a picture effect is still running: don't pull its memory away, just leave
     return 0;
 }
