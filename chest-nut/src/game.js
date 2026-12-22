@@ -443,7 +443,7 @@ function resize() {
   document.documentElement.style.setProperty('--levers', innerWidth - $('yard').offsetLeft - Math.round(MID() - big('maw').width / 2) + 'px');      // the top bar's text stays left of it
   cell = innerWidth >= 1700 && innerHeight >= 900 ? 40 : 32; document.documentElement.style.setProperty('--c', cell + 'px');
   drawBack();
-  stack = []; dens = [];
+  stack = []; dens = []; denCount = denShake = 0;
   fill(); fillDen();
   if (!first) { stack.forEach((c, i) => { c.y = H - FOOT - (i + 1) * CH; }); if (den) { let y = H - den.foot; for (const m of dens) m.y = y -= tallOf(m); } }
   relabel(); bagDirty = true;
@@ -546,19 +546,33 @@ let mouth = 0;                                       // where the chests come ou
 
 // The monsters on the left stand on each other just like the chests, each on its own slab. They are only there to look at:
 // hit one and it bursts, nothing drops, the next one comes down. Which ones there are is in art.js, the Monsters tab picks.
+// The boss is the third one and then every twelfth, never two at once. It takes BOSS_HITS, and the whole column feels them.
+let denCount = 0, denShake = 0;
+const mobPic = m => pic(den.kind + (m.pal === BOSS && m.hp <= BOSS_HITS / 2 ? 'hurt' : '') + m.pal);
 const tallOf = m => pic(den.kind + m.pal).height + 2;
 function fillDen() {
   if (!den) return;
   let tall = dens.reduce((n, m) => n + tallOf(m), 0);
   while (tall < H + 130) {
-    const top = dens[dens.length - 1], m = { y: 0, vy: top ? top.vy : 0, pal: newMob(dens.map(m => m.pal)), jig: 0 };
+    const top = dens[dens.length - 1], m = { y: 0, vy: top ? top.vy : 0, pal: newMob(dens.map(m => m.pal)), jig: 0, hp: BOSS_HITS };
+    if (denCount++ % 12 === 2 && !mobOff.has(BOSS) && !dens.some(o => o.pal === BOSS)) m.pal = BOSS;
     m.y = Math.min(0, top ? top.y : 0) - tallOf(m); dens.push(m); tall += tallOf(m);
   }
 }
 const mobAt = (x, y) => den && x >= 0 && x < FL && y > den.mouth ? dens.findIndex(m => y >= m.y && y < m.y + tallOf(m)) : -1;
 function squash(i) {
-  const m = dens[i], y = clamp(m.y + tallOf(m) / 2, den.mouth, H);
+  const m = dens[i], y = clamp(m.y + tallOf(m) / 2, den.mouth, H), boss = m.pal === BOSS, k1 = den.w / 90;
+  if (boss && --m.hp > 0) {                                 // a stone chips off where it was hit
+    denShake = Math.max(denShake, 0.5); note(95, 38, 0.16, 0.5); crack(0.3);
+    if (m.hp === BOSS_HITS / 2) { denShake = 1; note(70, 24, 0.7, 0.6, 'sawtooth'); crack(0.5); }
+    for (let k = 0; k < (m.hp === BOSS_HITS / 2 ? 30 : 7) && bits.length < 500; k++) bits.push({ x: mouse.x + rnd(16) - 8, y: mouse.y + rnd(16) - 8, vx: rnd(420) - 210, vy: -rnd(320) - 40, s: 3 + Math.floor(rnd(4)), c: pick(bitsOf(m.pal, 'mob')), t: 0.4 + rnd(0.4) });
+    return;
+  }
   dens.splice(i, 1); popSound();
+  if (boss) {                                               // and then the whole mountain comes down
+    denShake = 1.6; note(80, 20, 1.1, 0.7, 'sawtooth'); note(55, 24, 0.9, 0.7, 'triangle', 0.08); crack(0.6);
+    for (let k = 0; k < 110 && bits.length < 500; k++) bits.push({ x: den.mid + rnd(den.w * 0.9) - den.w * 0.45, y: clamp(m.y + rnd(tallOf(m)), den.mouth, H), vx: rnd(560) - 280, vy: -rnd(420) - 20, s: Math.round((4 + rnd(9)) * k1), c: pick(bitsOf(m.pal, k % 5 ? 'mob' : 'mobhurt')), t: 0.6 + rnd(0.9) });
+  }
   for (let k = 0; k < 16 && bits.length < 500; k++) bits.push({ x: den.mid + rnd(den.w * 0.6) - den.w * 0.3, y: y + rnd(40) - 20, vx: rnd(480) - 200, vy: -rnd(300) - 30, s: 3 + Math.floor(rnd(5)), c: pick(bitsOf(m.pal, 'mob')), t: 0.4 + rnd(0.5) });
   fillDen();
 }
@@ -566,14 +580,19 @@ function drawDen(dt) {
   if (!den) return;
   fillDen();
   const over = mouse.mode ? -1 : mobAt(mouse.x, mouse.y); let floor = H - den.foot;
-  ux.save(); ux.beginPath(); ux.rect(0, den.mouth, FL, H - den.mouth); ux.clip();
+  ux.save(); ux.beginPath(); ux.rect(den.sp, den.mouth, den.w + 4, H - den.mouth); ux.clip();
+  denShake = Math.max(0, denShake - dt * 2.2); if (denShake && !calm) ux.translate(Math.round((rnd(2) - 1) * 4 * denShake), Math.round((rnd(2) - 1) * 3 * denShake));
   dens.forEach((m, i) => {
-    const p = pic(den.kind + m.pal), h = p.height, rest = floor - h - 2;
+    const p = mobPic(m), h = p.height, rest = floor - h - 2;
     if (m.y < rest) { m.vy += 5200 * dt; m.y += m.vy * dt; }
-    if (m.y >= rest) { if (m.vy > 60) m.jig = Math.min(1, m.vy / 900); m.y = rest; m.vy = 0; }
+    if (m.y >= rest) { if (m.vy > 60) { if (m.pal === BOSS) denShake = Math.max(denShake, Math.min(0.8, m.vy / 1200)); else m.jig = Math.min(1, m.vy / 900); } m.y = rest; m.vy = 0; }      // clay gives, stone thuds
     m.jig = Math.max(0, m.jig - dt * 6); floor = m.y;
     const q = Math.round(m.jig * 9);                         // clay gives a little when it lands
     if (m.y > -h) ux.drawImage(p, Math.round(den.mid - p.width / 2) - (q >> 1), Math.round(m.y) + 2 + q, p.width + q, h - q);
+    if (m.pal === BOSS && m.hp < BOSS_HITS) {               // what is left of it, cut into the front of its slab
+      const w = den.w - 16, x = Math.round(den.mid - w / 2), y = Math.round(m.y) + h - 6;
+      ux.fillStyle = '#161314'; ux.fillRect(x - 1, y - 1, w + 2, 5); ux.fillStyle = '#bc4042'; ux.fillRect(x, y, Math.round(w * m.hp / BOSS_HITS), 3);
+    }
     if (i === over) { ux.strokeStyle = '#c27638'; ux.lineWidth = 2; ux.strokeRect(den.sp + 1, Math.round(m.y) + 1, den.w + 2, h + 1); }
   });
   ux.fillStyle = '#000000'; ux.globalAlpha = 0.3;

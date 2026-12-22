@@ -82,7 +82,8 @@ ready.then(async ok => {
     devGo('mobs'); toggleDev(true);
     if (scene === 'mobs2') { denPage.querySelector('[data-big="3"]').click(); devEl.style.cssText = 'top:0;left:0;width:1500px;max-height:none'; }
   }
-  if (scene === 'pull') {                            // dev items in the bag, worn, on the ground and one on the cursor
+  if (scene === 'many') { const hurt = () => { for (const m of dens) if (m.pal === BOSS) m.hp = 4; requestAnimationFrame(hurt); }; hurt(); }          // the boss, cracked open, also if the column is filled again
+  if (scene === 'pull') {                           // dev items in the bag, worn, on the ground and one on the cursor
     devGo('items'); toggleDev(true);
     const of = (g, i) => fromPick(pickable.filter(k => k.startsWith(`l_${g}_`))[i]), wait = setInterval(() => { for (let i = 0; i < 1.5e7; i++) busy = (busy * 31 + i) | 0; }, 10);
     for (const [s, g] of [['weapon', 'bigsword'], ['off', 'smallshield'], ['head', 'helmet'], ['neck', 'amulet'], ['body', 'metal'], ['ring1', 'ring'], ['feet', 'shoes'], ['belt', 'belt']]) S.gear[s] = of(g, 7);
@@ -252,8 +253,9 @@ ready.then(async ok => {
     }
     // the monster column: the test window is resized by pretending the yard is wider
     if (scene === 'self') {
-      const odd = MOB_LOOKS.filter(l => { const p = pic('mob' + l), q = pic('wee' + l); return p.width > 91 || p.width < 84 || p.height > 106 || q.width > 61 || q.width < 55 || q.height > 71; });
-      check(`${MOB_LOOKS.length} monsters, all fit the column at both sizes, no two alike${odd.length ? ': ' + odd.map(l => `${l} ${pic('mob' + l).width}x${pic('mob' + l).height} ${pic('wee' + l).width}x${pic('wee' + l).height}`).join(', ') : ''}`, MOB_LOOKS.length === 20 && new Set(MOB_LOOKS.map(l => FILES['mob' + l])).size === 20 && !odd.length);
+      const odd = MOB_LOOKS.filter(l => { const p = pic('mob' + l), q = pic('wee' + l), t = l === BOSS ? 192 : 106; return p.width > 91 || p.width < 84 || p.height > t || q.width > 61 || q.width < 55 || q.height > t * 0.67 || l === BOSS && p.height < 150; });
+      check('the boss keeps its size when it cracks', ['mob', 'wee'].every(k => { const p = pic(k + BOSS), q = pic(k + 'hurt' + BOSS); return p.width === q.width && p.height === q.height && FILES[k + BOSS] !== FILES[k + 'hurt' + BOSS]; }));
+      check(`${MOB_LOOKS.length} monsters, all fit the column at both sizes, no two alike${odd.length ? ': ' + odd.map(l => `${l} ${pic('mob' + l).width}x${pic('mob' + l).height} ${pic('wee' + l).width}x${pic('wee' + l).height}`).join(', ') : ''}`, MOB_LOOKS.length === 21 && new Set(MOB_LOOKS.map(l => FILES['mob' + l])).size === 21 && !odd.length);
       const y = $('yard').style, real = [W, FL, FW], seen = [];
       check(`too little room here (${W} px), no monsters`, !den && !FL && $('maw2').hidden);
       for (const w of [560, 620, 700, 940]) {
@@ -262,6 +264,9 @@ ready.then(async ok => {
         check(`column at ${w} px (${den && den.kind}): stands still, reaches the skull, ground ${FW} px, labels and props keep out`, den && stands && edge < den.mouth && FW >= 340 && TX === FL + FW && labelsOk() && props.every(p => p.x > FL && p.x < TX) && new Set(dens.map(m => m.pal)).size === dens.length);
         const m = dens[1], n = S.wait, g = G.length, p = at(cv, den.mid, m.y + tallOf(m) / 2); cv.dispatchEvent(new PointerEvent('pointerdown', p)); cv.dispatchEvent(new PointerEvent('pointerup', p));
         check('a hit monster bursts and drops nothing', !dens.includes(m) && bits.length > 5 && S.wait === n && G.length === g); mouse.x = -99;
+        const b = dens.find(o => o.pal === BOSS), hits = []; let alone = dens.filter(o => o.pal === BOSS).length === 1; for (let i = 0; i < 100; i++) frame(0.02);
+        for (let i = 0; b && dens.includes(b) && i < 40; i++) { const q = at(cv, den.mid, clamp(b.y + tallOf(b) / 2, den.mouth + 4, H - 4)); cv.dispatchEvent(new PointerEvent('pointerdown', q)); cv.dispatchEvent(new PointerEvent('pointerup', q)); hits.push(mobPic(b) === pic(den.kind + 'hurt' + BOSS)); frame(0.02); }
+        check(`the boss takes ${hits.length} hits, cracks after ${hits.indexOf(true) + 1}, drops nothing`, alone && hits.length === BOSS_HITS && hits.indexOf(true) + 1 === BOSS_HITS / 2 && S.wait === n && G.length === g); mouse.x = -99;
       }
       devGo('mobs'); const col = denPage.querySelector('[data-column]'); col.click(); check('the column can be put away and comes back', !den && FL === 0 && $('maw2').hidden && JSON.parse(localStorage.getItem(DEN_KEY)).on === false); col.click(); check('and the switch puts it back', den && FL > 0);
       const one = denPage.querySelector('[data-look="_ghoul"]'), rc = () => one.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true })); one.click(); let ok = mobOff.has('_ghoul') && !dens.some(m => m.pal === '_ghoul'); rc(); ok &&= dens.every(m => m.pal === '_ghoul'); rc(); check('monsters can be switched off, shown alone and back on', ok && !mobOff.size);

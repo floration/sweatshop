@@ -10,7 +10,9 @@ THE SCREEN
   Left      you, in a hood: level, attributes, e-peen monument, brags
   Monsters  a second column, left of the ground. On trial, only there to look at:
             hit one and it bursts, but it drops nothing. Windows under about 1520
-            wide get smaller ones, under about 1360 there is no room for them
+            wide get smaller ones, under about 1360 there is no room for them.
+            The Colossus, twice as tall, is the third one and then every twelfth:
+            it takes 12 hits and cracks open halfway
   Middle    the ground, where loot lands under a pile of name labels
   Tower     the chests, one wide, standing next to the inventory
   Right     what you wear, and a 12 x 8 bag where gear takes up real space
@@ -63,11 +65,12 @@ ART, FONT AND COLORS
   out of the tower, right click to fill the tower with only that one. The first
   five are in tools\render.py, 30 more in tools\chests_more.py ("-- chests" draws
   them all, "-- chest_coffin chest_mimic" just those). They only look different.
-  Its Monsters tab does the same for the 20 monsters and can hide their column.
+  Its Monsters tab does the same for the 21 monsters and can hide their column.
   They are sculpted in tools\mobs.py and tools\mobs2.py: balls, tubes and plates
   pressed into one lump of clay, then given fur, bark, bandages or warts ("-- mobs"
   draws them all, "-- draft mob_ghoul mob_troll" just those and quicker, in obj\
-  there is a big_mobs picture at triple size).
+  there is a big_mobs picture at triple size). The boss is in tools\boss.py, whole
+  and cracked ("-- mob_colossus").
   Its Items tab shows a selection of things that chests don't drop yet. Drag one
   into your bag, onto a slot or onto the ground, or right click it to send it
   straight to the bag. Gear can be worn (common, no bonuses, orbs work on it), the

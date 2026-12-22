@@ -898,8 +898,8 @@ def sheet(things, name, dither, scale, WID=1280):
         look[py:py + h, px:px + w] = np.where(m, q, look[py:py + h, px:px + w])
     old, globals()['ART'] = ART, OBJ; save('sheet_' + name, look)
     if name.startswith('mobs'):                       # triple size, five in a row, to look at
-        ks = [k for k in things if k.startswith('mob_')]; t = np.full((-(-len(ks) // 5) * 112, 5 * 100), HEX.index('#2b2223'), np.uint8)
-        for i, k in enumerate(ks): px, py = at[k]; y, x = i // 5 * 112 + 2, i % 5 * 100 + 2; c = look[py:py + 108, px:px + 96]; t[y:y + 108, x:x + 96] = np.where(c == HEX.index('#362a30'), t[y:y + 108, x:x + 96], c)
+        ks = [k for k in things if k.startswith('mob')]; hh = max(things[k][1] for k in ks); t = np.full((-(-len(ks) // 5) * (hh + 4), 5 * 100), HEX.index('#2b2223'), np.uint8)
+        for i, k in enumerate(ks): px, py = at[k]; h = things[k][1]; y, x = i // 5 * (hh + 4) + 2 + hh - h, i % 5 * 100 + 2; c = look[py:py + h, px:px + 96]; t[y:y + h, x:x + 96] = np.where(c == HEX.index('#362a30'), t[y:y + h, x:x + 96], c)
         save('big_' + name, t.repeat(3, 0).repeat(3, 1))
     globals()['ART'] = old
     print('SHEET', name, len(things), WID, HEI)
@@ -1020,7 +1020,7 @@ _f = os.path.join(ROOT, 'tools', 'chests_more.py'); exec(compile(open(_f, encodi
 if not WANT or 'chests' in WANT: sheet({k: v for k, v in UI.items() if isbox(k)}, 'chests', .06, lambda k: 1)
 _some = {k: v for k, v in UI.items() if isbox(k) and 'chest_' + k.split('_')[-1] in WANT}      # "-- chest_coffin chest_mimic": just those, much quicker
 if _some: sheet(_some, 'chests_some', .06, lambda k: 1)
-for _n in ('mobs.py', 'mobs2.py'): _f = os.path.join(ROOT, 'tools', _n); exec(compile(open(_f, encoding='utf-8').read(), _f, 'exec'))
+for _n in ('mobs.py', 'mobs2.py', 'boss.py'): _f = os.path.join(ROOT, 'tools', _n); exec(compile(open(_f, encoding='utf-8').read(), _f, 'exec'))
 if not WANT or 'mobs' in WANT: sheet(MOBS, 'mobs', .05, lambda k: 1, 1000)
 _some = {k: v for k, v in MOBS.items() if 'mob_' + k.split('_')[1] in WANT}                  # "-- mob_ghoul mob_troll": just those
 if _some: sheet(_some, 'mobs_some', .05, lambda k: 1, 640)

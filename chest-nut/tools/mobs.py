@@ -158,12 +158,13 @@ def Zclay():                                           # what everything is made
     r = N.new('ShaderNodeMapRange'); r.inputs['To Min'].default_value = .62; r.inputs['To Max'].default_value = .12; L.new(c.outputs['Alpha'], r.inputs['Value']); L.new(r.outputs[0], p.inputs['Roughness']); p.inputs['Specular IOR Level'].default_value = .45
     b = N.new('ShaderNodeBump'); b.inputs['Strength'].default_value = .35; b.inputs['Distance'].default_value = .05; L.new(t.outputs[0], b.inputs['Height']); L.new(b.outputs[0], p.inputs['Normal'])
     return m
-def Zsculpt(name, f, skin, base, wash, brush, mottle):
+def Zsculpt(name, f, skin, base, wash, brush, mottle, top=3.05):
     global ZD, ZC, ZM
-    t0 = Ztime.time(); n = np.ceil((Zhi - Zlo) / Zstep).astype(int) + 1; ZD = np.full(n, 1, np.float32); ZC = np.zeros((*n, 5), np.float32); ZM = Matrix.Identity(4); ZGLOW.clear(); ZPUTS.clear()
-    f(); Zbase(base, sum(map(ord, name)))
+    t0 = Ztime.time(); n = np.ceil((np.array([Zhi[0], top, Zhi[2]]) - Zlo) / Zstep).astype(int) + 1; ZD = np.full(n, 1, np.float32); ZC = np.zeros((*n, 5), np.float32); ZM = Matrix.Identity(4); ZGLOW.clear(); ZPUTS.clear()
+    f(); Zbase(base, sum(map(ord, name.replace('hurt', ''))))
     g, F = Zmesh(); p = g * Zstep + Zlo; e = 1.2; grad = np.stack([Zsample(ZD, g + np.eye(3)[i] * e) - Zsample(ZD, g - np.eye(3)[i] * e) for i in range(3)], 1); nrm = grad / np.maximum(np.linalg.norm(grad, axis=1, keepdims=True), 1e-6)
     c = Zsample(ZC, g); col, wet, sk = c[:, :3], np.clip(c[:, 3], 0, 1), np.clip(c[:, 4], 0, 1); floor_ = p[:, 1] < .02
+    if hasattr(skin, 'tint'): col = skin.tint(p, nrm, col, sk)      # what grows on it
     s = np.where(floor_, Znoise(p, .8) * .02 + Znoise(p, 2.4, 1) * .012, skin(p, nrm) * sk + Znoise(p, .7) * .004)
     r1 = .09; dig = 1 - np.clip(Zsample(ZD, g + nrm * r1 / Zstep) / r1, 0, 1); out = np.clip(-Zsample(ZD, g - nrm * .07 / Zstep) / .07, 0, 1)      # dig: how deep in a dent, out: 1 on broad parts, 0 on thin edges
     k = (1 + mottle * np.clip(Znoise(p, .55, 2), -2, 2) * .5) * (1 - wash * np.clip(dig * 1.5, 0, 1)) * (1 + brush * (1 - out)) * (1 + 9 * np.clip(s, -.05, .05) * (1 - .5 * floor_)) * (.72 + .28 * np.clip(p[:, 1] / .5 + floor_, 0, 1))
@@ -175,17 +176,17 @@ def Zsculpt(name, f, skin, base, wash, brush, mottle):
     a = me.attributes.new('Col', 'FLOAT_COLOR', 'POINT'); a.data.foreach_set('color', np.hstack([col, wet[:, None]]).astype(np.float32).ravel()); me.materials.append(Zclay())
     ZCACHE[name] = (me.name, list(ZGLOW), list(ZPUTS)); ZD = ZC = None; print('MOB', name, len(p), f'{Ztime.time() - t0:.1f} s', flush=True)
 MOBS = {}
-def Zmob(name, skin=Zlumpy, base='stone', wash=.6, brush=.7, mottle=.35):
+def Zmob(name, skin=Zlumpy, base='stone', wash=.6, brush=.7, mottle=.35, high=3.05, px=108):      # high: how high the clay may reach, px: the height of its cell. Only the boss needs more
     def add(f):
         def build(scale):
             global G
-            if name not in ZCACHE or ZCACHE[name][0] not in bpy.data.meshes: Zsculpt(name, f, skin, base, wash, brush, mottle)
-            me, glows, more = ZCACHE[name]; top = G; G = bpy.data.objects.new('mob', None); bpy.context.scene.collection.objects.link(G); G.parent = top; G.matrix_basis = At(0, -1.33 * scale, 0) @ Matrix.Scale(scale, 4) @ Rot(14, 'X')
+            if name not in ZCACHE or ZCACHE[name][0] not in bpy.data.meshes: Zsculpt(name, f, skin, base, wash, brush, mottle, high)
+            me, glows, more = ZCACHE[name]; top = G; G = bpy.data.objects.new('mob', None); bpy.context.scene.collection.objects.link(G); G.parent = top; G.matrix_basis = At(0, (.3575 - px / 64) * scale, 0) @ Matrix.Scale(scale, 4) @ Rot(14, 'X')
             o = bpy.data.objects.new('mob', bpy.data.meshes[me]); bpy.context.scene.collection.objects.link(o); o.parent = G
             for x, y, z, r, m in glows: ball(x, y, r, m, z)
             for m, q in more: sub(m, q)
             G = top
-        MOBS['mob_' + name] = (96, 108, lambda: build(1)); MOBS['wee_' + name] = (64, 72, lambda: build(2 / 3)); return f
+        MOBS['mob_' + name] = (96, px, lambda: build(1)); MOBS['wee_' + name] = (64, px * 2 // 3, lambda: build(2 / 3)); return f
     return add
 for _k, _v in {'eye amber': ('#ffb020', '#ff8010', 0, .5, 1, 0, 4), 'eye green': ('#a0ff50', '#50e020', 0, .5, 1, 0, 2.6), 'eye ice': ('#a8f0ff', '#50b8f0', 0, .5, 1, 0, 2.6), 'eye pale': ('#fff4d0', '#e8d8a0', 0, .4, 1, 0, 1.2), 'eye violet': ('#e088ff', '#b040f0', 0, .5, 1, 0, 3)}.items(): SPEC.setdefault(_k, _v)
 
