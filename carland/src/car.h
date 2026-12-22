@@ -809,9 +809,11 @@ static CarInput drivePath(Car& c, Driver& d, const Path& path, double orgX, doub
     CarInput in = { 0, 0, 0, 0, false }; int n = (int)path.p.size(); if (n < 3) { in.brake = 1; return in; }
     double wx = orgX + c.p.x, wz = orgZ + c.p.z; d.idx = path.nearestL(wx, wz, d.idx, 40, loop);
     float spd = c.speed(), here = path.s[d.idx];
-    float look = 7 + spd * 0.55f + tmax(0.0f, c.st.wheelbase - 3.2f) * 0.8f; DP tp = path.at(loop ? fmodf(here + look, path.length()) : here + look);
+    float look = 7 + spd * 0.55f + tmax(0.0f, c.st.wheelbase - 3.2f) * 0.8f; const float PL = path.length();
+    auto ahead = [&](float s) { return path.at(loop && s >= PL ? fmodf(s, PL) : s); };   // on a loop, carry on looking past the finish line into the next lap: there may be a corner right after it
+    DP tp = ahead(here + look);
     // keep to a lane: offset to the right of the path direction
-    DP ta = path.at(here + look - 2), tb = path.at(here + look + 2); double ddx = tb.x - ta.x, ddz = tb.z - ta.z, dl = sqrt(ddx * ddx + ddz * ddz) + 1e-6; double sx = -ddz / dl, sz = ddx / dl;
+    DP ta = ahead(here + look - 2), tb = ahead(here + look + 2); double ddx = tb.x - ta.x, ddz = tb.z - ta.z, dl = sqrt(ddx * ddx + ddz * ddz) + 1e-6; double sx = -ddz / dl, sz = ddx / dl;
     double tx = tp.x + sx * d.lane, tz = tp.z + sz * d.lane;
     vec3 to = V((float)(tx - wx), 0, (float)(tz - wz)); vec3 f = c.fwd(); f.y = 0; f = norm(f); vec3 r = c.right(); r.y = 0; r = norm(r);
     float ang = atan2f(dot(to, r), dot(to, f)); in.steer = clampf(ang * 2.2f, -1, 1);
@@ -819,7 +821,7 @@ static CarInput drivePath(Car& c, Driver& d, const Path& path, double orgX, doub
     float mu = c.st.grip * 1.15f * d.skill, target = d.limit; float brakeA = 8.5f * d.skill;
     for (float a = 8; a < 30 + spd * spd / (2 * brakeA); a += 6) {
         float sa = here + a; if (!loop && sa > path.length() - 8) break;
-        DP p0 = path.at(sa - 6), p1 = path.at(sa), p2 = path.at(sa + 6);
+        DP p0 = ahead(sa - 6), p1 = ahead(sa), p2 = ahead(sa + 6);
         double ax = p1.x - p0.x, az = p1.z - p0.z, bx = p2.x - p1.x, bz = p2.z - p1.z; double la = sqrt(ax * ax + az * az) + 1e-6, lb = sqrt(bx * bx + bz * bz) + 1e-6;
         double cr = (ax * bz - az * bx) / (la * lb), dt = (ax * bx + az * bz) / (la * lb); float turn = fabsf(atan2f((float)cr, (float)dt)); float k = turn / 6.0f;
         if (k < 1e-4f) continue; float vmax = sqrtf(mu * G / k) * (1 + c.st.down * 0.0f); float allow = sqrtf(vmax * vmax + 2 * brakeA * (a - 6)); target = tmin(target, allow);

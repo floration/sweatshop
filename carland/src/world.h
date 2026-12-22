@@ -139,9 +139,10 @@ static inline float segDist(float px, float pz, const RSeg& s, float& t) {
     float dx = s.bx - s.ax, dz = s.bz - s.az, l2 = dx * dx + dz * dz; t = l2 > 1e-6f ? clampf(((px - s.ax) * dx + (pz - s.az) * dz) / l2, 0, 1) : 0;
     float qx = s.ax + dx * t - px, qz = s.az + dz * t - pz; return sqrtf(qx * qx + qz * qz);
 }
-// how much higher than its centre line a road is beside the point t along it, where px, pz is
+// how much higher than its centre line a road is beside the point t along it, where px, pz is. The slope carries on for 8 m
+// past the edge, so that at a junction the ground beside one road doesn't stand proud of the next
 static inline float segTilt(float px, float pz, const RSeg& s, float t) {
-    if (s.ca == 0 && s.cb == 0) return 0; float dx = s.bx - s.ax, dz = s.bz - s.az, l = tmax(sqrtf(dx * dx + dz * dz), 0.01f); return clampf((dx * (pz - s.az) - dz * (px - s.ax)) / l, -s.hw, s.hw) * lerpf(s.ca, s.cb, t);
+    if (s.ca == 0 && s.cb == 0) return 0; float dx = s.bx - s.ax, dz = s.bz - s.az, l = tmax(sqrtf(dx * dx + dz * dz), 0.01f); return clampf((dx * (pz - s.az) - dz * (px - s.ax)) / l, -s.hw - 8, s.hw + 8) * lerpf(s.ca, s.cb, t);
 }
 
 static vec3 groundColor(double x, double z, const Bio& b, float h, float base, float roadD, int* surf) {
@@ -325,6 +326,9 @@ static void buildChunk(ChunkData& cd) {
         if (tmax(s.ax, s.bx) < -M || tmin(s.ax, s.bx) > CHUNK + M || tmax(s.az, s.bz) < -M || tmin(s.az, s.bz) > CHUNK + M) continue;
         s.ay = r.p[i].y; s.by = r.p[i + 1].y; s.ta = groundFor(r, r.p[i]); s.tb = groundFor(r, r.p[i + 1]); s.hw = r.hw; s.kind = (u8)r.kind; if (!r.tilt.empty()) { s.ca = r.tilt[i]; s.cb = r.tilt[i + 1]; } segs.push_back(s); segOf.push_back(&r);
     }
+    // the islands in the middle of roundabouts and turning circles. ir: the island's radius
+    struct Isle { float x, z, R, ir; Corner c; float y(float lx, float lz) const { double wx = c.p.x + (lx - x), wz = c.p.z + (lz - z); return R > 11 ? planeY(c, wx, wz) : roadY(wx, wz); } }; std::vector<Isle> isles;
+    for (const RoadLine& r : lines) if (r.ring) { Isle k; k.c = cornerOf(r.at); k.x = (float)(k.c.p.x - ox); k.z = (float)(k.c.p.z - oz); k.R = k.c.R; k.ir = k.R - r.hw - 0.3f; isles.push_back(k); }
     // pads: flat ground around the points of interest that sit beside the road
     std::vector<Pad> pads; std::vector<Poi> pois;
     for (int ci = (int)floor(ox / CELL) - 1; ci <= (int)floor((ox + CHUNK) / CELL) + 1; ci++) for (int cj = (int)floor(oz / CELL) - 1; cj <= (int)floor((oz + CHUNK) / CELL) + 1; cj++) {
@@ -337,6 +341,7 @@ static void buildChunk(ChunkData& cd) {
         for (const RSeg& s : segs) { if (lx < tmin(s.ax, s.bx) - M || lx > tmax(s.ax, s.bx) + M || lz < tmin(s.az, s.bz) - M || lz > tmax(s.az, s.bz) + M) continue; float t, d = segDist(lx, lz, s, t) - s.hw; if (d < best) { best = d; ry = lerpf(s.ta, s.tb, t) + segTilt(lx, lz, s, t); } }
         float h = raw; if (best < M) { float w = 5 + tmin(fabsf(raw - ry), 75.0f) * 1.1f; h = lerpf(ry, raw, smooth(5.7f, 5.7f + w, best)) - 0.15f * smooth(-0.3f, -1.4f, best); }   // a touch low under the tarmac so it never pokes through
         for (const Pad& p : pads) { float d = len2d(lx - p.x, lz - p.z) - p.r; if (d < 14) h = lerpf(h, p.y, (1 - smooth(0, 14, d)) * smooth(2, 9, best)); }
+        for (const Isle& k : isles) if (k.R > 11 && len2d(lx - k.x, lz - k.z) < k.R) h = k.y(lx, lz) - 0.15f;   // under a roundabout's lawn
         roadD = best; return h; };
     // ---- stunt ramps: out in the open country, a short hop off the side of a road, pointing along it. Chosen before
     // the terrain is built so the ground under each one (and its run-up) can be levelled.
@@ -396,6 +401,15 @@ static void buildChunk(ChunkData& cd) {
         sfg[j * G + i] = (u8)sf;
         if (i >= 1 && j >= 1 && i <= N + 1 && j <= N + 1) minH = tmin(minH, h);
     }
+    // the grid is too coarse to follow every bend and crest, so wherever its triangles would show through a road they're let down
+    // just enough. Every drop is measured from the ground as it was, so two chunks always agree along the edge between them
+    if (fine) { std::vector<float> drop(G * G, 0.0f);
+        for (const RSeg& s : segs) { if (tmax(s.ax, s.bx) < -step - s.hw || tmin(s.ax, s.bx) > CHUNK + step + s.hw || tmax(s.az, s.bz) < -step - s.hw || tmin(s.az, s.bz) > CHUNK + step + s.hw) continue; if (isRaised(s.kind) && fabsf(s.ay - s.ta) + fabsf(s.by - s.tb) > 0.1f) continue;
+            float dx = s.bx - s.ax, dz = s.bz - s.az, L = sqrtf(dx * dx + dz * dz); if (L < 0.01f) continue; int nl = (int)ceilf(L), nw = (int)ceilf(s.hw * 2); float cw = s.hw - roadEdgeW(s.kind) + 0.2f;
+            for (int a = 0; a <= nl; a++) for (int b = 0; b <= nw; b++) { float t = a / (float)nl, o = -s.hw + 2 * s.hw * b / nw, fi = (s.ax + dx * t - dz / L * o) / step + 1, fj = (s.az + dz * t + dx / L * o) / step + 1; int i = (int)floorf(fi), j = (int)floorf(fj); if (i < 0 || j < 0 || i > G - 2 || j > G - 2) continue;
+                float fx = fi - i, fz = fj - j; int k0 = j * G + i, k1 = (j + 1) * G + i + 1, k2 = fx > fz ? k0 + 1 : k0 + G; float g = fx > fz ? hh[k0] + (hh[k2] - hh[k0]) * fx + (hh[k1] - hh[k2]) * fz : hh[k0] + (hh[k1] - hh[k2]) * fx + (hh[k2] - hh[k0]) * fz;
+                float over = g - (lerpf(s.ay, s.by, t) + o * lerpf(s.ca, s.cb, t) - (fabsf(o) < cw ? 0.03f : 0.0f)); if (over <= 0) continue; drop[k0] = tmax(drop[k0], over); drop[k1] = tmax(drop[k1], over); drop[k2] = tmax(drop[k2], over); } }
+        for (int k = 0; k < G * G; k++) hh[k] -= drop[k]; }
     MB mb; mb.v = &cd.verts;
     auto P = [&](int i, int j) { return V((i - 1) * step, hh[j * G + i], (j - 1) * step); };
     auto Nn = [&](int i, int j) { float dx = hh[j * G + i + 1] - hh[j * G + i - 1], dz = hh[(j + 1) * G + i] - hh[(j - 1) * G + i]; return norm(V(-dx, 2 * step, -dz)); };
@@ -458,7 +472,8 @@ static void buildChunk(ChunkData& cd) {
             auto stripe = [&](float off, float w, float ta, float tb, C3 c) { float y = 0.08f + lift; mb.quadN(on(i, ta, off - w, y), on(i, tb, off - w, y), on(i, tb, off + w, y), on(i, ta, off + w, y), V(0, 1, 0), c, 4); };
             auto dashed = [&](float off, float w, float period, float on, C3 c) { float L = s1 - s0; if (L < 0.01f) return; for (float d0 = floorf(s0 / period) * period; d0 < s1; d0 += period) { float a0 = tmax(d0, s0), a1 = tmin(d0 + on, s1); if (a1 > a0) stripe(off, w, (a0 - s0) / L, (a1 - s0) / L, c); } };
             C3 yel = col3(0.95f, 0.75f, 0.15f), wht = col3(0.92f, 0.92f, 0.9f);
-            if (r.kind == RD_COUNTRY) { dashed(0, 0.1f, 9, 4, yel); stripe(-(w0 - 0.35f), 0.1f, 0, 1, wht); stripe(w0 - 0.35f, 0.1f, 0, 1, wht); }
+            if (r.ring) dashed(0, 0.08f, 7, 2.5f, wht);   // one way round, so no yellow
+            else if (r.kind == RD_COUNTRY) { dashed(0, 0.1f, 9, 4, yel); stripe(-(w0 - 0.35f), 0.1f, 0, 1, wht); stripe(w0 - 0.35f, 0.1f, 0, 1, wht); }
             else if (raised) { float e = w0 - 0.3f; if (r.kind == RD_MOTORWAY) dashed(0, 0.1f, 12, 4, wht);
                 for (int k = -1; k <= 1; k += 2) if (!shared((a + b) * 0.5f + (sa + sb) * (0.5f * k * e), r, 0.4f)) stripe(k * e, 0.12f, 0, 1, k < 0 ? yel : wht); }
             else if (r.kind == RD_AVENUE) { stripe(-0.25f, 0.1f, 0, 1, yel); stripe(0.25f, 0.1f, 0, 1, yel); dashed(-(w0 * 0.5f), 0.09f, 10, 4, wht); dashed(w0 * 0.5f, 0.09f, 10, 4, wht); }
@@ -481,6 +496,7 @@ static void buildChunk(ChunkData& cd) {
         float h00 = hh[j * G + i], h10 = hh[j * G + i + 1], h01 = hh[(j + 1) * G + i], h11 = hh[(j + 1) * G + i + 1]; return fx > fz ? h00 + (h10 - h00) * fx + (h11 - h10) * fz : h00 + (h11 - h01) * fx + (h01 - h00) * fz; };
     auto roadClear = [&](float lx, float lz, float m) { for (const Ramp& r : ramps) { float s, t; rampLocal(r, lx, lz, s, t); if (s > -m - 40 && s < r.len + m + 45 && fabsf(t) < r.wid * 0.5f + RAMP_TAPER + m + 2) return false; }
         for (const RSeg& s : segs) { if (lx < tmin(s.ax, s.bx) - s.hw - m || lx > tmax(s.ax, s.bx) + s.hw + m || lz < tmin(s.az, s.bz) - s.hw - m || lz > tmax(s.az, s.bz) + s.hw + m) continue; float t; if (segDist(lx, lz, s, t) < s.hw + m) return false; }
+        for (const Isle& k : isles) if (len2d(lx - k.x, lz - k.z) < k.R) return false;
         for (const Pad& p : pads) if (len2d(lx - p.x, lz - p.z) < p.r + m) return false; return true; };
     // may a post stand here? (on a pavement, but off every carriageway and out from under the bridges)
     auto kerbClear = [&](float lx, float lz, float m) { for (const RSeg& s : segs) { float t, d = segDist(lx, lz, s, t); if (d < (isRaised(s.kind) ? s.hw + 1 : s.hw - roadEdgeW(s.kind) + m)) return false; } return true; };
@@ -555,18 +571,19 @@ static void buildChunk(ChunkData& cd) {
             acc += L; }
     }
     // roundabout islands: a kerbed lawn with flowers round a fountain (or one big tree). A cul-de-sac's turning circle has a small one
-    for (const Face* f : faces) for (size_t fi = 0; fi < f->n.size(); fi++) {
-        const FNode& fnode = f->n[fi]; if (!fnode.on || !fnode.round) continue; DP c = fnode.p; float lx = (float)(c.x - ox), lz = (float)(c.z - oz); if (lx < 0 || lx >= CHUNK || lz < 0 || lz >= CHUNK) continue;
-        int i = (int)floor(c.x), j = (int)floor(c.z); float ir = fnode.R - roadHW(fnode.R > 15 ? RD_STREET : RD_LANE) - 0.3f, y = roadY(c.x, c.z); u32 s = hash2(i, j, g_seed + 46) | 1; const int SG = 28;
+    for (const Isle& isle : isles) {
+        DP c = isle.c.p; float lx = isle.x, lz = isle.z; if (lx < 0 || lx >= CHUNK || lz < 0 || lz >= CHUNK) continue;
+        int i = (int)floor(c.x), j = (int)floor(c.z); float ir = isle.ir, y = isle.y(lx, lz), big = ir > 13 ? 1.7f : 1.0f; u32 s = hash2(i, j, g_seed + 46) | 1; const int SG = 28;
         // the kerb and lawn follow the road's slope round the ring (towns are hilly)
-        float ry[SG + 1]; for (int k = 0; k <= SG; k++) { float a = k * 2 * PI / SG; ry[k] = roadY(c.x + cosf(a) * ir, c.z + sinf(a) * ir); }
+        float ry[SG + 1]; for (int k = 0; k <= SG; k++) { float a = k * 2 * PI / SG; ry[k] = isle.y(lx + cosf(a) * ir, lz + sinf(a) * ir); }
         for (int k = 0; k < SG; k++) { float a0 = k * 2 * PI / SG, a1 = (k + 1) * 2 * PI / SG; vec3 p0 = V(lx + cosf(a0) * ir, 0, lz + sinf(a0) * ir), p1 = V(lx + cosf(a1) * ir, 0, lz + sinf(a1) * ir);
             vec3 nO = V(cosf((a0 + a1) / 2), 0, sinf((a0 + a1) / 2)); C3 kerb = col3(0.9f, 0.9f, 0.88f);
             mb.tri(V(p0.x, ry[k] - 0.5f, p0.z), V(p1.x, ry[k + 1] - 0.5f, p1.z), V(p1.x, ry[k + 1] + 0.22f, p1.z), nO, kerb, 5); mb.tri(V(p0.x, ry[k] - 0.5f, p0.z), V(p1.x, ry[k + 1] + 0.22f, p1.z), V(p0.x, ry[k] + 0.22f, p0.z), nO, kerb, 5);
             mb.tri(V(lx, y + 0.22f, lz), V(p1.x, ry[k + 1] + 0.22f, p1.z), V(p0.x, ry[k] + 0.22f, p0.z), V(0, 1, 0), col3(0.13f, 0.34f, 0.22f), 13); }
         if (cc) { Circ k = { lx, lz, ir }; cc->push_back(k); }
         static const vec3 FL[4] = { { 0.9f, 0.2f, 0.2f }, { 0.95f, 0.8f, 0.15f }, { 0.95f, 0.5f, 0.75f }, { 0.95f, 0.95f, 0.95f } };
-        int nf = fine ? 10 : 4; for (int k = 0; k < nf; k++) { float a = k * 2 * PI / nf + rnd01(s) * 0.3f, rr = ir * (0.62f + rnd01(s) * 0.2f); mb.blob(V(lx + cosf(a) * rr, y + 0.45f, lz + sinf(a) * rr), 0.7f, 0.45f, 0.7f, colv(FL[k % 4]), 15, s); }
+        int nf = (fine ? 10 : 4) * (big > 1 ? 2 : 1); for (int k = 0; k < nf; k++) { float a = k * 2 * PI / nf + rnd01(s) * 0.3f, rr = ir * (0.62f + rnd01(s) * 0.2f), px = lx + cosf(a) * rr, pz = lz + sinf(a) * rr; mb.blob(V(px, isle.y(px, pz) + 0.45f, pz), 0.7f, 0.45f, 0.7f, colv(FL[k % 4]), 15, s); }
+        if (big > 1) for (int k = 0; k < 5; k++) { float a = (k + rnd01(s) * 0.4f) * 2 * PI / 5, px = lx + cosf(a) * ir * 0.45f, pz = lz + sinf(a) * ir * 0.45f; tree(mb, px, isle.y(px, pz) + 0.2f, pz, 0.6f + rnd01(s) * 0.25f, s, 0, !fine); }
         if (ir < 5) tree(mb, lx, y + 0.2f, lz, 0.9f, s, 0, !fine);
         else if (hash2(i, j, g_seed + 47) % 3) {   // the fountain
             mb.prism(V(lx, y + 0.2f, lz), 0.6f, 3.2f, 3.2f, 16, col3(0.75f, 0.74f, 0.7f), 5, true);

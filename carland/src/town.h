@@ -16,7 +16,9 @@ static void makeLots(Face& f) {
     auto clear = [&](double x, double z, float gap) { auto it = cell.find(ckey((int)floor(x / G), (int)floor(z / G))); if (it == cell.end()) return true;
         for (int q : it->second) { const Sg& s = segs[q]; double dx = s.bx - s.ax, dz = s.bz - s.az, l = dx * dx + dz * dz, t = l > 1e-9 ? ((x - s.ax) * dx + (z - s.az) * dz) / l : 0; t = t < 0 ? 0 : t > 1 ? 1 : t; double ex = s.ax + dx * t - x, ez = s.az + dz * t - z, r = s.hw + gap; if (ex * ex + ez * ez < r * r) return false; } return true; };
     std::vector<std::vector<DP>> rings; std::vector<DP> pts;
-    for (const FSide& s : f.side) { const MainRoad& r = mainRoad(s.a, s.b, s.dir); road(r.p, roadHW(r.kind)); }
+    for (const FSide& s : f.side) { const MainRoad& r = mainRoad(s.a, s.b, s.dir); road(r.p, roadHW(r.kind));
+        int e[4]; roadEnds(s.a, s.b, s.dir, e[0], e[1], e[2], e[3]); for (int q = 0; q < 4; q += 2) { const SkNode& n = junction(e[q], e[q + 1]); if (!n.round) continue;   // a big roundabout at the corner: the ring, and the whole of the island
+            for (int w = 0; w < 2; w++) { double R = w ? n.R * 0.5 : n.R; pts.clear(); for (int k = 0; k <= 20; k++) { double a = k * 6.2831853 / 20; DP p = { n.p.x + cos(a) * R, n.p.z + sin(a) * R }; pts.push_back(p); } road(pts, w ? n.R * 0.5f : roadHW(RD_STREET)); } } }
     for (int k = 0; k < (int)f.e.size(); k++) if (f.e[k].on) { const FEdge& e = fillLine(f, k); float hw = roadHW(e.kind); size_t n = e.p.size(); pts = e.p;   // the tarmac runs on half a width past each end, to fill in the corner
         auto past = [&](DP a, DP b) { double l = tmax(dist2d(a, b), 0.01); DP q = { a.x - (b.x - a.x) / l * hw, a.z - (b.z - a.z) / l * hw }; return q; }; pts.insert(pts.begin(), past(e.p[0], e.p[1])); pts.push_back(past(e.p[n - 1], e.p[n - 2])); road(pts, hw); }
     for (const FNode& q : f.n) if (q.on && q.round) { pts.clear(); for (int k = 0; k <= 20; k++) { double a = k * 6.2831853 / 20; DP p = { q.p.x + cos(a) * q.R, q.p.z + sin(a) * q.R }; pts.push_back(p); } road(pts, roadHW(q.R > 15 ? RD_STREET : RD_LANE)); if (q.R < 11) rings.push_back(pts); }

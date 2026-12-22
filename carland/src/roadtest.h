@@ -5,11 +5,11 @@
 //   and buildings, trees or bridge piers standing on a carriageway.
 #pragma once
 
-enum { RC_DEADEND, RC_LOOSE, RC_NOBACK, RC_CUTOFF, RC_CROSS, RC_TOUCH, RC_LOWBRIDGE, RC_SHARP, RC_JOG, RC_STEEP, RC_BLOCKED, RC_COUNT };
-static const char* RC_NAME[RC_COUNT] = { "dead ends", "loose ends", "one-way streets", "cut-off nodes", "crossings without a junction", "roads touching", "low bridges", "junctions that aren't square", "streets that don't line up", "steep roads", "things standing on a road" };
+enum { RC_DEADEND, RC_LOOSE, RC_NOBACK, RC_CUTOFF, RC_CROSS, RC_TOUCH, RC_LOWBRIDGE, RC_SHARP, RC_JOG, RC_STEEP, RC_BLOCKED, RC_BURIED, RC_COUNT };
+static const char* RC_NAME[RC_COUNT] = { "dead ends", "loose ends", "one-way streets", "cut-off nodes", "crossings without a junction", "roads touching", "low bridges", "junctions that aren't square", "streets that don't line up", "steep roads", "things standing on a road", "ground showing through a road" };
 struct RoadCheck {
     int bad[RC_COUNT] = {}, corners = 0, culs = 0, streets = 0, ramps = 0, chunks = 0, things = 0; double kmStreet = 0, kmMotor = 0;
-    float skew = 0, slipSkew = 0, minJog = 1e9f,minClear = 1e9f, gradeS = 0, gradeM = 0, gradeR = 0; std::vector<std::string> notes;
+    int spots = 0, crossings = 0, skewed = 0, bigRound = 0, smallRound = 0; float bent = 0, skew = 0, slipSkew = 0, minJog = 1e9f, minClear = 1e9f, gradeS = 0, gradeM = 0, gradeR = 0; std::vector<std::string> notes;
     void fail(int what, double x, double z, const char* fmt, ...) {
         bad[what]++; if (bad[what] > 3) return; char b[256], c[400]; va_list a; va_start(a, fmt); vsnprintf(b, sizeof b, fmt, a); va_end(a);
         snprintf(c, sizeof c, "      %s at %.0f, %.0f: %s", RC_NAME[what], x, z, b); notes.push_back(c); }
@@ -44,9 +44,12 @@ static void checkArea(double cx, double cz, double R, bool solid, RoadCheck& C) 
             if (e.hwy) { (e.kind == RD_MOTORWAY ? C.kmMotor : C.kmStreet) += e.kind == RD_MOTORWAY ? e.len / 1000 : 0; if (e.kind == RD_SLIP) C.ramps++; } else { C.streets++; C.kmStreet += e.len / 1000; }
             es.push_back(q);
         }
-        // every road here must be square to the others, or straight across from them (a bend in a single road can be any angle)
+        // any two roads here must either be straight across from each other, or cross within 30 degrees of square (a bend in a single road can be any angle)
+        if (isRound(n, RR) && RR > 11) (n.t == 1 ? C.bigRound : C.smallRound)++;
         if (n.t && !isRound(n, RR)) { auto off = [](float a, float b) { float g = (a - b) / (PI * 0.5f); return fabsf(g - floorf(g + 0.5f)) * 90; };
-            if (ang.size() > 2) for (size_t k = 1; k < ang.size(); k++) { float g = off(ang[k], ang[0]); C.skew = tmax(C.skew, g); if (g > 6) C.fail(RC_SHARP, np.x, np.z, "%.0f degrees out, type %d node %d,%d with %d roads", g, n.t, n.i, n.j, (int)ang.size()); }
+            if (ang.size() > 2) { float worst = 0; int pairs2 = 0; for (size_t k = 1; k < ang.size(); k++) for (size_t m = 0; m < k; m++) { float g = fabsf((float)turnOf(ang[k] - ang[m])) * 180 / PI;
+                    if (g > 150) { pairs2++; C.bent = tmax(C.bent, 180 - g); if (g < 176) C.fail(RC_JOG, np.x, np.z, "roads opposite each other are %.0f degrees out of line", 180 - g); } else { worst = tmax(worst, fabsf(g - 90)); if (fabsf(g - 90) > 30) C.fail(RC_SHARP, np.x, np.z, "%.0f degrees out, type %d node %d,%d with %d roads", fabsf(g - 90), n.t, n.i, n.j, (int)ang.size()); } }
+                if (pairs2 != (int)ang.size() - 2) C.fail(RC_JOG, np.x, np.z, "%d roads but %d straight through", (int)ang.size(), pairs2); C.skew = tmax(C.skew, worst); C.crossings++; if (worst > 6) C.skewed++; }
             for (float s : slip) { float g = off(s, ang[0]); C.slipSkew = tmax(C.slipSkew, g); if (g > 15) C.fail(RC_SHARP, np.x, np.z, "a slip road %.0f degrees out", g); } }
         if (n.t == 2) { MainRoad& r = cutRoad(n.i, n.j, n.k & 3); size_t k = (n.k >> 2) + 1; float gap = (float)tmin(r.cs[k] - r.cs[k - 1], r.cs[k + 1] - r.cs[k]); C.minJog = tmin(C.minJog, gap); if (gap < 34) C.fail(RC_JOG, np.x, np.z, "junctions %.0f m apart", gap); }
     }
@@ -69,15 +72,22 @@ static void checkArea(double cx, double cz, double R, bool solid, RoadCheck& C) 
         std::unordered_set<u64> bk; std::vector<u64> r; r.push_back(nkey(st)); bk.insert(nkey(st)); while (!r.empty()) { u64 k = r.back(); r.pop_back(); for (u64 o : rev[k]) if (bk.insert(o).second) r.push_back(o); }
         for (const NodeId& n : nodes) { bool to = fwd.count(nkey(n)) != 0, from = bk.count(nkey(n)) != 0; if (to && from) continue; DP p = nodePos(n); C.fail(RC_CUTOFF, p.x, p.z, "%s %d,%d: %s", n.t ? "corner" : "motorway node", n.i, n.j, to ? "no way back" : "no way there"); } } }
     // what's been built: nothing solid may stand on a carriageway
-    if (solid) for (int k = 0; k < 30; k++) { ChunkData cd; int m = (int)(R * 0.5 / CHUNK); u32 h = hash2(k, (int)(cx + cz), 77);
-        if (k < 14) { const E& q = es[h % es.size()]; if (k < 7 && !q.e.hwy) { size_t w = h % es.size(); for (size_t t = 0; t < es.size(); t++, w = (w + 1) % es.size()) if (es[w].e.kind == RD_SLIP) break; const DP& p = es[w].p[es[w].p.size() * (k + 1) / 8]; cd.cx = (int)floor(p.x / CHUNK); cd.cz = (int)floor(p.z / CHUNK); } else { const DP& p = q.p[q.p.size() / 2]; cd.cx = (int)floor(p.x / CHUNK); cd.cz = (int)floor(p.z / CHUNK); } }
+    std::vector<DP> mixed; if (solid) for (const NodeId& n : nodes) if (n.t == 1 && mixed.size() < 20) { edgesOf(n, ed); bool a = false, b = false; for (const GEdge& e : ed) (e.kind == RD_AVENUE ? a : b) = true; float r; if ((a && b) || isRound(n, r)) mixed.push_back(nodePos(n)); }   // always look at some where a country road meets an avenue, and at big roundabouts
+    if (solid) for (int k = 0; k < 30 + (int)mixed.size(); k++) { ChunkData cd; int m = (int)(R * 0.5 / CHUNK); u32 h = hash2(k, (int)(cx + cz), 77);
+        if (k >= 30) { cd.cx = (int)floor(mixed[k - 30].x / CHUNK); cd.cz = (int)floor(mixed[k - 30].z / CHUNK); }
+        else if (k < 14) { const E& q = es[h % es.size()]; if (k < 7 && !q.e.hwy) { size_t w = h % es.size(); for (size_t t = 0; t < es.size(); t++, w = (w + 1) % es.size()) if (es[w].e.kind == RD_SLIP) break; const DP& p = es[w].p[es[w].p.size() * (k + 1) / 8]; cd.cx = (int)floor(p.x / CHUNK); cd.cz = (int)floor(p.z / CHUNK); } else { const DP& p = q.p[q.p.size() / 2]; cd.cx = (int)floor(p.x / CHUNK); cd.cz = (int)floor(p.z / CHUNK); } }
         else { cd.cx = (int)floor(cx / CHUNK) + (int)(h % (2 * m + 1)) - m; cd.cz = (int)floor(cz / CHUNK) + (int)((h >> 12) % (2 * m + 1)) - m; }
         cd.lod = 0; cd.gen = 0; buildChunk(cd); C.chunks++; double ox = cd.cx * (double)CHUNK, oz = cd.cz * (double)CHUNK;
         auto test = [&](float x, float z, float r, float y1, const char* what0) { char what[64]; snprintf(what, sizeof what, "%s (radius %.2f, top %.0f)", what0, r, y1 > 1e6f ? 9999.0f : y1); for (const RSeg& s : cd.segs) { float t, d = segDist(x, z, s, t) - r; if (t <= 0 || t >= 1) continue; bool up = isRaised(s.kind); float y = lerpf(s.ay, s.by, t); if (d > s.hw - roadEdgeW(s.kind) - 0.1f || (up && y1 < y + 0.3f)) continue; C.fail(RC_BLOCKED, ox + x, oz + z, "%s %.1f m into a road of kind %d", what, s.hw - roadEdgeW(s.kind) - d, s.kind); return; } };
         for (const Box2& b : cd.boxes) { C.things++; float mx = (b.x0 + b.x1) * 0.5f, mz = (b.z0 + b.z1) * 0.5f, hx = (b.x1 - b.x0) * 0.5f, hz = (b.z1 - b.z0) * 0.5f; int before = C.bad[RC_BLOCKED];
             for (int q = 0; q < 25 && C.bad[RC_BLOCKED] == before; q++) { float u = hx * ((q % 5) - 2) * 0.5f, v = hz * ((q / 5) - 2) * 0.5f; test(mx + u * b.c - v * b.s, mz + u * b.s + v * b.c, 0, b.y1, "a building"); } }
         for (const Wall& w : cd.walls) { C.things++; float x = (w.ax + w.bx) * 0.5f, z = (w.az + w.bz) * 0.5f; for (const RSeg& s : cd.segs) { float t, d = segDist(x, z, s, t); if (t <= 0 || t >= 1 || !isRaised(s.kind) || d > s.hw - roadEdgeW(s.kind) - 0.2f || fabsf(lerpf(s.ay, s.by, t) - w.y) > 2.6f) continue; C.fail(RC_BLOCKED, ox + x, oz + z, "a crash barrier %.1f m into a road of kind %d, %.1f m above it", s.hw - roadEdgeW(s.kind) - d, s.kind, w.y - lerpf(s.ay, s.by, t)); break; } }
-        for (const Circ& c : cd.circs) { C.things++; test(c.x, c.z, c.r, c.y1, "a post or tree"); } }
+        for (const Circ& c : cd.circs) { C.things++; test(c.x, c.z, c.r, c.y1, "a post or tree"); }
+        // the ground must stay under every carriageway
+        const float st = (float)CHUNK / FINE_N; const int N1 = FINE_N + 1; bool shown = false; for (float z = 0.5f; z < CHUNK && !shown; z += 1.0f) for (float x = 0.5f; x < CHUNK && !shown; x += 1.0f) {
+            float top = -1e9f, low = 1e9f; int kind = 0, kinds = 0; for (u16 q : cd.bucket[(int)(z / 20) * 8 + (int)(x / 20)]) { const RSeg& s = cd.segs[q]; float t, d = segDist(x, z, s, t); if (isRaised(s.kind) || t <= 0 || t >= 1 || d > s.hw - roadEdgeW(s.kind)) continue; float y = lerpf(s.ay, s.by, t) + segTilt(x, z, s, t); kinds |= 1 << s.kind; low = tmin(low, y); if (y > top) { top = y; kind = s.kind; } } if (!kind) continue; C.spots++;
+            int i = (int)(x / st), j = (int)(z / st); float fx = x / st - i, fz = z / st - j, h00 = cd.hgrid[j * N1 + i], h10 = cd.hgrid[j * N1 + i + 1], h01 = cd.hgrid[(j + 1) * N1 + i], h11 = cd.hgrid[(j + 1) * N1 + i + 1], g = fx > fz ? h00 + (h10 - h00) * fx + (h11 - h10) * fz : h00 + (h11 - h01) * fx + (h01 - h00) * fz;
+            if (g > top + 0.05f) { shown = true; C.fail(RC_BURIED, ox + x, oz + z, "%.2f m above a road of kind %d (kinds here %x, their heights differ by %.2f m)", g - top, kind, kinds, top - low); } } }
 }
 static void runRoadChecks() {
     u32 seeds[] = { 4242, 7, 131071, 999983, 31337, 86753 }; u32 keep = g_seed; int total = 0; DWORD t0 = GetTickCount();
@@ -85,9 +95,10 @@ static void runRoadChecks() {
         g_seed = sd; struct Job { double x, z; RoadCheck c; }; std::vector<Job> jobs(8); u32 s = sd * 2654435761u | 1; for (size_t k = 0; k < jobs.size(); k++) { jobs[k].x = k ? (rnd01(s) - 0.5f) * 80000.0 : 0; jobs[k].z = k ? (rnd01(s) - 0.5f) * 80000.0 : 0; }
         std::atomic<int> next(0); std::vector<std::thread> th; for (int t = 0; t < 4; t++) th.push_back(std::thread([&]() { for (int k; (k = next++) < (int)jobs.size();) checkArea(jobs[k].x, jobs[k].z, 2000, true, jobs[k].c); })); for (auto& t : th) t.join();
         RoadCheck A; for (Job& j : jobs) { const RoadCheck& c = j.c; int n = 0; for (int q = 0; q < RC_COUNT; q++) { A.bad[q] += c.bad[q]; n += c.bad[q]; } A.corners += c.corners; A.culs += c.culs; A.streets += c.streets; A.ramps += c.ramps; A.chunks += c.chunks; A.things += c.things; A.kmStreet += c.kmStreet; A.kmMotor += c.kmMotor;
-            A.skew = tmax(A.skew, c.skew); A.slipSkew = tmax(A.slipSkew, c.slipSkew); A.minJog = tmin(A.minJog, c.minJog); A.minClear = tmin(A.minClear, c.minClear); A.gradeS = tmax(A.gradeS, c.gradeS); A.gradeM = tmax(A.gradeM, c.gradeM); A.gradeR = tmax(A.gradeR, c.gradeR); for (const std::string& w : c.notes) if (A.notes.size() < 24) A.notes.push_back(w); total += n; }
+            A.crossings += c.crossings; A.skewed += c.skewed; A.bigRound += c.bigRound; A.smallRound += c.smallRound; A.bent = tmax(A.bent, c.bent); A.skew = tmax(A.skew, c.skew); A.slipSkew = tmax(A.slipSkew, c.slipSkew); A.minJog = tmin(A.minJog, c.minJog); A.minClear = tmin(A.minClear, c.minClear); A.gradeS = tmax(A.gradeS, c.gradeS); A.gradeM = tmax(A.gradeM, c.gradeM); A.gradeR = tmax(A.gradeR, c.gradeR); for (const std::string& w : c.notes) if (A.notes.size() < 24) A.notes.push_back(w); total += n; }
         LOG("road check, seed %u: 8 areas of 4 km, %d junctions, %d cul-de-sacs, %d streets (%.0f km), %.0f km of motorway, %d slip roads, %d chunks with %d solid things", sd, A.corners, A.culs, A.streets, A.kmStreet, A.kmMotor, A.ramps, A.chunks, A.things);
         LOG("   least square junction %.1f deg out (slip road %.1f), closest junctions %.0f m apart, lowest bridge %.1f m, steepest street %.0f%%, motorway %.0f%%, slip road %.0f%%", A.skew, A.slipSkew, A.minJog,A.minClear, A.gradeS * 100, A.gradeM * 100, A.gradeR * 100);
+        LOG("   skewed crossings: %d of %d, roads opposite each other at most %.1f deg out of line. roundabouts: %d where main roads meet, %d in neighborhoods", A.skewed, A.crossings, A.bent, A.bigRound, A.smallRound);
         for (int q = 0; q < RC_COUNT; q++) if (A.bad[q]) LOG("   PROBLEM: %d %s", A.bad[q], RC_NAME[q]); for (const std::string& w : A.notes) LOG("%s", w.c_str());
     }
     g_seed = keep; syncRoads(); LOG("ROAD CHECK %s: %d problems in 48 areas (%.0f s)", total ? "FAILED" : "PASSED", total, (GetTickCount() - t0) / 1000.0f);

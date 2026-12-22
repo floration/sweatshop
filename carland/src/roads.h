@@ -8,8 +8,9 @@
 //                own angle: tight square blocks downtown (turned to the river or the railway, not to the compass), long
 //                narrow blocks in the older neighbourhoods, big ones round the works, and in the suburbs curving lanes,
 //                loops and cul-de-sacs with only a few ways in. Here and there an old highway cuts through at an angle.
-// Junctions are always square, whatever the roads do in between: every road runs straight for its last few metres, meets the
-// one it joins at 90 degrees, and lines up with the road opposite. All the turning is done further back (see bendTo).
+// A road always runs dead straight through a junction and lines up with the one opposite; all the turning is done further back
+// (see bendTo). Most junctions are square. Where the roads really come together at a slant some are left skewed, by at most
+// MAX_SKEW, and some neighbourhoods were platted askew altogether. Some junctions, big and small, are roundabouts.
 // Every part is a pure function of the seed. A superblock only ever joins its neighbours through the main road between
 // them, which gathers up both sides' streets and makes the junctions, so nothing depends on the order things are made in.
 #pragma once
@@ -30,13 +31,17 @@ static void fillY(std::vector<DP>& p) { for (DP& q : p) if (q.y == NOY) q.y = ro
 static double lineLen(const std::vector<DP>& p) { double s = 0; for (size_t i = 1; i < p.size(); i++) s += dist2d(p[i], p[i - 1]); return s; }
 
 struct CityGenCfg {
-    float roundP = 0.03f;     // chance a crossroads inside a superblock is a roundabout (they're rare in the US)
+    float roundP = 0.09f;     // chance a crossroads inside a superblock is a roundabout
+    float roundTown = 0.2f, roundOut = 0.1f;   // chance one where main roads meet is, in town and out in the country
+    float skewMain = 0.7f, skewSide = 0.5f, skewPlat = 0.3f;   // how often main roads cross, and streets join them, at the angle they come in at; and how many neighbourhoods are platted askew
     float diagP = 0.24f;      // chance of old highways cutting across the superblocks along any one diagonal line of squares
     float dropCross = 0.52f;  // suburbs: how many of the cross streets are left out
     float dropAlong = 0.14f;  // suburbs: how many pieces of the lanes themselves are left out
     float waysIn = 230;       // suburbs: least distance between two ways in off the main roads (m)
 };
 static CityGenCfg g_city;
+static const double MAX_SKEW = 0.47;                  // the furthest a junction may be from square (27 degrees)
+static inline double skewed(double a) { return a < -MAX_SKEW ? -MAX_SKEW : a > MAX_SKEW ? MAX_SKEW : a; }
 
 // ------------------------------------------------------------------ the warp: grid (u,v) to the world and back
 struct WarpLayer { double size, amp; u32 salt; };     // the slope of a layer is at most 3.75 * amp / size, which must stay under 0.5
@@ -65,14 +70,14 @@ static inline bool operator==(Rect p, Rect q) { return p.a == q.a && p.b == q.b 
 struct Join { int a, b, half, e; };                   // a superblock's street, where it joins a main road
 struct MainRoad {                                     // the main road along one side of a square
     int kind; std::vector<DP> p; std::vector<double> s; double x0, z0, x1, z1, slip[2]; bool cut;
-    std::vector<double> cs; std::vector<std::vector<Join>> join; std::vector<std::vector<DP>> sub; std::vector<float> subLen; int slipCut[2];   // where it's cut into pieces by junctions, and the pieces
+    std::vector<double> cs, skew; std::vector<std::vector<Join>> join; std::vector<std::vector<DP>> sub; std::vector<float> subLen; int slipCut[2];   // where it's cut into pieces by junctions, and the pieces
 };
 struct FNode { DP p; bool round, on; float R; int m, n; std::vector<int> e; };
 struct FEdge { int a, b, hit; double hs, dir; int kind, cut; bool on, done; std::vector<DP> p; float len; double x0, z0, x1, z1; };   // from node a to node b, or (hit >= 0) to that side of the superblock, hs metres along it, setting off in direction dir
 struct FSide { int a, b, dir; bool rev; };
 struct Lot { DP c; float yaw, hx, hz, h; u8 kind, zone; u32 seed; };   // a plot with something built on it (town.h)
 struct Face { int a, b, half; Rect r; Zone zone; bool town, motor, lotsDone; std::vector<FSide> side; std::vector<DP> poly; std::vector<int> pe; std::vector<double> ps; double x0, z0, x1, z1; DP c; std::vector<FNode> n; std::vector<FEdge> e; std::vector<Lot> lots; };
-struct SkNode { bool have = false, dirs = false; DP p; double u, v; float way[4]; int deg; };
+struct SkNode { bool have = false, dirs = false; DP p; double u, v; float way[4]; int deg; bool round = false; float R = 0; };
 struct SkKinds { signed char k[2] = { -1, -1 }; signed char diag = -1; bool haveR = false; Rect r; };
 struct RoadCache {
     u32 seed = 0; std::unordered_map<u64, char> split[3]; std::unordered_map<u64, SkKinds> sq; std::unordered_map<u64, SkNode> node; std::unordered_map<u64, MainRoad> road[2]; std::unordered_map<u64, Face> face; std::unordered_map<u64, Corner> corner;
@@ -140,13 +145,18 @@ static inline DP mwAcross(int axis, int line, double pos, double off) { return a
 // the four ways a road can leave a junction, a quarter turn apart, and the main road each one is
 static const int WAYS[4][4] = { { 0, 0, 0, 0 }, { 0, 0, 1, 0 }, { -1, 0, 0, 1 }, { 0, -1, 1, 1 } };   // da, db, dir, and whether it's the road's far end
 static inline double turnOf(double a) { return a - 6.283185307179586 * floor(a / 6.283185307179586 + 0.5); }   // an angle, brought to within half a turn of 0
-static const SkNode& junction(int a, int b) {         // with the direction each road leaves in: a square cross, turned to suit where they're all going
+static bool mwKeepOut(double x, double z, double more);
+static const SkNode& junction(int a, int b) {         // with the direction each road leaves in: a cross, square or skewed, turned to suit where they're all going
     SkNode& n = skNode(a, b); if (n.dirs) return n; int w[4], c = 0; double g[4]; n.deg = 0; const double Q = 1.5707963267948966;
     for (int q = 0; q < 4; q++) { n.way[q] = 0; int ra = a + WAYS[q][0], rb = b + WAYS[q][1], dir = WAYS[q][2]; if (!mainKind(ra, rb, dir)) continue; int ai, aj, bi, bj; roadEnds(ra, rb, dir, ai, aj, bi, bj); bool far_ = WAYS[q][3] != 0; DP to = far_ ? skNode(ai, aj).p : skNode(bi, bj).p;
         int axis, line, col; if (crossesMw(ra, rb, dir, axis, line, col)) to = mwAcross(axis, line, crossPos(axis, line, col), far_ ? 1.6 : -1.6);
         w[c] = q; g[c++] = atan2(to.z - n.p.z, to.x - n.p.x); }
     n.deg = c; n.dirs = true; if (!c) return n; double e = 0; for (int i = 0; i < c; i++) e += turnOf(g[i] - w[i] * Q - (g[0] - w[0] * Q)) / c; e += g[0] - w[0] * Q;
-    for (int i = 0; i < c; i++) n.way[w[i]] = (float)(e + w[i] * Q);
+    double skew = 0;                                  // how far the second road is from square to the first
+    if (c > 2) { double ax[2] = {}; int k[2] = {}; for (int i = 0; i < c; i++) { ax[w[i] & 1] += turnOf(g[i] - w[i] * Q - e); k[w[i] & 1]++; } if (hashf(a, b, g_seed + 260) < g_city.skewMain) skew = skewed(ax[1] / k[1] - ax[0] / k[0]); }
+    for (int i = 0; i < c; i++) n.way[w[i]] = (float)(e + w[i] * Q + ((w[i] & 1) ? 0.5 : -0.5) * skew);
+    if (c > 2) { Bio bi = bioAt(n.p.x, n.p.z); bool town = bi.urban > SUB_T; float R = town ? 24.0f : 22.0f;   // a big roundabout, where there's room and the ground is fairly flat
+        if (hashf(a, b, g_seed + 261) < (town ? g_city.roundTown : g_city.roundOut) && baseH(n.p.x, n.p.z, bi) > 2 && !mwKeepOut(n.p.x, n.p.z, 40)) { float gx = (roadY(n.p.x + R, n.p.z) - roadY(n.p.x - R, n.p.z)) / (2 * R), gz = (roadY(n.p.x, n.p.z + R) - roadY(n.p.x, n.p.z - R)) / (2 * R); if (gx * gx + gz * gz < 0.08f * 0.08f) { n.round = true; n.R = R; } } }
     if (c == 2 && w[1] - w[0] != 2) { double u = atan2(sin(g[1]) - sin(g[0]), cos(g[1]) - cos(g[0])); n.way[w[1]] = (float)u; n.way[w[0]] = (float)(u + 2 * Q); }   // only a bend in one road: carry it smoothly round
     return n;
 }
@@ -244,17 +254,17 @@ static bool mwKeepOut(double x, double z, double more = 0) {
 static bool inPoly(const std::vector<DP>& p, double x, double z) { bool in = false; for (size_t i = 0, j = p.size() - 1; i < p.size(); j = i++) if ((p[i].z > z) != (p[j].z > z) && x < (p[j].x - p[i].x) * (z - p[i].z) / (p[j].z - p[i].z) + p[i].x) in = !in; return in; }
 static double polyDist(const std::vector<DP>& p, double x, double z) { double best = 1e18; for (size_t i = 0, j = p.size() - 1; i < p.size(); j = i++) { double dx = p[i].x - p[j].x, dz = p[i].z - p[j].z, l = dx * dx + dz * dz, t = l > 1e-9 ? ((x - p[j].x) * dx + (z - p[j].z) * dz) / l : 0; t = t < 0 ? 0 : t > 1 ? 1 : t; double ex = p[j].x + dx * t - x, ez = p[j].z + dz * t - z; best = tmin(best, ex * ex + ez * ez); } return sqrt(best); }
 // from a junction inside a superblock, setting off in direction dir, to a point on a main road running in direction (dx,dz),
-// which it always comes into square
-static void stubPts(DP a, double dir, DP b, double dx, double dz, std::vector<DP>& out) {
-    double nx = -dz, nz = dx; if ((b.x - a.x) * nx + (b.z - a.z) * nz < 0) { nx = -nx; nz = -nz; } double d = dist2d(a, b); out.clear(); out.push_back(a); bendTo(out, a, dir, tmin(12.0, d * 0.22), b, atan2(nz, nx), tmin(19.0, d * 0.36), 6);
+// which it comes into square, or skew radians off it (toward the way the main road runs, on its +90 degree side)
+static void stubPts(DP a, double dir, DP b, double dx, double dz, double skew, std::vector<DP>& out) {
+    double nx = -dz * cos(skew) + dx * sin(skew), nz = dx * cos(skew) + dz * sin(skew); if ((b.x - a.x) * -dz + (b.z - a.z) * dx < 0) { nx = -nx; nz = -nz; } double d = dist2d(a, b); out.clear(); out.push_back(a); bendTo(out, a, dir, tmin(12.0, d * 0.22), b, atan2(nz, nx), tmin(19.0, d * 0.36), 6);
 }
 // how far along a main road the nearest point on it to p is
 static double nearestS(const MainRoad& r, DP p) {
     double best = 1e18, at = 0; for (size_t k = 1; k < r.p.size(); k++) { double dx = r.p[k].x - r.p[k - 1].x, dz = r.p[k].z - r.p[k - 1].z, l = dx * dx + dz * dz, t = l > 1e-9 ? ((p.x - r.p[k - 1].x) * dx + (p.z - r.p[k - 1].z) * dz) / l : 0; t = t < 0 ? 0 : t > 1 ? 1 : t; double ex = r.p[k - 1].x + dx * t - p.x, ez = r.p[k - 1].z + dz * t - p.z, e = ex * ex + ez * ez; if (e < best) { best = e; at = r.s[k - 1] + (r.s[k] - r.s[k - 1]) * t; } } return at;
 }
-struct Pattern { double along, across, bend, turn; int kind; bool lanes; };   // junction spacing along the streets and between them, how far they curve, their angle
+struct Pattern { double along, across, bend, turn; int kind; bool lanes; double shear = 0; };   // junction spacing along the streets and between them, how far they curve, their angle, and how far the cross streets are from square to them
 static Pattern patternFor(Face& f) {
-    Pattern p = { 150, 78, 0, 0, RD_STREET, false }; u32 h = hash2(f.a * 3 + f.half, f.b, g_seed + 240); float r = (h & 1023) / 1024.0f;
+    Pattern p; p.along = 150; p.across = 78; p.bend = p.turn = 0; p.kind = RD_STREET; p.lanes = false; u32 h = hash2(f.a * 3 + f.half, f.b, g_seed + 240); float r = (h & 1023) / 1024.0f;
     // most neighbourhoods were platted square to one of the main roads beside them; downtown is square to something older
     const FSide& sd = f.side[(h >> 10) % f.side.size()]; int ai, aj, bi, bj; roadEnds(sd.a, sd.b, sd.dir, ai, aj, bi, bj); DP A = skNode(ai, aj).p, B = skNode(bi, bj).p; p.turn = atan2(B.z - A.z, B.x - A.x); if ((h >> 20) & 1) p.turn += PI * 0.5;
     switch (f.zone) {
@@ -266,17 +276,18 @@ static Pattern patternFor(Face& f) {
     }
     if (f.r.w == 1 && f.r.h == 1) if (int d = diagOf(f.a, f.b)) {   // an old highway cuts through, and the streets were laid out along it. It's aimed a little off the corners, so it comes out along a side
         DP o = skNode(f.a, f.b + (d == 3)).p, q = skNode(f.a + 1, f.b + (d == 2)).p; p.turn = atan2(q.z - o.z, q.x - o.x) + (((f.a >> 1) ^ d) & 1 ? 0.27 : -0.27); if (f.zone == Z_SUBURB) { p.kind = RD_STREET; p.lanes = false; p.bend = 0; p.along = 150; p.across = 78; } }
+    else if (f.zone != Z_DOWNTOWN && !p.lanes && hashf(f.a, f.b, g_seed + 262) < g_city.skewPlat) p.shear = (0.17 + 0.25 * r) * ((h >> 21) & 1 ? 1 : -1);   // blocks that are parallelograms, squeezed between two roads that weren't square
     return p;
 }
 static const double SIDE_GAP = 64, LINE_UP = 44;     // streets off one side of a main road are at least this far apart; streets off opposite sides this close are lined up into one crossroads
 static void fillFace(Face& f) {
-    const Pattern P = patternFor(f); const double c = cos(P.turn), s = sin(P.turn); const u32 S = hash2(f.a * 3 + f.half, f.b, g_seed + 242);
-    auto at = [&](double m, double n) { double x = m * P.along, z = n * P.across; DP p; p.x = f.c.x + x * c - z * s; p.z = f.c.z + x * s + z * c;
+    const Pattern P = patternFor(f); const double c = cos(P.turn), s = sin(P.turn), slant = tan(P.shear); const u32 S = hash2(f.a * 3 + f.half, f.b, g_seed + 242);
+    auto at = [&](double m, double n) { double z = n * P.across, x = m * P.along - z * slant; DP p; p.x = f.c.x + x * c - z * s; p.z = f.c.z + x * s + z * c;
         if (P.bend > 0) { double bx = (vnoise(p.x / 310, p.z / 310, g_seed + 243) - 0.5) * 2 * P.bend, bz = (vnoise(p.x / 310 + 9.7, p.z / 310, g_seed + 244) - 0.5) * 2 * P.bend; p.x += bx; p.z += bz; } return p; };
-    // the direction a street sets off in from junction (m,n): d 0 to 3 is +m, -m, +n, -n. Always a square cross, turned the way the streets run there
-    auto heading = [&](int m, int n, int d) { double t = P.turn; if (P.bend > 0) { DP a = at(m - 0.1, n), b = at(m + 0.1, n), e = at(m, n - 0.1), g = at(m, n + 0.1); double u = atan2(b.z - a.z, b.x - a.x), w = atan2(g.z - e.z, g.x - e.x) - PI * 0.5; t = u + turnOf(w - u) * 0.5; } return t + (d == 0 ? 0 : d == 1 ? PI : d == 2 ? PI * 0.5 : -PI * 0.5); };
+    // the direction a street sets off in from junction (m,n): d 0 to 3 is +m, -m, +n, -n. Two straight lines, turned the way the streets run there, and never too far from square
+    auto heading = [&](int m, int n, int d) { double t = P.turn, k = P.shear; if (P.bend > 0) { DP a = at(m - 0.1, n), b = at(m + 0.1, n), e = at(m, n - 0.1), g = at(m, n + 0.1); double u = atan2(b.z - a.z, b.x - a.x), w = atan2(g.z - e.z, g.x - e.x) - PI * 0.5; k = skewed(turnOf(w - u)); t = u + turnOf(w - u) * 0.5 - k * 0.5; } return t + (d == 0 ? 0 : d == 1 ? PI : d == 2 ? PI * 0.5 + k : -PI * 0.5 + k); };
     auto fits = [&](DP p, double room) { return p.x > f.x0 && p.x < f.x1 && p.z > f.z0 && p.z < f.z1 && inPoly(f.poly, p.x, p.z) && polyDist(f.poly, p.x, p.z) > room && !(f.motor && mwKeepOut(p.x, p.z)); };
-    double rad = 0; for (const DP& p : f.poly) rad = tmax(rad, dist2d(p, f.c)); int M = (int)(rad / P.along) + 2, N = (int)(rad / P.across) + 2; std::vector<int> id((2 * M + 1) * (2 * N + 1), -1); auto idx = [&](int m, int n) -> int& { return id[(n + N) * (2 * M + 1) + m + M]; };
+    double rad = 0; for (const DP& p : f.poly) rad = tmax(rad, dist2d(p, f.c)); int M = (int)(rad * (1 + fabs(slant)) / P.along) + 2, N = (int)(rad / P.across) + 2; std::vector<int> id((2 * M + 1) * (2 * N + 1), -1); auto idx = [&](int m, int n) -> int& { return id[(n + N) * (2 * M + 1) + m + M]; };
     for (int n = -N; n <= N; n++) for (int m = -M; m <= M; m++) { DP p = at(m, n); if (!fits(p, 50)) continue; Bio b = bioAt(p.x, p.z); if (b.urban < SUB_T - 0.01f || baseH(p.x, p.z, b) < 2) continue;
         FNode q; q.p = p; q.p.y = roadY(p.x, p.z); q.round = false; q.on = true; q.R = 0; q.m = m; q.n = n; idx(m, n) = (int)f.n.size(); f.n.push_back(q); }
     int nn = (int)f.n.size(); if (!nn) return;
@@ -309,7 +320,7 @@ static void fillFace(Face& f) {
         Out o = { hash2(q, 5 + d, S), q, found, hs, wd, hp, dm != 0 && n == 0 }; outs.push_back(o); }
     std::sort(outs.begin(), outs.end(), [](const Out& a, const Out& b) { return a.main != b.main ? a.main : a.r < b.r; }); std::vector<char> way(nn, 0); std::vector<Out> in;
     for (const Out& o : outs) { int rt = root(o.node); bool ok = true; for (const Out& i : in) if ((i.side == o.side && fabs(i.s - o.s) < SIDE_GAP) || (P.lanes && way[rt] && dist2d(i.p, o.p) < g_city.waysIn)) { ok = false; break; } if (!ok) continue;
-        const FSide& sd = f.side[o.side]; double dx, dz; roadAtS(mainRoad(sd.a, sd.b, sd.dir), o.s, &dx, &dz); DP a = f.n[o.node].p; a.y = NOY; stubPts(a, o.dir, o.p, dx, dz, pts);   // it mustn't brush past any other street on the way
+        const FSide& sd = f.side[o.side]; double dx, dz; roadAtS(mainRoad(sd.a, sd.b, sd.dir), o.s, &dx, &dz); DP a = f.n[o.node].p; a.y = NOY; stubPts(a, o.dir, o.p, dx, dz, 0, pts);   // it mustn't brush past any other street on the way
         for (size_t q = 1; q < pts.size() && ok; q++) { const DP& p = pts[q]; if (dist2d(p, o.p) > 25 && polyDist(f.poly, p.x, p.z) < 20) ok = false;
             for (const FEdge& e : f.e) { if (!ok) break; if (!e.on || p.x < e.x0 - 24 || p.x > e.x1 + 24 || p.z < e.z0 - 24 || p.z > e.z1 + 24) continue; if ((e.a == o.node || e.b == o.node) && dist2d(p, a) < 42) continue;
                 for (size_t k = 1; k < e.p.size(); k++) { double ex = e.p[k].x - e.p[k - 1].x, ez = e.p[k].z - e.p[k - 1].z, l = ex * ex + ez * ez, t = l > 1e-9 ? ((p.x - e.p[k - 1].x) * ex + (p.z - e.p[k - 1].z) * ez) / l : 0; t = t < 0 ? 0 : t > 1 ? 1 : t; double qx = e.p[k - 1].x + ex * t - p.x, qz = e.p[k - 1].z + ez * t - p.z; if (qx * qx + qz * qz < 24 * 24) { ok = false; break; } } } }
@@ -362,15 +373,19 @@ static MainRoad& cutRoad(int a, int b, int dir) {
     int axis, line, c; if (crossesMw(a, b, dir, axis, line, c) && interchange(axis, line, c)) for (int q = 0; q < 2; q++) { Cut k = { r.slip[q], 9 + q }; cuts.push_back(k); }
     std::sort(cuts.begin(), cuts.end(), [](const Cut& p, const Cut& q) { return p.s < q.s; }); r.cs.push_back(0); for (size_t k = 0; k < cuts.size(); k++) { r.cs.push_back(cuts[k].s); if (cuts[k].n >= 9) r.slipCut[cuts[k].n - 9] = (int)k; } r.cs.push_back(r.s.back()); r.join.resize(cuts.size());
     for (Face* f : fs) for (int k = 0; k < (int)f->e.size(); k++) { FEdge& e = f->e[k]; if (!mine(*f, e)) continue; int best = 0; double bd = 1e18; for (size_t q = 0; q < cuts.size(); q++) { double d = fabs(cuts[q].s - e.hs); if (d < bd) { bd = d; best = (int)q; } } e.cut = best; Join j = { f->a, f->b, f->half, k }; r.join[best].push_back(j); }
+    // some streets join at the slant they naturally come in at. One that carries on across does so in a straight line, so both sides share the angle
+    r.skew.assign(cuts.size(), 0.0); for (size_t k = 0; k < cuts.size(); k++) { if (cuts[k].n >= 9 || r.join[k].empty() || hashf(a * 2 + dir, b * 64 + (int)k, g_seed + 263) > g_city.skewSide) continue; double dx, dz, sum = 0; DP o = cutAt(r, cuts[k].s, dx, dz);
+        for (const Join& j : r.join[k]) { const Face& f = faceGet(j.a, j.b, j.half); const FEdge& e = f.e[j.e]; DP p = f.n[e.a].p; double vx = p.x - o.x, vz = p.z - o.z, wx = -cos(e.dir), wz = -sin(e.dir), sd = vx * -dz + vz * dx < 0 ? -1 : 1; sum += atan2(sd * (vx * dx + vz * dz), sd * (vx * -dz + vz * dx)) + atan2(sd * (wx * dx + wz * dz), tmax(0.1, sd * (wx * -dz + wz * dx))); }
+        r.skew[k] = skewed(sum / (2.0 * r.join[k].size())); }
     for (size_t k = 0; k + 1 < r.cs.size(); k++) { std::vector<DP> p; bool c0 = k > 0, c1 = k + 2 < r.cs.size(); double dx, dz, m0 = c0 ? CUT_SQ + 5 : 3, m1 = c1 ? CUT_SQ + 5 : 3; DP o = cutAt(r, r.cs[k], dx, dz), e = o; p.push_back(c0 ? o : r.p[0]); if (c0) { e.x += dx * CUT_SQ; e.z += dz * CUT_SQ; p.push_back(e); }
         for (size_t q = 0; q < r.p.size(); q++) if (r.s[q] > r.cs[k] + m0 && r.s[q] < r.cs[k + 1] - m1) p.push_back(r.p[q]); o = e = cutAt(r, r.cs[k + 1], dx, dz); if (c1) { e.x -= dx * CUT_SQ; e.z -= dz * CUT_SQ; p.push_back(e); } p.push_back(c1 ? o : r.p.back());
         while (p.size() < 6) { std::vector<DP> t; for (size_t q = 0; q + 1 < p.size(); q++) { t.push_back(p[q]); t.push_back(mixDP(p[q], p[q + 1], 0.5)); } t.push_back(p.back()); p = t; } r.sub.push_back(p); r.subLen.push_back((float)lineLen(p)); }
     return r;
 }
 static inline NodeId cutNode(int a, int b, int dir, int cut) { return NodeId(2, a, b, dir | cut << 2); }
-// a superblock's street, bent if need be to meet the main road squarely at the junction it ended up with
+// a superblock's street, bent if need be to meet the main road at the right angle at the junction it ended up with
 static FEdge& fillLine(Face& f, int k) {
-    FEdge& e = f.e[k]; if (e.done) return e; e.done = true; const FSide& s = f.side[e.hit]; MainRoad& r = cutRoad(s.a, s.b, s.dir); double dx, dz; DP a = f.n[e.a].p, b = cutAt(r, r.cs[e.cut + 1], dx, dz); a.y = NOY; stubPts(a, e.dir, b, dx, dz, e.p); e.x0 = e.z0 = 1e18; e.x1 = e.z1 = -1e18;
+    FEdge& e = f.e[k]; if (e.done) return e; e.done = true; const FSide& s = f.side[e.hit]; MainRoad& r = cutRoad(s.a, s.b, s.dir); double dx, dz; DP a = f.n[e.a].p, b = cutAt(r, r.cs[e.cut + 1], dx, dz); a.y = NOY; stubPts(a, e.dir, b, dx, dz, r.skew[e.cut], e.p); e.x0 = e.z0 = 1e18; e.x1 = e.z1 = -1e18;
     for (const DP& p : e.p) { e.x0 = tmin(e.x0, p.x); e.x1 = tmax(e.x1, p.x); e.z0 = tmin(e.z0, p.z); e.z1 = tmax(e.z1, p.z); }
     e.len = (float)lineLen(e.p); return e;
 }
@@ -399,9 +414,12 @@ static const Corner& cornerOf(NodeId n) {             // what's at a surface jun
     u64 key = nkey(n); { auto& m = roadCache().corner; auto it = m.find(key); if (it != m.end()) return it->second; } Corner c; c.p = nodePos(n); c.deg = 0; c.wide = 0; c.round = false; c.R = 0;
     std::vector<GEdge> ed; edgesOf(n, ed); for (const GEdge& e : ed) if (!e.hwy) { c.deg++; c.wide = tmax(c.wide, e.hw); } Bio b = bioAt(c.p.x, c.p.z); c.town = b.urban > CITY_T ? 2 : b.urban > SUB_T ? 1 : 0;
     if (n.t == 3) { const FNode& q = faceGet(n.i, n.j, n.k & 3).n[n.k >> 2]; c.round = q.round; c.R = q.R; if (!c.town) c.town = 1; }
-    c.gx = (roadY(c.p.x + 9, c.p.z) - roadY(c.p.x - 9, c.p.z)) / 18; c.gz = (roadY(c.p.x, c.p.z + 9) - roadY(c.p.x, c.p.z - 9)) / 18; return roadCache().corner[key] = c;
+    if (n.t == 1) { const SkNode& q = junction(n.i, n.j); c.round = q.round; c.R = q.R; }
+    const float h = c.round && c.R > 11 ? c.R : 9.0f; c.gx = (roadY(c.p.x + h, c.p.z) - roadY(c.p.x - h, c.p.z)) / (2 * h); c.gz = (roadY(c.p.x, c.p.z + h) - roadY(c.p.x, c.p.z - h)) / (2 * h); return roadCache().corner[key] = c;
 }
-static inline bool isRound(NodeId n, float& R) { if (n.t != 3) return false; const FNode& q = faceGet(n.i, n.j, n.k & 3).n[n.k >> 2]; R = q.R; return q.round; }
+static inline float planeY(const Corner& c, double x, double z) { return roadY(c.p.x, c.p.z) + c.gx * (float)(x - c.p.x) + c.gz * (float)(z - c.p.z); }   // the height of a junction's flat slope
+static inline int ringKind(const Corner& c) { return c.R > 20 && c.wide < 7 ? RD_COUNTRY : c.R > 15 ? RD_STREET : RD_LANE; }   // what sort of road goes round a roundabout
+static inline bool isRound(NodeId n, float& R) { if (n.t == 1) { const SkNode& q = junction(n.i, n.j); R = q.R; return q.round; } if (n.t != 3) return false; const FNode& q = faceGet(n.i, n.j, n.k & 3).n[n.k >> 2]; R = q.R; return q.round; }
 // the main road corner where an interchange's slip roads come down, on side d (-1 or 1) of the motorway
 static NodeId slipNode(int axis, int line, int c, int d) { int a = axis == 0 ? c : line * 6, b = axis == 0 ? line * 6 : c, dir = axis == 0 ? 1 : 0; return cutNode(a, b, dir, cutRoad(a, b, dir).slipCut[d > 0 ? 1 : 0]); }
 
@@ -533,11 +551,11 @@ static bool motorwayNear(double x, double z, double reach, int side, NodeId& n) 
 
 // ------------------------------------------------------------------ every road in an area, for the mesher
 // ghost: the first and last points only steer the ends, so neighbouring pieces meet exactly. skip0, skip1: metres at each end with no paint
-struct RoadLine { std::vector<DP> p; float hw; int kind; bool ghost; float skip0 = 0, skip1 = 0; bool ring = false; std::vector<float> tilt; };   // tilt: how much it rises per metre toward its +90 degree side (empty: level)
+struct RoadLine { std::vector<DP> p; float hw; int kind; bool ghost; float skip0 = 0, skip1 = 0; bool ring = false; std::vector<float> tilt; NodeId at; };   // ring: it goes round the roundabout or turning circle `at`. tilt: how much it rises per metre toward its +90 degree side (empty: level)
 // Round a junction every road lies in one plane, the slope of the ground there, so that their surfaces meet edge to edge
 // instead of one poking through another. Further off each goes back to level across, and to its own height
 static void levelAt(RoadLine& r, NodeId n, float flat) {
-    const Corner& c = cornerOf(n); if (c.round) return; size_t m = r.p.size(); if (r.tilt.empty()) r.tilt.assign(m, 0.0f); float y0 = roadY(c.p.x, c.p.z);
+    const Corner& c = cornerOf(n); if (c.round) { if (c.R < 11) return; flat = c.R + 10; } size_t m = r.p.size(); if (r.tilt.empty()) r.tilt.assign(m, 0.0f); float y0 = roadY(c.p.x, c.p.z);
     for (size_t i = 0; i < m; i++) { DP& p = r.p[i]; float k = 1 - smooth(flat, flat + 20, (float)dist2d(p, c.p)); if (k <= 0) continue; const DP &a = r.p[i ? i - 1 : 0], &b = r.p[i + 1 < m ? i + 1 : m - 1]; double l = tmax(dist2d(a, b), 1e-6), sx = -(b.z - a.z) / l, sz = (b.x - a.x) / l;
         p.y = lerpf(p.y, y0 + c.gx * (float)(p.x - c.p.x) + c.gz * (float)(p.z - c.p.z), k); r.tilt[i] = lerpf(r.tilt[i], c.gx * (float)sx + c.gz * (float)sz, k); }
 }
@@ -562,13 +580,14 @@ static void gatherRoads(double x0, double z0, double x1, double z1, std::vector<
         auto pastAt = [&](NodeId n) { const Corner& c = cornerOf(n); return c.round ? 0.0f : c.deg <= 2 ? roadHW(s.kind) : (edir & 1) && n.t == 2 ? 0.0f : roadHW(s.kind) * 0.35f; }; addLine(out, pts, s.kind, pastAt(s.a), pastAt(s.b));
         // the paint stops short of a junction, but runs straight on where the road simply continues, and past the end of a side street
         auto skipAt = [&](NodeId n) { const Corner& c = cornerOf(n); if (c.round) return roadHW(s.kind) + 9; if (c.deg <= 2) return roadHW(s.kind); if (n.t == 2 && s.kind == RD_AVENUE) return roadHW(s.kind) + 9.0f; return roadHW(s.kind) + c.wide + 3; };
-        out.back().skip0 = skipAt(s.a); out.back().skip1 = skipAt(s.b); levelAt(out.back(), s.a, cornerOf(s.a).wide + 3); levelAt(out.back(), s.b, cornerOf(s.b).wide + 3); };
+        out.back().skip0 = skipAt(s.a); out.back().skip1 = skipAt(s.b); levelAt(out.back(), s.a, cornerOf(s.a).wide * 1.5f + 6); levelAt(out.back(), s.b, cornerOf(s.b).wide * 1.5f + 6); };   // far enough out to take in the sharp corners of a skewed one
+    auto ring = [&](NodeId n) { const Corner& c = cornerOf(n); pts.clear(); for (int k = 0; k <= 28; k++) { double a = k * 6.2831853 / 28; DP p = { c.p.x + cos(a) * c.R, c.p.z + sin(a) * c.R }; pts.push_back(p); }
+        if (!inBox(pts, PAD)) return; addLine(out, pts, ringKind(c), 0, 0); RoadLine& r = out.back(); r.ring = true; r.at = n; if (c.R < 11) r.skip0 = 1e9f; levelAt(r, n, 0); };
+    std::unordered_set<u64> big; for (const FSide& r : rs) { int e[4]; roadEnds(r.a, r.b, r.dir, e[0], e[1], e[2], e[3]); for (int q = 0; q < 4; q += 2) if (big.insert(ckey(e[q], e[q + 1])).second && junction(e[q], e[q + 1]).round) ring(NodeId(1, e[q], e[q + 1])); }
     for (const FSide& r : rs) { int n = (int)cutRoad(r.a, r.b, r.dir).sub.size(); for (int k = 0; k < n; k++) surf(r.a, r.b, r.dir << 1 | k << 3); }
     for (Face* f : fs) {
         for (int k = 0; k < (int)f->e.size(); k++) { if (!f->e[k].on) continue; const FEdge& e = fillLine(*f, k); if (e.x1 + PAD < x0 || e.x0 - PAD > x1 || e.z1 + PAD < z0 || e.z0 - PAD > z1) continue; surf(f->a, f->b, 1 | f->half << 1 | k << 3); }
-        for (const FNode& q : f->n) if (q.on && q.round) {   // a roundabout's ring, or the turning circle at the end of a cul-de-sac
-            pts.clear(); for (int k = 0; k <= 28; k++) { double a = k * 6.2831853 / 28; DP p = { q.p.x + cos(a) * q.R, q.p.z + sin(a) * q.R }; pts.push_back(p); }
-            if (inBox(pts, PAD)) { addLine(out, pts, q.R > 15 ? RD_STREET : RD_LANE, 0, 0); out.back().ring = true; if (q.R < 11) out.back().skip0 = 1e9f; } }
+        for (int k = 0; k < (int)f->n.size(); k++) if (f->n[k].on && f->n[k].round) ring(NodeId(3, f->a, f->b, f->half | k << 2));   // a roundabout's ring, or the turning circle at the end of a cul-de-sac
     }
     int i0, j0, i1, j1; gridRange(x0, z0, x1, z1, i0, j0, i1, j1);
     for (int axis = 0; axis < 2; axis++) {            // the motorways last, so they draw on top on the map
