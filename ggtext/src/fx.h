@@ -1,5 +1,5 @@
 // fx.h - part of main.cpp: the effects imported from the other projects.
-//   text effects    fonts/       every word on the page is drawn by one of its 96 animated shaders
+//   text effects    fonts/       every word on the page is drawn by one of its 196 animated shaders
 //   paints          ggpaint/     the letters are filled with one of its shader paints
 //   screen looks    the games    what they do to their finished picture, done to the page (looks.glsl)
 //   picture effects funt/        one-off picture manglers, applied while you aren't typing (funt.cpp)
@@ -333,7 +333,7 @@ static void fxTick() {                            // the next frame of a moving 
 }
 
 // ---------------------------------------------------------------- the menu
-enum { ID_FXOFF = 1100, ID_FXRANDOM, ID_FXPAGE, ID_LOOKOFF, ID_FXTEXT = 1200, ID_FXPAINT = 1400, ID_FXLOOK = 1600, ID_FXPIC = 1800, ID_FXEND = 2000 };
+enum { ID_FXOFF = 1100, ID_FXRANDOM, ID_FXPAGE, ID_LOOKOFF, ID_FXTEXT = 1200, ID_FXPAINT = 2200, ID_FXLOOK = 2600, ID_FXPIC = 3000, ID_FXEND = 3400 };
 static HMENU g_fxMenu = nullptr;
 static std::wstring wide(const std::string& s) { return std::wstring(s.begin(), s.end()); }
 static void fxSet(const std::string& fx, const std::string& look) {

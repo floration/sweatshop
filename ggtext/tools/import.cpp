@@ -101,7 +101,7 @@ int main() {
     spill(out + "tables.h", all);
 
     // ---- the genre font maker (fonts/): the drawing code as it is, but writing to memory
-    for (const char* n : { "styles.h", "skeletons.h", "alternates.h", "glyphs.h", "bitmaps.h", "geom.h" }) if (slurp(up + "fonts/src/" + n, s)) spill(out + "smith/" + n, unix_(s)); else g_kept++;
+    for (const char* n : { "styles.h", "styles2.h", "skeletons.h", "alternates.h", "alternates2.h", "glyphs.h", "bitmaps.h", "geom.h" }) if (slurp(up + "fonts/src/" + n, s)) spill(out + "smith/" + n, unix_(s)); else g_kept++;
     if (slurp(up + "fonts/src/ttf.h", s)) {
         s = unix_(s); size_t a = s.find("FILE* fp = fopen(path.c_str()"), b = a == std::string::npos ? a : s.find("return fclose(fp)", a), e = b == std::string::npos ? b : s.find('\n', b);
         if (e == std::string::npos || !replaceOne(s, "writeTTF(const std::string& path,", "writeTTF(std::vector<uint8_t>& out,")) { printf("import: fonts/src/ttf.h has changed shape\n"); g_kept++; }
@@ -122,7 +122,8 @@ int main() {
     } else g_kept++;
 
     // ---- shaders
-    std::string s2; if (slurp(up + "fonts/src/fx.glsl", s) && slurp(up + "fonts/src/fx2.glsl", s2)) spill(out + "fx_text.glsl", unix_(s) + "\n" + unix_(s2)); else g_kept++;
+    std::string fx; bool all4 = true; for (const char* n : { "fx.glsl", "fx2.glsl", "fx3.glsl", "fx4.glsl" }) if (slurp(up + "fonts/src/" + n, s)) fx += (fx.empty() ? "" : "\n") + unix_(s); else all4 = false;
+    if (all4) spill(out + "fx_text.glsl", fx); else g_kept++;
     if (slurp(up + "ggpaint/shaders/fx.glsl", s)) spill(out + "fx_paint.glsl", unix_(s)); else g_kept++;
 
     // ---- picture effects, plain C++

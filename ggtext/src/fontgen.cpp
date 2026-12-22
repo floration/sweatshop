@@ -1,5 +1,5 @@
 // fontgen.cpp - turns the drawing code and letter tables in src/imported into TrueType fonts in memory.
-//   imported/smith      the genre fonts of the "fonts" project: 160 families x 5 cuts, each letter drawn from pen strokes
+//   imported/smith      the "fonts" project: 160 genre fonts and 100 for anything, x 5 cuts, each letter drawn from pen strokes
 //   imported/sets_*     the console fonts of "thesetthatcontainsallsets": 12 consoles x 16 fonts
 //   imported/font_*     letter tables drawn by hand inside the other projects' source code
 // No windows.h in here: its macros clash with names in the imported code.
@@ -475,7 +475,7 @@ static const struct { const char* name; const char* from; } FILES[] = {      // 
 static std::vector<Entry> g_list; static std::vector<Group> g_groups; static std::once_flag g_once;
 static void init() {
     lateInit();
-    smith::defineStyles(); smith::defineGlyphs();
+    smith::defineStyles(); smith::defineLooks(); smith::defineGlyphs();
     std::sort(smith::g_defs.begin(), smith::g_defs.end(), [](const smith::GDef& a, const smith::GDef& b) { return a.cp < b.cp; });
     auto begin = [](const std::string& n) { g_groups.push_back({ n, (int)g_list.size(), 0 }); };
     auto add = [](Entry e) { g_list.push_back(e); g_groups.back().count++; };
@@ -485,7 +485,7 @@ static void init() {
     for (int i = 0; i < (int)drawn().size(); i++) add({ drawn()[i].name, drawn()[i].from, DRAWN, i, 0 });
     for (int i = 0; i < NFAM; i++) add({ FAM[i].name, "twilight", VESPER_, i, 0 });
     add({ "Vesper Pixel", "twilight", VESPER_PIX, 0, 0 }); add({ "Vesper Pixel Bold", "twilight", VESPER_PIX, 1, 0 });
-    for (int g = 0; g < 16; g++) { begin(smith::GENRES[g]); for (int i = 0; i < (int)smith::g_styles.size(); i++) if (smith::g_styles[i].genre == g) add({ smith::g_styles[i].name, smith::GENRES[g], SMITH, i, 0 }); }
+    for (int g = 0; g < smith::NG; g++) { begin(smith::GENRES[g]); for (int i = 0; i < (int)smith::g_styles.size(); i++) if (smith::g_styles[i].genre == g) add({ smith::g_styles[i].name, smith::GENRES[g], SMITH, i, 0 }); }
     for (int c = 0; c < sets::NCON; c++) { begin(sets::CON_NAME[c]); for (int i = 0; i < 16; i++) { std::string s = sets::FONTS[c][i]; add({ s.substr(0, s.find('|')), sets::CON_NAME[c], SETS, c, i }); } }
 }
 const std::vector<Entry>& list() { std::call_once(g_once, init); return g_list; }

@@ -32,7 +32,7 @@ What it does
 
 Fonts
 -----
-View > Font lists 441 fonts from the other sweatshop projects (89 used or
+View > Font lists 541 fonts from the other sweatshop projects (89 used or
 drawn by the projects, the rest from the fonts project's collections) plus
 everything installed on the PC. Each name is written in its own font, and
 clicking one shows it in your document. They are inside the exe, nothing gets
@@ -42,7 +42,8 @@ Effects
 -------
 The Effects menu holds the effects of the other projects. They only change
 how the page looks on screen, never the file, and you can keep typing.
-- Text Effects: 96 animated ones from fonts (fire, ice, neon, explosions...)
+- Text Effects: 196 animated ones from fonts (fire, explosions, weather, food,
+  gems, old screens, moving letters...)
 - Paints: 109 letter fills from ggpaint
 - Screen Looks: 61 looks modeled on what the games do to their picture
   (palettes, dithering, old TVs, film, under water...). They combine with a

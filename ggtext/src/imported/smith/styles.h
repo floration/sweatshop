@@ -5,7 +5,7 @@
 
 static const float PI = 3.14159265358979f;
 
-enum : unsigned {
+enum : unsigned long long {
     ST = 1u << 0,   // stencil bridges
     IN = 1u << 1,   // thin line down the middle of each stroke
     OU = 1u << 2,   // hollow outline
@@ -28,8 +28,21 @@ enum : unsigned {
     VA = 1u << 19,  // rim line around a solid core (varsity)
     GL = 1u << 20,  // glitch: rows knocked sideways
     CK = 1u << 21,  // checkered lower half
+    BB = 1u << 22,  // strokes made of beads
+    BT = 1u << 23,  // ball terminals
+    TH = 1u << 24,  // thorns along the strokes
+    LL = 1u << 25,  // parallel lines following the outline
+    HT = 1u << 26,  // halftone dots, thinning out towards the baseline
+    HA = 1u << 27,  // outline with diagonal shading
+    BR = 1u << 28,  // brick joints
+    SPL = 1u << 29, // cut in half and shifted
+    ZZ = 1u << 30,  // crimped edge
+    SO = 1u << 31,  // only the shadow is drawn
+    GS = 1ull << 32, // lines that fade towards the top
+    CR = 1ull << 33, // cracks
+    HF = 1ull << 34, // solid below, hollow above
 };
-enum { AB_PLAIN, AB_BLACK, AB_RUNE, AB_TECH, AB_SHIP };
+enum { AB_PLAIN, AB_BLACK, AB_RUNE, AB_TECH, AB_SHIP, AB_SCRIPT, AB_DECO, AB_UNI, AB_FLOW };
 
 struct Style {
     std::string name; int genre = 0;
@@ -37,9 +50,10 @@ struct Style {
     float nax = 1, nay = 0.88f, nang = 0;           // pen ellipse. Default: horizontals a little thinner than verticals
     bool round = false, pen = false;                // round ends / broad-nib pen. Default ends are cut flat
     float sq = 0, oct = 0, wid = 1, xh = 500, slant = 0, waist = 0.5f, trap = 0, pinch = 0;
-    int serif = 0, caps = 0, alt = AB_PLAIN; unsigned fx = 0;   // serif 1 slab 2 wedge 3 bracketed; caps 1 small 2 all
+    int serif = 0, caps = 0, alt = AB_PLAIN; unsigned long long fx = 0; int tile = 0, holes = 0;   // tile: letter knocked out of 1 a box 2 a rounded box 3 a disc; holes: 1 diamonds 2 hearts 3 circles
+  // serif 1 slab 2 wedge 3 bracketed; caps 1 small 2 all
     float serT = 0.8f;
-    int pix = 0; float pcw = 100, pch = 100; int pmode = 0;     // pixel: 0 solid 1 dots 2 gapped 3 heavy 4 outline
+    int pix = 0; float pcw = 100, pch = 100; int pmode = 0;     // pixel: 0 solid 1 dots 2 gapped 3 heavy 4 outline 5 diamonds 6 crosses 7 rings 8 blobs
     float scP = 80, scG = 16, scO = 0, scL = 1e5f, rough = 10, wob = 12, dist = 0.8f; int slashes = 3;
 
     Style& W(float v) { w = v; return *this; }
@@ -55,7 +69,9 @@ struct Style {
     Style& Ser(int v, float t = 0.8f) { serif = v; serT = t; return *this; }
     Style& Caps(int v) { caps = v; return *this; }
     Style& Alt(int v) { alt = v; return *this; }
-    Style& Fx(unsigned v) { fx |= v; if (v & TA) round = true; return *this; }
+    Style& Tile(int v) { tile = v; return *this; }
+    Style& Holes(int v) { holes = v; return *this; }
+    Style& Fx(unsigned long long v) { fx |= v; if (v & TA) round = true; return *this; }
     Style& Contrast(float ay) { nax = 1; nay = ay; return *this; }
     Style& Rev(float ax) { nax = ax; nay = 1; return *this; }
     Style& Cal(float deg, float thin) { nax = 1; nay = thin; nang = deg * PI / 180.f; pen = round = true; return *this; }
@@ -67,9 +83,11 @@ struct Style {
     Style& Slash(int n) { fx |= CL; slashes = n; return *this; }
 };
 
-static const char* GENRES[16] = {
+static const int NGEN = 16, NG = 26;                // 16 genres, then the genre-free fonts in 10 looks (styles2.h)
+static const char* GENRES[NG] = {
     "Action", "Adventure", "Fantasy RPG", "Horror", "Sci-Fi", "Cyberpunk", "Racing", "Sports",
     "Fighting", "Platformer", "Puzzle", "Strategy", "Simulation", "Rhythm", "Retro Arcade", "Western",
+    "Clean Sans", "Serif", "Slab and Typewriter", "Script", "Rounded", "Art Deco", "Tall and Narrow", "Textured", "Ornamental", "Pixel and Dot",
 };
 
 static std::vector<Style> g_styles;

@@ -48,8 +48,8 @@ static void sampleDoc() {
 static void showPart(Pic& to, int x, int y, int w, int h) { Pic a(g_clientW, g_clientH); paint(a.dc); BitBlt(to.dc, x, y, w, h, a.dc, 0, 0, SRCCOPY); }
 static int fontNamed(const char* n) { const auto& L = fontgen::list(); for (int i = 0; i < (int)L.size(); i++) if (L[i].name == n) return i; return -1; }
 static void testEditorFonts(const std::wstring& dir) {
-    sampleDoc(); bool ok = true; int k = 0; Pic P(1640, 1500); fillRect(P.dc, 0, 0, P.w, P.h, RGB(128, 0, 128));
-    for (const char* n : { "Determination", "Minecraftia", "Early GameBoy", "Vesper", "Glamorous", "Redline", "Butterknife", "Slipstream" }) {
+    sampleDoc(); bool ok = true; int k = 0; Pic P(1640, 1875); fillRect(P.dc, 0, 0, P.w, P.h, RGB(128, 0, 128));
+    for (const char* n : { "Determination", "Minecraftia", "Early GameBoy", "Vesper", "Glamorous", "Redline", "Butterknife", "Slipstream", "Dear Friend", "Blob Grid" }) {
         int i = fontNamed(n); if (i < 0 || !useGen(i, 0)) { tlog("FAIL editor font %s\n", n); ok = false; continue; }
         fontChanged(); g_set.wrap = 1; if (!checkLayout(n)) ok = false;
         // a click in the middle of any letter has to land on that letter

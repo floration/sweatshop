@@ -30,17 +30,21 @@ struct Pt { float x, y; bool soft; };
 typedef vector<vector<Pt>> Strokes;
 struct FontSpec {
     string name; KV k; string alt, fx; int con, idx; bool pixel; float w, h, x, d, s, t, r, wx, wy, sl, sf, amt; C3 c1, c2, co; u32 raw1, raw2, rawo;
+    std::map<int, string> gl;                    // letters redrawn by hand: pixel fonts "w base adv left hex hex..", outline fonts "width|pen path"
     bool has(char c) const { return alt.find(c) != string::npos; }
 };
-static FontSpec getFont(int c, int i) {
-    FontSpec f; auto p = split(FONTS[c][i], '|'); f.name = p[0]; f.k = KV(p[1]); f.con = c; f.idx = i; f.pixel = is2D(c);
+static std::map<int, string> G_GLYPH[NCON][16];
+static FontSpec parseFont(const string& rec, int c, int i) {
+    FontSpec f; auto p = split(rec, '|'); f.name = p[0]; f.k = KV(p[1]); f.con = c; f.idx = i; f.pixel = is2D(c);
     f.alt = f.k.s("alt"); f.fx = f.k.s("fx"); f.w = f.k.f("w", .8f); f.h = f.k.f("h", 7); f.x = f.k.f("x", .74f); f.d = f.k.f("d", 2); f.s = f.k.f("s", 1); f.t = f.k.f("t", 1);
     f.r = f.k.f("r", 0); f.wx = f.k.f("wx", 50); f.wy = f.k.f("wy", 45); f.sl = f.k.f("sl", 0); f.sf = f.k.f("sf", 0); f.amt = f.k.f("k", 1);
     f.raw1 = f.k.hex("c1", 0xffffff); f.raw2 = f.k.hex("c2", 0xffffff); f.rawo = f.k.hex("co", 0); f.c1 = hexc(f.raw1); f.c2 = hexc(f.raw2); f.co = hexc(f.rawo);
     return f;
 }
+static FontSpec getFont(int c, int i) { FontSpec f = parseFont(FONTS[c][i], c, i); f.gl = G_GLYPH[c][i]; return f; }
 static const char* glyphPath(const FontSpec& f, char& ch, float& w) {
     if (f.has('u') && ch >= 'a' && ch <= 'z') ch -= 32;
+    if (!f.pixel) { auto o = f.gl.find(ch); if (o != f.gl.end()) { w = (float)atof(o->second.c_str()); return o->second.c_str() + o->second.find('|') + 1; } }
     const char* p = 0; for (auto& q : PATHS) if (q.ch == ch) { p = q.p; w = q.w; }
     if (!p) return 0;
     if (ch == 'A' && f.has('p')) p = "00 48 80 / 13 73";
@@ -67,7 +71,13 @@ static Strokes parsePath(const char* p, const std::function<Pt(char, char)>& map
 // ---------------------------------------------------------------- pixel glyphs
 struct Bits { int w = 0, h = 0, base = 0, adv = 0, left = 0; vector<u8> b; u8 get(int x, int y) const { return x >= 0 && y >= 0 && x < w && y < h ? b[y * w + x] : 0; } };   // y down, base = rows above the baseline
 static const int PAD = 3;
-static Bits pixelGlyph(const FontSpec& f, char ch) {
+static string bitsText(const Bits& g) { char b[64]; snprintf(b, 64, "%d %d %d %d", g.w, g.base, g.adv, g.left); string s = b; for (int y = 0; y < g.h; y++) { u32 r = 0; for (int x = 0; x < g.w; x++) if (g.get(x, y)) r |= 1u << x; snprintf(b, 64, " %x", r); s += b; } return s; }
+static bool bitsParse(const string& s, Bits& g) {
+    auto w = words(s); if (w.size() < 5 || w.size() > 68) return false; g.w = atoi(w[0].c_str()); g.base = atoi(w[1].c_str()); g.adv = atoi(w[2].c_str()); g.left = atoi(w[3].c_str()); g.h = (int)w.size() - 4;
+    if (g.w < 1 || g.w > 32 || g.base < 1 || g.base > 60 || g.adv < 1 || g.adv > 40 || abs(g.left) > 32) return false; g.b.assign(g.w * g.h, 0);
+    for (int y = 0; y < g.h; y++) { u32 r = (u32)strtoul(w[4 + y].c_str(), 0, 16); for (int x = 0; x < g.w; x++) g.b[y * g.w + x] = (r >> x) & 1; } return true;
+}
+static Bits autoGlyph(const FontSpec& f, char ch) {
     int H = (int)f.h, XH = (int)f.x, D = (int)f.d, S = (int)f.s, T = (int)f.t, R = (int)f.r, mono = f.k.i("mono", 0); Bits g; float wf = 1; char c = ch;
     const char* p = glyphPath(f, c, wf); int span = (int)f.w - S; if (p && wf != 1) { span = (int)lroundf(span * wf / 2) * 2; if (((int)f.w - S) & 1 && wf > .8f) span = (int)f.w - S; }
     if (p && wf > 0 && span < 2) span = 2;
@@ -128,6 +138,12 @@ static Bits pixelGlyph(const FontSpec& f, char ch) {
     return g;
 }
 
+static Bits pixelGlyph(const FontSpec& f, char ch) {
+    char c = ch; if (f.has('u') && c >= 'a' && c <= 'z') c -= 32; auto o = f.gl.find(c); Bits h; if (o == f.gl.end() || !bitsParse(o->second, h)) return autoGlyph(f, ch);
+    Bits g; g.w = h.w; g.h = (int)f.h + (int)f.d + PAD * 2; g.base = (int)f.h + PAD; g.adv = h.adv; g.left = h.left; g.b.assign(g.w * g.h, 0);      // keep the baseline if the font has since changed height
+    for (int y = 0; y < g.h; y++) for (int x = 0; x < g.w; x++) g.b[y * g.w + x] = h.get(x, y - g.base + h.base); return g;
+}
+
 // ---------------------------------------------------------------- outline glyphs: a distance-like field built from pen sweeps
 static const float CAPH = 700, DESC = -190;
 struct Glyph {
@@ -148,7 +164,7 @@ struct Glyph {
         if (e == "glitch") { int b = (int)floorf((y + 200) / 47); float q = rnd(b, seed, 7); float sh = q > .62f ? (rnd(b, seed, 8) - .5f) * 120 * k : 0; float v = base(x + sh, y); if (rnd(b, seed, 9) > .85f) v = std::max(v, 7 - fabsf(fract((y + 200) / 47) * 47 - 23)); return v; }
         if (e == "shift") return base(x + (floorf(y / 240) - 1) * 30, y);
         if (e == "outline") { float v = base(x, y); return std::max(v, -(v + std::min(30.f, m * .5f))); }
-        if (e == "inline") { float v = base(x, y); return std::max(v, -(v + m - 13)); }
+        if (e == "inline") { float v = base(x, y); return std::max(v, -(v + m - std::min(13.f, m * .4f))); }
         if (e == "double") { float v = base(x, y); return std::max(v, -(v + m * .55f)); }
         if (e == "split") return std::max(base(x, y), 11 * k - fabsf(y - CAPH * .34f));
         if (e == "scan") return std::max(base(x, y), 11 - fabsf(fract((y + 700) / 78) * 78 - 39));
