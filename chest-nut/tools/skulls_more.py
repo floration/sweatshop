@@ -163,3 +163,82 @@ def _():
     Kside('gray bone', lambda X, Y: smax(ell(X, Y, -.06, .12, .74, .52, .45), cap(X, Y, .3, .1, .82, .0, .34, .1, .4), k=.05), (.16, .22), .17); path(bend([(-.4, -.28, .2), (.2, -.62, .3), (.84, -.32, .3)]), .1, 'gray bone', .05); [Kfang(x, -.02 - .1 * (1 - x), .2, .035, 'pale', .5) for x in (.34, .5, .66, .8)]; [Kfang(x, -.46 + .1 * x, -.16, .03, 'pale', .45) for x in (.3, .46, .62)]; Kcrack((-.24, .5), (-.34, .2), (-.26, -.16), r=.05, z=.5)
 @Kit('bat')
 def _(): both(lambda s: slab([(s * .2, .4), (s * .34, .94), (s * .84, .72), (s * .6, .2)], 'dark bone', .08, 0, .03)); Kbeast('oldbone', .54, .16, .5, .32, -.5, .28, .08, .18, .08, .26); Khole(0, -.52, .24, .13, .5); both(lambda s: Kfang(s * .15, -.42, .26, .045, 'pale', .6))
+
+# ------------------------------------------------------------------ no two heads alike
+# All the people come out of one sculpt (skull.py). In here each gets its own head shape, crooked jaw, missing teeth,
+# cracks and holes, and the finished item is tilted a little. What KFLAW doesn't say is rolled from the item's name, so it stays put.
+#   tilt: degrees nodding, looking aside, leaning   shape: how tall, how wide on top, how wide and how long the jaw, how far it leans over
+#   jaw: shift, twist, gape (None: lost it)   out: teeth knocked out, 'u' above or 'l' below, 0 to 7 from left to right
+#   cracks: c down from the crown, l/r out of an eye socket, k/m across a cheek, b along the brow   bite: (x, y, size) broken out of the head
+from mathutils.bvhtree import BVHTree
+KFLAW = {
+    'cracked': dict(tilt=(4, 4, 9), jaw=(.08, 9, 6), out='u2 u3 l5', cracks='cl', bite=(.42, .72, .24)), 'old': dict(tilt=(0, 0, -6), out='u1 u4 u5', cracks='r', shape=(1.0, 1.05, .9, 1, 0)),
+    'blood': dict(tilt=(-4, 12, -9), jaw=(-.08, -9, 8), out='u5 u6 l3', cracks='m'), 'gold': dict(tilt=(4, -12, 6), jaw=(.03, 4, 2), out='l2', cracks='m'),
+    'silver': dict(tilt=(0, 0, 3), jaw=(.06, 6, 5), out='u3', cracks='k'), 'bronze': dict(tilt=(-6, 14, 7), jaw=(0, -5, 10), out='u1 l4 l5', cracks='r'),
+    'black_iron': dict(tilt=(3, -16, -8), jaw=(-.05, -7, 4), out='u4', cracks='l'), 'amethyst_crown': dict(tilt=(-3, 14, 6), jaw=None, out='u2 u5', cracks='lr'),
+    'crystal': dict(tilt=(0, 0, -3), jaw=(.04, 5, 6), out='', cracks='r'), 'jade': dict(tilt=(2, 8, -5), jaw=(0, 0, 8), out='u3 l3', cracks='m'),
+    'mossy_stone': dict(tilt=(3, 0, -4), jaw=(-.06, -8, 3), out='u2 u3 u4', cracks='lk'), 'painted': dict(tilt=(-3, 10, -8), jaw=(0, 3, 4), out='u6', cracks='c'),
+    'turquoise_mosaic': dict(tilt=(3, -14, 9), jaw=(.05, 7, 7), out='u2', cracks=''), 'gold_plated': dict(tilt=(-4, 4, -5), jaw=(.09, 11, 5), out='u1 l5 l6', cracks='l'),
+    'pirate': dict(tilt=(3, 4, 10), jaw=(-.09, -11, 9), out='u4 u5 l1', cracks='k'), 'pharaoh': dict(tilt=(0, 9, 3), jaw=(0, 2, 5), out='u3', cracks='l'),
+    'rose_crown': dict(tilt=(5, -13, -10), jaw=(.07, 8, 7), out='u2 l4', cracks='m'), 'serpent': dict(tilt=(-3, 9, -6), jaw=(-.05, -7, 5), out='u1 u2 u6', cracks='l'),
+    'nailed': dict(tilt=(0, 0, -5), jaw=(-.1, -13, 4), out='u3 u4 l2 l3', cracks='r', shape=(1.1, .92, .92, 1, 0)), 'frozen': dict(tilt=(3, 0, 5), jaw=(0, 0, 6), out='u5', cracks='l'),
+    'burning': dict(tilt=(-5, -14, 6), jaw=(.06, 10, 8), out='u2 u6 l4', cracks=''), 'vampire': dict(tilt=(0, 4, -4), jaw=(-.04, -6, 2), out='l3 l4', cracks='l', shape=(1.08, .94, .86, 1.05, .0)),
+    'demon': dict(tilt=(4, 12, -5), jaw=(0, 5, 6), out='', cracks='k', shape=(1, 1, .86, 1.08, 0)), 'long_head': dict(tilt=(0, 6, 4), jaw=(.07, 9, 7), out='u4 u5', cracks='k'),
+    'two_faced': dict(tilt=(0, 0, 4), jaw=(.05, 6, 6), out='u3 l1', cracks='k'), 'saint': dict(tilt=(5, -10, 7), jaw=None, out='u4', cracks='m'),
+    'diamond': dict(tilt=(-3, 13, -6), jaw=(.04, 6, 9), out='', cracks=''), 'third_eye': dict(tilt=(4, -8, 5), jaw=(-.08, -10, 6), out='u5 u6', cracks='k', shape=(1.04, 1.08, .84, .95, 0)),
+    'emerald_teeth': dict(tilt=(-3, -12, 7), jaw=(0, 0, 0), out='', cracks='lr', shape=(1, 1, 1, 1, 0)), 'queen': dict(tilt=(3, 0, -7), jaw=(.03, 4, 5), out='l5', cracks='l', shape=(1, .96, .8, 1.02, 0)),
+    'sun': dict(tilt=(0, 9, 5), jaw=(0, 0, 9), out='u3 u4', cracks=''), 'geode': dict(tilt=(0, 0, 4), jaw=None, out='u1 u2 u3', cracks='l'),
+    'jeweled_dagger': dict(tilt=(0, -4, -7), jaw=(-.08, -10, 5), out='u5', cracks='lk', shape=(1.1, .93, .88, 1, 0)), 'opal_mask': dict(tilt=(3, 14, -10), out='u3 u6', cracks='c'),
+    'no_jaw': dict(tilt=(-6, 17, 12), out='u0 u3 u4', cracks='cb', bite=(-.45, .66, .2), shape=(.9, 1.1, 1, 1, .06)), 'side': dict(size=.83, tilt=(-3, 4, 9), jaw=(0, 0, 9), out='u5 l6', cracks='r', bite=(-.2, .56, .17), shape=(1.06, 1, .92, 1, 0)),
+    'screaming': dict(tilt=(-7, -10, -11), jaw=(.05, 7, 6), out='u1 u4 l2', cracks='l', shape=(1.1, .93, .9, 1.05, 0)), 'horned': dict(tilt=(4, 10, -9), jaw=(.09, 12, 6), out='u3 u4', cracks='cr', shape=(.92, 1.05, .95, 1, 0)),
+    'ram': dict(tilt=(5, -12, 6), jaw=None, out='u5', cracks='l', shape=(1.05, .95, .85, 1.12, 0)), 'king': dict(tilt=(-3, -13, 10), jaw=(-.08, -9, 11), out='u1 u2 l5', cracks='m', shape=(1, 1, .86, 1.05, 0)),
+    'candle': dict(tilt=(0, 12, 0), jaw=None, out='u2 u3 u6', cracks='rb', shape=(.95, 1.1, 1, 1, 0)), 'dagger': dict(tilt=(3, -10, -8), jaw=(.08, 10, 13), out='u4 u5 l2', cracks='l', shape=(1, 1.06, .9, 1, 0)),
+    'arrow': dict(tilt=(-4, -14, 5), jaw=(-.07, -9, 9), out='u2 l3 l4', cracks='k', shape=(1.02, 1, .88, 1, 0)), 'crossbones': dict(tilt=(0, 0, 3), jaw=None, out='u3 u6', cracks='cr', shape=(.92, 1.1, 1, 1, -.05)),
+    'three': dict(tilt=(0, 0, 3), jaw=(.06, 8, 8), out='u2 u4 l5', cracks='c')}
+for _k in [k for k in LOOT if k.startswith('l_skull_')]: WEAR.setdefault(_k, LOOT[_k]); del LOOT[_k]      # the first ones, from loot.py
+Kplain, Know, Kcount = skull, {}, 0
+def Kblank(mat, x=0, y=0, s=1, z=0, nod=6, turn=0, gape=3, bold=None, jaw=True):      # skull(), but damaged
+    global G, Kcount
+    q = random.Random(f"{Know['name']} {Kcount}"); first = Kcount == 0; Kcount += 1; F = Know if first else {}      # the second head of an item rolls its own
+    if bold is None: bold = s * PX * (.5 if IN_CELL else 1) < 22
+    tall, wide, jw, long, lean = F.get('shape') or (q.uniform(.94, 1.06), q.uniform(.95, 1.07), q.uniform(.82, 1.06), q.uniform(.95, 1.07), q.uniform(-.04, .04))
+    out = F['out'].split() if 'out' in F else [q.choice('ul') + str(q.randrange(8)) for _ in range(3)]; cracks = F.get('cracks', q.choice(('cl', 'r', 'k', 'cr'))); J = F.get('jaw', (q.choice((-1, 1)) * .07, q.choice((-1, 1)) * 9, q.uniform(3, 9)))
+    if J is None or not jaw: jaw = False; J = (0, 0, 0)
+    step = lambda a, b, v: np.clip((v - a) / (b - a), 0, 1) ** 2 * (3 - 2 * np.clip((v - a) / (b - a), 0, 1))
+    def warp(v):
+        v = np.array(v, float); X, Y = v[:, 0].copy(), v[:, 1].copy()
+        v[:, 0] = X * (1 + (wide - 1) * step(.1, .5, Y)) * (1 + (jw - 1) * step(-.2, -.6, Y)) + lean * (Y - .1); v[:, 1] = np.where(Y > .12, .12 + (Y - .12) * tall, np.where(Y < -.2, -.2 + (Y + .2) * long, Y)); return v
+    old = G; G = root = bpy.data.objects.new('skull', None); bpy.context.scene.collection.objects.link(G); G.parent = old
+    G.matrix_basis = At(x, y, z) @ Matrix.Scale(s, 4) @ Rot(turn, 'Y') @ Rot(nod, 'X'); P = skulls.parts(bold, OBJ); jawed = At(J[0], 0, 0) @ At(*skulls.JOINT) @ Rot(J[1], 'Z') @ Rot(-J[1] * .5, 'Y') @ Rot(gape + J[2], 'X') @ At(*[-c for c in skulls.JOINT])
+    teeth_ = lambda m: 'bone' if m == 'oldbone' else m
+    hv, hf = warp(P['head'][0]), np.array(P['head'][1]); tree = BVHTree.FromPolygons(hv.tolist(), hf.tolist())
+    if F.get('bite'):                                                        # a piece is gone, it is dark inside
+        bx, by, br = F['bite']; mid = hv[hf].mean(1); a = np.arctan2(mid[:, 1] - by, mid[:, 0] - bx); hf = hf[(np.hypot(mid[:, 0] - bx, mid[:, 1] - by) > br * (1 + .22 * np.sin(a * 5 + 1) + .14 * np.sin(a * 9))) | (mid[:, 2] < -.35)]
+        ball(0, 0, 1, 'black').matrix_basis = At(lean * .2, .3, -.2) @ Matrix.Diagonal((.6 * wide, .56 * tall, .8, 1))
+    mesh(hv, hf.tolist(), mat)
+    for k in ('upper',) + ('lower',) * jaw:
+        v, f = warp(P[k][0]), np.array(P[k][1]); n = 16 * 12; m = len(v) // n; mids = v.reshape(m, n, 3).mean(1); order = np.argsort(mids[:, 0]); gone = {order[int(o[1])] for o in out if o[0] == k[0] and int(o[1]) < m}
+        if k == 'lower': G = bpy.data.objects.new('jaw', None); bpy.context.scene.collection.objects.link(G); G.parent = root; G.matrix_basis = jawed; mesh(warp(P['jaw'][0]), np.array(P['jaw'][1]).tolist(), mat)
+        keep = [i for i in range(len(f)) if f[i][0] // n not in gone]; mesh(v, f[keep].tolist(), teeth_(mat))
+        for i in gone: ball(0, 0, 1, 'black').matrix_basis = At(mids[i][0], mids[i][1], mids[i][2] + .0) @ Matrix.Diagonal((.085, .1, .055, 1))
+        G = root
+    def on(px, py): h = tree.ray_cast(Vector((px, py, 3)), Vector((0, 0, -1))); return tuple(h[0] + Vector((0, 0, .004))) if h[0] else None
+    def crack(px, py, a, n, r=.034, fork=True):
+        pts = []
+        for i in range(n):
+            p = on(px, py)
+            if not p: break
+            pts.append(p); b = math.radians(a + (38 if i % 2 else -38) + q.uniform(-14, 14)); d = q.uniform(.1, .15); px += d * math.cos(b); py += d * math.sin(b)
+            if fork and i == n // 2: crack(px, py, a + q.choice((-60, 60)), 3, r * .8, False)
+        if len(pts) > 1: path(pts, r, 'black', r * .5)
+    for c in cracks: crack(*{'c': (q.uniform(-.25, .25), .86, -90 + q.uniform(-20, 20), 6), 'l': (-.36, .2, 105 + q.uniform(-15, 15), 5), 'r': (.36, .2, 75 + q.uniform(-15, 15), 5), 'k': (-.36, -.2, -80, 3), 'm': (.36, -.2, -100, 3), 'b': (-.5, .42, 8, 7)}[c])
+    if jaw: ball(0, 0, 1, 'black').matrix_basis = At(J[0] * .5, -.5, .02) @ Matrix.Diagonal((.36 * jw, .28, .26, 1))      # no looking through the mouth
+    for e in (-1, 1): ball(e * .28 - lean * .1, -.01, .23, 'black', .2, (1, .9, .95))
+    G = old
+def Kbuild(name, f):
+    global skull, Know, Kcount
+    q = random.Random(name); Know = dict(KFLAW.get(name, {}), name=name); Kcount = 0; t = Know.get('tilt') or (q.uniform(-7, 7), q.choice((-1, 1)) * q.uniform(5, 13), q.choice((-1, 1)) * q.uniform(4, 9))
+    skull = Kblank
+    try: sub(Rot(t[2], 'Z') @ Rot(t[1], 'Y') @ Rot(t[0], 'X') @ Matrix.Scale(Know.get('size', .96), 4), f)
+    finally: skull = Kplain
+for _k in [k for k in WEAR if k.startswith('l_skull_')]: WEAR[_k] = (32, 32, lambda n=_k[8:], f=WEAR[_k][2]: Kbuild(n, f))

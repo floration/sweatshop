@@ -63,8 +63,9 @@ ART, FONT AND COLORS
   straight to the bag. Gear can be worn (common, no bonuses, orbs work on it), the
   rest stacks like trinkets, and all of it is saved. Let go over the panel to drop
   the idea. There are gems,
-  skulls, coins, vials and materials (tools\loot.py, render with "-- loot"),
-  49 more skulls, jeweled ones and animals (tools\skulls_more.py, "-- wear_skull") and
+  coins, vials and materials (tools\loot.py, render with "-- loot"),
+  60 skulls, jeweled ones and animals (tools\skulls_more.py, "-- wear_skull"; its
+  KFLAW list sets each one's tilt, head shape, jaw, missing teeth and cracks) and
   blades, armor, robes, helmets, jewelry, belts, shoes and shields at their real
   bag size (tools\wear.py, the daggers and swords in tools\blades.py, the big swords in tools\arms.py and more of everything in
   tools\more.py, 61 more armors, robes and helmets in tools\armory.py, 40 more small shields in

@@ -971,7 +971,7 @@ def floor():
     save('t_floor', quantize(out.reshape(n // 2, q, n, q, 3).mean((1, 3)), .06)); print('FLOOR done', round(float(h.min()), 1), round(float(h.max()), 1))
 
 _f = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'loot.py'); exec(compile(open(_f, encoding='utf-8').read(), _f, 'exec'))
-for _g in ('gem', 'skull', 'coin', 'vial', 'mat'):      # one group at a time, "loot" for all; they can be rendered side by side
+for _g in ('gem', 'coin', 'vial', 'mat'):     # one group at a time, "loot" for all; they can be rendered side by side
     if not WANT or 'loot' in WANT or 'loot_' + _g in WANT: sheet({k: v for k, v in LOOT.items() if k.startswith(f'l_{_g}_')}, 'loot_' + _g, .035, lambda k: .5)
 for _n in ('wear.py', 'arms.py', 'blades.py', 'more.py', 'pantry.py', 'junk.py', 'guts.py', 'armory.py', 'library.py', 'shields.py', 'cubes.py', 'cubes2.py', 'dolls.py', 'skulls_more.py'): _f = os.path.join(ROOT, 'tools', _n); exec(compile(open(_f, encoding='utf-8').read(), _f, 'exec'))
 for _g in CELLS:                  # one group at a time, "wear" for all
