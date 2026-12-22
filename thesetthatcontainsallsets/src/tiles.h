@@ -407,8 +407,8 @@ static void special(Tile& T, const Theme& th, int row, int col) {
     }
     else if (row == 7) each([&](int x, int y) {
         float t = mat(th.matB, x, y, 31 + (col < 4 ? col * 13 : 0)); t = .12f + t * .5f; int r = R_WALL;           // background: darker, less contrast
-        if (th.con == GB) t = th.night ? t * .7f : .35f + t * .6f;
-        float m = th.con == GB && !th.night ? .3f : 0;
+        if (mono4(th.con)) t = th.night ? t * .7f : .35f + t * .6f;
+        float m = mono4(th.con) && !th.night ? .3f : 0;
         if (col == 1 && ((x * 7 + y * 5) % 23 == 0)) t -= .2f;
         if (col == 2) { if (abs(x - 8 + (y * 3 % 5) - 2) < 1 && y > 2 && y < 13) t = .05f; }
         if (col == 3 && x > 3 && x < 12 && y > 3 && y < 12) t = (x == 4 || y == 4) ? .1f : (x == 11 || y == 11) ? .6f : t - .12f;
@@ -430,7 +430,7 @@ static void special(Tile& T, const Theme& th, int row, int col) {
     else if (row == 11 && col >= 11 && col <= 13) each([&](int x, int y) {            // cloud left, middle, right
         int X = x + (col - 11) * 16; float best = -1, l = 0; static const float b[6][3] = { { 9,10,6 },{ 18,7,6.8f },{ 28,8,7 },{ 38,10,6 },{ 23,11,6 },{ 33,11,5 } };
         for (auto& c : b) { float dx = (X + .5f - c[0]) / c[2], dy = (y + .5f - c[1]) / c[2], d = 1 - dx * dx - dy * dy; if (d > best) { best = d; l = -.4f * dx - .8f * dy; } }
-        if (best <= 0 || y > 14) return; bool edge = best < .22f; if (th.con == SNES || th.con == DS) edge = false; T.set(x, y, edge ? R_LINE : 50, sat(.82f + l * .4f)); });
+        if (best <= 0 || y > 14) return; bool edge = best < .22f; if (th.con == SNES || th.con == DS || th.con == GEN || th.con == GBA) edge = false; T.set(x, y, edge ? R_LINE : 50, sat(.82f + l * .4f)); });
     else if (row == 11 && col == 14) each([&](int x, int y) { int k = x & 7, len = (x < 8 ? 14 : 9); float hw = 3.6f * (1 - (float)y / len); float c = k - 3.5f; if (y < len && fabsf(c) < hw) T.set(x, y, fabsf(c) > hw - 1 ? R_LINE : R_GROUND, c < 0 ? .8f : .35f); });
     else if (row == 11 && col == 15) each([&](int x, int y) { int c = 7 + (int)lroundf(1.6f * sinf(y * 6.2832f / 16)); if (x == c || x == c + 1) T.set(x, y, R_LEAF, x == c ? .7f : .25f); bool l = (y & 7) == 2 || (y & 7) == 3; if (l && x > c + 1 && x < c + 5 && y < 8) T.set(x, y, R_LEAF, (y & 1) ? .4f : .85f); if (l && x < c && x > c - 4 && y >= 8) T.set(x, y, R_LEAF, (y & 1) ? .4f : .85f); });
     else {
@@ -449,6 +449,15 @@ static const u32 NESPAL[64] = {
 0xFFFFFF,0x53AEFF,0x9085FF,0xD365FF,0xFF57FF,0xFF5DCF,0xFF7757,0xFA9E00,0xBDC700,0x7AE700,0x43F611,0x26EF7E,0x2CD5F6,0x4E4E4E,0,0,
 0xFFFFFF,0xB6E1FF,0xCED1FF,0xE9C3FF,0xFFBCFF,0xFFBDF4,0xFFC6C3,0xFFD59A,0xE9E681,0xCEF481,0xB6FB9A,0xA9FAC3,0xA9F0F4,0xB8B8B8,0,0 };
 static const u32 GBPAL[4] = { 0x0c2b1c, 0x2f6b3e, 0x87b43c, 0xd8ea98 };
+static const u32 VBPAL[4] = { 0x000000, 0x5a0000, 0xa80000, 0xff0000 };
+static const u32* shades(int c) { return c == VB ? VBPAL : GBPAL; }
+static int shadeNearest(int c, u32 col) { int b = 0; float bd = 9; for (int i = 0; i < 4; i++) { float d = fabsf(luma(unpack(shades(c)[i])) - luma(unpack(col))); if (d < bd) { bd = d; b = i; } } return b; }
+// the Atari's 128 colors: 16 hues around the TV color wheel, 8 brightnesses each
+static const vector<u32>& tiaPal() {
+    static const vector<u32> v = [] { vector<u32> r; for (int h = 0; h < 16; h++) for (int l = 0; l < 8; l++) { float a = (-45 + (h - 1) * 25.7f) * .0174533f, s = h ? .2f : 0, y = h ? .16f + l * .105f : l * .134f, I = cosf(a) * s, Q = sinf(a) * s; r.push_back(pack({ y + .956f * I + .621f * Q, y - .272f * I - .647f * Q, y - 1.106f * I + 1.703f * Q }) & 0xffffff); } return r; }(); return v;
+}
+static u32 tiaSnap(C3 c) { u32 b = 0; float bd = 1e9f; for (u32 q : tiaPal()) { C3 p = unpack(q); float dr = p.r - c.r, dg = p.g - c.g, db = p.b - c.b, d = dr * dr * .9f + dg * dg * 1.4f + db * db * .7f; if (d < bd) { bd = d; b = q; } } return b; }
+static u32 levels(C3 c, float n) { auto q = [&](float v) { return floorf(sat(v) * n + .5f) / n; }; return pack({ q(c.r), q(c.g), q(c.b) }); }
 static int nesNearest(C3 c, bool noBlack = false) {
     int b = 0; float bd = 1e9f; for (int i = 0; i < 64; i++) { if (noBlack && !NESPAL[i]) continue; C3 p = unpack(NESPAL[i]); float dr = p.r - c.r, dg = p.g - c.g, db = p.b - c.b, d = dr * dr * .9f + dg * dg * 1.4f + db * db * .7f; if (d < bd) { bd = d; b = i; } } return b;
 }
@@ -462,7 +471,10 @@ static float quantT(float t, int n, float dith, int x, int y) { return sat(floor
 static u32 color2D(const Theme& th, int r, float t, int x, int y) {
     C3 b = r == 50 ? hexc(0xe8e4e0) : rampBase(th, r);
     switch (th.con) {
-    case GB: {
+    case A26: if (r == R_LINE) return 0xFF000000; return 0xFF000000 | tiaSnap(smoothRamp(b, r == R_SKY ? quantT(t, 8, 0, x, y) : t < .36f ? .3f : t < .74f ? .52f : .8f, 1, false));
+    case SMS: if (r == R_LINE) return 0xFF000000; return levels(satur(smoothRamp(b, quantT(t, 5, 0, x, y), 1.15f, false), 1.2f), 3);
+    case GEN: return levels(r == R_LINE ? hexc(0x181020) : satur(smoothRamp(b, quantT(t, 6, .6f, x, y), 1.15f, true), 1.15f), 7);
+    case GB: case VB: {
         int s; if (r == R_LINE) s = th.night && t > .5f ? 2 : 0;        // a light rim, or dark ground would vanish into a dark sky
         else {
             float d = t + bayer(x, y) * .16f; int lo = 0, hi = 3; bool n = th.night;
@@ -471,7 +483,7 @@ static u32 color2D(const Theme& th, int r, float t, int x, int y) {
             else if (r == R_WALL) { lo = 0; hi = n ? 2 : 3; } else if (r == R_LIQUID) { lo = 1; hi = 3; } else if (r == R_SKY) { lo = n ? 0 : 2; hi = 3; }
             s = lo + (int)(sat(d) * (hi - lo + 1) * .999f);
         }
-        return 0xFF000000 | GBPAL[std::min(3, std::max(0, s))]; }
+        return 0xFF000000 | shades(th.con)[std::min(3, std::max(0, s))]; }
     case NES: {
         if (r == R_LINE) return 0xFF000000;
         int m = nesNearest(satur(b, 1.25f), true), hue = m & 15, row = m >> 4; if (row == 0) row = 1; if (row > 2) row = 2;
@@ -483,9 +495,9 @@ static u32 color2D(const Theme& th, int r, float t, int x, int y) {
         C3 c = smoothRamp(b, quantT(t, 5, 0, x, y), 1.25f, false); if (r == R_SKY && th.night) c = b * (.5f + t); c = satur(c, 1.15f);
         auto q = [](float v) { return floorf(sat(v) * 15 + .5f) / 15; }; return pack({ q(c.r), q(c.g), q(c.b) }); }
     default: {
-        C3 c; if (r == R_LINE) c = th.con == DS ? mix3(rampBase(th, R_WALL) * .3f, hexc(0x201828), .4f) : hexc(0x181020);
+        C3 c; if (r == R_LINE) c = th.con == DS || th.con == GBA ? mix3(rampBase(th, R_WALL) * .3f, hexc(0x201828), .4f) : hexc(0x181020);
         else c = smoothRamp(b, th.con == SNES ? quantT(t, 8, .9f, x, y) : quantT(t, 6, 0, x, y), 1.05f, true);
-        if (th.con == DS) c = satur(c, 1.12f);
+        if (th.con == DS) c = satur(c, 1.12f); if (th.con == GBA && r != R_LINE) c = mix3(satur(c, 1.2f), { 1,1,1 }, .1f);      // washed out for a dim screen
         auto q = [](float v) { return floorf(sat(v) * 31 + .5f) / 31; }; return pack({ q(c.r), q(c.g), q(c.b) }); }
     }
 }
@@ -511,7 +523,12 @@ static Img tileset2D(const Theme& th) {
         else special(T, th, row, col);
         put(T, col * 16, row * 16);
     }
-    int lim = th.con == NES ? 4 : th.con == GB ? 4 : 15;
+    if (th.con == A26) for (int y = 0; y < 192; y++) for (int tx = 0; tx < 256; tx += 16) {      // double-wide pixels, one color a line besides black
+        for (int x = tx; x < tx + 16; x += 2) { u32 a = im.get(x, y), b = im.get(x + 1, y); if (!(a >> 24) || (a == 0xFF000000 && x % 4 && b >> 24)) a = b; im.at(x, y) = im.at(x + 1, y) = a; }
+        std::map<u32, int> n; for (int x = tx; x < tx + 16; x++) { u32 c = im.get(x, y); if (c >> 24 && c != 0xFF000000) n[c]++; } u32 top = 0; int most = 0; for (auto& k : n) if (k.second > most) { most = k.second; top = k.first; }
+        for (int x = tx; x < tx + 16; x++) { u32& c = im.at(x, y); if (c >> 24 && c != 0xFF000000 && c != top) c = luma(unpack(c)) < luma(unpack(top)) * .62f ? 0xFF000000 : top; }
+    }
+    int lim = th.con == NES || mono4(th.con) ? 4 : th.con == A26 ? 32 : 15;
     for (int y = 0; y < 192; y += 16) for (int x = 0; x < 256; x += 16) limitTile(im, x, y, lim);
     return im;
 }
@@ -539,12 +556,12 @@ static const char* LEVEL[18] = {
 static string defaultLevel() { string s; for (auto r : LEVEL) s += r; return s; }
 // lv: 20 x 18 letters. full: the whole level instead of one screen of the console
 static Img scene2D(const Theme& th, const Img& sheet, const string& lv = defaultLevel(), bool full = false) {
-    int W, H, y0; if (full) { W = 20; H = 18; y0 = 0; } else switch (th.con) { case ARCADE: W = 14; H = 18; y0 = 0; break; case GB: W = 10; H = 9; y0 = 9; break; case NES: W = 16; H = 15; y0 = 3; break; case SNES: W = 16; H = 14; y0 = 4; break; default: W = 16; H = 12; y0 = 6; }
+    int W, H, y0; if (full) { W = 20; H = 18; y0 = 0; } else switch (th.con) { case ARCADE: W = 14; H = 18; y0 = 0; break; case GB: W = 10; H = 9; y0 = 9; break; case NES: W = 16; H = 15; y0 = 3; break; case SNES: W = 16; H = 14; y0 = 4; break; case A26: W = 10; H = 12; y0 = 6; break; case GEN: case VB: W = 20; H = 14; y0 = 4; break; case GBA: W = 15; H = 10; y0 = 8; break; default: W = 16; H = 12; y0 = 6; }
     Img im(W * 16, H * 16);
     for (int y = 0; y < im.h; y++) for (int x = 0; x < im.w; x++) {
-        float t = .5f; if (th.con == SNES) t = .3f + .45f * y / im.h; if (th.con == DS || th.con == ARCADE) t = .42f + .35f * floorf(y / 24.f) * 24 / im.h;
-        if (th.con == GB) im.at(x, y) = 0xFF000000 | GBPAL[th.night ? 0 : 3]; else if (th.con == NES) im.at(x, y) = 0xFF000000 | NESPAL[nesNearest(th.col[5])]; else im.at(x, y) = color2D(th, R_SKY, t, x, y);
-        if (th.night && rnd(x, y, 77) > .9965f) im.at(x, y) = th.con == GB ? 0xFF000000 | GBPAL[2] : pack(hexc(0xd8d8f8));
+        float t = .5f; if (th.con == SNES || th.con == GEN) t = .3f + .45f * y / im.h; if (th.con == DS || th.con == ARCADE || th.con == GBA || th.con == SMS) t = .42f + .35f * floorf(y / 24.f) * 24 / im.h; if (th.con == A26) t = .3f + .5f * floorf(y / 16.f) * 16 / im.h;
+        if (mono4(th.con)) im.at(x, y) = 0xFF000000 | shades(th.con)[th.night ? 0 : 3]; else if (th.con == NES) im.at(x, y) = 0xFF000000 | NESPAL[nesNearest(th.col[5])]; else im.at(x, y) = color2D(th, R_SKY, t, x, y);
+        if (th.night && rnd(th.con == A26 ? x / 2 : x, y, 77) > .9965f) im.at(x, y) = mono4(th.con) ? 0xFF000000 | shades(th.con)[2] : th.con == A26 ? 0xFF000000 | tiaPal()[6] : th.con == SMS || th.con == GEN ? levels(hexc(0xd8d8f8), th.con == SMS ? 3.f : 7.f) : pack(hexc(0xd8d8f8));
     }
     auto cell = [&](int x, int y) { if (x < 0) x = 0; if (x > 19) x = 19; if (y > 17) return 'A'; if (y < 0) return '.'; return lv[y * 20 + x]; };
     auto put = [&](int col, int row, int x, int y, int w = 1, int h = 1) { Img t(w * 16, h * 16); for (int j = 0; j < t.h; j++) for (int i = 0; i < t.w; i++) t.at(i, j) = sheet.get(col * 16 + i, row * 16 + j); blit(im, t, x * 16, (y - y0) * 16); };
@@ -579,6 +596,9 @@ static TexStyle texStyle(int c) {
     case PSX: return { 64, 16, .55f, .85f, 1.0f, .18f, 0, false };
     case PS2: return { 128, 256, .40f, .40f, .85f, .22f, 0, false };
     case DC: return { 128, 0, .18f, .08f, 1.05f, .22f, 0, true };
+    case SAT: return { 64, 16, .25f, .12f, 1.1f, .14f, 0, true };
+    case GCN: return { 128, 0, .14f, .04f, .95f, .22f, 0, true };
+    case XBX: return { 128, 0, .45f, .30f, 1.1f, .26f, 0, false };
     case WII: return { 128, 0, .05f, .0f, .62f, .16f, 0, false };
     default: return { 256, 0, .50f, .50f, .9f, .22f, 0, false };
     }
@@ -623,7 +643,7 @@ static void tex3D(Tile& T, const Theme& th, int id, const TexStyle& st) {
         case 27: case 28: { float a = id == 28 ? .5f : 0; float w = sinf((v + a) * 6.2832f) * .05f, z = cosf((u + a) * 6.2832f) * .05f; Vor p = pvor(u + w, v + z, 3, s0, .8f); float e = p.d2 - p.d1; r = R_LIQUID; t = .34f + .16f * pfbm(u + w, v, 3, 2, s0) + .55f * powf(sat(1 - e * 2.6f), 3); h = .4f + .3f * e; em = luma(th.col[4]) > .3f && th.col[4].r > th.col[4].b * 1.8f ? .9f : 0.f; break; }
         case 29: { r = 0; h = 0; for (int i = 0; i < 22; i++) { float cx = rnd(i, 1, s0) * .7f + .15f, a = (rnd(i, 2, s0) - .5f) * 1.6f, L = .5f + .45f * rnd(i, 3, s0); float q = (1 - v) / L; if (q > 1) continue; float mx = cx + a * q * q * .32f, w = .055f * (1 - q) * (.4f + q * 2) + .006f; if (fabsf(u - mx) < w) { r = R_LEAF; t = .25f + .5f * q + (u < mx ? .15f : -.05f) - .1f * rnd(i, 4, s0); h = (float)i / 22; } } break; }
         case 30: { float a = std::max(fabsf(u - .5f), fabsf(v - .5f)); r = R_METAL; t = a > .47f ? .2f : .6f; h = 1; if (a < .4f) { r = R_ACCENT; h = .6f; em = 1; float g = fabsf(fract(v * 3) - .5f); t = .98f - g * .5f; if (g > .46f) t = .3f; } break; }
-        case 31: { r = 0; float dx = u - .5f, dy = v - .5f, q = sqrtf(dx * dx + dy * dy), an = atan2f(dy, dx); float rr = .22f + .2f * pfbm(fract(an / 6.2832f + .5f), .5f, 7, 3, s0); if (q < rr) { r = th.con == PSX || th.con == PS2 || th.con == PS3 ? R_LINE : R_ACCENT; if (th.con == PSX) r = R_LIQUID; t = .25f + .25f * (q / rr); } for (int i = 0; i < 14 && !r; i++) { float a = i * .449f + rnd(i, 1, s0), d = .34f + .13f * rnd(i, 2, s0), k = .012f + .02f * rnd(i, 3, s0); if (powf(dx - cosf(a) * d, 2) + powf(dy - sinf(a) * d, 2) < k * k) { r = R_LINE; if (th.con == PSX) r = R_LIQUID; else if (!is2D(th.con) && (th.con == N64 || th.con == DC || th.con == WII || th.con == PS1)) r = R_ACCENT; t = .35f; } } break; }
+        case 31: { r = 0; float dx = u - .5f, dy = v - .5f, q = sqrtf(dx * dx + dy * dy), an = atan2f(dy, dx); float rr = .22f + .2f * pfbm(fract(an / 6.2832f + .5f), .5f, 7, 3, s0); if (q < rr) { r = th.con == PSX || th.con == PS2 || th.con == PS3 ? R_LINE : R_ACCENT; if (th.con == PSX) r = R_LIQUID; t = .25f + .25f * (q / rr); } for (int i = 0; i < 14 && !r; i++) { float a = i * .449f + rnd(i, 1, s0), d = .34f + .13f * rnd(i, 2, s0), k = .012f + .02f * rnd(i, 3, s0); if (powf(dx - cosf(a) * d, 2) + powf(dy - sinf(a) * d, 2) < k * k) { r = R_LINE; if (th.con == PSX) r = R_LIQUID; else if (!is2D(th.con) && (th.con == N64 || th.con == DC || th.con == WII || th.con == PS1 || th.con == SAT || th.con == GCN)) r = R_ACCENT; t = .35f; } } break; }
         }
         int i = y * R + x; T.r[i] = (u8)r; T.t[i] = t; T.h[i] = h; T.em[i] = em;
     }
@@ -631,7 +651,7 @@ static void tex3D(Tile& T, const Theme& th, int id, const TexStyle& st) {
 
 static C3 material3Dcolor(const Theme& th, const TexStyle& st, int r, float t) {
     C3 b = r == 50 ? hexc(th.con == PSX ? 0xb0a888 : 0xe4e0d8) : r == R_LINE ? hexc(0x18161a) : rampBase(th, r);
-    if (r == R_GOLD && (th.con == PS2 || th.con == PS3 || th.con == PSX)) b = hexc(0xb08c30);
+    if (r == R_GOLD && (th.con == XBX || th.con == PS2 || th.con == PS3 || th.con == PSX)) b = hexc(0xb08c30);
     if (r == R_WOOD && (th.con == PSX || th.con == PS3)) b = mix3(b, hexc(0x54402c), .55f);
     if (r == R_WOOD && th.con == WII) b = mix3(b, hexc(0xe8c08c), .6f);
     if (r == R_METAL && th.con == WII) b = mix3(b, hexc(0xf0f4f8), .6f);
@@ -653,7 +673,7 @@ static void reduceColors(Img& im, int x0, int y0, int R, int K, float dith, int 
 }
 
 static TexSet tileset3D(const Theme& th) {
-    TexStyle st = texStyle(th.con); int R = st.size; TexSet s; s.size = R; bool ps3 = th.con == PS3;
+    TexStyle st = texStyle(th.con); int R = st.size; TexSet s; s.size = R; bool ps3 = hasMaps(th.con);
     s.albedo = Img(R * 8, R * 4); s.em.assign((size_t)R * 8 * R * 4, 0); if (ps3) { s.normal = Img(R * 8, R * 4); s.gloss = Img(R * 8, R * 4); }
     int ss = th.con == N64 ? 2 : 1;                          // N64 textures are drawn larger and shrunk, for soft shapes
     pfor(32, [&](int id) {
@@ -673,8 +693,8 @@ static TexSet tileset3D(const Theme& th) {
             int r = T.r[i]; C3 c = material3Dcolor(th, st, r ? r : R_LINE, t);
             if (th.con == PSX && T.em[i] < .5f) { float g = pfbm(u, v, 3, 3, th.seed + 300 + id); c = mix3(c, C3{ .19f, .11f, .055f }, sat(g - .45f) * 1.3f); }
             if (th.con == PS2) c = mix3(c, c * C3{ 1.04f, 1.f, .9f }, .7f);
-            if (ps3 && T.em[i] < .5f) c = satur(c, .92f);
-            if (th.con == DC) c = satur(c, 1.12f);
+            if (th.con == PS3 && T.em[i] < .5f) c = satur(c, .92f);
+            if (th.con == DC || th.con == GCN) c = satur(c, 1.12f);
             col[i] = c;
         }
         for (int y = 0; y < R; y++) for (int x = 0; x < R; x++) {
@@ -697,8 +717,8 @@ static TexSet tileset3D(const Theme& th) {
 struct V3 { float x, y, z; };
 struct RoomCam { float x = .35f, y = 1.65f, z = .1f, yaw = -.05f, pitch = -.07f; };
 static Img scene3D(const Theme& th, const TexSet& s, const RoomCam& cam = RoomCam(), int div = 1) {
-    int W = 320, H = 240; if (th.con == PS2) { W = 512; H = 448; } if (th.con == DC || th.con == WII) { W = 640; H = 480; } if (th.con == PS3) { W = 1280; H = 720; } W /= div; H /= div;
-    Img im(W, H); vector<C3> hdr((size_t)W * H); int R = s.size, SW = R * 8; bool nearest = th.con == PS1 || th.con == PSX, lofi = nearest || th.con == N64;
+    int W = 320, H = 240; if (th.con == PS2) { W = 512; H = 448; } if (th.con == DC || th.con == WII || th.con == GCN || th.con == XBX) { W = 640; H = 480; } if (th.con == PS3) { W = 1280; H = 720; } W /= div; H /= div;
+    Img im(W, H); vector<C3> hdr((size_t)W * H); int R = s.size, SW = R * 8; bool nearest = clut16(th.con), lofi = nearest || th.con == N64;
     struct Box { V3 a, b; int side, top; bool cut; };
     vector<Box> bx = {
         { { -1.6f,0,5.2f },{ -.6f,1,6.2f },18,18,false }, { { -1.4f,1,5.4f },{ -.7f,1.7f,6.1f },18,18,false }, { { -2.55f,0,3.7f },{ -1.65f,.9f,4.6f },18,18,false },
@@ -716,9 +736,9 @@ static Img scene3D(const Theme& th, const TexSet& s, const RoomCam& cam = RoomCa
         if (th.con == N64) { if (fx + fy < 1) return a.first + (b.first + a.first * -1) * fx + (c.first + a.first * -1) * fy; return d.first + (c.first + d.first * -1) * (1 - fx) + (b.first + d.first * -1) * (1 - fy); }
         return mix3(mix3(a.first, b.first, fx), mix3(c.first, d.first, fx), fy);
     };
-    C3 acc = th.col[3], sky = th.col[5]; float dark = th.con == PSX ? .95f : th.con == PS3 ? .8f : 1.f; C3 amb = mix3(C3{ .42f,.42f,.46f }, sky, .3f) * (th.con == WII ? 1.2f : th.con == N64 || th.con == DC ? 1.25f : dark);
+    C3 acc = th.col[3], sky = th.col[5]; float dark = th.con == PSX ? .95f : th.con == PS3 ? .8f : th.con == XBX ? .7f : 1.f; C3 amb = mix3(C3{ .42f,.42f,.46f }, sky, .3f) * (th.con == WII ? 1.2f : th.con == N64 || th.con == DC || th.con == SAT || th.con == GCN ? 1.25f : dark);
     vector<V3> lamps = { { .5f, 3.7f, 4.5f }, { .5f, 3.7f, 8.5f }, { .5f, 3.7f, 1.5f } }; C3 lc = mix3(C3{ 1,.95f,.85f }, acc, .28f) * (th.con == PSX ? 1.5f : th.con == WII ? .6f : 1.1f);
-    float fogD = th.con == PSX ? .085f : th.con == N64 ? .045f : th.con == PS1 ? .05f : th.con == PS3 ? .045f : th.con == PS2 ? .04f : .015f; C3 fog = th.con == PSX ? mix3(sky, C3{ .1f,.1f,.09f }, .3f) : mix3(sky, amb, .3f) * .8f;
+    float fogD = th.con == PSX ? .085f : th.con == N64 ? .045f : th.con == PS1 ? .05f : th.con == PS3 ? .045f : th.con == PS2 ? .04f : th.con == SAT ? .035f : th.con == XBX ? .03f : .015f; C3 fog = th.con == PSX ? mix3(sky, C3{ .1f,.1f,.09f }, .3f) : mix3(sky, amb, .3f) * .8f;
     pfor(H, [&](int py) { for (int px = 0; px < W; px++) {
         float sx = ((px + .5f) / W * 2 - 1) * fov * (th.con == PS3 ? 1.3333f : 1.f) * 1.0f, sy = (1 - (py + .5f) / H * 2) * fov * .75f;
         V3 d{ sx, sy + pitch, 1 }; d = { d.x * cosf(yaw) + d.z * sinf(yaw), d.y, -d.x * sinf(yaw) + d.z * cosf(yaw) }; float dl = sqrtf(d.x * d.x + d.y * d.y + d.z * d.z); d = { d.x / dl, d.y / dl, d.z / dl };
@@ -740,14 +760,14 @@ static Img scene3D(const Theme& th, const TexSet& s, const RoomCam& cam = RoomCa
         }
         V3 p{ eye.x + d.x * best, eye.y + d.y * best, eye.z + d.z * best }; float al; C3 c = sample(s.albedo, id, u, v, al); float spec = 0;
         auto tp = texel(id, (int)(fract(u) * R), (int)(fract(v) * R)); float em = s.em[(size_t)tp.second * SW + tp.first];
-        if (th.con == PS3) { float q; C3 nm = sample(s.normal, id, u, v, q); float a = nm.r * 2 - 1, b = -(nm.g * 2 - 1); V3 m{ n.x + tu.x * a + tv.x * b, n.y + tu.y * a + tv.y * b, n.z + tu.z * a + tv.z * b }; float l = 1 / sqrtf(m.x * m.x + m.y * m.y + m.z * m.z); n = { m.x * l, m.y * l, m.z * l }; }
+        if (hasMaps(th.con)) { float q; C3 nm = sample(s.normal, id, u, v, q); float a = nm.r * 2 - 1, b = -(nm.g * 2 - 1); V3 m{ n.x + tu.x * a + tv.x * b, n.y + tu.y * a + tv.y * b, n.z + tu.z * a + tv.z * b }; float l = 1 / sqrtf(m.x * m.x + m.y * m.y + m.z * m.z); n = { m.x * l, m.y * l, m.z * l }; }
         V3 lp = p; if (lofi) { float g = .5f; lp = { roundf(p.x / g) * g * .5f + p.x * .5f, roundf(p.y / g) * g * .5f + p.y * .5f, p.z }; }
-        C3 L = amb * (.72f + .28f * n.y); for (auto& l : lamps) { V3 q{ l.x - lp.x, l.y - lp.y, l.z - lp.z }; float r2 = q.x * q.x + q.y * q.y + q.z * q.z, r = sqrtf(r2), k = std::max(0.f, (q.x * n.x + q.y * n.y + q.z * n.z) / r * .85f + .15f) * 2.6f / (1 + r2 * .55f); L = L + lc * k; if (th.con == PS3 || th.con == DC || th.con == WII) { V3 h{ q.x / r - d.x, q.y / r - d.y, q.z / r - d.z }; float hl = 1 / sqrtf(h.x * h.x + h.y * h.y + h.z * h.z), nh = std::max(0.f, (h.x * n.x + h.y * n.y + h.z * n.z) * hl); float gl = .15f, q2; if (th.con == PS3) gl = sample(s.gloss, id, u, v, q2).r; spec += powf(nh, 8 + gl * 60) * gl * 3.2f / (1 + r2 * .3f); } }
+        C3 L = amb * (.72f + .28f * n.y); for (auto& l : lamps) { V3 q{ l.x - lp.x, l.y - lp.y, l.z - lp.z }; float r2 = q.x * q.x + q.y * q.y + q.z * q.z, r = sqrtf(r2), k = std::max(0.f, (q.x * n.x + q.y * n.y + q.z * n.z) / r * .85f + .15f) * 2.6f / (1 + r2 * .55f); L = L + lc * k; if (hasMaps(th.con) || th.con == DC || th.con == WII || th.con == GCN) { V3 h{ q.x / r - d.x, q.y / r - d.y, q.z / r - d.z }; float hl = 1 / sqrtf(h.x * h.x + h.y * h.y + h.z * h.z), nh = std::max(0.f, (h.x * n.x + h.y * n.y + h.z * n.z) * hl); float gl = .15f, q2; if (hasMaps(th.con)) gl = sample(s.gloss, id, u, v, q2).r; spec += powf(nh, 8 + gl * 60) * gl * 3.2f / (1 + r2 * .3f); } }
         float ao = 1; auto occ = [&](float dist) { ao *= .62f + .38f * sat(dist / .7f); }; if (fabsf(n.x) < .5f) occ(3 - fabsf(p.x)); if (fabsf(n.y) < .5f) { occ(p.y); occ(4 - p.y); } if (fabsf(n.z) < .5f) occ(12 - p.z);
         if (fabsf(n.y) > .5f && p.y < .1f) for (auto& b : bx) if (!b.cut && b.a.y < .1f) { float dx = std::max(0.f, std::max(b.a.x - p.x, p.x - b.b.x)), dz = std::max(0.f, std::max(b.a.z - p.z, p.z - b.b.z)); ao *= .5f + .5f * sat(sqrtf(dx * dx + dz * dz) / .35f); }
         c = c * mix3(L * ao, C3{ 1.25f,1.25f,1.25f }, em) + lc * spec; float f = 1 - expf(-best * fogD); f *= 1 - em * .6f; c = mix3(c, fog, f); hdr[(size_t)py * W + px] = c;
     } });
-    if (th.con == PS3 || th.con == WII || th.con == PS2) { // bloom
+    if (th.con == PS3 || th.con == WII || th.con == PS2 || th.con == XBX) { // bloom
         int r = W / 64; vector<C3> b(hdr.size()), t(hdr.size()); float th0 = th.con == WII ? .85f : .72f; for (size_t i = 0; i < b.size(); i++) { float l = std::max(0.f, luma(hdr[i]) - th0); b[i] = hdr[i] * (l / (luma(hdr[i]) + .001f)); }
         for (int pass = 0; pass < 2; pass++) { for (int y = 0; y < H; y++) { C3 a{ 0,0,0 }; for (int x = -r; x < W; x++) { if (x + r < W) a = a + b[y * W + x + r]; if (x - r - 1 >= 0) a = a + b[y * W + x - r - 1] * -1; if (x >= 0) t[y * W + x] = a * (1.f / (2 * r + 1)); } } for (int x = 0; x < W; x++) { C3 a{ 0,0,0 }; for (int y = -r; y < H; y++) { if (y + r < H) a = a + t[(y + r) * W + x]; if (y - r - 1 >= 0) a = a + t[(y - r - 1) * W + x] * -1; if (y >= 0) b[y * W + x] = a * (1.f / (2 * r + 1)); } } }
         for (size_t i = 0; i < b.size(); i++) hdr[i] = hdr[i] + b[i] * (th.con == PS3 ? 1.4f : .9f);

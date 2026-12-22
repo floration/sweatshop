@@ -1,0 +1,8 @@
+GIMP Palette
+Name: Silhouette
+Columns: 4
+#
+  0   0   0	000000
+ 16   0   0	100000
+156   0   0	9c0000
+255   0   0	ff0000

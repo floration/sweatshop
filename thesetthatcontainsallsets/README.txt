@@ -1,7 +1,8 @@
 THE SET THAT CONTAINS ALL SETS
 
-16 tilesets, 16 fonts, 16 color palettes, 16 sound effects and 16 instruments for each of 12 console styles:
-arcade, nes, snes, n64, wii, ps1, ps2, ps3, psx, gameboy, ds, dreamcast. 960 pieces in all.
+16 tilesets, 16 fonts, 16 color palettes, 16 sound effects and 16 instruments for each of 20 console styles:
+arcade, nes, snes, n64, wii, ps1, ps2, ps3, psx, gameboy, ds, dreamcast, atari2600, mastersystem, genesis, gba,
+virtualboy, saturn, gamecube, xbox. 1600 pieces in all.
 
 Run thesetthatcontainsallsets_prebuilt.exe to view and edit everything (Windows, nothing to install).
 Or open index.html in a browser to look at everything, try the fonts, click the sounds and play the instruments.
@@ -13,7 +14,7 @@ PS1 and PSX are the same machine, so they are two different looks here:
 
 THE EDITOR
 
-Pick a console on the top row and a kind on the second row. "All 16" shows the whole set; click one to open it.
+Pick a console on the top row (some names are shortened, point at one to see all of it) and a kind on the second row. "All 16" shows the whole set; click one to open it.
 An orange dot marks anything you have changed. Every change is redrawn or played right away, within that console's limits.
 
   Tilesets, Level     2D consoles: pick a piece at the bottom, click to place it, right-click to erase it. The level is
@@ -21,12 +22,13 @@ An orange dot marks anything you have changed. Every change is redrawn or played
   Tilesets, Room      3D consoles: drag to look, W A S D or the arrows to walk.
   Tilesets, Paint     draw on the sheet itself. Wheel zooms, middle-drag or Space-drag moves, right-click picks a color.
                       B pencil, F fill, I pick, E erase, R restore the original pixels. Drop a PNG on the window to
-                      import a sheet you edited somewhere else. PS3 normal and gloss maps can be viewed, not painted.
+                      import a sheet you edited somewhere else. PS3 and Xbox normal and gloss maps can be viewed, not
+                      painted.
   Fonts, Text         type anything to see it. The sliders on the right reshape the whole alphabet.
   Fonts, Letters      redraw one letter: click pixels in pixel fonts, drag points in the others.
   Palettes, Edit      click a color to change it, drag it to move it. The picture shows a tileset in only those colors.
                       Recolor tileset redraws that tileset from the palette. Import reads .gpl, .hex and .pal files.
-                      The same palettes are under the brush color in Paint (not on Game Boy).
+                      The same palettes are under the brush color in Paint (not on Game Boy or Virtual Boy).
   Sounds, Edit        stacked layers. Drag the colored bars to move or stretch them, the sliders change the selected one.
   Instruments, Edit   the same, plus a piano: use the mouse or the keys A W S E D F T G Y H U J K O L P.
   Song                click to place notes, drag right to hold them, right-click to remove them.
@@ -56,7 +58,7 @@ FOLDERS
   manifest.js                  every name and file path
 
 
-2D TILESETS (arcade, nes, snes, gameboy, ds)
+2D TILESETS (arcade, nes, snes, gameboy, ds, atari2600, mastersystem, genesis, gba, virtualboy)
 
 One sheet is 256 x 192: 16 columns and 12 rows of 16 x 16 tiles.
   rows 0-2    ground, 47-tile autotile set plus one plain variant
@@ -71,22 +73,26 @@ Ignore a corner unless both sides next to it are filled. Find the total in terra
 position in that list is the tile number.
 
 Color limits: NES uses that console's palette with at most 4 colors a tile. Game Boy uses 4 greens. SNES and DS use
-15-bit color, arcade 12-bit.
+15-bit color, arcade 12-bit. Master System has 64 colors, Genesis 512, GBA 15-bit color, Virtual Boy black and 3 reds.
+Atari 2600 pixels are twice as wide, and each line of a tile has one of its 128 colors plus black. The editor's Paint
+view keeps you to the right colors there, but does not enforce the wide pixels or the one color a line.
 
 
-3D TILESETS (n64, wii, ps1, ps2, ps3, psx, dreamcast)
+3D TILESETS (n64, wii, ps1, ps2, ps3, psx, dreamcast, saturn, gamecube, xbox)
 
 One sheet is 8 x 4 textures: floors, walls, ceiling, trims, door, crate, barrel, ground, liquid, fence, foliage and so
 on. The order is in tile_layout.json. The fence, foliage and decal have transparency.
   n64                 32 px a texture, 15-bit color
-  ps1, psx            64 px, 16 colors a texture
-  wii, ps2, dreamcast 128 px
+  ps1, psx, saturn    64 px, 16 colors a texture
+  wii, ps2, dreamcast, gamecube
+                      128 px
+  xbox                128 px, plus _normal.png and _gloss.png sheets
   ps3                 256 px, plus _normal.png and _gloss.png sheets
 
 
 FONTS
 
-Every font covers the 95 printable ASCII characters. The arcade, nes, snes, gameboy and ds fonts are pixel fonts: use
+Every font covers the 95 printable ASCII characters. The fonts of the 2D consoles listed above are pixel fonts: use
 them at the size index.html shows (or 2x, 3x...) with smoothing off. The others scale to any size.
 Some are capitals only; their lowercase keys give capitals.
 
@@ -95,9 +101,13 @@ COLOR PALETTES
 
 Every color is one that console can really show. The .gpl files open in Aseprite, GIMP, Krita and Inkscape.
   gameboy                              4 colors, dark to light, in different tints
+  virtualboy                           4 brightnesses of red, dark to light
+  atari2600                            8 of its 128 colors
   nes                                  13 colors: one shared, then 4 groups of 3, what a background can use at once
-  arcade, snes, n64, ps1, psx, ds      16 colors: one dark, then 5 ramps of shadow, color, highlight
-  wii, ps2, ps3, dreamcast             32 colors: dark, light, then 6 ramps of 5 shades
+  arcade, snes, n64, ps1, psx, ds,
+  mastersystem, genesis, gba, saturn   16 colors: one dark, then 5 ramps of shadow, color, highlight
+  wii, ps2, ps3, dreamcast,
+  gamecube, xbox                       32 colors: dark, light, then 6 ramps of 5 shades
 previews/<console>_palettes.png shows each one on a scene.
 
 
@@ -107,7 +117,8 @@ The .sf2 loads in any SoundFont player or DAW. Programs 0-15 are the 16 instrume
 The jobs are the same on every console, so a song can be moved from one to another:
   0 lead       1 second lead   2 bass    3 pad      4 keys or pluck   5 bell     6 stab   7 strings
   8 voice      9 special      10 kick   11 snare   12 hat            13 cymbal  14 tom   15 percussion
-Many of the psx instruments are out of tune on purpose.
+Many of the psx instruments are out of tune on purpose. So are the atari2600 ones: that chip can only divide its clock
+by whole numbers, so most notes land a little sharp or flat.
 
 
 BUILDING
@@ -115,12 +126,12 @@ BUILDING
 Run build.bat on Windows. It needs Visual Studio Build Tools or MinGW g++, nothing else.
 It compiles two C++17 programs from src/: the generator, which draws and synthesizes everything from scratch and checks
 the result, and the editor (Win32 and GDI, no libraries), which it tests off screen. Then it prints BUILD OK.
-It DELETES and rewrites the 12 console folders. Changes saved in the editor survive that, because they are in
+It DELETES and rewrites the 20 console folders. Changes saved in the editor survive that, because they are in
 edits.txt. Files you put in those folders yourself do not.
 
-  src/themes.h      the 192 tileset recipes
-  src/fonts_data.h  the 192 font recipes
-  src/palettes.h    the 192 palettes, and the code that shades, recolors and saves them
+  src/themes.h      the 320tileset recipes
+  src/fonts_data.h  the 320font recipes
+  src/palettes.h    the 320palettes, and the code that shades, recolors and saves them
   src/audio_data.h  the sound, instrument and song recipes
   src/tiles.h, font.h, audio.h, main.cpp   the code that uses them
   src/edits.h       reads, checks and writes edits.txt

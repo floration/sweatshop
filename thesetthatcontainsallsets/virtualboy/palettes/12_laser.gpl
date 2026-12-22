@@ -1,0 +1,8 @@
+GIMP Palette
+Name: Laser
+Columns: 4
+#
+  0   0   0	000000
+ 33   0   0	210000
+189   0   0	bd0000
+255   0   0	ff0000

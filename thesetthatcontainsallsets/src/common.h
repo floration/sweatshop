@@ -25,10 +25,13 @@ typedef uint32_t u32;
 typedef uint8_t u8;
 typedef uint16_t u16;
 
-enum Con { ARCADE, NES, SNES, N64, WII, PS1, PS2, PS3, PSX, GB, DS, DC, NCON };
-static const char* CON_DIR[NCON] = { "arcade", "nes", "snes", "n64", "wii", "ps1", "ps2", "ps3", "psx", "gameboy", "ds", "dreamcast" };
-static const char* CON_NAME[NCON] = { "Arcade cabinet", "NES", "SNES", "N64", "Wii", "PS1", "PS2", "PS3", "PSX", "Game Boy", "DS", "Dreamcast" };
-static bool is2D(int c) { return c == ARCADE || c == NES || c == SNES || c == GB || c == DS; }
+enum Con { ARCADE, NES, SNES, N64, WII, PS1, PS2, PS3, PSX, GB, DS, DC, A26, SMS, GEN, GBA, VB, SAT, GCN, XBX, NCON };
+static const char* CON_DIR[NCON] = { "arcade", "nes", "snes", "n64", "wii", "ps1", "ps2", "ps3", "psx", "gameboy", "ds", "dreamcast", "atari2600", "mastersystem", "genesis", "gba", "virtualboy", "saturn", "gamecube", "xbox" };
+static const char* CON_NAME[NCON] = { "Arcade cabinet", "NES", "SNES", "N64", "Wii", "PS1", "PS2", "PS3", "PSX", "Game Boy", "DS", "Dreamcast", "Atari 2600", "Master System", "Genesis", "GBA", "Virtual Boy", "Saturn", "GameCube", "Xbox" };
+static bool is2D(int c) { return c == ARCADE || c == NES || c == SNES || c == GB || c == DS || (c >= A26 && c <= VB); }
+static bool mono4(int c) { return c == GB || c == VB; }                       // four shades of one color
+static bool hasMaps(int c) { return c == PS3 || c == XBX; }                   // sheets come with normal and gloss maps
+static bool clut16(int c) { return c == PS1 || c == PSX || c == SAT; }        // 16 colors a texture, unfiltered
 
 static float clampf(float x, float a, float b) { return x < a ? a : x > b ? b : x; }
 static float sat(float x) { return clampf(x, 0, 1); }

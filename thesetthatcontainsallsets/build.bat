@@ -44,11 +44,11 @@ if exist obj\only_editor (
   echo Skipping the generator
   goto editor
 )
-for %%c in (arcade nes snes n64 wii ps1 ps2 ps3 psx gameboy ds dreamcast) do if exist %%c rmdir /s /q %%c
+for %%c in (arcade nes snes n64 wii ps1 ps2 ps3 psx gameboy ds dreamcast atari2600 mastersystem genesis gba virtualboy saturn gamecube xbox) do if exist %%c rmdir /s /q %%c
 obj\setgen.exe || (echo BUILD FAILED: the generator reported errors & exit /b 1)
 :editor
 echo Testing the editor
-rem four test processes run side by side, each needs at most about half a minute
+rem six test processes run side by side, each needs at most about half a minute
 if exist obj\edtest rmdir /s /q obj\edtest
 if exist obj\edtest.log del obj\edtest.log
 start "" /wait %NAME%.exe --test

@@ -1,0 +1,20 @@
+GIMP Palette
+Name: Bubble Gum
+Columns: 8
+#
+ 85   0  85	550055
+170   0  85	aa0055
+255  85 170	ff55aa
+255 170 170	ffaaaa
+ 85  85 170	5555aa
+255 170 255	ffaaff
+170 170 255	aaaaff
+  0  85 170	0055aa
+ 85 255 255	55ffff
+170 255 255	aaffff
+170  85   0	aa5500
+255 255  85	ffff55
+255 255 170	ffffaa
+ 85   0 170	5500aa
+170  85 255	aa55ff
+255 255 255	ffffff
