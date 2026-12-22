@@ -121,13 +121,13 @@ void fistBot(int i, float dt) {
     if (b.target >= 0) {
         const Player& q = pl[b.target]; vec3 d = delta(q.pos + V(0, 1.1f, 0), eye(p)); L = len(d); d = d + V(q.vel.x, 0, q.vel.z) * (L / T(T_B_SPEED) * .8f);
         b.onT += dt; float k = expf(-dt / (.9f * T(T_BOTREACT))); b.offY *= k; b.offP *= k; wy = yawOf(V(d.x, 0, d.z)) + b.offY; wp = pitchOf(d) + b.offP;
-        if (L < T(T_B_REACH) * .92f && b.onT > REACT[skill] * T(T_BOTREACT) * .5f && fabsf(wrapAngle(wy - p.yaw)) + fabsf(wp - p.pitch) < .12f && !(q.guard && rnd() > dt * 1.5f)) fire = true;
+        if (L < T(T_B_REACH) * .92f && b.onT > REACT[skill] * T(T_BOTREACT) * .5f && fabsf(wrapAngle(wy - p.yaw)) + fabsf(wp - p.pitch) < .12f && !(q.guard && guardFaces(q, d) && rnd() > dt * 1.5f)) fire = true;   // a block that isn't facing them doesn't put them off
         vec3 h = norm(V(d.x, 0, d.z)); if (L > T(T_B_REACH) * .7f) want = h; else if (L < 3.5f) want = h * -.7f;
         if (b.strafeT <= 0) { b.strafeT = rnd(.4f, 1.3f); b.strafe = rnd() < .25f ? 0.0f : (rnd() < .5f ? -1.0f : 1.0f); } want = want + V(-h.z, 0, h.x) * (b.strafe * .7f);
     }
     bool dodge = false; static const float SAVE[3] = { 1.2f, 3.0f, 7.0f };   // SAVE: how quickly they think to dash back when knocked off, per second
     for (int j = 0; j < MAXP; j++) { const Player& q = pl[j]; if (j == i || !q.used || !q.alive || q.fistS != 1 || b.cool > 0) continue; vec3 d = delta(p.pos + V(0, 1, 0), q.fistP); float l = len(d); if (l > T(T_B_REACH) || dot(d * (1 / tmax(l, .1f)), q.fistD) < .95f) continue;   // one coming at us: maybe get the glove up in time
-        b.cool = .5f; if (rnd() < GUARD[skill]) b.hookT = .45f; else if (p.grounded && off < isleR * .55f && p.dashCd <= 0 && rnd() < GUARD[skill]) { vec3 s = V(-q.fistD.z, 0, q.fistD.x); want = dot(s, in) < 0 ? s * -1.0f : s; dodge = true; } }   // or dash out of its way, on the inland side
+        b.cool = .5f; if (guardFaces(p, q.fistD) && rnd() < GUARD[skill]) b.hookT = .45f; else if (p.grounded && off < isleR * .55f && p.dashCd <= 0 && rnd() < GUARD[skill]) { vec3 s = V(-q.fistD.z, 0, q.fistD.x); want = dot(s, in) < 0 ? s * -1.0f : s; dodge = true; } }   // or dash out of its way, on the inland side
     if (L < T(T_B_REACH) && rnd() < dt * .2f) b.hookT = rnd(.4f, 1.0f);   // and now and then just in case
     float edge = smooth(isleR * .45f, isleR * .8f, off); want = want * (1 - edge) + in * (edge * 1.6f); if (!p.grounded) want = in;   // stay off the rim; in the air, fight to get back
     float wl = len(want); if (wl > 1) want = want * (1 / wl);

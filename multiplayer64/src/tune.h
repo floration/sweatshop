@@ -139,7 +139,7 @@ static Param P[T_COUNT] = {
     { "punch cooldown s",    .12f, .12f, 0, 3, .02f, "%.2f", G_FIST, true },
     { "knockback",           14, 14, 0, 40, .5f, "%.1f", G_FIST, true },
     { "knockback lift",      5.5f, 5.5f, 0, 20, .5f, "%.1f", G_FIST, true },
-    { "block arc (deg)",     180, 180, 20, 360, 10, "%.0f", G_FIST, true },
+    { "front block arc deg", 100, 100, 20, 360, 10, "%.0f", G_FIST, true },   // a block only covers the front: half of this to each side. (Renamed from "block arc (deg)" so an old saved 180 isn't loaded)
     { "blocking walk x",     .6f, .6f, .1f, 1, .05f, "%.2f", G_FIST, true },
     { "fog distance",        42, 42, 10, 200, 2, "%.0f", G_FIST, true },
     { "dash speed",          13, 13, 2, 22, .5f, "%.1f", G_FIST, true },   // its cooldown is a full punch's: out, back and the punch cooldown
