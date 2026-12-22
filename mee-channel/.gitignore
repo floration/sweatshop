@@ -1,0 +1,7 @@
+mee-channel.exe
+obj/
+shots/
+shots.req
+*.log
+*.sav
+*.sav.new
