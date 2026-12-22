@@ -11,7 +11,11 @@ static void typeKey(int k, bool ctrl = false) { U.ctrl = ctrl; U.keys.push_back(
 
 // part: play, rooms, edit, fuzz or mash. They share nothing, so build.bat runs them side by side.
 static void runTests(const std::string& part, const std::string& out, const Project& art) {
-    auto shot = [&](const char* n) { drawGame(); writePNG(out + n + ".png", GW, GH, 3); }; auto eshot = [&](const char* n) { edTick(); writePNG(out + n + ".png", W, H, 2); };
+    // every picture is taken in goochie's 64 colors; the checks themselves run on the art's own
+    int g64 = 0; for (size_t i = 0; i < g_masters.size(); i++) if (g_masters[i].name == "GOOCHIE 64") g64 = (int)i;
+    auto in64 = [&](auto draw) { int was = g_swap; g_swap = g64; refreshSwap(); draw(); g_swap = was; refreshSwap(); };
+    auto shot = [&](const char* n) { in64([&] { drawGame(); writePNG(out + n + ".png", GW, GH, 3); }); }; auto eshot = [&](const char* n) { in64([&] { edTick(); writePNG(out + n + ".png", W, H, 2); }); };
+    if (part == "rooms") { g_swap = g64; refreshSwap(); }
     if (part == "items") {
         auto press = [](int i, int d = -1) { Pad p = d < 0 ? Pad() : dirPad(d); p.sp[i] = true; return p; }; Pad bag; bag.inv = true;
         auto at = [&](const char* room, int x, int y, int d) { enterAt(P.room(room), x, y, d); G.p.inv = 0; G.ents.clear(); };
