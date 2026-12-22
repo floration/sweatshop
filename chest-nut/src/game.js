@@ -1096,7 +1096,8 @@ const attrEls = ATTRS.map(([k, name, what]) => {
 });
 function showHero() {
   const t = stats(), need = xpNeed(S.lvl);
-  drawBody($('body').getContext('2d'), S.gear); wearOn($('worn').getContext('2d'), S.gear);
+  drawHeadTab(); const seen = headGear(S.gear);
+  drawBody($('body').getContext('2d'), seen); wearOn($('worn').getContext('2d'), seen);
   put($('lvl'), 'textContent', `Level ${S.lvl}`);
   put($('title'), 'textContent', RANKS[rankAt(peen())][1]);
   put($('size'), 'textContent', `${tall(peen())} e-peen`);

@@ -84,6 +84,19 @@ ready.then(async ok => {
     await Promise.all([...Object.values(pics), ...pickPage.querySelectorAll('img')].map(i => i.decode())); clearInterval(wait);
     step(30); showHero(); held = pulled = of('leather', 4); moveHeld({ clientX: 640, clientY: 420 });
   }
+  if (scene === 'heads' || scene === 'fit') {           // every helmet on its head, and the tab that sets them
+    const wait = setInterval(() => { for (let i = 0; i < 1.5e7; i++) busy = (busy * 31 + i) | 0; }, 10), ids = headIds();
+    for (const id of ids) artOf({ t: 'g', id });
+    await Promise.all(Object.values(pics).map(i => i.decode())); clearInterval(wait);
+    if (scene === 'heads') {
+      const d = document.createElement('div'); d.style.cssText = 'position:fixed;inset:0;z-index:20;background:#2b2223;padding:8px;display:flex;flex-wrap:wrap;gap:8px;align-content:flex-start';
+      for (const id of ids) { const c = blank(136, 168); drawHero(c.getContext('2d'), { head: { t: 'g', id } }); d.append(c); }
+      document.body.append(d);
+    } else {
+      S.gear.head = fromPick('l_helmet_crown'); $('headBtn').click(); await new Promise(r => setTimeout(r, 50));
+      ED.mode = 'hide'; ED.size = 7; ED.drag = { hide: 1 }; brushHead([6, 50], [24, 58]); ED.drag = null; ED.at = [24, 58]; showHero();
+    }
+  }
   if (scene === 'gear') {
     const d = document.createElement('div');
     d.style.cssText = 'position:fixed;inset:0;z-index:9;background:#2b2223;padding:10px;display:flex;flex-wrap:wrap;gap:14px;align-items:center;align-content:flex-start';
@@ -160,6 +173,20 @@ ready.then(async ok => {
       const old = S.gear, look = gear => { S.gear = gear; showHero(); return $('body').toDataURL(); }, hat = id => ({ head: makeGear(0, 1, id) });
       const hood = look({}), hats = BASES.filter(b => b.kind === 'head').map(b => look(hat(b.id))), off = look({});
       check('any helmet takes the hood down, taking it off puts it back', hats.length === 4 && hats.every(h => h !== hood && h === hats[0]) && off === hood);
+      const all = headIds(), round = headLine('x', { ix: -3, iy: 4, x: 5, y: -6, lay: 'front', mask: '12z5z01' });
+      check(`every one of ${all.length} helmets has a head setting`, all.every(id => HEADS[id]) && Object.keys(HEADS).every(id => all.includes(id)) && headLine(...readHead(round)) === round);
+      const m = new Uint8Array(HEAD_W * HEAD_H).map((_, i) => i % 97 < 40 || i > 3000 ? 1 : 0); check('head masks survive copying', openMask(packMask(m)).join() === m.join() && openMask('*').every(v => v) && packMask(openMask('-')) === '-');
+      S.gear = hat('cone'); $('headBtn').click(); openHead();
+      const to = (x, y, more) => { const r = headView.getBoundingClientRect(), k = r.width / VIEW; return { clientX: r.left + (x - VIEW_X) * k, clientY: r.top + y * k, pointerId: 1, bubbles: true, button: 0, ...more }; };
+      const send = (type, ...a) => headView.dispatchEvent(new PointerEvent(type, to(...a))), was = headOf('cone'), press = q => headPage.querySelector(q).click(); headView.setPointerCapture = () => {};
+      press('[data-mode=skull]'); send('pointerdown', 60, 60); send('pointermove', 64, 57); send('pointerup', 64, 57); const moved = headOf('cone');
+      check('dragging moves the skull', ED.id === 'cone' && moved.x === was.x + 4 && moved.y === was.y - 3 && moved.ix === was.ix);
+      press('[data-mode=item]'); send('pointerdown', 60, 60); send('pointermove', 60, 65); send('pointerup', 60, 65); check('and the helmet', headOf('cone').iy === was.iy + 5 && headOf('cone').x === moved.x);
+      press('[data-all="-"]'); press('[data-mode=hide]'); send('pointerdown', 66, 60); send('pointermove', 74, 60); send('pointerup', 74, 60); const cut = openMask(headOf('cone').mask).reduce((n, v) => n + v, 0);
+      send('pointerdown', 66, 60, { button: 2 }); send('pointermove', 74, 60); send('pointerup', 74, 60); check(`the brush hides (${cut} pixels), the right button shows again`, cut >= 30 && cut <= 36 && headOf('cone').mask === '-');
+      let text = ''; const real = window.prompt; Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: t => { text = t; return Promise.resolve(); } } }); press('[data-one]');
+      check('Copy gives place and mask', readHead(text.split('\n')[1])?.[0] === 'cone' && headLine('cone', headOf('cone')) === text.split('\n')[1]); delete navigator.clipboard; window.prompt = real;
+      press('[data-fresh]'); check('reset brings the old fit back', headLine('x', headOf('cone')) === headLine('x', was)); $('headBtn').click(); check('the button closes it again', devEl.hidden); devGo('fonts');
       S.gear = old; showHero();
     }
     {

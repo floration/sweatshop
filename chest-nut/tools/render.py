@@ -745,7 +745,7 @@ def u_graves():
     relief(lambda X, Y: .3 - .5 * np.maximum(Y + .35 - .12 * np.sin(X * 3), 0) * 4, 'mossy', -2.2, 2.2, -.7, .3, 60, rough=.15)
     for x, h, r in ((-1.75, .5, 8), (1.7, .6, -6)): o = slab([(-.24, -.5), (.24, -.5), (.24, h - .2), (.12, h - .02), (-.12, h - .02), (-.24, h - .2)], 'stone', .16, .1, .04); o.matrix_basis = Matrix.Translation((x, 0, 0)) @ Matrix.Rotation(math.radians(r), 4, 'Z')
 @ui(136, 168)
-def u_reaper(bare=False):      # bare: the hood is down around the neck, for wearing a helmet (which covers the neck bones)
+def u_reaper(bare=False):      # bare: the hood is down around the neck, for wearing a helmet; the head to go in it is u_reaperhead
     folds = lambda X, Y: (.09 * np.sin(X * 9 + np.sin(Y * 2) * 1.5) + .05 * np.sin(X * 19 + Y * 3)) * np.clip(.2 - Y * .4, .15, 1)
     # the opening: an arch over the brow, falling together to a V at the throat; w = half its width at a height
     mid, low, top, wide = .42, .92, .68, .5
@@ -757,7 +757,7 @@ def u_reaper(bare=False):      # bare: the hood is down around the neck, for wea
         return np.where(np.abs(X) < w(Y), -9, z)
     if bare:
         relief(lambda X, Y: ell(X, Y, 0, -2.2, 2.0, 2.0, .9) + folds(X, Y), 'cloth', -2.1, 2.1, -2.6, .2, 50, rough=.05)
-        column([(0, .5), (0, .1), (0, -.35)], .5, .5, .5)
+        column([(0, .2), (0, -.1), (0, -.45)], .36, .36, .3)      # low enough that nobody takes it for a tiny head
         for R, y, r in ((.92, -.42, .2), (.74, -.26, .17)): path([(R * math.sin(a), y + .1 * math.cos(a) * -1 + .03 * math.sin(a * 5), .75 + .35 * math.cos(a)) for a in np.linspace(-math.pi, math.pi, 41)], r, 'cloth', r * .9)
     else:
         relief(hood, 'cloth', -2.1, 2.1, -2.6, 2.4, 60, rough=.03); box(0, .5, 1.3, 1.8, 'black', .02, -.5, 0)
@@ -766,6 +766,8 @@ def u_reaper(bare=False):      # bare: the hood is down around the neck, for wea
         skull('bone', 0, .4, .66, .22, nod=10, gape=0)                # deep inside, so the hood shades the forehead and hides the sides
     path([(-.75, -.75, 1.0), (0, -1.05, 1.15), (.75, -.75, 1.0)], .06, 'bronze'); skull('gold', 0, -1.1, .26, 1.1)
 UI['reaperbare'] = (136, 168, lambda: u_reaper(True))
+@ui(48, 64)
+def u_reaperhead(): skull('bone', 0, -.06, .88, 0, nod=6, gape=0, bold=False)      # src/heads.js puts it under, in or in front of each helmet
 for n, (w, m, e) in enumerate((('wood', 'iron', None), ('ashwood', 'blackiron', None), ('greenwood', 'copper', None), ('bluewood', 'steel', None), ('goldwood', 'gold', 'bone'))):
     for o in (0, 1):
         UI[f'chest{n}{"o" if o else ""}'] = (96, 88 if not o else 100, (lambda w=w, m=m, e=e, o=o: chest(w, m, bool(o), 1.3, 0, .12 if not o else -.35, e)))
@@ -1010,11 +1012,11 @@ if not WANT or 'items' in WANT: sheet(ITEMS, 'items', .035, lambda k: .5 if ITEM
 isbox = lambda k: k.startswith(('chest', 'small'))
 if not WANT or 'chests' in WANT: sheet({k: v for k, v in UI.items() if isbox(k)}, 'chests', .06, lambda k: 1)
 if not WANT or 'frame' in WANT: sheet({'frame': UI['frame']}, 'frame', .06, lambda k: 1)
-if not WANT or 'hero' in WANT: sheet({k: UI[k] for k in ('reaper', 'reaperbare')}, 'hero', .06, lambda k: 1)
+if not WANT or 'hero' in WANT: sheet({k: UI[k] for k in ('reaper', 'reaperbare', 'reaperhead')}, 'hero', .06, lambda k: 1)
 if 'tower' in WANT: sheet({k: v for k, v in UI.items() if k.startswith(('maw', 'pelvis', 'vert'))}, 'tower', .06, lambda k: SMALL.get(k, 1))      # just the chest tower's bones
 if 'pelvis' in WANT: sheet({k: UI[k] for k in ('pelvis', 'pelvissmall')}, 'pelvis', .06, lambda k: SMALL.get(k, 1))      # just its bottom end
 if 'garg' in WANT: sheet({k: v for k, v in UI.items() if k.startswith('garg')}, 'garg', .06, lambda k: SMALL.get(k, 1))      # just the gargoyle
-if not WANT or 'ui' in WANT: sheet({k: v for k, v in UI.items() if not isbox(k) and k not in ('frame', 'reaper', 'reaperbare')}, 'ui', .06, lambda k: SMALL.get(k, 1))
+if not WANT or 'ui' in WANT: sheet({k: v for k, v in UI.items() if not isbox(k) and k not in ('frame', 'reaper', 'reaperbare', 'reaperhead')}, 'ui', .06, lambda k: SMALL.get(k, 1))
 if not WANT or 'props' in WANT: sheet(PROPS, 'props', .06, lambda k: 1)
 if not WANT or 'tiles' in WANT: tiles()
 if not WANT or 'tiles' in WANT or 'floor' in WANT: floor()

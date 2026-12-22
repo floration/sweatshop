@@ -50,6 +50,10 @@ ART, FONT AND COLORS
   Dither has 12 patterns, a dot size, 11 color sets (1-bit, handheld, CGA, blood
   and so on), separate dots for red, green and blue, and shimmer. New patterns
   and sets are one line each in FX_DITHERS and FX_SETS.
+  Its Head tab (or the Fit button beside the portrait) sets how each helmet sits
+  on the skull: move either one, put the skull behind, in the openings or in
+  front, and brush away parts of it. Changes stay in that browser. Copy gives one
+  line per helmet that goes into the list at the top of src\heads.js as it is.
   Its Items tab shows a selection of things that chests don't drop yet. Drag one
   into your bag, onto a slot or onto the ground, or right click it to send it
   straight to the bag. Gear can be worn (common, no bonuses, orbs work on it), the
