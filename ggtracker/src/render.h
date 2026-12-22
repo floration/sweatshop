@@ -1,5 +1,5 @@
 // render.h - raw Vulkan 1.3, opened from vulkan-1.dll at runtime. The whole picture is one batch of signed-distance
-// quads drawn straight into the swapchain image (dynamic rendering, no render passes, no textures).
+// quads drawn straight into the swapchain image (dynamic rendering, no render passes). The only texture is the font atlas.
 #pragma once
 #define VK_NO_PROTOTYPES
 #define VK_USE_PLATFORM_WIN32_KHR
@@ -22,7 +22,8 @@ struct Push { float res[4], skyTop[4], skyBot[4], sun[4]; };
  X(vkWaitForFences) X(vkResetFences) X(vkCreateSemaphore) X(vkCreateBuffer) X(vkGetBufferMemoryRequirements) X(vkBindBufferMemory) X(vkAllocateMemory) X(vkMapMemory) \
  X(vkCreateImageView) X(vkDestroyImageView) X(vkCreateShaderModule) X(vkDestroyShaderModule) X(vkCreatePipelineLayout) X(vkCreateGraphicsPipelines) X(vkDestroyPipeline) \
  X(vkCmdBindPipeline) X(vkCmdBindVertexBuffers) X(vkCmdDraw) X(vkCmdPushConstants) X(vkCmdSetViewport) X(vkCmdSetScissor) X(vkCmdBeginRendering) X(vkCmdEndRendering) \
- X(vkCmdPipelineBarrier2) X(vkCreateImage) X(vkGetImageMemoryRequirements) X(vkBindImageMemory) X(vkCmdCopyImageToBuffer) X(vkDestroyImage) X(vkDestroyBuffer) X(vkFreeMemory)
+ X(vkCmdPipelineBarrier2) X(vkCreateImage) X(vkGetImageMemoryRequirements) X(vkBindImageMemory) X(vkCmdCopyImageToBuffer) X(vkDestroyImage) X(vkDestroyBuffer) X(vkFreeMemory) \
+ X(vkCreateSampler) X(vkCreateDescriptorSetLayout) X(vkCreateDescriptorPool) X(vkAllocateDescriptorSets) X(vkUpdateDescriptorSets) X(vkCmdBindDescriptorSets) X(vkCmdCopyBufferToImage)
 #define X(n) static PFN_##n n;
 VK_GLOBAL(X) VK_INST(X) VK_DEV(X)
 #undef X
@@ -36,6 +37,28 @@ struct Renderer {
     VkCommandPool pool[FIF]; VkCommandBuffer cb[FIF]; VkFence fence[FIF]; VkSemaphore semAcq[FIF];
     VkBuffer vb[FIF]; VkDeviceMemory vmem[FIF]; QV* vmap[FIF]; int fr;
     VkPipelineLayout pl; VkPipeline pipe; VkFormat pipeFmt; HWND hwnd; bool dirty;
+    const u8* fontPx; u32 fontW, fontH;      // one byte per pixel, set before init
+    VkDescriptorSetLayout dsl; VkDescriptorSet ds;
+
+    void makeFont() {
+        VkImageCreateInfo ii = { VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO }; ii.imageType = VK_IMAGE_TYPE_2D; ii.format = VK_FORMAT_R8_UNORM; ii.extent.width = fontW; ii.extent.height = fontH; ii.extent.depth = 1; ii.mipLevels = ii.arrayLayers = 1;
+        ii.samples = VK_SAMPLE_COUNT_1_BIT; ii.usage = VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT; VkImage im; VKC(vkCreateImage(dev, &ii, 0, &im));
+        VkMemoryRequirements r; vkGetImageMemoryRequirements(dev, im, &r); VkMemoryAllocateInfo ma = { VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO }; ma.allocationSize = r.size; ma.memoryTypeIndex = memType(r.memoryTypeBits, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
+        VkDeviceMemory mi, mb; VKC(vkAllocateMemory(dev, &ma, 0, &mi)); VKC(vkBindImageMemory(dev, im, mi, 0));
+        VkBufferCreateInfo bi = { VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO }; bi.size = (VkDeviceSize)fontW * fontH; bi.usage = VK_BUFFER_USAGE_TRANSFER_SRC_BIT; VkBuffer b; VKC(vkCreateBuffer(dev, &bi, 0, &b)); vkGetBufferMemoryRequirements(dev, b, &r);
+        ma.allocationSize = r.size; ma.memoryTypeIndex = memType(r.memoryTypeBits, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT); void* map; VKC(vkAllocateMemory(dev, &ma, 0, &mb)); VKC(vkBindBufferMemory(dev, b, mb, 0)); VKC(vkMapMemory(dev, mb, 0, VK_WHOLE_SIZE, 0, &map)); memcpy(map, fontPx, (size_t)fontW * fontH);
+        VkCommandBuffer c = cb[0]; VkCommandBufferBeginInfo cbi = { VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO }; cbi.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT; VKC(vkBeginCommandBuffer(c, &cbi));
+        bar(c, im, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_PIPELINE_STAGE_2_NONE, 0, VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT);
+        VkBufferImageCopy cp = {}; cp.imageSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT; cp.imageSubresource.layerCount = 1; cp.imageExtent = ii.extent; vkCmdCopyBufferToImage(c, b, im, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &cp);
+        bar(c, im, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT); VKC(vkEndCommandBuffer(c));
+        VkCommandBufferSubmitInfo cs = { VK_STRUCTURE_TYPE_COMMAND_BUFFER_SUBMIT_INFO }; cs.commandBuffer = c; VkSubmitInfo2 si = { VK_STRUCTURE_TYPE_SUBMIT_INFO_2 }; si.commandBufferInfoCount = 1; si.pCommandBufferInfos = &cs; VKC(vkQueueSubmit2(q, 1, &si, 0)); VKC(vkDeviceWaitIdle(dev)); vkDestroyBuffer(dev, b, 0); vkFreeMemory(dev, mb, 0);
+        VkImageViewCreateInfo vi = { VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO }; vi.image = im; vi.viewType = VK_IMAGE_VIEW_TYPE_2D; vi.format = ii.format; vi.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT; vi.subresourceRange.levelCount = vi.subresourceRange.layerCount = 1; VkImageView iv; VKC(vkCreateImageView(dev, &vi, 0, &iv));
+        VkSamplerCreateInfo sm = { VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO }; sm.magFilter = sm.minFilter = VK_FILTER_LINEAR; sm.addressModeU = sm.addressModeV = sm.addressModeW = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE; VkSampler smp; VKC(vkCreateSampler(dev, &sm, 0, &smp));
+        VkDescriptorSetLayoutBinding lb = {}; lb.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER; lb.descriptorCount = 1; lb.stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT; VkDescriptorSetLayoutCreateInfo lc = { VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO }; lc.bindingCount = 1; lc.pBindings = &lb; VKC(vkCreateDescriptorSetLayout(dev, &lc, 0, &dsl));
+        VkDescriptorPoolSize ps = { VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1 }; VkDescriptorPoolCreateInfo pc = { VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO }; pc.maxSets = 1; pc.poolSizeCount = 1; pc.pPoolSizes = &ps; VkDescriptorPool dp; VKC(vkCreateDescriptorPool(dev, &pc, 0, &dp));
+        VkDescriptorSetAllocateInfo da = { VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO }; da.descriptorPool = dp; da.descriptorSetCount = 1; da.pSetLayouts = &dsl; VKC(vkAllocateDescriptorSets(dev, &da, &ds));
+        VkDescriptorImageInfo di = { smp, iv, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL }; VkWriteDescriptorSet w = { VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET }; w.dstSet = ds; w.descriptorCount = 1; w.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER; w.pImageInfo = &di; vkUpdateDescriptorSets(dev, 1, &w, 0, 0);
+    }
 
     u32 memType(u32 bits, VkMemoryPropertyFlags f) {
         for (u32 i = 0; i < mp.memoryTypeCount; i++) if ((bits >> i & 1) && (mp.memoryTypes[i].propertyFlags & f) == f) return i;
@@ -92,8 +115,8 @@ struct Renderer {
             ma.memoryTypeIndex = memType(r.memoryTypeBits, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
             VKC(vkAllocateMemory(dev, &ma, 0, &vmem[i])); VKC(vkBindBufferMemory(dev, vb[i], vmem[i], 0)); VKC(vkMapMemory(dev, vmem[i], 0, VK_WHOLE_SIZE, 0, (void**)&vmap[i]));
         }
-        VkPushConstantRange pcr = { VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(Push) };
-        VkPipelineLayoutCreateInfo li = { VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO }; li.pushConstantRangeCount = 1; li.pPushConstantRanges = &pcr; VKC(vkCreatePipelineLayout(dev, &li, 0, &pl));
+        makeFont(); VkPushConstantRange pcr = { VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(Push) };
+        VkPipelineLayoutCreateInfo li = { VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO }; li.setLayoutCount = 1; li.pSetLayouts = &dsl; li.pushConstantRangeCount = 1; li.pPushConstantRanges = &pcr; VKC(vkCreatePipelineLayout(dev, &li, 0, &pl));
         makeSwap();
     }
 
@@ -173,7 +196,7 @@ struct Renderer {
         VkViewport vp = { 0, 0, (float)ext.width, (float)ext.height, 0, 1 }; VkRect2D scr = { { 0, 0 }, ext };
         vkCmdSetViewport(c, 0, 1, &vp); vkCmdSetScissor(c, 0, 1, &scr);
         if (n) {
-            vkCmdBindPipeline(c, VK_PIPELINE_BIND_POINT_GRAPHICS, pipe);
+            vkCmdBindPipeline(c, VK_PIPELINE_BIND_POINT_GRAPHICS, pipe); vkCmdBindDescriptorSets(c, VK_PIPELINE_BIND_POINT_GRAPHICS, pl, 0, 1, &ds, 0, 0);
             vkCmdPushConstants(c, pl, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(Push), &pc);
             VkDeviceSize off = 0; vkCmdBindVertexBuffers(c, 0, 1, &vb[fr], &off); vkCmdDraw(c, n, 1, 0, 0);
         }
@@ -206,7 +229,7 @@ struct Renderer {
         bar(c, im, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_PIPELINE_STAGE_2_NONE, 0, VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT);
         VkRenderingAttachmentInfo ca = { VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO }; ca.imageView = iv; ca.imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL; ca.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR; ca.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
         VkRenderingInfo ri = { VK_STRUCTURE_TYPE_RENDERING_INFO }; ri.renderArea.extent.width = w; ri.renderArea.extent.height = h; ri.layerCount = 1; ri.colorAttachmentCount = 1; ri.pColorAttachments = &ca; vkCmdBeginRendering(c, &ri);
-        VkViewport vp = { 0, 0, (float)w, (float)h, 0, 1 }; vkCmdSetViewport(c, 0, 1, &vp); vkCmdSetScissor(c, 0, 1, &ri.renderArea); vkCmdBindPipeline(c, VK_PIPELINE_BIND_POINT_GRAPHICS, pipe);
+        VkViewport vp = { 0, 0, (float)w, (float)h, 0, 1 }; vkCmdSetViewport(c, 0, 1, &vp); vkCmdSetScissor(c, 0, 1, &ri.renderArea); vkCmdBindPipeline(c, VK_PIPELINE_BIND_POINT_GRAPHICS, pipe); vkCmdBindDescriptorSets(c, VK_PIPELINE_BIND_POINT_GRAPHICS, pl, 0, 1, &ds, 0, 0);
         vkCmdPushConstants(c, pl, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(Push), &pc); VkDeviceSize off = 0; vkCmdBindVertexBuffers(c, 0, 1, &vb[0], &off); vkCmdDraw(c, n, 1, 0, 0); vkCmdEndRendering(c);
         bar(c, im, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT, VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_READ_BIT);
         VkBufferImageCopy cp = {}; cp.imageSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT; cp.imageSubresource.layerCount = 1; cp.imageExtent = ii.extent; vkCmdCopyImageToBuffer(c, im, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, b, 1, &cp); VKC(vkEndCommandBuffer(c));

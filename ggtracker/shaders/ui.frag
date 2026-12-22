@@ -1,8 +1,10 @@
 #version 450
 // Antialiased signed-distance shapes. prm.x picks one:
-//   0 flat, 2 disc, 3 ring or arc (inner ratio, start angle, sweep), 4 soft glow, 6 arc that fades towards its start,
-//   8 capsule (radius, half size), 10 rounded box with a border in the second color, 13 the map's dot grid (spacing, offset)
+//   0 flat, 2 disc, 3 ring or arc (inner ratio, start angle, sweep), 4 soft glow, 5 round shadow (where it starts to fade), 6 arc that fades towards its start,
+//   8 capsule (radius, half size), 10 rounded box with a border in the second color, 13 the map's dot grid (spacing, offset),
+//   20 a letter (uv is in atlas pixels)
 // Angles are clock angles: 0 is up, clockwise.
+layout(set = 0, binding = 0) uniform sampler2D font;
 layout(push_constant) uniform P { vec4 res; vec4 skyTop; vec4 skyBot; vec4 sun; } p;
 layout(location = 0) in vec2 uv;
 layout(location = 1) in vec4 col;
@@ -25,6 +27,7 @@ void main() {
         a = clamp(r - length(d) + 0.5, 0.0, 1.0);
         c = mix(col2.rgb, col.rgb, a); o = vec4(c, 1.0); return;
     }
+    if (t == 20) { a = textureLod(font, uv / vec2(textureSize(font, 0)), 0.0).r * col.a; o = vec4(c * a, a); return; }
     float R = 1.0 / max(length(vec2(dFdx(uv.x), dFdy(uv.x))), 1e-6);
     float r = length(uv);
     if (t == 2) a = clamp((1.0 - r) * R + 0.5, 0.0, 1.0);
@@ -37,6 +40,7 @@ void main() {
             if (t == 6) a *= g > prm.w ? (g - prm.w < TAU - g ? 1.0 : 0.0) : pow(g / prm.w, 1.7);
         }
     }
+    else if (t == 5) { a = 1.0 - smoothstep(prm.y, 1.0, r); a *= a; }
     else if (t == 4) { a = max(0.0, 1.0 - r); a = a * a; }
     else if (t == 8) a = clamp(0.5 - box(uv * prm.zw, prm.zw, prm.y), 0.0, 1.0);
     else if (t == 10) {

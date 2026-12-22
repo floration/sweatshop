@@ -191,7 +191,7 @@ static void testLive() {
 }
 
 static int selftest() {
-    tlog = fopen("test_results\\selftest.log", "wb"); if (!tlog) return 1; fastFloats(); check(g.fontOk && g.capH == 9, "Determination loads at 12 px"); fprintf(tlog, "%d instruments\n", NPRE);
+    tlog = fopen("test_results\\selftest.log", "wb"); if (!tlog) return 1; fastFloats(); check(g.fontOk && g.bake[0][0].b[0]['H' - 32].h == 9, "Chopin Light loads, capitals 9 px high"); fprintf(tlog, "font atlas %d x %d\n", (int)Draw::AW, g.atlasH); { static const struct { const char *in, *out; } N[] = { { "SNARE ACCENT", "Snare Accent" }, { "808S", "808s" }, { "FM KEYS", "FM Keys" }, { "808 LO-FI", "808 Lo-Fi" }, { "7TH", "7th" }, { "C#4", "C#4" }, { "LP: takes the highs", "LP: takes the highs" }, { "\1TNT", "TNT" } }; for (auto& n : N) check(!strcmp(Draw::cased(n.in), n.out), F("%s is shown as %s", n.in, n.out)); } fprintf(tlog, "%d instruments\n", NPRE);
     genre = G_BASICS; openCat = CAT_DRUM; at(640, 60); tick(2); shot("01_start");
     pos.playing = true; g_want = true; pos.seq = cur = 2; pos.block = 2; pos.rep = 1; pos.tick = pos.run = 230; g_song = true; for (int i = 0; i < 7; i++) lev[i] = 0.3f; shot("02_playing"); pos.playing = g_want = g_song = false; pos.block = -1; memset(lev, 0, sizeof lev);
     float x, y;

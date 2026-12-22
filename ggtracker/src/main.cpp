@@ -42,6 +42,8 @@ static int patOf(int c) { int p = P.seq[cur].pat[c]; if (p >= 0) lastPat[c] = (i
 static Pattern& pattern(int c) { return P.c[c].p[patOf(c)]; }
 static Node* selNode() { if (selC < 0 || selS < 0) return 0; Pattern& p = pattern(selC); if (selS >= p.div || !p.s[selS].on) return 0; return &p.s[selS]; }
 static Col colOf(int inst) { return hexc(CATCOL[PRE[inst].cat]); }
+static bool typed(const Circle& c) { return strcmp(c.name, PRE[c.inst].name) != 0; }
+static bool typed(const Seq& s) { if (!strncmp(s.name, "SEQ ", 4)) return false; for (const char* m : MOODNAME) if (!strncmp(s.name, m, strlen(m))) return false; return true; }
 
 static void play(bool on) {
     g_want = on; g_seen = false; if (g_dirty) { A.setProject(P); g_dirty = false; } Cmd c = {}; c.type = on ? CMD_PLAY : CMD_STOP; c.a = g_song; c.b = cur; c.c = selB; A.send(c);
@@ -157,10 +159,11 @@ static void mapInput() {
 static void drawCircle(int ci, bool anySolo, const Hit& hv) {
     Circle& c = P.c[ci]; Rc m = mapRc(); float x = scrX(c.x), y = scrY(c.y), Rr = c.r * zoom; if (x + Rr < m.x || x - Rr > m.x + m.w || y + Rr < m.y || y - Rr > m.y + m.h) return;
     Pattern& p = pattern(ci); bool on = P.seq[cur].pat[ci] >= 0, loud = on && !c.mute && (!anySolo || c.solo), run = pos.playing && on; float k = loud ? 1.0f : 0.38f, hub = hubR(c) * zoom; Col col = colOf(c.inst); int len = turnLen(p); float tick = (float)fmod(pos.run, len), head = tick / len * TAU;
-    if (loud) g.glow(x, y, Rr * 1.3f, alpha(col, clampf(lev[ci] * 0.55f, 0, 0.4f)));
-    g.disc(x, y, Rr, mixc(PANEL, col, loud ? 0.07f : 0.02f)); g.ring(x, y, Rr, selC == ci ? 2.5f : 1.5f, selC == ci ? INK : alpha(col, 0.75f * k));
+    // a porcelain plate with a soft shadow, and a thin halo that swells with the sound
+    g.discShadow(x, y + 4, Rr, 11, C(0.23f, 0.19f, 0.12f, loud ? 0.24f : 0.11f)); if (loud && lev[ci] > 0.01f) { const float w = clampf(lev[ci], 0, 1) * 9; g.arc(x, y, Rr, Rr + w, 0, TAU, alpha(col, 0.28f)); }
+    g.disc(x, y, Rr, loud ? wash(col, 0.045f) : PANEL); g.ring(x, y, Rr, selC == ci ? 2.0f : 1.2f, selC == ci ? INK : alpha(col, 0.85f * k));
     u8 L[32]; int nl = lanes(c, L); float gap = c.r * 0.6f * zoom / nl;
-    if (c.poly) { if (gap > 2.5f) for (int i = 0; i < nl; i++) { bool ton = (L[i] - P.key + 120) % 12 == 0; g.ring(x, y, laneR(c, L, nl, L[i]) * zoom, 1, alpha(ton ? col : INK, (ton ? 0.40f : 0.08f) * k)); } }
+    if (c.poly) { if (gap > 2.5f) for (int i = 0; i < nl; i++) { bool ton = (L[i] - P.key + 120) % 12 == 0; g.ring(x, y, laneR(c, L, nl, L[i]) * zoom, 1, alpha(ton ? col : INK, (ton ? 0.45f : 0.07f) * k)); } }
     else g.ring(x, y, c.r * 0.76f * zoom, 1, alpha(INK, 0.16f * k));
     for (int i = 0; i < p.div; i++) { bool beat = i * len % (p.div * PPB) == 0; if (!beat && Rr * TAU / p.div < 7) continue; float a = i * TAU / p.div, sx = sinf(a), sy = -cosf(a); g.line(x + sx * (hub + 3), y + sy * (hub + 3), x + sx * (Rr - 3), y + sy * (Rr - 3), 1, alpha(INK, (i == 0 ? 0.45f : beat ? 0.22f : 0.08f) * k)); }
     if (run) g.arc(x, y, hub, Rr - 2, head - 0.9f, 0.9f, alpha(col, 0.30f * k), true);
@@ -168,7 +171,7 @@ static void drawCircle(int ci, bool anySolo, const Hit& hv) {
     float stepA = TAU / p.div;
     for (int i = 0; i < p.div; i++) {
         const Node& n = p.s[i]; if (!n.on) continue; float a = i * stepA, vel = n.vel / 100.0f, since = tick - (float)i * len / p.div; if (since < 0) since += len; float fl = run && loud ? clampf(1 - since / 16, 0, 1) : 0; bool sel = selC == ci && selS == i;
-        Col nc = mixc(col, INK, fl * 0.8f); nc.a = (0.45f + 0.55f * n.chance / 100.0f) * tmax(k, 0.5f);
+        Col nc = mixc(col, INK, fl * 0.45f); nc.a = (0.45f + 0.55f * n.chance / 100.0f) * tmax(k, 0.5f);
         for (int q = 0; q < (c.poly ? n.n : 1); q++) {
             float rr = laneR(c, L, nl, n.note[q]) * zoom, nr = c.poly ? clampf(gap * 0.52f, 2, 9 * zoom) * (0.6f + 0.5f * vel) : clampf(c.r * zoom * 0.11f, 2.5f, TAU * rr / p.div * 0.48f) * (0.45f + 0.6f * vel), nx = x + sinf(a) * rr, ny = y - cosf(a) * rr; nr = tmax(nr, 1.8f);
             if (c.poly) { float sw = tmin(n.len * stepA * 0.94f, TAU); g.arc(x, y, rr - nr * 0.55f, rr + nr * 0.55f, a, sw, alpha(nc, nc.a * 0.45f)); }
@@ -177,18 +180,21 @@ static void drawCircle(int ci, bool anySolo, const Hit& hv) {
         }
     }
     if (hv.c == ci && hv.zone == 1 && hv.k < 0 && !drag) { float a = hv.step * stepA, rr = laneR(c, L, nl, hv.note) * zoom; g.ring(x + sinf(a) * rr, y - cosf(a) * rr, clampf(gap * 0.5f, 3, 8), 1.5f, INK); }
-    if (run) { float sx = sinf(head), sy = -cosf(head); g.line(x + sx * hub, y + sy * hub, x + sx * (Rr - 1), y + sy * (Rr - 1), 2, alpha(INK, 0.9f * k)); }
-    g.disc(x, y, hub, mixc(WELL, col, loud ? 0.16f + clampf(lev[ci], 0, 1) * 0.3f : 0.05f)); g.ring(x, y, hub, 1, alpha(col, 0.6f * k));
+    if (run) { float sx = sinf(head), sy = -cosf(head); g.line(x + sx * hub, y + sy * hub, x + sx * (Rr - 1), y + sy * (Rr - 1), 1.5f, alpha(INK, 0.9f * k)); }
+    g.disc(x, y, hub, wash(col, loud ? 0.13f + clampf(lev[ci], 0, 1) * 0.3f : 0.03f)); g.ring(x, y, hub, 1, alpha(col, 0.6f * k));
     bool ctl = hub >= 32; float ty = ctl ? y - 18 : y - 10;
-    if (ctl) { int hb = hv.c == ci && hv.zone == 0 ? hubBtn(ci, MX, MY) : 0; bool lit = selC == ci || (hv.c == ci && hv.zone == 0); g.text(x, y + 10, F("%d", p.div), loud ? INK : DIM, 1); for (int d = -1; d <= 1; d += 2) { Col k = hb == d ? ACC : lit ? INK : DIM; g.rect(floorf(x) + d * 17 - 3, floorf(y) + 14, 7, 1, k); if (d > 0) g.rect(floorf(x) + 17, floorf(y) + 11, 1, 7, k); } }
-    if (hub > 17) { std::string t = g.fit(c.name, hub * 1.75f); g.text(x, ty, t.c_str(), loud ? INK : DIM, 1); g.text(x, ty + 14, c.mute ? "MUTED" : !on ? "OFF" : F("%d", patOf(ci) + 1), c.mute ? RED : col, 1); }
+    if (ctl) { int hb = hv.c == ci && hv.zone == 0 ? hubBtn(ci, MX, MY) : 0; bool lit = selC == ci || (hv.c == ci && hv.zone == 0); g.text(x, y + 10, F("%d", p.div), loud ? INK : DIM, 1); for (int d = -1; d <= 1; d += 2) { Col k = hb == d ? col : lit ? INK : FAINT; g.rect(floorf(x) + d * 17 - 3, floorf(y) + 14, 7, 1, k); if (d > 0) g.rect(floorf(x) + 17, floorf(y) + 11, 1, 7, k); } }
+    // a name that's too wide goes on two lines, broken at a space
+    if (hub > 17) {
+        const float room = hub * 1.88f; std::string t = shown(c.name, typed(c)), two; if (g.textW(t.c_str()) > room) { size_t cut = std::string::npos; for (size_t i = 1; i < t.size(); i++) if (t[i] == ' ' && (cut == std::string::npos || g.textW(t.substr(0, i).c_str()) <= room)) cut = i; if (cut != std::string::npos) { two = (typed(c) ? "\1" : "") + t.substr(cut + 1); t.resize(cut); } }
+        if (!two.empty()) { ty -= ctl ? 8 : 6; g.text(x, ty, g.fit(t.c_str(), room).c_str(), loud ? INK : DIM, 1); ty += 12; t = two; } g.text(x, ty, g.fit(t.c_str(), room).c_str(), loud ? INK : DIM, 1); g.text(x, ty + (two.empty() ? 14 : ctl ? 11 : 13), c.mute ? "MUTED" : !on ? "OFF" : F("%d", patOf(ci) + 1), DIM, 1); }
 }
 
 static void map() {
-    Rc m = mapRc(); float st = 40 * zoom; while (st < 18) st *= 2; while (st > 60) st *= 0.5f; g.dots(m.x, m.y, m.w, m.h, st, scrX(0), scrY(0), hexc(0x2E323C), BG);
+    Rc m = mapRc(); float st = 40 * zoom; while (st < 18) st *= 2; while (st > 60) st *= 0.5f; g.dots(m.x, m.y, m.w, m.h, st, scrX(0), scrY(0), hexc(0xD3CCBD), BG);
     mapInput(); Hit hv = hot(m, ID_MAP) ? probe(MX, MY) : Hit{ -1, -1, 0, 60, -1, 0 }; bool solo = false; int n = 0; for (const Circle& c : P.c) if (c.used) { solo |= c.solo != 0; n++; }
     for (int i = 0; i < (int)P.c.size(); i++) if (P.c[i].used && i != dC) drawCircle(i, solo, hv); if (dC >= 0 && dC < (int)P.c.size() && P.c[dC].used) drawCircle(dC, solo, hv);
-    if (!n) { g.text(m.x + m.w / 2, m.y + m.h / 2 - 16, "Nothing here yet", INK, 1); g.text(m.x + m.w / 2, m.y + m.h / 2 + 2, "Drag an instrument in from the left", DIM, 1); }
+    if (!n) { g.text(m.x + m.w / 2, m.y + m.h / 2 - 28, "Nothing here yet", INK, 1, 1); g.text(m.x + m.w / 2, m.y + m.h / 2 + 2, "Drag an instrument in from the left", DIM, 1); }
     if (hv.c >= 0 && hv.zone == 1 && P.c[hv.c].poly && (!drag || drag == D_NODE)) { std::string t = noteName(hv.k >= 0 ? pattern(hv.c).s[hv.step].note[hv.k] : hv.note); float w = g.textW(t.c_str()) + 10.0f; g.panel(MX + 14, MY - 18, w, 16, 3, RAISE, EDGE); g.text(MX + 19, MY - 14, t.c_str(), INK); }
 }
 
@@ -210,7 +216,7 @@ static void instruments() {
     g.rect(0, TOP, LEFTW, LH - TOP, PANEL); const float y0 = listTop(), room = LH - BOT - y0 - 2, most = tmax(0.0f, g_listTall - room); Rc view = { 0, y0, LEFTW - 1, room }; int count[CAT_COUNT] = {}; for (int i = 0; i < NPRE; i++) count[PRE[i].cat] += fits(i);
     if (most > 0) {
         Rc bar = { LEFTW - 5, y0, 4, room }; const int id = ID_LIST + 20; const float th = tmax(24.0f, room * room / g_listTall), ty = y0 + g_listY / most * (room - th); static float grab; const bool h = hot(bar, id); if (h && in.lp) { g_active = id; grab = MY >= ty && MY < ty + th ? MY - ty : th / 2; } if (g_active == id) g_listY = (MY - grab - y0) / (room - th) * most;
-        g.rect(LEFTW - 4, y0 + clampf(g_listY / most, 0, 1) * (room - th), 2, th, h || g_active == id ? INK : DIM); if (hot(view) && in.wheel != 0) { g_listY -= in.wheel * 48; in.wheel = 0; }
+        g.rect(LEFTW - 4, y0 + clampf(g_listY / most, 0, 1) * (room - th), 2, th, h || g_active == id ? DIM : FAINT); if (hot(view) && in.wheel != 0) { g_listY -= in.wheel * 48; in.wheel = 0; }
     }
     if (g_bring >= 0) { float at = 0; for (int k = 0; k < g_bring; k++) if (catGenre(k) == genre && count[k]) at += 19; const float end = at + 22 + 16 * count[g_bring]; if (end > g_listY + room) g_listY = tmin(at, end - room); if (at < g_listY) g_listY = at; g_bring = -1; }
     else g_listY = clampf(g_listY, 0, most); g_listY = tmax(0.0f, floorf(g_listY)); float y = y0 - g_listY; g_clip = view; auto seen = [&](float h) { return y + h > y0 && y < y0 + room; };
@@ -218,11 +224,11 @@ static void instruments() {
         if (catGenre(k) != genre || !count[k]) continue; const bool op = openCat == k; Col c = hexc(CATCOL[k]);
         if (seen(17)) {
             Rc r = { 4, y, LEFTW - 10, 17 }; bool h = hot(r, ID_DRAWER + k); if (h && in.lp) { openCat = op ? -1 : k; g_bring = openCat; g_active = ID_DRAWER + k; } if (h) g_hint = F("%d sounds. Click to open or close this drawer", count[k]);
-            g.panel(r.x, r.y, r.w, r.h, 2, h ? mixc(RAISE, c, 0.25f) : RAISE, op ? c : EDGE); g.rect(r.x + 4, r.y + 4, 4, 9, c); g.text(r.x + 14, r.y + 4, CATNAME[k], INK);
+            if (op || h) g.panel(r.x, r.y, r.w, r.h, 4, wash(c, op ? 0.22f : 0.10f), alpha(c, 0)); else g.rect(r.x + 14, r.y + 17.5f, r.w - 18, 1, alpha(EDGE, 0.7f)); g.disc(r.x + 6.5f, r.y + 8.5f, 2.5f, c); g.text(r.x + 14, r.y + 4, CATNAME[k], INK);
         } y += 19; if (!op) continue;
         for (int i = 0; i < NPRE; i++) {
             if (PRE[i].cat != k || !fits(i)) continue; if (!seen(16)) { y += 16; continue; } int id = ID_SOUND + i; Rc q = { 12, y, LEFTW - 18, 16 }, pl = { q.x + q.w - 20, y, 20, 16 }; bool hv = hot(q, id), hp = hv && inside(pl);
-            if (hv) { g.rect(q.x, q.y, q.w, q.h, mixc(PANEL, c, 0.3f)); g_hint = hp ? "Put it on the map" : "Click to hear it, drag it onto the map to use it"; g.text(pl.x + 10, y + 3, "+", hp ? ACC : INK, 1); } g.text(q.x + 6, y + 4, PRE[i].name, hv ? INK : DIM);
+            if (hv) { g.panel(q.x, q.y, q.w, q.h, 3, wash(c, hp ? 0.24f : 0.14f), alpha(c, 0)); g_hint = hp ? "Put it on the map" : "Click to hear it, drag it onto the map to use it"; g.text(pl.x + 10, y + 3, "+", INK, 1); } g.text(q.x + 6, y + 4, PRE[i].name, hv ? INK : DIM);
             if (hv && in.lp) { g_active = id; hearInst(i); if (hp) { float r0 = PRE[i].poly ? 170.0f : 105.0f, x, yy; freeSpot(r0, x, yy); if (addCircle(i, x, yy) >= 0) fitView(); } else { drag = D_INST; dInst = i; dX = MX; dY = MY; } }
             y += 16;
         } y += 3;
@@ -234,7 +240,7 @@ static void instruments() {
     if (genre != G_TRAP) return;
     static const char* MH[M_COUNT] = { "Dark and aggressive. Click again for everything", "Dreamy and emotional. Click again for everything", "Warm keys and smooth analog. Click again for everything", "Funky and rhythmic. Click again for everything", "Spacious and slow. Click again for everything", "Playful and rubbery. Click again for everything" };
     for (int i = 0; i < M_COUNT; i++) { const float gw = (LEFTW - 6) / 3; Rc r = { 4 + i % 3 * gw, y + i / 3 * 20, gw - 3, 18 }; if (button(ID_LIST + 4 + i, r, MOODNAME[i], mood == i, MH[i], PLAYC)) { mood = mood == i ? -1 : i; g_listY = 0; bool ok = false; for (int j = 0; j < NPRE; j++) ok |= PRE[j].cat == openCat && fits(j); if (!ok) openCat = -1; g_bring = openCat; } }
-    Rc r = { 4, y + 40, LEFTW - 9, 18 }; if (button(ID_LIST + 12, r, "ROLL A BEAT", false, mood < 0 ? "Eight sounds that go together and a four bar start, in any mood" : "Eight sounds of this mood and a four bar start. It deals sounds you haven't had first")) roll();
+    Rc r = { 4, y + 40, LEFTW - 9, 18 }; if (button(ID_LIST + 12, r, "Roll a beat", false, mood < 0 ? "Eight sounds that go together and a four bar start, in any mood" : "Eight sounds of this mood and a four bar start. It deals sounds you haven't had first")) roll();
 }
 
 // ------------------------------------------------------------------ right: settings
@@ -255,7 +261,7 @@ static void filtRows(int id, float x, float& y, float w, Filt& f, Col c, const c
 // what the two of them do together, 20 Hz to 20 kHz. The line across is "unchanged"
 static void filtGraph(float x, float& y, float w, const Filt& f, Col c) {
     static const int N = 106; static float db[N]; static Filt was; static bool any; if (!filtOn(f)) return; if (!any || memcmp(&was, &f, sizeof f)) { filtCurve(f, db, N); was = f; any = true; }
-    const float h = 46, top = 15, span = 57; g.panel(x, y, w, h, 2, WELL, EDGE); for (float hz : { 100.0f, 1000.0f, 10000.0f }) g.rect(x + 2 + log10f(hz / 20) / 3 * (w - 4), y + 1, 1, h - 2, RAISE); g.rect(x + 1, y + 2 + top / span * (h - 4), w - 2, 1, RAISE);
+    const float h = 46, top = 15, span = 57; g.panel(x, y, w, h, 2, WELL, EDGE); for (float hz : { 100.0f, 1000.0f, 10000.0f }) g.rect(x + 2 + log10f(hz / 20) / 3 * (w - 4), y + 1, 1, h - 2, EDGE); g.rect(x + 1, y + 2 + top / span * (h - 4), w - 2, 1, EDGE);
     float bw = (w - 6) / N; for (int i = 0; i < N; i++) { float a = clampf((top - db[i]) / span, 0, 1) * (h - 5); g.rect(x + 3 + i * bw, y + 2 + a, bw, h - 4 - a, alpha(c, 0.30f)); if (a < h - 6) g.rect(x + 3 + i * bw, y + 2 + a, bw, 1.5f, c); } y += h + 4;
 }
 static void fxList(float x, float& y, float w, Fx* f, Col c) {
@@ -280,7 +286,7 @@ static void inspector() {
     const int tb = tab; Rc view = { x - 8, y - 4, RIGHTW, LH - BOT - y + 4 }; const float room = view.h - 6, most = tmax(0.0f, g_tall[tb] - room); float& sc = g_scroll[tb];
     if (most > 0) {
         Rc bar = { LW - 8, view.y, 8, view.h }; int id = ID_INSP + 5; float th = tmax(24.0f, view.h * room / g_tall[tb]); static float grab; bool h = hot(bar, id); if (h) g_hint = "Drag to scroll. The wheel works too, between the sliders";
-        float ty = bar.y + sc / most * (view.h - th); if (h && in.lp) { g_active = id; grab = MY >= ty && MY < ty + th ? MY - ty : th / 2; } if (g_active == id) sc = (MY - grab - bar.y) / (view.h - th) * most; g.rect(LW - 6, bar.y + clampf(sc / most, 0, 1) * (view.h - th), 4, th, h || g_active == id ? INK : EDGE);
+        float ty = bar.y + sc / most * (view.h - th); if (h && in.lp) { g_active = id; grab = MY >= ty && MY < ty + th ? MY - ty : th / 2; } if (g_active == id) sc = (MY - grab - bar.y) / (view.h - th) * most; g.rect(LW - 5, bar.y + clampf(sc / most, 0, 1) * (view.h - th), 2, th, h || g_active == id ? DIM : FAINT);
     }
     sc = clampf(sc, 0, most); y -= floorf(sc); float y0 = y; g_clip = view; settings(x, y, w); g_tall[tb] = y - y0; if (most > 0 && hot(view) && in.wheel != 0) { sc = clampf(sc - in.wheel * 48, 0, most); in.wheel = 0; } g_clip = Rc{ -1e6f, -1e6f, 2e6f, 2e6f };
     g.rect(x - 8, TOP, RIGHTW, 28, PANEL); g.rect(x - 8, TOP, 1, LH - TOP - BOT, EDGE); y = TOP + 6;
@@ -288,10 +294,10 @@ static void inspector() {
 }
 static void settings(const float x, float& y, const float w) {
     int id = ID_INSP + 10; const int fid = ID_FX + 70; auto row = [&](float h = KNOBH) { Rc r = { x, y, w, h }; y += h + 2; return r; };
-    if (tab == 2) { g.text(x, y, "FILTERS ON EVERYTHING", DIM); y += 14; filtRows(fid, x, y, w, P.mflt, ACC, "the whole song"); filtGraph(x, y, w, P.mflt, ACC); y += 6; g.text(x, y, "EFFECTS ON EVERYTHING", DIM); y += 14; fxList(x, y, w, P.mfx, ACC); return; }
+    if (tab == 2) { g.text(x, y, "Filters on everything", DIM); y += 14; filtRows(fid, x, y, w, P.mflt, ACC, "the whole song"); filtGraph(x, y, w, P.mflt, ACC); y += 6; g.text(x, y, "Effects on everything", DIM); y += 14; fxList(x, y, w, P.mfx, ACC); return; }
     Circle& c = P.c[selC]; Col col = colOf(c.inst);
     if (tab == 1) {
-        nameField(id, row(), c.name, sizeof c.name, "Click to rename. Enter when done"); Rc r = row();
+        nameField(id, row(), c.name, sizeof c.name, "Click to rename. Enter when done", typed(c)); Rc r = row();
         if (drop(id + 1, r, "SOUND", PRE[c.inst].name, genre == G_TRAP ? "Swap the instrument, keep the patterns. Lists the open drawer on the left, or this sound's own" : "Swap the instrument, keep the patterns. Lists the genre picked on the left")) { const int from = openCat >= 0 && catGenre(openCat) == genre ? openCat : PRE[c.inst].cat; std::vector<std::string> l; std::vector<Col> t; std::vector<int> pick; int now = -1; for (int i = 0; i < NPRE; i++) if (genre == G_TRAP ? PRE[i].cat == from : catGenre(PRE[i].cat) == genre) { if (i == c.inst) now = (int)pick.size(); pick.push_back(i); l.push_back(PRE[i].name); t.push_back(hexc(CATCOL[PRE[i].cat])); } int ci = selC; popup(r.x - (genre == G_TRAP ? 130 : 260), r.y, l, now, [ci, pick](int row) { const int k = pick[row]; snap(); Circle& z = P.c[ci]; const int was = z.inst; bool same = !strcmp(z.name, PRE[z.inst].name), kin = PRE[z.inst].poly == PRE[k].poly; if (!kin || (PRE[k].poly && abs((int)z.lo - (int)PRE[k].lo) > 11)) { int old = z.lo; u8 md = z.poly; setInst(P, z, k); if (kin) z.poly = md; int sh = z.lo - old; if (z.poly) for (Pattern& p : z.p) for (Node& n : p.s) for (u8& q : n.note) q = (u8)snapNote(P, clampi(q + sh / 12 * 12, z.lo, z.lo + z.range)); } else z.inst = (u16)k; if (same) snprintf(z.name, sizeof z.name, "%s", PRE[k].name); for (float& q : z.k) q = 0.5f; applyKit(z, was); hearInst(k); mark(); }, t); }
         { Rc q = { x, y, (w - 3) / 2, 18 }; if (button(id + 42, q, "CHROMATIC", c.poly != 0, "Rings are pitches: notes, chords and note lengths", col) && !c.poly) setMode(c, true); q.x += q.w + 3; if (button(id + 43, q, "ONE-SHOT", !c.poly, "One ring of plain hits, like a drum. Each node can still be tuned", col) && c.poly) setMode(c, false); y += 21; }
         slider(id + 2, row(), "LEVEL", F("%d%%", (int)lroundf(c.vol * 100)), c.vol, 0.75f, col); float t = c.pan * 0.5f + 0.5f; if (slider(id + 3, row(), "PAN", panText(c.pan).c_str(), t, 0.5f, col)) c.pan = t * 2 - 1;
@@ -304,7 +310,7 @@ static void settings(const float x, float& y, const float w) {
         { g.text(x, y + 4, "FILTERS", DIM); Rc q = { x + w - 90, y, 90, 17 }; if (button(id + 44, q, "LOWS MONO", c.lowmono != 0, "Keeps everything under 500 Hz in the middle, whatever the effects and the pan do. Above that stays wide", col)) { snap(); c.lowmono ^= 1; mark(); } y += 20; filtRows(fid, x, y, w, c.flt, col, "this circle"); filtGraph(x, y, w, c.flt, col); y += 3; }
         fxList(x, y, w, c.fx, col); Rc d = { x, y + 2, (w - 3) / 2, 18 }; y += 24; if (button(id + 40, d, "DUPLICATE", false, "A copy of this circle with all its patterns")) { dupCircle(); return; } d.x += d.w + 3; if (button(id + 41, d, "DELETE", false, "Take this circle off the map")) delCircle(); return;
     }
-    Node& n = *selNode(); int pi = patOf(selC); g.text(x, y, F("%s   %d.%d", c.name, pi + 1, selS + 1), col); y += 14; int v = n.vel;
+    Node& n = *selNode(); int pi = patOf(selC); g.text(x, y, F("%s   %d.%d", shown(c.name, typed(c)), pi + 1, selS + 1), INK); y += 14; int v = n.vel;
     if (intSlider(id + 50, row(), "LOUDNESS", F("%d", v), v, 1, 100, 80, col)) n.vel = (u8)v; v = n.chance; if (intSlider(id + 51, row(), "CHANCE", F("%d%%", v), v, 1, 100, 100, col, "How often it plays when the hand comes round")) n.chance = (u8)v;
     v = n.rep; if (intSlider(id + 52, row(), "REPEAT", F("x%d", v), v, 1, 8, 1, col, "Stutters: several quick hits in one step")) n.rep = (u8)v; v = n.pan; if (intSlider(id + 53, row(), "PAN", panText(v / 100.0f).c_str(), v, -100, 100, 0, col)) n.pan = (i8)v;
     v = (int)lroundf(n.len * 4); if (intSlider(id + 54, row(), "LENGTH", F("%.2f", n.len), v, 1, tmax(4, pattern(selC).div * 4), 4, col, "In steps")) n.len = v / 4.0f;
@@ -317,7 +323,7 @@ static void settings(const float x, float& y, const float w) {
             if (i == 3) { if (root + 12 <= 120) n.note[n.n++] = (u8)(root + 12); } else for (int q = 0; q < 3 && DG[i][q]; q++) { int t = root; if (all) t = root + CR[i][q]; else for (int s = 0; s < DG[i][q]; s++) do t++; while (!inScale(P, t)); if (t <= 120) n.note[n.n++] = (u8)t; } hear(selC, selS); mark();
         } y += 22;
     }
-    y += 2; g.text(x, y, "FILTERS ON THIS NODE ONLY", DIM); y += 14; filtRows(fid, x, y, w, n.flt, col, "this node"); filtGraph(x, y, w, n.flt, col); y += 4; g.text(x, y, "EFFECTS ON THIS NODE ONLY", DIM); y += 14; fxList(x, y, w, n.fx, col);
+    y += 2; g.text(x, y, "Filters on this node only", DIM); y += 14; filtRows(fid, x, y, w, n.flt, col, "this node"); filtGraph(x, y, w, n.flt, col); y += 4; g.text(x, y, "Effects on this node only", DIM); y += 14; fxList(x, y, w, n.fx, col);
 }
 
 // ------------------------------------------------------------------ files
@@ -345,7 +351,7 @@ static void topBar() {
     float ex = LW - 6; auto rr = [&](float w) { ex -= w; Rc z = { ex, 7, w, 20 }; ex -= 4; return z; };
     if (button(id + 14, rr(40), job ? F("%d%%", (int)(job->prog * 100)) : "WAV", job != 0, g_song ? "Export the whole track as a WAV" : "Export this sequence as a WAV")) wavOut(); if (button(id + 13, rr(42), "SAVE", false, "Save the song (Ctrl+S)")) saveSong(false); if (button(id + 12, rr(42), "OPEN", false, "Open a song (Ctrl+O)")) openSong(); if (button(id + 11, rr(38), "NEW", false, "Start with an empty map")) newSong();
     if (button(id + 10, rr(42), "REDO", false, "Ctrl+Y", ACC, !redoL.empty())) redo(); if (button(id + 9, rr(42), "UNDO", false, "Ctrl+Z", ACC, !undoL.empty())) undo();
-    float sw = ex - x - 4; if (sw > 30) { Rc s = { x + 2, 7, tmin(sw, 220.0f), 20 }; g.panel(s.x, s.y, s.w, s.h, 2, WELL, EDGE); if (A.ok) { float sc[Audio::FR], pk; EnterCriticalSection(&A.cs); memcpy(sc, A.scope, sizeof sc); pk = A.peak; LeaveCriticalSection(&A.cs); int n = (int)s.w - 4; Col c = pk > 0.97f ? RED : PLAYC; for (int i = 0; i < n; i++) { float a = clampf(sc[i * Audio::FR / n], -1, 1) * 8; g.rect(s.x + 2 + i, s.y + 10 + tmin(a, 0.0f) - 0.5f, 1, fabsf(a) + 1, c); } } }
+    float sw = ex - x - 4; if (sw > 30) { Rc s = { x + 2, 7, tmin(sw, 220.0f), 20 }; g.rect(s.x + 2, s.y + 10, s.w - 4, 1, EDGE); if (A.ok) { float sc[Audio::FR], pk; EnterCriticalSection(&A.cs); memcpy(sc, A.scope, sizeof sc); pk = A.peak; LeaveCriticalSection(&A.cs); int n = (int)s.w - 4; Col c = pk > 0.97f ? RED : PLAYC; for (int i = 0; i < n; i++) { float a = clampf(sc[i * Audio::FR / n], -1, 1) * 8; g.rect(s.x + 2 + i, s.y + 10 + tmin(a, 0.0f) - 0.5f, 1, fabsf(a) + 1, c); } } }
 }
 
 // ------------------------------------------------------------------ bottom: sequences, patterns, the track
@@ -354,8 +360,8 @@ static void pickSeq(int i) { if (i < 0 || i >= (int)P.seq.size()) return; if (g_
 static void bottom() {
     float y0 = LH - BOT, y = y0 + 6; g.rect(0, y0, LW, BOT, PANEL); g.rect(0, y0, LW, 1, EDGE); float x = 8, right = LW - 6; int id = ID_SEQ; g.text(x, y + 5, "SEQUENCES", DIM); x = 82;
     int ns = (int)P.seq.size(); float tail = 352, cw = clampf((right - tail - x) / ns, 26, 88);
-    for (int i = 0; i < ns; i++) { Rc r = { x, y, cw - 3, 18 }; bool q = pos.queued == i && pos.block < 0 && g_want; if (button(id + 10 + i, r, g.fit(P.seq[i].name, cw - 8).c_str(), i == cur, "Look at this sequence. While playing it takes over at the next bar", q && fmod(g_time, 0.4) < 0.2 ? PLAYC : ACC)) pickSeq(i); if (q) g.rect(r.x, r.y + 19, r.w, 2, PLAYC); x += cw; }
-    x = right - tail + 6; { Rc r = { x, y, 96, 18 }; nameField(id, r, P.seq[cur].name, sizeof P.seq[cur].name, "Click to rename the sequence"); x += 99; }
+    for (int i = 0; i < ns; i++) { Rc r = { x, y, cw - 3, 18 }; bool q = pos.queued == i && pos.block < 0 && g_want; if (button(id + 10 + i, r, g.fit(shown(P.seq[i].name, typed(P.seq[i])), cw - 8).c_str(), i == cur, "Look at this sequence. While playing it takes over at the next bar", q && fmod(g_time, 0.4) < 0.2 ? PLAYC : ACC)) pickSeq(i); if (q) g.rect(r.x, r.y + 19, r.w, 2, PLAYC); x += cw; }
+    x = right - tail + 6; { Rc r = { x, y, 96, 18 }; nameField(id, r, P.seq[cur].name, sizeof P.seq[cur].name, "Click to rename the sequence", typed(P.seq[cur])); x += 99; }
     { Rc r = { x, y, 82, 18 }; int b = P.seq[cur].bars; if (intSlider(id + 1, r, "BARS", F("%d", b), b, 1, 32, 4, ACC, "How long the sequence is")) P.seq[cur].bars = (u8)b; x += 85; }
     { Rc r = { x, y, 38, 18 }; bool room = ns < 64; if (button(id + 2, r, "NEW", false, "An empty sequence", ACC, room)) { snap(); P.seq.push_back(newSeq(F("SEQ %d", ns + 1), 4)); mark(); pickSeq(ns); } r.x += 41; r.w = 44; if (button(id + 3, r, "COPY", false, "A copy to change. Both use the same patterns", ACC, room)) { snap(); Seq s = P.seq[cur]; snprintf(s.name, sizeof s.name, "%s", F("SEQ %d", ns + 1)); P.seq.push_back(s); mark(); pickSeq(ns); }
       r.x += 47; r.w = 52; if (button(id + 4, r, "DELETE", false, "Throw this sequence away", ACC, ns > 1)) { snap(); int k = cur; P.seq.erase(P.seq.begin() + k); for (size_t i = 0; i < P.track.size();) { if (P.track[i].seq == k) P.track.erase(P.track.begin() + i); else { if (P.track[i].seq > k) P.track[i].seq--; i++; } } if (P.track.empty()) g_song = false; fixSel(); mark(); } }
@@ -363,7 +369,7 @@ static void bottom() {
     y += 26; id = ID_PAT;
     if (selC < 0) g.text(8, y + 5, "PATTERNS   click the middle of a circle to choose what it plays in this sequence", DIM);
     else {
-        Circle& c = P.c[selC]; Col col = colOf(c.inst); g.text(8, y + 5, g.fit(c.name, 70).c_str(), col); x = 82; int on = P.seq[cur].pat[selC]; { Rc r = { x, y, 34, 18 }; if (button(id, r, "OFF", on < 0, "This circle sits this sequence out", DIM) && on >= 0) { snap(); patOf(selC); P.seq[cur].pat[selC] = -1; mark(); } x += 37; }
+        Circle& c = P.c[selC]; Col col = colOf(c.inst); g.text(8, y + 5, g.fit(shown(c.name, typed(c)), 70).c_str(), INK); x = 82; int on = P.seq[cur].pat[selC]; { Rc r = { x, y, 34, 18 }; if (button(id, r, "OFF", on < 0, "This circle sits this sequence out", DIM) && on >= 0) { snap(); patOf(selC); P.seq[cur].pat[selC] = -1; mark(); } x += 37; }
         for (int i = 0; i < PATS; i++) { Rc r = { x, y, 24, 18 }; if (button(id + 1 + i, r, F("%d", i + 1), on == i, "The pattern this circle plays in this sequence. A bar underneath means it has something in it", col)) { snap(); P.seq[cur].pat[selC] = (i8)i; selS = -1; mark(); } if (patUsed(c.p[i])) g.rect(x + 4, y + 19, 16, 2, col); x += 26; } x += 6;
         Pattern& p = pattern(selC); Rc r = { x, y, 82, 18 };
         if (drop(id + 20, r, "STEPS", F("%d", p.div), tripText(p))) { std::vector<std::string> l; std::vector<int> v; int k = -1; for (int i = 1; i <= STEPS; i++) if (c.unlocked || pow2(i)) { if (i == p.div) k = (int)v.size(); v.push_back(i); l.push_back(F("%d", i)); } int ci = selC, pi = patOf(selC); popup(r.x, r.y, l, k, [ci, pi, v](int q) { snap(); setSteps(ci, pi, v[q]); }); } x += 85;
@@ -383,7 +389,7 @@ static void bottom() {
         Block& b = P.track[i]; float w = (float)blockW(b); Rc r = { bx, y + 3, w, 28 }; bx += w + 3; if (r.x + 20 < tx || r.x + r.w > tx + tw - 2) { if (r.x + r.w < tx + 4 || r.x > tx + tw - 30) continue; float a = tmax(r.x, tx + 3), z = tmin(r.x + r.w, tx + tw - 3); r.x = a; r.w = z - a; }
         bool h = hot(r, ID_TRACK), now = pos.playing && pos.block == i, sel = i == selB; Col c = hexc(CATCOL[b.seq % CAT_COUNT]); if (h && drag == D_BLOCK && i != dC) want = i;
         if (h) { g_hint = "Click to start here, drag to move it, wheel for repeats, right-click to remove"; if (in.lp) { drag = D_BLOCK; g_active = ID_TRACK; dC = i; dMoved = false; selB = i; } if (in.rp) kill = i; if (in.wheel != 0) { wheelSnap(ID_TRACK + 1); b.rep = (u8)clampi(b.rep + (in.wheel > 0 ? 1 : -1), 1, 32); in.wheel = 0; mark(); } }
-        g.panel(r.x, r.y, r.w, r.h, 3, mixc(PANEL, c, now ? 0.55f : h ? 0.42f : 0.28f), sel ? INK : c); g.text(r.x + 6, r.y + 4, g.fit(P.seq[b.seq].name, r.w - 10).c_str(), INK); g.text(r.x + 6, r.y + 16, g.fit(F("x%d", b.rep), r.w - 10).c_str(), DIM);
+        g.panel(r.x, r.y, r.w, r.h, 4, wash(c, now ? 0.46f : h ? 0.32f : 0.20f), sel ? INK : wash(c, 0.7f)); g.text(r.x + 6, r.y + 4, g.fit(shown(P.seq[b.seq].name, typed(P.seq[b.seq])), r.w - 10).c_str(), INK); g.text(r.x + 6, r.y + 16, g.fit(F("x%d", b.rep), r.w - 10).c_str(), DIM);
         if (now) { float f = (float)((pos.rep + pos.tick / (P.seq[b.seq].bars * BAR)) / b.rep); g.rect(r.x + clampf(f, 0, 1) * (r.w - 2), r.y, 2, r.h, INK); }
     }
     if (drag == D_BLOCK) { if (want >= 0 && dC < (int)P.track.size()) { bool right_ = want > dC; float wx = tx + 4 - g_trackX; for (int i = 0; i < want; i++) wx += blockW(P.track[i]) + 3; float mid = wx + blockW(P.track[want]) * 0.5f; if (right_ ? MX > mid : MX < mid) { if (!dMoved) { snap(); dMoved = true; } Block b = P.track[dC]; P.track.erase(P.track.begin() + dC); P.track.insert(P.track.begin() + want, b); dC = selB = want; mark(); } }
@@ -417,7 +423,7 @@ static void frame(float dt, float W, float H) {
         Col c = colOf(dInst); bool over = inside(mapRc()); if (hypotf(MX - dX, MY - dY) > 4) { float r = (PRE[dInst].poly ? 170 : 105) * (over ? zoom : 0.25f); g.disc(MX, MY, r, alpha(c, 0.15f)); g.ring(MX, MY, r, 1.5f, c); g.text(MX, MY - 4, PRE[dInst].name, INK, 1); }
         if (!in.ld) { drag = D_NONE; if (over) addCircle(dInst, wldX(MX), wldY(MY)); }
     }
-    Rc m = mapRc(); std::string t = g_time - g_msgAt < 3 ? g_msg : g_hint; if (!t.empty()) { float w = g.textW(t.c_str()) + 14.0f; g.panel(m.x + 6, m.y + m.h - 23, w, 17, 3, alpha(PANEL, 0.92f), EDGE); g.text(m.x + 13, m.y + m.h - 19, t.c_str(), INK); }
+    Rc m = mapRc(); std::string t = g_time - g_msgAt < 3 ? g_msg : g_hint; if (!t.empty()) { float w = g.textW(t.c_str()) + 14.0f; g.panel(m.x + 6, m.y + m.h - 23, w, 17, 5, alpha(PANEL, 0.94f), EDGE); g.text(m.x + 13, m.y + m.h - 19, t.c_str(), INK); }
     popupFrame(); if (!in.ld && !in.rd && !in.md) g_active = 0;
     in.lp = in.lr = in.rp = in.rr = in.mp = false; in.wheel = 0; in.keys.clear(); in.chars.clear();
     if (g_dirty) { A.setProject(P); g_dirty = false; } if (!g_test) title();
@@ -453,7 +459,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
     g.initFont(); pos.block = pos.queued = -1; if (g_test) demoProject(P); else if (!loadProject(P, g_auto().c_str())) blankProject(P); if (!g_test && __argc > 1 && __argv[1][0] != '-') { Project q; if (loadProject(q, __argv[1])) { P = q; snprintf(g_file, sizeof g_file, "%s", __argv[1]); } }
     WNDCLASSA wc = {}; wc.lpfnWndProc = wndProc; wc.hInstance = hi; wc.hCursor = LoadCursor(0, IDC_ARROW); wc.lpszClassName = "ggtracker"; wc.hIcon = LoadIcon(0, IDI_APPLICATION); RegisterClassA(&wc);
     RECT wa; SystemParametersInfoA(SPI_GETWORKAREA, 0, &wa, 0); int k = tmax(1, tmin((int)(wa.right - wa.left) / 1280, (int)(wa.bottom - wa.top - 32) / 720)); RECT r = { 0, 0, 1280 * k, 720 * k }; AdjustWindowRect(&r, WS_OVERLAPPEDWINDOW, FALSE); int ww = r.right - r.left, wh = r.bottom - r.top;
-    g_hwnd = CreateWindowA("ggtracker", "ggtracker", WS_OVERLAPPEDWINDOW, wa.left + tmax(0L, ((wa.right - wa.left) - ww) / 2), wa.top + tmax(0L, ((wa.bottom - wa.top) - wh) / 2), ww, wh, 0, 0, hi, 0); R.init(g_hwnd, hi);
+    R.fontPx = g.atlas.data(); R.fontW = Draw::AW; R.fontH = (u32)g.atlasH; g_hwnd = CreateWindowA("ggtracker", "ggtracker", WS_OVERLAPPEDWINDOW, wa.left + tmax(0L, ((wa.right - wa.left) - ww) / 2), wa.top + tmax(0L, ((wa.bottom - wa.top) - wh) / 2), ww, wh, 0, 0, hi, 0); R.init(g_hwnd, hi);
     if (g_test) { int bad = selftest(); R.shutdown(); return bad; }
     A.start(P); if (!A.ok) say("No sound device found. You can edit, but not hear it."); ShowWindow(g_hwnd, SW_SHOW); LARGE_INTEGER fq, t0, t1; QueryPerformanceFrequency(&fq); QueryPerformanceCounter(&t0); double saved = 0; bool since = false;
     while (!g_quit) {

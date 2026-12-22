@@ -29,7 +29,7 @@ static void demoProject(Project& P) {
     kal.p[0].div = 12; kal.p[0].turn = 11; kal.unlocked = 1; static const int AR[12] = { 69, 76, 81, 72, 76, 84, 69, 79, 81, 74, 76, 88 }; for (int i = 0; i < 12; i++) if (i != 4 && i != 9) put(kal, 0, i, i % 3 ? 55 : 78, AR[i], 1).chance = i % 3 ? 75 : 100;
     setFx(kal.fx[0], FX_DELAY, 115, 130, 90); setFx(kal.fx[1], FX_REVERB, 200, 80, 90);
 
-    P.seq.clear(); static const struct { const char* n; int p[7]; } Q[4] = { { "INTRO", { -1, -1, 1, -1, 1, 0, 0 } }, { "GROOVE", { 0, 0, 0, -1, 0, 0, -1 } }, { "LIFT", { 1, 1, 0, 0, 0, 1, 0 } }, { "BREAK", { -1, -1, -1, 0, 1, 0, 0 } } };
+    P.seq.clear(); static const struct { const char* n; int p[7]; } Q[4] = { { "Intro", { -1, -1, 1, -1, 1, 0, 0 } }, { "Groove", { 0, 0, 0, -1, 0, 0, -1 } }, { "Lift", { 1, 1, 0, 0, 0, 1, 0 } }, { "Break", { -1, -1, -1, 0, 1, 0, 0 } } };
     for (auto& q : Q) { Seq s = newSeq(q.n, 4); for (int i = 0; i < 7; i++) s.pat[i] = (i8)q.p[i]; P.seq.push_back(s); }
     static const int T[6][2] = { { 0, 1 }, { 1, 2 }, { 2, 2 }, { 3, 1 }, { 2, 2 }, { 0, 1 } }; for (auto& t : T) { Block b = { (u8)t[0], (u8)t[1] }; P.track.push_back(b); }
 }

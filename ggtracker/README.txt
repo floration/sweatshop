@@ -117,5 +117,5 @@ BUILD
   copies it to ggtracker_prebuilt.exe. If the Vulkan SDK's glslc is installed the shaders in shaders\ are recompiled into
   src\spv\. Otherwise the committed SPIR-V is used. Needs a GPU and driver with Vulkan 1.3.
   Plain C++17 with Win32, Vulkan (vulkan-1.dll loaded at runtime) and WASAPI. No libraries, no samples: every sound is
-  synthesized in src\voice.h and src\analog.h. The font is Determination. If obj\autotest exists, build.bat also runs
+  synthesized in src\voice.h and src\analog.h. The font is Chopin Light. If obj\autotest exists, build.bat also runs
   ggtracker.exe --selftest, which drives the interface offscreen and writes screenshots and a log to test_results\.
