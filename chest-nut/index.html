@@ -1212,7 +1212,8 @@ function drawBody(g, gear) {
 function drawHero(g, gear) { drawBody(g, gear); dressUp(g, gear); }
 function dressUp(g, gear) {
   const at = (s, x, y) => { if (gear[s]) { const p = artOf(gear[s]).img; g.drawImage(p, Math.round(x - p.width / 2), Math.round(y - p.height / 2)); } };
-  at('head', 68, 64); at('weapon', 24, 110); at('off', 106, 122);
+  const held = s => gear[s] && 168 - artOf(gear[s]).img.height * 0.25;      // the hands are below the picture, so the lowest quarter is too
+  at('head', 68, 64); at('weapon', 24, held('weapon')); at('off', 108, held('off'));
 }
 function wearOn(g, gear) { g.clearRect(0, 0, 136, 168); dressUp(g, gear); }     // just the gear, on its own canvas over the portrait
 
