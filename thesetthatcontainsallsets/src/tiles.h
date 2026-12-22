@@ -9,13 +9,14 @@ enum Ramp { R_NONE, R_LINE, R_GROUND, R_CAP, R_WALL, R_ACCENT, R_LIQUID, R_SKY, 
 struct Theme {
     string name, matA, matB, cap; vector<string> decor; C3 col[6]; int con, idx, seed; bool night;
 };
-static Theme getTheme(int c, int i) {
-    Theme t; auto f = split(THEMES[c][i], '|');
+static Theme parseTheme(const string& rec, int c, int i) {
+    Theme t; auto f = split(rec, '|');
     t.name = f[0]; t.matA = f[1]; t.matB = f[2]; t.cap = f[3]; t.decor = split(f[4], ',');
     auto h = words(f[5]); for (int k = 0; k < 6; k++) t.col[k] = hexc((u32)strtoul(h[k].c_str(), 0, 16));
     t.con = c; t.idx = i; t.seed = c * 100 + i * 7 + 1; t.night = luma(t.col[5]) < .3f;
     return t;
 }
+static Theme getTheme(int c, int i) { return parseTheme(THEMES[c][i], c, i); }
 static C3 rampBase(const Theme& t, int r) {
     switch (r) {
     case R_GROUND: return t.col[0]; case R_CAP: return t.col[1]; case R_WALL: return t.col[2];
@@ -490,7 +491,7 @@ static u32 color2D(const Theme& th, int r, float t, int x, int y) {
 }
 // Hold every 16x16 tile to the console's colours-per-tile limit (counting transparency on NES/GB as a fourth colour)
 static void limitTile(Img& im, int x0, int y0, int maxc) {
-    for (;;) {
+    for (;;) {                                                            // merge the rarest colour into its nearest neighbour until it fits
         std::map<u32, int> n; for (int y = 0; y < 16; y++) for (int x = 0; x < 16; x++) { u32 c = im.get(x0 + x, y0 + y); if (c >> 24) n[c]++; }
         if ((int)n.size() <= maxc) return;
         u32 a = 0; int least = 1 << 30; for (auto& k : n) if (k.second < least && k.first != 0xFF000000) { least = k.second; a = k.first; }
@@ -535,15 +536,17 @@ static const char* LEVEL[18] = {
 "AAAAA^^AAAA~~~~AAAAA",
 "AAAAAAAAAAA====AAAAA",
 "AAAAAAAAAAAAAAAAAAAA" };
-static Img scene2D(const Theme& th, const Img& sheet) {
-    int W, H, y0; switch (th.con) { case ARCADE: W = 14; H = 18; y0 = 0; break; case GB: W = 10; H = 9; y0 = 9; break; case NES: W = 16; H = 15; y0 = 3; break; case SNES: W = 16; H = 14; y0 = 4; break; default: W = 16; H = 12; y0 = 6; }
+static string defaultLevel() { string s; for (auto r : LEVEL) s += r; return s; }
+// lv: 20 x 18 letters. full: the whole level instead of one screen of the console
+static Img scene2D(const Theme& th, const Img& sheet, const string& lv = defaultLevel(), bool full = false) {
+    int W, H, y0; if (full) { W = 20; H = 18; y0 = 0; } else switch (th.con) { case ARCADE: W = 14; H = 18; y0 = 0; break; case GB: W = 10; H = 9; y0 = 9; break; case NES: W = 16; H = 15; y0 = 3; break; case SNES: W = 16; H = 14; y0 = 4; break; default: W = 16; H = 12; y0 = 6; }
     Img im(W * 16, H * 16);
     for (int y = 0; y < im.h; y++) for (int x = 0; x < im.w; x++) {
         float t = .5f; if (th.con == SNES) t = .3f + .45f * y / im.h; if (th.con == DS || th.con == ARCADE) t = .42f + .35f * floorf(y / 24.f) * 24 / im.h;
         if (th.con == GB) im.at(x, y) = 0xFF000000 | GBPAL[th.night ? 0 : 3]; else if (th.con == NES) im.at(x, y) = 0xFF000000 | NESPAL[nesNearest(th.col[5])]; else im.at(x, y) = color2D(th, R_SKY, t, x, y);
         if (th.night && rnd(x, y, 77) > .9965f) im.at(x, y) = th.con == GB ? 0xFF000000 | GBPAL[2] : pack(hexc(0xd8d8f8));
     }
-    auto cell = [&](int x, int y) { if (x < 0) x = 0; if (x > 19) x = 19; if (y > 17) return 'A'; if (y < 0) return '.'; return LEVEL[y][x]; };
+    auto cell = [&](int x, int y) { if (x < 0) x = 0; if (x > 19) x = 19; if (y > 17) return 'A'; if (y < 0) return '.'; return lv[y * 20 + x]; };
     auto put = [&](int col, int row, int x, int y, int w = 1, int h = 1) { Img t(w * 16, h * 16); for (int j = 0; j < t.h; j++) for (int i = 0; i < t.w; i++) t.at(i, j) = sheet.get(col * 16 + i, row * 16 + j); blit(im, t, x * 16, (y - y0) * 16); };
     for (int y = 0; y < 18; y++) for (int x = 0; x < W + 1; x++) {
         char c = cell(x, y); if (strchr("wWtc", c) && c != '.') { put(c == 'W' ? 4 : (x * 7 + y * 3) % 5 == 0 ? 1 + (x & 1) : 0, 7, x, y); }
@@ -551,6 +554,7 @@ static Img scene2D(const Theme& th, const Img& sheet) {
             int m = s(0, -1) | s(1, -1) * 2 | s(1, 0) * 4 | s(1, 1) * 8 | s(0, 1) * 16 | s(-1, 1) * 32 | s(-1, 0) * 64 | s(-1, -1) * 128; int i = blobIndex(m); if (m == 255 && rnd(x, y, 5) > .8f) i = 47; put(i % 16, (c == 'B' ? 3 : 0) + i / 16, x, y); }
         switch (c) {
         case '~': put(x & 3, 8, x, y); break; case '=': put(4 + (x & 3), 8, x, y); break; case '^': put(12, 8, x, y); break;
+        case 'P': put(3, 6, x, y); break; case 'G': put(11, 9, x, y); break; case 'X': put(12, 6, x, y); break; case 'L': put(9, 11, x, y); break; case 'E': put(8, 11, x, y); break; case 'R': put(11, 10, x, y); break; case 'N': put(12, 10, x, y); break;
         case '[': put(0, 6, x, y); break; case '-': put(1, 6, x, y); break; case ']': put(2, 6, x, y); break; case '/': put(4, 6, x, y); break;
         case 'H': put(7, 9, x, y); break; case 'o': put(8, 9, x, y); break; case '?': put(13, 6, x, y); break; case 'g': put(10, 9, x, y); break;
         case 't': put(5, 9, x, y); break; case 'c': put(0, 9, x, y); break; case 'b': put(1, 9, x, y); break; case 's': put(15, 9, x, y); break; case 'k': put(2, 9, x, y); break;
@@ -652,7 +656,7 @@ static TexSet tileset3D(const Theme& th) {
     TexStyle st = texStyle(th.con); int R = st.size; TexSet s; s.size = R; bool ps3 = th.con == PS3;
     s.albedo = Img(R * 8, R * 4); s.em.assign((size_t)R * 8 * R * 4, 0); if (ps3) { s.normal = Img(R * 8, R * 4); s.gloss = Img(R * 8, R * 4); }
     int ss = th.con == N64 ? 2 : 1;                          // N64 textures are drawn larger and shrunk, for soft shapes
-    for (int id = 0; id < 32; id++) {
+    pfor(32, [&](int id) {
         Tile T(R * ss); TexStyle s2 = st; s2.size = R * ss; tex3D(T, th, id, s2); int n = T.R, ox = (id % 8) * R, oy = (id / 8) * R; bool cut = id == 22 || id == 29 || id == 31;
         vector<C3> col(n * n); vector<float> nx(n * n), ny(n * n);
         float hs = n / 64.f;
@@ -685,14 +689,15 @@ static TexSet tileset3D(const Theme& th) {
             }
         }
         if (st.colors == 16) reduceColors(s.albedo, ox, oy, R, 16, th.con == PSX ? .05f : .075f, 5);
-    }
+    });
     return s;
 }
 
 // ---------------------------------------------------------------- a room rendered with the set, the way the console would show it
 struct V3 { float x, y, z; };
-static Img scene3D(const Theme& th, const TexSet& s) {
-    int W = 320, H = 240; if (th.con == PS2) { W = 512; H = 448; } if (th.con == DC || th.con == WII) { W = 640; H = 480; } if (th.con == PS3) { W = 1280; H = 720; }
+struct RoomCam { float x = .35f, y = 1.65f, z = .1f, yaw = -.05f, pitch = -.07f; };
+static Img scene3D(const Theme& th, const TexSet& s, const RoomCam& cam = RoomCam(), int div = 1) {
+    int W = 320, H = 240; if (th.con == PS2) { W = 512; H = 448; } if (th.con == DC || th.con == WII) { W = 640; H = 480; } if (th.con == PS3) { W = 1280; H = 720; } W /= div; H /= div;
     Img im(W, H); vector<C3> hdr((size_t)W * H); int R = s.size, SW = R * 8; bool nearest = th.con == PS1 || th.con == PSX, lofi = nearest || th.con == N64;
     struct Box { V3 a, b; int side, top; bool cut; };
     vector<Box> bx = {
@@ -701,7 +706,7 @@ static Img scene3D(const Theme& th, const TexSet& s) {
         { { -3,0,2.7f },{ -2.5f,4,3.3f },14,14,false }, { { 2.5f,0,2.7f },{ 3,4,3.3f },14,14,false }, { { -3,0,6.7f },{ -2.5f,4,7.3f },14,14,false }, { { 2.5f,0,5.7f },{ 3,4,6.3f },14,14,false }, { { -3,0,10.7f },{ -2.5f,4,11.3f },14,14,false }, { { 2.5f,0,9.7f },{ 3,4,10.3f },14,14,false },
         { { -3,3.6f,2.7f },{ 3,4,3.3f },16,16,false }, { { -3,3.6f,8.7f },{ 3,4,9.3f },16,16,false },
         { { 2.98f,0,8 },{ 2.99f,1,9 },29,29,true }, { { -1.2f,0,8.0f },{ .8f,1,8.02f },22,22,true } };
-    V3 eye{ .35f, 1.65f, .1f }; float yaw = -.05f, pitch = -.07f, fov = .82f;
+    V3 eye{ cam.x, cam.y, cam.z }; float yaw = cam.yaw, pitch = cam.pitch, fov = .82f;
     auto texel = [&](int id, int tx, int ty) { tx = imod(tx, R); ty = imod(ty, R); return std::make_pair((id % 8) * R + tx, (id / 8) * R + ty); };
     auto sample = [&](const Img& t, int id, float u, float v, float& alpha) {
         u = fract(u) * R; v = fract(v) * R;
@@ -714,7 +719,7 @@ static Img scene3D(const Theme& th, const TexSet& s) {
     C3 acc = th.col[3], sky = th.col[5]; float dark = th.con == PSX ? .95f : th.con == PS3 ? .8f : 1.f; C3 amb = mix3(C3{ .42f,.42f,.46f }, sky, .3f) * (th.con == WII ? 1.2f : th.con == N64 || th.con == DC ? 1.25f : dark);
     vector<V3> lamps = { { .5f, 3.7f, 4.5f }, { .5f, 3.7f, 8.5f }, { .5f, 3.7f, 1.5f } }; C3 lc = mix3(C3{ 1,.95f,.85f }, acc, .28f) * (th.con == PSX ? 1.5f : th.con == WII ? .6f : 1.1f);
     float fogD = th.con == PSX ? .085f : th.con == N64 ? .045f : th.con == PS1 ? .05f : th.con == PS3 ? .045f : th.con == PS2 ? .04f : .015f; C3 fog = th.con == PSX ? mix3(sky, C3{ .1f,.1f,.09f }, .3f) : mix3(sky, amb, .3f) * .8f;
-    for (int py = 0; py < H; py++) for (int px = 0; px < W; px++) {
+    pfor(H, [&](int py) { for (int px = 0; px < W; px++) {
         float sx = ((px + .5f) / W * 2 - 1) * fov * (th.con == PS3 ? 1.3333f : 1.f) * 1.0f, sy = (1 - (py + .5f) / H * 2) * fov * .75f;
         V3 d{ sx, sy + pitch, 1 }; d = { d.x * cosf(yaw) + d.z * sinf(yaw), d.y, -d.x * sinf(yaw) + d.z * cosf(yaw) }; float dl = sqrtf(d.x * d.x + d.y * d.y + d.z * d.z); d = { d.x / dl, d.y / dl, d.z / dl };
         float best = 1e9f, u = 0, v = 0; int id = 0; V3 n{ 0,1,0 }, tu{ 1,0,0 }, tv{ 0,0,1 };
@@ -723,11 +728,12 @@ static Img scene3D(const Theme& th, const TexSet& s) {
         { float t = (4 - eye.y) / d.y; if (t > 0) { float X = eye.x + d.x * t, Z = eye.z + d.z * t; int cx = (int)floorf(X), cz = (int)floorf(Z); hit(t, cx == 0 && (cz % 4 == 0) ? 7 : 6, X, Z, { 0,-1,0 }, { 1,0,0 }, { 0,0,1 }); } }
         for (int sd = -1; sd <= 1; sd += 2) { float t = (sd * 3 - eye.x) / d.x; if (t > 0) { float Y = eye.y + d.y * t, Z = eye.z + d.z * t; int cy = (int)floorf(Y), cz = (int)floorf(Z); int tex = cy <= 0 ? 10 : cy >= 3 ? 11 : 8; if (cy == 2 && cz % 4 == 1) tex = 12; if (cy == 1 && cz % 4 == 1 && sd < 0) tex = 21; if (sd > 0 && cy < 3 && cy > 0 && cz % 4 == 0) tex = 13; if (cy == 2 && cz % 4 == 0 && sd < 0) tex = 15; if (cy == 1 && cz % 4 == 3) tex = 9; hit(t, tex, sd > 0 ? -Z : Z, -Y, { (float)-sd,0,0 }, { 0,0,(float)-sd }, { 0,-1,0 }); } }
         { float t = (12 - eye.z) / d.z; if (t > 0) { float X = eye.x + d.x * t, Y = eye.y + d.y * t; int cx = (int)floorf(X), cy = (int)floorf(Y); int tex = cy <= 0 ? 10 : cy >= 3 ? 11 : 8; float a = X, b = -Y; if (X > -1 && X < 1 && Y < 2.5f) { tex = 17; a = (X + 1) / 2; b = 1 - Y / 2.5f; b = clampf(b, 0, .999f); } else if (cy == 1 && (cx == -2 || cx == 1)) tex = 30; else if (cy == 2 && (cx == -3 || cx == 2)) tex = 15; hit(t, tex, a, b, { 0,0,-1 }, { 1,0,0 }, { 0,-1,0 }); } }
+        if (d.z < 0) { float t = (-.6f - eye.z) / d.z, X = eye.x + d.x * t, Y = eye.y + d.y * t; int cy = (int)floorf(Y); hit(t, cy <= 0 ? 10 : cy >= 3 ? 11 : 8, -X, -Y, { 0,0,1 }, { -1,0,0 }, { 0,-1,0 }); }      // the wall behind the start
         for (auto& b : bx) {
             float t0 = -1e9f, t1 = 1e9f; int ax = 0; float o[3] = { eye.x,eye.y,eye.z }, dd[3] = { d.x,d.y,d.z }, lo[3] = { b.a.x,b.a.y,b.a.z }, hi[3] = { b.b.x,b.b.y,b.b.z };
             for (int k = 0; k < 3; k++) { float i = 1 / (dd[k] == 0 ? 1e-6f : dd[k]), a = (lo[k] - o[k]) * i, c = (hi[k] - o[k]) * i; if (a > c) std::swap(a, c); if (a > t0) { t0 = a; ax = k; } t1 = std::min(t1, c); }
             if (t0 > t1 || t0 <= 0 || t0 >= best) continue; V3 p{ eye.x + d.x * t0, eye.y + d.y * t0, eye.z + d.z * t0 }; float a, c; V3 nn, uu, vv; float sz = b.side == 18 || b.side == 19 ? 1 / (b.b.x - b.a.x) : 1;
-            if (ax == 0) { a = p.z - b.a.z; c = b.b.y - p.y; nn = { d.x > 0 ? -1.f : 1.f,0,0 }; uu = { 0,0,1 }; vv = { 0,-1,0 }; } else if (ax == 1) { a = p.x - b.a.x; c = p.z - b.a.z; nn = { 0,d.y > 0 ? -1.f : 1.f,0 }; uu = { 1,0,0 }; vv = { 0,0,1 }; } else { a = p.x - b.a.x; c = b.b.y - p.y; nn = { 0,0,-1 }; uu = { 1,0,0 }; vv = { 0,-1,0 }; }
+            if (ax == 0) { a = p.z - b.a.z; c = b.b.y - p.y; nn = { d.x > 0 ? -1.f : 1.f,0,0 }; uu = { 0,0,1 }; vv = { 0,-1,0 }; } else if (ax == 1) { a = p.x - b.a.x; c = p.z - b.a.z; nn = { 0,d.y > 0 ? -1.f : 1.f,0 }; uu = { 1,0,0 }; vv = { 0,0,1 }; } else { a = p.x - b.a.x; c = b.b.y - p.y; nn = { 0,0,d.z > 0 ? -1.f : 1.f }; uu = { 1,0,0 }; vv = { 0,-1,0 }; }
             a *= sz; c *= sz; if (b.side == 14) a *= 2; if (b.side == 16) c /= .4f; if (b.side == 19 && ax != 1) c = (b.b.y - p.y);
             if (b.cut) { float al; sample(s.albedo, b.side, a, clampf(c, .001f, .999f), al); if (al < .5f) continue; }
             hit(t0, ax == 1 ? b.top : b.side, a, b.cut ? clampf(c, .001f, .999f) : c, nn, uu, vv);
@@ -740,7 +746,7 @@ static Img scene3D(const Theme& th, const TexSet& s) {
         float ao = 1; auto occ = [&](float dist) { ao *= .62f + .38f * sat(dist / .7f); }; if (fabsf(n.x) < .5f) occ(3 - fabsf(p.x)); if (fabsf(n.y) < .5f) { occ(p.y); occ(4 - p.y); } if (fabsf(n.z) < .5f) occ(12 - p.z);
         if (fabsf(n.y) > .5f && p.y < .1f) for (auto& b : bx) if (!b.cut && b.a.y < .1f) { float dx = std::max(0.f, std::max(b.a.x - p.x, p.x - b.b.x)), dz = std::max(0.f, std::max(b.a.z - p.z, p.z - b.b.z)); ao *= .5f + .5f * sat(sqrtf(dx * dx + dz * dz) / .35f); }
         c = c * mix3(L * ao, C3{ 1.25f,1.25f,1.25f }, em) + lc * spec; float f = 1 - expf(-best * fogD); f *= 1 - em * .6f; c = mix3(c, fog, f); hdr[(size_t)py * W + px] = c;
-    }
+    } });
     if (th.con == PS3 || th.con == WII || th.con == PS2) { // bloom
         int r = W / 64; vector<C3> b(hdr.size()), t(hdr.size()); float th0 = th.con == WII ? .85f : .72f; for (size_t i = 0; i < b.size(); i++) { float l = std::max(0.f, luma(hdr[i]) - th0); b[i] = hdr[i] * (l / (luma(hdr[i]) + .001f)); }
         for (int pass = 0; pass < 2; pass++) { for (int y = 0; y < H; y++) { C3 a{ 0,0,0 }; for (int x = -r; x < W; x++) { if (x + r < W) a = a + b[y * W + x + r]; if (x - r - 1 >= 0) a = a + b[y * W + x - r - 1] * -1; if (x >= 0) t[y * W + x] = a * (1.f / (2 * r + 1)); } } for (int x = 0; x < W; x++) { C3 a{ 0,0,0 }; for (int y = -r; y < H; y++) { if (y + r < H) a = a + t[(y + r) * W + x]; if (y - r - 1 >= 0) a = a + t[(y - r - 1) * W + x] * -1; if (y >= 0) b[y * W + x] = a * (1.f / (2 * r + 1)); } } }

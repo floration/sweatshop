@@ -132,7 +132,7 @@ static void savePNG(const string& path, const Img& im) {
     static thread_local bool co = false; if (!co) { CoInitializeEx(0, COINIT_MULTITHREADED); co = true; }
     IWICImagingFactory* f = 0; IWICStream* st = 0; IWICBitmapEncoder* e = 0; IWICBitmapFrameEncode* fr = 0; IWICPalette* pal = 0;
     HRESULT h = CoCreateInstance(CLSID_WICImagingFactory, 0, CLSCTX_INPROC_SERVER, IID_IWICImagingFactory, (void**)&f);
-    std::wstring wp(path.begin(), path.end());
+    std::wstring wp(path.size() + 1, 0); wp.resize(MultiByteToWideChar(CP_ACP, 0, path.c_str(), (int)path.size(), &wp[0], (int)wp.size()));
     if (SUCCEEDED(h)) h = f->CreateStream(&st);
     if (SUCCEEDED(h)) h = st->InitializeFromFilename(wp.c_str(), GENERIC_WRITE);
     if (SUCCEEDED(h)) h = f->CreateEncoder(GUID_ContainerFormatPng, 0, &e);
@@ -171,9 +171,23 @@ static void savePNG(const string& path, const Img& im) {
     if (FAILED(h)) fail("png " + path);
 }
 
+static bool loadPNG(const string& path, Img& im) {
+    HRESULT ci = CoInitializeEx(0, COINIT_MULTITHREADED); (void)ci; IWICImagingFactory* f = 0; IWICBitmapDecoder* d = 0; IWICBitmapFrameDecode* fr = 0; IWICFormatConverter* c = 0;
+    HRESULT h = CoCreateInstance(CLSID_WICImagingFactory, 0, CLSCTX_INPROC_SERVER, IID_IWICImagingFactory, (void**)&f); std::wstring wp(path.size() + 1, 0); wp.resize(MultiByteToWideChar(CP_ACP, 0, path.c_str(), (int)path.size(), &wp[0], (int)wp.size()));
+    if (SUCCEEDED(h)) h = f->CreateDecoderFromFilename(wp.c_str(), 0, GENERIC_READ, WICDecodeMetadataCacheOnDemand, &d);
+    if (SUCCEEDED(h)) h = d->GetFrame(0, &fr);
+    if (SUCCEEDED(h)) h = f->CreateFormatConverter(&c);
+    if (SUCCEEDED(h)) h = c->Initialize(fr, GUID_WICPixelFormat32bppBGRA, WICBitmapDitherTypeNone, 0, 0, WICBitmapPaletteTypeCustom);
+    UINT w = 0, q = 0; if (SUCCEEDED(h)) h = c->GetSize(&w, &q); if (SUCCEEDED(h) && (!w || !q || w > 8192 || q > 8192)) h = E_FAIL;
+    if (SUCCEEDED(h)) { im = Img((int)w, (int)q); h = c->CopyPixels(0, w * 4, w * q * 4, (BYTE*)im.p.data()); }
+    if (c) c->Release(); if (fr) fr->Release(); if (d) d->Release(); if (f) f->Release(); return SUCCEEDED(h);
+}
+
+// Runs fn(0..n-1) on every core. Called from inside another pfor it just loops, so the machine is never flooded with threads.
 static void pfor(int n, const std::function<void(int)>& fn) {
+    static thread_local bool inside = false; if (inside || n < 2) { for (int j = 0; j < n; j++) fn(j); return; }
     std::atomic<int> next{ 0 }; vector<std::thread> t; int k = std::max(1u, std::thread::hardware_concurrency());
-    for (int i = 0; i < std::min(k, n); i++) t.emplace_back([&] { for (int j; (j = next++) < n;) fn(j); });
+    for (int i = 0; i < std::min(k, n); i++) t.emplace_back([&] { inside = true; for (int j; (j = next++) < n;) fn(j); });
     for (auto& x : t) x.join();
 }
 

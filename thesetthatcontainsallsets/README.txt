@@ -3,11 +3,40 @@ THE SET THAT CONTAINS ALL SETS
 16 tilesets, 16 fonts, 16 sound effects and 16 instruments for each of 12 console styles:
 arcade, nes, snes, n64, wii, ps1, ps2, ps3, psx, gameboy, ds, dreamcast. 768 pieces in all.
 
-Open index.html in a browser to look at everything, try the fonts, click the sounds and play the instruments.
+Run thesetthatcontainsallsets_prebuilt.exe to view and edit everything (Windows, nothing to install).
+Or open index.html in a browser to look at everything, try the fonts, click the sounds and play the instruments.
 
 PS1 and PSX are the same machine, so they are two different looks here:
   ps1  the clean, bright look of late 90s commercial games
   psx  the grimy lo-fi horror look people make today
+
+
+THE EDITOR
+
+Pick a console on the top row and a kind on the second row. "All 16" shows the whole set; click one to open it.
+An orange dot marks anything you have changed. Every change is redrawn or played right away, within that console's limits.
+
+  Tilesets, Level     2D consoles: pick a piece at the bottom, click to place it, right-click to erase it. The level is
+                      shared by all 16 sets of that console.
+  Tilesets, Room      3D consoles: drag to look, W A S D or the arrows to walk.
+  Tilesets, Paint     draw on the sheet itself. Wheel zooms, middle-drag or Space-drag moves, right-click picks a color.
+                      B pencil, F fill, I pick, E erase, R restore the original pixels. Drop a PNG on the window to
+                      import a sheet you edited somewhere else. PS3 normal and gloss maps can be viewed, not painted.
+  Fonts, Text         type anything to see it. The sliders on the right reshape the whole alphabet.
+  Fonts, Letters      redraw one letter: click pixels in pixel fonts, drag points in the others.
+  Sounds, Edit        stacked layers. Drag the colored bars to move or stretch them, the sliders change the selected one.
+  Instruments, Edit   the same, plus a piano: use the mouse or the keys A W S E D F T G Y H U J K O L P.
+  Song                click to place notes, drag right to hold them, right-click to remove them.
+
+  Vary makes a small change to everything, Random makes something new, Reset brings back the original.
+  Copy and Paste also work between consoles. Export saves one item as PNG, TTF or WAV.
+
+  Ctrl+S save     Ctrl+Z undo     Ctrl+Y redo     Ctrl+C, Ctrl+V copy and paste an item
+  Space play      Page Up, Page Down previous and next item     Esc back to all 16
+
+Saving rewrites the files of the items you changed in the folder the program is in, and lists your changes in edits.txt.
+build.bat reads that file too, so a rebuild keeps them. Delete edits.txt and rebuild to go back to the originals.
+The pictures in previews/ only change when you rebuild.
 
 
 FOLDERS
@@ -70,12 +99,16 @@ Many of the psx instruments are out of tune on purpose.
 BUILDING
 
 Run build.bat on Windows. It needs Visual Studio Build Tools or MinGW g++, nothing else.
-It compiles one C++17 program (src/) that draws and synthesizes everything from scratch, checks the result, and
-prints BUILD OK. It DELETES and rewrites the 12 console folders, so keep your own edits somewhere else.
+It compiles two C++17 programs from src/: the generator, which draws and synthesizes everything from scratch and checks
+the result, and the editor (Win32 and GDI, no libraries), which it tests off screen. Then it prints BUILD OK.
+It DELETES and rewrites the 12 console folders. Changes saved in the editor survive that, because they are in
+edits.txt. Files you put in those folders yourself do not.
 
   src/themes.h      the 192 tileset recipes
   src/fonts_data.h  the 192 font recipes
   src/audio_data.h  the sound, instrument and song recipes
   src/tiles.h, font.h, audio.h, main.cpp   the code that uses them
+  src/edits.h       reads, checks and writes edits.txt
+  src/editor.cpp, ui.h, editor_test.h      the editor, its widgets and its tests
 
 All art, fonts and sounds are original. The console names only describe the style. Not affiliated with any console maker.

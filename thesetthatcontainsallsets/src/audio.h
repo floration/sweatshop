@@ -106,8 +106,8 @@ static Snd renderShot(int con, const string& recipe, int seed, Snd* right) {
 // ---------------------------------------------------------------- instruments
 struct Sample { string name; Snd x; int root = 60, loopA = 0, loopB = 0; bool loop = false; };
 static bool isDrum(int slot) { return slot >= 10; }
-static Sample renderNote(int con, int slot, int midi, bool codecOn) {
-    auto p = split(INSTR[con][slot], '|'); Sample s; s.name = p[0]; float sr = (float)conRate(con); s.root = isDrum(slot) ? 60 : midi;
+static Sample renderNoteR(int con, int slot, const string& rec, int midi, bool codecOn) {
+    auto p = split(rec, '|'); Sample s; s.name = p[0]; float sr = (float)conRate(con); s.root = isDrum(slot) ? 60 : midi;
     if (isDrum(slot)) { s.x = renderShot(con, p[1], slot + 40, 0); return s; }
     auto ls = parseLayers(p[1], true); float f = 440 * powf(2, (midi - 69) / 12.f); bool hold = false; for (auto& l : ls) { bool dec = l.type == "pk" || l.type == "pn" || (l.k.f("d", 0) > 0 && l.k.f("s", 0) == 0); hold |= !dec; }
     float len = hold ? 1.35f : 1.7f; for (size_t i = 0; i < ls.size(); i++) addLayer(s.x, ls[i], con, sr, true, f, len, .01f, slot * 100 + midi + (u32)i); s.x.resize((size_t)(len * sr)); normalize(s.x, .8f);
@@ -116,6 +116,7 @@ static Sample renderNote(int con, int slot, int midi, bool codecOn) {
     else trimEnd(s.x, 0);
     return s;
 }
+static Sample renderNote(int con, int slot, int midi, bool codecOn) { return renderNoteR(con, slot, INSTR[con][slot], midi, codecOn); }
 // How far a sample is from its note, in cents, by autocorrelation around the expected period (or 999 if it has no clear pitch)
 static float tuning(const Snd& x, int midi, float sr) {
     float per = sr / (440 * powf(2, (midi - 69) / 12.f)); int st = (int)(.12f * sr), n = (int)(.3f * sr); int m = std::max(1, (int)(sr * .02f / per)); float bl = 0, best = -9;
@@ -146,9 +147,10 @@ static void saveSF2(const string& path, int con, const vector<vector<Sample>>& i
 
 // ---------------------------------------------------------------- the demo loop
 static int noteNum(const string& s) { static const int b[7] = { 9,11,0,2,4,5,7 }; int n = b[s[0] - 'a'], i = 1; if (s[i] == '#') { n++; i++; } else if (s[i] == 'b' && s.size() > 2) { n--; i++; } return n + 12 * (s[i] - '0' + 1); }
-static void renderSong(int con, const string& path, SndStat& st) {
-    auto p = split(SONGS[con], '|'); float bpm = (float)atof(p[0].c_str()), sr = (float)conRate(con), s16th = 60 / bpm / 4; auto ch = words(p[1]); auto mel = words(p[2]); if (mel.size() != 32) fail(string("melody length ") + CON_DIR[con] + " " + std::to_string(mel.size())); int bars = 8; size_t N = (size_t)((bars * 16 * s16th + 1.6f) * sr); Snd L(N, 0.f), R(N, 0.f), W(N, 0.f);
-    std::map<std::pair<int, int>, vector<Layer>> cache; vector<vector<Layer>> lay(16); vector<Snd> drums(16); for (int i = 0; i < 16; i++) { auto q = split(INSTR[con][i], '|'); if (i < 10) lay[i] = parseLayers(q[1], true); else drums[i] = renderShot(con, q[1], i + 40, 0); }
+static bool songStereo(int con) { return conStereo(con) || con == PS1 || con == SNES || con == DS; }
+static void songPCM(int con, const string& song, const vector<string>& insts, Snd& L, Snd& R) {
+    auto p = split(song, '|'); float bpm = (float)atof(p[0].c_str()), sr = (float)conRate(con), s16th = 60 / bpm / 4; auto ch = words(p[1]); auto mel = words(p[2]); if (mel.size() != 32) fail(string("melody length ") + CON_DIR[con] + " " + std::to_string(mel.size())); int bars = 8; size_t N = (size_t)((bars * 16 * s16th + 1.6f) * sr); L.assign(N, 0.f); R.assign(N, 0.f); Snd W(N, 0.f);
+    std::map<std::pair<int, int>, vector<Layer>> cache; vector<vector<Layer>> lay(16); vector<Snd> drums(16); for (int i = 0; i < 16; i++) { auto q = split(insts[i], '|'); if (i < 10) lay[i] = parseLayers(q[1], true); else drums[i] = renderShot(con, q[1], i + 40, 0); }
     static const float vol[16] = { .34f,.20f,.38f,.13f,.17f,.13f,.15f,.13f,.14f,.15f,.62f,.42f,.17f,.22f,.4f,.2f }, pan[16] = { 0,.25f,0,-.2f,-.35f,.4f,.1f,.3f,-.1f,.2f,0,0,.25f,-.3f,.15f,-.25f }, send[16] = { .25f,.3f,0,.35f,.2f,.4f,.2f,.35f,.45f,.3f,0,.12f,.03f,.12f,.1f,.15f };
     auto mix = [&](const Snd& x, float t, int slot, float g) { size_t o = (size_t)(t * sr); float pn = conStereo(con) || con == PS1 || con == SNES || con == DS ? pan[slot] : 0; g *= vol[slot]; for (size_t i = 0; i < x.size() && o + i < N; i++) { L[o + i] += x[i] * g * (1 - std::max(0.f, pn)); R[o + i] += x[i] * g * (1 + std::min(0.f, pn)); W[o + i] += x[i] * g * send[slot]; } };
     auto play = [&](int slot, int midi, float t, float dur, float g = 1) { Snd x; float f = 440 * powf(2, (midi - 69) / 12.f); for (size_t i = 0; i < lay[slot].size(); i++) addLayer(x, lay[slot][i], con, sr, true, f, dur, slot == 3 || slot == 8 || slot == 7 ? .25f : .05f, slot * 77 + midi + (u32)i); if (!conChip(con)) codec(x, con == PSX ? PS1 : con); mix(x, t, slot, g); };
@@ -163,5 +165,7 @@ static void renderSong(int con, const string& path, SndStat& st) {
         for (int i = 0; i < 8; i++) { const string& m = mel[(size_t)(bar % 4) * 8 + i]; if (m == "." || m == "-") continue; int len = 1; while ((bar % 4) * 8 + i + len < 32 && mel[(size_t)(bar % 4) * 8 + i + len] == "." && len < 8) len++; int nn = noteNum(m); float t = t0 + i * 2 * s16th; int lead = second && con != NES && con != GB && bar % 2 == 1 ? 9 : con == PSX ? 5 : 0; if (con == PSX) { play(5, nn, t, len * 2 * s16th * .9f, 2.2f); if (second) play(1, nn - 12, t, len * 2 * s16th * .9f, 1.f); continue; } play(lead, nn, t, len * 2 * s16th * .9f, lead == 9 ? 1.9f : 1.f); if (second) play(1, nn - (chipc ? 12 : 0) + (chipc ? 0 : -12), t + (chipc ? .5f * s16th : 0), len * 2 * s16th * .85f); }
     }
     if (con != NES && con != GB) { Verb v = conVerb(con, sr); for (size_t i = 0; i < N; i++) { float l, r; v.run(W[i], l, r); L[i] += l; R[i] += r; } } float m = 1e-6f; for (size_t i = 0; i < N; i++) { L[i] = tanhf(L[i] * 1.1f); R[i] = tanhf(R[i] * 1.1f); m = std::max(m, std::max(fabsf(L[i]), fabsf(R[i]))); } for (size_t i = 0; i < N; i++) { float f = i > N - sr * .4f ? (N - i) / (sr * .4f) : 1; L[i] *= .9f / m * f; R[i] *= .9f / m * f; }
-    bool stereo = conStereo(con) || con == PS1 || con == SNES || con == DS; saveWav(path, L, stereo ? &R : 0, conRate(con)); st = stat("demo", L, conRate(con));
+}
+static void renderSong(int con, const string& path, SndStat& st) {
+    Snd L, R; songPCM(con, SONGS[con], vector<string>(INSTR[con], INSTR[con] + 16), L, R); saveWav(path, L, songStereo(con) ? &R : 0, conRate(con)); st = stat("demo", L, conRate(con));
 }

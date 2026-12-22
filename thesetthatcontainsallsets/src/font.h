@@ -35,17 +35,21 @@ struct Pt { float x, y; bool soft; };
 typedef vector<vector<Pt>> Strokes;
 struct FontSpec {
     string name; KV k; string alt, fx; int con, idx; bool pixel; float w, h, x, d, s, t, r, wx, wy, sl, sf, amt; C3 c1, c2, co; u32 raw1, raw2, rawo;
+    std::map<int, string> gl;                    // letters redrawn by hand: pixel fonts "w base adv left hex hex..", outline fonts "width|pen path"
     bool has(char c) const { return alt.find(c) != string::npos; }
 };
-static FontSpec getFont(int c, int i) {
-    FontSpec f; auto p = split(FONTS[c][i], '|'); f.name = p[0]; f.k = KV(p[1]); f.con = c; f.idx = i; f.pixel = is2D(c);
+static std::map<int, string> G_GLYPH[NCON][16];
+static FontSpec parseFont(const string& rec, int c, int i) {
+    FontSpec f; auto p = split(rec, '|'); f.name = p[0]; f.k = KV(p[1]); f.con = c; f.idx = i; f.pixel = is2D(c);
     f.alt = f.k.s("alt"); f.fx = f.k.s("fx"); f.w = f.k.f("w", .8f); f.h = f.k.f("h", 7); f.x = f.k.f("x", .74f); f.d = f.k.f("d", 2); f.s = f.k.f("s", 1); f.t = f.k.f("t", 1);
     f.r = f.k.f("r", 0); f.wx = f.k.f("wx", 50); f.wy = f.k.f("wy", 45); f.sl = f.k.f("sl", 0); f.sf = f.k.f("sf", 0); f.amt = f.k.f("k", 1);
     f.raw1 = f.k.hex("c1", 0xffffff); f.raw2 = f.k.hex("c2", 0xffffff); f.rawo = f.k.hex("co", 0); f.c1 = hexc(f.raw1); f.c2 = hexc(f.raw2); f.co = hexc(f.rawo);
     return f;
 }
+static FontSpec getFont(int c, int i) { FontSpec f = parseFont(FONTS[c][i], c, i); f.gl = G_GLYPH[c][i]; return f; }
 static const char* glyphPath(const FontSpec& f, char& ch, float& w) {
     if (f.has('u') && ch >= 'a' && ch <= 'z') ch -= 32;
+    if (!f.pixel) { auto o = f.gl.find(ch); if (o != f.gl.end()) { w = (float)atof(o->second.c_str()); return o->second.c_str() + o->second.find('|') + 1; } }
     const char* p = 0; for (auto& q : PATHS) if (q.ch == ch) { p = q.p; w = q.w; }
     if (!p) return 0;
     if (ch == 'A' && f.has('p')) p = "00 48 80 / 13 73";
@@ -72,7 +76,13 @@ static Strokes parsePath(const char* p, const std::function<Pt(char, char)>& map
 // ---------------------------------------------------------------- pixel glyphs
 struct Bits { int w = 0, h = 0, base = 0, adv = 0, left = 0; vector<u8> b; u8 get(int x, int y) const { return x >= 0 && y >= 0 && x < w && y < h ? b[y * w + x] : 0; } };   // y down, base = rows above the baseline
 static const int PAD = 3;
-static Bits pixelGlyph(const FontSpec& f, char ch) {
+static string bitsText(const Bits& g) { char b[64]; snprintf(b, 64, "%d %d %d %d", g.w, g.base, g.adv, g.left); string s = b; for (int y = 0; y < g.h; y++) { u32 r = 0; for (int x = 0; x < g.w; x++) if (g.get(x, y)) r |= 1u << x; snprintf(b, 64, " %x", r); s += b; } return s; }
+static bool bitsParse(const string& s, Bits& g) {
+    auto w = words(s); if (w.size() < 5 || w.size() > 68) return false; g.w = atoi(w[0].c_str()); g.base = atoi(w[1].c_str()); g.adv = atoi(w[2].c_str()); g.left = atoi(w[3].c_str()); g.h = (int)w.size() - 4;
+    if (g.w < 1 || g.w > 32 || g.base < 1 || g.base > 60 || g.adv < 1 || g.adv > 40 || abs(g.left) > 32) return false; g.b.assign(g.w * g.h, 0);
+    for (int y = 0; y < g.h; y++) { u32 r = (u32)strtoul(w[4 + y].c_str(), 0, 16); for (int x = 0; x < g.w; x++) g.b[y * g.w + x] = (r >> x) & 1; } return true;
+}
+static Bits autoGlyph(const FontSpec& f, char ch) {
     int H = (int)f.h, XH = (int)f.x, D = (int)f.d, S = (int)f.s, T = (int)f.t, R = (int)f.r, mono = f.k.i("mono", 0); Bits g; float wf = 1; char c = ch;
     const char* p = glyphPath(f, c, wf); int span = (int)f.w - S; if (p && wf != 1) { span = (int)lroundf(span * wf / 2) * 2; if (((int)f.w - S) & 1 && wf > .8f) span = (int)f.w - S; }
     if (p && wf > 0 && span < 2) span = 2;
@@ -133,6 +143,12 @@ static Bits pixelGlyph(const FontSpec& f, char ch) {
     return g;
 }
 
+static Bits pixelGlyph(const FontSpec& f, char ch) {
+    char c = ch; if (f.has('u') && c >= 'a' && c <= 'z') c -= 32; auto o = f.gl.find(c); Bits h; if (o == f.gl.end() || !bitsParse(o->second, h)) return autoGlyph(f, ch);
+    Bits g; g.w = h.w; g.h = (int)f.h + (int)f.d + PAD * 2; g.base = (int)f.h + PAD; g.adv = h.adv; g.left = h.left; g.b.assign(g.w * g.h, 0);      // keep the baseline if the font has since changed height
+    for (int y = 0; y < g.h; y++) for (int x = 0; x < g.w; x++) g.b[y * g.w + x] = h.get(x, y - g.base + h.base); return g;
+}
+
 // ---------------------------------------------------------------- outline glyphs: a distance-like field built from pen sweeps
 static const float CAPH = 700, DESC = -190;
 struct Glyph {
@@ -153,7 +169,7 @@ struct Glyph {
         if (e == "glitch") { int b = (int)floorf((y + 200) / 47); float q = rnd(b, seed, 7); float sh = q > .62f ? (rnd(b, seed, 8) - .5f) * 120 * k : 0; float v = base(x + sh, y); if (rnd(b, seed, 9) > .85f) v = std::max(v, 7 - fabsf(fract((y + 200) / 47) * 47 - 23)); return v; }
         if (e == "shift") return base(x + (floorf(y / 240) - 1) * 30, y);
         if (e == "outline") { float v = base(x, y); return std::max(v, -(v + std::min(30.f, m * .5f))); }
-        if (e == "inline") { float v = base(x, y); return std::max(v, -(v + m - 13)); }
+        if (e == "inline") { float v = base(x, y); return std::max(v, -(v + m - std::min(13.f, m * .4f))); }
         if (e == "double") { float v = base(x, y); return std::max(v, -(v + m * .55f)); }
         if (e == "split") return std::max(base(x, y), 11 * k - fabsf(y - CAPH * .34f));
         if (e == "scan") return std::max(base(x, y), 11 - fabsf(fract((y + 700) / 78) * 78 - 39));
@@ -273,9 +289,10 @@ static vector<u8> makeTTF(const string& family, const vector<vector<Loop>>& gl, 
     for (auto& t : tb) { o.d.insert(o.d.end(), t.b->d.begin(), t.b->d.end()); o.pad(); } u32 adj = 0xB1B0AFBAu - sum(o.d); for (int i = 0; i < 4; i++) o.d[hp + 8 + i] = (u8)(adj >> (24 - i * 8)); return o.d;
 }
 
-struct FontOut { string name; int nativePx; };
-static FontOut buildFont(int con, int idx, const string& base) {
-    FontSpec f = getFont(con, idx); vector<vector<Loop>> gl; vector<int> adv; FontOut out; out.name = f.name; vector<u8> ttf; Img sheet; string fnt; char line[256]; float tnsl = f.sl;
+struct FontOut { string name; int nativePx = 0; vector<u8> ttf; Img sheet; string fnt; int cw = 0, chh = 0, lineH = 0; vector<int> xoff, padv; };
+static int fontPx(const FontSpec& f) { return f.pixel ? (int)(f.h + f.d + 1) : f.con == N64 ? 24 : f.con == PS1 || f.con == PSX ? 20 : f.con == PS2 || f.con == DC ? 32 : 44; }
+static FontOut makeFont(const FontSpec& f, const string& family, bool wantSheet) {
+    const int con = f.con, idx = f.idx; vector<vector<Loop>> gl; vector<int> adv; FontOut out; out.name = f.name; vector<u8> ttf; Img sheet; string fnt; char line[256]; float tnsl = f.sl;
     auto colour = [&](float v, bool line2, int x, int y) -> u32 {                 // v 0 top .. 1 bottom
         if (con == GB) { u32 a = GBPAL[3 - 0 - (3 - (line2 ? f.rawo & 3 : v < .5f ? f.raw1 & 3 : f.raw2 & 3))]; (void)x; (void)y; return 0xFF000000 | a; }
         C3 c = line2 ? f.co : mix3(f.c1, f.c2, v); if (!line2 && (f.fx == "gloss" || con == DC || con == PS1)) { if (v > .42f && v < .5f) c = mix3(c, { 1,1,1 }, .35f); else if (v >= .5f && v < .6f) c = c * .85f; }
@@ -288,21 +305,25 @@ static FontOut buildFont(int con, int idx, const string& base) {
         for (int i = 0; i < 95; i++) {
             Bits& g = gs[i]; gl.push_back(traceBits(g, U)); adv.push_back(g.adv * U); int X = (i % 16) * cw, Y = (i / 16) * chh; bool ring = (con == SNES || con == ARCADE) && f.fx != "shadow" && f.fx != "outline";
             for (int y = 0; y < g.h; y++) for (int x = 0; x < cw; x++) { bool me = g.get(x, y) != 0, sh = false; if (shadow) { sh = g.get(x - so, y - so) != 0 || (so > 1 && g.get(x - 1, y - 1)); if (ring) for (int b = -1; b <= 1; b++) for (int a = -1; a <= 1; a++) sh |= g.get(x + a, y + b) != 0; } if (f.fx == "outline") { Bits s = g; (void)s; } if (me || sh) sheet.at(X + x, Y + y) = colour(sat((g.base - f.h < y ? (y - (g.base - f.h)) / (f.h - 1) : 0)), !me, x, y); }
-            snprintf(line, 256, "char id=%d x=%d y=%d width=%d height=%d xoffset=%d yoffset=%d xadvance=%d page=0 chnl=15\n", i + 32, X, Y, cw, chh, -g.left, 0, g.adv); fnt += line;
+            snprintf(line, 256, "char id=%d x=%d y=%d width=%d height=%d xoffset=%d yoffset=%d xadvance=%d page=0 chnl=15\n", i + 32, X, Y, cw, chh, -g.left, 0, g.adv); fnt += line; out.xoff.push_back(-g.left); out.padv.push_back(g.adv);
         }
-        ttf = makeTTF(f.name, gl, adv, px * U, ((int)f.h + 1) * U, (int)f.d * U); out.nativePx = px;
+        ttf = makeTTF(family, gl, adv, px * U, ((int)f.h + 1) * U, (int)f.d * U); out.nativePx = px; out.cw = cw; out.chh = chh; out.lineH = px + 1;
         char h[512]; snprintf(h, 512, "info face=\"%s\" size=%d bold=0 italic=0 charset=\"\" unicode=1 stretchH=100 smooth=0 aa=1 padding=0,0,0,0 spacing=0,0\ncommon lineHeight=%d base=%d scaleW=%d scaleH=%d pages=1 packed=0\npage id=0 file=\"%s_%s.png\"\nchars count=95\n", f.name.c_str(), px, px + 1, (int)f.h + PAD, sheet.w, sheet.h, num2(idx + 1).c_str(), slug(f.name).c_str()); fnt = h + fnt;
     } else {
         int size = con == N64 ? 24 : con == PS1 || con == PSX ? 20 : con == PS2 || con == DC ? 32 : 44; float sc = size / 1000.f; vector<Glyph> gs; float maxw = 0; for (int c = 32; c < 127; c++) { gs.push_back(vectorGlyph(f, (char)c)); maxw = std::max(maxw, gs.back().adv); }
         { Loop a = { {60,0},{60,700},{460,700},{460,0} }, b = { {110,50},{410,50},{410,650},{110,650} }; gl.push_back({ a,b }); adv.push_back(520); } int pad = std::max(2, size / 12); int cw = ((int)((maxw + 120 + 200 * tnsl) * sc) + pad * 2 + 3) & ~3, chh = ((int)(1080 * sc) + pad * 2 + 3) & ~3; sheet = Img(cw * 16, chh * 6);
-        for (int i = 0; i < 95; i++) {
-            const Glyph& g = gs[i]; gl.push_back(g.seg.empty() ? vector<Loop>() : traceField(g, tnsl)); for (auto& l : gl.back()) for (auto& p : l) p.first += (int)((g.adv - g.W) / 2); adv.push_back((int)g.adv);
+        gl.resize(96); adv.resize(96); vector<string> lines(95); out.xoff.assign(95, -pad); out.padv.resize(95);
+        pfor(95, [&](int i) {
+            const Glyph& g = gs[i]; if (!g.seg.empty()) gl[i + 1] = traceField(g, tnsl); for (auto& l : gl[i + 1]) for (auto& p : l) p.first += (int)((g.adv - g.W) / 2); adv[i + 1] = (int)g.adv;
             int X = (i % 16) * cw, Y = (i / 16) * chh, by = pad + (int)(790 * sc); bool aa = con != PS1 && con != PSX; float ow = (con == WII ? 0.f : 1.3f) / sc * (size > 30 ? 1.2f : 1.f);
-            if (!g.seg.empty()) for (int y = 0; y < chh; y++) for (int x = 0; x < cw; x++) { float a = 0, b = 0; int N = 3; for (int j = 0; j < N; j++) for (int k = 0; k < N; k++) { float gy = (by - y - (j + .5f) / N) / sc, gx = (x - pad - 1 + (k + .5f) / N) / sc - gy * tnsl; float v = g.eval(gx, gy); a += v < 0; if (ow > 0) b += (f.fx.empty() ? v : g.base(gx, gy)) < ow; } a /= N * N; b /= N * N; b = std::max(a, b); if (!aa) { a = a > .45f; b = b > .45f; } if (b <= 0) continue; float v = sat(1 - (by - y) / (700 * sc)); C3 c = unpack(colour(v, false, x, y)), o = unpack(colour(v, true, x, y)); C3 m = ow > 0 ? mix3(o, c, a) : c; if (con == N64) b = floorf(b * 15 + .5f) / 15; sheet.at(X + x, Y + y) = pack(m, ow > 0 ? b : a); }
-            snprintf(line, 256, "char id=%d x=%d y=%d width=%d height=%d xoffset=%d yoffset=%d xadvance=%d page=0 chnl=15\n", i + 32, X, Y, cw, chh, -pad, 0, (int)lroundf(g.adv * sc)); fnt += line;
-        }
-        ttf = makeTTF(f.name, gl, adv, 1000, 800, 220); out.nativePx = size;
+            if (wantSheet && !g.seg.empty()) for (int y = 0; y < chh; y++) for (int x = 0; x < cw; x++) { float a = 0, b = 0; int N = 3; for (int j = 0; j < N; j++) for (int k = 0; k < N; k++) { float gy = (by - y - (j + .5f) / N) / sc, gx = (x - pad - 1 + (k + .5f) / N) / sc - gy * tnsl; float v = g.eval(gx, gy); a += v < 0; if (ow > 0) b += (f.fx.empty() ? v : g.base(gx, gy)) < ow; } a /= N * N; b /= N * N; b = std::max(a, b); if (!aa) { a = a > .45f; b = b > .45f; } if (b <= 0) continue; float v = sat(1 - (by - y) / (700 * sc)); C3 c = unpack(colour(v, false, x, y)), o = unpack(colour(v, true, x, y)); C3 m = ow > 0 ? mix3(o, c, a) : c; if (con == N64) b = floorf(b * 15 + .5f) / 15; sheet.at(X + x, Y + y) = pack(m, ow > 0 ? b : a); }
+            char ln[256]; out.padv[i] = (int)lroundf(g.adv * sc); snprintf(ln, 256, "char id=%d x=%d y=%d width=%d height=%d xoffset=%d yoffset=%d xadvance=%d page=0 chnl=15\n", i + 32, X, Y, cw, chh, -pad, 0, out.padv[i]); lines[i] = ln;
+        });
+        for (auto& l : lines) fnt += l;
+        ttf = makeTTF(family, gl, adv, 1000, 800, 220); out.nativePx = size; out.cw = cw; out.chh = chh; out.lineH = (int)(1100 * sc);
         char h[512]; snprintf(h, 512, "info face=\"%s\" size=%d bold=0 italic=0 charset=\"\" unicode=1 stretchH=100 smooth=1 aa=1 padding=0,0,0,0 spacing=0,0\ncommon lineHeight=%d base=%d scaleW=%d scaleH=%d pages=1 packed=0\npage id=0 file=\"%s_%s.png\"\nchars count=95\n", f.name.c_str(), size, (int)(1100 * sc), pad + (int)(790 * sc), sheet.w, sheet.h, num2(idx + 1).c_str(), slug(f.name).c_str()); fnt = h + fnt;
     }
-    writeFile(base + ".ttf", ttf.data(), ttf.size()); writeFile(base + ".fnt", fnt.data(), fnt.size()); savePNG(base + ".png", sheet); return out;
+    out.ttf = ttf; out.fnt = fnt; out.sheet = sheet; return out;
 }
+static FontOut writeFont(const FontSpec& f, const string& base) { FontOut o = makeFont(f, f.name, true); writeFile(base + ".ttf", o.ttf.data(), o.ttf.size()); writeFile(base + ".fnt", o.fnt.data(), o.fnt.size()); savePNG(base + ".png", o.sheet); return o; }
+static FontOut buildFont(int con, int idx, const string& base) { return writeFont(getFont(con, idx), base); }
