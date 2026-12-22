@@ -1,11 +1,11 @@
-// app.h - the studio: what is on the brush, how a stroke is walked, how time passes, undo, saving.
+// app.h - the studio: what is on the brush, how a stroke is walked, how time passes, saving. There is no undo: what is on the canvas is on the canvas.
 #pragma once
 #include "hairs.h"
 #include "render.h"
 
 // opt: which kind of the tool; one: the only pigment it lays down, or -1 for the mix; R: its radius in units; full: ink left on a nib
 struct Step { float x, y, ang, P, travel, dx, dy, speed; int region, tool, seed; bool land; Pose pose; int opt, one; float R, full; };
-struct Op { enum K { WIPE, DIP, RINSE, INIT, SNAP, UNDO, REDO, STEP, TURN, CRAFT, LAY } k; Step s; float f; };
+struct Op { enum K { WIPE, DIP, RINSE, INIT, STEP, TURN, CRAFT, LAY } k; Step s; float f; };
 // Canvas and palette in units: a number of blocks, whose size depends on the grid (see base.h)
 struct Blocks { float k[3]; float units(int i, float z, int b) const { return k[i] * b / z; } int cells(int i, int b) const { return (int)(k[i] * b + .5f); } float operator[](int i) const { return units(i, g_Z, g_B); } };
 static const Blocks SHAPEW = { { 24, 18, 13.5f } }, SHAPEH = { { 18, 18, 18 } }, PALETTE_ = { { 24, 8, 10 } }; static const char* SHAPENAME[3] = { "Landscape", "Square", "Portrait" };
@@ -34,7 +34,7 @@ struct App {
     // This follows what the graphics card can do: down when frames come late, up when there is time to spare.
     double budget = 12e6; int turns = 1; int use = 0; // use: groups of 4 pigments seen so far, a bit each
     struct Slot { std::vector<int> dried; bool valid = false, weighed = false; } slot[2];
-    std::vector<Op> ops; std::vector<int> hist, snapUse, snapSup; int histPos = 0; std::vector<int> freeSnaps; bool modified = false;
+    std::vector<Op> ops; bool modified = false;
     // brush
     float brushSum[NPIG + 5] = {}; float angle = 0, contentAng = 0; int seed = 1;
     struct { bool on = false; int region = 0; v2 last, prev, mid; float dist = 0, P = 0, left = 0, hold = 0; bool moved = false, land = false; v2 dir = {}; float turn = 0, roll = 0, phase = 0, spd = 0; } st; Hairs hairs; int stamp = 0;
@@ -43,7 +43,7 @@ struct App {
     int hand = 0;
     // 0: dripping full, 1: nothing on the hairs
     float dryness() { float tot = 0; for (float q : brushSum) tot += q; const Tool& T = TOOL[tool]; float area = 3.14159f * radius() * radius() * (T.aspect < 1 ? T.aspect * 1.8f : 1.2f); return clampv(1 - tot / (area * (T.tip + T.belly) * .55f + 1), 0.0f, 1.0f); }
-    bool testing = false, noUndo = false;
+    bool testing = false;
 
     int regionAt(v2 c) { if (c.x >= 0 && c.y >= 0 && c.x < SHAPEW[shapeId] && c.y < SHAPEH[shapeId]) return 0; if (c.x >= PALX && c.y >= 0 && c.x < PALX + PALW && c.y < PALH) return 1; return -1; }
     // Finer grids can draw finer brushes, but the patch of cells that stands for the brush has its limits.
@@ -56,25 +56,19 @@ struct App {
     bool noRoom = false; // a color was refused; the interface says so
     int dipping() const { int m = 0; for (int i = 0; i < NPIG; i++) if (parts[i] > 0) m |= 1 << (i >> 2); return m; }
     static int layersFor(int m) { return m >> 8 & 3 ? NMOST : m >> 4 & 15 ? NMORE : 0; }
-    // The first time one of them is picked, the painting gets its second image. Older steps of undo stay valid, as far as they fit.
+    // The first time one of them is picked, the painting gets its second image.
     void moreColors(int layers) {
-        if (vk.addExtra(layers)) { trimSnaps(); return; } noRoom = true; const bool some = vk.extraOn; use &= (some ? 255 : 15) | USE_TECH; float left = 0; for (int i = some ? 32 : NBASE; i < NPIG; i++) parts[i] = 0; for (float p : parts) left += p; if (left <= 0) parts[10] = 1;
+        if (vk.addExtra(layers)) return; noRoom = true; const bool some = vk.extraOn; use &= (some ? 255 : 15) | USE_TECH; float left = 0; for (int i = some ? 32 : NBASE; i < NPIG; i++) parts[i] = 0; for (float p : parts) left += p; if (left <= 0) parts[10] = 1;
     }
     // The special tools, metals, glowing paint and the marbling bath need the technique image. If there is no room, they do nothing.
     void special() {
         if (vk.techOn > 1) return; bool want = support == BATH || (use | dipping()) >> 8 & 3; for (const Op& o : ops) want = want || ((o.k == Op::STEP || o.k == Op::CRAFT) && crafty(o.s.tool)); if (!want) return;
-        if (vk.addTech(2)) { trimSnaps(); all = true; return; }
+        if (vk.addTech(2)) { all = true; return; }
         noRoom = true; ops.erase(std::remove_if(ops.begin(), ops.end(), [](const Op& o) { return (o.k == Op::STEP || o.k == Op::CRAFT) && crafty(o.s.tool); }), ops.end()); for (int i = 32; i < NPIG; i++) parts[i] = 0; use &= 255 | USE_TECH; if (!dipping()) parts[10] = 1; if (support == BATH) { support = 0; Op o = {}; o.k = Op::INIT; ops.push_back(o); }
-    }
-    void trimSnaps() {
-        const int most = tmax(1, vk.maxSnaps); while ((int)hist.size() > most) { if (histPos) { hist.erase(hist.begin()); histPos--; } else hist.pop_back(); } if ((int)vk.snaps.size() <= most) return;
-        VKC(vkDeviceWaitIdle(vk.dev)); std::vector<Renderer::Img> s, x, q; std::vector<int> u, v; for (int& h : hist) { s.push_back(vk.snaps[h]); x.push_back(vk.snapsX[h]); q.push_back(vk.snapsT[h]); u.push_back(snapUse[h]); v.push_back(snapSup[h]); vk.snaps[h] = vk.snapsX[h] = vk.snapsT[h] = {}; h = (int)s.size() - 1; }
-        for (auto* l : { &vk.snaps, &vk.snapsX, &vk.snapsT }) for (auto& m : *l) vk.freeImg(m); vk.snaps = s; vk.snapsX = x; vk.snapsT = q; snapUse = u; snapSup = v; freeSnaps.clear();
     }
 
     // ---- the grid --------------------------------------------------------------------------------------------------
     void tilesReset() { wake.assign(NTILE, 0); wet.assign(NTILE, 0); water.assign(NTILE, 0); touch.assign(NTILE, 0); slot[0].valid = slot[1].valid = false; all = true; }
-    void forget() { hist.clear(); histPos = 0; freeSnaps.clear(); for (size_t i = 0; i < vk.snaps.size(); i++) freeSnaps.push_back((int)i); }
     // Would the painting on the easel still have the same size in millimeters?
     bool sameSheet(float z) { float f = vk.blockFor(z) / z, g = g_B / g_Z; return fabsf(f / g - 1) < .04f; }
     // Changes the size of the cells. keep: the painting moves over to the new grid; otherwise the easel gets a blank canvas.
@@ -98,7 +92,7 @@ struct App {
         opt[T_PENCIL] = opt[T_PASTE] = 1; if (vk.roomy()) vk.addTech(1); fillStatic(); for (int i = 0; i < 2; i++) vk.waitFrame(); newCanvas(0, 0); Op o = {}; o.k = Op::INIT; o.s.region = 1; ops.push_back(o); reload(true);
     }
     void setType(int n) { type = n; thin = TYPE[n].thin; med = 0; reload(true); }
-    void newCanvas(int s, int sh) { if (vk.techOn > 1) { vk.techOn = 1; vk.passes(); } slot[0].valid = slot[1].valid = false; support = s; shapeId = sh; tilt = 0; Op o = {}; o.k = Op::INIT; o.s.region = 0; ops.push_back(o); forget(); studio = 0; skip = 0; all = true; modified = false; wet.assign(NTILE, 0); water.assign(NTILE, 0); }
+    void newCanvas(int s, int sh) { if (vk.techOn > 1) { vk.techOn = 1; vk.passes(); } slot[0].valid = slot[1].valid = false; support = s; shapeId = sh; tilt = 0; Op o = {}; o.k = Op::INIT; o.s.region = 0; ops.push_back(o); studio = 0; skip = 0; all = true; modified = false; wet.assign(NTILE, 0); water.assign(NTILE, 0); }
 
     // One micrometre of the paint being dipped into: tube, then medium, then thinner
     void recipe(float P[NPIG], float F0[4], float F1[4]) {
@@ -152,13 +146,13 @@ struct App {
         if (s.one >= 0) use |= 1 << (s.one >> 2);
     }
     void craftOp(v2 at, v2 to, float ang, int region, bool whole = false) { Op o = {}; o.k = Op::CRAFT; o.s.x = at.x; o.s.y = at.y; o.s.dx = to.x; o.s.dy = to.y; o.s.ang = ang; o.s.P = press; o.s.travel = whole ? 1.0f : 0.0f; o.s.region = region; o.s.tool = tool; o.s.seed = seed++; outfit(o.s); ops.push_back(o); modified = true; }
-    void peelAll() { int t = tool; if (!noUndo) queue(Op::SNAP); tool = T_PEEL; craftOp({}, {}, 0, 0, true); tool = t; }
+    void peelAll() { int t = tool; tool = T_PEEL; craftOp({}, {}, 0, 0, true); tool = t; }
     // Takes the marbled paint off the bath with a sheet of paper, which becomes the canvas
-    void layPaper(int s) { if (support != BATH) return; if (!noUndo) queue(Op::SNAP); Op o = {}; o.k = Op::LAY; o.s.opt = s; ops.push_back(o); modified = true; }
+    void layPaper(int s) { if (support != BATH) return; Op o = {}; o.k = Op::LAY; o.s.opt = s; ops.push_back(o); modified = true; }
     // A stroke may start a little off the edge of the canvas, as real ones do
     void strokeBegin(v2 c, float P, int r) {
         ruled = false; if (ruler && r == 0 && !oneShot(tool)) { v2 d = rulB - rulA; float l = len(d); if (l > 5) { d = d * (1 / l); v2 e = c - rulA; float along = e.x * d.x + e.y * d.y, off = fabsf(e.x * d.y - e.y * d.x); if (off < 100 && along > -60 && along < l + 60) { ruled = true; rulD = d; rulO = c; } } }
-        st.on = st.land = true; st.region = r; st.last = st.prev = st.mid = c; st.dist = st.left = st.hold = 0; st.P = P * (crafty(tool) ? 1.0f : hand == 1 ? .06f : .5f); st.moved = false; st.dir = {}; st.turn = st.spd = 0; u32 k = (u32)seed * 2654435761u; st.roll = ((k >> 8 & 0xff) / 255.0f - .5f) * 1.1f; st.phase = (k >> 16 & 0xff) / 40.0f; Op o = {}; if (r == 0 && !noUndo) { o.k = Op::SNAP; ops.push_back(o); }
+        st.on = st.land = true; st.region = r; st.last = st.prev = st.mid = c; st.dist = st.left = st.hold = 0; st.P = P * (crafty(tool) ? 1.0f : hand == 1 ? .06f : .5f); st.moved = false; st.dir = {}; st.turn = st.spd = 0; u32 k = (u32)seed * 2654435761u; st.roll = ((k >> 8 & 0xff) / 255.0f - .5f) * 1.1f; st.phase = (k >> 16 & 0xff) / 40.0f;
         if (oneShot(tool)) return; if (tool == T_NIB && redip) ink = 1; if (tool == T_COMB) reload(true); if (redip && r == 0 && dips(tool)) reload(false); if (TOOL[tool].aspect >= 1) addStep(c, st.P, 1, { 0, 1 }, 0);
     }
     float spacing() { float R = radius(); return clampv(R * TOOL[tool].aspect * .22f, tmin(1.0f, R * .5f), 3.5f); }
@@ -192,26 +186,6 @@ struct App {
             }
             st.on = false; return;
         } if (!st.moved) { for (int i = 0; i < 4; i++) addStep(st.last, P, 2, { 0, 1 }, 0); } else walk(st.last, st.prev, st.P, .05f); st.on = false; }
-
-    // ---- undo ------------------------------------------------------------------------------------------------------
-    int snapSlot() { if (!freeSnaps.empty()) { int i = freeSnaps.back(); freeSnaps.pop_back(); return i; } if ((int)vk.snaps.size() < vk.maxSnaps) { Renderer::Img m; if (vk.tryImg(m, vk.canvas.w, vk.canvas.h, NLAYER, Renderer::HF, VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT, false)) { vk.snaps.push_back(m); vk.snapsX.push_back({}); vk.snapsT.push_back({}); fresh.push_back(m.i); return (int)vk.snaps.size() - 1; } vk.maxSnaps = (int)vk.snaps.size(); } return -1; }
-    std::vector<VkImage> fresh;
-    void ready(VkCommandBuffer c) { for (VkImage i : fresh) Renderer::layout(c, i, VK_IMAGE_LAYOUT_UNDEFINED, Renderer::GEN); fresh.clear(); }
-    // False if there was no room for it. Rather than leave a hole in the history, all of it is dropped then.
-    bool keepIn(VkCommandBuffer c, int s) {
-        const bool more = (use >> 4 & 63) != 0;
-        auto also = [&](Renderer::Img& m, const Renderer::Img& of) { if (m.i && m.layers != of.layers) { vkDeviceWaitIdle(vk.dev); vk.freeImg(m); } if (m.i) return true; if (!vk.tryImg(m, vk.canvas.w, vk.canvas.h, of.layers, Renderer::HF, VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT, false)) { ready(c); forget(); return false; } fresh.push_back(m.i); return true; };
-        if (more && !also(vk.snapsX[s], vk.extra)) return false; if (vk.techOn && !also(vk.snapsT[s], vk.tech)) return false;
-        ready(c); vk.copyAll(c, vk.canvas, vk.snaps[s], use); if (more) vk.copyAll(c, vk.extra, vk.snapsX[s], use, NLAYER); if (vk.techOn) vk.copyAll(c, vk.tech, vk.snapsT[s], use, FTECH); if ((int)snapUse.size() <= s) { snapUse.resize(s + 1); snapSup.resize(s + 1); } snapUse[s] = use; snapSup[s] = support; hist.push_back(s); return true;
-    }
-    void snapshot(VkCommandBuffer c) {
-        while ((int)hist.size() > histPos) { freeSnaps.push_back(hist.back()); hist.pop_back(); } int s = (int)hist.size() < tmax(1, vk.maxSnaps - 1) ? snapSlot() : -1; if (s < 0) { if (hist.empty()) return; s = hist[0]; hist.erase(hist.begin()); } keepIn(c, s); histPos = (int)hist.size();
-    }
-    void restore(VkCommandBuffer c, int s) { vk.copyAll(c, vk.snaps[s], vk.canvas, snapUse[s]); vk.clearIdle(c, vk.canvas, snapUse[s], use); if (vk.extraOn) { if (snapUse[s] >> 4 & 63) vk.copyAll(c, vk.snapsX[s], vk.extra, snapUse[s], NLAYER); vk.clearIdle(c, vk.extra, snapUse[s], use, NLAYER); }
-        if (vk.techOn) { if (snapUse[s] & USE_TECH) vk.copyAll(c, vk.snapsT[s], vk.tech, snapUse[s], FTECH); vk.clearIdle(c, vk.tech, snapUse[s], use, FTECH); } support = snapSup[s]; all = true; for (int i = 0; i < NTILE; i++) wake[i] = t + 1; }
-    void undo(VkCommandBuffer c) { if (!histPos) return; if (histPos == (int)hist.size()) { int s = snapSlot(); if (s >= 0) { if (!keepIn(c, s)) return; Renderer::sync(c); } } restore(c, hist[--histPos]); }
-    void redo(VkCommandBuffer c) { if (histPos + 1 >= (int)hist.size()) return; restore(c, hist[++histPos]); }
-    void queue(Op::K k) { Op o = {}; o.k = k; ops.push_back(o); }
 
     // ---- one frame -------------------------------------------------------------------------------------------------
     void touchRect(float x0, float y0, float x1, float y1) { auto T = [](float q) { return (int)floorf(q * g_Z / TC); }; for (int j = tmax(0, T(y0)); j <= tmin(TY - 1, T(y1)); j++) for (int i = tmax(0, T(x0)); i <= tmin(TX - 1, T(x1)); i++) { int k = j * TX + i; touch[k] = true; wet[k] = true; wake[k] = t + 1.5; } }
@@ -279,7 +253,7 @@ struct App {
                 u.i[0] = o.k == Op::WIPE ? 0 : o.k == Op::DIP ? 1 : o.k == Op::RINSE ? 2 : 3; u.i[3] = tmin(tool, (int)T_FINGER); u.a[0] = o.k == Op::DIP ? contentAng : o.f; u.a[1] = o.f; vk.bind(c, vk.pBrush); vk.push(c, u); vkCmdDispatch(c, BRUSH / 8, BRUSH / 8, 1);
                 if (o.k == Op::TURN) { Renderer::syncCS(c); u.i[0] = 4; vk.push(c, u); vkCmdDispatch(c, BRUSH / 8, BRUSH / 8, 1); } break; }
             case Op::INIT: { int r = o.s.region; u.i[0] = o.f > 0; if (o.f > 0) { touchRect(0, 0, SHAPEW[shapeId], SHAPEH[shapeId]); } u.i[2] = r; u.j[0] = G.reg[r][0]; u.j[1] = G.reg[r][1]; vk.bind(c, vk.pInit); vk.push(c, u); vkCmdDispatch(c, (G.reg[r][2] - G.reg[r][0] + 7) / 8, (G.reg[r][3] - G.reg[r][1] + 7) / 8, 1); all = true; break; }
-            case Op::SNAP: snapshot(c); break; case Op::UNDO: undo(c); break; case Op::REDO: redo(c); break; default: break; }
+            default: break; }
             Renderer::sync(c);
         }
         ops.erase(ops.begin(), ops.begin() + k); return steps;
@@ -370,7 +344,7 @@ struct App {
         // A sheet of the same size goes on the grid in use. Otherwise the grid is changed to the painting's own, or as near as the card can go.
         const int b0 = h.w / BLKX; const float sheet = b0 / fz; shapeId = h.shape; if (fabsf(sheet / (g_B / g_Z) - 1) > .04f) { int b = tmin(b0, vk.blockMax()); setGrid(fz * b / b0, b, false); }
         if (vk.extraOn) vk.now([&](VkCommandBuffer c) { Renderer::clear(c, vk.extra); }); const int more = layersFor(had[0]); if (more || had[1] > 1) while ((more && !vk.addExtra(more)) || (had[1] > 1 && !vk.addTech(2))) { int b = g_B - (g_B > 64 ? 32 : 8); if (b < 24) fatal("Not enough graphics memory for this painting"); setGrid(fz * b / b0, b, false); }
-        if (had[1] == 1 && !vk.techOn && vk.roomy()) vk.addTech(1); if (vk.techOn) vk.now([&](VkCommandBuffer c) { Renderer::clear(c, vk.tech); }); trimSnaps();
+        if (had[1] == 1 && !vk.techOn && vk.roomy()) vk.addTech(1); if (vk.techOn) vk.now([&](VkCommandBuffer c) { Renderer::clear(c, vk.tech); });
         ops.clear(); newCanvas(h.support, h.shape); if (had[1] > 1) vk.addTech(2); ops.clear(); use = h.ver == 5 ? had[0] & 1023 : 0; type = h.type; thin = TYPE[type].thin; med = 0; tilt = h.tilt; studio = h.studio;
         for (int l = 0; l < nl; l++) { if (l >= NLAYER && (l < FTECH ? l - NLAYER >= vk.moreLayers() : !vk.techOn)) { ls[l] = {}; continue; } if (huge) layers(l, l + 1); const bool none = blank(ls[l]); if (!none) for (int k = 0; k < 8; k++) if (Renderer::idle(l, ~(1 << k))) use |= 1 << k; if (b0 != g_B) regrid(ls[l], b0, g_B, h.shape); vk.paintIO(l, ls[l], true); ls[l] = {}; }
         for (int i = 0; i < NTILE; i++) wet[i] = water[i] = true; slot[0].valid = slot[1].valid = false; wakeAll(); reload(true); return true;

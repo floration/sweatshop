@@ -84,7 +84,7 @@ struct Evening : Demo {
     void grass(const Parts& m, int tool, float mm, int n, const Path& edge, float x0, float x1, float P, float tall, float load) { mix(m, tool, mm, load, .15f); for (int i = 0; i < n; i++) { float x = rnd(x0, x1), y0 = line(edge, x), y = y0 + 4 + powf(rnd(0, 1), .85f) * (1160 - y0), k = tall * (.45f + .75f * (y - 830) / 320), b = rnd(-.35f, .45f); s({ { x, y }, { x + k * b * .3f, y - k * .55f }, { x + k * b, y - k * rnd(.85f, 1.2f) } }, P, .8f, 1.2f); } }
 
     void paint() {
-        T.fresh(1, 0); T.ui.W = 1600; T.ui.H = 900; T.ui.s = 1; a.vk.setScreen(1600, 900); a.noUndo = true; a.redip = true; const double t0 = nowSec(); auto stage = [&](const char* n) { T.png(n); LOG("       %s at %.0f s, %d strokes", n, nowSec() - t0, h.strokes); };
+        T.fresh(1, 0); T.ui.W = 1600; T.ui.H = 900; T.ui.s = 1; a.vk.setScreen(1600, 900); a.redip = true; const double t0 = nowSec(); auto stage = [&](const char* n) { T.png(n); LOG("       %s at %.0f s, %d strokes", n, nowSec() - t0, h.strokes); };
         // ---- an evening sky, in loose crossed strokes, warmest where the sun went down
         const Parts SK[5] = { { { 0, 10 }, { 10, 2.4f }, { 22, .22f } }, { { 0, 10 }, { 10, .9f }, { 23, .8f }, { 21, .08f } }, { { 0, 10 }, { 21, .16f }, { 19, .22f }, { 23, .3f } }, { { 0, 10 }, { 19, .5f }, { 18, .2f } }, { { 0, 10 }, { 18, .5f }, { 3, .12f } } };
         for (float y = -10; y < 740; y += 44) for (float x = -30; x < 1560; x += 190) { float gx = (x + 60 - 560) / 900, t = clampv(y / 640 * 3.6f + .7f * expf(-gx * gx * 5) * clampv(y / 400, 0.0f, 1.0f) - .25f + rnd(-.22f, .22f), 0.0f, 3.99f); int i = (int)t; mix(blend(SK[i], SK[i + 1], t - i), T_FLAT, 22, .9f); float d = rnd(14, 34) * (rnd(0, 1) < .5f ? 1 : -1); s({ { x + rnd(-20, 20), y - d }, { x + 215 + rnd(-20, 20), y + d } }, .75f); s({ { x + 205 + rnd(-20, 20), y - d * .8f + 12 }, { x + rnd(-20, 20), y + d * .8f + 16 } }, .7f); }
@@ -153,6 +153,6 @@ struct Evening : Demo {
         mix({ { 5, 5 }, { 0, .3f } }, T_RIGGER, 1.1f, 1, .2f); for (int i = 0; i < 2; i++) { float x = 1180 + i * 42.0f, y = 1112; const float q[9][2] = { { 9, -7 }, { 0, -10 }, { -8, 0 }, { -1, 9 }, { 8, 2 }, { 9, -8 }, { 9, 12 }, { 1, 21 }, { -9, 16 } }; Path g; for (auto& e : q) g.push_back({ x + e[0] * 1.5f, y + e[1] * 1.5f }); s(g, .6f, .3f, .7f); }
         dry(); a.lightHt = 50; stage("evening"); LOG("       %d strokes, %d of them single clicks, from %lld mouse samples: %.0f minutes of mouse work", h.strokes, h.clicks, h.events, h.time / 60);
         T.ok(h.events > h.strokes * 3LL && a.hand == 1, "every stroke came in as mouse samples"); h.picture("test_results/evening_mouse.png"); a.exportPng("test_results/evening_half.png", 2); T.ui.fit(); T.ui.m = { 100, 850 }; T.shot("evening_screen");
-        T.ui.zoom = 2 * T.ui.zoom; T.ui.pan = v2{ 735, 402 } - v2{ 420, 830 } * T.ui.zoom; T.shot("evening_close"); CreateDirectoryA("paintings", 0); a.save("paintings/autumn_evening.ggcanvas"); a.noUndo = false; a.hand = 0;
+        T.ui.zoom = 2 * T.ui.zoom; T.ui.pan = v2{ 735, 402 } - v2{ 420, 830 } * T.ui.zoom; T.shot("evening_close"); CreateDirectoryA("paintings", 0); a.save("paintings/autumn_evening.ggcanvas"); a.hand = 0;
     }
 };

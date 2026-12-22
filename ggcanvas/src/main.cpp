@@ -26,7 +26,7 @@ static void moved(v2 p) {
 static void released() { U->ruling = false; if (A->st.on) A->strokeEnd(pressure(), (float)clampv(nowSec() - g_last, 0.0, 5.0)); U->down = false; g_pan = false; }
 static void key(WPARAM k, bool ctrl) {
     if (k == VK_ESCAPE) { U->help = U->fresh = false; return; } if (k == VK_F1) { U->help = !U->help; return; } if (U->help || U->fresh) return; float& sz = A->size[A->tool];
-    if (ctrl) { if (k == 'Z') A->queue(Op::UNDO); if (k == 'Y') A->queue(Op::REDO); if (k == 'S') U->wantSave = true; if (k == 'O') U->wantOpen = true; if (k == 'N') U->askNew(); if (k == VK_OEM_PLUS || k == VK_ADD) U->user = tmin(2.0f, U->user + .1f); if (k == VK_OEM_MINUS || k == VK_SUBTRACT) U->user = tmax(.7f, U->user - .1f); return; }
+    if (ctrl) { if (k == 'Z') U->say("No undo, like real life. Wipe it, scrape it or paint over it."); if (k == 'S') U->wantSave = true; if (k == 'O') U->wantOpen = true; if (k == 'N') U->askNew(); if (k == VK_OEM_PLUS || k == VK_ADD) U->user = tmin(2.0f, U->user + .1f); if (k == VK_OEM_MINUS || k == VK_SUBTRACT) U->user = tmax(.7f, U->user - .1f); return; }
     if (k >= '1' && k <= '6') A->setType((int)(k - '1')); if (k == 'R') A->reload(false); if (k == 'F') U->fit(); if (k == 'W') A->dampView = !A->dampView; if (k == 'B') U->showBrush = !U->showBrush; if (k == VK_OEM_4) sz = tmax(App::mmMin(), sz / 1.12f); if (k == VK_OEM_6) sz = tmin(App::mmMax(), sz * 1.12f); if (k == VK_OEM_COMMA) A->angle -= .13f; if (k == VK_OEM_PERIOD) A->angle += .13f; if (k == VK_SPACE) g_space = true;
 }
 static LRESULT CALLBACK proc(HWND w, UINT m, WPARAM a, LPARAM l) {

@@ -38,7 +38,7 @@ struct Renderer {
     HMODULE dll; VkInstance inst; VkPhysicalDevice pd; VkDevice dev; VkQueue q; u32 qf; VkSurfaceKHR surf; VkPhysicalDeviceProperties props; VkPhysicalDeviceMemoryProperties mp; HWND hwnd; VkDeviceSize vram = 0, piece = 1ull << 30;
     VkSwapchainKHR sc = 0; VkFormat scFmt; VkColorSpaceKHR scCs; VkExtent2D scExt = {}; std::vector<VkImage> scImg; std::vector<VkSemaphore> semDone; bool dirty = true;
     VkCommandPool pool[FIF]; VkCommandBuffer cb[FIF]; VkFence fence[FIF]; VkSemaphore semAcq[FIF]; int fr = 0;
-    Buf ubo[FIF], tileB[FIF] = {}, uiB[FIF], statR[FIF] = {}, hairB[FIF], hairMap = {}, stat = {}, stage = {}; static const int HSTEPS = 512, HMAX = 1664, MIPS = 5; Img canvas = {}, brush = {}, surfI = {}, hgt = {}, font = {}, scr = {}, extra = {}, tech = {}, scratch = {}; std::vector<Img> snaps, snapsX, snapsT; int maxSnaps = 2; bool extraOn = false;
+    Buf ubo[FIF], tileB[FIF] = {}, uiB[FIF], statR[FIF] = {}, hairB[FIF], hairMap = {}, stat = {}, stage = {}; static const int HSTEPS = 512, HMAX = 1664, MIPS = 5; Img canvas = {}, brush = {}, surfI = {}, hgt = {}, font = {}, scr = {}, extra = {}, tech = {}, scratch = {}; bool extraOn = false;
     // tech: 0 there is no technique image, 1 it only keeps older coats for the sandpaper, 2 the special tools are in play
     int techOn = 0; int moreLayers() const { return extraOn ? extra.layers : 0; }
     static const VkImageUsageFlags IU = VK_IMAGE_USAGE_STORAGE_BIT | VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
@@ -118,7 +118,7 @@ struct Renderer {
         }
         if (!pd) fatal("No graphics card with Vulkan 1.3 found.\nUpdate the graphics driver."); vkGetPhysicalDeviceMemoryProperties(pd, &mp); for (u32 i = 0; i < mp.memoryHeapCount; i++) if (mp.memoryHeaps[i].flags & VK_MEMORY_HEAP_DEVICE_LOCAL_BIT) vram = tmax(vram, mp.memoryHeaps[i].size);
         VkPhysicalDeviceVulkan11Properties p11 = { VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_1_PROPERTIES }; VkPhysicalDeviceProperties2 p2 = { VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2 }; p2.pNext = &p11; vkGetPhysicalDeviceProperties2(pd, &p2); piece = p11.maxMemoryAllocationSize;
-        // the 0.1 mm grid needs 1.3 GB, plus 1 GB for every step of undo
+        // the 0.1 mm grid needs 1.3 GB, and up to 3 GB with every color and tool in use
         if (want <= 0) want = vram > (5500ull << 20) && props.deviceType == VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU ? 2.0f : 1.0f;
         float pr = 1; VkDeviceQueueCreateInfo qi = { VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO }; qi.queueFamilyIndex = qf; qi.queueCount = 1; qi.pQueuePriorities = &pr; VkPhysicalDeviceVulkan13Features f13 = { VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES }; f13.dynamicRendering = f13.synchronization2 = VK_TRUE; const char* dx = VK_KHR_SWAPCHAIN_EXTENSION_NAME;
         VkDeviceCreateInfo di = { VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO }; di.pNext = &f13; di.queueCreateInfoCount = 1; di.pQueueCreateInfos = &qi; di.enabledExtensionCount = 1; di.ppEnabledExtensionNames = &dx; VKC(vkCreateDevice(pd, &di, 0, &dev));
@@ -162,7 +162,7 @@ struct Renderer {
         if (moreLayers() >= layers) return true; if (!fits(moreMB(g_B, layers))) return false; VKC(vkDeviceWaitIdle(dev)); Img x, b; if (!tryImg(x, canvas.w, canvas.h, layers, HF, IU)) return false; if (!tryImg(b, BRUSH, BRUSH, layers > NMORE ? 48 : 40, HF, IU)) { freeImg(x); return false; }
         now([&](VkCommandBuffer c) { for (Img* m : { &x, &b }) { layout(c, m->i, VK_IMAGE_LAYOUT_UNDEFINED, GEN); clear(c, *m); } sync(c); VkImageCopy q = {}; q.srcSubresource = q.dstSubresource = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, (u32)brush.layers }; q.extent = { (u32)BRUSH, (u32)BRUSH, 1 }; vkCmdCopyImage(c, brush.i, GEN, b.i, GEN, 1, &q);
             if (extraOn) { q.srcSubresource.layerCount = q.dstSubresource.layerCount = (u32)extra.layers; q.extent = { (u32)canvas.w, (u32)canvas.h, 1 }; vkCmdCopyImage(c, extra.i, GEN, x.i, GEN, 1, &q); } });
-        freeImg(extra); freeImg(brush); extra = x; brush = b; bindImg(2, brush.v); bindImg(12, extra.v); extraOn = true; passes(); maxSnaps = tmin(maxSnaps, roomForSnaps()); return true;
+        freeImg(extra); freeImg(brush); extra = x; brush = b; bindImg(2, brush.v); bindImg(12, extra.v); extraOn = true; passes(); return true;
     }
     // Makes room for what the special tools need, or puts it to use when it is there already
     bool addTech(int level) {
@@ -170,27 +170,27 @@ struct Renderer {
             if (!fits(moreMB(g_B, NTECH + 1))) return false; VKC(vkDeviceWaitIdle(dev)); Img x, s; if (!tryImg(x, canvas.w, canvas.h, NTECH, HF, IU)) return false; if (!tryImg(s, canvas.w, canvas.h, 1, HF, IU)) { freeImg(x); return false; }
             now([&](VkCommandBuffer c) { for (Img* m : { &x, &s }) { layout(c, m->i, VK_IMAGE_LAYOUT_UNDEFINED, GEN); clear(c, *m); } }); freeImg(tech); freeImg(scratch); tech = x; scratch = s; bindImg(13, tech.v); bindImg(14, scratch.v);
         }
-        techOn = level; passes(); maxSnaps = tmin(maxSnaps, roomForSnaps()); return true;
+        techOn = level; passes(); return true;
     }
-    int snapsWith(double added) const { return (int)(((vram >> 20) * .82 - 1000 - paintMB(g_B) - added) / (undoMB(g_B) + added)); }
-    int roomForSnaps() const { return clampv(snapsWith(addedMB()), 1, 6); }
-    // Older coats can only be found again if they were kept while painting, so where there is plenty of room it is done from the start
-    bool roomy() const { return snapsWith(moreMB(g_B, NTECH + 1)) >= 4; }
+    // Older coats can only be found again if they were kept while painting, so it is done from the start, unless that would leave no
+    // room for the rest of the colors
+    bool roomy() const { return allMB(g_B) <= (double)(vram >> 20) * .85 - 500; }
 
     // ---- the grid ----------------------------------------------------------------------------------------------------
     static const int NB = 15;
     static const VkDescriptorType* types() { static const VkDescriptorType DT[NB] = { VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE }; return DT; }
-    // Megabytes of graphics memory: the painting itself, and one step of undo
+    // Megabytes of graphics memory: the painting itself, its largest image, and the painting with every color and tool in use
     static double paintMB(int b) { return BLKX * BLKY * (double)b * b * (b >= 192 ? 134 : 128) / 1048576; }
-    static double undoMB(int b) { return BLKX * BLKY * (double)b * b * 112 / 1048576; }
+    static double pieceMB(int b) { return BLKX * BLKY * (double)b * b * 8 * NLAYER / 1048576; }
+    static double allMB(int b) { return paintMB(b) + moreMB(b, NMOST + NTECH + 1); }
     static double moreMB(int b, int layers) { return BLKX * BLKY * (double)b * b * 8 * layers / 1048576; } // what so many more layers add to each
-    // The largest block, in cells, that leaves room for one step of undo and for other programs. The painting has to fit in one
+    // The largest block, in cells, that leaves room for every color and tool and for other programs. The painting has to fit in one
     // piece of memory, and most drivers allow no piece over 4 GB.
-    int blockMax() const { double mb = (double)(vram >> 20) * .72 - 800; int b = 128; while (b < 384 && paintMB(b + 32) + undoMB(b + 32) + (extraOn ? 2 * moreMB(b + 32, extra.layers) : 0) + (techOn > 1 ? 2 * moreMB(b + 32, NTECH) : 0) <= mb && undoMB(b + 32) * 1.004 <= (double)(piece >> 20) &&(b + 32) * BLKX <= (int)props.limits.maxImageDimension2D) b += 32; return b; }
+    int blockMax() const { double mb = (double)(vram >> 20) * .85 - 500; int b = 128; while (b < 384 && allMB(b + 32) <= mb && pieceMB(b + 32) * 1.004 <= (double)(piece >> 20) &&(b + 32) * BLKX <= (int)props.limits.maxImageDimension2D) b += 32; return b; }
     // Cells in a block for z cells per unit. Full size is 64 z, evened out so that portrait canvases and mips come out whole.
     int blockFor(float z) const { float n = 64 * z; int b = n < 192 ? 2 * (int)(n / 2 + .5f) : 32 * (int)(n / 32 + .01f); return tmin(b, blockMax()); }
 
-    void freeGrid() { VKC(vkDeviceWaitIdle(dev)); for (Img* m : { &canvas, &brush, &surfI, &hgt, &extra, &tech, &scratch }) freeImg(*m); for (auto* v : { &snaps, &snapsX, &snapsT }) { for (auto& s : *v) freeImg(s); v->clear(); } extraOn = false; techOn = 0; freeBuf(stat); freeBuf(hairMap); freeBuf(stage); for (int i = 0; i < FIF; i++) { freeBuf(tileB[i]); freeBuf(statR[i]); } }
+    void freeGrid() { VKC(vkDeviceWaitIdle(dev)); for (Img* m : { &canvas, &brush, &surfI, &hgt, &extra, &tech, &scratch }) freeImg(*m); extraOn = false; techOn = 0; freeBuf(stat); freeBuf(hairMap); freeBuf(stage); for (int i = 0; i < FIF; i++) { freeBuf(tileB[i]); freeBuf(statR[i]); } }
     // Makes every image that depends on the grid, all of it blank. Too big for the card: a smaller sheet of the same cells.
     void makeGrid(float z, int block) {
         freeGrid(); passes(); const VkBufferUsageFlags SB = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, TD = VK_BUFFER_USAGE_TRANSFER_DST_BIT, TS = VK_BUFFER_USAGE_TRANSFER_SRC_BIT;
@@ -200,7 +200,7 @@ struct Renderer {
         }
         TC = g_B >= 192 ? 128 : 64; TX = (BLKX * g_B + TC - 1) / TC; TY = (BLKY * g_B + TC - 1) / TC; NTILE = TX * TY; const VkDeviceSize sb = 4 * (STAT0 + NTILE);
         // until they are needed, tiny stand-ins take the place of the second pigment image and of the technique image
-        extra = makeImg(8, 8, NMORE, HF, IU); tech = makeImg(8, 8, NTECH, HF, IU); scratch = makeImg(8, 8, 1, HF, IU); maxSnaps = roomForSnaps(); LOG("gpu: %s, %d MB, %d x %d cells of %.3g mm, sheet %.0f x %.0f mm, %d undo copies", props.deviceName, (int)(vram >> 20), canvas.w, canvas.h, .2 / g_Z, canvas.w / g_Z / 5, canvas.h / g_Z / 5, maxSnaps);
+        extra = makeImg(8, 8, NMORE, HF, IU); tech = makeImg(8, 8, NTECH, HF, IU); scratch = makeImg(8, 8, 1, HF, IU); LOG("gpu: %s, %d MB, %d x %d cells of %.3g mm, sheet %.0f x %.0f mm, painting %.0f to %.0f MB", props.deviceName, (int)(vram >> 20), canvas.w, canvas.h, .2 / g_Z, canvas.w / g_Z / 5, canvas.h / g_Z / 5, paintMB(g_B), allMB(g_B));
         stat = makeBuf(sb, SB | TD | TS, false); hairMap = makeBuf(4 * BRUSH * BRUSH, SB | TD, false); for (int i = 0; i < FIF; i++) { tileB[i] = makeBuf(4 * 4 * NTILE, SB, true); statR[i] = makeBuf(sb, TD, true, true); memset(statR[i].p, 0, sb); }
         const VkDescriptorType* DT = types(); for (int i = 0; i < FIF; i++) {
             VkDescriptorBufferInfo bi[NB] = {}; bi[10] = { hairB[i].b, 0, VK_WHOLE_SIZE }; bi[11] = { hairMap.b, 0, VK_WHOLE_SIZE }; bi[0] = { ubo[i].b, 0, VK_WHOLE_SIZE }; bi[5] = { tileB[i].b, 0, VK_WHOLE_SIZE }; bi[6] = { stat.b, 0, VK_WHOLE_SIZE }; VkDescriptorImageInfo ii[NB] = {}; ii[1] = { 0, canvas.v, GEN }; ii[2] = { 0, brush.v, GEN }; ii[3] = { 0, surfI.v, GEN }; ii[4] = { 0, hgt.v, GEN }; ii[12] = { 0, extra.v, GEN }; ii[13] = { 0, tech.v, GEN }; ii[14] = { 0, scratch.v, GEN }; ii[7] = { sLin, surfI.all ? surfI.all : surfI.v, GEN }; ii[8] = { sLin, hgt.all ? hgt.all : hgt.v, GEN };
@@ -225,9 +225,6 @@ struct Renderer {
     static bool idle(int layer, int use) { const int x = layer - NLAYER, k = layer < 4 ? layer : layer >= 6 && layer < 10 ? layer - 6 : x < 0 ? -1 : x < 8 ? 4 + x % 4 : x < NMOST ? 8 + x % 2 : 10; return k >= 0 && !(use >> k & 1); }
     // layer l of the painting, counted through all three images
     void paintIO(int l, std::vector<u8>& px, bool write) { if (l < NLAYER) layerIO(canvas, l, px, write); else if (l < FTECH) layerIO(extra, l - NLAYER, px, write); else layerIO(tech, l - FTECH, px, write); }
-    // first: 0 for the main image, NLAYER for the second one, FTECH for the technique image
-    void copyAll(VkCommandBuffer c, const Img& a, const Img& b, int use, int first = 0) { VkImageCopy r[NLAYER]; int n = 0; for (int l = 0; l < a.layers; l++) if (!idle(first + l, use)) { VkImageCopy& q = r[n++]; q = {}; q.srcSubresource = q.dstSubresource = { VK_IMAGE_ASPECT_COLOR_BIT, 0, (u32)l, 1 }; q.extent = { (u32)a.w, (u32)a.h, 1 }; } if (n) vkCmdCopyImage(c, a.i, GEN, b.i, GEN, n, r); }
-    void clearIdle(VkCommandBuffer c, const Img& a, int was, int use, int first = 0) { VkClearColorValue z = {}; for (int l = 0; l < a.layers; l++) if (idle(first + l, was) && !idle(first + l, use)) { VkImageSubresourceRange r = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, (u32)l, 1 }; vkCmdClearColorImage(c, a.i, GEN, &z, 1, &r); } }
     // Smaller copies of the finished picture, each half the size of the last, for looking at a very fine grid from far off.
     // Only the tiles that changed are done again.
     void shrink(VkCommandBuffer c, const std::vector<int>& tiles) {

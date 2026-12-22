@@ -16,7 +16,7 @@ RESOLUTION
     0.04 mm          about 246 x 184 mm
     0.02 mm          about 123 x 92 mm
     0.01 mm          about 61 x 46 mm
-  The painting moves along when the sheet keeps its size (this clears undo). When it would shrink, a new canvas is offered
+  The painting moves along when the sheet keeps its size. When it would shrink, a new canvas is offered
   instead. Going coarser loses detail for good, and going finer adds none to what is already painted.
   Very fine cells also limit the brush: up to 49 mm wide at 0.05 mm, 16 mm at 0.02 mm, 8 mm at 0.01 mm. In return, brushes can be
   as thin as 0.3 mm at 0.05 mm and below.
@@ -38,7 +38,7 @@ CONTROLS
   , .                    turn a flat brush by hand (switch off "Flat tools turn with stroke" first)
   W                      show what is still wet
   B                      show the brush, or just its outline
-  Ctrl+Z / Ctrl+Y        undo, redo
+  There is no undo, like in real life. Wipe wet paint with the Rag, scrape it off, or let it dry and paint over it. Save often.
   Ctrl+S / Ctrl+O        save, open. Saving also writes a PNG. A painting keeps its wetness.
   Right-drag             lay the ruler (on the canvas). Strokes that start near its edge follow it. The Ruler box puts it away.
   Ctrl+N                 new canvas: 8 surfaces and the marbling bath
@@ -153,7 +153,7 @@ BUILDING
   same calls as a real mouse. "evening coarse" does it at 0.2 mm, which is faster.
 
   src\paint.h       pigments, paints, surfaces, tools, lamps: the numbers to play with
-  src\app.h         strokes, time, undo, files          src\ui.h      interface
+  src\app.h         strokes, time, files                src\ui.h      interface
   src\hairs.h       the brush hairs                     shaders\hair.comp  hairs pressed on the surface
   src\render.h      Vulkan                             src\font.h    "Reed", the hand-made typeface
   shaders\flow.comp paint moving      shaders\dry.comp    drying, soaking, settling, cracking

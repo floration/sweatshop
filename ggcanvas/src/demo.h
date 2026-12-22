@@ -35,7 +35,7 @@ struct Demo {
     void bushLit(float x, float y, float w, float h, int n, float P, float hi) { for (int c = 0; c < 5; c++) { float cx = x + (c - 2) * w * .36f, cy = y - h * (.28f + .34f * (c & 1)) * (1 - .1f * abs(c - 2)); for (int i = 0; i < n / 5; i++) { float q = rnd(-.2f + hi * .3f, 2.6f - hi * .9f), r = rnd(.3f + hi * .4f, 1); dab({ cx + cosf(q) * r * w * .3f, cy - sinf(q) * r * h * .42f }, P * rnd(.5f, 1.3f)); } } }
 
     void paint() {
-        a.vk.setScreen(640, 480); T.fresh(1, 0); a.noUndo = true; double t0 = nowSec(); auto stage = [&](const char* n) { T.png(n); LOG("       %s at %.0f s", n, nowSec() - t0); };
+        a.vk.setScreen(640, 480); T.fresh(1, 0); double t0 = nowSec(); auto stage = [&](const char* n) { T.png(n); LOG("       %s at %.0f s", n, nowSec() - t0); };
         // ---- sky: blue at the top, warm and pale at the horizon, laid in bands and blended while wet
         const Parts top = { { 0, 10 }, { 12, .85f }, { 10, 1.4f } }, mid = { { 0, 10 }, { 12, .26f }, { 10, .2f } }, low = { { 0, 10 }, { 4, .5f }, { 5, .22f }, { 3, .05f } };
         for (int i = 0; i < 15; i++) { float t = tmin(1.0f, i / 10.5f); mix(t < .6f ? blend(top, mid, t / .6f) : blend(mid, low, (t - .6f) / .4f), T_FLAT, 26, 1); float x0 = i & 1 ? 1690.0f : -150.0f, x1 = i & 1 ? -150.0f : 1690.0f, y = 10 + i * 53.0f; s({ { x0, y }, { x1, y } }, .7f); }
@@ -118,6 +118,5 @@ struct Demo {
         // their feet in the grass
         const Path foot = { { -10, 1035 }, { 300, 1040 }, { 480, 1010 } }; grass(gd, 10, 110, foot, -5, 480, .6f, 1); dry(); grass(gm, 2.2f, 130, foot, -5, 480, .7f, .8f); dry(); grass(gl, 1.7f, 80, foot, -5, 480, .7f, .8f); dry(); bushes(7, 11);
         mix({ { 5, 5 }, { 0, .4f } }, T_RIGGER, 1.6f, 1, .2f); for (int i = 0; i < 2; i++) { float x = 1450 + i * 26.0f, y = 1120; Path g; for (int k = 0; k <= 12; k++) { float q = k * .5236f; g.push_back({ x + 8 * cosf(q), y - 8 * sinf(q) }); } s(g, .7f); s({ { x + 8, y - 8 }, { x + 8, y + 12 }, { x + 1, y + 18 }, { x - 7, y + 14 } }, .7f); }
-        dry(); a.lightHt = 50; stage("bob"); CreateDirectoryA("paintings", 0); a.save(g_Z > 1.5f ? "paintings/happy_little_trees_fine.ggcanvas" : "paintings/happy_little_trees.ggcanvas"); a.noUndo = false;
-    }
+        dry(); a.lightHt = 50; stage("bob"); CreateDirectoryA("paintings", 0); a.save(g_Z > 1.5f ? "paintings/happy_little_trees_fine.ggcanvas" : "paintings/happy_little_trees.ggcanvas");    }
 };
