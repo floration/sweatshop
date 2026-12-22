@@ -1,9 +1,16 @@
 #pragma once
-// 32 candidate suits, all drawn here. Each has a 25x25 picture for the ace, given as shapes, and a hand set 9x9 one for the pips.
-// Shapes: d x y r = disc, e x y rx ry = ellipse, o x y r w = ring, l x y x y w = line, t n x y ... = polygon.
-// A capital letter draws the mirror image too, a minus in front cuts out instead. 12,12 is the middle.
+// 192 candidate suits in six tabs of 32, all drawn here. Each has a 25x25 picture for the ace, given as shapes, and a 9x9
+// one for the pips, mostly set by hand.
+// Shapes: d x y r = disc, e x y rx ry = ellipse, o x y r w = ring, l x y x y w = line, t n x y ... = polygon,
+// z n w x y ... = bent line, a x y r from to w = arc in degrees, clockwise from the right, r x y rx ry deg w = tilted
+// elliptic ring, s x y n R r deg = star. A capital letter draws the mirror image too, a minus in front cuts out instead.
+// 12,12 is the middle.
 struct Symbol { const char* name; const char* big; const char* small_; };
-static const int NSYM = 32, BIG = 25, PIP = 9;
+static const int NSYM = 192, NCAT = 6, PERCAT = 32, BIG = 25, PIP = 9;
+static const char* const CATS[NCAT] = { "Tarot", "Sky", "Omens", "Witch", "Alchemy", "Runes" };
+// the first 32 were drawn before there were tabs and keep their numbers, so saved picks stay right
+static const int FIRSTCAT[32] = { 2, 1, 1, 1, 1, 2, 2, 2, 2, 0, 0, 0, 0, 0, 3, 3, 3, 3, 3, 0, 0, 0, 3, 3, 3, 4, 4, 4, 5, 5, 5, 5 };
+static int g_tab[NCAT][PERCAT];   // which symbol sits where
 static const Symbol SYMS[NSYM] = {
     { "Eye", "t 12 0 12 4 8 8 5.5 12 4.8 16 5.5 20 8 24 12 20 16 16 18.5 12 19.2 8 18.5 4 16 -t 8 4 12 8 8.8 12 7.8 16 8.8 20 12 16 15.2 12 16.2 8 15.2 d 12 12 3.6 -d 10.8 10.8 1 l 12 0 12 2.2 2 L 5 1.5 6 4 2",
       ".........|..#####..|.##...##.|##..#..##|#..###..#|##..#..##|.##...##.|..#####..|........." },
@@ -69,6 +76,7 @@ static const Symbol SYMS[NSYM] = {
       ".##...##.|..##.##..|...###...|..##.##..|.##...##.|..##.##..|...###...|..##.##..|.##...##." },
     { "Dagaz", "L 3 2.6 3 21.4 3.1 l 3 3 21 21 2.8 l 21 3 3 21 2.8",
       "##.....##|###...###|####.####|##.###.##|##..#..##|##.###.##|####.####|###...###|##.....##" },
+#include "symbols_more.h"
 };
 static u8 g_big[NSYM][BIG * BIG], g_small[NSYM][PIP * PIP];
 static std::vector<std::pair<int, int>> g_pips[10];   // where the pack puts its pips on ace to ten, taken from the diamonds
@@ -81,20 +89,39 @@ static bool inShape(char k, const std::vector<float>& a, float x, float y) {
     case 'o': return fabsf(sqrtf((x - a[0]) * (x - a[0]) + (y - a[1]) * (y - a[1])) - a[2]) <= a[3] / 2;
     case 'l': { float dx = a[2] - a[0], dy = a[3] - a[1], t = tclamp(((x - a[0]) * dx + (y - a[1]) * dy) / tmax(.001f, dx * dx + dy * dy), 0.f, 1.f), u = x - a[0] - t * dx, v = y - a[1] - t * dy; return u * u + v * v <= a[4] * a[4] / 4; }
     case 't': { bool in = false; int n = (int)a[0]; for (int i = 0, j = n - 1; i < n; j = i++) { float xi = a[1 + i * 2], yi = a[2 + i * 2], xj = a[1 + j * 2], yj = a[2 + j * 2]; if ((yi > y) != (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) in = !in; } return in; }
+    case 'z': { int n = (int)a[0]; for (int i = 0; i + 1 < n; i++) { std::vector<float> b = { a[2 + i * 2], a[3 + i * 2], a[4 + i * 2], a[5 + i * 2], a[1] }; if (inShape('l', b, x, y)) return true; } return false; }
+    case 'a': { float dx = x - a[0], dy = y - a[1]; if (fabsf(sqrtf(dx * dx + dy * dy) - a[2]) > a[5] / 2) return false; float g = atan2f(dy, dx) * 57.29578f; while (g < a[3]) g += 360; return g <= a[4]; }
+    case 'r': { float c = cosf(a[4] / 57.29578f), s = sinf(a[4] / 57.29578f), u = (x - a[0]) * c + (y - a[1]) * s, v = (y - a[1]) * c - (x - a[0]) * s, f = sqrtf(u * u / (a[2] * a[2]) + v * v / (a[3] * a[3])), gu = u / (a[2] * a[2]), gv = v / (a[3] * a[3]); return f > .01f && fabsf(f - 1) * f / sqrtf(gu * gu + gv * gv) <= a[5] / 2; }
+    case 's': { int n = (int)a[2]; std::vector<float> b(1, (float)(n * 2)); for (int i = 0; i < n * 2; i++) { float r = i & 1 ? a[4] : a[3], g = (a[5] - 90 + i * 180.f / n) / 57.29578f; b.push_back(a[0] + r * cosf(g)); b.push_back(a[1] + r * sinf(g)); } return inShape('t', b, x, y); }
     }
     return false;
 }
-static bool initSymbols() {
-    bool ok = true;
-    for (int s = 0; s < NSYM; s++) {
-        const char* m = SYMS[s].small_; ok = ok && strlen(m) == PIP * 10 - 1; if (ok) for (int i = 0; i < PIP * PIP; i++) g_small[s][i] = m[i / PIP * 10 + i % PIP] == '#';
-        const int Q = 4; std::vector<u8> fine(BIG * Q * BIG * Q, 0); const char* p = SYMS[s].big;
-        while (*p) {
-            while (*p == ' ') p++; if (!*p) break; bool cut = *p == '-'; if (cut) p++; char c = *p++; bool two = c < 'a'; char k = two ? (char)(c + 32) : c; int need = k == 'd' ? 3 : k == 'e' || k == 'o' ? 4 : k == 'l' ? 5 : 1; std::vector<float> a;
-            for (int i = 0; i < need; i++) { char* e; a.push_back(strtof(p, &e)); if (e == p) return false; p = e; if (k == 't' && !i) need = 1 + 2 * (int)a[0]; }
-            for (int j = 0; j < BIG * Q; j++) for (int i = 0; i < BIG * Q; i++) { float x = (i + .5f) / Q - .5f, y = (j + .5f) / Q - .5f; if (inShape(k, a, x, y) || (two && inShape(k, a, 24 - x, y))) fine[j * BIG * Q + i] = !cut; }
+struct Shape { char k; bool cut, two; std::vector<float> a; };
+static bool parseShapes(const char* p, std::vector<Shape>& out) {
+    while (*p) {
+        while (*p == ' ') p++; if (!*p) break; Shape q; q.cut = *p == '-'; if (q.cut) p++; char c = *p++; q.two = c < 'a'; q.k = q.two ? (char)(c + 32) : c; if (!strchr("deoltzars", q.k)) return false; int need = q.k == 'd' ? 3 : q.k == 'e' || q.k == 'o' ? 4 : q.k == 'l' ? 5 : q.k == 't' || q.k == 'z' ? 1 : 6;
+        for (int i = 0; i < need; i++) { char* e; q.a.push_back(strtof(p, &e)); if (e == p) return false; p = e; if (!i && q.k == 't') need = 1 + 2 * (int)q.a[0]; if (!i && q.k == 'z') need = 2 + 2 * (int)q.a[0]; }
+        out.push_back(q);
+    }
+    return true;
+}
+// size pixels square, scale k. Pips get lines at least a pixel wide and lose cuts too fine to see
+static void rasterShapes(const std::vector<Shape>& list, int size, float k, u8* out) {
+    const int Q = 4, F = size * Q; std::vector<u8> fine(F * F, 0); float mid = (size - 1) / 2.f;
+    for (const Shape& q : list) {
+        std::vector<float> a = q.a; if (k < 1) {
+            int w = q.k == 'o' ? 3 : q.k == 'l' ? 4 : q.k == 'z' ? 1 : q.k == 'a' || q.k == 'r' ? 5 : q.k == 'd' ? 2 : -1;
+            if (w >= 0) { bool disc = q.k == 'd'; if (q.cut && a[w] < (disc ? 1.35f : 1.6f)) continue; a[w] = tmax(a[w], (disc ? .7f : q.cut ? 1.f : 1.15f) / k); }
         }
-        for (int j = 0; j < BIG; j++) for (int i = 0; i < BIG; i++) { int n = 0; for (int v = 0; v < Q; v++) for (int u = 0; u < Q; u++) n += fine[(j * Q + v) * BIG * Q + i * Q + u]; g_big[s][j * BIG + i] = n * 2 >= Q * Q; }
+        for (int j = 0; j < F; j++) for (int i = 0; i < F; i++) { float x = ((i + .5f) / Q - .5f - mid) / k + 12, y = ((j + .5f) / Q - .5f - mid) / k + 12; if (inShape(q.k, a, x, y) || (q.two && inShape(q.k, a, 24 - x, y))) fine[j * F + i] = !q.cut; }
+    }
+    for (int j = 0; j < size; j++) for (int i = 0; i < size; i++) { int n = 0; for (int v = 0; v < Q; v++) for (int u = 0; u < Q; u++) n += fine[(j * Q + v) * F + i * Q + u]; out[j * size + i] = n * 2 >= Q * Q; }
+}
+static bool initSymbols() {
+    bool ok = true; int fill[NCAT] = {}, next = 32; for (int s = 0; s < 32; s++) g_tab[FIRSTCAT[s]][fill[FIRSTCAT[s]]++] = s; for (int c = 0; c < NCAT; c++) while (fill[c] < PERCAT) g_tab[c][fill[c]++] = next++; ok = next == NSYM;
+    for (int s = 0; s < NSYM; s++) {
+        std::vector<Shape> list; if (!SYMS[s].name || !parseShapes(SYMS[s].big, list)) { LOG("bad shapes in suit %d", s); return false; } rasterShapes(list, BIG, 1, g_big[s]);
+        const char* m = SYMS[s].small_; if (!*m) rasterShapes(list, PIP, .36f, g_small[s]); else if (strlen(m) != PIP * 10 - 1) { LOG("bad pip in %s", SYMS[s].name); ok = false; } else for (int i = 0; i < PIP * PIP; i++) g_small[s][i] = m[i / PIP * 10 + i % PIP] == '#';
     }
     for (int r = 0; r < 10; r++) {
         std::vector<u8> seen(CW * CH, 0); auto ink = [&](int x, int y) { return g_sheet[0][(3 * CH + y) * SHW + r * CW + x] == g_ink[0][3]; }; g_pips[r].clear();
