@@ -133,7 +133,10 @@ THE EDITOR (F1)
             Add, copy, reorder, flip and shift frames, set the delay and the foot point, make new sprites.
   TILES     Draw on the tile sheets, set each tile's usual collision, animate tiles. KIND moves the picked tiles to
             another page; that is saved with the world. The built-in pages are in src\kinds.h.
-  PALETTES  All palettes, 4 colors each. A change shows everywhere at once.
+  PALETTES  All palettes, 4 colors each, grouped by what they are used for most: ground, water, houses, people,
+            enemies... The list leaves black out, as nearly every palette has it for outlines; you can still change it
+            on the right. A change shows everywhere at once. WORLD and ACTORS tell by name which palette the picked
+            tiles or thing use; (OWN) means the one the art came with.
             WHOLE GAME PALETTE at the top recolors everything at once (see below).
   ACTORS    Kinds of people, enemies, items and props: sprites, behavior, speed, health, damage, usual line.
             What people and signs say: Enter when done, Shift+Enter starts a new page. Pages are numbered with a line
