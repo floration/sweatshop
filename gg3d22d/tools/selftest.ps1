@@ -16,11 +16,13 @@ $wrong = 0
 if ($rows.Count) {
   $bmp = New-Object System.Drawing.Bitmap (Resolve-Path 'test_results\ui_items.png').Path
   foreach ($row in $rows) {
-    $f = $row -split ' '; $y = [int]$f[5]; $back = $bmp.GetPixel([int]$f[3], $y).ToArgb()
-    $hit = @(for ($x = [int]$f[3]; $x -le [int]$f[4]; $x++) { $c = $bmp.GetPixel($x, $y); if ($c.ToArgb() -ne $back) { '{0:x2}{1:x2}{2:x2}' -f $c.R, $c.G, $c.B } })
-    if ($hit.Count -ne 1 -or $hit[0] -ne 'e0a040') { $wrong++; "FAIL  slider $($f[2]): $($hit -join ' ')" }
+    $f = $row -split ' '; $y = [int]$f[5]
+    $px = @(for ($x = [int]$f[3]; $x -le [int]$f[4]; $x++) { $c = $bmp.GetPixel($x, $y); '{0:x2}{1:x2}{2:x2}' -f $c.R, $c.G, $c.B })
+    # runs of equal color, left to right: fill, the line, empty field
+    $runs = @(); $len = @(); foreach ($p in $px) { if ($runs.Count -and $runs[-1] -eq $p) { $len[-1]++ } else { $runs += $p; $len += 1 } }
+    if ($runs.Count -ne 3 -or $runs[1] -ne 'e0a040' -or $len[1] -ne 1 -or $runs[0] -eq $runs[2]) { $wrong++; "FAIL  slider $($f[2]): $($runs -join ' ') / $($len -join ' ')" }
   }
   $bmp.Dispose()
 }
-if ($wrong -or -not $rows.Count) { $bad++; "FAIL  slider lines: $wrong of $($rows.Count) wrong" } else { "ok    all $($rows.Count) slider lines are exactly 1 px" }
+if ($wrong -or -not $rows.Count) { $bad++; "FAIL  slider lines: $wrong of $($rows.Count) wrong" } else { "ok    all $($rows.Count) slider lines are exactly 1 px, filled on the left only" }
 exit $bad

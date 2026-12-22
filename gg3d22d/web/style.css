@@ -11,10 +11,10 @@ input,select,button{font:inherit;color:var(--fg);background:var(--field);border:
 input[type=number],input[type=text],select{height:max(1.95em,20px);padding-block:0}
 input:focus-visible,select:focus-visible,button:focus-visible,summary:focus-visible{outline:1px solid var(--acct);outline-offset:0}
 button{cursor:pointer;background:var(--btn);padding:.2em .75em;min-height:1.95em} button:hover{border-color:var(--acct)} button:disabled{opacity:.4;cursor:default}
-/* sliders: a flat field with a 1px line at the value */
-input[type=range]{appearance:none;margin:0;padding:0;height:1.5em;cursor:ew-resize} input[type=range]:hover{border-color:var(--acct)}
-input[type=range]::-webkit-slider-runnable-track{height:calc(1.5em - 2px);background:none;border:0}
-input[type=range]::-webkit-slider-thumb{appearance:none;width:1px;height:calc(1.5em - 2px);margin:0;background:var(--acct);border:0;border-radius:0;box-shadow:none}
+/* sliders: a flat field with a 1px line at the value; the fill on its left is the line's own shadow, so it follows every change by itself */
+input[type=range]{appearance:none;margin:0;padding:0;height:1.5em;cursor:ew-resize;overflow:hidden} input[type=range]:hover{border-color:var(--acct)}
+input[type=range]::-webkit-slider-runnable-track{height:calc(1.5em - 2px);background:none;border:0;overflow:hidden}
+input[type=range]::-webkit-slider-thumb{appearance:none;width:1px;height:calc(1.5em - 2px);margin:0;background:var(--acct);border:0;border-radius:0;box-shadow:-1000px 0 0 999.5px color-mix(in srgb,var(--acc) 40%,var(--field))}
 input[type=checkbox]{appearance:none;margin:0;padding:0;flex:none;width:14px;height:14px;cursor:pointer} input[type=checkbox]:hover{border-color:var(--acct)}
 input[type=checkbox]:checked{background:var(--acc);border-color:var(--acc)} input[type=checkbox]:checked::before{content:"";display:block;width:12px;height:12px;background:var(--onacc);clip-path:polygon(17% 50%,33% 34%,45% 50%,75% 17%,90% 33%,45% 83%)}
 input[type=color]{appearance:none;flex:0 0 3.4em;padding:0;height:1.9em;cursor:pointer} input::-webkit-color-swatch-wrapper{padding:2px} input::-webkit-color-swatch{border:0;border-radius:0}
