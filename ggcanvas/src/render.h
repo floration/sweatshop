@@ -1,5 +1,5 @@
 // render.h - raw Vulkan 1.3. vulkan-1.dll is opened at runtime; nothing is linked.
-// The painting lives in one 14-layer half-float image. Compute passes change it in place; a small raster pass shows it.
+// The painting lives in one 14-layer half-float image, 4096 x 2304 cells of 0.1 mm (2048 x 1152 on small cards). Compute passes change it in place; a small raster pass shows it.
 #pragma once
 #include "base.h"
 #include "vulkan/vk_platform.h"
@@ -7,7 +7,8 @@
 #include "vulkan/vulkan_win32.h"
 #include "shaders_spv.h"
 
-static const int SW = 2048, SH = 1152, TX = SW / 64, TY = SH / 64, NTILE = TX * TY, NLAYER = 14, BRUSH = 256;
+// in units of 0.2 mm; the images are g_Z times as many cells each way. Work is handed out in tiles of 64 units.
+static const int UW = 2048, UH = 1152, TX = UW / 64, TY = UH / 64, NTILE = TX * TY, NLAYER = 14, BRUSH = 256;
 struct Glob { // mirrors common.glsl
     float K[32][4], pg[16][4], drier[4][4], W[6][4], sup[4][4], supR[4][4]; int reg[2][4]; float sim[4], loadP[4][4], loadF0[4], loadF1[4], br0[4], br1[4], br2[4], cv[4], pv[4], light[4], scr[4];
 };
@@ -35,10 +36,10 @@ struct Renderer {
     HMODULE dll; VkInstance inst; VkPhysicalDevice pd; VkDevice dev; VkQueue q; u32 qf; VkSurfaceKHR surf; VkPhysicalDeviceProperties props; VkPhysicalDeviceMemoryProperties mp; HWND hwnd; VkDeviceSize vram = 0;
     VkSwapchainKHR sc = 0; VkFormat scFmt; VkColorSpaceKHR scCs; VkExtent2D scExt = {}; std::vector<VkImage> scImg; std::vector<VkSemaphore> semDone; bool dirty = true;
     VkCommandPool pool[FIF]; VkCommandBuffer cb[FIF]; VkFence fence[FIF]; VkSemaphore semAcq[FIF]; int fr = 0;
-    Buf ubo[FIF], tileB[FIF], uiB[FIF], statR[FIF], hairB[FIF], hairMap, stat, stage = {}; static const int HSTEPS = 512, HMAX = 1024; Img canvas, brush, surfI, hgt, font = {}, scr = {}; std::vector<Img> snaps; int maxSnaps = 2;
+    Buf ubo[FIF], tileB[FIF], uiB[FIF], statR[FIF], hairB[FIF], hairMap, stat, stage = {}; static const int HSTEPS = 512, HMAX = 1664; Img canvas, brush, surfI, hgt, font = {}, scr = {}; std::vector<Img> snaps; int maxSnaps = 2;
     VkPipelineLayout pl; VkDescriptorSetLayout dsl; VkDescriptorPool dpool; VkDescriptorSet ds[FIF]; VkSampler sLin; VkPipeline pInit, pStroke, pHair, pBrush, pFlow, pDry, pResolve, pView, pUi;
     static const VkFormat HF = VK_FORMAT_R16G16B16A16_SFLOAT, CF = VK_FORMAT_R8G8B8A8_UNORM; static const VkImageLayout GEN = VK_IMAGE_LAYOUT_GENERAL;
-    bool check = false; int complaints = 0;
+    bool check = false; int complaints = 0, grid = 0; // grid: 0 picks one to suit the card
 
     int findMem(u32 bits, VkMemoryPropertyFlags f) { for (u32 i = 0; i < mp.memoryTypeCount; i++) if ((bits >> i & 1) && (mp.memoryTypes[i].propertyFlags & f) == f) return (int)i; return -1; }
     u32 memType(u32 bits, VkMemoryPropertyFlags f) { int i = findMem(bits, f); if (i < 0) fatal("No suitable graphics memory"); return (u32)i; }
@@ -110,7 +111,8 @@ struct Renderer {
             for (u32 j = 0; j < k; j++) { VkBool32 ok = 0; vkGetPhysicalDeviceSurfaceSupportKHR(pds[i], j, surf, &ok); const VkQueueFlags need = VK_QUEUE_GRAPHICS_BIT | VK_QUEUE_COMPUTE_BIT; if (!ok || (fp[j].queueFlags & need) != need) continue; int score = p.deviceType == VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU ? 3 : p.deviceType == VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU ? 2 : 1; if (score > best) { best = score; pd = pds[i]; qf = j; props = p; } break; }
         }
         if (!pd) fatal("No graphics card with Vulkan 1.3 found.\nUpdate the graphics driver."); vkGetPhysicalDeviceMemoryProperties(pd, &mp); for (u32 i = 0; i < mp.memoryHeapCount; i++) if (mp.memoryHeaps[i].flags & VK_MEMORY_HEAP_DEVICE_LOCAL_BIT) vram = tmax(vram, mp.memoryHeaps[i].size);
-        LOG("gpu: %s, %d MB", props.deviceName, (int)(vram >> 20)); maxSnaps = vram > (7ull << 30) ? 6 : vram > (3500ull << 20) ? 4 : 2;
+        // the fine grid needs 1.3 GB, plus 1 GB for every step of undo
+        if (!grid) grid = vram > (5500ull << 20) && props.deviceType == VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU ? 2 : 1; g_Z = grid;
         float pr = 1; VkDeviceQueueCreateInfo qi = { VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO }; qi.queueFamilyIndex = qf; qi.queueCount = 1; qi.pQueuePriorities = &pr; VkPhysicalDeviceVulkan13Features f13 = { VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES }; f13.dynamicRendering = f13.synchronization2 = VK_TRUE; const char* dx = VK_KHR_SWAPCHAIN_EXTENSION_NAME;
         VkDeviceCreateInfo di = { VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO }; di.pNext = &f13; di.queueCreateInfoCount = 1; di.pQueueCreateInfos = &qi; di.enabledExtensionCount = 1; di.ppEnabledExtensionNames = &dx; VKC(vkCreateDevice(pd, &di, 0, &dev));
 #define X(n) n = (PFN_##n)vkGetDeviceProcAddr(dev, #n); if (!n) fatal("Missing Vulkan function " #n);
@@ -122,10 +124,12 @@ struct Renderer {
             VkFenceCreateInfo fi = { VK_STRUCTURE_TYPE_FENCE_CREATE_INFO }; fi.flags = VK_FENCE_CREATE_SIGNALED_BIT; VKC(vkCreateFence(dev, &fi, 0, &fence[i])); VkSemaphoreCreateInfo s = { VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO }; VKC(vkCreateSemaphore(dev, &s, 0, &semAcq[i]));
             ubo[i] = makeBuf(sizeof(Glob), VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT, true); tileB[i] = makeBuf(4 * 4 * NTILE, SB, true); uiB[i] = makeBuf(UI_BYTES, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT, true); statR[i] = makeBuf(4096, TD, true, true); memset(statR[i].p, 0, 4096); hairB[i] = makeBuf(16 * HSTEPS * HMAX, SB, true);
         }
-        stat = makeBuf(4096, SB | TD | TS, false); hairMap = makeBuf(4 * BRUSH * BRUSH, SB | TD, false);
-        { u32 k = 0; vkGetPhysicalDeviceSurfaceFormatsKHR(pd, surf, &k, 0); std::vector<VkSurfaceFormatKHR> f(k + 1); vkGetPhysicalDeviceSurfaceFormatsKHR(pd, surf, &k, f.data()); scFmt = f[0].format; scCs = f[0].colorSpace; for (u32 i = 0; i < k; i++) if (f[i].format == VK_FORMAT_B8G8R8A8_UNORM || f[i].format == VK_FORMAT_R8G8B8A8_UNORM) { scFmt = f[i].format; scCs = f[i].colorSpace; break; } }
         const VkImageUsageFlags IU = VK_IMAGE_USAGE_STORAGE_BIT | VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
-        canvas = makeImg(SW, SH, NLAYER, HF, IU); brush = makeImg(BRUSH, BRUSH, 24, HF, IU); surfI = makeImg(SW, SH, 1, HF, IU); hgt = makeImg(SW, SH, 1, HF, IU);
+        if (!tryImg(canvas, UW * g_Z, UH * g_Z, NLAYER, HF, IU)) { g_Z = 1; canvas = makeImg(UW, UH, NLAYER, HF, IU); } const int B = BRUSH * g_Z, w_ = UW * g_Z, h_ = UH * g_Z;
+        { long long mb = (long long)(vram >> 20), one = 252ll * g_Z * g_Z; maxSnaps = clampv((int)((mb - one * 5 / 4 - 1500) / one), 2, 6); LOG("gpu: %s, %d MB, %d x %d cells of %.1f mm, %d undo copies", props.deviceName, (int)mb, w_, h_, .2f / g_Z, maxSnaps); }
+        stat = makeBuf(4096, SB | TD | TS, false); hairMap = makeBuf(4 * B * B, SB | TD, false);
+        { u32 k = 0; vkGetPhysicalDeviceSurfaceFormatsKHR(pd, surf, &k, 0); std::vector<VkSurfaceFormatKHR> f(k + 1); vkGetPhysicalDeviceSurfaceFormatsKHR(pd, surf, &k, f.data()); scFmt = f[0].format; scCs = f[0].colorSpace; for (u32 i = 0; i < k; i++) if (f[i].format == VK_FORMAT_B8G8R8A8_UNORM || f[i].format == VK_FORMAT_R8G8B8A8_UNORM) { scFmt = f[i].format; scCs = f[i].colorSpace; break; } }
+        brush = makeImg(B, B, 24, HF, IU); surfI = makeImg(w_, h_, 1, HF, IU); hgt = makeImg(w_, h_, 1, HF, IU);
         VkSamplerCreateInfo sm = { VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO }; sm.magFilter = sm.minFilter = VK_FILTER_LINEAR; sm.addressModeU = sm.addressModeV = sm.addressModeW = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE; VKC(vkCreateSampler(dev, &sm, 0, &sLin));
         const int NB = 12; const VkDescriptorType DT[NB] = { VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER };
         VkDescriptorSetLayoutBinding b[NB] = {}; for (int i = 0; i < NB; i++) { b[i].binding = i; b[i].descriptorCount = 1; b[i].descriptorType = DT[i]; b[i].stageFlags = i == 0 ? VK_SHADER_STAGE_COMPUTE_BIT | VK_SHADER_STAGE_FRAGMENT_BIT : i >= 7 && i < 10 ? VK_SHADER_STAGE_FRAGMENT_BIT : VK_SHADER_STAGE_COMPUTE_BIT; }

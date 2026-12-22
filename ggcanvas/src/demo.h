@@ -118,6 +118,6 @@ struct Demo {
         // their feet in the grass
         const Path foot = { { -10, 1035 }, { 300, 1040 }, { 480, 1010 } }; grass(gd, 10, 110, foot, -5, 480, .6f, 1); dry(); grass(gm, 2.2f, 130, foot, -5, 480, .7f, .8f); dry(); grass(gl, 1.7f, 80, foot, -5, 480, .7f, .8f); dry(); bushes(7, 11);
         mix({ { 5, 5 }, { 0, .4f } }, T_RIGGER, 1.6f, 1, .2f); for (int i = 0; i < 2; i++) { float x = 1450 + i * 26.0f, y = 1120; Path g; for (int k = 0; k <= 12; k++) { float q = k * .5236f; g.push_back({ x + 8 * cosf(q), y - 8 * sinf(q) }); } s(g, .7f); s({ { x + 8, y - 8 }, { x + 8, y + 12 }, { x + 1, y + 18 }, { x - 7, y + 14 } }, .7f); }
-        dry(); a.lightHt = 50; stage("bob"); CreateDirectoryA("paintings", 0); a.save("paintings/happy_little_trees.ggcanvas"); a.noUndo = false;
+        dry(); a.lightHt = 50; stage("bob"); CreateDirectoryA("paintings", 0); a.save(g_Z > 1 ? "paintings/happy_little_trees_fine.ggcanvas" : "paintings/happy_little_trees.ggcanvas"); a.noUndo = false;
     }
 };

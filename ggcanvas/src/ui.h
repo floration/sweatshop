@@ -38,7 +38,7 @@ struct UI {
     int pick(v2 p, v2& c) { if (palRect().has(p)) { c = toCellLocked(p, 1); return 1; } if (overPanel) return -1; c = toCellLocked(p, 0); const float M = 100; return c.x > -M && c.y > -M && c.x < SHAPEW[a.shapeId] + M && c.y < SHAPEH[a.shapeId] + M ? 0 : -1; }
     // While a stroke is running it stays on the surface it started on, even past the edge
     v2 toCellLocked(v2 p, int region) { Rect r = palRect(); if (region == 1) return { PALX + (p.x - r.x) * PALW / r.w, (p.y - r.y) * PALW / r.w }; return { (p.x - pan.x) / zoom, (p.y - pan.y) / zoom }; }
-    void zoomAt(v2 p, float k) { float z = clampv(zoom * k, .2f, 12.0f); pan = p - (p - pan) * (z / zoom); zoom = z; }
+    void zoomAt(v2 p, float k) { float z = clampv(zoom * k, .2f, 20.0f); pan = p - (p - pan) * (z / zoom); zoom = z; }
 
     void icon(int t, Rect r, u32 c) {
         float x = r.x + 13 * s, y = r.y + r.h / 2, k = s;

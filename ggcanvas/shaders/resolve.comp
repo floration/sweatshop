@@ -4,7 +4,7 @@
 #include "common.glsl"
 layout(local_size_x = 8, local_size_y = 8) in;
 void main() {
-    uint t = tiles[pc.i.x + int(gl_WorkGroupID.x)]; ivec2 p = ivec2(t & 0xffffu, t >> 16) * 64 + ivec2(gl_WorkGroupID.yz * 8u + gl_LocalInvocationID.xy);
+    uint t = tiles[pc.i.x + int(gl_WorkGroupID.x)]; ivec2 p = ivec2(t & 0xffffu, t >> 16) * 64 * ZI + ivec2(gl_WorkGroupID.yz * 8u + gl_LocalInvocationID.xy);
     int r = region(p); if (r < 0) return;
     vec4 a = cl(p, L_F0), b = cl(p, L_F1), df = cl(p, L_DF), base = cl(p, L_BASE), r0 = cl(p, L_R), r1 = cl(p, L_R + 1);
     float h = wetH(a, b), cap = max(g.sup[r * 2].x, 1.0), damp = clamp(df.y / cap, 0.0, 1.0), por = base.w, voids, gloss = (1.0 - base.w) * 0.5;

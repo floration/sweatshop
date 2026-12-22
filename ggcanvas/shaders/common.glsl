@@ -1,7 +1,11 @@
 // common.glsl - shared by every compute pass.
-// Units: every thickness is in micrometres (um), one cell is 0.2 mm wide, stresses are Pa, viscosity Pa.s, time in seconds.
+// Units: every thickness is in micrometres (um), stresses are Pa, viscosity Pa.s, time in seconds.
+// Lengths on the surface: one unit is 0.2 mm. The grid has Z cells to a unit: 2 (0.1 mm cells), or 1 on small graphics cards.
+// Everything with a real size is worked out in units, so paint behaves the same on both grids and the fine one only adds detail.
 const float PI = 3.14159265;
-const float CELL_UM = 200.0;
+#define Z g.scr.w
+#define ZI int(g.scr.w)
+#define CELL_UM (200.0 / g.scr.w)
 
 layout(std140, binding = 0) uniform Glob {
     vec4 K[32];      // absorption per um of pigment, 8 wavelength bands, two vec4 per pigment
@@ -20,7 +24,7 @@ layout(std140, binding = 0) uniform Glob {
     vec4 cv;         // canvas on screen: scale, x, y, zoomed out
     vec4 pv;         // palette on screen
     vec4 light;      // direction to the lamp, specular strength
-    vec4 scr;        // width, height, dampness overlay, -
+    vec4 scr;        // width, height, dampness overlay, cells per unit
 } g;
 
 int region(ivec2 p) {
@@ -119,16 +123,18 @@ void layer(vec4 p[4], vec4 a, float gum, float ps, inout vec4 r0, inout vec4 r1,
 }
 #endif
 
-// Relief of a bare support in um, mean about zero. kind: 0 plain weave, 1 paper, 2 smooth, 3 long-fibre paper
+// Relief of a bare support in um at p (in units), mean about zero. kind: 0 plain weave, 1 paper, 2 smooth, 3 long-fibre paper
 float supportH(vec2 p, float kind, float pitch, float relief) {
     if (kind < 0.5) {
         vec2 u = p / pitch; u.x += (fbm(vec2(u.x * 0.6, u.y * 0.07)) - 0.5) * 0.9; u.y += (fbm(vec2(u.x * 0.07, u.y * 0.6) + 31.0) - 0.5) * 0.9;
         vec2 f = fract(u) * 2.0 - 1.0; ivec2 c = ivec2(floor(u)); float s = ((c.x + c.y) & 1) == 0 ? 1.0 : -1.0;
         float warp = sqrt(1.0 - f.x * f.x * 0.9) + 0.5 * s * cos(f.y * PI * 0.5), weft = sqrt(1.0 - f.y * f.y * 0.9) - 0.5 * s * cos(f.x * PI * 0.5);
         float th = 0.8 + 0.4 * hash2(ivec2(warp > weft ? c.x : c.y + 977, warp > weft ? 3 : 5));
-        return (max(warp, weft) - 1.12) * relief * 1.3 * th;
+        // the fine grid can show the twisted strands each thread is spun from
+        float strand = 0.0; if (Z > 1.5) { vec2 g2 = warp > weft ? f : f.yx; float k = hash2(ivec2(warp > weft ? c.x : c.y + 977, 9)); strand = 0.09 * sin((g2.x * 1.1 + g2.y) * PI * 1.5 + k * 6.28) * (1.0 - g2.x * g2.x); }
+        return (max(warp, weft) - 1.12 + strand) * relief * 1.3 * th;
     }
-    if (kind < 1.5) { float n = fbm(p / pitch), m = fbm(p / pitch * 0.45 + 50.0); return ((1.0 - abs(n * 2.0 - 0.95) * 1.6) * 0.7 + m * 0.6 - 0.72) * relief * 2.0; }
+    if (kind < 1.5) { float n = fbm(p / pitch), m = fbm(p / pitch * 0.45 + 50.0), fuzz = Z > 1.5 ? (vnoise(p * vec2(1.7, 1.3) + 21.0) - 0.5) * 0.03 : 0.0; return ((1.0 - abs(n * 2.0 - 0.95) * 1.6) * 0.7 + m * 0.6 - 0.72 + fuzz) * relief * 2.0; }
     if (kind < 2.5) return (fbm(p / pitch) - 0.45) * relief * 2.0;
     float a = vnoise(vec2(p.x * 0.05 + p.y * 0.4, p.y * 0.05 - p.x * 0.02)), b = vnoise(vec2(p.x * 0.35 - p.y * 0.2, p.y * 0.06 + p.x * 0.05) + 40.0);
     return (max(a, b) - 0.6) * relief * 2.0;

@@ -21,18 +21,25 @@ struct Test {
     }
     // layers are fetched only when something looks at them
     void read() { L.assign(NLAYER, {}); }
-    void fetch(int l) { std::vector<u8> px; a.vk.layerIO(a.vk.canvas, l, px, false); L[l].resize(px.size() / 2); const u16* h = (const u16*)px.data(); for (size_t i = 0; i < L[l].size(); i++) L[l][i] = halfToFloat(h[i]); }
-    float at(int x, int y, int l, int c) { if (L[l].empty()) fetch(l); return L[l][((size_t)y * SW + x) * 4 + c]; }
-    double sum(int l, int c, int x0 = 0, int y0 = 0, int x1 = PALX, int y1 = SH) { double s = 0; for (int y = y0; y < y1; y++) for (int x = x0; x < x1; x++) s += at(x, y, l, c); return s; }
+    // Everything is measured per unit of 0.2 mm, averaged over the cells in it, so both grids are held to the same numbers.
+    static void toUnits(const std::vector<u8>& px, std::vector<float>& o) {
+        const u16* h = (const u16*)px.data(); const int Z = g_Z; o.assign((size_t)UW * UH * 4, 0); parFor(UH, [&](int y) { for (int j = 0; j < Z; j++) for (int x = 0; x < UW * Z; x++) for (int c = 0; c < 4; c++) o[((size_t)y * UW + x / Z) * 4 + c] += halfToFloat(h[((size_t)(y * Z + j) * UW * Z + x) * 4 + c]) / (Z * Z); });
+    }
+    void fetch(int l) { std::vector<u8> px; a.vk.layerIO(a.vk.canvas, l, px, false); toUnits(px, L[l]); }
+    float at(int x, int y, int l, int c) { if (L[l].empty()) fetch(l); return L[l][((size_t)y * UW + x) * 4 + c]; }
+    double sum(int l, int c, int x0 = 0, int y0 = 0, int x1 = PALX, int y1 = UH) { double s = 0; for (int y = y0; y < y1; y++) for (int x = x0; x < x1; x++) s += at(x, y, l, c); return s; }
     // average color of a patch, linear light
+    std::vector<float> surfU; u32 surfFrame = 0;
     RGB col(int x0, int y0, int x1, int y1) {
-        std::vector<u8> px; a.vk.layerIO(a.vk.surfI, 0, px, false); const u16* h = (const u16*)px.data(); double r = 0, g = 0, b = 0; int k = 0;
-        for (int y = y0; y < y1; y++) for (int x = x0; x < x1; x++, k++) { size_t i = ((size_t)y * SW + x) * 4; r += halfToFloat(h[i]); g += halfToFloat(h[i + 1]); b += halfToFloat(h[i + 2]); }
+        if (surfFrame != a.frameNo || surfU.empty()) { std::vector<u8> px; a.vk.layerIO(a.vk.surfI, 0, px, false); toUnits(px, surfU); surfFrame = a.frameNo; } double r = 0, g = 0, b = 0; int k = 0;
+        for (int y = y0; y < y1; y++) for (int x = x0; x < x1; x++, k++) { const float* h = &surfU[((size_t)y * UW + x) * 4]; r += h[0]; g += h[1]; b += h[2]; }
         return { (float)(r / k), (float)(g / k), (float)(b / k) };
     }
+    const char* pre() { return g_Z == 1 ? "coarse_" : ""; }
     static float lum(RGB c) { return .2126f * c.r + .7152f * c.g + .0722f * c.b; }
-    void png(const char* nm) { char p[200]; snprintf(p, 200, "test_results/%s.png", nm); a.exportPng(p); }
-    void screen(const char* nm) { for (int i = 0; i < 4; i++) { ui.build(); a.frame(1 / 60.0f, ui.v, false); } char p[200]; snprintf(p, 200, "test_results/%s.png", nm); a.vk.grab(p, a.vk.scr); }
+    void png(const char* nm) { char p[200]; snprintf(p, 200, "test_results/%s%s.png", pre(), nm); a.exportPng(p); }
+    void shot(const char* nm) { ui.build(); a.frame(1 / 60.0f, ui.v, false); char p[200]; snprintf(p, 200, "test_results/%s%s.png", pre(), nm); a.vk.grab(p, a.vk.scr); }
+    void screen(const char* nm) { for (int i = 0; i < 3; i++) { ui.build(); a.frame(1 / 60.0f, ui.v, false); } shot(nm); }
     double brushPig(int i) { run(.05); return a.brushSum[i]; }
     double wetLeft() { read(); double s = 0; for (int c = 0; c < 4; c++) s += sum(4, c); return s; }
     void patch(int type, int pig, int sup, float thin = -1) { fresh(sup); paint(type, { pig }, T_FLAT, 24, 1.0f, thin); for (int i = 0; i < 4; i++) stroke({ { 250, 300 + i * 60.0f }, { 800, 300 + i * 60.0f } }, .5f); run(.3); }
@@ -71,7 +78,7 @@ struct Test {
     }
     void rim() {
         LOG("-- wash edges"); fresh(6); paint(WATERCOLOR, { 12 }, T_MOP, 34, 1.2f); for (int i = 0; i < 5; i++) stroke({ { 300, 300 + i * 70.0f }, { 800, 300 + i * 70.0f } }, .6f); run(4); a.timeScale = 20; run(45); a.timeScale = 1; wait(1500); read();
-        std::vector<float> row(SW, 0); for (int x = 100; x < 1100; x++) for (int y = 380; y < 480; y++) row[x] += (at(x, y, 9, 0) + at(x, y, 3, 0)) / 100; int e = 100; while (e < 1000 && row[e] < .02f) e++; float edge = 0, mid = 0; for (int x = e; x < e + 22; x++) edge = tmax(edge, (row[x] + row[x + 1] + row[x + 2]) / 3); for (int x = 480; x < 620; x++) mid += row[x] / 140; ok(edge > mid * 1.2f, "a drying wash gathers pigment at its rim (rim %.2f um, middle %.2f um)", edge, mid); png("03_wash_edges");
+        std::vector<float> row(UW, 0); for (int x = 100; x < 1100; x++) for (int y = 380; y < 480; y++) row[x] += (at(x, y, 9, 0) + at(x, y, 3, 0)) / 100; int e = 100; while (e < 1000 && row[e] < .02f) e++; float edge = 0, mid = 0; for (int x = e; x < e + 22; x++) edge = tmax(edge, (row[x] + row[x + 1] + row[x + 2]) / 3); for (int x = 480; x < 620; x++) mid += row[x] / 140; ok(edge > mid * 1.2f, "a drying wash gathers pigment at its rim (rim %.2f um, middle %.2f um)", edge, mid); png("03_wash_edges");
     }
     double grain(int pig) { fresh(5); paint(WATERCOLOR, { pig }, T_MOP, 34, 1.2f); for (int i = 0; i < 5; i++) stroke({ { 300, 300 + i * 70.0f }, { 800, 300 + i * 70.0f } }, .6f); run(15); wait(2400); read(); double s = 0, s2 = 0; int c = 0; for (int y = 380; y < 520; y++) for (int x = 420; x < 680; x++, c++) { double v = at(x, y, 6 + pig / 4, pig & 3); s += v; s2 += v * v; } s /= c; return sqrt(tmax(0.0, s2 / c - s * s)) / (s + 1e-6); }
     void grains() { LOG("-- granulation"); double gu = grain(10); png("04_granulation_ultramarine"); double gp = grain(12); png("05_staining_phthalo"); ok(gu > gp * 1.25, "ultramarine granulates on rough paper, phthalo lies even (%.2f vs %.2f)", gu, gp); }
@@ -79,13 +86,11 @@ struct Test {
         LOG("-- running, feathering, beading");
         auto drip = [&](int type, float th) { fresh(0); paint(type, { 5 }, T_MOP, 30, 1.6f, th); a.tilt = 85; for (int i = 0; i < 3; i++) stroke({ { 250, 250 + i * 25.0f }, { 850, 250 + i * 25.0f } }, .9f); run(6); read(); int lo = 0; for (int y = 0; y < 1150; y++) for (int x = 200; x < 900; x++) if (at(x, y, 1, 1) + at(x, y, 7, 1) > .05f) lo = y; return lo; };
         int d1 = drip(ACRYLIC, .85f); png("06_drips"); int d0 = drip(OIL, 0); ok(d1 > d0 + 60, "thin acrylic runs down an upright canvas, tube oil stays put (to row %d vs %d)", d1, d0); a.tilt = 0;
-        auto spread = [&](int sup) { fresh(sup); paint(INK, { 15 }, T_ROUND, 5, 1.0f); stroke({ { 300, 400 }, { 700, 400 } }, .7f, 60); run(20); int c = 0; RGB bare = col(500, 150, 540, 170); for (int y = 200; y < 600; y += 2) if (lum(col1(500, y, 540, y + 2)) < lum(bare) * .75f) c += 2; return c; };
+        auto spread = [&](int sup) { fresh(sup); paint(INK, { 15 }, T_ROUND, 5, 1.0f); stroke({ { 300, 400 }, { 700, 400 } }, .7f, 60); run(20); int c = 0; RGB bare = col(500, 150, 540, 170); for (int y = 200; y < 600; y += 2) if (lum(col(500, y, 540, y + 2)) < lum(bare) * .75f) c += 2; return c; };
         int sx = spread(7); png("07_ink_on_xuan"); int sh = spread(6); ok(sx > sh * 1.25, "ink feathers on xuan, stays crisp on hot press (%d vs %d cells)", sx, sh);
         fresh(3); paint(OIL, { 0 }, T_FLAT, 40, 1.0f, 0, 1.0f); for (int i = 0; i < 5; i++) stroke({ { 200, 250 + i * 110.0f }, { 950, 250 + i * 110.0f } }, .6f); wait(86400 * 40); paint(WATERCOLOR, { 12 }, T_MOP, 30, 1.0f); for (int i = 0; i < 5; i++) stroke({ { 300, 300 + i * 80.0f }, { 850, 300 + i * 80.0f } }, .6f); run(12); read(); int bare = 0, wetc = 0; for (int y = 300; y < 620; y++) for (int x = 330; x < 820; x++) { float h = at(x, y, 4, 0); if (h > 60) wetc++; else if (h < 15) bare++; }
         double fr = bare / (490.0 * 320); png("08_water_beads_on_oil"); ok(fr > .15 && wetc > 1000, "watercolor beads on dry oil (%.0f%% left bare)", fr * 100);
     }
-    std::vector<u8> surfPx; u32 surfFrame = 0;
-    RGB col1(int x0, int y0, int x1, int y1) { if (surfFrame != a.frameNo || surfPx.empty()) { a.vk.layerIO(a.vk.surfI, 0, surfPx, false); surfFrame = a.frameNo; } const u16* h = (const u16*)surfPx.data(); RGB o = {}; int k = (x1 - x0) * (y1 - y0); for (int y = y0; y < y1; y++) for (int x = x0; x < x1; x++) { size_t i = ((size_t)y * SW + x) * 4; o.r += halfToFloat(h[i]) / k; o.g += halfToFloat(h[i + 1]) / k; o.b += halfToFloat(h[i + 2]) / k; } return o; }
     // looks at the first part of the stroke, before the brush runs out
     float cover(int sup, float P) { fresh(sup); paint(OIL, { 15 }, T_FLAT, 24, .25f); a.redip = false; stroke({ { 250, 400 }, { 850, 400 } }, P); a.redip = true; read(); int c = 0, k2 = 0; for (int y = 380; y < 420; y++) for (int x = 290; x < 450; x++, k2++) if (at(x, y, 3, 3) > 1) c++; return (float)c / k2; }
     void surface() {
@@ -95,7 +100,19 @@ struct Test {
     void files() {
         LOG("-- undo and files");
         fresh(0); paint(OIL, { 5 }, T_FLAT, 20); stroke({ { 200, 300 }, { 700, 300 } }); read(); double s1 = sum(1, 1); stroke({ { 200, 500 }, { 700, 500 } }); a.queue(Op::UNDO); run(.1); read(); double s2 = sum(1, 1); ok(fabs(s1 - s2) < .001 * s1, "undo brings the last state back"); a.queue(Op::REDO); run(.1); read(); ok(sum(1, 1) > s1 * 1.3, "redo works"); double s3 = sum(1, 1);
-        bool sv = a.save("test_results/t.ggcanvas"); fresh(2, 2); bool op = a.open("test_results/t.ggcanvas"); read(); ok(sv && op && fabs(sum(1, 1) - s3) < 1e-6 * s3 && a.support == 0, "a saved painting opens exactly as it was, still wet"); ok(!a.open("test_results/ggcanvas.log"), "a file that is not a painting is refused");
+        const char* tp = g_Z == 1 ? "test_results/t1.ggcanvas" : "test_results/t.ggcanvas"; double c0 = nowSec(); bool sv = a.save(tp); double c1 = nowSec(); fresh(2, 2); double c2 = nowSec(); bool op = a.open(tp); LOG("       saving takes %.1f s, opening %.1f s", c1 - c0, nowSec() - c2); read(); ok(sv && op && fabs(sum(1, 1) - s3) < 1e-6 * s3 && a.support == 0, "a saved painting opens exactly as it was, still wet"); ok(!a.open("test_results/ggcanvas.log"), "a file that is not a painting is refused");
+        // the other grid: take the layers over there and back, and see that the paint is all still there
+        int to = 3 - g_Z; double in = 0, out = 0, there = 0; std::vector<u8> px; a.vk.layerIO(a.vk.canvas, 1, px, false); auto total = [](const std::vector<u8>& p, int Z) { double s = 0; const u16* h = (const u16*)p.data(); for (size_t i = 1; i < p.size() / 2; i += 4) s += halfToFloat(h[i]); return s / (Z * Z); };
+        in = total(px, g_Z); App::regrid(px, g_Z, to, a.shapeId); there = total(px, to); App::regrid(px, to, g_Z, a.shapeId); out = total(px, g_Z); ok(fabs(there - in) < .003 * in && fabs(out - in) < .003 * in, "a painting keeps its paint when it moves between the coarse and the fine grid (%.0f, %.0f, %.0f)", in, there, out);
+        const char* old = "paintings/happy_little_trees.ggcanvas"; if (FILE* f = fopen(old, "rb")) { fclose(f); c0 = nowSec(); bool got = a.open(old); LOG("       opened in %.1f s", nowSec() - c0); ok(got, "a painting saved by the earlier version opens"); run(.1); png("23_old_painting"); }
+    }
+    // A few square centimetres seen from very close: weave, bristle marks, hairlines, a knife edge
+    void detail() {
+        LOG("-- detail"); fresh(0, 0); paint(OIL, { 10 }, T_FLAT, 14, .9f); stroke({ { 380, 330 }, { 600, 330 } }, .5f); paint(OIL, { 4, 4, 5 }, T_FLAT, 14, .10f); stroke({ { 380, 395 }, { 600, 395 } }, .25f); wait(86400 * 40);
+        paint(OIL, { 0 }, T_RIGGER, 1, 1, .2f); for (int i = 0; i < 5; i++) stroke({ { 410 + i * 9.0f, 300 }, { 440 + i * 9.0f, 420 } }, .15f + .12f * i); paint(OIL, { 0, 0, 2 }, T_KNIFE, 8, .9f); stroke({ { 535, 300 }, { 545, 370 } }, .5f); paint(OIL, { 5 }, T_ROUND, 3, 1); stroke({ { 500, 300 }, { 505, 360 }, { 480, 425 } }, .4f);
+        ui.showBrush = false; ui.m = { 100, 850 }; ui.zoom = 6; ui.pan = { 226 - 402 * 6.0f, -302 * 6.0f }; a.lightHt = 34; shot("22_detail"); a.lightHt = 42; ui.showBrush = true; ui.fit();
+        // how much of the paint varies inside one 0.2 mm unit
+        if (g_Z > 1) { std::vector<u8> px; a.vk.layerIO(a.vk.canvas, 11, px, false); const u16* h = (const u16*)px.data(); int W = UW * g_Z, n = 0, k = 0; for (int y = 300; y < 360; y++) for (int x = 400; x < 580; x++) { float lo = 1e9f, hi = 0; for (int j = 0; j < 4; j++) { float v = halfToFloat(h[((size_t)(y * 2 + j / 2) * W + x * 2 + j % 2) * 4]); lo = tmin(lo, v); hi = tmax(hi, v); } k++; n += hi - lo > 8; } ok(n > k / 5, "the finer cells carry detail of their own (%d%% of spots 0.2 mm wide are uneven inside)", 100 * n / k); }
     }
     // A small picture made only with the tools, as a look at the whole thing
     void picture() {
@@ -115,6 +132,8 @@ struct Test {
         paint(OIL, { 5 }, T_FLAT, 16); ui.lastTube = 5; ui.m = { 700, 420 }; screen("12_screen"); ui.help = true; screen("13_help"); ui.help = false; ui.fresh = true; screen("14_new"); ui.fresh = false; a.dampView = true; screen("15_wetness"); a.dampView = false;
     }
     void speed() { fresh(0, 0); paint(OIL, { 5 }, T_FLAT, 34, 1.2f, .8f); for (int i = 0; i < 9; i++) stroke({ { -20, 60 + i * 120.0f }, { 1560, 60 + i * 120.0f } }, .6f, 600); double q0 = nowSec(); run(1); vkDeviceWaitIdle(a.vk.dev); LOG("       whole canvas wet and moving: %.1f ms a frame", (nowSec() - q0) * 1000 / 60);
+        std::vector<UiV> none(3); q0 = nowSec(); for (int i = 0; i < 60; i++) a.frame(1 / 60.0f, none, false); vkDeviceWaitIdle(a.vk.dev); LOG("       the same with the picture drawn: %.1f ms a frame", (nowSec() - q0) * 1000 / 60);
+        for (int w : { 1, 2, 4, 7 }) { a.without = w; a.wakeAll(); run(.1); vkDeviceWaitIdle(a.vk.dev); q0 = nowSec(); run(.5); vkDeviceWaitIdle(a.vk.dev); LOG("       without %s: %.1f ms", w == 1 ? "flow" : w == 2 ? "drying" : w == 4 ? "colors" : "all three", (nowSec() - q0) * 1000 / 30); } a.without = 0;
         // the same quick drag with the largest brush of hairs and with the knife, which has none, so other load on the card shows in both
         a.testing = false; for (int tool : { T_FLAT, T_KNIFE, T_MOP }) { fresh(0, 0); paint(OIL, { 5 }, tool, 48, 1, .1f); run(.2); a.strokeBegin({ 150, 500 }, .6f, 0); double t0 = nowSec(); for (int i = 1; i <= 120; i++) { a.strokeMove({ 750 - 600 * cosf(i * .06f), 500 + 300 * sinf(i * .12f) }, .6f, 1 / 60.0f); a.frame(1 / 60.0f, {}, false); } vkDeviceWaitIdle(a.vk.dev); LOG("       fast drag, 48 mm %s: %.1f ms a frame, %d steps left waiting", TOOL[tool].name, (nowSec() - t0) * 1000 / 120, (int)a.ops.size()); a.strokeEnd(.6f); a.testing = true; settle(); a.testing = false; }
         a.testing = true; Hairs h; h.make(T_FLAT, 120); std::vector<HairSeg> o(Hairs::MAXN); double c0 = nowSec(); int m = 0; for (int i = 0; i < 4000; i++) m += h.step({ 500 + i * 3.0f, 500 }, 1.57f, .6f, 3, i == 0, .3f, o.data()); LOG("       bending %d hairs: %.1f us a step on the processor", m / 4000, (nowSec() - c0) * 1e6 / 4000); }
@@ -129,8 +148,8 @@ struct Test {
         a.redip = true; auto tufts = [&](float load) { fresh(3); paint(OIL, { 15 }, T_FLAT, 24, load); run(.1); a.redip = false; stroke({ { 200, 400 }, { 700, 400 } }, .35f); a.redip = true; read(); int edges = 0; for (int x = 560; x < 660; x += 4) for (int y = 345; y < 455; y++) edges += (at(x, y, 3, 3) > 1) != (at(x, y + 1, 3, 3) > 1); return edges / 25.0f; }; float e0 = tufts(1.0f), e1 = tufts(.12f); ok(e1 > e0 + 2, "a starved flat splits into tufts (%.0f edges across, %.0f when full)", e1, e0);
         // friction: while moving right the tips lie to the left of their roots, and swing over when the stroke turns back
         fresh(3); paint(OIL, { 15 }, T_FLAT, 24, 1.0f); a.strokeBegin({ 300, 400 }, .6f, 0); for (int i = 1; i <= 30; i++) { a.strokeMove({ 300 + i * 10.0f, 400 }, .6f, 1 / 60.0f); a.frame(1 / 60.0f, {}, false); } float lx = a.hairs.lag.x; int tc = a.hairs.touching; for (int i = 1; i <= 25; i++) { a.strokeMove({ 600 - i * 10.0f, 400 }, .6f, 1 / 60.0f); a.frame(1 / 60.0f, {}, false); } float rx = a.hairs.lag.x; ok(lx < -5 && rx > 5, "hair tips trail behind and swing round on the way back (%.0f, then %+.0f cells, %d hairs touching)", lx, rx, tc);
-        ui.fit(); ui.zoom = 2.4f; ui.pan = { 700 - 350 * 2.4f, 480 - 400 * 2.4f }; ui.m = { 700, 480 }; { ui.build(); a.frame(1 / 60.0f, ui.v, false); a.vk.grab("test_results/19_flat_closeup.png", a.vk.scr); } a.strokeEnd(.6f); settle();
-        paint(OIL, { 5 }, T_ROUND, 10, 1.0f, .1f); a.strokeBegin({ 330, 300 }, .8f, 0); for (int i = 1; i <= 30; i++) { a.strokeMove({ 330 + i * 5.0f, 300 + 20 * sinf(i * .2f) }, .8f, 1 / 60.0f); a.frame(1 / 60.0f, {}, false); } ui.pan = { 700 - 480 * 2.4f, 480 - 294 * 2.4f }; { ui.build(); a.frame(1 / 60.0f, ui.v, false); a.vk.grab("test_results/20_round_closeup.png", a.vk.scr); } a.strokeEnd(.8f); settle();
+        ui.fit(); ui.zoom = 2.4f; ui.pan = { 700 - 350 * 2.4f, 480 - 400 * 2.4f }; ui.m = { 700, 480 }; shot("19_flat_closeup"); a.strokeEnd(.6f); settle();
+        paint(OIL, { 5 }, T_ROUND, 10, 1.0f, .1f); a.strokeBegin({ 330, 300 }, .8f, 0); for (int i = 1; i <= 30; i++) { a.strokeMove({ 330 + i * 5.0f, 300 + 20 * sinf(i * .2f) }, .8f, 1 / 60.0f); a.frame(1 / 60.0f, {}, false); } ui.pan = { 700 - 480 * 2.4f, 480 - 294 * 2.4f }; shot("20_round_closeup"); a.strokeEnd(.8f); settle(); detail();
     }
     // the same hand as with the mouse: one even setting, and the shape has to come from the movement
     void shapes() {
@@ -150,6 +169,8 @@ struct Test {
     static const int NGROUP = 14;
     int go(int g) {
         double t0 = nowSec(); ui.W = 1600; ui.H = 900; a.vk.setScreen(1600, 900); a.vk.maxSnaps = 3; a.testing = true; run(.1);
+        // a step of undo is 1 GB of graphics memory and four groups run at once, so only the group that tests undo keeps any
+        a.noUndo = g != 11;
         switch (g) { case 0: picture(); break; case 1: swatchOil(); break; case 2: swatchWater(); break; case 3: conserve(); break; case 4: mixing(); break; case 5: oilTime(); break; case 6: waterTime(); break; case 7: rim(); break; case 8: grains(); break; case 9: runs(); break; case 10: surface(); break; case 11: files(); break; case 12: brushes(); break; case 13: shapes(); break; default: speed(); }
         if (a.vk.complaints) ok(false, "Vulkan validation complained %d times", a.vk.complaints); LOG("       group %d: %d checks, %d failed, validation %s, %.0f s", g, n, fails, a.vk.check ? "on" : "off", nowSec() - t0); return fails;
     }
@@ -159,11 +180,15 @@ static int testAll() {
     char me[MAX_PATH]; GetModuleFileNameA(0, me, MAX_PATH); const int N = Test::NGROUP; std::vector<HANDLE> live; int bad = 0, next = 0; double t0 = nowSec();
     // longest groups first, so none of them is left running alone at the end
     static const int ORDER[Test::NGROUP] = { 0, 7, 9, 8, 5, 4, 6, 3, 12, 13, 2, 10, 1, 11 };
-    for (int g = 0; g <= N; g++) { char p[64]; snprintf(p, 64, "test_results/part%d.log", g); DeleteFileA(p); }
-    auto launch = [&](int g) { char c[MAX_PATH + 40]; snprintf(c, sizeof c, "\"%s\" --test=%d", me, g); STARTUPINFOA si = { sizeof si }; PROCESS_INFORMATION pi; if (!CreateProcessA(0, c, 0, 0, FALSE, 0, 0, 0, &si, &pi)) { LOG(" FAIL  could not start group %d", g); bad++; return; } CloseHandle(pi.hThread); live.push_back(pi.hProcess); };
+    // Five groups run again on the coarse grid of small graphics cards; they go by 100 + their number
+    static const int COARSE[5] = { 8, 12, 9, 3, 11 }; std::vector<int> todo(ORDER, ORDER + N), logs; for (int g = 0; g <= N; g++) logs.push_back(g); for (int g : COARSE) { todo.push_back(100 + g); logs.push_back(100 + g); }
+    // While tuning one thing, "only 8 108 14" in obj\autotest runs just those groups
+    bool timing = true; if (FILE* f = fopen("obj/autotest", "r")) { char w[64]; if (fscanf(f, "%63s", w) == 1 && !strcmp(w, "only")) { todo.clear(); logs.clear(); timing = false; int g; while (fscanf(f, "%d", &g) == 1) { logs.push_back(g); if (g == N) timing = true; else todo.push_back(g); } LOG("ONLY SOME OF THE GROUPS:"); } fclose(f); }
+    for (int g : logs) { char p[64]; snprintf(p, 64, "test_results/part%d.log", g); DeleteFileA(p); }
+    auto launch = [&](int g) { char c[MAX_PATH + 40]; snprintf(c, sizeof c, "\"%s\" --test=%d%s", me, g, g >= 100 ? " --coarse" : ""); STARTUPINFOA si = { sizeof si }; PROCESS_INFORMATION pi; if (!CreateProcessA(0, c, 0, 0, FALSE, 0, 0, 0, &si, &pi)) { LOG(" FAIL  could not start group %d", g); bad++; return; } CloseHandle(pi.hThread); live.push_back(pi.hProcess); };
     auto reap = [&]() { DWORD w = WaitForMultipleObjects((DWORD)live.size(), live.data(), FALSE, 180000); if (w >= live.size()) { LOG(" FAIL  a test group hung"); w = 0; TerminateProcess(live[0], 9); WaitForSingleObject(live[0], 5000); } DWORD e = 1; GetExitCodeProcess(live[w], &e); if (e) bad++; CloseHandle(live[w]); live.erase(live.begin() + w); };
-    while (next < N || !live.empty()) { while (next < N && live.size() < 4) launch(ORDER[next++]); if (!live.empty()) reap(); }
-    launch(N); if (!live.empty()) reap();
-    for (int g = 0; g <= N; g++) { char p[64]; snprintf(p, 64, "test_results/part%d.log", g); if (FILE* f = fopen(p, "r")) { char l[1200]; while (fgets(l, sizeof l, f)) fputs(l, g_log); fclose(f); } }
+    const int all = (int)todo.size(); while (next < all || !live.empty()) { while (next < all && live.size() < 4) launch(todo[next++]); if (!live.empty()) reap(); }
+    if (timing) launch(N); if (!live.empty()) reap();
+    for (int g : logs) { char p[64]; snprintf(p, 64, "test_results/part%d.log", g); if (FILE* f = fopen(p, "r")) { char l[1200]; while (fgets(l, sizeof l, f)) fputs(l, g_log); fclose(f); } }
     if (bad) LOG("%d TEST GROUPS FAILED, %.0f s", bad, nowSec() - t0); else LOG("ALL TEST GROUPS PASSED, %.0f s", nowSec() - t0); return bad;
 }

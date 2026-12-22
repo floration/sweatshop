@@ -1,9 +1,18 @@
 ggcanvas
 ========
-A paint and canvas simulator for Windows. Every spot of the canvas (0.2 mm wide) holds real amounts of 16 pigments, water,
+A paint and canvas simulator for Windows. Every spot of the canvas (0.1 mm wide) holds real amounts of 16 pigments, water,
 turpentine, oil, acrylic and gum, and those are what flow, mix, dry and get lit. There are no preset "watercolor effects".
 
 Run ggcanvas_prebuilt.exe, or build it yourself. Needs a graphics card with Vulkan 1.3.
+
+RESOLUTION
+  The canvas is 4096 x 2304 cells (with the palette), 0.1 mm each, and a painting is saved as a PNG of up to 3072 x 2304.
+  That takes 1.3 GB of graphics memory, plus 1 GB for each step of undo. Cards with less than 6 GB, and graphics built into the
+  processor, get the coarse grid instead: 0.2 mm cells, a quarter of the memory and work. You can choose yourself:
+    ggcanvas_prebuilt.exe --coarse     if a wet canvas stutters
+    ggcanvas_prebuilt.exe --fine       to try the fine grid anyway
+  Paintings open on either grid, and so do those saved by earlier versions, but opening an old one adds no detail to it.
+  Paint behaves nearly the same on both. Thin paint runs somewhat further down a tilted canvas on the fine one.
 
 CONTROLS
   Left drag              paint, on the canvas or on the glass palette (pen pressure works)
@@ -37,7 +46,7 @@ WHAT IT SIMULATES
              days, faster with umber than with black. A lean layer over a fat one cracks.
   Brushes    The brush holds paint in its tip and belly and swaps it with the canvas, so it runs out, picks up wet color and
              gets dirty. Stiffness, hair, size, pressure and load all count. A light dry brush only hits the high threads.
-  Hairs      Round, flat, filbert, fan, rigger and mop are made of up to 1000 separate hairs. Pressing brings more of them
+  Hairs      Round, flat, filbert, fan, rigger and mop are made of up to 1600 separate hairs. Pressing brings more of them
              down and bends them, friction makes the tips trail behind, and they swing round when the stroke turns. As the
              paint runs out they gather into tufts and the stroke splits. The brush on screen shows those same hairs.
   Strokes    The head changes shape as it moves: a curve throws weight on its outer side, speed draws it narrow, and it is
@@ -50,7 +59,7 @@ HOW FAR TO TRUST IT
   The pigment curves were fitted by hand to how each pigment is known to look, not measured from samples. Each hair
   bends by a simple rule, not a full elastic rod, hairs do not push each other aside, and a big brush has fewer of them than
   a real one. Paint sits in the brush as a whole, not on each hair. Knife, sponge and rag are still fixed shapes. Where beads and runs start is seeded at random spots. The
-  drying times are typical ones for normal room air. Your picture is one size of grid, so detail under 0.2 mm is not there.
+  drying times are typical ones for normal room air. Your picture is one size of grid, so detail under 0.1 mm is not there.
 
 BUILDING
   build.bat needs Visual Studio Build Tools (or g++). With the Vulkan SDK installed it also recompiles the shaders in
@@ -58,8 +67,8 @@ BUILDING
   If obj\autotest exists, the build also runs the self-test in a hidden window: it paints known things and measures them
   (paint conserved, drying times, mixing, beading, dry brush and so on). Pictures and a log land in test_results\.
 
-  If that file contains the word demo, the build paints the mountain landscape in src\demo.h instead: a few thousand
-  scripted strokes with the program's own brushes. The painting lands in paintings\happy_little_trees.ggcanvas.
+  "only 8 9" in that file runs just those groups. The word demo paints the mountain landscape in src\demo.h instead: a few
+  thousand scripted strokes with the program's own brushes, saved as paintings\happy_little_trees_fine.ggcanvas.
 
   src\paint.h       pigments, paints, surfaces, tools, lamps: the numbers to play with
   src\app.h         strokes, time, undo, files          src\ui.h      interface

@@ -4,10 +4,10 @@
 #include "common.glsl"
 #include "shape.glsl"
 layout(local_size_x = 8, local_size_y = 8) in;
-// pc.a: centre xy, angle, pressure; pc.b: direction xy, travel in cells, speed mm/s; pc.i: brush origin xy, region, tool; pc.j: first cell xy, seed
+// pc.a: centre xy in cells, angle, pressure; pc.b: direction xy, travel in units, speed mm/s; pc.i: brush origin xy, region, tool; pc.j: first cell xy, seed
 
 layout(std430, binding = 11) readonly buffer HM { uint contact[]; };
-float hairAt(ivec2 c) { if (any(lessThan(c, ivec2(0))) || any(greaterThan(c, ivec2(255)))) return 0.0; uint v = contact[c.y * 256 + c.x]; return (v >> 16) == uint(pc.j.w) ? float(v & 0xffffu) / 65535.0 : 0.0; }
+float hairAt(ivec2 c) { if (any(lessThan(c, ivec2(0))) || any(greaterThanEqual(c, ivec2(256 * ZI)))) return 0.0; uint v = contact[c.y * 256 * ZI + c.x]; return (v >> 16) == uint(pc.j.w) ? float(v & 0xffffu) / 65535.0 : 0.0; }
 void addPaint(ivec2 p, float v) {
     for (int i = 0; i < 4; i++) cs(p, L_P + i, cl(p, L_P + i) + g.loadP[i] * v);
     cs(p, L_F0, cl(p, L_F0) + g.loadF0 * v); cs(p, L_F1, cl(p, L_F1) + g.loadF1 * v);
@@ -15,19 +15,19 @@ void addPaint(ivec2 p, float v) {
 void special(ivec2 p, vec2 u, int t, float P, float R) {
     float r = length(u) / R; if (r >= 1.0) return; uint sd = uint(pc.j.z);
     if (t == T_TUBE) {
-        float dome = sqrt(1.0 - r * r) * min(R * 130.0, 1800.0) * (0.35 + P), h = wetH(cl(p, L_F0), cl(p, L_F1));
+        float dome = sqrt(1.0 - r * r) * min(R / Z * 130.0, 1800.0) * (0.35 + P), h = wetH(cl(p, L_F0), cl(p, L_F1));
         if (h < dome) addPaint(p, (dome - h) * min(1.0, 0.25 * pc.b.z)); return;
     }
     if (t == T_SPRAY) {
         // mist: round droplets of water or turpentine at random spots
         vec4 a = cl(p, L_F0); float add = 0.0;
         for (int k = 0; k < 2; k++) {
-            float sz = k == 0 ? 5.0 : 9.0; ivec2 c = ivec2(floor(vec2(p) / sz));
+            float sz = (k == 0 ? 5.0 : 9.0) * Z; ivec2 c = ivec2(floor(vec2(p) / sz));
             for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
                 ivec2 q = c + ivec2(x, y); uint s2 = sd * 7u + uint(k);
                 if (hash3(q, s2) > (k == 0 ? 0.03 : 0.004) * P * 2.0 * (1.0 - r * r)) continue;
                 vec2 o = (vec2(q) + vec2(hash3(q, s2 + 1u), hash3(q, s2 + 2u))) * sz; float rad = sz * (0.2 + 0.25 * hash3(q, s2 + 3u)), d = distance(vec2(p), o) / rad;
-                if (d < 1.0) add += (1.0 - d * d) * rad * 45.0;
+                if (d < 1.0) add += (1.0 - d * d) * rad / Z * 45.0;
             }
         }
         if (add > 0.0) { if (g.br2.w < 0.5) a.x += add; else a.y += add; cs(p, L_F0, a); } return;
@@ -42,11 +42,11 @@ void main() {
     int t = pc.i.w; vec2 d = vec2(p) + 0.5 - pc.a.xy; float P = pc.a.w, R = g.br0.x, ca = cos(pc.a.z), sa = sin(pc.a.z), travel = pc.b.z;
     vec2 u = vec2(ca * d.x + sa * d.y, -sa * d.x + ca * d.y);
     if (t >= T_SPRAY) { special(p, u, t, P, R); return; }
-    ivec2 c = p - pc.i.xy + 128; if (any(lessThan(c, ivec2(0))) || any(greaterThan(c, ivec2(255)))) return;
+    ivec2 c = p - pc.i.xy + 128 * ZI; if (any(lessThan(c, ivec2(0))) || any(greaterThanEqual(c, ivec2(256 * ZI)))) return;
     float s, near = 0.0;
     if (t <= T_MOP) {
         // hairs: firm where one lies, less in a gap with hairs on both sides
-        s = hairAt(c); for (int k = 0; k < 8; k++) { ivec2 o = ivec2(round(vec2(cos(float(k & 3) * 0.7854), sin(float(k & 3) * 0.7854)) * (k < 4 ? 1.0 : 2.3))); near = max(near, min(hairAt(c + o), hairAt(c - o))); } if (max(s, near) <= 0.0) return;
+        s = hairAt(c); for (int k = 0; k < 4 + 4 * ZI; k++) { ivec2 o = ivec2(round(vec2(cos(float(k & 3) * 0.7854), sin(float(k & 3) * 0.7854)) * (k < 4 ? 1.0 : k < 8 ? 2.3 : 4.4))); near = max(near, min(hairAt(c + o), hairAt(c - o))); } if (max(s, near) <= 0.0) return;
     } else {
         // a blade held a little askew bites on one side; the other side lifts when the hand is light
         s = shape(t, u / R, P); if (t == T_KNIFE) s *= smoothstep(0.0, 0.45, 0.42 + (P - 0.45) * 0.9 + 1.1 * intBitsToFloat(pc.j.w) * u.x / R); if (s <= 0.0) return; s = min(s, 1.0); }
@@ -58,12 +58,12 @@ void main() {
     // the tip drinks from the belly of the brush as it empties
     float refill = min(Y * 0.3, max(tipCap - T, 0.0)) * (1.0 - exp(-travel * 0.2)), fr = refill / max(Y, 1e-3);
 
-    float rough = 0.0; { float m = base.x; for (int k = 0; k < 12; k++) { float w = float(k) * 0.5236 + 0.3; ivec2 q = p + ivec2(round(vec2(cos(w), sin(w)) * (k % 2 == 0 ? 6.5 : 3.0))); m += region(q) == r ? cl(q, L_BASE).x : base.x; } rough = base.x - m / 13.0; }
+    float rough = 0.0; { float m = base.x; for (int k = 0; k < 12; k++) { float w = float(k) * 0.5236 + 0.3; ivec2 q = p + ivec2(round(vec2(cos(w), sin(w)) * (k % 2 == 0 ? 6.5 : 3.0) * Z)); m += region(q) == r ? cl(q, L_BASE).x : base.x; } rough = base.x - m / 13.0; }
     float mu, tau, cmu, ctau; rheo(ta + ba * fr, tb + bb * fr, mu, tau); rheo(a, b, cmu, ctau);
     float full = T + refill, runny = full > 1.0 ? 1.0 / (1.0 + tau / 4.0) : 0.0, runnyC = h > 1.0 ? 1.0 / (1.0 + ctau / 4.0) : 0.0;
     // wet paint bridges the gap between two hairs; stiff paint leaves it open
     if (t <= T_MOP) { s = max(s, near * mix(0.35, 0.92, sqrt(runny)) * smoothstep(0.0, 25.0, full)); if (s < 0.02) return; }
-    float br = t == T_KNIFE ? 0.5 : t <= T_MOP ? clamp(1.15 - 1.2 * s, 0.0, 1.0) : bristle(t, u), con = g.br1.x, pen = P * s;
+    float br = t == T_KNIFE ? 0.5 : t <= T_MOP ? clamp(1.15 - 1.2 * s, 0.0, 1.0) : bristle(t, u / Z), con = g.br1.x, pen = P * s;
 
     // hairs reach into the weave only as far as pressure bends them; runny paint wicks the rest of the way
     float amount = clamp((T + Y) / ((tipCap + g.br1.z) * 0.6), 0.0, 1.6);
@@ -73,7 +73,7 @@ void main() {
     if (t == T_KNIFE) { reach = 40.0 + P * 60.0 + h; clearance = 0.0; }
     float touch = smoothstep(-8.0, 22.0, rough + reach - clearance); if (touch <= 0.0) return;
 
-    float foot = max(2.0 * R * g.br0.y * mix(0.5, 1.0, P), 3.0), k = 1.0 - exp(-touch * min(s * 3.0, 1.0) * travel * 4.0 / foot);
+    float foot = max(2.0 * R / Z * g.br0.y * mix(0.5, 1.0, P), 3.0), k = 1.0 - exp(-touch * min(s * 3.0, 1.0) * travel * 4.0 / foot);
     float film = mix(0.3, 1.0, touch) * g.br1.w * mix(0.12, 1.5, amount / 1.6) * (1.0 - con * 0.75 + br * con * 1.5) * (1.35 - 0.75 * pen) * (t <= T_MOP ? mix(0.8, 1.1, runny) : 1.0);
     float gap = max(film - rough * (t == T_KNIFE ? 1.0 : 0.35 * (1.0 - runny)), 1.0);
     float ox = a.z > 0.01 ? clamp(b.y / a.z, 0.0, 1.0) : 0.0, soft = (1.0 - ox) * (1.0 - ox);
