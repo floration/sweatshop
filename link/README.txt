@@ -129,6 +129,8 @@ THE EDITOR (F1)
   ACTORS    Kinds of people, enemies, items and props: sprites, behavior, speed, health, damage, usual line.
             What people and signs say: Enter when done, Shift+Enter starts a new page. Pages are numbered with a line
             between them, and each opens a new box in the game. The note under the text tells when one is too long.
+            Start a page with :1: to give just that page effect frame 1 (the number is which effect; so far there is
+            one, frame 144 in FRAMES). The tag itself isn't shown in the game.
   FRAMES    The borders. NPC, SIGN and BAG each have their own (71, 102 and 28 to begin with): pick which one to change
             above the preview, which shows the real box over the room you were editing. 143 frames in three sizes, and
             number 144, last of the small ones, is animated: frame 102 with light and dark trading places every 16

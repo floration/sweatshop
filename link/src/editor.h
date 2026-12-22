@@ -150,10 +150,11 @@ static void putCell(Room& R, int x, int y, const Cell& c) {
     if (g_layer == 0) R.col[k] = P.tiles[c.t].col; else R.col[k] = c.t && P.tiles[c.t].col ? P.tiles[c.t].col : P.tiles[R.L[0][k].t].col;
 }
 static Cell brushAt(int x, int y) { if (g_tool == TL_ERASE || g_brush.c.empty()) return Cell(); int bx = ((x % g_brush.w) + g_brush.w) % g_brush.w, by = ((y % g_brush.h) + g_brush.h) % g_brush.h; return g_brush.c[(size_t)by * g_brush.w + bx]; }
-static const size_t SAY_MAX = 2000; static const char* SAY_TIP = "Enter when done, Shift+Enter starts a new page, Delete clears it";
+static const size_t SAY_MAX = 2000; static const char* SAY_TIP = "Enter when done, Shift+Enter starts a new page, :1: at the start of a page gives it effect frame 1, Delete clears it";
 // what the game makes of a text: how many boxes, and the first page that needs more than one
 static std::string sayNote(const std::string& s) {
     if (s.find_first_not_of(" \n") == std::string::npos) return ""; size_t a = 0; int page = 1;
+    for (size_t b = 0, len; b <= s.size();) { size_t e = tmin(s.find('\n', b), s.size()); int n = fxTag(s.substr(b, e - b), len); if (len && (n < 1 || n > FX_FRAMES)) return sf("There is no effect frame %d", n); b = e + 1; }
     while (a <= s.size()) { size_t e = tmin(s.find('\n', a), s.size()); int n = (int)sayLines(s.substr(a, e - a)).size() / SAY_ROWS; if (n > 1) return sf(e - a == s.size() ? "Too long for one box: takes %d" : "Page %d is long: takes %d boxes", e - a == s.size() ? n : page, n); a = e + 1; page++; }
     int n = (int)sayLines(s).size() / SAY_ROWS; return n > 1 ? sf("%d pages", n) : "";
 }
@@ -405,7 +406,7 @@ static void tabFrames() {
     if (key(VK_LEFT)) choose(cur - 1); if (key(VK_RIGHT)) choose(cur + 1);
     for (int id = FRAME_AT[g_frSize]; id < FRAME_AT[g_frSize + 1]; id++) {
         int x, y, n = FRAME_PX[g_frSize]; framePos(id, x, y); bool o = over(x, y, n + 4, n + 4); fill(x, y, n + 4, n + 4, id == cur ? K_HI : o ? 0xFFFFFF : K_PAN); fill(x + 1, y + 1, n + 2, n + 2, 0x4A7A9A); frameBox(x + 2, y + 2, n, n, id);
-        if (o) { hov = id; U.tip = id == FRAME_FX ? sf("Frame %d, animated: frame %d, light and dark trade places every 16 frames.", id + 1, FRAME_FXOF + 1) : sf("Frame %d. Click to use it.", id + 1); if (U.lp) { U.focus = 0; sfx(SFX_CLICK); choose(id); } }
+        if (o) { hov = id; U.tip = id == FRAME_FX ? sf("Frame %d, animated: %d with light and dark trading places. Start a page of text with :1: to use it just there.", id + 1, FRAME_FXOF + 1) : sf("Frame %d. Click to use it.", id + 1); if (U.lp) { U.focus = 0; sfx(SFX_CLICK); choose(id); } }
     }
     // the preview: the real boxes over the room you were editing. The mouse on a frame tries it on
     int show = hov >= 0 ? hov : cur; label(px, 18, hov >= 0 && hov != cur ? "TRYING ON" : "PREVIEW", K_HI); label(px + 62, 18, sf("frame %d of %d", show + 1, FRAME_ALL), K_TXT);

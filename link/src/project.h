@@ -78,7 +78,7 @@ struct Actor {
 
 // frames for text boxes, in the order of goochie's sheet: 4 of 48 px, 39 of 32 px, 100 of 24 px. FRAME_PAGE: the page with a folded corner
 // After those comes one that isn't on the sheet: FRAME_FX is FRAME_FXOF with light and dark trading places every 16 frames.
-static const int FRAME_N = 143, FRAME_FX = FRAME_N, FRAME_FXOF = 101, FRAME_ALL = FRAME_N + 1, FRAME_AT[4] = { 0, 4, 43, FRAME_ALL }, FRAME_PX[3] = { 48, 32, 24 }, FRAME_PAGE = 21;
+static const int FRAME_N = 143, FRAME_FX = FRAME_N, FX_FRAMES = 1 /* how many effect frames; :1: at the start of a page is the first */, FRAME_FXOF = 101, FRAME_ALL = FRAME_N + FX_FRAMES, FRAME_AT[4] = { 0, 4, 43, FRAME_ALL }, FRAME_PX[3] = { 48, 32, 24 }, FRAME_PAGE = 21;
 static const int FRAME_DEF[3] = { 70, 101, 27 };   // people, signs, the bag. The editor counts from 1, so there these are 71, 102 and 28
 
 // ---- settings: every number the player and the screen use ----
