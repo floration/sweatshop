@@ -50,11 +50,18 @@ g++ -std=c++17 -O2 -w -static -mwindows -Ivkheaders -Isrc -o cards.exe src\main.
 :done
 if not exist cards.exe (echo BUILD FAILED: no cards.exe & exit /b 1)
 copy /y cards.exe cards_prebuilt.exe >nul || (echo BUILD FAILED: could not copy to cards_prebuilt.exe & exit /b 1)
+rem 100 FreeCell deals in every tier, in eight low priority parts; put the word run in obj\freecell for it
+if exist obj\freecell findstr /b "run" obj\freecell >nul && (
+  if exist test_results\log_free*.txt del test_results\log_free*.txt
+  powershell -NoProfile -Command "'cores: ' + $env:NUMBER_OF_PROCESSORS; $p = '00','01','10','11','20','21','30','31' | %% { $q = Start-Process '%~dp0cards.exe' ('--test free' + $_) -PassThru; $q.PriorityClass = 'BelowNormal'; $q }; $p | Wait-Process -Timeout 230 -ErrorAction SilentlyContinue; $p | ? { !$_.HasExited } | %% { 'TIMED OUT'; $_.Kill() }; Get-ChildItem test_results\log_free*.txt | %% { Get-Content $_ }"
+  goto ok
+)
 if exist obj\autotest (
   rem developer self test: independent parts, all at once
   if exist test_results\log_*.txt del test_results\log_*.txt
   powershell -NoProfile -Command "$p = 'shots','modes','dev0','dev1','fuzz','solve0','solve1','solve2','solve3','window' | %% { Start-Process '%~dp0cards.exe' ('--test ' + $_) -PassThru }; $p | Wait-Process -Timeout 75 -ErrorAction SilentlyContinue; $p | ? { !$_.HasExited } | %% { 'TIMED OUT'; $_.Kill() }; Get-ChildItem test_results\log_*.txt | %% { '== ' + $_.Name; Get-Content $_ }"
 )
+:ok
 echo BUILD OK
 exit /b 0
 :shaderfail

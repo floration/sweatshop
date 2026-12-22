@@ -65,6 +65,8 @@ BUILDING
   src\vk.h      Vulkan, scales that picture up by whole numbers
   src\audio.h   synthesized sounds
   src\tests.h   self test: pictures, rules, mouse play, random play, solvers
+  src\freecell_solver.h  plays 100 FreeCell deals in every tier instead of the self test, when the file
+                obj\freecell contains the word run
   tools\bake.cpp  packs the card sheets into src\art.inc
 
 Font: Determination.

@@ -164,7 +164,9 @@ static void testSolve(int part) {
         int ok = 0, n = 0; DWORD t = GetTickCount(); for (; n < 40 && GetTickCount() - t < 5500; n++) { State s = newDeal(m, M.kind == SPID ? 1 : 4, 1, 300 + n); bool lucky = M.kind == SPID || M.kind == FORTY || M.kind == CRES || M.kind == GOLF; ok += lucky ? luck(s, 450) : solve(s, 12000) > 0; } LOG("%s solver: %s, %d of %d deals", ok ? "ok  " : "note", fullName(m), ok, n);
     }
 }
+#include "freecell_solver.h"
 static void runTests(const std::string& part, const std::string& out) {
+    if (part.substr(0, 4) == "free") testFreecell(part[4] - '0', part[5] - '0');
     if (part == "shots") testShots(out); if (part == "modes") testModes(out); if (part == "fuzz") testFuzz();
     if (part == "dev0") testDev(out, 0); if (part == "dev1") testDev(out, 1);
     if (part.substr(0, 5) == "solve") testSolve(part[5] - '0');
