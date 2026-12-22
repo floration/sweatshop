@@ -14,10 +14,12 @@ static int variant(int mode, int suits, int draw) {
     const Mode& m = MODES[mode]; return mode * 3 + (redeals(m.kind) ? draw == 3 : m.kind == SPID && !m.ex ? (suits == 1 ? 0 : suits == 2 ? 1 : 2) : 0);
 }
 
+static u32 g_symPicks = 0; static bool g_symMenu = false;   // dev: the candidate suits picked so far, one bit each
+
 // ---- saving: settings, records and one game in progress per mode, as plain text ----
 static void saveAll() {
     if (g_savePath.empty()) return; std::string tmp = g_savePath + ".tmp"; FILE* f = fopen(tmp.c_str(), "w"); if (!f) return;
-    fprintf(f, "cards2\nopt %d %d %d %d %d\ntier %d\npattern %d\n", g_theme, g_back, g_draw, g_spSuits, (int)g_sound, g_pick, g_pattern);
+    fprintf(f, "cards2\nopt %d %d %d %d %d\ntier %d\npattern %d\nsymbols %u\n", g_theme, g_back, g_draw, g_spSuits, (int)g_sound, g_pick, g_pattern, g_symPicks);
     for (int i = 0; i < NSTAT; i++) if (g_stat[i].played || g_stat[i].won) fprintf(f, "stat %d %d %d %d %.2f\n", i, g_stat[i].played, g_stat[i].won, g_stat[i].bestMoves, g_stat[i].best);
     for (int m = 0; m < NMODES; m++) if (g_save[m].has) {
         const Save& v = g_save[m]; fprintf(f, "game %d %d %d %d %u %.2f %d %d %d\n", m, v.s.suits, v.s.draw, v.s.moves, v.s.seed, v.time, (int)v.counted, v.s.base, v.s.shifts);
@@ -33,6 +35,7 @@ static void loadAll() {
         if (!strcmp(w, "opt")) { int a, b, c, d, e; if (fscanf(f, "%d%d%d%d%d", &a, &b, &c, &d, &e) != 5) break; g_theme = tclamp(a, 0, 2); g_back = tclamp(b, 0, 11); g_draw = c == 3 ? 3 : 1; g_spSuits = d == 4 ? 4 : d == 2 ? 2 : 1; g_sound = e != 0; }
         else if (!strcmp(w, "stat")) { int i; Stat t; if (fscanf(f, "%d%d%d%d%lf", &i, &t.played, &t.won, &t.bestMoves, &t.best) != 5) break; if (i >= 0 && i < (old ? 10 : NSTAT)) g_stat[old ? OLDSTAT[i] : i] = t; }
         else if (!strcmp(w, "tier")) { int t; if (fscanf(f, "%d", &t) != 1) break; g_pick = tclamp(t, 0, TIERS - 1); }
+        else if (!strcmp(w, "symbols")) { if (fscanf(f, "%u", &g_symPicks) != 1) break; }
         else if (!strcmp(w, "pattern")) { int t; if (fscanf(f, "%d", &t) != 1) break; g_pattern = tclamp(t, 0, PATTERNS - 1); buildTables(); }
         else if (!strcmp(w, "game")) {
             int m, cnt; Save v; if (fscanf(f, "%d%d%d%d%u%lf%d", &m, &v.s.suits, &v.s.draw, &v.s.moves, &v.s.seed, &v.time, &cnt) != 7 || m < 0 || m >= (old ? 6 : NMODES)) break;
@@ -365,12 +368,38 @@ static void playFrame(double dt) {
 }
 
 // ---- the picker ----
+// ---- dev: choosing among the 32 candidate suits ----
+static int g_symAt = 0, g_symInk = 2; static double g_symCopied = 0;
+static void symTile(int s, int& x, int& y) { x = 8 + s % 8 * 61; y = 36 + s / 8 * 74; }
+static std::string symList() { std::string t; for (int s = 0; s < NSYM; s++) if (g_symPicks >> s & 1) { if (!t.empty()) t += ", "; t += std::to_string(s + 1) + " " + SYMS[s].name; } return t; }
+static void symCopy() {
+    g_symCopied = 1.5; if (g_savePath.empty()) return;   // the self test leaves the clipboard alone
+    std::string t = symList(); if (!OpenClipboard(0)) return; EmptyClipboard();
+    if (HGLOBAL h = GlobalAlloc(GMEM_MOVEABLE, t.size() + 1)) { memcpy(GlobalLock(h), t.c_str(), t.size() + 1); GlobalUnlock(h); if (!SetClipboardData(CF_TEXT, h)) GlobalFree(h); } CloseClipboard();
+}
+static void symFrame(double dt) {
+    if (g_symCopied > 0) g_symCopied -= dt; drawTable(); text(8, 10, "New suits", T().text, 2); text(138, 15, "Click the good ones, click again to drop one.", T().dim); u32 ink = EASY_INK[g_theme][g_symInk]; char b[64];
+    for (int s = 0; s < NSYM; s++) {
+        int x, y; symTile(s, x, y); const int w = 58, h = 71; bool on = g_symPicks >> s & 1, ov = in(x, y, w, h); if (ov) g_symAt = s;
+        rect(x + 2, y + 2, w, h, 0, .3f); rect(x, y, w, h, g_face[g_theme]); drawBig(x + 16, y + 21, s, ink); drawSmall(x + 45, y + 5, s, ink); snprintf(b, sizeof b, "%d", s + 1); text(x + 5, y + 5, b, mix(ink, g_face[g_theme], .45f), 1, false);
+        rect(x, y + 55, w, 16, on ? T().accent : T().panel); int nx = x + (w - textW(SYMS[s].name)) / 2; if (on) text(nx, y + 58, SYMS[s].name, T().edge, 1, false); else text(nx, y + 58, SYMS[s].name, ov ? T().accent : T().text);
+        frame(x, y, w, h, on ? T().accent : ov ? T().text : T().edge, on ? 2 : 1);
+        if (ov && I.lp) { I.lp = false; g_symPicks ^= 1u << s; sfx(on ? S_PICK : S_CARD); saveAll(); }
+    }
+    static const int R[4] = { 0, 9, 6, 12 }; for (int k = 0; k < 4; k++) { int x = 510 + k % 2 * 62, y = 36 + k / 2 * 72; shadow(x + 3, y + 3, CW, CH); drawSymCard(x, y, g_symAt, R[k], ink); }
+    snprintf(b, sizeof b, "%d %s", g_symAt + 1, SYMS[g_symAt].name); textC(565, 184, b, T().accent); int n = 0; for (int s = 0; s < NSYM; s++) n += g_symPicks >> s & 1; snprintf(b, sizeof b, "Picked %d of %d", n, NSYM); textC(565, 200, b, T().text);
+    if (button(510, 220, 110, 18, "Change ink")) g_symInk = (g_symInk + 1) % 6;
+    snprintf(b, sizeof b, "Colors: %s", T().name); if (button(510, 243, 110, 18, b)) { g_theme = (g_theme + 1) % 3; saveAll(); }
+    if (button(510, 266, 110, 18, g_symCopied > 0 ? "Copied!" : "Copy picks", n > 0)) symCopy();
+    if (button(510, 289, 110, 18, "Clear picks", n > 0)) { g_symPicks = 0; saveAll(); }
+    if (button(510, 312, 110, 18, "Back")) g_symMenu = false;
+}
 static float g_hov[GAMES];
 static const int TILEW = 120, TILEH = 126;
 static void tilePos(int g, int& x, int& y) { x = 8 + g % 5 * 126; y = 67 + g / 5 * 132; }
 static void tabPos(int t, int& x) { x = 8 + t * 66; }
 static void menuFrame(double dt) {
-    g_tier = g_pick; drawTable(); textC(W / 2, 9, "Solitaire", T().text, 3); int tabx;
+    g_tier = g_pick; drawTable(); textC(W / 2, 9, "Solitaire", T().text, 3); int tabx; if (button(532, 14, 100, 18, "Dev: new suits")) { g_symMenu = true; return; }
     static const char* const ABOUT[TIERS] = { "The usual four suits, black and red.", "Six suits, every one its own color. Bigger tables.", "Six suits, two to a color. Bigger tables.", "Six suits, only black and red. Bigger tables." };
     for (int t = 0; t < TIERS; t++) { tabPos(t, tabx); if (button(tabx, 45, 62, 16, TIER_NAMES[t], true, g_pick == t)) { g_pick = t; saveAll(); } } text(278, 49, ABOUT[g_pick], T().text);
     // suit, rank for the three cards on each tile; with six suits the clubs turn into moons and the hearts into stars
@@ -399,6 +428,8 @@ static void menuFrame(double dt) {
 static void onKey(int k) {
     if (k == 'P') { nextPattern(); if (G.win == 2) G.win = 3; }
     if (k == 'M') { g_sound = !g_sound; saveAll(); } if (k == 'T') { g_theme = (g_theme + 1) % 3; saveAll(); if (G.win == 2) G.win = 3; } if (k == 'B') { g_back = (g_back + 1) % 12; saveAll(); }
+    if (!G.play && k == VK_F3) { g_symMenu = !g_symMenu; return; }
+    if (!G.play && g_symMenu) { if (k == VK_ESCAPE) g_symMenu = false; if (k == 'C') g_symInk = (g_symInk + 1) % 6; return; }
     if (!G.play) { if (k >= '0' && k <= '9') enter(modeOf((k - '0' + 9) % 10, g_pick)); if (k == VK_TAB || k == VK_RIGHT) g_pick = (g_pick + 1) % TIERS; if (k == VK_LEFT) g_pick = (g_pick + TIERS - 1) % TIERS; return; }
     if (k == VK_ESCAPE) { if (G.rules) G.rules = false; else leave(); return; }
     if (k == VK_F1 && !G.win) { G.rules = !G.rules; G.drag = false; } if (G.rules || G.drag) return;
@@ -409,6 +440,6 @@ static void onKey(int k) {
 }
 static void frame(double dt) {
     for (int k : I.keys) onKey(k); I.keys.clear();
-    if (G.play) playFrame(dt); else menuFrame(dt);
+    if (G.play) playFrame(dt); else if (g_symMenu) symFrame(dt); else menuFrame(dt);
     I.lp = I.lr = I.rp = false;
 }

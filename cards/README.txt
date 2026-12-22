@@ -44,6 +44,8 @@ CONTROLS
                      Waves, Bricks (also a button in the picker)
   F11 or Alt+Enter   full screen
   Esc                back to the picker
+  F3 in the picker   dev: 32 candidate suits to choose from (also the button at the top right). Click to
+                     pick, C changes the ink, Copy picks puts the list on the clipboard.
   In the picker: 1 to 9 and 0 open a game, Tab or the arrow keys change the tier.
 
 Every game keeps its table in every tier when you leave or quit. Settings, records and running games
@@ -59,6 +61,7 @@ BUILDING
   src\rules.h   the rules of all ten games, no drawing
   src\game.h    picker, table, input, animation, saving
   src\gfx.h     card and font drawing into a 640x360 picture
+  src\symbols.h the 32 candidate suits, drawn as shapes and 9x9 pips
   src\vk.h      Vulkan, scales that picture up by whole numbers
   src\audio.h   synthesized sounds
   src\tests.h   self test: pictures, rules, mouse play, random play, solvers

@@ -2,6 +2,7 @@
 #include "base.h"
 #include "rules.h"
 #include "gfx.h"
+#include "symbols.h"
 #include "audio.h"
 #include "vk.h"
 #include "game.h"
@@ -42,7 +43,7 @@ static LONG WINAPI crashed(EXCEPTION_POINTERS* e) { LOG("FAIL CRASH %08lX at +%l
 
 int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
     char ex[MAX_PATH]; GetModuleFileNameA(0, ex, MAX_PATH); std::string dir = ex; dir = dir.substr(0, dir.find_last_of("\\/") + 1);
-    initArt(); initFont();
+    initArt(); initFont(); initSymbols();
     if (const char* t = strstr(cmd, "--test ")) {   // developer self test: no window, no sound, no save file
         std::string part = t + 7; while (!part.empty() && part.back() <= ' ') part.pop_back(); CreateDirectoryA((dir + "test_results").c_str(), 0); g_logf = fopen((dir + "test_results\\log_" + part + ".txt").c_str(), "w"); SetUnhandledExceptionFilter(crashed);
         g_seed = 12345; if (part == "window") testWindow(hi); else runTests(part, dir + "test_results\\"); LOG("done %s", part.c_str()); if (g_logf) fclose(g_logf); return 0;
