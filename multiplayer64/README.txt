@@ -181,6 +181,7 @@ A yellow box with every number in the game, in pages: PARTY, MURK, POTARK, SKIIB
 Bot testing (PARTY page): "bots hold fire" (1 = bots never shoot, set by the host),
 "bot markers" (1 = a diamond in each bot's colour over every live bot, with its distance,
 pinned to the screen edge when it's off screen). K kills every live bot (host or solo only).
+L jumps the round's clock straight to sudden death (host or solo only).
 up/down pick, left/right adjust (shift x10, ctrl x0.1), backspace resets one, F3 resets all,
 [ ] or page up/down change the page. The numbers save to multiplayer64_tune.cfg.
 Rule numbers (most of them) come from the host and show "(host)" on a client; your own

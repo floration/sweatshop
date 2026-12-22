@@ -489,6 +489,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR, int) {
         if (!wasActive && G.active) { g_menu = false; g_page = 0; g_edit = -1; g_black = 1; }
         if (wasActive && !G.active) { g_menu = true; g_page = 0; g_sel = 0; G.clearMatch(); G.mode = MODE_MURK; G.slope = 0; G.orbs.clear(); G.rstate = RS_LOBBY; G.menuWorld(); }
         wasActive = G.active; if (!G.active) g_menu = true; bool play = G.active && !g_menu;
+        if (play && g_hit['L'] && G.role != R_CLIENT && !G.ctf && G.rstate == RS_PLAY && !G.sudden()) G.playT = T(T_SUDDEN) + .001f;   // debug: jump the clock to sudden death (the round's clock is the host's, and everyone follows it)
         if (play && g_hit['K']) {   // debug: kill every bot (the host owns the bots, so only the host or solo can)
             if (G.role == R_CLIENT) G.say("only the host can kill the bots"); else { int n = 0; for (int i = 0; i < MAXP; i++) if (G.pl[i].used && G.pl[i].bot && G.pl[i].alive && i != G.me) { G.hostKill(i, -1, C_DEBUG, V(rnd(-1, 1), .6f, rnd(-1, 1)), 0); n++; } G.say(n ? "debug: killed the bots" : "debug: no bots alive"); } }
         if (play && (g_hit[VK_ESCAPE] || (!g_focus && G.role == R_SOLO && !G.autoplay && maxSecs <= 0))) { g_menu = true; play = false; g_page = 0; g_sel = 0; g_hit[VK_ESCAPE] = false; } capture(play && g_focus);
