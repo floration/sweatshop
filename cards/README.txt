@@ -1,25 +1,37 @@
 SOLITAIRE (cards)
 =================
-Klondike, FreeCell and Spider, plus an extreme version of each with two more suits
-(stars and moons) and more columns. Run cards_prebuilt.exe, no install.
+Ten solitaire games, each in four tiers. Run cards_prebuilt.exe, no install.
 Needs Windows and a GPU driver with Vulkan.
 
-THE GAMES
-  Klondike           7 columns, 4 suits, 52 cards. Draw 1 or draw 3, set on its tile in the picker.
-  FreeCell           8 columns, 4 suits, 52 cards, 4 free cells.
-  Spider            10 columns, two decks (104 cards). 1, 2 or 4 suits, set on its tile.
-  Klondike Extreme   9 columns, 6 suits, 78 cards.
-  FreeCell Extreme  11 columns, 6 suits, 78 cards, still 4 free cells.
-  Spider Extreme    12 columns, two decks of 6 suits (156 cards): 6 cards a column, 7 deals, 12 runs.
+THE TIERS (tabs at the top of the picker)
+  Classic   the usual four suits, black and red
+  Easy      six suits (stars and moons join in), every suit its own color
+  Normal    six suits, two to a color, so three colors
+  Extreme   six suits, only black and red (in the Night colors, black is blue)
 
-  Stars and moons are a third color. In Klondike and FreeCell a card goes on any card that is one
-  higher and a different color, so in the extreme games four suits fit instead of two.
+  In Klondike, FreeCell, Yukon and Canfield a card goes on a different color, so fewer colors means
+  fewer places to go. The other games go by suit or by rank alone: there the three six-suit tiers
+  have the same rules and only look different.
+
+THE GAMES                 Classic                 Easy, Normal, Extreme
+  Klondike                7 columns,  52 cards     9 columns,  78 cards   draw 1 or 3, set on its tile
+  FreeCell                8 columns,  52 cards    11 columns,  78 cards   4 free cells
+  Spider                 10 columns, 104 cards    12 columns, 156 cards   classic: 1, 2 or 4 suits
+  Yukon                   7 columns,  52 cards     9 columns,  78 cards
+  Scorpion                7 columns,  52 cards     9 columns,  78 cards
+  Canfield                4 columns,  52 cards     6 columns,  78 cards   draw 1 or 3, reserve of 13
+  Forty Thieves          10 columns, 104 cards    12 columns, 156 cards
+  Crescent               16 piles,   104 cards    24 piles,   156 cards   three shifts
+  Golf                    7 columns,  52 cards     9 columns,  78 cards
+  TriPeaks                3 peaks,    52 cards     4 peaks,    78 cards
+  F1 or the Rules button explains the game you are in.
 
 CONTROLS
   Drag               move a card or a run
   Double click       send a card to the best place it fits
-  Right click        send every card home that can go (Klondike, FreeCell)
-  Click the stock    turn cards over / deal a row (also Space or D)
+  Click              Golf and TriPeaks: play the card
+  Right click        send every card home that can go (games with foundations)
+  Click the stock    turn cards over / deal / shift the crescent (also Space or D)
   U, Ctrl+Z, Backspace  undo, as far back as you like
   H                  hint, press again for the next one
   F                  finish by itself, once the rest is easy (the button blinks)
@@ -30,9 +42,11 @@ CONTROLS
   T / B / M          colors (Paper, Night, Classic) / card back (12) / sound
   F11 or Alt+Enter   full screen
   Esc                back to the picker
+  In the picker: 1 to 9 and 0 open a game, Tab or the arrow keys change the tier.
 
-Each of the six games keeps its table when you leave or quit. Settings, records and running games are
-in cards.sav next to the exe; delete it to start over.
+Every game keeps its table in every tier when you leave or quit. Settings, records and running games
+are in cards.sav next to the exe; delete it to start over. Files from the older six-game version still
+load: what was called Extreme there is Normal now.
 
 BUILDING
   Run build.bat. It needs Visual Studio Build Tools (or g++). glslc from the Vulkan SDK is optional.
@@ -40,12 +54,12 @@ BUILDING
   the repository: put retrograde-cards-48x64-v1-0-0.zip in uploads\ first.
   If a file named obj\autotest exists, the build also runs the self test and writes test_results\.
 
-  src\rules.h   the rules of all six games, no drawing
+  src\rules.h   the rules of all ten games, no drawing
   src\game.h    picker, table, input, animation, saving
   src\gfx.h     card and font drawing into a 640x360 picture
   src\vk.h      Vulkan, scales that picture up by whole numbers
   src\audio.h   synthesized sounds
-  src\tests.h   self test: pictures, random play, a playing bot, a FreeCell solver
+  src\tests.h   self test: pictures, rules, mouse play, random play, solvers
   tools\bake.cpp  packs the card sheets into src\art.inc
 
 Font: Determination.

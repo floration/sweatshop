@@ -6,35 +6,38 @@ static bool g_wantFull = false, g_quit = false;
 
 struct Save { bool has = false, counted = false; State s; double time = 0; };
 struct Stat { int played = 0, won = 0, bestMoves = 0; double best = 0; };
-static Save g_save[6]; static Stat g_stat[10];
-static int g_back = 5, g_draw = 1, g_spSuits = 1; static std::string g_savePath;
+static const int NSTAT = NMODES * 3;   // records per mode: draw 1 / draw 3, or one, two and four suits
+static Save g_save[NMODES]; static Stat g_stat[NSTAT];
+static int g_back = 5, g_draw = 1, g_spSuits = 1, g_pick = 0; static std::string g_savePath;   // g_pick: the tier shown in the picker
 
 static int variant(int mode, int suits, int draw) {
-    const Mode& m = MODES[mode]; int b = m.ex ? 6 : 0;
-    if (m.kind == KLON) return b + (draw == 3); if (m.kind == FREE) return b + 2;
-    return m.ex ? 9 : suits == 1 ? 3 : suits == 2 ? 4 : 5;
+    const Mode& m = MODES[mode]; return mode * 3 + (redeals(m.kind) ? draw == 3 : m.kind == SPID && !m.ex ? (suits == 1 ? 0 : suits == 2 ? 1 : 2) : 0);
 }
 
 // ---- saving: settings, records and one game in progress per mode, as plain text ----
 static void saveAll() {
     if (g_savePath.empty()) return; std::string tmp = g_savePath + ".tmp"; FILE* f = fopen(tmp.c_str(), "w"); if (!f) return;
-    fprintf(f, "cards1\nopt %d %d %d %d %d\n", g_theme, g_back, g_draw, g_spSuits, (int)g_sound);
-    for (int i = 0; i < 10; i++) fprintf(f, "stat %d %d %d %d %.2f\n", i, g_stat[i].played, g_stat[i].won, g_stat[i].bestMoves, g_stat[i].best);
-    for (int m = 0; m < 6; m++) if (g_save[m].has) {
-        const Save& v = g_save[m]; fprintf(f, "game %d %d %d %d %u %.2f %d\n", m, v.s.suits, v.s.draw, v.s.moves, v.s.seed, v.time, (int)v.counted);
+    fprintf(f, "cards2\nopt %d %d %d %d %d\ntier %d\n", g_theme, g_back, g_draw, g_spSuits, (int)g_sound, g_pick);
+    for (int i = 0; i < NSTAT; i++) if (g_stat[i].played || g_stat[i].won) fprintf(f, "stat %d %d %d %d %.2f\n", i, g_stat[i].played, g_stat[i].won, g_stat[i].bestMoves, g_stat[i].best);
+    for (int m = 0; m < NMODES; m++) if (g_save[m].has) {
+        const Save& v = g_save[m]; fprintf(f, "game %d %d %d %d %u %.2f %d %d %d\n", m, v.s.suits, v.s.draw, v.s.moves, v.s.seed, v.time, (int)v.counted, v.s.base, v.s.shifts);
         for (int p = 0; p < P_N; p++) { fprintf(f, "%d", (int)v.s.p[p].size()); for (u16 c : v.s.p[p]) fprintf(f, " %d", c); fputc('\n', f); }
     }
     bool ok = !ferror(f); fclose(f); if (ok) MoveFileExA(tmp.c_str(), g_savePath.c_str(), MOVEFILE_REPLACE_EXISTING);
 }
 static void loadAll() {
-    FILE* f = fopen(g_savePath.c_str(), "r"); if (!f) return; char w[32]; bool ok = fscanf(f, "%31s", w) == 1 && !strcmp(w, "cards1");
+    FILE* f = fopen(g_savePath.c_str(), "r"); if (!f) return; char w[32]; bool ok = fscanf(f, "%31s", w) == 1, old = ok && !strcmp(w, "cards1"); ok = old || (ok && !strcmp(w, "cards2"));
+    // files from before there were tiers: three games, and what was called extreme is now normal
+    static const int OLDMODE[6] = { 0, 4, 8, 2, 6, 10 }, OLDSTAT[10] = { 0, 1, 12, 24, 25, 26, 6, 7, 18, 30 };
     while (ok && fscanf(f, "%31s", w) == 1) {
         if (!strcmp(w, "opt")) { int a, b, c, d, e; if (fscanf(f, "%d%d%d%d%d", &a, &b, &c, &d, &e) != 5) break; g_theme = tclamp(a, 0, 2); g_back = tclamp(b, 0, 11); g_draw = c == 3 ? 3 : 1; g_spSuits = d == 4 ? 4 : d == 2 ? 2 : 1; g_sound = e != 0; }
-        else if (!strcmp(w, "stat")) { int i; Stat t; if (fscanf(f, "%d%d%d%d%lf", &i, &t.played, &t.won, &t.bestMoves, &t.best) != 5) break; if (i >= 0 && i < 10) g_stat[i] = t; }
+        else if (!strcmp(w, "stat")) { int i; Stat t; if (fscanf(f, "%d%d%d%d%lf", &i, &t.played, &t.won, &t.bestMoves, &t.best) != 5) break; if (i >= 0 && i < (old ? 10 : NSTAT)) g_stat[old ? OLDSTAT[i] : i] = t; }
+        else if (!strcmp(w, "tier")) { int t; if (fscanf(f, "%d", &t) != 1) break; g_pick = tclamp(t, 0, TIERS - 1); }
         else if (!strcmp(w, "game")) {
-            int m, cnt; Save v; if (fscanf(f, "%d%d%d%d%u%lf%d", &m, &v.s.suits, &v.s.draw, &v.s.moves, &v.s.seed, &v.time, &cnt) != 7 || m < 0 || m > 5) break;
+            int m, cnt; Save v; if (fscanf(f, "%d%d%d%d%u%lf%d", &m, &v.s.suits, &v.s.draw, &v.s.moves, &v.s.seed, &v.time, &cnt) != 7 || m < 0 || m >= (old ? 6 : NMODES)) break;
+            if (old) m = OLDMODE[m]; else if (fscanf(f, "%d%d", &v.s.base, &v.s.shifts) != 2) break;
             v.s.mode = m; v.counted = cnt != 0; v.has = true;
-            for (int p = 0; p < P_N && ok; p++) { int n; if (fscanf(f, "%d", &n) != 1 || n < 0 || n > 156) { ok = false; break; } while (n--) { int c; if (fscanf(f, "%d", &c) != 1 || c < 0 || c > 511) { ok = false; break; } v.s.p[p].push_back((u16)c); } }
+            for (int p = 0; p < (old ? 30 : P_N) && ok; p++) { int n; if (fscanf(f, "%d", &n) != 1 || n < 0 || n > 156) { ok = false; break; } while (n--) { int c; if (fscanf(f, "%d", &c) != 1 || c < 0 || c > 511) { ok = false; break; } v.s.p[p].push_back((u16)c); } }
             int k = v.s.suits; bool sg = MODES[m].kind == SPID && !MODES[m].ex ? k == 1 || k == 2 || k == 4 : k == MODES[m].suits;
             if (ok && sg && isSane(v.s) && !isWon(v.s)) g_save[m] = v;
         } else break;
@@ -52,28 +55,38 @@ struct Game {
     std::vector<Mv> hints; int hintIdx = 0; double hintT = 0; Mv hint = {}; bool hintsOk = false;
     std::string toast; double toastT = 0; double sureT = 0;
     bool dev = false; Pile devOrder;   // dev win: the cards in the order they lay on the table
-    int win = 0; double winT = 0; bool best = false; std::vector<std::pair<int, int>> launch; size_t launched = 0; std::vector<Bounce> fly; double acc = 0;
+    int win = 0; double winT = 0; bool best = false; std::vector<int> launch; size_t launched = 0; std::vector<Bounce> fly; double acc = 0;
 };
 static Game G; static CardView g_cv[156]; static u32 g_trail[W * H];
 static const int TOPY = 24, COLY = 96;
 
-static int colPitch(const State& s) { return tmin(62, (W - 8 - CW) / (s.cols() - 1)); }
-static int colX(const State& s, int c) { int p = colPitch(s); return (W - (p * (s.cols() - 1) + CW)) / 2 + c * p; }
+static const int CRESY[2] = { 92, 226 };   // crescent's two rows of piles
+// everything stands on a grid of columns across the table
+static int gridN(const State& s) { int k = s.kind(); return k == CANF ? s.cols() + 3 : k == CRES ? s.cols() / 2 : k == TRI ? peakCount(s) * 3 + 1 : s.cols(); }
+static int colPitch(const State& s) { return tmin(62, (W - 8 - CW) / (gridN(s) - 1)); }
+static int colX(const State& s, int c) { int p = colPitch(s); return (W - (p * (gridN(s) - 1) + CW)) / 2 + c * p; }
 static void pilePos(const State& s, int p, int& x, int& y) {
-    y = TOPY; int apart = s.kind() == FREE && s.cols() == 8 ? 12 : 0;
-    if (p == P_STOCK) x = colX(s, 0); else if (p == P_WASTE) x = colX(s, 1); else if (isCell(p)) x = colX(s, p - P_CELL) - apart;
-    else if (isFound(p)) x = s.kind() == SPID ? colX(s, s.cols() - 1) - (p - P_FOUND) * 22 : colX(s, s.cols() - s.suits + p - P_FOUND) + apart;
-    else { x = colX(s, p - P_COL); y = COLY; }
+    y = TOPY; int k = s.kind(), g = gridN(s), apart = k == FREE && g == 8 ? 12 : 0;
+    if (ontoWaste(k) && (p == P_STOCK || p == P_WASTE)) { x = p == P_STOCK ? W / 2 - CW - 5 : W / 2 + 5; if (k == TRI) y = 256; }
+    else if (p == P_STOCK) x = colX(s, 0); else if (p == P_WASTE) x = colX(s, 1);
+    else if (isCell(p)) { x = colX(s, p - P_CELL) - apart; if (k == CANF) y = COLY; }
+    else if (isFound(p)) {
+        int i = p - P_FOUND, last = colX(s, g - 1);
+        x = runsLeave(k) ? last - i * 22 : s.twoDecks() ? last - (foundCount(s) - 1 - i) * (s.suits == 6 ? 42 : k == FORTY ? 62 : 52) : colX(s, g - s.suits + i) + apart;
+    } else if (k == TRI) { int r, hx; peakSlot(s, p - P_COL, r, hx); x = colX(s, 0) + hx * colPitch(s) / 2; y = 28 + r * 36; }
+    else if (k == CRES) { x = colX(s, (p - P_COL) % g); y = CRESY[(p - P_COL) / g]; }
+    else { x = colX(s, p - P_COL + (k == CANF ? 3 : 0)); y = COLY; }
 }
 static void colStep(const State& s, int p, float& dn, float& up) {
     int nd = 0, nu = 0; const Pile& v = s.p[p]; for (size_t i = 0; i + 1 < v.size(); i++) (isUp(v[i]) ? nu : nd)++;
-    float room = (float)(H - 5 - CH - COLY); dn = 6; up = 15; if (nd * dn + nu * up <= room) return;
+    float room = s.kind() == CRES ? 66.f : (float)(H - 5 - CH - COLY); dn = 6; up = s.kind() == CRES ? 13.f : 15.f; if (nd * dn + nu * up <= room) return;
     dn = 3; if (nu) up = tmin(15.f, (room - nd * dn) / nu); if (nd && nu == 0) dn = tmin(6.f, room / nd);
 }
 static void cardPos(const State& s, int p, int i, float& x, float& y) {
     int px, py; pilePos(s, p, px, py); x = (float)px; y = (float)py; int n = (int)s.p[p].size();
-    if (p == P_STOCK) { if (s.kind() == SPID) x += i / s.cols() * 5; else y -= i / 12; }
-    else if (p == P_WASTE) x += tmax(0, i - tmax(0, n - 3)) * 14;
+    if (p == P_STOCK) { if (s.kind() == SPID) x += i / s.cols() * 5; else y -= tmin(3, i / 12); }
+    else if (p == P_WASTE) { if (redeals(s.kind())) x += tmax(0, i - tmax(0, n - 3)) * 14; }
+    else if (p == P_RES && s.kind() == CANF) y += i * 6;
     else if (isCol(p)) { float dn, up; colStep(s, p, dn, up); for (int k = 0; k < i; k++) y += isUp(s.p[p][k]) ? up : dn; }
 }
 static void relayout() { for (int p = 0; p < P_N; p++) for (int i = 0; i < (int)G.s.p[p].size(); i++) { CardView& c = g_cv[cid(G.s.p[p][i])]; cardPos(G.s, p, i, c.tx, c.ty); } }
@@ -83,7 +96,7 @@ static void toast(const char* t) { G.toast = t; G.toastT = 2.6; }
 static void store() { Save& v = g_save[G.s.mode]; v.has = !isWon(G.s); v.s = G.s; v.time = G.time; v.counted = G.counted; saveAll(); }
 static void resetTable() { G.dev = false; G.devOrder.clear(); G.undo.clear(); G.drag = G.rules = G.finishing = false; G.win = 0; G.fly.clear(); G.hintT = G.toastT = G.sureT = 0; G.hintsOk = false; G.lastCard = -1; G.canFin = canFinish(G.s); }
 static void dealAnim() {
-    relayout(); int px, py; pilePos(G.s, P_STOCK, px, py); if (G.s.kind() == FREE) { px = W / 2 - CW / 2; py = H + 12; }
+    relayout(); int px, py; pilePos(G.s, P_STOCK, px, py); if (G.s.p[P_STOCK].empty()) { px = W / 2 - CW / 2; py = H + 12; }
     for (int p = 0; p < P_COL; p++) for (u16 q : G.s.p[p]) { CardView& c = g_cv[cid(q)]; c.x = c.tx; c.y = c.ty; c.fv = 0; c.delay = 0; }
     int n = 0; for (int i = 0; i < 16; i++) for (int c = 0; c < G.s.cols(); c++) { const Pile& v = G.s.p[P_COL + c]; if (i >= (int)v.size()) continue; CardView& q = g_cv[cid(v[i])]; q.x = (float)px; q.y = (float)py; q.fv = 0; q.delay = .25f + .016f * n++; }
     G.quietDeal = true; sfx(S_SHUFFLE);
@@ -105,9 +118,9 @@ static void winGame() {
 // dev button: every card flies home and the win plays. Records are left alone and the real table stays saved
 static void devWin() {
     if (G.win) return; store(); G.drag = G.finishing = G.rules = false; G.undo.clear(); G.hintT = G.toastT = G.sureT = 0; G.devOrder.clear(); for (auto& v : G.s.p) { G.devOrder.insert(G.devOrder.end(), v.begin(), v.end()); v.clear(); }
-    int n = G.s.total(), sets = n / 13; bool sp = G.s.kind() == SPID;
-    for (int f = 0; f < sets; f++) for (int k = 0; k < 13; k++) G.s.p[P_FOUND + f].push_back((u16)((f * 13 + (sp ? 12 - k : k)) | UP));
-    relayout(); for (int f = 0; f < sets; f++) for (int k = 0; k < 13; k++) { CardView& c = g_cv[cid(G.s.p[P_FOUND + f][k])]; bool home = c.x == c.tx && c.y == c.ty; c.delay = home ? 0 : .05f + (sp ? f * 13 + k : k * sets + f) * 1.8f / n; }
+    int n = G.s.total(), sets = n / 13, kind = G.s.kind(); bool sp = runsLeave(kind), one = ontoWaste(kind);
+    for (int f = 0; f < sets; f++) for (int k = 0; k < 13; k++) G.s.p[one ? P_WASTE : P_FOUND + f].push_back((u16)((f * 13 + (sp ? 12 - k : one ? k : foundRank(G.s, P_FOUND + f, k))) | UP));
+    relayout(); for (int f = 0; f < sets; f++) for (int k = 0; k < 13; k++) { CardView& c = g_cv[cid(one ? G.s.p[P_WASTE][f * 13 + k] : G.s.p[P_FOUND + f][k])]; bool home = c.x == c.tx && c.y == c.ty; c.delay = home ? 0 : .05f + (sp || one ? f * 13 + k : k * sets + f) * 1.8f / n; }
     G.quietDeal = G.dev = true; G.win = 1; G.winT = 0;
 }
 static void commit(bool check = true) {
@@ -117,25 +130,25 @@ static void commit(bool check = true) {
     G.canFin = canFinish(G.s); store(); if (check && !G.finishing && isStuck(G.s)) toast("No moves left. Undo or start a new deal.");
 }
 static void pushUndo() { G.undo.push_back(G.s); if (G.undo.size() > 3000) G.undo.erase(G.undo.begin()); }
+static int g_streak = 0;   // golf and tripeaks: cards played since the last turn of the stock, for the rising sound
 static void homeSound(int rank) { sfx(S_HOME, powf(2, rank / 12.f * .75f)); }
 static void playMove(int from, int i, int to) {
     int rank = rankOf(G.s.p[from][i]), had = homeCount(G.s); pushUndo(); bool run = doMove(G.s, from, i, to);
-    if (isFound(to)) homeSound(rank); else sfx(run ? S_RUN : S_CARD, frnd(.93f, 1.07f)); commit();
+    if (isFound(to)) homeSound(rank); else if (to == P_WASTE) homeSound(tmin(12, g_streak++)); else sfx(run ? S_RUN : S_CARD, frnd(.93f, 1.07f)); commit();
     if (run) for (int f = P_FOUND; f < P_COL; f++) if (!G.s.p[f].empty() && (f == P_COL - 1 || G.s.p[f + 1].empty())) { if (homeCount(G.s) > had) for (int k = 0; k < 13; k++) g_cv[cid(G.s.p[f][k])].delay = .12f + (12 - k) * .035f; break; }
 }
 static void playStock() {
     State old = G.s; int r = tapStock(G.s);
     if (r == ST_NONE) { sfx(S_NO); return; }
     if (r == ST_BLOCKED) { sfx(S_NO); toast("Put a card in every empty column first."); return; }
-    G.undo.push_back(old); sfx(r == ST_RECYCLE ? S_SHUFFLE : S_FLIP, 1, r == ST_RECYCLE ? .7f : 1.f); bool ran = homeCount(G.s) > homeCount(old); if (ran) sfx(S_RUN); commit();
-    if (G.s.kind() == SPID) { G.quietDeal = true; int n = 0; for (int c = 0; c < G.s.cols(); c++) if (!G.s.p[P_COL + c].empty()) g_cv[cid(G.s.p[P_COL + c].back())].delay = .02f + .04f * n++; }
-    else if (r == ST_OK) { int n = (int)G.s.p[P_WASTE].size(), k = tmin(G.s.draw, n); for (int j = 0; j < k; j++) g_cv[cid(G.s.p[P_WASTE][n - k + j])].delay = .001f + .05f * j; }
+    bool shuf = r == ST_RECYCLE || r == ST_SHIFT; g_streak = 0; G.undo.push_back(old); sfx(shuf ? S_SHUFFLE : S_FLIP, 1, shuf ? .7f : 1.f); bool ran = homeCount(G.s) > homeCount(old); if (ran) sfx(S_RUN); commit();
+    if (r == ST_OK) { const Pile& was = old.p[P_STOCK]; int n = (int)(was.size() - G.s.p[P_STOCK].size()); G.quietDeal = runsLeave(G.s.kind()); for (int j = 0; j < n; j++) g_cv[cid(was[was.size() - 1 - j])].delay = .005f + .045f * j; }
 }
 static void doUndo() { if (G.undo.empty() || G.win) { sfx(S_NO); return; } G.finishing = false; G.s = G.undo.back(); G.undo.pop_back(); G.s.draw = g_draw; sfx(S_PICK, .85f); commit(false); }
 static void restart() { if (!G.s.moves) return; pushUndo(); G.s = newDeal(G.s.mode, G.s.suits, g_draw, G.s.seed); sfx(S_SHUFFLE, 1, .7f); commit(false); }
 static void sendHome() {   // right click: everything that can go home goes
-    if (G.s.kind() == SPID) return; State old = G.s; int n = 0; bool any = true;
-    while (any) { any = false; for (int f = P_WASTE; f < P_COL + G.s.cols() && !any; f++) { if (isFound(f) || G.s.p[f].empty()) continue; int i = (int)G.s.p[f].size() - 1; int to = P_FOUND + suitOf(G.s, G.s.p[f][i]); if (canDrop(G.s, f, i, to)) { doMove(G.s, f, i, to); n++; any = true; } } }
+    if (!hasHomes(G.s.kind())) return; State old = G.s; int n = 0; bool any = true;
+    while (any) { any = false; for (int f = P_WASTE; f < P_COL + G.s.cols() && !any; f++) { if (isFound(f) || G.s.p[f].empty()) continue; int i = (int)G.s.p[f].size() - 1; int to = homeOf(G.s, G.s.p[f][i]); if (to >= 0 && canDrop(G.s, f, i, to)) { doMove(G.s, f, i, to); n++; any = true; } } }
     if (n) { G.undo.push_back(old); homeSound(tmin(12, n + 2)); commit(); } else sfx(S_NO);
 }
 static void smartMove(int p, int i) {
@@ -145,7 +158,7 @@ static void smartMove(int p, int i) {
 }
 static void nextHint() {
     if (!G.hintsOk) { listMoves(G.s, G.hints); G.hints.erase(std::remove_if(G.hints.begin(), G.hints.end(), [](const Mv& m) { return m.score <= 0; }), G.hints.end()); G.hintsOk = true; G.hintIdx = 0; }
-    bool stock = !G.s.p[P_STOCK].empty() || (G.s.kind() == KLON && !G.s.p[P_WASTE].empty()); int n = (int)G.hints.size() + stock;
+    bool stock = canTap(G.s); int n = (int)G.hints.size() + stock;
     if (!n || isStuck(G.s)) { toast("No moves left. Undo or start a new deal."); return; }
     int k = G.hintIdx++ % n; G.hint = k < (int)G.hints.size() ? G.hints[k] : Mv{ P_STOCK, 0, P_STOCK, 0 }; G.hintT = 1.8; sfx(S_CLICK);
 }
@@ -161,10 +174,11 @@ static bool cardAt(int& p, int& i) {
 }
 static int dropTarget() {
     u16 q = G.s.p[G.dfrom][G.di]; const CardView& c = g_cv[cid(q)]; int best = -1; float ba = 0;
-    for (int t = P_CELL; t < P_COL + G.s.cols(); t++) {
-        if (isFound(t) && (G.s.kind() == SPID || t >= P_FOUND + G.s.suits)) continue;
-        int to = isFound(t) ? P_FOUND + suitOf(G.s, q) : t; if (!canDrop(G.s, G.dfrom, G.di, to)) continue;
-        int x, y; pilePos(G.s, t, x, y); float bottom = (float)(y + CH); if (isCol(t)) bottom = (float)H + CH;
+    for (int t = P_WASTE; t < P_COL + G.s.cols(); t++) {
+        if (isFound(t) && (!hasHomes(G.s.kind()) || t >= P_FOUND + foundCount(G.s))) continue;
+        int to = t; if (isFound(t) && !canDrop(G.s, G.dfrom, G.di, t)) { to = homeOf(G.s, q); if (to < 0) continue; }   // any foundation will do, the card finds its own
+        if (!canDrop(G.s, G.dfrom, G.di, to)) continue;
+        int x, y; pilePos(G.s, t, x, y); float bottom = (float)(y + CH); if (isCol(t)) bottom = G.s.kind() == CRES ? y + 130.f : (float)H + CH;
         float ox = tmin(c.x, (float)x) + CW - tmax(c.x, (float)x), oy = tmin(c.y + CH, bottom) - tmax(c.y, (float)y); if (ox <= 0 || oy <= 0) continue;
         if (ox * oy > ba) { ba = ox * oy; best = to; }
     }
@@ -182,18 +196,23 @@ static std::string clockText(double t) { char b[32]; int s = (int)t; if (s >= 36
 
 static std::vector<std::string> rulesText(const State& s) {
     std::vector<std::string> v; const Mode& m = s.m(); char b[96];
-    if (m.kind == KLON) {
-        v = { "Fill every foundation from ace to king, one suit each.", "Build columns down, each card on a different color.", "Only a king can move to an empty column." };
-        snprintf(b, sizeof b, "Click the stock to turn over %s, as often as you like.", s.draw == 3 ? "3 cards" : "a card"); v.push_back(b);
-    } else if (m.kind == FREE) v = { "Fill every foundation from ace to king, one suit each.", "Build columns down, each card on a different color.", "The four free cells hold one card each.", "More free cells and empty columns let you move longer runs." };
-    else {
-        v = { "Build runs from king down to ace in a single suit.", "Any card can go on one that is a rank higher, but only", "runs of the same suit move together. Finished runs leave." };
-        snprintf(b, sizeof b, "Click the stock to deal one card to each column."); v.push_back(b);
+    const char* home = "Fill every foundation from ace to king, one suit each."; const char* alt = "Build columns down, each card on a different color."; const char* again = "Click the stock to turn over %s, as often as you like.";
+    switch (m.kind) {
+    case KLON: v = { home, alt, "Only a king can move to an empty column." }; snprintf(b, sizeof b, again, s.draw == 3 ? "3 cards" : "a card"); v.push_back(b); break;
+    case FREE: v = { home, alt, "The four free cells hold one card each.", "More free cells and empty columns let you move longer runs." }; break;
+    case SPID: v = { "Build runs from king down to ace in a single suit.", "Any card can go on one that is a rank higher, but only", "runs of the same suit move together. Finished runs leave.", "Click the stock to deal one card to each column." }; break;
+    case YUK: v = { home, alt, "Any face up card moves, along with all the cards on it,", "whether they are in order or not.", "Only a king can move to an empty column. There is no stock." }; break;
+    case SCOR: v = { "Build runs from king down to ace in a single suit.", "Any face up card moves, along with all the cards on it,", "onto the next higher card of its suit. Finished runs leave.", "Only a king can move to an empty column.", "The stock deals its few cards once, to the first columns." }; break;
+    case CANF: snprintf(b, sizeof b, "Foundations start at %s and go round past the king.", s.base == 0 ? "the ace" : s.base == 10 ? "the jack" : s.base == 11 ? "the queen" : s.base == 12 ? "the king" : std::to_string(s.base + 1).c_str());
+        v = { b, "Build columns down on a different color, king on ace.", "The reserve on the left fills empty columns by itself." }; snprintf(b, sizeof b, again, s.draw == 3 ? "3 cards" : "a card"); v.push_back(b); break;
+    case FORTY: v = { "Fill every foundation from ace to king, two for each suit.", "Build columns down in the same suit.", "Any card can move to an empty column. Longer runs move", "only if there are empty columns to spare.", "The stock turns one card at a time and goes round once." }; break;
+    case CRES: v = { "Half the foundations go up from the ace, half go down", "from the king, one of each for every suit.", "Move one card at a time, up or down in the same suit.", "Ace and king are neighbors. Empty piles stay empty.", "Click the arrows to turn the bottom card of every pile", "to the top. That works three times." }; break;
+    case GOLF: v = { "Clear the columns.", "Click a card one higher or one lower than the open card.", "Any suit will do, but ace and king do not meet.", "The stock turns one card at a time and goes round once." }; break;
+    case TRI: v = { "Clear the peaks.", "Click a card one higher or one lower than the open card.", "Any suit will do, and ace and king are neighbors.", "A card turns over once nothing lies on it.", "The stock turns one card at a time and goes round once." }; break;
     }
-    if (m.ex && m.kind == SPID) v.push_back("Extreme: stars and moons join in, 156 cards, 12 runs.");
-    else if (m.ex) v.push_back("Extreme: stars and moons are a third color, 78 cards.");
-    v.push_back(""); v.push_back("Drag cards, or double click to send one where it fits."); if (m.kind != SPID) v.push_back("Right click sends every card home that can go.");
-    v.push_back(m.kind == FREE ? "U undo   H hint   R restart   N new" : "U undo   H hint   R restart   N new   Space stock"); v.push_back("T colors   B card back   M sound   F11 full screen"); return v;
+    if (m.ex) { snprintf(b, sizeof b, "%s: six suits, %d cards. %s", TIER_NAMES[m.tier], s.total(), m.tier == EASY ? "Every suit has its own color." : m.tier == NORMAL ? "Two suits to a color." : "Only black and red."); v.push_back(b); if (!byColor(m.kind)) v.push_back(bySuit(m.kind) ? "This game goes by suit, so colors only help you see." : "Colors make no difference in this game."); }
+    v.push_back(""); v.push_back(ontoWaste(m.kind) ? "Click or drag cards." : "Drag cards, or double click to send one where it fits."); if (hasHomes(m.kind)) v.push_back("Right click sends every card home that can go.");
+    v.push_back(!hasStock(m.kind) ? "U undo   H hint   R restart   N new" : "U undo   H hint   R restart   N new   Space stock"); v.push_back("T colors   B card back   M sound   F11 full screen"); return v;
 }
 
 // ---- the winning cascade. Copies are kept as part << 14 | phase << 8 | hue, not as colors, so the rainbow keeps flowing after they land ----
@@ -223,16 +242,18 @@ static void drawCascade(bool over) {
     int flow = rainFlow(), fast = rainFast(); for (int i = 0; i < W * H; i++) { u16 r = g_rain[i]; if (r) FB[i] = rainColor(r, flow, fast); else if (!over) FB[i] = g_trail[i]; }
     memcpy(g_rain, keep, sizeof keep);
 }
+static void drawCards();
 static void startCascade() {
     memset(g_rain, 0, sizeof g_rain); if (!g_rainPal[0]) initRain();
     G.win = 2; G.acc = 0; G.launched = 0; G.launch.clear(); G.fly.clear(); memcpy(g_trail, FB, sizeof FB); sfx(S_WIN);
-    for (int k = 12; k >= 0; k--) for (int f = P_FOUND; f < P_COL; f++) if ((int)G.s.p[f].size() > k) G.launch.push_back({ f, k });
+    for (int k = 12; k >= 0; k--) for (int f = P_FOUND; f < P_COL; f++) if ((int)G.s.p[f].size() > k) G.launch.push_back(f);
+    for (int f : { P_WASTE, P_STOCK }) G.launch.insert(G.launch.end(), G.s.p[f].size(), f);
 }
 static void cascadeStep() {   // 1/60 s
     G.winT += 1 / 60.; double gap = tmin(.11, 9. / G.launch.size());
     while (G.launched < G.launch.size() && G.winT > G.launched * gap) {
-        auto L = G.launch[G.launched++]; int x, y; pilePos(G.s, L.first, x, y); u16 c = G.s.p[L.first][L.second]; float v = frnd(70, 250);
-        if (G.s.kind() != SPID) { memcpy(FB, g_trail, sizeof FB); if (L.second > 0) { u16 u = G.s.p[L.first][L.second - 1]; drawCell(x, y, faceCell(suitOf(G.s, u), rankOf(u))); } else { for (int j = 0; j < CH; j++) memcpy(&FB[(y + j) * W + x], &g_table[g_theme][(y + j) * W + x], CW * 4); drawSlot(x, y, suitOf(G.s, c)); } memcpy(g_trail, FB, sizeof FB); }
+        int f = G.launch[G.launched++], x, y; pilePos(G.s, f, x, y); u16 c = G.s.p[f].back(); float v = frnd(70, 250);
+        G.s.p[f].pop_back(); drawTable(); drawCards(); memcpy(g_trail, FB, sizeof FB);   // the board without that card
         G.fly.push_back({ (float)x, (float)y, rnd(100) < (x > W / 2 ? 75 : 25) ? -v : v, frnd(-130, 20), faceCell(suitOf(G.s, c), rankOf(c)), (int)(G.launched * 37 & 255), (float)x, (float)y });
     }
     for (auto& b : G.fly) {
@@ -251,10 +272,10 @@ static void drawCardView(u16 q, bool lift) {
 }
 static void drawCards() {
     const State& s = G.s; for (int p = 0; p < P_COL + s.cols(); p++) {
-        int x, y; pilePos(s, p, x, y); if (p == P_STOCK && s.kind() != FREE) { drawSlot(x, y); if (s.kind() == KLON && !s.p[P_WASTE].empty()) { u32 k = slotColor(); for (int j = -13; j < 13; j++) for (int i = -13; i < 13; i++) { int d = i * i + j * j; if (d >= 90 && d < 170) put(x + CW / 2 + i, y + CH / 2 + j, k); } } }
-        else if (isCell(p) && s.kind() == FREE) drawSlot(x, y); else if (isCol(p)) drawSlot(x, y);
-        else if (isFound(p) && s.kind() != SPID && p < P_FOUND + s.suits) drawSlot(x, y, p - P_FOUND);
-        else if (p == P_FOUND && s.kind() == SPID && s.p[p].empty()) drawSlot(x, y);
+        int x, y; pilePos(s, p, x, y); if (p == P_STOCK && hasStock(s.kind())) { drawSlot(x, y); if (s.kind() == CRES && s.shifts) { char b[8]; snprintf(b, sizeof b, "%d", s.shifts); textC(x + CW / 2 + 1, y + CH / 2 - 4, b, T().text); } if (s.kind() == CRES ? s.shifts > 0 : redeals(s.kind()) && !s.p[P_WASTE].empty()) { u32 k = slotColor(); for (int j = -13; j < 13; j++) for (int i = -13; i < 13; i++) { int d = i * i + j * j; if (d >= 90 && d < 170) put(x + CW / 2 + i, y + CH / 2 + j, k); } } }
+        else if (isCell(p)) { if (s.kind() == FREE || (s.kind() == CANF && p == P_RES)) drawSlot(x, y); } else if (isCol(p)) { if (!ontoWaste(s.kind())) drawSlot(x, y); }
+        else if (isFound(p) && hasHomes(s.kind()) && p < P_FOUND + foundCount(s)) drawSlot(x, y, foundSuit(s, p));
+        else if (p == P_FOUND && runsLeave(s.kind()) && s.p[p].empty()) drawSlot(x, y);
     }
     std::vector<u16> mv;
     for (int p = 0; p < P_COL + s.cols(); p++) for (int i = 0; i < (int)s.p[p].size(); i++) {
@@ -275,7 +296,7 @@ static void drawCards() {
 static void tableInput(double dt) {
     if (I.lp) {
         int p, i, sx, sy; pilePos(G.s, P_STOCK, sx, sy); int sw = CW + (G.s.kind() == SPID ? tmax(0, ((int)G.s.p[P_STOCK].size() - 1) / G.s.cols()) * 5 : 0);
-        if (G.s.kind() != FREE && in(sx, sy - 3, sw, CH + 3)) { playStock(); G.lastCard = -1; }
+        if (hasStock(G.s.kind()) && in(sx, sy - 3, sw, CH + 3)) { playStock(); G.lastCard = -1; }
         else if (cardAt(p, i)) {
             int id = cid(G.s.p[p][i]); bool dbl = id == G.lastCard && G.now - G.lastT < .4; G.lastCard = id; G.lastT = G.now;
             if (!canPick(G.s, p, i)) { if (dbl) sfx(S_NO); }
@@ -287,13 +308,14 @@ static void tableInput(double dt) {
     if (G.drag) {
         if (!G.dragMoved && abs(I.mx - G.dpx) + abs(I.my - G.dpy) > 3) { G.dragMoved = true; sfx(S_PICK); }
         if (G.dragMoved) for (size_t k = G.di; k < G.s.p[G.dfrom].size(); k++) { CardView& c = g_cv[cid(G.s.p[G.dfrom][k])]; c.x = (float)(I.mx - G.dox); c.y = (float)(I.my - G.doy) + 15.f * (k - G.di); }
-        if (I.lr || !I.l) { G.drag = false; if (G.dragMoved) { G.lastCard = -1; int t = dropTarget(); if (t >= 0) playMove(G.dfrom, G.di, t); else sfx(S_PICK, .8f); } }
+        if (I.lr || !I.l) { G.drag = false; if (G.dragMoved) { G.lastCard = -1; int t = dropTarget(); if (t >= 0) playMove(G.dfrom, G.di, t); else sfx(S_PICK, .8f); } else if (ontoWaste(G.s.kind())) { G.lastCard = -1; if (canDrop(G.s, G.dfrom, G.di, P_WASTE)) playMove(G.dfrom, G.di, P_WASTE); else sfx(S_NO); } }
     }
     (void)dt;
 }
 static void newPressed() { if (G.s.moves && !G.win && G.sureT <= 0) { G.sureT = 2.5; return; } fresh(G.s.mode); }
+static int g_barEnd = 0;   // where the name in the top bar ends, for the self test
 static void playFrame(double dt) {
-    G.now += dt; if (G.toastT > 0) G.toastT -= dt; if (G.hintT > 0) G.hintT -= dt; if (G.sureT > 0) G.sureT -= dt;
+    G.now += dt; g_tier = G.s.m().tier; if (G.toastT > 0) G.toastT -= dt; if (G.hintT > 0) G.hintT -= dt; if (G.sureT > 0) G.sureT -= dt;
     if (!G.win && G.s.moves && !G.rules) G.time += dt;
     if (G.finishing && !G.win) { G.finT -= dt; if (G.finT <= 0) { G.finT = .07; int h = homeCount(G.s); if (!finishStep(G.s)) G.finishing = false; else { if (homeCount(G.s) > h) homeSound(tmin(12, homeCount(G.s) / 6)); else sfx(S_FLIP, 1, .5f); commit(false); } } }
     if (!G.win && !G.rules && !G.finishing) tableInput(dt);
@@ -312,8 +334,9 @@ static void playFrame(double dt) {
     rect(0, 0, W, 18, T().panel); rect(0, 18, W, 1, T().edge); char b[96]; bool on = !G.win && !G.rules;
     // the win covers the bar too, so its buttons are off then; the win panel has both
     if (button(3, 2, 40, 14, "Menu", G.win < 2)) { leave(); return; }
-    snprintf(b, sizeof b, "%s", G.s.m().name); text(51, 5, b, T().text); int x = 51 + textW(b) + 6; if (G.s.m().ex) { text(x, 5, "Extreme", T().accent); x += textW("Extreme") + 6; }
-    if (G.s.kind() == KLON) snprintf(b, sizeof b, "Draw %d", G.s.draw); else if (G.s.kind() == SPID) snprintf(b, sizeof b, "%d suit%s", G.s.suits, G.s.suits > 1 ? "s" : ""); else b[0] = 0; text(x, 5, b, T().dim);
+    snprintf(b, sizeof b, "%s", G.s.m().name); text(51, 5, b, T().text); int x = 51 + textW(b) + 6; if (G.s.m().ex) { const char* t = TIER_NAMES[G.s.m().tier]; text(x, 5, t, T().accent); x += textW(t) + 6; }
+    static const char* const RN[13] = { "ace", "2", "3", "4", "5", "6", "7", "8", "9", "10", "jack", "queen", "king" };
+    if (G.s.kind() == KLON) snprintf(b, sizeof b, "Draw %d", G.s.draw); else if (G.s.kind() == CANF) snprintf(b, sizeof b, "From %s", RN[G.s.base]); else if (G.s.kind() == SPID) snprintf(b, sizeof b, "%d suit%s", G.s.suits, G.s.suits > 1 ? "s" : ""); else b[0] = 0; text(x, 5, b, T().dim); g_barEnd = x + textW(b);
     text(236, 5, clockText(G.time).c_str(), T().text); snprintf(b, sizeof b, "%d move%s", G.s.moves, G.s.moves == 1 ? "" : "s"); text(284, 5, b, T().dim);
     if (G.canFin && on && !G.finishing && button(364, 2, 50, 14, "Finish", true, fmod(G.now, .8) < .55)) { pushUndo(); G.finishing = true; G.finT = 0; }
     if (!G.canFin && on && button(360, 2, 54, 14, "Dev win")) devWin();
@@ -326,7 +349,7 @@ static void playFrame(double dt) {
 
     if (G.toastT > 0 && !G.win) { int w = textW(G.toast.c_str()) + 24; panel((W - w) / 2, 322, w, 24); textC(W / 2, 330, G.toast.c_str(), T().text); }
     if (G.rules) {
-        auto v = rulesText(G.s); int h = 46 + (int)v.size() * 14, w = 420, y = (H - h) / 2; rect(0, 19, W, H - 19, 0, .35f); panel((W - w) / 2, y, w, h); snprintf(b, sizeof b, "%s%s", G.s.m().name, G.s.m().ex ? " Extreme" : ""); textC(W / 2, y + 12, b, T().accent);
+        auto v = rulesText(G.s); int h = 46 + (int)v.size() * 14, w = 420, y = (H - h) / 2; rect(0, 19, W, H - 19, 0, .35f); panel((W - w) / 2, y, w, h); snprintf(b, sizeof b, "%s %s", G.s.m().name, G.s.m().ex ? TIER_NAMES[G.s.m().tier] : ""); textC(W / 2, y + 12, b, T().accent);
         for (size_t i = 0; i < v.size(); i++) text((W - w) / 2 + 16, y + 32 + (int)i * 14, v[i].c_str(), T().text); if (I.lp) { G.rules = false; I.lp = false; }
     }
     if (G.win == 3) {
@@ -339,24 +362,29 @@ static void playFrame(double dt) {
 }
 
 // ---- the picker ----
-static float g_hov[6];
+static float g_hov[GAMES];
+static const int TILEW = 120, TILEH = 126;
+static void tilePos(int g, int& x, int& y) { x = 8 + g % 5 * 126; y = 67 + g / 5 * 132; }
+static void tabPos(int t, int& x) { x = 8 + t * 66; }
 static void menuFrame(double dt) {
-    drawTable(); textC(W / 2, 14, "Solitaire", T().text, 3);
-    // suit, rank for the three cards on each tile
-    static const int FAN[6][3][2] = { { { 1, 12 }, { 2, 11 }, { 0, 10 } }, { { 0, 0 }, { 3, 0 }, { 1, 0 } }, { { 1, 2 }, { 1, 1 }, { 1, 0 } }, { { 4, 12 }, { 2, 11 }, { 5, 10 } }, { { 5, 0 }, { 1, 0 }, { 4, 0 } }, { { 5, 2 }, { 5, 1 }, { 5, 0 } } };
-    for (int m = 0; m < 6; m++) {
-        const Mode& M = MODES[m]; const int w = 198, h = 124; int x = 13 + m % 3 * 208, y = 58 + m / 3 * 132; bool ov = in(x, y, w, h); g_hov[m] += ((ov ? 1.f : 0.f) - g_hov[m]) * (1 - expf(-(float)dt * 14)); float hv = g_hov[m];
-        rect(x + 3, y + 3, w, h, 0, .3f); rect(x, y, w, h, mix(T().panel, T().hover, hv * .45f)); frame(x, y, w, h, ov ? T().accent : T().edge);
-        for (int k = 0; k < 3; k++) { int cx = x + 10 + (int)(k * (14 + hv * 3) + .5f), cy = y + 22 + (int)(k * (8 - hv * 5) + hv * 4 + .5f); shadow(cx + 2, cy + 2, CW, CH, .3f); drawCell(cx, cy, faceCell(FAN[m][k][0], FAN[m][k][1])); }
-        int tx = x + 100, ty = y + 11; char b[64]; text(tx, ty, M.name, T().text); ty += 14; if (M.ex) { text(tx, ty, "Extreme", T().accent); ty += 14; } ty += 3;
-        bool chipSp = M.kind == SPID && !M.ex; snprintf(b, sizeof b, "%d columns", M.cols); text(tx, ty, b, T().dim); ty += 13; if (!chipSp) { snprintf(b, sizeof b, "%d suits", M.suits); text(tx, ty, b, T().dim); ty += 13; }
-        const Stat& t = g_stat[variant(m, g_spSuits, g_draw)]; if (t.played) { snprintf(b, sizeof b, "Won %d of %d", t.won, t.played); text(tx, ty, b, T().dim); }
-        if (M.kind == KLON && button(tx, y + 84, 60, 15, g_draw == 3 ? "Draw 3" : "Draw 1")) { g_draw = g_draw == 3 ? 1 : 3; saveAll(); }
-        if (chipSp) { snprintf(b, sizeof b, "%d suit%s", g_spSuits, g_spSuits > 1 ? "s" : ""); if (button(tx, y + 84, 60, 15, b)) { g_spSuits = g_spSuits == 1 ? 2 : g_spSuits == 2 ? 4 : 1; saveAll(); } }
-        if (resumable(m)) text(tx, y + h - 17, "Continue", T().accent);
+    g_tier = g_pick; drawTable(); textC(W / 2, 9, "Solitaire", T().text, 3); int tabx;
+    static const char* const ABOUT[TIERS] = { "The usual four suits, black and red.", "Six suits, every one its own color. Bigger tables.", "Six suits, two to a color. Bigger tables.", "Six suits, only black and red. Bigger tables." };
+    for (int t = 0; t < TIERS; t++) { tabPos(t, tabx); if (button(tabx, 45, 62, 16, TIER_NAMES[t], true, g_pick == t)) { g_pick = t; saveAll(); } } text(278, 49, ABOUT[g_pick], T().text);
+    // suit, rank for the three cards on each tile; with six suits the clubs turn into moons and the hearts into stars
+    static const int FAN[GAMES][3][2] = { { { 1, 12 }, { 2, 11 }, { 0, 10 } }, { { 0, 0 }, { 3, 0 }, { 1, 0 } }, { { 2, 2 }, { 2, 1 }, { 2, 0 } }, { { 3, 8 }, { 0, 7 }, { 2, 6 } }, { { 0, 12 }, { 0, 11 }, { 0, 10 } }, { { 2, 6 }, { 1, 5 }, { 3, 4 } }, { { 3, 9 }, { 3, 8 }, { 3, 7 } }, { { 1, 0 }, { 0, 12 }, { 2, 0 } }, { { 0, 5 }, { 2, 6 }, { 1, 7 } }, { { 3, 12 }, { 1, 0 }, { 2, 1 } } };
+    static const int SIX[4] = { 5, 1, 4, 3 };
+    for (int g = 0; g < GAMES; g++) {
+        int m = modeOf(g, g_pick), x, y; tilePos(g, x, y); const Mode& M = MODES[m]; const int w = TILEW, h = TILEH; bool ov = in(x, y, w, h); g_hov[g] += ((ov ? 1.f : 0.f) - g_hov[g]) * (1 - expf(-(float)dt * 14)); float hv = g_hov[g];
+        rect(x + 3, y + 3, w, h, 0, .3f); rect(x, y, w, h, mix(T().panel, T().hover, hv * .45f)); frame(x, y, w, h, ov ? T().accent : T().edge); textC(x + w / 2, y + 7, M.name, ov ? T().accent : T().text);
+        for (int k = 0; k < 3; k++) { int cx = x + 18 + (int)(k * (18 + hv * 2) - hv * 2 + .5f), cy = y + 21 + (int)(k * (4 - hv * 3) + hv * 2 + .5f), u = FAN[g][k][0]; shadow(cx + 2, cy + 2, CW, CH, .3f); drawCell(cx, cy, faceCell(M.ex ? SIX[u] : u, FAN[g][k][1])); }
+        char b[64]; int tx = x + 7; const Stat& t = g_stat[variant(m, g_spSuits, g_draw)];
+        if (t.played) snprintf(b, sizeof b, "Won %d of %d", t.won, t.played); else if (g == TRI) snprintf(b, sizeof b, "%d peaks", M.ex ? 4 : 3); else snprintf(b, sizeof b, "%d %s", M.cols, g == CRES ? "piles" : "columns"); text(tx, y + 98, b, T().dim);
+        if (resumable(m)) text(tx, y + 111, "Continue", T().accent);
+        if (redeals(g) && button(x + w - 51, y + 107, 47, 15, g_draw == 3 ? "Draw 3" : "Draw 1")) { g_draw = g_draw == 3 ? 1 : 3; saveAll(); }
+        if (g == SPID && !M.ex) { snprintf(b, sizeof b, "%d suit%s", g_spSuits, g_spSuits > 1 ? "s" : ""); if (button(x + w - 51, y + 107, 47, 15, b)) { g_spSuits = g_spSuits == 1 ? 2 : g_spSuits == 2 ? 4 : 1; saveAll(); } }
         if (ov && I.lp) { I.lp = false; enter(m); return; }
     }
-    char b[64]; int y = 330; snprintf(b, sizeof b, "Colors: %s", T().name); if (button(13, y, 120, 18, b)) { g_theme = (g_theme + 1) % 3; saveAll(); }
+    char b[64]; int y = 335; snprintf(b, sizeof b, "Colors: %s", T().name); if (button(13, y, 120, 18, b)) { g_theme = (g_theme + 1) % 3; saveAll(); }
     if (button(139, y, 80, 18, "Card back")) { g_back = (g_back + 1) % 12; saveAll(); }
     if (in(139, y, 80, 18)) { shadow(158, y - 67, CW, CH); drawCell(155, y - 70, backCell(g_back)); }
     if (button(225, y, 80, 18, g_sound ? "Sound: on" : "Sound: off")) { g_sound = !g_sound; saveAll(); }
@@ -366,13 +394,13 @@ static void menuFrame(double dt) {
 
 static void onKey(int k) {
     if (k == 'M') { g_sound = !g_sound; saveAll(); } if (k == 'T') { g_theme = (g_theme + 1) % 3; saveAll(); if (G.win == 2) G.win = 3; } if (k == 'B') { g_back = (g_back + 1) % 12; saveAll(); }
-    if (!G.play) { if (k >= '1' && k <= '6') enter(k - '1'); return; }
+    if (!G.play) { if (k >= '0' && k <= '9') enter(modeOf((k - '0' + 9) % 10, g_pick)); if (k == VK_TAB || k == VK_RIGHT) g_pick = (g_pick + 1) % TIERS; if (k == VK_LEFT) g_pick = (g_pick + TIERS - 1) % TIERS; return; }
     if (k == VK_ESCAPE) { if (G.rules) G.rules = false; else leave(); return; }
     if (k == VK_F1 && !G.win) { G.rules = !G.rules; G.drag = false; } if (G.rules || G.drag) return;
     if (k == 'N') { newPressed(); return; } if (G.win) return;
     if (k == 'U' || k == VK_BACK || (k == 'Z' && I.ctrl)) doUndo(); if (G.finishing) return;
     if (k == VK_F2) { devWin(); return; }
-    if (k == 'H') nextHint(); if (k == 'R') restart(); if (k == VK_SPACE || k == 'D') { if (G.s.kind() != FREE) playStock(); } if (k == 'F' && G.canFin) { pushUndo(); G.finishing = true; G.finT = 0; }
+    if (k == 'H') nextHint(); if (k == 'R') restart(); if (k == VK_SPACE || k == 'D') { if (hasStock(G.s.kind())) playStock(); } if (k == 'F' && G.canFin) { pushUndo(); G.finishing = true; G.finT = 0; }
 }
 static void frame(double dt) {
     for (int k : I.keys) onKey(k); I.keys.clear();

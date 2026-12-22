@@ -1,9 +1,9 @@
-// cards: three solitaire games and their six-suit extreme versions. See README.txt.
+// cards: ten solitaire games in four tiers. See README.txt.
 #include "base.h"
+#include "rules.h"
 #include "gfx.h"
 #include "audio.h"
 #include "vk.h"
-#include "rules.h"
 #include "game.h"
 #include "tests.h"
 

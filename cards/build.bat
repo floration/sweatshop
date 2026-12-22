@@ -53,7 +53,7 @@ copy /y cards.exe cards_prebuilt.exe >nul || (echo BUILD FAILED: could not copy 
 if exist obj\autotest (
   rem developer self test: independent parts, all at once
   if exist test_results\log_*.txt del test_results\log_*.txt
-  powershell -NoProfile -Command "$p = 'shots','fuzz','bot','solve1','solve4','window' | %% { Start-Process '%~dp0cards.exe' ('--test ' + $_) -PassThru }; $p | Wait-Process -Timeout 75 -ErrorAction SilentlyContinue; $p | ? { !$_.HasExited } | %% { 'TIMED OUT'; $_.Kill() }; Get-ChildItem test_results\log_*.txt | %% { '== ' + $_.Name; Get-Content $_ }"
+  powershell -NoProfile -Command "$p = 'shots','modes','dev0','dev1','fuzz','solve0','solve1','solve2','solve3','window' | %% { Start-Process '%~dp0cards.exe' ('--test ' + $_) -PassThru }; $p | Wait-Process -Timeout 75 -ErrorAction SilentlyContinue; $p | ? { !$_.HasExited } | %% { 'TIMED OUT'; $_.Kill() }; Get-ChildItem test_results\log_*.txt | %% { '== ' + $_.Name; Get-Content $_ }"
 )
 echo BUILD OK
 exit /b 0

@@ -14,8 +14,16 @@ static const Theme THEMES[3] = {
     { "Classic", { 0x0C5C33, 0x10693B, 0x157543 }, 0xFFFFFF, 0xA8D8B8, 0xFFE04A, 0x084726, 0x04260F, 0x1C8A50 },
 };
 static u32 g_sheet[3][SHW * SHH], g_face[3], g_table[3][W * H];
-static int g_theme = 0;
+static int g_theme = 0, g_tier = 0;   // g_tier decides the suit colors
 static const Theme& T() { return THEMES[g_theme]; }
+// the sheets print two suits per color. g_ink is what they use; the easy tier has six colors of its own
+static u32 g_ink[3][6];
+static const u32 EASY_INK[3][6] = {
+    { 0x3E7A34, 0x302C2E, 0xA93B3B, 0xC8701E, 0x394778, 0x8A3F96 },
+    { 0x5FD35A, 0x18B4F5, 0xF0484F, 0xFF9AD8, 0xFFD23C, 0xAE86FF },
+    { 0x0A9430, 0x000000, 0xFF0000, 0xFF8A00, 0x0028FF, 0xA818D8 },
+};
+static u32 suitInk(int suit) { return g_tier == EASY ? EASY_INK[g_theme][suit] : g_tier == EXTREME ? g_ink[g_theme][suitColor(EXTREME, suit) * 2] : g_ink[g_theme][suit]; }
 
 static void initArt() {
     const u8* p = ART;
@@ -23,6 +31,10 @@ static void initArt() {
         u32 pal[16] = {}; int n = *p++; for (int i = 0; i < n; i++) { pal[i] = p[0] << 16 | p[1] << 8 | p[2]; p += 3; }
         for (int o = 0; o < SHW * SHH;) { int len = (*p >> 4) + 1, c = *p & 15; p++; while (len--) g_sheet[t][o++] = pal[c]; }
         g_face[t] = g_sheet[t][6 * CH * SHW + 13 * CW + SHW * 32 + 24];
+        for (int u = 0; u < 6; u++) {   // the color of a suit: whatever its big K is mostly drawn in
+            u32 col[16]; int cnt[16] = {}, nc = 0, best = 0; for (int y = 24; y < 54; y++) for (int x = 8; x < 40; x++) { u32 c = g_sheet[t][(u * CH + y) * SHW + 12 * CW + x]; if (c == g_face[t]) continue; int k = 0; while (k < nc && col[k] != c) k++; if (k == nc) col[nc++] = c; cnt[k]++; }
+            for (int k = 1; k < nc; k++) if (cnt[k] > cnt[best]) best = k; g_ink[t][u] = nc ? col[best] : 0;
+        }
         // the table: three close shades, brightest in the middle, blended with an ordered dither
         static const int B[16] = { 0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5 };
         for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) {
@@ -43,7 +55,11 @@ static void drawTable() { memcpy(FB, g_table[g_theme], sizeof FB); }
 // cell = column + 14 * row on the sheet; sq squashes the width for the flip
 static void drawCell(int x, int y, int cell, float sq = 1) {
     const u32* s = &g_sheet[g_theme][(cell / 14) * CH * SHW + (cell % 14) * CW]; int w = tclamp((int)(CW * sq + .5f), 2, CW); x += (CW - w) / 2;
-    for (int j = 0; j < CH; j++) { if ((unsigned)(y + j) >= (unsigned)H) continue; for (int i = 0; i < w; i++) if ((unsigned)(x + i) < (unsigned)W) FB[(y + j) * W + x + i] = s[j * SHW + (w == CW ? i : i * CW / w)]; }
+    int suit = cell / 14; u32 ink = suit < 6 ? g_ink[g_theme][suit] : 0, want = suit < 6 ? suitInk(suit) : 0;
+    for (int j = 0; j < CH; j++) {
+        if ((unsigned)(y + j) >= (unsigned)H) continue; bool rim = j < 2 || j >= CH - 2;   // black themes draw the border in the same color as the clubs
+        for (int i = 0; i < w; i++) if ((unsigned)(x + i) < (unsigned)W) { int sx = w == CW ? i : i * CW / w; u32 c = s[j * SHW + sx]; if (c == ink && !rim && sx >= 2 && sx < CW - 2) c = want; FB[(y + j) * W + x + i] = c; }
+    }
 }
 static int faceCell(int suit, int rank) { return suit * 14 + rank; }
 static int backCell(int back) { return 6 * 14 + back; }
