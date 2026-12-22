@@ -153,5 +153,5 @@ static void tuft(MB& mb, vec3 p, float h, C3 col, u32& s) {
 }
 #include "bushes.h"
 static void flowers(MB& mb, vec3 p, C3 leaf, C3 bloom, u32& s) {
-    tuft(mb, p, 0.22f, leaf, s); int n = 3 + rnd32(s) % 3; for (int k = 0; k < n; k++) { vec3 o = p + V((rnd01(s) - 0.5f) * 0.9f, 0.24f + rnd01(s) * 0.16f, (rnd01(s) - 0.5f) * 0.9f); float r = 0.07f + rnd01(s) * 0.05f; for (int q = 0; q < 4; q++) { float a0 = q * PI / 2, a1 = a0 + PI / 2; mb.tri(o + V(cosf(a0) * r, 0.03f, sinf(a0) * r), o + V(cosf(a1) * r, 0.03f, sinf(a1) * r), o - V(0, 0.05f, 0), V(0, 1, 0), bloom, 26); } mb.tri(o - V(0.015f, 0, 0), o + V(0.015f, 0, 0), V(o.x, p.y - 0.05f, o.z), V(0, 1, 0), leaf, 26); }
+    tuft(mb, p, 0.22f, leaf, s); int n = 3 + rnd32(s) % 3; for (int k = 0; k < n; k++) { vec3 o = p + V((rnd01(s) - 0.5f) * 0.9f, 0.32f + rnd01(s) * 0.26f, (rnd01(s) - 0.5f) * 0.9f); float r = 0.07f + rnd01(s) * 0.05f; for (int q = 0; q < 4; q++) { float a0 = q * PI / 2, a1 = a0 + PI / 2; mb.tri(o + V(cosf(a0) * r, 0.03f, sinf(a0) * r), o + V(cosf(a1) * r, 0.03f, sinf(a1) * r), o - V(0, 0.05f, 0), V(0, 1, 0), bloom, 26); } mb.tri(o - V(0.015f, 0, 0), o + V(0.015f, 0, 0), V(o.x, p.y - 0.05f, o.z), V(0, 1, 0), leaf, 26); }
 }

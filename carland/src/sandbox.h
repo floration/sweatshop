@@ -85,6 +85,8 @@ struct Bill {
 };
 static Bill billAt(vec3 rel, u8 m) { Bill b; b.o = rel; vec3 r = V(F.r.x, 0, F.r.z); float l = len(r); b.R = l > 0.01f ? r * (1 / l) : V(1, 0, 0); b.U = V(0, 1, 0); vec3 f = V(F.f.x, 0, F.f.z); b.N = norm(V(-f.x, 0.5f, -f.z) + V(0, 0.01f, 0)); b.m = m; return b; }
 
+static bool g_hideCarGrass;   // no car in the picture, so none to flatten the grass
+#include "grass.h"
 // ------------------------------------------------------------------ billboard trees (the fine chunks' sprites)
 static int g_spriteCount;
 // one tree, cut out of flat paper: a trunk, then clumps of leaves back to front. lod: far enough off to do with much less

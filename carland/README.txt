@@ -230,6 +230,10 @@ THE SMALL STUFF (src/details.h)
   kinds along its walls; in the parks and the country they grow in thickets, mostly one kind to a drift: ferns under the
   forest trees, juniper on the hills, pampas grass by the sea, sagebrush and agave in the desert. You can drive through
   them. (test_results\bush_types.png has one of each.)
+  Real grass grows out to 70 m round the camera (src/grass.h): short on lawns, longer in parks, long in meadows and under
+  the forest trees, and tall in the wheat fields. It takes the color of the ground it stands on, sways in the wind in
+  gusts, and lies down under your car. The blades are made afresh each frame, thinning out with distance.
+  (test_results\grass_*.png)
   The self test counts every kind (of detail, tree and bush), notes a PROBLEM if any is missing or if street furniture
   stands on a road, and photographs one of each (test_results\detail_01..25.png, all together in details_sheet.png).
 
