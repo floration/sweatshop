@@ -1,21 +1,21 @@
-POP TROOP
-=========
-Balloons are floating toward the camp, and they are after the bananas. The troop has darts.
-A balloon-popping tower defense with 14 towers, a captain, 6 maps, 18 balloons, 6 blimps and 4 bosses.
+GRIM TROOP
+==========
+Something breathed into the balloons, and they are drifting toward the camp. The troop has darts.
+A balloon-popping tower defense with 14 towers, a captain, 6 maps, 18 balloons, 6 beasts and 4 bosses.
 
-Run poptroop_prebuilt.exe (64-bit Windows, a graphics driver with Vulkan 1.3). Nothing to install.
+Run grimtroop_prebuilt.exe (64-bit Windows, a graphics driver with Vulkan 1.3). Nothing to install.
 
 HOW TO PLAY
   Pick a tower in the sidebar and click the map. Press Start.
-  Balloons follow the path. Every layer that reaches the camp costs a life, at most 20 for a balloon and 50 for a blimp.
+  Balloons follow the path. Every layer that reaches the camp costs a life, at most 20 for a balloon and 50 for a beast.
   Popping pays $1 a layer up to round 45, then less. Each finished round pays a bonus.
   Each tower has two upgrade paths of four. Both can go to 2, only one can go past it.
   Easy is 30 rounds, Normal 45, Hard 60. After that you can keep playing.
   A boss comes every 15 rounds and ends the game if it reaches the camp.
 
-  Sharp bounces off metal. Blasts do nothing to black. Fire does nothing to white.
-  Camo balloons need a tower with camo sight.
-  "How to play" on the title screen also explains every balloon, boss and tower.
+  Sharp bounces off iron. Blasts do nothing to black. Fire does nothing to white.
+  Shrouded balloons need a tower with true sight.
+  "How to play" on the title screen also explains every balloon, beast, boss and tower.
 
 CONTROLS
   Left click        place, select, press buttons (you can also drag a tower onto the map)
@@ -26,13 +26,14 @@ CONTROLS
   , and .           buy the next upgrade on the first or second path
   Tab               change what the selected tower aims at
   Backspace/Delete  sell the selected tower (the captain and expensive towers ask first: press again)
-  1 and 2           the captain's Horn Blast and Rally
+  1 and 2           the captain's Dread Horn and Blood Oath
   Esc               cancel, then pause
   F11 or Alt+Enter  fullscreen
 
 SAVES
-  The game saves between rounds to poptroop.sav, settings and medals go to poptroop.cfg, both next to the exe.
-  This game used to be called Timmy. Saves and medals from it are picked up if they are in the same folder.
+  The game saves between rounds to grimtroop.sav, settings and medals go to grimtroop.cfg, both next to the exe.
+  This game used to be called Pop Troop, and Timmy before that. Saves and medals from both are picked up if they are in
+  the same folder. Close the old version first.
 
 BUILDING
   Run build.bat. It uses the Visual Studio C++ tools if it finds them, otherwise g++.

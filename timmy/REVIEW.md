@@ -1,4 +1,4 @@
-# POP TROOP: adversarial review
+# GRIM TROOP: adversarial review
 
 `DESIGN.md` makes claims. This is the attempt to break them, done again from scratch after the game was re-themed.
 
@@ -9,6 +9,10 @@ checked them in screenshots and with the same 108 bot games; the balance numbers
 old, brighter art. The rules did not change, and the bot games ended the same. The author checked the new look in
 screenshots only; what that turned up: burnt panel edges swallowed text, a seam showed in the lagoon, and towers
 disappeared into the ground.
+
+**Renamed since:** the game was called Pop Troop, and nearly everything in it got a darker name. The findings below use
+the names of their time; the tables in `DESIGN.md` show the old ones next to the new. The music was rewritten too: it is
+measured (level, notes against chords, cost), but nobody has listened to it yet. All 108 bot games still end the same.
 
 **How it was done.** Two AI reviewers worked separately from the author, changed no files, and were told to find what is
 wrong. One had the code and the rules, the other the pictures and the words. Bots then played 108 full games: 72 with

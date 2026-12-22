@@ -1,5 +1,5 @@
 @echo off
-rem Builds poptroop.exe with whatever C++ compiler this PC has. Visual Studio (or its Build Tools) first, then g++.
+rem Builds grimtroop.exe with whatever C++ compiler this PC has. Visual Studio (or its Build Tools) first, then g++.
 rem If the Vulkan SDK's glslc is installed, the shaders are recompiled into src\spv first; otherwise the committed ones are used.
 setlocal
 cd /d "%~dp0"
@@ -26,15 +26,15 @@ where cl >nul 2>nul || goto gcc
 :msvc
 echo Building with Visual C++
 if not exist obj mkdir obj
-call :unlock poptroop.exe
-cl /nologo /std:c++17 /O2 /MT /EHsc /W3 /wd4244 /wd4305 /wd4267 /wd4996 /wd4838 /D_CRT_SECURE_NO_WARNINGS /Ivkheaders /Foobj\ /Fepoptroop.exe src\main.cpp /link /SUBSYSTEM:WINDOWS user32.lib gdi32.lib winmm.lib
+call :unlock grimtroop.exe
+cl /nologo /std:c++17 /O2 /MT /EHsc /W3 /wd4244 /wd4305 /wd4267 /wd4996 /wd4838 /D_CRT_SECURE_NO_WARNINGS /Ivkheaders /Foobj\ /Fegrimtroop.exe src\main.cpp /link /SUBSYSTEM:WINDOWS user32.lib gdi32.lib winmm.lib
 goto done
 :gcc
 where g++ >nul 2>nul || goto none
 echo Building with g++
 if not exist obj mkdir obj
-call :unlock poptroop.exe
-g++ -std=c++17 -O2 -static -mwindows -Wno-narrowing -Ivkheaders -o poptroop.exe src/main.cpp -lwinmm -lgdi32 -luser32
+call :unlock grimtroop.exe
+g++ -std=c++17 -O2 -static -mwindows -Wno-narrowing -Ivkheaders -o grimtroop.exe src/main.cpp -lwinmm -lgdi32 -luser32
 goto done
 :unlock
 rem A running game keeps its exe locked, but Windows still lets it be renamed: move it into obj\ so the build can write a new one.
@@ -51,11 +51,11 @@ echo No C++ compiler found. Install "Desktop development with C++" from the Visu
 exit /b 1
 :done
 if errorlevel 1 (echo BUILD FAILED & exit /b 1)
-call :unlock poptroop_prebuilt.exe
-copy /y poptroop.exe poptroop_prebuilt.exe >nul || (echo BUILD FAILED: could not copy poptroop_prebuilt.exe & exit /b 1)
-for %%s in (poptroop_prebuilt.exe) do echo PREBUILT SIZE %%~zs
-rem The game was called Timmy before: clear out the exes built under that name.
-for %%s in (timmy.exe timmy_prebuilt.exe) do if exist %%s del /q %%s
+call :unlock grimtroop_prebuilt.exe
+copy /y grimtroop.exe grimtroop_prebuilt.exe >nul || (echo BUILD FAILED: could not copy grimtroop_prebuilt.exe & exit /b 1)
+for %%s in (grimtroop_prebuilt.exe) do echo PREBUILT SIZE %%~zs
+rem The game was called Pop Troop before, and Timmy before that: clear out the exes built under those names. Saves are left alone.
+for %%s in (timmy.exe timmy_prebuilt.exe poptroop.exe poptroop_prebuilt.exe) do if exist %%s del /q %%s
 rem Developer self-test: only when obj\autotest.txt exists (obj\ is never committed). It holds the tests to run: shots, sound, balance.
 if not exist obj\autotest.txt goto ok
 rem Joined with + they run at the same time, for example shots0+shots1+sound0+balance. The parts are shots0-3, sound0-6 and balance.
@@ -63,7 +63,7 @@ if exist test_results\log_*.txt del /q test_results\log_*.txt
 echo Self-tests start at %TIME%
 for /f "delims=" %%t in (obj\autotest.txt) do (
   echo Running %%t
-  start /wait "" poptroop.exe --test %%t
+  start /wait "" grimtroop.exe --test %%t
 )
 echo Self-tests ended at %TIME%
 findstr /c:"done in" /c:"FATAL" test_results\log_*.txt

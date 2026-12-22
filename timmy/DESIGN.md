@@ -1,6 +1,7 @@
-# POP TROOP: design plan
+# GRIM TROOP: design plan
 
-Balloons drift down the path toward the camp and its bananas. A troop of monkeys, and the machines they built, pop them.
+Something breathed into the balloons, and now they drift down the path toward the camp. A troop of monkeys, and the
+machines they built, let it out again.
 
 A tower defense in the tradition of the monkey-and-balloon games: layered balloons on a fixed path, towers with two
 upgrade paths. Every name, picture, sound and tune here is our own.
@@ -10,100 +11,111 @@ Every item below has a **job** (why it exists) and a **hole** (what it can't do)
 
 ## Pillars
 
-1. **Read it at a glance.** What stops a tower is on the balloon: rivets for metal, stripes for what's inside, a heart
-   for regrow, blotches for camo. Only the five plain ones differ by color alone, and nothing is immune among those.
-2. **No tower wins alone.** Immunities, camo and blimps, so a one-tower build has to break.
+1. **Read it at a glance.** What stops a tower is on the balloon: rivets for iron, stripes for what's inside, a heart
+   for the undying, mold for the shrouded. Only the five plain ones differ by color alone, and nothing is immune among those.
+2. **No tower wins alone.** Immunities, shrouds and beasts, so a one-tower build has to break.
 3. **The camp is the health bar.** Every layer that gets through costs a life, and posts and bananas disappear as lives do.
-   One balloon costs at most 20 lives and one blimp 50: a slip should hurt, not end the game. Bosses take everything.
-4. **The troop built it.** Wood, rope, coconuts, sap and scrap metal. Animals do the aiming, machines do the heavy work.
+   One balloon costs at most 20 lives and one beast 50: a slip should hurt, not end the game. Bosses take everything.
+4. **The troop built it.** Wood, rope, powder, sap and scrap iron. Animals do the aiming, machines do the heavy work.
+
+## Names
+
+Dark, but never at the cost of knowing what a thing does.
+
+- The seven plain-skinned balloons keep their color in the name (Blood Red, Pitch Black), because hints and tips speak in colors.
+- A special balloon's name says its trick: a Censer smokes, a Warden wards, a Scapegoat takes the blame.
+- Tower names keep the animal or the machine. Terms are the same everywhere: shrouded and true sight, undying, ironclad, beasts.
+- Easy, Normal and Hard stay as they are.
+
+The code still uses the older, plainer names; they are in the tables below.
 
 ## Damage types
 
 | Type | Stopped by | Why |
 |---|---|---|
-| Sharp | Metal | a dart skids off |
-| Blast | Black | thick rubber rides out a bang |
-| Heat | White | fireproof |
-| Cold | Metal | metal doesn't mind the cold |
+| Sharp | Iron | a dart skids off |
+| Blast | Pitch Black | thick hide rides out a bang |
+| Fire | Bone White | burned once already |
+| Cold | Iron | iron doesn't mind the cold |
 | Pops anything | nothing | paid for with price or upgrades |
 
 ## Balloons
 
-| Balloon | Look | Job |
-|---|---|---|
-| Red | plain | the unit of measure |
-| Blue | plain | slightly faster, two hits |
-| Green | plain | three hits, first real pressure |
-| Yellow | plain | speed check |
-| Pink | plain | fastest plain one, punishes gaps in cover |
-| Black | dark rubber | breaks cannon-only builds |
-| White | pale rubber | breaks fire-only builds |
-| Metal | brushed steel, four rivets | breaks sharp-only builds |
-| Striped | black and white bands | holds two black and two white balloons, so it tests mixed damage, and it says so |
-| Clay | fired clay, cracks at each quarter, 10 health | first sponge: tests damage per hit, not number of hits |
+| Balloon | In code | Look | Job |
+|---|---|---|---|
+| Blood Red | RED | plain | the unit of measure |
+| Drowned Blue | BLUE | plain | slightly faster, two hits |
+| Rot Green | GREEN | plain | three hits, first real pressure |
+| Bile Yellow | YELLOW | plain | speed check |
+| Raw Pink | PINK | plain | fastest plain one, punishes gaps in cover |
+| Pitch Black | BLACK | dark hide | breaks cannon-only builds |
+| Bone White | WHITE | pale hide | breaks fire-only builds |
+| Iron | METAL | pitted iron, four rivets | breaks sharp-only builds |
+| Convict | STRIPED | black and white bands | holds two black and two white balloons, so it tests mixed damage, and it says so |
+| Grave Clay | CLAY | fired clay, cracks at each quarter, 10 health | first sponge: tests damage per hit, not number of hits |
 
 Special balloons each break one habit. They arrive one at a time from round 12, with a hint the first time.
 
-| Special | Round | Look | Habit it breaks | Answer |
-|---|---|---|---|---|
-| Decoy | 12 | red with a bullseye, 20 health | trusting towers to aim: they pick it first | tacks, spikes and blasts, which don't aim |
-| Slick | 20 | purple, dripping oil | leaning on slows: cold and sap slide off | plain popping power |
-| Rocket | 23 | orange, fins and a porthole, 4 health | weak first hits: one lights the fuse and it dashes | one hard hit, or many towers in reach |
-| Smoke | 25 | gray in a ring of puffs | camo sight in one spot: its cloud hides others for 2.5 s | camo sight where you pop most |
-| Zapper | 26 | dark blue with a bolt | crowding the path: popping it shocks nearby towers for 1.5 s | long range |
-| Bubbler | 31 | light blue with bubbles | few big hits: a bubble soaks up one hit of any size | many small hits, acid |
-| Medic | 34 | mint with a green cross | slow chip damage: heals and regrows its neighbors | aim at Strong and pop it first |
-| Stone | 35 | rock with moss, 20 health | many weak hits: each does 1 less, hits of 1 do half | damage per hit |
+| Special | In code | Round | Look | Habit it breaks | Answer |
+|---|---|---|---|---|---|
+| Scapegoat | DECOY | 12 | red with a bullseye, 20 health | trusting towers to aim: they pick it first | nails, stakes and blasts, which don't aim |
+| Ichor | SLICK | 20 | purple, dripping | leaning on slows: cold and sap slide off | plain popping power |
+| Hellfuse | ROCKET | 23 | orange, fins and a porthole, 4 health | weak first hits: one lights the fuse and it dashes | one hard hit, or many towers in reach |
+| Censer | SMOKE | 25 | gray in a ring of smoke | true sight in one spot: its cloud hides others for 2.5 s | true sight where you pop most |
+| Stormheart | ZAPPER | 26 | dark blue with a bolt | crowding the path: popping it shocks nearby towers for 1.5 s | long range |
+| Warden | BUBBLER | 31 | light blue, wards floating on it | few big hits: a ward soaks up one hit of any size | many small hits, rot |
+| Plague Doctor | MEDIC | 34 | pale with a green cross | slow chip damage: heals and regrows its neighbors | aim at Strong and pop it first |
+| Gravestone | STONE | 35 | rock with moss, 20 health | many weak hits: each does 1 less, hits of 1 do half | damage per hit |
 
-Bubbler and Stone ask for opposite things on purpose. A shocked tower can't be shocked again for 5 seconds.
+Warden and Gravestone ask for opposite things on purpose. A shocked tower can't be shocked again for 5 seconds.
 
-Mods, readable on any of them: **Camo** (green blotches: needs camo sight), **Regrow** (heart-shaped: grows layers back,
-punishes chip damage), **Armored** (steel bands: double health on metal, clay and blimps).
+Mods, readable on any of them: **Shrouded** (moldy blotches: needs true sight), **Undying** (heart-shaped: grows layers
+back, punishes chip damage), **Ironclad** (iron bands: double health on iron, clay and beasts).
 
-Blimps are sea creatures. They point where they are going, and burn holes appear as they wear down.
+Beasts are things from the deep. They point where they are going, and burn holes appear as they wear down.
 
-| Blimp | Look | Job |
-|---|---|---|
-| Minnow | small, teal | first big single target |
-| Jellyfish | coral, trailing tentacles, pink balloons inside | drops pairs of pink balloons as it goes: kill it early or face a crowd |
-| Whale | navy blue, tail flukes, a spout | slow, carries 4 Minnows: tests sustained damage |
-| Turtle | green shell, flippers | hides in its shell, where only blasts and acid work fully: tests timing and mix |
-| Stingray | dark delta wing, jet tail | fast, camo, shrugs off sharp and blast: tests preparation |
-| Leviathan | dark red, spines and teeth | carries 4 Whales: the late-game exam |
+| Beast | In code | Look | Job |
+|---|---|---|---|
+| Gravefin | MINNOW | small, teal | first big single target |
+| Medusa | JELLY | coral, trailing tentacles, pink balloons inside | sheds pairs of pink balloons as it goes: kill it early or face a crowd |
+| Dirge Whale | WHALE | navy blue, tail flukes, a spout | slow, carries 4 Gravefins: tests sustained damage |
+| Crypt Turtle | TURTLE | green shell, flippers | hides in its shell, where only blasts and rot work fully: tests timing and mix |
+| Night Ray | STINGRAY | dark delta wing, jet tail | fast, shrouded, shrugs off sharp and blast: tests preparation |
+| Leviathan | LEVIATHAN | dark red, spines and teeth | carries 4 Dirge Whales: the late-game exam |
 
 ## Bosses: one lesson each, every 15 rounds
 
-| Round | Boss | Lesson | Mechanic |
-|---|---|---|---|
-| 15 | Foghorn | spread out | at each quarter of health it sounds its horns, stuns every tower near it, and loses a horn |
-| 30 | The Phantom | bring camo sight | vanishes on a timer and scatters camo balloons |
-| 45 | The Glutton | kill the escort | swallows nearby balloons to heal |
-| 60 | King Helium | mix your damage | changes material each quarter: rubber, metal, blastproof, fireproof |
+| Round | Boss | In code | Lesson | Mechanic |
+|---|---|---|---|---|
+| 15 | The Doomhorn | FOGHORN | spread out | at each quarter of health it sounds its horns, stuns every tower near it, and loses a horn |
+| 30 | The Phantom | PHANTOM | bring true sight | vanishes on a timer and scatters shrouded balloons |
+| 45 | The Glutton | GLUTTON | kill the escort | swallows nearby balloons to heal |
+| 60 | The Hollow King | KING | mix your damage | changes skin each quarter: hide, iron, blastproof, fireproof |
 
 A boss that reaches the camp ends the game.
 
 ## Towers
 
-| Tower | Job | Hole |
-|---|---|---|
-| Dart Chimp | cheap first pick, scales in groups | metal, low reach |
-| Tack Drum | corners and bends | tiny range |
-| Boomerang Lemur | crowds in a line, out and back | slow on single targets |
-| Coconut Cannon | clumps, metal | black balloons, fast singles |
-| Snow Macaque | slows a crowd for others; fully upgraded, the strongest slow | hardly any damage |
-| Sap Tamarin | long slow on single targets; fully upgraded, acid or making others hit harder | needs a partner |
-| Sniper Baboon | sees the whole map, single big hits | swarms |
-| River Gunboat | best value for money, the reward for reading the map | water only; metal and camo until upgraded |
-| Crop Duster | cover anywhere, no range | thin damage, wanders |
-| Mandrill Mage | bolts hit everything and seek | pricey for its rate; the fire path is stopped by white balloons |
-| Spike Mill | last line on the path, stores power between rushes | slow to build up |
-| Drum Kit | multiplies neighbors, gives camo sight | does nothing alone |
-| Fruit Market | money later for danger now | never pays back late |
-| Titan Gorilla | the thing you save for | the price |
-| Captain Marmo | one only, levels up by herself, two abilities | cannot be upgraded with cash |
+| Tower | In code | Job | Hole |
+|---|---|---|---|
+| Cutthroat Chimp | DART | cheap first pick, scales in groups | iron, low reach |
+| Torment Wheel | TACK | corners and bends | tiny range |
+| Reaper Lemur | RANG | crowds in a line, out and back | slow on single targets |
+| Grave Cannon | CANNON | clumps, iron | black balloons, fast singles |
+| Rime Macaque | SNOW | slows a crowd for others; fully upgraded, the strongest slow | hardly any damage |
+| Blight Tamarin | SAP | long slow on single targets; fully upgraded, rot or making others hit harder | needs a partner |
+| Deadeye Baboon | SNIPER | sees the whole map, single big hits | swarms |
+| Ferryman | BOAT | best value for money, the reward for reading the map | water only; iron and shrouds until upgraded |
+| Carrion Flyer | PLANE | cover anywhere, no range | thin damage, wanders |
+| Mandrill Warlock | MAGE | bolts hit everything and seek | pricey for its rate; the fire path is stopped by white balloons |
+| Stake Mill | MILL | last line on the path, stores power between rushes | slow to build up |
+| War Drums | DRUMS | multiplies neighbors, gives true sight | does nothing alone |
+| Black Market | FRUIT | money later for danger now | never pays back late |
+| Dread Gorilla | TITAN | the thing you save for | the price |
+| Captain Marrow | HERO | one only, levels up by herself, two abilities | cannot be upgraded with cash |
 
 Each animal is picked for the job: tamarins really do feed on tree sap, Japanese macaques live in snow, mandrills already
-have a wizard's face, a ring-tailed lemur is easy to spot, and marmosets are tiny, so the captain makes up for it with a big hat.
+have a warlock's face, a ring-tailed lemur is easy to spot, and marmosets are tiny, so the captain makes up for it with a big hat.
 
 Upgrades: two paths of four. Both can reach tier 2; only one can go past it. Tier 1-2 fix a weakness, tier 3 changes
 how the tower behaves, tier 4 is the late-game version. Every tier adds something you can see on the tower.
@@ -114,24 +126,36 @@ A stun is followed by about a second in which the balloon can't be stunned again
 
 | Map | Idea | Ground |
 |---|---|---|
-| Jungle Clearing | long path, many pockets: a place to learn | grass, dirt path |
-| Copper Canyon | figure eight: the crossing is prime real estate, the tunnel hides balloons | rippled sand, cart track, rock tunnel |
-| Blue Lagoon | a long arc around a lagoon: gunboats shine, the middle is far from everything else | beach, boardwalk |
-| Frozen Fork | two short trails that merge: hold the merge or split up | snow, packed ice, floes |
-| Sunken Temple | long spiral, almost no dry land: every land spot counts | flooded ruins, flagstones |
-| Lava Crater | two separate lanes, no water, cramped: covering both is the whole problem | crater floor inside a rim, glowing cracks, lava pits |
+| Bonewood Clearing | long path, many pockets: a place to learn | dead grass, dirt path, bones |
+| Bleeding Canyon | figure eight: the crossing is prime real estate, the tunnel hides balloons | rippled red sand, cart track, rock tunnel |
+| Drowned Lagoon | a long arc around a lagoon: the Ferryman shines, the middle is far from everything else | beach, boardwalk |
+| Widow's Fork | two short trails that merge: hold the merge or split up | old snow, packed ice, floes |
+| Sunken Crypt | long spiral, almost no dry land: every land spot counts | flooded ruins, flagstones |
+| Hellmouth | two separate lanes, no water, cramped: covering both is the whole problem | crater floor inside a rim, glowing cracks, lava pits |
 
 ## Sound
 
-A jungle band: marimba, wooden flute, brass, plucked bass, congas, shaker. All of it is synthesized while you play.
-
 - Pop: pitch rises with the layer, so a chain plays a little run. It is the most frequent sound, so it is the shortest.
 - "Tink" for an immune hit is deliberately dry and unlike a pop: it has to say "this isn't working".
-- Special balloons that act have their own sound: a shock, a puff, a bubble, a soft heal, a fizzing fuse.
-- Every blimp and boss makes a noise as it enters: engines, a jet, a tearing hull, a real foghorn.
+- Special balloons that act have their own sound: a shock, a puff, a ward closing, a soft heal, a fizzing fuse.
+- Every beast and boss makes a noise as it enters: engines, a jet, a tearing hull, a real foghorn.
 - Losing a life is wood breaking over a low drum. The cannon is drier and shorter, so the two can't be confused.
-- Music: a march for the title, three grooves shared between the maps in different keys, speeds and lead instruments, and a
-  minor riff for bosses. Between rounds the drums drop out and a flute carries the tune.
+- The end of a round is two strokes of a church bell. A round starts with two drums and a war horn.
+
+## Music
+
+Written for a crypt, synthesized while you play: pipe organ, a choir, low strings, lute, horns, a tolling bell and war
+drums, all in one stone hall. Everything is in a minor key.
+
+| Tune | Where | Character |
+|---|---|---|
+| Procession | Bonewood Clearing, Widow's Fork | slow march, carrying something heavy |
+| Half step | Bleeding Canyon, Sunken Crypt | Phrygian: the note above home never lets go |
+| Waltz for the dead | Drowned Lagoon, Hellmouth | in three: slow in the water, fast over the fire |
+| Boss | every boss | a gallop that opens with the shape of the Dies irae, a chant from the Middle Ages |
+| Hymn | title | a great organ, nobody in the pews |
+
+The tune passes between lute, choir and horns each time round. Between rounds the drums stop and one voice sings alone.
 
 ## Look
 

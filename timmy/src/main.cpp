@@ -1,4 +1,4 @@
-// POP TROOP: a balloon-popping tower defense in the jungle. Raw C++17, Win32, waveOut, and Vulkan loaded at runtime. No libraries.
+// GRIM TROOP: a balloon-popping tower defense in a dark jungle. Raw C++17, Win32, waveOut, and Vulkan loaded at runtime. No libraries.
 // base.h helpers, font.h the hand-drawn font, render.h Vulkan and shapes, data.h all numbers, game.h the simulation,
 // art.h pictures, audio.h synth and tunes, ui.h screens, test.h the self-test.
 #include "test.h"
@@ -43,12 +43,12 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
     if (const char* t = strstr(cmd, "--test ")) { runTests(t + 7); return 0; }
     fontInit();
     char me[MAX_PATH]; GetModuleFileNameA(0, me, MAX_PATH); g_dir = me; g_dir.resize(g_dir.find_last_of("\\/") + 1);
-    // the game used to be called Timmy: the rules are the same, so medals and saves carry over (a file that already exists is left alone)
-    MoveFileA((g_dir + "timmy.cfg").c_str(), (g_dir + "poptroop.cfg").c_str()); MoveFileA((g_dir + "timmy.sav").c_str(), (g_dir + "poptroop.sav").c_str());
-    SetProcessDPIAware(); loadSettings(); if (FILE* f = fopen((g_dir + "poptroop.sav").c_str(), "r")) { g_hasSave = true; fclose(f); }
-    WNDCLASSW wc = {}; wc.lpfnWndProc = wndProc; wc.hInstance = hi; wc.lpszClassName = L"poptroop"; wc.hCursor = LoadCursorW(0, (LPCWSTR)IDC_ARROW); wc.hIcon = balloonIcon(32); RegisterClassW(&wc);
+    // the game used to be called Pop Troop, and Timmy before that: medals and saves carry over (a file that already exists is left alone)
+    for (const char* old : {"poptroop", "timmy"}) for (const char* ext : {".cfg", ".sav"}) MoveFileA((g_dir + old + ext).c_str(), (g_dir + "grimtroop" + ext).c_str());
+    SetProcessDPIAware(); loadSettings(); if (FILE* f = fopen((g_dir + "grimtroop.sav").c_str(), "r")) { g_hasSave = true; fclose(f); }
+    WNDCLASSW wc = {}; wc.lpfnWndProc = wndProc; wc.hInstance = hi; wc.lpszClassName = L"grimtroop"; wc.hCursor = LoadCursorW(0, (LPCWSTR)IDC_ARROW); wc.hIcon = balloonIcon(32); RegisterClassW(&wc);
     RECT wa; SystemParametersInfoW(SPI_GETWORKAREA, 0, &wa, 0); float k = tmin(1.5f, tmin((wa.right - wa.left - 40) / VW, (wa.bottom - wa.top - 60) / VH)); RECT r = {0, 0, (int)(VW * k), (int)(VH * k)}; AdjustWindowRect(&r, WS_OVERLAPPEDWINDOW, FALSE); int ww = r.right - r.left, wh = r.bottom - r.top;
-    g_hwnd = CreateWindowW(L"poptroop", L"Pop Troop", WS_OVERLAPPEDWINDOW, wa.left + (wa.right - wa.left - ww) / 2, wa.top + (wa.bottom - wa.top - wh) / 2, ww, wh, 0, 0, hi, 0);
+    g_hwnd = CreateWindowW(L"grimtroop", L"Grim Troop", WS_OVERLAPPEDWINDOW, wa.left + (wa.right - wa.left - ww) / 2, wa.top + (wa.bottom - wa.top - wh) / 2, ww, wh, 0, 0, hi, 0);
     gpuInit(hi, g_hwnd); audioInit(); ShowWindow(g_hwnd, SW_SHOW); timeBeginPeriod(1); double last = nowSec();
     while (!g_closing && !g_quitReq) {
         MSG msg; while (PeekMessageW(&msg, 0, 0, 0, PM_REMOVE)) { TranslateMessage(&msg); DispatchMessageW(&msg); }

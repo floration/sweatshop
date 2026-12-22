@@ -136,7 +136,7 @@ struct Gpu {
     int fi = 0; bool dirty = true, offscreen = false; VkBuffer rb = 0; void* rbMap = 0; float scale = 1, ox = 0, oy = 0;
 };
 static Gpu R;
-static void fatal(const char* m) { LOG("FATAL %s", m); if (!R.offscreen) MessageBoxA(0, m, "Pop Troop", MB_ICONERROR); ExitProcess(1); }
+static void fatal(const char* m) { LOG("FATAL %s", m); if (!R.offscreen) MessageBoxA(0, m, "Grim Troop", MB_ICONERROR); ExitProcess(1); }
 #define VKC(x) do { if ((x) != VK_SUCCESS) fatal("Vulkan call failed: " #x); } while (0)
 
 static VkDeviceMemory vkAlloc(VkMemoryRequirements mr, VkMemoryPropertyFlags want) {
@@ -202,7 +202,7 @@ static void gpuInit(HINSTANCE hi, HWND hwnd, uint32_t offW = 0, uint32_t offH = 
     vkGetInstanceProcAddr = (PFN_vkGetInstanceProcAddr)(void*)GetProcAddress(lib, "vkGetInstanceProcAddr");
     vkCreateInstance = (PFN_vkCreateInstance)vkGetInstanceProcAddr(0, "vkCreateInstance");
     const char* ie[] = {"VK_KHR_surface", "VK_KHR_win32_surface"};
-    VkApplicationInfo app = {VK_STRUCTURE_TYPE_APPLICATION_INFO}; app.pApplicationName = "poptroop"; app.apiVersion = VK_API_VERSION_1_3;
+    VkApplicationInfo app = {VK_STRUCTURE_TYPE_APPLICATION_INFO}; app.pApplicationName = "grimtroop"; app.apiVersion = VK_API_VERSION_1_3;
     VkInstanceCreateInfo ic = {VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO}; ic.pApplicationInfo = &app; ic.enabledExtensionCount = hwnd ? 2 : 0; ic.ppEnabledExtensionNames = ie;
     if (vkCreateInstance(&ic, 0, &R.inst) != VK_SUCCESS) fatal("Could not start Vulkan.");
 #define VKLOAD(f) f = (PFN_##f)vkGetInstanceProcAddr(R.inst, #f); if (!f) fatal("missing Vulkan function " #f);
