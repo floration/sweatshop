@@ -1,0 +1,58 @@
+{
+  light {
+    intensity 400000
+    lifetime 0.35
+    color 1.0 0.12 0.62
+  }
+
+  particles {
+    material textures/vfx/trace2
+    material textures/vfx/trace3
+    blendfunc add
+    position sphere 14
+    rotate
+    stretch
+    speed 520
+    acceleration $gravity
+    color 1.0 0.12 0.62 1
+    size 26 4
+    lifetime 0.45
+    lifetime_distribution uniform 0.15
+    count 90
+  }
+
+  particles {
+    material textures/vfx/glow2
+    blendfunc add
+    position sphere 34
+    speed 30
+    color 1.0 0.12 0.62 1
+    size 50 0
+    lifetime 0.22
+    count 40
+  }
+
+  particles {
+    material textures/vfx/circle5
+    blendfunc add
+    position sphere 0
+    color 1 0.7 0.95 1
+    size 8 150
+    lifetime 0.3
+    count 1
+  }
+
+  particles {
+    material textures/vfx/star1
+    material textures/vfx/star2
+    material textures/vfx/star3
+    blendfunc add
+    position sphere 24
+    speed 130
+    angular_velocity 300
+    color 1 0.8 1 1
+    size 14 0
+    lifetime 0.7
+    count 30
+  }
+}

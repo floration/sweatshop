@@ -1,0 +1,22 @@
+{
+  particles {
+    material textures/vfx/circle5
+    blendfunc add
+    position sphere 0
+    color 0.4 1 0.8 0.9
+    size 10 60
+    lifetime 0.25
+    count 1
+  }
+
+  particles {
+    material textures/vfx/glow1
+    blendfunc add
+    position cone 80 9
+    speed 100
+    color 0.2 1.0 0.75 0.9
+    size 13 0
+    lifetime 0.35
+    count 22
+  }
+}

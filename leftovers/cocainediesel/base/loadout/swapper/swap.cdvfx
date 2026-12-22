@@ -1,0 +1,53 @@
+{
+  light {
+    intensity 140000
+    lifetime 0.35
+    color 0.6 0.5 1.0
+  }
+
+  particles {
+    material textures/vfx/twirl1
+    material textures/vfx/twirl2
+    blendfunc add
+    position sphere 0
+    angular_velocity 700
+    color 0.1 0.8 1.0 1
+    size 20 110
+    lifetime 0.4
+    count 3
+  }
+
+  particles {
+    material textures/vfx/twirl2
+    material textures/vfx/twirl3
+    blendfunc add
+    position sphere 0
+    angular_velocity -700
+    color 1.0 0.4 0.05 1
+    size 110 10
+    lifetime 0.4
+    count 3
+  }
+
+  particles {
+    material textures/vfx/glow1
+    blendfunc add
+    position sphere 34
+    speed 20
+    color 0.1 0.8 1.0 1
+    size 16 0
+    lifetime 0.5
+    count 16
+  }
+
+  particles {
+    material textures/vfx/glow1
+    blendfunc add
+    position sphere 34
+    speed 20
+    color 1.0 0.4 0.05 1
+    size 16 0
+    lifetime 0.5
+    count 16
+  }
+}

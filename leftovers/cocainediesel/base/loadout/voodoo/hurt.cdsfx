@@ -1,0 +1,5 @@
+{
+	attenuation norm
+	volume 0.75
+	find_sounds ./hurt
+}

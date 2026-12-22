@@ -1,0 +1,23 @@
+{
+  particles {
+    material textures/vfx/glow1
+    blendfunc add
+    position line 5
+    speed 4
+    color 0.1 0.8 1.0 0.8
+    size 7 0
+    lifetime 0.35
+    emission 70
+  }
+
+  particles {
+    material textures/vfx/glow1
+    blendfunc add
+    position line 5
+    speed 4
+    color 1.0 0.4 0.05 0.8
+    size 7 0
+    lifetime 0.35
+    emission 70
+  }
+}

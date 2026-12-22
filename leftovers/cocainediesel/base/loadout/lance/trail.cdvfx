@@ -1,0 +1,27 @@
+{
+  particles {
+    material textures/vfx/glow1
+    blendfunc add
+    position line 3
+    speed 9
+    color 0.15 0.85 1.0 0.7
+    size 8 0
+    lifetime 0.6
+    lifetime_distribution uniform 0.3
+    count 1
+  }
+
+  particles {
+    material textures/vfx/lightning1
+    material textures/vfx/lightning2
+    material textures/vfx/lightning3
+    blendfunc add
+    position line 5
+    speed 5
+    angle_distribution uniform 180
+    color 0.6 0.95 1 1
+    size 28 10
+    lifetime 0.18
+    count 0.12
+  }
+}

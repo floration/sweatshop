@@ -1,0 +1,37 @@
+{
+  light {
+    intensity 26000
+    lifetime 0.09
+    color 0.35 0.7 1.0
+  }
+
+  particles {
+    material textures/vfx/lightning1
+    material textures/vfx/lightning2
+    material textures/vfx/lightning3
+    blendfunc add
+    position sphere 16
+    speed 20
+    angle_distribution uniform 180
+    color 0.7 0.9 1 1
+    size 46 20
+    lifetime 0.1
+    count 2
+  }
+
+  particles {
+    material textures/vfx/spark1
+    material textures/vfx/spark2
+    material textures/vfx/spark3
+    blendfunc add
+    position sphere 8
+    rotate
+    stretch
+    speed 260
+    acceleration $gravity
+    color 0.35 0.7 1.0 1
+    size 5 0
+    lifetime 0.25
+    count 6
+  }
+}

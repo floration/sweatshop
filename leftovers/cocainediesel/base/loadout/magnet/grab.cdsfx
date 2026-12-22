@@ -1,0 +1,5 @@
+{
+	attenuation distant
+	volume 0.8
+	find_sounds ./grab
+}

@@ -1,0 +1,5 @@
+{
+	attenuation norm
+	volume 0.28
+	find_sounds ./buzz
+}

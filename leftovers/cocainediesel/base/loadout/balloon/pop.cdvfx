@@ -1,0 +1,50 @@
+{
+  light {
+    intensity 30000
+    lifetime 0.15
+    color 1 0.9 0.8
+  }
+
+  particles {
+    material textures/vfx/circle5
+    blendfunc add
+    position sphere 0
+    color 1 1 1 1
+    size 8 80
+    lifetime 0.18
+    count 1
+  }
+
+  particles {
+    material textures/vfx/dirt1
+    material textures/vfx/dirt2
+    material textures/vfx/dirt3
+    blendfunc blend
+    position sphere 14
+    speed 300
+    drag 2
+    acceleration $gravity
+    angular_velocity 600
+    color 1 1 1 1
+    size 9 7
+    lifetime 1.0
+    color_override
+    count 26
+  }
+
+  particles {
+    material textures/vfx/smoke3
+    material textures/vfx/smoke4
+    material textures/vfx/smoke5
+    material textures/vfx/smoke6
+    material textures/vfx/smoke7
+    blendfunc blend
+    position sphere 14
+    speed 120
+    drag 2
+    color 1 1 1 0.5
+    size 18 60
+    lifetime 0.3
+    count 8
+  }
+}

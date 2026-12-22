@@ -1,0 +1,16 @@
+{
+  particles {
+    material textures/vfx/smoke3
+    material textures/vfx/smoke4
+    material textures/vfx/smoke5
+    material textures/vfx/smoke6
+    material textures/vfx/smoke7
+    blendfunc add
+    position sphere 6
+    speed 40
+    color 0.6 0.08 1.0 0.4
+    size 14 40
+    lifetime 0.5
+    count 10
+  }
+}

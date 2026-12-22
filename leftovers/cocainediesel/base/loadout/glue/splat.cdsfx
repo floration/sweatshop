@@ -1,0 +1,5 @@
+{
+	attenuation norm
+	volume 0.9
+	find_sounds ./splat
+}

@@ -1,0 +1,5 @@
+{
+	attenuation norm
+	volume 0.8
+	find_sounds ./bounce
+}

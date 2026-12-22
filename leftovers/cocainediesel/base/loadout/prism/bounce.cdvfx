@@ -1,0 +1,48 @@
+{
+  particles {
+    material textures/vfx/spark1
+    material textures/vfx/spark2
+    material textures/vfx/spark3
+    blendfunc add
+    position cone 60 0
+    rotate
+    stretch
+    speed 300
+    acceleration $gravity
+    color 1 1 1 1
+    size 6 0
+    lifetime 0.35
+    color_override
+    count 16
+  }
+
+  particles {
+    material textures/vfx/circle5
+    blendfunc add
+    position sphere 0
+    color 1 1 1 1
+    size 4 52
+    lifetime 0.22
+    color_override
+    count 1
+  }
+
+  particles {
+    material textures/vfx/glow2
+    blendfunc add
+    position sphere 6
+    speed 20
+    color 1 1 1 1
+    size 42 0
+    lifetime 0.22
+    color_override
+    count 4
+  }
+
+  decal {
+    material loadout/_effects/explosion_scorch1
+    color 0.05 0.05 0.05 1
+    size 8
+    lifetime 10
+  }
+}

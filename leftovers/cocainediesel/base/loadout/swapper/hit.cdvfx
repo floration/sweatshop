@@ -1,0 +1,33 @@
+{
+  particles {
+    material textures/vfx/spark1
+    material textures/vfx/spark2
+    material textures/vfx/spark3
+    blendfunc add
+    position cone 60 0
+    rotate
+    stretch
+    speed 200
+    acceleration $gravity
+    color 0.1 0.8 1.0 1
+    size 6 0
+    lifetime 0.35
+    count 10
+  }
+
+  particles {
+    material textures/vfx/spark1
+    material textures/vfx/spark2
+    material textures/vfx/spark3
+    blendfunc add
+    position cone 60 0
+    rotate
+    stretch
+    speed 200
+    acceleration $gravity
+    color 1.0 0.4 0.05 1
+    size 6 0
+    lifetime 0.35
+    count 10
+  }
+}

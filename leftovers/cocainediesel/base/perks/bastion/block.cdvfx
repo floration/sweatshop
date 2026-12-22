@@ -1,0 +1,39 @@
+{
+  particles {
+    material textures/vfx/spark1
+    material textures/vfx/spark2
+    material textures/vfx/spark3
+    blendfunc add
+    position cone 60 0
+    rotate
+    stretch
+    speed 260
+    color 1 1 1 1
+    size 6 0
+    lifetime 0.3
+    color_override
+    count 20
+  }
+
+  particles {
+    material textures/vfx/circle5
+    blendfunc add
+    position sphere 0
+    color 1 1 1 1
+    size 4 46
+    lifetime 0.16
+    color_override
+    count 1
+  }
+
+  particles {
+    material textures/vfx/glow1
+    blendfunc add
+    position sphere 0
+    color 1 1 1 1
+    size 32 0
+    lifetime 0.14
+    color_override
+    count 5
+  }
+}

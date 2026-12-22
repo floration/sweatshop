@@ -1,0 +1,14 @@
+{
+  particles {
+    material textures/vfx/drop
+    material textures/vfx/drop2
+    blendfunc blend
+    position line 5
+    speed 20
+    acceleration $gravity
+    color 0.25 0.8 0.03 1
+    size 7 2
+    lifetime 0.5
+    emission 70
+  }
+}

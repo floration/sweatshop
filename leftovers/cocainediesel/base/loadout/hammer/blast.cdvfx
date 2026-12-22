@@ -1,0 +1,48 @@
+{
+  light {
+    intensity 220000
+    lifetime 0.2
+    color 1.0 0.42 0.05
+  }
+
+  particles {
+    material textures/vfx/circle5
+    blendfunc add
+    position sphere 0
+    color 1 0.8 0.5 1
+    size 16 190
+    lifetime 0.22
+    count 2
+  }
+
+  particles {
+    material textures/vfx/trace1
+    material textures/vfx/trace2
+    material textures/vfx/trace3
+    blendfunc add
+    position cone 38 8
+    rotate
+    stretch
+    speed 760
+    color 1.0 0.42 0.05 1
+    size 17 0
+    lifetime 0.24
+    count 60
+  }
+
+  particles {
+    material textures/vfx/smoke3
+    material textures/vfx/smoke4
+    material textures/vfx/smoke5
+    material textures/vfx/smoke6
+    material textures/vfx/smoke7
+    blendfunc blend
+    position cone 45 24
+    speed 300
+    drag 3
+    color 0.5 0.5 0.5 0.5
+    size 18 66
+    lifetime 0.5
+    count 22
+  }
+}

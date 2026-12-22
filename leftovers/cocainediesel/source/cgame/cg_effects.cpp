@@ -1,0 +1,167 @@
+#include "qcommon/base.h"
+#include "qcommon/array.h"
+#include "qcommon/time.h"
+#include "cgame/cg_local.h"
+#include "client/renderer/renderer.h"
+
+// plasma beams are drawn in two pieces, narrow at the gun so they don't fan out
+// all over the screen in first person
+static void DrawBeam( Vec3 start, Vec3 end, float width, Vec4 color, StringHash material_name, float taper, float uv_offset ) {
+	if( start == end || start == frame_static.position )
+		return;
+
+	Vec3 dir = Normalize( end - start );
+	Vec3 forward = Normalize( start - frame_static.position );
+
+	if( NearlyEqual( Abs( Dot( dir, forward ) ), 1.0f ) )
+		return;
+
+	Vec3 beam_across = Normalize( Cross( -forward, dir ) );
+
+	// "phone wire anti-aliasing"
+	// we should really do this in the shader so it's accurate across the whole beam.
+	// scale width by 8 because our beam textures have their own fade to transparent at the edges.
+	float pixel_scale = tanf( 0.5f * Radians( cg.view.fov_y ) ) / frame_static.viewport.y;
+	Mat4 VP = frame_static.P * Mat4( frame_static.V );
+
+	float start_w = ( VP * Vec4( start, 1.0f ) ).w;
+	float start_width = Max2( width * taper, 8.0f * start_w * pixel_scale );
+
+	float end_w = ( VP * Vec4( end, 1.0f ) ).w;
+	float end_width = Max2( width, 8.0f * end_w * pixel_scale );
+
+	PoolHandle< Material > material = FindMaterial( material_name );
+	float texture_aspect_ratio = float( TextureWidth( material ) ) / float( TextureHeight( material ) );
+	float beam_aspect_ratio = Length( end - start ) / width;
+	float repetitions = beam_aspect_ratio / texture_aspect_ratio;
+	Vec2 half_pixel = HalfPixelSize( material );
+
+	// procedural, wants plain beam coordinates
+	bool plasma = MaterialPipelineState( material ).shader == shaders.plasma_beam;
+	if( plasma ) {
+		repetitions = beam_aspect_ratio;
+		half_pixel = Vec2( 0.0f );
+	}
+
+	color.w *= width * taper / start_width;
+	RGBA8 color8 = LinearTosRGB( color );
+
+	VFXVertex vertices[] = {
+		{
+			.position = start + start_width * beam_across * 0.5f,
+			.uv = Vec2( uv_offset + half_pixel.x, half_pixel.y ),
+			.color = color8,
+		},
+		{
+			.position = start - start_width * beam_across * 0.5f,
+			.uv = Vec2( uv_offset + half_pixel.x, 1.0f - half_pixel.y ),
+			.color = color8,
+		},
+		{
+			.position = end + end_width * beam_across * 0.5f,
+			.uv = Vec2( uv_offset + repetitions - half_pixel.x, half_pixel.y ),
+			.color = color8,
+		},
+		{
+			.position = end - end_width * beam_across * 0.5f,
+			.uv = Vec2( uv_offset + repetitions - half_pixel.x, 1.0f - half_pixel.y ),
+			.color = color8,
+		},
+	};
+
+	constexpr u16 indices[] = { 0, 1, 2, 1, 3, 2 };
+
+	PipelineState pipeline = {
+		.shader = plasma ? shaders.plasma_beam : shaders.vfx_add,
+		.dynamic_state = { .depth_func = DepthFunc_LessNoWrite },
+		.material_bind_group = MaterialBindGroup( material ),
+	};
+
+	Mesh mesh = { };
+	mesh.vertex_descriptor.attributes[ VertexAttribute_Position ] = VertexAttribute { VertexFormat_Floatx3, 0, offsetof( VFXVertex, position ) };
+	mesh.vertex_descriptor.attributes[ VertexAttribute_TexCoord ] = VertexAttribute { VertexFormat_Floatx2, 0, offsetof( VFXVertex, uv ) };
+	mesh.vertex_descriptor.attributes[ VertexAttribute_Color ] = VertexAttribute { VertexFormat_U8x4_01, 0, offsetof( VFXVertex, color ) };
+	mesh.vertex_descriptor.buffer_strides[ 0 ] = sizeof( VFXVertex );
+	mesh.index_format = IndexFormat_U16;
+	mesh.num_vertices = ARRAY_COUNT( indices );
+	mesh.vertex_buffers[ 0 ] = NewTempBuffer( vertices );
+	mesh.index_buffer = NewTempBuffer( indices );
+
+	Draw( RenderPass_Transparent, pipeline, mesh, { frame_static.identity_model_transform_uniforms } );
+}
+
+void DrawBeam( Vec3 start, Vec3 end, float width, Vec4 color, StringHash material_name ) {
+	if( MaterialPipelineState( FindMaterial( material_name ) ).shader != shaders.plasma_beam ) {
+		DrawBeam( start, end, width, color, material_name, 1.0f, 0.0f );
+		return;
+	}
+
+	constexpr float taper_length = 220.0f;
+	constexpr float muzzle_width = 0.12f;
+
+	float length = Length( end - start );
+	if( length <= taper_length ) {
+		DrawBeam( start, end, width, color, material_name, muzzle_width, 0.0f );
+		return;
+	}
+
+	Vec3 middle = Lerp( start, taper_length / length, end );
+	DrawBeam( start, middle, width, color, material_name, muzzle_width, 0.0f );
+	DrawBeam( middle, end, width, color, material_name, 1.0f, taper_length / width );
+}
+
+struct PersistentBeam {
+	Vec3 start, end;
+	float width;
+	Vec4 color;
+	StringHash material;
+
+	Time spawn_time;
+	Time duration;
+	Time start_fade_time;
+};
+
+static BoundedDynamicArray< PersistentBeam, 256 > persistent_beams;
+
+void InitPersistentBeams() {
+	persistent_beams.clear();
+}
+
+void AddPersistentBeam( Vec3 start, Vec3 end, float width, Vec4 color, StringHash material, Time duration, Time fade_time ) {
+	[[maybe_unused]] bool ok = persistent_beams.add( PersistentBeam {
+		.start = start,
+		.end = end,
+		.width = width,
+		.color = color,
+		.material = material,
+		.spawn_time = cls.game_time,
+		.duration = duration,
+		.start_fade_time = duration - fade_time,
+	} );
+}
+
+void DrawPersistentBeams() {
+	TracyZoneScoped;
+
+	for( size_t i = 0; i < persistent_beams.size(); i++ ) {
+		const PersistentBeam & beam = persistent_beams[ i ];
+		Time t = cls.game_time - beam.spawn_time;
+		float alpha;
+		if( beam.start_fade_time != beam.duration ) {
+			alpha = 1.0f - Unlerp01( beam.start_fade_time, t, beam.duration );
+		}
+		else {
+			alpha = t < beam.duration ? 1.0f : 0.0f;
+		}
+
+		if( alpha <= 0 ) {
+			persistent_beams.remove_swap( i );
+			i--;
+			continue;
+		}
+
+		Vec4 color = beam.color;
+		color.w *= alpha;
+		DrawBeam( beam.start, beam.end, beam.width, color, beam.material );
+	}
+}

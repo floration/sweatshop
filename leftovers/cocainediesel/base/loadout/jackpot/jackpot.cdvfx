@@ -1,0 +1,33 @@
+{
+  light {
+    intensity 200000
+    lifetime 0.6
+    color 1.0 0.7 0.12
+  }
+
+  particles {
+    material textures/vfx/star1
+    material textures/vfx/star2
+    material textures/vfx/star3
+    material textures/vfx/star4
+    blendfunc add
+    position sphere 20
+    speed 420
+    acceleration $gravity
+    angular_velocity 400
+    color 1.0 0.7 0.12 1
+    size 22 4
+    lifetime 1.2
+    count 80
+  }
+
+  particles {
+    material textures/vfx/circle5
+    blendfunc add
+    position sphere 0
+    color 1.0 0.7 0.12 1
+    size 20 300
+    lifetime 0.4
+    count 1
+  }
+}

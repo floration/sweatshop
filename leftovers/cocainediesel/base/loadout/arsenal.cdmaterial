@@ -1,0 +1,312 @@
+leech_blood
+{
+	effect energy
+	rgbgen const 1.0 0.03 0.06
+}
+
+swap_a
+{
+	effect energy
+	rgbgen const 0.08 0.7 1.0
+}
+
+swap_b
+{
+	effect energy
+	rgbgen const 1.0 0.35 0.03
+}
+
+magnet_glow
+{
+	effect energy
+	rgbgen const 0.3 0.55 1.0
+}
+
+echo_glow
+{
+	effect energy
+	rgbgen const 0.1 1.0 0.65
+}
+
+echo_ghost
+{
+	effect energy
+	rgbgen const 0.05 0.5 0.33
+}
+
+haunt_glow
+{
+	effect energy
+	rgbgen const 0.35 1.0 0.55
+}
+
+pinball_glow
+{
+	effect energy
+	rgbgen entity
+}
+
+prism_glass
+{
+	effect energy
+	rgbgen const 0.75 0.8 1.0
+}
+
+prism_r
+{
+	effect energy
+	rgbgen const 1.0 0.05 0.05
+}
+
+prism_g
+{
+	effect energy
+	rgbgen const 0.1 1.0 0.1
+}
+
+prism_b
+{
+	effect energy
+	rgbgen const 0.15 0.3 1.0
+}
+
+meteor_lava
+{
+	effect energy
+	rgbgen const 1.0 0.28 0.02
+}
+
+serpent_eye
+{
+	effect energy
+	rgbgen const 0.45 1.0 0.05
+}
+
+splitter_shard
+{
+	effect energy
+	rgbgen entity
+}
+
+splitter_glow
+{
+	effect energy
+	rgbgen const 1.0 0.55 0.04
+}
+
+tesla_glow
+{
+	effect energy
+	rgbgen const 0.3 0.65 1.0
+}
+
+longshot_glow
+{
+	effect energy
+	rgbgen const 1.0 0.55 0.12
+}
+
+orbit_glow
+{
+	effect energy
+	rgbgen entity
+}
+
+voodoo_glow
+{
+	effect energy
+	rgbgen const 0.65 0.08 1.0
+}
+
+trap_glow
+{
+	effect energy
+	rgbgen entity
+}
+
+frog_fuse
+{
+	effect energy
+	rgbgen const 1.0 0.3 0.03
+}
+
+hive_glow
+{
+	effect energy
+	rgbgen const 1.0 0.65 0.08
+}
+
+jackpot_shine
+{
+	effect energy
+	rgbgen const 1.0 0.7 0.12
+}
+
+jackpot_bomb
+{
+	effect energy
+	rgbgen const 1.0 0.08 0.03
+}
+
+magnet_red
+{
+	shaded
+	specular 5
+	shininess 30
+	rgbgen const 0.55 0.02 0.02
+}
+
+haunt_dark
+{
+	shaded
+	specular 2
+	shininess 20
+	rgbgen const 0.015 0.015 0.02
+}
+
+glue_goo
+{
+	shaded
+	specular 8
+	shininess 40
+	rgbgen const 0.22 0.75 0.02
+}
+
+meteor_rock
+{
+	shaded
+	specular 1
+	shininess 8
+	rgbgen const 0.09 0.06 0.05
+}
+
+balloon_skin
+{
+	shaded
+	specular 8
+	shininess 50
+	rgbgen entity
+}
+
+tesla_copper
+{
+	shaded
+	specular 6
+	shininess 30
+	rgbgen const 0.70 0.26 0.08
+}
+
+voodoo_cloth
+{
+	shaded
+	specular 0.5
+	shininess 6
+	rgbgen const 0.36 0.21 0.10
+}
+
+leash_rope_solid
+{
+	shaded
+	specular 0.5
+	shininess 6
+	rgbgen const 0.45 0.29 0.13
+}
+
+trap_wood
+{
+	shaded
+	specular 1
+	shininess 8
+	rgbgen const 0.42 0.24 0.10
+}
+
+frog_skin
+{
+	shaded
+	specular 7
+	shininess 40
+	rgbgen const 0.06 0.48 0.06
+}
+
+hive
+{
+	shaded
+	specular 3
+	shininess 16
+	rgbgen const 0.80 0.43 0.04
+}
+
+jackpot_gold
+{
+	shaded
+	specular 9
+	shininess 40
+	rgbgen const 0.90 0.52 0.06
+}
+
+bee_wing
+{
+	blendfunc blend
+	rgbgen const 0.85 0.95 1.0
+	alphagen const 0.45
+	cull none
+}
+
+yoyo_string
+{
+	blendfunc blend
+	rgbgen entity
+	alphagen entity
+	cull none
+}
+
+leash_rope
+{
+	blendfunc blend
+	rgbgen entity
+	alphagen entity
+	cull none
+}
+
+leech_beam
+{
+	effect plasma
+	rgbgen const 1.0 0.05 0.08
+}
+
+magnet_beam
+{
+	effect plasma
+	rgbgen const 0.35 0.6 1.0
+}
+
+swapper_beam
+{
+	effect plasma
+	rgbgen const 0.65 0.4 1.0
+}
+
+tesla_beam
+{
+	effect plasma
+	rgbgen const 0.4 0.75 1.0
+}
+
+voodoo_beam
+{
+	effect plasma
+	rgbgen const 0.65 0.08 1.0
+}
+
+prism_beam
+{
+	effect plasma
+	rgbgen const 1 1 1
+}
+
+longshot_beam
+{
+	effect plasma
+	rgbgen const 1 1 1
+}
+

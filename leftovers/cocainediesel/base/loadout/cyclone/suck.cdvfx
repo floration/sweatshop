@@ -1,0 +1,31 @@
+{
+  particles {
+    material textures/vfx/trace4
+    material textures/vfx/trace5
+    blendfunc add
+    position cone 3 0
+    rotate
+    stretch
+    speed 560
+    color 0.55 0.3 1.0 1
+    size 13 2
+    lifetime 0.38
+    count 0.75
+  }
+
+  particles {
+    material textures/vfx/smoke3
+    material textures/vfx/smoke4
+    material textures/vfx/smoke5
+    material textures/vfx/smoke6
+    material textures/vfx/smoke7
+    blendfunc blend
+    position cone 6 10
+    speed 330
+    angular_velocity 180
+    color 0.05 0.03 0.10 0.6
+    size 46 6
+    lifetime 0.6
+    count 0.35
+  }
+}

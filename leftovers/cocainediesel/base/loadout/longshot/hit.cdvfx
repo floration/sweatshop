@@ -1,0 +1,57 @@
+{
+  light {
+    intensity 60000
+    lifetime 0.2
+    color 1.0 0.65 0.2
+  }
+
+  particles {
+    material textures/vfx/spark1
+    material textures/vfx/spark2
+    material textures/vfx/spark3
+    blendfunc add
+    position cone 60 0
+    rotate
+    stretch
+    speed 480
+    acceleration $gravity
+    color 1.0 0.65 0.2 1
+    size 8 0
+    lifetime 0.45
+    count 36
+  }
+
+  particles {
+    material textures/vfx/circle5
+    blendfunc add
+    position sphere 0
+    color 1 0.8 0.5 1
+    size 4 90
+    lifetime 0.2
+    count 1
+  }
+
+  particles {
+    material textures/vfx/smoke3
+    material textures/vfx/smoke4
+    material textures/vfx/smoke5
+    material textures/vfx/smoke6
+    material textures/vfx/smoke7
+    blendfunc blend
+    position cone 60 4
+    speed 80
+    drag 2
+    color 0.3 0.28 0.25 0.6
+    size 14 50
+    lifetime 0.7
+    count 10
+  }
+
+  decal {
+    material loadout/_effects/explosion_scorch1
+    material loadout/_effects/explosion_scorch2
+    color 0.05 0.05 0.05 1
+    size 22
+    lifetime 20
+  }
+}

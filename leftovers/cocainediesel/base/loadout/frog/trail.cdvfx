@@ -1,0 +1,14 @@
+{
+  particles {
+    material textures/vfx/dirt1
+    material textures/vfx/dirt2
+    blendfunc blend
+    position line 3
+    speed 10
+    acceleration $gravity
+    color 0.1 0.35 0.08 1
+    size 5 2
+    lifetime 0.4
+    emission 16
+  }
+}

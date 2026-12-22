@@ -1,0 +1,35 @@
+{
+  light {
+    intensity 40000
+    lifetime 0.15
+    color 1 1 1
+  }
+
+  particles {
+    material textures/vfx/circle5
+    blendfunc add
+    position sphere 0
+    color 1 1 1 1
+    size 6 64
+    lifetime 0.18
+    color_override
+    count 1
+  }
+
+  particles {
+    material textures/vfx/spark1
+    material textures/vfx/spark2
+    material textures/vfx/spark3
+    blendfunc add
+    position sphere 4
+    rotate
+    stretch
+    speed 380
+    acceleration $gravity
+    color 1 1 1 1
+    size 6 0
+    lifetime 0.35
+    color_override
+    count 26
+  }
+}

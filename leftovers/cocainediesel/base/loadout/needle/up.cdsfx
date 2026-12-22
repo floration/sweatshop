@@ -1,0 +1,6 @@
+{
+	attenuation idle
+	sound loadout/_sounds/weapon_switch1
+	sound loadout/_sounds/weapon_switch2
+	sound loadout/_sounds/weapon_switch3
+}

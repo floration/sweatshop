@@ -1,0 +1,27 @@
+{
+  particles {
+    material textures/vfx/smoke3
+    material textures/vfx/smoke4
+    material textures/vfx/smoke5
+    material textures/vfx/smoke6
+    material textures/vfx/smoke7
+    blendfunc blend
+    position line 4
+    speed 10
+    color 0.20 0.45 0.10 0.4
+    size 12 30
+    lifetime 0.7
+    emission 40
+  }
+
+  particles {
+    material textures/vfx/glow1
+    blendfunc add
+    position line 4
+    speed 4
+    color 0.3 1.0 0.1 0.8
+    size 8 0
+    lifetime 0.35
+    emission 45
+  }
+}

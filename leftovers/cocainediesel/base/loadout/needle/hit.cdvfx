@@ -1,0 +1,33 @@
+{
+  light {
+    intensity 6000
+    lifetime 0.12
+    color 1.0 0.12 0.62
+  }
+
+  particles {
+    material textures/vfx/spark1
+    material textures/vfx/spark2
+    material textures/vfx/spark3
+    blendfunc add
+    position sphere 0
+    rotate
+    stretch
+    speed 170
+    acceleration $gravity
+    color 1.0 0.12 0.62 1
+    size 4 0
+    lifetime 0.35
+    count 14
+  }
+
+  particles {
+    material textures/vfx/star4
+    blendfunc add
+    position sphere 0
+    color 1 0.7 0.95 1
+    size 16 0
+    lifetime 0.12
+    count 2
+  }
+}

@@ -1,0 +1,23 @@
+{
+  particles {
+    material textures/vfx/glow1
+    blendfunc add
+    position sphere 30
+    speed 20
+    acceleration 0 0 160
+    color 0.2 1 0.35 1
+    size 14 0
+    lifetime 0.8
+    count 26
+  }
+
+  particles {
+    material textures/vfx/circle5
+    blendfunc add
+    position sphere 0
+    color 0.3 1 0.4 1
+    size 20 90
+    lifetime 0.4
+    count 1
+  }
+}

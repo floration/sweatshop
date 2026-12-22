@@ -1,0 +1,28 @@
+{
+  light {
+    intensity 12000
+    lifetime 0.1
+    color 1 0.7 0.2
+  }
+
+  particles {
+    material textures/vfx/circle5
+    blendfunc add
+    position sphere 0
+    color 1 0.7 0.2 1
+    size 3 30
+    lifetime 0.14
+    count 1
+  }
+
+  particles {
+    material textures/vfx/star4
+    material textures/vfx/star5
+    blendfunc add
+    position sphere 0
+    color 1 0.8 0.4 1
+    size 26 0
+    lifetime 0.12
+    count 2
+  }
+}

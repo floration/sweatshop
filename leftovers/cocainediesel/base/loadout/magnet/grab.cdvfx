@@ -1,0 +1,41 @@
+{
+  light {
+    intensity 90000
+    lifetime 0.25
+    color 0.3 0.55 1.0
+  }
+
+  particles {
+    material textures/vfx/circle5
+    blendfunc add
+    position sphere 0
+    color 0.3 0.55 1.0 1
+    size 130 10
+    lifetime 0.3
+    count 1
+  }
+
+  particles {
+    material textures/vfx/circle5
+    blendfunc add
+    position sphere 0
+    color 1 0.2 0.15 1
+    size 90 6
+    lifetime 0.22
+    count 1
+  }
+
+  particles {
+    material textures/vfx/lightning1
+    material textures/vfx/lightning2
+    material textures/vfx/lightning3
+    blendfunc add
+    position sphere 24
+    speed 40
+    angle_distribution uniform 180
+    color 0.6 0.8 1 1
+    size 44 14
+    lifetime 0.2
+    count 6
+  }
+}

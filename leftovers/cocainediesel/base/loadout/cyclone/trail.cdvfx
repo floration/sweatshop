@@ -1,0 +1,26 @@
+{
+  particles {
+    material textures/vfx/twirl1
+    material textures/vfx/twirl2
+    material textures/vfx/twirl3
+    blendfunc add
+    position line 0
+    angular_velocity 400
+    speed 2
+    color 0.45 0.12 1.0 0.8
+    size 26 0
+    lifetime 0.45
+    emission 45
+  }
+
+  particles {
+    material textures/vfx/glow1
+    blendfunc add
+    position line 2
+    speed 4
+    color 0.15 0.4 1.0 0.7
+    size 22 0
+    lifetime 0.3
+    emission 60
+  }
+}

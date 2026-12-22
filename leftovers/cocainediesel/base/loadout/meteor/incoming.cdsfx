@@ -1,0 +1,5 @@
+{
+	attenuation distant
+	volume 0.9
+	find_sounds ./incoming
+}

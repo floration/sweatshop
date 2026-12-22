@@ -1,0 +1,5 @@
+{
+	attenuation static
+	volume 0.6
+	find_sounds ./fire
+}
