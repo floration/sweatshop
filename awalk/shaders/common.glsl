@@ -19,7 +19,10 @@ layout(set = 0, binding = 0) uniform U {
 } u;
 layout(set = 0, binding = 1) uniform sampler2DShadow shTex;
 layout(set = 0, binding = 2) uniform sampler2D noiseTex;   // r smooth fbm, g grain, b cells, a fbm 2
-layout(set = 0, binding = 3) uniform sampler2D leafTex;
+layout(set = 0, binding = 3) uniform sampler2DArray cardTex;   // whole plants, cut out (bake.frag)
+layout(set = 0, binding = 4) uniform sampler2DArray matTex;    // seamless surfaces, colour and height (bake.frag)
+// the ones marked * are painted around mid grey and get their colour from whatever they are on
+const float M_ASPH = 0.0, M_WEAR = 1.0, M_FLAG = 2.0, M_GRASS = 3.0, M_DRY = 4.0, M_SAND = 5.0, M_DIRT = 6.0, M_ROCK = 7.0, M_STRATA = 8.0, M_SNOW = 9.0, M_BARK = 10.0, M_PLANK = 11.0, M_SHINGLE = 12.0, M_CONC = 13.0, M_BRICK = 14.0, M_FIELD = 15.0, M_ASH = 16.0, M_LITTER = 17.0, M_FRONT = 18.0, M_STEEL = 22.0, M_CLOUD = 23.0;   // *: asph wear dirt rock strata bark plank shingle conc brick field ash steel
 
 const float PI = 3.14159265;
 float sat(float x) { return clamp(x, 0.0, 1.0); }

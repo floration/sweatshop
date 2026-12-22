@@ -38,6 +38,9 @@ static const uint32_t spv_carshadow_vert[] =
 static const uint32_t spv_down_frag[] =
 #include "spv/down.frag.inc"
 ;
+static const uint32_t spv_bake_frag[] =
+#include "spv/bake.frag.inc"
+;
 static const uint32_t spv_post_frag[] =
 #include "spv/post.frag.inc"
 ;

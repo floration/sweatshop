@@ -7,7 +7,7 @@ vec3 aces(vec3 x) { return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59
 void main() {
     vec2 uv = q * 0.5 + 0.5; float t = pc.a.z, gl = pc.d.y; vec2 suv = uv;
     if (gl > 0.01) { float r = floor(uv.y * 34.0), n = hash(vec2(r, floor(t * 22.0))); suv.x += (n - 0.5) * 0.11 * gl * step(0.62, n); }
-    vec2 ctr = vec2(0.5, 0.44); vec2 d = suv - ctr; float rr = length(d * vec2(pc.a.x / pc.a.y, 1.0)); float k = pc.d.x * smoothstep(0.20, 0.95, rr);
+    vec2 ctr = vec2(0.5, 0.44); vec2 d = suv - ctr; float rr = length(d * vec2(pc.a.x / pc.a.y, 1.0)); float k = pc.d.x * 0.55 * smoothstep(0.42, 1.10, rr);     // only the outer edge smears: the scenery is worth seeing
     vec3 c = vec3(0.0); float j = hash(gl_FragCoord.xy + t) ;
     if (k > 0.002) { for (int i = 0; i < 14; i++) { float s = (float(i) + j) / 14.0; c += texture(src, ctr + d * (1.0 - s * k * 0.21)).rgb; } c /= 14.0;
         float an = atan(d.y, d.x) * 46.0, ln = hash(vec2(floor(an), floor(t * 30.0))); c += c * step(0.93, ln) * smoothstep(0.5, 0.1, abs(fract(an) - 0.5)) * smoothstep(0.50, 1.0, rr) * smoothstep(0.75, 1.5, pc.d.x) * 0.9; }   // the air itself, only flat out

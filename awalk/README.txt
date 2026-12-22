@@ -120,4 +120,10 @@ cuts0-7 (what the shortcuts are worth).
   src/render.h    Vulkan renderer
   src/ui.h        2D drawing and the hand-drawn "Slipstream" font
 
+The look is flat-faced, low-poly shapes under detailed textures. There are no
+image files: shaders/bake.frag paints all 38 textures (road, rock, grass, stone
+walls, building fronts, whole trees on cards) on the graphics card at startup,
+which adds a second or two to startup. --test=tex saves them as
+test_results/tex_mat.png and tex_card.png.
+
 C++17, Win32 and Vulkan. No libraries. All cars, makers and places are made up.

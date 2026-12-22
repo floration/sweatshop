@@ -10,9 +10,10 @@ void main() {
     if (d.y > 0.0) {
         if (night > 0.3) { vec2 p = d.xz / (d.y + 0.35) * 190.0; vec2 i = floor(p), f = fract(p) - 0.5; float h = fract(sin(dot(i, vec2(127.1, 311.7))) * 43758.5); c += vec3(0.8, 0.9, 1.0) * step(0.985, h) * smoothstep(0.25, 0.0, length(f)) * smoothstep(0.03, 0.3, d.y) * (night - 0.3) * 1.3 * (1.0 - u.misc.y); }
         c += u.sunCol.rgb * smoothstep(0.99955, 0.99975, s) * mix(22.0, 7.0, night) * (1.0 - u.misc.y * 0.9);
-        vec2 p = d.xz / (d.y + 0.10); vec2 t = vec2(u.cam.w * 0.0009, u.cam.w * 0.0004); float n = texture(noiseTex, p * 0.045 + t).r * 0.62 + texture(noiseTex, p * 0.17 + t * 2.0).a * 0.28 + texture(noiseTex, p * 0.55 + t * 3.0).r * 0.10;
-        float cv = u.misc.y; float a = smoothstep(0.66 - cv * 0.42, 0.86 - cv * 0.38, n); float n2 = texture(noiseTex, p * 0.045 + t + u.sun.xz * 0.012).r * 0.62 + texture(noiseTex, p * 0.17 + t * 2.0 + u.sun.xz * 0.02).a * 0.28;
-        float lt = sat(0.62 + (n - n2 - 0.05) * 3.5); vec3 cl = mix(u.horizon.rgb * 0.62 + u.skyTop.rgb * 0.25, u.horizon.rgb * 0.9 + u.sunCol.rgb * (0.10 + 0.18 * pow(s, 4.0)), lt);
+        vec2 p = d.xz / (d.y + 0.10); vec2 t = vec2(u.cam.w * 0.0009, u.cam.w * 0.0004); // billows painted by bake.frag, and thin streaks high above them
+        p *= 0.62; vec3 b1 = texture(matTex, vec3(p * 0.16 + t, M_CLOUD)).rgb, b2 = texture(matTex, vec3(p.yx * 0.41 + t * 2.0, M_CLOUD)).rgb; float n = b1.r * 0.72 + b2.r * 0.30, n2 = b1.g * 0.72 + b2.g * 0.30;
+        float cv = u.misc.y; float a = smoothstep(0.62 - cv * 0.52, 0.80 - cv * 0.40, n); a = max(a, 0.35 * smoothstep(0.30, 0.75, b1.b) * smoothstep(0.10, 0.35, cv));
+        float lt = sat(0.60 + (n - n2) * 2.6 - 0.25 * smoothstep(0.5, 1.0, n)); vec3 cl = mix(u.horizon.rgb * 0.62 + u.skyTop.rgb * 0.25, u.horizon.rgb * 0.9 + u.sunCol.rgb * (0.10 + 0.18 * pow(s, 4.0)), lt);
         c = mix(c, cl, a * smoothstep(0.015, 0.16, d.y) * 0.92);
     }
     // far mountains, three ranges fading into the haze

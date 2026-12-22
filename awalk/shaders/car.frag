@@ -9,7 +9,7 @@ layout(location = 0) out vec4 o;
 float cov(float x) { return sat(x / max(fwidth(x), 1e-5) + 0.5); }
 float gap(float x, float w) { float f = max(fwidth(x), 1e-5); return sat((w - abs(x)) / f + 0.5) * sat(w * 2.0 / f); }
 vec3 env(vec3 r, float rough) {
-    if (u.misc2.x > 0.5) return studio(r);
+    if (u.misc2.x > 0.5) return min(studio(r), vec3(1.1));     // a whole flat face can mirror a lamp at once
     vec3 c = skyBase(r);
     float az = atan(r.x, -r.z) / 6.2831853; float tree = texture(noiseTex, vec2(az * 6.0, 0.31)).r * 0.16 + 0.015;
     c = mix(c, u.ground.rgb * 0.35 + u.horizon.rgb * 0.06, smoothstep(tree + 0.03 + rough, tree - rough, r.y) * 0.85);
@@ -20,7 +20,7 @@ void main() {
     if (mat == 0) { float keep = cov(f1.y); if (keep < 0.1) discard; gl_SampleMask[0] = keep > 0.85 ? 15 : keep > 0.6 ? 7 : keep > 0.35 ? 5 : 1; } else gl_SampleMask[0] = 15;   // the wheel openings
     vec3 n = normalize(nrm); vec3 v = -normalize(rel); if (dot(n, v) < 0.0 && mat != 0) n = -n; float lit = pc.p0.w;
     float sh = shadowAt(rel, n) * lit; float nl = max(dot(n, u.sun.xyz), 0.0), nv = max(dot(n, v), 0.0); vec3 h = normalize(u.sun.xyz + v); float nh = max(dot(n, h), 0.0);
-    vec3 amb = u.misc2.x > 0.5 ? mix(vec3(0.10), vec3(0.62, 0.64, 0.70), n.y * 0.5 + 0.5) : hemi(n) * mix(0.25, 1.0, lit) + (1.0 - lit) * vec3(0.28, 0.17, 0.08);
+    vec3 amb = u.misc2.x > 0.5 ? mix(vec3(0.09), vec3(0.46, 0.475, 0.52), n.y * 0.5 + 0.5) : hemi(n) * mix(0.25, 1.0, lit) + (1.0 - lit) * vec3(0.28, 0.17, 0.08);
     amb *= mix(0.60, 1.0, smoothstep(0.0, 0.50, lp.y));
     amb += u.sunCol.rgb * vec3(0.95, 0.85, 0.75) * 0.09 * (0.6 - 0.4 * n.y) * lit;   // light bounced up off the road
     float base0 = u.misc2.x > 0.5 ? 0.11 : 0.045;
@@ -35,13 +35,25 @@ void main() {
         float ln1 = max(gap(f0.w, 0.0045), gap(f1.w, 0.0045)) * (1.0 - glass); a *= 1.0 - 0.88 * ln1; coat *= 1.0 - ln1;
         a = mix(a, vec3(0.032), trim); metal *= 1.0 - trim; coat *= 1.0 - trim * 0.75;
         if (trim > 0.0) { vec2 g = abs(fract(vec2(lp.x + lp.y, lp.x - lp.y) * 22.0) - 0.5); a += trim * 0.035 * smoothstep(0.36, 0.46, max(g.x, g.y)) * step(0.3, abs(ln.z)); }
-        a = mix(a, vec3(0.010, 0.012, 0.015), glass); metal *= 1.0 - glass; coat = mix(coat, 1.0, glass);
-        a = mix(a, lp.z > 0.0 ? vec3(0.10, 0.11, 0.13) : vec3(0.16, 0.008, 0.008), lamp); metal *= 1.0 - lamp; coat = mix(coat, 1.0, lamp);
+        // painted on: shading into the panel gaps, sun on the edges next to them, road dust along the sills
+        float gp = min(abs(f0.w), abs(f1.w)), body = (1.0 - trim) * (1.0 - glass); a *= 1.0 - 0.20 * smoothstep(0.030, 0.0, gp) * body; a *= 1.0 + 0.16 * smoothstep(0.006, 0.0, abs(gp - 0.011)) * body;
+        a *= mix(1.0, mix(0.72, 1.05, smoothstep(0.18, 0.80, lp.y)), body); if (u.misc2.x < 0.5) { vec4 dn = texture(noiseTex, vec2(lp.z * 0.55 + lp.x * 0.3, lp.y * 0.9)); float du = smoothstep(0.62, 0.16, lp.y + (dn.r - 0.5) * 0.35) * (0.35 + 0.4 * dn.a) * (1.0 - glass) * (1.0 - lamp); a = mix(a, u.ground.rgb * 0.45 + vec3(0.07, 0.06, 0.05), du * 0.55); coat *= 1.0 - 0.6 * du; metal *= 1.0 - 0.5 * du; }
+        if (glass > 0.01) {     // seats, a dash and a driver's side wheel, seen through the tint
+            vec3 ld = -(v.x * pc.r0.xyz + v.y * pc.r1.xyz + v.z * pc.r2.xyz); vec3 in_ = vec3(0.012, 0.013, 0.016);
+            for (int i = 0; i < 2; i++) { float zs = i == 0 ? -0.30 : 0.46, tz = (zs - lp.z) / (abs(ld.z) < 1e-3 ? 1e-3 : ld.z); vec3 p = lp + ld * tz; if (tz < 0.0 || abs(p.x) > 0.70) continue; float sx = abs(p.x) - 0.36;
+                if (i == 0) { float b = min(0.215 - abs(sx) - 0.12 * max(p.y - 0.80, 0.0), 0.94 - p.y), hd = min(0.105 - abs(sx), 0.075 - abs(p.y - 1.02)); float s = sat(max(b, hd) * 60.0); in_ = mix(in_, vec3(0.115, 0.085, 0.062) * (0.45 + 0.75 * smoothstep(0.5, 1.0, p.y)) * (0.75 + 0.4 * step(0.06, abs(sx))), s); }
+                else { float s = sat((0.80 + 0.05 * sat(1.0 - abs(p.x + 0.36) * 4.0) - p.y) * 60.0); in_ = mix(in_, vec3(0.040, 0.041, 0.045), s); float w = abs(length(vec2(p.x + 0.36, p.y - 0.82)) - 0.16); in_ = mix(in_, vec3(0.020), sat((0.014 - w) * 90.0)); } }
+            a = mix(a, in_, glass); float fr_ = 1.0 - cov(f0.x - 0.016); a = mix(a, vec3(0.012), glass * fr_); }
+        metal *= 1.0 - glass; coat = mix(coat, 1.0, glass);
+        if (lamp > 0.01) { vec2 q = vec2(abs(lp.x), lp.y); float rib = 0.55 + 0.45 * step(0.30, fract(q.x * 38.0)), rim = 1.0 - cov(f0.y - 0.009), bowl = smoothstep(0.0, 0.035, f1.z); vec3 la = lp.z > 0.0 ? mix(vec3(0.115, 0.125, 0.145) * rib, vec3(0.62, 0.65, 0.70) * (0.55 + 0.45 * bowl), core) : vec3(0.30, 0.012, 0.010) * rib * mix(0.75, 1.5, step(0.5, fract(q.y * 42.0))); la = mix(la, vec3(0.015), rim * 0.9); a = mix(a, la, lamp); }
+        metal *= 1.0 - lamp; coat = mix(coat, 1.0, lamp);
         if (lp.z > 0.0) { emi = vec3(1.0, 0.96, 0.88) * (core * (0.5 + 9.0 * pc.p1.x) + lamp * (0.05 + 0.6 * pc.p1.x)) ;
             if (siren >= 0.0) { float w = step(0.5, fract(siren * 2.0 + (lp.x > 0.0 ? 0.5 : 0.0))); emi += lamp * w * vec3(3.0); } }
         else emi = vec3(1.0, 0.035, 0.02) * (core * (0.35 + 1.8 * pc.p1.x + 9.0 * pc.p1.y) + lamp * (0.03 + 0.2 * pc.p1.x + 1.3 * pc.p1.y));
-    } else if (mat == 1) { a = vec3(0.045); vec4 t = texture(noiseTex, lp.zy * 3.0); a *= 0.7 + 0.6 * t.r; spec = 0.10; gloss = 14.0; }                       // tyre
-    else if (mat == 2) { a = pc.paint2.rgb; metal = 0.85; coat = 0.35; spec = 0.6; }                                                                          // rim
+    } else if (mat == 1) { a = vec3(0.045); vec4 t = texture(noiseTex, lp.zy * 3.0); a *= 0.7 + 0.6 * t.r; spec = 0.10; gloss = 14.0; float r = length(lp.yz), an = atan(lp.z, lp.y) / 6.2831853;
+        if (abs(lp.x) < 0.43) { float g = step(0.30, abs(fract(an * 40.0 + abs(lp.x) * 2.2) - 0.5) * 2.0) * step(0.06, abs(abs(lp.x) - 0.15)); a *= 0.35 + 0.95 * g; }     // tread
+        else { a *= 0.85 + 0.4 * step(0.5, fract(r * 24.0)) * step(0.88, r); float w = step(abs(r - 0.835), 0.028) * step(abs(fract(an * 2.0) - 0.5), 0.16) * step(0.35, fract(an * 44.0)); a = mix(a, vec3(0.42), w * 0.8); } }     // tyre, with something written on the wall
+    else if (mat == 2) { float r = length(lp.yz); a = pc.paint2.rgb * mix(0.45, 1.05, smoothstep(0.10, 0.60, r)); metal = 0.75; coat = 0.35; spec = 0.6; }                                                                          // rim
     else if (mat == 3) { a = vec3(0.55, 0.56, 0.58); metal = 1.0; coat = 0.2; }                                                                              // bright metal
     else if (mat == 4) { a = vec3(0.034); spec = 0.25; gloss = 40.0; coat = 0.12; }                                                                         // black plastic, carbon
     else if (mat == 5 || mat == 6) { bool red = mat == 5; vec3 c = red ? vec3(1.0, 0.03, 0.03) : vec3(0.04, 0.14, 1.0); a = c * 0.15; coat = 0.6; if (siren >= 0.0) { float p = fract(siren + (red ? 0.0 : 0.5)); float f = step(p, 0.42) * step(0.35, fract(p * 9.0)); emi = c * (0.4 + 22.0 * f); } }
@@ -52,6 +64,8 @@ void main() {
     else if (mat == 11) { a = vec3(0.65, 0.07, 0.02); coat = 0.3; }                                                                                           // caliper
     else if (mat == 12) { a = vec3(0.80); coat = 0.3; }                                                                                                       // white box
     else if (mat == 13) { a = vec3(0.1); emi = vec3(0.35, 0.65, 1.0) * 2.5; }                                                                                 // thin glow strip
+    else if (mat == 14) {      // number plate: a blue band and six characters off a 3 by 5 grid
+        vec2 q = f0.xy; a = vec3(0.74, 0.73, 0.68); if (abs(ln.z) > 0.5) { vec2 g = vec2((q.x * -sign(ln.z) + 0.84) / 1.68 * 6.0, (q.y + 0.62) / 1.12); float k = floor(g.x), cx = (fract(g.x) - 0.12) / 0.76 * 3.0, cy = g.y * 5.0; if (g.x > 0.0 && g.x < 6.0 && cx > 0.0 && cx < 3.0 && cy > 0.0 && cy < 5.0) { float seed = floor(dot(pc.paint.rgb, vec3(91.0, 57.0, 33.0))) + k * 7.0; float h_ = fract(sin(seed * 12.9 + floor(cx) * 78.2 + floor(cy) * 37.7) * 4375.5); if (h_ > 0.36 || floor(cx) == 0.0) a = vec3(0.03, 0.04, 0.10); } if (q.y > 0.66) a = vec3(0.05, 0.12, 0.38); if (max(abs(q.x) * 1.0, abs(q.y)) > 0.93) a = vec3(0.04); } coat = 0.2; }
     vec3 r = reflect(-v, n); float fr = pow(1.0 - nv, 5.0);
     vec3 sp = vec3(0.0); vec3 ll = localLights(rel, n, v, mix(30.0, 220.0, coat), sp);
     vec3 e = env(r, 0.02), e2 = metal > 0.01 ? env(normalize(r + n * 0.9), 0.25) : vec3(0.0);
