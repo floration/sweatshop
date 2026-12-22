@@ -151,6 +151,12 @@ static void wire(MB& mb, vec3 a, vec3 b, float sag) {
 static void tuft(MB& mb, vec3 p, float h, C3 col, u32& s) {
     float a = rnd01(s) * PI; for (int k = 0; k < 3; k++, a += PI / 3) { vec3 d = V(cosf(a), 0, sinf(a)) * (h * 0.42f), l = V(rnd01(s) - 0.5f, 0, rnd01(s) - 0.5f) * (h * 0.7f); mb.tri(p - d - V(0, 0.08f, 0), p + d - V(0, 0.08f, 0), p + l + V(0, h, 0), V(0, 1, 0), k == 1 ? dimC(col, 1.15f) : col, 26); }
 }
+// a rounded bush on the ground at p, r across the middle and h tall
+static void shrub(MB& mb, vec3 p, float r, float h, C3 leaf, u32& s) {
+    const int S = 6; vec3 lo[S], mid[S], nl[S], nm[S]; vec3 top = p + V((rnd01(s) - 0.5f) * r * 0.4f, h, (rnd01(s) - 0.5f) * r * 0.4f); float turn = rnd01(s) * PI; C3 dark = dimC(leaf, 0.72f), light = dimC(leaf, 1.12f);
+    for (int k = 0; k < S; k++) { float a = turn + k * 2 * PI / S, q = r * (0.85f + 0.3f * rnd01(s)); vec3 d = V(cosf(a), 0, sinf(a)); lo[k] = p + d * (q * 0.8f) - V(0, 0.25f, 0); mid[k] = p + d * q + V(0, h * (0.45f + 0.2f * rnd01(s)), 0); nl[k] = norm(d + V(0, 0.1f, 0)); nm[k] = norm(d + V(0, 0.7f, 0)); }
+    for (int k = 0; k < S; k++) { int j = (k + 1) % S; mb.quadS(lo[k], lo[j], mid[j], mid[k], nl[k], nl[j], nm[j], nm[k], dark, 26); mb.vert(mid[k], nm[k], light, 26); mb.vert(mid[j], nm[j], light, 26); mb.vert(top, V(0, 1, 0), light, 26); }
+}
 static void flowers(MB& mb, vec3 p, C3 leaf, C3 bloom, u32& s) {
     tuft(mb, p, 0.22f, leaf, s); int n = 3 + rnd32(s) % 3; for (int k = 0; k < n; k++) { vec3 o = p + V((rnd01(s) - 0.5f) * 0.9f, 0.24f + rnd01(s) * 0.16f, (rnd01(s) - 0.5f) * 0.9f); float r = 0.07f + rnd01(s) * 0.05f; for (int q = 0; q < 4; q++) { float a0 = q * PI / 2, a1 = a0 + PI / 2; mb.tri(o + V(cosf(a0) * r, 0.03f, sinf(a0) * r), o + V(cosf(a1) * r, 0.03f, sinf(a1) * r), o - V(0, 0.05f, 0), V(0, 1, 0), bloom, 26); } mb.tri(o - V(0.015f, 0, 0), o + V(0.015f, 0, 0), V(o.x, p.y - 0.05f, o.z), V(0, 1, 0), leaf, 26); }
 }

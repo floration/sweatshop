@@ -216,6 +216,9 @@ THE SMALL STUFF (src/details.h)
     country        billboards, power lines, farm fences, windpumps and scarecrows, grass and wild flowers and bushes,
                    logs and stumps
     water          sailboats and buoys
+  Greenery is thickest where people live and in the parks: trees line both sides of the streets there (each street keeps
+  to leafy trees or palms), more stand in the gardens, houses and flats have bushes and flowers along their walls, some
+  gardens end in a hedge, and the parks are half woodland, half flower meadow (greenery and beds in src/world.h).
   The self test counts every kind, fails if any is missing or if street furniture stands on a road, and photographs one
   of each (test_results\detail_01..25.png, all together in details_sheet.png).
 

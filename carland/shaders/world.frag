@@ -110,7 +110,7 @@ void main() {
     } else if (mat == 15) {  // leaves
         float lf = mix(vnoise(wp.xz * 1.7 + wp.y * 1.3, 17), 0.5, gone(pm * 2.5)) * 0.6 + grain(wp.xz * 5.0 + wp.y, 18, pm * 6.0) * 0.4;
         col *= 0.65 + 0.55 * lf;
-        emis = c * v.sunCol.rgb * 0.12 * max(dot(-Vd, v.sun.xyz), 0.0);   // sunlight through the leaves
+        emis = col * v.sunCol.rgb * (0.14 + 0.3 * smoothstep(-0.2, 0.9, dot(normalize(-Vd.xz + 1e-4), normalize(v.sun.xz + 1e-4))));   // sunlight through the leaves, most when looking towards the sun
     } else if (mat == 26) {  // grass, flowers, bushes: in the same light and dark patches as the ground
         col *= 0.78 + 0.32 * fbm3(wp.xz * 0.02, 3) + 0.12 * vnoise(wp.xz * 0.21, 4);
     } else if (mat == 16) {  // bark, wood
