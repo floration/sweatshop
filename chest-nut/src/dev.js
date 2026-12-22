@@ -1,4 +1,4 @@
-// Dev panel: try fonts on the running game. F1 or the Dev button.
+// Dev panel: try fonts and post processing (fx.js) on the running game. F1 or the Dev button.
 // FONT_FILES is filled in by tools/build.ps1 (gzip, base64): the default font, or with
 // "build.bat fonts" every font found in uploads/.
 const FONT_FILES = /*FONTS*/[];
@@ -104,15 +104,22 @@ function applyDev() {
 
 const devEl = document.createElement('div');
 devEl.id = 'dev'; devEl.hidden = true;
-devEl.innerHTML = `<div class="bar"><b>Fonts</b><span></span><button data-x>Close</button></div>
-  <div class="list" tabindex="0" aria-label="Fonts"></div>
+devEl.innerHTML = `<div class="bar"><button data-go="fonts">Fonts</button><button data-go="post">Post</button><span></span><button data-x>Close</button></div>
+  <div class="page" data-page="fonts"><div class="list" tabindex="0" aria-label="Fonts"></div>
   <label>Size <input type="range" min="0.7" max="1.6" step="0.05" data-k="size"><output></output></label>
   <label>Spacing <input type="range" min="-1" max="4" step="0.25" data-k="space"><output></output></label>
   <div class="caps"><button data-c="0">As typed</button><button data-c="2">Small caps</button><button data-c="1">All caps</button></div>
   <div class="caps"><button data-copy>Copy my pick</button><button data-reset>Reset</button></div>
-  <p>Up and down arrows flip through. Drop .ttf, .otf or .zip files on the page to try more; those last until you reload.</p>`;
+  <p>Up and down arrows flip through. Drop .ttf, .otf or .zip files on the page to try more; those last until you reload.</p></div>
+  <div class="page" data-page="post" hidden></div>`;       // filled in by fx.js
 document.body.append(devEl);
-const devList = devEl.querySelector('.list');
+const fontPage = devEl.querySelector('[data-page=fonts]'), devList = fontPage.querySelector('.list');
+function devGo(page) {
+  for (const p of devEl.querySelectorAll('.page')) p.hidden = p.dataset.page !== page;
+  for (const b of devEl.querySelectorAll('[data-go]')) b.setAttribute('aria-pressed', b.dataset.go === page);
+  devEl.querySelector('.bar span').style.visibility = page === 'fonts' ? '' : 'hidden';     // still pushes Close to the edge
+}
+devGo('fonts');
 // Demo fonts draw the same stand-in picture for everything they leave out.
 function findStandIns(f) {
   f.looked = true;
@@ -137,7 +144,7 @@ function drawDev() {
     b.append(s, i); b.onclick = () => choose(f); devList.append(b);
   }
   devEl.querySelector('.bar span').textContent = `${fontList.length} to try`;
-  for (const l of devEl.querySelectorAll('input')) { l.value = DEV[l.dataset.k]; l.nextElementSibling.textContent = l.dataset.k === 'size' ? Math.round(DEV.size * 100) + '%' : DEV.space + 'px'; }
+  for (const l of fontPage.querySelectorAll('input')) { l.value = DEV[l.dataset.k]; l.nextElementSibling.textContent = l.dataset.k === 'size' ? Math.round(DEV.size * 100) + '%' : DEV.space + 'px'; }
   for (const b of devEl.querySelectorAll('[data-c]')) b.setAttribute('aria-pressed', +b.dataset.c === DEV.caps);
 }
 async function choose(f) {
@@ -146,10 +153,11 @@ async function choose(f) {
   devList.querySelector('[aria-pressed=true]')?.scrollIntoView({ block: 'nearest' });
 }
 function toggleDev(on = devEl.hidden) { devEl.hidden = !on; if (on) { drawDev(); devList.focus(); devList.querySelector('[aria-pressed=true]')?.scrollIntoView({ block: 'nearest' }); } }
-devEl.addEventListener('input', e => { DEV[e.target.dataset.k] = +e.target.value; applyDev(); saveDev(); drawDev(); });
+fontPage.addEventListener('input', e => { DEV[e.target.dataset.k] = +e.target.value; applyDev(); saveDev(); drawDev(); });
 devEl.addEventListener('click', e => {
   const d = e.target.dataset;
   if ('x' in d) toggleDev(false);
+  if (d.go) devGo(d.go);
   if (d.c) { DEV.caps = +d.c; applyDev(); saveDev(); drawDev(); }
   if ('reset' in d) { Object.assign(DEV, { size: 1, caps: 0, space: 0 }); applyDev(); saveDev(); drawDev(); }
   if ('copy' in d) {
@@ -165,7 +173,7 @@ devEl.addEventListener('click', e => {
 }
 addEventListener('keydown', e => {
   if (e.key === 'F1') { e.preventDefault(); toggleDev(); return; }
-  if (devEl.hidden || e.target.tagName === 'INPUT' || (e.key !== 'ArrowDown' && e.key !== 'ArrowUp')) return;
+  if (devEl.hidden || fontPage.hidden || e.target.tagName === 'INPUT' || (e.key !== 'ArrowDown' && e.key !== 'ArrowUp')) return;
   e.preventDefault();
   const ok = fontList.filter(f => !f.bad), i = ok.findIndex(f => f.id === DEV.font);
   choose(ok[(i + (e.key === 'ArrowDown' ? 1 : ok.length - 1)) % ok.length]);
@@ -199,7 +207,7 @@ addEventListener('drop', async e => {
       for (const [name, b] of all) { const f = await addFont(name, file.name, b); if (!f.bad) last = f; }
     } catch {}
   }
-  if (last) { toggleDev(true); choose(last); }
+  if (last) { devGo('fonts'); toggleDev(true); choose(last); }
 });
 
 const devReady = (async () => {

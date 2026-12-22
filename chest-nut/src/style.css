@@ -187,6 +187,24 @@ nav button.new::after { content: '!'; color: #c27638; margin-left: 4px; }
 #dev .caps { display: flex; gap: 4px; }
 #dev .caps button { flex: 1; text-align: center; }
 #dev p { color: #abb0be; }
+#dev .page { display: flex; flex-direction: column; gap: 8px; min-height: 0; }
+#dev .wrap { flex-wrap: wrap; }
+#dev .wrap button { flex: 1 1 30%; padding: 5px 4px; }
+#dev h4 { margin: 8px 0 2px; color: #d3b56a; font-weight: 600; }
+#dev [data-page=post] label { grid-template-columns: 96px 1fr 44px; flex: none; padding-right: 6px; }
+#dev [data-page=post] input { min-width: 0; margin: 0; }
+#dev output { min-height: 18px; }
+
+/* post processing, see fx.js */
+.fx { position: fixed; inset: 0; z-index: 10; pointer-events: none; }
+#fx-dither, #fx-grain { image-rendering: pixelated; }
+#fx-mask { mix-blend-mode: multiply; background: repeating-linear-gradient(90deg, #c23457 0 1px, #4e8f55 1px 2px, #3d5ba1 2px 3px); }
+#fx-scan { background: repeating-linear-gradient(0deg, #000000 0 calc(var(--h) / 2), transparent calc(var(--h) / 2) var(--h)); }
+#fx-roll { inset: 0 0 auto; height: 30vh; background: linear-gradient(transparent, #edf5f4 85%, transparent); animation: roll 7s linear infinite; }
+@keyframes roll { from { transform: translateY(-30vh); } to { transform: translateY(100vh); } }
+#fx-torch { background: #000000; }
+#fx-vig { background: radial-gradient(farthest-corner, transparent var(--from), #000000); }
+#fx-tube { border-radius: var(--r); box-shadow: 0 0 0 200px #000000, inset 0 0 calc(var(--r) / 2) #000000; }
 
 @media (max-width: 560px) { #count b { font-size: calc(50px * var(--k)); line-height: 50px; } #acts { top: 8px; } #open { display: none; } }
-@media (prefers-reduced-motion: reduce) { #toasts div { animation: none; } #away { transition: none; } }
+@media (prefers-reduced-motion: reduce) { #toasts div { animation: none; } #fx-roll { display: none; } #away { transition: none; } }

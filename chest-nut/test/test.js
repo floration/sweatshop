@@ -10,10 +10,12 @@ ready.then(async ok => {
   const stuff = () => { for (const it of ITEMS) { S.found[it.id] = 1; stow(S.bag, { t: 'm', id: it.id, n: Math.ceil(60 / [1, 2, 4, 10, 40, 200][it.rar]) }); } for (const o of ORBS) stow(S.bag, { t: 'o', id: o.id, n: 4 }); };
   const at = (el, x, y) => { const r = el.getBoundingClientRect(); return { clientX: r.left + x, clientY: r.top + y, button: 0, bubbles: true, pointerId: 1 }; };
   S.mute = true;
-  if (['many', 'huge', 'few', 'phone', 'wide', 'tip', 'fonts'].includes(scene)) {
+  const post = /^fx\d$/.test(scene) && Object.keys(FX_PRESETS)[scene[2]];
+  if (post) { fxPreset(post); if (scene === 'fx1') { devGo('post'); toggleDev(true); } }
+  if (post || ['many', 'huge', 'few', 'phone', 'wide', 'tip', 'fonts'].includes(scene)) {
     S.wait = scene === 'huge' ? 900 : 539; S.gold = 11; S.lvl = 12; dress(); stuff();
     for (let i = 0; i < 5; i++) stow(S.bag, makeGear(i, 12));
-    const n = { many: 160, huge: 560, few: 22, phone: 40, wide: 220, tip: 22, fonts: 90 }[scene];
+    const n = { many: 160, huge: 560, few: 22, phone: 40, wide: 220, tip: 22, fonts: 90 }[scene] || 40;
     for (let i = 0; i < n; i++) { popAny(); step(1); }
     step(60); $('toasts').innerHTML = ''; $('away').classList.remove('on');
     if (scene === 'tip') { const it = makeGear(4, 20, 'cone'); S.bag.push(Object.assign(it, { x: 10, y: 6 })); showTip(it, innerWidth - 60, 640, 'Right click: wear', true); }
@@ -78,6 +80,19 @@ ready.then(async ok => {
     }
     for (const f of fontList) log.push(`     ${f.bad ? 'BROKEN ' : ''}${f.id} = ${f.name}, capitals ${f.cap.toFixed(2)}${f.missing ? ', missing ' + f.missing : ''}`);
     { const start = DEV.font, one = fontList[fontList.length - 1]; await choose(one); check('picking a font sticks', gameFace.pick === one && JSON.parse(localStorage.getItem(DEV_KEY)).font === one.id); await choose(fontList.find(f => f.id === start) || fontList[0]); }
+    {
+      const on = () => Object.values(fxLayer).filter(d => !d.hidden).length, hit = () => { const r = $('popAll').getBoundingClientRect(); return document.elementFromPoint(r.left + 20, r.top + 20) === $('popAll'); };
+      check('post effects start off', on() === 0 && !fxClock);
+      const turn = (k, v) => { const i = fxPage.querySelector(`[data-fx=${k}]`); i.value = v; i.dispatchEvent(new Event('input', { bubbles: true })); return i; };
+      const dead = FX_SET.filter(([k, , rest, lo, hi]) => !/size|cut|tintc/.test(k) && (turn(k, hi), !on() || (turn(k, rest), on()))).map(f => f[0]);
+      check('every post slider does something and goes away again' + (dead.length ? ': ' + dead : ''), !dead.length);
+      const known = new Set(Object.keys(FX_REST)), odd = Object.entries(FX_PRESETS).filter(([n, p]) => { fxPreset(n); return Object.keys(p).some(k => !known.has(k)) || !hit() || (n !== 'Off') !== on() > 0; }).map(p => p[0]);
+      check('post presets work and let clicks through' + (odd.length ? ': ' + odd : ''), !odd.length);
+      fxPreset('Dungeon'); check('post settings are saved', JSON.parse(localStorage.getItem(FX_KEY)).vig === FX_PRESETS.Dungeon.vig);
+      fxPage.querySelector('[data-fxon]').click(); check('compare hides it all', on() === 0 && FX.vig > 0 && !fxClock);
+      turn('hue', 40).dispatchEvent(new Event('dblclick', { bubbles: true })); check('double click resets a slider', FX.hue === 0);
+      check('font sliders ignore post sliders', !('hue' in DEV) && !('undefined' in DEV)); fxPreset('Off');
+    }
     check('30 trinkets, no two look alike', ITEMS.length === 30 && new Set(ITEMS.map(i => i.url)).size === 30);
     check('gear fits its cells', BASES.every(b => { const a = artOf({ t: 'g', id: b.id }).img; return a.width === b.w * 32 && a.height === b.h * 32; }));
     check('every trinket is used by a piece', ITEMS.every(i => PIECES.some(p => p.cost[i.id])));
