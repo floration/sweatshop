@@ -95,19 +95,21 @@ static const BoxSpec BOX[4] = {
     { BJ_QTE, BJO, 5, 0.670f, 22, 0.0026f, 0.28f, 0.28f, 0.35f, 335, 0, 0, 0, 0.0055f, 0.045f, 0.80f, 0, 104 } };
 struct Acoustic : Fretted {
     Bank body, echo; float xb[CHUNK] = {};   // echo: the same body moved only by the played strings, so the idle strings can answer it without a feedback loop
-    float gain = 1; int idle = 0; Biquad shp;
+    float gain = 1, rest = 1; int idle = 0; Biquad shp;   // rest: how firmly the hands lie on the strings that aren't playing
     Acoustic(u32 seed, const Mat& mm, int type = BOX_STEEL) {
-        const BoxSpec& X = BOX[type]; Mat m = mm; for (int i = 0; i <= AG_GAIN; i++) m[i] = mm[X.mat + i]; rs = seedOf(seed, X.seed); mt = m; setup(X.st, X.ns, X.scale, X.frets, m[AG_QTE], m[AG_QVE]); beta0 = m[AG_POS]; width = m[AG_WIDTH]; hMax = X.hMax; noiseK = m[AG_NOISE];
+        const BoxSpec& X = BOX[type]; rest = type == BOX_UPRIGHT ? 14.0f : 1.0f; Mat m = mm; for (int i = 0; i <= AG_GAIN; i++) m[i] = mm[X.mat + i]; rs = seedOf(seed, X.seed); mt = m; setup(X.st, X.ns, X.scale, X.frets, m[AG_QTE], m[AG_QVE]); beta0 = m[AG_POS]; width = m[AG_WIDTH]; hMax = X.hMax; noiseK = m[AG_NOISE];
         struct Md { float f, q, g, rad; }; std::vector<Md> md; const float a = X.a, b = X.b, Dx = 180, Dy = 60, H = 60, rho = X.rho, S = a * b * 0.92f; auto F = [&](float m, float n) { return sqrtf(Dy * powf(m / a, 4) + 2 * H * sq(m * n / (a * b)) + Dx * powf(n / b, 4)); }; const float f11 = F(1, 1);
         const float Q = m[AG_BODYQ], tilt = m[AG_TILT];
         auto plate = [&](float base, float drive, float mass, int maxM, float radK) { for (int i = 1; i <= maxM; i++) for (int n = 1; n <= maxM; n++) { float f = base * powf(F((float)i, (float)n) / f11, 0.86f) * (1 + 0.025f * rndG(rs)); if (f > 9000) continue; float sh = sinf(i * PI * (0.53f + 0.008f * rndG(rs))) * sinf(n * PI * (0.36f + 0.01f * rndG(rs))) + 0.06f * rndG(rs);
             float eff = (i & 1 && n & 1) ? 0.30f / (i * n) + 0.05f : 0.03f; eff = tmin(1.0f, eff + 0.35f * powf(f / 5000, 1.3f)) * powf(f / 1000, tilt); Md x = { f, Q * (1 + 0.25f * rndG(rs)) * powf(f / 200, -0.18f), sh * sh * drive / mass * m[AG_COUPLE], AIR_RHO * AIR_C * sqrtf(eff * S * 0.25f / (4 * PI)) * (sh > 0 ? 1.0f : -1.0f) }; md.push_back(x); } };
         if (type == BOX_BANJO) { const float R = a / 2, Sk = PI * R * R; for (auto& z : besselZeros()) { if (z.j > 42) break; float f = X.top * powf(z.j / 2.405f, 1.02f) * (1 + 0.012f * rndG(rs)); if (f > 9500) continue; float n2 = sq((float)_jn(z.m + 1, z.j)) * (z.m ? 0.5f : 1), ph = (float)_jn(z.m, z.j * 0.38f), eff = tmin(1.0f, (z.m ? 0.06f : 0.45f) + 0.35f * powf(f / 5000, 1.3f)) * powf(f / 1000, tilt); Md x = { f, Q * (1 + 0.25f * rndG(rs)) * powf(f / 200, -0.18f), ph * ph / (rho * Sk * n2) * m[AG_COUPLE] * 0.25f, AIR_RHO * AIR_C * sqrtf(eff * Sk * n2 / (4 * PI)) * (ph > 0 ? 1.0f : -1.0f) }; md.push_back(x); } }
         else { plate(X.top, 1, rho * S / 4, X.maxM, 1); plate(X.back, X.backDrive, X.backRho * S / 4, X.maxM / 2 + 1, 0.6f); }
-        // the air in the box breathing through the soundhole, pushed down in pitch by the top it is coupled to
-        { float V = X.V, r = X.r, A = PI * r * r, l = 1.7f * r, fh = AIR_C / TAU * sqrtf(A / (V * l)); fh *= X.drop; Md x = { fh, 18, m[AG_COUPLE] / 0.24f, AIR_RHO * AIR_C * sqrtf(0.10f * S * 0.25f / (4 * PI)) * -2.2f * m[AG_AIR] }; md.push_back(x); }
+        // a body much smaller than the wave only pushes air to and fro around itself: low notes leave a small box weakly
+        { const float ra = sqrtf(S / PI); for (auto& x : md) { float ka = TAU * x.f / AIR_C * ra; x.rad *= ka / sqrtf(1 + ka * ka); } }
+        // the air in the box breathing through the soundhole, pushed down in pitch by the top it is coupled to; a bigger top is harder for it to move
+        { float V = X.V, r = X.r, A = PI * r * r, l = 1.7f * r, fh = AIR_C / TAU * sqrtf(A / (V * l)); fh *= X.drop; Md x = { fh, type == BOX_UPRIGHT ? 8.0f : 18.0f, m[AG_COUPLE] / tmax(0.12f, rho * S * 1.1f), AIR_RHO * AIR_C * sqrtf(0.10f * S * 0.25f / (4 * PI)) * -2.2f * m[AG_AIR] }; md.push_back(x); }
         body.init((int)md.size(), 1, 2); for (size_t k = 0; k < md.size(); k++) { body.setMode((int)k, md[k].f, PI * md[k].f / tmax(8.0f, md[k].q)); body.in[0][k] = md[k].g * TS; body.out[0][k] = md[k].rad; body.out[1][k] = 1.0f / body.w[k]; }
-        echo = body; echo.nout = 1; echo.out[0] = body.out[1]; body.nout = 1; body.outVel[0] = true; for (int i = 0; i < ns; i++) rebuild(i, 0, sp[i].note); gain = m[AG_GAIN]; shp.hp(type == BOX_UPRIGHT ? 28.0f : 45.0f, 0.7f);
+        echo = body; echo.nout = 1; echo.out[0] = body.out[1]; body.nout = 1; body.outVel[0] = true; for (int i = 0; i < ns; i++) rebuild(i, 0, sp[i].note); gain = m[AG_GAIN]; shp.hp(type == BOX_UPRIGHT ? 36.0f : 45.0f, 0.7f);
     }
     void rebuild(int i, float fr, float nt) override {
         PluckStr& s = st[i]; float hz = noteHz(nt) * powf(2, (cents[i] + (fr > 0 ? 1.2f * rndG(rs) : 0)) / 1200); s.build(geo[i], fr, nt, hz, ns == 4 ? 144 : 104, 2, 1, [&](float w) { return bankY(body, 0, w); }, rs); int pn = s.plane(); float m = s.modalMass(), Z = s.g.T;
@@ -119,7 +121,7 @@ struct Acoustic : Fretted {
             bool held = s.pull > 0; pickStep(s, ex, sc, N); memset(ex, 0, sizeof ex); const float* f[2] = { sc, s.on ? zero : xb };
             if (held && s.pull == 0) for (int k = 0; k < body.n; k++) if (body.live(k)) body.s[k] += s.F0 * body.in[0][k] * SR / body.w[k];
             // (above) the pull had already bent the top; letting go releases that too. Below: fingers and palm quieten what isn't played
-            if (s.pull > 0) s.dampT = 250; else if (s.on) s.dampT = 0; else if (s.dampT == 0) s.dampT = 1.0f; else if (s.dampT > 1.5f && clock - s.age > SR / 2) { int i = (int)(&s - &st[0]); if (s.fret > 0) rebuild(i, 0, sp[i].note); s.dampT = 1.0f; }
+            if (s.pull > 0) s.dampT = 250; else if (s.on) s.dampT = 0; else if (s.dampT == 0) s.dampT = rest; else if (s.dampT > rest * 1.5f && clock - s.age > SR / 2) { int i = (int)(&s - &st[0]); if (s.fret > 0) rebuild(i, 0, sp[i].note); s.dampT = rest; }
             s.tension(); float g[CHUNK] = {}; float* fo[1] = { g }; s.b.run(f, fo, N); for (int i = 0; i < N; i++) { g[i] += ex[i] + sc[i] * 0.8f; F[i] += g[i]; if (s.on || s.pull > 0) Fon[i] += g[i]; } if ((clock & 1023) < N) s.b.prune(1e-9f); live |= s.on || s.pull > 0;
         }
         const float *f[1] = { F }, *f2[1] = { Fon }; memset(xb, 0, sizeof xb); float p[CHUNK] = {}; float *bo[1] = { p }, *eo[1] = { xb }; body.run(f, bo, N); echo.run(f2, eo, N); float pk = 0; for (int i = 0; i < N; i++) { o[0][i] = shp.run(p[i]) * gain; pk = tmax(pk, fabsf(o[0][i])); } if (live || pk > 2e-7f) idle = 0; else idle++; return idle < 200;

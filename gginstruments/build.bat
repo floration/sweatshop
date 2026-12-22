@@ -47,7 +47,9 @@ exit /b 1
 if errorlevel 1 (echo BUILD FAILED & exit /b 1)
 set "FITARGS="
 if exist fit.req set /p FITARGS=<fit.req
-if exist fit.req (start "" /wait gginstruments.exe --fit %FITARGS% & type obj\fit.txt & type obj\compare.txt & del fit.req)
+if exist fit.req (start "" /wait gginstruments.exe --fit %FITARGS% & type obj\fit.txt & del fit.req)
+rem study.req: what each bowed or blown note does over time
+if exist study.req (start "" /wait gginstruments.exe --study & type obj\study.txt & del study.req)
 rem the comparison and the demo mixes don't touch each other's files, so they run side by side; shots.req measures speed and runs alone
 set "JOBS="
 if exist compare.req set "JOBS='--compare'"
@@ -63,5 +65,7 @@ if errorlevel 1 set "TESTBAD=1"
 if exist obj\selftest.txt type obj\selftest.txt
 if defined TESTBAD (echo BUILD FAILED: a check did not pass & exit /b 1)
 copy /y gginstruments.exe gginstruments_prebuilt.exe >nul || (echo BUILD FAILED: could not copy gginstruments_prebuilt.exe & exit /b 1)
+for %%f in (gginstruments_prebuilt.exe) do echo prebuilt size %%~zf bytes
+if exist obj\mix_7.wav for %%f in (obj\mix_*.wav) do echo %%f %%~zf bytes
 echo BUILD OK
 exit /b 0

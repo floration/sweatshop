@@ -40,8 +40,9 @@ static LRESULT CALLBACK wndProc(HWND h, UINT m, WPARAM wp, LPARAM lp) {
 
 int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
     _mm_setcsr(_mm_getcsr() | 0x8040); char d[MAX_PATH]; GetModuleFileNameA(0, d, MAX_PATH); char* s = strrchr(d, '\\'); if (s) *s = 0; SetCurrentDirectoryA(d);
-    g_quiet = strstr(cmd, "--") != 0; const char* f = strstr(cmd, "--fit"); if (f) { char g[32] = ""; int n = 45; sscanf(f + 5, "%31s %d", g, &n); Mat m = runFit(g, n); return runCompare("obj\\compare.txt", m); }
+    g_quiet = strstr(cmd, "--") != 0; const char* f = strstr(cmd, "--fit"); if (f) { char g[32] = ""; int n = 45; sscanf(f + 5, "%31s %d", g, &n); runFit(g, n); return 0; }   // the values go into the next build; its compare.req shows what they did
     if (strstr(cmd, "--compare")) return runCompare("obj\\compare.txt", fittedMat());
+    if (strstr(cmd, "--study")) { FILE* o = fopen("obj\\study.txt", "w"); if (!o) return 2; runStudy(o); fclose(o); return 0; }
     if (strstr(cmd, "--mixes")) { FILE* o = fopen("obj\\mixes.txt", "w"); if (!o) return 2; runMixes(o); fclose(o); return 0; }
     if (strstr(cmd, "--selftest")) { FILE* o = fopen("obj\\selftest.txt", "w"); if (!o) return 2; bool ok = runSelftest(o); fclose(o); return ok ? 0 : 3; }
     const bool shots = strstr(cmd, "--shots") != 0; g_log = fopen(shots ? "obj\\shots.txt" : "gginstruments.log", "w"); if (shots) CreateThread(0, 0, [](LPVOID) -> DWORD { Sleep(150000); LOG("FAIL watchdog: took too long"); ExitProcess(3); return 0; }, 0, 0, 0);

@@ -12,11 +12,12 @@ static inline void stepBank(Bank& b, float F, float& V, float& X) {
 }
 // The player's ear: listens to the pitch that comes out and leans the note back into tune, as a real player does without thinking
 struct Ear {
-    double ph = 0; float zr = 0, zi = 0, last = 0, corr = 0; int seen = 0;
-    void reset() { zr = zi = 0; seen = 0; }
+    double ph = 0; float ur = 0, ui = 0, zr = 0, zi = 0, last = 0, corr = 0, dc = 0, en = 0; int seen = 0;
+    void reset() { ur = ui = zr = zi = en = 0; seen = 0; }
     void listen(const float* x, int N, float hz, float limit) {
-        const float a = 1 - expf(-TAU * 14 * TS); for (int i = 0; i < N; i++) { float c = cosf((float)ph), s = sinf((float)ph); ph += TAU * (double)hz * TS; if (ph > TAU) ph -= TAU; zr += a * (x[i] * c - zr); zi -= a * (x[i] * s + zi); }
-        float an = atan2f(zi, zr), d = an - last; last = an; while (d > PI) d -= TAU; while (d < -PI) d += TAU; if (zr * zr + zi * zi < 1e-9f) { seen = 0; return; } if (++seen < 24) return; float err = clampf(d / (TAU * N * TS) / hz, -0.05f, 0.05f); corr = clampf(corr - err * (seen < 260 ? 0.030f : 0.006f), -limit, limit);
+        // a steady push isn't a note: take it out first, and only trust a pitch that stands clear of the noise
+        const float bw = clampf(hz * 0.10f, 9, 40), a = 1 - expf(-TAU * bw * TS), ad = 1 - expf(-TAU * hz * 0.25f * TS); for (int i = 0; i < N; i++) { dc += ad * (x[i] - dc); const float y = x[i] - dc, c = cosf((float)ph), s = sinf((float)ph); ph += TAU * (double)hz * TS; if (ph > TAU) ph -= TAU; ur += a * (y * c - ur); ui -= a * (y * s + ui); zr += a * (ur - zr); zi += a * (ui - zi); en += a * (y * y - en); }
+        float an = atan2f(zi, zr), d = an - last; last = an; while (d > PI) d -= TAU; while (d < -PI) d += TAU; if (2 * (zr * zr + zi * zi) < 0.04f * en + 1e-14f) { seen = 0; corr *= 0.999f; return; } if (++seen < 12) return; float err = clampf(d / (TAU * N * TS) / hz, -0.05f, 0.05f), dt = N * TS; corr = clampf(corr - err * dt * (seen * dt < 0.4f ? 22.0f : 6.0f), -limit, limit);
     }
 };
 
@@ -24,7 +25,7 @@ struct Ear {
 static const StrSpec VLN[4] = { { 55, 44, 0.30e-3f, 0.80e-3f, 3.0e10f }, { 62, 41, 0.28e-3f, 0.66e-3f, 3.0e10f }, { 69, 52, 0.26e-3f, 0.54e-3f, 3.0e10f }, { 76, 74, 0.26e-3f, 0.26e-3f } };
 static const StrSpec VCL[4] = { { 36, 134, 0.55e-3f, 1.75e-3f, 4.0e10f }, { 43, 135, 0.50e-3f, 1.25e-3f, 4.0e10f }, { 50, 139, 0.45e-3f, 0.92e-3f, 4.0e10f }, { 57, 160, 0.40e-3f, 0.66e-3f, 4.0e10f } };
 struct Bowed : Part {
-    struct S { Bank b; StrGeo g; float note = -1, f0 = 0, gsum = 0, V = 0, X = 0, vb = 0, vT = 0, N0 = 0, bow = 0, bowT = 0, gate = 0, damp = 0, tm = 0, dir = 1; bool on = false, stick = true; int age = 0; Ear ear; OnePole hair; }; S st[4]; StrGeo geo[4]; const StrSpec* sp; bool cello; int o; Bank body; float gain = 1; int clock = 0, idle = 0; Biquad shp;
+    struct S { Bank b; StrGeo g; float note = -1, f0 = 0, gsum = 0, V = 0, X = 0, vb = 0, vT = 0, N0 = 0, fs = 0, bow = 0, bowT = 0, gate = 0, damp = 0, tm = 0, dir = 1; bool on = false, stick = true; int age = 0; Ear ear; OnePole hair; }; S st[4]; StrGeo geo[4]; const StrSpec* sp; bool cello; int o; Bank body; float gain = 1; int clock = 0, idle = 0; Biquad shp;
     Bowed(bool isCello, u32 seed, const Mat& m) : cello(isCello) {
         rs = seedOf(seed, isCello ? 702 : 701); mt = m; o = isCello ? VC_LOSS - VN_LOSS : 0; sp = isCello ? VCL : VLN; const float L = isCello ? 0.690f : 0.328f; for (int i = 0; i < 4; i++) { StrGeo& g = geo[i]; float f = noteHz(sp[i].note); g.L = L; g.T = sp[i].T; g.mu = g.T / (4 * L * L * f * f); g.dc = sp[i].dc; g.dw = sp[i].dw; g.E = sp[i].E; g.qte = 1.2e-3f * m[VN_LOSS + o]; g.qve = 1.0e-2f * m[VN_LOSS + o]; }
         // the body: a few well-known low modes (air in the box, the plates bending together), then a crowd, lifted where the bridge itself resonates
@@ -53,11 +54,13 @@ struct Bowed : Part {
             float e = 0; for (int k = 0; k < tmin(s.b.n, 24); k++) e += s.b.c[k] * s.b.c[k]; if (!s.on && s.bow < 1e-3f && e < 1e-9f) continue; live = true; s.tm += N * TS;
             // vibrato arrives late and wanders; long notes turn the bow round
             float vib = s.on ? smooth(0.25f, 0.8f, s.tm) * (cello ? 0.0050f : 0.0060f) * sinf(TAU * (cello ? 5.1f : 5.7f) * s.tm + 0.4f * sinf(TAU * 0.7f * s.tm)) : 0; s.b.retune(vib + s.ear.corr, s.on ? 0 : tmin(9.0f, s.b.damp + 0.6f)); s.bow += (s.bowT - s.bow) * (s.bowT > s.bow ? up * 1.6f : dn); float turn = 1; { float t = fmodf(s.tm, cello ? 3.1f : 2.6f); turn = s.tm > 1 && t < 0.06f ? fabsf(1 - t / 0.03f) : 1; if (s.tm > 1 && t >= 0.03f && t - N * TS < 0.03f) s.dir = -s.dir; } s.vb += (s.vT * s.bowT * turn - s.vb) * (turn < 1 ? 0.5f : up);
-            const float g = s.gsum, vb = s.vb * s.dir, v0 = 0.045f, ms = 0.80f, md = 0.30f; float y[CHUNK];
+            // the speed that counts is halfway between before and after each push. Solving there exactly rings, so it's solved a little later and the
+            // slow part of the error is taken back out; without that a steady pull looks like motion and the string never lets go
+            const float th = 0.70f, g = s.gsum * th, back = s.gsum * (th - 0.5f), af = 1 - expf(-TAU * s.f0 * 0.7f * TS), vb = s.vb * s.dir, v0 = 0.045f, ms = 0.80f, md = 0.30f; float y[CHUNK];
             for (int i = 0; i < N; i++) {
-                float Nf = s.N0 * s.bow * (1 + ns * s.hair.lp(rndS(rs)) * 3.0f), a = vb - s.V, sgn = a < 0 ? -1.0f : 1.0f, f = 0; a = fabsf(a);
+                float Nf = s.N0 * s.bow * (1 + ns * s.hair.lp(rndS(rs)) * 3.0f), a = vb - s.V + back * s.fs, sgn = a < 0 ? -1.0f : 1.0f, f = 0; a = fabsf(a);
                 if (Nf > 1e-6f) { const float A = a - g * Nf * md, B = v0 - A, C = v0 * (g * Nf * (ms - md) - A), D = B * B - 4 * C; float r = D >= 0 ? 0.5f * (-B + sqrtf(D)) : -1; const bool canStick = a <= g * Nf * ms; if (canStick && (s.stick || r <= 0)) { f = a / g; s.stick = true; } else if (r > 0) { f = Nf * (md + (ms - md) * v0 / (v0 + r)); s.stick = false; } else { f = tmin(a / g, Nf * ms); s.stick = canStick; } f *= sgn; }   // rosin: grips while it's cold, slides once it melts
-                stepBank(s.b, f, s.V, s.X); y[i] = s.X; F[i] += s.X;
+                s.fs += af * (f - s.fs); stepBank(s.b, f, s.V, s.X); y[i] = s.X; F[i] += s.X;
             }
             if (s.on) s.ear.listen(y, N, s.f0, 0.02f);
         }
@@ -76,7 +79,7 @@ struct Wind : Part {
         if (type == W_TRUMPET) { static const int H[9] = { 2, 3, 4, 5, 6, 8, 9, 10, 12 }; int bv = 99; for (int h : H) { int v = (int)floorf(46.2f + 12 * log2f((float)h) - n + 0.5f); if (v >= 0 && v < bv && v <= 6) { bv = v; h0 = h; } } if (bv == 99) h0 = 2; fp = f0 / h0; }   // valves lengthen the tube, the lips pick a resonance of it
         else if (n >= (type == W_SAX ? 65 : 74)) { h0 = 2; fp = f0 / 2; }   // register key, or a faster jet: the same tube, an octave up
         const float cut = P(SX_CUT), Q0 = P(SX_BOREQ); std::vector<float> fq, sg, F; for (int k = 1; k <= 40; k++) { float f = fp * k * (1 + 0.0018f * rndG(ks)); if (f > 11000) break; float q = Q0 * sqrtf(f / 300) / (1 + powf(f / cut, 2.2f)), a = 4 * fp; if (type == W_TRUMPET) { if (k == 1) f *= 0.7f; a *= 0.6f + 2.2f * expf(-sq(log2f(f / 780) / 0.8f)); q *= 1.3f; } else if (h0 == 2 && k == 1) { a *= 0.2f; q *= 0.25f; f *= 1.05f; } fq.push_back(f); sg.push_back(PI * f / tmax(1.2f, q)); F.push_back(a); }
-        bore.init((int)fq.size(), 1, 2); G = 0; for (size_t k = 0; k < fq.size(); k++) { bore.setMode((int)k, fq[k], sg[k]); if (!bore.live((int)k)) continue; bore.in[0][k] = F[k] * TS; bore.out[0][k] = 1; G += F[k] * TS; } if (oc.size() == bore.c.size()) for (size_t k = 0; k < oc.size(); k++) { bore.c[k] = oc[k] * 0.5f; bore.s[k] = os[k] * 0.5f; } S = 0; for (float c : bore.c) S += c;
+        bore.init((int)fq.size(), 1, 2); G = 0; for (size_t k = 0; k < fq.size(); k++) { bore.setMode((int)k, fq[k], sg[k]); if (!bore.live((int)k)) continue; bore.in[0][k] = F[k] * TS; bore.out[0][k] = 1; G += F[k] * TS * 0.5f; } if (oc.size() == bore.c.size()) for (size_t k = 0; k < oc.size(); k++) { bore.c[k] = oc[k] * 0.5f; bore.s[k] = os[k] * 0.5f; } S = 0; for (float c : bore.c) S += c;
         mark.peak(700 * powf(4, rnd01(ks)), 1.2f, 3.0f * rndG(ks));   // no two fingerings vent alike
     }
     void ev(const Ev& e) override {
@@ -87,20 +90,21 @@ struct Wind : Part {
         clock += N; if (idle > 300) return false; tm += N * TS; const float at = 1 - expf(-1.0f / (P(SX_ATT) * SR)), re = 1 - expf(-1.0f / (0.020f * SR)), vib = smooth(0.35f, 1.0f, tm) * (type == W_FLUTE ? 0.0030f : 0.0025f) * sinf(TAU * (type == W_FLUTE ? 5.3f : 5.0f) * tm); bore.retune(ear.corr + vib, on ? 0 : 6);
         const float br = P(SX_BREATH), z = P(SX_ZETA), pr = P(SX_PRESS) * (type == W_TRUMPET ? 0.55f + 0.6f * vel : type == W_SAX ? 0.86f + 0.2f * vel : 0.6f + 0.57f * vel); float in[CHUNK], ns[CHUNK]; float pk = 0;
         if (type != W_FLUTE) {
-            const bool lip = type == W_TRUMPET; const float w = TAU * (lip ? f0 * P(SX_RES) * (1 + ear.corr) : P(SX_RES)), gr = lip ? 1 / 4.5f : 0.85f, rest = lip ? 0.25f : 1.0f; float w2 = w * w;
+            const bool lip = type == W_TRUMPET; const float w = TAU * (lip ? f0 * P(SX_RES) * (1 + ear.corr) : P(SX_RES)), gr = lip ? 1 / 7.0f : 0.70f, rest = lip ? 0.25f : 1.0f; float w2 = w * w;
             for (int i = 0; i < N; i++) {
                 blow += (want - blow) * (want > blow ? at : re); const float rg = rough.lp(rndS(rs)), g = pr * blow * (1 + 0.10f * rg), a = g - S, b = G * z * y; float r = 0.5f * (-b + sqrtf(b * b + 4 * fabsf(a))); const float x = a < 0 ? -r * r : r * r, noise = rndS(rs), u = z * y * (a < 0 ? -r : r) * (1 + br * 2 * noise);
                 yv += TS * (w2 * ((lip ? rest + x : rest - x) - y) - gr * w * yv); y += TS * yv; if (y < 0) { y = 0; if (yv < 0) yv *= -0.1f; } if (y > 2.5f) { y = 2.5f; yv = 0; }
                 float p = S + G * u; stepBank(bore, u, S, X); in[i] = p; ns[i] = noise * fabsf(u) * br;
             }
         } else {
-            // the jet crosses the mouth hole in about a quarter of a period, bent by the air rushing in and out of the tube, and blows alternately inside and outside the edge
-            const float tau = clampf(SR / (4 * f0 * (1 + ear.corr)) * P(SX_RES), 2.0f, 2000.0f), J = pr, A = 0.10f, w0 = SR / (TAU * f0);
-            for (int i = 0; i < N; i++) { blow += (want - blow) * (want > blow ? at : re); float d = tau / (0.55f + 0.45f * tmax(0.05f, blow)); d = tmin(d, 2000.0f); int k = (int)d; float fr = d - k, v = lerpf(dl[(dp - k) & 2047], dl[(dp - k - 1) & 2047], fr); const float noise = airh.hp(air.lp(rndS(rs))), q = tanhf(J * blow * v * 4 + z * (1 + 0.1f * rough.lp(rndS(rs))) + br * 6 * noise) * blow; float dr = (q - q0) * w0 * A; q0 = q; stepBank(bore, dr, S, X); float loss = S * fabsf(S) * 0.02f; dl[++dp & 2047] = S - loss; in[i] = S; ns[i] = noise * blow * br; }
+            // the jet takes about half a period to cross the mouth hole, pushed sideways by the air rushing in and out of the tube, and blows
+            // alternately inside and outside the edge. It spreads on the way, so quick wobbles arrive washed out.
+            const float T = SR / (f0 * (1 + ear.corr)), tau = clampf(T * (0.5f * P(SX_RES) - 0.0606f), 1.0f, 2000.0f), J = pr, A = 0.10f, aj = 1 - expf(-TAU * 2.5f * f0 * TS);
+            for (int i = 0; i < N; i++) { blow += (want - blow) * (want > blow ? at : re); float d = tmin(tau / (0.7f + 0.3f * tmax(0.05f, blow)), 2000.0f); int k = (int)d; float fr = d - k, v = lerpf(dl[(dp - k) & 2047], dl[(dp - k - 1) & 2047], fr); q0 += aj * (v - q0); const float noise = airh.hp(air.lp(rndS(rs))), q = tanhf(-J * blow * q0 + z * (1 + 0.1f * rough.lp(rndS(rs))) + br * 3 * noise) * blow; stepBank(bore, q * A, S, X); dl[++dp & 2047] = S - S * fabsf(S) * 0.02f; in[i] = S; ns[i] = noise * blow * br; }
         }
         ear.listen(in, N, f0, 0.075f); const float K = P(SX_STEEP);
         for (int i = 0; i < N; i++) {   // loud waves steepen on their way down the tube: crests outrun troughs, and that is what makes brass sound like brass
-            st[++sp & 127] = in[i]; float d = clampf(50 - K * in[i], 2, 120); int k = (int)d; float fr = d - k, p = lerpf(st[(sp - k) & 127], st[(sp - k - 1) & 127], fr); float x = top.run(mark.run(rad.run(p))) + ns[i] * 0.5f; x *= gain; out[0][i] = x; pk = tmax(pk, fabsf(x)); }
+            st[++sp & 127] = in[i]; float d = clampf(50 - K * in[i], 2, 120); int k = (int)d; float fr = d - k, p = lerpf(st[(sp - k) & 127], st[(sp - k - 1) & 127], fr); float x = top.run(mark.run(rad.run(p)) + ns[i] * 0.5f); x *= gain; out[0][i] = x; pk = tmax(pk, fabsf(x)); }
         if (on || blow > 1e-3f || pk > 1e-6f) idle = 0; else idle++; return true;
     }
 };

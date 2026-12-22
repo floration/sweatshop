@@ -32,8 +32,12 @@ WHAT IS IN IT
 -------------
 Rooms         Anechoic chamber, tracking studio, dead booth, bedroom, living room, garage, tiled bathroom, jazz club,
               concert hall, stone church. Every size can be changed, and each of the six surfaces can be any of 16 materials.
-Instruments   Drum kit, acoustic guitar, electric guitar and amp, bass and amp, grand piano, tine (electric) piano, and a
-              singer who plays back a sound file of yours from the mouth.
+Instruments   Drum kit, hand percussion (congas, bongos, cowbell, tambourine, shaker), acoustic, nylon and electric guitar,
+              banjo, bass guitar, upright bass, grand piano, tine (electric) piano, drawbar organ with a spinning speaker,
+              vibraphone, marimba, violin, cello, flute, alto sax, trumpet, and a singer who plays back a sound file of
+              yours from the mouth.
+Stages        Eleven ready-made setups with ten songs: full band, solo piano, singer and guitar, drums, jazz quintet, violin
+              with cello and guitar, percussion and flute, banjo and fiddle, organ group, or an empty room.
 Microphones   Measurement omni, small and large condenser, dynamic, kick dynamic, ribbon, short shotgun. Position, height,
               direction and pickup pattern are free. The panel shows the pattern and the frequency response, including the
               bass lift of being close.
@@ -46,6 +50,11 @@ HOW IT WORKS
 Nothing but the voice is a sample. Everything else is computed while you listen.
 Strings       Stiff strings with losses, plucked or struck at a real position, coupled to a wooden body, a soundboard, or a
               pickup and tube-style amp.
+Bowed         The bow hair sticks to the string and slips, thousands of times a second; that friction makes the tone.
+Blown         A reed (sax), lips (trumpet) or an air jet (flute) drives the resonances of the tube. The player listens and
+              corrects the pitch, as a real one does.
+Bars          Tuned bars with real mallet contact over resonator tubes; the vibraphone's motor opens and shuts them.
+Organ         Tone wheels, drawbars, key click, valve amp, and a horn and drum that turn.
 Drums         Membrane modes of both heads coupled by the air between them; snare wires that bounce on the lower head.
 Cymbals       Thin bronze plates with up to 1680 modes each and stretching forces that turn a hard hit into a wash. The hi-hat
               is two plates that really touch.
@@ -57,20 +66,28 @@ Room          Early echoes are mirror images of the source, each with wall losse
 
 HOW CLOSE IS IT
 ---------------
-The material values were searched for by comparing with 33 recordings from sample libraries on drive I:. The score is the
-average difference in level over 28 pitch regions and 6 stretches of time. The simulation is 7.9 dB away on average; for the
-14 sounds with a second real recording, two real instruments are 8.2 dB away from each other. A single number does not
-mean it is indistinguishable. By instrument, in dB (lower is closer):
+The material values were searched for by comparing with 82 recordings from sample libraries on drive I:. The score is the
+average difference in level over 28 pitch regions and 6 stretches of time. The simulation is 6.6 dB away on average; for the
+21 sounds with a second real recording, two real instruments are 8.7 dB away from each other. The values were chosen on
+these same recordings, and a single number does not mean it is indistinguishable. By instrument, in dB (lower is closer):
 
-    Grand piano      4.8 to 9.1       Kick and toms     6.8 to 9.4
-    Acoustic guitar  5.1 to 9.7       Hi-hat            6.9 and 10.0
-    Electric guitar  6.0 to 8.3       Crash, ride       6.4, 9.2
-    Bass guitar      5.5 to 10.3      Snare             8.6 and 13.1
-    Tine piano       7.7 to 13.0
+    Drawbar organ    3.3 to 4.2       Kick and toms     6.3 to 8.6
+    Tambourine       4.4              Hi-hat            5.0 and 7.5
+    Violin           4.2 to 5.2       Crash, ride       4.2, 6.0
+    Cowbell          5.1              Snare             8.3 and 12.0
+    Alto sax         2.8 to 6.7       Electric guitar   5.0 to 6.9
+    Flute            3.7 to 7.6       Bass guitar       5.2 to 9.3
+    Cello            2.3 to 8.3       Acoustic guitar   5.1 to 9.9
+    Grand piano      4.4 to 8.3       Nylon guitar      4.8 to 11.9
+    Tine piano       3.7 to 9.6       Banjo             5.8 to 9.7
+    Vibraphone       4.7 to 8.7       Upright bass      6.6 to 9.8
+    Marimba          4.7 to 11.6      Trumpet           6.3 to 11.2
+    Congas, bongos   6.2 to 9.0
 
-Known weak spots: the snare is too dark and too short, the lowest bass notes lack upper harmonics, crash and ride are short of
-air at the very top, some tine piano notes have the wrong overtone balance. The stone church rings longer than the
-textbook formula says (9.7 s measured against 6.1 s).
+Known weak spots: the snare is too dark and too short; the trumpet is too mellow in the middle of its range; high notes on the
+acoustic and nylon guitar are too bright and thin; the upright bass has too much deep rumble and too little finger
+noise; the banjo's lowest string rings too long; the lowest bass guitar notes lack upper harmonics. The shaker has no
+recording to compare with. The stone church rings longer than the textbook formula says (9.7 s measured against 6.1 s).
 The recordings are not included. Without them the Compare panel says so; your own files still work.
 
 
@@ -84,14 +101,18 @@ Extra jobs run when a file of this name exists in the folder, and the file is re
     shots.req     works the whole interface with made-up input, checks the results, draws pictures into shots\
     compare.req   writes the comparison with the recordings to obj\compare.txt
     mixes.req     renders the demo songs to obj\mix_*.wav (they run side by side, so trust shots.req for speed)
+    study.req     lists what each held bowed or blown note does over time
     fit.req       searches for better material values, e.g. "gijk 60": groups by letter (a acoustic, b electric, c bass,
-                  d piano, e tine, f kick, g snare, h toms, i hi-hat, j crash, k ride) and seconds. Updates src\fitted.h;
-                  build once more to use it.
+                  d piano, e tine, f kick, g snare, h toms, i hi-hat, j crash, k ride, l nylon, m upright bass, n banjo,
+                  o violin, p cello, q sax, r trumpet, s flute, t organ, u vibraphone, v marimba, w congas and bongos,
+                  x cowbell, y tambourine) and seconds for all of them together. Updates src\fitted.h; build once more
+                  to use it.
 
 
 FILES
 -----
 src\strings.h, drums.h      the instruments             src\room.h            rooms, materials, microphones
+src\winds.h, mallets.h      bowed, blown, organ, bars, small percussion
 src\materials.h, fitted.h   ranges and found values     src\engine.h          mixing the sound in real time
 src\song.h                  stages, songs, MIDI files   src\analyze.h         comparison, search, checks
 src\app.h, ui.h             the interface               src\render.h, mesh.h  Vulkan and the 3D models
