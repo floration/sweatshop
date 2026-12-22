@@ -298,7 +298,7 @@ static FontOut makeFont(const FontSpec& f, const string& family, bool wantSheet)
         C3 c = line2 ? f.co : mix3(f.c1, f.c2, v); if (!line2 && (f.fx == "gloss" || con == DC || con == PS1)) { if (v > .42f && v < .5f) c = mix3(c, { 1,1,1 }, .35f); else if (v >= .5f && v < .6f) c = c * .85f; }
         if (con == NES) return 0xFF000000 | NESPAL[nesNearest(line2 ? f.co : v < .5f ? f.c1 : f.c2)];
         if (con == A26) return 0xFF000000 | (luma(c) < .06f ? 0 : tiaSnap(c));
-        float q = con == ARCADE ? 15.f : con == SMS ? 3.f : con == GEN ? 7.f : con == PS3 || con == WII || con == PS2 || con == DC || con == GCN || con == XBX ? 255.f : 31.f; float d = clut16(con) || con == N64 ? bayer(x, y) / 31 : 0; auto r = [&](float s) { return floorf(sat(s + d) * q + .5f) / q; }; return pack({ r(c.r), r(c.g), r(c.b) }); };
+        float q = con == ARCADE ? 15.f : con == SMS ? 3.f : con == GEN ? 7.f : con == PS3 || con == WII || con == PS2 || con == DC || con == GCN || con == XBX || modern(con) ? 255.f : 31.f; float d = clut16(con) || con == N64 ? bayer(x, y) / 31 : 0; auto r = [&](float s) { return floorf(sat(s + d) * q + .5f) / q; }; return pack({ r(c.r), r(c.g), r(c.b) }); };
     if (f.pixel) {
         int U = 100, px = (int)(f.h + f.d + 1); int cw = 0, chh = (int)(f.h + f.d) + PAD * 2; vector<Bits> gs; for (int c = 32; c < 127; c++) { gs.push_back(pixelGlyph(f, (char)c)); cw = std::max(cw, gs.back().w); } cw = (cw + 3) & ~3; chh = (chh + 1) & ~1;
         { Loop a = { {0,0},{0,(int)f.h * U},{(int)f.w * U,(int)f.h * U},{(int)f.w * U,0} }, b = { {U,U},{(int)f.w * U - U,U},{(int)f.w * U - U,(int)f.h * U - U},{U,(int)f.h * U - U} }; gl.push_back({ a,b }); adv.push_back(((int)f.w + 1) * U); }

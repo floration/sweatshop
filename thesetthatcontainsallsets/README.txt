@@ -1,8 +1,8 @@
 THE SET THAT CONTAINS ALL SETS
 
-16 tilesets, 16 fonts, 16 color palettes, 16 sound effects and 16 instruments for each of 20 console styles:
+16 tilesets, 16 fonts, 16 color palettes, 16 sound effects and 16 instruments for each of 26 console styles:
 arcade, nes, snes, n64, wii, ps1, ps2, ps3, psx, gameboy, ds, dreamcast, atari2600, mastersystem, genesis, gba,
-virtualboy, saturn, gamecube, xbox. 1600 pieces in all.
+virtualboy, saturn, gamecube, xbox, ps4, xboxone, switch, ps5, xboxseries, switch2. 2080 pieces in all.
 
 Run thesetthatcontainsallsets_prebuilt.exe to view and edit everything (Windows, nothing to install).
 Or open index.html in a browser to look at everything, try the fonts, click the sounds and play the instruments.
@@ -22,8 +22,8 @@ An orange dot marks anything you have changed. Every change is redrawn or played
   Tilesets, Room      3D consoles: drag to look, W A S D or the arrows to walk.
   Tilesets, Paint     draw on the sheet itself. Wheel zooms, middle-drag or Space-drag moves, right-click picks a color.
                       B pencil, F fill, I pick, E erase, R restore the original pixels. Drop a PNG on the window to
-                      import a sheet you edited somewhere else. PS3 and Xbox normal and gloss maps can be viewed, not
-                      painted.
+                      import a sheet you edited somewhere else. The normal, gloss and ORM maps of the consoles that
+                      have them can be viewed, not painted.
   Fonts, Text         type anything to see it. The sliders on the right reshape the whole alphabet.
   Fonts, Letters      redraw one letter: click pixels in pixel fonts, drag points in the others.
   Palettes, Edit      click a color to change it, drag it to move it. The picture shows a tileset in only those colors.
@@ -78,7 +78,8 @@ Atari 2600 pixels are twice as wide, and each line of a tile has one of its 128 
 view keeps you to the right colors there, but does not enforce the wide pixels or the one color a line.
 
 
-3D TILESETS (n64, wii, ps1, ps2, ps3, psx, dreamcast, saturn, gamecube, xbox)
+3D TILESETS (n64, wii, ps1, ps2, ps3, psx, dreamcast, saturn, gamecube, xbox, ps4, xboxone, switch, ps5, xboxseries,
+switch2)
 
 One sheet is 8 x 4 textures: floors, walls, ceiling, trims, door, crate, barrel, ground, liquid, fence, foliage and so
 on. The order is in tile_layout.json. The fence, foliage and decal have transparency.
@@ -88,6 +89,12 @@ on. The order is in tile_layout.json. The fence, foliage and decal have transpar
                       128 px
   xbox                128 px, plus _normal.png and _gloss.png sheets
   ps3                 256 px, plus _normal.png and _gloss.png sheets
+  switch              128 px, hand painted, shown with cel shading and ink outlines
+  ps4, xboxone, ps5, xboxseries, switch2
+                      256 px, plus _normal.png and _orm.png sheets
+_orm.png is the usual physically based layout: red is occlusion, green is roughness, blue is metal.
+Real games on the modern consoles use much larger textures. These stay at 256 px to keep the pack downloadable.
+The example rooms of ps5, xboxseries and switch2 are ray traced: soft shadows and real reflections.
 
 
 FONTS
@@ -107,7 +114,7 @@ Every color is one that console can really show. The .gpl files open in Aseprite
   arcade, snes, n64, ps1, psx, ds,
   mastersystem, genesis, gba, saturn   16 colors: one dark, then 5 ramps of shadow, color, highlight
   wii, ps2, ps3, dreamcast,
-  gamecube, xbox                       32 colors: dark, light, then 6 ramps of 5 shades
+  gamecube, xbox and all newer ones    32 colors: dark, light, then 6 ramps of 5 shades
 previews/<console>_palettes.png shows each one on a scene.
 
 
@@ -126,12 +133,12 @@ BUILDING
 Run build.bat on Windows. It needs Visual Studio Build Tools or MinGW g++, nothing else.
 It compiles two C++17 programs from src/: the generator, which draws and synthesizes everything from scratch and checks
 the result, and the editor (Win32 and GDI, no libraries), which it tests off screen. Then it prints BUILD OK.
-It DELETES and rewrites the 20 console folders. Changes saved in the editor survive that, because they are in
+It DELETES and rewrites the 26 console folders. Changes saved in the editor survive that, because they are in
 edits.txt. Files you put in those folders yourself do not.
 
-  src/themes.h      the 320tileset recipes
-  src/fonts_data.h  the 320font recipes
-  src/palettes.h    the 320palettes, and the code that shades, recolors and saves them
+  src/themes.h      the 416 tileset recipes
+  src/fonts_data.h  the 416 font recipes
+  src/palettes.h    the 416 palettes, and the code that shades, recolors and saves them
   src/audio_data.h  the sound, instrument and song recipes
   src/tiles.h, font.h, audio.h, main.cpp   the code that uses them
   src/edits.h       reads, checks and writes edits.txt

@@ -5,8 +5,8 @@
 typedef vector<float> Snd;
 static const float TAU = 6.2831853f;
 
-static int conRate(int c) { static const int r[NCON] = { 32000, 44100, 32000, 22050, 48000, 22050, 48000, 48000, 11025, 44100, 32000, 44100, 44100, 44100, 44100, 22050, 44100, 44100, 32000, 48000 }; return r[c]; }
-static bool conStereo(int c) { return c == WII || c == PS2 || c == PS3 || c == DC || c == GCN || c == XBX; }
+static int conRate(int c) { static const int r[NCON] = { 32000, 44100, 32000, 22050, 48000, 22050, 48000, 48000, 11025, 44100, 32000, 44100, 44100, 44100, 44100, 22050, 44100, 44100, 32000, 48000, 48000, 48000, 48000, 48000, 48000, 48000 }; return r[c]; }
+static bool conStereo(int c) { return c == WII || c == PS2 || c == PS3 || c == DC || c == GCN || c == XBX || modern(c); }
 static bool conChip(int c) { return c == NES || c == GB || c == A26 || c == SMS || c == VB; }
 // The Atari can only divide its clock by whole numbers, so most notes come out a little sharp or flat. That is the charm of it.
 static float tiaPitch(float f) { float best = 0, bd = 99; for (float base : { 15720.f, 5240.f, 1014.2f }) for (int d = 1; d <= 32; d++) { float q = fabsf(log2f(base / d / std::max(1.f, f))); if (q < bd) { bd = q; best = base / d; } } return best; }
@@ -84,7 +84,7 @@ static void codec(Snd& x, int con) {
 }
 struct Verb { vector<float> d[8]; size_t p[8] = {}; float lp[8] = {}; float fb, damp; Verb(float sr, float size, float f, float dm) : fb(f), damp(dm) { static const int L[8] = { 1116,1277,1422,1617,1188,1356,1491,1557 }; for (int i = 0; i < 8; i++) d[i].assign((size_t)(L[i] * size * sr / 44100) + 8, 0.f); }
     void run(float x, float& l, float& r) { l = r = 0; for (int i = 0; i < 8; i++) { float y = d[i][p[i]]; lp[i] += (y - lp[i]) * damp; d[i][p[i]] = x + lp[i] * fb; if (++p[i] >= d[i].size()) p[i] = 0; (i & 1 ? r : l) += (i & 2 ? -y : y); } l *= .25f; r *= .25f; } };
-static Verb conVerb(int con, float sr) { switch (con) { case SNES: return Verb(sr, 1.6f, .55f, .5f); case PS1: return Verb(sr, 1.5f, .84f, .45f); case PSX: return Verb(sr, 2.2f, .88f, .3f); case N64: return Verb(sr, 1.0f, .7f, .45f); case SAT: return Verb(sr, 1.3f, .78f, .5f); case PS2: case PS3: case XBX: return Verb(sr, 1.7f, .86f, .5f); default: return Verb(sr, 1.f, .74f, .6f); } }
+static Verb conVerb(int con, float sr) { switch (con) { case SNES: return Verb(sr, 1.6f, .55f, .5f); case PS1: return Verb(sr, 1.5f, .84f, .45f); case PSX: return Verb(sr, 2.2f, .88f, .3f); case N64: return Verb(sr, 1.0f, .7f, .45f); case SAT: return Verb(sr, 1.3f, .78f, .5f); case PS4: case PS5: return Verb(sr, 2.1f, .88f, .45f); case NSW: case SW2: return Verb(sr, 1.3f, .78f, .4f); case PS2: case PS3: case XBX: case XB1: case XSX: return Verb(sr, 1.7f, .86f, .5f); default: return Verb(sr, 1.f, .74f, .6f); } }
 
 static void put32(vector<u8>& b, u32 v) { for (int i = 0; i < 4; i++) b.push_back((u8)(v >> (i * 8))); }
 static void put16(vector<u8>& b, int v) { b.push_back((u8)v); b.push_back((u8)(v >> 8)); }

@@ -131,7 +131,7 @@ static Img halfImg(const Img& a) { Img b(a.w / 2, a.h / 2); for (int y = 0; y < 
 static Img emitTile(const string& root, int c, int i, const ItemState& st, const string& level) {      // returns the example scene
     Theme th = parseTheme(st.rec, c, i); string d = root + CON_DIR[c] + "/tilesets/", b = itemFile(st, i); Img sc;
     if (is2D(c)) { Img s = tileset2D(th); applyPaint(s, st.paint); savePNG(d + b + ".png", s); sc = scene2D(th, s, level); }
-    else { TexSet s = tileset3D(th); applyPaint(s.albedo, st.paint); savePNG(d + b + ".png", s.albedo); if (hasMaps(c)) { savePNG(d + b + "_normal.png", s.normal); savePNG(d + b + "_gloss.png", s.gloss); } sc = scene3D(th, s); if (sc.w > 400) sc = halfImg(sc); }
+    else { TexSet s = tileset3D(th); applyPaint(s.albedo, st.paint); savePNG(d + b + ".png", s.albedo); if (hasMaps(c)) { savePNG(d + b + "_normal.png", s.normal); savePNG(d + b + map2(c) + ".png", s.gloss); } sc = scene3D(th, s); if (sc.w > 400) sc = halfImg(sc); }
     savePNG(d + "scenes/" + b + ".png", sc); return sc;
 }
 static void emitFont(const string& root, int c, int i, const ItemState& st) { FontSpec f = parseFont(st.rec, c, i); f.gl = st.gl; writeFont(f, root + CON_DIR[c] + "/fonts/" + itemFile(st, i)); }
@@ -145,7 +145,7 @@ static void emitInstruments(const string& root, int c, const ItemState* st, cons
 static string jsS(const string& s) { string r = "\""; for (char c : s) { if (c == '"' || c == '\\') r += '\\'; r += c; } return r + "\""; }
 static string manifestText(const Store& s) {
     string m = "const SETS=[\n"; for (int c = 0; c < NCON; c++) {
-        m += string("{dir:") + jsS(CON_DIR[c]) + ",name:" + jsS(CON_NAME[c]) + ",flat:" + (is2D(c) ? "1" : "0") + ",maps:" + (hasMaps(c) ? "1" : "0") + ",tile:" + std::to_string(is2D(c) ? 16 : texStyle(c).size) + ",rate:" + std::to_string(conRate(c));
+        m += string("{dir:") + jsS(CON_DIR[c]) + ",name:" + jsS(CON_NAME[c]) + ",flat:" + (is2D(c) ? "1" : "0") + ",maps:" + (hasMaps(c) ? jsS(map2(c)) : string("0")) + ",tile:" + std::to_string(is2D(c) ? 16 : texStyle(c).size) + ",rate:" + std::to_string(conRate(c));
         m += ",\n colors:["; for (int i = 0; i < 16; i++) { const string& r = s[K_PAL][c][i].rec; m += jsS(r.substr(r.find('|') + 1)) + ","; } m += "]"; static const char* nm[5] = { "tiles","fonts","pals","sfx","inst" }; for (int k = 0; k < K_SONG; k++) { m += string(",\n ") + nm[k] + ":["; for (int i = 0; i < 16; i++) m += "[" + jsS(itemName(s[k][c][i])) + "," + jsS(itemFile(s[k][c][i], i)) + "],"; m += "]"; }
         m += ",\n px:["; for (int i = 0; i < 16; i++) m += std::to_string(fontPx(parseFont(s[K_FONT][c][i].rec, c, i))) + ","; m += "]},\n"; }
     m += "];\nconst TEX=["; for (auto t : TEX_NAMES) m += jsS(t) + ","; return m + "];\n";

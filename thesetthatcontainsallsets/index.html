@@ -45,7 +45,7 @@ function font(s,i){const n='f_'+s.dir+i;if(!loaded.has(n)){loaded.add(n);const s
 let vol=.7;function play(src,rate=1){const a=new Audio(src);a.volume=vol;a.preservesPitch=false;a.playbackRate=rate;a.play().catch(()=>{});return a}
 let demo;
 function zoom(s,t){D.replaceChildren();const k=s.flat?4:s.tile<64?3:s.tile<128?2:1;D.append($('b','',t[0]));const c=$('button','','Close');c.style.float='right';c.onclick=()=>D.close();D.append(c);
- for(const x of s.maps?['','_normal','_gloss']:['']){const i=new Image;i.src=`${s.dir}/tilesets/${t[1]}${x}.png`;if(s.tile<=64)i.style.imageRendering='pixelated';i.onload=()=>i.style.width=Math.min(i.naturalWidth*k,1400)+'px';D.append(i)}D.showModal()}
+ for(const x of s.maps?['','_normal',s.maps]:['']){const i=new Image;i.src=`${s.dir}/tilesets/${t[1]}${x}.png`;if(s.tile<=64)i.style.imageRendering='pixelated';i.onload=()=>i.style.width=Math.min(i.naturalWidth*k,1400)+'px';D.append(i)}D.showModal()}
 D.onclick=e=>{if(e.target==D)D.close()};
 function show(s){S=s;inst=0;if(demo)demo.pause();location.hash=s.dir;[...nav.children].forEach((b,i)=>b.classList.toggle('on',SETS[i]==s));M.replaceChildren();scrollTo(0,0);
  const h=$('h2','',s.name);M.append(h);const db=$('button','','Play the demo song');db.onclick=()=>{if(demo&&!demo.paused){demo.pause();db.textContent='Play the demo song'}else{demo=play(s.dir+'/demo.wav');db.textContent='Stop';demo.onended=()=>db.textContent='Play the demo song'}};M.append(db);

@@ -1,4 +1,4 @@
-// Generates every set: 20 consoles x (16 tilesets + 16 fonts + 16 palettes + 16 sounds + 16 instruments), previews, a manifest for index.html,
+// Generates every set: 26 consoles x (16 tilesets + 16 fonts + 16 palettes + 16 sounds + 16 instruments), previews, a manifest for index.html,
 // and then checks its own output.
 #include "common.h"
 #include "tiles.h"
@@ -49,7 +49,7 @@ int main(int argc, char** argv) {
             if (!mono4(c)) for (u32 p : cols) if (palSnap(c, p & 0xffffff) != (p & 0xffffff)) { strict(ed, "a color the console does not have: " + b); break; }
             if (c == A26) { bool wide = true, line = true; for (int y = 0; y < 192; y++) for (int x = 0; x < 256; x += 16) { u32 one = 0; for (int k = 0; k < 16; k++) { u32 p = s.get(x + k, y); if (p != s.get(x + (k ^ 1), y)) wide = false; if (p >> 24 && p != 0xFF000000) { if (one && one != p) line = false; one = p; } } } if (!wide) strict(ed, "single-width pixels: " + b); if (!line) strict(ed, "two colors on one line of a tile: " + b); }
         } else {
-            TexSet s = tileset3D(th); applyPaint(s.albedo, IT[K_TILE][c][i].paint); savePNG(d + b + ".png", s.albedo); if (hasMaps(c)) { savePNG(d + b + "_normal.png", s.normal); savePNG(d + b + "_gloss.png", s.gloss); }
+            TexSet s = tileset3D(th); applyPaint(s.albedo, IT[K_TILE][c][i].paint); savePNG(d + b + ".png", s.albedo); if (hasMaps(c)) { savePNG(d + b + "_normal.png", s.normal); savePNG(d + b + map2(c) + ".png", s.gloss); }
             Img sc = scene3D(th, s); if (sc.w > 400) sc = half(sc); scenes[c][i] = sc; savePNG(d + "scenes/" + b + ".png", sc);
             if (clut16(c)) for (int t = 0; t < 32; t++) { std::set<u32> tc; for (int y = 0; y < s.size; y++) for (int x = 0; x < s.size; x++) { u32 p = s.albedo.get((t % 8) * s.size + x, (t / 8) * s.size + y); if (p >> 24) tc.insert(p); } if (tc.size() > 16) strict(isEdited(K_TILE, c, i), "more than 16 colours in a texture: " + b); }
         } });
@@ -69,7 +69,7 @@ int main(int argc, char** argv) {
     if (want("audio")) {
         pfor(NCON, [&](int c) { saveSF2(string(CON_DIR[c]) + "/instruments/" + CON_DIR[c] + ".sf2", c, bank[c]); renderSong(c, string(CON_DIR[c]) + "/demo.wav", sg[c]); });
         Snd all; for (int c = 0; c < NCON; c++) {                    // a taste of every console in one file
-            auto w = readFile(string(CON_DIR[c]) + "/demo.wav"); if (w.size() < 100) { fail("no demo"); continue; } int chn = w[22], sr = conRate(c); const short* d = (const short*)&w[44]; size_t n = (w.size() - 44) / 2 / chn; float bpm = (float)atof(SONGS[c]); size_t start = (size_t)(4 * 4 * 60 / bpm * sr); float len = std::min(6.f, 4 * 4 * 60 / bpm);
+            auto w = readFile(string(CON_DIR[c]) + "/demo.wav"); if (w.size() < 100) { fail("no demo"); continue; } int chn = w[22], sr = conRate(c); const short* d = (const short*)&w[44]; size_t n = (w.size() - 44) / 2 / chn; float bpm = (float)atof(SONGS[c]); size_t start = (size_t)(4 * 4 * 60 / bpm * sr); float len = std::min(4.6f, 4 * 4 * 60 / bpm);
             size_t N = (size_t)(len * 32000); for (size_t i = 0; i < N; i++) { float p = start + (float)i * sr / 32000; size_t k = (size_t)p; if (k + 1 >= n) break; auto g = [&](size_t q) { float v = 0; for (int h = 0; h < chn; h++) v += d[q * chn + h]; return v / chn / 32768; }; float v = mixf(g(k), g(k + 1), p - k), f = std::min(1.f, std::min(i / 500.f, (N - i) / 6000.f)); all.push_back(v * f); } }
         mkdirs("previews"); saveWav("previews/all_consoles_32k.wav", all, 0, 32000);
     }
@@ -84,8 +84,8 @@ int main(int argc, char** argv) {
             int sh2 = 32, ch2 = sh * z + sh2 + 42; Canvas q(cw * 4 + 12, ch2 * 4 + 12, 0xFF14161c); for (int i = 0; i < 16; i++) { int x = 12 + (i % 4) * cw, y = 12 + (i / 4) * ch2, w = sw * z; auto p = palColors(IT[K_PAL][c][i].rec); int n = (int)p.size(); q.put(recolor(scenes[c][i], p, c), x, y, z); for (int j = 0; j < n; j++) q.rect(x + w * j / n, y + sh * z + 4, x + w * (j + 1) / n, y + sh * z + 4 + sh2, 0xFF000000 | p[j]); q.text(LBL, 18, x, y + sh * z + sh2 + 7, itemName(IT[K_PAL][c][i]), 0xe8ecf0, true); } q.save(string("previews/") + CON_DIR[c] + "_palettes.png"); }   // each palette on one of that console's own scenes
     }
     if (only.empty()) {                                                      // one picture for the whole thing
-        Canvas k(5 * 400 + 20, (NCON + 4) / 5 * 372 + 20, 0xFF101218); static const int pick[NCON] = { 0,0,2,3,9,1,0,12,0,0,0,0,0,0,0,0,0,0,0,0 };
-        for (int c = 0; c < NCON; c++) { int x = 20 + (c % 5) * 400, y = 20 + (c / 5) * 372; const Img& s = scenes[c][pick[c]]; float z = std::max(380.f / s.w, 300.f / s.h); Img t(380, 300); for (int b = 0; b < 300; b++) for (int a = 0; a < 380; a++) t.at(a, b) = s.get(std::min(s.w - 1, (int)((a + (s.w * z - 380) / 2) / z)), std::min(s.h - 1, (int)((b + (s.h * z - 300)) / z))); k.put(t, x, y, 1); FontSpec f = getFont(c, 0); int sz = f.pixel ? fpx[c][0] * 3 : 34; k.text(f.name, sz, x, y + 306, CON_NAME[c], mono4(c) ? shades(c)[3] : pack(luma(f.c1) < .35f ? f.co : f.c1), !f.pixel); }
+        const int across = 7; Canvas k(across * 400 + 20, (NCON + across - 1) / across * 372 + 20, 0xFF101218); static const int pick[NCON] = { 0,0,2,3,9,1,0,12,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0 };
+        for (int c = 0; c < NCON; c++) { int x = 20 + (c % across) * 400, y = 20 + (c / across) * 372; const Img& s = scenes[c][pick[c]]; float z = std::max(380.f / s.w, 300.f / s.h); Img t(380, 300); for (int b = 0; b < 300; b++) for (int a = 0; a < 380; a++) t.at(a, b) = s.get(std::min(s.w - 1, (int)((a + (s.w * z - 380) / 2) / z)), std::min(s.h - 1, (int)((b + (s.h * z - 300)) / z))); k.put(t, x, y, 1); FontSpec f = getFont(c, 0); int sz = f.pixel ? fpx[c][0] * 3 : 34; k.text(f.name, sz, x, y + 306, CON_NAME[c], mono4(c) ? shades(c)[3] : pack(luma(f.c1) < .35f ? f.co : f.c1), !f.pixel); }
         k.save("previews/overview.png");
         string m = manifestText(IT); writeFile("manifest.js", m.data(), m.size());
         // the tile order, for engines: which neighbours each terrain tile expects

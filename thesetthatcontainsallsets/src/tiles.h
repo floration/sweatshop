@@ -599,6 +599,12 @@ static TexStyle texStyle(int c) {
     case SAT: return { 64, 16, .25f, .12f, 1.1f, .14f, 0, true };
     case GCN: return { 128, 0, .14f, .04f, .95f, .22f, 0, true };
     case XBX: return { 128, 0, .45f, .30f, 1.1f, .26f, 0, false };
+    case PS4: return { 256, 0, .45f, .35f, .95f, .14f, 0, false };
+    case XB1: return { 256, 0, .38f, .24f, 1.05f, .16f, 0, false };
+    case NSW: return { 128, 0, .03f, .0f, .9f, .10f, 0, true };
+    case PS5: return { 256, 0, .50f, .20f, .9f, .08f, 0, false };
+    case XSX: return { 256, 0, .50f, .34f, 1.1f, .10f, 0, false };
+    case SW2: return { 256, 0, .10f, .03f, .95f, .08f, 0, true };
     case WII: return { 128, 0, .05f, .0f, .62f, .16f, 0, false };
     default: return { 256, 0, .50f, .50f, .9f, .22f, 0, false };
     }
@@ -643,7 +649,7 @@ static void tex3D(Tile& T, const Theme& th, int id, const TexStyle& st) {
         case 27: case 28: { float a = id == 28 ? .5f : 0; float w = sinf((v + a) * 6.2832f) * .05f, z = cosf((u + a) * 6.2832f) * .05f; Vor p = pvor(u + w, v + z, 3, s0, .8f); float e = p.d2 - p.d1; r = R_LIQUID; t = .34f + .16f * pfbm(u + w, v, 3, 2, s0) + .55f * powf(sat(1 - e * 2.6f), 3); h = .4f + .3f * e; em = luma(th.col[4]) > .3f && th.col[4].r > th.col[4].b * 1.8f ? .9f : 0.f; break; }
         case 29: { r = 0; h = 0; for (int i = 0; i < 22; i++) { float cx = rnd(i, 1, s0) * .7f + .15f, a = (rnd(i, 2, s0) - .5f) * 1.6f, L = .5f + .45f * rnd(i, 3, s0); float q = (1 - v) / L; if (q > 1) continue; float mx = cx + a * q * q * .32f, w = .055f * (1 - q) * (.4f + q * 2) + .006f; if (fabsf(u - mx) < w) { r = R_LEAF; t = .25f + .5f * q + (u < mx ? .15f : -.05f) - .1f * rnd(i, 4, s0); h = (float)i / 22; } } break; }
         case 30: { float a = std::max(fabsf(u - .5f), fabsf(v - .5f)); r = R_METAL; t = a > .47f ? .2f : .6f; h = 1; if (a < .4f) { r = R_ACCENT; h = .6f; em = 1; float g = fabsf(fract(v * 3) - .5f); t = .98f - g * .5f; if (g > .46f) t = .3f; } break; }
-        case 31: { r = 0; float dx = u - .5f, dy = v - .5f, q = sqrtf(dx * dx + dy * dy), an = atan2f(dy, dx); float rr = .22f + .2f * pfbm(fract(an / 6.2832f + .5f), .5f, 7, 3, s0); if (q < rr) { r = th.con == PSX || th.con == PS2 || th.con == PS3 ? R_LINE : R_ACCENT; if (th.con == PSX) r = R_LIQUID; t = .25f + .25f * (q / rr); } for (int i = 0; i < 14 && !r; i++) { float a = i * .449f + rnd(i, 1, s0), d = .34f + .13f * rnd(i, 2, s0), k = .012f + .02f * rnd(i, 3, s0); if (powf(dx - cosf(a) * d, 2) + powf(dy - sinf(a) * d, 2) < k * k) { r = R_LINE; if (th.con == PSX) r = R_LIQUID; else if (!is2D(th.con) && (th.con == N64 || th.con == DC || th.con == WII || th.con == PS1 || th.con == SAT || th.con == GCN)) r = R_ACCENT; t = .35f; } } break; }
+        case 31: { r = 0; float dx = u - .5f, dy = v - .5f, q = sqrtf(dx * dx + dy * dy), an = atan2f(dy, dx); float rr = .22f + .2f * pfbm(fract(an / 6.2832f + .5f), .5f, 7, 3, s0); if (q < rr) { r = th.con == PSX || th.con == PS2 || th.con == PS3 ? R_LINE : R_ACCENT; if (th.con == PSX) r = R_LIQUID; t = .25f + .25f * (q / rr); } for (int i = 0; i < 14 && !r; i++) { float a = i * .449f + rnd(i, 1, s0), d = .34f + .13f * rnd(i, 2, s0), k = .012f + .02f * rnd(i, 3, s0); if (powf(dx - cosf(a) * d, 2) + powf(dy - sinf(a) * d, 2) < k * k) { r = R_LINE; if (th.con == PSX) r = R_LIQUID; else if (!is2D(th.con) && (th.con == N64 || th.con == DC || th.con == WII || th.con == PS1 || th.con == SAT || th.con == GCN || modern(th.con))) r = R_ACCENT; t = .35f; } } break; }
         }
         int i = y * R + x; T.r[i] = (u8)r; T.t[i] = t; T.h[i] = h; T.em[i] = em;
     }
@@ -651,7 +657,7 @@ static void tex3D(Tile& T, const Theme& th, int id, const TexStyle& st) {
 
 static C3 material3Dcolor(const Theme& th, const TexStyle& st, int r, float t) {
     C3 b = r == 50 ? hexc(th.con == PSX ? 0xb0a888 : 0xe4e0d8) : r == R_LINE ? hexc(0x18161a) : rampBase(th, r);
-    if (r == R_GOLD && (th.con == XBX || th.con == PS2 || th.con == PS3 || th.con == PSX)) b = hexc(0xb08c30);
+    if (r == R_GOLD && (th.con == XBX || (pbr(th.con) && th.con != SW2) || th.con == PS2 || th.con == PS3 || th.con == PSX)) b = hexc(0xb08c30);
     if (r == R_WOOD && (th.con == PSX || th.con == PS3)) b = mix3(b, hexc(0x54402c), .55f);
     if (r == R_WOOD && th.con == WII) b = mix3(b, hexc(0xe8c08c), .6f);
     if (r == R_METAL && th.con == WII) b = mix3(b, hexc(0xf0f4f8), .6f);
@@ -694,7 +700,7 @@ static TexSet tileset3D(const Theme& th) {
             if (th.con == PSX && T.em[i] < .5f) { float g = pfbm(u, v, 3, 3, th.seed + 300 + id); c = mix3(c, C3{ .19f, .11f, .055f }, sat(g - .45f) * 1.3f); }
             if (th.con == PS2) c = mix3(c, c * C3{ 1.04f, 1.f, .9f }, .7f);
             if (th.con == PS3 && T.em[i] < .5f) c = satur(c, .92f);
-            if (th.con == DC || th.con == GCN) c = satur(c, 1.12f);
+            if (th.con == DC || th.con == GCN || th.con == NSW || th.con == SW2) c = satur(c, 1.12f);
             col[i] = c;
         }
         for (int y = 0; y < R; y++) for (int x = 0; x < R; x++) {
@@ -705,6 +711,13 @@ static TexSet tileset3D(const Theme& th) {
             if (ps3) {
                 int k = y * n + x; float fx = nx[k] * 1.1f, fy = ny[k] * 1.1f, l = 1 / sqrtf(fx * fx + fy * fy + 1); auto q = [](float v) { return floorf(v * 63 + .5f) / 63; };
                 s.normal.at(ox + x, oy + y) = pack({ q(fx * l * .5f + .5f), q(-fy * l * .5f + .5f), q(l * .5f + .5f) });
+                if (pbr(th.con)) {                               // red: how open to light, green: roughness, blue: metal or not
+                    auto in = [&](const string& m, std::initializer_list<const char*> l) { for (auto q : l) if (m == q) return true; return false; };
+                    int r = T.r[k], rad = std::max(1, n / 40); float avg = 0; for (int a = 0; a < 8; a++) { static const int dx[8] = { 1,1,0,-1,-1,-1,0,1 }, dy[8] = { 0,1,1,1,0,-1,-1,-1 }; avg += T.h[imod(y + dy[a] * rad, n) * n + imod(x + dx[a] * rad, n)] / 8; }
+                    const string& m = r == R_GROUND ? th.matA : th.matB; bool body = r == R_GROUND || r == R_WALL, metal = r == R_METAL || r == R_GOLD || (body && in(m, { "panel","girder","corrugated","pipe" })), slick = body && in(m, { "tile","ice","crystal","tech","hex","grid","candy" });
+                    float g = metal ? .66f : r == R_LIQUID ? 1.f : slick ? .62f : r == R_ACCENT ? .5f : r == R_WOOD ? .32f : r == R_CAP || r == R_LEAF ? .14f : .24f; g *= .7f + .5f * sat(T.t[k]); auto q31 = [](float v) { return floorf(sat(v) * 31 + .5f) / 31; };
+                    s.gloss.at(ox + x, oy + y) = pack({ q31(1 - .75f * sat((avg - T.h[k]) * 1.1f)), q31(1 - g), metal ? 1.f : 0.f }); continue;
+                }
                 int r = T.r[k]; float g = r == R_METAL || r == R_GOLD ? .62f : r == R_LIQUID ? .95f : r == R_WOOD ? .3f : r == R_CAP || r == R_LEAF ? .14f : .22f; g *= .6f + .7f * T.t[k]; g = floorf(sat(g) * 31 + .5f) / 31; s.gloss.at(ox + x, oy + y) = pack({ g,g,g });
             }
         }
@@ -715,9 +728,12 @@ static TexSet tileset3D(const Theme& th) {
 
 // ---------------------------------------------------------------- a room rendered with the set, the way the console would show it
 struct V3 { float x, y, z; };
+struct RayHit { float t, u, v; int id; V3 n, tu, tv; };
+struct Surf { C3 c, base; V3 p, n; float em, gl, metal; };
+static float dot3(V3 a, V3 b) { return a.x * b.x + a.y * b.y + a.z * b.z; }
 struct RoomCam { float x = .35f, y = 1.65f, z = .1f, yaw = -.05f, pitch = -.07f; };
 static Img scene3D(const Theme& th, const TexSet& s, const RoomCam& cam = RoomCam(), int div = 1) {
-    int W = 320, H = 240; if (th.con == PS2) { W = 512; H = 448; } if (th.con == DC || th.con == WII || th.con == GCN || th.con == XBX) { W = 640; H = 480; } if (th.con == PS3) { W = 1280; H = 720; } W /= div; H /= div;
+    int W = 320, H = 240; if (th.con == PS2) { W = 512; H = 448; } if (th.con == DC || th.con == WII || th.con == GCN || th.con == XBX) { W = 640; H = 480; } if (wide(th.con)) { W = 1280; H = 720; } W /= div; H /= div;
     Img im(W, H); vector<C3> hdr((size_t)W * H); int R = s.size, SW = R * 8; bool nearest = clut16(th.con), lofi = nearest || th.con == N64;
     struct Box { V3 a, b; int side, top; bool cut; };
     vector<Box> bx = {
@@ -736,12 +752,11 @@ static Img scene3D(const Theme& th, const TexSet& s, const RoomCam& cam = RoomCa
         if (th.con == N64) { if (fx + fy < 1) return a.first + (b.first + a.first * -1) * fx + (c.first + a.first * -1) * fy; return d.first + (c.first + d.first * -1) * (1 - fx) + (b.first + d.first * -1) * (1 - fy); }
         return mix3(mix3(a.first, b.first, fx), mix3(c.first, d.first, fx), fy);
     };
-    C3 acc = th.col[3], sky = th.col[5]; float dark = th.con == PSX ? .95f : th.con == PS3 ? .8f : th.con == XBX ? .7f : 1.f; C3 amb = mix3(C3{ .42f,.42f,.46f }, sky, .3f) * (th.con == WII ? 1.2f : th.con == N64 || th.con == DC || th.con == SAT || th.con == GCN ? 1.25f : dark);
+    C3 acc = th.col[3], sky = th.col[5]; float dark = th.con == PSX ? .95f : th.con == PS3 ? .8f : th.con == XBX ? .7f : th.con == PS4 ? .62f : th.con == XB1 ? .72f : th.con == PS5 ? .66f : th.con == XSX ? .42f : th.con == SW2 ? .95f : th.con == NSW ? 1.15f : 1.f; C3 amb = mix3(C3{ .42f,.42f,.46f }, sky, .3f) * (th.con == WII ? 1.2f : th.con == N64 || th.con == DC || th.con == SAT || th.con == GCN ? 1.25f : dark);
     vector<V3> lamps = { { .5f, 3.7f, 4.5f }, { .5f, 3.7f, 8.5f }, { .5f, 3.7f, 1.5f } }; C3 lc = mix3(C3{ 1,.95f,.85f }, acc, .28f) * (th.con == PSX ? 1.5f : th.con == WII ? .6f : 1.1f);
     float fogD = th.con == PSX ? .085f : th.con == N64 ? .045f : th.con == PS1 ? .05f : th.con == PS3 ? .045f : th.con == PS2 ? .04f : th.con == SAT ? .035f : th.con == XBX ? .03f : .015f; C3 fog = th.con == PSX ? mix3(sky, C3{ .1f,.1f,.09f }, .3f) : mix3(sky, amb, .3f) * .8f;
-    pfor(H, [&](int py) { for (int px = 0; px < W; px++) {
-        float sx = ((px + .5f) / W * 2 - 1) * fov * (th.con == PS3 ? 1.3333f : 1.f) * 1.0f, sy = (1 - (py + .5f) / H * 2) * fov * .75f;
-        V3 d{ sx, sy + pitch, 1 }; d = { d.x * cosf(yaw) + d.z * sinf(yaw), d.y, -d.x * sinf(yaw) + d.z * cosf(yaw) }; float dl = sqrtf(d.x * d.x + d.y * d.y + d.z * d.z); d = { d.x / dl, d.y / dl, d.z / dl };
+    bool mod = modern(th.con), pb = pbr(th.con), rt = raytraced(th.con);
+    auto trace = [&](V3 eye, V3 d) {
         float best = 1e9f, u = 0, v = 0; int id = 0; V3 n{ 0,1,0 }, tu{ 1,0,0 }, tv{ 0,0,1 };
         auto hit = [&](float t, int tex, float a, float b, V3 nn, V3 uu, V3 vv) { if (t > 0 && t < best) { best = t; id = tex; u = a; v = b; n = nn; tu = uu; tv = vv; } };
         { float t = -eye.y / d.y; if (t > 0) { float X = eye.x + d.x * t, Z = eye.z + d.z * t; int cx = (int)floorf(X), cz = (int)floorf(Z); int tex = cx == -3 ? 24 : cx == -2 ? 26 : cx == 0 ? 2 : cx == 2 && cz > 3 && cz < 7 ? 27 : rnd(cx, cz, 4) > .75f ? 1 : 0; if (cz == 6 && cx == 0) tex = 5; if (cz == 9) tex = 23; float a = X, b = -Z; if (tex == 26) { a = Z; b = fract(X); } hit(t, tex, a, b, { 0,1,0 }, { 1,0,0 }, { 0,0,-1 }); } }
@@ -758,22 +773,71 @@ static Img scene3D(const Theme& th, const TexSet& s, const RoomCam& cam = RoomCa
             if (b.cut) { float al; sample(s.albedo, b.side, a, clampf(c, .001f, .999f), al); if (al < .5f) continue; }
             hit(t0, ax == 1 ? b.top : b.side, a, b.cut ? clampf(c, .001f, .999f) : c, nn, uu, vv);
         }
+        return RayHit{ best, u, v, id, n, tu, tv };
+    };
+    // is there anything solid between two points? The room itself is convex, so only the boxes can be in the way
+    auto blocked = [&](V3 p, V3 q) {
+        float o[3] = { p.x,p.y,p.z }, e[3] = { q.x - p.x,q.y - p.y,q.z - p.z };
+        for (auto& b : bx) { if (b.cut) continue; float t0 = 0, t1 = 1, lo[3] = { b.a.x,b.a.y,b.a.z }, hi[3] = { b.b.x,b.b.y,b.b.z }; for (int k = 0; k < 3; k++) { float i = 1 / (fabsf(e[k]) < 1e-6f ? 1e-6f : e[k]), a = (lo[k] - o[k]) * i, c = (hi[k] - o[k]) * i; if (a > c) std::swap(a, c); t0 = std::max(t0, a); t1 = std::min(t1, c); } if (t0 < t1) return true; }
+        return false;
+    };
+    auto shade = [&](V3 eye, V3 d, const RayHit& rh, int sx, int sy) {
+        float best = rh.t, u = rh.u, v = rh.v; int id = rh.id; V3 n = rh.n, tu = rh.tu, tv = rh.tv;
         V3 p{ eye.x + d.x * best, eye.y + d.y * best, eye.z + d.z * best }; float al; C3 c = sample(s.albedo, id, u, v, al); float spec = 0;
         auto tp = texel(id, (int)(fract(u) * R), (int)(fract(v) * R)); float em = s.em[(size_t)tp.second * SW + tp.first];
         if (hasMaps(th.con)) { float q; C3 nm = sample(s.normal, id, u, v, q); float a = nm.r * 2 - 1, b = -(nm.g * 2 - 1); V3 m{ n.x + tu.x * a + tv.x * b, n.y + tu.y * a + tv.y * b, n.z + tu.z * a + tv.z * b }; float l = 1 / sqrtf(m.x * m.x + m.y * m.y + m.z * m.z); n = { m.x * l, m.y * l, m.z * l }; }
         V3 lp = p; if (lofi) { float g = .5f; lp = { roundf(p.x / g) * g * .5f + p.x * .5f, roundf(p.y / g) * g * .5f + p.y * .5f, p.z }; }
-        C3 L = amb * (.72f + .28f * n.y); for (auto& l : lamps) { V3 q{ l.x - lp.x, l.y - lp.y, l.z - lp.z }; float r2 = q.x * q.x + q.y * q.y + q.z * q.z, r = sqrtf(r2), k = std::max(0.f, (q.x * n.x + q.y * n.y + q.z * n.z) / r * .85f + .15f) * 2.6f / (1 + r2 * .55f); L = L + lc * k; if (hasMaps(th.con) || th.con == DC || th.con == WII || th.con == GCN) { V3 h{ q.x / r - d.x, q.y / r - d.y, q.z / r - d.z }; float hl = 1 / sqrtf(h.x * h.x + h.y * h.y + h.z * h.z), nh = std::max(0.f, (h.x * n.x + h.y * n.y + h.z * n.z) * hl); float gl = .15f, q2; if (hasMaps(th.con)) gl = sample(s.gloss, id, u, v, q2).r; spec += powf(nh, 8 + gl * 60) * gl * 3.2f / (1 + r2 * .3f); } }
+        float gl = .15f, metal = 0, open = 1; if (hasMaps(th.con)) { float q; C3 o = sample(s.gloss, id, u, v, q); gl = o.r; if (pb) { open = o.r; gl = 1 - o.g; metal = o.b; } }
+        if (rt && rh.n.y > .5f && p.y < .01f && id != 24 && id != 27) {      // puddles on two of them, a polished floor on the third
+            float w = th.con == SW2 ? .55f : sstep(th.con == XSX ? .44f : .52f, th.con == XSX ? .56f : .62f, pfbm(fract(p.x / 7), fract(p.z / 7), 4, 3, th.seed + 900)); gl = mixf(gl, .97f, w); if (th.con != SW2) c = c * (1 - .35f * w);
+            n = { n.x * (1 - w * .93f), mixf(n.y, 1, w), n.z * (1 - w * .93f) }; float l = 1 / sqrtf(dot3(n, n)); n = { n.x * l, n.y * l, n.z * l };
+        }
+        C3 base = c;
+        C3 L = amb * (.72f + .28f * n.y); int li = 0; for (auto& l : lamps) { V3 q{ l.x - lp.x, l.y - lp.y, l.z - lp.z }; li++;
+            if (mod) {
+                float r2 = dot3(q, q), r = sqrtf(r2), k = std::max(0.f, dot3(q, n) / r * .92f + .08f) * 3.f / (1 + r2 * .5f); if (k < .004f) continue; V3 from{ p.x + rh.n.x * .012f, p.y + rh.n.y * .012f, p.z + rh.n.z * .012f }; float vis = 0; int N = rt ? 3 : 1;
+                for (int i = 0; i < N; i++) { V3 to = l; to.y = 3.55f; if (rt) { float a = (i + rnd(sx, sy, li)) * 6.2832f / N, e = .32f * sqrtf(rnd(sx, sy, li * 5 + i)); to.x += cosf(a) * e; to.z += sinf(a) * e; } if (!blocked(from, to)) vis += 1.f / N; }
+                k *= vis; L = L + lc * k; if (pb) { V3 h{ q.x / r - d.x, q.y / r - d.y, q.z / r - d.z }; float nh = std::max(0.f, dot3(h, n) / sqrtf(dot3(h, h))); spec += vis * powf(nh, 6 + gl * gl * 220) * gl * (.8f + gl * 3) / (1 + r2 * .25f); } continue;
+            } float r2 = q.x * q.x + q.y * q.y + q.z * q.z, r = sqrtf(r2), k = std::max(0.f, (q.x * n.x + q.y * n.y + q.z * n.z) / r * .85f + .15f) * 2.6f / (1 + r2 * .55f); L = L + lc * k; if (hasMaps(th.con) || th.con == DC || th.con == WII || th.con == GCN) { V3 h{ q.x / r - d.x, q.y / r - d.y, q.z / r - d.z }; float hl = 1 / sqrtf(h.x * h.x + h.y * h.y + h.z * h.z), nh = std::max(0.f, (h.x * n.x + h.y * n.y + h.z * n.z) * hl); spec += powf(nh, 8 + gl * 60) * gl * 3.2f / (1 + r2 * .3f); } }
         float ao = 1; auto occ = [&](float dist) { ao *= .62f + .38f * sat(dist / .7f); }; if (fabsf(n.x) < .5f) occ(3 - fabsf(p.x)); if (fabsf(n.y) < .5f) { occ(p.y); occ(4 - p.y); } if (fabsf(n.z) < .5f) occ(12 - p.z);
         if (fabsf(n.y) > .5f && p.y < .1f) for (auto& b : bx) if (!b.cut && b.a.y < .1f) { float dx = std::max(0.f, std::max(b.a.x - p.x, p.x - b.b.x)), dz = std::max(0.f, std::max(b.a.z - p.z, p.z - b.b.z)); ao *= .5f + .5f * sat(sqrtf(dx * dx + dz * dz) / .35f); }
-        c = c * mix3(L * ao, C3{ 1.25f,1.25f,1.25f }, em) + lc * spec; float f = 1 - expf(-best * fogD); f *= 1 - em * .6f; c = mix3(c, fog, f); hdr[(size_t)py * W + px] = c;
+        if (th.con == NSW) { float l = luma(L), x = l * 2.6f, q = (floorf(x) + sstep(0, .1f, fract(x))) / 2.6f; L = L * (std::min(1.f, q + .12f) / std::max(.01f, l)); ao = .55f + .45f * ao; }      // cel shading: light in steps
+        c = c * mix3(L * (ao * open * (1 + .25f * metal)), C3{ 1.25f,1.25f,1.25f }, em) + mix3(C3{ 1,1,1 }, base * 1.6f, metal) * lc * spec;
+        return Surf{ c, base, p, n, em, gl, metal };
+    };
+    vector<float> ink(th.con == NSW ? hdr.size() : 0); vector<u8> side(ink.size());
+    pfor(H, [&](int py) { for (int px = 0; px < W; px++) {
+        float sx = ((px + .5f) / W * 2 - 1) * fov * (wide(th.con) ? 1.3333f : 1.f) * 1.0f, sy = (1 - (py + .5f) / H * 2) * fov * .75f;
+        V3 d{ sx, sy + pitch, 1 }; d = { d.x * cosf(yaw) + d.z * sinf(yaw), d.y, -d.x * sinf(yaw) + d.z * cosf(yaw) }; float dl = sqrtf(d.x * d.x + d.y * d.y + d.z * d.z); d = { d.x / dl, d.y / dl, d.z / dl };
+        RayHit rh = trace(eye, d); Surf q = shade(eye, d, rh, px, py); C3 c = q.c; float best = rh.t;
+        if (pb && q.em < .5f) {
+            float dn = dot3(d, q.n), f0 = q.metal > .5f ? .55f : .05f, am = std::min(.85f, (f0 + (1 - f0) * powf(sat(1 + dn), 5)) * sstep(.12f, .8f, q.gl) * (q.metal > .5f ? .8f : 2.4f));
+            if (am > .012f) {
+                V3 r{ d.x - 2 * dn * q.n.x, d.y - 2 * dn * q.n.y, d.z - 2 * dn * q.n.z }; C3 rc;
+                if (rt) { float j = (1 - q.gl) * .22f; r = { r.x + (rnd(px, py, 41) - .5f) * j, r.y + (rnd(px, py, 42) - .5f) * j, r.z + (rnd(px, py, 43) - .5f) * j }; float s = dot3(r, rh.n); if (s < .02f) { r = { r.x + rh.n.x * (.02f - s), r.y + rh.n.y * (.02f - s), r.z + rh.n.z * (.02f - s) }; } float l = 1 / sqrtf(dot3(r, r)); r = { r.x * l, r.y * l, r.z * l };
+                    V3 o{ q.p.x + rh.n.x * .012f, q.p.y + rh.n.y * .012f, q.p.z + rh.n.z * .012f }; rc = shade(o, r, trace(o, r), px, py).c; }
+                else rc = mix3(amb * .45f, lc, sstep(.55f, .98f, r.y) * .8f);                    // the older two only guess at the room around them
+                c = c * (1 - am) + rc * mix3(C3{ 1,1,1 }, q.base * 1.5f, q.metal) * am;
+            }
+        }
+        float f = 1 - expf(-best * fogD); f *= 1 - q.em * .6f; c = mix3(c, fog, f);
+        if (pb) { float den = th.con == XSX ? .030f : th.con == PS5 ? .022f : th.con == PS4 ? .018f : .008f; for (auto& l : lamps) { V3 a{ l.x - eye.x, l.y - .25f - eye.y, l.z - eye.z }; float m = dot3(a, d), h = sqrtf(std::max(.05f, dot3(a, a) - m * m)); c = c + lc * (den * (atanf((best - m) / h) + atanf(m / h)) / h); } }      // light hanging in the air
+        if (ink.size()) { ink[(size_t)py * W + px] = best; side[(size_t)py * W + px] = (u8)(rh.n.x > .5f ? 1 : rh.n.x < -.5f ? 2 : rh.n.y > .5f ? 3 : rh.n.y < -.5f ? 4 : 5); }
+        hdr[(size_t)py * W + px] = c;
     } });
-    if (th.con == PS3 || th.con == WII || th.con == PS2 || th.con == XBX) { // bloom
+    if (ink.size()) { int o = std::max(1, 2 / div); pfor(H, [&](int y) { for (int x = 0; x < W; x++) { size_t i = (size_t)y * W + x, a = (size_t)y * W + std::min(W - 1, x + o), b = (size_t)std::min(H - 1, y + o) * W + x; float z = ink[i]; auto e = [&](size_t j) { return side[i] != side[j] || fabsf(ink[j] - z) > .07f * z + .06f; }; if (e(a) || e(b)) hdr[i] = hdr[i] * .22f; } }); }
+    if (pb || th.con == PS3 || th.con == WII || th.con == PS2 || th.con == XBX) { // bloom
         int r = W / 64; vector<C3> b(hdr.size()), t(hdr.size()); float th0 = th.con == WII ? .85f : .72f; for (size_t i = 0; i < b.size(); i++) { float l = std::max(0.f, luma(hdr[i]) - th0); b[i] = hdr[i] * (l / (luma(hdr[i]) + .001f)); }
         for (int pass = 0; pass < 2; pass++) { for (int y = 0; y < H; y++) { C3 a{ 0,0,0 }; for (int x = -r; x < W; x++) { if (x + r < W) a = a + b[y * W + x + r]; if (x - r - 1 >= 0) a = a + b[y * W + x - r - 1] * -1; if (x >= 0) t[y * W + x] = a * (1.f / (2 * r + 1)); } } for (int x = 0; x < W; x++) { C3 a{ 0,0,0 }; for (int y = -r; y < H; y++) { if (y + r < H) a = a + t[(y + r) * W + x]; if (y - r - 1 >= 0) a = a + t[(y - r - 1) * W + x] * -1; if (y >= 0) b[y * W + x] = a * (1.f / (2 * r + 1)); } } }
-        for (size_t i = 0; i < b.size(); i++) hdr[i] = hdr[i] + b[i] * (th.con == PS3 ? 1.4f : .9f);
+        for (size_t i = 0; i < b.size(); i++) hdr[i] = hdr[i] + b[i] * (th.con == PS3 ? 1.4f : pb ? .65f : .9f);
     }
     for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) {
         C3 c = hdr[(size_t)y * W + x]; auto tm = [&](float v) { return th.con == PS3 ? v * 1.35f / (1 + v * .55f) : v; }; c = { tm(c.r), tm(c.g), tm(c.b) };
+        if (pb) {                                                // film curve, then each console's favorite color grade
+            float gain = th.con == XSX ? 1.55f : 1.45f, k = th.con == XSX ? .55f : th.con == XB1 ? .45f : th.con == SW2 ? .15f : .3f; auto fm = [&](float v) { v = sat(v * gain / (1 + v * .52f)); return mixf(v, v * v * (3 - 2 * v), k); }; c = { fm(c.r), fm(c.g), fm(c.b) };
+            float l = luma(c), dx = (x - W / 2.f) / W, dy = (y - H / 2.f) / H, vg = 1 - (dx * dx + dy * dy) * (th.con == SW2 ? .15f : .55f);
+            if (th.con == PS4) c = c * mix3(C3{ .88f,1.02f,1.10f }, C3{ 1.07f,1.f,.90f }, sstep(.1f, .7f, l)); if (th.con == PS5) c = c * C3{ .98f,1.f,1.04f }; if (th.con == XSX || th.con == SW2 || th.con == XB1) c = satur(c, 1.12f); c = c * vg;
+        }
         if (th.con == PSX) { float n = (rnd(x, y, 9) - .5f) * .05f, dx = (x - W / 2.f) / W, dy = (y - H / 2.f) / H; float vg = 1 - (dx * dx + dy * dy) * 1.1f; c = { c.r * vg + n, c.g * vg + n, c.b * vg + n }; }
         if (lofi) { float dd = bayer(x, y) / 31; auto q = [&](float v) { return floorf(sat(v + dd) * 31 + .5f) / 31; }; c = { q(c.r), q(c.g), q(c.b) }; }
         im.at(x, y) = pack(c);
