@@ -83,6 +83,7 @@ static const int FRAME_DEF[3] = { 70, 101, 27 };   // people, signs, the bag. Th
 
 // ---- settings: every number the player and the screen use ----
 struct Settings {
+    float moveSpeed = 1, jumpSpeed = 1, attackSpeed = 1;   // times the numbers below: all walking and swimming, the jump, the swing
     float walk = 1.5f, diag = 1.0f, slow = 1.25f, slowDiag = 0.83f, stairs = 0.6875f, swim = 0.75f, iceSpeed = 2;
     float boxW = 12, boxH = 10, nudge = 8, gridAssist = 0;
     float dash = 4, dashCharge = 30, bonkTime = 36, bonkBack = 51;
@@ -94,6 +95,7 @@ struct Settings {
 };
 struct SetDef { const char* key; float Settings::* p; float lo, hi, step; const char* label; };
 static const SetDef SETS[] = {
+    { "movespeed", &Settings::moveSpeed, .25f, 4, .05f, "PLAYER SPEED, TIMES" }, { "jumpspeed", &Settings::jumpSpeed, .25f, 4, .05f, "JUMP SPEED, TIMES" }, { "attackspeed", &Settings::attackSpeed, .25f, 4, .05f, "ATTACK SPEED, TIMES" },
     { "walk", &Settings::walk, .25f, 6, .0625f, "WALK SPEED" }, { "diag", &Settings::diag, .25f, 6, .0625f, "DIAGONAL, PER AXIS" },
     { "slow", &Settings::slow, .1f, 6, .0625f, "GRASS SPEED" }, { "slowdiag", &Settings::slowDiag, .1f, 6, .01f, "GRASS DIAGONAL" },
     { "stairs", &Settings::stairs, .1f, 6, .0625f, "STAIRS SPEED" }, { "swim", &Settings::swim, .1f, 6, .0625f, "SWIM SPEED" }, { "icespeed", &Settings::iceSpeed, .25f, 6, .125f, "ICE SPEED" },

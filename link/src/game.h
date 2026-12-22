@@ -134,6 +134,8 @@ static bool tryTalk() {
 }
 
 // ---- hurting ----
+// the last frame of picture 0, 1 or 2 of the sword's swing; 2 is the whole swing
+static int swingEnd(int i) { const Settings& S = P.set; float t = S.swing1 + (i > 0 ? S.swing2 : 0) + (i > 1 ? S.swing3 : 0); return tmax(i + 1, (int)roundf(t / S.attackSpeed)); }
 static void hurtPlayer(int dmg, int dx, int dy) {
     Player& p = G.p; if (p.inv > 0 || dmg <= 0 || p.hop || p.air) return;
     p.hp -= dmg; p.inv = (int)P.set.iframes; p.kb = (int)P.set.knockTime; p.kdx = dx; p.kdy = dy; p.swing = 0; p.dash = p.charge = 0; G.shake = 6; sfx(SFX_HURT);
@@ -143,7 +145,7 @@ static void drop(int x, int y, int luck) {
     Ent e = spawn(d, x, y); e.life = 480; e.z = 6; G.ents.push_back(e);
 }
 static void hurtEnt(int i, int dmg, int dx, int dy) {
-    Ent& e = G.ents[i]; if (e.dead || e.inv > 0) return; e.hp -= dmg; e.inv = 14; e.kb = (int)P.set.knockTime; e.vx = dx * P.set.knock; e.vy = dy * P.set.knock;
+    Ent& e = G.ents[i]; if (e.dead || e.inv > 0) return; e.hp -= dmg; e.inv = tclamp(swingEnd(2) - 1, 1, 14); /* the next swing counts, however fast */ e.kb = (int)P.set.knockTime; e.vx = dx * P.set.knock; e.vy = dy * P.set.knock;
     if (e.hp > 0) { sfx(SFX_HIT); return; }
     e.dead = true; int x = e.x, y = e.y; addFx("EnemyExplosion", (float)x, (float)y); sfx(SFX_KILL); drop(x, y, 35);
 }
@@ -240,7 +242,7 @@ static void playerTick() {
     // items on the slots; a press during a swing or a jump waits a moment for its turn
     if (!sw && !p.swing) for (int i = 0; i < SLOT_N; i++) if (p.buf[i] > 0 && useItem(i, ix, iy)) return;
     // sword: you stand still for it
-    if (p.swing > 0) { swordHits(); int len = (int)(S.swing1 + S.swing2 + S.swing3); if (++p.swing > len) p.swing = 0; p.moving = false; if (under != C_ICE) { p.lastIn = -1; return; } ix = iy = 0; }
+    if (p.swing > 0) { swordHits(); if (++p.swing > swingEnd(2)) p.swing = 0; p.moving = false; if (under != C_ICE) { p.lastIn = -1; return; } ix = iy = 0; }
     else if (g_pad.ap) { p.dash = p.charge = 0; if (tryTalk()) return; if (!sw) { p.swing = 1; p.hits.clear(); p.moving = false; sfx(SFX_SWORD); if (under != C_ICE) return; } }
     // dash: hold to charge, then run until something stops you
     if (p.dash) {
@@ -269,11 +271,11 @@ static void playerTick() {
         return;
     }
     p.slx = ix; p.sly = iy;
-    p.vx = ix * S.walk; p.vy = iy * S.walk;
+    p.vx = ix * S.walk * S.moveSpeed; p.vy = iy * S.walk * S.moveSpeed;
     // the 2,1,2,1 step of the original: north and west start on the long step, south and east on the short one, and a change of direction starts over
     if (in != p.lastIn) { p.lastIn = in; p.ax = ix < 0 ? .5f : 0; p.ay = iy < 0 ? .5f : 0; if (ix && iy) p.ax = p.ay = 0; }
     if (!p.moving) { p.ledge = 0; return; }
-    bool dg = ix && iy; float v = sw ? S.swim * (dg ? .75f : 1) : under == C_STAIRS ? S.stairs : under == C_GRASS ? (dg ? S.slowDiag : S.slow) : dg ? S.diag : S.walk; bool stuck = false;
+    bool dg = ix && iy; float v = sw ? S.swim * (dg ? .75f : 1) : under == C_STAIRS ? S.stairs : under == C_GRASS ? (dg ? S.slowDiag : S.slow) : dg ? S.diag : S.walk; v *= S.moveSpeed; bool stuck = false;
     if (ix) { addWalk(p.ax, v, ix, 0, !dg, stuck); if (G.mode != M_PLAY) return; }
     if (iy) { addWalk(p.ay, v, 0, iy, !dg, stuck); if (G.mode != M_PLAY) return; }
     // the first game's rule: while walking, drift 1 px at a time onto the 8 px half grid
@@ -357,7 +359,7 @@ static void drawEnt(const Ent& e, int ox, int oy) {
     drawSprite(id, f, ox + e.x, oy + e.y - (int)e.z, 1, a.pal, e.inv > 0 && (e.inv >> 1 & 1) ? 0xFFFFFF : 0);
 }
 static void drawPlayer(int x, int y) {
-    const Player& p = G.p; if (p.inv > 0 && (g_tick >> 1 & 1) && G.mode == M_PLAY) return; static const char D[] = "SNEW"; std::string d(1, D[p.dir]); const Settings& S = P.set; int w = (int)S.animWalk;
+    const Player& p = G.p; if (p.inv > 0 && (g_tick >> 1 & 1) && G.mode == M_PLAY) return; static const char D[] = "SNEW"; std::string d(1, D[p.dir]); const Settings& S = P.set; int w = tmax(1, (int)roundf(S.animWalk / S.moveSpeed));
     if (G.mode == M_DEAD) { int id = spr("ZinkDeath"); if (id >= 0) drawSprite(id, tmin(G.t / 10, P.sprites[id].frames - 1), x, y); return; }
     if (G.mode == M_FALL && G.drown) {   // a splash, a struggle, and under
         int id = spr("ZinkSwim" + d), sp = spr("WaterSplash"), k = tmax(0, G.t - 14); if (id >= 0 && k < 20) { Clip c(x - 24, y - 40, 48, 40); drawSprite(id, G.t / 4 % P.sprites[id].frames, x + (G.t >> 2 & 1), y + k); }
@@ -366,7 +368,7 @@ static void drawPlayer(int x, int y) {
     if (G.mode == M_FALL) { int id = spr("ZinkFall"); if (id >= 0 && G.t < 36) drawSprite(id, tmin(G.t / 6, P.sprites[id].frames - 1), x, y); return; }
     if (p.z > 1) fill(x - 5, y - 2, 10, 2, 0x000000);
     if (p.hover) { int up = tmin(4, tmin(p.hover, (int)S.hoverTime - p.hover) / 2) + (g_tick >> 3 & 1); y -= up; if (p.hover > 20 || (g_tick >> 1 & 1)) drawSprite(spr("Cloud"), 0, x, y + 6 - (int)p.z); }   // it flickers when it's about to go
-    if (p.swing) { int f = p.swing <= S.swing1 ? 0 : p.swing <= S.swing1 + S.swing2 ? 1 : 2; drawSprite(spr("ZinkSwordAttack" + d), f, x, y); return; }
+    if (p.swing) { int f = p.swing <= swingEnd(0) ? 0 : p.swing <= swingEnd(1) ? 1 : 2; drawSprite(spr("ZinkSwordAttack" + d), f, x, y); return; }
     if (p.air) { int id = spr("ZinkJump" + d); drawSprite(id, id < 0 ? 0 : tmin(P.sprites[id].frames - 1, p.air * P.sprites[id].frames / tmax(1, p.airLen)), x, y - (int)p.z); return; }
     if (p.hop || p.bonk) { drawSprite(spr("ZinkJump" + d), 0, x, y - (int)p.z); return; }
     int id = spr((p.swim ? "ZinkSwim" : "ZinkWalk") + d); if (id < 0) return; int n = P.sprites[id].frames;

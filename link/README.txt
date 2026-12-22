@@ -12,6 +12,7 @@ PLAYING
   P                next whole-game palette (Back on a gamepad)
   M                sound on and off
   F1               editor
+  F2               speed panel: change the numbers while you play (below)
   F11, Alt+Enter   fullscreen
   Gamepad          stick or d-pad, A sword/talk, B dash, X, Y and right shoulder are the slots, Start inventory
 
@@ -100,6 +101,14 @@ GETTING AROUND
   gets the 256x128 under it, so one screen of a room is 32 x 16 cells of 8 px. Bigger rooms scroll.
   The village has 25 rooms: a village road, woods, a ridge, a lake, a snowfield, six interiors,
   three caves, and people to talk to.
+
+
+THE SPEED PANEL (F2)
+  The game goes on, whole, with the numbers beside and below it, so you can walk with one hand and drag with the
+  other. PLAYER SPEED, JUMP SPEED and ATTACK SPEED are times the usual (2 is twice as fast); the rest are the numbers
+  behind them, plus dash, knockback, hearts, raft, cloud, doors and text. Drag sideways, roll the wheel or click the
+  arrows; right click puts one back. A bright edge marks what you changed. SAVE writes link_world.txt like the
+  editor does, RESET puts all of them back. F2, Esc or CLOSE closes it. The numbers are also in the editor's SETTINGS.
 
 THE EDITOR (F1)
   F1 goes back to the game where you left it, with your changes in place.

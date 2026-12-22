@@ -4,7 +4,7 @@
 #include "kinds.h"
 enum { T_WORLD, T_MAP, T_SPRITES, T_TILES, T_PALS, T_ACTORS, T_FRAMES, T_SET, T_N };
 static const char* TAB_NAME[T_N] = { "WORLD", "MAP", "SPRITES", "TILES", "PALETTES", "ACTORS", "FRAMES", "SETTINGS" };
-static bool g_edOn = false, g_unsaved = false; static int g_tab = T_WORLD; static std::string g_savePath = "link_world.txt", g_msg; static unsigned g_msgT = 0;
+static bool g_edOn = false, g_tune = false /* the F2 panel, tune.h */, g_unsaved = false; static int g_tab = T_WORLD; static std::string g_savePath = "link_world.txt", g_msg; static unsigned g_msgT = 0;
 static int g_room = 0;                                   // the room being edited
 extern int g_kindVer;
 static void say(const std::string& s) { g_msg = s; g_msgT = g_tick; }
@@ -422,14 +422,15 @@ static void tabFrames() {
 
 // ---- SETTINGS ----
 static void tabSet() {
-    pend(T_SET, 0); fill(0, 13, W, H, K_PAN); int n = 0; bool ch = false; for (auto& d : SETS) { if (!d.label) continue; int x = 4 + n / 19 * 214, y = 18 + n % 19 * 13; ch |= num(x, y, 210, d.label, P.set.*d.p, d.lo, d.hi, d.step); n++; }
-    int y = 271; label(4, y, "PAPER", K_HI); label(120, y, "INK", K_HI); u32 a = (u32)P.set.paper, b = (u32)P.set.ink; if (rgbEdit(4, y + 12, 108, a, 1)) { P.set.paper = (float)a; ch = true; } if (rgbEdit(120, y + 12, 108, b, 2)) { P.set.ink = (float)b; ch = true; } BoxInk k = frameBox(240, y + 6, 224, 48, (int)P.set.frameTalk); text8(250, y + 18, "The quick brown fox jumps", k.fg); text8(250, y + 28, "over 12 lazy dogs!", k.fg); label(474, y + 12, "More frames in"); label(474, y + 23, "the FRAMES tab.");
+    pend(T_SET, 0); fill(0, 13, W, H, K_PAN); int n = 0; bool ch = false; for (auto& d : SETS) { if (!d.label) continue; int x = 4 + n / 20 * 214, y = 18 + n % 20 * 13; ch |= num(x, y, 210, d.label, P.set.*d.p, d.lo, d.hi, d.step); n++; }
+    int y = 281; label(4, y, "PAPER", K_HI); label(120, y, "INK", K_HI); u32 a = (u32)P.set.paper, b = (u32)P.set.ink; if (rgbEdit(4, y + 12, 108, a, 1)) { P.set.paper = (float)a; ch = true; } if (rgbEdit(120, y + 12, 108, b, 2)) { P.set.ink = (float)b; ch = true; } BoxInk k = frameBox(240, y + 6, 224, 48, (int)P.set.frameTalk); text8(250, y + 18, "The quick brown fox jumps", k.fg); text8(250, y + 28, "over 12 lazy dogs!", k.fg); label(474, y + 12, "More frames in"); label(474, y + 23, "the FRAMES tab.");
     if (btn(434, 18, 200, "RESET EVERY NUMBER")) { P.set = Settings(); ch = true; } static const char* TX[] = { "Walking follows the 16-bit game:", "1.5 px a frame as 2,1,2,1 and", "1 px per axis on diagonals.", "", "HALF GRID ASSIST at 1 adds the", "first game's pull to the 8 px grid.", "", "Times are in frames, 60 a second.", "", "SWING FRAME 1 to 3: how long each", "sword picture stays up.", "", "START ON THE DEV MAP at 0 puts", "you back in the village." }; for (int i = 0; i < 14; i++) label(434, 38 + i * 11, TX[i]); if (ch) touch();
 }
 
 void playFrom(int room, int x, int y);
-static void edOpen() { g_edOn = true; g_vw = W; g_vh = H; g_room = tclamp(G.room, 0, (int)P.rooms.size() - 1); if (g_brush.c.empty()) brushFromSel(); g_obj = -1; g_aimRoom = -1; centerOn(g_room); U.focus = 0; }
-static void edClose() { g_edOn = false; g_vw = GW; g_vh = GH; U.focus = 0; g_pop = POP_NONE; g_aimRoom = -1; buildAnims(); }
+static void setView() { bool big = g_edOn || g_tune; g_vw = big ? W : GW; g_vh = big ? H : GH; }
+static void edOpen() { g_edOn = true; setView(); g_room = tclamp(G.room, 0, (int)P.rooms.size() - 1); if (g_brush.c.empty()) brushFromSel(); g_obj = -1; g_aimRoom = -1; centerOn(g_room); U.focus = 0; }
+static void edClose() { g_edOn = false; setView(); U.focus = 0; g_pop = POP_NONE; g_aimRoom = -1; buildAnims(); }
 void playFrom(int room, int x, int y) { edClose(); int hp = G.p.hp > 0 ? G.p.hp : (int)P.set.hearts * 4, ruby = G.p.ruby; enterAt(room, x, y, DIR_S); G.p.hp = hp; G.p.ruby = ruby; }
 // back into the game where you left it, with the room as it is now
 static void edPlay() { int r = tclamp(G.room, 0, (int)P.rooms.size() - 1), x = tclamp(G.p.x, 8, P.rooms[r].w * 8 - 8), y = tclamp(G.p.y, 12, P.rooms[r].h * 8 - 2), d = G.p.dir; playFrom(r, x, y); G.p.dir = d; if (!playerFits(G.R, x, y, false)) { int hp = G.p.hp; newGame(); G.p.hp = hp; } }

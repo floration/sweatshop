@@ -23,7 +23,8 @@ static bool num(int x, int y, int w, const std::string& s, float& v, float lo, f
     if (o && U.lp) { U.focus = 0; if (U.mx < x + 10) v -= step; else if (U.mx >= x + w - 10) v += step; else { U.hot = id; U.dragV = v; U.dragX = U.mx; } }
     if (o && U.wheel) v += U.wheel * step;
     if (U.hot == id) { v = U.dragV + (U.mx - U.dragX) / 2 * step; if (!U.l) U.hot = 0; }
-    v = tclamp(lo + roundf((v - lo) / step) * step, lo, hi); return v != v0;
+    if (v != v0) v = roundf(v / step) * step;   // only when you move it: just showing a number must not round it
+    v = tclamp(v, lo, hi); return v != v0;
 }
 static bool num(int x, int y, int w, const std::string& s, int& v, int lo, int hi, int step = 1, const char* tip = 0) { float f = (float)v; if (num(x, y, w, s, f, (float)lo, (float)hi, (float)step, tip)) { v = (int)roundf(f); return true; } return false; }
 // a value picked with arrows: returns -1, 0 or 1

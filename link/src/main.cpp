@@ -15,6 +15,7 @@ static const unsigned char WORLD[] = {
 #include "packs.h"
 #include "ui.h"
 #include "editor.h"
+#include "tune.h"
 #include "tests.h"
 
 static HWND g_hwnd; static bool g_full = false, g_run = true; static WINDOWPLACEMENT g_wp = { sizeof g_wp };
@@ -48,7 +49,8 @@ static LRESULT CALLBACK proc(HWND h, UINT m, WPARAM w, LPARAM l) {
     case WM_SYSKEYDOWN: if (w == VK_RETURN) { if (!(l >> 30 & 1)) fullscreen(); return 0; } if (w == VK_F10) return 0; break;
     case WM_KEYDOWN: {
         bool rep = l >> 30 & 1; int k = (int)w & 255; if (!rep || k == VK_BACK || (k >= VK_LEFT && k <= VK_DOWN)) U.keys.push_back(k); if (k == VK_SHIFT) U.shift = true; if (k == VK_CONTROL) U.ctrl = true; U.held[k] = true; if (rep) return 0;
-        if (k == VK_F11) fullscreen(); if (k == VK_ESCAPE && g_full && !g_edOn) fullscreen();
+        if (k == VK_F11) fullscreen(); if (k == VK_ESCAPE && !g_edOn) { if (g_tune) { g_tune = false; setView(); vkComputeViewport(); } else if (g_full) fullscreen(); }
+        if (k == VK_F2) { if (g_edOn) { g_tune = true; edPlay(); } else g_tune = !g_tune; U.hot = 0; setView(); vkComputeViewport(); U.keys.clear(); U.lp = U.rp = false; return 0; }
         if (k == VK_F1) { if (g_edOn) edPlay(); else edOpen(); vkComputeViewport(); U.keys.clear(); U.lp = U.rp = false; return 0; }
         if (!g_edOn) { if (k == 'Z' || k == 'J' || k == VK_SPACE || k == VK_RETURN) g_padAp = true; if (k == 'X' || k == 'K' || k == VK_SHIFT) g_padBp = true; if (k == 'M') g_mute = !g_mute; if (k == 'P') { setSwap(g_swap + 1); sfx(SFX_CLICK); }
             for (int i = 0; i < SLOT_N; i++) if (k == "CVB"[i] || k == '1' + i) g_padSp[i] = true; if (k == VK_TAB || k == 'I') g_padInv = true; }
@@ -113,11 +115,12 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
     Pace pace;
     while (g_run) {
         paceWait(pace); MSG m; while (PeekMessageA(&m, 0, 0, 0, PM_REMOVE)) { TranslateMessage(&m); DispatchMessageA(&m); } if (!g_run) break;
-        bool was = g_edOn;
+        bool was = g_edOn, tuned = g_tune;
         for (int n = pace.steps(clockNow()); n > 0; n--) { g_tick++; if (!g_edOn) { readPad(); g_pad.ap = g_padAp; g_pad.bp = g_padBp; g_padAp = g_padBp = false; g_pad.inv = g_padInv; g_padInv = false; for (int i = 0; i < SLOT_N; i++) { g_pad.sp[i] = g_padSp[i]; g_padSp[i] = false; } gameTick(); } }
         if (g_edOn) { edFrame(); U.keys.clear(); U.chars.clear(); U.lp = U.rp = U.mp = false; U.wheel = 0; U.pmx = U.mx; U.pmy = U.my; }
-        else { drawGame(); U.keys.clear(); U.chars.clear(); U.lp = U.rp = U.mp = false; U.wheel = 0; }
-        if (was != g_edOn) { vkComputeViewport(); g_padAp = g_padBp = g_padInv = false; memset(g_padSp, 0, sizeof g_padSp); drawGame(); }
+        else { showGame(); U.keys.clear(); U.chars.clear(); U.lp = U.rp = U.mp = false; U.wheel = 0; }
+        if (was != g_edOn) { vkComputeViewport(); g_padAp = g_padBp = g_padInv = false; memset(g_padSp, 0, sizeof g_padSp); showGame(); }
+        if (tuned && !g_tune) { vkComputeViewport(); showGame(); }   // its CLOSE button
         if (!IsIconic(g_hwnd)) vkPresentFrame();
     }
     vkDeviceWaitIdle(V.dev); timeEndPeriod(1); return 0;

@@ -199,7 +199,7 @@ static void startJump(int ix, int iy) {
         int a, b; bool drop = ix && iy && settle(n, a, b); if (!firm(p.x, p.y)) for (int j = n; j > 0 && !drop; j--) drop = settle(j, a, b);   // from a plank or a raft the first ground will do
         if (!drop && (k = pastRock(n, ix && iy)) > 0) n = k; } }
     if (!((DX[p.dir] && DX[p.dir] == ix) || (DY[p.dir] && DY[p.dir] == iy))) p.dir = iy > 0 ? DIR_S : iy < 0 ? DIR_N : ix > 0 ? DIR_E : DIR_W;
-    p.air = 1; p.airLen = tmax(1, (int)S.jumpTime * tmax(n, full) / tmax(1, full)); p.airN = n; p.dash = p.charge = p.swing = p.ledge = 0; p.moving = false; p.lastIn = -1; sfx(SFX_HOP);
+    p.air = 1; p.airLen = tmax(1, (int)roundf((int)S.jumpTime * tmax(n, full) / tmax(1, full) / S.jumpSpeed)); p.airN = n; p.dash = p.charge = p.swing = p.ledge = 0; p.moving = false; p.lastIn = -1; sfx(SFX_HOP);
 }
 static void airTick() {
     Player& p = G.p; float t = tmin(1.f, p.air / (float)p.airLen); int n = (int)roundf(p.airN * t); p.x = p.airX + p.airDx * n; p.y = p.airY + p.airDy * n; if (p.drop) { p.x = p.airX + (int)roundf((p.dropX - p.airX) * t); p.y = p.airY + (int)roundf((p.dropY - p.airY) * t); } p.z = sinf(t * 3.14159f) * P.set.jumpHigh * (p.bounce ? .5f : 1);
