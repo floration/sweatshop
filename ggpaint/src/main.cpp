@@ -524,7 +524,61 @@ static void selRotateTest() {
     selCommit();
     g_tool = T_PENCIL; deselect();
 }
+// goochie: floating balloons that bob (each its own phase), stay, go into GIFs, and pop on laser / fire / bomb / car
+static void balloonTests() {
+    docNew(320, 240, HEX(0xF4F0E0)); afterDocChange(); frames(1);
+    setTool(T_BALLOON); g_balloonSize = 40;
+    const u32 cols[4] = { HEX(0xE02030), HEX(0x2060E0), HEX(0x20B040), HEX(0xF0C020) };
+    const float px[4] = { 50, 120, 190, 260 };
+    for (int i = 0; i < 4; i++) { g_fg = cols[i]; toolDown(0, px[i], 70, false); toolUp(0, px[i], 70); }
+    frames(2); shotPng("64_balloons.png");
+    bool four = g_doc.balloons.size() == 4 && g_undo.size() == 4 && g_undo.back().what == "Balloon";
+    std::set<int> ph; for (auto& b : g_doc.balloons) ph.insert((int)(b.phase * 100));
+    check(four && ph.size() == 4, "balloons: each click ties one on (its own undo step), each at its own bob phase");
+    // they bob, out of step, and a whole loop later they're back where they were (so GIFs loop)
+    std::vector<u32> a, b, c; flatten(g_doc, a, 0.f); flatten(g_doc, b, FX_LOOP / 4.f); flatten(g_doc, c, (float)FX_LOOP);
+    float y0[4], y1[4]; for (int i = 0; i < 4; i++) { float x; balloonCenter(g_doc.balloons[i], 0.f, x, y0[i]); balloonCenter(g_doc.balloons[i], FX_LOOP / 4.f, x, y1[i]); }
+    int reds = 0; for (u32 p : a) if (CR(p) > 80 && CG(p) < CR(p) / 3 && CB(p) < CR(p) / 2) reds++;
+    bool moved = a != b, loops = a == c, offset = fabsf((y1[0] - y0[0]) - (y1[1] - y0[1])) > 0.5f || fabsf((y1[0] - y0[0]) - (y1[2] - y0[2])) > 0.5f;
+    check(reds > 300 && moved && loops && offset && docAnimated(g_doc), fmt("balloons: in the saved picture (%d red px), bobbing out of step, back in place after one loop", reds).c_str());
+    // .ggp keeps them; the GIF animates them
+    std::vector<u8> gg; ggpEncode(g_doc, gg); Doc back; std::string err; bool rt = ggpDecode(gg, back, err) && back.balloons.size() == 4 && !memcmp(back.balloons.data(), g_doc.balloons.data(), 4 * sizeof(Balloon));
+    std::string e2; remove("test_results/balloons.gif"); bool gs = saveImageFile("test_results/balloons.gif", g_doc, 0.f, e2);
+    std::vector<u8> gb; int GW = 0, GH = 0; std::vector<std::vector<u32>> fr; std::vector<int> dl;
+    bool gifOk = gs && readFile("test_results/balloons.gif", gb) && gifDecodeTest(gb, GW, GH, fr, dl) && fr.size() > 10 && fr[0] != fr[fr.size() / 4];
+    check(rt, "balloons: saved in the .ggp and read back");
+    check(gifOk, fmt("balloons: the GIF has them bobbing (%d frames)", (int)fr.size()).c_str());
+    // popping: the bomb, the laser, the torch, the drift car each pop the one they touch
+    auto centre = [&](int i, float& x, float& y) { balloonCenter(g_doc.balloons[i], (float)g_fxTime, x, y); };
+    size_t undos = g_undo.size(); float bx, by;
+    centre(0, bx, by); g_bombSize = 40; bombAt(bx, by); for (int i = 0; i < 4 && !g_bombs.empty(); i++) bombsUpdate(1.0);
+    bool bombed = g_doc.balloons.size() == 3;
+    centre(0, bx, by); setTool(T_LASER); toolDown(0, bx, by + 100, false); laserMove(bx, by + 60, false); toolUp(0, bx, by + 60);   /* straight up: only this one, popped on release */
+    bool lasered = g_doc.balloons.size() == 2;
+    centre(0, bx, by); setTool(T_FIRE); g_fireMode = 0; TS.btn = 0; fireDown(0, bx, by); balloonsHazards(); TS.btn = -1; actEnd();
+    bool burnt = g_doc.balloons.size() == 1;
+    centre(0, bx, by); setTool(T_DRIFT); g_car = DriftCar(); g_car.placed = true; g_car.held = true; g_car.x = bx; g_car.y = by; balloonsHazards(); g_car = DriftCar();
+    bool run = g_doc.balloons.empty();
+    frames(1); shotPng("64_balloons_popped.png");
+    check(bombed && lasered && burnt && run, fmt("balloons: popped by the bomb %d, laser %d, fire %d, drift car %d", bombed, lasered, burnt, run).c_str());
+    int pops = 0; for (size_t i = undos; i < g_undo.size(); i++) if (g_undo[i].what.rfind("Pop", 0) == 0) pops++;
+    while (g_undo.size() > undos) cmdUndo();
+    check(pops == 4 && g_doc.balloons.size() == 4, fmt("balloons: each pop is an undo step (%d), undo brings them back", pops).c_str());
+    // the picture's flips / turns / scaling carry them along
+    Balloon b0 = g_doc.balloons[0]; docFlip(true); bool flip = fabsf(g_doc.balloons[0].x - (320 - b0.x)) < .01f; docFlip(true);
+    docRotate(true); bool turn = fabsf(g_doc.balloons[0].x - (240 - b0.y)) < .01f && fabsf(g_doc.balloons[0].y - b0.x) < .01f; docRotate(false);
+    docScale(640, 480); bool big = fabsf(g_doc.balloons[0].x - b0.x * 2) < .01f && fabsf(g_doc.balloons[0].r - b0.r * 2) < .01f; cmdUndo();
+    check(flip && turn && big && fabsf(g_doc.balloons[0].x - b0.x) < .01f && fabsf(g_doc.balloons[0].y - b0.y) < .01f, "balloons: flip, rotate and scale carry them along");
+    // flames dragged clean across one between two frames still pop it
+    centre(1, bx, by); setTool(T_FIRE); g_fireMode = 1; balloonsHazards();
+    fireDown(0, bx, by + 90); TS.btn = 0; balloonsHazards(); size_t n0 = g_doc.balloons.size();
+    fireMove(bx, by - 65); balloonsHazards(); TS.btn = -1; actEnd();
+    check(n0 == 4 && g_doc.balloons.size() == 3, "balloons: a fast drag doesn't jump over one");
+    g_fireMode = 0;
+    setTool(T_PENCIL); g_fg = HEX(0x000000);
+}
 static void lateTests() {
+    balloonTests();
     selRotateTest();
     achievementTests();
     // goochie: AA off by default in every setting; settings saved with AA on before that start with it off once

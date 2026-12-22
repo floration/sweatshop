@@ -299,9 +299,11 @@ static void bmpEncode(const u32* px, int w, int h, std::vector<u8>& o) {
 // "GGPAINT1", u32 w, h, layer count, active; per layer: u32 name length, name, u8 visible, u8 opacity;
 // then one zlib stream: per layer w*h colours then w*h fx words (little endian).
 // "GGPAINT2" is the same with the bouncy balls after the layers: u32 count, then count x 20 floats.
+// "GGPAINT3" is GGPAINT2 (balls always there, maybe 0) followed by the balloons: u32 count, then count x 32 bytes.
 static void put32(std::vector<u8>& o, u32 v) { o.push_back((u8)v); o.push_back((u8)(v >> 8)); o.push_back((u8)(v >> 16)); o.push_back((u8)(v >> 24)); }
 static void ggpEncode(const Doc& d, std::vector<u8>& o) {
-    o.clear(); const char* m = d.balls.empty() ? "GGPAINT1" : "GGPAINT2"; o.insert(o.end(), m, m + 8);
+    const bool v3 = !d.balloons.empty();
+    o.clear(); const char* m = v3 ? "GGPAINT3" : d.balls.empty() ? "GGPAINT1" : "GGPAINT2"; o.insert(o.end(), m, m + 8);
     put32(o, (u32)d.w); put32(o, (u32)d.h); put32(o, (u32)d.layers.size()); put32(o, (u32)d.active);
     std::vector<u8> raw;
     for (auto& l : d.layers) {
@@ -310,12 +312,14 @@ static void ggpEncode(const Doc& d, std::vector<u8>& o) {
         raw.insert(raw.end(), (const u8*)l->col.data(), (const u8*)l->col.data() + l->col.size() * 4);
         raw.insert(raw.end(), (const u8*)l->fx.data(), (const u8*)l->fx.data() + l->fx.size() * 4);
     }
-    if (!d.balls.empty()) { put32(o, (u32)d.balls.size()); const u8* b = (const u8*)d.balls.data(); o.insert(o.end(), b, b + d.balls.size() * sizeof(BallRow)); }
+    if (v3 || !d.balls.empty()) { put32(o, (u32)d.balls.size()); const u8* b = (const u8*)d.balls.data(); o.insert(o.end(), b, b + d.balls.size() * sizeof(BallRow)); }
+    if (v3) { put32(o, (u32)d.balloons.size()); const u8* b = (const u8*)d.balloons.data(); o.insert(o.end(), b, b + d.balloons.size() * sizeof(Balloon)); }
     std::vector<u8> z; zdeflate(raw.data(), raw.size(), z);
     o.insert(o.end(), z.begin(), z.end());
 }
 static bool ggpDecode(const std::vector<u8>& f, Doc& d, std::string& err) {
-    bool v2 = f.size() >= 24 && !memcmp(f.data(), "GGPAINT2", 8);
+    bool v3 = f.size() >= 24 && !memcmp(f.data(), "GGPAINT3", 8);
+    bool v2 = v3 || (f.size() >= 24 && !memcmp(f.data(), "GGPAINT2", 8));
     if (f.size() < 24 || (memcmp(f.data(), "GGPAINT1", 8) && !v2)) { err = "not a ggpaint file"; return false; }
     size_t p = 8; auto g32 = [&]() -> u32 { if (p + 4 > f.size()) { p = f.size() + 1; return 0; } u32 v = f[p] | f[p + 1] << 8 | f[p + 2] << 16 | (u32)f[p + 3] << 24; p += 4; return v; };
     int w = (int)g32(), h = (int)g32(), n = (int)g32(), act = (int)g32();
@@ -329,6 +333,10 @@ static bool ggpDecode(const std::vector<u8>& f, Doc& d, std::string& err) {
     if (v2) {
         u32 nb = g32(); if (nb > (u32)MAX_BALLS || p + nb * sizeof(BallRow) > f.size()) { err = "truncated ggpaint file"; return false; }
         nd.balls.resize(nb); if (nb) memcpy(nd.balls.data(), &f[p], nb * sizeof(BallRow)); p += nb * sizeof(BallRow);
+    }
+    if (v3) {
+        u32 nb = g32(); if (nb > (u32)MAX_BALLOONS || p + nb * sizeof(Balloon) > f.size()) { err = "truncated ggpaint file"; return false; }
+        nd.balloons.resize(nb); if (nb) memcpy(nd.balloons.data(), &f[p], nb * sizeof(Balloon)); p += nb * sizeof(Balloon);
     }
     std::vector<u8> raw; raw.reserve((size_t)w * h * 8 * n);
     if (!zinflate(&f[p], f.size() - p, raw) || raw.size() < (size_t)w * h * 8 * n) { err = "corrupt ggpaint data"; return false; }
@@ -367,6 +375,7 @@ static int gifDelay(int fps, int i) {
     return tmax(2, d);
 }
 static bool docAnimated(const Doc& d) {
+    if (!d.balloons.empty()) return true;   // balloons bob
     for (auto& L : d.layers) if (L->visible && L->opacity > 0) for (u32 f : L->fx) if ((f & 255) && (f & 255) != FX_OVER) return true;
     return false;
 }
@@ -375,6 +384,7 @@ static void flattenThreaded(const Doc& d, std::vector<u32>& out, float t) {
     int n = tclamp((int)std::thread::hardware_concurrency(), 1, 32); std::vector<std::thread> th;
     for (int k = 0; k < n; k++) th.emplace_back([&, k]() { for (int y = k; y < d.h; y += n) for (int x = 0; x < d.w; x++) out[(size_t)y * d.w + x] = compositeAt(d, x, y, t, true); });
     for (auto& x : th) x.join();
+    balloonsOver(d, out, t);
 }
 struct GifLzw {
     std::vector<u8>& out; std::vector<u8> block; u32 acc = 0; int nb = 0;

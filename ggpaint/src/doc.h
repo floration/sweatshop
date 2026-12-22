@@ -20,8 +20,14 @@ typedef std::shared_ptr<Layer> LayerP;
 // a bouncy ball's settings, exactly as the screen shader gets them (see ballEval in shaders/screen.frag)
 struct BallRow { float v[5][4]; };
 static const int MAX_BALLS = 512;
+// goochie: floating balloons. They float over the whole picture (on top of every layer), each bobbing up and down
+// (and swaying a little) at its own phase, on the shader loop so GIFs loop seamlessly. Kept in the .ggp, drawn into
+// every export. Laser, fire, the bomb and the drift car pop them.
+struct Balloon { float x, y, r, phase; u32 col; u32 seed; float pad0, pad1; };   // x, y: middle of the balloon at rest
+static const int MAX_BALLOONS = 256;
 struct Doc {
     int w = 0, h = 0;
+    std::vector<Balloon> balloons;
     std::vector<BallRow> balls;   // pixels with fx FX_BALL | number << 8 show ball number over what's under them
     std::vector<LayerP> layers;  // bottom first
     int active = 0;
@@ -249,16 +255,64 @@ static u32 compositeAt(const Doc& d, int x, int y, float t, bool shade) {
     }
     return out;
 }
+// ---- balloons ----
+static const float BALLOON_TAU = 6.2831853f;
+// where its middle is at time t: one bob per shader loop (so a GIF loops), each balloon at its own phase
+static void balloonCenter(const Balloon& b, float t, float& cx, float& cy) {
+    float w = BALLOON_TAU * t / (float)FX_LOOP;
+    cx = b.x + sinf(w + b.phase * 1.7f + 1.3f) * b.r * 0.07f;
+    cy = b.y + sinf(w + b.phase) * b.r * 0.22f;
+}
+// the balloon's colour at canvas pixel (px, py) (pass the pixel's middle), or 0 where it isn't
+static u32 balloonPx(const Balloon& b, float t, float px, float py) {
+    float cx, cy; balloonCenter(b, t, cx, cy);
+    const float rx = b.r, ry = b.r * 1.18f;
+    float u = (px - cx) / rx, v = (py - cy) / ry, d = u * u + v * v;
+    u32 c = b.col;
+    auto shade = [](u32 k, float m) { return RGBA(tclamp((int)(CR(k) * m), 0, 255), tclamp((int)(CG(k) * m), 0, 255), tclamp((int)(CB(k) * m), 0, 255), 255); };
+    auto mixW = [](u32 k, float a) { return RGBA((int)(CR(k) + (255 - CR(k)) * a), (int)(CG(k) + (255 - CG(k)) * a), (int)(CB(k) + (255 - CB(k)) * a), 255); };
+    if (d <= 1.f) {
+        float rim = (1.f - sqrtf(d)) * tmin(rx, ry);   // px in from the edge
+        if (rim < 1.2f) return shade(c, 0.45f);        // a dark outline
+        float hx = u + 0.38f, hy = v + 0.42f;          // the shine, up and left
+        if (hx * hx / 0.03f + hy * hy / 0.07f < 1.f) return mixW(c, 0.8f);
+        float lit = 1.05f - 0.35f * tmax(0.f, u * 0.55f + v * 0.85f) - 0.15f * d * d;   // darker toward the bottom right
+        return shade(c, lit);
+    }
+    // the knot under it: a little triangle
+    float ky = py - (cy + ry), kh = b.r * 0.16f + 1.f;
+    if (ky >= -1.f && ky <= kh && fabsf(px - cx) <= 1.f + ky * 0.7f) return shade(c, 0.6f);
+    // the string, waving as it hangs
+    float sy = py - (cy + ry + kh), len = b.r * 2.6f;
+    if (sy >= 0 && sy <= len) {
+        float w = BALLOON_TAU * t / (float)FX_LOOP * 2.f;
+        float sx = cx + sinf(sy / tmax(4.f, b.r * 0.45f) - w + b.phase) * (b.r * 0.10f) * (sy / len + 0.2f);
+        if (fabsf(px - sx) <= 0.6f) return HEX(0x505050);
+    }
+    return 0;
+}
+// the box (canvas px) a balloon can cover anywhere in its bob
+static IRect balloonBox(const Balloon& b) {
+    float rx = b.r * 1.1f + 2, top = b.r * 1.18f + b.r * 0.22f + 2, bottom = b.r * 1.18f + b.r * 0.22f + b.r * 0.16f + 1 + b.r * 2.6f + 2;
+    return mkRect((int)floorf(b.x - rx), (int)floorf(b.y - top), (int)ceilf(2 * rx) + 1, (int)ceilf(top + bottom) + 1);
+}
+static void balloonsOver(const Doc& d, std::vector<u32>& out, float t) {   // on top of the flattened picture (exports)
+    for (auto& b : d.balloons) {
+        IRect r = balloonBox(b).clipped(d.w, d.h);
+        for (int y = r.y0; y < r.y1; y++) for (int x = r.x0; x < r.x1; x++) { u32 c = balloonPx(b, t, x + .5f, y + .5f); if (c) out[(size_t)y * d.w + x] = c; }
+    }
+}
 static void flatten(const Doc& d, std::vector<u32>& out, float t) {
     out.assign((size_t)d.w * d.h, 0);
     for (int y = 0; y < d.h; y++) for (int x = 0; x < d.w; x++) out[(size_t)y * d.w + x] = compositeAt(d, x, y, t, true);
+    balloonsOver(d, out, t);
 }
 
 // ---------------------------------------------------------------- undo ----------------------------------------------------------------
 // Two kinds of step: pixels (a rectangle of one layer, before and after) and structure (the layer list and
 // canvas size; operations that rewrite pixels of many layers make new Layer objects so the old ones live on here).
 struct LayerRef { LayerP p; std::string name; bool visible; float opacity; };
-struct DocShape { std::vector<LayerRef> refs; int w = 0, h = 0, active = 0; std::vector<BallRow> balls; };   // balls: where they were (resizing from the left / top moves them)
+struct DocShape { std::vector<LayerRef> refs; int w = 0, h = 0, active = 0; std::vector<BallRow> balls; std::vector<Balloon> balloons; };   // balls: where they were (resizing from the left / top moves them)
 struct UndoStep {
     std::string what; bool structural = false;
     LayerP layer; IRect r; std::vector<u32> bc, bf, ac, af;
@@ -270,13 +324,14 @@ static size_t g_undoBytes = 0;
 static const size_t UNDO_BUDGET = (size_t)1200 << 20;
 
 static DocShape captureShape() {
-    DocShape s; s.w = g_doc.w; s.h = g_doc.h; s.active = g_doc.active; s.balls = g_doc.balls;
+    DocShape s; s.w = g_doc.w; s.h = g_doc.h; s.active = g_doc.active; s.balls = g_doc.balls; s.balloons = g_doc.balloons;
     for (auto& l : g_doc.layers) s.refs.push_back({ l, l->name, l->visible, l->opacity });
     return s;
 }
 static void applyShape(const DocShape& s) {
     // ball positions as they were (balls added since keep theirs: their own undo steps look after them)
     for (size_t i = 0; i < s.balls.size() && i < g_doc.balls.size(); i++) g_doc.balls[i] = s.balls[i];
+    g_doc.balloons = s.balloons;   // balloons placed / popped are shape steps, so this is always the right set
     g_doc.w = s.w; g_doc.h = s.h; g_doc.layers.clear();
     for (auto& r : s.refs) { r.p->name = r.name; r.p->visible = r.visible; r.p->opacity = r.opacity; r.p->gpuSlot = -1; r.p->version++; g_doc.layers.push_back(r.p); }
     g_doc.active = tclamp(s.active, 0, (int)g_doc.layers.size() - 1);
@@ -389,8 +444,9 @@ static void docMergeDown() {
     pushShapeUndo("Merge down", b);
 }
 // rebuild every layer through f(src layer) -> new layer (flip / rotate / resize), as one undo step
-static void docTransform(const std::string& what, int nw, int nh, const std::function<void(const Layer&, Layer&)>& f) {
+static void docTransform(const std::string& what, int nw, int nh, const std::function<void(const Layer&, Layer&)>& f, const std::function<void(Balloon&)>& balloon = nullptr) {
     DocShape b = captureShape();
+    if (balloon) for (auto& k : g_doc.balloons) balloon(k);   // balloons go where the picture under them goes (still upright)
     for (auto& lp : g_doc.layers) {
         LayerP n = std::make_shared<Layer>(); n->name = lp->name; n->visible = lp->visible; n->opacity = lp->opacity;
         n->col.assign((size_t)nw * nh, 0); n->fx.assign((size_t)nw * nh, 0);
@@ -406,7 +462,7 @@ static void docFlip(bool horiz) {
             size_t si = horiz ? (size_t)y * W + (W - 1 - x) : (size_t)(H - 1 - y) * W + x;
             d.col[(size_t)y * W + x] = s.col[si]; d.fx[(size_t)y * W + x] = s.fx[si];
         }
-    });
+    }, [&](Balloon& b) { if (horiz) b.x = W - b.x; else b.y = H - b.y; });
 }
 static void docRotate(bool right) {
     int W = g_doc.w, H = g_doc.h;
@@ -415,20 +471,21 @@ static void docRotate(bool right) {
             int nx = right ? H - 1 - y : y, ny = right ? x : W - 1 - x;
             d.col[(size_t)ny * H + nx] = s.col[(size_t)y * W + x]; d.fx[(size_t)ny * H + nx] = s.fx[(size_t)y * W + x];
         }
-    });
+    }, [&](Balloon& b) { float x = b.x, y = b.y; b.x = right ? H - y : y; b.y = right ? x : W - x; });
 }
 // canvas size: anchor top-left. The bottom layer gets the background colour in new space.
 // new size nw x nh; the old picture's top-left lands at (ox, oy) (negative crops from the left / top)
 static void docResizeCanvas(int nw, int nh, u32 bg, int ox = 0, int oy = 0) {
     int W = g_doc.w, H = g_doc.h; bool first = true;
     if (ox || oy) for (auto& b : g_doc.balls) { b.v[0][0] += ox; b.v[0][1] += oy; }   // before the undo snapshot's "after"
-    DocShape keep; bool moved = ox || oy; if (moved) { keep = captureShape(); for (auto& b : keep.balls) { b.v[0][0] -= ox; b.v[0][1] -= oy; } }
+    if (ox || oy) for (auto& b : g_doc.balloons) { b.x += ox; b.y += oy; }
+    DocShape keep; bool moved = ox || oy; if (moved) { keep = captureShape(); for (auto& b : keep.balls) { b.v[0][0] -= ox; b.v[0][1] -= oy; } for (auto& b : keep.balloons) { b.x -= ox; b.y -= oy; } }
     docTransform("Canvas size", nw, nh, [&](const Layer& s, Layer& d) {
         if (first) { std::fill(d.col.begin(), d.col.end(), bg); first = false; }
         for (int y = tmax(0, -oy); y < H; y++) { int ny = y + oy; if (ny >= nh) break; if (ny < 0) continue;
             for (int x = tmax(0, -ox); x < W; x++) { int nx = x + ox; if (nx >= nw) break; if (nx < 0) continue; d.col[(size_t)ny * nw + nx] = s.col[(size_t)y * W + x]; d.fx[(size_t)ny * nw + nx] = s.fx[(size_t)y * W + x]; } }
     });
-    if (moved && !g_undo.empty()) { g_undo.back().before.balls = keep.balls; g_undo.back().after.balls = g_doc.balls; }
+    if (moved && !g_undo.empty()) { g_undo.back().before.balls = keep.balls; g_undo.back().after.balls = g_doc.balls; g_undo.back().before.balloons = keep.balloons; g_undo.back().after.balloons = g_doc.balloons; }
 }
 static void docScale(int nw, int nh) {
     int W = g_doc.w, H = g_doc.h;
@@ -445,5 +502,5 @@ static void docScale(int nw, int nh) {
                 d.col[(size_t)y * nw + x] = s.col[si]; d.fx[(size_t)y * nw + x] = s.fx[si];
             }
         }
-    });
+    }, [&](Balloon& b) { float kx = (float)nw / W, ky = (float)nh / H; b.x *= kx; b.y *= ky; b.r = tmax(2.f, b.r * sqrtf(kx * ky)); });
 }

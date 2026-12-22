@@ -290,7 +290,7 @@ static void deselect() { finishPending(); selCommit(); selClearMask(); }
 // ---------------------------------------------------------------- document level actions ----------------------------------------------------------------
 static std::string docName() { return g_doc.path.empty() ? std::string("untitled") : fileName(g_doc.path); }
 static void afterDocChange() { TS = ToolState(); selClearMask(); g_act = Action(); g_zoom = 1; zoomFit(); }
-static bool docHasFx() { for (auto& l : g_doc.layers) for (u32 f : l->fx) if (f & 255) return true; return false; }
+static bool docHasFx() { if (!g_doc.balloons.empty()) return true; for (auto& l : g_doc.layers) for (u32 f : l->fx) if (f & 255) return true; return false; }
 static void planesFinishNow();
 static std::string g_devSaveName;   // the default name for saving a Dev grab
 static bool g_dithAsked = false;   // dithering only applies to saves from the Save As dialog, never a plain Ctrl+S
@@ -893,6 +893,8 @@ static std::vector<OptItem> buildOptions() {
                 }
             }, [k]() { g_eyeMode = k; }, EYE_MODE_NAMES[k] });
         adjust(bx, sz, 4, 126, "Eye size"); break;
+    case T_BALLOON:
+        adjust(bx, sz, 8, 300, "Balloon size"); break;
     case T_TERMITES:
         adjust(ax, &g_termiteCount, 1, 40, "Termites per click");
         adjust(bx, sz, 1, 40, "Tunnel width"); break;
@@ -1145,12 +1147,15 @@ static void canvasDragEnd() {
     g_panX -= D.ox * g_zoom; g_panY -= D.oy * g_zoom;   // the picture stays where it was on screen; only the edge you dragged moves
     clampPan(); toast(fmt("Canvas size %d x %d", g_doc.w, g_doc.h), 1.5);
 }
+static void drawBalloons();
+static void balloonsHazards();
 static void drawCanvasOverlays() {
     setClip(LY.view);
     int phase = (int)(g_now * 8);
     {   // the concept's 3 x 3 canvas handles (white with a black centre) around the picture
         for (int i = 0; i < 8; i++) { IRect h = canvasHandle(i); fillRect(h.x0, h.y0, 3, 3, C_WHITE); pset(h.x0 + 1, h.y0 + 1, C_DARK); }
     }
+    drawBalloons();   // over the picture, under the selection outline and tool previews
     if (g_cdrag.handle >= 0) {   // dragging a handle: the new canvas edge as a dotted outline
         const CanvasDrag& D = g_cdrag;
         int ux0 = cxToUI((float)-D.ox), uy0 = cyToUI((float)-D.oy), ux1 = cxToUI((float)(D.nw - D.ox)), uy1 = cyToUI((float)(D.nh - D.oy));
@@ -1765,6 +1770,56 @@ static void sprayFrame(double dt) {
     dripsStep(dt, true, out);
     if (!out.empty()) { g_act.dirty.add(out); recompose(out); }
 }
+// ---- balloons (goochie): click to tie one on; they bob over the picture until something pops them ----
+static void balloonPlace(int btn, float cx, float cy) {
+    if ((int)g_doc.balloons.size() >= MAX_BALLOONS) { toast("That's as many balloons as one picture can hold", 2.0); return; }
+    finishPending(); selCommit();
+    u32 c = btn == 1 ? g_bg : g_fg; if (!CA(c)) c = HEX(0xE02030);   // a see-through colour: a red one
+    Balloon b = {}; b.x = cx; b.y = cy; b.r = tmax(4.f, g_balloonSize / 2.f); b.phase = rndf() * BALLOON_TAU; b.col = withA(c, 255); b.seed = (u32)(rndf() * 1e9f);
+    DocShape before = captureShape(); g_doc.balloons.push_back(b); pushShapeUndo("Balloon", before);
+}
+// pop every balloon touching the circle (x, y, rad) as it is right now; rubber shreds fly off on screen
+static int balloonsPopCircle(float x, float y, float rad) {
+    auto hits = [&](const Balloon& b, float& cx, float& cy) {
+        balloonCenter(b, (float)g_fxTime, cx, cy);
+        float dx = (x - cx) / (b.r + rad), dy = (y - cy) / (b.r * 1.18f + rad); return dx * dx + dy * dy <= 1.f;
+    };
+    { bool any = false; float a, c; for (auto& b : g_doc.balloons) if (hits(b, a, c)) { any = true; break; } if (!any) return 0; }
+    DocShape before = captureShape(); int n = 0;
+    for (size_t i = 0; i < g_doc.balloons.size();) {
+        const Balloon& b = g_doc.balloons[i]; float cx, cy;
+        if (!hits(b, cx, cy)) { i++; continue; }
+        float ux = (originX() + cx * g_zoom) / g_scale, uy = (originY() + cy * g_zoom) / g_scale, ur = b.r * g_zoom / g_scale;
+        for (int k = 0; k < 26; k++) {
+            float a = rndf() * BALLOON_TAU, v = (60 + rndf() * 160) * tmax(1.f, ur / 30.f);
+            g_parts.push_back({ ux + cosf(a) * ur * 0.6f, uy + sinf(a) * ur * 0.7f, cosf(a) * v, sinf(a) * v - 50, 0.25f + rndf() * 0.35f, k % 5 == 0 ? HEX(0xFFFFFF) : b.col });
+        }
+        g_doc.balloons.erase(g_doc.balloons.begin() + i); n++;
+    }
+    if (n) { pushShapeUndo(n == 1 ? "Pop balloon" : "Pop balloons", before); toast(n == 1 ? "Pop!" : fmt("Pop! x%d", n), 1.2); achAdd("pops", n); }
+    return n;
+}
+static int balloonsPopSegment(float x0, float y0, float x1, float y1, float rad) {   // along a line (the laser beam)
+    float len = hypotf(x1 - x0, y1 - y0); int steps = tmax(1, (int)ceilf(len / tmax(2.f, rad))), n = 0;
+    for (int s = 0; s <= steps && !g_doc.balloons.empty(); s++) { float t = (float)s / steps; n += balloonsPopCircle(x0 + (x1 - x0) * t, y0 + (y1 - y0) * t, rad); }
+    return n;
+}
+static void drawBalloons() {   // over the canvas, sampled per canvas pixel so they look the same as in a saved picture
+    if (g_doc.balloons.empty()) return;
+    float t = (float)g_fxTime;
+    for (auto& b : g_doc.balloons) {
+        IRect cb = balloonBox(b).clipped(g_doc.w, g_doc.h); if (cb.empty()) continue;
+        int ux0 = tmax(LY.view.x0, cxToUI((float)cb.x0)), uy0 = tmax(LY.view.y0, cyToUI((float)cb.y0)), ux1 = tmin(LY.view.x1, cxToUI((float)cb.x1) + 1), uy1 = tmin(LY.view.y1, cyToUI((float)cb.y1) + 1);
+        for (int uy = uy0; uy < uy1; uy++) {
+            float fy = ((uy + .5f) * g_scale - originY()) / g_zoom; if (fy < cb.y0 || fy >= cb.y1) continue;
+            for (int ux = ux0; ux < ux1; ux++) {
+                float fx = ((ux + .5f) * g_scale - originX()) / g_zoom; if (fx < cb.x0 || fx >= cb.x1) continue;
+                u32 c = balloonPx(b, t, floorf(fx) + .5f, floorf(fy) + .5f); if (c) pset(ux, uy, c);
+            }
+        }
+    }
+}
+
 // ---- bomb: a lit bomb sits on the picture, the fuse burns down, then it blows the paint apart ----
 struct Bomb { float x, y, t, R; LayerP L; u32 seed; };
 static std::vector<Bomb> g_bombs;
@@ -1843,6 +1898,7 @@ static void bombExplode(const Bomb& b) {
         for (int yy = 0; yy < sz; yy++) for (int xx = 0; xx < sz; xx++) put(px + xx, py + yy, c, f);
     }
     g_act.dirty = box; ballsStay(box); layerTouch(L, box); actEnd();
+    balloonsPopCircle(cx, cy, R * 1.6f);   // the blast pops balloons
     // sparks and a flash on screen
     float ux = (originX() + cx * g_zoom) / g_scale, uy = (originY() + cy * g_zoom) / g_scale, ur = R * g_zoom / g_scale;
     int np = 80 + (int)tmin(400.f, ur * 2);
@@ -3833,6 +3889,7 @@ static void toolDown(int btn, float cx, float cy, bool dbl) {
     if (g_tool == T_PAINTBALL) { pbDown(btn, cx, cy); return; }
     if (g_tool == T_FIRE) { fireDown(btn, cx, cy); return; }
     if (g_tool == T_TERMITES) { termitesDown(btn, cx, cy); return; }
+    if (g_tool == T_BALLOON) { balloonPlace(btn, cx, cy); TS.btn = -1; return; }
     if (g_tool == T_LASER) { laserDown(btn, cx, cy); return; }
     if (g_tool == T_RAYS) { raysPlace(btn, cx, cy); TS.btn = -1; return; }
     if (g_tool == T_EYES) { eyesDown(btn, cx, cy); return; }
@@ -3993,7 +4050,7 @@ static void toolUp(int btn, float cx, float cy) {
     TS.btn = -1;
     if (g_tool == T_DRIFT) { g_car.held = false; return; }   // let go: it coasts on, still marking, until it stops
     if (g_tool == T_PAINTBALL) { g_pbHeld = false; return; }   // balls still in the air land, drips run, then the step ends
-    if (g_tool == T_LASER) { if (laserMine()) actEnd(); g_lzPts.clear(); return; }
+    if (g_tool == T_LASER) { if (laserMine()) { balloonsHazards(); actEnd(); } g_lzPts.clear(); return; }
     if (g_tool == T_EYES) { eyesUp(); return; }
     if (g_tool == T_LIGHTNING) { boltUp(cx, cy); return; }
     if (g_tool == T_ARROW) { if (arrowMine()) { arrowMove(cx, cy, (platMods() & MOD_SHIFT) != 0); actEnd(); } return; }
@@ -4362,6 +4419,29 @@ static void appInit() {
     if (g_lastDir.empty()) g_lastDir = platHomeDir();
     docNew(800, 600, HEX(0xFFFFFF));
 }
+// goochie: the laser, fire and the drift car pop balloons they touch (the bomb pops them when it goes off)
+static void balloonsHazards() {
+    if (g_doc.balloons.empty()) return;
+    if (laserMine() && g_lzPts.size() >= 4) {
+        float rad = tmax(1.f, g_laserSize / 2.f);
+        for (size_t k = 0; k + 3 < g_lzPts.size(); k += 2) balloonsPopSegment(g_lzPts[k], g_lzPts[k + 1], g_lzPts[k + 2], g_lzPts[k + 3], rad);
+    }
+    // fire and the car sweep from where they were last frame, so a fast drag can't jump over a balloon
+    static float fx = 0, fy = 0, dx = 0, dy = 0; static bool fOn = false, dOn = false;
+    bool f = g_tool == T_FIRE && TS.btn >= 0 && (fireMine("Torch") || fireMine("Flames") || fireMine("Lava"));
+    if (f) {
+        bool fl = fireMine("Flames"); float x = fl ? g_flameLX : g_fireX, y = fl ? g_flameLY : g_fireY;
+        int sz = fl ? g_flameSize : fireMine("Lava") ? g_lavaSize : g_torchSize;
+        balloonsPopSegment(fOn ? fx : x, fOn ? fy : y, x, y, tmax(2.f, sz / 2.f)); fx = x; fy = y;
+    }
+    fOn = f;
+    bool d = g_tool == T_DRIFT && g_car.placed && (g_car.held || hypotf(g_car.vx, g_car.vy) > 5.f);
+    if (d) {
+        bool same = dOn && hypotf(g_car.x - dx, g_car.y - dy) < g_driftSize * 2.f;   // further than that: it was put down somewhere else
+        balloonsPopSegment(same ? dx : g_car.x, same ? dy : g_car.y, g_car.x, g_car.y, g_driftSize * 0.45f); dx = g_car.x; dy = g_car.y;
+    }
+    dOn = d;
+}
 static void appUpdateParticles(double dt) {
     for (auto& p : g_parts) { p.x += p.vx * (float)dt; p.y += p.vy * (float)dt; p.vy += 400 * (float)dt; p.life -= (float)dt; }
     g_parts.erase(std::remove_if(g_parts.begin(), g_parts.end(), [](const Particle& p) { return p.life <= 0; }), g_parts.end());
@@ -4374,7 +4454,7 @@ static void appUpdate() {
     float sc = uiScaleFor(w, h, uiScaleWanted());
     int uw = (int)ceilf(w / sc), uh = (int)ceilf(h / sc);
     if (uw != UW || uh != UH || sc != g_scale || w != g_winW || h != g_winH) { float oz = g_zoom; g_scale = sc; g_winW = w; g_winH = h; uiResize(uw, uh); doLayout(); g_zoom = oz; clampPan(); }
-    sprayFrame(dt); dripsSettle(dt); bombsUpdate(dt); drainFrame(dt); planesUpdate(dt); treeUpdate(dt); possessedFrame(dt); twirlFrame(dt); driftFrame(dt); pbFrame(dt); torchFrame(dt); lavaFrame(dt); termitesFrame(dt); appUpdateParticles(dt);
+    sprayFrame(dt); dripsSettle(dt); bombsUpdate(dt); drainFrame(dt); planesUpdate(dt); treeUpdate(dt); possessedFrame(dt); twirlFrame(dt); driftFrame(dt); pbFrame(dt); torchFrame(dt); lavaFrame(dt); termitesFrame(dt); balloonsHazards(); appUpdateParticles(dt);
     achTick();
     updateCanvasMouse(); updateHover(); setCursorForPos();
     static std::string lastTitle; std::string t = (g_doc.modified ? "*" : "") + docName() + " - GGPaint"; if (t != lastTitle) { platSetTitle(t); lastTitle = t; }

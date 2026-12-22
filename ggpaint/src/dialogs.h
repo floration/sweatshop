@@ -291,6 +291,12 @@ struct FileDialog : Dialog {
             prevKey = key; prevW = tmin(cw, g_doc.w); prevH = tmin(ch, g_doc.h); prevPx.assign((size_t)prevW * prevH, 0);
             int x0 = (g_doc.w - prevW) / 2, y0 = (g_doc.h - prevH) / 2;
             for (int y = 0; y < prevH; y++) for (int x = 0; x < prevW; x++) prevPx[(size_t)y * prevW + x] = compositeAt(g_doc, x0 + x, y0 + y, (float)g_fxTime, true);
+            for (auto& b : g_doc.balloons) {   // balloons float over the picture, as they do in the saved file
+                IRect r = balloonBox(b);
+                for (int y = tmax(r.y0, y0); y < tmin(r.y1, y0 + prevH); y++) for (int x = tmax(r.x0, x0); x < tmin(r.x1, x0 + prevW); x++) {
+                    u32 c = balloonPx(b, (float)g_fxTime, x + .5f, y + .5f); if (c) prevPx[(size_t)(y - y0) * prevW + x - x0] = c;
+                }
+            }
             ditherFlat(prevPx, prevW, prevH, g_dith);
         }
         IRect old = g_clip; setClip(mkRect(p.x0 + 2, p.y0 + 2, p.w() - 4, p.h() - 4));

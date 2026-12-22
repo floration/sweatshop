@@ -259,7 +259,9 @@ static Icon IC_LAVA = { "................", "..kkkkkkkkkkkk..", ".krrooyyyoorrrk
 static Icon IC_MARKER = { "................", "............kk..", "...........kggk.", "..........kggk..", ".........krrk...", "........krrrk...", ".......krrrk....", "......krrrk.....",
                           ".....krrrk......", "....krrrk.......", "...kwrrk........", "..krrrk.........", "..krrk..........", "..rrk...........", "................", "................" };
 // termites: a plank of wood with tunnels chewed through it, and a pale termite on it
-static Icon IC_TERMITES = { "................", "BBBBBBBBBBBBBBBB", "BBoB..BBBoBBBBBB", "BB..BB.BBBBoB..B", "BB.BBBB..BB..BBB", "BoBBBBBBB..BBBBB", "BBBBoBBBBBBBBoBB", "B..BBBBBBBk.kBBB",
+static Icon IC_BALLOON = { "....kkkkk.......", "...krrrrrk......", "..krwwrrrrk.....", "..krwrrrrrk.....", "..krrrrrrRk.....", "..krrrrrrRk.....", "..krrrrrRRk.....", "...krrrRRk......",
+                           "....krRRk.......", ".....kRk........", "......k.........", ".......k........", "......k.........", ".....k..........", "......k.........", ".......k........" };
+static Icon IC_TERMITES ={ "................", "BBBBBBBBBBBBBBBB", "BBoB..BBBoBBBBBB", "BB..BB.BBBBoB..B", "BB.BBBB..BB..BBB", "BoBBBBBBB..BBBBB", "BBBBoBBBBBBBBoBB", "B..BBBBBBBk.kBBB",
                             "BB...BBBBBBkRkBB", "BBBB..BBBkswsBBB", "BBoBB..BBkswsBBB", "BBBBBB..Bkswsk.B", "BBBBBBB....wwk.B", "BBBBBBBBBBkkkBBB", "BBBBBBBBBBBBBBBB", "................" };
 static Icon IC_REPLACE = { "................", ".kkkkkkkkkkkkkk.", ".kbbbbbbbbbbbbk.", ".kbkkkkkkkkkkbk.", ".kbkcccccccckbk.", ".kbkckkkkkkckbk.", ".kbkckbbbbkckbk.", ".kbkckbbbbkckbk.",
                            ".kbkckbbbbkckbk.", ".kbkckbbbbkckbk.", ".kbkckkkkkkckbk.", ".kbkcccccccckbk.", ".kbkkkkkkkkkkbk.", ".kbbbbbbbbbbbbk.", ".kkkkkkkkkkkkkk.", "................" };

@@ -17,18 +17,19 @@ enum Tool {
     T_LASER, T_RAYS, T_EYES, T_WIRE,         // the laser pointer, god rays, googly eyes, the heartbeat wire (the 10th row)
     T_LIGHTNING, T_MARKER,                   // the 11th row (the highlighter moved here when its cell became the red arrow)
     T_TERMITES,                              // termites chew tunnels through the paint
+    T_BALLOON,                               // floating balloons that bob over the picture (goochie)
     T_COUNT
 };
 static int TOOL_COLS = 5;   // goochie: 5 tools per row (the concept had 4); more only when the window is too short for 5
 static const char* const* TOOL_ICONS[T_COUNT] = {
     IC_POLYSEL, IC_RECTSEL, IC_ELLSEL, IC_FREESEL, IC_ERASER, IC_FILL, IC_GRADIENT, IC_BALL, IC_PICKER, IC_ZOOM, 0, IC_TREE,
     IC_PENCIL, IC_BRUSH, IC_CALLIG, IC_STAMP, IC_AIRBRUSH, IC_TEXT, IC_PIXSORT, IC_DRAIN, IC_LINE, IC_CURVE, IC_POLYGON, IC_PLANE,
-    IC_RECT, IC_ELLIPSE, IC_RRECT, IC_BUBBLE, IC_BOMB, IC_ARROW, IC_REPLACE /* the concept sprite (a swirl) is what's drawn */, IC_GRASS, IC_POSSESSED, IC_DRIFT, IC_PAINTBALL, IC_FIRE, IC_LASER, IC_RAYS, IC_EYES, IC_WIRE, IC_BOLT, IC_MARKER, IC_TERMITES };
+    IC_RECT, IC_ELLIPSE, IC_RRECT, IC_BUBBLE, IC_BOMB, IC_ARROW, IC_REPLACE /* the concept sprite (a swirl) is what's drawn */, IC_GRASS, IC_POSSESSED, IC_DRIFT, IC_PAINTBALL, IC_FIRE, IC_LASER, IC_RAYS, IC_EYES, IC_WIRE, IC_BOLT, IC_MARKER, IC_TERMITES, IC_BALLOON };
 static const char* TOOL_NAMES[T_COUNT] = {
     "Polygon Select", "Select", "Ellipse Select", "Free-Form Select", "Eraser", "Fill With Color", "Gradient", "Bouncy Ball",
     "Pick Color", "Magnifier", "Shader Brush", "Tree", "Pencil", "Brush", "Calligraphy Pen", "Clone Stamp",
     "Spray Can", "Text", "Pixel Sort", "Pixel Drain", "Line", "Curve", "Polygon", "Bottle Rocket",
-    "Rectangle", "Ellipse", "Rounded Rectangle", "Speech Bubble", "Bomb", "Red Arrow", "Twirl", "Grass", "Possessed Marker", "Drift Car", "Paintball Gun", "Fire", "Laser Pointer", "God Rays", "Googly Eyes", "Heartbeat Wire", "Lightning", "Marker", "Termites" };
+    "Rectangle", "Ellipse", "Rounded Rectangle", "Speech Bubble", "Bomb", "Red Arrow", "Twirl", "Grass", "Possessed Marker", "Drift Car", "Paintball Gun", "Fire", "Laser Pointer", "God Rays", "Googly Eyes", "Heartbeat Wire", "Lightning", "Marker", "Termites", "Balloons" };
 static const char* TOOL_HINTS[T_COUNT] = {
     "Click corners to select a polygon; double-click or click the first corner to close it.",
     "Drag to select a rectangle. Drag a selection to move it, Ctrl+drag to copy it.",
@@ -66,7 +67,8 @@ static const char* TOOL_HINTS[T_COUNT] = {
     "Drag a line: it's drawn as a heart monitor's trace made of twisted chrome barbed wire, and a beat sweeps along it once a second. Shift snaps the angle.",
     "Click: lightning strikes down from the top of the picture to that spot. Drag: a bolt arcs between where you pressed and where you let go. It flashes, flickers and strikes again along a new path, in your color. Right-click uses the background color.",
     "A see-through highlighter that never builds up within one stroke.",
-    "Click to let a colony of termites loose on the layer (hold to keep more coming): they wander through the paint chewing see-through tunnels with gnawed edges, until they've had their fill." };
+    "Click to let a colony of termites loose on the layer (hold to keep more coming): they wander through the paint chewing see-through tunnels with gnawed edges, until they've had their fill.",
+    "Click to tie a balloon there, in your color (right-click: the background color). Each one bobs up and down on its own beat and stays, GIFs too. The laser, fire, the bomb and the drift car pop them." };
 
 // what the screen shader gets every frame (std140 layout, see shaders/screen.frag)
 struct UBOData {
@@ -108,6 +110,7 @@ static int g_raySize = 60, g_rayStrength = 70, g_rayAngle = 15;   // god rays: w
 static int g_eyeSize = 30, g_eyeMode = 0;   // googly eyes: diameter; 0 pupil rolls back and forth, 1 round in a circle
 static const char* EYE_MODE_NAMES[2] = { "Back and forth: the pupil rolls from side to side along the bottom, wobbling", "Round and round: the pupil rolls in a circle round the rim" };
 static int g_termiteSize = 4, g_termiteCount = 6;   // termites: tunnel width; how many come out per click
+static int g_balloonSize = 40;                      // balloons: how wide
 static int g_wireSize = 5, g_wireBeat = 50;   // heartbeat wire: wire thickness; how tall the beats are
 static bool g_pencilPP = false;   // the pencil's pixel perfect mode (no L-shaped corners in freehand lines)
 static int g_brushHatch = 0;   // the brush paints: 0 solid, 1 hatched, 2 cross-hatched
@@ -162,6 +165,7 @@ static int* toolSizePtr(int t) {
     case T_EYES: return &g_eyeSize;
     case T_WIRE: return &g_wireSize;
     case T_TERMITES: return &g_termiteSize;
+    case T_BALLOON: return &g_balloonSize;
     case T_LIGHTNING: return &g_boltSize;
     case T_ARROW: return &g_arrowSize;
     case T_FIRE: return g_fireMode == 0 ? &g_torchSize : g_fireMode == 1 ? &g_flameSize : &g_lavaSize;
@@ -242,7 +246,7 @@ static void saveConfig() {
     fprintf(f, "rays=%d\nraystrength=%d\nrayangle=%d\n", g_raySize, g_rayStrength, g_rayAngle);
     fprintf(f, "eyes=%d\neyemode=%d\n", g_eyeSize, g_eyeMode);
     fprintf(f, "wire=%d\nwirebeat=%d\n", g_wireSize, g_wireBeat);
-    fprintf(f, "termites=%d\ntermitecount=%d\n", g_termiteSize, g_termiteCount);
+    fprintf(f, "termites=%d\ntermitecount=%d\nballoon=%d\n", g_termiteSize, g_termiteCount, g_balloonSize);
     fprintf(f, "bolt=%d\nboltbranch=%d\narrow=%d\n", g_boltSize, g_boltBranch, g_arrowSize);
     fprintf(f, "brushhatch=%d\n", g_brushHatch);
     fprintf(f, "pencilpp=%d\n", g_pencilPP ? 1 : 0);
@@ -302,6 +306,7 @@ static void loadConfig() {
         else if (k == "wire") g_wireSize = tclamp(iv, 2, 24);
         else if (k == "wirebeat") g_wireBeat = tclamp(iv, 10, 200);
         else if (k == "termites") g_termiteSize = tclamp(iv, 1, 40);
+        else if (k == "balloon") g_balloonSize = tclamp(iv, 8, 300);
         else if (k == "termitecount") g_termiteCount = tclamp(iv, 1, 40);
         else if (k == "bolt") g_boltSize = tclamp(iv, 1, 30);
         else if (k == "boltbranch") g_boltBranch = tclamp(iv, 0, 3);

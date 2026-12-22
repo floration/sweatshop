@@ -73,6 +73,12 @@ the wire thickness (right, also the mouse wheel); hold Shift for a straight line
 snapped to 15 degree steps. While you draw, the finished part of the wire is committed in steps and only
 the last few pixels near the mouse are redrawn, so even very long strokes stay smooth.
 
+Balloons (the red balloon, last in the toolbox): click to put one there in the foreground colour, right-click
+for the background colour. Each bobs up and down on its own beat, floating over every layer, and stays until
+something pops it: the laser's beam, fire (torch, flames or lava), a bomb's blast or the drift car. The
+option sets their size. Placing and popping are undo steps. Balloons are kept in the .ggp and drawn into
+every saved picture; in a GIF they bob and loop seamlessly. Flip, rotate and scale carry them along.
+
 Termites (the plank with tunnels, after the marker): click to let a colony loose on the active layer;
 hold the button to keep more coming out under the cursor. They scuttle through the paint leaving tracks
 in the foreground paint (colour / pattern / shader) walled in the background paint; right-click swaps
@@ -292,12 +298,12 @@ and the dither is fixed in place, so nothing shimmers; frames after the first on
 Pictures without shader paint save as a single-frame GIF. Settings, palette and recent files live in
 %APPDATA%\ggpaint\ggpaint.ini (~/.config/ggpaint on Linux).
 
-Achievements: click Achievements in the menu bar for the list (25 of them, with 1-bit icons and your
+Achievements: click Achievements in the menu bar for the list (26 of them, with 1-bit icons and your
 progress on the locked ones). When you unlock one, a light yellow "Achievement unlocked!" popup shows at the
 bottom right of the canvas for 5 seconds; several queue up one after another. They include using every
 tool (each fire kind counts), the bomb once / 50 times, 16 / 32 / 64 / 128 / 256 colours, every pattern,
 10 shaders / every shader, 16 layers, 100 undos, saving, an animated GIF, a dithered save, 25 trees,
-10 termite colonies, every possessed-marker sigil, zooming all the way in, painting after midnight and
+10 termite colonies, popping 10 balloons, every possessed-marker sigil, zooming all the way in, painting after midnight and
 opening Dev mode. Progress is kept in ggpaint.ini. To pause tracking, untick "Track achievements" in
 Options: nothing is counted or unlocked until you tick it again (what you already have is kept).
 
