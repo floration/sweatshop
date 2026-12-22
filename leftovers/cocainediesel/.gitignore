@@ -1,0 +1,12 @@
+# The top-level sweatshop .gitignore skips these, but the game needs them.
+!*.cfg
+!*.bmp
+
+# Personal settings, written by the game
+/base/config.cfg
+
+# Build output
+/build/
+/build.ninja
+*.pdb
+*.ilk
