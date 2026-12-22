@@ -10,11 +10,20 @@ static const char* KNAME[] = { "Drum kit", "Acoustic guitar", "Electric guitar",
 static const int MAXE = 48, MAXM = 12;
 static bool isKit(int k) { return k == K_DRUMS || k == K_PERC; }   // hits, not notes
 static bool isHeld(int k) { return k == K_VOICE || (k >= K_VIOLIN && k <= K_ORGAN); }   // sounds for as long as the key is down
-static Part* makeMelodic(int kind, u32 id, const Mat& m) {
+static int groupOf(int kind) { switch (kind) { case K_ACOUSTIC: return G_ACO; case K_ELECTRIC: return G_ELE; case K_BASS: return G_BASS; case K_PIANO: return G_PIANO; case K_TINE: return G_TINE; case K_NYLON: return G_NYLON; case K_UPRIGHT: return G_UPRIGHT; case K_BANJO: return G_BANJO; case K_VIOLIN: return G_VIOLIN; case K_CELLO: return G_CELLO; case K_SAX: return G_SAX; case K_TRUMPET: return G_TRUMPET; case K_FLUTE: return G_FLUTE; case K_ORGAN: return G_ORGAN; case K_VIBES: return G_VIBES; case K_MARIMBA: return G_MARIMBA; } return -1; }
+static Part* withCurve(Part* p, int g, const Mat& m) { if (p && g >= 0) p->radiate(m.cv[g]); return p; }
+static Part* makeMelodic_(int kind, u32 id, const Mat& m) {
     switch (kind) { case K_ACOUSTIC: return new Acoustic(id, m); case K_NYLON: return new Acoustic(id, m, BOX_NYLON); case K_UPRIGHT: return new Acoustic(id, m, BOX_UPRIGHT); case K_BANJO: return new Acoustic(id, m, BOX_BANJO); case K_ELECTRIC: return new Electric(false, id, m); case K_BASS: return new Electric(true, id, m); case K_PIANO: return new Piano(id, m); case K_TINE: return new Tine(id, m);
     case K_VIOLIN: return new Bowed(false, id, m); case K_CELLO: return new Bowed(true, id, m); case K_SAX: return new Wind(W_SAX, id, m); case K_TRUMPET: return new Wind(W_TRUMPET, id, m); case K_FLUTE: return new Wind(W_FLUTE, id, m); case K_ORGAN: return new Organ(id, m); case K_VIBES: return new BarSet(true, id, m); case K_MARIMBA: return new BarSet(false, id, m); } return 0;
 }
-static Part* makePerc(int p, u32 id, const Mat& m) { return p < 4 ? (Part*)new Drum(skinSpec(m, p), id + p) : p == 4 ? (Part*)new Bell(id, m) : (Part*)new Rattle(p == 6, id, m); }   // high conga, low conga, high bongo, low bongo, cowbell, tambourine, shaker
+static Part* makeMelodic(int kind, u32 id, const Mat& m) { return withCurve(makeMelodic_(kind, id, m), groupOf(kind), m); }
+// the kit: kick, snare, hi-hat, high, mid and floor tom, crash, ride, side snare
+static const int KITN = 9;
+static Part* makeKit(int p, u32 id, const Mat& m) {
+    switch (p) { case 0: return withCurve(new Drum(kickSpec(m), id), G_KICK, m); case 1: return withCurve(new Drum(snareSpec(m), id), G_SNARE, m); case 2: return withCurve(new Hat(id, m), G_HAT, m); case 6: return withCurve(new Cymbal(false, 17, id, m), G_CRASH, m); case 7: return withCurve(new Cymbal(true, 20, id, m), G_RIDE, m); case 8: return withCurve(new Drum(snareSpec(m, true), id), G_SNARE2, m); } return withCurve(new Drum(tomSpec(m, p - 3), id), G_TOM, m);
+}
+static bool kitNote(int n, int& p, int& k) { k = 0; switch (n) { case 35: case 36: p = 0; return true; case 38: p = 1; return true; case 40: p = 1; k = 1; return true; case 37: p = 1; k = 2; return true; case 42: p = 2; return true; case 44: p = 2; k = 2; return true; case 46: p = 2; k = 1; return true; case 54: p = 2; k = 3; return true; case 48: case 50: p = 3; return true; case 45: case 47: p = 4; return true; case 41: case 43: p = 5; return true; case 49: case 52: case 55: case 57: p = 6; return true; case 51: case 59: p = 7; return true; case 53: p = 7; k = 1; return true; case 39: p = 8; return true; } return false; }
+static Part* makePerc(int p, u32 id, const Mat& m) { return withCurve(p < 4 ? (Part*)new Drum(skinSpec(m, p), id + p) : p == 4 ? (Part*)new Bell(id, m) : (Part*)new Rattle(p == 6, id, m), p < 2 ? G_SKIN : p < 4 ? G_BONGO : p == 4 ? G_BELL : p == 5 ? G_TAMB : -1, m); }   // high conga, low conga, high bongo, low bongo, cowbell, tambourine, shaker
 static bool percNote(int n, int& p, int& k) { k = 0; switch (n) { case 63: p = 0; return true; case 62: p = 0; k = 3; return true; case 65: p = 0; k = 4; return true; case 64: case 66: p = 1; return true; case 60: p = 2; return true; case 61: p = 3; return true; case 56: p = 4; return true; case 54: p = 5; return true; case 58: p = 5; k = 1; return true; case 69: case 70: case 82: p = 6; return true; } return false; }
 
 // ---- the person: plays an imported recording from the mouth; without one, a simple sung vowel stands in
@@ -38,13 +47,13 @@ struct Inst {
         const vec3 F = { 0, 0, 1 }, U = { 0, 1, 0 }; auto add = [&](vec3 off, vec3 d, int t, float sz, int ch = 0) { EmDesc e = { off, norm(d), t, sz, (int)parts.size() - 1, ch }; em.push_back(e); };
         switch (o.kind) {
         case K_DRUMS: {
-            const DrumSpec sn = snareSpec(m); parts.emplace_back(new Drum(kickSpec(m), id)); add(V(0, .30f, .30f), F, DIR_DRUM, .20f); parts.emplace_back(new Drum(sn, id)); add(V(.27f, .66f, -.22f), U, DIR_DRUM, .13f); parts.emplace_back(new Hat(id, m)); add(V(.62f, .92f, -.12f), U, DIR_CYMBAL, .13f); parts.emplace_back(new Drum(tomSpec(m, 0), id)); add(V(.19f, .88f, .24f), U, DIR_DRUM, .10f); parts.emplace_back(new Drum(tomSpec(m, 1), id)); add(V(-.17f, .88f, .24f), U, DIR_DRUM, .12f);
-            parts.emplace_back(new Drum(tomSpec(m, 2), id)); add(V(-.55f, .56f, -.18f), U, DIR_DRUM, .16f); parts.emplace_back(new Cymbal(false, 17, id, m)); add(V(.60f, 1.34f, .34f), V(-.2f, 1, -.2f), DIR_CYMBAL, .17f); parts.emplace_back(new Cymbal(true, 20, id, m)); add(V(-.66f, 1.12f, .26f), V(.25f, 1, -.2f), DIR_CYMBAL, .20f); break; }
-        case K_ACOUSTIC: parts.emplace_back(new Acoustic(id, m)); add(V(0, .82f, .16f), F, DIR_GUITAR, .15f); break;
-        case K_ELECTRIC: parts.emplace_back(new Electric(false, id, m)); add(V(0, .38f, .16f), V(0, .15f, 1), DIR_AMP, .13f); break;
-        case K_BASS: parts.emplace_back(new Electric(true, id, m)); add(V(0, .55f, .20f), F, DIR_BASSAMP, .25f); break;
-        case K_PIANO: parts.emplace_back(new Piano(id, m)); add(V(.30f, 1.0f, .35f), V(-.55f, .75f, 0), DIR_PIANO, .35f, 0); add(V(.05f, 1.0f, 1.15f), V(-.55f, .75f, .1f), DIR_PIANO, .35f, 1); break;
-        case K_TINE: parts.emplace_back(new Tine(id, m)); add(V(0, .35f, .55f), V(0, .15f, 1), DIR_AMP, .13f); break;
+            static const struct { float x, y, z, dx, dy, dz; int dir; float sz; } P[KITN] = { { 0, .30f, .30f, 0, 0, 1, DIR_DRUM, .20f }, { .27f, .66f, -.22f, 0, 1, 0, DIR_DRUM, .13f }, { .62f, .92f, -.12f, 0, 1, 0, DIR_CYMBAL, .13f }, { .19f, .88f, .24f, 0, 1, 0, DIR_DRUM, .10f }, { -.17f, .88f, .24f, 0, 1, 0, DIR_DRUM, .12f }, { -.55f, .56f, -.18f, 0, 1, 0, DIR_DRUM, .16f }, { .60f, 1.34f, .34f, -.2f, 1, -.2f, DIR_CYMBAL, .17f }, { -.66f, 1.12f, .26f, .25f, 1, -.2f, DIR_CYMBAL, .20f }, { .74f, .64f, -.50f, 0, 1, 0, DIR_DRUM, .12f } };
+            for (int p = 0; p < KITN; p++) { parts.emplace_back(makeKit(p, id, m)); add(V(P[p].x, P[p].y, P[p].z), V(P[p].dx, P[p].dy, P[p].dz), P[p].dir, P[p].sz); } break; }
+        case K_ACOUSTIC: parts.emplace_back(makeMelodic(o.kind, id, m)); add(V(0, .82f, .16f), F, DIR_GUITAR, .15f); break;
+        case K_ELECTRIC: parts.emplace_back(makeMelodic(o.kind, id, m)); add(V(0, .38f, .16f), V(0, .15f, 1), DIR_AMP, .13f); break;
+        case K_BASS: parts.emplace_back(makeMelodic(o.kind, id, m)); add(V(0, .55f, .20f), F, DIR_BASSAMP, .25f); break;
+        case K_PIANO: parts.emplace_back(makeMelodic(o.kind, id, m)); add(V(.30f, 1.0f, .35f), V(-.55f, .75f, 0), DIR_PIANO, .35f, 0); add(V(.05f, 1.0f, 1.15f), V(-.55f, .75f, .1f), DIR_PIANO, .35f, 1); break;
+        case K_TINE: parts.emplace_back(makeMelodic(o.kind, id, m)); add(V(0, .35f, .55f), V(0, .15f, 1), DIR_AMP, .13f); break;
         case K_VOICE: { Voice* v = new Voice(id); parts.emplace_back(v); add(V(0, 1.56f, .10f), F, DIR_MOUTH, .02f); if (o.file[0]) { auto c = std::make_shared<Clip>(); if (loadClip(o.file, *c)) v->setClip(c); else o.file[0] = 0; } break; }
         case K_PERC: { static const float P[7][3] = { { -.24f, .75f, .02f }, { .14f, .75f, -.04f }, { .50f, .98f, .10f }, { .71f, .98f, .06f }, { .33f, 1.10f, .26f }, { -.56f, 1.02f, .16f }, { -.62f, .95f, -.12f } }; static const float SZ[7] = { .11f, .12f, .07f, .08f, .05f, .10f, .04f }; for (int p = 0; p < 7; p++) { parts.emplace_back(makePerc(p, id, m)); add(V(P[p][0], P[p][1], P[p][2]), p < 4 ? U : F, p < 4 ? DIR_DRUM : DIR_OMNI, SZ[p]); } break; }
         default: { static const struct { int k; float x, y, z, dy; int dir; float sz; } E[] = { { K_NYLON, 0, .82f, .16f, 0, DIR_GUITAR, .15f }, { K_UPRIGHT, 0, .72f, .22f, 0, DIR_GUITAR, .28f }, { K_BANJO, 0, .72f, .16f, 0, DIR_GUITAR, .12f }, { K_VIOLIN, 0, 1.30f, .06f, .25f, DIR_GUITAR, .08f }, { K_CELLO, 0, .58f, .16f, 0, DIR_GUITAR, .18f }, { K_SAX, 0, 1.02f, .20f, .35f, DIR_GUITAR, .08f }, { K_TRUMPET, 0, 1.38f, .30f, 0, DIR_BELL, .06f }, { K_FLUTE, .12f, 1.42f, .03f, 0, DIR_OMNI, .06f }, { K_VIBES, 0, .86f, 0, 1, DIR_OMNI, .35f }, { K_MARIMBA, 0, .88f, 0, 1, DIR_OMNI, .45f } };
@@ -60,8 +69,7 @@ struct Inst {
     void send(int at, int type, float a, float b) {
         if (type == EV_ON) { vh[vn % 40] = (u8)clampf(b * 127 + 0.5f, 1, 127); vn++; }
         if (o.kind == K_PERC && type != EV_PANIC) { int p = 0, k = 0; if (type == EV_ON && percNote((int)a, p, k)) { Ev e = { at, type, (float)k, b }; parts[p]->q.push_back(e); } return; }
-        if (!isKit(o.kind)) { Ev e = { at, type, a, b }; parts[0]->q.push_back(e); return; } if (type == EV_PANIC) { for (auto& p : parts) { Ev e = { at, type, 0, 0 }; p->q.push_back(e); } return; } if (type != EV_ON) return; int p = -1, k = 0;
-        switch ((int)a) { case 35: case 36: p = 0; break; case 38: p = 1; break; case 40: p = 1; k = 1; break; case 37: p = 1; k = 2; break; case 42: p = 2; break; case 44: p = 2; k = 2; break; case 46: p = 2; k = 1; break; case 54: p = 2; k = 3; break; case 48: case 50: p = 3; break; case 45: case 47: p = 4; break; case 41: case 43: p = 5; break; case 49: case 52: case 55: case 57: p = 6; break; case 51: case 59: p = 7; break; case 53: p = 7; k = 1; break; } if (p < 0) return; Ev e = { at, type, (float)k, b }; parts[p]->q.push_back(e);
+        if (!isKit(o.kind)) { Ev e = { at, type, a, b }; parts[0]->q.push_back(e); return; } if (type == EV_PANIC) { for (auto& p : parts) { Ev e = { at, type, 0, 0 }; p->q.push_back(e); } return; } if (type != EV_ON) return; int p = -1, k = 0; if (!kitNote((int)a, p, k)) return; Ev e = { at, type, (float)k, b }; parts[p]->q.push_back(e);
     }
 };
 struct Mic { vec3 pos = { 0, 1, 0 }; float yaw = 0, pitch = 0; int type = 1, pat = 2; float gain = 0, pan = 0; bool mute = false, solo = false; char name[24] = "Mic"; float meter = 0, peak = 0; };

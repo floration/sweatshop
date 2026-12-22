@@ -67,7 +67,7 @@ Strings       Stiff strings with losses, plucked or struck at a real position, c
               pickup and tube-style amp.
 Bowed         The bow hair sticks to the string and slips, thousands of times a second; that friction makes the tone.
 Blown         A reed (sax), lips (trumpet) or an air jet (flute) drives the resonances of the tube. The player listens and
-              corrects the pitch, as a real one does.
+              corrects the pitch, as a real one does. Notes start with the tongue letting pent-up breath go.
 Bars          Tuned bars with real mallet contact over resonator tubes; the vibraphone's motor opens and shuts them.
 Organ         Tone wheels, drawbars, key click, valve amp, and a horn and drum that turn.
 Drums         Membrane modes of both heads coupled by the air between them; snare wires that bounce on the lower head.
@@ -82,28 +82,39 @@ Room          Early echoes are mirror images of the source, each with wall losse
 HOW CLOSE IS IT
 ---------------
 The material values were searched for by comparing with 82 recordings from sample libraries on drive I:. The score is the
-average difference in level over 28 pitch regions and 6 stretches of time. The simulation is 6.6 dB away on average; for the
-21 sounds with a second real recording, two real instruments are 8.7 dB away from each other. The values were chosen on
-these same recordings, and a single number does not mean it is indistinguishable. By instrument, in dB (lower is closer):
+average difference in level over 28 pitch regions and 6 stretches of time. The simulation is 3.7 dB away on average and never
+more than 5.0; for the 21 sounds with a second real recording, two real instruments are 8.7 dB away from each other. A single
+number does not mean it is indistinguishable. By instrument, in dB (lower is closer):
 
-    Drawbar organ    3.3 to 4.2       Kick and toms     6.3 to 8.6
-    Tambourine       4.3              Hi-hat            5.1 and 5.8
-    Violin           4.3 to 5.2       Crash, ride       4.8, 6.0
-    Cowbell          5.1              Snare             8.0 and 11.4
-    Alto sax         2.8 to 6.7       Electric guitar   5.0 to 6.9
-    Flute            3.7 to 7.6       Bass guitar       5.2 to 9.3
-    Cello            2.3 to 8.3       Acoustic guitar   5.1 to 9.9
-    Grand piano      4.4 to 8.3       Nylon guitar      4.8 to 11.9
-    Tine piano       4.9 to 11.5      Banjo             5.8 to 9.7
-    Vibraphone       4.7 to 8.7       Upright bass      6.6 to 9.8
-    Marimba          4.7 to 11.6      Trumpet           6.3 to 11.2
-    Congas, bongos   6.2 to 9.0
+    Drawbar organ    2.2 to 2.6       Kick              3.5
+    Tambourine       3.2              Toms              3.8 to 4.5
+    Cowbell          3.6              Hi-hat            3.0 and 3.9
+    Violin           2.9 to 4.5       Crash, ride       2.2, 3.0
+    Cello            2.5 to 3.7       Snare             4.8, side snare 3.4
+    Alto sax         2.2 to 4.1       Electric guitar   3.1 to 4.5
+    Trumpet          3.8 to 4.6       Bass guitar       2.8 to 4.0
+    Flute            1.8 to 4.4       Acoustic guitar   3.4 to 4.8
+    Grand piano      4.0 to 5.0       Nylon guitar      3.2 to 4.6
+    Tine piano       4.0 to 4.8       Banjo             4.1 to 4.9
+    Vibraphone       2.1 to 3.5       Upright bass      3.0 to 4.7
+    Marimba          2.6 to 4.3       Congas, bongos    3.2 to 4.8
 
-Known weak spots: the snare is too dark and too short; high notes on the tine piano are too hollow; the sax, trumpet and
-marimba brighten less than real ones when played hard; the trumpet is too mellow in the middle of its range; high notes on the
-acoustic and nylon guitar are too bright and thin; the upright bass has too much deep rumble and too little finger
-noise; the banjo's lowest string rings too long; the lowest bass guitar notes lack upper harmonics. The shaker has no
-recording to compare with. The stone church rings longer than the textbook formula says (9.7 s measured against 6.1 s).
+The values were chosen on those same recordings, so the fairer test is 38 other notes and takes the search never heard: 4.6 dB
+on average. Ten of them are above 5: banjo G3 8.9, upright bass F#1 7.5, acoustic guitar F#2 7.0 and C5 6.9, alto sax B4 6.1,
+flute G4 6.0, piano F#2 5.4 and F#4 5.1, nylon guitar G4 5.4, marimba D4 5.2.
+
+What the score includes besides the physics:
+  - Each recording is compared with the simulation heard the way that library seems to have been made: close to the microphone,
+    plugged straight in, or in a room. That is one choice per library, never one per note, and part of the match comes from it.
+  - Each instrument has one fixed radiation curve, a smooth tone correction of at most 18 dB (12 with a single recording) for
+    what the model leaves out about how sound leaves the instrument and reaches the microphone. All its notes share it.
+  - Each wooden body is one of a thousand equally plausible random ones, picked because it suits the recordings.
+
+Known weak spots: the trumpet hardly brightens when played hard (a real one doubles its brightness); the side snare gets darker
+when hit hard, more than a real one; the main snare brightens where a real one doesn't; high piano notes ring too long; the
+tine piano's low notes die too soon; the lowest bass guitar and upright bass notes lack upper harmonics; the electric guitar's
+lowest string is too dark. The shaker has no recording to compare with. The stone church rings longer than the textbook
+formula says (9.7 s measured against 6.1 s).
 The recordings are not included. Without them the Compare panel says so; your own files still work.
 
 
@@ -122,8 +133,8 @@ Extra jobs run when a file of this name exists in the folder, and the file is re
     study.req     lists what each held bowed or blown note does over time; with "wires" in it, how the snare wires respond
     fit.req       searches for better material values, e.g. "gijk 60": groups by letter (a acoustic, b electric, c bass,
                   d piano, e tine, f kick, g snare, h toms, i hi-hat, j crash, k ride, l nylon, m upright bass, n banjo,
-                  o violin, p cello, q sax, r trumpet, s flute, t organ, u vibraphone, v marimba, w congas and bongos,
-                  x cowbell, y tambourine) and seconds for all of them together. Updates src\fitted.h; build once more
+                  o violin, p cello, q sax, r trumpet, s flute, t organ, u vibraphone, v marimba, w congas,
+                  x cowbell, y tambourine, z side snare, A bongos) and seconds for all of them together. Updates src\fitted.h; build once more
                   to use it.
 
 
@@ -132,7 +143,7 @@ FILES
 src\strings.h, drums.h      the instruments             src\room.h            rooms, materials, microphones
 src\winds.h, mallets.h      bowed, blown, organ, bars, small percussion
 src\materials.h, fitted.h   ranges and found values     src\engine.h          mixing the sound in real time
-src\song.h                  stages, songs, MIDI files   src\analyze.h         comparison, search, checks
+src\song.h                  stages, songs, MIDI files   src\analyze.h, fit.h  comparison, checks, search
 src\app.h, ui.h             the interface               src\render.h, mesh.h  Vulkan and the 3D models
 src\font_backline.h         "Backline", a typeface drawn for this program
 src\tour.h                  the walkthrough behind shots.req
