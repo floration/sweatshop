@@ -105,7 +105,7 @@ vec3 station(vec2 u) {   // the picture as it was recorded
     if (!go && abs(q.x - 17.5) < 20.5 && abs(q.y - 3.5) < 5.2) c = vec3(0.03);   // the caption's black box, punched into the bars
     if (p.q.z > 0.5 && abs(q.x - 17.5) < 19.5 && abs(q.y - 3.5) < 5.0) {
         if (boldAt(id, q)) c = go ? vec3(1.0, 0.93, 0.25) : vec3(0.96);
-        else if (go && (boldAt(id, q - vec2(0.5, 0.0)) || boldAt(id, q + vec2(0.5, 0.0)) || boldAt(id, q - vec2(0.0, 0.5)) || boldAt(id, q + vec2(0.0, 0.5)) || boldAt(id, q - vec2(1.0, 0.8)))) c = vec3(0.0);   // black edge and a hard drop shadow
+        else if (go && boldAt(id, q - vec2(1.0, 0.75))) c = vec3(0.0);   // a hard drop shadow, no outline
     }
     const float K = 0.0075; vec2 tl = (m - vec2(-A*0.5 + 0.11, -0.41))/K, tr = (m - vec2(A*0.5 - 0.11 - 29.0*K, -0.41))/K, br = (m - vec2(A*0.5 - 0.11 - 59.0*K, 0.36))/K;   // the deck's own display
     if (u.y < 0.2 || u.y > 0.8) {

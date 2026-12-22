@@ -186,14 +186,14 @@ struct TapeText {
         if (hs(seg, fr * 2 + 1) > 1 - gl * .75f) o += (hs(seg, fr * 2) - .5f) * .5f * gl; return o * W;
     }
     void bar(float x, float y, float w, float h, Col c) const { u.rect(snap(x + off(y)), y, w, h, c); }
-    // style 0: plain ink   1: a hard drop shadow   2: a black edge and a hard drop shadow (FIGHT!)
+    // style 0: plain ink   1: a hard drop shadow   2: the same in solid black (WARNING, as FIGHT! has)
     void text(float x, float y, const char* s, Col c, float hw, float hh, int style) const {
         y = snap(y); float o[14]; for (int r = 0; r < 14; r++) o[r] = off(y + r * hh);
         for (int pass = 0; pass < 3; pass++) { if (pass < 2 && !style) continue;
             for (int n = 0; s[n]; n++) { int ch = (u8)s[n]; if (ch >= 'a' && ch <= 'z') ch -= 32; if (ch == ' ') continue;
                 for (int r = 0; r < 14; r++) for (int i = 0; i < 11;) { auto on = [&](int q) { return cgHalf(ch, q, r) || cgHalf(ch, q - 1, r); }; if (!on(i)) { i++; continue; }
                     int j = i; while (j < 11 && on(j)) j++; float rx = snap(x + o[r] + n * 12 * hw) + i * hw, ry = y + r * hh, rw = (j - i) * hw; i = j;
-                    if (pass == 0) { u.rect(rx + 2 * hw, ry + 1.5f * hh, rw, hh, C(0, 0, 0, style == 2 ? 1.0f : .75f)); if (style == 2) u.rect(rx - hw, ry - hh, rw + 2 * hw, hh * 3, C(0, 0, 0, 1)); }
+                    if (pass == 0) { u.rect(rx + 2 * hw, ry + 1.5f * hh, rw, hh, C(0, 0, 0, style == 2 ? 1.0f : .75f)); }
                     else if (pass == 1) { u.rect(rx + hw, ry, rw + 2 * hw, hh, C(1, .25f, .45f, .22f)); u.rect(rx - 2 * hw, ry, rw + hw, hh, C(.25f, .8f, 1, .18f)); }   /* the colour comes off the tape late and smeared */
                     else u.rect(rx, ry, rw, hh, c); } } }
     }
@@ -230,7 +230,7 @@ static void vhsIntro(Ui& u, float e, float D) {
       for (int s = 0; s < 16; s++) { float a = s * PI / 8 + e * .2f, rr = R * .85f; tt.bar(floorf(ccx + cosf(a) * rr) - k, floorf(ccy + sinf(a) * rr) - k, 2.0f * k, 2.0f * k, C(1, .9f, .4f, 1)); }
       float sw = floorf(R * .5f), sh = floorf(R * .55f); for (float y = 0; y < sh; y++) { float hw = floorf(sw / 2 * (y < sh * .55f ? 1 : 1 - (y - sh * .55f) / (sh * .45f))); for (float x = -hw; x < hw; x += 1) { bool top = y < sh * .3f; Col c = top ? C(.12f, .14f, .7f, 1) : (((int)(x + 100) / tmax(1, k * 2)) % 2 ? C(.85f, .12f, .15f, 1) : C(1, 1, 1, 1)); tt.bar(ccx + x,ccy - sh * .45f + y, 1, 1, c); } } }
     // WARNING
-    float tx = floorf(W * .38f), tw = floorf(W * .92f) - tx, wh = TapeText::dot(tmin(tw * .66f / 83, H * .0065f)), wv = TapeText::dot(wh * 1.47f);   // FIGHT!'s yellow, black edge and proportions
+    float tx = floorf(W * .38f), tw = floorf(W * .92f) - tx, wh = TapeText::dot(tmin(tw * .66f / 83, H * .0065f)), wv = TapeText::dot(wh * 1.47f);   // FIGHT!'s yellow, shadow and proportions
     tt.text(tx + jx + (tw - TapeText::width("WARNING", wh)) / 2, by, "WARNING", C(1, .93f, .25f, 1), wh, wv, 2);
     // the small print, typed: pieces of text in colours, wrapped into the column, revealed a character at a time
     struct Seg { char s[64]; Col c; }; Seg segs[64]; int ns = 0; Col WH = C(.96f, .96f, 1, 1);
