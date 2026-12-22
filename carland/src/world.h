@@ -92,9 +92,7 @@ struct ChunkData {
 };
 typedef ChunkData::Mover Mover;
 typedef ChunkData::Spr Sprite;
-enum { SP_TREE, SP_PALM, SP_PINE, SP_SNOWPINE };
 static thread_local std::vector<Sprite>* t_spr;   // set while a fine chunk is being built
-static void addSprite(float x, float y, float z, float h, float w, int kind, C3 col, u32& s) { Sprite p = { x, y, z, h, w, (u8)kind, col.r, col.g, col.b, (u8)(rnd01(s) * 255) }; t_spr->push_back(p); }
 enum Surf { SF_ROAD, SF_GRASS, SF_DIRT, SF_SAND, SF_SNOW, SF_ROCK, SF_CONCRETE };
 
 // ------------------------------------------------------------------ stunt ramps beside the country roads
@@ -185,48 +183,7 @@ static vec3 groundColor(double x, double z, const Bio& b, float h, float base, f
 
 // ------------------------------------------------------------------ props
 static C3 jitterC(vec3 c, u32& s, float k) { float f = 1 + (rnd01(s) - 0.5f) * k; return colv(c * f); }
-static void tree(MB& mb, float x, float y, float z, float sc, u32& s, std::vector<Circ>* cc, bool lowDetail) {
-    C3 bark = jitterC(V(0.33f, 0.24f, 0.16f), s, 0.2f); C3 leaf = jitterC(V(0.2f + rnd01(s) * 0.12f, 0.36f + rnd01(s) * 0.12f, 0.1f), s, 0.2f);
-    float h = (3 + rnd01(s) * 2.5f) * sc;
-    if (t_spr && !lowDetail) { addSprite(x, y, z, h + 3.4f * sc, 2.4f * sc, SP_TREE, leaf, s); if (cc) { Circ c = { x, z, 0.35f * sc }; cc->push_back(c); } return; }
-    if (lowDetail) { mb.blob(V(x, y + h * 1.2f, z), 2.2f * sc, 2.6f * sc, 2.2f * sc, leaf, 15, s); return; }
-    mb.prism(V(x, y - 0.3f, z), h + 0.3f, 0.22f * sc, 0.14f * sc, 5, bark, 16, false);
-    mb.blob(V(x, y + h + 0.8f * sc, z), 2.3f * sc, 2.4f * sc, 2.3f * sc, leaf, 15, s);
-    mb.blob(V(x + (rnd01(s) - 0.5f) * 1.5f * sc, y + h + 2.0f * sc, z + (rnd01(s) - 0.5f) * 1.5f * sc), 1.6f * sc, 1.7f * sc, 1.6f * sc, leaf, 15, s);
-    if (cc) { Circ c = { x, z, 0.35f * sc }; cc->push_back(c); }
-}
-// a palm: a tall leaning trunk and a crown of drooping fronds
-static void palm(MB& mb, float x, float y, float z, float sc, u32& s, std::vector<Circ>* cc, bool lowDetail) {
-    C3 bark = jitterC(V(0.3f, 0.25f, 0.2f), s, 0.15f), leaf = jitterC(V(0.07f, 0.3f, 0.22f), s, 0.2f);
-    float h = (7 + rnd01(s) * 5) * sc, lean = (rnd01(s) - 0.5f) * 0.3f, la = rnd01(s) * 2 * PI; int seg = lowDetail ? 2 : 5;
-    if (t_spr && !lowDetail) { addSprite(x, y, z, h, 3.6f * sc, SP_PALM, leaf, s); if (cc) { Circ c = { x, z, 0.32f * sc }; cc->push_back(c); } return; }
-    auto at = [&](float t) { return V(x + cosf(la) * lean * h * t * t, y + h * t, z + sinf(la) * lean * h * t * t); };
-    for (int k = 0; k < seg; k++) { vec3 a = at(k / (float)seg); mb.prism(a - V(0, k ? 0.05f : 0.3f, 0), h / seg + (k ? 0.1f : 0.3f), 0.26f * sc * (1 - 0.3f * k / seg), 0.24f * sc * (1 - 0.3f * (k + 1) / seg), 5, bark, 16, false); }
-    vec3 top = at(1); int n = lowDetail ? 5 : 8;
-    for (int i = 0; i < n; i++) { float a = i * 2 * PI / n + rnd01(s) * 0.4f, len = (3.0f + rnd01(s) * 1.2f) * sc, droop = (0.8f + rnd01(s) * 0.6f) * sc;
-        vec3 d = V(cosf(a), 0, sinf(a)), sv = V(-d.z, 0, d.x) * (0.55f * sc), M = top + d * (len * 0.5f) + V(0, 0.35f * sc, 0), T = top + d * len - V(0, droop, 0);
-        vec3 n1 = norm(cross(M - sv - top, T - top)); if (n1.y < 0) n1 = -n1; mb.tri(top, M - sv, T, n1, leaf, 15); mb.tri(top, T, M + sv, n1, leaf, 15); }
-    if (!lowDetail) mb.blob(top - V(0, 0.25f * sc, 0), 0.45f * sc, 0.35f * sc, 0.45f * sc, col3(0.2f, 0.15f, 0.08f), 16, s);
-    if (cc) { Circ c = { x, z, 0.32f * sc }; cc->push_back(c); }
-}
-static void pine(MB& mb, float x, float y, float z, float sc, u32& s, std::vector<Circ>* cc, bool lowDetail, bool snowy) {
-    C3 bark = jitterC(V(0.3f, 0.22f, 0.15f), s, 0.2f); C3 leaf = jitterC(V(0.1f, 0.25f, 0.14f), s, 0.25f); if (snowy) leaf = jitterC(V(0.7f, 0.76f, 0.76f), s, 0.1f);
-    float h = (7 + rnd01(s) * 6) * sc;
-    if (t_spr && !lowDetail) { addSprite(x, y, z, h, 2.6f * sc, snowy ? SP_SNOWPINE : SP_PINE, leaf, s); if (cc) { Circ c = { x, z, 0.4f * sc }; cc->push_back(c); } return; }
-    if (lowDetail) { mb.prism(V(x, y, z), h, 2.4f * sc, 0, 4, leaf, 15, false, rnd01(s)); return; }
-    mb.prism(V(x, y - 0.3f, z), h * 0.35f, 0.25f * sc, 0.2f * sc, 5, bark, 16, false);
-    for (int k = 0; k < 3; k++) { float b = h * (0.2f + k * 0.24f), r = (2.6f - k * 0.65f) * sc; mb.prism(V(x, y + b, z), h * 0.42f, r, 0, 7, leaf, 15, false, rnd01(s) * 3); }
-    if (cc) { Circ c = { x, z, 0.4f * sc }; cc->push_back(c); }
-}
-static void palm(MB& mb, float x, float y, float z, float sc, u32& s, std::vector<Circ>* cc) {
-    C3 bark = jitterC(V(0.48f, 0.38f, 0.26f), s, 0.2f); C3 leaf = jitterC(V(0.22f, 0.45f, 0.14f), s, 0.2f);
-    float h = (7 + rnd01(s) * 4) * sc, lean = (rnd01(s) - 0.5f) * 1.5f; vec3 top = V(x + lean, y + h, z);
-    if (t_spr) { addSprite(x, y, z, h, 4.0f * sc, SP_PALM, leaf, s); if (cc) { Circ c = { x, z, 0.3f * sc }; cc->push_back(c); } return; }
-    for (int k = 0; k < 4; k++) { float t0 = k / 4.0f, t1 = (k + 1) / 4.0f; vec3 a = V(x + lean * t0 * t0, y + h * t0, z), b = V(x + lean * t1 * t1, y + h * t1, z); mb.prism(a, b.y - a.y, 0.22f * sc, 0.18f * sc, 5, bark, 16, false, (b.x - a.x)); }
-    for (int k = 0; k < 7; k++) { float a = k * 2 * PI / 7 + rnd01(s); vec3 d = V(cosf(a), 0, sinf(a)), sd = V(-d.z, 0, d.x); vec3 mid = top + d * 2.2f * sc + V(0, 0.6f, 0), tip = top + d * 4.2f * sc - V(0, 1.4f * sc, 0);
-        mb.triA(top - sd * 0.25f, top + sd * 0.25f, mid + sd * 0.7f, leaf, 15); mb.triA(top - sd * 0.25f, mid + sd * 0.7f, mid - sd * 0.7f, leaf, 15); mb.triA(mid - sd * 0.7f, mid + sd * 0.7f, tip, leaf, 15); }
-    if (cc) { Circ c = { x, z, 0.3f * sc }; cc->push_back(c); }
-}
+#include "trees.h"
 static void cactus(MB& mb, float x, float y, float z, u32& s, std::vector<Circ>* cc) {
     C3 g = jitterC(V(0.3f, 0.48f, 0.22f), s, 0.2f); float h = 3 + rnd01(s) * 3;
     mb.prism(V(x, y - 0.2f, z), h, 0.35f, 0.3f, 6, g, 15, true);
@@ -612,7 +569,7 @@ static void buildChunk(ChunkData& cd) {
         u32 s = hash2(cx * 16 + i, cz * 16 + j, g_seed + 81) | 1; float lx = (i + rnd01(s)) * 10, lz = (j + rnd01(s)) * 10, r1 = rnd01(s), r2 = rnd01(s), sc = 0.8f + rnd01(s) * 0.6f; if (!fine && r2 * 7 - floorf(r2 * 7) > 0.5f) continue; if (r1 > 0.75f) continue;
         Bio b = bioAt(ox + lx, oz + lz); if (b.urban <= SUB_T) continue; Zone zn = townZone(ox + lx, oz + lz, b); float clump = smooth(0.42f, 0.6f, mapAt(MAP_GROVE, ox + lx, oz + lz, b.w)), dens = zn == Z_PARK ? 0.05f + 0.7f * clump : zn == Z_SUBURB ? 0.16f + 0.2f * clump : zn == Z_FLATS ? 0.12f : 0.03f; if (mwKeepOut(ox + lx, oz + lz)) dens = 0.45f * clump;
         if (r1 > dens || !roadClear(lx, lz, 2.5f)) continue; bool ok = true; for (const Lot* l : lots) if (inLot(*l, lx, lz, 1.6f)) { ok = false; break; } if (!ok) continue; float gy = groundAtL(lx, lz); if (gy < 1.2f) continue;
-        if (r2 < 0.3f) palm(mb, lx, gy, lz, sc, s, cc, !fine); else if (r2 < 0.42f) pine(mb, lx, gy, lz, sc * 0.8f, s, cc, !fine, false); else tree(mb, lx, gy, lz, sc, s, cc, !fine);
+        plant(mb, pickTree(zn == Z_PARK || mwKeepOut(ox + lx, oz + lz) ? GROW_PARK : GROW_GARDEN, b, ox + lx, oz + lz, gy, (u32)(r2 * 65536)), lx, gy, lz, sc, cc);
     }
     // more of them where people live and in the parks: rows along both sides of the streets, and plenty between the houses.
     // Close up this waits until the drives, pools and parked cars are down and goes round them; far off nothing's in the way
@@ -622,17 +579,17 @@ static void buildChunk(ChunkData& cd) {
         if (urbanW(bioAt(ox + 80, oz + 80)) <= 0 && lots.empty()) return;
         auto spot = [&](float x, float z, float road, float lot, float gap) { if (x < 0 || x >= CHUNK || z < 0 || z >= CHUNK || !roadClear(x, z, road)) return false; for (const Lot* l : lots) if (inLot(*l, x, z, lot)) return false; return groundAtL(x, z) > 1.2f && freeAt(x, z, gap); };
         for (const RoadLine& r : lines) {
-            if (!hasPavement(r.kind) || r.ring || isRaised(r.kind) || r.p.size() < 2) continue; float every = r.kind == RD_LANE ? 13.0f : 16.0f, next = every, acc = 0; bool palms = hash2((int)floor(r.p[0].x), (int)floor(r.p[0].z), g_seed + 650) % 5 == 0;   // a street keeps to one sort
+            if (!hasPavement(r.kind) || r.ring || isRaised(r.kind) || r.p.size() < 2) continue; float every = r.kind == RD_LANE ? 13.0f : 16.0f, next = every, acc = 0; int sort = pickTree(GROW_STREET, bioAt(r.p[0].x, r.p[0].z), r.p[0].x, r.p[0].z, 20, hash2((int)floor(r.p[0].x), (int)floor(r.p[0].z), g_seed + 650));   // a street keeps to one sort
             for (size_t k = 1; k < r.p.size(); k++) { float L = (float)dist2d(r.p[k - 1], r.p[k]); if (L < 1e-3f) continue; vec3 S = V(-(float)(r.p[k].z - r.p[k - 1].z) / L, 0, (float)(r.p[k].x - r.p[k - 1].x) / L);
                 for (; next < acc + L; next += every) { DP p = mixDP(r.p[k - 1], r.p[k], (next - acc) / L); float px = (float)(p.x - ox), pz = (float)(p.z - oz); if (px < -20 || pz < -20 || px > CHUNK + 20 || pz > CHUNK + 20) continue; Bio b = bioAt(p.x, p.z); if (b.urban <= SUB_T) continue; 
                     for (int sd = -1; sd <= 1; sd += 2) { Zone zn = leafy(px + S.x * sd * (r.hw + 2), pz + S.z * sd * (r.hw + 2)); float share = zn == Z_PARK ? 0.85f : zn == Z_SUBURB ? 0.8f : zn == Z_FLATS ? 0.6f : 0; u32 s = hash2((int)floor(p.x * 4), (int)floor(p.z * 4), g_seed + 651 + sd) | 1; float roll = rnd01(s), sc = 0.72f + rnd01(s) * 0.35f, o = sd * (r.hw + 1.9f + rnd01(s) * 0.4f), x = px + S.x * o, z = pz + S.z * o; if (roll > share) continue;
                         bool ok = false; float x0 = x, z0 = z; for (float al : { 0.0f, 2.5f, -2.5f, 5.0f, -5.0f }) { x = x0 - S.z * al; z = z0 + S.x * al; if (spot(x, z, 1.2f, 0.8f, 0.7f)) { ok = true; break; } }   /* a drive or a lamp in the way: shuffle along a bit */
-                        if (!ok) continue; if (palms) palm(mb, x, groundAtL(x, z), z, sc, s, cc, !fine); else tree(mb, x, groundAtL(x, z), z, sc, s, cc, !fine); } }
+                        if (ok) plant(mb, sort, x, groundAtL(x, z), z, sc, cc); } }
                 acc += L; } }
         const int GN = 20; const float gs = CHUNK / (float)GN;
         for (int j = 0; j < GN; j++) for (int i = 0; i < GN; i++) { u32 s = hash2(cx * GN + i, cz * GN + j, g_seed + 654) | 1; float x = (i + rnd01(s)) * gs, z = (j + rnd01(s)) * gs, r1 = rnd01(s), r2 = rnd01(s), sc = 0.7f + rnd01(s) * 0.7f; if (r1 > 0.65f || (!fine && rnd01(s) > 0.6f)) continue;
             double wx = ox + x, wz = oz + z; Bio b = bioAt(wx, wz); if (b.urban <= SUB_T || mwKeepOut(wx, wz)) continue; Zone zn = leafy(x, z); float clump = smooth(0.38f, 0.6f, mapAt(MAP_GROVE, wx, wz, b.w)), dens = zn == Z_PARK ? 0.22f + 0.43f * clump : zn == Z_SUBURB ? 0.26f + 0.2f * clump : zn == Z_FLATS ? 0.16f : 0;
-            if (r1 > dens || !spot(x, z, 2.5f, 1.8f, 1.8f)) continue; float gy = groundAtL(x, z); if (r2 < 0.1f) palm(mb, x, gy, z, sc, s, cc, !fine); else if (r2 < 0.28f) pine(mb, x, gy, z, sc * 0.8f, s, cc, !fine, false); else tree(mb, x, gy, z, sc, s, cc, !fine); }
+            if (r1 > dens || !spot(x, z, 2.5f, 1.8f, 1.8f)) continue; float gy = groundAtL(x, z); plant(mb, pickTree(zn == Z_PARK ? GROW_PARK : GROW_GARDEN, b, wx, wz, gy, (u32)(r2 * 65536)), x, gy, z, sc, cc); }
     };
     if (!fine) greenery([](float, float, float) { return true; });
     if (fine) for (const RoadLine& r : lines) {   // street lights along the pavement, one side then the other
@@ -654,15 +611,16 @@ static void buildChunk(ChunkData& cd) {
         if (cc) { Circ k = { lx, lz, ir }; cc->push_back(k); }
         static const vec3 FL[4] = { { 0.9f, 0.2f, 0.2f }, { 0.95f, 0.8f, 0.15f }, { 0.95f, 0.5f, 0.75f }, { 0.95f, 0.95f, 0.95f } };
         int nf = (fine ? 10 : 4) * (big > 1 ? 2 : 1); for (int k = 0; k < nf; k++) { float a = k * 2 * PI / nf + rnd01(s) * 0.3f, rr = ir * (0.62f + rnd01(s) * 0.2f), px = lx + cosf(a) * rr, pz = lz + sinf(a) * rr; mb.blob(V(px, isle.y(px, pz) + 0.45f, pz), 0.7f, 0.45f, 0.7f, colv(FL[k % 4]), 15, s); }
-        if (big > 1) for (int k = 0; k < 5; k++) { float a = (k + rnd01(s) * 0.4f) * 2 * PI / 5, px = lx + cosf(a) * ir * 0.45f, pz = lz + sinf(a) * ir * 0.45f; tree(mb, px, isle.y(px, pz) + 0.2f, pz, 0.6f + rnd01(s) * 0.25f, s, 0, !fine); }
-        if (ir < 5) tree(mb, lx, y + 0.2f, lz, 0.9f, s, 0, !fine);
+        int sort = pickTree(GROW_STREET, bioAt(c.x, c.z), c.x, c.z, 20, hash2(i, j, g_seed + 48));
+        if (big > 1) for (int k = 0; k < 5; k++) { float a = (k +rnd01(s) * 0.4f) * 2 * PI / 5, px = lx + cosf(a) * ir * 0.45f, pz = lz + sinf(a) * ir * 0.45f; plant(mb, sort, px, isle.y(px, pz) + 0.2f, pz, 0.6f + rnd01(s) * 0.25f, 0); }
+        if (ir < 5) plant(mb, sort, lx, y + 0.2f, lz, 0.9f, 0);
         else if (hash2(i, j, g_seed + 47) % 3) {   // the fountain
             mb.prism(V(lx, y + 0.2f, lz), 0.6f, 3.2f, 3.2f, 16, col3(0.75f, 0.74f, 0.7f), 5, true);
             mb.prism(V(lx, y + 0.72f, lz), 0.02f, 2.9f, 2.9f, 16, col3(0.25f, 0.55f, 0.8f), 2, true);
             mb.prism(V(lx, y + 0.7f, lz), 1.8f, 0.35f, 0.25f, 8, col3(0.75f, 0.74f, 0.7f), 5, false);
             mb.prism(V(lx, y + 2.4f, lz), 0.35f, 0.4f, 1.3f, 12, col3(0.75f, 0.74f, 0.7f), 5, true);
             mb.prism(V(lx, y + 2.76f, lz), 0.9f, 0.5f, 0.0f, 8, col3(0.6f, 0.85f, 1.0f), 2, false);
-        } else palm(mb, lx, y + 0.2f, lz, 1.4f, s, 0, !fine);
+        } else plant(mb, SP_PALM, lx, y + 0.2f, lz, 1.4f, 0);
     }
     // countryside scatter
     {
@@ -678,10 +636,9 @@ static void buildChunk(ChunkData& cd) {
             if (!fine) dens *= 0.6f;
             if (r1 > dens) { if (r2 < 0.02f + b.mount * 0.05f + b.desert * 0.04f && roadClear(lx, lz, 3)) rock(mb, lx, h, lz, 0.6f + rnd01(rs) * (fine ? 2.2f : 3.0f), b.desert > 0.5f ? V(0.66f, 0.42f, 0.3f) : V(0.48f, 0.46f, 0.43f), rs, cc); continue; }
             if (!roadClear(lx, lz, 2.5f)) continue;
-            if (b.desert > 0.5f) { if (r2 < 0.5f) { if (fine) cactus(mb, lx, h, lz, rs, cc); } else if (r2 < 0.65f && h < 12) palm(mb, lx, h, lz, sc, rs, cc); else rock(mb, lx, h, lz, 0.5f + rnd01(rs), V(0.62f, 0.45f, 0.32f), rs, cc); }
-            else if (b.mount > 0.3f || b.temp < 0.42f || r2 < b.forest * 0.45f) pine(mb, lx, h, lz, sc, rs, cc, !fine, snowy > 0.5f);
-            else if (h < 4 && b.temp > 0.5f && r2 < 0.5f) palm(mb, lx, h, lz, sc, rs, cc);
-            else tree(mb, lx, h, lz, sc, rs, cc, !fine);
+            if (b.desert > 0.5f && r2 < 0.35f) { if (fine) cactus(mb, lx, h, lz, rs, cc); }
+            else if (b.desert > 0.5f && r2 > 0.75f) rock(mb, lx, h, lz, 0.5f + rnd01(rs), V(0.62f, 0.45f, 0.32f), rs, cc);
+            else { int sp = pickTree(GROW_WILD, b, wx, wz, h, (u32)(r2 * 65536)); if (snowy > 0.5f && sp != SP_DEAD) sp = SP_SNOWSPRUCE; plant(mb, sp, lx, h, lz, sc, cc); }
         }
         // the farm chosen earlier
         if (farm) { float lx = farmX, lz = farmZ;

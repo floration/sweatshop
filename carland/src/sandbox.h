@@ -87,9 +87,88 @@ static Bill billAt(vec3 rel, u8 m) { Bill b; b.o = rel; vec3 r = V(F.r.x, 0, F.r
 
 // ------------------------------------------------------------------ billboard trees (the fine chunks' sprites)
 static int g_spriteCount;
+// one tree, cut out of flat paper: a trunk, then clumps of leaves back to front. lod: far enough off to do with much less
+static void drawTree(const Sprite& s, vec3 rel, bool lod) {
+    Bill b = billAt(rel, 15); C3 lf = { s.r, s.g, s.b }, bark = colv(SPECIES[s.kind].bark); float h = s.h, w = s.w, side = (s.seed & 1) ? 1.0f : -1.0f;
+    float sway = sinf(g_t * 1.1f + s.x * 0.37f + s.z * 0.21f) * 0.03f * tmin(h, 12.0f);
+    auto next = [&] { b.o = b.o * 0.9988f; };   // each piece a hair nearer the eye than the last, or they'd flicker through each other
+    auto wood = [&](float u0, float v0, float u1, float v1, float w0, float w1, float k = 1) { next(); b.m = 16; b.limb(u0, v0, u1, v1, w0, w1, shadeC(bark, k)); b.m = 15; };
+    auto puff = [&](float u, float v, float r, float ry, float k) { next(); b.disc(u + sway * tmin(1.0f, v / h), v, r, lod ? 7 : 10, shadeC(lf, k), ry); };
+    auto leaf = [&](float u0, float v0, float u1, float v1, float u2, float v2, float k) { next(); b.tri(u0, v0, u1, v1, u2, v2, shadeC(lf, k)); };
+    switch (s.kind) {
+    case SP_OAK: default:   // broad and lumpy
+        wood(0, -0.3f, sway * 0.3f, h - w * 1.1f, w * 0.18f, w * 0.12f); if (lod) { puff(0, h - w * 0.95f, w, w * 0.9f, 0.8f); break; }
+        puff(-w * 0.42f, h - w * 1.2f, w * 0.72f, w * 0.66f, 0.55f); puff(w * 0.4f, h - w * 1.12f, w * 0.7f, w * 0.64f, 0.65f); puff(0, h - w * 0.92f, w * 0.88f, w * 0.8f, 0.82f); puff(-side * w * 0.22f, h - w * 0.62f, w * 0.55f, w * 0.5f, 1.05f); break;
+    case SP_MAPLE:   // an egg of a crown coming to a point, in autumn colors
+        wood(0, -0.3f, sway * 0.3f, h * 0.5f, w * 0.17f, w * 0.1f); if (lod) { puff(0, h * 0.58f, w * 0.92f, h * 0.34f, 0.85f); leaf(-w * 0.6f, h * 0.78f, w * 0.6f, h * 0.78f, sway, h, 0.95f); break; }
+        puff(-w * 0.45f, h * 0.44f, w * 0.55f, h * 0.17f, 0.55f); puff(w * 0.45f, h * 0.46f, w * 0.55f, h * 0.17f, 0.65f); puff(0, h * 0.58f, w * 0.88f, h * 0.24f, 0.8f); puff(side * w * 0.15f, h * 0.72f, w * 0.62f, h * 0.18f, 0.95f);
+        leaf(-w * 0.44f + sway, h * 0.8f, w * 0.44f + sway, h * 0.8f, sway, h, 1.1f); break;
+    case SP_BIRCH:   // a thin white trunk with black marks, and light airy leaves
+        wood(0, -0.3f, sway * 0.7f, h * 0.88f, w * 0.15f, w * 0.05f); if (lod) { puff(0, h * 0.64f, w * 0.75f, h * 0.34f, 0.9f); break; }
+        next(); b.m = 16; for (int k = 0; k < 4; k++) { float v = h * (0.06f + 0.085f * k), e = w * 0.065f; b.rect(k & 1 ? -e * 0.2f : -e, v, k & 1 ? e : e * 0.3f, v + 0.12f, col3(0.08f, 0.08f, 0.08f)); } b.m = 15;
+        puff(-side * w * 0.4f, h * 0.47f, w * 0.5f, h * 0.09f, 0.7f); puff(side * w * 0.42f, h * 0.57f, w * 0.55f, h * 0.1f, 0.82f); puff(-side * w * 0.3f, h * 0.68f, w * 0.55f, h * 0.1f, 0.95f); puff(side * w * 0.22f, h * 0.79f, w * 0.48f, h * 0.1f, 1.02f); puff(0, h * 0.91f, w * 0.32f, h * 0.09f, 1.12f); break;
+    case SP_WILLOW: {   // a dome with long curtains hanging from it
+        wood(0, -0.3f, side * w * 0.08f, h * 0.7f, w * 0.17f, w * 0.12f); int n = lod ? 4 : 9; puff(0, h * 0.7f, w * 0.88f, h * 0.27f, 0.62f);
+        for (int k = 0; k < n; k++) { float t = (k + 0.5f) / n * 2 - 1, u = t * w * 0.86f, top = h * (0.93f - 0.3f * t * t), end = h * (0.12f + 0.14f * ((s.seed >> (k % 6)) & 1)), hw = w / n * 1.25f; leaf(u - hw, top - h * 0.12f, u + hw, top - h * 0.12f, u * 1.12f + sway * 2.2f, end, k & 1 ? 0.8f : 0.98f); }
+        puff(0, h * 0.82f, w * 0.66f, h * 0.17f, 1.05f); break; }
+    case SP_POPLAR:   // a tall upright feather
+        wood(0, -0.3f, 0, h * 0.3f, w * 0.2f, w * 0.16f); puff(0, h * 0.54f, w * 0.92f, h * 0.42f, 0.72f); if (lod) break;
+        puff(side * w * 0.22f, h * 0.46f, w * 0.58f, h * 0.28f, 0.88f); puff(-side * w * 0.12f, h * 0.68f, w * 0.52f, h * 0.25f, 1.04f); leaf(-w * 0.34f + sway, h * 0.88f, w * 0.34f + sway, h * 0.88f, sway * 1.2f, h * 1.02f, 0.95f); break;
+    case SP_CYPRESS:   // a dark flame
+        wood(0, -0.3f, 0, h * 0.12f, w * 0.28f, w * 0.24f); next(); b.quad(0, h * 0.05f, w, h * 0.3f, sway, h, -w, h * 0.3f, shadeC(lf, 0.72f)); leaf(-w * 0.55f, h * 0.3f, w * 0.75f, h * 0.3f, sway, h * 0.97f, 0.95f); if (!lod) leaf(-w * 0.1f, h * 0.36f, w * 0.5f, h * 0.36f, sway, h * 0.9f, 1.15f); break;
+    case SP_CHERRY:   // forked dark branches under a cloud of blossom
+        wood(0, -0.3f, 0, h * 0.35f, w * 0.17f, w * 0.13f); wood(0, h * 0.33f, -w * 0.5f, h * 0.66f, w * 0.11f, w * 0.05f); wood(0, h * 0.33f, w * 0.5f, h * 0.68f, w * 0.11f, w * 0.05f); if (lod) { puff(0, h * 0.7f, w, h * 0.28f, 0.92f); break; }
+        puff(-w * 0.55f, h * 0.62f, w * 0.46f, h * 0.15f, 0.72f); puff(w * 0.56f, h * 0.64f, w * 0.44f, h * 0.15f, 0.78f); puff(0, h * 0.72f, w * 0.66f, h * 0.2f, 0.9f); puff(-side * w * 0.35f, h * 0.8f, w * 0.42f, h * 0.14f, 1.0f); puff(side * w * 0.28f, h * 0.86f, w * 0.4f, h * 0.13f, 1.08f); break;
+    case SP_JACARANDA:   // spreading limbs and a wide purple top
+        wood(0, -0.3f, side * w * 0.05f, h * 0.42f, w * 0.14f, w * 0.1f); wood(side * w * 0.05f, h * 0.4f, -w * 0.55f, h * 0.74f, w * 0.09f, w * 0.04f); wood(side * w * 0.05f, h * 0.4f, w * 0.55f, h * 0.72f, w * 0.09f, w * 0.04f); if (lod) { puff(0, h * 0.78f, w, h * 0.2f, 0.9f); break; }
+        puff(-w * 0.55f, h * 0.72f, w * 0.48f, h * 0.11f, 0.7f); puff(w * 0.55f, h * 0.7f, w * 0.48f, h * 0.11f, 0.76f); puff(0, h * 0.8f, w * 0.7f, h * 0.14f, 0.9f); puff(-side * w * 0.3f, h * 0.88f, w * 0.45f, h * 0.1f, 1.08f); break;
+    case SP_GINKGO:   // gold, in layers like a stack of fans
+        wood(0, -0.3f, sway * 0.5f, h * 0.8f, w * 0.15f, w * 0.05f); if (lod) { leaf(-w, h * 0.3f, w, h * 0.3f, sway, h, 0.9f); break; }
+        puff(-w * 0.4f, h * 0.38f, w * 0.58f, h * 0.1f, 0.66f); puff(w * 0.42f, h * 0.43f, w * 0.56f, h * 0.1f, 0.75f); puff(0, h * 0.55f, w * 0.7f, h * 0.13f, 0.86f); puff(side * w * 0.12f, h * 0.71f, w * 0.52f, h * 0.12f, 0.97f); puff(0, h * 0.87f, w * 0.32f, h * 0.12f, 1.08f); break;
+    case SP_FRUIT: {   // small and round, hung with oranges, apples or lemons
+        wood(0, -0.3f, 0, h * 0.45f, w * 0.17f, w * 0.13f); puff(0, h * 0.62f, w * 0.95f, h * 0.36f, 0.72f); if (lod) break; puff(-side * w * 0.2f, h * 0.72f, w * 0.62f, h * 0.24f, 0.98f);
+        C3 fr = s.seed % 3 == 0 ? col3(0.95f, 0.45f, 0.05f) : s.seed % 3 == 1 ? col3(0.8f, 0.1f, 0.07f) : col3(0.95f, 0.82f, 0.12f); next(); for (int k = 0; k < 8; k++) { float a = k * 2.4f + s.seed, r = 0.25f + 0.07f * k; b.disc(cosf(a) * r * w + sway * 0.6f, h * 0.62f + sinf(a) * r * h * 0.36f, 0.13f, 5, fr); } break; }
+    case SP_ACACIA:   // a flat-topped parasol on spread fingers
+        wood(0, -0.3f, side * w * 0.06f, h * 0.45f, w * 0.1f, w * 0.08f); wood(side * w * 0.06f, h * 0.43f, -w * 0.6f, h * 0.84f, w * 0.06f, w * 0.03f); wood(side * w * 0.06f, h * 0.43f, w * 0.6f, h * 0.82f, w * 0.06f, w * 0.03f); if (lod) { puff(0, h * 0.89f, w, h * 0.11f, 0.85f); break; }
+        wood(side * w * 0.06f, h * 0.43f, w * 0.1f, h * 0.86f, w * 0.05f, w * 0.03f); puff(-w * 0.5f, h * 0.85f, w * 0.52f, h * 0.075f, 0.65f); puff(w * 0.5f, h * 0.83f, w * 0.5f, h * 0.075f, 0.72f); puff(0, h * 0.91f, w * 0.82f, h * 0.085f, 0.95f); break;
+    case SP_STONEPINE:   // a bare red trunk with clouds of needles at the top
+        wood(0, -0.3f, side * w * 0.12f, h * 0.45f, w * 0.17f, w * 0.13f); wood(side * w * 0.12f, h * 0.44f, 0, h * 0.86f, w * 0.13f, w * 0.07f); if (lod) { puff(0, h * 0.86f, w, h * 0.13f, 0.85f); break; }
+        wood(side * w * 0.1f, h * 0.55f, side * w * 0.6f, h * 0.68f, w * 0.06f, w * 0.03f); puff(side * w * 0.62f, h * 0.7f, w * 0.36f, h * 0.05f, 0.8f); puff(-w * 0.42f, h * 0.82f, w * 0.52f, h * 0.075f, 0.68f); puff(w * 0.42f, h * 0.84f, w * 0.52f, h * 0.075f, 0.78f); puff(0, h * 0.92f, w * 0.68f, h * 0.085f, 1.05f); break;
+    case SP_EUCALYPTUS:   // tall and pale, with separate tufts of gray-green
+        wood(0, -0.3f, -side * w * 0.08f, h * 0.5f, w * 0.15f, w * 0.11f); wood(-side * w * 0.08f, h * 0.49f, side * w * 0.1f, h * 0.88f, w * 0.11f, w * 0.04f); if (lod) { puff(0, h * 0.75f, w * 0.75f, h * 0.24f, 0.88f); break; }
+        wood(-side * w * 0.08f, h * 0.48f, side * w * 0.6f, h * 0.64f, w * 0.06f, w * 0.03f); wood(0, h * 0.6f, -side * w * 0.55f, h * 0.76f, w * 0.06f, w * 0.03f);
+        puff(side * w * 0.62f, h * 0.66f, w * 0.4f, h * 0.075f, 0.75f); puff(-side * w * 0.55f, h * 0.77f, w * 0.45f, h * 0.085f, 0.85f); puff(side * w * 0.42f, h * 0.83f, w * 0.42f, h * 0.08f, 0.95f); puff(0, h * 0.92f, w * 0.44f, h * 0.085f, 1.1f); break;
+    case SP_SPRUCE: case SP_SNOWSPRUCE: {   // stacked skirts
+        wood(0, -0.3f, 0, h * 0.3f, w * 0.18f, w * 0.18f); int n = lod ? 2 : 4;
+        for (int k = 0; k < n; k++) { float t = k / (float)n, base = h * (0.13f + 0.74f * t), top = tmin(h, base + h * (lod ? 0.6f : 0.4f)), hw = w * (1 - 0.8f * t), sw = sway * (t + 0.25f); leaf(-hw, base, hw, base, sw, top, 0.76f + 0.1f * k); if (!lod) leaf(-side * hw, base, -side * hw * 0.1f, base + (top - base) * 0.3f, sw, top, 0.56f + 0.08f * k); } break; }
+    case SP_REDWOOD: {   // a great red column, bare for the first third
+        wood(0, -0.3f, 0, h * 0.35f, w * 0.52f, w * 0.34f); wood(0, h * 0.34f, 0, h * 0.8f, w * 0.34f, w * 0.12f, 0.85f); if (!lod) wood(side * w * 0.09f, -0.3f, side * w * 0.05f, h * 0.35f, w * 0.12f, w * 0.06f, 1.35f); int n = lod ? 3 : 7;
+        for (int k = 0; k < n; k++) { float t = k / (float)n, base = h * (0.28f + 0.6f * t), top = tmin(h, base + h * (lod ? 0.4f : 0.2f)), hw = w * (1 - 0.72f * t) * (lod || !((s.seed >> k) & 1) ? 1.0f : 0.8f), of = lod ? 0 : ((k & 1) ? w * 0.12f : -w * 0.12f) * (1 - t); leaf(of - hw, base, of + hw, base, sway * t, top, 0.7f + 0.4f * t); if (!lod) leaf(of - hw, base, of, base + (top - base) * 0.3f, sway * t, top, 0.52f + 0.35f * t); } break; }
+    case SP_PALM: case SP_DATE: {
+        bool date = s.kind == SP_DATE; float bend = side * (date ? 0.03f : 0.06f + (s.seed % 7) * 0.025f) * h, tk = date ? 0.62f : 0.34f; int seg = lod ? 2 : 5;
+        auto P = [&](float t, float& u, float& v) { u = (bend + sway) * t * t; v = h * t; }; next(); b.m = 16;
+        for (int k = 0; k < seg; k++) { float u0, v0, u1, v1; P(k / (float)seg, u0, v0); P((k + 1) / (float)seg, u1, v1); b.limb(u0, v0 - (k ? 0.0f : 0.3f), u1, v1 + 0.05f, tk * (1 - 0.35f * k / seg), tk * (1 - 0.35f * (k + 1) / seg), shadeC(bark, k & 1 ? 1.3f : 1.0f)); }
+        float tu, tv; P(1, tu, tv); b.m = 15; int nf = lod ? 5 : date ? 12 : 8; float a0 = date ? -0.24f : -0.12f;
+        for (int k = 0; k < nf; k++) {
+            float a = PI * (a0 + (1 - 2 * a0) * k / (nf - 1)), L = w * (0.85f + 0.15f * ((s.seed >> (k % 5)) & 1)), cu = cosf(a), sv = sinf(a);
+            float mu = tu + cu * L * 0.5f, mv = tv + sv * L * (date ? 0.5f : 0.35f) + L * 0.12f, eu = tu + cu * L, ev = tv + sv * L * (date ? 0.62f : 0.2f) - L * (date ? 0.25f : 0.45f), wd = L * (date ? 0.09f : 0.16f), sh = k & 1 ? 0.75f : 1.0f;
+            leaf(tu, tv + 0.1f, mu - sv * wd, mv + cu * wd, mu + sv * wd, mv - cu * wd, sh); b.tri(mu - sv * wd, mv + cu * wd, eu, ev, mu + sv * wd, mv - cu * wd, shadeC(lf, sh));
+        }
+        if (!lod) { next(); b.disc(tu, tv - 0.15f, date ? 0.45f : 0.35f, 6, col3(0.18f, 0.12f, 0.06f)); if (date) for (int k = -1; k <= 1; k += 2) b.disc(tu + k * 0.5f, tv - 0.6f, 0.24f, 6, col3(0.85f, 0.42f, 0.08f), 0.42f); }
+        break; }
+    case SP_JOSHUA: {   // forked arms, each ending in a ball of spikes
+        static const float A[5][4] = { { 0, 0.42f, -0.62f, 0.68f }, { 0, 0.42f, 0.55f, 0.74f }, { -0.3f, 0.55f, -0.28f, 0.88f }, { 0.28f, 0.58f, 0.2f, 0.94f }, { 0.4f, 0.66f, 0.9f, 0.62f } }; int n = lod ? 3 : 5;
+        wood(0, -0.3f, 0, h * 0.44f, w * 0.2f, w * 0.16f); for (int k = 0; k < n; k++) wood(side * A[k][0] * w, A[k][1] * h, side * A[k][2] * w, A[k][3] * h, w * 0.14f, w * 0.11f);
+        for (int k = 0; k < n; k++) { float u = side * A[k][2] * w, v = A[k][3] * h, r = w * 0.36f; int m = lod ? 4 : 9; next(); for (int q = 0; q < m; q++) { float a = q * 2 * PI / m + k, c = cosf(a), t = sinf(a); b.tri(u - t * r * 0.28f, v + c * r * 0.28f, u + t * r * 0.28f, v - c * r * 0.28f, u + c * r, v + t * r, shadeC(lf, q & 1 ? 0.75f : 1.05f)); } } break; }
+    case SP_DEAD: {   // bare branches
+        static const float A[7][4] = { { 0, 0.35f, -0.7f, 0.62f }, { 0, 0.45f, 0.75f, 0.76f }, { 0.02f, 0.62f, -0.5f, 0.9f }, { -0.4f, 0.5f, -0.95f, 0.54f }, { 0.4f, 0.62f, 0.45f, 0.9f }, { -0.36f, 0.82f, -0.12f, 0.96f }, { 0.55f, 0.68f, 1.0f, 0.66f } };
+        wood(0, -0.3f, 0, h * 0.5f, w * 0.17f, w * 0.1f); wood(0, h * 0.49f, side * w * 0.1f, h, w * 0.1f, 0.03f); for (int k = 0; k < (lod ? 3 : 7); k++) wood(side * A[k][0] * w, A[k][1] * h, side * A[k][2] * w, A[k][3] * h, w * (k < 3 ? 0.08f : 0.045f), 0.03f, k & 1 ? 1.2f : 0.95f); break; }
+    }
+}
+static std::vector<Sprite> g_treeRow;   // the self-test's row of one of each, drawn instead of the world's trees; positions are local
 static void drawSprites() {
+    if (!g_treeRow.empty()) { g_spriteCount = (int)g_treeRow.size(); for (const Sprite& s : g_treeRow) drawTree(s, V(s.x, s.y, s.z) - g_camL, false); return; }
     g_spriteCount = 0; const size_t BUDGET = 660000; double cwx = g_ox + g_camL.x, cwz = g_oz + g_camL.z; vec3 fh = V(F.f.x, 0, F.f.z); float fl = len(fh); if (fl > 0.05f) fh = fh * (1 / fl);
-    C3 bark = col3(0.16f, 0.11f, 0.08f);
     for (auto& kv : WLD.chunks) {
         const Chunk& ch = kv.second; if (ch.lod != 0 || !ch.data || ch.data->sprites.empty()) continue;
         double ox = ch.cx * (double)CHUNK, oz = ch.cz * (double)CHUNK; if (len2d((float)(ox + 80 - cwx), (float)(oz + 80 - cwz)) > 520) continue;
@@ -97,31 +176,7 @@ static void drawSprites() {
         for (const Sprite& s : ch.data->sprites) {
             vec3 rel = V(lx + s.x, s.y, lz + s.z) - g_camL; float d = len2d(rel.x, rel.z); if (d > 400) continue;
             float along = rel.x * fh.x + rel.z * fh.z; if (along < -s.w - 4) continue; float lat = fabsf(rel.x * fh.z - rel.z * fh.x); if (along > 0 && lat > along * F.tx * 1.15f + s.w + 6) continue;
-            if (F.dyn.size() > BUDGET) return; g_spriteCount++;
-            Bill b = billAt(rel, 15); C3 lf = { s.r, s.g, s.b }; bool lod = d > 150; float h = s.h, w = s.w;
-            float sway = sinf(g_t * 1.1f + s.x * 0.37f + s.z * 0.21f) * 0.035f * h;
-            if (s.kind == SP_TREE) {
-                b.m = 16; b.limb(0, -0.3f, sway * 0.3f, h - w * 1.2f, w * 0.16f, w * 0.1f, bark); b.m = 15;
-                if (lod) { b.disc(sway, h - w, w, 7, shadeC(lf, 0.8f)); continue; }
-                b.disc(sway - w * 0.4f, h - w * 1.2f, w * 0.75f, 9, shadeC(lf, 0.55f)); b.disc(sway + w * 0.35f, h - w * 1.15f, w * 0.7f, 9, shadeC(lf, 0.65f));
-                b.disc(sway, h - w * 0.95f, w * 0.9f, 10, shadeC(lf, 0.82f)); b.disc(sway - w * 0.2f, h - w * 0.62f, w * 0.55f, 8, shadeC(lf, 1.05f));
-            } else if (s.kind == SP_PALM) {
-                float bend = ((s.seed & 1) ? 1.0f : -1.0f) * (0.06f + (s.seed % 7) * 0.025f) * h; int seg = lod ? 2 : 5; b.m = 16;
-                auto P = [&](float t, float& u, float& v) { u = bend * t * t + sway * t * t; v = h * t; };
-                for (int k = 0; k < seg; k++) { float u0, v0, u1, v1; P(k / (float)seg, u0, v0); P((k + 1) / (float)seg, u1, v1); b.limb(u0, v0 - (k ? 0.0f : 0.3f), u1, v1 + 0.05f, 0.34f - 0.12f * k / seg, 0.34f - 0.12f * (k + 1) / seg, shadeC(bark, k & 1 ? 1.3f : 1.0f)); }
-                float tu, tv; P(1, tu, tv); b.m = 15; int nf = lod ? 5 : 8;
-                for (int k = 0; k < nf; k++) {
-                    float a = PI * (-0.12f + 1.24f * k / (nf - 1)), L = w * (0.85f + 0.15f * ((s.seed >> (k % 5)) & 1)); float cu = cosf(a), sv = sinf(a);
-                    float mu = tu + cu * L * 0.5f, mv = tv + sv * L * 0.35f + L * 0.12f, eu = tu + cu * L, ev = tv + sv * L * 0.2f - L * 0.45f;
-                    float wd = L * 0.16f; C3 c = shadeC(lf, k & 1 ? 0.75f : 1.0f);
-                    b.tri(tu, tv + 0.1f, mu - sv * wd, mv + cu * wd, mu + sv * wd, mv - cu * wd, c); b.tri(mu - sv * wd, mv + cu * wd, eu, ev, mu + sv * wd, mv - cu * wd, c);
-                }
-                if (!lod) b.disc(tu, tv - 0.15f, 0.35f, 6, col3(0.18f, 0.12f, 0.06f));
-            } else {   // pines, snowy or not: three stacked tiers
-                b.m = 16; b.rect(-w * 0.09f, -0.3f, w * 0.09f, h * 0.3f, bark); b.m = 15; int tiers = lod ? 2 : 3;
-                for (int k = 0; k < tiers; k++) { float base = h * (0.16f + 0.26f * k * 3 / tiers), top = base + h * (tiers == 2 ? 0.62f : 0.46f), hw = w * (1 - 0.27f * k * 3 / tiers);
-                    float sw = sway * (0.3f + 0.3f * k); b.tri(-hw, base, hw, base, sw, top, shadeC(lf, 0.75f + 0.12f * k)); if (!lod) b.tri(-hw, base, sw * 0.6f - hw * 0.1f, base + (top - base) * 0.4f, sw, top, shadeC(lf, 0.55f + 0.1f * k)); }
-            }
+            if (F.dyn.size() > BUDGET) return; g_spriteCount++; drawTree(s, rel, d > 150);
         }
     }
 }

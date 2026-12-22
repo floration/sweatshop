@@ -217,9 +217,15 @@ THE SMALL STUFF (src/details.h)
                    logs and stumps
     water          sailboats and buoys
   Greenery is thickest where people live and in the parks: trees line both sides of the streets there (each street keeps
-  to leafy trees or palms), more stand in the gardens, houses and flats have bushes and flowers along their walls, some
+  to one kind of tree), more stand in the gardens, houses and flats have bushes and flowers along their walls, some
   gardens end in a hedge, and the parks are half woodland, half flower meadow (greenery and beds in src/world.h).
-  The self test counts every kind, fails if any is missing or if street furniture stands on a road, and photographs one
+  There are twenty kinds of tree (src/trees.h), each with its own shape, size and color: oak, maple in autumn red, birch,
+  willow, poplar, cypress, cherry in blossom, purple jacaranda, golden ginkgo, fruit trees, acacia, stone pine,
+  eucalyptus, spruce, snowy spruce, redwood, fan palm, date palm, joshua tree and dead ones. They grow where they'd like
+  it: redwoods, birches and spruces in the forests, spruces on the mountains, palms on the coast, joshua trees in the
+  desert, fruit trees and poplars round the farms. In parks and out in the wild they gather in stands of mostly one kind.
+  (test_results\tree_types.png has one of each; trees_*.png show them growing.)
+  The self test counts every kind (of detail, and of tree), notes a PROBLEM if any is missing or if street furniture stands on a road, and photographs one
   of each (test_results\detail_01..25.png, all together in details_sheet.png).
 
 CITY CIRCUITS
