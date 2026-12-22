@@ -17,7 +17,7 @@ static int variant(int mode, int suits, int draw) {
 // ---- saving: settings, records and one game in progress per mode, as plain text ----
 static void saveAll() {
     if (g_savePath.empty()) return; std::string tmp = g_savePath + ".tmp"; FILE* f = fopen(tmp.c_str(), "w"); if (!f) return;
-    fprintf(f, "cards2\nopt %d %d %d %d %d\ntier %d\n", g_theme, g_back, g_draw, g_spSuits, (int)g_sound, g_pick);
+    fprintf(f, "cards2\nopt %d %d %d %d %d\ntier %d\npattern %d\n", g_theme, g_back, g_draw, g_spSuits, (int)g_sound, g_pick, g_pattern);
     for (int i = 0; i < NSTAT; i++) if (g_stat[i].played || g_stat[i].won) fprintf(f, "stat %d %d %d %d %.2f\n", i, g_stat[i].played, g_stat[i].won, g_stat[i].bestMoves, g_stat[i].best);
     for (int m = 0; m < NMODES; m++) if (g_save[m].has) {
         const Save& v = g_save[m]; fprintf(f, "game %d %d %d %d %u %.2f %d %d %d\n", m, v.s.suits, v.s.draw, v.s.moves, v.s.seed, v.time, (int)v.counted, v.s.base, v.s.shifts);
@@ -33,6 +33,7 @@ static void loadAll() {
         if (!strcmp(w, "opt")) { int a, b, c, d, e; if (fscanf(f, "%d%d%d%d%d", &a, &b, &c, &d, &e) != 5) break; g_theme = tclamp(a, 0, 2); g_back = tclamp(b, 0, 11); g_draw = c == 3 ? 3 : 1; g_spSuits = d == 4 ? 4 : d == 2 ? 2 : 1; g_sound = e != 0; }
         else if (!strcmp(w, "stat")) { int i; Stat t; if (fscanf(f, "%d%d%d%d%lf", &i, &t.played, &t.won, &t.bestMoves, &t.best) != 5) break; if (i >= 0 && i < (old ? 10 : NSTAT)) g_stat[old ? OLDSTAT[i] : i] = t; }
         else if (!strcmp(w, "tier")) { int t; if (fscanf(f, "%d", &t) != 1) break; g_pick = tclamp(t, 0, TIERS - 1); }
+        else if (!strcmp(w, "pattern")) { int t; if (fscanf(f, "%d", &t) != 1) break; g_pattern = tclamp(t, 0, PATTERNS - 1); buildTables(); }
         else if (!strcmp(w, "game")) {
             int m, cnt; Save v; if (fscanf(f, "%d%d%d%d%u%lf%d", &m, &v.s.suits, &v.s.draw, &v.s.moves, &v.s.seed, &v.time, &cnt) != 7 || m < 0 || m >= (old ? 6 : NMODES)) break;
             if (old) m = OLDMODE[m]; else if (fscanf(f, "%d%d", &v.s.base, &v.s.shifts) != 2) break;
@@ -44,6 +45,8 @@ static void loadAll() {
     }
     fclose(f);
 }
+
+static void nextPattern() { g_pattern = (g_pattern + 1) % PATTERNS; buildTables(); saveAll(); }
 
 // ---- the running game ----
 struct CardView { float x = 0, y = 0, tx = 0, ty = 0, fv = 0, delay = 0; };
@@ -212,7 +215,7 @@ static std::vector<std::string> rulesText(const State& s) {
     }
     if (m.ex) { snprintf(b, sizeof b, "%s: six suits, %d cards. %s", TIER_NAMES[m.tier], s.total(), m.tier == EASY ? "Every suit has its own color." : m.tier == NORMAL ? "Two suits to a color." : "Only black and red."); v.push_back(b); if (!byColor(m.kind)) v.push_back(bySuit(m.kind) ? "This game goes by suit, so colors only help you see." : "Colors make no difference in this game."); }
     v.push_back(""); v.push_back(ontoWaste(m.kind) ? "Click or drag cards." : "Drag cards, or double click to send one where it fits."); if (hasHomes(m.kind)) v.push_back("Right click sends every card home that can go.");
-    v.push_back(!hasStock(m.kind) ? "U undo   H hint   R restart   N new" : "U undo   H hint   R restart   N new   Space stock"); v.push_back("T colors   B card back   M sound   F11 full screen"); return v;
+    v.push_back(!hasStock(m.kind) ? "U undo   H hint   R restart   N new" : "U undo   H hint   R restart   N new   Space stock"); v.push_back("T colors   P pattern   B card back   M sound   F11 full screen"); return v;
 }
 
 // ---- the winning cascade. Copies are kept as part << 14 | phase << 8 | hue, not as colors, so the rainbow keeps flowing after they land ----
@@ -389,10 +392,12 @@ static void menuFrame(double dt) {
     if (in(139, y, 80, 18)) { shadow(158, y - 67, CW, CH); drawCell(155, y - 70, backCell(g_back)); }
     if (button(225, y, 80, 18, g_sound ? "Sound: on" : "Sound: off")) { g_sound = !g_sound; saveAll(); }
     if (button(311, y, 84, 18, "Full screen")) g_wantFull = true;
+    snprintf(b, sizeof b, "Pattern: %s", PAT_NAMES[g_pattern]); if (button(401, y, 130, 18, b)) nextPattern();
     if (button(567, y, 60, 18, "Quit")) g_quit = true;
 }
 
 static void onKey(int k) {
+    if (k == 'P') { nextPattern(); if (G.win == 2) G.win = 3; }
     if (k == 'M') { g_sound = !g_sound; saveAll(); } if (k == 'T') { g_theme = (g_theme + 1) % 3; saveAll(); if (G.win == 2) G.win = 3; } if (k == 'B') { g_back = (g_back + 1) % 12; saveAll(); }
     if (!G.play) { if (k >= '0' && k <= '9') enter(modeOf((k - '0' + 9) % 10, g_pick)); if (k == VK_TAB || k == VK_RIGHT) g_pick = (g_pick + 1) % TIERS; if (k == VK_LEFT) g_pick = (g_pick + TIERS - 1) % TIERS; return; }
     if (k == VK_ESCAPE) { if (G.rules) G.rules = false; else leave(); return; }

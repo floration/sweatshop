@@ -40,6 +40,8 @@ CONTROLS
   R / N              restart this deal / new deal (N twice if a game is running)
   F1                 rules
   T / B / M          colors (Paper, Night, Classic) / card back (12) / sound
+  P                  board pattern: Felt, Plain, Checkers, Stripes, Diamonds, Dots, Suits, Weave,
+                     Waves, Bricks (also a button in the picker)
   F11 or Alt+Enter   full screen
   Esc                back to the picker
   In the picker: 1 to 9 and 0 open a game, Tab or the arrow keys change the tier.

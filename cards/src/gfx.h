@@ -25,6 +25,38 @@ static const u32 EASY_INK[3][6] = {
 };
 static u32 suitInk(int suit) { return g_tier == EASY ? EASY_INK[g_theme][suit] : g_tier == EXTREME ? g_ink[g_theme][suitColor(EXTREME, suit) * 2] : g_ink[g_theme][suit]; }
 
+// ---- board patterns ----
+enum { PAT_FELT, PAT_PLAIN, PAT_CHECKS, PAT_STRIPES, PAT_DIAMONDS, PAT_DOTS, PAT_SUITS, PAT_WEAVE, PAT_WAVES, PAT_BRICKS, PATTERNS };
+static const char* const PAT_NAMES[PATTERNS] = { "Felt", "Plain", "Checkers", "Stripes", "Diamonds", "Dots", "Suits", "Weave", "Waves", "Bricks" };
+static int g_pattern = 0;
+static u32 mix(u32 a, u32 b, float t);
+// 1: lighter than the board, -1: darker, 0: the board itself
+static int motif(int pat, int x, int y) {
+    switch (pat) {
+    case PAT_CHECKS: return (x / 32 + (y + 12) / 32) & 1;
+    case PAT_STRIPES: return ((x + y) / 16) & 1;
+    case PAT_DIAMONDS: { int dx = abs(x % 32 - 16) * 3, dy = abs((y + 12) % 48 - 24) * 2, u = abs((x + 16) % 32 - 16) * 3, v = abs((y + 36) % 48 - 24) * 2; if (abs(u + v - 48) < 3 && (y & 3) < 2) return -1; return dx + dy < 46; }
+    case PAT_DOTS: { int row = y / 14, dx = (x + (row & 1) * 14) % 28 - 14, dy = y % 14 - 7; return dx * dx + dy * dy <= 10; }
+    case PAT_SUITS: {   // the little corner suits of the cards
+        int row = y / 30, gx = x + (row & 1) * 20, cx = gx / 40, i = gx % 40 - 14, j = y % 30 - 9; if (i < 0 || j < 0 || i >= 12 || j >= 12) return 0;
+        return g_sheet[0][((cx + row * 2) % 6 * CH + 3 + j) * SHW + 33 + i] == g_ink[0][(cx + row * 2) % 6];
+    }
+    case PAT_WEAVE: { int t = (x / 16 + (y + 4) / 16) & 1 ? x % 16 : (y + 4) % 16; return t == 0 ? -1 : t % 5 != 0; }
+    case PAT_WAVES: for (int r = y / 8 + 2; r >= y / 8; r--) { int dx = (x + (r & 1) * 16) % 32 - 16, dy = r * 8 - y; float d = sqrtf((float)(dx * dx + dy * dy)); if (d < 16) return d >= 14.5f || (d >= 9 && d < 10.5f) || (d >= 4 && d < 5.5f); } return 0;
+    case PAT_BRICKS: { int row = y / 16; return y % 16 == 0 || (x + (row & 1) * 16) % 32 == 0 ? -1 : y % 16 == 1 || (x + (row & 1) * 16) % 32 == 1; }
+    }
+    return 0;
+}
+// the table: three close shades, brightest in the middle, blended with an ordered dither, and the pattern worked into it
+static void buildTables() {
+    static const int B[16] = { 0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5 };
+    for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) {
+        float dx = (x - W / 2) / 360.f, dy = (y - H / 2) / 250.f, v = 2.15f - 2.f * sqrtf(dx * dx + dy * dy); int m = motif(g_pattern, x, y);
+        int k = g_pattern == PAT_PLAIN ? 1 : tclamp((int)floorf(tclamp(v, 0.f, 1.99f) + (B[(y / 2 % 4) * 4 + x / 2 % 4] + .5f) / 16), 0, 2);
+        for (int t = 0; t < 3; t++) { u32 c = THEMES[t].felt[k]; g_table[t][y * W + x] = m > 0 ? mix(c, THEMES[t].text, .075f) : m < 0 ? mix(c, THEMES[t].edge, .4f) : c; }
+    }
+}
+
 static void initArt() {
     const u8* p = ART;
     for (int t = 0; t < 3; t++) {
@@ -35,13 +67,8 @@ static void initArt() {
             u32 col[16]; int cnt[16] = {}, nc = 0, best = 0; for (int y = 24; y < 54; y++) for (int x = 8; x < 40; x++) { u32 c = g_sheet[t][(u * CH + y) * SHW + 12 * CW + x]; if (c == g_face[t]) continue; int k = 0; while (k < nc && col[k] != c) k++; if (k == nc) col[nc++] = c; cnt[k]++; }
             for (int k = 1; k < nc; k++) if (cnt[k] > cnt[best]) best = k; g_ink[t][u] = nc ? col[best] : 0;
         }
-        // the table: three close shades, brightest in the middle, blended with an ordered dither
-        static const int B[16] = { 0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5 };
-        for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) {
-            float dx = (x - W / 2) / 360.f, dy = (y - H / 2) / 250.f, v = 2.15f - 2.f * sqrtf(dx * dx + dy * dy);
-            int k = (int)floorf(tclamp(v, 0.f, 1.99f) + (B[(y / 2 % 4) * 4 + x / 2 % 4] + .5f) / 16); g_table[t][y * W + x] = THEMES[t].felt[tclamp(k, 0, 2)];
-        }
     }
+    buildTables();
 }
 static u32 mix(u32 a, u32 b, float t) { int k = (int)(tclamp(t, 0.f, 1.f) * 256); u32 rb = ((a & 0xFF00FF) * (256 - k) + (b & 0xFF00FF) * k) >> 8 & 0xFF00FF, g = ((a & 0xFF00) * (256 - k) + (b & 0xFF00) * k) >> 8 & 0xFF00; return rb | g; }
 static inline void put(int x, int y, u32 c) { if ((unsigned)x < (unsigned)W && (unsigned)y < (unsigned)H) FB[y * W + x] = c; }
