@@ -32,7 +32,7 @@ def cut(out, col, table=.52, mid=.8, step=False, hi=True):     # a faceted stone
     if step:
         A, B = z3(P, 0), z3(at(P, mid), .24)
         for k in range(n): j = nx[k]; faces += [([A[k], A[j], B[j], B[k]], -.12), ([B[k], B[j], T[j], T[k]], .14)]
-        faces.append((T, None))
+        faces += [([T[k], T[nx[k]], (*c, .4)], 'flat') for k in range(n)]
     else:
         A, m = z3(P, 0), z3(at((P + P[nx]) / 2, mid), .24)
         for k in range(n):
@@ -41,7 +41,7 @@ def cut(out, col, table=.52, mid=.8, step=False, hi=True):     # a faceted stone
     size = np.abs(P - c).max(); groups = {}
     for pts, add in faces:                                      # light goes in at the upper left and comes out again at the lower right
         x, y = (np.mean([p[:2] for p in pts], 0) - c) / size
-        if add is None: t = .52
+        if add == 'flat': t = .5 + .55 * (x - y)
         elif isinstance(add, str): t = .5 + .5 * (x - y) + (.17 if add == 'even' else -.17)
         else: t = max(.3, .46 + .38 * (x - y) + add + (.5 if x - y < -1.05 else 0))      # never the darkest at the edge, that looks like a missing piece
         groups.setdefault(int(np.clip(t * 4, 0, 3)), []).append(pts)
@@ -49,7 +49,27 @@ def cut(out, col, table=.52, mid=.8, step=False, hi=True):     # a faceted stone
         v, f = [], []
         for pts in fs: f.append(tuple(range(len(v), len(v) + len(pts)))); v += pts
         mesh(v, f, f'{col}#{s}', False)
-    if hi: x, y = c + np.array([-.24, .26]) * size; slab([(x - .13, y - .1), (x + .03, y + .12), (x + .17, y + .12), (x - .1, y - .2)], 'white', .02, .45, 0)
+    if not hi: return
+    # The shine sits on the edges of the cuts and nowhere else: bright where an edge faces the light (upper left), fainter where the light leaves again (lower right).
+    L = np.array((-.64, .77)); glint(col); strips = {}
+    def edge(p, q, w, lit, inward=0):
+        p, q = np.array(p, float), np.array(q, float); d = q[:2] - p[:2]; l = math.hypot(*d)
+        if l < 1e-3 or lit < .3: return
+        w *= size * (.45 + .55 * min(lit, 1)); m = np.array((-d[1], d[0])) / l * w / 2; o = np.array((-d[1], d[0])) / l * w / 2 * inward; z = lambda t: p[2] + (q[2] - p[2]) * t + .03
+        r = [(0, 0), (.14, -1), (.86, -1), (1, 0), (.86, 1), (.14, 1)]; strips.setdefault('4' if lit > .62 else '3', []).append([(*(p[:2] + d * t + m * s + o), z(t)) for t, s in r])
+    out_ = lambda p, q: (lambda n_: float(n_ @ L) / (math.hypot(*n_) + 1e-9))(np.array((q[1] - p[1], p[0] - q[0])))      # which way an edge of the outline looks
+    away = lambda p: float((np.array(p[:2]) - c) @ L) / size
+    for k in range(n):
+        j = nx[k]; f = out_(T[k], T[j]); edge(T[k], T[j], .075, f if f > 0 else -.6 * f)
+        f = out_(A[k], A[j]); edge(A[k], A[j], .06, f * .9, 1)
+        if step: f = out_(B[k], B[j]); edge(B[k], B[j], .045, .6 * abs(f)); edge(A[k], T[k], .05, away(A[k]) * .85 if away(A[k]) > 0 else -.45 * away(A[k]))
+        else: edge(m[k], T[k], .03, .46 * away(m[k])); edge(m[k], T[j], .03, .46 * away(m[k]))
+    for s, fs in strips.items():
+        v, f = [], []
+        for pts in fs: f.append(tuple(range(len(v), len(v) + len(pts)))); v += pts
+        mesh(v, f, f'{col}#{s}', False)
+def glint(col):                                                    # the brightest shade, nearly white
+    if f'{col}#4' not in SPEC: h = '#' + ''.join(f'{int(int(STONES[col][3][i:i + 2], 16) * .35 + 255 * .65):02x}' for i in (1, 3, 5)); SPEC[f'{col}#4'] = (h, h, 0, .2, 1, 0, .4)
 def crystal(col, x, y, r, h, tilt=0, z=0, sides=6):              # a pointed column of the same flat shades
     v, f = [], [[], [], [], []]; a = [2 * math.pi * (k + .2) / sides for k in range(sides)]
     for yy, k in ((-h, .8), (h * .45, 1)): v += [(r * k * math.cos(b), yy, r * k * math.sin(b)) for b in a]
@@ -58,6 +78,8 @@ def crystal(col, x, y, r, h, tilt=0, z=0, sides=6):              # a pointed col
         j = (k + 1) % sides; s = int(np.clip(1.6 - 1.5 * math.cos(a[k] + math.pi / sides) + (k % 2) * .7, 0, 3)); f[s].append((k, sides + k, sides + j, j)); f[min(3, s + 1)].append((sides + k, 2 * sides, sides + j))
     for s in range(4):
         if f[s]: mesh(v, f[s], f'{col}#{s}', False).matrix_basis = At(x, y, z) @ Rot(tilt, 'Z')
+    glint(col); k = min((k for k in range(sides) if math.sin(a[k]) > .2), key=lambda k: math.cos(a[k])); w = min(.024, r * .1)      # its ridge on the lit side, up to the point
+    sub(At(x, y, z) @ Rot(tilt, 'Z'), lambda: (rod(v[k], v[sides + k], w * .6, f'{col}#4', w), rod(v[sides + k], v[2 * sides], w, f'{col}#4', w * .4)))
 def shine(x, y, z, s=1): ball(x, y, .1 * s, 'white', z, (1.5, .9, .3))
 def chunk(x, y, r, mat, seed=1, z=0, s=(1, 1, 1), n=16):          # the hull around random points
     q = random.Random(seed); b = bmesh.new()
