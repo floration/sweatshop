@@ -13,6 +13,7 @@ static const EmbeddedFile FILES[] = {
     {"/palettes.js", 120, JS},
     {"/items.js", 121, JS},
     {"/lights.js", 122, JS},
+    {"/post.js", 123, JS},
     {"/app.js", 110, JS},
     {"/state.js", 111, JS},
     {"/rig.js", 112, JS},

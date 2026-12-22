@@ -5,6 +5,7 @@ import { useAnim, poseAt, frameTimes, gatherPoints } from './rig.js';
 import { applyPalette, applyOutline, snapColor } from './encode.js';
 import { vmCamera, vmApplyCamera, vmPlace, updateWeapon } from './viewmodel.js';
 import { placeLights } from './lights.js';
+import { grade } from './post.js';
 
 const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.01, 100);
 const hemi = new THREE.HemisphereLight(0xffffff, 0x4a4a55, 1);
@@ -146,7 +147,7 @@ export function renderBase(theta, c) {
   let img = grabCtx.getImageData(0, 0, W, H);
   const f = Math.round(W / c.aw);
   if (f > 1) img = (c.pixel && c.down === 'nearest') ? nearestDown(img, f) : boxDown(img, f);
-  return img;
+  return grade(img, c.post, !!c.palette);
 }
 function boxDown(img, f) {
   const W = img.width, w = Math.floor(W / f), h = Math.floor(img.height / f), s = img.data, out = new ImageData(w, h), d = out.data, nn = f * f;
@@ -166,7 +167,7 @@ function nearestDown(img, f) {
 export function finishFrame(base, pal, c) {
   const w = base.width, h = base.height, img = new ImageData(new Uint8ClampedArray(base.data), w, h), d = img.data;
   if (c.hardAlpha) for (let i = 3; i < d.length; i += 4) d[i] = d[i] >= 128 ? 255 : 0;
-  if (pal) applyPalette(img, pal);
+  if (pal) applyPalette(img, pal, c.post);
   if (c.outline) applyOutline(img, snapColor(pal, c.outlineColor));
   const small = document.createElement('canvas'); small.width = w; small.height = h; small.getContext('2d').putImageData(img, 0, 0);
   if (c.ps === 1) return { canvas: small, img };

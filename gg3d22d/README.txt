@@ -107,6 +107,17 @@ from the same side. In Inventory Items every item gets the same lights; the box 
 first one. There are no cast shadows. The lights used are saved in metadata.json.
 
 
+POST PROCESS (all tabs, in the right panel)
+------------
+Color changes on the finished render, before palette and outline. Each tab keeps its own.
+  Brightness, Contrast, Midtones, Shadows, Highlights, Saturation, Hue shift, Warmth, Sharpen
+  Posterize          shades per color channel, 0 = off
+  Palette strength   100 = only palette colors, lower = closer to the original colors
+  Dither             checkered blending between palette colors or posterize steps
+  Max colors         use only the most used colors of the chosen palette, 0 = all
+Untick Enabled to compare with the untouched picture. Settings are saved in metadata.json.
+
+
 PALETTES (all tabs, under "Pixel art & palette")
 --------
 Made from the model   4 to 256 colors picked from the baked frames.
@@ -136,15 +147,15 @@ chosen game screen. Frames with a baked flash have "muzzleFlash": true.
 BUILD
 -----
 build.bat finds Visual Studio (or its Build Tools), falls back to g++, builds gg3d22d.exe,
-runs the self test and copies the result to gg3d22d_prebuilt.exe. The test runs in nine
+runs the self test and copies the result to gg3d22d_prebuilt.exe. The test runs in ten
 off-screen windows at once and leaves screenshots in test_results\. "build.bat notest"
 skips it.
 
 src/main.cpp      window, folder dialog, loopback file server
 src/webview.h     WebView2 hosting without the SDK
 web/              the app: state, rig, render, viewmodel, bake, encode, app (UI),
-                  items (inventory tab), lights (light box), look (themes and fonts), selftest,
-                  palettes (made by tools/mkpalettes.ps1)
+                  items (inventory tab), lights (light box), post (color sliders),
+                  look (themes and fonts), selftest, palettes (made by tools/mkpalettes.ps1)
 web/vendor/       three.js 0.160.0 (MIT license, see LICENSE there)
 
 Stack: C++17 / Win32 shell around the original JavaScript + three.js baker, so the FBX and

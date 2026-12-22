@@ -2,6 +2,7 @@
 // animations, settings and preview. `S` always points at the active one.
 import * as THREE from 'three';
 import { PALETTES } from './palettes.js';
+import { POST } from './post.js';
 
 export const $ = id => document.getElementById(id);
 export const D2R = Math.PI / 180;
@@ -74,6 +75,7 @@ export function cfg() {
     framing: $('framing').value, padding: Math.max(0, num('padding')), zoom: Math.max(0.1, num('zoom', 1)),
     res: +$('res').value, ss: +$('ss').value, shading: $('shading').value,
     ambient: num('ambient'), key: num('keyI'), keyAngle: num('keyAngle'), reflect: num('reflect'), opaque: $('opaque').checked,
+    post: $('ppOn').checked ? Object.fromEntries(POST.map(([id, , a, b, d]) => [id.slice(2), clamp(num(id, d), a, b)])) : null,
     lights: S.lights.filter(l => l.on).map(({ on, ...l }) => l),
     pixel, ps: pixel ? +$('ps').value : 1, down: $('down').value, hardAlpha: pixel && $('hardAlpha').checked,
     outline: pixel && $('outline').checked, outlineColor: $('outlineColor').value, fixedPalette, palette: fixedPalette ? fixedPalette.colors.length : +$('palette').value || 0,

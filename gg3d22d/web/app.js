@@ -4,6 +4,7 @@ import { $, S, WS, setWS, flags, cfg, log, slug, guessName, DIR_NAMES, yieldUI, 
 import { parseModelFile, autoMode, getClip, useAnim, poseAt, frameTimes, frameMs, buildSkinCache, gatherPoints, indexNodes } from './rig.js';
 import { makePalette } from './encode.js';
 import { PALETTES } from './palettes.js';
+import { POST, PAL_ONLY } from './post.js';
 import { getFraming, layoutFor, applyCamera, setupScene, renderBase, finishFrame, dirAngle } from './render.js';
 import { vmPrepare, vmPose, vmApplyCamera, vmAutoPlace, vmAutoPlaceHand, vmScreenSpan, vmGuess, vmHideFlash, vmArmsOnly, PROC, PROC_NAME } from './viewmodel.js';
 import { sampleRifle } from './sample.js';
@@ -15,6 +16,11 @@ import { initLights, refreshLights, drawBox, cleanLights } from './lights.js';
 // ---------------------------------------------------------------- settings: one set of controls, one set of values per tab
 for (const label of new Set(PALETTES.map(p => p.group))) {
   const g = document.createElement('optgroup'); g.label = label; g.append(...PALETTES.filter(p => p.group === label).map(p => new Option(p.label, p.id))); $('palette').append(g);
+}
+for (const [id, label, min, max, value, title] of POST) {
+  const row = document.createElement('div'), l = document.createElement('label'); row.className = PAL_ONLY.includes(id) ? 'row pal' : 'row'; row.title = title; l.htmlFor = id; l.textContent = label; row.append(l);
+  for (const [type, i] of [['range', id + 'R'], ['number', id]]) { const e = document.createElement('input'); e.type = type; e.id = i; e.min = min; e.max = max; e.step = 1; e.value = value; if (type === 'number') e.className = 'short'; row.append(e); }
+  $('postRows').append(row);
 }
 function showSwatches() {
   const p = PALETTES.find(x => x.id === $('palette').value), box = $('swatches');
@@ -31,10 +37,11 @@ const DEFAULTS = readAll();
 WS.main.values = { ...DEFAULTS };
 WS.vm.values = { ...DEFAULTS, charName: 'weapon', fps: '15', reflect: '1', ambient: '1', keyI: '3', keyAngle: '-50', pvBg: 'scene', ps: '2', vmTrim: 'anim' };
 WS.inv.values = { ...DEFAULTS, charName: 'items', reflect: '1', ambient: '1', keyI: '3', keyAngle: '-50', ps: '1' };
-const PAIRS = [['ivRX', 'ivRXR'], ['ivRY', 'ivRYR'], ['ivRZ', 'ivRZR'], ['ivZoom', 'ivZoomR'], ['ivFov', 'ivFovR'],['elev', 'elevR'], ['vmFov', 'vmFovR'], ['vmX', 'vmXR'], ['vmY', 'vmYR'], ['vmZ', 'vmZR']];
+const PAIRS = [...POST.map(([id]) => [id, id + 'R']),['ivRX', 'ivRXR'], ['ivRY', 'ivRYR'], ['ivRZ', 'ivRZR'], ['ivZoom', 'ivZoomR'], ['ivFov', 'ivFovR'],['elev', 'elevR'], ['vmFov', 'vmFovR'], ['vmX', 'vmXR'], ['vmY', 'vmYR'], ['vmZ', 'vmZR']];
 function syncUI() {
   for (const [n, r] of PAIRS) $(r).value = $(n).value;
   document.body.classList.toggle('pixelart', $('pixel').checked); showSwatches();
+  document.body.classList.toggle('haspal', $('palette').value !== '0'); document.body.classList.toggle('nopost', !$('ppOn').checked);
   for (const t of ['vm', 'iv']) { const p = `${$(t + 'W').value}x${$(t + 'H').value}`, sel = $(t + 'Preset'); sel.value = [...sel.options].some(o => o.text === p) ? p : ''; }
 }
 const writeAll = v => { for (const e of controls) if (v[e.id] !== undefined) writeCtl(e, v[e.id]); syncUI(); };
@@ -462,7 +469,8 @@ const onSetting = () => { syncUI(); saveSoon(); clearTimeout(deb); deb = setTime
 for (const [n, r] of PAIRS) $(r).addEventListener('input', () => { $(n).value = $(r).value; });
 $('vmPreset').addEventListener('input', () => { const [w, h] = $('vmPreset').value.split('x'); if (!h) return; $('vmW').value = w; $('vmH').value = h; $('vmAspect').value = h === '200' || h === '400' ? '43' : 'sq'; resChanged(); });
 for (const id of ['vmW', 'vmH', 'vmAspect']) $(id).addEventListener('change', resChanged); // once a typed number is done, not on every digit
-for (const e of controls) e.addEventListener('input', onSetting);
+for (const e of controls) e.addEventListener('input', $('right').contains(e) ? () => { syncUI(); saveSoon(); requestPreview(); } : onSetting); // looks update while dragging
+$('ppReset').onclick = () => { for (const [id, , , , v] of POST) $(id).value = v; $('ppOn').checked = true; onSetting(); };
 initLights({ changed: () => { requestPreview(); saveSoon(); }, setKey: a => setCtl('keyAngle', a) });
 $('gLights').addEventListener('toggle', drawBox);
 document.querySelectorAll('[data-e]').forEach(b => { b.onclick = () => { $('elev').value = b.dataset.e; onSetting(); }; });

@@ -1,4 +1,5 @@
-// Palette reduction, outline, GIF and ZIP writers. No dependencies.
+// Palette reduction, outline, GIF and ZIP writers.
+import { bayer } from './post.js';
 export { makePalette, snapColor, applyPalette, applyOutline, makeGif, buildZip, ZipOut, canvasBlob };
 
 // ---------------------------------------------------------------- palette (median cut)
@@ -43,17 +44,35 @@ function palIndex(pal, r, g, b) {
 }
 // The palette chosen in the settings: a ready-made one, one built from these images, or null for off.
 function makePalette(c, images, cap) {
-  if (c.fixedPalette) return { colors: c.fixedPalette.colors, cache: new Map(), fixed: true };
   if (!c.palette) return null;
-  const px = collectSamples(images, cap, c.hardAlpha ? 128 : 1); return medianCut(c.vm ? evenOut(px) : px, c.palette);
+  const max = c.post && c.post.Max || Infinity;
+  if (c.fixedPalette) {
+    let colors = c.fixedPalette.colors;
+    if (max < colors.length) { // keep the ones that get used most
+      const all = { colors, cache: new Map() }, n = new Float64Array(colors.length);
+      for (const v of collectSamples(images, cap, c.hardAlpha ? 128 : 1)) n[palIndex(all, v >> 16, v >> 8 & 255, v & 255)]++;
+      const keep = new Set([...n.keys()].sort((a, b) => n[b] - n[a] || a - b).slice(0, max)); colors = colors.filter((_, i) => keep.has(i));
+    }
+    return { colors, cache: new Map(), fixed: true };
+  }
+  const px = collectSamples(images, cap, c.hardAlpha ? 128 : 1); return medianCut(c.vm ? evenOut(px) : px, Math.min(c.palette, max));
 }
 // A ready-made palette also covers the outline: use its closest color.
 function snapColor(pal, hex) {
   if (!pal || !pal.fixed) return hex;
   const v = parseInt(hex.slice(1), 16); return '#' + pal.colors[palIndex(pal, v >> 16, v >> 8 & 255, v & 255)].map(x => x.toString(16).padStart(2, '0')).join('');
 }
-function applyPalette(img, pal) {
-  const d = img.data;
+function applyPalette(img, pal, post) {
+  const d = img.data, mix = post ? post.Mix / 100 : 1, dith = post ? post.Dither / 100 * 150 / Math.cbrt(pal.colors.length) : 0;
+  if (mix < 1 || dith) {
+    const w = img.width, cl = v => v < 0 ? 0 : v > 255 ? 255 : Math.round(v);
+    for (let i = 0, p = 0; i < d.length; i += 4, p++) {
+      if (!d[i + 3]) continue;
+      const o = dith && bayer(p % w, p / w | 0) * dith, c = pal.colors[palIndex(pal, cl(d[i] + o), cl(d[i + 1] + o), cl(d[i + 2] + o))];
+      for (let k = 0; k < 3; k++) d[i + k] += (c[k] - d[i + k]) * mix;
+    }
+    return;
+  }
   for (let i = 0; i < d.length; i += 4) { if (!d[i + 3]) continue; const c = pal.colors[palIndex(pal, d[i], d[i + 1], d[i + 2])]; d[i] = c[0]; d[i + 1] = c[1]; d[i + 2] = c[2]; }
 }
 function applyOutline(img, hex) {

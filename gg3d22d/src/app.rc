@@ -9,6 +9,7 @@
 120 RCDATA "web/palettes.js"
 121 RCDATA "web/items.js"
 122 RCDATA "web/lights.js"
+123 RCDATA "web/post.js"
 110 RCDATA "web/app.js"
 111 RCDATA "web/state.js"
 112 RCDATA "web/rig.js"

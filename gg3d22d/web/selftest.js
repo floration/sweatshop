@@ -4,6 +4,7 @@ import { $, S, api } from './state.js';
 import { switchTab, loadBase, loadAnims, loadSample, loadWeapon, loadItems, loadSampleItems, addProc, runBake, settled } from './app.js';
 import { THEMES, look, palette, contrast, setTheme, setFont, setSize, loadFontFile, capOffset, initLook } from './look.js';
 import { PALETTES } from './palettes.js';
+import { POST } from './post.js';
 import { addItem, sampleItems } from './items.js';
 import { handleAt, refreshLights, cleanLights } from './lights.js';
 
@@ -33,7 +34,44 @@ const halves = i => {
   for (let p = 0; p < d.length / 4; p++) if (d[p * 4 + 3] > 200) { const k = p % w < mid ? 0 : 1; s[k] += d[p * 4] + d[p * 4 + 1] + d[p * 4 + 2]; n[k] += 3; }
   return [s[0] / n[0], s[1] / n[1]];
 };
+// numbers about the solid pixels of the first preview picture (a canvas rounds the colors of see-through ones)
+const stats = () => {
+  const d = pixels(), cols = new Set(); let n = 0, s = 0, s2 = 0, chroma = 0, warm = 0;
+  for (let i = 0; i < d.length; i += 4) if (d[i + 3] === 255) { const [r, g, b] = [d[i], d[i + 1], d[i + 2]], l = r * 0.213 + g * 0.715 + b * 0.072; n++; s += l; s2 += l * l; chroma += Math.max(r, g, b) - Math.min(r, g, b); warm += r - b; cols.add(r << 16 | g << 8 | b); }
+  return { mean: s / n, dev: Math.sqrt(s2 / n - s * s / n / n) / (s / n), chroma: chroma / n, warm: warm / n, cols };
+};
 const PARTS = {
+  async post() { // the post process sliders, in every tab
+    const load = { main: async () => { const f = await sample('weapon.glb'); if (f) await loadBase(f); }, vm: loadSample, inv: loadSampleItems };
+    const slide = async (id, v) => { const e = $(id + 'R'); e.value = v; e.dispatchEvent(new Event('input')); await settled(); }; // move the slider itself, not the number
+    const reset = async () => { $('ppReset').onclick(); await settled(); };
+    for (const tab of ['main', 'vm', 'inv']) {
+      await switchTab(tab); await load[tab](); await settled(); if (!S.P.finals) { lines.push('skip  no sample model for ' + tab); continue; }
+      const h0 = hash(), a = stats(), dead = [], stuck = [];
+      for (const [id, , min, max, def] of POST.slice(0, 10)) for (const v of [min, max]) { if (v === def) continue; await slide(id, id === 'ppHue' ? v / 2 : id === 'ppPoster' ? 4 : v); if (hash() === h0) dead.push(id + v); await reset(); if (hash() !== h0) stuck.push(id + v); }
+      ok(!dead.length, `post: ${tab}, every slider changes the picture both ways ${dead}`); ok(!stuck.length, `post: ${tab}, reset gives the untouched picture ${stuck}`);
+      const at = async (id, v) => { await slide(id, v); const r = stats(); await reset(); return r; };
+      ok((await at('ppContrast', -50)).dev < a.dev && (await at('ppContrast', 30)).dev > a.dev, `post: ${tab}, contrast`);
+      ok((await at('ppBright', 40)).mean > a.mean && (await at('ppBright', -40)).mean < a.mean && (await at('ppMid', 50)).mean > a.mean, `post: ${tab}, brightness and midtones`);
+      ok((await at('ppSat', -100)).chroma < 1 && (await at('ppSat', 60)).chroma > a.chroma, `post: ${tab}, saturation`); ok((await at('ppWarm', 80)).warm > a.warm && (await at('ppWarm', -80)).warm < a.warm, `post: ${tab}, warmth`);
+      ok(Math.abs((await at('ppHue', 120)).mean - a.mean) < 12, `post: ${tab}, hue shift keeps the brightness`);
+      await slide('ppPoster', 3); await slide('ppDither', 100); const po = [...stats().cols]; ok(po.length <= 27 && po.every(v => [v >> 16, v >> 8 & 255, v & 255].every(k => k === 0 || k === 255 || Math.abs(k - 127.5) < 1)), `post: ${tab}, posterize leaves 3 shades per channel`); await reset();
+      // palette sliders
+      await set('palette', 'db32'); const own = new Set(PALETTES.find(p => p.id === 'db32').colors.map(([r, g, b]) => r << 16 | g << 8 | b)), h1 = hash(), only = () => [...stats().cols].every(v => own.has(v));
+      await slide('ppMix', 0); ok(hash() === h0, `post: ${tab}, palette strength 0 = no palette`); await slide('ppMix', 50); ok(hash() !== h0 && hash() !== h1, `post: ${tab}, palette strength 50 is in between`); await reset(); ok(hash() === h1 && only(), `post: ${tab}, full strength uses only palette colors`);
+      await slide('ppDither', 60); ok(hash() !== h1 && only(), `post: ${tab}, dither stays inside the palette`); await reset();
+      await slide('ppMax', 5); let c = stats().cols; ok(c.size > 1 && c.size <= 5 && only(), `post: ${tab}, max colors limits a ready-made palette`); await set('palette', '32'); c = stats().cols; ok(c.size > 1 && c.size <= 5, `post: ${tab}, max colors limits an automatic palette`); await reset(); await set('palette', '0');
+      await slide('ppContrast', 35); await slide('ppSat', 40); await slide('ppWarm', 30); const h2 = hash(); await set('ppOn', false); ok(hash() === h0, `post: ${tab}, unticking Enabled shows the original`); await set('ppOn', true); ok(hash() === h2, `post: ${tab}, ticking it brings the settings back`);
+      if (tab !== 'main') { await set('palette', 'db32'); await slide('ppDither', 50); }
+      $('gPost').scrollIntoView(); uiFits(); await shot('ui_post_' + tab);
+      if (tab === 'vm') for (const x of S.anims) x.include = x.name === 'fire'; if (tab === 'main') { addProc('still'); S.anims.forEach(x => { x.include = !!x.proc; }); await settled(); }
+      const r = await runBake(false); ok(r && r.meta.settings.postProcess.Contrast === 35 && r.meta.settings.postProcess.Sat === 40, `post: ${tab}, bake uses and records it`);
+      if (tab === 'inv' && r) { // the saved icon is exactly the preview
+        await settled(); ok(r.meta.palette.length === 32 && only(), 'post: baked icons keep to the palette');
+      }
+    }
+    await wait(700); const s = await (await api('settings', null, 'GET')).json(); ok(s.inv.ppDither === '50' && s.main.ppDither === '0' && s.main.ppContrast === '35', 'post: saved separately for each tab');
+  },
   async lights() { // the light box, in every tab
     const box = $('lbox'); box.setPointerCapture = () => {};
     const ev = (t, x, y, o) => box.dispatchEvent(new PointerEvent(t, { clientX: x, clientY: y, pointerId: 1, ...o }));
