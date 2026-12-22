@@ -113,7 +113,9 @@ struct Renderer {
         freeBuf(st); return b;
     }
     template<class T> GpuMesh upload(const std::vector<T>& v) { GpuMesh m = {}; m.count = (u32)v.size(); if (m.count) m.buf = uploadBuf(v.data(), v.size() * sizeof(T)); return m; }
-    void retire(GpuBuf& b) { if (b.b) { Dead d = { b, frameNo }; graveyard.push_back(d); } memset(&b, 0, sizeof b); }
+    // frames still in flight may be using it, so it goes once they're done. The tests that never draw free it on the spot
+    bool noDraw = false;
+    void retire(GpuBuf& b) { if (noDraw) { freeBuf(b); return; } if (b.b) { Dead d = { b, frameNo }; graveyard.push_back(d); } memset(&b, 0, sizeof b); }
     void retire(GpuMesh& m) { retire(m.buf); m.count = 0; }
     void bury() { for (size_t i = 0; i < graveyard.size();) { if (graveyard[i].at + FIF + 1 <= frameNo) { freeBuf(graveyard[i].b); graveyard[i] = graveyard.back(); graveyard.pop_back(); } else i++; } }
     // a texture with a full CPU-made mip chain. keepAlpha rescales each mip's alpha so cut-out leaves don't thin out far away

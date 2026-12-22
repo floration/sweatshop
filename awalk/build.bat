@@ -58,7 +58,7 @@ rem It renders offscreen (no window, no input, no sound) into test_results\ and 
 if exist obj\autotest (
   if not exist test_results mkdir test_results
   if exist test_results\log*.txt del /q test_results\log*.txt
-  powershell -NoProfile -Command "$run = @(); foreach ($n in (Get-Content obj\autotest)) { if (-not $n.Trim()) { continue }; $p = Start-Process -FilePath .\awalk.exe -ArgumentList ('--test=' + $n.Trim()) -PassThru; try { $p.PriorityClass = 'BelowNormal' } catch {}; $run += $p }; foreach ($p in $run) { if (-not $p.WaitForExit(400000)) { $p.Kill(); Write-Host 'SELF TEST: a part hung and was stopped' } elseif ($p.ExitCode -ne 0) { Write-Host ('SELF TEST: exit code ' + $p.ExitCode) } }"
+  powershell -NoProfile -Command "$run = @(); foreach ($n in (Get-Content obj\autotest)) { if (-not $n.Trim()) { continue }; while (@($run | Where-Object { -not $_.HasExited }).Count -ge 13) { Start-Sleep -Milliseconds 200 }; $p = Start-Process -FilePath .\awalk.exe -ArgumentList ('--test=' + $n.Trim()) -PassThru; try { $p.PriorityClass = 'BelowNormal' } catch {}; $run += $p }; foreach ($p in $run) { if (-not $p.WaitForExit(400000)) { $p.Kill(); Write-Host 'SELF TEST: a part hung and was stopped' } elseif ($p.ExitCode -ne 0) { Write-Host ('SELF TEST: exit code ' + $p.ExitCode) } }"
   type test_results\log_*.txt
 )
 echo BUILD OK

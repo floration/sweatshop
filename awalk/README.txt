@@ -57,30 +57,37 @@ the first gold on a harder setting pays in full again.
 
 EVENTS
 
-  Outlaw (21) Race, Hot Pursuit (a race with police in it), Duel,
+57 of them over 30 levels, on eight sets of roads.
+
+  Outlaw (33) Race, Hot Pursuit (a race with police in it), Duel,
               Time Attack, Getaway
-  Police (15) Hot Pursuit (bust the whole field), Interceptor (one suspect
+  Police (24) Hot Pursuit (bust the whole field), Interceptor (one suspect
               who takes far more punishment), Rapid Response (reach the call, every crash adds 3 seconds)
 
   Outlaw weapons: spike strip, EMP, jammer, turbo
   Police weapons: spike strip, EMP, roadblock, helicopter
 
 Regions: Dry Lakes (desert), Redwood National (forest), Mount Sorrel
-(mountains, with snow), Paloma Coast and Rust Canyon, at dawn, midday,
+(mountains, with snow), Paloma Coast, Rust Canyon, San Verano (the city),
+Cinder Fields (a live volcano) and Blackwater (swamp), at dawn, midday,
 sunset, night and in storms. QUICK RACE lets you mix any event, region,
-weather and car class on 50 different roads.
+weather and car class on 80 different roads.
 
 
 GARAGE
 
   CARS   16 cars in five classes, each with a police version. Higher levels
-         unlock newer and faster classes.
+         unlock newer and faster classes, the last one at level 30.
   PARTS  Engine, turbo, gearbox, tires, suspension, nitro, armor, weight.
          Five stages each. Electric cars get their own parts.
   TUNE   Gearing, grip or drift balance, wings, steering, nitro jets, ride
          height, brakes. Free, and every setting is a trade.
   STYLE  Paint, finish, wheels, spoilers, aero kits, arches, stripes.
   GEAR   Upgrade your four weapons.
+
+Saves from before the eight-region update keep their cars, cash and medals.
+START OVER in OPTIONS begins both careers again; the old save is kept as
+awalk_before.sav.
 
 
 BUILDING
@@ -93,7 +100,8 @@ are used.
 
 If obj/autotest exists, each line in it is run as awalk.exe --test=<line> after
 the build. These draw offscreen and write to test_results/. Useful names: ui,
-tall, audio, action, roads, cars0-2, spots0-4, world0-5, bot0-6, ace00-22 (a clean
+tall, audio, action, roads, career (how fast cars unlock, and that old saves
+still load), cars0-2, spots0-7, world0-5, bot0-6, ace00-22 (a clean
 driver; first digit is the difficulty, second is which third of the events),
 cuts0-2 (what the shortcuts are worth).
 
