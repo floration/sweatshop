@@ -1,40 +1,62 @@
 // ggcanvas - paint that behaves like paint. Window, pen and mouse, files, main loop.
-#include "demo2.h"
+#include "masters.h"
 
 static App* A; static UI* U; static bool g_run = true, g_pan = false, g_space = false, g_wasPainting = false; static v2 g_panFrom; static double g_last = 0; static float g_pen = -1; static HWND g_w;
 
 static void folder(char* out, const char* sub) { GetModuleFileNameA(0, out, MAX_PATH); char* p = strrchr(out, '\\'); if (p) p[1] = 0; strcat(out, sub); }
 static bool lose() { return !A->modified || MessageBoxA(g_w, "This painting has changes that are not saved. Leave it?", "ggcanvas", MB_OKCANCEL | MB_ICONQUESTION) == IDOK; }
+// Very large pictures take a while to write, so that is said first
+static void bigNote(const char* what) { if ((double)A->picW() * A->picH() < 6e7) return; for (int i = 0; i < 3; i++) { U->say("%s %d x %d pixels, this can take a minute or two...", what, A->picW(), A->picH()); U->build(); A->frame(.001f, U->v, true); } }
 static void saveIt() {
     char dir[MAX_PATH + 64], nm[MAX_PATH] = ""; folder(dir, "paintings"); CreateDirectoryA(dir, 0); SYSTEMTIME t; GetLocalTime(&t); snprintf(nm, MAX_PATH, "painting_%04d%02d%02d_%02d%02d%02d", t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond);
     OPENFILENAMEA o = { sizeof o }; o.hwndOwner = g_w; o.lpstrFilter = "ggcanvas painting\0*.ggcanvas\0"; o.lpstrFile = nm; o.nMaxFile = MAX_PATH; o.lpstrInitialDir = dir; o.lpstrDefExt = "ggcanvas"; o.Flags = OFN_OVERWRITEPROMPT | OFN_NOCHANGEDIR | OFN_PATHMUSTEXIST; if (!GetSaveFileNameA(&o)) return;
-    bool ok = A->save(nm); std::string p = nm; size_t d = p.find_last_of('.'), sl = p.find_last_of('\\'); if (d != std::string::npos && (sl == std::string::npos || d > sl)) p.resize(d); ok = A->exportPng((p + ".png").c_str()) && ok; U->say(ok ? "Saved the painting and a PNG" : "Could not save there");
+    bigNote("Saving"); bool ok = A->save(nm); std::string p = nm; size_t d = p.find_last_of('.'), sl = p.find_last_of('\\'); if (d != std::string::npos && (sl == std::string::npos || d > sl)) p.resize(d); ok = A->exportPng((p + ".png").c_str()) && ok; U->say(ok ? "Saved the painting and a PNG" : "Could not save there");
 }
 // Just the picture. The ending of the name decides the format; without one, the type picked in the list does.
 static void exportIt() {
     static int type = 1; char dir[MAX_PATH + 64], nm[MAX_PATH + 8] = ""; folder(dir, "paintings"); CreateDirectoryA(dir, 0); SYSTEMTIME t; GetLocalTime(&t); snprintf(nm, MAX_PATH, "picture_%04d%02d%02d_%02d%02d%02d", t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond);
     OPENFILENAMEA o = { sizeof o }; o.hwndOwner = g_w; o.lpstrFilter = "PNG, exact (*.png)\0*.png\0JPG, smaller file (*.jpg)\0*.jpg;*.jpeg\0"; o.nFilterIndex = type; o.lpstrFile = nm; o.nMaxFile = MAX_PATH; o.lpstrInitialDir = dir; o.lpstrTitle = "Export picture"; o.Flags = OFN_OVERWRITEPROMPT | OFN_NOCHANGEDIR | OFN_PATHMUSTEXIST; if (!GetSaveFileNameA(&o)) return;
     type = o.nFilterIndex == 2 ? 2 : 1; if (!isJpg(nm) && !hasExt(nm, ".png")) { strcat(nm, type == 2 ? ".jpg" : ".png"); if (GetFileAttributesA(nm) != INVALID_FILE_ATTRIBUTES && MessageBoxA(g_w, "There is a picture with that name already. Replace it?", "ggcanvas", MB_OKCANCEL | MB_ICONQUESTION) != IDOK) return; }
-    U->say(A->exportPng(nm) ? isJpg(nm) ? "Exported a JPG" : "Exported a PNG" : "Could not export there");
+    bigNote("Exporting"); if (A->exportPng(nm)) U->say("Exported a %s, %d x %d pixels", isJpg(nm) ? "JPG" : "PNG", A->picW(), A->picH()); else U->say("Could not export there");
 }
 static void openIt() {
     if (!lose()) return; char dir[MAX_PATH + 64], nm[MAX_PATH] = ""; folder(dir, "paintings"); OPENFILENAMEA o = { sizeof o }; o.hwndOwner = g_w; o.lpstrFilter = "ggcanvas painting\0*.ggcanvas\0"; o.lpstrFile = nm; o.nMaxFile = MAX_PATH; o.lpstrInitialDir = dir; o.Flags = OFN_FILEMUSTEXIST | OFN_NOCHANGEDIR; if (!GetOpenFileNameA(&o)) return;
     if (A->open(nm)) { U->fit(); U->say("Opened"); } else U->say("That file is not a painting this version can open");
 }
-static void rightDown(v2 p) { U->m = p; v2 c; if (A->ruler && !U->help && !U->fresh && !U->overPanel && !A->st.on && U->pick(p, c) == 0) { A->rulA = A->rulB = c; U->ruling = true; } else U->right = true; }
+static void showIt(int i) { if (!lose()) return; if (A->open(UI::showPath(i).c_str())) { U->gallery = false; U->fit(); U->say("%s, %s", UI::show(i).title, UI::show(i).manner); } else U->say("Could not open that one"); }
+static void pump() { MSG m; while (PeekMessageA(&m, 0, 0, 0, PM_REMOVE)) { if (m.message == WM_QUIT) g_run = false; TranslateMessage(&m); DispatchMessageA(&m); } }
+// The program paints one of the gallery pictures by itself, in the window. Its strokes come from masters.h as mouse samples; about
+// thirty times a second the window gets its turn in between.
+struct Stop {}; static double g_watchFor = 0; static void key(WPARAM k, bool ctrl); // g_watchFor: tests stop watching at that time
+static void watch(int i) {
+    if (!lose()) return; App& a = *A; UI& u = *U; u.gallery = false; if (fabsf(g_B / g_Z / 64 - 1) > .04f) { a.vk.sheetS = 1; a.setGrid(g_Z, a.vk.blockFor(g_Z), false); }
+    struct Bench { float size[NTOOL], stiff[NTOOL], thick[NTOOL], turn[NTOOL], parts[NPIG], thin, med, load, press, tilt; int bristles[NTOOL], opt[NTOOL], type, tool; double speed; bool redip, follow, ruler; } b; auto keep = [&](auto f) { f(b.size, a.size); f(b.stiff, a.stiff); f(b.thick, a.thick); f(b.turn, a.turn); f(b.parts, a.parts); f(b.thin, a.thin); f(b.med, a.med); f(b.load, a.load); f(b.press, a.press); f(b.tilt, a.tilt); f(b.bristles, a.bristles); f(b.opt, a.opt); f(b.type, a.type); f(b.tool, a.tool); f(b.speed, a.timeScale); f(b.redip, a.redip); f(b.follow, a.follow); f(b.ruler, a.ruler); };
+    keep([](auto& to, auto& from) { memcpy(&to, &from, sizeof to); }); for (int t = 0; t < NTOOL; t++) { a.stiff[t] = TOOL[t].stiff; a.thick[t] = a.turn[t] = 0; a.bristles[t] = 0; } a.follow = true; a.ruler = false; a.timeScale = 1;
+    UI ghost(a); Test t(a, ghost); Masters m(t); u.live = true; u.stopLive = false; u.liveNo = i; u.liveAt = { -999, 0 }; u.liveStep = "Thinking about the picture"; u.build(); a.vk.setScreen(u.W, u.H); a.frame(.001f, u.v, true); m.tell = [&](const char* s) { u.liveStep = s; }; double last = 0;
+    a.pulse = [&]() { const double n = nowSec(); if (n - last < .033) return; pump(); if (g_watchFor > 0 && n > g_watchFor) { g_watchFor = 0; u.build(); a.frame(.0005f, u.v, false); a.vk.grab("test_results/gallery_live.png", a.vk.scr); key(VK_ESCAPE, false); } if (!g_run || u.stopLive) throw Stop(); if (!IsIconic(g_w)) { u.liveStrokes = m.h.strokes; u.build(); a.vk.setScreen(u.W, u.H); a.frame(.0005f, u.v, true); } last = nowSec(); };
+    bool whole = true; try { m.live(i + 1); } catch (Stop&) { whole = false; }
+    a.pulse = nullptr; a.skip = 0; a.st.on = false; while (!a.ops.empty()) a.frame(1 / 60.0f, {}, false); keep([](auto& from, auto& to) { memcpy(&to, &from, sizeof to); }); a.angle = a.contentAng = a.turn[a.tool]; a.hand = 0; a.reload(true); u.live = u.down = false; u.act = 0; u.fit(); u.say(whole ? "Done and dry. %d strokes" : "It is yours now. %d strokes so far", m.h.strokes);
+}
+// The gallery page, opening a picture from it, and half a minute of live painting that is broken off with Esc
+static void testGallery(Test& t) {
+    App& a = *A; UI& u = *U; u.W = 1600; u.H = 900; a.vk.setScreen(1600, 900); a.modified = false; u.askGallery(); t.screen("gallery_page"); int n = 0; for (int i = 0; i < 6; i++) n += u.there[i]; LOG("       %d of 6 files are there", n);
+    for (int i = 0; i < 6; i++) if (u.there[i]) { u.gallery = true; showIt(i); t.ok(!u.gallery && !a.modified, "opened %s", UI::show(i).title); }
+    a.size[T_FLAT] = 17; a.setTool(T_FLAT); a.modified = false; const double t0 = nowSec(); g_watchFor = t0 + 30; watch(3); const double took = nowSec() - t0; t.ok(took < 40 && !u.live && !a.pulse, "watched it paint for %.0f s, and Esc stopped it", took); t.ok(u.liveStrokes > 200, "%d strokes by then", u.liveStrokes); t.ok(a.size[T_FLAT] == 17 && a.tool == T_FLAT && a.bristles[T_FLAT] == 0, "my own brush is as I left it"); t.ok(a.modified, "what it painted counts as not saved"); u.fit(); t.screen("gallery_after");
+}
+static void rightDown(v2 p) { U->m = p; v2 c; if (U->live || U->gallery) return; if (A->ruler && !U->help && !U->fresh && !U->overPanel && !A->st.on && U->pick(p, c) == 0) { A->rulA = A->rulB = c; U->ruling = true; } else U->right = true; }
 static float pressure() { return g_pen >= 0 ? g_pen : A->press; }
 static void press(v2 p, bool pen) {
-    U->m = p; U->overPanel = p.x < 226 * U->s || p.x > U->W - 356 * U->s || p.y > U->H - 96 * U->s; if (g_space) { g_pan = true; g_panFrom = p; return; } U->down = true; bool modal = U->help || U->fresh; v2 c; int r = modal ? -1 : U->pick(p, c);
+    U->m = p; U->overPanel = p.x < 226 * U->s || p.x > U->W - 356 * U->s || p.y > U->H - 96 * U->s; if (U->live) { U->down = U->click = true; return; } if (g_space) { g_pan = true; g_panFrom = p; return; } U->down = true; bool modal = U->help || U->fresh || U->gallery; v2 c; int r = modal ? -1 : U->pick(p, c);
     if (r >= 0) { A->hand = pen ? 2 : 1; A->strokeBegin(c, pressure(), r); g_last = nowSec(); g_wasPainting = true; } else U->click = true;
 }
 static void moved(v2 p) {
-    if (g_pan) { U->pan = U->pan + p - g_panFrom; g_panFrom = p; } U->m = p; if (A->st.on) { double n = nowSec(); A->strokeMove(U->toCellLocked(p, A->st.region), pressure(), (float)clampv(n - g_last, .001, .1)); g_last = n; }
+    if (g_pan) { U->pan = U->pan + p - g_panFrom; g_panFrom = p; } U->m = p; if (A->st.on && !U->live) { double n = nowSec(); A->strokeMove(U->toCellLocked(p, A->st.region), pressure(), (float)clampv(n - g_last, .001, .1)); g_last = n; }
 }
-static void released() { U->ruling = false; if (A->st.on) A->strokeEnd(pressure(), (float)clampv(nowSec() - g_last, 0.0, 5.0)); U->down = false; g_pan = false; }
+static void released() { U->ruling = false; if (A->st.on && !U->live) A->strokeEnd(pressure(), (float)clampv(nowSec() - g_last, 0.0, 5.0)); U->down = false; g_pan = false; }
 // one notch of the wheel or one key press turns the tool by 7.5 degrees
 static const float TURN = 7.5f * 3.14159265f / 180;
 static void key(WPARAM k, bool ctrl) {
-    if (k == VK_ESCAPE) { U->help = U->fresh = false; return; } if (k == VK_F1) { U->help = !U->help; return; } if (U->help || U->fresh) return; float& sz = A->size[A->tool];
+    if (U->live) { if (k == VK_ESCAPE) U->stopLive = true; return; } if (k == VK_ESCAPE) { U->help = U->fresh = U->gallery = false; return; } if (k == VK_F1) { U->gallery = false; U->help = !U->help; return; } if (U->help || U->fresh || U->gallery) return; float& sz = A->size[A->tool];
     if (ctrl) { if (k == 'Z') U->say("No undo, like real life. Wipe it, scrape it or paint over it."); if (k == 'S') U->wantSave = true; if (k == 'E') U->wantExport = true; if (k == 'O') U->wantOpen = true; if (k == 'N') U->askNew(); if (k == VK_OEM_PLUS || k == VK_ADD) U->user = tmin(2.0f, U->user + .1f); if (k == VK_OEM_MINUS || k == VK_SUBTRACT) U->user = tmax(.7f, U->user - .1f); return; }
     if (k >= '1' && k <= '6') A->setType((int)(k - '1')); if (k == 'R') A->reload(false); if (k == 'F') U->fit(); if (k == 'W') A->dampView = !A->dampView; if (k == 'B') U->showBrush = !U->showBrush; if (k == VK_OEM_4) sz = tmax(App::mmMin(), sz / 1.12f); if (k == VK_OEM_6) sz = tmin(App::mmMax(), sz * 1.12f); if (k == VK_OEM_COMMA) A->turnBy(-TURN); if (k == VK_OEM_PERIOD) A->turnBy(TURN); if (k == VK_SPACE) g_space = true;
 }
@@ -48,35 +70,38 @@ static LRESULT CALLBACK proc(HWND w, UINT m, WPARAM a, LPARAM l) {
         if (m == WM_POINTERDOWN) { if (pi.penFlags & PEN_FLAG_BARREL) rightDown(p); else press(p, true); } else if (m == WM_POINTERUP) { released(); g_pen = -1; } else moved(p); return 0; }
     case WM_LBUTTONDOWN: SetCapture(w); g_pen = -1; press(p, false); return 0; case WM_LBUTTONUP: released(); ReleaseCapture(); return 0; case WM_MOUSEMOVE: moved(p); return 0;
     case WM_RBUTTONDOWN: rightDown(p); if (U->ruling) SetCapture(w); return 0; case WM_RBUTTONUP: if (U->ruling) { U->ruling = false; ReleaseCapture(); } return 0; case WM_MBUTTONDOWN: SetCapture(w); g_pan = true; g_panFrom = p; return 0; case WM_MBUTTONUP: g_pan = false; ReleaseCapture(); return 0; case WM_CAPTURECHANGED: if (A->st.on) released(); U->down = false; g_pan = false; return 0;
-    case WM_MOUSEWHEEL: { float d = GET_WHEEL_DELTA_WPARAM(a) / 120.0f; if (U->help || U->fresh) return 0; if (GetKeyState(VK_MENU) < 0) A->turnBy(d * TURN); else if (GET_KEYSTATE_WPARAM(a) & MK_SHIFT) A->size[A->tool] = clampv(A->size[A->tool] * powf(1.1f, d), App::mmMin(), App::mmMax()); else if (GET_KEYSTATE_WPARAM(a) & MK_CONTROL) A->press = clampv(A->press + d * .05f, .03f, 1.0f); else if (!U->overPanel) U->zoomAt(U->m, powf(1.15f, d)); return 0; }
+    case WM_MOUSEWHEEL: { float d = GET_WHEEL_DELTA_WPARAM(a) / 120.0f; if (U->help || U->fresh || U->gallery || U->live) return 0; if (GetKeyState(VK_MENU) < 0) A->turnBy(d * TURN); else if (GET_KEYSTATE_WPARAM(a) & MK_SHIFT) A->size[A->tool] = clampv(A->size[A->tool] * powf(1.1f, d), App::mmMin(), App::mmMax()); else if (GET_KEYSTATE_WPARAM(a) & MK_CONTROL) A->press = clampv(A->press + d * .05f, .03f, 1.0f); else if (!U->overPanel) U->zoomAt(U->m, powf(1.15f, d)); return 0; }
     // letting go of Alt after turning a tool must not open the window menu and swallow the next key
     case WM_SYSCOMMAND: if ((a & 0xfff0) == SC_KEYMENU && l == 0) return 0; break;
-    case WM_KEYDOWN: key(a, GetKeyState(VK_CONTROL) < 0); return 0; case WM_KEYUP: if (a == VK_SPACE) g_space = false; return 0; case WM_KILLFOCUS: g_space = false; if (A->st.on) released(); return 0;
+    case WM_KEYDOWN: key(a, GetKeyState(VK_CONTROL) < 0); return 0; case WM_KEYUP: if (a == VK_SPACE) g_space = false; return 0; case WM_KILLFOCUS: g_space = false; if (A->st.on && !U->live) released(); return 0;
     case WM_SIZE: if (a != SIZE_MINIMIZED && LOWORD(l) && HIWORD(l)) { bool f = U->W != LOWORD(l) || U->H != HIWORD(l); U->W = LOWORD(l); U->H = HIWORD(l); A->vk.dirty = true; if (f) U->zoom = 0; } return 0;
-    case WM_GETMINMAXINFO: ((MINMAXINFO*)l)->ptMinTrackSize = { 1180, 690 }; return 0; case WM_SETCURSOR: if (LOWORD(l) == HTCLIENT) { v2 c; SetCursor(LoadCursorA(0, !U->help && !U->fresh && U->pick(U->m, c) >= 0 ? (LPCSTR)IDC_CROSS : (LPCSTR)IDC_ARROW)); return TRUE; } break;
+    case WM_GETMINMAXINFO: ((MINMAXINFO*)l)->ptMinTrackSize = { 1180, 690 }; return 0; case WM_SETCURSOR: if (LOWORD(l) == HTCLIENT) { v2 c; SetCursor(LoadCursorA(0, !U->help && !U->fresh && !U->gallery && !U->live && U->pick(U->m, c) >= 0 ? (LPCSTR)IDC_CROSS : (LPCSTR)IDC_ARROW)); return TRUE; } break;
     case WM_ERASEBKGND: return 1; case WM_CLOSE: if (lose()) g_run = false; return 0; }
     return DefWindowProcA(w, m, a, l);
 }
 int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
     const char* ta = strstr(cmd, "--test"); bool test = ta != 0; g_quiet = test; int group = test && ta[6] == '=' ? atoi(ta + 7) : -1;
-    if (test) { CreateDirectoryA("test_results", 0); char lp[64] = "test_results/ggcanvas.log"; if (group >= 0) snprintf(lp, 64, "test_results/part%d.log", group); g_log = fopen(lp, "w"); if (!g_log) return 1; if (group < 0) { int bad = testAll(); fclose(g_log); return bad ? 1 : 0; } }
+    if (test) { CreateDirectoryA("test_results", 0); char lp[64] = "test_results/ggcanvas.log"; if (group >= 0) snprintf(lp, 64, "test_results/part%d.log", group); g_log = fopen(lp, "w"); if (!g_log) return 1;
+        // "masters 1 4 6": those gallery paintings, up to three at the same time, each in a process of its own
+        if (group == 340) { std::vector<HANDLE> run; int bad = 0; auto reap = [&]() { const DWORD k = WaitForMultipleObjects((DWORD)run.size(), run.data(), FALSE, INFINITE) - WAIT_OBJECT_0; DWORD x = 1; GetExitCodeProcess(run[k], &x); bad += x != 0; CloseHandle(run[k]); run.erase(run.begin() + k); }; for (int n = 1; n < 8; n++) { char k[4] = { ' ', (char)('0' + n), 0 }; if (!strstr(ta, k)) continue; if (run.size() > 2) reap(); char me[MAX_PATH], c[MAX_PATH + 100]; GetModuleFileNameA(0, me, MAX_PATH); snprintf(c, sizeof c, "\"%s\" --test=34%d%s%s", me, n, strstr(cmd, "plan") ? " --plan" : "", strstr(cmd, "coarse") ? " --coarse" : " --res=0.15"); STARTUPINFOA si = { sizeof si }; PROCESS_INFORMATION pi; if (CreateProcessA(0, c, 0, 0, FALSE, 0, 0, 0, &si, &pi)) { CloseHandle(pi.hThread); run.push_back(pi.hProcess); } else bad++; } while (!run.empty()) reap(); LOG(bad ? "%d PAINTINGS FAILED" : "PAINTINGS DONE", bad); fclose(g_log); return bad ? 1 : 0; }
+        if (group < 0) { int bad = testAll(); fclose(g_log); return bad ? 1 : 0; } }
     typedef BOOL(WINAPI* DpiFn)(HANDLE); DpiFn dpi = (DpiFn)(void*)GetProcAddress(GetModuleHandleA("user32.dll"), "SetProcessDpiAwarenessContext"); if (dpi) dpi((HANDLE)-4);
     WNDCLASSA wc = {}; wc.style = CS_HREDRAW | CS_VREDRAW; wc.lpfnWndProc = proc; wc.hInstance = hi; wc.lpszClassName = "ggcanvas"; wc.hCursor = LoadCursorA(0, (LPCSTR)IDC_ARROW); RegisterClassA(&wc);
     RECT wa; SystemParametersInfoA(SPI_GETWORKAREA, 0, &wa, 0); RECT r = { 0, 0, 1600, 900 }; AdjustWindowRect(&r, WS_OVERLAPPEDWINDOW, FALSE); int w = r.right - r.left, h = r.bottom - r.top; bool big = w > wa.right - wa.left || h > wa.bottom - wa.top; w = tmin(w, (int)(wa.right - wa.left)); h = tmin(h, (int)(wa.bottom - wa.top));
     g_w = CreateWindowA("ggcanvas", "ggcanvas", WS_OVERLAPPEDWINDOW, wa.left + (wa.right - wa.left - w) / 2, wa.top + (wa.bottom - wa.top - h) / 2, w, h, 0, 0, hi, 0);
-    App* a = new App; a->vk.check = test && group % 100 != 17 && group % 100 != 30; const char* ra = strstr(cmd, "--res="); float mm = ra ? (float)atof(ra + 6) : 0; a->vk.want = mm > 0 ? .2f / clampv(mm, .01f, .5f) : strstr(cmd, "--coarse") ? 1.0f : strstr(cmd, "--fine") ? 2.0f : 0;
+    App* a = new App; a->vk.check = test && group % 100 != 17 && group % 100 != 30 && (group < 341 || group > 346 || strstr(cmd, "--coarse")); const char* ra = strstr(cmd, "--res="); float mm = ra ? (float)atof(ra + 6) : 0; a->vk.want = mm > 0 ? .2f / clampv(mm, .01f, .5f) : strstr(cmd, "--coarse") ? 1.0f : strstr(cmd, "--fine") ? 2.0f : 0;
     // --dense: ordinary images, as on cards that cannot leave parts of one without memory; --cap=MB: graphics memory for the painting
     a->vk.noSparse = strstr(cmd, "--dense") != 0; if (const char* cap = strstr(cmd, "--cap=")) a->vk.capMB = tmax(64, atoi(cap + 6)); a->vk.init(g_w, hi); a->start(); UI* u = new UI(*a); u->scale(); A = a; U = u;
     if (test) {
         // a crash in a test should say where it was, not just end the log
         SetUnhandledExceptionFilter([](EXCEPTION_POINTERS* e) -> LONG { MEMORYSTATUSEX ms = { sizeof ms }; GlobalMemoryStatusEx(&ms); LOG(" FAIL  crashed: code %08lx, %llu MB of memory left, at ggcanvas.exe+%llx", e->ExceptionRecord->ExceptionCode, (unsigned long long)(ms.ullAvailPageFile >> 20), (unsigned long long)((char*)e->ExceptionRecord->ExceptionAddress - (char*)GetModuleHandleA(0))); return EXCEPTION_EXECUTE_HANDLER; });
-        Test t(*a, *u); int f = 0; if (group == 15 || group == 22) { a->testing = true; if (group == 15) Demo(t).paint(); else Evening(t).paint(); f = t.fails; if (a->vk.complaints) { LOG(" FAIL  Vulkan validation complained"); f = 1; } } else f = t.go(group % 100); fclose(g_log); vkDeviceWaitIdle(a->vk.dev); ExitProcess(f ? 1 : 0); }
+        Test t(*a, *u); int f = 0; if (group == 347) { testGallery(t); f = t.fails; if (a->vk.complaints) { LOG(" FAIL  Vulkan validation complained"); f = 1; } } else if (group > 340 && group < 347) { Masters m(t); m.planOnly = strstr(cmd, "--plan") != 0; m.paint(group - 340); f = t.fails; if (a->vk.complaints) { LOG(" FAIL  Vulkan validation complained"); f = 1; } } else if (group == 15 || group == 22) { a->testing = true; if (group == 15) Demo(t).paint(); else Evening(t).paint(); f = t.fails; if (a->vk.complaints) { LOG(" FAIL  Vulkan validation complained"); f = 1; } } else f = t.go(group % 100); fclose(g_log); vkDeviceWaitIdle(a->vk.dev); ExitProcess(f ? 1 : 0); }
     RECT c; GetClientRect(g_w, &c); u->W = c.right; u->H = c.bottom; ShowWindow(g_w, big ? SW_SHOWMAXIMIZED : SW_SHOW); u->say("F1 lists the controls"); double last = nowSec();
     while (g_run) {
         MSG m; while (PeekMessageA(&m, 0, 0, 0, PM_REMOVE)) { if (m.message == WM_QUIT) g_run = false; TranslateMessage(&m); DispatchMessageA(&m); } if (!g_run) break; if (IsIconic(g_w)) { Sleep(30); last = nowSec(); continue; }
         double n = nowSec(); float dt = (float)clampv(n - last, .0005, .05); last = n; u->shift = GetKeyState(VK_SHIFT) < 0; if (a->st.on && n - g_last > .05 && !idleHeld(a->tool)) { a->addStep(a->st.last, a->st.P, .3f, { 0, 1 }, 0); }
         // a new grid takes a moment to make, so the message about it is shown first
-        if (u->wantGrid && !--u->wantGrid) { u->changeGrid(); last = nowSec(); } u->build(); a->vk.setScreen(u->W, u->H); a->frame(dt, u->v, true); if (u->wantSave) { u->wantSave = false; saveIt(); last = nowSec(); } if (u->wantExport) { u->wantExport = false; exportIt(); last = nowSec(); } if (u->wantOpen) { u->wantOpen = false; openIt(); last = nowSec(); }
+        if (u->wantGrid && !--u->wantGrid) { u->changeGrid(); last = nowSec(); } u->build(); a->vk.setScreen(u->W, u->H); a->frame(dt, u->v, true); if (u->wantSave) { u->wantSave = false; saveIt(); last = nowSec(); } if (u->wantExport) { u->wantExport = false; exportIt(); last = nowSec(); } if (u->wantOpen) { u->wantOpen = false; openIt(); last = nowSec(); } if (u->wantShow >= 0) { const int i = u->wantShow; u->wantShow = -1; showIt(i); last = nowSec(); } if (u->wantWatch >= 0) { const int i = u->wantWatch; u->wantWatch = -1; watch(i); last = nowSec(); }
     }
     vkDeviceWaitIdle(a->vk.dev); ExitProcess(0);
 }

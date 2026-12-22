@@ -152,7 +152,7 @@ struct Evening : Demo {
         // signed, in one go
         mix({ { 5, 5 }, { 0, .3f } }, T_RIGGER, 1.1f, 1, .2f); for (int i = 0; i < 2; i++) { float x = 1180 + i * 42.0f, y = 1112; const float q[9][2] = { { 9, -7 }, { 0, -10 }, { -8, 0 }, { -1, 9 }, { 8, 2 }, { 9, -8 }, { 9, 12 }, { 1, 21 }, { -9, 16 } }; Path g; for (auto& e : q) g.push_back({ x + e[0] * 1.5f, y + e[1] * 1.5f }); s(g, .6f, .3f, .7f); }
         dry(); a.lightHt = 50; stage("evening"); LOG("       %d strokes, %d of them single clicks, from %lld mouse samples: %.0f minutes of mouse work", h.strokes, h.clicks, h.events, h.time / 60);
-        T.ok(h.events > h.strokes * 3LL && a.hand == 1, "every stroke came in as mouse samples"); h.picture("test_results/evening_mouse.png"); a.exportPng("test_results/evening_half.png", 2); T.ui.fit(); T.ui.m = { 100, 850 }; T.shot("evening_screen");
+        T.ok(h.events > h.strokes * 3LL && a.hand == 1, "every stroke came in as mouse samples"); h.picture("test_results/evening_mouse.png"); a.exportPng("test_results/evening.png"); T.ui.fit(); T.ui.m = { 100, 850 }; T.shot("evening_screen");
         T.ui.zoom = 2 * T.ui.zoom; T.ui.pan = v2{ 735, 402 } - v2{ 420, 830 } * T.ui.zoom; T.shot("evening_close"); CreateDirectoryA("paintings", 0); a.save("paintings/autumn_evening.ggcanvas"); a.hand = 0;
     }
 };

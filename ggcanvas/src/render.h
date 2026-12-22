@@ -34,7 +34,7 @@ static PFN_vkGetInstanceProcAddr vkGetInstanceProcAddr_;
 #define VKC(e) do { VkResult r_ = (e); if (r_ < 0) fatal("Vulkan call failed (%d)\n%s\n%s:%d", (int)r_, #e, __FILE__, __LINE__); } while (0)
 
 struct Renderer {
-    static const int FIF = 2; static const VkDeviceSize UI_BYTES = 4 << 20;
+    static const int FIF = 2; static const VkDeviceSize UI_BYTES = 10 << 20;
     struct Buf { VkBuffer b; VkDeviceMemory m; u8* p; VkDeviceSize size; }; struct Img { VkImage i; VkDeviceMemory m; VkImageView v; int w, h, layers, mips; VkImageView all; };
     HMODULE dll; VkInstance inst; VkPhysicalDevice pd; VkDevice dev; VkQueue q; u32 qf; VkSurfaceKHR surf; VkPhysicalDeviceProperties props; VkPhysicalDeviceMemoryProperties mp; HWND hwnd; VkDeviceSize vram = 0, piece = 1ull << 30;
     VkSwapchainKHR sc = 0; VkFormat scFmt; VkColorSpaceKHR scCs; VkExtent2D scExt = {}; std::vector<VkImage> scImg; std::vector<VkSemaphore> semDone; bool dirty = true;

@@ -2,6 +2,8 @@
 #pragma once
 #include "hairs.h"
 #include "render.h"
+#include "finish.h"
+#include <functional>
 
 // opt: which kind of the tool; one: the only pigment it lays down, or -1 for the mix; R: its radius in units; full: ink left on a nib
 struct Step { float x, y, ang, P, travel, dx, dy, speed; int region, tool, seed; bool land; Pose pose; int opt, one; float R, full; };
@@ -39,7 +41,7 @@ struct App {
     std::vector<u8> mk, due; std::vector<int> back;
     // How many cells may be moved in one frame. When more are wet, tiles take turns, each making up for the time it missed.
     // This follows what the graphics card can do: down when frames come late, up when there is time to spare.
-    double budget = 12e6; int turns = 1; int use = 0; // use: groups of 4 pigments seen so far, a bit each
+    double budget = 12e6, budgetTop = 8e7; int turns = 1; int use = 0; // use: groups of 4 pigments seen so far, a bit each
     struct Slot { std::vector<int> dried; bool valid = false, weighed = false; } slot[2];
     std::vector<Op> ops; bool modified = false;
     // brush
@@ -406,7 +408,7 @@ struct App {
         for (int i = 0; i < NTILE; i++) if (wet[i] && here(chunkOf(i)) && (water[i] || wake[i] > t || fast)) { int x = i % TX, y = i / TX; for (int b = tmax(0, y - 1); b <= tmin(TY - 1, y + 1); b++) for (int a = tmax(0, x - 1); a <= tmin(TX - 1, x + 1); a++) { const int k = b * TX + a; act[k] = here(chunkOf(k)); } }
         // Too much wet paint for one frame: tiles take turns. On finer grids drying, and the colors of tiles no tool is touching,
         // are always done for half the tiles at a time. Whoever waited gets the time of all the frames since its last turn.
-        if (!testing) budget = clampv(budget * (dt > .021f ? .93 : dt < .0178f ? 1.03 : 1.0), 2e6, 8e7);
+        if (!testing) budget = clampv(budget * (dt > .021f ? .93 : dt < .0178f ? 1.03 : 1.0), 2e6, budgetTop);
         double busy = 0; for (u8 q : act) busy += q; busy *= (double)TC * TC; turns = testing || fast ? 1 : clampv((int)ceil(busy / budget), 1, 8); const int turns2 = fast ? 1 : tmax(turns, g_Z > 1.2f ? 2 : 1);
         for (int i = 7; i > 0; i--) sims[i] = sims[i - 1]; sims[0] = sim; auto since = [&](int n) { double s = 0; for (int i = 0; i < n; i++) s += sims[i]; return s; };
         int spare = (int)((testing ? 268435456.0 : 24e6) / ((double)TC * TC)); // on a very large sheet a change of light takes a few frames to reach all of it
@@ -425,7 +427,10 @@ struct App {
         tileGroup(c, vk.pResolve, NTILE * 3, (int)res.size(), u, G8, G8); if (brushed) { Push b = {}; b.i[0] = 6; b.i[1] = (int)frameNo; vk.bind(c, vk.pBrush); vk.push(c, b); vkCmdDispatch(c, BRUSH / 8, BRUSH / 8, 1); } Renderer::sync(c); vk.shrink(c, res); slot[f].weighed = brushed;
         slot[f].dried = dryW; if (!owed.empty()) slot[f].dried.insert(slot[f].dried.end(), ret.begin(), ret.end()); if (slowTurn) slot[f].dried.insert(slot[f].dried.end(), dryO.begin(), dryO.end()); slot[f].valid = true; VkBufferCopy bc = { 0, 0, vk.stat.size }; vkCmdCopyBuffer(c, vk.stat.b, vk.statR[f].b, 1, &bc);
         if (present || !ui.empty()) vk.draw(c, vk.scr, ui, false); Renderer::sync(c); vk.finish(present);
+        // While the program paints by itself, this keeps the window alive in between
+        if (pulse && !inPulse) { inPulse = true; struct Out { bool& b; ~Out() { b = false; } } out{ inPulse }; pulse(); }
     }
+    std::function<void()> pulse; bool inPulse = false;
     void readStats(int f) {
         // the first 64 numbers are what the brush holds, then one for each tile
         if (!slot[f].valid) return; const u32* w = (const u32*)vk.statR[f].p, *s = w + STAT0;
@@ -437,21 +442,21 @@ struct App {
     void relight() { std::fill(stale.begin(), stale.end(), (u8)1); }
 
     // ---- files -----------------------------------------------------------------------------------------------------
-    // The canvas as a picture, one pixel for each cell, or for squares of shrink x shrink cells. It is drawn in strips, with the
-    // chunks of each brought to the card in turn. Pictures wider than 16384 pixels are more than most programs open: they come out at half size.
-    // A name that ends in .jpg gives a JPEG, any other a PNG.
-    bool exportPng(const char* path, int shrink = 1) { try { return drawPng(path, shrink); } catch (const std::bad_alloc&) { LOG("       out of memory while exporting"); return false; } }
-    bool drawPng(const char* path, int shrink) {
-        const int C = Renderer::CH, w = SHAPEW.cells(shapeId, g_B), h = SHAPEH.cells(shapeId, g_B), rows = vk.roomFor() > (size_t)vk.CX * 6 ? 4 : 1, S = rows * C; if (w > 16384) shrink = tmax(shrink, 2); const int ow = w / shrink, oh = h / shrink; std::vector<u8> rgb((size_t)ow * oh * 3), px;
+    // The canvas as a picture, always one pixel for each cell, however large. It is drawn and written in strips, with the chunks of
+    // each brought to the card in turn. A name that ends in .jpg gives a JPEG, any other a PNG.
+    int picW() const { return SHAPEW.cells(shapeId, g_B); } int picH() const { return SHAPEH.cells(shapeId, g_B); }
+    bool exportPng(const char* path) { try { return drawPng(path); } catch (const std::bad_alloc&) { LOG("       out of memory while exporting"); return false; } }
+    bool drawPng(const char* path) {
+        const int C = Renderer::CH, w = picW(), h = picH(), rows = vk.roomFor() > (size_t)vk.CX * 6 ? 4 : 1, S = rows * C; PicOut out(path, w, h); if (!out.f) return false; std::vector<u8> rgb((size_t)w * tmin(S, h) * 3), px; bool ok = true;
         Renderer::Img m = vk.makeImg(w, tmin(S, h), 1, Renderer::CF, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT); vk.now([&](VkCommandBuffer c) { Renderer::layout(c, m.i, VK_IMAGE_LAYOUT_UNDEFINED, Renderer::GEN); });
-        for (int y0 = 0; y0 < h; y0 += S) {
+        for (int y0 = 0; y0 < h && ok; y0 += S) {
             globals(); G.scr[2] = 0; memcpy(vk.ubo[vk.fr].p, &G, sizeof G); vk.tick++; std::vector<int> there, look; for (int j = y0 / C; j < tmin(vk.CY, y0 / C + rows); j++) for (int i = 0; i < vk.CX; i++) { const int k = j * vk.CX + i; if (vk.ck[k].region == 0 && vk.painted(k)) there.push_back(k); }
             vk.need(there, back); for (int j = y0 / C; j < tmin(vk.CY, y0 / C + rows); j++) for (int i = 0; i < vk.CX; i++) { const int k = j * vk.CX + i; if (vk.ck[k].region == 0 && !vk.ck[k].parked) look.push_back(k); } vk.needLook(look, back);
             u32* L = (u32*)vk.tileB[vk.fr].p; int n = 0; for (int k : look) tilesOf(k, [&](int i) { L[n++] = (u32)(i % TX) | (u32)(i / TX) << 16; });
             vk.now([&](VkCommandBuffer c) { Push u = {}; if (n) { vk.bind(c, vk.pResolve); vk.push(c, u); vkCmdDispatch(c, n, TC / 8, TC / 8); } Renderer::sync(c); vk.draw(c, m, {}, true, 0, y0); }); vk.layerIO(m, 0, px, false, 4);
-            parFor(tmin(S, h - y0) / shrink, [&](int y) { if (y0 / shrink + y >= oh) return; u8* o = &rgb[((size_t)(y0 / shrink + y) * ow) * 3]; for (int x = 0; x < ow; x++) for (int k = 0; k < 3; k++) { int t = 0; for (int j = 0; j < shrink; j++) for (int i = 0; i < shrink; i++) t += px[((size_t)(y * shrink + j) * w + x * shrink + i) * 4 + k]; o[x * 3 + k] = (u8)((t + shrink * shrink / 2) / (shrink * shrink)); } });
+            const int n1 = tmin(S, h - y0); parFor(n1, [&](int y) { u8* o = &rgb[(size_t)y * w * 3]; const u8* p = &px[(size_t)y * w * 4]; for (int x = 0; x < w; x++, o += 3, p += 4) { o[0] = p[0]; o[1] = p[1]; o[2] = p[2]; } }); ok = out.rows(rgb.data(), n1);
         }
-        vk.freeImg(m); return writePic(path, rgb.data(), ow, oh);
+        vk.freeImg(m); return ok && out.done();
     }
     struct Head { char tag[8]; int ver, w, h, layers, support, shape, type; float tilt; double studio; };
     // When the computer runs out of memory halfway, saving leaves the old file as it was, and opening the painting on the easel
@@ -471,10 +476,32 @@ struct App {
         }
         const u32 end = ~0u; fwrite(&end, 4, 1, f); bool ok = !ferror(f); ok = fclose(f) == 0 && ok; f = 0; if (ok) ok = MoveFileExA(tmp.c_str(), path, MOVEFILE_REPLACE_EXISTING) != 0; if (!ok) DeleteFileA(tmp.c_str()); else modified = false; return ok;
     }
+    // Version 7, for a painting that has dried through and will not be worked into: only its surface, on cells of mm (see finish.h).
+    // It opens like any other and can be painted over, but the coats under the surface are gone.
+    bool finish(const char* path, float mm) {
+        Sheet s; sheetOf(s, false); const int C = Renderer::CH; const size_t U = Renderer::UNIT; const u64 SKIN3 = 7ull << 11;
+        parFor((int)s.h.size(), [&](int k) { Renderer::Held& e = s.h[k]; Renderer::Held n; n.since = e.since; if (e.mask & SKIN3) { n.mask = SKIN3; n.z.assign(U * 3, 0); for (int l = 0; l < 3; l++) if (const u8* p = e.layer(11 + l)) memcpy(&n.z[l * U], p, U); } e = std::move(n); });
+        const float z = .2f / mm; const Lay to = fabsf(z / g_Z - 1) < .02f ? g_L : vk.layFor(z, vk.blockFor(z)); if (!to.B) return false; if (memcmp(&to, &s.L, sizeof to)) { Sheet o; o.L = to; o.h.resize((size_t)o.cx() * o.cy()); parFor((int)o.h.size(), [&](int k) { recast(s, to, shapeId, k, o.h[k]); }); s = std::move(o); }
+        const Cells R = place(to, 0, shapeId); std::vector<short> px((size_t)R.w * R.h * fin::NCH, 0); parFor(R.h, [&](int y) { for (int x = 0; x < R.w; x++) { const Renderer::Held& e = s.h[(size_t)(y / C) * s.cx() + x / C]; for (int l = 0; l < 3; l++) if (const u8* q = e.layer(11 + l)) { const u16* v = (const u16*)q + ((size_t)(y % C) * C + x % C) * 4; for (int k = 0; k < 4; k++) px[((size_t)y * R.w + x) * fin::NCH + l * 4 + k] = fin::keep(l * 4 + k, halfToFloat(v[k])); } } });
+        const int n = (R.h + fin::ROWS - 1) / fin::ROWS; std::vector<std::vector<u8>> z_(n); parFor(n, [&](int i) { fin::Coder c; fin::walk(c, &px[(size_t)i * fin::ROWS * R.w * fin::NCH], R.w, tmin((int)fin::ROWS, R.h - i * fin::ROWS)); c.end(); z_[i] = std::move(c.out); });
+        const Head h = { "GGCANV", 7, to.w, to.h, NALL, support, shapeId, type, 0, studio }; const int inUse[2] = { 15, 0 }; FILE* f = fopen(path, "wb"); if (!f) return false; fwrite(&h, sizeof h, 1, f); fwrite(inUse, 4, 2, f); fwrite(&to, sizeof to, 1, f);
+        // a small picture for the gallery page
+        Thumb t; t.h = 72; t.w = 72 * R.w / R.h; t.c.resize(t.w * t.h); for (int y = 0; y < t.h; y++) for (int x = 0; x < t.w; x++) { float sum[3] = {}; int m = 0; for (int j = R.h * y / t.h; j < R.h * (y + 1) / t.h; j += 3) for (int i = R.w * x / t.w; i < R.w * (x + 1) / t.w; i += 3, m++) for (int b = 0; b < 8; b++) { const float v = fin::back(4 + b, px[((size_t)j * R.w + i) * fin::NCH + 4 + b]); for (int k = 0; k < 3; k++) sum[k] += g_WD65[k][b] * v; } t.c[y * t.w + x] = packRGB({ sum[0] / m, sum[1] / m, sum[2] / m }); }
+        fwrite(&t.w, 4, 2, f); fwrite(t.c.data(), 4, t.c.size(), f); for (auto& q : z_) { const u32 sz = (u32)q.size(); fwrite(&sz, 4, 1, f); fwrite(q.data(), 1, sz, f); } const bool ok = !ferror(f); return fclose(f) == 0 && ok;
+    }
+    struct Thumb { int w = 0, h = 0; std::vector<u32> c; };
+    static bool readThumb(FILE* f, Thumb& t) { if (fread(&t.w, 4, 2, f) != 2 || t.w < 1 || t.h < 1 || t.w > 256 || t.h > 256) { t = {}; return false; } t.c.resize((size_t)t.w * t.h); return fread(t.c.data(), 4, t.c.size(), f) == t.c.size(); }
+    static bool thumbOf(const char* path, Thumb& t) { FILE* f = fopen(path, "rb"); if (!f) return false; Head h; const bool ok = fread(&h, sizeof h, 1, f) == 1 && !memcmp(h.tag, "GGCANV", 7) && h.ver == 7 && !fseek(f, 8 + (long)sizeof(Lay), SEEK_CUR) && readThumb(f, t); fclose(f); return ok; }
+    static bool layOk(const Lay& l) { const int C = Renderer::CH; return l.z > .3f && l.z < 25 && l.B >= 8 && l.P >= 8 && l.B <= 4096 && l.P <= 4096 && l.px >= 0 && l.py >= 0 && l.w <= 32768 && l.h <= 32768 && l.w % C == 0 && l.h % C == 0 && l.w >= 24 * l.B && l.h >= 18 * l.B && l.px + 8 * l.P <= l.w && l.py + 10 * l.P <= l.h; }
+    bool readFinished(FILE* f, const Head& h, Sheet& s) {
+        Thumb t; if (fread(&s.L, sizeof s.L, 1, f) != 1 || !layOk(s.L) || !readThumb(f, t)) return false; const int C = Renderer::CH; const size_t U = Renderer::UNIT; const Cells R = place(s.L, 0, h.shape); const int n = (R.h + fin::ROWS - 1) / fin::ROWS; std::vector<std::vector<u8>> z(n); for (auto& q : z) { u32 sz; if (fread(&sz, 4, 1, f) != 1 || sz > 64u << 20) return false; q.resize(sz); if (fread(q.data(), 1, sz, f) != sz) return false; }
+        std::vector<short> px((size_t)R.w * R.h * fin::NCH, 0); std::atomic<bool> good(true); parFor(n, [&](int i) { fin::Coder c(z[i].data(), z[i].size()); fin::walk(c, &px[(size_t)i * fin::ROWS * R.w * fin::NCH], R.w, tmin((int)fin::ROWS, R.h - i * fin::ROWS)); if (c.ranOut()) good = false; }); if (!good) return false;
+        s.h.resize((size_t)s.cx() * s.cy()); parFor((int)s.h.size(), [&](int k) { const int x0 = k % s.cx() * C, y0 = k / s.cx() * C, w = tmin(C, R.w - x0), m = tmin(C, R.h - y0); if (w <= 0 || m <= 0) return; Renderer::Held& e = s.h[k]; e.mask = 7ull << 11; e.since = h.studio; e.z.assign(U * 3, 0); u16* o = (u16*)e.z.data(); for (int y = 0; y < m; y++) for (int x = 0; x < w; x++) { const short* p = &px[((size_t)(y0 + y) * R.w + x0 + x) * fin::NCH]; for (int q = 0; q < fin::NCH; q++) o[((size_t)(q / 4) * C * C + (size_t)y * C + x) * 4 + q % 4] = floatToHalf(fin::back(q, p[q])); } }); return true;
+    }
     // Everything is read and checked before the painting on the easel is touched.
     bool load_(const char* path) {
-        FILE* f = fopen(path, "rb"); if (!f) return false; struct Shut { FILE* f; ~Shut() { fclose(f); } } shut{ f }; Head h; bool ok = fread(&h, sizeof h, 1, f) == 1 && !memcmp(h.tag, "GGCANV", 7) && h.ver >= 1 && h.ver <= 6 && h.support >= 0 && h.support < NSUPPORT && h.shape >= 0 && h.shape < 3 && h.type >= 0 && h.type < NTYPE; if (!ok) return false;
-        int had[2] = { h.ver == 4 ? 255 : 15, 0 }; auto inUse = [&]() { return fread(had, 4, 2, f) == 2 && had[0] >= 0 && had[0] < USE_TECH * 2 && had[1] >= 0 && had[1] <= 2; }; Sheet s; if (h.ver == 6 ? !inUse() || !readChunks(f, h, s) : !readLayers(f, h, inUse, s)) return false;
+        FILE* f = fopen(path, "rb"); if (!f) return false; struct Shut { FILE* f; ~Shut() { fclose(f); } } shut{ f }; Head h; bool ok = fread(&h, sizeof h, 1, f) == 1 && !memcmp(h.tag, "GGCANV", 7) && h.ver >= 1 && h.ver <= 7 && h.support >= 0 && h.support < NSUPPORT && h.shape >= 0 && h.shape < 3 && h.type >= 0 && h.type < NTYPE; if (!ok) return false;
+        int had[2] = { h.ver == 4 ? 255 : 15, 0 }; auto inUse = [&]() { return fread(had, 4, 2, f) == 2 && had[0] >= 0 && had[0] < USE_TECH * 2 && had[1] >= 0 && had[1] <= 2; }; Sheet s; if (h.ver >= 6 ? !inUse() || !(h.ver == 7 ? readFinished(f, h, s) : readChunks(f, h, s)) : !readLayers(f, h, inUse, s)) return false;
         const Lay L = s.L; u64 any = 0; for (auto& e : s.h) any |= e.mask;
         // A sheet of the same size goes on the grid in use. Otherwise the grid is changed to the painting's own, or as near as the card can go.
         const float sheet = L.B / L.z; float size_ = sheet / 64; for (float q : SHEETS) if (fabsf(size_ / q - 1) < .05f) size_ = q; shapeId = h.shape; if (fabsf(sheet / (g_B / g_Z) - 1) > .04f) { vk.sheetS = size_; const int b = tmin(L.B, vk.blockFor(L.z)); setGrid(L.z * b / L.B, b, false); }
@@ -484,7 +511,7 @@ struct App {
     }
     // Version 6: chunk by chunk
     bool readChunks(FILE* f, const Head& h, Sheet& s) {
-        Lay& l = s.L; const int C = Renderer::CH; if (fread(&l, sizeof l, 1, f) != 1 || !(l.z > .3f && l.z < 25) || l.B < 8 || l.P < 8 || l.B > 4096 || l.P > 4096 || l.px < 0 || l.py < 0 || l.w > 32768 || l.h > 32768 || l.w % C || l.h % C || l.w < 24 * l.B || l.h < 18 * l.B || l.px + 8 * l.P > l.w || l.py + 10 * l.P > l.h) return false;
+        if (fread(&s.L, sizeof s.L, 1, f) != 1 || !layOk(s.L)) return false;
         s.h.resize((size_t)s.cx() * s.cy()); struct Packed { u32 at; std::vector<u8> z[8]; }; std::vector<Packed> ps; std::atomic<bool> good(true);
         // so much at a time that all processor cores have something to unpack
         auto unpackAll = [&]() { parFor((int)ps.size(), [&](int i) { Renderer::Held& e = s.h[ps[i].at]; const size_t n = e.z.size() / 8; std::vector<u8> pl(n); for (int k = 0; k < 8; k++) { if (!unpack(ps[i].z[k], pl.data(), n)) { good = false; return; } for (size_t j = 0; j < n; j++) e.z[j * 8 + k] = pl[j]; } }); ps.clear(); return (bool)good; };

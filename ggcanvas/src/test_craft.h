@@ -99,11 +99,11 @@ void showpiece() {
     // charcoal, metals on black, wrap pressed into paint
     a.type = ACRYLIC; pick(T_CHARCOAL, 3); for (int k = 0; k < 30; k++) stroke({ { 50 + k * 10.0f, 1100 }, { 70 + k * 10.0f, 790 } }, .08f + .012f * k, 300); for (int k = 0; k < 16; k++) stroke({ { 130 + k * 14.0f, 1100 }, { 365, 860 + k * 14.0f } }, .3f, 300); pick(T_RAG, 12, 1); stroke({ { 90, 1060 }, { 180, 1000 }, { 320, 850 } }, .8f);
     for (int k = 0; k < 4; k++) { paint(ACRYLIC, { 32 + k }, T_ROUND, 7, 1.2f); stroke({ { 440, 820 + k * 70.0f }, { 500, 790 + k * 70.0f }, { 560, 830 + k * 70.0f }, { 620, 800 + k * 70.0f }, { 700, 825 + k * 70.0f } }, .7f); }
-    fill(2, 2, ACRYLIC, { 24, 0 }, 1.4f); pick(T_PRESS, 62, 1); stroke({ { 946, 946 } }, .8f); wait(86400 * 3); png("76a_sampler_taped"); a.peelAll(); run(.2); a.exportPng("paintings/techniques.png", 2);
+    fill(2, 2, ACRYLIC, { 24, 0 }, 1.4f); pick(T_PRESS, 62, 1); stroke({ { 946, 946 } }, .8f); wait(86400 * 3); png("76a_sampler_taped"); a.peelAll(); run(.2); a.exportPng("paintings/techniques.png");
     // the marbled sheet: rings of drops, combed both ways, a few swirls
     fresh(BATH); run(.1); static const int M[5] = { 10, 0, 24, 5, 2 }; for (int c = 0; c < 5; c++) { paint(ACRYLIC, { M[c] }, T_ROUND, 26, 1.0f); for (int j = 0; j < 5; j++) for (int i = 0; i < 5; i++) stroke({ { 115 + i * 230.0f + (j % 2 ? 60 : -30) + (c * 37 % 50), 115 + j * 230.0f + (c * 53 % 60) - 30 } }, .9f); }
     pick(T_STYLUS, 7); for (int i = 0; i < 12; i++) { float x = 60 + i * 94.0f; if (i % 2) stroke({ { x, 1120 }, { x, 30 } }, .7f, 300); else stroke({ { x, 30 }, { x, 1120 } }, .7f, 300); } paint(ACRYLIC, { 10 }, T_COMB, 60); for (int j = 0; j < 8; j++) stroke({ { 20, 75 + j * 145.0f }, { 1130, 75 + j * 145.0f } }, .7f, 300);
-    a.layPaper(6); run(.3); wait(3600); a.exportPng("paintings/marbled_paper.png", 2);
+    a.layPaper(6); run(.3); wait(3600); a.exportPng("paintings/marbled_paper.png");
 }
 void craftScreens() {
     fresh(0, 0); ui.fit(); static const int T[6] = { T_FLAT, T_PENCIL, T_TAPE, T_POUR, T_SAND, T_STAMP }; for (int d = 1; d < 6; d++) { a.setTool(T[d]); if (d == 2) { a.ruler = true; a.rulA = { 300, 700 }; a.rulB = { 1200, 600 }; } ui.m = { 600, 420 }; char n[40]; snprintf(n, 40, "75_drawer_%d", d); screen(n); a.ruler = false; }

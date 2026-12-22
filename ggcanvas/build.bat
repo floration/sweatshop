@@ -64,6 +64,7 @@ rem paint against how real paint behaves, and leaves pictures and a log in test_
 rem With the word "demo" in that file it paints the landscape in src\demo.h instead.
 rem The word "evening" paints the one in src\demo2.h, with mouse motion ("evening coarse" does it on a coarser grid, much faster).
 if not exist obj\autotest goto ship
+findstr /c:masters obj\autotest >nul && goto masters
 findstr /c:evening obj\autotest >nul && goto evening
 findstr /c:demo obj\autotest >nul && goto demo
 start "" /wait ggcanvas.exe --test
@@ -72,6 +73,12 @@ goto ship
 :demo
 start "" /wait ggcanvas.exe --test=15
 type test_results\part15.log
+goto ship
+:masters
+set /p "WHICH=" <obj\autotest
+del /q test_results\part34?.log 2>nul
+start "" /wait ggcanvas.exe --test=340 %WHICH%
+type test_results\part34?.log
 goto ship
 :evening
 set "GRID=--fine"

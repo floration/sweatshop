@@ -54,7 +54,8 @@ CONTROLS
   B                      show the brush, or just its outline
   There is no undo, like in real life. Wipe wet paint with the Rag, scrape it off, or let it dry and paint over it. Save often.
   Ctrl+S / Ctrl+O        save, open. Saving also writes a PNG. A painting keeps its wetness.
-                         A picture over 16384 pixels wide is written at half size, as most programs open nothing larger.
+                         Pictures always come out at full size, one pixel for each cell, up to about 32000 pixels wide. The
+                         largest take a minute or two to write, and some programs cannot open pictures that big.
   Ctrl+E                 export just the picture, as a PNG (exact) or a JPG (smaller file). Pick the type in the dialog.
   Right-drag             lay the ruler (on the canvas). Strokes that start near its edge follow it. The Ruler box puts it away.
   Ctrl+N                 new canvas: 8 surfaces and the marbling bath, six sizes, three shapes
@@ -63,6 +64,16 @@ CONTROLS
   Bottom bar: run time faster, or wait 10 minutes, a day or a week. Tilt the easel, choose which
   way it is tipped, move the lamp, change the kind of light (black light too).
   A pen's tilt and twist lean and turn the tool.
+
+GALLERY
+  The Gallery button in the bottom bar has six paintings made with this program's own brushes and paints. The scenes are new; the
+  way of working follows how each painter is known to have worked.
+  Morning Falls (Bob Ross), Girl with a Quince (Leonardo da Vinci), Cottage in the Wheat (Vincent van Gogh), Woman with a Yellow Cat
+  (Pablo Picasso), Old Man with a Chain (Rembrandt), The Green Boat (Claude Monet)
+  Open               loads the finished, dry painting, for you to look at closely or paint over. Needs the gallery folder next to the
+                     exe. They are stored at 0.15 mm, without the hidden layers, so sanding will not find older coats under them.
+  Watch it painted   paints it from a bare canvas, stroke by stroke. Takes a few minutes and works without the folder. Esc stops it,
+                     and the canvas is yours as it stands.
 
 COLORS
   40 tubes. The first 32 are real pigments with their own code on the label.
@@ -173,11 +184,15 @@ BUILDING
   The word evening paints the autumn lake in src\demo2.h, saved as paintings\autumn_evening.ggcanvas. There every stroke is made
   up as mouse input first (missed aims, arcs, changing speed, tremor, whole pixels, one pressure setting) and goes through the
   same calls as a real mouse. "evening coarse" does it at 0.2 mm, which is faster.
+  "masters 1 2 3" paints those of the six gallery pictures into gallery\ (1 Ross, 2 Leonardo, 3 van Gogh, 4 Picasso, 5 Rembrandt,
+  6 Monet), three at a time; "masters 7" tests the gallery page and the live painting.
 
   src\paint.h       pigments, paints, surfaces, tools, lamps: the numbers to play with
   src\app.h         strokes, time, files                src\ui.h      interface
   src\hairs.h       the brush hairs                     shaders\hair.comp  hairs pressed on the surface
   src\render.h      Vulkan                             src\font.h    "Reed", the hand-made typeface
+  src\mind.h        what the gallery pictures show    src\masters.h how each is painted, stroke by stroke
+  src\finish.h      packs a finished painting small
   src\chunks.h      memory for the painted parts only, and moving them off the card
   shaders\flow.comp paint moving     shaders\dry.comp    drying, soaking, settling, cracking
   shaders\stroke.comp brush on canvas shaders\resolve.comp paint to color     shaders\view.frag lighting

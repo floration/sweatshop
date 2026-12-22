@@ -2,6 +2,7 @@
 // and leaves pictures in test_results\. Runs only with --test. The groups are independent and run side by side.
 #pragma once
 #include "ui.h"
+#include <wincodec.h>
 
 struct Test {
     App& a; UI& ui; int fails = 0, n = 0; Test(App& x, UI& u) : a(x), ui(u) {}
@@ -231,6 +232,23 @@ struct Test {
         auto mb = [](const char* f) { WIN32_FILE_ATTRIBUTE_DATA d = {}; GetFileAttributesExA(f, GetFileExInfoStandard, &d); return d.nFileSizeLow / 1048576.0; }; const double d = apart(p, j, m); ok(s1 && s2 && r1 && r2 && w == w1 && h == h1 && w == SHAPEW.cells(a.shapeId, g_B) && d < 2.5, "a painting of %d x %d: PNG %.1f MB in %.1f s, JPG %.1f MB in %.1f s, %.2f of 255 apart", w, h, mb(P), t1, mb(J), t2, d); DeleteFileA(P);
         ok(!a.exportPng("test_results/no_such_folder/x.jpg"), "a place that is not there is reported"); ui.fit(); ui.m = { 1130, 867 }; shot("45_export_button");
     }
+    // One small spot of a picture of any size, read by Windows' imaging component, which need not hold all of it
+    static bool peek(const char* path, int& w, int& h, float fx, float fy, int c[3]) {
+        HMODULE L = LoadLibraryA("ole32.dll"); auto init = (HRESULT(WINAPI*)(void*, DWORD))(void*)GetProcAddress(L, "CoInitializeEx"); auto make = (HRESULT(WINAPI*)(REFCLSID, IUnknown*, DWORD, REFIID, void**))(void*)GetProcAddress(L, "CoCreateInstance"); if (!init || !make) return false; init(0, 0);
+        const CLSID id = { 0xcacaf262, 0x9370, 0x4615, { 0xa1, 0x3b, 0x9f, 0x55, 0x39, 0xda, 0x4c, 0x0a } }; const IID ii = { 0xec5ec8a9, 0xc395, 0x4314, { 0x9c, 0x77, 0x54, 0xd7, 0xa9, 0x35, 0xff, 0x70 } }; IWICImagingFactory* F = 0; if (make(id, 0, 1, ii, (void**)&F) < 0) return false;
+        wchar_t rel[260], full[260]; MultiByteToWideChar(CP_ACP, 0, path, -1, rel, 260); GetFullPathNameW(rel, 260, full, 0); IWICBitmapDecoder* D = 0; IWICBitmapFrameDecode* B = 0; UINT W = 0, H = 0; u8 px[16 * 16 * 3]; bool ok = F->CreateDecoderFromFilename(full, 0, GENERIC_READ, WICDecodeMetadataCacheOnDemand, &D) >= 0 && D->GetFrame(0, &B) >= 0 && B->GetSize(&W, &H) >= 0; w = (int)W; h = (int)H;
+        if (ok) { const WICRect r = { (int)(W * fx) - 8, (int)(H * fy) - 8, 16, 16 }; ok = B->CopyPixels(&r, 48, sizeof px, px) >= 0; } for (int k = 0; k < 3; k++) { c[k] = 0; for (int i = 0; ok && i < 256; i++) c[k] += px[i * 3 + 2 - k]; c[k] /= 256; } if (B) B->Release(); if (D) D->Release(); F->Release(); return ok;
+    }
+    // Pictures always have one pixel for each cell, however many that makes
+    void fullSize() {
+        LOG("-- a picture at full size"); fresh(0, 0); paint(OIL, { 10 }, T_FLAT, 7, 1); for (int i = 0; i < 3; i++) stroke({ { 60, 50 + i * 25.0f }, { 180, 50 + i * 25.0f } }); paint(OIL, { 5 }, T_FLAT, 7, 1); for (int i = 0; i < 3; i++) stroke({ { 1350, 1050 + i * 25.0f }, { 1480, 1050 + i * 25.0f } }); run(.2); const int W = (int)(24 * g_B), H = (int)(18 * g_B); read(); const float fw = 1.0f / SHAPEW[0], fh = 1.0f / SHAPEH[0];
+        for (const char* e : { "png", "jpg" }) {
+            char p[90]; snprintf(p, 90, "test_results/%s48_full.%s", pre(), e); double q = nowSec(); const bool s = a.exportPng(p); q = nowSec() - q; PROCESS_MEMORY_COUNTERS_ m = {}; m.cb = sizeof m; auto mem = (BOOL(WINAPI*)(HANDLE, void*, DWORD))(void*)GetProcAddress(GetModuleHandleA("kernel32.dll"), "K32GetProcessMemoryInfo"); if (mem) mem(GetCurrentProcess(), &m, sizeof m);
+            int w = 0, h = 0, b[3], r[3], n[3]; const bool g = peek(p, w, h, 120 * fw, 75 * fh, b) && peek(p, w, h, 1415 * fw, 1075 * fh, r) && peek(p, w, h, .5f, .5f, n); WIN32_FILE_ATTRIBUTE_DATA d = {}; GetFileAttributesExA(p, GetFileExInfoStandard, &d); const double mb = (d.nFileSizeHigh * 4294967296.0 + d.nFileSizeLow) / 1048576; DeleteFileA(p);
+            ok(s && g && w == W && h == H, "%s: %d x %d pixels for %d x %d cells, %.0f MB in %.1f s, at most %.1f GB of memory", e, w, h, W, H, mb, q, m.peak / 1073741824.0); ok(g && b[2] > b[0] + 25 && r[0] > r[2] + 60 && n[0] > 150 && n[2] > 120, "and the paint is where it belongs, top to bottom (%d %d %d, %d %d %d, bare %d %d %d)", b[0], b[1], b[2], r[0], r[1], r[2], n[0], n[1], n[2]);
+        }
+    }
+    struct PROCESS_MEMORY_COUNTERS_ { DWORD cb, faults; SIZE_T peak, now, q[6]; };
     // The largest brush this grid allows, dragged fast: as usual, then with the longest list of hairs, then with the thickest that fit
     void makingSpeed() {
         const float D = tmin(48.0f, App::mmMax()), W = SHAPEW[0], H = SHAPEH[0]; static const struct { int n; float mm; } V[3] = { { 0, 0 }, { 3072, 0 }, { 3072, 2 } };
@@ -355,7 +373,7 @@ struct Test {
     static const int NGROUP = 14;
     int go(int g) {
         double t0 = nowSec(); ui.W = 1600; ui.H = 900; a.vk.setScreen(1600, 900); a.testing = true; run(.1);
-        switch (g) { case 0: picture(); break; case 1: swatchOil(); break; case 2: swatchWater(); break; case 3: conserve(); break; case 4: mixing(); break; case 5: oilTime(); break; case 6: waterTime(); break; case 7: rim(); break; case 8: grains(); break; case 9: runs(); break; case 10: surface(); break; case 11: files(); exports(); break; case 12: brushes(); turning(); break; case 13: shapes(); break; case 16: everyGrid(); break; case 17: gridSpeed(); break; case 18: slider(); break; case 19: colors(); break; case 20: tools(); break; case 21: bigger(); break; case 23: masks(); break; case 24: wetWork(); break; case 25: marbling(); break; case 26: onDry(); break; case 27: drawing(); craftScreens(); break; case 28: presses(); break; case 29: showpiece(); break; case 31: closeUp(); break; case 32: making(); break; case 33: makingSpeed(); break; default: speed(); }
+        switch (g) { case 0: picture(); break; case 1: swatchOil(); break; case 2: swatchWater(); break; case 3: conserve(); break; case 4: mixing(); break; case 5: oilTime(); break; case 6: waterTime(); break; case 7: rim(); break; case 8: grains(); break; case 9: runs(); break; case 10: surface(); break; case 11: files(); exports(); break; case 12: brushes(); turning(); break; case 13: shapes(); break; case 16: everyGrid(); break; case 17: gridSpeed(); break; case 18: slider(); break; case 19: colors(); break; case 20: tools(); break; case 21: bigger(); break; case 23: masks(); break; case 24: wetWork(); break; case 25: marbling(); break; case 26: onDry(); break; case 27: drawing(); craftScreens(); break; case 28: presses(); break; case 29: showpiece(); break; case 31: closeUp(); break; case 32: making(); break; case 33: makingSpeed(); break; case 34: fullSize(); break; default: speed(); }
         if (a.vk.complaints) ok(false, "Vulkan validation complained %d times", a.vk.complaints); LOG("       group %d: %d checks, %d failed, validation %s, %.0f s", g, n, fails, a.vk.check ? "on" : "off", nowSec() - t0); return fails;
     }
 };
@@ -368,7 +386,7 @@ static int testAll() {
     // every grid below. The finest take 5 GB of graphics memory, so those from 400 on run two at a time. Group 17 times them, alone.
     // 7: hardly any graphics memory allowed. 8: ordinary images, as on cards that cannot do sparse ones.
     static const char* RES[9] = { "", " --coarse", " --res=0.5", " --res=0.3", " --res=0.05", " --res=0.02", " --res=0.01", " --cap=400", " --dense" };
-    static const int COARSE[5] = { 8, 12, 9, 3, 11 }; std::vector<int> todo = { 20, 19, 24, 26, 23, 27, 28, 25, 32 }, logs; todo.insert(todo.end(), ORDER, ORDER + N); for (int g = 0; g <= N; g++) logs.push_back(g); for (int g : { 19, 20, 23, 24, 25, 26, 27, 28, 32 }) logs.push_back(g); for (int g : COARSE) { todo.push_back(100 + g); logs.push_back(100 + g); } for (int r = 0; r < 7; r++) { todo.push_back(r * 100 + 16); logs.push_back(r * 100 + 16); if (r >= 4) { todo.push_back(r * 100 + 17); logs.push_back(r * 100 + 17); } } for (int g : { 418, 721, 803, 811, 824 }) { todo.push_back(g); logs.push_back(g); }
+    static const int COARSE[5] = { 8, 12, 9, 3, 11 }; std::vector<int> todo = { 20, 19, 24, 26, 23, 27, 28, 25, 32 }, logs; todo.insert(todo.end(), ORDER, ORDER + N); for (int g = 0; g <= N; g++) logs.push_back(g); for (int g : { 19, 20, 23, 24, 25, 26, 27, 28, 32 }) logs.push_back(g); for (int g : COARSE) { todo.push_back(100 + g); logs.push_back(100 + g); } for (int r = 0; r < 7; r++) { todo.push_back(r * 100 + 16); logs.push_back(r * 100 + 16); if (r >= 4) { todo.push_back(r * 100 + 17); logs.push_back(r * 100 + 17); } } for (int g : { 418, 634, 721, 803, 811, 824 }) { todo.push_back(g); logs.push_back(g); }
     // While tuning one thing, "only 8 108 14" in obj\autotest runs just those groups
     bool timing = true; if (FILE* f = fopen("obj/autotest", "r")) { char w[64]; if (fscanf(f, "%63s", w) == 1 && !strcmp(w, "only")) { todo.clear(); logs.clear(); timing = false; int g; while (fscanf(f, "%d", &g) == 1) { logs.push_back(g); if (g == N) timing = true; else todo.push_back(g); } LOG("ONLY SOME OF THE GROUPS:"); } fclose(f); }
     for (int g : logs) { char p[64]; snprintf(p, 64, "test_results/part%d.log", g); DeleteFileA(p); }
