@@ -37,8 +37,10 @@ struct TreeMesh {
     static const int B = 28; int bx = 0, by = 0, bz = 0; std::vector<IMesh> br; int part = 0; IMesh all;   // part 0: whole, 1: stump, 2: log
     static u32 woodCol() { return mcol(1, 1, 1, M_TRUNK); }
     void build(const CutTree& t, int which, const int* lo, const int* hi) {
-        bool full = br.empty() || which != part; part = which; bx = (t.nx + B) / B; by = (t.ny + B - 1) / B; bz = (t.nz + B) / B; if (full) { br.clear(); br.resize((size_t)bx * by * bz); } std::vector<int> todo;
-        for (int j = 0; j < by; j++) for (int k = 0; k < bz; k++) for (int i = 0; i < bx; i++) { if (!full && ((i + 1) * B + 1 < lo[0] || i * B - 1 > hi[0] || (j + 1) * B + 1 < lo[1] || j * B - 1 > hi[1] || (k + 1) * B + 1 < lo[2] || k * B - 1 > hi[2])) continue; todo.push_back((j * bz + k) * bx + i); }
+        // parting from a whole trunk: only the bricks around the break have to be made again
+        bool part2 = which && part == 0 && !br.empty() && !t.breakH.empty(); float b0 = 1e9f, b1 = -1e9f; if (part2) for (float b : t.breakH) { b0 = tmin(b0, b); b1 = tmax(b1, b); }
+        bool full = br.empty() || (which != part && !part2); part = which; bx = (t.nx + B) / B; by = (t.ny + B - 1) / B; bz = (t.nz + B) / B; if (full) { br.clear(); br.resize((size_t)bx * by * bz); } std::vector<int> todo;
+        for (int j = 0; j < by; j++) for (int k = 0; k < bz; k++) for (int i = 0; i < bx; i++) { bool redo = false; if (part2) { float yl = t.Y((float)(j * B)) - 3 * t.vy, yh = t.Y((float)((j + 1) * B)) + 3 * t.vy; if (which == 1 ? yl > b1 : yh < b0) { IMesh& m = br[(j * bz + k) * bx + i]; m.v.clear(); m.i.clear(); continue; } redo = !(which == 1 ? yh < b0 : yl > b1); } if (!full && !redo && ((i + 1) * B + 1 < lo[0] || i * B - 1 > hi[0] || (j + 1) * B + 1 < lo[1] || j * B - 1 > hi[1] || (k + 1) * B + 1 < lo[2] || k * B - 1 > hi[2])) continue; todo.push_back((j * bz + k) * bx + i); }
         std::atomic<int> next(0); auto work = [&]() { for (int n; (n = next++) < (int)todo.size();) brick(t, todo[n]); }; std::vector<std::thread> th; if (todo.size() > 12) for (int i = 0; i < 3; i++) th.emplace_back(work); work(); for (auto& x : th) x.join();
         size_t nv = 0, ni = 0; for (auto& b : br) { nv += b.v.size(); ni += b.i.size(); } all.v.clear(); all.i.clear(); all.v.reserve(nv); all.i.reserve(ni); for (auto& b : br) { u32 o = (u32)all.v.size(); all.v.insert(all.v.end(), b.v.begin(), b.v.end()); for (u32 x : b.i) all.i.push_back(x + o); }
     }

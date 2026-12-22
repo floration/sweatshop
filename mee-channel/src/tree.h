@@ -59,7 +59,9 @@ struct CutTree {
     TreeDef d; vec3 base = { 0,0,0 };
     // ---- voxels: 0 empty, 255 solid, surface at 128
     int nx = 0, ny = 0, nz = 0; float vx = 0, vy = 0, half = 0, y0 = -0.25f, top = 0; std::vector<u8> g; std::vector<float> Rtab;
-    float scale = 1, wscale = 1;            // big trees: every stroke counts for this many times the size (depth, width)
+    bool quickT = false; float scale = 1, wscale = 1;          // size of a stroke against a real one (depth, width). Always 1 in the game; only quick test trees use more
+    std::vector<float> colA, colR;          // per column: angle as a place in Rtab, distance from the middle
+    struct Slice { double a = 0, sx = 0, sz = 0, xx = 0, zz = 0, xz = 0; float sup[32]; }; std::vector<Slice> sl; int slLo = 0, slHi = 1 << 28;   // sums per slice; a stroke only redoes the ones it touched
     int dirtyLo[3], dirtyHi[3]; u32 version = 1;
     // ---- load above the cut
     float mass = 0, comH = 0, J = 0, L0 = 0; float comX = 0, comZ = 0;
@@ -83,17 +85,20 @@ struct CutTree {
         float a = phi / (2 * PI) * 128; if (a < 0) a += 128; int i = (int)a; float f = a - i; int j = clampi(ifloor((y - y0) / vy), 0, ny - 1); const float* r = &Rtab[(size_t)j * 128]; return lerpf(r[i & 127], r[(i + 1) & 127], f);
     }
 
-    void init(const TreeDef& def, vec3 at0) {
+    float RatC(size_t c, int j) const { float a = colA[c]; int i = (int)a; const float* r = &Rtab[(size_t)j * 128]; return lerpf(r[i & 127], r[(i + 1) & 127], a - i); }
+
+    void init(const TreeDef& def, vec3 at0, bool quick = false) {
         d = def; base = at0; float D = d.D; top = clampf(1.35f + D * 0.55f, 1.4f, 2.9f); float rm = 0; for (int i = 0; i < 64; i++) rm = tmax(rm, trunkRadius(d, i / 64.0f * 2 * PI, y0)); half = rm * 1.03f + 0.01f;
-        nx = nz = (int)clampf(46 + 150 * powf(D / 3.7f, 0.42f), 48, 196); vx = 2 * half / nx; vy = tmax(vx, (top - y0) / 250); ny = (int)ceilf((top - y0) / vy); top = y0 + ny * vy;
-        scale = 3.4f * powf(D, 0.55f); wscale = powf(scale, 0.8f);
+        nx = nz = (int)clampf(46 + 150 * powf(D / 3.7f, 0.42f), 48, 196); if (!quick) nx = nz = clampi((int)(2 * half / 0.0115f), nx, 520); vx = 2 * half / nx; vy = tmax(vx, (top - y0) / 250); ny = (int)ceilf((top - y0) / vy); top = y0 + ny * vy;
+        quickT = quick; scale = quick ?3.4f * powf(D, 0.55f) : 1.0f; wscale = powf(scale, 0.8f);
+        colA.resize((size_t)nx * nz); colR.resize((size_t)nx * nz); for (int k = 0; k < nz; k++) for (int i = 0; i < nx; i++) { float x = X((float)i), z = X((float)k), a = atan2f(z, x) / (2 * PI) * 128; colA[(size_t)k * nx + i] = a < 0 ? a + 128 : a; colR[(size_t)k * nx + i] = sqrtf(x * x + z * z); }
         Rtab.resize((size_t)ny * 128); for (int j = 0; j < ny; j++) for (int i = 0; i < 128; i++) Rtab[(size_t)j * 128 + i] = trunkRadius(d, i / 128.0f * 2 * PI, Y((float)j));
         g.assign((size_t)nx * ny * nz, 0); snapped.assign((size_t)nx * nz, 0);
         for (int j = 0; j < ny; j++) for (int k = 0; k < nz; k++) for (int i = 0; i < nx; i++) {
-            float x = X((float)i), z = X((float)k), r = sqrtf(x * x + z * z), s = (Rat(atan2f(z, x), Y((float)j)) - r) / vx;
-            if (d.hollow > 0) { // a fire-scarred hollow at the foot, as old redwoods have
-                float R0 = D * 0.5f, cx = cosf(d.hollowDir) * R0 * 0.72f, cz = sinf(d.hollowDir) * R0 * 0.72f, ex = (x - cx) / (R0 * d.hollow), ez = (z - cz) / (R0 * d.hollow), ey = (Y((float)j) + 0.2f) / 1.75f, q = sqrtf(ex * ex + ey * ey + ez * ez);
-                q += 0.05f * sinf(x * 9 + z * 5) + 0.04f * sinf(Y((float)j) * 7 + z * 8); s = tmin(s, (q - 1) * R0 * d.hollow / vx);
+            size_t c0 = (size_t)k * nx + i; float s = (RatC(c0, j) - colR[c0]) / vx;
+            if (d.hollow > 0 && s > -1) { // a fire-scarred hollow at the foot, as old redwoods have
+                float x = X((float)i), z = X((float)k), R0 = D * 0.5f, cx = cosf(d.hollowDir) * R0 * 0.72f, cz = sinf(d.hollowDir) * R0 * 0.72f, ex = (x - cx) / (R0 * d.hollow), ez = (z - cz) / (R0 * d.hollow), ey = (Y((float)j) + 0.2f) / 1.75f, q = sqrtf(ex * ex + ey * ey + ez * ez);
+                if (q < 1.3f) q += 0.05f * sinf(x * 9 + z * 5) + 0.04f * sinf(Y((float)j) * 7 + z * 8); s = tmin(s, (q - 1) * R0 * d.hollow / vx);
             }
             g[id(i, j, k)] = (u8)(clampf(0.5f + s * 0.5f, 0, 1) * 255);
         }
@@ -139,7 +144,7 @@ struct CutTree {
             u8 nv = (u8)(clampf(0.5f + sd / vx * 0.6f, 0, 1) * 255); u8& c = g[id(i, j, k)]; if (nv < c) c = nv;
         }
         // ---- chips: fibers cut at both ends and short enough to split off
-        const float maxL = (0.11f + 0.0014f * E * (0.5f + 0.5f * sharp)) * sp.split * scale, spread = hw * 1.18f; u32 rs = hash2((int)(P.x * 900), (int)(P.y * 900) + (int)(P.z * 700)); int nfree = 0; vec3 cen = V(0, 0, 0); int tooLong = 0, cols = 0;
+        const float maxL = (quickT ? 0.11f + 0.0014f * E * (0.5f + 0.5f * sharp) : 0.06f + 0.0011f * E *(0.5f + 0.5f * sharp)) * sp.split * scale, spread = hw * 1.18f; u32 rs = hash2((int)(P.x * 900), (int)(P.y * 900) + (int)(P.z * 700)); int nfree = 0; vec3 cen = V(0, 0, 0); int tooLong = 0, cols = 0;
         std::vector<int> rel;
         for (int k = lo[2]; k < hi[2]; k++) for (int i = lo[0]; i < hi[0]; i++) {
             float x = X((float)i) - P.x, z = X((float)k) - P.z, a = x * e.x + z * e.z, s = (x * vh.x + z * vh.z); float jag = 1 + 0.12f * (hashf(i, k, d.seed) - 0.5f); if (fabsf(a) > spread * jag) continue;
@@ -155,7 +160,7 @@ struct CutTree {
         r.vol = nfree * vx * vx * vy; r.wide = tooLong > cols / 3 && r.vol < 1e-6f; if (dry) return r;
         r.vol += dropLoose(glo, ghi, rel) * vx * vx * vy;
         for (int a = 0; a < 3; a++) { int m = a == 1 ? ny : nx; dirtyLo[a] = tmin(dirtyLo[a], tmax(0, glo[a] - 2)); dirtyHi[a] = tmax(dirtyHi[a], tmin(m, ghi[a] + 2)); }
-        version++;
+        version++; slLo = tmin(slLo, glo[1]); slHi = tmax(slHi, ghi[1]);
         // the bit wedges in when it went deep and nothing gave way
         float dphys = dep / scale; float freeNorm = r.vol / (scale * scale * scale); r.stuck = !r.glance && dphys > 0.024f && freeNorm < 0.000022f;
         int nc = r.vol > 0 ? clampi((int)(freeNorm * 60000) + 1, 1, 14) : (r.glance ? 1 : 2); float each = r.vol / nc, sz = clampf(powf(tmax(each, 1e-7f) * 2.2f, 1 / 3.0f), 0.008f, 0.5f);
@@ -173,14 +178,25 @@ struct CutTree {
         return n;
     }
 
+    // ---- area, moments and outline of one slice
+    static const float* fan() { static const struct Fan { float d[64]; Fan() { for (int i = 0; i < 32; i++) { d[i * 2] = cosf(i * PI / 16); d[i * 2 + 1] = sinf(i * PI / 16); } } } f; return f.d; }
+    void slice(int j) {
+        Slice& s = sl[j]; s = Slice(); for (float& v : s.sup) v = -1e9f; const float* F = fan(); const u8* q = &g[id(0, j, 0)]; const u8* sn = snapped.data();
+        for (int k = 0; k < nz; k++, q += nx, sn += nx) {
+            int n = 0, c1 = 0, c2 = 0; for (int i = 0; i < nx; i++) { int m = (q[i] >> 7) & (sn[i] ^ 1); n += m; c1 += m * i; c2 += m * i * i; } int a = 0, b = nx - 1; while (a < nx && q[a] < 128) a++; if (a == nx) continue; while (q[b] < 128) b--;
+            double z = X((float)k), e1 = c1 + 0.5 * n, e2 = (double)c2 + c1 + 0.25 * n, rx = vx * e1 - half * (double)n; s.a += n; s.sx += rx; s.sz += z * n; s.xx += (double)vx * vx * e2 - 2.0 * half * vx * e1 + (double)half * half * n; s.zz += z * z * n; s.xz += z * rx;
+            float xa = X((float)a), xb = X((float)b), zf = (float)z; for (int e = 0; e < 32; e++) { float p = tmax(xa * F[e * 2], xb * F[e * 2]) + zf * F[e * 2 + 1]; if (p > s.sup[e]) s.sup[e] = p; }
+        }
+    }
     // ---- find the slice under the most stress and turn it into a hinge
     void analyze() {
+        if ((int)sl.size() != ny) { sl.assign(ny, Slice()); slLo = 0; slHi = ny; } for (int j = tmax(0, slLo); j < tmin(ny, slHi); j++) slice(j); slLo = 1 << 28; slHi = 0;
         if (state >= FREE) return; const Species& sp = SPEC[d.sp]; float W = mass * GRAV; int best = -1; float br = 0; int j0 = clampi((int)((0.05f - y0) / vy), 1, ny - 2); std::vector<float> A(ny, 0.0f);
         for (int j = j0; j < ny - 2; j++) {
-            double a = 0, sx = 0, sz = 0, xx = 0, zz = 0, xz = 0; const u8* q = &g[id(0, j, 0)]; for (int k = 0; k < nz; k++) { float z = X((float)k); for (int i = 0; i < nx; i++, q++) if (*q >= 128 && !snapped[(size_t)k * nx + i]) { float x = X((float)i); a++; sx += x; sz += z; xx += x * x; zz += z * z; xz += x * z; } }
+            const Slice& S = sl[j]; double a = S.a, sx = S.sx, sz = S.sz, xx = S.xx, zz = S.zz, xz = S.xz;
             if (a < 1) { br = 1e9f; best = j; A[j] = 0; break; } double cx = sx / a, cz = sz / a, c2 = vx * vx; xx = (xx - a * cx * cx) * c2 + a * c2 * c2 / 12; zz = (zz - a * cz * cz) * c2 + a * c2 * c2 / 12; xz = (xz - a * cx * cz) * c2; a *= c2; A[j] = (float)a;
             double Mx = W * (comX - cx), Mz = W * (comZ - cz), det = xx * zz - xz * xz; if (det < 1e-18) { br = 1e9f; best = j; break; } double gx = (Mx * zz - Mz * xz) / det, gz = (Mz * xx - Mx * xz) / det, gl = sqrt(gx * gx + gz * gz) + 1e-9, ux = gx / gl, uz = gz / gl, ext = 0;
-            for (int t = 0; t < 1; t++) { const u8* w0 = &g[id(0, j, 0)]; for (int k = 0; k < nz; k += 2) for (int i = 0; i < nx; i += 2) if (w0[(size_t)k * nx + i] >= 128) { double p1 = (X((float)i) - cx) * ux + (X((float)k) - cz) * uz; ext = tmax(ext, fabs(p1)); } }
+            { int e = (int)floor(atan2(uz, ux) / PI * 16 + 0.5) & 31; double c0 = cx * fan()[e * 2] + cz * fan()[e * 2 + 1]; ext = tmax((double)S.sup[e] - c0, (double)S.sup[(e + 16) & 31] + c0); }
             double sg = gl * ext, r = tmax((W / a + sg) / (sp.comp * 1e6), (sg - W / a) / (sp.tens * 1e6)); if (r > br) { br = (float)r; best = j; }
         }
         ratio = br; if (state == GOING) best = hs; if (best < 0) best = clampi((int)((1.0f - y0) / vy), 1, ny - 2); setHinge(best); areaLeft = A[best] / tmax(area0, 1e-6f);
@@ -188,7 +204,7 @@ struct CutTree {
     void setHinge(int j) {
         hs = j; cutY = Y((float)j); const int C = 26; struct Bin { float a, x, z, gap, va, vx, vz; int dead, cnt; }; std::vector<Bin> b(C * C); memset(b.data(), 0, b.size() * sizeof(Bin)); hingeArea = 0; int lowNotch = 0; (void)lowNotch;
         for (int k = 0; k < nz; k++) for (int i = 0; i < nx; i++) {
-            float x = X((float)i), z = X((float)k), r = sqrtf(x * x + z * z); if (r > Rat(atan2f(z, x), cutY)) continue; Bin& q = b[(size_t)(k * C / nz) * C + i * C / nx]; float a = vx * vx;
+            size_t c0 = (size_t)k * nx + i; if (colR[c0] > RatC(c0, j)) continue; float x = X((float)i), z = X((float)k); Bin& q = b[(size_t)(k * C / nz) * C + i * C / nx]; float a = vx * vx;
             if (g[id(i, j, k)] >= 128) { q.a += a; q.x += x * a; q.z += z * a; q.cnt++; q.dead += snapped[(size_t)k * nx + i]; if (!snapped[(size_t)k * nx + i]) hingeArea += a; }
             else { int up = j, dn = j; while (up < ny - 1 && g[id(i, up, k)] < 128) up++; while (dn > 0 && g[id(i, dn, k)] < 128) dn--; q.va += a; q.vx += x * a; q.vz += z * a; q.gap += (up - dn - 1) * vy * a; }
         }
@@ -216,13 +232,13 @@ struct CutTree {
         if (torn > 0) snapEv += torn / tmax(area0, 1e-6f); groan = act > 0.7f ? clampf((act - 0.7f) * 1.5f + sp0 * 4, 0, 1) : 0;
         if (state == STAND && a > 0.025f) { state = GOING; goT = 0; makeBreak(); } if (state == GOING) goT += dt;
     }
-    void markSnap(const Bundle& b) { const int C = 26; int bi = clampi((int)((b.x + half) / vx) * C / nx, 0, C - 1), bk = clampi((int)((b.z + half) / vx) * C / nz, 0, C - 1); for (int k = 0; k < nz; k++) if (k * C / nz == bk) for (int i = 0; i < nx; i++) if (i * C / nx == bi) snapped[(size_t)k * nx + i] = 1; }
+    void markSnap(const Bundle& b) { slLo = 0; slHi = ny; const int C = 26; int bi = clampi((int)((b.x + half) / vx) * C / nx, 0, C - 1), bk = clampi((int)((b.z + half) / vx) * C / nz, 0, C - 1); for (int k = 0; k < nz; k++) if (k * C / nz == bk) for (int i = 0; i < nx; i++) if (i * C / nx == bi) snapped[(size_t)k * nx + i] = 1; }
     // where each fiber finally parts: ragged, longer splinters on the side that was pulled
     void makeBreak() {
         breakH.assign((size_t)nx * nz, cutY); float a = sqrtf(tx * tx + tz * tz) + 1e-6f; for (int k = 0; k < nz; k++) for (int i = 0; i < nx; i++) { float x = X((float)i), z = X((float)k), t = -(tx * x + tz * z) / a / (d.D * 0.5f); float n = powf(hashf(i / 2, k / 2, d.seed), 3) * 0.8f + 0.2f * hashf(i, k, d.seed + 1); float s = (0.10f + 0.16f * clampf(t + 0.4f, 0, 1)) * d.D; breakH[(size_t)k * nx + i] = cutY + (n - 0.12f) * tmin(s, 0.55f); }
         // a splinter can only stay on the side its fibers still reach: no wood across a gap
         int jc = clampi((int)((cutY - Y(0)) / vy + 0.5f), 0, ny - 1); for (int k = 0; k < nz; k++) for (int i = 0; i < nx; i++) { float& b = breakH[(size_t)k * nx + i]; if (g[id(i, jc, k)] < 128) { b = cutY; continue; } int jb = clampi((int)((b - Y(0)) / vy + 0.5f), 0, ny - 1), st = jb > jc ? 1 : -1; for (int j = jc; j != jb; j += st) if (g[id(i, j, k)] < 128) { b = Y((float)j); break; } }
-        dirtyAll();
+        version++;
     }
 
     // ---- let go of the stump: from here it is a pole with weight

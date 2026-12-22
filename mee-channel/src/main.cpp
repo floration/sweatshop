@@ -47,7 +47,7 @@ static HANDLE spawn(const char* arg) { char me[MAX_PATH], p[700]; GetModuleFileN
 
 int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
     std::set_new_handler(noMemory); GetModuleFileNameA(0, g_dir, MAX_PATH); char* sl = strrchr(g_dir, '\\'); if (sl) sl[1] = 0; char p[600]; auto has = [&](const char* s) { return cmd && strstr(cmd, s); }; bool test = has("--selftest"), flow = has("--flow"), shots = has("--shots"), hidden = has("--hidden");   // --hidden: the real window and swap chain, never shown
-    if (test || flow || shots || hidden) { g_quiet = true; SetCurrentDirectoryA(g_dir); CreateThread(0, 0, [](LPVOID) -> DWORD { Sleep(200000); LOG("watchdog: took too long"); ExitProcess(3); return 0; }, 0, 0, 0); }
+    if (test || flow || shots || hidden) { g_quiet = true; SetCurrentDirectoryA(g_dir); CreateThread(0, 0, [](LPVOID) -> DWORD { Sleep(GetFileAttributesA("full.req") != INVALID_FILE_ATTRIBUTES ? 7000000 : 200000); LOG("watchdog: took too long"); ExitProcess(3); return 0; }, 0, 0, 0); }
     if (flow) { g_log = fopen("obj\\flow.log", "w"); static Font f; f.bake(); G = new Game(); G->init(0, 0, &f); return runFlow(*G) ? 0 : 5; }
     if (test) { // the trees, the played-through game and (if asked for) the pictures all run side by side
         bool pics = GetFileAttributesA("shots.req") != INVALID_FILE_ATTRIBUTES; int freeMB = memFree(0, 0); for (int i = 0; i < 45 && freeMB < 3000; i++) { Sleep(1000); freeMB = memFree(0, 0); } /* something else is using it all: give it a moment */
@@ -55,7 +55,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
         const char* what[4] = { "--flow", "--hidden", pics ? "--shots1" : 0, pics ? "--shots2" : 0 }; HANDLE h[4] = {}; bool ok = true; auto wait = [&](HANDLE& q, const char* w) { DWORD code = 9; if (q) { WaitForSingleObject(q, INFINITE); GetExitCodeProcess(q, &code); CloseHandle(q); q = 0; } if (code) { ok = false; snprintf(g_note + strlen(g_note), sizeof g_note - strlen(g_note), "%s FAILED, exit code %d\n", w, (int)code); } };
         snprintf(g_note, sizeof g_note, "memory free: %d MB, tests run %s\n", freeMB, roomy ? "side by side" : "one after another");
         for (int i = 0; i < 4; i++) if (what[i]) { h[i] = spawn(what[i]); if (!roomy) wait(h[i], what[i]); }
-        bool trees = runSelftest("obj\\selftest.txt", roomy ? 4 : 1); if (roomy) for (int i = 0; i < 4; i++) if (what[i]) wait(h[i], what[i]);
+        g_full = GetFileAttributesA("full.req") != INVALID_FILE_ATTRIBUTES; bool trees = runSelftest("obj\\selftest.txt", roomy ? 4 : 1); if (roomy) for (int i = 0; i < 4; i++) if (what[i]) wait(h[i], what[i]);
         if (FILE* f = fopen("obj\\selftest.txt", "a")) { fputs(g_note, f); fclose(f); } return ok && trees ? 0 : 1;
     }
     int part = has("--shots2") ? 2 : 1; if (shots) g_log = fopen(part == 2 ? "obj\\shots2.log" : "obj\\shots1.log", "w"); else if (hidden) g_log = fopen("obj\\window.log", "w"); else { snprintf(p, sizeof p, "%smee-channel.log", g_dir); g_log = fopen(p, "w"); }

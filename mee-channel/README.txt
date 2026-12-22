@@ -42,12 +42,12 @@ FELLING
 
 
 WHAT IS SIMULATED
-The lower trunk is a grid of up to 4 million voxels. Every stroke is worked out from the head's energy, the angle to the
-grain, the species' hardness and the edge. After each one the bending stress is computed for every slice of the trunk;
+The lower trunk is a grid of up to 65 million voxels, about a centimeter each. Every stroke is worked out from the
+head's energy, the angle to the grain, the species' hardness and the edge. After each one the bending stress is computed for every slice of the trunk;
 when the weakest one passes the strength of that species its fibers start to snap, one bundle after another, and the
 tree goes over on what is left. Weight, height and wood strength are real numbers: the redwood is about 339 tons.
-One thing is bent on purpose: on thicker trees each stroke takes out more than it would in life. The redwood takes a few
-hundred strokes instead of days.
+Nothing is sped up. A stroke takes out the same wood on the redwood as it does on the first birch, so the last trees
+are real work: thousands of strokes, many evenings. The game saves half-cut trees by itself every few minutes.
 
 
 BUILDING
@@ -55,7 +55,8 @@ Run build.bat. It uses Visual Studio or its Build Tools, otherwise g++. With the
 shaders\ are recompiled into src\spv\, without it the ones already there are used. After compiling it tests itself for
 some seconds: a bot fells every marked tree, a pretend mouse plays the first job through the real controls, and the
 window is opened without being shown. If one of those fails, so does the build. A file called shots.req makes it render
-a set of pictures into shots\ as well.
+a set of pictures into shots\ as well. On the three biggest trees the bot only does its first 250 strokes for real and
+then fells a quick copy with oversized strokes; with a file called full.req it cuts all of them down stroke by stroke.
 
   src\tree.h       the wood: cutting, stress, hinge, fall
   src\swing.h      the axe as a weight on two arms
