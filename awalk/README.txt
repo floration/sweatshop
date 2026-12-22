@@ -57,11 +57,12 @@ the first gold on a harder setting pays in full again.
 
 EVENTS
 
-57 of them over 30 levels, on eight sets of roads.
+144 of them: 72 for each side over 60 levels, nine in each of eight regions.
+A number on the map is the level that opens that event.
 
-  Outlaw (33) Race, Hot Pursuit (a race with police in it), Duel,
+  Outlaw (72) Race, Hot Pursuit (a race with police in it), Duel,
               Time Attack, Getaway
-  Police (24) Hot Pursuit (bust the whole field), Interceptor (one suspect
+  Police (72) Hot Pursuit (bust the whole field), Interceptor (one suspect
               who takes far more punishment), Rapid Response (reach the call, every crash adds 3 seconds)
 
   Outlaw weapons: spike strip, EMP, jammer, turbo
@@ -77,7 +78,8 @@ weather and car class on 80 different roads.
 GARAGE
 
   CARS   16 cars in five classes, each with a police version. Higher levels
-         unlock newer and faster classes, the last one at level 30.
+         unlock newer and faster classes, the last one at level 60.
+         The map shows which car is next.
   PARTS  Engine, turbo, gearbox, tires, suspension, nitro, armor, weight.
          Five stages each. Electric cars get their own parts.
   TUNE   Gearing, grip or drift balance, wings, steering, nitro jets, ride
@@ -85,7 +87,8 @@ GARAGE
   STYLE  Paint, finish, wheels, spoilers, aero kits, arches, stripes.
   GEAR   Upgrade your four weapons.
 
-Saves from before the eight-region update keep their cars, cash and medals.
+Saves from older versions keep their cars, cash and medals. Levels used to stop
+at 30, so an old level 10 becomes about level 19.
 START OVER in OPTIONS begins both careers again; the old save is kept as
 awalk_before.sav.
 
@@ -101,9 +104,9 @@ are used.
 If obj/autotest exists, each line in it is run as awalk.exe --test=<line> after
 the build. These draw offscreen and write to test_results/. Useful names: ui,
 tall, audio, action, roads, career (how fast cars unlock, and that old saves
-still load), cars0-2, spots0-7, world0-5, bot0-6, ace00-22 (a clean
-driver; first digit is the difficulty, second is which third of the events),
-cuts0-2 (what the shortcuts are worth).
+still load), cars0-2, spots0-7, world0-8, bot0-7, ace00-27 (a clean
+driver; first digit is the difficulty, second is which eighth of the events),
+cuts0-7 (what the shortcuts are worth).
 
   src/main.cpp    window, input, main loop, self tests
   src/game.h      menus, garage, HUD
@@ -111,7 +114,8 @@ cuts0-2 (what the shortcuts are worth).
   src/sim.h       driving, AI, police, weapons, rules
   src/track.h     roads, land and scenery
   src/cars.h      the cars; src/carmesh.h builds their bodies
-  src/career.h    events, levels, money, saves
+  src/events.h    the 144 events
+  src/career.h    levels, money, saves
   src/audio.h     synthesized engines, effects and music
   src/render.h    Vulkan renderer
   src/ui.h        2D drawing and the hand-drawn "Slipstream" font
