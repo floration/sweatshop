@@ -1,7 +1,7 @@
 #version 460
 #extension GL_GOOGLE_include_directive : require
 #include "common.glsl"
-struct Gem { vec4 r0, r1, r2, ab, info, ex, fx, c2, gl; };
+struct Gem { vec4 r0, r1, r2, ab, info, ex, fx, c2, gl, sell, b0, b1, b2; };
 layout(std430, set = 0, binding = 2) readonly buffer GB { Gem g[]; };
 layout(location = 0) in vec3 aP; layout(location = 1) in vec4 aN; layout(location = 2) in vec4 aC; layout(location = 3) in vec4 aM; layout(location = 4) in vec2 aUV;
 layout(location = 0) out vec3 vO; layout(location = 1) flat out int vG; layout(location = 2) flat out int vF;

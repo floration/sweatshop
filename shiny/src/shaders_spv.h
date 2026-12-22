@@ -23,6 +23,12 @@ static const uint32_t spv_gem_vert[] =
 static const uint32_t spv_gem_frag[] =
 #include "spv/gem.frag.inc"
 ;
+static const uint32_t spv_trace_frag[] =
+#include "spv/trace.frag.inc"
+;
+static const uint32_t spv_real_frag[] =
+#include "spv/real.frag.inc"
+;
 static const uint32_t spv_post_vert[] =
 #include "spv/post.vert.inc"
 ;

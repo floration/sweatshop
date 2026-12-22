@@ -186,12 +186,26 @@ static float lightReturn(const Stone& s) {
 }
 static vec3 absorbOf(vec3 t) { return V(-logf(t.x), -logf(t.y), -logf(t.z)) * .62f; }
 static vec3 gemAbsorb(int sp) { vec3 t = GEMS[sp].tint; return V(-logf(t.x), -logf(t.y), -logf(t.z)) * .62f; }
+// for the traced stone in the cut lab: how the index runs with wavelength, and which wavelengths are swallowed
+struct Optics { float S, C, band[3][3]; };
+static Optics opticsOf(int m) {
+    Optics o = {}; const float n = fabsf(GEMS[m].n), want = GEMS[m].disp; const float D = .5893f * .5893f, F = .4308f * .4308f, H = .6867f * .6867f; float lo = 0, hi = .15f;   // one resonance in the ultraviolet, placed so that n and the spread between violet and red both come out as listed
+    auto at = [&](float C, float l2) { float S = (n * n - 1) * (D - C) / D; return sqrtf(tmax(.01f, 1 + S * l2 / (l2 - C))); }; for (int i = 0; i < 40; i++) { float C = (lo + hi) / 2; if (fabsf(at(C, F) - at(C, H)) < want) lo = C; else hi = C; } o.C = want > 0 ? lo : 0; o.S = (n * n - 1) * (D - o.C) / D;
+    static const struct { const char* n; float b[3][3]; } B[] = {   // center and width in nanometers, and strength across one radius
+        { "Ruby", { { 415, 42, 2.4f }, { 550, 42, 2.0f }, { 480, 34, 1.2f } } }, { "Red spinel", { { 410, 48, 2.0f }, { 540, 46, 1.9f }, { 480, 30, .6f } } }, { "Emerald", { { 430, 32, 1.1f }, { 610, 45, 1.1f } } }, { "Sapphire", { { 575, 50, 1.1f }, { 700, 50, .7f }, { 450, 8, .25f } } }, { "Alexandrite", { { 422, 36, 1.9f }, { 576, 36, 2.3f } } },
+        { "Amethyst", { { 540, 48, .85f } } }, { "Garnet", { { 505, 45, 1.6f }, { 575, 30, 1.4f }, { 420, 40, 1.4f } } }, { "Peridot", { { 400, 50, 1.1f }, { 650, 50, .35f } } }, { "Cobalt spinel", { { 545, 22, 1.2f }, { 585, 22, 1.6f }, { 630, 20, 1.4f } } }, { "Neodymium glass", { { 583, 7, 3.0f }, { 526, 6, 1.0f }, { 740, 10, 1.5f } } },
+        { "Lavender zirconia", { { 583, 7, 1.6f }, { 526, 6, .6f }, { 560, 40, .25f } } }, { "Titanium sapphire", { { 490, 45, .9f }, { 550, 35, .45f } } }, { "Tanzanite", { { 590, 45, .8f }, { 530, 30, .45f } } }, { "Kunzite", { { 540, 45, .22f } } }, { "Paraiba", { { 700, 70, 1.6f } } }, { "Uranium glass", { { 420, 25, 1.0f } } },
+        { "Cerium YAG", { { 455, 28, 2.2f } } }, { "Tsavorite", { { 430, 30, 1.3f }, { 605, 35, 1.2f } } }, { "Blue zircon", { { 640, 70, .6f }, { 653, 4, .5f } } }, { "Pink lab diamond", { { 550, 45, .35f }, { 637, 3, .4f } } }, { "Aquamarine", { { 750, 110, .55f } } } };
+    for (auto& b : B) if (!strcmp(b.n, GEMS[m].name)) memcpy(o.band, b.b, sizeof o.band); return o;
+}
 static void drawStoneP(FrameDesc& F, const Stone& s, const std::vector<Poly>& P, const X3& x, float size, int hl = -1, float glow = 0, float dirt = 0) {   // with its facets already worked out
     GemInst g; int gi = (int)F.gems.size(), base = (int)F.planes.size() / 8; vec3 ab = gemAbsorb(s.species); const MatFx& fx = fxOf(s.species); vec3 c2 = fx.kind >= FX_CHANGE && fx.kind <= FX_PLEO ? absorbOf(fx.c2) : fx.c2;
     if (fx.kind == FX_CHANGE) ab = mix(ab, c2, F.light == 2 ? 1.f : 0.f);   // warm light brings out the second color
     g.fx[0] = (float)fx.kind; g.fx[1] = fx.p; g.fx[2] = fx.split; g.fx[3] = 0; g.c2[0] = c2.x; g.c2[1] = c2.y; g.c2[2] = c2.z; g.c2[3] = 0; g.gl[0] = fx.glow.x; g.gl[1] = fx.glow.y; g.gl[2] = fx.glow.z; g.gl[3] = 0;
     g.r0[0] = x.x.x; g.r0[1] = x.y.x; g.r0[2] = x.z.x; g.r0[3] = x.p.x; g.r1[0] = x.x.y; g.r1[1] = x.y.y; g.r1[2] = x.z.y; g.r1[3] = x.p.y; g.r2[0] = x.x.z; g.r2[1] = x.y.z; g.r2[2] = x.z.z; g.r2[3] = x.p.z;
-    g.ab[0] = ab.x; g.ab[1] = ab.y; g.ab[2] = ab.z; g.ab[3] = GEMS[s.species].n; g.info[0] = (float)s.n; g.info[1] = (float)base; g.info[2] = GEMS[s.species].disp; g.info[3] = size; g.ex[0] = (float)hl; g.ex[1] = glow; g.ex[2] = dirt; g.ex[3] = 0; F.gems.push_back(g);
+    g.ab[0] = ab.x; g.ab[1] = ab.y; g.ab[2] = ab.z; g.ab[3] = GEMS[s.species].n; g.info[0] = (float)s.n; g.info[1] = (float)base; g.info[2] = GEMS[s.species].disp; g.info[3] = size; g.ex[0] = (float)hl; g.ex[1] = glow; g.ex[2] = dirt; g.ex[3] = 0;
+    { static Optics T[NMAT]; static bool known[NMAT]; if (!known[s.species]) { T[s.species] = opticsOf(s.species); known[s.species] = true; } const Optics& o = T[s.species]; float reach = 0; for (auto& p : P) for (vec3 v : p.p) reach = tmax(reach, len(v)); g.sell[0] = o.S; g.sell[1] = o.C; g.sell[2] = GEMS[s.species].n < 0 ? -1.f : 1.f; g.sell[3] = reach; for (int i = 0; i < 3; i++) { for (int k = 0; k < 3; k++) g.band[i][k] = o.band[i][k]; g.band[i][3] = 0; } }
+    F.gems.push_back(g);
     for (int i = 0; i < s.n; i++) { for (int k = 0; k < 4; k++) F.planes.push_back(s.pl[i][k]); F.planes.push_back(s.rough[i]); F.planes.push_back(0); F.planes.push_back(0); F.planes.push_back(0); }
     for (auto& p : P) { auto Q = [&](vec3 v) { return MB::raw(v, V(0, 0, 1), V(1, 1, 1), 0, 0, 0, 0, (float)gi, (float)p.id); }; for (size_t i = 2; i < p.p.size(); i++) { F.gem.push_back(Q(p.p[0])); F.gem.push_back(Q(p.p[i - 1])); F.gem.push_back(Q(p.p[i])); } }
 }

@@ -68,12 +68,13 @@ static LabStone buildCut(const CutSpec& c, int mat) {
 
 // ---------------------------------------------------------------- the simulator: rays straight down through the table
 static bool bend(vec3 I, vec3 N, float e, vec3& o) { float c = -dot(N, I), k = 1 - e * e * (1 - c * c); if (k < 0) return false; o = I * e + N * (e * c - sqrtf(k)); return true; }
+static float reflected(float ci, float ct, float n) { float a = (n * ci - ct) / (n * ci + ct), b = (ci - n * ct) / (ci + n * ct); return .5f * (a * a + b * b); }   // Fresnel: the share a facet keeps in, from the two cosines
 struct RayPath { std::vector<vec3> p; vec3 out; float up; bool hit, window; };   // up: how much of it left through the top; out: where the strongest upward part went
 static RayPath traceStone(const Stone& s, vec3 p, vec3 d, float n, bool keep = false) {
     RayPath r; r.up = 0; r.hit = r.window = false; r.out = V(0, 0, 0); float t0 = -1e9f, t1 = 1e9f, best = 0; int in = -1; for (int i = 0; i < s.n; i++) { vec3 N = plN(s, i); float dn = dot(N, d), q = s.pl[i][3] - dot(N, p); if (fabsf(dn) < 1e-7f) { if (q < 0) return r; continue; } float t = q / dn; if (dn < 0) { if (t > t0) { t0 = t; in = i; } } else t1 = tmin(t1, t); }
     if (in < 0 || t0 > t1) return r; vec3 o; if (keep) r.p.push_back(p); p += d * t0; if (!bend(d, plN(s, in), 1 / n, o)) return r; r.hit = true; d = o; float a = 1; if (keep) r.p.push_back(p);
-    for (int b = 0; b < 9 && a > .02f; b++) { float t = 1e9f; int h = -1; for (int i = 0; i < s.n; i++) { float dn = dot(plN(s, i), d); if (dn > 1e-6f) { float q = tmax(0.f, (s.pl[i][3] - dot(plN(s, i), p)) / dn); if (q < t) { t = q; h = i; } } } if (h < 0) break; p += d * t; vec3 N = plN(s, h); if (keep) r.p.push_back(p);
-        if (bend(d, -N, n, o)) { float e = a * .93f; if (o.z > .15f) { r.up += e; if (e > best) { best = e; r.out = o; } } else if (b == 0) r.window = true; if (keep) { r.p.push_back(p + o * .26f); r.out = o; return r; } a *= .07f; } d = d - N * (2 * dot(d, N)); }
+    for (int b = 0; b < 24 && a > .02f; b++) { float t = 1e9f; int h = -1; for (int i = 0; i < s.n; i++) { float dn = dot(plN(s, i), d); if (dn > 1e-6f) { float q = tmax(0.f, (s.pl[i][3] - dot(plN(s, i), p)) / dn); if (q < t) { t = q; h = i; } } } if (h < 0) break; p += d * t; vec3 N = plN(s, h); if (keep) r.p.push_back(p);
+        if (bend(d, -N, n, o)) { float R = reflected(fabsf(dot(d, N)), fabsf(dot(o, N)), fabsf(n)), e = a * (1 - R); if (o.z > .15f) { r.up += e; if (e > best) { best = e; r.out = o; } } else if (b == 0) r.window = true; if (keep) { r.p.push_back(p + o * .26f); r.out = o; return r; } a *= R; } d = d - N * (2 * dot(d, N)); }
     return r;
 }
 struct LabStat { float ret, win, fire, carat, depth, crit; int facets; };
@@ -116,7 +117,7 @@ static CutSpec presetFor(int i, int mat) {   // a preset is recut for each mater
 
 // ---------------------------------------------------------------- the room
 enum { LM_ONE, LM_CUTS, LM_MATS };
-static struct Lab { bool init, dirty, turn, drag; int from, mode, pre, mat, light, slide, view; CutSpec c; LabStone st; LabStat q; float spin, tip, tipT, zoom, zoomT; int seek; CutSpec best, keep; float bestV; } LB;
+static struct Lab { bool init, dirty, turn, drag; int from, mode, pre, mat, light, slide, view; CutSpec c; LabStone st; LabStat q; float spin, tip, tipT, zoom, zoomT; int seek; CutSpec best, keep; float bestV, rays, calm, patience; } LB;
 static std::vector<LabStone> g_wall; static std::vector<LabStat> g_wallQ; static int g_wallKey = -1;
 static const int NLIGHT = 5, SHELF = 32; static const char* LIGHTS[NLIGHT] = { "Workshop", "Daylight", "Candles", "Light map", "Black light" }; static const int NSHELF = 3; static const char* SHELVES[NSHELF] = { "Stones", "Curiosities", "Lab grown" }; static int g_shelf;   // which 32 materials are on show; the last shelf may hold fewer
 static int shelfCount() { return tmin(SHELF, NMAT - g_shelf * SHELF); }
@@ -169,8 +170,14 @@ static void labScreen() {
     if (LB.seek >= 0) { for (int i = 0; i < 5; i++) if (!seekStep(LB.best, LB.bestV, LB.keep, LB.mat, LB.seek++)) { LB.seek = -1; break; } if (LB.pre < 0 || LB.best.pa != LB.c.pa || LB.best.ca != LB.c.ca) { LB.c = LB.best; LB.pre = LB.pre >= 0 && LB.best.pa == LB.keep.pa && LB.best.ca == LB.keep.ca ? LB.pre : -1; LB.dirty = true; } }
     if (LB.dirty) { LB.st = buildCut(LB.c, LB.mat); LB.q = measureStone(LB.st); LB.dirty = false; g_wallKey = -1; }
     // turning it over
-    bool stage = one ? fabsf(I.x - mx) < half && I.y < 730 : I.y > 100 && I.y < 770; if (I.lh && stage && one && !g_uiPress && LB.slide < 0) LB.drag = true; if (LB.drag) { LB.spin += I.dx * .008f; LB.tipT += I.dy * .008f; LB.tip = LB.tipT; } if (stage && I.wh && one) LB.zoomT = clampf(LB.zoomT * powf(1.12f, (float)I.wh), .45f, 3.2f); LB.zoom = damp(LB.zoom, LB.zoomT, 10, DT); LB.tip = damp(LB.tip, LB.tipT, 6, DT); if (LB.turn && !LB.drag) LB.spin += DT * .22f; float rock = LB.turn && !LB.drag ? .16f * sinf(GT * .8f) : 0;
-    if (one) { float far2 = 0; for (auto& p : LB.st.P) for (vec3 v : p.p) far2 = tmax(far2, len(v - LB.st.mid)); labStone(LB.st, mx, 400, LB.zoom * tmin(1.f, 1.03f / tmax(far2, .1f)), LB.spin, LB.tip + rock); labPanelCut(); labPanelStone(); U.title(mx, 26, "Cut lab", 26); U.textf(mx, 64, 13, 1, CREAM, "%s in %s", LB.pre < 0 ? "Your own cut" : PRE[LB.pre].name, GEMS[LB.mat].name); }
+    bool stage = one ? fabsf(I.x - mx) < half && I.y < 730 : I.y > 100 && I.y < 770; if (I.lh && stage && one && !g_uiPress && LB.slide < 0) LB.drag = true; if (LB.drag) { LB.spin += I.dx * .008f; LB.tipT += I.dy * .008f; LB.tip = LB.tipT; } if (stage && I.wh && one) LB.zoomT = clampf(LB.zoomT * powf(1.12f, (float)I.wh), .45f, 3.2f); LB.zoom = damp(LB.zoom, LB.zoomT, 10, DT); LB.tip = damp(LB.tip, LB.tipT, 6, DT); if (fabsf(LB.zoom - LB.zoomT) < 1e-3f) LB.zoom = LB.zoomT; if (fabsf(LB.tip - LB.tipT) < 1e-3f) LB.tip = LB.tipT; if (LB.turn && !LB.drag) LB.spin += DT * .22f; float rock = LB.turn && !LB.drag ? .16f * sinf(GT * .8f) : 0;
+    if (one) { float far2 = 0; for (auto& p : LB.st.P) for (vec3 v : p.p) far2 = tmax(far2, len(v - LB.st.mid)); labStone(LB.st, mx, 400, LB.zoom * tmin(1.f, 1.03f / tmax(far2, .1f)), LB.spin, LB.tip + rock);
+        if (LB.light != 3) {   // the traced stone: as many rays as this graphics card can keep up with, and more by the frame while it holds still
+            const float most = (F.gemRays <= 1 ? 16.f : F.gemRays <= 3 ? 40.f : 96.f) * tmin(1.f, 810000.f / ((float)R.H * R.H)); 
+            LB.calm -= DT; if (DT > .024f) { LB.rays *= .8f; LB.patience = clampf(LB.patience * 2, 1, 30); LB.calm = LB.patience; } else if (LB.calm <= 0) LB.rays *= 1.03f;   // after a slow frame, wait longer and longer before asking for more
+            LB.rays = clampf(LB.rays, 4, tmax(4.f, most)); F.real = (int)LB.rays; F.gem.clear();
+            if (LB.turn || LB.drag) U.textf(mx, 722, 11, 1, DIM, "Stop it turning and the light keeps getting finer."); else if (R.accRays > 0) U.textf(mx, 722, 11, 1, DIM, "%d light rays through every point", (int)R.accRays); }
+        labPanelCut(); labPanelStone(); U.title(mx, 26, "Cut lab", 26); U.textf(mx, 64, 13, 1, CREAM, "%s in %s", LB.pre < 0 ? "Your own cut" : PRE[LB.pre].name, GEMS[LB.mat].name); }
     else {
         const bool cuts = LB.mode == LM_CUTS; if (!cuts) for (int k = 0; k < NSHELF; k++) if (button(mx + 200 + k * 138, 57, 130, 30, SHELVES[k], true, g_shelf == k)) g_shelf = k; int n = cuts ? NPRE : shelfCount(), cols = cuts ? 6 : 8, rows = (n + cols - 1) / cols; const int first = cuts ? 0 : g_shelf * SHELF, key = cuts ? 1000 + LB.mat : 1 + g_shelf; if (key != g_wallKey) { g_wallKey = key; g_wall.clear(); g_wallQ.clear(); for (int i = 0; i < n; i++) { LabStone s; if (cuts) s = buildCut(presetFor(i, LB.mat), LB.mat); else { s = LB.st; s.s.species = first + i; } g_wallQ.push_back(measureStone(s, 22, false)); g_wall.push_back(s); } }
         U.title(mx, 14, cuts ? "Every cut" : "Every material", 22); int d; if (cuts) { if ((d = stepper(mx - 170, 38, 340, "", GEMS[LB.mat].name))) { LB.mat = (LB.mat + d + NMAT) % NMAT; g_shelf = LB.mat / SHELF; LB.dirty = true; } } else if ((d = stepper(mx - 170, 38, 340, "", LB.pre < 0 ? "Your own cut" : PRE[LB.pre].name))) { LB.pre = LB.pre < 0 ? 0 : (LB.pre + d + NPRE) % NPRE; LB.c = presetFor(LB.pre, LB.mat); LB.dirty = true; }

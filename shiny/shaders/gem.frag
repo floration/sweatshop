@@ -4,7 +4,7 @@
 // The stone is a convex solid: a list of facet planes. Every pixel walks a ray through it, refracting in, bouncing off the
 // inside of the facets (totally, past the critical angle) and leaking out, once per color with that color's own index.
 // Odd materials add something on the way: a second color, patches of opal, a sheen, needles, haze. Metals stop the ray at the skin.
-struct Gem { vec4 r0, r1, r2, ab, info, ex, fx, c2, gl; };   // rotation + position, absorption + index, (planes, first plane, dispersion, size), (highlight plane, glow, dirt, -), (effect, variant, image doubling), second color, black-light glow
+struct Gem { vec4 r0, r1, r2, ab, info, ex, fx, c2, gl, sell, b0, b1, b2; };   // rotation + position, absorption + index, (planes, first plane, dispersion, size), (highlight plane, glow, dirt, -), (effect, variant, image doubling), second color, black-light glow
 layout(std430, set = 0, binding = 2) readonly buffer GB { Gem g[]; };
 layout(std430, set = 0, binding = 3) readonly buffer PB { vec4 pl[]; };
 layout(location = 0) in vec3 vO; layout(location = 1) flat in int vG; layout(location = 2) flat in int vF;

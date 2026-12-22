@@ -71,6 +71,23 @@ A stone is a real convex solid: every facet you grind is a plane that slices it.
 every pixel with the gem's own refractive index, dispersion and color, so a stone cut at the wrong angle really does leak
 light and look dull. The final cut score measures how much light comes back out compared with a perfect one.
 
+The big stone in the cut lab gets the slow, proper version:
+  Every ray is one wavelength out of the whole visible spectrum, weighted by what a human eye sees (CIE 1931).
+  The index follows a Sellmeier curve through each material's listed index and dispersion, so violet bends more than red
+  the way it really does.
+  Each ray carries its polarization. Facets reflect by the full Fresnel equations, and total reflection twists it.
+  Doubling crystals split light into an ordinary and an extraordinary ray at every facet.
+  Twenty-one colored stones absorb in bands (ruby, emerald, sapphire, neodymium glass...). Alexandrite is not told to change
+  color: the same bands pass blue-green out of daylight and dark red out of candlelight.
+  Lights have real kinds of spectra: glowing filaments and flames, sun and blue sky, LEDs, a near-violet black light.
+  Aerogel and gummy candy scatter the light around inside.
+Light keeps bouncing until next to nothing is left. Press "Keep turning" to stop the stone and the picture is averaged for as
+long as it sits still, getting cleaner as you watch. The number of rays adjusts to your graphics card; STONE RAYS in the
+settings caps it. The side-by-side walls, the light map and the shop use the quick version (three colors per ray).
+Still simplified: the room is a made-up studio, not a scan of a real one. The stone casts no light on its surroundings. Band
+strengths are set by eye, other stones are tinted by plain color, and opal, moonstone, labradorite, needles, fluorescence
+and the metals are approximations.
+
 
 BUILD
 build.bat finds Visual Studio (or its Build Tools) through vswhere, or falls back to g++. It writes shiny.exe and copies it
@@ -78,7 +95,7 @@ to shiny_prebuilt.exe. Shaders are embedded as SPIR-V from src\spv; if the Vulka
 No libraries: C++17, Win32, waveOut, and vulkan-1.dll loaded at runtime. Vulkan headers are in vkheaders\. The lettering is
 Baguette, a stroke font drawn for this game (src\font_baguette.h).
 
-Self-test: if obj\autotest exists, build.bat runs shiny.exe --shots. Six hidden copies play different commissions and
+Self-test: if obj\autotest exists, build.bat runs shiny.exe --shots. Eight hidden copies play different commissions and
 the cut lab at the same time through the normal input path, then render screenshots into test_results\, two at a time.
 
 The save (shiny.sav) and settings (shiny.cfg) sit next to the exe, or in %APPDATA%\Shiny if that folder is read-only.
