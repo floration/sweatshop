@@ -39,7 +39,7 @@ THE CUT LAB (from the title or the shop; free, and separate from your save)
 A generator and simulator for looking at stones. On the left, start from one of 18 known cuts or make your own: nine
 outlines, five crowns, five pavilions, and sliders for sides, rows, length, table, crown angle, pavilion angle and girdle.
 "Surprise me" invents one. "Find the best angles" searches for the angles that send the most light back in that material.
-On the right, 64 materials on two shelves (see below), and what the simulated light does: how much comes back out of the top, how
+On the right, 88 materials on three shelves (see below), and what the simulated light does: how much comes back out of the top, how
 much you see straight through, how far the colors spread, the critical angle, depth, and weight at 6.5 mm wide.
   Drag          turn the stone        Wheel   zoom        Esc   leave
   Every cut / Every material          compare them all side by side; click one to look closer
@@ -52,6 +52,10 @@ Stones is the ordinary shelf, from ice to rutile. Curiosities do something odder
   of copper. Gold, bismuth, pyrite, hematite, mercury, malachite, lapis and pearl let no light in at all, so there is nothing
   to measure. Then water, honey, cola, gummy candy, germanium as infrared sees it, aerogel, an air bubble under water, and
   glass with a negative index, which bends light the wrong way.
+Lab grown holds crystals people make, for lasers, optics or passing as diamond: colored rutile, lithium niobate, lead
+  molybdate, YAG, zincite, gallium phosphide and so on. Rutile and many others here bend light two ways at once, so you see
+  the far facets double; the panel then shows both indexes. The light numbers use the first. Some of the rarer crystals'
+  color spreads are estimates.
 The known cuts are recut to suit each material; your own keep their angles, so you can see what a change of stone does.
 Stones are convex solids of at most 96 facets, so there are no hearts, and very busy designs are thinned to fit.
 

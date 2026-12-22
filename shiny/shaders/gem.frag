@@ -4,7 +4,7 @@
 // The stone is a convex solid: a list of facet planes. Every pixel walks a ray through it, refracting in, bouncing off the
 // inside of the facets (totally, past the critical angle) and leaking out, once per color with that color's own index.
 // Odd materials add something on the way: a second color, patches of opal, a sheen, needles, haze. Metals stop the ray at the skin.
-struct Gem { vec4 r0, r1, r2, ab, info, ex, fx, c2, gl; };   // rotation + position, absorption + index, (planes, first plane, dispersion, size), (highlight plane, glow, dirt, -), (effect, variant), second color, black-light glow
+struct Gem { vec4 r0, r1, r2, ab, info, ex, fx, c2, gl; };   // rotation + position, absorption + index, (planes, first plane, dispersion, size), (highlight plane, glow, dirt, -), (effect, variant, image doubling), second color, black-light glow
 layout(std430, set = 0, binding = 2) readonly buffer GB { Gem g[]; };
 layout(std430, set = 0, binding = 3) readonly buffer PB { vec4 pl[]; };
 layout(location = 0) in vec3 vO; layout(location = 1) flat in int vG; layout(location = 2) flat in int vF;
@@ -73,6 +73,7 @@ void main() {
         vec2 j = ns == 1 ? vec2(0) : vec2(fract(float(s) * .7549 + .25), fract(float(s) * .5698 + .4)) - .5; vec3 p = vO + dx * j.x + dy * j.y; vec3 d = normalize(p - cam), n = bump(P.xyz, p, X.x); if (dot(d, n) > -.02) n = P.xyz;
         vec3 eye = W(q, -d); if (shut) { c += skin(q, p, d, n, eye); continue; }
         float ds = q.info.z, n0 = q.ab.w + ds * .5 * ((float(s) + .5) / float(ns) - .5);   // each ray takes its own slice of the color band, so strong fire smears instead of splitting into three ghosts
+        if (q.fx.z != 0. && (s & 1) == 1) { float k = dot(refract(d, n, 1. / n0), normalize(vec3(1., .25, .35))); n0 += q.fx.z * (1. - k * k); }   // a doubling crystal: half the light feels a second index that depends on its angle to the crystal's axis
         c.r += walk(q, p, d, n, n0 - ds * .5, 0, eye); c.g += walk(q, p, d, n, n0, 1, eye); c.b += walk(q, p, d, n, n0 + ds * .6, 2, eye);
     }
     c /= float(ns); vec3 tint = exp(-q.ab.xyz * .9);
