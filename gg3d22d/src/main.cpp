@@ -264,7 +264,9 @@ static LRESULT CALLBACK proc(HWND h, UINT m, WPARAM w, LPARAM l) {
     case WM_GETMINMAXINFO: ((MINMAXINFO*)l)->ptMinTrackSize = {980, 600}; return 0;
     case WM_FRAME: { // follow the theme: dark or light title bar (attribute 20), and the color shown while resizing
         g_bg = RGB((l >> 16) & 255, (l >> 8) & 255, l & 255); BOOL dark = w != 0;
-        DwmSetWindowAttribute(h, 20, &dark, sizeof dark); SetWindowPos(h, nullptr, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED); return 0;
+        DwmSetWindowAttribute(h, 20, &dark, sizeof dark);
+        { DWORD square = 1; DwmSetWindowAttribute(h, 33, &square, sizeof square); } // Windows 11: no rounded window corners
+        SetWindowPos(h, nullptr, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED); return 0;
     }
     case WM_PICK: *(std::wstring*)l = pickFolder(); return 0;
     case WM_SHOT: { Shot* j = (Shot*)l; HANDLE e = j->done; g_web.capture(j->path, [e] { SetEvent(e); }); return 0; }

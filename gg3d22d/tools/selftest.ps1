@@ -9,4 +9,18 @@ for ($i = 0; $i -lt $parts.Count; $i++) {
   if (Test-Path $f) { Get-Content $f -Encoding UTF8 } else { "[$($parts[$i])] no report" }
   if ($run[$i].ExitCode -ne 0 -or -not (Test-Path $f)) { $bad++ }
 }
+# Slider handles must be exactly one clean pixel wide in the real screenshot.
+Add-Type -AssemblyName System.Drawing
+$rows = @(Get-Content 'test_results\selftest_items.txt' -Encoding UTF8 | Where-Object { $_ -like 'slider *' })
+$wrong = 0
+if ($rows.Count) {
+  $bmp = New-Object System.Drawing.Bitmap (Resolve-Path 'test_results\ui_items.png').Path
+  foreach ($row in $rows) {
+    $f = $row -split ' '; $y = [int]$f[5]; $back = $bmp.GetPixel([int]$f[3], $y).ToArgb()
+    $hit = @(for ($x = [int]$f[3]; $x -le [int]$f[4]; $x++) { $c = $bmp.GetPixel($x, $y); if ($c.ToArgb() -ne $back) { '{0:x2}{1:x2}{2:x2}' -f $c.R, $c.G, $c.B } })
+    if ($hit.Count -ne 1 -or $hit[0] -ne 'e0a040') { $wrong++; "FAIL  slider $($f[2]): $($hit -join ' ')" }
+  }
+  $bmp.Dispose()
+}
+if ($wrong -or -not $rows.Count) { $bad++; "FAIL  slider lines: $wrong of $($rows.Count) wrong" } else { "ok    all $($rows.Count) slider lines are exactly 1 px" }
 exit $bad

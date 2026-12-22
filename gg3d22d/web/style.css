@@ -4,15 +4,21 @@
 @font-face{font-family:"MS Sans Serif Pixel";src:url(/ms_sans_serif.ttf)}
 /* look.js overrides these from the Settings window; sizes are in em so the layout follows the text size */
 :root{--bg:#141417;--panel:#1d1e22;--box:#26272a;--field:#121214;--line:#36373a;--btn:#343638;--fg:#e6e4dc;--dim:#9d9c98;--acc:#e0a040;--acct:#e0a040;--onacc:#17130a;--ok:#6fcf7f;--warn:#e8c24a;--err:#ef6a6a;--font:Determination,"Segoe UI",sans-serif;--fs:12px;--col:calc(120px + 15.34*var(--fs));color-scheme:dark}
-*{box-sizing:border-box}
+*{box-sizing:border-box;border-radius:0}
 html,body{margin:0;height:100%;overflow:hidden}
 body{background:var(--bg);color:var(--fg);font:var(--fs)/1.25 var(--font);display:grid;grid-template:3.2em minmax(0,1fr)/var(--col) minmax(0,1fr) var(--col);user-select:none}
 input,select,button{font:inherit;color:var(--fg);background:var(--field);border:1px solid var(--line);border-radius:0;padding:.25em .4em;min-width:0}
 input[type=number],input[type=text],select{height:max(1.95em,20px);padding-block:0}
 input:focus-visible,select:focus-visible,button:focus-visible,summary:focus-visible{outline:1px solid var(--acct);outline-offset:0}
 button{cursor:pointer;background:var(--btn);padding:.2em .75em;min-height:1.95em} button:hover{border-color:var(--acct)} button:disabled{opacity:.4;cursor:default}
-input[type=range]{padding:0;border:0;background:none;accent-color:var(--acc);height:1.5em} input[type=checkbox]{accent-color:var(--acc);margin:0;flex:none;width:1.1em;height:1.1em}
-input[type=color]{flex:0 0 3.4em;padding:0;height:1.9em}
+/* sliders: a flat field with a 1px line at the value */
+input[type=range]{appearance:none;margin:0;padding:0;height:1.5em;cursor:ew-resize} input[type=range]:hover{border-color:var(--acct)}
+input[type=range]::-webkit-slider-runnable-track{height:calc(1.5em - 2px);background:none;border:0}
+input[type=range]::-webkit-slider-thumb{appearance:none;width:1px;height:calc(1.5em - 2px);margin:0;background:var(--acct);border:0;border-radius:0;box-shadow:none}
+input[type=checkbox]{appearance:none;margin:0;padding:0;flex:none;width:14px;height:14px;cursor:pointer} input[type=checkbox]:hover{border-color:var(--acct)}
+input[type=checkbox]:checked{background:var(--acc);border-color:var(--acc)} input[type=checkbox]:checked::before{content:"";display:block;width:12px;height:12px;background:var(--onacc);clip-path:polygon(17% 50%,33% 34%,45% 50%,75% 17%,90% 33%,45% 83%)}
+input[type=color]{appearance:none;flex:0 0 3.4em;padding:0;height:1.9em;cursor:pointer} input::-webkit-color-swatch-wrapper{padding:2px} input::-webkit-color-swatch{border:0;border-radius:0}
+::-webkit-scrollbar{width:9px;height:9px} ::-webkit-scrollbar-track,::-webkit-scrollbar-corner{background:transparent} ::-webkit-scrollbar-thumb{background:var(--line);border-radius:0} ::-webkit-scrollbar-thumb:hover{background:var(--dim)} ::-webkit-scrollbar-button{display:none}
 .hint{color:var(--dim)} .info{color:var(--dim);white-space:pre-wrap;overflow-wrap:anywhere;user-select:text}
 body:not(.vm) .only-vm,body:not(.main) .only-main,body:not(.inv) .only-inv,body.inv .no-inv{display:none!important}
 
@@ -24,7 +30,7 @@ nav{display:flex;align-items:flex-end;gap:3px}
 #tagline{flex:1;min-width:0;align-self:center;margin-left:1.5em;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #openLook{align-self:center;margin:0 .7em}
 
-aside{background:var(--panel);overflow-y:auto;scrollbar-gutter:stable;scrollbar-width:thin;scrollbar-color:var(--line) transparent;padding:0 0 10px 8px;min-height:0}
+aside{background:var(--panel);overflow-y:auto;scrollbar-gutter:stable;padding:0 0 10px 8px;min-height:0}
 #left{border-right:1px solid var(--line)} #right{border-left:1px solid var(--line);display:flex;flex-direction:column}
 #right>*{flex:none}
 h2{font-size:1em;font-weight:400;color:var(--acct);margin:.85em 0 .4em 2px}
@@ -37,10 +43,10 @@ details[open]>summary{border-bottom:1px solid var(--line);margin-bottom:6px} sum
 .row>label:not(:first-child){color:var(--dim)}
 .row>input.short,.bar input.short{flex:0 0 calc(2.6em + 27px);width:calc(2.6em + 27px)}
 .file{display:block;margin:5px 0 7px;color:var(--dim)} .file input{display:block;width:100%;margin-top:2px;height:auto;padding:2px}
-input::file-selector-button{font:inherit;color:var(--fg);background:var(--btn);border:1px solid var(--line);margin-right:7px;padding:1px 7px;cursor:pointer}
+input::file-selector-button{font:inherit;color:var(--fg);background:var(--btn);border:1px solid var(--line);border-radius:0;margin-right:7px;padding:1px 7px;cursor:pointer}
 .presets{display:flex;flex-wrap:wrap;gap:3px;margin:2px 0 5px} .presets button{padding:1px .5em;min-height:1.6em}
 .checks{display:grid;gap:5px;margin:3px 0 6px} .checks label,.bar label,#meshList label{display:flex;gap:6px;align-items:center}
-#meshList{max-height:12.5em;overflow:hidden auto;margin:5px 0;display:grid;grid-template-columns:minmax(0,1fr);gap:3px;scrollbar-width:thin} #meshList span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#meshList{max-height:12.5em;overflow:hidden auto;margin:5px 0;display:grid;grid-template-columns:minmax(0,1fr);gap:3px} #meshList span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #boneChips{display:flex;flex-wrap:wrap;gap:3px} #boneChips button{min-height:1.6em;padding:0 .5em}
 #swatches{display:grid;grid-template-columns:repeat(var(--n),minmax(0,1fr));grid-auto-rows:9px;margin:5px 0;border:1px solid var(--line)} #swatches[hidden]{display:none}
 body:not(.pixelart) .px{opacity:.4}
@@ -55,7 +61,7 @@ body:not(.main) #view{cursor:move}
 #viewMsg{position:absolute;inset:0;display:grid;place-content:center;text-align:center;color:var(--dim);pointer-events:none;white-space:pre-line}
 .bar{display:flex;align-items:center;gap:8px;row-gap:4px;padding:5px 8px;border-top:1px solid var(--line);background:var(--panel);flex-wrap:wrap} .bar .gap{flex:1}
 .bar b{font-weight:400;color:var(--acct)} #pvFrame{flex:1 1 80px;width:80px;max-width:170px} #pvAnim{max-width:11em}
-#animPanel,#log{overflow:auto;border-top:1px solid var(--line);scrollbar-width:thin;scrollbar-color:var(--line) transparent}
+#animPanel,#log{overflow:auto;border-top:1px solid var(--line)}
 #animEmpty,#itemEmpty{padding:8px} #itemTable .src{max-width:20em}
 table{border-collapse:collapse;width:100%}
 th,td{padding:3px 6px;border-bottom:1px solid var(--line);text-align:left;white-space:nowrap}
@@ -66,7 +72,7 @@ td input[type=text]{width:8.7em} td input[type=number]{width:calc(2em + 27px)} t
 #log .ok{color:var(--ok)} #log .warn{color:var(--warn)} #log .err{color:var(--err)} #log .head{color:var(--acct);margin-top:4px}
 
 /* Settings: opens over the right panel with no dimming, so changes can be judged live */
-#look{position:fixed;inset:3.6em 8px auto auto;margin:0;width:min(30em,calc(100vw - 16px));max-height:calc(100vh - 4.4em);overflow:auto;padding:10px 12px 12px;background:var(--panel);color:var(--fg);border:1px solid var(--acct);box-shadow:0 6px 28px #0009;scrollbar-width:thin}
+#look{position:fixed;inset:3.6em 8px auto auto;margin:0;width:min(30em,calc(100vw - 16px));max-height:calc(100vh - 4.4em);overflow:auto;padding:10px 12px 12px;background:var(--panel);color:var(--fg);border:1px solid var(--acct);box-shadow:0 6px 28px #0009}
 #look::backdrop{background:none}
 #look h2:first-child{margin-top:0}
 #themes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;margin-bottom:8px}

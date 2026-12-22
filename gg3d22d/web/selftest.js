@@ -27,6 +27,7 @@ const margins = i => {
 };
 const PARTS = {
   async items() { // the inventory tab
+    ok([...document.querySelectorAll('body *')].every(e => getComputedStyle(e).borderRadius === '0px'), 'ui: no rounded corners');
     await switchTab('inv'); await shot('ui_items_empty'); await loadSampleItems(); await settled(); const n = S.items.length;
     ok(n === 6 && S.P.finals.length === n, 'items: every sample item gets a picture'); uiFits();
     const real = (await Promise.all(['weapon.glb', 'Paladin_J_Nordstrom.fbx', 'weapon.glb'].map(sample))).filter(Boolean);
@@ -34,6 +35,8 @@ const PARTS = {
     ok(S.items.length === n + real.length && new Set(S.items.map(i => i.name)).size === S.items.length, `items: ${real.length} model files added in one go, a broken one is skipped`);
     const fits = () => S.P.finals.every((_, i) => { const m = margins(i), px = 128 * 0.06; return Math.min(...m) >= px - 1 && Math.min(...m) <= px + 3 && Math.abs(m[0] - m[2]) <= 2 && Math.abs(m[1] - m[3]) <= 2; });
     ok(fits(), 'items: each fills its slot, centered, inside the padding'); await shot('ui_items');
+    // selftest.ps1 looks these rows up in the screenshot: one accent-colored pixel each
+    for (const e of document.querySelectorAll('input[type=range]')) { const r = e.getBoundingClientRect(), k = devicePixelRatio; if (r.width && r.bottom < innerHeight) lines.push(`slider ui_items ${e.id} ${Math.ceil(r.left * k + 2 * k)} ${Math.floor(r.right * k - 2 * k)} ${Math.round((r.top + r.height / 2) * k)}`); }
     for (const r of ['0,90,45', '90,0,0']) for (const f of ['0', '60']) { document.querySelector(`[data-r="${r}"]`).click(); await set('ivFov', f); await wait(80); await settled(); ok(fits(), `items: still fits when turned to ${r}, perspective ${f}`); }
     const all = () => S.P.finals.map((_, i) => margins(i).join()); document.querySelector('[data-r="0,0,0"]').click(); await set('ivFov', '0'); await wait(80); await settled(); const a = all();
     await set('ivX', '10'); const b = all(); ok(a.every((s, i) => { const [l, , r] = s.split(',').map(Number), [L, , R] = b[i].split(',').map(Number); return Math.abs(L - l - 13) <= 1 && (r < 13 || Math.abs(r - R - 13) <= 1); }), 'items: moving moves every item by the same amount'); await set('ivX', '0');
