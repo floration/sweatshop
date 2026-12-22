@@ -1,5 +1,5 @@
 // Only bundled into obj/test.html, never into the game. The scene comes from the #hash.
-fontReady.then(ok => {
+devReady.then(async ok => {
   const scene = location.hash.slice(1), log = [], check = (n, c) => log.push((c ? 'ok   ' : 'FAIL ') + n);
   const click = t => document.querySelector(`[data-tab=${t}]`).click();
   const step = n => { for (let i = 0; i < n; i++) frame(0.016); };
@@ -10,10 +10,10 @@ fontReady.then(ok => {
   const stuff = () => { for (const it of ITEMS) { S.found[it.id] = 1; stow(S.bag, { t: 'm', id: it.id, n: Math.ceil(60 / [1, 2, 4, 10, 40, 200][it.rar]) }); } for (const o of ORBS) stow(S.bag, { t: 'o', id: o.id, n: 4 }); };
   const at = (el, x, y) => { const r = el.getBoundingClientRect(); return { clientX: r.left + x, clientY: r.top + y, button: 0, bubbles: true, pointerId: 1 }; };
   S.mute = true;
-  if (['many', 'huge', 'few', 'phone', 'wide', 'tip'].includes(scene)) {
+  if (['many', 'huge', 'few', 'phone', 'wide', 'tip', 'fonts'].includes(scene)) {
     S.wait = scene === 'huge' ? 900 : 539; S.gold = 11; S.lvl = 12; dress(); stuff();
     for (let i = 0; i < 5; i++) stow(S.bag, makeGear(i, 12));
-    const n = { many: 160, huge: 560, few: 22, phone: 40, wide: 220, tip: 22 }[scene];
+    const n = { many: 160, huge: 560, few: 22, phone: 40, wide: 220, tip: 22, fonts: 90 }[scene];
     for (let i = 0; i < n; i++) { popAny(); step(1); }
     step(60); $('toasts').innerHTML = ''; $('away').classList.remove('on');
     if (scene === 'tip') { const it = makeGear(4, 20, 'cone'); S.bag.push(Object.assign(it, { x: 10, y: 6 })); showTip(it, innerWidth - 60, 640, 'Right click: wear', true); }
@@ -23,6 +23,39 @@ fontReady.then(ok => {
   if (scene === 'brags') { S.popped = 1234; checkBrags(); click('brags'); }
   if (scene === 'card') { S.cm = 72000; S.lvl = 31; S.popped = 4210; S.maxWait = 539; dress();
     const c = drawCard(); c.style.cssText = 'position:fixed;left:0;top:0;z-index:9'; document.body.append(c); }
+  if (scene === 'fonts') { await choose(fontList.find(f => f.id === DEFAULT_FONT)); toggleDev(true); devList.scrollTop = 1e6; step(20); }
+  if (scene === 'fits') {
+    // every font, at every tab: does any text spill out of its box?
+    const was = DEV.font;
+    for (let i = 0; i < 60; i++) { popAny(); step(1); } step(60);
+    for (const f of fontList.filter(f => !f.bad)) {
+      await useFont(f); step(2);
+      const bad = new Set();
+      for (const t of ['hero', 'peen', 'brags']) {
+        click(t); bagDirty = dirty = true; showUI(1e9);
+        for (const e of document.querySelectorAll('button, .attr, #sheet, #stats, .pane, #right, #right h2, header, #who, .slot span')) {
+          if (e.closest('#dev') || !e.offsetParent) continue;
+          if (e.scrollWidth > e.clientWidth + 1) bad.add(e.id || e.className || e.textContent.slice(0, 16));
+        }
+      }
+      let over = 0;
+      for (const r of rows) for (let i = 1; i < r.length; i++) if (r[i].lab.x < r[i - 1].lab.x + r[i - 1].lab.w) over++;
+      log.push(`${bad.size || over ? 'FAIL ' : 'ok   '}fits: ${f.name}${bad.size ? ' spills: ' + [...bad].join(' | ') : ''}${over ? ' label overlaps ' + over : ''}`);
+    }
+    DEV.font = was;
+    const pre = document.createElement('pre'); pre.style.cssText = 'position:fixed;inset:0;z-index:20;background:#111;color:#eee;font:14px/19px Consolas;text-transform:none;padding:10px';
+    pre.textContent = log.join('\n'); document.body.append(pre);
+  }
+  if (scene === 'sheet') {
+    const d = document.createElement('div');
+    d.style.cssText = 'position:fixed;inset:0;z-index:9;background:#14100c;color:#ffeccb;padding:10px 20px;columns:2;letter-spacing:0';
+    for (const f of fontList) {
+      const p = document.createElement('div'); p.style.cssText = 'break-inside:avoid;margin-bottom:12px';
+      p.innerHTML = `<small style="font:12px system-ui;color:#999"></small><div style="font:${14.4 / f.cap}px/28px ${f.fam},monospace">Greedy Oven Mitts of Homework +12% (539)<br><span style="font-variant-caps:small-caps">Shard of Extra: Small Caps 0123456789</span><br><span style="font-size:${9 / f.cap}px;line-height:18px">Legendary traffic cone, 1% better drops each</span></div>`;
+      p.firstChild.textContent = `${f.id} / ${f.name} / ${f.from} ${f.missing ? 'missing ' + f.missing : ''}`; d.append(p);
+    }
+    document.body.append(d);
+  }
   if (scene === 'gear') {
     const d = document.createElement('div');
     d.style.cssText = 'position:fixed;inset:0;z-index:9;background:#33190f;padding:10px;display:flex;flex-wrap:wrap;gap:14px;align-items:center;align-content:flex-start';
@@ -31,7 +64,9 @@ fontReady.then(ok => {
   }
   bagDirty = dirty = true; showUI(1e9);
   if (scene === 'self') {
-    check('font loads', ok && document.fonts.check('24px Conker'));
+    check('fonts unpack', ok && FONT_FILES.length >= 10 && fontList.length === FONT_FILES.length + 1 && document.fonts.check('24px Game'));
+    for (const f of fontList) log.push(`     ${f.bad ? 'BROKEN ' : ''}${f.id} = ${f.name}, capitals ${f.cap.toFixed(2)}${f.missing ? ', missing ' + f.missing : ''}`);
+    { const start = DEV.font, one = fontList[1]; await choose(one); check('picking a font sticks', gameFace.pick === one && JSON.parse(localStorage.getItem(DEV_KEY)).font === one.id); await choose(fontList.find(f => f.id === start) || fontList[0]); }
     check('30 trinkets, art fits', ITEMS.length === 30 && ITEMS.every(i => i.art.length <= 12 && i.art.every(r => r.length <= 12)));
     check('every trinket is used by a piece', ITEMS.every(i => PIECES.some(p => p.cost[i.id])));
     check('every slot has gear', Object.values(SLOTS).every(s => BASES.some(b => b.kind === s[1] && b.w <= s[4] && b.h <= s[5])));

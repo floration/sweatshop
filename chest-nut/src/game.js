@@ -390,7 +390,7 @@ function checkBrags() {
 
 // ---------------------------------------------------------------- the ground and the chest tower
 const cv = $('field'), cx = cv.getContext('2d');
-let W = 0, H = 0, FW = 0, back = null, CS = 3, CW = 60, CH = 45, flash = 0;
+let W = 0, H = 0, dpr = 0, FW = 0, back = null, CS = 3, CW = 60, CH = 45, flash = 0;
 let stack = [];                                        // chests you can see, bottom one first
 const bits = [], chain = { on: false, t: 0, n: 0 };
 const mouse = { x: -99, y: -99, mode: '', t: 0, n: 0 };
@@ -398,9 +398,11 @@ const TOP = 112, FLOOR_BAR = 64;
 
 function resize() {
   const r = cv.getBoundingClientRect(), w = Math.max(200, Math.round(r.width)), h = Math.max(200, Math.round(r.height));
-  if (w === W && h === H) return;
+  const d = devicePixelRatio || 1;
+  if (w === W && h === H && d === dpr) return;
   const first = !W;
-  W = cv.width = w; H = cv.height = h;
+  W = w; H = h; dpr = d;
+  cv.width = Math.round(w * d); cv.height = Math.round(h * d);
   CS = w > 700 ? 4 : 3; CW = 20 * CS; CH = 15 * CS;
   FW = W - CW - 16;
   $('yard').style.setProperty('--shaft', CW + 16 + 'px');
@@ -486,9 +488,14 @@ function pickUp(g) {
 let rows = [], small = false, refill = false, shown = 0;
 const hideAt = [0, 1, 2];
 const visible = it => S.filter === 0 || (it.t === 'c' ? S.filter < 2 : rarOf(it) >= hideAt[S.filter]);
-const rowH = () => small ? 17 : 29;
+const BIG = 24, TINY = 15;                              // nominal label text sizes
+const rowOf = px => Math.round(px * DEV.size) + 5;
+const rowH = () => rowOf(small ? TINY : BIG);
+const labelFont = () => { cx.font = gameFont(small ? TINY : BIG); cx.letterSpacing = DEV.space + 'px'; };
+// the dev panel changed how text looks: measure and lay out every label again
+function restyle() { if (W) { relabel(); bagDirty = dirty = true; } }
 function labelText(it) { return (it.n > 1 && it.t !== 'c' ? it.n + '\u00d7 ' : '') + nameOf(it); }
-const roomFor = () => FW / 185 * (H - TOP - FLOOR_BAR) / 29;      // about how many full-size labels fit
+const roomFor = () => FW / (160 * DEV.size) * (H - TOP - FLOOR_BAR) / rowOf(BIG);     // about how many full-size labels fit
 function relabel() {
   const n = G.filter(g => g.t >= 1 && visible(g.it)).length, room = roomFor();
   small = small ? n > room * 0.6 : n > room;
@@ -504,8 +511,8 @@ function unlabel(g) {
   g.lab = null; shown--;
 }
 function place(g) {
-  cx.font = (small ? 12 : 24) + 'px Conker';
-  const text = labelText(g.it).toUpperCase(), w = Math.ceil(cx.measureText(text).width) + (small ? 9 : 14);
+  labelFont();
+  const text = cased(labelText(g.it)), w = Math.ceil(cx.measureText(text).width) + (small ? 9 : 14);
   if (w > FW - 12) return false;
   const px = g.x * FW, want = clamp(Math.floor((g.y * H - TOP) / rowH()), 0, rows.length - 1);
   let best = null, cost = 1e9;
@@ -567,7 +574,7 @@ function frame(dt) {
   if (!small && G.length - relabelled > 20) { const n = G.filter(g => g.t >= 1 && visible(g.it)).length; if (n > roomFor()) relabel(); }
   unbury();
 
-  cx.setTransform(1, 0, 0, 1, 0, 0);
+  cx.setTransform(dpr, 0, 0, dpr, 0, 0);
   cx.imageSmoothingEnabled = false;
   cx.drawImage(back, 0, 0, back.width * 3, back.height * 3);
 
@@ -613,13 +620,13 @@ function frame(dt) {
 
   // labels
   const hot = mouse.mode !== 'pop' ? labelAt(mouse.x, mouse.y) : null;
-  cx.font = (small ? 12 : 24) + 'px Conker'; cx.textAlign = 'left'; cx.textBaseline = 'alphabetic';
-  const h = rowH() - 2;
+  labelFont(); cx.textAlign = 'left'; cx.textBaseline = 'alphabetic';
+  const h = rowH() - 2, base = Math.round((h + capPx(small ? TINY : BIG)) / 2);
   for (const row of rows) for (const g of row) {
     const l = g.lab, r = rarOf(g.it), col = g.it.t === 'c' ? '#ffe9a8' : g.it.t === 'o' ? '#ffa04a' : RARITY[r].color;
     if (r >= 4) { cx.fillStyle = col; cx.fillRect(l.x - 2, l.y - 2, l.w + 4, h + 4); }
     cx.fillStyle = g === hot ? '#4a3a6a' : 'rgba(6,3,2,.86)'; cx.fillRect(l.x, l.y, l.w, h);
-    cx.fillStyle = col; cx.fillText(l.text, l.x + (small ? 5 : 8), l.y + (small ? 12 : 22));
+    cx.fillStyle = col; cx.fillText(l.text, l.x + (small ? 5 : 8), l.y + base);
   }
   cv.style.cursor = held ? 'grabbing' : hot || mouse.x >= FW ? 'pointer' : 'default';
   if (flash > 0) { flash -= dt; cx.fillStyle = `rgba(255,220,150,${Math.max(0, flash) * 0.8})`; cx.fillRect(0, 0, FW, H); }
@@ -1024,7 +1031,7 @@ function drawCard() {
   const hero = document.createElement('canvas'); hero.width = 75; hero.height = 92;
   drawHero(hero.getContext('2d'), S.gear);
   g.drawImage(hero, 500, 40, 300, 368);
-  const line = (s, x, y, size, col) => { g.font = `${size}px Conker`; g.fillStyle = col; g.fillText(s.toUpperCase(), x, y); };
+  const line = (s, x, y, size, col) => { g.font = gameFont(size / DEV.size); g.fillStyle = col; g.fillText(cased(s), x, y, 460); };
   g.drawImage(ITEM.gnut.img, 30, 26, 56, 56);
   line('Chest Nut', 100, 68, 36, '#ffeccb');
   line(tall(peen()), 32, 180, 84, '#ffc63d');
@@ -1125,4 +1132,4 @@ function start() {
   try { navigator.locks.request('chestnut.' + me, () => new Promise(() => {})).catch(() => {}); } catch {}
   requestAnimationFrame(loop);
 }
-fontReady.then(start);
+devReady.then(start);
