@@ -10,6 +10,7 @@ import { sampleRifle } from './sample.js';
 import { bake } from './bake.js';
 import { addItem, dropItem, renderItems, bakeItems, sampleItems, fitText } from './items.js';
 import { look, drawn, initLook } from './look.js';
+import { initLights, refreshLights, drawBox, cleanLights } from './lights.js';
 
 // ---------------------------------------------------------------- settings: one set of controls, one set of values per tab
 for (const label of new Set(PALETTES.map(p => p.group))) {
@@ -22,7 +23,7 @@ function showSwatches() {
   box.dataset.id = p.id; box.style.setProperty('--n', p.colors.length <= 16 ? p.colors.length : p.colors.length <= 64 ? 16 : 32);
   box.replaceChildren(...p.colors.map(c => { const i = document.createElement('i'); i.style.background = `rgb(${c})`; return i; }));
 }
-const controls = [...document.querySelectorAll('input[id],select[id]')].filter(e => e.type !== 'file' && !e.closest('#look') && !['vmPreset', 'ivPreset', 'boneSel', 'procSel', 'pvFrame', 'pvAnim'].includes(e.id));
+const controls = [...document.querySelectorAll('input[id],select[id]')].filter(e => e.type !== 'file' && !e.closest('#look, #gLights') &&!['vmPreset', 'ivPreset', 'boneSel', 'procSel', 'pvFrame', 'pvAnim'].includes(e.id));
 const readCtl = e => e.type === 'checkbox' ? e.checked : e.value;
 const writeCtl = (e, v) => { if (e.type === 'checkbox') e.checked = !!v; else e.value = v; };
 const readAll = () => Object.fromEntries(controls.map(e => [e.id, readCtl(e)]));
@@ -51,7 +52,7 @@ let saveT = 0;
 function saveSoon() {
   clearTimeout(saveT); saveT = setTimeout(() => {
     S.values = readAll(); const strip = v => Object.fromEntries(controls.filter(e => !('nosave' in e.dataset)).map(e => [e.id, v[e.id]]));
-    api('settings', JSON.stringify({ look, tab: S.id, main: strip(WS.main.values), vm: strip(WS.vm.values), inv: strip(WS.inv.values) })).catch(() => {});
+    api('settings', JSON.stringify({ look, tab: S.id, main: strip(WS.main.values), vm: strip(WS.vm.values), inv: strip(WS.inv.values), lights: { main: WS.main.lights, vm: WS.vm.lights, inv: WS.inv.lights } })).catch(() => {});
   }, 500);
 }
 
@@ -69,7 +70,7 @@ function showTab() {
   document.querySelectorAll('.tab').forEach(b => { b.classList.toggle('on', b.dataset.ws === S.id); });
   $('tagline').textContent = TAGLINE[S.id];
   $('modelInfo').textContent = S.info; $('pvLabel').textContent = ''; $('pvFrame').max = $('pvFrame').value = 0; $('play').textContent = 'Play';
-  fillNodes(); writeAll(S.values); S.resKey = resKey(); refreshParts(); refreshAnimUI(); refreshItems(); showEmpty(); paintView(); requestPreview();
+  fillNodes(); writeAll(S.values); S.resKey = resKey(); refreshParts(); refreshAnimUI(); refreshItems(); refreshLights(); showEmpty(); paintView(); requestPreview();
 }
 const showEmpty = () => { $('viewMsg').textContent = S.id === 'inv' ? (S.items.some(i => i.include) ? '' : S.items.length ? 'No item is ticked for export.' : 'Add your item models, all at once if you like, or drop them here.\nOr press "Load sample items" to look around.') : S.model ? '' : S.id === 'vm' ? 'Load first-person arms, a gun, or a whole character.\nOr press "Load sample rifle" to look around.' : 'Load a base model to begin.\nYou can also drop files anywhere in this window.'; };
 document.querySelectorAll('.tab').forEach(b => { b.onclick = () => switchTab(b.dataset.ws); });
@@ -240,7 +241,7 @@ function refreshItems() {
 async function drawItems() {
   const P = S.P, c = cfg(), items = S.items.filter(i => i.include);
   if (!items.length) { P.finals = null; $('pvLabel').textContent = ''; paintView(); return; }
-  if (drag && items.length * c.w * c.h > 2e5) c.ss = 1; // stay responsive; full quality on release
+  if ((drag || flags.fast) && items.length * c.w * c.h > 2e5) c.ss = 1; // stay responsive; full quality on release
   const bases = await renderItems(c, items); if (flags.baking) return;
   const pal = makePalette(c, bases, 60000);
   P.finals = bases.map(b => finishFrame(b, pal, c).canvas); P.names = items.map(i => i.name); P.L = null; P.c = c;
@@ -305,7 +306,7 @@ async function drawPreview() {
   if (S.id === 'inv') { if (!flags.baking) await drawItems(); return; }
   if (!S.model || flags.baking) { if (!S.model) { S.P.finals = null; paintView(); } return; }
   const P = S.P, c = cfg(); setupScene(c);
-  if (c.vm && (drag || P.playing) && c.w * c.h > 8e5) c.ss = 1; // stay responsive at big resolutions; full quality once it stops
+  if (c.vm && (drag || flags.fast || P.playing) && c.w * c.h > 8e5) c.ss = 1; // stay responsive at big resolutions; full quality once it stops
   if (c.vm) vmPrepare(c); else vmHideFlash();
   const a = previewAnim();
   const fan = S.anims.filter(x => x.include); if (a && !fan.includes(a)) fan.push(a);
@@ -327,7 +328,8 @@ async function drawPreview() {
   paintView();
 }
 let checker = null, viewRect = null;
-function paintView() {
+function paintView() { paintSprites(); drawBox(); }
+function paintSprites() {
   const P = S.P, cv = $('view'), dpr = window.devicePixelRatio || 1;
   const W = Math.max(1, Math.round(cv.clientWidth * dpr)), H = Math.max(1, Math.round(cv.clientHeight * dpr));
   if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
@@ -461,6 +463,8 @@ for (const [n, r] of PAIRS) $(r).addEventListener('input', () => { $(n).value = 
 $('vmPreset').addEventListener('input', () => { const [w, h] = $('vmPreset').value.split('x'); if (!h) return; $('vmW').value = w; $('vmH').value = h; $('vmAspect').value = h === '200' || h === '400' ? '43' : 'sq'; resChanged(); });
 for (const id of ['vmW', 'vmH', 'vmAspect']) $(id).addEventListener('change', resChanged); // once a typed number is done, not on every digit
 for (const e of controls) e.addEventListener('input', onSetting);
+initLights({ changed: () => { requestPreview(); saveSoon(); }, setKey: a => setCtl('keyAngle', a) });
+$('gLights').addEventListener('toggle', drawBox);
 document.querySelectorAll('[data-e]').forEach(b => { b.onclick = () => { $('elev').value = b.dataset.e; onSetting(); }; });
 document.querySelectorAll('[data-r]').forEach(b => { b.onclick = () => { b.dataset.r.split(',').forEach((v, i) => { $(['ivRX', 'ivRY', 'ivRZ'][i]).value = v; }); onSetting(); }; });
 $('ivPreset').addEventListener('input', () => { const [w, h] = $('ivPreset').value.split('x'); if (!h) return; $('ivW').value = w; $('ivH').value = h; onSetting(); });
@@ -511,7 +515,7 @@ $('openOut').onclick = () => api('open?path=' + encodeURIComponent(lastRoot)).ca
   let saved = null;
   try {
     const s = JSON.parse(await (await api('settings', null, 'GET')).text() || '{}');
-    if (!info.test) { saved = s.look; Object.assign(WS.main.values, s.main); Object.assign(WS.vm.values, s.vm); Object.assign(WS.inv.values, s.inv); if (WS[s.tab]) setWS(s.tab); }
+    if (!info.test) { saved = s.look; Object.assign(WS.main.values, s.main); Object.assign(WS.vm.values, s.vm); Object.assign(WS.inv.values, s.inv); for (const k in WS) WS[k].lights = cleanLights(s.lights && s.lights[k]); if (WS[s.tab]) setWS(s.tab); }
   } catch (e) { log('Saved settings could not be read; using defaults.', 'warn'); }
   await document.fonts.load('12px Determination'); // the contact sheet always uses it
   await initLook(saved, paintView, saveSoon);

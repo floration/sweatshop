@@ -4,6 +4,7 @@ import { S, scene, renderer, D2R, yieldUI } from './state.js';
 import { useAnim, poseAt, frameTimes, gatherPoints } from './rig.js';
 import { applyPalette, applyOutline, snapColor } from './encode.js';
 import { vmCamera, vmApplyCamera, vmPlace, updateWeapon } from './viewmodel.js';
+import { placeLights } from './lights.js';
 
 const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.01, 100);
 const hemi = new THREE.HemisphereLight(0xffffff, 0x4a4a55, 1);
@@ -137,7 +138,7 @@ export function renderBase(theta, c) {
   const W = c.w * ss, H = c.h * ss, dom = renderer.domElement;
   if (dom.width !== W || dom.height !== H) renderer.setSize(W, H, false);
   if (grab.width !== W || grab.height !== H) { grab.width = W; grab.height = H; }
-  if (c.vm) vmPlace(); else S.pivot.rotation.y = theta;
+  placeLights(c); if (c.vm) vmPlace(); else S.pivot.rotation.y = theta;
   scene.updateMatrixWorld(true);
   renderer.render(scene, c.cam || (c.vm ? vmCamera : camera));
   if (c.vm) S.pivot.matrix.identity(); else S.pivot.rotation.y = 0;

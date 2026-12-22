@@ -53,6 +53,7 @@ function makeWS(id) {
     height: 1, radius: 1, origMat: new Map(), matCache: new Map(), shadeKey: '', info: '',
     anims: [], animId: 0, curClip: null, curAction: null, extra: new Map(), framing: null, framingKey: '', poseTime: 0,
     collapse: new Set(), hideBones: new Set(), weapon: null, hold: null, weaponAuto: 1, weaponLen: 1, vm: null, vmKey: '',
+    lights: [], lightSel: -1, // the light box, see lights.js
     items: [], // inventory items, see items.js
     places: new Map(), resKey: '', // viewmodels: gun placement per game resolution
     P: { playing: false, frame: 0, last: 0, finals: null, L: null, c: null },
@@ -73,6 +74,7 @@ export function cfg() {
     framing: $('framing').value, padding: Math.max(0, num('padding')), zoom: Math.max(0.1, num('zoom', 1)),
     res: +$('res').value, ss: +$('ss').value, shading: $('shading').value,
     ambient: num('ambient'), key: num('keyI'), keyAngle: num('keyAngle'), reflect: num('reflect'), opaque: $('opaque').checked,
+    lights: S.lights.filter(l => l.on).map(({ on, ...l }) => l),
     pixel, ps: pixel ? +$('ps').value : 1, down: $('down').value, hardAlpha: pixel && $('hardAlpha').checked,
     outline: pixel && $('outline').checked, outlineColor: $('outlineColor').value, fixedPalette, palette: fixedPalette ? fixedPalette.colors.length : +$('palette').value || 0,
     outDir: $('outDir').value.trim() || 'output', wFrames: $('wFrames').checked, wGifs: $('wGifs').checked, wContact: $('wContact').checked,

@@ -4,6 +4,8 @@ import { $, S, api } from './state.js';
 import { switchTab, loadBase, loadAnims, loadSample, loadWeapon, loadItems, loadSampleItems, addProc, runBake, settled } from './app.js';
 import { THEMES, look, palette, contrast, setTheme, setFont, setSize, loadFontFile, capOffset, initLook } from './look.js';
 import { PALETTES } from './palettes.js';
+import { addItem, sampleItems } from './items.js';
+import { handleAt, refreshLights, cleanLights } from './lights.js';
 
 const lines = []; let fails = 0;
 const ok = (cond, what) => { lines.push((cond ? 'ok    ' : 'FAIL  ') + what); if (!cond) fails++; };
@@ -25,7 +27,50 @@ const margins = i => {
   for (let p = 0; p < w * h; p++) if (d[p * 4 + 3] > 8) { const x = p % w, y = (p - x) / w; x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
   return [x0, y0, w - 1 - x1, h - 1 - y1];
 };
+// average brightness of the left and right half of the visible part of preview picture i
+const halves = i => {
+  const cv = S.P.finals[i], w = cv.width, d = cv.getContext('2d').getImageData(0, 0, w, cv.height).data, m = margins(i), mid = (m[0] + w - 1 - m[2]) / 2, s = [0, 0], n = [0, 0];
+  for (let p = 0; p < d.length / 4; p++) if (d[p * 4 + 3] > 200) { const k = p % w < mid ? 0 : 1; s[k] += d[p * 4] + d[p * 4 + 1] + d[p * 4 + 2]; n[k] += 3; }
+  return [s[0] / n[0], s[1] / n[1]];
+};
 const PARTS = {
+  async lights() { // the light box, in every tab
+    const box = $('lbox'); box.setPointerCapture = () => {};
+    const ev = (t, x, y, o) => box.dispatchEvent(new PointerEvent(t, { clientX: x, clientY: y, pointerId: 1, ...o }));
+    const dragBy = async (id, dx, dy, o) => { const p = handleAt(id); ev('pointerdown', p.x, p.y, o); ev('pointermove', p.x + dx / 2, p.y + dy / 2, o); ev('pointermove', p.x + dx, p.y + dy, o); ev('pointerup', p.x + dx, p.y + dy, o); await settled(); return p; };
+    const load = { main: async () => { const f = await sample('Paladin_J_Nordstrom.fbx') || await sample('weapon.glb'); if (f) await loadBase(f); }, vm: loadSample, inv: loadSampleItems };
+    for (const tab of ['main', 'vm', 'inv']) {
+      await switchTab(tab); ok(!S.lights.length, `lights: ${tab} starts with its own empty set`); await load[tab](); await settled(); if (!S.P.finals) { lines.push('skip  no sample model for ' + tab); continue; }
+      const h0 = hash(); for (const t of ['point', 'spot', 'sun']) {
+        document.querySelector(`[data-light=${t}]`).click(); await settled(); const h1 = hash(); ok(h1 !== h0, `lights: ${tab}, a ${t} light shows`);
+        S.lights[0].on = false; await settled(); ok(hash() === h0, `lights: ${tab}, switching the ${t} light off restores the picture`);
+        document.querySelector('#lightList .row button:last-child').click(); await settled(); ok(!S.lights.length && $('lightProps').hidden, `lights: ${tab}, the ${t} light can be removed`);
+      }
+      // only one light, dragged from the right side to the left in the front view
+      await set('ambient', '0'); await set('keyI', '0'); await set('reflect', '0'); document.querySelector('[data-view="0,0"]').click(); document.querySelector('[data-light=point]').click(); await set('ltZ', '30'); await set('ltY', '0'); await set('ltX', '80');
+      const R = halves(0), p = handleAt(0), before = { ...S.lights[0] }; await dragBy(0, -120, 0); const L = halves(0), q = handleAt(0), l = S.lights[0];
+      // a first-person gun only shows its left side, so there the left light must simply reach more of it
+      ok(tab === 'vm' ? L[0] + L[1] > (R[0] + R[1]) * 1.1 : R[1] > R[0] && L[0] > L[1], `lights: ${tab}, dragging moves the light side (right ${R.map(v => v.toFixed(0))}, left ${L.map(v => v.toFixed(0))})`);
+      ok(Math.abs(q.x - p.x + 120) < 2 && Math.abs(q.y - p.y) < 2 && Math.abs(l.z - before.z) < 0.2, `lights: ${tab}, the handle stays under the pointer`);
+      await dragBy(0, 0, 40, { shiftKey: true }); ok(S.lights[0].z > before.z + 5, `lights: ${tab}, Shift+drag changes depth`);
+      for (const [k, v] of [['ambient', '1'], ['keyI', '3'], ['reflect', '1']]) await set(k, v);
+      S.lights[0].color = '#ff3010'; document.querySelector('[data-light=spot]').click(); S.lights[1].color = '#3080ff'; document.querySelector('[data-view="-32,22"]').click(); refreshLights(); await settled();
+      $('gLights').scrollIntoView(); uiFits(); await shot('ui_lights_' + tab);
+    }
+    // same light, same picture, whatever units the model was made in
+    await switchTab('inv'); $('itClear').onclick(); await wait(80); for (const k of [1, 0.01, 100]) { const o = sampleItems()[0][1]; o.scale.setScalar(k); addItem(o, 'x' + k); } await set('ivFit', 'fill'); await settled();
+    const h = [0, 1, 2].map(i => halves(i)[0]); ok(Math.max(...h) - Math.min(...h) < 1.5, `lights: brightness does not depend on model units (${h.map(v => v.toFixed(1))})`);
+    const a0 = $('keyAngle').value; document.querySelector('[data-view="0,90"]').click(); await dragBy('key', 60, 0); ok($('keyAngle').value !== a0, 'lights: the key light can be dragged too');
+    const y0 = handleAt(0).x; ev('pointerdown', box.getBoundingClientRect().left + 4, box.getBoundingClientRect().top + 4); ev('pointermove', box.getBoundingClientRect().left + 60, box.getBoundingClientRect().top - 40); ev('pointerup', 0, 0); ok(Math.abs(handleAt(0).x - y0) > 2, 'lights: dragging empty space turns the box');
+    const keep = { ...S.lights[0] }, br = box.getBoundingClientRect(); let out = 0; // every corner of the box can be reached from every fixed view
+    for (const v of ['-32,22', '0,0', '90,0', '0,90']) { document.querySelector(`[data-view="${v}"]`).click(); for (let i = 0; i < 8; i++) { Object.assign(S.lights[0], { x: i & 1 ? 100 : -100, y: i & 2 ? 100 : -100, z: i & 4 ? 100 : -100 }); const q = handleAt(0); if (q.x < br.left || q.x > br.right || q.y < br.top || q.y > br.bottom) out++; } }
+    Object.assign(S.lights[0], keep); await settled(); ok(!out, 'lights: no corner of the box is out of view ' + (out || ''));
+    const r = await runBake(false); ok(r && r.meta.settings.lights.length === 2 && r.meta.settings.lights[0].color === '#ff3010', 'lights: bake uses and records them');
+    await wait(700); const sv = await (await api('settings', null, 'GET')).json(); ok(sv.lights.inv.length === 2 && sv.lights.vm.length === 2 && JSON.stringify(cleanLights(sv.lights.inv)) === JSON.stringify(S.lights), 'lights: saved for every tab');
+    ok(cleanLights([{ type: 'nope' }, null, { type: 'spot', x: 'a', power: 1e9 }]).length === 1 && !cleanLights('x').length, 'lights: damaged settings are ignored');
+    S.lights.pop(); $('ltShare').onclick(); await settled(); await switchTab('vm'); await settled(); ok(S.lights.length === 1, 'lights: can be shared with the other tabs'); S.lights[0].x = 1; await switchTab('inv'); ok(S.lights[0].x !== 1, 'lights: shared ones stay independent');
+    while (S.lights.length < 12) document.querySelector('[data-light=point]').click(); document.querySelector('[data-light=point]').click(); await settled(); ok(S.lights.length === 12 && opaque().cover > 0.02, 'lights: 12 at once work, more are refused');
+  },
   async items() { // the inventory tab
     ok([...document.querySelectorAll('body *')].every(e => getComputedStyle(e).borderRadius === '0px'), 'ui: no rounded corners');
     await switchTab('inv'); await shot('ui_items_empty'); await loadSampleItems(); await settled(); const n = S.items.length;

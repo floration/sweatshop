@@ -67,6 +67,7 @@ export async function renderItems(c, items, step) {
     aim(items[i], c, q, ms[i], c.fit === 'same' ? top : ms[i].upp); setupScene(c); out.push(renderBase(0, c));
     if (i % 8 === 7) { step && step((i + 1) / items.length); await yieldUI(); }
   }
+  aim(items[0], c, q, ms[0], c.fit === 'same' ? top : ms[0].upp); // the light box shows the first item
   return out;
 }
 
@@ -89,7 +90,7 @@ export async function bakeItems(zip) {
     const meta = {
       set: setName, type: 'items', generator: 'gg3d22d', created: new Date().toISOString(),
       settings: { width: c.w, height: c.h, pitchDeg: c.rx, yawDeg: c.ry, rollDeg: c.rz, offsetPercent: { x: c.ox, y: c.oy }, zoom: c.zoom, paddingPercent: c.pad, scale: c.fit === 'same' ? 'true relative size' : 'fill the slot', perspectiveDeg: c.fov,
-        supersampling: c.ss, shading: c.shading, pixelArt: c.pixel, pixelSize: c.ps, paletteColors: c.palette || null, paletteName: c.fixedPalette ? c.fixedPalette.label : null, outline: c.outline ? snapColor(pal, c.outlineColor) : null },
+        lights: c.lights, supersampling: c.ss, shading: c.shading, pixelArt: c.pixel, pixelSize: c.ps, paletteColors: c.palette || null, paletteName: c.fixedPalette ? c.fixedPalette.label : null, outline: c.outline ? snapColor(pal, c.outlineColor) : null },
       palette: pal ? pal.colors.map(p => '#' + p.map(v => v.toString(16).padStart(2, '0')).join('')) : null,
       sheet: `${setSlug}.png`, sheetWidth: sheet.width, sheetHeight: sheet.height, sheetColumns: cols, sheetRows: rows, items: [],
     };

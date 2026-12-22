@@ -136,7 +136,7 @@ export async function bake(zip) {
     const gcv = mkCanvas(gcols * gw, grows * gh + 16);
     const gx = gcv.getContext('2d', { willReadFrequently: true });
     const allGif = [];
-    const look = { supersampling: c.ss, shading: c.shading, pixelArt: c.pixel, pixelSize: c.ps, downscale: c.pixel ? c.down : 'area', paletteColors: c.palette || null, paletteName: c.fixedPalette ? c.fixedPalette.label : null, outline: c.outline ? snapColor(pal, c.outlineColor) : null };
+    const look = { lights: c.lights, supersampling: c.ss, shading: c.shading, pixelArt: c.pixel, pixelSize: c.ps, downscale: c.pixel ? c.down : 'area', paletteColors: c.palette || null, paletteName: c.fixedPalette ? c.fixedPalette.label : null, outline: c.outline ? snapColor(pal, c.outlineColor) : null };
     const meta = vm ? {
       viewmodel: charName, type: 'viewmodel', generator: 'gg3d22d', created: new Date().toISOString(),
       settings: { screenWidth: c.w, screenHeight: c.h, displayAspect: +c.aspect.toFixed(4), projection: 'perspective', horizontalFovDeg: c.fov, camera: c.camNode || 'model origin', cameraFollow: c.follow, handedness: c.mirror ? 'left' : 'right', trim: c.trim, muzzleFlash: c.flash, ...look },

@@ -182,6 +182,20 @@
     <div class="row"><label for="reflect">Reflections</label><input type="range" id="reflect" min="0" max="3" step="0.05" value="0" title="Metal in GLB / GLTF files needs some of this, or it renders black"></div>
     <div class="row"><label for="opaque">Force opaque</label><input type="checkbox" id="opaque" checked><span class="hint">fixes see-through FBX materials</span></div>
   </details>
+  <details id="gLights" open><summary>Light box</summary>
+    <canvas id="lbox"></canvas>
+    <div class="presets"><button data-view="-32,22">3/4</button><button data-view="0,0">Front</button><button data-view="90,0">Side</button><button data-view="0,90">Top</button></div>
+    <div class="hint">Drag a light to move it, Shift+drag for depth. Drag empty space to look around.</div>
+    <div class="row adders"><button data-light="point">+ Point</button><button data-light="spot">+ Spot</button><button data-light="sun">+ Sun</button></div>
+    <div id="lightList"></div>
+    <div id="lightProps" hidden>
+      <div class="row"><label for="ltType">Type</label><select id="ltType"><option value="point">Point</option><option value="spot">Spot</option><option value="sun">Sun</option></select></div>
+      <div class="row"><label for="ltPower">Power</label><input type="range" id="ltPowerR" min="0" max="50" step="0.5"><input type="number" id="ltPower" class="short" min="0" max="50" step="0.5"></div>
+      <div class="row xyz"><label>X, Y, Z %</label><input type="number" id="ltX" min="-100" max="100" title="Right"><input type="number" id="ltY" min="-100" max="100" title="Up"><input type="number" id="ltZ" min="-100" max="100" title="Toward the viewer"></div>
+      <div class="row" id="ltConeRow"><label for="ltCone">Cone angle</label><input type="number" id="ltCone" min="5" max="170"></div>
+      <div class="row"><button id="ltShare" title="Replaces the lights in the other two tabs with these">Use in all tabs</button></div>
+    </div>
+  </details>
   <details open><summary>Pixel art &amp; palette</summary>
     <div class="row"><label for="pixel">Pixel-art mode</label><input type="checkbox" id="pixel"></div>
     <div class="row px"><label for="ps">Pixel size</label><select id="ps"><option>1</option><option selected>2</option><option>4</option><option>8</option></select></div>

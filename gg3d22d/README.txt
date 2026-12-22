@@ -90,6 +90,23 @@ padding, zoom, sprite size, supersampling, shading, pixel art, palette, root mot
 New: a Reflections slider (0 = as before), for GLB models with metal that renders black.
 
 
+LIGHT BOX (all tabs, in the right panel)
+---------
+A small 3D view with the model in the middle. Add up to 12 lights and put them anywhere.
+  Drag a light          moves it in the plane you are looking at
+  Shift+drag            moves it nearer or farther
+  Drag empty space      looks around; 3/4, Front, Side and Top are fixed views
+Point shines in every direction and gets stronger up close. Spot is a cone aimed at the
+middle of the box. Sun is even light from one direction. Each has a color, power, on/off box
+and exact X, Y, Z (% of the box: right, up, toward the viewer).
+"key" is the Key light from "Shading & light"; dragging it changes Key angle. For only your
+own lights, set Ambient, Key light and Reflections to 0. "Unlit" shading ignores all lights.
+Every tab keeps its own lights between runs; "Use in all tabs" copies them over the others.
+Lights stay put while a character turns through its directions, so every direction is lit
+from the same side. In Inventory Items every item gets the same lights; the box shows the
+first one. There are no cast shadows. The lights used are saved in metadata.json.
+
+
 PALETTES (all tabs, under "Pixel art & palette")
 --------
 Made from the model   4 to 256 colors picked from the baked frames.
@@ -119,14 +136,14 @@ chosen game screen. Frames with a baked flash have "muzzleFlash": true.
 BUILD
 -----
 build.bat finds Visual Studio (or its Build Tools), falls back to g++, builds gg3d22d.exe,
-runs the self test and copies the result to gg3d22d_prebuilt.exe. The test runs in eight
+runs the self test and copies the result to gg3d22d_prebuilt.exe. The test runs in nine
 off-screen windows at once and leaves screenshots in test_results\. "build.bat notest"
 skips it.
 
 src/main.cpp      window, folder dialog, loopback file server
 src/webview.h     WebView2 hosting without the SDK
 web/              the app: state, rig, render, viewmodel, bake, encode, app (UI),
-                  items (inventory tab), look (themes and fonts), selftest,
+                  items (inventory tab), lights (light box), look (themes and fonts), selftest,
                   palettes (made by tools/mkpalettes.ps1)
 web/vendor/       three.js 0.160.0 (MIT license, see LICENSE there)
 
