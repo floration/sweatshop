@@ -90,6 +90,7 @@ SPEC = {
     'jewel0': ('#30060e', '#30060e', 0, .25, 1, 0, .02), 'jewel1': ('#780c1e', '#780c1e', 0, .25, 1, 0, .05), 'jewel2': ('#c01430', '#c01430', 0, .25, 1, 0, .1), 'jewel3': ('#ff5068', '#ff5068', 0, .25, 1, 0, .2),
     'beam': ('#857a74', '#5a504e', 0, .75, 1.6, .15, 0), 'dirt': ('#54402f', '#261a12', 0, 1, 4, .45, 0), 'rock': ('#8c8480', '#46403e', 0, .9, 3, .9, 0), 'crate': ('#94683c', '#50341c', 0, .75, 2.5, .5, 0),
     'blackiron': ('#55555c', '#1c1a1c', .75, .45, 4, .4, 0),
+    'relic': ('#f4c060', '#80501c', .85, .36, 4, .3, 0),      # the worn gold of the chest tower
 }
 def M(name):
     if name in bpy.data.materials: return bpy.data.materials[name]
@@ -226,16 +227,16 @@ def shared(name, vf, mat):                   # a sculpted bone; every copy uses 
     if not me: me = bpy.data.meshes.new(name); me.from_pydata(vf[0].tolist(), [], vf[1].tolist()); me.update(); me.materials.append(M(mat)); me.polygons.foreach_set('use_smooth', [True] * len(me.polygons))
     ob = bpy.data.objects.new(name, me); bpy.context.scene.collection.objects.link(ob); ob.parent = G
     return ob
-def vertebra(x, y, u, rot=0, z=0, disc=True):    # u = from one to the next
+def vertebra(x, y, u, rot=0, z=0, disc=True, mat='oldbone'):    # u = from one to the next
     at = Matrix.Translation((x, y, z)) @ Matrix.Rotation(math.radians(rot), 4, 'Z') @ Matrix.Scale(u, 4)
-    shared('vertebra', skulls.bone('vertebra', OBJ), 'oldbone').matrix_basis = at @ Matrix.Rotation(math.radians(8), 4, 'X') @ Matrix.Rotation(math.radians(rng.uniform(-7, 7)), 4, 'Y')
+    shared('vertebra', skulls.bone('vertebra', OBJ), mat).matrix_basis = at @ Matrix.Rotation(math.radians(8), 4, 'X') @ Matrix.Rotation(math.radians(rng.uniform(-7, 7)), 4, 'Y')
     if disc: ball(0, 0, 1, 'darkwood').matrix_basis = at @ Matrix.Translation((0, .5, -.05)) @ Matrix.Diagonal((.34, .15, .28, 1))
-def column(pts, u0, u1, z=0):                    # vertebrae along a bent line, their size going from u0 to u1
+def column(pts, u0, u1, z=0, mat='oldbone'):                   # vertebrae along a bent line, their size going from u0 to u1
     p = np.array(pts, float); run = np.r_[0, np.cumsum(np.hypot(*np.diff(p, axis=0).T))]; L = run[-1]
     n = max(1, round(L / ((u0 + u1) / 2))); us = np.linspace(u0, u1, n); us *= L / us.sum(); s = 0
     for u in us:
         a, b, c = [np.array([np.interp(t, run, p[:, i]) for i in (0, 1)]) for t in (s, s + u / 2, s + u)]; d = c - a
-        vertebra(*b, u, math.degrees(math.atan2(-d[0], d[1])), z); s += u
+        vertebra(*b, u, math.degrees(math.atan2(-d[0], d[1])), z, mat=mat); s += u
 # Sculpted in tools/skull.py. nod looks down, turn looks aside, gape opens the mouth (degrees).
 # The eyes are empty dark holes, always: no glow, no dots, nothing in them.
 def skull(mat, x=0, y=0, s=1, z=0, nod=6, turn=0, gape=3, bold=None, jaw=True):
@@ -629,23 +630,23 @@ def u_vialfull(): bigvial('green')
 # maw is the top (the spines bend in under the skull), vert0 to 5 go down the sides, pelvis closes the bottom.
 @ui(150, 150)
 def u_maw():          # no lower jaw, the chests fall out where it was
-    skull('oldbone', 0, .84, 2.15, .3, nod=10, bold=False, jaw=False)
+    skull('relic', 0, .84, 2.15, .3, nod=10, bold=False, jaw=False)
     for s in (-1, 1):
-        column([(s * x, y) for x, y in ((1.875, -2.344), (1.86, -1.75), (1.74, -1.1), (1.5, -.5), (1.15, 0), (.8, .4))], .47, .36, -.6)
-        path([(s * (1.05 + 1.05 * math.sin(t * 1.5)), 1.5 - .25 * math.sin(t * 3.1) + .85 * t * t, .75) for t in np.linspace(0, 1, 10)], .3, 'oldbone', .03)
-for i in range(6): UI[f'vert{i}'] = (36, 30, (lambda i=i: vertebra(0, 0, (15 + i) / 32)))
+        column([(s * x, y) for x, y in ((1.875, -2.344), (1.86, -1.75), (1.74, -1.1), (1.5, -.5), (1.15, 0), (.8, .4))], .47, .36, -.6, 'relic')
+        path([(s * (1.05 + 1.05 * math.sin(t * 1.5)), 1.5 - .25 * math.sin(t * 3.1) + .85 * t * t, .75) for t in np.linspace(0, 1, 10)], .3, 'relic', .03)
+for i in range(6): UI[f'vert{i}'] = (36, 30, (lambda i=i: vertebra(0, 0, (15 + i) / 32, mat='relic')))
 @ui(150, 124)
 def u_pelvis():       # a jewel in a setting with a fan of blades, like u_crest; the spines bend in over the blades and meet behind it, like at the skull
-    for s in (-1, 1): column([(s * x, y) for x, y in ((1.875, 1.9375), (1.86, 1.3), (1.75, .65), (1.5, .08), (1.12, -.38), (.6, -.8))], .55, .4, .85)
+    for s in (-1, 1): column([(s * x, y) for x, y in ((1.875, 1.9375), (1.86, 1.3), (1.75, .65), (1.5, .08), (1.12, -.38), (.6, -.8))], .55, .4, .85, 'relic')
     sub(At(0, -1.0625, 0), pelvisjewel)
     # what the chests stand on (y = 1, where the spines start to bend): an iron plate filling the whole bend down to the jewel, with bronze scrollwork and small stones
     edge = [(1.72, 1), (1.7, .65), (1.46, .08), (1.08, -.4), (.6, -.95)]; slab(edge + [(-x, y) for x, y in edge[::-1]], 'blackiron', .1, .45, .02)
-    rod((-1.7, .94, .64), (1.7, .94, .64), .075, 'bronze'); rod((-1.6, .8, .56), (1.6, .8, .56), .035, 'bronze'); [ball(x, .94, .05, 'gold', .7) for x in np.linspace(-1.35, 1.35, 10)]
+    rod((-1.7, .94, .64), (1.7, .94, .64), .075, 'relic'); rod((-1.6, .8, .56), (1.6, .8, .56), .035, 'relic'); [ball(x, .94, .05, 'gold', .7) for x in np.linspace(-1.35, 1.35, 10)]
     def scarab():      # 2 tall, head up
-        ball(0, -.25, .62, 'copper', .1, (.86, 1.1, .6)); ball(0, .42, .42, 'copper', .12, (1.12, .62, .7)); ball(0, .78, .22, 'copper', .1, (1.2, .8, .8))
+        ball(0, -.25, .62, 'relic', .1, (.86, 1.1, .6)); ball(0, .42, .42, 'relic', .12, (1.12, .62, .7)); ball(0, .78, .22, 'relic', .1, (1.2, .8, .8))
         rod((0, .16, .5), (0, -.85, .42), .05, 'black'); rod((-.46, .18, .38), (.46, .18, .38), .05, 'black')
         for s in (-1, 1):
-            for pts in (((.4, .45), (.78, .62), (.72, 1.0)), ((.5, -.05), (.95, .02), (1.08, -.28)), ((.42, -.5), (.82, -.62), (.86, -1.02))): path([(s * x, y, .05) for x, y in pts], .085, 'copper', .06)
+            for pts in (((.4, .45), (.78, .62), (.72, 1.0)), ((.5, -.05), (.95, .02), (1.08, -.28)), ((.42, -.5), (.82, -.62), (.86, -1.02))): path([(s * x, y, .05) for x, y in pts], .085, 'relic', .06)
     def moth():        # wings 2 wide
         for s in (-1, 1):
             slab([(s * x, y) for x, y in ((.08, .3), (.45, .62), (.98, .7), (.9, .34), (.62, .02), (.1, .0))], 'bone', .1, .12, .03); slab([(s * x, y) for x, y in ((.08, .08), (.6, .04), (.72, -.24), (.5, -.52), (.24, -.42), (.08, -.15))], 'oldbone', .1, .02, .03)
@@ -653,7 +654,7 @@ def u_pelvis():       # a jewel in a setting with a fan of blades, like u_crest;
         ball(0, -.2, .3, 'leather', .15, (.45, 1.35, .6)); [box(0, y, .24, .05, 'black', .1, .3, 0) for y in (-.12, -.28, -.44)]; ball(0, .28, .2, 'leather', .2, (.95, 1.1, .7)); skull('bone', 0, .3, .16, .34)
     def bug(f, x, y, size, turn=0): sub(At(x, y, .66) @ Rot(turn, 'Z') @ Matrix.Scale(size, 4), f)
     bug(moth, 0, .34, .52)
-    def curl(s, x, y, R, a, turns=1.35, way=1, r=.055): path([(s * (x + R * (1 - .8 * t) * math.cos(a + way * t * turns * 6.283)), y + R * (1 - .8 * t) * math.sin(a + way * t * turns * 6.283), .6) for t in np.linspace(0, 1, 22)], r, 'bronze', r * .7)
+    def curl(s, x, y, R, a, turns=1.35, way=1, r=.055): path([(s * (x + R * (1 - .8 * t) * math.cos(a + way * t * turns * 6.283)), y + R * (1 - .8 * t) * math.sin(a + way * t * turns * 6.283), .6) for t in np.linspace(0, 1, 22)], r, 'relic', r * .7)
     for s in (-1, 1):
         bug(scarab, s * 1.06, .42, .3, s * 12); bug(scarab, s * .52, -.24, .22, s * 38)
         curl(s, .67, .56, .15, 2.6, way=-1); curl(s, .7, .16, .15, -2.4); curl(s, .2, -.12, .13, 1.2, way=-1, r=.045); curl(s, .92, -.12, .13, 2.0, r=.045)
@@ -664,7 +665,7 @@ def pelvisjewel():
             o = ridge([(0, .06, .03), (.45, .16, .08), (L * .78, .14, .06), (L, .01, .01)], 'blackiron' if i % 2 else 'iron', .05 * (5 - i)); o.matrix_basis = Matrix.Translation((s * .2, -.5, .75)) @ Matrix.Rotation(-s * math.radians(90 - a), 4, 'Z')
     y0, wide = -.08, .86; setting = At(0, y0, 1.1) @ Matrix.Diagonal((wide, 1, 1, 1))
     def jewel():
-        ball(0, 0, .74, 'blackiron', -.1, (1, 1, .35)); ring(0, 0, .62, .11, 'bronze', .12); ring(0, 0, .76, .05, 'iron', .04)
+        ball(0, 0, .74, 'blackiron', -.1, (1, 1, .35)); ring(0, 0, .62, .11, 'relic', .12); ring(0, 0, .76, .05, 'iron', .04)
         n = 8; rings = [(.58, .1, 0), (.55, .22, .5), (.4, .4, 0), (.27, .46, .5)]; v = [(r * math.cos((k + o + .5) * 2 * math.pi / n), r * math.sin((k + o + .5) * 2 * math.pi / n), z) for r, z, o in rings for k in range(n)]; f = [tuple(range(3 * n, 4 * n))]
         for i in range(3):
             for k in range(n):       # every second ring is turned by half a facet
@@ -974,7 +975,7 @@ isbox = lambda k: k.startswith(('chest', 'small'))
 if not WANT or 'chests' in WANT: sheet({k: v for k, v in UI.items() if isbox(k)}, 'chests', .06, lambda k: 1)
 if not WANT or 'frame' in WANT: sheet({'frame': UI['frame']}, 'frame', .06, lambda k: 1)
 if not WANT or 'hero' in WANT: sheet({k: UI[k] for k in ('reaper', 'reaperbare')}, 'hero', .06, lambda k: 1)
-if 'tower' in WANT: sheet({k: UI[k] for k in ('maw', 'mawsmall', 'pelvis', 'pelvissmall')}, 'tower', .06, lambda k: SMALL.get(k, 1))      # just the ends of the chest tower
+if 'tower' in WANT: sheet({k: v for k, v in UI.items() if k.startswith(('maw', 'pelvis', 'vert'))}, 'tower', .06, lambda k: SMALL.get(k, 1))      # just the chest tower's bones
 if not WANT or 'ui' in WANT: sheet({k: v for k, v in UI.items() if not isbox(k) and k not in ('frame', 'reaper', 'reaperbare')}, 'ui', .06, lambda k: SMALL.get(k, 1))
 if not WANT or 'props' in WANT: sheet(PROPS, 'props', .06, lambda k: 1)
 if not WANT or 'tiles' in WANT: tiles()
