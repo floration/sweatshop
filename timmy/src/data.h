@@ -10,7 +10,18 @@ static const char* DT_NAME[] = {"Sharp", "Blast", "Fire", "Cold", "Pops anything
 enum { B_RED, B_BLUE, B_GREEN, B_YELLOW, B_PINK, B_BLACK, B_WHITE, B_METAL, B_STRIPED, B_CLAY,
        B_SLICK, B_ROCKET, B_ZAPPER, B_SMOKE, B_BUBBLER, B_MEDIC, B_STONE, B_DECOY,  // the specials: each one breaks a habit
        B_MINNOW, B_JELLY, B_WHALE, B_TURTLE, B_STINGRAY, B_LEVIATHAN, B_FOGHORN, B_PHANTOM, B_GLUTTON, B_KING, B_COUNT };
-enum { MOD_CAMO = 1, MOD_REGROW = 2, MOD_ARMOR = 4 };
+enum { MOD_CAMO = 1, MOD_REGROW = 2, MOD_ARMOR = 4, MOD_GILD = 8, MOD_BLOAT = 16, MOD_WRATH = 32, MOD_CHAIN = 64, MOD_CURSE = 128 };
+static const int NMODS = 8;
+struct ModDef { const char* name; char token; const char* note; const char* tip; };
+static const ModDef MOD[NMODS] = {  // in the order of the bits above. The token is how the round list below writes it.
+    {"Shrouded", '?', "Mold hides it from your towers.", "Get true sight: goggles, scopes, lanterns or a Witch-light."},
+    {"Undying", '~', "A heart that grows its layers back.", "Finish it off. Don't just scratch it."},
+    {"Ironclad", '#', "Iron, clay or a beast with double health.", "Bring more damage per hit."},
+    {"Gilded", '$', "Quick, and leaking stolen gold. Pop it and what's left is yours.", "Reach far forward: early pops pay best."},
+    {"Bloated", '%', "Takes 3 more hits, then bursts and hits all around it for 2.", "Use it. Burst it in the middle of a crowd."},
+    {"Wrathful", '^', "Each layer you pop enrages the other wrathful ones near it.", "Blasts and rings that catch all of them at once."},
+    {"Shackled", '&', "Chained to the next one. The free drag along the slowed and the stunned.", "Slow the whole chain, or kill the one in front."},
+    {"Cursed", '!', "Whatever pops it works at half speed for 3 seconds.", "Don't leave it all to one big tower."}};
 struct BalloonDef { const char* name; float hp, speed, r; int kid, kidN, kid2, kid2N; int immune; const char* note; };
 static const BalloonDef BD[B_COUNT] = {
     {"Blood Red", 1, 58, 15, -1, 0, -1, 0, 0, "The least of them. One hit."},
@@ -139,21 +150,21 @@ static const DiffDef DD[3] = {
 // token: [+][type][mods]count/seconds between. '+' starts together with the group before it instead of after it.
 // types r b g y p by color, c black, w white, f Iron, t Convict, k Grave Clay, W Gravefin, J Medusa, C Dirge Whale, T Crypt Turtle, S Night Ray,
 // P Leviathan, s Ichor, x Hellfuse, z Stormheart, m Censer, u Warden, h Plague Doctor, o Gravestone, d Scapegoat, 1-4 bosses.
-// mods: ? shrouded, ~ undying, # ironclad
+// mods: ? shrouded, ~ undying, # ironclad, $ gilded, % bloated, ^ wrathful, & shackled, ! cursed
 struct RoundDef { const char* s; const char* hint; };
 static const RoundDef RD[60] = {
     {"r14/.9", "Red ones. One hit each."}, {"r26/.55", 0}, {"r14/.6 b6/.8", "Blue ones have a red one inside."}, {"r16/.5 +b12/.9", 0}, {"b26/.5", 0},
-    {"g5/1 b20/.55", "Green next: three layers."}, {"g14/.65 +b14/.9", 0}, {"r36/.2 g16/.55", "A rush, then something tougher."}, {"g30/.5", 0}, {"b70/.2", "The drowned come in numbers."},
+    {"g5/1 b20/.55", "Green next: three layers."}, {"g14/.65 +b14/.9", 0}, {"r36/.2 g16/.55", "A rush, then something tougher."}, {"g30/.5 +g$3/4", "Gilded: its gold leaks away as it goes. Pop it early."}, {"b70/.2 +g%6/2.2", "Bloated: it bursts, and takes its neighbors with it."},
     {"y6/1 g20/.5", "Yellow ones are fast."}, {"y14/.7 +g14/.8 +d2/5", "Scapegoats: every tower aims at them first."}, {"g?5/1.2 y12/.6 g25/.4", "Shrouded balloons are coming. You need a tower with true sight."}, {"y26/.45 p4/1", "Pink ones are faster still."}, {"1 +g24/.9", "The Doomhorn! Don't put every tower in one spot."},
     {"c4/1.2 y22/.5", "Black balloons: blasts don't work."}, {"y~12/.7 g~16/.5", "The undying: hearts that grow back. Finish them off."}, {"f3/1.8 p14/.6", "Iron: sharp things bounce off."}, {"w6/1 p18/.45", "White balloons are fireproof."}, {"c7/.9 +w7/.9 +s5/1.3", "Ichor: cold and sap slide right off."},
-    {"p46/.28", "All pink. Watch for gaps in your defense."}, {"g?22/.5 p?6/.8", "More of the shrouded."}, {"f11/.8 c4/.7 x6/1.4", "Hellfuses: the first hit lights the fuse."}, {"t3/2 w12/.6", "Convicts: two black and two white ones inside."}, {"p~26/.35 +m4/2.4 c~7/.6", "Censers: pop one, and its neighbors are shrouded for a while."},
-    {"t7/1.1 +z5/1.8 f9/.8", "Stormhearts shock towers close to them. Pop them from afar."}, {"r60/.06 b60/.06 g60/.06 y50/.07 p40/.08", "Every color at once."}, {"k2/3 t9/1", "Grave Clay takes ten hits."}, {"c?16/.5 w?16/.5", "Shrouded, black and white."}, {"2 +y?16/1.2", "The Phantom! It vanishes. Bring true sight."},
+    {"p40/.28 y^12/.35", "Wrathful: pop one and the others near it rage."}, {"g?22/.5 p?6/.8 +y&14/.42", "Shackled: slow one, and the rest drag it along."}, {"f11/.8 c4/.7 x6/1.4", "Hellfuses: the first hit lights the fuse."}, {"t3/2 w12/.6", "Convicts: two black and two white ones inside."}, {"p~26/.35 +m4/2.4 c~7/.6", "Censers: pop one, and its neighbors are shrouded for a while."},
+    {"t7/1.1 +z5/1.8 f9/.8", "Stormhearts shock towers close to them. Pop them from afar."}, {"r60/.06 b60/.06 g60/.06 y50/.07 p40/.08", "Every color at once."}, {"k2/3 t9/1", "Grave Clay takes ten hits."}, {"c?14/.5 w?14/.5 +c!8/1.6", "Cursed: the tower that pops one slows to half speed for a while."}, {"2 +y?16/1.2", "The Phantom! It vanishes. Bring true sight."},
     {"k7/1.4 +u3/3.2 t8/.8", "Wardens: a ward soaks up one hit, big or small."}, {"f#13/.6 w26/.35", "Ironclad ones take two hits."}, {"W1 k4/1.2", "The first beast: a Gravefin. 200 hits."}, {"t~16/.7 +h4/2.6", "Plague Doctors stitch up the others. Pop them first."}, {"p80/.1 o4/2.2", "Gravestones shrug off small hits. Bring big ones."},
-    {"J2/8 f20/.4", "Medusas shed balloons until you pop them."}, {"k?7/1 t?10/.7", "Shrouded Grave Clay."}, {"k14/.9 +s12/1 +x6/2", 0}, {"W3/3 +t20/.7 +d3/4", 0}, {"C1", "A Dirge Whale, with four Gravefins inside."},
-    {"k#10/.9 +c36/.3 +u5/2.4", 0}, {"T1 W2/3", "A Crypt Turtle. In its shell, use blasts or rot."}, {"t46/.3 +z8/1.7", 0}, {"S2/3 k14/.7", "Night Rays: fast, shrouded, and sharp or blast won't help."}, {"3 +k12/2.5", "The Glutton! It eats its escort to heal."},
-    {"W5/1.5 k18/.6 +o6/1.6", 0}, {"C2/6 +h5/2.4", 0}, {"S6/1.5", "Six Night Rays."}, {"k~38/.4 +m8/1.8", 0}, {"C2/5 +J4/3", 0},
-    {"W#9/1.2", 0}, {"k#38/.35 +d5/2.5 +u5/2.5", 0}, {"C3/5 +T2/7", 0}, {"S10/1 +x40/.3", 0}, {"P1", "The Leviathan. Four Dirge Whales inside."},
-    {"W16/.8 +h7/1.8", 0}, {"C#4/3 +S8/1.5", 0}, {"P1 +T4/5", 0}, {"k#60/.18 +o20/.6 +J8/1.6", 0}, {"4 +W8/5", "The Hollow King. He keeps changing skin, so mix your damage."},
+    {"J2/8 f20/.4", "Medusas shed balloons until you pop them."}, {"k?7/1 t?10/.7", "Shrouded Grave Clay."}, {"k14/.9 +s12/1 +x6/2 +k$3/4", 0}, {"W3/3 +t&20/.5 +d3/4", 0}, {"C1", "A Dirge Whale, with four Gravefins inside."},
+    {"k#10/.9 +c^36/.3 +u5/2.4", 0}, {"T1 W2/3", "A Crypt Turtle. In its shell, use blasts or rot."}, {"t46/.3 +z!8/1.7", 0}, {"S2/3 k14/.7", "Night Rays: fast, shrouded, and sharp or blast won't help."}, {"3 +k12/2.5", "The Glutton! It eats its escort to heal."},
+    {"W5/1.5 k!18/.6 +o6/1.6", 0}, {"C2/6 +h5/2.4 +k%6/2.4", 0}, {"S6/1.5", "Six Night Rays."}, {"k~38/.4 +m8/1.8", 0}, {"C2/5 +J4/3 +k$3/4", 0},
+    {"W#9/1.2", 0}, {"k#&38/.35 +d5/2.5 +u5/2.5", 0}, {"C3/5 +T2/7 +t^!16/.8", 0}, {"S10/1 +x%40/.3", 0}, {"P1", "The Leviathan. Four Dirge Whales inside."},
+    {"W16/.8 +h7/1.8", 0}, {"C#4/3 +S8/1.5", 0}, {"P1 +T4/5", 0}, {"k#^60/.18 +o!20/.6 +J8/1.6", 0}, {"4 +W8/5", "The Hollow King. He keeps changing skin, so mix your damage."},
 };
 struct Spawn { float t; uint8_t type, mods; };
 static int typeOf(char c) {
@@ -167,6 +178,7 @@ static std::vector<Spawn> buildRound(int n) {  // n from 1
         s = fmt("k#%d/.12 +W#%d/.9 +C%s%d/3", 40 + k * 8, 6 + k * 2, k > 5 ? "#" : "", 2 + k / 2);
         if (k % 2) s += fmt(" +S%d/.8", 8 + k * 2);
         if (k % 2 == 0) s += fmt(" +T%d/4 +J%d/3 +h%d/1.5 +u%d/1.5", 1 + k / 3, 2 + k / 2, 4 + k / 2, 4 + k / 2);
+        s += k % 3 == 0 ? fmt(" +k&!%d/.5", 10 + k * 2) : k % 3 == 1 ? fmt(" +t^%d/.3", 20 + k * 3) : fmt(" +k%%%d/1 +k$4/3", 8 + k);
         if (k % 3 == 0 || k > 12) s += fmt(" +P%d/8", 1 + k / 5);
         if (n % 15 == 0) s += fmt(" +%d", 1 + (n / 15) % 4);
     }
@@ -176,7 +188,7 @@ static std::vector<Spawn> buildRound(int n) {  // n from 1
         if (!*p) break;
         bool par = *p == '+'; if (par) p++;
         int ty = typeOf(*p++), md = 0; if (ty < 0) break;
-        while (*p == '?' || *p == '~' || *p == '#') { md |= *p == '?' ? MOD_CAMO : *p == '~' ? MOD_REGROW : MOD_ARMOR; p++; }
+        for (bool more = true; more;) { more = false; for (int i = 0; i < NMODS; i++) if (*p == MOD[i].token) { md |= 1 << i; p++; more = true; } }
         int cnt = 1; float gap = 1; if (*p >= '0' && *p <= '9') cnt = strtol(p, (char**)&p, 10);
         if (*p == '/') { p++; gap = strtof(p, (char**)&p); }
         if (!par) start = t;

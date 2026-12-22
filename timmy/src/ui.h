@@ -117,9 +117,10 @@ static void screenBook() {
     static const char* tabs[] = {"Balloons", "Special balloons", "Beasts and bosses", "Towers", "How to play"}; for (int i = 0; i < 5; i++) if (button(160 + i * 218.f, 22, 208, 38, tabs[i], g_bookTab == i ? C_GO : C_OFF, 13)) g_bookTab = i;
     panel(40, 78, 1200, 620, CREAM, 12);
     if (g_bookTab == 0) {
-        for (int i = 0; i < 10; i++) { float x = 66 + (i % 2) * 590.f, y = 96 + (i / 2) * 92.f; { Push p(at(x + 34, y + 38, 0, i >= B_STRIPED ? 1.55f : 1.75f)); drawBalloon(i, 0, BD[i].r, (float)i, g_t); } text(x + 92, y + 8, BD[i].name, 15, BROWN, -1, 1.3f); textBox(x + 92, y + 32, 460, BD[i].note, 11, BROWN); }
-        static const char* mn[] = {"Shrouded", "Undying", "Ironclad"}; static const char* md[] = {"Mold hides it. Only towers with true sight aim at it: goggles, scopes, lanterns, or War Drums with a Witch-light.", "Shaped like a heart. Grows its layers back if you leave it alone.", "Iron, clay and beasts with iron bands have double health."};
-        for (int i = 0; i < 3; i++) { float x = 66 + i * 392.f, y = 578; { Push p(at(x + 34, y + 44, 0, 1.6f)); drawBalloon(i == 2 ? B_METAL : i == 1 ? B_GREEN : B_RED, 1 << i, 16, (float)i, g_t); } text(x + 82, y + 8, mn[i], 14, BROWN, -1, 1.3f); textBox(x + 82, y + 30, 290, md[i], 10.5f, BROWN); }
+        for (int i = 0; i < 10; i++) { float x = 66 + (i % 2) * 590.f, y = 90 + (i / 2) * 64.f; { Push p(at(x + 34, y + 30, 0, i >= B_STRIPED ? 1.2f : 1.4f)); drawBalloon(i, 0, BD[i].r, (float)i, g_t); } text(x + 82, y + 8, BD[i].name, 14, BROWN, -1, 1.3f); textBox(x + 82, y + 30, 480, BD[i].note, 10.5f, BROWN, 1.6f); }
+        box(640, 416, 574, 1, 1, K(0xC8B484), K(0xC8B484)); text(66, 426, "Some come with something extra", 14, BROWN, -1, 1.3f);
+        static const int on[NMODS] = {B_RED, B_GREEN, B_METAL, B_GREEN, B_PINK, B_YELLOW, B_CLAY, B_WHITE};
+        for (int i = 0; i < NMODS; i++) { float x = 62 + (i % 4) * 292.f, y = 450 + (i / 4) * 120.f; { Push p(at(x + 34, y + 46, 0, 1.55f)); drawBalloon(on[i], 1 << i, i == 6 ? 17 : 16, (float)i, g_t); } text(x + 76, y + 6, MOD[i].name, 13, BROWN, -1, 1.3f); float h = textBox(x + 76, y + 26, 208, MOD[i].note, 10, BROWN, 1.55f); textBox(x + 76, y + 29 + h, 208, MOD[i].tip, 10, K(C_MOSS), 1.55f); }
     } else if (g_bookTab == 1) {
         for (int i = 0; i < 8; i++) { int t = B_SLICK + i; float x = 66 + (i % 2) * 590.f, y = 94 + (i / 2) * 150.f; { Push p(at(x + 66, y + 66, 0, 46.0f / BD[t].r)); drawBalloon(t, 0, BD[t].r, (float)i, g_t); } text(x + 142, y + 20, BD[t].name, 16, BROWN, -1, 1.3f); float h = textBox(x + 142, y + 46, 410, BD[t].note, 11.5f, BROWN); textBox(x + 142, y + 52 + h, 410, SPECIAL_TIP[i], 11.5f, K(C_MOSS)); }
     } else if (g_bookTab == 2) {

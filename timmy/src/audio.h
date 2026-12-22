@@ -70,6 +70,12 @@ static void sfxVoices(int id, float p) {
     case SFX_BUBBLE: vo(W_SINE, 620 * p, 1500 * p, 0.07f, 0.26f, 0, 1); vo(W_SINE, 900 * p, 2100 * p, 0.05f, 0.16f, 0.05f, 1); break;
     case SFX_HEAL: vo(W_FLUTE, 659, 659, 0.12f, 0.18f, 0, 1); vo(W_FLUTE, 988, 988, 0.2f, 0.18f, 0.09f, 1); break;
     case SFX_FUSE: vo(W_NOISE, 1500, 7000, 0.45f, 0.30f, 0, 0.4f); vo(W_SAW, 180, 620, 0.4f, 0.10f, 0, 0.4f); break;
+    // the modifiers: coins on stone, a wet burst, a growl, links pulling tight, two low voices a half step apart
+    case SFX_GOLD: for (int i = 0; i < 4; i++) vo(W_BELL, 2100 + (i * 613 % 900), 2100 + (i * 613 % 900), 0.12f, 0.26f, i * 0.055f, 4); break;
+    case SFX_BURST: vo(W_NOISE, 1300, 180, 0.22f, 0.44f, 0, 2); vo(W_SINE, 260, 60, 0.16f, 0.42f, 0, 1.5f); for (int i = 0; i < 3; i++) vo(W_SINE, 380 - i * 70.f, 160, 0.05f, 0.18f, 0.09f + i * 0.05f, 1); break;
+    case SFX_RAGE: vo(W_RASP, 92, 150, 0.32f, 0.34f, 0, 0.8f); vo(W_SAW, 61, 98, 0.32f, 0.20f, 0, 0.8f); vo(W_NOISE, 500, 1300, 0.25f, 0.14f, 0, 1); break;
+    case SFX_CHAIN: for (int i = 0; i < 5; i++) vo(W_BELL, 640 + (i * 379 % 420), 600 + (i * 379 % 420), 0.07f, 0.28f, i * 0.04f, 4); vo(W_NOISE, 2400, 1100, 0.16f, 0.20f, 0, 1); break;
+    case SFX_CURSE: vo(W_CHOIR, hz(50), hz(47), 0.8f, 0.30f); vo(W_CHOIR, hz(51), hz(46), 0.8f, 0.26f); vo(W_SINE, 90, 50, 0.4f, 0.3f); break;
     case SFX_ROUND: vo(W_TOLL, hz(62), hz(62), 2.2f, 0.34f); vo(W_TOLL, hz(57), hz(57), 2.4f, 0.30f, 0.5f); break;  // the bell says it's over, for now
     }
 }
@@ -77,7 +83,7 @@ static double g_lastSfx[SFX_COUNT];
 static double nowSec() { static LARGE_INTEGER f = {}; if (!f.QuadPart) QueryPerformanceFrequency(&f); LARGE_INTEGER c; QueryPerformanceCounter(&c); return (double)c.QuadPart / f.QuadPart; }
 static void sfxPlay(int id, float x, float pitch) {
     if (!g_audioOk) return; double n = nowSec();
-    float gap = id == SFX_POP ? 0.028f : id == SFX_TINK ? 0.09f : id == SFX_LASER || id == SFX_DART ? 0.055f : id >= SFX_DART && id <= SFX_SLING ? 0.045f : id == SFX_LEAK ? 0.12f : id == SFX_CLAY ? 0.05f : 0.08f;
+    float gap = id == SFX_POP ? 0.028f : id == SFX_TINK ? 0.09f : id == SFX_LASER || id == SFX_DART ? 0.055f : id >= SFX_DART && id <= SFX_SLING ? 0.045f : id == SFX_LEAK ? 0.12f : id == SFX_CLAY ? 0.05f : id == SFX_RAGE || id == SFX_CHAIN ? 0.45f : id == SFX_CURSE ? 0.3f : 0.08f;
     if (n - g_lastSfx[id] < gap) return; g_lastSfx[id] = n;
     EnterCriticalSection(&g_acs); g_pan = tclamp((x - 500) / 900, -0.6f, 0.6f); if (g_pend.size() < 90) sfxVoices(id, pitch); LeaveCriticalSection(&g_acs);
 }

@@ -69,8 +69,24 @@ Special balloons each break one habit. They arrive one at a time from round 12, 
 
 Warden and Gravestone ask for opposite things on purpose. A shocked tower can't be shocked again for 5 seconds.
 
-Mods, readable on any of them: **Shrouded** (moldy blotches: needs true sight), **Undying** (heart-shaped: grows layers
-back, punishes chip damage), **Ironclad** (iron bands: double health on iron, clay and beasts).
+### Modifiers
+
+Something extra a balloon can come with. Each has its own spot on the balloon, so any of them can be combined.
+
+| Modifier | Token | First seen | Look | Habit it breaks | Answer |
+|---|---|---|---|---|---|
+| Gilded | `$` | round 9 | coins around the bottom, dripping | building only at the end of the path: it is 25% faster and its gold drains to nothing by the camp | reach far forward |
+| Bloated | `%` | round 10 | swollen, boils | shooting whatever is in front: 3 extra hits, then a burst that does 2 to everything near it | set it off in a crowd |
+| Shrouded | `?` | round 13 | moldy blotches | having no true sight | true sight |
+| Undying | `~` | round 17 | heart-shaped | chip damage: layers grow back | finish it off |
+| Wrathful | `^` | round 21 | flames on top, burning cracks | picking them off one at a time: each layer popped makes the other wrathful ones nearby 70% faster for a second | blasts and rings |
+| Shackled | `&` | round 22 | a chain around it and to the next one | slowing one at a time: the free drag the slowed and the stunned | slow the whole chain, or pop the one in front |
+| Cursed | `!` | round 29 | bone horns, violet glow | one tower doing all the work: the one that pops it works at half speed for 3 seconds | spread the work |
+| Ironclad | `#` | round 32 | iron bands | weak hits: double health on iron, clay and beasts | damage per hit |
+
+Two of them are a gift as much as a threat: Gilded pays, and Bloated does your work for you if you time it.
+Gilded and Bloated are used up by the first layer. The others pass to whatever is inside. A cursed tower is safe for four
+seconds after the curse lifts, so a crowd can't hold it at half speed for good. The five new ones are never put on beasts.
 
 Beasts are things from the deep. They point where they are going, and burn holes appear as they wear down.
 
@@ -138,6 +154,7 @@ A stun is followed by about a second in which the balloon can't be stunned again
 - Pop: pitch rises with the layer, so a chain plays a little run. It is the most frequent sound, so it is the shortest.
 - "Tink" for an immune hit is deliberately dry and unlike a pop: it has to say "this isn't working".
 - Special balloons that act have their own sound: a shock, a puff, a ward closing, a soft heal, a fizzing fuse.
+- So do the modifiers: coins on stone, a wet burst, a growl, links pulling tight, two low voices for a curse.
 - Every beast and boss makes a noise as it enters: engines, a jet, a tearing hull, a real foghorn.
 - Losing a life is wood breaking over a low drum. The cannon is drier and shorter, so the two can't be confused.
 - The end of a round is two strokes of a church bell. A round starts with two drums and a war horn.

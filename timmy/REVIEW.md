@@ -14,6 +14,12 @@ disappeared into the ground.
 the names of their time; the tables in `DESIGN.md` show the old ones next to the new. The music was rewritten too: it is
 measured (level, notes against chords, cost), but nobody has listened to it yet. All 108 bot games still end the same.
 
+**Modifiers added since:** Gilded, Bloated, Wrathful, Shackled and Cursed. The two reviewers have not seen them. The
+author checked each rule on its own in the self-test (a frozen balloon in a chain is dragged, a fully frozen chain stands
+still, a burst reaches its neighbors and no farther, gold is worth more early, rage skips the others, a curse lands), looked
+at screenshots, and ran the 108 bot games again; the balance numbers below are the new ones. What that turned up: the
+chain between two balloons could not be seen against the path, and the money text was too small to read. Both are fixed.
+
 **How it was done.** Two AI reviewers worked separately from the author, changed no files, and were told to find what is
 wrong. One had the code and the rules, the other the pictures and the words. Bots then played 108 full games: 72 with
 mixed builds, 36 with a single kind of tower. The author looked through the screenshots after the fixes.
@@ -75,18 +81,20 @@ Wins out of six maps. The bots buy from a fixed list and never react, so a perso
 |---|---|---|---|
 | Cannons, mages, a Titan | 6 | 5 | 0 |
 | Lemurs, Tack Drums, sap, Spike Mills | 6 | 3 | 0 |
-| Fruit Market first | 6 | 3 | 0 |
-| Gunboats and Crop Dusters | 6 | 4 | 3 |
-| **Total** | **24 of 24** | **15 of 24** | **3 of 24** |
+| Fruit Market first | 6 | 3 | 1 |
+| Gunboats and Crop Dusters | 6 | 5 | 3 |
+| **Total** | **24 of 24** | **16 of 24** | **4 of 24** |
 
-Before the special balloons the totals were 24, 15 and 4: Fruit Market first lost its one Hard win, on Copper Canyon.
+Before the five new modifiers the totals were 24, 15 and 3; before the special balloons, 24, 15 and 4.
 
-Twelve towers tried alone on Normal, on three maps each: none wins. The best, the Mandrill Mage, ends at round 30.
+Twelve towers tried alone on Normal, on three maps each: none wins. The Ferryman now comes close: alone it reaches round
+44 of 45 on Bonewood Clearing and Drowned Lagoon, where it used to end at 23. The likely reason is the gold, which buys
+its torpedoes in time for iron. The next best, the Mandrill Warlock, ends at round 30.
 
 ## Still open
 
-- **Lava Crater** is the hardest map by far: no bot wins it above Easy.
-- **Gunboats are strong** where there is water: they have all three Hard wins.
+- **Lava Crater** (now Hellmouth) is the hardest map by far: one bot wins it on Normal, none on Hard.
+- **Gunboats are strong** where there is water: they have three of the four Hard wins, and see the Ferryman above.
 - **Round 30 is a wall.** Many lost games end at The Phantom. Bring camo sight.
 - **The five plain balloons differ mainly by color**, which is hard on color-blind players. Speed and size help a little.
 - **Crowded corners** make towers overlap, so the smaller upgrade details are easiest to see in the side panel.

@@ -15,6 +15,7 @@ HOW TO PLAY
 
   Sharp bounces off iron. Blasts do nothing to black. Fire does nothing to white.
   Shrouded balloons need a tower with true sight.
+  Balloons can also be undying, ironclad, gilded, bloated, wrathful, shackled or cursed. The handbook says what to do.
   "How to play" on the title screen also explains every balloon, beast, boss and tower.
 
 CONTROLS
