@@ -60,15 +60,20 @@ THE DEV MAP
   Items are in src\items.h, their rooms in src\devmap.h. A new item without a room of its own gets an empty one.
 
 THE ISLAND AND THE GREEN PLACES
-  Three teleporter pads on DEV FIELD, just south of where you start, each with a pad to come back:
+  Five teleporter pads on DEV FIELD, just south of where you start, each with a pad to come back:
     ISLAND      100 x 56 tiles in one scrolling piece: desert, dark woods, a market, a castle on its own isle, purple
                 fields. All 32 doors open. Behind them are shops, a museum, a throne room, caves and five boss rooms.
                 The ALPACA STOPS are joined in a ring by pads. Bring the raft or the wings for the far bits and the
                 plank for the gaps. The way into the FIRE TEMPLE is through the caves in the south east.
     FARMSTEAD   four shades of green, with a cottage and a tomb.
     PINE TOWN   clowns.
-  These rooms are on maps 100 to 102 and are added to whatever world you have, saved ones too. Edit them like any
-  other. A deleted one comes back at the next start. They are put together in tools\packs_world.h.
+    MOSSWOOD    four cabins you can go into (two are shops), a mushroom hut, deep woods, and stairs down to the MOSS
+                RUINS with a golem in them. Nothing in the shops can be bought yet; read what's on the counters.
+    AGES COAST  in color: beach, meadows, a lake, sand bars to sail to, an old plaza with holes in its floor, and
+                the SUNKEN SHRINE behind the door in the cliff. Bring the raft or the wings.
+  These rooms are on maps 100 to 103 and are added to whatever world you have, saved ones too. Edit them like any
+  other. A deleted one comes back at the next start. They are put together in tools\packs_world.h and
+  tools\packs_more.h.
 
 GETTING AROUND
   Walk off the edge of a room and the screen slides to the next one. Doors close to a circle.
@@ -122,11 +127,17 @@ BUILDING
     Legend_of_Zink_Asset_Pack.zip, LOZ_Ice_Zone_Update.zip, frames_1-bit.png, Zeldadx.fon
   and for the island and the green places these three (without them the game builds, but leaves those out):
     8bitadventure.zip, RPG_fantasy_tilesets.zip, gb_assets.zip
-  tools\bake.cpp turns them into src\art.inc and src\packs.inc. An empty file obj\look_only makes the next build.bat
-  only draw the packs' sheets to test_results\look_*.png (tools\look.cpp). data\world.txt is only regenerated when it's missing.
+  and for MOSSWOOD and the AGES COAST, on top of those, these eight:
+    200_GB_Zelda-Style_-_Tileset__Sprites_16x16.zip, gameboys_march_2k18.zip, Ages_Past_-_Land__Sea.zip,
+    Ages_Past_-_Land__Sea_GBS_Optimizations.zip, Top-down_Gameboy_Asset_Pack.png, Tileset.png,
+    RetroAdventure_PetricakeGames_PNG.png, ForestTiles.png
+  tools\bake.cpp turns them into src\art.inc and src\packs.inc. To look at new art first, make a file obj\look_only
+  with lines like "3 uploads\Tileset.png" (zoom, then a png or a folder): the next build.bat only draws those with a
+  16 px grid to test_results\look_*.png (tools\look.cpp). data\world.txt is only regenerated when it's missing.
 
 CREDITS
   Tiles and characters: Legend of Zink Asset Pack and its Ice Zone Update. Paper frame: frames 1-bit.
   The island: the 8-bit adventure pack, after its own sample map. The green places: RPG fantasy tilesets and the
-  Game Boy outdoor assets.
+  Game Boy outdoor assets. MOSSWOOD: 200+ GB Zelda-Style, Top-down Gameboy Asset Pack, RetroAdventure by Petricake
+  Games, ForestTiles, Tileset and gameboys march 2k18. AGES COAST: Ages Past - Land & Sea.
   Font: Zelda DX.

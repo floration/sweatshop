@@ -10,7 +10,7 @@ rem so uploads\, assets\ and the baked src\art.inc are all in .gitignore.
 if not exist assets mkdir assets
 if not exist assets\zink if exist uploads\Legend_of_Zink_Asset_Pack.zip powershell -NoProfile -Command "Expand-Archive -Force -LiteralPath 'uploads\Legend_of_Zink_Asset_Pack.zip' -DestinationPath 'assets\zink'"
 if not exist assets\ice if exist uploads\LOZ_Ice_Zone_Update.zip powershell -NoProfile -Command "Expand-Archive -Force -LiteralPath 'uploads\LOZ_Ice_Zone_Update.zip' -DestinationPath 'assets\ice'"
-for %%z in (8bitadventure RPG_fantasy_tilesets gb_assets) do if not exist assets\%%z if exist uploads\%%z.zip powershell -NoProfile -Command "Expand-Archive -Force -LiteralPath 'uploads\%%z.zip' -DestinationPath 'assets\%%z'"
+for %%z in (8bitadventure RPG_fantasy_tilesets gb_assets gameboys_march_2k18 200_GB_Zelda-Style_-_Tileset__Sprites_16x16 Ages_Past_-_Land__Sea Ages_Past_-_Land__Sea_GBS_Optimizations) do if not exist assets\%%z if exist uploads\%%z.zip powershell -NoProfile -Command "Expand-Archive -Force -LiteralPath 'uploads\%%z.zip' -DestinationPath 'assets\%%z'"
 set "PACKS="
 if exist assets\zink if exist assets\ice if exist uploads\frames_1-bit.png if exist uploads\Zeldadx.fon set "PACKS=1"
 if not defined PACKS if not exist src\art.inc (echo BUILD FAILED: the art is missing. Put the two asset pack zips, frames_1-bit.png and Zeldadx.fon in uploads\ - see README.txt & exit /b 1)

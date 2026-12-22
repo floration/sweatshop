@@ -107,8 +107,9 @@ static void greenRooms() {
       d.put(16, 12, green(11, 43), C_OPEN); door(d, 16 * 16 + 2, 12 * 16 + 3, 12, 10, "DEV FIELD", 360, 318, DIR_S);
       static const char* C[6] = { "Honk.", "We ran out of balloons. A slime took the last one.", "All the doors are painted on. That's the joke.", "I'm not a clown. I just dress like this.", "Honk honk.", "Knock knock. ...Nobody ever answers here." }; static const int CX[6] = { 7, 12, 18, 25, 8, 22 }, CY[6] = { 6, 5, 6, 6, 11, 11 }; for (int i = 0; i < 6; i++) d.who("CLOWN", CX[i], CY[i], C[i]); d.done(); }
 }
+static u16 g_greenPal = 0;
 static void packRooms() {
-    Pal g; g.name = "sprGREEN PEOPLE"; g.c[0] = 0xE0F8D0; g.c[1] = 0x88C070; g.c[2] = 0x346856; g.c[3] = 0x081820; P.pals.push_back(g); u16 pal = (u16)(P.pals.size() - 1);
+    Pal g; g.name = "sprGREEN PEOPLE"; g.c[0] = 0xE0F8D0; g.c[1] = 0x88C070; g.c[2] = 0x346856; g.c[3] = 0x081820; P.pals.push_back(g); u16 pal = g_greenPal = (u16)(P.pals.size() - 1);
     // the same people in four greens, by how bright each color is
     for (auto& q : { std::pair<const char*, const char*>("GREEN FARMER", "ISLE DADIO"), { "GREEN KID", "ISLE BOY" }, { "GREEN COOK", "ISLE CHEF" }, { "GREEN GRANDMA", "ISLE GRANDMA" } }) {
         int i = P.actor(q.second); if (i < 0) continue; Actor a = P.actors[i]; a.name = q.first;

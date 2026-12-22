@@ -29,9 +29,10 @@ struct Sprite {
 struct Sheet { const char* name; int first, cols, rows; };
 // tile 0 is "nothing"
 // new sheets go at the end, so the tile numbers in saved worlds stay right
-enum { SH_FIELD, SH_ICE, SH_EXTRA, SH_ISLE, SH_INDOOR, SH_MOVING, SH_GREEN, SHEET_N };
-static const Sheet SHEETS[SHEET_N] = { { "FIELD", 1, 100, 54 }, { "ICE", 5401, 80, 48 }, { "EXTRA", 9241, 32, 64 }, { "ISLE", 11289, 44, 40 }, { "INDOOR", 13049, 34, 42 }, { "MOVING", 14477, 16, 20 }, { "GREEN", 14797, 30, 88 } };
-static const int TILE_N = 14797 + 30 * 88;
+enum { SH_FIELD, SH_ICE, SH_EXTRA, SH_ISLE, SH_INDOOR, SH_MOVING, SH_GREEN, SH_GB200, SH_CABIN, SH_WOODS, SH_GOODS, SH_AGES, SH_AGEGB, SHEET_N };
+static const Sheet SHEETS[SHEET_N] = { { "FIELD", 1, 100, 54 }, { "ICE", 5401, 80, 48 }, { "EXTRA", 9241, 32, 64 }, { "ISLE", 11289, 44, 40 }, { "INDOOR", 13049, 34, 42 }, { "MOVING", 14477, 16, 20 }, { "GREEN", 14797, 30, 88 },
+    { "GB200", 17437, 40, 40 }, { "CABIN", 19037, 50, 20 }, { "WOODS", 20037, 44, 34 }, { "GOODS", 21533, 42, 14 }, { "AGES", 22121, 50, 202 }, { "AGEGB", 32221, 48, 72 } };
+static const int TILE_N = 32221 + 48 * 72;
 static const int PIT_TILES = 9241 + 32 * 63;   // 16 pit tiles in the last row of EXTRA, by which sides are ground: 1 N, 2 S, 4 E, 8 W
 struct TileAnim { int first = 0, w = 1, h = 1, frames = 2, step = 1, delay = 12; };   // step: how many tile ids to the next frame
 
