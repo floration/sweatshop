@@ -280,4 +280,5 @@ BUILD
   Developer test: create obj\autotest and build.bat runs the self test, in twelve parts, five at a time
   ("carland.exe --shots=roads", race, motorway, fleet, checkpoints, town, map, lands, worlds, stunts, garage, details; plain --shots
   does the lot in one go). It checks the road network, drives an 11 km motorway trip and two whole races on autopilot,
-  drag-tests every car, jumps the stunt ramps, and writes screenshots and logs to test_results\. About a minute.
+  drag-tests every car, jumps the stunt ramps, and writes screenshots and logs to test_results\. Name parts in
+  obj\autotest (say: details) to run only those: that one is enough after adding plants, props and other small things.

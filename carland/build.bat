@@ -59,13 +59,14 @@ exit /b 1
 if errorlevel 1 (echo BUILD FAILED & exit /b 1)
 call :unlock carland_prebuilt.exe
 copy /y carland.exe carland_prebuilt.exe >nul || (echo BUILD FAILED: could not copy carland_prebuilt.exe & exit /b 1)
-rem Developer self-test: only runs when obj\autotest exists (obj\ is never committed). Drag-tests every car, generates
+rem Developer self-test: only runs when obj\autotest exists (obj\ is never committed).
+rem Name parts in obj\autotest (say: details) to run only those, or write all for the lot. It drag-tests cars, generates
 rem races, drives through each kind of land, runs traffic and a whole race on autopilot, and renders screenshots into test_results\.
 if exist obj\autotest (
   if not exist test_results mkdir test_results
   rem The parts don't depend on each other, so they run side by side (five at a time, at low priority), each with its own log.
   if exist test_results\log*.txt del /q test_results\log*.txt
-  powershell -NoProfile -Command "$run = @(); foreach ($n in 'roads','race','motorway','fleet','checkpoints','town','map','lands','worlds','stunts','garage','details') { while (@($run | Where-Object { -not $_.HasExited }).Count -ge 5) { Start-Sleep -Milliseconds 200 }; $p = Start-Process -FilePath .\carland.exe -ArgumentList ('--shots=' + $n) -PassThru; try { $p.PriorityClass = 'BelowNormal' } catch {}; $run += $p }; foreach ($p in $run) { if (-not $p.WaitForExit(420000)) { $p.Kill(); Write-Host 'SELF TEST: a part hung and was stopped' } }"
+  powershell -NoProfile -Command "$all = 'roads','race','motorway','fleet','checkpoints','town','map','lands','worlds','stunts','garage','details'; $want = (Get-Content obj\autotest -Raw) -split '\W+'; $parts = @($all | Where-Object { $want -contains $_ }); if (-not $parts.Count) { $parts = $all }; Write-Host ('SELF TEST: ' + ($parts -join ', ')); $run = @(); foreach ($n in $parts) { while (@($run | Where-Object { -not $_.HasExited }).Count -ge 5) { Start-Sleep -Milliseconds 200 }; $p = Start-Process -FilePath .\carland.exe -ArgumentList ('--shots=' + $n) -PassThru; try { $p.PriorityClass = 'BelowNormal' } catch {}; $run += $p }; foreach ($p in $run) { if (-not $p.WaitForExit(420000)) { $p.Kill(); Write-Host 'SELF TEST: a part hung and was stopped' } }"
   type test_results\log_*.txt
 )
 echo BUILD OK
