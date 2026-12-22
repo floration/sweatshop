@@ -1,6 +1,6 @@
 #pragma once
 // Pulse and noise blips, synthesised into in-memory WAVs at start and played with PlaySound (one at a time).
-enum { SFX_SWORD, SFX_HIT, SFX_HURT, SFX_KILL, SFX_TEXT, SFX_PAGE, SFX_DOOR, SFX_CUT, SFX_HEART, SFX_RUBY, SFX_FALL, SFX_SPLASH, SFX_BONK, SFX_HOP, SFX_DASH, SFX_DEAD, SFX_CLICK, SFX_SAVE, SFX_N };
+enum { SFX_SWORD, SFX_HIT, SFX_HURT, SFX_KILL, SFX_TEXT, SFX_PAGE, SFX_DOOR, SFX_CUT, SFX_HEART, SFX_RUBY, SFX_FALL, SFX_SPLASH, SFX_BONK, SFX_HOP, SFX_DASH, SFX_DEAD, SFX_CLICK, SFX_SAVE, SFX_PLANK, SFX_EQUIP, SFX_N };
 static std::vector<u8> g_snd[SFX_N];
 static bool g_audioOn = false, g_mute = false;
 struct Note { float f0, f1; int ms; float duty; float vol; };   // f0 slides to f1; duty 0 is noise
@@ -26,6 +26,7 @@ static void initAudio() {
     synth(SFX_CUT, { { 7000, 2500, 70, 0, .5f }, { 5000, 1500, 60, 0, .3f } }); synth(SFX_HEART, { { 880, 880, 50, .5f, .4f }, { 1320, 1320, 90, .5f, .4f } }); synth(SFX_RUBY, { { 1568, 1568, 40, .25f, .4f }, { 2093, 2093, 100, .25f, .4f } });
     synth(SFX_FALL, { { 1200, 120, 500, .5f, .4f } }); synth(SFX_SPLASH, { { 2500, 7000, 80, 0, .5f }, { 6000, 1500, 140, 0, .4f } }); synth(SFX_BONK, { { 160, 60, 140, .5f, .8f } }); synth(SFX_HOP, { { 300, 800, 110, .5f, .4f } });
     synth(SFX_DASH, { { 1500, 1500, 24, 0, .3f } }); synth(SFX_DEAD, { { 660, 640, 150, .5f, .5f }, { 520, 500, 150, .5f, .5f }, { 390, 370, 150, .5f, .5f }, { 260, 100, 500, .5f, .5f } }); synth(SFX_CLICK, { { 1400, 1400, 12, .25f, .2f } }); synth(SFX_SAVE, { { 660, 660, 50, .5f, .4f }, { 990, 990, 90, .5f, .4f } });
+    synth(SFX_PLANK, { { 220, 150, 28, .5f, .5f }, { 330, 240, 34, .5f, .4f } }); synth(SFX_EQUIP, { { 780, 780, 30, .5f, .4f }, { 1170, 1170, 60, .25f, .4f } });
     g_audioOn = true;
 }
 static void sfx(int id) { if (g_audioOn && !g_mute && id >= 0 && id < SFX_N) PlaySoundA((LPCSTR)g_snd[id].data(), 0, SND_MEMORY | SND_ASYNC | SND_NODEFAULT); }

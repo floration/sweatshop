@@ -1,0 +1,123 @@
+#pragma once
+// Items: the bag (6x4), the three slots on the screen, and what each item does.
+// A new item is one line in ITEMS, its effect in useItem (active) or an equipped() check (passive),
+// and a room for it in devmap.h (it gets an empty one there until then).
+struct ItemDef { const char* name; const char* what; const char* icon; bool active; };
+enum { IT_PLANK, IT_SHOES, IT_N };
+static const ItemDef ITEMS[IT_N] = {
+    { "PLANK", "Lies down over gaps one tile wide.", "IconPlank", false },
+    { "HOP SHOES", "Jump 1.5 tiles. Even up a ledge.", "IconShoe", true },
+};
+static const int INV_W = 6, INV_H = 4, INV_N = INV_W * INV_H, SLOT_N = 3, SLOT_X = GW - 3 - SLOT_N * 20 + 2, TILE = 16;
+struct Inventory { int item[INV_N], slot[SLOT_N], cur = 0, flash[SLOT_N] = {}, rep = 0; Inventory() { for (int& i : item) i = -1; for (int& i : slot) i = -1; } };
+static Inventory g_inv;                 // apart from G: dying or starting over keeps it
+static bool g_padNames = false;         // the last press came from a gamepad
+static const char* slotKey(int i) { static const char* K[2][SLOT_N] = { { "C", "V", "B" }, { "X", "Y", "R" } }; return K[g_padNames][i]; }
+static int slotOf(int id) { for (int i = 0; i < SLOT_N; i++) if (id >= 0 && g_inv.slot[i] == id) return i; return -1; }
+static bool equipped(int id) { return slotOf(id) >= 0; }
+
+// ---- the plank ----
+// a run of pit through px,py along one axis: at most a tile of it, with ground at both ends
+static bool gapAt(int px, int py, bool ns, int& a, int& b) {
+    auto at = [&](int k) { return colAt(G.R, ns ? px : px + k, ns ? py + k : py); }; if (at(0) != C_PIT) return false;
+    a = b = 0; while (b - a < TILE && at(a - 1) == C_PIT) a--; while (b - a < TILE && at(b + 1) == C_PIT) b++;
+    auto ground = [&](int c) { return !blocks(c, WHO_PLAYER) && c != C_WATER && c != C_PIT; };
+    if (b - a >= TILE || !ground(at(a - 1)) || !ground(at(b + 1))) return false;
+    a += ns ? py : px; b += ns ? py : px; return true;
+}
+// where trenches meet neither run ends at ground: there each way has to reach ground or a plain stretch of trench within the tile
+static bool bendAt(int px, int py, bool ns, int& a, int& b) {
+    int lo[2], hi[2]; if (colAt(G.R, px, py) != C_PIT) return false;
+    for (int q = 0; q < 2; q++) {
+        auto ends = [&](int k) { int x = q ? px : px + k, y = q ? py + k : py, u, v, c = colAt(G.R, x, y); return c == C_PIT ? gapAt(x, y, !q, u, v) : !blocks(c, WHO_PLAYER) && c != C_WATER; };
+        lo[q] = hi[q] = 0; while (hi[q] - lo[q] < TILE && !ends(lo[q] - 1)) lo[q]--; while (hi[q] - lo[q] < TILE && !ends(hi[q] + 1)) hi[q]++;
+        if (hi[q] - lo[q] >= TILE) return false;
+    }
+    a = lo[ns] + (ns ? py : px); b = hi[ns] + (ns ? py : px); return true;
+}
+// can a plank carry px,py? ns: the way to try first, and on return the way it lies
+static bool plankAt(int px, int py, bool& ns, int& a, int& b) {
+    if (gapAt(px, py, ns, a, b)) return true; if (gapAt(px, py, !ns, a, b)) { ns = !ns; return true; } return bendAt(px, py, ns, a, b);
+}
+static bool onPlank(int px, int py) { int a, b; bool ns = false; return equipped(IT_PLANK) && plankAt(px, py, ns, a, b); }
+static const int PLANK_T = 6;
+// lays it out a few steps before you get there, moves it along under you and pulls it in behind you
+static void plankTick() {
+    Player& p = G.p; int x = p.x, y = p.y - 3, a = 0, b = 0; bool want = false, ns = p.dir <= DIR_N; Plank* cur = 0; for (auto& k : G.planks) if (k.on) cur = &k;
+    if (equipped(IT_PLANK) && !p.air && !p.hop) {
+        bool way = cur ? cur->ns : ns; want = plankAt(x, y, way, a, b); if (want) ns = way;
+        for (int s = 1; s <= 11 && !want; s++) if (colAt(G.R, x + DX[p.dir] * s, y + DY[p.dir] * s) == C_PIT) { way = ns; want = plankAt(x + DX[p.dir] * s, y + DY[p.dir] * s, way, a, b) && way == ns; break; }
+        if (!want && cur) { int q = cur->ns ? y : x, m = (cur->a + cur->b) / 2; if (q >= cur->a - 7 && q <= cur->b + 7) { way = cur->ns; want = plankAt(way ? x : m, way ? m : y, way, a, b) && way == cur->ns; if (want) ns = way; } }
+    }
+    int me = ns ? y : x, at = ns ? p.x : p.y;
+    if (want && !(cur && cur->ns == ns && cur->a == a && cur->b == b)) { if (cur) cur->on = false; cur = 0; for (auto& k : G.planks) if (k.ns == ns && k.a == a && k.b == b && abs(k.at - at) < 6) cur = &k; if (!cur) { G.planks.push_back({ a, b, at, me * 2 <= a + b ? -1 : 1, me >= a && me <= b ? PLANK_T : 0, ns, true }); cur = &G.planks.back(); sfx(SFX_PLANK); } cur->on = true; }
+    if (!want && cur) { cur->on = false; cur->from = me * 2 <= cur->a + cur->b ? -1 : 1; }
+    for (auto& k : G.planks) { if (k.on) { k.at = at; if (k.t < PLANK_T) k.t++; } else k.t--; }
+    G.planks.erase(std::remove_if(G.planks.begin(), G.planks.end(), [](const Plank& k) { return !k.on && k.t <= 0; }), G.planks.end());
+}
+static void drawPlanks(int ox, int oy) {
+    for (auto& k : G.planks) {
+        int m = (k.a + k.b + 1) / 2, n = 24 * k.t / PLANK_T, s = m - 12 + (k.from > 0 ? 24 - n : 0);
+        if (k.ns) { Clip c(ox + k.at - 8, oy + s, 16, n); drawSprite(spr("PlankDown"), 0, ox + k.at, oy + m); }
+        else { Clip c(ox + s, oy + k.at - 14, n, 18); drawSprite(spr("PlankAcross"), 0, ox + m, oy + k.at); }
+    }
+}
+
+// ---- the jump ----
+// where it ends is settled at takeoff: the full length; a little more if that would be on a ledge; less if something is in the way
+static void startJump(int ix, int iy) {
+    Player& p = G.p; const Settings& S = P.set; if (!ix && !iy) { ix = DX[p.dir]; iy = DY[p.dir]; }
+    auto reach = [&](int dx, int dy) { float one = dx && dy ? .7071f : 1; int lim = (int)roundf((S.jumpDist + 12) * one), n = 0; while (n < lim && playerFits(G.R, p.x + dx * (n + 1), p.y + dy * (n + 1), true, WHO_AIR)) n++; return n; };
+    int n = reach(ix, iy);
+    if (ix && iy && n < 8) { int nx = reach(ix, 0), ny = reach(0, iy); if (nx >= ny) { n = nx; iy = 0; } else { n = ny; ix = 0; } }   // along a wall instead of into it
+    int full = (int)roundf(S.jumpDist * (ix && iy ? .7071f : 1)), far_ = n; auto lands = [&](int k) { return playerFits(G.R, p.x + ix * k, p.y + iy * k); };
+    n = tmin(n, full); int k = n; while (k <= far_ && !lands(k)) k++; if (k <= far_) n = k; else while (n > 0 && !lands(n)) n--;
+    if (!((DX[p.dir] && DX[p.dir] == ix) || (DY[p.dir] && DY[p.dir] == iy))) p.dir = iy > 0 ? DIR_S : iy < 0 ? DIR_N : ix > 0 ? DIR_E : DIR_W;
+    p.air = 1; p.airLen = tmax(1, (int)S.jumpTime * tmax(n, full) / tmax(1, full)); p.airN = n; p.airX = p.x; p.airY = p.y; p.airDx = ix; p.airDy = iy; p.dash = p.charge = p.swing = p.ledge = 0; p.moving = false; p.lastIn = -1; sfx(SFX_HOP);
+}
+static void airTick() {
+    Player& p = G.p; float t = tmin(1.f, p.air / (float)p.airLen); int n = (int)roundf(p.airN * t); p.x = p.airX + p.airDx * n; p.y = p.airY + p.airDy * n; p.z = sinf(t * 3.14159f) * P.set.jumpHigh;
+    if (++p.air > p.airLen) { p.air = 0; p.z = 0; }
+}
+
+// a press on slot i; true when it used the step up
+static bool useItem(int i, int ix, int iy) {
+    int id = g_inv.slot[i]; if (id < 0 || !ITEMS[id].active) return false;
+    G.p.buf[i] = 0; g_inv.flash[i] = 8;
+    switch (id) { case IT_SHOES: startJump(ix, iy); return true; }
+    return false;
+}
+
+// ---- the bag ----
+static void openInv() { G.mode = M_INV; G.t = 0; g_inv.rep = 0; sfx(SFX_PAGE); }
+static void equip(int i) {   // the item under the cursor goes to slot i, or comes off if it is there already
+    int id = g_inv.item[g_inv.cur]; if (id < 0) { if (g_inv.slot[i] >= 0) { g_inv.slot[i] = -1; sfx(SFX_CLICK); } return; }
+    int was = slotOf(id); if (was == i) { g_inv.slot[i] = -1; sfx(SFX_CLICK); return; }
+    if (was >= 0) g_inv.slot[was] = g_inv.slot[i]; g_inv.slot[i] = id; g_inv.flash[i] = 8; sfx(SFX_EQUIP);   // two items on two slots trade places
+}
+static void invTick() {
+    Inventory& v = g_inv; if (g_pad.inv || g_pad.bp) { G.mode = M_PLAY; G.p.lastIn = -1; memset(G.p.buf, 0, sizeof G.p.buf); g_pad.ap = g_pad.bp = false; sfx(SFX_CLICK); return; }
+    int dx = (int)g_pad.right - (int)g_pad.left, dy = (int)g_pad.down - (int)g_pad.up; if (!dx && !dy) v.rep = 0;
+    else if (v.rep++ == 0 || (v.rep > 16 && v.rep % 6 == 0)) { int cx = (v.cur % INV_W + dx + INV_W) % INV_W, cy = (v.cur / INV_W + dy + INV_H) % INV_H; v.cur = cy * INV_W + cx; sfx(SFX_CLICK); }
+    for (int i = 0; i < SLOT_N; i++) if (g_pad.sp[i]) equip(i);
+    if (g_pad.ap && v.item[v.cur] >= 0) { int s = slotOf(v.item[v.cur]); for (int i = 0; i < SLOT_N && s < 0; i++) if (v.slot[i] < 0) s = i; if (s >= 0) equip(s); else sfx(SFX_BONK); }
+}
+static void cellBox(int x, int y, u32 paper, u32 ink) { fill(x + 1, y, 16, 18, ink); fill(x, y + 1, 18, 16, ink); fill(x + 1, y + 1, 16, 16, paper); }
+static void icon(int id, int x, int y, int k = 1) { int s = spr(ITEMS[id].icon); if (s < 0) return; const Sprite& q = P.sprites[s]; drawSprite(s, 0, x + (8 - q.fw * 4 + q.ox) * k, y + (8 - q.fh * 4 + q.oy) * k, k); }
+static void drawSlots(int y) {
+    u32 pa = (u32)P.set.paper, ink = (u32)P.set.ink;
+    for (int i = 0; i < SLOT_N; i++) {
+        int x = SLOT_X + i * 20; if (g_inv.flash[i] > 0) g_inv.flash[i]--; cellBox(x, y, g_inv.flash[i] ? 0xFFD866 : pa, ink); if (g_inv.slot[i] >= 0) icon(g_inv.slot[i], x + 1, y + 1);
+        std::string n = slotKey(i); for (int k = 0; k < 8; k++) { static const int OX[8] = { 1, -1, 0, 0, 1, 1, -1, -1 }, OY[8] = { 0, 0, 1, -1, 1, -1, 1, -1 }; text8(x + 5 + OX[k], y + 18 + OY[k], n, ink); } text8(x + 5, y + 18, n, 0xFFFFFF);
+    }
+}
+static void drawInv() {
+    const Inventory& v = g_inv; u32 pa = (u32)P.set.paper, ink = (u32)P.set.ink; int up = tmax(0, 8 - G.t), x = 8, y = 32 + up * up * 2; paperBox(x, y, GW - 16, 109, pa, ink);
+    int gx = x + 9, gy = y + 8;
+    for (int i = 0; i < INV_N; i++) { int cx = gx + i % INV_W * 19, cy = gy + i / INV_W * 19; cellBox(cx, cy, pa, mix(ink, pa, 110)); int id = v.item[i]; if (id < 0) continue; icon(id, cx + 1, cy + 1); int s = slotOf(id); if (s >= 0) { fill(cx + 9, cy + 8, 9, 10, ink); text8(cx + 10, cy + 9, slotKey(s), pa); } }
+    { int cx = gx + v.cur % INV_W * 19 - 1, cy = gy + v.cur / INV_W * 19 - 1; u32 c = g_tick >> 3 & 1 ? 0xE02840 : 0xFF8090; box(cx - 1, cy - 1, 22, 22, c); box(cx, cy, 20, 20, c); }
+    int tx = gx + 120, id = v.item[v.cur];
+    if (id >= 0) { const ItemDef& d = ITEMS[id]; icon(id, tx, gy, 2); text8(tx + 38, gy + 6, d.active ? "PRESS" : "ALWAYS", ink); text8(tx + 38, gy + 16, d.active ? "TO USE" : "ON", ink); text8(tx, gy + 36, d.name, 0xC02038); std::vector<std::string> l = wrap(d.what, 13); for (size_t i = 0; i < l.size() && i < 4; i++) text8(tx, gy + 47 + (int)i * 10, l[i], ink); }
+    else text8(tx, gy + 36, "EMPTY", mix(ink, pa, 110));
+    std::string h = std::string(slotKey(0)) + " " + slotKey(1) + " " + slotKey(2) + ": equip"; text8(gx, gy + 84, h, ink); h = g_padNames ? "START: back" : "TAB: back"; text8(tx, gy + 84, h, ink);
+}

@@ -29,6 +29,7 @@ struct Sheet { const char* name; int first, cols, rows; };
 // tile 0 is "nothing"
 static const Sheet SHEETS[3] = { { "FIELD", 1, 100, 54 }, { "ICE", 5401, 80, 48 }, { "EXTRA", 9241, 32, 64 } };
 static const int TILE_N = 9241 + 32 * 64;
+static const int PIT_TILES = 9241 + 32 * 63;   // 16 pit tiles in the last row of EXTRA, by which sides are ground: 1 N, 2 S, 4 E, 8 W
 struct TileAnim { int first = 0, w = 1, h = 1, frames = 2, step = 1, delay = 12; };   // step: how many tile ids to the next frame
 
 // ---- world ----
@@ -78,6 +79,7 @@ struct Settings {
     float swing1 = 4, swing2 = 5, swing3 = 7, swordReach = 15, swordWide = 28, swordDmg = 1;
     float knock = 3, knockTime = 10, iframes = 60, hearts = 3, ledgeWait = 20;
     float slide = 5, warpTime = 24, textSpeed = 2, talkReach = 10, animWalk = 7;
+    float jumpDist = 24, jumpTime = 16, jumpHigh = 13, devStart = 1;
     float paper = 0xEDEDED, ink = 0x111111;
 };
 struct SetDef { const char* key; float Settings::* p; float lo, hi, step; const char* label; };
@@ -95,6 +97,8 @@ static const SetDef SETS[] = {
     { "hearts", &Settings::hearts, 1, 10, 1, "HEARTS" }, { "ledge", &Settings::ledgeWait, 0, 60, 1, "LEDGE HOP WAIT" },
     { "slide", &Settings::slide, 1, 32, .5f, "ROOM SLIDE SPEED" }, { "warptime", &Settings::warpTime, 1, 120, 1, "DOOR FADE TIME" },
     { "textspeed", &Settings::textSpeed, 1, 12, 1, "TEXT, FRAMES/LETTER" }, { "talkreach", &Settings::talkReach, 2, 32, 1, "TALK REACH" }, { "animwalk", &Settings::animWalk, 1, 30, 1, "WALK ANIM DELAY" },
+    { "jumpdist", &Settings::jumpDist, 4, 96, 1, "JUMP LENGTH, PX" }, { "jumptime", &Settings::jumpTime, 4, 60, 1, "JUMP TIME" }, { "jumphigh", &Settings::jumpHigh, 0, 40, 1, "JUMP HEIGHT, PX" },
+    { "devstart", &Settings::devStart, 0, 1, 1, "START ON THE DEV MAP" },
     { "paper", &Settings::paper, 0, 16777215, 1, 0 }, { "ink", &Settings::ink, 0, 16777215, 1, 0 },
 };
 static const int SET_N = sizeof SETS / sizeof SETS[0];

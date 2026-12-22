@@ -7,10 +7,28 @@ PLAYING
   Arrows or WASD   walk
   Z, J or Space    sword; talk or read when you face someone or a sign
   X, K or Shift    hold to charge a dash, then run until you hit something (steer away to stop)
+  Tab or I         inventory
+  C, V, B          use the item on slot 1, 2 or 3 (the keys 1, 2, 3 work too)
   M                sound on and off
   F1               editor
   F11, Alt+Enter   fullscreen
-  Gamepad          stick or d-pad, A or X sword/talk, B or Y dash
+  Gamepad          stick or d-pad, A sword/talk, B dash, X, Y and right shoulder are the slots, Start inventory
+
+ITEMS
+  Three slots at the top right, and a bag of 6x4. In the bag, move the cursor onto an item and press a slot's
+  button to put it there; press it again to take it off. Z uses the first free slot. The game waits meanwhile.
+  Some items work by themselves while they are equipped, others when you press their slot's button.
+    PLANK        always on. Lies down in front of you over any gap one tile (16 px) wide and is pulled in
+                 behind you. Two tiles is too far.
+    HOP SHOES    press. Jumps 1.5 tiles the way you hold (or face), over holes and water and up or down
+                 ledges one tile high. Nothing can hit you in the air.
+
+THE DEV MAP
+  The game starts on the dev map for now: one test room for every item in the bag, side by side.
+  The village is untouched. To start there again, open the editor (F1), SETTINGS, START ON THE DEV MAP: 0.
+  Or in WORLD go to any village room and press T.
+  The rooms are on map 99 and can be edited like any other. One that's missing is made again at the next start.
+  Items are in src\items.h, their rooms in src\devmap.h. A new item without a room of its own gets an empty one.
 
   Walk off the edge of a room and the screen slides to the next one. Doors close to a circle.
   Cut bushes, swim, climb ladders, slip on ice, don't fall in holes. Pushing against a corner nudges
@@ -38,7 +56,7 @@ THE EDITOR (F1)
   TILES     Draw on the tile sheets, set each tile's usual collision, animate tiles.
   PALETTES  All palettes, 4 colors each. A change shows everywhere at once.
   ACTORS    Kinds of people, enemies, items and props: sprites, behavior, speed, health, damage, usual line.
-  SETTINGS  Walking, dashing, sword, knockback, slide speed, text speed, paper and ink colors.
+  SETTINGS  Walking, dashing, jumping, sword, knockback, slide speed, text speed, paper and ink colors.
 
   To make your saved world the built-in one, copy link_world.txt over data\world.txt and build.
 

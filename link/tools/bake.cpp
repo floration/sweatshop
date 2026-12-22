@@ -3,6 +3,7 @@
 //   data\world.txt  the first world, put together from the packs' example layouts (only when it's missing)
 #include "img.h"
 #include "../src/project.h"
+#include <functional>
 static const std::string Z = "assets\\zink\\Legend_of_Zink_Asset_Pack\\", I = "assets\\ice\\LOZ_Ice_Zone_Asset_Pack_Update\\";
 static Project P; static FontArt F;
 
@@ -174,6 +175,41 @@ static int g_treeAt[2][2];
 
 #include "world_gen.h"
 
+// ---- our own art, made after everything else so no palette or tile number the world uses moves ----
+static void ownSprite(const char* name, int w, int h, int ox, int oy, int pal, std::function<int(int, int)> px) {
+    Sprite s; s.name = name; s.fw = w; s.fh = h; s.ox = ox; s.oy = oy; s.cells.resize((size_t)w * h);
+    for (int y = 0; y < h * 8; y++) for (int x = 0; x < w * 8; x++) { SCell& c = s.at(0, x >> 3, y >> 3); c.pal = (u8)pal; c.px[(y & 7) * 8 + (x & 7)] = (u8)px(x, y); }
+    P.sprites.push_back(s);
+}
+static void ownArt() {
+    // pits with a cut edge on whichever sides are ground
+    Pal g; g.name = "PIT"; g.c[0] = g_sheet[0].at(50, 40); g.c[1] = 0x000000; g.c[2] = 0x503000; g.c[3] = 0xA87000; int gp = (int)P.pals.size(); P.pals.push_back(g);
+    for (int m = 0; m < 16; m++) {
+        Tile& t = P.tiles[PIT_TILES + m]; t.pal = (u8)gp; t.col = C_PIT;
+        for (int y = 0; y < 8; y++) for (int x = 0; x < 8; x++) {
+            int v = 2;
+            if (m & 2) { if (y == 7) v = x % 4 == 1 ? 1 : 3; else if (y == 6) v = x & 1 ? 3 : 2; }
+            if (m & 8) { if (x == 0) v = y % 4 == 2 ? 1 : 3; else if (x == 1) v = y & 1 ? 4 : 3; }
+            if (m & 4) { if (x == 7) v = y % 4 == 0 ? 1 : 3; else if (x == 6) v = y & 1 ? 3 : 4; }
+            if (m & 1) { static const char* R[5] = { "31333133", "44344434", "34443444", "33433343", "23232323" }; if (y < 5 && !(m & 8 && x == 0) && !(m & 4 && x == 7)) v = R[y][x] - '0'; }
+            t.px[y * 8 + x] = (u8)v;
+        }
+    }
+    Pal b; b.name = "PLANK"; b.c[0] = 0x000000; b.c[1] = 0x704010; b.c[2] = 0xC88838; b.c[3] = 0xF8D078; int bp = (int)P.pals.size(); P.pals.push_back(b);
+    // two boards side by side: a runs along them 0..len-1, c across them 0..10
+    auto board = [](int a, int c, int len) {
+        if (a < 0 || a >= len || c < 0 || c > 10) return 0;
+        if (a == 0 || a == len - 1) return c == 0 || c == 5 || c == 10 ? 0 : 1;
+        if (c == 0 || c == 5 || c == 10) return 1;
+        int k = c % 5; if ((a == 2 || a == len - 3) && k == 2) return 1;   // nails
+        if (k == 1) return 4; if (k == 4) return 2;
+        return (a * 3 + (c > 5 ? 5 : 0)) % 11 < 3 && k == 3 ? 2 : 3;       // grain
+    };
+    ownSprite("PlankAcross", 3, 2, 12, 13, bp, [&](int x, int y) { return board(x, y - 3, 24); });
+    ownSprite("PlankDown", 2, 3, 8, 12, bp, [&](int x, int y) { return board(y, x - 3, 24); });
+    ownSprite("IconPlank", 2, 2, 8, 16, bp, [&](int x, int y) { return board(x, y - 3, 16); });
+}
+
 int main(int argc, char**) {
     CoInitializeEx(0, COINIT_MULTITHREADED);
     if (!loadPNG(Z + "Tiles\\tileBaseTileset.png", g_sheet[0]) || !loadPNG(I + "Tiles\\tileIceZoneTileset.png", g_sheet[1])) { printf("bake: the art packs aren't in assets\\ (put both zips in uploads\\)\n"); return 1; }
@@ -185,11 +221,11 @@ int main(int argc, char**) {
     for (int s = 0; s < 3; s++) for (int y = 0; y < g_sheet[s].h; y += 8) for (int x = 0; x < g_sheet[s].w; x += 8) { Key k = keyOf(g_sheet[s], x, y); bool clear = true; for (u32 c : k) clear &= c == CLEAR; g_pool[s].emplace(k, clear ? 0 : tileId(s, x, y)); }
     composeWorld();          // pictures of every map; adds the cells neither sheet has to the extra sheet
     printf("extra sheet: %d of %d rows used\n", (g_ey + g_eh) / 8, SHEETS[2].rows);
-    if (g_ey + g_eh > g_sheet[2].h) { printf("bake: the extra sheet is full\n"); return 1; }
+    if (g_ey + g_eh > g_sheet[2].h - 8) { printf("bake: the extra sheet is full\n"); return 1; }
     bakeSheet(0, "FIELD"); bakeSheet(1, "ICE"); bakeSheet(2, "EXTRA"); collisions();
     // water, waves, waterfall and posts move
     P.anims.push_back({ tileId(0, 0, 240), 42, 6, 4, 600, 12 }); P.anims.push_back({ tileId(0, 208, 192), 2, 6, 4, 2, 6 }); P.anims.push_back({ tileId(0, 272, 192), 2, 6, 4, 2, 14 });
-    sprites();
+    sprites(); ownArt();
     printf("%d palettes, %d sprites\n", (int)P.pals.size(), (int)P.sprites.size());
     if (P.pals.size() > 254) { printf("bake: too many palettes\n"); return 1; }
     // paper frame: the 32px sheet's page with the folded corner, at 112,144

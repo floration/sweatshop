@@ -1,0 +1,56 @@
+#pragma once
+// The dev map: one test room per item in the bag, side by side on map 99. Rooms that are missing get made here;
+// ones that exist are left alone, so changes from the editor stay.
+static int field(int px, int py) { return 1 + (py / 8) * SHEETS[0].cols + px / 8; }   // a FIELD tile by its place on the sheet
+struct DevRoom {   // everything here is in 16 px tiles, 16 x 9 to a room
+    Room r;
+    void cell(int cx, int cy, int t, int c) { if (!r.in(cx, cy)) return; size_t k = (size_t)cy * r.w + cx; r.L[0][k].t = (u16)t; r.col[k] = (u8)c; }
+    void block(int x, int y, int px, int py, int c) { for (int j = 0; j < 2; j++) for (int i = 0; i < 2; i++) cell(x * 2 + i, y * 2 + j, field(px + i * 8, py + j * 8), c); }
+    void pit(int x, int y, int w, int h) { for (int j = 0; j < h * 2; j++) for (int i = 0; i < w * 2; i++) cell(x * 2 + i, y * 2 + j, PIT_TILES, C_PIT); }
+    void grass(int x, int y) { block(x, y, 112, 104, C_OPEN); }
+    void sign(int x, int y, const char* t) { block(x, y, 240, 176, C_SOLID); Obj o; o.type = O_SIGN; o.x = x * 16; o.y = y * 16; o.text = t; r.objs.push_back(o); }
+    void ruby(int x, int y) { Obj o; o.def = P.actor("RUBY"); if (o.def < 0) return; o.x = x * 16 + 8; o.y = y * 16 + 14; r.objs.push_back(o); }
+    // grass, trees along the top and bottom, boulders down the sides with a way through low down
+    void shell(const std::string& name) {
+        r.name = name; r.map = DEV_MAP; r.size(32, 18); static const int T[2][4] = { { 1423, 1424, 1425, 1426 }, { 1523, 1322, 1323, 1526 } };
+        for (int y = 0; y < 9; y++) for (int x = 0; x < 16; x++) grass(x, y);
+        for (int x = 0; x < 32; x++) for (int y = 0; y < 2; y++) { cell(x, y, T[y][x & 3], C_SOLID); cell(x, 16 + y, T[y][x & 3], C_SOLID); }
+        for (int y = 1; y < 6; y++) { block(0, y, 304, 144, C_SOLID); block(15, y, 304, 144, C_SOLID); }
+    }
+    // pit edges depend on what is next to them
+    void finish() {
+        auto pit = [&](int x, int y) { return !r.in(x, y) || r.col[(size_t)y * r.w + x] == C_PIT; };
+        for (int y = 0; y < r.h; y++) for (int x = 0; x < r.w; x++) if (r.col[(size_t)y * r.w + x] == C_PIT) r.L[0][(size_t)y * r.w + x].t = (u16)(PIT_TILES + !pit(x, y - 1) + !pit(x, y + 1) * 2 + !pit(x + 1, y) * 4 + !pit(x - 1, y) * 8);
+    }
+};
+static void plankRoom(DevRoom& d) {
+    d.sign(2, 4, "PLANK. Equip it and walk over any gap one tile wide. Two tiles is too far: try the big hole.");
+    d.pit(4, 1, 1, 5);                               // across, west to east
+    d.pit(6, 2, 1, 1); d.pit(7, 4, 1, 1);            // single holes, any way
+    d.pit(9, 1, 1, 3); d.pit(10, 3, 5, 1);           // a corner that only the plank gets into
+    d.pit(12, 5, 2, 2);                              // too wide
+    d.ruby(11, 2); d.ruby(13, 2);
+}
+static void shoesRoom(DevRoom& d) {
+    d.sign(2, 4, "HOP SHOES. Press the slot's button to jump 1.5 tiles: over holes, from island to island, and up the ledge.");
+    d.pit(4, 1, 5, 3); d.grass(5, 2); d.grass(7, 2); // islands
+    d.pit(4, 5, 5, 1);                               // north to south
+    // a ledge with a west side and a south side
+    for (int y = 1; y < 4; y++) d.block(10, y, 80, 32, C_LEDGE_W);
+    for (int x = 11; x < 15; x++) { d.block(x, 4, 112, 80, C_LEDGE_S); for (int i = 0; i < 2; i++) d.cell(x * 2 + i, 7, field(112 + i * 8, 56), C_OPEN); }
+    d.block(10, 4, 80, 80, C_LEDGE_S); d.ruby(12, 3); d.ruby(13, 3);
+}
+static bool holds(int id) { for (int i : g_inv.item) if (i == id) return true; return false; }
+static void syncDevMap() {
+    int right = 0; bool start = false; for (auto& r : P.rooms) if (r.map == DEV_MAP) { right = tmax(right, r.x + r.w); for (auto& o : r.objs) start |= o.type == O_START; }
+    for (int id = 0; id < IT_N; id++) {
+        std::string name = std::string("DEV ") + ITEMS[id].name; if (!holds(id) || P.room(name) >= 0) continue;
+        DevRoom d; d.shell(name);
+        switch (id) { case IT_PLANK: plankRoom(d); break; case IT_SHOES: shoesRoom(d); break; default: d.sign(2, 4, ITEMS[id].what); }
+        d.finish(); d.r.x = right; right += d.r.w; if (!start) { Obj o; o.type = O_START; o.x = 16; o.y = 100; d.r.objs.push_back(o); start = true; }
+        P.rooms.push_back(d.r);
+    }
+}
+// into the first free cell of the bag, and its room onto the dev map
+static bool giveItem(int id) { if (!holds(id)) { int k = 0; while (k < INV_N && g_inv.item[k] >= 0) k++; if (k == INV_N) return false; g_inv.item[k] = id; } syncDevMap(); return true; }
+static void startItems() { giveItem(IT_PLANK); giveItem(IT_SHOES); }

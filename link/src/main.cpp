@@ -10,12 +10,13 @@ static const unsigned char WORLD[] = {
 #include "audio.h"
 #include "vk.h"
 #include "game.h"
+#include "devmap.h"
 #include "ui.h"
 #include "editor.h"
 #include "tests.h"
 
 static HWND g_hwnd; static bool g_full = false, g_run = true; static WINDOWPLACEMENT g_wp = { sizeof g_wp };
-static bool g_padAp = false, g_padBp = false;   // presses since the last game step
+static bool g_padAp = false, g_padBp = false, g_padInv = false, g_padSp[3] = {};   // presses since the last game step
 
 static void fullscreen() {
     DWORD st = (DWORD)GetWindowLongPtrA(g_hwnd, GWL_STYLE); g_full = !g_full;
@@ -47,7 +48,8 @@ static LRESULT CALLBACK proc(HWND h, UINT m, WPARAM w, LPARAM l) {
         bool rep = l >> 30 & 1; int k = (int)w & 255; if (!rep || k == VK_BACK || (k >= VK_LEFT && k <= VK_DOWN)) U.keys.push_back(k); if (k == VK_SHIFT) U.shift = true; if (k == VK_CONTROL) U.ctrl = true; U.held[k] = true; if (rep) return 0;
         if (k == VK_F11) fullscreen(); if (k == VK_ESCAPE && g_full && !g_edOn) fullscreen();
         if (k == VK_F1) { if (g_edOn) edPlay(); else edOpen(); vkComputeViewport(); U.keys.clear(); U.lp = U.rp = false; return 0; }
-        if (!g_edOn) { if (k == 'Z' || k == 'J' || k == VK_SPACE || k == VK_RETURN) g_padAp = true; if (k == 'X' || k == 'K' || k == VK_SHIFT) g_padBp = true; if (k == 'M') g_mute = !g_mute; }
+        if (!g_edOn) { if (k == 'Z' || k == 'J' || k == VK_SPACE || k == VK_RETURN) g_padAp = true; if (k == 'X' || k == 'K' || k == VK_SHIFT) g_padBp = true; if (k == 'M') g_mute = !g_mute;
+            for (int i = 0; i < SLOT_N; i++) if (k == "CVB"[i] || k == '1' + i) g_padSp[i] = true; if (k == VK_TAB || k == 'I') g_padInv = true; g_padNames = false; }
         return 0; }
     case WM_KEYUP: { int k = (int)w & 255; U.held[k] = false; if (k == VK_SHIFT) U.shift = false; if (k == VK_CONTROL) U.ctrl = false; return 0; }
     }
@@ -63,8 +65,9 @@ static void readPad() {
     auto K = [](int a, int c) { return U.held[a] || U.held[c]; };
     g_pad.up = K(VK_UP, 'W') || (b & 1); g_pad.down = K(VK_DOWN, 'S') || (b & 2); g_pad.left = K(VK_LEFT, 'A') || (b & 4); g_pad.right = K(VK_RIGHT, 'D') || (b & 8);
     if (g_pad.up && g_pad.down) g_pad.up = g_pad.down = false; if (g_pad.left && g_pad.right) g_pad.left = g_pad.right = false;
-    g_pad.a = K('Z', 'J') || U.held[VK_SPACE] || (b & 0x5000); g_pad.b = K('X', 'K') || U.held[VK_SHIFT] || (b & 0xA000);
-    unsigned hit = b & ~last; last = b; if (hit & 0x5000) g_padAp = true; if (hit & 0xA000) g_padBp = true;
+    g_pad.a = K('Z', 'J') || U.held[VK_SPACE] || (b & 0x1000); g_pad.b = K('X', 'K') || U.held[VK_SHIFT] || (b & 0x2000);
+    unsigned hit = b & ~last; last = b; if (hit & 0x1000) g_padAp = true; if (hit & 0x2000) g_padBp = true; if (hit & 0x10) g_padInv = true; if (hit) g_padNames = true;
+    static const unsigned SB[3] = { 0x4000, 0x8000, 0x200 }; for (int i = 0; i < SLOT_N; i++) if (hit & SB[i]) g_padSp[i] = true;   // X, Y, right shoulder
 }
 
 static bool readFile(const std::string& p, std::string& o) { FILE* f = fopen(p.c_str(), "rb"); if (!f) return false; char b[4096]; size_t n; while ((n = fread(b, 1, sizeof b, f)) > 0) o.append(b, n); fclose(f); return true; }
@@ -85,11 +88,11 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
     std::string part = shots ? strstr(cmd, "--shots") + 7 : ""; while (!part.empty() && part[0] == ' ') part.erase(0, 1); while (!part.empty() && part.back() == ' ') part.pop_back();
     if (shots) { CreateDirectoryA((dir + "test_results").c_str(), 0); g_logf = fopen((dir + "test_results\\log_" + part + ".txt").c_str(), "w"); SetUnhandledExceptionFilter(crashed); std::set_terminate([] { RaiseException(0xE0000001, 0, 0, 0); }); }
     unpackArt(P, g_font, ART, sizeof ART); initFont(); Project art = P; std::string built((const char*)WORLD, sizeof WORLD);
-    if (shots) { loadText(P, built); buildAnims(); if (part == "window") testWindow(hi); else runTests(part, dir + "test_results\\", art); if (g_logf) fclose(g_logf); return 0; }
+    if (shots) { loadText(P, built); buildAnims(); startItems(); if (part == "window") testWindow(hi); else runTests(part, dir + "test_results\\", art); if (g_logf) fclose(g_logf); return 0; }
     g_logf = fopen((dir + "link.log").c_str(), "w"); std::string mine;
     if (readFile(g_savePath, mine)) { if (!loadText(P, mine)) { P = art; MessageBoxA(0, "link_world.txt could not be read, so the built-in world is used instead.\nThe file is left alone unless you save in the editor.", "Link", MB_OK | MB_ICONWARNING); loadText(P, built); } else say("Loaded link_world.txt"); }
     else loadText(P, built);
-    buildAnims();
+    buildAnims(); startItems();
     if (HMODULE u = GetModuleHandleA("user32.dll")) if (auto f = (BOOL(WINAPI*)())(void*)GetProcAddress(u, "SetProcessDPIAware")) f();
     for (const char* n : { "xinput1_4.dll", "xinput1_3.dll", "xinput9_1_0.dll" }) if (HMODULE x = LoadLibraryA(n)) { xiGet = (DWORD(WINAPI*)(DWORD, XPad*))(void*)GetProcAddress(x, "XInputGetState"); if (xiGet) break; }
     // 1280x720 is a whole multiple of both the game (5x) and the editor (2x)
@@ -106,10 +109,10 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
         // screens within a hair of 60 Hz step once per refresh, so motion stays even
         if (fabs(acc - 1 / 60.) < .0015) acc = 1 / 60.;
         bool was = g_edOn, step = false;
-        while (acc >= 1 / 60. - 1e-9) { acc -= 1 / 60.; g_tick++; step = true; if (!g_edOn) { readPad(); g_pad.ap = g_padAp; g_pad.bp = g_padBp; g_padAp = g_padBp = false; gameTick(); } }
+        while (acc >= 1 / 60. - 1e-9) { acc -= 1 / 60.; g_tick++; step = true; if (!g_edOn) { readPad(); g_pad.ap = g_padAp; g_pad.bp = g_padBp; g_padAp = g_padBp = false; g_pad.inv = g_padInv; g_padInv = false; for (int i = 0; i < SLOT_N; i++) { g_pad.sp[i] = g_padSp[i]; g_padSp[i] = false; } gameTick(); } }
         if (g_edOn) { edFrame(); U.keys.clear(); U.chars.clear(); U.lp = U.rp = U.mp = false; U.wheel = 0; U.pmx = U.mx; U.pmy = U.my; }
         else { if (step) drawGame(); U.keys.clear(); U.chars.clear(); U.lp = U.rp = U.mp = false; U.wheel = 0; }
-        if (was != g_edOn) { vkComputeViewport(); g_padAp = g_padBp = false; drawGame(); }
+        if (was != g_edOn) { vkComputeViewport(); g_padAp = g_padBp = g_padInv = false; memset(g_padSp, 0, sizeof g_padSp); drawGame(); }
         if (IsIconic(g_hwnd)) Sleep(16); else vkPresentFrame();
         if (dt < .001) Sleep(1);
     }
