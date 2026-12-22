@@ -89,6 +89,20 @@ static Hit probeC(int i, float mx, float my) {
 }
 static Hit probe(float mx, float my) { for (int i = (int)P.c.size() - 1; i >= 0; i--) if (P.c[i].used) { Hit h = probeC(i, mx, my); if (h.zone >= 0) return h; } Hit n = { -1, -1, 0, 60, -1, 0 }; return n; }
 
+// how long one trip round takes, in words
+static const char* tripText(const Pattern& p) { float b = turnLen(p) / (float)PPB; return F("%d steps, once round takes %.3g beat%s (%.2f s)", p.div, b, b == 1 ? "" : "s", b * 60 / P.bpm); }
+static void setSteps(int ci, int pi, int b) {
+    Pattern& p = P.c[ci].p[pi]; b = clampi(b, 1, STEPS); if (b == p.div) return; int a = p.div; p.div = (u8)b;
+    // steps with a length of their own stay where they are in time, and the loop just gets longer or shorter. Squeezed into a fixed
+    // time, every node goes to the spoke nearest to where it was on the clock
+    if (p.turn < FITS) { Pattern o = p; for (Node& n : p.s) n = emptyNode(); for (int i = 0; i < a; i++) if (o.s[i].on) { int t = (i * b + a / 2) / a % b; if (!p.s[t].on) { p.s[t] = o.s[i]; p.s[t].len = clampf(o.s[i].len * b / a, 0.25f, 32); } } }
+    if (selC == ci) selS = -1; mark();
+}
+static int nextSteps(const Circle& c, int v, int dir) { if (c.unlocked) return clampi(v + dir, 1, STEPS); int t = 2; if (dir > 0) { while (t <= v && t < STEPS) t *= 2; } else { while (t * 2 < v) t *= 2; } return t; }
+static void toggleLock(int ci) { snap(); Circle& c = P.c[ci]; c.unlocked ^= 1; if (!c.unlocked) for (int i = 0; i < PATS; i++) if (!pow2(c.p[i].div)) { int d = c.p[i].div, t = 2; while (t * 2 <= d) t *= 2; if (d - t >= t * 2 - d && t < STEPS) t *= 2; setSteps(ci, i, t); } mark(); }
+// the - and + in the middle of a circle
+static int hubBtn(int ci, float mx, float my) { const Circle& c = P.c[ci]; if (hubR(c) * zoom < 32) return 0; float dx = mx - scrX(c.x), dy = my - scrY(c.y); return dy < 7 || dy > 23 ? 0 : dx > -26 && dx < -9 ? -1 : dx > 9 && dx < 26 ? 1 : 0; }
+
 static void wake(int c) { if (P.seq[cur].pat[c] < 0) P.seq[cur].pat[c] = (i8)patOf(c); }
 static void pickNode(int c, int s, int k) { selC = c; selS = s; selK = k; tab = 0; }
 static void addNote(const Hit& h) {
@@ -106,6 +120,7 @@ static void mapInput() {
         g_active = ID_MAP; dX = MX; dY = MY; dMoved = false; dC = h.c; dStep = h.step;
         if (in.mp || h.c < 0) { drag = D_PAN; dOX = camX; dOY = camY; if (in.lp) { selC = selS = -1; tab = 2; } }
         else if (in.rp) { if (h.zone == 1) { drag = D_ERASE; eraseAt(h); } else if (h.zone == 0) { snap(); P.c[h.c].mute ^= 1; mark(); } }
+        else if (h.zone == 0 && hubBtn(h.c, MX, MY)) { int v = pattern(h.c).div, t = nextSteps(P.c[h.c], v, hubBtn(h.c, MX, MY)); selC = h.c; selS = -1; tab = 1; if (t != v) { snap(); setSteps(h.c, patOf(h.c), t); } }
         else if (h.zone == 0) { drag = D_MOVE; selC = h.c; selS = -1; tab = 1; dOX = P.c[h.c].x; dOY = P.c[h.c].y; }
         else if (h.zone == 2) { drag = D_SIZE; selC = h.c; selS = -1; tab = 1; }
         else if (h.k >= 0) { pickNode(h.c, h.step, h.k); hear(h.c, h.step, P.c[h.c].poly ? pattern(h.c).s[h.step].note[h.k] : -1); drag = shift ? D_VEL : D_NODE; dOX = pattern(h.c).s[h.step].vel; }
@@ -131,6 +146,7 @@ static void mapInput() {
     }
     if (over && !drag) {
         if (h.c < 0) g_hint = "Drag to look around, wheel to zoom. Drag instruments in from the left";
+        else if (h.zone == 0 && hubBtn(h.c, MX, MY)) g_hint = tripText(pattern(h.c));
         else if (h.zone == 0) g_hint = "Drag to move this circle, right-click to mute it";
         else if (h.zone == 2) g_hint = "Drag the rim to resize";
         else if (h.k >= 0) g_hint = "Drag to move, Shift-drag for loudness, right-click to erase";
@@ -140,7 +156,7 @@ static void mapInput() {
 
 static void drawCircle(int ci, bool anySolo, const Hit& hv) {
     Circle& c = P.c[ci]; Rc m = mapRc(); float x = scrX(c.x), y = scrY(c.y), Rr = c.r * zoom; if (x + Rr < m.x || x - Rr > m.x + m.w || y + Rr < m.y || y - Rr > m.y + m.h) return;
-    Pattern& p = pattern(ci); bool on = P.seq[cur].pat[ci] >= 0, loud = on && !c.mute && (!anySolo || c.solo), run = pos.playing && on; float k = loud ? 1.0f : 0.38f, hub = hubR(c) * zoom; Col col = colOf(c.inst); int len = TURN[p.turn]; float tick = (float)fmod(pos.tick, len), head = tick / len * TAU;
+    Pattern& p = pattern(ci); bool on = P.seq[cur].pat[ci] >= 0, loud = on && !c.mute && (!anySolo || c.solo), run = pos.playing && on; float k = loud ? 1.0f : 0.38f, hub = hubR(c) * zoom; Col col = colOf(c.inst); int len = turnLen(p); float tick = (float)fmod(pos.run, len), head = tick / len * TAU;
     if (loud) g.glow(x, y, Rr * 1.3f, alpha(col, clampf(lev[ci] * 0.55f, 0, 0.4f)));
     g.disc(x, y, Rr, mixc(PANEL, col, loud ? 0.07f : 0.02f)); g.ring(x, y, Rr, selC == ci ? 2.5f : 1.5f, selC == ci ? INK : alpha(col, 0.75f * k));
     u8 L[32]; int nl = lanes(c, L); float gap = c.r * 0.6f * zoom / nl;
@@ -163,7 +179,9 @@ static void drawCircle(int ci, bool anySolo, const Hit& hv) {
     if (hv.c == ci && hv.zone == 1 && hv.k < 0 && !drag) { float a = hv.step * stepA, rr = laneR(c, L, nl, hv.note) * zoom; g.ring(x + sinf(a) * rr, y - cosf(a) * rr, clampf(gap * 0.5f, 3, 8), 1.5f, INK); }
     if (run) { float sx = sinf(head), sy = -cosf(head); g.line(x + sx * hub, y + sy * hub, x + sx * (Rr - 1), y + sy * (Rr - 1), 2, alpha(INK, 0.9f * k)); }
     g.disc(x, y, hub, mixc(WELL, col, loud ? 0.16f + clampf(lev[ci], 0, 1) * 0.3f : 0.05f)); g.ring(x, y, hub, 1, alpha(col, 0.6f * k));
-    if (hub > 17) { std::string t = g.fit(c.name, hub * 1.75f); g.text(x, y - 10, t.c_str(), loud ? INK : DIM, 1); g.text(x, y + 4, c.mute ? "MUTED" : !on ? "OFF" : F("%d", patOf(ci) + 1), c.mute ? RED : col, 1); }
+    bool ctl = hub >= 32; float ty = ctl ? y - 18 : y - 10;
+    if (ctl) { int hb = hv.c == ci && hv.zone == 0 ? hubBtn(ci, MX, MY) : 0; bool lit = selC == ci || (hv.c == ci && hv.zone == 0); g.text(x, y + 10, F("%d", p.div), loud ? INK : DIM, 1); for (int d = -1; d <= 1; d += 2) { Col k = hb == d ? ACC : lit ? INK : DIM; g.rect(floorf(x) + d * 17 - 3, floorf(y) + 14, 7, 1, k); if (d > 0) g.rect(floorf(x) + 17, floorf(y) + 11, 1, 7, k); } }
+    if (hub > 17) { std::string t = g.fit(c.name, hub * 1.75f); g.text(x, ty, t.c_str(), loud ? INK : DIM, 1); g.text(x, ty + 14, c.mute ? "MUTED" : !on ? "OFF" : F("%d", patOf(ci) + 1), c.mute ? RED : col, 1); }
 }
 
 static void map() {
@@ -288,15 +306,13 @@ static void bottom() {
         Circle& c = P.c[selC]; Col col = colOf(c.inst); g.text(8, y + 5, g.fit(c.name, 70).c_str(), col); x = 82; int on = P.seq[cur].pat[selC]; { Rc r = { x, y, 34, 18 }; if (button(id, r, "OFF", on < 0, "This circle sits this sequence out", DIM) && on >= 0) { snap(); patOf(selC); P.seq[cur].pat[selC] = -1; mark(); } x += 37; }
         for (int i = 0; i < PATS; i++) { Rc r = { x, y, 24, 18 }; if (button(id + 1 + i, r, F("%d", i + 1), on == i, "The pattern this circle plays in this sequence. A bar underneath means it has something in it", col)) { snap(); P.seq[cur].pat[selC] = (i8)i; selS = -1; mark(); } if (patUsed(c.p[i])) g.rect(x + 4, y + 19, 16, 2, col); x += 26; } x += 6;
         Pattern& p = pattern(selC); Rc r = { x, y, 82, 18 };
-        if (drop(id + 20, r, "STEPS", F("%d", p.div), "How many parts the circle is cut into")) { std::vector<std::string> l; int k = 0; for (int i = 0; i < 9; i++) { l.push_back(F("%d", DIVS[i])); if (DIVS[i] == p.div) k = i; } int ci = selC, pi = patOf(selC); popup(r.x, r.y, l, k, [ci, pi](int q) {
-            snap(); Pattern& p = P.c[ci].p[pi]; Pattern o = p; int a = o.div, b = DIVS[q]; for (Node& n : p.s) n = emptyNode(); p.div = (u8)b;
-            // every node stays at its place on the clock; when the new grid has no line there it goes to the nearest free one
-            for (int i = 0; i < a; i++) if (o.s[i].on) { int t = (i * b + a / 2) / a % b; if (!p.s[t].on) { p.s[t] = o.s[i]; p.s[t].len = clampf(o.s[i].len * b / a, 0.25f, 32); } } selS = -1; mark(); }); } x += 85;
-        r.x = x; r.w = 90; if (drop(id + 21, r, "TURN", F("%s bar", TURNNAME[p.turn]), "How long one trip round the circle takes")) { std::vector<std::string> l; for (const char* t : TURNNAME) l.push_back(F("%s bar", t)); int ci = selC, pi = patOf(selC); popup(r.x, r.y, l, p.turn, [ci, pi](int q) { snap(); P.c[ci].p[pi].turn = (u8)q; mark(); }); } x += 93;
+        if (drop(id + 20, r, "STEPS", F("%d", p.div), tripText(p))) { std::vector<std::string> l; std::vector<int> v; int k = -1; for (int i = 1; i <= STEPS; i++) if (c.unlocked || pow2(i)) { if (i == p.div) k = (int)v.size(); v.push_back(i); l.push_back(F("%d", i)); } int ci = selC, pi = patOf(selC); popup(r.x, r.y, l, k, [ci, pi, v](int q) { snap(); setSteps(ci, pi, v[q]); }); } x += 85;
+        r.x = x; r.w = 66; if (button(id + 40, r, c.unlocked ? "UNLOCKED" : "4/4 LOCK", !c.unlocked, c.unlocked ? "Any number of steps from 1 to 32. Click to lock this circle to 2 4 8 16 32" : "Steps are 2 4 8 16 or 32. Click to unlock this circle and use any number, like 6", col)) toggleLock(selC); x += 69;
+        r.x = x; r.w = 126; if (drop(id + 21, r, "SPIN", SPINNAME[p.turn], "1/16 steps: more steps make a longer, slower trip. Fit 1 bar: always one bar, however many steps")) { std::vector<std::string> l(SPINNAME, SPINNAME + SPINS); int ci = selC, pi = patOf(selC); popup(r.x, r.y, l, p.turn, [ci, pi](int q) { snap(); P.c[ci].p[pi].turn = (u8)q; mark(); }); } x += 129;
         auto bt = [&](int n, const char* t, float w, const char* h, bool en = true) { Rc q = { x, y, w, 18 }; x += w + 3; return x < right + 4 && button(id + 22 + n, q, t, false, h, ACC, en); };
         for (int dir = 0; dir < 2; dir++) if (bt(dir, dir ? ">" : "<", 20, "Turn the whole pattern one step")) { snap(); Pattern o = p; for (int i = 0; i < p.div; i++) p.s[(i + (dir ? 1 : p.div - 1)) % p.div] = o.s[i]; selS = -1; mark(); }
         if (bt(2, "SPREAD", 56, "Space a number of hits as evenly as they'll go")) { std::vector<std::string> l; for (int i = 1; i <= p.div; i++) l.push_back(F("%d hits", i)); int ci = selC, pi = patOf(selC); popup(x - 59, y, l, -1, [ci, pi](int q) { snap(); wake(ci); Circle& c = P.c[ci]; Pattern& p = c.p[pi]; int k = q + 1; Node src = emptyNode(); src.note[0] = c.poly ? c.lo : 60; for (int i = p.div - 1; i >= 0; i--) if (p.s[i].on) src = p.s[i]; src.on = 1; for (int i = 0; i < p.div; i++) p.s[i] = i * k % p.div < k ? src : emptyNode(); selS = -1; mark(); }); }
-        if (bt(3, "COPY", 44, "Copy this pattern (Ctrl+C)")) { clip = p; clipOn = true; say("Pattern copied"); } if (bt(4, "PASTE", 46, "Paste over this pattern (Ctrl+V)", clipOn)) { snap(); p = clip; selS = -1; mark(); } if (bt(5, "CLEAR", 46, "Empty this pattern")) { snap(); for (Node& n : p.s) n = emptyNode(); selS = -1; mark(); }
+        if (bt(3, "COPY", 44, "Copy this pattern (Ctrl+C)")) { clip = p; clipOn = true; say("Pattern copied"); } if (bt(4, "PASTE", 46, "Paste over this pattern (Ctrl+V)", clipOn)) { snap(); p = clip; if (!pow2(p.div)) c.unlocked = 1; selS = -1; mark(); } if (bt(5, "CLEAR", 46, "Empty this pattern")) { snap(); for (Node& n : p.s) n = emptyNode(); selS = -1; mark(); }
     }
 
     y += 26; id = ID_TRACK; g.text(8, y + 12, "TRACK", DIM); float tx = 82, tw = right - tx, total = 90; Rc well = { tx, y, tw, 34 }; g.panel(well.x, well.y, well.w, well.h, 3, WELL, EDGE); for (const Block& b : P.track) total += blockW(b) + 3;
@@ -322,7 +338,7 @@ static void keys() {
     if (g_edit.id || g_active || drag) return; bool ctrl = !g_test && (GetKeyState(VK_CONTROL) & 0x8000), shift = !g_test && (GetKeyState(VK_SHIFT) & 0x8000); std::vector<int> l = in.keys;
     if (g_pop.open) return;
     for (int k : l) {
-        if (ctrl) { if (k == 'Z') { if (shift) redo(); else undo(); } if (k == 'Y') redo(); if (k == 'S') saveSong(shift); if (k == 'O') openSong(); if (k == 'N') newSong(); if (k == 'D') dupCircle(); if (k == 'C' && selC >= 0) { clip = pattern(selC); clipOn = true; say("Pattern copied"); } if (k == 'V' && selC >= 0 && clipOn) { snap(); wake(selC); pattern(selC) = clip; selS = -1; mark(); } continue; }
+        if (ctrl) { if (k == 'Z') { if (shift) redo(); else undo(); } if (k == 'Y') redo(); if (k == 'S') saveSong(shift); if (k == 'O') openSong(); if (k == 'N') newSong(); if (k == 'D') dupCircle(); if (k == 'C' && selC >= 0) { clip = pattern(selC); clipOn = true; say("Pattern copied"); } if (k == 'V' && selC >= 0 && clipOn) { snap(); wake(selC); pattern(selC) = clip; if (!pow2(clip.div)) P.c[selC].unlocked = 1; selS = -1; mark(); } continue; }
         if (k == VK_SPACE) play(!g_want); if (k == VK_RETURN) { if (g_song || !P.track.empty()) { g_song = !g_song; if (g_want) play(true); } } if (k == VK_DELETE || k == VK_BACK) delSel(); if (k == VK_HOME) fitView(); if (k == VK_F11 && !g_test) toggleFull(); if (k == VK_ESCAPE) { selC = selS = -1; tab = 2; }
         if (k >= '1' && k <= '9') pickSeq(k - '1'); if (selC >= 0 && (k == 'M' || k == 'S')) { snap(); u8& v = k == 'M' ? P.c[selC].mute : P.c[selC].solo; v ^= 1; mark(); }
         if (Node* n = selNode()) { int d = k == VK_UP ? 1 : k == VK_DOWN ? -1 : 0; if (d) { snap(); if (P.c[selC].poly) { u8& q = n->note[clampi(selK, 0, n->n - 1)]; int t = q + d; while (P.snap && t > 12 && t < 120 && !inScale(P, t)) t += d; q = (u8)clampi(t, 12, 120); } else n->tune = (i8)clampi(n->tune + d, -24, 24); hear(selC, selS); mark(); } }

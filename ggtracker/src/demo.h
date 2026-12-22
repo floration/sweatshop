@@ -17,16 +17,16 @@ static void demoProject(Project& P) {
     for (int i = 0; i < 4; i++) { put(kick, 0, i * 4, 90); put(kick, 1, i * 4, 90); } put(kick, 1, 14, 55); put(kick, 1, 7, 45);
     put(clap, 0, 4, 80); put(clap, 0, 12, 80); setFx(clap.fx[0], FX_REVERB, 90, 120, 60); Node& e = put(clap, 1, 15, 45); setFx(e.fx[0], FX_DELAY, 180, 120, 120); put(clap, 1, 4, 80); put(clap, 1, 12, 80);
     for (int i = 0; i < 16; i++) { Node& n = put(hat, 0, i, i % 4 == 2 ? 85 : i % 2 ? 35 : 55); n.chance = i % 2 ? 60 : 100; n.pan = i % 2 ? 30 : -20; } hat.p[0].s[14].rep = 3; for (int i = 2; i < 16; i += 4) put(hat, 1, i, 75);
-    rim.p[0].div = 12; for (int i : { 0, 3, 5, 8, 10 }) put(rim, 0, i, i % 3 ? 55 : 75).pan = (i8)(i * 12 - 60); setFx(rim.fx[0], FX_DELAY, 140, 100, 70);
+    rim.p[0].div = 12; rim.p[0].turn = 11; rim.unlocked = 1; for (int i : { 0, 3, 5, 8, 10 }) put(rim, 0, i, i % 3 ? 55 : 75).pan = (i8)(i * 12 - 60); setFx(rim.fx[0], FX_DELAY, 140, 100, 70);
 
     static const int ROOT[4] = { 33, 41, 36, 43 }, TRI[4][3] = { { 57, 60, 64 }, { 57, 60, 65 }, { 60, 64, 67 }, { 59, 62, 67 } };
-    bass.p[0].div = 32; bass.p[0].turn = 3; bass.p[1].div = 4; bass.p[1].turn = 3; saw.p[0].div = 4; saw.p[0].turn = 3; saw.p[1].div = 32; saw.p[1].turn = 3;
+    for (Circle* c : { &bass, &saw }) for (int i = 0; i < 2; i++) { bool fine = (c == &saw) == (i == 1); c->p[i].div = fine ? 32 : 4; c->p[i].turn = fine ? 7 : 4; }      // 32 eighths, or 4 whole bars
     for (int b = 0; b < 4; b++) {
         put(bass, 0, b * 8, 85, ROOT[b], 2); put(bass, 0, b * 8 + 3, 75, ROOT[b], 1); put(bass, 0, b * 8 + 6, 80, ROOT[b], 1); put(bass, 1, b, 80, ROOT[b], 1);
         for (int k = 0; k < 3; k++) { put(saw, 0, b, 70, TRI[b][k], 1); for (int s : { 1, 4, 7 }) put(saw, 1, b * 8 + s, 78, TRI[b][k], 1); }
     }
     bass.glide = 0.2f; setFx(saw.fx[0], FX_PUMP, 90, 150, 110); setFx(saw.fx[1], FX_CHORUS); setFx(saw.fx[2], FX_REVERB, 180, 90, 80);
-    kal.p[0].div = 12; static const int AR[12] = { 69, 76, 81, 72, 76, 84, 69, 79, 81, 74, 76, 88 }; for (int i = 0; i < 12; i++) if (i != 4 && i != 9) put(kal, 0, i, i % 3 ? 55 : 78, AR[i], 1).chance = i % 3 ? 75 : 100;
+    kal.p[0].div = 12; kal.p[0].turn = 11; kal.unlocked = 1; static const int AR[12] = { 69, 76, 81, 72, 76, 84, 69, 79, 81, 74, 76, 88 }; for (int i = 0; i < 12; i++) if (i != 4 && i != 9) put(kal, 0, i, i % 3 ? 55 : 78, AR[i], 1).chance = i % 3 ? 75 : 100;
     setFx(kal.fx[0], FX_DELAY, 115, 130, 90); setFx(kal.fx[1], FX_REVERB, 200, 80, 90);
 
     P.seq.clear(); static const struct { const char* n; int p[7]; } Q[4] = { { "INTRO", { -1, -1, 1, -1, 1, 0, 0 } }, { "GROOVE", { 0, 0, 0, -1, 0, 0, -1 } }, { "LIFT", { 1, 1, 0, 0, 0, 1, 0 } }, { "BREAK", { -1, -1, -1, 0, 1, 0, 0 } } };

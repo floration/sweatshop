@@ -8,21 +8,21 @@
 struct Cmd { int type, a, b, c; Node nd; };          // PREVIEW a = circle (or -1), b = pattern << 8 | step (or -1), c = instrument
 enum { CMD_PLAY, CMD_STOP, CMD_QUEUE, CMD_PREVIEW };
 
-struct Pos { bool playing; int seq, block, rep, queued; double tick; };
+struct Pos { bool playing; int seq, block, rep, queued; double tick, run; };       // tick: in the sequence. run: since the sequence came on, over all its repeats
 struct NodeBus { bool on; int circ, key; u32 last; Fx d[NFX]; Chain ch; float L[BL], R[BL]; bool fed; };
 
 struct Engine {
     static const int NV = 112, NB = 48;
     Project P; Voice v[NV]; NodeBus nb[NB]; Chain cc[MAXC + 1], master; float cl[MAXC + 1][BL], cr[MAXC + 1][BL]; bool fed[MAXC + 1]; float level[MAXC + 1], lastNote[MAXC + 1]; Circle aud;
-    bool playing, trackMode, stopAtEnd; int seq, block, rep, queued, seqTick; double tickLeft, beat; u32 rng, ids, stamp; float limEnv, mg;
+    bool playing, trackMode, stopAtEnd; int seq, block, rep, queued, seqTick, run; double tickLeft, beat; u32 rng, ids, stamp; float limEnv, mg;
 
     void init() {
-        playing = trackMode = stopAtEnd = false; seq = block = rep = seqTick = 0; queued = -1; tickLeft = 0; beat = 0; rng = 0x9E3779B9u; ids = stamp = 0; limEnv = 0; mg = 0.8f; blankProject(P);
+        playing = trackMode = stopAtEnd = false; seq = block = rep = seqTick = run = 0; queued = -1; tickLeft = 0; beat = 0; rng = 0x9E3779B9u; ids = stamp = 0; limEnv = 0; mg = 0.8f; blankProject(P);
         for (Voice& o : v) o.live = false; for (NodeBus& b : nb) { b.on = false; b.ch.init(); b.fed = false; } for (int i = 0; i <= MAXC; i++) { cc[i].init(); fed[i] = false; level[i] = 0; lastNote[i] = -1; } master.init(); aud = newCircle(P, 0, 0, 0);
     }
     ~Engine() { for (NodeBus& b : nb) b.ch.release(); for (Chain& c : cc) c.release(); master.release(); }
     float bps() const { return P.bpm / 60; }
-    void play(bool track, int s, int blk) { playing = true; trackMode = track && !P.track.empty(); seqTick = 0; rep = 0; queued = -1; tickLeft = 0; beat = 0; block = clampi(blk, 0, tmax(0, (int)P.track.size() - 1)); seq = trackMode ? P.track[block].seq : s; }
+    void play(bool track, int s, int blk) { playing = true; trackMode = track && !P.track.empty(); seqTick = run = 0; rep = 0; queued = -1; tickLeft = 0; beat = 0; block = clampi(blk, 0, tmax(0, (int)P.track.size() - 1)); seq = trackMode ? P.track[block].seq : s; }
     void stop() { playing = false; queued = -1; for (Voice& o : v) if (o.live) { if (o.wait > 0) o.live = false; else o.gate = tmin(o.gate, o.t); } }
 
     int nodeBus(int circ, int key, const Fx* d) {
@@ -44,24 +44,26 @@ struct Engine {
     void doTick() {
         if (P.seq.empty()) { playing = false; return; }
         if (trackMode && P.track.empty()) trackMode = false; if (trackMode) { block = clampi(block, 0, (int)P.track.size() - 1); seq = P.track[block].seq; } seq = clampi(seq, 0, (int)P.seq.size() - 1);
-        if (queued >= 0 && seqTick % BAR == 0) { if (trackMode) { block = clampi(queued, 0, (int)P.track.size() - 1); seq = P.track[block].seq; rep = 0; } else seq = clampi(queued, 0, (int)P.seq.size() - 1); queued = -1; seqTick = 0; }
+        if (queued >= 0 && seqTick % BAR == 0) { if (trackMode) { block = clampi(queued, 0, (int)P.track.size() - 1); seq = P.track[block].seq; rep = 0; } else seq = clampi(queued, 0, (int)P.seq.size() - 1); queued = -1; seqTick = run = 0; }
+        // while a sequence repeats the circles run on, so odd loops drift against each other instead of being cut off
         if (seqTick >= P.seq[seq].bars * BAR) {
             seqTick = 0;
-            if (trackMode && ++rep >= P.track[block].rep) { rep = 0; if (++block >= (int)P.track.size()) { block = 0; if (stopAtEnd || !P.loop) { playing = false; return; } } seq = P.track[block].seq; }
+            if (trackMode && ++rep >= P.track[block].rep) { rep = run = 0; if (++block >= (int)P.track.size()) { block = 0; if (stopAtEnd || !P.loop) { playing = false; return; } } seq = P.track[block].seq; }
             else if (!trackMode && stopAtEnd) { playing = false; return; }
         }
         const Seq& S = P.seq[seq]; bool solo = false; for (const Circle& c : P.c) solo |= c.used && c.solo;
         float spt = SR / (bps() * PPB);
         for (int i = 0; i < (int)P.c.size(); i++) {
             const Circle& c = P.c[i]; int pi = S.pat[i]; if (!c.used || pi < 0 || c.mute || (solo && !c.solo)) continue;
-            const Pattern& q = c.p[pi]; int len = TURN[q.turn], st = len / q.div, t = seqTick % len; if (t % st) continue; const Node& nd = q.s[t / st]; if (!nd.on) continue;
-            int wait = (st <= 12 && (seqTick / 12) % 2 == 1) ? (int)(P.swing * 8 * spt) : 0;             // swing: the off 16ths come late, up to a full triplet and a bit
-            fire(i, c, pi << 8 | t / st, nd, st * spt / SR, wait, false);
+            // step s starts at s * len / div ticks. When that isn't whole (7 steps in a bar) it fires on the tick before, late by the rest
+            const Pattern& q = c.p[pi]; int len = turnLen(q), t = run % len, s = (t * q.div + len - 1) / len; if (s >= q.div || s * len / q.div != t) continue; const Node& nd = q.s[s]; if (!nd.on) continue;
+            int st = len / q.div, wait = (int)((s * len % q.div) * spt / q.div); if (len % q.div == 0 && 12 % st == 0 && (seqTick / 12) % 2 == 1) wait += (int)(P.swing * 8 * spt);      // swing: the off 16ths come late, up to a full triplet and a bit
+            fire(i, c, pi << 8 | s, nd, (float)len / q.div * spt / SR, wait, false);
         }
-        seqTick++;
+        seqTick++; run++;
     }
     void preview(const Cmd& m) {
-        if (m.a >= 0 && m.a < (int)P.c.size() && P.c[m.a].used) { const Circle& c = P.c[m.a]; int st = m.b >= 0 ? TURN[c.p[m.b >> 8].turn] / c.p[m.b >> 8].div : 12; fire(m.a, c, m.b, m.nd, st / (bps() * PPB), 0, true); }
+        if (m.a >= 0 && m.a < (int)P.c.size() && P.c[m.a].used) { const Circle& c = P.c[m.a]; float st = m.b >= 0 ? tmin(192.0f, (float)turnLen(c.p[m.b >> 8]) / c.p[m.b >> 8].div) : 12.0f; fire(m.a, c, m.b, m.nd, st / (bps() * PPB), 0, true); }
         else if (m.c >= 0) { int lo = PRE[m.c].poly ? tonicNear(P, PRE[m.c].lo) : 60; aud = newCircle(P, m.c, 0, 0); Node n = m.nd; if (!n.on) { n.n = 1; n.note[0] = (u8)lo; if (PRE[m.c].cat == CAT_POLY || PRE[m.c].cat == CAT_KEYS) { n.n = 3; n.note[1] = (u8)(lo + 3); n.note[2] = (u8)(lo + 7); } } fire(-1, aud, -1, n, 0.45f, 0, true); }
     }
     void chunk(float* out, int n) {
@@ -92,7 +94,7 @@ struct Engine {
             int m = tmin(n - done, BL); if (playing) m = clampi((int)ceil(tickLeft), 1, m); chunk(out + done * 2, m); done += m; if (playing) tickLeft -= m; beat += m * (double)bps() / SR;
         }
     }
-    Pos pos() const { Pos p; p.playing = playing; p.seq = seq; p.block = trackMode ? block : -1; p.rep = rep; p.queued = queued; p.tick = tmax(0.0, seqTick - tickLeft * bps() * PPB / SR); return p; }
+    Pos pos() const { Pos p; p.playing = playing; p.seq = seq; p.block = trackMode ? block : -1; p.rep = rep; p.queued = queued; double left = tickLeft * bps() * PPB / SR; p.tick = tmax(0.0, seqTick - left); p.run = tmax(0.0, run - left); return p; }
 };
 
 // fading tails must not turn into denormal numbers, which are very slow. Every thread that renders calls this first

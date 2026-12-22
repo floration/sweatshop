@@ -1,6 +1,6 @@
 // model.h - what a song is made of, and the list of instruments.
 //   Circle   one instrument on the map. Holds 16 patterns.
-//   Pattern  one turn of the clock: split into 2..32 parts, a turn lasts 1/2, 1, 2 or 4 bars.
+//   Pattern  one turn of the clock, split into 1..32 steps. turn says how long that takes (see SPINT).
 //   Node     one part that plays something. Has its own effects.
 //   Seq      which circles play, and which pattern each one has selected.
 //   Block    a sequence on the track, played one or more times.
@@ -9,16 +9,21 @@
 
 static const int MAXC = 48, PATS = 16, STEPS = 32, NOTES = 6, NFX = 4, KNOBS = 8;
 static const int PPB = 48, BAR = 192;                                   // clock ticks per beat and per bar
-static const u8 DIVS[9] = { 2, 4, 8, 16, 32, 3, 6, 12, 24 };
-static const int TURN[4] = { 96, 192, 384, 768 };
-static const char* TURNNAME[4] = { "1/2", "1", "2", "4" };
+// How fast a circle spins. 0..3: the whole trip is squeezed or stretched into a fixed time, however many steps there are.
+// From 4 on every step has a note length, so the more steps, the longer the trip and the slower the hand.
+static const int SPINS = 13, FITS = 4, SPIN16 = 8;
+static const int SPINT[SPINS] = { 96, 192, 384, 768, 192, 96, 48, 24, 12, 6, 32, 16, 8 };
+static const char* SPINNAME[SPINS] = { "fit 1/2 bar", "fit 1 bar", "fit 2 bars", "fit 4 bars", "1/1 steps", "1/2 steps", "1/4 steps", "1/8 steps", "1/16 steps", "1/32 steps", "1/4T steps", "1/8T steps", "1/16T steps" };
+static inline bool pow2(int v) { return v >= 2 && !(v & (v - 1)); }
 static const char* NOTENAME[12] = { "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B" };
 
 struct Fx { u8 type, p[3]; };
 struct Node { u8 on, n, note[NOTES], vel, chance, rep; i8 pan, tune; float len; Fx fx[NFX]; };
-struct Pattern { u8 div, turn; Node s[STEPS]; };
+struct Pattern { u8 div, turn; Node s[STEPS]; };               // nodes past div are kept but silent: they come back with more steps
+static inline int turnLen(const Pattern& p) { return p.turn < FITS ? SPINT[p.turn] : SPINT[p.turn] * p.div; }      // in ticks
 struct Circle {
-    u8 used, inst, poly, mute, solo, mono, lo, range; char name[20]; float x, y, r, vol, pan, glide, k[KNOBS]; Fx fx[NFX]; Pattern p[PATS];
+    u8 used, inst, poly, mute, solo, mono, lo, range, unlocked;   // unlocked: any number of steps, not just 2 4 8 16 32
+ char name[20]; float x, y, r, vol, pan, glide, k[KNOBS]; Fx fx[NFX]; Pattern p[PATS];
 };
 struct Seq { char name[16]; u8 bars; i8 pat[MAXC]; };
 struct Block { u8 seq, rep; };
@@ -195,7 +200,7 @@ static void setInst(const Project& P, Circle& c, int inst) {
 static Circle newCircle(const Project& P, int inst, float x, float y) {
     Circle c; memset(&c, 0, sizeof c); c.used = 1; c.x = x; c.y = y; c.vol = 0.75f; setInst(P, c, inst); c.r = c.poly ? 170.0f : 105.0f; c.mono = inst == findPre("ACID");
     if (c.mono) c.glide = 0.25f;
-    for (int p = 0; p < PATS; p++) { c.p[p].div = 16; c.p[p].turn = 1; for (int s = 0; s < STEPS; s++) c.p[p].s[s] = emptyNode(); }
+    for (int p = 0; p < PATS; p++) { c.p[p].div = 16; c.p[p].turn = SPIN16; for (int s = 0; s < STEPS; s++) c.p[p].s[s] = emptyNode(); }
     return c;
 }
 static bool patUsed(const Pattern& p) { for (int i = 0; i < p.div; i++) if (p.s[i].on) return true; return false; }
@@ -208,13 +213,13 @@ static void blankProject(Project& P) {
 static bool saveProject(const Project& P, const char* path) {
     FILE* f = fopen(path, "wb"); if (!f) return false;
     auto fx = [&](const Fx* x) { for (int i = 0; i < NFX; i++) fprintf(f, " %d %d %d %d", x[i].type, x[i].p[0], x[i].p[1], x[i].p[2]); };
-    fprintf(f, "ggtracker 1\nsong %.3f %.4f %.4f %d %d %d %d", P.bpm, P.swing, P.master, P.key, P.scale, P.snap, P.loop); fx(P.mfx); fprintf(f, "\n");
+    fprintf(f, "ggtracker 2\nsong %.3f %.4f %.4f %d %d %d %d", P.bpm, P.swing, P.master, P.key, P.scale, P.snap, P.loop); fx(P.mfx); fprintf(f, "\n");
     for (size_t i = 0; i < P.c.size(); i++) {
         const Circle& c = P.c[i]; if (!c.used) continue;
         fprintf(f, "circle %d %d %d %d %d %d %d %.2f %.2f %.2f %.4f %.4f %.4f", (int)i, c.poly, c.mute, c.solo, c.mono, c.lo, c.range, c.x, c.y, c.r, c.vol, c.pan, c.glide);
-        for (int k = 0; k < KNOBS; k++) fprintf(f, " %.4f", c.k[k]); fx(c.fx); fprintf(f, "\ninst %s\nname %s\n", PRE[c.inst].name, c.name);
+        for (int k = 0; k < KNOBS; k++) fprintf(f, " %.4f", c.k[k]); fx(c.fx); fprintf(f, " %d\ninst %s\nname %s\n", c.unlocked, PRE[c.inst].name, c.name);
         for (int p = 0; p < PATS; p++) {
-            const Pattern& q = c.p[p]; bool any = false; for (int s = 0; s < STEPS; s++) any |= q.s[s].on != 0; if (!any && q.div == 16 && q.turn == 1) continue;
+            const Pattern& q = c.p[p]; bool any = false; for (int s = 0; s < STEPS; s++) any |= q.s[s].on != 0; if (!any && q.div == 16 && q.turn == SPIN16) continue;
             fprintf(f, "pat %d %d %d\n", p, q.div, q.turn);
             for (int s = 0; s < STEPS; s++) { const Node& n = q.s[s]; if (!n.on) continue; fprintf(f, "node %d %d %d %d %d %d %.4f", s, n.vel, n.chance, n.rep, n.pan, n.tune, n.len); fx(n.fx); fprintf(f, " %d", n.n); for (int k = 0; k < n.n; k++) fprintf(f, " %d", n.note[k]); fprintf(f, "\n"); }
         }
@@ -226,7 +231,7 @@ static bool saveProject(const Project& P, const char* path) {
 static bool loadProject(Project& out, const char* path) {
     FILE* f = fopen(path, "rb"); if (!f) return false; Project P; blankProject(P); P.seq.clear();
     static char line[4096]; if (!fgets(line, sizeof line, f) || strncmp(line, "ggtracker ", 10)) { fclose(f); return false; }
-    int cc = -1, cp = -1, nameOf = 0; char* q = 0;
+    const bool old = atoi(line + 10) < 2; int cc = -1, cp = -1, nameOf = 0; char* q = 0;
     auto num = [&]() { char* e; double v = strtod(q, &e); if (e == q || !(v == v)) return 0.0; q = e; return v; };
     auto in = [&](int a, int b) { return clampi((int)clampf((float)num(), -1e6f, 1e6f), a, b); };
     auto inf = [&](float a, float b) { return clampf((float)num(), a, b); };
@@ -238,10 +243,14 @@ static bool loadProject(Project& out, const char* path) {
         else if (!strcmp(line, "circle")) {
             cc = in(0, MAXC - 1); while ((int)P.c.size() <= cc) { P.c.push_back(newCircle(P, 0, 0, 0)); P.c.back().used = 0; }
             Circle& c = P.c[cc]; c.used = 1; c.poly = (u8)in(0, 1); c.mute = (u8)in(0, 1); c.solo = (u8)in(0, 1); c.mono = (u8)in(0, 1); c.lo = (u8)in(12, 100); c.range = in(12, 24) > 12 ? 24 : 12; c.x = inf(-1e5f, 1e5f); c.y = inf(-1e5f, 1e5f); c.r = inf(60, 400);
-            c.vol = inf(0, 1); c.pan = inf(-1, 1); c.glide = inf(0, 1); for (int k = 0; k < KNOBS; k++) c.k[k] = inf(0, 1); fx(c.fx); nameOf = 1; cp = -1;
+            c.vol = inf(0, 1); c.pan = inf(-1, 1); c.glide = inf(0, 1); for (int k = 0; k < KNOBS; k++) c.k[k] = inf(0, 1); fx(c.fx); c.unlocked = (u8)in(0, 1); nameOf = 1; cp = -1;
         } else if (!strcmp(line, "inst")) { int i = findPre(q); if (cc >= 0 && i >= 0) P.c[cc].inst = (u8)i; }
         else if (!strcmp(line, "name")) { if (nameOf == 1 && cc >= 0) snprintf(P.c[cc].name, sizeof P.c[cc].name, "%.19s", q); else if (nameOf == 2 && !P.seq.empty()) snprintf(P.seq.back().name, sizeof P.seq.back().name, "%.15s", q); }
-        else if (!strcmp(line, "pat") && cc >= 0) { cp = in(0, PATS - 1); int d = in(2, 32), ok = 16; for (u8 v : DIVS) if (v == d) ok = d; P.c[cc].p[cp].div = (u8)ok; P.c[cc].p[cp].turn = (u8)in(0, 3); }
+        else if (!strcmp(line, "pat") && cc >= 0) { 
+            cp = in(0, PATS - 1); Pattern& p = P.c[cc].p[cp]; p.div = (u8)in(1, STEPS); p.turn = (u8)in(0, SPINS - 1); if (!pow2(p.div)) P.c[cc].unlocked = 1;
+            // songs from before steps had lengths: same timing, but as step lengths where there is one that fits
+            if (old && p.turn < FITS) for (int k = FITS; k < SPINS; k++) if (SPINT[k] * p.div == SPINT[p.turn]) { p.turn = (u8)k; break; }
+        }
         else if (!strcmp(line, "node") && cc >= 0 && cp >= 0) {
             Node& n = P.c[cc].p[cp].s[in(0, STEPS - 1)]; n.on = 1; n.vel = (u8)in(1, 100); n.chance = (u8)in(1, 100); n.rep = (u8)in(1, 8); n.pan = (i8)in(-100, 100); n.tune = (i8)in(-24, 24); n.len = inf(0.1f, 32); fx(n.fx);
             n.n = (u8)in(1, NOTES); for (int k = 0; k < n.n; k++) n.note[k] = (u8)in(12, 120);

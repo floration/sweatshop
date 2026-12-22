@@ -54,7 +54,7 @@ struct Audio {
     Pos where(float bpm, float* lv) {
         Pos p; memset(&p, 0, sizeof p); p.block = p.queued = -1; if (!ok) return p; LARGE_INTEGER now; EnterCriticalSection(&cs); QueryPerformanceCounter(&now);
         double at = (double)made - queued + tmin((double)queued, (double)(now.QuadPart - stamp.QuadPart) / freq.QuadPart * SR); int n = (int)tmin<u64>(HIST, made / FR); u64 last = made / FR; const H* h = 0; for (int i = 0; i < n; i++) { h = &hist[(last - 1 - i) % HIST]; if ((double)h->at <= at) break; }
-        if (h) { p = h->p; if (p.playing) p.tick += tmax(0.0, at - (double)h->at) * bpm / 60 * PPB / SR; memcpy(lv, h->lv, sizeof h->lv); p.queued = hist[(last - 1) % HIST].p.queued; } LeaveCriticalSection(&cs); return p;
+        if (h) { p = h->p; if (p.playing) { double more = tmax(0.0, at - (double)h->at) * bpm / 60 * PPB / SR; p.tick += more; p.run += more; } memcpy(lv, h->lv, sizeof h->lv); p.queued = hist[(last - 1) % HIST].p.queued; } LeaveCriticalSection(&cs); return p;
     }
     void stop() { if (!th) return; quit = true; WaitForSingleObject(th, 3000); th = 0; ok = false; }
 };

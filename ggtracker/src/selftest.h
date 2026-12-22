@@ -58,12 +58,24 @@ static void fxJob(int t, Job& j) {
 }
 static void testSound() {
     LARGE_INTEGER fq, a, b; QueryPerformanceFrequency(&fq); std::vector<Job> job(NPRE + FX_COUNT); volatile LONG next = 0; std::vector<std::thread> pool; int nt = tmax(1, (int)std::thread::hardware_concurrency() / 2);
-    for (int k = 0; k < nt; k++) pool.emplace_back([&] { fastFloats(); for (;;) { int i = InterlockedIncrement(&next) - 1; if (i >= (int)job.size()) return; if (i < NPRE) instJob(i, job[i]); else fxJob(i - NPRE, job[i]); } }); for (auto& t : pool) t.join();
+    for (int k = 0; k < nt; k++) pool.emplace_back([&] { fastFloats(); SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_IDLE); for (;;) { int i = InterlockedIncrement(&next) - 1; if (i >= (int)job.size()) return; if (i < NPRE) instJob(i, job[i]); else fxJob(i - NPRE, job[i]); } }); for (auto& t : pool) t.join();
     for (int i = 0; i < (int)job.size(); i++) { if (!i) fprintf(tlog, "\ninstrument        peak    rms     after 9 s\n"); if (i == NPRE) fprintf(tlog, "\neffect            peak    rms\n"); fputs(job[i].log.c_str(), tlog); for (auto& s : job[i].bad) check(false, s.c_str()); }
     { Project q; demoProject(q); Engine* e = new Engine(); e->init(); e->P = q; e->play(true, 0, 0); QueryPerformanceCounter(&a); Level l = measure(e, 30); QueryPerformanceCounter(&b); double load = (b.QuadPart - a.QuadPart) / (double)fq.QuadPart / 30; fprintf(tlog, "\nstarter song: peak %.3f rms %.4f, uses %.1f%% of one core\n", l.peak, l.rms, load * 100); check(!l.bad && l.peak < 1 && l.rms > 0.03f && load < 0.5, "the starter song plays"); delete e; }
     { Project q; demoProject(q); q.track.clear(); volatile float pr = 0; bool ok = bounceWav(q, 1, "test_results\\bounce.wav", &pr); FILE* f = fopen("test_results\\bounce.wav", "rb"); long n = 0; if (f) { fseek(f, 0, SEEK_END); n = ftell(f); fclose(f); } double s = (n - 44) / (double)(SR * 4), w = songSeconds(q, 1); fprintf(tlog, "wav: %.2f s for %.2f s of music\n", s, w); check(ok && s >= w - 0.05 && s < w + 12, "a WAV comes out at the right length"); }
 }
 
+// counts and times the hits of one circle with a node on its first step (or on all of them)
+static void testSpin() {
+    auto hits = [](int div, int turn, bool all, float bpm, float sec, double& uneven) {
+        Project q; blankProject(q); q.bpm = bpm; q.c.push_back(newCircle(q, 0, 0, 0)); q.c[0].p[0].div = (u8)div; q.c[0].p[0].turn = (u8)turn; for (int i = 0; i < (all ? div : 1); i++) q.c[0].p[0].s[i].on = 1; q.seq[0].pat[0] = 0; q.seq[0].bars = 4;
+        Engine* e = new Engine(); e->init(); e->P = q; e->play(false, 0, 0); std::vector<double> at; float o[32]; u32 last = 0; int N = (int)(sec * SR) / 16;
+        for (int i = 0; i < N; i++) { e->render(o, 16); if (e->ids != last) { last = e->ids; double late = 0; for (Voice& v : e->v) if (v.live && v.id == last * 8) late = v.wait > 0 ? v.wait : -v.t * SR; at.push_back(i * 16 + 16 + late); } } delete e;
+        uneven = 0; for (size_t i = 1; i < at.size(); i++) uneven = tmax(uneven, fabs(at[i] - at[i - 1] - (at.back() - at[0]) / (at.size() - 1))); return (int)at.size();
+    };
+    // 24 s at 120 bpm is 12 bars, so 192 sixteenths: a little less than that, to stop short of the next hit
+    static const struct { int div, turn; bool all; float bpm; int want; } T[] = { { 16, SPIN16, false, 120, 12 }, { 8, SPIN16, false, 120, 24 }, { 6, SPIN16, false, 120, 32 }, { 6, SPIN16, false, 240, 64 }, { 6, 1, true, 120, 72 }, { 7, 1, true, 120, 84 }, { 5, 0, true, 120, 120 }, { 5, 7, false, 120, 20 }, { 12, 11, false, 120, 12 }, { 31, 0, true, 120, 744 } };
+    fprintf(tlog, "\n"); for (auto& t : T) { double u; int n = hits(t.div, t.turn, t.all, t.bpm, 23.99f, u); check(abs(n - t.want) <= (t.div == 5 && t.turn == 7 ? 0 : 0) && u < 40, F("%d x %s at %.0f bpm: %d hits in 12 bars of 120 (want %d), uneven by %.1f samples", t.div, SPINNAME[t.turn], t.bpm, n, t.want, u)); }
+}
 // how long 10 ms blocks of the starter song take: it's the slowest one that makes sound break up, not the average
 static void testBlocks() {
     LARGE_INTEGER fq, a, b; QueryPerformanceFrequency(&fq); Project q; demoProject(q); Engine* e = new Engine(); e->init(); e->P = q; e->play(true, 0, 0); std::vector<double> ms; float o[960];
@@ -83,7 +95,7 @@ static void testLive() {
 static int selftest() {
     tlog = fopen("test_results\\selftest.log", "wb"); if (!tlog) return 1; fastFloats(); check(g.fontOk && g.capH == 9, "Determination loads at 12 px"); fprintf(tlog, "%d instruments\n", NPRE);
     at(640, 60); tick(2); shot("01_start");
-    pos.playing = true; g_want = true; pos.seq = cur = 2; pos.block = 2; pos.rep = 1; pos.tick = 230; g_song = true; for (int i = 0; i < 7; i++) lev[i] = 0.3f; shot("02_playing"); pos.playing = g_want = g_song = false; pos.block = -1; memset(lev, 0, sizeof lev);
+    pos.playing = true; g_want = true; pos.seq = cur = 2; pos.block = 2; pos.rep = 1; pos.tick = pos.run = 230; g_song = true; for (int i = 0; i < 7; i++) lev[i] = 0.3f; shot("02_playing"); pos.playing = g_want = g_song = false; pos.block = -1; memset(lev, 0, sizeof lev);
     float x, y;
     cur = 1; tick(); onClock(5, 2, 72, x, y); click(x, y); Node* n = selNode(); check(n && n->n == 4 && n->note[3] == 72 && tab == 0, "clicking a used spoke adds to the chord"); shot("03_node");
     click(x, y, true); check(pattern(5).s[2].n == 3, "right-click erases one note"); undo(); check(pattern(5).s[2].n == 4, "undo"); redo(); check(pattern(5).s[2].n == 3, "redo");
@@ -97,10 +109,19 @@ static int selftest() {
     selC = 6; tab = 1; tick(); click(82 + 37 + 26 * 3 + 10, LH - BOT + 40); check(P.seq[cur].pat[6] == 3, "pattern buttons"); undo();
     { size_t t = P.track.size(); float bx = 86; for (const Block& b : P.track) bx += blockW(b) + 3; click(bx + 20, LH - BOT + 75); check(P.track.size() == t + 1 && P.track.back().seq == cur, "add to the track"); at(100, LH - BOT + 75); in.wheel = 1; tick(); check(P.track[0].rep == 2, "the wheel adds repeats"); at(100, LH - BOT + 75); press(); at(86 + blockW(P.track[0]) + 3 + blockW(P.track[1]) - 6.0f, LH - BOT + 75); release(); check(P.track[1].seq == 0 && P.track[1].rep == 2, "blocks can be dragged"); }
     { selC = 0; tab = 1; selS = -1; tick(); float bx = LW - RIGHTW + 40, by = TOP + 80; click(bx, by); check(P.c[0].poly && pattern(0).s[0].note[0] == 60, "a kick can be chromatic"); shot("13_chromatic_kick"); click(bx + 120, by); check(!P.c[0].poly && pattern(0).s[0].tune == 0, "and one-shot again"); undo(); undo(); selC = 5; tab = 1; tick(); click(bx + 120, by); check(!P.c[5].poly && pattern(5).s[0].tune == 0 && pattern(5).s[2].tune == 3, "a synth can be one-shot and keeps its tune"); undo(); check(P.c[5].poly && pattern(5).s[0].n == 3, "undo brings the chords back"); }
+    {   // steps: the - and + in the middle, the lock, and nodes surviving a trip to fewer steps and back
+        g_refit = true; tick(); Pattern& p = pattern(0); Pattern was = p; int nu = (int)undoL.size(); float hx = scrX(P.c[0].x), hy = scrY(P.c[0].y) + 14; click(hx - 17, hy); check(p.div == 8 && !P.c[0].unlocked && turnLen(p) == 96, "locked: - halves the steps, and the trip"); click(hx + 17, hy); check(p.div == 16 && !memcmp(&was, &p, sizeof p), "+ brings back the same pattern");
+        click(541 + 85 + 30, LH - BOT + 40); check(P.c[0].unlocked, "the lock button unlocks"); click(hx - 17, hy); check(p.div == 15, "unlocked: - takes one off"); while (p.div > 6) click(hx - 17, hy); check(turnLen(p) == 72, "6 sixteenths is a beat and a half");
+        pos.playing = true; pos.seq = cur; pos.run = pos.tick = 300; at(hx - 17, hy); shot("14_six_steps"); pos.playing = false; click(541 + 40, LH - BOT + 40); check(g_pop.open && g_pop.items.size() == 32, "unlocked: the list has every number"); shot("15_steps_list"); in.lp = false; g_pop.open = false; tick(); toggleLock(0); check(p.div == 8 && !P.c[0].unlocked, "locking again goes to the nearest of 2 4 8 16 32"); while ((int)undoL.size() > nu) undo(); check(!memcmp(&was, &pattern(0), sizeof was), "undo all of it");
+    }
     selC = 2; tab = 1; g_edit.id = 0; click(LW - RIGHTW + 40, TOP + 40); in.chars = "\b\b\bTick"; tick(); in.keys.push_back(VK_RETURN); tick(); check(!strcmp(P.c[2].name, "Tick"), "renaming");
     setFx(P.c[2].fx[0], FX_CRUSH); setFx(P.c[2].fx[1], FX_DELAY); setFx(P.c[2].fx[2], FX_TAPE); setFx(P.c[2].fx[3], FX_LP); shot("07_full_rack"); selC = 5; tab = 1; for (int i = 0; i < 4; i++) setFx(P.c[5].fx[i], FX_PHASER); shot("08_tallest_panel");
     { std::string f = "test_results\\roundtrip.ggt", f2 = "test_results\\roundtrip2.ggt"; Project q; bool ok = saveProject(P, f.c_str()) && loadProject(q, f.c_str()) && saveProject(q, f2.c_str()); std::string s[2]; for (int i = 0; i < 2; i++) { FILE* z = fopen(i ? f2.c_str() : f.c_str(), "rb"); int c; if (z) { while ((c = fgetc(z)) != EOF) s[i] += (char)c; fclose(z); } } check(ok && s[0].size() > 500 && s[0] == s[1], "save, load, save again gives the same file"); }
+    {   // a song saved before steps had lengths: 16 in a bar, 12 in a bar, and one that has to stay squeezed (24 in 2 bars is 1/8T, 6 in a bar is 1/4T, 3 in a bar has no name)
+        std::string z(" 0 0 0 0"), fx = z + z + z + z; FILE* f = fopen("test_results\\old.ggt", "wb"); fprintf(f, "ggtracker 1\nsong 100 0 0.8 9 1 1 1%s\ncircle 0 0 0 0 0 48 12 0 0 105 0.75 0 0 .5 .5 .5 .5 .5 .5 .5 .5%s\ninst KICK\nname KICK\npat 0 16 1\nnode 0 80 100 1 0 0 1%s 1 60\npat 1 12 1\nnode 0 80 100 1 0 0 1%s 1 60\npat 2 3 1\nnode 0 80 100 1 0 0 1%s 1 60\nseq 4 0:0\nname A\n", fx.c_str(), fx.c_str(), fx.c_str(), fx.c_str(), fx.c_str()); fclose(f);
+        Project q; bool ok = loadProject(q, "test_results\\old.ggt") && q.c.size() == 1; check(ok && q.c[0].unlocked && q.c[0].p[0].turn == SPIN16 && q.c[0].p[1].turn == 11 && q.c[0].p[2].turn == 1, "old songs load with the same timing"); if (ok) for (int i = 0; i < 3; i++) check(turnLen(q.c[0].p[i]) == BAR && q.c[0].p[i].s[0].on, "  still one bar");
+    }
     newSong(); tick(); shot("09_empty"); undo(); g_refit = true; TW = 1150; TH = 720; shot("10_smallest"); TW = 2560; TH = 1440; g_refit = true; shot("11_big"); TW = 1920; TH = 1080; g_refit = true; shot("12_1080p"); testSound();
-    testBlocks(); testLive();
+    testSpin(); testBlocks(); testLive();
     fprintf(tlog, "\n%s (%d failed)\n", tfails ? "SELFTEST FAILED" : "SELFTEST PASSED", tfails); fclose(tlog); return tfails ? 1 : 0;
 }

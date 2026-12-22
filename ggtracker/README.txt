@@ -35,14 +35,24 @@ SETTINGS (right side)
 BELOW THE MAP
   Sequences    Click one to see it. While looping, the next one takes over at the next bar. COPY makes a variation, but
                both use the same patterns: pick another pattern number before changing notes.
-  Patterns     Numbers for the selected circle (a line underneath means there's something in it), then STEPS (2, 4, 8, 16,
-               32, or 3, 6, 12, 24 for triplets), TURN (how long one trip round takes), < > to rotate, and SPREAD, which
-               spaces hits evenly. Different TURNs on different circles are how you get polyrhythms.
+  Patterns     Numbers for the selected circle (a line underneath means there's something in it), then STEPS, the
+               4/4 LOCK, SPIN, < > to rotate, and SPREAD, which spaces hits evenly. See below.
   Track        + ADD puts the current sequence on the end. Drag blocks to reorder, wheel for repeats, right-click to
                remove, click to play from there. LOOP goes round one sequence, SONG plays the track.
 
+STEPS, SPIN AND POLYRHYTHMS
+  The - and + in the middle of a circle change how many steps it has. So does STEPS under the map. It's set per pattern.
+  4/4 LOCK keeps a circle to 2, 4, 8, 16 or 32 steps. Click it to unlock that circle and use anything from 1 to 32.
+  SPIN says what a step is worth:
+    1/16 steps (and 1/8, 1/4T...)  Every step lasts that long, so fewer steps make a shorter loop and a faster hand. 6 steps
+                                   against a 16 step kick drift apart and meet again three bars later.
+    fit 1 bar (and 1/2, 2, 4)      The trip always takes that long, and the steps are squeezed in. 6 steps in 1 bar
+                                   against 4 kicks is a 6 over 4 polyrhythm.
+  Everything follows the BPM. Taking steps away only hides their nodes (not in the "fit" modes): add the steps back and
+  they return. While a sequence repeats the circles run on. They all start from the top when the next one comes in.
+
 KEYS
-  Space            play / stop               Enter          loop / song
+  Space           play / stop               Enter          loop / song
   1-9              pick a sequence           M, S           mute / solo the selected circle
   Up / Down        move the selected note    Del            delete the selected node or circle
   Ctrl+Z / Y       undo / redo               Ctrl+D         duplicate the circle
