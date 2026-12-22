@@ -41,6 +41,7 @@ const FX_LIST = [
 ];
 const FX_SET = FX_LIST.filter(f => f.length > 1), FX_REST = Object.fromEntries(FX_SET.map(f => [f[0], f[2]]));
 const FX_PRESETS = {
+  Default: { contrast: 1.2, bloomcut: 0, bloomsize: 1, vigsize: 0, dither: 0.5, dpat: 0, dmove: 1, scan: 0.1, scansize: 2 },      // what the game starts with, goochie's pick
   Off: {},
   Dungeon: { bright: 0.94, contrast: 1.16, sat: 0.85, tint: 0.1, tintc: 9, bloom: 0.5, bloomcut: 0.5, bloomsize: 12, vig: 0.75, vigsize: 0.42, grain: 0.16, torch: 0.5 },
   'CRT monitor': { bright: 1.18, contrast: 1.08, sat: 1.15, bloom: 0.5, bloomcut: 0.4, bloomsize: 5, chroma: 0.5, vig: 0.45, vigsize: 0.55, scan: 0.34, scansize: 3, mask: 0.3, tube: 36, roll: 0.12 },
@@ -54,7 +55,7 @@ const FX_PRESETS = {
   CGA: { gamma: 1.5, dither: 1, dpat: 2, dset: 7 },
   'Blood etching': { contrast: 1.1, gamma: 1.5, sharp: 0.4, dither: 1, dpat: 10, dset: 8, vig: 0.4 },
 };
-const FX = { ...FX_REST, on: 1 };
+const FX_START = { ...FX_REST, ...FX_PRESETS.Default }, FX = { ...FX_START, on: 1 };
 function fxTake(o) { for (const [k, , , lo, hi] of FX_SET) if (Number.isFinite(o[k])) FX[k] = Math.min(hi, Math.max(lo, o[k])); }
 try { const o = JSON.parse(localStorage.getItem(FX_KEY)); if (o) { fxTake(o); if (o.on === 0) FX.on = 0; } } catch {}
 const saveFx = () => { try { localStorage.setItem(FX_KEY, JSON.stringify(FX)); } catch {} };
@@ -202,7 +203,7 @@ const fxPage = devEl.querySelector('[data-page=post]');
 fxPage.innerHTML = `<div class="caps wrap">${Object.keys(FX_PRESETS).map(p => `<button data-fxp="${p}">${p}</button>`).join('')}</div>
   <div class="list">${FX_LIST.map(f => f.length === 1 ? `<h4>${f[0]}</h4>` : Array.isArray(f[6]) ? `<label class="pick">${f[1]} <select data-fx="${f[0]}">${f[6].map((n, i) => `<option value="${i}">${n}</option>`).join('')}</select></label>` : `<label>${f[1]} <input type="range" min="${f[3]}" max="${f[4]}" step="${f[5]}" data-fx="${f[0]}"><output></output></label>`).join('')}</div>
   <div class="caps"><button data-fxon></button><button data-fxcopy>Copy settings</button></div>
-  <p>Double click a slider to put it back.</p>`;
+  <p>Double click a slider to put it back to the default.</p>`;
 function drawFx() {
   for (const [k, , , , , , unit] of FX_SET) {
     const i = fxPage.querySelector(`[data-fx=${k}]`), o = i.nextElementSibling, v = FX[k];
@@ -218,7 +219,7 @@ function drawFx() {
 const fxChanged = () => { applyFx(); saveFx(); drawFx(); };
 function fxPreset(name) { Object.assign(FX, FX_REST, FX_PRESETS[name], { on: 1 }); fxChanged(); }
 fxPage.addEventListener('input', e => { FX[e.target.dataset.fx] = +e.target.value; FX.on = 1; fxChanged(); });
-fxPage.addEventListener('dblclick', e => { const k = e.target.dataset.fx; if (k && e.target.type === 'range') { FX[k] = FX_REST[k]; fxChanged(); } });
+fxPage.addEventListener('dblclick', e => { const k = e.target.dataset.fx; if (k && e.target.type === 'range') { FX[k] = FX_START[k]; fxChanged(); } });
 fxPage.addEventListener('click', e => {
   const d = e.target.dataset;
   if (d.fxp) fxPreset(d.fxp);

@@ -16,7 +16,7 @@ ready.then(async ok => {
   const at = (el, x, y) => { const r = el.getBoundingClientRect(); return { clientX: r.left + x, clientY: r.top + y, button: 0, bubbles: true, pointerId: 1 }; };
   S.mute = true;
   const post = /^fx\d+$/.test(scene) && Object.keys(FX_PRESETS)[scene.slice(2)];
-  if (post) { fxPreset(post); if (scene === 'fx1') { devGo('post'); toggleDev(true); } }
+  if (post) { fxPreset(post); if (scene === 'fx0') { devGo('post'); toggleDev(true); } }
   if (post || ['many', 'huge', 'few', 'phone', 'wide', 'tip', 'fonts'].includes(scene)) {
     S.wait = scene === 'huge' ? 900 : 539; S.gold = 11; S.lvl = 12; dress(); stuff();
     for (let i = 0; i < 5; i++) stow(S.bag, makeGear(i, 12));
@@ -103,7 +103,9 @@ ready.then(async ok => {
     }
     {
       const on = () => Object.values(fxLayer).filter(d => !d.hidden).length, hit = () => { const r = $('popAll').getBoundingClientRect(); return document.elementFromPoint(r.left + 20, r.top + 20) === $('popAll'); };
-      check('post effects start off', on() === 0 && !fxClock);
+      const shown = Object.keys(fxLayer).filter(n => !fxLayer[n].hidden).join(' '), says = k => fxPage.querySelector(`[data-fx=${k}]`).nextElementSibling.textContent;
+      check(`the game starts with the default look (${shown})`, shown === 'color dither steps scan' && FX_SET.every(([k]) => FX[k] === FX_START[k]) && says('contrast') === '120%' && says('dither') === '50%' && says('scan') === '10%' && says('scansize') === '2px' && says('dmove') === '1/s' && FX_DITHERS[FX.dpat][0] === 'Bayer 2x2' && hit());
+      fxPreset('Off'); check('Off is really off', on() === 0 && !fxClock);
       const turn = (k, v) => { const i = fxPage.querySelector(`[data-fx=${k}]`); i.value = v; i.dispatchEvent(new Event('input', { bubbles: true })); return i; };
       const dead = FX_SET.filter(([k, , rest, lo, hi]) => !/size|cut|tintc|dpat|dsplit|dmove/.test(k) && (turn(k, hi), !on() || (turn(k, rest), on()))).map(f => f[0]);
       check('every post slider does something and goes away again' + (dead.length ? ': ' + dead : ''), !dead.length);
@@ -120,7 +122,7 @@ ready.then(async ok => {
       }
       fxPreset('Dungeon'); check('post settings are saved', JSON.parse(localStorage.getItem(FX_KEY)).vig === FX_PRESETS.Dungeon.vig);
       fxPage.querySelector('[data-fxon]').click(); check('compare hides it all', on() === 0 && FX.vig > 0 && !fxClock);
-      turn('hue', 40).dispatchEvent(new Event('dblclick', { bubbles: true })); check('double click resets a slider', FX.hue === 0);
+      turn('hue', 40).dispatchEvent(new Event('dblclick', { bubbles: true })); turn('contrast', 2).dispatchEvent(new Event('dblclick', { bubbles: true })); check('double click puts a slider back to the default look', FX.hue === 0 && FX.contrast === 1.2);
       check('font sliders ignore post sliders', !('hue' in DEV) && !('undefined' in DEV)); fxPreset('Off');
     }
     {

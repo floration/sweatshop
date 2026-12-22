@@ -42,7 +42,8 @@ ART, FONT AND COLORS
   F1 or the Dev button changes size, spacing and capitals while the game runs.
   Its Post tab has post processing for the whole game, items and text included:
   color, bloom, color split, vignette, scanlines, dither, grain and so on, with
-  presets (src\fx.js). All off by default, and never on the dev panel itself.
+  presets (src\fx.js). The game starts with the Default one: more contrast, a
+  Bayer 2x2 dither and faint scanlines. Never on the dev panel itself.
   Dither has 12 patterns, a dot size, 11 color sets (1-bit, handheld, CGA, blood
   and so on), separate dots for red, green and blue, and shimmer. New patterns
   and sets are one line each in FX_DITHERS and FX_SETS.
