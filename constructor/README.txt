@@ -8,7 +8,7 @@ Run constructor_prebuilt.exe (Windows 10/11, any graphics card with Vulkan 1.3).
 It opens on the demo yard: a stud-framed shed with OSB, drywall, a window and a 2x10 roof; a 20' block wall
 on a footing; a deck on piers; a reinforced concrete portal; and a small steel frame with block on top.
 
-Esc > CHOOSE A SITE has thirty-three sites to wreck:
+Esc > CHOOSE A SITE has thirty-four sites to wreck:
   DEMO YARD                the above
   TWO-STORY HOUSE          24' x 20', two floors of 2x4 framing, a bearing wall, a 20' block chimney
   STEEL OFFICE BUILDING    three stories of bolted W12 / HSS steel, 6" concrete floors, a glass front
@@ -49,6 +49,11 @@ Esc > CHOOSE A SITE has thirty-three sites to wreck:
                           W24 girders, composite slabs, steel spandrels carrying a glass
                           curtain wall, and antenna masts. Blowing the ground-floor columns
                           brings the whole thing down (frames get heavy while it falls)
+  102-STORY TOWER         a full-size 1930s-style art deco office tower, 1,450' to the tip and 420' wide at the
+                          foot: 15,009 pieces and 135,000 tonnes of built-up steel columns, W24 girders,
+                          concrete floors, limestone piers and strip windows, four setbacks, a mast and a
+                          spire. It stands with a street column gone; take out half the base and it falls.
+                          The biggest thing here by far: expect slow motion while it comes down
   EMPTY LOT               nothing but dirt
 
 
@@ -59,7 +64,7 @@ nominal 8x8x16, a W12x26 is 12-1/4" deep. Mass, stiffness and strength come from
 SPF lumber, white oak, glulam, cross-laminated timber, pine logs, plywood, OSB, gypsum board, rigid foam,
 concrete block, clay brick, hollow clay tile, granite, marble, limestone, adobe, glass block, concrete
 (cast or precast hollow-core plank), structural steel (W8, W12, W14x90 columns, W24x84 girders, HSS 4
-and 6, plate), aluminum mullions, copper roofing, corrugated steel, glass, straw bales and sandbags.
+and 6, plate, built-up tower columns), aluminum mullions, copper roofing, corrugated steel, glass, straw bales and sandbags.
 
 Pieces that touch are tied by a JOINT made of whatever holds them: so many nails or screws along the
 contact, a glue line, a mortar bed, cast concrete, anchors, bolts, a weld, a moment connection (the
@@ -103,15 +108,18 @@ Speed: the contact search and the contact solver run on all CPU cores (the solve
 colors that share no moving body), box manifolds are trimmed to their 4 best points, and every box is drawn
 as one GPU instance instead of 36 rebuilt vertices. Bringing down the high-rise (about 5,000 pieces of
 debris) averages 6-9 ms a frame of simulation. The midrise and the skyscraper leave about 11,000 loose
-pieces and average 17-27 ms while they come down, with the odd frame at 35-50. The frame solver eliminates
+pieces and average 12-30 ms while they come down, with the odd frame at 35-45. The frame solver eliminates
 most pieces exactly and iterates only on a small core, so a failure runs through a whole building at once
-instead of creeping. At most about 12,000 pieces exist at a time; past that, rubble stops breaking smaller.
+instead of creeping. A site holds at most about 24,000 pieces. Rubble stops breaking smaller at 12,000,
+or at 1.6 times what was standing on bigger sites, up to the full 24,000. The 102-story tower gets there:
+standing, it costs under 1 ms a frame; coming down, it averages 32-44 ms of simulation (so it falls in slow
+motion) with the odd frame at 60-90, on a fast desktop CPU.
 
 
 CONTROLS
 --------
 Esc              menu (choose a site, restart it, save, load, settings, controls)
-WASD / mouse     walk and look     Shift run     Space jump     C fly (Space / Ctrl up and down)
+WASD / mouse     walk and look     Shift run     Space jump     C fly (Space / Ctrl up and down; faster the higher you are)
 1-5              materials: lumber, sheets, masonry, concrete, steel
 6 hammers   7 saws   8 fire   9 bombs   0 machines   - weapons   (the wheel picks within each)
 
