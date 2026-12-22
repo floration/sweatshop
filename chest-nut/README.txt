@@ -50,7 +50,8 @@ ART, FONT AND COLORS
   Its Items tab shows a selection of things that are not in the game yet: gems,
   skulls, coins, vials and materials (tools\loot.py, render with "-- loot") and
   blades, armor, robes, helmets, jewelry, belts, shoes and shields at their real
-  bag size (tools\wear.py, "-- wear", or one kind such as "-- wear_robe").
+  bag size (tools\wear.py, the blades in tools\arms.py and more of everything in
+  tools\more.py; "-- wear", or one kind such as "-- wear_robe").
   Click the good ones, then "Copy my picks" (src\picks.js).
   Drop a .ttf, .otf or .zip on the page to try another font until you reload, or
   run "build.bat fonts" to put every font from uploads\ in that list.

@@ -64,9 +64,11 @@ ready.then(async ok => {
     }
     document.body.append(d);
   }
-  if (/^items/.test(scene)) {                           // items: everything from the top; items2 to 4: some groups in full
+  if (/^items/.test(scene)) {                           // items: everything from the top; items2 to 5: some groups in full
     devGo('items'); toggleDev(true); pickPage.querySelector('[data-pick]').click();
-    const some = { items2: 'dagger sword bigsword ring amulet belt', items3: 'leather metal robe', items4: 'helmet shoes smallshield largeshield' }[scene];
+    const wait = setInterval(() => { for (let i = 0; i < 1.5e7; i++) busy = (busy * 31 + i) | 0; }, 10);
+    await Promise.all([...pickPage.querySelectorAll('img')].map(i => i.decode())); clearInterval(wait);
+    const some = { items2: 'dagger sword bigsword', items3: 'ring amulet belt mat', items4: 'helmet shoes', items5: 'smallshield largeshield' }[scene];
     if (some) { devEl.style.cssText = 'top:0;left:0;width:1000px;max-height:none'; for (const e of pickPage.querySelectorAll('[data-group]')) e.hidden = !some.split(' ').includes(e.dataset.group); }
   }
   if (scene === 'gear') {
@@ -84,7 +86,9 @@ ready.then(async ok => {
         const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
         for (let i = 0; i < d.length; i += 4) if (d[i + 3]) { const h = '#' + [d[i], d[i + 1], d[i + 2]].map(v => v.toString(16).padStart(2, '0')).join(''); if (d[i + 3] < 255 || !known.has(h)) odd.add(what + ' ' + h); }
       };
-      scan('ground', back); for (const k in FILES) { const p = pic(k), c = blank(p.width, p.height); c.getContext('2d').drawImage(p, 0, 0); scan(k, c); }
+      const extra = {}, wait = setInterval(() => { for (let i = 0; i < 1.5e7; i++) busy = (busy * 31 + i) | 0; }, 10);      // the dev items, which the game itself doesn't load
+      await Promise.all(pickable.map(k => { extra[k] = new Image(); extra[k].src = url(k); return extra[k].decode(); })); clearInterval(wait);
+      scan('ground', back); for (const k in FILES) { const p = extra[k] || pic(k), c = blank(p.width, p.height); c.getContext('2d').drawImage(p, 0, 0); scan(k, c); }
       PIECES.forEach(p => ['shelf', 'items'].forEach(k => scan(p.id, segment(p.id, k))));
       drawHero($('body').getContext('2d'), S.gear); scan('portrait', $('body')); drawTower(0); scan('tower', sky);
       check('all art is on the palette' + (odd.size ? ': ' + [...odd].slice(0, 8).join(', ') : ''), !odd.size);
@@ -136,9 +140,10 @@ ready.then(async ok => {
       S.gear = old; showHero();
     }
     {
-      const cells = [...pickPage.querySelectorAll('[data-pick]')], one = cells[3], size = pickable.filter(k => { const g = PICK_GROUPS.find(g => k.startsWith(`l_${g[0]}_`)); return !g || pic(k).width !== 32 * g[2] || pic(k).height !== 32 * g[3]; });
+      const cells = [...pickPage.querySelectorAll('[data-pick]')], one = cells[3], size = pickable.filter(k => { const g = PICK_GROUPS.find(g => k.startsWith(`l_${g[0]}_`)), b = atob(FILES[k].slice(0, 44)); return !g || b.charCodeAt(19) !== 32 * g[2] || b.charCodeAt(23) !== 32 * g[3]; });      // straight from the PNG header
+      const none = !pickPage.querySelector('img[src]'); devGo('items'); check('the dev items only load when their tab is opened', none && !pickPage.querySelector('img:not([src])') && !Object.keys(pics).some(k => k.startsWith('l_'))); devGo('fonts');
       one.click(); const on = picks.size === 1 && one.getAttribute('aria-pressed') === 'true' && JSON.parse(localStorage.getItem(PICKS_KEY)).picks[0] === one.dataset.pick; one.click();
-      check(`${pickable.length} items to pick from, all the size of their cells, no two alike` + (size.length ? ': ' + size : ''), pickable.length > 250 && PICK_GROUPS.every(g => pickable.filter(k => k.startsWith(`l_${g[0]}_`)).length >= 8) && cells.length === pickable.length && !size.length && new Set(pickable.map(k => FILES[k])).size === pickable.length);
+      check(`${pickable.length} items to pick from, all the size of their cells, no two alike` + (size.length ? ': ' + size : ''), pickable.length > 400 && PICK_GROUPS.every(g => pickable.filter(k => k.startsWith(`l_${g[0]}_`)).length >= 8) && cells.length === pickable.length && !size.length && new Set(pickable.map(k => FILES[k])).size === pickable.length);
       check('picking an item sticks, picking it again undoes it', on && !picks.size);
       const press = g => { pickPage.querySelector(`[data-only="${g}"]`).click(); return [...pickPage.querySelectorAll('.cells')].filter(e => !e.hidden).map(e => e.dataset.group).join(); };
       check('one kind of item at a time, or all', press('robe') === 'robe' && press('') === PICK_GROUPS.map(g => g[0]).join());

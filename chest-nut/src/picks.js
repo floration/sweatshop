@@ -10,8 +10,9 @@ try { const o = JSON.parse(localStorage.getItem(PICKS_KEY)); if (o) { picks = ne
 const pickPage = devEl.querySelector('[data-page=items]');
 pickPage.innerHTML = `<div class="caps"><button data-big="1">Real size</button><button data-big="2">Double</button><button data-big="3">Triple</button></div>
   <div class="kinds"><button data-only="">All</button>${PICK_GROUPS.map(([g, name]) => `<button data-only="${g}">${name}</button>`).join('')}</div>
-  <div class="list">${PICK_GROUPS.map(([g, name, w, h]) => { const of = pickable.filter(k => k.startsWith(`l_${g}_`)); return `<h4 data-group="${g}">${name} (${of.length})</h4><div class="cells" data-group="${g}" style="--w:${w};--h:${h}">${of.map(k => `<button data-pick="${k}" title="${pickName(k)}" aria-label="${pickName(k)}"><img src="${url(k)}" alt=""></button>`).join('')}</div>`; }).join('')}</div>
+  <div class="list">${PICK_GROUPS.map(([g, name, w, h]) => { const of = pickable.filter(k => k.startsWith(`l_${g}_`)); return `<h4 data-group="${g}">${name} (${of.length})</h4><div class="cells" data-group="${g}" style="--w:${w};--h:${h}">${of.map(k => `<button data-pick="${k}" title="${pickName(k)}" aria-label="${pickName(k)}"><img alt=""></button>`).join('')}</div>`; }).join('')}</div>
   <p></p><div class="caps"><button data-pickcopy>Copy my picks</button><button data-pickclear>Clear picks</button></div>`;
+function loadPicks() { for (const i of pickPage.querySelectorAll('img:not([src])')) i.src = url(i.parentNode.dataset.pick); }     // hundreds of pictures, so not before the tab is opened
 function drawPicks(over) {
   pickPage.style.setProperty('--big', pickBig);
   for (const b of pickPage.querySelectorAll('[data-big]')) b.setAttribute('aria-pressed', +b.dataset.big === pickBig);

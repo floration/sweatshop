@@ -7,8 +7,8 @@ const RGB = PALETTE.map(c => [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16))
 function blank(w, h) { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; }
 const pics = {};
 const url = name => 'data:image/png;base64,' + FILES[name];
-for (const name in FILES) { pics[name] = new Image(); pics[name].src = url(name); }
-const artReady = Promise.all(Object.values(pics).map(p => p.decode()));   // nothing is drawn before this
+for (const name in FILES) if (!name.startsWith('l_')) { pics[name] = new Image(); pics[name].src = url(name); }
+const artReady = Promise.all(Object.values(pics).map(p => p.decode()));   // nothing is drawn before this. l_ is only for the dev panel (picks.js), the game doesn't wait for it
 const pic = name => { if (!pics[name]) throw new Error('no art called ' + name); return pics[name]; };
 for (const name of ['frame', 'rim', 'rimhot', 'rimoff', 'rope', 't_slab', 't_plate', 't_plateoff', 't_ember', 't_cell32', 't_cell40', 't_page', 'crest', 'gargoyle', 'gargsmall', 'skull', 'skullfull', 'vial', 'vialfull'])
   document.documentElement.style.setProperty('--' + name, `url(${url(name)})`);

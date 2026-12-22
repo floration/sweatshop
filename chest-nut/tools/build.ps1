@@ -110,13 +110,13 @@ Remove-Item $old -ErrorAction SilentlyContinue
 $jobs = New-Object Collections.Queue
 $jobs.Enqueue(@('self', '1280,800', 3000, @('--dump-dom')))
 foreach ($s in @(@('start', '1280,800', 3000), @('few', '1440,900', 3000), @('many', '1440,900', 3000), @('huge', '1280,800', 3000), @('wide', '1920,1000', 3000),
-    @('tip', '1440,900', 3000), @('air', '1440,900', 3000), @('peen', '1280,800', 3000), @('brags', '1280,800', 3000), @('card', '1280,800', 2000), @('gear', '1280,800', 2000), @('items', '1440,900', 3000), @('items2', '1020,1500', 3000), @('items3', '1020,1500', 3000), @('items4', '1020,1500', 3000),
+    @('tip', '1440,900', 3000), @('air', '1440,900', 3000), @('peen', '1280,800', 3000), @('brags', '1280,800', 3000), @('card', '1280,800', 2000), @('gear', '1280,800', 2000), @('items', '1440,900', 3000), @('items2', '1020,1360', 3000), @('items3', '1020,1600', 3000), @('items4', '1020,1760', 3000), @('items5', '1020,1600', 3000),
     @('fonts', '1440,900', 3000), @('fits', '1366,768', 6000), @('sheet', '1700,2720', 4000), @('phone', '500,1700', 3000),
     @('fx0', '1440,900', 3000), @('fx12', '1440,900', 3000), @('fx2', '1440,900', 3000), @('fx3', '1440,900', 3000), @('fx4', '1440,900', 3000), @('fx5', '1440,900', 3000),
     @('fx6', '1440,900', 3000), @('fx7', '1440,900', 3000), @('fx8', '1440,900', 3000), @('fx9', '1440,900', 3000), @('fx10', '1440,900', 3000), @('fx11', '1440,900', 3000))) {     # one per post preset, except Off (fx1)
   $jobs.Enqueue(@($s[0], $s[1], $s[2], @("--screenshot=`"$(Join-Path $shots ($s[0] + '.png'))`"")))
 }
-$clock = [Diagnostics.Stopwatch]::StartNew()
+$clock = [Diagnostics.Stopwatch]::StartNew(); $all = $jobs.Count
 $going = @()
 while ($jobs.Count -or $going.Count) {
   while ($jobs.Count -and $going.Count -lt $most) { $j = $jobs.Dequeue(); $going += Start-Page $j[0] $j[1] $j[2] $j[3] }
@@ -125,7 +125,7 @@ while ($jobs.Count -or $going.Count) {
   $going = @($going | Where-Object { $done -notcontains $_ })
   if (-not $done.Count) { Start-Sleep -Milliseconds 50 }
 }
-Write-Host ("27 pages, $most at a time, {0:n0} s, went again: $(@($tries.Keys | ForEach-Object { "$_ x$($tries[$_])" }) -join ', ')" -f $clock.Elapsed.TotalSeconds)
+Write-Host ("$all pages,$most at a time, {0:n0} s, went again: $(@($tries.Keys | ForEach-Object { "$_ x$($tries[$_])" }) -join ', ')" -f $clock.Elapsed.TotalSeconds)
 
 $dom = Get-Content (Join-Path $obj 'self.out') -Raw -Encoding UTF8      # unlike ReadAllText, fine with a browser still holding it
 $m = [regex]::Match($dom, '<pre id="selftest">\s*SELFTEST([\s\S]*?)ENDTEST')

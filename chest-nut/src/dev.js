@@ -116,7 +116,7 @@ document.body.append(devEl);
 const fontPage = devEl.querySelector('[data-page=fonts]'), devList = fontPage.querySelector('.list');
 function devGo(page) {
   for (const p of devEl.querySelectorAll('.page')) p.hidden = p.dataset.page !== page;
-  devEl.classList.toggle('broad', page === 'items');
+  devEl.classList.toggle('broad', page === 'items'); if (page === 'items') loadPicks();
   for (const b of devEl.querySelectorAll('[data-go]')) b.setAttribute('aria-pressed', b.dataset.go === page);
   devEl.querySelector('.bar span').style.visibility = page === 'fonts' ? '' : 'hidden';     // still pushes Close to the edge
 }

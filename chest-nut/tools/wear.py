@@ -34,6 +34,7 @@ def hold(y0, y1, r=.075, mat='leather', wire='darkwood', step=.11):       # a wr
 def cutgem(col, x, y, s, z=0, out=None, **k): sub(At(x, y, z) @ Matrix.Scale(s, 4), lambda: cut(out or ngon(8, .9), col, **k))
 def bar2(y, w, mat, h=.12, z=.02, d=.2, drop=0): path([(-w, y - drop, z), (-w * .5, y - drop * .2, z), (0, y, z), (w * .5, y - drop * .2, z), (w, y - drop, z)], h / 2, mat) if drop else box(0, y, w * 2, h, mat, d, z, .04)
 
+# NOT USED: these first daggers, swords and big swords are replaced by the ones in arms.py.
 # ------------------------------------------------------------------ daggers: 1 x 2, x to .5, y to 1
 @wear('dagger', 'iron')
 def _(): fang(-.32, .95, taper(.13)); bar2(-.36, .3, 'iron'); hold(-.82, -.4); ball(0, -.86, .1, 'iron')
@@ -554,6 +555,3 @@ def _(): shield(OVAL, 'gold plate', 'blue plate', .09); [sub(At(0, .1, 0) @ Rot(
 def _():
     z = lambda X, Y, k=0: TOWER(X, Y, k) - 12 * np.maximum(Y - 1.1 - .28 * np.sin(X * 5 + 1) - .1 * np.sign(np.sin(X * 19)), 0) - 12 * np.maximum(.16 - np.hypot(X - .36, (Y + .35) * .8), 0); skin(z, 'darkwood', None, .0, .06); [skin(z, 'black', lambda X, Y, x=x: np.abs(X - x) < .02, .01, 0) for x in (-.42, 0, .42)]
     [skin(z, 'iron', lambda X, Y, y=y: np.abs(Y - y) < .09, .05, .02) for y in (-.95, .55)]; studs(z, [(x, y) for x in (-.6, -.2, .2, .6) for y in (-.95, .55)], .05, 'steel', .07); ring(-.4, -.25, .13, .04, 'bronze', .5); ball(-.4, -.12, .07, 'bronze', .46)
-
-for _g in CELLS:                  # one group at a time, "wear" for all
-    if not WANT or 'wear' in WANT or 'wear_' + _g in WANT: sheet({k: v for k, v in WEAR.items() if k.startswith(f'l_{_g}_')}, 'wear_' + _g, .045, lambda k: .5 if WEAR[k][0] == WEAR[k][1] == 32 else 1)

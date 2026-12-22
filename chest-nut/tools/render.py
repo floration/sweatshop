@@ -858,10 +858,10 @@ def scene_setup():
     for col, e, ang, d in (((1, .93, .82), 4.2, 12, (.55, -.8, -.75)), ((1, .4, .15), 1.1, 30, (-.9, .55, -.35)), ((.5, .6, 1), .5, 30, (-.6, -.3, -1))):
         l = bpy.data.lights.new('sun', 'SUN'); l.color = col; l.energy = e; l.angle = math.radians(ang); o = bpy.data.objects.new('sun', l); o.rotation_mode = 'QUATERNION'; o.rotation_quaternion = Vector(d).to_track_quat('-Z', 'Y'); s.collection.objects.link(o)
 
-def sheet(things, name, dither, scale):
+def sheet(things, name, dither, scale, WID=1280):
     global G, IN_CELL
     scene_setup(); random.seed(7)
-    WID, pad = 1280, 24
+    pad = 24
     x = y = pad; row = 0; at = {}
     for k, (w, h, f) in sorted(things.items(), key=lambda t: -t[1][1]):
         if x + w + pad > WID: x = pad; y += row + pad; row = 0
@@ -971,7 +971,12 @@ def floor():
 _f = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'loot.py'); exec(compile(open(_f, encoding='utf-8').read(), _f, 'exec'))
 for _g in ('gem', 'skull', 'coin', 'vial', 'mat'):      # one group at a time, "loot" for all; they can be rendered side by side
     if not WANT or 'loot' in WANT or 'loot_' + _g in WANT: sheet({k: v for k, v in LOOT.items() if k.startswith(f'l_{_g}_')}, 'loot_' + _g, .035, lambda k: .5)
-_f = os.path.join(ROOT, 'tools', 'wear.py'); exec(compile(open(_f, encoding='utf-8').read(), _f, 'exec'))
+for _n in ('wear.py', 'arms.py', 'more.py'): _f = os.path.join(ROOT, 'tools', _n); exec(compile(open(_f, encoding='utf-8').read(), _f, 'exec'))
+for _g in CELLS:                  # one group at a time, "wear" for all
+    if not WANT or 'wear' in WANT or 'wear_' + _g in WANT:
+        for _p in os.listdir(ART):                                        # pictures of things that are no longer made
+            if _p.startswith(f'l_{_g}_') and _p[:-4] not in WEAR and _p[:-4] not in LOOT: os.remove(os.path.join(ART, _p))
+        sheet({k: v for k, v in WEAR.items() if k.startswith(f'l_{_g}_')}, 'wear_' + _g, .045, lambda k: .5 if WEAR[k][0] == WEAR[k][1] == 32 else 1, 640)
 if 'skulls' in WANT:              # just to look at while sculpting, big and at the sizes the game uses. Goes to obj/
     keep, ART = ART, OBJ
     look = {'look_a': (300, 330, lambda: skull('oldbone', s=4.6, bold=False)), 'look_b': (300, 330, lambda: skull('bone', s=4.6, turn=-35, gape=14, bold=False)), 'look_c': (300, 330, lambda: skull('steel', s=4.6, bold=False)), 'look_d': (200, 220, lambda: skull('bone', s=3, bold=True))}
