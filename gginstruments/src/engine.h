@@ -1,13 +1,21 @@
 // engine.h - the scene (instruments, microphones, room), the audio graph and the threads that keep impulse responses up to date.
 #pragma once
-#include "drums.h"
+#include "mallets.h"
 #include "room.h"
 #include "files.h"
 #include <thread>
 
-enum { K_DRUMS, K_ACOUSTIC, K_ELECTRIC, K_BASS, K_PIANO, K_TINE, K_VOICE, K_COUNT };
-static const char* KNAME[] = { "Drum kit", "Acoustic guitar", "Electric guitar", "Bass guitar", "Grand piano", "Tine piano", "Voice" };
-static const int MAXE = 24, MAXM = 12;
+enum { K_DRUMS, K_ACOUSTIC, K_ELECTRIC, K_BASS, K_PIANO, K_TINE, K_VOICE, K_NYLON, K_UPRIGHT, K_BANJO, K_VIOLIN, K_CELLO, K_SAX, K_TRUMPET, K_FLUTE, K_ORGAN, K_VIBES, K_MARIMBA, K_PERC, K_COUNT };   // sessions are saved by number: only ever add at the end
+static const char* KNAME[] = { "Drum kit", "Acoustic guitar", "Electric guitar", "Bass guitar", "Grand piano", "Tine piano", "Voice", "Nylon guitar", "Upright bass", "Banjo", "Violin", "Cello", "Alto sax", "Trumpet", "Flute", "Drawbar organ", "Vibraphone", "Marimba", "Hand percussion" };
+static const int MAXE = 48, MAXM = 12;
+static bool isKit(int k) { return k == K_DRUMS || k == K_PERC; }   // hits, not notes
+static bool isHeld(int k) { return k == K_VOICE || (k >= K_VIOLIN && k <= K_ORGAN); }   // sounds for as long as the key is down
+static Part* makeMelodic(int kind, u32 id, const Mat& m) {
+    switch (kind) { case K_ACOUSTIC: return new Acoustic(id, m); case K_NYLON: return new Acoustic(id, m, BOX_NYLON); case K_UPRIGHT: return new Acoustic(id, m, BOX_UPRIGHT); case K_BANJO: return new Acoustic(id, m, BOX_BANJO); case K_ELECTRIC: return new Electric(false, id, m); case K_BASS: return new Electric(true, id, m); case K_PIANO: return new Piano(id, m); case K_TINE: return new Tine(id, m);
+    case K_VIOLIN: return new Bowed(false, id, m); case K_CELLO: return new Bowed(true, id, m); case K_SAX: return new Wind(W_SAX, id, m); case K_TRUMPET: return new Wind(W_TRUMPET, id, m); case K_FLUTE: return new Wind(W_FLUTE, id, m); case K_ORGAN: return new Organ(id, m); case K_VIBES: return new BarSet(true, id, m); case K_MARIMBA: return new BarSet(false, id, m); } return 0;
+}
+static Part* makePerc(int p, u32 id, const Mat& m) { return p < 4 ? (Part*)new Drum(skinSpec(m, p), id + p) : p == 4 ? (Part*)new Bell(id, m) : (Part*)new Rattle(p == 6, id, m); }   // high conga, low conga, high bongo, low bongo, cowbell, tambourine, shaker
+static bool percNote(int n, int& p, int& k) { k = 0; switch (n) { case 63: p = 0; return true; case 62: p = 0; k = 3; return true; case 65: p = 0; k = 4; return true; case 64: case 66: p = 1; return true; case 60: p = 2; return true; case 61: p = 3; return true; case 56: p = 4; return true; case 54: p = 5; return true; case 58: p = 5; k = 1; return true; case 69: case 70: case 82: p = 6; return true; } return false; }
 
 // ---- the person: plays an imported recording from the mouth; without one, a simple sung vowel stands in
 struct Voice : Part {
@@ -30,25 +38,27 @@ struct Inst {
         const vec3 F = { 0, 0, 1 }, U = { 0, 1, 0 }; auto add = [&](vec3 off, vec3 d, int t, float sz, int ch = 0) { EmDesc e = { off, norm(d), t, sz, (int)parts.size() - 1, ch }; em.push_back(e); };
         switch (o.kind) {
         case K_DRUMS: {
-            DrumSpec kd = { 22, 16, m[KD_TUNE], 1.25f, m[KD_DAMP], m[KD_DAMPF], m[KD_HARD], m[KD_TILT], m[KD_CLICK], 0.13f, 6.0e5f, 1.7f, 0.10f, 0, 0, m[KD_GAIN], 5.0f, true }; DrumSpec sn = { 14, 5.5f, m[SN_TUNE], 1.55f, m[SN_DAMP], m[SN_DAMPF], m[SN_HARD], m[SN_TILT], m[SN_CLICK], 0.022f, 3.0e7f, 1.5f, 0.28f, m[SN_WIRE], m[SN_WLOSS], m[SN_GAIN], 8.0f, false };
-            auto tom = [&](float dia, float dep, float hz) { DrumSpec t = { dia, dep, hz * m[TM_TUNE], 1.12f, m[TM_DAMP], m[TM_DAMPF], m[TM_HARD], m[TM_TILT], m[TM_CLICK], 0.022f, 3.0e7f, 1.5f, 0.33f, 0, 0, m[TM_GAIN], 7.5f, false }; return t; };
-            parts.emplace_back(new Drum(kd, id)); add(V(0, .30f, .30f), F, DIR_DRUM, .20f); parts.emplace_back(new Drum(sn, id)); add(V(.27f, .66f, -.22f), U, DIR_DRUM, .13f); parts.emplace_back(new Hat(id, m)); add(V(.62f, .92f, -.12f), U, DIR_CYMBAL, .13f); parts.emplace_back(new Drum(tom(10, 7, 158), id)); add(V(.19f, .88f, .24f), U, DIR_DRUM, .10f); parts.emplace_back(new Drum(tom(12, 8, 122), id)); add(V(-.17f, .88f, .24f), U, DIR_DRUM, .12f);
-            parts.emplace_back(new Drum(tom(16, 14, 78), id)); add(V(-.55f, .56f, -.18f), U, DIR_DRUM, .16f); parts.emplace_back(new Cymbal(false, 17, id, m)); add(V(.60f, 1.34f, .34f), V(-.2f, 1, -.2f), DIR_CYMBAL, .17f); parts.emplace_back(new Cymbal(true, 20, id, m)); add(V(-.66f, 1.12f, .26f), V(.25f, 1, -.2f), DIR_CYMBAL, .20f); break; }
+            const DrumSpec sn = snareSpec(m); parts.emplace_back(new Drum(kickSpec(m), id)); add(V(0, .30f, .30f), F, DIR_DRUM, .20f); parts.emplace_back(new Drum(sn, id)); add(V(.27f, .66f, -.22f), U, DIR_DRUM, .13f); parts.emplace_back(new Hat(id, m)); add(V(.62f, .92f, -.12f), U, DIR_CYMBAL, .13f); parts.emplace_back(new Drum(tomSpec(m, 0), id)); add(V(.19f, .88f, .24f), U, DIR_DRUM, .10f); parts.emplace_back(new Drum(tomSpec(m, 1), id)); add(V(-.17f, .88f, .24f), U, DIR_DRUM, .12f);
+            parts.emplace_back(new Drum(tomSpec(m, 2), id)); add(V(-.55f, .56f, -.18f), U, DIR_DRUM, .16f); parts.emplace_back(new Cymbal(false, 17, id, m)); add(V(.60f, 1.34f, .34f), V(-.2f, 1, -.2f), DIR_CYMBAL, .17f); parts.emplace_back(new Cymbal(true, 20, id, m)); add(V(-.66f, 1.12f, .26f), V(.25f, 1, -.2f), DIR_CYMBAL, .20f); break; }
         case K_ACOUSTIC: parts.emplace_back(new Acoustic(id, m)); add(V(0, .82f, .16f), F, DIR_GUITAR, .15f); break;
         case K_ELECTRIC: parts.emplace_back(new Electric(false, id, m)); add(V(0, .38f, .16f), V(0, .15f, 1), DIR_AMP, .13f); break;
         case K_BASS: parts.emplace_back(new Electric(true, id, m)); add(V(0, .55f, .20f), F, DIR_BASSAMP, .25f); break;
         case K_PIANO: parts.emplace_back(new Piano(id, m)); add(V(.30f, 1.0f, .35f), V(-.55f, .75f, 0), DIR_PIANO, .35f, 0); add(V(.05f, 1.0f, 1.15f), V(-.55f, .75f, .1f), DIR_PIANO, .35f, 1); break;
         case K_TINE: parts.emplace_back(new Tine(id, m)); add(V(0, .35f, .55f), V(0, .15f, 1), DIR_AMP, .13f); break;
         case K_VOICE: { Voice* v = new Voice(id); parts.emplace_back(v); add(V(0, 1.56f, .10f), F, DIR_MOUTH, .02f); if (o.file[0]) { auto c = std::make_shared<Clip>(); if (loadClip(o.file, *c)) v->setClip(c); else o.file[0] = 0; } break; }
+        case K_PERC: { static const float P[7][3] = { { -.24f, .75f, .02f }, { .14f, .75f, -.04f }, { .50f, .98f, .10f }, { .71f, .98f, .06f }, { .33f, 1.10f, .26f }, { -.56f, 1.02f, .16f }, { -.62f, .95f, -.12f } }; static const float SZ[7] = { .11f, .12f, .07f, .08f, .05f, .10f, .04f }; for (int p = 0; p < 7; p++) { parts.emplace_back(makePerc(p, id, m)); add(V(P[p][0], P[p][1], P[p][2]), p < 4 ? U : F, p < 4 ? DIR_DRUM : DIR_OMNI, SZ[p]); } break; }
+        default: { static const struct { int k; float x, y, z, dy; int dir; float sz; } E[] = { { K_NYLON, 0, .82f, .16f, 0, DIR_GUITAR, .15f }, { K_UPRIGHT, 0, .72f, .22f, 0, DIR_GUITAR, .28f }, { K_BANJO, 0, .72f, .16f, 0, DIR_GUITAR, .12f }, { K_VIOLIN, 0, 1.30f, .06f, .25f, DIR_GUITAR, .08f }, { K_CELLO, 0, .58f, .16f, 0, DIR_GUITAR, .18f }, { K_SAX, 0, 1.02f, .20f, .35f, DIR_GUITAR, .08f }, { K_TRUMPET, 0, 1.38f, .30f, 0, DIR_BELL, .06f }, { K_FLUTE, .12f, 1.42f, .03f, 0, DIR_OMNI, .06f }, { K_VIBES, 0, .86f, 0, 1, DIR_OMNI, .35f }, { K_MARIMBA, 0, .88f, 0, 1, DIR_OMNI, .45f } };
+            if (Part* p = makeMelodic(o.kind, id, m)) parts.emplace_back(p); if (o.kind == K_ORGAN) { add(V(1.00f, .92f, .16f), V(-.8f, 0, .6f), DIR_OMNI, .15f, 0); add(V(1.24f, .92f, .16f), V(.8f, 0, .6f), DIR_OMNI, .15f, 1); } for (auto& e : E) if (e.k == o.kind) add(V(e.x, e.y, e.z), V(0, e.dy, e.dy >= 1 ? 0.0f : 1.0f), e.dir, e.sz); }
         }
         for (int i = 0; i < 5; i++) ctl(i);
     }
-    bool hasAmp() const { return o.kind == K_ELECTRIC || o.kind == K_BASS || o.kind == K_TINE; }
-    void ctl(int i) { if (hasAmp()) { Ev e = { 0, EV_CTL, (float)i, o.ctl[i] }; parts[0]->q.push_back(e); } }
+    int knobs() const { return o.kind == K_ELECTRIC || o.kind == K_BASS || o.kind == K_TINE || o.kind == K_ORGAN ? 5 : o.kind == K_VIBES ? 2 : 0; }
+    void ctl(int i) { if (i < knobs()) { Ev e = { 0, EV_CTL, (float)i, o.ctl[i] }; parts[0]->q.push_back(e); } }
     vec3 emPos(int i) const { return o.pos + rotY(em[i].off, o.yaw); }
     // GM drum notes go to the right drum; everything else goes to the only part
     void send(int at, int type, float a, float b) {
-        if (o.kind != K_DRUMS) { Ev e = { at, type, a, b }; parts[0]->q.push_back(e); return; } if (type == EV_PANIC) { for (auto& p : parts) { Ev e = { at, type, 0, 0 }; p->q.push_back(e); } return; } if (type != EV_ON) return; int p = -1, k = 0;
+        if (o.kind == K_PERC && type != EV_PANIC) { int p = 0, k = 0; if (type == EV_ON && percNote((int)a, p, k)) { Ev e = { at, type, (float)k, b }; parts[p]->q.push_back(e); } return; }
+        if (!isKit(o.kind)) { Ev e = { at, type, a, b }; parts[0]->q.push_back(e); return; } if (type == EV_PANIC) { for (auto& p : parts) { Ev e = { at, type, 0, 0 }; p->q.push_back(e); } return; } if (type != EV_ON) return; int p = -1, k = 0;
         switch ((int)a) { case 35: case 36: p = 0; break; case 38: p = 1; break; case 40: p = 1; k = 1; break; case 37: p = 1; k = 2; break; case 42: p = 2; break; case 44: p = 2; k = 2; break; case 46: p = 2; k = 1; break; case 54: p = 2; k = 3; break; case 48: case 50: p = 3; break; case 45: case 47: p = 4; break; case 41: case 43: p = 5; break; case 49: case 52: case 55: case 57: p = 6; break; case 51: case 59: p = 7; break; case 53: p = 7; k = 1; break; } if (p < 0) return; Ev e = { at, type, (float)k, b }; parts[p]->q.push_back(e);
     }
 };
@@ -86,7 +96,7 @@ struct Engine {
     void clearScene() { std::vector<std::unique_ptr<Inst>> dead; { Lock l(*this); dead.swap(inst); mic.clear(); slots(); } }
     void setSong(const Song& s) { Lock l(*this); song = s; cur = 0; pos = 0; for (auto& i : inst) i->send(0, EV_PANIC, 0, 0); }
     void play(bool on) { Lock l(*this); playing = on; for (auto& i : inst) if (i->o.kind == K_VOICE) i->send(0, EV_CTL, on ? 10.0f : 11.0f, (float)pos); if (!on) quietAll(); }
-    void quietAll() { for (auto& i : inst) { if (i->o.kind == K_DRUMS) continue; for (int n = 21; n < 109; n++) i->send(0, EV_OFF, (float)n, 0); i->send(0, EV_PEDAL, 0, 0); } }
+    void quietAll() { for (auto& i : inst) { if (isKit(i->o.kind)) continue; for (int n = 21; n < 109; n++) i->send(0, EV_OFF, (float)n, 0); i->send(0, EV_PEDAL, 0, 0); } }
     void seek(double t) { Lock l(*this); pos = t; cur = 0; while (cur < song.ev.size() && song.ev[cur].t < t) cur++; quietAll(); if (playing) for (auto& i : inst) if (i->o.kind == K_VOICE) i->send(0, EV_CTL, 10, (float)t); }
     void liveEv(int id, int type, float a, float b) { Lock l(*this); SEv e = { 0, -1 - id, type, a, b }; live.push_back(e); }
 

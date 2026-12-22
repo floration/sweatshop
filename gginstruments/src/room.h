@@ -46,10 +46,10 @@ static RoomStats roomStats(const Room& r) {
 
 // ---- how sources beam. A source gets quieter behind (back, dB per band) and flat things are quiet edge-on (edge, 0..1).
 struct Directivity { const char* name; float back[NB], edge[NB]; };
-enum { DIR_OMNI, DIR_GUITAR, DIR_AMP, DIR_PIANO, DIR_MOUTH, DIR_CYMBAL, DIR_DRUM, DIR_BASSAMP };
+enum { DIR_OMNI, DIR_GUITAR, DIR_AMP, DIR_PIANO, DIR_MOUTH, DIR_CYMBAL, DIR_DRUM, DIR_BASSAMP, DIR_BELL };
 static const Directivity DIRS[] = {
     { "omni", {}, {} }, { "guitar", { 0,0,1,3,6,9,12,14,16,18 }, {} }, { "amp", { 0,1,2,5,8,12,18,24,28,30 }, {} }, { "piano", { 0,0,1,2,4,5,7,9,11,13 }, {} },
-    { "mouth", { 0,0,1,3,5,6,9,14,19,24 }, {} }, { "cymbal", { 0,0,0,0,1,1,1,2,2,2 }, { .8f,.8f,.75f,.7f,.6f,.5f,.4f,.35f,.3f,.3f } }, { "drum", { 0,0,1,1,2,3,5,7,8,9 }, { .1f,.1f,.15f,.2f,.2f,.2f,.15f,.1f,.1f,.1f } }, { "bass amp", { 0,1,3,6,10,14,20,25,28,30 }, {} } };
+    { "mouth", { 0,0,1,3,5,6,9,14,19,24 }, {} }, { "cymbal", { 0,0,0,0,1,1,1,2,2,2 }, { .8f,.8f,.75f,.7f,.6f,.5f,.4f,.35f,.3f,.3f } }, { "drum", { 0,0,1,1,2,3,5,7,8,9 }, { .1f,.1f,.15f,.2f,.2f,.2f,.15f,.1f,.1f,.1f } }, { "bass amp", { 0,1,3,6,10,14,20,25,28,30 }, {} }, { "bell", { 0,0,0,1,4,9,16,23,28,30 }, {} } };
 static void dirGain(int type, float cs, float* g) { const Directivity& d = DIRS[type]; float k = (1 - cs) * 0.5f, ac = fabsf(cs); for (int b = 0; b < NB; b++) g[b] = expf(-0.11513f * d.back[b] * k * (2 - k)) * (1 - d.edge[b] * (1 - ac)); }
 
 // ---- microphones ---------------------------------------------------------------------------------------------------------------
