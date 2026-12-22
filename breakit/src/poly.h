@@ -69,7 +69,12 @@ static void refresh(Piece& p) {   // planes, bounds, volume, centre of mass and 
         }
     }
     if (vol < 1e-12f) vol = 1e-12f;
-    c = c * (1 / vol); C = C + outer(c, c) * -vol; float t = C.r[0].x + C.r[1].y + C.r[2].z;
+    c = c * (1 / vol); C = C + outer(c, c) * -vol;
+    // slivers and bent sheets can come out of the sums with an impossible spread (even a negative one, which makes them speed up when touched): use their box instead
+    vec3 e = p.hi - p.lo, h = e * .5f; bool bad = fabsf(c.x) > h.x || fabsf(c.y) > h.y || fabsf(c.z) > h.z; for (int i = 0; i < 3; i++) { float d = C.r[i][i], q = C.r[(i + 1) % 3][(i + 1) % 3], o2 = C.r[i][(i + 1) % 3]; if (!(d >= vol * e[i] * e[i] * .002f) || !(d <= vol * e[i] * e[i] * .26f) || !(o2 * o2 <= d * q)) bad = true; }
+    if (!(dot(C.r[0], cross(C.r[1], C.r[2])) >= 0)) bad = true;
+    if (bad) { c = V(0, 0, 0); C = ident() * 0.f; for (int i = 0; i < 3; i++) C.r[i][i] = vol * e[i] * e[i] / 12; }
+    float t =C.r[0].x + C.r[1].y + C.r[2].z;
     p.I = ident() * t + C * -1.f; p.vol = vol; p.com = c + o;
 }
 

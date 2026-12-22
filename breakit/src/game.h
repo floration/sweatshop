@@ -32,7 +32,7 @@ struct Game {
     float power(vec3 p) const { return 1 / (1 + len2(p - cam) * .01f); }
 
     // ---- economy: money follows the surface you tear open, up to what the object is worth; the last fifth comes when it is a wreck
-    static float goal(int type) { static const float G[NOBJ] = { .16f, .14f, .30f, .15f, .16f, .15f, .55f, .30f, .25f, .15f, .50f, .20f, .45f }; return G[type]; }
+    static float goal(int type) { static const float G[NOBJ] = { .16f, .14f, .30f, .15f, .16f, .12f, .50f, .22f, .25f, .13f, .45f, .12f, .28f }; return G[type]; }
     float fracOf(const ItemState& s) const { return clampf(s.broken / tmax(1e-6f, s.area * goal(s.type)), 0, 1); }
     void payday(float dt) {
         for (size_t i = 0; i < IT.size(); i++) { ItemState& s = IT[i]; if (!s.live) continue; s.age += dt; float fr = fracOf(s), due = OBJ[s.type].pay * .8f * fr; if (fr >= 1 && !s.wrecked) { s.wrecked = true; wrecks++; due = (float)OBJ[s.type].pay; if (!scripted) A.cash((float)OBJ[s.type].pay); pop.push_back({ (int)i, 0, 0, s.lastHit, true }); } if (s.wrecked) due = (float)OBJ[s.type].pay; float d = due - s.paid; if (d < .5f && !(s.wrecked && d > 0)) continue; s.paid = due; cash += d; earned += d; cashKick = 1; bool got = false; for (Popup& p : pop) if (p.item == (int)i && p.age < .45f && !p.wreck) { p.amt += d; got = true; } if (!got) pop.push_back({ (int)i, d, 0, s.lastHit, false }); }
