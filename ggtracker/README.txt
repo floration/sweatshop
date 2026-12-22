@@ -2,7 +2,7 @@ GGTRACKER
 =========
 A music tracker where every instrument is a clock on a big map.
 
-Run ggtracker_prebuilt.exe and press PLAY. It opens with a small song already on the map.
+Run ggtracker_prebuilt.exe. It opens with a blank map: drag a sound in from the left, click some nodes onto it, press PLAY.
 
 HOW IT WORKS
   Circle     One instrument. A hand goes round it in time with the BPM and plays every node it passes.
@@ -21,6 +21,25 @@ THE MAP
                          drag round to make the note longer. Another pitch on the same spoke makes a chord (up to 6)
   On a node              drag to move it, Shift-drag up or down for loudness, right-click to erase
 
+SOUNDS BY GENRE (left side)
+  The tabs over the instruments are genres. TRAP is the first, with twenty 808s: short, boomy, mellow, distorted, crushed,
+  spacey. Each is a preset with twelve knobs (PUNCH, DECAY, HOLD, DRIVE, SHAPE, WIDTH, GRIT...) and many bring effects and
+  filters along, all of which can be changed or taken off. BASICS has the drums, keys, synths and noises from before.
+  808s ring for as long as their DECAY says. A longer node holds them up longer, and a new note cuts off the last one.
+  Turn GLIDE up for slides. LOWS MONO (on for every 808) keeps everything under 500 Hz in the middle, whatever the effects
+  and the pan do. Above that they can be as wide as you like.
+
+LP AND HP
+  Nodes, circles, the master and every single effect have an LP and an HP slider, each with RES (resonance) and a curve:
+    12 dB, 6 dB, 24 dB, 48 dB      plain slopes, gentle to brick wall
+    LADDER, ACID, SCREAM           synth filters that saturate, squelch and howl
+    SHELF, BUMP, TWIN, NOTCH, BAND turns down instead of off, a hill first, two peaks, a hole, a narrow band
+    PHASE, VOWEL                   phaser notches, a talking mouth
+    COMB +, COMB -, TEETH, METAL   combs that ring in tune, ring hollow, cut notches, or clang
+    ALIAS, FOLD                    sample and hold, wavefolder
+  LP all the way right is off, HP all the way left is off. The graph shows what the two do together.
+  On a delay, reverb or chorus slot they only filter what the effect adds, so an HP there keeps the echoes out of the sub.
+
 CHROMATIC AND ONE-SHOT (the CIRCLE tab)
   Chromatic circles have a ring for every pitch, low in the middle and high at the rim. One-shot circles have a single ring
   of hits. Synths start chromatic and drums one-shot, but any instrument can be either.
@@ -28,8 +47,9 @@ CHROMATIC AND ONE-SHOT (the CIRCLE tab)
 
 SETTINGS (right side)
   NODE      Loudness, chance, repeats, pan, length or tuning, chord buttons, and four effects for that node alone
-  CIRCLE    Name, sound, level, pan, glide, mute, solo, mono, octave, eight sound knobs, four effects on the circle
-  MASTER    Four effects on everything
+  CIRCLE    Name, sound, level, pan, glide, mute, solo, mono, octave, the sound's knobs, LP and HP, four effects on the circle
+  MASTER    LP and HP and four effects on everything
+  When there's more than fits, drag the bar at the right edge or roll the wheel between the sliders.
   Drag a bar or roll the wheel over it. Right-click puts it back to normal, or takes an effect off.
 
 BELOW THE MAP

@@ -17,7 +17,8 @@ static const Col BG = hexc(0x15171C), PANEL = hexc(0x1D2027), WELL = hexc(0x1416
 
 static const char* F(const char* fmt, ...) { static char b[16][160]; static int n; n = (n + 1) & 15; va_list a; va_start(a, fmt); vsnprintf(b[n], sizeof b[n], fmt, a); va_end(a); return b[n]; }
 static bool inside(Rc r) { return MX >= r.x && MY >= r.y && MX < r.x + r.w && MY < r.y + r.h; }
-static bool hot(Rc r, int id = 0) { return !g_modal && inside(r) && (!g_active || g_active == id); }
+static Rc g_clip = { -1e6f, -1e6f, 2e6f, 2e6f };                     // scrolled panels: nothing outside this can be clicked
+static bool hot(Rc r, int id = 0) { return !g_modal && inside(r) && inside(g_clip) && (!g_active || g_active == id); }
 
 // undo lives in main.cpp
 static void snap();
@@ -42,15 +43,15 @@ static bool slider(int id, Rc r, const char* label, const char* val, float& t, f
     for (int i = 0; i < 5; i++) { Col k = i < 4 ? WELL : INK; g.text(r.x + 5 + O[i][0], ty + O[i][1], label, k); g.text(r.x + r.w - 5 + O[i][0], ty + O[i][1], val, k, 2); } if (ch) mark(); return ch;
 }
 
-struct Popup { bool open; float x, y; std::vector<std::string> items; std::vector<Col> tint; int cur; std::function<void(int)> pick; };
+struct Popup { bool open, fresh; float x, y; std::vector<std::string> items; std::vector<Col> tint; int cur; std::function<void(int)> pick; };
 static Popup g_pop;
-static void popup(float x, float y, const std::vector<std::string>& items, int cur, std::function<void(int)> pick, const std::vector<Col>& tint = std::vector<Col>()) { g_pop.open = true; g_pop.x = x; g_pop.y = y; g_pop.items = items; g_pop.cur = cur; g_pop.pick = pick; g_pop.tint = tint; }
+static void popup(float x, float y, const std::vector<std::string>& items, int cur, std::function<void(int)> pick, const std::vector<Col>& tint = std::vector<Col>()) { g_pop.open = g_pop.fresh = true; g_pop.x = x; g_pop.y = y; g_pop.items = items; g_pop.cur = cur; g_pop.pick = pick; g_pop.tint = tint; }
 static void popupFrame() {
-    if (!g_pop.open) return; static bool fresh = true; int n = (int)g_pop.items.size(), rows = tmin(n, 21), cols = (n + rows - 1) / rows; float cw = 0; for (auto& s : g_pop.items) cw = tmax(cw, (float)g.textW(s.c_str())); cw = tmax(cw + 18, 54.0f);
+    if (!g_pop.open) return; int n = (int)g_pop.items.size(), rows = tmin(n, 21), cols = (n + rows - 1) / rows; float cw = 0; for (auto& s : g_pop.items) cw = tmax(cw, (float)g.textW(s.c_str())); cw = tmax(cw + 18, 54.0f);
     float w = cw * cols + 6, h = rows * 16.0f + 6, x = floorf(clampf(g_pop.x, 4, tmax(4.0f, LW - w - 4))), y = floorf(clampf(g_pop.y, 4, tmax(4.0f, LH - h - 4))); g.rect(x + 3, y + 4, w, h, C(0, 0, 0, 0.4f)); g.panel(x, y, w, h, 4, RAISE, DIM); int over = -1;
     for (int i = 0; i < n; i++) { Rc r = { x + 3 + i / rows * cw, y + 3 + i % rows * 16.0f, cw, 16 }; bool hv = inside(r); if (hv) { over = i; g.rect(r.x, r.y, r.w, r.h, ACC); } else if (i == g_pop.cur) g.rect(r.x, r.y, r.w, r.h, EDGE); if (!g_pop.tint.empty()) g.rect(r.x + 2, r.y + 3, 3, 10, g_pop.tint[i]); g.text(r.x + 9, r.y + 4, g_pop.items[i].c_str(), hv ? BG : INK); }
-    if (fresh) { fresh = false; return; }                // the click that opened it doesn't also pick from it
-    if (in.lp || in.rp) { bool l = in.lp; g_pop.open = false; fresh = true; if (l && over >= 0) { auto f = g_pop.pick; f(over); } in.lp = in.rp = false; }
+    if (g_pop.fresh) { g_pop.fresh = false; return; }    // the click that opened it doesn't also pick from it
+    if (in.lp || in.rp) { bool l = in.lp; g_pop.open = false; if (l && over >= 0) { auto f = g_pop.pick; f(over); } in.lp = in.rp = false; }
 }
 static bool drop(int id, Rc r, const char* label, const char* val, const char* hint) {
     bool h = hot(r, id); if (h) g_hint = hint; if (h && in.lp) g_active = id; g.panel(r.x, r.y, r.w, r.h, 2, h ? mixc(RAISE, INK, 0.1f) : RAISE, EDGE); float ty = r.y + floorf((r.h - g.capH) / 2);

@@ -1,7 +1,7 @@
 // fx.h - the effects. A chain is four slots in a row; every circle has one, every node that wants effects gets one, and the
 // song has one at the very end. Slots that need memory (delay, reverb, chorus...) take a buffer only while they're in use.
 #pragma once
-#include "voice.h"
+#include "filter.h"
 
 static const int DLEN = 65536;                       // samples per side of a slot's buffer (1.36 s)
 struct FxInst {
@@ -70,17 +70,35 @@ struct FxInst {
     static float ek_(float sec) { return 1 - expf(-DT / sec); }
 };
 
+// effects that add something to the sound instead of changing it. Their own LP and HP work on what they add and leave the rest alone
+static inline bool fxAdds(int t) { return t == FX_DELAY || t == FX_REVERB || t == FX_CHORUS; }
 struct Chain {
-    FxInst f[NFX]; int quiet;
+    FxInst f[NFX]; FiltPair sf[NFX], end; int quiet;                  // a filter pair per slot, and the main one after all of them
     void init() { memset(this, 0, sizeof *this); quiet = 1 << 30; }
-    void release() { for (int i = 0; i < NFX; i++) { free(f[i].buf); f[i].buf = 0; f[i].type = FX_NONE; } }
+    void release() { for (int i = 0; i < NFX; i++) { free(f[i].buf); f[i].buf = 0; f[i].type = FX_NONE; sf[i].release(); } end.release(); }
+    void restart(const Fx* d) { for (int i = 0; i < NFX; i++) { f[i].reset(d[i].type); sf[i].fresh(); } end.fresh(); quiet = 0; }
     // returns false when there's nothing to hear, so idle circles cost nothing
-    bool run(const Fx* d, float* L, float* R, int n, double beat, float bps, bool fed) {
+    bool run(const Fx* d, const Filt& flt, float* L, float* R, int n, double beat, float bps, bool fed) {
         if (fed) quiet = 0; else if (quiet > SR * 3) return false;
-        for (int i = 0; i < NFX; i++) if (d[i].type || f[i].type) f[i].run(d[i], L, R, n, beat, bps);
+        for (int i = 0; i < NFX; i++) {
+            if (!d[i].type) { if (f[i].type) f[i].run(d[i], L, R, n, beat, bps); sf[i].fresh(); continue; }
+            if (!sf[i].busy(d[i].flt)) { f[i].run(d[i], L, R, n, beat, bps); sf[i].lp.used = sf[i].hp.used = true; continue; }
+            const bool add = fxAdds(d[i].type); float dl[BL], dr[BL]; if (add) { memcpy(dl, L, n * sizeof(float)); memcpy(dr, R, n * sizeof(float)); } f[i].run(d[i], L, R, n, beat, bps);
+            if (add) for (int k = 0; k < n; k++) { L[k] -= dl[k]; R[k] -= dr[k]; } sf[i].run(d[i].flt, L, R, n); if (add) for (int k = 0; k < n; k++) { L[k] += dl[k]; R[k] += dr[k]; }
+        }
+        end.run(flt, L, R, n);
         float pk = 0; for (int i = 0; i < n; i++) pk += fabsf(L[i]) + fabsf(R[i]);
-        if (!(pk < 1e4f)) { for (int i = 0; i < NFX; i++) f[i].reset(f[i].type); memset(L, 0, n * sizeof(float)); memset(R, 0, n * sizeof(float)); }
+        if (!(pk < 1e4f)) { for (int i = 0; i < NFX; i++) { f[i].reset(f[i].type); sf[i].wipe(); } end.wipe(); memset(L, 0, n * sizeof(float)); memset(R, 0, n * sizeof(float)); }
         if (!fed && pk < 2e-4f * n) quiet += n; else quiet = 0;
         return true;
+    }
+};
+
+// folds the lows to the middle: what differs between left and right goes through a 48 dB highpass, what they share isn't touched
+struct LowMono {
+    Svf f[4];
+    void run(float* L, float* R, int n) {
+        static const SvfC k[4] = { svfc(590, 0.0198f), svfc(590, 0.1738f), svfc(590, 0.458f), svfc(590, 0.8298f) };
+        for (int i = 0; i < n; i++) { float m = (L[i] + R[i]) * 0.5f, s = (L[i] - R[i]) * 0.5f; for (int j = 0; j < 4; j++) { f[j].run(s, k[j]); s = f[j].hp(s, k[j]); } L[i] = m + s; R[i] = m - s; }
     }
 };

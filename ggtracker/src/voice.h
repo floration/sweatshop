@@ -201,6 +201,25 @@ struct Voice {
                 s = s * 0.4f + noise() * br_ * 1.6f; x[0] += (s - x[0]) * 0.35f; float y = 0; for (int j = 0; j < 3; j++) { f[j].run(x[0], fc[j]); y += f[j].bp * fc[j].k * 3.2f * FA[j] * (j ? tone : 1); }
                 bl[i] = (y + x[0] * 0.05f) * adsr(ai, 0, 1, rk); t += DT;
             } } break;
+        case K_808: {
+            // a sine that falls onto its note, bent, driven and rounded off. It rings for its own decay, and a long node holds it up longer.
+            // Width is a second copy a little out of step, of which only the part above 500 Hz is used, added left and taken away right
+            const float sw = q[0] * 2 * k[1], sp = q[1] * oct(k[9], 2), dec = p.d * oct(k[2], 2.5f), hold = tmax(k[3] < 0.5f ? q[5] * 2 * k[3] : q[5] + (k[3] - 0.5f) * 1.6f, gate * 0.6f), dr = tmax(0.3f, q[3] * oct(k[5], 3)), sh = bend01(q[4], k[6]) * 1.1f, saw = tmin(1.0f, q[6] * 2 * k[6]);
+            const float grit = (q[7] + tmax(0.0f, k[10] - 0.5f) * 1.2f) * (k[10] < 0.5f ? 2 * k[10] : 1), wd = bend01(q[8], k[7]) * 1.6f, drop = (q[9] + (k[11] - 0.5f) * 36) / 12, ck = q[2] * 2 * k[8], at = 1 / tmax(p.a, 0.0008f), key = powf(F / 55, 0.4f); const int dirt = (int)q[10];
+            const SvfC fc = svfc(p.cut * oct(k[4], 4) * key, 0.25f + p.res), hc = svfc(620, 0.3f), cc = svfc(3000, 0.1f), dc = svfc(15, 0.3f); st = wd > 0.001f;
+            const float norm = dirt == 0 ? 1 / tanhf(dr) : dirt == 1 ? tmax(1.0f, 1 / dr) : dirt == 2 ? (dr > 1.3f ? 1.0f : 1 / sinf(dr * 1.2f)) : 1 / (tanhf(tmax(dr - 0.5f, 0.05f)) + tanhf(0.5f));
+            auto wave = [&](float phs, float inc, float e) {
+                float a = TAU * phs, y = sinf(a + sh * sinf(a)); if (saw > 0) y += (osc(0, fract(phs + 0.5f), inc, 0) * 0.8f - y) * saw * 0.6f; y *= e * dr;
+                return norm * (dirt == 0 ? tanhf(y) : dirt == 1 ? clampf(y, -1, 1) : dirt == 2 ? sinf(y * 1.2f) : tanhf(y + 0.5f) - tanhf(0.5f));
+            };
+            for (int i = 0; i < n; i++) {
+                float inc = tmin(F * exp2f(sw * expf(-t * sp) - drop * tmin(1.0f, t * 0.8f)) * DT, 0.4f); ph[0] += inc; ph[0] -= floorf(ph[0]);
+                float e = t < hold ? 1.0f : expf(-(t - hold) / dec), nn = noise(), y = wave(ph[0], inc, e); if (grit > 0) y += nn * grit * fabsf(y) * 0.45f;
+                f[0].run(y, fc); f[1].run(nn, cc); float o = f[0].lp + f[1].lp * ck * expf(-t * 450) * 0.7f, sd = 0; if (dirt == 3) { f[4].run(o, dc); o = f[4].hp(o, dc); }
+                if (st) { f[3].run(wave(fract(ph[0] + 0.11f + 0.35f * t), inc, e) * (1 + noise() * grit * 0.6f) - y, fc); f[2].run(f[3].lp, hc); sd = f[2].hp(f[3].lp, hc) * wd; }
+                float g = tmin(1.0f, t * at); bl[i] = (o + sd) * g; br[i] = (o - sd) * g; t += DT;
+            }
+            if (t > hold + dec * (9 + logf(tmax(1.0f, dr)))) live = false; } break;
         }
         for (int i = 0; i < n; i++) { if (choke) { chokeG *= 0.990f; if (chokeG < 0.002f) live = false; } float g = lev * chokeG; L[i] += bl[i] * gl * g; R[i] += (st ? br[i] : bl[i]) * gr * g; }
         if (t > 60) live = false;

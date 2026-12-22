@@ -9,30 +9,30 @@ struct Cmd { int type, a, b, c; Node nd; };          // PREVIEW a = circle (or -
 enum { CMD_PLAY, CMD_STOP, CMD_QUEUE, CMD_PREVIEW };
 
 struct Pos { bool playing; int seq, block, rep, queued; double tick, run; };       // tick: in the sequence. run: since the sequence came on, over all its repeats
-struct NodeBus { bool on; int circ, key; u32 last; Fx d[NFX]; Chain ch; float L[BL], R[BL]; bool fed; };
+struct NodeBus { bool on; int circ, key; u32 last; Fx d[NFX]; Filt flt; Chain ch; float L[BL], R[BL]; bool fed; };
 
 struct Engine {
     static const int NV = 112, NB = 48;
     Project P; Voice v[NV]; NodeBus nb[NB]; Chain cc[MAXC + 1], master; float cl[MAXC + 1][BL], cr[MAXC + 1][BL]; bool fed[MAXC + 1]; float level[MAXC + 1], lastNote[MAXC + 1]; Circle aud;
-    bool playing, trackMode, stopAtEnd; int seq, block, rep, queued, seqTick, run; double tickLeft, beat; u32 rng, ids, stamp; float limEnv, mg;
+    LowMono lm[MAXC + 1], lmMaster; bool playing, trackMode, stopAtEnd; int seq, block, rep, queued, seqTick, run; double tickLeft, beat; u32 rng, ids, stamp; float limEnv, mg;
 
     void init() {
-        playing = trackMode = stopAtEnd = false; seq = block = rep = seqTick = run = 0; queued = -1; tickLeft = 0; beat = 0; rng = 0x9E3779B9u; ids = stamp = 0; limEnv = 0; mg = 0.8f; blankProject(P);
+        playing = trackMode = stopAtEnd = false; seq = block = rep = seqTick = run = 0; queued = -1; tickLeft = 0; beat = 0; rng = 0x9E3779B9u; ids = stamp = 0; limEnv = 0; mg = 0.8f; memset(lm, 0, sizeof lm); memset(&lmMaster, 0, sizeof lmMaster); blankProject(P);
         for (Voice& o : v) o.live = false; for (NodeBus& b : nb) { b.on = false; b.ch.init(); b.fed = false; } for (int i = 0; i <= MAXC; i++) { cc[i].init(); fed[i] = false; level[i] = 0; lastNote[i] = -1; } master.init(); aud = newCircle(P, 0, 0, 0);
     }
     ~Engine() { for (NodeBus& b : nb) b.ch.release(); for (Chain& c : cc) c.release(); master.release(); }
     float bps() const { return P.bpm / 60; }
     void play(bool track, int s, int blk) { playing = true; trackMode = track && !P.track.empty(); seqTick = run = 0; rep = 0; queued = -1; tickLeft = 0; beat = 0; block = clampi(blk, 0, tmax(0, (int)P.track.size() - 1)); seq = trackMode ? P.track[block].seq : s; }
-    void stop() { playing = false; queued = -1; for (Voice& o : v) if (o.live) { if (o.wait > 0) o.live = false; else o.gate = tmin(o.gate, o.t); } }
+    void stop() { playing = false; queued = -1; for (Voice& o : v) if (o.live) { if (o.wait > 0) o.live = false; else { o.gate = tmin(o.gate, o.t); if (is808(o.inst)) o.choke = true; } } }
 
-    int nodeBus(int circ, int key, const Fx* d) {
+    int nodeBus(int circ, int key, const Node& nd) {
         int best = 0; u32 old = ~0u; for (int i = 0; i < NB; i++) { if (nb[i].on && nb[i].key == key && nb[i].circ == circ) { best = i; goto got; } u32 a = nb[i].on ? nb[i].last : 0; if (a < old) { old = a; best = i; } }
-        { NodeBus& b = nb[best]; for (Voice& o : v) if (o.live && o.bus == best) o.live = false; b.on = true; b.circ = circ; b.key = key; for (int k = 0; k < NFX; k++) b.ch.f[k].reset(d[k].type); }
-    got: nb[best].last = ++stamp; memcpy(nb[best].d, d, sizeof(Fx) * NFX); return best;
+        { NodeBus& b = nb[best]; for (Voice& o : v) if (o.live && o.bus == best) o.live = false; b.on = true; b.circ = circ; b.key = key; b.ch.restart(nd.fx); }
+    got: nb[best].last = ++stamp; memcpy(nb[best].d, nd.fx, sizeof nd.fx); nb[best].flt = nd.flt; return best;
     }
     void fire(int ci, const Circle& c, int key, const Node& nd, float stepSec, int wait, bool sure) {
         if (!sure && rnd01(rng) * 100 >= nd.chance) return;
-        int slot = ci < 0 ? MAXC : ci, bus = fxAny(nd.fx) ? nodeBus(slot, key, nd.fx) : -1, reps = clampi(nd.rep, 1, 8), nn = c.poly ? clampi(nd.n, 1, NOTES) : 1; u32 id = ++ids;
+        int slot = ci < 0 ? MAXC : ci, bus = fxAny(nd.fx) || filtOn(nd.flt) ? nodeBus(slot, key, nd) : -1, reps = clampi(nd.rep, 1, 8), nn = c.poly ? clampi(nd.n, 1, NOTES) : 1; u32 id = ++ids;
         float vel = powf(nd.vel / 100.0f, 1.4f), g = 1 / powf((float)nn, 0.4f); const Preset& p = PRE[c.inst];
         for (int r = 0; r < reps; r++) for (int k = 0; k < nn; k++) {
             float note = c.poly ? (float)nd.note[k] : (p.poly ? (float)c.lo : 60.0f) + nd.tune, len = reps > 1 ? tmin(nd.len, 1.0f) / reps : nd.len;
@@ -64,25 +64,29 @@ struct Engine {
     }
     void preview(const Cmd& m) {
         if (m.a >= 0 && m.a < (int)P.c.size() && P.c[m.a].used) { const Circle& c = P.c[m.a]; float st = m.b >= 0 ? tmin(192.0f, (float)turnLen(c.p[m.b >> 8]) / c.p[m.b >> 8].div) : 12.0f; fire(m.a, c, m.b, m.nd, st / (bps() * PPB), 0, true); }
-        else if (m.c >= 0) { int lo = PRE[m.c].poly ? tonicNear(P, PRE[m.c].lo) : 60; aud = newCircle(P, m.c, 0, 0); Node n = m.nd; if (!n.on) { n.n = 1; n.note[0] = (u8)lo; if (PRE[m.c].cat == CAT_POLY || PRE[m.c].cat == CAT_KEYS) { n.n = 3; n.note[1] = (u8)(lo + 3); n.note[2] = (u8)(lo + 7); } } fire(-1, aud, -1, n, 0.45f, 0, true); }
+        else if (m.c >= 0) { int lo = PRE[m.c].poly ? tonicNear(P, PRE[m.c].lo) : 60; aud = newCircle(P, m.c, 0, 0); Node n = m.nd; if (!n.on) { n.n = 1; n.note[0] = (u8)lo; if (PRE[m.c].cat == CAT_POLY || PRE[m.c].cat == CAT_KEYS) { n.n = 3; n.note[1] = (u8)(lo + 3); n.note[2] = (u8)(lo + 7); } } fire(-1, aud, -1, n, is808(m.c) ? 0.1f : 0.45f, 0, true); }
     }
     void chunk(float* out, int n) {
         float b = bps(); memset(cl, 0, sizeof cl); memset(cr, 0, sizeof cr); memset(fed, 0, sizeof fed);
-        for (NodeBus& o : nb) if (o.on) { memset(o.L, 0, sizeof o.L); memset(o.R, 0, sizeof o.R); o.fed = false; const int pi = o.key >> 8, si = o.key & 255; if (o.key >= 0 && o.circ < (int)P.c.size() && P.c[o.circ].used && P.c[o.circ].p[pi & 15].s[si & 31].on) memcpy(o.d, P.c[o.circ].p[pi & 15].s[si & 31].fx, sizeof o.d); }
+        for (NodeBus& o : nb) if (o.on) { memset(o.L, 0, sizeof o.L); memset(o.R, 0, sizeof o.R); o.fed = false; const int pi = o.key >> 8, si = o.key & 255; if (o.key >= 0 && o.circ < (int)P.c.size() && P.c[o.circ].used && P.c[o.circ].p[pi & 15].s[si & 31].on) { const Node& z = P.c[o.circ].p[pi & 15].s[si & 31]; memcpy(o.d, z.fx, sizeof o.d); o.flt = z.flt; } }
         for (Voice& o : v) {
             if (!o.live) continue; int off = 0; if (o.wait > 0) { if (o.wait >= n) { o.wait -= n; continue; } off = o.wait; o.wait = 0; }
             const Circle& c = o.circ == MAXC || o.circ >= (int)P.c.size() ? aud : P.c[o.circ]; if (o.t == 0 && c.mono) for (Voice& w : v) if (w.live && w.circ == o.circ && w.id != o.id && w.wait <= 0 && w.t > 0) w.choke = true;
             float *L = cl[o.circ], *R = cr[o.circ]; if (o.bus >= 0) { L = nb[o.bus].L; R = nb[o.bus].R; nb[o.bus].fed = true; } else fed[o.circ] = true;
             o.render(L + off, R + off, n - off, c, (float)fmod(beat, 1024.0), b);
         }
-        for (NodeBus& o : nb) if (o.on) { if (!o.ch.run(o.d, o.L, o.R, n, beat, b, o.fed)) { bool busy = false; for (Voice& w : v) busy |= w.live && w.bus == int(&o - nb); if (!busy) o.on = false; continue; } fed[o.circ] = true; for (int i = 0; i < n; i++) { cl[o.circ][i] += o.L[i]; cr[o.circ][i] += o.R[i]; } }
-        float ml[BL] = {}, mr[BL] = {};
+        for (NodeBus& o : nb) if (o.on) { if (!o.ch.run(o.d, o.flt, o.L, o.R, n, beat, b, o.fed)) { bool busy = false; for (Voice& w : v) busy |= w.live && w.bus == int(&o - nb); if (!busy) o.on = false; continue; } fed[o.circ] = true; for (int i = 0; i < n; i++) { cl[o.circ][i] += o.L[i]; cr[o.circ][i] += o.R[i]; } }
+        float ml[BL] = {}, mr[BL] = {}; bool monoOut = false;
         for (int k = 0; k <= MAXC; k++) {
             const Circle& c = k == MAXC || k >= (int)P.c.size() ? aud : P.c[k]; float lv = 0;
-            if (cc[k].run(c.fx, cl[k], cr[k], n, beat, b, fed[k])) { float g = c.vol * c.vol * 1.3f, gl = g * tmin(1.0f, 1 - c.pan), gr = g * tmin(1.0f, 1 + c.pan); for (int i = 0; i < n; i++) { ml[i] += cl[k][i] * gl; mr[i] += cr[k][i] * gr; lv = tmax(lv, fabsf(cl[k][i]) + fabsf(cr[k][i])); } }
+            if (cc[k].run(c.fx, c.flt, cl[k], cr[k], n, beat, b, fed[k])) {
+                float g = c.vol * c.vol * 1.3f, gl = g * tmin(1.0f, 1 - c.pan), gr = g * tmin(1.0f, 1 + c.pan); for (int i = 0; i < n; i++) { lv = tmax(lv, fabsf(cl[k][i]) + fabsf(cr[k][i])); cl[k][i] *= gl; cr[k][i] *= gr; }
+                if (c.lowmono) { lm[k].run(cl[k], cr[k], n); monoOut = true; } for (int i = 0; i < n; i++) { ml[i] += cl[k][i]; mr[i] += cr[k][i]; }
+            }
             level[k] = tmax(lv * 0.5f, level[k] * (1 - n * DT * 7));
         }
-        master.run(P.mfx, ml, mr, n, beat, b, true);
+        // the song's own effects could pull the lows apart again, so with a low-mono circle around they're folded once more after those
+        master.run(P.mfx, P.mflt, ml, mr, n, beat, b, true); if (monoOut && fxAny(P.mfx)) lmMaster.run(ml, mr, n);
         for (int i = 0; i < n; i++) {
             mg += (P.master * P.master * 1.1f - mg) * 0.002f; float l = ml[i] * mg, r = mr[i] * mg, x = tmax(fabsf(l), fabsf(r)); limEnv = x > limEnv ? limEnv + (x - limEnv) * 0.25f : limEnv + (x - limEnv) * 0.00025f; float g = limEnv > 0.82f ? 0.82f / limEnv : 1; l *= g; r *= g;
             out[i * 2] = fabsf(l) < 0.8f ? l : (l > 0 ? 1 : -1) * (0.8f + 0.19f * tanhf((fabsf(l) - 0.8f) * 5)); out[i * 2 + 1] = fabsf(r) < 0.8f ? r : (r > 0 ? 1 : -1) * (0.8f + 0.19f * tanhf((fabsf(r) - 0.8f) * 5));

@@ -1,11 +1,11 @@
-// demo.h - the song a first run opens with, so there's something turning straight away.
+// demo.h - a small song with every kind of circle in it, which the self test plays and edits. The program itself opens blank.
 #pragma once
 #include "model.h"
 
 static Node& put(Circle& c, int pat, int step, int vel, int note = 60, float len = 1) {
     Node& n = c.p[pat].s[step]; if (!n.on) { n = emptyNode(); n.on = 1; n.n = 0; n.vel = (u8)vel; n.len = len; } if (n.n < NOTES) n.note[n.n++] = (u8)note; return n;
 }
-static void setFx(Fx& f, int type, int a = -1, int b = -1, int c = -1) { f.type = (u8)type; int v[3] = { a, b, c }; for (int i = 0; i < 3; i++) f.p[i] = (u8)(v[i] < 0 ? FXD[type].def[i] : v[i]); }
+static void setFx(Fx& f, int type, int a = -1, int b = -1, int c = -1) { memset(&f, 0, sizeof f); f.type = (u8)type; int v[3] = { a, b, c }; for (int i = 0; i < 3; i++) f.p[i] = (u8)(v[i] < 0 ? FXD[type].def[i] : v[i]); }
 
 static void demoProject(Project& P) {
     blankProject(P); P.bpm = 112; P.swing = 0.12f;
