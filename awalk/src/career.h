@@ -47,10 +47,12 @@ static const char* SPOILN[5] = { "NONE", "LIP", "DUCKTAIL", "GT WING", "TIME ATT
 
 struct Own { u8 own, up[NPART], paint, fin, rim, rimc, spoiler, aero, wide, stripe, stripec, custom; i8 tune[NTUNE]; };
 struct Save { u32 magic, size; int cash; int xp[2]; Own car[2][NCARS]; int cur[2]; u8 gear[2][4]; u8 medal[NEVENTS]; float best[NEVENTS]; int races, wins, busts, wrecks; float dist; int side; u8 seenHelp; };
-struct Cfg { u32 magic; int vsync, msaa, scale, full, vol, mus, assist, autoThr, touch, mph, cam, shake; };
+struct Cfg { u32 magic; int vsync, msaa, scale, full, vol, mus, assist, autoThr, touch, mph, cam, shake, diff; };   // new settings go last: an older, shorter file still loads
+static const char* DIFFNAME[3] = { "CASUAL", "PRO", "INSANE" }; static const float DIFFPAY[3] = { 1, 1.2f, 1.5f };
 
 struct Career {
-    Save s; Cfg cfg;
+    Save s; Cfg cfg; u8 hard[NEVENTS];   // the hardest difficulty each event has a gold on. Kept after the settings, so saves from before it still load
+    int hadFor(int id, int d, int medal) const { return id < 0 ? 3 : medal == 3 && s.medal[id] == 3 && d > hard[id] ? 0 : s.medal[id]; }   // the first gold on a harder setting pays in full again
     static int need(int l) { return 420 + l * 190; }                                  // to get from level l to l + 1
     int level(int side) const { int x = s.xp[side], l = 1; while (l < MAXLEVEL && x >= need(l)) { x -= need(l); l++; } return l; }
     float progress(int side) const { int x = s.xp[side], l = 1; while (l < MAXLEVEL && x >= need(l)) { x -= need(l); l++; } return l >= MAXLEVEL ? 1.0f : x / (float)need(l); }
@@ -60,10 +62,10 @@ struct Career {
     static float share(const float* K, int medal, int had, float again) { if (medal <= had || !medal) return K[medal] * again; return had ? tmax(K[medal] - K[had], K[medal] * again) : K[medal]; }
     static int xpFor(const Event& e, int medal, int had) { static const float K[4] = { .16f, .62f, .80f, 1.0f }; return (int)(need(tmin(e.level, MAXLEVEL - 1)) * 1.12f * share(K, medal, had, .45f)); }
     static int cashFor(const Event& e, int medal, int had) { static const float K[4] = { .12f, .55f, .75f, 1.0f }; return (int)((5000 + e.level * 2700 + e.level * e.level * 60) * share(K, medal, had, .5f)) / 100 * 100; }
-    void reset() { memset(&s, 0, sizeof s); s.magic = 0x48544C31; s.size = sizeof s; s.cash = 6000; for (int k = 0; k < 2; k++) { for (int i = 0; i < NCARS; i++) { Own& o = s.car[k][i]; o.rim = (u8)CARS[i].rim; o.paint = 255; o.fin = 1; o.stripec = 13; } for (int g = 0; g < 4; g++) s.gear[k][g] = g < 2 ? 2 : 1; s.car[k][0].own = 1; } }
+    void reset() { memset(hard, 0, sizeof hard); memset(&s, 0, sizeof s); s.magic = 0x48544C31; s.size = sizeof s; s.cash = 6000; for (int k = 0; k < 2; k++) { for (int i = 0; i < NCARS; i++) { Own& o = s.car[k][i]; o.rim = (u8)CARS[i].rim; o.paint = 255; o.fin = 1; o.stripec = 13; } for (int g = 0; g < 4; g++) s.gear[k][g] = g < 2 ? 2 : 1; s.car[k][0].own = 1; } }
     void refresh() { for (int i = 0; i < NCARS; i++) if (CARS[i].level <= level(1)) s.car[1][i].own = 1; }   // the force issues its cars by rank
-    void load(const char* sv, const char* cf) { reset(); FILE* f = fopen(sv, "rb"); if (f) { static Save t; if (fread(&t, 1, sizeof t, f) == sizeof t && t.magic == s.magic && t.size == sizeof t) s = t; fclose(f); } refresh(); Cfg d = { 0x48544332, 1, 4, 100, 1, 80, 55, 1, 0, 0, 0, 0, 1 }; cfg = d; f = fopen(cf, "rb"); if (f) { Cfg t; if (fread(&t, 1, sizeof t, f) == sizeof t && t.magic == d.magic) cfg = t; fclose(f); } }
-    void write(const char* sv, const char* cf) { FILE* f = fopen(sv, "wb"); if (f) { fwrite(&s, 1, sizeof s, f); fclose(f); } f = fopen(cf, "wb"); if (f) { fwrite(&cfg, 1, sizeof cfg, f); fclose(f); } }
+    void load(const char* sv, const char* cf) { reset(); FILE* f = fopen(sv, "rb"); if (f) { static Save t; if (fread(&t, 1, sizeof t, f) == sizeof t && t.magic == s.magic && t.size == sizeof t) s = t; fclose(f); } refresh(); Cfg d = { 0x48544332, 1, 4, 100, 1, 80, 55, 1, 0, 0, 0, 0, 1, 1 }; cfg = d; f = fopen(cf, "rb"); if (f) { Cfg t = d; if (fread(&t, 1, sizeof t, f) >= sizeof t - sizeof(int) && t.magic == d.magic) { cfg = t; u8 q[NEVENTS]; if (fread(q, 1, sizeof q, f) == sizeof q) for (int i = 0; i < NEVENTS; i++) hard[i] = q[i] > 2 ? 0 : q[i]; } fclose(f); } cfg.diff = tmax(0, tmin(2, cfg.diff)); }
+    void write(const char* sv, const char* cf) { FILE* f = fopen(sv, "wb"); if (f) { fwrite(&s, 1, sizeof s, f); fclose(f); } f = fopen(cf, "wb"); if (f) { fwrite(&cfg, 1, sizeof cfg, f); fwrite(hard, 1, sizeof hard, f); fclose(f); } }
     Perf perf(int side, int m) const { const Own& o = s.car[side][m]; int up[NPART], tn[NTUNE]; for (int i = 0; i < NPART; i++) up[i] = o.up[i]; for (int i = 0; i < NTUNE; i++) tn[i] = o.tune[i]; return makePerf(m, up, tn, side == 1); }
     static int partCost(int m, int part, int lv) { static const float K[NPART] = { 1.25f, 1.1f, .85f, 1.0f, .8f, .8f, .7f, .9f }; return (int)((1100 + CARS[m].price * .026f) * K[part] * (1 + lv * .85f)) / 100 * 100; }
     int gearCost(int side, int g) const { return (s.gear[side][g] + 1) * (g < 2 ? 4000 : 7000); }

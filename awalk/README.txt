@@ -40,6 +40,19 @@ HOW TO DRIVE
               At zero you are out.
 
 
+DIFFICULTY
+
+Set it in OPTIONS. It starts on PRO. Each event remembers the hardest setting
+you have a gold on (an orange ring on the map for PRO, red for INSANE), and
+the first gold on a harder setting pays in full again.
+
+  Casual      Rivals wait for you and the police never run out of cruisers.
+  Pro         Rivals bring cars closer to yours and ease off less. Tighter
+              clocks, more traffic, tougher suspects. Three cruisers per
+              police event, then you're out. Pays 1.2x.
+  Insane      All of that, harder. Two cruisers. Pays 1.5x.
+
+
 EVENTS
 
   Outlaw (21) Race, Hot Pursuit (a race with police in it), Duel,
@@ -78,7 +91,8 @@ are used.
 
 If obj/autotest exists, each line in it is run as awalk.exe --test=<line> after
 the build. These draw offscreen and write to test_results/. Useful names: ui,
-tall, audio, action, roads, cars0-2, spots0-4, world0-5, bot0-6.
+tall, audio, action, roads, cars0-2, spots0-4, world0-5, bot0-6, ace00-22 (a clean
+driver; first digit is the difficulty, second is which third of the events).
 
   src/main.cpp    window, input, main loop, self tests
   src/game.h      menus, garage, HUD
